@@ -14,8 +14,8 @@ export const newClass = (name: string, schema = 600) => [0xff, 0xff, ...w(schema
 /** 件数 (WORD。0xFFFF 以上は FF FF + DWORD) */
 export const count = (n: number) => n < 0xffff ? w(n) : [0xff, 0xff, ...dw(n)];
 export const line = (x1: number, y1: number, x2: number, y2: number, b = base()) => [...b, ...d(x1), ...d(y1), ...d(x2), ...d(y2)];
-export function text(s: number[], opt: { x?: number; y?: number; ex?: number; ey?: number; sx?: number; sy?: number; rot?: number; font?: string; base?: number[] } = {}) {
-  return [...(opt.base ?? base()), ...d(opt.x ?? 0), ...d(opt.y ?? 0), ...d(opt.ex ?? 10), ...d(opt.ey ?? 0), ...dw(0),
+export function text(s: number[], opt: { kind?: number; x?: number; y?: number; ex?: number; ey?: number; sx?: number; sy?: number; rot?: number; font?: string; base?: number[] } = {}) {
+  return [...(opt.base ?? base()), ...d(opt.x ?? 0), ...d(opt.y ?? 0), ...d(opt.ex ?? 10), ...d(opt.ey ?? 0), ...dw(opt.kind ?? 0),
     ...d(opt.sx ?? 2.5), ...d(opt.sy ?? 2.5), ...d(0), ...d(opt.rot ?? 0), ...cs(ascii(opt.font ?? 'MS Gothic')), ...cs(s)];
 }
 /** 見出し (版、メモなし、用紙 A3、16 グループの状態と縮尺 1) */
@@ -38,6 +38,7 @@ export function fullHeader(opt: {
   version?: number; paper?: number; layerNames?: Record<number, number[]>; groupNames?: Record<number, number[]>; states?: (g: number, l: number) => number;
   maxDraw?: number; pens?: number[]; extPens?: Record<number, number>; dpiFlag?: number; lineTypes?: Record<number, [number, number, number, number]>;
   sxf?: Record<number, { name: string; mm: number[] }>; drawFirst?: number; mojiBG?: number;
+  mojiPad?: number; tenMm?: number[]; flags?: Record<number, number>;   // 【追加 0.1232】文字の背景の増寸法、線色ごとの実点の半径、11 個の指定
 } = {}) {
   const ver = opt.version ?? 700;
   const b: number[] = [...ascii('JwwData.'), ...dw(ver), 0, ...dw(opt.paper ?? 3), ...dw(0)];
@@ -49,13 +50,15 @@ export function fullHeader(opt: {
   zero(80); b.push(...dw(opt.maxDraw ?? 0)); zero(72);
   for (let i = 0; i < 256; i++) b.push(...cs(opt.layerNames?.[i] ?? []));
   for (let i = 0; i < 16; i++) b.push(...cs(opt.groupNames?.[i] ?? []));
-  zero(28 + 16 + 4 + 24 + 24 + 8 * 28 + 52); b.push(...dw(opt.mojiBG ?? 0)); zero(80 + 8 + 10 * 8);   // 【変更 0.1231】文字の描画状態の最後の値
-  for (let n = 0; n < 10; n++) b.push(...dw(0), ...dw(opt.pens?.[n] ?? 0), ...d(0.5));
+  if (ver >= 300) { zero(28 + 16 + 4 + 24 + 24 + 8 * 28 + 44); b.push(...d(opt.mojiPad ?? 0), ...dw(opt.mojiBG ?? 0)); }
+  else zero(28 + 4 + 48 + 4 * 24);   // 【追加 0.1232】版 3.00 より前は天空図・マークジャンプ 5〜8・文字の描画状態が無い
+  zero(80 + 8 + 10 * 8);   // 複線間隔など
+  for (let n = 0; n < 10; n++) b.push(...dw(0), ...dw(opt.pens?.[n] ?? 0), ...d(opt.tenMm?.[n] ?? 0.5));
   const lt = (n: number) => { const v = opt.lineTypes?.[n] ?? [0, 1, 1, 1]; b.push(...dw(v[0]), ...dw(v[1]), ...dw(v[2]), ...dw(v[3])); };
   for (let n = 2; n <= 9; n++) lt(n);
   zero(5 * 20);
   for (let n = 16; n <= 19; n++) lt(n);
-  for (let i = 0; i < 10; i++) b.push(...dw(i === 2 ? opt.drawFirst ?? 0 : 0));   // 【変更 0.1231】3 番目は BitMap・ソリッドを最初に描画
+  for (let i = 0; i < 10; i++) b.push(...dw(opt.flags?.[i] ?? (i === 2 ? opt.drawFirst ?? 0 : 0)));   // 【変更 0.1231】3 番目は BitMap・ソリッドを最初に描画
   b.push(...dw(opt.dpiFlag ?? 0));
   zero(20 + 40 + 32 + 8 + 257 * 8);
   for (let i = 0; i < 257; i++) b.push(0, ...dw(0), ...dw(opt.extPens?.[i] ?? 0), ...d(0.5));

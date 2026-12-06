@@ -253,6 +253,7 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
         if (isFinite(t.fitSp) && t.fitSp !== 0) nt.fitSp = t.fitSp;
         if (t.literal) nt.literal = true;   // 【追加 0.475】
         if (t.halfSp) nt.halfSp = true;   // 【追加 0.616】
+        if (t.bold) nt.bold = true;   // 【追加 0.1232】
         entities[i] = nt;
       }
     }
@@ -425,6 +426,7 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
       if (p.fixAt) np.fixAt = p.fixAt;   // 【追加 0.974】
       if (p.rasterColor) np.rasterColor = p.rasterColor;   // 【追加 0.576】
       if (p.jwwScreenColor) np.jwwScreenColor = p.jwwScreenColor;   // 【追加 0.758】
+      if (p.pointMm) np.pointMm = p.pointMm;   // 【追加 0.1232】
       return np;
     };
     // 【追加 0.706】縦横の尺度が違う (非一様) ときの線形の部分 (ブロックの座標の差 → 置く先の差)
@@ -507,6 +509,7 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
             if (e.halfSp) nt.halfSp = true;   // 【追加 0.616】
             if (e.mirror) nt.mirror = e.mirror;   // 【追加 0.706】文字の鏡像の印 (ブロックの鏡像の置き方での文字の扱いは今までどおり)
             if (e.oblique) nt.oblique = e.oblique;   // 【追加 0.971】斜体の角度
+            if (e.bold) nt.bold = true;   // 【追加 0.1232】太字
             result.push(nt);
           }
         } else if (e instanceof CadMtext) {

@@ -519,6 +519,7 @@ export class EntityProperties { // mathacad/model/entity/EntityProperties.java
   declare color: CadColor;
   declare lineTypeName: string;
   declare lineWeightMm: number;
+  declare pointMm?: number;   // 【追加 0.1232】JWW の実点の半径 (用紙の mm。実点を指定半径で描く図面だけ)
   declare jwwScreenColor?: CadColor;   // 【追加 0.758】JWW の jw_cad の画面の色 (設定で選んだときだけ使う。color は印刷向けの色)
   declare rasterColor?: CadColor;   // 【追加 0.576】青くする前の色。モノクロのラスタはこの色で描く
   declare ltScale?: number;   // 【追加 0.952】図形の線種の尺度 (DXF の 48。無ければ 1)
@@ -1224,6 +1225,7 @@ export class CadText extends CadEntity {
   declare literal?: boolean;
   // 【追加 0.616】JWW の文字。等幅組み (fitW・fitSp) で、半角の文字のあとの字間を半分にする (jw_cad は半角を幅も字間も半分で送る)
   declare halfSp?: boolean;
+  declare bold?: boolean;   // 【追加 0.1232】太字 (JWW の文字種 +20000)
   declare mirror?: number;   // 【追加 0.706】DXF の TEXT の 71 (2 = 左右の鏡像、4 = 上下の鏡像)
   declare oblique?: number;   // 【追加 0.971】斜体の角度 (度、右へ傾くのが正)。DXF の TEXT の 51・DWG の TEXT の Oblique ang
   constructor(position: Point2D, height: number, text: string, rotation: number, widthFactor: number, style: string, hAlign: number, vAlign: number, alignPoint: Point2D | null, arg10: any, arg11?: any) {   // arg10 は 縦書きの印か props (下の注釈)
@@ -1339,7 +1341,7 @@ export interface CadGeoData { ver: number; type: number; design: [number, number
 export class CadDocument { // mathacad/model/CadDocument.java
   // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)
   declare _sxfRasters?: SxfRaster[];
-  declare _jww?: { paper: string; groups: Array<{ g: number; name: string; scale: number }>; symbol?: { x: number; y: number }; order?: { first: number; solidOrder: number; textLast: boolean } };   // 【追加 0.1231】order = 描く順の設定   // 【変更 0.1035】symbol = JWS (図形登録) の挿入の基準点   // 【追加 0.1033】JWW の用紙と、図形のあるレイヤグループ (名前・縮尺の分母)
+  declare _jww?: { paper: string; groups: Array<{ g: number; name: string; scale: number }>; symbol?: { x: number; y: number }; order?: { first: number; solidOrder: number; textLast: boolean }; textBg?: { mode: number; pad: number } };   // 【追加 0.1232】textBg = 文字の背景   // 【追加 0.1231】order = 描く順の設定   // 【変更 0.1035】symbol = JWS (図形登録) の挿入の基準点   // 【追加 0.1033】JWW の用紙と、図形のあるレイヤグループ (名前・縮尺の分母)
   declare _sxfTitle?: SxfTitle;   // 【追加 0.578】
   declare _dwgInfo?: import('./dwg-info').DwgFileInfo;   // 【追加 0.1215】DWG の図面のプロパティ・保存したアプリ
   declare _sxfSafName?: string;    // 【追加 0.579】$$ATRF$$ に書かれた属性ファイルの名前
