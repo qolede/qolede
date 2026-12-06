@@ -388,6 +388,24 @@ export class DwgHelpers {
     return out.length ? out : null;
   }
   // -------------------------------------------------------------------------------------------------
+  // 【追加 0.1145】オブジェクトの頭の大きさ (MS、仕様書 2.6・20.1)。15 ビットずつの語を、上の 0x8000 が立っている間つなぐ。
+  // オブジェクトの大きさは 32 ビットに収まるので、語は 3 つまで (45 ビット)。3 つ目にまで 0x8000 が立っていれば壊れている。
+  // 0.1144 までは R2004 以降で語の数を見ず、0xFF が並ぶ所を指すハンドルごとに区画の終わりまで読み進んだ。すべてのハンドルを開く
+  // scanObjectTypes では「ハンドルの数 × 区画の大きさ」になり、小さな細工で何十分も止まった (LibreDWG 0.15 の GHSA-w5cw・qr3r と同じ
+  // 「2 乗に重くなる」型)。値は掛け算で積む (3 語目の << 30 は 32 ビットの符号に食い込む)。返すのは [大きさ, 中身の始まりの位置]
+  static objectSize(u: Uint8Array, pos: number): [number, number] {
+    let size = 0, mul = 1;
+    for (let k = 0; ; k++) {
+      if (k >= 3) throw new FormatError('DWG のオブジェクトの大きさの記録が正しくありません');
+      if (!(pos >= 0 && pos + 2 <= u.length)) throw new FormatError('DWG のオブジェクトの位置がオブジェクトの区画の外です');
+      const w = u[pos] | (u[pos + 1] << 8);
+      pos += 2;
+      size += (w & 0x7FFF) * mul;
+      mul *= 0x8000;
+      if (!(w & 0x8000)) return [size, pos];
+    }
+  }
+  // -------------------------------------------------------------------------------------------------
   // 【追加 0.580】文字列のストリームの範囲を、データの終わりの印から出す (AcDb:Classes で使う。オブジェクトと同じ決まり)
   static stringStreamRange(data: Uint8Array, start: number, end: number): [number, number] | null {
     const fb = end - 1;

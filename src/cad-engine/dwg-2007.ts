@@ -376,16 +376,9 @@ export class Dwg2007Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
     if (!Number.isInteger(offset) || offset < 0) {
       throw new FormatError("createRawObjectReader: 無効なoffset(" + offset + ")");
     }
-    const view = new DataView(this.objectsData.buffer, this.objectsData.byteOffset, this.objectsData.byteLength);
-    let size = 0,
-      shift = 0,
-      word, pos = offset;
-    do {
-      word = view.getUint16(pos, true);
-      pos += 2;
-      size |= (word & 0x7FFF) << shift;
-      shift += 15;
-    } while (word & 0x8000);
+    // 【修正 0.1145】大きさ (MS) は 3 語まで (DwgHelpers.objectSize)。0.1144 までは 0x8000 の立った語が続く限り読み進み、全部のハンドルで
+    // 区画の終わりまで数え直した (LibreDWG 0.15 の GHSA-w5cw・qr3r と同じ「2 乗に重くなる」型)
+    const [size, pos] = DwgHelpers.objectSize(this.objectsData, offset);
     return new DwgBitReader(this.objectsData, pos * 8, (pos + size) * 8);
   }
   // -------------------------------------------------------------------------------------------------
@@ -398,16 +391,9 @@ export class Dwg2007Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
     if (!Number.isInteger(offset) || offset < 0) {
       throw new FormatError("createObjCtx: 無効なoffset(" + offset + ")");
     }
-    const view = new DataView(this.objectsData.buffer, this.objectsData.byteOffset, this.objectsData.byteLength);
-    let size = 0,
-      shift = 0,
-      word, pos = offset;
-    do {
-      word = view.getUint16(pos, true);
-      pos += 2;
-      size |= (word & 0x7FFF) << shift;
-      shift += 15;
-    } while (word & 0x8000);
+    // 【修正 0.1145】大きさ (MS) は 3 語まで (DwgHelpers.objectSize)。0.1144 までは 0x8000 の立った語が続く限り読み進み、全部のハンドルで
+    // 区画の終わりまで数え直した (LibreDWG 0.15 の GHSA-w5cw・qr3r と同じ「2 乗に重くなる」型)
+    const [size, pos] = DwgHelpers.objectSize(this.objectsData, offset);
     const dataStartBit = pos * 8,
       dataEndBit = (pos + size) * 8;
     const r = new DwgBitReader(this.objectsData, dataStartBit, dataEndBit);
