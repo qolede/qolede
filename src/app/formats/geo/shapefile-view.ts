@@ -43,7 +43,7 @@ export const ShpEncoding = {
     const n = /^(?:CP|WINDOWS-?)?(\d{3,5})$/.exec(t);
     // 【追加 0.952】中国語・韓国語・タイ語のコードページは、ブラウザーの知る名前にする (ibm936 などは断られ、Shift_JIS で読んで化けた)
     const CJK: Record<string, string> = { '936': 'gbk', '949': 'euc-kr', '950': 'big5', '874': 'windows-874' };
-    const name = n ? (Object.prototype.hasOwnProperty.call(CJK, n[1]) ? CJK[n[1]] : n[1] === '1252' || n[1].length === 4 && n[1].startsWith('125') ? 'windows-' + n[1] : (n[1] === '28591' ? 'iso-8859-1' : 'ibm' + n[1])) : t.toLowerCase();
+    const name = n ? (Object.hasOwn(CJK, n[1]) ? CJK[n[1]] : n[1] === '1252' || n[1].length === 4 && n[1].startsWith('125') ? 'windows-' + n[1] : (n[1] === '28591' ? 'iso-8859-1' : 'ibm' + n[1])) : t.toLowerCase();
     try { return new TextDecoder(name).encoding; } catch (e) { return null; }
   },
   /** .dbf の言語ドライバ ID。日本語 (コードページ 932) だけを見る。0x57 (その PC の ANSI) などは分からないとして null */

@@ -1,5 +1,5 @@
 import { errorKind, failText } from '../../common/errors';   // 【追加 0.846】
-import { devLog } from '../../common/ignore';   // 【追加 0.562】
+import { devLog, ignored } from '../../common/ignore';   // 【追加 0.562】
 import { pageEl, safeSanitize } from '../base/prelude';
 import { InitialFit } from '../base/view-prefs';   // 【追加 0.921】
 import { cancelCadParse } from '../formats/cad/cad-renderer';
@@ -185,7 +185,9 @@ export async function showPreview(index: number, options: any = {}) {   // optio
   // 文字コード等)と EXIF を非同期で追記する。表示中のファイルが切り替わって
   // いたら破棄する(遅延して古い情報が出るのを防ぐ)。
   if (fileData.file) {
-    FileInfo.html(fileData).then(extra => {
+    void (async () => {   // 【変更 0.1247】.then を await に (J7)
+    try {
+      const extra = await FileInfo.html(fileData);
       if (attrToken !== AppState.attrToken || isPreviewStale(token)) return;
       if (extra) attrEl.insertAdjacentHTML('beforeend', safeSanitize(extra));
       FileHash.attach(attrEl, fileData, () => attrToken === AppState.attrToken && !isPreviewStale(token));   // 【追加 0.841】SHA-256
@@ -196,7 +198,8 @@ export async function showPreview(index: number, options: any = {}) {   // optio
         const hd = attrEl.querySelector('.attr-header');
         if (hd) hd.insertAdjacentHTML('afterend', sum); else attrEl.insertAdjacentHTML('afterbegin', sum);
       }
-    }).catch(() => {});
+    } catch (e) { ignored('ファイル自身の属性は足せなければ足さない (0.1246 までの .catch(() => {}) と同じ)', e); }
+    })();
   }
   // 【変更 0.150】関連の帯を先に更新し、右下のボタンはその結果で決める。
   RefStrip.update(index, fileData);

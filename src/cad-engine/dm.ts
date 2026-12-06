@@ -404,7 +404,7 @@ export const DmReader = {
     const { meta, ents, layerOf } = DmReader.read(u8);
     const layers: Record<string, CadLayer> = {};
     const add = (name: string, aci: number) => {
-      if (!Object.prototype.hasOwnProperty.call(layers, name)) Object.defineProperty(layers, name, { value: new CadLayer(name, CadColor.byIndex(aci), true, true, '', -1.0), enumerable: true, writable: true, configurable: true });
+      if (!Object.hasOwn(layers, name)) Object.defineProperty(layers, name, { value: new CadLayer(name, CadColor.byIndex(aci), true, true, '', -1.0), enumerable: true, writable: true, configurable: true });
     };
     // 図郭の枠と図郭名
     if (meta.sheets.length) {

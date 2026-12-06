@@ -123,14 +123,17 @@ export const FileHash = {
     // 【変更 0.898】HASH_MAX_BYTES を超えるものは流し読み (WASM) で計算するので、Web Crypto が無くても計算できる
     if (file.size <= HASH_MAX_BYTES && !FileHash.available()) { v.textContent = '計算できません (このブラウザでは Web Crypto が使えません)'; return; }
     if (!FileHash.cache.has(file)) v.textContent = '計算しています…';
-    FileHash.digest(file, p => { if (alive() && row.isConnected) v.textContent = '計算しています… ' + p + '%'; }, () => alive() && row.isConnected).then(hex => {
+    void (async () => {   // 【変更 0.1247】.then を await に (J7)
+    try {
+      const hex = await FileHash.digest(file, p => { if (alive() && row.isConnected) v.textContent = '計算しています… ' + p + '%'; }, () => alive() && row.isConnected);
       const path = String((fd.file && fd.file.customPath) || fd.name);
       let set = FileHash.names.get(hex);
       if (!set) FileHash.names.set(hex, set = new Set());
       set.add(path);
       if (!alive() || !row.isConnected) return;
       FileHash.fill(v, hex, Array.from(set).filter(x => x !== path));
-    }).catch(e => { if (e && e.name === 'AbortError') return; if (alive() && row.isConnected) v.textContent = '計算できませんでした (' + (e && e.message ? e.message : String(e)) + ')'; });
+    } catch (e: any) { if (e && e.name === 'AbortError') return; if (alive() && row.isConnected) v.textContent = '計算できませんでした (' + (e && e.message ? e.message : String(e)) + ')'; }
+    })();
   },
   fill(v: HTMLElement, hex: string, same: string[]) {
     v.textContent = '';

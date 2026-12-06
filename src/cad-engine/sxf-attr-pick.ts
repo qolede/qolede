@@ -36,7 +36,7 @@ export const SxfAttrPick = {
   attrOf(doc: CadDocument, blockName: string): SxfAttrName | null {
     const base = blockName.split('\u0000')[0];
     const names = doc._sxfGroupNames;
-    const nm = names && Object.prototype.hasOwnProperty.call(names, base) ? names[base] : base;
+    const nm = names && Object.hasOwn(names, base) ? names[base] : base;
     if (!nm.includes('$$ATR')) return null;
     const a = SxfFeatureParser.parseAttrName(nm);
     return a && a.kind !== 'ATRS' ? a : null;
@@ -65,7 +65,7 @@ export const SxfAttrPick = {
     try {
       for (const e of doc.entities()) {
         if (!(e instanceof CadInsert) || n > SXF_CHECK_ENTITIES) continue;
-        const b = Object.prototype.hasOwnProperty.call(blocks, e.blockName()) ? blocks[e.blockName()] : undefined;
+        const b = Object.hasOwn(blocks, e.blockName()) ? blocks[e.blockName()] : undefined;
         if (!b) continue;
         const pl = DocumentPostProcessor.placements = new WeakMap();
         for (const x of DocumentPostProcessor.transformInsertEntities(e, b, blocks, 0)) {

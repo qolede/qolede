@@ -1300,7 +1300,7 @@ async function readE57(file: File, o: PointCtx): Promise<PointSet | null> {
 export const PointRead = {
   exts: Object.keys(EXT_FMT),
   // 【修正 0.948】拡張子は表そのものの名前だけを見る (x.constructor を点群と見ない)
-  fmtOf(name: string): Fmt | null { const e = (name.split('.').pop() || '').toLowerCase(); return Object.prototype.hasOwnProperty.call(EXT_FMT, e) ? EXT_FMT[e] : null; },
+  fmtOf(name: string): Fmt | null { const e = (name.split('.').pop() || '').toLowerCase(); return Object.hasOwn(EXT_FMT, e) ? EXT_FMT[e] : null; },
   async read(file: File, opts: ReadOpts = {}): Promise<PointSet | null> {
     const fmt = PointRead.fmtOf(file.name);
     if (!fmt) throw new UserError('対応していない点群の形式です');

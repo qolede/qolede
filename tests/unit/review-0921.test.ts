@@ -185,7 +185,8 @@ describe('921-03 標準PDFは、実際に使う合わせ方が全体なら、ど
   });
   test('PDFium の画面の「標準PDFビューワで開く」も、読み込みのあと大きさで決めた開き方にする', () => {
     const src = require('node:fs').readFileSync('src/app/formats/pdf/pdf-view.ts', 'utf8');
-    expect(src).toMatch(/PdfFacts\.nativeFit\(fileOf\(s\.fileData\), window\.innerWidth, window\.innerHeight\)\.then\(fit => \{\s*if \(fit !== undefined && PdfPane\.current\(s\)/);
+    // 【変更 0.1247】.then を await に (J7)
+    expect(src).toMatch(/fit = await PdfFacts\.nativeFit\(fileOf\(s\.fileData\), window\.innerWidth, window\.innerHeight\);[\s\S]{0,200}?if \(fit !== undefined && PdfPane\.current\(s\)/);
     const pv = require('node:fs').readFileSync('src/app/shell/preview-strategies.ts', 'utf8');
     expect(pv).not.toMatch(/InitialFit\.current === 'both'/);
     expect(pv).toMatch(/PdfFacts\.nativeFit\(fileOf\(fileData\), viewDocEl\.clientWidth, viewDocEl\.clientHeight\)/);

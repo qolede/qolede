@@ -645,7 +645,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
   }
   /** 【追加 0.1034】線種の番号から名前 (図形の lineTypeName と、線種の表のキー)。SXF 対応線種 30〜62 は見出しに形があるものだけ */
   static lineTypeName(n: number, hdrTypes?: Record<number, number[]>) {
-    if (Object.prototype.hasOwnProperty.call(JwwReader.JWW_LT_NAMES, n)) return JwwReader.JWW_LT_NAMES[n];
+    if (Object.hasOwn(JwwReader.JWW_LT_NAMES, n)) return JwwReader.JWW_LT_NAMES[n];
     if (n >= 30 && n <= 62 && hdrTypes && hdrTypes[n]) return 'JWW_SXF' + (n - 30);
     return '';
   }

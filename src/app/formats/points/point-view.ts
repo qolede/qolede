@@ -295,7 +295,9 @@ export const PointView = {
   // 【追加 0.958】点が等間隔の格子に並んだ文字 (グリッドデータ) なら、操作に「段彩」を足す (GridView に替える。そこから点群に戻れる)
   offerGrid(host: HTMLElement, file: File, alive: () => boolean) {
     const gen = PointView.gen;
-    void sniffGridFile(file, file.name).then(k => {
+    void (async () => {   // 【変更 0.1247】.then を await に (J7)
+      let k;
+      try { k = await sniffGridFile(file, file.name); } catch { return; }   // 見分けられなければ出さない
       if (k !== 'xyz' || gen !== PointView.gen || !PointView.canvas) return;
       const tools = PointView.host && PointView.host.querySelector('.pv-tools');
       if (!tools) return;
@@ -306,7 +308,7 @@ export const PointView = {
         void GridView.show(host, file, 'xyz', alive, () => { GridView.dispose(); void PointView.show(host, file, alive); });
       });
       tools.appendChild(b);
-    }, () => { /* 見分けられなければ出さない */ });
+    })();
   },
   build(wrap: HTMLElement, ps: PointSet) {
     PointView.ps = ps;
