@@ -5,7 +5,7 @@ import { CAD_EXPAND_DOC_ENTITIES, DXF_LTYPE_DASHES } from '../common/limits';   
 import { expandWidePolyline } from './wide-polyline';
 import type { WideVertex } from './wide-polyline';
 import { DwgHelpers } from './dwg-helpers';   // 【変更 0.1088】dwg.ts を通さない (dwg.ts が R12 の読み取りで dxf.ts を読むので、回り込みになる)
-import { appendEdge, arcEdgePoints, bulgePathPoints, ellipseEdgePoints, splineEdgePoints } from './dwg-hatch';
+import { appendEdge, arcEdgePoints, bulgePathPoints, ellipseEdgePoints, mpolygonParts, splineEdgePoints } from './dwg-hatch';
 import type { CadEntity } from './model';
 import { SplineEvaluator } from './transform';   // 【追加 0.968】通過点だけのスプライン (C-1)
 import { annotArrow, annotRawColor, buildMLeader, buildTolerance, obliqueDeg } from './annot';   // 【追加 0.971】
@@ -1588,7 +1588,11 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
       if (wts.length === cpts.length && wts.every(w => w > 0 && Number.isFinite(w)) && wts.some(w => w !== 1)) sp.weights = wts;
       return sp;
     }
-    if (type === "HATCH") {
+    // 【追加 0.1171】MPOLYGON (AutoCAD Map などの多角形) も HATCH と同じ群コードで境界と模様を持つ。違いは 70 が版で塗りの印が 71、
+    // 塗りの色が 76 の後の 63・421 (グラデーションの中のものは除く)。塗りを塗りの色で、境界の輪郭線を図形の色で描く。0.1170 までは描かなかった
+    if (type === "HATCH" || type === "MPOLYGON") {
+      const isMP = type === "MPOLYGON";
+      const lineProps = isMP ? this.extractProps(codes) : null;
       // 【バグ修正 0.131】境界の頂点として 10/20 を無条件に拾っていた。
       // DXF の HATCH では 10/20 は境界の頂点以外にも使われる:
       //   ・基準点 (elevation point) … 100:AcDbHatch の直後、91 より前
@@ -1650,7 +1654,15 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
       // 【修正 0.209】塗りつぶし (70 の 1 ビット目、または模様の名前が SOLID) は塗りとして描く。0.208 は全部を線のハッチにしていた。
       // 線の向きと間隔は 1 本目の模様の線 (53 = 角度、45・46 = 次の線へのずれ) から取る。0.208 は 53 (角度) を間隔にしていた。
       const hPat = this.getStr(codes, 2, "SOLID");
-      const hSolid = (this.getNum(codes, 70, 0) & 1) === 1 || hPat.trim().toUpperCase() === 'SOLID';
+      const hSolid = (this.getNum(codes, isMP ? 71 : 70, 0) & 1) === 1 || hPat.trim().toUpperCase() === 'SOLID';
+      if (isMP) {
+        const i76 = codes.findIndex(gc => gc.code === 76), i450 = codes.findIndex(gc => gc.code === 450);
+        for (let k = Math.max(i76, 0); k < codes.length && (i450 < 0 || k < i450); k++) {
+          const c = codes[k].code;
+          if (c === 421) { const v = parseInt(codes[k].value); if (Number.isFinite(v)) { p.color = new CadColor(CadColor.RGB, (v >> 16) & 255, (v >> 8) & 255, v & 255); break; } }
+          if (c === 63) { const v = parseInt(codes[k].value); if (v > 0 && v < 256) p.color = CadColor.byIndex(v); }
+        }
+      }
       let hAng = this.getNum(codes, 52, 0), hSp = NaN;
       const pa = this.getNum(codes, 53, NaN), pdx = this.getNum(codes, 45, NaN), pdy = this.getNum(codes, 46, NaN);
       if (isFinite(pa) && isFinite(pdx) && isFinite(pdy)) {
@@ -1675,6 +1687,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
       const hs = this.getNum(codes, 75, 0);
       if (hs === 1 || hs === 2) hatch.style = hs;
       if (!hSolid) { const pl = DxfReader.hatchPatLines(codes); if (pl.length) hatch.patLines = pl; }
+      if (isMP && lineProps) return mpolygonParts(hatch, loops, lineProps).map(e => this.flipByCodes(e, codes));
       return hatch;
     }
     return null;
