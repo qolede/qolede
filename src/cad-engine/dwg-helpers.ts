@@ -252,6 +252,13 @@ export class DwgHelpers {
     const span = ep - sp, TAU = Math.PI * 2;
     if (Math.abs(Math.abs(span) - TAU) < 1e-9 || Math.abs(span) < 1e-12) return [sp, ep];
     let a = -ep, b = -sp;
+    // 【修正 0.1147】とても大きい値 (1e20 など) では TAU を足しても数が変わらず、輪が終わらなかった (LibreDWG 0.15 の GHSA-46mp =
+    // 線の様式の角度を 0〜2π に寄せる輪が終わらなかったのと同じ型。DWG・DXF の下向きのだ円弧)。ふつうの値は今までどおり足して寄せ、
+    // 大きな値は割った余りで寄せる (幅 ep − sp は変えない)
+    if (a < -TAU * 64) {
+      const a2 = ((a % TAU) + TAU) % TAU, b2 = a2 + (b - a);
+      return Number.isFinite(b2) ? [a2, b2] : [sp, ep];
+    }
     while (a < 0) { a += TAU; b += TAU; }
     return [a, b];
   }

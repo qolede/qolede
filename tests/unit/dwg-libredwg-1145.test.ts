@@ -5,7 +5,7 @@ import { Dwg2004Parser } from '../../src/cad-engine/dwg-2004';
 import { Dwg2007Parser } from '../../src/cad-engine/dwg-2007';
 import { Dwg2010Parser } from '../../src/cad-engine/dwg-2010';
 import { FormatError } from '../../src/common/errors';
-import { DwgReader } from '../../src/cad-engine/index';
+import { DwgReader, DxfReader } from '../../src/cad-engine/index';
 import { ParseWarn } from '../../src/cad-engine/model';
 
 describe('0.1145 オブジェクトの大きさ (MS) は 3 語まで', () => {
@@ -98,4 +98,25 @@ describe('0.1146 R11/R12 のブロックの節を読む記録の数', () => {
     expect(performance.now() - t0).toBeLessThan(5000);
     expect(doc.entities().length).toBe(1);
   });
+});
+
+describe('0.1147 下向きのだ円弧のパラメーター (ellipseParams)', () => {
+  test('ふつうの値は今までどおり', () => {
+    expect(DwgHelpers.ellipseParams(0.5, 2, -1)).toEqual([-2 + Math.PI * 2, -0.5 + Math.PI * 2]);
+    expect(DwgHelpers.ellipseParams(0.5, 2, 1)).toEqual([0.5, 2]);
+  });
+  test('とても大きい値でも止まらず、0〜2π に寄せて幅は変えない (直す前は輪が終わらなかった)', () => {
+    const [a, b] = DwgHelpers.ellipseParams(-1e20 - 1, 1e20, -1);
+    expect(a).toBeGreaterThanOrEqual(0);
+    expect(a).toBeLessThan(Math.PI * 2);
+    expect(b - a).toBeCloseTo(2e20 + 1, -5);
+    expect(DwgHelpers.ellipseParams(-1e308, 1.7e308, -1)).toEqual([-1e308, 1.7e308]);
+  });
+});
+
+test('0.1147 DXF の下向きのだ円弧 (210 = 0,0,-1) の 42 が 1e20 でも読み終わる', async () => {
+  const dxf = ['0', 'SECTION', '2', 'ENTITIES', '0', 'ELLIPSE', '8', '0', '10', '0', '20', '0', '30', '0', '11', '10', '21', '0', '31', '0',
+    '210', '0', '220', '0', '230', '-1', '40', '0.5', '41', '0', '42', '1e20', '0', 'ENDSEC', '0', 'EOF', ''].join('\n');
+  const doc: any = await DxfReader.parse(new TextEncoder().encode(dxf).buffer, 'e.dxf');
+  expect(doc.entities().length).toBe(1);
 });
