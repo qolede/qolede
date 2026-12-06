@@ -207,6 +207,18 @@ try {
   const d4 = await dl4;
   const csv4 = d4 ? fs.readFileSync(await d4.path(), 'utf8') : '';
   check('点群との差の CSV に土量', /盛土 \(相手より高い分\) の体積,\d/.test(csv4) && /比べた相手,before\.las/.test(csv4), d4 ? d4.suggestedFilename() + ' ' + csv4.slice(0, 300).replace(/\r\n/g, ' | ') : 'ダウンロードなし');
+  // ---- 0.1142 最も近い点との距離 (C2C) ----
+  await page.evaluate(() => { const s = Array.from(document.querySelectorAll('#view-points .pv-cmp select')).find(x => x.getAttribute('aria-label') === '比べ方'); s.value = 'c2c'; s.dispatchEvent(new Event('change')); });
+  await page.waitForFunction(() => /最も近い点との距離/.test(document.querySelector('#view-points .pv-cmp-status').textContent) && /規格値/.test(document.querySelector('#view-points .pv-cmp-stats').textContent), null, { timeout: 60000 });
+  await page.waitForTimeout(300);
+  const st9 = await page.evaluate(() => ({ s: document.querySelector('#view-points .pv-cmp-stats').textContent, st: document.querySelector('#view-points .pv-cmp-status').textContent }));
+  console.log('   ' + st9.st + '\n    ' + st9.s);
+  const mx9 = Number(((/最大 \+([\d.]+) m/.exec(st9.s)) || [0, 'NaN'])[1]);
+  check('C2C: 土量は出さない・距離は相手の点の間隔ほど', !/土量/.test(st9.s) && /比べた点 [\d,]+/.test(st9.s) && mx9 > 0.3, st9.s.slice(0, 160));
+  await shot('1142-c2c');
+  await page.evaluate(() => { const s = Array.from(document.querySelectorAll('#view-points .pv-cmp select')).find(x => x.getAttribute('aria-label') === '比べ方'); s.value = 'z'; s.dispatchEvent(new Event('change')); });
+  await page.waitForFunction(() => /土量/.test(document.querySelector('#view-points .pv-cmp-stats').textContent), null, { timeout: 60000 });
+  check('高さの差に戻すと土量を出す', true);
   await click('比べる');
   check('閉じると色の付け方を戻す', await page.evaluate(() => !document.querySelector('#view-points .pv-cmp') && document.querySelector('#view-points .pv-tools select').value !== 'diff' && !Array.from(document.querySelector('#view-points .pv-tools select').options).some(o => o.value === 'diff')));
 
