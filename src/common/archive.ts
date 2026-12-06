@@ -240,7 +240,16 @@ export async function gunzip(blob: Blob, limit = ARCHIVE_READ_BYTES): Promise<Ui
   if (typeof DecompressionStream !== 'function') throw new UserError('このブラウザーは gzip の展開に対応していないため、開けません。');
   const head = new Uint8Array(await blob.slice(0, 2).arrayBuffer());
   if (head[0] !== 0x1f || head[1] !== 0x8b) throw new FormatError('gzip として読めませんでした (頭が違います)。');
-  const reader = blob.stream().pipeThrough(new DecompressionStream('gzip')).getReader();
+  return expandLimited(blob, 'gzip', limit, 'gzip');
+}
+/** 【追加 0.1281】zlib (deflate) を展開する (上限つき)。JWW に同梱した画像 (formats/cad/sxf-raster) が使う。
+ *  0.1280 までは展開し終えてから大きさを見ていたので、小さな細工した塊が数 GB に膨らむまで止まらなかった (16 回目のレビューの R2) */
+export async function inflateZlib(blob: Blob, limit: number): Promise<Uint8Array> {
+  if (typeof DecompressionStream !== 'function') throw new UserError('このブラウザーは zlib の展開に対応していないため、開けません。');
+  return expandLimited(blob, 'deflate', limit, 'zlib');
+}
+async function expandLimited(blob: Blob, fmt: 'gzip' | 'deflate', limit: number, label: string): Promise<Uint8Array> {
+  const reader = blob.stream().pipeThrough(new DecompressionStream(fmt)).getReader();
   const parts: Uint8Array[] = [];
   let n = 0;
   try {
@@ -254,7 +263,7 @@ export async function gunzip(blob: Blob, limit = ARCHIVE_READ_BYTES): Promise<Ui
   } catch (e) {
     void reader.cancel().catch(x => ignored('取りやめの失敗は問わない', x));
     if (e instanceof UserError) throw e;
-    throw new FormatError('gzip を展開できませんでした (壊れている可能性があります)。');
+    throw new FormatError(label + ' を展開できませんでした (壊れている可能性があります)。');
   }
   const out = new Uint8Array(n);
   let o = 0;

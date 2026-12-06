@@ -6,6 +6,7 @@
 // を一覧にする。CSV にも保存できる。相手のフォルダは読むだけで、ツリーには出さない (今の成果品はそのまま)。
 // ツールバーの「…」の「別の納品と比べる」から開く。比べる道筋は、両方の INDEX_C.XML などのある根から下 (無ければ共通の先頭のフォルダから下)。
 import { downloadBlob } from '../../common/dispose';
+import { csvCell } from '../../common/csv';   // 【追加 0.1281】
 import { COMPARE_CHUNK_BYTES, COMPARE_OFFICE_BYTES } from '../../common/limits';
 import { pairFiles, shortPath, xmlDiff } from '../../common/delivery-diff';
 import { isManagementXml } from '../../common/spec-check';   // 【変更 0.1012】0.1011 までは delivery-diff の中継から
@@ -248,7 +249,7 @@ export const DeliveryCompare = {
     if (rows.length > DeliveryCompare.ROWS_MAX) { const td = tb.insertRow().insertCell(); td.colSpan = 4; td.textContent = 'ほかに ' + (rows.length - DeliveryCompare.ROWS_MAX) + ' 件あります (CSV にはすべて出ます)'; }
   },
   csvText(): string {
-    const q = (v: unknown) => { let t = String(v == null ? '' : v); if (/^[=+\-@\t\r]/.test(t)) t = "'" + t; return '"' + t.replace(/"/g, '""') + '"'; };
+    const q = csvCell;   // 【変更 0.1281】common/csv にまとめ、全角の ＝ ＋ － も防ぐ
     const lines = [['No.', '違い', 'ファイル', '相手のファイル', '詳しく'].map(q).join(',')];
     DeliveryCompare.rows.forEach((r, i) => lines.push([i + 1, r.kind, r.kind === '相手だけ' ? '' : r.path, r.other, r.detail.join(' / ')].map(q).join(',')));
     return '﻿' + lines.join('\r\n') + '\r\n';

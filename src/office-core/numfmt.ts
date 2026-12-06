@@ -492,7 +492,9 @@ export const NumFmt = (() => {
     // 「1/2」と出した (0.967 のレビューの F-2)
     const zeroInt = hasInt && T.slice(0, numStart + 1).some(t => t.t === 'd' && t.c === '0');
     if (hasInt) out += (ip || nmr === 0 || zeroInt ? String(ip) : '') + ' ';
-    if (nmr === 0) return prefix + (hasInt ? String(ip) : '0') + suffix;
+    // 【変更 0.1281】整数部の置き場が無い分数 (?/?・?/4) で分子が 0 のときは、Excel と同じく「0/1」「0/4」と出す (作者の PC の Excel で
+    // 確かめた)。0.1280 までは「0」と出した (0.967 のレビューの N-2 の見直し、16 回目のレビュー)
+    if (nmr === 0) return prefix + (hasInt ? String(ip) : '0/' + den) + suffix;
     out += nmr + '/' + den;
     return prefix + out.trim() + suffix;
   }

@@ -1,6 +1,7 @@
 // 【追加 0.450】信憑性確認・改ざん検知の一覧 (AuthList)。成果品の写真をまとめて調べて表にする。
 // 0.449 までは 14-pdf-meta-auth.ts にあった (中身は変えずに、機能ごとのファイルに分けた)。
 import { downloadBlob } from '../../common/dispose';
+import { csvCell } from '../../common/csv';   // 【追加 0.1281】
 import { AUTH_LIST_REFRESH_MS } from '../../common/limits';   // 【追加 0.904】
 import { initModal, modalHide, modalShow, pageEl } from '../base/prelude';
 import { AppState } from '../base/app-state';
@@ -300,11 +301,7 @@ export const AuthList = {
   csv() {
     // 【変更 0.279】= + - @ (とタブ・CR) で始まる値は、Excel が式として動かさないよう頭に ' を付ける
     // (写真タイトル・作成ソフト・パスは成果品を作った側が書ける。コードレビュー_0277 の R2)
-    const q = (s: unknown) => {
-      let t = String(s == null ? '' : s);
-      if (/^[=+\-@\t\r]/.test(t)) t = "'" + t;
-      return '"' + t.replace(/"/g, '""') + '"';
-    };
+    const q = csvCell;   // 【変更 0.1281】common/csv にまとめ、全角の ＝ ＋ － も防ぐ
     const ynd = (v: boolean | null | undefined) => v === true ? '一致' : v === false ? '不一致' : '';
     const lines = [['No.', 'ファイル', '分類', '写真タイトル', '信憑性確認・改ざん検知', '画像', '撮影日時の値', '撮影日時', '作成ソフト', '備考'].map(q).join(',')];
     AuthList.rows.forEach((x, i) => {

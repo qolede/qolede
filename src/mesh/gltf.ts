@@ -5,6 +5,7 @@
 // extension specifications in https://github.com/KhronosGroup/glTF/tree/main/extensions (text only).
 // glTF is Y-up, metres: converted to Z-up.
 
+import { MESH_TRIS } from '../common/limits';   // 【追加 0.1281】
 import {
   GeomBuilder, MeshError, Y_UP_TO_Z_UP, fromQuat, identity, linearToSrgb, mat4Mul, scaling, translation, utf8,
   DEFAULT_GREY, type Mat4, type MatSpec, type MeshResult, type Progress,
@@ -121,15 +122,17 @@ export async function readGltf(bytes: Uint8Array, onProgress?: Progress, externa
     const nc = NCOMP[a.type]; const ct = COMP[a.componentType];
     if (!nc || !ct) throw new Unreadable(`accessor ${ai} has an unknown type`);
     const count = a.count | 0;
+    // 【変更 0.1281】数を確かめてから配列を作る。0.1280 までは先に count 個の配列を作ってから範囲を見たので、壊れた count (数億) で
+    // 大きな確保が起き、英語の「Array buffer allocation failed」で止まった (16 回目のコード全体レビューの R3)
+    if (count < 0 || count * nc > MESH_TRIS * 9) throw new Unreadable(`accessor ${ai} has a bad count`);
+    const view = a.bufferView !== undefined ? viewBytes(a.bufferView) : null;
+    const es = ct.size * nc, st = (view && view.stride) || es, base = a.byteOffset ?? 0;
+    if (view && count > 0 && base + st * (count - 1) + es > view.data.length) throw new Unreadable(`accessor ${ai} reads past its bufferView`);
     const out = asIndex ? new Uint32Array(count * nc) : new Float32Array(count * nc);
     const norm = !!a.normalized && a.componentType !== 5126;
-    if (a.bufferView !== undefined) {
-      const { data, stride } = viewBytes(a.bufferView);
+    if (view) {
+      const { data } = view;
       const dv = new DataView(data.buffer, data.byteOffset, data.byteLength);
-      const es = ct.size * nc;
-      const st = stride || es;
-      const base = a.byteOffset ?? 0;
-      if (base + st * (count - 1) + es > data.length) throw new Unreadable(`accessor ${ai} reads past its bufferView`);
       if (a.componentType === 5126 && !asIndex && (st === es) && ((data.byteOffset + base) % 4 === 0)) {
         out.set(new Float32Array(data.buffer, data.byteOffset + base, count * nc));
       } else {
@@ -142,11 +145,15 @@ export async function readGltf(bytes: Uint8Array, onProgress?: Progress, externa
     }
     if (a.sparse) {
       const sp = a.sparse, n = sp.count | 0;
+      if (!sp.indices || !sp.values) throw new Unreadable(`accessor ${ai} sparse has no indices or values`);   // 【追加 0.1281】
       const iv = viewBytes(sp.indices.bufferView), vv = viewBytes(sp.values.bufferView);
       const ict = COMP[sp.indices.componentType];
+      if (!ict) throw new Unreadable(`accessor ${ai} sparse indices have an unknown type`);   // 【追加 0.1281】
       const idv = new DataView(iv.data.buffer, iv.data.byteOffset, iv.data.byteLength);
       const vdv = new DataView(vv.data.buffer, vv.data.byteOffset, vv.data.byteLength);
       const io = sp.indices.byteOffset ?? 0, vo = sp.values.byteOffset ?? 0;
+      // 【追加 0.1281】疎な値の範囲 (0.1280 までは見ず、壊れた数で DataView の範囲外 (英語の RangeError) になった)
+      if (n < 0 || io + n * ict.size > iv.data.length || vo + n * nc * ct.size > vv.data.length) throw new Unreadable(`accessor ${ai} sparse data is outside its bufferView`);
       for (let j = 0; j < n; j++) {
         const target = ict.get(idv, io + j * ict.size);
         if (target >= count) continue;

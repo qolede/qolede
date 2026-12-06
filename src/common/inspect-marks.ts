@@ -3,10 +3,11 @@
 // ファイルごとに「検査済」「指摘あり」の印と、ひとこと (コメント) を残す。市販の電子納品検査システム・写真管理ソフトにある機能。
 // 印はブラウザーの中 (localStorage) に成果品ごとに残す (作者の決定 2026-12-05)。別の PC へは CSV で持っていき、読み戻して続きから検査する。
 //   ・印の CSV: BOM 付き UTF-8、列は「ファイル・印・ひとこと・更新日時・表題」。Excel が式として動かさないよう = + - @ で始まる値の頭に ' を付け、
-//     読み戻すときは外す
+//     読み戻すときは外す (【変更 0.1281】全角の ＝ ＋ － も。common/csv)
 //   ・読み戻しは、同じファイルなら更新日時の新しい方を残す (同じなら読んだ方)
 // =================================================================================================
 
+import { csvCell, csvUnguard } from './csv';   // 【追加 0.1281】
 export type InspectState = 'done' | 'issue' | '';
 export interface InspectMark { path: string; state: InspectState; note: string; at: number; }
 export const INSPECT_LABEL: Record<string, string> = { done: '検査済', issue: '指摘あり', '': '未' };
@@ -31,11 +32,7 @@ function unstamp(s: string): number {
 
 /** 印の CSV (title: ファイルの表題。無ければ空) */
 export function inspectCsv(marks: InspectMark[], title: (path: string) => string = () => ''): string {
-  const q = (s: unknown) => {
-    let t = String(s == null ? '' : s);
-    if (/^[=+\-@\t\r]/.test(t)) t = "'" + t;
-    return '"' + t.replace(/"/g, '""') + '"';
-  };
+  const q = csvCell;   // 【変更 0.1281】common/csv にまとめ、全角の ＝ ＋ － も防ぐ
   const lines = [['ファイル', '印', 'ひとこと', '更新日時', '表題'].map(q).join(',')];
   for (const m of marks) lines.push([m.path, INSPECT_LABEL[m.state] || '未', m.note, stamp(m.at), title(m.path)].map(q).join(','));
   return '﻿' + lines.join('\r\n') + '\r\n';
@@ -70,7 +67,7 @@ export function parseInspectCsv(text: string): InspectMark[] | null {
   const col = (name: string) => head.indexOf(name);
   const cp = col('ファイル'), cs = col('印'), cn = col('ひとこと'), ca = col('更新日時');
   if (cp < 0 || cs < 0) return null;
-  const un = (v: string | undefined) => String(v == null ? '' : v).replace(/^'(?=[=+\-@\t\r])/, '');
+  const un = csvUnguard;   // 【変更 0.1281】全角の ＝ ＋ － の前の ' も外す
   const out: InspectMark[] = [];
   for (const r of rows.slice(1)) {
     const path = un(r[cp]).trim();
