@@ -4,7 +4,9 @@
          0.1242 までは 8 ファイルの順だけで決まり、前のファイルの強いセレクタが後ろのファイルの弱いセレクタに勝っていた。
          その関係を保つため、25 個の指定は別の層に入れてある (「【0.1243】」の注釈の所)。docs/css.md
          【変更 0.1243】左右の margin・padding・border・left・right は論理プロパティ (…-inline-start・…-inline-end・inset-inline-…) に
-         書き換えた (横書き・左から右なので見え方は同じ。@keyframes の left と @page はそのまま) */
+         書き換えた (横書き・左から右なので見え方は同じ。@keyframes の left と @page はそのまま)
+         【変更 0.1250】同じ #id で始まる指定が 3 つ以上続く所 (72 か所・676 指定) は、CSS の入れ子にまとめた (#settings-pop { .set-note { … } })。
+         外側は #id 1 つ・1 段だけ (強さが平らに書いたときと同じになる形。tests/unit/css-nesting-1250.test.ts が見張る) */
       @layer qd-vendor, qd-base, qd-start, qd-chrome, qd-viewers, qd-panels, qd-folder, qd-touch, qd-polish;
       @layer qd-base {   /* 【追加 0.1243】00-base-toolbar.css の層 */
 

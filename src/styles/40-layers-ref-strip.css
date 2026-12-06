@@ -190,28 +190,28 @@
         pointer-events: none;
         max-width: 350px;
         border: 1px solid #444;
-      }
 
-      #custom-tooltip .attr-row {
-        font-size: 11px;
-        margin-bottom: 0;
-      }
+        .attr-row {
+          font-size: 11px;
+          margin-bottom: 0;
+        }
 
-      #custom-tooltip .attr-header {
-        font-size: 12px;
-      }
+        .attr-header {
+          font-size: 12px;
+        }
 
-      #custom-tooltip .attr-tag {
-        min-width: 80px;
-      }
+        .attr-tag {
+          min-width: 80px;
+        }
 
-      #custom-tooltip .ref-jump-btn {
-        display: inline-block;
-        padding: 2px 6px;
-        font-size: 10px;
-        background: #555;
-        box-shadow: none;
-        pointer-events: none;
+        .ref-jump-btn {
+          display: inline-block;
+          padding: 2px 6px;
+          font-size: 10px;
+          background: #555;
+          box-shadow: none;
+          pointer-events: none;
+        }
       }
 
       /* =========================================================================
@@ -309,277 +309,279 @@
         inset-inline-end: 0;
         z-index: 56;
         display: none;
-      }
 
-      #ref-strip.show {
-        display: block;
-      }
+        &.show {
+          display: block;
+        }
 
-      /* 畳んだときは高さを持たず、真ん中のつまみだけを浮かせる。
+        /* 畳んだときは高さを持たず、真ん中のつまみだけを浮かせる。
          帯そのものはクリックを拾わない (下の写真を操作できるようにする)。 */
-      #ref-strip.is-collapsed {
-        height: 0;
-        pointer-events: none;
-      }
+        &.is-collapsed {
+          height: 0;
+          pointer-events: none;
+        }
 
-      #ref-strip.expanded {
-        height: var(--rs-h);
-        background: rgba(0, 0, 0, 0.62);
-        backdrop-filter: blur(3px);
-        box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
-      }
+        &.expanded {
+          height: var(--rs-h);
+          background: rgba(0, 0, 0, 0.62);
+          backdrop-filter: blur(3px);
+          box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+        }
 
-      #ref-strip .rs-body {
-        display: none;
-      }
+        .rs-body {
+          display: none;
+        }
 
-      #ref-strip.expanded .rs-body {
-        display: flex;
-        height: 100%;
-        align-items: center;
-        gap: 8px;
-        overflow: hidden;
-        box-sizing: border-box;
-        padding: 6px 44px 6px 8px;
-      }
+        &.expanded .rs-body {
+          display: flex;
+          height: 100%;
+          align-items: center;
+          gap: 8px;
+          overflow: hidden;
+          box-sizing: border-box;
+          padding: 6px 44px 6px 8px;
+        }
 
-      /* 【追加 0.245】札・関連写真の送り・写真の並び。横に送るのは写真の並びだけ。 */
-      #ref-strip .rs-cards {
-        flex: 0 0 auto;
-        display: flex;
-        align-items: center;
-        gap: 6px;
-        height: 100%;
-      }
+        /* 【追加 0.245】札・関連写真の送り・写真の並び。横に送るのは写真の並びだけ。 */
+        .rs-cards {
+          flex: 0 0 auto;
+          display: flex;
+          align-items: center;
+          gap: 6px;
+          height: 100%;
+        }
 
-      #ref-strip .rs-photos {
-        flex: 1 1 auto;
-        min-width: 0;
-        position: relative;   /* タイルの位置の基準にする */
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        height: 100%;
-        overflow-x: auto;
-        overflow-y: hidden;
-        scrollbar-width: thin;
-      }
+        .rs-photos {
+          flex: 1 1 auto;
+          min-width: 0;
+          position: relative;   /* タイルの位置の基準にする */
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          height: 100%;
+          overflow-x: auto;
+          overflow-y: hidden;
+          scrollbar-width: thin;
+        }
 
-      /* 関連写真の送り。幅を決めて、件数の桁で ◀ ▶ が動かないようにする。 */
-      #ref-strip .rs-nav {
-        flex: 0 0 auto;
-        width: 136px;
-        display: grid;
-        grid-template-columns: 30px 1fr 30px;
-        align-items: center;
-        gap: 2px;
-        padding: 0 4px;
-        border-inline-start: 1px solid rgba(255, 255, 255, 0.3);
-        border-inline-end: 1px solid rgba(255, 255, 255, 0.3);
-      }
+        /* 関連写真の送り。幅を決めて、件数の桁で ◀ ▶ が動かないようにする。 */
+        .rs-nav {
+          flex: 0 0 auto;
+          width: 136px;
+          display: grid;
+          grid-template-columns: 30px 1fr 30px;
+          align-items: center;
+          gap: 2px;
+          padding: 0 4px;
+          border-inline-start: 1px solid rgba(255, 255, 255, 0.3);
+          border-inline-end: 1px solid rgba(255, 255, 255, 0.3);
+        }
 
-      #ref-strip .rs-nav button {
-        appearance: none;
-        border: 0;
-        height: 32px;
-        border-radius: 5px;
-        background: rgba(255, 255, 255, 0.14);
-        color: #fff;
-        font: inherit;
-        font-size: 12px;
-        cursor: pointer;
-      }
+        .rs-nav button {
+          appearance: none;
+          border: 0;
+          height: 32px;
+          border-radius: 5px;
+          background: rgba(255, 255, 255, 0.14);
+          color: #fff;
+          font: inherit;
+          font-size: 12px;
+          cursor: pointer;
+        }
 
-      #ref-strip .rs-nav button:hover:not(:disabled) {
-        background: #1976d2;
-      }
+        .rs-nav button:hover:not(:disabled) {
+          background: #1976d2;
+        }
 
-      #ref-strip .rs-nav button:disabled {
-        opacity: .35;
-        cursor: default;
-      }
+        .rs-nav button:disabled {
+          opacity: .35;
+          cursor: default;
+        }
 
-      #ref-strip .rs-nav-pos {
-        font-size: 12px;
-        color: rgba(255, 255, 255, 0.9);
-        text-align: center;
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        font-variant-numeric: tabular-nums;
-      }
+        .rs-nav-pos {
+          font-size: 12px;
+          color: rgba(255, 255, 255, 0.9);
+          text-align: center;
+          white-space: nowrap;
+          overflow: hidden;
+          text-overflow: ellipsis;
+          font-variant-numeric: tabular-nums;
+        }
 
-      #ref-strip .rs-tile {
-        flex: 0 0 auto;
-        width: 96px;
-        appearance: none;
-        background: transparent;
-        border: 0;
-        padding: 2px;
-        border-radius: 6px;
-        color: #fff;
-        cursor: pointer;
-        font: inherit;
-      }
+        .rs-tile {
+          flex: 0 0 auto;
+          width: 96px;
+          appearance: none;
+          background: transparent;
+          border: 0;
+          padding: 2px;
+          border-radius: 6px;
+          color: #fff;
+          cursor: pointer;
+          font: inherit;
+        }
 
-      #ref-strip .rs-tile:hover,
-      #ref-strip .rs-tile:focus-visible {
-        background: rgba(255, 255, 255, 0.16);
-      }
+        .rs-tile:hover,
+      .rs-tile:focus-visible {
+          background: rgba(255, 255, 255, 0.16);
+        }
 
-      /* 参考図の札。写真より少し細くする。 */
-      #ref-strip .rs-tile.is-ref {
-        width: 84px;
-      }
+        /* 参考図の札。写真より少し細くする。 */
+        .rs-tile.is-ref {
+          width: 84px;
+        }
 
-      /* 写真を並べている札。色だけにせず ✓ と枠でも示す。 */
-      #ref-strip .rs-tile.is-base {
-        box-shadow: inset 0 0 0 2px #64b5f6;
-      }
+        /* 写真を並べている札。色だけにせず ✓ と枠でも示す。 */
+        .rs-tile.is-base {
+          box-shadow: inset 0 0 0 2px #64b5f6;
+        }
 
-      #ref-strip .rs-tile.is-missing {
-        opacity: .75;
-      }
+        .rs-tile.is-missing {
+          opacity: .75;
+        }
 
-      #ref-strip .rs-tile.is-missing .rs-thumb {
-        background: repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.06) 0 6px, rgba(255, 255, 255, 0.12) 6px 12px);
-      }
+        .rs-tile.is-missing .rs-thumb {
+          background: repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.06) 0 6px, rgba(255, 255, 255, 0.12) 6px 12px);
+        }
 
-      #ref-strip .rs-miss {
-        position: absolute;
-        bottom: 2px;
-        inset-inline-start: 0;
-        inset-inline-end: 0;
-        font-size: 10px;
-        text-align: center;
-        color: #fff;
-      }
+        .rs-miss {
+          position: absolute;
+          bottom: 2px;
+          inset-inline-start: 0;
+          inset-inline-end: 0;
+          font-size: 10px;
+          text-align: center;
+          color: #fff;
+        }
 
-      #ref-strip .rs-count {
-        position: absolute;
-        inset-inline-end: 2px;
-        bottom: 1px;
-        font-size: 10px;
-        padding: 0 3px;
-        border-radius: 3px;
-        background: rgba(0, 0, 0, 0.6);
-      }
+        .rs-count {
+          position: absolute;
+          inset-inline-end: 2px;
+          bottom: 1px;
+          font-size: 10px;
+          padding: 0 3px;
+          border-radius: 3px;
+          background: rgba(0, 0, 0, 0.6);
+        }
 
-      /* 札が多いときのまとめ。押すと一覧を出す。 */
-      #ref-strip .rs-more {
-        appearance: none;
-        border: 0;
-        width: 64px;
-        height: 68px;
-        border-radius: 6px;
-        background: rgba(255, 255, 255, 0.14);
-        color: #fff;
-        font: inherit;
-        font-size: 11px;
-        cursor: pointer;
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        justify-content: center;
-        gap: 1px;
-      }
+        /* 札が多いときのまとめ。押すと一覧を出す。 */
+        .rs-more {
+          appearance: none;
+          border: 0;
+          width: 64px;
+          height: 68px;
+          border-radius: 6px;
+          background: rgba(255, 255, 255, 0.14);
+          color: #fff;
+          font: inherit;
+          font-size: 11px;
+          cursor: pointer;
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          justify-content: center;
+          gap: 1px;
+        }
 
-      #ref-strip .rs-more:hover,
-      #ref-strip .rs-more[aria-expanded="true"] {
-        background: #1976d2;
-      }
+        .rs-more:hover,
+      .rs-more[aria-expanded="true"] {
+          background: #1976d2;
+        }
 
-      #ref-strip .rs-more-arrow {
-        font-size: 14px;
-      }
+        .rs-more-arrow {
+          font-size: 14px;
+        }
 
-      #ref-strip .rs-more-base {
-        max-width: 100%;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-      }
+        .rs-more-base {
+          max-width: 100%;
+          overflow: hidden;
+          text-overflow: ellipsis;
+          white-space: nowrap;
+        }
 
-      #ref-strip .rs-more-miss {
-        font-size: 10px;
-        opacity: .85;
-      }
+        .rs-more-miss {
+          font-size: 10px;
+          opacity: .85;
+        }
 
-      #ref-strip .rs-menu {
-        position: absolute;
-        top: calc(var(--rs-h) + 2px);
-        z-index: 60;
-        min-width: 260px;
-        max-width: min(420px, calc(100% - 16px));
-        max-height: 50vh;
-        overflow-y: auto;
-        padding: 4px;
-        border-radius: 8px;
-        background: rgba(32, 32, 32, 0.96);
-        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
-      }
+        .rs-menu {
+          position: absolute;
+          top: calc(var(--rs-h) + 2px);
+          z-index: 60;
+          min-width: 260px;
+          max-width: min(420px, calc(100% - 16px));
+          max-height: 50vh;
+          overflow-y: auto;
+          padding: 4px;
+          border-radius: 8px;
+          background: rgba(32, 32, 32, 0.96);
+          box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
+        }
 
-      #ref-strip .rs-menu[hidden] {
-        display: none;
-      }
+        .rs-menu[hidden] {
+          display: none;
+        }
 
-      #ref-strip .rs-menu-item {
-        appearance: none;
-        border: 0;
-        width: 100%;
-        display: grid;
-        grid-template-columns: 24px 1fr auto;
-        align-items: center;
-        gap: 6px;
-        padding: 6px 8px;
-        border-radius: 5px;
-        background: transparent;
-        color: #fff;
-        font: inherit;
-        font-size: 13px;
-        text-align: left;
-        cursor: pointer;
-      }
+        .rs-menu-item {
+          appearance: none;
+          border: 0;
+          width: 100%;
+          display: grid;
+          grid-template-columns: 24px 1fr auto;
+          align-items: center;
+          gap: 6px;
+          padding: 6px 8px;
+          border-radius: 5px;
+          background: transparent;
+          color: #fff;
+          font: inherit;
+          font-size: 13px;
+          text-align: left;
+          cursor: pointer;
+        }
 
-      #ref-strip .rs-menu-item:hover,
-      #ref-strip .rs-menu-item:focus-visible {
-        background: rgba(255, 255, 255, 0.16);
-      }
+        .rs-menu-item:hover,
+      .rs-menu-item:focus-visible {
+          background: rgba(255, 255, 255, 0.16);
+        }
 
-      #ref-strip .rs-menu-item.is-base {
-        box-shadow: inset 0 0 0 2px #64b5f6;
-      }
+        .rs-menu-item.is-base {
+          box-shadow: inset 0 0 0 2px #64b5f6;
+        }
 
-      #ref-strip .rs-menu-item.is-missing {
-        color: rgba(255, 255, 255, 0.65);
-      }
+        .rs-menu-item.is-missing {
+          color: rgba(255, 255, 255, 0.65);
+        }
 
-      #ref-strip .rs-mi-title {
-        min-width: 0;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-      }
+        .rs-mi-title {
+          min-width: 0;
+          overflow: hidden;
+          text-overflow: ellipsis;
+          white-space: nowrap;
+        }
 
-      #ref-strip .rs-mi-title small {
-        display: block;
-        font-size: 11px;
-        opacity: .7;
-        overflow: hidden;
-        text-overflow: ellipsis;
-      }
+        .rs-mi-title small {
+          display: block;
+          font-size: 11px;
+          opacity: .7;
+          overflow: hidden;
+          text-overflow: ellipsis;
+        }
 
-      #ref-strip .rs-mi-n {
-        font-size: 12px;
-        opacity: .85;
-        white-space: nowrap;
+        .rs-mi-n {
+          font-size: 12px;
+          opacity: .85;
+          white-space: nowrap;
+        }
       }
 
       /* 指で操作する画面では、送りと一覧の行を押しやすい大きさにする。 */
       @media (pointer: coarse) {
-        #ref-strip .rs-nav { width: 160px; grid-template-columns: 44px 1fr 44px; }
-        #ref-strip .rs-nav button { height: 44px; }
-        #ref-strip .rs-menu-item { min-height: 44px; }
+        #ref-strip {
+          .rs-nav { width: 160px; grid-template-columns: 44px 1fr 44px; }
+          .rs-nav button { height: 44px; }
+          .rs-menu-item { min-height: 44px; }
+        }
       }
 
       /* 狭い画面では送りを詰める (指の画面は押しやすさを優先して詰めない)。 */
@@ -588,117 +590,120 @@
         #ref-strip .rs-nav-pos { font-size: 11px; }
       }
 
-      #ref-strip .rs-thumb {
-        position: relative;
-        height: 52px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        background: rgba(255, 255, 255, 0.1);
-        border-radius: 4px;
-        overflow: hidden;
-      }
+      #ref-strip {
 
-      /* 【重要】width/height を 100% にする。max-* だけだと、まだ src を
+        .rs-thumb {
+          position: relative;
+          height: 52px;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          background: rgba(255, 255, 255, 0.1);
+          border-radius: 4px;
+          overflow: hidden;
+        }
+
+        /* 【重要】width/height を 100% にする。max-* だけだと、まだ src を
          入れていない img は箱を持たず 0x0 になり、遅延読み込みの
          IntersectionObserver が交差を検知できず、いつまでも読み込まれない。
          ギャラリーの .gallery-thumb img も同じ理由でこの指定になっている。 */
-      #ref-strip .rs-thumb img {
-        width: 100%;
-        height: 100%;
-        object-fit: contain;
-      }
+        .rs-thumb img {
+          width: 100%;
+          height: 100%;
+          object-fit: contain;
+        }
 
-      #ref-strip .rs-icon {
-        font-size: 24px;
-        opacity: .85;
-      }
+        .rs-icon {
+          font-size: 24px;
+          opacity: .85;
+        }
 
-      #ref-strip .rs-badge {
-        position: absolute;
-        top: 1px;
-        inset-inline-start: 2px;
-        font-size: 12px;
-        text-shadow: 0 0 3px #000;
-      }
+        .rs-badge {
+          position: absolute;
+          top: 1px;
+          inset-inline-start: 2px;
+          font-size: 12px;
+          text-shadow: 0 0 3px #000;
+        }
 
-      #ref-strip .rs-cap {
-        margin-top: 3px;
-        font-size: 11px;
-        line-height: 1.2;
-        white-space: nowrap;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        color: rgba(255, 255, 255, 0.85);
-        text-align: center;
-      }
+        .rs-cap {
+          margin-top: 3px;
+          font-size: 11px;
+          line-height: 1.2;
+          white-space: nowrap;
+          overflow: hidden;
+          text-overflow: ellipsis;
+          color: rgba(255, 255, 255, 0.85);
+          text-align: center;
+        }
 
-      /* いま見ているもの。 */
-      #ref-strip .rs-tile.is-current {
-        background: rgba(25, 118, 210, 0.9);
-      }
+        /* いま見ているもの。 */
+        .rs-tile.is-current {
+          background: rgba(25, 118, 210, 0.9);
+        }
 
-      #ref-strip .rs-tile.is-current .rs-cap {
-        color: #fff;
-        font-weight: bold;
-      }
+        .rs-tile.is-current .rs-cap {
+          color: #fff;
+          font-weight: bold;
+        }
 
-      /* 参考図へ飛ぶ前に見ていた写真。群が大きいと戻り先を見失うので印を付ける。 */
-      #ref-strip .rs-tile.is-from .rs-cap::before {
-        content: '▶ ';
-        color: #a5d6a7;
-      }
+        /* 参考図へ飛ぶ前に見ていた写真。群が大きいと戻り先を見失うので印を付ける。 */
+        .rs-tile.is-from .rs-cap::before {
+          content: '▶ ';
+          color: #a5d6a7;
+        }
 
-      #ref-strip .rs-toggle,
-      #ref-strip .rs-open {
-        appearance: none;
-        border: 0;
-        color: #fff;
-        cursor: pointer;
-        font: inherit;
-        font-size: 12px;
-      }
+        .rs-toggle,
+      .rs-open {
+          appearance: none;
+          border: 0;
+          color: #fff;
+          cursor: pointer;
+          font: inherit;
+          font-size: 12px;
+        }
 
-      #ref-strip .rs-toggle {
-        display: none;
-      }
+        .rs-toggle {
+          display: none;
+        }
 
-      #ref-strip.expanded .rs-toggle {
-        display: block;
-        position: absolute;
-        top: 6px;
-        inset-inline-end: 8px;
-        width: 28px;
-        height: 24px;
-        border-radius: 5px;
-        background: rgba(255, 255, 255, 0.14);
-      }
+        &.expanded .rs-toggle {
+          display: block;
+          position: absolute;
+          top: 6px;
+          inset-inline-end: 8px;
+          width: 28px;
+          height: 24px;
+          border-radius: 5px;
+          background: rgba(255, 255, 255, 0.14);
+        }
 
-      #ref-strip .rs-toggle:hover {
-        background: #1976d2;
-      }
+        .rs-toggle:hover {
+          background: #1976d2;
+        }
 
-      #ref-strip .rs-open {
-        display: none;
-      }
+        .rs-open {
+          display: none;
+        }
 
-      #ref-strip.is-collapsed .rs-open {
-        display: inline-flex;
-        align-items: center;
-        gap: 6px;
-        pointer-events: auto;
-        position: absolute;
-        top: 0;
-        inset-inline-start: 50%;
-        transform: translateX(-50%);
-        padding: 3px 12px;
-        border-radius: 0 0 10px 10px;
-        background: rgba(0, 0, 0, 0.62);
-        backdrop-filter: blur(3px);
-      }
+        &.is-collapsed .rs-open {
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          pointer-events: auto;
+          position: absolute;
+          top: 0;
+          inset-inline-start: 50%;
+          transform: translateX(-50%);
+          padding: 3px 12px;
+          border-radius: 0 0 10px 10px;
+          background: rgba(0, 0, 0, 0.62);
+          backdrop-filter: blur(3px);
+        }
 
-      #ref-strip .rs-open:hover {
-        background: rgba(25, 118, 210, 0.9);
+        .rs-open:hover {
+          background: rgba(25, 118, 210, 0.9);
+        }
       }
 
       #overlay-help {
@@ -892,9 +897,9 @@
       #photo-tone {
         position: absolute; inset-inline-end: 12px; bottom: 96px; z-index: 60; background: #fff; color: #222; border: 1px solid #b8c2cf; border-radius: 8px;
         box-shadow: 0 6px 18px rgba(0, 0, 0, .3); padding: 8px 12px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; min-width: 300px;
+        label { display: grid; grid-template-columns: 6.5em 1fr 3.5em; align-items: center; gap: 6px; }
+        output { text-align: right; font-variant-numeric: tabular-nums; }
       }
-      #photo-tone label { display: grid; grid-template-columns: 6.5em 1fr 3.5em; align-items: center; gap: 6px; }
-      #photo-tone output { text-align: right; font-variant-numeric: tabular-nums; }
       .pt-foot { display: flex; gap: 8px; align-items: center; font-size: 11px; color: #555; padding-inline-end: 24px; position: relative; }
       .pt-foot span { margin-inline-end: auto; }
       .pt-foot .pop-close { position: absolute; inset-inline-end: -6px; top: -2px; }

@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 // 【追加 0.903】0.877 のレビュー (キーボード操作とアクセシビリティの K1〜K14) の直しを確かめる。
 // キーを実際に押して確かめる所 (K2 のヘルプの送り・K3・K4・K5・K7・K9 の画面での動き、既存のキー) は Playwright で確かめた (docs/changes/0903.md)
+import { flattenCss } from './css-flat';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, describe, expect, test, vi } from 'vitest';
@@ -20,7 +21,7 @@ import { helpIsOpen, toggleHelp } from '../../src/app/shell/toolbar';
 import { PrintUi } from '../../src/app/shell/print';
 
 const ROOT = resolve(__dirname, '../..');
-const src = (p: string) => readFileSync(resolve(ROOT, p), 'utf8');
+const src = (p: string) => p.endsWith('.css') ? flattenCss(readFileSync(resolve(ROOT, p), 'utf8')) : readFileSync(resolve(ROOT, p), 'utf8');   // 【変更 0.1250】CSS は入れ子をほどいて見る
 // happy-dom は配置を計算しないので、「画面に出ている」(getClientRects が空でない) を作る
 const shownAll = () => vi.spyOn(HTMLElement.prototype, 'getClientRects').mockReturnValue([{}] as any);
 const kd = (key: string, o: KeyboardEventInit = {}) => new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...o });
