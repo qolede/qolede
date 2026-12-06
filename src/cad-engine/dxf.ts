@@ -11,7 +11,7 @@ import { DwgHelpers } from './dwg-helpers';   // 【変更 0.1088】dwg.ts を�
 import { appendEdge, arcEdgePoints, bulgePathPoints, ellipseEdgePoints, mpolygonParts, splineEdgePoints } from './dwg-hatch';
 import type { CadEntity } from './model';
 import { SplineEvaluator } from './transform';   // 【追加 0.968】通過点だけのスプライン (C-1)
-import { annotArrow, annotRawColor, buildMLeader, buildTolerance, obliqueDeg } from './annot';   // 【追加 0.971】
+import { annotArrow, annotRawColor, buildMesh, buildMLeader, buildOleFrame, buildTolerance, obliqueDeg } from './annot';   // 【追加 0.971】
 import type { MLeaderLine } from './annot';
 import { proxyBytesFromDxf, proxyGraphicsEntities } from './proxy-graphics';   // 【追加 0.1086】代理図形
 import { acisReveal, acisWireframe, parseAcis } from './acis';   // 【追加 0.1089】3D のソリッド・リージョンの形 (ACIS)
@@ -1201,7 +1201,10 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
    * 辺が無ければ面の輪郭を描く */
   static meshOf(codes: DxfCode[], p: EntityProperties) {
     const pts: Point2D[] = [];
-    let i = codes.findIndex(gc => gc.code === 92);
+    // 【バグ修正 0.1214】92 は AcDbEntity の代理図形の長さにも使う。0.1213 までは最初の 92 を頂点の数とみなし、代理図形のある MESH
+    // (LibreDWG の見本 2004/Surface) で頂点を読み違え、辺の代わりに面の輪郭を描いた。100 AcDbSubDMesh の後ろから探す
+    const sub = codes.findIndex(gc => gc.code === 100 && gc.value.trim() === 'AcDbSubDMesh');
+    let i = codes.findIndex((gc, j) => j > sub && gc.code === 92);
     if (i < 0) return null;
     const nv = Math.min(parseInt(codes[i].value) || 0, 2000000);
     i++;
@@ -1223,22 +1226,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     const faces = ints(93);
     i = faces.at;
     const edges = ints(94, 2);
-    const out: CadEntity[] = [];
-    const V = CadPolyline.Vertex, ok = (k: number) => k >= 0 && k < pts.length;
-    if (edges.list.length >= 2) {
-      for (let k = 0; k + 1 < edges.list.length; k += 2) {
-        const a = edges.list[k], b = edges.list[k + 1];
-        if (ok(a) && ok(b)) out.push(new CadLine(pts[a], pts[b], p));
-      }
-    } else {
-      for (let k = 0; k < faces.list.length;) {
-        const n = faces.list[k];
-        const idx = faces.list.slice(k + 1, k + 1 + n).filter(ok);
-        if (idx.length >= 2) out.push(new CadPolyline(idx.map(j => new V(pts[j], 0)), idx.length >= 3, p));
-        k += 1 + Math.max(0, n);
-      }
-    }
-    return out.length ? out : null;
+    return buildMesh(pts, faces.list, edges.list, p);   // 【変更 0.1214】DWG と共通
   }
   /** 【追加 0.971】下敷き (PDF・DWF・DGN)。中身は別のファイルなので、切り抜きの輪 (11・21、OCS。2 点なら長方形) を
    * 挿入点 (10)・尺度 (41・42)・角度 (50) で置いて枠にし、ファイル名を添える。輪が無ければファイル名だけ */
@@ -1461,15 +1449,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     }
     if (type === "MULTILEADER" || type === "MLEADER") return this.mleaderOf(codes, p);
     if (type === "MESH") return this.meshOf(codes, p);
-    if (type === "OLE2FRAME") {
-      // 10 = 左上、11 = 右下 (WCS)。中身 (OLE) は描けないので枠と名前
-      const a = P(10), b = P(11), V = CadPolyline.Vertex;
-      if (a.x === b.x || a.y === b.y) return null;
-      const name = (this.getStr(codes, 3, "") || "OLE").replace(/[\x00-\x1f]/g, "");
-      const h = Math.abs(a.y - b.y) * 0.06;
-      return [new CadPolyline([new V(a, 0), new V(new Point2D(b.x, a.y), 0), new V(b, 0), new V(new Point2D(a.x, b.y), 0)], true, p),
-        new CadText(new Point2D(Math.min(a.x, b.x) + h * 0.5, Math.max(a.y, b.y) - h * 1.5), h, "[OLE] " + name, 0, 1, "", 0, 0, null, p)];
-    }
+    if (type === "OLE2FRAME") return buildOleFrame(P(10), P(11), this.getStr(codes, 3, ""), p);   // 10 = 左上、11 = 右下 (WCS)。【変更 0.1214】DWG と共通
     if (type === "PDFUNDERLAY" || type === "DWFUNDERLAY" || type === "DGNUNDERLAY") return this.underlayOf(type, codes, p);
     if (type === "LINE") return new CadLine(new Point2D(this.getNum(codes, 10, 0), this.getNum(codes, 20, 0)), new Point2D(this.getNum(codes, 11, 0), this.getNum(codes, 21, 0)), p);
     if (type === "CIRCLE") return new CadCircle(new Point2D(this.getNum(codes, 10, 0), this.getNum(codes, 20, 0)), this.getNum(codes, 40, 1), p);
