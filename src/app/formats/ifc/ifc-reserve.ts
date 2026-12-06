@@ -1,0 +1,82 @@
+// =================================================================================================
+// 【追加 0.1128】web-ifc で形が取れなかった IFC の物を、IfcOpenShell 0.9.0 (LGPL-3.0-or-later、形の計算は manifold) で取り直す本体側。
+// Worker は src/ios/worker.ts。部品の作り方は tools/ios-pack.mjs、使用許諾は src/html/23-ifcopenshell-note.html。
+//   ・web-ifc が面にできなかった物 (empty) と、取り出しで例外になった物 (failed) だけを渡す。web-ifc が止まった・読み止めたときはしない。
+//   ・部品 (gzip で約 2.2 MB) は初めて取り直すときに展開し、ファイルの版 (IFC2X3・IFC4・IFC4X3) に合う schema と写し方だけを渡す。
+//   ・Worker の中で全体をもう一度解析するので、IFC_RESERVE_FILE_BYTES を超えるファイルではしない。
+//   ・web-ifc の物の後ろの通し番号で、同じ置き場・同じ向きに描く (src/ios/convert)。
+// 画面の部品を読まない。
+// =================================================================================================
+import glueGz from '../../../vendor/ios/ios.glue.gz.b64.txt?raw';
+import apiGz from '../../../vendor/ios/ios.api.gz.b64.txt?raw';
+import wasmGz from '../../../vendor/ios/ios.wasm.gz.b64.txt?raw';
+import schema2x3Gz from '../../../vendor/ios/ios.schema-ifc2x3.gz.b64.txt?raw';
+import schema4Gz from '../../../vendor/ios/ios.schema-ifc4.gz.b64.txt?raw';
+import schema4x3Gz from '../../../vendor/ios/ios.schema-ifc4x3_add2.gz.b64.txt?raw';
+import mapping2x3Gz from '../../../vendor/ios/ios.mapping-ifc2x3.gz.b64.txt?raw';
+import mapping4Gz from '../../../vendor/ios/ios.mapping-ifc4.gz.b64.txt?raw';
+import mapping4x3Gz from '../../../vendor/ios/ios.mapping-ifc4x3_add2.gz.b64.txt?raw';
+import kernelGz from '../../../vendor/ios/ios.kernel-manifold.gz.b64.txt?raw';
+import IosWorker from '../../../ios/worker.ts?worker&inline';
+import { IFC_RESERVE_FILE_BYTES } from '../../../common/limits';
+import type { IosElem } from '../../../ios/convert';
+
+const PARTS: Record<string, { schema: string; mapping: string }> = {
+  ifc2x3: { schema: schema2x3Gz, mapping: mapping2x3Gz },
+  ifc4: { schema: schema4Gz, mapping: mapping4Gz },
+  ifc4x3_add2: { schema: schema4x3Gz, mapping: mapping4x3Gz },
+};
+
+/** FILE_SCHEMA の名前から、同梱の差し込みの部品の名前。合うものが無ければ '' */
+export function iosSchemaOf(fileSchema: string): string {
+  const s = fileSchema.toUpperCase().replace(/\s+/g, '');
+  if (/^IFC4X3/.test(s)) return 'ifc4x3_add2';
+  if (/^IFC4/.test(s)) return 'ifc4';
+  if (/^IFC2X3/.test(s)) return 'ifc2x3';
+  return '';
+}
+/** ファイルの頭から FILE_SCHEMA の最初の名前 */
+export function fileSchemaOf(bytes: Uint8Array): string {
+  const head = new TextDecoder('latin1').decode(bytes.subarray(0, 65536));
+  const m = /FILE_SCHEMA\s*\(\s*\(\s*'([^']*)'/i.exec(head);
+  return m ? m[1] : '';
+}
+
+const unpackBytes = async (b64: string) => {
+  const gz = Uint8Array.from(atob(b64.replace(/\s+/g, '')), c => c.charCodeAt(0));
+  return await new Response(new Blob([gz]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+};
+const unpackText = async (b64: string) => new TextDecoder().decode(await unpackBytes(b64));
+
+export interface IosRetry {
+  /** 取り直しを試みたか (しなかったときの理由は skipped) */
+  skipped: string;
+  got: number;
+}
+
+/** 取り直す。elem は物ができるたびに呼ぶ。alive が偽になったら Worker を止めて null */
+export async function retryWithIfcOpenShell(bytes: Uint8Array, ids: number[], coord: number[], alive: () => boolean, elem: (e: IosElem) => void): Promise<IosRetry | null> {
+  if (!ids.length) return { skipped: 'none', got: 0 };
+  if (bytes.byteLength > IFC_RESERVE_FILE_BYTES) return { skipped: 'size', got: 0 };
+  const schema = iosSchemaOf(fileSchemaOf(bytes));
+  if (!schema) return { skipped: 'schema', got: 0 };
+  const p = PARTS[schema];
+  const [glue, api, wasm, sch, map, kernel] = await Promise.all([unpackText(glueGz), unpackText(apiGz), unpackBytes(wasmGz), unpackBytes(p.schema), unpackBytes(p.mapping), unpackBytes(kernelGz)]);
+  if (!alive()) return null;
+  const buffer = bytes.slice().buffer;
+  const w: Worker = new IosWorker();
+  let got = 0;
+  return await new Promise<IosRetry | null>((resolve, reject) => {
+    const timer = setInterval(() => { if (!alive()) { clearInterval(timer); w.terminate(); resolve(null); } }, 200);
+    const end = (f: () => void) => { clearInterval(timer); w.terminate(); f(); };
+    w.onmessage = (e: MessageEvent) => {
+      const d = e.data as { kind: string; elem?: IosElem; error?: string };
+      if (!alive()) { end(() => resolve(null)); return; }
+      if (d.kind === 'elem' && d.elem) { got++; elem(d.elem); }
+      else if (d.kind === 'done') end(() => resolve({ skipped: '', got }));
+      else if (d.kind === 'error') end(() => reject(new Error(d.error || 'IfcOpenShell')));
+    };
+    w.onerror = ev => end(() => reject(new Error(ev.message || 'IfcOpenShell の Worker')));
+    w.postMessage({ glue, api, wasm, plugins: { schema: sch, mapping: map, kernel }, schema, buffer, ids, coord }, [wasm, sch, map, kernel, buffer]);
+  });
+}

@@ -8,7 +8,8 @@
 import { failText } from '../../../common/errors';   // 【追加 0.846】
 import { IFC_GEOM_AUTO_BYTES, IFC_GEOM_FILE_BYTES, IFC_SEARCH_HITS, IFC_TREE_PAGE } from '../../../common/limits';
 import { IfcModel, IfcRow, ifcTypeJp, ifcTypeName, readIfc, ifcValueText } from './ifc-read';
-import { IfcElem, IfcGeomResult, mainBox, readIfcGeometry } from './ifc-geom';
+import { addReserveElems, IfcElem, IfcGeomResult, mainBox, readIfcGeometry } from './ifc-geom';
+import { retryWithIfcOpenShell } from './ifc-reserve';
 import { IfcGl } from './ifc-gl';
 import { Busy } from '../../base/busy';   // 【追加 0.864】
 import { GlNote } from '../../shell/gl-note';   // 【追加 0.1017】WebGL2 が使えない・止まったときの知らせ
@@ -326,8 +327,9 @@ export const IfcView = {
     if (!alive()) return;
     let res: IfcGeomResult | null = null;
     let lastFit = 0;
+    let bytes: Uint8Array | null = null;
     try {
-      const bytes = new Uint8Array(await file.arrayBuffer());
+      bytes = new Uint8Array(await file.arrayBuffer());
       if (!alive()) return;
       res = await readIfcGeometry(bytes, ids, m.counts.has('IFCALIGNMENT'), {
         alive,
@@ -358,9 +360,42 @@ export const IfcView = {
     if (main) gl.focus(main);
     if (IfcView.sel !== null) IfcView.lightUp(IfcView.sel);
     for (const id of res.empty) IfcView.noShape.add(id);
-    info.textContent = res.elems.toLocaleString() + ' 物 ・ ' + res.tris.toLocaleString() + ' 三角形' + (res.lines.length ? ' ・ 線形 ' + res.lines.length + ' 本 (橙)' : '') + (main ? ' ・ 離れた小さな物は最初の視野から外しました (「全体を見る」で全部)' : '') + ' ・ ドラッグで回す、Shift+ドラッグで動かす、ホイールで拡大縮小、クリックで選ぶ';
+    const r = res;
+    const infoText = (extra: string) => r.elems.toLocaleString() + ' 物 ・ ' + r.tris.toLocaleString() + ' 三角形' + (r.lines.length ? ' ・ 線形 ' + r.lines.length + ' 本 (橙)' : '') + (main ? ' ・ 離れた小さな物は最初の視野から外しました (「全体を見る」で全部)' : '') + extra + ' ・ ドラッグで回す、Shift+ドラッグで動かす、ホイールで拡大縮小、クリックで選ぶ';
+    info.textContent = infoText('');
+    // 【追加 0.1128】web-ifc で形が取れなかった物を IfcOpenShell で取り直す (Worker。画面は止まらない)。知らせは取り直した後に出す
+    const retry = res.stopped || !res.coord ? [] : [...IfcView.shapeless(res), ...res.failed];
+    if (retry.length && bytes) {
+      info.textContent = infoText(' ・ 形の取れなかった ' + retry.length.toLocaleString() + ' 件を IfcOpenShell で取り直しています…');
+      const got = new Set<number>();
+      try {
+        const rr = await retryWithIfcOpenShell(bytes, retry, res.coord as number[], alive, e => {
+          const add = addReserveElems([e], r.elems, {
+            alive, batch: b => gl.addBatch(b), progress: () => {},
+            element: x => { IfcView.elems[x.ord] = x; IfcView.ordOf.set(x.id, x.ord); gl.reserve(x.ord + 1); gl.grow(x.box[0], x.box[1], x.box[2], x.box[3], x.box[4], x.box[5]); },
+          });
+          if (!add.elems) return;
+          r.elems += add.elems; r.tris += add.tris;
+          got.add(e.id); IfcView.noShape.delete(e.id);
+          if (IfcView.sel === e.id) IfcView.lightUp(e.id);
+        });
+        if (!rr || !alive()) return;
+      } catch (e) {
+        console.warn('IFC の形の取り直し (IfcOpenShell):', e);
+      }
+      if (!alive()) return;
+      r.empty = r.empty.filter(id => !got.has(id));
+      r.failed = r.failed.filter(id => !got.has(id));
+      r.ios = got.size;
+      info.textContent = infoText('');
+    }
     const notes = IfcView.geomNotes(res);
     if (notes.length && IfcView.note) IfcView.note(notes);
+  },
+  /** 【追加 0.1128】面にできなかった物のうち、線で描いた線形を除いたもの */
+  shapeless(res: IfcGeomResult) {
+    const m = IfcView.model as IfcModel;
+    return res.lines.length ? res.empty.filter(id => !/^IFCALIGNMENT/.test(m.type(id))) : res.empty;
   },
   // 【追加 0.590】描けなかったものを帯で知らせる
   geomNotes(res: IfcGeomResult) {
@@ -371,8 +406,9 @@ export const IfcView = {
       return Array.from(c).sort((a, b) => b[1] - a[1]).slice(0, 6).map(x => x[0] + ' ' + x[1].toLocaleString()).join('、') + (c.size > 6 ? ' ほか' : '');
     };
     // 線形は線で描いたので、面にならなくても知らせない
-    const empty = res.lines.length ? res.empty.filter(id => !/^IFCALIGNMENT/.test(m.type(id))) : res.empty;
+    const empty = IfcView.shapeless(res);
     if (empty.length) out.push('形状を面にできなかった物が ' + empty.length.toLocaleString() + ' 件あります: ' + byType(empty) + ' (線だけの形状や、web-ifc が扱わない形状)');
+    if (res.ios) out.push('web-ifc で形が取れなかった物のうち ' + res.ios.toLocaleString() + ' 件は、予備の IfcOpenShell で取り直して描いています');
     if (res.failed.length) out.push('形状の取り出しに失敗した物が ' + res.failed.length.toLocaleString() + ' 件あります: ' + byType(res.failed));
     if (res.stopped) out.push('web-ifc が途中で止まったため、形状は途中までです (' + res.stopped + ')');
     if (res.rest > 0) out.push('形状が多いため、' + res.rest.toLocaleString() + ' 件は読んでいません');

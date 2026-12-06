@@ -269,6 +269,7 @@ export const IFC_DETAIL_SECTIONS = 2000;             // 【追加 0.875】IFC �
 export const IFC_DETAIL_ROWS = 50000;                // 【追加 0.875】同じく行の合計 (超えた節で止める。1 つの節は 5000 行まで)
 export const IFC_GEOM_FILE_BYTES = mb(1024);        // IFC の形状を読むファイルの大きさ (全体をメモリと WASM に置く)。0.590 から
 export const IFC_GEOM_AUTO_BYTES = mb(200);         // これより大きい IFC は、ボタンを押してから形状を読む (WASM の中の解析は途中で手を離せない)
+export const IFC_RESERVE_FILE_BYTES = mb(200);      // 【追加 0.1128】web-ifc で形が取れなかった物を IfcOpenShell で取り直すファイルの大きさ (もう一度全体を解析する)
 export const IFC_GEOM_TRIS = 30_000_000;             // IFC の形状で持つ三角形の数
 export const IFC_GEOM_BATCH_VERTS = 1_000_000;       // 1 つの頂点バッファの頂点の数
 export const IFC_GLASS_SORT_PIECES = 4096;            // 【追加 0.787】半透明の面を奥から描くために物ごとに分ける数 (超えたらバッチごとに並べる。1 回の描画の呼び出しの数)
