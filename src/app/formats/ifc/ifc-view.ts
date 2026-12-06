@@ -12,6 +12,7 @@ import { addReserveElems, IfcElem, IfcGeomResult, mainBox, readIfcGeometry } fro
 import { retryWithIfcOpenShell } from './ifc-reserve';
 import { IfcGl } from './ifc-gl';
 import { Busy } from '../../base/busy';   // 【追加 0.864】
+import { imeBusy } from '../../base/prelude';   // 【追加 0.1153】
 import { GlNote } from '../../shell/gl-note';   // 【追加 0.1017】WebGL2 が使えない・止まったときの知らせ
 
 const el = (tag: string, cls?: string, text?: string) => {
@@ -89,7 +90,7 @@ export const IfcView = {
     find.setAttribute('aria-label', '名前・種類・GlobalId で探す');
     find.addEventListener('keydown', ev => {
       ev.stopPropagation();   // 左右のキーでファイルが動かないように
-      if (ev.key === 'Enter') { IfcView.search(find.value, ev.shiftKey ? -1 : 1); ev.preventDefault(); }
+      if (ev.key === 'Enter' && !imeBusy(ev)) { IfcView.search(find.value, ev.shiftKey ? -1 : 1); ev.preventDefault(); }
     });
     find.addEventListener('input', () => { IfcView.hits = []; IfcView.hit = -1; if (IfcView.count) IfcView.count.textContent = ''; });
     bar.appendChild(find);

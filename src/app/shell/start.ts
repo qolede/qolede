@@ -1,7 +1,7 @@
 import { ignored } from '../../common/ignore';
 import type { FileRec } from '../base/file-rec';   // 【追加 0.915】
 import { failReason } from '../../common/errors';   // 【追加 0.846】
-import { choiceOwnsKey, global, isTypingTarget, pageEl, pressable, safeSanitize, showToast, trapTab } from '../base/prelude';
+import { choiceOwnsKey, global, imeBusy, isTypingTarget, pageEl, pressable, safeSanitize, showToast, trapTab } from '../base/prelude';
 import { FitInsets, GalleryTip, ImgSelf, InitialFit, JwwColor, NativePdfBar, ToolbarSize, TreeTip, UiText, ViewTheme, WheelZoomDir } from '../base/view-prefs';
 import { NativeImg } from '../formats/image/native-img';   // 【追加 0.802】
 import { ViewMode } from '../base/view-mode';   // 【追加 0.514】   // 【変更 0.444】0.443 までは 00-prelude から
@@ -658,6 +658,9 @@ function helpKey(e: KeyboardEvent) {
   e.preventDefault();
 }
 window.addEventListener('keydown', (e) => {
+  // 【追加 0.1153】日本語入力の変換中のキー (確定の Enter・取り消しの Esc など) は変換に任せる (0.1153 のレビューの R2)。0.1152 までは
+  // 検索欄で変換を取り消す Esc で、本文で探すの窓が閉じ、ツリーの検索欄などからはフォーカスが外れて打っていた文字が確定した
+  if (imeBusy(e)) return;
   // 【追加 0.903】ヘルプ・読み取り結果の一覧 (形式の一覧) を出しているあいだは、キーを裏のビューワへ渡さない (K2・K3)。
   // 読み取り結果の一覧は、0.902 までは一覧の中にフォーカスがあるときだけ止めたので、中の文字を押す (フォーカスが body へ移る) と
   // Esc で閉じなくなり、→ で裏のファイルが変わった

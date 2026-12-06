@@ -1,6 +1,6 @@
 import { devLog } from '../../common/ignore';   // 【追加 0.562】
 import { html, setHtml } from '../../common/html';   // 【追加 0.547】
-import { focusFirstShown, focusInside, pageEl, safeCssColor } from '../base/prelude';
+import { focusFirstShown, focusInside, imeBusy, pageEl, safeCssColor } from '../base/prelude';
 import { AppState } from '../base/app-state';
 import { CadEmpty } from '../formats/cad/cad-empty';   // 【変更 0.1011】0.1010 までは shell/unsupported
 import { JtdSheetSource, OfficeSheetSource } from '../formats/office/office-view';
@@ -304,6 +304,7 @@ export const PageBar = {
     inp.addEventListener('focus', () => inp.select());
     inp.addEventListener('blur', reset);
     inp.addEventListener('keydown', (e) => {
+      if (imeBusy(e)) { e.stopPropagation(); return; }   // 【追加 0.1153】全角の数字を変換中の Enter・Esc は変換に任せる (R2)
       const s = PageBar.src;
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); reset(); inp.blur(); return; }
       if (e.key !== 'Enter' || !s) return;

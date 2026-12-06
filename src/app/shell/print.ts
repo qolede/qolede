@@ -2,7 +2,7 @@ import { failText } from '../../common/errors';   // 【追加 0.846】
 import { NativePdfBar } from '../base/view-prefs';   // 【追加 0.918】
 import { devLog } from '../../common/ignore';   // 【追加 0.863】
 import { PRINT_IMAGE_PIXELS, PRINT_IMAGE_SIDE_PX } from '../../common/limits';   // 【変更 0.516】上限は台帳から
-import { anchorPop, coveredByOverlay, focusFirstShown, focusInside, global, holdNavKeys, isShown, isTypingTarget, must, NAV_KEYS, pageEl, pressable, showToast } from '../base/prelude';
+import { anchorPop, coveredByOverlay, focusFirstShown, focusInside, global, holdNavKeys, imeBusy, isShown, isTypingTarget, must, NAV_KEYS, pageEl, pressable, showToast } from '../base/prelude';
 import { CadRenderer } from '../formats/cad/cad-renderer';
 import { AppState } from '../base/app-state';
 import { recordCountText, recordListPlace, recordListTitle, recordTableData } from '../delivery/record-table';
@@ -553,7 +553,7 @@ const PrintUi_ = {
         if (c.kind === 'auth') { if (!(document.getElementById('auth-print') as HTMLButtonElement).disabled) PrintUi.run(); else showToast('調べ終わると印刷できます', 'warning'); }   // 【追加 0.219】
         else if (c.kind === 'inspect') { if (!(document.getElementById('inspect-print') as HTMLButtonElement).disabled) PrintUi.run(); else showToast('印がまだありません', 'warning'); }   // 【追加 0.1063】
         else if (PrintUi.pop.hidden) PrintUi.open(); else PrintUi.run();
-      } else if (e.key === 'Escape' && !PrintUi.pop.hidden && !coveredByOverlay()) {   // 【修正 0.902】ヘルプなどの下に隠れているときは、上の窓を先に閉じさせる (U10)
+      } else if (e.key === 'Escape' && !PrintUi.pop.hidden && !coveredByOverlay() && !imeBusy(e)) {   // 【変更 0.1153】表紙の欄の変換を取り消す Esc では閉じない (R2)   // 【修正 0.902】ヘルプなどの下に隠れているときは、上の窓を先に閉じさせる (U10)
         e.preventDefault();
         e.stopPropagation();
         PrintUi.close();

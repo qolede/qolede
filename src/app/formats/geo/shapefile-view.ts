@@ -281,7 +281,9 @@ export const ShpView = {
     return { head: h, dec, enc: r.enc, why: r.why };
   },
   /** 図面を開いたときに呼ぶ。属性の欄の HTML (エスケープ済み) を返し、図形を押せるようにする */
-  async prepare(fileData: FileRec, doc: CadDocument, renderer: any): Promise<string> {
+  // 【変更 0.1153】alive が偽 (.prj・.cpg・.dbf を読む間に別のファイルへ移った) なら、図面に付けず「3D」も出さない (0.1153 のレビューの R1)。
+  //   0.1152 までは移った後でも offer3d が「3D」のボタンを出し、移った先 (写真・PDF など) に前の Shapefile の 3D が開けた
+  async prepare(fileData: FileRec, doc: CadDocument, renderer: any, alive: () => boolean = () => true): Promise<string> {
     const m = doc._shp;
     if (!m) return '';
     const seq = ++ShpView.seq;
@@ -337,6 +339,7 @@ export const ShpView = {
     if (st.head || hasZM) h += row('地物の属性', '図形を押すと、その地物の属性' + (hasZM ? (st.head ? 'と ' : '') + (m.zRange ? 'Z・' : '') + 'M の値' : '') + 'をここに出します');
     if (m.zRange) h += row('3D', '右下の操作盤の「3D」で、Z (高さ) を使って立体で見られます');
     st.baseRows = h;
+    if (!alive()) return h;
     // 記録の番号 → 図形 (handle が記録の番号)
     for (const e of doc.entities()) {
       const k = Number(e.properties().handle);
