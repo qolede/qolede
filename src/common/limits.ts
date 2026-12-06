@@ -138,6 +138,7 @@ export const GEO_OVERLAY_IMAGE_PX = 3072;            // 【追加 0.955】写真
 export const GEO_OVERLAY_AUTO_PHOTOS = 12;           // 【追加 0.955】同じフォルダの写真地図がこの枚数までなら、地図を開いたときに全部重ねる
 export const GEO_OVERLAY_TIFF_SCAN = 200;            // 【追加 0.955】GeoTIFF のタグを読んで候補を探す TIFF の数 (同じフォルダ)
 export const GEO_OVERLAY_SHP_BYTES = mb(200);        // 【追加 0.955】地図に重ねる .shp の大きさの上限
+export const GEO_OVERLAY_CAD_POINTS = 400000;        // 【追加 0.1183】地図に重ねる図面 (地理的位置の付いた DWG・DXF) の線の点の数の上限。超えた分は描かない
 export const CAD_EXPAND_DOC_ENTITIES = 2000000;      // 1 つの図面で部分図を展開して作る図形の合計
 export const CAD_EXPAND_ONE_ENTITIES = 2000000;      // 部分図の展開 1 回で作る図形の数
 export const CAD_EXPAND_CALLS = 100000;              // 部分図の展開を呼ぶ回数

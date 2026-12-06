@@ -1,3 +1,4 @@
+import { GeoDataReader } from './geodata';   // 【追加 0.1183】
 import { CadArc, CadBlock, CadCircle, CadColor, CadDimension, CadDocument, CadEllipse, CadHatch, CadHeader, CadInsert, CadLayer, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadViewport, CadWipeout, CadXline, EntityProperties, PaperLayout, ParseWarn, Point2D } from './model';
 import type { HatchPatLine } from './model';   // 【追加 0.706】
 import { DocumentPostProcessor } from './post-process';
@@ -214,7 +215,10 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
       const fallback = DocumentPostProcessor.detectPaperLayout(blocks, referenced, new Set());
       if (fallback) paperLayouts.push(fallback);
     }
-    return new CadDocument(header, layers, blocks, expanded, paperLayouts, lineTypes);
+    const doc = new CadDocument(header, layers, blocks, expanded, paperLayouts, lineTypes);
+    // 【追加 0.1183】地理的位置 (GEODATA)。地図に重ねるときに使う
+    try { const g = GeoDataReader.fromDxf(objs); if (g) doc._geo = g; } catch (e) { ParseWarn.skip('DxfReader.geoData', e); }
+    return doc;
   }
   // -------------------------------------------------------------------------------------------------
   /** 【追加 0.971】「^ と文字」を元の文字に戻す。^ + 空白 → ^、^@〜^_ → 制御文字 (0〜31)。字下げの ^I はタブ、^J は改行にし、

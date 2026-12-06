@@ -66,9 +66,9 @@ export class Dwg2007Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
     const entities = this.parseModelSpaceEntities();
     // 【変更 0.134】第 3 引数はこれまで常に空の Map だった。
     // LAYOUT から読んだシート名・タブ順をここで渡す。
-    return DwgHelpers.finishDocument(entities, blocks,
+    return this.attachGeoData(DwgHelpers.finishDocument(entities, blocks,
       this.parseLayoutInfos(this.psBlockKeyByHandle),
-      this.psBlockHandles, this.objectMap, this.parseLayers(), DwgHelpers.applyLtScale(this.parseLineTypes(), this.headerVars?.ltScale));   // 【変更 0.970】全体の線種の尺度
+      this.psBlockHandles, this.objectMap, this.parseLayers(), DwgHelpers.applyLtScale(this.parseLineTypes(), this.headerVars?.ltScale)));   // 【変更 0.970】全体の線種の尺度
   }
   // -------------------------------------------------------------------------------------------------
   // ==== R2007 Container Format ====
