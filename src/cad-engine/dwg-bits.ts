@@ -13,6 +13,7 @@ export class DwgBitReader { // mathacad/reader/dwg/DwgBitReader.java
   declare _scratchView8: DataView<ArrayBuffer>;
   declare preR2000: boolean;   // 【追加 0.580】R13・R14 は BT・BE を使わず、BD と 3BD で書く
   declare lastRgb: number | null;   // 【追加 0.580】直前の readENC の実 RGB (無ければ null)
+  declare lastTransp: number | null;   // 【追加 0.1182】直前の readENC の透明度 (BL。無ければ null)
   declare lastHasBook: boolean;     // 【追加 0.580】直前の readENC が色見本の参照を持つか (ハンドル部に 1 つ増える)
   // -------------------------------------------------------------------------------------------------
   constructor(data: Uint8Array, startBit = 0, endBit = data.length * 8) {
@@ -29,6 +30,7 @@ export class DwgBitReader { // mathacad/reader/dwg/DwgBitReader.java
     this.textDecoder = null;
     this.preR2000 = false;
     this.lastRgb = null;
+    this.lastTransp = null;
     this.lastHasBook = false;
     // 【性能改善 0.120】readRD()/readDD() は 8 バイトの一時 ArrayBuffer+DataView を
     // 読み取りのたびに新規確保していた。RD は座標・半径・角度など図面中の
@@ -386,7 +388,7 @@ export class DwgBitReader { // mathacad/reader/dwg/DwgBitReader.java
     // 【修正 0.970】0x4000 (色見本の参照) のときも 0x8000 が立っていて、RGB の BL はデータ部にある (仕様書 2.11「0x8000 is also set in
     // this case」)。0.969 までは 0x4000 なら RGB を読まず、色見本の色の図形で後ろの値が 32 ビットずれて図形が落ちた
     if (c & 0x8000) this.lastRgb = this.readBL() & 0xFFFFFF;
-    if (c & 0x2000) this.readBL();
+    if (c & 0x2000) this.lastTransp = this.readBL();   // 【変更 0.1182】0.1181 までは読み捨てていた
     return c & 0x1FF;
   }
   // -------------------------------------------------------------------------------------------------
