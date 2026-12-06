@@ -133,14 +133,15 @@ describe('R10 (AC1006)', () => {
     const doc: any = await DwgReader.parse(dwg({ ver: 'AC1006', ents: [...line(0, 0, 2, 2, false), ...line(1, 0, 3, 0, false)] }), 'r10.dwg');
     expect(doc.entities().map((e: any) => e.end().x)).toEqual([2, 3]);
   });
-  test('R9 より前は今までどおり「未対応の版」', async () => {
-    await expect(DwgReader.parse(dwg({ ver: 'AC1004', ents: [] }), 'r9.dwg')).rejects.toThrow(/R9/);
+  test('【変更 0.1154】R9 以前は読む (試験は dwg-old-1154)。知らない版は「未対応の版」', async () => {
+    await expect(DwgReader.parse(dwg({ ver: 'AC1010', ents: [] }), 'x.dwg')).rejects.toThrow(/未対応/);
   });
 });
 
 describe('見本 (LibreDWG の test-data があるとき)', () => {
   const DIR = process.env.QD_DWG_R12_SAMPLES || '';
-  const names = ['r10/entities', 'r11/entities-2d', 'r11/entities-3d'];
+  // 【変更 0.1154】R9 以前 (r2.6・r9) も比べる。r2.10 の DXF は REPEAT を持ち、DXF の読み取りが並べ写さないので比べない
+  const names = ['r10/entities', 'r11/entities-2d', 'r11/entities-3d', 'r9/entities', 'r2.6/entities', 'r2.6/dim'];
   const sig = (e: any) => {
     const v: string[] = [];
     const walk = (o: any, d: number, k: string) => {
@@ -160,7 +161,7 @@ describe('見本 (LibreDWG の test-data があるとき)', () => {
       const sb = b.entities().map(sig);
       const onlyDwg = a.entities().map(sig).filter((x: string) => !sb.includes(x));
       // r10/entities の DWG だけにある 3DLINE は、台本 (entities.scr) で DXF に書き出した後に描いたもの
-      expect(onlyDwg.filter((x: string) => !(n === 'r10/entities' && x.startsWith('CadLine x=5,y=9')))).toEqual([]);
+      expect(onlyDwg.filter((x: string) => !(/^r(10|9|2\.6)\/entities$/.test(n) && x.startsWith('CadLine x=5,y=9')))).toEqual([]);
       expect(a.entities().length).toBeGreaterThanOrEqual(b.entities().length);
     }
   });
