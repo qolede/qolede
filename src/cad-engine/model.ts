@@ -280,6 +280,15 @@ function cadMbcsDecoder(n: string) {
   }
   return cadMbcsDecoders.get(n) || null;
 }
+// 【追加 0.1152】MTEXT の \\ (\ の字)・\{・\} (括弧の字) を、書式を外す間だけ文字に出てこない印 (U+FDD0〜U+FDD2。Unicode の非文字) に替える。
+//   書式の外し方 (\P・\H…; など) と decodeCadTextCodes (\S・\U+ など) が、字としての \ の後ろを書式と読み違えないように
+const MT_BS = '\uFDD0', MT_LB = '\uFDD1', MT_RB = '\uFDD2';
+export function mtextEscapes(s: string) {
+  return s.indexOf('\\') < 0 ? s : s.replace(/\\([\\{}])/g, (m: string, c: string) => (c === '\\' ? MT_BS : c === '{' ? MT_LB : MT_RB));
+}
+export function mtextUnescape(s: string) {
+  return /[\uFDD0-\uFDD2]/.test(s) ? s.replace(/[\uFDD0-\uFDD2]/g, (c: string) => (c === MT_BS ? '\\' : c === MT_LB ? '{' : '}')) : s;
+}
 export function decodeCadTextCodes(s: string) {
   if (!s) return s;
   let t = s;
@@ -1168,18 +1177,18 @@ export class CadMtext extends CadEntity { // mathacad/model/entity/CadMtext.java
    */
   plainText() {
     if (!this.txt) return "";
-    const out = this.txt
+    // 【変更 0.1152】\\ (\ 1 字)・\{・\} (括弧の字) を先に印に替えてから書式を外し、最後に戻す (mtextEscapes)。0.1151 までは \\ を
+    //   最後に戻したので、「C:\\Plan」の \P が改行に、「\\H…;」が書式として消え、\{ \} の括弧が消えて \ が残った
+    const esc = mtextEscapes(this.txt);
+    const out = esc
       .replace(/\\P/g, "\n") // paragraph break
-      //.replaceAll("\\\\[fF][^;]*;", "")                // font overrides (\fName|b0|i0;  \Fshx.shx|c1;)
-      //.replaceAll("\\\\p[^;]*;", "")                   // paragraph settings (\pl0.9,t8.4;)
       .replace(/\\[fFpAaCcQqHhWwTtNn][^;]*;/g, "") // other formatting codes
       .replace(/\\[LlOoKk]/g, "") // toggle codes (no semicolon)
       .replace(/\{\\[^;]*;/g, "") // brace-enclosed overrides ({\fArial;)
       .replace(/[{}]/g, "") // remaining braces
       .replace(/\\~/g, " ") // non-breaking space
-      .replace(/\\\\/g, "\\") // escaped backslash
       .trim();
-    return decodeCadTextCodes(out);
+    return mtextUnescape(decodeCadTextCodes(out));
   }
 }
 // =================================================================================================
@@ -1272,16 +1281,15 @@ export class CadText extends CadEntity {
     // 【変更 0.680】先頭・末尾の空白は残す (trim しない)。SXF・JWW の文字は空白で桁を揃えるもの (面積表の「　小  計 =」)
     // や全角空白の字下げ (「　敷地線を…」) が多く、0.653 までは先頭の空白が消えて桁がずれた。文字列長 (fitW) は空白も数えている
     if (this.literal) return decodeCadTextCodes(this.txt.replace(/[\r\n]+$/, ''));
-    const out = this.txt
+    const out = mtextEscapes(this.txt)   // 【変更 0.1152】\\・\{・\} は先に印に (CadMtext と同じ)
       .replace(/\\P/g, "\n")
       .replace(/\\[fFpAaCcQqHhWwTtNn][^;]*;/g, "")
       .replace(/\\[LlOoKk]/g, "")
       .replace(/\{\\(?!S)[^;]*;/g, "")
       .replace(/[{}]/g, "")
       .replace(/\\~/g, " ")
-      .replace(/\\\\/g, "\\")
       .trim();
-    return decodeCadTextCodes(out);
+    return mtextUnescape(decodeCadTextCodes(out));
   }
   bounds() {
     // Approximate: use position and estimated text width

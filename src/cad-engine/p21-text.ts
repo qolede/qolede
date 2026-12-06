@@ -6,10 +6,14 @@ export function p21StripQuotes(s: string) {
   if (s.startsWith("'") && s.endsWith("'") && s.length >= 2) return s.slice(1, -1);
   return s;
 }
-export function p21Unquote(s: string) {
-  return p21DecodeStepString(p21StripQuotes(s));
+// 【変更 0.1152】P21 (ISO 10303-21 の 7.3.3) の文字だけの符号も戻す (iso)。\\ は \ 1 字、\S\c は c の文字の番号 + 128、\PA\〜\PI\ は
+//   文字の表の切り替え (次の \S\ に効く。ここでは ISO 8859-1 として読み、印は消す)。0.1151 までは \\ を 2 字のまま出し、
+//   国交省の見本 D3GV002Z.P21 の寸法の文字 '2@1000\\X=2000' が「2@1000¥¥X=2000」と出た。SFC (フィーチャコメント) の文字は
+//   \'…\' で囲む SXF の書き方で、\ の重ね方が決まっていないので、今までどおり \X2\ などだけを戻す (iso なし)
+export function p21Unquote(s: string, iso = false) {
+  return p21DecodeStepString(p21StripQuotes(s), iso);
 }
-export function p21DecodeStepString(s: string) {
+export function p21DecodeStepString(s: string, iso = false) {
   if (!s || (s.indexOf('\\') < 0 && s.indexOf("''") < 0)) return s;
   let sb = '';
   let i = 0;
@@ -18,6 +22,9 @@ export function p21DecodeStepString(s: string) {
       s = s.slice(2, -2);
       continue;
     }
+    if (iso && s.startsWith('\\\\', i)) { sb += '\\'; i += 2; continue; }
+    if (iso && s.startsWith('\\S\\', i) && i + 3 < s.length) { sb += String.fromCharCode((s.charCodeAt(i + 3) & 0x7F) + 0x80); i += 4; continue; }
+    if (iso && /^\\P[A-I]\\/.test(s.substring(i, i + 4))) { i += 4; continue; }
     if (s.startsWith("\\X2\\", i)) {
       let end = s.indexOf("\\X0\\", i + 4);
       if (end < 0) {

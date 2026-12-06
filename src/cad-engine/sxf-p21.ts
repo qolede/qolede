@@ -290,9 +290,10 @@ export class P21Reader { // mathacad/reader/p21/P21Reader.java
   // 【変更 0.446】stripQuotes・unquote・decodeStepString の中身は p21-text.ts へ移した (渡す口)
   static stripQuotes(s: string) { return p21StripQuotes(s); }
   // -------------------------------------------------------------------------------------------------
-  static unquote(s: string) { return p21Unquote(s); }
+  // 【変更 0.1152】P21 の文字は ISO 10303-21 の符号をすべて戻す (\\ → \ など。p21-text の iso)
+  static unquote(s: string) { return p21Unquote(s, true); }
   // -------------------------------------------------------------------------------------------------
-  static decodeStepString(s: string) { return p21DecodeStepString(s); }
+  static decodeStepString(s: string) { return p21DecodeStepString(s, true); }
 }
 // =================================================================================================
 // P21 AP202モード専用パーサー
@@ -1011,7 +1012,7 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
   // 組織の役割は ORGANIZATION_ROLE の名前 (creator 受注者・owner 発注者) で、DRAUGHTING_ORGANIZATION_ASSIGNMENT が結ぶ。
   static readTitle(raw: Map<number, P21Instance>): Array<[string, string]> {
     const out: Array<[string, string]> = [];
-    const str = (inst: P21Instance | undefined, i: number) => inst && inst.params[i] !== undefined && inst.params[i] !== '$' ? p21DecodeStepString(P21Reader.unquote(inst.params[i])).trim() : '';
+    const str = (inst: P21Instance | undefined, i: number) => inst && inst.params[i] !== undefined && inst.params[i] !== '$' ? P21Reader.unquote(inst.params[i]).trim()   /* 【変更 0.1152】unquote が戻すので 2 度戻さない (\\\\ が 1 字になった後に \\X2\\ と読み違える) */ : '';
     const all = Array.from(raw.values());
     const first = (name: string) => all.find(i => i.name === name);
     out.push(['図面名', str(first('DRAUGHTING_TITLE'), 2)]);
