@@ -8,7 +8,7 @@ A single-file, offline, no-install viewer for Japanese public-works electronic d
 
 [Releases](https://github.com/qolede/qolede/releases) から `Qolede0NNN.html` を入手し、ブラウザで開く。成果品のフォルダまたは ZIP を選ぶ。
 
-- 動作環境: Microsoft Edge・Google Chrome などの新しいブラウザ (JavaScript・WebAssembly)
+- 動作環境: Microsoft Edge・Google Chrome の 134 (2025 年 3 月) 以降 (JavaScript・WebAssembly)
 - オフラインで動く。オンラインのときは PDF の再現性が上がる場合があり、地図も表示できる。
 - 簡易表示であり、完全な表示ではない。ファイルの種類や情報量によっては遅くなる場合がある。
 - 対応ファイル形式: [docs/format-catalog.md](docs/format-catalog.md) (形式によっては簡易・不完全な対応)

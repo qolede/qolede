@@ -12,10 +12,11 @@ import { devLog } from '../../common/ignore';
 import { CHALKBOARD_HEAD_BYTES, PHOTO_AUTH_BYTES } from '../../common/limits';
 import type { FileRec } from '../base/file-rec';
 import { Svgz } from '../formats/image/svgz';
+import { base64ToBytes } from '../../common/base64';   // 【追加 0.1241】
 
 // 属性パネルの 1 行 (shell/file-info の FileInfo.row と同じ形。file-info がこの部品を呼ぶので、回り込まないように自前で)
 const row = (k: string, v: string) => v ? `<div class="attr-row"><span class="attr-tag">${escapeHtml(k)}</span> ${escapeHtml(v)}</div>` : '';
-const b64 = (s: string) => { const bin = atob(s); const u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i); return u8; };
+const b64 = base64ToBytes;   // 【変更 0.1241】
 
 export const Chalkboard = {
   cache: new WeakMap<object, Board | null>(),

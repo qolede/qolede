@@ -20,6 +20,7 @@ import kernelGz from '../../../vendor/ios/ios.kernel-manifold.gz.b64.txt?raw';
 import IosWorker from '../../../ios/worker.ts?worker&inline';
 import { IFC_RESERVE_FILE_BYTES } from '../../../common/limits';
 import type { IosElem } from '../../../ios/convert';
+import { base64ToBytes } from '../../../common/base64';   // 【追加 0.1241】
 
 const PARTS: Record<string, { schema: string; mapping: string }> = {
   ifc2x3: { schema: schema2x3Gz, mapping: mapping2x3Gz },
@@ -43,7 +44,7 @@ export function fileSchemaOf(bytes: Uint8Array): string {
 }
 
 const unpackBytes = async (b64: string) => {
-  const gz = Uint8Array.from(atob(b64.replace(/\s+/g, '')), c => c.charCodeAt(0));
+  const gz = base64ToBytes(b64);
   return await new Response(new Blob([gz]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
 };
 const unpackText = async (b64: string) => new TextDecoder().decode(await unpackBytes(b64));

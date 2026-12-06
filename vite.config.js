@@ -59,6 +59,10 @@ export default defineConfig({
     format: 'iife',
   },
   build: {
+    // 【追加 0.1241】対応するブラウザの下限を書いておく (Edge・Chrome 134 = 2025-03。<dialog closedby> などがここから)。
+    // 0.1240 までは書いておらず Vite の既定 (baseline-widely-available) だった。今の書き方では、下限を変えても出力は同じ。
+    // 下限より新しい書き方 (using など) を使うと、Vite が古い書き方に直すか止まるので、上げるときは README の動作環境も直す。
+    target: ['chrome134', 'edge134'],
     outDir: 'dist',
     emptyOutDir: true,
     minify: false,

@@ -1,13 +1,13 @@
 {
-  "//": "ファイルごとのモジュールになった所の型検査 (npm run typecheck の中で使う)。0.293 から。0.353 から strict、0.373 から null の検査 (strictNullChecks) も入れた。0.1012 から使われていない宣言・import (noUnusedLocals) も見る。",
+  "//": "ファイルごとのモジュールになった所の型検査 (npm run typecheck の中で使う)。0.293 から。0.353 から strict、0.373 から null の検査 (strictNullChecks) も入れた。0.1012 から使われていない宣言・import (noUnusedLocals) も見る。0.1241 から target・lib を es2024 に (対応するブラウザは Edge・Chrome 134 以降。vite.config.js の build.target と同じ)。",
   "compilerOptions": {
     "allowJs": true,
     "checkJs": true,
     "noEmit": true,
-    "target": "es2022",
+    "target": "es2024",
     "module": "esnext",
     "moduleResolution": "bundler",
-    "lib": ["es2023", "dom", "dom.iterable", "webworker.importscripts"],
+    "lib": ["es2024", "dom", "dom.iterable", "webworker.importscripts"],
     "types": ["vite/client"],
     "strict": true,
     "noUnusedLocals": true,

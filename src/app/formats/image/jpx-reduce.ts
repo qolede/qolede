@@ -16,6 +16,7 @@ import { bundled, bundledDataUrl, importBundled, startEmscripten } from '../../.
 import { FormatError } from '../../../common/errors';
 import { ignored } from '../../../common/ignore';
 import type { JpxInfo } from './jpx';
+import { base64ToBytes } from '../../../common/base64';   // 【追加 0.1241】
 
 interface OjDecoder {
   getEncodedBuffer(n: number): Uint8Array;
@@ -26,7 +27,7 @@ interface OjDecoder {
 interface OjMod { J2KDecoder: new () => OjDecoder }
 
 const unpack = async (b64: string) => {
-  const gz = Uint8Array.from(atob(b64.replace(/\s+/g, '')), c => c.charCodeAt(0));
+  const gz = base64ToBytes(b64);
   return new Uint8Array(await new Response(new Blob([gz]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
 };
 let modPromise: Promise<OjMod> | null = null;

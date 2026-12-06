@@ -16,6 +16,7 @@ import { bundled, bundledDataUrl, importBundled } from '../../../common/bundled-
 import { OfficeCore } from '../../../office-core/index';
 import type { DocProps } from '../../../office-core/cfb';
 import docGz from '../../../vendor/docjs/docjs.mjs.gz.b64.txt?raw';
+import { base64ToBytes } from '../../../common/base64';   // 【追加 0.1241】
 
 interface DocJsRender { html: string; css: string; layoutPages?: { width: number; height: number; html: string }[]; warnings: unknown[] }
 interface DocJs {
@@ -23,7 +24,7 @@ interface DocJs {
   renderMsDoc(p: unknown, o?: object): DocJsRender;
 }
 const unpack = async (b64: string) => {
-  const gz = Uint8Array.from(atob(b64.replace(/\s+/g, '')), c => c.charCodeAt(0));
+  const gz = base64ToBytes(b64);
   return new Uint8Array(await new Response(new Blob([gz]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
 };
 let modPromise: Promise<DocJs> | null = null;
