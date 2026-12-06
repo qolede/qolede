@@ -12,7 +12,7 @@
 // =================================================================================================
 import ojGlueGz from '../../../vendor/oj/oj.glue.gz.b64.txt?raw';
 import ojWasmGz from '../../../vendor/oj/oj.wasm.gz.b64.txt?raw';
-import { bundled, bundledDataUrl, importBundled } from '../../../common/bundled-code';
+import { bundled, bundledDataUrl, importBundled, startEmscripten } from '../../../common/bundled-code';
 import { FormatError } from '../../../common/errors';
 import { ignored } from '../../../common/ignore';
 import type { JpxInfo } from './jpx';
@@ -33,14 +33,10 @@ let modPromise: Promise<OjMod> | null = null;
 async function start(): Promise<OjMod> {
   const [g, bin] = await Promise.all([unpack(ojGlueGz), unpack(ojWasmGz)]);
   const m = await importBundled(bundledDataUrl(bundled(new TextDecoder().decode(g))));
-  return (m.default as (o: object) => Promise<OjMod>)({
+  return startEmscripten(m.default as (o: object) => Promise<OjMod>, bin, {   // 【変更 0.1151】起こせないときは失敗にする
     locateFile: (p: string) => p,
     print: (s: string) => ignored('部品の知らせ (タイルごとの [INFO]) は出さない', s),
     printErr: (s: string) => ignored('部品の知らせは出さない (失敗は例外で見る)', s),
-    instantiateWasm: (imports: WebAssembly.Imports, done: (i: WebAssembly.Instance, m: WebAssembly.Module) => void) => {
-      WebAssembly.instantiate(bin, imports).then(r => done(r.instance, r.module));
-      return {};
-    },
   });
 }
 function mod() { if (!modPromise) { modPromise = start(); modPromise.catch(() => { modPromise = null; }); } return modPromise; }

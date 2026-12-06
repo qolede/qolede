@@ -4,6 +4,8 @@
  PDFium の中の部品は、pdfium.wasm の中の文字列で確かめたもの (FreeType は truetype・cff の部品名、Little CMS は
  ICC の処理の文言、OpenJPEG は opj_ の文言、libpng 1.6.43・zlib 1.3.1 は版の文字列)。PDFium の標準の構成に入る
  libjpeg-turbo と Anti-Grain Geometry は、手がかりが見つからないので載せていない。
+ 【変更 0.1151】上の 2 行は 0.208 のときのこと。0.1130 から PDFium (@embedpdf/engine-runtime-wasm32 3.6.0) には libjpeg-turbo と
+ Abseil が入っている (28-pdfium-license の注釈。libjpeg-turbo の許諾の全文は「JPEG の予備」の注記)。
  許諾の文は、各部品の上流の配布物に付く文 (同じ部品の別の版のもので、著作権の年は異なることがある) を写した。
 
 ==== GNU LibreDWG (GPLv3 またはそれ以降) ====
@@ -679,6 +681,10 @@ WebAssembly と最小化した JavaScript で同梱している部品の元の�
   libjpeg-turbo 3.x               https://github.com/libjpeg-turbo/libjpeg-turbo
   @cornerstonejs/codec-openjpeg 1.3.6   https://github.com/cornerstonejs/codecs (packages/openjpeg。【追加 0.1123】)
   OpenJPEG                        https://github.com/cornerstonejs/openjpeg (https://github.com/uclouvain/openjpeg の写し)
+  IfcOpenShell 0.9.0 (@ifcopenshell/wasm)   https://github.com/IfcOpenShell/IfcOpenShell (src/ts/ifcopenshell-wasm。【追加 0.1151】コミットは 23-ifcopenshell の注釈)
+  @sunbox/occt-import-js 0.0.29   https://github.com/SunboX/occt-import-js (【追加 0.1151】Open CASCADE Technology は https://github.com/Open-Cascade-SAS/OCCT)
+  @file-viewer/ppt 1.0.2          https://www.npmjs.com/package/@file-viewer/ppt (配布用の公開リポジトリ https://github.com/flyfish-dev/pptjs。【追加 0.1151】)
+  @file-viewer/doc 3.3.7          https://github.com/flyfish-dev/file-viewer (【追加 0.1151】)
   laz-perf 0.0.7                  https://github.com/hobuinc/laz-perf
   jxl-oxide 0.12.6                https://github.com/tirr-c/jxl-oxide (JPEG XL の復号。【変更 0.1018】接続部は rust/jxl。使う crate の版は rust/Cargo.lock)
   moxcms 0.8.1                    https://github.com/awxkee/moxcms (jxl-oxide の色の変換)

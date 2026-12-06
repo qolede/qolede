@@ -132,7 +132,8 @@ export function surfaceMesh(pts: Float64Array, tri: Uint32Array, org: number[], 
 export function diffStatsCsv(st: DiffStats, unit: string, title: string, vol?: Volume | null): string {
   const f = (v: number) => isFinite(v) ? String(Math.round(v * 10000) / 10000) : '';
   const rows: [string, string][] = [
-    ['比べた相手', title], ['規格値 (±)', f(st.tol) + ' ' + unit], ['比べた点', String(st.n)], ['面の外の点', String(st.outside)],
+    // 【修正 0.1151】比べた相手 (ファイル名) を Excel が式として動かさないように (delivery/auth-list と同じ)
+    ['比べた相手', /^[=+\-@\t\r]/.test(title) ? "'" + title : title], ['規格値 (±)', f(st.tol) + ' ' + unit], ['比べた点', String(st.n)], ['面の外の点', String(st.outside)],
     ['平均', f(st.mean)], ['標準偏差', f(st.sd)], ['最小', f(st.min)], ['最大', f(st.max)],
     ['規格値の内の点', String(st.within)], ['規格値の内の割合 (%)', st.n ? f(st.within / st.n * 100) : '']
   ];
@@ -217,7 +218,8 @@ export class HeightGrid {
       const x = pos[i * 3], y = pos[i * 3 + 1];
       if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
     }
-    if (!(x1 >= x0)) { this.sum = new Float64Array(0); this.cnt = new Uint32Array(0); return; }
+    // 【修正 0.1151】座標・升の大きさが有限でなければ空 (0.1150 までは下の升を広げる繰り返しが終わらなかった)
+    if (!(x1 >= x0) || !isFinite(x1 - x0) || !isFinite(y1 - y0) || !(this.cell > 0 && isFinite(this.cell))) { this.sum = new Float64Array(0); this.cnt = new Uint32Array(0); return; }
     for (;;) {
       this.i0 = Math.floor((x0 + org[0]) / this.cell); this.j0 = Math.floor((y0 + org[1]) / this.cell);
       this.nx = Math.floor((x1 + org[0]) / this.cell) - this.i0 + 1; this.ny = Math.floor((y1 + org[1]) / this.cell) - this.j0 + 1;

@@ -56,6 +56,8 @@ This document lists the specifications, libraries, code and data that Qolédé u
 | BIZ UD明朝 (一部の文字) | SIL OFL 1.1 | [github.com/googlefonts/morisawa-biz-ud-mincho](https://github.com/googlefonts/morisawa-biz-ud-mincho) | PDF の日本語 (埋め込まれていない明朝) の表示を補う書体 (0.1126 から。0.1125 までは Noto Serif JP) |
 | @silurus/ooxml (Office Open XML Viewer) | MIT | [github.com/yukiyokotani/office-open-xml-viewer](https://github.com/yukiyokotani/office-open-xml-viewer) | Word・Excel・PowerPoint の表示 |
 | @silurus/ooxml-legacy-office | MIT | [github.com/yukiyokotani/office-open-xml-viewer](https://github.com/yukiyokotani/office-open-xml-viewer) | 古い doc・xls・ppt の読み取り |
+| @file-viewer/ppt | Apache-2.0 | [github.com/flyfish-dev/pptjs](https://github.com/flyfish-dev/pptjs) | 古い ppt の予備の読み取り (0.1082 から) |
+| @file-viewer/doc | MIT | [github.com/flyfish-dev/file-viewer](https://github.com/flyfish-dev/file-viewer) | 古い doc の 3 番目の予備の読み取り (0.1085 から) |
 | @silurus/ooxml-opendocument | MIT | [github.com/yukiyokotani/office-open-xml-viewer](https://github.com/yukiyokotani/office-open-xml-viewer) | OpenDocument (odt・ods・odp) の読み取り |
 | MathJax, STIX Two Math (@silurus/ooxml の中) | Apache-2.0 | [github.com/mathjax/MathJax-src](https://github.com/mathjax/MathJax-src) | Office の数式 |
 | Unicode Character Database 由来のデータ (@silurus/ooxml の中) | Unicode License v3 | [unicode.org/ucd](https://www.unicode.org/ucd/) | 文字の性質の表 |

@@ -58,3 +58,21 @@ export function importBundled(url: BundledUrl): Promise<any> {
 export function startBundledWorker(url: BundledUrl, name: string): Worker {
   return new Worker(url, { name });
 }
+
+/**
+ * 【追加 0.1151】Emscripten の接続部 (MODULARIZE の factory) を、展開済みの wasm のバイト列から起こす。
+ * opts の instantiateWasm をここで埋める。wasm を起こせない (メモリが取れないなど) ときは、返す Promise を失敗にする
+ * (0.1150 までは JPEG の予備・JPEG 2000 の縮め・JPEG XR の 3 か所で失敗を捨てていたので、factory の Promise が決まらず、
+ * その画像は「読み込み中」のまま止まり、覚えた Promise のせいで以後の画像も止まった)
+ */
+export function startEmscripten<T>(factory: (o: object) => Promise<T>, bin: Uint8Array<ArrayBuffer>, opts: object): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    factory({
+      ...opts,
+      instantiateWasm: (imports: WebAssembly.Imports, done: (i: WebAssembly.Instance, m: WebAssembly.Module) => void) => {
+        WebAssembly.instantiate(bin, imports).then(r => done(r.instance, r.module), reject);
+        return {};
+      },
+    }).then(resolve, reject);
+  });
+}

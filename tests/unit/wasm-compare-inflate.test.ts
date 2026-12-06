@@ -24,7 +24,9 @@ const outcome = (input: Uint8Array, start: number, prefix: Uint8Array) => {
   try { const r = inflateRaw(input, start, prefix); return 'ok ' + r.consumed + ' ' + sha(r.bytes); } catch (e) { return (e as Error).constructor.name + ' ' + (e as Error).message; }
 };
 
-describe.skipIf(!ledger)('inflate (WASM)', () => {
+// 【変更 0.1151】台帳が要るのは「壊れた入力」の 1 件だけ。0.910 から台帳が無いと 6 件とも飛んでいた (取り出したばかりの作業ツリーでは
+// 本番の inflate (WASM) の単体試験が 1 件も走らなかった)
+describe('inflate (WASM)', () => {
   const text = Buffer.from('(Layer 1 abc)'.repeat(2000) + Array.from({ length: 30000 }, (_, i) => (i * 7919) % 251).join(','));
   const rand = Buffer.alloc(100000);
   for (let i = 0, s = 1; i < rand.length; i++) { s = (s * 1664525 + 1013904223) >>> 0; rand[i] = s >>> 24; }
@@ -43,7 +45,7 @@ describe.skipIf(!ledger)('inflate (WASM)', () => {
     expect(Buffer.from(inflateRaw(deflateRawSync(text, { dictionary: dict, level: 9 }), 0, dict).bytes).equals(text)).toBe(true);
   });
 
-  test('壊れた入力 (1 ビット反転・切り詰め・でたらめ) の結果と例外が台帳と同じ', () => {
+  test.skipIf(!ledger)('壊れた入力 (1 ビット反転・切り詰め・でたらめ) の結果と例外が台帳と同じ', () => {
     let s = 12345;
     const rnd = (k: number) => (s = (s * 1103515245 + 12345) & 0x7fffffff) % k;
     const h = crypto.createHash('sha256');

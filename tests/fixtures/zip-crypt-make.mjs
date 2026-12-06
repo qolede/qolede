@@ -8,6 +8,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
+import { fileURLToPath } from 'node:url';
 
 const CRC = (() => { const t = new Uint32Array(256); for (let i = 0; i < 256; i++) { let c = i; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[i] = c >>> 0; } return t; })();
 export function crc32(b) { let c = 0xFFFFFFFF; for (const x of b) c = CRC[(c ^ x) & 0xff] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
@@ -116,8 +117,10 @@ export function encryptedZip(kind, name, data, pw, opts = {}) {
   return zipWith([{ name, data, method: 99, flags: 1, crc: version === 2 ? 0 : crc, extra: aesExtra(version, strength, 8), store: aesEncrypt(comp, pw, strength) }]);
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(new URL(import.meta.url).pathname)) {
-  const out = process.argv[2] || 'zip-crypt';
+// 【変更 0.1151】書き出すのは置き場を渡したときだけ (ほかの *-make.mjs と同じ)。0.1150 までは npm run fixtures が引数なしで走らせ、
+// リポジトリの根に zip-crypt/ を作っていた。試験は関数を import して使う。fileURLToPath は Windows の日本語のパスでも合う
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url) && process.argv[2]) {
+  const out = process.argv[2];
   fs.mkdirSync(out, { recursive: true });
   const text = Buffer.from('暗号化した ZIP の見本です。\n'.repeat(50), 'utf8');
   fs.writeFileSync(path.join(out, 'zipcrypto.zip'), encryptedZip('zipcrypto', 'memo.txt', text, 'qolede'));
