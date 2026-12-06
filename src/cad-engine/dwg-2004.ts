@@ -87,22 +87,7 @@ export class Dwg2004Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
     const pageMapAddr = hdr.getBigInt64(0x54, true);
     const secMapId = hdr.getInt32(0x5C, true);
     const mapData = this.readSystemSection(0x100 + Number(pageMapAddr), 0x41630E3B);
-    const mapBuf = new DataView(mapData.buffer, mapData.byteOffset, mapData.byteLength);
-    let addr = 0x100,
-      pos = 0;
-    while (pos < mapData.length) {
-      const pageNum = mapBuf.getInt32(pos, true);
-      pos += 4;
-      const secSize = mapBuf.getInt32(pos, true);
-      pos += 4;
-      if (pageNum <= 0 && pos + 16 <= mapData.length) pos += 16;
-      this.sectionPages.push({
-        id: pageNum,
-        addr,
-        size: secSize
-      });
-      addr += secSize;
-    }
+    this.sectionPages = DwgHelpers.readPageMap(mapData, this.data.length);   // 【変更 0.1149】R2004・R2010 で共通に
     const secMapPage = this.sectionPages.find(p => p.id === Number(secMapId));
     // 【追加 0.944】壊れたファイルで区画の表のページが見つからないときは、形式の誤りとして知らせる (Q42-03。0.943 までは TypeError)
     if (!secMapPage) throw new FormatError("Section map page not found");

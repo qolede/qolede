@@ -269,7 +269,10 @@ export class Dwg2007Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
     for (let i = 0; i < pb.byteLength; i += 16) {
       const s = pb.getBigInt64(i, true),
         id = pb.getBigInt64(i + 8, true);
-      if (s <= 0 && id <= 0) break;
+      // 【修正 0.1149】大きさが 0 以下のページ・ファイルの終わりより後ろのページで表を打ち切る。0.1148 までは番号が正なら負の大きさも足し、
+      // 位置が負になったページを「ファイルの終わりから数えた位置」として黙って読んだ (LibreDWG 0.15 の GHSA-pcp5 = R2007 のページの位置を
+      // 確かめず、引き算があふれて範囲の外を読んだのと同じ型)
+      if (s <= 0n || cOff >= this.data.length) break;
       if (id > 0) this.pagesMap.set(Number(id), {
         s,
         off: cOff
@@ -337,6 +340,7 @@ export class Dwg2007Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
     const peSize = ((Number(sComp) + 7) & ~7) * Number(repeat);
     const bc = Math.floor((peSize + 238) / 239);
     const rsSize = (bc * 255 + 7) & ~7;
+    if (!(fileOff >= 0x480 && fileOff < this.data.length)) throw new FormatError('DWG のページの表の位置がファイルの範囲の外です');   // 【追加 0.1149】
     const rsData = this.data.subarray(fileOff, fileOff + rsSize);
     const peData = Dwg2007Parser.decodeRs(rsData, bc, 239);
     return Number(sComp) < Number(sUncomp) ? Dwg2007Parser.decompressR2007(peData.subarray(0, Number(sComp)), Number(sUncomp)) : peData.subarray(0, Number(sUncomp));
@@ -358,7 +362,7 @@ export class Dwg2007Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
       const peSize = (p.cSize + 7) & ~7;
       const bc = Math.floor((peSize + 250) / 251);
       const rsSize = (bc * 255 + 7) & ~7;
-      if (phys.off + peSize > this.data.length) throw new FormatError('DWG のページがファイルの終わりを越えています');
+      if (!(phys.off >= 0x480) || phys.off + peSize > this.data.length) throw new FormatError('DWG のページがファイルの範囲の外です');   // 【変更 0.1149】負の位置も
       const rsData = this.data.subarray(phys.off, phys.off + rsSize);
       const peData = Dwg2007Parser.decodeRs(rsData, bc, 251);
       const d = p.cSize < p.uSize ? Dwg2007Parser.decompressR2007(peData.subarray(0, p.cSize), p.uSize) : peData.subarray(0, p.uSize);

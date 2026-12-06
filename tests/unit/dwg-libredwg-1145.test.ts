@@ -155,3 +155,28 @@ describe('0.1148 データの保管庫 (AcDs) の大きな塊', () => {
     expect(performance.now() - t0).toBeLessThan(3000);
   });
 });
+
+describe('0.1149 ページの位置を確かめる (R2004・R2007・R2010)', () => {
+  const map = (...pairs: [number, number][]) => {
+    const u = new Uint8Array(pairs.length * 8), dv = new DataView(u.buffer);
+    pairs.forEach(([id, size], i) => { dv.setInt32(i * 8, id, true); dv.setInt32(i * 8 + 4, size, true); });
+    return u;
+  };
+  test('R2004 形式のページの表: 位置は 0x100 から大きさを足す', () => {
+    expect(DwgHelpers.readPageMap(map([1, 0x100], [2, 0x80]), 0x1000)).toEqual([{ id: 1, addr: 0x100, size: 0x100 }, { id: 2, addr: 0x200, size: 0x80 }]);
+  });
+  test('大きさが負のページで打ち切る (直す前は次のページの位置が負になり、ファイルの終わりから読んだ)', () => {
+    const pages = DwgHelpers.readPageMap(map([1, 0x100], [2, -0x400], [3, 0x80]), 0x1000);
+    expect(pages.map(p => p.id)).toEqual([1]);
+    expect(pages.every(p => p.addr >= 0x100)).toBe(true);
+  });
+  test('ファイルの終わりより後ろのページで打ち切る (0 の大きさのページを並べても数が増えない)', () => {
+    expect(DwgHelpers.readPageMap(map([1, 0x100], [2, 0x2000], [3, 0x80]), 0x1000).map(p => p.id)).toEqual([1, 2]);
+    expect(DwgHelpers.readPageMap(map(...Array.from({ length: 1000 }, (_, i) => [i + 1, 0] as [number, number])), 0x1000)).toEqual([]);
+  });
+  test('R2007: 位置が負のページは読まずに形式の誤り (直す前はファイルの終わりから読んだ)', () => {
+    const p: any = new Dwg2007Parser(new ArrayBuffer(0x1000));
+    p.pagesMap.set(7, { s: 0x100n, off: -0x200 });
+    expect(() => p.readDataSection([{ pId: 7, cSize: 0x40, uSize: 0x40, start: 0 }], 0x40)).toThrow(FormatError);
+  });
+});
