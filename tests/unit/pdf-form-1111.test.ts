@@ -21,8 +21,9 @@ beforeAll(async () => {
   const head = JSON.parse(u8.subarray(4, 4 + hl).toString('utf8'));
   const part = (n: string) => u8.subarray(4 + hl + head[n].o, 4 + hl + head[n].o + head[n].n);
   const self = { location: { href: 'file:///pdfium-worker.js' }, postMessage: (m: Msg) => { msgs.push(m); }, onmessage: null as any };
-  Object.assign(globalThis, { self, location: self.location, importScripts: () => {} });
-  (0, eval)(part('pdfium-worker.js').toString('utf8'));
+  Object.assign(globalThis, { self, location: self.location, importScripts: () => {}, WorkerGlobalScope: function WorkerGlobalScope() {} });   // 【変更 0.1130】3.x の glue は WorkerGlobalScope で Worker と見分ける
+  // 【変更 0.1130】3.x の glue は Node を見つけると止まる (Worker 用の作り)。process を隠して読む
+  (0, eval)('(function (process) {\n' + part('pdfium-worker.js').toString('utf8') + '\n})();');
   const wasm = part('pdfium.wasm');
   const r = await call({ cmd: 'init', wasm: wasm.buffer.slice(wasm.byteOffset, wasm.byteOffset + wasm.length) });
   expect(r.error).toBeUndefined();
@@ -68,7 +69,7 @@ describe('フォームの欄', () => {
   });
   test('NeedAppearances true なら値で描き直す (Acrobat と同じ)', async () => {
     const d = await draw({ ap: true, need: true });
-    expect(d.numGray).toBeLessThan(50);
+    expect(d.numGray).toBeLessThan(100);   // 【変更 0.1130】字の縁のぼかしの灰色 (2.15.1 は 36、3.6 は 51)。外観の灰色の四角なら 5,946
     expect(d.numDark).toBeGreaterThan(200);
   });
   test('一部だけ描く region でも欄を描く', async () => {

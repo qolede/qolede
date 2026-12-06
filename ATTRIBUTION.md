@@ -43,13 +43,15 @@ This document lists the specifications, libraries, code and data that Qolédé u
 | Math À CAD | GPLv3 | [github.com/yumioka/mathacad](https://github.com/yumioka/mathacad) | CAD (DXF・DWG・SXF・JWW) の読み込みと描画の元のコード |
 | GNU LibreDWG (DWG 2007 形式の展開) | GPLv3 またはそれ以降 | [gnu.org/software/libredwg](https://www.gnu.org/software/libredwg/) | DWG 2007 (AC1021) の入れ物の展開を移植 (下の 4.) |
 | PDFium | BSD-3-Clause, Apache-2.0 | [pdfium.googlesource.com/pdfium](https://pdfium.googlesource.com/pdfium/) | PDF の描画 |
-| @embedpdf/pdfium | MIT | [github.com/embedpdf/embed-pdf-viewer](https://github.com/embedpdf/embed-pdf-viewer) | PDFium の WebAssembly 版 |
-| Emscripten (@embedpdf/pdfium の中) | MIT | [github.com/emscripten-core/emscripten](https://github.com/emscripten-core/emscripten) | PDFium の WebAssembly 化 |
+| @embedpdf/engine-runtime-wasm32 | Apache-2.0 | [github.com/embedpdf/embed-pdf-viewer](https://github.com/embedpdf/embed-pdf-viewer) | PDFium の WebAssembly 版 (0.1129 までは @embedpdf/pdfium、MIT) |
+| Emscripten (@embedpdf/engine-runtime-wasm32 の中) | MIT | [github.com/emscripten-core/emscripten](https://github.com/emscripten-core/emscripten) | PDFium の WebAssembly 化 |
 | FreeType (PDFium の中) | FreeType License | [freetype.org](https://freetype.org/) | PDF の文字の描画 |
 | Little CMS (PDFium の中) | MIT | [littlecms.com](https://www.littlecms.com/) | PDF の色の管理 |
 | OpenJPEG (PDFium の中) | BSD-2-Clause | [github.com/uclouvain/openjpeg](https://github.com/uclouvain/openjpeg) | PDF の中の JPEG 2000 |
 | libpng (PDFium の中) | PNG Reference Library License | [libpng.org/pub/png/libpng.html](https://www.libpng.org/pub/png/libpng.html) | PDF の中の画像 |
 | zlib (PDFium の中) | zlib License | [zlib.net](https://zlib.net/) | PDF の中の圧縮 |
+| libjpeg-turbo (PDFium の中、0.1130 から) | IJG, BSD-3-Clause, zlib | [libjpeg-turbo.org](https://libjpeg-turbo.org/) | PDF の中の JPEG |
+| Abseil (PDFium の中、0.1130 から) | Apache-2.0 | [abseil.io](https://abseil.io/) | PDFium の部品 |
 | BIZ UDゴシック (一部の文字) | SIL OFL 1.1 | [github.com/googlefonts/morisawa-biz-ud-gothic](https://github.com/googlefonts/morisawa-biz-ud-gothic) | PDF の日本語 (埋め込まれていないゴシック) の表示を補う書体 (0.1129 から。0.1128 までは Noto Sans JP、Apache-2.0) |
 | BIZ UD明朝 (一部の文字) | SIL OFL 1.1 | [github.com/googlefonts/morisawa-biz-ud-mincho](https://github.com/googlefonts/morisawa-biz-ud-mincho) | PDF の日本語 (埋め込まれていない明朝) の表示を補う書体 (0.1126 から。0.1125 までは Noto Serif JP) |
 | @silurus/ooxml (Office Open XML Viewer) | MIT | [github.com/yukiyokotani/office-open-xml-viewer](https://github.com/yukiyokotani/office-open-xml-viewer) | Word・Excel・PowerPoint の表示 |

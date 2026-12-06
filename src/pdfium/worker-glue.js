@@ -16,7 +16,7 @@
 // ================================================================================================
 (function () {
   'use strict';
-  let M = null;            // 包んだ関数群 (createWrappedModule の戻り値)
+  let M = null;            // 包んだ関数群 (QdPdfiumInit の戻り値。【変更 0.1130】@embedpdf/engine-runtime-wasm32 3.6.0)
   let P = null;            // emscripten の Module
   let fontBytes = null;
   let serifBytes = null;          // 同梱の明朝 (0.192)
@@ -139,33 +139,54 @@
     const page = M.FPDF_LoadPage(d.handle, index);
     if (!page) throw new Error((index + 1) + ' ページを読み込めませんでした。');
     if (d.form) M.FORM_OnAfterLoadPage(page, d.form);
+    if (d.form && d.needAP && !d.apDone.has(index)) { d.apDone.add(index); remakeAP(page); }
     try { return f(page, d); } finally {
       if (d.form) M.FORM_OnBeforeClosePage(page, d.form);
       M.FPDF_ClosePage(page);
     }
   }
+  // 【追加 0.1130】/NeedAppearances true の文書は、欄の外観をページごとに 1 回作り直す。2.15.1 の PDFium は欄を読み込むときに
+  //   自分で作り直していたが、3.x (@embedpdf/engine-runtime-wasm32) は作り直さず古い外観 (/AP) のまま描くので、EPDFAnnot_GenerateFormFieldAP で頼む
+  function remakeAP(page) {
+    try {
+      const n = M.FPDFPage_GetAnnotCount(page);
+      for (let i = 0; i < n; i++) {
+        const a = M.FPDFPage_GetAnnot(page, i);
+        if (!a) continue;
+        try { if (M.FPDFAnnot_GetSubtype(a) === 20) M.EPDFAnnot_GenerateFormFieldAP(a); }   // 20 = FPDF_ANNOT_WIDGET
+        finally { M.FPDFPage_CloseAnnot(a); }
+      }
+    } catch (e) { /* 作り直せなければ、元の外観のまま描く */ }
+  }
   // 【追加 0.1111】フォーム (AcroForm) の欄を描く仕組みを用意する。FPDF_RenderPageBitmap は、外観 (/AP) の無い欄や、
   //   NeedAppearances で「見る側が外観を作る」とした欄の値を描かない。Acrobat などは値を描くので、受注者が入れた値が
   //   Qolédé だけ空欄に見えていた。PDFium の FORM の仕組み (JavaScript は動かさない作り) を開き、描いた後に FPDF_FFLDraw で欄を重ねる。
   //   欄の強調 (薄い青) は付けない (印刷の見え方に合わせる)。用意できなければ、これまでどおり欄を描かずに続ける
+  // 【変更 0.1130】0.1129 までは @embedpdf/pdfium 2.15.1 の PDFiumExt_OpenFormFillInfo などを使っていた。3.x の PDFium には無いので、
+  //   FPDF_FORMFILLINFO (版 2。呼び戻しは全部 0 = PDFium は空の呼び戻しを飛ばす) を自分で作って FPDFDOC_InitFormFillEnvironment に渡す
+  const FORM_INFO_SIZE = 512;   // wasm32 の FPDF_FORMFILLINFO (版 2) は 200 バイトに満たない。余裕を見て 0 で埋める
   function openForm(handle) {
     let info = 0;
     try {
       if (!(M.FPDF_GetFormType(handle) > 0)) return null;   // 0 = フォームなし。2・3 = XFA (PDFium は XFA 抜きの作りなので AcroForm として扱う)
-      info = M.PDFiumExt_OpenFormFillInfo();
+      info = malloc(FORM_INFO_SIZE);
       if (!info) return null;
-      const form = M.PDFiumExt_InitFormFillEnvironment(handle, info);
-      if (!form) { M.PDFiumExt_CloseFormFillInfo(info); return null; }
+      heap().fill(0, info, info + FORM_INFO_SIZE);
+      P.setValue(info, 1, 'i32');   // version (1 = XFA なし。2.15.1 の PDFiumExt_OpenFormFillInfo と同じ)
+      const form = M.FPDFDOC_InitFormFillEnvironment(handle, info);
+      if (!form) { free(info); return null; }
       M.FPDF_RemoveFormFieldHighlight(form);
-      return { form, info };
+      let needAP = false;   // 【追加 0.1130】/NeedAppearances (欄の一覧 (model) から聞く。文書を渡すと常に true が返る)
+      try { const mdl = M.EPDFForm_LoadModel(handle); if (mdl) { needAP = !!M.EPDFForm_GetNeedAppearances(mdl); M.EPDFForm_CloseModel(mdl); } } catch (e) { /* 分からなければ作り直さない */ }
+      return { form, info, needAP };
     } catch (e) {
-      if (info) { try { M.PDFiumExt_CloseFormFillInfo(info); } catch (err) { /* 片付けの失敗は無視する */ } }
+      if (info) free(info);
       return null;
     }
   }
   function closeForm(d) {
     if (!d.form) return;
-    try { M.PDFiumExt_ExitFormFillEnvironment(d.form); M.PDFiumExt_CloseFormFillInfo(d.formInfo); } catch (e) { /* 片付けの失敗は無視する */ }
+    try { M.FPDFDOC_ExitFormFillEnvironment(d.form); free(d.formInfo); } catch (e) { /* 片付けの失敗は無視する */ }
     d.form = 0;
   }
   function metaText(handle, tag) {
@@ -185,7 +206,7 @@
       if (m.extra) for (const k of Object.keys(m.extra)) extraFonts.set(k, new Uint8Array(m.extra[k]));
       M = await self.QdPdfiumInit({ wasmBinary: m.wasm });
       P = M.pdfium;
-      M.PDFiumExt_Init();
+      M.FPDF_InitLibrary();   // 【変更 0.1130】0.1129 までは PDFiumExt_Init (@embedpdf/pdfium 2.15.1 の独自の関数)
       setupFonts();
       return {};
     },
@@ -203,7 +224,7 @@
       }
       const id = nextDoc++;
       const f = openForm(handle);
-      docs.set(id, { ptr, handle, form: f ? f.form : 0, formInfo: f ? f.info : 0 });
+      docs.set(id, { ptr, handle, form: f ? f.form : 0, formInfo: f ? f.info : 0, needAP: !!(f && f.needAP), apDone: new Set() });
       return { doc: id, numPages: M.FPDF_GetPageCount(handle), form: !!f };
     },
     page(m) {

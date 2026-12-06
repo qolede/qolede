@@ -5,10 +5,12 @@
 //   node tools/pdfium-pack.mjs            埋め込みの Qolédé の部分を src/pdfium/worker-glue.js に入れ替えて書き直す
 //   node tools/pdfium-pack.mjs --check    入れ替え済みか (埋め込みの中と worker-glue.js が同じか) だけを見る。違えば 1 で終わる
 //   node tools/pdfium-pack.mjs --extract  埋め込みの Qolédé の部分を worker-glue.js に書き出す (最初の 1 回と、食い違いを調べるとき)
+//   node tools/pdfium-pack.mjs --runtime  【追加 0.1130】PDFium 本体 (pdfium-worker.js の MARK より前と pdfium.wasm) を
+//                                         node_modules の @embedpdf/engine-runtime-wasm32 から作り直し、Qolédé の部分も入れ替える
 //
 // 中身: [見出しの長さ 4 バイト LE][見出し JSON {名前: {o, n}}][部品の本文をつなげたもの] を gzip → base64 (1 行)。
-// 部品は pdfium-worker.js (@embedpdf/pdfium 2.15.1 の glue + Qolédé の部分)・pdfium.wasm・同梱の書体 2 つ。
-// pdfium-worker.js の MARK より前 (@embedpdf/pdfium の部分) と、ほかの部品には触らない。
+// 部品は pdfium-worker.js (@embedpdf/engine-runtime-wasm32 の glue + Qolédé の部分)・pdfium.wasm・同梱の書体 2 つ。
+// 【変更 0.1130】0.1129 までは @embedpdf/pdfium 2.15.1 (MIT)。--runtime のとき以外は、MARK より前と、ほかの部品には触らない。
 import fs from 'node:fs';
 import zlib from 'node:zlib';
 
@@ -26,7 +28,92 @@ const part = (n) => u8.subarray(4 + hl + head[n].o, 4 + hl + head[n].o + head[n]
 const script = part(NAME).toString('utf8');
 const at = script.indexOf(MARK);
 if (at < 0) { console.error(NAME + ' に Qolédé の部分の目印がありません'); process.exit(1); }
-const before = script.slice(0, at + 1), glueNow = script.slice(at + 1);
+let before = script.slice(0, at + 1);
+const glueNow = script.slice(at + 1);
+const replaced = {};   // 部品の名前 → 新しい中身 (--runtime)
+
+// 【追加 0.1130】@embedpdf/engine-runtime-wasm32 (Apache-2.0) の Emscripten の glue を、Worker の古い書き方 (ES モジュールでない) に
+// 直して前に置く。import.meta.url は blob: の Worker では基準にならないので self.location に、wasm の場所は名前だけに
+// (wasmBinary で渡すので取りには行かない)。関数は Qolédé が使うものだけを cwrap で包む (型は @embedpdf/engine-runtime 3.6.0 の表から)。
+const RT = 'node_modules/@embedpdf/engine-runtime-wasm32';
+const SIG = {
+  EPDFAnnot_GenerateFormFieldAP: [["number"], "boolean"],
+  EPDFForm_CloseModel: [["number"], null],
+  EPDFForm_GetNeedAppearances: [["number"], "boolean"],
+  EPDFForm_LoadModel: [["number"], "number"],
+  FPDFAnnot_GetSubtype: [["number"], "number"],
+  FPDFPage_CloseAnnot: [["number"], null],
+  FPDFPage_GetAnnot: [["number","number"], "number"],
+  FPDFPage_GetAnnotCount: [["number"], "number"],
+  FORM_OnAfterLoadPage: [["number","number"], null],
+  FORM_OnBeforeClosePage: [["number","number"], null],
+  FPDFAction_GetDest: [["number","number"], "number"],
+  FPDFAction_GetType: [["number"], "number"],
+  FPDFBitmap_Create: [["number","number","number"], "number"],
+  FPDFBitmap_Destroy: [["number"], null],
+  FPDFBitmap_FillRect: [["number","number","number","number","number","number"], "boolean"],
+  FPDFBitmap_GetBuffer: [["number"], "number"],
+  FPDFBitmap_GetStride: [["number"], "number"],
+  FPDFBookmark_GetAction: [["number"], "number"],
+  FPDFBookmark_GetDest: [["number","number"], "number"],
+  FPDFBookmark_GetFirstChild: [["number","number"], "number"],
+  FPDFBookmark_GetNextSibling: [["number","number"], "number"],
+  FPDFBookmark_GetTitle: [["number","number","number"], "number"],
+  FPDFDOC_ExitFormFillEnvironment: [["number"], null],
+  FPDFDOC_InitFormFillEnvironment: [["number","number"], "number"],
+  FPDFDest_GetDestPageIndex: [["number","number"], "number"],
+  FPDFDoc_GetPageMode: [["number"], "number"],
+  FPDFText_ClosePage: [["number"], null],
+  FPDFText_CountChars: [["number"], "number"],
+  FPDFText_CountRects: [["number","number","number"], "number"],
+  FPDFText_GetRect: [["number","number","number","number","number","number"], "boolean"],
+  FPDFText_GetText: [["number","number","number","number"], "number"],
+  FPDFText_LoadPage: [["number"], "number"],
+  FPDF_CloseDocument: [["number"], null],
+  FPDF_ClosePage: [["number"], null],
+  FPDF_FFLDraw: [["number","number","number","number","number","number","number","number","number"], null],
+  FPDF_GetDocPermissions: [["number"], "number"],
+  FPDF_GetFileVersion: [["number","number"], "boolean"],
+  FPDF_GetFormType: [["number"], "number"],
+  FPDF_GetLastError: [[], "number"],
+  FPDF_GetMetaText: [["number","string","number","number"], "number"],
+  FPDF_GetPageCount: [["number"], "number"],
+  FPDF_GetPageHeightF: [["number"], "number"],
+  FPDF_GetPageWidthF: [["number"], "number"],
+  FPDF_GetSecurityHandlerRevision: [["number"], "number"],
+  FPDF_InitLibrary: [[], null],
+  FPDF_LoadMemDocument: [["number","number","string"], "number"],
+  FPDF_LoadPage: [["number","number"], "number"],
+  FPDF_RemoveFormFieldHighlight: [["number"], null],
+  FPDF_RenderPageBitmap: [["number","number","number","number","number","number","number","number"], null],
+  FPDF_SetSystemFontInfo: [["number"], null]
+};
+function runtimePrelude() {
+  const pkg = JSON.parse(fs.readFileSync(RT + '/package.json', 'utf8'));
+  let js = fs.readFileSync(RT + '/lib/embedpdf.browser.js', 'utf8');
+  const swap = (from, to, n) => {
+    const k = js.split(from).length - 1;
+    if (k !== n) { console.error('embedpdf.browser.js の「' + from + '」が ' + k + ' か所 (' + n + ' か所のはず)。版が変わった?'); process.exit(1); }
+    js = js.split(from).join(to);
+  };
+  swap('new URL("embedpdf.wasm",import.meta.url).href', '"embedpdf.wasm"', 1);
+  swap('import.meta.url', '(self.location?self.location.href:"")', 1);
+  swap('export default createPdfRuntimeWasm;', '', 1);
+  if (/^\s*(import|export)\s/m.test(js) || /\bimport\s*\(/.test(js)) { console.error('embedpdf.browser.js に import・export が残っている'); process.exit(1); }
+  return '/*! ' + pkg.name + ' ' + pkg.version + ' (Apache-2.0) — PDFium (BSD-3-Clause / Apache-2.0) ほか。Qolédé 用に ES モジュールの書き方を外した。 */\n' + js +
+    '\nconst functions = ' + JSON.stringify(SIG, null, 1) + ';\n' +
+    'async function init(o) {\n' +
+    '  const pdfium = await createPdfRuntimeWasm({ wasmBinary: new Uint8Array(o.wasmBinary), locateFile: (p) => p });\n' +
+    '  const module = { pdfium };\n' +
+    '  for (const k in functions) module[k] = pdfium.cwrap(k, functions[k][1], functions[k][0]);\n' +
+    '  return module;\n' +
+    '}\n' +
+    'self.QdPdfiumInit = init;\n\n';
+}
+if (mode === '--runtime') {
+  before = runtimePrelude();
+  replaced['pdfium.wasm'] = fs.readFileSync(RT + '/lib/embedpdf.wasm');
+}
 
 if (mode === '--extract') { fs.writeFileSync(GLUE, glueNow); console.log(GLUE + ' に書き出した (' + glueNow.length + ' 文字)'); process.exit(0); }
 const glue = fs.readFileSync(GLUE, 'utf8');
@@ -34,8 +121,8 @@ if (mode === '--check') {
   if (glue === glueNow) { console.log('埋め込みの Qolédé の部分は ' + GLUE + ' と同じ'); process.exit(0); }
   console.error('埋め込みの Qolédé の部分が ' + GLUE + ' と違う。node tools/pdfium-pack.mjs で入れ替える'); process.exit(1);
 }
-if (glue === glueNow) { console.log('入れ替え済み (変更なし)'); process.exit(0); }
-const bodies = names.map(n => n === NAME ? Buffer.from(before + glue, 'utf8') : Buffer.from(part(n)));
+if (glue === glueNow && mode !== '--runtime') { console.log('入れ替え済み (変更なし)'); process.exit(0); }
+const bodies = names.map(n => n === NAME ? Buffer.from(before + glue, 'utf8') : Buffer.from(replaced[n] || part(n)));
 const newHead = {};
 let o = 0;
 names.forEach((n, i) => { newHead[n] = { o, n: bodies[i].length }; o += bodies[i].length; });
