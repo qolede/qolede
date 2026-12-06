@@ -168,3 +168,47 @@ describe('0.1223 LibreCAD が書いた DWG・色見本の色', () => {
     });
   }
 });
+
+describe('0.1224 DXF の円弧に沿う文字 (ARCALIGNEDTEXT)', () => {
+  const arc = (extra: string[] = []) => ['0', 'ARCALIGNEDTEXT', '8', 'A', '100', 'AcDbArcAlignedText', '1', 'ABC', '7', 'Standard',
+    '10', '50', '20', '60', '30', '0', '40', '25', '41', '1', '42', '2.5', '43', '0', '44', '0', '45', '0', '46', '0', '50', '0', '51', '90'].map((v, i, a) => {
+    // extra に同じ群コードがあれば置き換える
+    if (i % 2 === 0) return v;
+    const k = extra.findIndex((x, j) => j % 2 === 0 && x === a[i - 1]);
+    return k >= 0 ? extra[k + 1] : v;
+  }).concat(extra.filter((x, j, b) => (j % 2 === 0 ? !['44'].includes(x) : !['44'].includes(b[j - 1]))));
+  const ang = (t: CadText) => Math.atan2(t.pos.y - 60, t.pos.x - 50) * 180 / Math.PI;
+  test('1 文字ずつ円弧の上に置く (0.1223 までは何も出なかった)', async () => {
+    const e = (await parse(arc())).entities().filter(x => x instanceof CadText) as CadText[];
+    expect(e.map(t => t.txt)).toEqual(['A', 'B', 'C']);
+    for (const t of e) expect(Math.hypot(t.pos.x - 50, t.pos.y - 60)).toBeCloseTo(25, 6);
+    // 値なしは内向き (反時計回りに読む): 角度が増え、文字の向きは接線 (角度 + 90°)
+    expect(ang(e[0]) < ang(e[1]) && ang(e[1]) < ang(e[2])).toBe(true);
+    expect(ang(e[0])).toBeGreaterThan(0);
+    expect(e[0].rot).toBeCloseTo(ang(e[0]) + 90, 6);
+    expect(e[0].properties().layerName).toBe('A');
+  });
+  test('外向き・凸の側・中央揃えは時計回りに読み、真ん中の文字が円弧の中央に来る', async () => {
+    const e = (await parse(arc(['71', '1', '72', '4', '73', '1', '44', '1']))).entities() as CadText[];
+    expect(ang(e[0]) > ang(e[1]) && ang(e[1]) > ang(e[2])).toBe(true);
+    expect(ang(e[1])).toBeCloseTo(45, 6);
+    expect(Math.hypot(e[0].pos.x - 50, e[0].pos.y - 60)).toBeCloseTo(26, 6);
+    expect(e[1].rot).toBeCloseTo(-45, 6);
+  });
+  test('円弧いっぱい (72 の 1) は両端の文字が端に寄り、逆 (70) は並びが逆', async () => {
+    const e = (await parse(arc(['72', '1', '70', '1']))).entities() as CadText[];
+    expect(e.map(t => t.txt)).toEqual(['C', 'B', 'A']);
+    expect(ang(e[0])).toBeLessThan(5);
+    expect(ang(e[2])).toBeGreaterThan(85);
+  });
+  const S = process.env.QD_LIBDXFRW_SAMPLES || path.resolve(__dirname, '../../../samples/libdxfrw');
+  const f = path.join(S, 'rtext_arctext_from_dwg.dxf');
+  test.skipIf(!fs.existsSync(f))('libdxfrw の dwg2dxf の書き出しは ODA の代理図形と同じく 0° から反時計回り', async () => {
+    const b = fs.readFileSync(f);
+    const e = (await DxfReader.parse(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer, 'a.dxf')).entities().filter(x => x instanceof CadText) as CadText[];
+    expect(e.map(t => t.txt).join('')).toBe('ARC-TEXT-TEST'.replace(/ /g, ''));
+    expect(ang(e[0])).toBeLessThan(4);
+    // ODA の代理図形の最後の T は 51.8° (文字の幅は見積もりなので ±8°)
+    expect(Math.abs(ang(e[e.length - 1]) - 53)).toBeLessThan(8);
+  });
+});
