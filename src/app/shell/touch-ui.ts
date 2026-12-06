@@ -1,5 +1,5 @@
 import { devLog, ignored } from '../../common/ignore';   // 【追加 0.562】
-import { anchorPop, coveredByOverlay, escapeHtml, focusFirstShown, focusInside, holdNavKeys, pageEl } from '../base/prelude';
+import { anchorPop, coveredByOverlay, escapeHtml, focusFirstShown, focusInside, hidePop, holdNavKeys, initPop, pageEl, showPop } from '../base/prelude';
 import { ViewMode } from '../base/view-mode';   // 【追加 0.514】
 import { clearSavedPrefs, GalleryTip, ImgSelf, INITIAL_FIT_CHOICES, InitialFit, JwwColor, NativePdfBar, RecentPref, ToolbarSize, TreeTip, UiText, type TipPref } from '../base/view-prefs';   // 【変更 0.444】0.443 までは 00-prelude から
 import { NativeImg } from '../formats/image/native-img';   // 【追加 0.802】
@@ -1042,7 +1042,8 @@ const TouchUi_ = {
     // 空になったツールバーの区切りを消す
     document.querySelectorAll('#toolbar > .tb-group').forEach(g => { if (!g.children.length) g.remove(); });
     const btn = pageEl('tb-settings');
-    const close = () => { pop.hidden = true; btn.classList.remove('active'); btn.setAttribute('aria-expanded', 'false'); };
+    const close = () => { hidePop(pop); btn.classList.remove('active'); btn.setAttribute('aria-expanded', 'false'); };
+    initPop(pop, btn, close);   // 【追加 0.1244】ブラウザのポップオーバーに (外を押す・Esc で閉じるのはブラウザ)
     // 【追加 0.204】右上の × でも閉じる
     const x = document.getElementById('settings-close');
     if (x) x.addEventListener('click', () => { close(); btn.focus(); });
@@ -1051,7 +1052,7 @@ const TouchUi_ = {
       const open = pop.hidden;
       if (open) TouchUi.tagSettings();   // 【追加 0.556】
       if (open) TouchUi.renderImgProbe();   // 【追加 0.802】開くたびに、その時点までの判定の結果を出す
-      pop.hidden = !open;
+      if (open) showPop(pop, btn); else hidePop(pop);   // 【変更 0.1244】popover
       if (open) anchorPop(pop, btn);   // 【追加 0.996】押した ⚙ のすぐ下に出す (作者の依頼。0.995 までは窓の右上に出た)
       btn.classList.toggle('active', !!open);   // 【変更 0.301】型の検査のため (hidden は真偽のほか 'until-found' もとりうる)
       btn.setAttribute('aria-expanded', String(open));
@@ -1065,10 +1066,8 @@ const TouchUi_ = {
     pop.addEventListener('focusout', e => {
       if (!pop.hidden && e.relatedTarget && !pop.contains(e.relatedTarget as Node) && e.relatedTarget !== btn) close();
     });
-    document.addEventListener('pointerdown', (e) => {
-      if (!pop.hidden && !(e.target as HTMLElement).closest('#settings-pop') && !(e.target as HTMLElement).closest('#tb-settings')) close();
-    });
-    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !pop.hidden && !coveredByOverlay()) { close(); btn.focus(); e.stopPropagation(); } }, true);   // 【修正 0.902】全面の窓の下に隠れているときは取らない (U10)
+    // 【変更 0.1244】外を押したとき・Esc で閉じる処理 (document の pointerdown・keydown) はブラウザのポップオーバーに任せた。
+    // Esc ではブラウザが開く前のフォーカス (⚙) へ戻す。欄は最前面に出るので、全面の窓の下に隠れること (0.902 の U10) は無い
   },
   // -----------------------------------------------------------------------------------------------
   // 【追加 0.202】右下の操作盤に足すもの (UI改善提案_0199 の 5.2・5.3・6.1・10)
@@ -1287,7 +1286,7 @@ const TouchUi_ = {
     const pop = document.createElement('div');
     pop.id = 'more-pop';
     pop.setAttribute('role', 'menu');
-    pop.hidden = true;
+    pop.hidden = true;   // 【0.1244】popover は下の initPop で付ける
     // 【変更 0.211】見出しでまとめた (UI洗練化提案_0209 の 3)
     const items = ['表示', ['tb-mode-group', '分類で表示', 'mode'], ['tb-mode-folder', 'フォルダで表示', 'mode'],
       ['fullscreen-btn', '全画面', 'fs'], ['tb-second', '別の窓に出す'], '場所', ['tb-search-entry', '名前・項目で検索'], ['tb-fts', '本文で探す'], ['tb-root', 'ルートフォルダへ'], ['tb-up', '1 つ上のフォルダへ'],
@@ -1313,7 +1312,8 @@ const TouchUi_ = {
     // 【変更 0.996】名前で検索のほかは、窓の幅に収まらないときだけ移す (TouchUi.foldToolbar。initPhase2 の fit が呼ぶ)
     TouchUi.FOLDED_ALWAYS.forEach(id => { const el = document.getElementById(id); if (el) el.classList.add('tb-folded'); });
     TouchUi.markFoldedGroups();
-    const close = () => { pop.hidden = true; more.classList.remove('active'); more.setAttribute('aria-expanded', 'false'); };
+    const close = () => { hidePop(pop); more.classList.remove('active'); more.setAttribute('aria-expanded', 'false'); };
+    initPop(pop, more, close);   // 【追加 0.1244】ブラウザのポップオーバーに
     TouchUi.closeMoreMenu = close;
     TouchUi.bindMenuKeys(pop, more, close);
     // 【追加 0.996】中に出す項目があるかを数える (無ければ「…」を隠す。fit が呼ぶ)
@@ -1341,7 +1341,7 @@ const TouchUi_ = {
     const open = () => {
       TouchUi.closeZoomMenu?.();
       TouchUi.refreshMore?.();
-      pop.hidden = false;
+      showPop(pop, more);   // 【変更 0.1244】popover
       anchorPop(pop, more);   // 【追加 0.996】押した「…」のすぐ下に出す (作者の依頼。0.995 までは窓の右上に出た)
       more.classList.add('active');
       more.setAttribute('aria-expanded', 'true');
@@ -1357,10 +1357,7 @@ const TouchUi_ = {
       const o = document.getElementById(b.getAttribute('data-for') || '');
       if (o) o.click();
     });
-    document.addEventListener('pointerdown', (e) => {
-      if (!pop.hidden && !(e.target as HTMLElement).closest('#more-pop') && !(e.target as HTMLElement).closest('#tb-more')) close();
-    });
-    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !pop.hidden && !coveredByOverlay()) { close(); more.focus(); e.stopPropagation(); } }, true);   // 【修正 0.902】全面の窓の下に隠れているときは取らない (U10)
+    // 【変更 0.1244】外を押したとき・Esc で閉じるのはブラウザのポップオーバー (欄の中の Esc は bindMenuKeys が閉じて「…」へ戻す)
   },
   // -----------------------------------------------------------------------------------------------
   // 【追加 0.210】見た目の洗練 (UIの洗練化_0209)。CSS は [CSS] 10。

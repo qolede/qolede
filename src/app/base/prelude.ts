@@ -1,4 +1,5 @@
 import { escapeHtml } from '../../common/html';
+import { ignored } from '../../common/ignore';
 
       // =================================================================================================
 // 【変更 0.298】アプリケーション全体を囲んでいた即時実行関数 ((function(global) { … })(window)) をやめ、
@@ -169,6 +170,35 @@ function reanchorPops() {
     anchorPop(pop, btn);
   }
   if (!anchoredPops.size) window.removeEventListener('resize', reanchorPops);
+}
+// =================================================================================================
+// 【追加 0.1244】ツールバーから開く欄 (⚙ 設定・「…」その他・印刷) をブラウザのポップオーバー (popover="auto") にする (検討 modern-js-1206 の H1)。
+// 最前面 (top layer) に出るので z-index の取り合いが要らない。外を押したとき・Esc・ほかの欄を開いたときに閉じるのはブラウザがする
+// (0.1243 までは欄ごとに document の pointerdown と Esc の keydown を自前で見ていた)。Esc で閉じると、開く前にフォーカスのあった所
+// (押したボタン) へ戻る。開いているかは今までどおり hidden で見る (ほかの所が pop.hidden を見るため)。ブラウザが閉じたときは toggle で
+// hidden を戻し、onClosed (ボタンの aria-expanded などを戻す欄ごとの閉じる処理) を呼ぶ。
+// ボタンを popoverTargetElement にして、ボタンを押したときに「外を押した」扱いで閉じてすぐ開き直すのを防ぐ。ボタンの click では
+// preventDefault して、開け閉めは今までどおり欄ごとの処理でする (ブラウザの開け閉めと二重にしない)
+export function initPop(pop: HTMLElement, btn: HTMLElement, onClosed: () => void) {
+  pop.popover = 'auto';
+  (btn as HTMLButtonElement).popoverTargetElement = pop;
+  btn.addEventListener('click', e => e.preventDefault());
+  pop.addEventListener('toggle', e => {
+    if ((e as ToggleEvent).newState === 'closed' && !pop.hidden) onClosed();
+  });
+}
+/** 欄を出す (hidden を外して最前面に)。出ているときは何もしない */
+export function showPop(pop: HTMLElement, btn: HTMLElement | null) {
+  pop.hidden = false;
+  if (!pop.matches(':popover-open')) {
+    try { (pop.showPopover as (o?: { source?: HTMLElement }) => void).call(pop, btn ? { source: btn } : undefined); }
+    catch (e) { ignored('文書から外れているときなど。hidden を外したので、最前面でないだけで出る', e); }
+  }
+}
+/** 欄を閉じる。フォーカスが欄の中にあれば、ブラウザが開く前の所へ戻す (欄ごとの処理がその後で好きな所へ移してよい) */
+export function hidePop(pop: HTMLElement) {
+  pop.hidden = true;
+  if (pop.matches(':popover-open')) pop.hidePopover();
 }
 // エラーや警告をユーザーに通知するトースト関数
 export function showToast(message: string, type = 'error') {

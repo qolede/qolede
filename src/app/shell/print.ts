@@ -2,7 +2,7 @@ import { failText } from '../../common/errors';   // 【追加 0.846】
 import { NativePdfBar } from '../base/view-prefs';   // 【追加 0.918】
 import { devLog } from '../../common/ignore';   // 【追加 0.863】
 import { PRINT_IMAGE_PIXELS, PRINT_IMAGE_SIDE_PX } from '../../common/limits';   // 【変更 0.516】上限は台帳から
-import { anchorPop, coveredByOverlay, focusFirstShown, focusInside, global, holdNavKeys, imeBusy, isShown, isTypingTarget, must, NAV_KEYS, pageEl, pressable, showToast } from '../base/prelude';
+import { anchorPop, coveredByOverlay, focusFirstShown, focusInside, global, hidePop, holdNavKeys, initPop, imeBusy, isShown, isTypingTarget, must, NAV_KEYS, pageEl, pressable, showPop, showToast } from '../base/prelude';
 import { CadRenderer } from '../formats/cad/cad-renderer';
 import { AppState } from '../base/app-state';
 import { recordCountText, recordListPlace, recordListTitle, recordTableData } from '../delivery/record-table';
@@ -529,6 +529,7 @@ const PrintUi_ = {
     pop.hidden = true;
     document.body.appendChild(pop);
     PrintUi.pop = pop;
+    initPop(pop, btn, () => PrintUi.close());   // 【追加 0.1244】ブラウザのポップオーバーに (外を押す・Esc で閉じるのはブラウザ)
     // 【追加 0.903】パネルの中で押した送りのキー (← → ・Space など) を裏のビューワへ渡さない (0.877 のレビューの K8)。チェックボックスに
     // フォーカスがあるときの ← → が、パネルを開いたままファイルを送らないように (0.903 でチェックボックスは打ち込む欄の扱いをやめた)
     holdNavKeys(pop);
@@ -553,10 +554,10 @@ const PrintUi_ = {
         if (c.kind === 'auth') { if (!(document.getElementById('auth-print') as HTMLButtonElement).disabled) PrintUi.run(); else showToast('調べ終わると印刷できます', 'warning'); }   // 【追加 0.219】
         else if (c.kind === 'inspect') { if (!(document.getElementById('inspect-print') as HTMLButtonElement).disabled) PrintUi.run(); else showToast('印がまだありません', 'warning'); }   // 【追加 0.1063】
         else if (PrintUi.pop.hidden) PrintUi.open(); else PrintUi.run();
-      } else if (e.key === 'Escape' && !PrintUi.pop.hidden && !coveredByOverlay() && !imeBusy(e)) {   // 【変更 0.1153】表紙の欄の変換を取り消す Esc では閉じない (R2)   // 【修正 0.902】ヘルプなどの下に隠れているときは、上の窓を先に閉じさせる (U10)
+      } else if (e.key === 'Escape' && !PrintUi.pop.hidden && imeBusy(e)) {
+        // 【変更 0.1244】Esc で閉じるのはブラウザのポップオーバー。表紙の欄の変換を取り消す Esc (0.1153 の R2) では閉じないよう、
+        // keydown を取り消してブラウザに閉じさせない。欄は最前面に出るので、ヘルプなどの下に隠れること (0.902 の U10) は無い
         e.preventDefault();
-        e.stopPropagation();
-        PrintUi.close();
       } else if (!PrintUi.pop.hidden && !e.ctrlKey && !e.altKey && !e.metaKey && NAV_KEYS.includes(e.key) && !focusInside(PrintUi.pop) &&
         !isTypingTarget(e.target) && !(e.key === ' ' && pressable(e.target)) && !coveredByOverlay()) {
         // 【追加 0.903】パネルの外 (Tab で抜けた先の body など) で送りのキーを押したら、先にパネルを閉じる (0.877 のレビューの K8)。
@@ -564,9 +565,7 @@ const PrintUi_ = {
         PrintUi.close();
       }
     }, true);
-    document.addEventListener('pointerdown', (e) => {
-      if (!pop.hidden && !pop.contains((e.target as HTMLElement)) && e.target !== btn) PrintUi.close();
-    }, true);
+    // 【変更 0.1244】外を押したときに閉じるのはブラウザのポップオーバー (0.1243 までは document の pointerdown)
     // Edge のメニューなど、パネルを通さずに印刷されたとき
     window.addEventListener('beforeprint', () => {
       if (PrintUi.prepared) return;
@@ -630,7 +629,7 @@ const PrintUi_ = {
     const PhotoAlbum = PrintUi.album;
     if (PhotoAlbum && PhotoAlbum.active) {
       pop.innerHTML = PhotoAlbum.panelHtml();
-      pop.hidden = false;
+      showPop(pop, PrintUi.btn);   // 【変更 0.1244】popover
       anchorPop(pop, PrintUi.btn);   // 【追加 0.996】印刷のボタンのすぐ下に
       PrintUi.btn.setAttribute('aria-expanded', 'true');
       PhotoAlbum.bindPanel(pop);
@@ -754,7 +753,7 @@ const PrintUi_ = {
     h += '<div class="pr-actions">' + (can ? '<button type="button" class="pr-btn pr-go" id="pr-go">印刷…</button>' : '') +
       '<button type="button" class="pr-btn" id="pr-close">閉じる</button></div>';
     pop.innerHTML = h;
-    pop.hidden = false;
+    showPop(pop, PrintUi.btn);   // 【変更 0.1244】popover
     anchorPop(pop, PrintUi.btn);   // 【追加 0.996】印刷のボタンのすぐ下に出す (⚙・「…」と同じ。0.995 までは窓の右上)
     PrintUi.btn.setAttribute('aria-expanded', 'true');
     pop.querySelectorAll('[data-pref]').forEach((el: HTMLInputElement) => el.addEventListener('change', () => {
@@ -859,7 +858,7 @@ const PrintUi_ = {
     const back = !PrintUi.pop.hidden && focusInside(PrintUi.pop);
     const to = PrintUi.backFocus;
     PrintUi.backFocus = null;
-    PrintUi.pop.hidden = true;
+    hidePop(PrintUi.pop);   // 【変更 0.1244】popover
     PrintUi.btn.setAttribute('aria-expanded', 'false');
     if (!back) return;
     if (to && to.isConnected && isShown(to)) to.focus({ preventScroll: true });
