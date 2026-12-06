@@ -369,7 +369,7 @@ export const FileInfo = {
         html += FileInfo.row('木の節の数', st.nodes.toLocaleString() + (st.cut ? ' 以上' : ''));
         html += FileInfo.row('木の深さ', st.depth.toLocaleString() + (st.cut ? ' 以上' : ''));
       }
-    } else if (['xml', 'txt', 'csv', 'htm', 'html'].includes(ext)) {
+    } else if (['xml', 'txt', 'csv', 'htm', 'html'].includes(ext) && !(ext === 'xml' && OfficeView.infoCache.has(file))) {   // 【変更 0.1136】Office のフラット XML は文書の概要を出す
       html += FileInfo.row('文字コード', FileInfo.detectCharset(u8));
     } else if (FileTypeConfig.video.exts.includes(ext)) {
       // 【追加 0.525】動画: 再生のために読んだ長さと大きさ
@@ -384,7 +384,7 @@ export const FileInfo = {
       html += FileInfo.row('形式', StatusBar.KIND[ext] || '音声 (' + ext.toUpperCase() + ')');
       const inf = AudioView.file === file ? AudioView.info : null;
       if (inf && formatDuration(inf.duration)) html += FileInfo.row('長さ', formatDuration(inf.duration));
-    } else if (FileTypeConfig.office.exts.includes(ext)) {
+    } else if (FileTypeConfig.office.exts.includes(ext) || ext === 'xml') {   // 【変更 0.1136】ここに来る xml は Office のフラット XML
       // 【追加 0.178】Excel・Word: 表示のときに読んだ概要 (文書のプロパティ) を出す
       const c = OfficeView.infoCache.get(file);
       const fmtName: Record<string, string> = { xlsx: 'Excel ブック (Office Open XML)', xls: 'Excel 97-2003 ブック (BIFF8)',
@@ -397,7 +397,8 @@ export const FileInfo = {
         odi: 'OpenDocument 画像 (ODI)', fodi: 'OpenDocument 画像 (フラット XML、FODI)',
         odc: 'OpenDocument グラフ (ODC)', fodc: 'OpenDocument グラフ (フラット XML、FODC)',   // 【追加 0.854】
         odf: 'OpenDocument 数式 (ODF)', fodf: 'OpenDocument 数式 (フラット XML、FODF)',   // 【追加 0.855】
-        odm: 'OpenDocument マスター文書 (ODM)', fodm: 'OpenDocument マスター文書 (フラット XML)' };   // 【追加 0.856】   // 【追加 0.824】   // 【追加 0.684】   // 【追加 0.614】   // 【追加 0.247】(0.405 RTF)
+        odm: 'OpenDocument マスター文書 (ODM)', fodm: 'OpenDocument マスター文書 (フラット XML)',
+        'flat-docx': 'Word 文書 (フラット XML)', 'flat-pptx': 'PowerPoint プレゼンテーション (フラット XML)', 'flat-xlsx': 'Excel ブック (フラット XML)' };   // 【追加 0.1136】   // 【追加 0.856】   // 【追加 0.824】   // 【追加 0.684】   // 【追加 0.614】   // 【追加 0.247】(0.405 RTF)
       html += FileInfo.row('形式', c ? fmtName[c.format] : (StatusBar.KIND[ext] || ext.toUpperCase()));
       if (c) {
         const inf = c.info || {};
