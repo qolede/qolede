@@ -92,7 +92,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
   const note = htmlEl('div', 'oc-note jtd-note', fm ?
     '一太郎文書は、用紙・余白・行数・段組・縦書き、文字の書体・大きさ・太字・斜体・下線・色、段落の揃え・字下げ・行送り、表の列の位置と罫線 (線の種類も)、ルビ・改ページ、' +   // 【追加 0.260】(0.261 書体・行送り・罫線、0.273 段組)
     '埋め込まれた画像 (JPEG・PNG・GIF) と文字枠・図形の位置を、読み取れた範囲で再現しています。端末に無い書体は近い書体で表示します。' +
-    '表のセルの結合、表のある文書の縦書き、' +   // 【変更 0.1024】柱 (0.1019) と回り込み (0.1022) は描くようになったので外した (0.1025 脚注も)
+    '表のある文書の縦書き、' +   // 【変更 0.1024】柱 (0.1019) と回り込み (0.1022) は描くようになったので外した (0.1025 脚注も)。【変更 0.1205】セルの結合も外した (横は前から、縦は 0.1026)
     (fm.blocks && fm.blocks.lineMark && !(ps && ps.vertical) ?   // 【変更 0.389】0.351 から LineMark の文書は一太郎の行で改行する
       '原本のページ割りは再現していません (改行の位置は、一太郎が折り返した行のとおりです)。' :
       '原本の改行位置とページ割りは再現していません。') +
@@ -805,6 +805,9 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
         img.style.height = hh + 'px';
         img.style.left = (PW > 0 ? Math.max(0, Math.min(x0, PW - w)) : x0) + 'px';
         img.style.top = Math.max(0, Math.min(y0, PH - hh)) + 'px';
+        // 【追加 0.1205】画像 (図形でないもの) を 1.5 倍より大きく広げるときは、点をぼかさない (ezpzfile-jtd 0.5.11。一太郎ビューアは
+        // 小さなカットの GIF などを広げても点のまま見せる)。縮めるとき・図形はなめらかなまま
+        if (!vec) img.addEventListener('load', () => { if (img.naturalWidth > 0 && img.naturalWidth * 1.5 <= w) img.classList.add('jtd-px'); }, { once: true });
         img.src = imageUrl(o);
         if (vec && (o as JtdVector).frameId !== undefined) img.dataset.frame = String((o as JtdVector).frameId);   // 【追加 0.1023】図形の枠の番号
         page.el.appendChild(img);
