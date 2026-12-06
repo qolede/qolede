@@ -1,12 +1,13 @@
 // @vitest-environment happy-dom
 // 【追加 0.926】部品の置き場 (PanelPlace): 6 か所への吸い付き・矢印キー・積み方・保存と初期値に戻す
+import { flattenCss } from './css-flat';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { PanelPlace, PLACES, nearestPlace, stackOffsets, stepPlace } from '../../src/app/shell/panel-place';
 import { clearSavedPrefs } from '../../src/app/base/view-prefs';
 
-const css = readFileSync(resolve(__dirname, '../../src/styles/70-polish.css'), 'utf8');
+const css = flattenCss(readFileSync(resolve(__dirname, '../../src/styles/70-polish.css'), 'utf8'));   // 【変更 0.1250】入れ子をほどいて見る
 const kd = (key: string) => new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
 
 beforeEach(() => {

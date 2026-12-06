@@ -41,6 +41,9 @@
   `body[data-theme="black"] :is(…) { color-scheme: dark; }` に足す (body 全体に付けるとボタンなどの色が変わるため)。
   テーマの色の変数 (--view-panel など) は JavaScript が読むので、light-dark() にしない。
 - 左右は論理プロパティ (margin-inline-start・inset-inline-end など) で書く。
+- 【0.1250】同じ #id で始まる指定が続くときは、CSS の入れ子にまとめてよい (`#settings-pop { .set-note { … } &[hidden] { … } }`)。
+  外側は #id 1 つ、1 段だけにする。外側をセレクタの並び (`#a, #b { … }`) にすると、中の指定は `:is(#a, #b)` 扱いになり、
+  強さが変わって勝ち負けが変わることがある。試験の CSS の文字の見比べは tests/unit/css-flat.ts でほどいてから行う。
 - 確かめ方: `node tests/regress/styles-compare.mjs <前の版> <新しい版>` (全要素の計算後のスタイルを 19 場面で比べる。白・黒・指の操作)。
 
 ## 使われていないかもしれない指定 (0.378 の洗い出し)

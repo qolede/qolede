@@ -45,11 +45,13 @@
       #view-pdf:not(.pdf-notice) .pdf-tools { display: none; }
       #pdf-stage { flex: 1 1 0; min-height: 0; overflow: hidden; position: relative; cursor: grab; touch-action: none; user-select: none; }
       #pdf-stage.is-dragging { cursor: grabbing; }
-      #tb-pdf-mode[hidden] { display: none; }
-      #tb-pdf-mode button { width: auto; padding: 0 calc(8px * var(--tb-scale)); }   /* 【変更 0.172】倍率をかける */
-      /* 【追加 0.172】「共通キー優先」のチェック欄も、ツールバーの大きさに合わせる */
-      #tb-pdf-mode input[type="checkbox"] { width: calc(13px * var(--tb-scale)); height: calc(13px * var(--tb-scale)); }
-      #tb-pdf-mode button[aria-pressed="true"] { background: #2464a5; color: white; }
+      #tb-pdf-mode {
+        &[hidden] { display: none; }
+        button { width: auto; padding: 0 calc(8px * var(--tb-scale)); }   /* 【変更 0.172】倍率をかける */
+        /* 【追加 0.172】「共通キー優先」のチェック欄も、ツールバーの大きさに合わせる */
+        input[type="checkbox"] { width: calc(13px * var(--tb-scale)); height: calc(13px * var(--tb-scale)); }
+        button[aria-pressed="true"] { background: #2464a5; color: white; }
+      }
       /* 0.235: 表示領域いっぱいの 1 枚の canvas。ページと影は canvas の中に画面の画素ちょうどで描く */
       #pdf-stage canvas { display: block; position: absolute; inset-inline-start: 0; top: 0; width: 100%; height: 100%; margin: 0; }
       #view-native { flex-direction: column; }
@@ -64,11 +66,9 @@
       #view-text {
         /* font-family: Consolas, Monaco, monospace; */
         font-size: 15px;
-      }
 
-      /* 【変更 0.179】テキストは等幅の書体で出す (空白で桁をそろえた表のような文書が多いため)。
+        /* 【変更 0.179】テキストは等幅の書体で出す (空白で桁をそろえた表のような文書が多いため)。
          折り返し (tv-nowrap) と文字の大きさは TextView が切り替える。 */
-      #view-text {
         background: var(--view-panel);
         color: var(--view-fg);
         box-sizing: border-box;
@@ -82,244 +82,256 @@
         font-family: "BIZ UDGothic", "BIZ UDゴシック", "MS Gothic", "ＭＳ ゴシック", "Osaka-Mono", Consolas, monospace;
         tab-size: 8;
         overscroll-behavior: contain;
+        &.tv-nowrap { white-space: pre; }
+        /* 大きな文字列の塊: 画面の外は描かない (TextView.fill) */
+        .tv-chunk { content-visibility: auto; }
       }
-      #view-text.tv-nowrap { white-space: pre; }
-      /* 大きな文字列の塊: 画面の外は描かない (TextView.fill) */
-      #view-text .tv-chunk { content-visibility: auto; }
 
       /* 【追加 0.183】Markdown の整形表示 (TextView の「整形」) */
       #view-md {
         background: var(--view-panel); color: var(--view-fg); box-sizing: border-box; overflow: auto; padding: max(24px, calc(var(--cover-top, 0px) + 12px)) 28px max(72px, calc(var(--cover-h, 0px) + 20px));   /* 【修正 0.902】U4。【変更 0.927】上は --cover-top */
         font-family: "BIZ UDPGothic", "BIZ UDPゴシック", Meiryo, "メイリオ", "Yu Gothic", "游ゴシック", "Hiragino Sans", sans-serif;
         font-size: 15px; line-height: 1.75; text-align: left; overscroll-behavior: contain; outline: none;
-      }
-      #view-md .md-body { max-width: 52em; margin: 0 auto; overflow-wrap: anywhere; }
-      #view-md h1, #view-md h2, #view-md h3, #view-md h4, #view-md h5, #view-md h6 { line-height: 1.35; margin: 1.4em 0 0.6em; font-weight: bold; }
-      #view-md h1 { font-size: 1.9em; padding-bottom: 0.25em; border-bottom: 1px solid rgba(128, 128, 128, 0.45); }
-      #view-md h2 { font-size: 1.5em; padding-bottom: 0.2em; border-bottom: 1px solid rgba(128, 128, 128, 0.35); }
-      #view-md h3 { font-size: 1.25em; }
-      #view-md h4 { font-size: 1.08em; }
-      #view-md h5, #view-md h6 { font-size: 1em; }
-      #view-md h6 { opacity: 0.75; }
-      #view-md .md-body > :first-child { margin-top: 0; }
-      #view-md p, #view-md ul, #view-md ol, #view-md blockquote, #view-md pre, #view-md .md-table { margin: 0 0 1em; }
-      #view-md ul, #view-md ol { padding-inline-start: 1.8em; }
-      #view-md li > ul, #view-md li > ol { margin-bottom: 0; }
-      #view-md li.md-task, #view-md li.task-list-item { list-style: none; margin-inline-start: -1.3em; }
-      #view-md li.md-task input, #view-md li.task-list-item input { margin: 0 0.35em 0 0; vertical-align: -0.1em; }
-      #view-md .footnotes { font-size: 0.9em; opacity: 0.85; }   /* 【追加 0.189】脚注 */
-      #view-md .footnote-ref a { text-decoration: none; }
-      #view-md blockquote { padding: 0.1em 1em; border-inline-start: 4px solid rgba(128, 128, 128, 0.5); opacity: 0.85; }
-      #view-md blockquote > :last-child { margin-bottom: 0; }
-      #view-md code { font-family: "BIZ UDGothic", "BIZ UDゴシック", "MS Gothic", "ＭＳ ゴシック", Consolas, monospace; font-size: 0.9em;
-        padding: 0.1em 0.35em; border-radius: 4px; background: rgba(128, 128, 128, 0.18); }
-      #view-md pre.md-code { padding: 0.8em 1em; border-radius: 6px; background: rgba(128, 128, 128, 0.14); overflow: auto; line-height: 1.5; }
-      #view-md pre.md-code code { padding: 0; background: none; font-size: 0.88em; white-space: pre; }
-      #view-md pre.md-front { opacity: 0.75; }
-      #view-md hr { border: 0; border-top: 1px solid rgba(128, 128, 128, 0.5); margin: 1.5em 0; }
-      #view-md .md-table { overflow-x: auto; }
-      #view-md table { border-collapse: collapse; font-size: 0.95em; }
-      #view-md th, #view-md td { border: 1px solid rgba(128, 128, 128, 0.5); padding: 0.3em 0.7em; vertical-align: top; }
-      #view-md th { background: rgba(128, 128, 128, 0.15); }
-      #view-md a { color: #3d8bfd; }
-      #view-md .md-link { text-decoration: underline dotted; }
-      #view-md .md-img { display: inline-block; padding: 0 0.4em; border: 1px dashed rgba(128, 128, 128, 0.6); border-radius: 4px; font-size: 0.9em; opacity: 0.8; }
+        .md-body { max-width: 52em; margin: 0 auto; overflow-wrap: anywhere; }
+        h1, h2, h3, h4, h5, h6 { line-height: 1.35; margin: 1.4em 0 0.6em; font-weight: bold; }
+        h1 { font-size: 1.9em; padding-bottom: 0.25em; border-bottom: 1px solid rgba(128, 128, 128, 0.45); }
+        h2 { font-size: 1.5em; padding-bottom: 0.2em; border-bottom: 1px solid rgba(128, 128, 128, 0.35); }
+        h3 { font-size: 1.25em; }
+        h4 { font-size: 1.08em; }
+        h5, h6 { font-size: 1em; }
+        h6 { opacity: 0.75; }
+        .md-body > :first-child { margin-top: 0; }
+        p, ul, ol, blockquote, pre, .md-table { margin: 0 0 1em; }
+        ul, ol { padding-inline-start: 1.8em; }
+        li > ul, li > ol { margin-bottom: 0; }
+        li.md-task, li.task-list-item { list-style: none; margin-inline-start: -1.3em; }
+        li.md-task input, li.task-list-item input { margin: 0 0.35em 0 0; vertical-align: -0.1em; }
+        .footnotes { font-size: 0.9em; opacity: 0.85; }   /* 【追加 0.189】脚注 */
+        .footnote-ref a { text-decoration: none; }
+        blockquote { padding: 0.1em 1em; border-inline-start: 4px solid rgba(128, 128, 128, 0.5); opacity: 0.85; }
+        blockquote > :last-child { margin-bottom: 0; }
+        code { font-family: "BIZ UDGothic", "BIZ UDゴシック", "MS Gothic", "ＭＳ ゴシック", Consolas, monospace; font-size: 0.9em;
+          padding: 0.1em 0.35em; border-radius: 4px; background: rgba(128, 128, 128, 0.18); }
+        pre.md-code { padding: 0.8em 1em; border-radius: 6px; background: rgba(128, 128, 128, 0.14); overflow: auto; line-height: 1.5; }
+        pre.md-code code { padding: 0; background: none; font-size: 0.88em; white-space: pre; }
+        pre.md-front { opacity: 0.75; }
+        hr { border: 0; border-top: 1px solid rgba(128, 128, 128, 0.5); margin: 1.5em 0; }
+        .md-table { overflow-x: auto; }
+        table { border-collapse: collapse; font-size: 0.95em; }
+        th, td { border: 1px solid rgba(128, 128, 128, 0.5); padding: 0.3em 0.7em; vertical-align: top; }
+        th { background: rgba(128, 128, 128, 0.15); }
+        a { color: #3d8bfd; }
+        .md-link { text-decoration: underline dotted; }
+        .md-img { display: inline-block; padding: 0 0.4em; border: 1px dashed rgba(128, 128, 128, 0.6); border-radius: 4px; font-size: 0.9em; opacity: 0.8; }
 
-      /* 【追加 0.390】JSON・YAML・XML の木 (DataTree。#view-md の中に出す)。色は白・黒の地ごとに */
-      #view-md .dt-wrap { --dt-key: #7cb7ff; --dt-str: #a5d6a7; --dt-num: #ffcc80; --dt-lit: #ef9a9a; --dt-attr: #ffd54f; --dt-punc: #9aa0a6;
-        --dt-sel: rgba(100, 160, 255, 0.18); --dt-guide: rgba(255, 255, 255, 0.13); --dt-guide-on: rgba(255, 255, 255, 0.42); --dt-hit: rgba(255, 213, 79, 0.45); --dt-cur: rgba(255, 152, 0, 0.55); }
+        /* 【追加 0.390】JSON・YAML・XML の木 (DataTree。#view-md の中に出す)。色は白・黒の地ごとに */
+        .dt-wrap { --dt-key: #7cb7ff; --dt-str: #a5d6a7; --dt-num: #ffcc80; --dt-lit: #ef9a9a; --dt-attr: #ffd54f; --dt-punc: #9aa0a6;
+          --dt-sel: rgba(100, 160, 255, 0.18); --dt-guide: rgba(255, 255, 255, 0.13); --dt-guide-on: rgba(255, 255, 255, 0.42); --dt-hit: rgba(255, 213, 79, 0.45); --dt-cur: rgba(255, 152, 0, 0.55); }
+      }
       body[data-theme="white"] #view-md .dt-wrap { --dt-key: #0b57b0; --dt-str: #1b6e20; --dt-num: #a24f00; --dt-lit: #b3261e; --dt-attr: #8a5a00; --dt-punc: #6b7076;
         --dt-sel: rgba(25, 118, 210, 0.12); --dt-guide: rgba(0, 0, 0, 0.12); --dt-guide-on: rgba(0, 0, 0, 0.4); --dt-hit: rgba(255, 213, 79, 0.6); --dt-cur: rgba(255, 152, 0, 0.6); }
-      #view-md .dt-bar {
-        position: sticky; top: -24px; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px;
-        margin: -24px -28px 10px; padding: 8px 28px; background: var(--view-panel); border-bottom: 1px solid rgba(128, 128, 128, 0.35);
-        font-size: 12.5px; line-height: 1.4;
-      }
-      #view-md .dt-bar button, #view-md .dt-more {
-        font: inherit; font-size: 12.5px; padding: 2px 10px; cursor: pointer; color: inherit; background: transparent;
-        border: 1px solid rgba(128, 128, 128, 0.55); border-radius: 4px;
-      }
-      #view-md .dt-bar button:hover, #view-md .dt-more:hover { background: rgba(128, 128, 128, 0.18); }
-      #view-md .dt-find { font: inherit; width: 14em; padding: 2px 6px; color: inherit; background: transparent; border: 1px solid rgba(128, 128, 128, 0.55); border-radius: 4px; }
-      #view-md .dt-count { opacity: 0.8; min-width: 4em; }
-      #view-md .dt-path { flex: 1 1 12em; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; opacity: 0.85;
-        font-family: "BIZ UDGothic", "BIZ UDゴシック", "MS Gothic", "ＭＳ ゴシック", Consolas, monospace; }
-      #view-md .dt-body { font-family: "BIZ UDGothic", "BIZ UDゴシック", "MS Gothic", "ＭＳ ゴシック", "Osaka-Mono", Consolas, monospace;
-        font-size: 0.93em; line-height: 1.6; overflow-wrap: anywhere; }
-      #view-md .dt-h { padding: 0 4px 0 1.2em; text-indent: -1.2em; border-radius: 3px; cursor: default; white-space: pre-wrap; }
-      #view-md .dt-n[aria-expanded] > .dt-h { cursor: pointer; }
-      #view-md .dt-h:hover { background: rgba(128, 128, 128, 0.12); }
-      #view-md .dt-sel > .dt-h { background: var(--dt-sel); }
-      #view-md .dt-h.dt-cur { background: var(--dt-cur); }
-      /* 字下げの縦の線 (VS Code の字下げの目安と同じ考え。開いた枝だけ、選んだ行の入っている枝は少し濃く) */
-      #view-md .dt-k { margin-inline-start: 0.55em; padding-inline-start: 0.85em; border-inline-start: 1px solid var(--dt-guide); }
-      #view-md .dt-k.dt-guide-on { border-inline-start-color: var(--dt-guide-on); }
-      #view-md .dt-k[hidden] { display: none; }
-      #view-md .dt-tg { display: inline-block; width: 1.2em; text-indent: 0; color: var(--dt-punc); }
-      #view-md .dt-key { color: var(--dt-key); }
-      #view-md .dt-idx { color: var(--dt-punc); }
-      #view-md .dt-str { color: var(--dt-str); }
-      #view-md .dt-num { color: var(--dt-num); }
-      #view-md .dt-lit { color: var(--dt-lit); }
-      #view-md .dt-attr { color: var(--dt-attr); }
-      #view-md .dt-punc, #view-md .dt-sum, #view-md .dt-note { color: var(--dt-punc); }
-      #view-md .dt-bad { color: var(--dt-lit); }
-      #view-md .dt-open > .dt-h > .dt-sum, #view-md .dt-n:not(.dt-open) > .dt-h > .dt-ob { display: none; }
-      #view-md .dt-wrap mark { background: var(--dt-hit); color: inherit; border-radius: 2px; }
-      #view-md .dt-more { margin: 2px 0 4px 1.2em; }
-      /* 【追加 0.479】LandXML の概要 (木の上) */
-      #view-md .dt-lx { display: grid; grid-template-columns: max-content 1fr; gap: 2px 14px; margin: 0 0 12px; padding: 8px 12px;
-        border: 1px solid rgba(128, 128, 128, 0.4); border-radius: 6px; font-size: 0.9em; line-height: 1.5; }
-      #view-md .dt-lx > div { display: contents; }
-      #view-md .dt-lx-k { color: var(--dt-punc); }
+      #view-md {
+        .dt-bar {
+          position: sticky; top: -24px; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px;
+          margin: -24px -28px 10px; padding: 8px 28px; background: var(--view-panel); border-bottom: 1px solid rgba(128, 128, 128, 0.35);
+          font-size: 12.5px; line-height: 1.4;
+        }
+        .dt-bar button, .dt-more {
+          font: inherit; font-size: 12.5px; padding: 2px 10px; cursor: pointer; color: inherit; background: transparent;
+          border: 1px solid rgba(128, 128, 128, 0.55); border-radius: 4px;
+        }
+        .dt-bar button:hover, .dt-more:hover { background: rgba(128, 128, 128, 0.18); }
+        .dt-find { font: inherit; width: 14em; padding: 2px 6px; color: inherit; background: transparent; border: 1px solid rgba(128, 128, 128, 0.55); border-radius: 4px; }
+        .dt-count { opacity: 0.8; min-width: 4em; }
+        .dt-path { flex: 1 1 12em; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; opacity: 0.85;
+          font-family: "BIZ UDGothic", "BIZ UDゴシック", "MS Gothic", "ＭＳ ゴシック", Consolas, monospace; }
+        .dt-body { font-family: "BIZ UDGothic", "BIZ UDゴシック", "MS Gothic", "ＭＳ ゴシック", "Osaka-Mono", Consolas, monospace;
+          font-size: 0.93em; line-height: 1.6; overflow-wrap: anywhere; }
+        .dt-h { padding: 0 4px 0 1.2em; text-indent: -1.2em; border-radius: 3px; cursor: default; white-space: pre-wrap; }
+        .dt-n[aria-expanded] > .dt-h { cursor: pointer; }
+        .dt-h:hover { background: rgba(128, 128, 128, 0.12); }
+        .dt-sel > .dt-h { background: var(--dt-sel); }
+        .dt-h.dt-cur { background: var(--dt-cur); }
+        /* 字下げの縦の線 (VS Code の字下げの目安と同じ考え。開いた枝だけ、選んだ行の入っている枝は少し濃く) */
+        .dt-k { margin-inline-start: 0.55em; padding-inline-start: 0.85em; border-inline-start: 1px solid var(--dt-guide); }
+        .dt-k.dt-guide-on { border-inline-start-color: var(--dt-guide-on); }
+        .dt-k[hidden] { display: none; }
+        .dt-tg { display: inline-block; width: 1.2em; text-indent: 0; color: var(--dt-punc); }
+        .dt-key { color: var(--dt-key); }
+        .dt-idx { color: var(--dt-punc); }
+        .dt-str { color: var(--dt-str); }
+        .dt-num { color: var(--dt-num); }
+        .dt-lit { color: var(--dt-lit); }
+        .dt-attr { color: var(--dt-attr); }
+        .dt-punc, .dt-sum, .dt-note { color: var(--dt-punc); }
+        .dt-bad { color: var(--dt-lit); }
+        .dt-open > .dt-h > .dt-sum, .dt-n:not(.dt-open) > .dt-h > .dt-ob { display: none; }
+        .dt-wrap mark { background: var(--dt-hit); color: inherit; border-radius: 2px; }
+        .dt-more { margin: 2px 0 4px 1.2em; }
+        /* 【追加 0.479】LandXML の概要 (木の上) */
+        .dt-lx { display: grid; grid-template-columns: max-content 1fr; gap: 2px 14px; margin: 0 0 12px; padding: 8px 12px;
+          border: 1px solid rgba(128, 128, 128, 0.4); border-radius: 6px; font-size: 0.9em; line-height: 1.5; }
+        .dt-lx > div { display: contents; }
+        .dt-lx-k { color: var(--dt-punc); }
 
-      /* 【追加 0.476】GeoJSON・KML・GML の地図 (GeoMap。#view-md の中に出す) */
-      #view-md.md-map { padding: 0; overflow: hidden; flex-direction: column; }
-      /* 【追加 0.536】ボーリング柱状図 (BoringDraw)。紙のように白地で、縦横にスクロールする */
-      #view-md .bd-wrap { flex: 1; min-height: 0; overflow: auto; background: var(--view-panel); }
-      #view-md .bd-head { display: flex; flex-wrap: wrap; gap: 2px 22px; padding: 8px 12px; font-size: 13px; }
-      #view-md .bd-head b { font-weight: 600; opacity: .7; margin-inline-end: 2px; }
-      #view-md .bd-bar { display: flex; gap: 6px; padding: 0 12px 6px; position: sticky; inset-inline-start: 0; }
-      #view-md .bd-bar button { font-size: 12px; padding: 2px 10px; cursor: pointer; }
-      #view-md .bd-sheet { background: #fff; color: #222; display: inline-block; margin: 0 12px 12px; border: 1px solid #999; }
-      #view-md .bd-sheet svg { display: block; }
+        /* 【追加 0.476】GeoJSON・KML・GML の地図 (GeoMap。#view-md の中に出す) */
+        &.md-map { padding: 0; overflow: hidden; flex-direction: column; }
+        /* 【追加 0.536】ボーリング柱状図 (BoringDraw)。紙のように白地で、縦横にスクロールする */
+        .bd-wrap { flex: 1; min-height: 0; overflow: auto; background: var(--view-panel); }
+        .bd-head { display: flex; flex-wrap: wrap; gap: 2px 22px; padding: 8px 12px; font-size: 13px; }
+        .bd-head b { font-weight: 600; opacity: .7; margin-inline-end: 2px; }
+        .bd-bar { display: flex; gap: 6px; padding: 0 12px 6px; position: sticky; inset-inline-start: 0; }
+        .bd-bar button { font-size: 12px; padding: 2px 10px; cursor: pointer; }
+        .bd-sheet { background: #fff; color: #222; display: inline-block; margin: 0 12px 12px; border: 1px solid #999; }
+        .bd-sheet svg { display: block; }
 
-      /* 【追加 0.543】IFC の階層と属性 (IfcView)、土質試験の表 (SoilTable) */
-      #view-md .ifc-wrap, #view-md .sl-wrap { flex: 1; min-height: 0; background: var(--view-panel); }
-      #view-md .ifc-wrap { display: flex; flex-direction: column; padding: 0; }
-      #view-md .ifc-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 6px 10px; border-bottom: 1px solid rgba(128, 128, 128, 0.35); }
-      #view-md .ifc-bar button, #view-md .ifc-more { font-size: 12px; padding: 2px 10px; cursor: pointer; color: inherit; background: transparent; border: 1px solid rgba(128, 128, 128, 0.55); border-radius: 4px; }
-      #view-md .ifc-bar button:hover, #view-md .ifc-more:hover { background: rgba(128, 128, 128, 0.18); }
-      #view-md .ifc-find { font: inherit; width: 18em; max-width: 100%; padding: 2px 6px; color: inherit; background: transparent; border: 1px solid rgba(128, 128, 128, 0.55); border-radius: 4px; }
-      #view-md .ifc-count { opacity: 0.8; }
-      #view-md .ifc-body { flex: 1; min-height: 0; display: flex; }
-      #view-md .ifc-gl { flex: 1 1 46%; min-width: 0; position: relative; overflow: hidden; border-inline-end: 1px solid rgba(128, 128, 128, 0.35); }
-      #view-md .ifc-gl-info { position: absolute; inset-inline-start: 8px; top: 6px; inset-inline-end: 8px; z-index: 1; font-size: 0.86em; opacity: 0.85; pointer-events: none; text-shadow: 0 0 3px var(--view-panel); }
-      #view-md .ifc-gl-load { position: absolute; inset-inline-start: 8px; top: 2.2em; z-index: 1; font-size: 12px; padding: 2px 10px; cursor: pointer; color: inherit; background: var(--view-panel); border: 1px solid rgba(128, 128, 128, 0.55); border-radius: 4px; }
-      #view-md .ifc-tree { flex: 0 1 26%; min-width: 0; overflow: auto; padding: 6px 8px 120px; border-inline-end: 1px solid rgba(128, 128, 128, 0.35); outline-offset: -2px; }
-      #view-md .ifc-side { flex: 0 1 28%; min-width: 0; overflow: auto; padding: 8px 14px 120px; outline-offset: -2px; }
-      #view-md .ifc-h { display: flex; gap: 6px; align-items: baseline; padding: 1px 4px; border-radius: 3px; cursor: pointer; white-space: nowrap; }
-      #view-md .ifc-h:hover { background: rgba(128, 128, 128, 0.12); }
-      #view-md .ifc-sel > .ifc-h { background: rgba(100, 160, 255, 0.25); }
-      #view-md .ifc-tg { flex: none; width: 1em; opacity: 0.7; text-align: center; }
-      #view-md .ifc-ty { flex: none; font-size: 0.82em; opacity: 0.65; }
-      #view-md .ifc-cnt { flex: none; font-size: 0.82em; opacity: 0.55; }
-      #view-md .ifc-k { margin-inline-start: 0.55em; padding-inline-start: 0.6em; border-inline-start: 1px solid rgba(128, 128, 128, 0.3); }
-      #view-md .ifc-k[hidden] { display: none; }
-      #view-md .ifc-more { margin: 2px 0 4px 1.2em; }
-      #view-md .ifc-title, #view-md .sl-title { margin: 0 0 4px; font-size: 1.15em; font-weight: 600; }
-      #view-md .ifc-path { margin: 0 0 8px; font-size: 0.86em; opacity: 0.7; overflow-wrap: anywhere; }
-      #view-md .ifc-sec, #view-md .sl-sec { margin: 12px 0 4px; font-size: 1em; font-weight: 600; }
-      #view-md .ifc-none, #view-md .sl-note { margin: 6px 0; opacity: 0.75; }
-      #view-md .ifc-msg { padding: 12px; }
-      #view-md table.ifc-t, #view-md table.sl-t { border-collapse: collapse; font-size: 1em; width: auto; margin: 0; }
-      #view-md .ifc-t th, #view-md .ifc-t td, #view-md .sl-t th, #view-md .sl-t td { padding: 2px 8px; border: 1px solid rgba(128, 128, 128, 0.35); vertical-align: top; }
-      #view-md .ifc-t th, #view-md .sl-kv th { font-weight: 400; text-align: left; white-space: nowrap; background: rgba(128, 128, 128, 0.12); }
-      #view-md .ifc-t td { overflow-wrap: anywhere; }
-      #view-md .ifc-num, #view-md .sl-t td.sl-num { text-align: right; font-variant-numeric: tabular-nums; }
-      #view-md .sl-wrap { overflow: auto; padding: 10px 14px 120px; }   /* 下の操作盤に隠れないように */
-      #view-md .sl-head { display: flex; flex-wrap: wrap; gap: 2px 22px; margin: 0 0 10px; font-size: 0.95em; }
-      #view-md .sl-head b { font-weight: 600; opacity: 0.7; }
-      #view-md .sl-scroll { overflow-x: auto; max-width: 100%; }
-      #view-md .sl-t thead th { font-weight: 600; text-align: center; white-space: nowrap; background: rgba(128, 128, 128, 0.15); }
-      #view-md .sl-t th.sl-g { background: rgba(128, 128, 128, 0.25); }
-      #view-md .sl-u { font-weight: 400; font-size: 0.85em; opacity: 0.75; }
-      #view-md .sl-t td { white-space: pre-line; }
+        /* 【追加 0.543】IFC の階層と属性 (IfcView)、土質試験の表 (SoilTable) */
+        .ifc-wrap, .sl-wrap { flex: 1; min-height: 0; background: var(--view-panel); }
+        .ifc-wrap { display: flex; flex-direction: column; padding: 0; }
+        .ifc-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 6px 10px; border-bottom: 1px solid rgba(128, 128, 128, 0.35); }
+        .ifc-bar button, .ifc-more { font-size: 12px; padding: 2px 10px; cursor: pointer; color: inherit; background: transparent; border: 1px solid rgba(128, 128, 128, 0.55); border-radius: 4px; }
+        .ifc-bar button:hover, .ifc-more:hover { background: rgba(128, 128, 128, 0.18); }
+        .ifc-find { font: inherit; width: 18em; max-width: 100%; padding: 2px 6px; color: inherit; background: transparent; border: 1px solid rgba(128, 128, 128, 0.55); border-radius: 4px; }
+        .ifc-count { opacity: 0.8; }
+        .ifc-body { flex: 1; min-height: 0; display: flex; }
+        .ifc-gl { flex: 1 1 46%; min-width: 0; position: relative; overflow: hidden; border-inline-end: 1px solid rgba(128, 128, 128, 0.35); }
+        .ifc-gl-info { position: absolute; inset-inline-start: 8px; top: 6px; inset-inline-end: 8px; z-index: 1; font-size: 0.86em; opacity: 0.85; pointer-events: none; text-shadow: 0 0 3px var(--view-panel); }
+        .ifc-gl-load { position: absolute; inset-inline-start: 8px; top: 2.2em; z-index: 1; font-size: 12px; padding: 2px 10px; cursor: pointer; color: inherit; background: var(--view-panel); border: 1px solid rgba(128, 128, 128, 0.55); border-radius: 4px; }
+        .ifc-tree { flex: 0 1 26%; min-width: 0; overflow: auto; padding: 6px 8px 120px; border-inline-end: 1px solid rgba(128, 128, 128, 0.35); outline-offset: -2px; }
+        .ifc-side { flex: 0 1 28%; min-width: 0; overflow: auto; padding: 8px 14px 120px; outline-offset: -2px; }
+        .ifc-h { display: flex; gap: 6px; align-items: baseline; padding: 1px 4px; border-radius: 3px; cursor: pointer; white-space: nowrap; }
+        .ifc-h:hover { background: rgba(128, 128, 128, 0.12); }
+        .ifc-sel > .ifc-h { background: rgba(100, 160, 255, 0.25); }
+        .ifc-tg { flex: none; width: 1em; opacity: 0.7; text-align: center; }
+        .ifc-ty { flex: none; font-size: 0.82em; opacity: 0.65; }
+        .ifc-cnt { flex: none; font-size: 0.82em; opacity: 0.55; }
+        .ifc-k { margin-inline-start: 0.55em; padding-inline-start: 0.6em; border-inline-start: 1px solid rgba(128, 128, 128, 0.3); }
+        .ifc-k[hidden] { display: none; }
+        .ifc-more { margin: 2px 0 4px 1.2em; }
+        .ifc-title, .sl-title { margin: 0 0 4px; font-size: 1.15em; font-weight: 600; }
+        .ifc-path { margin: 0 0 8px; font-size: 0.86em; opacity: 0.7; overflow-wrap: anywhere; }
+        .ifc-sec, .sl-sec { margin: 12px 0 4px; font-size: 1em; font-weight: 600; }
+        .ifc-none, .sl-note { margin: 6px 0; opacity: 0.75; }
+        .ifc-msg { padding: 12px; }
+        table.ifc-t, table.sl-t { border-collapse: collapse; font-size: 1em; width: auto; margin: 0; }
+        .ifc-t th, .ifc-t td, .sl-t th, .sl-t td { padding: 2px 8px; border: 1px solid rgba(128, 128, 128, 0.35); vertical-align: top; }
+        .ifc-t th, .sl-kv th { font-weight: 400; text-align: left; white-space: nowrap; background: rgba(128, 128, 128, 0.12); }
+        .ifc-t td { overflow-wrap: anywhere; }
+        .ifc-num, .sl-t td.sl-num { text-align: right; font-variant-numeric: tabular-nums; }
+        .sl-wrap { overflow: auto; padding: 10px 14px 120px; }   /* 下の操作盤に隠れないように */
+        .sl-head { display: flex; flex-wrap: wrap; gap: 2px 22px; margin: 0 0 10px; font-size: 0.95em; }
+        .sl-head b { font-weight: 600; opacity: 0.7; }
+        .sl-scroll { overflow-x: auto; max-width: 100%; }
+        .sl-t thead th { font-weight: 600; text-align: center; white-space: nowrap; background: rgba(128, 128, 128, 0.15); }
+        .sl-t th.sl-g { background: rgba(128, 128, 128, 0.25); }
+        .sl-u { font-weight: 400; font-size: 0.85em; opacity: 0.75; }
+        .sl-t td { white-space: pre-line; }
+      }
       @container qd-pane (width <= 720px) {   /* 【変更 0.1246】窓の幅 (@media) でなく表示の欄の幅で */
-        #view-md .ifc-body { flex-direction: column; }
-        #view-md .ifc-gl { flex: 0 0 45%; border-inline-end: 0; border-bottom: 1px solid rgba(128, 128, 128, 0.35); }
-        #view-md .ifc-tree { flex: 1 1 25%; border-inline-end: 0; border-bottom: 1px solid rgba(128, 128, 128, 0.35); }
-        #view-md .ifc-side { flex: 1 1 30%; }
+        #view-md {
+          .ifc-body { flex-direction: column; }
+          .ifc-gl { flex: 0 0 45%; border-inline-end: 0; border-bottom: 1px solid rgba(128, 128, 128, 0.35); }
+          .ifc-tree { flex: 1 1 25%; border-inline-end: 0; border-bottom: 1px solid rgba(128, 128, 128, 0.35); }
+          .ifc-side { flex: 1 1 30%; }
+        }
       }
-      #view-md .gm-bar { flex: 0 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 8px 12px;
-        border-bottom: 1px solid rgba(128, 128, 128, 0.35); font-size: 12.5px; line-height: 1.4; }
-      #view-md .gm-bar button { font: inherit; padding: 2px 10px; cursor: pointer; color: inherit; background: transparent;
-        border: 1px solid rgba(128, 128, 128, 0.55); border-radius: 4px; }
-      #view-md .gm-bar button:hover { background: rgba(128, 128, 128, 0.18); }
-      #view-md .gm-bar button[aria-pressed="true"] { background: var(--c-accent, #1976d2); border-color: var(--c-accent-line, #1565c0); color: #fff; }
-      #view-md .gm-info { opacity: 0.8; }
-      #view-md .gm-map { flex: 1 1 auto; min-height: 240px; background: #dfe3e6; }
-      #view-md .gm-msg { max-width: 36em; margin: 48px auto; padding: 18px 22px; border: 1px solid rgba(128, 128, 128, 0.5); border-radius: 8px;
-        line-height: 1.7; background: var(--view-panel); }
-      #view-md .gm-msg-title { font-weight: bold; font-size: 1.1em; margin-bottom: 6px; }
-      #view-md .gm-msg-over { position: absolute; inset-inline-start: 50%; top: 56px; transform: translateX(-50%); margin: 0; z-index: 1000; }
-      /* 【追加 0.480】LandXML の図 (LandXmlDraw。#view-md の中に出す)。色は白・黒の地ごとに */
-      #view-md .ld-view { position: relative; overflow: hidden; background: var(--view-panel); }
-      #view-md .ld-gl3d { position: absolute; inset-inline-start: 0; top: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
-      #view-md .ld-map { position: absolute; inset-inline-start: 0; top: 0; width: 100%; height: 100%; background: #dfe3e6; }
-      #view-md .ld-gl-over { position: absolute; inset-inline-start: 0; top: 0; width: 100%; height: 100%; pointer-events: none; z-index: 450; }
-      #view-md .ld-gl { position: absolute; inset-inline-start: 0; top: 0; width: 100%; height: 100%; display: block; }
-      #view-md .ld-sum { flex: 0 0 auto; padding: 4px 12px; border-bottom: 1px solid rgba(128, 128, 128, 0.35); font-size: 12.5px; }
-      #view-md .ld-sum summary { cursor: pointer; }
-      #view-md .ld-sum .dt-lx { margin: 6px 0 4px; }
-      #view-md .ld-svg { position: absolute; inset-inline-start: 0; top: 0; display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; user-select: none;
-        --ld-a: #ff9f40; --ld-g: #7bd88f; --ld-d: #ff9f40; --ld-grid: rgba(255, 255, 255, 0.14); --ld-lab: #b5bcc4; --ld-tin: rgba(255, 255, 255, 0.28); --ld-pt: #74c0fc; }
+      #view-md {
+        .gm-bar { flex: 0 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 8px 12px;
+          border-bottom: 1px solid rgba(128, 128, 128, 0.35); font-size: 12.5px; line-height: 1.4; }
+        .gm-bar button { font: inherit; padding: 2px 10px; cursor: pointer; color: inherit; background: transparent;
+          border: 1px solid rgba(128, 128, 128, 0.55); border-radius: 4px; }
+        .gm-bar button:hover { background: rgba(128, 128, 128, 0.18); }
+        .gm-bar button[aria-pressed="true"] { background: var(--c-accent, #1976d2); border-color: var(--c-accent-line, #1565c0); color: #fff; }
+        .gm-info { opacity: 0.8; }
+        .gm-map { flex: 1 1 auto; min-height: 240px; background: #dfe3e6; }
+        .gm-msg { max-width: 36em; margin: 48px auto; padding: 18px 22px; border: 1px solid rgba(128, 128, 128, 0.5); border-radius: 8px;
+          line-height: 1.7; background: var(--view-panel); }
+        .gm-msg-title { font-weight: bold; font-size: 1.1em; margin-bottom: 6px; }
+        .gm-msg-over { position: absolute; inset-inline-start: 50%; top: 56px; transform: translateX(-50%); margin: 0; z-index: 1000; }
+        /* 【追加 0.480】LandXML の図 (LandXmlDraw。#view-md の中に出す)。色は白・黒の地ごとに */
+        .ld-view { position: relative; overflow: hidden; background: var(--view-panel); }
+        .ld-gl3d { position: absolute; inset-inline-start: 0; top: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
+        .ld-map { position: absolute; inset-inline-start: 0; top: 0; width: 100%; height: 100%; background: #dfe3e6; }
+        .ld-gl-over { position: absolute; inset-inline-start: 0; top: 0; width: 100%; height: 100%; pointer-events: none; z-index: 450; }
+        .ld-gl { position: absolute; inset-inline-start: 0; top: 0; width: 100%; height: 100%; display: block; }
+        .ld-sum { flex: 0 0 auto; padding: 4px 12px; border-bottom: 1px solid rgba(128, 128, 128, 0.35); font-size: 12.5px; }
+        .ld-sum summary { cursor: pointer; }
+        .ld-sum .dt-lx { margin: 6px 0 4px; }
+        .ld-svg { position: absolute; inset-inline-start: 0; top: 0; display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; user-select: none;
+          --ld-a: #ff9f40; --ld-g: #7bd88f; --ld-d: #ff9f40; --ld-grid: rgba(255, 255, 255, 0.14); --ld-lab: #b5bcc4; --ld-tin: rgba(255, 255, 255, 0.28); --ld-pt: #74c0fc; }
+      }
       body[data-theme="white"] #view-md .ld-svg { --ld-a: #d9480f; --ld-g: #2b8a3e; --ld-d: #d9480f; --ld-grid: rgba(0, 0, 0, 0.12); --ld-lab: #4a5258; --ld-tin: rgba(0, 0, 0, 0.3); --ld-pt: #1971c2; }
-      #view-md .ld-svg.ld-drag { cursor: grabbing; }
-      #view-md .ld-svg path, #view-md .ld-svg polyline, #view-md .ld-svg line, #view-md .ld-svg circle { vector-effect: non-scaling-stroke; }
-      #view-md .ld-tin { fill: none; stroke: var(--ld-tin); stroke-width: 0.6; }
-      #view-md .ld-align { fill: none; stroke: var(--ld-a); stroke-width: 2; stroke-linejoin: round; opacity: 0.75; }
-      #view-md .ld-align.on { stroke-width: 3; opacity: 1; }
-      #view-md .ld-tick { stroke: var(--ld-a); stroke-width: 1.2; }
-      #view-md .ld-pt { fill: var(--ld-pt); stroke: var(--view-panel); stroke-width: 1.5; }
-      #view-md .ld-pts { fill: none; stroke: var(--ld-pt); stroke-width: 6; stroke-linecap: round; vector-effect: non-scaling-stroke; }   /* 【追加 0.506】多い座標点 (1 本の path) */
-      #view-md .ld-design { fill: none; stroke: var(--ld-d); stroke-width: 2.5; stroke-linejoin: round; }
-      #view-md .ld-ground { fill: none; stroke: var(--ld-g); stroke-width: 1.8; stroke-dasharray: 6 4; }
-      #view-md .ld-sect { fill: none; stroke-width: 2.5; stroke-linejoin: round; }
-      #view-md .ld-sect.ld-exist { stroke-dasharray: 6 4; stroke-width: 1.8; }
-      #view-md .ld-cl { stroke: var(--ld-grid); stroke-width: 1.2; stroke-dasharray: 2 4; }
-      #view-md .ld-grid { stroke: var(--ld-grid); stroke-width: 1; }
-      #view-md .ld-scale { stroke: var(--ld-lab); stroke-width: 3; }
-      #view-md .ld-lab { fill: var(--ld-lab); font-family: "BIZ UDPGothic", "BIZ UDPゴシック", Meiryo, "メイリオ", "Yu Gothic", sans-serif; pointer-events: none; paint-order: stroke; stroke: var(--view-panel); stroke-width: calc(3 * var(--ld-px, 1)); stroke-linejoin: round; }   /* 縁は画面で 3 画素 (Stage.apply が --ld-px に 1 画素の長さを入れる。0.755 までは世界の長さで 3 だったため、拡大すると縁が巨大になり、文字や線を隠した) */
-      #view-md .ld-axes { pointer-events: none; }
-      #view-md .ld-legend { flex: 0 0 auto; display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 6px 12px; border-top: 1px solid rgba(128, 128, 128, 0.35); font-size: 12px; }
-      #view-md .ld-legend i { display: inline-block; width: 14px; height: 3px; margin-inline-end: 5px; vertical-align: middle; }
-      #view-md .ld-bar select { font: inherit; font-size: 12.5px; max-width: 16em; color: inherit; background: transparent; border: 1px solid rgba(128, 128, 128, 0.55); border-radius: 4px; padding: 1px 4px; }
-      #view-md .ld-bar button:disabled { opacity: 0.45; cursor: default; }
-      #view-md .gm-pop { border-collapse: collapse; font-size: 12px; }
-      #view-md .gm-pop th, #view-md .gm-pop td { border-bottom: 1px solid #ddd; padding: 2px 6px; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
-      #view-md .gm-pop th { color: #555; white-space: nowrap; font-weight: normal; }
+      #view-md {
+        .ld-svg.ld-drag { cursor: grabbing; }
+        .ld-svg path, .ld-svg polyline, .ld-svg line, .ld-svg circle { vector-effect: non-scaling-stroke; }
+        .ld-tin { fill: none; stroke: var(--ld-tin); stroke-width: 0.6; }
+        .ld-align { fill: none; stroke: var(--ld-a); stroke-width: 2; stroke-linejoin: round; opacity: 0.75; }
+        .ld-align.on { stroke-width: 3; opacity: 1; }
+        .ld-tick { stroke: var(--ld-a); stroke-width: 1.2; }
+        .ld-pt { fill: var(--ld-pt); stroke: var(--view-panel); stroke-width: 1.5; }
+        .ld-pts { fill: none; stroke: var(--ld-pt); stroke-width: 6; stroke-linecap: round; vector-effect: non-scaling-stroke; }   /* 【追加 0.506】多い座標点 (1 本の path) */
+        .ld-design { fill: none; stroke: var(--ld-d); stroke-width: 2.5; stroke-linejoin: round; }
+        .ld-ground { fill: none; stroke: var(--ld-g); stroke-width: 1.8; stroke-dasharray: 6 4; }
+        .ld-sect { fill: none; stroke-width: 2.5; stroke-linejoin: round; }
+        .ld-sect.ld-exist { stroke-dasharray: 6 4; stroke-width: 1.8; }
+        .ld-cl { stroke: var(--ld-grid); stroke-width: 1.2; stroke-dasharray: 2 4; }
+        .ld-grid { stroke: var(--ld-grid); stroke-width: 1; }
+        .ld-scale { stroke: var(--ld-lab); stroke-width: 3; }
+        .ld-lab { fill: var(--ld-lab); font-family: "BIZ UDPGothic", "BIZ UDPゴシック", Meiryo, "メイリオ", "Yu Gothic", sans-serif; pointer-events: none; paint-order: stroke; stroke: var(--view-panel); stroke-width: calc(3 * var(--ld-px, 1)); stroke-linejoin: round; }   /* 縁は画面で 3 画素 (Stage.apply が --ld-px に 1 画素の長さを入れる。0.755 までは世界の長さで 3 だったため、拡大すると縁が巨大になり、文字や線を隠した) */
+        .ld-axes { pointer-events: none; }
+        .ld-legend { flex: 0 0 auto; display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 6px 12px; border-top: 1px solid rgba(128, 128, 128, 0.35); font-size: 12px; }
+        .ld-legend i { display: inline-block; width: 14px; height: 3px; margin-inline-end: 5px; vertical-align: middle; }
+        .ld-bar select { font: inherit; font-size: 12.5px; max-width: 16em; color: inherit; background: transparent; border: 1px solid rgba(128, 128, 128, 0.55); border-radius: 4px; padding: 1px 4px; }
+        .ld-bar button:disabled { opacity: 0.45; cursor: default; }
+        .gm-pop { border-collapse: collapse; font-size: 12px; }
+        .gm-pop th, .gm-pop td { border-bottom: 1px solid #ddd; padding: 2px 6px; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+        .gm-pop th { color: #555; white-space: nowrap; font-weight: normal; }
+      }
       /* 【追加 0.955】写真地図・シェープファイルを地図に重ねる (GeoOverlay)。上に操作の帯、左に重ねるものの一覧、右に地図 */
       #view-geo { position: relative; flex-direction: column; overflow: hidden; background: var(--view-panel); color: var(--view-fg); font-size: 13px; text-align: left;
-        padding-top: var(--cover-top, 0px); padding-bottom: var(--cover-h, 0px); box-sizing: border-box; }
-      #view-geo .gm-bar { flex: 0 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 8px 12px;
-        border-bottom: 1px solid rgba(128, 128, 128, 0.35); font-size: 12.5px; line-height: 1.4; }
-      #view-geo .gm-bar button, #view-geo .gm-bar select { font: inherit; padding: 2px 10px; cursor: pointer; color: inherit; background: transparent;
-        border: 1px solid rgba(128, 128, 128, 0.55); border-radius: 4px; }
-      #view-geo .gm-bar select option { color: #222; background: #fff; }
-      #view-geo .gm-bar button:hover { background: rgba(128, 128, 128, 0.18); }
+        padding-top: var(--cover-top, 0px); padding-bottom: var(--cover-h, 0px); box-sizing: border-box;
+        .gm-bar { flex: 0 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 8px 12px;
+          border-bottom: 1px solid rgba(128, 128, 128, 0.35); font-size: 12.5px; line-height: 1.4; }
+        .gm-bar button, .gm-bar select { font: inherit; padding: 2px 10px; cursor: pointer; color: inherit; background: transparent;
+          border: 1px solid rgba(128, 128, 128, 0.55); border-radius: 4px; }
+        .gm-bar select option { color: #222; background: #fff; }
+        .gm-bar button:hover { background: rgba(128, 128, 128, 0.18); }
+      }
       /* 【追加 0.972】Shapefile の 3D (formats/geo/shapefile-view の ShpView.open3d) */
       #view-shp3d { position: relative; flex-direction: column; overflow: hidden; background: var(--view-panel); color: var(--view-fg); font-size: 13px; text-align: left;
-        padding-top: var(--cover-top, 0px); padding-bottom: var(--cover-h, 0px); box-sizing: border-box; }
-      #view-shp3d .s3-bar { flex: 0 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 8px 12px;
-        border-bottom: 1px solid rgba(128, 128, 128, 0.35); font-size: 12.5px; line-height: 1.4; }
-      #view-shp3d .s3-bar button, #view-shp3d .s3-bar select { font: inherit; padding: 2px 10px; cursor: pointer; color: inherit; background: transparent;
-        border: 1px solid rgba(128, 128, 128, 0.55); border-radius: 4px; }
-      #view-shp3d .s3-bar select option { color: #222; background: #fff; }
-      #view-shp3d .s3-view { flex: 1 1 auto; position: relative; min-height: 0; }
-      #view-shp3d .ld-gl3d { position: absolute; inset-inline-start: 0; top: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
-      #view-geo .gm-bar button[aria-pressed="true"] { background: var(--c-accent, #1976d2); border-color: var(--c-accent-line, #1565c0); color: #fff; }
-      #view-geo .gm-bar select.go-need { border-color: #e8590c; box-shadow: 0 0 0 2px rgba(232, 89, 12, 0.35); }
-      #view-geo .gm-bar label { display: inline-flex; align-items: center; gap: 4px; }
-      #view-geo .gm-info { opacity: 0.8; }
-      #view-geo .gm-msg { max-width: 36em; margin: 48px auto; padding: 18px 22px; border: 1px solid rgba(128, 128, 128, 0.5); border-radius: 8px; line-height: 1.7; }
-      #view-geo .go-body { flex: 1 1 auto; min-height: 0; display: flex; }
-      #view-geo .go-list { flex: 0 0 auto; width: 15em; max-width: 40%; overflow: auto; padding: 6px 0; border-inline-end: 1px solid rgba(128, 128, 128, 0.35); }
-      #view-geo .go-head { padding: 2px 10px 6px; font-weight: bold; font-size: 12px; opacity: 0.8; }
-      #view-geo .go-item { display: grid; grid-template-columns: auto auto 1fr auto; align-items: center; gap: 2px 6px; padding: 3px 10px; cursor: pointer; line-height: 1.35; }
-      #view-geo .go-item:hover { background: rgba(128, 128, 128, 0.14); }
-      #view-geo .go-name { overflow-wrap: anywhere; }
-      #view-geo .go-state { grid-column: 2 / -1; font-size: 11.5px; opacity: 0.8; }
-      #view-geo .go-list > .go-state { padding: 4px 10px; }
-      #view-geo .go-warn .go-state { color: #e8590c; opacity: 1; }
-      #view-geo .go-swatch { width: 12px; height: 12px; border-radius: 2px; border: 1px solid rgba(128, 128, 128, 0.7); }
-      #view-geo .go-swatch.go-photo { background: linear-gradient(135deg, #8bb37a, #c9b38a); }
-      #view-geo .go-swatch.go-grid { background: linear-gradient(0deg, #2e7846, #c8d278, #aa7850, #f5f2ee); }   /* 【追加 0.958】グリッドデータ (段彩) */
-      #view-geo .go-zoom { grid-column: 4; grid-row: 1; font: inherit; padding: 0 6px; cursor: pointer; color: inherit; background: transparent; border: 1px solid rgba(128, 128, 128, 0.5); border-radius: 4px; }
-      #view-geo .gm-map { flex: 1 1 auto; min-width: 0; min-height: 240px; background: #dfe3e6; }
-      #view-geo .gm-pop { border-collapse: collapse; font-size: 12px; }
-      #view-geo .gm-pop th, #view-geo .gm-pop td { border-bottom: 1px solid #ddd; padding: 2px 6px; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
-      #view-geo .gm-pop th { color: #555; white-space: nowrap; font-weight: normal; }
+        padding-top: var(--cover-top, 0px); padding-bottom: var(--cover-h, 0px); box-sizing: border-box;
+        .s3-bar { flex: 0 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 8px 12px;
+          border-bottom: 1px solid rgba(128, 128, 128, 0.35); font-size: 12.5px; line-height: 1.4; }
+        .s3-bar button, .s3-bar select { font: inherit; padding: 2px 10px; cursor: pointer; color: inherit; background: transparent;
+          border: 1px solid rgba(128, 128, 128, 0.55); border-radius: 4px; }
+        .s3-bar select option { color: #222; background: #fff; }
+        .s3-view { flex: 1 1 auto; position: relative; min-height: 0; }
+        .ld-gl3d { position: absolute; inset-inline-start: 0; top: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
+      }
+      #view-geo {
+        .gm-bar button[aria-pressed="true"] { background: var(--c-accent, #1976d2); border-color: var(--c-accent-line, #1565c0); color: #fff; }
+        .gm-bar select.go-need { border-color: #e8590c; box-shadow: 0 0 0 2px rgba(232, 89, 12, 0.35); }
+        .gm-bar label { display: inline-flex; align-items: center; gap: 4px; }
+        .gm-info { opacity: 0.8; }
+        .gm-msg { max-width: 36em; margin: 48px auto; padding: 18px 22px; border: 1px solid rgba(128, 128, 128, 0.5); border-radius: 8px; line-height: 1.7; }
+        .go-body { flex: 1 1 auto; min-height: 0; display: flex; }
+        .go-list { flex: 0 0 auto; width: 15em; max-width: 40%; overflow: auto; padding: 6px 0; border-inline-end: 1px solid rgba(128, 128, 128, 0.35); }
+        .go-head { padding: 2px 10px 6px; font-weight: bold; font-size: 12px; opacity: 0.8; }
+        .go-item { display: grid; grid-template-columns: auto auto 1fr auto; align-items: center; gap: 2px 6px; padding: 3px 10px; cursor: pointer; line-height: 1.35; }
+        .go-item:hover { background: rgba(128, 128, 128, 0.14); }
+        .go-name { overflow-wrap: anywhere; }
+        .go-state { grid-column: 2 / -1; font-size: 11.5px; opacity: 0.8; }
+        .go-list > .go-state { padding: 4px 10px; }
+        .go-warn .go-state { color: #e8590c; opacity: 1; }
+        .go-swatch { width: 12px; height: 12px; border-radius: 2px; border: 1px solid rgba(128, 128, 128, 0.7); }
+        .go-swatch.go-photo { background: linear-gradient(135deg, #8bb37a, #c9b38a); }
+        .go-swatch.go-grid { background: linear-gradient(0deg, #2e7846, #c8d278, #aa7850, #f5f2ee); }   /* 【追加 0.958】グリッドデータ (段彩) */
+        .go-zoom { grid-column: 4; grid-row: 1; font: inherit; padding: 0 6px; cursor: pointer; color: inherit; background: transparent; border: 1px solid rgba(128, 128, 128, 0.5); border-radius: 4px; }
+        .gm-map { flex: 1 1 auto; min-width: 0; min-height: 240px; background: #dfe3e6; }
+        .gm-pop { border-collapse: collapse; font-size: 12px; }
+        .gm-pop th, .gm-pop td { border-bottom: 1px solid #ddd; padding: 2px 6px; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+        .gm-pop th { color: #555; white-space: nowrap; font-weight: normal; }
+      }
       @container qd-pane (width <= 720px) {   /* 【変更 0.1246】窓の幅 (@media) でなく表示の欄の幅で */
         #view-geo .go-body { flex-direction: column; }
         #view-geo .go-list { width: auto; max-width: none; max-height: 30%; border-inline-end: 0; border-bottom: 1px solid rgba(128, 128, 128, 0.35); }
@@ -332,16 +344,19 @@
         backdrop-filter: blur(3px);
       }
       #text-tools[hidden], #text-mode[hidden], #text-note[hidden] { display: none; }
-      #text-tools label { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
-      #text-tools select { font: inherit; }
-      #text-tools input[type="checkbox"]:disabled + span { opacity: .5; }
-      #text-note { color: #ffd76a; }
-      #text-mode { display: inline-flex; }
-      #text-mode button {
-        font: inherit; padding: 2px 10px; background: transparent; cursor: pointer;
-        border: 1px solid rgba(255, 255, 255, 0.5);
+      #text-tools {
+        label { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
+        select { font: inherit; }
+        input[type="checkbox"]:disabled + span { opacity: .5; }
       }
-      #text-mode button:first-child { border-radius: 4px 0 0 4px; }
+      #text-note { color: #ffd76a; }
+      #text-mode { display: inline-flex;
+        button {
+          font: inherit; padding: 2px 10px; background: transparent; cursor: pointer;
+          border: 1px solid rgba(255, 255, 255, 0.5);
+        }
+        button:first-child { border-radius: 4px 0 0 4px; }
+      }
       }
       @layer qd-polish {   /* 【0.1243】70-polish の一般的な指定 (button の書体・.tb-btn など) より強くしておく指定なので qd-polish の層に入れる (0.1242 まではセレクタの強さで勝っていた) */
       #text-mode button:last-child { border-inline-start: none; }
@@ -519,13 +534,13 @@
         outline: none;
         overscroll-behavior: contain;
         box-sizing: border-box;
-      }
-      #view-office:focus-visible { outline: 2px solid #68aaff; outline-offset: -2px; }
-      /* 下端のページ送りの帯 (シートの切り替え) に最後の行が隠れないように */
-      /* 【追加 0.902】表 (Excel・CSV) は、シートが 1 枚でも操作盤・帯の分だけ下を空ける。0.901 までは余白が無く、
+        &:focus-visible { outline: 2px solid #68aaff; outline-offset: -2px; }
+        /* 下端のページ送りの帯 (シートの切り替え) に最後の行が隠れないように */
+        /* 【追加 0.902】表 (Excel・CSV) は、シートが 1 枚でも操作盤・帯の分だけ下を空ける。0.901 までは余白が無く、
          スマホ幅では最後の十数行が操作盤の下から出てこなかった (0.877 のレビューの U4) */
-      #view-office.oc-sheet { padding-bottom: calc(var(--cover-h, 0px) + 20px); }
-      #view-office.oc-has-bar { padding-bottom: max(64px, calc(var(--cover-h, 0px) + 20px)); }   /* 【修正 0.902】U4 */
+        &.oc-sheet { padding-bottom: calc(var(--cover-h, 0px) + 20px); }
+        &.oc-has-bar { padding-bottom: max(64px, calc(var(--cover-h, 0px) + 20px)); }
+      }   /* 【修正 0.902】U4 */
       .oc-loading { padding: 24px; color: var(--view-fg); font-size: 14px; }
       .oc-note {
         display: inline-block; margin: 8px 12px; padding: 6px 10px; font: 12px/1.5 sans-serif;
@@ -715,21 +730,21 @@
            窓が狭いと帯が図面領域からはみ出すので、はみ出さない上限を付ける。
            縮む役はドロップダウンだけに任せる (下の flex 指定)。 */
         max-width: calc(100% - 24px);
-      }
 
-      #page-bar.show {
-        display: flex;
-      }
+        &.show {
+          display: flex;
+        }
 
-      #page-bar button {
-        flex: 0 0 auto; /* 【追加 0.134】ボタンは縮ませない */
-        cursor: pointer;
-        font-size: 13px;
-      }
+        button {
+          flex: 0 0 auto; /* 【追加 0.134】ボタンは縮ませない */
+          cursor: pointer;
+          font-size: 13px;
+        }
 
-      #page-bar button:disabled {
-        opacity: .35;
-        cursor: not-allowed;
+        button:disabled {
+          opacity: .35;
+          cursor: not-allowed;
+        }
       }
 
       /* 【変更 0.132】旧 #page-indicator (文字だけ) をドロップダウンに置き換えた。

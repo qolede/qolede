@@ -87,11 +87,12 @@
       #tb-search-count, #tb-thumbsize { color: var(--c-sub); }
       #view-dock .dock-label { color: var(--c-text); }
       /* パンくず・状態行・ツリーとの境目 */
-      #crumbs { scrollbar-width: thin; background: var(--c-chrome); border-bottom-color: var(--c-line); color: var(--c-sub); font-size: calc(13px * var(--tb-scale)); }
-      #crumbs .crumb { color: var(--c-link); }
-      #crumbs .crumb:hover { background: var(--c-btn-hover); }
-      #crumbs .crumb-cur { color: var(--c-text); }
-      #crumbs .crumb-sep { color: var(--c-sub); }
+      #crumbs { scrollbar-width: thin; background: var(--c-chrome); border-bottom-color: var(--c-line); color: var(--c-sub); font-size: calc(13px * var(--tb-scale));
+        .crumb { color: var(--c-link); }
+        .crumb:hover { background: var(--c-btn-hover); }
+        .crumb-cur { color: var(--c-text); }
+        .crumb-sep { color: var(--c-sub); }
+      }
       #statusbar { font-size: 12px; background: var(--c-chrome); border-top-color: var(--c-line); }
       .resizer-h { touch-action: none; background-color: var(--c-line); }
       .resizer-h:hover, .resizer-h:active, .resizer-h.is-dragging { background-color: var(--c-accent); }
@@ -113,18 +114,19 @@
       #more-pop button[aria-pressed="true"]::after { content: " ✓"; color: var(--c-link); }
       /* ページ送り: 中央ではなく操作盤の内側の隣に、端をそろえて置く (操作盤の 2 段目に見える)。
          【変更 0.927】置き場は操作盤と同じ。積み方は部品の置き場 (PanelPlace) が決める (このファイルの末尾) */
-      #page-bar { border-radius: 10px; padding: calc(4px * var(--tb-scale)) 8px; font-size: 13px; }
-      #page-bar button {
-        background: var(--c-btn);
-        border: 1px solid var(--c-line);
-        color: var(--c-text);
-        width: calc(30px * var(--tb-scale));
-        height: calc(28px * var(--tb-scale));
-        border-radius: 6px;
-        padding: 0;
-        white-space: nowrap;
+      #page-bar { border-radius: 10px; padding: calc(4px * var(--tb-scale)) 8px; font-size: 13px;
+        button {
+          background: var(--c-btn);
+          border: 1px solid var(--c-line);
+          color: var(--c-text);
+          width: calc(30px * var(--tb-scale));
+          height: calc(28px * var(--tb-scale));
+          border-radius: 6px;
+          padding: 0;
+          white-space: nowrap;
+        }
+        button:hover:not(:disabled) { background: var(--c-btn-hover); border-color: var(--c-accent-line); }
       }
-      #page-bar button:hover:not(:disabled) { background: var(--c-btn-hover); border-color: var(--c-accent-line); }
       #page-select { background: var(--c-input); border-color: var(--c-line); color: var(--c-text); height: calc(28px * var(--tb-scale)); border-radius: 6px; }
       #page-select:hover { background: var(--c-btn-hover); }
       #text-tools { font-size: 12.5px; padding: 6px 10px; }
@@ -251,22 +253,24 @@
       #view-dock .dock-label, #zoom-readout, #page-select, #page-bar .page-total, #tb-search-count, #statusbar, #tb-thumbsize {
         font-variant-numeric: tabular-nums;
       }
-      #crumbs .crumb-list {
-        position: sticky;
-        inset-inline-end: 0;
-        margin-inline-start: auto;
-        flex: 0 0 auto;
-        padding: 2px 12px;
-        border: 1px solid var(--c-line);
-        border-radius: 6px;
-        background: var(--c-btn);
-        color: var(--c-text);
-        font: inherit;
-        cursor: pointer;
-        box-shadow: -10px 0 8px var(--c-chrome);
+      #crumbs {
+        .crumb-list {
+          position: sticky;
+          inset-inline-end: 0;
+          margin-inline-start: auto;
+          flex: 0 0 auto;
+          padding: 2px 12px;
+          border: 1px solid var(--c-line);
+          border-radius: 6px;
+          background: var(--c-btn);
+          color: var(--c-text);
+          font: inherit;
+          cursor: pointer;
+          box-shadow: -10px 0 8px var(--c-chrome);
+        }
+        .crumb-list:hover { background: var(--c-btn-hover); border-color: var(--c-accent-line); }
+        .crumb-list:focus-visible { outline: 2px solid var(--c-focus); outline-offset: 1px; }
       }
-      #crumbs .crumb-list:hover { background: var(--c-btn-hover); border-color: var(--c-accent-line); }
-      #crumbs .crumb-list:focus-visible { outline: 2px solid var(--c-focus); outline-offset: 1px; }
       @media (pointer: coarse) { #crumbs .crumb-list { min-height: 36px; padding: 4px 16px; } }
       .tb-btn .tb-lbl { margin-inline-start: 5px; }
       #more-pop .mp-head { padding: 8px 12px 2px; font-size: 11.5px; font-weight: bold; color: var(--c-sub); }
@@ -279,9 +283,10 @@
       }
       #view-dock[hidden] { display: none; }
       #dock-tools { display: flex; min-width: 0; gap: calc(4px * var(--tb-scale));
-        overflow-x: auto; align-items: center; }
-      #dock-tools > .tb-group { flex: 0 0 auto; }
-      #dock-tools > [hidden], #dock-tools[hidden] { display: none !important; }
+        overflow-x: auto; align-items: center;
+        > .tb-group { flex: 0 0 auto; }
+        > [hidden], &[hidden] { display: none !important; }
+      }
       #view-dock #dock-file { display: grid; grid-template-columns: auto minmax(0, 1fr) auto;
         justify-self: end; width: calc(230px * var(--tb-scale)); box-sizing: border-box;
         align-items: center; flex-shrink: 0; border: 0; }
@@ -296,14 +301,17 @@
       #view-dock.dock-stacked #dock-tools { justify-self: end; max-width: 100%; }
       /* 0.234: 重ね表示で 1 段のときは中身の幅にする。右に留めてあるので送りは動かない (N2)。 */
       #content-pane > #view-dock:not(.dock-stacked) { width: fit-content; max-width: calc(100% - 24px); }
-      #view-dock.dock-compact #dock-file { width: 100%; max-width: calc(230px * var(--tb-scale)); }
-      #view-dock.dock-compact #dock-filepos { grid-column: 1 / -1; grid-row: 1; }
-      #view-dock.dock-compact #dock-prev { grid-column: 2; grid-row: 2; justify-self: end; }
-      #view-dock.dock-compact #dock-next { grid-column: 3; grid-row: 2; }
-      #viewer-shelf { overflow: hidden; display: flex; flex-direction: column; max-height: 50%; }
-      #viewer-shelf #view-dock { width: 100%; min-height: 0; flex: 0 1 auto; }
-      #viewer-shelf #page-bar, #viewer-shelf #text-tools { flex: 0 1 auto; min-height: 0; overflow: auto; }
-      #viewer-shelf #dock-tools { max-height: 20vh; overflow: auto; }
+      #view-dock {
+        &.dock-compact #dock-file { width: 100%; max-width: calc(230px * var(--tb-scale)); }
+        &.dock-compact #dock-filepos { grid-column: 1 / -1; grid-row: 1; }
+        &.dock-compact #dock-prev { grid-column: 2; grid-row: 2; justify-self: end; }
+        &.dock-compact #dock-next { grid-column: 3; grid-row: 2; }
+      }
+      #viewer-shelf { overflow: hidden; display: flex; flex-direction: column; max-height: 50%;
+        #view-dock { width: 100%; min-height: 0; flex: 0 1 auto; }
+        #page-bar, #text-tools { flex: 0 1 auto; min-height: 0; overflow: auto; }
+        #dock-tools { max-height: 20vh; overflow: auto; }
+      }
       #zoom-menu { position: fixed; inset-inline-end: auto; bottom: auto; z-index: 1200;
         box-sizing: border-box; min-width: 0; max-width: calc(100vw - 16px); overflow: auto; }
       #zoom-menu button { flex: 0 0 auto; }
@@ -330,17 +338,16 @@
         --qd-veil-rgb: 15, 14, 23;
         --qd-emoji-filter: brightness(0) invert(1);
         color: var(--qd-text);
+        .qd-btn, .qd-card .qd-fmt, kbd, .qd-footer a, .qd-footer-brand, .qd-legal h2 { color: var(--qd-text); }
+        a:focus-visible, .qd-btn:focus-visible, summary:focus-visible { outline-color: var(--qd-text); }
+        .qd-emoji { filter: var(--qd-emoji-filter); }
+        .qd-nav { border-bottom-color: var(--qd-text-line); }
+        .qd-ver { border-color: var(--qd-text-edge); }
+        .qd-num { -webkit-text-stroke-color: var(--qd-text); }
+        .qd-step-no { -webkit-text-stroke-color: var(--qd-text-edge); }
+        .qd-icon, kbd { border-color: var(--qd-soft-line); background: var(--qd-soft-bg); }
+        .qd-clear { background: radial-gradient(ellipse 48% 44% at 50% 52%, rgba(var(--qd-veil-rgb), 0.72), rgba(var(--qd-veil-rgb), 0)); }
       }
-      #start-screen .qd-btn, #start-screen .qd-card .qd-fmt, #start-screen kbd,
-      #start-screen .qd-footer a, #start-screen .qd-footer-brand, #start-screen .qd-legal h2 { color: var(--qd-text); }
-      #start-screen a:focus-visible, #start-screen .qd-btn:focus-visible, #start-screen summary:focus-visible { outline-color: var(--qd-text); }
-      #start-screen .qd-emoji { filter: var(--qd-emoji-filter); }
-      #start-screen .qd-nav { border-bottom-color: var(--qd-text-line); }
-      #start-screen .qd-ver { border-color: var(--qd-text-edge); }
-      #start-screen .qd-num { -webkit-text-stroke-color: var(--qd-text); }
-      #start-screen .qd-step-no { -webkit-text-stroke-color: var(--qd-text-edge); }
-      #start-screen .qd-icon, #start-screen kbd { border-color: var(--qd-soft-line); background: var(--qd-soft-bg); }
-      #start-screen .qd-clear { background: radial-gradient(ellipse 48% 44% at 50% 52%, rgba(var(--qd-veil-rgb), 0.72), rgba(var(--qd-veil-rgb), 0)); }
       @media (prefers-color-scheme: light) {
         #start-screen {
           --qd-ink: #f5f6fa;
@@ -369,64 +376,70 @@
         }
       }
       /* 使い方: 3 段とフォルダの例 */
-      #start-screen .qd-steps { grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); }
-      #start-screen .qd-step-no { font-size: 40px; }
-      #start-screen .qd-howto-more { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 20px; margin-top: 20px; align-items: start; }
-      #start-screen .qd-folder-eg, #start-screen .qd-more { padding: 20px 24px; border: 1px solid var(--qd-line); border-radius: 18px; background: var(--qd-card); }
-      #start-screen .qd-eg-title { margin: 0 0 8px; font-weight: 700; }
-      #start-screen .qd-folder-eg pre {
-        margin: 0; font-family: Consolas, "MS Gothic", ui-monospace, monospace; font-size: 14px; line-height: 1.7;
-        color: var(--qd-mute); white-space: pre-wrap; overflow-wrap: anywhere;
+      #start-screen {
+        .qd-steps { grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); }
+        .qd-step-no { font-size: 40px; }
+        .qd-howto-more { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 20px; margin-top: 20px; align-items: start; }
+        .qd-folder-eg, .qd-more { padding: 20px 24px; border: 1px solid var(--qd-line); border-radius: 18px; background: var(--qd-card); }
+        .qd-eg-title { margin: 0 0 8px; font-weight: 700; }
+        .qd-folder-eg pre {
+          margin: 0; font-family: Consolas, "MS Gothic", ui-monospace, monospace; font-size: 14px; line-height: 1.7;
+          color: var(--qd-mute); white-space: pre-wrap; overflow-wrap: anywhere;
+        }
+        .qd-folder-eg pre b { color: var(--qd-text); }
+        .qd-eg-note { margin: 8px 0 0; color: var(--qd-mute); font-size: 13px; }
+        .qd-more summary { cursor: pointer; font-weight: 700; min-height: 32px; }
+        .qd-more p { margin: 10px 0 0; color: var(--qd-mute); font-size: 14.5px; line-height: 1.8; }
+        /* 対応形式: PC 3 列、タブレット 2 列、狭い画面 1 列 */
+        .qd-formats { grid-template-columns: repeat(3, 1fr); }
       }
-      #start-screen .qd-folder-eg pre b { color: var(--qd-text); }
-      #start-screen .qd-eg-note { margin: 8px 0 0; color: var(--qd-mute); font-size: 13px; }
-      #start-screen .qd-more summary { cursor: pointer; font-weight: 700; min-height: 32px; }
-      #start-screen .qd-more p { margin: 10px 0 0; color: var(--qd-mute); font-size: 14.5px; line-height: 1.8; }
-      /* 対応形式: PC 3 列、タブレット 2 列、狭い画面 1 列 */
-      #start-screen .qd-formats { grid-template-columns: repeat(3, 1fr); }
       @media (max-width: 1000px) { #start-screen .qd-formats { grid-template-columns: repeat(2, 1fr); } }
       @media (max-width: 560px) { #start-screen .qd-formats { grid-template-columns: 1fr; } }
-      #start-screen .qd-card .qd-ext {
-        margin: -4px 0 10px; color: var(--qd-text); font-family: Consolas, "MS Gothic", ui-monospace, monospace;
-        font-size: 13.5px; line-height: 1.6; overflow-wrap: anywhere;
+      #start-screen {
+        .qd-card .qd-ext {
+          margin: -4px 0 10px; color: var(--qd-text); font-family: Consolas, "MS Gothic", ui-monospace, monospace;
+          font-size: 13.5px; line-height: 1.6; overflow-wrap: anywhere;
+        }
+        .qd-card p a { color: inherit; }
+        /* 文字: 本文 15px・行間 1.8、輪郭の大きな番号は少し小さく */
+        .qd-card p { font-size: 15px; line-height: 1.8; }
+        /* 【追加 0.494】対応形式: 要点 1 行だけを常に出し、拡張子と詳しい説明は畳む (開け閉めの印はフッターの qd-fold と同じ ▸) */
+        .qd-card p.qd-fmt-sum { margin: 0 0 8px; }
+        .qd-fmt-more > summary {
+          cursor: pointer; list-style: none; display: inline-flex; align-items: center; gap: 8px; min-height: 32px;
+          color: var(--qd-mute); font-size: 14px; font-weight: 600;
+        }
+        .qd-fmt-more > summary::-webkit-details-marker { display: none; }
+        .qd-fmt-more > summary::before { content: "▸"; transition: transform .15s; }
+        .qd-fmt-more[open] > summary::before { transform: rotate(90deg); }
+        .qd-fmt-more > summary:hover { color: var(--qd-text); }
+        .qd-fmt-more > summary:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; border-radius: 4px; }
+        .qd-fmt-more > .qd-ext { margin: 6px 0 10px; }
+        .qd-fmt-more > p:not(.qd-ext) { margin: 0 0 8px; color: var(--qd-mute); font-size: 14.5px; }
       }
-      #start-screen .qd-card p a { color: inherit; }
-      /* 文字: 本文 15px・行間 1.8、輪郭の大きな番号は少し小さく */
-      #start-screen .qd-card p { font-size: 15px; line-height: 1.8; }
-      /* 【追加 0.494】対応形式: 要点 1 行だけを常に出し、拡張子と詳しい説明は畳む (開け閉めの印はフッターの qd-fold と同じ ▸) */
-      #start-screen .qd-card p.qd-fmt-sum { margin: 0 0 8px; }
-      #start-screen .qd-fmt-more > summary {
-        cursor: pointer; list-style: none; display: inline-flex; align-items: center; gap: 8px; min-height: 32px;
-        color: var(--qd-mute); font-size: 14px; font-weight: 600;
-      }
-      #start-screen .qd-fmt-more > summary::-webkit-details-marker { display: none; }
-      #start-screen .qd-fmt-more > summary::before { content: "▸"; transition: transform .15s; }
-      #start-screen .qd-fmt-more[open] > summary::before { transform: rotate(90deg); }
-      #start-screen .qd-fmt-more > summary:hover { color: var(--qd-text); }
-      #start-screen .qd-fmt-more > summary:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; border-radius: 4px; }
-      #start-screen .qd-fmt-more > .qd-ext { margin: 6px 0 10px; }
-      #start-screen .qd-fmt-more > p:not(.qd-ext) { margin: 0 0 8px; color: var(--qd-mute); font-size: 14.5px; }
       @media (prefers-reduced-motion: reduce) { #start-screen .qd-fmt-more > summary::before { transition: none; } }
-      #start-screen .qd-num { font-size: clamp(56px, 7.5vw, 100px); }
-      /* フッター: 開け閉めできる見出し */
-      #start-screen .qd-legal { grid-template-columns: 1fr; gap: 12px; }
-      #start-screen .qd-fold { border: 1px solid var(--qd-line); border-radius: 12px; padding: 0 20px; }
-      #start-screen .qd-fold > summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 10px; min-height: 48px; }
-      #start-screen .qd-fold > summary::-webkit-details-marker { display: none; }
-      #start-screen .qd-fold > summary::before { content: "▸"; color: var(--qd-mute); transition: transform .15s; }
-      #start-screen .qd-fold[open] > summary::before { transform: rotate(90deg); }
-      #start-screen .qd-fold > summary h2 { margin: 0; font-size: 15px; letter-spacing: 0.02em; text-transform: none; }
-      #start-screen .qd-fold > summary h2 span { margin-inline-start: 0.5em; color: var(--qd-mute); font-size: 12px; font-weight: 600; letter-spacing: 0.12em; }
-      #start-screen .qd-fold > section { padding: 4px 0 12px; }
-      /* 【追加 0.258】ともに使っているオープンソースの表 */
-      #start-screen .qd-legal h3.qd-oss-h { margin: 22px 0 6px; color: var(--qd-text); font-size: 13.5px; font-weight: 700; }
-      #start-screen .qd-oss-wrap { margin: 0 0 12px; border: 1px solid var(--qd-line); border-radius: 10px; overflow: hidden; }
-      #start-screen .qd-oss { width: 100%; border-collapse: collapse; font-size: 12.5px; line-height: 1.6; }
-      #start-screen .qd-oss th, #start-screen .qd-oss td { padding: 7px 12px; text-align: left; vertical-align: top; border-top: 1px solid var(--qd-line); overflow-wrap: anywhere; }
-      #start-screen .qd-oss thead th { border-top: 0; color: var(--qd-text); font-weight: 700; background: color-mix(in srgb, var(--qd-line) 45%, transparent); }
-      #start-screen .qd-oss td:first-child { color: var(--qd-text); }
-      #start-screen .qd-oss th:nth-child(2), #start-screen .qd-oss td:nth-child(2) { width: 24%; }
-      #start-screen .qd-oss th:nth-child(3), #start-screen .qd-oss td:nth-child(3) { width: 30%; }
+      #start-screen {
+        .qd-num { font-size: clamp(56px, 7.5vw, 100px); }
+        /* フッター: 開け閉めできる見出し */
+        .qd-legal { grid-template-columns: 1fr; gap: 12px; }
+        .qd-fold { border: 1px solid var(--qd-line); border-radius: 12px; padding: 0 20px; }
+        .qd-fold > summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 10px; min-height: 48px; }
+        .qd-fold > summary::-webkit-details-marker { display: none; }
+        .qd-fold > summary::before { content: "▸"; color: var(--qd-mute); transition: transform .15s; }
+        .qd-fold[open] > summary::before { transform: rotate(90deg); }
+        .qd-fold > summary h2 { margin: 0; font-size: 15px; letter-spacing: 0.02em; text-transform: none; }
+        .qd-fold > summary h2 span { margin-inline-start: 0.5em; color: var(--qd-mute); font-size: 12px; font-weight: 600; letter-spacing: 0.12em; }
+        .qd-fold > section { padding: 4px 0 12px; }
+        /* 【追加 0.258】ともに使っているオープンソースの表 */
+        .qd-legal h3.qd-oss-h { margin: 22px 0 6px; color: var(--qd-text); font-size: 13.5px; font-weight: 700; }
+        .qd-oss-wrap { margin: 0 0 12px; border: 1px solid var(--qd-line); border-radius: 10px; overflow: hidden; }
+        .qd-oss { width: 100%; border-collapse: collapse; font-size: 12.5px; line-height: 1.6; }
+        .qd-oss th, .qd-oss td { padding: 7px 12px; text-align: left; vertical-align: top; border-top: 1px solid var(--qd-line); overflow-wrap: anywhere; }
+        .qd-oss thead th { border-top: 0; color: var(--qd-text); font-weight: 700; background: color-mix(in srgb, var(--qd-line) 45%, transparent); }
+        .qd-oss td:first-child { color: var(--qd-text); }
+        .qd-oss th:nth-child(2), .qd-oss td:nth-child(2) { width: 24%; }
+        .qd-oss th:nth-child(3), .qd-oss td:nth-child(3) { width: 30%; }
+      }
       @media (max-width: 560px) { #start-screen .qd-oss th, #start-screen .qd-oss td { padding: 6px 8px; } }
       @media (prefers-reduced-motion: reduce) { #start-screen .qd-fold > summary::before { transition: none; } }
       @media (forced-colors: active) { #start-screen .qd-fold { border-color: CanvasText; } }
@@ -438,19 +451,23 @@
       /* A2 狭い画面でも英字の見出しを 1 行に収める */
       @media (max-width: 560px) { #start-screen .qd-kicker { max-width: none; letter-spacing: 0.14em; } }
       /* A3 新しいタブで開くリンクは細い点線、マウスを載せると実線 (「開く」ボタンを主役にする) */
-      #start-screen a[target="_blank"] {
-        text-decoration-style: dotted; text-decoration-thickness: 1px; text-underline-offset: 0.22em;
-        text-decoration-color: color-mix(in srgb, currentColor 55%, transparent);
-      }
-      #start-screen a[target="_blank"]:hover { text-decoration-style: solid; text-decoration-color: currentColor; }
-      #start-screen h2 a[target="_blank"], #start-screen h3 a[target="_blank"], #start-screen .qd-fmt a[target="_blank"] {
-        text-decoration-thickness: 1.5px; text-underline-offset: 0.16em;
+      #start-screen {
+        a[target="_blank"] {
+          text-decoration-style: dotted; text-decoration-thickness: 1px; text-underline-offset: 0.22em;
+          text-decoration-color: color-mix(in srgb, currentColor 55%, transparent);
+        }
+        a[target="_blank"]:hover { text-decoration-style: solid; text-decoration-color: currentColor; }
+        h2 a[target="_blank"], h3 a[target="_blank"], .qd-fmt a[target="_blank"] {
+          text-decoration-thickness: 1.5px; text-underline-offset: 0.16em;
+        }
       }
       /* A4 対応形式の 5 枚: PC は 3 枚 + 2 枚、タブレットは 2 枚 + 2 枚 + 1 枚で、空きを作らない */
       @media (min-width: 1001px) {
-        #start-screen .qd-formats { grid-template-columns: repeat(6, 1fr); }
-        #start-screen .qd-formats > li { grid-column: span 2; }
-        #start-screen .qd-formats > li:nth-child(4), #start-screen .qd-formats > li:nth-child(5) { grid-column: span 3; }
+        #start-screen {
+          .qd-formats { grid-template-columns: repeat(6, 1fr); }
+          .qd-formats > li { grid-column: span 2; }
+          .qd-formats > li:nth-child(4), .qd-formats > li:nth-child(5) { grid-column: span 3; }
+        }
       }
       @media (min-width: 561px) and (max-width: 1000px) {
         #start-screen .qd-formats > li:nth-child(5) { grid-column: 1 / -1; }
@@ -479,9 +496,10 @@
       #qd-loading-badge[hidden] { display: none; }
       /* 【追加 0.463】ページの番号の欄 (PDF・TIFF) */
       #page-input { width: 3.6em; height: calc(28px * var(--tb-scale)); box-sizing: border-box; text-align: center; font: inherit;
-        font-variant-numeric: tabular-nums; background: var(--c-input); color: var(--c-text); border: 1px solid var(--c-line); border-radius: 6px; }
-      #page-input:focus-visible { outline: 2px solid var(--c-accent-line); outline-offset: 1px; }
-      #page-input.is-bad { border-color: #d32f2f; outline-color: #d32f2f; }
+        font-variant-numeric: tabular-nums; background: var(--c-input); color: var(--c-text); border: 1px solid var(--c-line); border-radius: 6px;
+        &:focus-visible { outline: 2px solid var(--c-accent-line); outline-offset: 1px; }
+        &.is-bad { border-color: #d32f2f; outline-color: #d32f2f; }
+      }
       #page-input[hidden], #page-select[hidden] { display: none; }
       @media (pointer: coarse) { #page-input { min-height: 44px; } }
       /* 【追加 0.514】操作のモード (図面・写真 / 文書)。図面モードの文書・表・文字はつかんで動かせる形のカーソルに */
@@ -581,17 +599,19 @@
       #pp-live { position: absolute; inset-inline-start: 0; top: 0; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
       #attr-host, #overlay-layers { --pp-side: 15px; }
       .pv-tools { --pp-side: 8px; }
-      #content-pane [data-pp][data-place^="t"] { top: calc(var(--strip-off, 0px) + var(--pp-off, 15px)); bottom: auto; }
-      #content-pane [data-pp][data-place^="b"] { bottom: var(--pp-off, 15px); top: auto; }
-      #content-pane [data-pp][data-place$="l"] { inset-inline-start: var(--pp-side, 15px); inset-inline-end: auto; translate: none; }
-      #content-pane [data-pp][data-place$="r"] { inset-inline-end: var(--pp-side, 15px); inset-inline-start: auto; translate: none; }
-      #content-pane [data-pp][data-place$="c"] { inset-inline-start: 50%; inset-inline-end: auto; translate: -50% 0; }
-      /* 積んだ分だけ高さの上限を下げ、反対側の端からはみ出さないようにする */
-      /* 【変更 0.928】反対側の端の 15px は、そこにある操作盤などの分 (--pp-opp) に置き換えた */
-      #content-pane > #attr-host[data-place] { max-height: calc(100% - var(--pp-off, 15px) - var(--pp-opp, 15px) - var(--strip-off, 0px)); }
-      #content-pane > #overlay-layers[data-place] { max-height: min(78vh, calc(100% - var(--pp-off, 15px) - var(--pp-opp, 15px) - var(--strip-off, 0px))); }
-      /* 【追加 0.938】積んで残りが無くなっても、見出しと数行は残す (Fable レビュー A1。0.937 までは属性が高さ 2px の線になり、閉じることもできなかった) */
-      #content-pane > #attr-host[data-place], #content-pane > #overlay-layers[data-place] { min-height: min(72px, calc(100% - 30px)); }
+      #content-pane {
+        [data-pp][data-place^="t"] { top: calc(var(--strip-off, 0px) + var(--pp-off, 15px)); bottom: auto; }
+        [data-pp][data-place^="b"] { bottom: var(--pp-off, 15px); top: auto; }
+        [data-pp][data-place$="l"] { inset-inline-start: var(--pp-side, 15px); inset-inline-end: auto; translate: none; }
+        [data-pp][data-place$="r"] { inset-inline-end: var(--pp-side, 15px); inset-inline-start: auto; translate: none; }
+        [data-pp][data-place$="c"] { inset-inline-start: 50%; inset-inline-end: auto; translate: -50% 0; }
+        /* 積んだ分だけ高さの上限を下げ、反対側の端からはみ出さないようにする */
+        /* 【変更 0.928】反対側の端の 15px は、そこにある操作盤などの分 (--pp-opp) に置き換えた */
+        > #attr-host[data-place] { max-height: calc(100% - var(--pp-off, 15px) - var(--pp-opp, 15px) - var(--strip-off, 0px)); }
+        > #overlay-layers[data-place] { max-height: min(78vh, calc(100% - var(--pp-off, 15px) - var(--pp-opp, 15px) - var(--strip-off, 0px))); }
+        /* 【追加 0.938】積んで残りが無くなっても、見出しと数行は残す (Fable レビュー A1。0.937 までは属性が高さ 2px の線になり、閉じることもできなかった) */
+        > #attr-host[data-place], > #overlay-layers[data-place] { min-height: min(72px, calc(100% - 30px)); }
+      }
       @media print { .pp-grip, .pp-veil { display: none !important; } }
 
       /* =====================================================================
@@ -600,24 +620,30 @@
          2 段のとき (dock-stacked) は、1 段目に可変の操作、2 段目に つまみ と ファイル送り
          ===================================================================== */
       #view-dock, #content-pane.controls-narrow #view-dock, #viewer-shelf #view-dock { grid-template-columns: auto minmax(0, 1fr) auto; }
-      #view-dock > #dock-handle { grid-column: 1; grid-row: 1; align-self: center; }
-      #view-dock > #dock-tools { grid-column: 2; grid-row: 1; }
-      #view-dock > #dock-file { grid-column: 3; grid-row: 1; }
+      #view-dock {
+        > #dock-handle { grid-column: 1; grid-row: 1; align-self: center; }
+        > #dock-tools { grid-column: 2; grid-row: 1; }
+        > #dock-file { grid-column: 3; grid-row: 1; }
+      }
       #view-dock.dock-stacked, #content-pane.controls-narrow #view-dock.dock-stacked,
       #viewer-shelf #view-dock.dock-stacked { grid-template-columns: auto minmax(0, 1fr); }
-      #view-dock.dock-stacked > #dock-tools { grid-column: 1 / -1; grid-row: 1; }
-      #view-dock.dock-stacked > #dock-handle { grid-column: 1; grid-row: 2; }
-      #view-dock.dock-stacked > #dock-file { grid-column: 2; grid-row: 2; }
-      #view-dock { --pp-side: 12px; }
+      #view-dock {
+        &.dock-stacked > #dock-tools { grid-column: 1 / -1; grid-row: 1; }
+        &.dock-stacked > #dock-handle { grid-column: 1; grid-row: 2; }
+        &.dock-stacked > #dock-file { grid-column: 2; grid-row: 2; }
+        & { --pp-side: 12px; }
+      }
       #page-bar, #text-tools { --pp-side: 12px; }
       #floating-ref-container { --pp-side: 18px; }
       .pv-info, .pv-hint { --pp-side: 8px; }
       /* 中央寄せは translate で行う (ページ送りの元の transform を外す)。狭い画面の操作盤・ページ送りは横いっぱい (左右 12px) のまま */
-      #content-pane > #page-bar[data-place] { transform: none; }
-      #content-pane.controls-narrow > #view-dock[data-place], #content-pane.controls-narrow > #page-bar.show[data-place] { translate: none; }
-      /* 操作盤を左に置いたときは、ページ送り・文字の帯・参考図のボタンも左端にそろえる */
-      #content-pane > #text-tools[data-place$="l"], #content-pane > #floating-ref-container[data-place$="l"] { justify-content: flex-start; align-items: flex-start; }
-      #content-pane > #text-tools[data-place$="c"], #content-pane > #floating-ref-container[data-place$="c"] { justify-content: center; align-items: center; }
+      #content-pane {
+        > #page-bar[data-place] { transform: none; }
+        &.controls-narrow > #view-dock[data-place], &.controls-narrow > #page-bar.show[data-place] { translate: none; }
+        /* 操作盤を左に置いたときは、ページ送り・文字の帯・参考図のボタンも左端にそろえる */
+        > #text-tools[data-place$="l"], > #floating-ref-container[data-place$="l"] { justify-content: flex-start; align-items: flex-start; }
+        > #text-tools[data-place$="c"], > #floating-ref-container[data-place$="c"] { justify-content: center; align-items: center; }
+      }
 
       /* =====================================================================
          【追加 0.928】操作盤を畳む・属性とレイヤの大きさ・⚙ の「部品の位置」
@@ -630,10 +656,12 @@
       #view-dock.dock-folded > #dock-handle, #view-dock.dock-folded > #dock-file { grid-row: 1; }
       #view-dock.dock-folded, #content-pane.controls-narrow #view-dock.dock-folded { grid-template-columns: auto auto; }
       #view-dock.dock-folded > #dock-file { grid-column: 2; }
-      #content-pane > #view-dock.dock-folded { width: fit-content; max-width: calc(100% - 24px); }
-      #content-pane.controls-narrow > #view-dock.dock-folded[data-place$="l"] { inset-inline-end: auto; }
-      #content-pane.controls-narrow > #view-dock.dock-folded[data-place$="r"] { inset-inline-start: auto; }
-      #content-pane.controls-narrow > #view-dock.dock-folded[data-place$="c"] { inset-inline-start: 50%; inset-inline-end: auto; translate: -50% 0; }
+      #content-pane {
+        > #view-dock.dock-folded { width: fit-content; max-width: calc(100% - 24px); }
+        &.controls-narrow > #view-dock.dock-folded[data-place$="l"] { inset-inline-end: auto; }
+        &.controls-narrow > #view-dock.dock-folded[data-place$="r"] { inset-inline-start: auto; }
+        &.controls-narrow > #view-dock.dock-folded[data-place$="c"] { inset-inline-start: 50%; inset-inline-end: auto; translate: -50% 0; }
+      }
       /* 大きさを変える角 (置き場の反対側の角)。⚙ で内容の外に出した属性では隠す */
       .pp-size { position: absolute; z-index: 80; width: 16px; height: 16px; touch-action: none; opacity: .7;
         background: linear-gradient(135deg, transparent 50%, currentColor 50% 60%, transparent 60% 72%, currentColor 72% 82%, transparent 82%); }
@@ -664,34 +692,39 @@
          背景色が白のとき、白っぽい操作盤・ページ送り・文字の切替 (--c-float) の中で黒かった。背景色の設定 (白・黒・システム) に従う。
          マウスを載せたときの吹き出し (#custom-tooltip) は今までどおり暗い色 */
       #overlay-layers { background: var(--c-float); color: var(--c-text); border: 1px solid var(--c-line); border-radius: 10px; overflow: hidden;
-        box-shadow: 0 4px 16px rgba(0, 0, 0, .35); backdrop-filter: blur(6px); }
-      #overlay-layers .lp-head { background: transparent; color: var(--c-text); border-bottom: 1px solid var(--c-line); }
-      #overlay-layers .lp-head .lp-count, #overlay-layers .lp-num { color: var(--c-sub); }
-      #overlay-layers .lp-actions { border-bottom: 1px solid var(--c-line); }
-      #overlay-layers .lp-actions button { background: var(--c-btn); border-color: var(--c-line); color: var(--c-text); }
-      #overlay-layers .lp-actions button:hover { background: var(--c-btn-hover); border-color: var(--c-accent-line); color: var(--c-text); }
-      #overlay-layers .lp-item:hover { background: var(--c-btn-hover); }
-      #overlay-layers .lp-item.off .lp-name { color: var(--c-sub); }
-      #overlay-layers .lp-swatch { border-color: var(--c-sub); }
+        box-shadow: 0 4px 16px rgba(0, 0, 0, .35); backdrop-filter: blur(6px);
+        .lp-head { background: transparent; color: var(--c-text); border-bottom: 1px solid var(--c-line); }
+        .lp-head .lp-count, .lp-num { color: var(--c-sub); }
+        .lp-actions { border-bottom: 1px solid var(--c-line); }
+        .lp-actions button { background: var(--c-btn); border-color: var(--c-line); color: var(--c-text); }
+        .lp-actions button:hover { background: var(--c-btn-hover); border-color: var(--c-accent-line); color: var(--c-text); }
+        .lp-item:hover { background: var(--c-btn-hover); }
+        .lp-item.off .lp-name { color: var(--c-sub); }
+        .lp-swatch { border-color: var(--c-sub); }
+      }
       /* 【追加 0.943】読み上げだけに伝える文字 (レイヤの色。Q41-02) */
       .lp-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
       #overlay-layers .lp-solo { border-color: var(--c-line); color: var(--c-text); background: var(--c-btn); }
       #overlay-layers .lp-solo:hover { background: var(--c-accent); border-color: var(--c-accent); color: #fff; }
       /* 属性 (0.934): 操作盤と同じ地・角・影 */
       #content-pane > #attr-host { background: var(--c-float); border-radius: 10px; box-shadow: 0 4px 16px rgba(0, 0, 0, .35); backdrop-filter: blur(6px); }
-      #attr-host #overlay-attr { background: transparent; color: var(--c-text); }
-      #attr-host .attr-heading { background: transparent; color: var(--c-text); border-bottom: 1px solid var(--c-line); }
-      #attr-host #attr-close { color: var(--c-text); background: var(--c-btn); border-color: var(--c-line); border-radius: 4px; }
-      #attr-host #attr-close:hover { background: var(--c-btn-hover); border-color: var(--c-accent-line); }
-      #overlay-attr .attr-row { border-bottom-color: var(--c-line); }
-      #overlay-attr .attr-note { color: var(--c-sub); }
-      #overlay-attr .attr-tag { color: var(--c-link); }
-      #overlay-attr .attr-header { border-bottom-color: var(--c-accent-line); }
-      #overlay-attr a { color: var(--c-link); }
-      #overlay-attr .ref-missing-note { background: var(--c-btn-hover); }
-      #overlay-attr .attr-hash-btn, #overlay-attr .attr-hash-cmp { color: var(--c-text); background: var(--c-input); border: 1px solid var(--c-line); border-radius: 4px; }
-      #overlay-attr .attr-hash-btn { background: var(--c-btn); }
-      #overlay-attr .attr-hash-btn:hover { background: var(--c-btn-hover); border-color: var(--c-accent-line); }
+      #attr-host {
+        #overlay-attr { background: transparent; color: var(--c-text); }
+        .attr-heading { background: transparent; color: var(--c-text); border-bottom: 1px solid var(--c-line); }
+        #attr-close { color: var(--c-text); background: var(--c-btn); border-color: var(--c-line); border-radius: 4px; }
+        #attr-close:hover { background: var(--c-btn-hover); border-color: var(--c-accent-line); }
+      }
+      #overlay-attr {
+        .attr-row { border-bottom-color: var(--c-line); }
+        .attr-note { color: var(--c-sub); }
+        .attr-tag { color: var(--c-link); }
+        .attr-header { border-bottom-color: var(--c-accent-line); }
+        a { color: var(--c-link); }
+        .ref-missing-note { background: var(--c-btn-hover); }
+        .attr-hash-btn, .attr-hash-cmp { color: var(--c-text); background: var(--c-input); border: 1px solid var(--c-line); border-radius: 4px; }
+        .attr-hash-btn { background: var(--c-btn); }
+        .attr-hash-btn:hover { background: var(--c-btn-hover); border-color: var(--c-accent-line); }
+      }
       body[data-theme="white"] #overlay-attr .attr-row.attr-warn { color: #bf360c; }   /* 白い地の上で読めるように (#e65100 は 3.8) */
       body:not([data-theme="white"]) #overlay-attr .attr-hash-res.ng { color: #ff8a80; }   /* 暗い地の上で読めるように */
       /* 3D 点群の操作・情報・説明 (0.934): 点群の画面の地 (--view-panel) も背景色の設定に従うので、操作盤と同じ色で読める */
@@ -706,10 +739,12 @@
       .pv-panel button:hover, .pv-results button:hover, .pv-prof-bar button:hover { background: var(--c-btn-hover); border-color: var(--c-accent-line); }
       .pv-panel button[aria-pressed="true"] { background: #2464a5; color: #fff; border-color: var(--c-accent-line); }
       /* 【追加 0.936】レイヤの見出しの「閉じる」。属性の「閉じる」(#attr-close) と同じ見た目 */
-      #overlay-layers .lp-head .lp-close { margin-inline-start: 8px; font: inherit; font-weight: normal; padding: 6px 10px; cursor: pointer; flex: 0 0 auto;
-        color: var(--c-text); background: var(--c-btn); border: 1px solid var(--c-line); border-radius: 4px; }
-      #overlay-layers .lp-head .lp-close:hover { background: var(--c-btn-hover); border-color: var(--c-accent-line); }
-      #overlay-layers .lp-head .lp-close:focus-visible { outline: 2px solid var(--c-focus); outline-offset: 1px; }
+      #overlay-layers {
+        .lp-head .lp-close { margin-inline-start: 8px; font: inherit; font-weight: normal; padding: 6px 10px; cursor: pointer; flex: 0 0 auto;
+          color: var(--c-text); background: var(--c-btn); border: 1px solid var(--c-line); border-radius: 4px; }
+        .lp-head .lp-close:hover { background: var(--c-btn-hover); border-color: var(--c-accent-line); }
+        .lp-head .lp-close:focus-visible { outline: 2px solid var(--c-focus); outline-offset: 1px; }
+      }
       @media (pointer: coarse) { #overlay-layers .lp-head .lp-close { min-height: 36px; } }
       /* 【追加 0.978】キーボードで選んでいる印を、暗い背景でも見えるように太くし、外に縁取りを足す (UIUX改良案 14)。
          0.977 までは 2px の水色の輪だけで、暗い背景の操作盤ではほとんど見えなかった */
@@ -720,28 +755,34 @@
       }
       #view-md a.md-rel { cursor: pointer; }
       /* 【追加 0.979】ヘルプの見出しと、ファイルの種類ごとの説明 (畳める) */
-      #overlay-help .help-h3 { font-size: 14px; margin: 16px 0 6px; padding-bottom: 4px; border-bottom: 1px solid var(--c-line); }
-      #overlay-help details.help-kind { border: 1px solid var(--c-line); border-radius: 6px; margin: 6px 0; padding: 0 10px; }
-      #overlay-help details.help-kind > summary { cursor: pointer; padding: 7px 0; font-weight: bold; }
-      #overlay-help details.help-kind[open] > summary { border-bottom: 1px solid var(--c-line); margin-bottom: 6px; }
-      #overlay-help details.help-kind > p { margin: 6px 0 10px; }
+      #overlay-help {
+        .help-h3 { font-size: 14px; margin: 16px 0 6px; padding-bottom: 4px; border-bottom: 1px solid var(--c-line); }
+        details.help-kind { border: 1px solid var(--c-line); border-radius: 6px; margin: 6px 0; padding: 0 10px; }
+        details.help-kind > summary { cursor: pointer; padding: 7px 0; font-weight: bold; }
+        details.help-kind[open] > summary { border-bottom: 1px solid var(--c-line); margin-bottom: 6px; }
+        details.help-kind > p { margin: 6px 0 10px; }
+      }
       /* 【追加 0.980】広い画面では、属性を内容の右の列に並べる (UIUX改良案 3) */
       #workspace > #attr-host.attr-side { position: static; flex: 0 0 auto; width: clamp(300px, 24vw, 440px); height: auto; max-height: none; min-height: 0;
         border-width: 0 0 0 1px; border-radius: 0; box-shadow: none; backdrop-filter: none; background: var(--c-chrome); translate: none; }
       #workspace > #attr-host.attr-side .pp-grip, #workspace > #attr-host.attr-side .pp-size { display: none; }
-      #attr-host #attr-side { font: inherit; font-size: 12.5px; color: var(--c-text); background: var(--c-btn); border: 1px solid var(--c-line); border-radius: 4px; padding: 5px 8px; cursor: pointer; }
-      #attr-host #attr-side:hover { background: var(--c-btn-hover); border-color: var(--c-accent-line); }
-      #attr-host #attr-side[hidden] { display: none; }
+      #attr-host {
+        #attr-side { font: inherit; font-size: 12.5px; color: var(--c-text); background: var(--c-btn); border: 1px solid var(--c-line); border-radius: 4px; padding: 5px 8px; cursor: pointer; }
+        #attr-side:hover { background: var(--c-btn-hover); border-color: var(--c-accent-line); }
+        #attr-side[hidden] { display: none; }
+      }
       /* 【追加 0.983】スマホの幅の操作盤 (UIUX改良案 13): 「位置と ◀ ▶」と「…」の 1 段。「…」で他の操作を上に開く */
       #dock-tools-btn { display: none; }
       #view-dock.dock-phone #dock-tools-btn { display: inline-flex; }
       #view-dock.dock-phone:not(.dock-tools-open) > #dock-tools { display: none; }
       @media (max-width: 560px) { .gallery-name { font-size: 12px; line-height: 1.3; } }
-      #view-dock.dock-phone #dock-file { grid-template-columns: auto minmax(0, 1fr) auto auto; }
-      #view-dock.dock-phone:not(.dock-tools-open) > #dock-handle, #view-dock.dock-phone:not(.dock-tools-open) > #dock-file { grid-row: 1; }
+      #view-dock {
+        &.dock-phone #dock-file { grid-template-columns: auto minmax(0, 1fr) auto auto; }
+        &.dock-phone:not(.dock-tools-open) > #dock-handle, &.dock-phone:not(.dock-tools-open) > #dock-file { grid-row: 1; }
 
-      /* 【追加 0.1048】狭いときは操作盤の道具の文字を隠して 1 段に収める (#18。押す所の名前は title と aria-label に残る) */
-      #view-dock.dock-lean #dock-tools .tb-cap { display: none; }
+        /* 【追加 0.1048】狭いときは操作盤の道具の文字を隠して 1 段に収める (#18。押す所の名前は title と aria-label に残る) */
+        &.dock-lean #dock-tools .tb-cap { display: none; }
+      }
 
       /* 【追加 0.1118】暗号化した ZIP の合言葉を聞く画面 (delivery/zip-password) */
       .qd-pw-dialog { border: 1px solid var(--c-line, #ccc); border-radius: 8px; padding: 16px 20px; max-width: 440px; background: var(--c-float, #fff); color: var(--c-text, #222); }

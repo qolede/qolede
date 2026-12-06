@@ -1,11 +1,12 @@
 // @vitest-environment happy-dom
 // 【追加 0.927】操作盤も 6 か所に置ける。ページ送り・文字の帯・参考図のボタン・3D の情報は、それに付いて動く
+import { flattenCss } from './css-flat';
 import { beforeEach, describe, expect, test } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { PanelPlace, stackOffsets } from '../../src/app/shell/panel-place';
 
-const read = (p: string) => readFileSync(resolve(__dirname, '../..', p), 'utf8');
+const read = (p: string) => flattenCss(readFileSync(resolve(__dirname, '../..', p), 'utf8'));   // 【変更 0.1250】入れ子をほどいて見る
 const $ = (id: string) => document.getElementById(id) as HTMLElement;
 
 beforeEach(() => {
