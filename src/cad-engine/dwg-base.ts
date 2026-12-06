@@ -76,6 +76,7 @@ export class BaseDwgParser {
   declare _layerNameCache: any;
   declare _lineTypeNameCache: any;
   declare _blockHeaderNameCache: any;
+  declare _textStyleCache: Map<bigint, { name: string; vertical: boolean }> | undefined;
   declare ver: number;   // 【追加 0.580】版の番号の下 2 桁 (AC1012 = 12、AC1014 = 14、AC1015 = 15、AC1018 = 18、AC1021 = 21、AC1024 = 24、AC1027 = 27、AC1032 = 32)
   declare classMap: Map<number, number> | undefined;
   declare xclipHandles: bigint[];   // 【追加 0.1185】ブロックの切り抜き (SPATIAL_FILTER) のハンドル
@@ -476,6 +477,32 @@ export class BaseDwgParser {
     return result;
   }
   // -------------------------------------------------------------------------------------------------
+  // 【追加 0.1213】文字スタイル (STYLE、型 53) の名前と縦書きの印。DXF は 0.971 から 70 の 4 で縦書きにしている。
+  // 並びは LibreDWG の dwg.spec (GPLv3+、Copyright (C) Free Software Foundation, Inc.) の STYLE と COMMON_TABLE_FLAGS:
+  // 名前、R2004 までは 64 の印 B・外部参照の番号 BS・外部参照に依る B (R2007 からは BS だけ)、そのあと 形 B・縦書き B
+  resolveTextStyle(handle: bigint) {
+    const none = { name: "", vertical: false };
+    if (!handle || !this.objectMap.has(handle)) return none;
+    this._textStyleCache = this._textStyleCache || new Map();
+    const hit = this._textStyleCache.get(handle);
+    if (hit) return hit;
+    let result = none;
+    try {
+      const info = this.getObjectReaderAndType(this.objectMap.get(handle));
+      if (info.type === 53) {
+        const r = info.reader;
+        this._objHead(info);
+        const name = this.readNameString(r, info.stringReader);
+        if (this.ver <= 18) { r.readBit(); r.readBS(); r.readBit(); } else r.readBS();
+        r.readBit();   // 形 (シェイプ) の印
+        const vertical = !!r.readBit();
+        result = { name: name || "", vertical };
+      }
+    } catch (e) { ParseWarn.skip("BaseDwgParser.resolveTextStyle", e); }
+    this._textStyleCache.set(handle, result);
+    return result;
+  }
+  // -------------------------------------------------------------------------------------------------
   // 【機能追加】ハンドルからブロックヘッダー(BLOCK_HEADER)の名前を解決する
   // (mathacad readBlockHeaderName() 相当)。CadInsert/CadDimensionのブロック名解決に必須。
   // 以前はこのロジックが無く、CadInsertのブロック名が常に空文字列だったため、
@@ -793,6 +820,15 @@ export class BaseDwgParser {
       const clipH = DwgHelpers.resolveHandle(hr.readHandle(), selfH);
       if (((pend.vpStatus || 0) & 0x10000) && clipH) vp.clipHandle = clipH.toString(16).toUpperCase();
       return finish(vp);
+    }
+    if ((o.type === 1 || o.type === 2 || o.type === 3) && ent0 instanceof CadText) {
+      // 【追加 0.1213】文字・属性の文字スタイル (ハンドルの先頭)。縦書きのスタイルなら縦に組む (DXF は 0.971 から)
+      try {
+        const st = this.resolveTextStyle(DwgHelpers.resolveHandle(hr.readHandle(), selfH));
+        if (st.name) ent0.style = st.name;
+        if (st.vertical) ent0.isVert = true;
+      } catch (e) { ParseWarn.skip("BaseDwgParser.textStyle", e); }
+      return finish(ent0);
     }
     if (pend && (pend.kind === 'insert' || pend.kind === 'minsert')) {
       const ins = ent0 as CadInsert;
