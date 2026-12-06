@@ -1,7 +1,7 @@
 // 【追加 0.971】注釈の図形 (幾何公差 TOLERANCE・マルチ引出線 MULTILEADER・引出線の矢印) を、読んだ値から描ける図形に組み立てる。
 // DXF (dxf.ts) と DWG (06-dwg-*.ts) で同じ見え方にするため、読み取りとは分けてここに置く。
 //   仕様: AutoCAD DXF Reference (2012・2018) の TOLERANCE・MLEADER (Common / Context Data / Leader Node / Leader Line)・LEADER
-import { CadColor, CadInsert, CadLine, CadMtext, CadPolyline, CadSolid, CadSpline, CadText, EntityProperties, Point2D } from './model';
+import { CadColor, CadHatch, CadInsert, CadLine, CadMtext, CadPolyline, CadSolid, CadSpline, CadText, CadWipeout, EntityProperties, Point2D } from './model';
 import type { CadEntity } from './model';
 import { SplineEvaluator } from './transform';
 
@@ -158,4 +158,35 @@ export function buildOleFrame(a: Point2D, b: Point2D, name: string, p: EntityPro
   const V = CadPolyline.Vertex, h = Math.abs(a.y - b.y) * 0.06;
   return [new CadPolyline([new V(a, 0), new V(new Point2D(b.x, a.y), 0), new V(b, 0), new V(new Point2D(a.x, b.y), 0)], true, p),
     new CadText(new Point2D(Math.min(a.x, b.x) + h * 0.5, Math.max(a.y, b.y) - h * 1.5), h, "[OLE] " + (name || "OLE").replace(/[\x00-\x1f]/g, ""), 0, 1, "", 0, 0, null, p)];
+}
+
+/** 【追加 0.1222】MTEXT の背景 (DXF の 90・45・63・421、DWG の背景の印・倍率・色)。0.971 の DXF の塗りを DWG と分け合う形にした。
+ * 印: 1 = 背景の色で塗る、2 = 図面の背景の色 (3 = 1 と 2。ezdxf の canvas・AutoCAD の「図面の背景色を使用」)、16 = 文字の枠 (R2018)。
+ * 2 が立っていれば背景の色で隠す (CadWipeout)、1 だけなら fill の色で塗る (fill が無ければ 7)。0.1221 までは DXF の 3 を色 7 で塗った。
+ * 16 は枠を文字の色で引く (0.1221 までは引かなかった)。文字の範囲は、幅は 41 (無ければ字数から見積もる)、高さは行の数 × 行送り
+ * (文字の高さの 5/3) で見積もる。塗りの枠は scale (既定 1.5) 倍に広げ、文字の枠は倍率 1 (仕様書の MTEXT の 45「1.5 = default」)。
+ * 背景が無ければ null */
+export function mtextBackground(mt: CadMtext, flags: number, scale: number, fill: CadColor | null, p: EntityProperties): CadEntity[] | null {
+  if (!(flags & 19) || !(mt.h > 0)) return null;
+  const lines = mt.plainText().split('\n');
+  const h = mt.h, W = mt.refW > 0 ? mt.refW : Math.max(...lines.map(l => Array.from(l).length)) * h * 0.8;
+  const H = h + (lines.length - 1) * h * 5 / 3 * (mt.spacing || 1);
+  const ap = mt.ap >= 1 && mt.ap <= 9 ? mt.ap : 1, col = (ap - 1) % 3, row = Math.floor((ap - 1) / 3);
+  const a = (mt.rot || 0) * Math.PI / 180, c = Math.cos(a), s = Math.sin(a), o = mt.pos;
+  const box = (mg: number) => {
+    const x0 = -col * W / 2 - mg, x1 = x0 + W + 2 * mg, y1 = row * H / 2 + mg, y0 = y1 - H - 2 * mg;
+    return [[x0, y0], [x1, y0], [x1, y1], [x0, y1]].map(([u, v]) => new Point2D(o.x + u * c - v * s, o.y + u * s + v * c));
+  };
+  const out: CadEntity[] = [];
+  if (flags & 3) {
+    const mg = Math.max(0, (scale > 0 ? scale : 1.5) - 1) * h, b = box(mg);
+    if (flags & 2) out.push(new CadWipeout(b, false, p));
+    else out.push(new CadHatch([b], CadHatch.HatchType.SOLID, 'SOLID', 0, 1, EntityProperties.of(p.handle, p.layerName, fill || CadColor.byIndex(7), '', p.lineWeightMm)));
+  }
+  out.push(mt);
+  if (flags & 16) {
+    const V = CadPolyline.Vertex;
+    out.push(new CadPolyline(box(0).map(q => new V(q, 0)), true, p));
+  }
+  return out;
 }
