@@ -8,7 +8,8 @@ import { STEP_AUTO_BYTES, STEP_FILE_BYTES, IFC_TREE_PAGE } from '../../../common
 import type { StepGeom, StepNode } from '../../../occt/convert';
 import type { IfcRow } from '../ifc/ifc-read';
 import { IfcGl } from '../ifc/ifc-gl';
-import { isIfcSchema, isSxfSchema, readStepGeometry, readStepHeadOf, StepFormat, STEP_FORMAT_NAME, StepHead, StepReadError } from './step-read';
+import { isIfcSchema, isMeshFormat, isSxfSchema, readMeshGeometry, readStepGeometry, readStepHeadOf, StepFormat, STEP_FORMAT_NAME, StepHead, StepReadError } from './step-read';
+import type { MeshExtras } from './step-read';
 import { GlNote } from '../../shell/gl-note';   // 【追加 0.1017】WebGL2 が使えない・止まったときの知らせ
 
 const el = (tag: string, cls?: string, text?: string) => {
@@ -25,6 +26,23 @@ const mm = (v: number) => StepView.format === 'brep' ? v.toLocaleString(undefine
 
 interface Row { node: StepNode; parent: number; path: string; kids?: number[] }
 
+// 【追加 0.1155】3D メッシュの見出しの名前 (src/mesh の info の名前 → 概要の欄の名前)。ここに無い名前は出さない
+const MESH_INFO: [string, string][] = [
+  ['format', '形式'], ['variant', '書き方'], ['version', '版'], ['generator', '作成ソフト'], ['application', '作成ソフト'], ['creator', '作成元'],
+  ['copyright', '著作権'], ['header', '見出し'], ['comment', '注釈'], ['units', '元の単位'], ['unitAssumption', '単位の見立て'], ['upAxis', '上の向き'],
+  ['materials', '材質の数'], ['mtllib', '材質ファイル (mtllib)'], ['objects', 'オブジェクトの数'], ['models', 'モデルの数'], ['meshes', 'メッシュの数'],
+];
+function meshValue(k: string, v: string | number): string {
+  if (typeof v === 'number') return v.toLocaleString();
+  if (k === 'variant') return v === 'ascii' ? '文字 (ASCII)' : v === 'binary' ? '2 進' : v;
+  if (k === 'upAxis') {
+    const a = /^([+-]?)([XYZ])/.exec(v);
+    if (!a) return v;
+    return a[1] + a[2] + ' 軸' + (/convert/.test(v) ? ' (Z 軸が上になるよう回して表示)' : /assum/.test(v) ? ' (見立て。ファイルに向きの情報が無い)' : '');
+  }
+  return v;
+}
+
 export const StepView = {
   host: null as HTMLElement | null,
   wrap: null as HTMLElement | null,
@@ -36,14 +54,17 @@ export const StepView = {
   head: null as StepHead | null,
   file: null as Blob | null,
   format: 'step' as StepFormat,
+  extras: null as (() => Promise<MeshExtras | null>) | null,   // 【追加 0.1155】3D メッシュの関係ファイル (OBJ の .mtl・glTF の .bin) を同じフォルダから読む口
+  meshInfo: null as Record<string, string | number> | null,   // 【追加 0.1155】3D メッシュの読み取りの見出し (形式・作成ソフト・単位など)
   nodes: [] as Row[],                       // 木の行の番号 → 部品
   top: [] as number[],                      // 一番上の行
   rows: new Map<number, HTMLElement>(),
   sel: null as number | null,
   fontSize: 13,
   seq: 0,
-  async show(host: HTMLElement, file: Blob, format: StepFormat, alive: () => boolean, note: (m: string[]) => void) {
+  async show(host: HTMLElement, file: Blob, format: StepFormat, alive: () => boolean, note: (m: string[]) => void, extras?: () => Promise<MeshExtras | null>) {
     StepView.dispose();
+    StepView.extras = extras || null;
     const seq = StepView.seq;
     const ok = () => alive() && seq === StepView.seq;
     host.textContent = '';
@@ -128,8 +149,16 @@ export const StepView = {
     }, 1000);
     StepView.say(what + ' を読んでいます…');
     let geom: StepGeom | null = null;
+    const mesh = isMeshFormat(StepView.format);
+    const meshNotes: string[] = [];
     try {
-      geom = await readStepGeometry(file, StepView.format, ok);
+      if (mesh) {   // 【追加 0.1155】3D メッシュは src/mesh で読む (OBJ の材質・glTF の外部の .bin は同じフォルダから)
+        let ex: MeshExtras | null = null;
+        try { ex = StepView.extras ? await StepView.extras() : null; } catch (e) { console.warn('関係ファイルの読み取り:', e); }
+        if (!ok()) { clearInterval(tick); return; }
+        const r = await readMeshGeometry(file, ok, ex);
+        if (r) { geom = r.geom; meshNotes.push(...r.notes); StepView.meshInfo = r.info; }
+      } else geom = await readStepGeometry(file, StepView.format, ok);
     } catch (e) {
       clearInterval(tick);
       if (!ok()) return;
@@ -155,6 +184,7 @@ export const StepView = {
     if (!geom.tris) notes.push(what + ' の中に面にできる形がありませんでした (線や点だけのファイル、または対応していない作り)');
     if (geom.rest) notes.push('三角形が多いため、' + geom.rest.toLocaleString() + ' 部品は読んでいません');
     if (StepView.format === 'brep') notes.push('BREP は単位を持たないため、ファイルの数値のまま描いています');
+    notes.push(...meshNotes);
     if (notes.length) note(notes);
   },
   // ---- 木 ----
@@ -368,6 +398,8 @@ export const StepView = {
       add('説明', head.desc[0]);
     }
     if (file) add('大きさ', file.size.toLocaleString() + ' バイト');
+    const mi = StepView.meshInfo;
+    if (mi) for (const [k, label] of MESH_INFO) { const v = mi[k]; if (v !== undefined && v !== '') add(label, meshValue(k, v)); }
     if (g) {
       add('部品の数', g.parts.filter(p => p.tris).length.toLocaleString());
       add('三角形の数', g.tris.toLocaleString());
@@ -376,7 +408,9 @@ export const StepView = {
       add('単位', StepView.format === 'brep' ? 'ファイルの数値のまま (BREP は単位を持たない)' : 'mm にそろえて表示');
     }
     side.appendChild(StepView.table(rows));
-    side.appendChild(el('div', 'ifc-none', '形は occt-import-js (Open CASCADE Technology) で三角形にしています。曲面は細かな三角形で近似しています。'));
+    side.appendChild(el('div', 'ifc-none', isMeshFormat(StepView.format)
+      ? '形は ezpzfile-cad (MIT) の読み取りを写したもので三角形にしています。テクスチャ (画像の貼り付け) は描かず、材質の色で塗っています。'
+      : '形は occt-import-js (Open CASCADE Technology) で三角形にしています。曲面は細かな三角形で近似しています。'));
   },
   table(rows: IfcRow[]) {
     const t = el('table', 'ifc-t');
@@ -406,6 +440,6 @@ export const StepView = {
     if (StepView.gl) { StepView.gl.dispose(); StepView.gl = null; }
     if (StepView.host) StepView.host.classList.remove('md-map');
     StepView.host = null; StepView.wrap = null; StepView.tree = null; StepView.side = null; StepView.info = null;
-    StepView.geom = null; StepView.head = null; StepView.file = null; StepView.nodes = []; StepView.top = []; StepView.rows = new Map(); StepView.sel = null;
+    StepView.geom = null; StepView.head = null; StepView.file = null; StepView.meshInfo = null; StepView.extras = null; StepView.nodes = []; StepView.top = []; StepView.rows = new Map(); StepView.sel = null;
   }
 };

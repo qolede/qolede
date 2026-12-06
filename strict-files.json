@@ -124,6 +124,17 @@
     "src/common/num-text.ts",
     "src/app/formats/points/point-read.ts",
     "src/app/formats/points/point-view.ts",
-    "src/app/formats/points/point-map.ts"
+    "src/app/formats/points/point-map.ts",
+    "src/mesh/types.ts",
+    "src/mesh/common.ts",
+    "src/mesh/gltf.ts",
+    "src/mesh/obj.ts",
+    "src/mesh/stl.ts",
+    "src/mesh/tds.ts",
+    "src/mesh/fbx.ts",
+    "src/mesh/index.ts",
+    "src/mesh/convert.ts",
+    "src/mesh/worker.ts",
+    "src/app/formats/step/mesh-side.ts"
   ]
 }
