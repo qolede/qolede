@@ -64,3 +64,45 @@ describe('0.1212 ヘッダーを LTSCALE より後ろまで読む', () => {
     } finally { spy.mockRestore(); }
   }, 60000);
 });
+
+describe('0.1213 文字スタイル (STYLE) の名前と縦書き', () => {
+  // 文字 (TEXT・ATTRIB) から作った文字だけ。表のセルなどから組み立てた文字はスタイルを持たない
+  const texts = (d: any) => [...d._entities, ...Object.values(d._blocks || {}).flatMap((b: any) => b.entities())]
+    .filter((e: any) => e.constructor.name === 'CadText' && e.style);
+  for (const stem of ['example_r14', 'example_2000', 'example_2004', 'example_2007', 'example_2010', 'example_2013', 'example_2018']) {
+    test.skipIf(!has(stem))(stem + ': 文字に文字スタイルの名前が付く (縦書きではない)', async () => {
+      const a: any = await DwgReader.parse(rd(path.join(DIR, stem + '.dwg')), stem);
+      const ts = texts(a);
+      expect(ts.length).toBeGreaterThan(0);
+      expect(ts.every((t: any) => String(t.style).toUpperCase() === 'STANDARD' && !t.isVert)).toBe(true);
+    }, 60000);
+  }
+  test.skipIf(!DIR || !fs.existsSync(path.join(DIR, '2013/gh44-error.dwg')))('2013/gh44-error: 名前の違う文字スタイルを引ける', async () => {
+    const a: any = await DwgReader.parse(rd(path.join(DIR, '2013/gh44-error.dwg')), 'x');
+    const names = new Set<string>(texts(a).map((e: any) => String(e.style).toUpperCase()));
+    expect([...names]).toEqual(expect.arrayContaining(['CALIBRI 2MM', 'CALIBRI 7MM']));
+  }, 60000);
+  test('形の印 (1 つ目) と縦書きの印 (2 つ目) の順', async () => {
+    // LibreDWG の dwg.spec の注 (「ODA の文書は誤り」) どおり、形の印が先。見本 (R14〜R2018 の Leader) の ltypeshp.shx のスタイルで確かめた
+    const { BaseDwgParser } = await import('../../src/cad-engine/dwg-base');
+    const bits = [false, true];
+    const fake: any = {
+      objectMap: new Map([[1n, 0]]), ver: 15,
+      getObjectReaderAndType: () => ({ type: 53, stringReader: null, reader: { readBit: () => bits.shift() ?? false, readBS: () => 0, readText: () => 'TATE' } }),
+      _objHead: () => ({}), readNameString: (r: any) => r.readText(),
+    };
+    // 名前の後ろの 64 の印 B・番号 BS・外部参照 B を読み飛ばしてから 形・縦書き
+    bits.unshift(false, false);
+    expect(BaseDwgParser.prototype.resolveTextStyle.call(fake, 1n)).toEqual({ name: 'TATE', vertical: true });
+  });
+  test.skipIf(!has('example_2000'))('縦書きの文字スタイルの文字は縦に組む', async () => {
+    const { BaseDwgParser } = await import('../../src/cad-engine/dwg-base');
+    const spy = vi.spyOn(BaseDwgParser.prototype, 'resolveTextStyle').mockReturnValue({ name: 'TATE', vertical: true });
+    try {
+      const a: any = await DwgReader.parse(rd(path.join(DIR, 'example_2000.dwg')), 'x');
+      const ts = texts(a);
+      expect(ts.length).toBeGreaterThan(0);
+      expect(ts.every((t: any) => t.isVert && t.style === 'TATE')).toBe(true);
+    } finally { spy.mockRestore(); }
+  }, 60000);
+});
