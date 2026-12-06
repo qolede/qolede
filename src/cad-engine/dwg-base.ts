@@ -1,5 +1,7 @@
 // 【追加 0.379】06-dwg.ts から分けた (中身は 0.378 のまま)。
 import { GeoDataReader } from './geodata';   // 【追加 0.1183】
+import { SortEnts } from './sortents';   // 【追加 0.1184】
+import type { SortTable } from './sortents';
 import type { CadGeoData } from './model';
 import { FormatError } from '../common/errors';   // 【追加 0.995】
 import { expandWidePolyline, hasWidth } from './wide-polyline';
@@ -73,6 +75,7 @@ export class BaseDwgParser {
   declare _blockHeaderNameCache: any;
   declare ver: number;   // 【追加 0.580】版の番号の下 2 桁 (AC1012 = 12、AC1014 = 14、AC1015 = 15、AC1018 = 18、AC1021 = 21、AC1024 = 24、AC1027 = 27、AC1032 = 32)
   declare classMap: Map<number, number> | undefined;
+  declare sortHandles: bigint[];   // 【追加 0.1184】描く順の表 (SORTENTSTABLE) のハンドル
   declare geoHandle: bigint | undefined;   // 【追加 0.1183】地理的位置 (GEODATA) のハンドル
   declare classNames: Map<number, string> | undefined;   // 【追加 0.647】クラス番号 → DXF 名   // 【追加 0.580】クラス番号 → 内部の番号
   _attribDepth = 0;   // 【追加 0.760】属性 (ATTRIB) を読んでいる最中の入れ子の深さ
@@ -1021,8 +1024,36 @@ export class BaseDwgParser {
   // -------------------------------------------------------------------------------------------------
   // 【追加 0.580】オブジェクトの型を 1 回だけ見て、後で要るハンドルを控える。
   // 0.579 は制御オブジェクトを探す走査と LAYOUT を探す走査で、オブジェクトの全件を 2 回開いていた
+  /** 【追加 0.1184】描く順の表 (SORTENTSTABLE) を読み、モデル空間・用紙空間・ブロックの図形を並べ替える。並べ替えたら true */
+  applySortents(modelEnts: CadEntity[], blocks: Record<string, { entities(): CadEntity[] }>): boolean {
+    let changed = false;
+    for (const h of this.sortHandles || []) {
+      try {
+        const info = this.getObjectReaderAndType(this.objectMap.get(h));
+        const { numReactors, xDicMissing } = this._objHead(info);
+        const r = info.reader;
+        const n = r.readBL();
+        if (!(n > 0) || n > DWG_ITEM_COUNT) continue;
+        const sorts: bigint[] = [];
+        for (let i = 0; i < n; i++) sorts.push(r.readHandle().offset);   // 並べ替えのハンドル (本体にある)
+        const hr = this.handleSectionReader(info);
+        hr.readHandle();   // 持ち主 (辞書)
+        for (let i = 0; i < numReactors; i++) hr.readHandle();
+        if (!xDicMissing) hr.readHandle();
+        const owner = DwgHelpers.resolveHandle(hr.readHandle(), h);
+        const t: SortTable = { owner: owner.toString(16).toUpperCase(), sort: new Map() };
+        for (let i = 0; i < n; i++) t.sort.set(DwgHelpers.resolveHandle(hr.readHandle(), h).toString(16).toUpperCase(), sorts[i]);
+        const name = this.readBlockHeaderName(owner) || '';
+        const list = /^\*model_space$/i.test(name) ? modelEnts
+          : (/^\*paper_space/i.test(name) ? blocks[((this as any).psBlockKeyByHandle as Map<bigint, string> | undefined)?.get(owner) || ''] : blocks[name])?.entities();
+        if (list && SortEnts.apply(list, t)) changed = true;
+      } catch (e) { ParseWarn.skip('BaseDwgParser.sortents', e); }
+    }
+    return changed;
+  }
   /** 【追加 0.1183】地理的位置 (GEODATA) を読んで図面に付ける。無い・読めなければ付けない */
-  attachGeoData<T extends { _geo?: CadGeoData }>(doc: T): T {
+  attachGeoData<T extends { _geo?: CadGeoData; _drawOrder?: boolean }>(doc: T, drawOrder = false): T {
+    if (drawOrder) doc._drawOrder = true;   // 【追加 0.1184】
     const h = this.geoHandle;
     if (!h || !this.objectMap.has(h)) return doc;
     try {
@@ -1040,6 +1071,7 @@ export class BaseDwgParser {
     if (!this.objectsData) throw new FormatError('DWG のオブジェクトの区画 (AcDb:AcDbObjects) が見つかりません');
     this.ltypeHandles = [];
     this.layoutHandles = [];
+    this.sortHandles = [];
     for (const [h, off] of this.objectMap.entries()) {
       if (off < 0 || off >= this.objectsData.length) continue;
       let t;
@@ -1049,6 +1081,7 @@ export class BaseDwgParser {
       else if (t === 57) this.ltypeHandles.push(h);
       else if (t === 82) this.layoutHandles.push(h);
       else if (t >= 500 && !this.geoHandle && this.classNames && this.classNames.get(t) === 'GEODATA') this.geoHandle = h;   // 【追加 0.1183】
+      else if (t >= 500 && this.classNames && this.classNames.get(t) === 'SORTENTSTABLE') this.sortHandles.push(h);   // 【追加 0.1184】
     }
   }
   // -------------------------------------------------------------------------------------------------
