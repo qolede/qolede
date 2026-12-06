@@ -80,10 +80,10 @@ describe('R4 DWG 2010 以降も、システムの節の種類を確かめる (20
     return b;
   };
   test('2004: 種類が違えば形式の誤り', () => {
-    expect(() => (new Dwg2004Parser(buf()) as any).readSystemSection(0x100, 0x41630E3B)).toThrow(/section type/);
+    expect(() => (new Dwg2004Parser(buf()) as any).readSystemSection(0x100, 0x41630E3B)).toThrow(/区画の種類/);   // 【変更 0.1301】文言を日本語に
   });
   test('2010: 種類が違えば形式の誤り (0.1011 までは確かめずに展開した)', () => {
-    expect(() => (new Dwg2010Parser(buf()) as any).readSystemSection(0x100, 0x41630E3B)).toThrow(/section type/);
+    expect(() => (new Dwg2010Parser(buf()) as any).readSystemSection(0x100, 0x41630E3B)).toThrow(/区画の種類/);   // 【変更 0.1301】文言を日本語に
   });
 });
 

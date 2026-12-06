@@ -55,12 +55,12 @@ describe('Worker をまたぐ所 (0.567)', () => {
     expect(TiffDecoder.listPages(new Uint8Array([0x49, 0x49, 43, 0, 8, 0, 0, 0]).buffer)).toEqual([]);
     expect(UserError).toBeTruthy();
   });
-  test('CAD の英語の文言もそのまま', async () => {
+  test('CAD の文言もそのまま (【変更 0.1301】日本語にした)', async () => {
     const e = await Promise.resolve().then(() => JwwReader.parse(new TextEncoder().encode('NotJww..xxxxxxxxxxxx').buffer, 'a.jww')).catch(x => x);
     expect(e.message).toBeTruthy();
     const d = await Promise.resolve().then(() => DwgReader.parse(new ArrayBuffer(2), 'a.dwg')).catch(x => x);
     expect(d).toBeInstanceOf(FormatError);
-    expect(d.message).toBe('Invalid DWG file: too small.');
+    expect(d.message).toBe('DWG ファイルとしては小さすぎます (6 バイト未満)');
   });
   test('当てた後も、文言で比べている所は無い', () => {
     const files = ['sxf-p21', 'dwg', 'dwg-2004', 'dwg-2007', 'dwg-2010', 'dwg-bits', 'sxf-zip', 'jww'].map(n => 'src/cad-engine/' + n + '.ts');

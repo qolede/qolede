@@ -267,11 +267,16 @@ const GPS_EPOCH_MS = Date.UTC(1980, 0, 6);
 const GPS_LEAPS: ReadonlyArray<readonly [number, number]> = [
   [18, Date.UTC(2017, 0, 1, 0, 0, 18)], [17, Date.UTC(2015, 6, 1, 0, 0, 17)], [16, Date.UTC(2012, 6, 1, 0, 0, 16)],
   [15, Date.UTC(2009, 0, 1, 0, 0, 15)], [14, Date.UTC(2006, 0, 1, 0, 0, 14)], [13, Date.UTC(1999, 0, 1, 0, 0, 13)],
+  // 【追加 0.1301】1999 年より前も (0.1282 までは 1998 年以前をすべて 12 秒とし、1997 年 7 月より前の時刻が 1〜12 秒ずれた)。IERS の閏秒の表
+  [12, Date.UTC(1997, 6, 1, 0, 0, 12)], [11, Date.UTC(1996, 0, 1, 0, 0, 11)], [10, Date.UTC(1994, 6, 1, 0, 0, 10)],
+  [9, Date.UTC(1993, 6, 1, 0, 0, 9)], [8, Date.UTC(1992, 6, 1, 0, 0, 8)], [7, Date.UTC(1991, 0, 1, 0, 0, 7)],
+  [6, Date.UTC(1990, 0, 1, 0, 0, 6)], [5, Date.UTC(1988, 0, 1, 0, 0, 5)], [4, Date.UTC(1985, 6, 1, 0, 0, 4)],
+  [3, Date.UTC(1983, 6, 1, 0, 0, 3)], [2, Date.UTC(1982, 6, 1, 0, 0, 2)], [1, Date.UTC(1981, 6, 1, 0, 0, 1)],
 ];
 /** GPS 時刻 (1980-01-06 からのミリ秒を UTC の暦に当てたもの) から UTC へ引く閏秒 */
 export function gpsLeapSeconds(gpsMs: number): number {
   for (const [s, from] of GPS_LEAPS) if (gpsMs >= from) return s;
-  return 12;
+  return 0;   // 1980-01-06 (GPS 時刻の始まり) から 1981 年 6 月までは UTC と同じ
 }
 export function lasNotes(head: ArrayBuffer): string[] {
   const out: string[] = [];

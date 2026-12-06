@@ -282,7 +282,7 @@ export class Dwg2007Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
       cOff += Number(s);
     }
     const secMapPage = this.pagesMap.get(Number(secMapId));
-    if (!secMapPage) throw new FormatError("Section map page not found");   // 【追加 0.944】Q42-03
+    if (!secMapPage) throw new FormatError("DWG の区画の表のページが見つかりません");   // 【追加 0.944】Q42-03
     const secMapData = this.readSystemPage(secMapC, secMapU, secMapCorr, secMapPage.off);
     const sb = new DataView(secMapData.buffer, secMapData.byteOffset, secMapData.byteLength);
     let p = 0;

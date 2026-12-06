@@ -1,3 +1,4 @@
+import { FormatError } from '../common/errors';   // 【追加 0.1301】途中で切れた記録の知らせ
 import { SHEET_COLS, SHEET_LINKS } from '../common/limits';   // 【変更 0.516】上限は台帳から
 import { OfficeError, XL_INDEXED, mixHex, safeUrl, toHex } from './prelude';
 import { NumFmt } from './numfmt';
@@ -56,7 +57,7 @@ export class SegReader {
     while (this.si < this.segs.length && this.p >= this.segs[this.si].length) { this.si++; this.p = 0; }
     return this.segs[this.si];
   }
-  u8() { const s = this._next(); if (!s) throw new Error('eof'); return s[this.p++]; }
+  u8() { const s = this._next(); if (!s) throw new FormatError('Excel の記録がファイルの終わりを越えています (途中で切れています)'); return s[this.p++]; }
   u16() { return this.u8() | (this.u8() << 8); }
   u32() { return (this.u16() | (this.u16() << 16)) >>> 0; }
   skip(n: number) {

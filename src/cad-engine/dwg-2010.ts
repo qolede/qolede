@@ -86,7 +86,7 @@ export class Dwg2010Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg201
     this.sectionPages = DwgHelpers.readPageMap(mapData, this.data.length);   // 【変更 0.1149】R2004・R2010 で共通に
     const secMapPage = this.sectionPages.find(p => p.id === Number(secMapId));
     // 【追加 0.944】壊れたファイルで区画の表のページが見つからないときは、形式の誤りとして知らせる (Q42-03。0.943 までは TypeError)
-    if (!secMapPage) throw new FormatError("Section map page not found");
+    if (!secMapPage) throw new FormatError("DWG の区画の表のページが見つかりません");   // 【変更 0.1301】0.1282 までは英語
     const secMapData = this.readSystemSection(secMapPage.addr, 0x4163003B);
     // 【変更 0.970】区画の組み立ては R2004 と共通 (DwgHelpers.readR2004DataSections)。ページの始まりの位置・0 だけのページ・区画の大きさ・暗号化 (仕様書 4.5)
     const secs = DwgHelpers.readR2004DataSections(this.data, secMapData, id => this.pageById(id), ["AcDb:AcDbObjects", "AcDb:Handles", "AcDb:Header", "AcDb:Classes", "AcDb:AcDsPrototype_1b"]);
@@ -126,7 +126,7 @@ export class Dwg2010Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg201
   readSystemSection(offset: number, expectedType: number) {
     const type = this.fileBuffer.getInt32(offset, true);
     // 【修正 0.1012】節の種類を確かめる (RX と同じ。仕様書 4.3・4.4)。0.1011 までは確かめずに、違う節も展開した (0.1012 のレビュー R4)
-    if (type !== expectedType) throw new FormatError("Invalid section type");
+    if (type !== expectedType) throw new FormatError("DWG の区画の種類が正しくありません");   // 【変更 0.1301】0.1282 までは英語
     const decSize = this.fileBuffer.getInt32(offset + 4, true);
     const compSize = this.fileBuffer.getInt32(offset + 8, true);
     return DwgDecompressor.decompress(this.data.subarray(offset + 20, offset + 20 + compSize), decSize);

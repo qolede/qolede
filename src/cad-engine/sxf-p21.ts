@@ -113,7 +113,7 @@ export class P21Reader { // mathacad/reader/p21/P21Reader.java
   static parseInstances(text: string): P21Instance[] {
     const instances = new Map();
     const dataStart = text.indexOf("DATA;");
-    if (dataStart < 0) throw new FormatError("P21 file missing DATA section");
+    if (dataStart < 0) throw new FormatError("P21 ファイルに DATA の部 (DATA;) がありません");   // 【変更 0.1301】0.1282 までは英語
     const dataSection = text.substring(dataStart + 5);
     const len = dataSection.length;
     // 【重大な性能バグ修正 0.106】P21 が全く表示されない原因。
@@ -345,7 +345,7 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
     const rawInstances = new Map();
     const complexMeta = new Map();
     const dataStart = text.indexOf("DATA;");
-    if (dataStart < 0) throw new FormatError("P21 file missing DATA section");
+    if (dataStart < 0) throw new FormatError("P21 ファイルに DATA の部 (DATA;) がありません");   // 【変更 0.1301】0.1282 までは英語
     this.parseAp202Instances(text.substring(dataStart + 5), rawInstances, complexMeta);
     P21Ap202Parser.referencedFirst(rawInstances);   // 【追加 0.1261】後ろの番号を先に指す P21 も読む (0.1261 のレビューの R5)
     SxfConstants.resetUserTables();   // 【追加 0.872】この図面のユーザ定義線種
