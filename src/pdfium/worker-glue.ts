@@ -13,31 +13,72 @@
 //   close  {doc}
 //   mem    {}                      → {bytes} (WASM のメモリーの大きさ。手が空いたら作り直すかの判断に使う。0.212)
 // 仕事は 1 件ずつ順に行う。取り消し (cancel {target}) が先に届いた仕事は飛ばす。
+// 【変更 0.1242】0.1241 までは型の検査の外の JS (worker-glue.js) だった。TypeScript にし、tools/pdfium-pack.mjs が
+//   JS に直して (型を消して) 埋め込みに入れる。PDFium の関数の名前 (FnName) は pdfium-pack.mjs の SIG と同じか、pack の --check が確かめる。
+//   import・export は書かない (Worker の中で、PDFium の接続部の後ろにつないで動かすクラシックなスクリプトのため)。型は関数の中に置く。
 // ================================================================================================
 (function () {
   'use strict';
-  let M = null;            // 包んだ関数群 (QdPdfiumInit の戻り値。【変更 0.1130】@embedpdf/engine-runtime-wasm32 3.6.0)
-  let P = null;            // emscripten の Module
-  let fontBytes = null;
-  let serifBytes = null;          // 同梱の明朝 (0.192)
-  const extraFonts = new Map();   // 'serif-400' など → Uint8Array (ネットから取ってきた書体)
-  const asked = new Set();        // needFont を知らせた種類
-  const docs = new Map();  // id → {ptr, handle}
+  /** PDFium の関数 (pdfium-pack.mjs の SIG の名前。cwrap で包んだもの) */
+  type FnName =
+    'EPDFAnnot_GenerateFormFieldAP' | 'EPDFForm_CloseModel' | 'EPDFForm_GetNeedAppearances' | 'EPDFForm_LoadModel' |
+    'FPDFAnnot_GetSubtype' | 'FPDFPage_CloseAnnot' | 'FPDFPage_GetAnnot' | 'FPDFPage_GetAnnotCount' |
+    'FORM_OnAfterLoadPage' | 'FORM_OnBeforeClosePage' | 'FPDFAction_GetDest' | 'FPDFAction_GetType' |
+    'FPDFBitmap_Create' | 'FPDFBitmap_Destroy' | 'FPDFBitmap_FillRect' | 'FPDFBitmap_GetBuffer' | 'FPDFBitmap_GetStride' |
+    'FPDFBookmark_GetAction' | 'FPDFBookmark_GetDest' | 'FPDFBookmark_GetFirstChild' | 'FPDFBookmark_GetNextSibling' | 'FPDFBookmark_GetTitle' |
+    'FPDFDOC_ExitFormFillEnvironment' | 'FPDFDOC_InitFormFillEnvironment' | 'FPDFDest_GetDestPageIndex' | 'FPDFDoc_GetPageMode' |
+    'FPDFText_ClosePage' | 'FPDFText_CountChars' | 'FPDFText_CountRects' | 'FPDFText_GetRect' | 'FPDFText_GetText' | 'FPDFText_LoadPage' |
+    'FPDF_CloseDocument' | 'FPDF_ClosePage' | 'FPDF_FFLDraw' | 'FPDF_GetDocPermissions' | 'FPDF_GetFileVersion' | 'FPDF_GetFormType' |
+    'FPDF_GetLastError' | 'FPDF_GetMetaText' | 'FPDF_GetPageCount' | 'FPDF_GetPageHeightF' | 'FPDF_GetPageWidthF' |
+    'FPDF_GetSecurityHandlerRevision' | 'FPDF_InitLibrary' | 'FPDF_LoadMemDocument' | 'FPDF_LoadPage' |
+    'FPDF_RemoveFormFieldHighlight' | 'FPDF_RenderPageBitmap' | 'FPDF_SetSystemFontInfo';
+  /** cwrap の関数。引数は数 (ポインタ) と文字。戻り値の boolean も数として扱う */
+  type PdfiumFn = (...args: (number | string)[]) => number;
+  /** Emscripten の Module (使う所だけ) */
+  interface Emscripten {
+    HEAPU8: Uint8Array;
+    wasmExports: { malloc(n: number): number; free(p: number): void };
+    setValue(ptr: number, v: number, type: string): void;
+    getValue(ptr: number, type: string): number;
+    addFunction(f: (...args: number[]) => number | void, sig: string): number;
+  }
+  type Wrapped = { pdfium: Emscripten } & Record<FnName, PdfiumFn>;
+  interface Doc { ptr: number; handle: number; form: number; formInfo: number; needAP: boolean; apDone: Set<number> }
+  interface FontHandle { charset: number; bytes: Uint8Array; name: string }
+  /** メインスレッドから届く仕事 (cmd ごとに使う欄が違う。型はゆるく持つ) */
+  interface Job {
+    id: number; cmd: string; target?: number;
+    wasm?: ArrayBuffer; font?: ArrayBuffer; serif?: ArrayBuffer; extra?: Record<string, ArrayBuffer>;
+    style?: string; data?: ArrayBuffer; password?: string | null;
+    doc?: number; index?: number; width?: number; height?: number;
+    pageWidth?: number; pageHeight?: number; rotate?: number; x?: number; y?: number;
+    ranges?: [number, number][];
+  }
+  type Reply = Record<string, unknown> & { transfer?: Transferable[] };
+  /** Worker の self (lib に dom を使うので、Worker の形を書いておく) */
+  const ctx = self as unknown as {
+    postMessage(m: unknown, transfer?: Transferable[]): void;
+    onmessage: ((e: MessageEvent<Job>) => void) | null;
+    QdPdfiumInit(o: { wasmBinary: ArrayBuffer }): Promise<Wrapped>;
+  };
+
+  let M: Wrapped = null!;  // 包んだ関数群 (QdPdfiumInit の戻り値。【変更 0.1130】@embedpdf/engine-runtime-wasm32 3.6.0)。init の後に使う
+  let P: Emscripten | null = null;   // emscripten の Module
+  let fontBytes: Uint8Array | null = null;
+  let serifBytes: Uint8Array | null = null;          // 同梱の明朝 (0.192)
+  const extraFonts = new Map<string, Uint8Array>();   // 'serif-400' など → Uint8Array (ネットから取ってきた書体)
+  const asked = new Set<string>();        // needFont を知らせた種類
+  const docs = new Map<number, Doc>();  // id → {ptr, handle}
   let nextDoc = 1;
-  const queue = [];
-  const cancelled = new Set();
+  const queue: Job[] = [];
+  const cancelled = new Set<number>();
   let pumping = false;
 
-  const heap = () => P.HEAPU8;
-  const malloc = (n) => P.wasmExports.malloc(n);
-  const free = (p) => { if (p) P.wasmExports.free(p); };
-  function cstr(ptr) {
-    if (!ptr) return '';
-    const h = heap();
-    let e = ptr;
-    while (h[e]) e++;
-    return new TextDecoder('utf-8').decode(h.subarray(ptr, e));
-  }
+  const em = () => P!;   // init の後に使う
+  const heap = () => em().HEAPU8;
+  const malloc = (n: number) => em().wasmExports.malloc(n);
+  const free = (p: number) => { if (p) em().wasmExports.free(p); };
+  // 【変更 0.1242】使われていなかった cstr (0 終わりの UTF-8 を読む) を消した。書体名は faceNames が読む
 
   // ---- 日本語の代わりの書体 (FPDF_SYSFONTINFO を JS で作る) ----------------------------------------
   // PDF に書体が埋め込まれていない日本語 (MS 明朝・MS ゴシックの指定だけ、など) は、PDFium が
@@ -52,10 +93,10 @@
   const JP_FACE = /mincho|gothic|明朝|ゴシック|ming|kaku|maru|hei|hg|ipa|osaka|meiryo|メイリオ|yu ?(gothic|mincho)|ryumin|midashi|jun|ms ?(p|ui)?(mincho|gothic)|教科書|丸/i;
   const SANS_FACE = /gothic|ゴシック|kaku|maru|丸|meiryo|メイリオ|sans|midashi.?go|jun|osaka|ud ?(角|kaku)/i;
   const SERIF_FACE = /mincho|明朝|ming|heiseimin|serif|ryumin|教科書|kyokasho|song|midashi.?mi|batang/i;
-  let sjis = null;
+  let sjis: TextDecoder | null = null;
   try { sjis = new TextDecoder('shift_jis'); } catch (e) {}
   // 書体名は UTF-8 のことも Shift_JIS のバイト列 (ＭＳ 明朝 など) のこともあるので、両方で読む
-  function faceNames(ptr) {
+  function faceNames(ptr: number) {
     if (!ptr) return '';
     const h = heap();
     let e = ptr;
@@ -65,8 +106,8 @@
     if (sjis) { try { t += '\n' + sjis.decode(bytes); } catch (err) {} }
     return t;
   }
-  function styleOf(face, weight, pitch) {
-    let serif;
+  function styleOf(face: string, weight: number, pitch: number) {
+    let serif: boolean;
     if (SANS_FACE.test(face)) serif = false;
     else if (SERIF_FACE.test(face)) serif = true;
     else serif = (pitch & 0xF0) === 0x10;   // 名前で分からなければ FontDescriptor の Serif 指定 (FF_ROMAN)
@@ -75,19 +116,19 @@
   function setupFonts() {
     const SIZE = 36;
     const st = malloc(SIZE);
-    for (let i = 0; i < SIZE; i++) P.setValue(st + i, 0, 'i8');
-    const handles = new Map();
+    for (let i = 0; i < SIZE; i++) em().setValue(st + i, 0, 'i8');
+    const handles = new Map<number, FontHandle>();
     let next = 1;
-    const fn = (f, sig) => P.addFunction(f, sig);
-    const set = (off, v) => P.setValue(st + off, v, 'i32');
+    const fn = (f: (...args: number[]) => number | void, sig: string) => em().addFunction(f, sig);
+    const set = (off: number, v: number) => em().setValue(st + off, v, 'i32');
     // 種類に合う書体の印を作る。名前は PDFium が書体を覚えておく鍵になるので、中身ごとに変える。
-    function handleFor(style, charset) {
-      let bytes = extraFonts.get(style), name = 'QdNoto-' + style;
+    function handleFor(style: string, charset: number) {
+      let bytes: Uint8Array | null | undefined = extraFonts.get(style), name = 'QdNoto-' + style;
       if (!bytes) {
         const serif = style.startsWith('serif') && serifBytes;
         bytes = serif ? serifBytes : fontBytes;
         name = serif ? 'QdBizUDMincho-CP932' : 'QdBizUDGothic-CP932';   // 【変更 0.1126】明朝は BIZ UD明朝。【変更 0.1129】ゴシックは BIZ UDゴシック
-        if (style !== 'sans-400' && style !== 'serif-400' && !asked.has(style)) { asked.add(style); self.postMessage({ type: 'needFont', style }); }
+        if (style !== 'sans-400' && style !== 'serif-400' && !asked.has(style)) { asked.add(style); ctx.postMessage({ type: 'needFont', style }); }
       }
       if (!bytes) return 0;
       const h = next++;
@@ -97,45 +138,46 @@
     set(0, 1);
     set(4, fn(() => {}, 'vi'));
     set(8, fn(() => {}, 'vii'));
-    set(12, fn((pThis, weight, italic, charset, pitch, facePtr, exactPtr) => {
+    set(12, fn((_this, weight, _italic, charset, pitch, facePtr, exactPtr) => {
       const face = faceNames(facePtr);
-      if (exactPtr) P.setValue(exactPtr, 0, 'i32');
+      if (exactPtr) em().setValue(exactPtr, 0, 'i32');
       if (charset !== 128 && !JP_FACE.test(face)) return 0;
       return handleFor(styleOf(face, weight, pitch), charset);
     }, 'iiiiiiii'));
-    set(16, fn((pThis, facePtr) => {
+    set(16, fn((_this, facePtr) => {
       const face = faceNames(facePtr);
       if (!JP_FACE.test(face)) return 0;
       return handleFor(styleOf(face, 400, 0), 128);
     }, 'iii'));
-    set(20, fn((pThis, h, table, buf, size) => {
+    set(20, fn((_this, h, table, buf, size) => {
       const x = handles.get(h);
       if (!x || table !== 0) return 0;
       if (buf && size >= x.bytes.length) heap().set(x.bytes, buf);
       return x.bytes.length;
     }, 'iiiiii'));
     // GetFaceName: 0 終わりの名前。戻り値は 0 を含めた長さ
-    set(24, fn((pThis, h, buf, size) => {
+    set(24, fn((_this, h, buf, size) => {
       const x = handles.get(h);
       if (!x) return 0;
       const n = x.name.length + 1;
-      if (buf && size >= n) { for (let i = 0; i < x.name.length; i++) P.setValue(buf + i, x.name.charCodeAt(i), 'i8'); P.setValue(buf + n - 1, 0, 'i8'); }
+      if (buf && size >= n) { for (let i = 0; i < x.name.length; i++) em().setValue(buf + i, x.name.charCodeAt(i), 'i8'); em().setValue(buf + n - 1, 0, 'i8'); }
       return n;
     }, 'iiiii'));
-    set(28, fn((pThis, h) => { const x = handles.get(h); return x ? x.charset : 0; }, 'iii'));
-    set(32, fn((pThis, h) => { handles.delete(h); }, 'vii'));
+    set(28, fn((_this, h) => { const x = handles.get(h); return x ? x.charset : 0; }, 'iii'));
+    set(32, fn((_this, h) => { handles.delete(h); }, 'vii'));
     M.FPDF_SetSystemFontInfo(st);
   }
 
-  function doc(id) {
-    const d = docs.get(id);
+  function doc(id: number | undefined) {
+    const d = docs.get(id ?? 0);
     if (!d) throw new Error('PDF の文書が閉じられています。');
     return d;
   }
   // 【変更 0.1111】フォームのある PDF は、ページを開いた後と閉じる前に、フォームの仕組みに知らせる
   //   (知らせたページで、外観の無い欄の外観を PDFium が作る)
-  function withPage(id, index, f) {
+  function withPage<T>(id: number | undefined, index: number | undefined, f: (page: number, d: Doc) => T): T {
     const d = doc(id);
+    index = index ?? 0;
     const page = M.FPDF_LoadPage(d.handle, index);
     if (!page) throw new Error((index + 1) + ' ページを読み込めませんでした。');
     if (d.form) M.FORM_OnAfterLoadPage(page, d.form);
@@ -147,7 +189,7 @@
   }
   // 【追加 0.1130】/NeedAppearances true の文書は、欄の外観をページごとに 1 回作り直す。2.15.1 の PDFium は欄を読み込むときに
   //   自分で作り直していたが、3.x (@embedpdf/engine-runtime-wasm32) は作り直さず古い外観 (/AP) のまま描くので、EPDFAnnot_GenerateFormFieldAP で頼む
-  function remakeAP(page) {
+  function remakeAP(page: number) {
     try {
       const n = M.FPDFPage_GetAnnotCount(page);
       for (let i = 0; i < n; i++) {
@@ -165,14 +207,14 @@
   // 【変更 0.1130】0.1129 までは @embedpdf/pdfium 2.15.1 の PDFiumExt_OpenFormFillInfo などを使っていた。3.x の PDFium には無いので、
   //   FPDF_FORMFILLINFO (版 2。呼び戻しは全部 0 = PDFium は空の呼び戻しを飛ばす) を自分で作って FPDFDOC_InitFormFillEnvironment に渡す
   const FORM_INFO_SIZE = 512;   // wasm32 の FPDF_FORMFILLINFO (版 2) は 200 バイトに満たない。余裕を見て 0 で埋める
-  function openForm(handle) {
+  function openForm(handle: number) {
     let info = 0;
     try {
       if (!(M.FPDF_GetFormType(handle) > 0)) return null;   // 0 = フォームなし。2・3 = XFA (PDFium は XFA 抜きの作りなので AcroForm として扱う)
       info = malloc(FORM_INFO_SIZE);
       if (!info) return null;
       heap().fill(0, info, info + FORM_INFO_SIZE);
-      P.setValue(info, 1, 'i32');   // version (1 = XFA なし。2.15.1 の PDFiumExt_OpenFormFillInfo と同じ)
+      em().setValue(info, 1, 'i32');   // version (1 = XFA なし。2.15.1 の PDFiumExt_OpenFormFillInfo と同じ)
       const form = M.FPDFDOC_InitFormFillEnvironment(handle, info);
       if (!form) { free(info); return null; }
       M.FPDF_RemoveFormFieldHighlight(form);
@@ -184,12 +226,12 @@
       return null;
     }
   }
-  function closeForm(d) {
+  function closeForm(d: Doc) {
     if (!d.form) return;
     try { M.FPDFDOC_ExitFormFillEnvironment(d.form); free(d.formInfo); } catch (e) { /* 片付けの失敗は無視する */ }
     d.form = 0;
   }
-  function metaText(handle, tag) {
+  function metaText(handle: number, tag: string) {
     const n = M.FPDF_GetMetaText(handle, tag, 0, 0);
     if (!n || n <= 2) return '';
     const p = malloc(n);
@@ -199,19 +241,19 @@
     } finally { free(p); }
   }
 
-  const jobs = {
+  const jobs: Record<string, (m: Job) => Reply | Promise<Reply>> = {
     async init(m) {
       fontBytes = m.font ? new Uint8Array(m.font) : null;
       serifBytes = m.serif ? new Uint8Array(m.serif) : null;
       if (m.extra) for (const k of Object.keys(m.extra)) extraFonts.set(k, new Uint8Array(m.extra[k]));
-      M = await self.QdPdfiumInit({ wasmBinary: m.wasm });
+      M = await ctx.QdPdfiumInit({ wasmBinary: m.wasm! });
       P = M.pdfium;
       M.FPDF_InitLibrary();   // 【変更 0.1130】0.1129 までは PDFiumExt_Init (@embedpdf/pdfium 2.15.1 の独自の関数)
       setupFonts();
       return {};
     },
     open(m) {
-      const u8 = new Uint8Array(m.data);
+      const u8 = new Uint8Array(m.data!);
       const ptr = malloc(u8.length || 1);
       if (!ptr) throw new Error('PDF を読み込む記憶域を確保できませんでした。');
       heap().set(u8, ptr);
@@ -231,7 +273,7 @@
       return withPage(m.doc, m.index, (page) => ({ width: M.FPDF_GetPageWidthF(page), height: M.FPDF_GetPageHeightF(page) }));
     },
     render(m) {
-      const w = Math.max(1, Math.floor(m.width)), h = Math.max(1, Math.floor(m.height));
+      const w = Math.max(1, Math.floor(m.width ?? 0)), h = Math.max(1, Math.floor(m.height ?? 0));
       return withPage(m.doc, m.index, (page, d) => {
         const bmp = M.FPDFBitmap_Create(w, h, 1);
         if (!bmp) throw new Error('描画用の画像を確保できませんでした (' + w + '×' + h + ')。');
@@ -254,10 +296,10 @@
     //   width×height の四角だけを返す。rotate は時計回りに 90 度ずつの回数 (0〜3)。
     //   開始位置を負にずらして PDFium に渡すと、ビットマップに入る部分だけが描かれる。
     region(m) {
-      const w = Math.max(1, Math.floor(m.width)), h = Math.max(1, Math.floor(m.height));
-      const pw = Math.max(1, Math.round(m.pageWidth)), ph = Math.max(1, Math.round(m.pageHeight));
-      const rot = (((m.rotate | 0) % 4) + 4) % 4;
-      const x = Math.round(m.x) || 0, y = Math.round(m.y) || 0;
+      const w = Math.max(1, Math.floor(m.width ?? 0)), h = Math.max(1, Math.floor(m.height ?? 0));
+      const pw = Math.max(1, Math.round(m.pageWidth ?? 0)), ph = Math.max(1, Math.round(m.pageHeight ?? 0));
+      const rot = ((((m.rotate ?? 0) | 0) % 4) + 4) % 4;
+      const x = Math.round(m.x ?? 0) || 0, y = Math.round(m.y ?? 0) || 0;
       return withPage(m.doc, m.index, (page, d) => {
         const bmp = M.FPDFBitmap_Create(w, h, 1);
         if (!bmp) throw new Error('描画用の画像を確保できませんでした (' + w + '×' + h + ')。');
@@ -277,14 +319,14 @@
     },
     meta(m) {
       const d = doc(m.doc);
-      const info = {};
+      const info: Record<string, string> = {};
       for (const k of ['Title', 'Author', 'Subject', 'Keywords', 'Creator', 'Producer', 'CreationDate', 'ModDate']) {
         const v = metaText(d.handle, k);
         if (v) info[k] = v;
       }
       const vp = malloc(4);
       let version = '';
-      try { if (M.FPDF_GetFileVersion(d.handle, vp)) { const v = P.getValue(vp, 'i32'); if (v > 0) version = Math.floor(v / 10) + '.' + (v % 10); } }
+      try { if (M.FPDF_GetFileVersion(d.handle, vp)) { const v = em().getValue(vp, 'i32'); if (v > 0) version = Math.floor(v / 10) + '.' + (v % 10); } }
       finally { free(vp); }
       return { info, version };
     },
@@ -294,16 +336,16 @@
     outline(m) {
       const d = doc(m.doc);
       const OUTLINE_DEPTH = 12, OUTLINE_MAX = 5000;
-      const seen = new Set();
+      const seen = new Set<number>();
       let truncated = false;
-      const titleOf = (bm) => {
+      const titleOf = (bm: number) => {
         const n = M.FPDFBookmark_GetTitle(bm, 0, 0);
         if (!n || n <= 2) return '';
         const p = malloc(n);
         try { M.FPDFBookmark_GetTitle(bm, p, n); return new TextDecoder('utf-16le').decode(heap().subarray(p, p + n - 2)); }
         finally { free(p); }
       };
-      const pageOf = (bm) => {
+      const pageOf = (bm: number) => {
         let dest = M.FPDFBookmark_GetDest(d.handle, bm);
         if (!dest) {
           const act = M.FPDFBookmark_GetAction(bm);
@@ -311,14 +353,15 @@
         }
         return dest ? M.FPDFDest_GetDestPageIndex(d.handle, dest) : -1;
       };
-      const walk = (parent, depth) => {
-        const out = [];
+      interface Item { title: string; page: number; items: Item[] }
+      const walk = (parent: number, depth: number): Item[] => {
+        const out: Item[] = [];
         let bm = M.FPDFBookmark_GetFirstChild(d.handle, parent);
         while (bm) {
           if (seen.has(bm)) break;
           if (seen.size >= OUTLINE_MAX) { truncated = true; break; }
           seen.add(bm);
-          const it = { title: titleOf(bm), page: pageOf(bm), items: [] };
+          const it: Item = { title: titleOf(bm), page: pageOf(bm), items: [] };
           if (depth < OUTLINE_DEPTH) it.items = walk(bm, depth + 1);
           else if (M.FPDFBookmark_GetFirstChild(d.handle, bm)) truncated = true;
           out.push(it);
@@ -361,13 +404,13 @@
         if (!tp) return { rects: [] };
         const buf = malloc(32);
         try {
-          const out = [];
+          const out: number[][][] = [];
           for (const [st, len] of (m.ranges || []).slice(0, RECT_RANGES)) {
-            const one = [];
+            const one: number[][] = [];
             const n = M.FPDFText_CountRects(tp, st | 0, len | 0);
             for (let i = 0; i < Math.min(n, RECT_MAX); i++) {
               if (!M.FPDFText_GetRect(tp, i, buf, buf + 8, buf + 16, buf + 24)) continue;
-              one.push([P.getValue(buf, 'double'), P.getValue(buf + 8, 'double'), P.getValue(buf + 16, 'double'), P.getValue(buf + 24, 'double')]);
+              one.push([em().getValue(buf, 'double'), em().getValue(buf + 8, 'double'), em().getValue(buf + 16, 'double'), em().getValue(buf + 24, 'double')]);
             }
             out.push(one);
           }
@@ -376,8 +419,8 @@
       });
     },
     close(m) {
-      const d = docs.get(m.doc);
-      if (d) { docs.delete(m.doc); closeForm(d); M.FPDF_CloseDocument(d.handle); free(d.ptr); }
+      const d = docs.get(m.doc ?? 0);
+      if (d) { docs.delete(m.doc ?? 0); closeForm(d); M.FPDF_CloseDocument(d.handle); free(d.ptr); }
       return {};
     },
     mem() {
@@ -393,26 +436,26 @@
       while (queue.length) {
         // 取り消しの知らせが後ろに届いていれば先に受け取れるよう、1 件ごとに一息つく
         await new Promise(r => setTimeout(r, 0));
-        const m = queue.shift();
-        if (cancelled.delete(m.id)) { self.postMessage({ id: m.id, cancelled: true }); continue; }
+        const m = queue.shift()!;
+        if (cancelled.delete(m.id)) { ctx.postMessage({ id: m.id, cancelled: true }); continue; }
         try {
           const r = await jobs[m.cmd](m);
           const transfer = r.transfer || [];
           delete r.transfer;
-          self.postMessage(Object.assign({ id: m.id }, r), transfer);
+          ctx.postMessage(Object.assign({ id: m.id }, r), transfer);
         } catch (e) {
           const msg = String(e && e.message || e);
           const fatal = !(e instanceof Error) || (typeof WebAssembly !== 'undefined' && e instanceof WebAssembly.RuntimeError) || /abort|out of memory/i.test(msg);
-          self.postMessage({ id: m.id, error: msg, fatal });
+          ctx.postMessage({ id: m.id, error: msg, fatal });
         }
       }
     } finally { pumping = false; }
   }
-  self.onmessage = (e) => {
+  ctx.onmessage = (e) => {
     const m = e.data;
     // 【変更 0.212】まだ並んでいる仕事の取り消しだけ覚える。済んだ仕事の番号が貯まり続けていた
-    if (m.cmd === 'cancel') { if (queue.some(q => q.id === m.target)) cancelled.add(m.target); return; }
-    if (m.cmd === 'font') { extraFonts.set(m.style, new Uint8Array(m.data)); return; }
+    if (m.cmd === 'cancel') { if (m.target != null && queue.some(q => q.id === m.target)) cancelled.add(m.target); return; }
+    if (m.cmd === 'font') { if (m.style && m.data) extraFonts.set(m.style, new Uint8Array(m.data)); return; }
     queue.push(m);
     pump();
   };

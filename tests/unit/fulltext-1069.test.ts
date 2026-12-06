@@ -47,5 +47,5 @@ test('画面: 窓・ボタン・S キー・Esc・裏の操作を止める・成�
   expect(readFileSync('src/app/base/prelude.ts', 'utf8')).toContain("shown('overlay-fts')");
   expect(readFileSync('src/app/shell/dataset-reset.ts', 'utf8')).toContain('FullText.reset()');
   // PDF の本文と印の矩形は PDFium の窓口 (worker) から
-  expect(readFileSync('src/pdfium/worker-glue.js', 'utf8')).toMatch(/FPDFText_GetText[\s\S]*FPDFText_GetRect/);
+  expect(readFileSync('src/pdfium/worker-glue.ts', 'utf8')).toMatch(/FPDFText_GetText[\s\S]*FPDFText_GetRect/);
 });

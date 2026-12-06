@@ -40,16 +40,16 @@
   // 引く(ツリーのツールチップ等でホバーのたびに走る)。配列の indexOf は
   // 線形探索なので Set にして O(1) にする。中身(許可する値の集合)は
   // 変えていない。
-  var ALLOWED_TAGS = new Set(['DIV', 'SPAN', 'P', 'BR', 'HR', 'B', 'STRONG', 'I', 'EM', 'U', 'SMALL',
+  const ALLOWED_TAGS = new Set(['DIV', 'SPAN', 'P', 'BR', 'HR', 'B', 'STRONG', 'I', 'EM', 'U', 'SMALL',
     'SUP', 'SUB', 'UL', 'OL', 'LI', 'DL', 'DT', 'DD', 'TABLE', 'THEAD', 'TBODY', 'TFOOT',
     'TR', 'TH', 'TD', 'DETAILS', 'SUMMARY', 'CODE', 'PRE', 'A', 'BUTTON', 'H1', 'H2', 'H3',
     'H4', 'H5', 'H6', 'BLOCKQUOTE', 'ABBR', 'TIME', 'MARK', 'S', 'DEL', 'INS']);
-  var ALLOWED_ATTR = new Set(['class', 'id', 'title', 'colspan', 'rowspan', 'href', 'target',
+  const ALLOWED_ATTR = new Set(['class', 'id', 'title', 'colspan', 'rowspan', 'href', 'target',
     'rel', 'lang', 'dir', 'datetime', 'open']);
-  var ALLOWED_DATA_PREFIX = 'data-';
+  const ALLOWED_DATA_PREFIX = 'data-';
   // 【追加 0.109】中身ごと捨てる要素。unwrap すると中の CSS/JS が
   // そのまま文字列として表示に残ってしまうため。
-  var DROP_WITH_CONTENT = new Set(['SCRIPT', 'STYLE', 'TEXTAREA', 'TITLE', 'NOSCRIPT',
+  const DROP_WITH_CONTENT = new Set(['SCRIPT', 'STYLE', 'TEXTAREA', 'TITLE', 'NOSCRIPT',
     'IFRAME', 'FRAME', 'FRAMESET', 'OBJECT', 'EMBED', 'APPLET', 'TEMPLATE', 'XMP',
     // 【追加 0.188】中身を文字として読む要素。外すと中のタグが文字として見えていた。
     'NOEMBED', 'NOFRAMES', 'PLAINTEXT']);
@@ -74,7 +74,7 @@
   // という前提を崩す。file:/http(s): などの特別スキームでは "\" も "/" と
   // 同じ区切りとして正規化されるため、"\" 混じりの類似パターン
   // (例 "/\evil.example") も併せて弾く。
-  var URL_OK = function (v: string) {
+  const URL_OK = function (v: string) {
     // 【追加 0.209】ブラウザは URL のタブ・改行を取り除いてから読むので、先に同じようにする ("/\t/evil" を弾く)
     v = String(v).replace(/[\u0000-\u001F]/g, '');
     if (/^#/.test(v)) return true;
@@ -85,23 +85,23 @@
 
   // 【追加 0.542】Markdown の出力の許可の一覧。上の一覧は属性パネル向けで、http(s) のリンク・チェックボックス・脚注・表の寄せを落とすので分ける。
   // リンクは http・https・mailto・ページ内 (#) だけ、input は checkbox だけ、style は text-align だけ。
-  var MD_TAGS = new Set(Array.from(ALLOWED_TAGS).concat(['SECTION', 'INPUT', 'LABEL']));
-  var MD_ATTR = new Set(Array.from(ALLOWED_ATTR).concat(['style', 'type', 'checked', 'disabled', 'start', 'for']));
-  var MD_URL_OK = function (v: string) { return /^(https?:|mailto:|#)/i.test(String(v).replace(/[\u0000-\u0020]/g, '')); };
-  var MD_STYLE_OK = function (v: string) { return /^\s*text-align\s*:\s*(left|right|center)\s*;?\s*$/i.test(String(v)); };
-  var mdMode = false;   // sanitizeMarkdown の間だけ true
+  const MD_TAGS = new Set(Array.from(ALLOWED_TAGS).concat(['SECTION', 'INPUT', 'LABEL']));
+  const MD_ATTR = new Set(Array.from(ALLOWED_ATTR).concat(['style', 'type', 'checked', 'disabled', 'start', 'for']));
+  const MD_URL_OK = function (v: string) { return /^(https?:|mailto:|#)/i.test(String(v).replace(/[\u0000-\u0020]/g, '')); };
+  const MD_STYLE_OK = function (v: string) { return /^\s*text-align\s*:\s*(left|right|center)\s*;?\s*$/i.test(String(v)); };
+  let mdMode = false;   // sanitizeMarkdown の間だけ true
 
   // 【追加 0.1140】EPUB の本文の許可の一覧 (formats/ebook/epub-view)。本文は影の木 (shadow DOM) の中に入れるので、本の CSS はアプリの画面に効かない。
   // 画像 (img) は通すが、src は書庫の中を指す相対の参照だけ (表示の側で書庫から取り出した blob: に替える)。リンクは書庫の中・http・https・mailto。
   // style 属性は、ブラウザーに一度読ませて整えた値に url( などが無いときだけ通す (CSS の \75 rl( のような書き方も、整えた後は url( になる)。
   // ルビ (ruby・rt・rp・rb・rtc) と HTML5 の区分けの要素を足す。SVG・MathML・フォームは通さない (SVG の表紙は表示の側で img にしてから通す)
-  var EPUB_TAGS = new Set(Array.from(ALLOWED_TAGS).filter(function (t) { return t !== 'BUTTON'; }).concat(['SECTION', 'ARTICLE', 'ASIDE', 'NAV', 'HEADER', 'FOOTER',
+  const EPUB_TAGS = new Set(Array.from(ALLOWED_TAGS).filter(function (t) { return t !== 'BUTTON'; }).concat(['SECTION', 'ARTICLE', 'ASIDE', 'NAV', 'HEADER', 'FOOTER',
     'MAIN', 'FIGURE', 'FIGCAPTION', 'IMG', 'RUBY', 'RT', 'RP', 'RB', 'RTC', 'CAPTION', 'COLGROUP', 'COL', 'Q', 'CITE', 'DFN', 'KBD', 'SAMP', 'VAR',
     'BDI', 'BDO', 'WBR', 'ADDRESS', 'BIG', 'CENTER', 'HGROUP', 'PICTURE']));
-  var EPUB_ATTR = new Set(Array.from(ALLOWED_ATTR).filter(function (a) { return a !== 'target' && a !== 'rel'; }).concat(['src', 'alt', 'width', 'height', 'style',
+  const EPUB_ATTR = new Set(Array.from(ALLOWED_ATTR).filter(function (a) { return a !== 'target' && a !== 'rel'; }).concat(['src', 'alt', 'width', 'height', 'style',
     'span', 'start', 'reversed', 'type', 'value', 'abbr', 'scope', 'headers', 'cite', 'align', 'valign']));
-  var epubMode = false;   // sanitizeEpub の間だけ true
-  var EPUB_URL_OK = function (name: string, v: string) {
+  let epubMode = false;   // sanitizeEpub の間だけ true
+  const EPUB_URL_OK = function (name: string, v: string) {
     v = String(v).replace(/[\u0000-\u0020]/g, '');
     if (name === 'href' && /^(https?:|mailto:)/i.test(v)) return true;
     if (/^[a-z][a-z0-9+.\-]*:/i.test(v)) return false;   // ほかの種類 (javascript: data: file: など)
@@ -109,24 +109,24 @@
     return true;
   };
   // style 属性: ブラウザーに読ませて整えた文字にし、外を読みに行く値 (url( image-set( image( var( expression) があれば捨てる
-  var EPUB_STYLE = function (v: string): string | null {
-    var probe = document.createElement('span');
+  const EPUB_STYLE = function (v: string): string | null {
+    const probe = document.createElement('span');
     probe.style.cssText = String(v);
-    var t = probe.style.cssText;
+    const t = probe.style.cssText;
     if (/url\(|image-set\(|image\(|var\(|expression|@import|\\/i.test(t)) return null;
     return t;
   };
 
   function cleanNode(node: Element, doc: Document) {
-    var i;
+    let i;
     for (i = node.childNodes.length - 1; i >= 0; i--) {
-      var child = node.childNodes[i] as Element;   // 要素でないもの (コメント・文字) は下で nodeType を見て分ける
+      const child = node.childNodes[i] as Element;   // 要素でないもの (コメント・文字) は下で nodeType を見て分ける
       if (child.nodeType === 8) { node.removeChild(child); continue; }   // コメント
       if (child.nodeType !== 1) continue;                                 // テキストはそのまま
-      var tag = child.tagName.toUpperCase();
+      const tag = child.tagName.toUpperCase();
       // 【追加 0.188】SVG・MathML の要素 (svg の中の a など) を同じ名前の HTML 要素として
       // 通さない。HTML 以外の名前空間の要素は許可リストに無いものとして扱う。
-      var isHtml = child.namespaceURI === 'http://www.w3.org/1999/xhtml';
+      const isHtml = child.namespaceURI === 'http://www.w3.org/1999/xhtml';
       // 【追加 0.109】中身がそのままテキストとして意味を持つ要素は、
       // 「タグを外して中身を残す」ではなく丸ごと捨てる。
       // 0.108 までは <style> を unwrap していたため、
@@ -142,16 +142,16 @@
       if (!isHtml || !(mdMode ? MD_TAGS : ALLOWED_TAGS).has(tag)) {
         // 許可外タグは中身のテキストだけを残して自身を取り除く
         cleanNode(child, doc);
-        var frag = doc.createDocumentFragment();
+        const frag = doc.createDocumentFragment();
         while (child.firstChild) frag.appendChild(child.firstChild);
         node.replaceChild(frag, child);
         continue;
       }
-      for (var a = child.attributes.length - 1; a >= 0; a--) {
-        var at = child.attributes[a];
-        var nm = at.name.toLowerCase();
-        var val = at.value == null ? '' : String(at.value);
-        var ok = (mdMode ? MD_ATTR : ALLOWED_ATTR).has(nm) || nm.indexOf(ALLOWED_DATA_PREFIX) === 0;
+      for (let a = child.attributes.length - 1; a >= 0; a--) {
+        const at = child.attributes[a];
+        const nm = at.name.toLowerCase();
+        const val = at.value == null ? '' : String(at.value);
+        let ok = (mdMode ? MD_ATTR : ALLOWED_ATTR).has(nm) || nm.indexOf(ALLOWED_DATA_PREFIX) === 0;
         if (ok && nm.indexOf('on') === 0) ok = false;
         if (ok && (nm === 'href' || nm === 'src')) ok = mdMode ? nm === 'href' && MD_URL_OK(val) : URL_OK(val.trim());
         if (ok && nm === 'style') ok = MD_STYLE_OK(val);
@@ -174,21 +174,21 @@
   // 【追加 0.188】DOMPurify の設定。許可するタグ・属性は上の一覧と同じにする
   // (DOMPurify の既定のままだと img の src や style の url() で外部へ通信してしまう)。
   // 許可外のタグは中身を残して外し、DROP_WITH_CONTENT の要素は中身ごと捨てる (従来と同じ)。
-  var PURIFY_CFG = {
+  const PURIFY_CFG = {
     ALLOWED_TAGS: Array.from(ALLOWED_TAGS, function (t) { return t.toLowerCase(); }),
     ALLOWED_ATTR: Array.from(ALLOWED_ATTR),
     ALLOW_DATA_ATTR: true,
     ALLOW_ARIA_ATTR: false,
     ADD_FORBID_CONTENTS: Array.from(DROP_WITH_CONTENT, function (t) { return t.toLowerCase(); })
   };
-  var MD_PURIFY_CFG = {
+  const MD_PURIFY_CFG = {
     ALLOWED_TAGS: Array.from(MD_TAGS, function (t) { return t.toLowerCase(); }),
     ALLOWED_ATTR: Array.from(MD_ATTR),
     ALLOW_DATA_ATTR: true,
     ALLOW_ARIA_ATTR: false,
     ADD_FORBID_CONTENTS: PURIFY_CFG.ADD_FORBID_CONTENTS
   };
-  var EPUB_PURIFY_CFG = {
+  const EPUB_PURIFY_CFG = {
     ALLOWED_TAGS: Array.from(EPUB_TAGS, function (t) { return t.toLowerCase(); }),
     ALLOWED_ATTR: Array.from(EPUB_ATTR),
     ALLOW_DATA_ATTR: true,
@@ -196,24 +196,24 @@
     ADD_FORBID_CONTENTS: PURIFY_CFG.ADD_FORBID_CONTENTS,
     IN_PLACE: true
   };
-  var purifier: typeof import('dompurify').default | false | null = null;   // null: まだ調べていない / false: 使えない
+  let purifier: typeof import('dompurify').default | false | null = null;   // null: まだ調べていない / false: 使えない
   function getPurifier() {
     if (purifier !== null) return purifier;
     purifier = false;
-    var DP = window.EDelivViewer && window.EDelivViewer.DOMPurify;
+    const DP = window.EDelivViewer && window.EDelivViewer.DOMPurify;
     if (!DP || !DP.isSupported || typeof DP.sanitize !== 'function') return purifier;
     // href は従来と同じ URL_OK で判定する (DOMPurify の既定は http(s): や "//" を通す)
     DP.addHook('uponSanitizeAttribute', function (node: Element, data: { attrName: string; attrValue: string; keepAttr: boolean }) {
       if (epubMode) {   // 【追加 0.1140】EPUB の本文
         if (data.attrName === 'href' || data.attrName === 'src') { if (!EPUB_URL_OK(data.attrName, String(data.attrValue == null ? '' : data.attrValue))) data.keepAttr = false; }
         else if (data.attrName === 'style') {
-          var st = EPUB_STYLE(String(data.attrValue == null ? '' : data.attrValue));
+          const st = EPUB_STYLE(String(data.attrValue == null ? '' : data.attrValue));
           if (st === null) data.keepAttr = false; else data.attrValue = st;
         }
         return;
       }
       if (data.attrName === 'href' || data.attrName === 'src') {
-        var v = String(data.attrValue == null ? '' : data.attrValue);
+        const v = String(data.attrValue == null ? '' : data.attrValue);
         if (!(mdMode ? data.attrName === 'href' && MD_URL_OK(v) : URL_OK(v.trim()))) data.keepAttr = false;
       }
       if (data.attrName === 'style' && !MD_STYLE_OK(String(data.attrValue))) data.keepAttr = false;
@@ -229,8 +229,8 @@
   }
   // 予備 (DOMPurify が使えないとき): 従来の cleanNode で消毒する
   function sanitizeBuiltin(html: string) {
-    var doc = new DOMParser().parseFromString('<body><div id="__root">' + html + '</div></body>', 'text/html');
-    var root = doc.getElementById('__root');
+    const doc = new DOMParser().parseFromString('<body><div id="__root">' + html + '</div></body>', 'text/html');
+    const root = doc.getElementById('__root');
     if (!root) return '';
     cleanNode(root, doc);
     return root.innerHTML;
@@ -247,7 +247,7 @@
       if (html == null) return '';
       html = String(html);
       try {
-        var DP = getPurifier();
+        const DP = getPurifier();
         if (DP) return String(DP.sanitize(html, PURIFY_CFG));
         return sanitizeBuiltin(html);
       } catch (e) {
@@ -260,7 +260,7 @@
       html = String(html);
       mdMode = true;
       try {
-        var DP = getPurifier();
+        const DP = getPurifier();
         if (DP) return String(DP.sanitize(html, MD_PURIFY_CFG));
         return sanitizeBuiltin(html);
       } catch (e) {
@@ -272,7 +272,7 @@
       if (!root) return;
       epubMode = true;
       try {
-        var DP = getPurifier();
+        const DP = getPurifier();
         if (!DP) { root.textContent = root.textContent || ''; return; }
         DP.sanitize(root, EPUB_PURIFY_CFG);
       } catch (e) {

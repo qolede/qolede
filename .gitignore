@@ -11,3 +11,4 @@ tests/fixtures/**
 tests/unit/__snapshots__/
 tests/regress/cases.json
 .rename-check/
+src/pdfium/worker-glue.extracted.js
