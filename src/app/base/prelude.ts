@@ -78,6 +78,9 @@ export function isTypingTarget(t: EventTarget | null): boolean {
   if (el.tagName === 'TEXTAREA' || el.tagName === 'SELECT') return true;
   return el.tagName === 'INPUT' && !/^(checkbox|radio|range|button|submit|reset|image|file|color)$/i.test((el as HTMLInputElement).type || '');
 }
+/** 【追加 0.1153】日本語入力の変換中のキーか (確定の Enter・取り消しの Esc は変換に任せる。0.694 の data-show・0.786 のツリーの検索欄と同じ見分け)。
+ *  0.1152 までは本文で探す・図面の文字を探す・IFC で探す・ページの番号の欄がこれを見ず、変換を確定する Enter で未確定の文字のまま探した (0.1153 のレビューの R2) */
+export function imeBusy(e: KeyboardEvent): boolean { return e.isComposing || e.keyCode === 229; }
 /** チェックボックス・ラジオボタン・つまみなどが自分で使うキーか (Space・Enter、ラジオとつまみの矢印など)。真なら全体のキー操作に使わない */
 export function choiceOwnsKey(t: EventTarget | null, key: string): boolean {
   const el = t as HTMLInputElement | null;

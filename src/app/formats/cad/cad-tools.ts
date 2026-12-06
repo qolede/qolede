@@ -16,7 +16,7 @@ import { SxfAttrPick } from '../../../cad-engine/index';
 import { SxfSaf } from './sxf-saf';   // 【追加 0.1100】
 import { CAD_FIND_TEXTS, CAD_SNAP_POINTS } from '../../../common/limits';
 import type { FileRec } from '../../base/file-rec';
-import { pageEl } from '../../base/prelude';
+import { imeBusy, pageEl } from '../../base/prelude';
 import type { CadRenderer } from './cad-renderer';
 
 const SNAP_PX = 12, MAX_SNAPS = CAD_SNAP_POINTS, MAX_TEXTS = CAD_FIND_TEXTS;
@@ -342,12 +342,12 @@ export const CadTools = {
     const f = pageEl('ct-find') as HTMLInputElement;
     f.addEventListener('input', () => CadTools.runFind());
     f.addEventListener('keydown', e => {
-      if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); CadTools.step(e.shiftKey ? -1 : 1); }
+      if (e.key === 'Enter' && !imeBusy(e)) { e.preventDefault(); e.stopPropagation(); CadTools.step(e.shiftKey ? -1 : 1); }
     });
     pageEl('ct-prev').addEventListener('click', () => CadTools.step(-1));
     // 【追加 0.1047、0.1064 でここへ】Esc で閉じる・Backspace で 1 点戻す (文字の欄・縮尺を打っている間の Backspace は文字を消す)
     document.addEventListener('keydown', e => {
-      if (!CadTools.isOpen()) return;
+      if (!CadTools.isOpen() || imeBusy(e)) return;   // 【変更 0.1153】文字を探す欄の変換中の Esc は変換の取り消し (R2)
       const t = e.target;
       if (e.key === 'Escape') { e.stopPropagation(); CadTools.wanted = false; CadTools.hide(); }
       else if (e.key === 'Backspace' && !(t instanceof HTMLInputElement || t instanceof HTMLSelectElement) && CadTools.pts.length) {

@@ -11,7 +11,7 @@ import { ignored } from '../../common/ignore';
 import { FULLTEXT_CACHE_CHARS, FULLTEXT_FILE_BYTES, FULLTEXT_FILES, FULLTEXT_OFFICE_ENTRY_BYTES, FULLTEXT_PDF_PAGES, FULLTEXT_SHOW_FILES } from '../../common/limits';
 import { docxParagraphs, xlsxCells, xlsxSharedStrings, xlsxSheets } from '../../common/office-diff';
 import { ZipReader } from '../../common/zip';
-import { pageEl, showToast } from '../base/prelude';
+import { imeBusy, pageEl, showToast } from '../base/prelude';
 import { AppState } from '../base/app-state';
 import { isMissingScanFile } from '../base/file-rec';
 import { PdfFind } from '../formats/pdf/pdf-find';
@@ -234,7 +234,7 @@ export const FullText = {
     if (!FullText.el) return;
     pageEl('fts-close').addEventListener('click', () => FullText.close());
     pageEl('fts-go').addEventListener('click', () => void FullText.run());
-    pageEl('fts-q').addEventListener('keydown', e => { if ((e as KeyboardEvent).key === 'Enter') { e.preventDefault(); if (!FullText.running) void FullText.run(); } });
+    pageEl('fts-q').addEventListener('keydown', e => { if ((e as KeyboardEvent).key === 'Enter' && !imeBusy(e as KeyboardEvent)) { e.preventDefault(); if (!FullText.running) void FullText.run(); } });
     FullText.el.addEventListener('click', e => { if (e.target === FullText.el) FullText.close(); });
   }
 };

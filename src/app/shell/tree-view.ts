@@ -512,7 +512,9 @@ const TreeView_ = {
   },
   // 【追加 0.939】照合用の文字。濁点が結合文字で書かれた名前 (NFD) と、ふつうに打った検索語 (NFC) を同じに扱う (937-10)。
   //   入力のたびに全部の行を正規化しないよう、行ごとに覚えておく (表示名・ファイル名が変わったときだけ作り直す)
-  searchKey(s: string) { return String(s || '').normalize('NFC').toLowerCase(); },
+  // 【変更 0.1153】NFC を NFKC に。全角の英数字 (日本語入力のままの「ｐ０００１」「ＤＷＧ」)・半角のカナ・「Ｎｏ．５」のような管理項目の値も
+  //   ふつうの字と同じに扱う (本文で探す common/fulltext・図面の文字を探す cad-measure と同じ。0.1153 のレビューの R3)。NFKC は NFD の濁点もまとめる
+  searchKey(s: string) { return String(s || '').normalize('NFKC').toLowerCase(); },
   keysOf(n: TreeNode) {
     const name = TreeView.fileNameOf(n);
     const src = n.text + '\u0000' + name;
