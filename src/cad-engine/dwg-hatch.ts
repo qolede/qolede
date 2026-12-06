@@ -4,7 +4,8 @@
 //   ・R2010 以降のスプラインの辺は、フィットポイントの後に始点終点の接線の組を持つが、
 //     フィットポイントが 0 個のときは接線の組が無いことがある (AutoCAD 2018 の図面)
 import { DWG_ITEM_COUNT } from '../common/limits';
-import { CadHatch, EntityProperties, Point2D } from './model';
+import { CadColor, CadHatch, CadPolyline, EntityProperties, Point2D } from './model';
+import type { CadEntity } from './model';
 import type { HatchPatLine } from './model';
 import type { DwgBitReader } from './dwg-bits';
 import { DwgHelpers } from './dwg-helpers';
@@ -177,29 +178,107 @@ export function readDwgHatch(r: DwgBitReader, sr: DwgBitReader | null, ver: numb
   // 【変更 0.953】ハッチングの方式 (DXF の 75) と、模様の線の組の全部 (角度・基準点・ずれ・破線) を持つ (DXF は 0.706 から)。
   // 0.952 までは DWG では 1 本目の線の組の角度と間隔だけを使い、網目の模様 (ANSI37・NET) が片方向だけ、破線の模様が実線になり、
   // 「外側だけ」「内側も塗る」の方式も 1 つおきの塗りになった (0.952 のレビュー G-5)
-  let ang = 0, sp = NaN, hStyle = 0;
-  const patLines: HatchPatLine[] = [];
+  let hStyle = 0;
+  const pat: DwgPattern = { ang: 0, sp: NaN, lines: [] };
   try {
     hStyle = r.readBS(); r.readBS();
-    if (!solid) {
-      const pa = r.readBD(), scale = r.readBD();
-      r.readBit();
-      const nl = checkCount(r.readBS(), '模様の線');
-      for (let i = 0; i < nl; i++) {
-        const la = r.readBD(), bx = r.readBD(), by = r.readBD();
-        const ox = r.readBD(), oy = r.readBD(), nd = checkCount(r.readBS(), '破線');
-        const dash: number[] = [];
-        for (let k = 0; k < nd; k++) dash.push(r.readBD());
-        if ([la, bx, by, ox, oy].every(Number.isFinite) && dash.every(Number.isFinite)) patLines.push({ a: la * 180 / Math.PI, x: bx, y: by, dx: ox, dy: oy, dash });
-        if (i === 0) { const d = hatchLineSpacing(la, ox, oy); if (d > 0) { sp = d; ang = la * 180 / Math.PI; } }
-      }
-      if (!(sp > 0)) { sp = 3.175 * (scale || 1); ang = pa * 180 / Math.PI; }
-    }
-  } catch { if (!(sp > 0)) sp = 5; patLines.length = 0; }
+    if (!solid) readPattern(r, pat);
+  } catch { if (!(pat.sp > 0)) pat.sp = 5; pat.lines.length = 0; }
+  return makeHatch(loops, solid, name, pat, hStyle, props, extrusion);
+}
+/** 【追加 0.1171】模様の定義 (角度・尺度・二重の印・線の組)。HATCH と MPOLYGON で共通 */
+interface DwgPattern { ang: number; sp: number; lines: HatchPatLine[]; }
+function readPattern(r: DwgBitReader, pat: DwgPattern) {
+  const pa = r.readBD(), scale = r.readBD();
+  r.readBit();
+  const nl = checkCount(r.readBS(), '模様の線');
+  for (let i = 0; i < nl; i++) {
+    const la = r.readBD(), bx = r.readBD(), by = r.readBD();
+    const ox = r.readBD(), oy = r.readBD(), nd = checkCount(r.readBS(), '破線');
+    const dash: number[] = [];
+    for (let k = 0; k < nd; k++) dash.push(r.readBD());
+    if ([la, bx, by, ox, oy].every(Number.isFinite) && dash.every(Number.isFinite)) pat.lines.push({ a: la * 180 / Math.PI, x: bx, y: by, dx: ox, dy: oy, dash });
+    if (i === 0) { const d = hatchLineSpacing(la, ox, oy); if (d > 0) { pat.sp = d; pat.ang = la * 180 / Math.PI; } }
+  }
+  if (!(pat.sp > 0)) { pat.sp = 3.175 * (scale || 1); pat.ang = pa * 180 / Math.PI; }
+}
+function makeHatch(loops: Point2D[][], solid: boolean, name: string, pat: DwgPattern, hStyle: number, props: EntityProperties, extrusion: number[]) {
   const isSolid = solid || /^solid$/i.test((name || '').trim());
-  const hatch = new CadHatch(loops, isSolid ? CadHatch.HatchType.SOLID : CadHatch.HatchType.PREDEFINED, name || '', ang, sp, props);
+  const hatch = new CadHatch(loops, isSolid ? CadHatch.HatchType.SOLID : CadHatch.HatchType.PREDEFINED, name || '', pat.ang, pat.sp, props);
   if (hStyle === 1 || hStyle === 2) hatch.style = hStyle;
-  if (!isSolid && patLines.length) hatch.patLines = patLines;
+  if (!isSolid && pat.lines.length) hatch.patLines = pat.lines;
   DwgHelpers.flipOcs(hatch, extrusion);
   return hatch;
+}
+/** 【追加 0.1171】MPOLYGON (AutoCAD Map などの多角形) の本体。HATCH に似るが並びが違う (ODA の書く形。LibreCAD の libdxfrw の
+ *  DRW_MPolygon::parseDwg の説明と LibreDWG の dwg.spec の情報による):
+ *  版 BS・(R2004 から) グラデーション・高さ BD・押し出し 3BD・模様の名前 T・塗りの印 B (自動調整の印は無い)・境界の数 BL、
+ *  境界ごとに 閉じの印 B・ふくらみの印 B・頂点の数 BL・頂点 2RD (とふくらみ BD) (辺の境界・元の図形の数は無い)、
+ *  模様の種類 BS (方式の BS は無い)・塗りでなければ模様の定義、塗りの色 CMC・x 方向 2RD・つぶれた境界の数 BL。
+ *  塗りの色は fill に返す (番号 0・256 なら null で、図形の色で塗る) */
+export function readDwgMPolygon(r: DwgBitReader, sr: DwgBitReader | null, ver: number, props: EntityProperties, out: MPolygonTail): CadHatch {
+  const T = () => (ver >= 21 ? (sr ? sr.readTU() : '') : r.readText());
+  r.readBS();   // 版 (DXF の 70)
+  if (ver >= 18) {   // グラデーション (HATCH と同じ)
+    r.readBL(); r.readBL(); r.readBD(); r.readBD(); r.readBL(); r.readBD();
+    const nc = checkCount(r.readBL(), 'グラデーションの色');
+    for (let i = 0; i < nc; i++) { r.readBD(); readCmc(r, sr, ver); }
+    T();
+  }
+  r.readBD();    // 高さ
+  const extrusion = r.read3BD();
+  const name = T();
+  const solid = r.readBit();
+  const nPaths = checkCount(r.readBL(), '境界');
+  const loops: Point2D[][] = [], closedList: boolean[] = [];
+  for (let i = 0; i < nPaths; i++) {
+    const closed = r.readBit(), hasB = r.readBit(), n = checkCount(r.readBL(), '頂点');
+    const pts: Point2D[] = [], bs: number[] = [];
+    for (let j = 0; j < n; j++) { pts.push(pt2(r)); if (hasB) bs.push(r.readBD()); }
+    const loop: Point2D[] = [];
+    // 閉じていない境界は、輪郭線を閉じずに描く (塗りは終わりから始めへまっすぐ閉じる)
+    appendEdge(loop, hasB ? bulgePathPoints(pts, bs, closed) : pts);
+    if (loop.length) { loops.push(loop); closedList.push(closed); }
+  }
+  const pat: DwgPattern = { ang: 0, sp: NaN, lines: [] };
+  try {
+    r.readBS();   // 模様の種類
+    if (!solid) readPattern(r, pat);
+    out.fill = readCmc(r, sr, ver);
+  } catch { if (!(pat.sp > 0)) pat.sp = 5; }
+  out.loops = loops;
+  out.closed = closedList;
+  out.extrusion = extrusion;
+  return makeHatch(loops, solid, name, pat, 0, props, extrusion);
+}
+/** 【追加 0.1171】MPOLYGON の塗りの色と、輪郭を描くための境界・押し出し */
+export interface MPolygonTail { fill?: CadColor | null; loops?: Point2D[][]; closed?: boolean[]; extrusion?: number[]; }
+/** 【追加 0.1171】色 (CMC)。R2004 からは番号 BS・値 BL (上の 1 バイトが種類: C2 = RGB・C3 = 番号・C1 = 画層)・印 RC と
+ *  (印の 1・2 があれば) 色の名前・色見本の名前。それより前は番号の BS だけ。番号が 0 (ByBlock)・256 (ByLayer) なら null */
+function readCmc(r: DwgBitReader, sr: DwgBitReader | null, ver: number): CadColor | null {
+  if (ver < 18) {
+    const n = r.readBS();
+    return n > 0 && n < 256 ? CadColor.byIndex(n) : null;
+  }
+  r.readBS();
+  const v = r.readBL() >>> 0, f = r.readUnsignedByte();
+  const T = () => (ver >= 21 ? (sr ? sr.readTU() : '') : r.readText());
+  if (f & 1) T();
+  if (f & 2) T();
+  const kind = v >>> 24;
+  if (kind === 0xC2) return new CadColor(CadColor.RGB, (v >> 16) & 255, (v >> 8) & 255, v & 255);
+  if (kind === 0xC3) { const n = v & 255; return n > 0 && n < 256 ? CadColor.byIndex(n) : null; }
+  return null;
+}
+/** 【追加 0.1171】MPOLYGON の塗りの後ろに、境界ごとの閉じた輪郭線を足す (DWG・DXF で共通)。輪郭線は図形の色で描く */
+export function mpolygonParts(hatch: CadHatch, loops: Point2D[][], lineProps: EntityProperties, extrusion?: number[], closed?: boolean[]): CadEntity[] {
+  const out: CadEntity[] = [hatch];
+  for (let i = 0; i < loops.length; i++) {
+    const l = loops[i];
+    if (l.length < 2) continue;
+    const pl = new CadPolyline(l.map(q => new CadPolyline.Vertex(q, 0)), !closed || closed[i] !== false, lineProps);
+    if (extrusion) DwgHelpers.flipOcs(pl, extrusion);
+    out.push(pl);
+  }
+  return out;
 }

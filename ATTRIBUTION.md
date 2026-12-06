@@ -107,6 +107,7 @@ This document lists the specifications, libraries, code and data that Qolédé u
 | [LibreDWG](https://www.gnu.org/software/libredwg/) の [decode_r2007.c](https://github.com/LibreDWG/libredwg/blob/master/src/decode_r2007.c) | GPLv3+ | R2007 の入れ物 (RS の並べ替え、LZ77 の展開、ページ・セクションの表) | Math À CAD 経由で移植 (`src/cad-engine/dwg-2007.ts`)。図形の読み取りは ODA の仕様書に基づく |
 | [EZPZ File JTD](https://github.com/ezpzfile/ezpzfile-jtd) | MIT | 一太郎 (jtd・jtdx) の書式・用紙・表 | コードと形式資料を移植 (`src/office-core/jtdx.ts` など) |
 | [EZPZ File CAD](https://github.com/ezpzfile/ezpzfile-cad) | MIT | R9 以前の DWG (AutoCAD 1.x〜R9) の並び (`src/cad/dwg/old.ts`) | 並びの解析結果に従って自前の R12 の読み取りを広げた (`src/cad-engine/dwg-r12.ts`)。見本は LibreDWG の test-data で確かめた。0.1168 から 3D メッシュの読み取り (`src/cad/mesh`) のコードを写した (`src/mesh/`)。0.1169 の描き方 (`src/cad/draw2d.ts` の格子の索引・時間で区切る描き方) は考え方だけ、0.1170 の図枠の見つけ方 (`src/cad/frames.ts`) は書き直して使った (`src/app/formats/cad/cad-frames.ts`) |
+| [LibreCAD の libdxfrw](https://github.com/LibreCAD/LibreCAD) の DRW_MPolygon と LibreDWG の dwg.spec | GPL-2.0+・GPLv3+ | DWG・DXF の MPOLYGON の並び | 情報だけ使って自前で書いた (0.1171、`src/cad-engine/dwg-hatch.ts` の readDwgMPolygon。コードは写していない)。見本は LibreCAD の試験用の DWG で確かめた (同梱していない) |
 | [OpenJTD rjtd と形式資料](https://github.com/OpenJTD/rjtd) | Apache-2.0 | 一太郎文書の構造 | 読み取りの移植元の資料 (`src/office-core/jtd.ts`) |
 | [tika-jtd](https://github.com/KHiyowa/tika-jtd) | Apache-2.0 | 一太郎文書の本文の取り出し | 参考 |
 | [ezdgn](https://github.com/monozukuri-ai/ezdgn) | MIT | MicroStation DGN の形式の決まり | 文書とソースで確かめて自前で書いた (コードは同梱していない) |

@@ -6,7 +6,8 @@ import { CAD_ACIS_BYTES, CAD_PROXY_GFX_BYTES, DWG_ITEM_COUNT, DWG_LAYER_ENTRIES,
 import { CadArc, CadCircle, CadColor, CadDimension, CadEllipse, CadInsert, CadLayer, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadViewport, EntityProperties, ParseWarn, Point2D } from './model';
 import type { CadEntity } from './model';
 import { DwgBitReader } from './dwg-bits';
-import { readDwgHatch } from './dwg-hatch';
+import { mpolygonParts, readDwgHatch, readDwgMPolygon } from './dwg-hatch';
+import type { MPolygonTail } from './dwg-hatch';
 import { DwgHelpers } from './dwg-helpers';
 import { SplineEvaluator } from './transform';   // 【追加 0.968】通過点だけのスプライン (C-1)
 import { readDwgDimStyleSizes, readDwgEmbeddedMtext, readDwgMLeader } from './dwg-annot';   // 【追加 0.973】
@@ -34,7 +35,8 @@ export interface DwgEntityHead {
 }
 /** 【追加 0.580】図形の本体を読むときに、ハンドル部で要るものを控える */
 interface DwgPending {
-  kind: 'insert' | 'minsert' | 'poly2d' | 'poly3d' | 'pface' | 'mesh' | 'image' | 'wide' | 'tolerance' | 'mleader';
+  kind: 'insert' | 'minsert' | 'poly2d' | 'poly3d' | 'pface' | 'mesh' | 'image' | 'wide' | 'tolerance' | 'mleader' | 'mpolygon';
+  fill?: CadColor | null;   // 【追加 0.1171】MPOLYGON の塗りの色 (null なら図形の色)
   tol?: { text: string; ins: number[]; xdir: number[]; height: number; gap: number };   // 【追加 0.973】TOLERANCE
   ml?: DwgMLeader;   // 【追加 0.973】MULTILEADER
   table?: boolean;   // 【追加 0.973】ACAD_TABLE (挿入は平行移動だけ)
@@ -46,7 +48,8 @@ interface DwgPending {
 }
 /** 【追加 0.580】クラス番号 (500 以降) の図形のうち、読むものの内部の番号 */
 // 【追加 0.973】ARC_DIMENSION 1003・MULTILEADER 1004・ACAD_TABLE 1005 (固定の番号の無いクラスの図形)
-const CLASS_TYPE: Record<string, number> = { LWPOLYLINE: 77, LWPLINE: 77, HATCH: 78, LAYOUT: 82, IMAGE: 1001, WIPEOUT: 1002, ARC_DIMENSION: 1003, MULTILEADER: 1004, ACAD_TABLE: 1005 };
+// 【追加 0.1171】MPOLYGON 1006 (AutoCAD Map などの多角形。0.1170 までは描かなかった)
+const CLASS_TYPE: Record<string, number> = { LWPOLYLINE: 77, LWPLINE: 77, HATCH: 78, LAYOUT: 82, IMAGE: 1001, WIPEOUT: 1002, ARC_DIMENSION: 1003, MULTILEADER: 1004, ACAD_TABLE: 1005, MPOLYGON: 1006 };
 /** LAYOUT から読んだシートの名前・タブ順・用紙 */
 export interface DwgLayoutInfo { name: string; tab: number; paperW: number; paperH: number; plotRot: number; units: number; margins: number[]; }
 // =================================================================================================
@@ -715,7 +718,7 @@ export class BaseDwgParser {
   }
   static SOLID_CLASS = /SURFACE$|^MESH$|^3DSOLID$|^REGION$|^BODY$/;
   // 【変更 0.973】3 ATTDEF・40 RAY・41 XLINE・46 TOLERANCE・1003 ARC_DIMENSION・1004 MULTILEADER・1005 ACAD_TABLE を足した
-  static DRAWN = new Set([1, 2, 3, 7, 8, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 34, 35, 36, 40, 41, 44, 45, 46, 47, 77, 78, 1001, 1002, 1003, 1004, 1005]);
+  static DRAWN = new Set([1, 2, 3, 7, 8, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 34, 35, 36, 40, 41, 44, 45, 46, 47, 77, 78, 1001, 1002, 1003, 1004, 1005, 1006]);
   // -------------------------------------------------------------------------------------------------
   // 【追加 0.580】図形の配列も 1 つも、列へ足す
   static collectEntity(ents: CadEntity[], e: CadEntity | CadEntity[] | null) {
@@ -843,6 +846,8 @@ export class BaseDwgParser {
     }
     if (Array.isArray(ent0)) {
       for (const e of ent0) finish(e as CadEntity);
+      // 【追加 0.1171】MPOLYGON の塗り (先頭) は塗りの色で
+      if (pend && pend.kind === 'mpolygon' && pend.fill && ent0.length) (ent0[0] as CadEntity).properties().color = pend.fill;
       return ent0 as CadEntity[];
     }
     return finish(ent0);
@@ -1545,6 +1550,12 @@ export class BaseDwgParser {
       // 【変更 0.970】R14 (クラス番号の HATCH) も読む。R2004 より前の並びはグラデーションが無いだけ (仕様書 20.4.75 の Common の部分)。
       // 0.969 までは R13・R14 の塗りつぶしを描かなかった
       ent = readDwgHatch(r, stringReader, v, P0());
+    } else if (type === 1006) {                // 【追加 0.1171】MPOLYGON。HATCH に似た並び (dwg-hatch.ts の readDwgMPolygon)。
+      // 塗り (または模様) を塗りの色で、境界の輪郭線を図形の色で描く
+      const mp: MPolygonTail = {};
+      const h = readDwgMPolygon(r, stringReader, v, P0(), mp);
+      this._pend = { kind: 'mpolygon', fill: mp.fill || null };
+      return mpolygonParts(h, mp.loops || [], P0(), mp.extrusion, mp.closed);
     } else if (type === 40 || type === 41) {   // 【追加 0.973】RAY・XLINE (仕様書 20.4.42・43: 点 3BD・向き 3BD)。画面の端まで伸ばして描く
       const p = r.read3BD(), d = r.read3BD();
       if (!(d[0] !== 0 || d[1] !== 0)) return null;
