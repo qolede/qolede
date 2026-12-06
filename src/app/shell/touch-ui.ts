@@ -855,6 +855,8 @@ const TouchUi_ = {
     cad.id = 'dock-cad';
     cad.hidden = true;
     if (ctb) { ctb.hidden = false; cad.appendChild(ctb); }
+    const cfb = document.getElementById('tb-cadframes');   // 【追加 0.1170】図枠 (見つかったときだけ出す。出す・隠すは CadTools.syncFrames)
+    if (cfb) cad.appendChild(cfb);
     const s3 = document.getElementById('tb-shp-3d');   // 【追加 0.972】Z 付きの Shapefile の 3D (出す・隠すは ShpView)
     if (s3) geo.appendChild(s3);
     GeoOverlay.onChange = () => TouchUi.refresh();

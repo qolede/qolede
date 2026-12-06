@@ -260,8 +260,9 @@
  {
   "file": "app/shell/print.ts",
   "match": "pg.innerHTML = res.svg",
+  "count": 2,
   "method": "escape",
-  "why": "図面の文字・色・書体は SvgPrintContext.esc、座標は数、画像は canvas の toDataURL"
+  "why": "図面の文字・色・書体は SvgPrintContext.esc、座標は数、画像は canvas の toDataURL (0.1170 から図枠ごとの印刷でも)"
  },
  {
   "file": "app/shell/start.ts",
