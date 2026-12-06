@@ -805,6 +805,7 @@ export class CadInsert extends CadEntity { // mathacad/model/entity/CadInsert.ja
   declare sx: number;
   declare sy: number;
   declare rot: number;
+  declare clip?: Point2D[];   // 【追加 0.1185】ブロックの切り抜き (XCLIP) の境界 (ブロックの座標。cad-engine/xclip.ts)
   constructor(blockName: string, position: Point2D, scaleX: number, scaleY: number, rotation: number, props: EntityProperties) {
     super(props);
     // blockName()というアクセサメソッドと同名にできないため、内部フィールドは

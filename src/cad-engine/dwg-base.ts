@@ -1,6 +1,7 @@
 // 【追加 0.379】06-dwg.ts から分けた (中身は 0.378 のまま)。
 import { GeoDataReader } from './geodata';   // 【追加 0.1183】
 import { SortEnts } from './sortents';   // 【追加 0.1184】
+import { XClip, xclipPolygon } from './xclip';   // 【追加 0.1185】
 import type { SortTable } from './sortents';
 import type { CadGeoData } from './model';
 import { FormatError } from '../common/errors';   // 【追加 0.995】
@@ -75,6 +76,7 @@ export class BaseDwgParser {
   declare _blockHeaderNameCache: any;
   declare ver: number;   // 【追加 0.580】版の番号の下 2 桁 (AC1012 = 12、AC1014 = 14、AC1015 = 15、AC1018 = 18、AC1021 = 21、AC1024 = 24、AC1027 = 27、AC1032 = 32)
   declare classMap: Map<number, number> | undefined;
+  declare xclipHandles: bigint[];   // 【追加 0.1185】ブロックの切り抜き (SPATIAL_FILTER) のハンドル
   declare sortHandles: bigint[];   // 【追加 0.1184】描く順の表 (SORTENTSTABLE) のハンドル
   declare geoHandle: bigint | undefined;   // 【追加 0.1183】地理的位置 (GEODATA) のハンドル
   declare classNames: Map<number, string> | undefined;   // 【追加 0.647】クラス番号 → DXF 名   // 【追加 0.580】クラス番号 → 内部の番号
@@ -1024,6 +1026,41 @@ export class BaseDwgParser {
   // -------------------------------------------------------------------------------------------------
   // 【追加 0.580】オブジェクトの型を 1 回だけ見て、後で要るハンドルを控える。
   // 0.579 は制御オブジェクトを探す走査と LAYOUT を探す走査で、オブジェクトの全件を 2 回開いていた
+  /** 【追加 0.1185】オブジェクトの持ち主 (ハンドル部の先頭)。読めなければ 0 */
+  _ownerOf(h: bigint): bigint {
+    try {
+      if (!h || !this.objectMap.has(h)) return 0n;
+      const info = this.getObjectReaderAndType(this.objectMap.get(h));
+      this._objHead(info);
+      return DwgHelpers.resolveHandle(this.handleSectionReader(info).readHandle(), h);
+    } catch (e) { return 0n; }
+  }
+  /** 【追加 0.1185】ブロックの切り抜き (SPATIAL_FILTER) を読み、挿入に境界を付ける (acad-ts の _readSpatialFilter と同じ並び) */
+  applyXclips(modelEnts: CadEntity[], blocks: Record<string, { entities(): CadEntity[] }>): number {
+    const clips = new Map<string, Point2D[]>();
+    for (const h of this.xclipHandles || []) {
+      try {
+        const info = this.getObjectReaderAndType(this.objectMap.get(h));
+        this._objHead(info);
+        const r = info.reader;
+        const n = r.readBS();
+        if (!(n >= 2) || n > DWG_POLY_POINTS) continue;
+        const pts: Array<[number, number]> = [];
+        for (let i = 0; i < n; i++) { const p = r.read2RD(); pts.push([p[0], p[1]]); }
+        r.read3BD(); r.read3BD();   // 向き・原点
+        r.readBS();   // 枠を出すか
+        if (r.readBS()) r.readBD();   // 前の面
+        if (r.readBS()) r.readBD();   // 後ろの面
+        const inv: number[] = [];
+        for (let i = 0; i < 12; i++) inv.push(r.readBD());
+        const d1 = DwgHelpers.resolveHandle(this.handleSectionReader(info).readHandle(), h);
+        const ins = this._ownerOf(this._ownerOf(d1));
+        const poly = ins ? xclipPolygon(pts, inv) : null;
+        if (poly) clips.set(ins.toString(16).toUpperCase(), poly);
+      } catch (e) { ParseWarn.skip('BaseDwgParser.xclip', e); }
+    }
+    return XClip.attach([modelEnts, ...Object.values(blocks).map(b => b.entities())], clips);
+  }
   /** 【追加 0.1184】描く順の表 (SORTENTSTABLE) を読み、モデル空間・用紙空間・ブロックの図形を並べ替える。並べ替えたら true */
   applySortents(modelEnts: CadEntity[], blocks: Record<string, { entities(): CadEntity[] }>): boolean {
     let changed = false;
@@ -1072,6 +1109,7 @@ export class BaseDwgParser {
     this.ltypeHandles = [];
     this.layoutHandles = [];
     this.sortHandles = [];
+    this.xclipHandles = [];
     for (const [h, off] of this.objectMap.entries()) {
       if (off < 0 || off >= this.objectsData.length) continue;
       let t;
@@ -1082,6 +1120,7 @@ export class BaseDwgParser {
       else if (t === 82) this.layoutHandles.push(h);
       else if (t >= 500 && !this.geoHandle && this.classNames && this.classNames.get(t) === 'GEODATA') this.geoHandle = h;   // 【追加 0.1183】
       else if (t >= 500 && this.classNames && this.classNames.get(t) === 'SORTENTSTABLE') this.sortHandles.push(h);   // 【追加 0.1184】
+      else if (t >= 500 && this.classNames && this.classNames.get(t) === 'SPATIAL_FILTER') this.xclipHandles.push(h);   // 【追加 0.1185】
     }
   }
   // -------------------------------------------------------------------------------------------------

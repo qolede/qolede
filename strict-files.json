@@ -85,6 +85,7 @@
     "src/cad-engine/proxy-graphics.ts",
     "src/cad-engine/geodata.ts",
     "src/cad-engine/sortents.ts",
+    "src/cad-engine/xclip.ts",
     "src/cad-engine/dwg-r12.ts",
     "src/cad-engine/dwf-image.ts",
     "src/common/dom-parsed.ts",

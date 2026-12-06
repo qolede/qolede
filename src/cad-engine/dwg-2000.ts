@@ -35,6 +35,7 @@ export class Dwg2000Parser extends BaseDwgParser {
     const blocks = this.parseBlocks();
     const entities = this.parseModelSpaceEntities();
     const drawOrder = this.applySortents(entities, blocks);   // 【追加 0.1184】描く順
+    this.applyXclips(entities, blocks);   // 【追加 0.1185】ブロックの切り抜き
     return this.attachGeoData(DwgHelpers.finishDocument(entities, blocks,
       this.parseLayoutInfos(this.psBlockKeyByHandle),
       this.psBlockHandles, this.objectMap, this.parseLayers(), DwgHelpers.applyLtScale(this.parseLineTypes(), this.headerVars?.ltScale)), drawOrder);   // 【変更 0.970】全体の線種の尺度

@@ -15,6 +15,7 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
   declare static _expandCallCount: number;
   static _inFix = false;
   static owners: WeakMap<CadEntity, string[]> | null = null;   // 【追加 0.974】SXF: 入れ子の配置で展開した図形ごとに、配置のレイヤを控える (描く側が使う)   // 【追加 0.974】用紙に固定する SXF の記号を置いている最中 (下の emit)
+  static clips: WeakMap<CadEntity, Point2D[][]> = new WeakMap();   // 【追加 0.1185】展開した図形ごとの切り抜きの境界 (置いた先の座標。入れ子なら外側も)。本体が描くときに切り抜く
   static placements: WeakMap<CadEntity, CadInsert[]> | null = null;   // 【追加 0.1100】入れ子の配置で展開した図形ごとに、通った配置 (内側から外へ。置き場所ごとに別のもの) を控える (SXF の属性を押す側が使う)
   declare static _expandCut: boolean;   // 【追加 0.952】1 回の展開で上限 (呼び出し・図形の数・深さ) に当たった
   // -------------------------------------------------------------------------------------------------
@@ -577,23 +578,37 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
         // 90° 回した子の線の長さが変わった (0.680 のレビューの DXF ブロックの異なる尺度)
         if (nonUni && Math.abs(Math.sin(e.rotation() * Math.PI / 180)) > 1e-12) {
           const child = new CadInsert(e.blockName(), e.position(), e.xScale(), e.yScale(), e.rotation(), resolveByBlock(e._props));
+          if (e.clip) child.clip = e.clip;   // 【追加 0.1185】
           const pl = DocumentPostProcessor.placements;
           for (const x of this.transformInsertEntities(child, blocks[e.blockName()], blocks, depth + 1, nextVisited)) {
             const n0 = result.length;
             emit(x);
             if (pl) for (let i = n0; i < result.length; i++) { const a = pl.get(x) || []; pl.set(result[i], a.concat([child])); }
+            const xc = this.clips.get(x);   // 【追加 0.1185】子の切り抜きも親の置き方で
+            if (xc) for (let i = n0; i < result.length; i++) this.clips.set(result[i], xc.map(poly => poly.map(tp)));
           }
         } else {
           const own = DocumentPostProcessor.owners, ol = e.properties().layerName;   // 【追加 0.974】
           const pl = DocumentPostProcessor.placements;   // 【追加 0.1100】
           const child = new CadInsert(e.blockName(), CadDocument.transformPt(e.position(), block.basePoint().x, block.basePoint().y, insert.xScale(), insert.yScale(), cos, sin, insert.position().x, insert.position().y), e.xScale() * insert.xScale(), e.yScale() * insert.yScale(), (insert.xScale() * insert.yScale() < 0 ? insert.rotation() - e.rotation() : e.rotation() + insert.rotation()), resolveByBlock(e._props));
+          if (e.clip) child.clip = e.clip;   // 【追加 0.1185】ブロックの座標の境界は、合わせた置き方でそのまま使える
           for (const x of this.transformInsertEntities(child, blocks[e.blockName()], blocks, depth + 1, nextVisited)) {
             if (own) { const a = own.get(x); if (a) a.push(ol); else own.set(x, [ol]); }
             if (pl) { const a = pl.get(x); if (a) a.push(child); else pl.set(x, [child]); }
             result.push(x);
           }
         }
-      } else emit(e);
+      } else {
+        const n0 = result.length;
+        emit(e);
+        const ec = this.clips.get(e);   // 【追加 0.1185】既に切り抜きの付いた図形 (ビューの傾き・ビューポートへ置き直すとき) は境界も同じく置く
+        if (ec) for (let i = n0; i < result.length; i++) this.clips.set(result[i], ec.map(poly => poly.map(tp)));
+      }
+    }
+    // 【追加 0.1185】ブロックの切り抜き (XCLIP): 境界を置いた先の座標にして、展開した図形ごとに控える (入れ子の内側の境界の後に足す)
+    if (insert.clip && insert.clip.length >= 3) {
+      const poly = insert.clip.map(tp);
+      for (const r of result) { const a = this.clips.get(r); this.clips.set(r, a ? a.concat([poly]) : [poly]); }
     }
     this._expandOut = (this._expandOut || 0) + result.length;
     return result;
