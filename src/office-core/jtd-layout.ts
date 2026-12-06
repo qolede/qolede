@@ -37,11 +37,30 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
   // 1 行の字数・字送り・タブ・表の格子は 1 段の幅で数える (段組の文書の 1 行の字数は 1 段の字数)
   // 【追加 0.275】縦書き (/DocumentViewStyles の 1002 のマスク 3 のビット 4)。本文を右から左へ縦に組む (CSS の vertical-rl)。
   // 1 行の字数は縦の字数 (本文の高さ ÷ 字数が字送り)、行数は横に並ぶ行の数 (本文の幅 ÷ 行数が行送り)。
-  // 縦書きでは段組・表の罫線・画像の重ね合わせは使わない (画像・図形は本文の後ろにまとめる)。
+  // 縦書きでは表の罫線・画像の重ね合わせは使わない (画像・図形は本文の後ろにまとめる)。段組は 0.1201 から (下の vCols)。
   // 表のある縦書きの文書は、表を縦に組めないので、これまでどおり横書きで組む (ある文書 の 15 行の原稿の枠などが
   // 1 行ずつ別の用紙に分かれてしまった)
   const vert = !!(ps && ps.vertical && fm && !fm.blocks.some(b => b.type === 'table'));
   const innerH = paperH - padT - padB;
+  // 【追加 0.1201】縦書きの段組。段は用紙の上から下へ積み、各段の中で行を右から左へ並べる (0.1200 までは 1 段で組み、1 行が本文の高さ
+  // いっぱいに伸びた)。段数が 1002 に無く本文の先頭の 0020 レコードにだけある文書 (vMark) は、その段数を使い、1 段の行の字数は、段の長さを
+  // 1 行の字数で本文の高さを割った字送りで割って丸めた数 (ちょうど半分は切り捨て)、字はその字数で段の長さいっぱいに並べる。一太郎の PDF の字の
+  // 位置で確かめた: N_A4TT3_23_28_10 は 83.7 mm ÷ 3.56 mm = 23.50 で 23 字 (字送り 3.64 mm)、N_B5YT2_24_43_9 は 77.5 ÷ 3.24 = 23.9 で 24 字。
+  // ezpz は入るより 1 字少なくする (20 of 21.5) が、この 2 つでは 1〜2 字足りなかった。1002 の段組は 1 字を文字の大きさの 1.031 倍の升に置き、1 行の字数
+  // (段に入らなければ入るだけ) の升の長さを行の長さにする。ezpzfile-jtd 0.5.5〜0.5.7 の layout.rs (layout_with の short_cols・COL_CELL)
+  // と doc.rs (段数の印の読み方は jtdx の 0020 を参照)。一太郎の PDF (N_A4TT3_23_28_10・N_B5YT2_24_43_9) で段数と枚数を確かめた
+  const vMark = vert && ps && ps.columns <= 1 && fm && fm.blocks.colsMark && fm.blocks.colsMark > 1 ? fm.blocks.colsMark : 0;
+  let vCols = !vert || !ps ? 1 : vMark || (ps.columns > 1 ? ps.columns : 1);
+  const vGapPx = vCols > 1 && ps ? (ps.colGapRawMm || (vMark ? 0 : ps.colGapMm)) * MM : 0;
+  const vColH = vCols > 1 ? (innerH - vGapPx * (vCols - 1)) / vCols : innerH;
+  if (vCols > 1 && ps && vColH < ps.fontPt * 2 * 96 / 72) vCols = 1;   // 段が 2 字より短ければ段組にしない (ezpz と同じ)
+  let vLineH = vColH, vCharMm: number | null = null;   // 1 段の行の長さ (px) と字送り (mm)
+  if (vCols > 1 && ps) {
+    const colMm = vColH / MM, sizeMm = ps.fontPt * 25.4 / 72;
+    const pitch = (ps.paperMm[1] - ps.marginsMm[0] - ps.marginsMm[1]) / ps.charsPerLine;
+    if (vMark && pitch > sizeMm * 0.8) { vCharMm = colMm / Math.max(4, Math.round(colMm / pitch - 0.01)); vLineH = vColH; }
+    else { vCharMm = sizeMm * 1.031; vLineH = Math.min(colMm, Math.min(ps.charsPerLine, Math.max(4, Math.round(colMm / vCharMm))) * vCharMm) * MM; }
+  }
   const nCols = ps && ps.columns > 1 && !vert ? ps.columns : 1;
   const colGapPx = ps && nCols > 1 ? ps.colGapMm * MM : 0;
   const colW = (innerW - colGapPx * (nCols - 1)) / nCols;
@@ -92,7 +111,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
     (model.warnings.length ? ' ' + model.warnings.join(' ') : ''));
   host.appendChild(note);
   let page: JtdPage = null!;   // 最初の newPage で入れる
-  let pageCols = nCols;   // 【追加 0.273】これから作る用紙の段数
+  let pageCols = vert ? vCols : nCols;   // 【追加 0.273】これから作る用紙の段数 (【変更 0.1201】縦書きの段組も)
   let pageVert = vert;   // 【追加 0.275】これから作る用紙を縦書きにするか
   // 【追加 0.1024】ページの背景 (/HtmlAdditionalData の色か絵)。用紙いっぱいに、ほかのすべての下に敷く (ezpzfile-jtd 0.5.14 の layout.rs)
   const bg = fm ? fm.background : null;
@@ -109,7 +128,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
       pg.style.setProperty('--jtd-lh', pitchMm.toFixed(2) + 'mm');   // 【変更 0.275】縦書きは (用紙の幅 − 左右の余白) ÷ 行数
       // 字送り = (用紙の幅 − 左右の余白) ÷ 1 行の字数。文字の大きさとの差を字間にして、1 行に入る字数を一太郎に近づける。
       // ぴったりにすると、端数の丸めで 1 行の字数ちょうどの行 (右寄せの日付など) が折り返すので、字送りを 1% 詰める
-      const ls = textWMm / ps.charsPerLine * 0.99 - ps.fontPt * 25.4 / 72;   // 【変更 0.273】段組のときは 1 段の幅
+      const ls = (vCharMm !== null ? vCharMm : textWMm / ps.charsPerLine) * 0.99 - ps.fontPt * 25.4 / 72;   // 【変更 0.273】段組のときは 1 段の幅 (【変更 0.1201】縦書きの段組は vCharMm)
       if (Math.abs(ls) < 3) pg.style.setProperty('--jtd-ls', (ls / (ps.fontPt * 25.4 / 72)).toFixed(4) + 'em');   // 【変更 0.282】文字の大きさに比例 (em)   // 半角の文字はこの半分 (CSS の .jtd-h)
       // 【追加 0.262】タブの間隔。文書にタブ位置の一覧があればその間隔、無ければ標準の文字の大きさの 4 字分
       const tab = fmTabMm > 0 ? fmTabMm : ps.fontPt * 25.4 / 72 * 4;
@@ -119,10 +138,20 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
     if (bgUrl) { const im = htmlEl('img', 'jtd-bg'); im.alt = ''; im.decoding = 'async'; im.src = bgUrl; pg.appendChild(im); }
     const body = htmlEl('div', 'ofd-body');
     pg.appendChild(body);
-    if (pageVert) { body.classList.add('jtd-vbody'); body.style.height = innerH + 'px'; }   // 【追加 0.275】縦書き
+    if (pageVert && pageCols <= 1) { body.classList.add('jtd-vbody'); body.style.height = innerH + 'px'; }   // 【追加 0.275】縦書き
     // 【追加 0.273】段組の用紙は、本文の中に段の幅の箱 (.jtd-col) を段の間をあけて並べ、page.body を今の段にする
     let cols: HTMLElement[] | null = null;
-    if (pageCols > 1) {
+    if (pageVert && pageCols > 1) {
+      // 【追加 0.1201】縦書きの段組は、縦書きの箱 (.jtd-vbody.jtd-vcol、高さは 1 段の行の長さ) を段の間をあけて上から下へ積む
+      body.classList.add('jtd-vcols');
+      cols = [];
+      for (let k = 0; k < pageCols; k++) {
+        const c = htmlEl('div', 'jtd-vbody jtd-vcol');
+        c.style.height = vLineH.toFixed(1) + 'px';
+        if (k < pageCols - 1) c.style.marginBottom = (vColH - vLineH + vGapPx).toFixed(1) + 'px';
+        body.appendChild(c); cols.push(c);
+      }
+    } else if (pageCols > 1) {
       body.classList.add('jtd-cols');
       body.style.columnGap = colGapPx.toFixed(1) + 'px';
       cols = [];
@@ -203,6 +232,12 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
   };
   const place = (el: HTMLElement, isHeading?: boolean) => {
     page.body.appendChild(el);
+    // 【追加 0.1201】縦書きは、はみ出した段落を入る所までこの段 (用紙) に残し、続きを次の段へ送る (一太郎と同じく段落の途中で段が変わる)。
+    // 0.1200 までは段落ごと次の用紙へ送ったので、段の終わりに空きが残った
+    if (page.n && pageVert && over()) {
+      const two = splitFit(el);
+      if (two) { el.replaceWith(two[0]); page.n++; keep = []; nextColumn(); el = two[1]; page.body.appendChild(el); }
+    }
     if (page.n && over()) { el.remove(); carryPage(); page.body.appendChild(el); }
     // 【追加 0.276】縦書きで入りきらない段落は、入る所で分けて残りを次の用紙へ
     while (pageVert && over()) {

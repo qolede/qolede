@@ -36,12 +36,13 @@ export interface JtdxPara extends JtdxBlockBase { type: 'paragraph'; runs: JtdxR
 export interface JtdxTable extends JtdxBlockBase { type: 'table'; width: number; rows: JtdxRow[]; }
 export type JtdxBlock = JtdxPara | JtdxTable;
 /** buildBlocks の結果 (tabMm: タブの間隔 mm) */
-export type JtdxBlocks = JtdxBlock[] & { tabMm?: number | null; lineMark?: boolean };   // 【変更 0.351】lineMark: LineMark の行で改行した
+export type JtdxBlocks = JtdxBlock[] & { tabMm?: number | null; lineMark?: boolean; colsMark?: number };   // 【変更 0.1201】colsMark: 本文の先頭の 0020 レコードの段数   // 【変更 0.351】lineMark: LineMark の行で改行した
 /** 字句 (tokenize の結果) */
 interface JtdxToken { kind: 'inline' | 'record' | 'ctrl' | 'text'; start: number; end?: number; textStart?: number; a?: number; b?: number; text?: string; cls?: number; payload?: Uint16Array; code?: number; }
 /** 用紙の設定 (pageSetup の結果) */
 export interface JtdxPageSetup {
   paperMm: number[]; marginsMm: number[]; charsPerLine: number; linesPerPage: number; fontPt: number; columns: number; colGapMm: number; vertical: boolean;
+  colGapRawMm?: number;   // 【追加 0.1201】1002 の 3 つ目のマスクのビット 6 の段の間 (mm。無ければ 0)。縦書きの段組で使う
   // 【変更 0.1019】0.267〜0.1018 の pageNumber (下の中央のページ番号だけ) を、柱 (ヘッダー・フッター) の一覧 headers と開始ページ番号 pageStart に替えた
   headers: JtdxHeader[]; pageStart: number;
 }
@@ -639,6 +640,12 @@ export const JtdX = (() => {
       } else if (t.kind === 'record' && t.cls === 0x0020) {
         closeRow();
         closeTable();
+        // 【追加 0.1201】本文の先頭 (最初の 8 つのブロック) の 0020 レコードの 3 語目 = 段数 − 1。段数が 1002 に無い文書 (縦書きの学校だよりなど)
+        // は、ここにだけ段数がある (ezpzfile-jtd 0.5.7 の doc.rs の marker_cols・cols_mark)。ezpz は最初の段落が受け取った印を使うが、
+        // 先頭に 2 つあるとき (0 字目に 3、13 字目に 2 など) は後ろの印が一太郎の PDF の段数に合う (N_A4TT3_23_28_10 は 3 段、N_B5YT2_24_43_9 は
+        // 2 段)。名前に段数を書いた見本 (N_A4TT3 など) 216 文書でも後ろの印の方がよく合った。2 語目が 0 でない印 (免状の文書の 16 など) は段数ではない
+        const q = t.payload;
+        if (blocks.length < 8 && q && q.length > 2 && q[1] === 0) blocks.colsMark = Math.min(q[2], 9) + 1;
       } else if (t.kind === 'text') {
         pushText(t.start, t.text || '');
       } else if (t.kind === 'inline') {
@@ -730,7 +737,7 @@ export const JtdX = (() => {
       }
       return { f, next: i };
     };
-    const s: { paper: number[]; margins: number[]; halfChars: number; lines: number; font: number; vertical: boolean; colGap?: number; pageStart?: number; columns?: number } =
+    const s: { paper: number[]; margins: number[]; halfChars: number; lines: number; font: number; vertical: boolean; colGap?: number; colGap3?: number; pageStart?: number; columns?: number } =
       { paper: [21000, 29700], margins: [3000, 3000, 3000, 3000], halfChars: 80, lines: 40, font: 370, vertical: false };
     const headers: JtdxHeader[] = [], headerAlign = new Map<number, number>();   // 【追加 0.1019】
     for (const [tag, p] of recs) {
@@ -755,7 +762,10 @@ export const JtdX = (() => {
             if (m & 1) { const v = be32(p, i); if (v !== null) s.pageStart = v | 0; i += 4; }
             if (m & 2) { if (p[i] >= 1 && p[i] <= 3) s.columns = p[i] + 1; i += 1; }
             if (m & 4) i += 1;
-            if (m & 0x10) s.vertical = p[i] === 1;
+            if (m & 0x10) { s.vertical = p[i] === 1; i += 1; }
+            // 【追加 0.1201】ビット 6 = 段の間 (u16、1/100 mm。ビット 5 の大きさは分からないので、立っていれば読まない)。ezpzfile-jtd 0.5.6 の page.rs。
+            // 縦書きの段組で使う (N_A4TT3_23_28_10 は 8 mm で、一太郎の PDF の段の間 7.5 mm に合う。2 つ目のマスクの 7 番 (colGap) は 30 mm だった)
+            if (m & 0x40 && !(m & 0x20)) { const v = be16(p, i); if (v !== null) s.colGap3 = v; }
           }
         }
       } else if (tag === 0x100b) {
@@ -815,6 +825,7 @@ export const JtdX = (() => {
       linesPerPage: Math.min(400, Math.max(2, s.lines)),
       fontPt,
       columns, colGapMm,   // 【追加 0.273】
+      colGapRawMm: s.colGap3 != null ? Math.min(s.colGap3, 10000) / 100 : 0,
       vertical: s.vertical,
       headers: headers.sort((a, b) => a.place - b.place), pageStart   // 【変更 0.1019】0.267〜0.1018 は pageNumber
     };
