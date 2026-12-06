@@ -111,6 +111,8 @@ const ALLOW: [string, string | null, string][] = [
   ['app/shell/preview-strategies.ts', '(limit / 1e8)', '文言の単位 (億画素。0.688)'],
   ['app/formats/image/jpx.ts', 'JPX_PIXELS / 1e8', '文言の単位 (億画素。0.688 で百万画素から)'],
   ['mesh/common.ts', 'const q = 1e6 / size', '頂点を重ねる格子の細かさ (大きさの 100 万分の 1。上限ではない。0.1168)'],
+  ['cad-engine/jww.ts', 'v.scale < 1e6', '保存時の表示・マークジャンプの倍率と座標の値の確かめ (0.1233)'],
+  ['app/formats/cad/cad-renderer.ts', 'total / pitch > 20000', 'ランダム線を波にする点の数の目安 (超えたら直線のまま描く。読み込みの上限ではない。0.1233)'],
   ['common/photo-check.ts', 'PIXELS_LOW = 950_000', '写真管理基準の画素数の目安 (100万〜300万画素程度。読み込みの上限ではない。0.1062)'],
 ];
 

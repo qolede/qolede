@@ -12,6 +12,7 @@ export type SnapKind = 'end' | 'mid' | 'center' | 'vertex' | 'node';
 export interface SnapPt { x: number; y: number; k: SnapKind; f: number; }
 export interface CadTextHit { text: string; x: number; y: number; h: number; rot: number; }
 const MM2_PER_M2 = 1000 * 1000;   // 1 m² の mm²
+const M2_PER_TSUBO = 400 / 121;   // 【追加 0.1233】1 坪の m² (1 間 = 20/11 m の 2 乗。計量法の換算)
 export const SNAP_LABEL: Record<SnapKind, string> = { end: '端点', mid: '中点', center: '中心', vertex: '頂点', node: '点' };
 
 /** 吸い付く点を集める。f は図形ごとの実寸の倍率。max を超えたら止める (truncated) */
@@ -107,10 +108,13 @@ export function fmtLen(mm: number): string {
     : mm.toLocaleString('ja-JP', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' mm';
 }
 /** 実寸の面積 (mm²) を読みやすく: 0.01 m² 以上は m² (小数 3 桁)、それ未満は mm² */
+// 【変更 0.1233】m² のときは坪を添える (「12.340 m² (3.73 坪)」。1 坪 = 400/121 m²。作者の決定 2026-12-06、jww-cad-specs-jp の換算と同じ)
 export function fmtArea(mm2: number): string {
   if (!isFinite(mm2)) return '—';
-  return mm2 >= MM2_PER_M2 / 100 ? (mm2 / MM2_PER_M2).toLocaleString('ja-JP', { minimumFractionDigits: 3, maximumFractionDigits: 3 }) + ' m²'
-    : mm2.toLocaleString('ja-JP', { maximumFractionDigits: 1 }) + ' mm²';
+  if (mm2 < MM2_PER_M2 / 100) return mm2.toLocaleString('ja-JP', { maximumFractionDigits: 1 }) + ' mm²';
+  const m2 = mm2 / MM2_PER_M2;
+  return m2.toLocaleString('ja-JP', { minimumFractionDigits: 3, maximumFractionDigits: 3 }) + ' m² ('
+    + (m2 / M2_PER_TSUBO).toLocaleString('ja-JP', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' 坪)';
 }
 /** 縮尺の倍率 f (実寸 mm / 図面の 1 単位) を「1:200」の形に (単位が mm で倍率が整数のときだけ。ほかは空) */
 export function scaleLabel(f: number, mmPerUnit: number): string {

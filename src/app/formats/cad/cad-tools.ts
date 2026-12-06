@@ -64,6 +64,8 @@ export const CadTools = {
     // 【追加 0.1170】図枠を探す (図形の多い図面では少し時間がかかるので、描き終えて手が空いてから)
     CadTools.frameAt = -1;
     CadTools.syncFrames();
+    CadTools.markAt = -1;
+    CadTools.syncMarks();   // 【追加 0.1233】
     setTimeout(() => { if (CadTools.r === r && r.doc) { r.frames(); CadTools.syncFrames(); } }, 0);
   },
   // ---- 【追加 0.1170】図枠 (formats/cad/cad-frames) ----
@@ -88,6 +90,33 @@ export const CadTools = {
     if (k >= n || k < 0) { CadTools.frameAt = -1; r.fitToScreen(r.fitMode); }
     else { CadTools.frameAt = k; r.fitRect(fs[k]); }
     CadTools.syncFrames();
+    if (CadTools.markAt >= 0) { CadTools.markAt = -1; CadTools.syncMarks(); }   // 【追加 0.1233】
+  },
+  // ---- 【追加 0.1233】JWW の保存時の表示・マークジャンプ (見出しに記録された倍率と中心) ----
+  markAt: -1,
+  marks(): Array<{ label: string; box: [number, number, number, number] }> {
+    const r = CadTools.r;
+    return (r && r.doc && r.doc._jww && r.doc._jww.marks) || [];
+  },
+  syncMarks() {
+    const b = document.getElementById('tb-cadmarks');
+    if (!b) return;
+    const ms = CadTools.marks();
+    b.hidden = !ms.length;
+    const cur = CadTools.markAt >= 0 && CadTools.markAt < ms.length ? ms[CadTools.markAt] : null;
+    b.textContent = cur ? cur.label : 'マーク (' + ms.length + ')';
+    b.setAttribute('aria-label', 'Jw_cad の記録した位置へ寄せる。' + ms.length + ' か所' + (cur ? '。' + cur.label + 'を表示中' : ''));
+  },
+  stepMark(dir: number) {
+    const r = CadTools.r;
+    const ms = CadTools.marks(), n = ms.length;
+    if (!r || !n) return;
+    let k = CadTools.markAt + dir;
+    if (CadTools.markAt < 0) k = dir > 0 ? 0 : n - 1;
+    if (k >= n || k < 0) { CadTools.markAt = -1; r.fitToScreen(r.fitMode); }
+    else { CadTools.markAt = k; r.fitRect(ms[k].box); }
+    CadTools.syncMarks();
+    if (CadTools.frameAt >= 0) { CadTools.frameAt = -1; CadTools.syncFrames(); }
   },
   /** 表示するファイルが変わったとき・図面を捨てたとき */
   detach() {
@@ -106,6 +135,8 @@ export const CadTools = {
     CadTools.r = null;
     CadTools.frameAt = -1;
     CadTools.syncFrames();   // 【追加 0.1170】図面でないときは「図枠」を隠す
+    CadTools.markAt = -1;
+    CadTools.syncMarks();   // 【追加 0.1233】
     CadTools.pts = []; CadTools.hover = null; CadTools.snaps = []; CadTools.texts = []; CadTools.hits = []; CadTools.hitAt = -1; CadTools.builtFor = null;
     CadTools.attrHit = null; CadTools.attrPicked = false;
     if (CadTools.el) CadTools.el.hidden = true;
@@ -365,6 +396,8 @@ export const CadTools = {
     if (b) b.addEventListener('click', () => CadTools.toggle());
     const fb = document.getElementById('tb-cadframes');   // 【追加 0.1170】
     if (fb) fb.addEventListener('click', e => CadTools.stepFrame((e as MouseEvent).shiftKey ? -1 : 1));
+    const mb = document.getElementById('tb-cadmarks');   // 【追加 0.1233】
+    if (mb) mb.addEventListener('click', e => CadTools.stepMark((e as MouseEvent).shiftKey ? -1 : 1));
     if (!CadTools.el) return;
     pageEl('ct-close').addEventListener('click', () => { CadTools.wanted = false; CadTools.hide(); });
     CadTools.el.querySelectorAll<HTMLButtonElement>('.ct-modes button').forEach(x => x.addEventListener('click', () => CadTools.setMode(x.dataset.mode as Mode)));
