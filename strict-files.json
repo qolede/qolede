@@ -82,6 +82,7 @@
     "src/cad-engine/dwg-2010.ts",
     "src/cad-engine/acis.ts",
     "src/cad-engine/dwg-acds.ts",
+    "src/cad-engine/dwg-info.ts",
     "src/cad-engine/proxy-graphics.ts",
     "src/cad-engine/geodata.ts",
     "src/cad-engine/sortents.ts",

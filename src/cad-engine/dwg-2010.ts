@@ -60,9 +60,9 @@ export class Dwg2010Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg201
     this.applyXclips(entities, blocks);   // 【追加 0.1185】ブロックの切り抜き
     // 【変更 0.134】第 3 引数はこれまで常に空の Map だった。
     // LAYOUT から読んだシート名・タブ順をここで渡す。
-    return this.attachGeoData(DwgHelpers.finishDocument(entities, blocks,
+    return this.withFileInfo(this.attachGeoData(DwgHelpers.finishDocument(entities, blocks,
       this.parseLayoutInfos(this.psBlockKeyByHandle),
-      this.psBlockHandles, this.objectMap, this.parseLayers(), DwgHelpers.applyLtScale(this.parseLineTypes(), this.headerVars?.ltScale), this.headerVars), drawOrder);   // 【変更 0.1212】ヘッダーの変数も渡す   // 【変更 0.970】全体の線種の尺度
+      this.psBlockHandles, this.objectMap, this.parseLayers(), DwgHelpers.applyLtScale(this.parseLineTypes(), this.headerVars?.ltScale), this.headerVars), drawOrder));   // 【変更 0.1215】図面のプロパティを付ける   // 【変更 0.1212】ヘッダーの変数も渡す   // 【変更 0.970】全体の線種の尺度
   }
   // -------------------------------------------------------------------------------------------------
   // ---- Container Format (Chapter 4, same as R2004) ----
@@ -93,6 +93,11 @@ export class Dwg2010Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg201
     // 【追加 0.1090】R2013 以降は立体の形 (ACIS) がデータの保管庫にある
     const acds = secs.get("AcDb:AcDsPrototype_1b");
     if (acds && this.ver >= 27) { try { this.acdsSolids = readAcDsSolids(acds); } catch (e) { ParseWarn.skip('Dwg2010Parser.acds', e); } }
+    // 【追加 0.1215】図面のプロパティと保存したアプリ。読めなくても図面は開く
+    try {
+      const inf = DwgHelpers.readR2004DataSections(this.data, secMapData, id => this.pageById(id), ["AcDb:SummaryInfo", "AcDb:AppInfo"]);
+      this.infoSections = { summary: inf.get("AcDb:SummaryInfo"), app: inf.get("AcDb:AppInfo") };
+    } catch (e) { ParseWarn.skip("DwgParser.infoSections", e); }
     const objs = secs.get("AcDb:AcDbObjects");
     if (objs) this.objectsData = objs;
     const handles = secs.get("AcDb:Handles");

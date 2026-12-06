@@ -64,9 +64,9 @@ export class Dwg2004Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
     this.applyXclips(entities, blocks);   // 【追加 0.1185】ブロックの切り抜き
     // 【変更 0.134】第 3 引数はこれまで常に空の Map だった。
     // LAYOUT から読んだシート名・タブ順をここで渡す。
-    return this.attachGeoData(DwgHelpers.finishDocument(entities, blocks,
+    return this.withFileInfo(this.attachGeoData(DwgHelpers.finishDocument(entities, blocks,
       this.parseLayoutInfos(this.psBlockKeyByHandle),
-      this.psBlockHandles, this.objectMap, this.parseLayers(), DwgHelpers.applyLtScale(this.parseLineTypes(), this.headerVars?.ltScale), this.headerVars), drawOrder);   // 【変更 0.1212】ヘッダーの変数も渡す   // 【変更 0.970】全体の線種の尺度
+      this.psBlockHandles, this.objectMap, this.parseLayers(), DwgHelpers.applyLtScale(this.parseLineTypes(), this.headerVars?.ltScale), this.headerVars), drawOrder));   // 【変更 0.1215】図面のプロパティを付ける   // 【変更 0.1212】ヘッダーの変数も渡す   // 【変更 0.970】全体の線種の尺度
   }
   // -------------------------------------------------------------------------------------------------
   // ---- Container Format (Chapter 4) ----
@@ -115,6 +115,11 @@ export class Dwg2004Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
     // 【変更 0.970】区画の組み立ては DwgHelpers.readR2004DataSections (R2010 以降と共通)。ページを「始まりの位置」に置き、
     // 0 だけのページ (ファイルに書かれない) を 0 で埋め、区画の大きさで切る (仕様書 4.5)。暗号化された区画は開けないと知らせる
     const secs = DwgHelpers.readR2004DataSections(this.data, mapData, id => this.pageById(id), ["AcDb:AcDbObjects", "AcDb:Handles", "AcDb:Header", "AcDb:Classes"]);
+    // 【追加 0.1215】図面のプロパティと保存したアプリ。読めなくても図面は開く
+    try {
+      const inf = DwgHelpers.readR2004DataSections(this.data, mapData, id => this.pageById(id), ["AcDb:SummaryInfo", "AcDb:AppInfo"]);
+      this.infoSections = { summary: inf.get("AcDb:SummaryInfo"), app: inf.get("AcDb:AppInfo") };
+    } catch (e) { ParseWarn.skip("DwgParser.infoSections", e); }
     const objs = secs.get("AcDb:AcDbObjects");
     if (objs) this.objectsData = objs;
     const handles = secs.get("AcDb:Handles");

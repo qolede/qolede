@@ -156,3 +156,45 @@ describe('0.1214 MESH・HELIX・OLE の枠', () => {
     expect(out.map((e: any) => e.constructor.name)).toEqual(['CadLine', 'CadLine', 'CadLine']);
   });
 });
+
+describe('0.1215 DWG のファイルの情報 (SummaryInfo・AppInfo)', () => {
+  const le16 = (n: number) => [n & 255, n >> 8];
+  const le32 = (n: number) => [n & 255, (n >> 8) & 255, (n >> 16) & 255, n >>> 24];
+  const t8 = (bytes: number[]) => [...le16(bytes.length), ...bytes];
+  const t16 = (s: string) => { const b: number[] = []; for (const ch of s) b.push(...le16(ch.charCodeAt(0))); return [...le16(s.length), ...b]; };
+  const sjis = (s: string) => [...Buffer.from(s, 'latin1')];
+  test('R2004 の SummaryInfo は図面の文字コード、R2007 からは UTF-16', async () => {
+    const { readDwgSummaryInfo } = await import('../../src/cad-engine/dwg-info');
+    const time = (d: number, ms: number) => [...le32(d), ...le32(ms)];
+    // 「図面」= Shift_JIS 0x90 0x7D 0x96 0xCA
+    const a = new Uint8Array([...t8([0x90, 0x7d, 0x96, 0xca]), ...t8([]), ...t8(sjis('author')), ...t8([]), ...t8([]), ...t8(sjis('me')), ...t8(sjis('3')), ...t8([]),
+      ...time(0, 3600000), ...time(2460000, 43200000), ...time(2460001, 0), ...le16(1), ...t8(sjis('k')), ...t8(sjis('v')), ...le32(0), ...le32(0)]);
+    expect(readDwgSummaryInfo(a, 18, new TextDecoder('shift_jis'))).toEqual({ title: '図面', author: 'author', lastSavedBy: 'me', revision: '3', editDays: 1 / 24, created: 2460000.5, updated: 2460001, custom: [['k', 'v']] });
+    const b = new Uint8Array([...t16('表題\0'), ...t16(''), ...t16(''), ...t16(''), ...t16(''), ...t16(''), ...t16(''), ...t16(''), ...time(0, 0), ...time(0, 0), ...time(0, 0), ...le16(0)]);
+    expect(readDwgSummaryInfo(b, 21, null)).toEqual({ title: '表題', editDays: 0 });
+  });
+  test('AppInfo: 古い並び・新しい並び・製品の情報が先の並び', async () => {
+    const { readDwgAppInfo } = await import('../../src/cad-engine/dwg-info');
+    const chk = new Array(16).fill(0);
+    const xml = '<ProductInformation name ="AutoCAD" build_version="U.1.0"/>';
+    const oldR2004 = new Uint8Array([...t8(sjis('AppInfoDataList')), ...le32(3), ...t8(sjis('c')), ...t8(sjis(xml)), ...t8(sjis('18.0.0'))]);
+    expect(readDwgAppInfo(oldR2004, 18, null)).toEqual({ app: 'AutoCAD', appVersion: '18.0.0' });
+    const v3 = new Uint8Array([...le32(3), ...t16('AppInfoDataList\0'), ...le32(3), ...chk, ...t16('19.0.55.0.0\0'), ...chk, ...t16('Autodesk DWG.\0'), ...chk, ...t16(xml)]);
+    expect(readDwgAppInfo(v3, 18, null)).toEqual({ app: 'AutoCAD', appVersion: '19.0.55.0.0' });
+    const first = new Uint8Array([...le32(3), ...t16('AppInfoDataList\0'), ...le32(2), ...chk, ...t16(xml), ...chk, ...t16('Autodesk DWG.\0')]);
+    expect(readDwgAppInfo(first, 21, null)).toEqual({ app: 'AutoCAD', appVersion: 'U.1.0' });
+  });
+  for (const [stem, want] of [
+    ['2004/Arc', { lastSavedBy: 'THEAI', appVersion: '19.0.55.0.0' }],
+    ['2007/Arc', { lastSavedBy: 'THEAI', appVersion: '19.0.55.0.0' }],
+    ['2010/Arc', { lastSavedBy: 'THEAI', appVersion: '19.0.55.0.0' }],
+    ['2018/Arc', { lastSavedBy: 'THEAI', app: 'Teigha®', appVersion: 'Teigha(R) 4.3.2.0' }],
+    ['2007/block_acad2027', { app: 'AutoCAD LT', appVersion: 'X.118.0.0(x64)' }],
+  ] as const) {
+    test.skipIf(!DIR || !fs.existsSync(path.join(DIR, stem + '.dwg')))(stem + ': 最終保存者・保存したアプリを読む', async () => {
+      const a: any = await DwgReader.parse(rd(path.join(DIR, stem + '.dwg')), 'x');
+      expect(a._dwgInfo).toMatchObject(want);
+      if (stem.endsWith('/Arc')) expect(a._dwgInfo.created).toBeCloseTo(2456795.1607, 3);   // 4 本とも同じ図面を保存し直したもの
+    }, 60000);
+  }
+});
