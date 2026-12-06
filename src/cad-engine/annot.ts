@@ -225,3 +225,24 @@ export function buildArcText(s: ArcTextSpec, props: EntityProperties): CadText[]
   });
   return out;
 }
+
+/** 【追加 0.1225】下敷き (PDF・DWF・DGN の UNDERLAY) の枠と名前。中身は図面の外のファイルなので描けない。
+ * clip は下敷きの座標の切り抜きの点 (2 点なら対角の長方形)。無ければ名前だけを挿入点に置く。0.971 の DXF の読み取りから移した */
+export function buildUnderlay(type: string, ins: Point2D, sx: number, sy: number, rotDeg: number, clip: Point2D[], file: string, p: EntityProperties): CadEntity[] {
+  const a = rotDeg * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
+  const T = (q: Point2D) => new Point2D(ins.x + (q.x * sx) * c - (q.y * sy) * s, ins.y + (q.x * sx) * s + (q.y * sy) * c);
+  let pts = clip;
+  if (pts.length === 2) { const [q0, q1] = pts; pts = [q0, new Point2D(q1.x, q0.y), q1, new Point2D(q0.x, q1.y)]; }
+  const label = '[' + type.replace('UNDERLAY', '') + '] ' + (file ? String(file).split(/[\\/]/).pop() : '');
+  const out: CadEntity[] = [];
+  const h = Math.max(Math.abs(sy), 1e-9) * 0.2;
+  if (pts.length >= 3) {
+    const w = pts.map(T);
+    out.push(new CadPolyline(w.map(q => new CadPolyline.Vertex(q, 0)), true, p));
+    let y0 = Infinity, x0 = Infinity, y1 = -Infinity;
+    for (const q of w) { x0 = Math.min(x0, q.x); y0 = Math.min(y0, q.y); y1 = Math.max(y1, q.y); }
+    const th = (y1 - y0) * 0.04;
+    if (th > 0) out.push(new CadText(new Point2D(x0 + th * 0.5, y1 - th * 1.5), th, label, 0, 1, "", 0, 0, null, p));
+  } else out.push(new CadText(ins, h, label, rotDeg, 1, "", 0, 0, null, p));
+  return out;
+}

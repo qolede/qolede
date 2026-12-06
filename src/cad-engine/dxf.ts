@@ -8,7 +8,7 @@ import { DwgHelpers } from './dwg-helpers';   // 【変更 0.1088】dwg.ts を�
 import { appendEdge, arcEdgePoints, bulgePathPoints, ellipseEdgePoints, splineEdgePoints } from './dwg-hatch';
 import type { CadEntity } from './model';
 import { SplineEvaluator } from './transform';   // 【追加 0.968】通過点だけのスプライン (C-1)
-import { annotArrow, annotRawColor, buildArcText, buildMLeader, buildTolerance, mtextBackground, obliqueDeg } from './annot';   // 【追加 0.971】
+import { annotArrow, annotRawColor, buildArcText, buildMLeader, buildUnderlay, buildTolerance, mtextBackground, obliqueDeg } from './annot';   // 【追加 0.971】
 import type { MLeaderLine } from './annot';
 import { proxyBytesFromDxf, proxyGraphicsEntities } from './proxy-graphics';   // 【追加 0.1086】代理図形
 import { acisReveal, acisWireframe, parseAcis } from './acis';   // 【追加 0.1089】3D のソリッド・リージョンの形 (ACIS)
@@ -1205,29 +1205,15 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
   /** 【追加 0.971】下敷き (PDF・DWF・DGN)。中身は別のファイルなので、切り抜きの輪 (11・21、OCS。2 点なら長方形) を
    * 挿入点 (10)・尺度 (41・42)・角度 (50) で置いて枠にし、ファイル名を添える。輪が無ければファイル名だけ */
   static underlayOf(type: string, codes: DxfCode[], p: EntityProperties) {
-    const ins = new Point2D(this.getNum(codes, 10, 0), this.getNum(codes, 20, 0));
-    const sx = this.getNum(codes, 41, 1), sy = this.getNum(codes, 42, 1), a = this.getNum(codes, 50, 0) * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
-    const T = (q: Point2D) => new Point2D(ins.x + (q.x * sx) * c - (q.y * sy) * s, ins.y + (q.x * sx) * s + (q.y * sy) * c);
-    let pts: Point2D[] = [];
+    const pts: Point2D[] = [];
     let x = NaN;
     for (const gc of codes) {
       if (gc.code === 11) x = parseFloat(gc.value);
       else if (gc.code === 21 && Number.isFinite(x)) pts.push(new Point2D(x, parseFloat(gc.value)));
     }
-    if (pts.length === 2) { const [q0, q1] = pts; pts = [q0, new Point2D(q1.x, q0.y), q1, new Point2D(q0.x, q1.y)]; }
     const file = (this._underlayFiles && this._underlayFiles.get(this.getStr(codes, 340, "").toUpperCase())) || '';
-    const label = '[' + type.replace('UNDERLAY', '') + '] ' + (file ? String(file).split(/[\\/]/).pop() : '');
-    const out: CadEntity[] = [];
-    const h = Math.max(Math.abs(sy), 1e-9) * 0.2;
-    if (pts.length >= 3) {
-      const w = pts.map(T);
-      out.push(new CadPolyline(w.map(q => new CadPolyline.Vertex(q, 0)), true, p));
-      let y0 = Infinity, x0 = Infinity, y1 = -Infinity;
-      for (const q of w) { x0 = Math.min(x0, q.x); y0 = Math.min(y0, q.y); y1 = Math.max(y1, q.y); }
-      const th = (y1 - y0) * 0.04;
-      if (th > 0) out.push(new CadText(new Point2D(x0 + th * 0.5, y1 - th * 1.5), th, label, 0, 1, "", 0, 0, null, p));
-    } else out.push(new CadText(ins, h, label, a * 180 / Math.PI, 1, "", 0, 0, null, p));
-    return out;
+    // 【変更 0.1225】DWG と分け合う buildUnderlay に移した
+    return buildUnderlay(type, new Point2D(this.getNum(codes, 10, 0), this.getNum(codes, 20, 0)), this.getNum(codes, 41, 1), this.getNum(codes, 42, 1), this.getNum(codes, 50, 0), pts, file, p);
   }
   // -------------------------------------------------------------------------------------------------
   static handleEntity(type: string, codes: DxfCode[]): CadEntity | CadEntity[] | null {

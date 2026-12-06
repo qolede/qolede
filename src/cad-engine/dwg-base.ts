@@ -12,7 +12,7 @@ import { SplineEvaluator } from './transform';   // 【追加 0.968】通過点�
 import { readDwgCmc, readDwgDimStyleSizes, readDwgEmbeddedMtext, readDwgMLeader } from './dwg-annot';   // 【追加 0.973】
 import type { DwgMLeader } from './dwg-annot';
 import { CadWipeout, CadXline } from './model';   // 【追加 0.973】
-import { buildMLeader, buildTolerance, mtextBackground, obliqueDeg } from './annot';   // 【追加 0.973】DXF (0.971) と共通の組み立て
+import { buildMLeader, buildTolerance, buildUnderlay, mtextBackground, obliqueDeg } from './annot';   // 【追加 0.973】DXF (0.971) と共通の組み立て
 import { proxyGraphicsEntities } from './proxy-graphics';   // 【追加 0.1086】代理図形
 import { acisWireframe, parseAcis, parseSab } from './acis';   // 【追加 0.1089】3D のソリッドの形 (ACIS)
 // 【追加 0.319】型。ハンドルの参照 (readHandle の結果)
@@ -34,7 +34,8 @@ export interface DwgEntityHead {
 }
 /** 【追加 0.580】図形の本体を読むときに、ハンドル部で要るものを控える */
 interface DwgPending {
-  kind: 'insert' | 'minsert' | 'poly2d' | 'poly3d' | 'pface' | 'mesh' | 'image' | 'wide' | 'tolerance' | 'mleader' | 'mtextbg';
+  kind: 'insert' | 'minsert' | 'poly2d' | 'poly3d' | 'pface' | 'mesh' | 'image' | 'wide' | 'tolerance' | 'mleader' | 'mtextbg' | 'underlay';
+  ul?: { type: string; ins: number[]; sx: number; sy: number; rot: number; clip: number[][] };   // 【追加 0.1225】下敷き
   bg?: { flags: number; scale: number; fill: CadColor | null };   // 【追加 0.1222】MTEXT の背景
   tol?: { text: string; ins: number[]; xdir: number[]; height: number; gap: number };   // 【追加 0.973】TOLERANCE
   ml?: DwgMLeader;   // 【追加 0.973】MULTILEADER
@@ -47,7 +48,8 @@ interface DwgPending {
 }
 /** 【追加 0.580】クラス番号 (500 以降) の図形のうち、読むものの内部の番号 */
 // 【追加 0.973】ARC_DIMENSION 1003・MULTILEADER 1004・ACAD_TABLE 1005 (固定の番号の無いクラスの図形)
-const CLASS_TYPE: Record<string, number> = { LWPOLYLINE: 77, LWPLINE: 77, HATCH: 78, LAYOUT: 82, IMAGE: 1001, WIPEOUT: 1002, ARC_DIMENSION: 1003, MULTILEADER: 1004, ACAD_TABLE: 1005 };
+const CLASS_TYPE: Record<string, number> = { LWPOLYLINE: 77, LWPLINE: 77, HATCH: 78, LAYOUT: 82, IMAGE: 1001, WIPEOUT: 1002, ARC_DIMENSION: 1003, MULTILEADER: 1004, ACAD_TABLE: 1005,
+  PDFUNDERLAY: 1006, DWFUNDERLAY: 1007, DGNUNDERLAY: 1008 };   // 【追加 0.1225】下敷き
 /** LAYOUT から読んだシートの名前・タブ順・用紙 */
 export interface DwgLayoutInfo { name: string; tab: number; paperW: number; paperH: number; plotRot: number; units: number; margins: number[]; }
 // =================================================================================================
@@ -751,7 +753,7 @@ export class BaseDwgParser {
   }
   static SOLID_CLASS = /SURFACE$|^MESH$|^3DSOLID$|^REGION$|^BODY$/;
   // 【変更 0.973】3 ATTDEF・40 RAY・41 XLINE・46 TOLERANCE・1003 ARC_DIMENSION・1004 MULTILEADER・1005 ACAD_TABLE を足した
-  static DRAWN = new Set([1, 2, 3, 7, 8, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 34, 35, 36, 40, 41, 44, 45, 46, 47, 77, 78, 1001, 1002, 1003, 1004, 1005]);
+  static DRAWN = new Set([1, 2, 3, 7, 8, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 34, 35, 36, 40, 41, 44, 45, 46, 47, 77, 78, 1001, 1002, 1003, 1004, 1005, 1006, 1007, 1008]);   // 【変更 0.1225】1006〜1008 下敷き
   // -------------------------------------------------------------------------------------------------
   // 【追加 0.580】図形の配列も 1 つも、列へ足す
   static collectEntity(ents: CadEntity[], e: CadEntity | CadEntity[] | null) {
@@ -871,6 +873,13 @@ export class BaseDwgParser {
       const props = (finish(new CadPolyline([], false, null as any)) as CadEntity).properties();
       return buildMLeader(DwgHelpers.mleaderSpec(m, blockName), props);
     }
+    if (pend && pend.kind === 'underlay' && pend.ul) {   // 【追加 0.1225】下敷きの枠と名前 (DXF と同じ組み立て)
+      let name = '';
+      try { name = this._underlayDefName(DwgHelpers.resolveHandle(hr.readHandle(), selfH)); } catch (e) { ParseWarn.skip("BaseDwgParser.underlay", e); }
+      const props = (finish(new CadPolyline([], false, null as any)) as CadEntity).properties();
+      const u = pend.ul;
+      return buildUnderlay(u.type, new Point2D(u.ins[0], u.ins[1]), u.sx, u.sy, u.rot * 180 / Math.PI, u.clip.map(q => new Point2D(q[0], q[1])), name, props);
+    }
     if (pend && (pend.kind === 'image')) {
       let name = '';
       try { name = this._imageDefName(DwgHelpers.resolveHandle(hr.readHandle(), selfH)); } catch (e) { ParseWarn.skip("BaseDwgParser.image", e); }
@@ -983,6 +992,13 @@ export class BaseDwgParser {
     } catch (e) { ParseWarn.skip("BaseDwgParser.dimStyle", e); }
     this._dimStyleCache.set(h, out);
     return out;
+  }
+  // 【追加 0.1225】下敷きの定義 (PDFDEFINITION など) のファイル名。並びは名前の後に ファイル名 T・シート名 T
+  _underlayDefName(h: bigint) {
+    if (!h || !this.objectMap.has(h)) return '';
+    const info = this.getObjectReaderAndType(this.objectMap.get(h));
+    this._objHead(info);
+    return this.readNameString(info.reader, info.stringReader);
   }
   _imageDefName(h: bigint) {
     if (!h || !this.objectMap.has(h)) return '';
@@ -1619,6 +1635,20 @@ export class BaseDwgParser {
     } else if (type === 1004) {                // 【追加 0.973】MULTILEADER (仕様書 20.4.48・20.4.86)
       const ml = readDwgMLeader(r, T, v);
       this._pend = { kind: 'mleader', ml };
+      return P0() as any;
+    } else if (type >= 1006 && type <= 1008) {   // 【追加 0.1225】PDF・DWF・DGN の下敷き。0.1224 までは代理図形 (たいてい空) だけで何も出なかった
+      // 並び (libdxfrw の DRW_Underlay::parseDwg): 押し出し 3BD、挿入点 3BD、回転 BD (ラジアン)、尺度 3BD、印 RC、明るさ RC、薄め RC、
+      // 切り抜きの点の数 BL と 2RD の列。R2010 から印の 0x10 (内側を抜く) があれば BS と 2RD の列が続く。ハンドル部に定義 (ファイル名)
+      r.read3BD();
+      const ins = r.read3BD(), rot = r.readBD(), sx = r.readBD(), sy = r.readBD();
+      r.readBD();
+      r.readUnsignedByte(); r.readUnsignedByte(); r.readUnsignedByte();
+      const n = r.readBL();
+      if (!(n >= 0 && n <= DWG_POLY_POINTS)) return null;
+      const clip: number[][] = [];
+      for (let i = 0; i < n; i++) clip.push(r.read2RD());
+      if (![...ins, rot, sx, sy].every(Number.isFinite) || !clip.every(q => Number.isFinite(q[0]) && Number.isFinite(q[1]))) return null;
+      this._pend = { kind: 'underlay', ul: { type: ['PDFUNDERLAY', 'DWFUNDERLAY', 'DGNUNDERLAY'][type - 1006], ins, sx, sy, rot, clip } };
       return P0() as any;
     } else if (type === 1001 || type === 1002) {   // 【追加 0.580】IMAGE・WIPEOUT。画像の本体は DWG の中に無いので枠だけを描く
       r.readBL();
