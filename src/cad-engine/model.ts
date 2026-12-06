@@ -1341,6 +1341,7 @@ export class CadDocument { // mathacad/model/CadDocument.java
   declare _sxfRasters?: SxfRaster[];
   declare _jww?: { paper: string; groups: Array<{ g: number; name: string; scale: number }>; symbol?: { x: number; y: number } };   // 【変更 0.1035】symbol = JWS (図形登録) の挿入の基準点   // 【追加 0.1033】JWW の用紙と、図形のあるレイヤグループ (名前・縮尺の分母)
   declare _sxfTitle?: SxfTitle;   // 【追加 0.578】
+  declare _dwgInfo?: import('./dwg-info').DwgFileInfo;   // 【追加 0.1215】DWG の図面のプロパティ・保存したアプリ
   declare _sxfSafName?: string;    // 【追加 0.579】$$ATRF$$ に書かれた属性ファイルの名前
   declare _sxfFiles?: string[];    // 【追加 0.579】ATRU の属性「ファイル名」の値
   declare _sxfGroupNames?: Record<string, string>;   // 【追加 0.1100】P21: ブロック名 ('*SXF_MAP n') → 属性付加機構の作図グループの名前

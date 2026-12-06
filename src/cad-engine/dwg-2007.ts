@@ -68,9 +68,9 @@ export class Dwg2007Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
     this.applyXclips(entities, blocks);   // 【追加 0.1185】ブロックの切り抜き
     // 【変更 0.134】第 3 引数はこれまで常に空の Map だった。
     // LAYOUT から読んだシート名・タブ順をここで渡す。
-    return this.attachGeoData(DwgHelpers.finishDocument(entities, blocks,
+    return this.withFileInfo(this.attachGeoData(DwgHelpers.finishDocument(entities, blocks,
       this.parseLayoutInfos(this.psBlockKeyByHandle),
-      this.psBlockHandles, this.objectMap, this.parseLayers(), DwgHelpers.applyLtScale(this.parseLineTypes(), this.headerVars?.ltScale), this.headerVars), drawOrder);   // 【変更 0.1212】ヘッダーの変数も渡す   // 【変更 0.970】全体の線種の尺度
+      this.psBlockHandles, this.objectMap, this.parseLayers(), DwgHelpers.applyLtScale(this.parseLineTypes(), this.headerVars?.ltScale), this.headerVars), drawOrder));   // 【変更 0.1215】図面のプロパティを付ける   // 【変更 0.1212】ヘッダーの変数も渡す   // 【変更 0.970】全体の線種の尺度
   }
   // -------------------------------------------------------------------------------------------------
   // ==== R2007 Container Format ====
@@ -293,6 +293,7 @@ export class Dwg2007Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
         pCnt = sb.getBigInt64(p + 56, true);
       // 【追加 0.970】区画の大きさ (0x00) と暗号化 (0x10。1 = パスワードで暗号化)。仕様書 5 の区画の表
       const secSize = Number(sb.getBigInt64(p, true)), encrypted = sb.getBigInt64(p + 16, true);
+      const encoded = Number(sb.getBigInt64(p + 48, true));   // 【追加 0.1215】4 = Reed-Solomon の符号、1 = そのまま (LibreDWG の decode_r2007.c の注)
       p += 64;
       if (nLen < 0 || nLen > 1024) break; // 明らかに不正な値のみ本当に打ち切る
       if ((nLen as any) === 0) continue;   // 【注 0.294】nLen は BigInt なので、この比べ方は成り立たない (0.293 までと同じ動きのまま)。 // 【重大バグ修正】name長0・ページ数0の空(未使用)エントリは
@@ -317,6 +318,10 @@ export class Dwg2007Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
       else if (sName === "AcDb:Handles") DwgHelpers.parseHandlesSection(this.readDataSection(pages, secSize), this.objectMap);
       else if (sName === "AcDb:Header") headerData = this.readDataSection(pages, secSize);
       else if (sName === "AcDb:Classes") classData = this.readDataSection(pages, secSize);
+      else if ((sName === "AcDb:SummaryInfo" || sName === "AcDb:AppInfo") && encrypted !== 1n) {
+        // 【追加 0.1215】図面のプロパティと保存したアプリ。読めなくても図面は開く
+        try { (this.infoSections ||= {})[sName === "AcDb:AppInfo" ? "app" : "summary"] = this.readDataSection(pages, secSize, encoded === 1); } catch (e) { ParseWarn.skip("Dwg2007Parser.infoSections", e); }
+      }
     }
     // 【重大バグ修正】以前はblockCtrlを探すオブジェクトスキャンがif(headerData)の
     // 中に誤って入れ子になっており、AcDb:Headerセクションが読み取れない場合に
@@ -349,7 +354,8 @@ export class Dwg2007Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
   }
   // -------------------------------------------------------------------------------------------------
   // 【変更 0.970】ページを区画の中の位置 (start) に置く。0.969 までは並んだ順につなぎ、0 だけのページ (ファイルに書かれない) の後ろがずれた
-  readDataSection(pages: { pId: number; cSize: number; uSize: number; start?: number }[], secSize = 0) {
+  // 【変更 0.1215】raw = 符号なしで書いた区画 (区画の表の encoded が 1。AcDb:AppInfo など)。0.1214 までは使わなかった
+  readDataSection(pages: { pId: number; cSize: number; uSize: number; start?: number }[], secSize = 0, raw = false) {
     const bufs: { data: Uint8Array; start: number }[] = [];
     let tot = 0;
     // 【修正 0.948】同じページを何度も並べた区画は 1 度だけ読み、つないだ大きさを DWG_SECTION_BYTES で抑える (0802 のレビューの C8 の (b) の残り)。
@@ -365,8 +371,7 @@ export class Dwg2007Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
       const bc = Math.floor((peSize + 250) / 251);
       const rsSize = (bc * 255 + 7) & ~7;
       if (!(phys.off >= 0x480) || phys.off + peSize > this.data.length) throw new FormatError('DWG のページがファイルの範囲の外です');   // 【変更 0.1149】負の位置も
-      const rsData = this.data.subarray(phys.off, phys.off + rsSize);
-      const peData = Dwg2007Parser.decodeRs(rsData, bc, 251);
+      const peData = raw ? this.data.subarray(phys.off, phys.off + peSize) : Dwg2007Parser.decodeRs(this.data.subarray(phys.off, phys.off + rsSize), bc, 251);
       const d = p.cSize < p.uSize ? Dwg2007Parser.decompressR2007(peData.subarray(0, p.cSize), p.uSize) : peData.subarray(0, p.uSize);
       bufs.push({ data: d, start: p.start === undefined ? NaN : p.start });
       tot += d.length;

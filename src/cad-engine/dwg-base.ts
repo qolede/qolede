@@ -15,6 +15,8 @@ import { mpolygonParts, readDwgHatch, readDwgMPolygon } from './dwg-hatch';
 import type { MPolygonTail } from './dwg-hatch';
 import { DwgHelpers } from './dwg-helpers';
 import type { DwgHeaderVars } from './dwg-helpers';   // 【追加 0.1212】
+import { readDwgAppInfo, readDwgSummaryInfo } from './dwg-info';   // 【追加 0.1215】
+import type { DwgFileInfo } from './dwg-info';
 import { SplineEvaluator } from './transform';   // 【追加 0.968】通過点だけのスプライン (C-1)
 import { readDwgDimStyleSizes, readDwgEmbeddedMtext, readDwgMLeader } from './dwg-annot';   // 【追加 0.973】
 import type { DwgMLeader } from './dwg-annot';
@@ -92,6 +94,7 @@ export class BaseDwgParser {
   declare layoutHandles: bigint[];   // 【追加 0.580】
   declare blockCtrl: bigint;
   acdsSolids: Map<bigint, Uint8Array> | null = null;   // 【追加 0.1090】R2013 以降の立体の形 (ハンドル → SAB)
+  declare infoSections?: { summary?: Uint8Array; app?: Uint8Array };   // 【追加 0.1215】区画 AcDb:SummaryInfo・AcDb:AppInfo (R2004 から)
   declare headerVars?: DwgHeaderVars | null;   // 【追加 0.970】ヘッダーの変数 (【変更 0.1212】点の形・属性の表示・寸法・単位まで)
   declare maintRelease: number;      // 【追加 0.580】ファイルの先頭の保守版の番号 (AcDb:Classes の並びに影響する)
   declare textDecoder: TextDecoder | null;   // 【追加 0.580】文字コードの解読器 (オブジェクトごとに作らない)
@@ -476,6 +479,20 @@ export class BaseDwgParser {
     } catch (e) { ParseWarn.skip("BaseDwgParser.resolveLineTypeName", e); }
     this._lineTypeNameCache.set(handle, result);
     return result;
+  }
+  // -------------------------------------------------------------------------------------------------
+  // 【追加 0.1215】図面のプロパティ (AcDb:SummaryInfo) と保存したアプリ (AcDb:AppInfo) を読み、図面に付ける (属性の欄に出す)。
+  // 読めなくても図面はそのまま
+  withFileInfo<T extends object>(doc: T): T {
+    const s = this.infoSections;
+    if (!s) return doc;
+    try {
+      const info: DwgFileInfo = {};
+      if (s.summary) readDwgSummaryInfo(s.summary, this.ver, this.textDecoder || null, info);
+      if (s.app) readDwgAppInfo(s.app, this.ver, this.textDecoder || null, info);
+      if (Object.keys(info).length) (doc as { _dwgInfo?: DwgFileInfo })._dwgInfo = info;
+    } catch (e) { ParseWarn.skip("BaseDwgParser.fileInfo", e); }
+    return doc;
   }
   // -------------------------------------------------------------------------------------------------
   // 【追加 0.1213】文字スタイル (STYLE、型 53) の名前と縦書きの印。DXF は 0.971 から 70 の 4 で縦書きにしている。
