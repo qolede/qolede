@@ -17,7 +17,8 @@ import { LandXmlDraw } from '../landxml/landxml-draw';
 import { BoringDraw } from '../geotech/boring-draw';   // 【追加 0.536】
 import { IfcView } from '../ifc/ifc-view';   // 【追加 0.543】
 import { StepView } from '../step/step-view';   // 【追加 0.756】
-import { STEP_EXTS, STEP_FORMAT_NAME, StepFormat } from '../step/step-read';
+import { isBinaryMesh, MESH_EXTS, STEP_EXTS, STEP_FORMAT_NAME, StepFormat } from '../step/step-read';
+import { meshExtras } from '../step/mesh-side';   // 【追加 0.1168】OBJ の .mtl・glTF の .bin
 import { SoilKind, SoilTable } from '../geotech/soil-table';   // 【追加 0.543】
 import { PointRead } from '../points/point-read';   // 【追加 0.503】
 import { PointView } from '../points/point-view';
@@ -126,6 +127,8 @@ const TextView_ = {
   isIfc: false,          // 【追加 0.543】.ifc は「3D・階層」(形状と空間の木と属性) が既定
   step: null as StepFormat | null,   // 【追加 0.756】STEP・IGES・BREP は「3D・部品」が既定
   soilKind: null as SoilKind | null,   // 【追加 0.543】土質試験結果一覧表データ・データシート交換用データは「表」も
+  binMesh: false,        // 【追加 0.1168】中身が 2 進の 3D メッシュ (GLB・FBX・3DS・2 進の STL)。「文字」を出さない
+  rec: null as FileRec | null,   // 【追加 0.1168】開いているファイル (3D メッシュの関係ファイルを同じフォルダから探す)
   isPts: false,          // 【追加 0.503】csv・txt などが点の並び (x y z) なら「点群」も
   gridKind: null as GridKind | null,   // 【追加 0.958】グリッドデータなら「段彩・3D」(既定)
   isGeo: false,          // 【追加 0.476】GeoJSON・KML・GML は「地図」も (オンラインのときだけ)
@@ -189,6 +192,8 @@ const TextView_ = {
     ++TextView.seq;
     TextView.active = false;
     TextView.file = null;
+    TextView.rec = null;
+    TextView.binMesh = false;
     TextView.bytes = null;
     TextView.guessed = false;
     if (TextView.bar) TextView.bar.hidden = true;
@@ -300,13 +305,21 @@ const TextView_ = {
     // 前の KMZ の失敗が次の正しい KMZ を「読めない」扱いにした (コードレビュー_0602 の R5)
     // 【追加 0.947】dBASE の表 (.dbf。Shapefile の属性) は CSV に直して表で見せる (formats/geo/shapefile-view)
     if (ext0 === 'dbf') TextView.cut = false;
-    const got = ext0 === 'kmz' ? await TextView.kmzBytes(f) : ext0 === 'dbf' ? await ShpView.dbfAsCsv(fileData, f) : { bytes: new Uint8Array(await (TextView.cut ? f.slice(0, TextView.LIMIT) : f).arrayBuffer()), note: '' };
+    // 【追加 0.1168】2 進の 3D メッシュは、文字として見ても読めないので頭だけ読む (形は StepView がファイル全体から読む)
+    const meshFmt = Object.prototype.hasOwnProperty.call(MESH_EXTS, ext0) ? MESH_EXTS[ext0] : null;
+    const meshHead = meshFmt ? new Uint8Array(await f.slice(0, 1024).arrayBuffer()) : null;
+    const binMesh = !!meshFmt && !!meshHead && isBinaryMesh(meshFmt, meshHead);
+    if (isPreviewStale(token) || seq !== TextView.seq) return;
+    if (binMesh) TextView.cut = false;
+    const got = ext0 === 'kmz' ? await TextView.kmzBytes(f) : ext0 === 'dbf' ? await ShpView.dbfAsCsv(fileData, f) : binMesh && meshHead ? { bytes: meshHead, note: '' } : { bytes: new Uint8Array(await (TextView.cut ? f.slice(0, TextView.LIMIT) : f).arrayBuffer()), note: '' };
     if (isPreviewStale(token) || seq !== TextView.seq) return;
     const u8 = got.bytes;
     TextView.loadNote = got.note;
     TextView.kmzKml = 'kml' in got && typeof got.kml === 'string' ? got.kml : null;   // 【追加 0.1116】
     TextView.active = true;
     TextView.file = f;
+    TextView.rec = fileData;
+    TextView.binMesh = binMesh;
     TextView.bytes = u8;
     TextView.token = token;
     TextView.guessed = !!(opts && opts.guessed);
@@ -336,7 +349,7 @@ const TextView_ = {
     if (TextView.gridKind && (TextView.gridKind !== 'xyz' || GridRead.xyzTwoAxes(new TextDecoder('utf-8').decode(u8.subarray(0, 16384))))) TextView.mode = 'draw';
     if (TextView.mode === 'draw' && !TextView.gridKind && !TextView.isLx && !TextView.isBed && !TextView.soilKind && !TextView.isIfc && !TextView.step) TextView.mode = 'tree';
     // 保存した表示が点群でも、点の並びでなければ戻す
-    TextView.isPts = sniffed.isPts;
+    TextView.isPts = sniffed.isPts || ext === 'obj';   // 【変更 0.1168】OBJ は「3D・部品」が既定で、頂点だけのものは「点群」で見る
     if (TextView.mode === 'points' && !TextView.isPts) TextView.mode = TextView.isCsv ? 'table' : 'text';
     pageEl('text-mode-points').hidden = !TextView.isPts;
     const drawBtn = pageEl('text-mode-draw');
@@ -350,6 +363,7 @@ const TextView_ = {
     const what = TextView.isMd ? 'Markdown' : (TextView.treeFmt ? DataTree.formatName(ext) : 'CSV');
     richBtn.textContent = TextView.isMd || TextView.treeFmt ? '整形' : '表';
     richBtn.title = TextView.isMd ? 'Markdown を整形して見る' : (TextView.treeFmt ? what + ' を木の形で見る' : 'CSV を表で見る');
+    pageEl('text-mode-text').hidden = binMesh;
     pageEl('text-mode-text').title = (TextView.step ? STEP_FORMAT_NAME[TextView.step] : TextView.isIfc ? 'IFC' : what) + ' を文字のまま見る';
     TextView.mdEl.setAttribute('aria-label', TextView.treeFmt ? what + ' の木の表示領域' : 'Markdown の表示領域');
     // 文字コードの欄 (自動の行に判定結果を出す)
@@ -479,11 +493,14 @@ const TextView_ = {
         TextView.note.hidden = false;
       });
       else if (TextView.gridKind && TextView.file) void GridView.show(mdEl, TextView.file, TextView.gridKind, () => !isPreviewStale(token) && seq === TextView.seq);   // 【追加 0.958】
-      else if (TextView.step && TextView.file) void StepView.show(mdEl, TextView.file, TextView.step, () => !isPreviewStale(token) && seq === TextView.seq, more => {   // 【追加 0.756】
-        if (seq !== TextView.seq || TextView.mode !== 'draw') return;
-        TextView.note.textContent = (TextView.note.textContent ? TextView.note.textContent + '。' : '') + more.join('。');
-        TextView.note.hidden = false;
-      });
+      else if (TextView.step && TextView.file) {   // 【追加 0.756】
+        const rec = TextView.rec, step = TextView.step;
+        void StepView.show(mdEl, TextView.file, step, () => !isPreviewStale(token) && seq === TextView.seq, more => {
+          if (seq !== TextView.seq || TextView.mode !== 'draw') return;
+          TextView.note.textContent = (TextView.note.textContent ? TextView.note.textContent + '。' : '') + more.join('。');
+          TextView.note.hidden = false;
+        }, rec ? () => meshExtras(rec, step) : undefined);   // 【追加 0.1168】
+      }
       else if (TextView.isIfc && TextView.file) void IfcView.show(mdEl, TextView.file, TextView.encoding(), () => !isPreviewStale(token) && seq === TextView.seq, more => {   // 【追加 0.543】
         if (seq !== TextView.seq || TextView.mode !== 'draw') return;
         TextView.note.textContent = (TextView.note.textContent ? TextView.note.textContent + '。' : '') + more.join('。');

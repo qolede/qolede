@@ -158,7 +158,8 @@ git commit -m "Qolédé 0.NNN: 何を変えたか"
 | formats/media/audio-view | 音声の再生 (AudioView)。0.740 から |
 | formats/pdf/pdf-facts | PDF の簡易な確かめ (PDF/A の申告・版・暗号化・フォントの埋め込み・外を参照する動作)。0.843 から |
 | formats/points/point-read・point-view・point-map | 3D 点群の読み取り (LAS・LAZ・XYZ・PLY・PCD)、WebGL2 の表示、国土地理院の地図への重ね。0.503・0.521 から |
-| formats/step/step-read・formats/step/step-view | STEP・IGES・BREP の読み取りの本体側 (形にするのは src/occt/worker.ts の occt-import-js) と、3D・部品の木 (StepView)。0.756 から |
+| formats/step/step-read・formats/step/step-view | STEP・IGES・BREP の読み取りの本体側 (形にするのは src/occt/worker.ts の occt-import-js) と、3D・部品の木 (StepView)。0.756 から。0.1168 から 3D メッシュ (glTF・OBJ・STL・FBX・3DS。読み取りは src/mesh、ezpzfile-cad の写し) も |
+| formats/step/mesh-side | 3D メッシュの関係ファイル (OBJ の .mtl・glTF の .bin) を同じフォルダから探して読む。0.1168 から |
 | delivery/inspect-store・delivery/inspect-panel | 検査の印とひとこと: 印の置き場とツリーの印 (InspectStore) と、その画面 (InspectPanel。CSV の書き出し・読み戻し・印刷)。印の CSV の形は common/inspect-marks。0.1063 から |
 | delivery/zip-password | 暗号化した ZIP を開くときに合言葉を聞く (解くのは common/zip-crypto)。0.1118 から |
 | delivery/chalkboard-view | 写真の小黒板の記入内容を属性パネルに出す (読み取りは common/chalkboard)。0.1070 から |

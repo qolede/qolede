@@ -7,14 +7,27 @@
 // =================================================================================================
 import wasmGz from '../../../vendor/occt/occt-import-js.wasm.gz.b64.txt?raw';
 import StepWorker from '../../../occt/worker.ts?worker&inline';
+import MeshWorker from '../../../mesh/worker.ts?worker&inline';   // 【追加 0.1168】3D メッシュ (glTF・OBJ・STL・FBX・3DS)
 import { devLog } from '../../../common/ignore';
 import { STEP_HEAD_BYTES, STEP_HEAD_MAX_BYTES } from '../../../common/limits';
 import type { StepGeom } from '../../../occt/convert';
 import { parseIfcArgs, ifcValueText } from '../ifc/ifc-read';
 
-export type StepFormat = 'step' | 'iges' | 'brep';
-export const STEP_EXTS: Record<string, StepFormat> = { stp: 'step', step: 'step', igs: 'iges', iges: 'iges', brep: 'brep', brp: 'brep' };
-export const STEP_FORMAT_NAME: Record<StepFormat, string> = { step: 'STEP', iges: 'IGES', brep: 'BREP' };
+// 【変更 0.1168】3D メッシュの形式 (gltf・glb・obj・stl・fbx・3ds) も同じ「3D・部品」の画面で見る。読むのは src/mesh (ezpzfile-cad の写し)
+export type MeshFormat = 'gltf' | 'glb' | 'obj' | 'stl' | 'fbx' | '3ds';
+export type StepFormat = 'step' | 'iges' | 'brep' | MeshFormat;
+export const MESH_EXTS: Record<string, MeshFormat> = { gltf: 'gltf', glb: 'glb', obj: 'obj', stl: 'stl', fbx: 'fbx', '3ds': '3ds' };
+export const STEP_EXTS: Record<string, StepFormat> = { stp: 'step', step: 'step', igs: 'iges', iges: 'iges', brep: 'brep', brp: 'brep', ...MESH_EXTS };
+export const STEP_FORMAT_NAME: Record<StepFormat, string> = { step: 'STEP', iges: 'IGES', brep: 'BREP', gltf: 'glTF', glb: 'glTF (GLB)', obj: 'OBJ', stl: 'STL', fbx: 'FBX', '3ds': '3DS' };
+export function isMeshFormat(f: StepFormat | null): f is MeshFormat { return !!f && Object.prototype.hasOwnProperty.call(MESH_EXTS, f); }
+/** 【追加 0.1168】中身が 2 進の 3D メッシュか (「文字」で見ても読めない)。STL は先頭が solid でも 2 進のことがあるので、頭の 1 KB に制御文字があるかで見る */
+export function isBinaryMesh(f: StepFormat | null, head: Uint8Array): boolean {
+  if (f === 'glb' || f === 'fbx' || f === '3ds') return true;
+  if (f !== 'stl') return false;
+  const n = Math.min(head.length, 1024);
+  for (let i = 0; i < n; i++) { const c = head[i]; if (c === 0 || (c < 9) || (c > 13 && c < 32)) return true; }
+  return false;
+}
 
 /** complete: 見出しの終わり (ENDSEC;) まで読めたか (【追加 0.769】)。tooLong: 上限まで読んでも見出しが終わらなかった (【追加 0.822】) */
 export interface StepHead { schema: string; name: string[]; desc: string[]; complete?: boolean; tooLong?: boolean }
@@ -146,5 +159,30 @@ export async function readStepGeometry(file: Blob, format: StepFormat, alive: ()
     };
     w.onerror = (e: ErrorEvent) => { end(); e.preventDefault(); reject(new StepReadError(e.message || 'Worker の失敗')); };
     w.postMessage({ wasm, buffer: buf, format }, [wasm, buf]);
+  });
+}
+
+/** 【追加 0.1168】3D メッシュの読み取りの結果。notes は読み取りの知らせ (単位の推定・読まなかった部分など) */
+export interface MeshRead { geom: StepGeom; notes: string[]; info: Record<string, string | number> }
+/** 【追加 0.1168】同じフォルダの関係ファイル。mtl は OBJ の材質 (.mtl の文字)、externals は glTF の外部の .bin・画像 (uri → 中身) */
+export interface MeshExtras { mtl?: string | null; externals?: Record<string, Uint8Array> | null }
+
+/** 【追加 0.1168】3D メッシュを読む (Worker の中で)。alive が偽になったら Worker を止めて null を返す。読めなかったら StepReadError */
+export async function readMeshGeometry(file: Blob, alive: () => boolean, extras?: MeshExtras | null): Promise<MeshRead | null> {
+  if (!alive()) return null;
+  const buf = await readBlobAlive(file, alive);
+  if (!buf || !alive()) return null;
+  const w: Worker = new MeshWorker();
+  return await new Promise<MeshRead | null>((resolve, reject) => {
+    const timer = setInterval(() => { if (!alive()) { clearInterval(timer); w.terminate(); resolve(null); } }, 200);
+    const end = () => { clearInterval(timer); w.terminate(); };
+    w.onmessage = (e: MessageEvent) => {
+      end();
+      const d = e.data as { ok: boolean; geom?: StepGeom; notes?: string[]; info?: Record<string, string | number>; error?: string };
+      if (d.ok && d.geom) resolve({ geom: d.geom, notes: d.notes || [], info: d.info || {} });
+      else reject(new StepReadError(d.error || ''));
+    };
+    w.onerror = (e: ErrorEvent) => { end(); e.preventDefault(); reject(new StepReadError(e.message || 'Worker の失敗')); };
+    w.postMessage({ buffer: buf, mtl: extras?.mtl ?? null, externals: extras?.externals ?? null }, [buf]);
   });
 }
