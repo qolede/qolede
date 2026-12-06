@@ -707,7 +707,16 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
     d.style.padding = tb.vertical ? pad(pt + side) + ' ' + pad(pr) + ' ' + pad(pb + side) + ' ' + pad(pl)
       : pad(pt) + ' ' + pad(pr + side) + ' ' + pad(pb) + ' ' + pad(pl + side);
     d.style.fontSize = fontPt + 'pt';
-    d.style.setProperty('--jtd-lh', (tb.lineGap !== null ? fontMm + tb.lineGap / 100 : fontMm * 1.25).toFixed(2) + 'mm');
+    // 【変更 0.1202】6009 (行間) の無い枠は本文の行送りで、字が行送りに収まらなければその整数倍 (字の 0.95 倍が入るまで)。
+    // 0.1201 までは字の 1.25 倍で、ＡＶＲ２ の図 2 の枠が一太郎の PDF より 2 割詰まっていた
+    const boxPitch = tb.lineGap !== null ? fontMm + tb.lineGap / 100
+      : pitchMm > 0 ? pitchMm * Math.max(1, Math.ceil(fontMm * 0.95 / pitchMm - 1e-6)) : fontMm * 1.25;
+    // 段落の数だけの行が入らない小さな枠 (図の名札) は 0.1201 までどおり字の 1.25 倍 (行送りにすると字が枠の下へはみ出す)
+    // (最後の行は字の高さだけ入ればよい: ＡＶＲ２ の図 2 の枠は 8 行で、内側の高さ 50 mm に行送り 6.42 mm × 7 + 字 3.7 mm)
+    // 1 行だけの枠 (図の題) も 0.1201 までどおり (行送りが枠より高いと字が下へずれる)
+    const nLines = Math.max(1, tb.blocks.filter(bl => bl.type === 'paragraph').length);
+    const boxLh = tb.lineGap !== null || nLines > 1 && boxPitch * (nLines - 1) + fontMm <= (tb.vertical ? bw - pl - pr : bh - pt - pb) + 0.05 ? boxPitch : fontMm * 1.25;
+    d.style.setProperty('--jtd-lh', boxLh.toFixed(2) + 'mm');
     d.style.setProperty('--jtd-ls', (ls / fontMm).toFixed(4) + 'em');
     if (tb.textColor) d.style.color = tb.textColor;
     if (tb.vertical) d.classList.add('jtd-tbox-v');
