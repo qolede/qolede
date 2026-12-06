@@ -334,13 +334,14 @@ export const GeoOverlay = {
   /** ファイルを開いた後に呼ぶ (shell/show-preview)。地図を開けるなら操作盤に「地図」を出す */
   offer(r: FileRec, stale: () => boolean) {
     const seq = ++GeoOverlay.seq;
-    void GeoOverlay.subjectOf(r).then(s => {
+    void (async () => {   // 【変更 0.1247】.then を await に (J7)
+      const s = await GeoOverlay.subjectOf(r);
       if (seq !== GeoOverlay.seq || stale()) return;
       GeoOverlay.subject = s;
       GeoOverlay.offered = !!s;
       GeoOverlay.syncButton();
       if (GeoOverlay.onChange) GeoOverlay.onChange();
-    });
+    })();
   },
   syncButton() {
     const b = document.getElementById('tb-geo-map');

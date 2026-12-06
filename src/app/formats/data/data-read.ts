@@ -153,7 +153,7 @@ export const Xml = {
 export const DataRead = {
   // 拡張子が木で見られる形式か
   // 【修正 0.948】拡張子は表そのものの名前だけを見る (x.constructor・x.toString を木の形式と見ない)
-  formatOf(ext: string): DataFormat | null { return Object.prototype.hasOwnProperty.call(EXT_FMT, ext) ? EXT_FMT[ext] : null; },
+  formatOf(ext: string): DataFormat | null { return Object.hasOwn(EXT_FMT, ext) ? EXT_FMT[ext] : null; },
   formatName(ext: string) { const f = DataRead.formatOf(ext); return f ? FMT_NAME[f] : ''; },
   // ---- 読み取り (読み取れなければ投げる) ----
   parse(text: string, fmt: DataFormat): Parsed {

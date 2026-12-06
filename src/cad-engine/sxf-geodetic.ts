@@ -40,7 +40,7 @@ export const SxfGeodetic = {
    * 種別 2 のブロックの中身と、そこから (種別 1・2 を通らずに) 置いたグループ・部品の中身を入れ替える。返り値は入れ替えたブロックの数
    */
   apply(blocks: Record<string, CadBlock>, kinds: Map<string, number>): number {
-    const own = (n: string) => Object.prototype.hasOwnProperty.call(blocks, n) ? blocks[n] : undefined;
+    const own = (n: string) => Object.hasOwn(blocks, n) ? blocks[n] : undefined;
     const done = new Map<string, string>();   // 元のブロック名 → 測地で描くブロック名
     let count = 0;
     // 測地で描くブロック名を返す (中身を入れ替え、その中の配置もたどる)。数学の側からも使うグループ・部品は写しを作る

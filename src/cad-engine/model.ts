@@ -1332,7 +1332,7 @@ export interface SxfAttrName { kind: 'ATRF' | 'ATRU' | 'ATRS'; figId: string; na
  * 表は素のオブジェクトなので、constructor・toString・__proto__ のような名前を引くと Object.prototype の値が返り、
  * 「ブロックがある」と見なして block.entities() で TypeError になっていた (0.802 のレビューの A5) */
 export function ownEntry<T>(table: Record<string, T> | null | undefined, name: string): T | undefined {
-  return table && Object.prototype.hasOwnProperty.call(table, name) ? table[name] : undefined;
+  return table && Object.hasOwn(table, name) ? table[name] : undefined;
 }
 /** 【追加 0.1183】図面の地理的位置 (GEODATA)。DXF の OBJECTS・DWG のオブジェクトから読んだ値をそのまま持つ (座標系の解釈は本体の geo-overlay)。
  *  type: 0 不明・1 現場の格子・2 投影の格子 (平面直角など)・3 経緯度。design は図面の座標、ref は座標系での位置 (経緯度なら x = 経度・y = 緯度)。

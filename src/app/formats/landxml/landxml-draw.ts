@@ -1469,7 +1469,7 @@ export const LandXmlDraw = {
       const sw = document.createElement('i');
       sw.style.background = color.get(n) || '#888';
       // 【修正 0.948】表そのものの名前だけを見る (0.859 の hint() と同じ。面の名前が constructor などでも関数の字を出さない)
-      const vn = Object.prototype.hasOwnProperty.call(LandXml.VALUES, n) ? LandXml.VALUES[n] : '';
+      const vn = Object.hasOwn(LandXml.VALUES, n) ? LandXml.VALUES[n] : '';
       sp.append(sw, document.createTextNode(n + (vn ? ' ' + vn : '')));
       lg.appendChild(sp);
     }

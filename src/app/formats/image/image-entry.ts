@@ -88,13 +88,16 @@ export const ImageEntry = {
    */
   thumb(el: HTMLImageElement, file: Blob, name: string, gone: () => boolean, selfThumb: () => void,
     urlOf: (b: Blob) => string, revoke: (u: string) => void): void {
-    ImageEntry.plan(file, name).then(p => {
-      if (gone()) return;
-      if (p.route !== 'browser') { selfThumb(); return; }
-      const u = urlOf(file);
-      el.onload = () => { revoke(u); if (!(el.naturalWidth > 0)) { NativeImg.markFailed(file); if (!gone()) selfThumb(); } };
-      el.onerror = () => { revoke(u); NativeImg.markFailed(file); if (!gone()) selfThumb(); };
-      el.src = u;
-    }).catch(() => { if (!gone()) selfThumb(); });
+    void (async () => {   // 【変更 0.1247】.then を await に (J7)
+      try {
+        const p = await ImageEntry.plan(file, name);
+        if (gone()) return;
+        if (p.route !== 'browser') { selfThumb(); return; }
+        const u = urlOf(file);
+        el.onload = () => { revoke(u); if (!(el.naturalWidth > 0)) { NativeImg.markFailed(file); if (!gone()) selfThumb(); } };
+        el.onerror = () => { revoke(u); NativeImg.markFailed(file); if (!gone()) selfThumb(); };
+        el.src = u;
+      } catch { if (!gone()) selfThumb(); }
+    })();
   },
 };

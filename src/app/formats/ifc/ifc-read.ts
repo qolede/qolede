@@ -233,7 +233,7 @@ const MEASURE_UNIT: Record<string, string> = { IFCLENGTHMEASURE: 'LENGTHUNIT', I
   IFCPRESSUREMEASURE: 'PRESSUREUNIT', IFCTIMEMEASURE: 'TIMEUNIT', IFCFORCEMEASURE: 'FORCEUNIT', IFCENERGYMEASURE: 'ENERGYUNIT', IFCPOWERMEASURE: 'POWERUNIT', IFCFREQUENCYMEASURE: 'FREQUENCYUNIT', IFCELECTRICCURRENTMEASURE: 'ELECTRICCURRENTUNIT', IFCELECTRICVOLTAGEMEASURE: 'ELECTRICVOLTAGEUNIT', IFCLUMINOUSINTENSITYMEASURE: 'LUMINOUSINTENSITYUNIT', IFCSOLIDANGLEMEASURE: 'SOLIDANGLEUNIT' };
 const QTY_UNIT: Record<string, string> = { IFCQUANTITYLENGTH: 'LENGTHUNIT', IFCQUANTITYAREA: 'AREAUNIT', IFCQUANTITYVOLUME: 'VOLUMEUNIT', IFCQUANTITYWEIGHT: 'MASSUNIT', IFCQUANTITYTIME: 'TIMEUNIT' };
 // 【修正 0.948】ファイルの中の名前で表を引くときは、表そのものの名前だけを見る (constructor・toString などを拾わない。0802 の A5 と同じ種類)
-const siUnitText = (p: string, n: string) => (p ? (Object.prototype.hasOwnProperty.call(SI_PREFIX, p) ? SI_PREFIX[p] : p + ' ') : '') + (Object.prototype.hasOwnProperty.call(SI_NAME, n) ? SI_NAME[n] : n);
+const siUnitText = (p: string, n: string) => (p ? (Object.hasOwn(SI_PREFIX, p) ? SI_PREFIX[p] : p + ' ') : '') + (Object.hasOwn(SI_NAME, n) ? SI_NAME[n] : n);
 
 export interface IfcRow { name: string; value: string; unit?: string; note?: string }
 export interface IfcSection { title: string; rows: IfcRow[] }

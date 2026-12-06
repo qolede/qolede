@@ -306,7 +306,7 @@ const TextView_ = {
     // 【追加 0.947】dBASE の表 (.dbf。Shapefile の属性) は CSV に直して表で見せる (formats/geo/shapefile-view)
     if (ext0 === 'dbf') TextView.cut = false;
     // 【追加 0.1168】2 進の 3D メッシュは、文字として見ても読めないので頭だけ読む (形は StepView がファイル全体から読む)
-    const meshFmt = Object.prototype.hasOwnProperty.call(MESH_EXTS, ext0) ? MESH_EXTS[ext0] : null;
+    const meshFmt = Object.hasOwn(MESH_EXTS, ext0) ? MESH_EXTS[ext0] : null;
     const meshHead = meshFmt ? new Uint8Array(await f.slice(0, 1024).arrayBuffer()) : null;
     const binMesh = !!meshFmt && !!meshHead && isBinaryMesh(meshFmt, meshHead);
     if (isPreviewStale(token) || seq !== TextView.seq) return;
@@ -335,7 +335,7 @@ const TextView_ = {
     const sniffed = sniffText(ext, u8, TextView.treeFmt);
     TextView.isGeo = sniffed.isGeo;
     TextView.isIfc = ext === 'ifc';   // 【追加 0.543】
-    TextView.step = (opts && opts.step) || (Object.prototype.hasOwnProperty.call(STEP_EXTS, ext) ? STEP_EXTS[ext] : null);   // 【修正 0.948】拡張子は表そのものの名前だけ (x.constructor を STEP にしない)
+    TextView.step = (opts && opts.step) || (Object.hasOwn(STEP_EXTS, ext) ? STEP_EXTS[ext] : null);   // 【修正 0.948】拡張子は表そのものの名前だけ (x.constructor を STEP にしない)
       // 【追加 0.756】.p21 でも中身が 3D の STEP なら (shell/preview-strategies の cad から)
     TextView.mode = TextView.isIfc || TextView.step ? 'draw' : (TextView.isCsv ? TextView.csvMode : (TextView.isMd ? TextView.mdMode : (TextView.treeFmt ? TextView.treeMode : 'text')));
     if (TextView.mode === 'map' && !TextView.isGeo) TextView.mode = 'tree';

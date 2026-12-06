@@ -63,10 +63,13 @@ export const VideoView = {
         // 「再生できません」ではなく、読めないことを出す (0.877 のレビューの R4)。要素のエラーからは理由が分からないので、頭を読んで確かめる
         void goneErrorOf(file).then(gone => { if (gone && gen === VideoView.gen && isLive()) showUnsupported(failText('この動画', gone, '再生'), true); });
         // 【追加 0.1121】中の方式の名前を案内に足す (どのソフトで開けばよいかの手がかり)
-        void codecHint(file).then(hint => {
-          if (hint && gen === VideoView.gen && isLive()) showUnsupported('この動画は、このブラウザーでは再生できません (' + hint + ')。MP4 (H.264) と WebM は再生できます。' +
-            'この動画に対応したソフトで開いてください。');
-        }).catch(e => devLog('動画の方式の名前', e));
+        void (async () => {   // 【変更 0.1247】.then を await に (J7)
+          try {
+            const hint = await codecHint(file);
+            if (hint && gen === VideoView.gen && isLive()) showUnsupported('この動画は、このブラウザーでは再生できません (' + hint + ')。MP4 (H.264) と WebM は再生できます。' +
+              'この動画に対応したソフトで開いてください。');
+          } catch (e) { devLog('動画の方式の名前', e); }
+        })();
       };
       // 【変更 0.786】見出しを読めた後も、次の動画・後片付けまでエラーを見張る (再生・復号に失敗したら案内を出す)。0.766 までは
       // 見出しが届いた時点でエラーの見張りも外し、後から再生できなくなっても案内が出なかった (0.680 のレビューの動画メタデータ後のエラー)

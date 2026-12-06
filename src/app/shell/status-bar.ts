@@ -1,5 +1,6 @@
 // 【追加 0.451】下の状態表示 (StatusBar)。0.450 までは 18-nav-status.ts にあった (中身は変えずに移した)。
 // 状態表示のためだけに shell/history-nav (移動・状態の更新) を読んでいた表示の部品は、ここだけを読む。
+import { ignored } from '../../common/ignore';
 import { html, raw, setHtml } from '../../common/html';   // 【追加 0.547】
 import { escapeHtml } from '../base/prelude';
 import { AppState } from '../base/app-state';
@@ -112,12 +113,15 @@ export const StatusBar = {
     if (cached !== undefined) { el.innerHTML = StatusBar._live(f, cached); StatusBar._title(el); return; }
     el.textContent = '';
     el.removeAttribute('title');
-    StatusBar._build(f).then(s => {
+    void (async () => {   // 【変更 0.1247】.then を await に (J7)
+    try {
+      const s = await StatusBar._build(f);
       // 【修正 0.948】TIFF の画素数は絵を読み終えてから分かる。分からないうちの諸元は控えない (0.946 までは控えて、画素数が出ないままだった)
       if (!(/^tiff?$/i.test((f.name.split('.').pop() || '')) && s.indexOf('画素数') < 0)) StatusBar._cache.set(fileOf(f), s);
       // 読んでいるあいだに別のファイルへ移っていたら書き換えない。
       if (seq === StatusBar._seq) { el.innerHTML = StatusBar._live(f, s); StatusBar._title(el); }
-    }).catch(() => {});
+    } catch (e) { ignored('諸元は作れなければ出さない (0.1246 までの .catch(() => {}) と同じ)', e); }
+    })();
   },
   // ファイル自身から決まらない情報(表示中の図面の要素数など)は都度足す。
   // 【追加 0.866】TIFF の表示の経路。shell/start が渡す (読み合いを回り込ませないため)

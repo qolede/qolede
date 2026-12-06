@@ -60,11 +60,11 @@ export class DwgHelpers {
   // *Paper_Space0 のような数字だけの接尾辞にすると、実在する別の
   // BLOCK_HEADER 名と衝突しうるので使わない。
   static uniqueBlockKey(blocks: Record<string, CadBlock>, name: string) {
-    if (!Object.prototype.hasOwnProperty.call(blocks, name)) return name;
+    if (!Object.hasOwn(blocks, name)) return name;
     if (!/^\*paper_space/i.test(name)) return name; // 従来どおり上書き
     for (let i = 2; i < 4096; i++) {
       const k = name + '#' + i;
-      if (!Object.prototype.hasOwnProperty.call(blocks, k)) return k;
+      if (!Object.hasOwn(blocks, k)) return k;
     }
     return name;
   }

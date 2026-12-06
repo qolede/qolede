@@ -32,7 +32,7 @@ const DENSITY = /^(湿潤密度|乾燥密度|土粒子密度|最大乾燥密度)
 export function soilUnit(name: string, ver: number) {
   if (DENSITY.test(name)) return !ver ? '' : ver >= 5 ? 'Mg/m³' : 'g/cm³';   // R8.2 (ST0500) から Mg/m³
   if (name === '透水係数') return !ver ? '' : ver >= 4 ? 'm/s' : 'cm/s';     // ST0400 から m/s
-  return (Object.prototype.hasOwnProperty.call(UNITS, name) && UNITS[name]) || '';   // 【修正 0.948】ファイルの中の名前で表を引くときは、表そのものの名前だけを見る (constructor・toString などを拾わない。0802 の A5 と同じ種類)
+  return (Object.hasOwn(UNITS, name) && UNITS[name]) || '';   // 【修正 0.948】ファイルの中の名前で表を引くときは、表そのものの名前だけを見る (constructor・toString などを拾わない。0802 の A5 と同じ種類)
 }
 
 export interface SoilColumn { group: string; key: string; label: string; unit: string }
@@ -74,7 +74,7 @@ export function readSoilList(root: Element): SoilList {
     if (!ch.length) {
       let v = (e.textContent || '').trim();
       if (!v) return;
-      if (v === '-1' && Object.prototype.hasOwnProperty.call(SENTINEL, e.localName)) v = SENTINEL[e.localName];   // 【修正 0.948】表そのものの名前だけ
+      if (v === '-1' && Object.hasOwn(SENTINEL, e.localName)) v = SENTINEL[e.localName];   // 【修正 0.948】表そのものの名前だけ
       const key = group + '/' + prefix + e.localName;
       if (!cols.has(key)) cols.set(key, { group, key, label: e.localName, unit: soilUnit(e.localName, ver) });
       let a = sink.get(key);

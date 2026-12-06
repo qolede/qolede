@@ -707,9 +707,12 @@ export const PdfPane = {
     nativeLink.href = NativePdfBar.url(base);   // 【変更 0.918】ツールバーを隠すときは別のタブでも隠す
     // 【修正 0.924】全体で開くときは、埋め込みの標準PDFと同じく 1 ページ目の大きさで幅か高さかを決める。別のタブは今の窓とほぼ同じ大きさで開くので、
     // 窓の内側の大きさと比べる。0.923 までは大きさを渡さず、横長のページでも高さに合わせた (921-03)。測り終わるまでは大きさ無しの開き方
-    PdfFacts.nativeFit(fileOf(s.fileData), window.innerWidth, window.innerHeight).then(fit => {
+    void (async () => {   // 【変更 0.1247】.then を await に (J7)
+      let fit;
+      try { fit = await PdfFacts.nativeFit(fileOf(s.fileData), window.innerWidth, window.innerHeight); }
+      catch (e) { ignored('測れなければ大きさ無しの開き方のまま', e); return; }
       if (fit !== undefined && PdfPane.current(s) && !nativeLink.hidden) nativeLink.href = NativePdfBar.url(base, fit);
-    }, e => ignored('測れなければ大きさ無しの開き方のまま', e));
+    })();
   },
   // 【追加 0.938】最初の倍率が自動 (前のファイルを引き継ぐで自動に当たったときも含む) か
   initialIsAuto(kind: string): boolean {

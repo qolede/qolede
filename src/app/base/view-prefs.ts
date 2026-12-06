@@ -139,7 +139,7 @@ export const UiText = {
     UiText.apply(v || 'mid', true);
   },
   apply(name: string, silent?: boolean) {
-    if (!Object.prototype.hasOwnProperty.call(UiText.SCALES, name)) name = 'mid';
+    if (!Object.hasOwn(UiText.SCALES, name)) name = 'mid';
     const changed = name !== UiText.current;
     UiText.current = name;
     document.documentElement.style.setProperty('--ui-text', String(UiText.scale()));

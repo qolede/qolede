@@ -1711,7 +1711,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     }
     const lts = this.doc.lineTypes();
     // 【修正 0.185】自分の項目だけを引く ("constructor" などの線種名で関数が返っていた)
-    const pattern = Object.prototype.hasOwnProperty.call(lts, ltName) ? lts[ltName] : null;
+    const pattern = Object.hasOwn(lts, ltName) ? lts[ltName] : null;
     if (!pattern || !(pattern.length > 0) || typeof pattern.map !== 'function') return null;
     return pattern;
   }

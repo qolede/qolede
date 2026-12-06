@@ -140,15 +140,18 @@ export function refreshTiffThumbnail(el: ThumbImg, fileData: FileRec, px: number
   const request = el.__tiffRequest = (el.__tiffRequest || 0) + 1;
   const stale = () => !el.isConnected || generation !== AppState.galleryGeneration || request !== el.__tiffRequest;
   el.__requestedPx = px;
-  decodeTiffToBlobUrl(fileOf(fileData), stale, px).then(url => {
-    if (stale()) { revokePreviewUrl(url); return; }
-    if (el.__tiffUrl) revokePreviewUrl(el.__tiffUrl);
-    el.__tiffUrl = url;
-    const release = () => { revokePreviewUrl(url); if (el.__tiffUrl === url) el.__tiffUrl = null; };
-    el.onload = () => { release(); if (!stale()) el.__renderedPx = px; };
-    el.onerror = () => { release(); if (!stale() && onError) onError(); };
-    el.src = url;
-  }).catch(e => { if (!stale() && e.name !== 'AbortError' && onError) onError(e); });
+  void (async () => {   // 【変更 0.1247】.then を await に (J7)
+    try {
+      const url = await decodeTiffToBlobUrl(fileOf(fileData), stale, px);
+      if (stale()) { revokePreviewUrl(url); return; }
+      if (el.__tiffUrl) revokePreviewUrl(el.__tiffUrl);
+      el.__tiffUrl = url;
+      const release = () => { revokePreviewUrl(url); if (el.__tiffUrl === url) el.__tiffUrl = null; };
+      el.onload = () => { release(); if (!stale()) el.__renderedPx = px; };
+      el.onerror = () => { release(); if (!stale() && onError) onError(); };
+      el.src = url;
+    } catch (e: any) { if (!stale() && e.name !== 'AbortError' && onError) onError(e); }
+  })();
 }
 // 縮小画像を省略した場合は、画像が壊れているとは判定しない。
 export function showTiffThumbnailError(el: Element, error: any, className = 'gallery-icon') {
@@ -189,13 +192,17 @@ export const thumbObserver = new IntersectionObserver((entries, observer) => {
           revokePreviewUrl(url);
           const gen = AppState.galleryGeneration;   // 【追加 0.251】一覧を作り直した後の結果は捨てる (R5)
           const gone = () => !el.isConnected || gen !== AppState.galleryGeneration;   // 【追加 0.257】要らなくなった (N2)
-          Svgz.thumb(fileData.file, gone).then(svg => {   // 【変更 0.251】1 件ずつ・覚えない (R2・R5)
-            if (gone()) return;
-            const u = createTrackedObjectURL(svg);
-            el.onload = () => revokePreviewUrl(u);
-            el.onerror = () => { revokePreviewUrl(u); showBrokenIcon(); };
-            el.src = u;
-          }).catch(e => { if (el.isConnected && !(e && e.name === 'AbortError')) showBrokenIcon(e); });
+          const svgFile = fileData.file;
+          void (async () => {   // 【変更 0.1247】.then を await に (J7)
+            try {
+              const svg = await Svgz.thumb(svgFile, gone);   // 【変更 0.251】1 件ずつ・覚えない (R2・R5)
+              if (gone()) return;
+              const u = createTrackedObjectURL(svg);
+              el.onload = () => revokePreviewUrl(u);
+              el.onerror = () => { revokePreviewUrl(u); showBrokenIcon(); };
+              el.src = u;
+            } catch (e: any) { if (el.isConnected && !(e && e.name === 'AbortError')) showBrokenIcon(e); }
+          })();
         } else {
           el.onload = () => revokePreviewUrl(url);
           el.onerror = () => {
@@ -312,32 +319,37 @@ function selfThumb(el: ThumbImg, fileData: FileRec, index: string, showBrokenIco
           const file = fdFile;
           const gen = AppState.galleryGeneration;
           const gone = () => !el.isConnected || gen !== AppState.galleryGeneration;
-          JxlJxr.kindOf(file).then(jx => {
-            if (gone()) return;
-            if (!jx) {
-              if (JxlJxr.isName(fileData.name)) { showBrokenIcon(new Error('中身が ' + JxlJxr.label(null, fileData.name) + ' ではありません。')); return; }
-              el.__fileIndex = Number(index);
-              refreshTiffThumbnail(el, fileData, Gallery.thumbPx(), showBrokenIcon);
-              return;
-            }
-            return JxlJxr.toBlob(file, { maxSide: Gallery.thumbPx(), stale: gone }).then(png => {
+          void (async () => {   // 【変更 0.1247】.then を await に (J7)
+            try {
+              const jx = await JxlJxr.kindOf(file);
+              if (gone()) return;
+              if (!jx) {
+                if (JxlJxr.isName(fileData.name)) { showBrokenIcon(new Error('中身が ' + JxlJxr.label(null, fileData.name) + ' ではありません。')); return; }
+                el.__fileIndex = Number(index);
+                refreshTiffThumbnail(el, fileData, Gallery.thumbPx(), showBrokenIcon);
+                return;
+              }
+              const png = await JxlJxr.toBlob(file, { maxSide: Gallery.thumbPx(), stale: gone });
               if (gone()) return;
               const u = createTrackedObjectURL(png);
               el.onload = () => revokePreviewUrl(u);
               el.onerror = () => { revokePreviewUrl(u); showBrokenIcon(); };
               el.src = u;
-            });
-          }).catch(e => { if (el.isConnected && !(e && e.name === 'AbortError')) showBrokenIcon(e); });
+            } catch (e: any) { if (el.isConnected && !(e && e.name === 'AbortError')) showBrokenIcon(e); }
+          })();
         } else if (Jpx.isName(fileData.name)) {   // 【追加 0.606】JPEG 2000 は PDFium で縮めて描く (1 件ずつ・覚えない)
           const gen = AppState.galleryGeneration;
           const gone = () => !el.isConnected || gen !== AppState.galleryGeneration;
-          Jpx.toPng(fdFile, { maxSide: Gallery.thumbPx(), remember: false, stale: gone }).then(png => {
-            if (gone()) return;
-            const u = createTrackedObjectURL(png);
-            el.onload = () => revokePreviewUrl(u);
-            el.onerror = () => { revokePreviewUrl(u); showBrokenIcon(); };
-            el.src = u;
-          }).catch(e => { if (el.isConnected && !(e && e.name === 'AbortError')) showBrokenIcon(e); });
+          void (async () => {   // 【変更 0.1247】.then を await に (J7)
+            try {
+              const png = await Jpx.toPng(fdFile, { maxSide: Gallery.thumbPx(), remember: false, stale: gone });
+              if (gone()) return;
+              const u = createTrackedObjectURL(png);
+              el.onload = () => revokePreviewUrl(u);
+              el.onerror = () => { revokePreviewUrl(u); showBrokenIcon(); };
+              el.src = u;
+            } catch (e: any) { if (el.isConnected && !(e && e.name === 'AbortError')) showBrokenIcon(e); }
+          })();
         }
   }
 }

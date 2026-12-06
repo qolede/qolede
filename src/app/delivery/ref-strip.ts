@@ -561,29 +561,35 @@ export const RefStrip = {
       // 【修正 0.886】.tif の名前でも、中身が JPEG XL・JPEG XR なら同梱の部品で縮める (一覧の縮小画像と同じく、TIFF より先に中身で見分ける)。
       // 0.885 までは関連の帯だけ TIFF として読み、JPEG XR の .tif を壊れた印にした (0.802 の追加レビューの 0802-02)
       const file = f.file;
-      JxlJxr.kindOf(file).then(jx => jx
-        ? JxlJxr.toBlob(file, { maxSide: 480, stale }).then(b => createTrackedObjectURL(b))
-        : decodeTiffToBlobUrl(file, stale)).then(u => {
-        if (stale()) { revokePreviewUrl(u); return; }
-        el.onload = () => revokePreviewUrl(u);
-        el.onerror = () => revokePreviewUrl(u);
-        el.src = u;
-      }).catch(error => {
-        if (!stale() && error.name !== 'AbortError') showTiffThumbnailError(el, error, 'rs-icon');
-      });
+      void (async () => {   // 【変更 0.1247】.then を await に (J7)
+        try {
+          const u = await JxlJxr.kindOf(file)
+            ? createTrackedObjectURL(await JxlJxr.toBlob(file, { maxSide: 480, stale }))
+            : await decodeTiffToBlobUrl(file, stale);
+          if (stale()) { revokePreviewUrl(u); return; }
+          el.onload = () => revokePreviewUrl(u);
+          el.onerror = () => revokePreviewUrl(u);
+          el.src = u;
+        } catch (error: any) {
+          if (!stale() && error.name !== 'AbortError') showTiffThumbnailError(el, error, 'rs-icon');
+        }
+      })();
     } else {
       // 【変更 0.250】SVGZ は展開した SVG を出す
       const p: Promise<Blob> = ext === 'svgz' ? Svgz.toSvg(f.file, false)
         : Jpx.isName(f.name) ? Jpx.toPng(f.file, { maxSide: 480, remember: false, stale: () => !el.isConnected })   // 【追加 0.606】
         : JxlJxr.isName(f.name) ? JxlJxr.toBlob(f.file, { maxSide: 480, stale: () => !el.isConnected })   // 【追加 0.802】0.801 までは元のファイルを入れ、Edge では壊れた印になった
         : Promise.resolve(Svgz.typed(f.file, f.name));   // 【変更 0.251】覚えない (R2) 【変更 0.901】SVG は種類を付ける (S2)
-      p.then(src => {
-        if (!el.isConnected) return;
-        const u = createTrackedObjectURL(src);
-        el.onload = () => revokePreviewUrl(u);
-        el.onerror = () => revokePreviewUrl(u);
-        el.src = u;
-      }).catch(e => { if (el.isConnected) showTiffThumbnailError(el, e, 'rs-icon'); });
+      void (async () => {   // 【変更 0.1247】.then を await に (J7)
+        try {
+          const src = await p;
+          if (!el.isConnected) return;
+          const u = createTrackedObjectURL(src);
+          el.onload = () => revokePreviewUrl(u);
+          el.onerror = () => revokePreviewUrl(u);
+          el.src = u;
+        } catch (e) { if (el.isConnected) showTiffThumbnailError(el, e, 'rs-icon'); }
+      })();
     }
   },
   // 札は多くて 3 枚 (まとめたときは 1 枚) なので、すぐ読み込む。

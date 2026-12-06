@@ -57,12 +57,12 @@ export const LandXml = {
   },
   // 【追加 0.875】Property の label に添える日本語。hint (0.859) と同じに、表は「自分の持ち物」だけを引く。0.874 までは木の行と検索が
   // PROPS を素で引き、label が constructor・toString のとき、Object から継いだ関数の中身が行に出た (0.848 のレビュー B7)
-  prop(label: string) { return Object.prototype.hasOwnProperty.call(LandXml.PROPS, label) ? LandXml.PROPS[label] : ''; },
+  prop(label: string) { return Object.hasOwn(LandXml.PROPS, label) ? LandXml.PROPS[label] : ''; },
   // 要素の名前に添える日本語 (要素の名前と、name・desc の値の分)
   hint(el: Element) {
     // 【修正 0.859】表は「自分の持ち物」だけを引く。0.858 までは要素名や name が constructor・toString のとき、Object から継いだ関数が返り、
     //   その中身 (function Object() { … }) が画面に出た (0.495 のレビュー V9)
-    const own = (t: Record<string, string>, k: string) => Object.prototype.hasOwnProperty.call(t, k) ? t[k] : '';
+    const own = (t: Record<string, string>, k: string) => Object.hasOwn(t, k) ? t[k] : '';
     const base = own(LandXml.NAMES, el.localName);
     const v = own(LandXml.VALUES, el.getAttribute('name') || '') || own(LandXml.VALUES, el.getAttribute('desc') || '');
     return base && v ? base + ' (' + v + ')' : (base || v);
