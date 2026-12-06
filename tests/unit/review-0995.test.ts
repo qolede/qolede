@@ -65,18 +65,21 @@ describe('R4 納品の比べ合わせを開いているあいだは、下のパ�
     const el = DeliveryCompare.build();
     expect(coveredByOverlay()).toBe(false);
     el.hidden = false;
+    el.setAttribute('open', '');   // 【変更 0.1245】<dialog> は開いている (showModal) ときだけ出る
     expect(coveredByOverlay()).toBe(true);
     el.hidden = true;
+    el.removeAttribute('open');
     expect(coveredByOverlay()).toBe(false);
   });
 });
 
 describe('R5・R6 読み上げ', () => {
-  test('Tab を中で回す窓は aria-modal (比べ合わせ・読み取り結果・信憑性確認)', () => {
-    expect(DeliveryCompare.build().getAttribute('aria-modal')).toBe('true');
-    expect(ReadLogView.build().getAttribute('aria-modal')).toBe('true');
+  // 【変更 0.1245】<dialog> にして showModal で開く (ブラウザが aria-modal の扱いにする)。0.1244 までは div に role=dialog・aria-modal
+  test('Tab を中で回す窓は <dialog> (比べ合わせ・読み取り結果・信憑性確認)', () => {
+    expect(DeliveryCompare.build().tagName).toBe('DIALOG');
+    expect(ReadLogView.build().tagName).toBe('DIALOG');
     const html = fs.readFileSync(path.resolve(__dirname, '../../src/html/04-app-screen.html'), 'utf8');
-    expect(/<div id="overlay-auth"[^>]*aria-modal="true"/.test(html)).toBe(true);
+    expect(/<dialog id="overlay-auth"/.test(html)).toBe(true);
   });
   test('比べ合わせの件数の欄は role=status', () => {
     DeliveryCompare.build();

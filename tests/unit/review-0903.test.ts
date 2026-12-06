@@ -120,7 +120,8 @@ describe('K2 ヘルプは開くとフォーカスを「×」へ移し、閉じ�
     expect(document.activeElement).toBe(back);
   });
   test('ヘルプは名前の付いた dialog (aria-modal)', () => {
-    expect(src('src/html/04-app-screen.html')).toMatch(/<div id="overlay-help" role="dialog" aria-modal="true" aria-label="操作のヘルプ">/);
+    // 【変更 0.1245】<dialog> にして showModal で開く (0.1244 までは div に role=dialog・aria-modal)
+    expect(src('src/html/04-app-screen.html')).toMatch(/<dialog id="overlay-help" aria-label="操作のヘルプ">/);
   });
 });
 

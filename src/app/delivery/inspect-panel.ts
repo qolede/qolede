@@ -6,7 +6,7 @@
 // 印はブラウザーの中に成果品ごとに残す (作者の決定 2026-12-05)。置き場が使えないとき (プライベートモードの容量など) は知らせる。
 import { inspectCsv, INSPECT_LABEL, mergeMarks, parseInspectCsv } from '../../common/inspect-marks';
 import type { InspectMark, InspectState } from '../../common/inspect-marks';
-import { pageEl, showToast } from '../base/prelude';
+import { initModal, modalHide, modalShow, pageEl, showToast } from '../base/prelude';
 import { AppState } from '../base/app-state';
 import { showPreview } from '../shell/show-preview';
 import { TreeView } from '../shell/tree-view';
@@ -101,12 +101,14 @@ export const InspectPanel = {
     InspectPanel.flushNote();
     InspectPanel.backFocus = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
     InspectPanel.list.hidden = false;
+    modalShow(InspectPanel.list);   // 【追加 0.1245】<dialog> を最前面に
     InspectPanel.renderList();
     pageEl('inspect-close').focus();
   },
   hideList() {
     if (!InspectPanel.list) return;
     InspectPanel.list.hidden = true;
+    modalHide(InspectPanel.list);   // 【追加 0.1245】
     const b = InspectPanel.backFocus;
     InspectPanel.backFocus = null;
     if (b && b.isConnected) b.focus();
@@ -225,7 +227,7 @@ export const InspectPanel = {
     InspectPanel.flushNote();
     InspectPanel._notePath = '';
     if (InspectPanel.pop) InspectPanel.pop.hidden = true;
-    if (InspectPanel.list) InspectPanel.list.hidden = true;
+    if (InspectPanel.list) { InspectPanel.list.hidden = true; modalHide(InspectPanel.list); }
     InspectPanel.syncButton();
     InspectStore.key = '';
     InspectStore.marks = new Map();
@@ -249,6 +251,7 @@ export const InspectPanel = {
     pageEl('ip-list').addEventListener('click', () => InspectPanel.showList());
     pageEl('inspect-close').addEventListener('click', () => InspectPanel.hideList());
     InspectPanel.list.addEventListener('click', e => { if (e.target === InspectPanel.list) InspectPanel.hideList(); });
+    initModal(InspectPanel.list, () => InspectPanel.listOpen(), () => InspectPanel.hideList());   // 【追加 0.1245】<dialog>
     pageEl('inspect-issueonly').addEventListener('change', e => { InspectPanel.issueOnly = (e.target as HTMLInputElement).checked; InspectPanel.renderList(); });
     pageEl('inspect-csv').addEventListener('click', () => InspectPanel.saveCsv());
     const fi = pageEl('inspect-file') as HTMLInputElement;

@@ -53,6 +53,14 @@
         inset: auto; margin: 0; width: auto; height: auto; border: 0 none; padding: 0; overflow: visible;
         color: inherit; background-color: transparent;
       }
+      /* 【追加 0.1245】全面の窓 (ヘルプ・信憑性確認・検査の印の一覧・成果品の地図・本文で探す・読み取り結果・納品の比べ合わせ) は <dialog>。
+         ブラウザの既定の見た目 (真ん中に置く・最大の大きさ・枠・余白・色・薄い幕) を戻す。幕の色・位置は各窓の指定 (inset: 0 と
+         rgba の背景) のまま。:where で強さ 0、いちばん前の層。パスワードを聞く窓 (zip-password) の <dialog> は前からのまま */
+      :where(#overlay-help, #overlay-auth, #overlay-inspect, #overlay-dmap, #overlay-fts, #overlay-readlog, #overlay-compare) {
+        inset: auto; margin: 0; width: auto; height: auto; max-width: none; max-height: none;
+        border: 0 none; padding: 0; overflow: visible; color: inherit; background-color: transparent;
+      }
+      :where(#overlay-help, #overlay-auth, #overlay-inspect, #overlay-dmap, #overlay-fts, #overlay-readlog, #overlay-compare)::backdrop { background: transparent; }
 
       body[data-theme="white"] {
               --view-table-bg: #ffffff;

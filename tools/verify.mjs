@@ -78,6 +78,7 @@ if (!quick && built) {
   run('画像のブラウザ・自前の振り分け (Edge)', node, ['tests/regress/native-img-smoke.mjs', html, 'msedge'], (code, out) => ({ ok: code === 0 && /エラーなし/.test(out), show: tail(out, 4) }));   // 【追加 0.802】
   run('使う人の目の直し (Edge)', node, ['tests/regress/usability-smoke.mjs', html], (code, out) => ({ ok: code === 0 && /エラーなし/.test(out), show: tail(out, 4) }));   // 【追加 0.1040】
   run('ツールバーの欄のポップオーバー (Edge)', node, ['tests/regress/popover-1244.mjs', html], (code, out) => ({ ok: code === 0 && /すべて合格/.test(out), show: tail(out, 4) }));   // 【追加 0.1244】
+  run('全面の窓の <dialog> (Edge)', node, ['tests/regress/dialog-1245.mjs', html], (code, out) => ({ ok: code === 0 && /すべて合格/.test(out), show: tail(out, 4) }));   // 【追加 0.1245】
   run('Office の数式・新しいグラフ (Edge)', node, ['tests/regress/ooxml-extras-smoke.mjs', html], (code, out) => ({ ok: code === 0 && /エラーなし/.test(out), show: tail(out, 4) }));   // 【追加 0.1106】
 }
 

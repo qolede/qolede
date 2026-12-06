@@ -200,6 +200,37 @@ export function hidePop(pop: HTMLElement) {
   pop.hidden = true;
   if (pop.matches(':popover-open')) pop.hidePopover();
 }
+// =================================================================================================
+// 【追加 0.1245】全面の窓 (ヘルプ・信憑性確認・検査の印・成果品の地図・本文で探す・読み取り結果・納品の比べ合わせ) は <dialog> にして、
+// 開くときに showModal () する (検討 modern-js-1206 の H2)。最前面 (top layer) に出て、裏の画面はブラウザが操作できなくする (inert)。
+// 読み上げソフトにも、窓の外を読まないことが伝わる。開いているかは今までどおり各窓の style.display・hidden で決め、それに合わせて
+// modalShow・modalHide を呼ぶ (先に呼んでから、窓の中へフォーカスを移す)。
+// Esc は今までどおり各窓の keydown が閉じる。ブラウザの閉じる働き (cancel) とで 2 回閉じないよう、窓が開いている間の Esc の keydown は
+// 最後 (window の泡の段) で取り消す。それでもブラウザが閉じたとき (close) は、窓の閉じる処理を呼んで見た目と合わせる
+export function modalShow(el: HTMLElement) {
+  if (el instanceof HTMLDialogElement && !el.open && el.isConnected) {
+    try { el.showModal(); } catch (e) { ignored('開けないときは今までどおり z-index の順で出る', e); }
+  }
+}
+export function modalHide(el: HTMLElement) {
+  if (!(el instanceof HTMLDialogElement) || !el.open) return;
+  // ブラウザは閉じたとき、開く前にフォーカスのあった所へ必ず戻す。フォーカスをどこへ戻すかは今までどおり各窓の閉じる処理が決める
+  // (マウスで開け閉めしたときはボタンへ戻さない、など。0.1048 の #20) ので、窓の中にあったフォーカスは一度外す
+  const before = document.activeElement;
+  el.close();
+  if (before && el.contains(before) && document.activeElement !== before && document.activeElement instanceof HTMLElement) document.activeElement.blur();
+}
+/** isOpen: 窓の見た目が開いているか。close: 窓の閉じる処理 (見た目を閉じ、modalHide を呼ぶ) */
+export function initModal(el: HTMLElement, isOpen: () => boolean, close: () => void) {
+  el.classList.add('qd-modal');
+  el.addEventListener('cancel', e => e.preventDefault());
+  el.addEventListener('close', () => { if (isOpen()) close(); });
+}
+if (typeof window !== 'undefined') {
+  window.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && document.querySelector('dialog.qd-modal[open]')) e.preventDefault();
+  });
+}
 // エラーや警告をユーザーに通知するトースト関数
 export function showToast(message: string, type = 'error') {
   // コンテナがなければ作成

@@ -68,7 +68,8 @@ async function capture(browser, html, scene) {
       const parts = [];
       for (let e = el; e && e.nodeType === 1; e = e.parentElement) {
         let s = e.tagName.toLowerCase();
-        if (e.id) { s += '#' + e.id; parts.unshift(s); break; }
+        // 【変更 0.1245】id のある要素は id だけで呼ぶ (div を dialog・header などにしても同じ要素として比べる)
+        if (e.id) { parts.unshift('#' + e.id); break; }
         const sib = e.parentElement ? [...e.parentElement.children].filter(x => x.tagName === e.tagName) : [];
         if (sib.length > 1) s += ':' + (sib.indexOf(e) + 1);
         parts.unshift(s);

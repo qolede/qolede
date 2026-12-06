@@ -13,7 +13,7 @@ import type { PdfSummary } from '../../common/office-diff';
 import { ZipReader } from '../../common/zip';
 import { PdfMetadata } from '../formats/pdf/pdf-meta';
 import { ignored } from '../../common/ignore';
-import { pageEl, showToast, trapTab } from '../base/prelude';
+import { initModal, modalHide, modalShow, pageEl, showToast, trapTab } from '../base/prelude';
 import { AppState } from '../base/app-state';
 import { showPreview } from '../shell/show-preview';
 import { detectEncodingAndReadText } from './file-kinds';
@@ -139,10 +139,9 @@ export const DeliveryCompare = {
     DeliveryCompare.render();
   },
   build() {
-    const el = document.createElement('div');
+    const el = document.createElement('dialog');   // 【変更 0.1245】<dialog> (0.1244 までは div)
     el.id = 'overlay-compare';
-    el.setAttribute('role', 'dialog');
-    el.setAttribute('aria-modal', 'true');   // 【追加 0.995】Tab を窓の中で回す窓なので、読み上げソフトにも裏を読ませない (R5)
+    // 【変更 0.1245】role=dialog・aria-modal (0.995 の R5) は <dialog> を showModal で開くとブラウザが付ける
     el.setAttribute('aria-label', '納品の比べ合わせ');
     el.hidden = true;
     const card = document.createElement('div');
@@ -192,6 +191,7 @@ export const DeliveryCompare = {
     });
     el.addEventListener('pointerdown', e => { if (e.target === el) DeliveryCompare.hide(true); });
     document.body.appendChild(el);
+    initModal(el, () => !!DeliveryCompare.el && !DeliveryCompare.el.hidden, () => DeliveryCompare.hide());   // 【追加 0.1245】
     DeliveryCompare.el = el;
     return el;
   },
@@ -202,6 +202,7 @@ export const DeliveryCompare = {
     pageEl('compare-title').textContent = '納品の比べ合わせ (相手: ' + otherName + ')';
     if (el.hidden) DeliveryCompare.backFocus = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
     el.hidden = false;
+    modalShow(el);   // 【追加 0.1245】<dialog> を最前面に
     DeliveryCompare.render();
     const c = el.querySelector<HTMLElement>('.readlog-close');
     if (c) c.focus();
@@ -210,7 +211,7 @@ export const DeliveryCompare = {
   //   「比べる」が押されたままに見えた (使う人の目で通しで使った確認_1011 の #20)。キーボードで開け閉めしたときは今までどおり戻す
   hide(byPointer = false) {
     DeliveryCompare.gen++;   // 比べている途中ならやめる
-    if (DeliveryCompare.el) DeliveryCompare.el.hidden = true;
+    if (DeliveryCompare.el) { DeliveryCompare.el.hidden = true; modalHide(DeliveryCompare.el); }   // 【変更 0.1245】
     const b = DeliveryCompare.backFocus;
     DeliveryCompare.backFocus = null;
     if (b && b.isConnected && !(byPointer && DeliveryCompare.openedByPointer)) b.focus();

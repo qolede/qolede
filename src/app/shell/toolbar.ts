@@ -1,4 +1,4 @@
-import { pageEl } from '../base/prelude';
+import { initModal, modalHide, modalShow, pageEl } from '../base/prelude';
 import { AppState } from '../base/app-state';   // 【追加 0.979】ヘルプで、開いているファイルの種類の説明を開いておく
 import { ToolbarSize, ViewTheme, WheelZoomDir } from '../base/view-prefs';   // 【変更 0.444】0.443 までは 00-prelude から
 import { TreeMode } from '../delivery/class-tree';
@@ -22,6 +22,7 @@ export function initToolbar() {
   on('tb-mode-folder', () => TreeMode.apply('folder'));   // 【v0.95】
   on('tb-mode-group', () => TreeMode.apply('group'));     // 【v0.95】
   on('tb-help', toggleHelp);
+  { const oh = document.getElementById('overlay-help'); if (oh) initModal(oh, helpIsOpen, toggleHelp); }   // 【追加 0.1245】<dialog>
   // 【追加 0.107】ヘルプの閉じるボタン (旧 onclick="toggleHelp()")
   const hc = document.getElementById('help-close');
   if (hc) {
@@ -197,6 +198,7 @@ export function toggleHelp() {
   const open = el.style.display !== 'flex';
   if (open) helpBackFocus = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
   el.style.display = open ? 'flex' : 'none';
+  if (open) modalShow(el); else modalHide(el);   // 【追加 0.1245】<dialog> を最前面に (裏は操作できない)
   if (open) {
     // 【追加 0.979】開いているファイルの種類の説明だけを開いた状態にする (ほかは畳む)
     const kinds = helpKindsOf(AppState.files[AppState.currentIndex]?.name || '');
