@@ -10,7 +10,7 @@
       // 【変更 0.166】<title> は「Qolédé」のままにし、版番号は入れない。
       // 【変更 0.454】<title> を「Qolédé 0.NNN」にした。npm run bump がここと一緒に書き換える。
       // =================================================================================================
-      const APP_VERSION = '0.1251';
+      const APP_VERSION = '0.1261';
       // 【追加 0.164】起動画面の下端に出す更新日。版番号を上げるときに一緒に直す。
       const APP_UPDATED = '2026-12-07';
       (function () {
@@ -22,6 +22,20 @@
         // 【追加 0.164】フッターの「版 0.179 (2026-10-02 更新)」
         const fv = document.getElementById('qd-footer-ver');
         if (fv) fv.textContent = APP_VERSION + ' (' + APP_UPDATED + ' 更新)';
+      })();
+      // 【追加 0.1261】古いブラウザーの知らせ (0.1261 のレビューの R4)。本体は Edge・Chrome 134 から使える書き方 (using など) を使うので、
+      // それより前のブラウザーでは本体のスクリプトが読めず、起動画面のボタンを押しても何も起きなかった。using と同じ版で入った
+      // DisposableStack が無ければ、起動画面の上に知らせを出す (この部分は古いブラウザーでも動く書き方にしておく)
+      (function () {
+        if (typeof DisposableStack === 'function') return;
+        const ss = document.getElementById('start-screen');
+        if (!ss) return;
+        const n = document.createElement('div');
+        n.id = 'qd-old-browser';
+        n.setAttribute('role', 'alert');
+        n.style.cssText = 'margin: 12px auto; max-width: 46em; padding: 12px 16px; border: 2px solid #c62828; border-radius: 8px; background: #fff3f3; color: #b71c1c; font-weight: bold; line-height: 1.6;';
+        n.textContent = 'このブラウザーは古いため、Qolédé を動かせません。Microsoft Edge または Google Chrome を 134 以降 (2025 年 3 月以降の版) に更新してから開き直してください。';
+        ss.insertBefore(n, ss.firstChild);
       })();
       // 【追加 0.214】起動画面のライセンスと謝辞は畳んであるので、印刷するときだけ開き、終わったら戻す
       // 【変更 0.494】対応形式の「拡張子と詳しい説明」(details.qd-fmt-more) も同じように開く

@@ -303,12 +303,51 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
   static TERMINATORS: Record<string, number> = { 'blanked arrow': 1, 'blanked box': 2, 'blanked dot': 3, 'dimension origin': 4, 'filled box': 5, 'filled arrow': 6, 'filled dot': 7, 'integral symbol': 8, 'open arrow': 9, 'slash': 10, 'unfilled arrow': 11 };
   static MARKERS: Record<string, number> = { asterisk: 1, circle: 2, dot: 3, plus: 4, square: 5, triangle: 6, x: 7 };
   // -------------------------------------------------------------------------------------------------
+  /**
+   * 【追加 0.1261】インスタンスを、指される側が先に来る順に並べ直す (0.1261 のレビューの R5、0.802 の C14 の保留)。下の読み取りは
+   * 前から 1 回だけ読み、点・向き・置き方・曲線などを先に表に入れてから図形が引くので、後ろの番号を先に指す P21 (ISO 10303-21 では
+   * 許される) では円・文字などを落とした。指す先を先に出す深さ優先の帰りがけ順にする。今の SXF の P21 のように指す先が先に
+   * 書いてあれば並びは変わらない。輪になった参照は、先に出会った所で切る。文字の値 ('…') の中の # は参照と見ない
+   */
+  static referencedFirst(map: Map<number, P21Instance>) {
+    const refsOf = (inst: P21Instance): number[] => {
+      const out: number[] = [];
+      for (const p of inst.params) {
+        const t = p.replace(/'(?:[^']|'')*'/g, '');
+        for (const m of t.matchAll(/#(\d+)/g)) out.push(Number(m[1]));
+      }
+      return out;
+    };
+    const order: P21Instance[] = [];
+    const state = new Map<number, number>();   // 1 = 調べている、2 = 出した
+    for (const root of map.values()) {
+      if (state.has(root.id)) continue;
+      const stack: { inst: P21Instance; refs: number[]; i: number }[] = [{ inst: root, refs: refsOf(root), i: 0 }];
+      state.set(root.id, 1);
+      while (stack.length) {
+        const top = stack[stack.length - 1];
+        if (top.i < top.refs.length) {
+          const id = top.refs[top.i++];
+          const next = map.get(id);
+          if (next && !state.has(id)) { state.set(id, 1); stack.push({ inst: next, refs: refsOf(next), i: 0 }); }
+        } else {
+          stack.pop();
+          state.set(top.inst.id, 2);
+          order.push(top.inst);
+        }
+      }
+    }
+    map.clear();
+    for (const inst of order) map.set(inst.id, inst);
+  }
+  // -------------------------------------------------------------------------------------------------
   static parse(text: string, headerVars: Record<string, any>) {
     const rawInstances = new Map();
     const complexMeta = new Map();
     const dataStart = text.indexOf("DATA;");
     if (dataStart < 0) throw new FormatError("P21 file missing DATA section");
     this.parseAp202Instances(text.substring(dataStart + 5), rawInstances, complexMeta);
+    P21Ap202Parser.referencedFirst(rawInstances);   // 【追加 0.1261】後ろの番号を先に指す P21 も読む (0.1261 のレビューの R5)
     SxfConstants.resetUserTables();   // 【追加 0.872】この図面のユーザ定義線種
     const layers: Record<string, CadLayer> = {
       "0": CadLayer.defaultLayer()

@@ -9,7 +9,7 @@
 //   失敗したときは err_ptr・err_len に理由の英文が入る。
 // panic は abort (trap) になる。JS 側はそのとき部品を起こし直す。
 use std::io::{Cursor, Write};
-use zesven::streaming::{StreamingArchive, StreamingConfig};
+use zesven::streaming::{SolidEntryLocator, StreamingArchive, StreamingConfig};
 
 const OK: i32 = 0;
 const BROKEN: i32 = 1;
@@ -145,14 +145,20 @@ pub extern "C" fn extract_all(each_limit: f64, total_limit: f64) -> i32 {
     // 2. 1. で取れなかったものは 1 件ずつ取り出す (ソリッドの塊は毎回頭から展開するので遅いが、BCJ2 も読める)
     let rest: Vec<usize> = ar.entries_list().iter().enumerate().filter(|(i, e)| !e.is_directory && !done[*i]).map(|(i, _)| i).collect();
     if rest.is_empty() { return OK; }
+    // 【追加 0.1261】塊 (folder) ごとに、2. で展開が壊れていたら同じ塊の残りは展開し直さず「壊れている」にする (0.1261 のレビューの R3)。
+    // 2. は 1 件ごとに塊を頭から展開するので、固め書庫の途中が 1 バイト壊れているだけで、後ろのファイルの数だけ頭から展開し直し、
+    // 時間が件数の 2 乗になった (6 MB・2,000 件で 0.5 秒 → 70 秒)。残りは 1. でも同じ塊で失敗したものなので、展開し直しても壊れている
+    let locator = SolidEntryLocator::from_header(ar.header());
+    let mut bad_folders: Vec<usize> = Vec::new();
     let mut ra = match zesven::Archive::open(Cursor::new(&d[..])) { Ok(a) => a, Err(e) => return fail(classify(&e), e.to_string()) };
     for i in rest {
         let size = ra.entries()[i].size;
         let start = o.len();
-        let why = if size as f64 > each_limit { 2 } else if (total + size) as f64 > total_limit { 3 } else {
+        let folder = locator.get(i).map(|l| l.folder_index);
+        let why = if size as f64 > each_limit { 2 } else if (total + size) as f64 > total_limit { 3 } else if folder.is_some_and(|f| bad_folders.contains(&f)) { 1 } else {
             match ra.extract_entry_to_vec_by_index(i) {
                 Ok(v) => { if o.try_reserve(v.len()).is_err() { 2 } else { o.extend_from_slice(&v); 0 } }
-                Err(e) => { let _ = fail(BROKEN, e.to_string()); 1 }
+                Err(e) => { let _ = fail(BROKEN, e.to_string()); if let Some(f) = folder { bad_folders.push(f); } 1 }
             }
         };
         total += (o.len() - start) as u64;

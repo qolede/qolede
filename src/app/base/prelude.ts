@@ -226,7 +226,22 @@ export function initModal(el: HTMLElement, isOpen: () => boolean, close: () => v
   el.addEventListener('cancel', e => e.preventDefault());
   el.addEventListener('close', () => { if (isOpen()) close(); });
 }
+/** 【追加 0.1261】一覧を開いている選択欄 (0.1251 の appearance: base-select) の中のキーか。一覧を開くとフォーカスは行 (option) に移る */
+export function inOpenPicker(t: EventTarget | null): boolean {
+  const sel = t instanceof Element ? t.closest('select') : null;
+  if (!sel) return false;
+  try { return sel.matches(':open'); } catch { return false; }   // :open を知らないブラウザは一覧をページの外に出すので、キーも来ない
+}
+/** 【追加 0.1261】開いている全面の窓 (<dialog> の showModal) のうち一番上のもの。フォーカスのある窓、無ければ後のもの */
+export function topModal(): HTMLDialogElement | null {
+  const open = Array.from(document.querySelectorAll('dialog')).filter(d => d.matches(':modal'));
+  return open.find(d => d.contains(document.activeElement)) ?? open[open.length - 1] ?? null;
+}
 if (typeof window !== 'undefined') {
+  // 【追加 0.1261】一覧を開いている選択欄のキー (↑↓・Enter・Space・Esc・文字) は一覧に任せ、アプリのどのキー操作にも渡さない (0.1261 のレビューの R2)。
+  // 0.1251 からは一覧の行にフォーカスがあり、全体のキー操作が SELECT の中と見分けられず、→・Space で裏のファイルが送られ、
+  // Esc で一覧ではなく本文で探すなどの窓ごと閉じた。いちばん先 (window の capture) で止める。一覧の動きはブラウザの既定なので止まらない
+  window.addEventListener('keydown', e => { if (inOpenPicker(e.target)) e.stopImmediatePropagation(); }, true);
   window.addEventListener('keydown', e => {
     if (e.key === 'Escape' && document.querySelector('dialog.qd-modal[open]')) e.preventDefault();
   });
@@ -243,6 +258,13 @@ export function showToast(message: string, type = 'error') {
     container.setAttribute('aria-live', 'polite');
     container.style.cssText = 'position: fixed; top: 20px; left: 50%; transform: translateX(-50%); z-index: 10000; display: flex; flex-direction: column; gap: 10px; pointer-events: none;';
     document.body.appendChild(container);
+  }
+  // 【追加 0.1261】全面の窓 (<dialog>) を開いているあいだは、その窓の中に出す (0.1261 のレビューの R1)。0.1260 までは body に出したので
+  // 窓 (最前面) の下に隠れて見えず、0.1245 からは裏が inert になるので読み上げソフトにも届かなかった (本文で探すの結果を押したとき・
+  // 検査の印の一覧で CSV を読んだときなど)
+  {
+    const host = topModal() ?? document.body;
+    if (container.parentElement !== host) host.appendChild(container);
   }
   // 【追加 0.1048】知らせはツールバー (とパンくず) の下に出す。0.1047 までは画面の上から 20px で、狭い窓ではツールバーのボタンに重なった (#18)
   {
