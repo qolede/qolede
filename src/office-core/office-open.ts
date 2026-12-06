@@ -5,6 +5,7 @@ import { OfficeError, ooxmlAll, ooxmlAttr, decodeXmlBytes, htmlEl, openZip, pars
 import { looksFlatOdf, odfKindOfZip, odfUnsupported, readFlatOds, readOdsZip, readOdfMeta } from './ods';   // 【追加 0.614】
 import { flatOpcKindOf, flatOpcToZip, officeXmlKindOf } from './flat-opc';   // 【追加 0.1136】【変更 0.1137】officeXmlKindOf
 import { isSpreadsheetMl, readSpreadsheetMl } from './xmlss';   // 【追加 0.1137】
+import { wordMlToZip } from './wordml';   // 【追加 0.1138】
 import { flatOdfKind, readFlatOdt, readOdtZip } from './odt';   // 【追加 0.684】
 import { readFlatOdp, readOdpZip, renderOdp } from './odp';   // 【追加 0.824】
 import type { OdpModel } from './odp';
@@ -476,4 +477,4 @@ export function textTable(text: string, opts?: { delimiter?: string | null; name
   doc.delimiter = delim;
   return doc;
 }
-export const OfficeCore = { open: openOfficeFile, sniff: sniffOfficeFile, oleProps, textTable, parseDelimited, OfficeError, NumFmt, flatOpcToZip, flatOpcKindOf, officeXmlKindOf };   // 【変更 0.1136】flatOpcToZip・flatOpcKindOf。【変更 0.1137】officeXmlKindOf   // 【変更 0.183】parseDelimited (文字の縮小画像の表)。【変更 0.296】即時実行関数の戻り値だったもの
+export const OfficeCore = { open: openOfficeFile, sniff: sniffOfficeFile, oleProps, textTable, parseDelimited, OfficeError, NumFmt, flatOpcToZip, flatOpcKindOf, officeXmlKindOf, wordMlToZip };   // 【変更 0.1136】flatOpcToZip・flatOpcKindOf。【変更 0.1137】officeXmlKindOf。【変更 0.1138】wordMlToZip   // 【変更 0.183】parseDelimited (文字の縮小画像の表)。【変更 0.296】即時実行関数の戻り値だったもの
