@@ -1,4 +1,6 @@
 // 【追加 0.379】06-dwg.ts から分けた (中身は 0.378 のまま)。
+import { GeoDataReader } from './geodata';   // 【追加 0.1183】
+import type { CadGeoData } from './model';
 import { FormatError } from '../common/errors';   // 【追加 0.995】
 import { expandWidePolyline, hasWidth } from './wide-polyline';
 import type { WideVertex } from './wide-polyline';
@@ -68,6 +70,7 @@ export class BaseDwgParser {
   declare _blockHeaderNameCache: any;
   declare ver: number;   // 【追加 0.580】版の番号の下 2 桁 (AC1012 = 12、AC1014 = 14、AC1015 = 15、AC1018 = 18、AC1021 = 21、AC1024 = 24、AC1027 = 27、AC1032 = 32)
   declare classMap: Map<number, number> | undefined;
+  declare geoHandle: bigint | undefined;   // 【追加 0.1183】地理的位置 (GEODATA) のハンドル
   declare classNames: Map<number, string> | undefined;   // 【追加 0.647】クラス番号 → DXF 名   // 【追加 0.580】クラス番号 → 内部の番号
   _attribDepth = 0;   // 【追加 0.760】属性 (ATTRIB) を読んでいる最中の入れ子の深さ
   declare _next: bigint;   // 【追加 0.580】R13〜2000 で、直前に読んだ図形の次の図形
@@ -1013,6 +1016,19 @@ export class BaseDwgParser {
   // -------------------------------------------------------------------------------------------------
   // 【追加 0.580】オブジェクトの型を 1 回だけ見て、後で要るハンドルを控える。
   // 0.579 は制御オブジェクトを探す走査と LAYOUT を探す走査で、オブジェクトの全件を 2 回開いていた
+  /** 【追加 0.1183】地理的位置 (GEODATA) を読んで図面に付ける。無い・読めなければ付けない */
+  attachGeoData<T extends { _geo?: CadGeoData }>(doc: T): T {
+    const h = this.geoHandle;
+    if (!h || !this.objectMap.has(h)) return doc;
+    try {
+      const info = this.getObjectReaderAndType(this.objectMap.get(h));
+      this._objHead(info);
+      const r = info.reader, sr = info.stringReader;
+      const g = GeoDataReader.fromDwg(r, () => this.readNameString(r, sr));
+      if (g) doc._geo = g;
+    } catch (e) { ParseWarn.skip('BaseDwgParser.geoData', e); }
+    return doc;
+  }
   scanObjectTypes() {
     // 【追加 0.995】オブジェクトの区画 (AcDb:AcDbObjects) が区画の表に無い壊れたファイルでは、TypeError (null の length) になり
     // 「ビューワの不具合かもしれません」と出た (0.995 のレビュー R1)
@@ -1027,6 +1043,7 @@ export class BaseDwgParser {
       else if (t === 50) this.layerCtrl = h;
       else if (t === 57) this.ltypeHandles.push(h);
       else if (t === 82) this.layoutHandles.push(h);
+      else if (t >= 500 && !this.geoHandle && this.classNames && this.classNames.get(t) === 'GEODATA') this.geoHandle = h;   // 【追加 0.1183】
     }
   }
   // -------------------------------------------------------------------------------------------------
