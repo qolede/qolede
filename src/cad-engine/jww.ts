@@ -63,7 +63,10 @@ export interface JwwHeaderInfo {
   colors: JwwColors | null; layerNames: string[]; groupNames: string[]; end: number; ev: JwwTextEvidence;
   // 【追加 0.1034】線色 0〜9・100〜356 のプリンタ出力の線幅 (mm。0 は分からない)、線種の形 (番号 → 用紙の mm。正 = 線、負 = 空き)、SXF 対応線種の名前
   penMm?: number[]; penExtMm?: number[]; lineTypes: Record<number, number[]>; lineTypeNames: Record<number, string>;
+  order?: JwwDrawOrder;   // 【追加 0.1231】描く順の設定 (読めたときだけ)
 }
+/** 【追加 0.1231】Jw_cad の描く順の設定。first: 0 先に描かない・1 画像とソリッドを先に・2 ソリッドだけ先に。solidOrder: その中の順 (見出しの十位)。textLast: 文字を最後に */
+export interface JwwDrawOrder { first: number; solidOrder: number; textLast: boolean }
 /** 【追加 0.1034】見出しの線種 1 つ (ビットの形・単位のドット数・画面のピッチ・プリンタのピッチ) */
 export interface JwwLinePattern { pattern: number; unit: number; pitch: number; printerPitch: number }
 export class JwwBinaryReader { // mathacad/reader/jww/JwwBinaryReader.java
@@ -426,6 +429,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
       paper: paper ? paper.name : '',
       groups: [...used].sort((a, b) => a - b).map(g => ({ g, name: (hdr.groupNames[g] || '').trim(), scale: groupScales[g] }))
     };
+    if (hdr.order && (hdr.order.first === 1 || hdr.order.first === 2 || hdr.order.textLast)) doc._jww.order = hdr.order;   // 【追加 0.1231】描く順 (描く側の cad-renderer が使う。変えるときだけ)
     if (rasters.length) doc._sxfRasters = rasters;   // 【追加 0.1031】SXF のラスタと同じ経路で描く (app の formats/cad/sxf-raster)
     return { doc, ev: reader.ev };
   }
@@ -779,7 +783,8 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
       for (let i = 0; i < 6; i++) r.readDouble();       // 保存時の画面倍率と原点、範囲記憶倍率と基準点
       if (ver >= 300) for (let n = 0; n < 8; n++) { r.readDouble(); r.readDouble(); r.readDouble(); r.readDword(); }
       else for (let n = 0; n < 4; n++) { r.readDouble(); r.readDouble(); r.readDouble(); }   // マークジャンプ
-      if (ver >= 300) { r.readDouble(); r.readDouble(); r.readDouble(); r.readDword(); r.readDouble(); r.readDouble(); r.readDouble(); r.readDword(); }   // 文字の描画状態
+      let mojiBG = 0;
+      if (ver >= 300) { r.readDouble(); r.readDouble(); r.readDouble(); r.readDword(); r.readDouble(); r.readDouble(); r.readDouble(); mojiBG = r.readDword(); }   // 文字の描画状態 (【変更 0.1231】最後の値は文字を最後に描くか・文字の背景)
       for (let i = 0; i < 11; i++) r.readDouble();      // 複線間隔 10、両側複線の留線出
       const hex = (c: number) => '#' + [c & 255, (c >>> 8) & 255, (c >>> 16) & 255].map(x => x.toString(16).padStart(2, '0')).join('');
       const ok = (c: number) => c >>> 0 <= 0xFFFFFF;
@@ -796,6 +801,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
       info.ev = r.ev;
       // 【追加 0.1034】プリンタ出力の線幅 (線色 0〜9) と線種 2〜9・ランダム線 11〜15・倍長線種 16〜19 (ezjww の parse_display_settings と同じ。版 3.00 から)
       let pens: number[] | null = null, dpi = 0;
+      const flags: number[] = [];
       const pattern = () => ({ pattern: r.readDword() >>> 0, unit: r.readDword(), pitch: r.readDword(), printerPitch: r.readDword() });
       if (ver >= 300) {
         pens = [];
@@ -804,15 +810,21 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
         for (let i = 0; i < 8; i++) std.push(pattern());
         for (let i = 0; i < 5 * 5; i++) r.readDword();  // ランダム線 (形・振幅・ピッチ・プリンタの振幅・ピッチ)
         for (let i = 0; i < 4; i++) dbl.push(pattern());
-        if ([...std, ...dbl].every(x => x.unit >= 1 && x.unit <= 32)) {   // 並びがずれた見出しはでたらめな数になる (ezjww の is_plausible)
+        const plausible = [...std, ...dbl].every(x => x.unit >= 1 && x.unit <= 32);   // 並びがずれた見出しはでたらめな数になる (ezjww の is_plausible)
+        if (plausible) {
           std.forEach((x, i) => { info.lineTypes[2 + i] = JwwReader.patternMm(x); });
           dbl.forEach((x, i) => { info.lineTypes[16 + i] = JwwReader.patternMm(x); });
         }
+        // 実点の描画〜表示のみレイヤの指定 11 個。最後は版 6.00 から、ドットの線幅の dpi (10 台なら 300、20 台なら 600)。【変更 0.1231】版 4.20 より前も読む (jwdatafmt.txt では版の条件が無い)
+        for (let i = 0; i < 11; i++) flags.push(r.readDword());
+        // 【追加 0.1231】描く順 (JwwExchange・jwdatafmt.txt の見出しの並びのとおり)。3 番目の値 (BitMap・ソリッドを最初に描画) の一位が
+        //   1 なら画像とソリッド、2 ならソリッドだけを先に描き、十位がその中の順 (0 レイヤ順・3 レイヤ逆順、+1 色順・+2 色逆順、6 印刷の設定順)。
+        //   文字の描画状態の十位が 1 なら文字 (寸法・部分図の中の文字も) を最後に描く。並びが合っていない見出し (線種の形がでたらめ) では使わない
+        if (plausible && flags[2] >>> 0 < 100 && mojiBG >>> 0 < 100) {
+          info.order = { first: flags[2] % 10, solidOrder: Math.floor(flags[2] / 10), textLast: Math.floor(mojiBG / 10) % 10 === 1 };
+        }
       }
       if (ver >= 420) {
-        // 実点の描画〜表示のみレイヤの指定 11 個。最後は版 6.00 から、ドットの線幅の dpi (10 台なら 300、20 台なら 600)
-        const flags: number[] = [];
-        for (let i = 0; i < 11; i++) flags.push(r.readDword());
         dpi = flags[10] >= 10 && flags[10] <= 19 ? 300 : flags[10] >= 20 && flags[10] <= 29 ? 600 : 0;
         for (let i = 0; i < 5; i++) r.readDword();      // 作図時間、2.5D の視点の設定と水平角 (Ver2.23 以降)
         for (let i = 0; i < 5 + 4; i++) r.readDouble();   // 2.5D の視点 (Ver2.23 以降)、長さ・矩形・半径の最終値 (Ver2.25 以降)

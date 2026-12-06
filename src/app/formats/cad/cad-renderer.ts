@@ -534,6 +534,13 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
       this._modelExtra = (doc.paperLayouts() || []).length >= 2;
       return this.render(doc, -1);
     }
+    // 【追加 0.1231】JWW は見出しの描く順の設定 (画像・ソリッドを先に、文字を最後に) に合わせて並べ直す。0.1230 まではレイヤごとに
+    //   ファイルの順に描いたので、後のレイヤのソリッドが前のレイヤの線を隠していた (Jw_cad の既定は「ソリッドを最初に描画」)
+    const jo = doc._jww && doc._jww.order;
+    if (jo && !this._seqOf && (jo.first === 1 || jo.first === 2 || jo.textLast)) {
+      this._seqOf = new WeakMap();
+      this._seqOf.set(this._byLayerCache, CadRenderer.jwwSequence(this._byLayerCache, jo));
+    }
     registerLayers(this._byLayerCache);
     for (const vpc of this._viewportClips) registerLayers(vpc.layerCache);
     this._resizeCanvas();
@@ -1284,6 +1291,27 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     }
   }
   // -------------------------------------------------------------------------------------------------
+  /**
+   * 【追加 0.1231】JWW の描く順 (JwwExchange・jwdatafmt.txt の「BitMap・ソリッドを最初に描画」と文字の描画状態)。
+   * first 1: 画像 → ソリッド → ほか、first 2: ソリッド → ほか (画像はほかと同じ所)。ソリッドの中の順は solidOrder (十位) で、
+   * 0 レイヤ順・3 レイヤ逆順、それに +1 で色順・+2 で色逆順 (色が先、同じ色はレイヤ順)、6 (印刷の設定順) と分からない値はレイヤ順。
+   * ほかの図形は今までどおりレイヤごと (最初に出た順) にファイルの順。textLast なら文字は全部その後 (同じ並びのまま)
+   */
+  static jwwSequence(cache: LayerCache, jo: { first: number; solidOrder: number; textLast: boolean }): CadEntity[] {
+    const imgs: CadEntity[] = [], solids: CadEntity[] = [], rest: CadEntity[] = [], texts: CadEntity[] = [];
+    for (const ln in cache) for (const e of cache[ln]) {
+      if ((jo.first === 1) && e.properties().rasterIdx !== undefined) imgs.push(e);
+      else if ((jo.first === 1 || jo.first === 2) && (e instanceof CadSolid || e instanceof CadHatch)) solids.push(e);
+      else if (jo.textLast && e instanceof CadText) texts.push(e);
+      else rest.push(e);
+    }
+    const layerNo = (e: CadEntity) => { const m = /^([0-9A-F])-([0-9A-F])(?:\s|$)/.exec(String(e.properties().layerName || '')); return m ? parseInt(m[1], 16) * 16 + parseInt(m[2], 16) : 256; };
+    const o = jo.solidOrder, revLayer = o >= 3 && o <= 5, col = o >= 0 && o <= 5 ? o % 3 : 0;
+    const key = solids.map((e, i) => ({ e, i, l: layerNo(e), c: e.properties().penNumber || 0 }));
+    key.sort((a, b) => (col === 1 ? a.c - b.c : col === 2 ? b.c - a.c : 0) || (revLayer ? b.l - a.l : a.l - b.l) || a.i - b.i);
+    return imgs.concat(key.map(k => k.e), rest, texts);
+  }
+  // -------------------------------------------------------------------------------------------------
   // 【追加 0.576】SXF のラスタ。枠の折線は左下から用紙の上で時計回り (共通属性セット編 3-4) なので、
   // 画像の左上が第 2 点、右が第 3 点 - 第 2 点、下が第 1 点 - 第 2 点。回転・倍率は折線に入っている。
   _drawRasters(layerCache: LayerCache, rasters: Map<number, RasterImg>) {
@@ -1518,6 +1546,15 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   static entityColor(pr: EntityProperties, layerColor: CadColor | null | undefined, theme: string, jwwMode: string) {
     const jwwScreen = !!pr.jwwScreenColor && jwwMode === 'screen';
     if (jwwScreen && pr.penNumber === 10) return pr.jwwScreenColor!.toHex();
+    // 【変更 0.1231】既定の描き方 (印刷向けの色) でも、ソリッドの任意色は図面の RGB で塗る。0.1230 までは線と同じ印刷向けの黒で塗り、
+    //   薄い色の塗り (見本の平面図の壁の灰色など) が黒い塊になって線を隠していた (JwwExchange の表示の見本も RGB で塗る)。
+    //   真っ白は白抜き (背景で隠す) なので背景の色、真っ黒は線の黒と同じに背景に合わせる (黒い地では白)
+    if (pr.penNumber === 10 && pr.jwwScreenColor) {
+      const hex = pr.jwwScreenColor.toHex().toLowerCase();
+      if (hex === '#ffffff') return CadRenderer.themeBg(theme);
+      if (hex === '#000000') return CadRenderer.resolveDisplayColor(hex, theme);
+      return hex;
+    }
     return CadRenderer.resolveColor(jwwScreen ? pr.jwwScreenColor : pr.color, layerColor, theme);
   }
   // -------------------------------------------------------------------------------------------------

@@ -37,7 +37,7 @@ export const buf = (bytes: number[]) => Uint8Array.from(bytes).buffer as ArrayBu
 export function fullHeader(opt: {
   version?: number; paper?: number; layerNames?: Record<number, number[]>; groupNames?: Record<number, number[]>; states?: (g: number, l: number) => number;
   maxDraw?: number; pens?: number[]; extPens?: Record<number, number>; dpiFlag?: number; lineTypes?: Record<number, [number, number, number, number]>;
-  sxf?: Record<number, { name: string; mm: number[] }>;
+  sxf?: Record<number, { name: string; mm: number[] }>; drawFirst?: number; mojiBG?: number;
 } = {}) {
   const ver = opt.version ?? 700;
   const b: number[] = [...ascii('JwwData.'), ...dw(ver), 0, ...dw(opt.paper ?? 3), ...dw(0)];
@@ -49,13 +49,13 @@ export function fullHeader(opt: {
   zero(80); b.push(...dw(opt.maxDraw ?? 0)); zero(72);
   for (let i = 0; i < 256; i++) b.push(...cs(opt.layerNames?.[i] ?? []));
   for (let i = 0; i < 16; i++) b.push(...cs(opt.groupNames?.[i] ?? []));
-  zero(28 + 16 + 4 + 24 + 24 + 8 * 28 + 56 + 80 + 8 + 10 * 8);
+  zero(28 + 16 + 4 + 24 + 24 + 8 * 28 + 52); b.push(...dw(opt.mojiBG ?? 0)); zero(80 + 8 + 10 * 8);   // 【変更 0.1231】文字の描画状態の最後の値
   for (let n = 0; n < 10; n++) b.push(...dw(0), ...dw(opt.pens?.[n] ?? 0), ...d(0.5));
   const lt = (n: number) => { const v = opt.lineTypes?.[n] ?? [0, 1, 1, 1]; b.push(...dw(v[0]), ...dw(v[1]), ...dw(v[2]), ...dw(v[3])); };
   for (let n = 2; n <= 9; n++) lt(n);
   zero(5 * 20);
   for (let n = 16; n <= 19; n++) lt(n);
-  for (let i = 0; i < 10; i++) b.push(...dw(0));
+  for (let i = 0; i < 10; i++) b.push(...dw(i === 2 ? opt.drawFirst ?? 0 : 0));   // 【変更 0.1231】3 番目は BitMap・ソリッドを最初に描画
   b.push(...dw(opt.dpiFlag ?? 0));
   zero(20 + 40 + 32 + 8 + 257 * 8);
   for (let i = 0; i < 257; i++) b.push(0, ...dw(0), ...dw(opt.extPens?.[i] ?? 0), ...d(0.5));
