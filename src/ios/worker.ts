@@ -8,12 +8,13 @@
 //   ・受け取り {glue, api, wasm, plugins: {schema, mapping, kernel}, schema, buffer, ids, coord}。
 //     物ができるたびに {kind: 'elem', elem} (配列は手渡し)、終わると {kind: 'done', tried}、失敗は {kind: 'error', error}。
 // =================================================================================================
+import { ownedUrl } from '../common/dispose';
 import { bundled, bundledBlobUrl, importBundled } from '../common/bundled-code';
 import { runIos, IosJob } from './run';
 
 const load = async (text: string) => {
-  const url = bundledBlobUrl(bundled(text));
-  try { return await importBundled(url); } finally { URL.revokeObjectURL(url); }
+  using tmp = ownedUrl(bundledBlobUrl(bundled(text)));   // 【変更 0.1249】抜けるときに手放す
+  return await importBundled(tmp.url);
 };
 self.onmessage = (e: MessageEvent) => {
   void runIos(e.data as IosJob, load, (m, t) => (self as unknown as Worker).postMessage(m, t || []));

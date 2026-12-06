@@ -5,6 +5,7 @@
 //   ・中身の違う管理ファイルの項目の違い (common/delivery-diff の xmlDiff)
 // を一覧にする。CSV にも保存できる。相手のフォルダは読むだけで、ツリーには出さない (今の成果品はそのまま)。
 // ツールバーの「…」の「別の納品と比べる」から開く。比べる道筋は、両方の INDEX_C.XML などのある根から下 (無ければ共通の先頭のフォルダから下)。
+import { downloadBlob } from '../../common/dispose';
 import { COMPARE_CHUNK_BYTES, COMPARE_OFFICE_BYTES } from '../../common/limits';
 import { pairFiles, shortPath, xmlDiff } from '../../common/delivery-diff';
 import { isManagementXml } from '../../common/spec-check';   // 【変更 0.1012】0.1011 までは delivery-diff の中継から
@@ -254,12 +255,7 @@ export const DeliveryCompare = {
   },
   csv() {
     const blob = new Blob([DeliveryCompare.csvText()], { type: 'text/csv' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = '納品の比べ合わせ.csv';
-    document.body.appendChild(a);
-    a.click();
-    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+    downloadBlob(blob, '納品の比べ合わせ.csv');   // 【変更 0.1249】共通の downloadBlob に
   },
   reset() { DeliveryCompare.hide(); DeliveryCompare.rows = []; }
 };

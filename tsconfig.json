@@ -1,5 +1,5 @@
 {
-  "//": "ファイルごとのモジュールになった所の型検査 (npm run typecheck の中で使う)。0.293 から。0.353 から strict、0.373 から null の検査 (strictNullChecks) も入れた。0.1012 から使われていない宣言・import (noUnusedLocals) も見る。0.1241 から target・lib を es2024 に (対応するブラウザは Edge・Chrome 134 以降。vite.config.js の build.target と同じ)。",
+  "//": "ファイルごとのモジュールになった所の型検査 (npm run typecheck の中で使う)。0.293 から。0.353 から strict、0.373 から null の検査 (strictNullChecks) も入れた。0.1012 から使われていない宣言・import (noUnusedLocals) も見る。0.1241 から target・lib を es2024 に (対応するブラウザは Edge・Chrome 134 以降。vite.config.js の build.target と同じ)。0.1249 から lib に esnext.disposable (using・Symbol.dispose。Chrome 134 から)。",
   "compilerOptions": {
     "allowJs": true,
     "checkJs": true,
@@ -7,7 +7,7 @@
     "target": "es2024",
     "module": "esnext",
     "moduleResolution": "bundler",
-    "lib": ["es2024", "dom", "dom.iterable", "webworker.importscripts"],
+    "lib": ["es2024", "esnext.disposable", "dom", "dom.iterable", "webworker.importscripts"],
     "types": ["vite/client"],
     "strict": true,
     "noUnusedLocals": true,

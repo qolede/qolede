@@ -22,6 +22,7 @@
 //     アルファは、ブラウザは透明のまま (背景の色が透ける)、自前の JPEG 2000 は白地に重ねる。
 // 単体試験 (tests/unit/native-img.test.ts) は Node の上で動かすので、DOM は関数の中でだけ使う。
 // =================================================================================================
+import { blobUrl } from '../../../common/dispose';
 import { NATIVE_IMG_PIXELS, NATIVE_IMG_PROBE_MS, NATIVE_SNIFF_BYTES, TIFF_PANE_COLOR_MIN_PIXELS, TIFF_PANE_STRIPS, TIFF_PIXELS } from '../../../common/limits';
 import { ignored } from '../../../common/ignore';
 import { NATIVE_IMG_SAMPLES, nativeImgSampleRgb } from './native-img-samples';
@@ -123,10 +124,10 @@ export async function probeWith(fmt: NativeFmt, loader: ProbeLoader, ms = NATIVE
 }
 /** ブラウザの <img> で読ませる (本番の loader) */
 export async function domProbeLoader(blob: Blob): Promise<ProbeLoad> {
-  const url = URL.createObjectURL(blob);
+  using tmp = blobUrl(blob);   // 【変更 0.1249】抜けるときに手放す (0.1248 までは finally で revokeObjectURL)
   const img = new Image();
   try {
-    img.src = url;
+    img.src = tmp.url;
     await img.decode();
     const width = img.naturalWidth, height = img.naturalHeight;
     let pixels: Uint8ClampedArray | null = null;
@@ -143,7 +144,6 @@ export async function domProbeLoader(blob: Blob): Promise<ProbeLoad> {
     return { width, height, pixels };
   } finally {
     img.removeAttribute('src');
-    URL.revokeObjectURL(url);
   }
 }
 

@@ -1,6 +1,7 @@
 // 【追加 0.861】読み取り結果の一覧 (改良案 U16)。下の状態表示の「読み取り結果 n」から開く。信憑性確認の一覧 (delivery/auth-list) と同じ型の重ね窓。
 // 1 行 1 ファイルで「ファイル・何があったか・開く」を並べ、「問題だけ」(読み飛ばし・読めなかったファイル) に絞れる。
 // 中身は base/read-log の ReadLog。読み取りのときに分かったことだけで、一覧のために改めて読むことはしない。
+import { downloadBlob } from '../../common/dispose';
 import { READLOG_OPEN_REFRESH_MS, READLOG_REFRESH_MS } from '../../common/limits';   // 【追加 0.904】
 import { initModal, modalHide, modalShow, pageEl, trapTab } from '../base/prelude';
 import { AppState } from '../base/app-state';
@@ -313,12 +314,7 @@ export const ReadLogView = {
   },
   csv() {
     const blob = new Blob([ReadLogView.csvText()], { type: 'text/csv' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = ReadLogView.specOnly ? '要領の下見.csv' : ReadLogView.formatOnly ? '形式の照合.csv' : '読み取り結果.csv';
-    document.body.appendChild(a);
-    a.click();
-    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+    downloadBlob(blob, ReadLogView.specOnly ? '要領の下見.csv' : ReadLogView.formatOnly ? '形式の照合.csv' : '読み取り結果.csv');   // 【変更 0.1249】共通の downloadBlob に
   },
   // 【追加 0.979】指摘の種類ごとの件数の札。誤りを先に、同じなら多い順。押すとその種類だけに絞り、もう一度押すと戻す
   renderGroups(groups: Map<string, { n: number; error: boolean }>) {

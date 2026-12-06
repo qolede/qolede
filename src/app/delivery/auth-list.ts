@@ -1,5 +1,6 @@
 // 【追加 0.450】信憑性確認・改ざん検知の一覧 (AuthList)。成果品の写真をまとめて調べて表にする。
 // 0.449 までは 14-pdf-meta-auth.ts にあった (中身は変えずに、機能ごとのファイルに分けた)。
+import { downloadBlob } from '../../common/dispose';
 import { AUTH_LIST_REFRESH_MS } from '../../common/limits';   // 【追加 0.904】
 import { initModal, modalHide, modalShow, pageEl } from '../base/prelude';
 import { AppState } from '../base/app-state';
@@ -312,12 +313,7 @@ export const AuthList = {
         [r.vendor, r.svgSoftware].filter(Boolean).join(' ') || r.software || '', r.note || ''].map(q).join(','));
     });
     const blob = new Blob(['\uFEFF' + lines.join('\r\n') + '\r\n'], { type: 'text/csv' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = '信憑性確認・改ざん検知結果.csv';
-    document.body.appendChild(a);
-    a.click();
-    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+    downloadBlob(blob, '信憑性確認・改ざん検知結果.csv');   // 【変更 0.1249】共通の downloadBlob に
   },
   init() {
     const b = document.getElementById('tb-auth');

@@ -9,6 +9,7 @@
 //   ・【追加 0.1075】土量: 升ごとに今の点群の平均と相手 (面・点群) の高さの差から、盛土・切土の体積と面積
 // 画面の点群 (PointView) とは CompareHost でつなぐ。計算は少しずつ行い、画面を止めない。
 // =================================================================================================
+import { downloadBlob } from '../../../common/dispose';
 import { AppState } from '../../base/app-state';
 import { PointRead } from './point-read';
 import type { PointSet } from './point-read';
@@ -406,12 +407,7 @@ export class ComparePanel {
   private saveCsv() {
     if (!this.stats) return;
     const blob = new Blob(['\ufeff' + diffStatsCsv(this.stats, this.host.unit, this.title, this.vol)], { type: 'text/csv' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = (this.ref ? '点群' : '設計面') + 'との差の集計.csv';
-    document.body.appendChild(a);
-    a.click();
-    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+    downloadBlob(blob, (this.ref ? '点群' : '設計面') + 'との差の集計.csv');   // 【変更 0.1249】共通の downloadBlob に
   }
   dispose() {
     this.gen++;

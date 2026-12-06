@@ -8,6 +8,7 @@
 //   ・色: 色 (RGB)・高さ・強度・分類。点の大きさ、背景の明暗、X と Y の入れ替え (測量の X=北・Y=東)。
 //   ・図は textContent と属性で作る (中身を HTML として読まない)。
 // =================================================================================================
+import { downloadBlob } from '../../../common/dispose';
 import { FormatError, errorKind, failReason, failText } from '../../../common/errors';   // 【追加 0.846】
 import { WheelZoomDir } from '../../base/view-prefs';   // 【追加 0.859】
 import { fileOf } from '../../base/file-rec';
@@ -1170,12 +1171,7 @@ export const PointView = {
     const P = PointView, ps = P.ps;
     if (!ps || !P.results.length) return;
     const blob = new Blob(['\ufeff' + measureCsv(P.results, ps.org, P.unit)], { type: 'text/csv' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = '点群の測定.csv';
-    document.body.appendChild(a);
-    a.click();
-    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+    downloadBlob(blob, '点群の測定.csv');   // 【変更 0.1249】共通の downloadBlob に
   },
   showMeasure() {
     const P = PointView, el = P.measInfo;
@@ -1505,12 +1501,7 @@ export const PointView = {
     P.gridBox = box;
   },
   download(blob: Blob, name: string) {
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = name;
-    document.body.appendChild(a);
-    a.click();
-    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+    downloadBlob(blob, name);   // 【変更 0.1249】共通の downloadBlob に
   },
   // ---- 【追加 0.1073】断面図 ----
   startProfile() {
@@ -1592,12 +1583,7 @@ export const PointView = {
     const P = PointView, ps = P.ps, pr = P.prof;
     if (!ps || !pr || !pr.band) return;
     const blob = new Blob(['\ufeff' + bandCsv(pr.band, ps.pos, ps.org, P.unit)], { type: 'text/csv' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = '断面図の点.csv';
-    document.body.appendChild(a);
-    a.click();
-    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+    downloadBlob(blob, '断面図の点.csv');   // 【変更 0.1249】共通の downloadBlob に
   },
   closeProfile() {
     const P = PointView;

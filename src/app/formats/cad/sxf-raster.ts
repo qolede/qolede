@@ -9,6 +9,7 @@
 //   ・【追加 0.1031】JWW の画像 (^@BM) も同じ経路で描く。図面に同梱したもの (%temp%) は図面の中の中身を展開して使い、
 //     ほかは SXF と同じに図面と同じフォルダから探す。BMP・PNG・GIF もブラウザーの復号で読む。
 // =================================================================================================
+import { ownedUrl } from '../../../common/dispose';
 import { SXF_RASTER_FILE_BYTES, SXF_RASTER_HOLD_PX, SXF_RASTER_TOTAL_BYTES } from '../../../common/limits';
 import type { CadDocument, SxfRaster } from '../../../cad-engine/index';
 import { AppState } from '../../base/app-state';
@@ -78,7 +79,8 @@ export const SxfRasterView = {
     }
     if (kind !== 'tiff') throw new Error('対応する画像の形式 (TIFF・JPEG・BMP・PNG・GIF) ではありません');
     const r = await decodeTiffPage(file, 0, { holdPx: px, stale });
-    try {
+    using _url = ownedUrl(r.url);   // 【変更 0.1249】抜けるときに手放す (0.1248 までは finally)
+    {
       const im = new Image();
       im.src = r.url;
       await im.decode();
@@ -92,7 +94,7 @@ export const SxfRasterView = {
         g.putImageData(id, 0, 0);
       }
       return { cv, mono };
-    } finally { URL.revokeObjectURL(r.url); }
+    }
   },
   /**
    * 【追加 0.1031】JWW に同梱した画像の中身。Jw_cad は名前に .gz を付けて圧縮して入れる (jwdatafmt.txt は「zlib のアルゴリズム」)。

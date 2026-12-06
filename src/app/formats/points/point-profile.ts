@@ -7,6 +7,7 @@
 //   ・画像 (PNG) と、帯の点の CSV (A からの距離・高さ・座標) を保存する
 // 点の位置は PointSet と同じ「原点からの差」。画面の部品 (shell など) は読まない。
 // =================================================================================================
+import { downloadBlob } from '../../../common/dispose';
 import { niceTick, percentileRange } from './point-style';
 import { fmtLen } from './point-measure';
 
@@ -308,12 +309,7 @@ export class ProfileView {
     this.draw();
     this.cv.toBlob(blob => {
       if (!blob) return;
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = '断面図.png';
-      document.body.appendChild(a);
-      a.click();
-      setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+      downloadBlob(blob, '断面図.png');   // 【変更 0.1249】共通の downloadBlob に
     }, 'image/png');
   }
   dispose() {

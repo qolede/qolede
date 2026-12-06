@@ -41,7 +41,7 @@ for (const u of units) {
   lineMap[name] = map;
 }
 fs.writeFileSync(path.join(outDir, 'tsconfig.json'), JSON.stringify({
-  compilerOptions: { allowJs: true, checkJs: true, noEmit: true, target: 'es2024', lib: ['es2024', 'dom', 'dom.iterable', 'webworker.importscripts'], strict: false, skipLibCheck: true },
+  compilerOptions: { allowJs: true, checkJs: true, noEmit: true, target: 'es2024', lib: ['es2024', 'esnext.disposable', 'dom', 'dom.iterable', 'webworker.importscripts'], strict: false, skipLibCheck: true },
   include: ['*.js', '../../types/globals.d.ts'],   // 【変更 0.363】app-version.d.ts は入れない (landing.js の const と重なる)
 }, null, 2));
 

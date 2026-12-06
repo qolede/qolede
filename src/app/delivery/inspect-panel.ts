@@ -4,6 +4,7 @@
 //   ・「一覧…」で印を付けたファイルの一覧を出す。指摘ありだけに絞る・CSV で保存・CSV を読む (続きから検査)・印刷。行を押すとそのファイルを開く。
 //   ・ツリーの行の末尾に「済」「指摘」「✎」(ひとことだけ) を出し、フォルダ・分類には下の「指摘 n」を出す (delivery/inspect-store)。
 // 印はブラウザーの中に成果品ごとに残す (作者の決定 2026-12-05)。置き場が使えないとき (プライベートモードの容量など) は知らせる。
+import { downloadBlob } from '../../common/dispose';
 import { inspectCsv, INSPECT_LABEL, mergeMarks, parseInspectCsv } from '../../common/inspect-marks';
 import type { InspectMark, InspectState } from '../../common/inspect-marks';
 import { initModal, modalHide, modalShow, pageEl, showToast } from '../base/prelude';
@@ -161,13 +162,8 @@ export const InspectPanel = {
   saveCsv() {
     const list = InspectPanel.rows(true).map(r => r.m);   // 「指摘ありだけ」で絞っていても全部 (読み戻しで続きから検査するため)
     const blob = new Blob([inspectCsv(list, p => InspectPanel.titleOf(p))], { type: 'text/csv' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
     const pi = (AppState as any).projectInfo || {};
-    a.download = '検査の印_' + String(pi.folder || '成果品').replace(/[\\/:*?"<>|]/g, '_') + '.csv';
-    document.body.appendChild(a);
-    a.click();
-    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+    downloadBlob(blob, '検査の印_' + String(pi.folder || '成果品').replace(/[\\/:*?"<>|]/g, '_') + '.csv');   // 【変更 0.1249】共通の downloadBlob に
   },
   async loadCsv(file: File) {
     let text = '';
