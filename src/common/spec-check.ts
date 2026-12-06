@@ -17,6 +17,7 @@
 // =================================================================================================
 
 import { LG_CODES_AS_OF, lgName } from './lg-codes';   // 【追加 0.1066】
+import { CAD_EXTS, CAD_FOLDER, CAD_RASTER_EXTS, cadNameIssues } from './cad-name';   // 【追加 0.1189】
 
 export type SpecLevel = 'error' | 'warn' | 'info';
 // 【変更 0.989】fix: 直し方の一文 (指摘の種類ごとの定型文。fixFor で付ける。無いものもある)
@@ -313,9 +314,17 @@ export function specCheck(inp: SpecInput): SpecResult {
     const inIcon = segs.slice(0, -1).some(s => /^ICON$/i.test(s)) || inBimcim(segs.slice(0, -1));
     // 【追加 0.964】オンライン電子納品の ZIP の、PRODUCT の外のチェック結果 (chkres.pdf) は成果品の一部として見ない (0.963 のレビュー D-4)
     if (segs.length === 1 && fileUp === 'CHKRES.PDF') continue;
-    if (file !== fileUp || !/^[A-Z0-9_\-]+(\.[A-Z0-9]+)?$/.test(fileUp)) addFile(p, 'warn', 'chars', 'ファイル名に、半角英大文字・数字・_ 以外の文字があります');
+    // 【変更 0.1189】図面 (P21・P2Z・SFC・SFZ・SAF と、図面のフォルダの TIF・JPG) の名前は、要領の 8 字の決まりでなく CAD 製図基準の形
+    // (common/cad-name) で見る。0.1188 までは基準どおりの 001C0PL1-全体平面図.P21 に「半角以外の文字」「8 文字を超えています」が出た
+    const isCad = CAD_EXTS.has(ext) || (CAD_RASTER_EXTS.has(ext) && segs.slice(0, -1).some(s => CAD_FOLDER.test(s)));
+    if (isCad) {
+      if (file !== fileUp && /[a-z]/.test(file.slice(0, 8) + file.slice(file.lastIndexOf('.')))) addFile(p, 'warn', 'chars', 'ファイル名に、半角英大文字・数字・_ 以外の文字があります');
+      for (const m of cadNameIssues(file, machineDependentChar)) addFile(p, 'warn', 'cad', m);
+    } else {
+      if (file !== fileUp || !/^[A-Z0-9_\-]+(\.[A-Z0-9]+)?$/.test(fileUp)) addFile(p, 'warn', 'chars', 'ファイル名に、半角英大文字・数字・_ 以外の文字があります');
+      if (!inIcon && base.length > 8 && !/^INDEX_[A-Z]$/.test(base)) addFile(p, 'warn', 'len', 'ファイル名が 8 文字を超えています (' + base.length + ' 文字)');
+    }
     if (RESERVED.test(base)) addFile(p, 'error', 'reserved', 'ファイル名 ' + file + ' は Windows の予約語です');
-    if (!inIcon && base.length > 8 && !/^INDEX_[A-Z]$/.test(base)) addFile(p, 'warn', 'len', 'ファイル名が 8 文字を超えています (' + base.length + ' 文字)');
     if (!inIcon && !inOrg && ext.length > 3) addFile(p, 'warn', 'ext', '拡張子が 3 文字を超えています (' + ext + ')');
     // 管理ファイルに書かれていないファイル
     if ((isManagementXml(p) && !dataXml.has(up(p))) || ext === 'DTD' || ext === 'XSL' || inIcon) continue;
@@ -564,6 +573,8 @@ const FIXES: [RegExp, string][] = [
 ];
 // 【追加 0.1044】PDF の下見の直し方 (#21)。写真の分 (#6) は 0.1062 から common/photo-check が指摘に直し方を付ける
 FIXES.push(
+  // 【追加 0.1189】
+  [/^図面のファイル名/, 'CAD 製図基準 (1-5-2〜1-5-4) の形に直してください。例 001D0PL1-○○区間平面図.P21 (図面番号 3 字・ライフサイクル S/D/C/M・整理番号・図面種類 2 字・改訂履歴、続けて「-」と図面名。全体 64 字以下)'],
   [/^PDF のフォントが埋め込まれていません/, 'PDF を作るときにフォントを埋め込む設定にしてください']
 );
 export function fixFor(msg: string): string {
