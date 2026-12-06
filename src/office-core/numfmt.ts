@@ -387,8 +387,9 @@ export const NumFmt = (() => {
         if (t.t === 'lit') out += t.s; else if (t.t === 'pct') out += '%';
       }
     }
-    const isZero = !/[1-9]/.test(out);
-    return (neg && !isZero ? '-' : '') + out;
+    // 【変更 0.1262】四捨五入して 0 になる負の数も符号を付ける (Excel と同じ。-0.001 を 0.00 で「-0.00」)。0.1261 までは
+    // 数字がすべて 0 なら符号を落としていた (0.966 のレビューの N-1、作者の決定で Excel に合わせた)
+    return (neg ? '-' : '') + out;
   }
   // 【追加 0.968】有効数字 15 桁の十進の文字にし、小数点の下を dd 桁にする (15 桁より後ろは 0。toFixed と違い 2 進の端数を出さない)
   function fixed15(n: number, dd: number) {
