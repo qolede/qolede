@@ -67,13 +67,7 @@ export class Dwg2000Parser extends BaseDwgParser {
   createObjReader(offset: number) {
     if (!Number.isInteger(offset) || offset < 0) throw new FormatError("createObjReader: 無効なoffset(" + offset + ")");
     const d = this.data;
-    let size = 0, shift = 0, word, pos = offset;
-    do {
-      word = d[pos] | (d[pos + 1] << 8);
-      pos += 2;
-      size |= (word & 0x7FFF) << shift;
-      shift += 15;
-    } while ((word & 0x8000) && shift < 45);
+    const [size, pos] = DwgHelpers.objectSize(d, offset);   // 【変更 0.1145】R2004 以降と同じ読み方 (3 語まで)
     const r = new DwgBitReader(d, pos * 8, (pos + size) * 8);
     if (this.textDecoder) r.setDecoder(this.textDecoder);
     r.preR2000 = this.ver <= 14;

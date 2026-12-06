@@ -146,20 +146,15 @@ export class Dwg2010Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg201
     if (!Number.isInteger(byteOffset) || byteOffset < 0) {
       throw new FormatError("createObjCtx: 無効なbyteOffset(" + byteOffset + ")");
     }
-    const buf = new DataView(this.objectsData.buffer, this.objectsData.byteOffset, this.objectsData.byteLength);
-    let size = 0,
-      shift = 0,
-      word, pos = byteOffset;
-    do {
-      word = buf.getUint16(pos, true);
-      pos += 2;
-      size |= (word & 0x7FFF) << shift;
-      shift += 15;
-    } while (word & 0x8000);
+    // 【修正 0.1145】大きさ (MS) は 3 語まで (DwgHelpers.objectSize)。0.1144 までは 0x8000 の立った語が続く限り読み進み、全部のハンドルで
+    // 区画の終わりまで数え直した (LibreDWG 0.15 の GHSA-w5cw・qr3r と同じ「2 乗に重くなる」型)
+    let [size, pos] = DwgHelpers.objectSize(this.objectsData, byteOffset);
     let handleStreamBits = 0,
       hShift = 0,
       b;
     do {
+      // 【修正 0.1145】ハンドルの流れのビット数 (MC) は 5 バイト (35 ビット) まで。0.1144 までは 0x80 が続く限り読み進んだ (大きさの MS と同じ)
+      if (hShift >= 35) throw new FormatError('DWG のオブジェクトのハンドルの流れの大きさの記録が正しくありません');
       b = this.objectsData[pos++];
       handleStreamBits |= (b & 0x7F) << hShift;
       hShift += 7;
