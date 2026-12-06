@@ -81,13 +81,8 @@ describe('区画の表 (R2004 形式)', () => {
 });
 
 describe('ビットの読み方', () => {
-  test('色見本の色 (0x4000) でも 0x8000 の RGB を読み、後ろがずれない (仕様書 2.11)', () => {
-    const r = new W().bs(0x4000 | 0x8000 | 5).bl(0xC2ABCDEF | 0).bd(4.25).reader();
-    expect(r.readENC()).toBe(5);
-    expect(r.lastHasBook).toBe(true);
-    expect(r.lastRgb).toBe(0xABCDEF);
-    expect(r.readBD()).toBe(4.25);
-  });
+  // 【変更 0.1223】0.970 は 0x4000 でも RGB を読んだが、LibreDWG・ACadSharp・libdxfrw はどれも読まない (dwg-bits.ts の readENC)。
+  // 試験は libdxfrw-1221.test.ts と dwg-0580.test.ts に移した
   test('BLL の長さは 3 ビットの数 (1 は 001。3B なら 0 と読んでずれた)', () => {
     const r = new W().n(1, 3).rc(0x2A).bd(7.5).reader();
     expect(r.readBLL()).toBe(0x2A);

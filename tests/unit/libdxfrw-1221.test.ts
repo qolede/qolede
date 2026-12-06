@@ -2,7 +2,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { CadHatch, CadMtext, CadPolyline, CadText, CadWipeout, DwgReader, DxfReader } from '../../src/cad-engine/index';
+import { CadCircle, CadHatch, CadLine, CadMtext, CadPolyline, CadText, CadWipeout, DwgReader, DxfReader } from '../../src/cad-engine/index';
+import { DwgBitReader, DwgDecompressor } from '../../src/cad-engine/dwg-bits';
 
 const ascii = (s: string) => new TextEncoder().encode(s).buffer as ArrayBuffer;
 const sec = (name: string, body: string[]) => ['0', 'SECTION', '2', name, ...body, '0', 'ENDSEC'];
@@ -51,6 +52,8 @@ describe('0.1221 DXF の複数行の属性 (R2018)', () => {
   });
 });
 
+// ACadSharp (MIT) の見本の置き場 (リポジトリに入れない。QD_ACADSHARP_SAMPLES、既定は 1 つ上の samples\\acadsharp)
+const DIR = process.env.QD_ACADSHARP_SAMPLES || path.resolve(__dirname, '../../../samples/acadsharp');
 // MTEXT の背景の印 (90) を変えて読む
 const mtextBg = (flags: number, extra: string[] = []) => ['0', 'MTEXT', '8', '0', '10', '10', '20', '20', '40', '2', '41', '20', '71', '1', '1', 'AB',
   '90', String(flags), '63', '1', '45', '1.5', ...extra];
@@ -80,7 +83,6 @@ describe('0.1222 MTEXT の背景 (DXF の直しと DWG)', () => {
     expect(e.length).toBe(1);
   });
   // ACadSharp (MIT) の見本 (リポジトリに入れない。QD_ACADSHARP_SAMPLES、既定は 1 つ上の samples\acadsharp)。DXF と DWG で背景の数と色が同じ
-  const DIR = process.env.QD_ACADSHARP_SAMPLES || path.resolve(__dirname, '../../../samples/acadsharp');
   const hatchesIn = (doc: any) => {
     const out: CadHatch[] = [];
     for (const b of Object.values(doc.blocks()) as any[]) for (const e of b.entitiesArr) if (e instanceof CadHatch && e.pattern === 'SOLID') out.push(e);
@@ -95,6 +97,74 @@ describe('0.1222 MTEXT の背景 (DXF の直しと DWG)', () => {
       const a = hatchesIn(dw), b = hatchesIn(dx);
       expect(a.length).toBeGreaterThanOrEqual(2);
       expect(a).toEqual(b);
+    });
+  }
+});
+
+// ビット列を組み立てる (dwg-0580.test.ts と同じ)
+class W {
+  bits: number[] = [];
+  n(v: number, c: number) { for (let i = c - 1; i >= 0; i--) this.bits.push((v >> i) & 1); return this; }
+  rc(v: number) { return this.n(v & 255, 8); }
+  bs(v: number) { this.n(0, 2); this.rc(v & 255); return this.rc((v >> 8) & 255); }
+  bl(v: number) { this.n(0, 2); for (let i = 0; i < 4; i++) this.rc((v >>> (8 * i)) & 255); return this; }
+  bd(v: number) { this.n(0, 2); const u = new Uint8Array(new Float64Array([v]).buffer); for (const x of u) this.rc(x); return this; }
+  text(s: string) { this.bs(s.length); for (const c of s) this.rc(c.charCodeAt(0)); return this; }
+  reader() {
+    const u = new Uint8Array(Math.ceil(this.bits.length / 8) + 8);
+    this.bits.forEach((b, i) => { if (b) u[i >> 3] |= 0x80 >> (i & 7); });
+    return new DwgBitReader(u, 0, u.length * 8);
+  }
+}
+const rdFile = (f: string) => { const b = fs.readFileSync(f); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); };
+
+describe('0.1223 LibreCAD が書いた DWG・色見本の色', () => {
+  test('ENC の 0x4000 (色見本) は 0x8000 が立っていても RGB の BL を読まない (LibreDWG・ACadSharp・libdxfrw と同じ)', () => {
+    const r = new W().bs(0x4000 | 0x8000 | 0x2000 | 5).bl(0x03000080).bd(4.25).reader();
+    expect(r.readENC()).toBe(5);
+    expect(r.lastHasBook).toBe(true);
+    expect(r.lastRgb).toBe(null);
+    expect(r.readBD()).toBe(4.25);
+  });
+  test('ENC の 0x4100・0x4200 は色の名前・色見本の名前 (TV) が透過の後に続く', () => {
+    const r = new W().bs(0x4000 | 0x8000 | 0x0300 | 0x2000).bl(0x03000080).text('RED').text('BOOK').bd(1.5).reader();
+    r.readENC();
+    expect(r.readBD()).toBe(1.5);
+  });
+  test('0x8000 だけなら今までどおり RGB を読む', () => {
+    const r = new W().bs(0x8000 | 7).bl(0xC2123456 | 0).bd(2.5).reader();
+    expect(r.readENC()).toBe(7);
+    expect(r.lastRgb).toBe(0x123456);
+    expect(r.readBD()).toBe(2.5);
+  });
+  test('圧縮データが命令の区切りで終われば、終わりの印 (0x11) が無くても展開する', () => {
+    expect([...DwgDecompressor.decompress(new Uint8Array([0x01, 10, 20, 30, 40]), 4)]).toEqual([10, 20, 30, 40]);
+    expect([...DwgDecompressor.decompress(new Uint8Array([0x01, 10, 20, 30, 40, 0x11, 0, 0]), 4)]).toEqual([10, 20, 30, 40]);
+  });
+  test('命令の途中で終わる圧縮データは今までどおり誤り', () => {
+    expect(() => DwgDecompressor.decompress(new Uint8Array([0x01, 10, 20, 30, 40, 0x10]), 8)).toThrow();
+  });
+  // LibreCAD の試験の見本 (GPL-2.0 以降、リポジトリに入れない。QD_LIBRECAD_SAMPLES、既定は 1 つ上の samples\librecad)
+  const LC = process.env.QD_LIBRECAD_SAMPLES || path.resolve(__dirname, '../../../samples/librecad');
+  for (const f of ['ordinary_enc_AC1015.dwg', 'ordinary_enc_AC1018.dwg', 'ordinary_enc_AC1021.dwg', 'ordinary_enc_AC1027.dwg', 'ordinary_enc_ac1027_ansi932.dwg']) {
+    const fp = path.join(LC, f);
+    test.skipIf(!fs.existsSync(fp))(`${f} の線 3 本が出る (0.1222 までは 0 本か開けなかった)`, async () => {
+      const doc = await DwgReader.parse(rdFile(fp), f);
+      const ls = doc.entities().filter(e => e instanceof CadLine) as CadLine[];
+      expect(ls.map(l => [l.startPt.x, l.startPt.y, l.endPt.x, l.endPt.y])).toEqual([[1, 2, 3, 4], [5, 6, 7, 8], [9, 10, 11, 12]]);
+    });
+  }
+  // ACadSharp (MIT) の見本: R2004・R2007 では色見本の色の円が落ちて、ほかの版より円が 1 つ少なかった
+  for (const v of ['AC1018', 'AC1021', 'AC1024']) {
+    const fp = path.join(DIR, `sample_${v}.dwg`);
+    test.skipIf(!fs.existsSync(fp))(`sample_${v}.dwg の円がほかの版と同じ 8 つ`, async () => {
+      const doc = await DwgReader.parse(rdFile(fp), path.basename(fp));
+      // 0.1212 から点の表示 ($PDMODE) の小さな円 (半径 0.05) も出るので、それを除いて数える
+      const cs = doc.entities().filter(e => e instanceof CadCircle && (e as CadCircle).r > 0.1) as CadCircle[];
+      expect(cs.length).toBe(8);
+      // 色見本の色 (RAL CLASSIC$RAL 1006、DXF の 420 = 14848000) は DBCOLOR の RGB で描く
+      const book = cs.find(c => Math.abs(c.centerPt.x - 30.20357222512345) < 1e-9)!;
+      expect(book.properties().color.toHex()).toBe('#e29000');
     });
   }
 });
