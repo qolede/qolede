@@ -14,6 +14,7 @@ import { DwgBitReader } from './dwg-bits';
 import { mpolygonParts, readDwgHatch, readDwgMPolygon } from './dwg-hatch';
 import type { MPolygonTail } from './dwg-hatch';
 import { DwgHelpers } from './dwg-helpers';
+import type { DwgHeaderVars } from './dwg-helpers';   // 【追加 0.1212】
 import { SplineEvaluator } from './transform';   // 【追加 0.968】通過点だけのスプライン (C-1)
 import { readDwgDimStyleSizes, readDwgEmbeddedMtext, readDwgMLeader } from './dwg-annot';   // 【追加 0.973】
 import type { DwgMLeader } from './dwg-annot';
@@ -89,7 +90,7 @@ export class BaseDwgParser {
   declare layoutHandles: bigint[];   // 【追加 0.580】
   declare blockCtrl: bigint;
   acdsSolids: Map<bigint, Uint8Array> | null = null;   // 【追加 0.1090】R2013 以降の立体の形 (ハンドル → SAB)
-  declare headerVars?: { ltScale: number; textSize: number; lunits: number } | null;   // 【追加 0.970】ヘッダーの変数 (線種の尺度まで)
+  declare headerVars?: DwgHeaderVars | null;   // 【追加 0.970】ヘッダーの変数 (【変更 0.1212】点の形・属性の表示・寸法・単位まで)
   declare maintRelease: number;      // 【追加 0.580】ファイルの先頭の保守版の番号 (AcDb:Classes の並びに影響する)
   declare textDecoder: TextDecoder | null;   // 【追加 0.580】文字コードの解読器 (オブジェクトごとに作らない)
   // -------------------------------------------------------------------------------------------------
@@ -852,6 +853,8 @@ export class BaseDwgParser {
         const ds = this._dimStyleSizes(DwgHelpers.resolveHandle(hr.readHandle(), selfH));
         if (ds && !(height > 0)) { const sc = ds.scale > 0 ? ds.scale : 1; height = ds.txt * sc; gap = ds.gap * sc; }
       } catch (e) { ParseWarn.skip("BaseDwgParser.tolerance", e); }
+      const hv = this.headerVars;   // 【追加 0.1212】寸法スタイルが読めなければヘッダーの $DIMTXT・$DIMGAP × $DIMSCALE
+      if (!(height > 0) && hv && hv.dimTxt && hv.dimTxt > 0) { const sc = hv.dimScale && hv.dimScale > 0 ? hv.dimScale : 1; height = hv.dimTxt * sc; if (!(gap >= 0) && hv.dimGap !== undefined && hv.dimGap >= 0) gap = hv.dimGap * sc; }
       if (!(height > 0)) height = 2.5;
       if (!(gap >= 0)) gap = height / 4;
       const props = (finish(new CadPolyline([], false, null as any)) as CadEntity).properties();
@@ -884,8 +887,10 @@ export class BaseDwgParser {
         hr.readHandle();   // 注記
         ds = this._dimStyleSizes(DwgHelpers.resolveHandle(hr.readHandle(), selfH));
       } catch (e) { ParseWarn.skip("BaseDwgParser.leader", e); }
-      const scale = ds && ds.scale > 0 ? ds.scale : 1;
-      const asz = L.asz > 0 ? L.asz : ds && ds.asz > 0 ? ds.asz : 2.5;
+      // 寸法スタイルが読めなければ、ヘッダーの $DIMASZ・$DIMSCALE (【追加 0.1212】。それも無ければ 2.5・1)
+      const hv = this.headerVars;
+      const scale = ds && ds.scale > 0 ? ds.scale : hv && hv.dimScale && hv.dimScale > 0 ? hv.dimScale : 1;
+      const asz = L.asz > 0 ? L.asz : ds && ds.asz > 0 ? ds.asz : hv && hv.dimAsz && hv.dimAsz > 0 ? hv.dimAsz : 2.5;
       let k = 1;
       while (k < L.pts.length - 1 && L.pts[k].x === L.pts[0].x && L.pts[k].y === L.pts[0].y) k++;
       const arrow = annotArrow(L.pts[0], L.pts[k], asz * scale, ds ? ds.ldrBlk : null, props);
@@ -1396,7 +1401,9 @@ export class BaseDwgParser {
         const tag = T();   // タグ
         r.readBS();
         const af = r.readUnsignedByte();
-        if (af & 1) return null;
+        // 【変更 0.1212】図面の $ATTMODE (0 = 属性を出さない、1 = ふつう、2 = 隠す属性も出す) にも従う (DXF は 0.971 から)
+        const am = this.headerVars && this.headerVars.attMode;
+        if (am === 0 || (am !== 2 && (af & 1))) return null;
         // 【追加 0.973】属性の定義 (ATTDEF)。配置の空間 (モデル・レイアウト) ではタグを出す。ブロックの中では、挿入で属性 (ATTRIB) に
         // 置き換わるので出さない。ただし定数の属性 (フラグ 2) は ATTRIB を作らず定義の既定値がそのまま出る (DXF の 0.971 と同じ)
         if (type === 3) {

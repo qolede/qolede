@@ -38,7 +38,7 @@ export class Dwg2000Parser extends BaseDwgParser {
     this.applyXclips(entities, blocks);   // 【追加 0.1185】ブロックの切り抜き
     return this.attachGeoData(DwgHelpers.finishDocument(entities, blocks,
       this.parseLayoutInfos(this.psBlockKeyByHandle),
-      this.psBlockHandles, this.objectMap, this.parseLayers(), DwgHelpers.applyLtScale(this.parseLineTypes(), this.headerVars?.ltScale)), drawOrder);   // 【変更 0.970】全体の線種の尺度
+      this.psBlockHandles, this.objectMap, this.parseLayers(), DwgHelpers.applyLtScale(this.parseLineTypes(), this.headerVars?.ltScale), this.headerVars), drawOrder);   // 【変更 0.1212】ヘッダーの変数も渡す   // 【変更 0.970】全体の線種の尺度
   }
   // -------------------------------------------------------------------------------------------------
   readFileHeader() {

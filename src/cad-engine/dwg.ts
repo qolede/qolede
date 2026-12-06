@@ -6,6 +6,8 @@ import { Dwg2004Parser } from './dwg-2004';
 import { Dwg2007Parser } from './dwg-2007';
 import { Dwg2010Parser } from './dwg-2010';
 import { DWG_OLD_GEN, DwgR12Reader } from './dwg-r12';
+import { DxfReader } from './dxf';   // 【追加 0.1212】点の表示の形 (DXF と共通)
+import { CadHeader, ParseWarn } from './model';
 // =================================================================================================
 // ====== DWG Parser (Entry Point) ======
 /**
@@ -48,7 +50,12 @@ export class DwgReader { //mathacad/reader/dwg/DwgReader.java
     }
     let doc;
     try { doc = run(); } catch (e) { throw DwgReader.asFormatError(e); }
-    if (doc) return doc;
+    if (doc) {
+      // 【追加 0.1212】点の表示の形と大きさ ($PDMODE・$PDSIZE)。DXF (0.971) と同じ組み立て。0.1211 までは DWG ではいつも小さな丸だった
+      try { DxfReader.applyPointDisplay(new CadHeader(doc._header as Record<string, any>), doc._entities, [], doc._blocks); }
+      catch (e) { ParseWarn.skip('DwgReader.pointDisplay', e); }
+      return doc;
+    }
     // 【v0.91】未対応バージョンのとき、利用者に何が起きたのか分かる日本語の
     // メッセージを出す。以前は "Unsupported DWG version: AC1014" とだけ出て、
     // 「壊れたファイル」なのか「対応していないだけ」なのか判別できなかった。

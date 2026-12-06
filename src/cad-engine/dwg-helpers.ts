@@ -4,11 +4,21 @@ import { DocumentPostProcessor } from './post-process';
 import type { Bounds2D, CadEntity } from './model';
 import type { DwgHandleRef, DwgLayoutInfo } from './dwg-base';
 import { DwgBitReader, DwgDecompressor } from './dwg-bits';   // 【追加 0.970】
+import { ParseWarn } from './model';   // 【追加 0.1212】
 import type { DwgMLeader } from './dwg-annot';   // 【追加 0.973】
 import { annotRawColor } from './annot';   // 【追加 0.973】
 import { FormatError, UserError } from '../common/errors';   // 【追加 0.970】
 import { DWG_SECTION_BYTES } from '../common/limits';   // 【追加 0.970】
 // =================================================================================================
+/** 【追加 0.1212】DWG のヘッダーの変数のうち、描くときに使うもの (読めなかったものは無い) */
+export interface DwgHeaderVars {
+  ltScale: number; textSize: number; lunits: number;
+  attMode?: number; pdMode?: number; pdSize?: number;
+  tdCreate?: number; tdUpdate?: number; tdUtc?: boolean;   // 作った日時・更新した日時 (ユリウス日 = 日 + 1 日の割合)。R2000 からは世界時 (DXF の $TDUCREATE)、R13・R14 は作った PC の時刻
+  extMin?: number[]; extMax?: number[];
+  dimScale?: number; dimAsz?: number; dimTxt?: number; dimGap?: number;
+  insUnits?: number; lwDisplay?: boolean;
+}
 export class DwgHelpers {
   // -------------------------------------------------------------------------------------------------
   // 【機能追加】DWG形式の既知の仕様として、無名ブロック("*U"等のアスタリスク
@@ -538,7 +548,7 @@ export class DwgHelpers {
   // R2007 からは本体の長さ (ビット) の RL が続く (仕様書は R2007 だけと書くが、見本では R2010〜R2018 にもある)。BLL の長さは
   // 3 ビット (仕様書は 3B と書くが、見本では 3 ビット)。仕様書の書き方も残して組み合わせを順に試し、先頭の決まった値
   // (412148564080.0 と 1.0) が読めたものを採る。読めなければ null (線種の尺度は 1 のまま)
-  static readHeaderVars(data: Uint8Array | null, ver: number, maint: number, decoder: TextDecoder | null): { ltScale: number; textSize: number; lunits: number } | null {
+  static readHeaderVars(data: Uint8Array | null, ver: number, maint: number, decoder: TextDecoder | null): DwgHeaderVars | null {
     if (!data) return null;
     const sentinel = new Uint8Array([0xCF, 0x7B, 0x1F, 0x23, 0xFD, 0xDE, 0x38, 0xA9, 0x5F, 0x7C, 0x68, 0xB8, 0x4E, 0x6D, 0x33, 0x5F]);
     const sPos = DwgHelpers.findSentinel(data, sentinel);
@@ -572,20 +582,125 @@ export class DwgHelpers {
         const lunits = r.readBS();
         r.readBS(); r.readBS(); r.readBS();   // LUPREC・AUNITS・AUPREC
         if (ver <= 14) r.readBS();   // OSMODE
-        r.readBS();   // ATTMODE
+        const attMode = r.readBS();   // ATTMODE (【変更 0.1212】0.1211 までは読み捨てた)
         if (ver <= 14) r.readBS();   // COORDS
-        r.readBS();   // PDMODE
+        const pdMode = r.readBS();   // PDMODE
         if (ver <= 14) r.readBS();   // PICKSTYLE
         if (ver >= 18) { r.readBL(); r.readBL(); r.readBL(); }
         for (let i = 0; i < 19; i++) r.readBS();   // USERI1〜5・SPLINESEGS〜TEXTQLTY
         const ltScale = r.readBD(), textSize = r.readBD();
         if (!(lunits >= 1 && lunits <= 6) || !(Number.isFinite(ltScale) && ltScale > 0) || !(Number.isFinite(textSize) && textSize >= 0)) continue;
-        return { ltScale, textSize, lunits };
+        const out: DwgHeaderVars = { ltScale, textSize, lunits, attMode, pdMode };
+        // 【追加 0.1212】LTSCALE より後ろも読む (読めた所まで使う)
+        try { DwgHelpers._readHeaderRest(r, ver, out); } catch (e) { ParseWarn.skip('DwgHelpers.readHeaderVars', e); }
+        return out;
       } catch (e) {
         continue;
       }
     }
     return null;
+  }
+  // -------------------------------------------------------------------------------------------------
+  /** 【追加 0.1212】ヘッダーの変数を DXF と同じ名前の表にする ($ACADVER は入れない。線の太さの表示 ($LWDISPLAY) は今までどおり DWG では見ない) */
+  static headerRecord(hv: DwgHeaderVars | null | undefined): Record<string, string> {
+    const h: Record<string, string> = {};
+    if (!hv) return h;
+    const put = (k: string, v: number | undefined) => { if (v !== undefined && Number.isFinite(v)) h[k] = String(v); };
+    put('$LTSCALE', hv.ltScale); put('$TEXTSIZE', hv.textSize); put('$LUNITS', hv.lunits);
+    put('$ATTMODE', hv.attMode); put('$PDMODE', hv.pdMode); put('$PDSIZE', hv.pdSize);
+    put('$DIMSCALE', hv.dimScale); put('$DIMASZ', hv.dimAsz); put('$DIMTXT', hv.dimTxt); put('$DIMGAP', hv.dimGap);
+    put('$INSUNITS', hv.insUnits);
+    put(hv.tdUtc ? '$TDUCREATE' : '$TDCREATE', hv.tdCreate); put(hv.tdUtc ? '$TDUUPDATE' : '$TDUPDATE', hv.tdUpdate);
+    if (hv.lwDisplay !== undefined) h['$LWDISPLAY'] = hv.lwDisplay ? '1' : '0';
+    return h;
+  }
+  // -------------------------------------------------------------------------------------------------
+  /**
+   * 【追加 0.1212】ヘッダーの LTSCALE・TEXTSIZE より後ろ。並びは LibreDWG (GPLv3 以降、Copyright (C) Free Software Foundation, Inc.) の
+   * header_variables.spec と照らした。R2007 からはハンドルと文字が別の流れにあるので、本体からは読まない (日付の HANDSEED だけは本体にある)。
+   * 読んだ値は out に足す。途中で読めなくなったら、そこまでの値を使う (例外は呼ぶ側で受ける)
+   */
+  static _readHeaderRest(r: DwgBitReader, ver: number, out: DwgHeaderVars) {
+    const H = () => { if (ver < 21) r.readHandle(); };
+    const TV = () => { if (ver < 21) r.readText(); };
+    const CMC = () => {   // R2004 から: 番号 BS・値 BL・印 RC (1 = 名前、2 = 色見本の名前。R2007 からは文字の流れ)
+      r.readBS();
+      if (ver < 18) return;
+      r.readBL();
+      const f = r.readUnsignedByte();
+      if (ver < 21) { if (f & 1) r.readText(); if (f & 2) r.readText(); }
+    };
+    const BDn = (n: number) => { for (let i = 0; i < n; i++) r.readBD(); };
+    const P3 = () => r.read3BD();
+    const fin = (x: number) => Number.isFinite(x);
+    for (let i = 0; i < 5; i++) r.readBD();   // TRACEWID・SKETCHINC・FILLETRAD・THICKNESS・ANGBASE
+    const pdSize = r.readBD();
+    if (fin(pdSize)) out.pdSize = pdSize;
+    BDn(13);   // PLINEWID・USERR1〜5・CHAMFERA〜D・FACETRES・CMLSCALE・CELTSCALE
+    TV();      // MENU (R2007 からは文字の流れ)
+    const time = () => { const d = r.readBL(), ms = r.readBL(); return d > 0 && d < 1e7 && ms >= 0 && ms < 864e5 ? d + ms / 864e5 : null; };
+    const cre = time(), upd = time();
+    if (cre !== null) out.tdCreate = cre;
+    if (upd !== null) out.tdUpdate = upd;
+    out.tdUtc = ver >= 15;   // 見本の DXF と比べて確かめた (R2000 からは $TDUCREATE と同じ値、R14 は $TDCREATE)
+    if (ver >= 18) { r.readBL(); r.readBL(); r.readBL(); }
+    time(); time();   // TDINDWG・TDUSRTIMER
+    CMC();     // CECOLOR
+    r.readHandle();   // HANDSEED (いつも本体)
+    H(); H(); H();    // CLAYER・TEXTSTYLE・CELTYPE
+    if (ver >= 21) H();   // CMATERIAL
+    H(); H();         // DIMSTYLE・CMLSTYLE
+    if (ver >= 15) r.readBD();   // PSVPSCALE
+    P3(); P3(); P3(); r.read2RD(); r.read2RD(); r.readBD(); P3(); P3(); P3(); H();   // 用紙空間の INSBASE〜UCSNAME
+    if (ver >= 15) { H(); r.readBS(); H(); for (let i = 0; i < 6; i++) P3(); }
+    P3();
+    const ext0 = P3(), ext1 = P3();
+    if (ext0.every(fin) && ext1.every(fin) && ext1[0] >= ext0[0] && ext1[1] >= ext0[1]) { out.extMin = [ext0[0], ext0[1]]; out.extMax = [ext1[0], ext1[1]]; }
+    r.read2RD(); r.read2RD(); r.readBD(); P3(); P3(); P3(); H();   // LIMMIN〜UCSNAME
+    if (ver >= 15) { H(); r.readBS(); H(); for (let i = 0; i < 6; i++) P3(); if (ver < 21) { TV(); TV(); } }
+    if (ver <= 14) {
+      for (let i = 0; i < 11; i++) r.readBit();   // DIMTOL〜DIMSOXD
+      r.readUnsignedByte(); r.readUnsignedByte(); r.readBit(); r.readBit();   // DIMALTD・DIMZIN・DIMSD1・DIMSD2
+      for (let i = 0; i < 3; i++) r.readUnsignedByte();   // DIMTOLJ・DIMJUST・DIMFIT
+      r.readBit();   // DIMUPT
+      for (let i = 0; i < 4; i++) r.readUnsignedByte();   // DIMTZIN・DIMALTZ・DIMALTTZ・DIMTAD
+      for (let i = 0; i < 6; i++) r.readBS();   // DIMUNIT〜DIMALTTD
+      H();   // DIMTXSTY
+    }
+    const dimScale = r.readBD(), dimAsz = r.readBD();
+    BDn(7);   // DIMEXO〜DIMTM
+    if (ver >= 21) { r.readBD(); r.readBD(); r.readBS(); CMC(); }   // DIMFXL・DIMJOGANG・DIMTFILL・DIMTFILLCLR
+    if (ver >= 15) { for (let i = 0; i < 6; i++) r.readBit(); r.readBS(); r.readBS(); r.readBS(); }   // DIMTOL〜DIMSE2・DIMTAD・DIMZIN・DIMAZIN
+    if (ver >= 21) r.readBS();   // DIMARCSYM
+    const dimTxt = r.readBD();
+    BDn(6);   // DIMCEN〜DIMTFAC
+    const dimGap = r.readBD();
+    if (fin(dimScale) && dimScale >= 0 && fin(dimAsz) && dimAsz >= 0 && fin(dimTxt) && dimTxt > 0 && fin(dimGap)) Object.assign(out, { dimScale, dimAsz, dimTxt, dimGap });
+    if (ver <= 14) { for (let i = 0; i < 5; i++) TV(); }   // DIMPOST・DIMAPOST・DIMBLK・DIMBLK1・DIMBLK2
+    if (ver >= 15) { r.readBD(); r.readBit(); r.readBS(); for (let i = 0; i < 4; i++) r.readBit(); }   // DIMALTRND・DIMALT・DIMALTD・DIMTOFL〜DIMSOXD
+    CMC(); CMC(); CMC();   // DIMCLRD・DIMCLRE・DIMCLRT
+    if (ver < 15) return;
+    for (let i = 0; i < 11; i++) r.readBS();   // DIMADEC〜DIMJUST
+    r.readBit(); r.readBit();   // DIMSD1・DIMSD2
+    for (let i = 0; i < 4; i++) r.readBS();    // DIMTOLJ・DIMTZIN・DIMALTZ・DIMALTTZ
+    r.readBit(); r.readBS();   // DIMUPT・DIMATFIT
+    if (ver >= 21) r.readBit();   // DIMFXLON
+    if (ver >= 24) { r.readBit(); r.readBD(); r.readBD(); }   // DIMTXTDIRECTION・DIMALTMZF・DIMMZF
+    for (let i = 0; i < 5; i++) H();   // DIMTXSTY・DIMLDRBLK・DIMBLK・DIMBLK1・DIMBLK2
+    if (ver >= 21) { H(); H(); H(); }   // DIMLTYPE・DIMLTEX1・DIMLTEX2
+    r.readBS(); r.readBS();   // DIMLWD・DIMLWE
+    for (let i = 0; i < 9; i++) H();   // 表の制御オブジェクト
+    if (ver <= 15) H();   // VX_CONTROL (R2000 まで)
+    H(); H(); H();   // 辞書 (グループ・複線スタイル・名前付き)
+    r.readBS(); r.readBS();   // TSTACKALIGN・TSTACKSIZE
+    if (ver < 21) { TV(); TV(); }   // HYPERLINKBASE・STYLESHEET
+    H(); H(); H();   // 辞書 (レイアウト・印刷設定・印刷スタイル名)
+    if (ver >= 18) { H(); H(); }
+    if (ver >= 21) H();
+    if (ver >= 27) H();
+    const flags = r.readBL();
+    const insUnits = r.readBS();
+    if (insUnits >= 0 && insUnits <= 24) { out.insUnits = insUnits; out.lwDisplay = (flags & 0x200) === 0; }
   }
   // -------------------------------------------------------------------------------------------------
   // 【追加 0.970】全体の線種の尺度を線種の表に掛ける (DXF の 0.952 と同じ扱い)
@@ -697,7 +812,7 @@ export class DwgHelpers {
     }
   }
   // -------------------------------------------------------------------------------------------------
-  static finishDocument(entities: CadEntity[], blocks: Record<string, CadBlock>, layoutInfos: Map<string, DwgLayoutInfo>, psHandles: bigint[], objMap: Map<bigint, number>, layers: Record<string, CadLayer>, lineTypes: Record<string, number[]> = {}) {
+  static finishDocument(entities: CadEntity[], blocks: Record<string, CadBlock>, layoutInfos: Map<string, DwgLayoutInfo>, psHandles: bigint[], objMap: Map<bigint, number>, layers: Record<string, CadLayer>, lineTypes: Record<string, number[]> = {}, hv: DwgHeaderVars | null = null) {
     DocumentPostProcessor.fillDimensionBlockText(entities, blocks);
     const referenced = DocumentPostProcessor.collectReferencedBlockNames(entities, blocks);
     const expanded = [...entities];
@@ -846,6 +961,6 @@ export class DwgHelpers {
       for (const e of pl.entities()) regLayer(e);
     }
     // 【変更 0.580】線種の表を渡す (0.579 は空で、DWG の破線がすべて実線になっていた)
-    return new CadDocument({}, layerTable, blocks, expanded, paperLayouts, lineTypes);
+    return new CadDocument(DwgHelpers.headerRecord(hv), layerTable, blocks, expanded, paperLayouts, lineTypes);   // 【変更 0.1212】0.1211 までは空のヘッダー
   }
 }
