@@ -70,6 +70,8 @@ export class DwgR12Reader {
   blockNames: string[] = [];
   sections: Section[] = [];
   skippedKinds = new Map<string, number>();
+  /** 【追加 0.1146】すべての walk で読んでよい記録の数の残り (read が節の大きさから決める)。0 になったら読むのをやめる */
+  walkBudget = Infinity;
 
   constructor(buffer: ArrayBuffer) {
     this.u8 = new Uint8Array(buffer);
@@ -116,6 +118,10 @@ export class DwgR12Reader {
     this.sections[SEC_MAIN] = { start: entStart, size: entEnd - entStart };
     this.sections[SEC_BLOCK] = sec(this.u32(0x1c), this.u32(0x20));
     this.sections[SEC_EXTRA] = 0x2c <= headEnd ? sec(this.u32(0x24), this.u32(0x28)) : { start: 0, size: 0 };
+    // 【追加 0.1146】記録は 1 つ 8 バイト以上で、ふつうの図面ではどの記録も 1 度しか読まない (ブロックは節の中の別々の所)。
+    // 0.1145 までは数えず、ブロックの表の行 (20 万行まで) がみな節の頭を指し ENDBLK の無い細工で「行の数 × 節の記録の数」を読み、
+    // 止まってメモリーも使い切った (LibreDWG 0.15 の CVE-2026-62250 = R13 より前の図形の節の終わりの記録を信じて読み続けたのと同じ型)
+    this.walkBudget = 2 * Math.ceil(this.sections.reduce((a, c) => a + c.size, 0) / 8) + 64;   // 2 倍はゆとり (JUMP で同じ記録へ戻る図面があっても足りる)
     for (const [name, at] of Object.entries(TABLE_AT)) this.tables[name] = at + 10 <= headEnd ? this.readTable(name, at) : [];
     // ブロックの名前。無名のブロック (*D・*X など 1 文字) と同じ名前の 2 つ目は、番号を付けて分ける (INSERT・寸法は表の番号で指す)
     const seen = new Set<string>();
@@ -146,6 +152,8 @@ export class DwgR12Reader {
       put(0, 'ENDTAB');
     }
     put(0, 'ENDSEC');
+    // 【変更 0.1146】図形の節を先に読む (記録の数の残りをブロックの細工に使い切られても、図形は描く)
+    const mainRecs = this.walk(SEC_MAIN, 0, false);
     put(0, 'SECTION'); put(2, 'BLOCKS');
     const bsec = this.sections[SEC_BLOCK];
     /** ブロック 1 つの記録を、表の名前・旗にして足す */
@@ -177,7 +185,7 @@ export class DwgR12Reader {
     }
     put(0, 'ENDSEC');
     put(0, 'SECTION'); put(2, 'ENTITIES');
-    for (const x of this.walk(SEC_MAIN, 0, false)) for (const c of x) codes.push(c);
+    for (const x of mainRecs) for (const c of x) codes.push(c);
     put(0, 'ENDSEC');
     put(0, 'EOF');
     for (const [k, c] of this.skippedKinds) ParseWarn.skip('DwgR12Reader', new Error(k + ' を ' + c + ' 個読み飛ばした'));
@@ -244,6 +252,10 @@ export class DwgR12Reader {
       const sc = this.sections[s];
       if (!sc || !sc.size || off >= sc.size) break;
       const at = sc.start + off;
+      if (--this.walkBudget < 0) {
+        if (this.walkBudget === -1) ParseWarn.skip('DwgR12Reader.walk', new Error('記録を節の大きさより多く読もうとした (ブロックの位置が重なっている)。残りは読まない'));
+        break;
+      }
       if (visited.has(at)) { ParseWarn.skip('DwgR12Reader.walk', new Error('JUMP の行き先が輪になっている')); break; }
       visited.add(at);
       if (at + 4 > sc.start + sc.size) break;
