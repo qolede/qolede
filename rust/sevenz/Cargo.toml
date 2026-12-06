@@ -1,0 +1,13 @@
+[package]
+name = "sevenz"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+# 【追加 0.1193】7z 書庫の目次と取り出し。zesven (MIT OR Apache-2.0、純 Rust) とその依存 (lzma-rust2・ppmd-rust・bzip2 (libbz2-rs-sys)・
+# flate2 (zlib-rs) など)。並列 (rayon)・sysinfo・AES・wasm-bindgen は使わない。版は Cargo.lock で固定する。
+[dependencies]
+zesven = { version = "=3.2.0", default-features = false, features = ["lzma", "lzma2", "deflate", "bzip2", "ppmd"] }

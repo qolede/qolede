@@ -180,7 +180,8 @@ describe('台帳の外で書き換えない', () => {
       "jxl-jxr.ts from '../../../vendor/jxr/jxrlib.wasm.gz.b64.txt?raw'",
       "point-read.ts from '../../../vendor/lazperf/laz-perf.glue.js.txt?raw'",
       "point-read.ts from '../../../vendor/lazperf/laz-perf.wasm.b64.txt?raw'",
-      "ppt-fallback.ts from '../../../vendor/pptjs/pptjs.mjs.gz.b64.txt?raw'",   // 【追加 0.1082】@file-viewer/ppt (書き換えない)
+      "ppt-fallback.ts from '../../../vendor/pptjs/pptjs.mjs.gz.b64.txt?raw'",
+      "sevenz.ts from '../vendor/sevenz/sevenz.wasm.gz.b64.txt?raw'",   // 【追加 0.1193】rust/sevenz (zesven) の wasm   // 【追加 0.1082】@file-viewer/ppt (書き換えない)
       "step-read.ts from '../../../vendor/occt/occt-import-js.wasm.gz.b64.txt?raw'",
       "ts-remux.ts from '../../../vendor/ac3/ac3.mjs.gz.b64.txt?raw'",   // 【追加 0.1125】@mediabunny/ac3 (mediabunny の import だけ本体に向ける)
       "worker.ts from '../vendor/occt/occt-import-js.glue.gz.b64.txt?raw'",

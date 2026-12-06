@@ -47,3 +47,5 @@ declare function jumpToFileName(fileName: string): void;
 // 【追加 0.370】clearTimeout・clearInterval は null も受ける (ブラウザは何もしない)。タイマーの控えを「無いときは null」にしているため
 declare function clearTimeout(id: number | null | undefined): void;
 declare function clearInterval(id: number | null | undefined): void;
+// 【追加 0.1193】common/sevenz.ts が ?raw で読む 7z の部品 (rust/sevenz)。組み立てた JS の検査 (vite/client の型が無い) でも引けるように
+declare module '*/sevenz.wasm.gz.b64.txt?raw' { const b64: string; export default b64; }

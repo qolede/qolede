@@ -96,7 +96,7 @@ export const FileTypeConfig = {
   // 表示は PreviewStrategies に専用のものが無いので unsupported に回り、そこで ArchiveView が受ける
   // 【変更 0.959】LZH・tar・gz・tar.gz・ifcZIP も (common/archive)
   archive: {
-    exts: ['zip', 'ifczip', 'lzh', 'lha', 'tar', 'gz', 'tgz'],
+    exts: ['zip', 'ifczip', 'lzh', 'lha', 'tar', 'gz', 'tgz', '7z'],   // 【変更 0.1193】7z
     icon: '🗜'
   },
   // 【追加 0.179】テキスト (文字コードは中身から判定する)。ワールドファイル (tfw など)・

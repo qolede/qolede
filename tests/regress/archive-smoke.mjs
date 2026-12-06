@@ -1,5 +1,6 @@
 // フォルダの中の LZH・tar.gz・gz・ifcZIP の煙試験 (0.959): 選ぶと目次が出ること、「中のファイルをツリーに広げる」で中のファイルが
 // ツリーに並んで開けること、-lh3- のような取り出せない中身が目次に出ること。【変更 0.1110】-lh1- は取り出せるようになったので、開けることを見る
+// 【追加 0.1193】7z (LZMA2・ソリッド。7-Zip 23.01 で作った小さな書庫を中に持つ)
 //   node tests/regress/archive-smoke.mjs <Qolede0NNN.html か dist/index.html> [画面を撮るフォルダ]
 //   見本はその場で作る (tests/fixtures/lzh-make.mjs・zip-make.mjs)。WEB ブラウザは Edge (QD_BROWSER に実行ファイルの場所を書けば、それを使う)
 import fs from 'node:fs';
@@ -23,6 +24,7 @@ const files = {
   ])),
   '束.tgz': zlib.gzipSync(buildTar([{ name: 'DOC/', type: '5' }, { name: 'DOC/メモ.txt', data: B('tar.gz の中のメモ') }])),
   '測点.csv.gz': zlib.gzipSync(B('X,Y\n1,2\n')),
+  '成果.7z': Buffer.from('N3q8ryccAAS8o1LCvwAAAAAAAAAiAAAAAAAAAPaWFszgBYAANV0ANBlJ7o3pBhLsgZ0eVoLqlnxRsXLOly9T60kNCHgCG8P9ZY+lrsDq1oHswaHgczWCEV1e+QAAAACBMweuD9HFlIygkKB3XsVAGJ/h+Lz+FWdO7vH+MwnU+pOcbOcrA9Yteb75mSOUK3YUFppSagVFA9SHT6fwXNxV2a+jxfbUTBP/f2R16ki+uV+be4HobeGS/GY8VNU46EDPlybyEbQChDEgEWDkoYzs4j4P43+JrVWwFVNoHAAAABcGPQEJgIIABwsBAAEjAwEBBV0AEAAADIC2CgGhw78nAAA=', 'base64'),   // 【追加 0.1193】a.txt・empty.dat・写真/測点.txt
   'model.ifczip': buildZip([{ name: 'model.ifc', data: B('ISO-10303-21;\nHEADER;\nENDSEC;\nDATA;\nENDSEC;\nEND-ISO-10303-21;\n') }])
 };
 const data = Object.fromEntries(Object.entries(files).map(([n, b]) => [n, Buffer.from(b).toString('base64')]));
@@ -85,6 +87,13 @@ try {
   const z = await expand(page, 'model.ifczip', 'model\\.ifczip/model\\.ifc$');
   check('ifcZIP の目次', /^ZIP「model\.ifczip」: ファイル 1 件/.test(z.main), z.main);
   check('ifcZIP の中の IFC がツリーに並ぶ', (await ids(page)).includes('root/model.ifczip/model.ifc'));
+  // 【追加 0.1193】7z
+  const s7 = await expand(page, '成果.7z', '成果\\.7z/写真/測点\\.txt$');
+  check('7z の目次', /^7z「成果\.7z」: ファイル 3 件/.test(s7.main), s7.main);
+  if (shots) await page.screenshot({ path: path.join(shots, 'archive-7z.png') });
+  const all7 = await ids(page);
+  check('7z の中のファイルがツリーに並ぶ', ['root/成果.7z/a.txt', 'root/成果.7z/写真/測点.txt'].every(i => all7.includes(i)), JSON.stringify(all7.filter(i => i.includes('.7z/'))));
+  check('7z の中の文字を開ける', await textOf(page, '測点.txt', '測点 No\\.1 地盤高 12\\.30'));
   if (shots) await page.screenshot({ path: path.join(shots, 'archive-tree.png') });
 } finally {
   await browser.close();

@@ -10,7 +10,9 @@
 //   ・tar.gz (.tgz・.tar.gz): gz を展開してから tar として読む。
 //   ・ifcZIP (.ifczip) は中身が ZIP なので ZIP の部品 (common/zip) で読む (archiveKind が 'zip' を返す)。
 // 取り出した中身は ZIP と同じ形 (ZipFile。customPath は「base/中のパス」) にし、パスの掃除・深さ・重複・合計の上限の扱いも
-// zip-delivery と同じにする。7z・RAR は読まない (展開の部品が大きく、RAR は使用許諾に制約がある)。
+// zip-delivery と同じにする。RAR は読まない (RAR は使用許諾に制約がある)。
+//   ・【追加 0.1193】7z (.7z): rust/sevenz (zesven) の WebAssembly で読む (common/sevenz)。書庫は丸ごと読み、中身はまとめて取り出す。
+//     暗号化した中身は「取り出せない」と数える。
 // 画面の部分は src/app/delivery/zip-in-folder.ts。ほかの分野を読まない。
 // =================================================================================================
 import { FormatError, UserError } from './errors';
@@ -19,8 +21,10 @@ import { ARCHIVE_READ_BYTES, ZIP_DELIVERY_BYTES, ZIP_ENTRIES, ZIP_EXPAND_BYTES, 
 import { ZipDelivery, cleanEntryPath } from './zip-delivery';
 import type { ZipFile, ZipOpened } from './zip-delivery';
 import { crc16, lh1Decode, lh5Decode } from './lh5';
+import { sevenzExtract, sevenzList } from './sevenz';   // 【追加 0.1193】
+import type { SevenzOut } from './sevenz';
 
-export type ArchiveKind = 'zip' | 'lzh' | 'tar' | 'gz' | 'tgz';
+export type ArchiveKind = 'zip' | 'lzh' | 'tar' | 'gz' | 'tgz' | '7z';   // 【変更 0.1193】7z
 
 /** 書庫の 1 件 (目次)。data は中身を取り出す関数 (呼ぶまで展開しない) */
 export interface ArchiveEntry {
@@ -34,11 +38,12 @@ export interface ArchiveEntry {
 }
 export type ArchiveList = ArchiveEntry[] & { omitted?: number; broken?: number };
 
-/** 拡張子から書庫の種類を決める。開けない書庫 (7z・RAR) や書庫でないものは null */
+/** 拡張子から書庫の種類を決める。開けない書庫 (RAR) や書庫でないものは null */
 export function archiveKind(name: string): ArchiveKind | null {
   const n = name.toLowerCase();
   if (/\.(zip|ifczip)$/.test(n)) return 'zip';
   if (/\.(lzh|lha)$/.test(n)) return 'lzh';
+  if (/\.7z$/.test(n)) return '7z';
   if (/\.(tgz|tar\.gz)$/.test(n)) return 'tgz';
   if (/\.tar$/.test(n)) return 'tar';
   if (/\.gz$/.test(n)) return 'gz';
@@ -263,7 +268,7 @@ export async function gunzip(blob: Blob, limit = ARCHIVE_READ_BYTES): Promise<Ui
 let lastList: { blob: Blob; kind: string; p: Promise<ArchiveList> } | null = null;
 export function forgetArchiveList() { lastList = null; }
 export async function listArchive(blob: Blob & { name?: string }, kind: Exclude<ArchiveKind, 'zip'>): Promise<ArchiveList> {
-  if (kind !== 'tgz' && kind !== 'lzh') return listArchiveNow(blob, kind);
+  if (kind !== 'tgz' && kind !== 'lzh' && kind !== '7z') return listArchiveNow(blob, kind);
   if (lastList && lastList.blob === blob && lastList.kind === kind) return lastList.p;
   const ent = { blob, kind, p: listArchiveNow(blob, kind) };
   lastList = ent;
@@ -272,6 +277,7 @@ export async function listArchive(blob: Blob & { name?: string }, kind: Exclude<
 }
 async function listArchiveNow(blob: Blob & { name?: string }, kind: Exclude<ArchiveKind, 'zip'>): Promise<ArchiveList> {
   if (kind === 'lzh') return lzhEntries(await readAll(blob, 'LZH 書庫'));
+  if (kind === '7z') return sevenzEntries(await readAll(blob, '7z 書庫'));
   if (kind === 'tar') return tarEntries(blob.size, async (o, l) => new Uint8Array(await blob.slice(o, o + l).arrayBuffer()));
   if (kind === 'tgz') {
     const u = await gunzip(blob);
@@ -283,6 +289,30 @@ async function listArchiveNow(blob: Blob & { name?: string }, kind: Exclude<Arch
   const isize = tail.length === 4 ? (tail[0] | (tail[1] << 8) | (tail[2] << 16) | (tail[3] << 24)) >>> 0 : 0;
   const name = gzName(head) || (blob.name || 'data.gz').replace(/\.gz$/i, '') || 'data';
   const out: ArchiveList = [{ name, uSize: isize, encrypted: false, mtime: (blob as File).lastModified || undefined, data: () => gunzip(blob) }];
+  return out;
+}
+
+/** 【追加 0.1193】7z の目次。中身は初めて data() を呼んだときに全部まとめて取り出す (ソリッド書庫の塊を 1 度だけ展開するため) */
+export async function sevenzEntries(u8: Uint8Array): Promise<ArchiveList> {
+  const items = await sevenzList(u8);
+  let all: Promise<Map<number, SevenzOut>> | null = null;
+  const take = () => (all ??= sevenzExtract(u8, ZIP_EXPAND_BYTES, ZIP_DELIVERY_BYTES).then(r => new Map(r.map(o => [o.index, o]))));
+  const out: ArchiveList = [];
+  for (let i = 0; i < items.length && out.length < ZIP_ENTRIES; i++) {
+    const it = items[i];
+    const name = it.name.replace(/\\/g, '/');
+    // フォルダは名前の末尾に / を付ける (目次の数で、tar・ZIP と同じくファイルに数えない)
+    const e: ArchiveEntry = { name: it.dir && !name.endsWith('/') ? name + '/' : name, uSize: it.size, encrypted: false, mtime: it.mtime, dir: it.dir };
+    if (it.encrypted) e.bad = '暗号化 (7z の合言葉は未対応)';
+    else if (!it.dir) e.data = async () => {
+      const o = (await take()).get(i);
+      if (!o || o.why === 1) throw new FormatError('7z の中身 ' + it.name + ' を取り出せませんでした。');
+      if (o.why !== 0) throw Object.assign(new UserError('大きさの上限を超えました。'), { tooLarge: true });
+      return o.data;
+    };
+    out.push(e);
+  }
+  if (items.length > ZIP_ENTRIES) out.omitted = items.length - ZIP_ENTRIES;
   return out;
 }
 
