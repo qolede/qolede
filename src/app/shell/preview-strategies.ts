@@ -26,6 +26,7 @@ import { TiffPager } from '../formats/image/tiff-pager';
 import { StatusBar } from './status-bar';
 import { PrintUi } from './print';
 import { OfficeView } from '../formats/office/office-view';
+import { OfficeCore } from '../../office-core/index';   // 【追加 0.1136】フラット XML の見分け
 import { TextView } from '../formats/text/text-view';
 import { showUnsupported } from './unsupported';   // 【変更 0.445】0.444 まではこのファイルの中にあった
 import { ArchiveView } from './archive-view';   // 【変更 0.1011】0.1010 までは shell/unsupported
@@ -275,6 +276,13 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
   },
   // 【変更 0.179】文字コードの切り替え・折り返し・CSV の表などは TextView が受け持つ
   text: async (fileData, viewImageEl, token) => {
+    // 【追加 0.1136】.xml でも、Word・PowerPoint・Excel のフラット XML (<pkg:package>) なら文書として開く
+    if (/\.xml$/i.test(fileData.name) && fileData.file) {
+      let kind: string | null = null;
+      try { kind = OfficeCore.flatOpcKindOf(new Uint8Array(await fileOf(fileData).slice(0, 8192).arrayBuffer())); } catch { kind = null; }
+      if (isPreviewStale(token)) return;
+      if (kind) { await OfficeView.load(fileData, token); return; }
+    }
     await TextView.load(fileData, token);
   },
   cad: async (fileData, viewImageEl, token) => {
