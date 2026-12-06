@@ -26,7 +26,7 @@ describe('B1 pdfSpecFindings', () => {
 });
 
 describe('PDFium の Worker の Qolédé の部分', () => {
-  test('src/pdfium/worker-glue.js と埋め込み (qd-pdfium-pack) が同じ', () => {
+  test('src/pdfium/worker-glue.ts (JS に直したもの) と埋め込み (qd-pdfium-pack) が同じ', () => {
     expect(() => execFileSync(process.execPath, ['tools/pdfium-pack.mjs', '--check'], { stdio: 'pipe' })).not.toThrow();
   });
 });

@@ -11,11 +11,16 @@
 // 中身: [見出しの長さ 4 バイト LE][見出し JSON {名前: {o, n}}][部品の本文をつなげたもの] を gzip → base64 (1 行)。
 // 部品は pdfium-worker.js (@embedpdf/engine-runtime-wasm32 の glue + Qolédé の部分)・pdfium.wasm・同梱の書体 2 つ。
 // 【変更 0.1130】0.1129 までは @embedpdf/pdfium 2.15.1 (MIT)。--runtime のとき以外は、MARK より前と、ほかの部品には触らない。
+// 【変更 0.1242】Qolédé の部分は TypeScript (src/pdfium/worker-glue.ts) にした。ここで TypeScript 5.9 (devDependencies の ts5) の
+//   transpileModule で JS に直してから入れる・比べる (型を消すだけ。注釈は残る)。--extract は worker-glue.extracted.js に書き出す。
+//   worker-glue.ts の FnName (使う関数の名前) と下の SIG (cwrap で包む関数) が同じかも確かめる。
 import fs from 'node:fs';
 import zlib from 'node:zlib';
+import ts from 'ts5';
 
 const PACK = 'src/vendor/packs/qd-pdfium-pack.b64';
-const GLUE = 'src/pdfium/worker-glue.js';
+const GLUE = 'src/pdfium/worker-glue.ts';
+const EXTRACTED = 'src/pdfium/worker-glue.extracted.js';
 const NAME = 'pdfium-worker.js';
 const MARK = '\n// ================================================================================================\n// Qolédé: PDFium を動かす Worker';
 const mode = process.argv[2] || '';
@@ -115,10 +120,23 @@ if (mode === '--runtime') {
   replaced['pdfium.wasm'] = fs.readFileSync(RT + '/lib/embedpdf.wasm');
 }
 
-if (mode === '--extract') { fs.writeFileSync(GLUE, glueNow); console.log(GLUE + ' に書き出した (' + glueNow.length + ' 文字)'); process.exit(0); }
-const glue = fs.readFileSync(GLUE, 'utf8');
+if (mode === '--extract') { fs.writeFileSync(EXTRACTED, glueNow); console.log(EXTRACTED + ' に書き出した (' + glueNow.length + ' 文字)'); process.exit(0); }
+const glueTs = fs.readFileSync(GLUE, 'utf8');
+// 【追加 0.1242】FnName と SIG の名前が同じか (片方だけ足すと、型は通っても Worker で関数が無い・包んだのに使わない、になる)
+const fnName = /type FnName =([\s\S]*?);/.exec(glueTs);
+const typed = fnName ? [...fnName[1].matchAll(/'([A-Za-z_]+)'/g)].map(m => m[1]).sort() : [];
+const sigNames = Object.keys(SIG).sort();
+if (typed.join() !== sigNames.join()) {
+  console.error(GLUE + ' の FnName と SIG の名前が違う: FnName だけ ' + typed.filter(n => !sigNames.includes(n)).join('・') + ' / SIG だけ ' + sigNames.filter(n => !typed.includes(n)).join('・'));
+  process.exit(1);
+}
+const tr = ts.transpileModule(glueTs, { fileName: 'worker-glue.ts', reportDiagnostics: true,
+  compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext, removeComments: false, newLine: ts.NewLineKind.LineFeed } });
+if (tr.diagnostics && tr.diagnostics.length) { console.error(GLUE + ' を JS に直せない: ' + tr.diagnostics.map(d => ts.flattenDiagnosticMessageText(d.messageText, '\n')).join(' / ')); process.exit(1); }
+if (/^\s*(import|export)\s/m.test(tr.outputText)) { console.error(GLUE + ' に import・export がある (クラシックなスクリプトのまま書く)'); process.exit(1); }
+const glue = tr.outputText;
 if (mode === '--check') {
-  if (glue === glueNow) { console.log('埋め込みの Qolédé の部分は ' + GLUE + ' と同じ'); process.exit(0); }
+  if (glue === glueNow) { console.log('埋め込みの Qolédé の部分は ' + GLUE + ' (JS に直したもの) と同じ'); process.exit(0); }
   console.error('埋め込みの Qolédé の部分が ' + GLUE + ' と違う。node tools/pdfium-pack.mjs で入れ替える'); process.exit(1);
 }
 if (glue === glueNow && mode !== '--runtime') { console.log('入れ替え済み (変更なし)'); process.exit(0); }
