@@ -1461,7 +1461,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
       for (const gc of codes) {
         if (gc.code === 1) txt += gc.value;
       }
-      txt = txt.replace(/\\P/g, '\n');
+      txt = txt.replace(/\\\\|\\P/g, m => (m === '\\P' ? '\n' : m));   // 【変更 0.1152】\\ (\ の字) の後ろの P は改行にしない (C:\\Plan)
       // 【修正 0.209】向きは 50 (角度) か、11・21 (文字の進む向き) のどちらかで書かれる。0.208 は 50 だけを見ていた
       // 【変更 0.971】両方あれば後に書かれた方 (仕様書の MTEXT の 11「if both a code 50 and codes 11, 21, 31 are passed, the last one wins」)。
       // 段組みの群 (75 から始まり 76・78・79・48・49・50 と続く) の 50 は段の高さ、101 の後は埋め込みの別の物なので見ない (48 は図形の線種の尺度にも使う)。

@@ -9,7 +9,7 @@ export interface DmlBox { x: number; y: number; w: number; h: number; }
 export interface DmlCtx {
   theme: OfficeTheme; z?: OfficeZip; part?: string; rels?: Map<string, OfficeRel>; media?: OfficeMedia;
   grpFill?: DmlFill | null; dgDepth?: number; defaultSz?: number; defaultFont?: string | null;
-  renderTxbx?: (host: HTMLElement, content: Element | null, dgDepth?: number) => void;   // 【変更 0.948】dgDepth を渡す
+  renderTxbx?: (host: HTMLElement, content: Element | null, dgDepth?: number) => Promise<void> | void;   // 【変更 0.948】dgDepth を渡す。【変更 0.1152】描き終わりを待てる
   [k: string]: any;
 }
 type DmlColor = { color: string; alpha: number };
@@ -510,7 +510,9 @@ export const Dml = (() => {
     return htmlEl('div', 'oc-ph', 'SmartArt (表示できません)');
   }
 
-  function renderShape(node: Element, box: DmlBox, ctx: DmlCtx) {
+  // 【変更 0.1152】async にして、塗りの画像 (fillImage) と Word の文字枠の中身 (renderTxbx) を待つ。0.1151 までは待たずに返したので、
+  //   文字枠の中の画像の後ろの段落が文書を描き終えた後に足され、その段落のタブの幅が決まらず (layoutTabs の後)、失敗は画面の隅の知らせになった
+  async function renderShape(node: Element, box: DmlBox, ctx: DmlCtx) {
     const spPr = ooxmlChild(node, 'spPr');
     const style = ooxmlChild(node, 'style');
     const xf = xfrmOf(spPr);
@@ -538,7 +540,7 @@ export const Dml = (() => {
       } else if (fill && fill.blip) {
         p.setAttribute('fill', 'none');
         const pic = htmlEl('div', 'oc-pic oc-fillpic');
-        fillImage(pic, fill.blip, box, ctx, null);
+        await fillImage(pic, fill.blip, box, ctx, null);
         el.appendChild(pic);
       } else if (fill) {
         p.setAttribute('fill', fill.color || 'none');
@@ -572,7 +574,7 @@ export const Dml = (() => {
       if (ooxmlAttr(bodyPr, 'wrap') === 'none') t.style.whiteSpace = 'nowrap';
       // 【修正 0.948】SmartArt の深さ (dgDepth) をテキストボックスの中の Word の図まで引き継ぐ。0.946 までは Word の側で 0 に戻り、
       // SmartArt → テキストボックス → 同じ SmartArt … が終わらなかった (0.185 の上限のすり抜け)
-      if (txbx && ctx.renderTxbx) ctx.renderTxbx(t, ooxmlChild(txbx, 'txbxContent'), ctx.dgDepth || 0);
+      if (txbx && ctx.renderTxbx) await ctx.renderTxbx(t, ooxmlChild(txbx, 'txbxContent'), ctx.dgDepth || 0);
       else if (tb) dmlText(t, tb, style, ctx);
       el.appendChild(t);
     }

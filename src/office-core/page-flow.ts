@@ -729,12 +729,12 @@ const docxFlow = {
       defaultFont: this.theme.fonts.minorEa,
       renderTxbx: (host: HTMLElement, content: Element | null, dgDepth?: number) => this.renderTxbx(host, content, dgDepth === undefined ? ctx : Object.assign({}, ctx, { dgDepth })) };
   },
-  renderTxbx(host: HTMLElement, content: Element | null, ctx: WRenderCtx) {
+  async renderTxbx(host: HTMLElement, content: Element | null, ctx: WRenderCtx) {
     if (!content) return;
     // 【修正 0.439】フィールドの山 (fld) は本文と分ける。テキストボックスは本文と並んで描くので、共有すると
     // 中の PAGE などのフィールドの途中で、本文側が「隠れたフィールドの中」と見て後ろの字を飛ばした。
     const sub = Object.assign({}, ctx, { allowBreaks: false, inShape: true, flow: simpleFlow(host), prev: null, tblP: null, tblR: null, fld: [] });
-    return this.renderBlocks(ooxmlChildren(content), sub);
+    await this.renderBlocks(ooxmlChildren(content), sub);
   },
   async drawing(dr: Element, pb: WParaBuilder, ctx: WRenderCtx) {
     const inl = ooxmlChild(dr, 'inline'), anc = ooxmlChild(dr, 'anchor');
@@ -979,7 +979,7 @@ const docxFlow = {
         const iv = (i: number, d: string) => vmlLen(ins[i] || d) ?? vmlLen(d);
         t.style.padding = iv(1, '3.6pt') + 'px ' + iv(2, '7.2pt') + 'px ' + iv(3, '3.6pt') + 'px ' + iv(0, '7.2pt') + 'px';
         if (/layout-flow:\s*vertical/.test(ooxmlAttr(tbx, 'style') || '')) t.style.writingMode = 'vertical-rl';
-        this.renderTxbx(t, content, ctx);
+        await this.renderTxbx(t, content, ctx);   // 【変更 0.1152】中身を描き終えるまで待つ (dml の renderShape と同じ)
         el.appendChild(t);
       }
     }
