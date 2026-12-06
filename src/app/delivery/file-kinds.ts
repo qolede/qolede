@@ -73,7 +73,7 @@ export const FileTypeConfig = {
   },
   // 【追加 0.503】3D 点群 (LAS・LAZ・PLY・PCD は固定の形式、xyz・pts は点の並びの文字)。csv・txt は文字のまま (表示の「点群」で見られる)
   points: {
-    exts: ['las', 'laz', 'ply', 'pcd', 'ptx', 'obj', 'e57', 'xyz', 'pts'],
+    exts: ['las', 'laz', 'ply', 'pcd', 'ptx', 'e57', 'xyz', 'pts'],   // 【変更 0.1168】obj は 3D メッシュとして text へ (「点群」でも見られる)
     icon: '☁'
   },
   // 【追加 0.525】動画。再生できるかは中身の符号化で決まるので、再生できない形式も種類には入れて案内を出す (VideoView)
@@ -111,6 +111,7 @@ export const FileTypeConfig = {
       'dbf', 'cpg',   // 【追加 0.947】dBASE の表 (Shapefile の属性。CSV に直して表で見せる)・Shapefile の文字コードの指定
       'ifc',   // 【追加 0.543】IFC (IfcView)
       'stp', 'step', 'igs', 'iges', 'brep', 'brp',   // 【追加 0.756】STEP・IGES・BREP の 3D (StepView。中身は文字なので「文字」でも見られる)
+      'gltf', 'glb', 'obj', 'stl', 'fbx', '3ds',   // 【追加 0.1168】3D メッシュ (StepView の「3D・部品」。2 進のものは「文字」を出さない)
       'asc'],   // 【追加 0.958】ESRI ASCII グリッド (GridView の段彩・3D)
     icon: '📝'
   }
