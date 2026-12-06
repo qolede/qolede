@@ -488,6 +488,8 @@ const TouchUi_ = {
       // 【追加 0.996】全部がツールバーに出ていて「…」の中が空なら、「…」も隠す
       if (more && TouchUi.refreshMore) more.hidden = TouchUi.refreshMore() === 0;
       const scale = parseFloat(getComputedStyle(tb).getPropertyValue('--tb-scale')) || 1;
+      // 【0.1246】ほかの「欄の幅で並びを変える」は CSS のコンテナクエリ (@container qd-pane) にしたが、ここはボタンの大きさ (--tb-scale、
+      //   9 段 × 文字 3 段) を掛けた幅で比べるので JavaScript のまま (コンテナクエリの条件には CSS 変数を書けない)
       pane.classList.toggle('controls-narrow', pane.clientWidth < 720 * scale);
     };
     const schedule = () => { if (!frame) frame = requestAnimationFrame(fit); };
