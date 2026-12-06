@@ -385,10 +385,15 @@ export class DwgBitReader { // mathacad/reader/dwg/DwgBitReader.java
     const c = this.readBS();
     this.lastRgb = null;
     this.lastHasBook = (c & 0x4000) !== 0;
-    // 【修正 0.970】0x4000 (色見本の参照) のときも 0x8000 が立っていて、RGB の BL はデータ部にある (仕様書 2.11「0x8000 is also set in
-    // this case」)。0.969 までは 0x4000 なら RGB を読まず、色見本の色の図形で後ろの値が 32 ビットずれて図形が落ちた
-    if (c & 0x8000) this.lastRgb = this.readBL() & 0xFFFFFF;
+    // 【変更 0.1223】0x4000 (色見本の参照) のときは RGB の BL を読まない。0x8000 も立つが、色は DBCOLOR のハンドル (ハンドル部) にある。
+    // 0.970 は仕様書 2.11「0x8000 is also set in this case」から 0x4000 でも BL を読むようにしたが、LibreDWG (common_entity_data.spec)・
+    // ACadSharp (DwgStreamReaderAC18.ReadEnColor)・libdxfrw (dwgBuffer::getEnColor) はどれも読まない。LibreCAD の書いた色見本の
+    // 色の線 (ordinary_enc_*.dwg) は、読むと後ろが 32 ビットずれて座標が壊れ、図形が落ちた。
+    // 0x4000 に 0x0100・0x0200 が付けば、色の名前・色見本の名前 (TV、R2007 以降もデータ部の 8 ビットの文字) が透過の後に続く
+    if (!(c & 0x4000) && (c & 0x8000)) this.lastRgb = this.readBL() & 0xFFFFFF;
     if (c & 0x2000) this.lastTransp = this.readBL();   // 【変更 0.1182】0.1181 までは読み捨てていた
+    if ((c & 0x4100) === 0x4100) this.readText();
+    if ((c & 0x4200) === 0x4200) this.readText();
     return c & 0x1FF;
   }
   // -------------------------------------------------------------------------------------------------
@@ -474,7 +479,10 @@ export class DwgDecompressor { // mathacad/reader/dwg/DwgDecompressor.java
     const cap = out.length;
     for (let i = 0; i < initLit && outPos < cap; i++) out[outPos++] = nextByte();
     let op1;
-    while ((op1 = nextByte()) !== 0x11) {
+    // 【追加 0.1223】入力が命令の区切りでちょうど終わったら、終わりの印 (0x11) が無くても終わりとする。LibreCAD (libdxfrw 2.0) の
+    // R2004 以降の書き出しは、ページを 1 つの写すだけの並びにして 0x11 を付けない。0.1222 までは「途中で終わっています」で開けなかった
+    // (LibreDWG は読める)。命令の途中で終わるものは今までどおり誤り
+    while (inPos < comp.length && (op1 = nextByte()) !== 0x11) {
       if (op1 < 0x10) break;
       let compBytes, compOff, litCount;
       if (op1 === 0x10) {

@@ -174,6 +174,28 @@ export class BaseDwgParser {
     return { numReactors, xDicMissing };
   }
   // -------------------------------------------------------------------------------------------------
+  /** 【追加 0.1223】色見本の色 (DBCOLOR、LibreDWG の dwg.spec の DBCOLOR = CMC 1 つ) の RGB。CMC は R2004 から BS 索引・BL RGB の順。
+   * RGB の印 (上の 8 ビットが 0xC2) が無い・読めないときは null。同じハンドルは 1 度だけ読む */
+  declare _dbColors: Map<bigint, number | null> | undefined;
+  _dbColorRgb(h: bigint): number | null {
+    const m = (this._dbColors ||= new Map());
+    if (m.has(h)) return m.get(h)!;
+    let rgb: number | null = null;
+    try {
+      if (h && this.objectMap.has(h) && this.ver >= 18) {
+        const info = this.getObjectReaderAndType(this.objectMap.get(h));
+        if ((this.classNames && this.classNames.get(info.type)) === 'DBCOLOR') {
+          this._objHead(info);
+          info.reader.readBS();
+          const v = info.reader.readBL() >>> 0;
+          if ((v >>> 24) === 0xC2) rgb = v & 0xFFFFFF;
+        }
+      }
+    } catch (e) { ParseWarn.skip("BaseDwgParser.dbColor", e); }
+    m.set(h, rgb);
+    return rgb;
+  }
+  // -------------------------------------------------------------------------------------------------
   // 【機能追加】名前文字列を読む共通ヘルパー。R2004以前はT型(本体リーダーから
   // readText())、R2007以降はTU型(本体リーダーとは別の文字列ストリームから
   // readTU())という違いを吸収する。以前はr.readText()に固定していたため、
@@ -381,6 +403,15 @@ export class BaseDwgParser {
   // handleReader、R2004/R2007 は本体リーダーを start+ds へ移動したもの。
   handleSectionReader(info: DwgObjInfo) {
     if (info.handleReader) return info.handleReader;
+    // 【追加 0.1223】R13〜R2007 (R2004 も) はハンドルがデータのすぐ後に続く。データの長さ (ds) がオブジェクトの終わりまで届いてハンドルの入る
+    // 余地が無いときは、ds が誤っているので今の位置 (データを読み終えた所) から読む。LibreCAD (libdxfrw 2.0) の書き出す R2000・R2004・R2007 の
+    // 表の制御オブジェクト (BLOCK_CONTROL・LAYER_CONTROL など) がこの形で、0.1222 まではモデル空間の見出しを引けず図形が 1 つも
+    // 出なかった (LibreDWG は読める)。呼ぶのはデータを読み終えた所から
+    // R2007 は文字列の流れの印 (1 ビット) がデータの終わりにあるので、それを読み飛ばしてから (文字列を持つオブジェクトは ds が正しい)
+    if (info.ds > 0 && info.start + info.ds + 8 > info.reader.endBit && (this.ver <= 18 || (this.ver === 21 && !info.stringReader))) {
+      if (this.ver === 21) info.reader.readBit();
+      return info.reader;
+    }
     info.reader.positionSet(info.start + info.ds);
     return info.reader;
   }
@@ -632,7 +663,11 @@ export class BaseDwgParser {
         this._next = DwgHelpers.resolveHandle(hr.readHandle(), o.selfH);
       }
     }
-    if (o.hasBook) hr.readHandle();   // 【追加 0.580】色見本
+    if (o.hasBook) {   // 【追加 0.580】色見本
+      // 【追加 0.1223】色見本の色 (DBCOLOR) の RGB で描く。0.1222 までは読み捨て、0x4000 の図形は索引の色 (多くは ByLayer) で出た
+      const bh = DwgHelpers.resolveHandle(hr.readHandle(), o.selfH);
+      if (o.rgb === null) { const rgb = this._dbColorRgb(bh); if (rgb !== null) o.rgb = rgb; }
+    }
     if (v >= 15) {
       layerRef = hr.readHandle();
       if (o.ltF === 3) ltRef = hr.readHandle();
