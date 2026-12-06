@@ -951,7 +951,7 @@ export class DwgHelpers {
     // 場合(壊れたファイル・外部参照など)も、レイヤー表示/非表示 UI が
     // 取りこぼさないよう既定値で登録しておく。
     const regLayer = (e: CadEntity) => {
-      const ln = e && e._props ? e._props.layerName : null;
+      const ln = e?._props ? e._props.layerName : null;
       if (ln && !layerTable[ln]) {
         layerTable[ln] = new CadLayer(ln, CadColor.byIndex(7), true, true, "", -1.0);
       }

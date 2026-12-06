@@ -186,7 +186,7 @@ export class BaseDwgParser {
     try {
       if (h && this.objectMap.has(h) && this.ver >= 18) {
         const info = this.getObjectReaderAndType(this.objectMap.get(h));
-        if ((this.classNames && this.classNames.get(info.type)) === 'DBCOLOR') {
+        if ((this.classNames?.get(info.type)) === 'DBCOLOR') {
           this._objHead(info);
           info.reader.readBS();
           const v = info.reader.readBL() >>> 0;
@@ -718,7 +718,7 @@ export class BaseDwgParser {
       if (!BaseDwgParser.DRAWN.has(o.type) && o.gfx) return this._proxyEntity(o);
       if (!BaseDwgParser.DRAWN.has(o.type)) {
         // 【追加 0.647】3D のソリッド・サーフェス・メッシュは描かないので、件数だけ控えて「図形がありません」の理由に使う
-        if (o.type === 37 || o.type === 38 || o.type === 39 || (o.type >= 500 && BaseDwgParser.SOLID_CLASS.test((this.classNames && this.classNames.get(o.type)) || ''))) {
+        if (o.type === 37 || o.type === 38 || o.type === 39 || (o.type >= 500 && BaseDwgParser.SOLID_CLASS.test((this.classNames?.get(o.type)) || ''))) {
           // 【追加 0.1089】形の中身 (ACIS) があれば、辺を上から見た線で描く。描けなければ今までどおり数えるだけ
           const solid = this._modelerEntity(o);
           if (solid) return solid;
@@ -745,7 +745,7 @@ export class BaseDwgParser {
       return out;
     } catch (e) {
       // 【追加 0.1086】描き方を知っている図形でも、読めなかったときは代理図形があればそれで描く (MULTILEADER・表などは AutoCAD が代理図形も書く)
-      if (o && o.gfx) { try { return this._proxyEntity(o); } catch (e2) { ParseWarn.skip('BaseDwgParser.proxy', e2); } }
+      if (o?.gfx) { try { return this._proxyEntity(o); } catch (e2) { ParseWarn.skip('BaseDwgParser.proxy', e2); } }
       return null;
     }
   }
@@ -776,7 +776,7 @@ export class BaseDwgParser {
       ParseWarn.skip('BaseDwgParser.acis', e);
       return null;
     }
-    return out && out.length ? out : null;
+    return out?.length ? out : null;
   }
   // 【追加 0.1089】図形の中の形。仕様書 5.4.1 の 20.4.40 (3DSOLID): 空の印 B、(印 B)、版 BS。
   // 版 1 は「長さ BL + 隠した SAT の文字」を長さ 0 まで繰り返す。版 2 は SAB がそのまま続く (長さ無し)
@@ -951,7 +951,7 @@ export class BaseDwgParser {
       if (!(gap >= 0)) gap = height / 4;
       const props = (finish(new CadPolyline([], false, null as any)) as CadEntity).properties();
       const out = buildTolerance(t.text, new Point2D(t.ins[0], t.ins[1]), new Point2D(t.xdir[0], t.xdir[1]), height, gap, props);
-      return out && out.length ? out : null;
+      return out?.length ? out : null;
     }
     if (pend && pend.kind === 'mleader' && pend.ml) {   // 【追加 0.973】MULTILEADER。ハンドルは線ごとの線種・矢印、文字のスタイルかブロック
       const m = pend.ml;
@@ -981,8 +981,8 @@ export class BaseDwgParser {
       } catch (e) { ParseWarn.skip("BaseDwgParser.leader", e); }
       // 寸法スタイルが読めなければ、ヘッダーの $DIMASZ・$DIMSCALE (【追加 0.1212】。それも無ければ 2.5・1)
       const hv = this.headerVars;
-      const scale = ds && ds.scale > 0 ? ds.scale : hv && hv.dimScale && hv.dimScale > 0 ? hv.dimScale : 1;
-      const asz = L.asz > 0 ? L.asz : ds && ds.asz > 0 ? ds.asz : hv && hv.dimAsz && hv.dimAsz > 0 ? hv.dimAsz : 2.5;
+      const scale = ds && ds.scale > 0 ? ds.scale : hv?.dimScale && hv.dimScale > 0 ? hv.dimScale : 1;
+      const asz = L.asz > 0 ? L.asz : ds && ds.asz > 0 ? ds.asz : hv?.dimAsz && hv.dimAsz > 0 ? hv.dimAsz : 2.5;
       let k = 1;
       while (k < L.pts.length - 1 && L.pts[k].x === L.pts[0].x && L.pts[k].y === L.pts[0].y) k++;
       const arrow = annotArrow(L.pts[0], L.pts[k], asz * scale, ds ? ds.ldrBlk : null, props);
@@ -1519,7 +1519,7 @@ export class BaseDwgParser {
           if (type === 3 && !this._isLayoutOwned(o)) return null;
           let em = null;
           try { em = readDwgEmbeddedMtext(r, T); } catch (e) { ParseWarn.skip("BaseDwgParser.attribMtext", e); }
-          const txt = em && em.text ? em.text : textVal;
+          const txt = em?.text ? em.text : textVal;
           const at = em && Number.isFinite(em.ins[0]) ? em.ins : [insertPt[0], insertPt[1], 0];
           const rot = em && (em.xdir[0] !== 0 || em.xdir[1] !== 0) ? Math.atan2(em.xdir[1], em.xdir[0]) * 180 / Math.PI : rotationAngle * 180 / Math.PI;
           const mt = new CadMtext(new Point2D(at[0], at[1]), em && em.height > 0 ? em.height : height, txt, rot, em ? em.width : 0, em && em.attachment >= 1 && em.attachment <= 9 ? em.attachment : 1, "", P0());

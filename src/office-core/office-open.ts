@@ -221,7 +221,7 @@ export async function openOfficeFile(file: File, buf0?: ArrayBuffer | null) {
         return {
           kind: 'word', format: 'doc', info: props, pages: 0, destroy,
           async render(host: HTMLElement, o?: { stale?: () => boolean }) {
-            const pages = await renderDoc(model, host, urls, o && o.stale);
+            const pages = await renderDoc(model, host, urls, o?.stale);
             this.pages = pages.length;
             return pages;
           }
@@ -240,7 +240,7 @@ export async function openOfficeFile(file: File, buf0?: ArrayBuffer | null) {
       return {
         kind: 'word', format: 'rtf', info: model.info, pages: 0, stats: model.stats, destroy,
         async render(host: HTMLElement, o?: { stale?: () => boolean }) {
-          const pages = await renderDoc(model, host, urls, o && o.stale);
+          const pages = await renderDoc(model, host, urls, o?.stale);
           this.pages = pages.length;
           return pages;
         }
@@ -308,7 +308,7 @@ export function sheetDoc(format: string, wb: XlWorkbook, props: DocProps, urls: 
         let c: OdfChart | null = null;
         try { c = await s.chart(); } catch (e) { ignored('読めないグラフシートは知らせだけにする', e); }
         if (my !== req) return null;
-        if (c && c.series.length) {
+        if (c?.series.length) {
           const root = htmlEl('div', 'ocs-root ocs-chart');
           const w = Math.max(480, Math.min(1200, (scroller.clientWidth || 960) - 32)), hh = Math.round(w * 0.62);
           const img = htmlEl('img', 'oc-chart-img');
@@ -342,7 +342,7 @@ export function odpDoc(format: string, model: OdpModel, destroy: () => void) {
   return {
     kind: 'word', format, info: model.info, pages: 0, stats: model.stats, destroy,
     async render(host: HTMLElement, o?: { stale?: () => boolean }) {
-      const pages = await renderOdp(model, host, o && o.stale);
+      const pages = await renderOdp(model, host, o?.stale);
       this.pages = pages.length;
       return pages;
     }
@@ -352,7 +352,7 @@ export function odtDoc(format: string, model: OdtDoc, urls: OfficeUrls, destroy:
   return {
     kind: 'word', format, info: model.info, pages: 0, stats: model.stats, destroy,
     async render(host: HTMLElement, o?: { stale?: () => boolean }) {
-      const pages = await renderDoc(model, host, urls, o && o.stale);
+      const pages = await renderDoc(model, host, urls, o?.stale);
       this.pages = pages.length;
       return pages;
     }

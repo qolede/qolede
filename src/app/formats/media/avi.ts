@@ -316,7 +316,7 @@ export async function transcodeMjpegAvi(file: Blob, opts: { progress?: (f: numbe
       for (const c of aChunks) {
         if (opts.stale && opts.stale()) throw abort();
         const s = audioToS16(a, await readAt(file, c.off, c.size));
-        if (s && s.length) { buf.push(s); n += s.length; }
+        if (s?.length) { buf.push(s); n += s.length; }
         if (n >= sr * ch) await flush();
       }
       await flush();

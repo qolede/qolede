@@ -404,7 +404,7 @@ export class SxfFeatureParser { // mathacad/reader/sxf/SxfFeatureParser.java
       try {
         // 【変更 0.974】ユーザ定義ハッチングは線の組ごとに 1 つ (色・線種が組ごとに違う)、パターンは線分の組。先頭を本体、残りを一緒に置く
         const hs = SxfHatchParser.parseHatchEntities(f, curveLoops, layerNames, userColors);
-        const hatch = hs && hs.length ? hs[0] : null;
+        const hatch = hs?.length ? hs[0] : null;
         if (hatch && f.id !== undefined) {
           entityMap[f.id] = hatch;
           if (hs!.length > 1) attached.set(f.id, hs!.slice(1));
@@ -541,7 +541,7 @@ export class SxfFeatureParser { // mathacad/reader/sxf/SxfFeatureParser.java
     // 【追加 0.579】添付名に書かれた SAF の名前と、ATRU の属性「ファイル名」
     for (const bn of Object.keys(blocks)) {
       const a = SxfFeatureParser.parseAttrName(bn);
-      if (a && a.saf && !sxfDoc._sxfSafName) sxfDoc._sxfSafName = a.saf;
+      if (a?.saf && !sxfDoc._sxfSafName) sxfDoc._sxfSafName = a.saf;
       if (a && a.kind === 'ATRU' && a.attr === 'ファイル名' && a.value) (sxfDoc._sxfFiles = sxfDoc._sxfFiles || []).push(a.value);
       if (a && a.kind === 'ATRF') (sxfDoc._sxfAtrf = sxfDoc._sxfAtrf || []).push(a.figId);   // 【追加 0.1099】
     }

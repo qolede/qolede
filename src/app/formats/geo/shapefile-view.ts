@@ -291,7 +291,7 @@ export const ShpView = {
     h += row('Shapefile', m.typeName + '、図形 ' + m.records.toLocaleString() + ' 件' + (m.nulls ? ' (うち「なし」' + m.nulls.toLocaleString() + ' 件)' : '') + '、頂点 ' + m.points.toLocaleString() + ' 個');
     const f = (v: number) => Number.isFinite(v) ? (Math.round(v * 1000) / 1000).toLocaleString('ja-JP', { maximumFractionDigits: 3 }) : '?';
     if (m.bbox.every(Number.isFinite)) h += row('範囲', 'X ' + f(m.bbox[0]) + ' 〜 ' + f(m.bbox[2]) + '、Y ' + f(m.bbox[1]) + ' 〜 ' + f(m.bbox[3]));
-    if (m.zRange && m.zRange.every(Number.isFinite)) h += row('Z の範囲', f(m.zRange[0]) + ' 〜 ' + f(m.zRange[1]));
+    if (m.zRange?.every(Number.isFinite)) h += row('Z の範囲', f(m.zRange[0]) + ' 〜 ' + f(m.zRange[1]));
     // 【追加 0.969】M (計測値) の範囲。規格の「値なし」(-10^38 より小さい) は「値なし」と書く
     // Z 付き・マルチパッチの M は省ける (省いたファイルは 0 〜 0 が多い) ので、0 〜 0 なら出さない
     if (m.mRange && ((m.shapeType >= 21 && m.shapeType <= 28) || m.mRange.some(v => v !== 0))) h += row('M の範囲', m.mRange.every(v => v === null) ? '値なし' : m.mRange.map(v => v === null ? '値なし' : f(v)).join(' 〜 '));
@@ -323,7 +323,7 @@ export const ShpView = {
     const st: ShpState = { fileData, dbf: null, head: null, dec: null, byRec: new Map(), base: shpBaseType(m.shapeType), sel: -1, baseRows: '', seq,
       shp: fileData.file || null, meta: m, geographic: /^X は経度/.test(prjNote) };
     const hasZM = !!(m.zRange || m.mRange);
-    if (dbfRec && dbfRec.file) {
+    if (dbfRec?.file) {
       try {
         const cpg = await ShpView.text(cpgRec, 256);
         const o = await ShpView.openDbf(dbfRec.file, cpg);
@@ -534,9 +534,9 @@ export const ShpView = {
     if (!b) return;
     const s3 = ShpView.s3;
     b.hidden = !s3;
-    b.classList.toggle('active', !!(s3 && s3.open));
-    b.setAttribute('aria-pressed', String(!!(s3 && s3.open)));
-    b.title = s3 && s3.open ? '3D を閉じて元の図に戻る (Esc)' : 'Z (高さ) を持つ Shapefile を立体で見る';
+    b.classList.toggle('active', !!s3?.open);
+    b.setAttribute('aria-pressed', String(!!s3?.open));
+    b.title = s3?.open ? '3D を閉じて元の図に戻る (Esc)' : 'Z (高さ) を持つ Shapefile を立体で見る';
   },
   toggle3d() { const s3 = ShpView.s3; if (!s3) return; if (s3.open) ShpView.close3d(); else void ShpView.open3d(); },
   /** read3d の結果から Gl3d の場面を作る (DOM に触れない。試験から呼ぶ)。経緯度なら m に直す */
@@ -645,7 +645,7 @@ export const ShpView = {
     const base = fileData.name.toLowerCase().replace(/\.[^.]*$/, '');
     for (const i of AppState.fileNameAll.get(base + '.' + ext) || []) {
       const r = AppState.files[i];
-      if (r && r.file && r.id.slice(0, r.id.lastIndexOf('/') + 1) === dir) return r;
+      if (r?.file && r.id.slice(0, r.id.lastIndexOf('/') + 1) === dir) return r;
     }
     return null;
   }

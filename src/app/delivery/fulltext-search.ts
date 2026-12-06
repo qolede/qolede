@@ -52,7 +52,7 @@ export const FullText = {
     FullText.running = false;
     FullText.syncBtn();
     const b = FullText.backFocus; FullText.backFocus = null;
-    if (b && b.isConnected) b.focus();
+    if (b?.isConnected) b.focus();
   },
   toggle() { if (FullText.isOpen()) FullText.close(); else FullText.open(); },
   syncBtn() { const b = pageEl('fts-go') as HTMLButtonElement; b.textContent = FullText.running ? '中止' : '探す'; },
@@ -61,7 +61,7 @@ export const FullText = {
     const scope = (pageEl('fts-scope') as HTMLSelectElement).value;
     const want = (k: Kind) => (pageEl('fts-k-' + k) as HTMLInputElement).checked;
     const cur = AppState.files[AppState.currentIndex];
-    const curPath = cur && cur.file ? String(cur.file.customPath || cur.name) : '';
+    const curPath = cur?.file ? String(cur.file.customPath || cur.name) : '';
     const out: { path: string; file: File; kind: Kind }[] = [];
     for (const f of SpecCheck.scanned) {
       if (!f || isMissingScanFile(f)) continue;
@@ -174,10 +174,10 @@ export const FullText = {
   rowsOf(t: { path: string; kind: Kind }, hits: Hit[], query: string): HTMLElement {
     const box = document.createElement('div');
     box.className = 'fts-file';
-    const fd = AppState.files.find(f => f && f.file && String(f.file.customPath || f.name) === t.path);
+    const fd = AppState.files.find(f => f?.file && String(f.file.customPath || f.name) === t.path);
     const head = document.createElement('button');
     head.type = 'button'; head.className = 'fts-head';
-    head.textContent = (fd && fd.title ? fd.title + ' ' : '') + t.path.split('/').slice(1).join('/') + ' (' + hits.length + ')';
+    head.textContent = (fd?.title ? fd.title + ' ' : '') + t.path.split('/').slice(1).join('/') + ' (' + hits.length + ')';
     head.title = t.path;
     head.addEventListener('click', () => void FullText.go(t.path, hits[0], query));
     box.appendChild(head);
@@ -196,7 +196,7 @@ export const FullText = {
   },
   /** 結果を押したとき: そのファイルを開き、PDF はそのページへ送って印を付ける */
   async go(path: string, h: Hit, query: string) {
-    const idx = AppState.files.findIndex(f => f && f.file && String(f.file.customPath || f.name) === path);
+    const idx = AppState.files.findIndex(f => f?.file && String(f.file.customPath || f.name) === path);
     if (idx < 0) { showToast('このファイルはツリーにありません (管理ファイルなど)', 'warning'); return; }
     const fd = AppState.files[idx];
     const pdf = /\.pdf$/i.test(fd.name);
@@ -220,7 +220,7 @@ export const FullText = {
     // PDF を開き終えるのを待って (最大 10 秒)、そのページへ送る
     for (let i = 0; i < 100; i++) {
       const s = PdfPane.session;
-      if (s && s.fileData && s.fileData.id === fd.id && s.pdf && s.base) {
+      if (s?.fileData && s.fileData.id === fd.id && s.pdf && s.base) {
         if (s.requestedIndex !== h.part.page) { if (s.pageSource) s.pageSource.go(h.part.page); else PdfPane.render(s, h.part.page); }
         else PdfPane.paint(s);
         return;

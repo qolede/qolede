@@ -44,7 +44,7 @@ export const CadTools = {
   available() { return !!CadTools.r && !!CadTools.r.doc; },
   /** 【追加 0.1047、0.1064 でここへ】管理ファイルの図面縮尺 (「1:500」「1/500」「S=1:500」) から分母。無ければ 0 */
   scaleOf(fd: FileRec | null | undefined): number {
-    const v = fd && fd.fields ? (fd.fields.find(([t]) => /縮尺/.test(t)) || [])[1] : '';
+    const v = fd?.fields ? (fd.fields.find(([t]) => /縮尺/.test(t)) || [])[1] : '';
     const m = /1\s*[:/：／]\s*([\d,]+)/.exec(String(v || ''));
     const n = m ? Number(m[1].replace(/,/g, '')) : 0;
     return n > 0 && Number.isSafeInteger(n) ? n : 0;
@@ -202,7 +202,7 @@ export const CadTools = {
     const mm = CadTools.mmPerUnit();
     if (sel !== 'auto') return { f: mm * Number(sel), label: '1:' + sel + ' (選んだ縮尺)' };
     const s = CadTools.pts.find(p => p.snap);
-    const f = s && s.snap ? s.snap.f : mm;
+    const f = s?.snap ? s.snap.f : mm;
     // SXF で部分図の縮尺が掛かっていない (用紙の mm のまま) ときは、管理ファイルの図面縮尺で実寸にする (0.1047 から)
     const doc = f === mm && CadTools.isSxf(CadTools.r) ? CadTools.scaleOf((CadTools.r as any).fileData) : 0;
     if (doc) return { f: mm * doc, label: '1:' + doc + ' (管理ファイルの図面縮尺)' };
@@ -358,7 +358,7 @@ export const CadTools = {
     });
     // 【追加 0.1100】押した属性のグループの範囲
     const ah = CadTools.attrHit;
-    if (ah && ah.box && CadTools.mode === 'attr') {
+    if (ah?.box && CadTools.mode === 'attr') {
       const b = ah.box, c = [S(b.minX, b.minY), S(b.maxX, b.minY), S(b.maxX, b.maxY), S(b.minX, b.maxY)];
       ctx.beginPath(); c.forEach(([x, y], k) => (k ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.closePath();
       ctx.lineWidth = 2.5; ctx.strokeStyle = '#d500f9'; ctx.fillStyle = 'rgba(213,0,249,.10)'; ctx.fill(); ctx.stroke();
@@ -381,7 +381,7 @@ export const CadTools = {
       for (const [x, y] of sp.slice(0, p.length)) { ctx.beginPath(); ctx.arc(x, y, 3.5, 0, Math.PI * 2); ctx.fill(); }
     }
     // 吸い付く点の印
-    if (hv && hv.snap) {
+    if (hv?.snap) {
       const [x, y] = S(hv.x, hv.y);
       ctx.lineWidth = 2; ctx.strokeStyle = '#00e676';
       ctx.strokeRect(x - 6, y - 6, 12, 12);

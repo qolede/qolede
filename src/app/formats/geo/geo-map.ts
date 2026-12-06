@@ -444,7 +444,7 @@ export const GeoMap = {
       const src = self || list || posEls[0] || coordEl || el;
       const srs = srsOf(src);
       const pl0 = planeOfSrs(srs);
-      if (pl0 && pl0.tokyo) { tokyo = true; return []; }
+      if (pl0?.tokyo) { tokyo = true; return []; }
       const out: number[][] = [];
       const take = (raw: number[], dim: number) => {
         if (raw.length % dim) uneven++;   // 【追加 0.652】数の個数が次元で割り切れない
@@ -644,7 +644,7 @@ export const GeoMap = {
         b0.append(...GeoMap.planeTools(c));
         host.appendChild(b0);
       }
-      const ask = !!(c.plane && c.plane.need && !GeoMap.zone);
+      const ask = !!(c.plane?.need && !GeoMap.zone);
       GeoMap.message(host, ask ? '平面直角座標系を選んでください' : '地図に描けるものがありません',
         ask ? '座標系の名前から系 (第 I〜XIX 系) を決められませんでした。上の欄で選ぶと地図に描きます。' :
           (c.notes.length ? c.notes.join('。') : '経緯度の点・線・面が見つかりませんでした。'));
@@ -747,7 +747,7 @@ export const GeoMap = {
     sel.title = '平面直角座標系 (第 I〜XIX 系)';
     const none = document.createElement('option');
     none.value = '';
-    none.textContent = c.plane && c.plane.auto ? '第 ' + c.plane.auto + ' 系 (座標系の名前から)' : '系を選ぶ';
+    none.textContent = c.plane?.auto ? '第 ' + c.plane.auto + ' 系 (座標系の名前から)' : '系を選ぶ';
     sel.appendChild(none);
     for (let z = 1; z <= 19; z++) { const o = document.createElement('option'); o.value = String(z); o.textContent = '第 ' + z + ' 系'; sel.appendChild(o); }
     sel.value = GeoMap.zone ? String(GeoMap.zone) : '';

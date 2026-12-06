@@ -63,7 +63,7 @@ function readGrid(t: Element | null): GridInfo {
         if (vt === 'float' || vt === 'percentage' || vt === 'currency') v = ooxmlNum(odfAttr(c, 'value'), null);
         else { const p = odfChildren(c, 'p').map(x => x.textContent || '').join('\n'); v = p || null; }
         const d = odfChild(odfChild(c, 'g'), 'desc');
-        if (d && d.textContent && !desc.has(normRange(d.textContent))) desc.set(normRange(d.textContent), { r: g.length, c: row.length });
+        if (d?.textContent && !desc.has(normRange(d.textContent))) desc.set(normRange(d.textContent), { r: g.length, c: row.length });
         for (let i = 0; i < cr && row.length < 1000; i++) row.push(v);
       }
       for (let i = 0; i < rep && g.length < CHART_ROWS; i++) g.push(row);
@@ -218,7 +218,7 @@ export function chartSvg(c: OdfChart, w: number, h: number): string {
   let top = 8, bottom = h - 8, left = 8, right = w - 8;
   if (c.title) { text(w / 2, top + 16, c.title, 15, 'middle', 'font-weight="bold"'); top += 24; }
   if (c.subtitle) { text(w / 2, top + 12, c.subtitle, 11); top += 18; }
-  const colorOf = (i: number, s?: ChartSeries) => (s && s.color) || PALETTE[i % PALETTE.length];
+  const colorOf = (i: number, s?: ChartSeries) => (s?.color) || PALETTE[i % PALETTE.length];
   // 【追加 0.900】描く点が多いグラフは、項目を step 個に 1 つだけ描く (全部の系列で同じ項目を残すので、積み上げも崩れない)。
   // 幅の画素よりずっと多い点を 1 つずつ SVG の部品にすると、SVG の文字が数百 MB になった (R2)
   const longest = Math.max(0, ...c.series.map(s => s.values.length));
@@ -230,7 +230,7 @@ export function chartSvg(c: OdfChart, w: number, h: number): string {
   if (notes.length) { bottom -= 14; text(left, h - 6, notes.join('。'), 10, 'start', 'fill="#666"'); }
   const pie = c.kind === 'circle' || c.kind === 'ring';
   // 凡例
-  const items = pie ? c.categories.map((name, i) => ({ name, color: ((c.series[0] && c.series[0].pointColors) || [])[i] || PALETTE[i % PALETTE.length] }))
+  const items = pie ? c.categories.map((name, i) => ({ name, color: (c.series[0]?.pointColors || [])[i] || PALETTE[i % PALETTE.length] }))
     : c.series.map((s, i) => ({ name: s.name, color: colorOf(i, s) }));
   if (c.legend && items.length) {
     const lw = Math.min(w * 0.35, 24 + Math.max(...items.map(it => it.name.length)) * 11);

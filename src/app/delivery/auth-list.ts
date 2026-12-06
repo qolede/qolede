@@ -39,7 +39,7 @@ export const AuthList = {
     // 【追加 0.439】開く前にフォーカスのあった所 (ツリーなど) へ戻す
     const b = AuthList.backFocus;
     AuthList.backFocus = null;
-    if (b && b.isConnected && typeof b.focus === 'function') b.focus();
+    if (b?.isConnected && typeof b.focus === 'function') b.focus();
   },
   show() {
     const el = AuthList.el = pageEl('overlay-auth');
@@ -80,12 +80,12 @@ export const AuthList = {
       for (const n of nodes) {
         const i = AppState.fileIdMap.get(n.id);
         const rec = i === undefined ? null : AppState.files[i];
-        if (n.children && n.children.length) {
+        if (n.children?.length) {
           const isGroup = String(n.id).includes(GROUP_ID_SEP);
           // 【変更 0.243】親と同じ名前の分類 (種別と細別が同じなど) は見出しを重ねない
           const nm = isGroup ? ((rec && rec.name) || String(n.text || '')) : '';
           walk(n.children, isGroup && nm !== path[path.length - 1] ? path.concat(nm) : path);
-        } else if (rec && rec.file && rec.type !== 'folder' && !out.has(rec.file)) {
+        } else if (rec?.file && rec.type !== 'folder' && !out.has(rec.file)) {
           const key = path.join('\u0001');
           let seq = gseq.get(key);
           if (seq === undefined) gseq.set(key, seq = gseq.size);
@@ -275,7 +275,7 @@ export const AuthList = {
     const out: AuthItem[] = [];
     let prev: string[] = [];
     list.forEach(it => {
-      const h = (it.x && it.x.heads) || [];
+      const h = it.x?.heads || [];
       let d = 0;
       while (d < h.length && d < prev.length && h[d] === prev[d]) d++;
       for (let k = d; k < h.length; k++) out.push({ head: h[k], depth: k });

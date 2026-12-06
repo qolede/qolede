@@ -368,8 +368,8 @@ export class ComparePanel {
       st.n ? '最小 ' + sg(st.min) + ' ・ 最大 ' + sg(st.max) + U : '',
       st.n ? '規格値 ±' + Math.round(this.tol * 1000) + ' mm の内 ' + pc(st.within, st.n) + ' (' + st.within.toLocaleString() + ' 点)' : ''
     ];
-    if (st.cells && st.cells.n) lines.push('升 ' + st.cells.size + ' m の平均: ' + st.cells.n.toLocaleString() + ' 升 ・ 規格値の内 ' + pc(st.cells.within, st.cells.n) + ' ・ ' + sg(st.cells.min) + ' 〜 ' + sg(st.cells.max) + U);
-    if (vol && vol.cells) {
+    if (st.cells?.n) lines.push('升 ' + st.cells.size + ' m の平均: ' + st.cells.n.toLocaleString() + ' 升 ・ 規格値の内 ' + pc(st.cells.within, st.cells.n) + ' ・ ' + sg(st.cells.min) + ' 〜 ' + sg(st.cells.max) + U);
+    if (vol?.cells) {
       const m3 = (v: number) => v.toLocaleString('ja-JP', { maximumFractionDigits: v < 100 ? 2 : 1 }) + ' m³';
       lines.push('土量 (升 ' + vol.cell + ' m、' + vol.area.toLocaleString('ja-JP', { maximumFractionDigits: 1 }) + ' m²): 盛土 ' + m3(vol.fill) + ' ・ 切土 ' + m3(vol.cut) + ' ・ 差し引き ' + (vol.fill - vol.cut >= 0 ? '+' : '−') + m3(Math.abs(vol.fill - vol.cut)));
     }

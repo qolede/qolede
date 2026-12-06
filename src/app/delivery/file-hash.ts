@@ -147,7 +147,7 @@ export const FileHash = {
     copy.title = 'SHA-256 の値をクリップボードへ写す';
     copy.addEventListener('click', () => {
       const ok = () => { copy.textContent = '写しました'; setTimeout(() => { copy.textContent = 'コピー'; }, 1500); };
-      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(hex).then(ok, () => FileHash.select(code));
+      if (navigator.clipboard?.writeText) navigator.clipboard.writeText(hex).then(ok, () => FileHash.select(code));
       else FileHash.select(code);
     });
     const cmp = document.createElement('input');

@@ -45,7 +45,7 @@ export const SxfRasterView = {
     const dir = fileData.id.slice(0, fileData.id.lastIndexOf('/') + 1);
     for (const i of AppState.fileNameAll.get(SxfRasterView.baseName(r.file).toLowerCase()) || []) {
       const c = AppState.files[i];
-      if (c && c.file && c.id.slice(0, c.id.lastIndexOf('/') + 1) === dir) return c;
+      if (c?.file && c.id.slice(0, c.id.lastIndexOf('/') + 1) === dir) return c;
     }
     return null;
   },

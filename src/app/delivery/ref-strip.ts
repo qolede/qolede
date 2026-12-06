@@ -163,11 +163,11 @@ export const RefStrip = {
     };
     const addSelf = (i: number) => {
       const f = AppState.files[i];
-      if (f && f.name && refSourcesOf(f).length > 0) addKey(refKeyOfFile(f), f.name);
+      if (f?.name && refSourcesOf(f).length > 0) addKey(refKeyOfFile(f), f.name);
     };
     const addRefsOf = (i: number) => {
       const f = AppState.files[i];
-      if (f && f.refFiles) f.refFiles.forEach(raw => addKey(refKey(raw), String(raw).trim()));
+      if (f?.refFiles) f.refFiles.forEach(raw => addKey(refKey(raw), String(raw).trim()));
     };
     const src = RefStrip.cardSourceOf(index);
     addSelf(src);
@@ -181,7 +181,7 @@ export const RefStrip = {
     const ok = (k: string) => cards.some(c => c.key === k && c.index >= 0);
     if (keep && ok(RefStrip.base)) return RefStrip.base;
     const f = AppState.files[index];
-    const self = f && f.name ? refKeyOfFile(f) : '';
+    const self = f?.name ? refKeyOfFile(f) : '';
     if (ok(self)) return self;
     const first = cards.find(c => c.index >= 0);
     return first ? first.key : '';
@@ -330,7 +330,7 @@ export const RefStrip = {
     const label = missing ? card.raw : refLabelOf(f);
     b.title = missing
       ? '参考図: ' + card.raw + '\nこの参考図は電子成果品に含まれていません'
-      : '参考図: ' + label + (f && f.name ? '\n' + f.name : '') + '\nこの参考図の写真 ' + card.photos.length + ' 枚' +
+      : '参考図: ' + label + (f?.name ? '\n' + f.name : '') + '\nこの参考図の写真 ' + card.photos.length + ' 枚' +
         (sel ? '\n(いま写真を並べている参考図)' : '');
     if (sel) b.setAttribute('aria-pressed', 'true');
     const th = document.createElement('div');
@@ -394,7 +394,7 @@ export const RefStrip = {
     // 移るときは、最初の写真を引き継ぐ。どちらでもなければ、いま見ているもの。
     let from = cur;
     const curF = AppState.files[cur];
-    const lists = curF && curF.refFiles && curF.refFiles.some(r => refIndexOf(refKey(r), cur) === refIndex);   // 【変更 0.622】
+    const lists = curF?.refFiles?.some(r => refIndexOf(refKey(r), cur) === refIndex);   // 【変更 0.622】
     if (!lists && AppState.refReturn && AppState.refReturn.to === cur && AppState.files[AppState.refReturn.from]) {
       from = AppState.refReturn.from;
     }
@@ -507,7 +507,7 @@ export const RefStrip = {
     const b = document.createElement('button');
     b.className = 'rs-tile';
     b.dataset.i = String(i);
-    b.title = refLabelOf(f) + (f && f.name ? '\n' + f.name : '');
+    b.title = refLabelOf(f) + (f?.name ? '\n' + f.name : '');
     const th = document.createElement('div');
     th.className = 'rs-thumb';
     th.appendChild(RefStrip.thumbNode(f, i));
@@ -531,7 +531,7 @@ export const RefStrip = {
     }
     const d = document.createElement('div');
     d.className = 'rs-icon';
-    const ext = (f && f.name ? f.name.split('.').pop() || '' : '').toLowerCase();
+    const ext = (f?.name ? f.name.split('.').pop() || '' : '').toLowerCase();
     d.textContent = (f && f.type === 'cad') || FileTypeConfig.cad.exts.includes(ext)
       ? FileTypeConfig.cad.icon
       : (f && f.type === 'text' ? '📝' : (f && f.type === 'office' ? (/^x/.test(ext) ? '📗' : (/^p/.test(ext) ? '📙' : '📘')) : '📄'));   // 【変更 0.178】
@@ -727,7 +727,7 @@ export function renderRefButtons(index: number, fileData: FileRec) {
       const lowerRefName = refKey(refName);   // 【変更 0.622】フォルダ付きならフォルダも見る (R7)
       const targetIndex = refIndexOf(lowerRefName, index);   // 【変更 0.279】同じ成果品の中の図 (R1)
       const targetObj = targetIndex !== -1 ? AppState.files[targetIndex] : null;
-      if (targetObj && targetObj.smartLabel) {
+      if (targetObj?.smartLabel) {
         displayTitle = targetObj.smartLabel;
       }
       const btn = document.createElement('button');

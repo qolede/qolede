@@ -15,11 +15,11 @@ export const JwwInfo = {
     if (!h || h.variable('$JWWVERSION') === undefined) return '';
     let out = '';
     const j = doc._jww;
-    if (j && j.paper) out += row('用紙', j.paper);
+    if (j?.paper) out += row('用紙', j.paper);
     // 【追加 0.1035】JWS (図形登録) の挿入の基準点 (用紙の mm)
-    if (j && j.symbol) out += row('挿入の基準点', j.symbol.x.toLocaleString() + ', ' + j.symbol.y.toLocaleString());
+    if (j?.symbol) out += row('挿入の基準点', j.symbol.x.toLocaleString() + ', ' + j.symbol.y.toLocaleString());
     // 【追加 0.1033】図形のあるレイヤグループの名前と縮尺 (Jw_cad の縮尺は分母。小数のこともある)
-    if (j && j.groups.length) {
+    if (j?.groups.length) {
       const sc = (v: number) => '1/' + (Math.round(v * 1000) / 1000).toLocaleString();
       out += row('縮尺', j.groups.map(x => x.g.toString(16).toUpperCase() + (x.name ? ' ' + x.name : '') + ' ' + sc(x.scale)).join('、'));
     }

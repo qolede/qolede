@@ -359,10 +359,10 @@ export async function decodeJxlJxr(file: Blob, opts?: { maxPixels?: number }): P
   const head = await readJxHead(file);
   if (!head) throw new FormatError('中身が JPEG XL でも JPEG XR でもありません (先頭の印が合いません)。');
   const px = head.width * head.height;
-  const limit = Math.min(head.kind === 'jxl' ? JXL_PIXELS : JXR_PIXELS, opts && opts.maxPixels ? opts.maxPixels : Infinity);
+  const limit = Math.min(head.kind === 'jxl' ? JXL_PIXELS : JXR_PIXELS, opts?.maxPixels ? opts.maxPixels : Infinity);
   if (px > limit) {
     // 縮小画像だけの上限で断るときは、壊れた印でなく「省略」の印を出す (showTiffThumbnailError の TIFF_THUMB_SKIPPED)
-    if (opts && opts.maxPixels && px <= (head.kind === 'jxl' ? JXL_PIXELS : JXR_PIXELS)) {
+    if (opts?.maxPixels && px <= (head.kind === 'jxl' ? JXL_PIXELS : JXR_PIXELS)) {
       throw Object.assign(new UserError('大きい画像のため縮小画像を省略しました。'), { code: 'TIFF_THUMB_SKIPPED' });
     }
     throw new UserError('画像が大きすぎて表示できません (' + head.width + ' × ' + head.height + ' px。上限は ' + (limit / 1e4).toLocaleString() + ' 万画素)。');

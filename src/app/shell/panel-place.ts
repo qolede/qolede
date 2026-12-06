@@ -354,7 +354,7 @@ export const PanelPlace = {
         const v = offs[i] + 'px';
         if (m.el.style.getPropertyValue('--pp-off') !== v) m.el.style.setProperty('--pp-off', v);
         const d = PanelPlace.defs.get(m.el.dataset.pp || '');
-        placed.push({ m, row, off: offs[i], h: items[i].h, shown: items[i].shown, x0: items[i].x0, x1: items[i].x1, sized: !!(d && d.size), want: items[i].want });
+        placed.push({ m, row, off: offs[i], h: items[i].h, shown: items[i].shown, x0: items[i].x0, x1: items[i].x1, sized: !!d?.size, want: items[i].want });
       });
     }
     // 【追加 0.928】高さの変わる部品 (属性・レイヤ) は、反対側の段にある操作盤などに届かない高さまでにする (--pp-opp)。

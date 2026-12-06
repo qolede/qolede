@@ -32,7 +32,7 @@ export const SpecCheck = {
     const recs = scanned.map(f => ({ file: f, path: String(f.customPath || f.name) }));
     const files = recs.map(r => r.path);
     const ids = new Map<string, string>();   // 格納パス → ツリーの id (一覧の「開く」)
-    for (const fd of AppState.files) if (fd && fd.file && fd.id) ids.set(String(fd.file.customPath || fd.name), fd.id);
+    for (const fd of AppState.files) if (fd?.file && fd.id) ids.set(String(fd.file.customPath || fd.name), fd.id);
     if (!specRoots(files).length && !indexTypos(files).length) {   // 【変更 0.989】管理ファイルの名前の打ち間違いだけでも出す
       SpecCheck.counts = { error: 0, warn: 0, files: 0, running: false, ran: false }; SpecCheck.update(); return; }
     SpecCheck.counts = { error: 0, warn: 0, files: 0, running: true, ran: false };
@@ -149,7 +149,7 @@ export const SpecCheck = {
       if (n % 25 === 0) { await new Promise(r => setTimeout(r, 0)); if (!alive()) return; }
       try {
         let f = jpegFacts(new Uint8Array(await file.slice(0, SPEC_PHOTO_HEAD).arrayBuffer()));
-        if (f && f.more && file.size > SPEC_PHOTO_HEAD) f = jpegFacts(new Uint8Array(await file.slice(0, 1048576).arrayBuffer()));
+        if (f?.more && file.size > SPEC_PHOTO_HEAD) f = jpegFacts(new Uint8Array(await file.slice(0, 1048576).arrayBuffer()));
         p.size = file.size;
         if (f) { p.exifDate = f.exifDate; p.w = f.w; p.h = f.h; p.board = f.board; }   // 【変更 0.1070】小黒板の記入内容も
         done.set(p.path as string, p);

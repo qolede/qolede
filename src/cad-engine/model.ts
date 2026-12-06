@@ -452,7 +452,7 @@ export class PaperLayout { // mathacad/model/PaperLayout.java
     //   paperMargins … 印字可能領域の余白 (mm)。用紙空間の原点は
     //     印字可能領域の左下なので、用紙の左下は (-左余白, -下余白) になる。
     this.paperUnits = plotInfo && typeof plotInfo.units === 'number' ? plotInfo.units : 1;
-    this.paperMargins = (plotInfo && plotInfo.margins) ? plotInfo.margins : null;
+    this.paperMargins = (plotInfo?.margins) ? plotInfo.margins : null;
   }
   // -------------------------------------------------------------------------------------------------
   // 【追加 0.135】用紙そのものの外形を、用紙空間の座標で返す。

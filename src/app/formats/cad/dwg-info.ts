@@ -48,9 +48,9 @@ export const DwgInfo = {
     }
     // 日時: R2004 からは図面のプロパティ (その PC の時刻)。無ければヘッダーの変数 (R2000 は世界時、R13・R14 はその PC の時刻)
     const num = (v: unknown) => (v === undefined || v === null || v === '' ? NaN : Number(v));
-    const cre = info && info.created ? julianText(info.created, true)
+    const cre = info?.created ? julianText(info.created, true)
       : (Number.isFinite(num(get('$TDUCREATE'))) ? julianText(num(get('$TDUCREATE')), false) : julianText(num(get('$TDCREATE')), true));
-    const upd = info && info.updated ? julianText(info.updated, true)
+    const upd = info?.updated ? julianText(info.updated, true)
       : (Number.isFinite(num(get('$TDUUPDATE'))) ? julianText(num(get('$TDUUPDATE')), false) : julianText(num(get('$TDUPDATE')), true));
     if (cre) out += row('作成日時', cre);
     if (upd) out += row('更新日時', upd);

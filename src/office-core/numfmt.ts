@@ -256,7 +256,7 @@ export const NumFmt = (() => {
   }
   function isDateCode(code: string) {
     const secs = compile(code || 'General');
-    return secs[0] && secs[0].isDate;
+    return secs[0]?.isDate;
   }
 
   // General: 列の幅に収まる範囲で、有効桁 15 桁まで
@@ -616,7 +616,7 @@ export const NumFmt = (() => {
     const o = opts || {};
     const secs = compile(code || 'General');
     if (typeof v === 'string') {
-      const ts = secs.length >= 4 ? secs[3] : (secs[0] && secs[0].isText ? secs[0] : null);
+      const ts = secs.length >= 4 ? secs[3] : (secs[0]?.isText ? secs[0] : null);
       if (!ts) return { text: v, color: null };
       let out = '';
       for (const t of ts.toks) if (t.t === 'at') out += v; else if (t.t === 'lit') out += t.s;

@@ -352,7 +352,7 @@ export const PhotoAuth = {
       }
     }
     // 【追加 0.697】写真・黒板のレイヤに照合していない画像や図形が混ざっていれば、OK を「一部未照合」にしてそのことを書く
-    const extra = (photo.extra || 0) + (board && board.extra ? board.extra : 0);
+    const extra = (photo.extra || 0) + (board?.extra ? board.extra : 0);
     if (extra && r.status === 'ok') {
       r.status = 'partial';
       r.note = '写真・黒板のレイヤに、照合していない画像や図形が ' + extra + ' 個あります (照合したのは各レイヤの 1 枚目の JPEG だけです)';
@@ -360,7 +360,7 @@ export const PhotoAuth = {
     // 【追加 0.901】照合した JPEG が画面に出ていないおそれがあれば、OK を「一部未照合」にして理由を書く (0.877 のレビューの S1。0.697 の extra と同じ形)。
     // 照合の結果 (一致・不一致) は変えない。実物のレイヤー化写真は見本が手元に無く、当たらないことは確かめていない (docs/changes/0901.md)
     if (r.status === 'ok') {
-      const unseen = photo.unseen ? '写真レイヤ: ' + photo.unseen : board && board.unseen ? '黒板レイヤ: ' + board.unseen : '';
+      const unseen = photo.unseen ? '写真レイヤ: ' + photo.unseen : board?.unseen ? '黒板レイヤ: ' + board.unseen : '';
       const outside = PhotoAuth.svgOutside(doc);
       if (unseen) {
         r.status = 'partial';

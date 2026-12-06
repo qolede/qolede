@@ -109,7 +109,7 @@ export const RecentStore = {
   async list(): Promise<RecentEntry[]> {
     try {
       const all = (await tx<RecentEntry[]>('readonly', s => s.getAll())) || [];
-      return all.filter(e => e && e.handle).sort((a, b) => b.time - a.time).slice(0, RECENT_MAX);
+      return all.filter(e => e?.handle).sort((a, b) => b.time - a.time).slice(0, RECENT_MAX);
     } catch { return []; }
   },
   /** 開けたものを先頭に足す (同じものは置き換え、RECENT_MAX 件を超えた古いものは消す) */

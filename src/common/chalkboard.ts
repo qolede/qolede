@@ -117,7 +117,7 @@ export function boardFromJpegApps(appn: { m: number; seg: Uint8Array }[]): Board
   }
   if (!board && !vendor) return null;
   const b = board || { items: [], terms: {}, measures: [], vendor: [], vendorName: '' };
-  if (vendor && vendor.rows.length) { b.vendor = vendor.rows; b.vendorName = vendor.name; }
+  if (vendor?.rows.length) { b.vendor = vendor.rows; b.vendorName = vendor.name; }
   return b.items.length || b.measures.length || b.vendor.length ? b : null;
 }
 

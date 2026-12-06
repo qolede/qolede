@@ -40,7 +40,7 @@ export function elementsNamed(root: Document | Element, local: string): Element[
   return out;
 }
 const kids = (root: Element, local: string) => Array.from(root.children).filter(e => (e.localName || e.nodeName.replace(/^.*:/, '')) === local);
-const text = (e: Element | null | undefined) => (e && e.textContent ? e.textContent : '').replace(/[ \t\r\n\f]+/g, ' ').replace(/^ | $/g, '');   // 全角の空白は残す
+const text = (e: Element | null | undefined) => (e?.textContent ? e.textContent : '').replace(/[ \t\r\n\f]+/g, ' ').replace(/^ | $/g, '');   // 全角の空白は残す
 /** 名前空間付きの属性 (epub:type など) を、接頭辞にかかわらず引く */
 export function attrNs(e: Element, ns: string, local: string): string {
   const v = e.getAttributeNS(ns, local);
@@ -169,7 +169,7 @@ export function parseOpf(doc: Document, opfPath: string): EpubPackage {
   let cover = Array.from(items.values()).find(i => i.props.includes('cover-image'));
   if (!cover) { const cid = metaName('cover'); if (cid) cover = items.get(cid); }
   return {
-    opfPath, meta, items, byPath, spine, rtl: (sp && sp.getAttribute('page-progression-direction')) === 'rtl', fixed,
+    opfPath, meta, items, byPath, spine, rtl: (sp?.getAttribute('page-progression-direction')) === 'rtl', fixed,
     navPath: nav ? nav.path : '', ncxPath: ncx ? ncx.path : '', coverPath: cover && /^image\//.test(cover.type) ? cover.path : ''
   };
 }
@@ -285,7 +285,7 @@ export class EpubBook {
   /** 部品の種類 (目録の media-type。無ければ拡張子から) */
   typeOf(path: string): string {
     const it = this.pkg && (this.pkg.byPath.get(path) || this.pkg.byPath.get(this.entryName(path)));
-    if (it && it.type) return it.type;
+    if (it?.type) return it.type;
     return typeByExt(path);
   }
   /** 部品を取り出す。max を超えるものは断る */

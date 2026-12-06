@@ -38,7 +38,7 @@ export const FormatSummary = {
       try { r = await FormatId.detect(fd, { light: true }); } catch (e) { ignored('判定できないものは開けないとして数える', e); }   // 【変更 0.867】PDF の中身 (PDF/A の申告) までは読まない
       if (!alive()) return;
       c.done++;
-      const path = String((fd.file && fd.file.customPath) || fd.name);
+      const path = String(fd.file?.customPath || fd.name);
       if (!r) {
         c.fail++;
         ReadLog.put(path, fd.name, fd.id, 'format', ['形式を判定できなかった (先頭を読めない、または中身から決められない)'], true);

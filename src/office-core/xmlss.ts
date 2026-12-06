@@ -196,7 +196,7 @@ export function readSpreadsheetMl(text: string, notes?: string[]): { wb: XlWorkb
   if (!root || local(root) !== 'Workbook') throw new OfficeError('Excel の XML スプレッドシートとして読めませんでした。');
   // 文書のプロパティ
   const dp = kid(root, 'DocumentProperties');
-  const txt = (n: string) => { const e = kid(dp, n); const s = e && e.textContent ? e.textContent.trim() : ''; return s || undefined; };
+  const txt = (n: string) => { const e = kid(dp, n); const s = e?.textContent ? e.textContent.trim() : ''; return s || undefined; };
   const date = (n: string) => { const s = txt(n); const d = s ? new Date(s) : null; return d && !isNaN(d.getTime()) ? d : undefined; };
   const props: DocProps = { title: txt('Title'), subject: txt('Subject'), creator: txt('Author'), lastModifiedBy: txt('LastAuthor'),
     created: date('Created'), modified: date('LastSaved'), application: 'Microsoft Excel (XML スプレッドシート 2003)' };
@@ -264,7 +264,7 @@ export function readSpreadsheetMl(text: string, notes?: string[]): { wb: XlWorkb
 function readTable(ws: Element, opt: Element | null, xfFor: (id: string | null) => number, xfs: XlXf[], base: { name: string; sz: number },
   ptToCh: (pt: number) => number, date1904: boolean): XlSheet {
   const tb = kid(ws, 'Table');
-  const num = (e: Element | null, n: string) => { const v = kid(e, n); return v && v.textContent ? ooxmlNum(v.textContent.trim(), 0) : 0; };
+  const num = (e: Element | null, n: string) => { const v = kid(e, n); return v?.textContent ? ooxmlNum(v.textContent.trim(), 0) : 0; };
   const sh: XlSheet = {
     rows: new Map(), cols: [], merges: [], links: new Map(), drawings: [], freeze: null,
     showGrid: !kid(opt, 'DoNotDisplayGridlines'), showZeros: !kid(opt, 'DoNotDisplayZeros'),

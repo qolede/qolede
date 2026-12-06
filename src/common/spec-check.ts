@@ -371,7 +371,7 @@ export function specCheck(inp: SpecInput): SpecResult {
     }
     // 【追加 0.1044】版の決まりで名前の決まったファイル (工事 R8.2 の REGISTER/PRE-PIC.JPG・POST-PIC.JPG) は管理ファイルに書かないので、書かれていないとは言わない (#7)
     const edNow = editions.get(root);
-    if (edNow && edNow.files.some(f => up(f.path) === up(p.slice(root.length)))) continue;
+    if (edNow?.files.some(f => up(f.path) === up(p.slice(root.length)))) continue;
     if (owner && !written) addFile(p, 'warn', 'unlisted', '管理ファイル (' + baseOf(owner.slice(0, -1)) + '.XML) に書かれていないファイルです');
   }
   for (const c of perFolder.values()) if (c.n > MAX_PER_KIND)

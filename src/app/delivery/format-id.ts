@@ -154,7 +154,7 @@ export const FormatId = {
         if (first.body.startsWith('application/epub+zip')) return { key: 'epub' };   // 【追加 0.1140】
       }
       // 項目の名前そのもので見る (名前が word/・xl/・ppt/ で始まる項目があるか)。目次が無ければ最初の項目だけ
-      const all = (names && names.length ? names : (first ? [first.name] : []));
+      const all = (names?.length ? names : (first ? [first.name] : []));
       if (all.includes('[Content_Types].xml')) {
         const found = (['docx', 'xlsx', 'pptx'] as const).filter(k => all.some(n => n.startsWith({ docx: 'word/', xlsx: 'xl/', pptx: 'ppt/' }[k])));
         const own = found.find(k => KINDS[k].exts.includes(ext));   // 2 つ以上あるとき (ふつうは無い) は、拡張子に合う方
@@ -208,7 +208,7 @@ export const FormatId = {
       const repExt = kind ? kind.ext : ext;
       // 【変更 0.873】入れ物 (ZIP・OLE) は、拡張子の行があればその行を引く (0.872 までは sfz・kmz・dwfx・odg が代表の zip の行、名前も「ZIP 書庫」になった。A2)
       const row = FormatId.row(kind && FormatId.row(ext) && (kind.cont || kind.exts.includes(ext)) ? ext : repExt) || FormatId.row(ext);
-      const extRow = kind && kind.cont ? FormatId.row(ext) : null;
+      const extRow = kind?.cont ? FormatId.row(ext) : null;
       const label = (extRow && extRow.name) || (s && s.label) || (kind ? kind.label : (row ? row.name : ''));
       // 拡張子との食い違い: 中身で決めた形式の拡張子の並びに、今の拡張子が無いとき。
       // 【変更 0.873】入れ物 (ZIP・OLE) は食い違いにしない。ほかの形式の土台にもなる印 (soft) は、拡張子が別の形式のものと分かっているときだけ

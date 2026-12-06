@@ -181,7 +181,7 @@ export const ReadLogView = {
     if (ReadLogView.el) { ReadLogView.el.hidden = true; modalHide(ReadLogView.el); }   // 【変更 0.1245】
     const b = ReadLogView.backFocus;
     ReadLogView.backFocus = null;
-    if (b && b.isConnected) b.focus();
+    if (b?.isConnected) b.focus();
   },
   render() {
     const tb = document.getElementById('readlog-tbody') as HTMLTableSectionElement | null;

@@ -23,7 +23,7 @@ export function parentFolderId(id: string): string | null {
   if (!id || id === 'root') return null;
   // 【修正 0.103】まず表示中のツリーの親子関係を見る。ツリーに無い
   // (=表示対象外の)ものだけ、従来どおり id 文字列から推測する。
-  if (TreeMode.parentIds && TreeMode.parentIds.has(id)) {
+  if (TreeMode.parentIds?.has(id)) {
     return TreeMode.parentIds.get(id) ?? null;
   }
   const i = id.lastIndexOf('/');
@@ -80,7 +80,7 @@ export function updateNavState() {
   const cadOk = kind === 'cad' && !!R && !!R.doc && !CadEmpty.isEmpty(R);
   const textOk = kind === 'text' && TextView.active;
   const zoomable = (cadOk || kind === 'image' || (kind === 'office' && !!OfficeView.content) || textOk || (kind === 'ebook' && !!EpubView.book) ||   // 【変更 0.1140】EPUB (文字の大きさ)
-    !!(PdfPane.session && PdfPane.session.pdf));   // 【変更 0.178】office を加えた
+    !!PdfPane.session?.pdf);   // 【変更 0.178】office を加えた
   ['tb-fit-both', 'tb-fit-width', 'tb-fit-height', 'tb-zoom-in', 'tb-zoom-out', 'tb-zoom-100'].forEach(id => {
     const b: any = document.getElementById(id);
     if (b) b.disabled = !zoomable;
@@ -151,8 +151,8 @@ export const ViewCmd = {
     const s = PdfPane.session;
     if (s) return s.pdf ? (s.rot || 0) : null;
     const kind = currentViewKind();
-    if (kind === 'cad') return window.currentCadRenderer && window.currentCadRenderer.doc && !CadEmpty.isEmpty(window.currentCadRenderer) ? window.currentCadRenderer.rot : null;   // 【変更 0.902】図形の無い図面では回転も出さない
-    if (kind === 'image') return ImageView.el && ImageView.el.getAttribute('src') ? ((AppState.imgState as any).rot || 0) : null;
+    if (kind === 'cad') return window.currentCadRenderer?.doc && !CadEmpty.isEmpty(window.currentCadRenderer) ? window.currentCadRenderer.rot : null;   // 【変更 0.902】図形の無い図面では回転も出さない
+    if (kind === 'image') return ImageView.el?.getAttribute('src') ? ((AppState.imgState as any).rot || 0) : null;
     return null;
   },
   actual() {

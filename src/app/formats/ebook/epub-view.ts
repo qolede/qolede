@@ -532,7 +532,7 @@ const EpubView_ = {
     const sh = EpubView.shadow;
     if (!sh || !EpubView.scroller) return false;
     const w = document.createTreeWalker(EpubView.scroller, NodeFilter.SHOW_TEXT, {
-      acceptNode: (t) => (t.parentElement && t.parentElement.closest('rt, rp') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT)
+      acceptNode: (t) => (t.parentElement?.closest('rt, rp') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT)
     });
     let k = 0, hit: Range | null = null, first: Range | null = null;
     for (let t = w.nextNode() as Text | null; t && !hit; t = w.nextNode() as Text | null) {
@@ -588,7 +588,7 @@ const EpubView_ = {
     if (!EpubView.book || !EpubView.scroller || EpubView.el.style.display === 'none') return false;
     if (e.ctrlKey || e.metaKey || e.altKey) return false;
     const t = e.target as HTMLElement;
-    if (t && t.closest && t.closest('select, input, textarea, #sidebar, #settings-pop, #print-pop, #attr-host, [role="menu"], [role="dialog"], [role="listbox"]')) return false;
+    if (t?.closest && t.closest('select, input, textarea, #sidebar, #settings-pop, #print-pop, #attr-host, [role="menu"], [role="dialog"], [role="listbox"]')) return false;
     const p = EpubView.pos();
     const page = Math.max(40, Math.round(p.page * 0.9));
     const n = EpubView.book.pkg.spine.length;
@@ -659,5 +659,5 @@ export const EpubSpineSource = {
   index: () => EpubView.target >= 0 ? EpubView.target : EpubView.index,
   label: (i: number) => EpubView.labelOf(i),
   go: (i: number) => EpubView.go(i),
-  kind: () => EpubView.book && EpubView.book.pkg.fixed ? 'ページ' : '章'
+  kind: () => EpubView.book?.pkg.fixed ? 'ページ' : '章'
 };

@@ -327,8 +327,8 @@ interface PdfiumParts { script: string; wasm: Uint8Array; font: Uint8Array | nul
         } else q.resolve(m);
       };
       worker.onerror = (e) => {
-        if (e && e.preventDefault) e.preventDefault();
-        if (gen === generation) reset(new Error('PDF の描画エンジンが止まりました' + (e && e.message ? ': ' + e.message : '。')));
+        if (e?.preventDefault) e.preventDefault();
+        if (gen === generation) reset(new Error('PDF の描画エンジンが止まりました' + (e?.message ? ': ' + e.message : '。')));
       };
       // wasm と書体は Worker を起こし直すときにも使うので、写しを渡す
       const extra: Record<string, ArrayBuffer> = {};
@@ -356,7 +356,7 @@ interface PdfiumParts { script: string; wasm: Uint8Array; font: Uint8Array | nul
       this.userUnit = 1;
     }
     getViewport(opts?: { scale?: number }) {
-      const scale = (opts && opts.scale) || 1;
+      const scale = opts?.scale || 1;
       return { width: this.view[2] * scale, height: this.view[3] * scale, scale };
     }
     render(opts: { canvasContext: CanvasRenderingContext2D; viewport: { width: number; height: number } }) {

@@ -247,7 +247,7 @@ export function showToast(message: string, type = 'error') {
   // 【追加 0.1048】知らせはツールバー (とパンくず) の下に出す。0.1047 までは画面の上から 20px で、狭い窓ではツールバーのボタンに重なった (#18)
   {
     const tb = document.getElementById('toolbar');
-    const r = tb && tb.getClientRects().length ? tb.getBoundingClientRect() : null;
+    const r = tb?.getClientRects().length ? tb.getBoundingClientRect() : null;
     container.style.top = (r && r.bottom > 0 ? Math.round(r.bottom) + 8 : 20) + 'px';
   }
   // トースト要素の作成

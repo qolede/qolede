@@ -314,7 +314,7 @@ export async function readOdt(src: OdtSrc): Promise<DocModel & { stats: Record<s
     }
     else {
       const bin = odfChild(img, 'binary-data');
-      if (bin && bin.textContent) {
+      if (bin?.textContent) {
         try {
           const raw = atob(bin.textContent.replace(/\s+/g, ''));
           const u8 = new Uint8Array(raw.length);
@@ -591,8 +591,8 @@ export async function readOdt(src: OdtSrc): Promise<DocModel & { stats: Record<s
             if (vc && vm) vc.left--;
             // 縦に覆われたセルは縦の結合の続き。結合の左端でない列と、横だけに覆われたセルは横の結合の続き (merged)
             const prev = cells[cells.length - 1];
-            const horiz = vm ? !(vc && vc.head) : !!(prev && (prev.first || prev.merged));
-            cells.push({ w, merged: horiz, first: false, vmerge: vm && !!(vc && vc.head), vrestart: false, valign: 0, vertical: false, brc: null });
+            const horiz = vm ? !vc?.head : !!(prev && (prev.first || prev.merged));
+            cells.push({ w, merged: horiz, first: false, vmerge: vm && !!vc?.head, vrestart: false, valign: 0, vertical: false, brc: null });
             paras.push([]);
             col++;
             continue;

@@ -208,7 +208,7 @@ export const Jtd = (() => {
     const endCell = () => { if (cell) { if (cur.length || !cell.length) end(); cell = null; } };
     const endRow = () => { endCell(); if (row) { if (table) (table.rows || (table.rows = [])).push(row); row = null; } };
     // 【変更 0.251】文字の無い表 (図や飾りをセルで作った所) は組まない (コードレビュー_0250 の R9)
-    const endTable = () => { endRow(); if (table) { if (table.rows && table.rows.length && !blank(textOf([table]))) out.push(table); table = null; } };
+    const endTable = () => { endRow(); if (table) { if (table.rows?.length && !blank(textOf([table]))) out.push(table); table = null; } };
     for (let k = 0; k < tokens.length; k++) {
       const t = tokens[k];
       if (t.kind === 'cell') {
@@ -239,7 +239,7 @@ export const Jtd = (() => {
         const list = target();
         if (cur.length) end();
         const last = list[list.length - 1];
-        if (last && last.anchors) last.anchors.push(t);
+        if (last?.anchors) last.anchors.push(t);
         else list.push({ anchors: [t] });
       }
     }
@@ -249,7 +249,7 @@ export const Jtd = (() => {
     const junk = /^[\sЀҐ︔​]*$/;
     while (out.length) {
       const p = out[out.length - 1];
-      if (p.page || (p.items && p.items.every(x => x.text !== undefined && junk.test(x.text)))) out.pop();
+      if (p.page || (p.items?.every(x => x.text !== undefined && junk.test(x.text)))) out.pop();
       else break;
     }
     return out;

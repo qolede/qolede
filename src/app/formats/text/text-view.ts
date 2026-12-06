@@ -322,7 +322,7 @@ const TextView_ = {
     TextView.binMesh = binMesh;
     TextView.bytes = u8;
     TextView.token = token;
-    TextView.guessed = !!(opts && opts.guessed);
+    TextView.guessed = !!opts?.guessed;
     TextView.detected = TextView.detect(u8);
     TextView.enc = 'auto';
     const ext = ext0 === 'kmz' ? (TextView.loadNote ? 'txt' : 'kml') : ext0 === 'dbf' ? (got.note.startsWith('dBASE') ? 'csv' : 'txt') : ext0;   // 読めなかった KMZ は理由の文字を出す
@@ -335,7 +335,7 @@ const TextView_ = {
     const sniffed = sniffText(ext, u8, TextView.treeFmt);
     TextView.isGeo = sniffed.isGeo;
     TextView.isIfc = ext === 'ifc';   // 【追加 0.543】
-    TextView.step = (opts && opts.step) || (Object.hasOwn(STEP_EXTS, ext) ? STEP_EXTS[ext] : null);   // 【修正 0.948】拡張子は表そのものの名前だけ (x.constructor を STEP にしない)
+    TextView.step = opts?.step || (Object.hasOwn(STEP_EXTS, ext) ? STEP_EXTS[ext] : null);   // 【修正 0.948】拡張子は表そのものの名前だけ (x.constructor を STEP にしない)
       // 【追加 0.756】.p21 でも中身が 3D の STEP なら (shell/preview-strategies の cad から)
     TextView.mode = TextView.isIfc || TextView.step ? 'draw' : (TextView.isCsv ? TextView.csvMode : (TextView.isMd ? TextView.mdMode : (TextView.treeFmt ? TextView.treeMode : 'text')));
     if (TextView.mode === 'map' && !TextView.isGeo) TextView.mode = 'tree';

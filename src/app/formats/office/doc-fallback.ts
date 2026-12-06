@@ -76,11 +76,11 @@ export const DocFallback = {
         await new Promise<void>(res => { f.addEventListener('load', () => res(), { once: true }); setTimeout(res, 3000); });
         const fit = () => {
           const d = f.contentDocument;
-          if (d && d.documentElement) f.style.height = Math.max(200, d.documentElement.scrollHeight) + 'px';
+          if (d?.documentElement) f.style.height = Math.max(200, d.documentElement.scrollHeight) + 'px';
         };
         fit();
         const d = f.contentDocument;
-        if (d && d.body && typeof ResizeObserver !== 'undefined') { ro = new ResizeObserver(fit); ro.observe(d.body); }
+        if (d?.body && typeof ResizeObserver !== 'undefined') { ro = new ResizeObserver(fit); ro.observe(d.body); }
       },
       destroy() {
         if (ro) ro.disconnect();

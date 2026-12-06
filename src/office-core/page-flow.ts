@@ -254,7 +254,7 @@ const docxFlow = {
     if (indL) st.marginLeft = indL + 'pt';
     if (indR) st.marginRight = indR + 'pt';
     if (indF) st.textIndent = indF + 'pt';
-    const g = ctx.sect && ctx.sect.grid && ctx.sect.grid.type !== 'default' ? ctx.sect.grid.pitch : 12;
+    const g = ctx.sect?.grid && ctx.sect.grid.type !== 'default' ? ctx.sect.grid.pitch : 12;
     let b = P.autoB ? 14 : (P.spBL ? P.spBL / 100 * g : (P.spB || 0) / TWIPS_PER_PT);
     let a = P.autoA ? 14 : (P.spAL ? P.spAL / 100 * g : (P.spA || 0) / TWIPS_PER_PT);
     if (b) st.paddingTop = b + 'pt';
@@ -310,7 +310,7 @@ const docxFlow = {
     // 番号・記号
     if (numInfo) {
       const nt = this.nextNumber(numInfo.numId, numInfo.ilvl);
-      if (nt && nt.text) {
+      if (nt?.text) {
         const nr = readRPr(nt.lvl.rPr, Object.assign({}, markR, { u: null, hl: null, shd: null }));
         const s = htmlEl('span', 'ofd-num', nt.text);
         s.style.cssText = this.runCss(nr, P, ctx);
@@ -345,7 +345,7 @@ const docxFlow = {
         case 'hyperlink': {
           const r = ooxmlRelId(c);
           const rel = r ? ctx.rels.get(r) : null;
-          const url = rel && rel.external ? safeUrl(rel.target) : null;
+          const url = rel?.external ? safeUrl(rel.target) : null;
           const anchor = ooxmlAttr(c, 'anchor');
           if (!url && !anchor) { await this.renderInline(c, pb, ctx, R0); break; }
           const a = htmlEl('a', 'ofd-a');
@@ -431,7 +431,7 @@ const docxFlow = {
         } else if (t === 'end') {
           const top = fld.pop();
           if (top && top.phase === 'instr') { top.phase = 'result'; fldHidden(fld, -1); this.fieldStart(top, pb, ctx); }
-          if (top && top.skip) fldHidden(fld, -1);   // 山から出た skip の分
+          if (top?.skip) fldHidden(fld, -1);   // 山から出た skip の分
           if (top && top.pushed === pb) pb.pop();
         }
         continue;
@@ -491,7 +491,7 @@ const docxFlow = {
   },
   // タブ: 位置の指定 (タブ位置) がある段落だけ、後で幅を測って合わせる
   tab(pb: WParaBuilder, R: WRPr, ctx: WRenderCtx) {
-    if (pb.P.tabs && pb.P.tabs.size) {
+    if (pb.P.tabs?.size) {
       const t = htmlEl('span', 'ofd-tab');
       t.style.cssText = R._css !== undefined ? R._css : (R._css = this.runCss(R, pb.P, ctx));
       pb.add(t);
@@ -517,7 +517,7 @@ const docxFlow = {
     s.style.fontSize = (this.szOf(R) * 0.65) + 'pt';
     pb.add(s);
     if (kind === 'en') this.endList.push({ kind, id, n });
-    else if (ctx.flow && ctx.flow.cur) ctx.flow.cur.notes.push({ kind, id, n });
+    else if (ctx.flow?.cur) ctx.flow.cur.notes.push({ kind, id, n });
   },
   async renderNotes(list: WNoteRef[], pageEl: HTMLElement, kind: string) {
     if (!list.length) return;
@@ -930,7 +930,7 @@ const docxFlow = {
       const id = ooxmlRelId(imd) || ooxmlAttr(imd, 'relid');
       const rel = id ? ctx.rels.get(id) : null;
       const m = rel && !rel.external ? await this.media.get(rel.target) : null;
-      if (m && m.url) {
+      if (m?.url) {
         const img = htmlEl('img');
         img.alt = '';
         img.src = m.url;

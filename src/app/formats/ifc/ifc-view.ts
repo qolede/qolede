@@ -416,7 +416,7 @@ export const IfcView = {
     if (m.over) out.push('行が多く、形状を試したのは途中までの物だけです');
     if (m.counts.has('IFCRELVOIDSELEMENT')) out.push('開口の切り抜きは web-ifc の計算の結果です。計算できない形では切り抜かれずに出ることがあり、それは見分けられません');
     // 【追加 0.1112】予備の形の計算部品で作り直した引き算
-    if (res.reserve && res.reserve.kept) out.push('開口などの引き算 ' + res.reserve.kept.toLocaleString() + ' 件は、web-ifc の計算では面が抜けたので、予備の計算 (geokernel) の結果で描いています');
+    if (res.reserve?.kept) out.push('開口などの引き算 ' + res.reserve.kept.toLocaleString() + ' 件は、web-ifc の計算では面が抜けたので、予備の計算 (geokernel) の結果で描いています');
     if (m.counts.has('IFCSEGMENTEDREFERENCECURVE')) out.push('IfcSegmentedReferenceCurve (カントを含む線) は web-ifc が扱えないので、それに沿う形状は描けず、線形にカントは入りません');
     if (m.counts.has('IFCIMAGETEXTURE') || m.counts.has('IFCPIXELTEXTURE') || m.counts.has('IFCBLOBTEXTURE')) out.push('テクスチャは貼らず、色だけで描いています');
     return out;

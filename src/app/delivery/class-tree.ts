@@ -104,12 +104,12 @@ export function buildClassTreeData(nativeTreeData: TreeDataNode[]): TreeDataNode
     for (const fn of fileNodes) {
       const idx = AppState.fileIdMap.get(fn.id);
       const meta = (idx === undefined) ? null : AppState.files[idx];
-      const g = meta && meta.group ? meta.group : null;
+      const g = meta?.group ? meta.group : null;
       // 【v1.00】分類表示では、親のグループノードが既に区分・工種を示しているので、
       // 行のラベルから「[施工状況写真]」のような接頭辞を落として表題だけにする。
       // (フォルダ表示側のラベルは触らない。あちらでは種類が分からないため)
       let node = fn;
-      if (meta && meta.title && meta.title !== fn.text) {
+      if (meta?.title && meta.title !== fn.text) {
         // 【修正 0.152】表題だけに差し替えるとき、行末の印まで落としていた。
         // フォルダ表示には出る 🗺️ (参考図あり) が分類表示では消えており、
         // 0.152 で足した 📷 n (この図を参照している写真の枚数) も同じだった。
@@ -122,7 +122,7 @@ export function buildClassTreeData(nativeTreeData: TreeDataNode[]): TreeDataNode
     spec.levels.forEach((lv, li) => {
       if (!lv.optional) return;
       const distinct = new Set<string>();
-      entries.forEach(e => { if (e.values && e.values[li]) distinct.add(e.values[li]); });
+      entries.forEach(e => { if (e.values?.[li]) distinct.add(e.values[li]); });
       if (distinct.size <= 1) entries.forEach(e => { if (e.values) e.values[li] = ''; });
     });
 
@@ -151,7 +151,7 @@ export function buildClassTreeData(nativeTreeData: TreeDataNode[]): TreeDataNode
     // 最初に実際に使われている階層に対してだけ適用する。
     const firstLevel = spec.levels.find((lv, li) =>
       entries.some(e => e.values && e.values[li]));
-    if (firstLevel && firstLevel.showEmpty && spec.order[firstLevel.name]) {
+    if (firstLevel?.showEmpty && spec.order[firstLevel.name]) {
       for (const v of spec.order[firstLevel.name]) {
         if (!rootBucket.children.has(v)) {
           rootBucket.children.set(v, {
@@ -268,7 +268,7 @@ export function buildClassTreeData(nativeTreeData: TreeDataNode[]): TreeDataNode
     // 【変更 0.1048】PHOTO・DRAWINGF などのフォルダだけを開いたとき (根がそのフォルダ) も、フォルダの名前で分類の決まりを引く。
     //   0.1047 までは根の id (root) で引いたので、写真の CD を別に受け取って PHOTO だけを選ぶと分類にならなかった (#15)
     let leafName = String(n.id).split('/').pop();
-    if (n.id === 'root') { const ri = AppState.fileIdMap.get('root'); const rr = ri === undefined ? null : AppState.files[ri]; if (rr && rr.name) leafName = String(rr.name); }
+    if (n.id === 'root') { const ri = AppState.fileIdMap.get('root'); const rr = ri === undefined ? null : AppState.files[ri]; if (rr?.name) leafName = String(rr.name); }
     const hit = (n.icon === '📁') ? groupSpecForFolder(leafName) : null;
     if (hit) {
       const files: TreeDataNode[] = [];
@@ -282,7 +282,7 @@ export function buildClassTreeData(nativeTreeData: TreeDataNode[]): TreeDataNode
         return Object.assign({}, n, { state: { collapsed: false }, children: buildGroups(files, hit.spec, n.id) });
       }
     }
-    if (n.children && n.children.length) {
+    if (n.children?.length) {
       return Object.assign({}, n, { children: transform(n.children) });
     }
     return n;
@@ -336,7 +336,7 @@ export const TreeMode = {
       let leaves = 0;
       for (const n of list) {
         if (parentId !== undefined) TreeMode.parentIds.set(n.id, parentId);
-        if (n.children && n.children.length) {
+        if (n.children?.length) {
           TreeMode.childIds.set(n.id, n.children.map(c => c.id));
           const sub = walk(n.children, n.id);
           TreeMode.leafCounts.set(n.id, sub);

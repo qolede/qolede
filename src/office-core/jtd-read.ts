@@ -50,12 +50,12 @@ export function readJtd(bytes: Uint8Array | null, isFragments: boolean, boxBytes
           formatted.textBoxes = allBoxes.filter(b => b.frame && b.frame.w > 0 && b.frame.h > 0 && (b.border || b.blocks.length));
         }
         // 【追加 0.1024】ページの背景
-        if (link && link.bg) { try { formatted.background = JtdX.background(link.bg); } catch (e) { console.warn('一太郎のページの背景:', e); } }
+        if (link?.bg) { try { formatted.background = JtdX.background(link.bg); } catch (e) { console.warn('一太郎のページの背景:', e); } }
         // 【追加 0.1025】脚注
-        if (link && link.note) { try { formatted.footnotes = JtdX.footnotes(link.note); } catch (e) { console.warn('一太郎の脚注:', e); } }
+        if (link?.note) { try { formatted.footnotes = JtdX.footnotes(link.note); } catch (e) { console.warn('一太郎の脚注:', e); } }
         // 【追加 0.1020】用紙に固定した枠 (画像・図形・文字枠) の番号
         // 【追加 0.1022】回り込みの枠 (語 25 に 0x80・0x100・0x200 のどれかがあり 4 が無い) の番号
-        if (link && link.frame) {
+        if (link?.frame) {
           try { const fr = JtdX.frames(link.frame); formatted.fixedFrames = fr.filter(f => f.fixed).map(f => f.id); formatted.textFrames = fr.filter(f => f.onText && !f.fixed).map(f => f.id); formatted.wrapFrames = fr.filter(f => f.wrap & 0x380 && !(f.wrap & 4)).map(f => f.id); }
           catch (e) { console.warn('一太郎の枠:', e); }
         }
@@ -64,7 +64,7 @@ export function readJtd(bytes: Uint8Array | null, isFragments: boolean, boxBytes
   }
   const blocks: any[] = Jtd.paragraphs(tokens);   // 段落・表 (表は rows を持つ。型は jtd を詰めるときに決める)
   let boxes: any[] = [];
-  if (boxBytes && boxBytes.length) {
+  if (boxBytes?.length) {
     try { boxes = Jtd.layoutBoxes(boxBytes).filter((b: any) => !Jtd.blank(Jtd.textOf(b.blocks))); } catch (e) { console.warn('一太郎の枠の文字:', e); }
   }
   // 【追加 0.252】埋め込みの画像 (番号順。0.254 で PNG・GIF も)。合わないものは数だけ数えて注意書きに出す
@@ -111,11 +111,11 @@ export function readJtd(bytes: Uint8Array | null, isFragments: boolean, boxBytes
   if (badVectors) warnings.push('文字枠・図形のうち ' + badVectors + ' 個は対応していない形か壊れているため表示していません。');
   // 【追加 0.1023】図形 (/Frame の種類 4 の枠と /FigureData の FDMVector)。本文に目印が 1 つだけある枠は本文の位置に (geometry)、
   // 文字枠の文字に目印のある枠はその文字枠の中に (formatted.figures、枠の番号 → 図形) 置く。どちらでもないものは末尾の一覧に出る
-  if (link && link.frame && link.figs && link.figs.length) {
+  if (link?.frame && link.figs && link.figs.length) {
     try {
       const frames = JtdX.frames(link.frame);
       if (!allBoxes.length && boxBytes) { try { allBoxes = JtdX.textBoxes(boxBytes, link.box, link.frame); } catch (e) { allBoxes = []; } }
-      const boxAnchors: [number, number[]][] = allBoxes.filter(b => b.anchors && b.anchors.length).map(b => [b.layout, b.anchors!]);
+      const boxAnchors: [number, number[]][] = allBoxes.filter(b => b.anchors?.length).map(b => [b.layout, b.anchors!]);
       const inBox = new Set(boxAnchors.flatMap(([, ids]) => ids));
       const byFrame = new Map<number, any>();
       for (const ff of JtdFig.frameFigures(frames, link.figs, boxAnchors)) {
@@ -218,7 +218,7 @@ function sheetsByInfo(cfb: Cfb): { sheets: JtdSheet[]; active: number } | null {
       sheets.push({ name: it.name || 'Sheet' + (k + 1), dir, bytes: cfb.at('ObjectSheets', 'DocSheet', dir, 'DocumentText') || null });
     } else if (type === 1) {
       const it = oleItems[ref];   // 【変更 0.477】OLE のシートの名前とアプリケーション名 (round64)
-      sheets.push({ name: (it && it.name) || 'Sheet' + (k + 1), bytes: null, ole: true, app: it ? it.app : undefined });
+      sheets.push({ name: (it?.name) || 'Sheet' + (k + 1), bytes: null, ole: true, app: it ? it.app : undefined });
     }
     else return null;
   }

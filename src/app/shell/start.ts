@@ -173,7 +173,7 @@ pdfResizeObserver.observe(PdfPane.stage);
 // 文書は読み込み役 (qd-pdfium-loader) が開き直してあるので、ページを描くだけでよい。
 window.addEventListener('qd-pdfium-fonts', () => {
   const s = PdfPane.session;
-  if (s && s.pdf && PdfPane.current(s)) PdfPane.render(s, s.requestedIndex, { keepError: true });
+  if (s?.pdf && PdfPane.current(s)) PdfPane.render(s, s.requestedIndex, { keepError: true });
 });
 window.addEventListener('blur', PdfFocus.schedule);
 pageEl('view-doc').addEventListener('focus', PdfFocus.schedule);
@@ -490,7 +490,7 @@ NavHold.init();   // 【追加 0.464】
 FileOrder.exifReader = (u8: Uint8Array) => {
   const j = PhotoAuth.scanJpeg(u8);
   const r = j ? PhotoAuth.exifRaw(j.app1) : null;
-  return r && r.dto ? new TextDecoder('latin1').decode(r.dto).replace(/\0+$/, '') : null;
+  return r?.dto ? new TextDecoder('latin1').decode(r.dto).replace(/\0+$/, '') : null;
 };
 // -------------------------------------------------------------------------------------------------
 window.jumpToFileName = function(fileName) {
@@ -618,7 +618,7 @@ function scrollableView(): HTMLElement | null {
  */
 function scrollViewByKey(e: KeyboardEvent): boolean {
   const t = e.target as HTMLElement;
-  if (t && t.closest && t.closest('#sidebar, #settings-pop, #print-pop, #attr-host, #overlay-layers, [role="menu"], [role="dialog"], [role="listbox"]')) return false;
+  if (t?.closest && t.closest('#sidebar, #settings-pop, #print-pop, #attr-host, #overlay-layers, [role="menu"], [role="dialog"], [role="listbox"]')) return false;
   const v = scrollableView();
   if (!v || (t && v.contains(t))) return false;
   const page = Math.max(KEY_SCROLL_LINE_PX, Math.round(v.clientHeight * KEY_SCROLL_PAGE_RATIO));
@@ -1026,7 +1026,7 @@ document.addEventListener('mouseup', () => {
       const nodeId = titleEl.getAttribute('data-id') || '';
       const idx = AppState.fileIdMap.get(nodeId) ?? -1;
       const fileData = idx >= 0 ? AppState.files[idx] : null;
-      if (fileData && fileData.tooltip && TreeTip.current) {   // 【変更 0.914】⚙ の「属性の吹き出し」のツリーがオフなら出さない
+      if (fileData?.tooltip && TreeTip.current) {   // 【変更 0.914】⚙ の「属性の吹き出し」のツリーがオフなら出さない
         show(e, 't' + idx, fileData);
         return;
       }
@@ -1051,7 +1051,7 @@ document.addEventListener('mouseup', () => {
       if (item) {
         const idx = parseInt(item.getAttribute('data-preview-index') || '', 10);
         const fileData = idx >= 0 ? AppState.files[idx] : null;
-        if (fileData && fileData.tooltip && GalleryTip.current) {
+        if (fileData?.tooltip && GalleryTip.current) {
           const t = item.getAttribute('title');
           if (t !== null) { item.setAttribute('data-tip-title', t); item.removeAttribute('title'); }
           show(e, 'g' + idx, fileData);
@@ -1149,7 +1149,7 @@ InitialFit.init();   // 【追加 0.921】
 InitialFit.snapshot = () => {
   const s = PdfPane.session;
   let kind = s ? (s.pdf ? (s.tiff ? 'tiff' : 'pdf') : '') : currentViewKind();
-  if (kind === 'image') { const f = AppState.files[AppState.currentIndex]; kind = InitialFit.imageKind(f && f.name); }   // 【追加 0.938】写真の欄で描いた TIFF も 'tiff' (923-04)
+  if (kind === 'image') { const f = AppState.files[AppState.currentIndex]; kind = InitialFit.imageKind(f?.name); }   // 【追加 0.938】写真の欄で描いた TIFF も 'tiff' (923-04)
   if (!['image', 'tiff', 'pdf', 'cad', 'office'].includes(kind)) return null;
   // 【追加 0.938】開き終わっていない表示は覚えない (Fable レビュー B1)。0.937 までは、前の写真を残したまま次の写真の倍率がまだ決まっていない間や、
   // 文書を描いている途中に送ると、その途中の見え方 (全体・手の倍率 1) を覚え、幅に合わせていた見え方が次から全体に戻った
@@ -1158,7 +1158,7 @@ InitialFit.snapshot = () => {
     if (ImageHold.isHolding() || !st || st.fit === '1' || st.fit === 'px') return null;
   }
   if (kind === 'office' && OfficeView.el && OfficeView.el.querySelector('.oc-loading')) return null;
-  if (kind === 'office' && (OfficeView.lib ? OfficeView.lib.kind === 'xlsx' : !(OfficeView.content && OfficeView.content.querySelector('.ofd-page')))) return null;
+  if (kind === 'office' && (OfficeView.lib ? OfficeView.lib.kind === 'xlsx' : !(OfficeView.content?.querySelector('.ofd-page')))) return null;
   const z = TouchUi.zoomState();
   return z ? { kind, mode: z.mode, scale: z.scale } : null;
 };

@@ -16,7 +16,7 @@ export interface PdfOutlineState { token: number; items: PdfOutlineItem[]; trunc
 export const PdfOutline = {
   /** 今出している PDF のしおり。無い・まだ読んでいない・PDF でないときは null */
   current: null as PdfOutlineState | null,
-  set(st: PdfOutlineState | null) { PdfOutline.current = st && st.items.length ? st : null; },
+  set(st: PdfOutlineState | null) { PdfOutline.current = st?.items.length ? st : null; },
   available() { return !!PdfOutline.current; },
   /** しおりの数 (入れ子も数える) */
   countOf(items: PdfOutlineItem[]): number { let n = 0; for (const it of items) n += 1 + PdfOutline.countOf(it.items); return n; },

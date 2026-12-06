@@ -465,7 +465,7 @@ export class DocxDoc {
     let absId = n.abs;
     let a = absId ? this.abs.get(absId) : undefined;
     // numStyleLink: スタイル側の番号定義を使う
-    for (let g = 0; a && a.link && g < 4; g++) {
+    for (let g = 0; a?.link && g < 4; g++) {
       const P = this.styleP(a.link);
       const n2 = P.numId ? this.nums.get(P.numId) : null;
       if (!n2) break;
@@ -474,7 +474,7 @@ export class DocxDoc {
     }
     if (!a) return null;
     const o = n.ov.get(ilvl);
-    const lvl = (o && o.lvl) || a.lvls.get(ilvl);
+    const lvl = o?.lvl || a.lvls.get(ilvl);
     return lvl ? { lvl, absId, a, ov: o, n } : null;
   }
   // 番号を 1 つ進めて文字を返す
@@ -490,7 +490,7 @@ export class DocxDoc {
     const startOf = (k: number) => {
       const o = L.n.ov.get(k);
       if (o && o.start !== null) return o.start;
-      const l = (o && o.lvl) || a.lvls.get(k);
+      const l = o?.lvl || a.lvls.get(k);
       return l ? l.start : 1;
     };
     cs[ilvl] = cs[ilvl] === null ? startOf(ilvl) : cs[ilvl] + 1;
@@ -508,7 +508,7 @@ export class DocxDoc {
         const k = Number(d) - 1;
         const v = cs[k] === null ? startOf(k) : cs[k];
         const ok = L.n.ov.get(k);
-        const l = (ok && ok.lvl) || a.lvls.get(k) || lvl;
+        const l = ok?.lvl || a.lvls.get(k) || lvl;
         return fmtListNum(v, lvl.isLgl && k < ilvl ? 'decimal' : l.fmt);
       });
     }
@@ -539,7 +539,7 @@ export class DocxDoc {
     return gridLh(m);
     function gridLh(mult: number) {
       const g = sect && sect.grid;
-      if (g && g.pitch && P.snap !== false && (g.type === 'lines' || g.type === 'linesAndChars' || g.type === 'snapToChars')) {
+      if (g?.pitch && P.snap !== false && (g.type === 'lines' || g.type === 'linesAndChars' || g.type === 'snapToChars')) {
         const need = Math.max(1, Math.ceil(szPt * 1.25 / g.pitch - 0.01));
         return g.pitch * need * mult;
       }

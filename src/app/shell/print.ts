@@ -520,7 +520,7 @@ const PrintUi_ = {
     btn.setAttribute('aria-expanded', 'false');
     btn.innerHTML = Icons.html('print') + '<span class="tb-lbl">印刷</span>';   // 【変更 0.210】絵文字をやめた (0.211 で文字も)
     btn.setAttribute('aria-label', '印刷');
-    if (set && set.parentNode) set.parentNode.insertBefore(btn, set);
+    if (set?.parentNode) set.parentNode.insertBefore(btn, set);
     PrintUi.btn = btn;
     const pop = document.createElement('div');
     pop.id = 'print-pop';
@@ -587,7 +587,7 @@ const PrintUi_ = {
     const i = AppState.currentIndex;
     const fd = (i >= 0 && i < AppState.files.length) ? AppState.files[i] : null;
     if (AuthList.isOpen()) return { kind: 'auth', fd };   // 【追加 0.219】信憑性確認・改ざん検知の一覧
-    if (PrintUi.inspect && PrintUi.inspect.isOpen()) return { kind: 'inspect', fd };   // 【追加 0.1063】検査の印の一覧
+    if (PrintUi.inspect?.isOpen()) return { kind: 'inspect', fd };   // 【追加 0.1063】検査の印の一覧
     const start = document.getElementById('start-screen');
     if (!fd || (start && start.style.display !== 'none')) return { kind: 'none', fd: null };
     if (fd.type === 'folder' && PrintUi.shown('view-folder')) return { kind: 'folder', fd };
@@ -627,7 +627,7 @@ const PrintUi_ = {
     const row = (label: string, html: string) => '<div class="set-row"><div class="set-label">' + label + '</div><div class="set-value">' + html + '</div></div>';
     // 【追加 0.965】工事写真台帳の設定を出しているときは、台帳の中身にする
     const PhotoAlbum = PrintUi.album;
-    if (PhotoAlbum && PhotoAlbum.active) {
+    if (PhotoAlbum?.active) {
       pop.innerHTML = PhotoAlbum.panelHtml();
       showPop(pop, PrintUi.btn);   // 【変更 0.1244】popover
       anchorPop(pop, PrintUi.btn);   // 【追加 0.996】印刷のボタンのすぐ下に
@@ -711,7 +711,7 @@ const PrintUi_ = {
         }
         if (cur.kind === 'office' && OfficeView.sheet) {
           const sv = (OfficeView.sheet as unknown as { view?: { virtual?: boolean } }).view;
-          note.push(sv && sv.virtual ? '行の多い表は、先頭から決まった行の数までを印刷します。'   // 【追加 0.962】行を仮想化した表
+          note.push(sv?.virtual ? '行の多い表は、先頭から決まった行の数までを印刷します。'   // 【追加 0.962】行を仮想化した表
             : '表は読み込み済みの行まで印刷します。下までスクロールすると残りの行も読み込まれます。');
         }   // 【修正 0.902】CSV の表でも「Excel は…」と出ていた (U11)
         break;
@@ -861,7 +861,7 @@ const PrintUi_ = {
     hidePop(PrintUi.pop);   // 【変更 0.1244】popover
     PrintUi.btn.setAttribute('aria-expanded', 'false');
     if (!back) return;
-    if (to && to.isConnected && isShown(to)) to.focus({ preventScroll: true });
+    if (to?.isConnected && isShown(to)) to.focus({ preventScroll: true });
     else if (!focusFirstShown(PrintUi.btn.id, 'tb-more')) (document.activeElement as HTMLElement).blur();
   },
   cadOptions(cur: PrintCur): CadPrintOpts {
@@ -965,7 +965,7 @@ const PrintUi_ = {
     // 行を仮想化した大きな表は、見ている所の行しか作っていないので、先頭から SHEET_PRINT_CELLS までの行を作り直して印刷し、終わったら戻す
     const sheetView = cur.kind === 'office' && OfficeView.sheet ? (OfficeView.sheet as unknown as { view?: { next?: number; vr?: unknown[]; virtual?: boolean; printRows?: () => { rows: number; total: number; end: () => void } } }).view : null;
     let printed: { rows: number; total: number } | null = null;
-    if (sheetView && sheetView.virtual && sheetView.printRows) {
+    if (sheetView?.virtual && sheetView.printRows) {
       const pr = sheetView.printRows();
       PrintUi.undo.push(() => pr.end());
       printed = pr;
@@ -973,7 +973,7 @@ const PrintUi_ = {
     if (printed && printed.rows < printed.total) {
       const note = document.createElement('div');
       note.className = 'pr-note';
-      note.textContent = sheetView && sheetView.virtual
+      note.textContent = sheetView?.virtual
         ? '※ この表は行が多いため、' + printed.total.toLocaleString() + ' 行のうち先頭の ' + printed.rows.toLocaleString() + ' 行までを印刷しています。'
         : '※ この表は ' + printed.total.toLocaleString() + ' 行のうち、読み込んだ ' + printed.rows.toLocaleString() + ' 行までを印刷しています。残りの行も印刷するには、表を下までスクロールしてから印刷してください。';
       target.insertBefore(note, target.firstChild);
@@ -1454,7 +1454,7 @@ const PrintUi_ = {
     const shot = (v: unknown) => String(v || '').replace(/^(\d{4}):(\d\d):(\d\d)/, '$1/$2/$3');
     const shortName = (x: AuthRow) => /(^|\/)PHOTO\/(PIC|DRA)\/[^/]+$/i.test(x.path) ? x.path.split('/').pop() : x.path.split('/').slice(1).join('/') || x.path;
     const table = (list: AuthItem[], mode: string, heads: boolean) => {
-      const withTitle = list.some(t => t.x && t.x.title);
+      const withTitle = list.some(t => t.x?.title);
       let cols = mode === 'detail'
         ? [['No.', 'c-no'], ['写真タイトル', 'c-title'], ['ファイル', 'c-path'], ['信憑性確認・改ざん検知', 'c-res'], ['画像', 'c-yn'], ['撮影日時の値', 'c-yn'], ['撮影日時', 'c-shot'], ['作成ソフト・備考', 'c-soft']]
         : [['No.', 'c-no'], ['写真タイトル', 'c-title'], ['ファイル名', 'c-file'], ['撮影日時', 'c-shot'], ['信憑性確認・改ざん検知', 'c-res']];
@@ -1506,7 +1506,7 @@ const PrintUi_ = {
     // 表紙に出せなかったものを知らせる (印刷は止めない)。markTarget より前に出して、紙には載せない
     const warn = [];
     if (!info.name) warn.push('工事名称 (INDEX_C.XML) が見つかりません');
-    if (photos.length && !photos.some(x => x.heads && x.heads.length)) warn.push('写真の分類 (PHOTO.XML) が読めないので、場所の名前順にします');
+    if (photos.length && !photos.some(x => x.heads?.length)) warn.push('写真の分類 (PHOTO.XML) が読めないので、場所の名前順にします');
     if (warn.length && typeof showToast === 'function') showToast('印刷: ' + warn.join('。') + '。', 'warning');
     PrintUi.root.appendChild(box);
     PrintUi.markTarget(PrintUi.root);
@@ -1528,7 +1528,7 @@ const PrintUi_ = {
   // パネルの「印刷」
   async run() {
     if (PrintUi.busy) return;
-    if (PrintUi.album && PrintUi.album.active && PrintUi.pop && !PrintUi.pop.hidden) { await PrintUi.album.run(); return; }   // 【追加 0.965】
+    if (PrintUi.album?.active && PrintUi.pop && !PrintUi.pop.hidden) { await PrintUi.album.run(); return; }   // 【追加 0.965】
     const cur: any = PrintUi.current();
     if (!['cad', 'image', 'text', 'md', 'office', 'folder', 'ooxml', 'auth', 'inspect'].includes(cur.kind)) { PrintUi.open(); return; }
     if (cur.kind === 'image' && ImageHold.isHolding()) { showToast(PrintUi.HOLD_MSG, 'warn'); return; }   // 【追加 0.604】R6

@@ -263,7 +263,7 @@ export function wordMlParts(text: string): FlatPart[] {
   // 文書のプロパティ
   const O = 'urn:schemas-microsoft-com:office:office';
   const dp = descNS(root, O, 'DocumentProperties')[0];
-  const pv = (n: string) => { const x = dp ? descNS(dp, O, n)[0] : null; return x && x.textContent ? esc(x.textContent.trim()) : ''; };
+  const pv = (n: string) => { const x = dp ? descNS(dp, O, n)[0] : null; return x?.textContent ? esc(x.textContent.trim()) : ''; };
   const core = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\r\n<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">' +
     (pv('Title') ? '<dc:title>' + pv('Title') + '</dc:title>' : '') + (pv('Subject') ? '<dc:subject>' + pv('Subject') + '</dc:subject>' : '') +
     (pv('Author') ? '<dc:creator>' + pv('Author') + '</dc:creator>' : '') + (pv('LastAuthor') ? '<cp:lastModifiedBy>' + pv('LastAuthor') + '</cp:lastModifiedBy>' : '') +

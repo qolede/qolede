@@ -170,7 +170,7 @@ export const SvgLayers = {
       if (!index) {
         index = new Map();
         for (const f of AppState.files) {
-          const cp = f && f.file && f.file.customPath;
+          const cp = f?.file && f.file.customPath;
           if (cp && !index.has(cp.toLowerCase())) index.set(cp.toLowerCase(), f);
         }
       }

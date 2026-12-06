@@ -42,7 +42,7 @@ export interface TiffPdfOpts {
 
 function first(tags: TiffTags, tag: number, dflt: number): any {
   const v = tags[tag];
-  return v && v.length ? v[0] : dflt;
+  return v?.length ? v[0] : dflt;
 }
 
 /** ページの一覧 (自前の listPages と同じもの。BigTIFF も読む)。TIFF でなければ例外 */
@@ -86,11 +86,11 @@ function plan(pg: TiffPage, fileLen: number, ccittPixels: number, colorPixels: n
   if (!(W > 0 && H > 0) || W * H > Math.max(TIFF_PIXELS, ccitt ? ccittPixels : colorPixels)) return null;   // 【変更 0.687・0.688】
   const photometric = first(tags, 262, ccitt ? 0 : 1);
   const spp = first(tags, 277, 1);
-  const bpsArr: number[] = tags[258] && tags[258].length ? tags[258] : [1];
+  const bpsArr: number[] = tags[258]?.length ? tags[258] : [1];
   const bps = bpsArr[0];
   if (bpsArr.some(b => b !== bps) || ![1, 2, 4, 8, 16].includes(bps)) return null;
   if (first(tags, 284, 1) === 2 && spp > 1) return null;   // 面順次
-  if (tags[338] && tags[338].length) return null;            // アルファなどの余分なサンプル
+  if (tags[338]?.length) return null;            // アルファなどの余分なサンプル
   if (first(tags, 266, 1) === 2) return null;                // FillOrder 2 (下位ビットから)
   const predictor = first(tags, 317, 1);
   if (predictor !== 1 && !(predictor === 2 && (comp === 5 || comp === 8 || comp === 32946) && bps >= 8)) return null;
@@ -104,7 +104,7 @@ function plan(pg: TiffPage, fileLen: number, ccittPixels: number, colorPixels: n
     const top = Math.pow(2, bps) - 1, rbw: number[] = tags[532];
     if (rbw[0] !== 0 || rbw[2] !== 0 || rbw[4] !== 0 || rbw[1] !== top || rbw[3] !== top || rbw[5] !== top) return null;
   }
-  if (photometric === 5 && ((tags[336] && tags[336].length) || first(tags, 334, 4) !== 4)) return null;
+  if (photometric === 5 && (tags[336]?.length || first(tags, 334, 4) !== 4)) return null;
   let colorSpace = '', decode = '';
   if (ccitt) {
     if (spp !== 1 || bps !== 1 || (photometric !== 0 && photometric !== 1)) return null;
@@ -112,7 +112,7 @@ function plan(pg: TiffPage, fileLen: number, ccittPixels: number, colorPixels: n
     if (comp === 4 && (first(tags, 293, 0) & 2)) return null;
     colorSpace = '/DeviceGray';
   } else if (comp === 7) {
-    if (bps !== 8 || (tags[347] && tags[347].length)) return null;   // JPEGTables 付きは自前 (ブラウザー)
+    if (bps !== 8 || (tags[347]?.length)) return null;   // JPEGTables 付きは自前 (ブラウザー)
     if (spp === 1 && photometric === 1) colorSpace = '/DeviceGray';
     else if (spp === 3 && (photometric === 2 || photometric === 6)) colorSpace = '/DeviceRGB';
     else if (spp === 4 && photometric === 5 && first(tags, 332, 1) === 1) colorSpace = '/DeviceCMYK';   // 【追加 0.975】CMYK の JPEG (ブラウザーは Adobe の反転した CMYK とみなすので、PDFium で描く)
@@ -210,7 +210,7 @@ export function wrapTiffPage(buffer: ArrayBuffer, pageIndex: number, opts?: Tiff
   const index = Math.max(0, Math.min(pages.length - 1, pageIndex | 0));
   const pg = pages[index];
   const u8 = new Uint8Array(buffer);
-  const pl = plan(pg, u8.length, (opts && opts.ccittPixels) || TIFF_PIXELS, (opts && opts.colorPixels) || TIFF_PIXELS);
+  const pl = plan(pg, u8.length, opts?.ccittPixels || TIFF_PIXELS, opts?.colorPixels || TIFF_PIXELS);
   if (!pl) return null;
   const W = pg.width, H = pg.height, tags = pg.tags;
   const ccitt = pl.comp === 2 || pl.comp === 3 || pl.comp === 4;
@@ -231,7 +231,7 @@ export function wrapTiffPage(buffer: ArrayBuffer, pageIndex: number, opts?: Tiff
   const colorSpace = icc ? '[/ICCBased ' + iccObj + ' 0 R]' : pl.colorSpace;
   let content = '';
   let names = '';
-  const o = opts && opts.orient ? orientMatrix(first(tags, 274, 1), W, H) : null;
+  const o = opts?.orient ? orientMatrix(first(tags, 274, 1), W, H) : null;
   const swap = !!o && first(tags, 274, 1) >= 5;
   const outW = swap ? H : W, outH = swap ? W : H;
   if (o) content += 'q ' + o.join(' ') + ' cm\n';

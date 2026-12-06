@@ -262,7 +262,7 @@ export const ShpReader = {
     const fin = (...v: number[]) => v.every(x => Number.isFinite(x) && Math.abs(x) < 1e300);
     let off = 100, budget = max, k0 = 0;
     // 【変更 0.977】索引 (.shx) で読んだ記録の位置があればそれに従う (記録の間に空きのある本体で、2D と同じ記録を描く)
-    const useOffs = offsets && offsets.length ? offsets : null;
+    const useOffs = offsets?.length ? offsets : null;
     while (useOffs ? k0 < useOffs.length : off + 8 <= end) {
       if (useOffs) off = useOffs[k0++];
       const len = dv.getInt32(off + 4, false) * 2, c = off + 8;

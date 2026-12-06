@@ -93,7 +93,7 @@ export const DeliveryCompare = {
   async run(other: CFile[], g: number) {
     const alive = () => g === DeliveryCompare.gen && !!DeliveryCompare.el && !DeliveryCompare.el.hidden;
     const ids = new Map<string, string>();
-    for (const fd of AppState.files) if (fd && fd.file && fd.id) ids.set(String((fd.file as CFile).customPath || fd.name), fd.id);
+    for (const fd of AppState.files) if (fd?.file && fd.id) ids.set(String((fd.file as CFile).customPath || fd.name), fd.id);
     const pairs = pairFiles(SpecCheck.scanned.map(f => ({ path: String(f.customPath || f.name), item: f as CFile })), other.map(f => ({ path: String(f.customPath || f.name), item: f })));
     const rows: CompareRow[] = [];
     for (const x of pairs.onlyA) rows.push({ kind: 'こちらだけ', path: x.path, other: '', detail: [], id: ids.get(x.path) || null });
@@ -214,7 +214,7 @@ export const DeliveryCompare = {
     if (DeliveryCompare.el) { DeliveryCompare.el.hidden = true; modalHide(DeliveryCompare.el); }   // 【変更 0.1245】
     const b = DeliveryCompare.backFocus;
     DeliveryCompare.backFocus = null;
-    if (b && b.isConnected && !(byPointer && DeliveryCompare.openedByPointer)) b.focus();
+    if (b?.isConnected && !(byPointer && DeliveryCompare.openedByPointer)) b.focus();
     else if (b && document.activeElement && DeliveryCompare.el && DeliveryCompare.el.contains(document.activeElement)) (document.activeElement as HTMLElement).blur();
   },
   status(text: string) { const s = document.getElementById('compare-summary'); if (s) s.textContent = text; },

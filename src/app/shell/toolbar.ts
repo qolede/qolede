@@ -209,5 +209,5 @@ export function toggleHelp() {
   }
   const b = helpBackFocus;
   helpBackFocus = null;
-  if (b && b.isConnected && typeof b.focus === 'function') b.focus();
+  if (b?.isConnected && typeof b.focus === 'function') b.focus();
 }

@@ -104,7 +104,7 @@ export const NavScope = {
     if (!f || f.type === 'folder' || !TreeMode.parentIds) return null;
     const pid = TreeMode.parentIds.get(f.id);
     if (!pid) return null;
-    const kids = (TreeMode.childIds && TreeMode.childIds.get(pid)) || [];
+    const kids = (TreeMode.childIds?.get(pid)) || [];
     const all = kids.filter((id: string) => {
       if (!AppState.fileIdMap.has(id)) return false;
       const d = AppState.files[AppState.fileIdMap.get(id)!];
@@ -113,7 +113,7 @@ export const NavScope = {
     return { all, ids: all.filter((id: string) => NavScope.matches(id)) };
   },
   matches(id: string) {
-    if (TreeView.idIndex && TreeView.idIndex.has(id)) {
+    if (TreeView.idIndex?.has(id)) {
       const n = TreeView.nodes[TreeView.idIndex.get(id)!];
       if (n && !n.match) return false;
     }

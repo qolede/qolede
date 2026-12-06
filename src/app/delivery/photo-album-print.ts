@@ -415,7 +415,7 @@ export const PhotoAlbum = {
         const f = albumFrame(L.per, pgPlan.slots.filter(s => s.head).length);
         for (let q = 0; q < L.per; q++) {
           const s = pgPlan.slots[q];
-          if (s && s.head) body.appendChild(el('div', 'pa-head', s.head));
+          if (s?.head) body.appendChild(el('div', 'pa-head', s.head));
           const row = el('div', 'pa-slot');
           const frame = el('div', 'pa-frame');
           frame.style.width = f.w + 'mm'; frame.style.height = f.h + 'mm';

@@ -79,7 +79,7 @@ export const StatusBar = {
   },
   _label(id: string) {
     const n = TreeView.nodeAt ? TreeView.nodeAt(id) : null;
-    return n && n.text ? n.text : null;
+    return n?.text ? n.text : null;
   },
   _count(f: FileRec) {
     const el = document.getElementById('sb-count');
@@ -152,14 +152,14 @@ export const StatusBar = {
     const pr = StatusBar.pdfRoute ? StatusBar.pdfRoute(f) : null;
     if (pr) base += '<span class="sb-sep">│</span><span class="sb-k sb-route' + (pr.warn ? ' sb-warn' : '') + '" title="' + escapeHtml(pr.title) + '">' + (/^表示/.test(pr.label) ? '' : '表示 ') + escapeHtml(pr.label) + '</span>';   // 【修正 0.902】「表示 表示できませんでした」と同じ語が続かないようにする (U11)   // 【追加 0.178】シート・用紙の枚数
     // 【追加 0.918】標準PDFのツールバーを出しているときは、書き込んでも元のファイルが変わらないことを添える (作者の依頼)
-    if (pr && pr.copy) base += '<span class="sb-sep">│</span><span class="sb-k sb-copy" title="表示しているのはファイルの写しです。標準PDFのツールバーで手書き・強調表示などを書き込んでも、元のファイルは変わりません。残したいときは、別のファイルとして保存してください">写し (書き込んでも元のファイルは変わりません)</span>';
+    if (pr?.copy) base += '<span class="sb-sep">│</span><span class="sb-k sb-copy" title="表示しているのはファイルの写しです。標準PDFのツールバーで手書き・強調表示などを書き込んでも、元のファイルは変わりません。残したいときは、別のファイルとして保存してください">写し (書き込んでも元のファイルは変わりません)</span>';
     if (f.type === 'video') return base + VideoView.statusText(f.file);   // 【追加 0.525】長さと映像の大きさ
     if (f.type === 'audio') return base + AudioView.statusText(f.file);   // 【追加 0.740】長さ
     if (f.type === 'ebook') return base + EpubView.statusText(f.file);   // 【追加 0.1140】章・縦書き
     if (TextView.active && TextView.file === f.file) return base + TextView.statusText(f);   // 【追加 0.179】文字コード・行数
     if (f.type === 'cad') {
       const R = window.currentCadRenderer;
-      if (R && R.doc && R.fileData === f) {
+      if (R?.doc && R.fileData === f) {
         try {
           // doc.entities() は部分図・ブロックを展開する前の数なので、
           // SFC では「2」のような実感と合わない値になる。実際に描いている
@@ -204,9 +204,9 @@ export const StatusBar = {
     // 【変更 0.842】中身から判定できたら、その名前を出す (詳しくはファイル情報)。【変更 0.912】形式の区分の札は無くした
     const fr = await FormatId.detect(f);   // 読めないときは中で null にする
     parts.push('<span class="sb-k">種類</span> ' + escapeHtml((fr && fr.label) || StatusBar.KIND[ext] || ext.toUpperCase()) +
-      (fr && fr.mismatch ? ' <span class="sb-k sb-warn" title="' + escapeHtml(fr.mismatch) + '">⚠ 拡張子と中身が違う</span>' : ''));
+      (fr?.mismatch ? ' <span class="sb-k sb-warn" title="' + escapeHtml(fr.mismatch) + '">⚠ 拡張子と中身が違う</span>' : ''));
     const px = await FileInfo.pixelSize(f);
-    if (px && px.w && px.h) {
+    if (px?.w && px.h) {
       parts.push('<span class="sb-k">画素数</span> ' + FileInfo.megaPixels(px.w, px.h) +
         ' (' + px.w + '×' + px.h + ')');
     }

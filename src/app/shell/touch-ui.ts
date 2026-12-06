@@ -147,9 +147,9 @@ const TouchUi_ = {
   // 選べるのは、写真・TIFF・図面・PDF (見る)・Office・一太郎・RTF・文字のとき。一覧・標準PDF・未対応では出さない
   modeKind(): string | null {
     const k = currentViewKind();
-    if (PdfPane.session && PdfPane.session.pdf) return PdfPane.modeKey(PdfPane.session);   // 【変更 0.687】窓で描く TIFF は写真・画像のモード
-    if (k === 'image') return ImageView.el && ImageView.el.getAttribute('src') ? 'image' : null;
-    if (k === 'cad') return window.currentCadRenderer && window.currentCadRenderer.doc ? 'cad' : null;
+    if (PdfPane.session?.pdf) return PdfPane.modeKey(PdfPane.session);   // 【変更 0.687】窓で描く TIFF は写真・画像のモード
+    if (k === 'image') return ImageView.el?.getAttribute('src') ? 'image' : null;
+    if (k === 'cad') return window.currentCadRenderer?.doc ? 'cad' : null;
     if (k === 'office') return OfficeView.content ? 'office' : null;
     if (k === 'text') return 'text';
     return null;
@@ -538,7 +538,7 @@ const TouchUi_ = {
     orderGroup.hidden = true;
     const sel = orderGroup.querySelector('select') as HTMLSelectElement | null;
     const syncOrder = () => {
-      const t = sel && sel.selectedOptions[0] ? sel.selectedOptions[0].text : '並べ替え';
+      const t = sel?.selectedOptions[0] ? sel.selectedOptions[0].text : '並べ替え';
       const label = t + ' ▾';
       if (orderBtn.textContent !== label) orderBtn.textContent = label;
       orderBtn.title = 'ファイルの順序: ' + t + ' (押すと選べます)';
@@ -584,7 +584,7 @@ const TouchUi_ = {
     // 【追加 0.838】形式のボタンの押した状態と、形式ごとの数 (0 件の形式は隠す)
     const kinds = document.getElementById('search-kinds');
     if (kinds) {
-      const counts = TreeView.nodes && TreeView.nodes.length ? TreeView.kindCounts() : {};
+      const counts = TreeView.nodes?.length ? TreeView.kindCounts() : {};
       kinds.querySelectorAll<HTMLButtonElement>('button[data-kind]').forEach(b => {
         const k = b.dataset.kind || '';
         const on = k === TreeView.kindFilter;
@@ -1414,7 +1414,7 @@ const TouchUi_ = {
   // 今の表示の倍率。{ scale: 1 = 100%, mode: 'both'|'width'|'height'|null }。出せないときは null。
   zoomState(): { scale: number; mode: string | null; rel?: boolean; textPx?: number } | null {   // 【0.337】型
     const s = PdfPane.session;
-    if (s && s.pdf) return { scale: s.scale, mode: s.fitMode || null };
+    if (s?.pdf) return { scale: s.scale, mode: s.fitMode || null };
     const kind = currentViewKind();
     if (kind === 'image') {
       const r = ImageView.renderedSize(), el = ImageView.el;
@@ -1461,7 +1461,7 @@ const TouchUi_ = {
     const rb = document.getElementById('zoom-readout');
     if (!rb) return;
     const g = document.getElementById('dock-zoom');
-    if (g && g.hidden) return;
+    if (g?.hidden) return;
     const z = TouchUi.zoomState();
     let t = '';
     if (z) {
@@ -1628,7 +1628,7 @@ const TouchUi_ = {
     try { hidden = localStorage.getItem(TouchUi.TREE_KEY) === '1'; } catch (e) { ignored('保存した設定を読めなければ既定のまま', e); }
     document.body.classList.toggle('tree-hidden', hidden);
     const applyMode = (initial: boolean) => {
-      TouchUi.drawer = !!(mq && mq.matches);
+      TouchUi.drawer = !!mq?.matches;
       document.body.classList.toggle('tree-drawer', TouchUi.drawer);
       // 引き出し式になった最初は、ツリーを出しておく (何も選べない画面にしない)
       // 【変更 0.983】スマホの幅では始めは閉じる (一覧にフォルダが並ぶので選べる。UIUX改良案 13。0.982 までは開いたままで、成果品を
@@ -1798,7 +1798,7 @@ const TouchUi_ = {
       fit: () => { const r = R(); if (r) r.fitToScreen('both'); }
     });
     const stage = PdfPane.stage;
-    const S = () => { const s = PdfPane.session; return s && s.pdf && PdfPane.current(s) ? s : null; };
+    const S = () => { const s = PdfPane.session; return s?.pdf && PdfPane.current(s) ? s : null; };
     TouchUi.gesture(stage, {
       ready: () => !!S(),
       fitted: () => { const s = S(); return !s || !!s.fitMode; },
