@@ -21,13 +21,15 @@
 //   座標は用紙の上の mm で、用紙の中心がほぼ原点。
 // =================================================================================================
 import { FormatError } from '../common/errors';
-import { CAD_EXPAND_DOC_ENTITIES, DCZ_EXPANDED_BYTES, DCZ_LAYERS, DCZ_LINE_TYPES, DCZ_RECORD_ROWS, DCZ_SANE_COORD } from '../common/limits';
+import { CAD_EXPAND_DOC_ENTITIES, DCZ_DECLARED_BYTES, DCZ_EXPANDED_BYTES, DCZ_LAYERS, DCZ_LINE_TYPES, DCZ_RECORD_ROWS, DCZ_SANE_COORD } from '../common/limits';
 import { CadArc, CadCircle, CadColor, CadDocument, CadHeader, CadLayer, CadLine, CadPolyline, CadText, EntityProperties, ParseWarn, Point2D } from './model';
 import type { CadEntity } from './model';
 
 const ROW = 32;
 const SIG = 'DynaCAD';
 /** 部品の表の終わりの行 (縮尺の文字「1:100」など) */
+/** 【追加 0.1343】版ごとの、本体を戻した後の大きさが書いてある位置 (初期行から何バイト前か) */
+const DCZ_SIZE_BACK: Record<string, number> = { '7': 152, '9': 152, '12': 152, '16': 154, '21': 162 };
 const SCALE_LABEL = /^\d+(\.\d+)?:\d+(\.\d+)?$/;
 /** ペンの色の既定 (見本の先頭の表と同じ。表が見つからないときに使う) */
 const DEFAULT_PENS: number[][] = [[0, 0, 0], [255, 0, 0], [0, 255, 0], [0, 0, 255], [255, 255, 0], [255, 0, 255], [0, 255, 255], [255, 255, 255],
@@ -45,6 +47,8 @@ export interface DczMeta {
   parts: number;       // 部品の表の数
   inserts: number;     // 部品の配置の数
   insertsDrawn: number;
+  declared: number;    // 【追加 0.1343】ファイルに書いてある、本体を戻した後の大きさ (0 = 分からない。0.1342 までは最後まで戻していた)
+  settings: boolean;   // 【追加 0.1343】読み終えた位置 + 10 に「画面設定」がある (本体を正しく読み終えた印)
   hidden: number;      // 【追加 0.1343】表示しない記録 (3 バイト目 = 0x88、消した図形・前の版の写し) の数
   extraRows: number;   // 【追加 0.1343】図面の後ろの索引 (u32 0 の後に 00 02 00 00 の行が続く) から先の行の数。描かない
 }
@@ -87,7 +91,7 @@ export const DczReader = {
     return out;
   },
   /** 0 の省略を戻し、行ごとの XOR を戻す。maxBytes で打ち切る */
-  unpack(u8: Uint8Array, pos: number, maxBytes: number): { data: Uint8Array; truncated: boolean } {
+  unpack(u8: Uint8Array, pos: number, maxBytes: number): { data: Uint8Array; truncated: boolean; end: number } {
     const n = u8.length;
     let out = new Uint8Array(Math.min(maxBytes, Math.max(ROW * 64, (n - pos) * 4)));
     let o = 0, truncated = false;
@@ -111,7 +115,36 @@ export const DczReader = {
     }
     o -= o % ROW;
     for (let i = ROW; i < o; i++) out[i] ^= out[i - ROW];
-    return { data: out.subarray(0, o), truncated };
+    return { data: out.subarray(0, o), truncated, end: pos };   // 【追加 0.1343】end = 読み終えた次のファイルの位置
+  },
+  /** 【追加 0.1343】本体を戻した後の大きさ (バイト)。初期行 (候補 + 4) の決まった数だけ前に u32 で書いてある
+   *  (版 7・9・12 は 152、16 は 154、21 は 162 バイト前。作者から受け取った解析の報告の 171 個と手元の見本 13 個で一致)。
+   *  本体の後ろには「画面設定1」…の名前が並ぶ (読み終えた位置 + 10)。版が表に無いときは 3 つの位置を試し、この名前で確かめる。
+   *  分からなければ 0 */
+  declaredSize(u8: Uint8Array, cand: number, version: string): number {
+    const S = cand + 4;
+    const read = (back: number) => {
+      if (S - back < 0 || S - back + 4 > u8.length) return 0;
+      const L = (u8[S - back] | (u8[S - back + 1] << 8) | (u8[S - back + 2] << 16) | (u8[S - back + 3] << 24)) >>> 0;
+      // 差分の 1 組は 4〜36 バイトなので、残りの組の数 n に対して 4n バイト以上がファイルに残っていなければならない
+      return L >= ROW && L % ROW === 0 && L <= DCZ_DECLARED_BYTES && (L / ROW - 1) * 4 <= u8.length - S - ROW ? L : 0;
+    };
+    const known = DCZ_SIZE_BACK[version];
+    if (known) return read(known);
+    for (const back of [152, 154, 162]) {
+      const L = read(back);
+      if (!L) continue;
+      const { end } = DczReader.unpack(u8, cand, Math.min(L, DCZ_EXPANDED_BYTES));
+      if (DczReader.settingsAt(u8, end + 10)) return L;
+    }
+    return 0;
+  },
+  /** 本体の後ろの「画面設定」(Shift_JIS) があるか */
+  settingsAt(u8: Uint8Array, at: number): boolean {
+    const key = [0x89, 0xe6, 0x96, 0xca, 0x90, 0xdd, 0x92, 0xe8];
+    if (at < 0 || at + key.length > u8.length) return false;
+    for (let k = 0; k < key.length; k++) if (u8[at + k] !== key[k]) return false;
+    return true;
   },
   /** 座標のまともな図形の見出しの数 (始まりの候補を選ぶ) */
   score(dv: DataView, rows: number): number {
@@ -181,17 +214,24 @@ export const DczReader = {
     const head = DczReader.header(u8);
     const cands = DczReader.candidates(u8);
     if (!cands.length) throw new FormatError('DynaCAD の図面の本体 (図形の並び) が見つかりません');
-    // 候補ごとに先頭だけ戻して比べ、よい方を最後まで戻す
-    let best = cands[0], bestScore = -1;
-    if (cands.length > 1) {
-      for (const c of cands) {
+    // 【変更 0.1343】戻した後の大きさが書いてある候補を選ぶ (それが 1 つならそれ)。無ければ 0.1342 のとおり、
+    //   候補ごとに先頭だけ戻して比べ、よい方を最後まで戻す
+    const sizes = cands.map(c => DczReader.declaredSize(u8, c, head.version));
+    const withSize = cands.filter((_, k) => sizes[k] > 0);
+    const pool = withSize.length ? withSize : cands;
+    let best = pool[0], bestScore = -1;
+    if (pool.length > 1) {
+      for (const c of pool) {
         const t = DczReader.unpack(u8.subarray(0, Math.min(u8.length, c + 4000 * ROW)), c, 4000 * ROW).data;
         const sc = DczReader.score(new DataView(t.buffer, t.byteOffset, t.byteLength), t.length / ROW);
         if (sc > bestScore) { bestScore = sc; best = c; }
       }
     }
-    const { data, truncated } = DczReader.unpack(u8, best, DCZ_EXPANDED_BYTES);
-    if (truncated) ParseWarn.skip('図形の本体', new Error('戻した大きさが上限を超えたので途中まで読んだ'));
+    const declared = sizes[cands.indexOf(best)];
+    const { data, truncated, end: bodyEnd } = DczReader.unpack(u8, best, declared ? Math.min(declared, DCZ_EXPANDED_BYTES) : DCZ_EXPANDED_BYTES);
+    // 書いてある大きさで止めたとき (後ろに設定や画像が続く) は打ち切りではない
+    if (declared > DCZ_EXPANDED_BYTES || (truncated && !(declared && data.length === declared))) ParseWarn.skip('図形の本体', new Error('戻した大きさが上限を超えたので途中まで読んだ'));
+    else if (declared && data.length < declared) ParseWarn.skip('図形の本体', new Error('ファイルが途中で切れている (書いてある大きさ ' + declared + '、戻せたのは ' + data.length + ')'));
     const dv = new DataView(data.buffer, data.byteOffset, data.byteLength);
     const nRows = data.length / ROW;
     const U32 = (r: number, o: number) => dv.getUint32(r * ROW + o, true);
@@ -262,7 +302,7 @@ export const DczReader = {
     }
 
     // ---- 図形を並べる ----
-    const meta: DczMeta = { version: head.version, title: head.title, start: best, rows: nRows, truncated, counts: {}, ignored: {}, layers: layerNames, parts: defs.length, inserts: 0, insertsDrawn: 0, hidden: 0, extraRows: 0 };
+    const meta: DczMeta = { version: head.version, title: head.title, start: best, rows: nRows, declared, settings: DczReader.settingsAt(u8, bodyEnd + 10), truncated, counts: {}, ignored: {}, layers: layerNames, parts: defs.length, inserts: 0, insertsDrawn: 0, hidden: 0, extraRows: 0 };
     const recs: { t: number; r: number; n: number; part: boolean; hidden: boolean }[] = [];
     // 【追加 0.1343】図面の後ろの索引: u32 0 の行の後に「00 02 00 00、始まり、行数」の行が 3 つ以上続く。
     // そこから先は図面に描かれない別の塊 (縮小画像にも出ない) なので読まない
@@ -451,12 +491,24 @@ export const DczReader = {
     // 【追加 0.1343】引出線付きの名前 (材料名など): 3 行目 = 文字の下の中央、5 行目から引出線の点 (u32 = 点の数、
     //   先・折れ目・棚の端)、その次の行 = 本文 (u32 = 行数)、その後の u32 5 の行 = 字の幅と高さ
     const emitLabel = (h0: number, n: number, pr: EntityProperties, xf: Xf, sx: number, rotDeg: number): boolean => {
-      if (n < 10) throw new Error('引出線付きの名前の記録が短い');
+      if (n < 7) throw new Error('引出線の記録が短い');
       const np = U32(h0 + 5, 4);
-      if (np < 1 || 5 + np >= n) throw new Error('引出線付きの名前の点の数が読めない');
+      if (np < 1 || 5 + np > n) throw new Error('引出線の点の数が読めない');
       const vs: Point2D[] = [];
       for (let k = 0; k < np; k++) { const p = pt(h0 + 5 + k); if (p) vs.push(p); }
-      if (vs.length >= 2) push(new CadPolyline(vs.map(p => new CadPolyline.Vertex(P(p, xf))), false, pr));
+      if (vs.length >= 2) {
+        push(new CadPolyline(vs.map(p => new CadPolyline.Vertex(P(p, xf))), false, pr));
+        // 先の矢印: 4 行目 = 矢の長さと開きの角度 (度)
+        const len = X(h0 + 4), ang = Y(h0 + 4), tip = vs[0], nx = vs[1];
+        const dl = Math.hypot(nx.x - tip.x, nx.y - tip.y);
+        if (len > 0 && len < 100 && ang > 0 && ang < 90 && dl > 0) {
+          const ux = (nx.x - tip.x) / dl, uy = (nx.y - tip.y) / dl, half = (ang / 2) * Math.PI / 180;   // 0x95 の矢印と同じく、角度は開き全体
+          const wing = (sgn: number) => { const c = Math.cos(sgn * half), sn = Math.sin(sgn * half); return new Point2D(tip.x + (ux * c - uy * sn) * len, tip.y + (ux * sn + uy * c) * len); };
+          push(new CadPolyline([wing(1), tip, wing(-1)].map(p => new CadPolyline.Vertex(P(p, xf))), false, pr));
+        }
+      }
+      // 名前の無い引出線 (矢印だけ) は 7 行で、ここで終わり
+      if (5 + np >= n) { count('引出線'); return true; }
       const at = pt(h0 + 3), tRow = h0 + 5 + np, rowsN = U32(tRow, 4);
       let h = 0;
       for (let q = tRow + 1; q < h0 + n; q++) if (U32(q, 0) === 0 && U32(q, 4) === 5) { h = Y(q); break; }

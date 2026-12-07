@@ -148,6 +148,7 @@ export const CAD_EXPAND_DEPTH = 10;                  // 部分図の入れ子の
 export const DGN_INFINITE_LINE = 1000000;            // DGN V8 でこれより長い線は無限の補助線の候補にする (マスター単位)
 export const W2D_EXPANDED_BYTES = mb(512);          // DWF の W2D を展開した後の大きさ
 export const W2D_NEST = 16;                          // 【追加 0.604】W2D の圧縮の記録の中にまた圧縮の記録がある入れ子の回数
+export const DCZ_DECLARED_BYTES = 0x7fffffe0;          // 【追加 0.1343】DynaCAD の本体の大きさとして書いてある値を信じる上限 (これを超える値は書いていないと見なす。読むのは DCZ_EXPANDED_BYTES まで)
 export const DCZ_EXPANDED_BYTES = mb(256);          // 【追加 0.1342】DynaCAD の図面 (.dcz) の図形の本体を、0 の省略から戻した後の大きさの上限 (超えたら途中まで)
 export const DCZ_RECORD_ROWS = 200000;               // 【追加 0.1342】DynaCAD の図形 1 つの記録の行数 (これ以上は見出しの行と見なさない。見本の最大は数百)
 export const DCZ_LAYERS = 1024;                      // 【追加 0.1342】DynaCAD の図面のレイヤの表を読む数 (見本は 12〜36)
