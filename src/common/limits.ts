@@ -126,6 +126,7 @@ export const ZIP_EXPAND_BYTES = mb(1024);           // 中身を展開する上�
 export const ZIP_FIRST_ALLOC_BYTES = mb(64);        // 展開の前に先に確保する上限
 export const ZIP_DELIVERY_BYTES = mb(2048);         // 【追加 0.537】納品 ZIP を開くとき、中身を展開する合計の上限 (BIM/CIM 要領の圧縮前 4 GB の半分。ブラウザーのメモリのため)
 export const ZIP_CENTRAL_BYTES = mb(64);            // 【追加 0.537】ファイルから目次 (中央ディレクトリ) を読むときの大きさの上限
+export const LZH_L3_HEADER_BYTES = mb(1);           // 【追加 0.1427】LZH のレベル 3 の頭 (拡張ヘッダーを含む) の大きさの上限 (lhasa の LEVEL_3_MAX_HEADER_LEN と同じ)
 export const ARCHIVE_READ_BYTES = mb(1024);         // 【追加 0.959】フォルダの中の LZH・tar・gz を開くとき、書庫を丸ごと読む・gz を展開する大きさの上限
 export const ZIP_PATH_DEPTH = 128;                   // 【追加 0.704】納品 ZIP で開くパスの階層の数 (ツリーを作る再帰の深さ。Windows のパスの長さ 260 文字では 130 階層に届かない)
 

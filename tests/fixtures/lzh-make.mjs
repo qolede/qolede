@@ -200,7 +200,7 @@ const le16 = (v) => [v & 255, (v >>> 8) & 255];
 const le32 = (v) => [v & 255, (v >>> 8) & 255, (v >>> 16) & 255, (v >>> 24) & 255];
 const ascii = (s) => Array.from(s, c => c.charCodeAt(0));
 
-/** 1 件の LZH の中身。name・dir はバイト列 (Shift_JIS も渡せる)。method は 'lh0'・'lh1'・'lh4'・'lh5'・'lh6'・'lh7'・'lhd'、ほか (lh3 など) は中身をそのまま入れる */
+/** 1 件の LZH の中身 (level 0〜3)。name・dir はバイト列 (Shift_JIS も渡せる)。method は 'lh0'・'lh1'・'lh4'・'lh5'・'lh6'・'lh7'・'lhd'、ほか (lh3 など) は中身をそのまま入れる */
 export function lzhEntry({ name, dir = null, data = new Uint8Array(0), method = 'lh5', level = 1, crc = null, dos = 0x5a2a6000 }) {
   const m = '-' + method + '-';
   const body = method === 'lh4' ? lhEncode(data, 4) : method === 'lh1' ? lh1Encode(data) : method === 'lh5' ? lhEncode(data, 5) : method === 'lh6' ? lhEncode(data, 6) : method === 'lh7' ? lhEncode(data, 7) : method === 'lhd' ? new Uint8Array(0) : data;
@@ -221,11 +221,20 @@ export function lzhEntry({ name, dir = null, data = new Uint8Array(0), method = 
     h[1] = h.slice(2).reduce((s, x) => (s + x) & 255, 0);
     return Uint8Array.from([...h, ...ext, ...body]);
   }
-  // レベル 2
+  // レベル 2 (【追加 0.1427】レベル 3 は大きさの欄が 4 バイト。lhasa の decode_level3_header の並び)
   const exts = [];
   const pushExt = (type, b) => exts.push([type, ...b]);
   pushExt(0x01, name);
   if (dir) pushExt(0x02, dir.map(x => (x === 0x2f ? 0xff : x)));
+  if (level === 3) {
+    const sizes3 = exts.map(e => e.length + 4);
+    const ext3 = [];
+    exts.forEach((e, i) => ext3.push(...e, ...le32(i + 1 < sizes3.length ? sizes3[i + 1] : 0)));
+    const base3 = [...le16(4), ...ascii(m), ...le32(body.length), ...le32(size), ...le32(1700000000), 0x20, 3, ...le16(c), 0x55, ...le32(0), ...le32(sizes3[0] || 0)];
+    const total3 = base3.length + ext3.length;
+    base3.splice(24, 4, ...le32(total3));
+    return Uint8Array.from([...base3, ...ext3, ...body]);
+  }
   // 各拡張: [種類][中身][次の大きさ]。最初の大きさは基本の頭の最後
   const sizes = exts.map(e => e.length + 2);
   const extBytes = [];
