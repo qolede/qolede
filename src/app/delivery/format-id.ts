@@ -58,7 +58,8 @@ const KINDS: Record<string, { label: string; ext: string; exts: string[]; cont?:
   'flat-xlsx': { label: 'Excel ブック (フラット XML)', ext: 'xml', exts: ['xml'] },
   xmlss: { label: 'Excel XML スプレッドシート 2003', ext: 'xml', exts: ['xml'] },   // 【追加 0.1137】
   wordml: { label: 'Word 2003 XML 文書', ext: 'xml', exts: ['xml'] },   // 【追加 0.1138】
-  shp: { label: 'ESRI Shapefile (図形)', ext: 'shp', exts: ['shp', 'shx'] },   // 【追加 0.947】ファイルコード 9994 (.shx も同じヘッダー)
+  shp: { label: 'ESRI Shapefile (図形)', ext: 'shp', exts: ['shp', 'shx'] },
+  dcz: { label: 'DynaCAD 図面', ext: 'dcz', exts: ['dcz', 'bcz'] },   // 【追加 0.1342】先頭が「DynaCAD」と版の数字 (.bcz も同じ形)   // 【追加 0.947】ファイルコード 9994 (.shx も同じヘッダー)
   zip: { label: 'ZIP 書庫', ext: 'zip', exts: ['zip', 'sfz', 'p2z', 'kmz', 'dwfx', 'docx', 'xlsx', 'pptx', 'odt', 'ods', 'odp', 'ott', 'ots'], cont: true }
 };
 
@@ -145,6 +146,7 @@ export const FormatId = {
     if (ascii(u8, 0, 12) === 'ISO-10303-21') return { key: FormatId.stepKind(u8, ext) };
     // 【追加 0.947】Shapefile: 先頭 4 バイトが 9994 (大きい方の端から)、28 バイト目が版 1000 (小さい方の端から)
     if (u8.length >= 100 && u8[0] === 0 && u8[1] === 0 && u8[2] === 0x27 && u8[3] === 0x0A && le32(u8, 28) === 1000) return { key: 'shp', label: ext === 'shx' ? 'ESRI Shapefile (索引 .shx)' : undefined };
+    if (ascii(u8, 0, 7) === 'DynaCAD' && u8[7] >= 0x30 && u8[7] <= 0x39) return { key: 'dcz' };   // 【追加 0.1342】
     if (a4 === 'PK\x03\x04') {
       const first = FormatId.zipFirst(u8);
       if (first && first.name === 'mimetype') {

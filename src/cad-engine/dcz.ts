@@ -1,0 +1,439 @@
+// =================================================================================================
+// 【追加 0.1342】DynaCAD の図面 (.dcz) を読む (DczReader)。参考表示。
+//   形式は公開されていない。作者の手元の見本 (DynaCAD7・9・12・16・21) を読んで確かめた作り:
+//     先頭     「DynaCAD<版> Ver.x.xx」CR LF 0x1A、00 01 00 00 00、図面の題名 (Shift_JIS、NUL まで)
+//     続き     縮小画像 (8 ビットの DIB)、文書の設定、ペンの色 (16 色)、塗りの色、線種、線幅、文字・寸法のスタイル (そのまま)
+//     本体     0xFF の並び (32 バイト以上) の後。0 を省いた形: 印のバイト 4 つの後に 8 バイトの語を 4 つ。印のビット i が 1 なら
+//              語の i バイト目をファイルから読み、0 ならそのバイトは 0。戻した中身を 32 バイトの行に区切り、各行は 1 つ前の行との
+//              XOR (最初の行の相手は 0 の行)。本体の最初の行はレイヤの行 (00000000 03000000) なので、
+//              「FF × 32 + 00000000 03000000」の位置 + 28 が始まり。合う所が 2 つ以上あれば、座標のまともな行が多い方を使う。
+//     レイヤ   3 行で 1 つ (u32 3 の行に色・線種・線幅、続く行の 8 バイト目から名前)。表は何度か繰り返すので最初の組を使う。
+//     図形     見出しの行: 0 バイト目が種類、3 バイト目の最上位ビットが 1、4 バイト目の u32 が記録の行数、
+//              8 バイト目 = ペンの色 (1〜16、0 はレイヤの色)、10 = 線種、11 = 線幅、12 = レイヤの番号 (1 から。ff は無し)、16・24 = 倍精度の数。
+//              2 バイト目の 0x20 は部品 (ブロック) の中身 (図面そのものには描かない)。
+//              0x81 線、0x82・0x83 折れ線 (2 行目から頂点、0x83 は閉じる)、0x88 長方形 (2 行目から 4 点)、0x8a 円 (2 行目 = 中心、
+//              3 行目 = 半径)、0x8b 円弧 (4 行目 = 始まりの角度と開きの角度、度)、0x8e 文字 (5〜8 行目 = 字の枠の四隅、
+//              字の幅と高さの行 (u32 5) の後に書体名、本文の行 (u32 = 本文の行数。8 バイト目から 24 バイトずつ))、
+//              0xa5 引出線付きの文字、0x85 点の印、0x95 矢印、0x10 部品の配置 (2 行目 = 位置と部品の番号、3 行目 = 倍率、
+//              5・6 行目 = 回転と倍率の行列)。部品の番号は、図面の後ろの部品の表 (縮尺の文字「1:1」で終わる 7 行) の順。
+//     描かないもの: 0x90 寸法 (同じ所に分解した線・矢印・文字が別にある)、0x98 (書体の字形らしい)、0x20〜0x22 (まとまりの参照・
+//              表示の枠)、0x91・0x94 (表示の枠)。
+//   座標は用紙の上の mm で、用紙の中心がほぼ原点。
+// =================================================================================================
+import { FormatError } from '../common/errors';
+import { CAD_EXPAND_DOC_ENTITIES, DCZ_EXPANDED_BYTES, DCZ_LAYERS, DCZ_RECORD_ROWS, DCZ_SANE_COORD } from '../common/limits';
+import { CadArc, CadCircle, CadColor, CadDocument, CadHeader, CadLayer, CadLine, CadPolyline, CadText, EntityProperties, ParseWarn, Point2D } from './model';
+import type { CadEntity } from './model';
+
+const ROW = 32;
+const SIG = 'DynaCAD';
+/** 部品の表の終わりの行 (縮尺の文字「1:100」など) */
+const SCALE_LABEL = /^\d+(\.\d+)?:\d+(\.\d+)?$/;
+/** ペンの色の既定 (見本の先頭の表と同じ。表が見つからないときに使う) */
+const DEFAULT_PENS: number[][] = [[0, 0, 0], [255, 0, 0], [0, 255, 0], [0, 0, 255], [255, 255, 0], [255, 0, 255], [0, 255, 255], [255, 255, 255],
+  [192, 0, 128], [192, 128, 64], [255, 128, 0], [128, 192, 128], [0, 128, 255], [128, 64, 255], [192, 192, 192], [128, 128, 128]];
+
+export interface DczMeta {
+  version: string;     // 「DynaCAD16」の 16
+  title: string;       // 図面の題名
+  start: number;       // 本体の始まり (ファイルの位置)
+  rows: number;        // 本体の行の数
+  truncated: boolean;  // 上限で途中まで読んだ
+  counts: Record<string, number>;   // 描いた図形の数 (種類ごと)
+  ignored: Record<string, number>;  // 描かなかった記録の数 (種類の 16 進ごと)
+  layers: string[];
+  parts: number;       // 部品の表の数
+  inserts: number;     // 部品の配置の数
+  insertsDrawn: number;
+}
+
+interface Def { base: Point2D; min: Point2D; max: Point2D; ents: { t: number; rows: number }[]; flagged: boolean }
+
+export const DczReader = {
+  isDcz(u8: Uint8Array): boolean {
+    if (u8.length < 32) return false;
+    let s = '';
+    for (let i = 0; i < SIG.length; i++) s += String.fromCharCode(u8[i]);
+    return s === SIG && u8[7] >= 0x30 && u8[7] <= 0x39;
+  },
+  /** 版と題名 */
+  header(u8: Uint8Array): { version: string; title: string } {
+    let i = 7, version = '';
+    while (i < 16 && u8[i] >= 0x30 && u8[i] <= 0x39) version += String.fromCharCode(u8[i++]);
+    const eof = u8.indexOf(0x1a, 0);
+    let title = '';
+    if (eof > 0 && eof < 64) {
+      const a = eof + 6;
+      let b = a;
+      while (b < u8.length && b < a + 256 && u8[b] !== 0) b++;
+      title = new TextDecoder('shift_jis').decode(u8.subarray(a, b)).trim();
+    }
+    return { version, title };
+  },
+  /** 本体の始まりの候補 (FF × 32 + 00000000 03000000 の位置 + 28) */
+  candidates(u8: Uint8Array): number[] {
+    const out: number[] = [];
+    let run = 0;
+    for (let i = 0; i + 8 <= u8.length; i++) {
+      if (u8[i] === 0xff) { run++; continue; }
+      if (run >= 32 && u8[i] === 0 && u8[i + 1] === 0 && u8[i + 2] === 0 && u8[i + 3] === 0 && u8[i + 4] === 3 && u8[i + 5] === 0 && u8[i + 6] === 0 && u8[i + 7] === 0) {
+        out.push(i - 4);
+        if (out.length >= 16) break;
+      }
+      run = 0;
+    }
+    return out;
+  },
+  /** 0 の省略を戻し、行ごとの XOR を戻す。maxBytes で打ち切る */
+  unpack(u8: Uint8Array, pos: number, maxBytes: number): { data: Uint8Array; truncated: boolean } {
+    const n = u8.length;
+    let out = new Uint8Array(Math.min(maxBytes, Math.max(ROW * 64, (n - pos) * 4)));
+    let o = 0, truncated = false;
+    while (pos + 4 <= n) {
+      if (o + 32 > out.length) {
+        if (out.length >= maxBytes) { truncated = true; break; }
+        const bigger = new Uint8Array(Math.min(maxBytes, out.length * 2));
+        bigger.set(out);
+        out = bigger;
+        if (o + 32 > out.length) { truncated = true; break; }
+      }
+      const m0 = pos;
+      pos += 4;
+      for (let k = 0; k < 4; k++) {
+        const m = u8[m0 + k];
+        for (let b = 0; b < 8; b++) {
+          if (m & (1 << b)) out[o + b] = pos < n ? u8[pos++] : 0;
+        }
+        o += 8;
+      }
+    }
+    o -= o % ROW;
+    for (let i = ROW; i < o; i++) out[i] ^= out[i - ROW];
+    return { data: out.subarray(0, o), truncated };
+  },
+  /** 座標のまともな図形の見出しの数 (始まりの候補を選ぶ) */
+  score(dv: DataView, rows: number): number {
+    let s = 0;
+    for (let r = 0; r < rows && r < 4000; r++) {
+      const o = r * ROW;
+      if (!(dv.getUint8(o + 3) & 0x80) || dv.getUint8(o + 5) || dv.getUint8(o + 6) || dv.getUint8(o + 7)) continue;
+      const x = dv.getFloat64(o + 16, true), y = dv.getFloat64(o + 24, true);
+      if (Math.abs(x) < DCZ_SANE_COORD && Math.abs(y) < DCZ_SANE_COORD) s++;
+    }
+    return s;
+  },
+  /** ペンの色 16 色 (黒・赤・緑・青の並びを探す。見つからなければ既定) */
+  pens(u8: Uint8Array, end: number): number[][] {
+    const key = [0, 0, 0, 0, 0, 0xff, 0, 0, 0, 0, 0xff, 0, 0, 0, 0, 0xff];
+    for (let i = 0x400; i + 64 <= end; i++) {
+      let ok = true;
+      for (let k = 0; k < key.length && ok; k++) if (u8[i + k] !== key[k]) ok = false;
+      if (!ok) continue;
+      const pens: number[][] = [];
+      for (let k = 0; k < 16; k++) pens.push([u8[i + k * 4 + 1], u8[i + k * 4 + 2], u8[i + k * 4 + 3]]);
+      return pens;
+    }
+    return DEFAULT_PENS;
+  },
+
+  parse(buffer: ArrayBuffer, _fileName?: string): CadDocument {
+    const u8 = new Uint8Array(buffer);
+    if (!DczReader.isDcz(u8)) throw new FormatError('DynaCAD の図面 (先頭が「DynaCAD」) ではありません');
+    const head = DczReader.header(u8);
+    const cands = DczReader.candidates(u8);
+    if (!cands.length) throw new FormatError('DynaCAD の図面の本体 (図形の並び) が見つかりません');
+    // 候補ごとに先頭だけ戻して比べ、よい方を最後まで戻す
+    let best = cands[0], bestScore = -1;
+    if (cands.length > 1) {
+      for (const c of cands) {
+        const t = DczReader.unpack(u8.subarray(0, Math.min(u8.length, c + 4000 * ROW)), c, 4000 * ROW).data;
+        const sc = DczReader.score(new DataView(t.buffer, t.byteOffset, t.byteLength), t.length / ROW);
+        if (sc > bestScore) { bestScore = sc; best = c; }
+      }
+    }
+    const { data, truncated } = DczReader.unpack(u8, best, DCZ_EXPANDED_BYTES);
+    if (truncated) ParseWarn.skip('図形の本体', new Error('戻した大きさが上限を超えたので途中まで読んだ'));
+    const dv = new DataView(data.buffer, data.byteOffset, data.byteLength);
+    const nRows = data.length / ROW;
+    const U32 = (r: number, o: number) => dv.getUint32(r * ROW + o, true);
+    const B = (r: number, o: number) => data[r * ROW + o];
+    const X = (r: number) => dv.getFloat64(r * ROW + 16, true);
+    const Y = (r: number) => dv.getFloat64(r * ROW + 24, true);
+    const ok = (v: number) => Number.isFinite(v) && Math.abs(v) < 1e12;
+    const pt = (r: number) => { const x = X(r), y = Y(r); return ok(x) && ok(y) ? new Point2D(x, y) : null; };
+    const sjis = new TextDecoder('shift_jis');
+    /** r 行目の from バイト目からの文字 (Shift_JIS、NUL まで)。続きの行は 8 バイト目から 24 バイトずつ */
+    const str = (r: number, from = 8, rowsN = 1) => {
+      const parts: number[] = [];
+      for (let k = 0; k < rowsN; k++) {
+        const s = (r + k) * ROW + (k === 0 ? from : 8), e = (r + k + 1) * ROW;
+        if (e > data.length) break;
+        for (let i = s; i < e; i++) parts.push(data[i]);
+      }
+      const z = parts.indexOf(0);
+      return sjis.decode(new Uint8Array(z >= 0 ? parts.slice(0, z) : parts));
+    };
+    const isHead = (r: number) => (B(r, 3) & 0x80) !== 0 && U32(r, 4) > 0 && U32(r, 4) < DCZ_RECORD_ROWS && r + U32(r, 4) <= nRows;
+
+    // ---- レイヤ (最初の組。名前がまた出てきたら終わり) ----
+    const layerNames: string[] = [], layerPens: number[] = [];
+    for (let r = 0; r + 1 < nRows && r < 3 * DCZ_LAYERS; r += 3) {
+      if (U32(r, 0) !== 0 || U32(r, 4) !== 3) break;
+      const name = str(r + 1).trim();
+      if (layerNames.length && name && name === layerNames[0]) break;
+      layerNames.push(name || 'ﾚｲﾔ' + (layerNames.length + 1));
+      layerPens.push(B(r, 8));
+    }
+    const pens = DczReader.pens(u8, best);
+    const color = (pen: number) => {
+      const c = pens[(Math.max(1, pen) - 1) % 16] || [0, 0, 0];
+      // 黒と白は背景に合わせて反転する色 (ACI 7)
+      if ((c[0] === 0 && c[1] === 0 && c[2] === 0) || (c[0] === 255 && c[1] === 255 && c[2] === 255)) return CadColor.byIndex(7);
+      return new CadColor(CadColor.RGB, c[0], c[1], c[2]);
+    };
+    const layers: Record<string, CadLayer> = {};
+    const NO_LAYER = '(レイヤ無し)';
+    const layerOf = (n: number) => {
+      const name = n >= 1 && n <= layerNames.length ? n + ' ' + layerNames[n - 1] : NO_LAYER;
+      if (!layers[name]) {
+        const col = n >= 1 && n <= layerNames.length ? color(layerPens[n - 1]) : CadColor.byIndex(7);
+        Object.defineProperty(layers, name, { value: new CadLayer(name, col, true, true, '', -1.0), enumerable: true, writable: true, configurable: true });
+      }
+      return name;
+    };
+    layerNames.forEach((_, k) => layerOf(k + 1));
+
+    // ---- 部品の表 (縮尺の文字で終わる 7 行: 範囲の最小・最大、基点、…、倍率 2 行、縮尺) ----
+    const defs: Def[] = [];
+    let defsEnd = nRows;   // 部品の表の最後の行
+    for (let r = 6; r < nRows; r++) {
+      if (U32(r, 0) !== 0 || U32(r, 4) !== 0 || B(r, 8) < 0x30 || B(r, 8) > 0x39) continue;
+      const lab = str(r);
+      if (!SCALE_LABEL.test(lab)) continue;
+      let all = true;
+      for (let k = 1; k <= 5; k++) if (U32(r - k, 0) !== 0) all = false;
+      if (!all) continue;
+      const mn = pt(r - 6), mx = pt(r - 5), base = pt(r - 4);
+      defs.push({ base: base || new Point2D(0, 0), min: mn || new Point2D(Infinity, Infinity), max: mx || new Point2D(-Infinity, -Infinity), ents: [], flagged: false });
+      defsEnd = r;
+    }
+
+    // ---- 図形を並べる ----
+    const meta: DczMeta = { version: head.version, title: head.title, start: best, rows: nRows, truncated, counts: {}, ignored: {}, layers: layerNames, parts: defs.length, inserts: 0, insertsDrawn: 0 };
+    const recs: { t: number; r: number; n: number; part: boolean }[] = [];
+    let r = 0;
+    while (r < nRows && !(isHead(r) && B(r, 0) >= 0x80 && B(r, 0) <= 0xa5)) r++;
+    for (; r < nRows;) {
+      if (isHead(r)) {
+        const n = U32(r, 4);
+        recs.push({ t: B(r, 0), r, n, part: (B(r, 2) & 0x20) !== 0 });
+        r += n;
+      } else r++;
+    }
+    // 部品の中身。版 7 は中身に印 (2 バイト目 0x20) があり、範囲に入る部品の表に振り分ける。
+    // 版 9 は印が無く、部品の表の後ろに「名前の行、u32 2 と 0 の 2 行 (8 バイト目 = 中身の行数)、中身」が表の順に並ぶ
+    const inside = (rec: { r: number; n: number }, d: Def) => {
+      if (rec.n < 2) return false;
+      const a = pt(rec.r), b = pt(rec.r + 1), e = 1e-6;
+      return !!a && !!b && a.x >= d.min.x - e && a.y >= d.min.y - e && b.x <= d.max.x + e && b.y <= d.max.y + e;
+    };
+    if (defs.length) {
+      for (const rec of recs) {
+        if (!rec.part) continue;
+        const d = defs.find(dd => inside(rec, dd));
+        if (d) { d.ents.push({ t: rec.t, rows: rec.r }); d.flagged = true; }
+      }
+      if (!defs.some(d => d.flagged)) {
+        let k = 0;
+        for (let q = defsEnd + 1; q + 1 < nRows && k < defs.length; q++) {
+          if (U32(q, 0) !== 0 || U32(q, 4) !== 2 || U32(q + 1, 0) !== 0 || U32(q + 1, 4) !== 0 || U32(q + 1, 8) !== U32(q, 8)) continue;
+          const from = q + 2, to = from + U32(q, 8), d = defs[k++];
+          for (const rec of recs) {
+            if (rec.r >= from && rec.r < to && rec.t !== 0x98) { d.ents.push({ t: rec.t, rows: rec.r }); rec.part = true; }
+          }
+          q = Math.max(q, to - 1);
+        }
+      }
+    }
+
+    const ents: CadEntity[] = [];
+    let budget = CAD_EXPAND_DOC_ENTITIES;
+    const count = (k: string) => { meta.counts[k] = (meta.counts[k] || 0) + 1; };
+    type Xf = ((p: Point2D) => Point2D) | null;
+    const props = (h0: number, id: string) => EntityProperties.of(id, layerOf(B(h0, 12)), B(h0, 8) ? color(B(h0, 8)) : CadColor.byLayer(), '', EntityProperties.LW_BY_LAYER);   // ペン 0 はレイヤの色
+    const P = (p: Point2D, xf: Xf) => (xf ? xf(p) : p);
+    const push = (e: CadEntity) => { if (--budget >= 0) ents.push(e); };
+    /** 1 つの記録を図形にする。描かない種類は false */
+    const emit = (t: number, h0: number, n: number, xf: Xf, sx: number, rotDeg: number): boolean => {
+      const id = 'R' + h0;
+      const pr = props(h0, id);
+      switch (t) {
+        case 0x81: {
+          const a = pt(h0), b = pt(h0 + 1);
+          if (!a || !b) throw new Error('線の端の点が読めない');
+          push(new CadLine(P(a, xf), P(b, xf), pr)); count('線'); return true;
+        }
+        case 0x82: case 0x83: case 0x88: {
+          const vs: Point2D[] = [];
+          for (let k = 2; k < n; k++) { const p = pt(h0 + k); if (p) vs.push(P(p, xf)); }
+          if (vs.length < 2) throw new Error('折れ線の頂点が足りない');
+          push(new CadPolyline(vs.map(p => new CadPolyline.Vertex(p)), t !== 0x82, pr)); count('折れ線'); return true;
+        }
+        case 0x8a: {
+          const c = pt(h0 + 2), rr = X(h0 + 3);
+          if (!c || !(rr > 0) || n < 4) throw new Error('円の中心・半径が読めない');
+          push(new CadCircle(P(c, xf), rr * sx, pr)); count('円'); return true;
+        }
+        case 0x8b: {
+          const c = pt(h0 + 2), rr = X(h0 + 3), a0 = X(h0 + 4), sw = Y(h0 + 4);
+          if (!c || !(rr > 0) || n < 5 || !ok(a0) || !ok(sw)) throw new Error('円弧の中心・半径・角度が読めない');
+          if (Math.abs(sw) >= 360 - 1e-9) { push(new CadCircle(P(c, xf), rr * sx, pr)); count('円弧'); return true; }
+          const s = (sw >= 0 ? a0 : a0 + sw) + rotDeg, e2 = s + Math.abs(sw);
+          push(new CadArc(P(c, xf), rr * sx, s, e2, pr)); count('円弧'); return true;
+        }
+        case 0x8e: return emitText(h0, n, pr, xf, sx, rotDeg);
+        case 0xa5: return emitLeader(h0, n, pr, xf, sx, rotDeg);
+        case 0x85: {
+          const c = pt(h0 + 2), s = X(h0 + 3);
+          if (!c || n < 4) throw new Error('点の印の位置が読めない');
+          const h = (s > 0 && s < 100 ? s : 1) * sx / 2;
+          const q = P(c, xf);
+          push(new CadLine(new Point2D(q.x - h, q.y), new Point2D(q.x + h, q.y), pr));
+          push(new CadLine(new Point2D(q.x, q.y - h), new Point2D(q.x, q.y + h), pr));
+          count('点の印'); return true;
+        }
+        case 0x95: {
+          const tip = pt(h0 + 2), dir = pt(h0 + 3), len = X(h0 + 4), ang = Y(h0 + 4);
+          if (!tip || !dir || n < 5 || !(len > 0) || !ok(ang)) throw new Error('矢印が読めない');
+          const dl = Math.hypot(dir.x, dir.y) || 1, ux = dir.x / dl, uy = dir.y / dl, half = (ang / 2) * Math.PI / 180;
+          const wing = (sgn: number) => {
+            const c = Math.cos(sgn * half), s = Math.sin(sgn * half);
+            return new Point2D(tip.x + (ux * c - uy * s) * len, tip.y + (ux * s + uy * c) * len);
+          };
+          push(new CadPolyline([wing(1), tip, wing(-1)].map(p => new CadPolyline.Vertex(P(p, xf))), false, pr));
+          count('矢印'); return true;
+        }
+        default: return false;
+      }
+    };
+    // 字の枠の四隅 (5 左上・6 右上・7 右下・8 左下) と、字の幅・高さ (u32 5 の行)、本文 (u32 = 本文の行数)
+    const emitText = (h0: number, n: number, pr: EntityProperties, xf: Xf, sx: number, rotDeg: number): boolean => {
+      if (n < 12) throw new Error('文字の記録が短い');
+      const tl = pt(h0 + 5), tr = pt(h0 + 6), bl = pt(h0 + 8);
+      // 字の高さ: 版 12 以降は u32 5 の行 (0〜3 バイト目が 0) の 24 バイト目、版 7 は 11 行目の 24 バイト目
+      let ch = 0, body = -1, bodyRows = 0;
+      for (let k = 9; k < n; k++) {
+        const q = h0 + k;
+        if (U32(q, 0) === 0 && U32(q, 4) === 5) { ch = Y(q); break; }
+      }
+      if (!(ch > 0 && ch < 1000)) ch = Y(h0 + 11);
+      // 本文: 0〜3 バイト目が種類、4 バイト目の u32 が行の数、8 バイト目から字 (空でない最初のもの)
+      for (let k = 11; k < n; k++) {
+        const q = h0 + k, m = U32(q, 4);
+        if (U32(q, 0) === B(h0, 0) && m >= 1 && m <= n - k && B(q, 8) !== 0) { body = q; bodyRows = m; break; }
+      }
+      if (body < 0) throw new Error('文字の本文が見つからない');
+      const text = str(body, 8, bodyRows).replace(/\r\n?/g, '\n').replace(/\s+$/, '');
+      if (!text) return true;
+      if (tl && tr && bl) placeText(text, tl, tr, bl, ch, pr, xf, sx, rotDeg);
+      else {
+        // 枠が未設定 (DBL_MAX) の文字は、2 行目 = 左下の点、4 行目 = 角度 (度)
+        const at = pt(h0 + 2), ang = X(h0 + 4);
+        if (!at || !(ch > 0)) throw new Error('文字の位置が読めない');
+        const lines = text.split('\n'), rot = (ok(ang) ? ang : 0) + rotDeg, rad = rot * Math.PI / 180;
+        lines.forEach((ln, k) => {
+          if (!ln.trim()) return;
+          const d = ch * 1.5 * k, p = new Point2D(at.x + Math.sin(rad) * d, at.y - Math.cos(rad) * d);
+          const t = new CadText(P(p, xf), ch * sx, ln, rot, 1.0, '', 0, 0, null, pr);
+          t.literal = true;
+          push(t);
+        });
+      }
+      count('文字'); return true;
+    };
+    const placeText = (text: string, tl: Point2D, tr: Point2D, bl: Point2D, ch: number, pr: EntityProperties, xf: Xf, sx: number, rotDeg: number) => {
+      const lines = text.split('\n');
+      const wx = tr.x - tl.x, wy = tr.y - tl.y, w = Math.hypot(wx, wy);
+      const hx = tl.x - bl.x, hy = tl.y - bl.y, hBox = Math.hypot(hx, hy);
+      const ux = w > 0 ? wx / w : 1, uy = w > 0 ? wy / w : 0;
+      const vx = hBox > 0 ? hx / hBox : -uy, vy = hBox > 0 ? hy / hBox : ux;
+      const pitch = hBox / lines.length;
+      const h = ch > 0 && ch <= pitch * 1.5 ? ch : pitch * 0.8;
+      if (!(h > 0)) return;
+      const rot = Math.atan2(uy, ux) * 180 / Math.PI + rotDeg;
+      lines.forEach((ln, k) => {
+        if (!ln.trim()) return;
+        const d = pitch * (k + 1) - (pitch - h) / 2;
+        const p = new Point2D(tl.x - vx * d, tl.y - vy * d);
+        const t = new CadText(P(p, xf), h * sx, ln, rot, 1.0, '', 0, 0, null, pr);
+        t.literal = true;
+        if (lines.length === 1 && w > 0) t.fitW = w * sx;
+        push(t);
+      });
+    };
+    // 引出線付きの文字: 3 行目 = 文字の位置、5 行目から引出線の点 (u32 = 点の数)、8 行目 = 本文、13 行目の 24 バイト目 = 字の高さ
+    const emitLeader = (h0: number, n: number, pr: EntityProperties, xf: Xf, sx: number, rotDeg: number): boolean => {
+      if (n < 14) throw new Error('引出線の記録が短い');
+      const np = U32(h0 + 5, 4);
+      const vs: Point2D[] = [];
+      for (let k = 0; k < np && 5 + k < n; k++) { const p = pt(h0 + 5 + k); if (p) vs.push(p); }
+      if (vs.length >= 2) push(new CadPolyline(vs.map(p => new CadPolyline.Vertex(P(p, xf))), false, pr));
+      const at = pt(h0 + 3), tRow = h0 + 5 + np, rowsN = U32(tRow, 4);
+      if (at && rowsN >= 1 && rowsN < n) {
+        const text = str(tRow, 8, rowsN).replace(/\r\n?/g, '\n').trim();
+        let h = Y(h0 + 13);
+        if (!(h > 0.1 && h < 100)) h = 3;
+        if (text) {
+          // 文字は引出線の棚 (最後の 2 点) の上。棚が左へ延びていれば右寄せ
+          const last = vs[vs.length - 1], prev = vs[vs.length - 2];
+          const right = !!(last && prev && last.x < prev.x);
+          const t = new CadText(P(at, xf), h * sx, text.split('\n')[0], rotDeg, 1.0, '', right ? 2 : 0, 0, right ? P(at, xf) : null, pr);
+          t.literal = true;
+          push(t);
+        }
+      }
+      count('引出線'); return true;
+    };
+
+    // 部品の配置: 2 行目 = 位置 (4 バイト目の u32 = 部品の番号)、5・6 行目 = 回転と倍率の行列の行
+    const drawInsert = (h0: number, n: number) => {
+      meta.inserts++;
+      if (n < 7) throw new Error('部品の配置の記録が短い');
+      const k = U32(h0 + 2, 4), at = pt(h0 + 2);
+      const d = defs[k - 1];
+      if (!d || !at) throw new Error('部品 ' + k + ' が部品の表に無い');
+      if (!d.ents.length) throw new Error('部品 ' + k + ' の中身が見つからない');
+      const a = X(h0 + 5), b = Y(h0 + 5), c = X(h0 + 6), e = Y(h0 + 6);
+      if (![a, b, c, e].every(ok)) throw new Error('部品の配置の行列が読めない');
+      const xf = (p: Point2D) => {
+        const dx = p.x - d.base.x, dy = p.y - d.base.y;
+        return new Point2D(at.x + a * dx + b * dy, at.y + c * dx + e * dy);
+      };
+      const sx = Math.sqrt(Math.abs(a * e - b * c)) || 1;
+      const rotDeg = Math.atan2(c, a) * 180 / Math.PI;
+      for (const de of d.ents) {
+        const q = de.rows;
+        try { emit(B(q, 0), q, U32(q, 4), xf, sx, rotDeg); } catch (err) { ParseWarn.skip(q + ' 行目 (部品の中)', err); }
+      }
+      meta.insertsDrawn++;
+    };
+
+    for (const rec of recs) {
+      if (budget <= 0) { ParseWarn.skip('図形', new Error('図形の数が上限 (' + CAD_EXPAND_DOC_ENTITIES.toLocaleString() + ') を超えたので読むのをやめた')); break; }
+      if (rec.part) continue;
+      try {
+        if (rec.t === 0x10) { drawInsert(rec.r, rec.n); continue; }
+        if (!emit(rec.t, rec.r, rec.n, null, 1, 0)) {
+          const key = rec.t.toString(16).padStart(2, '0');
+          meta.ignored[key] = (meta.ignored[key] || 0) + 1;
+        }
+      } catch (err) {
+        ParseWarn.skip(rec.r + ' 行目 (種類 ' + rec.t.toString(16) + ')', err);
+      }
+    }
+    if (!ents.length) throw new FormatError('DynaCAD の図面に描ける図形 (線・円・文字など) が見つかりません');
+    const doc = new CadDocument(new CadHeader({}), layers, {}, ents, [], {});
+    doc._dcz = meta;
+    return doc;
+  }
+};
