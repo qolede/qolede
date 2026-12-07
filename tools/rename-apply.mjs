@@ -4,7 +4,7 @@
 // 名前の整理の段を作るときと、他の枝 (古い名前のまま作った枝) を新しい main に載せ直すときに使う。
 // 書き換えるもの:
 //   ・src・tests・tools と直下の設定の、相対の import (from・import()・require・vi.mock)。動かしたファイルの中の import も直す
-//   ・直下からの道筋で書いた文字 (src/app/23-start.ts、'../../src/app/23-start' など)。試験・strict-files.json・BUILD.md・docs/*.md
+//   ・直下からの道筋で書いた文字 (src/app/23-start.ts、'../../src/app/23-start' など)。試験・BUILD.md・docs/*.md
 // 書き換えないもの: docs/changes/ と docs/releases.txt・docs/renames.tsv (履歴)、src/vendor/、注釈の中の番号付きの名前だけの記述
 // (「52-geo-overlay と同じ形」など)。最後に、古い名前が残っている所を一覧に出す。今を説明している所は手で直し、
 // 【追加 0.xxx】などの履歴は残す。
