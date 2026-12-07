@@ -95,16 +95,18 @@ export function detectFlip(pos: Float32Array, n: number, org: number[], idx: Tin
 
 /** 点ごとの「点の高さ − 面の高さ」。面の外は NO_DIFF。flip なら点の x を北、y を東として面を引く */
 export function surfaceDiff(pos: Float32Array, n: number, org: number[], idx: TinIndex, flip: boolean, alive?: () => boolean): Float32Array | null {
-  const out = new Float32Array(n);
+  const out = new Float32Array(n), order = cellOrder(pos, n, idx.cell, flip);   // 【変更 0.1501】升の順に回す
   for (let i = 0; i < n; i += 1 << 20) {
     if (alive && i && !alive()) return null;
-    surfaceDiffRange(pos, org, idx, flip, out, i, Math.min(n, i + (1 << 20)));
+    surfaceDiffRange(pos, org, idx, flip, out, i, Math.min(n, i + (1 << 20)), order);
   }
   return out;
 }
 /** surfaceDiff の i0 〜 i1 − 1 の点だけ (少しずつ計算して画面を止めないため) */
-export function surfaceDiffRange(pos: Float32Array, org: number[], idx: TinIndex, flip: boolean, out: Float32Array, i0: number, i1: number) {
-  for (let i = i0; i < i1; i++) {
+/** 【変更 0.1501】order (cellOrder の並び) を渡すと、i0 〜 i1 − 1 は order の位置で、order[q] 番の点を計算する (500 万点で 4.5 → 0.34 秒) */
+export function surfaceDiffRange(pos: Float32Array, org: number[], idx: TinIndex, flip: boolean, out: Float32Array, i0: number, i1: number, order?: Uint32Array) {
+  for (let q = i0; q < i1; q++) {
+    const i = order ? order[q] : q;
     const x = pos[i * 3] + org[0], y = pos[i * 3 + 1] + org[1];
     const z = flip ? idx.zAt(y, x) : idx.zAt(x, y);
     out[i] = isFinite(z) ? pos[i * 3 + 2] + org[2] - z : NO_DIFF;
@@ -371,27 +373,50 @@ export class NearIndex {
     this.items = new Uint32Array(cnt[NC]);
     const fill = cnt.slice(0, NC);
     for (let i = 0; i < n; i++) if (at[i] >= 0) this.items[fill[at[i]]++] = i;
+    // 【追加 0.1501】点の座標を升の順に写して持つ (升の中の順は items と同じ)。0.1500 までは items から pos のばらばらな所を引き、
+    // メモリーの読みがキャッシュに乗らず遅かった (500 万点どうしで 15〜22 秒。reports/WASM化の再検討_1461.md)
+    const m = this.items.length, xyz = new Float32Array(m * 3);
+    for (let q = 0; q < m; q++) { const t = this.items[q] * 3; xyz[q * 3] = pos[t]; xyz[q * 3 + 1] = pos[t + 1]; xyz[q * 3 + 2] = pos[t + 2]; }
+    this.xyz = xyz;
+    this.empty = emptyDistance(cnt, this.nx, this.ny);
   }
+  /** 【追加 0.1501】升の順に並べた点の座標 (原点からの差) */
+  xyz: Float32Array = new Float32Array(0);
+  /** 【追加 0.1501】升ごとの、点のある一番近い升までの距離 (升の数、縦横斜めの大きい方。255 で頭打ち) */
+  empty: Uint8Array = new Uint8Array(0);
   /**
    * 世界座標 (X, Y, Z) に最も近い点との距離。上 (Z が近い点より高い) を正にする。maxDist より遠ければ NaN。
    * 近い升の輪から順に見て、見つけた距離より輪が遠くなったら止める
+   * 【変更 0.1501】結果は 0.1500 と 1 ビットも違わないまま、(1) 点のある升まで空の輪を飛ばし、(2) 今の最短より確かに遠い升を飛ばし、
+   * (3) 升の順に写した座標を読む。升を見る順と升の中の点の順は変えないので、同じ距離が 2 つあるときに取る点も同じ
    */
   nearest(X: number, Y: number, Z: number, maxDist: number): number {
-    const c = this.cell, ci = Math.floor(X / c) - this.i0, cj = Math.floor(Y / c) - this.j0;
+    const c = this.cell, nx = this.nx, ny = this.ny, st = this.start, p = this.xyz, o = this.org;
+    if (!nx || !ny) return NaN;
+    const fx = X / c - this.i0, fy = Y / c - this.j0;   // 升の数で測った位置
+    const ci = Math.floor(X / c) - this.i0, cj = Math.floor(Y / c) - this.j0;
     const R = Math.ceil(maxDist / c);
+    // 空の輪を飛ばす: 格子の外の点は、格子までの升の数と、格子の端の升の「点のある升までの距離」から引いた数の大きい方より内は空
+    const ki = ci < 0 ? 0 : ci >= nx ? nx - 1 : ci, kj = cj < 0 ? 0 : cj >= ny ? ny - 1 : cj;
+    const out = Math.max(Math.abs(ci - ki), Math.abs(cj - kj));
+    const r0 = Math.max(out, this.empty[kj * nx + ki] - out);
+    const eps = c * 1e-6;   // 升の境までの距離は、割り算の丸めを見込んで少し近めに見る (飛ばすのは確かに遠い升だけ)
     let best = maxDist * maxDist, dz = 0, found = false;
-    const p = this.pos, o = this.org;
-    for (let r = 0; r <= R; r++) {
+    const ox = o[0], oy = o[1], oz = o[2];
+    for (let r = r0; r <= R; r++) {
       if (found && (r - 1) * c >= Math.sqrt(best)) break;
       for (let j = cj - r; j <= cj + r; j++) {
-        if (j < 0 || j >= this.ny) continue;
-        const edge = j === cj - r || j === cj + r;
-        for (let i = ci - r; i <= ci + r; i += edge ? 1 : 2 * r || 1) {
-          if (i < 0 || i >= this.nx) continue;
-          const k = j * this.nx + i;
-          for (let q = this.start[k]; q < this.start[k + 1]; q++) {
-            const t = this.items[q] * 3;
-            const ex = p[t] + o[0] - X, ey = p[t + 1] + o[1] - Y, ez = p[t + 2] + o[2] - Z;
+        if (j < 0 || j >= ny) continue;
+        const gy = (j > cj ? (j - fy) * c : j < cj ? (fy - j - 1) * c : 0) - eps, gy2 = gy > 0 ? gy * gy : 0;
+        if (gy2 > best) continue;
+        const edge = j === cj - r || j === cj + r, step = edge ? 1 : 2 * r || 1;
+        for (let i = ci - r; i <= ci + r; i += step) {
+          if (i < 0 || i >= nx) continue;
+          const gx = (i > ci ? (i - fx) * c : i < ci ? (fx - i - 1) * c : 0) - eps;
+          if (gy2 + (gx > 0 ? gx * gx : 0) > best) continue;
+          const k = j * nx + i, e = st[k + 1];
+          for (let t = st[k]; t < e; t++) {
+            const ex = p[t * 3] + ox - X, ey = p[t * 3 + 1] + oy - Y, ez = p[t * 3 + 2] + oz - Z;
             const d2 = ex * ex + ey * ey + ez * ez;
             if (d2 <= best) { best = d2; dz = -ez; found = true; }
           }
@@ -404,9 +429,70 @@ export class NearIndex {
   }
 }
 
+/**
+ * 【追加 0.1501】升ごとの、点のある一番近い升までの距離 (升の数。縦横斜めの大きい方 = チェビシェフ距離。255 で頭打ち)。
+ * start は升ごとの点の始まり (升の数 + 1)。前と後ろから 1 回ずつなぞる
+ */
+export function emptyDistance(start: Uint32Array, nx: number, ny: number): Uint8Array {
+  const d = new Uint8Array(nx * ny);
+  for (let k = 0; k < nx * ny; k++) d[k] = start[k + 1] > start[k] ? 0 : 255;
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    const k = j * nx + i;
+    let v = d[k];
+    if (!v) continue;
+    if (i > 0) v = Math.min(v, d[k - 1] + 1);
+    if (j > 0) { v = Math.min(v, d[k - nx] + 1); if (i > 0) v = Math.min(v, d[k - nx - 1] + 1); if (i < nx - 1) v = Math.min(v, d[k - nx + 1] + 1); }
+    d[k] = v;
+  }
+  for (let j = ny - 1; j >= 0; j--) for (let i = nx - 1; i >= 0; i--) {
+    const k = j * nx + i;
+    let v = d[k];
+    if (!v) continue;
+    if (i < nx - 1) v = Math.min(v, d[k + 1] + 1);
+    if (j < ny - 1) { v = Math.min(v, d[k + nx] + 1); if (i < nx - 1) v = Math.min(v, d[k + nx + 1] + 1); if (i > 0) v = Math.min(v, d[k + nx - 1] + 1); }
+    d[k] = v;
+  }
+  return d;
+}
+
+/**
+ * 【追加 0.1501】点を平面の升 (cell) の順に回すための点の番号の並び。近い点を続けて計算すると、相手 (升の索引・面) の
+ * 同じ所を続けて読むのでキャッシュに乗る (面との差で 13 倍、C2C で 3〜6 倍速くなった)。結果は回す順によらない。
+ * swap なら点の y を東・x を北として升を決める (面の向きに合わせる)。升が多すぎれば大きくする
+ */
+export function cellOrder(pos: Float32Array, n: number, cell: number, swap = false, maxCells = POINT_HEIGHT_GRID_CELLS): Uint32Array {
+  const ord = new Uint32Array(n);
+  const ax = swap ? 1 : 0, ay = swap ? 0 : 1;
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (let i = 0; i < n; i++) {
+    const x = pos[i * 3 + ax], y = pos[i * 3 + ay];
+    if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+  }
+  if (!(x1 >= x0 && y1 >= y0) || !(cell > 0) || !isFinite(x1 - x0) || !isFinite(y1 - y0)) { for (let i = 0; i < n; i++) ord[i] = i; return ord; }
+  let c = cell, nx = 0, ny = 0;
+  for (;;) {
+    nx = Math.floor((x1 - x0) / c) + 1; ny = Math.floor((y1 - y0) / c) + 1;
+    if (nx * ny <= maxCells) break;
+    c *= 2;
+  }
+  const cnt = new Uint32Array(nx * ny + 1), at = new Uint32Array(n);
+  for (let i = 0; i < n; i++) {
+    const x = pos[i * 3 + ax], y = pos[i * 3 + ay];
+    // 有限でない座標の点は最初の升に (どこで計算しても結果は同じ)
+    const gi = Math.floor((x - x0) / c), gj = Math.floor((y - y0) / c);
+    const k = gi >= 0 && gi < nx && gj >= 0 && gj < ny ? gj * nx + gi : 0;
+    at[i] = k; cnt[k + 1]++;
+  }
+  for (let k = 0; k < nx * ny; k++) cnt[k + 1] += cnt[k];
+  for (let i = 0; i < n; i++) ord[cnt[at[i]]++] = i;
+  return ord;
+}
+
 /** 点ごとの最も近い相手の点との距離 (上が正、i0 〜 i1 − 1)。maxDist より遠い点は NO_DIFF */
-export function c2cRange(pos: Float32Array, org: number[], ref: NearIndex, maxDist: number, out: Float32Array, i0: number, i1: number) {
-  for (let i = i0; i < i1; i++) {
+/** 【変更 0.1501】order (cellOrder の並び) を渡すと、i0 〜 i1 − 1 は order の位置で、order[q] 番の点を計算する */
+export function c2cRange(pos: Float32Array, org: number[], ref: NearIndex, maxDist: number, out: Float32Array, i0: number, i1: number, order?: Uint32Array) {
+  for (let q = i0; q < i1; q++) {
+    const i = order ? order[q] : q;
     const d = ref.nearest(pos[i * 3] + org[0], pos[i * 3 + 1] + org[1], pos[i * 3 + 2] + org[2], maxDist);
     out[i] = isFinite(d) ? d : NO_DIFF;
   }
