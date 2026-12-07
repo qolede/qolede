@@ -21,7 +21,7 @@
 //   座標は用紙の上の mm で、用紙の中心がほぼ原点。
 // =================================================================================================
 import { FormatError } from '../common/errors';
-import { CAD_EXPAND_DOC_ENTITIES, DCZ_EXPANDED_BYTES, DCZ_LAYERS, DCZ_RECORD_ROWS, DCZ_SANE_COORD } from '../common/limits';
+import { CAD_EXPAND_DOC_ENTITIES, DCZ_EXPANDED_BYTES, DCZ_LAYERS, DCZ_LINE_TYPES, DCZ_RECORD_ROWS, DCZ_SANE_COORD } from '../common/limits';
 import { CadArc, CadCircle, CadColor, CadDocument, CadHeader, CadLayer, CadLine, CadPolyline, CadText, EntityProperties, ParseWarn, Point2D } from './model';
 import type { CadEntity } from './model';
 
@@ -45,9 +45,11 @@ export interface DczMeta {
   parts: number;       // 部品の表の数
   inserts: number;     // 部品の配置の数
   insertsDrawn: number;
+  hidden: number;      // 【追加 0.1343】表示しない記録 (3 バイト目 = 0x88、消した図形・前の版の写し) の数
+  extraRows: number;   // 【追加 0.1343】図面の後ろの索引 (u32 0 の後に 00 02 00 00 の行が続く) から先の行の数。描かない
 }
 
-interface Def { base: Point2D; min: Point2D; max: Point2D; ents: { t: number; rows: number }[]; flagged: boolean }
+interface Def { base: Point2D; min: Point2D; max: Point2D; ents: { t: number; rows: number; n: number }[]; flagged: boolean }
 
 export const DczReader = {
   isDcz(u8: Uint8Array): boolean {
@@ -136,6 +138,43 @@ export const DczReader = {
     return DEFAULT_PENS;
   },
 
+  /** 【追加 0.1343】線種の表。1 件 0x157 バイトで、名前の 0x58 バイト前に u32 (最初の件は件数)、0x54 バイト前から
+   *  実線と空きの長さ (0.1 mm、double、0 で終わる、最大 10)、4 バイト前に画面用のビットの並び。
+   *  最初の名前 (「破線」で始まる) を手がかりに探す。番号は 1 = 実線、2 = 表の 1 件目 … (255 = レイヤのとおり)。
+   *  戻り値は線種の名前 (DCZ_<番号>) → DXF と同じ形の長さ (mm、空きは負) */
+  lineTypes(u8: Uint8Array, end: number): { names: Record<number, string>; patterns: Record<string, number[]> } {
+    const names: Record<number, string> = {}, patterns: Record<string, number[]> = {};
+    const key = [0x94, 0x6a, 0x90, 0xfc];   // 「破線」(Shift_JIS)
+    let e0 = -1;
+    for (let i = 0x400 + 0x58; i + 4 <= end && e0 < 0; i++) {
+      if (u8[i] === key[0] && u8[i + 1] === key[1] && u8[i + 2] === key[2] && u8[i + 3] === key[3]) e0 = i;
+    }
+    if (e0 < 0) return { names, patterns };
+    const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+    const count = dv.getUint32(e0 - 0x58, true);
+    if (!(count >= 1 && count <= DCZ_LINE_TYPES)) return { names, patterns };
+    const sjis = new TextDecoder('shift_jis');
+    for (let k = 0; k < count; k++) {
+      const e = e0 + k * 0x157;
+      if (e + 32 > end) break;
+      let z = e;
+      while (z < e + 32 && u8[z] !== 0) z++;
+      const name = sjis.decode(u8.subarray(e, z)).trim();
+      const segs: number[] = [];
+      for (let j = 0; j < 10; j++) {
+        const v = dv.getFloat64(e - 0x54 + j * 8, true);
+        if (!(v > 0 && v < DCZ_SANE_COORD)) break;
+        segs.push((j % 2 ? -v : v) / 10);
+      }
+      if (!name || segs.length < 2) continue;
+      if (segs.length % 2) segs.push(segs[1]);   // 奇数個なら最後の空きを 1 つ目の空きと同じにする
+      const id = 'DCZ_' + (k + 2);
+      names[k + 2] = name;
+      patterns[id] = segs;
+    }
+    return { names, patterns };
+  },
+
   parse(buffer: ArrayBuffer, _fileName?: string): CadDocument {
     const u8 = new Uint8Array(buffer);
     if (!DczReader.isDcz(u8)) throw new FormatError('DynaCAD の図面 (先頭が「DynaCAD」) ではありません');
@@ -176,15 +215,19 @@ export const DczReader = {
     const isHead = (r: number) => (B(r, 3) & 0x80) !== 0 && U32(r, 4) > 0 && U32(r, 4) < DCZ_RECORD_ROWS && r + U32(r, 4) <= nRows;
 
     // ---- レイヤ (最初の組。名前がまた出てきたら終わり) ----
-    const layerNames: string[] = [], layerPens: number[] = [];
+    const layerNames: string[] = [], layerPens: number[] = [], layerLts: number[] = [];
     for (let r = 0; r + 1 < nRows && r < 3 * DCZ_LAYERS; r += 3) {
       if (U32(r, 0) !== 0 || U32(r, 4) !== 3) break;
       const name = str(r + 1).trim();
       if (layerNames.length && name && name === layerNames[0]) break;
       layerNames.push(name || 'ﾚｲﾔ' + (layerNames.length + 1));
       layerPens.push(B(r, 8));
+      layerLts.push(B(r, 10));
     }
     const pens = DczReader.pens(u8, best);
+    const lt = DczReader.lineTypes(u8, best);
+    /** 線種の番号 → 名前 (実線・レイヤのとおり・表に無い番号は '') */
+    const ltName = (n: number) => (lt.names[n] ? 'DCZ_' + n : '');
     const color = (pen: number) => {
       const c = pens[(Math.max(1, pen) - 1) % 16] || [0, 0, 0];
       // 黒と白は背景に合わせて反転する色 (ACI 7)
@@ -197,7 +240,7 @@ export const DczReader = {
       const name = n >= 1 && n <= layerNames.length ? n + ' ' + layerNames[n - 1] : NO_LAYER;
       if (!layers[name]) {
         const col = n >= 1 && n <= layerNames.length ? color(layerPens[n - 1]) : CadColor.byIndex(7);
-        Object.defineProperty(layers, name, { value: new CadLayer(name, col, true, true, '', -1.0), enumerable: true, writable: true, configurable: true });
+        Object.defineProperty(layers, name, { value: new CadLayer(name, col, true, true, n >= 1 && n <= layerNames.length ? ltName(layerLts[n - 1]) : '', -1.0), enumerable: true, writable: true, configurable: true });
       }
       return name;
     };
@@ -219,16 +262,25 @@ export const DczReader = {
     }
 
     // ---- 図形を並べる ----
-    const meta: DczMeta = { version: head.version, title: head.title, start: best, rows: nRows, truncated, counts: {}, ignored: {}, layers: layerNames, parts: defs.length, inserts: 0, insertsDrawn: 0 };
-    const recs: { t: number; r: number; n: number; part: boolean }[] = [];
+    const meta: DczMeta = { version: head.version, title: head.title, start: best, rows: nRows, truncated, counts: {}, ignored: {}, layers: layerNames, parts: defs.length, inserts: 0, insertsDrawn: 0, hidden: 0, extraRows: 0 };
+    const recs: { t: number; r: number; n: number; part: boolean; hidden: boolean }[] = [];
+    // 【追加 0.1343】図面の後ろの索引: u32 0 の行の後に「00 02 00 00、始まり、行数」の行が 3 つ以上続く。
+    // そこから先は図面に描かれない別の塊 (縮小画像にも出ない) なので読まない
+    const isIndex = (q: number) => q + 3 < nRows && U32(q, 0) === 0 && U32(q, 4) > 0
+      && [1, 2, 3].every(k => U32(q + k, 0) === 0x200);
+    let end = nRows;
     let r = 0;
     while (r < nRows && !(isHead(r) && B(r, 0) >= 0x80 && B(r, 0) <= 0xa5)) r++;
-    for (; r < nRows;) {
+    for (; r < end;) {
       if (isHead(r)) {
-        const n = U32(r, 4);
-        recs.push({ t: B(r, 0), r, n, part: (B(r, 2) & 0x20) !== 0 });
-        r += n;
-      } else r++;
+        let n = U32(r, 4);
+        // 【追加 0.1343】2 バイト目 = 1 の記録は最後の行が終わりの印 (種類だけで残りは 0)
+        if (B(r, 2) === 1 && n > 1 && U32(r + n - 1, 0) === B(r, 0) && U32(r + n - 1, 4) === 0) n--;
+        // 【追加 0.1343】3 バイト目 = 0x88 は消した図形・前の版の写しで、DynaCAD でも縮小画像でも見えない
+        recs.push({ t: B(r, 0), r, n, part: (B(r, 2) & 0x20) !== 0, hidden: B(r, 3) === 0x88 });
+        r += U32(r, 4);
+      } else if (isIndex(r)) { end = r; meta.extraRows = nRows - r; break; }
+      else r++;
     }
     // 部品の中身。版 7 は中身に印 (2 バイト目 0x20) があり、範囲に入る部品の表に振り分ける。
     // 版 9 は印が無く、部品の表の後ろに「名前の行、u32 2 と 0 の 2 行 (8 バイト目 = 中身の行数)、中身」が表の順に並ぶ
@@ -241,7 +293,7 @@ export const DczReader = {
       for (const rec of recs) {
         if (!rec.part) continue;
         const d = defs.find(dd => inside(rec, dd));
-        if (d) { d.ents.push({ t: rec.t, rows: rec.r }); d.flagged = true; }
+        if (d) { d.flagged = true; if (!rec.hidden) d.ents.push({ t: rec.t, rows: rec.r, n: rec.n }); }
       }
       if (!defs.some(d => d.flagged)) {
         let k = 0;
@@ -249,7 +301,7 @@ export const DczReader = {
           if (U32(q, 0) !== 0 || U32(q, 4) !== 2 || U32(q + 1, 0) !== 0 || U32(q + 1, 4) !== 0 || U32(q + 1, 8) !== U32(q, 8)) continue;
           const from = q + 2, to = from + U32(q, 8), d = defs[k++];
           for (const rec of recs) {
-            if (rec.r >= from && rec.r < to && rec.t !== 0x98) { d.ents.push({ t: rec.t, rows: rec.r }); rec.part = true; }
+            if (rec.r >= from && rec.r < to && rec.t !== 0x98) { if (!rec.hidden) d.ents.push({ t: rec.t, rows: rec.r, n: rec.n }); rec.part = true; }
           }
           q = Math.max(q, to - 1);
         }
@@ -260,7 +312,7 @@ export const DczReader = {
     let budget = CAD_EXPAND_DOC_ENTITIES;
     const count = (k: string) => { meta.counts[k] = (meta.counts[k] || 0) + 1; };
     type Xf = ((p: Point2D) => Point2D) | null;
-    const props = (h0: number, id: string) => EntityProperties.of(id, layerOf(B(h0, 12)), B(h0, 8) ? color(B(h0, 8)) : CadColor.byLayer(), '', EntityProperties.LW_BY_LAYER);   // ペン 0 はレイヤの色
+    const props = (h0: number, id: string) => EntityProperties.of(id, layerOf(B(h0, 12)), B(h0, 8) ? color(B(h0, 8)) : CadColor.byLayer(), B(h0, 10) === 255 ? '' : (ltName(B(h0, 10)) || 'CONTINUOUS'), EntityProperties.LW_BY_LAYER);   // 【変更 0.1343】10 バイト目 = 線種 (255 = レイヤのとおり)   // ペン 0 はレイヤの色
     const P = (p: Point2D, xf: Xf) => (xf ? xf(p) : p);
     const push = (e: CadEntity) => { if (--budget >= 0) ents.push(e); };
     /** 1 つの記録を図形にする。描かない種類は false */
@@ -293,6 +345,7 @@ export const DczReader = {
         }
         case 0x8e: return emitText(h0, n, pr, xf, sx, rotDeg);
         case 0xa5: return emitLeader(h0, n, pr, xf, sx, rotDeg);
+        case 0x93: return emitLabel(h0, n, pr, xf, sx, rotDeg);
         case 0x85: {
           const c = pt(h0 + 2), s = X(h0 + 3);
           if (!c || n < 4) throw new Error('点の印の位置が読めない');
@@ -395,6 +448,30 @@ export const DczReader = {
       count('引出線'); return true;
     };
 
+    // 【追加 0.1343】引出線付きの名前 (材料名など): 3 行目 = 文字の下の中央、5 行目から引出線の点 (u32 = 点の数、
+    //   先・折れ目・棚の端)、その次の行 = 本文 (u32 = 行数)、その後の u32 5 の行 = 字の幅と高さ
+    const emitLabel = (h0: number, n: number, pr: EntityProperties, xf: Xf, sx: number, rotDeg: number): boolean => {
+      if (n < 10) throw new Error('引出線付きの名前の記録が短い');
+      const np = U32(h0 + 5, 4);
+      if (np < 1 || 5 + np >= n) throw new Error('引出線付きの名前の点の数が読めない');
+      const vs: Point2D[] = [];
+      for (let k = 0; k < np; k++) { const p = pt(h0 + 5 + k); if (p) vs.push(p); }
+      if (vs.length >= 2) push(new CadPolyline(vs.map(p => new CadPolyline.Vertex(P(p, xf))), false, pr));
+      const at = pt(h0 + 3), tRow = h0 + 5 + np, rowsN = U32(tRow, 4);
+      let h = 0;
+      for (let q = tRow + 1; q < h0 + n; q++) if (U32(q, 0) === 0 && U32(q, 4) === 5) { h = Y(q); break; }
+      if (!(h > 0.1 && h < 1000)) h = 3;
+      if (at && rowsN >= 1 && rowsN < n) {
+        const text = str(tRow, 8, rowsN).replace(/\r\n?/g, '\n').trim().split('\n')[0];
+        if (text) {
+          const t = new CadText(P(at, xf), h * sx, text, rotDeg, 1.0, '', 1, 0, P(at, xf), pr);
+          t.literal = true;
+          push(t);
+        }
+      }
+      count('引出線'); return true;
+    };
+
     // 部品の配置: 2 行目 = 位置 (4 バイト目の u32 = 部品の番号)、5・6 行目 = 回転と倍率の行列の行
     const drawInsert = (h0: number, n: number) => {
       meta.inserts++;
@@ -413,7 +490,7 @@ export const DczReader = {
       const rotDeg = Math.atan2(c, a) * 180 / Math.PI;
       for (const de of d.ents) {
         const q = de.rows;
-        try { emit(B(q, 0), q, U32(q, 4), xf, sx, rotDeg); } catch (err) { ParseWarn.skip(q + ' 行目 (部品の中)', err); }
+        try { emit(de.t, q, de.n, xf, sx, rotDeg); } catch (err) { ParseWarn.skip(q + ' 行目 (部品の中)', err); }
       }
       meta.insertsDrawn++;
     };
@@ -421,6 +498,7 @@ export const DczReader = {
     for (const rec of recs) {
       if (budget <= 0) { ParseWarn.skip('図形', new Error('図形の数が上限 (' + CAD_EXPAND_DOC_ENTITIES.toLocaleString() + ') を超えたので読むのをやめた')); break; }
       if (rec.part) continue;
+      if (rec.hidden) { meta.hidden++; continue; }
       try {
         if (rec.t === 0x10) { drawInsert(rec.r, rec.n); continue; }
         if (!emit(rec.t, rec.r, rec.n, null, 1, 0)) {
@@ -432,7 +510,7 @@ export const DczReader = {
       }
     }
     if (!ents.length) throw new FormatError('DynaCAD の図面に描ける図形 (線・円・文字など) が見つかりません');
-    const doc = new CadDocument(new CadHeader({}), layers, {}, ents, [], {});
+    const doc = new CadDocument(new CadHeader({}), layers, {}, ents, [], lt.patterns);   // 【変更 0.1343】線種の表
     doc._dcz = meta;
     return doc;
   }

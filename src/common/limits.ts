@@ -151,6 +151,7 @@ export const W2D_NEST = 16;                          // 【追加 0.604】W2D �
 export const DCZ_EXPANDED_BYTES = mb(256);          // 【追加 0.1342】DynaCAD の図面 (.dcz) の図形の本体を、0 の省略から戻した後の大きさの上限 (超えたら途中まで)
 export const DCZ_RECORD_ROWS = 200000;               // 【追加 0.1342】DynaCAD の図形 1 つの記録の行数 (これ以上は見出しの行と見なさない。見本の最大は数百)
 export const DCZ_LAYERS = 1024;                      // 【追加 0.1342】DynaCAD の図面のレイヤの表を読む数 (見本は 12〜36)
+export const DCZ_LINE_TYPES = 64;                    // 【追加 0.1343】DynaCAD の線種の表の件数の上限 (見本は 8〜14 件)
 export const DCZ_SANE_COORD = 1e7;                   // 【追加 0.1342】DynaCAD の本体の始まりを選ぶとき、まともな座標と見なす大きさ (用紙の mm)
 export const W2D_ASCII_DEPTH = 256;                  // 【追加 0.604】W2D の拡張 ASCII の括弧の入れ子の深さ
 export const DWF_IMAGE_BYTES = mb(64);              // 【追加 0.1091】DWF の中の画像 1 枚を描く形 (PNG・TIFF) にした後の大きさの上限
