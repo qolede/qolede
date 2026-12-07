@@ -50,6 +50,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   declare _byLayerCache: any;
   declare _sxfSeq: CadEntity[] | null;   // 【追加 0.974】SXF: 用紙の図形を定義の順に (実装規約 2-1。_byLayerCache と同じ図形)
   declare _seqOf: WeakMap<LayerCache, CadEntity[]> | null;   // 【追加 0.977】定義の順に描くときの、仕分け先ごとの並び (SXF と、WIPEOUT のある DXF・DWG)
+  declare _fromBlock: WeakMap<CadEntity, string> | null;   // 【追加 0.1352】ブロックを展開した図形 → 挿入したブロックの名前 (いちばん外側。図面で「調べる」が出す)
   declare _sxfOwners: WeakMap<CadEntity, string[]> | null;   // 【追加 0.974】SXF: 部分図・作図部品の配置のレイヤ (隠すと中身も隠す)
   declare _ownerCount: Map<string, number> | null;   // 【追加 0.977】SXF: 配置のレイヤごとの、展開した中身の数 (レイヤの一覧に出す)
   declare _viewportClips: any[] | null;
@@ -417,6 +418,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     this._sxfOwners = doc._sxfOrder ? new WeakMap() : null;
     this._ownerCount = doc._sxfOrder ? new Map() : null;
     this._expScale = doc._sxfOrder ? new WeakMap() : null;   // 【追加 0.1064】
+    this._fromBlock = new WeakMap();   // 【追加 0.1352】
     const pushEntity = (cache: LayerCache, ent: CadEntity) => {
       const ln = ent.properties().layerName;
       if (!cache[ln]) cache[ln] = [];
@@ -439,6 +441,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
           for (const t of transformed) {
             if (own) { const a = own.get(t); if (a) a.push(ol); else own.set(t, [ol]); }
             if (this._expScale && xs !== 1 && !this._expScale.has(t)) this._expScale.set(t, xs);
+            if (this._fromBlock && !this._fromBlock.has(t)) this._fromBlock.set(t, ent.blockName());   // 【追加 0.1352】
             pushEntity(cache, t);
           }
           return;
