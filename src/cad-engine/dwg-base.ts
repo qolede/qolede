@@ -87,6 +87,7 @@ export class BaseDwgParser {
   declare classMap: Map<number, number> | undefined;
   declare xclipHandles: bigint[];   // 【追加 0.1185】ブロックの切り抜き (SPATIAL_FILTER) のハンドル
   declare sortHandles: bigint[];   // 【追加 0.1184】描く順の表 (SORTENTSTABLE) のハンドル
+  declare wipeoutVarsHandle: bigint | undefined;   // 【追加 0.1341】WIPEOUT の枠の表示 (WIPEOUTVARIABLES) のハンドル
   declare geoHandle: bigint | undefined;   // 【追加 0.1183】地理的位置 (GEODATA) のハンドル
   declare classNames: Map<number, string> | undefined;   // 【追加 0.647】クラス番号 → DXF 名   // 【追加 0.580】クラス番号 → 内部の番号
   _attribDepth = 0;   // 【追加 0.760】属性 (ATTRIB) を読んでいる最中の入れ子の深さ
@@ -1214,6 +1215,20 @@ export class BaseDwgParser {
     }
     return XClip.attach([modelEnts, ...Object.values(blocks).map(b => b.entities())], clips);
   }
+  /** 【追加 0.1341】WIPEOUT の枠の表示を、図面の WIPEOUTVARIABLES (BS 70、仕様書 20.4.81。DXF の 70 と同じ) に揃える。
+   *  0.1340 までは図形の表示の旗 (2) で決めていたが、AutoCAD は図形にいつも 7 を書くので、WIPEOUTFRAME を 0 にした図面でも DWG だけ
+   *  枠が出た (DXF は 0.971 から WIPEOUTVARIABLES を読む。0.976 の DWG-3 の見直し。19 回目のレビュー)。無い・読めなければ今までどおり */
+  applyWipeoutFrame(modelEnts: CadEntity[], blocks: Record<string, { entities(): CadEntity[] }>): void {
+    const h = this.wipeoutVarsHandle;
+    if (!h || !this.objectMap.has(h)) return;
+    let frame: boolean;
+    try {
+      const info = this.getObjectReaderAndType(this.objectMap.get(h));
+      this._objHead(info);
+      frame = info.reader.readBS() !== 0;
+    } catch (e) { ParseWarn.skip('BaseDwgParser.wipeoutVars', e); return; }
+    for (const list of [modelEnts, ...Object.values(blocks).map(b => b.entities())]) for (const e of list) if (e instanceof CadWipeout) e.frame = frame;
+  }
   /** 【追加 0.1184】描く順の表 (SORTENTSTABLE) を読み、モデル空間・用紙空間・ブロックの図形を並べ替える。並べ替えたら true */
   applySortents(modelEnts: CadEntity[], blocks: Record<string, { entities(): CadEntity[] }>): boolean {
     let changed = false;
@@ -1263,6 +1278,7 @@ export class BaseDwgParser {
     this.layoutHandles = [];
     this.sortHandles = [];
     this.xclipHandles = [];
+    this.wipeoutVarsHandle = undefined;
     for (const [h, off] of this.objectMap.entries()) {
       if (off < 0 || off >= this.objectsData.length) continue;
       let t;
@@ -1274,6 +1290,7 @@ export class BaseDwgParser {
       else if (t >= 500 && !this.geoHandle && this.classNames && this.classNames.get(t) === 'GEODATA') this.geoHandle = h;   // 【追加 0.1183】
       else if (t >= 500 && this.classNames && this.classNames.get(t) === 'SORTENTSTABLE') this.sortHandles.push(h);   // 【追加 0.1184】
       else if (t >= 500 && this.classNames && this.classNames.get(t) === 'SPATIAL_FILTER') this.xclipHandles.push(h);   // 【追加 0.1185】
+      else if (t >= 500 && !this.wipeoutVarsHandle && this.classNames && this.classNames.get(t) === 'WIPEOUTVARIABLES') this.wipeoutVarsHandle = h;   // 【追加 0.1341】
     }
   }
   // -------------------------------------------------------------------------------------------------

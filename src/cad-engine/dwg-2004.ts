@@ -62,6 +62,7 @@ export class Dwg2004Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
     const entities = this.parseModelSpaceEntities();
     const drawOrder = this.applySortents(entities, blocks);   // 【追加 0.1184】描く順
     this.applyXclips(entities, blocks);   // 【追加 0.1185】ブロックの切り抜き
+    this.applyWipeoutFrame(entities, blocks);   // 【追加 0.1341】WIPEOUT の枠 (WIPEOUTVARIABLES)
     // 【変更 0.134】第 3 引数はこれまで常に空の Map だった。
     // LAYOUT から読んだシート名・タブ順をここで渡す。
     return this.withFileInfo(this.attachGeoData(DwgHelpers.finishDocument(entities, blocks,
