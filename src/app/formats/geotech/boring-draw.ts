@@ -83,6 +83,14 @@ function codeMap(root: Element, prefix: string): Map<string, string> {
   return m;
 }
 
+// 【追加 0.1421】年月日。新しい版は 1 つの要素 (…年月日)、BED0110・BED0210 の一部は年・月・日の 3 つの要素 (…年・…月・…日)
+function ymd(el: Element | null, pre: string): string {
+  const one = txt(el, pre + '年月日');
+  if (one) return one;
+  const y = txt(el, pre + '年'), m = txt(el, pre + '月'), d = txt(el, pre + '日');
+  return y ? [y, m, d].filter(Boolean).join('-') : '';
+}
+
 export function readBoring(doc: Document): BoringModel | null {
   const root = doc.documentElement;
   if (!root || root.localName !== 'ボーリング情報') return null;
@@ -103,7 +111,8 @@ export function readBoring(doc: Document): BoringModel | null {
   add('ボーリング名', txt(info, 'ボーリング名'));
   add('孔口標高', elev !== null ? elev + ' m' : '');
   add('総削孔長', totalLen ? totalLen + ' m' : '');
-  const ang = txt(base, '角度'), dir = txt(base, '方位');
+  // 【変更 0.1421】旧版の削孔の向きは 掘進角度・掘進方位 (BED0110)・掘進方向 (BED0210・BED0300)。0.1420 までは 角度・方位 (BED0400 から) だけを読み、旧版では出なかった
+  const ang = txt(base, '角度') || txt(base, '掘進角度'), dir = txt(base, '方位') || txt(base, '掘進方位') || txt(base, '掘進方向');
   if (ang) add('削孔の向き', '角度 ' + ang + '°' + (dir ? '、方位 ' + dir + '°' : ''));
   const ll = kid(t, '経度緯度情報');
   if (ll) {
@@ -115,7 +124,7 @@ export function readBoring(doc: Document): BoringModel | null {
   add('調査位置', txt(kid(t, '調査位置'), '調査位置住所'));
   add('発注機関', txt(kid(t, '発注機関'), '発注機関名称'));
   const per = kid(t, '調査期間');
-  add('調査期間', per ? [txt(per, '調査期間_開始年月日'), txt(per, '調査期間_終了年月日')].filter(Boolean).join(' 〜 ') : '');
+  add('調査期間', per ? [ymd(per, '調査期間_開始'), ymd(per, '調査期間_終了')].filter(Boolean).join(' 〜 ') : '');
   add('調査会社', txt(kid(t, '調査会社'), '調査会社_名称'));
 
   // 地層 (土質名)。工学的地質区分名現場土質名
@@ -129,18 +138,26 @@ export function readBoring(doc: Document): BoringModel | null {
     layers.push({ top: prev, bottom, text: name, sym, kind: soilKind(name, sym) });
     prev = bottom;
   }
-  // 【追加 0.695】旧版 (BED0210・BED0300) の地層は 土質岩種区分 (_下端深度・_土質岩種区分1・_土質岩種記号1)。0.680 までは読まず、地層の欄が空だった
-  if (!layers.length) {
-    const O = '土質岩種区分';
+  // 【追加 0.695】旧版 (BED0210) の地層は 土質岩種区分 (_下端深度・_土質岩種区分1・_土質岩種記号1)。0.680 までは読まず、地層の欄が空だった
+  // 【追加 0.1421】BED0300 は 岩石土区分 (_下端深度・_岩石土名・_岩石土記号)、BED0110 は 地質区分 (_深度 が下端・_地質名称1。記号は無い)。
+  // 0.1420 までは BED0300 も 土質岩種区分 だと思って読み、国土地盤情報の 3.00・1.10 の実物で地層の欄が空だった
+  // (OSS boring-data-converter (MIT) の版ごとの要素名の表で気付き、実物で確かめた)
+  for (const [O, bt, nm, sy] of [
+    ['土質岩種区分', '土質岩種区分_下端深度', '土質岩種区分_土質岩種区分1', '土質岩種区分_土質岩種記号1'],
+    ['岩石土区分', '岩石土区分_下端深度', '岩石土区分_岩石土名', '岩石土区分_岩石土記号'],
+    ['地質区分', '地質区分_深度', '地質区分_地質名称1', '地質区分_地質記号1']
+  ] as const) {
+    if (layers.length) break;
     for (const e of kids(core, O)) {
-      const bottom = num(txt(e, O + '_下端深度'));
+      const bottom = num(txt(e, bt));
       if (bottom === null) continue;
-      const name = txt(e, O + '_' + O + '1'), sym = txt(e, O + '_土質岩種記号1');
+      const name = txt(e, nm), sym = txt(e, sy);
       layers.push({ top: prev, bottom, text: name, sym, kind: soilKind(name, sym) });
       prev = bottom;
     }
   }
-  const colors = bands(core, '色調', e => ({ text: txt(e, '色調_色調名') }));
+  // 【変更 0.1421】BED0110 の色調の名前は 色調_状態
+  const colors = bands(core, '色調', e => ({ text: txt(e, '色調_色調名') || txt(e, '色調_状態') }));
   const notes: BoringBand[] = [];
   for (const e of kids(core, '観察記事')) {
     const top = num(txt(e, '観察記事_上端深度')), bottom = num(txt(e, '観察記事_下端深度'));
@@ -169,13 +186,17 @@ export function readBoring(doc: Document): BoringModel | null {
     spt.push({ depth, hits, pen: p, plot, label });
   }
   const samples: BoringSample[] = [];
-  for (const e of kids(core, '試料採取')) {
-    const top = num(txt(e, '試料採取_上端深度')), bottom = num(txt(e, '試料採取_下端深度'));
-    if (top !== null && bottom !== null) samples.push({ top, bottom, no: txt(e, '試料採取_試料番号') });
+  // 【変更 0.1421】BED0110 は 採取試料 (_上端深度・_下端深度・_試料番号)
+  for (const S of ['試料採取', '採取試料']) {
+    if (samples.length) break;
+    for (const e of kids(core, S)) {
+      const top = num(txt(e, S + '_上端深度')), bottom = num(txt(e, S + '_下端深度'));
+      if (top !== null && bottom !== null) samples.push({ top, bottom, no: txt(e, S + '_試料番号') });
+    }
   }
   const water: BoringWater[] = [];
   for (const e of kids(core, '孔内水位')) {
-    water.push({ date: txt(e, '孔内水位_測定年月日'), depth: num(txt(e, '孔内水位_孔内水位')), memo: txt(e, '孔内水位_水位種別備考') });
+    water.push({ date: ymd(e, '孔内水位_測定'), depth: num(txt(e, '孔内水位_孔内水位')), memo: txt(e, '孔内水位_水位種別備考') });
   }
   // 岩盤の欄 (あるものだけ)
   const rock: RockCol[] = [];
@@ -183,7 +204,9 @@ export function readBoring(doc: Document): BoringModel | null {
   if (rec.length) rock.push({ label: 'コア採取率 (%)', bands: rec, bar: true });
   const rq = bands(core, 'RQD', e => ({ text: txt(e, 'RQD_RQD') }));
   if (rq.length) rock.push({ label: 'RQD (%)', bands: rq, bar: true });
-  for (const [tag, label] of [['岩級区分', '岩級'], ['硬軟区分', '硬軟'], ['風化の程度区分', '風化'], ['割れ目の状態区分', '割れ目']] as const) {
+  // 【変更 0.1421】BED0210 の名前 (風化区分・割れ目区分) と、BED0210 にある 変質区分・コア形状区分 も読む。0.1420 までは BED0400 からの名前だけで、旧版の欄が出なかった
+  for (const [tag0, label] of [['岩級区分', '岩級'], ['硬軟区分', '硬軟'], ['風化の程度区分', '風化'], ['割れ目の状態区分', '割れ目'], ['変質区分', '変質'], ['コア形状区分', 'コア形状']] as const) {
+    const tag = !kids(core, tag0).length && tag0 === '風化の程度区分' ? '風化区分' : !kids(core, tag0).length && tag0 === '割れ目の状態区分' ? '割れ目区分' : tag0;
     const map = codeMap(core, tag);
     const bs = bands(core, tag, e => { const c = txt(e, tag + '_' + tag); return c ? { text: map.get(c) || c } : null; });
     if (bs.length) rock.push({ label, bands: bs });
