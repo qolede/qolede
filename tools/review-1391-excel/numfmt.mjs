@@ -819,7 +819,7 @@ const NumFmt = (() => {
 		let nmr, den;
 		if (fixedDen) {
 			den = fixedDen;
-			nmr = Math.round(f * den);
+			nmr = Math.round(Number((Number(f.toPrecision(15)) * den).toPrecision(15)));
 		} else {
 			const maxDen = Math.pow(10, Math.min(4, Math.max(1, denToks.length))) - 1;
 			[nmr, den] = bestFrac(f, maxDen);
@@ -846,13 +846,13 @@ const NumFmt = (() => {
 		const zeroInt = hasInt && T.slice(0, numStart + 1).some((t) => t.t === "d" && t.c === "0");
 		if (hasInt && nmr === 0) return {
 			text: prefix + String(ip) + " ".repeat(sep.length + numToks.length + 1 + denW) + suffix,
-			zero: ip === 0
+			zero: false
 		};
 		const intTxt = hasInt ? (ip || zeroInt ? String(ip) : "") + sep : "";
 		const denTxt = fixedDen ? String(den) : fill(String(den), denToks, false);
 		return {
 			text: prefix + intTxt + fill(String(nmr), numToks, true) + "/" + denTxt + suffix,
-			zero: ip === 0 && nmr === 0
+			zero: !hasInt && nmr === 0
 		};
 	}
 	function bestFrac(x, maxDen) {
@@ -913,10 +913,9 @@ const NumFmt = (() => {
 	}
 	function fmtDate(v, sec, date1904, width) {
 		const T = sec.toks;
-		if (v < 0 || Math.floor(v) > 2958465) {
-			if (v < 0 && T.every((t) => t.t === "el" || t.t === "lit") && T.filter((t) => t.t === "el").length === 1) return "-" + fmtDate(-v, sec, date1904, width);
-			return "#".repeat(Math.max(1, Math.min(60, Math.floor(width || 8))));
-		}
+		const onlyEl = T.every((t) => t.t === "el" || t.t === "lit") && T.filter((t) => t.t === "el").length === 1;
+		if (onlyEl && v < 0) return "-" + fmtDate(-v, sec, date1904, width);
+		if (!onlyEl && (v < 0 || Math.floor(v) > 2958465)) return "#".repeat(Math.max(1, Math.min(60, Math.floor(width || 8))));
 		const fsT = T.find((t) => t.t === "fs");
 		const rk = Math.pow(10, fsT ? Math.min(3, fsT.n || 1) : 0);
 		const vr = Math.round(v * 86400 * rk) / rk / 86400;
