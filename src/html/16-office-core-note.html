@@ -2,6 +2,5 @@
     <!-- 【追加 0.178】内蔵の読み取りと描画 (OfficeCore)。古い形式の xls・doc (【変更 0.485】表示用ライブラリの旧形式の読みで開けなかったもの) と、表示用ライブラリが
          使えないときの xlsx・docx の簡易表示に使う。外部のライブラリは使わない。
          ZIP の展開は CAD の読み取り (src/cad-engine) の SxfZipReader を使う。 -->
-    <!-- 【変更 0.291】OfficeCore (旧 script#office-core) は ES モジュールになった。ソースは qolede/src/office-core/、
-         入口は src/entry/office-main.ts。モジュールはほかのスクリプトを読み終えた後に動き、window.OfficeCore を作る。 -->
-    <script type="module" src="/src/entry/office-main.ts"></script>
+    <!-- 【変更 0.291】OfficeCore (旧 script#office-core) は ES モジュールになった。ソースは qolede/src/office-core/。
+         【変更 0.1511】本体が import して使う。0.1510 までは入口 src/entry/office-main.ts が window.OfficeCore を作っていた (使う所は無かった)。 -->
