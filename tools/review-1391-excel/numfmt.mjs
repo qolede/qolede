@@ -325,6 +325,8 @@ const NumFmt = (() => {
 		return out;
 	}
 	function parseSection(s) {
+		const sys = /\[\$-(F800|x-sysdate)\]/i.test(s) ? "[$-411]yyyy\"年\"m\"月\"d\"日\"dddd" : /\[\$-(F400|x-systime)\]/i.test(s) ? "h:mm:ss" : "";
+		if (sys) s = (s.match(/\[[^\]$]*\]/g) || []).filter((b) => !/^\[(h+|m+|s+)\]$/i.test(b)).join("") + sys;
 		const sec = {
 			toks: [],
 			color: null,
@@ -520,6 +522,12 @@ const NumFmt = (() => {
 		const intDigits = digitIdx.filter((i) => i < intEnd);
 		const firstD = intDigits.length ? intDigits[0] : -1, lastD = intDigits.length ? intDigits[intDigits.length - 1] : -1;
 		sec.thousands = T.some((t, i) => t.t === "comma" && i > firstD && i < lastD);
+		if (digitIdx.length) {
+			for (let i = 0; i < digitIdx[0]; i++) if (T[i].t === "comma") T[i] = {
+				t: "lit",
+				s: ","
+			};
+		}
 		let scale = 0;
 		const lastDigit = digitIdx.length ? digitIdx[digitIdx.length - 1] : -1;
 		const scaleFrom = sec.frac || ei >= 0 ? -1 : di >= 0 ? Math.max(lastDigit, di) : lastD;
@@ -567,7 +575,9 @@ const NumFmt = (() => {
 		const en = Number(e);
 		return m + "E" + (en < 0 ? "-" : "+") + String(Math.abs(en)).padStart(2, "0");
 	}
-	function pickSection(secs, v) {
+	function pickSection(all, v) {
+		const nums = all.filter((s) => !(s.isText && !s.hasDigits && !s.isDate));
+		const secs = nums.length ? nums : all;
 		const n = secs.length;
 		if (secs.some((s) => s.cond)) {
 			for (let i = 0; i < Math.min(2, n); i++) {
@@ -583,7 +593,7 @@ const NumFmt = (() => {
 			}
 			return {
 				sec: secs[Math.min(2, n - 1)],
-				abs: v < 0 && n >= 2
+				abs: false
 			};
 		}
 		if (n === 1 || v > 0) return {
@@ -621,7 +631,10 @@ const NumFmt = (() => {
 		let x = v * Math.pow(100, sec.pct) / Math.pow(1e3, sec.scale);
 		const neg = x < 0 && !abs;
 		x = Math.abs(x);
-		if (sec.frac) return (neg ? "-" : "") + fmtFraction(x, sec);
+		if (sec.frac) {
+			const fr = fmtFraction(x, sec);
+			return (neg && !fr.zero ? "-" : "") + fr.text;
+		}
 		let expPart = null;
 		if (sec.expAt >= 0) {
 			const intPh = T.slice(0, sec.dotAt >= 0 ? sec.dotAt : sec.expAt).filter((t) => t.t === "d").length || 1;
@@ -629,7 +642,12 @@ const NumFmt = (() => {
 			if (intPh > 1) e = Math.floor(e / intPh) * intPh;
 			else e = e - (intPh - 1);
 			let m = x === 0 ? 0 : x / Math.pow(10, e);
-			if (Number(m.toFixed(Math.min(20, sec.dec))) >= Math.pow(10, intPh)) {
+			const rd = (n, k) => {
+				const [a1, b1 = "0"] = String(Number(n.toPrecision(15))).split("e");
+				const sh = Math.round(Number(a1 + "e" + (Number(b1) + k)));
+				return Number(sh + "e" + -k);
+			};
+			if (rd(m, Math.min(20, sec.dec)) >= Math.pow(10, intPh)) {
 				if (intPh > 1) {
 					m /= Math.pow(10, intPh);
 					e += intPh;
@@ -689,7 +707,7 @@ const NumFmt = (() => {
 			if (t.t === "lit") out += t.s;
 			else if (t.t === "pct") out += "%";
 		}
-		return (neg ? "-" : "") + out;
+		return (neg && /[1-9]/.test(s) ? "-" : "") + out;
 	}
 	function fixed15(n, dd) {
 		if (!(n > 0) || !isFinite(n)) return 0 .toFixed(dd);
@@ -733,6 +751,12 @@ const NumFmt = (() => {
 			else if (t.t === "pct") out += "%";
 			else if (t.t === "gen") out += d;
 			return out;
+		}
+		if (!ph.length) {
+			let out = "";
+			for (const t of toks) if (t.t === "lit") out += t.s;
+			else if (t.t === "pct") out += "%";
+			return out + digits;
 		}
 		let di = digits.length - 1;
 		const parts = [];
@@ -804,26 +828,48 @@ const NumFmt = (() => {
 			ip += 1;
 			nmr = 0;
 		}
-		let out = "";
-		const zeroInt = hasInt && T.slice(0, numStart + 1).some((t) => t.t === "d" && t.c === "0");
-		if (hasInt) out += (ip || nmr === 0 || zeroInt ? String(ip) : "") + " ";
-		if (nmr === 0) return prefix + (hasInt ? String(ip) : "0/" + den) + suffix;
-		out += nmr + "/" + den;
-		return prefix + out.trim() + suffix;
-	}
-	function bestFrac(x, maxDen) {
-		let best = [Math.round(x), 1], err = Math.abs(x - best[0]);
-		if (err < 1e-10) return best;
-		for (let d = 1; d <= maxDen; d++) {
-			const n = Math.round(x * d);
-			const e = Math.abs(x - n / d);
-			if (e < err - 1e-12) {
-				err = e;
-				best = [n, d];
-				if (e < 1e-10) break;
+		const numToks = T.slice(numStart + 1, si).filter((t) => t.t === "d");
+		const denW = fixedDen ? String(fixedDen).length : denToks.length;
+		const fill = (str, toks, left) => {
+			const pad = toks.slice(0, Math.max(0, toks.length - str.length)).map((t) => t.c === "?" ? " " : t.c === "0" ? "0" : "").join("");
+			return left ? pad + str : str + pad;
+		};
+		let sep = "";
+		if (hasInt) {
+			let k = numStart;
+			while (k >= 0 && T[k].t !== "d") {
+				if (T[k].t === "lit") sep = (T[k].s || "") + sep;
+				k--;
 			}
 		}
-		return best;
+		if (hasInt && !sep) sep = " ";
+		const zeroInt = hasInt && T.slice(0, numStart + 1).some((t) => t.t === "d" && t.c === "0");
+		if (hasInt && nmr === 0) return {
+			text: prefix + String(ip) + " ".repeat(sep.length + numToks.length + 1 + denW) + suffix,
+			zero: ip === 0
+		};
+		const intTxt = hasInt ? (ip || zeroInt ? String(ip) : "") + sep : "";
+		const denTxt = fixedDen ? String(den) : fill(String(den), denToks, false);
+		return {
+			text: prefix + intTxt + fill(String(nmr), numToks, true) + "/" + denTxt + suffix,
+			zero: ip === 0 && nmr === 0
+		};
+	}
+	function bestFrac(x, maxDen) {
+		let p2 = 0, p1 = 1, q2 = 1, q1 = 0, b = x, p = 0, q = 1;
+		for (let k = 0; k < 64 && q1 <= maxDen; k++) {
+			const a = Math.floor(b);
+			p = a * p1 + p2;
+			q = a * q1 + q2;
+			if (q > maxDen) break;
+			p2 = p1;
+			p1 = p;
+			q2 = q1;
+			q1 = q;
+			if (b - a < 5e-8) break;
+			b = 1 / (b - a);
+		}
+		return q1 > 0 ? [p1, q1] : [Math.round(x), 1];
 	}
 	function parts(v, date1904) {
 		let days = Math.floor(v);
@@ -865,9 +911,12 @@ const NumFmt = (() => {
 		};
 		return null;
 	}
-	function fmtDate(v, sec, date1904) {
-		if (v < 0 || v > 2958465) return null;
+	function fmtDate(v, sec, date1904, width) {
 		const T = sec.toks;
+		if (v < 0 || Math.floor(v) > 2958465) {
+			if (v < 0 && T.every((t) => t.t === "el" || t.t === "lit") && T.filter((t) => t.t === "el").length === 1) return "-" + fmtDate(-v, sec, date1904, width);
+			return "#".repeat(Math.max(1, Math.min(60, Math.floor(width || 8))));
+		}
 		const fsT = T.find((t) => t.t === "fs");
 		const rk = Math.pow(10, fsT ? Math.min(3, fsT.n || 1) : 0);
 		const vr = Math.round(v * 86400 * rk) / rk / 86400;
@@ -889,7 +938,7 @@ const NumFmt = (() => {
 			}
 		}
 		const total = vr * 86400;
-		const db = (x, place = true) => !sec.dbnum ? x : place ? dbPlace(x, sec.dbnum) : dbDigits(x, sec.dbnum);
+		const db = (x, place = true) => !sec.dbnum ? x : place && sec.dbnum !== 3 ? dbPlace(x, sec.dbnum) : dbDigits(x, sec.dbnum);
 		for (const t of T) switch (t.t) {
 			case "lit":
 				out += t.s;
@@ -1020,22 +1069,14 @@ const NumFmt = (() => {
 				color: sec.color
 			};
 		}
-		if (sec.isDate) {
-			const s = fmtDate(v, sec, o.date1904);
-			return {
-				text: s === null ? general(v, o.width) : s,
-				color: sec.color
-			};
-		}
-		if (sec.isText && !sec.hasDigits) {
-			let out = "";
-			for (const t of sec.toks) if (t.t === "at") out += general(v, o.width);
-			else if (t.t === "lit") out += t.s;
-			return {
-				text: out,
-				color: sec.color
-			};
-		}
+		if (sec.isDate) return {
+			text: fmtDate(v, sec, o.date1904, o.width),
+			color: sec.color
+		};
+		if (sec.isText && !sec.hasDigits) return {
+			text: general(v, o.width),
+			color: null
+		};
 		if (sec.dbnum) return {
 			text: dbNumberText(sec, (x) => fmtNumber(v, x, abs, o.width)),
 			color: sec.color
