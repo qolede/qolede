@@ -5,15 +5,17 @@
 // 実寸: 図形ごとに「図面の 1 単位が実寸で何 mm か」(f) を持たせる。図面の単位 (DXF の $INSUNITS など) の mm に、
 //   SXF の部分図の倍率 (用紙の mm ÷ 実寸の mm) の逆数を掛けたもの。DXF のブロックの倍率は図形そのものの大きさなので掛けない。
 // =================================================================================================
-import { CadArc, CadCircle, CadLine, CadMtext, CadPoint, CadPolyline, CadText } from './model';
+import { CadArc, CadCircle, CadDimension, CadEllipse, CadHatch, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText } from './model';
+import { SplineEvaluator } from './transform';
+import { BoxGrid } from './box-grid';
 import type { CadEntity } from './model';
 
-export type SnapKind = 'end' | 'mid' | 'center' | 'vertex' | 'node' | 'cross';   // cross: 【追加 0.1351】交点 (cad-pick の nearestIntersection。集めておかず、押した所の近くで求める)
+export type SnapKind = 'end' | 'mid' | 'center' | 'vertex' | 'node' | 'cross' | 'quad' | 'ins' | 'base' | 'dim';   // quad・ins・base・dim: 【追加 0.1354】   // cross: 【追加 0.1351】交点 (cad-pick の nearestIntersection。集めておかず、押した所の近くで求める)
 export interface SnapPt { x: number; y: number; k: SnapKind; f: number; }
 export interface CadTextHit { text: string; x: number; y: number; h: number; rot: number; }
 const MM2_PER_M2 = 1000 * 1000;   // 1 m² の mm²
 const M2_PER_TSUBO = 400 / 121;   // 【追加 0.1233】1 坪の m² (1 間 = 20/11 m の 2 乗。計量法の換算)
-export const SNAP_LABEL: Record<SnapKind, string> = { end: '端点', mid: '中点', center: '中心', vertex: '頂点', node: '点', cross: '交点' };
+export const SNAP_LABEL: Record<SnapKind, string> = { end: '端点', mid: '中点', center: '中心', vertex: '頂点', node: '点', cross: '交点', quad: '四分点', ins: '挿入点', base: '文字の基点', dim: '寸法の点' };
 
 /** 吸い付く点を集める。f は図形ごとの実寸の倍率。max を超えたら止める (truncated) */
 export function collectSnaps(groups: { ents: Iterable<CadEntity>; f: (e: CadEntity) => number; hidden?: (e: CadEntity) => boolean }[], max: number): { pts: SnapPt[]; truncated: boolean } {
@@ -37,18 +39,71 @@ export function collectSnaps(groups: { ents: Iterable<CadEntity>; f: (e: CadEnti
       } else if (e instanceof CadArc) {
         const c = e.center(), s = e.startPoint(), t = e.endPoint();
         add(c.x, c.y, 'center', f); add(s.x, s.y, 'end', f); add(t.x, t.y, 'end', f);
+        // 【追加 0.1354】円弧の中点と、円弧にかかる四分点 (0°・90°・180°・270°)
+        const r = e.radius(), a0 = e.startAngle();
+        let sw = e.isCw ? a0 - e.endAngle() : e.endAngle() - a0;
+        sw = ((sw % 360) + 360) % 360 || 360;
+        const dir = e.isCw ? -1 : 1, am = (a0 + dir * sw / 2) * Math.PI / 180;
+        add(c.x + r * Math.cos(am), c.y + r * Math.sin(am), 'mid', f);
+        for (let q = 0; q < 360; q += 90) {
+          const rel = ((dir * (q - a0)) % 360 + 360) % 360;
+          if (rel > 1e-9 && rel < sw - 1e-9) add(c.x + r * Math.cos(q * Math.PI / 180), c.y + r * Math.sin(q * Math.PI / 180), 'quad', f);
+        }
       } else if (e instanceof CadCircle) {
-        const c = e.center();
+        const c = e.center(), r = e.radius();
         add(c.x, c.y, 'center', f);
+        add(c.x + r, c.y, 'quad', f); add(c.x, c.y + r, 'quad', f); add(c.x - r, c.y, 'quad', f); add(c.x, c.y - r, 'quad', f);   // 【追加 0.1354】
       } else if (e instanceof CadPoint) {
         const p = e.position();
         add(p.x, p.y, 'node', f);
+      } else if (e instanceof CadEllipse) {
+        // 【追加 0.1354】楕円: 中心、軸の端 (範囲にかかるもの)、一部なら両端
+        const c = e.center(), m = e.majorAxisEndpoint(), k = e.minorRatio();
+        let s0 = e.startParam(), s1 = e.endParam();
+        if (!(s1 > s0)) s1 += Math.PI * 2;
+        const full = s1 - s0 >= Math.PI * 2 - 1e-9;
+        const at = (t: number) => [c.x + m.x * Math.cos(t) - m.y * k * Math.sin(t), c.y + m.y * Math.cos(t) + m.x * k * Math.sin(t)];
+        add(c.x, c.y, 'center', f);
+        for (let q = 0; q < 4; q++) {
+          const t = q * Math.PI / 2, rel = ((t - s0) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2);
+          if (full || (rel > 1e-9 && rel < s1 - s0 - 1e-9)) { const [x, y] = at(t); add(x, y, 'quad', f); }
+        }
+        if (!full) { const [ax, ay] = at(s0), [bx, by] = at(s1); add(ax, ay, 'end', f); add(bx, by, 'end', f); }
+      } else if (e instanceof CadSpline) {
+        // 【追加 0.1354】スプライン: 両端と通過点
+        let pts: { x: number; y: number }[] = [];
+        try { pts = SplineEvaluator.evaluate(e); } catch { pts = []; }
+        if (pts.length) { add(pts[0].x, pts[0].y, 'end', f); if (!e.isClosed()) add(pts[pts.length - 1].x, pts[pts.length - 1].y, 'end', f); }
+        for (const p of e.fitPoints()) add(p.x, p.y, 'vertex', f);
+      } else if (e instanceof CadSolid) {
+        for (const p of [e.p1, e.p2, e.p3, e.p4]) add(p.x, p.y, 'vertex', f);   // 【追加 0.1354】SOLID・3DFACE の角
+      } else if (e instanceof CadHatch) {
+        for (const loop of e.boundaries()) for (const p of loop) add(p.x, p.y, 'vertex', f);   // 【追加 0.1354】ハッチングの境界の頂点
+      } else if (e instanceof CadText || e instanceof CadMtext) {
+        add(e.pos.x, e.pos.y, 'base', f);   // 【追加 0.1354】文字の基点
+      } else if (e instanceof CadDimension) {
+        for (const p of [e.fp1, e.fp2, e.defPt]) if (p) add(p.x, p.y, 'dim', f);   // 【追加 0.1354】寸法の測った点と寸法線の点
       }
     }
   }
   return { pts, truncated: false };
 }
 
+/** 【追加 0.1354】吸い付く点の格子の索引。0.1353 までは、マウスを動かすたびに集めた点 (40 万点まで) を全部調べていた */
+export function snapGrid(pts: SnapPt[]): BoxGrid {
+  const bb = new Float64Array(pts.length * 4);
+  for (let i = 0; i < pts.length; i++) { const o = i * 4; bb[o] = bb[o + 2] = pts[i].x; bb[o + 1] = bb[o + 3] = pts[i].y; }
+  return new BoxGrid(bb, pts.length);
+}
+/** 【追加 0.1354】図面の点 (x, y) から r (図面の単位) までの、いちばん近い吸い付く点 (格子の索引で引く) */
+export function nearestSnapIn(pts: SnapPt[], grid: BoxGrid, x: number, y: number, r: number): SnapPt | null {
+  let best: SnapPt | null = null, bd = r * r;
+  grid.query(x - r, y - r, x + r, y + r, i => {
+    const p = pts[i], dx = p.x - x, dy = p.y - y, d = dx * dx + dy * dy;
+    if (d <= bd) { bd = d; best = p; }
+  });
+  return best;
+}
 /** 画面の点 (sx, sy) にいちばん近い吸い付く点 (画面で r 画素まで)。toScreen は図面の座標 → 画面 */
 export function nearestSnap(pts: SnapPt[], sx: number, sy: number, r: number, toScreen: (x: number, y: number, out: number[]) => number[]): SnapPt | null {
   let best: SnapPt | null = null, bd = r * r;

@@ -4,7 +4,7 @@ import { SxfRasterView } from './sxf-raster';   // 【追加 0.576】
 import { CadGrid } from './cad-grid';   // 【追加 0.1169】
 import { findFrames } from './cad-frames';   // 【追加 0.1170】
 import type { FrameBox } from './cad-frames';
-import { CAD_FRAME_ENTS, CAD_GRID_GAP_SCAN, CAD_GRID_MIN_ENTS, CAD_PROGRESSIVE_MS, CAD_SLICE_CHECK, CAD_SLICE_MS } from '../../../common/limits';   // 【追加 0.1169】
+import { CAD_FRAME_ENTS, CAD_SNAP_POINTS, CAD_GRID_GAP_SCAN, CAD_GRID_MIN_ENTS, CAD_PROGRESSIVE_MS, CAD_SLICE_CHECK, CAD_SLICE_MS } from '../../../common/limits';   // 【追加 0.1169】
 import type { RasterImg } from './sxf-raster';
 import { FitInsets, JwwColor, ViewTheme, WheelZoomDir } from '../../base/view-prefs';   // 【変更 0.978】FitInsets
 import { ViewMode } from '../../base/view-mode';   // 【追加 0.514】   // 【変更 0.444】0.443 までは 00-prelude から
@@ -50,7 +50,8 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   declare _byLayerCache: any;
   declare _sxfSeq: CadEntity[] | null;   // 【追加 0.974】SXF: 用紙の図形を定義の順に (実装規約 2-1。_byLayerCache と同じ図形)
   declare _seqOf: WeakMap<LayerCache, CadEntity[]> | null;   // 【追加 0.977】定義の順に描くときの、仕分け先ごとの並び (SXF と、WIPEOUT のある DXF・DWG)
-  declare _fromBlock: WeakMap<CadEntity, string> | null;   // 【追加 0.1352】ブロックを展開した図形 → 挿入したブロックの名前 (いちばん外側。図面で「調べる」が出す)
+  declare _fromBlock: WeakMap<CadEntity, string> | null;
+  declare _insertPts: { x: number; y: number }[];   // 【追加 0.1354】展開したブロックの挿入点 (図面で測るときの吸い付く点。用紙・モデルに直に置いたものだけ)   // 【追加 0.1352】ブロックを展開した図形 → 挿入したブロックの名前 (いちばん外側。図面で「調べる」が出す)
   declare _sxfOwners: WeakMap<CadEntity, string[]> | null;   // 【追加 0.974】SXF: 部分図・作図部品の配置のレイヤ (隠すと中身も隠す)
   declare _ownerCount: Map<string, number> | null;   // 【追加 0.977】SXF: 配置のレイヤごとの、展開した中身の数 (レイヤの一覧に出す)
   declare _viewportClips: any[] | null;
@@ -419,6 +420,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     this._ownerCount = doc._sxfOrder ? new Map() : null;
     this._expScale = doc._sxfOrder ? new WeakMap() : null;   // 【追加 0.1064】
     this._fromBlock = new WeakMap();   // 【追加 0.1352】
+    this._insertPts = [];   // 【追加 0.1354】
     const pushEntity = (cache: LayerCache, ent: CadEntity) => {
       const ln = ent.properties().layerName;
       if (!cache[ln]) cache[ln] = [];
@@ -438,6 +440,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
           const ol = ent.properties().layerName;
           if (own && this._ownerCount) this._ownerCount.set(ol, (this._ownerCount.get(ol) || 0) + transformed.length);
           const xs = Math.abs(ent.sx || 1);   // 【追加 0.1064】部分図の倍率 (用紙の mm ÷ 実寸の mm)
+          if (cache === this._byLayerCache && this._insertPts.length < CAD_SNAP_POINTS) this._insertPts.push({ x: ent.pos.x, y: ent.pos.y });   // 【追加 0.1354】
           for (const t of transformed) {
             if (own) { const a = own.get(t); if (a) a.push(ol); else own.set(t, [ol]); }
             if (this._expScale && xs !== 1 && !this._expScale.has(t)) this._expScale.set(t, xs);

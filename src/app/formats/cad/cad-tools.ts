@@ -8,13 +8,15 @@
 //   ・【追加 0.1064 載せ直し】0.1047 の「測る」(formats/cad/cad-measure) をここにまとめた。そこから引き継いだもの: SXF で部分図の縮尺が無い図面の
 //     縮尺「自動」は、管理ファイルの図面縮尺 (1:500 など) を使う。Backspace で 1 点戻す、Esc で欄を閉じる。欄を開いている間は、Shapefile・SIMA・DM の
 //     図形を押しても選ばない (renderer.measuring)。
+//   ・【追加 0.1354】吸い付く点を増やした (四分点・円弧の中点・楕円・スプライン・SOLID の角・ハッチングの境界の頂点・文字の基点・寸法の点・挿入点)。
+//     点は格子の索引で引く (マウスを動かすたびに全部を調べない)。集める上限は 200 万点。
 //   ・【追加 0.1353】距離は向きつきの ΔX・ΔY と角度も出す。Alt (Option) か Shift を押しながら押すと前の 2 点目から続けて測る (dxf-viewer の案 3)。
 //   ・【追加 0.1352】調べる: 図形を押すと、種類・画層・色・線種・線幅・ブロック名 (いちばん外側)・ハンドルと大きさ (長さ・半径・面積・文字など) を出し、
 //     その図形を光らせる (dxf-viewer の「線を押すと画層を出す」を、すべての CAD 形式と図形に広げた)。文字は枠の中を押しても当たる。
 //   ・【追加 0.1351】交点に吸い付く (dxf-viewer (MIT) の案 1)。線・折れ線・円・円弧・楕円・スプラインなどの交点を、押した所の近く (12 画素) の
 //     形だけでその場で求める (cad-engine/cad-pick)。端点などと同じ所なら端点などを出す。
 // 吸い付く点と文字は、欄を開いたとき (と図面・シートが変わったとき) に、描くために組んだ図形から 1 回だけ集める (common でなく cad-engine/cad-measure)。
-import { collectSnaps, collectTexts, findTexts, fmtAngle, fmtArea, fmtLen, fmtSigned, nearestSnap, polyArea, polyLength, scaleLabel, SNAP_LABEL } from '../../../cad-engine/cad-measure';
+import { collectSnaps, collectTexts, findTexts, fmtAngle, fmtArea, fmtLen, fmtSigned, nearestSnapIn, snapGrid, polyArea, polyLength, scaleLabel, SNAP_LABEL } from '../../../cad-engine/cad-measure';
 import type { CadTextHit, SnapPt } from '../../../cad-engine/cad-measure';
 import { addEntityPieces, describeEntity, nearestIntersection, pickEntity, PIECE_ARC, PIECE_STRIDE, pieceGrid, PieceSet } from '../../../cad-engine/cad-pick';   // 【追加 0.1351】describeEntity・pickEntity は 0.1352
 import type { BoxGrid } from '../../../cad-engine/cad-pick';
@@ -39,6 +41,7 @@ export const CadTools = {
   hover: null as MPt | null,
   snaps: [] as SnapPt[],
   snapsCut: false,
+  sgrid: null as BoxGrid | null,   // 【追加 0.1354】吸い付く点の格子の索引
   pieces: null as PieceSet | null,   // 【追加 0.1351】線の形 (交点・押して調べる)。欄を開いたときに描くための図形から 1 回だけ作る
   pgrid: null as BoxGrid | null,
   texts: [] as CadTextHit[],
@@ -147,7 +150,7 @@ export const CadTools = {
     CadTools.syncFrames();   // 【追加 0.1170】図面でないときは「図枠」を隠す
     CadTools.markAt = -1;
     CadTools.syncMarks();   // 【追加 0.1233】
-    CadTools.pts = []; CadTools.hover = null; CadTools.snaps = []; CadTools.pieces = null; CadTools.pgrid = null; CadTools.texts = []; CadTools.hits = []; CadTools.hitAt = -1; CadTools.builtFor = null;
+    CadTools.pts = []; CadTools.hover = null; CadTools.snaps = []; CadTools.sgrid = null; CadTools.pieces = null; CadTools.pgrid = null; CadTools.texts = []; CadTools.hits = []; CadTools.hitAt = -1; CadTools.builtFor = null;
     CadTools.attrHit = null; CadTools.attrPicked = false; CadTools.infoHit = null;
     if (CadTools.el) CadTools.el.hidden = true;
     CadTools.syncButton();
@@ -203,7 +206,10 @@ export const CadTools = {
     const groups = [{ ents: flat(r._byLayerCache || {}), f: (e: CadEntity) => mm / ((exp && exp.get(e)) || 1), hidden }];
     for (const vp of r._viewportClips || []) groups.push({ ents: flat(vp.layerCache || {}), f: () => mm / (vp.compositionScale || 1), hidden });
     const s = collectSnaps(groups, MAX_SNAPS);
+    // 【追加 0.1354】ブロック (部分図) の挿入点
+    for (const q of r._insertPts || []) { if (s.pts.length >= MAX_SNAPS) { s.truncated = true; break; } s.pts.push({ x: q.x, y: q.y, k: 'ins', f: mm }); }
     CadTools.snaps = s.pts; CadTools.snapsCut = s.truncated;
+    CadTools.sgrid = snapGrid(s.pts);
     // 【追加 0.1351】線の形と格子の索引 (交点に吸い付くため。dxf-viewer に倣う。交点は押した所の近くでその場で求める)
     const ps = new PieceSet(CAD_PICK_PIECES);
     const blocks = doc.blocks ? doc.blocks() : {};
@@ -305,10 +311,11 @@ export const CadTools = {
     if (!r) return null;
     const rect = r.canvas.getBoundingClientRect();
     const [vx, vy] = r._toVirtual(e.clientX - rect.left, e.clientY - rect.top);
-    const s = nearestSnap(CadTools.snaps, vx, vy, SNAP_PX, (x, y, o) => r.toScreen(x, y, o));
     const [x, y] = r._screenToWorld(vx, vy);
-    // 【追加 0.1351】交点。端点などと重なるときは端点などを先にする (2 画素より近いときだけ交点)
     const scale = r.view?.scale || 1;
+    // 【変更 0.1354】吸い付く点は格子の索引で引く (画面の 12 画素 = 図面の 12 / 倍率。0.1353 までは全部の点を画面の座標に直して比べた)
+    const s = CadTools.sgrid ? nearestSnapIn(CadTools.snaps, CadTools.sgrid, x, y, SNAP_PX / scale) : null;
+    // 【追加 0.1351】交点。端点などと重なるときは端点などを先にする (2 画素より近いときだけ交点)
     if (CadTools.pieces && CadTools.pgrid) {
       const c = nearestIntersection(CadTools.pieces, CadTools.pgrid, x, y, SNAP_PX / scale);
       if (c) {
