@@ -79,12 +79,14 @@ if (process.argv.includes('--list')) {
   console.log('-- 種類別 (上位 15)'); for (const [k, v] of by('code').slice(0, 15)) console.log(String(v).padStart(6) + '  ' + k + '  ' + errs.find(e => e.code === k).msg.slice(0, 90));
 }
 
+let lines2Failed = false;
 // 【追加 0.293】ファイルごとの本当のモジュールになった所 (src/cad-engine など) は、tsconfig.json で検査する
 {
   let out2 = '';
   try { execFileSync(process.execPath, [path.join(root, 'node_modules', 'typescript', 'bin', 'tsc'), '-p', path.join(root, 'tsconfig.json'), '--pretty', 'false'], { encoding: 'utf8', maxBuffer: 1 << 28 }); }
   catch (e) { out2 = (e.stdout || '') + (e.stderr || ''); tscBroken('モジュール (tsconfig.json)', e, out2.split('\n').filter(l => / error TS\d+/.test(l)).length); }
   const lines = out2.split('\n').filter(l => / error TS\d+/.test(l));
+  lines2Failed = lines.length > 0;
   if (process.argv.includes('--list')) for (const l of lines) console.log(l.replace(/\((\d+),\d+\)/, ':$1'));
   else {
     const byFile = {};
@@ -94,7 +96,7 @@ if (process.argv.includes('--list')) {
   }
 }
 
-// 【追加 0.309】型を書き終えたファイル (strict-files.json) の厳しい検査
-try { execFileSync(process.execPath, [path.join(root, 'tools', 'strict-check.mjs')], { stdio: 'inherit' }); }
-catch (e) { process.exitCode = 1; }   // 【変更 0.860】厳しい検査の指摘・失敗は終了コードに残す (後ろの行まで進む)
+// 【変更 0.1516】0.309〜0.1515 はここで tools/strict-check.mjs (strict-files.json のファイルを --strictNullChecks で検査) も走らせたが、
+// 0.373 から tsconfig.json が strictNullChecks を含む strict なので、上のモジュールの検査と同じ tsc をもう 1 回走らせていただけだった
+if (lines2Failed) process.exitCode = 1;
 if (broken) process.exitCode = 1;

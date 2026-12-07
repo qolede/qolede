@@ -111,7 +111,7 @@ export function rewriteImports(text, oldFile, newFile, moves, exists) {
 
 /**
  * 直下からの道筋で書いた文字 (src/app/23-start.ts・'../../src/app/23-start' など) を新しい道筋にする。
- * 試験が読むソースの名前・strict-files.json・BUILD.md などに使う。拡張子は元のまま
+ * 試験が読むソースの名前・BUILD.md などに使う。拡張子は元のまま
  */
 export function rewritePathStrings(text, moves) {
   // 【追加 0.998】注釈だけの行で履歴を書いたもの (「0.546 までは app/00-prelude.ts にあった」) は変えない

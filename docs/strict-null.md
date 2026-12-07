@@ -2,6 +2,7 @@
 
 0.353 から tsconfig.json は strict。null の検査だけはファイルごとに済ませ、済んだファイルを
 strict-files.json に載せて tools/strict-check.mjs で見張った。0.373 で全部のファイルが済み、tsconfig.json にも入れた。
+0.1516 で strict-files.json と tools/strict-check.mjs を外した (tsconfig.json の検査と同じものを 2 回走らせていたため)。
 
 ## 決めごと
 

@@ -32,7 +32,7 @@ function run(name, cmd, cmdArgs, judge) {
 const tail = (s, n) => s.trimEnd().split('\n').slice(-n).join('\n');
 
 run('型の検査 (typecheck)', node, ['tools/typecheck.mjs'], (code, out) => {
-  const ok = code === 0 && /^エラー 0 件/m.test(out) && /モジュール \(tsconfig\.json\): エラー 0 件/.test(out) && /指摘 0 件/.test(out);
+  const ok = code === 0 && /^エラー 0 件/m.test(out) && /モジュール \(tsconfig\.json\): エラー 0 件/.test(out);   // 【変更 0.1516】厳しい検査 (strict-check) の「指摘 0 件」は見ない (モジュールの検査と同じだったので外した)
   return { ok, show: ok ? tail(out, 2) : out };
 });
 run('import の向き (deps-check)', node, ['tools/deps-check.mjs'], (code, out) => ({ ok: code === 0, show: out }));
