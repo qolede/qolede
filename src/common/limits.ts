@@ -281,6 +281,7 @@ export const PCD_UNPACKED_BYTES = 1_000_000_000;     // 圧縮した PCD を展�
 export const PCD_COMPRESSED_BYTES = 1_000_000_000;   // 圧縮した PCD の本体の大きさ
 export const PCD_LZF_RATIO = 88;                     // LZF で理屈の上ありえる展開の倍率
 export const E57_XML_BYTES = mb(64);                // E57 の XML の大きさ
+export const E57_IMAGE_BYTES = mb(256);             // 【追加 0.1426】E57 の写真 1 枚の大きさ
 export const IFC_TYPE_COUNTS = 10000;                // 【追加 0.825】IFC の種類ごとの件数で数える種類の数 (残りは「(ほかの種類)」)
 export const IFC_ENTITIES = 5_000_000;                // IFC で持つ行の数 (形状の行は数えるだけなので含まない)。0.543 から
 export const IFC_YIELD_BYTES = mb(16);               // IFC を流し読みするとき、画面に手を離す間隔
