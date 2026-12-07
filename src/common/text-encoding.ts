@@ -3,6 +3,7 @@
 // 見分けられなかったときの推し量りは、使う側がそれぞれ決める (ここでは決めない)。
 //   bomEncoding       先頭の BOM (UTF-8・UTF-16LE・UTF-16BE)。delivery/file-kinds・formats/text/text-view・shell/file-info
 //   xmlDeclEncoding   先頭の XML 宣言 (<?xml … ?>) の encoding。delivery/file-kinds・formats/text/text-view
+//   decodeXmlBytes    XML のバイト列を文字に (BOM・宣言の encoding)。formats/ebook/epub-read・cad-engine/dwf (0.1514)
 //   sniffTextEncoding BOM とバイト列から UTF-8 か Shift_JIS か (0.1006 で delivery/file-kinds から移した)。delivery/file-kinds・
 //                     formats/geo/shapefile-view・formats/geo/geo-overlay・formats/cad/sxf-saf
 // まだ集めていない所 (読み方が違い、揃えると動きが変わるもの):
@@ -67,6 +68,15 @@ export function xmlHeadEncoding(u8: Uint8Array): string | null {
   if (!d) return null;
   const lab = encodingLabel(d);
   try { return new TextDecoder(lab).encoding; } catch { return null; }
+}
+
+/**
+ * 【追加 0.1514】XML のバイト列を文字にする。文字コードは xmlHeadEncoding (BOM → 宣言の encoding)、決まらなければ UTF-8。BOM は外す。
+ * 0.1513 までは EPUB (ebook/epub-read) と DWF (cad-engine/dwf) がそれぞれ decodeXml を持ち、EPUB は「UTF-16 と書いた 1 バイトの字の宣言」・
+ * cp932 などの名前を、DWF は宣言の encoding を見なかった
+ */
+export function decodeXmlBytes(u8: Uint8Array): string {
+  return new TextDecoder(xmlHeadEncoding(u8) || 'utf-8').decode(u8);
 }
 
 // -------------------------------------------------------------------------------------------------

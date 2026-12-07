@@ -9,9 +9,10 @@
 // 合言葉はどこにも保存しない (開いている間だけ持つ)。外の部品は使わない。
 // =================================================================================================
 import { FormatError, UserError } from './errors';
+import { crc32Table } from './crc32';   // 【追加 0.1514】
 
 // ---- CRC-32 (ZipCrypto の鍵の更新に使う) ----
-const CRC_T = (() => { const t = new Uint32Array(256); for (let i = 0; i < 256; i++) { let c = i; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[i] = c >>> 0; } return t; })();
+const CRC_T = crc32Table();   // 【変更 0.1514】表は common/crc32 (0.1513 まではここでも作っていた)
 const crcByte = (c: number, b: number) => (CRC_T[(c ^ b) & 0xff] ^ (c >>> 8)) >>> 0;
 
 /** 合言葉の文字をバイトにする (UTF-8。7-Zip・WinZip の AES と、今の Info-ZIP はこの形。英数字だけならどの書き手でも同じ) */

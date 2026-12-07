@@ -3,6 +3,7 @@
 import { FormatError, UserError } from '../common/errors';
 import { CAD_EXPAND_DOC_ENTITIES, DWF_IMAGE_TOTAL_BYTES, W2D_EXPANDED_BYTES } from '../common/limits';   // 【追加 0.825】【変更 0.948】W2D_EXPANDED_BYTES
 import { ZipReader, ZipEntry } from '../common/zip';
+import { decodeXmlBytes } from '../common/text-encoding';   // 【追加 0.1514】
 import { Bounds2D, CadColor, CadDocument, CadEntity, CadHatch, CadHeader, CadLayer, CadLine, CadPoint, CadPolyline, CadSolid, CadText, EntityProperties, ParseWarn, PaperLayout, Point2D } from './model';
 import type { SxfRaster } from './model';
 import { dwfImageBytes } from './dwf-image';   // 【追加 0.1091】
@@ -48,11 +49,8 @@ export function* xmlTags(s: string): Generator<XmlTag> {
     yield { name: local, attrs, open: !m[1], close: !!m[1] || !!m[4] };
   }
 }
-export function decodeXml(u: Uint8Array) {
-  if (u[0] === 0xff && u[1] === 0xfe) return new TextDecoder('utf-16le').decode(u.subarray(2));
-  if (u[0] === 0xfe && u[1] === 0xff) return new TextDecoder('utf-16be').decode(u.subarray(2));
-  return new TextDecoder('utf-8').decode(u);
-}
+// 【変更 0.1514】中身は common/text-encoding の decodeXmlBytes (EPUB と共通)。0.1513 までは BOM だけを見て、宣言の encoding を見なかった
+export const decodeXml = decodeXmlBytes;
 
 // ---- 図形を作る ----------------------------------------------------------------------------------
 export class Builder {   // 【変更 0.812】試験から使うので export

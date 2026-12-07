@@ -3,6 +3,7 @@ import { ZIP_CENTRAL_BYTES, ZIP_ENTRIES, ZIP_EXPAND_BYTES, ZIP_FIRST_ALLOC_BYTES
 import { aesCheck, aesDecrypt, aesInfoOf, passwordBytes, zipCryptoCheck, zipCryptoDecrypt } from './zip-crypto';   // 【追加 0.1118】
 import type { AesInfo } from './zip-crypto';
 import { inflate64 } from './inflate64';   // 【追加 0.1118】
+import { crc32 } from './crc32';   // 【追加 0.1514】
 // =================================================================================================
 // 【追加 0.441】ZIP 書庫の読み取り (中央ディレクトリの一覧・ZIP64・範囲の確かめ・展開)。
 // 0.440 までは CAD の SxfZipReader (cad-engine/07-sxf-zip.ts) の中にあり、Office (OOXML の器) もそれを使っていた。
@@ -30,18 +31,8 @@ export function cp437(b: Uint8Array) {
 /** 【追加 0.650】目次の一覧。omitted は、件数の上限 (ZIP_ENTRIES) を超えて読まなかった件数 (0.640 までは黙って捨てていた。X03) */
 // 【追加 0.704】broken は、目次が途中で壊れていて (識別子が違う・途中で切れている) 読めなかった件数 (終端の件数との差)
 export type ZipEntryList = ZipEntry[] & { omitted?: number; broken?: number };
-// 【追加 0.650】CRC-32 (ZIP と同じ多項式)。全体を取り出したときに中身が壊れていないかを確かめる (X01)
-let crcTable: Uint32Array | null = null;
-export function crc32(u8: Uint8Array): number {
-  if (!crcTable) {
-    crcTable = new Uint32Array(256);
-    for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; crcTable[n] = c >>> 0; }
-  }
-  const t = crcTable;
-  let c = 0xFFFFFFFF;
-  for (let i = 0; i < u8.length; i++) c = t[(c ^ u8[i]) & 0xFF] ^ (c >>> 8);
-  return (c ^ 0xFFFFFFFF) >>> 0;
-}
+// 【追加 0.650】CRC-32。全体を取り出したときに中身が壊れていないかを確かめる (X01)。【変更 0.1514】計算は common/crc32 (ここからも出す)
+export { crc32 };
 
 export class ZipReader {
   // -------------------------------------------------------------------------------------------------
