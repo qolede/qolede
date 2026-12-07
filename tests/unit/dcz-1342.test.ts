@@ -14,7 +14,7 @@ const u32 = (r: Row, o: number, v: number) => { new DataView(r.buffer).setUint32
 const f64 = (r: Row, x: number, y: number) => { const dv = new DataView(r.buffer); dv.setFloat64(16, x, true); dv.setFloat64(24, y, true); return r; };
 const bytes = (r: Row, o: number, b: number[]) => { r.set(b, o); return r; };
 // Shift_JIS (見本で使う字だけ)
-const SJ: Record<string, number[]> = { 'テ': [0x83, 0x65], 'ス': [0x83, 0x58], 'ト': [0x83, 0x67], '図': [0x90, 0x7d], '面': [0x96, 0xca] };
+const SJ: Record<string, number[]> = { 'テ': [0x83, 0x65], 'ス': [0x83, 0x58], 'ト': [0x83, 0x67], '図': [0x90, 0x7d], '面': [0x96, 0xca], '画': [0x89, 0xe6], '像': [0x91, 0x9c] };
 const sj = (s: string) => { const out: number[] = []; for (const ch of s) out.push(...(SJ[ch] || [ch.charCodeAt(0)])); return out; };
 
 /** 見出しの行 (種類・行数・色・線種・線幅・レイヤ・範囲の最小) と 2 行目 (番号・範囲の最大) */
@@ -43,7 +43,7 @@ const text = (s: string, x: number, y: number, h: number, w: number) => {
 const layers = (names: string[]) => names.flatMap((n, k) => [bytes(u32(row(), 4, 3), 8, [k + 2, 0, 1, 1, 1]), bytes(u32(row(), 4, 2), 8, sj(n)), row()]);
 
 /** 行を XOR して 0 を省き、先頭を付けてファイルにする */
-const build = (rows: Row[], opts: { title?: string; decoy?: boolean; declare?: boolean } = {}) => {
+const build = (rows: Row[], opts: { title?: string; decoy?: boolean; declare?: boolean; after?: number[] } = {}) => {
   const flat = new Uint8Array(rows.length * ROW);
   rows.forEach((r, i) => flat.set(r, i * ROW));
   const x = flat.slice();
@@ -69,7 +69,7 @@ const build = (rows: Row[], opts: { title?: string; decoy?: boolean; declare?: b
   // 【追加 0.1343】declare: 初期行の 154 バイト前 (版 16) に戻した後の大きさを書き、本体の後ろに 10 バイト空けて「画面設定1」、さらにでたらめな続き
   if (opts.declare) { const at = pad.length - 154 + 36, L = rows.length * ROW; pad.splice(at, 4, L & 0xff, (L >> 8) & 0xff, (L >> 16) & 0xff, L >>> 24); }
   const tail = opts.declare ? [...new Array(10).fill(0), 0x89, 0xe6, 0x96, 0xca, 0x90, 0xdd, 0x92, 0xe8, 0x31, 0, ...new Array(96).fill(0).map((_, i) => (i * 53 + 7) & 0xff)] : [];
-  const out = new Uint8Array([...headBytes, ...pad, ...decoy, ...new Array(32).fill(0xff), ...packed, ...tail]);
+  const out = new Uint8Array([...headBytes, ...pad, ...decoy, ...new Array(32).fill(0xff), ...packed, ...tail, ...(opts.after || [])]);
   return out.buffer;
 };
 
@@ -221,4 +221,24 @@ test('DczReader: 書いてある大きさまで戻し、後ろの「画面設定
   expect(ParseWarn.count, ParseWarn.samples.join(' | ')).toBe(0);
   const old = DczReader.parse(build(rows));
   expect(old._dcz?.declared).toBe(0);
+});
+
+test('DczReader: 画像の枠 (0x97) と名前 (0x9b) を読み、本体の後ろの JPEG を同梱の画像にする', () => {
+  nextId = 1;
+  const att = sj('$$ATRU$$1$$JPEG$$画像$$a.JPG');
+  const frame = [...head(0x97, 7, 1, 1, [10, 20], [50, 80]),
+    u32(u32(P(0x97, 10, 20), 4, 4), 8, 1), P(0x97, 50, 20), P(0x97, 50, 80), P(0x97, 10, 80), bytes(row(), 0, [0x97, 0x80])];
+  const name = [...head(0x9b, 5, 0, 0, [0, 0], [0, 0]), bytes(u32(bytes(row(), 0, [0x9b]), 4, 0x20), 8, sj('DCAD3C00')),
+    bytes(u32(bytes(row(), 0, [0x9b]), 4, 2), 8, att.slice(0, 24)), bytes(bytes(row(), 0, [0x9b]), 8, att.slice(24))];
+  const rows = [...layers(['テスト']), ...line([0, 0], [100, 0]), ...frame, ...name];
+  const jpeg = [0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 0xff, 0xd9];
+  const doc = DczReader.parse(build(rows, { declare: true, after: [5, 6, ...jpeg, ...new Array(12).fill(0)] }));
+  expect(doc._dcz?.images).toBe(1);
+  const r = doc._sxfRasters || [];
+  expect(r.length).toBe(1);
+  expect(r[0].file).toBe('a.JPG');
+  expect(Array.from(r[0].data || [])).toEqual(jpeg);
+  const frameEnt = doc.entities().find(e => e instanceof CadPolyline && e.properties().rasterIdx === 0) as CadPolyline;
+  // 1 点目 = 左下、2 点目 = 左上、3 点目 = 右上 (描く側の決まり)
+  expect(frameEnt.vertices().slice(0, 3).map(v => [v.point.x, v.point.y])).toEqual([[10, 20], [10, 80], [50, 80]]);
 });

@@ -21,9 +21,9 @@
 //   座標は用紙の上の mm で、用紙の中心がほぼ原点。
 // =================================================================================================
 import { FormatError } from '../common/errors';
-import { CAD_EXPAND_DOC_ENTITIES, DCZ_DECLARED_BYTES, DCZ_EXPANDED_BYTES, DCZ_LAYERS, DCZ_LINE_TYPES, DCZ_RECORD_ROWS, DCZ_SANE_COORD } from '../common/limits';
+import { CAD_EXPAND_DOC_ENTITIES, DCZ_DECLARED_BYTES, DCZ_EXPANDED_BYTES, DCZ_IMAGES, DCZ_LAYERS, DCZ_LINE_TYPES, DCZ_RECORD_ROWS, DCZ_SANE_COORD } from '../common/limits';
 import { CadArc, CadCircle, CadColor, CadDocument, CadHeader, CadLayer, CadLine, CadPolyline, CadText, EntityProperties, ParseWarn, Point2D } from './model';
-import type { CadEntity } from './model';
+import type { CadEntity, SxfRaster } from './model';
 
 const ROW = 32;
 const SIG = 'DynaCAD';
@@ -49,6 +49,7 @@ export interface DczMeta {
   insertsDrawn: number;
   declared: number;    // 【追加 0.1343】ファイルに書いてある、本体を戻した後の大きさ (0 = 分からない。0.1342 までは最後まで戻していた)
   settings: boolean;   // 【追加 0.1343】読み終えた位置 + 10 に「画面設定」がある (本体を正しく読み終えた印)
+  images: number;      // 【追加 0.1361】画像の枠 (種類 0x97) の数
   hidden: number;      // 【追加 0.1343】表示しない記録 (3 バイト目 = 0x88、消した図形・前の版の写し) の数
   extraRows: number;   // 【追加 0.1343】図面の後ろの索引 (u32 0 の後に 00 02 00 00 の行が続く) から先の行の数。描かない
 }
@@ -140,6 +141,29 @@ export const DczReader = {
     return 0;
   },
   /** 本体の後ろの「画面設定」(Shift_JIS) があるか */
+  /** 【追加 0.1361】本体の後ろ (表示の設定の後) に入っている画像 (JPEG)。番号の順 (1 から) に返す。
+   *  見本 03・04 は 1 枚で、EOI (FF D9) の後は 0 が並んでファイルが終わる。2 枚以上の区切りは見本が無く、
+   *  EOI の後に 0 が 4 バイト以上続く所 (またはファイルの終わり) を 1 枚の終わりと見る (推測) */
+  images(u8: Uint8Array, from: number): Uint8Array[] {
+    const out: Uint8Array[] = [];
+    let i = Math.max(0, from);
+    while (out.length < DCZ_IMAGES) {
+      let s = -1;
+      for (let k = i; k + 3 <= u8.length; k++) if (u8[k] === 0xff && u8[k + 1] === 0xd8 && u8[k + 2] === 0xff) { s = k; break; }
+      if (s < 0) break;
+      let e = u8.length;
+      for (let k = s + 3; k + 2 <= u8.length; k++) {
+        if (u8[k] !== 0xff || u8[k + 1] !== 0xd9) continue;
+        let z = k + 2;
+        while (z < u8.length && z < k + 6 && u8[z] === 0) z++;
+        if (z === u8.length || z === k + 6) { e = k + 2; break; }
+      }
+      out.push(u8.slice(s, e));
+      i = e;
+    }
+    return out;
+  },
+
   settingsAt(u8: Uint8Array, at: number): boolean {
     const key = [0x89, 0xe6, 0x96, 0xca, 0x90, 0xdd, 0x92, 0xe8];
     if (at < 0 || at + key.length > u8.length) return false;
@@ -302,7 +326,7 @@ export const DczReader = {
     }
 
     // ---- 図形を並べる ----
-    const meta: DczMeta = { version: head.version, title: head.title, start: best, rows: nRows, declared, settings: DczReader.settingsAt(u8, bodyEnd + 10), truncated, counts: {}, ignored: {}, layers: layerNames, parts: defs.length, inserts: 0, insertsDrawn: 0, hidden: 0, extraRows: 0 };
+    const meta: DczMeta = { version: head.version, title: head.title, start: best, rows: nRows, declared, settings: DczReader.settingsAt(u8, bodyEnd + 10), truncated, counts: {}, ignored: {}, layers: layerNames, parts: defs.length, inserts: 0, insertsDrawn: 0, images: 0, hidden: 0, extraRows: 0 };
     const recs: { t: number; r: number; n: number; part: boolean; hidden: boolean }[] = [];
     // 【追加 0.1343】図面の後ろの索引: u32 0 の行の後に「00 02 00 00、始まり、行数」の行が 3 つ以上続く。
     // そこから先は図面に描かれない別の塊 (縮小画像にも出ない) なので読まない
@@ -348,6 +372,20 @@ export const DczReader = {
       }
     }
 
+    // 【追加 0.1361】画像。0x9b = 画像の名前 (SXF と同じ形の「$$ATRU$$番号$$JPEG$$画像$$ファイル名」)、
+    //   0x97 = 画像の枠 (2 行目の 4 バイト目の u32 = 4、8 バイト目の u32 = 番号、2〜5 行目 = 左下・右下・右上・左上)。
+    //   画像の中身は本体の後ろ (表示の設定の後) に番号の順に入っている (見本 03・04)
+    const imgNames = new Map<number, string>();
+    for (const rec of recs) {
+      if (rec.t !== 0x9b || rec.n < 4) continue;
+      for (let q = rec.r + 2; q < rec.r + rec.n; q++) {
+        const m = /^\$\$ATRU\$\$(\d+)\$\$[^$]*\$\$[^$]*\$\$(.+)$/.exec(str(q, 8, Math.min(U32(q, 4) || 1, rec.r + rec.n - q)).trim());
+        if (m) { imgNames.set(+m[1], m[2]); break; }
+      }
+    }
+    const imgData = recs.some(rec => rec.t === 0x97) ? DczReader.images(u8, bodyEnd + 10) : [];
+    const rasters: SxfRaster[] = [];
+
     const ents: CadEntity[] = [];
     let budget = CAD_EXPAND_DOC_ENTITIES;
     const count = (k: string) => { meta.counts[k] = (meta.counts[k] || 0) + 1; };
@@ -383,6 +421,21 @@ export const DczReader = {
           const s = (sw >= 0 ? a0 : a0 + sw) + rotDeg, e2 = s + Math.abs(sw);
           push(new CadArc(P(c, xf), rr * sx, s, e2, pr)); count('円弧'); return true;
         }
+        case 0x97: {
+          // 【追加 0.1361】画像の枠。描く側 (app の sxf-raster) は 1 点目 = 左下、2 点目 = 左上、3 点目 = 右上
+          const idx = U32(h0 + 2, 8), c = [2, 3, 4, 5].map(k => pt(h0 + k));
+          if (n < 6 || U32(h0 + 2, 4) !== 4 || c.some(p => !p)) throw new Error('画像の枠が読めない');
+          const [bl, br, tr, tl] = c as Point2D[];
+          const name = imgNames.get(idx) || '画像' + idx, data = imgData[idx - 1];
+          pr.lineTypeName = '';
+          pr.rasterIdx = rasters.length;
+          pr.rasterColor = pr.color;
+          pr.color = CadColor.of('#0000FF');   // 描けなかったときは SXF・JWW のラスタと同じ青い枠
+          rasters.push({ figId: '', name, file: name, embedded: true, data, packed: false });
+          push(new CadPolyline([bl, tl, tr, br].map(p => new CadPolyline.Vertex(P(p, xf))), true, pr));
+          meta.images++; count('画像'); return true;
+        }
+        case 0x9b: return true;   // 【追加 0.1361】画像の名前 (上で読んだ)
         case 0x8e: return emitText(h0, n, pr, xf, sx, rotDeg);
         case 0xa5: return emitLeader(h0, n, pr, xf, sx, rotDeg);
         case 0x93: return emitLabel(h0, n, pr, xf, sx, rotDeg);
@@ -564,6 +617,7 @@ export const DczReader = {
     if (!ents.length) throw new FormatError('DynaCAD の図面に描ける図形 (線・円・文字など) が見つかりません');
     const doc = new CadDocument(new CadHeader({}), layers, {}, ents, [], lt.patterns);   // 【変更 0.1343】線種の表
     doc._dcz = meta;
+    if (rasters.length) doc._sxfRasters = rasters;   // 【追加 0.1361】SXF・JWW のラスタと同じ経路で描く (app の formats/cad/sxf-raster)
     return doc;
   }
 };
