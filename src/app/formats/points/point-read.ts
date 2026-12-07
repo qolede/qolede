@@ -746,8 +746,14 @@ async function readPly(file: File, o: PointCtx): Promise<PointSet | null> {
       if (t[1] === 'list') el.props.push({ name: t[4], type: t[3], list: [t[2], t[3]] }); else el.props.push({ name: t[2], type: t[1] });
     }
   }
-  const v = elems[0];
-  if (!v || v.name !== 'vertex') throw new FormatError('PLY の最初の要素が頂点ではないため、読めません');
+  // 【変更 0.1424】頂点の要素が最初でなくても読む (前の要素 (camera など) は飛ばす)。PLY の決まりでは要素の順は自由で、
+  // CloudCompare・PCL も先頭以外の vertex を読む。0.1423 までは「最初の要素が頂点ではない」として断った
+  const vAt = elems.findIndex(el => el.name === 'vertex');
+  if (vAt < 0) throw new FormatError('PLY に頂点の要素がありません');
+  const v = elems[vAt];
+  const before = elems.slice(0, vAt);
+  for (const el of before) if (!Number.isSafeInteger(el.n) || el.n < 0) throw new FormatError('PLY の要素 ' + el.name + ' の数 (' + String(el.n) + ') が正しくありません');
+  const skipRows = before.reduce((a, el) => a + el.n, 0);
   // 【追加 0.995】頂点の数が 0 以上の整数でないとき (1e-300・-5・文字など) は読まない。0.994 までは小数の数で読み進め、
   // DataView の範囲の外を読んで「ビューワの不具合かもしれません」と出た (0.995 のレビュー R3)
   if (!Number.isSafeInteger(v.n) || v.n < 0) throw new FormatError('PLY の頂点の数 (' + String(v.n) + ') が正しくありません');
@@ -771,8 +777,9 @@ async function readPly(file: File, o: PointCtx): Promise<PointSet | null> {
   const cr = toByte(ir), cg = toByte(ig), cb = toByte(ib);
   const sink = sp;
   if (fmt === 'ascii') {
-    let row = 0;
+    let row = 0, skipped = 0;
     const plyLine = (line: string) => {
+      if (skipped < skipRows) { skipped++; return; }   // 頂点より前の要素の行 (1 つの要素が 1 行)
       if (row % k === 0) {
         const t = line.trim().split(/\s+/);
         sink.add(Number(t[ix]), Number(t[iy]), Number(t[iz]), hasCol ? cr(Number(t[ir])) : 0, hasCol ? cg(Number(t[ig])) : 0, hasCol ? cb(Number(t[ib])) : 0, ii >= 0 ? Number(t[ii]) : 0, 0);
@@ -804,9 +811,11 @@ async function readPly(file: File, o: PointCtx): Promise<PointSet | null> {
   };
   // 【追加 0.769】ファイルが見出しの頂点の数に足りなければ、読めるレコードまでにして知らせる。0.766 までは間引きで選ばれなかった
   // レコードの欠けは見ず、選ばれた点で範囲の外を読むと例外、選ばれなければ黙って成功にした (0.701 のレビューの PLY 間引き末尾欠損)
-  const have = Math.max(0, Math.floor((file.size - bodyAt) / rec));
+  const vAtByte = await plySkipBinary(file, bodyAt, before, little);
+  if (vAtByte === null) throw new FormatError('PLY の頂点より前の要素が途中で切れています');
+  const have = Math.max(0, Math.floor((file.size - vAtByte) / rec));
   const nRead = Math.min(v.n, have);
-  const whole = await chunkedRead(file, o, bodyAt, rec, nRead, (dv, i, m) => {
+  const whole = await chunkedRead(file, o, vAtByte, rec, nRead, (dv, i, m) => {
     for (let j = 0; j < m; j++) {
       if ((i + j) % k !== 0) continue;
       const q = j * rec;
@@ -816,6 +825,34 @@ async function readPly(file: File, o: PointCtx): Promise<PointSet | null> {
   if (!whole) return null;
   return sp.finish(v.n, 'PLY (' + (little ? 'binary' : 'binary big endian') + ')',
     nRead < v.n ? ['見出しの頂点の数 ' + v.n.toLocaleString() + ' に対し、ファイルには ' + nRead.toLocaleString() + ' 点分しかありません (途中で切れています)'] : []);
+}
+
+// 【追加 0.1424】2 進の PLY で、頂点より前の要素を飛ばした後の位置を返す。リストの項目があれば 1 件ずつ数を読んで進む。足りなければ null
+type PlyElem = { name: string; n: number; props: { name: string; type: string; list?: [string, string] }[] };
+async function plySkipBinary(file: File, at: number, elems: PlyElem[], little: boolean): Promise<number | null> {
+  for (const el of elems) {
+    for (const p of el.props) { if (!PLY_TYPES[p.type] || (p.list && !PLY_TYPES[p.list[0]])) throw new UserError('PLY の型 ' + (p.list ? p.list[0] + '/' : '') + p.type + ' には対応していません'); }
+    if (!el.props.some(p => p.list)) { at += el.n * el.props.reduce((a, p) => a + PLY_TYPES[p.type][0], 0); continue; }
+    const CH = 1 << 20;
+    let buf = new Uint8Array(0), bufAt = at;
+    const need = async (end: number): Promise<boolean> => {
+      if (end <= bufAt + buf.length) return true;
+      if (end > file.size) return false;
+      buf = new Uint8Array(await file.slice(at, Math.min(file.size, Math.max(end, at + CH))).arrayBuffer()); bufAt = at;
+      return end <= bufAt + buf.length;
+    };
+    for (let i = 0; i < el.n; i++) {
+      for (const p of el.props) {
+        if (!p.list) { at += PLY_TYPES[p.type][0]; continue; }
+        const [cn, cg] = PLY_TYPES[p.list[0]];
+        if (!(await need(at + cn))) return null;
+        const cnt = (new DataView(buf.buffer, buf.byteOffset + (at - bufAt), cn) as any)[cg](0, little) as number;
+        if (!Number.isSafeInteger(cnt) || cnt < 0) throw new FormatError('PLY の要素 ' + el.name + ' のリストの数が正しくありません');
+        at += cn + cnt * PLY_TYPES[p.type][0];
+      }
+    }
+  }
+  return at <= file.size ? at : null;
 }
 
 // ---- PCD ----
