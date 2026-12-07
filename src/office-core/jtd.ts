@@ -1,4 +1,5 @@
 import { EMF_FONT_HEIGHT, EMF_POLY_ITEMS, EMF_POLY_POINTS, EMF_RECORDS_JTD, JTD_DRAW_SIDE, JTD_FRAMES, JTD_IMAGE_PIXELS, JTD_LAYOUT_BOXES, JTD_SNAPSHOT_RECORDS, PARA_HEAD_SCAN, METAFILE_EMF_WRAP_BYTES, METAFILE_WMF_WRAP_BYTES, WMF_DIB_BYTES, WMF_EXTENT, WMF_RECORDS, WMF_SVG_PARTS } from '../common/limits';   // 【変更 0.516】上限は台帳から
+import { crc32 } from '../common/crc32';   // 【追加 0.1514】PNG のチャンクの確かめ
 // -------------------------------------------------------------------------------------------------
 // 入口: ファイルの中身 (拡張子ではなく先頭のバイト) で形式を見分けて開く
 // -------------------------------------------------------------------------------------------------
@@ -576,9 +577,8 @@ export const Jtd = (() => {
       while (p + 12 <= end) {
         const n = v.getUint32(p, false), next = p + 12 + n;
         if (next > end) return null;
-        let crc = 0xffffffff;   // チャンクの種類と中身の CRC
-        for (let q = p + 4; q < p + 8 + n; q++) { crc ^= b[q]; for (let k = 0; k < 8; k++) crc = (crc >>> 1) ^ ((crc & 1) ? 0xedb88320 : 0); }
-        if (((crc ^ 0xffffffff) >>> 0) !== v.getUint32(p + 8 + n, false)) return null;
+        // チャンクの種類と中身の CRC。【変更 0.1514】common/crc32 の表で (0.1513 までは 1 ビットずつ計算していた。値は同じ)
+        if (crc32(b.subarray(p + 4, p + 8 + n)) !== v.getUint32(p + 8 + n, false)) return null;
         if (!head) {
           if (!match(b, p + 4, 'IHDR') || n !== 13) return null;
           width = v.getUint32(p + 8, false);

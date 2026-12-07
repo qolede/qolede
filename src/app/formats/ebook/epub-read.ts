@@ -10,6 +10,7 @@
 //   ・ファイルの中の名前 (パス) は、書庫の中の名前に解決する。外 (http: など・書庫の根より上) を指すものは使わない。
 // =================================================================================================
 import { ZipReader } from '../../../common/zip';
+import { decodeXmlBytes } from '../../../common/text-encoding';   // 【追加 0.1514】
 import type { ZipEntry } from '../../../common/zip';
 import { FormatError, UserError } from '../../../common/errors';
 import { EPUB_PART_BYTES, EPUB_TOC_DEPTH, EPUB_TOC_ENTRIES, EPUB_VIEWPORT_PX } from '../../../common/limits';
@@ -50,18 +51,8 @@ export function attrNs(e: Element, ns: string, local: string): string {
 }
 
 /** XML の文字を、先頭の BOM と宣言の encoding に従って読む (EPUB は UTF-8 か UTF-16 と決まっているが、宣言の違うものもある) */
-export function decodeXml(u8: Uint8Array): string {
-  if (u8[0] === 0xEF && u8[1] === 0xBB && u8[2] === 0xBF) return new TextDecoder('utf-8').decode(u8.subarray(3));
-  if (u8[0] === 0xFF && u8[1] === 0xFE) return new TextDecoder('utf-16le').decode(u8.subarray(2));
-  if (u8[0] === 0xFE && u8[1] === 0xFF) return new TextDecoder('utf-16be').decode(u8.subarray(2));
-  let head = '';
-  for (let i = 0; i < Math.min(u8.length, 200); i++) head += String.fromCharCode(u8[i]);
-  const m = /^<\?xml[^>]*\bencoding\s*=\s*["']([A-Za-z0-9._-]+)["']/.exec(head);
-  if (m && !/^utf-?8$/i.test(m[1])) {
-    try { return new TextDecoder(m[1].toLowerCase()).decode(u8); } catch (e) { /* 知らない名前は UTF-8 で読む */ }
-  }
-  return new TextDecoder('utf-8').decode(u8);
-}
+// 【変更 0.1514】中身は common/text-encoding の decodeXmlBytes (DWF と共通)。宣言の名前は cp932 なども読み、UTF-16 と書いた 1 バイトの字の宣言は使わない
+export const decodeXml = decodeXmlBytes;
 /** XML を解析する。壊れていれば FormatError */
 export function parseXml(src: string, what: string): Document {
   const doc = new DOMParser().parseFromString(src, 'application/xml');
