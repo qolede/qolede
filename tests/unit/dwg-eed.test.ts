@@ -44,6 +44,8 @@ describe('拡張データのあるブロック', () => {
       [10, blockHeader('_ArchTick', 31, 100n)],
       [11, blockHeader('PLAIN', 0, 101n)]
     ]);
+    p.ver = 18;   // 【追加 0.1512】parseBlocks は BaseDwgParser に 1 つにし、版の番号で読み方を分ける (コンストラクターを通さないので版を入れる)
+    p.parserName = 'Dwg2004Parser';
     p.blockCtrl = 1n;
     p.objectMap = new Map([[1n, 1], [10n, 10], [11n, 11]]);
     p.psBlockHandles = [];
