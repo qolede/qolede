@@ -8,12 +8,12 @@
 import { CadArc, CadCircle, CadLine, CadMtext, CadPoint, CadPolyline, CadText } from './model';
 import type { CadEntity } from './model';
 
-export type SnapKind = 'end' | 'mid' | 'center' | 'vertex' | 'node';
+export type SnapKind = 'end' | 'mid' | 'center' | 'vertex' | 'node' | 'cross';   // cross: 【追加 0.1351】交点 (cad-pick の nearestIntersection。集めておかず、押した所の近くで求める)
 export interface SnapPt { x: number; y: number; k: SnapKind; f: number; }
 export interface CadTextHit { text: string; x: number; y: number; h: number; rot: number; }
 const MM2_PER_M2 = 1000 * 1000;   // 1 m² の mm²
 const M2_PER_TSUBO = 400 / 121;   // 【追加 0.1233】1 坪の m² (1 間 = 20/11 m の 2 乗。計量法の換算)
-export const SNAP_LABEL: Record<SnapKind, string> = { end: '端点', mid: '中点', center: '中心', vertex: '頂点', node: '点' };
+export const SNAP_LABEL: Record<SnapKind, string> = { end: '端点', mid: '中点', center: '中心', vertex: '頂点', node: '点', cross: '交点' };
 
 /** 吸い付く点を集める。f は図形ごとの実寸の倍率。max を超えたら止める (truncated) */
 export function collectSnaps(groups: { ents: Iterable<CadEntity>; f: (e: CadEntity) => number; hidden?: (e: CadEntity) => boolean }[], max: number): { pts: SnapPt[]; truncated: boolean } {
