@@ -105,7 +105,6 @@ const OfficeView_ = {
     const stale = () => isPreviewStale(token) || seq !== OfficeView.seq;
     el.style.display = 'block';
     Busy.show(el, '文書を読み込んでいます').el.classList.add('oc-loading');   // 【変更 0.864】待ちの表示を共通の型に (外すのは el を空にしたとき)
-    if (typeof OfficeCore === 'undefined') { OfficeView.fail(new Error('Office 文書の解析部が読み込まれていません。')); return; }
     let buf: ArrayBuffer, sn: { zip?: boolean; kind?: string | null; info?: any; sheets?: any; mainSize?: number; odf?: string };
     let flat = '';   // 【追加 0.1136】フラット XML なら flat-docx・flat-pptx・flat-xlsx (形式の名前に使う)
     try {

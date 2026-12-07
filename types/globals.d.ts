@@ -9,8 +9,6 @@ interface Window {
   /** Vite が組み立てた Worker (src/entry/cad-main.ts・tiff-main.ts) */
   QdCadWorker: new () => Worker;
   QdTiffWorker: new () => Worker;
-  /** Office・一太郎の読み取り (src/entry/office-main.ts) */
-  OfficeCore: any;
   /** markdown-it と追加部品 (src/common/vendor.ts) */
   QdMarkdownIt: { MarkdownIt: any; cjkFriendly: any; taskLists: any; footnote: any };
   /** PDF の描画 (src/pdfium/loader.ts。pdf.js と同じ形の窓口) */

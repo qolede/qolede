@@ -924,7 +924,7 @@ export async function renderOfficeThumbnail(fileData: FileRec, canvas: ThumbCanv
     OfficeThumb.paint(canvas, hit.canvas, size);
     return;
   }
-  if (typeof OfficeCore === 'undefined' || file.size > OfficeThumb.MAX_BYTES) { toIcon(); return; }
+  if (file.size > OfficeThumb.MAX_BYTES) { toIcon(); return; }   // 【変更 0.1511】OfficeCore は import しているので居るかどうかは確かめない
   let bmp: any = null;   // ImageBitmap か canvas
   try {
     const buf = await file.arrayBuffer();
