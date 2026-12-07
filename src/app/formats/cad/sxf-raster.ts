@@ -17,6 +17,7 @@ import type { FileRec } from '../../base/file-rec';
 import { decodeTiffPage } from '../image/tiff-queue';
 import { gunzip, inflateZlib } from '../../../common/archive';   // 【変更 0.1281】inflateZlib
 import { SxfArchive } from './sxf-archive';   // 【追加 0.1097】
+import { Jtd } from '../../../office-core/jtd';   // 【追加 0.1362】DynaCAD の図面に貼った表 (WMF) を SVG にする
 
 export interface RasterImg { cv: HTMLCanvasElement; mono: boolean; tint: HTMLCanvasElement | null; tintColor: string }
 export interface RasterFail { file: string; reason: string }
@@ -67,6 +68,7 @@ export const SxfRasterView = {
     if (h[0] === 0x42 && h[1] === 0x4D) return 'bmp';
     if (h[0] === 0x89 && h[1] === 0x50 && h[2] === 0x4E && h[3] === 0x47) return 'png';
     if (h[0] === 0x47 && h[1] === 0x49 && h[2] === 0x46) return 'gif';
+    if (h[0] === 0x4D && h[1] === 0x45 && h[2] === 0x54 && h[3] === 0x41) return 'wmf';   // 【追加 0.1362】「METAFILE」の頭を付けた WMF (cad-engine/dcz)
     return '';
   },
   async decode(file: Blob, stale: () => boolean): Promise<Decoded> {
@@ -77,7 +79,26 @@ export const SxfRasterView = {
       const bm = await createImageBitmap(file);
       try { return { cv: fitCanvas(bm, bm.width, bm.height, px), mono: false }; } finally { bm.close(); }
     }
-    if (kind !== 'tiff') throw new Error('対応する画像の形式 (TIFF・JPEG・BMP・PNG・GIF) ではありません');
+    if (kind === 'wmf') {
+      // 【追加 0.1362】WMF は一太郎・RTF と同じ変換で SVG にし、長い辺が持つ上限 (画面の 2 倍) になる大きさで描く (線の図なので拡大しても粗くならないように)
+      const v = Jtd.wmfSvg(new Uint8Array(await file.arrayBuffer()));
+      if (!v || !(v.width > 0) || !(v.height > 0)) throw new Error('WMF を読めません');
+      using url = ownedUrl(URL.createObjectURL(new Blob([v.svg], { type: 'image/svg+xml' })));
+      const im = new Image();
+      im.src = url.url;
+      await im.decode();
+      const k = px / Math.max(v.width, v.height);
+      const cv = document.createElement('canvas');
+      cv.width = Math.max(1, Math.round(v.width * k));
+      cv.height = Math.max(1, Math.round(v.height * k));
+      const g = cv.getContext('2d');
+      if (!g) throw new Error('canvas が使えません');
+      g.fillStyle = '#fff';
+      g.fillRect(0, 0, cv.width, cv.height);
+      g.drawImage(im, 0, 0, cv.width, cv.height);
+      return { cv, mono: false };
+    }
+    if (kind !== 'tiff') throw new Error('対応する画像の形式 (TIFF・JPEG・BMP・PNG・GIF・WMF) ではありません');
     const r = await decodeTiffPage(file, 0, { holdPx: px, stale });
     using _url = ownedUrl(r.url);   // 【変更 0.1249】抜けるときに手放す (0.1248 までは finally)
     {

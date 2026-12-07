@@ -320,6 +320,7 @@ export function rehydrateCadDocument(plain: any) {   // plain: Worker から届�
   if (plain._sima) rdoc._sima = plain._sima;   // 【追加 0.956】SIMA の点・画地・縦断・横断
   if (plain._dm) rdoc._dm = plain._dm;   // 【追加 0.957】DM の図郭・要素の属性
   if (plain._dcz) rdoc._dcz = plain._dcz;   // 【追加 0.1342】DynaCAD の図面の版・題名・描いた図形の数
+  if (plain._boundsSkipHidden) rdoc._boundsSkipHidden = true;   // 【追加 0.1362】
   if (plain._geo) rdoc._geo = plain._geo;   // 【追加 0.1183】地理的位置 (GEODATA)
   if (plain._drawOrder) rdoc._drawOrder = true;   // 【追加 0.1184】描く順 (SORTENTSTABLE) で並べ替えた
   return rdoc;
