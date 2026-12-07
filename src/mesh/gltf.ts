@@ -5,7 +5,8 @@
 // extension specifications in https://github.com/KhronosGroup/glTF/tree/main/extensions (text only).
 // glTF is Y-up, metres: converted to Z-up.
 
-import { MESH_TRIS } from '../common/limits';   // 【追加 0.1281】
+import { MESH_TRIS, MESH_MESHOPT_BYTES } from '../common/limits';   // 【追加 0.1281】【変更 0.1422】
+import { MeshoptDecoder } from 'meshoptimizer/decoder';   // 【追加 0.1422】meshoptimizer 1.3.0 (MIT) の復号 (WebAssembly を中に持つ 29 KB)
 import {
   GeomBuilder, MeshError, Y_UP_TO_Z_UP, fromQuat, identity, linearToSrgb, mat4Mul, scaling, translation, utf8,
   DEFAULT_GREY, type Mat4, type MatSpec, type MeshResult, type Progress,
@@ -100,12 +101,40 @@ export async function readGltf(bytes: Uint8Array, onProgress?: Progress, externa
       gb.warn(`データ ${i} の別のファイル「${safeUri(uri)}」が同じフォルダに無いので、それを使う形は描いていません`);
     }
   });
+  // 【追加 0.1422】EXT_meshopt_compression・KHR_meshopt_compression の bufferView を meshoptimizer の復号で戻す。
+  // 0.1421 までは「meshopt で圧縮されていて読めない」と飛ばしていた (gltfpack・gltf-transform の既定の圧縮の 1 つ)。
+  // three.js の GLTFLoader (MIT) と同じく、拡張の buffer・byteOffset・byteLength の中身を count × byteStride に戻し、mode と filter を渡す
+  const usesMeshopt = [...used, ...required].some(e => /^(EXT|KHR)_meshopt_compression$/.test(e));
+  if (usesMeshopt) {
+    try { await MeshoptDecoder.ready; } catch (e) { gb.warn('meshopt の復号の部品を用意できませんでした'); }
+  }
+  const meshoptCache = new Map<number, Uint8Array>();
+  const meshoptView = (vi: number, ext: J): Uint8Array => {
+    const hit = meshoptCache.get(vi);
+    if (hit) return hit;
+    const src = buffers[ext.buffer];
+    if (!src) throw new Unreadable(bufWhy[ext.buffer] || `buffer ${ext.buffer} missing`);
+    const off = ext.byteOffset ?? 0, len = ext.byteLength ?? 0, count = ext.count | 0, stride = ext.byteStride | 0;
+    if (off + len > src.length) throw new Unreadable('meshopt data outside its buffer (truncated file)');
+    if (!(count >= 0 && stride > 0 && stride <= 256) || count * stride > MESH_MESHOPT_BYTES) throw new Unreadable('meshopt count or byteStride out of range');
+    const mode = ext.mode, filter = ext.filter ?? 'NONE';
+    if (mode !== 'ATTRIBUTES' && mode !== 'TRIANGLES' && mode !== 'INDICES') throw new Unreadable(`meshopt mode ${String(mode)}`);
+    const out = new Uint8Array(count * stride);
+    try { MeshoptDecoder.decodeGltfBuffer(out, count, stride, src.subarray(off, off + len), mode, filter); }
+    catch (e) { throw new Unreadable('meshopt data could not be decoded'); }
+    meshoptCache.set(vi, out);
+    return out;
+  };
   const views: J[] = json.bufferViews ?? [];
   const accessors: J[] = json.accessors ?? [];
   const viewBytes = (vi: number): { data: Uint8Array; stride: number } => {
     const v = views[vi];
     if (!v) throw new Unreadable(`bufferView ${vi} missing`);
-    if (v.extensions?.EXT_meshopt_compression || v.extensions?.KHR_meshopt_compression) throw new Unreadable('meshopt');
+    const mx = v.extensions?.EXT_meshopt_compression || v.extensions?.KHR_meshopt_compression;
+    if (mx) {
+      if (!MeshoptDecoder.supported) throw new Unreadable('meshopt');
+      return { data: meshoptView(vi, mx), stride: v.byteStride ?? 0 };
+    }
     const b = buffers[v.buffer];
     if (!b) throw new Unreadable(bufWhy[v.buffer] || `buffer ${v.buffer} missing`);
     const off = v.byteOffset ?? 0, len = v.byteLength ?? 0;
