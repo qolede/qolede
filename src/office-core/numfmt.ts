@@ -121,6 +121,11 @@ export const NumFmt = (() => {
   }
 
   function parseSection(s: string) {
+    // 【追加 0.1391】Windows の「長い日付」「時刻」を使う書式 ([$-F800]・[$-x-sysdate]・[$-F400]・[$-x-systime])。Excel は後ろの
+    // 英語の形 (dddd, mmmm dd, yyyy・h:mm:ss AM/PM) を使わず、Windows の設定の形で出す。日本の Windows の既定の形にする
+    // (作者の PC の Excel 16 で 1900年1月1日日曜日・0:00:00。21 回目のレビューの R6)
+    const sys = /\[\$-(F800|x-sysdate)\]/i.test(s) ? '[$-411]yyyy"年"m"月"d"日"dddd' : /\[\$-(F400|x-systime)\]/i.test(s) ? 'h:mm:ss' : '';
+    if (sys) s = (s.match(/\[[^\]$]*\]/g) || []).filter(b => !/^\[(h+|m+|s+)\]$/i.test(b)).join('') + sys;   // 色・条件の [..] は残す
     const sec: NfSection = { toks: [], color: null, cond: null, isDate: false, isText: false, isGeneral: false,
       jp: false, gannen: false, hasDigits: false };
     const T = sec.toks;
@@ -226,6 +231,9 @@ export const NumFmt = (() => {
     const intDigits = digitIdx.filter(i => i < intEnd);
     const firstD = intDigits.length ? intDigits[0] : -1, lastD = intDigits.length ? intDigits[intDigits.length - 1] : -1;
     sec.thousands = T.some((t, i) => t.t === 'comma' && i > firstD && i < lastD);
+    // 【追加 0.1391】数字の置き場より前のカンマは、そのまま「,」として出す (Excel と同じ。\#,##0 の 1 は「#,1」)。0.1371 までは落とした
+    // (作者の PC の Excel 16 で確かめた。21 回目のレビューの R8)
+    if (digitIdx.length) for (let i = 0; i < digitIdx[0]; i++) if (T[i].t === 'comma') T[i] = { t: 'lit', s: ',' };
     // 末尾のカンマは千で割る
     let scale = 0;
     const lastDigit = digitIdx.length ? digitIdx[digitIdx.length - 1] : -1;
@@ -282,7 +290,10 @@ export const NumFmt = (() => {
     return m + 'E' + (en < 0 ? '-' : '+') + String(Math.abs(en)).padStart(2, '0');
   }
 
-  function pickSection(secs: NfSection[], v: number) {
+  function pickSection(all: NfSection[], v: number) {
+    // 【追加 0.1391】文字の区分 (@ だけの区分。yyyy/m/d;@ の 2 つ目など) は数に使わない (Excel と同じ。yyyy/m/d;@ の -1 は日付の区分で「#」)
+    const nums = all.filter(s => !(s.isText && !s.hasDigits && !s.isDate));
+    const secs = nums.length ? nums : all;
     const n = secs.length;
     if (secs.some(s => s.cond)) {
       for (let i = 0; i < Math.min(2, n); i++) {
@@ -290,8 +301,10 @@ export const NumFmt = (() => {
         if (c && test(c, v)) return { sec: secs[i], abs: c.op.startsWith('<') && c.v <= 0 };
         if (!c && i === 0) return { sec: secs[0], abs: false };
       }
+      // 【変更 0.1391】条件に当たらず残りの区分で出すときは、負の数に「-」を付ける (Excel と同じ。[>=1000]#,##0;0.00 の -1 は「-1.00」)。
+      // 0.1371 までは符号を落とし「1.00」と出した (作者の PC の Excel 16 で確かめた。21 回目のレビューの R3)
       const s = secs[Math.min(2, n - 1)];
-      return { sec: s, abs: v < 0 && n >= 2 };
+      return { sec: s, abs: false };
     }
     if (n === 1 || v > 0) return { sec: secs[0], abs: false };
     if (v < 0) return { sec: secs[1] || secs[0], abs: n >= 2 };
@@ -317,7 +330,7 @@ export const NumFmt = (() => {
     let x = v * Math.pow(100, sec.pct) / Math.pow(1000, sec.scale);
     const neg = x < 0 && !abs;
     x = Math.abs(x);
-    if (sec.frac) return (neg ? '-' : '') + fmtFraction(x, sec);
+    if (sec.frac) { const fr = fmtFraction(x, sec); return (neg && !fr.zero ? '-' : '') + fr.text; }
     let expPart = null;
     if (sec.expAt >= 0) {
       const intPh = T.slice(0, sec.dotAt >= 0 ? sec.dotAt : sec.expAt).filter(t => t.t === 'd').length || 1;
@@ -326,7 +339,9 @@ export const NumFmt = (() => {
       let m = x === 0 ? 0 : x / Math.pow(10, e);
       // 丸めで 10 になったら繰り上げる
       // 【修正 0.952】工学表記 (##0.0E+0) では指数を intPh ずつ動かす。0.951 までは 1 つだけ動かし、999960 が 100.0E+4 になった (Excel は 1.0E+6)
-      if (Number(m.toFixed(Math.min(20, sec.dec))) >= Math.pow(10, intPh)) {
+      // 【変更 0.1391】繰り上がりは、後で数字にするときと同じ 15 桁の十進の丸めで見る (0.95 を 0E+0 で「10E-1」と出していた。Excel は 1E+0)
+      const rd = (n: number, k: number) => { const [a1, b1 = '0'] = String(Number(n.toPrecision(15))).split('e'); const sh = Math.round(Number(a1 + 'e' + (Number(b1) + k))); return Number(sh + 'e' + -k); };
+      if (rd(m, Math.min(20, sec.dec)) >= Math.pow(10, intPh)) {
         if (intPh > 1) { m /= Math.pow(10, intPh); e += intPh; } else { m /= 10; e += 1; }
       }
       x = m;
@@ -387,9 +402,10 @@ export const NumFmt = (() => {
         if (t.t === 'lit') out += t.s; else if (t.t === 'pct') out += '%';
       }
     }
-    // 【変更 0.1262】四捨五入して 0 になる負の数も符号を付ける (Excel と同じ。-0.001 を 0.00 で「-0.00」)。0.1261 までは
-    // 数字がすべて 0 なら符号を落としていた (0.966 のレビューの N-1、作者の決定で Excel に合わせた)
-    return (neg ? '-' : '') + out;
+    // 【変更 0.1391】四捨五入して 0 になる負の数には符号を付けない (Excel と同じ。-0.001 を 0.00 で「0.00」、-0.4 を 0 で「0」)。
+    // 0.1262 で「Excel は -0.00 と出す」として符号を付けたが、作者の PC の Excel 16 で 31 の書式 × 5 つの値を確かめると、どれも符号が
+    // 無かった (21 回目のレビューの R2。作者の決定「Excel に合わせる」はそのまま、前提の誤りを直した)
+    return (neg && /[1-9]/.test(s) ? '-' : '') + out;
   }
   // 【追加 0.968】有効数字 15 桁の十進の文字にし、小数点の下を dd 桁にする (15 桁より後ろは 0。toFixed と違い 2 進の端数を出さない)
   function fixed15(n: number, dd: number) {
@@ -424,6 +440,13 @@ export const NumFmt = (() => {
         else if (t.t === 'gen') out += d;
       }
       return out;
+    }
+    // 【追加 0.1391】整数部に置き場が無い書式 (.0・.00) でも、整数の数字は出す (Excel と同じ。12.345 を .0 で「12.3」)。0.1371 までは
+    // 整数の数字を落として「.3」と出した (作者の PC の Excel 16 で確かめた。21 回目のレビューの R1)
+    if (!ph.length) {
+      let out = '';
+      for (const t of toks) if (t.t === 'lit') out += t.s; else if (t.t === 'pct') out += '%';
+      return out + digits;
     }
     let di = digits.length - 1;
     const parts: string[] = [];
@@ -478,7 +501,8 @@ export const NumFmt = (() => {
     let ip = hasInt ? Math.floor(x) : 0;
     let f = x - ip;
     let nmr, den;
-    if (fixedDen) { den = fixedDen; nmr = Math.round(f * den); }
+    // 【変更 0.1391】固定の分母は 15 桁の十進の値で丸める (2.675 を # ??/100 で 2 68/100。Excel と同じ。0.1371 までは 2 67/100)
+    if (fixedDen) { den = fixedDen; nmr = Math.round(Number((Number(f.toPrecision(15)) * den).toPrecision(15))); }
     else {
       // 【修正 0.185】分母の桁は 4 桁までにする (それより多いと 1 つのセルに何秒もかかった)
       const maxDen = Math.pow(10, Math.min(4, Math.max(1, denToks.length))) - 1;
@@ -487,26 +511,43 @@ export const NumFmt = (() => {
     // 【変更 0.700】分子と分母が同じになったときの繰り上げは、整数部の置き場があるときだけ。無ければ 1/1・8/8 のまま (仮分数)。
     // 0.680 までは置き場が無くても繰り上げて、1 や 0.999 を ?/? で 0 と出していた (0.653 のレビューの X54)
     if (hasInt && nmr === den && den > 0) { ip += 1; nmr = 0; }
-    let out = '';
+    // 【変更 0.1391】分子・分母の置き場の幅をそろえる (Excel と同じ。? は空白、0 は 0 で埋める。分母は後ろを埋める)。分数が 0 の
+    // ときは、整数の後ろを分数の幅だけ空白にする。作者の PC の Excel 16 で # ??/?? の 0.5 が「  1/2 」、0 が「0      」、??/?? の 0 が
+    // 「 0/1 」と確かめた。0.1371 までは空白を付けず、桁がそろわなかった (0.967 の N-4 の見直し。21 回目のレビューの R7)
+    const numToks = T.slice(numStart + 1, si).filter(t => t.t === 'd');
+    const denW = fixedDen ? String(fixedDen).length : denToks.length;
+    const fill = (str: string, toks: NfTok[], left: boolean) => {
+      const extra = toks.slice(0, Math.max(0, toks.length - str.length));
+      const pad = extra.map(t => t.c === '?' ? ' ' : t.c === '0' ? '0' : '').join('');
+      return left ? pad + str : str + pad;
+    };
+    let sep = '';
+    if (hasInt) { let k = numStart; while (k >= 0 && T[k].t !== 'd') { if (T[k].t === 'lit') sep = (T[k].s || '') + sep; k--; } }
+    if (hasInt && !sep) sep = ' ';
     // 【変更 0.968】整数部の置き場に 0 があれば (0 ?/?)、整数部が 0 でも「0」を出す (Excel は 0.5 を 0 1/2)。0.967 までは # と同じに
     // 「1/2」と出した (0.967 のレビューの F-2)
     const zeroInt = hasInt && T.slice(0, numStart + 1).some(t => t.t === 'd' && t.c === '0');
-    if (hasInt) out += (ip || nmr === 0 || zeroInt ? String(ip) : '') + ' ';
+    // 整数部のある分数は、0 に丸まった負の数でも「-0」と符号を付ける (Excel と同じ。整数部の無い ?/? は「0/1」で符号なし)
+    if (hasInt && nmr === 0) return { text: prefix + String(ip) + ' '.repeat(sep.length + numToks.length + 1 + denW) + suffix, zero: false };
     // 【変更 0.1281】整数部の置き場が無い分数 (?/?・?/4) で分子が 0 のときは、Excel と同じく「0/1」「0/4」と出す (作者の PC の Excel で
     // 確かめた)。0.1280 までは「0」と出した (0.967 のレビューの N-2 の見直し、16 回目のレビュー)
-    if (nmr === 0) return prefix + (hasInt ? String(ip) : '0/' + den) + suffix;
-    out += nmr + '/' + den;
-    return prefix + out.trim() + suffix;
+    const intTxt = hasInt ? (ip || zeroInt ? String(ip) : '') + sep : '';
+    const denTxt = fixedDen ? String(den) : fill(String(den), denToks, false);
+    return { text: prefix + intTxt + fill(String(nmr), numToks, true) + '/' + denTxt + suffix, zero: !hasInt && nmr === 0 };
   }
-  function bestFrac(x: number, maxDen: number) {
-    let best = [Math.round(x), 1], err = Math.abs(x - best[0]);
-    if (err < 1e-10) return best;
-    for (let d = 1; d <= maxDen; d++) {
-      const n = Math.round(x * d);
-      const e = Math.abs(x - n / d);
-      if (e < err - 1e-12) { err = e; best = [n, d]; if (e < 1e-10) break; }
+  // 【変更 0.1391】Excel と同じく連分数の近似分数 (途中の分数は使わない) で、分母の上限を超えない最後のものを選ぶ。0.1371 までは分母を 1 から
+  // 順に試していちばん近いものを選び、1.23456 を ?/? で 11/9 と出した (Excel は 5/4、123.456 は 247/2。作者の PC の Excel 16 で確かめた)
+  function bestFrac(x: number, maxDen: number): [number, number] {
+    let p2 = 0, p1 = 1, q2 = 1, q1 = 0, b = x, p = 0, q = 1;
+    for (let k = 0; k < 64 && q1 <= maxDen; k++) {
+      const a = Math.floor(b);
+      p = a * p1 + p2; q = a * q1 + q2;
+      if (q > maxDen) break;
+      p2 = p1; p1 = p; q2 = q1; q1 = q;
+      if (b - a < 5e-8) break;
+      b = 1 / (b - a);
     }
-    return best;
+    return q1 > 0 ? [p1, q1] : [Math.round(x), 1];
   }
 
   // ---- 日付・時刻 -----------------------------------------------------------------------------
@@ -538,11 +579,17 @@ export const NumFmt = (() => {
     for (const e of ERAS) if (t >= e.t) return { e, y: p.y - e.y + 1 };
     return null;
   }
-  function fmtDate(v: number, sec: NfSection, date1904: boolean | undefined) {
+  function fmtDate(v: number, sec: NfSection, date1904: boolean | undefined, width?: number): string {
     // 【修正 0.185】9999/12/31 (2958465) より先は日付にしない。とても大きな数に日付の書式が
     // 付いていると、月・曜日の名前が引けずに例外になり、その先の行が出なくなっていた。
-    if (v < 0 || v > 2958465) return null;
+    // 【変更 0.1391】負の数と 9999/12/31 の後は、Excel と同じくセルを「#」で埋める (経過時間 1 つだけの [h]・[mm]・[ss] は負の値を「-24」のように出す)。
+    // 0.1371 までは数のまま (-1 など) 出し、日付の欄に数が混じって見えた (作者の PC の Excel 16 で確かめた。21 回目のレビューの R9)
     const T = sec.toks;
+    const onlyEl = T.every(t => t.t === 'el' || t.t === 'lit') && T.filter(t => t.t === 'el').length === 1;
+    if (onlyEl && v < 0) return '-' + fmtDate(-v, sec, date1904, width);
+    if (!onlyEl && (v < 0 || Math.floor(v) > 2958465)) {
+      return '#'.repeat(Math.max(1, Math.min(60, Math.floor(width || 8))));
+    }
     // 【修正 0.209】秒の小数を出さないときは、先に秒へ丸めてから日付に分ける。0.208 は日付を決めたあとで
     // 秒を丸めていたので、0 時の直前が「同じ日の 24:00:00」になっていた。
     // 【修正 0.506】秒の小数を出すときも、出す桁へ先に丸める (mm:ss.0 が切り捨てになっていた)。経過時間 ([h] など) も丸めた後の値から作る
@@ -563,7 +610,9 @@ export const NumFmt = (() => {
     }
     const total = vr * 86400;
     // [DBNum] の欄: 位取り (place) か 1 字ずつか
-    const db = (x: string, place = true) => !sec.dbnum ? x : (place ? dbPlace(x, sec.dbnum) : dbDigits(x, sec.dbnum));
+    // 【変更 0.1391】[DBNum3] (全角の数字) の日付は、月・日・時なども 1 字ずつ (Excel は 12 日を「１２日」と書き、「十２日」としない。
+    // 作者の PC の Excel 16 で確かめた。21 回目のレビューの R5)
+    const db = (x: string, place = true) => !sec.dbnum ? x : (place && sec.dbnum !== 3 ? dbPlace(x, sec.dbnum) : dbDigits(x, sec.dbnum));
     for (const t of T) {
       switch (t.t) {
         case 'lit': out += t.s; break;
@@ -646,14 +695,11 @@ export const NumFmt = (() => {
       return { text: out, color: sec.color };
     }
     if (sec.isDate) {
-      const s = fmtDate(v, sec, o.date1904);
-      return { text: s === null ? general(v, o.width) : s, color: sec.color };
+      return { text: fmtDate(v, sec, o.date1904, o.width), color: sec.color };
     }
-    if (sec.isText && !sec.hasDigits) {
-      let out = '';
-      for (const t of sec.toks) if (t.t === 'at') out += general(v, o.width); else if (t.t === 'lit') out += t.s;
-      return { text: out, color: sec.color };
-    }
+    // 【変更 0.1391】文字の区分 (@ のある区分) しか無い書式では、数は書式を当てずに G/標準 で出す (Excel と同じ。@" 様" の 1 は「1」)。
+    // 0.1371 までは @ に数を入れて「1 様」と出した (作者の PC の Excel 16 で確かめた。21 回目のレビューの R4)
+    if (sec.isText && !sec.hasDigits) return { text: general(v, o.width), color: null };
     if (sec.dbnum) return { text: dbNumberText(sec, x => fmtNumber(v, x as NfNumSection, abs, o.width)), color: sec.color };
     return { text: fmtNumber(v, sec as NfNumSection, abs, o.width), color: sec.color };
   }

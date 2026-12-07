@@ -95,7 +95,7 @@ const ALLOW: [string, string | null, string][] = [
   // 【変更 0.1107】plane-coords.ts の EPSG の番号 (30161 など) は表 (EPSG_ZONES) にして、比べる形の数が無くなった
   ['cad-engine/jww.ts', 's < 1000000', '縮尺の値の確かめ'],
   ['office-core/numfmt.ts', 'ms >= 86400000', '1 日のミリ秒'],
-  ['office-core/numfmt.ts', 'v > 2958465', 'Excel の日付の最大 (形式の決まり)'],
+  ['office-core/numfmt.ts', 'Math.floor(v) > 2958465', 'Excel の日付の最大 (形式の決まり)'],
   ['office-core/jtd.ts', 'Math.abs(n) < 1e6', '座標の値の確かめ'],
   ['office-core/jtd.ts', 'Math.abs(n)>1e7', '座標の値の確かめ'],
   ['cad-engine/dwg-helpers.ts', 'd < 1e7', 'ヘッダーの日時 (ユリウス日) の確かめ'],

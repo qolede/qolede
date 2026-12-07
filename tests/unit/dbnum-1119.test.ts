@@ -30,7 +30,7 @@ describe('[DBNum1]〜[DBNum3] (Excel の見え方。例は Excel の資料の 12
     expect(f(D, '[DBNum1][$-411]ggge"年"m"月"d"日"')).toBe('令和七年十二月二十五日');
     expect(f(D, '[DBNum2][$-411]ggge"年"m"月"d"日"')).toBe('令和七年壱拾弐月弐拾伍日');
     expect(f(D, '[DBNum1]yyyy"年"m"月"d"日"')).toBe('二〇二五年十二月二十五日');
-    expect(f(D, '[DBNum3]yyyy"年"m"月"d"日"')).toBe('２０２５年十２月２十５日');
+    expect(f(D, '[DBNum3]yyyy"年"m"月"d"日"')).toBe('２０２５年１２月２５日');   // 【変更 0.1391】Excel 16 は [DBNum3] の日付を 1 字ずつ
     expect(f(D, '[DBNum1]h"時"mm"分"')).toBe('十三時五分');
   });
   test('DBNum の無い書式は今までどおり', () => {
