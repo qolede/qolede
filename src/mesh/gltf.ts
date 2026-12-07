@@ -41,6 +41,13 @@ const NCOMP: Record<string, number> = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MA
 export function safeUri(uri: string): string { try { return decodeURIComponent(uri); } catch { return uri; } }
 
 class Unreadable extends Error { why: string; constructor(why: string) { super(why); this.why = why; } }
+/** 【追加 0.1461】バイトの位置・長さ・間隔の欄 (byteOffset・byteLength・byteStride・count) は 0 以上の整数だけ。省けば d。
+ *  0.1460 までは負の数・小数・大きすぎる数を確かめず、負の byteOffset で DataView の範囲の外 (英語の RangeError) になった (22 回目のレビューの R2) */
+const byteNum = (v: unknown, what: string, d = 0): number => {
+  if (v === undefined) return d;
+  if (typeof v !== 'number' || !Number.isSafeInteger(v) || v < 0) throw new Unreadable(`${what} is not a non-negative integer`);
+  return v;
+};
 
 /** 【変更 0.1168】externals: 別のファイルのデータ (.bin)。uri (decodeURIComponent した名前) → 中身。Qolede が同じフォルダから探して渡す */
 export async function readGltf(bytes: Uint8Array, onProgress?: Progress, externals?: Record<string, Uint8Array> | null): Promise<MeshResult> {
@@ -115,12 +122,13 @@ export async function readGltf(bytes: Uint8Array, onProgress?: Progress, externa
     if (hit) return hit;
     const src = buffers[ext.buffer];
     if (!src) throw new Unreadable(bufWhy[ext.buffer] || `buffer ${ext.buffer} missing`);
-    const off = ext.byteOffset ?? 0, len = ext.byteLength ?? 0, count = ext.count | 0, stride = ext.byteStride | 0;
+    const off = byteNum(ext.byteOffset, 'meshopt byteOffset'), len = byteNum(ext.byteLength, 'meshopt byteLength'), count = byteNum(ext.count, 'meshopt count'), stride = byteNum(ext.byteStride, 'meshopt byteStride');   // 【変更 0.1461】
     if (off + len > src.length) throw new Unreadable('meshopt data outside its buffer (truncated file)');
     if (!(count >= 0 && stride > 0 && stride <= 256) || count * stride > MESH_MESHOPT_BYTES) throw new Unreadable('meshopt count or byteStride out of range');
     const mode = ext.mode, filter = ext.filter ?? 'NONE';
     if (mode !== 'ATTRIBUTES' && mode !== 'TRIANGLES' && mode !== 'INDICES') throw new Unreadable(`meshopt mode ${String(mode)}`);
-    const out = new Uint8Array(count * stride);
+    let out: Uint8Array;
+    try { out = new Uint8Array(count * stride); } catch (e) { throw new Unreadable('meshopt data too large to decode'); }   // 【追加 0.1461】確保できなければ英語の RangeError でなく知らせ
     try { MeshoptDecoder.decodeGltfBuffer(out, count, stride, src.subarray(off, off + len), mode, filter); }
     catch (e) { throw new Unreadable('meshopt data could not be decoded'); }
     meshoptCache.set(vi, out);
@@ -134,13 +142,13 @@ export async function readGltf(bytes: Uint8Array, onProgress?: Progress, externa
     const mx = v.extensions?.EXT_meshopt_compression || v.extensions?.KHR_meshopt_compression;
     if (mx) {
       if (!MeshoptDecoder.supported) throw new Unreadable('meshopt');
-      return { data: meshoptView(vi, mx), stride: v.byteStride ?? 0 };
+      return { data: meshoptView(vi, mx), stride: byteNum(v.byteStride, 'byteStride') };
     }
     const b = buffers[v.buffer];
     if (!b) throw new Unreadable(bufWhy[v.buffer] || `buffer ${v.buffer} missing`);
-    const off = v.byteOffset ?? 0, len = v.byteLength ?? 0;
+    const off = byteNum(v.byteOffset, 'byteOffset'), len = byteNum(v.byteLength, 'byteLength');   // 【変更 0.1461】
     if (off + len > b.length) throw new Unreadable('bufferView outside its buffer (truncated file)');
-    return { data: b.subarray(off, off + len), stride: v.byteStride ?? 0 };
+    return { data: b.subarray(off, off + len), stride: byteNum(v.byteStride, 'byteStride') };
   };
   const accCache = new Map<number, Float32Array | Uint32Array>();
   /** read an accessor as floats (or uint32 for indices) honouring normalized and sparse */
@@ -156,7 +164,7 @@ export async function readGltf(bytes: Uint8Array, onProgress?: Progress, externa
     // 大きな確保が起き、英語の「Array buffer allocation failed」で止まった (16 回目のコード全体レビューの R3)
     if (count < 0 || count * nc > MESH_TRIS * 9) throw new Unreadable(`accessor ${ai} has a bad count`);
     const view = a.bufferView !== undefined ? viewBytes(a.bufferView) : null;
-    const es = ct.size * nc, st = (view && view.stride) || es, base = a.byteOffset ?? 0;
+    const es = ct.size * nc, st = (view && view.stride) || es, base = byteNum(a.byteOffset, 'accessor byteOffset');   // 【変更 0.1461】
     if (view && count > 0 && base + st * (count - 1) + es > view.data.length) throw new Unreadable(`accessor ${ai} reads past its bufferView`);
     const out = asIndex ? new Uint32Array(count * nc) : new Float32Array(count * nc);
     const norm = !!a.normalized && a.componentType !== 5126;
@@ -181,7 +189,7 @@ export async function readGltf(bytes: Uint8Array, onProgress?: Progress, externa
       if (!ict) throw new Unreadable(`accessor ${ai} sparse indices have an unknown type`);   // 【追加 0.1281】
       const idv = new DataView(iv.data.buffer, iv.data.byteOffset, iv.data.byteLength);
       const vdv = new DataView(vv.data.buffer, vv.data.byteOffset, vv.data.byteLength);
-      const io = sp.indices.byteOffset ?? 0, vo = sp.values.byteOffset ?? 0;
+      const io = byteNum(sp.indices.byteOffset, 'sparse byteOffset'), vo = byteNum(sp.values.byteOffset, 'sparse byteOffset');   // 【変更 0.1461】
       // 【追加 0.1281】疎な値の範囲 (0.1280 までは見ず、壊れた数で DataView の範囲外 (英語の RangeError) になった)
       if (n < 0 || io + n * ict.size > iv.data.length || vo + n * nc * ct.size > vv.data.length) throw new Unreadable(`accessor ${ai} sparse data is outside its bufferView`);
       for (let j = 0; j < n; j++) {
@@ -272,7 +280,8 @@ export async function readGltf(bytes: Uint8Array, onProgress?: Progress, externa
       primDone++;
       const mode = prim.mode ?? 4;
       if (prim.extensions?.KHR_draco_mesh_compression && !dracoDone.has(prim)) {
-        if (!meshNamesSkipped.has(mname)) gb.warn(`形「${mname}」は Draco で圧縮されていて読めないので描いていません`, 'draco:' + mname);
+        // 【変更 0.1461】戻そうとして失敗した形は、その知らせ (Draco の形を戻せませんでした) を出してあるので、重ねて出さない
+        if (!dracoFailed.has(prim) && !meshNamesSkipped.has(mname)) gb.warn(`形「${mname}」は Draco で圧縮されていて読めないので描いていません`, 'draco:' + mname);
         meshNamesSkipped.add(mname);
         continue;
       }
@@ -282,7 +291,7 @@ export async function readGltf(bytes: Uint8Array, onProgress?: Progress, externa
         const nv = P.length / 3;
         let Nrm: Float32Array | null = prim.attributes.NORMAL !== undefined ? (readAcc(prim.attributes.NORMAL) as Float32Array) : null;
         if (Nrm && Nrm.length !== P.length) Nrm = null;
-        let idx: Uint32Array | null = prim.indices !== undefined ? (readAcc(prim.indices, true) as Uint32Array) : null;
+        let idx: Uint32Array | null = prim.indices !== undefined ? (readAcc(prim.indices, true) as Uint32Array) : (dracoIdx.get(prim) ?? null);   // 【変更 0.1461】番号の無い Draco の形は Draco の三角形の番号
         let vcolor: [number, number, number] | null = null;
         if (prim.attributes.COLOR_0 !== undefined) {
           const a = accessors[prim.attributes.COLOR_0];
@@ -325,26 +334,37 @@ export async function readGltf(bytes: Uint8Array, onProgress?: Progress, externa
 
   // 【追加 0.1423】Draco で圧縮した形 (KHR_draco_mesh_compression) は、描く前に戻して、属性・番号の accessor の読み取り結果 (accCache) に入れておく。
   // 0.1422 までは「Draco で圧縮されていて読めない」と飛ばしていた。戻した値は量子化を戻した数 (部品が戻す)。accessor が正規化した整数なら 0〜1 にする
-  const dracoDone = new Set<J>();
+  // 【変更 0.1461】(22 回目のレビューの R1・R2)
+  //   ・Draco の属性に正規化の印があれば、部品がもう 0〜1 に直して返すので割らない (0.1460 までは二度割り、印付きの頂点の色が黒になった)。
+  //   ・属性の accessor が無い・成分の数が Draco と違うときは、その形を戻せなかったとする (0.1460 までは無い accessor の読み取り結果を
+  //     置いて、描くときに英語の TypeError になった)。置くのは全部の属性を確かめた後。
+  //   ・番号 (indices) の無い形も Draco の三角形の番号で描く (Draco は点の順と数を変えることがある。three.js の DRACOLoader と同じ)。
+  const dracoDone = new Set<J>(), dracoFailed = new Set<J>();
+  const dracoIdx = new Map<J, Uint32Array>();
   for (const mesh of meshes) for (const prim of mesh?.primitives ?? []) {
     const dx = prim?.extensions?.KHR_draco_mesh_compression;
-    if (!dx || dracoDone.has(prim)) continue;
+    if (!dx || dracoDone.has(prim) || dracoFailed.has(prim)) continue;
     try {
       const v = viewBytes(dx.bufferView);
       const ids: Record<string, number> = dx.attributes ?? {};
       const d = await decodeDraco(v.data, ids, MESH_TRIS * 3);
+      const put: [number, Float32Array][] = [];
       for (const [name, id] of Object.entries(ids)) {
         const ai = prim.attributes?.[name];
         const got = d.attrs.get(id);
         if (ai === undefined || !got) continue;
         const a = accessors[ai];
-        const ct = a ? COMP[a.componentType] : undefined;
-        if (a?.normalized && a.componentType !== 5126 && ct) { const k = 1 / ct.norm; for (let i = 0; i < got.data.length; i++) got.data[i] = Math.max(-1, got.data[i] * k); }
-        accCache.set(ai, got.data);
+        if (!a || NCOMP[a.type] !== got.comps) throw new Error(`属性 ${name} の accessor が Draco の中身と合いません`);
+        const ct = COMP[a.componentType];
+        if (a.normalized && a.componentType !== 5126 && ct && !got.normalized) { const k = 1 / ct.norm; for (let i = 0; i < got.data.length; i++) got.data[i] = Math.max(-1, got.data[i] * k); }
+        put.push([ai, got.data]);
       }
+      for (const [ai, data] of put) accCache.set(ai, data);
       if (prim.indices !== undefined) accCache.set(-1 - prim.indices, d.indices);
+      else dracoIdx.set(prim, d.indices);
       dracoDone.add(prim);
     } catch (e) {
+      dracoFailed.add(prim);
       gb.warn(`Draco の形を戻せませんでした (${e instanceof Error ? e.message : String(e)})`, 'draco-fail');
     }
   }

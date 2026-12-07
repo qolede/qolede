@@ -1,5 +1,5 @@
 {
-  "//": "ファイルごとのモジュールになった所の型検査 (npm run typecheck の中で使う)。0.293 から。0.353 から strict、0.373 から null の検査 (strictNullChecks) も入れた。0.1012 から使われていない宣言・import (noUnusedLocals) も見る。0.1241 から target・lib を es2024 に (対応するブラウザは Edge・Chrome 134 以降。vite.config.js の build.target と同じ)。0.1249 から lib に esnext.disposable (using・Symbol.dispose。Chrome 134 から)。",
+  "//": "ファイルごとのモジュールになった所の型検査 (npm run typecheck の中で使う)。0.293 から。0.353 から strict、0.373 から null の検査 (strictNullChecks) も入れた。0.1012 から使われていない宣言・import (noUnusedLocals) も見る。0.1241 から target・lib を es2024 に (対応するブラウザは Edge・Chrome 134 以降。vite.config.js の build.target と同じ)。0.1249 から lib に esnext.disposable (using・Symbol.dispose。Chrome 134 から)。0.1461 から src/mesh (3D メッシュ) と src/ios (IFC の予備) も見る (0.1460 までは include に無く、Worker から ?worker で読むだけなので型を検査していなかった)。",
   "compilerOptions": {
     "allowJs": true,
     "checkJs": true,
@@ -14,6 +14,6 @@
     "useUnknownInCatchVariables": false,
     "skipLibCheck": true
   },
-  "include": ["src/cad-engine/**/*", "src/office-core/**/*", "src/app/**/*", "src/common/**/*", "src/pdfium/**/*", "src/tiff/**/*", "src/occt/**/*", "src/entry/**/*", "types/*.d.ts"],
+  "include": ["src/cad-engine/**/*", "src/office-core/**/*", "src/app/**/*", "src/common/**/*", "src/pdfium/**/*", "src/tiff/**/*", "src/occt/**/*", "src/mesh/**/*", "src/ios/**/*", "src/entry/**/*", "types/*.d.ts"],
   "exclude": ["src/cad-engine/ezjww-glue.js"]
 }
