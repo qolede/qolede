@@ -16,7 +16,7 @@ import type { FileRec } from '../../base/file-rec';
 import { PointRead } from './point-read';
 import type { PointSet } from './point-read';
 import { compileGlProgram, mat4LookAt, mat4Mul, mat4Perspective } from '../landxml/landxml-gl';
-import { PlaneCoords } from '../geo/plane-coords';
+import { PlaneCoords, zoneOfEpsg } from '../geo/plane-coords';   // 【変更 0.1513】zoneOfEpsg も (0.1512 までは point-grid の別のもの)
 import { PointMap } from './point-map';   // 0.484 の 3D (Gl3d) と行列・シェーダの部品を共有する
 import { Busy } from '../../base/busy';   // 【追加 0.864】
 import { PanelPlace } from '../../shell/panel-place';   // 【追加 0.926】
@@ -30,7 +30,7 @@ import { NO_DIFF, diffRgb } from './point-compare';   // 【追加 0.1074】
 import { ComparePanel } from './point-compare-panel';
 import { isNoDiff } from './point-compare';
 import { epsgOf, lasBytes, pointsCsv, polygonMask } from './point-crop';   // 【追加 0.1076】
-import { GRID_STAT_LABEL, cloudToGrid, gridAsc, zoneOfEpsg } from './point-grid';   // 【追加 0.1077】
+import { GRID_STAT_LABEL, cloudToGrid, gridAsc } from './point-grid';   // 【追加 0.1077】
 import type { GridStat } from './point-grid';
 import { autoCell } from './point-compare';
 import type { GridCrs } from '../geo/grid-read';
@@ -1512,7 +1512,11 @@ export const PointView = {
   gridCrs(): GridCrs {
     const P = PointView, ps = P.ps as PointSet;
     if (P.tokyo) return { kind: 'tokyo', label: '旧日本測地系 (点群の座標系)' };
-    const z = P.zone || zoneOfEpsg(epsgOf(ps.cs, wktRootEpsg));
+    // 【変更 0.1513】EPSG の番号は plane-coords の zoneOfEpsg で見る (JGD2024 の複合の座標系も。旧日本測地系の番号なら旧日本測地系)。
+    // 0.1512 までは JGD2011・JGD2000 の番号だけを見ていた
+    const ez = P.zone ? null : zoneOfEpsg(epsgOf(ps.cs, wktRootEpsg));
+    if (ez?.tokyo) return { kind: 'tokyo', label: '旧日本測地系 (点群の座標系)' };
+    const z = P.zone || ez?.zone;
     return z ? { kind: 'plane', zone: z, label: '平面直角座標 第 ' + z + ' 系 (点群の座標系)' } : { kind: 'unknown', label: '点群の座標のまま (座標系は分かりません)' };
   },
   buildGrid(wrap: HTMLElement, ps: PointSet) {
