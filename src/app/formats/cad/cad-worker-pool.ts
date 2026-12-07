@@ -7,16 +7,7 @@ import { Bounds2D, CadArc, CadBlock, CadCircle, CadColor, CadDimension, CadDocum
 // 【削除 0.1481】ezjww の WASM (gzip + base64) を読む getEzjwwPack。JWC は TypeScript の読み取り (cad-engine/jwc) になった
 // 【追加 0.604】pack の文字から空白 (改行・字下げ) を外す
 export function packText(t: string | null | undefined) { return (t || '').replace(/\s+/g, ''); }
-// 【追加 0.594】inflate の WASM (gzip + base64)。DWF・DGN を開くときに読む
-let inflatePack: string | null = null;
-export function getInflatePack() {
-  if (inflatePack === null) {
-    const el = document.getElementById('qd-inflate-pack');
-    // 【修正 0.604】0.594〜0.602 は /s+/g (「s」の字を消す) と書いていて WASM を一度も読めず、毎回 TypeScript の版で読んでいた (コードレビュー_0602 の R3)
-    inflatePack = el ? packText(el.textContent) : '';
-  }
-  return inflatePack;
-}
+// 【削除 0.1491】getInflatePack (inflate の WASM の pack)。展開は TypeScript になった (cad-engine/inflate-raw.ts)
 // -------------------------------------------------------------------------------------------------
 // 【変更 0.288】CAD 解析の Worker は、Vite が組み立てたもの (src/cad-engine/worker.js) を
 // window.QdCadWorker として受け取って起こす。0.287 までの getCadWorkerUrl() は、
@@ -162,7 +153,6 @@ export async function parseCadInWorker(file: File, timeoutMs = 30000, slot: stri
         buffer: buffer,
         fileName: file.name,
         ext: ext,
-        inflatePack: ext === 'dwf' || ext === 'dwfx' || ext === 'w2d' || ext === 'dgn' ? getInflatePack() : undefined,   // 【追加 0.594】
         shx   // 【追加 0.972】
       }, shx ? [buffer, shx] : [buffer]);
     }

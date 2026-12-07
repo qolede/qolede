@@ -3,14 +3,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { deflateSync } from 'node:zlib';
-import { afterEach, describe, expect, test } from 'vitest';
+import { describe, expect, test } from 'vitest';
 import { FormatError, UserError } from '../../src/common/errors';
 import { W2D_ASCII_DEPTH, W2D_NEST } from '../../src/common/limits';
 import { CadPoint, CadPolyline, CadText } from '../../src/cad-engine/model';
 import { JwwBinaryReader, JwwReader } from '../../src/cad-engine/jww';
 import { DwfReader, xmlTags } from '../../src/cad-engine/dwf';
-import { useInflateEngine } from '../../src/cad-engine/inflate';
-import { prepareInflate } from '../../src/cad-engine/inflate-wasm';
 import { decodeW2d } from '../../src/cad-engine/dwf-w2d';
 import { readCompound } from '../../src/cad-engine/dgn-v8';
 import { packText } from '../../src/app/formats/cad/cad-worker-pool';
@@ -19,23 +17,22 @@ import { buildZip } from '../fixtures/zip-make.mjs';
 
 const ROOT = path.resolve(__dirname, '../..');
 
-// ---- R3: inflate の pack ---------------------------------------------------------------------------
-describe('R3 inflate の WASM の pack', () => {
-  afterEach(() => useInflateEngine(null));
-  test('HTML に入れたときの形 (改行・字下げつき) から取り出し、gzip を展開して WASM を起こせる', async () => {
-    const b64 = fs.readFileSync(path.join(ROOT, 'src/vendor/packs/qd-inflate-pack.b64'), 'utf8').trim();
+// ---- R3: pack の取り出し ---------------------------------------------------------------------------
+// 【変更 0.1491】inflate は TypeScript になり pack が無くなったので、同じ取り出し方 (packText) を sha256 の pack で確かめる
+describe('R3 pack の取り出し', () => {
+  test('HTML に入れたときの形 (改行・字下げつき) から取り出せる', () => {
+    const b64 = fs.readFileSync(path.join(ROOT, 'src/vendor/packs/qd-sha256-pack.b64'), 'utf8').trim();
     expect(b64).toMatch(/s/);   // 「s」を含む (0.602 の /s+/g はこれを消して壊していた)
     const lines = b64.match(/.{1,76}/g) || [];
     const inHtml = '\n      ' + lines.join('\n      ') + '\n    ';
     expect(packText(inHtml)).toBe(b64);
-    expect(await prepareInflate(packText(inHtml))).toBe(true);
-    // 0.602 の取り出し方では起こせない (0.875 までは TypeScript の版に落ちた。0.876 からは展開するときに UserError)
-    expect(await prepareInflate(inHtml.replace(/s+/g, ''))).toBe(false);
+    expect(inHtml.replace(/s+/g, '')).not.toBe(b64);
   });
-  test('formats/cad/cad-worker-pool は inflate の pack も packText で取り出す', () => {
+  test('formats/cad/cad-worker-pool は inflate の pack をもう読まない (ezjww の pack も 0.1481 から無い)', () => {
     const src = fs.readFileSync(path.join(ROOT, 'src/app/formats/cad/cad-worker-pool.ts'), 'utf8');
     expect(src).not.toMatch(/replace\(\/s\+\/g/);
-    expect(src).toMatch(/inflatePack = el \? packText\(el\.textContent\)/);
+    expect(src).not.toContain("getElementById('qd-ezjww-pack')");
+    expect(src).not.toContain("getElementById('qd-inflate-pack')");
   });
 });
 

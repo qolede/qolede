@@ -5,7 +5,10 @@ import { FormatError, UserError } from '../common/errors';
 import { W2D_EXPANDED_BYTES } from '../common/limits';
 import { w2dLzHistory, w2dZlibDictionary } from './w2d-dict';   // 【変更 0.1009】0.1008 まではこのファイルにあった
 
-export interface Expanded { bytes: Uint8Array; consumed: number; }
+// 【変更 0.1491】展開 (inflateRaw) は TypeScript の inflate-raw.ts。0.594〜0.1490 は rust/inflate の WebAssembly を差し替え口
+// (useInflateEngine) から入れていた。差し替え口と「部品 (WASM) を読み込めませんでした」「メモリが足りません」の知らせは無くなった。
+import { inflateRaw } from './inflate-raw';
+import type { Expanded } from './inflate-raw';
 
 class Out {
   buf: Uint8Array; n: number;
@@ -16,19 +19,6 @@ class Out {
   }
 }
 const broken = () => new FormatError('W2D の圧縮データが壊れています。');
-// 【追加 0.594】展開の差し替え口。inflate-wasm が Rust の版を入れる。
-// 【変更 0.876】TypeScript の版 (inflateRawTs) を消し、WASM の版だけにした。出力は 0.875 までの TypeScript の版を記録した
-// tests/fixtures/inflate-ledger.json と比べる (tests/unit/wasm-compare-inflate.test.ts)。
-export type InflateEngine = (input: Uint8Array, start: number, prefix: Uint8Array) => Expanded | null;
-let inflateEngine: InflateEngine | null = null;
-export function useInflateEngine(f: InflateEngine | null) { inflateEngine = f; }
-/** DEFLATE を展開する。prefix は辞書 (距離の参照先)。返すのは prefix を除いた分 */
-export function inflateRaw(input: Uint8Array, start: number, prefix: Uint8Array): Expanded {
-  if (!inflateEngine) throw new UserError('DWF・DGN の展開に使う部品 (WASM) を読み込めませんでした。');
-  const r = inflateEngine(input, start, prefix);
-  if (!r) throw new UserError('DWF・DGN の展開に使うメモリが足りません。');
-  return r;
-}
 
 export function adler32(b: Uint8Array) {
   let x = 1, y = 0;

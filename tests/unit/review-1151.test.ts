@@ -120,9 +120,9 @@ describe('T1 npm run fixtures がリポジトリの根に書かない', () => {
   });
 });
 
-describe('T2 inflate (WASM) の試験は台帳が無くても走る', () => {
+describe('T2 inflate の試験は台帳が無くても走る', () => {   // 【変更 0.1491】inflate は TypeScript になり、試験は inflate-raw.test.ts
   test('台帳を要るのは「壊れた入力」の 1 件だけ', () => {
-    const s = read('tests/unit/wasm-compare-inflate.test.ts');
+    const s = read('tests/unit/inflate-raw.test.ts');
     expect(s).not.toContain("describe.skipIf(!ledger)");
     expect((s.match(/skipIf\(!ledger\)/g) || []).length).toBe(1);
   });

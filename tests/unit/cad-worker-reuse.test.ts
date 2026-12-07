@@ -1,11 +1,10 @@
 // 【追加 0.852】CAD の解析の Worker (src/cad-engine/worker.ts) を、本体の使い回し (CadWorkerPool) のとおり 1 本で何件も続けて読む。
 // 仕事の番号をそのまま返すこと、同じファイルを何度読んでも同じ結果になること (前のファイルの状態が漏れない)、
-// inflate の WASM を 2 回目以降も使えること、失敗の後も次のファイルを読めることを確かめる。
+// DWF (展開あり) を続けて読めること (【変更 0.1491】0.1490 までは inflate の WASM を 2 回目以降も使えること)、失敗の後も次のファイルを読めることを確かめる。
 import fs from 'node:fs';
 import vm from 'node:vm';
 import { beforeAll, describe, expect, test } from 'vitest';
 import { ParseWarn } from '../../src/cad-engine/index';
-import { packText } from '../../src/app/formats/cad/cad-worker-pool';
 
 type Reply = { job: number; success: boolean; doc?: any; warn?: { count: number }; error?: string };
 const replies: Reply[] = [];
@@ -53,10 +52,9 @@ describe('CAD の解析の Worker を 1 本で続けて使う', () => {
     expect(r.warn!.count).toBe(0);
   });
 
-  test('DWF を 2 回 (inflate の WASM 付き) 読んでも同じ結果になる', async () => {
-    const pack = packText(fs.readFileSync('src/vendor/packs/qd-inflate-pack.b64', 'utf8'));
-    const a = await run('tests/fixtures/dwf/pack.dwf', 'dwf', { inflatePack: pack });
-    const b = await run('tests/fixtures/dwf/pack.dwf', 'dwf', { inflatePack: pack });
+  test('DWF (展開あり) を 2 回読んでも同じ結果になる', async () => {
+    const a = await run('tests/fixtures/dwf/pack.dwf', 'dwf');
+    const b = await run('tests/fixtures/dwf/pack.dwf', 'dwf');
     expect(a.success).toBe(true);
     expect(shape(b)).toBe(shape(a));
   });
