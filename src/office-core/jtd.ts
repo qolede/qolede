@@ -23,7 +23,7 @@ export interface JtdToken {
   text?: string; selector?: number; code?: number; frameRef?: number; byteStart?: number;
 }
 /** 段落の中の 1 つ (文字、またはルビ付きの文字) */
-export interface JtdItem { text?: string; base?: string; rt?: string; }
+interface JtdItem { text?: string; base?: string; rt?: string; }
 /** 本文の並びの 1 つ: 段落 (items)・改ページ (page)・表 (rows: 行 → セル → 段落の並び)・画像の参照の組 (anchors) */
 export interface JtdBlock { items?: JtdItem[]; page?: boolean; rows?: JtdBlock[][][]; anchors?: JtdToken[]; }
 /** 枠 (LayoutBoxText) の 1 つ */

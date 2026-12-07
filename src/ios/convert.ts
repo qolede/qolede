@@ -9,7 +9,7 @@
 // =================================================================================================
 
 export interface IosMaterial { rgb: number[] | null; transparency: number }
-export interface IosPart { pos: Float32Array; nrm: Float32Array; rgba: Uint8Array; alpha: boolean }
+interface IosPart { pos: Float32Array; nrm: Float32Array; rgba: Uint8Array; alpha: boolean }
 export interface IosElem { id: number; parts: IosPart[]; tris: number }
 
 const GREY = [0.7, 0.7, 0.7];

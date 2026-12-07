@@ -41,7 +41,7 @@ export function bumpGalleryGeneration() {
   AppState.galleryGeneration = (AppState.galleryGeneration || 0) + 1;
 }
 // 予約が現在の世代のものか。画面から外れたキャンバスも引き続き弾く。
-export function isThumbTaskStale(task: ThumbTask) {
+function isThumbTaskStale(task: ThumbTask) {
   if (task.gen !== undefined && task.gen !== AppState.galleryGeneration) return true;
   if (task.canvas && task.canvas.isConnected === false) return true;
   return false;
@@ -251,7 +251,7 @@ function releasableThumbIn(tile: Element): ThumbImg | ThumbCanvas | null {
   return tile.querySelector<ThumbImg | ThumbCanvas>('.gallery-thumb img, .gallery-thumb canvas')
     || (tile instanceof HTMLImageElement || tile instanceof HTMLCanvasElement ? tile as ThumbImg | ThumbCanvas : null);
 }
-export const thumbReleaseObserver = new IntersectionObserver((entries, observer) => {
+const thumbReleaseObserver = new IntersectionObserver((entries, observer) => {
   for (const entry of entries) {
     if (entry.isIntersecting) continue;
     const el = releasableThumbIn(entry.target);
@@ -261,7 +261,7 @@ export const thumbReleaseObserver = new IntersectionObserver((entries, observer)
   root: document.getElementById('view-folder'),
   rootMargin: THUMB_RELEASE_MARGIN_PX + 'px'
 });
-export function watchThumbRelease(el: Element) {
+function watchThumbRelease(el: Element) {
   thumbReleaseObserver.observe(thumbTileOf(el));
 }
 /** タイルの縮小画像を放して、見張り (thumbObserver) に戻す。放したら true。まだ何も入っていない・対象でないものは false */
@@ -355,7 +355,7 @@ function selfThumb(el: ThumbImg, fileData: FileRec, index: string, showBrokenIco
   }
 }
 // -------------------------------------------------------------------------------------------------
-export async function renderCadThumbnail(file: File, canvas: ThumbCanvas, px: number, stale: () => boolean) {
+async function renderCadThumbnail(file: File, canvas: ThumbCanvas, px: number, stale: () => boolean) {
   try {
     const size = px || 150;
     const doc = await parseCadInWorker(file, 8000);
@@ -689,7 +689,7 @@ export const TextThumb = {
 // 呼ばれるのはサムネイルの列 (processThumbQueue) からで、1 件ずつ順番に作る。
 // 作った画像は File ごとに覚えておき、列数の変更で作り直さずに済むようにする。
 // =================================================================================================
-export const OfficeThumb = {
+const OfficeThumb = {
   MAX_BYTES: OFFICE_THUMB_FILE_BYTES,
   TIMEOUT_MS: 30000,
   XLSX_W: 640,               // Excel はこの大きさ (CSS px) で左上を描いてから縮める
@@ -908,7 +908,7 @@ export const OfficeThumb = {
     return true;
   }
 };
-export async function renderOfficeThumbnail(fileData: FileRec, canvas: ThumbCanvas, px: number, stale: () => boolean) {
+async function renderOfficeThumbnail(fileData: FileRec, canvas: ThumbCanvas, px: number, stale: () => boolean) {
   const size = px || 150;
   const file = fileOf(fileData);
   const toIcon = (title?: string) => {
@@ -982,7 +982,7 @@ export async function renderOfficeThumbnail(fileData: FileRec, canvas: ThumbCanv
   }
 }
 // 【追加 0.1141】EPUB の表紙を縮小画像にする (formats/ebook/epub-read の cover)。表紙が無い・読めないときは本のアイコン
-export async function renderEpubThumbnail(fileData: FileRec, canvas: ThumbCanvas, px: number, stale: () => boolean) {
+async function renderEpubThumbnail(fileData: FileRec, canvas: ThumbCanvas, px: number, stale: () => boolean) {
   const size = px || 150;
   const toIcon = (title?: string) => {
     const icon = document.createElement('div');
@@ -1009,7 +1009,7 @@ export async function renderEpubThumbnail(fileData: FileRec, canvas: ThumbCanvas
     if (bmp) bmp.close();
   }
 }
-export async function renderPdfThumbnail(url: string, canvas: ThumbCanvas, px: number, stale: () => boolean) {
+async function renderPdfThumbnail(url: string, canvas: ThumbCanvas, px: number, stale: () => boolean) {
   const size = px || 150;
   let pdf: any = null;   // pdf.js と同じ形の窓口のもの
   // 【追加 0.140】読み込みの予約そのものを持っておく。

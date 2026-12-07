@@ -32,10 +32,10 @@ type DocRenderPara = (para: DocPara, target: () => HTMLElement, allowPage: boole
 // ヘッダー・フッター、浮動する図 (図形・テキストボックスの位置)、
 // 箇条書きの自動番号は再現しない (テキストボックスの文字は末尾にまとめて出す)。
 // -------------------------------------------------------------------------------------------------
-export const DOC_ICO = [null, '#000000', '#0000FF', '#00FFFF', '#00FF00', '#FF00FF', '#FF0000', '#FFFF00', '#FFFFFF',
+const DOC_ICO = [null, '#000000', '#0000FF', '#00FFFF', '#00FF00', '#FF00FF', '#FF0000', '#FFFF00', '#FFFFFF',
   '#000080', '#008080', '#008000', '#800080', '#800000', '#808000', '#808080', '#C0C0C0'];
 
-export function* docSprms(u8: Uint8Array, p: number, end: number): Generator<DocSprm> {
+function* docSprms(u8: Uint8Array, p: number, end: number): Generator<DocSprm> {
   while (p + 2 <= end) {
     const sprm = u8[p] | (u8[p + 1] << 8);
     p += 2;
@@ -555,7 +555,7 @@ export function readDoc(cfb: Cfb): DocModel {
 }
 
 // 表の行の書式 (sprmTDefTable): 列の境目・結合・罫線・塗り
-export function readTap(P: DocPap, wd: Uint8Array, dv: DataView): DocTap {
+function readTap(P: DocPap, wd: Uint8Array, dv: DataView): DocTap {
   if (!P.tdef) return { rowH: P.rowH || 0 };
   const [s] = P.tdef;
   const n = wd[s];
@@ -596,7 +596,7 @@ export function readTap(P: DocPap, wd: Uint8Array, dv: DataView): DocTap {
 // 【追加 0.860】図の位置 → 取り出した結果 (表示 1 回ぶんの URL の入れ物ごと。入れ物が捨てられれば一緒に消える)
 const docPicCache = new WeakMap<OfficeUrls, Map<number, ReturnType<typeof docPicture>>>();
 // Data の流れにある図 (PICF + OfficeArt) から画像を取り出す
-export function docPicture(data: Uint8Array | null, off: number, urls: OfficeUrls) {
+function docPicture(data: Uint8Array | null, off: number, urls: OfficeUrls) {
   if (!data || off + 68 > data.length) return null;
   const dv = new DataView(data.buffer, data.byteOffset, data.byteLength);
   const lcb = dv.getUint32(off, true), cbHeader = dv.getUint16(off + 4, true), mm = dv.getUint16(off + 6, true);
@@ -877,7 +877,7 @@ export function alignGrid(blocks: DocModel['blocks']) {
   }
 }
 
-export function renderDocTable(rows: DocBlock[], renderPara: DocRenderPara) {
+function renderDocTable(rows: DocBlock[], renderPara: DocRenderPara) {
   const table = htmlEl('table', 'ofd-tbl');
   const first = rows.find(r => r.tap && r.tap.cells);
   const fcells = first?.tap && first.tap.cells;

@@ -5,7 +5,7 @@
 // =================================================================================================
 import { specRoots } from './spec-check';
 
-export interface DiffSide<T> { path: string; key: string; item: T; }
+interface DiffSide<T> { path: string; key: string; item: T; }
 // 【追加 0.994】outA・outB: 基準のフォルダの外にあって比べなかったファイルの数 (0.994 のレビュー R3。0.993 は黙って比べず、
 //   メディアごとに根のある成果品 (DISK1/INDEX_C.XML・DISK2/INDEX_C.XML) では 2 枚目からが比べられないまま「違いなし」に見えた)
 export interface DiffPairs<T> { onlyA: DiffSide<T>[]; onlyB: DiffSide<T>[]; both: [DiffSide<T>, DiffSide<T>][]; baseA: string; baseB: string; outA: number; outB: number; }

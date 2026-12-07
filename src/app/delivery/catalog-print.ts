@@ -15,7 +15,7 @@ import { SpecCheck } from './spec-check-view';
 const el = (tag: string, cls?: string, text?: string) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
 const stamp = (t: number) => { const d = new Date(t), p = (n: number) => String(n).padStart(2, '0'); return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()); };
 
-export const CatalogPrint = {
+const CatalogPrint = {
   /** 目録に載せるファイル。管理ファイルはツリー (AppState.files) に出ないことがあるので、読み込みで集めた全ファイル (SpecCheck.scanned) を数える。
    *  管理ファイルにあって成果品に無いファイル (ツリーだけにある印の行) は入らない。
    *  開いたフォルダの中に成果品のフォルダがある (INDEX_C.XML が 1 段以上下にある) ときは、そのフォルダを基準にする

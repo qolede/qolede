@@ -18,7 +18,7 @@ export interface GlTin { pos: Float32Array; idx: Uint32Array; zmin: number; zmax
 type P2 = [number, number];
 /** 平面の線 (線形)。z は点ごとの高さ (縦断の計画から。無ければ null) */
 export interface SceneLine { name: string; en: P2[]; z: number[] | null }
-export interface SceneCg { name: string; code: string; e: number; n: number; z: number | null }
+interface SceneCg { name: string; code: string; e: number; n: number; z: number | null }
 /** 3D と地図の重ね描きに渡すもの。tins の頂点は (東 - org[0], -(北 - org[1]), 高さ - zBase) */
 export interface Scene {
   org: P2; zBase: number; tins: GlTin[]; zr: [number, number];

@@ -11,7 +11,7 @@ import { ignored } from './ignore';
 // ここは保存と並べ替えだけ。画面は src/app/shell/recent-open.ts。
 // =================================================================================================
 
-export type RecentKind = 'directory' | 'file';
+type RecentKind = 'directory' | 'file';
 export interface RecentEntry {
   id: string;              // 足した時刻と乱数から作る (並べ替えには使わない)
   kind: RecentKind;        // フォルダ (directory) か ZIP (file)

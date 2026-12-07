@@ -9,7 +9,7 @@ import { Bounds2D, CadArc, CadBlock, CadCircle, CadColor, CadDimension, CadDocum
 export function packText(t: string | null | undefined) { return (t || '').replace(/\s+/g, ''); }
 // 【追加 0.594】inflate の WASM (gzip + base64)。DWF・DGN を開くときに読む
 let inflatePack: string | null = null;
-export function getInflatePack() {
+function getInflatePack() {
   if (inflatePack === null) {
     const el = document.getElementById('qd-inflate-pack');
     // 【修正 0.604】0.594〜0.602 は /s+/g (「s」の字を消す) と書いていて WASM を一度も読めず、毎回 TypeScript の版で読んでいた (コードレビュー_0602 の R3)
@@ -37,7 +37,7 @@ export function getInflatePack() {
 //   最後まで (最大 30 秒) 走り、結果をメイン側で組み立て直してから捨てていた。大きな図面 8 件を
 //   続けて送ると 8 本が同時に動いた。表示用の解析は枠 'preview' で 1 本だけにし、次の解析を
 //   始めるときと、表示を切り替えたとき (showPreview・resetAppState) に前の Worker を止める。
-export const cadParseSlots = new Map<string, () => void>();   // 枠の名前 → 取り消す関数
+const cadParseSlots = new Map<string, () => void>();   // 枠の名前 → 取り消す関数
 export function cancelCadParse(slot: string) {
   const c = cadParseSlots.get(slot);
   if (c) c();
@@ -178,7 +178,7 @@ export async function parseCadInWorker(file: File, timeoutMs = 30000, slot: stri
 // 必ず例外が発生し、ブロック挿入や用紙レイアウトを含む全てのSFC/P21/DXF/DWG/JWWファイルで
 // 描画が失敗していた。エンティティ復元処理を関数化し、トップレベル・ブロック内・
 // 用紙レイアウト内のいずれでも同じロジックで正しく実クラスへ復元する。
-export function rehydrateEntity(e: any) {   // e: Worker から構造化複製で届いた図形 (プロトタイプの無い入れ物)
+function rehydrateEntity(e: any) {   // e: Worker から構造化複製で届いた図形 (プロトタイプの無い入れ物)
   if (!e || !e._props) return null;
   const po = e._props;
   // 【v0.90】構造化複製でプロトタイプが失われるため CadColor を作り直す。

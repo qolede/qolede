@@ -19,7 +19,7 @@ export class MeshError extends Error {
 }
 
 export type Progress = (stage: string, ratio: number) => void;
-export type Info = Record<string, string | number>;
+type Info = Record<string, string | number>;
 export interface MeshResult { kind: '3d'; geometry: RvtGeometry; info: Info }
 
 // ------------------------------------------------------------------ growable typed arrays
@@ -35,7 +35,7 @@ export class GrowF32 {
   push(v: number) { this.reserve(1); this.a[this.n++] = v; }
   take(): Float32Array { return this.a.slice(0, this.n); }
 }
-export class GrowU32 {
+class GrowU32 {
   a: Uint32Array; n = 0;
   constructor(cap = 1024) { this.a = new Uint32Array(cap); }
   reserve(extra: number) {
@@ -95,7 +95,7 @@ export function invert(m: Mat4): Mat4 {
   for (let i = 0; i < 16; i++) inv[i] *= det;
   return inv;
 }
-export function det3(m: Mat4): number {
+function det3(m: Mat4): number {
   return m[0] * (m[5] * m[10] - m[9] * m[6]) - m[4] * (m[1] * m[10] - m[9] * m[2]) + m[8] * (m[1] * m[6] - m[5] * m[2]);
 }
 /** Y-up (glTF, OBJ, FBX default) to Z-up: (x, y, z) -> (x, -z, y) */
@@ -107,7 +107,6 @@ export function linearToSrgb(c: number): number {
   return c <= 0.0031308 ? c * 12.92 : 1.055 * Math.pow(c, 1 / 2.4) - 0.055;
 }
 export const DEFAULT_GREY: [number, number, number] = [0.72, 0.72, 0.72];
-export function clamp01(v: number): number { return isFinite(v) ? Math.min(1, Math.max(0, v)) : 0; }
 
 // ------------------------------------------------------------------ text helpers
 export function latin1(bytes: Uint8Array, start = 0, end = bytes.length): string {
@@ -352,7 +351,7 @@ export class GeomBuilder {
 
 // ------------------------------------------------------------------ feature edges
 /** Weld by position, then keep boundary edges and edges whose dihedral angle is sharper than the limit. */
-export function featureEdges(pos: Float32Array, idx: Uint32Array, cosLim: number): Float32Array {
+function featureEdges(pos: Float32Array, idx: Uint32Array, cosLim: number): Float32Array {
   const nv = pos.length / 3;
   if (nv === 0) return new Float32Array(0);
   // bbox based quantisation
@@ -427,4 +426,3 @@ export function guessUnits(ext: BBox3 | null, hint?: 'mm' | 'm' | 'cm' | 'in' | 
 }
 function fmt(v: number): string { return v >= 100 ? v.toFixed(0) : v.toPrecision(3); }
 
-export function yieldTick(): Promise<void> { return new Promise((r) => setTimeout(r, 0)); }

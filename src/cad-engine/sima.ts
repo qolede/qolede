@@ -31,9 +31,9 @@ export function simaCountMismatch(parcels: SimaParcel[]): number {
   const same = declared.filter(p => p.declared === p.refs.length + p.missing.length).length;
   return same ? declared.length - same : 0;
 }
-export interface SimaRoute { name: string; refs: number[]; missing: string[]; line: number; curves: number }
-export interface SimaProfilePt { name: string; dist: number; h: number | null; kind: string }
-export interface SimaSection { name: string; dist: number | null; h: number | null; pts: { side: string; d: number; h: number }[] }
+interface SimaRoute { name: string; refs: number[]; missing: string[]; line: number; curves: number }
+interface SimaProfilePt { name: string; dist: number; h: number | null; kind: string }
+interface SimaSection { name: string; dist: number | null; h: number | null; pts: { side: string; d: number; h: number }[] }
 export interface SimaMeta {
   version: string;        // G00 の 2 つ目の欄 (01・02 など)
   title: string;          // 現場名 (G00 の 3 つ目の欄)

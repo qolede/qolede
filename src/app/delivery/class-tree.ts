@@ -64,7 +64,7 @@ export const SPEC_FOLDER_NAMES = new Set([
 ]);
 
 // 打合せ簿・その他資料のサブフォルダは ORG001 … のような連番になる。
-export const SPEC_FOLDER_PATTERNS = [/^ORG\d{3}$/];
+const SPEC_FOLDER_PATTERNS = [/^ORG\d{3}$/];
 
 export function isSpecFolder(name: string, folderOrderMap: Record<string, unknown> | null, nodeId: string) {
   const n = String(name || '').toUpperCase();

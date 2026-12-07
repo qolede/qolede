@@ -18,8 +18,8 @@ export { BoxGrid } from './box-grid';
 const TAU = Math.PI * 2;
 export const PIECE_STRIDE = 8;
 export const PIECE_SEG = 0, PIECE_ARC = 1;
-export const PIECE_PICK_ONLY = 1;
-export const PIECE_AREA = 2;   // 【追加 0.1352】文字の枠の対角線。格子の索引で枠の中を引くためだけの形 (近さは枠の中かどうかで決め、光らせない)
+const PIECE_PICK_ONLY = 1;
+const PIECE_AREA = 2;   // 【追加 0.1352】文字の枠の対角線。格子の索引で枠の中を引くためだけの形 (近さは枠の中かどうかで決め、光らせない)
 
 /** 形の列 (線分と円弧)。ents[i] は i 番目の形の元の図形 */
 export class PieceSet {
@@ -69,7 +69,7 @@ export class PieceSet {
   factor(i: number) { return this.d[i * PIECE_STRIDE + 6]; }
 }
 
-export function segDist(px: number, py: number, ax: number, ay: number, bx: number, by: number): number {
+function segDist(px: number, py: number, ax: number, ay: number, bx: number, by: number): number {
   const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy;
   let t = l2 > 0 ? ((px - ax) * dx + (py - ay) * dy) / l2 : 0;
   t = t < 0 ? 0 : t > 1 ? 1 : t;
@@ -83,7 +83,7 @@ export function inSweep(a: number, a0: number, sw: number, eps = 1e-9): boolean 
   if (t < 0) t += TAU;
   return t <= w + eps || t >= TAU - eps;
 }
-export function arcDist(px: number, py: number, cx: number, cy: number, r: number, a0: number, sw: number): number {
+function arcDist(px: number, py: number, cx: number, cy: number, r: number, a0: number, sw: number): number {
   const a = Math.atan2(py - cy, px - cx);
   if (inSweep(a, a0, sw)) return Math.abs(Math.hypot(px - cx, py - cy) - r);
   const e1x = cx + r * Math.cos(a0), e1y = cy + r * Math.sin(a0), e2x = cx + r * Math.cos(a0 + sw), e2y = cy + r * Math.sin(a0 + sw);
@@ -158,7 +158,7 @@ function addBulge(ps: PieceSet, e: CadEntity, p: { x: number; y: number }, q: { 
   ps.arc(e, cx, cy, r, Math.atan2(p.y - cy, p.x - cx), th, f);
 }
 /** 楕円を点の列に (中心・長軸の端 (中心からの向き)・比・媒介変数の始まりと終わり。反時計回り) */
-export function ellipsePoints(e: CadEllipse): { x: number; y: number }[] {
+function ellipsePoints(e: CadEllipse): { x: number; y: number }[] {
   const c = e.center(), m = e.majorAxisEndpoint(), k = e.minorRatio();
   let s = e.startParam(), t = e.endParam();
   if (!(t > s)) t += TAU;
@@ -171,7 +171,7 @@ export function ellipsePoints(e: CadEllipse): { x: number; y: number }[] {
   return out;
 }
 /** 文字の枠 (押して調べるため)。【変更 0.1371】cad-measure の textFrame (揃え・縦書き・字の幅を見る) */
-export function textBox(e: CadText | CadMtext): { x: number; y: number }[] | null {
+function textBox(e: CadText | CadMtext): { x: number; y: number }[] | null {
   return textFrame(e);
 }
 
@@ -220,7 +220,7 @@ export function arcArc(c1x: number, c1y: number, r1: number, s1: number, w1: num
   }
 }
 /** i 番目と j 番目の形の交点を out に (x, y の並び) */
-export function pieceIntersections(ps: PieceSet, i: number, j: number, out: number[]) {
+function pieceIntersections(ps: PieceSet, i: number, j: number, out: number[]) {
   const d = ps.d, p = i * PIECE_STRIDE, q = j * PIECE_STRIDE;
   const ki = d[p], kj = d[q];
   if (ki === PIECE_SEG && kj === PIECE_SEG) segSeg(d[p + 1], d[p + 2], d[p + 3], d[p + 4], d[q + 1], d[q + 2], d[q + 3], d[q + 4], out);
@@ -286,12 +286,12 @@ export function pickEntity(ps: PieceSet, grid: BoxGrid, x: number, y: number, r:
   return { e: best, idx };
 }
 
-export const ENTITY_KIND: [new (...a: any[]) => CadEntity, string][] = [
+const ENTITY_KIND: [new (...a: any[]) => CadEntity, string][] = [
   [CadLine, '線'], [CadPolyline, '折れ線'], [CadCircle, '円'], [CadArc, '円弧'], [CadEllipse, '楕円'], [CadSpline, 'スプライン'],
   [CadSolid, '塗りつぶし (SOLID)'], [CadPoint, '点'], [CadText, '文字'], [CadMtext, '複数行の文字'], [CadDimension, '寸法'],
   [CadHatch, 'ハッチング'], [CadWipeout, '背景で隠す図形 (WIPEOUT)'], [CadXline, '限りの無い線'], [CadInsert, 'ブロックの挿入']
 ];
-export function entityKind(e: CadEntity): string {
+function entityKind(e: CadEntity): string {
   for (const [C, n] of ENTITY_KIND) if (e instanceof C) return n;
   return '図形';
 }

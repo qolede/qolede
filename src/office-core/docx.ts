@@ -20,7 +20,7 @@ export function shdFill(c: Element): string | null {
 }
 // 【追加 0.324】型。罫線 1 本 (none は「線なし」の指定。sz は 1/8 pt)
 export interface WBorder { none?: boolean; val?: string; sz?: number; color?: string; space?: number; }   // none でなければ val・sz・color・space がそろう
-export interface WTab { pos: number; val: string | null; leader: string | null; }
+interface WTab { pos: number; val: string | null; leader: string | null; }
 /** 段落の書式 (w:pPr を読んだもの。長さは twip) */
 export interface WPPr {
   jc?: string | null; indL?: number; indR?: number; indF?: number; indLC?: number; indFC?: number; indRC?: number;
@@ -65,11 +65,11 @@ export interface WFlow { cur: { notes: any[] } | null; append(el: Node, keep?: b
 // Word で保存した文書には最後の印が入っているので、だいたい Word と同じ
 // 位置で用紙が分かれる。用紙からあふれる分は、用紙を縦に伸ばして見せる。
 // -------------------------------------------------------------------------------------------------
-export const HIGHLIGHT: Record<string, string> = { yellow: '#FFFF00', green: '#00FF00', cyan: '#00FFFF', magenta: '#FF00FF', blue: '#0000FF', red: '#FF0000',
+const HIGHLIGHT: Record<string, string> = { yellow: '#FFFF00', green: '#00FF00', cyan: '#00FFFF', magenta: '#FF00FF', blue: '#0000FF', red: '#FF0000',
   darkBlue: '#000080', darkCyan: '#008080', darkGreen: '#008000', darkMagenta: '#800080', darkRed: '#800000',
   darkYellow: '#808000', darkGray: '#808080', lightGray: '#C0C0C0', black: '#000000', white: '#FFFFFF' };
 // Symbol / Wingdings の私用領域の文字 → 見た目の近い Unicode
-export const SYM_MAP: Record<string, Record<number, string>> = {
+const SYM_MAP: Record<string, Record<number, string>> = {
   symbol: { 0xB7: '•', 0xA7: '♣', 0xA8: '♦', 0xA9: '♥', 0xAA: '♠', 0xAE: '→', 0xAC: '←', 0xAD: '↑', 0xAF: '↓', 0xB0: '°', 0xB1: '±',
     0xB4: '×', 0xB8: '÷', 0xD7: '⋅', 0xE0: '◊', 0xA3: '≤', 0xB3: '≥', 0xB9: '≠', 0xBA: '≡', 0xBB: '≈', 0xA5: '∞', 0xD6: '√',
     0xE5: '∑', 0xF2: '∫', 0xB6: '∂', 0xC6: '∅', 0xCE: '∈', 0xDE: '⇒', 0xDB: '⇔', 0xB2: '″', 0xA2: '′', 0x2D: '−', 0x2A: '∗' },
@@ -77,7 +77,7 @@ export const SYM_MAP: Record<string, Record<number, string>> = {
     0x77: '◆', 0xA1: '○', 0xA4: '◉', 0xA8: '◻', 0xAB: '★', 0xD8: '➢', 0xE0: '➔', 0xE8: '➔', 0xF0: '⇨', 0xFB: '✗', 0xFC: '✓',
     0xFD: '☒', 0xFE: '☑', 0x4A: '☺', 0x4C: '☹', 0x46: '☞', 0x2A: '✉', 0x28: '☎', 0x3F: '✍', 0x41: '✌', 0x43: '👍' }
 };
-export const GREEK = 'ΑΒΧΔΕΦΓΗΙϑΚΛΜΝΟΠΘΡΣΤΥςΩΞΨΖ';
+const GREEK = 'ΑΒΧΔΕΦΓΗΙϑΚΛΜΝΟΠΘΡΣΤΥςΩΞΨΖ';
 export function mapSymbol(font: string | null, code: number) {
   const fn = (font || '').toLowerCase();
   let c = code >= 0xF000 && code <= 0xF0FF ? code - 0xF000 : code;
@@ -92,11 +92,11 @@ export function mapSymbol(font: string | null, code: number) {
 }
 
 // ---- 番号の書式 ----------------------------------------------------------------------------------
-export const AIUEO = 'アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワヲン';
-export const AIUEO_H = 'ｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄﾅﾆﾇﾈﾉﾊﾋﾌﾍﾎﾏﾐﾑﾒﾓﾔﾕﾖﾗﾘﾙﾚﾛﾜｦﾝ';
-export const IROHA = 'イロハニホヘトチリヌルヲワカヨタレソツネナラムウヰノオクヤマケフコエテアサキユメミシヱヒモセス';
-export const IROHA_H = 'ｲﾛﾊﾆﾎﾍﾄﾁﾘﾇﾙｦﾜｶﾖﾀﾚｿﾂﾈﾅﾗﾑｳヰﾉｵｸﾔﾏｹﾌｺｴﾃｱｻｷﾕﾒﾐｼヱﾋﾓｾｽ';
-export function kanjiNum(n: number, legal: boolean): string {
+const AIUEO = 'アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワヲン';
+const AIUEO_H = 'ｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄﾅﾆﾇﾈﾉﾊﾋﾌﾍﾎﾏﾐﾑﾒﾓﾔﾕﾖﾗﾘﾙﾚﾛﾜｦﾝ';
+const IROHA = 'イロハニホヘトチリヌルヲワカヨタレソツネナラムウヰノオクヤマケフコエテアサキユメミシヱヒモセス';
+const IROHA_H = 'ｲﾛﾊﾆﾎﾍﾄﾁﾘﾇﾙｦﾜｶﾖﾀﾚｿﾂﾈﾅﾗﾑｳヰﾉｵｸﾔﾏｹﾌｺｴﾃｱｻｷﾕﾒﾐｼヱﾋﾓｾｽ';
+function kanjiNum(n: number, legal: boolean): string {
   const D = legal ? ['〇', '壱', '弐', '参', '四', '伍', '六', '七', '八', '九'] : ['〇', '一', '二', '三', '四', '五', '六', '七', '八', '九'];
   if (n <= 0) return D[0];
   const units: [number, string][] = [[10000, '万'], [1000, '千'], [100, '百'], [10, legal ? '拾' : '十']];
@@ -115,13 +115,13 @@ export function roman(n: number) {
   for (const [v, c] of t) while (n >= v) { s += c; n -= v; }
   return s;
 }
-export function letters(n: number) {
+function letters(n: number) {
   if (n <= 0) return '';
   n = Math.min(n, 780);   // 【修正 0.185】Word と同じく ZZ…(30 文字) まで。大きな開始番号で巨大な文字列を作っていた
   const ch = String.fromCharCode(65 + (n - 1) % 26);
   return ch.repeat(Math.floor((n - 1) / 26) + 1);
 }
-export function fmtListNum(n: number, fmt: string) {
+function fmtListNum(n: number, fmt: string) {
   switch (fmt) {
     case 'decimalZero': return n < 10 ? '0' + n : String(n);
     case 'upperRoman': return roman(n);
@@ -612,7 +612,7 @@ export function vmlStyle(s: string | null | undefined) {
   }
   return o;
 }
-export const VML_COLORS: Record<string, string> = { black: '#000000', white: '#FFFFFF', red: '#FF0000', green: '#008000', blue: '#0000FF', yellow: '#FFFF00',
+const VML_COLORS: Record<string, string> = { black: '#000000', white: '#FFFFFF', red: '#FF0000', green: '#008000', blue: '#0000FF', yellow: '#FFFF00',
   gray: '#808080', silver: '#C0C0C0', navy: '#000080', maroon: '#800000', lime: '#00FF00', aqua: '#00FFFF', teal: '#008080',
   fuchsia: '#FF00FF', purple: '#800080', olive: '#808000', window: '#FFFFFF', windowText: '#000000' };
 export function vmlColor(v: string | null | undefined) {

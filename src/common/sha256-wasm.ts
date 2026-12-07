@@ -21,7 +21,7 @@ export interface Sha256Stream {
   hex(): string;
 }
 
-export function sha256From(x: Sha256Exports): Sha256Stream {
+function sha256From(x: Sha256Exports): Sha256Stream {
   const STEP = 1 << 20;   // 一度に写す大きさ。受け皿は 1 MB で足りる
   return {
     reset: () => x.reset(),

@@ -17,7 +17,7 @@ interface InflateExports {
   inflate_raw(input: number, inputLen: number, start: number, prefix: number, prefixLen: number, limit: number): number;
 }
 
-export function inflateEngineFrom(x: InflateExports, limit = W2D_EXPANDED_BYTES): InflateEngine {
+function inflateEngineFrom(x: InflateExports, limit = W2D_EXPANDED_BYTES): InflateEngine {
   return (input, start, prefix) => {
     x.reset();
     // 使うのは start から後ろだけ。start より前は写さない

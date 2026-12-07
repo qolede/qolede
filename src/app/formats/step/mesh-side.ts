@@ -11,7 +11,7 @@ import { sniffTextEncoding } from '../../../common/text-encoding';
 import type { MeshExtras, StepFormat } from './step-read';
 
 /** フォルダの中の相対の名前 rel (a/b.bin など) を、fileData と同じフォルダから探す。無ければ null */
-export function meshSibling(fileData: FileRec, rel: string): FileRec | null {
+function meshSibling(fileData: FileRec, rel: string): FileRec | null {
   let name = rel.replace(/\\/g, '/');
   try { name = decodeURIComponent(name); } catch (e) { /* % が壊れていればそのまま */ }
   name = name.replace(/^\.\//, '');

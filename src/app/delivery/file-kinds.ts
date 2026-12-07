@@ -320,7 +320,7 @@ export function groupSpecForFolder(folderName: string | null | undefined) {
 // querySelectorAll を 5 回走らせることになり、写真 1 万枚規模では
 // 読み込み時間に効く。レコードノードごとに 1 回だけ作って使い回す。
 // WeakMap なので XML を捨てたときの解放を妨げない。
-export const recordLeafCache = new WeakMap<ParentNode, Element[]>();
+const recordLeafCache = new WeakMap<ParentNode, Element[]>();
 export function recordLeaves(node: ParentNode | null): Element[] {
   if (!node) return [];
   let v = recordLeafCache.get(node);
@@ -332,8 +332,8 @@ export function recordLeaves(node: ParentNode | null): Element[] {
 }
 // タグ名の大文字化も、同じ葉に対して階層数×タグ候補数だけ繰り返していた。
 // 葉の配列ごとに 1 回だけ作る (recordLeaves は同じ配列を返すのでヒットする)。
-export const upperNameCache = new WeakMap<Element[], string[]>();
-export function leafUpperNames(leaves: Element[]) {
+const upperNameCache = new WeakMap<Element[], string[]>();
+function leafUpperNames(leaves: Element[]) {
   let u = upperNameCache.get(leaves);
   if (u === undefined) {
     u = leaves.map(l => l.nodeName.toUpperCase());
@@ -343,7 +343,7 @@ export function leafUpperNames(leaves: Element[]) {
 }
 
 // レコードから 1 階層分の値を取り出す (完全一致 → 部分一致)
-export function pickLevelValue(leaves: Element[], tags: string[]) {
+function pickLevelValue(leaves: Element[], tags: string[]) {
   const names = leafUpperNames(leaves);
   for (const t of tags) {
     const up = t.toUpperCase();

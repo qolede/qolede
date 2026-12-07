@@ -15,7 +15,7 @@ export function annotRawColor(v: number): CadColor | null {
 }
 
 /** 色だけ替えた図形の性質 */
-export function annotWithColor(p: EntityProperties, c: CadColor | null | undefined) {
+function annotWithColor(p: EntityProperties, c: CadColor | null | undefined) {
   if (!c) return p;
   const np = EntityProperties.of(p.handle, p.layerName, c, p.lineTypeName, p.lineWeightMm);
   if (p.ltScale !== undefined) np.ltScale = p.ltScale;

@@ -74,7 +74,7 @@ export function collectOdtStyles(st: OdtStyles, root: Element | null | undefined
 /** スタイルの継承をたどって、性質を既定 → 親 → 子の順に重ねる */
 export interface OdtProps { para: Record<string, string>; text: Record<string, string>; cell: Record<string, string>; table: Record<string, string>; col: Record<string, string>; row: Record<string, string>; graphic: Record<string, string>; style: Record<string, string>; }
 export function newProps(): OdtProps { return { para: {}, text: {}, cell: {}, table: {}, col: {}, row: {}, graphic: {}, style: {} }; }
-export function propsOf(st: OdtStyles, family: string, name: string | null, withDefault = true): OdtProps {
+function propsOf(st: OdtStyles, family: string, name: string | null, withDefault = true): OdtProps {
   const p = newProps();
   const fam = st.byFamily.get(family);
   const chain: Element[] = [];

@@ -12,8 +12,8 @@ import { CAD_ACIS_BYTES, CAD_ACIS_EDGES, CAD_ACIS_RECORDS, CAD_ACIS_SPLINE_CTRL,
 import { CadArc, CadCircle, CadEntity, CadLine, CadPolyline, EntityProperties, Point2D } from './model';
 
 /** 記録の値: p = 指す番号、n = 数、i = 名前 (forward・I・{ など)、s = 文字 */
-export type AcisTok = { k: 'p'; v: number } | { k: 'n'; v: number } | { k: 'i'; v: string } | { k: 's'; v: string };
-export interface AcisRec { type: string; toks: AcisTok[] }
+type AcisTok = { k: 'p'; v: number } | { k: 'n'; v: number } | { k: 'i'; v: string } | { k: 's'; v: string };
+interface AcisRec { type: string; toks: AcisTok[] }
 export interface AcisDoc { version: number; recs: Map<number, AcisRec>; binary: boolean }
 
 /** SAT の隠した文字を戻す (DXF の 1・3、DWG の版 1 の塊) */
