@@ -1,15 +1,15 @@
 
     <!-- =================================================================================================
-     【追加 0.190】DOS 版 Jw_cad の JWC を読む部品。ezjww 0.7.13 (https://github.com/monozukuri-ai/ezjww、
-     npm の ezjww 0.7.13、MIT。0.762 で 0.7.6 から上げた)。id="qd-ezjww-glue" は wasm-bindgen の接続部 (Node 用の読み込みだけ外した) と
+     【追加 0.190】DOS 版 Jw_cad の JWC を読む部品。ezjww 0.7.14 (https://github.com/monozukuri-ai/ezjww、
+     npm の ezjww 0.7.14、MIT。0.762 で 0.7.6 から 0.7.13 に、0.1411 で 0.7.14 に上げた)。id="qd-ezjww-glue" は wasm-bindgen の接続部 (Node 用の読み込みだけ外した) と
      JwcReader で、CAD 解析用のワーカーに文字として渡す。id="qd-ezjww-pack" は WASM 本体
-     (ezjww_wasm_bg.wasm、1,040,868 バイト、SHA-256 fa74099d9d93787f7bc6ef888fd7b57b30e6371cec7c37338197c1771ccbaa79)
+     (ezjww_wasm_bg.wasm、1,064,296 バイト、SHA-256 85a2b9ae5d10d34fb68c6ec226b0975937341439f3de9dedc7be3dbb825ec11d。【変更 0.1411】0.1410 までは 0.7.6 のときの値のままだった)
      を gzip + base64 にしたもの。どちらもこのページでは実行しない。
      WASM に組み込まれている Rust の部品: ezjww-core・ezjww-wasm (MIT)、itoa・serde_json (0.7.6 から。どちらも MIT と Apache-2.0 の選択式で MIT を選んだ)、serde_core (同。serde と同じ)、wasm-bindgen・js-sys・serde
      (MIT と Apache-2.0 の選択式で MIT を選んだ)、serde-wasm-bindgen (MIT)、
      encoding_rs (MIT と Apache-2.0 の選択式で MIT を選んだ。文字の対応表の部分は WHATWG の BSD-3-Clause)。
 
- ---- ezjww 0.7.13 ----
+ ---- ezjww 0.7.14 ----
 MIT License
 
 Copyright (c) 2026 k-tanaka
@@ -60,4 +60,4 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
     ================================================================================================= -->
     <!-- 【変更 0.288】接続部 (旧 <script type="text/plain" id="qd-ezjww-glue">) は、CAD 解析の Worker
          (qolede/src/cad-engine/worker.js) に組み込んだ。ソースは qolede/src/cad-engine/ezjww-glue.js。 -->
-    <script type="application/octet-stream" id="qd-ezjww-pack" data-lib="ezjww 0.7.13">
+    <script type="application/octet-stream" id="qd-ezjww-pack" data-lib="ezjww 0.7.14">
