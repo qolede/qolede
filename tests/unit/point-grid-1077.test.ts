@@ -1,6 +1,7 @@
 // 【追加 0.1077】点群から格子を作る (formats/points/point-grid) の試験
 import { describe, expect, test } from 'vitest';
-import { cloudToGrid, gridAsc, zoneOfEpsg } from '../../src/app/formats/points/point-grid';
+import { cloudToGrid, gridAsc } from '../../src/app/formats/points/point-grid';
+import { zoneOfEpsg } from '../../src/app/formats/geo/plane-coords';   // 【変更 0.1513】point-grid の zoneOfEpsg は plane-coords のものに 1 つにした
 import type { PointSet } from '../../src/app/formats/points/point-read';
 
 // 東 100〜104・北 200〜203 に 0.5 m 間隔の点 (高さ = 東 − 100)。升 (102, 201) の 4 点は除いて穴にする
@@ -57,9 +58,11 @@ describe('点群から格子', () => {
     expect(t[7]).toBe('0.5 -9999 2.5 3.5');
   });
   test('EPSG から系', () => {
-    expect(zoneOfEpsg(6677)).toBe(9);
-    expect(zoneOfEpsg(6669)).toBe(1);
-    expect(zoneOfEpsg(2451)).toBe(9);
+    expect(zoneOfEpsg(6677)?.zone).toBe(9);
+    expect(zoneOfEpsg(6669)?.zone).toBe(1);
+    expect(zoneOfEpsg(2451)?.zone).toBe(9);
     expect(zoneOfEpsg(4326)).toBeNull();
+    expect(zoneOfEpsg(10170)).toEqual({ zone: 9, tokyo: false });   // 【追加 0.1513】JGD2024 の複合の座標系も
+    expect(zoneOfEpsg(30169)).toEqual({ zone: 9, tokyo: true });    // 旧日本測地系
   });
 });

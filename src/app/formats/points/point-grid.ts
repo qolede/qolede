@@ -13,12 +13,8 @@ import type { PointSet } from './point-read';
 export type GridStat = 'mean' | 'min' | 'max';
 export const GRID_STAT_LABEL: Record<GridStat, string> = { mean: '平均', min: '最低 (地表に近い)', max: '最高 (上面)' };
 
-/** 平面直角座標系の EPSG (JGD2011 6669〜6687、JGD2000 2443〜2461) から系の番号。違えば null */
-export function zoneOfEpsg(epsg: number): number | null {
-  if (epsg >= 6669 && epsg <= 6687) return epsg - 6668;
-  if (epsg >= 2443 && epsg <= 2461) return epsg - 2442;
-  return null;
-}
+// 【変更 0.1513】EPSG から系の番号を出す zoneOfEpsg は geo/plane-coords のものを使う。0.1512 まではここにも別の zoneOfEpsg があり、
+// JGD2011・JGD2000 だけを見て、JGD2024 の複合の座標系 (0.1107 で plane-coords に足した) と旧日本測地系の番号を知らなかった
 
 /**
  * 点群を格子にする。use(i) の点だけ。swap なら点の x を北・y を東として扱う (測量の X=北・Y=東)。
