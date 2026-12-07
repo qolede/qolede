@@ -30,7 +30,7 @@ function packet(streams: Uint8Array[]): Uint8Array {
   return out;
 }
 
-function buildE57(n: number, opts: { rgb16?: boolean } = {}): File {
+function buildE57(n: number, opts: { rgb16?: boolean; image?: Uint8Array } = {}): File {
   const xi = Array.from({ length: n }, (_, i) => i * 500), yi = Array.from({ length: n }, (_, i) => i * 250), zi = Array.from({ length: n }, (_, i) => (i % 10) * 100);
   const cr = Array.from({ length: n }, () => 200), cg = Array.from({ length: n }, () => 100), cb = Array.from({ length: n }, () => 50);
   const inten = new Float32Array(Array.from({ length: n }, (_, i) => i / n));
@@ -43,14 +43,18 @@ function buildE57(n: number, opts: { rgb16?: boolean } = {}): File {
   const headLogical = 48;
   const dataLogical = headLogical + 32;
   const dataLen = p1.length + p2.length;
-  const xmlLogical = dataLogical + dataLen;
+  const blobLogical = dataLogical + dataLen;   // 【追加 0.1426】写真の Blob の区画 (見出し 16 バイト + 中身)
+  const blobLen = opts.image ? 16 + opts.image.length : 0;
+  const xmlLogical = blobLogical + blobLen;
+  const img2d = opts.image ? '<images2D type="Vector" allowHeterogeneousChildren="1"><vectorChild type="Structure"><name type="String">cam1</name>' +
+    '<pinholeRepresentation type="Structure"><jpegImage type="Blob" fileOffset="' + phys(blobLogical) + '" length="' + opts.image.length + '"/><imageWidth type="Integer">4</imageWidth><imageHeight type="Integer">3</imageHeight></pinholeRepresentation></vectorChild></images2D>' : '';
   const prefix = '<?xml version="1.0" encoding="UTF-8"?><e57Root type="Structure" xmlns="http://www.astm.org/COMMIT/E57/2010-e57-v1.0"><formatName type="String">ASTM E57 3D Imaging Data File</formatName>';
   const xml = (secPhys: number) => prefix + '<data3D type="Vector" allowHeterogeneousChildren="1"><vectorChild type="Structure"><name type="String">scan1</name>' +
     '<pose type="Structure"><rotation type="Structure"><w type="Float">1</w><x type="Float">0</x><y type="Float">0</y><z type="Float">0</z></rotation><translation type="Structure"><x type="Float">10</x><y type="Float">20</y><z type="Float">30</z></translation></pose>' +
     '<points type="CompressedVector" fileOffset="' + secPhys + '" recordCount="' + n + '"><prototype type="Structure">' +
     '<cartesianX type="ScaledInteger" minimum="0" maximum="1000000" scale="0.001" offset="100"/><cartesianY type="ScaledInteger" minimum="0" maximum="1000000" scale="0.001" offset="200"/><cartesianZ type="ScaledInteger" minimum="0" maximum="1000000" scale="0.001" offset="5"/>' +
     '<colorRed type="Integer" minimum="0" maximum="' + cm + '"/><colorGreen type="Integer" minimum="0" maximum="' + cm + '"/><colorBlue type="Integer" minimum="0" maximum="' + cm + '"/><intensity type="Float" precision="single"/>' +
-    '</prototype><codecs type="Vector" allowHeterogeneousChildren="1"/></points></vectorChild></data3D></e57Root>';
+    '</prototype><codecs type="Vector" allowHeterogeneousChildren="1"/></points></vectorChild></data3D>' + img2d + '</e57Root>';
   const xmlBytes = new TextEncoder().encode(xml(phys(headLogical)));
   const total = xmlLogical + xmlBytes.length;
   const logical = new Uint8Array(total);
@@ -66,6 +70,7 @@ function buildE57(n: number, opts: { rgb16?: boolean } = {}): File {
   dv.setBigUint64(headLogical + 16, BigInt(phys(dataLogical)), true);
   dv.setBigUint64(headLogical + 24, BigInt(0), true);
   logical.set(p1, dataLogical); logical.set(p2, dataLogical + p1.length);
+  if (opts.image) { logical[blobLogical] = 0; dv.setBigUint64(blobLogical + 8, BigInt(blobLen), true); logical.set(opts.image, blobLogical + 16); }
   logical.set(xmlBytes, xmlLogical);
   // 頁に分け、各頁の最後に 4 バイトの CRC (0) を付ける
   const out = new Uint8Array(physLen);
@@ -102,5 +107,25 @@ describe('E57', () => {
   });
   test('E57 でないものは、わかりやすく断る', async () => {
     await expect(PointRead.read(new File([new Uint8Array(100)], 'a.e57'))).rejects.toThrow('ASTM-E57');
+  });
+});
+
+describe('E57 の写真 (0.1426)', () => {
+  test('images2D の JPEG を一覧にし、頁の境目をまたいで中身を取り出す', async () => {
+    const img = new Uint8Array(2500); img[0] = 0xff; img[1] = 0xd8; for (let i = 2; i < img.length; i++) img[i] = i % 251; img[img.length - 1] = 0xd9;
+    const f = buildE57(20, { image: img });
+    const ps = await PointRead.read(f);
+    expect(ps!.n).toBe(20);
+    expect(ps!.images).toHaveLength(1);
+    const im = ps!.images![0];
+    expect(im).toMatchObject({ name: 'cam1', type: 'jpeg', rep: 'ピンホール', w: 4, h: 3, len: 2500 });
+    expect(ps!.notes.join()).toContain('写真 1 枚');
+    const b = await PointRead.e57Image(f, im);
+    expect(b.type).toBe('image/jpeg');
+    expect(Array.from(new Uint8Array(await b.arrayBuffer()))).toEqual(Array.from(img));
+  });
+  test('写真が無ければ images は付けない', async () => {
+    const ps = await PointRead.read(buildE57(5));
+    expect(ps!.images).toBeUndefined();
   });
 });

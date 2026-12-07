@@ -953,6 +953,10 @@
       .pv-cls { flex-wrap: nowrap; }
       /* 【追加 0.1074】設計面と比べる欄 */
       .pv-cmp select { max-width: 100%; }
+      /* 【追加 0.1426】E57 の写真の欄 */
+      .pv-photos select { max-width: calc(100% - 60px); }
+      .pv-photo-img { display: block; max-width: 100%; max-height: 50vh; margin-top: 4px; object-fit: contain; background: #000; }
+      .pv-photo-img:not([src]) { display: none; }
       .pv-cmp .pv-sec-title.pv-row { justify-content: space-between; margin: 0 0 3px; }
       .pv-cmp-status { font-size: 12px; opacity: 0.85; word-break: break-all; }
       .pv-cmp-stats { font-variant-numeric: tabular-nums; }

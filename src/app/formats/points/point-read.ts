@@ -14,7 +14,7 @@ import { chunkedRead, readerContext, streamBytes, streamText } from '../../../co
 import type { ReaderContext } from '../../../common/reader-context';
 import { bundled, bundledDataUrl, importBundled } from '../../../common/bundled-code';   // 【追加 0.566】
 import { FormatError, UserError } from '../../../common/errors';   // 【追加 0.563】
-import { COPC_HIERARCHY_PAGES, COPC_NODES, E57_XML_BYTES, LAS_BLOCK_BYTES, LAS_COLOR_PROBE_POINTS, LAS_EVLR_CS_BYTES, LAS_EVLR_SCAN, LAS_HEAD_BYTES, LAZ_FILE_BYTES, PCD_COMPRESSED_BYTES, PCD_LZF_RATIO, PCD_UNPACKED_BYTES, POINT_CLOUD_POINTS } from '../../../common/limits';   // 【変更 0.522】上限は台帳から
+import { COPC_HIERARCHY_PAGES, COPC_NODES, E57_IMAGE_BYTES, E57_XML_BYTES, LAS_BLOCK_BYTES, LAS_COLOR_PROBE_POINTS, LAS_EVLR_CS_BYTES, LAS_EVLR_SCAN, LAS_HEAD_BYTES, LAZ_FILE_BYTES, PCD_COMPRESSED_BYTES, PCD_LZF_RATIO, PCD_UNPACKED_BYTES, POINT_CLOUD_POINTS } from '../../../common/limits';   // 【変更 0.522】上限は台帳から
 import { lazGlueModule } from '../../../common/lib-patches.mjs';   // 【追加 0.529】
 import lazGlue from '../../../vendor/lazperf/laz-perf.glue.js.txt?raw';
 import lazWasmB64 from '../../../vendor/lazperf/laz-perf.wasm.b64.txt?raw';
@@ -32,6 +32,7 @@ export interface PointSet {
   max: [number, number, number];
   format: string;                   // 'LAS 1.2 (点形式 3)' など
   notes: string[];                  // 帯に出す知らせ
+  images?: E57Image[];              // 【追加 0.1426】E57 の中の写真 (images2D)。中身は PointRead.e57Image で読む
   cs?: string;                      // 座標系の手がかり (LAS の GeoTIFF の EPSG 番号 'EPSG:6674' や WKT の文字)。地図に重ねるときの系の推定に使う
 }
 export interface ReadOpts {
@@ -1132,6 +1133,36 @@ async function e57Read(file: File, a: number, len: number): Promise<Uint8Array> 
   }
   return out.subarray(0, w);
 }
+/** 【追加 0.1426】E57 の写真 (images2D の 1 枚)。at は CRC を除いた並びでの中身の先頭、len はバイト数 */
+export interface E57Image { name: string; type: 'jpeg' | 'png'; rep: string; w: number; h: number; at: number; len: number }
+const E57_REP_NAMES: Record<string, string> = { pinholeRepresentation: 'ピンホール', sphericalRepresentation: '全天球', cylindricalRepresentation: '円筒', visualReferenceRepresentation: '参考の写真' };
+/** 【追加 0.1426】XML の images2D から写真 (JPEG・PNG の Blob) の一覧を作る。並び・名前は libE57Format (BSL-1.0) と ASTM E2807 の決まりのとおり。
+ *  Blob の fileOffset は物理の位置で、そこに 16 バイトの見出し (種類・予備・長さ) があり、その後ろが中身。マスク (maskImage) は出さない */
+export function e57Images(xml: string): E57Image[] {
+  const doc = new DOMParser().parseFromString(xml, 'application/xml');
+  if (doc.getElementsByTagName('parsererror').length) return [];
+  const kid = (e: Element, n: string) => Array.from(e.children).find(c => c.localName === n) || null;
+  const im = kid(doc.documentElement, 'images2D');
+  if (!im) return [];
+  const out: E57Image[] = [];
+  Array.from(im.children).forEach((c, i) => {
+    const nm = (kid(c, 'name')?.textContent || '').trim() || '写真 ' + (i + 1);
+    for (const rep of Object.keys(E57_REP_NAMES)) {
+      const r = kid(c, rep);
+      if (!r) continue;
+      for (const [tag, type] of [['jpegImage', 'jpeg'], ['pngImage', 'png']] as const) {
+        const b = kid(r, tag);
+        if (!b) continue;
+        const off = attrNum(b, 'fileOffset', -1), len = attrNum(b, 'length', -1);
+        if (!Number.isSafeInteger(off) || !Number.isSafeInteger(len) || off < 0 || len <= 0) continue;
+        const num = (n: string) => { const x = kid(r, n); return x ? Number(x.textContent) || 0 : 0; };
+        out.push({ name: nm, type, rep: E57_REP_NAMES[rep], w: num('imageWidth'), h: num('imageHeight'), at: e57Logical(off) + 16, len });
+      }
+      break;
+    }
+  });
+  return out;
+}
 interface E57Field { name: string; kind: 'f32' | 'f64' | 'int'; bits: number; min: number; max: number; scale: number; offset: number; scaled: boolean }
 interface E57Scan { fileOffset: number; count: number; fields: E57Field[]; t: [number, number, number]; q: [number, number, number, number] | null; cl: Record<string, [number, number]> | null }
 const attrNum = (e: Element, k: string, d: number) => { const v = e.getAttribute(k); return v === null || v === '' ? d : Number(v); };
@@ -1228,6 +1259,7 @@ async function readE57(file: File, o: PointCtx): Promise<PointSet | null> {
   if (xmlLen > E57_XML_BYTES) throw new UserError('E57 の XML が大きすぎます');
   const xml = new TextDecoder('utf-8').decode(await e57Read(file, e57Logical(xmlOff), xmlLen));
   const scans = e57Scans(xml);
+  const images = e57Images(xml);   // 【追加 0.1426】
   let total = 0;
   // 【追加 0.875】点の数 (recordCount) は 0 以上の整数だけ。0.874 までは検めず、1e400 (無限大) などもそのまま回す数にした (0.848 のレビュー B6)
   for (const s of scans) if (!Number.isSafeInteger(s.count) || s.count < 0) throw new FormatError('E57 の点の数 (recordCount) が正しくありません');
@@ -1346,7 +1378,10 @@ async function readE57(file: File, o: PointCtx): Promise<PointSet | null> {
     if (emitted < sc.count) throw new FormatError('E57 の点の列が途中で終わっています (' + emitted.toLocaleString() + ' / ' + sc.count.toLocaleString() + ' 点)');
   }
   if (invalid) notes.push('無効の印の付いた座標 ' + invalid.toLocaleString() + ' 点は描いていません');   // 【追加 0.689】X28
-  return sp.finish(total, 'E57 (走査 ' + scans.length + ')', notes);
+  if (images.length) notes.push('写真 ' + images.length + ' 枚が入っています (「写真」で見られます)');   // 【追加 0.1426】
+  const ps = sp.finish(total, 'E57 (走査 ' + scans.length + ')', notes);
+  if (ps && images.length) ps.images = images;
+  return ps;
 }
 
 export const PointRead = {
@@ -1367,6 +1402,13 @@ export const PointRead = {
     return readText(file, file.name, o);
   },
   lzf: lzfDecompress,
+  /** 【追加 0.1426】E57 の写真の中身 (JPEG・PNG)。大きすぎれば断る */
+  async e57Image(file: Blob, img: E57Image): Promise<Blob> {
+    if (img.len > E57_IMAGE_BYTES) throw new UserError('写真が大きすぎます (' + Math.round(img.len / 1048576) + ' MB)');
+    const u8 = await e57Read(file as File, img.at, img.len);
+    if (u8.length < img.len) throw new FormatError('E57 の写真が途中で切れています');
+    return new Blob([u8 as BlobPart], { type: 'image/' + img.type });
+  },
   // 文字の先頭が、点の並び (数が 3 つ以上の行が続く) に見えるか。csv・txt に「点群」を出すかの判定
   looksLikePoints(head: string): boolean {
     const lines = head.split(/\r?\n/).filter(l => l.trim() !== '').slice(0, 40);

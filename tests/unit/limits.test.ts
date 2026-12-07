@@ -47,6 +47,7 @@ describe('台帳の値', () => {
     expect(L.COPC_HIERARCHY_PAGES).toBe(100000);
     expect(L.LAS_COLOR_PROBE_POINTS).toBe(20000);
     expect(L.E57_XML_BYTES).toBe(64 * MB);
+    expect(L.E57_IMAGE_BYTES).toBe(256 * MB);   // 【追加 0.1426】
     expect(L.POINT_MAP_POINTS).toBe(300000);
     expect(L.POINT_MAP_GRID_CELL).toBe(1000);   // 【追加 0.814】
     expect(L.POINT_MAP_GRID_MAX).toBe(257);

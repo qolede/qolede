@@ -197,6 +197,9 @@ export const PointView = {
   // 【追加 0.1077】点群から格子
   gridBox: null as HTMLElement | null,
   gridBtn: null as HTMLButtonElement | null,
+  photoBox: null as HTMLElement | null,          // 【追加 0.1426】E57 の写真の欄
+  photoBtn: null as HTMLButtonElement | null,
+  photoUrl: '',
   cmpBtn: null as HTMLButtonElement | null,
   diff: null as Float32Array | null,
   diffBuf: null as WebGLBuffer | null,
@@ -415,6 +418,11 @@ export const PointView = {
     const gridBtn = btn('格子', '点群から升ごとの高さの格子 (グリッドデータ) を作り、段彩・等高線・3D の面で見る。ESRI ASCII グリッドに書き出す', () => P.toggleGrid());
     gridBtn.setAttribute('aria-pressed', 'false');
     P.gridBtn = gridBtn;
+    // 【追加 0.1426】E57 の中の写真 (images2D) を見る・保存する
+    const photoBtn = btn('写真 ' + (ps.images?.length || 0), 'E57 に入っている写真 (走査のときに撮った JPEG・PNG) を見る・保存する', () => P.togglePhotos());
+    photoBtn.setAttribute('aria-pressed', 'false');
+    photoBtn.hidden = !ps.images?.length;
+    P.photoBtn = photoBtn;
     const clipSel = mk('select', undefined, '断面 (薄い板だけを見る): 切る向き');
     for (const [v, t] of [['-1', '断面なし'], ['0', '断面 X'], ['1', '断面 Y'], ['2', '断面 高さ']]) { const o = mk('option', t); o.value = v; clipSel.appendChild(o); }
     const clipAt = mk('input'); clipAt.type = 'range'; clipAt.min = '0'; clipAt.max = '1000'; clipAt.value = '500'; clipAt.title = '断面の位置'; clipAt.hidden = true;
@@ -441,7 +449,7 @@ export const PointView = {
     const styleBtn = btn('色・分類', '色の範囲 (高さ・強度)・範囲の外を隠す・分類ごとの表示・丸い点', () => P.togglePanel());
     styleBtn.setAttribute('aria-pressed', 'false');
     P.styleBtn = styleBtn;
-    tools.append(sel, sz, btn('全体', '全体を見る (0)', () => P.fit()), btn('真上', '真上から見る (1)', () => P.top()), btn('側面', '横から見る (2)', () => P.side()), bg, edlBtn, styleBtn, sw, meas, kindSel, profBtn, cmpBtn, cropBtn, gridBtn, clipSel, clipAt, clipTh);
+    tools.append(sel, sz, btn('全体', '全体を見る (0)', () => P.fit()), btn('真上', '真上から見る (1)', () => P.top()), btn('側面', '横から見る (2)', () => P.side()), bg, edlBtn, styleBtn, sw, meas, kindSel, profBtn, cmpBtn, cropBtn, gridBtn, photoBtn, clipSel, clipAt, clipTh);
     P.measBtn = meas;
     // 地図: 平面直角座標の第 I〜XIX 系を選ぶ (LAS に EPSG 番号があれば自動で選ぶ)
     const mapBtn = btn('地図', '国土地理院の地図に重ねる (平面直角座標。インターネットに繋がっているときだけ背景が出る)', () => P.setMap(!P.mapOn));
@@ -1437,6 +1445,69 @@ export const PointView = {
     P.layoutSide();
     if (!on) P.focus();
   },
+  // ---- 【追加 0.1426】E57 の写真 ----
+  togglePhotos(open?: boolean) {
+    const P = PointView, ps = P.ps, side = P.sideEl;
+    if (!ps || !side || !ps.images?.length) return;
+    if (!P.photoBox) P.buildPhotos(side, ps);
+    const box = P.photoBox as HTMLElement;
+    const on = open === undefined ? box.hidden : open;
+    box.hidden = !on;
+    if (P.photoBtn) P.photoBtn.setAttribute('aria-pressed', String(on));
+    P.layoutSide();
+    if (!on) P.focus();
+  },
+  buildPhotos(wrap: HTMLElement, ps: PointSet) {
+    const P = PointView;
+    const mk = <K extends keyof HTMLElementTagNameMap>(tag: K, text?: string, cls?: string) => {
+      const e = document.createElement(tag);
+      if (text !== undefined) e.textContent = text;
+      if (cls) e.className = cls;
+      return e;
+    };
+    const box = mk('div', undefined, 'pv-panel pv-photos');
+    box.hidden = true;
+    box.setAttribute('role', 'region');
+    box.setAttribute('aria-label', 'E57 の写真');
+    const head = mk('div', undefined, 'pv-panel-head');
+    const close = mk('button', '閉じる', 'pv-panel-close'); close.type = 'button';
+    close.addEventListener('click', () => P.togglePhotos(false));
+    head.append(mk('span', 'E57 の写真 (' + ps.images!.length + ' 枚)'), close);
+    box.appendChild(head);
+    box.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); P.togglePhotos(false); } else if (e.key.startsWith('Arrow')) e.stopPropagation(); });
+    const sel = mk('select'); sel.title = '写真を選ぶ'; sel.setAttribute('aria-label', '写真を選ぶ');
+    ps.images!.forEach((im, i) => { const o = mk('option', (i + 1) + '. ' + im.name + ' (' + im.rep + (im.w && im.h ? '、' + im.w + ' × ' + im.h : '') + '、' + im.type.toUpperCase() + ')'); o.value = String(i); sel.appendChild(o); });
+    const save = mk('button', '保存'); save.type = 'button'; save.title = '写真をファイルに保存する';
+    const img = mk('img', undefined, 'pv-photo-img'); img.alt = '';
+    const stat = mk('div', '', 'pv-cmp-status'); stat.setAttribute('role', 'status');
+    let cur: Blob | null = null, seq = 0;
+    const show = async () => {
+      const file = P.file, im = ps.images![Number(sel.value)];
+      if (!file || !im) return;
+      const my = ++seq;
+      stat.textContent = '読んでいます…'; cur = null;
+      try {
+        const b = await PointRead.e57Image(file, im);
+        if (my !== seq || P.photoBox !== box) return;
+        if (P.photoUrl) URL.revokeObjectURL(P.photoUrl);
+        P.photoUrl = URL.createObjectURL(b); cur = b;
+        img.src = P.photoUrl; img.alt = im.name;
+        stat.textContent = '';
+      } catch (e) {
+        if (my === seq) { img.removeAttribute('src'); stat.textContent = '写真を読めませんでした: ' + (e instanceof Error ? e.message : String(e)); }
+      }
+    };
+    sel.addEventListener('change', () => void show());
+    save.addEventListener('click', () => {
+      const im = ps.images![Number(sel.value)];
+      if (cur && im) P.download(cur, (P.file ? P.file.name.replace(/\.[^.]+$/, '') : 'E57') + '_' + im.name.replace(/[\\/:*?"<>|]/g, '_') + (im.type === 'png' ? '.png' : '.jpg'));
+    });
+    const r1 = mk('div', undefined, 'pv-row'); r1.append(sel, save);
+    box.append(r1, img, stat);
+    wrap.appendChild(box);
+    P.photoBox = box;
+    void show();
+  },
   /** 格子の座標系 (地図に重ねる系)。選んだ系、無ければ LAS の EPSG 番号から */
   gridCrs(): GridCrs {
     const P = PointView, ps = P.ps as PointSet;
@@ -1717,6 +1788,8 @@ export const PointView = {
     P.cropping = false; P.cropPoly = []; P.cropClosed = false; P.cropMouse = null; P.keep = null; P.keepBuf = null;   // 【追加 0.1076】
     P.cropBox = null; P.cropStat = null; P.cropInfo = null; P.cropBtn = null; P.cropApply = [];
     P.gridBox = null; P.gridBtn = null;   // 【追加 0.1077】
+    if (P.photoUrl) URL.revokeObjectURL(P.photoUrl);   // 【追加 0.1426】
+    P.photoBox = null; P.photoBtn = null; P.photoUrl = '';
     P.file = null; P.cmpBtn = null; P.diff = null; P.diffBuf = null; P.meshProg = null; P.meshVao = null; P.meshBufs = []; P.meshN = 0; P.cmpShow = 0;
     P.measuring = false; P.picks = []; P.pickIdx = []; P.results = []; P.kindSel = null; P.resBox = null; P.resList = null; P.clipAxis = -1;
     // 【追加 0.1071】範囲と分類の入り切りは点群ごと (陰影・丸い点は残す)
