@@ -4,17 +4,9 @@ import { CAD_FILE_BYTES } from '../../../common/limits';   // 【変更 0.516】
 import { Bounds2D, CadArc, CadBlock, CadCircle, CadColor, CadDimension, CadDocument, CadEllipse, CadEntity, CadHatch, CadHeader, CadInsert, CadLayer, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadViewport, CadWipeout, CadXline, EntityProperties, PaperLayout, Point2D, shxMaxBytes } from '../../../cad-engine/index';
 // =================================================================================================
 // 【削除 0.299】let globalCadWorkerUrl (Worker の URL)。0.288・0.289 から作らなくなった。
-// 【追加 0.190】ezjww の WASM (gzip + base64 の文字列)。初めて JWC を開くときに読んで覚えておく
-export let globalEzjwwPack: string | null = null;
-// 【追加 0.604】pack の文字から空白 (改行・字下げ) を外す。ezjww と inflate で同じものを使う
+// 【削除 0.1481】ezjww の WASM (gzip + base64) を読む getEzjwwPack。JWC は TypeScript の読み取り (cad-engine/jwc) になった
+// 【追加 0.604】pack の文字から空白 (改行・字下げ) を外す
 export function packText(t: string | null | undefined) { return (t || '').replace(/\s+/g, ''); }
-export function getEzjwwPack() {
-  if (globalEzjwwPack === null) {
-    const el = document.getElementById('qd-ezjww-pack');
-    globalEzjwwPack = el ? packText(el.textContent) : '';
-  }
-  return globalEzjwwPack;
-}
 // 【追加 0.594】inflate の WASM (gzip + base64)。DWF・DGN を開くときに読む
 let inflatePack: string | null = null;
 export function getInflatePack() {
@@ -170,8 +162,6 @@ export async function parseCadInWorker(file: File, timeoutMs = 30000, slot: stri
         buffer: buffer,
         fileName: file.name,
         ext: ext,
-        // 【追加 0.190】JWC のときだけ ezjww の WASM (gzip + base64) を渡す
-        ezjwwPack: ext === 'jwc' ? getEzjwwPack() : undefined,
         inflatePack: ext === 'dwf' || ext === 'dwfx' || ext === 'w2d' || ext === 'dgn' ? getInflatePack() : undefined,   // 【追加 0.594】
         shx   // 【追加 0.972】
       }, shx ? [buffer, shx] : [buffer]);

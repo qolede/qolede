@@ -36,6 +36,7 @@
     "@sunbox/occt-import-js": "0.0.29",
     "@types/leaflet": "1.9.23",
     "draco3dgltf": "1.5.9",
+    "ezjww": "0.7.14",
     "happy-dom": "^21.0.4",
     "pixelmatch": "^8.0.0",
     "playwright-core": "^1.65.2",

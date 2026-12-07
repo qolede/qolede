@@ -12,7 +12,7 @@
 
 export const OOXML = { name: '@silurus/ooxml', legacy: '@silurus/ooxml-legacy-office', odf: '@silurus/ooxml-opendocument', version: '0.91.2' };   // 【変更 0.1115】odf を足した (版は 3 つとも同じでなければ読めない)
 export const LAZPERF = { name: 'laz-perf', version: '0.0.7' };
-export const EZJWW = { name: 'ezjww', version: '0.7.14' };
+// 【削除 0.1481】EZJWW (ezjww 0.7.14 の WASM と接続部)。JWC は TypeScript の読み取り (src/cad-engine/jwc.ts) になった
 export const WEBIFC = { name: 'web-ifc', version: '0.0.81' };   // 【追加 0.590】
 export const JXL_OXIDE = { name: 'jxl-oxide', version: '0.12.6' };   // 【変更 0.1018】JPEG XL の復号 (rust/jxl で WASM にする。版は rust/Cargo.lock)。0.1017 までは @jsquash/jxl 1.3.0
 export const JXRLIB_WASM = { name: '@kreijstal/jxrlib-wasm', version: '1.1.0-build.1' };   // 【追加 0.736】JPEG XR の復号 (jxrlib 1.1)。接続部は書き換えない
@@ -65,7 +65,6 @@ export const RUNTIME_PATCHES = [
   // 【追加 0.1112】geokernel の即時関数は globalThis.geokernel に置く。グローバルを汚さないよう、置き場を渡す引数だけを差し替えて export する
   GEOKERNEL_EXPORT,
   { id: 'occt-eval', lib: OCCT, find: '(末尾に付け足す)', replace: ';occtimportjs;', expected: 1, onMismatch: 'occtimportjs が無ければ実行の例外。STEP の表示の Worker が失敗を知らせる' },   // 【追加 0.756】
-  { id: 'ezjww-eval', lib: EZJWW, find: '(末尾に付け足す)', replace: ';JwcReader;', expected: 1, onMismatch: 'JwcReader が無ければ実行の例外。試験で確かめる' },
 ];
 
 /**
@@ -124,10 +123,6 @@ export function webIfcGeokernelModule(src) {
 }
 /** 【変更 0.1016】runBundledScript が受け取る名前。スクリプトの最後で、取り出したい値をここに置く */
 export const BUNDLED_RESULT = 'QdBundledResult';
-/** ezjww の接続部を、読み込むと JwcReader を self.QdBundledResult に置く本文にする (0.1015 までは eval で最後の式の値を取っていた)
- * @param {string} glue
- * @returns {string} */
-export function ezjwwScriptSource(glue) { return glue + '\n;self.' + BUNDLED_RESULT + ' = JwcReader;'; }
 /** 【追加 0.1016】occt-import-js 0.0.23 の接続部 (Emscripten の embind) は、JS と C++ の間で呼び合う関数を
  * 文字で組み立てて new Function で作る所が 2 つある。CSP から 'unsafe-eval' を外したので、同じ動きを
  * 文字を使わない関数 (Emscripten の DYNAMIC_EXECUTION=0 のときと同じ考え方) に置き換える。

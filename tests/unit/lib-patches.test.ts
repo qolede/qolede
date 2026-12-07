@@ -5,7 +5,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { spawnSync } from 'node:child_process';
 import { describe, expect, test } from 'vitest';
-import { BUILD_GROUPS, BUILD_PATCHES, EZJWW, LAZPERF, LINK_GUARD, MATH_ENGINE_URL, OOXML, RUNTIME_PATCHES, WEBIFC, applyLinkGuard, applyMathEngineUrl, ezjwwScriptSource, lazGlueModule, resolveOoxmlRefs } from '../../src/common/lib-patches.mjs';
+import { BUILD_GROUPS, BUILD_PATCHES, LAZPERF, LINK_GUARD, MATH_ENGINE_URL, OOXML, RUNTIME_PATCHES, WEBIFC, applyLinkGuard, applyMathEngineUrl, lazGlueModule, resolveOoxmlRefs } from '../../src/common/lib-patches.mjs';
 
 function packParts(): Record<string, string> {
   const u = zlib.gunzipSync(Buffer.from(fs.readFileSync('src/vendor/packs/qd-ooxml-pack.b64', 'utf8'), 'base64'));
@@ -116,13 +116,10 @@ describe('実行時の書き換え', () => {
     for (const s of all) if (/@@QD:/.test(resolveOoxmlRefs(s, () => 'blob:x'))) left++;
     expect(left).toBe(0);
   });
-  test('laz-perf と ezjww の付け足しが指す名前は、接続部にある', () => {
+  test('laz-perf の付け足しが指す名前は、接続部にある', () => {   // 【変更 0.1481】ezjww の接続部は無くなった
     const laz = fs.readFileSync('src/vendor/lazperf/laz-perf.glue.js.txt', 'utf8');
     expect(laz).toMatch(/\bcreateLazPerf\b/);
     expect(lazGlueModule(laz).endsWith('\n;export default createLazPerf;')).toBe(true);
-    const jw = fs.readFileSync('src/cad-engine/ezjww-glue.js', 'utf8');
-    expect(jw).toMatch(/^const JwcReader = \{/m);
-    expect(ezjwwScriptSource(jw).endsWith('\n;self.QdBundledResult = JwcReader;')).toBe(true);
   });
   test('台帳に書いた版は、同梱の注記の版と同じ', () => {
     const lic = fs.readFileSync('src/html/26-ooxml-license.html', 'utf8');
@@ -130,7 +127,7 @@ describe('実行時の書き換え', () => {
     expect(lic).toContain(OOXML.legacy + ' ' + OOXML.version);
     expect(fs.readFileSync('src/html/23-lazperf-note.html', 'utf8')).toContain(LAZPERF.name + ' ' + LAZPERF.version);
     expect(fs.readFileSync('src/html/23-webifc-note.html', 'utf8')).toContain(WEBIFC.name + ' ' + WEBIFC.version);
-    expect(fs.readFileSync('src/html/18-ezjww-note.html', 'utf8')).toContain('data-lib="' + EZJWW.name + ' ' + EZJWW.version + '"');
+    expect(fs.readFileSync('src/html/18-ezjww-note.html', 'utf8')).not.toContain('<script');   // 【変更 0.1481】ezjww は移したコードの使用許諾だけ
   });
   test('台帳の宣言は、対象・期待する数・失敗時の扱いを持つ', () => {
     for (const p of [...RUNTIME_PATCHES, ...BUILD_PATCHES]) {
@@ -187,11 +184,10 @@ describe('台帳の外で書き換えない', () => {
       "step-read.ts from '../../../vendor/occt/occt-import-js.wasm.gz.b64.txt?raw'",
       "ts-remux.ts from '../../../vendor/ac3/ac3.mjs.gz.b64.txt?raw'",   // 【追加 0.1125】@mediabunny/ac3 (mediabunny の import だけ本体に向ける)
       "worker.ts from '../vendor/occt/occt-import-js.glue.gz.b64.txt?raw'",
-      "worker.ts from './ezjww-glue.js?raw'",
     ]);
   });
   test('読んだ本文に手を加えるときは台帳の関数を通す', () => {
-    const edit = /\b(lazGlue|ezjwwGlue)\s*\+|\b(lazGlue|ezjwwGlue)\.(replace|split|replaceAll)\(|\bf\.s\.(replace|replaceAll|split)\(/;
+    const edit = /\b(lazGlue)\s*\+|\b(lazGlue)\.(replace|split|replaceAll)\(|\bf\.s\.(replace|replaceAll|split)\(/;
     expect(sources.filter(f => edit.test(code(f)))).toEqual([]);
   });
 });

@@ -68,9 +68,10 @@ describe('M2: 文字からコードを作る所', () => {
   test('src (同梱の部品を除く) には無く、接続部は同梱の定数を importScripts で読む', () => {   // 【変更 0.566】0.565 までは CAD の Worker の中。【変更 0.1016】eval をやめた
     const hits = appSources.filter(f => /new Function\(|\beval\)?\(/.test(fs.readFileSync(f, 'utf8')));
     expect(hits.map(f => f.replace(/\\/g, '/'))).toEqual([]);
-    const src = fs.readFileSync('src/cad-engine/worker.ts', 'utf8');
-    expect(src).toContain("import ezjwwGlue from './ezjww-glue.js?raw';");
-    expect(src).toContain('runBundledScript(bundled(ezjwwScriptSource(ezjwwGlue)))');
+    // 【変更 0.1481】CAD の Worker は ezjww の接続部を読まなくなった (JWC は TypeScript の読み取り)。STEP の Worker が同じ形で読む
+    const src = fs.readFileSync('src/occt/worker.ts', 'utf8');
+    expect(src).toContain('runBundledScript(bundled(occtScriptSource(');
+    expect(fs.readFileSync('src/cad-engine/worker.ts', 'utf8')).not.toMatch(/runBundledScript\(|\?raw'/);
   });
   test('laz-perf の接続部も、埋め込みの ooxml の部品も Function・eval を使わない', () => {
     expect(fs.readFileSync('src/vendor/lazperf/laz-perf.glue.js.txt', 'utf8')).not.toMatch(/new Function\(|\beval\(/);

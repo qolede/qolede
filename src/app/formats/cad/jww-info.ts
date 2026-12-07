@@ -12,7 +12,7 @@ const row = (tag: string, val: string) => '<div class="attr-row"><span class="at
 export const JwwInfo = {
   rows(doc: CadDocument): string {
     const h = doc.header();
-    if (!h || h.variable('$JWWVERSION') === undefined) return '';
+    if (!h || (h.variable('$JWWVERSION') === undefined && h.variable('$JWCPROFILE') === undefined)) return '';   // 【変更 0.1481】DOS 版の JWC (cad-engine/jwc) も
     let out = '';
     const j = doc._jww;
     if (j?.paper) out += row('用紙', j.paper);

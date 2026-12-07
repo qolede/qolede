@@ -6,6 +6,7 @@
     "src/cad-engine/sxf-hatch.ts",
     "src/cad-engine/index.ts",
     "src/cad-engine/worker.ts",
+    "src/cad-engine/jwc.ts",
     "src/common/sanitize.ts",
     "src/common/vendor.ts",
     "src/entry/app-main.ts",

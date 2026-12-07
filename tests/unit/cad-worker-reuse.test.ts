@@ -14,7 +14,7 @@ beforeAll(async () => {
   const g = globalThis as any;
   g.self = globalThis;
   g.postMessage = (m: Reply) => { replies.push(m); };
-  // 【追加 0.1016】Worker は ezjww の接続部を blob: から importScripts で読む (runBundledScript)。Node には無いので、
+  // 【追加 0.1016】Worker は同梱の接続部を blob: から importScripts で読む (runBundledScript。【変更 0.1481】CAD の Worker は使わなくなった)。Node には無いので、
   // 作った blob: の本文を覚えておき、importScripts で vm に渡す
   const texts = new Map<string, string>();
   const OrigBlob = g.Blob;
