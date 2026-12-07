@@ -137,10 +137,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "inflate"
-version = "0.0.0"
-
-[[package]]
 name = "jxl"
 version = "0.0.0"
 dependencies = [

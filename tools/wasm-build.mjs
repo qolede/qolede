@@ -1,12 +1,12 @@
 // 【追加 0.594】rust/ の部品を WebAssembly に組み立て、gzip + base64 にして src/vendor/packs に置く。
 //   npm run wasm          (Rust と wasm32-unknown-unknown が要る。リンカーは要らない)
 //   【変更 0.1018】jxl は外の crate (jxl-oxide・moxcms とその依存) を使う。版は rust/Cargo.lock で固定 (--locked)。
-//   初めて組み立てるときだけ crates.io から取ってくる (取ったものは ~/.cargo に残る)。inflate・sha256 は今までどおり crate を使わない
+//   初めて組み立てるときだけ crates.io から取ってくる (取ったものは ~/.cargo に残る)。sha256 は今までどおり crate を使わない
 //   npm run wasm -- --check   (作り直して、コミットされた pack と同じバイトか確かめる。書き換えない)
 //   npm run wasm -- --only jxl   (【追加 0.1018】名前を挙げた部品だけ書く・確かめる。Rust の版が違うと、ほかの部品のバイトも変わるため)
 // できた pack はコミットするので、Rust が無くても npm run release は通る。大きさとハッシュは docs/wasm.txt に残す。
 // target は OneDrive の同期を避けて一時フォルダに置く。
-// 【追加 0.1018】Rust の版が違うと wasm のバイトも変わる (jxl は rustc 1.97.0 で作った。inflate・sha256 はそれより前の版)。
+// 【追加 0.1018】Rust の版が違うと wasm のバイトも変わる (jxl は rustc 1.97.0 で作った。sha256 はそれより前の版)。
 import { spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -17,14 +17,14 @@ import { root, srcDir } from './assemble.mjs';
 
 // 【変更 0.1018】jxl (JPEG XL の復号) を足した。jxl だけは HTML の埋め込みでなく、jxl-jxr.ts が ?raw で読む src/vendor/jxl に置く
 const MODULES = [
-  { name: 'inflate', pack: 'packs/qd-inflate-pack.b64' }, { name: 'sha256', pack: 'packs/qd-sha256-pack.b64' },   // 【変更 0.898】sha256 を足した
+  { name: 'sha256', pack: 'packs/qd-sha256-pack.b64' },   // 【変更 0.898】sha256 を足した。【削除 0.1491】inflate (TypeScript の cad-engine/inflate-raw.ts にした)
   { name: 'jxl', pack: 'jxl/jxl.wasm.gz.b64.txt', simd: true },
   { name: 'sevenz', pack: 'sevenz/sevenz.wasm.gz.b64.txt' },   // 【追加 0.1193】7z 書庫 (zesven)。common/sevenz.ts が ?raw で読む
 ];
 const check = process.argv.includes('--check');
 const onlyAt = process.argv.indexOf('--only'), only = onlyAt >= 0 ? process.argv[onlyAt + 1] : null;
 if (only && !MODULES.some(m => m.name === only)) { console.error('--only の名前が違います: ' + only); process.exit(1); }
-// 【変更 0.1018】jxl は WASM の SIMD (simd128) を使うので、RUSTFLAGS を変えて別の置き場で組み立てる (inflate・sha256 のバイトを変えないため)
+// 【変更 0.1018】jxl は WASM の SIMD (simd128) を使うので、RUSTFLAGS を変えて別の置き場で組み立てる (sha256 のバイトを変えないため)
 const targetOf = (m) => path.join(os.tmpdir(), m.simd ? 'qolede-wasm-target-simd' : 'qolede-wasm-target');
 for (const simd of [false, true]) {
   const names = MODULES.filter(m => !!m.simd === simd && (!only || m.name === only)).map(m => m.name);

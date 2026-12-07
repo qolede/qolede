@@ -8,18 +8,15 @@ import * as E from './index';
 import { ZipReader } from '../common/zip';   // 【追加 0.819】
 // 【追加 0.819】SFZ・DWFx などの ZIP の記録の CRC が 0 で中身と合わないものは、読み取りの注意にする (図面は開く)
 ZipReader.onCrcZero = (name: string) => E.ParseWarn.skip('ZIP', new Error(ZipReader.crcZeroText(name)));
-import { prepareInflate } from './inflate-wasm';   // 【追加 0.594】
 
 Object.assign(self, E);
 
 // 【追加 0.852】本体は Worker を使い回す (src/app/formats/cad/cad-worker-pool.ts の CadWorkerPool)。1 本の Worker が何件も続けて読むので、
-// ファイルをまたいで残してよいのは、読み取り部の定数・inflate の WASM だけ (【変更 0.1481】0.1480 までは JWC の部品 JwcReader._ez も)。読み飛ばしの数は毎回数え直す。
-// inflate の WASM は一度用意したら覚えておく (0.851 までは Worker が 1 件ごとに替わったので毎回用意していた)
-let inflateReady = false;
+// ファイルをまたいで残してよいのは、読み取り部の定数だけ (【変更 0.1481】0.1480 までは JWC の部品 JwcReader._ez も)。読み飛ばしの数は毎回数え直す。
+// 【削除 0.1491】inflate の WASM (inflatePack・prepareInflate)。展開は TypeScript になった
 self.onmessage = async function (e) {
-  const { job, buffer, fileName, ext, inflatePack, shx } = e.data;   // 【変更 0.852】job = 本体の仕事の番号 (そのまま返す)
+  const { job, buffer, fileName, ext, shx } = e.data;   // 【変更 0.852】job = 本体の仕事の番号 (そのまま返す)
   try {
-    if (inflatePack && !inflateReady) inflateReady = await prepareInflate(inflatePack);   // 【追加 0.594】DWF・DGN のときだけ届く
     // 【追加 0.109】この 1 ファイルぶんの読み飛ばしを数え直す
     E.ParseWarn.reset();
     let doc;
