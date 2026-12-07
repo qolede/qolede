@@ -156,3 +156,53 @@ describe('DczReader', () => {
     expect(() => DczReader.parse(noBody.buffer)).toThrow(/本体/);
   });
 });
+
+// 【追加 0.1343】表示しない記録 (3 バイト目 0x88)・終わりの印の行 (2 バイト目 1)・図面の後ろの索引から先
+describe('DczReader 0.1343', () => {
+  const cls = (rs: Row[], c: number) => { rs[0][3] = c; return rs; };
+  test('3 バイト目 0x88 の記録は描かず、数だけ数える', () => {
+    nextId = 1;
+    ParseWarn.reset();
+    const rows = [...layers(['テスト']), ...line([0, 0], [100, 0]), ...cls(line([0, 0], [0, 100]), 0x88), ...cls(circle([5, 5], 3), 0x88)];
+    const doc = DczReader.parse(build(rows));
+    expect(doc._entities.length).toBe(1);
+    expect(doc._dcz?.hidden).toBe(2);
+  });
+
+  test('2 バイト目 1 の折れ線は最後の行 (終わりの印) を頂点にしない', () => {
+    nextId = 1;
+    ParseWarn.reset();
+    const pl = pline(false, [[0, 0], [10, 0], [10, 10]]);
+    pl[0][2] = 1;
+    u32(pl[0], 4, pl.length + 1);
+    pl.push(bytes(row(), 0, [0x82]));   // 終わりの印: 種類だけで残りは 0
+    const doc = DczReader.parse(build([...layers(['テスト']), ...pl]));
+    const p = doc._entities.find(e => e instanceof CadPolyline) as CadPolyline;
+    expect(p.vertices().length).toBe(3);
+  });
+
+  test('図面の後ろの索引 (u32 0 の後に 00 02 00 00 の行) から先は描かない', () => {
+    nextId = 1;
+    ParseWarn.reset();
+    const idx = [u32(row(), 4, 4), ...[0, 1, 2, 3].map(k => u32(u32(bytes(row(), 0, [0, 2]), 4, k * 2), 8, 2))];
+    const rows = [...layers(['テスト']), ...line([0, 0], [100, 0]), ...idx, ...line([5000, 5000], [6000, 6000]), ...circle([9000, 0], 50)];
+    const doc = DczReader.parse(build(rows));
+    expect(doc._entities.length).toBe(1);
+    expect(doc._dcz?.extraRows).toBe(idx.length + 2 + 4);
+  });
+});
+
+// 【追加 0.1343】線種の表 (1 件 0x157 バイト。名前の 0x58 前に件数、0x54 前から長さ (0.1 mm)、4 前にビットの並び)
+test('DczReader.lineTypes: 線種の表から破線・1 点長鎖線の長さ (mm) を読む', () => {
+  const u8 = new Uint8Array(0x1000), dv = new DataView(u8.buffer);
+  const e0 = 0x600;
+  dv.setUint32(e0 - 0x58, 2, true);
+  const put = (e: number, name: number[], segs: number[]) => { segs.forEach((v, j) => dv.setFloat64(e - 0x54 + j * 8, v, true)); u8.set([0xe0, 0xff, 0xe0, 0xff], e - 4); u8.set(name, e); };
+  put(e0, [0x94, 0x6a, 0x90, 0xfc], [60, 15]);
+  put(e0 + 0x157, [0x31, 0x93, 0x5f, 0x92, 0xb7, 0x8d, 0xbd, 0x90, 0xfc], [120, 15, 2.5, 15]);
+  const lt = DczReader.lineTypes(u8, u8.length);
+  expect(lt.names).toEqual({ 2: '破線', 3: '1点長鎖線' });
+  expect(lt.patterns.DCZ_2).toEqual([6, -1.5]);
+  expect(lt.patterns.DCZ_3).toEqual([12, -1.5, 0.25, -1.5]);
+  expect(DczReader.lineTypes(new Uint8Array(0x800), 0x800).names).toEqual({});
+});
