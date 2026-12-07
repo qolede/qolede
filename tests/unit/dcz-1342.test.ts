@@ -43,7 +43,7 @@ const text = (s: string, x: number, y: number, h: number, w: number) => {
 const layers = (names: string[]) => names.flatMap((n, k) => [bytes(u32(row(), 4, 3), 8, [k + 2, 0, 1, 1, 1]), bytes(u32(row(), 4, 2), 8, sj(n)), row()]);
 
 /** 行を XOR して 0 を省き、先頭を付けてファイルにする */
-const build = (rows: Row[], opts: { title?: string; decoy?: boolean } = {}) => {
+const build = (rows: Row[], opts: { title?: string; decoy?: boolean; declare?: boolean } = {}) => {
   const flat = new Uint8Array(rows.length * ROW);
   rows.forEach((r, i) => flat.set(r, i * ROW));
   const x = flat.slice();
@@ -66,7 +66,10 @@ const build = (rows: Row[], opts: { title?: string; decoy?: boolean } = {}) => {
   pad.splice(0x440, pens.length, ...pens);
   // 誤った候補: FF × 32 + 00000000 03000000 の後にでたらめな中身
   const decoy = opts.decoy ? [...new Array(40).fill(0xff), 0, 0, 0, 0, 3, 0, 0, 0, ...new Array(64).fill(0).map((_, i) => (i * 37 + 11) & 0xff)] : [];
-  const out = new Uint8Array([...headBytes, ...pad, ...decoy, ...new Array(32).fill(0xff), ...packed]);
+  // 【追加 0.1343】declare: 初期行の 154 バイト前 (版 16) に戻した後の大きさを書き、本体の後ろに 10 バイト空けて「画面設定1」、さらにでたらめな続き
+  if (opts.declare) { const at = pad.length - 154 + 36, L = rows.length * ROW; pad.splice(at, 4, L & 0xff, (L >> 8) & 0xff, (L >> 16) & 0xff, L >>> 24); }
+  const tail = opts.declare ? [...new Array(10).fill(0), 0x89, 0xe6, 0x96, 0xca, 0x90, 0xdd, 0x92, 0xe8, 0x31, 0, ...new Array(96).fill(0).map((_, i) => (i * 53 + 7) & 0xff)] : [];
+  const out = new Uint8Array([...headBytes, ...pad, ...decoy, ...new Array(32).fill(0xff), ...packed, ...tail]);
   return out.buffer;
 };
 
@@ -205,4 +208,17 @@ test('DczReader.lineTypes: 線種の表から破線・1 点長鎖線の長さ (m
   expect(lt.patterns.DCZ_2).toEqual([6, -1.5]);
   expect(lt.patterns.DCZ_3).toEqual([12, -1.5, 0.25, -1.5]);
   expect(DczReader.lineTypes(new Uint8Array(0x800), 0x800).names).toEqual({});
+});
+
+// 【追加 0.1343】書いてある大きさまでだけ戻す (後ろの設定・画像を図形として読まない)
+test('DczReader: 書いてある大きさまで戻し、後ろの「画面設定」を確かめる', () => {
+  ParseWarn.reset();
+  const rows = doc1();
+  const doc = DczReader.parse(build(rows, { declare: true }));
+  expect(doc._dcz?.declared).toBe(rows.length * ROW);
+  expect(doc._dcz?.rows).toBe(rows.length);
+  expect(doc._dcz?.settings).toBe(true);
+  expect(ParseWarn.count, ParseWarn.samples.join(' | ')).toBe(0);
+  const old = DczReader.parse(build(rows));
+  expect(old._dcz?.declared).toBe(0);
 });
