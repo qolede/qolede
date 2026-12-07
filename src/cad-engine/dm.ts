@@ -118,6 +118,18 @@ export function dmIsHead(r: Uint8Array): string {
   return '';
 }
 
+/** 【追加 0.1425】インデックスファイル (.dmi) の最初のインデックスレコード (I) の座標系 (2〜3 桁目、1〜19)。無ければ null。
+ *  I レコードを持たない DM でも、同じフォルダの .dmi に系が書いてある (dmconverter (GPL-2.0) の read_dmi_coordinate_system を
+ *  情報として参考にした。コードは写していない) */
+export function dmiZone(u8: Uint8Array): number | null {
+  for (const r of dmRecords(u8.subarray(0, Math.min(u8.length, DM_REC * 4 + 8)))) {
+    if (dmIsHead(r) !== 'I ') continue;
+    const z = ni(r, 2, 4);
+    return Number.isInteger(z) && z >= 1 && z <= 19 ? z : null;
+  }
+  return null;
+}
+
 /** 先頭が DM らしいか (最初の空でないレコードが 84 バイト前後の I か M で、M なら次のレコードが図郭座標) */
 export function looksLikeDm(u8: Uint8Array): boolean {
   const rs = dmRecords(u8.subarray(0, Math.min(u8.length, DM_REC * 8 + 16)));
