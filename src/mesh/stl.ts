@@ -72,14 +72,22 @@ export async function readStl(bytes: Uint8Array, onProgress?: Progress): Promise
 
 function readBinary(bytes: Uint8Array, dv: DataView, n: number, header: string, gb: GeomBuilder, onProgress?: Progress) {
   // colours: SolidView style (bit 15 set = colour valid, 5:5:5 BGR) or Materialise style (header COLOR=, bit 15 clear = valid, RGB)
-  const materialise = /COLOR=/.test(header);
+  // 【追加 0.1424】Materialise の見出しの「COLOR=」に続く 4 バイト (赤・緑・青・不透明度) は、自分の色を持たない面の色 (three.js の STLLoader (MIT) と同じ)。
+  // 0.1423 までは使わず灰色にした。見出しの文字は \0 で切ってあり、COLOR= が \0 の後ろにあると見落とすので、80 バイトの並びから探す
+  let defColor: [number, number, number] | null = null;
+  for (let i = 0; i + 10 <= 80; i++) {
+    if (bytes[i] === 0x43 && bytes[i + 1] === 0x4f && bytes[i + 2] === 0x4c && bytes[i + 3] === 0x4f && bytes[i + 4] === 0x52 && bytes[i + 5] === 0x3d) { defColor = [bytes[i + 6] / 255, bytes[i + 7] / 255, bytes[i + 8] / 255]; break; }
+  }
+  const materialise = !!defColor || /COLOR=/.test(header);
   const colors = new Map<number, number>();
   let anyColor = false;
   for (let t = 0; t < n; t++) {
     const a = dv.getUint16(84 + t * 50 + 48, true);
     if (materialise ? (a & 0x8000) === 0 : (a & 0x8000) !== 0) { anyColor = true; colors.set(a & 0x7fff, (colors.get(a & 0x7fff) ?? 0) + 1); if (colors.size > 64) break; }
   }
-  const useColors = anyColor && colors.size <= 64 && colors.size > 1;
+  // 【変更 0.1424】Materialise (見出しに COLOR=) なら、全部の面が同じ 1 色でもその色で描き、自分の色の無い面は見出しの色にする。
+  // 0.1423 までは 2 色以上のときだけ色を使い、1 色に塗った STL を灰色で描いた。印の無い SolidView の形は、ゴミの値と見分けるため 2 色以上のときだけ
+  const useColors = (anyColor && colors.size <= 64 && (colors.size > 1 || materialise)) || (materialise && !!defColor && !anyColor);
   const el = gb.element({ name: header && /^[\x20-\x7e]+$/.test(header) ? header.slice(0, 80) : 'STL solid', className: 'StlSolid', categoryName: 'STL' });
   if (!useColors) {
     const pos = new Float32Array(n * 9);
@@ -100,7 +108,7 @@ function readBinary(bytes: Uint8Array, dv: DataView, n: number, header: string, 
     let g = groups.get(key); if (!g) groups.set(key, (g = [])); g.push(t);
   }
   for (const [key, tris] of groups) {
-    let color = DEFAULT_GREY;
+    let color = materialise && defColor ? defColor : DEFAULT_GREY;
     if (key >= 0) {
       const c0 = (key & 31) / 31, c1 = ((key >> 5) & 31) / 31, c2 = ((key >> 10) & 31) / 31;
       color = materialise ? [c0, c1, c2] : [c2, c1, c0];
