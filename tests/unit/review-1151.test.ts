@@ -42,8 +42,8 @@ describe('R2 Emscripten の部品を起こせないときは失敗にする', ()
     expect(r).toBeInstanceOf(WebAssembly.Instance);
     expect(seen.noInitialRun).toBe(true);
   });
-  test('3 か所 (JPEG の予備・JPEG 2000 の縮め・JPEG XR) とも startEmscripten を使い、失敗を捨てる書き方が残っていない', () => {
-    for (const f of ['src/app/formats/image/jpeg-fallback.ts', 'src/app/formats/image/jpx-reduce.ts', 'src/app/formats/image/jxl-jxr.ts']) {
+  test('2 か所 (JPEG 2000 の縮め・JPEG XR) とも startEmscripten を使い、失敗を捨てる書き方が残っていない (【変更 0.1503】JPEG の予備は TypeScript になった)', () => {
+    for (const f of ['src/app/formats/image/jpx-reduce.ts', 'src/app/formats/image/jxl-jxr.ts']) {
       const s = read(f);
       expect(s).toContain('startEmscripten(');
       expect(s).not.toMatch(/instantiateWasm/);

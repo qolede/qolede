@@ -173,7 +173,7 @@ git commit -m "Qolédé 0.NNN: 何を変えたか"
 | shell/second-window | 別の窓に写真・PDF を出す (SecondWindow)。0.1068 から |
 | formats/office/doc-fallback・formats/office/ppt-fallback | .doc の 3 番目の予備 (@file-viewer/doc) と .ppt の予備 (@file-viewer/ppt)。0.1082・0.1085 から |
 | formats/media/ts-remux・formats/media/avi | AVCHD (.mts・.m2ts) を MP4 に詰め替える所と、AVI (Motion JPEG) を MP4 に作り直す所 (mediabunny)。0.1117・0.1121 から |
-| formats/image/jpeg-fallback・formats/image/jpx-reduce | ブラウザが描けない JPEG の予備 (libjpeg-turbo) と、大きな JPEG 2000 を縮めて復号する所 (OpenJPEG)。0.1122・0.1123 から |
+| formats/image/jpeg-fallback・formats/image/jpx-reduce | ブラウザが描けない JPEG の予備 (libjpeg-turbo の復号を TypeScript に移した jpeg-decode、0.1503 から) と、大きな JPEG 2000 を縮めて復号する所 (OpenJPEG)。0.1122・0.1123 から |
 | formats/image/photo-pair | 写真を 2 枚並べて比べる・明るさとコントラスト (PhotoPair)。0.1065 から |
 | formats/points/point-style・point-measure・point-profile・point-compare・point-compare-panel・point-crop・point-grid | 点群の見やすさ・測定・断面図・面や点群どうしの比べ合わせと土量 (計算と欄)・切り出しと書き出し・格子にする所。0.1071〜0.1077・0.1142 から |
 | formats/cad/sxf-archive | SFZ・P2Z の中の属性ファイル (SAF)・ラスタを探して取り出す。0.1097 から |

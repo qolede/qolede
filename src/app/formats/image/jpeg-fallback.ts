@@ -5,18 +5,17 @@
 // 「decoded できない」で断る)。可逆 JPEG (SOF3) も環境による。こうした JPEG は、写真の電子納品の古い機器・医用の機器などで出ることがある。
 //   ・見分け: 先頭の印を SOF までたどり (JPEG_SNIFF_BYTES まで)、算術符号・可逆・8 ビットでない、のどれかなら候補にする。
 //     候補だけ createImageBitmap で試し (ふつうの JPEG は今までどおり試さずに <img> に任せる)、読めなければ予備で描く。
-//   ・予備: libjpeg-turbo 3.x を WASM にした @cornerstonejs/codec-libjpeg-turbo-8bit 1.2.8 の復号の版 (約 100 KB の gzip)。
-//     8 ビットの算術符号・可逆・CMYK を読む。12 ビットはこの部品では読めないので、理由を出す。
+//   ・予備: 【変更 0.1503】libjpeg-turbo の復号を TypeScript に移したもの (./jpeg-decode.ts)。0.1122〜0.1502 は libjpeg-turbo を WASM にした
+//     @cornerstonejs/codec-libjpeg-turbo-8bit (8 ビットだけ、CMYK は読めなかった) を使っていた。今は 12 ビット・可逆の 2〜16 ビット・CMYK・YCCK も読む。
+//     8 ビットでない絵は、表示のために 8 ビットにする (値 × 255 ÷ 最大値 を四捨五入)。
 //   ・描いた画素は PNG にして、今までの写真の表示に渡す (拡大・印刷・比べるなどはそのまま)。EXIF の向きは PNG に入らないので、ここで回す。
-//   ・どこへも送らない。部品はこの JPEG を開いたときに初めて展開する。
+//   ・どこへも送らない。
 // =================================================================================================
-import ljtGlueGz from '../../../vendor/ljt/ljt.glue.gz.b64.txt?raw';
-import ljtWasmGz from '../../../vendor/ljt/ljt.wasm.gz.b64.txt?raw';
-import { bundled, bundledDataUrl, importBundled, startEmscripten } from '../../../common/bundled-code';
+import { decodeJpeg } from './jpeg-decode';
+import type { JpegImage } from './jpeg-decode';
 import { FormatError } from '../../../common/errors';
 import { ignored } from '../../../common/ignore';
 import { JPEG_FALLBACK_PIXELS, JPEG_SNIFF_BYTES } from '../../../common/limits';
-import { base64ToBytes } from '../../../common/base64';   // 【追加 0.1241】
 
 /** 先頭の印から分かる JPEG の作り */
 export interface JpegKind { sof: number; precision: number; components: number; width: number; height: number; arithmetic: boolean; lossless: boolean; orientation: number }
@@ -59,24 +58,14 @@ export const jpegKindLabel = (k: JpegKind) => [k.arithmetic ? '算術符号' : '
 /** ブラウザが描けないかもしれない JPEG (算術符号・可逆・8 ビットでない) */
 export const needsCheck = (k: JpegKind | null) => !!k && (k.arithmetic || k.lossless || k.precision !== 8);
 
-// ---- 部品 ----
-interface LjtDecoder { getEncodedBuffer(n: number): Uint8Array; decode(): void; getFrameInfo(): { width: number; height: number; bitsPerSample: number; componentCount: number }; getDecodedBuffer(): Uint8Array; delete(): void }
-interface LjtMod { JPEGDecoder: new () => LjtDecoder }
-const unpack = async (b64: string) => {
-  const gz = base64ToBytes(b64);
-  return new Uint8Array(await new Response(new Blob([gz]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
-};
-let modPromise: Promise<LjtMod> | null = null;
-async function start(): Promise<LjtMod> {
-  const [g, bin] = await Promise.all([unpack(ljtGlueGz), unpack(ljtWasmGz)]);
-  const m = await importBundled(bundledDataUrl(bundled(new TextDecoder().decode(g))));
-  return startEmscripten(m.default as (o: object) => Promise<LjtMod>, bin, {   // 【変更 0.1151】起こせないときは失敗にする
-    locateFile: (p: string) => p,
-    print: (s: string) => ignored('部品の知らせは出さない', s),
-    printErr: (s: string) => ignored('部品の知らせは出さない (失敗は例外で見る)', s),
-  });
+/** 【追加 0.1503】8 ビットでない絵を、表示のために 0〜255 にする */
+export function to8bit(img: JpegImage): Uint8Array {
+  const { data, maxval } = img;
+  if (maxval === 255 && data instanceof Uint8Array) return data;
+  const out = new Uint8Array(data.length), half = maxval >> 1;
+  for (let i = 0; i < data.length; i++) out[i] = Math.floor((data[i] * 255 + half) / maxval);
+  return out;
 }
-function mod() { if (!modPromise) { modPromise = start(); modPromise.catch(() => { modPromise = null; }); } return modPromise; }
 
 /** 復号した画素 (1・3・4 成分の 8 ビット) を RGBA にする。4 成分は Adobe の反転 CMYK として 255 − 合わせた値で RGB に */
 export function toRgba(d: Uint8Array, w: number, h: number, comps: number): Uint8ClampedArray {
@@ -100,22 +89,14 @@ export const JpegFallback = {
   async browserCan(file: Blob): Promise<boolean> {
     try { const bm = await createImageBitmap(file); const ok = bm.width > 0; bm.close(); return ok; } catch (e) { ignored('ブラウザが描けない JPEG', e); return false; }
   },
-  /** 予備の部品で描いて PNG にする */
+  /** 予備の復号で描いて PNG にする */
   async toPng(file: Blob, k: JpegKind, opts: { stale?: () => boolean } = {}): Promise<Blob> {
-    if (k.precision !== 8) throw new FormatError(k.precision + ' ビットの JPEG は表示できません (8 ビットだけ読めます)。');
     if (k.width * k.height > JPEG_FALLBACK_PIXELS) throw new FormatError('画像が大きすぎます (' + k.width + '×' + k.height + ')。');
-    const M = await mod();
     const data = new Uint8Array(await file.arrayBuffer());
     if (opts.stale && opts.stale()) throw Object.assign(new Error('中止しました'), { name: 'AbortError' });
-    const dec = new M.JPEGDecoder();
-    let rgba: Uint8ClampedArray, w: number, h: number;
-    try {
-      dec.getEncodedBuffer(data.length).set(data);
-      try { dec.decode(); } catch (e) { throw new FormatError('JPEG を読めませんでした (壊れているか、対応していない作りです)。'); }
-      const fi = dec.getFrameInfo();
-      w = fi.width; h = fi.height;
-      rgba = toRgba(dec.getDecodedBuffer(), w, h, fi.componentCount);
-    } finally { dec.delete(); }
+    const img = decodeJpeg(data, JPEG_FALLBACK_PIXELS);   // 【変更 0.1503】TypeScript の復号 (読めないときは FormatError)
+    const w = img.width, h = img.height;
+    const rgba = toRgba(to8bit(img), w, h, img.components);
     // EXIF の向き (PNG には入らないので、ここで回す)
     const o = k.orientation, swap = o >= 5 && o <= 8;
     const src = new OffscreenCanvas(w, h);
