@@ -96,7 +96,7 @@ describe('Excel に合わせた分数 (0.967 の N-2)', () => {
     expect(f(0, '?/?')).toBe('0/1');
     expect(f(0, '?/4')).toBe('0/4');
     expect(f(0.01, '?/?')).toBe('0/1');
-    expect(f(0, '# ?/?')).toBe('0');
+    expect(f(0, '# ?/?')).toBe('0    ');   // 【変更 0.1391】分数の幅の空白 (Excel 16 と同じ)
     expect(f(0.25, '?/?')).toBe('1/4');
     expect(f(2, '?/?')).toBe('2/1');
   });
