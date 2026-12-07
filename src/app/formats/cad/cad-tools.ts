@@ -8,12 +8,13 @@
 //   ・【追加 0.1064 載せ直し】0.1047 の「測る」(formats/cad/cad-measure) をここにまとめた。そこから引き継いだもの: SXF で部分図の縮尺が無い図面の
 //     縮尺「自動」は、管理ファイルの図面縮尺 (1:500 など) を使う。Backspace で 1 点戻す、Esc で欄を閉じる。欄を開いている間は、Shapefile・SIMA・DM の
 //     図形を押しても選ばない (renderer.measuring)。
+//   ・【追加 0.1353】距離は向きつきの ΔX・ΔY と角度も出す。Alt (Option) か Shift を押しながら押すと前の 2 点目から続けて測る (dxf-viewer の案 3)。
 //   ・【追加 0.1352】調べる: 図形を押すと、種類・画層・色・線種・線幅・ブロック名 (いちばん外側)・ハンドルと大きさ (長さ・半径・面積・文字など) を出し、
 //     その図形を光らせる (dxf-viewer の「線を押すと画層を出す」を、すべての CAD 形式と図形に広げた)。文字は枠の中を押しても当たる。
 //   ・【追加 0.1351】交点に吸い付く (dxf-viewer (MIT) の案 1)。線・折れ線・円・円弧・楕円・スプラインなどの交点を、押した所の近く (12 画素) の
 //     形だけでその場で求める (cad-engine/cad-pick)。端点などと同じ所なら端点などを出す。
 // 吸い付く点と文字は、欄を開いたとき (と図面・シートが変わったとき) に、描くために組んだ図形から 1 回だけ集める (common でなく cad-engine/cad-measure)。
-import { collectSnaps, collectTexts, findTexts, fmtArea, fmtLen, nearestSnap, polyArea, polyLength, scaleLabel, SNAP_LABEL } from '../../../cad-engine/cad-measure';
+import { collectSnaps, collectTexts, findTexts, fmtAngle, fmtArea, fmtLen, fmtSigned, nearestSnap, polyArea, polyLength, scaleLabel, SNAP_LABEL } from '../../../cad-engine/cad-measure';
 import type { CadTextHit, SnapPt } from '../../../cad-engine/cad-measure';
 import { addEntityPieces, describeEntity, nearestIntersection, pickEntity, PIECE_ARC, PIECE_STRIDE, pieceGrid, PieceSet } from '../../../cad-engine/cad-pick';   // 【追加 0.1351】describeEntity・pickEntity は 0.1352
 import type { BoxGrid } from '../../../cad-engine/cad-pick';
@@ -270,7 +271,10 @@ export const CadTools = {
       if (p.length < 2) t = '2 点目を押してください';
       else {
         const dx = p[1].x - p[0].x, dy = p[1].y - p[0].y;
-        t = '距離 ' + fmtLen(Math.hypot(dx, dy) * f) + ' (横 ' + fmtLen(Math.abs(dx) * f) + '・縦 ' + fmtLen(Math.abs(dy) * f) + ')' + tail;
+        // 【変更 0.1353】横・縦は向きつき (ΔX・ΔY、1 点目から 2 点目へ) にし、角度 (X 軸から反時計回り) を添える。0.1352 までは横・縦の絶対値だけで、
+        // どちらへ離れているかが分からなかった (dxf-viewer の案 3)。Alt (Option) か Shift を押しながら押すと、2 点目を 1 点目にして続けて測る
+        t = '距離 ' + fmtLen(Math.hypot(dx, dy) * f) + ' ・ ΔX ' + fmtSigned(dx * f) + ' ・ ΔY ' + fmtSigned(dy * f) + ' ・ 角度 ' + fmtAngle(dx, dy) + tail
+          + '\n(Alt か Shift を押しながら押すと、この 2 点目から続けて測ります)';
       }
     } else if (CadTools.mode === 'poly') t = '長さ ' + fmtLen(polyLength(p) * f) + ' (' + p.length + ' 点)' + tail;
     else t = p.length < 3 ? '3 点目からは面積を出します (' + p.length + ' 点)' : '面積 ' + fmtArea(polyArea(p) * f * f) + ' ・ 周 ' + fmtLen((polyLength(p) + Math.hypot(p[0].x - p[p.length - 1].x, p[0].y - p[p.length - 1].y)) * f) + ' (' + p.length + ' 点)' + tail;
@@ -346,7 +350,8 @@ export const CadTools = {
     }
     const p = CadTools.pick(e);
     if (!p) return;
-    if (CadTools.mode === 'dist' && CadTools.pts.length >= 2) CadTools.pts = [];
+    // 【変更 0.1353】距離で 2 点を測った後、Alt (Option) か Shift を押しながら押すと、前の 2 点目を 1 点目にして続けて測る (dxf-viewer の案 3)
+    if (CadTools.mode === 'dist' && CadTools.pts.length >= 2) CadTools.pts = e.altKey || e.shiftKey ? [CadTools.pts[1]] : [];
     if (CadTools.mode === 'coord') CadTools.pts = [];
     CadTools.pts.push(p);
     CadTools.renderResult();
@@ -497,5 +502,7 @@ export const CadTools = {
       }
     }, true);
     pageEl('ct-next').addEventListener('click', () => CadTools.step(1));
+    // 【追加 0.1353】Alt を押して放したとき、Windows のブラウザーがメニューに移らないように (Alt を押しながら押して続けて測るため)
+    document.addEventListener('keyup', e => { if (e.key === 'Alt' && CadTools.isOpen() && CadTools.mode === 'dist') e.preventDefault(); }, true);
   }
 };
