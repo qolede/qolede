@@ -6,7 +6,8 @@
 // =================================================================================================
 import { escapeHtml, safeSanitize } from '../../base/prelude';
 import type { FileRec } from '../../base/file-rec';
-import { CadArc, CadCircle, CadLine, CadPoint, CadPolyline, CadText, DM_TYPE_NAMES, dmCodeName } from '../../../cad-engine/index';
+import { AppState } from '../../base/app-state';
+import { CadArc, CadCircle, CadLine, CadPoint, CadPolyline, CadText, DM_TYPE_NAMES, dmCodeName, dmiZone } from '../../../cad-engine/index';
 import type { CadDocument, CadEntity, DmElem, DmMeta } from '../../../cad-engine/index';
 
 const row = (tag: string, val: string, cls = '') => '<div class="attr-row' + (cls ? ' ' + cls : '') + '"><span class="attr-tag">' + escapeHtml(tag) + '</span> ' + escapeHtml(val) + '</div>';
@@ -68,6 +69,26 @@ export const DmView = {
     if (m.attrs) h += row('属性レコード', m.attrs.toLocaleString() + ' 件 (要素を押すと中身を出します)');
     h += row('要素の属性', '図形を押すと、ここに出します');
     return h;
+  },
+  /** 【追加 0.1425】DM の中に系が無ければ (I レコードが無く、図郭番号からも決まらない)、同じフォルダのインデックスファイル (.dmi) の
+   *  座標系を使う。同じ名前の .dmi を先に見て、無ければフォルダの .dmi を全部見て、系が 1 つにそろうときだけ使う。meta を書き換える */
+  async zoneFromDmi(fileData: FileRec, m: DmMeta): Promise<void> {
+    if (m.zone) return;
+    const slash = fileData.id.lastIndexOf('/');
+    const dir = fileData.id.slice(0, slash + 1);
+    const base = fileData.name.toLowerCase().replace(/\.[^.]*$/, '');
+    const all: FileRec[] = [];
+    for (const r of AppState.files) if (r?.file && /\.dmi$/i.test(r.name) && r.id.slice(0, r.id.lastIndexOf('/') + 1) === dir) all.push(r);
+    if (!all.length) return;
+    const same = all.filter(r => r.name.toLowerCase().replace(/\.[^.]*$/, '') === base);
+    const zoneOf = async (r: FileRec) => { try { return dmiZone(new Uint8Array(await r.file!.slice(0, 1024).arrayBuffer())); } catch (e) { return null; } };
+    for (const list of [same, all]) {
+      if (!list.length || list.length > 50) continue;
+      const zs = new Map<number, string>();
+      for (const r of list) { const z = await zoneOf(r); if (z) zs.set(z, r.name); }
+      if (zs.size === 1) { const [z, name] = [...zs][0]; m.zone = z; m.zoneWhy = 'インデックスファイル ' + name + ' の座標系'; return; }
+      if (zs.size > 1) return;   // 系の違う .dmi が並ぶときは決めない
+    }
   },
   /** 図面を開いたときに呼ぶ。属性の欄の HTML (エスケープ済み) を返し、図形を押せるようにする */
   prepare(fileData: FileRec, doc: CadDocument, renderer: any): string {

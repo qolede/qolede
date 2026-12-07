@@ -333,7 +333,10 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
       // 【追加 0.956】SIMA は現場名・点や画地の数・画地の面積を属性の欄に出す。点・画地を押すとその中身を出す
       if (doc._sima) renderer.sxfRows = SimaView.prepare(fileData, doc, renderer);
       // 【追加 0.957】DM は図郭・座標系・分類コードごとの数を属性の欄に出す。要素を押すとその属性を出す
-      if (doc._dm) renderer.sxfRows = DmView.prepare(fileData, doc, renderer);
+      if (doc._dm) {
+        await DmView.zoneFromDmi(fileData, doc._dm);   // 【追加 0.1425】系が無ければ同じフォルダの .dmi から
+        renderer.sxfRows = DmView.prepare(fileData, doc, renderer);
+      }
       if (isPreviewStale(token)) {
         if (window.currentCadRenderer === renderer) window.currentCadRenderer = null;
         renderer.destroy();

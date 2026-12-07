@@ -892,6 +892,8 @@ export const GeoOverlay = {
     ParseWarn.reset();
     const { meta: m, ents } = DmReader.read(new Uint8Array(await file.arrayBuffer()));
     if (!m.sheets.length) { i.state = '図郭 (M) のレコードがありません'; i.warn = true; return; }
+    await DmView.zoneFromDmi(i.rec, m);   // 【追加 0.1425】系が無ければ同じフォルダの .dmi から
+    if (GeoOverlay.map !== map) return;
     const crs: Crs = m.geodetic === 0
       ? { kind: 'no', label: '旧日本測地系 平面直角座標系' + (m.zone ? ' 第 ' + m.zone + ' 系' : ''), why: '旧日本測地系 (日本測地系で作成。測地成果識別コード 0) は数百 m ずれるので重ねません' }
       : { kind: 'plane', zone: m.zone, label: m.zone ? '平面直角座標系 第 ' + m.zone + ' 系 (' + m.zoneWhy + ')' : '座標系の定義なし (DM)' };
