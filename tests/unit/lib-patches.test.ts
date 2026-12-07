@@ -117,7 +117,7 @@ describe('実行時の書き換え', () => {
     expect(left).toBe(0);
   });
   test('laz-perf の付け足しが指す名前は、接続部にある', () => {   // 【変更 0.1481】ezjww の接続部は無くなった
-    const laz = fs.readFileSync('src/vendor/lazperf/laz-perf.glue.js.txt', 'utf8');
+    const laz = zlib.gunzipSync(Buffer.from(fs.readFileSync('src/vendor/lazperf/laz-perf.glue.gz.b64.txt', 'utf8').trim(), 'base64')).toString('utf8');
     expect(laz).toMatch(/\bcreateLazPerf\b/);
     expect(lazGlueModule(laz).endsWith('\n;export default createLazPerf;')).toBe(true);
   });
@@ -177,8 +177,8 @@ describe('台帳の外で書き換えない', () => {
       "jxl-jxr.ts from '../../../vendor/jxl/jxl.wasm.gz.b64.txt?raw'",   // 【追加 0.736】【変更 0.1018】rust/jxl (jxl-oxide) の wasm だけになった
       "jxl-jxr.ts from '../../../vendor/jxr/jxrlib.glue.gz.b64.txt?raw'",
       "jxl-jxr.ts from '../../../vendor/jxr/jxrlib.wasm.gz.b64.txt?raw'",
-      "point-read.ts from '../../../vendor/lazperf/laz-perf.glue.js.txt?raw'",
-      "point-read.ts from '../../../vendor/lazperf/laz-perf.wasm.b64.txt?raw'",
+      "point-read.ts from '../../../vendor/lazperf/laz-perf.glue.gz.b64.txt?raw'",   // 【変更 0.1492】gzip + base64 にした
+      "point-read.ts from '../../../vendor/lazperf/laz-perf.wasm.gz.b64.txt?raw'",
       "ppt-fallback.ts from '../../../vendor/pptjs/pptjs.mjs.gz.b64.txt?raw'",
       "sevenz.ts from '../vendor/sevenz/sevenz.wasm.gz.b64.txt?raw'",   // 【追加 0.1193】rust/sevenz (zesven) の wasm   // 【追加 0.1082】@file-viewer/ppt (書き換えない)
       "step-read.ts from '../../../vendor/occt/occt-import-js.wasm.gz.b64.txt?raw'",

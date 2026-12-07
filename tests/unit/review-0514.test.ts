@@ -74,7 +74,7 @@ describe('M2: 文字からコードを作る所', () => {
     expect(fs.readFileSync('src/cad-engine/worker.ts', 'utf8')).not.toMatch(/runBundledScript\(|\?raw'/);
   });
   test('laz-perf の接続部も、埋め込みの ooxml の部品も Function・eval を使わない', () => {
-    expect(fs.readFileSync('src/vendor/lazperf/laz-perf.glue.js.txt', 'utf8')).not.toMatch(/new Function\(|\beval\(/);
+    expect(zlib.gunzipSync(Buffer.from(fs.readFileSync('src/vendor/lazperf/laz-perf.glue.gz.b64.txt', 'utf8').trim(), 'base64')).toString('utf8')).not.toMatch(/new Function\(|\beval\(/);
     for (const [name, s] of Object.entries(packParts())) expect(/new Function\(|\beval\(/.test(s), name).toBe(false);
   });
   test('CSP に object-src none がある', () => {
