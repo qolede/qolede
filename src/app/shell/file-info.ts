@@ -207,7 +207,6 @@ export const FileInfo = {
         innerKind = SxfZipReader.sniffKind(u8, fileData.name);
       } else if (isZipped) {
         try {
-          if (typeof SxfZipReader === 'undefined') throw new Error('解析部が読み込まれていません');
           // 【変更 0.704】書庫の全体を読まず、目次と取り出す 1 件の範囲だけを読む。0.701 までは属性を出すたびに書庫の全体を
           // ArrayBuffer にしていた (0.680 のレビューの SXF の属性)
           const entries = await ZipReader.listEntriesOfBlob(file);
@@ -254,12 +253,9 @@ export const FileInfo = {
       const stepStr = (v: string | null | undefined) => {
         if (v == null) return v;
         try {
-          if (typeof SxfFeatureParser !== 'undefined' &&
-            typeof SxfFeatureParser.decodeStepString === 'function') {
-            return SxfFeatureParser.decodeStepString(v);
-          }
+          return SxfFeatureParser.decodeStepString(v);
         } catch (e) {}
-        return v;   // 解析部が居ないときは従来どおり素のまま
+        return v;   // 読めないときは素のまま (【変更 0.1511】解析部は import しているので、居るかどうかは確かめない)
       };
       // 【変更 0.705】STEP の文字列の中の引用符は '' と書く (ISO 10303-21)。0.701 までは ' を見たところで文字列が終わるとしたので、
       // plan''s.p21 のような名前で FILE_NAME の 4 項目がすべて出ず、owner''s file の説明は owner までになった (0.701 のレビューの P21 ヘッダーの引用符)

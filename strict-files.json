@@ -14,7 +14,6 @@
     "src/entry/app-main.ts",
     "src/entry/cad-main.ts",
     "src/entry/globals.ts",
-    "src/entry/office-main.ts",
     "src/entry/probe.ts",
     "src/entry/tiff-main.ts",
     "src/office-core/index.ts",
