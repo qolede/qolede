@@ -1,8 +1,7 @@
 // 【追加 0.379】06-dwg.ts から分けた (中身は 0.378 のまま)。
 import { FormatError } from '../common/errors';   // 【追加 0.567】
-import { CAD_EXPAND_DOC_ENTITIES, DWG_SECTION_BYTES } from '../common/limits';   // 【追加 0.760】
-import { CadBlock, ParseWarn, Point2D } from './model';
-import type { CadEntity } from './model';
+import { DWG_SECTION_BYTES } from '../common/limits';   // 【追加 0.760】
+import { ParseWarn } from './model';
 import { BaseDwgParser } from './dwg-base';
 import { DwgBitReader } from './dwg-bits';
 import { DwgHelpers } from './dwg-helpers';
@@ -38,12 +37,11 @@ export class Dwg2007Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
   declare objectMap: Map<any, any>;
   declare blockCtrl: bigint;
   declare layerCtrl: bigint;
-  declare psBlockHandles: any[];
-  declare psBlockKeyByHandle: Map<any, any>;
   declare objectsData: Uint8Array<ArrayBuffer>;   // 読み始めるまでは null (読み始めてからしか使わない)
   // -------------------------------------------------------------------------------------------------
   constructor(buffer: ArrayBuffer) {
     super();
+    this.parserName = 'Dwg2007Parser';   // 【追加 0.1512】読み飛ばしの記録に出す名前
     this.fileBuffer = new DataView(buffer);
     this.data = new Uint8Array(buffer);
     this.pagesMap = new Map();
@@ -453,155 +451,5 @@ export class Dwg2007Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
       start: pos * 8
     };
   }
-  // -------------------------------------------------------------------------------------------------
-  parseBlocks() {
-    const blocks: Record<string, CadBlock> = {};
-    if (!this.blockCtrl) return blocks;
-    try {
-      const ctx = this.createObjCtx(this.objectMap.get(this.blockCtrl));
-      ctx.reader.readHandle();
-      let eed = ctx.reader.readBS();
-      while (eed > 0) {
-        ctx.reader.readHandle();
-        ctx.reader.skip(eed * 8);
-        eed = ctx.reader.readBS();
-      }
-      const nReac = ctx.reader.readBL();
-      const xD = ctx.reader.readBit();
-      const nEnt = ctx.reader.readBL();
-      this.handleSectionReader(ctx as any);   // 【変更 0.1223】ds の誤った制御オブジェクト (handleSectionReader)
-      ctx.reader.readHandle();
-      for (let i = 0; i < nReac; i++) ctx.reader.readHandle();
-      if (!xD) ctx.reader.readHandle();
-      const hdrs = [];
-      for (let i = 0; i < nEnt; i++) hdrs.push(DwgHelpers.resolveHandle(ctx.reader.readHandle(), this.blockCtrl));
-      // 【追加 0.133】末尾は *MODEL_SPACE, *PAPER_SPACE の順。
-      ctx.reader.readHandle();   // *MODEL_SPACE (読み進めるだけ)
-      const psH = DwgHelpers.resolveHandle(ctx.reader.readHandle(), this.blockCtrl);
-      if (psH) this.psBlockHandles.push(psH);
-      DwgHelpers.appendPaperSpaceHandle(hdrs, psH);
-      // 【修正 0.948】同じブロック見出しを何度も並べた細工を除き、図形の数の上限はブロックごとではなく全部のブロックの合計で見る
-      // (0802 のレビューの C4 の残り。0.946 までは *Paper_Space を 4,095 回並べると、同じ図形の写しが 4,096 組できた)
-      const seenHdr = new Set<bigint>();
-      let blockEnts = 0;
-      for (const h of hdrs) try {   // 【修正 0.858】ブロック 1 つずつを try で囲む (1 つ壊れても後ろのブロックを読む。C13)
-        if (seenHdr.has(h)) continue;
-        seenHdr.add(h);
-        if (!this.objectMap.has(h)) continue; // 無効/存在しないハンドルはスキップ
-        const bCtx = this.createObjCtx(this.objectMap.get(h));
-        if (bCtx.type !== 49) continue;
-        bCtx.reader.readHandle();
-        let beed = bCtx.reader.readBS();
-        while (beed > 0) {
-          bCtx.reader.readHandle();
-          bCtx.reader.skip(beed * 8);
-          beed = bCtx.reader.readBS();
-        }
-        const bnReac = bCtx.reader.readBL();
-        const bxD = bCtx.reader.readBit();
-        const rawBName = bCtx.stringReader ? bCtx.stringReader.readTU() : "";
-        if (rawBName.startsWith("*Model_Space")) continue;
-        // 【重大バグ修正】readBlockHeaderNameと同じ一意化ロジックを適用しないと、
-        // CadInsert.blockName()(一意化済み)とblocks{}辞書のキー(未一意化)が
-        // 食い違い、ブロック参照が一切見つからなくなる。詳細はDwgHelpers.
-        // uniquifyAnonymousBlockNameのコメントを参照。
-        const bName = DwgHelpers.uniquifyAnonymousBlockName(rawBName, h);
-        // 【修正 0.1087】所有の数 (BL) は、外部参照でも上書きの外部参照でもないブロックだけが持つ (ezdwg 0.22 の CHANGELOG の失敗の型)。
-        // 0.1086 までは外部参照のブロックでも読み、そこから後ろ (基点など) がずれていた。R2007 からは外部参照の番号 (BS) が無い
-        const bFlags: boolean[] = [];   // 64 の旗・依存・無名・属性・外部参照・上書き・読み込み済み
-        for (let i = 0; i < 7; i++) bFlags.push(!!bCtx.reader.readBit());
-        const oCnt = bFlags[4] || bFlags[5] ? 0 : bCtx.reader.readBL();
-        const basePt = bCtx.reader.read3BD();
-        if (bFlags[4] || bFlags[5]) {   // 【追加 0.1087】外部参照は中身が無い。読み込みの記録に出す (ファイル名は文字列の流れで名前の次)
-          let xrefPath = '';
-          try { xrefPath = bCtx.stringReader ? bCtx.stringReader.readTU() : ''; } catch { xrefPath = ''; }
-          ParseWarn.xref(rawBName, xrefPath);
-        }
-        bCtx.reader.positionSet(bCtx.start + bCtx.ds);
-        bCtx.reader.readHandle();
-        for (let i = 0; i < bnReac; i++) bCtx.reader.readHandle();
-        if (!bxD) bCtx.reader.readHandle();
-        bCtx.reader.readHandle();
-        bCtx.reader.readHandle();
-        const oHdrs = [];
-        for (let i = 0; i < oCnt; i++) oHdrs.push(DwgHelpers.resolveHandle(bCtx.reader.readHandle(), h));
-        const ents: CadEntity[] = [];
-        // 【追加 0.858】R2004 (0.760) と同じ備え: 同じハンドルを 2 度読まず、図形の数が上限を超えたら止める。0.802 のレビューの C4。
-        const seenEh = new Set<bigint>();
-        for (const eh of oHdrs) {
-          if (seenEh.has(eh) || blockEnts + ents.length > CAD_EXPAND_DOC_ENTITIES) continue;
-          seenEh.add(eh);
-          BaseDwgParser.collectEntity(ents, this.parseEntity(eh));
-        }
-        // 【変更 0.133】同名の *Paper_Space が複数あるので、入れる直前に
-        // キーを一意化する (ふつうのブロックは従来どおり後勝ちの上書き)。
-        const bKey = DwgHelpers.uniqueBlockKey(blocks, bName);
-        blocks[bKey] = new CadBlock(bKey, new Point2D(basePt[0], basePt[1]), ents);
-        blockEnts += ents.length;
-        // 【追加 0.134】用紙空間だけ「ハンドル → blocks{} のキー」を控える。
-        // LAYOUT (シート名・タブ順) と結び付けるのに使う。
-        if (/^\*paper_space/i.test(bName)) this.psBlockKeyByHandle.set(h, bKey);
-      } catch (e) { ParseWarn.skip("Dwg2007Parser.parseBlocks (ブロック 1 つ)", e); }
-    } catch (e) { ParseWarn.skip("Dwg2007Parser.parseBlocks", e); }
-    return blocks;
-  }
-  // -------------------------------------------------------------------------------------------------
-  parseModelSpaceEntities() {
-    const ents: CadEntity[] = [];
-    if (!this.blockCtrl) return ents;
-    try {
-      const ctx = this.createObjCtx(this.objectMap.get(this.blockCtrl));
-      ctx.reader.readHandle();
-      let eed = ctx.reader.readBS();
-      while (eed > 0) {
-        ctx.reader.readHandle();
-        ctx.reader.skip(eed * 8);
-        eed = ctx.reader.readBS();
-      }
-      const nReac = ctx.reader.readBL();
-      const xD = ctx.reader.readBit();
-      const nEnt = ctx.reader.readBL();
-      this.handleSectionReader(ctx as any);   // 【変更 0.1223】ds の誤った制御オブジェクト (handleSectionReader)
-      ctx.reader.readHandle();
-      for (let i = 0; i < nReac; i++) ctx.reader.readHandle();
-      if (!xD) ctx.reader.readHandle();
-      for (let i = 0; i < nEnt; i++) ctx.reader.readHandle();
-      const msH = DwgHelpers.resolveHandle(ctx.reader.readHandle(), this.blockCtrl);
-      const bCtx = this.createObjCtx(this.objectMap.get(msH));
-      bCtx.reader.readHandle();
-      let beed = bCtx.reader.readBS();
-      while (beed > 0) {
-        bCtx.reader.readHandle();
-        bCtx.reader.skip(beed * 8);
-        beed = bCtx.reader.readBS();
-      }
-      const bnReac = bCtx.reader.readBL();
-      const bxD = bCtx.reader.readBit();
-      bCtx.reader.readBit();
-      bCtx.reader.readBit();
-      bCtx.reader.readBit();
-      bCtx.reader.readBit();
-      bCtx.reader.readBit();
-      bCtx.reader.readBit();
-      bCtx.reader.readBit();
-      const oCnt = bCtx.reader.readBL();
-      bCtx.reader.read3BD();
-      bCtx.reader.positionSet(bCtx.start + bCtx.ds);
-      bCtx.reader.readHandle();
-      for (let i = 0; i < bnReac; i++) bCtx.reader.readHandle();
-      if (!bxD) bCtx.reader.readHandle();
-      bCtx.reader.readHandle();
-      bCtx.reader.readHandle();
-      const oHdrs = [];
-      for (let i = 0; i < oCnt; i++) oHdrs.push(DwgHelpers.resolveHandle(bCtx.reader.readHandle(), msH));
-      // 【追加 0.858】R2004 (0.760) と同じ備え: 同じハンドルを 2 度読まず、図形の数が上限を超えたら止める。0.802 のレビューの C4。
-      const seenEh = new Set<bigint>();
-      for (const eh of oHdrs) {
-        if (seenEh.has(eh) || ents.length > CAD_EXPAND_DOC_ENTITIES) continue;
-        seenEh.add(eh);
-        BaseDwgParser.collectEntity(ents, this.parseEntity(eh));
-      }
-    } catch (e) { ParseWarn.skip("Dwg2007Parser.parseModelSpaceEntities", e); }
-    return ents;
-  }
+  // 【変更 0.1512】parseBlocks・parseModelSpaceEntities は BaseDwgParser に 1 つにした (R2004・R2007・R2010 で共通)
 }
