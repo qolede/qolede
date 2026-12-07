@@ -4,6 +4,7 @@ import { DataRead, JsonNum, Xml } from './data-read';
 import type { DataNode, Parsed } from './data-read';
 import { DataRows } from './data-rows';
 import { DataTreeState } from './data-state';
+import { normQuery } from '../../../common/fulltext';   // 【追加 0.1321】
 import { LandXml } from '../landxml/landxml-summary';
 
 export const DataSearch = {
@@ -60,7 +61,8 @@ export const DataSearch = {
     body.querySelectorAll('.dt-h').forEach(h => DataRows.markHead(h as HTMLElement));
     body.querySelectorAll('.dt-cur').forEach(x => x.classList.remove('dt-cur'));
     if (!q) { DataTreeState.note(''); return; }
-    const low = q.toLowerCase();
+    const low = normQuery(q);   // 【変更 0.1321】NFKC・大文字小文字・空白を見ない (R2)
+    if (!low) { DataTreeState.note(''); return; }
     let seen = 0;
     // 深さ優先で辿る。【追加 0.407】行の並びは当たったときだけ親から作る (0.406 までは 1 段ごとに並びを写していた)
     // 【修正 0.875】子は番号で 1 つずつ読み、上限に届いたら次の子を読む前に止める (辿る順は今までと同じ)。0.874 までは枝の子を全部積んだので、
@@ -72,7 +74,7 @@ export const DataSearch = {
       if (seen >= DataTreeState.WALK_MAX) { DataTreeState.hitCut = true; break; }
       const e = f.ks[f.i++];
       seen++;
-      if (DataSearch.targetText(e, p).toLowerCase().indexOf(low) >= 0) {
+      if (normQuery(DataSearch.targetText(e, p)).indexOf(low) >= 0) {
         DataTreeState.hits.push(DataRead.chainOf(e));
         if (DataTreeState.hits.length >= DataTreeState.HIT_MAX) { DataTreeState.hitCut = true; break; }
       }

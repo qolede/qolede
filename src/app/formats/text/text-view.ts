@@ -24,7 +24,7 @@ import { PointRead } from '../points/point-read';   // 【追加 0.503】
 import { PointView } from '../points/point-view';
 import { OfficeView } from '../office/office-view';
 import { ZipReader } from '../../../common/zip';   // 【追加 0.575】KMZ
-import { bomEncoding, xmlDeclEncoding } from '../../../common/text-encoding';   // 【追加 0.850】
+import { bomEncoding, encodingLabel, xmlDeclEncoding } from '../../../common/text-encoding';   // 【追加 0.850】
 import { ReadLog } from '../../base/read-log';   // 【追加 0.861】
 import { ShpView } from '../geo/shapefile-view';   // 【追加 0.947】.dbf を表で
 import { GridRead } from '../geo/grid-read';   // 【追加 0.958】グリッドデータ
@@ -220,7 +220,7 @@ const TextView_ = {
       // 【変更 0.850】宣言の読みは common/text-encoding に (N4)。0.849 までは名前の字を英数字と ._- に限り、<?XML (大文字) を見なかった。
       // 限った字の外の名前は TextDecoder も知らない (推し量りに下がるのは同じ)。大文字の宣言は XML の決まりの外で、delivery/file-kinds は前から見ていた
       const dn = xmlDeclEncoding(head);
-      if (dn) { try { return new TextDecoder(dn).encoding; } catch (e) { /* 知らない名前: 推し量る */ } }
+      if (dn) { try { return new TextDecoder(encodingLabel(dn)).encoding; } catch (e) { /* 知らない名前: 推し量る */ } }
     }
     let s = u8.subarray(0, Math.min(u8.length, 4 * 1024 * 1024));
     // 途中で切った分の文字の欠けで誤判定しないよう、最後の改行までで見る

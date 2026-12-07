@@ -13,6 +13,7 @@ import { retryWithIfcOpenShell } from './ifc-reserve';
 import { IfcGl } from './ifc-gl';
 import { Busy } from '../../base/busy';   // 【追加 0.864】
 import { imeBusy } from '../../base/prelude';   // 【追加 0.1153】
+import { normQuery } from '../../../common/fulltext';   // 【追加 0.1321】
 import { GlNote } from '../../shell/gl-note';   // 【追加 0.1017】WebGL2 が使えない・止まったときの知らせ
 
 const el = (tag: string, cls?: string, text?: string) => {
@@ -494,7 +495,7 @@ export const IfcView = {
   search(q: string, dir: number) {
     const m = IfcView.model;
     if (!m) return;
-    const qs = q.trim().toLowerCase();
+    const qs = normQuery(q);   // 【変更 0.1321】NFKC・大文字小文字・空白を見ない (日本語の名前の「ＧＬ」「１階」も。R2)
     if (!qs) return;
     if (!IfcView.hits.length) {
       const seen = new Set<number>(), hits: number[] = [];
@@ -505,7 +506,7 @@ export const IfcView = {
           const id = st.pop() as number;
           if (seen.has(id)) continue;
           seen.add(id);
-          if (m.searchText(id).toLowerCase().includes(qs)) {
+          if (normQuery(m.searchText(id)).includes(qs)) {
             if (hits.length >= IFC_SEARCH_HITS) { over = true; return; }
             hits.push(id);
           }

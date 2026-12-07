@@ -1,5 +1,5 @@
 import { soilTestName } from '../../common/soil-test-codes';   // 【追加 0.1192】
-import { bomEncoding, sniffTextEncoding, xmlDeclEncoding } from '../../common/text-encoding';   // 【追加 0.850】【変更 0.1006】sniffTextEncoding も
+import { bomEncoding, encodingLabel, sniffTextEncoding, xmlDeclEncoding } from '../../common/text-encoding';   // 【追加 0.850】【変更 0.1006】sniffTextEncoding も
 import { escapeHtml } from '../base/prelude';
 // -------------------------------------------------------------------------------------------------
 // (sniffTextEncoding は 0.1006 で common/text-encoding.ts へ移した)
@@ -30,7 +30,7 @@ export async function detectEncodingAndReadText(file: Blob) {
   // 宣言された名前をブラウザが知らないことがある (TextDecoder は例外を投げる。
   // FileReader は黙って UTF-8 に落としていた)。推定値 → Shift_JIS の順に下がる。
   let decoder = null;
-  try { decoder = new TextDecoder(encoding); } catch (e) {}
+  try { decoder = new TextDecoder(encodingLabel(encoding)); } catch (e) {}   // 【変更 0.1321】cp932・EUC_JP などの名前も (R1)
   if (!decoder) { try { decoder = new TextDecoder(sniffTextEncoding(u8)); } catch (e) {} }
   if (!decoder) { try { decoder = new TextDecoder('shift_jis'); } catch (e) {} }
   return decoder ? decoder.decode(u8) : '';
