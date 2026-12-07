@@ -18,6 +18,7 @@ export const JXL_OXIDE = { name: 'jxl-oxide', version: '0.12.6' };   // 【変�
 export const JXRLIB_WASM = { name: '@kreijstal/jxrlib-wasm', version: '1.1.0-build.1' };   // 【追加 0.736】JPEG XR の復号 (jxrlib 1.1)。接続部は書き換えない
 export const LIBJPEG_TURBO = { name: '@cornerstonejs/codec-libjpeg-turbo-8bit', version: '1.2.8' };   // 【追加 0.1122】ブラウザで読めない JPEG (算術符号・可逆) の予備。接続部の末尾に export default を足すだけ
 export const OPENJPEG = { name: '@cornerstonejs/codec-openjpeg', version: '1.3.6' };   // 【追加 0.1123】大きな JPEG 2000 を縮めた解像度で復号する。接続部の末尾に export default を足すだけ
+export const DRACO = { name: 'draco3dgltf', version: '1.5.9' };   // 【追加 0.1423】glTF の Draco 圧縮 (KHR_draco_mesh_compression) の復号。接続部の末尾に export default を足すだけ
 export const MEDIABUNNY_AC3 = { name: '@mediabunny/ac3', version: '1.66.5' };   // 【追加 0.1125】AVCHD の音 (AC-3) の復号。mediabunny の import 3 か所だけを本体の mediabunny に向ける
 export const OCCT = { name: '@sunbox/occt-import-js', version: '0.0.29' };   // 【追加 0.756】STEP・IGES・BREP。【変更 0.1127】OCCT 8.0 のフォーク (0.1126 までは本家 occt-import-js 0.0.23)。ES モジュールの形を tools/occt-pack.mjs がクラシックに直す
 export const IFCOPENSHELL = { name: '@ifcopenshell/wasm', version: '0.9.0' };   // 【追加 0.1128】web-ifc で形が取れなかった IFC の物だけを取り直す予備 (形の計算は manifold)。ES モジュールの形と new Function を tools/ios-pack.mjs が直す

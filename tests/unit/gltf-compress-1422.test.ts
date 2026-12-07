@@ -2,7 +2,9 @@
 // (tests/fixtures/gltf-compress-make.mjs が作る) を読み、三角形の数・範囲・色が圧縮なしと同じになることを確かめる
 import fs from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { createRequire } from 'node:module';
 import { readMesh } from '../../src/mesh/index';
+import { setDracoFactoryForTest } from '../../src/mesh/draco';
 
 const load = (n: string) => new Uint8Array(fs.readFileSync(new URL('../fixtures/mesh/sphere2-' + n + '.glb', import.meta.url)));
 const sum = async (n: string) => {
@@ -21,5 +23,19 @@ describe('glTF の圧縮', () => {
     expect(b.max).toEqual(a.max);
     expect(b.colors).toEqual(a.colors);
     expect(b.warnings).toEqual([]);
+  });
+  it('Draco (KHR_draco_mesh_compression) を圧縮なしと同じに読む (0.1423)', async () => {
+    // 接続部は Node の中では require を使うので、試験では npm の draco3dgltf の口を渡す (Worker の中では同梱の部品を使う)
+    const draco = createRequire(import.meta.url)('draco3dgltf');
+    setDracoFactoryForTest(() => draco.createDecoderModule({}));
+    try {
+      const a = await sum('plain'), b = await sum('draco');
+      // Draco の書き出しは極の潰れた三角形 (面積 0) を落とすので少し減る (1536 → 1490)
+      expect(b.tris).toBeGreaterThan(a.tris * 0.95);
+      expect(b.tris).toBeLessThanOrEqual(a.tris);
+      for (let k = 0; k < 3; k++) { expect(b.min[k]).toBeCloseTo(a.min[k], 2); expect(b.max[k]).toBeCloseTo(a.max[k], 2); }
+      expect(b.colors).toEqual(a.colors);
+      expect(b.warnings).toEqual([]);
+    } finally { setDracoFactoryForTest(null); }
   });
 });
