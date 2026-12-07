@@ -3,7 +3,7 @@
 //   見本はここで作る (作者の手元の見本ファイルはリポジトリに入れない)。作り: 先頭の署名・題名、0xFF の並び、
 //   32 バイトの行を 1 つ前の行と XOR して 0 を省いた本体 (src/cad-engine/dcz の先頭の注釈)
 import { describe, expect, test } from 'vitest';
-import { CadArc, CadCircle, CadLine, CadPolyline, CadText, DczReader, ParseWarn } from '../../src/cad-engine/index';
+import { CadArc, CadCircle, CadLine, CadPolyline, CadText, DczReader, EntityProperties, ParseWarn, Point2D } from '../../src/cad-engine/index';
 import { FileTypeConfig } from '../../src/app/delivery/file-kinds';
 import { FormatId } from '../../src/app/delivery/format-id';
 
@@ -137,9 +137,9 @@ describe('DczReader', () => {
     expect(t.h).toBe(3);
     expect(t.fitW).toBe(9);
     expect(t.position().y).toBeCloseTo(5);
-    // レイヤは番号と名前、色はペンの表 (2 = 赤)
-    expect(Object.keys(doc.layers())).toEqual(['1 テスト', '2 図面']);
-    expect(lines[0].properties().layerName).toBe('1 テスト');
+    // レイヤは番号と名前、色はペンの表 (2 = 赤)。【変更 0.1362】レイヤの区分の表が無いので、図形はレイヤ無し (12 バイト目はレイヤではない)
+    expect(Object.keys(doc.layers())).toEqual(['1 テスト', '2 図面', '(レイヤ無し)']);
+    expect(lines[0].properties().layerName).toBe('(レイヤ無し)');
     expect([lines[0].properties().color.r, lines[0].properties().color.g, lines[0].properties().color.b]).toEqual([255, 0, 0]);
     expect(doc._dcz?.version).toBe('16');
     expect(doc._dcz?.insertsDrawn).toBe(1);
@@ -241,4 +241,73 @@ test('DczReader: 画像の枠 (0x97) と名前 (0x9b) を読み、本体の後�
   const frameEnt = doc.entities().find(e => e instanceof CadPolyline && e.properties().rasterIdx === 0) as CadPolyline;
   // 1 点目 = 左下、2 点目 = 左上、3 点目 = 右上 (描く側の決まり)
   expect(frameEnt.vertices().slice(0, 3).map(v => [v.point.x, v.point.y])).toEqual([[10, 20], [10, 80], [50, 80]]);
+});
+
+describe('DczReader 0.1362', () => {
+  /** レイヤの区分の表: 見出し (u32 0、行数、図形の行の合計) と「0、始まり、行数、レイヤの番号」の行 */
+  const sections = (parts: [number, number][]) => {
+    const rs: Row[] = [u32(u32(row(), 4, parts.length + 1), 8, parts.reduce((a, p) => a + p[1], 0))];
+    let st = 0;
+    for (const [ly, cnt] of parts) { rs.push(u32(u32(u32(row(), 4, st), 8, cnt), 12, ly)); st += cnt; }
+    return rs;
+  };
+  test('レイヤの区分の表で図形のレイヤを決め、15 バイト目の最上位ビットが 0 のレイヤ (DEFPOINTS など) は表示しない', () => {
+    nextId = 1;
+    const lay = layers(['テスト', '図面', 'DEF']);
+    lay[6][15] = 0x60;   // 3 つ目のレイヤ: 表示しない
+    for (const k of [0, 3]) lay[k][15] = 0xe0;
+    const rows: Row[] = [...lay, ...sections([[1, 2], [3, 4]]), ...line([0, 0], [100, 0], 1, 5), ...line([-500, -105], [-200, 105], 1, 5), ...line([300, -105], [600, 105], 1, 5)];
+    ParseWarn.reset();
+    const doc = DczReader.parse(build(rows));
+    expect(ParseWarn.count).toBe(0);
+    const ls = doc._entities as CadLine[];
+    expect(ls.map(l => l.properties().layerName)).toEqual(['1 テスト', '3 DEF', '3 DEF']);
+    expect(doc.layers()['1 テスト'].visible).toBe(true);
+    expect(doc.layers()['3 DEF'].visible).toBe(false);
+    expect(doc._dcz?.hiddenLayers).toBe(2);
+    // 全体の範囲には表示しないレイヤの線を入れない
+    const b = doc.bounds();
+    expect([b.minX, b.maxX, b.minY, b.maxY]).toEqual([0, 100, 0, 0]);
+  });
+
+  test('CadArc.bounds は円弧の通る範囲だけ (円全体ではない)', () => {
+    const pr = EntityProperties.defaults();
+    const b = new CadArc(new Point2D(8000, 600), 8000, 184, 186, pr).bounds();
+    expect(b.maxX).toBeLessThan(100);
+    expect(b.minX).toBeCloseTo(8000 - 8000 * Math.cos(4 * Math.PI / 180), 6);   // 180° を通らない: 端の点 (184°)
+    const q = new CadArc(new Point2D(0, 0), 10, 350, 100, pr).bounds();   // 0° と 90° を通る
+    expect([q.maxX, q.maxY]).toEqual([10, 10]);
+    expect(q.minX).toBeCloseTo(10 * Math.cos(100 * Math.PI / 180), 9);
+    const cw = new CadArc(new Point2D(0, 0), 10, 100, 350, pr, true).bounds();   // 時計回りの 100° → 350° は同じ弧
+    expect([cw.maxX, cw.maxY]).toEqual([10, 10]);
+    const full = new CadArc(new Point2D(0, 0), 10, 30, 30, pr).bounds();
+    expect([full.minX, full.maxX]).toEqual([-10, 10]);
+  });
+
+  test('本体の後ろの WMF (Excel の表など) を画像 (0x97) と貼り付けた物 (0x96) の中身にする', () => {
+    nextId = 1;
+    const frame = (t: number, idx: number) => [...head(t, 6, 0, 1, [0, 0], [100, 30]), u32(u32(P(t, 0, 0), 4, 4), 8, idx), P(t, 100, 0), P(t, 100, 30), P(t, 0, 30)];
+    const rows: Row[] = [...layers(['テスト']), ...line([0, 0], [100, 0]), ...frame(0x97, 2), ...frame(0x96, 7)];
+    // 最小の WMF (見出し 18 バイト + 終わりの記録 6 バイト)
+    const wmf = (tag: number) => [1, 0, 9, 0, 0, 3, 12, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, tag];
+    const le = (v: number) => [v & 0xff, (v >> 8) & 0xff, (v >> 16) & 0xff, v >>> 24];
+    const after = [
+      ...le(0), ...le(8), ...le(1000), ...le(300), 0, 0, 0, 0, ...wmf(1),
+      ...le(0), ...le(8), ...le(2000), ...le(600), 0, 0, 0, 0, ...wmf(2),
+      // OLE の物 7: 頭 (01 80 00 01、u16 0、u16 番号) + 複合文書 + 見た目の WMF (u32 2、u32 0、幅、高さ、4 バイト)
+      0x01, 0x80, 0x00, 0x01, 0, 0, 7, 0, ...new Array(16).fill(0), 0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1, ...new Array(24).fill(0),
+      ...le(2), ...le(0), ...le(3000), ...le(900), 0, 0, 0, 0, ...wmf(3),
+    ];
+    ParseWarn.reset();
+    const doc = DczReader.parse(build(rows, { declare: true, after }));
+    expect(ParseWarn.count).toBe(0);
+    const rs = doc._sxfRasters || [];
+    expect(rs.length).toBe(2);
+    const dv = (u: Uint8Array) => new DataView(u.buffer, u.byteOffset);
+    const a = rs[0].data as Uint8Array, o = rs[1].data as Uint8Array;
+    expect(new TextDecoder().decode(a.subarray(0, 8))).toBe('METAFILE');
+    expect([dv(a).getUint32(32, true), dv(a).getUint32(36, true), dv(a).getUint32(40, true), a[a.length - 1]]).toEqual([8, 2000, 600, 2]);   // 2 枚目
+    expect([dv(o).getUint32(36, true), dv(o).getUint32(40, true), o[o.length - 1]]).toEqual([3000, 900, 3]);   // OLE の物 7
+    expect(rs[1].name).toBe('貼り付けた物7');
+  });
 });

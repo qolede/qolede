@@ -70,6 +70,7 @@ export const dgnDefaultColors = () => DEFAULT_COLORS;
 /**
  * 【追加 0.593】CadArc の範囲は円全体で数える。半径の大きな短い円弧があると、全体を出したときに図面が小さくなる (実物 06944)。
  * 円弧の本当の広がりで図面の範囲を求め、そこからはみ出す円弧だけ折線に直す。
+ * 【注 0.1362】CadArc.bounds が円弧の通る範囲だけになったので、今はほとんど折線にならない (残しておく)。
  */
 export function tightenDgnArcs(ents: CadEntity[]) {
   const pts = (a: CadArc) => {

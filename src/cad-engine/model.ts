@@ -669,13 +669,23 @@ export class CadArc extends CadEntity { // mathacad/model/entity/CadArc.java
       this.centerPt.y + this.r * Math.sin(this.ea * Math.PI / 180)
     );
   }
+  /** 【変更 0.1362】円弧の通る範囲だけ (両端と、途中で通る 0°・90°・180°・270° の点)。
+   *  0.1361 までは円全体 (中心 ± 半径) で、半径 8,400 の短い円弧 1 本で全体表示が 10 倍以上に広がった (DynaCAD の施工要領図)。
+   *  開きの角度が 0 か 360° 以上なら円全体 */
   bounds() {
-    return new Bounds2D(
-      this.centerPt.x - this.r,
-      this.centerPt.y - this.r,
-      this.centerPt.x + this.r,
-      this.centerPt.y + this.r
-    );
+    const cx = this.centerPt.x, cy = this.centerPt.y, r = this.r;
+    const a0 = this.isCw ? this.ea : this.sa, a1 = this.isCw ? this.sa : this.ea;   // 反時計回りに a0 → a1
+    let sw = ((a1 - a0) % 360 + 360) % 360;
+    if (!Number.isFinite(sw) || sw < 1e-9 || Math.abs(a1 - a0) >= 360) return new Bounds2D(cx - r, cy - r, cx + r, cy + r);
+    const pt = (deg: number) => [cx + r * Math.cos(deg * Math.PI / 180), cy + r * Math.sin(deg * Math.PI / 180)];
+    const p0 = pt(a0), p1 = pt(a0 + sw);
+    let minX = Math.min(p0[0], p1[0]), maxX = Math.max(p0[0], p1[0]), minY = Math.min(p0[1], p1[1]), maxY = Math.max(p0[1], p1[1]);
+    const s0 = ((a0 % 360) + 360) % 360;
+    for (let q = Math.ceil(s0 / 90) * 90; q < s0 + sw; q += 90) {
+      const k = ((q / 90) % 4 + 4) % 4;
+      if (k === 0) maxX = cx + r; else if (k === 1) maxY = cy + r; else if (k === 2) minX = cx - r; else minY = cy - r;
+    }
+    return new Bounds2D(minX, minY, maxX, maxY);
   }
 }
 // =================================================================================================
@@ -1358,6 +1368,8 @@ export class CadDocument { // mathacad/model/CadDocument.java
   declare _drawOrder?: boolean;   // 【追加 0.1184】描く順 (SORTENTSTABLE) で並べ替えた。画層ごとでなく図形の列の順に描く
   declare _header: CadHeader | Record<string, any>;   // 読み取り部は素のオブジェクト (変数の表) を渡す。本体が Worker から受け取るときに CadHeader にする
   declare _layers: Record<string, CadLayer>;
+  /** 【追加 0.1362】全体の範囲に表示しないレイヤの図形を入れない (DynaCAD。表示しないレイヤの線が用紙の外まで伸びていて、全体表示が片寄った) */
+  declare _boundsSkipHidden?: boolean;
   declare _blocks: Record<string, CadBlock>;
   declare _entities: CadEntity[];
   declare _paperLayouts: PaperLayout[];
@@ -1455,7 +1467,9 @@ export class CadDocument { // mathacad/model/CadDocument.java
   }
   bounds() {
     let result = null;
+    const skip = this._boundsSkipHidden;
     for (const e of this._entities) {
+      if (skip && this._layers[e._props.layerName]?.visible === false) continue;   // 【追加 0.1362】
       const b = e.bounds();
       if (!CadDocument.finiteBounds(b)) continue;   // 【修正 0.439】
       result = result ? result.expand(b) : b;

@@ -127,7 +127,8 @@ describe('円弧の範囲', () => {
     const small = new CadArc(new Point2D(0, 0), 1, 0, 90, pr), far = new CadArc(new Point2D(0, 1000), 1000, 269, 271, pr), l = new CadLine(new Point2D(-1, 0), new Point2D(5, 5), pr);
     const out = tightenDgnArcs([small, far, l]);
     expect(out[0]).toBe(small);
-    expect(out[1].constructor.name).toBe('CadPolyline');
+    // 【変更 0.1362】CadArc.bounds が円弧の通る範囲だけになったので、半径の大きな短い円弧もはみ出さず、円弧のまま
+    expect(out[1]).toBe(far);
     expect(out[2]).toBe(l);
   });
 });

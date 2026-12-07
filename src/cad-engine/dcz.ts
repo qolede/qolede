@@ -51,6 +51,8 @@ export interface DczMeta {
   settings: boolean;   // 【追加 0.1343】読み終えた位置 + 10 に「画面設定」がある (本体を正しく読み終えた印)
   images: number;      // 【追加 0.1361】画像の枠 (種類 0x97) の数
   hidden: number;      // 【追加 0.1343】表示しない記録 (3 バイト目 = 0x88、消した図形・前の版の写し) の数
+  layerRows: number;   // 【追加 0.1362】レイヤの区分の表で、レイヤが分かった行の数
+  hiddenLayers: number;   // 【追加 0.1362】表示しないレイヤの図形の数
   extraRows: number;   // 【追加 0.1343】図面の後ろの索引 (u32 0 の後に 00 02 00 00 の行が続く) から先の行の数。描かない
 }
 
@@ -145,9 +147,9 @@ export const DczReader = {
    *  見本 03・04 は 1 枚で、EOI (FF D9) の後は 0 が並んでファイルが終わる。2 枚以上の区切りは見本が無く、
    *  EOI の後に 0 が 4 バイト以上続く所 (またはファイルの終わり) を 1 枚の終わりと見る (推測) */
   images(u8: Uint8Array, from: number): Uint8Array[] {
-    const out: Uint8Array[] = [];
+    const found: { at: number; data: Uint8Array }[] = [];
     let i = Math.max(0, from);
-    while (out.length < DCZ_IMAGES) {
+    while (found.length < DCZ_IMAGES) {
       let s = -1;
       for (let k = i; k + 3 <= u8.length; k++) if (u8[k] === 0xff && u8[k + 1] === 0xd8 && u8[k + 2] === 0xff) { s = k; break; }
       if (s < 0) break;
@@ -158,9 +160,58 @@ export const DczReader = {
         while (z < u8.length && z < k + 6 && u8[z] === 0) z++;
         if (z === u8.length || z === k + 6) { e = k + 2; break; }
       }
-      out.push(u8.slice(s, e));
+      found.push({ at: s, data: u8.slice(s, e) });
       i = e;
     }
+    // 【追加 0.1362】貼り付けた表など (OLE) の見た目の WMF。「u32 0、u32 8、幅、高さ (0.01 mm)、4 バイト」の後に
+    //   WMF (01 00 09 00 00 03、7 バイト目から u32 の大きさ (2 バイト単位)) が続く (見本 p1-7・9・11。DynaCAD に読み込んだ Excel の表)。
+    //   描く側 (app の sxf-raster) が読めるよう、一太郎・RTF と同じ「METAFILE」の 48 バイトの頭を付ける (32 = 写像の種類 8、36・40 = 幅・高さ)
+    const rd = (k: number) => (u8[k] | (u8[k + 1] << 8) | (u8[k + 2] << 16) | (u8[k + 3] << 24)) >>> 0;
+    for (let k = Math.max(0, from) + 20; k + 18 <= u8.length && found.length < DCZ_IMAGES; k++) {
+      if (u8[k] !== 1 || u8[k + 1] !== 0 || u8[k + 2] !== 9 || u8[k + 3] !== 0 || u8[k + 4] !== 0 || u8[k + 5] !== 3) continue;
+      if (rd(k - 20) !== 0 || rd(k - 16) !== 8) continue;
+      const w = rd(k - 12), h = rd(k - 8), size = rd(k + 6) * 2;
+      if (!(w > 0 && h > 0) || size < 18 || k + size > u8.length) continue;
+      found.push({ at: k, data: DczReader.wrapWmf(u8.subarray(k, k + size), w, h) });
+      k += size - 1;
+    }
+    return found.sort((a, b) => a.at - b.at).slice(0, DCZ_IMAGES).map(f => f.data);
+  },
+
+  /** 【追加 0.1362】WMF に一太郎・RTF と同じ「METAFILE」の 48 バイトの頭を付ける (32 = 写像の種類 8 (MM_ANISOTROPIC)、36・40 = 幅・高さ (0.01 mm)) */
+  wrapWmf(body: Uint8Array, w: number, h: number): Uint8Array {
+    const wrap = new Uint8Array(48 + body.length);
+    wrap.set([0x4d, 0x45, 0x54, 0x41, 0x46, 0x49, 0x4c, 0x45]);   // METAFILE
+    const dv = new DataView(wrap.buffer);
+    dv.setUint32(32, 8, true);
+    dv.setUint32(36, w, true);
+    dv.setUint32(40, h, true);
+    wrap.set(body, 48);
+    return wrap;
+  },
+  /** 【追加 0.1362】貼り付けた OLE の物 (Excel の表など) の見た目。本体の後ろに「01 80 00 01、u16 0、u16 番号」の頭と OLE の複合文書
+   *  (D0 CF 11 E0 …) が番号の順に並び、その後ろに「u32 2、u32 0、幅、高さ (0.01 mm)、4 バイト」+ WMF の見た目が続く (見本 p1-11)。
+   *  番号 → METAFILE の頭を付けた WMF */
+  oleImages(u8: Uint8Array, from: number): Map<number, Uint8Array> {
+    const rd = (k: number) => (u8[k] | (u8[k + 1] << 8) | (u8[k + 2] << 16) | (u8[k + 3] << 24)) >>> 0;
+    const heads: { at: number; no: number }[] = [];
+    for (let k = Math.max(0, from) + 24; k + 8 <= u8.length && heads.length < DCZ_IMAGES * 4; k++) {
+      if (u8[k] !== 0xd0 || u8[k + 1] !== 0xcf || u8[k + 2] !== 0x11 || u8[k + 3] !== 0xe0) continue;
+      if (u8[k - 24] !== 0x01 || u8[k - 23] !== 0x80 || u8[k - 22] !== 0x00 || u8[k - 21] !== 0x01) continue;
+      heads.push({ at: k, no: u8[k - 18] | (u8[k - 17] << 8) });
+    }
+    const out = new Map<number, Uint8Array>();
+    heads.forEach((hd, j) => {
+      const until = j + 1 < heads.length ? heads[j + 1].at : u8.length;
+      for (let k = hd.at + 20; k + 18 <= until; k++) {
+        if (u8[k] !== 1 || u8[k + 1] !== 0 || u8[k + 2] !== 9 || u8[k + 3] !== 0 || u8[k + 4] !== 0 || u8[k + 5] !== 3) continue;
+        if (rd(k - 20) !== 2 || rd(k - 16) !== 0) continue;
+        const w = rd(k - 12), h = rd(k - 8), size = rd(k + 6) * 2;
+        if (!(w > 0 && h > 0) || size < 18 || k + size > u8.length) continue;
+        if (!out.has(hd.no) && out.size < DCZ_IMAGES) out.set(hd.no, DczReader.wrapWmf(u8.subarray(k, k + size), w, h));
+        break;
+      }
+    });
     return out;
   },
 
@@ -279,7 +330,7 @@ export const DczReader = {
     const isHead = (r: number) => (B(r, 3) & 0x80) !== 0 && U32(r, 4) > 0 && U32(r, 4) < DCZ_RECORD_ROWS && r + U32(r, 4) <= nRows;
 
     // ---- レイヤ (最初の組。名前がまた出てきたら終わり) ----
-    const layerNames: string[] = [], layerPens: number[] = [], layerLts: number[] = [];
+    const layerNames: string[] = [], layerPens: number[] = [], layerLts: number[] = [], layerShown: boolean[] = [];
     for (let r = 0; r + 1 < nRows && r < 3 * DCZ_LAYERS; r += 3) {
       if (U32(r, 0) !== 0 || U32(r, 4) !== 3) break;
       const name = str(r + 1).trim();
@@ -287,6 +338,8 @@ export const DczReader = {
       layerNames.push(name || 'ﾚｲﾔ' + (layerNames.length + 1));
       layerPens.push(B(r, 8));
       layerLts.push(B(r, 10));
+      // 【追加 0.1362】15 バイト目の最上位ビット = 表示する (0x60 = 表示しない。DEFPOINTS・補助線など。縮小画像にも出ない)
+      layerShown.push((B(r, 15) & 0x80) !== 0);
     }
     const pens = DczReader.pens(u8, best);
     const lt = DczReader.lineTypes(u8, best);
@@ -304,11 +357,35 @@ export const DczReader = {
       const name = n >= 1 && n <= layerNames.length ? n + ' ' + layerNames[n - 1] : NO_LAYER;
       if (!layers[name]) {
         const col = n >= 1 && n <= layerNames.length ? color(layerPens[n - 1]) : CadColor.byIndex(7);
-        Object.defineProperty(layers, name, { value: new CadLayer(name, col, true, true, n >= 1 && n <= layerNames.length ? ltName(layerLts[n - 1]) : '', -1.0), enumerable: true, writable: true, configurable: true });
+        Object.defineProperty(layers, name, { value: new CadLayer(name, col, n >= 1 && n <= layerNames.length ? layerShown[n - 1] : true, true, n >= 1 && n <= layerNames.length ? ltName(layerLts[n - 1]) : '', -1.0), enumerable: true, writable: true, configurable: true });
       }
       return name;
     };
     layerNames.forEach((_, k) => layerOf(k + 1));
+
+    // 【追加 0.1362】レイヤの区分の表。図形はレイヤの順に並び、その前に「u32 0、行数 n、図形の行の合計」の行と
+    //   n − 1 行の「0、始まり、行数、レイヤの番号 (1 から)」が置かれる (始まりは表の次の行から数え、前の行の始まり + 行数)。
+    //   0.1361 までは図形の 12 バイト目をレイヤとしていたが、見本 22 個で表のレイヤと 1 つも合わない (レイヤではない)。
+    //   表に無い行の図形は「レイヤ無し」にする
+    const secLayer = new Int32Array(nRows);
+    let secRows = 0;
+    for (let q = 0; q + 1 < nRows; q++) {
+      const n = U32(q, 4), tot = U32(q, 8);
+      if (U32(q, 0) !== 0 || n < 2 || n > DCZ_LAYERS + 1 || tot < 1 || q + n + tot > nRows || (B(q, 3) & 0x80)) continue;
+      let sum = 0, prev = 0, okT = true;
+      for (let k = 1; k < n && okT; k++) {
+        const st = U32(q + k, 4), cnt = U32(q + k, 8), ly = U32(q + k, 12);
+        if (U32(q + k, 0) !== 0 || st !== sum || ly <= prev || ly > DCZ_LAYERS) okT = false;
+        sum += cnt; prev = ly;
+      }
+      if (!okT || sum !== tot) continue;
+      for (let k = 1; k < n; k++) {
+        const from = q + n + U32(q + k, 4), cnt = U32(q + k, 8);
+        secLayer.fill(U32(q + k, 12), from, from + cnt);
+      }
+      secRows += tot;
+      q += n + tot - 1;
+    }
 
     // ---- 部品の表 (縮尺の文字で終わる 7 行: 範囲の最小・最大、基点、…、倍率 2 行、縮尺) ----
     const defs: Def[] = [];
@@ -326,7 +403,7 @@ export const DczReader = {
     }
 
     // ---- 図形を並べる ----
-    const meta: DczMeta = { version: head.version, title: head.title, start: best, rows: nRows, declared, settings: DczReader.settingsAt(u8, bodyEnd + 10), truncated, counts: {}, ignored: {}, layers: layerNames, parts: defs.length, inserts: 0, insertsDrawn: 0, images: 0, hidden: 0, extraRows: 0 };
+    const meta: DczMeta = { version: head.version, title: head.title, start: best, rows: nRows, declared, settings: DczReader.settingsAt(u8, bodyEnd + 10), truncated, counts: {}, ignored: {}, layers: layerNames, parts: defs.length, inserts: 0, insertsDrawn: 0, images: 0, hidden: 0, extraRows: 0, layerRows: secRows, hiddenLayers: 0 };
     const recs: { t: number; r: number; n: number; part: boolean; hidden: boolean }[] = [];
     // 【追加 0.1343】図面の後ろの索引: u32 0 の行の後に「00 02 00 00、始まり、行数」の行が 3 つ以上続く。
     // そこから先は図面に描かれない別の塊 (縮小画像にも出ない) なので読まない
@@ -383,20 +460,22 @@ export const DczReader = {
         if (m) { imgNames.set(+m[1], m[2]); break; }
       }
     }
-    const imgData = recs.some(rec => rec.t === 0x97) ? DczReader.images(u8, bodyEnd + 10) : [];
+    const imgData = recs.some(rec => rec.t === 0x97 && !rec.hidden) ? DczReader.images(u8, bodyEnd + 10) : [];
+    const oleData = recs.some(rec => rec.t === 0x96 && !rec.hidden) ? DczReader.oleImages(u8, bodyEnd + 10) : new Map<number, Uint8Array>();
     const rasters: SxfRaster[] = [];
 
     const ents: CadEntity[] = [];
     let budget = CAD_EXPAND_DOC_ENTITIES;
     const count = (k: string) => { meta.counts[k] = (meta.counts[k] || 0) + 1; };
     type Xf = ((p: Point2D) => Point2D) | null;
-    const props = (h0: number, id: string) => EntityProperties.of(id, layerOf(B(h0, 12)), B(h0, 8) ? color(B(h0, 8)) : CadColor.byLayer(), B(h0, 10) === 255 ? '' : (ltName(B(h0, 10)) || 'CONTINUOUS'), EntityProperties.LW_BY_LAYER);   // 【変更 0.1343】10 バイト目 = 線種 (255 = レイヤのとおり)   // ペン 0 はレイヤの色
+    const props = (h0: number, id: string) => EntityProperties.of(id, layerOf(secLayer[h0]), B(h0, 8) ? color(B(h0, 8)) : CadColor.byLayer(), B(h0, 10) === 255 ? '' : (ltName(B(h0, 10)) || 'CONTINUOUS'), EntityProperties.LW_BY_LAYER);   // 【変更 0.1343】10 バイト目 = 線種 (255 = レイヤのとおり)   // ペン 0 はレイヤの色
     const P = (p: Point2D, xf: Xf) => (xf ? xf(p) : p);
     const push = (e: CadEntity) => { if (--budget >= 0) ents.push(e); };
     /** 1 つの記録を図形にする。描かない種類は false */
     const emit = (t: number, h0: number, n: number, xf: Xf, sx: number, rotDeg: number): boolean => {
       const id = 'R' + h0;
       const pr = props(h0, id);
+      if (layers[pr.layerName]?.visible === false) meta.hiddenLayers++;
       switch (t) {
         case 0x81: {
           const a = pt(h0), b = pt(h0 + 1);
@@ -421,12 +500,13 @@ export const DczReader = {
           const s = (sw >= 0 ? a0 : a0 + sw) + rotDeg, e2 = s + Math.abs(sw);
           push(new CadArc(P(c, xf), rr * sx, s, e2, pr)); count('円弧'); return true;
         }
-        case 0x97: {
+        case 0x96: case 0x97: {
           // 【追加 0.1361】画像の枠。描く側 (app の sxf-raster) は 1 点目 = 左下、2 点目 = 左上、3 点目 = 右上
+          // 【追加 0.1362】0x96 = 貼り付けた OLE の物 (Excel の表など) の枠。番号は OLE の物の番号で、見た目の WMF を描く
           const idx = U32(h0 + 2, 8), c = [2, 3, 4, 5].map(k => pt(h0 + k));
           if (n < 6 || U32(h0 + 2, 4) !== 4 || c.some(p => !p)) throw new Error('画像の枠が読めない');
           const [bl, br, tr, tl] = c as Point2D[];
-          const name = imgNames.get(idx) || '画像' + idx, data = imgData[idx - 1];
+          const name = t === 0x96 ? '貼り付けた物' + idx : imgNames.get(idx) || '画像' + idx, data = t === 0x96 ? oleData.get(idx) : imgData[idx - 1];
           pr.lineTypeName = '';
           pr.rasterIdx = rasters.length;
           pr.rasterColor = pr.color;
@@ -617,7 +697,8 @@ export const DczReader = {
     if (!ents.length) throw new FormatError('DynaCAD の図面に描ける図形 (線・円・文字など) が見つかりません');
     const doc = new CadDocument(new CadHeader({}), layers, {}, ents, [], lt.patterns);   // 【変更 0.1343】線種の表
     doc._dcz = meta;
-    if (rasters.length) doc._sxfRasters = rasters;   // 【追加 0.1361】SXF・JWW のラスタと同じ経路で描く (app の formats/cad/sxf-raster)
+    if (rasters.length) doc._sxfRasters = rasters;
+    doc._boundsSkipHidden = true;   // 【追加 0.1362】表示しないレイヤ (DEFPOINTS など) の図形は全体の範囲に入れない   // 【追加 0.1361】SXF・JWW のラスタと同じ経路で描く (app の formats/cad/sxf-raster)
     return doc;
   }
 };
