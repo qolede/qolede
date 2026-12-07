@@ -45,7 +45,7 @@ describe('図形から形を作り、近くの交点を引く', () => {
     addEntityPieces(ps, new CadPolyline([new CadPolyline.Vertex(new Point2D(30, 0), 1), new CadPolyline.Vertex(new Point2D(40, 0), 0)], false, P()), 1);
     addEntityPieces(ps, L(35, -10, 35, 10), 1);
     addEntityPieces(ps, new CadText(new Point2D(0, 0), 2, 'ABC', 0, 1, '', 0, 0, null, P()), 1);
-    expect(ps.n).toBe(5 + 4);   // 文字は枠の 4 辺
+    expect(ps.n).toBe(5 + 4 + 2);   // 文字は枠の 4 辺と、枠の中を引くための対角線 2 本 (0.1352)
     const g = pieceGrid(ps);
     const c = nearestIntersection(ps, g, 5.2, 0.3, 1)!;
     expect(c.x).toBeCloseTo(5, 9); expect(c.y).toBeCloseTo(0, 9);

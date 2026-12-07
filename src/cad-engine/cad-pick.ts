@@ -6,15 +6,18 @@
 //   形 (piece) は線分と円弧の 2 種類。楕円・スプライン・寸法の線などは細かい線分に直す。
 //   1 つの形は Float64Array に 8 つの数で持つ (図形の多い図面で小さな物を何百万も作らないため)。
 //     [種類, a, b, c, d, e, 実寸の倍率 f, 印]   種類 0 = 線分 (a,b)→(c,d)、1 = 円弧 中心 (a,b)・半径 c・始まりの角 d・回る角 e (ラジアン、正は反時計回り)
-//     印 1 = 押して調べるだけ (文字の枠・ハッチングの境界・寸法の線。交点は求めない)
+//     印 1 = 押して調べるだけ (文字の枠・ハッチングの境界・寸法の線。交点は求めない)、2 = 文字の枠の対角線 (0.1352。枠の中を引くため)
 // =================================================================================================
-import { CadArc, CadCircle, CadDimension, CadEllipse, CadEntity, CadHatch, CadInsert, CadLine, CadMtext, CadPolyline, CadSolid, CadSpline, CadText, CadWipeout, Point2D } from './model';
+import { CadArc, CadCircle, CadColor, CadDimension, CadEllipse, CadEntity, CadHatch, CadInsert, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadWipeout, CadXline, EntityProperties, Point2D } from './model';
+import type { CadLayer } from './model';
+import { fmtArea, fmtLen, plainMtext } from './cad-measure';
 import { SplineEvaluator } from './transform';
 
 const TAU = Math.PI * 2;
 export const PIECE_STRIDE = 8;
 export const PIECE_SEG = 0, PIECE_ARC = 1;
 export const PIECE_PICK_ONLY = 1;
+export const PIECE_AREA = 2;   // 【追加 0.1352】文字の枠の対角線。格子の索引で枠の中を引くためだけの形 (近さは枠の中かどうかで決め、光らせない)
 
 /** 形の列 (線分と円弧)。ents[i] は i 番目の形の元の図形 */
 export class PieceSet {
@@ -123,7 +126,11 @@ export function addEntityPieces(ps: PieceSet, e: CadEntity, f: number, blockEnts
     for (const loop of e.boundaries()) ps.path(e, loop, true, f, PIECE_PICK_ONLY);
   } else if (e instanceof CadText || e instanceof CadMtext) {
     const box = textBox(e);
-    if (box) ps.path(e, box, true, f, PIECE_PICK_ONLY);
+    if (box) {
+      ps.path(e, box, true, f, PIECE_PICK_ONLY);
+      ps.seg(e, box[0].x, box[0].y, box[2].x, box[2].y, f, PIECE_AREA);
+      ps.seg(e, box[1].x, box[1].y, box[3].x, box[3].y, f, PIECE_AREA);
+    }
   } else if (e instanceof CadDimension) {
     const be = blockEnts ? blockEnts(e.blockName()) : null;
     if (be) {
@@ -317,7 +324,7 @@ export function piecesNear(ps: PieceSet, grid: BoxGrid, x: number, y: number, r:
 }
 /** (x, y) から r までにある交点のうち、いちばん近いもの。押して調べるだけの形 (文字の枠など) は使わない */
 export function nearestIntersection(ps: PieceSet, grid: BoxGrid, x: number, y: number, r: number, max = 48): { x: number; y: number; f: number; d: number } | null {
-  const near = piecesNear(ps, grid, x, y, r, max * 2).filter(i => ps.flag(i) !== PIECE_PICK_ONLY).slice(0, max);
+  const near = piecesNear(ps, grid, x, y, r, max * 2).filter(i => ps.flag(i) === 0).slice(0, max);
   let best: { x: number; y: number; f: number; d: number } | null = null;
   const out: number[] = [];
   for (let a = 0; a < near.length; a++) for (let b = a + 1; b < near.length; b++) {
@@ -329,4 +336,130 @@ export function nearestIntersection(ps: PieceSet, grid: BoxGrid, x: number, y: n
     }
   }
   return best;
+}
+
+// ---- 【追加 0.1352】図形を押して調べる (dxf-viewer の「線を押すと画層を出す」を広げたもの) ----
+function inPoly(x: number, y: number, pts: { x: number; y: number }[]): boolean {
+  let inside = false;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const a = pts[i], b = pts[j];
+    if ((a.y > y) !== (b.y > y) && x < (b.x - a.x) * (y - a.y) / (b.y - a.y) + a.x) inside = !inside;
+  }
+  return inside;
+}
+/** (x, y) の近く (r まで) でいちばん近い図形と、その図形の形の番号 (光らせるため)。文字は枠の中を押しても当たる。
+ * 同じ近さなら、文字・寸法・ハッチングより線などを先にする */
+export function pickEntity(ps: PieceSet, grid: BoxGrid, x: number, y: number, r: number): { e: CadEntity; idx: number[] } | null {
+  let best: CadEntity | null = null, bd = Infinity;
+  grid.query(x - r, y - r, x + r, y + r, i => {
+    const e = ps.ents[i], fl = ps.flag(i);
+    let d = fl === PIECE_AREA ? Infinity : ps.dist(i, x, y);
+    if (fl === PIECE_AREA && (e instanceof CadText || e instanceof CadMtext)) { const b = textBox(e); if (b && inPoly(x, y, b)) d = 0; }
+    if (d > r) return;
+    const k = d + (fl !== 0 ? r * 0.25 : 0);   // 押して調べるだけの形は少し遠いとみなす
+    if (k < bd) { bd = k; best = e; }
+  });
+  if (!best) return null;
+  const idx: number[] = [];
+  for (let i = 0; i < ps.n; i++) if (ps.ents[i] === best && ps.flag(i) !== PIECE_AREA) idx.push(i);
+  return { e: best, idx };
+}
+
+export const ENTITY_KIND: [new (...a: any[]) => CadEntity, string][] = [
+  [CadLine, '線'], [CadPolyline, '折れ線'], [CadCircle, '円'], [CadArc, '円弧'], [CadEllipse, '楕円'], [CadSpline, 'スプライン'],
+  [CadSolid, '塗りつぶし (SOLID)'], [CadPoint, '点'], [CadText, '文字'], [CadMtext, '複数行の文字'], [CadDimension, '寸法'],
+  [CadHatch, 'ハッチング'], [CadWipeout, '背景で隠す図形 (WIPEOUT)'], [CadXline, '限りの無い線'], [CadInsert, 'ブロックの挿入']
+];
+export function entityKind(e: CadEntity): string {
+  for (const [C, n] of ENTITY_KIND) if (e instanceof C) return n;
+  return '図形';
+}
+/** 色の書き方 (ACI の番号と #rrggbb) */
+export function colorText(c: CadColor | null | undefined, layer: CadLayer | null): string {
+  if (!c) return '—';
+  if (c.isByLayer()) return '画層の色 (ByLayer)' + (layer ? ' = ' + colorText(layer.color, null) : '');
+  if (c.isByBlock()) return 'ブロックの色 (ByBlock)';
+  return (c.aciIndex >= 1 && c.aciIndex <= 255 ? '色番号 ' + c.aciIndex + ' ' : '') + c.toHex();
+}
+function lineTypeText(name: string, layer: CadLayer | null): string {
+  const n = String(name || '').trim(), u = n.toUpperCase();
+  if (!n || u === 'BYLAYER') return '画層の線種 (ByLayer)' + (layer ? ' = ' + (layer.lineTypeName || '実線') : '');
+  if (u === 'BYBLOCK') return 'ブロックの線種 (ByBlock)';
+  if (u === 'CONTINUOUS') return n + ' (実線)';
+  return n;
+}
+function weightText(w: number, layer: CadLayer | null): string {
+  if (w === EntityProperties.LW_BY_LAYER || !isFinite(w)) return '画層の線幅 (ByLayer)' + (layer && layer.lineWeightMm >= 0 ? ' = ' + layer.lineWeightMm.toFixed(2) + ' mm' : '');
+  if (w === EntityProperties.LW_BY_BLOCK) return 'ブロックの線幅 (ByBlock)';
+  if (w === EntityProperties.LW_DEFAULT || w < 0) return '既定の線幅';
+  return w.toFixed(2) + ' mm';
+}
+const deg = (a: number) => (Math.round(a * 1000) / 1000).toLocaleString('ja-JP', { maximumFractionDigits: 3 }) + '°';
+/** 折れ線の長さ (ふくらみの円弧も) と、閉じていれば面積 (ふくらみの弓形も足し引きする)。図面の単位 */
+export function polylineMeasure(e: CadPolyline): { len: number; area: number | null } {
+  const vs = e.vertices(), n = vs.length, closed = e.closed();
+  let len = 0, a2 = 0;
+  const last = closed ? n : n - 1;
+  for (let i = 0; i < last; i++) {
+    const v = vs[i], w = vs[(i + 1) % n];
+    const p = v.point || (v as unknown as Point2D), q = w.point || (w as unknown as Point2D);
+    const c = Math.hypot(q.x - p.x, q.y - p.y), b = v.bulge || 0;
+    a2 += p.x * q.y - q.x * p.y;
+    if (Math.abs(b) > 1e-10 && c > 0) {
+      const th = 4 * Math.atan(b), r = c / (2 * Math.abs(Math.sin(th / 2)));
+      len += Math.abs(th) * r;
+      a2 += Math.sign(th) * r * r * (Math.abs(th) - Math.sin(Math.abs(th)));   // 弓形 (×2)
+    } else len += c;
+  }
+  return { len, area: closed && (n >= 3 || (n === 2 && vs.some(v => Math.abs(v.bulge || 0) > 1e-10))) ? Math.abs(a2) / 2 : null };
+}
+/** 押した図形の説明 (1 行ずつ)。f は実寸の倍率 (実寸 mm / 図面の 1 単位) */
+export function describeEntity(e: CadEntity, o: { layer: CadLayer | null; block: string; f: number }): string[] {
+  const pr = e.properties ? e.properties() : null;
+  const out: string[] = [];
+  let kind = entityKind(e);
+  if (e instanceof CadPolyline && e.closed()) kind += ' (閉じた)';
+  out.push('種類 ' + kind);
+  if (pr) {
+    out.push('画層 ' + (pr.layerName || '0'));
+    out.push('色 ' + colorText(pr.color, o.layer));
+    out.push('線種 ' + lineTypeText(pr.lineTypeName, o.layer));
+    out.push('線幅 ' + weightText(pr.lineWeightMm, o.layer));
+  }
+  if (o.block) out.push('ブロック ' + o.block);
+  const L = (v: number) => fmtLen(v * o.f);
+  if (e instanceof CadLine) {
+    const a = e.start(), b = e.end();
+    out.push('長さ ' + L(Math.hypot(b.x - a.x, b.y - a.y)) + ' ・ 向き ' + deg(Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI));
+  } else if (e instanceof CadPolyline) {
+    const m = polylineMeasure(e);
+    out.push('頂点 ' + e.vertices().length + ' ・ 長さ ' + L(m.len) + (m.area !== null ? ' ・ 面積 ' + fmtArea(m.area * o.f * o.f) : ''));
+  } else if (e instanceof CadCircle) {
+    const r = e.radius();
+    out.push('半径 ' + L(r) + ' ・ 直径 ' + L(r * 2) + ' ・ 周 ' + L(TAU * r));
+  } else if (e instanceof CadArc) {
+    let sw = e.isCw ? e.startAngle() - e.endAngle() : e.endAngle() - e.startAngle();
+    sw = ((sw % 360) + 360) % 360 || 360;
+    out.push('半径 ' + L(e.radius()) + ' ・ 中心角 ' + deg(sw) + ' ・ 弧の長さ ' + L(e.radius() * sw * Math.PI / 180));
+  } else if (e instanceof CadEllipse) {
+    const m = e.majorAxisEndpoint(), a = Math.hypot(m.x, m.y);
+    out.push('長半径 ' + L(a) + ' ・ 短半径 ' + L(a * e.minorRatio()));
+  } else if (e instanceof CadText || e instanceof CadMtext) {
+    const t = e instanceof CadMtext ? plainMtext(String(e.txt || '')) : String(e.txt || '');
+    out.push('文字「' + (t.length > 200 ? t.slice(0, 200) + '…' : t) + '」');
+    out.push('文字の高さ ' + L(Math.abs(e.h)));
+  } else if (e instanceof CadDimension) {
+    const t = String(e.txt || '').replace(/\\P/g, ' ');
+    const t7 = (e.dimType || 0) & 7;   // 2・5 は角度の寸法 (測った値はラジアン)
+    const v = !isFinite(e.meas) ? '' : t7 === 2 || t7 === 5 ? deg(e.meas * 180 / Math.PI) : L(e.meas);
+    out.push('寸法' + (t && t !== '<>' ? ' 文字「' + t + '」' : '') + (v ? ' ・ 測った値 ' + v : ''));
+  } else if (e instanceof CadHatch) {
+    out.push(e.hatchType() === CadHatch.HatchType.SOLID ? '塗り' : '模様 ' + (e.patternName() || '—'));
+  } else if (e instanceof CadPoint) {
+    const p = e.position();
+    out.push('座標 X ' + p.x.toFixed(3) + ' ・ Y ' + p.y.toFixed(3));
+  }
+  const h = pr && pr.handle;
+  if (h && h !== '0') out.push('ハンドル ' + h);
+  return out;
 }

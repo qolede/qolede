@@ -8,12 +8,14 @@
 //   ・【追加 0.1064 載せ直し】0.1047 の「測る」(formats/cad/cad-measure) をここにまとめた。そこから引き継いだもの: SXF で部分図の縮尺が無い図面の
 //     縮尺「自動」は、管理ファイルの図面縮尺 (1:500 など) を使う。Backspace で 1 点戻す、Esc で欄を閉じる。欄を開いている間は、Shapefile・SIMA・DM の
 //     図形を押しても選ばない (renderer.measuring)。
+//   ・【追加 0.1352】調べる: 図形を押すと、種類・画層・色・線種・線幅・ブロック名 (いちばん外側)・ハンドルと大きさ (長さ・半径・面積・文字など) を出し、
+//     その図形を光らせる (dxf-viewer の「線を押すと画層を出す」を、すべての CAD 形式と図形に広げた)。文字は枠の中を押しても当たる。
 //   ・【追加 0.1351】交点に吸い付く (dxf-viewer (MIT) の案 1)。線・折れ線・円・円弧・楕円・スプラインなどの交点を、押した所の近く (12 画素) の
 //     形だけでその場で求める (cad-engine/cad-pick)。端点などと同じ所なら端点などを出す。
 // 吸い付く点と文字は、欄を開いたとき (と図面・シートが変わったとき) に、描くために組んだ図形から 1 回だけ集める (common でなく cad-engine/cad-measure)。
 import { collectSnaps, collectTexts, findTexts, fmtArea, fmtLen, nearestSnap, polyArea, polyLength, scaleLabel, SNAP_LABEL } from '../../../cad-engine/cad-measure';
 import type { CadTextHit, SnapPt } from '../../../cad-engine/cad-measure';
-import { addEntityPieces, nearestIntersection, pieceGrid, PieceSet } from '../../../cad-engine/cad-pick';   // 【追加 0.1351】
+import { addEntityPieces, describeEntity, nearestIntersection, pickEntity, PIECE_ARC, PIECE_STRIDE, pieceGrid, PieceSet } from '../../../cad-engine/cad-pick';   // 【追加 0.1351】describeEntity・pickEntity は 0.1352
 import type { BoxGrid } from '../../../cad-engine/cad-pick';
 import type { CadEntity, CadDocument, SxfAttrGroup } from '../../../cad-engine/index';
 import { SxfAttrPick } from '../../../cad-engine/index';
@@ -24,7 +26,7 @@ import { imeBusy, pageEl } from '../../base/prelude';
 import type { CadRenderer } from './cad-renderer';
 
 const SNAP_PX = 12, MAX_SNAPS = CAD_SNAP_POINTS, MAX_TEXTS = CAD_FIND_TEXTS;
-type Mode = 'dist' | 'poly' | 'area' | 'coord' | 'attr';   // attr: 【追加 0.1100】SXF の属性の付いた図形を押して属性を出す
+type Mode = 'dist' | 'poly' | 'area' | 'coord' | 'info' | 'attr';   // attr: 【追加 0.1100】SXF の属性の付いた図形を押して属性を出す。info: 【追加 0.1352】図形を押して調べる
 interface MPt { x: number; y: number; snap: SnapPt | null; }
 
 export const CadTools = {
@@ -45,6 +47,7 @@ export const CadTools = {
   _down: null as { x: number; y: number } | null,
   attrGroups: new WeakMap<CadDocument, SxfAttrGroup[]>(),   // 【追加 0.1100】図面ごとの属性のグループ (属性を初めて押したときに集める)
   attrHit: null as SxfAttrGroup | null,
+  infoHit: null as { e: CadEntity; idx: number[] } | null,   // 【追加 0.1352】「調べる」で押した図形と、その形の番号 (光らせる)
   attrPicked: false,
   _raf: 0,
   available() { return !!CadTools.r && !!CadTools.r.doc; },
@@ -144,7 +147,7 @@ export const CadTools = {
     CadTools.markAt = -1;
     CadTools.syncMarks();   // 【追加 0.1233】
     CadTools.pts = []; CadTools.hover = null; CadTools.snaps = []; CadTools.pieces = null; CadTools.pgrid = null; CadTools.texts = []; CadTools.hits = []; CadTools.hitAt = -1; CadTools.builtFor = null;
-    CadTools.attrHit = null; CadTools.attrPicked = false;
+    CadTools.attrHit = null; CadTools.attrPicked = false; CadTools.infoHit = null;
     if (CadTools.el) CadTools.el.hidden = true;
     CadTools.syncButton();
   },
@@ -244,6 +247,21 @@ export const CadTools = {
       out.textContent = t;
       return;
     }
+    if (CadTools.mode === 'info') {
+      // 【追加 0.1352】押した図形の種類・画層・色・線種・線幅・ブロック名と大きさ
+      const h = CadTools.infoHit, r = CadTools.r as any;
+      if (!h || !r) t = CadTools.attrPicked ? '押した所の近くに図形がありません' : '図形を押してください (種類・画層・色・線種・ブロック名と大きさを出します)';
+      else {
+        const sel = (document.getElementById('ct-scale') as HTMLSelectElement | null)?.value || 'auto';
+        const fi = sel !== 'auto' ? CadTools.mmPerUnit() * Number(sel) : (CadTools.pieces?.factor(h.idx[0]) || CadTools.mmPerUnit());
+        const ln = h.e.properties?.().layerName;
+        const layer = ln !== undefined && r.doc ? r.doc.layer(ln) : null;
+        const blk = (r._fromBlock && r._fromBlock.get(h.e)) || '';
+        t = describeEntity(h.e, { layer, block: blk, f: fi }).join('\n') + (sel !== 'auto' ? '\n縮尺 1:' + sel + ' (選んだ縮尺)' : '');
+      }
+      out.textContent = t;
+      return;
+    }
     if (CadTools.mode === 'coord') {
       const q = p[p.length - 1];
       t = q ? '座標 X ' + q.x.toFixed(3) + ' ・ Y ' + q.y.toFixed(3) + ' (図面の座標)' + (q.snap ? ' ・ ' + SNAP_LABEL[q.snap.k] : '') : '点を押してください';
@@ -266,7 +284,7 @@ export const CadTools = {
       if (b.dataset.mode === 'attr') b.hidden = !CadTools.isSxf(CadTools.r);   // 【追加 0.1100】属性は SXF だけ
     });
   },
-  setMode(m: Mode) { CadTools.mode = m; CadTools.pts = []; CadTools.attrHit = null; CadTools.attrPicked = false; CadTools.syncModes(); CadTools.renderResult(); CadTools.redraw(); },
+  setMode(m: Mode) { CadTools.mode = m; CadTools.pts = []; CadTools.attrHit = null; CadTools.attrPicked = false; CadTools.infoHit = null; CadTools.syncModes(); CadTools.renderResult(); CadTools.redraw(); },
   /** 【追加 0.1100】今の図面の属性のグループ (初めてのときに集める) */
   groups(): SxfAttrGroup[] {
     const doc = (CadTools.r as any)?.doc as CadDocument | undefined;
@@ -275,7 +293,7 @@ export const CadTools = {
     if (!g) { try { g = SxfAttrPick.collect(doc); } catch (e) { void e; g = []; } CadTools.attrGroups.set(doc, g); }
     return g;
   },
-  clear() { CadTools.pts = []; CadTools.attrHit = null; CadTools.attrPicked = false; CadTools.renderResult(); CadTools.redraw(); },
+  clear() { CadTools.pts = []; CadTools.attrHit = null; CadTools.attrPicked = false; CadTools.infoHit = null; CadTools.renderResult(); CadTools.redraw(); },
   redraw() { const r = CadTools.r as any; if (r && r._queueOverlay) r._queueOverlay(); else if (r && r._queueDraw) r._queueDraw(); },   // 【変更 0.1169】印だけ
   // ---- 押した点 ----
   pick(e: PointerEvent): MPt | null {
@@ -314,6 +332,18 @@ export const CadTools = {
       CadTools.redraw();
       return;
     }
+    if (CadTools.mode === 'info') {   // 【追加 0.1352】押した所から 8 画素までの図形
+      const r = CadTools.r as any;
+      if (!r || !CadTools.pieces || !CadTools.pgrid) return;
+      const rect = r.canvas.getBoundingClientRect();
+      const [vx, vy] = r._toVirtual(e.clientX - rect.left, e.clientY - rect.top);
+      const [x, y] = r._screenToWorld(vx, vy);
+      CadTools.infoHit = pickEntity(CadTools.pieces, CadTools.pgrid, x, y, 8 / (r.view.scale || 1));
+      CadTools.attrPicked = true;
+      CadTools.renderResult();
+      CadTools.redraw();
+      return;
+    }
     const p = CadTools.pick(e);
     if (!p) return;
     if (CadTools.mode === 'dist' && CadTools.pts.length >= 2) CadTools.pts = [];
@@ -327,7 +357,7 @@ export const CadTools = {
     if (CadTools._raf) return;
     CadTools._raf = requestAnimationFrame(() => {
       CadTools._raf = 0;
-      CadTools.hover = CadTools.pick(e);
+      CadTools.hover = CadTools.mode === 'info' || CadTools.mode === 'attr' ? null : CadTools.pick(e);   // 【変更 0.1352】調べる・属性では吸い付く印を出さない
       CadTools.redraw();
     });
   },
@@ -390,6 +420,26 @@ export const CadTools = {
       const b = ah.box, c = [S(b.minX, b.minY), S(b.maxX, b.minY), S(b.maxX, b.maxY), S(b.minX, b.maxY)];
       ctx.beginPath(); c.forEach(([x, y], k) => (k ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.closePath();
       ctx.lineWidth = 2.5; ctx.strokeStyle = '#d500f9'; ctx.fillStyle = 'rgba(213,0,249,.10)'; ctx.fill(); ctx.stroke();
+    }
+    // 【追加 0.1352】「調べる」で押した図形を光らせる
+    const ih = CadTools.infoHit, ps = CadTools.pieces;
+    if (ih && ps && CadTools.mode === 'info') {
+      ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(213,0,249,.8)';
+      ctx.beginPath();
+      for (const i of ih.idx) {
+        const o = i * PIECE_STRIDE, d = ps.d;
+        if (d[o] === PIECE_ARC) {
+          const n = Math.max(8, Math.ceil(Math.abs(d[o + 5]) / (Math.PI * 2) * 96));
+          for (let k = 0; k <= n; k++) {
+            const a = d[o + 4] + d[o + 5] * k / n, [sx, sy] = S(d[o + 1] + d[o + 3] * Math.cos(a), d[o + 2] + d[o + 3] * Math.sin(a));
+            if (k) ctx.lineTo(sx, sy); else ctx.moveTo(sx, sy);
+          }
+        } else {
+          const [ax, ay] = S(d[o + 1], d[o + 2]), [bx, by] = S(d[o + 3], d[o + 4]);
+          ctx.moveTo(ax, ay); ctx.lineTo(bx, by);
+        }
+      }
+      ctx.stroke();
     }
     // 測った線
     const p = CadTools.pts.slice();
