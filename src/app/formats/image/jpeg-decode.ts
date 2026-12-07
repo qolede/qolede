@@ -51,7 +51,7 @@ const ARITAB = new Int32Array([
 ]);
 
 // ---- ハフマンの表 ----
-interface Huff { look: Int32Array; maxcode: Int32Array; valptr: Int32Array; mincode: Int32Array; vals: Uint8Array }
+interface Huff { look: Int32Array; maxcode: Int32Array; valptr: Int32Array; mincode: Int32Array; vals: Uint8Array; maxSym: number }
 function buildHuff(counts: Uint8Array, vals: Uint8Array): Huff {
   const maxcode = new Int32Array(18), valptr = new Int32Array(17), mincode = new Int32Array(17), look = new Int32Array(256);
   let code = 0, k = 0;
@@ -61,11 +61,15 @@ function buildHuff(counts: Uint8Array, vals: Uint8Array): Huff {
       if (l <= 8) { const base = code << (8 - l); for (let j = 0; j < 1 << (8 - l); j++) look[base + j] = (l << 8) | vals[k]; }
     }
     maxcode[l] = counts[l] ? code - 1 : -1;
-    if (code > 1 << l) bad('ハフマンの表が壊れています');
+    // 【修正 0.1541】全部 1 の符号は使えない (jdhuff の jpeg_make_d_derived_tbl と同じ「code >= 1 << l」)。0.1540 までは「>」で、
+    // libjpeg が断る表を受け取っていた (23 回目のレビュー R2)
+    if (code >= 1 << l) bad('ハフマンの表が壊れています');
     code <<= 1;
   }
   maxcode[17] = 0x7FFFFFFF;
-  return { look, maxcode, valptr, mincode, vals };
+  let maxSym = 0;   // 【追加 0.1541】いちばん大きな記号 (DC の表として使うときに確かめる)
+  for (let i = 0; i < k; i++) if (vals[i] > maxSym) maxSym = vals[i];
+  return { look, maxcode, valptr, mincode, vals, maxSym };
 }
 
 // ---- ハフマンの読み手 (jdhuff の get_buffer と同じく、印に当たったら 0 を補う) ----
@@ -274,6 +278,11 @@ export function decodeJpeg(d: Uint8Array, maxPixels = Infinity): JpegImage {
         if (blocks > 10) bad('MCU のブロックが多すぎます');
         // 量子化表を写す (初めて出た成分だけ)
         if (!f.lossless) for (const c of sc) if (!c.quant) c.quant = quant[c.tq] ? Int32Array.from(quant[c.tq]!) : bad('量子化表がありません');
+        // 【追加 0.1541】DC の表の記号は差分の桁数で、15 まで (可逆は 16 まで)。jpeg_make_d_derived_tbl と同じく、走査を読む前に断る。
+        // 0.1540 までは確かめず、16 以上の記号で決まりの外の桁数を読み進めて、でたらめな絵を返した (23 回目のレビュー R2)
+        if (!f.arith && (f.lossless || !f.progressive || (Ss === 0 && Ah === 0))) {
+          for (const c of sc) { const t = dcH[c.dcTbl]; if (t && t.maxSym > (f.lossless ? 16 : 15)) bad('ハフマンの表が壊れています'); }
+        }
         const stream = scans === 0 && !f.progressive && !f.lossless && sc.length === f.comps.length;
         if (scans === 0) {
           streamed = stream;
@@ -545,7 +554,7 @@ export function decodeJpeg(d: Uint8Array, maxPixels = Infinity): JpegImage {
     // 差分を戻す。リスタートがあった iMCU 行では、その行の頭で全部の成分を「最初の行」に戻す (start_pass_lossless)
     const P = f.prec, init = 1 << (P - Al - 1);
     for (const c of sc) {
-      const df = c.diff!, out = c.plane, w = c.dw, rowsPerImcu = single ? c.v : c.v;
+      const df = c.diff!, out = c.plane, w = c.dw, rowsPerImcu = c.v;   // 【変更 0.1541】iMCU 行は c.v 画素行 (0.1540 までは同じ値を選ぶ三項の式だった)
       const row = new Int32Array(w), prev = new Int32Array(w);
       let first = true;
       for (let r = 0; r < c.dh; r++) {
@@ -553,7 +562,7 @@ export function decodeJpeg(d: Uint8Array, maxPixels = Infinity): JpegImage {
         const mcuRow = single ? imcu * c.v : imcu;
         if (r % rowsPerImcu === 0) {
           // その iMCU 行を読む間に起きたリスタート
-          const from = single ? mcuRow : mcuRow, to = single ? Math.min(mcuRow + c.v, my) : mcuRow + 1;
+          const from = mcuRow, to = single ? Math.min(mcuRow + c.v, my) : mcuRow + 1;
           for (let k = from; k < to; k++) if (restartRow[k]) first = true;
         }
         const o = r * c.pw;

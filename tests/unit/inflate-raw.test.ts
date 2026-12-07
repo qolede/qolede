@@ -5,7 +5,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { constants, deflateRawSync } from 'node:zlib';
+import { constants, deflateRawSync, inflateRawSync } from 'node:zlib';
 import { describe, expect, test, vi } from 'vitest';
 import { W2D_EXPANDED_BYTES } from '../../src/common/limits';
 import { DgnReader, DwfReader, ParseWarn } from '../../src/cad-engine/index';
@@ -36,6 +36,10 @@ const sha = (b: Uint8Array) => crypto.createHash('sha256').update(b).digest('hex
 const outcome = (input: Uint8Array, start: number, prefix: Uint8Array) => {
   try { const r = inflateRaw(input, start, prefix); return 'ok ' + r.consumed + ' ' + sha(r.bytes); } catch (e) { return (e as Error).constructor.name + ' ' + (e as Error).message; }
 };
+
+// 【追加 0.1541】zlib と比べるための結果 (展開できたら中身のハッシュ、できなければ「壊れている」)
+const outcomeZ = (c: Uint8Array) => { try { return 'ok ' + sha(inflateRaw(c, 0, EMPTY).bytes); } catch { return 'broken'; } };
+const outcomeZlib = (c: Uint8Array) => { try { return 'ok ' + sha(inflateRawSync(c)); } catch { return 'broken'; } };
 
 describe('inflate (TypeScript)', () => {
   const text = Buffer.from('(Layer 1 abc)'.repeat(2000) + Array.from({ length: 30000 }, (_, i) => (i * 7919) % 251).join(','));
@@ -70,21 +74,24 @@ describe('inflate (TypeScript)', () => {
     }
   });
 
-  test.skipIf(!ledger)('壊れた入力 (1 ビット反転・切り詰め・でたらめ) の結果と例外が台帳と同じ', () => {
+  // 【変更 0.1541】壊れの見分けを zlib と同じにした (NLEN・溢れた/足りない符号の組) ので、壊した入力は台帳 (0.1490 の WASM) ではなく
+  // zlib (node:zlib) と比べる。展開できるかどうかと、展開した中身が同じこと。0.1540 までは台帳のハッシュと比べていた
+  test.skipIf(!ledger)('壊れた入力 (1 ビット反転・切り詰め・でたらめ) の結果が zlib と同じ', () => {
     let s = 12345;
     const rnd = (k: number) => (s = (s * 1103515245 + 12345) & 0x7fffffff) % k;
-    const h = crypto.createHash('sha256');
+    let n = 0;
+    const same = (c: Uint8Array) => { n++; expect(outcomeZ(c)).toBe(outcomeZlib(c)); };
     for (const b64 of ledger.fuzzBase as string[]) {
       const z = Buffer.from(b64, 'base64');
       for (let t = 0; t < 3000; t++) {
         const c = Uint8Array.from(z);
         for (let k = 1 + rnd(3); k > 0; k--) c[rnd(t % 2 ? Math.min(c.length, 90) : c.length)] ^= 1 << rnd(8);
-        h.update(outcome(c, 0, EMPTY) + '\n');
+        same(c);
       }
-      for (let i = 0; i < z.length; i += 7) h.update(outcome(z.subarray(0, i), 0, EMPTY) + '\n');
+      for (let i = 0; i < z.length; i += 7) same(z.subarray(0, i));
     }
-    for (let t = 0; t < 3000; t++) h.update(outcome(Uint8Array.from({ length: 1 + rnd(300) }, () => rnd(256)), 0, EMPTY) + '\n');
-    expect(h.digest('hex')).toBe(ledger.fuzz);
+    for (let t = 0; t < 3000; t++) same(Uint8Array.from({ length: 1 + rnd(300) }, () => rnd(256)));
+    expect(n).toBeGreaterThan(3000);
   });
 
   test('展開後の上限 (辞書を含む) を超えると UserError', () => {
