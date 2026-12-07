@@ -1494,7 +1494,7 @@ export const PointView = {
         img.src = P.photoUrl; img.alt = im.name;
         stat.textContent = '';
       } catch (e) {
-        if (my === seq) { img.removeAttribute('src'); stat.textContent = '写真を読めませんでした: ' + (e instanceof Error ? e.message : String(e)); }
+        if (my === seq) { img.removeAttribute('src'); stat.textContent = failText('この写真', e); }
       }
     };
     sel.addEventListener('change', () => void show());

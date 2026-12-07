@@ -1136,11 +1136,9 @@ async function e57Read(file: File, a: number, len: number): Promise<Uint8Array> 
 /** 【追加 0.1426】E57 の写真 (images2D の 1 枚)。at は CRC を除いた並びでの中身の先頭、len はバイト数 */
 export interface E57Image { name: string; type: 'jpeg' | 'png'; rep: string; w: number; h: number; at: number; len: number }
 const E57_REP_NAMES: Record<string, string> = { pinholeRepresentation: 'ピンホール', sphericalRepresentation: '全天球', cylindricalRepresentation: '円筒', visualReferenceRepresentation: '参考の写真' };
-/** 【追加 0.1426】XML の images2D から写真 (JPEG・PNG の Blob) の一覧を作る。並び・名前は libE57Format (BSL-1.0) と ASTM E2807 の決まりのとおり。
+/** 【追加 0.1426】XML (読んだ文書) の images2D から写真 (JPEG・PNG の Blob) の一覧を作る。並び・名前は libE57Format (BSL-1.0) と ASTM E2807 の決まりのとおり。
  *  Blob の fileOffset は物理の位置で、そこに 16 バイトの見出し (種類・予備・長さ) があり、その後ろが中身。マスク (maskImage) は出さない */
-export function e57Images(xml: string): E57Image[] {
-  const doc = new DOMParser().parseFromString(xml, 'application/xml');
-  if (doc.getElementsByTagName('parsererror').length) return [];
+export function e57Images(doc: Document): E57Image[] {
   const kid = (e: Element, n: string) => Array.from(e.children).find(c => c.localName === n) || null;
   const im = kid(doc.documentElement, 'images2D');
   if (!im) return [];
@@ -1166,9 +1164,12 @@ export function e57Images(xml: string): E57Image[] {
 interface E57Field { name: string; kind: 'f32' | 'f64' | 'int'; bits: number; min: number; max: number; scale: number; offset: number; scaled: boolean }
 interface E57Scan { fileOffset: number; count: number; fields: E57Field[]; t: [number, number, number]; q: [number, number, number, number] | null; cl: Record<string, [number, number]> | null }
 const attrNum = (e: Element, k: string, d: number) => { const v = e.getAttribute(k); return v === null || v === '' ? d : Number(v); };
-function e57Scans(xml: string): E57Scan[] {
+function e57Doc(xml: string): Document {
   const doc = new DOMParser().parseFromString(xml, 'application/xml');
   if (doc.getElementsByTagName('parsererror').length) throw new FormatError('E57 の XML を読めません: ' + xml.slice(0, 60));
+  return doc;
+}
+function e57Scans(doc: Document): E57Scan[] {
   const kid = (e: Element, n: string) => Array.from(e.children).find(c => c.localName === n) || null;
   const d3 = kid(doc.documentElement, 'data3D');
   if (!d3) throw new FormatError('E57 に 3D の点 (data3D) がありません');
@@ -1258,8 +1259,9 @@ async function readE57(file: File, o: PointCtx): Promise<PointSet | null> {
   const xmlOff = Number(hd.getBigUint64(24, true)), xmlLen = Number(hd.getBigUint64(32, true));
   if (xmlLen > E57_XML_BYTES) throw new UserError('E57 の XML が大きすぎます');
   const xml = new TextDecoder('utf-8').decode(await e57Read(file, e57Logical(xmlOff), xmlLen));
-  const scans = e57Scans(xml);
-  const images = e57Images(xml);   // 【追加 0.1426】
+  const doc = e57Doc(xml);
+  const scans = e57Scans(doc);
+  const images = e57Images(doc);   // 【追加 0.1426】
   let total = 0;
   // 【追加 0.875】点の数 (recordCount) は 0 以上の整数だけ。0.874 までは検めず、1e400 (無限大) などもそのまま回す数にした (0.848 のレビュー B6)
   for (const s of scans) if (!Number.isSafeInteger(s.count) || s.count < 0) throw new FormatError('E57 の点の数 (recordCount) が正しくありません');

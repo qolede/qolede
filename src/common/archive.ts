@@ -1,7 +1,7 @@
 // =================================================================================================
 // 【追加 0.959】ZIP 以外の書庫 (LZH・tar・gz・tar.gz) の目次と取り出し (画面に触らない部分)。
 // 作者の依頼 (先送りしてきた実装候補_0956 の 1。電子納品_未対応ファイル形式の洗い出し_0952 の #13・#14・#20)。
-//   ・LZH (.lzh・.lha): 平成 10 年代の成果品・添付に多い。ヘッダーのレベル 0・1・2、方式は -lh0- (無圧縮)・-lh5-・-lh6-・-lh7-
+//   ・LZH (.lzh・.lha): 平成 10 年代の成果品・添付に多い。ヘッダーのレベル 0・1・2・3 (【変更 0.1427】3 を足した)、方式は -lh0- (無圧縮)・-lh5-・-lh6-・-lh7-
 //     (展開は一太郎の圧縮文書と同じ common/lh5 の lh5Decode)。【変更 0.1110】-lh4- (lh5 の辞書 4 KB 版) と -lh1- (LHarc 1.x、lh1Decode) も。
 //     -lh2-・-lh3-・-lzs-・-lz5- などのごく古い方式は「取り出せない」と数える。
 //     名前は Shift_JIS が多いので、UTF-8 として正しく読めなければ Shift_JIS で読む。中身ごとの CRC-16 を確かめる。
@@ -17,7 +17,7 @@
 // =================================================================================================
 import { FormatError, UserError } from './errors';
 import { ignored } from './ignore';
-import { ARCHIVE_READ_BYTES, ZIP_DELIVERY_BYTES, ZIP_ENTRIES, ZIP_EXPAND_BYTES, ZIP_PATH_DEPTH } from './limits';
+import { ARCHIVE_READ_BYTES, LZH_L3_HEADER_BYTES, ZIP_DELIVERY_BYTES, ZIP_ENTRIES, ZIP_EXPAND_BYTES, ZIP_PATH_DEPTH } from './limits';
 import { ZipDelivery, cleanEntryPath } from './zip-delivery';
 import type { ZipFile, ZipOpened } from './zip-delivery';
 import { crc16, lh1Decode, lh5Decode } from './lh5';
@@ -87,7 +87,7 @@ export function lzhEntries(a: Uint8Array): ArchiveList {
   const u16 = (i: number) => dv.getUint16(i, true), u32 = (i: number) => dv.getUint32(i, true);
   // 自己解凍の書庫 (先頭が MZ) は、最初の頭を探す
   let p = 0;
-  const headAt = (i: number) => a[i + 2] === 0x2d && a[i + 3] === 0x6c && (a[i + 4] === 0x68 || a[i + 4] === 0x7a) && a[i + 6] === 0x2d && a[i + 20] <= 2;
+  const headAt = (i: number) => a[i + 2] === 0x2d && a[i + 3] === 0x6c && (a[i + 4] === 0x68 || a[i + 4] === 0x7a) && a[i + 6] === 0x2d && a[i + 20] <= 3;
   if (a.length > 22 && a[0] === 0x4d && a[1] === 0x5a && !headAt(0)) {
     p = -1;
     for (let i = 2; i + 22 < a.length && i < 0x100000; i++) if (headAt(i)) { p = i; break; }
@@ -105,15 +105,16 @@ export function lzhEntries(a: Uint8Array): ArchiveList {
     let name = '', dir = '', crc = -1, mtime: number | undefined, data = 0, hEnd = 0;
     let nameBytes: Uint8Array | null = null, dirBytes: Uint8Array | null = null;
     // 拡張ヘッダー (レベル 1・2): [種類 1][中身][次の大きさ 2]。大きさは種類と次の大きさを含む
-    const exts = (at: number, first: number, limit: number): number => {
+    // 【変更 0.1427】レベル 3 は大きさの欄が 4 バイト (w = 4)。lhasa (ISC) の decode_extended_headers と同じ
+    const exts = (at: number, first: number, limit: number, w = 2): number => {
       let total = 0, size = first;
       while (size) {
-        if (size < 3 || at + size > limit) throw new FormatError('LZH の拡張ヘッダーが壊れています。');
-        const type = a[at], body = a.subarray(at + 1, at + size - 2);
+        if (size < w + 1 || at + size > limit) throw new FormatError('LZH の拡張ヘッダーが壊れています。');
+        const type = a[at], body = a.subarray(at + 1, at + size - w);
         if (type === 0x01) nameBytes = body;
         else if (type === 0x02) dirBytes = body;
         total += size; at += size;
-        size = u16(at - 2);
+        size = w === 4 ? u32(at - 4) : u16(at - 2);
       }
       return total;
     };
@@ -141,6 +142,17 @@ export function lzhEntries(a: Uint8Array): ArchiveList {
         const t = u32(p + 15);
         mtime = t ? t * 1000 : undefined;
         exts(p + 26, u16(p + 24), p + total);
+        data = p + total;
+      } else if (level === 3) {
+        // 【追加 0.1427】レベル 3 (長さの欄が 32 ビット)。[語の大きさ 2 (=4)][方式 5][圧縮後 4][元 4][時刻 4][予備 1][レベル 1][CRC 2][OS 1]
+        // [頭の全体の長さ 4][最初の拡張ヘッダーの大きさ 4]。0.1426 までは「頭のレベル 3」として断った (lhasa (ISC) の decode_level3_header を参考にした)
+        if (u16(p) !== 4 || p + 32 > a.length) throw new FormatError('LZH の頭 (レベル 3) の語の大きさ');
+        const total = u32(p + 24);
+        if (total < 32 || total > LZH_L3_HEADER_BYTES || p + total > a.length) throw new FormatError('LZH の頭の長さ');
+        crc = u16(p + 21);
+        const t = u32(p + 15);
+        mtime = t ? t * 1000 : undefined;
+        exts(p + 32, u32(p + 28), p + total, 4);
         data = p + total;
       } else throw new FormatError('LZH の頭のレベル ' + level);
     } catch (e) { ignored('壊れた頭から後ろは読まない (broken に数える)', e); broken++; break; }
