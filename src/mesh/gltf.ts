@@ -6,7 +6,8 @@
 // glTF is Y-up, metres: converted to Z-up.
 
 import { MESH_TRIS, MESH_MESHOPT_BYTES } from '../common/limits';   // 【追加 0.1281】【変更 0.1422】
-import { MeshoptDecoder } from 'meshoptimizer/decoder';   // 【追加 0.1422】meshoptimizer 1.3.0 (MIT) の復号 (WebAssembly を中に持つ 29 KB)
+import { MeshoptDecoder } from 'meshoptimizer/decoder';
+import { decodeDraco } from './draco';   // 【追加 0.1423】   // 【追加 0.1422】meshoptimizer 1.3.0 (MIT) の復号 (WebAssembly を中に持つ 29 KB)
 import {
   GeomBuilder, MeshError, Y_UP_TO_Z_UP, fromQuat, identity, linearToSrgb, mat4Mul, scaling, translation, utf8,
   DEFAULT_GREY, type Mat4, type MatSpec, type MeshResult, type Progress,
@@ -270,7 +271,7 @@ export async function readGltf(bytes: Uint8Array, onProgress?: Progress, externa
     for (const prim of mesh.primitives ?? []) {
       primDone++;
       const mode = prim.mode ?? 4;
-      if (prim.extensions?.KHR_draco_mesh_compression) {
+      if (prim.extensions?.KHR_draco_mesh_compression && !dracoDone.has(prim)) {
         if (!meshNamesSkipped.has(mname)) gb.warn(`形「${mname}」は Draco で圧縮されていて読めないので描いていません`, 'draco:' + mname);
         meshNamesSkipped.add(mname);
         continue;
@@ -321,6 +322,32 @@ export async function readGltf(bytes: Uint8Array, onProgress?: Progress, externa
       if (onProgress && primDone % 16 === 0) onProgress('meshes', 0.1 + 0.85 * (primDone / primTotal));
     }
   };
+
+  // 【追加 0.1423】Draco で圧縮した形 (KHR_draco_mesh_compression) は、描く前に戻して、属性・番号の accessor の読み取り結果 (accCache) に入れておく。
+  // 0.1422 までは「Draco で圧縮されていて読めない」と飛ばしていた。戻した値は量子化を戻した数 (部品が戻す)。accessor が正規化した整数なら 0〜1 にする
+  const dracoDone = new Set<J>();
+  for (const mesh of meshes) for (const prim of mesh?.primitives ?? []) {
+    const dx = prim?.extensions?.KHR_draco_mesh_compression;
+    if (!dx || dracoDone.has(prim)) continue;
+    try {
+      const v = viewBytes(dx.bufferView);
+      const ids: Record<string, number> = dx.attributes ?? {};
+      const d = await decodeDraco(v.data, ids, MESH_TRIS * 3);
+      for (const [name, id] of Object.entries(ids)) {
+        const ai = prim.attributes?.[name];
+        const got = d.attrs.get(id);
+        if (ai === undefined || !got) continue;
+        const a = accessors[ai];
+        const ct = a ? COMP[a.componentType] : undefined;
+        if (a?.normalized && a.componentType !== 5126 && ct) { const k = 1 / ct.norm; for (let i = 0; i < got.data.length; i++) got.data[i] = Math.max(-1, got.data[i] * k); }
+        accCache.set(ai, got.data);
+      }
+      if (prim.indices !== undefined) accCache.set(-1 - prim.indices, d.indices);
+      dracoDone.add(prim);
+    } catch (e) {
+      gb.warn(`Draco の形を戻せませんでした (${e instanceof Error ? e.message : String(e)})`, 'draco-fail');
+    }
+  }
 
   const walk = (ni: number, parent: Mat4, path: string[], depth: number) => {
     const n = nodes[ni];
