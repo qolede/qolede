@@ -124,3 +124,18 @@ export function scaleLabel(f: number, mmPerUnit: number): string {
   const r = Math.round(n);
   return Math.abs(n - r) < 1e-6 * n ? '1:' + r : '1:' + Number(n.toPrecision(4));
 }
+
+/** 【追加 0.1353】向きのついた長さ (正は「+」を付ける。dxf-viewer の ΔX・ΔY に倣う) */
+export function fmtSigned(mm: number): string {
+  if (!isFinite(mm)) return '—';
+  return (mm > 0 ? '+' : mm < 0 ? '−' : '') + fmtLen(Math.abs(mm));
+}
+/** 【追加 0.1353】X 軸から反時計回りの角度 (度、0〜360 未満、小数 3 桁まで) */
+export function fmtAngle(dx: number, dy: number): string {
+  if (!(dx || dy)) return '—';
+  let a = Math.atan2(dy, dx) * 180 / Math.PI;
+  if (a < 0) a += 360;
+  a = Math.round(a * 1000) / 1000;
+  if (a >= 360) a = 0;
+  return a.toLocaleString('ja-JP', { maximumFractionDigits: 3 }) + '°';
+}
