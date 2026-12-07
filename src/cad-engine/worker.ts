@@ -51,6 +51,8 @@ self.onmessage = async function (e) {
       doc = E.SimaReader.parse(buffer, fileName);   // 【追加 0.956】SIMA (測量データ共通フォーマット)
     } else if (ext === 'dm') {
       doc = E.DmReader.parse(buffer, fileName);   // 【追加 0.957】数値地形図データ (DM・拡張 DM)
+    } else if (ext === 'dcz' || ext === 'bcz') {
+      doc = E.DczReader.parse(buffer, fileName);   // 【追加 0.1342】DynaCAD の図面 (形式は非公開。見本で確かめた読み方の参考表示)
     } else if (ext === 'jwc') {
       // 【追加 0.190】DOS 版 Jw_cad の JWC
       doc = await JwcReader.parse(buffer, fileName, ezjwwPack);

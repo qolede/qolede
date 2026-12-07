@@ -166,6 +166,18 @@ export const FileInfo = {
       const m = /^\((DWF|W2D) V(\d\d\.\d\d)/.exec(FileInfo.ascii(u8, 0, 12));
       html += FileInfo.row('形式', m ? (m[1] === 'W2D' ? 'W2D (DWF の図形の流れ)' : 'DWF (Autodesk Design Web Format)') : 'DWFx (OPC と XPS の DWF)');
       if (m) html += FileInfo.row('バージョン', m[2]);
+    } else if (ext === 'dcz' || ext === 'bcz') {
+      // 【追加 0.1342】先頭の「DynaCAD<版> Ver.x.xx」と図面の題名
+      const m = /^DynaCAD(\d+)/.exec(FileInfo.ascii(u8, 0, 12));
+      html += FileInfo.row('形式', 'DynaCAD 図面 (形式は非公開。参考表示)');
+      if (m) html += FileInfo.row('バージョン', 'DynaCAD' + m[1]);
+      const eof = u8.indexOf(0x1a);
+      if (eof > 0 && eof < 64) {
+        let e = eof + 6;
+        while (e < u8.length && e < eof + 262 && u8[e] !== 0) e++;
+        const title = new TextDecoder('shift_jis').decode(u8.subarray(eof + 6, e)).trim();
+        if (title) html += FileInfo.row('題名', title);
+      }
     } else if (ext === 'dgn') {
       // 【追加 0.585】先頭のバイトで見分ける。単位は TCB (V7 だけ)
       const kind = (u8[0] === 0x08 || u8[0] === 0xc8) && u8[1] === 0x09 && u8[2] === 0xfe && u8[3] === 0x02 ? (u8[0] === 0x08 ? 'V7 2D' : 'V7 3D (XY へ投影して表示)')

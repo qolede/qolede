@@ -18,6 +18,7 @@ export * from './cad-curves';        // 【追加 0.1010】曲線と楕円の小
 export * from './shapefile';           // 【追加 0.947】ESRI Shapefile
 export * from './sima';                // 【追加 0.956】SIMA (測量データ共通フォーマット)
 export * from './dm';                  // 【追加 0.957】数値地形図データ (DM・拡張 DM)
+export * from './dcz';                 // 【追加 0.1342】DynaCAD の図面 (.dcz。参考表示)
 export * from './annot';                // 【追加 0.971】幾何公差・マルチ引出線・矢印の組み立て (DXF・DWG で共通)
 export * from './sxf-annot';            // 【追加 0.974】SXF の寸法・矢印・点マーカ・クロソイド
 export * from './sxf-attr-pick';        // 【追加 0.1100】SXF の属性の付いた図形を押した所から探す
