@@ -1,27 +1,23 @@
 // CAD 解析の Worker。【追加 0.288】0.287 までは本体の getCadWorkerUrl() が文字でつないで作っていたもの。
-// 読み取り部 (./index.js。0.293 からファイルごとのモジュール) と、JWC の読み取りの接続部 (src/cad-engine/ezjww-glue.js) を持つ。
-// 接続部はモジュールではない (クラシックなスクリプト) ので、読み取り部の名前を self に載せてから、
-// blob: から importScripts で読み、JwcReader を取り出す (【変更 0.1016】0.1015 までは eval)。
+// 読み取り部 (./index.js。0.293 からファイルごとのモジュール) を持つ。
+// 【変更 0.1481】0.1480 までは JWC の読み取りの接続部 (ezjww-glue.js、ezjww の WASM を動かすクラシックなスクリプト) も持ち、
+// blob: から importScripts で読んで JwcReader を取り出していた。JWC は TypeScript の読み取り (./jwc.ts) になった。
 import { errorKind } from '../common/errors';   // 【追加 0.846】
 import { UserError } from '../common/errors';   // 【追加 0.567】
-import { bundled, runBundledScript } from '../common/bundled-code';   // 【追加 0.566】【変更 0.1016】
 import * as E from './index';
 import { ZipReader } from '../common/zip';   // 【追加 0.819】
 // 【追加 0.819】SFZ・DWFx などの ZIP の記録の CRC が 0 で中身と合わないものは、読み取りの注意にする (図面は開く)
 ZipReader.onCrcZero = (name: string) => E.ParseWarn.skip('ZIP', new Error(ZipReader.crcZeroText(name)));
 import { prepareInflate } from './inflate-wasm';   // 【追加 0.594】
-import { ezjwwScriptSource } from '../common/lib-patches.mjs';   // 【追加 0.529】【変更 0.1016】
-import ezjwwGlue from './ezjww-glue.js?raw';
 
 Object.assign(self, E);
-const JwcReader: any = runBundledScript(bundled(ezjwwScriptSource(ezjwwGlue)));
 
 // 【追加 0.852】本体は Worker を使い回す (src/app/formats/cad/cad-worker-pool.ts の CadWorkerPool)。1 本の Worker が何件も続けて読むので、
-// ファイルをまたいで残してよいのは、読み取り部の定数・JWC の部品 (JwcReader._ez)・inflate の WASM だけ。読み飛ばしの数は毎回数え直す。
+// ファイルをまたいで残してよいのは、読み取り部の定数・inflate の WASM だけ (【変更 0.1481】0.1480 までは JWC の部品 JwcReader._ez も)。読み飛ばしの数は毎回数え直す。
 // inflate の WASM は一度用意したら覚えておく (0.851 までは Worker が 1 件ごとに替わったので毎回用意していた)
 let inflateReady = false;
 self.onmessage = async function (e) {
-  const { job, buffer, fileName, ext, ezjwwPack, inflatePack, shx } = e.data;   // 【変更 0.852】job = 本体の仕事の番号 (そのまま返す)
+  const { job, buffer, fileName, ext, inflatePack, shx } = e.data;   // 【変更 0.852】job = 本体の仕事の番号 (そのまま返す)
   try {
     if (inflatePack && !inflateReady) inflateReady = await prepareInflate(inflatePack);   // 【追加 0.594】DWF・DGN のときだけ届く
     // 【追加 0.109】この 1 ファイルぶんの読み飛ばしを数え直す
@@ -54,8 +50,8 @@ self.onmessage = async function (e) {
     } else if (ext === 'dcz' || ext === 'bcz') {
       doc = E.DczReader.parse(buffer, fileName);   // 【追加 0.1342】DynaCAD の図面 (形式は非公開。見本で確かめた読み方の参考表示)
     } else if (ext === 'jwc') {
-      // 【追加 0.190】DOS 版 Jw_cad の JWC
-      doc = await JwcReader.parse(buffer, fileName, ezjwwPack);
+      // 【追加 0.190】DOS 版 Jw_cad の JWC (【変更 0.1481】ezjww の WASM でなく TypeScript の読み取り)
+      doc = await E.JwcReader.parse(buffer, fileName);
     } else {
       throw new UserError('未対応のCAD形式: ' + ext);
     }

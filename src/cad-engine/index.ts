@@ -10,6 +10,7 @@ export * from './dxf';
 export * from './dwg';
 export * from './sxf-zip';
 export * from './jww';
+export * from './jwc';                 // 【追加 0.1481】DOS 版 Jw_cad の JWC (ezjww の JWC の部分を移したもの)
 export * from './transform';
 export * from './dgn-v8';              // 【追加 0.592】DGN V8
 export * from './dwf';                 // 【追加 0.586】DWF・DWFx

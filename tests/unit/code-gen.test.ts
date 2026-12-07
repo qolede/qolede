@@ -5,7 +5,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { bundled, bundledDataUrl, bundledWasmUrl, runBundledScript } from '../../src/common/bundled-code';
-import { ezjwwScriptSource, occtScriptSource } from '../../src/common/lib-patches.mjs';
+import { occtScriptSource } from '../../src/common/lib-patches.mjs';
 
 const walk = (d: string): string[] => fs.readdirSync(d, { withFileTypes: true }).flatMap(e =>
   e.isDirectory() ? (e.name === 'vendor' ? [] : walk(path.join(d, e.name))) : [path.join(d, e.name)]);
@@ -27,7 +27,6 @@ const ALLOW: [string, string, string][] = [
 ];
 // bundled() を呼ぶ所。入力は同梱の定数だけ
 const SOURCES: [string, string][] = [
-  ['cad-engine/worker.ts', 'bundled(ezjwwScriptSource(ezjwwGlue))'],
   ['occt/worker.ts', 'bundled(occtScriptSource(await unpack(glueGz)))'],
   ['ios/worker.ts', 'bundled(text)'],   // 【追加 0.1128】IfcOpenShell の接続部 (iosGlueSource で new Function を置き換えた本文) と口。本体が展開して渡す
   ['app/formats/points/point-read.ts', 'bundled(lazGlueModule(lazGlue))'],
@@ -105,9 +104,7 @@ describe('部品', () => {
     vi.unstubAllGlobals();
     expect(() => runBundledScript(bundled(''))).toThrow('クラシックな Worker');
   });
-  test('接続部への付け足しは、最後に self.QdBundledResult へ置く', () => {
-    expect(ezjwwScriptSource('const JwcReader = {};')).toBe('const JwcReader = {};\n;self.QdBundledResult = JwcReader;');
-  });
+  // 【削除 0.1481】ezjww の接続部への付け足しの試験 (接続部が無くなった。付け足しは下の occt-import-js の試験で確かめる)
   test('【追加 0.1016】occt-import-js の接続部は new Function を使う所を置き換え、残りに eval・Function の呼び出しが無い', () => {
     const glue = zlib.gunzipSync(Buffer.from(fs.readFileSync('src/vendor/occt/occt-import-js.glue.gz.b64.txt', 'utf8').replace(/\s+/g, ''), 'base64')).toString('utf8');
     const out = occtScriptSource(glue);

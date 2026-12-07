@@ -1,5 +1,5 @@
-// DOS 版 Jw_cad の図面 (.jwc) の煙試験 (【追加 0.1411】ezjww を上げたときに使う): フォルダの .jwc を開き、図が描けること・ページのエラーが無いことを確かめる。
-// 読めない見本は、画面に出た理由を出して NG にする (今の見本では Report11・Test6・curve が ezjww の都合で読めない)。
+// DOS 版 Jw_cad の図面 (.jwc) の煙試験 (【追加 0.1411】ezjww を上げたときに使う。【変更 0.1481】JWC の読み取りを TypeScript に移したので、それを直したときに使う): フォルダの .jwc を開き、図が描けること・ページのエラーが無いことを確かめる。
+// 読めない見本は、画面に出た理由を出して NG にする (今の見本では Report11・Test6・curve が読めない。ezjww 0.7.14 も同じ)。
 //   node tests/regress/jwc-smoke.mjs <Qolede0NNN.html か dist/index.html> <.jwc のあるフォルダ> [画面を撮るフォルダ]
 //   WEB ブラウザは Edge (QD_BROWSER に実行ファイルの場所を書けば、それを使う)
 //   見本は作者の手元のもの (リポジトリに入れない)

@@ -678,6 +678,8 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
   // 見本の .jww は版 2.30〜7.00 のすべてがこの値)。0 は背景色
   static JWW_PRINT_COLORS = ["#000000", "#000000", "#000000", "#000000", "#000000", "#000000", "#000000", "#000000", "#808080", "#c0c0c0"];
   static JWW_SCREEN_COLORS = ["#ffffff", "#00c0c0", "#000000", "#00c000", "#c0c000", "#c000c0", "#0000ff", "#008080", "#ff0080", "#c0c0c0"];
+  /** 線色 0〜9 の既定の線の太さ (mm)。見出しに線色ごとの線幅が無いときに使う。【変更 0.1481】readCDataBase の中の表を外に出し、JWC (jwc.ts) も使う */
+  static JWW_PEN_MM = [0.13, 0.13, 0.18, 0.25, 0.35, 0.50, 0.70, 1.00, 0.40, 0.13];
   // -------------------------------------------------------------------------------------------------
   /**
    * 【変更 0.1035】図形の一覧・部分図の一覧・同梱画像と、部分図の展開・レイヤ。0.1034 までは parse の中。JWS (図形登録のファイル) と共通にした
@@ -931,7 +933,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     // 【変更 0.1263】属性のフラグ。文字では 0x20 が縦字 (Jw_cad 9 で「縦字」に印を付けて書いた見本で確かめた。書体名には「@」が付かない)
     reader.lastFlag = reader.readWord();
     const pen = colorNum >= 100 ? colorNum - 100 : colorNum;
-    let lwMm = [0.13, 0.13, 0.18, 0.25, 0.35, 0.50, 0.70, 1.00, 0.40, 0.13][pen] || 0.18;
+    let lwMm = JwwReader.JWW_PEN_MM[pen] || 0.18;
     // 【追加 0.1034】見出しの線色ごとのプリンタ出力の線幅 (1/100mm 単位か、記録した dpi のドット)。Jw_cad は図形の線幅が 0 なら線色の線幅で印刷する。
     //   0.1033 までは見出しを見ずに、線色ごとの決まった太さ (上の表) にしていた
     const hp = reader.hdr ? (colorNum >= 100 ? reader.hdr.penExtMm?.[colorNum - 100] : reader.hdr.penMm?.[colorNum]) : 0;

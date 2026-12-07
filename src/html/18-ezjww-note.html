@@ -1,13 +1,9 @@
-
     <!-- =================================================================================================
-     【追加 0.190】DOS 版 Jw_cad の JWC を読む部品。ezjww 0.7.14 (https://github.com/monozukuri-ai/ezjww、
-     npm の ezjww 0.7.14、MIT。0.762 で 0.7.6 から 0.7.13 に、0.1411 で 0.7.14 に上げた)。id="qd-ezjww-glue" は wasm-bindgen の接続部 (Node 用の読み込みだけ外した) と
-     JwcReader で、CAD 解析用のワーカーに文字として渡す。id="qd-ezjww-pack" は WASM 本体
-     (ezjww_wasm_bg.wasm、1,064,296 バイト、SHA-256 85a2b9ae5d10d34fb68c6ec226b0975937341439f3de9dedc7be3dbb825ec11d。【変更 0.1411】0.1410 までは 0.7.6 のときの値のままだった)
-     を gzip + base64 にしたもの。どちらもこのページでは実行しない。
-     WASM に組み込まれている Rust の部品: ezjww-core・ezjww-wasm (MIT)、itoa・serde_json (0.7.6 から。どちらも MIT と Apache-2.0 の選択式で MIT を選んだ)、serde_core (同。serde と同じ)、wasm-bindgen・js-sys・serde
-     (MIT と Apache-2.0 の選択式で MIT を選んだ)、serde-wasm-bindgen (MIT)、
-     encoding_rs (MIT と Apache-2.0 の選択式で MIT を選んだ。文字の対応表の部分は WHATWG の BSD-3-Clause)。
+     【追加 0.190】【変更 0.1481】DOS 版 Jw_cad の JWC の読み取り。0.190〜0.1480 は ezjww (https://github.com/monozukuri-ai/ezjww、MIT。
+     最後は 0.7.14) の WASM 本体 (id="qd-ezjww-pack"、gzip + base64) と接続部を同梱していた。0.1481 から、ezjww 0.7.14 の
+     JWC の部分 (crates/ezjww-core/src/jwc/ と docs/JWC_FORMAT.md) を TypeScript に移した読み取り (src/cad-engine/jwc.ts) にし、
+     WASM と、その中の Rust の部品 (serde・wasm-bindgen・encoding_rs ほか) は同梱しなくなった。Shift_JIS はブラウザの TextDecoder で読む。
+     移したコードの使用許諾は次のとおり。
 
  ---- ezjww 0.7.14 ----
 MIT License
@@ -31,33 +27,4 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
-
- ---- encoding_rs の対応表 (WHATWG Encoding Standard) ----
-Copyright © WHATWG (Apple, Google, Mozilla, Microsoft).
-
-Redistribution and use in source and binary forms, with or without
-modification, are permitted provided that the following conditions are met:
-
-1. Redistributions of source code must retain the above copyright notice, this
-   list of conditions and the following disclaimer.
-2. Redistributions in binary form must reproduce the above copyright notice,
-   this list of conditions and the following disclaimer in the documentation
-   and/or other materials provided with the distribution.
-3. Neither the name of the copyright holder nor the names of its
-   contributors may be used to endorse or promote products derived from
-   this software without specific prior written permission.
-
-THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
-AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
-IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
-DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
-FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
-DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
-SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
-CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
-OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
-OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
     ================================================================================================= -->
-    <!-- 【変更 0.288】接続部 (旧 <script type="text/plain" id="qd-ezjww-glue">) は、CAD 解析の Worker
-         (qolede/src/cad-engine/worker.js) に組み込んだ。ソースは qolede/src/cad-engine/ezjww-glue.js。 -->
-    <script type="application/octet-stream" id="qd-ezjww-pack" data-lib="ezjww 0.7.14">
