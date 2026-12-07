@@ -188,14 +188,13 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
         AppState.previewUrl = createTrackedObjectURL(svg);
         if (old) revokePreviewUrl(old);
       }
-      // 【追加 0.1122】算術符号・可逆・12 ビットの JPEG は、ブラウザが白いまま出すことがあるので、試して読めなければ予備の部品で描く
+      // 【追加 0.1122】算術符号・可逆・12 ビットの JPEG は、ブラウザが白いまま出すことがあるので、試して読めなければ予備の復号で描く
       if (/^(jpe?g|jpe|jfif)$/.test(ext)) {
         const k = await JpegFallback.kindOf(fileOf(fileData));
         if (isPreviewStale(token)) return;
         if (needsCheck(k) && !await JpegFallback.browserCan(fileOf(fileData))) {
           if (isPreviewStale(token)) return;
-          // 12 ビットなどは同梱の部品でも読めない。壊れているのではないので、そのまま理由を出す
-          if ((k as JpegKind).precision !== 8) { failHeld('この JPEG は ' + (k as JpegKind).precision + ' ビットの画像で、このブラウザーでは表示できません (同梱の予備の部品は 8 ビットだけ読めます)。'); return; }
+          // 【削除 0.1503】12 ビットなどを「予備の部品は 8 ビットだけ読めます」と断っていた所。予備の復号 (TypeScript) が読むようになった
           let png: Blob;
           try { png = await JpegFallback.toPng(fileOf(fileData), k as JpegKind, { stale: () => isPreviewStale(token) }); }
           catch (e) {
@@ -207,7 +206,7 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
           AppState.previewUrl = createTrackedObjectURL(png);
           if (old) revokePreviewUrl(old);
           ReadLog.put(String((fileData.file && fileData.file.customPath) || fileData.name), fileData.name, fileData.id, 'image',
-            ['ブラウザで描けない JPEG (' + jpegKindLabel(k as JpegKind) + ') を同梱の libjpeg-turbo で描いた'], false);
+            ['ブラウザで描けない JPEG (' + jpegKindLabel(k as JpegKind) + ') を予備の復号 (libjpeg-turbo を TypeScript に移したもの) で描いた'], false);
         }
       }
       // 【追加 0.280】先頭の 2 バイトを読む間に別のファイルへ移っていたら、何もしない (コードレビュー_0279 の C1)。

@@ -78,7 +78,7 @@ This document lists the specifications, libraries, code and data that Qolédé u
 | regenerator-runtime (DOMPurify の中) | MIT | [github.com/facebook/regenerator](https://github.com/facebook/regenerator) | |
 | web-ifc | MPL-2.0 | [github.com/ThatOpen/engine_web-ifc](https://github.com/ThatOpen/engine_web-ifc) | IFC の形状の取り出し (書き換えずに使用)。中の予備の形の計算部品 geokernel も使う (0.1112 から) |
 | IfcOpenShell (@ifcopenshell/wasm 0.9.0) | LGPL-3.0-or-later (中の Manifold は Apache-2.0、Eigen は MPL-2.0、Boost は BSL-1.0) | [github.com/IfcOpenShell/IfcOpenShell](https://github.com/IfcOpenShell/IfcOpenShell)、[github.com/elalish/manifold](https://github.com/elalish/manifold) | web-ifc で形が取れなかった IFC の物の取り直し (0.1128 から)。部品は書き換えず、接続部の new Function の 2 か所だけ読み込むときに置き換える |
-| @cornerstonejs/codec-libjpeg-turbo-8bit (libjpeg-turbo) | MIT・ISC (libjpeg-turbo は IJG・BSD-3-Clause・zlib) | [github.com/cornerstonejs/codecs](https://github.com/cornerstonejs/codecs)、[libjpeg-turbo.org](https://libjpeg-turbo.org/) | ブラウザで描けない JPEG (算術符号・可逆) の予備の復号 (0.1122 から)。この部品は一部に Independent JPEG Group のソフトウェアを使っています |
+| libjpeg-turbo (JPEG の予備) | IJG・BSD-3-Clause・zlib | [libjpeg-turbo.org](https://libjpeg-turbo.org/) | ブラウザで描けない JPEG (算術符号・可逆・12 ビット) の予備の復号 (0.1122 から。0.1503 から C の復号を TypeScript に移したもの。0.1502 までは @cornerstonejs/codec-libjpeg-turbo-8bit の WASM)。この部品は一部に Independent JPEG Group のソフトウェアを使っています |
 | @cornerstonejs/codec-openjpeg (OpenJPEG) | MIT (OpenJPEG は BSD-2-Clause) | [github.com/cornerstonejs/codecs](https://github.com/cornerstonejs/codecs)、[github.com/uclouvain/openjpeg](https://github.com/uclouvain/openjpeg) | 大きな JPEG 2000 を縮めた解像度で復号 (0.1123 から) |
 | @mediabunny/ac3 (FFmpeg の AC-3 の部分) | MPL-2.0 (FFmpeg は LGPL-2.1 以降) | [github.com/Vanilagy/mediabunny](https://github.com/Vanilagy/mediabunny)、[ffmpeg.org](https://ffmpeg.org/) | AVCHD の音 (AC-3・E-AC-3) を読む (0.1125 から) |
 | mediabunny | MPL-2.0 | [github.com/Vanilagy/mediabunny](https://github.com/Vanilagy/mediabunny) | AVCHD の .mts・.m2ts (MPEG-TS) を MP4 に詰め替えて再生 |
@@ -140,6 +140,7 @@ This document lists the specifications, libraries, code and data that Qolédé u
 | pngjs | MIT | [github.com/pngjs/pngjs](https://github.com/pngjs/pngjs) | 画面の比較 |
 | PostCSS | MIT | [github.com/postcss/postcss](https://github.com/postcss/postcss) | CSS の確かめ |
 | cad-geometry-test-suite | MIT | [github.com/Coreyk888/cad-geometry-test-suite](https://github.com/Coreyk888/cad-geometry-test-suite) | CAD の試験の見本集。試験のときに取ってくる (同梱しない、`tests/fixtures/cgts-fetch.mjs`) |
+| @cornerstonejs/codec-libjpeg-turbo-8bit | MIT・ISC (libjpeg-turbo は IJG・BSD-3-Clause・zlib) | [github.com/cornerstonejs/codecs](https://github.com/cornerstonejs/codecs) | JPEG の予備の復号 (TypeScript) の答え合わせ (`tests/unit/jpeg-decode-1503.test.ts`)。0.1502 までは同梱していた |
 | tifffile・Pillow・NumPy・imagecodecs・laspy・lazrs (Python) | BSD-3-Clause・BSD-2-Clause・MIT-CMU・Apache-2.0 ほか | [pypi.org](https://pypi.org/) | 試験の見本の作成と答え合わせ (`tests/fixtures/*.py`) |
 
 ## 6. 注記 Notes

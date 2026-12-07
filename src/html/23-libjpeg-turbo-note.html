@@ -1,37 +1,14 @@
     <!-- =================================================================================================
-     【追加 0.1122】ブラウザで読めない JPEG (算術符号・可逆 JPEG など) の予備の復号部品。そのファイルを開いたとき
-     (src/app/formats/image/jpeg-fallback.ts) に初めて展開する。起動時には読まない。作り方は tools/ljt-pack.mjs。
+     【追加 0.1122】【変更 0.1503】ブラウザで読めない JPEG (算術符号・可逆・12 ビットなど) の予備の復号
+     (src/app/formats/image/jpeg-decode.ts・jpeg-fallback.ts)。
 
-     ・@cornerstonejs/codec-libjpeg-turbo-8bit 1.2.8 (包みの記載は ISC、元のリポジトリ https://github.com/cornerstonejs/codecs の LICENSE は MIT。
-       Open Health Imaging Foundation)。libjpeg-turbo 3.x (IJG・BSD-3-Clause・zlib。https://libjpeg-turbo.org/) を Emscripten で WASM にした、復号だけの版
-       (libjpegturbowasm_decode.wasm、299,002 バイト、SHA-256 a8d104602540b9e7aeefeaac23af7380f40c5a3460291d40246a26783929a696、と接続の JS の libjpegturbowasm_decode.js)。
-       接続の JS の末尾に export default を 1 行足しただけで、ほかは書き換えずに gzip + base64 にして src/vendor/ljt に置く。
+     ・0.1503 から、libjpeg-turbo 3.1 (IJG・BSD-3-Clause・zlib。https://libjpeg-turbo.org/) の C の復号
+       (jdhuff.c・jdphuff.c・jdarith.c・jaricom.c・jdlhuff.c・jdlossls.c・jddiffct.c・jidctint.c・jdsample.c・jdcolor.c など) を
+       TypeScript に書き移したものを使う。0.1122〜0.1502 は、それを Emscripten で WASM にした
+       @cornerstonejs/codec-libjpeg-turbo-8bit 1.2.8 (MIT・ISC、Open Health Imaging Foundation) を同梱していた (今は同梱しない。開発の試験の答え合わせだけに使う)。
+     ・この HTML の PDFium にも libjpeg-turbo が入っている (28-pdfium-license の注釈)。
      この部品は、一部に Independent JPEG Group のソフトウェアを使っています (This software is based in part on the work of the Independent JPEG Group)。
      使用許諾は次のとおり。
-
- ---- cornerstonejs/codecs (LICENSE) ----
-
-MIT License
-
-Copyright (c) 2019 Open Health Imaging Foundation
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
 
  ---- libjpeg-turbo (LICENSE.md) ----
 

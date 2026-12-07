@@ -33,7 +33,6 @@ const SOURCES: [string, string][] = [
   ['app/formats/ifc/ifc-geom.ts', 'bundled(webIfcGlueModule(new TextDecoder().decode(g)))'],
   ['app/formats/ifc/ifc-geom.ts', 'bundled(webIfcGeokernelModule(src))'],   // 【追加 0.1112】予備の形の計算部品 geokernel
   ['app/formats/image/jxl-jxr.ts', 'bundled(new TextDecoder().decode(g))'],   // 【追加 0.736】JPEG XR の接続部
-  ['app/formats/image/jpeg-fallback.ts', 'bundled(new TextDecoder().decode(g))'],   // 【追加 0.1122】libjpeg-turbo の予備の接続部 (末尾に export default を足しただけ)
   ['app/formats/image/jpx-reduce.ts', 'bundled(new TextDecoder().decode(g))'],
   ['mesh/draco.ts', 'bundled(new TextDecoder().decode(g))'],   // 【追加 0.1423】Draco の接続部 (末尾に export default を足しただけ)   // 【追加 0.1123】OpenJPEG の接続部 (末尾に export default を足しただけ)
   ['app/formats/media/ts-remux.ts', 'bundled(code)'],   // 【追加 0.1125】@mediabunny/ac3 (mediabunny の import 3 か所だけを本体に向けた)

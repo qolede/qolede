@@ -1,8 +1,9 @@
 // 【追加 0.1122】ブラウザで描けない JPEG の予備: 作りの見分けと、画素の並べ替え。
 // 算術符号の見本は libjpeg-turbo の試験の画像 (testimgari.jpg・testorig.jpg) を、試験のときに取ってくる (リポジトリに入れない)。
 // 取れないとき (ネットに繋がらない PC) は、その試験を飛ばす。PNG にする所 (OffscreenCanvas) は画面で確かめる。
+// 【変更 0.1503】復号は TypeScript (jpeg-decode.ts) になった。libjpeg-turbo と同じ画素になることは jpeg-decode-1503.test.ts で見る。
 import { describe, expect, test } from 'vitest';
-import { createRequire } from 'node:module';
+import { decodeJpeg } from '../../src/app/formats/image/jpeg-decode';   // 【変更 0.1503】WASM の部品の代わり
 import { jpegKindOf, jpegKindLabel, needsCheck, toRgba } from '../../src/app/formats/image/jpeg-fallback';
 
 const seg = (m: number, body: number[]) => [0xFF, m, (body.length + 2) >> 8, (body.length + 2) & 0xff, ...body];
@@ -48,16 +49,12 @@ const BASE = 'https://raw.githubusercontent.com/libjpeg-turbo/libjpeg-turbo/3.1.
 async function get(name: string): Promise<Uint8Array | null> {
   try { const r = await fetch(BASE + name, { signal: AbortSignal.timeout(8000) }); return r.ok ? new Uint8Array(await r.arrayBuffer()) : null; } catch { return null; }
 }
-describe('同梱の部品 (libjpeg-turbo) で算術符号の JPEG を読む', async () => {
+describe('予備の復号 (【変更 0.1503】libjpeg-turbo を TypeScript に移したもの) で算術符号の JPEG を読む', async () => {
   const ari = await get('testimgari.jpg'), orig = await get('testorig.jpg');
   test.skipIf(!ari || !orig)('算術符号の画像と、同じ絵のふつうの画像がほぼ同じ画素になる', async () => {
-    const req = createRequire(import.meta.url);
-    const M = await req('@cornerstonejs/codec-libjpeg-turbo-8bit/decodewasmjs')();
     const dec = (b: Uint8Array) => {
-      const d = new M.JPEGDecoder();
-      d.getEncodedBuffer(b.length).set(b); d.decode();
-      const fi = d.getFrameInfo(), px = new Uint8Array(d.getDecodedBuffer()); d.delete();
-      return { fi, px };
+      const img = decodeJpeg(b);
+      return { fi: { width: img.width, height: img.height, componentCount: img.components }, px: img.data };
     };
     expect(jpegKindOf(ari!)!.arithmetic).toBe(true);
     const a = dec(ari!), o = dec(orig!);
