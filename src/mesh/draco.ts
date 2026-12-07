@@ -36,7 +36,11 @@ function dracoMod(): Promise<DracoMod> {
   return modPromise;
 }
 
-export interface DracoPrim { indices: Uint32Array; attrs: Map<number, { data: Float32Array; comps: number }> }
+// 【変更 0.1461】normalized: Draco の属性に「正規化」の印があり、部品が 0〜1 (-1〜1) に直して返したか。
+// GetAttributeDataArrayForAllPoints は、印のある整数の属性を浮動小数で取ると、最大値で割って返す (Draco の GeometryAttribute::ConvertComponentValue)。
+// 0.1460 までは印を見ず、呼ぶ側 (gltf.ts) がもう一度割ったので、印を付けて書き出した頂点の色 (COLOR_0 の 8 ビット) が黒になった (22 回目のレビューの R1)
+export interface DracoAttr { data: Float32Array; comps: number; normalized: boolean }
+export interface DracoPrim { indices: Uint32Array; attrs: Map<number, DracoAttr> }
 
 /** Draco の塊を戻す。ids: glTF の属性の名前 → Draco の unique id。戻せなければ例外 */
 export async function decodeDraco(src: Uint8Array, ids: Record<string, number>, maxPoints: number): Promise<DracoPrim> {
@@ -55,7 +59,7 @@ export async function decodeDraco(src: Uint8Array, ids: Record<string, number>, 
       dec.GetTrianglesUInt32Array(mesh, ib, ip);
       indices = new Uint32Array(M.HEAPU32.buffer, ip, nf * 3).slice();
     } finally { M._free(ip); }
-    const attrs = new Map<number, { data: Float32Array; comps: number }>();
+    const attrs = new Map<number, DracoAttr>();
     for (const id of new Set(Object.values(ids))) {
       if (typeof id !== 'number') continue;
       const at = dec.GetAttributeByUniqueId(mesh, id);
@@ -65,7 +69,7 @@ export async function decodeDraco(src: Uint8Array, ids: Record<string, number>, 
       const p = M._malloc(bytes);
       try {
         dec.GetAttributeDataArrayForAllPoints(mesh, at, M.DT_FLOAT32, bytes, p);
-        attrs.set(id, { data: new Float32Array(M.HEAPF32.buffer, p, n).slice(), comps });
+        attrs.set(id, { data: new Float32Array(M.HEAPF32.buffer, p, n).slice(), comps, normalized: !!at.normalized() });
       } finally { M._free(p); }
     }
     return { indices, attrs };

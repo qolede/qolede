@@ -14,7 +14,9 @@ const sum = async (n: string) => {
   return { tris: g.stats.triangles, min: g.bbox.min.map(v => +v.toFixed(3)), max: g.bbox.max.map(v => +v.toFixed(3)), colors: g.buckets.map(b => b.color.map(c => +c.toFixed(2))), warnings: g.warnings };
 };
 
-describe('glTF の圧縮', () => {
+// 【変更 0.1461】見本はリポジトリに入れない決まり (.gitignore の tests/fixtures/**) なので、無ければ飛ばす。0.1460 までは無いと失敗した (22 回目のレビューの R4)
+const has = ['plain', 'meshopt', 'draco'].every(n => fs.existsSync(new URL('../fixtures/mesh/sphere2-' + n + '.glb', import.meta.url)));
+describe.skipIf(!has)('glTF の圧縮', () => {
   it('meshopt (EXT_meshopt_compression、量子化と OCTAHEDRAL の filter 付き) を圧縮なしと同じに読む', async () => {
     const a = await sum('plain'), b = await sum('meshopt');
     expect(a.tris).toBe(1536);
