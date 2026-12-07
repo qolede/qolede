@@ -2,7 +2,7 @@
 // 入力は同じ形を小さく合成する (実物の SFC・DGN は入れない)。
 import { afterEach, describe, expect, it } from 'vitest';
 import zlib from 'node:zlib';
-import { crc32 } from '../../src/common/zip';
+import { crc32 } from '../../src/common/crc32';
 import { FormatId } from '../../src/app/delivery/format-id';
 
 const enc = (s: string) => Uint8Array.from(Array.from(s).map(c => c.charCodeAt(0) & 255));

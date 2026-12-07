@@ -56,7 +56,7 @@ function playableInMp4(codec: string | null) {
 
 // 【追加 0.1125】AC-3・E-AC-3 の復号 (@mediabunny/ac3)。拡張は本体の mediabunny を globalThis.__qdMediabunny から受け取る (tools/ac3-pack.mjs)
 let ac3Ready: Promise<boolean> | null = null;
-export function loadAc3(): Promise<boolean> {
+function loadAc3(): Promise<boolean> {
   if (!ac3Ready) {
     ac3Ready = (async () => {
       (globalThis as any).__qdMediabunny = { Logging, CustomAudioDecoder, AudioSample, registerDecoder, CustomAudioEncoder, EncodedPacket, registerEncoder };

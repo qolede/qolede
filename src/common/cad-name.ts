@@ -26,8 +26,8 @@ export const CAD_RASTER_EXTS = new Set(['TIF', 'JPG']);
 /** 図面を入れるフォルダ (工事の DRAWINGS・DRAWINGF、業務・地質の DRAWING) */
 export const CAD_FOLDER = /^DRAWING[SF]?$/i;
 
-export const CAD_NAME_MAX = 64;        // 全体の字数 (拡張子まで)
-export const CAD_USER_MAX = 52;        // ユーザ定義領域の字数 (「-」を含む)
+const CAD_NAME_MAX = 64;        // 全体の字数 (拡張子まで)
+const CAD_USER_MAX = 52;        // ユーザ定義領域の字数 (「-」を含む)
 
 const NEW_RE = /^(\d{3})([SDCM])([0-9A-Z])([A-Z]{2})([0-9A-Z])(?:-(.*))?$/;
 const OLD_RE = /^([SDCM])([0-9A-Z])([A-Z]{2})(\d{3})([0-9A-Z])$/;
@@ -72,7 +72,7 @@ export function cadNameIssues(file: string, machineDep: (v: string) => string): 
 // ---- 【追加 0.1190】図面種類の 2 字と名前 -------------------------------------------------------------
 // 出典: CAD 製図基準 令和 7 年 12 月 付属資料 1「ファイル名一覧」(2-1 道路〜2-9 ダム)。同じ略語が分野で違う図を指すもの (DP・GP など) は
 // 名前を「・」で並べる。国の基準の表の値を書き写したもの。図面管理ファイルの 対象工種 で分野を絞る作りにはしていない
-export const CAD_KINDS: Record<string, string> = {
+const CAD_KINDS: Record<string, string> = {
   AE: 'その他施設図付帯設備用', AL: '線形図', AR: '道路線形図', AS: '付帯構造物図・付帯工詳細図・付帯物詳細図・付属物設計図',
   BR: '支承図', CB: '横げた図', CE: '掘削横断図', CM: '製作キャンバー図', CP: '施工計画図・基礎工処理計画図', CR: '堆砂地横断図',
   CS: '横断図・標準横断図', DD: '堤体下流面図', DF: '用排水工詳細図・排水設備詳細図', DH: '立坑構造詳細図', DL: '細部構造図・細部詳細図',
@@ -88,10 +88,10 @@ export const CAD_KINDS: Record<string, string> = {
   WP: '施工要領図・防水工図',
 };
 // 地質・土質調査成果電子納品要領 R8.2 の第 3 編 (地質平面図)・第 4 編 (地質断面図) の表 (2026-08-27・09-04 の正誤表の後)
-export const GEO_KINDS: Record<string, string> = {
+const GEO_KINDS: Record<string, string> = {
   GP: '地質平面図', GF: '地質縦断図', GC: '地質断面図', GH: '地質水平断面図', GT: '地質斜め断面図', GD: '地質展開図',
 };
-export const CAD_LIFE: Record<string, string> = { S: '測量', D: '設計', C: '施工', M: '維持管理' };
+const CAD_LIFE: Record<string, string> = { S: '測量', D: '設計', C: '施工', M: '維持管理' };
 
 /** 図面種類の名前。地質 (BORING の下) は地質の表を先に引く。無ければ '' */
 export function cadKindName(kind: string, geology: boolean): string {

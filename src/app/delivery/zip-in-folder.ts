@@ -44,9 +44,9 @@ export * from './zip-children';
 
 const fmtBytes = (n: number) => FileInfo.fmt(n);
 /** 【追加 0.959】書庫の種類の呼び名 */
-export const archiveLabel = (k: ArchiveKind | null) => (k === 'lzh' ? 'LZH' : k === 'tar' ? 'tar' : k === 'gz' ? 'gz' : k === 'tgz' ? 'tar.gz' : k === '7z' ? '7z' : 'ZIP');   // 【変更 0.1193】7z
+const archiveLabel = (k: ArchiveKind | null) => (k === 'lzh' ? 'LZH' : k === 'tar' ? 'tar' : k === 'gz' ? 'gz' : k === 'tgz' ? 'tar.gz' : k === '7z' ? '7z' : 'ZIP');   // 【変更 0.1193】7z
 
-export const ZipInFolder = {
+const ZipInFolder = {
   busy: false,
   // 【追加 0.964】展開している書庫と、その待ちの表示・中止。目次を出し直したとき (ほかのファイルを見て戻ったときなど) に、待ちの表示を
   // 付け直す。0.963 は戻ると待ちの表示と「中止」が消え、押しても何も起きないボタンが出た (0.963 のレビュー A-4)

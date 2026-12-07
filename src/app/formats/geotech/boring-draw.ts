@@ -16,12 +16,12 @@ const kid = (el: Element | null | undefined, name: string) => (el ? kids(el, nam
 const txt = (el: Element | null | undefined, name: string) => { const k = kid(el, name); return k ? (k.textContent || '').trim() : ''; };
 const num = (s: string) => { const v = parseFloat(s); return isFinite(v) ? v : null; };
 
-export interface BoringBand { top: number; bottom: number; text: string; extra?: string }
-export interface BoringLayer extends BoringBand { sym: string; kind: string }
-export interface SptRow { depth: number; hits: number; pen: number; plot: number; label: string }
-export interface BoringSample { top: number; bottom: number; no: string }
-export interface BoringWater { date: string; depth: number | null; memo: string }
-export interface RockCol { label: string; bands: BoringBand[]; bar?: boolean }
+interface BoringBand { top: number; bottom: number; text: string; extra?: string }
+interface BoringLayer extends BoringBand { sym: string; kind: string }
+interface SptRow { depth: number; hits: number; pen: number; plot: number; label: string }
+interface BoringSample { top: number; bottom: number; no: string }
+interface BoringWater { date: string; depth: number | null; memo: string }
+interface RockCol { label: string; bands: BoringBand[]; bar?: boolean }
 export interface BoringModel {
   head: [string, string][];
   total: number; elev: number | null;

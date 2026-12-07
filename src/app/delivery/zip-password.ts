@@ -16,7 +16,7 @@ export function encryptedProbe(entries: ZipEntry[]): ZipEntry | null {
 }
 
 /** 合言葉を聞く画面 (dialog)。入れた文字か、やめたら null */
-export function promptPassword(title: string, message: string): Promise<string | null> {
+function promptPassword(title: string, message: string): Promise<string | null> {
   return new Promise(resolve => {
     const dlg = document.createElement('dialog');
     dlg.className = 'qd-pw-dialog';

@@ -478,7 +478,7 @@ export const FitInsets = {
 // Qolédé が localStorage に書くキーは、どれも PREFS_PREFIX で始まる (⚙ の各行のほか、ツリーの幅・一覧の列数・印刷の設定・
 // 分類／フォルダ・ファイルの順序・PDF の表示方式など)。それを全部消す。ほかのキーには触らない。消したキーの数を返す。
 // 画面への反映は、呼んだ側が開き直して行う (各部品の init が、保存の無い状態の初期値を使う)
-export const PREFS_PREFIX = 'edeliv-';
+const PREFS_PREFIX = 'edeliv-';
 export function clearSavedPrefs(store: Storage | null = null): number {
   let st: Storage | null = store;
   try { if (!st) st = window.localStorage; } catch (e) { ignored('保存先を開けなければ消すものも無い', e); }

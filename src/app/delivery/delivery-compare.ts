@@ -26,7 +26,7 @@ type CFile = File & { customPath?: string };
 interface CompareRow { kind: '相手だけ' | 'こちらだけ' | '中身が違う'; path: string; other: string; detail: string[]; id: string | null; }
 
 /** 2 つのファイルの中身が同じか (大きさが同じものだけを頼む)。塊ごとに読み、違えばそこでやめる */
-export async function sameBytes(a: Blob, b: Blob, stopped: () => boolean): Promise<boolean> {
+async function sameBytes(a: Blob, b: Blob, stopped: () => boolean): Promise<boolean> {
   if (a.size !== b.size) return false;
   for (let at = 0; at < a.size; at += COMPARE_CHUNK_BYTES) {
     if (stopped()) throw Object.assign(new Error('比べるのをやめました'), { name: 'AbortError' });
@@ -294,7 +294,7 @@ async function pdfOf(blob: Blob): Promise<PdfSummary | null> {
     return { pages: doc.numPages, papers, info };
   } finally { try { if (doc) await doc.destroy(); else await task.destroy(); } catch (e) { ignored('閉じ損ねても続ける', e); } }
 }
-export async function contentDiff(a: Blob, b: Blob, path: string): Promise<string[]> {
+async function contentDiff(a: Blob, b: Blob, path: string): Promise<string[]> {
   if (/\.PDF$/i.test(path)) {
     const [x, y] = [await pdfOf(a), await pdfOf(b)];
     return x && y ? pdfDiff(x, y) : ['PDF の中は、どちらかが開けない (パスワードなど) ので比べていません'];

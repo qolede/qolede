@@ -19,9 +19,9 @@ interface JtdCellEl extends HTMLTableCellElement { _jtdCell?: JtdxCell; }   // �
 // 【追加 0.257】画像・図形の高さの上限。用紙の中の高さ 935px (1123 − 94 × 2) から、一緒に次の用紙へ送られる見出し
 // (「文書の中の画像」・説明・「画像 1 (…)」の 3 行、計 110px ほど) と余白を引いた値。
 // 0.256 は幅だけで縮めたので、縦長の画像で用紙が伸びた (Claude のコードレビュー_0256 の C1)
-export const JTD_MAX_H = 760;
+const JTD_MAX_H = 760;
 // 【追加 0.260】書式付きで読めたのに /DocumentViewStyles が無い・読めないときの用紙 (一太郎の既定値。jtd_ezpz.js と同じ)
-export const JTD_PAGE = { paperMm: [210, 297], marginsMm: [30, 30, 30, 30], charsPerLine: 40, linesPerPage: 40, fontPt: 10.5 };
+const JTD_PAGE = { paperMm: [210, 297], marginsMm: [30, 30, 30, 30], charsPerLine: 40, linesPerPage: 40, fontPt: 10.5 };
 export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() => boolean) | null | undefined, urls: JtdUrls | null | undefined, sheetNote: string) {   // 【変更 0.252】urls: 画像の URL (0.253 sheetNote: シートの説明)
   const pages: JtdPage[] = [];
   // 【追加 0.260】書式付きで読めた文書 (model.formatted) は、用紙・余白・文字の大きさ・行数を文書の設定に合わせ、

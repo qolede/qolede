@@ -103,7 +103,7 @@ function tangentLike(v: number) {
   return Number.isFinite(v) && (v === 0 || (Math.abs(v) >= 1e-9 && Math.abs(v) <= 1e8));
 }
 /** 模様の線の間隔 (線の向きに直角なずれ) */
-export function hatchLineSpacing(angleRad: number, ox: number, oy: number) {
+function hatchLineSpacing(angleRad: number, ox: number, oy: number) {
   return Math.abs(-Math.sin(angleRad) * ox + Math.cos(angleRad) * oy);
 }
 function pt2(r: DwgBitReader) { const x = r.readRD(), y = r.readRD(); return new Point2D(x, y); }

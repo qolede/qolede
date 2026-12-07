@@ -23,8 +23,8 @@ export interface OcctMesh {
 export interface OcctNode { name?: string; meshes?: number[]; children?: OcctNode[] }
 export interface OcctResult { success: boolean; root?: OcctNode; meshes?: OcctMesh[] }
 
-export interface StepBatch { data: ArrayBuffer; nV: number; idx: Uint32Array; alpha: boolean }
-export interface StepPart { ord: number; name: string; tris: number; box: [number, number, number, number, number, number]; color: [number, number, number] | null; faces: number }
+interface StepBatch { data: ArrayBuffer; nV: number; idx: Uint32Array; alpha: boolean }
+interface StepPart { ord: number; name: string; tris: number; box: [number, number, number, number, number, number]; color: [number, number, number] | null; faces: number }
 export interface StepNode { name: string; meshes: number[]; children: StepNode[] }
 export interface StepGeom {
   parts: StepPart[];        // ord の順。形の無かった部品も入れる (tris 0)
@@ -34,7 +34,7 @@ export interface StepGeom {
   rest: number;             // 三角形の上限で読まなかった部品の数
 }
 
-export const STEP_DEFAULT_RGB: [number, number, number] = [0.72, 0.74, 0.78];
+const STEP_DEFAULT_RGB: [number, number, number] = [0.72, 0.74, 0.78];
 const rgbOf = (c: number[] | null | undefined): [number, number, number] | null =>
   Array.isArray(c) && c.length >= 3 && c.slice(0, 3).every(v => typeof v === 'number' && isFinite(v)) ? [c[0], c[1], c[2]] : null;
 // 真っ黒 (多くの CAD の既定の書き出し) は背景や陰と見分けられないので、暗い灰色まで持ち上げる

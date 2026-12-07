@@ -1,7 +1,8 @@
 // 【追加 0.819】0.758 のレビューの ZIP ゼロ CRC。記録の CRC が 0 でも中身の CRC を確かめ、合わなければ開くのを続けて知らせる
 // (作者の判断)。0 以外で合わないときは今までどおり壊れているとする。CRC-32 が本当に 0 になる中身はレビューと同じ [157,10,217,109]
 import { afterEach, describe, expect, test } from 'vitest';
-import { ZipReader, crc32 } from '../../src/common/zip';
+import { ZipReader } from '../../src/common/zip';
+import { crc32 } from '../../src/common/crc32';
 // @ts-ignore 試験用の書庫を作る道具 (.mjs)
 import { buildZip } from '../fixtures/zip-make.mjs';
 

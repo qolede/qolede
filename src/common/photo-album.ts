@@ -107,7 +107,7 @@ export function albumParts(heads: string[][], size: number): [number, number][] 
 
 // ---- ページの組み方 ----
 export type AlbumCls = 'head' | 'break' | 'none';
-export interface AlbumSlot { i: number; head: string | null; }
+interface AlbumSlot { i: number; head: string | null; }
 export interface AlbumPage { cover?: boolean; slots: AlbumSlot[]; }
 /**
  * 1 部のページの並び (pagePlan)。items は写真ごとの分類の見出しの列。per は 1 ページの枚数。
@@ -151,7 +151,7 @@ export function albumPixels(iw: number, ih: number, frameW: number, frameH: numb
 }
 
 // 【追加 0.990】撮影日順・ファイル名順でも先頭に置く写真区分 (検査でまず見る写真)。分類の見出しのどれかがこれなら 0、ほかは 1
-export const ALBUM_FIRST_CLASS = '着手前及び完成写真';
+const ALBUM_FIRST_CLASS = '着手前及び完成写真';
 export function albumFirstKey(heads: string[]): number {
   return heads.some(h => String(h).replace(/および/g, '及び').replace(/\s+/g, '') === ALBUM_FIRST_CLASS) ? 0 : 1;
 }

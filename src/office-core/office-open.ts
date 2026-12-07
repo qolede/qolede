@@ -28,7 +28,7 @@ import type { OfficeUrls } from './prelude';
 import type { DocProps } from './cfb';
 import type { XlAlign, XlCell, XlSheet, XlWorkbook, XlXf } from './xlsx';
 import type { JtdModel, JtdUrls } from './jtd-layout';
-export const FILE_LIMIT = OFFICE_FILE_BYTES;
+const FILE_LIMIT = OFFICE_FILE_BYTES;
 // 中身の種類だけを見る (新しい形式 = ZIP なら、中の本体の場所から Excel / Word /
 // PowerPoint を見分け、文書のプロパティも読む)。外部ライブラリに渡す前に使う。
 //   返り値: { zip: true, kind: 'xlsx' | 'docx' | 'pptx' | null, info, sheets } / { zip: false }
@@ -59,7 +59,7 @@ export async function sniffOfficeFile(buf: ArrayBuffer) {
   return out;
 }
 // 【追加 0.506】OLE の複合文書 (doc・xls・ppt) の文書のプロパティ。表示用ライブラリの旧形式の読みで開くときの属性の欄に使う。読めなければ null
-export function oleProps(buf: ArrayBuffer): DocProps | null {
+function oleProps(buf: ArrayBuffer): DocProps | null {
   try { return readSummaryInfo(readCfb(buf).stream('\u0005SummaryInformation')); } catch (e) { return null; }
 }
 export async function openOfficeFile(file: File, buf0?: ArrayBuffer | null) {
@@ -292,7 +292,7 @@ export async function openOfficeFile(file: File, buf0?: ArrayBuffer | null) {
     throw e;
   }
 }
-export function sheetDoc(format: string, wb: XlWorkbook, props: DocProps, urls: OfficeUrls, destroy: () => void) {
+function sheetDoc(format: string, wb: XlWorkbook, props: DocProps, urls: OfficeUrls, destroy: () => void) {
   let cur: SheetView | null = null, req = 0;   // req: 頼まれた順の番号 (0.212)
   return {
     kind: 'sheet', format, info: props, sheets: wb.sheets, active: wb.active,
@@ -338,7 +338,7 @@ export function sheetDoc(format: string, wb: XlWorkbook, props: DocProps, urls: 
 }
 // 【追加 0.684】OpenDocument の文書。描くのは doc・RTF と同じ renderDoc
 // 【追加 0.824】OpenDocument のプレゼンテーション。スライドを 1 枚ずつ用紙の形で描く (文書と同じ表示に乗る)
-export function odpDoc(format: string, model: OdpModel, destroy: () => void) {
+function odpDoc(format: string, model: OdpModel, destroy: () => void) {
   return {
     kind: 'word', format, info: model.info, pages: 0, stats: model.stats, destroy,
     async render(host: HTMLElement, o?: { stale?: () => boolean }) {
@@ -348,7 +348,7 @@ export function odpDoc(format: string, model: OdpModel, destroy: () => void) {
     }
   };
 }
-export function odtDoc(format: string, model: OdtDoc, urls: OfficeUrls, destroy: () => void) {
+function odtDoc(format: string, model: OdtDoc, urls: OfficeUrls, destroy: () => void) {
   return {
     kind: 'word', format, info: model.info, pages: 0, stats: model.stats, destroy,
     async render(host: HTMLElement, o?: { stale?: () => boolean }) {
@@ -358,7 +358,7 @@ export function odtDoc(format: string, model: OdtDoc, urls: OfficeUrls, destroy:
     }
   };
 }
-export function wordDoc(format: string, d: DocxDoc, props: DocProps, destroy: () => void) {
+function wordDoc(format: string, d: DocxDoc, props: DocProps, destroy: () => void) {
   return {
     kind: 'word', format, info: props, pages: 0, destroy,
     async render(host: HTMLElement, o?: { lrpb?: boolean; stale?: () => boolean }) {
@@ -420,7 +420,7 @@ export function parseDelimited(text: string, delim: string, maxCells: number) {
   if (row.length) rows.push(row);
   return { rows, cut: false, unclosed: unclosed || undefined };
 }
-export function guessDelimiter(text: string) {
+function guessDelimiter(text: string) {
   const head = text.slice(0, 20000).split(/\r\n|\n|\r/).slice(0, 30).join('\n');
   const count = (ch: string) => head.split(ch).length - 1;
   const t = count('\t'), c = count(','), s = count(';');

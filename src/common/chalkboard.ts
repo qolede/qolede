@@ -13,7 +13,7 @@
 // =================================================================================================
 
 /** 黒板の項目の名前 (XMP の要素名 → 画面に出す名前。PHOTO.XML の項目名と同じにしたもの) */
-export const BOARD_LABELS: Record<string, string> = {
+const BOARD_LABELS: Record<string, string> = {
   ConstructionName: '工事名', Contructor: '受注者', Constructor: '受注者', Contractor: '受注者',
   LargeClassification: '写真-大分類', PhotoClassification: '写真区分', ConstructionType: '工種',
   MiddleClassification: '種別', SmallClassification: '細別', Title: '写真タイトル', ClassificationRemarks: '工種区分予備',

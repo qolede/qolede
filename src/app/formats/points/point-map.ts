@@ -15,11 +15,11 @@ export type PointColor = 'rgb' | 'height' | 'inten' | 'class';
 const R = 6378137;
 const mercX = (lon: number) => R * lon * Math.PI / 180;
 const mercY = (lat: number) => R * Math.log(Math.tan(Math.PI / 4 + lat * Math.PI / 360));
-export const MAP_MAX_POINTS = POINT_MAP_POINTS;
+const MAP_MAX_POINTS = POINT_MAP_POINTS;
 
 const RAMP: number[][] = [[43, 64, 191], [26, 179, 191], [115, 217, 77], [250, 217, 51], [230, 51, 38]];
 const CLASS_RGB: Record<number, number[]> = { 1: [191, 191, 191], 2: [166, 128, 77], 3: [140, 204, 102], 4: [77, 179, 77], 5: [26, 128, 51], 6: [230, 89, 77], 7: [242, 77, 204], 9: [64, 128, 242], 10: [128, 128, 153], 11: [102, 102, 102], 17: [242, 204, 51] };
-export const rampRgb = (t: number): number[] => {
+const rampRgb = (t: number): number[] => {
   const x = Math.min(0.9999, Math.max(0, t)) * (RAMP.length - 1), i = Math.floor(x), f = x - i;
   return [0, 1, 2].map(k => RAMP[i][k] + (RAMP[i + 1][k] - RAMP[i][k]) * f);
 };

@@ -34,7 +34,7 @@ export interface XlRow { ht: number | null; hidden: boolean; s: number | null; c
 export interface XlCol { min: number; max: number; width: number | null; hidden: boolean; s: number; }
 /** 範囲 (1 始まりの行・列) */
 export interface XlRange { r1: number; c1: number; r2: number; c2: number; }
-export interface XlAnchorPos { c: number; cOff: number; r: number; rOff: number; }
+interface XlAnchorPos { c: number; cOff: number; r: number; rOff: number; }
 /** シートの図 (位置はセルの番地 + EMU のずれ。node は描く要素、ctx は Dml.render に渡すもの) */
 export interface XlDrawing {
   kind: string; from: XlAnchorPos | null; to: XlAnchorPos | null;
@@ -62,7 +62,7 @@ export interface XlWorkbook {
 export interface XlRichText { text: string; runs?: XlRun[]; }
 /** 書式の表 (readXlsxStyles の結果。indexed はブックの色番号表) */
 export interface XlStyles { xfs: XlXf[]; defaultFont: { name: string; sz: number }; indexed: (string | null)[] | null; }
-export function decodeRef(ref: string) {
+function decodeRef(ref: string) {
   let i = 0, c = 0;
   const s = String(ref).toUpperCase();
   while (i < s.length) {
@@ -80,7 +80,7 @@ export function xsdBool(v: string | null | undefined, def: boolean): boolean {
   const t = (v ?? '').trim();
   return t === '1' || t === 'true' ? true : t === '0' || t === 'false' ? false : def;
 }
-export function decodeRange(ref: string): XlRange {
+function decodeRange(ref: string): XlRange {
   const [a, b] = String(ref).split(':');
   const p = decodeRef(a), q = decodeRef(b || a);
   return { r1: Math.min(p.r, q.r), c1: Math.min(p.c, q.c), r2: Math.max(p.r, q.r), c2: Math.max(p.c, q.c) };
@@ -91,7 +91,7 @@ export function colName(c: number) {
   return s;
 }
 
-export function xlFont(el: Element | null, theme: OfficeTheme | null, indexed: (string | null)[] | null) {
+function xlFont(el: Element | null, theme: OfficeTheme | null, indexed: (string | null)[] | null) {
   const f: XlFont = { name: null, sz: null, b: false, i: false, u: null, strike: false, color: null, va: null };
   if (!el) return f;
   for (const c of ooxmlChildren(el)) {
@@ -155,7 +155,7 @@ export async function readXlsx(z: OfficeZip, info: { urls: OfficeUrls }): Promis
 }
 
 // 文字列 (si / is)。書式付きなら runs に分けて持つ。ふりがな (rPh) は本文に入れない。
-export function readRichText(si: Element, theme: OfficeTheme | null, indexed: (string | null)[] | null): XlRichText {
+function readRichText(si: Element, theme: OfficeTheme | null, indexed: (string | null)[] | null): XlRichText {
   const rs = ooxmlChildren(si, 'r');
   if (!rs.length) {
     const t = ooxmlChild(si, 't');
@@ -175,7 +175,7 @@ export function readRichText(si: Element, theme: OfficeTheme | null, indexed: (s
   return { text: whole, runs };
 }
 
-export function readXlsxStyles(doc: Document | null, theme: OfficeTheme) {
+function readXlsxStyles(doc: Document | null, theme: OfficeTheme) {
   const st: XlStyles = { xfs: [], defaultFont: { name: 'ＭＳ Ｐゴシック', sz: 11 }, indexed: null };
   if (!doc) { st.xfs.push(defaultXf()); return st; }
   const root = doc.documentElement;
@@ -412,7 +412,7 @@ export async function readXlsxSheet(z: OfficeZip, part: string, sst: XlRichText[
 }
 
 // シートの図 (画像・図形・グラフ)。位置はセルの番地 + EMU のずれで持つ。
-export async function readSheetDrawing(z: OfficeZip, part: string, theme: OfficeTheme, media: OfficeMedia, date1904 = false): Promise<XlDrawing[]> {
+async function readSheetDrawing(z: OfficeZip, part: string, theme: OfficeTheme, media: OfficeMedia, date1904 = false): Promise<XlDrawing[]> {
   const doc = await z.xml(part);
   if (!doc) return [];
   const rels = await readRels(z, part);
@@ -438,7 +438,7 @@ export async function readSheetDrawing(z: OfficeZip, part: string, theme: Office
 }
 
 // 【追加 0.961】グラフシート (xl/chartsheets/sheetN.xml): 描画の部品 (drawing) の中のグラフ 1 つを読む。読めなければ null
-export async function readChartSheet(z: OfficeZip, part: string, theme: OfficeTheme, date1904: boolean): Promise<OdfChart | null> {
+async function readChartSheet(z: OfficeZip, part: string, theme: OfficeTheme, date1904: boolean): Promise<OdfChart | null> {
   const rels = await readRels(z, part);
   const ws = await z.xml(part);
   const dr = ooxmlChild(ws ? ws.documentElement : null, 'drawing');

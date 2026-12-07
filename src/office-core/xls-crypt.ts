@@ -130,7 +130,7 @@ const same = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every(
 type KeyFor = (block: number) => Uint8Array;
 
 // [MS-OFFCRYPTO] 2.3.6.2 (RC4。Excel 97〜2000 の形)
-export function rc4Key(password: string, salt: Uint8Array): KeyFor {
+function rc4Key(password: string, salt: Uint8Array): KeyFor {
   const h0 = md5Digest(utf16(password)).subarray(0, 5);
   const buf = new Uint8Array(21 * 16);
   for (let i = 0; i < 16; i++) { buf.set(h0, i * 21); buf.set(salt, i * 21 + 5); }

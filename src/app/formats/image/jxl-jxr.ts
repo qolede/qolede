@@ -243,7 +243,7 @@ function jxrMod() { if (!jxrPromise) { jxrPromise = startJxr(); jxrPromise.catch
 // ---- JPEG XR の画素の形式から 8 ビットの RGBA へ ----
 // info は jxr_decode の 16 語 (src/vendor/jxr の元の build/wrapper/jxrwasm.c の注釈のとおり)
 export interface JxrPixInfo { width: number; height: number; stride: number; bpp: number; ch: number; cf: number; bd: number; grBit: number; bw: number }
-export const jxrInfoOf = (w: ArrayLike<number>): JxrPixInfo =>
+const jxrInfoOf = (w: ArrayLike<number>): JxrPixInfo =>
   ({ width: w[1], height: w[2], stride: w[3], bpp: w[4], ch: w[5], cf: w[6], bd: w[7], grBit: w[8], bw: w[9] });
 const CF = { Y_ONLY: 0, YUV_420: 1, YUV_422: 2, YUV_444: 3, CMYK: 4, CMYKDIRECT: 5, NCOMPONENT: 6, RGB: 7, RGBE: 8 };
 const BD = { B1: 0, B8: 1, B16: 2, B16S: 3, B16F: 4, B32: 5, B32S: 6, B32F: 7, B5: 8, B10: 9, B565: 10, B1ALT: 15 };

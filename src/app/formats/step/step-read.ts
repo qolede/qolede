@@ -38,7 +38,7 @@ export interface StepHead { schema: string; name: string[]; desc: string[]; comp
  * 0.766 までは見出しを正規表現で切り出し、説明の文字列の中の ENDSEC; や、FILE_NAME の文字列の中の ); で見出しが切れ、
  * 注釈の中の偽の HEADER を本物として読んだ (0.758 のレビューの STEP 見出し文字列内 ENDSEC・ファイル名内区切り・コメント内見出し)
  */
-export function p21Statements(t: string, from: number, max: number): { stmts: string[]; end: number } {
+function p21Statements(t: string, from: number, max: number): { stmts: string[]; end: number } {
   const stmts: string[] = [];
   let cur = '', i = from;
   while (i < t.length && stmts.length < max) {

@@ -17,7 +17,7 @@ import { chartImage, embeddedChart } from './odf-chart';
 import type { OfficeMediaRef, OfficeUrls, OfficeZip } from './prelude';
 import type { DocProps } from './cfb';
 
-export const MATHML_NS = 'http://www.w3.org/1998/Math/MathML';
+const MATHML_NS = 'http://www.w3.org/1998/Math/MathML';
 const TAGS = new Set(['math', 'mrow', 'mi', 'mn', 'mo', 'ms', 'mtext', 'mspace', 'msub', 'msup', 'msubsup', 'mfrac', 'msqrt', 'mroot', 'munder', 'mover', 'munderover',
   'mtable', 'mtr', 'mtd', 'mstyle', 'mpadded', 'mphantom', 'merror', 'mmultiscripts', 'mprescripts', 'none', 'semantics', 'menclose', 'mfenced', 'mlabeledtr']);
 const ATTRS = new Set(['mathvariant', 'display', 'stretchy', 'fence', 'separator', 'lspace', 'rspace', 'linethickness', 'accent', 'accentunder', 'displaystyle', 'scriptlevel',
@@ -97,7 +97,7 @@ export function findMath(doc: Document | Element): Element | null {
   return null;
 }
 /** 式のおおよその大きさ (文字の大きさを 1 とした高さ・幅)。枠に収まる文字の大きさを決めるのに使う */
-export function mathExtent(m: MNode | string, depth = 0): { h: number; w: number } {
+function mathExtent(m: MNode | string, depth = 0): { h: number; w: number } {
   if (typeof m === 'string') return { h: 1.2, w: Math.max(0.3, Array.from(m.trim()).length * 0.62) };
   if (depth > ODT_DEPTH) return { h: 1.2, w: 1 };
   const k = m.kids.map(x => mathExtent(x, depth + 1));
@@ -127,7 +127,7 @@ export function mathSvg(m: MNode, w: number, hgt: number) {
     '<div xmlns="http://www.w3.org/1999/xhtml" style="width:' + w + 'px;height:' + hgt + 'px;display:flex;align-items:center;justify-content:center;font-size:' + fontPx.toFixed(1) + 'px;color:#000">' + math + '</div></foreignObject></svg>';
 }
 /** 埋め込みの数式を読む (Object N/content.xml、またはフラット XML の中の office:document) */
-export async function embeddedMath(obj: Element, z: OfficeZip | null): Promise<MNode | null> {
+async function embeddedMath(obj: Element, z: OfficeZip | null): Promise<MNode | null> {
   const inline = odfChild(obj, 'document') || odfChildren(obj).find(c => odfLocalName(c) === 'math') || null;
   if (inline) { const m = findMath(inline); return m ? cleanMath(m) : null; }
   const href = (odfAttr(obj, 'href') || '').replace(/^\.\//, '').replace(/\/$/, '');

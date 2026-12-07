@@ -38,7 +38,7 @@ export interface ShpMeta {
   layer: string;          // 図形を置いたレイヤーの名前
 }
 
-export const SHP_TYPE_NAMES: Record<number, string> = {
+const SHP_TYPE_NAMES: Record<number, string> = {
   0: 'なし', 1: '点', 3: '線', 5: '面', 8: '複数点',
   11: '点 (Z 付き)', 13: '線 (Z 付き)', 15: '面 (Z 付き)', 18: '複数点 (Z 付き)',
   21: '点 (M 付き)', 23: '線 (M 付き)', 25: '面 (M 付き)', 28: '複数点 (M 付き)',
@@ -51,9 +51,9 @@ export function shpBaseType(t: number) {
   return [1, 3, 5, 8].includes(b) ? b : -1;
 }
 /** 【追加 0.969】M (計測値) を持つ種類か。M 付き (21〜28)・Z 付き (11〜18、M は省けるが範囲の欄はある)・マルチパッチ */
-export function shpHasM(t: number) { return (t >= 11 && t <= 18) || (t >= 21 && t <= 28) || t === 31; }
+function shpHasM(t: number) { return (t >= 11 && t <= 18) || (t >= 21 && t <= 28) || t === 31; }
 /** 【追加 0.969】規格の「値なし」: -10^38 より小さい浮動小数点数 (いまは M だけに使う) */
-export const SHP_NO_DATA = -1e38;
+const SHP_NO_DATA = -1e38;
 
 /** 【追加 0.972】索引 (.shx) から記録の位置 (バイト) を読む。本体と合わなければ理由を返す */
 export function shxOffsets(shp: DataView, shx: ArrayBuffer): { offs: number[] } | { bad: string } {

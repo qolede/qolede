@@ -38,7 +38,7 @@ const COMP: Record<number, { size: number; get: (dv: DataView, o: number) => num
 const NCOMP: Record<string, number> = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT2: 4, MAT3: 9, MAT4: 16 };
 
 /** 【追加 0.1168】uri を名前にする (%xx を戻す。壊れた %xx はそのまま) */
-export function safeUri(uri: string): string { try { return decodeURIComponent(uri); } catch { return uri; } }
+function safeUri(uri: string): string { try { return decodeURIComponent(uri); } catch { return uri; } }
 
 class Unreadable extends Error { why: string; constructor(why: string) { super(why); this.why = why; } }
 /** 【追加 0.1461】バイトの位置・長さ・間隔の欄 (byteOffset・byteLength・byteStride・count) は 0 以上の整数だけ。省けば d。

@@ -8,7 +8,7 @@
 // =================================================================================================
 
 /** Excel が式として読む値の頭 */
-export const CSV_FORMULA_HEAD = /^[=+\-@\t\r＝＋－]/;
+const CSV_FORMULA_HEAD = /^[=+\-@\t\r＝＋－]/;
 
 /** 値の頭が式に読まれる字なら ' を付ける (CSV の引用符は付けない) */
 export function csvGuard(v: unknown): string {

@@ -7,7 +7,7 @@ import type { TreeDataNode } from './tree-view';
 /** ファイルの順序 (内部名)。初期値は scan (読み込み順) */
 // 【変更 0.951】「表題（図面名）順」(title) を足し、ファイル名順 (name) は「実ファイル名順」に戻した (作者の依頼。両方欲しい)
 export type FileOrderMode = 'scan' | 'xml' | 'serial' | 'title' | 'name' | 'date-desc' | 'date-asc';
-export const FILE_ORDER_MODES: FileOrderMode[] = ['scan', 'xml', 'serial', 'title', 'name', 'date-desc', 'date-asc'];
+const FILE_ORDER_MODES: FileOrderMode[] = ['scan', 'xml', 'serial', 'title', 'name', 'date-desc', 'date-asc'];
 export const FILE_ORDER_LABEL: Record<FileOrderMode, string> = {
   scan: '読み込み順', xml: '管理XMLに書かれた順', serial: '管理番号順', title: '表題（図面名）順', name: '実ファイル名順',
   'date-desc': '日付順（新しい順）', 'date-asc': '日付順（古い順）'
@@ -16,7 +16,7 @@ export function isFileOrderMode(v: unknown): v is FileOrderMode {
   return typeof v === 'string' && (FILE_ORDER_MODES as string[]).includes(v);
 }
 /** 管理 XML の中の記載の位置 (xml: XML の相対パスの小文字、rec: レコードの出現位置、child: レコードの中のファイルの出現位置) */
-export interface XmlOrderKey { xml: string; rec: number; child: number; }
+interface XmlOrderKey { xml: string; rec: number; child: number; }
 /** 1 ファイルの並べ替えの材料 (ファイルの id ごとに 1 つ) */
 export interface SortMeta {
   name: string;                 // 実ファイル名 (FileRec.name。表示ラベル・表題ではない)
@@ -80,7 +80,7 @@ export interface XmlProfile {
   stopAt?: string[];       // record が空のとき、ここより上の祖先は親レコードにしない
   byDtd?: boolean;         // 【追加 0.992】ルート要素の名前が違っても、DTD の名前が合えばこの種類とする
 }
-export const XML_PROFILES: XmlProfile[] = [
+const XML_PROFILES: XmlProfile[] = [
   { key: 'photo', label: '写真', root: 'photodata', dtd: /^PHOTO/i, record: ['写真情報'], fileTags: ['写真ファイル名'],
     // 実物は 写真ファイル情報/ の下、古い版と試験の見本は 写真情報 の直下にある
     serial: [['写真ファイル情報', 'シリアル番号'], ['シリアル番号']],
@@ -126,7 +126,7 @@ function textAt(rec: Element, path: string[]): { tag: string; text: string } | n
   return t ? { tag: path.join('/'), text: t } : null;
 }
 /** ファイル名の要素から、その親レコードを探す */
-export function profileRecordOf(leaf: Element, p: XmlProfile): Element | null {
+function profileRecordOf(leaf: Element, p: XmlProfile): Element | null {
   const root = leaf.ownerDocument ? leaf.ownerDocument.documentElement : null;
   if (p.record.length) {
     for (let e = leaf.parentElement; e && e !== root; e = e.parentElement) if (p.record.includes(e.nodeName)) return e;
@@ -292,7 +292,7 @@ function xmlThenTail(a: Entry, b: Entry) {
   if (xa && xb) { const r = (a.m!.xml!.rec - b.m!.xml!.rec) || (a.m!.xml!.child - b.m!.xml!.child); if (r) return r; }
   return tail(a, b);
 }
-export function comparatorFor(mode: FileOrderMode): (a: Entry, b: Entry) => number {
+function comparatorFor(mode: FileOrderMode): (a: Entry, b: Entry) => number {
   switch (mode) {
     case 'title': return byShownName;   // 【追加 0.951】見えている名前 (表題・図面名) → 実ファイル名
     case 'name': return tail;           // 【変更 0.951】実ファイル名 (0.949 までと同じ。0.950 の拡張子の比べ方は使う)
@@ -318,7 +318,7 @@ export function comparatorFor(mode: FileOrderMode): (a: Entry, b: Entry) => numb
   }
 }
 /** ファイルの行か (フォルダ・分類の行でない) */
-export function isFileNode(n: TreeDataNode) { return !n.children?.length && n.icon !== '📁'; }
+function isFileNode(n: TreeDataNode) { return !n.children?.length && n.icon !== '📁'; }
 /**
  * 同じ親 (実フォルダ・分類の仮想フォルダ) の直下のファイルだけを並べ替えた表示用の木を返す。
  * フォルダ・分類の行の位置と親子関係は変えない (ファイルが入っていた枠の中だけで入れ替える)。元の木 (nodes) は変えない。

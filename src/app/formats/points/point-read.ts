@@ -44,7 +44,7 @@ export interface ReadOpts {
 type Fmt = 'las' | 'laz' | 'ply' | 'pcd' | 'ptx' | 'obj' | 'e57' | 'text';
 interface Sink { add(x: number, y: number, z: number, r: number, g: number, b: number, i: number, c: number): void }
 
-export const POINT_CAP = POINT_CLOUD_POINTS;
+const POINT_CAP = POINT_CLOUD_POINTS;
 // 【変更 0.769】tsv・tab もテキストの点群 (文字の画面が「点群」を出す拡張子とそろえる。0.680 のレビューの区切りテキスト点群)
 const EXT_FMT: Record<string, Fmt> = { las: 'las', laz: 'laz', ply: 'ply', pcd: 'pcd', ptx: 'ptx', obj: 'obj', e57: 'e57', xyz: 'text', pts: 'text', csv: 'text', txt: 'text', asc: 'text', pts3: 'text', tsv: 'text', tab: 'text' };
 const fin = (n: number) => typeof n === 'number' && isFinite(n);
@@ -464,7 +464,7 @@ async function readCopc(file: File, h: LasHeader, head: ArrayBuffer, info: { at:
   if (ps) ps.cs = lasCs(head, h.vlrs) || await lasEvlrCs(file, head);   // 【変更 0.769】EVLR も
   return ps;
 }
-export const LAZ_MAX_BYTES = LAZ_FILE_BYTES;
+const LAZ_MAX_BYTES = LAZ_FILE_BYTES;
 /** 【追加 0.900】laz-perf (WASM) の中の C++ の例外は、Error ではなく文字列・数で投げられる。そのまま出すと「ビューワの不具合かもしれません
  * (… Exception catching is disabled …)」と出たので、形式の誤り (壊れたファイル) に替える。Error はそのまま通す (0.877 のレビュー R3) */
 export function lazFail(e: unknown): unknown {
@@ -1141,7 +1141,7 @@ export interface E57Image { name: string; type: 'jpeg' | 'png'; rep: string; w: 
 const E57_REP_NAMES: Record<string, string> = { pinholeRepresentation: 'ピンホール', sphericalRepresentation: '全天球', cylindricalRepresentation: '円筒', visualReferenceRepresentation: '参考の写真' };
 /** 【追加 0.1426】XML (読んだ文書) の images2D から写真 (JPEG・PNG の Blob) の一覧を作る。並び・名前は libE57Format (BSL-1.0) と ASTM E2807 の決まりのとおり。
  *  Blob の fileOffset は物理の位置で、そこに 16 バイトの見出し (種類・予備・長さ) があり、その後ろが中身。マスク (maskImage) は出さない */
-export function e57Images(doc: Document): E57Image[] {
+function e57Images(doc: Document): E57Image[] {
   const kid = (e: Element, n: string) => Array.from(e.children).find(c => c.localName === n) || null;
   const im = kid(doc.documentElement, 'images2D');
   if (!im) return [];

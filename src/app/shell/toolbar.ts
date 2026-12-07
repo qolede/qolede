@@ -180,7 +180,7 @@ export function helpIsOpen() {
   return !!el && el.style.display === 'flex';
 }
 // 【追加 0.979】ファイル名から、ヘルプの「ファイルの種類ごとの説明」のどれを開くか (04-app-screen の data-help-kind)
-export function helpKindsOf(name: string): string[] {
+function helpKindsOf(name: string): string[] {
   const ext = (/\.([^./\\]+)$/.exec(String(name || '').toLowerCase()) || [])[1] || '';
   if (ext === 'pdf') return ['pdf'];
   if (/^(txt|csv|tsv|log|md|markdown)$/.test(ext)) return ['text'];

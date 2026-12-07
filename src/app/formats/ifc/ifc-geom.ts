@@ -74,7 +74,7 @@ function loadParts() {
 let useReserve = true;
 export function setIfcBooleanReserve(on: boolean) { useReserve = on; }
 /** wasm を起こす (試験からも呼ぶ) */
-export async function startWebIfc(): Promise<WebIfcMod> {
+async function startWebIfc(): Promise<WebIfcMod> {
   const { factory, bin, morph } = await loadParts();
   G.__morphBool = useReserve && morph ? morph : undefined;
   G.__morphBoolStats = undefined; G.__morphBoolPrev = undefined; G.__morphBoolLast = undefined;
