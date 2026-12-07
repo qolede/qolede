@@ -459,7 +459,7 @@ function dropInfiniteLines(ents: CadEntity[]) {
   return kept;
 }
 
-export class DgnV8Reader {
+class DgnV8Reader {
   static parse(buffer: ArrayBuffer) {
     const cf = readCompound(new Uint8Array(buffer));
     const names = Array.from(cf.files.keys());

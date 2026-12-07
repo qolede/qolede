@@ -17,8 +17,8 @@ import { ignored } from '../../common/ignore';
 
 export type Place = 'tl' | 'tc' | 'tr' | 'bl' | 'bc' | 'br';
 export const PLACES: Place[] = ['tl', 'tc', 'tr', 'bl', 'bc', 'br'];
-export const PLACE_LABEL: Record<Place, string> = { tl: '左上', tc: '上の中央', tr: '右上', bl: '左下', bc: '下の中央', br: '右下' };
-export const isPlace = (v: unknown): v is Place => typeof v === 'string' && (PLACES as string[]).includes(v);
+const PLACE_LABEL: Record<Place, string> = { tl: '左上', tc: '上の中央', tr: '右上', bl: '左下', bc: '下の中央', br: '右下' };
+const isPlace = (v: unknown): v is Place => typeof v === 'string' && (PLACES as string[]).includes(v);
 
 // 指・マウスの位置 (x, y。入れ物の左上から) と入れ物の大きさから、吸い付く置き場を決める。
 // 横は 3 等分 (左・中央・右)、縦は 2 等分 (上・下)。【変更 0.927】部品の真ん中ではなく、放した所で決める

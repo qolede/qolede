@@ -26,10 +26,10 @@ export interface GeomElement {
   bbox: BBox3 | null;
 }
 
-export type AppearanceKind =
+type AppearanceKind =
   | 'generic' | 'masonry' | 'concrete' | 'wood' | 'ceramic' | 'stone' | 'metal' | 'glass'
   | 'plastic' | 'paint' | 'water' | 'fabric' | 'site' | 'mirror';
-export interface RvtAppearance {
+interface RvtAppearance {
   kind: AppearanceKind;
   schema: string | null;                    // asset schema or library asset id, e.g. 'MasonryCMUSchema', 'PrismOpaqueSchema', 'Masonry-002'
   assetName: string | null;                 // asset UI name, e.g. 'Non-Uniform Running - Burgundy'
@@ -45,7 +45,7 @@ export interface RvtAppearance {
   metallic?: boolean;
 }
 /** Model surface pattern (lines drawn on faces in shaded views): grids of parallel lines in metres */
-export interface RvtSurfacePattern {
+interface RvtSurfacePattern {
   name: string;
   color: [number, number, number];
   grids: Array<{ angle: number; origin: [number, number]; shift: number; spacing: number; dashes: number[] }>;

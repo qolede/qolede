@@ -49,7 +49,7 @@ export function gpsOf(exif: Record<string, any> | null | undefined): { lat: numb
   return { lat, lon, datum: String(exif['GPS測地系'] || '') };
 }
 
-export const BOX_MARGIN_DEG = 0.0005;
+const BOX_MARGIN_DEG = 0.0005;
 /** 点が枠のどれかに入るか (枠が無ければ null) */
 export function insideAny(boxes: GeoBox[], lat: number, lon: number): boolean | null {
   if (!boxes.length) return null;

@@ -29,7 +29,7 @@ const NS_XML = 'http://www.w3.org/XML/1998/namespace';
 const NS_XLINK = 'http://www.w3.org/1999/xlink';
 
 /** 属性の欄・状態の欄に出す本の概要 (File ごとに控える) */
-export interface EpubInfo {
+interface EpubInfo {
   title: string; creators: string[]; language: string; publisher: string; date: string; version: string;
   chapters: number; toc: number; rtl: boolean; fixed: boolean; vertical: boolean; notes: string[];
 }

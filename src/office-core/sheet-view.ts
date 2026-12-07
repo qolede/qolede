@@ -16,25 +16,25 @@ import { Dml } from './dml';
 // ・行が多いシートは、見えている辺りから順に組み立てる (数万行でも止まらない)。
 // ・図 (画像・図形) は、列と行の位置から重ね合わせる。
 // -------------------------------------------------------------------------------------------------
-export let sheetSeq = 0;
+let sheetSeq = 0;
 export function maxDigitWidth(name: string | null | undefined, sz: number | null | undefined) {
   const n = name || '';
   const r = /Calibri/i.test(n) ? 0.477 : (/Arial|Helvetica|Tahoma|Verdana|Segoe/i.test(n) ? 0.53 : 0.55);
   return Math.max(5, Math.round(ptToPx(sz || 11) * r));
 }
-export function defaultRowPt(name: string | null | undefined, sz: number) {
+function defaultRowPt(name: string | null | undefined, sz: number) {
   const n = name || '';
   if (/游|Yu /i.test(n)) return Math.round(sz * 1.7045 * 4) / 4;
   if (/Calibri/i.test(n)) return Math.round(sz * 1.3636 * 4) / 4;
   return Math.round(sz * 1.2273 * 4) / 4;
 }
-export const BORDER_CSS: Record<string, [number, string]> = {
+const BORDER_CSS: Record<string, [number, string]> = {
   thin: [1, 'solid'], medium: [2, 'solid'], thick: [3, 'solid'], dashed: [1, 'dashed'], dotted: [1, 'dotted'],
   hair: [1, 'dotted'], double: [3, 'double'], mediumDashed: [2, 'dashed'], dashDot: [1, 'dashed'],
   mediumDashDot: [2, 'dashed'], dashDotDot: [1, 'dashed'], mediumDashDotDot: [2, 'dashed'], slantDashDot: [2, 'dashed']
 };
 // 【追加 0.614】画像を箱いっぱいに置く (ods の draw:image。xlsx の図は Dml.render が描く)
-export function picBox(m: OfficeMediaRef, box: { x: number; y: number; w: number; h: number }) {
+function picBox(m: OfficeMediaRef, box: { x: number; y: number; w: number; h: number }) {
   const wrap = htmlEl('div', 'oc-shape oc-pic');
   wrap.style.left = box.x + 'px';
   wrap.style.top = box.y + 'px';
@@ -55,7 +55,7 @@ export function picBox(m: OfficeMediaRef, box: { x: number; y: number; w: number
   }
   return wrap;
 }
-export function borderCss(b: XlBorderSide) {
+function borderCss(b: XlBorderSide) {
   const s = BORDER_CSS[b.style] || BORDER_CSS.thin;
   return s[0] + 'px ' + s[1] + ' ' + (b.color || '#000000');
 }

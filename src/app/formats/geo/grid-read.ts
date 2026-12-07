@@ -343,7 +343,7 @@ export const GridRead = {
 // X・Y・Z の文字 → 格子。1 行に 1 点 (区切りは空白・カンマ・タブ・セミコロン)。先頭が通し番号の列なら飛ばす
 // -------------------------------------------------------------------------------------------------
 /** 行から [x, y, z]。idCol: 先頭の列を飛ばすか (null は数で決める: 数が 4 つ以上あり 1 つ目が整数なら飛ばす) */
-export function xyzOfLine(line: string, idCol: boolean | null): number[] | null {
+function xyzOfLine(line: string, idCol: boolean | null): number[] | null {
   const t = line.trim();
   if (!t || t[0] === '#') return null;
   const tok = t.split(/[\s,;]+/);

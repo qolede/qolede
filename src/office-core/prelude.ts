@@ -39,7 +39,7 @@ export const EMU_PER_PX = 9525;                 // 96dpi で 1px = 9,525 EMU
 export const ptToPx = (pt: number) => pt * 96 / 72;
 // 中身から作る大きさの上限。ZIP の中の 1 部品をこれより大きく展開しない
 // (壊れたファイル・悪意のあるファイルでメモリを使い切らないため)。
-export const PART_LIMIT = OFFICE_PART_BYTES;
+const PART_LIMIT = OFFICE_PART_BYTES;
 
 // 利用者にそのまま見せてよい文言を持つ例外
 export class OfficeError extends UserError {}   // 【変更 0.563】利用者向けのエラーの 1 つ
@@ -55,7 +55,7 @@ export function decodeXmlBytes(u8: Uint8Array) {
 // 【追加 0.900】ブラウザーが読み取りの誤りを入れる parsererror の名前空間 (わざと壊した XML を読んで調べる。データツリーの Xml.errorNs と同じ見分け方)
 let xmlErrNs: string | null | undefined;
 /** 【追加 0.900】XML が途中で壊れているか (ブラウザーが入れた parsererror があるか)。Chromium は壊れた所までの木を残して parsererror を足す */
-export function xmlBroken(doc: Document) {
+function xmlBroken(doc: Document) {
   if (xmlErrNs === undefined) {
     try { const pe = new DOMParser().parseFromString('<', 'application/xml').getElementsByTagName('parsererror')[0]; xmlErrNs = pe ? pe.namespaceURI : null; }
     catch (e) { xmlErrNs = null; }
@@ -144,7 +144,7 @@ export function htmlEl<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: stri
   if (txt !== undefined && txt !== null) e.textContent = txt;
   return e;
 }
-export const SVG_NS = 'http://www.w3.org/2000/svg';
+const SVG_NS = 'http://www.w3.org/2000/svg';
 export function svgEl<K extends keyof SVGElementTagNameMap>(tag: K, attrs?: Record<string, string | number | null | undefined>): SVGElementTagNameMap[K] {
   const e = document.createElementNS(SVG_NS, tag);
   if (attrs) for (const k in attrs) if (attrs[k] !== null && attrs[k] !== undefined) e.setAttribute(k, attrs[k] as string);   // 数は setAttribute が文字にする
@@ -154,7 +154,7 @@ export function svgEl<K extends keyof SVGElementTagNameMap>(tag: K, attrs?: Reco
 // 書体名は CSS の font-family にそのまま入れるので、引用符や記号を落とす。
 // 日本語名で入っている書体には英語名も添える (環境によって片方しか
 // 名前を引けないことがあるため)。
-export const FONT_ALIAS: Record<string, string> = {
+const FONT_ALIAS: Record<string, string> = {
   'ＭＳ 明朝': 'MS Mincho', 'ＭＳ Ｐ明朝': 'MS PMincho', 'ＭＳ ゴシック': 'MS Gothic',
   'ＭＳ Ｐゴシック': 'MS PGothic', 'ＭＳ ＵＩ ゴシック': 'MS UI Gothic', '游明朝': 'Yu Mincho',
   '游ゴシック': 'Yu Gothic', '游ゴシック Light': 'Yu Gothic Light', '游明朝 Light': 'Yu Mincho Light',
@@ -217,14 +217,14 @@ export async function openZip(buffer: ArrayBuffer): Promise<OfficeZip> {
   };
   return z;
 }
-export function normPart(n: string) {
+function normPart(n: string) {
   return String(n).replace(/\\/g, '/').replace(/^\/+/, '').toLowerCase();
 }
-export function relsPathFor(part: string) {
+function relsPathFor(part: string) {
   const i = part.lastIndexOf('/');
   return part.slice(0, i + 1) + '_rels/' + part.slice(i + 1) + '.rels';
 }
-export function resolvePart(base: string, target: string) {
+function resolvePart(base: string, target: string) {
   let t = target;
   try { t = decodeURIComponent(t); } catch (e) {}
   t = t.replace(/\\/g, '/');
@@ -269,7 +269,7 @@ export function safeUrl(u: unknown) {
 
 // ---- 画像 ----------------------------------------------------------------------------------------
 // 中身の先頭から画像の種類を見分ける (拡張子と中身が違うことがあるため)
-export function sniffImage(u8: Uint8Array | null | undefined) {
+function sniffImage(u8: Uint8Array | null | undefined) {
   if (!u8 || u8.length < 8) return null;
   if (u8[0] === 0x89 && u8[1] === 0x50 && u8[2] === 0x4E && u8[3] === 0x47) return 'png';
   if (u8[0] === 0xFF && u8[1] === 0xD8) return 'jpeg';
@@ -342,7 +342,7 @@ export function hex6(s: string | null | undefined) {
   if (/^[0-9A-Fa-f]{8}$/.test(s)) return '#' + s.slice(2).toUpperCase();   // Excel の ARGB
   return null;
 }
-export function rgbOf(hex: string) {
+function rgbOf(hex: string) {
   const n = parseInt(hex.slice(1), 16);
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 }
@@ -350,7 +350,7 @@ export function toHex(r: number, g: number, b: number) {
   const c = (v: number) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0');
   return ('#' + c(r) + c(g) + c(b)).toUpperCase();
 }
-export function rgbToHsl(r: number, g: number, b: number) {
+function rgbToHsl(r: number, g: number, b: number) {
   r /= 255; g /= 255; b /= 255;
   const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
   let hh = 0, s = 0;
@@ -365,7 +365,7 @@ export function rgbToHsl(r: number, g: number, b: number) {
   }
   return [hh, s, l];
 }
-export function hslToRgb(hh: number, s: number, l: number) {
+function hslToRgb(hh: number, s: number, l: number) {
   if (s === 0) return [l * 255, l * 255, l * 255];
   const f = (p: number, q: number, t: number) => {
     if (t < 0) t += 1;
@@ -380,7 +380,7 @@ export function hslToRgb(hh: number, s: number, l: number) {
   return [f(p, q, hh + 1 / 3) * 255, f(p, q, hh) * 255, f(p, q, hh - 1 / 3) * 255];
 }
 // Excel の tint (−1〜1)。明るさだけを動かす。
-export function applyTint(hex: string, tint: number) {
+function applyTint(hex: string, tint: number) {
   if (!hex || !tint) return hex;
   const [r, g, b] = rgbOf(hex);
   let [hh, s, l] = rgbToHsl(r, g, b);
@@ -456,7 +456,7 @@ export function xlColor(el: Element | null, theme: OfficeTheme | null, indexed: 
   return c && tint ? applyTint(c, tint) : c;
 }
 // DrawingML の色 (srgbClr / schemeClr / sysClr / prstClr と、その修飾)
-export const PRST_CLR: Record<string, string> = { black: '#000000', white: '#FFFFFF', red: '#FF0000', green: '#008000', blue: '#0000FF', yellow: '#FFFF00',
+const PRST_CLR: Record<string, string> = { black: '#000000', white: '#FFFFFF', red: '#FF0000', green: '#008000', blue: '#0000FF', yellow: '#FFFF00',
   gray: '#808080', grey: '#808080', orange: '#FFA500', lightGray: '#D3D3D3', darkGray: '#A9A9A9', navy: '#000080', cyan: '#00FFFF', magenta: '#FF00FF' };
 export function dmlColor(el: Element | null, theme: OfficeTheme | null, phClr?: string | null): { color: string; alpha: number } | null {
   // el は solidFill などの親。子の色要素を探す。

@@ -54,7 +54,7 @@ interface PrintCur { kind: string; fd: FileRec | null; mode?: string | null; ren
 // CadRenderer が使う命令 (線・円弧・楕円・塗り・切り抜き・文字・変換・線種) を備える。
 // 座標は呼ばれた時点の変換行列で SVG の座標に直してから書くので、
 // 出来上がる SVG は変換の入れ子を持たない (印刷のときに一番素直に扱える)。
-export class SvgPrintPath {
+class SvgPrintPath {
   // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)
   declare ops: any[];
   // Path2D の代わり。命令を覚えておき、塗る・引くときに ctx の変換で書き出す。
@@ -1612,7 +1612,7 @@ const PrintUi_ = {
   }
 };
 // 【追加 0.965】工事写真台帳 (delivery/photo-album-print) がつなぐ口。印刷から台帳の部品を import すると回り込みになるので、台帳の側が自分を入れる
-export interface PrintAlbumHook {
+interface PrintAlbumHook {
   active: boolean; running: boolean;
   entryHtml(): string; bindEntry(pop: HTMLElement): void; panelHtml(): string; bindPanel(pop: HTMLElement): void; run(): Promise<void>; stop(): void;
 }

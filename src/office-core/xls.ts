@@ -8,7 +8,7 @@ import { decryptXlsWorkbook, findFilePass } from './xls-crypt';
 import { codepageDecoder } from './ansi-codepage';   // 【追加 0.1083】BIFF5 の文字
 import type { XlBorderSide, XlCell, XlFont, XlRow, XlRun, XlSheet, XlWorkbook, XlXf } from './xlsx';
 // 【追加 0.322】型。BIFF のレコード (conts は続きの CONTINUE レコードの中身)
-export interface BiffRecord { type: number; data: Uint8Array; conts: Uint8Array[]; }
+interface BiffRecord { type: number; data: Uint8Array; conts: Uint8Array[]; }
 /** FONT レコード (icv は色の番号) */
 interface BiffFont { name: string; sz: number; b: boolean; i: boolean; strike: boolean; u: string | null; va: string | null; icv: number; }
 /** 共有文字列 (fr は書式の切り替え [文字の位置, 書体の番号] の並び) */
@@ -21,13 +21,13 @@ interface BiffSst { text: string; fr: number[][] | null; }
 // 分かれて続くので、共有文字列 (SST) などは分かれ目をまたいで読む。
 // 結果は xlsx と同じ形の模型にする。
 // -------------------------------------------------------------------------------------------------
-export const BIFF_BORDER = [null, 'thin', 'medium', 'dashed', 'dotted', 'thick', 'double', 'hair', 'mediumDashed',
+const BIFF_BORDER = [null, 'thin', 'medium', 'dashed', 'dotted', 'thick', 'double', 'hair', 'mediumDashed',
   'dashDot', 'mediumDashDot', 'dashDotDot', 'mediumDashDotDot', 'slantDashDot'];
-export const BIFF_H = [null, 'left', 'center', 'right', 'fill', 'justify', 'centerContinuous', 'distributed'];
-export const BIFF_V = ['top', 'center', 'bottom', 'justify', 'distributed'];
-export const BIFF_ERR: Record<number, string> = { 0: '#NULL!', 7: '#DIV/0!', 15: '#VALUE!', 23: '#REF!', 29: '#NAME?', 36: '#NUM!', 42: '#N/A', 43: '#GETTING_DATA' };
+const BIFF_H = [null, 'left', 'center', 'right', 'fill', 'justify', 'centerContinuous', 'distributed'];
+const BIFF_V = ['top', 'center', 'bottom', 'justify', 'distributed'];
+const BIFF_ERR: Record<number, string> = { 0: '#NULL!', 7: '#DIV/0!', 15: '#VALUE!', 23: '#REF!', 29: '#NAME?', 36: '#NUM!', 42: '#N/A', 43: '#GETTING_DATA' };
 
-export function* biffRecords(u8: Uint8Array, start: number): Generator<BiffRecord> {
+function* biffRecords(u8: Uint8Array, start: number): Generator<BiffRecord> {
   let p = start;
   while (p + 4 <= u8.length) {
     const type = u8[p] | (u8[p + 1] << 8);
@@ -47,7 +47,7 @@ export function* biffRecords(u8: Uint8Array, start: number): Generator<BiffRecor
 
 // CONTINUE をまたいで読むための読み手。文字の途中で分かれ目に来ると、
 // 次の塊の先頭に「1 文字 1 バイトか 2 バイトか」の印が改めて入る。
-export class SegReader {
+class SegReader {
   // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)
   declare segs: Uint8Array[];
   declare si: number;
@@ -92,14 +92,14 @@ export class SegReader {
   }
 }
 export const UTF16 = new TextDecoder('utf-16le', { ignoreBOM: true });   // 【修正 0.209】先頭の U+FEFF も 1 文字に数える (位置がずれていた)
-export function decodeBiffChars(u8: Uint8Array, p: number, n: number, high: number) {
+function decodeBiffChars(u8: Uint8Array, p: number, n: number, high: number) {
   if (high) return UTF16.decode(u8.subarray(p, p + n * 2));
   let s = '';
   for (let i = 0; i < n; i += 4096) s += String.fromCharCode.apply(null, u8.subarray(p + i, p + Math.min(n, i + 4096)) as unknown as number[]);
   return s;
 }
 // XLUnicodeString (長さ 2 バイト) / ShortXLUnicodeString (長さ 1 バイト)
-export function biffString(data: Uint8Array, off: number, shortLen: boolean, conts?: Uint8Array[]) {
+function biffString(data: Uint8Array, off: number, shortLen: boolean, conts?: Uint8Array[]) {
   const r = new SegReader([data.subarray(off)].concat(conts || []));
   const cch = shortLen ? r.u8() : r.u16();
   const flags = r.u8();
@@ -109,7 +109,7 @@ export function biffString(data: Uint8Array, off: number, shortLen: boolean, con
   const s = r.chars(cch, flags & 1);
   return { s, nRun, ext, r };
 }
-export function decodeRk(v: number) {
+function decodeRk(v: number) {
   let x;
   if (v & 2) x = (v | 0) >> 2;
   else {
@@ -121,8 +121,8 @@ export function decodeRk(v: number) {
 }
 
 // 【追加 0.1083】Excel 5.0 / 95 (BIFF5) の文字列。長さ (1 か 2 バイト) の後にコードページの文字が並ぶ (Unicode の印は無い)
-export type Biff5Str = (d: Uint8Array, off: number, shortLen: boolean) => string;
-export function biff5Reader(dec: TextDecoder): Biff5Str {
+type Biff5Str = (d: Uint8Array, off: number, shortLen: boolean) => string;
+function biff5Reader(dec: TextDecoder): Biff5Str {
   return (d, off, shortLen) => {
     const n = shortLen ? d[off] : (d[off] | (d[off + 1] << 8));
     const p = off + (shortLen ? 1 : 2);
@@ -281,7 +281,7 @@ export function readXls(cfb: Cfb): XlWorkbook {
   return { format: 'xls', decrypted, biff5: b5, date1904, sheets, active, xfs, defaultFont: df ? { name: df.name, sz: df.sz } : { name: 'ＭＳ Ｐゴシック', sz: 11 } };
 }
 
-export function readXlsSheet(u8: Uint8Array, pos: number, sst: BiffSst[], fontObjAt: (i: number) => XlFont, str5: Biff5Str | null = null): XlSheet {
+function readXlsSheet(u8: Uint8Array, pos: number, sst: BiffSst[], fontObjAt: (i: number) => XlFont, str5: Biff5Str | null = null): XlSheet {
   const sh: XlSheet = {
     rows: new Map(), cols: [], merges: [], links: new Map(), drawings: [], freeze: null,
     showGrid: true, showZeros: true, defRowHt: null, defColW: null, baseColW: 8, zeroHeight: false
@@ -412,7 +412,7 @@ export function readXlsSheet(u8: Uint8Array, pos: number, sst: BiffSst[], fontOb
   return sh;
 }
 // HLINK: URL の付いたリンクだけを拾う
-export function readBiffLink(d: Uint8Array, sh: XlSheet) {
+function readBiffLink(d: Uint8Array, sh: XlSheet) {
   const dv = new DataView(d.buffer, d.byteOffset, d.byteLength);
   const r1 = dv.getUint16(0, true) + 1, r2 = dv.getUint16(2, true) + 1, c1 = dv.getUint16(4, true) + 1, c2 = dv.getUint16(6, true) + 1;
   let p = 8 + 16 + 4;

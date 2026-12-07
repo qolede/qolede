@@ -4,7 +4,8 @@
 import { deflateRawSync } from 'node:zlib';
 import { describe, expect, test } from 'vitest';
 import { ZIP_ENTRIES } from '../../src/common/limits';
-import { crc32, ZipReader } from '../../src/common/zip';
+import { ZipReader } from '../../src/common/zip';
+import { crc32 } from '../../src/common/crc32';
 import { ZipDelivery } from '../../src/common/zip-delivery';
 
 interface Ent { name: string; data: Buffer; method?: 0 | 8; uSize?: number; crc?: number; }

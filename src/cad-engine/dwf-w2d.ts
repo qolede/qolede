@@ -52,7 +52,7 @@ function parseAscii(b: Uint8Array, start: number, end: number): Node[] {
 }
 function u32(b: Uint8Array, o: number) { return (b[o] | (b[o + 1] << 8) | (b[o + 2] << 16) | (b[o + 3] << 24)) >>> 0; }
 /** 【追加 0.604】バイトの並びを 1 バイト 1 文字の文字列にする。fromCharCode(...配列) は引数の数の上限で投げるので 8192 ずつ */
-export function charsOf(raw: ArrayLike<number>, from = 0, to = raw.length) {
+function charsOf(raw: ArrayLike<number>, from = 0, to = raw.length) {
   let s = '';
   for (let i = from; i < to; i += 8192) s += String.fromCharCode.apply(null, Array.prototype.slice.call(raw, i, Math.min(to, i + 8192)) as number[]);
   return s;

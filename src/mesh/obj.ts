@@ -31,7 +31,7 @@ interface Chunk {
 }
 
 /** 【追加 0.1168】材質のファイル (.mtl) の newmtl ごとの色 (Kd) と不透明度 (d、無ければ 1 - Tr)。色は 0〜1 */
-export function parseMtl(text: string): Map<string, { color: [number, number, number]; opacity?: number }> {
+function parseMtl(text: string): Map<string, { color: [number, number, number]; opacity?: number }> {
   const out = new Map<string, { color: [number, number, number]; opacity?: number }>();
   let cur: { color: [number, number, number]; opacity?: number } | null = null;
   for (const raw of text.split(/\r?\n/)) {

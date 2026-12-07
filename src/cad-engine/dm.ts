@@ -25,13 +25,13 @@ import { CadArc, CadCircle, CadColor, CadDocument, CadHeader, CadLayer, CadLine,
 import type { CadEntity } from './model';
 import { DM_CODE_NAMES } from './dm-codes';
 
-export const DM_REC = 84;
+const DM_REC = 84;
 /** 図郭 (b) の「座標値の単位」→ 1 の値の長さ (m)。1 = mm、10 = cm、999 = m */
-export const DM_UNIT_M: Record<number, number> = { 1: 0.001, 10: 0.01, 999: 1 };
+const DM_UNIT_M: Record<number, number> = { 1: 0.001, 10: 0.01, 999: 1 };
 export const DM_TYPE_NAMES: Record<string, string> = { E1: '面', E2: '線', E3: '円', E4: '円弧', E5: '点', E6: '方向', E7: '注記', E8: '属性', E9: '(E9)' };
 
-export interface DmHistory { made: string; survey: string; device: string; approval: string; geodetic: number; frameCode: number; method: number; org: string }
-export interface DmSheet {
+interface DmHistory { made: string; survey: string; device: string; approval: string; geodetic: number; frameCode: number; method: number; org: string }
+interface DmSheet {
   id: string; name: string; level: number; title: string; mods: number;
   unit: number;                 // 座標値の単位 (1・10・999)
   ll: [number, number];         // 左下 [X 北, Y 東] (m、端数込み)
@@ -40,7 +40,7 @@ export interface DmSheet {
   history: DmHistory[];
   neighbors: string[];
 }
-export interface DmIndex { zone: number; planner: string; sheets: number; year: number; rule: string; version: number; codes: { use: number; std: number; note: string }[] }
+interface DmIndex { zone: number; planner: string; sheets: number; year: number; rule: string; version: number; codes: { use: number; std: number; note: string }[] }
 /** 要素 1 つの属性 (図形を押したときに出す) */
 export interface DmElem {
   t: string;        // E1〜E8

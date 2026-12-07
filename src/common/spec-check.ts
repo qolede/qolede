@@ -20,7 +20,7 @@ import { LG_CODES_AS_OF, lgName } from './lg-codes';   // 【追加 0.1066】
 import { SOIL_TEST_CODES, SOIL_TEST_RENAMED, soilStdKey } from './soil-test-codes';   // 【追加 0.1192】
 import { CAD_EXTS, CAD_FOLDER, CAD_RASTER_EXTS, cadKindName, cadName, cadNameIssues } from './cad-name';   // 【追加 0.1189】(0.1190 cadName・cadKindName)
 
-export type SpecLevel = 'error' | 'warn' | 'info';
+type SpecLevel = 'error' | 'warn' | 'info';
 // 【変更 0.989】fix: 直し方の一文 (指摘の種類ごとの定型文。fixFor で付ける。無いものもある)
 export interface SpecFinding { path: string; level: SpecLevel; msg: string; fix?: string; }
 // encoding は XML 宣言に書かれた文字コードの名前 (無ければ null)。bom はファイルの先頭の BOM (【追加 0.967】無ければ null か省く)

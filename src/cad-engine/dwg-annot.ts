@@ -4,7 +4,7 @@
 // ハンドル (H) はオブジェクトの後ろのハンドルの流れにあるので、ここでは読まない (数だけ返し、呼ぶ側がハンドルの流れから読む)。
 import type { DwgBitReader } from './dwg-bits';
 
-export type DwgPoint3 = [number, number, number];
+type DwgPoint3 = [number, number, number];
 /** CMC (仕様書 2.11)。R2004 から 番号 BS・値 BL・種類 RC (1 色の名前・2 色見本の名前が続く)。R2000 までは番号 BS だけ */
 export function readDwgCmc(r: DwgBitReader, T: () => string, v: number): { index: number; rgb: number | null; raw?: number } {
   const idx = r.readBS();

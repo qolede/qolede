@@ -24,7 +24,7 @@ import { GlNote } from '../../shell/gl-note';   // 【追加 0.1017】WebGL2 が
 const STOPS: [number, number, number, number][] = [
   [0.00, 46, 120, 70], [0.20, 110, 170, 85], [0.40, 200, 210, 120], [0.60, 225, 190, 110], [0.80, 170, 120, 80], [1.00, 245, 242, 238]
 ];
-export function rampColor(t: number): [number, number, number] {
+function rampColor(t: number): [number, number, number] {
   if (!(t > 0)) t = 0; else if (t > 1) t = 1;
   for (let i = 1; i < STOPS.length; i++) {
     const b = STOPS[i];
@@ -37,7 +37,7 @@ export function rampColor(t: number): [number, number, number] {
   return [l[1], l[2], l[3]];
 }
 /** 升の東西・南北の長さ (m)。経緯度は格子の真ん中の緯度で見積もる */
-export function cellMeters(g: GridData): [number, number] {
+function cellMeters(g: GridData): [number, number] {
   const ax = Math.hypot(g.aff.a, g.aff.d), ay = Math.hypot(g.aff.b, g.aff.e);
   if (g.crs.kind !== 'geo') return [ax, ay];
   const lat = (g.aff.f + g.aff.e * g.ny / 2) * Math.PI / 180;

@@ -35,7 +35,7 @@ export function soilUnit(name: string, ver: number) {
   return (Object.hasOwn(UNITS, name) && UNITS[name]) || '';   // 【修正 0.948】ファイルの中の名前で表を引くときは、表そのものの名前だけを見る (constructor・toString などを拾わない。0802 の A5 と同じ種類)
 }
 
-export interface SoilColumn { group: string; key: string; label: string; unit: string }
+interface SoilColumn { group: string; key: string; label: string; unit: string }
 export interface SoilList { head: [string, string][]; cols: SoilColumn[]; rows: string[][]; notes: string[] }
 
 /** 一覧表の中身を、表にできる形にする */

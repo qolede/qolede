@@ -92,7 +92,7 @@ export function kmzEntryOf(href: string, kmlPath: string): string | null {
 const kmzEntryOfAny = (href: string) => kmzEntryOf(href, '') !== null;
 const mercY = (lat: number) => Math.log(Math.tan(Math.PI / 4 + Math.max(-85, Math.min(85, lat)) * Math.PI / 360));
 // 【追加 0.1116】地図の画像を、Leaflet の画像の層 (北が上の箱) に貼れる形にする。返すのは画像の URL と箱 ([[南, 西], [北, 東]])
-export async function overlayImage(o: GroundOverlay, img: ImageBitmap, blob: Blob): Promise<{ url: string; bounds: L.LatLngBoundsExpression }> {
+async function overlayImage(o: GroundOverlay, img: ImageBitmap, blob: Blob): Promise<{ url: string; bounds: L.LatLngBoundsExpression }> {
   const [ll, lr, ur, ul] = o.corners;
   const lons = o.corners.map(p => p[0]), lats = o.corners.map(p => p[1]);
   const W0 = Math.min(...lons), E0 = Math.max(...lons), S0 = Math.min(...lats), N0 = Math.max(...lats);

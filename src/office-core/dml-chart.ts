@@ -23,7 +23,7 @@ const KIND: Record<string, string> = {
   ofPieChart: 'circle', doughnutChart: 'ring', scatterChart: 'scatter', bubbleChart: 'scatter'
 };
 /** グラフの種類の呼び名 (描けなかったときの枠に出す) */
-export const DML_CHART_NAME: Record<string, string> = {
+const DML_CHART_NAME: Record<string, string> = {
   barChart: '棒グラフ', bar3DChart: '棒グラフ', lineChart: '折れ線グラフ', line3DChart: '折れ線グラフ',
   pieChart: '円グラフ', pie3DChart: '円グラフ', ofPieChart: '円グラフ', doughnutChart: 'ドーナツグラフ', areaChart: '面グラフ', area3DChart: '面グラフ',
   scatterChart: '散布図', radarChart: 'レーダーチャート', bubbleChart: 'バブルチャート', stockChart: '株価チャート',

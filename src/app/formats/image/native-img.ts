@@ -123,7 +123,7 @@ export async function probeWith(fmt: NativeFmt, loader: ProbeLoader, ms = NATIVE
   }
 }
 /** ブラウザの <img> で読ませる (本番の loader) */
-export async function domProbeLoader(blob: Blob): Promise<ProbeLoad> {
+async function domProbeLoader(blob: Blob): Promise<ProbeLoad> {
   using tmp = blobUrl(blob);   // 【変更 0.1249】抜けるときに手放す (0.1248 までは finally で revokeObjectURL)
   const img = new Image();
   try {

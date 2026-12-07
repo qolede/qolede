@@ -14,7 +14,7 @@ type MdRule = (tokens: any[], i: number, opts: any, env: any, self: any) => stri
 // リンクは http・https・mailto だけを新しいタブで開く。画像は読み込まず、代わりの文字を出す。
 // =================================================================================================
 /** 【追加 0.803】インラインのトークンを平文にする (エスケープはしない。呼ぶ側で escapeHtml する) */
-export function mdPlain(toks: { type: string; content: string; children: unknown[] | null }[]): string {
+function mdPlain(toks: { type: string; content: string; children: unknown[] | null }[]): string {
   let s = '';
   for (const t of toks) {
     if (t.type === 'softbreak') s += ' ';

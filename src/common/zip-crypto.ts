@@ -109,7 +109,7 @@ export function aesEncryptBlock(w: Uint32Array, inp: Uint8Array, out: Uint8Array
   for (let i = 0; i < 4; i++) { out[4 * i] = o[i] >>> 24; out[4 * i + 1] = (o[i] >>> 16) & 0xff; out[4 * i + 2] = (o[i] >>> 8) & 0xff; out[4 * i + 3] = o[i] & 0xff; }
 }
 /** WinZip の AES-CTR (数は 1 から、下の桁が先)。data を書き換えずに解いたものを返す */
-export function winzipCtr(w: Uint32Array, data: Uint8Array): Uint8Array {
+function winzipCtr(w: Uint32Array, data: Uint8Array): Uint8Array {
   const out = new Uint8Array(data.length), ctr = new Uint8Array(16), ks = new Uint8Array(16);
   for (let off = 0; off < data.length; off += 16) {
     for (let i = 0; i < 16; i++) { if (++ctr[i] !== 0) break; }   // 下の桁から 1 足す (0 から始めて最初のブロックが 1)

@@ -14,9 +14,9 @@ import { JTD_FIGURES, JTD_FIGURE_CMDS, JTD_FIGURE_DEPTH, JTD_FIGURE_SIDE, JTD_FI
 import type { JtdxFrame } from './jtdx';
 
 /** 図形 1 つ。w・h: 大きさ (1/100 mm)。alt: 手前の形の外形で描いたもの (その形の中にある線のとき) */
-export interface JtdFigure { w: number; h: number; svg: string; alt: [number, number, string] | null; }
+interface JtdFigure { w: number; h: number; svg: string; alt: [number, number, string] | null; }
 /** 枠に結んだ図形。layout: 文字枠の図形なら その文字枠の番号 (layout_data n の n) */
-export interface JtdFramedFigure { frame: JtdxFrame; svg: string; layout: number | null; }
+interface JtdFramedFigure { frame: JtdxFrame; svg: string; layout: number | null; }
 
 const HAIR = 6;   // 一番細い線 (1/40 mm)
 

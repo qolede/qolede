@@ -23,13 +23,13 @@ import type { ZipFile, ZipOpened } from './zip-delivery';
 import { crc16, lh1Decode, lh5Decode } from './lh5';
 import { sevenzExtract, sevenzList } from './sevenz';   // 【追加 0.1193】
 import { inflate64 } from './inflate64';   // 【追加 0.1301】メンバーが 2 つ以上の gzip
-import { crc32 } from './zip';   // 【追加 0.1301】
+import { crc32 } from './crc32';   // 【追加 0.1301】
 import type { SevenzOut } from './sevenz';
 
 export type ArchiveKind = 'zip' | 'lzh' | 'tar' | 'gz' | 'tgz' | '7z';   // 【変更 0.1193】7z
 
 /** 書庫の 1 件 (目次)。data は中身を取り出す関数 (呼ぶまで展開しない) */
-export interface ArchiveEntry {
+interface ArchiveEntry {
   name: string;          // 書庫に書かれたパス (区切りは /)
   uSize: number;         // 展開した大きさ (分からなければ 0)
   encrypted: boolean;    // ZIP の目次と同じ形にするため (LZH・tar・gz は暗号化が無い)
@@ -55,7 +55,7 @@ export function archiveKind(name: string): ArchiveKind | null {
 const utf8 = new TextDecoder('utf-8', { fatal: true });
 let sjis: TextDecoder | null = null;
 /** 名前のバイト列を文字にする。UTF-8 として正しければ UTF-8、そうでなければ Shift_JIS */
-export function nameText(b: Uint8Array): string {
+function nameText(b: Uint8Array): string {
   let ascii = true;
   for (let i = 0; i < b.length; i++) if (b[i] >= 0x80) { ascii = false; break; }
   if (ascii) return String.fromCharCode(...b);
@@ -195,7 +195,7 @@ const tarNum = (h: Uint8Array, at: number, len: number) => {
 };
 const cstr = (h: Uint8Array, at: number, len: number) => { const b = h.subarray(at, at + len); const z = b.indexOf(0); return z < 0 ? b : b.subarray(0, z); };
 /** tar の目次。read(off, len) は書庫の off から len バイトを返す */
-export async function tarEntries(total: number, read: (off: number, len: number) => Promise<Uint8Array>): Promise<ArchiveList> {
+async function tarEntries(total: number, read: (off: number, len: number) => Promise<Uint8Array>): Promise<ArchiveList> {
   const out: ArchiveList = [];
   let p = 0, longName: string | null = null, paxPath: string | null = null, broken = 0;
   while (p + 512 <= total) {
@@ -359,7 +359,7 @@ async function listArchiveNow(blob: Blob & { name?: string }, kind: Exclude<Arch
 }
 
 /** 【追加 0.1193】7z の目次。中身は初めて data() を呼んだときに全部まとめて取り出す (ソリッド書庫の塊を 1 度だけ展開するため) */
-export async function sevenzEntries(u8: Uint8Array): Promise<ArchiveList> {
+async function sevenzEntries(u8: Uint8Array): Promise<ArchiveList> {
   const items = await sevenzList(u8);
   let all: Promise<Map<number, SevenzOut>> | null = null;
   const take = () => (all ??= sevenzExtract(u8, ZIP_EXPAND_BYTES, ZIP_DELIVERY_BYTES).then(r => new Map(r.map(o => [o.index, o]))));

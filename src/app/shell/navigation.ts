@@ -188,7 +188,7 @@ function noteCross(to: number) {
 }
 // 【変更 0.464】移る先を開く showPreview の約束 (Promise) を返す。押しっぱなしで「表示しながら送る」(NavHold) が、描き終えるのを待つため。
 //   opts.noSettle … 続けて押されても間引かずに開く (NavHold の 'show')
-export function navStep(dir: number, opts: { noSettle?: boolean } = {}): Promise<unknown> {
+function navStep(dir: number, opts: { noSettle?: boolean } = {}): Promise<unknown> {
   const go = (i: number) => showPreview(i, opts.noSettle ? { noSettle: true } : {});
   const sc = NavScope.neighbor(dir);
   if (sc !== undefined) {

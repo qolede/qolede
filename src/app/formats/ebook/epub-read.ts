@@ -15,10 +15,10 @@ import type { ZipEntry } from '../../../common/zip';
 import { FormatError, UserError } from '../../../common/errors';
 import { EPUB_PART_BYTES, EPUB_TOC_DEPTH, EPUB_TOC_ENTRIES, EPUB_VIEWPORT_PX } from '../../../common/limits';
 
-export interface EpubItem { id: string; path: string; type: string; props: string[]; fallback: string }
-export interface EpubSpineItem { idref: string; path: string; type: string; linear: boolean; fixed: boolean; props: string[] }
+interface EpubItem { id: string; path: string; type: string; props: string[]; fallback: string }
+interface EpubSpineItem { idref: string; path: string; type: string; linear: boolean; fixed: boolean; props: string[] }
 export interface EpubTocEntry { label: string; path: string; frag: string; depth: number }
-export interface EpubMeta {
+interface EpubMeta {
   title: string; creators: string[]; language: string; publisher: string; date: string; identifier: string; modified: string; version: string;
 }
 export interface EpubPackage {
@@ -54,7 +54,7 @@ export function attrNs(e: Element, ns: string, local: string): string {
 // 【変更 0.1514】中身は common/text-encoding の decodeXmlBytes (DWF と共通)。宣言の名前は cp932 なども読み、UTF-16 と書いた 1 バイトの字の宣言は使わない
 export const decodeXml = decodeXmlBytes;
 /** XML を解析する。壊れていれば FormatError */
-export function parseXml(src: string, what: string): Document {
+function parseXml(src: string, what: string): Document {
   const doc = new DOMParser().parseFromString(src, 'application/xml');
   if (doc.getElementsByTagName('parsererror').length) throw new FormatError('EPUB の' + what + 'を XML として読めませんでした。');
   return doc;
@@ -87,7 +87,7 @@ export function resolvePath(base: string, rel: string): { path: string; frag: st
 }
 
 /** META-INF/container.xml から目録 (OPF) のパスを引く */
-export function rootfileOf(doc: Document): string {
+function rootfileOf(doc: Document): string {
   const rfs = elementsNamed(doc, 'rootfile');
   const opf = rfs.find(e => (e.getAttribute('media-type') || '') === 'application/oebps-package+xml') || rfs[0];
   const p = opf ? (opf.getAttribute('full-path') || '') : '';
@@ -96,7 +96,7 @@ export function rootfileOf(doc: Document): string {
 }
 
 /** META-INF/encryption.xml を見る。drm: 書体の難読化でない暗号があるか。obfuscated: 難読化された部品 (書体) のパス */
-export function encryptionOf(doc: Document | null): { drm: boolean; obfuscated: Set<string> } {
+function encryptionOf(doc: Document | null): { drm: boolean; obfuscated: Set<string> } {
   const obfuscated = new Set<string>();
   let drm = false;
   if (!doc) return { drm, obfuscated };
@@ -113,7 +113,7 @@ export function encryptionOf(doc: Document | null): { drm: boolean; obfuscated: 
 }
 
 /** 目録 (OPF) を読む。opfPath は書庫の中のパス (中の参照の起点) */
-export function parseOpf(doc: Document, opfPath: string): EpubPackage {
+function parseOpf(doc: Document, opfPath: string): EpubPackage {
   const pkg = elementsNamed(doc, 'package')[0];
   if (!pkg) throw new FormatError('EPUB の目録 (OPF) に package がありません。');
   const md = elementsNamed(doc, 'metadata')[0] || pkg;
@@ -165,10 +165,10 @@ export function parseOpf(doc: Document, opfPath: string): EpubPackage {
   };
 }
 /** spine に並べて本文として出せる種類 */
-export function isContentType(t: string) { return /^(application\/xhtml\+xml|text\/html|application\/xml|text\/xml|image\/svg\+xml)$/.test(t); }
+function isContentType(t: string) { return /^(application\/xhtml\+xml|text\/html|application\/xml|text\/xml|image\/svg\+xml)$/.test(t); }
 
 /** EPUB 3 の目次 (nav.xhtml の nav epub:type="toc") を読む */
-export function parseNav(doc: Document, navPath: string): EpubTocEntry[] {
+function parseNav(doc: Document, navPath: string): EpubTocEntry[] {
   const navs = elementsNamed(doc, 'nav');
   const nav = navs.find(n => /(^|\s)toc(\s|$)/.test(attrNs(n, NS_OPS, 'type'))) || navs[0];
   const out: EpubTocEntry[] = [];
@@ -190,7 +190,7 @@ export function parseNav(doc: Document, navPath: string): EpubTocEntry[] {
   return out;
 }
 /** EPUB 2 の目次 (NCX の navMap) を読む */
-export function parseNcx(doc: Document, ncxPath: string): EpubTocEntry[] {
+function parseNcx(doc: Document, ncxPath: string): EpubTocEntry[] {
   const out: EpubTocEntry[] = [];
   const map = elementsNamed(doc, 'navMap')[0];
   if (!map) return out;
@@ -334,7 +334,7 @@ export class EpubBook {
     return this.pkg.spine.findIndex(s => s.path === path || this.entryName(s.path) === n);
   }
 }
-export function typeByExt(path: string): string {
+function typeByExt(path: string): string {
   const ext = (/\.([a-z0-9]+)$/i.exec(path) || [])[1] || '';
   const t: Record<string, string> = {
     xhtml: 'application/xhtml+xml', xht: 'application/xhtml+xml', html: 'text/html', htm: 'text/html', css: 'text/css',

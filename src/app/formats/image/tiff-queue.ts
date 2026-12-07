@@ -36,7 +36,7 @@ export const TiffRoute = {
   get(file: Blob) { return TiffRoute.map.get(file); }
 };
 // 【追加 0.870】PC のメモリー量 (navigator.deviceMemory。GB)。分からなければ 8 GB とみなす
-export function tiffDeviceGb() {
+function tiffDeviceGb() {
   let gb = 0;
   try { gb = Number((navigator as any).deviceMemory) || 0; } catch (e) { gb = 0; }
   return gb > 0 ? gb : 8;
@@ -50,10 +50,10 @@ export function tiffColorPaneLimit() {
 // 【追加 0.870】自前で縮小画像を作るときの概算メモリの上限 (バイト)。0.869 までは 384 MB で決め打ちで、2400 万画素ほどを超える
 // カラー (概算は 1 画素 16 バイト) は一覧で「省略」になっていた。PC のメモリー 1 GB あたり 128 MB (8 GB で 1 GB)、
 // 384 MB より下げず、1.5 GB より上げない。PDFium で描ける縮小画像はこれを使わない (tiffColorPaneLimit で決める)
-export function tiffThumbLimit() {
+function tiffThumbLimit() {
   return Math.max(TIFF_THUMB_MEMORY_BYTES, Math.min(TIFF_THUMB_MEMORY_MAX_BYTES, tiffDeviceGb() * TIFF_THUMB_MEMORY_BYTES_PER_GB));
 }
-export function tiffMainLimit() {
+function tiffMainLimit() {
   let gb = 0;
   try { gb = Number((navigator as any).deviceMemory) || 0; } catch (e) {}
   return gb > 0 && gb < 8 ? gb * TIFF_MEMORY_BYTES_PER_GB : 0;
@@ -74,7 +74,7 @@ interface TiffDecodeOpts { thumbPx?: number; holdPx?: number; stale?: (() => boo
 /** 開いた TIFF の 1 ページ (url は PNG にした Blob の URL) */
 export interface TiffPageResult { url: string; pageCount: number; pageIndex: number; width: number; height: number; info: any; }
 interface TiffTask { file: Blob; pageIndex: number; options: TiffDecodeOpts; resolve: (r: TiffPageResult) => void; reject: (e: any) => void; }
-export const TiffQueue = {
+const TiffQueue = {
   pending: [] as TiffTask[], busy: false,
   async pump() {
     if (TiffQueue.busy) return;
@@ -97,7 +97,7 @@ export function decodeTiffPage(file: Blob, pageIndex = 0, options: TiffDecodeOpt
     TiffQueue.pump();
   });
 }
-export async function decodeTiffPageNow(file: Blob, pageIndex: number, options: TiffDecodeOpts): Promise<TiffPageResult> {
+async function decodeTiffPageNow(file: Blob, pageIndex: number, options: TiffDecodeOpts): Promise<TiffPageResult> {
   const MAX_FILE_SIZE = TIFF_FILE_BYTES;
   if (file.size > MAX_FILE_SIZE) {
     throw new UserError(`ファイルサイズが大きすぎます (${Math.round(file.size / 1024 / 1024)}MB)。ブラウザのフリーズ防止のためスキップしました。`);
@@ -207,7 +207,7 @@ export async function decodeTiffToBlobUrl(file: Blob, stale: (() => boolean) | n
 //   ・TIFF の順番待ち (TiffQueue) が 1 件ずつなので、PDFium の Worker (1 本) へも 1 件ずつ頼む。
 //   ・ページ数と諸元 (info) は自前のデコーダーの listPages・pageInfo と同じもの。
 // -------------------------------------------------------------------------------------------------
-export function tiffPdfiumWanted(w: TiffPdf, small: boolean) {
+function tiffPdfiumWanted(w: TiffPdf, small: boolean) {
   if (small) return true;
   // 【追加 0.869】CMYK は、包めるものはいつも PDFium で描く (圧縮の方式によらない)。縮小画像・窓で描く主表示と色をそろえるため。
   // 0.868 までは、無圧縮の CMYK の主表示だけ自前の単純な式で出し、同じファイルでも大きさや場所で色味が変わっていた

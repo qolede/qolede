@@ -43,7 +43,7 @@ export function utf8Prefix(b: Uint8Array): number {
   return b.length;
 }
 /** CP932 で読んだ 1 つの文字列から証拠を集める */
-export function observeText(ev: JwwTextEvidence, b: Uint8Array, cp932: string) {
+function observeText(ev: JwwTextEvidence, b: Uint8Array, cp932: string) {
   if (!b.some(x => x >= 0x80)) return;
   ev.nonAscii++;
   const n = utf8Prefix(b);
@@ -70,7 +70,7 @@ export interface JwwHeaderInfo {
   pointMm?: number[]; pointExtMm?: number[];   // 【追加 0.1232】線色ごとの実点の半径 (mm)。実点を指定半径で描く図面だけ
 }
 /** 【追加 0.1231】Jw_cad の描く順の設定。first: 0 先に描かない・1 画像とソリッドを先に・2 ソリッドだけ先に。solidOrder: その中の順 (見出しの十位)。textLast: 文字を最後に */
-export interface JwwDrawOrder { first: number; solidOrder: number; textLast: boolean }
+interface JwwDrawOrder { first: number; solidOrder: number; textLast: boolean }
 /** 【追加 0.1034】見出しの線種 1 つ (ビットの形・単位のドット数・画面のピッチ・プリンタのピッチ) */
 export interface JwwLinePattern { pattern: number; unit: number; pitch: number; printerPitch: number }
 export class JwwBinaryReader { // mathacad/reader/jww/JwwBinaryReader.java

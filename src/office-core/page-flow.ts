@@ -8,7 +8,7 @@ import type { OfficeRel } from './prelude';
 import type { DmlCtx } from './dml';
 import type { WBorder, WFlow, WPPr, WRPr } from './docx';
 // 【追加 0.325】型。セクション (用紙の大きさ・余白・段組み・文書グリッド・ヘッダーとフッターの関係 ID。長さは twip)
-export interface WSect {
+interface WSect {
   pgW: number; pgH: number; mT: number; mB: number; mL: number; mR: number; hdr: number; ftr: number; cols: number; colSp: number;
   type: string; titlePg: boolean; vertical: boolean; grid: { type: string; pitch: number } | null;
   headers: Record<string, string | null>; footers: Record<string, string | null>; pgStart: number | null;
@@ -16,7 +16,7 @@ export interface WSect {
 /** 脚注・文末脚注の参照 */
 interface WNoteRef { kind: 'fn' | 'en'; id: string | null; n: number; }
 /** 用紙 1 枚 (flow は中身を足す先。段組みなら段の入れ物) */
-export interface WPage { el: HTMLElement; body: HTMLElement; flow: HTMLElement; sect: WSect; fresh: boolean; notes: WNoteRef[]; firstOfSect: boolean; num?: number; }
+interface WPage { el: HTMLElement; body: HTMLElement; flow: HTMLElement; sect: WSect; fresh: boolean; notes: WNoteRef[]; firstOfSect: boolean; num?: number; }
 /** 読んでいる途中のフィールド (instr は命令の文字、phase は instr → result) */
 interface WField { instr: string; phase: string; R: WRPr; skip?: boolean; pushed?: WParaBuilder; }
 // 【追加 0.948】フィールドの山の中の「隠す」もの (指示の途中 'instr' か、値を差し替えた skip) の数を、山 (配列) に持つ。
@@ -46,7 +46,7 @@ interface WFloatSpec {
 /** タブ位置を後で合わせる段落 1 つ分 */
 interface WTabGroup { P: WPPr; tabs: HTMLElement[]; stops?: { pos: number; val: string | null; leader: string | null }[]; }
 // 用紙の並び。改ページ・セクション区切りで次の用紙を作る。
-export class PageFlow {
+class PageFlow {
   // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)
   declare host: HTMLElement;
   declare pages: WPage[];

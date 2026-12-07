@@ -655,7 +655,7 @@ export const RefStrip = {
 // -------------------------------------------------------------------------------------------------
 // 右下のボタンに出す名前。ツリーと同じ表示名を使い、無ければファイル名。
 // 0.148 までの参考図ボタンと同じ決め方。
-export function refLabelOf(f: FileRec | null | undefined) {
+function refLabelOf(f: FileRec | null | undefined) {
   if (!f) return '';
   return f.smartLabel || f.name || '';
 }
@@ -664,7 +664,7 @@ export function refLabelOf(f: FileRec | null | undefined) {
 // ツリーの表示名は「[施工状況写真] 護岸工 施工状況 1」のように写真区分の
 // 接頭辞が付く。帯では同じ群のタイルに同じ接頭辞が並ぶうえ、幅が 96px
 // しかないので、接頭辞で埋まって肝心の表題が読めなくなる。
-export function refCapOf(f: FileRec | null | undefined) {
+function refCapOf(f: FileRec | null | undefined) {
   if (!f) return '';
   return f.title || f.smartLabel || f.name || '';
 }

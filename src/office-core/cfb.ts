@@ -2,7 +2,7 @@ import { CFB_DIFAT_SECTORS, CFB_TREE_DEPTH } from '../common/limits';   // 【�
 import { OfficeError, ooxmlAll } from './prelude';
 // ---- OLE 複合文書 (Excel 97-2003 の .xls、Word 97-2003 の .doc の器) -------------------------------
 // 【追加 0.311】型。目次の 1 件 (type: 1 = 置き場所 storage、2 = 流れ stream、5 = 根)
-export interface CfbEntry { name: string; type: number; left: number; right: number; child: number; start: number; size: number; }
+interface CfbEntry { name: string; type: number; left: number; right: number; child: number; start: number; size: number; }
 /** 開いた複合文書。名前は大文字・小文字を区別しない */
 export interface Cfb {
   has(name: string): boolean;

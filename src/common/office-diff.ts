@@ -6,7 +6,7 @@
 // ここは文字 (XML) と数だけを受け取る純粋な関数。書庫・PDF を開くのは呼ぶ側 (app/delivery/delivery-compare)
 import { decodeXml } from './fulltext';   // 【変更 0.1151】0.1150 までは写しがあり、範囲の外の文字参照 (&#x110000; など) で RangeError になった
 
-export const DIFF_MAX = 8;   // 1 つのファイルで並べる違いの数
+const DIFF_MAX = 8;   // 1 つのファイルで並べる違いの数
 
 const clip = (s: string, n = 40) => (s.length > n ? s.slice(0, n) + '…' : s);
 const q = (s: string | null) => (s === null ? '(無い)' : '「' + clip(s) + '」');

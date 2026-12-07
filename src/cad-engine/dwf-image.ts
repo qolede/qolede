@@ -8,7 +8,7 @@
 // 2 色の画像は、色表の 0 番がビット 0、1 番がビット 1 の色 (ezdwf の記録: Autodesk の書き手はどの画像にも同じ TIFF の頭を付けるので、
 // 頭の色の決まりは色表と食い違うことがある)。TIFF にしたものは本ビューワの「白黒のラスタ」として、暗いほうの色の点だけを描き、地を透かす。
 // 決まりは ezdwf 0.0.16 (MIT) の w2d/decoder.rs と raster.rs で確かめた。コードは写していない。
-import { crc32 } from '../common/zip';
+import { crc32 } from '../common/crc32';
 import { DWF_IMAGE_BYTES } from '../common/limits';
 
 export interface DwfImageOut {

@@ -42,7 +42,7 @@ export function layerColorLabel(c: { aciIndex?: number; toHex?: () => string } |
   const swap = a === '#ffffff' && b === '#000000' ? '黒' : a === '#000000' && b === '#ffffff' ? '白' : '';
   return 'レイヤの色: ' + hex + (swap ? ' (この背景では' + swap + 'で描く)' : '');
 }
-export const CadLayerSource = {
+const CadLayerSource = {
   infos() {
     const r = window.currentCadRenderer;
     if (!r) return [];

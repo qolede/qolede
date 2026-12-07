@@ -227,13 +227,13 @@ export function initModal(el: HTMLElement, isOpen: () => boolean, close: () => v
   el.addEventListener('close', () => { if (isOpen()) close(); });
 }
 /** 【追加 0.1261】一覧を開いている選択欄 (0.1251 の appearance: base-select) の中のキーか。一覧を開くとフォーカスは行 (option) に移る */
-export function inOpenPicker(t: EventTarget | null): boolean {
+function inOpenPicker(t: EventTarget | null): boolean {
   const sel = t instanceof Element ? t.closest('select') : null;
   if (!sel) return false;
   try { return sel.matches(':open'); } catch { return false; }   // :open を知らないブラウザは一覧をページの外に出すので、キーも来ない
 }
 /** 【追加 0.1261】開いている全面の窓 (<dialog> の showModal) のうち一番上のもの。フォーカスのある窓、無ければ後のもの */
-export function topModal(): HTMLDialogElement | null {
+function topModal(): HTMLDialogElement | null {
   const open = Array.from(document.querySelectorAll('dialog')).filter(d => d.matches(':modal'));
   return open.find(d => d.contains(document.activeElement)) ?? open[open.length - 1] ?? null;
 }

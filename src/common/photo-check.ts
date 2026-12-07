@@ -15,7 +15,7 @@
 import { BOARD_COMPARE, boardDiffs, boardFromJpegApps } from './chalkboard';
 import type { SpecFinding, SpecXml } from './spec-check';
 
-export const PHOTO_DIVISIONS = ['着手前及び完成写真', '施工状況写真', '安全管理写真', '使用材料写真',
+const PHOTO_DIVISIONS = ['着手前及び完成写真', '施工状況写真', '安全管理写真', '使用材料写真',
   '品質管理写真', '出来形管理写真', '災害写真', '事故写真', 'その他'];
 export const PIXELS_LOW = 950_000, PIXELS_HIGH = 3_200_000;
 

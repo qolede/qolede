@@ -40,7 +40,7 @@ const LINE_TYPES: Record<string, number[]> = {
 };
 
 export function dgnReadI32(b: Uint8Array, o: number) { return (b[o + 2] | (b[o + 3] << 8) | (b[o] << 16) | (b[o + 1] << 24)) | 0; }
-export function dgnReadU16(b: Uint8Array, o: number) { return b[o] | (b[o + 1] << 8); }
+function dgnReadU16(b: Uint8Array, o: number) { return b[o] | (b[o + 1] << 8); }
 /** VAX D 浮動小数を IEEE に直す */
 export function dgnReadVax(b: Uint8Array, o: number) {
   const hi0 = (b[o + 2] | (b[o + 3] << 8) | (b[o] << 16) | (b[o + 1] << 24)) >>> 0;

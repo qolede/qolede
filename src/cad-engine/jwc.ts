@@ -37,8 +37,8 @@ const SCALES_AT = 1797, PRESETS_AT = 1709;
 /** 署名の 22 バイト目で決まる見出しの作り (ezjww の JwcHeaderProfile) */
 export type JwcProfile = 'fixed2421_csv32_v1' | 'fixed2389_u16scale_v1';
 export interface JwcLayerState { editable: boolean; visible: boolean; protected: boolean }
-export interface JwcGroup { state: JwcLayerState; scale: number; writeLayer: number; name: string; layers: Array<{ state: JwcLayerState; name: string }> }
-export interface JwcPreset { color: number; width: number; height: number; spacing: number }   // 幅・高さ・間隔は 0.1 mm
+interface JwcGroup { state: JwcLayerState; scale: number; writeLayer: number; name: string; layers: Array<{ state: JwcLayerState; name: string }> }
+interface JwcPreset { color: number; width: number; height: number; spacing: number }   // 幅・高さ・間隔は 0.1 mm
 export interface JwcHeader {
   profile: JwcProfile;
   headerSize: number;
@@ -447,7 +447,7 @@ export const JwcReader = {
  *   16〜19 は JWW の倍長線種 6〜9 (curve.jwc が 16〜18 を 11〜15 に続けて使っている)。ezjww は 16〜19 を「属性 0x10 + 線種 0〜3」と読む。
  *   ほかは ezjww と同じく下位 4 ビット (0 は実線)
  */
-export function jwcStyle(b: number) {
+function jwcStyle(b: number) {
   if (b >= 1 && b <= 9) return b;
   if (b >= 11 && b <= 19) return b;
   return (b & 0x0F) || 1;

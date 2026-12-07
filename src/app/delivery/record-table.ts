@@ -22,7 +22,7 @@ import { StatusBar } from '../shell/status-bar';
 //           空だけの列は出さない。要領が違っても定義を書き足さずに追従できる。
 //   ・行をクリックすると、そのファイルを開く。
 // =================================================================================================
-export const RECORD_TABLE_MAX_ROWS = RECORD_TABLE_ROWS;   // 描画コスト対策。超えたら件数を明示して打ち切る
+const RECORD_TABLE_MAX_ROWS = RECORD_TABLE_ROWS;   // 描画コスト対策。超えたら件数を明示して打ち切る
 
 // 【追加 0.332】型。一覧の 1 行 (f: ファイル、i: AppState.files の添字)
 interface RecRow { f: FileRec; i: number; }
@@ -49,7 +49,7 @@ export function collectDescendantFiles(nodeId: string, out: RecRow[]): RecRow[] 
 // 【追加 0.246】表に載せる行と列 (画面の表と印刷で同じものを使う)
 // 【追加 0.1045】一覧の並べ替え (見出しを押す。もう一度で逆順、3 度目で元の順)。この閲覧の間だけ。印刷も同じ順にする (#8)
 //   col は列の名前 ('ファイル名' か管理項目の名前)。'' は元の順 (ツリーの順)。数を含む値は数の大きさで比べる
-export const RecordSort = { col: '', dir: 1 as 1 | -1 };
+const RecordSort = { col: '', dir: 1 as 1 | -1 };
 export function recordSortClick(col: string) {
   if (RecordSort.col !== col) { RecordSort.col = col; RecordSort.dir = 1; }
   else if (RecordSort.dir === 1) RecordSort.dir = -1;
@@ -89,7 +89,7 @@ export const RECORD_SPEC_JA: Record<string, string> = {
   REPORT: '報告書', BORING: '地質データ', SURVEY: '測量'
 };
 // ツリーに出ている名前 (分類は「護岸工  (12)」の件数を外す)
-export function recordNodeLabel(id: string) {
+function recordNodeLabel(id: string) {
   const i = AppState.fileIdMap.get(id);
   const d = (i === undefined) ? null : AppState.files[i];
   const t = (typeof StatusBar !== 'undefined' && StatusBar._label(id)) || (d && d.name) || '';
@@ -141,14 +141,14 @@ export function buildRecordTableHtml(nodeId: string): SafeHtml {
 // ファイル名ではなく表題(写真タイトル・図面名・打合せ簿名称など)にする。
 // 「P0000001.JPG」より「法面整形 その3」の方が閲覧時に意味がある。
 // ファイル名は残す価値があるので tooltip 側に回す。
-export function galleryCaption(file: FileRec | null | undefined) {
+function galleryCaption(file: FileRec | null | undefined) {
   return (file?.title) ? file.title : (file ? file.name : '');
 }
 
 // 一覧のタイルに出すツールチップの文字列を作る。
 // 管理 XML に図面名などの題目があれば「題目 + 改行 + ファイル名」、
 // 無ければファイル名だけ。題目とファイル名は別物なので両方見せる。
-export function galleryCaptionTooltip(file: FileRec | null | undefined) {
+function galleryCaptionTooltip(file: FileRec | null | undefined) {
   if (!file) return '';
   if (file.title) return file.title + '\n' + file.name;
   return file.name;

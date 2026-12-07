@@ -93,7 +93,7 @@ export const ShpEncoding = {
 
 // -------------------------------------------------------------------------------------------------
 // dBASE の表 (.dbf)
-export interface DbfField { raw: Uint8Array; name: string; type: string; len: number; dec: number; off: number }
+interface DbfField { raw: Uint8Array; name: string; type: string; len: number; dec: number; off: number }
 export interface DbfHead { version: number; records: number; headerLen: number; recordLen: number; ldid: number; fields: DbfField[]; updated: string }
 export const Dbf = {
   /** ヘッダーを読む (head は先頭から headerLen バイト以上)。項目名は decodeNames で文字にする */
@@ -240,7 +240,7 @@ export function windingOf(pts: { x: number; y: number }[], x: number, y: number)
 
 // -------------------------------------------------------------------------------------------------
 // 同じフォルダの同じ名前の関連ファイル
-export const SHP_SIDE_EXTS = ['shx', 'dbf', 'prj', 'cpg', 'sbn', 'sbx', 'qix', 'fix', 'shp.xml'];
+const SHP_SIDE_EXTS = ['shx', 'dbf', 'prj', 'cpg', 'sbn', 'sbx', 'qix', 'fix', 'shp.xml'];
 interface ShpState {
   fileData: FileRec;
   dbf: Blob | null; head: DbfHead | null; dec: TextDecoder | null;

@@ -50,7 +50,7 @@ export function* xmlTags(s: string): Generator<XmlTag> {
   }
 }
 // 【変更 0.1514】中身は common/text-encoding の decodeXmlBytes (EPUB と共通)。0.1513 までは BOM だけを見て、宣言の encoding を見なかった
-export const decodeXml = decodeXmlBytes;
+const decodeXml = decodeXmlBytes;
 
 // ---- 図形を作る ----------------------------------------------------------------------------------
 export class Builder {   // 【変更 0.812】試験から使うので export
@@ -402,7 +402,7 @@ const nums = (s: string | undefined) => (s || '').trim().split(/[\s,]+/).filter(
 
 interface PagePart { name: string; widthPx: number; heightPx: number; }
 /** 【追加 0.1091】ページの中の画像 1 つ: ImageSource と、紙の上の範囲の 4 隅 (左下・左上・右上・右下) */
-export interface XpsImageRef { src: string; corners: number[] }
+interface XpsImageRef { src: string; corners: number[] }
 interface ImgBrush { src: string; vp: number[]; m: Mat | null }
 function drawFixedPage(xml: string, b: Builder, warn: { images: number; glyphsNoText: number; refFigs: number; capped: boolean }, imgs: XpsImageRef[] = []): PagePart {
   const brushes = new Map<string, number[] | null>(), geoms = new Map<string, Fig[]>(), mats = new Map<string, Mat>();
