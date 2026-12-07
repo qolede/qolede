@@ -1225,7 +1225,8 @@ function e57Scans(doc: Document): E57Scan[] {
   return out;
 }
 // 1 本のバイトストリームから値を取り出す (整数は下の桁から詰めてある。組をまたぐので、途中の桁は覚えておく)
-class E57Stream {
+/** 1 項目分のビットで詰めた値を取り出す (【変更 0.1502】試験から使うため export) */
+export class E57Stream {
   acc = 0; nb = 0; keep: number[] = [];
   vals: number[] = [];
   constructor(public f: E57Field) {}
@@ -1242,6 +1243,19 @@ class E57Stream {
     }
     const bits = f.bits;
     if (bits === 0) return;
+    // 【追加 0.1502】24 ビットまでの幅は 32 ビットの整数のビット演算で取り出す (持ち越しは 23 ビット + 8 で 31 ビットに収まる)。
+    // 0.1501 までは 1 バイトごとに 2 の累乗と浮動小数の割り算をして、64 MB で 3 秒ほどかかった。取り出す値は同じ
+    if (bits <= 24) {
+      const mask = (1 << bits) - 1, vals = this.vals;
+      let acc = this.acc, nb = this.nb;
+      for (let i = 0; i < b.length; i++) {
+        acc |= b[i] << nb;
+        nb += 8;
+        while (nb >= bits) { vals.push(acc & mask); acc >>>= bits; nb -= bits; }
+      }
+      this.acc = acc; this.nb = nb;
+      return;
+    }
     const mod = Math.pow(2, bits);
     for (let i = 0; i < b.length; i++) {
       this.acc += b[i] * Math.pow(2, this.nb);
@@ -1295,6 +1309,16 @@ async function readE57(file: File, o: PointCtx): Promise<PointSet | null> {
     if (hdr.getUint8(0) !== 1) throw new FormatError('E57 の点の区画の見出しが壊れています');
     let pos = e57Logical(Number(hdr.getBigUint64(16, true)));
     const q = sc.q, t = sc.t;
+    // 【変更 0.1502】色の換算は点ごとに関数を作らず、走査ごとに 1 つ作る (r は組の中の点の番号)
+    const cv = (j: number, r: number) => {
+      if (j < 0) return 0;
+      const v = streams[j].value(streams[j].vals[r]);
+      // 【変更 0.769】colorLimits があれば、その下限を引いて上限との差で 0〜255 にする。0.766 までは欄の整数の範囲だけで割り、
+      // センサーの白 (範囲の上限) まで暗くした
+      const L = sc.cl && sc.cl[streams[j].f.name];
+      if (L) return Math.max(0, Math.min(255, Math.round((v - L[0]) * 255 / (L[1] - L[0]))));
+      return cmax(j) === 65535 ? v >> 8 : Math.min(255, Math.round(v * 255 / cmax(j)));
+    };
     let emitted = 0;
     const emit = (n: number) => {
       for (let r = 0; r < n; r++) {
@@ -1312,16 +1336,7 @@ async function readE57(file: File, o: PointCtx): Promise<PointSet | null> {
           x += w * tx + (qy * tz - qz * ty); y += w * ty + (qz * tx - qx * tz); z += w * tz + (qx * ty - qy * tx);
         }
         x += t[0]; y += t[1]; z += t[2];
-        const cv = (j: number) => {
-          if (j < 0) return 0;
-          const v = streams[j].value(streams[j].vals[r]);
-          // 【変更 0.769】colorLimits があれば、その下限を引いて上限との差で 0〜255 にする。0.766 までは欄の整数の範囲だけで割り、
-          // センサーの白 (範囲の上限) まで暗くした
-          const L = sc.cl && sc.cl[streams[j].f.name];
-          if (L) return Math.max(0, Math.min(255, Math.round((v - L[0]) * 255 / (L[1] - L[0]))));
-          return cmax(j) === 65535 ? v >> 8 : Math.min(255, Math.round(v * 255 / cmax(j)));
-        };
-        sp.add(x, y, z, cv(ir), cv(ig), cv(ib), ii >= 0 ? streams[ii].value(streams[ii].vals[r]) : 0, 0);
+        sp.add(x, y, z, cv(ir, r), cv(ig, r), cv(ib, r), ii >= 0 ? streams[ii].value(streams[ii].vals[r]) : 0, 0);
       }
       for (const s of streams) s.vals = s.vals.slice(n);
     };
