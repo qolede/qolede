@@ -7,6 +7,7 @@ import { isPreviewStale } from '../pdf/pdf-view';
 import { currentViewKind } from '../../shell/layer-page-bars';
 import type { FileRec } from '../../base/file-rec';
 import { Svgz } from './svgz';
+import { xmlHeadEncoding } from '../../../common/text-encoding';   // 【追加 0.1321】
 // 【追加 0.343】型。レイヤー化工事写真 (SVG) のレイヤ 1 枚 (el: そのレイヤの要素、loose: 直下に散らばった図形のまとめ、
 // orig*: 元の style・display・visibility (表示に戻すときに使う))
 interface SvgLayer {
@@ -217,14 +218,9 @@ export const SvgLayers = {
       const z = Svgz.isName(fileData.name) || await Svgz.sniffGzip(file);
       let u8: Uint8Array | null = new Uint8Array(await (z ? await Svgz.toSvg(file) : file).arrayBuffer());
       if (stale()) return false;
-      let enc = 'utf-8';
-      if (u8.length >= 2 && ((u8[0] === 0xFF && u8[1] === 0xFE) || (u8[0] === 0xFE && u8[1] === 0xFF))) enc = u8[0] === 0xFF ? 'utf-16le' : 'utf-16be';
-      else {
-        const m = new TextDecoder('utf-8').decode(u8.subarray(0, 256)).match(/^<\?xml[^>]*encoding\s*=\s*['"]([^'"]+)['"]/i);
-        if (m) enc = m[1];
-      }
-      let text;
-      try { text = new TextDecoder(enc).decode(u8); } catch (e) { text = new TextDecoder('utf-8').decode(u8); }
+      // 【変更 0.1321】BOM と宣言の読みを common/text-encoding (xmlHeadEncoding) に。0.1301 までは .NET の書いた encoding="utf-16" の
+      // UTF-8 を UTF-16 で読んでレイヤを読めず、cp932 の宣言は UTF-8 で読んだ (18 回目のレビューの R1)
+      const text = new TextDecoder(xmlHeadEncoding(u8) || 'utf-8').decode(u8);
       u8 = null;
       doc = new DOMParser().parseFromString(text, 'image/svg+xml');
     } catch (e) {

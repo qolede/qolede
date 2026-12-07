@@ -3,6 +3,7 @@ import { DATA_TREE_VALUE_CHARS } from '../../../common/limits';
 import { DataRead, JsonNum, Xml, isObj } from './data-read';
 import type { DataNode, Parsed } from './data-read';
 import { DataTreeState } from './data-state';
+import { findAll } from '../../../common/fulltext';   // 【追加 0.1321】
 import { LandXml } from '../landxml/landxml-summary';
 
 export const DataRows = {
@@ -135,35 +136,24 @@ export const DataRows = {
     h.normalize();
     const q = DataTreeState.q;
     if (!q) return;
-    const low = q.toLowerCase();
     h.querySelectorAll('span:not(.dt-tg):not(.dt-sum)').forEach(s => {
       const tn = s.firstChild;
       if (!tn || tn.nodeType !== 3) return;
       const t = tn.nodeValue || '';
-      // 【変更 0.694】小文字にして長さが変わる文字 (İ など) があっても、元の文字の位置で印を付ける。0.680 までは小文字にした後の位置を
-      // そのまま元の文字に使い、別の文字に印を付けていた (0.653 のレビューの X20)。1 文字ずつ小文字にして、元の位置との対応表を作る
-      const map: number[] = [];
-      let lowT = '';
-      for (let k = 0; k < t.length;) {
-        const ch = String.fromCodePoint(t.codePointAt(k) as number);
-        const lc = ch.toLowerCase();
-        for (let j = 0; j < lc.length; j++) map.push(k);
-        lowT += lc;
-        k += ch.length;
-      }
-      map.push(t.length);
-      let i = lowT.indexOf(low);
-      if (i < 0) return;
+      // 【変更 0.1321】全角・半角 (NFKC)・大文字小文字・空白の違いを見ないで探し (本文で探す common/fulltext・ツリーの検索と同じ)、元の文字の
+      // 位置で印を付ける (findAll が元の位置を返す)。0.1301 までは小文字にするだけで、「ＤＷＧ」「１２３」「ｶﾞ」では見つからなかった
+      // (0.1153 のレビューの X1 は「字数の変わる正規化で色がずれる」で見送ったが、0.1069 の normWithMap で元の位置が分かる。18 回目のレビューの R2)
+      const hits = findAll(t, q);
+      if (!hits.length) return;
       const frag = document.createDocumentFragment();
       let at = 0;
-      while (i >= 0) {
-        const s0 = map[i], e0 = map[Math.min(i + low.length, map.length - 1)];
+      for (const [s0, len] of hits) {
+        if (s0 < at) continue;
         if (s0 > at) frag.appendChild(document.createTextNode(t.slice(at, s0)));
         const m = document.createElement('mark');
-        m.textContent = t.slice(s0, Math.max(e0, s0 + 1));
+        m.textContent = t.slice(s0, s0 + Math.max(1, len));
         frag.appendChild(m);
-        at = Math.max(e0, s0 + 1);
-        i = lowT.indexOf(low, i + Math.max(1, low.length));
+        at = s0 + Math.max(1, len);
       }
       if (at < t.length) frag.appendChild(document.createTextNode(t.slice(at)));
       s.textContent = '';

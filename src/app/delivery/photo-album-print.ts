@@ -377,6 +377,9 @@ export const PhotoAlbum = {
           if (j >= idxs.length) return;
           const k = idxs[j], it = L.items[k];
           const u = await PhotoAlbum.shrink(it.fd, fr.w, fr.h, dpi, my);
+          // 【修正 0.1321】縮める途中 (toBlob の待ち) で中止・やり直しになった 1 枚は、片付け (undo) がもう済んでいることがあるので、ここで放す
+          // (0.966 の N-7 の見直し。18 回目のレビューの R4)
+          if (u && stale()) { URL.revokeObjectURL(u); return; }
           if (u) urls.push(u);
           out.set(k, u);
           if (!it.date && it.fd.file && /\.jpe?g$/i.test(it.fd.name)) exif.set(k, await PhotoAlbum.exifDate(it.fd.file as File));

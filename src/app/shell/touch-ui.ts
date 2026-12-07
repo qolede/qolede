@@ -19,6 +19,7 @@ import { FileOrder } from './file-order';   // 【追加 0.768】
 import { PanelPlace } from './panel-place';   // 【追加 0.926】
 import { RecentOpen } from './recent-open';   // 【追加 0.929】
 import { RecentStore } from '../../common/recent-store';   // 【追加 0.929】
+import { normQuery } from '../../common/fulltext';   // 【追加 0.1321】
 import { GeoOverlay } from '../formats/geo/geo-overlay';   // 【追加 0.955】
 import { PhotoPair } from '../formats/image/photo-pair';   // 【追加 0.1065】
 // =================================================================================================
@@ -796,12 +797,12 @@ const TouchUi_ = {
   },
   filterSettings(q: string) {
     const pop = pageEl('settings-pop');
-    const v = q.trim().toLowerCase();
+    const v = normQuery(q);   // 【変更 0.1321】全角の「ＰＤＦ」「ｊｗｗ」でも当たるように (R2)
     pop.classList.toggle('set-searching', !!v);   // 【追加 0.979】探している間は「詳しい設定」も畳まない
     pop.querySelectorAll<HTMLElement>('.set-sec').forEach(sec => {
       let any = false;
       sec.querySelectorAll<HTMLElement>('.set-row').forEach(r => {
-        const hit = !v || String(r.textContent || '').toLowerCase().includes(v) || String(sec.dataset.sec || '').toLowerCase().includes(v);
+        const hit = !v || normQuery(String(r.textContent || '')).includes(v) || normQuery(String(sec.dataset.sec || '')).includes(v);
         r.hidden = !hit;
         if (hit) any = true;
       });

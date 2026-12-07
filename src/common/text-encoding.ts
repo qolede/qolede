@@ -6,8 +6,7 @@
 //   sniffTextEncoding BOM とバイト列から UTF-8 か Shift_JIS か (0.1006 で delivery/file-kinds から移した)。delivery/file-kinds・
 //                     formats/geo/shapefile-view・formats/geo/geo-overlay・formats/cad/sxf-saf
 // まだ集めていない所 (読み方が違い、揃えると動きが変わるもの):
-//   formats/image/svg-layers   先頭 256 バイトで、前に空白を許さない宣言だけを見る
-//   formats/landxml/landxml-draw 宣言の中に限らず、先頭の「encoding="…"」を見る
+//   【変更 0.1321】formats/image/svg-layers・formats/landxml/landxml-draw は xmlHeadEncoding を使うようにした (18 回目のレビューの R1)
 //   shell/file-info    情報の欄の表示用。宣言の中に限らず、先頭 200 バイトの「encoding="…"」を見る
 
 export type BomEncoding = 'utf-8' | 'utf-16le' | 'utf-16be';
@@ -33,6 +32,41 @@ export function xmlDeclEncoding(head: string): string | null {
   // 管理ファイルが全部化けて項目が取れなかった。使う側は推し量りに下がる
   if (m?.[1] && /^(?:utf-?(?:16|32)|ucs-?[24]|unicode)(?:[-_]?(?:le|be))?$/i.test(m[1].trim())) return null;
   return m?.[1] ? m[1] : null;
+}
+
+/**
+ * 【追加 0.1321】文字コードの名前を、TextDecoder が知る名前に直す。TextDecoder がそのまま知る名前は変えない。
+ * Python が書く cp932・Java が書く EUC_JP・eucJP などは WHATWG の名前に無く、TextDecoder が例外を投げる (Chrome と Node で確かめた)。
+ * 知らない名前はそのまま返す (使う側が推し量りに下がる)。18 回目のレビューの R1
+ */
+export function encodingLabel(name: string): string {
+  const n = String(name || '').trim();
+  try { new TextDecoder(n); return n; } catch { /* 下の言い換えを試す */ }
+  const k = n.toLowerCase().replace(/_/g, '-');
+  const alias: Record<string, string> = {
+    'cp932': 'shift_jis', 'windows-932': 'shift_jis', 'x-ms-cp932': 'shift_jis', 'ms-932': 'shift_jis', 'ibm-943': 'shift_jis', 'sjis-open': 'shift_jis', 'sjis-win': 'shift_jis',
+    'eucjp': 'euc-jp', 'ujis': 'euc-jp', 'x-eucjp': 'euc-jp', 'eucjp-ms': 'euc-jp', 'eucjp-win': 'euc-jp', 'cp51932': 'euc-jp', 'euc-jp-ms': 'euc-jp',
+    'utf-8': 'utf-8', 'iso-2022-jp': 'iso-2022-jp', 'cp50220': 'iso-2022-jp', 'cp50221': 'iso-2022-jp', 'cp50222': 'iso-2022-jp'
+  };
+  if (alias[k]) return alias[k];
+  try { new TextDecoder(k); return k; } catch { return n; }
+}
+
+/**
+ * 【追加 0.1321】XML のファイルの先頭のバイトから、読む文字コード (TextDecoder に渡せる名前) を決める。BOM → 宣言の encoding (UTF-16 と書いた
+ * 1 バイトの字の宣言は使わない。xmlDeclEncoding) の順。どちらも無い・知らない名前なら null (使う側が UTF-8 か推し量りに下がる)。
+ * 0.1301 までは大きな LandXML (面を流し読みする道)・レイヤー化した写真の SVG がそれぞれ宣言を読み、.NET の書いた encoding="utf-16" の
+ * UTF-8 を UTF-16 で読んで全部化け、cp932 の宣言は UTF-8 で読んで日本語が化けた (小さな LandXML・管理ファイルは化けない。18 回目のレビューの R1)
+ */
+export function xmlHeadEncoding(u8: Uint8Array): string | null {
+  const bom = bomEncoding(u8);
+  if (bom) return bom;
+  let head = '';
+  for (let i = 0, n = Math.min(u8.length, 1024); i < n; i++) head += String.fromCharCode(u8[i]);
+  const d = xmlDeclEncoding(head);
+  if (!d) return null;
+  const lab = encodingLabel(d);
+  try { return new TextDecoder(lab).encoding; } catch { return null; }
 }
 
 // -------------------------------------------------------------------------------------------------

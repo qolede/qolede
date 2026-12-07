@@ -13,6 +13,7 @@
 // =================================================================================================
 import { failReason } from '../../../common/errors';   // 【追加 0.846】
 import { readerContext, streamBytes } from '../../../common/reader-context';   // 【追加 0.571】
+import { xmlHeadEncoding } from '../../../common/text-encoding';   // 【追加 0.1321】
 import { LANDXML_GRID_LINES, LANDXML_LARGE_PENDING_CHARS, LANDXML_LARGE_REST_CHARS, LANDXML_TIN_EDGES, LANDXML_TIN_EDGE_POINTS, LANDXML_THUMB_FACES, LANDXML_THUMB_POINTS } from '../../../common/limits';   // 【変更 0.516】上限は台帳から
 import { LandXml } from './landxml-summary';   // 【変更 0.1012】0.1011 までは data-tree の中継から
 import { Gl3d, MapOverlay, TinGl } from './landxml-gl';
@@ -741,9 +742,11 @@ const Large = {
     const whole = await streamBytes(file, async value => {
       if (first) {          // 先頭の宣言の文字コード (Shift_JIS など) に合わせる
         first = false;
-        const head = new TextDecoder('latin1').decode(value.subarray(0, 300));
-        const e = /encoding\s*=\s*["']([^"']+)["']/i.exec(head);   // 【変更 0.506】単一引用符の宣言も
-        if (e) { try { dec = new TextDecoder(e[1]); } catch (err) { /* 知らない名前は UTF-8 のまま */ } }
+        // 【変更 0.1321】BOM と宣言の読みを common/text-encoding (xmlHeadEncoding) に。0.1301 までは先頭 300 バイトの encoding="…" を
+        // そのまま TextDecoder に渡し、.NET の書いた encoding="utf-16" の UTF-8 を UTF-16 で読んで面が 1 つも取れず、cp932・EUC_JP の宣言は
+        // UTF-8 のままで日本語の名前が化けた (小さな LandXML は文字の画面の読みで化けない。18 回目のレビューの R1)
+        const e = xmlHeadEncoding(value);
+        if (e) dec = new TextDecoder(e);
       }
       read += value.length;
       buf += dec.decode(value, { stream: true });
