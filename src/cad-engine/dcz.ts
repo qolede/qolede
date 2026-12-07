@@ -14,6 +14,7 @@
 //              0x81 線、0x82・0x83 折れ線 (2 行目から頂点、0x83 は閉じる)、0x88 長方形 (2 行目から 4 点)、0x8a 円 (2 行目 = 中心、
 //              3 行目 = 半径)、0x8b 円弧 (4 行目 = 始まりの角度と開きの角度、度)、0x8e 文字 (5〜8 行目 = 字の枠の四隅、
 //              字の幅と高さの行 (u32 5) の後に書体名、本文の行 (u32 = 本文の行数。8 バイト目から 24 バイトずつ))、
+//              0x8c 楕円 (3 行目 = 中心、4 行目 = 長軸の半分、5 行目 = 傾き θ (短軸 = 長軸 × sin θ) と長軸の向き。0.1371)、
 //              0xa5 引出線付きの文字、0x85 点の印、0x95 矢印、0x10 部品の配置 (2 行目 = 位置と部品の番号、3 行目 = 倍率、
 //              5・6 行目 = 回転と倍率の行列)。部品の番号は、図面の後ろの部品の表 (縮尺の文字「1:1」で終わる 7 行) の順。
 //     描かないもの: 0x90 寸法 (同じ所に分解した線・矢印・文字が別にある)、0x98 (書体の字形らしい)、0x20〜0x22 (まとまりの参照・
@@ -22,14 +23,14 @@
 // =================================================================================================
 import { FormatError } from '../common/errors';
 import { CAD_EXPAND_DOC_ENTITIES, DCZ_DECLARED_BYTES, DCZ_EXPANDED_BYTES, DCZ_IMAGES, DCZ_LAYERS, DCZ_LINE_TYPES, DCZ_RECORD_ROWS, DCZ_SANE_COORD } from '../common/limits';
-import { CadArc, CadCircle, CadColor, CadDocument, CadHeader, CadLayer, CadLine, CadPolyline, CadText, EntityProperties, ParseWarn, Point2D } from './model';
+import { CadArc, CadCircle, CadColor, CadDocument, CadEllipse, CadHeader, CadLayer, CadLine, CadPolyline, CadText, EntityProperties, ParseWarn, Point2D } from './model';
 import type { CadEntity, SxfRaster } from './model';
 
 const ROW = 32;
 const SIG = 'DynaCAD';
-/** 部品の表の終わりの行 (縮尺の文字「1:100」など) */
 /** 【追加 0.1343】版ごとの、本体を戻した後の大きさが書いてある位置 (初期行から何バイト前か) */
 const DCZ_SIZE_BACK: Record<string, number> = { '7': 152, '9': 152, '12': 152, '16': 154, '21': 162 };
+/** 部品の表の終わりの行 (縮尺の文字「1:100」など) */
 const SCALE_LABEL = /^\d+(\.\d+)?:\d+(\.\d+)?$/;
 /** ペンの色の既定 (見本の先頭の表と同じ。表が見つからないときに使う) */
 const DEFAULT_PENS: number[][] = [[0, 0, 0], [255, 0, 0], [0, 255, 0], [0, 0, 255], [255, 255, 0], [255, 0, 255], [0, 255, 255], [255, 255, 255],
@@ -56,7 +57,7 @@ export interface DczMeta {
   extraRows: number;   // 【追加 0.1343】図面の後ろの索引 (u32 0 の後に 00 02 00 00 の行が続く) から先の行の数。描かない
 }
 
-interface Def { base: Point2D; min: Point2D; max: Point2D; ents: { t: number; rows: number; n: number }[]; flagged: boolean }
+interface Def { base: Point2D; min: Point2D; max: Point2D; ents: { t: number; rows: number; n: number }[]; flagged: boolean; row: number }
 
 export const DczReader = {
   isDcz(u8: Uint8Array): boolean {
@@ -142,7 +143,6 @@ export const DczReader = {
     }
     return 0;
   },
-  /** 本体の後ろの「画面設定」(Shift_JIS) があるか */
   /** 【追加 0.1361】本体の後ろ (表示の設定の後) に入っている画像 (JPEG)。番号の順 (1 から) に返す。
    *  見本 03・04 は 1 枚で、EOI (FF D9) の後は 0 が並んでファイルが終わる。2 枚以上の区切りは見本が無く、
    *  EOI の後に 0 が 4 バイト以上続く所 (またはファイルの終わり) を 1 枚の終わりと見る (推測) */
@@ -215,6 +215,7 @@ export const DczReader = {
     return out;
   },
 
+  /** 本体の後ろの「画面設定」(Shift_JIS) があるか */
   settingsAt(u8: Uint8Array, at: number): boolean {
     const key = [0x89, 0xe6, 0x96, 0xca, 0x90, 0xdd, 0x92, 0xe8];
     if (at < 0 || at + key.length > u8.length) return false;
@@ -398,7 +399,7 @@ export const DczReader = {
       for (let k = 1; k <= 5; k++) if (U32(r - k, 0) !== 0) all = false;
       if (!all) continue;
       const mn = pt(r - 6), mx = pt(r - 5), base = pt(r - 4);
-      defs.push({ base: base || new Point2D(0, 0), min: mn || new Point2D(Infinity, Infinity), max: mx || new Point2D(-Infinity, -Infinity), ents: [], flagged: false });
+      defs.push({ base: base || new Point2D(0, 0), min: mn || new Point2D(Infinity, Infinity), max: mx || new Point2D(-Infinity, -Infinity), ents: [], flagged: false, row: r });
       defsEnd = r;
     }
 
@@ -431,9 +432,17 @@ export const DczReader = {
       return !!a && !!b && a.x >= d.min.x - e && a.y >= d.min.y - e && b.x <= d.max.x + e && b.y <= d.max.y + e;
     };
     if (defs.length) {
+      // 【変更 0.1371】部品の表の 1 行目 (範囲の最小の行) の 4 バイト目 = 中身の始まり、8 バイト目 = 中身の行数 (中身の並びの頭から数える。
+      //   部品の順に隙間なく並ぶ)。2 行目の 4 バイト目は配置の数。版 7 は中身が表の後ろにこの順で並ぶので、行の位置で部品に振り分ける。
+      //   0.1370 までは範囲に入る最初の部品にしていたので、範囲が同じ部品 (見本 001 の 3・8・14) や、範囲から 0.01 mm はみ出す中身が
+      //   振り分けられず、配置 429 個のうち 154 個を描いていなかった (003 は 8 個のうち 5 個)。表が揃わないときは今までどおり範囲で振り分ける
+      let pos = 0;
+      const span = defs.map(d => { const s = U32(d.row - 6, 4), n = U32(d.row - 6, 8), ok = s === pos && n > 0; pos += n; return ok ? [s, n] : null; });
+      const base = recs.find(rec => rec.part && rec.r > defsEnd)?.r ?? -1;
+      const bySpan = base >= 0 && span.every(s => s) && base + pos <= nRows;
       for (const rec of recs) {
         if (!rec.part) continue;
-        const d = defs.find(dd => inside(rec, dd));
+        const d = bySpan ? defs.find((_, k) => rec.r >= base + span[k]![0] && rec.r < base + span[k]![0] + span[k]![1]) : defs.find(dd => inside(rec, dd));
         if (d) { d.flagged = true; if (!rec.hidden) d.ents.push({ t: rec.t, rows: rec.r, n: rec.n }); }
       }
       if (!defs.some(d => d.flagged)) {
@@ -497,8 +506,28 @@ export const DczReader = {
           const c = pt(h0 + 2), rr = X(h0 + 3), a0 = X(h0 + 4), sw = Y(h0 + 4);
           if (!c || !(rr > 0) || n < 5 || !ok(a0) || !ok(sw)) throw new Error('円弧の中心・半径・角度が読めない');
           if (Math.abs(sw) >= 360 - 1e-9) { push(new CadCircle(P(c, xf), rr * sx, pr)); count('円弧'); return true; }
-          const s = (sw >= 0 ? a0 : a0 + sw) + rotDeg, e2 = s + Math.abs(sw);
+          let s = (sw >= 0 ? a0 : a0 + sw) + rotDeg, e2 = s + Math.abs(sw);
+          if (xf) {
+            // 【追加 0.1371】部品を裏返して置いたとき (行列の行列式が負) は、回る向きが逆になるので、両端を写した角度で終わりから始まりへ
+            const q = xf(c), ux = xf(new Point2D(c.x + 1, c.y)), uy = xf(new Point2D(c.x, c.y + 1));
+            if ((ux.x - q.x) * (uy.y - q.y) - (ux.y - q.y) * (uy.x - q.x) < 0) {
+              const at = (deg: number) => { const p = xf(new Point2D(c.x + rr * Math.cos(deg * Math.PI / 180), c.y + rr * Math.sin(deg * Math.PI / 180))); return Math.atan2(p.y - q.y, p.x - q.x) * 180 / Math.PI; };
+              const a = (sw >= 0 ? a0 : a0 + sw), b = a + Math.abs(sw);
+              s = at(b); e2 = at(a);
+              if (e2 <= s) e2 += 360;
+            }
+          }
           push(new CadArc(P(c, xf), rr * sx, s, e2, pr)); count('円弧'); return true;
+        }
+        case 0x8c: {
+          // 【追加 0.1371】楕円 (見本 001・003・p4-3 の 230 個): 3 行目 = 中心、4 行目 = 長軸の半分の長さ (と 0)、5 行目 = 傾きの角度 θ
+          //   (短軸 = 長軸 × sin θ。円を斜めから見た形) と長軸の向き (度)。見出しの 2 行の範囲 (最小・最大) と、どの見本でも一致する。
+          //   4 行目の 2 つ目の数が 0 でないもの (楕円の一部かもしれない) は見本に無いので描かない
+          const c = pt(h0 + 2), a = X(h0 + 3), th = X(h0 + 4), rot = Y(h0 + 4);
+          if (n < 5 || !c || !(a > 0) || !(th > 0 && th <= 90) || !ok(rot)) throw new Error('楕円の中心・軸が読めない');
+          if (Y(h0 + 3) !== 0) return false;
+          const rad = rot * Math.PI / 180, q = P(c, xf), m = P(new Point2D(c.x + a * Math.cos(rad), c.y + a * Math.sin(rad)), xf);
+          push(new CadEllipse(q, new Point2D(m.x - q.x, m.y - q.y), Math.sin(th * Math.PI / 180), 0, Math.PI * 2, pr)); count('楕円'); return true;
         }
         case 0x96: case 0x97: {
           // 【追加 0.1361】画像の枠。描く側 (app の sxf-raster) は 1 点目 = 左下、2 点目 = 左上、3 点目 = 右上
@@ -604,8 +633,9 @@ export const DczReader = {
       const vs: Point2D[] = [];
       for (let k = 0; k < np && 5 + k < n; k++) { const p = pt(h0 + 5 + k); if (p) vs.push(p); }
       if (vs.length >= 2) push(new CadPolyline(vs.map(p => new CadPolyline.Vertex(P(p, xf))), false, pr));
-      const at = pt(h0 + 3), tRow = h0 + 5 + np, rowsN = U32(tRow, 4);
-      if (at && rowsN >= 1 && rowsN < n) {
+      // 【変更 0.1371】本文の行は記録の中に限る (点の数が壊れていると、0.1370 までは記録の外の行を本文として読んだ)
+      const at = pt(h0 + 3), tRow = h0 + 5 + np, rowsN = 5 + np < n ? U32(tRow, 4) : 0;
+      if (at && rowsN >= 1 && 5 + np + rowsN <= n) {
         const text = str(tRow, 8, rowsN).replace(/\r\n?/g, '\n').trim();
         let h = Y(h0 + 13);
         if (!(h > 0.1 && h < 100)) h = 3;
@@ -697,8 +727,8 @@ export const DczReader = {
     if (!ents.length) throw new FormatError('DynaCAD の図面に描ける図形 (線・円・文字など) が見つかりません');
     const doc = new CadDocument(new CadHeader({}), layers, {}, ents, [], lt.patterns);   // 【変更 0.1343】線種の表
     doc._dcz = meta;
-    if (rasters.length) doc._sxfRasters = rasters;
-    doc._boundsSkipHidden = true;   // 【追加 0.1362】表示しないレイヤ (DEFPOINTS など) の図形は全体の範囲に入れない   // 【追加 0.1361】SXF・JWW のラスタと同じ経路で描く (app の formats/cad/sxf-raster)
+    if (rasters.length) doc._sxfRasters = rasters;   // 【追加 0.1361】SXF・JWW のラスタと同じ経路で描く (app の formats/cad/sxf-raster)
+    doc._boundsSkipHidden = true;   // 【追加 0.1362】表示しないレイヤ (DEFPOINTS など) の図形は全体の範囲に入れない
     return doc;
   }
 };

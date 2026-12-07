@@ -3,7 +3,7 @@
 //   見本はここで作る (作者の手元の見本ファイルはリポジトリに入れない)。作り: 先頭の署名・題名、0xFF の並び、
 //   32 バイトの行を 1 つ前の行と XOR して 0 を省いた本体 (src/cad-engine/dcz の先頭の注釈)
 import { describe, expect, test } from 'vitest';
-import { CadArc, CadCircle, CadLine, CadPolyline, CadText, DczReader, EntityProperties, ParseWarn, Point2D } from '../../src/cad-engine/index';
+import { CadArc, CadCircle, CadEllipse, CadLine, CadPolyline, CadText, DczReader, EntityProperties, ParseWarn, Point2D } from '../../src/cad-engine/index';
 import { FileTypeConfig } from '../../src/app/delivery/file-kinds';
 import { FormatId } from '../../src/app/delivery/format-id';
 
@@ -309,5 +309,61 @@ describe('DczReader 0.1362', () => {
     expect([dv(a).getUint32(32, true), dv(a).getUint32(36, true), dv(a).getUint32(40, true), a[a.length - 1]]).toEqual([8, 2000, 600, 2]);   // 2 枚目
     expect([dv(o).getUint32(36, true), dv(o).getUint32(40, true), o[o.length - 1]]).toEqual([3000, 900, 3]);   // OLE の物 7
     expect(rs[1].name).toBe('貼り付けた物7');
+  });
+});
+
+// 【追加 0.1371】20 回目のコード全体レビュー
+describe('DczReader 0.1371', () => {
+  /** 部品の表の 7 行 (1 行目の 4・8 バイト目 = 中身の始まりと行数、2 行目の 4 バイト目 = 配置の数) */
+  const table = (min: [number, number], max: [number, number], base: [number, number], start: number, nRows: number, refs: number): Row[] => [
+    f64(u32(u32(row(), 4, start), 8, nRows), min[0], min[1]), f64(u32(row(), 4, refs), max[0], max[1]), f64(row(), base[0], base[1]),
+    f64(row(), 0, 90), f64(row(), 1, 1), f64(row(), 1, 1), bytes(row(), 8, sj('1:1'))
+  ];
+  const insert = (k: number, at: [number, number], m = [1, 0, 0, 1]) => [...head(0x10, 7, 1, 1, [at[0] - 5, at[1] - 5], [at[0] + 5, at[1] + 5]), bytes(u32(P(0x10, at[0], at[1]), 4, k), 0, [0x10]), P(0x10, 1, 1), P(0x10, 0, 0), P(0x10, m[0], m[1]), P(0x10, m[2], m[3])];
+
+  test('版 7 の部品の中身を、部品の表の始まりと行数で振り分ける (範囲の同じ部品・範囲から少しはみ出す中身)', () => {
+    nextId = 1;
+    ParseWarn.reset();
+    // 部品 1 と 2 は範囲が同じ (0,0)〜(10,10)。部品 2 の線は範囲から 0.02 はみ出す
+    const rows: Row[] = [
+      ...layers(['テスト']), ...line([0, 50], [1, 50]),
+      ...insert(1, [100, 0]), ...insert(2, [200, 0]),
+      ...table([0, 0], [10, 10], [0, 0], 0, 2, 1), ...table([0, 0], [10, 10], [0, 0], 2, 4, 1),
+      ...line([1, 1], [9, 1], 1, 1, true),
+      ...line([1, 2], [10.02, 2], 1, 1, true), ...line([1, 3], [9, 3], 1, 1, true),
+    ];
+    const doc = DczReader.parse(build(rows));
+    expect(ParseWarn.count).toBe(0);
+    expect(doc._dcz?.insertsDrawn).toBe(2);
+    const ls = (doc._entities as CadLine[]).filter(e => e instanceof CadLine).map(l => [l.start().x, l.start().y]);
+    expect(ls).toEqual([[0, 50], [101, 1], [201, 2], [201, 3]]);
+  });
+
+  test('0x8c の楕円 (中心・長軸の半分・傾き・向き) を描く', () => {
+    nextId = 1;
+    ParseWarn.reset();
+    const ell = [...head(0x8c, 5, 1, 1, [-5, -2.5], [5, 2.5]), P(0x8c, 0, 0), P(0x8c, 5, 0), P(0x8c, 30, 90)];
+    const doc = DczReader.parse(build([...layers(['テスト']), ...line([0, 0], [100, 0]), ...ell]));
+    const e = doc._entities.find(x => x instanceof CadEllipse) as CadEllipse;
+    expect(e).toBeTruthy();
+    expect(e.majorAxisEndpoint().x).toBeCloseTo(0); expect(e.majorAxisEndpoint().y).toBeCloseTo(5);
+    expect(e.minorRatio()).toBeCloseTo(0.5);
+    expect(doc._dcz?.counts['楕円']).toBe(1);
+  });
+
+  test('裏返して置いた部品の円弧は、写した両端の間を描く', () => {
+    nextId = 1;
+    ParseWarn.reset();
+    const arcPart = [...head(0x8b, 7, 1, 2, [-10, -10], [10, 10], true), P(0x8b, 0, 0), P(0x8b, 10, 0), P(0x8b, 0, 90), P(0x8b, 0, 0), P(0x8b, 0, 0)];
+    const rows: Row[] = [
+      ...layers(['テスト']), ...line([0, 0], [1, 0]),
+      ...insert(1, [100, 0], [-1, 0, 0, 1]),   // 左右に裏返す
+      ...table([-10, -10], [10, 10], [0, 0], 0, 7, 1), ...arcPart,
+    ];
+    const doc = DczReader.parse(build(rows));
+    const a = doc._entities.find(x => x instanceof CadArc) as CadArc;
+    // 0°〜90° (右上の 4 分の 1) を左右に裏返すと 90°〜180° (左上)
+    expect(a.startAngle()).toBeCloseTo(90); expect(a.endAngle()).toBeCloseTo(180);
+    expect(a.center().x).toBeCloseTo(100);
   });
 });

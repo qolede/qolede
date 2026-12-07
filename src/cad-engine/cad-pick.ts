@@ -10,7 +10,7 @@
 // =================================================================================================
 import { CadArc, CadCircle, CadColor, CadDimension, CadEllipse, CadEntity, CadHatch, CadInsert, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadWipeout, CadXline, EntityProperties, Point2D } from './model';
 import type { CadLayer } from './model';
-import { fmtArea, fmtLen, plainMtext } from './cad-measure';
+import { fmtArea, fmtLen, plainMtext, textFrame } from './cad-measure';
 import { SplineEvaluator } from './transform';
 import { BoxGrid } from './box-grid';
 export { BoxGrid } from './box-grid';
@@ -170,22 +170,9 @@ export function ellipsePoints(e: CadEllipse): { x: number; y: number }[] {
   }
   return out;
 }
-/** 文字のおおよその枠 (押して調べるため。幅は 1 文字 = 高さ × 0.9 の見積もり) */
+/** 文字の枠 (押して調べるため)。【変更 0.1371】cad-measure の textFrame (揃え・縦書き・字の幅を見る) */
 export function textBox(e: CadText | CadMtext): { x: number; y: number }[] | null {
-  const h = Math.abs(e.h) || 0;
-  if (!(h > 0)) return null;
-  const lines = (e instanceof CadMtext ? e.plainText() : String(e.txt || '')).split('\n');
-  const len = Math.max(1, ...lines.map(l => Math.min(l.length, 200))) * h * 0.9;
-  let u0 = 0, v0 = -0.2 * h, v1 = 1.2 * h;
-  if (e instanceof CadMtext) {
-    const ap = e.ap || 1, hAp = ap % 3 === 0 ? 3 : ap % 3, vAp = Math.floor((ap - 1) / 3);
-    const tot = h * (e.lineSpacing() || 1.2) * lines.length;
-    u0 = hAp === 2 ? -len / 2 : hAp === 3 ? -len : 0;
-    v1 = vAp === 0 ? 0 : vAp === 1 ? tot / 2 : tot;
-    v0 = v1 - tot;
-  }
-  const a = (+e.rot || 0) * Math.PI / 180, c = Math.cos(a), s = Math.sin(a), p = e.pos;
-  return [[u0, v0], [u0 + len, v0], [u0 + len, v1], [u0, v1]].map(([u, v]) => ({ x: p.x + u * c - v * s, y: p.y + u * s + v * c }));
+  return textFrame(e);
 }
 
 // ---- 交点 ----
