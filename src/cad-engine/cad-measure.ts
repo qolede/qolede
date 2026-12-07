@@ -12,7 +12,7 @@ import type { CadEntity } from './model';
 
 export type SnapKind = 'end' | 'mid' | 'center' | 'vertex' | 'node' | 'cross' | 'quad' | 'ins' | 'base' | 'dim';   // quad・ins・base・dim: 【追加 0.1354】   // cross: 【追加 0.1351】交点 (cad-pick の nearestIntersection。集めておかず、押した所の近くで求める)
 export interface SnapPt { x: number; y: number; k: SnapKind; f: number; }
-export interface CadTextHit { text: string; x: number; y: number; h: number; rot: number; }
+export interface CadTextHit { text: string; x: number; y: number; h: number; rot: number; box: { x: number; y: number }[]; }   // box: 【追加 0.1371】文字の枠の四隅 (textFrame)
 const MM2_PER_M2 = 1000 * 1000;   // 1 m² の mm²
 const M2_PER_TSUBO = 400 / 121;   // 【追加 0.1233】1 坪の m² (1 間 = 20/11 m の 2 乗。計量法の換算)
 export const SNAP_LABEL: Record<SnapKind, string> = { end: '端点', mid: '中点', center: '中心', vertex: '頂点', node: '点', cross: '交点', quad: '四分点', ins: '挿入点', base: '文字の基点', dim: '寸法の点' };
@@ -80,7 +80,8 @@ export function collectSnaps(groups: { ents: Iterable<CadEntity>; f: (e: CadEnti
       } else if (e instanceof CadHatch) {
         for (const loop of e.boundaries()) for (const p of loop) add(p.x, p.y, 'vertex', f);   // 【追加 0.1354】ハッチングの境界の頂点
       } else if (e instanceof CadText || e instanceof CadMtext) {
-        add(e.pos.x, e.pos.y, 'base', f);   // 【追加 0.1354】文字の基点
+        const b = e instanceof CadText ? e.effectivePosition() : e.pos;   // 【変更 0.1371】揃えの点のある文字 (SXF・DXF の中央揃えなど) は描く基点
+        add(b.x, b.y, 'base', f);   // 【追加 0.1354】文字の基点
       } else if (e instanceof CadDimension) {
         for (const p of [e.fp1, e.fp2, e.defPt]) if (p) add(p.x, p.y, 'dim', f);   // 【追加 0.1354】寸法の測った点と寸法線の点
       }
@@ -126,10 +127,59 @@ export function collectTexts(groups: { ents: Iterable<CadEntity>; hidden?: (e: C
       const raw = String((e as any).txt || '');
       const text = e instanceof CadMtext ? plainMtext(raw) : raw;
       if (!text.trim()) continue;
-      out.push({ text, x: e.pos.x, y: e.pos.y, h: Math.abs(e.h) || 1, rot: +e.rot || 0 });
+      const box = textFrame(e);
+      if (!box) continue;
+      out.push({ text, x: e.pos.x, y: e.pos.y, h: Math.abs(e.h) || 1, rot: +e.rot || 0, box });
     }
   }
   return out;
+}
+/** 【追加 0.1371】半角として送る字 (描く側の MS ゴシックの半角。ASCII・半角カナなど) */
+const halfWidth = (ch: string) => { const c = ch.codePointAt(0) ?? 0; return c < 0x1100 || (c >= 0xff61 && c <= 0xff9f); };
+/** 【追加 0.1371】文字の枠の四隅 (図面の座標、左下・右下・右上・左上の順)。描く側 (app の cad-renderer) と同じ基点・揃え・縦書き・
+ *  字数での幅 (全角 = 高さ、半角 = 高さの半分、幅の倍率) で見積もる。0.1370 までは基点から右上へ「字数 × 高さ × 0.9」の枠で、
+ *  揃えの点を持つ文字 (SXF の中央・右揃え、DXF の中央揃え、DynaCAD の材料名など) と縦書きでは、枠が字からずれていた。
+ *  図面で「調べる」の当たり、文字を探したときの枠と寄せる先に使う */
+export function textFrame(e: CadText | CadMtext): { x: number; y: number }[] | null {
+  const h = Math.abs(e.h) || 0;
+  if (!(h > 0) || !e.pos) return null;
+  const isM = e instanceof CadMtext;
+  const lines = (isM ? (e as CadMtext).plainText() : String(e.txt || '')).split('\n');
+  const units = (s: string) => { let u = 0; for (const ch of Array.from(s.slice(0, 400))) u += halfWidth(ch) ? 0.5 : 1; return u; };
+  const maxU = Math.max(0.5, ...lines.map(units));
+  let p: { x: number; y: number } = e.pos, rot = +e.rot || 0, u0 = 0, u1 = 0, v0 = 0, v1 = 0;
+  if (isM) {
+    const m = e as CadMtext, ap = m.ap || 1, hAp = ap % 3 === 0 ? 3 : ap % 3, vAp = Math.floor((ap - 1) / 3);
+    const w = maxU * h, tot = h * (m.lineSpacing() || 1.2) * lines.length;
+    u0 = hAp === 2 ? -w / 2 : hAp === 3 ? -w : 0; u1 = u0 + w;
+    v1 = vAp === 0 ? 0 : vAp === 1 ? tot / 2 : tot; v0 = v1 - tot;
+  } else {
+    const t = e as CadText, ha = t.ha || 0, va = ha === 4 ? 2 : (t.va || 0), wf = t.wf > 0 && isFinite(t.wf) ? t.wf : 1;
+    const fit = isFinite(t.fitW) && t.fitW > 0 ? Math.abs(t.fitW) : 0;
+    if ((ha === 3 || ha === 5) && t.alignPt && !t.isVert) {
+      // 両端揃え・フィット: 点 10 から点 11 まで
+      const dx = t.alignPt.x - t.pos.x, dy = t.alignPt.y - t.pos.y, L = Math.hypot(dx, dy);
+      if (L > 0) { rot = Math.atan2(dy, dx) * 180 / Math.PI; u1 = L; v0 = -0.2 * h; v1 = h; }
+    }
+    if (!u1) {
+      p = t.effectivePosition();
+      if (t.isVert && lines.length <= 1) {
+        const T = fit || units(lines[0] || '') * h;
+        u0 = ha === 0 ? 0 : ha === 2 ? -h : -h / 2; u1 = u0 + h;
+        v0 = va === 3 ? -T : va === 2 ? -T / 2 : 0; v1 = v0 + T;
+      } else {
+        const w = (fit && lines.length <= 1 ? fit : maxU * h) * wf;
+        u0 = ha === 1 || ha === 4 ? -w / 2 : ha === 2 ? -w : 0; u1 = u0 + w;
+        if (lines.length <= 1) { v0 = va === 1 ? 0 : va === 2 ? -h / 2 : va === 3 ? -h : -0.2 * h; v1 = v0 + (va === 0 ? 1.2 * h : h); }
+        else {
+          const lh = h * 1.2, tot = lh * (lines.length - 1), first = va === 1 ? tot : va === 2 ? tot / 2 : 0;   // 1 行目の字の下の線 (上へ正)
+          v1 = first + h; v0 = first - tot - 0.2 * h;
+        }
+      }
+    }
+  }
+  const a = rot * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
+  return [[u0, v0], [u1, v0], [u1, v1], [u0, v1]].map(([u, v]) => ({ x: p.x + u * c - v * s, y: p.y + u * s + v * c }));
 }
 /** MTEXT の書式 (\P・\f…;・{} など) を外した文字 */
 export function plainMtext(s: string): string {

@@ -48,6 +48,7 @@ export const CadTools = {
   hits: [] as CadTextHit[],
   hitAt: -1,
   builtFor: null as unknown,
+  builtVis: '',   // 【追加 0.1371】集めたときのレイヤの表示・非表示 (visKey)
   _down: null as { x: number; y: number } | null,
   attrGroups: new WeakMap<CadDocument, SxfAttrGroup[]>(),   // 【追加 0.1100】図面ごとの属性のグループ (属性を初めて押したときに集める)
   attrHit: null as SxfAttrGroup | null,
@@ -150,7 +151,7 @@ export const CadTools = {
     CadTools.syncFrames();   // 【追加 0.1170】図面でないときは「図枠」を隠す
     CadTools.markAt = -1;
     CadTools.syncMarks();   // 【追加 0.1233】
-    CadTools.pts = []; CadTools.hover = null; CadTools.snaps = []; CadTools.sgrid = null; CadTools.pieces = null; CadTools.pgrid = null; CadTools.texts = []; CadTools.hits = []; CadTools.hitAt = -1; CadTools.builtFor = null;
+    CadTools.pts = []; CadTools.hover = null; CadTools.snaps = []; CadTools.sgrid = null; CadTools.pieces = null; CadTools.pgrid = null; CadTools.texts = []; CadTools.hits = []; CadTools.hitAt = -1; CadTools.builtFor = null; CadTools.builtVis = '';
     CadTools.attrHit = null; CadTools.attrPicked = false; CadTools.infoHit = null;
     if (CadTools.el) CadTools.el.hidden = true;
     CadTools.syncButton();
@@ -194,13 +195,31 @@ export const CadTools = {
     try { mm = r._lwPolicy().mmPerUnit || 1; } catch { mm = 1; }
     return mm === 1 ? (r._paperMmPerUnit || 1) : mm;
   },
+  /** 【追加 0.1371】レイヤの表示・非表示の並び (変わったら集め直す) */
+  visKey(): string {
+    const doc = (CadTools.r as any)?.doc;
+    const ls = doc && doc._layers;
+    if (!ls) return '';
+    let k = '';
+    for (const n in ls) { const l = ls[n]; k += l && l.visible !== false && l.plottable !== false ? '1' : '0'; }
+    return k;
+  },
   build() {
     const r = CadTools.r as any;
-    if (!r || CadTools.builtFor === r._byLayerCache) return;
+    if (!r) return;
+    // 【変更 0.1371】レイヤを隠したり出したりしたときも集め直す。0.1370 までは欄を開いたときの表示のままで、隠したレイヤの点に吸い付き、
+    //   隠した図形を「調べる」で拾い、隠した文字を探し当て、後から出したレイヤには吸い付かなかった
+    const vis = CadTools.visKey();
+    if (CadTools.builtFor === r._byLayerCache && CadTools.builtVis === vis) return;
     CadTools.builtFor = r._byLayerCache;
+    CadTools.builtVis = vis;
+    CadTools.infoHit = null;   // 光らせる形の番号は作り直すと変わる
     const mm = CadTools.mmPerUnit();
     const doc = r.doc;
-    const hidden = (e: CadEntity) => { const l = doc.layer(e.properties().layerName); return !l || l.visible === false || l.plottable === false; };
+    const shown = (n: string) => { const l = doc.layer(n); return !!l && l.visible !== false && l.plottable !== false; };
+    // 【変更 0.1371】SXF の部分図・作図部品の配置のレイヤを隠したときは、中身も隠れる (描く側の _sxfOwners と同じ)
+    const owners: WeakMap<CadEntity, string[]> | null = r._sxfOwners || null;
+    const hidden = (e: CadEntity) => !shown(e.properties().layerName) || !!owners?.get(e)?.some(o => !shown(o));
     const flat = (cache: Record<string, CadEntity[]>) => ({ *[Symbol.iterator]() { for (const k in cache) yield* cache[k]; } });
     const exp: WeakMap<CadEntity, number> | null = r._expScale || null;
     const groups = [{ ents: flat(r._byLayerCache || {}), f: (e: CadEntity) => mm / ((exp && exp.get(e)) || 1), hidden }];
@@ -309,6 +328,7 @@ export const CadTools = {
   pick(e: PointerEvent): MPt | null {
     const r = CadTools.r as any;
     if (!r) return null;
+    CadTools.build();   // 【追加 0.1371】レイヤの表示が変わっていれば集め直す
     const rect = r.canvas.getBoundingClientRect();
     const [vx, vy] = r._toVirtual(e.clientX - rect.left, e.clientY - rect.top);
     const [x, y] = r._screenToWorld(vx, vy);
@@ -345,6 +365,7 @@ export const CadTools = {
     }
     if (CadTools.mode === 'info') {   // 【追加 0.1352】押した所から 8 画素までの図形
       const r = CadTools.r as any;
+      CadTools.build();   // 【追加 0.1371】
       if (!r || !CadTools.pieces || !CadTools.pgrid) return;
       const rect = r.canvas.getBoundingClientRect();
       const [vx, vy] = r._toVirtual(e.clientX - rect.left, e.clientY - rect.top);
@@ -376,6 +397,7 @@ export const CadTools = {
   _onLeave() { if (CadTools.hover) { CadTools.hover = null; CadTools.redraw(); } },
   // ---- 文字を探す ----
   runFind() {
+    if (CadTools.isOpen()) CadTools.build();   // 【追加 0.1371】
     const q = (document.getElementById('ct-find') as HTMLInputElement | null)?.value || '';
     CadTools.hits = findTexts(CadTools.texts, q);
     CadTools.hitAt = -1;
@@ -387,6 +409,7 @@ export const CadTools = {
     if (el) el.textContent = !q.trim() ? '' : CadTools.hits.length ? (CadTools.hitAt >= 0 ? (CadTools.hitAt + 1) + ' / ' : '') + CadTools.hits.length + ' 件' : '見つかりません';
   },
   step(dir: number) {
+    if (CadTools.builtVis !== CadTools.visKey()) CadTools.runFind();   // 【追加 0.1371】レイヤの表示が変わっていれば探し直す
     const n = CadTools.hits.length;
     if (!n) return;
     CadTools.hitAt = CadTools.hitAt < 0 ? (dir > 0 ? 0 : n - 1) : (CadTools.hitAt + dir + n) % n;
@@ -400,8 +423,8 @@ export const CadTools = {
     const { w, h } = r._vsize();
     const want = 28 / t.h;
     if (r.view.scale < want) r.view.scale = Math.min(want, r.view.scale * 400);
-    const cx = t.x + Math.cos(t.rot * Math.PI / 180) * t.h * Math.min(t.text.length, 20) * 0.45;
-    const cy = t.y + Math.sin(t.rot * Math.PI / 180) * t.h * Math.min(t.text.length, 20) * 0.45 + t.h / 2;
+    // 【変更 0.1371】枠の真ん中へ (0.1370 までは基点から右へ字数で見積もった所。中央・右揃えや縦書きの字では外れた)
+    const cx = t.box.reduce((a, q) => a + q.x, 0) / 4, cy = t.box.reduce((a, q) => a + q.y, 0) / 4;
     r.view.tx = w / 2 - cx * r.view.scale;
     r.view.ty = h / 2 + cy * r.view.scale;
     CadTools.redraw();
@@ -414,9 +437,7 @@ export const CadTools = {
     ctx.setLineDash([]);
     // 文字を探した結果: 当たった文字すべてに薄い枠、今の文字に太い枠
     CadTools.hits.forEach((t, i) => {
-      const len = Math.max(1, Math.min(t.text.length, 40)) * t.h * 0.9;
-      const a = t.rot * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
-      const corners = [[0, -0.2], [len, -0.2], [len, 1.2], [0, 1.2]].map(([u, v]) => S(t.x + u * c - v * t.h * s, t.y + u * s + v * t.h * c));
+      const corners = t.box.map(q => S(q.x, q.y));   // 【変更 0.1371】文字の枠 (textFrame)
       ctx.beginPath();
       corners.forEach(([x, y], k) => (k ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
       ctx.closePath();
