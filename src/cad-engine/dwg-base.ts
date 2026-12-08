@@ -27,6 +27,11 @@ import { acisWireframe, parseAcis, parseSab } from './acis';   // 【追加 0.10
 // 【追加 0.319】型。ハンドルの参照 (readHandle の結果)
 export interface DwgHandleRef { code: number; offset: bigint; }
 /** オブジェクトを読むリーダーと、型・大きさ (getObjectReaderAndType の結果) */
+/** 【追加 0.1561】createObjCtx (R2007・R2010) が返すもの。R2010 は handleReader・selfH を持ち、start・ds を持たない */
+export interface DwgObjCtx {
+  reader: DwgBitReader; stringReader: DwgBitReader | null; handleReader?: DwgBitReader; type: number;
+  start?: number; ds?: number; selfH?: bigint;
+}
 export interface DwgObjInfo {
   reader: DwgBitReader; type: number; dsAlreadyConsumed: boolean; selfHandleAndEedConsumed: boolean;
   stringReader: DwgBitReader | null; handleReader: DwgBitReader | null; start: number; ds: number; selfH?: bigint;
@@ -107,6 +112,31 @@ export class BaseDwgParser {
   declare maintRelease: number;      // 【追加 0.580】ファイルの先頭の保守版の番号 (AcDb:Classes の並びに影響する)
   declare textDecoder: TextDecoder | null;   // 【追加 0.580】文字コードの解読器 (オブジェクトごとに作らない)
   // -------------------------------------------------------------------------------------------------
+  // 【追加 0.1561】版ごとの読み手が持つもの。0.1560 までは宣言が無く、(this as any) で呼んでいた
+  /** ファイルの頭と区画を読み、objectMap などを埋める (Dwg2000Parser・Dwg2004Parser・Dwg2007Parser・Dwg2010Parser) */
+  readFileHeader(): void { throw new Error((this.parserName || 'BaseDwgParser') + ' は readFileHeader を持っていません'); }
+  /** 位置 offset のオブジェクトを読むリーダー (種類・大きさはまだ読んでいない)。R13〜R2000・R2004 */
+  createObjReader?(offset: number): DwgBitReader;
+  /** 位置 offset のオブジェクトの種類・大きさ (R2010 は自己ハンドル・EED まで) を読んだ所。R2007・R2010 */
+  createObjCtx?(offset: number): DwgObjCtx;
+  // -------------------------------------------------------------------------------------------------
+  // 【追加 0.1561】図面を読む流れ。0.1560 までは R13〜R2000・R2004・R2007・R2010 の 4 つの読み手が同じ parse() をそれぞれ持ち、
+  // 描く順 (0.1184)・ブロックの切り抜き (0.1185)・WIPEOUT の枠 (0.1341) を足すたびに 4 か所を直していた。
+  // 版で違うのは readFileHeader・parseBlocks・parseModelSpaceEntities の中身だけ。図面のプロパティ (withFileInfo) は
+  // R2004 からの区画なので、R2000 までは infoSections が無く何もしない (0.1560 までの R2000 は呼んでいなかった。結果は同じ)
+  parse() {
+    this.readFileHeader();
+    const blocks = this.parseBlocks();
+    const entities = this.parseModelSpaceEntities();
+    const drawOrder = this.applySortents(entities, blocks);   // 【追加 0.1184】描く順
+    this.applyXclips(entities, blocks);   // 【追加 0.1185】ブロックの切り抜き
+    this.applyWipeoutFrame(entities, blocks);   // 【追加 0.1341】WIPEOUT の枠 (WIPEOUTVARIABLES)
+    // 【変更 0.134】第 3 引数はこれまで常に空の Map だった。LAYOUT から読んだシート名・タブ順をここで渡す。
+    return this.withFileInfo(this.attachGeoData(DwgHelpers.finishDocument(entities, blocks,
+      this.parseLayoutInfos(this.psBlockKeyByHandle),
+      this.psBlockHandles, this.objectMap, this.parseLayers(), DwgHelpers.applyLtScale(this.parseLineTypes(), this.headerVars?.ltScale), this.headerVars), drawOrder));   // 【変更 0.1215】図面のプロパティを付ける   // 【変更 0.1212】ヘッダーの変数も渡す   // 【変更 0.970】全体の線種の尺度
+  }
+  // -------------------------------------------------------------------------------------------------
   // 【機能追加】バージョンごとに異なるオブジェクト読み取り手段を統一する
   // 共通ヘルパー。Dwg2004Parserのthis.createObjReader(offset)はDwgBitReaderを
   // 返すのみでtype/ds(dataSizeBits)とも未読。Dwg2007/2010Parserの
@@ -114,8 +144,8 @@ export class BaseDwgParser {
   // (エンティティ解析フローの都合上)。この違いをdsAlreadyConsumedで
   // 呼び出し側に伝え、二重読み取りによるビット位置ずれを防ぐ。
   getObjectReaderAndType(offset: number): DwgObjInfo {
-    if ((this as any).createObjReader) {
-      const r = (this as any).createObjReader(offset);   // 【変更 0.294】派生クラス (Dwg2004Parser) が持つ
+    if (this.createObjReader) {
+      const r = this.createObjReader(offset);   // 【変更 0.294】派生クラス (Dwg2000Parser・Dwg2004Parser) が持つ   // 【変更 0.1561】型を宣言した (0.1560 までは any で呼んでいた)
       // 【v0.91】ハンドルセクションへジャンプできるよう、type を読む前の
       // ビット位置(objectDataStart 相当)を控えておく。
       const start0 = r.position();
@@ -130,7 +160,7 @@ export class BaseDwgParser {
         ds: 0
       };
     }
-    const ctx = (this as any).createObjCtx(offset);   // 【変更 0.294】派生クラス (Dwg2007/2010Parser) が持つ
+    const ctx = this.createObjCtx!(offset);   // 【変更 0.294】派生クラス (Dwg2007/2010Parser) が持つ (createObjReader が無ければ必ずある)
     // 【重大バグ修正】Dwg2010ParserのcreateObjCtxは、type+dsだけでなく
     // selfHandle(自己ハンドル)とEED(拡張エンティティデータ)のスキップまで
     // 内部で既に消費している(2007版はtype+dsのみ)。この違いを区別しないと、
@@ -150,8 +180,8 @@ export class BaseDwgParser {
       // (handleReader)になっている。R2007 は本体リーダーを start+ds へ
       // 移動して読む。両者の違いをここで吸収する。
       handleReader: ctx.handleReader || null,
-      start: ctx.start,
-      ds: ctx.ds,
+      start: ctx.start as number,   // R2010 の createObjCtx は返さない (undefined のまま。0.1560 までと同じ)
+      ds: ctx.ds as number,
       selfH: ctx.selfH
     };
   }
@@ -866,7 +896,7 @@ export class BaseDwgParser {
       const pend = this._pend as DwgPending | null;
       const next = this._next;
       hr.positionSet(hPos);
-      const out = this._entityTail(o, ent as CadEntity | CadViewport, pend, hr, layerName, lineTypeName);
+      const out = this._entityTail(o, ent as CadEntity | CadViewport | EntityProperties, pend, hr, layerName, lineTypeName);
       this._next = next;
       return out;
     } catch (e) {
@@ -875,11 +905,17 @@ export class BaseDwgParser {
       return null;
     }
   }
+  // 【追加 0.1561】図形の共通の欄 (画層・色・線種・太さ・線種の尺度・透明度) から作った属性。0.1560 までは 9 か所で
+  // 「空のポリラインを作って属性を付け、属性だけを取り出す」を書いていた (中身は同じ)。base は空のポリラインに最初に持たせる属性
+  _propsOf(o: DwgEntityHead, layerName: string, lineTypeName: string, base: EntityProperties | null = null): EntityProperties {
+    const blank = new CadPolyline([], false, base as EntityProperties);   // 属性はすぐ setEntityProps が付け直す
+    return DwgHelpers.setEntityProps(blank, o.selfH, layerName, o.col, lineTypeName, o.lw, o.rgb, o.ltScale, o.tr).properties();
+  }
   // 【追加 0.1086】代理図形で描く。画層・色・線種・太さは図形の共通の欄から (代理図形の中で色・太さを変えることがある)
   _proxyEntity(o: DwgEntityHead): CadEntity[] | null {
     const { layerName, lineTypeName } = this._commonHandles(o);
     if ((o.invis || 0) & 1) return null;
-    const base = DwgHelpers.setEntityProps(new CadPolyline([], false, null as any), o.selfH, layerName, o.col, lineTypeName, o.lw, o.rgb, o.ltScale, o.tr).properties();
+    const base = this._propsOf(o, layerName, lineTypeName);   // 【変更 0.1561】
     const out = proxyGraphicsEntities(o.gfx!, base, { decoder: this.textDecoder, ver: this.ver });
     if (out) ParseWarn.proxies++;
     return out;
@@ -896,7 +932,7 @@ export class BaseDwgParser {
       r.positionSet(dataPos);
       const doc = stored ? parseSab(stored) : this._inlineAcis(o);
       if (!doc) return null;
-      const base = DwgHelpers.setEntityProps(new CadPolyline([], false, null as any), o.selfH, layerName, o.col, lineTypeName, o.lw, o.rgb, o.ltScale, o.tr).properties();
+      const base = this._propsOf(o, layerName, lineTypeName);   // 【変更 0.1561】
       out = acisWireframe(doc, base);
     } catch (e) {
       ParseWarn.skip('BaseDwgParser.acis', e);
@@ -975,8 +1011,9 @@ export class BaseDwgParser {
   }
   // -------------------------------------------------------------------------------------------------
   // 【追加 0.580】ハンドル部の続きを読んで図形を仕上げる
-  _entityTail(o: DwgEntityHead, ent0: CadEntity | CadViewport, pend: DwgPending | null, hr: DwgBitReader, layerName: string, lineTypeName: string): CadEntity | CadEntity[] | null {
+  _entityTail(o: DwgEntityHead, ent0: CadEntity | CadViewport | EntityProperties, pend: DwgPending | null, hr: DwgBitReader, layerName: string, lineTypeName: string): CadEntity | CadEntity[] | null {
     const selfH = o.selfH;
+    const ent = ent0 as CadEntity | CadViewport;   // 【追加 0.1561】図形として使う所 (属性だけが来るのは _pend を置いたときで、下で別に扱う)
     const finish = (e: CadEntity | CadViewport) => DwgHelpers.setEntityProps(e, selfH, layerName, o.col, lineTypeName, o.lw, o.rgb, o.ltScale, o.tr);
     if ((o.type >= 20 && o.type <= 26) || o.type === 1003) {   // 【変更 0.973】弧の長さの寸法 (1003) も同じ並び (DIMSTYLE・ブロック)
       const d = ent0 as CadDimension;
@@ -1010,7 +1047,7 @@ export class BaseDwgParser {
         if (st.name) ent0.style = st.name;
         if (st.vertical) ent0.isVert = true;
       } catch (e) { ParseWarn.skip("BaseDwgParser.textStyle", e); }
-      return finish(ent0);
+      return finish(ent);
     }
     if (pend && (pend.kind === 'insert' || pend.kind === 'minsert')) {
       const ins = ent0 as CadInsert;
@@ -1033,7 +1070,7 @@ export class BaseDwgParser {
     }
     if (pend && (pend.kind === 'poly2d' || pend.kind === 'poly3d' || pend.kind === 'pface' || pend.kind === 'mesh')) {
       const recs = this._readVertices(hr, selfH, pend.owned || 0);
-      const props = (finish(new CadPolyline([], false, ent0 as any)) as CadEntity).properties();
+      const props = this._propsOf(o, layerName, lineTypeName, ent0 as EntityProperties);   // 【変更 0.1561】_pend を置いたとき ent0 は属性
       if (pend.kind === 'pface' || pend.kind === 'mesh') {
         // 【変更 0.977】メッシュは旗の閉じる指定 (1・32) も渡す (0.976 までは 16 だけで、DXF と違い閉じる辺を引かなかった)
         const flags = pend.kind === 'pface' ? 64 : 16 | ((pend.flags || 0) & 33);
@@ -1058,7 +1095,7 @@ export class BaseDwgParser {
       return pl;
     }
     if (pend && pend.kind === 'wide') {
-      const props = (finish(new CadPolyline([], false, ent0 as any)) as CadEntity).properties();
+      const props = this._propsOf(o, layerName, lineTypeName, ent0 as EntityProperties);   // 【変更 0.1561】_pend を置いたとき ent0 は属性
       const out = expandWidePolyline(pend.wide || [], !!pend.closed, props);
       if (!out) return null;
       if (pend.ex) for (const e of out) DwgHelpers.flipOcs(e, pend.ex);
@@ -1075,7 +1112,7 @@ export class BaseDwgParser {
       if (!(height > 0) && hv && hv.dimTxt && hv.dimTxt > 0) { const sc = hv.dimScale && hv.dimScale > 0 ? hv.dimScale : 1; height = hv.dimTxt * sc; if (!(gap >= 0) && hv.dimGap !== undefined && hv.dimGap >= 0) gap = hv.dimGap * sc; }
       if (!(height > 0)) height = 2.5;
       if (!(gap >= 0)) gap = height / 4;
-      const props = (finish(new CadPolyline([], false, null as any)) as CadEntity).properties();
+      const props = this._propsOf(o, layerName, lineTypeName);   // 【変更 0.1561】
       const out = buildTolerance(t.text, new Point2D(t.ins[0], t.ins[1]), new Point2D(t.xdir[0], t.xdir[1]), height, gap, props);
       return out?.length ? out : null;
     }
@@ -1087,18 +1124,18 @@ export class BaseDwgParser {
         const h = DwgHelpers.resolveHandle(hr.readHandle(), selfH);
         if (m.block) blockName = this.readBlockHeaderName(h);
       } catch (e) { ParseWarn.skip("BaseDwgParser.mleader", e); }
-      const props = (finish(new CadPolyline([], false, null as any)) as CadEntity).properties();
+      const props = this._propsOf(o, layerName, lineTypeName);   // 【変更 0.1561】
       return buildMLeader(DwgHelpers.mleaderSpec(m, blockName), props);
     }
     if (pend && pend.kind === 'leader' && pend.leader) {   // 【追加 0.1211】LEADER。ハンドルは注記・寸法スタイル (DXF の 0.971 と同じ組み立て)
       const L = pend.leader;
-      const props = (finish(new CadPolyline([], false, null as any)) as CadEntity).properties();
+      const props = this._propsOf(o, layerName, lineTypeName);   // 【変更 0.1561】
       let line: CadEntity | null = null;
       if (L.spline && L.pts.length >= 3) {
         const fit = SplineEvaluator.fromFitPoints(L.pts, null, null, false);
         if (fit) line = new CadSpline(3, 0, fit.knots, fit.ctrl, L.pts, props);
       }
-      if (!line) line = finish(ent0);
+      if (!line) line = finish(ent);
       if (!L.arrow) return line;
       let ds: { scale: number; asz: number; ldrBlk: string | null } | null = null;
       try {
@@ -1117,14 +1154,14 @@ export class BaseDwgParser {
     if (pend && pend.kind === 'underlay' && pend.ul) {   // 【追加 0.1225】下敷きの枠と名前 (DXF と同じ組み立て)
       let name = '';
       try { name = this._underlayDefName(DwgHelpers.resolveHandle(hr.readHandle(), selfH)); } catch (e) { ParseWarn.skip("BaseDwgParser.underlay", e); }
-      const props = (finish(new CadPolyline([], false, null as any)) as CadEntity).properties();
+      const props = this._propsOf(o, layerName, lineTypeName);   // 【変更 0.1561】
       const u = pend.ul;
       return buildUnderlay(u.type, new Point2D(u.ins[0], u.ins[1]), u.sx, u.sy, u.rot * 180 / Math.PI, u.clip.map(q => new Point2D(q[0], q[1])), name, props);
     }
     if (pend && (pend.kind === 'image')) {
       let name = '';
       try { name = this._imageDefName(DwgHelpers.resolveHandle(hr.readHandle(), selfH)); } catch (e) { ParseWarn.skip("BaseDwgParser.image", e); }
-      const props = (finish(new CadPolyline([], false, null as any)) as CadEntity).properties();
+      const props = this._propsOf(o, layerName, lineTypeName);   // 【変更 0.1561】
       const out = DwgHelpers.imageOutline(pend.ins!, pend.uPx!, pend.vPx!, pend.size!, name, props);
       if (pend.clip && out[0] instanceof CadPolyline) out[0] = new CadPolyline(pend.clip.map(q => new CadPolyline.Vertex(new Point2D(q[0], q[1]), 0)), true, props);   // 【追加 0.1180】
       return out;
@@ -1136,10 +1173,10 @@ export class BaseDwgParser {
       return ent0 as CadEntity[];
     }
     if (pend && pend.kind === 'mtextbg' && pend.bg && ent0 instanceof CadMtext) {   // 【追加 0.1222】MTEXT の背景 (DXF と同じ組み立て)
-      const mt = finish(ent0) as CadMtext;
+      const mt = finish(ent) as CadMtext;
       return mtextBackground(mt, pend.bg.flags, pend.bg.scale, pend.bg.fill, mt.properties()) || mt;
     }
-    return finish(ent0);
+    return finish(ent);
   }
   // -------------------------------------------------------------------------------------------------
   _readAttribs(hr: DwgBitReader, selfH: bigint, owned: number, out: CadEntity[]) {
@@ -1375,7 +1412,7 @@ export class BaseDwgParser {
         for (let i = 0; i < n; i++) t.sort.set(DwgHelpers.resolveHandle(hr.readHandle(), h).toString(16).toUpperCase(), sorts[i]);
         const name = this.readBlockHeaderName(owner) || '';
         const list = /^\*model_space$/i.test(name) ? modelEnts
-          : (/^\*paper_space/i.test(name) ? blocks[((this as any).psBlockKeyByHandle as Map<bigint, string> | undefined)?.get(owner) || ''] : blocks[name])?.entities();
+          : (/^\*paper_space/i.test(name) ? blocks[this.psBlockKeyByHandle?.get(owner) || '']   /* 【変更 0.1561】宣言済み (0.1512) なので any を外した */ : blocks[name])?.entities();
         if (list && SortEnts.apply(list, t)) changed = true;
       } catch (e) { ParseWarn.skip('BaseDwgParser.sortents', e); }
     }
@@ -1489,7 +1526,7 @@ export class BaseDwgParser {
   }
   // -------------------------------------------------------------------------------------------------
   // 図形の本体を読む。【変更 0.580】版の違いは this.ver で見る
-  parseEntityBody(o: DwgEntityHead): CadEntity | CadViewport | CadEntity[] | null {
+  parseEntityBody(o: DwgEntityHead): CadEntity | CadViewport | CadEntity[] | EntityProperties | null {   // 【変更 0.1561】_pend を置いたときは属性 (EntityProperties) を返す (0.1560 までは any にして返していた)
     const r = o.r, type = o.type, stringReader = o.sr, v = this.ver;
     const pre = v <= 14;
     r.preR2000 = pre;
@@ -1569,7 +1606,7 @@ export class BaseDwgParser {
       });
       if (hasWidth(wvs)) {
         this._pend = { kind: 'wide', wide: wvs, closed: !!(f & 0x200), ex: ex || undefined };
-        return P0() as any;
+        return P0();   // 後で _entityTail が _pend から組み立てる (属性だけを返す)
       }
       ent = new CadPolyline(verts, !!(f & 0x200), P0());
       if (ex) DwgHelpers.flipOcs(ent, ex);
@@ -1929,17 +1966,17 @@ export class BaseDwgParser {
       // Owned Object Count は R2004 から (R2000 で読むと大半の 2D ポリラインが落ちる。ezdwg の CHANGELOG の失敗の型)
       const owned = v >= 18 ? r.readBL() : 0;
       this._pend = { kind: type === 15 ? 'poly2d' : 'poly3d', owned, closed, ex, dsw, dew };
-      return P0() as any;
+      return P0();   // 後で _entityTail が _pend から組み立てる (属性だけを返す)
     } else if (type === 29) {                  // 【追加 0.580】POLYLINE_PFACE
       const nv = r.readBS(), nf = r.readBS();
       this._pend = { kind: 'pface', m: nv, n: nf, owned: v >= 18 ? r.readBL() : 0 };
-      return P0() as any;
+      return P0();   // 後で _entityTail が _pend から組み立てる (属性だけを返す)
     } else if (type === 30) {                  // 【追加 0.580】POLYLINE_MESH
       const mFlags = r.readBS(); r.readBS();   // 【変更 0.977】旗 (DXF の 70。1 = M の向きに閉じる・32 = N の向きに閉じる) を残す
       const m = r.readBS(), n = r.readBS();
       r.readBS(); r.readBS();
       this._pend = { kind: 'mesh', m, n, owned: v >= 18 ? r.readBL() : 0, flags: mFlags };
-      return P0() as any;
+      return P0();   // 後で _entityTail が _pend から組み立てる (属性だけを返す)
     } else if (type === 28) {                  // 【追加 0.580】3DFACE。見える辺を線で描く
       let p1, p2, p3, p4, inv = 0;
       if (pre) {
@@ -2023,11 +2060,11 @@ export class BaseDwgParser {
       const text = T();
       if (!text) return null;
       this._pend = { kind: 'tolerance', tol: { text, ins, xdir: (xdir[0] !== 0 || xdir[1] !== 0) ? xdir : [1, 0, 0], height, gap } };
-      return P0() as any;
+      return P0();   // 後で _entityTail が _pend から組み立てる (属性だけを返す)
     } else if (type === 1004) {                // 【追加 0.973】MULTILEADER (仕様書 20.4.48・20.4.86)
       const ml = readDwgMLeader(r, T, v);
       this._pend = { kind: 'mleader', ml };
-      return P0() as any;
+      return P0();   // 後で _entityTail が _pend から組み立てる (属性だけを返す)
     } else if (type >= 1007 && type <= 1009) {   // 【追加 0.1225】PDF・DWF・DGN の下敷き。0.1224 までは代理図形 (たいてい空) だけで何も出なかった
       // 並び (libdxfrw の DRW_Underlay::parseDwg): 押し出し 3BD、挿入点 3BD、回転 BD (ラジアン)、尺度 3BD、印 RC、明るさ RC、薄め RC、
       // 切り抜きの点の数 BL と 2RD の列。R2010 から印の 0x10 (内側を抜く) があれば BS と 2RD の列が続く。ハンドル部に定義 (ファイル名)
@@ -2041,7 +2078,7 @@ export class BaseDwgParser {
       for (let i = 0; i < n; i++) clip.push(r.read2RD());
       if (![...ins, rot, sx, sy].every(Number.isFinite) || !clip.every(q => Number.isFinite(q[0]) && Number.isFinite(q[1]))) return null;
       this._pend = { kind: 'underlay', ul: { type: ['PDFUNDERLAY', 'DWFUNDERLAY', 'DGNUNDERLAY'][type - 1007], ins, sx, sy, rot, clip } };
-      return P0() as any;
+      return P0();   // 後で _entityTail が _pend から組み立てる (属性だけを返す)
     } else if (type === 1001 || type === 1002) {   // 【追加 0.580】IMAGE・WIPEOUT。画像の本体は DWG の中に無いので枠だけを描く
       r.readBL();
       const ins = r.read3BD(), u = r.read3BD(), vv = r.read3BD();
@@ -2082,7 +2119,7 @@ export class BaseDwgParser {
         }
       } catch (e) { ParseWarn.skip('BaseDwgParser.image', e); }
       this._pend = { kind: 'image', ins, uPx: u, vPx: vv, size, clip };
-      return P0() as any;
+      return P0();   // 後で _entityTail が _pend から組み立てる (属性だけを返す)
     } else if (type === 1011) {
       // 【追加 0.1214】MESH (細分割メッシュ)。LibreDWG (GPLv3+、Copyright (C) Free Software Foundation, Inc.) の dwg2.spec の並び:
       // 版 BS・水密 B・細分割の頂点数 BL、頂点数 BL と頂点 3BD、面の並びの長さ BL と並び BL、辺の数 BL と両端 BL×2。DXF (0.971) と同じく線で描く

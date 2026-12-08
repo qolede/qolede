@@ -45,19 +45,7 @@ export class Dwg2010Parser extends DwgR2004Container { // mathacad/reader/dwg/Dw
     this.isR2013 = false;
   }
   // -------------------------------------------------------------------------------------------------
-  parse() {
-    this.readFileHeader();
-    const blocks = this.parseBlocks();
-    const entities = this.parseModelSpaceEntities();
-    const drawOrder = this.applySortents(entities, blocks);   // 【追加 0.1184】描く順
-    this.applyXclips(entities, blocks);   // 【追加 0.1185】ブロックの切り抜き
-    this.applyWipeoutFrame(entities, blocks);   // 【追加 0.1341】WIPEOUT の枠 (WIPEOUTVARIABLES)
-    // 【変更 0.134】第 3 引数はこれまで常に空の Map だった。
-    // LAYOUT から読んだシート名・タブ順をここで渡す。
-    return this.withFileInfo(this.attachGeoData(DwgHelpers.finishDocument(entities, blocks,
-      this.parseLayoutInfos(this.psBlockKeyByHandle),
-      this.psBlockHandles, this.objectMap, this.parseLayers(), DwgHelpers.applyLtScale(this.parseLineTypes(), this.headerVars?.ltScale), this.headerVars), drawOrder));   // 【変更 0.1215】図面のプロパティを付ける   // 【変更 0.1212】ヘッダーの変数も渡す   // 【変更 0.970】全体の線種の尺度
-  }
+  // 【変更 0.1561】parse() は BaseDwgParser に 1 つにした (R13〜R2000・R2004・R2007・R2010 で同じだった)
   // -------------------------------------------------------------------------------------------------
   // ---- Container Format (Chapter 4, same as R2004) ----
   // 【変更 0.1512】ファイルの頭・ページの表・区画の表の読みは R2004 と共通 (DwgR2004Container)
