@@ -25,6 +25,9 @@ export interface KernelsExports {
   zipcrypto_decrypt(data: number, len: number, pw: number, pwLen: number, check0: number, check1: number): number;   // 【追加 0.1593】
   winzip_aes_ctr(key: number, keyLen: number, data: number, len: number): number;
   crc32_update(crc: number, data: number, len: number): number;   // 【追加 0.1594】
+  e57_unpack(data: number, len: number, bits: number, a0: number, a1: number, nb: number): number;   // 【追加 0.1595】
+  e57_acc(i: number): number;
+  e57_nb(): number;
 }
 
 let mod: WebAssembly.Module | null = null;
