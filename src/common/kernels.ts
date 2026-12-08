@@ -4,7 +4,8 @@
 // 呼ぶ側 (展開・照合値など) が同期なので、gzip にせず base64 のまま埋め込み、new WebAssembly.Module で同期に組み立てる
 // (Chrome は 8 MB まで主の流れでも同期に組み立てられる。この部品は数十 KB)。
 // 受け渡し: alloc でもらった受け皿に入力を置き、計算の関数を呼び、結果は result_ptr・result_len から写して result_clear で放す。
-// 部品の中で止まったら (panic・メモリー不足の trap) 次は起こし直す。画面に触らない。
+// 部品の中で止まったら (panic・メモリー不足の trap) 次は起こし直す。メモリーが 32 MB を超えて膨らんだ部品も使い終わったら捨てる
+// (WebAssembly のメモリーは縮まないため)。画面に触らない。
 // =================================================================================================
 import kernelsWasm from '../vendor/kernels/kernels.wasm.b64.txt?raw';
 import { base64ToBytes } from './base64';
@@ -28,18 +29,30 @@ export interface KernelsExports {
   e57_unpack(data: number, len: number, bits: number, a0: number, a1: number, nb: number): number;   // 【追加 0.1595】
   e57_acc(i: number): number;
   e57_nb(): number;
+  alloc8(n: number): number;   // 【追加 0.1596】8 バイト境界の受け皿
+  free8(p: number, n: number): void;
+  near_init(start: number, xyz: number, empty: number, nx: number, ny: number, i0: number, j0: number, cell: number, ox: number, oy: number, oz: number): void;
+  c2c(q: number, n: number, ox: number, oy: number, oz: number, maxDist: number, out: number): void;
+  tin_init(pts: number, tri: number, start: number, items: number, nx: number, ny: number, x0: number, y0: number, cell: number): void;
+  surface_diff(q: number, n: number, ox: number, oy: number, oz: number, flip: number, out: number): void;
+  near_one(x: number, y: number, z: number, maxDist: number): number;
+  tin_z(x: number, y: number): number;
 }
 
 let mod: WebAssembly.Module | null = null;
 let inst: KernelsExports | null = null;
 
+/** 【追加 0.1596】部品を新しく起こす (メモリーは別。呼んだ側が持ち、要らなくなれば捨てる = JS のごみ集めで放される) */
+export function openKernels(): KernelsExports {
+  mod ??= new WebAssembly.Module(base64ToBytes(kernelsWasm.trim()) as Uint8Array<ArrayBuffer>);
+  return new WebAssembly.Instance(mod, {}).exports as unknown as KernelsExports;
+}
 function kernels(): KernelsExports {
-  if (!inst) {
-    mod ??= new WebAssembly.Module(base64ToBytes(kernelsWasm.trim()) as Uint8Array<ArrayBuffer>);
-    inst = new WebAssembly.Instance(mod, {}).exports as unknown as KernelsExports;
-  }
+  inst ??= openKernels();
   return inst;
 }
+// WebAssembly のメモリーは縮まないので、大きな中身を扱って膨らんだ部品は使い終わったら捨てる (次は起こし直す。組み立て済みなので速い)
+const KEEP_BYTES = 32 << 20;
 
 /** 受け皿に置いた入力 (ptr・len) */
 export interface Placed { ptr: number; len: number }
@@ -64,7 +77,10 @@ export function withKernels<T>(f: (k: KernelsExports, put: (b: Uint8Array) => Pl
     if (e instanceof WebAssembly.RuntimeError || e instanceof RangeError) { inst = null; placed.length = 0; }
     throw e;
   } finally {
-    if (inst === k) for (const p of placed) k.free(p.ptr, p.len);
+    if (inst === k) {
+      for (const p of placed) k.free(p.ptr, p.len);
+      if (k.memory.buffer.byteLength > KEEP_BYTES) inst = null;
+    }
   }
 }
 
