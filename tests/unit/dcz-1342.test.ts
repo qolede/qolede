@@ -69,7 +69,7 @@ const build = (rows: Row[], opts: { title?: string; decoy?: boolean; declare?: b
   // 【追加 0.1343】declare: 初期行の 154 バイト前 (版 16) に戻した後の大きさを書き、本体の後ろに 10 バイト空けて「画面設定1」、さらにでたらめな続き
   if (opts.declare) { const at = pad.length - 154 + 36, L = rows.length * ROW; pad.splice(at, 4, L & 0xff, (L >> 8) & 0xff, (L >> 16) & 0xff, L >>> 24); }
   const tail = opts.declare ? [...new Array(10).fill(0), 0x89, 0xe6, 0x96, 0xca, 0x90, 0xdd, 0x92, 0xe8, 0x31, 0, ...new Array(96).fill(0).map((_, i) => (i * 53 + 7) & 0xff)] : [];
-  // 【追加 0.1363】色の表 (77 BB BB 00、256 色、66 BB CC 00、FF 55 88 00、背景、?、77 BB BB 00)
+  // 【追加 0.1676】色の表 (77 BB BB 00、256 色、66 BB CC 00、FF 55 88 00、背景、?、77 BB BB 00)
   const pal = opts.palette ? [0x77, 0xbb, 0xbb, 0, ...Array.from({ length: 256 }, (_, k) => [...(opts.palette![k] || [0, 0, 0]), 0]).flat(),
     0x66, 0xbb, 0xcc, 0, 0xff, 0x55, 0x88, 0, ...(opts.bg || [0, 0, 0]), 0, 0, 0, 0, 0, 0x77, 0xbb, 0xbb, 0] : [];
   const out = new Uint8Array([...headBytes, ...pad, ...pal, ...decoy, ...new Array(32).fill(0xff), ...packed, ...tail, ...(opts.after || [])]);
@@ -163,7 +163,7 @@ describe('DczReader', () => {
   });
 });
 
-// 【追加 0.1363】色の表 (256 色) と背景。ペン n は表の n − 1 番目で、17 番より後も表のとおり
+// 【追加 0.1676】色の表 (256 色) と背景。ペン n は表の n − 1 番目で、17 番より後も表のとおり
 test('DczReader: 色の表 (77 BB BB 00 の後の 256 色) でペンの色を決め、背景の色を読む', () => {
   nextId = 1;
   ParseWarn.reset();
@@ -174,9 +174,9 @@ test('DczReader: 色の表 (77 BB BB 00 の後の 256 色) でペンの色を決
   const doc = DczReader.parse(build(rows, { palette: table, bg: [255, 255, 238] }));
   const rgb = (e: CadLine) => { const c = e.properties().color; return [c.r, c.g, c.b]; };
   const ls = doc._entities.filter(e => e instanceof CadLine) as CadLine[];
-  expect(rgb(ls[0])).toEqual([0, 0, 255]);       // ペン 5 = 青 (0.1362 までは古い表の 5 番目)
+  expect(rgb(ls[0])).toEqual([0, 0, 255]);       // ペン 5 = 青 (0.1675 までは古い表の 5 番目)
   expect(rgb(ls[1])).toEqual([255, 255, 0]);     // ペン 2 = 黄 (古い表の赤より色の表が先)
-  expect(rgb(ls[2])).toEqual([255, 136, 0]);     // ペン 18 (0.1362 までは 16 で割った余りの 2 番目)
+  expect(rgb(ls[2])).toEqual([255, 136, 0]);     // ペン 18 (0.1675 までは 16 で割った余りの 2 番目)
   expect(ls[3].properties().color.aciIndex).toBe(7); // 白・黒は背景に合わせる色 7
   expect(doc._dcz?.background).toBe('#ffffee');
   expect(DczReader.palette(new Uint8Array(build(rows)), 1 << 20)).toBeNull();
@@ -468,4 +468,29 @@ describe('DczReader 0.1677', () => {
     expect(FileTypeConfig.cad.exts).toContain('pzd');
     expect(() => DczReader.parse(build([...layers(['テスト']), ...line([0, 0], [5, 5], 1, 1, true)]))).toThrow(/描ける図形/);
   });
+});
+
+// 【追加 0.1691】26 回目のレビュー R1: 画像の名前 (0x9b) の記録の行の数が壊れて大きいと、0.1690 までは行ごとに記録の終わりまでを
+//   文字にしてから調べていたので、行の数の 2 乗の手間になり読み込みが止まった (壊した見本 04-A-1 の 1 バイトで 5 分以上)
+test('DczReader 0.1691: 大きな画像の名前の記録でも止まらず、後ろの行の名前を読む', () => {
+  nextId = 1;
+  const N = 8000;
+  const att = sj('$$ATRU$$1$$JPEG$$画像$$a.JPG');
+  const filler = Array.from({ length: N }, () => bytes(u32(bytes(row(), 0, [0x9b]), 4, N), 8, sj('ABCDEFGHIJKLMNOPQRSTUVWX')));
+  const name = [...head(0x9b, 2 + N + 2, 0, 0, [0, 0], [0, 0]), ...filler,
+    bytes(u32(bytes(row(), 0, [0x9b]), 4, 2), 8, att.slice(0, 24)), bytes(bytes(row(), 0, [0x9b]), 8, att.slice(24))];
+  const frame = [...head(0x97, 7, 1, 1, [10, 20], [50, 80]),
+    u32(u32(P(0x97, 10, 20), 4, 4), 8, 1), P(0x97, 50, 20), P(0x97, 50, 80), P(0x97, 10, 80), bytes(row(), 0, [0x97, 0x80])];
+  const jpeg = [0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 0xff, 0xd9];
+  const t0 = performance.now();
+  const doc = DczReader.parse(build([...layers(['テスト']), ...line([0, 0], [100, 0]), ...frame, ...name], { declare: true, after: [5, 6, ...jpeg, ...new Array(12).fill(0)] }));
+  expect(performance.now() - t0).toBeLessThan(3000);   // 0.1690 は数十秒
+  expect((doc._sxfRasters || [])[0]?.file).toBe('a.JPG');
+});
+
+test('DczReader 0.1691: 文字は NUL で終わり、複数行の本文の続きの行も読む (文字の読み方を速くした後も同じ)', () => {
+  nextId = 1;
+  const doc = DczReader.parse(build([...layers(['テスト']), ...text('テスト', 0, 0, 3, 9)]));
+  const t = doc.entities().find(e => e instanceof CadText) as CadText;
+  expect(t.text()).toBe('テスト');
 });

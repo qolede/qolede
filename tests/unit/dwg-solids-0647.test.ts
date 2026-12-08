@@ -15,13 +15,15 @@ async function load(name: string) {
   const doc: any = await DwgReader.parse(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength), name);
   return doc;
 }
-describe('3D のソリッド・サーフェス (0.647)', () => {
-  for (const [name, min] of [['visualization_-_aerial.dwg', 5], ['3D slide.dwg', 100], ['visualization_-_sun_and_sky_demo.dwg', 10]] as const) {
-    test(name + ' は描けない 3D 図形を数える', async () => {
+// 【変更 0.1691】0.1089 から 3D のソリッド・サーフェスを ACIS の形から辺で描くので、0.647 の「図形が 20 未満・描けない 3D 図形が多い」は
+//   成り立たない (0.1089〜0.1690 はこの試験が作者の PC で落ちていた。26 回目のレビュー R2)。辺で描けた線の数と、描けずに数える 3D 図形の数の上限を確かめる
+describe('3D のソリッド・サーフェス (0.647、0.1089 から辺で描く)', () => {
+  for (const [name, min, solids] of [['visualization_-_aerial.dwg', 40, 1], ['3D slide.dwg', 1000, 62], ['visualization_-_sun_and_sky_demo.dwg', 300, 0]] as const) {
+    test(name + ' は 3D 図形を辺で描き、描けないものだけ数える', async () => {
       const doc = await load(name);
       if (!doc) return;
-      expect(doc.entities().length).toBeLessThan(20);
-      expect(ParseWarn.solids).toBeGreaterThanOrEqual(min);
+      expect(doc.entities().length).toBeGreaterThanOrEqual(min);
+      expect(ParseWarn.solids).toBeLessThanOrEqual(solids);
     });
   }
 });
