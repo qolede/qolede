@@ -82,3 +82,13 @@ describe('0.1563 export する名前はプロジェクト全体で 1 つの意�
     expect(decodeXmlBytes(new Uint8Array([0xEF, 0xBB, 0xBF, 0x41]))).toBe('A');
   });
 });
+
+describe('0.1564 要らない as any を外した', () => {
+  // src (vendor を除く) の as any の行は 0.1541 で 171、0.1561 (DWG) で 151、0.1564 で 116 (注釈の行を除くと 115)。外しても型検査が通るもの (宣言された型で足りていたもの) を外した。
+  // 残りは同梱ライブラリ (Leaflet・pdf.js など)・Worker との境目・型の宣言が無い値。増やさない
+  test('as any は 115 か所まで', () => {
+    let n = 0;
+    for (const [, t] of text) for (const l of t.split('\n')) if (!/^\s*\/\//.test(l) && /\bas any\b/.test(l.replace(/\/\/.*$/, ''))) n++;
+    expect(n).toBeLessThanOrEqual(115);
+  });
+});

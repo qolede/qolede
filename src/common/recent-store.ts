@@ -92,7 +92,7 @@ function tx<T>(mode: IDBTransactionMode, f: (s: IDBObjectStore) => IDBRequest<T>
 let chain: Promise<unknown> = Promise.resolve();
 function serial<T>(f: () => Promise<T>): Promise<T> {
   const run = (): Promise<T> => {
-    const locks: any = (globalThis as any).navigator && (globalThis as any).navigator.locks;
+    const locks: any = globalThis.navigator && globalThis.navigator.locks;   // 【変更 0.1564】as any を外した
     return locks && typeof locks.request === 'function' ? locks.request(DB_NAME, () => f()) : f();
   };
   const p = chain.then(run, run);

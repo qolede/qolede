@@ -681,7 +681,7 @@ export const GeoMap = {
     feats.sort((a, b) => rank(a) - rank(b));
     // 【修正 0.506】Leaflet が断る図形 (知らない種類・Multi… の座標の誤り) でも、作りかけの地図を残さず理由を出す
     let layer: L.GeoJSON;
-    try { layer = L.geoJSON(feats as any, {
+    try { layer = L.geoJSON(feats, {   // 【変更 0.1564】as any を外した
       // 【変更 0.691】KML の描き方があれば使う (塗りなし・輪郭なし・色)
       style: (f?: unknown) => {
         const st: FeatStyle = (f && (f as { style?: FeatStyle }).style) || {};
@@ -693,7 +693,7 @@ export const GeoMap = {
       },
       pointToLayer: (_f, ll) => L.circleMarker(ll, { radius: 7, color: '#7a2900', weight: 2, fillColor: '#ff7a1a', fillOpacity: 0.95 }),
       onEachFeature: (f, ly) => {
-        const pr = (f && (f as any).properties) || {};
+        const pr = (f && f.properties) || {};   // 【変更 0.1564】as any を外した
         const keys = Object.keys(pr);
         if (!keys.length) return;
         ly.bindPopup(() => GeoMap.popup(pr), { maxWidth: 360, maxHeight: 320 });

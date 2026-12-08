@@ -343,7 +343,7 @@ const TouchUi_ = {
       const i = buttons.indexOf(document.activeElement as HTMLElement);
       const next = e.key === 'Home' ? 0 : e.key === 'End' ? buttons.length - 1 :
         (i + (e.key === 'ArrowDown' ? 1 : -1) + buttons.length) % buttons.length;
-      (buttons[next] as any).focus();
+      buttons[next].focus();   // 【変更 0.1564】as any を外した
     });
     pop.addEventListener('focusout', e => {
       if (e.relatedTarget && !pop.contains(e.relatedTarget as Node) && e.relatedTarget !== trigger) close();
@@ -412,9 +412,9 @@ const TouchUi_ = {
     try { localStorage.removeItem('edeliv-layout-pin-attr'); } catch (e) { ignored('消せない環境でも、もう読まないので害はない', e); }
     const bottom: any = document.getElementById('layout-bottom-dock');
     for (const input of [bottom]) {
-      try { (input as any).checked = localStorage.getItem('edeliv-' + input.id) === '1'; } catch (e) { ignored('保存した設定を読めなければ既定のまま', e); }
+      try { input.checked = localStorage.getItem('edeliv-' + input.id) === '1'; } catch (e) { ignored('保存した設定を読めなければ既定のまま', e); }   // 【変更 0.1564】as any を外した
       input.addEventListener('change', () => {
-        try { localStorage.setItem('edeliv-' + input.id, (input as any).checked ? '1' : '0'); } catch (e) { ignored('保存できない環境でも今のセッションは使える', e); }
+        try { localStorage.setItem('edeliv-' + input.id, input.checked ? '1' : '0'); } catch (e) { ignored('保存できない環境でも今のセッションは使える', e); }   // 【変更 0.1564】as any を外した
         apply();
       });
     }
@@ -602,7 +602,7 @@ const TouchUi_ = {
     const filtering = TreeView.filtering();   // 【変更 0.838】形式だけで絞っているときも出す
     state.hidden = !filtering;
     if (!filtering) return;
-    const count = (TreeView as any).searchHits || 0;
+    const count = TreeView.searchHits || 0;   // 【変更 0.1564】as any を外した
     const current = AppState.files[AppState.currentIndex];
     const nodeIndex = current && TreeView.idIndex.get(current.id);
     const excluded = current && (nodeIndex === undefined || !TreeView.nodes[nodeIndex].match);

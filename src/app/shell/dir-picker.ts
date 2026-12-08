@@ -10,7 +10,7 @@ let blocked = false;
 export const DirPicker = {
   /** showDirectoryPicker を使ってよいか (在って、止められていない) */
   usable(): boolean {
-    return !blocked && typeof (window as any).showDirectoryPicker === 'function';
+    return !blocked && typeof window.showDirectoryPicker === 'function';   // 【変更 0.1564】as any を外した
   },
   /** showDirectoryPicker の失敗が「止められている」ものか。そうなら覚えて true を返す */
   noteError(err: unknown): boolean {

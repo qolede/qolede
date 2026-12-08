@@ -124,7 +124,7 @@ export function collectTexts(groups: { ents: Iterable<CadEntity>; hidden?: (e: C
     if (out.length >= max) return out;
     if (g.hidden && g.hidden(e)) continue;
     if (e instanceof CadText || e instanceof CadMtext) {
-      const raw = String((e as any).txt || '');
+      const raw = String(e.txt || '');   // 【変更 0.1564】as any を外した
       const text = e instanceof CadMtext ? plainMtext(raw) : raw;
       if (!text.trim()) continue;
       const box = textFrame(e);

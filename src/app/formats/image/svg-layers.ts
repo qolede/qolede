@@ -82,7 +82,7 @@ export const SvgLayers = {
     const GROUP = new Set(['g', 'svg', 'image', 'use', 'a', 'switch']);
     const kids = (el: Element) => Array.from(el.children).filter((c: any) => c.namespaceURI === SVG && !SKIP.has(c.localName));
     let list = kids(root);
-    for (let d = 0; d < 3 && list.length === 1 && (list[0] as any).localName !== 'image' && (list[0] as any).localName !== 'use'; d++) {
+    for (let d = 0; d < 3 && list.length === 1 && list[0].localName !== 'image' && list[0].localName !== 'use'; d++) {   // 【変更 0.1564】as any を外した
       const inner = kids(list[0]);
       if (inner.filter((c: any) => GROUP.has(c.localName)).length < 2 && inner.length < 2) break;
       list = inner;
@@ -90,7 +90,7 @@ export const SvgLayers = {
     const out: SvgLayer[] = [];
     const loose: Element[] = [];
     for (const el of list) {
-      if (GROUP.has((el as any).localName)) out.push({ el: [el] });
+      if (GROUP.has(el.localName)) out.push({ el: [el] });   // 【変更 0.1564】as any を外した
       else loose.push(el);
     }
     if (loose.length) out.push({ el: loose, loose: true });
@@ -155,7 +155,7 @@ export const SvgLayers = {
     const urls = new Map<Blob, string | null>();   // 【追加 0.280】File → data: URL
     let total = 0;
     for (const im of imgs) {
-      const href = (im as any).getAttribute('href') || (im as any).getAttributeNS(XL, 'href') || '';
+      const href = im.getAttribute('href') || im.getAttributeNS(XL, 'href') || '';   // 【変更 0.1564】as any を外した
       if (!href || /^(data:|blob:|#)/i.test(href) || /^[a-z][a-z0-9+.-]*:\/\//i.test(href)) continue;
       let rel = href.split(/[?#]/)[0];
       try { rel = decodeURIComponent(rel); } catch (e) {}
@@ -197,8 +197,8 @@ export const SvgLayers = {
       // 0.766 までは落とし、参照先の SVG の別の範囲まで出した (0.740 のレビューの SVG 外部画像の表示領域)
       const hashAt = href.indexOf('#');
       const full = hashAt >= 0 && href.length > hashAt + 1 ? url + href.slice(hashAt) : url;
-      (im as any).setAttribute('href', full);
-      if ((im as any).hasAttributeNS(XL, 'href')) (im as any).setAttributeNS(XL, 'xlink:href', full);
+      im.setAttribute('href', full);   // 【変更 0.1564】as any を外した
+      if (im.hasAttributeNS(XL, 'href')) im.setAttributeNS(XL, 'xlink:href', full);   // 【変更 0.1564】as any を外した
       n++;
     }
     return n;
