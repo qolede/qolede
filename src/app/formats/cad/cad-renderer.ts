@@ -1981,555 +1981,621 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     }
     // 【追加 0.1233】JWW のランダム線 1〜5 (線種 11〜15) の線・円・円弧は、見出しの形と画面の振幅・ピッチ (画素) で波立たせて描く
     const rl = this._jwwRandom(ent);
-    if (rl) {
-      const pts: number[][] = [];
-      let closed = false;
-      if (ent instanceof CadLine) { pts.push(this.toScreen(ent.start().x, ent.start().y), this.toScreen(ent.end().x, ent.end().y)); }
-      else {
-        const ce = ent as CadArc | CadCircle, c = ce.center(), r = ce.radius();
-        let a0 = 0, sw = Math.PI * 2;
-        if (ent instanceof CadArc) {
-          a0 = ent.startAngle() * Math.PI / 180;
-          const a1 = ent.endAngle() * Math.PI / 180;
-          sw = ent.isCw ? a0 - a1 : a1 - a0;
-          sw = ((sw % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2) || Math.PI * 2;
-          if (ent.isCw) sw = -sw;
-        } else closed = true;
-        const n = Math.min(720, Math.max(8, Math.ceil(Math.abs(sw) * r * this.view.scale / 2)));
-        for (let i = 0; i <= n; i++) { const t = a0 + sw * i / n; pts.push(this.toScreen(c.x + r * Math.cos(t), c.y + r * Math.sin(t))); }
+    // 【変更 0.1673】種類ごとの描き方は _paint… (16 個) に分けた。ここまでで線の太さ・線種・色を決め、ここからは振り分けだけ。
+    //   0.1672 までは 686 行の 1 つの関数だった (描く手順は同じ。見本の図面で canvas への命令の並びが同じことを確かめた)
+    if (rl) this._paintJwwRandom(ent, rl);
+    else if (ent instanceof CadLine) this._paintLine(ent, dashSegEnd, dashSegLenPx, ltName);
+    else if (ent instanceof CadCircle) this._paintCircle(ent);
+    else if (ent instanceof CadArc) this._paintArc(ent, dashSegEnd, dashSegLenPx, ltName);
+    else if (ent instanceof CadPolyline) this._paintPolyline(ent);
+    else if (ent instanceof CadSolid) this._paintSolid(ent);
+    else if (ent instanceof CadXline) this._paintXline(ent);
+    else if (ent instanceof CadWipeout) this._paintWipeout(ent);
+    else if (ent instanceof CadPoint) this._paintPoint(ent, effectiveScale);
+    else if (ent instanceof CadText) this._paintText(ent, effectiveScale);
+    else if (ent instanceof CadMtext) this._paintMtext(ent);
+    else if (ent instanceof CadEllipse) this._paintEllipse(ent);
+    else if (ent instanceof CadSpline) this._paintSpline(ent);
+    else if (ent instanceof CadDimension) this._paintDimension(ent, compositionScale, layerColor);
+    else if (ent instanceof CadHatch) this._paintHatch(ent);
+    else if (ent instanceof CadInsert) this._paintMissingInsert(ent);
+  }
+  // -------------------------------------------------------------------------------------------------
+  /** 【変更 0.1673】JWW のランダム線 1〜5 (線種 11〜15) の線・円・円弧を描く。0.1672 までは renderEntity の中にあった (中身は同じ) */
+  _paintJwwRandom(ent: CadEntity, rl: NonNullable<ReturnType<CadRenderer['_jwwRandom']>>) {
+    const ctx = this.ctx;
+    const pts: number[][] = [];
+    let closed = false;
+    if (ent instanceof CadLine) { pts.push(this.toScreen(ent.start().x, ent.start().y), this.toScreen(ent.end().x, ent.end().y)); }
+    else {
+      const ce = ent as CadArc | CadCircle, c = ce.center(), r = ce.radius();
+      let a0 = 0, sw = Math.PI * 2;
+      if (ent instanceof CadArc) {
+        a0 = ent.startAngle() * Math.PI / 180;
+        const a1 = ent.endAngle() * Math.PI / 180;
+        sw = ent.isCw ? a0 - a1 : a1 - a0;
+        sw = ((sw % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2) || Math.PI * 2;
+        if (ent.isCw) sw = -sw;
+      } else closed = true;
+      const n = Math.min(720, Math.max(8, Math.ceil(Math.abs(sw) * r * this.view.scale / 2)));
+      for (let i = 0; i <= n; i++) { const t = a0 + sw * i / n; pts.push(this.toScreen(c.x + r * Math.cos(t), c.y + r * Math.sin(t))); }
+    }
+    const w = CadRenderer.randomWave(pts, rl);
+    ctx.save();
+    ctx.setLineDash([]);
+    ctx.beginPath();
+    w.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])));
+    if (closed) ctx.closePath();
+    ctx.stroke();
+    ctx.restore();
+    this._dashLastPoint = null;
+    this._dashLastLineType = null;
+  }
+  /** 【変更 0.1673】線を描く。0.1672 までは renderEntity の中にあった (中身は同じ) */
+  _paintLine(ent: CadLine, dashSegEnd: Point2D | null, dashSegLenPx: number, ltName: string | undefined) {
+    const ctx = this.ctx;
+    const a = this.toScreen(ent.start().x, ent.start().y);
+    const b = this.toScreen(ent.end().x, ent.end().y);
+    ctx.beginPath();
+    ctx.moveTo(a[0], a[1]);
+    ctx.lineTo(b[0], b[1]);
+    ctx.stroke();
+    if (dashSegEnd) {
+      this._dashPhaseOffset = ctx.lineDashOffset + dashSegLenPx;
+      this._dashLastPoint = dashSegEnd;
+      this._dashLastLineType = ltName;
+    }
+  }
+  /** 【変更 0.1673】円を描く。0.1672 までは renderEntity の中にあった (中身は同じ) */
+  _paintCircle(ent: CadCircle) {
+    const ctx = this.ctx;
+    const c = this.toScreen(ent.center().x, ent.center().y);
+    const r = Math.abs(ent.radius() * this.view.scale);
+    ctx.beginPath();
+    ctx.arc(c[0], c[1], r, 0, Math.PI * 2);
+    ctx.stroke();
+    // 円は始点=終点で閉じており、連続するストロークの一部にはなり得ないため打ち切る
+    this._dashLastPoint = null;
+    this._dashLastLineType = null;
+  }
+  /** 【変更 0.1673】円弧を描く。0.1672 までは renderEntity の中にあった (中身は同じ) */
+  _paintArc(ent: CadArc, dashSegEnd: Point2D | null, dashSegLenPx: number, ltName: string | undefined) {
+    const ctx = this.ctx;
+    // 【修正箇所3】Y軸反転アルゴリズムの堅牢化 (局所的な AffineTransform の活用)
+    const c = this.toScreen(ent.center().x, ent.center().y);
+    const r = Math.abs(ent.radius() * this.view.scale);
+    ctx.save();
+    ctx.translate(c[0], c[1]);
+    ctx.scale(1, -1); // 数学座標系（Y軸上向き）に戻す
+    ctx.beginPath();
+    // 座標系がCADと同一になるため、CADの isCw フラグを Canvas の anticlockwise 引数としてそのまま使用可能
+    ctx.arc(0, 0, r, ent.startAngle() * Math.PI / 180, ent.endAngle() * Math.PI / 180, ent.isCw);
+    ctx.stroke();
+    ctx.restore();
+    if (dashSegEnd) {
+      this._dashPhaseOffset = ctx.lineDashOffset + dashSegLenPx;
+      this._dashLastPoint = dashSegEnd;
+      this._dashLastLineType = ltName;
+    }
+    //              const c = this.toScreen(ent.center().x, ent.center().y);
+    //              const r = Math.abs(ent.radius() * this.view.scale);
+    //              let sa = -ent.startAngle() * Math.PI / 180;
+    //              let ea = -ent.endAngle() * Math.PI / 180;
+    //              let canvasCcw = !ent.isCw;
+    //              if (canvasCcw && sa > ea) ea += Math.PI * 2;
+    //              if (!canvasCcw && sa < ea) sa += Math.PI * 2;
+    //              ctx.beginPath();
+    //              ctx.arc(c[0], c[1], r, sa, ea, canvasCcw);
+    //              ctx.stroke();
+  }
+  /** 【変更 0.1673】ポリライン (ふくらみのある頂点は円弧)を描く。0.1672 までは renderEntity の中にあった (中身は同じ) */
+  _paintPolyline(ent: CadPolyline) {
+    const ctx = this.ctx;
+    // 【修正箇所2】ポリラインの Bulge (ふくらみ成分) の描画対応
+    const verts = ent.vertices();
+    if (!verts.length) return;
+    ctx.beginPath();
+    const p0 = this.toScreen(verts[0].point.x, verts[0].point.y, this._scratchPt1);
+    ctx.moveTo(p0[0], p0[1]);
+    for (let i = 0; i < verts.length; i++) {
+      const v1 = verts[i];
+      const nextIdx = (i + 1 < verts.length) ? i + 1 : (ent.closed() ? 0 : -1);
+      if (nextIdx === -1) break;
+      const v2 = verts[nextIdx];
+      if (v1.hasBulge()) {
+        const b = v1.bulge;
+        const dx = v2.point.x - v1.point.x;
+        const dy = v2.point.y - v1.point.y;
+        const dist = Math.sqrt(dx * dx + dy * dy);
+        if (dist > 1e-10) {
+          const rModel = Math.abs(dist * (1 + b * b) / (4 * b));
+          const h = dist * (1 - b * b) / (4 * b);
+          const chordAngle = Math.atan2(dy, dx);
+          // 円弧の中心を計算
+          const cx = (v1.point.x + v2.point.x) / 2 - h * Math.sin(chordAngle);
+          const cy = (v1.point.y + v2.point.y) / 2 + h * Math.cos(chordAngle);
+          const sa = Math.atan2(v1.point.y - cy, v1.point.x - cx);
+          const ea = Math.atan2(v2.point.y - cy, v2.point.x - cx);
+          const isCw = b < 0; // Bulgeが負の場合は時計回り
+          const sc = this.toScreen(cx, cy, this._scratchPt1);
+          ctx.save();
+          ctx.translate(sc[0], sc[1]);
+          ctx.scale(1, -1);
+          // ctx.arc は現在のパス（直前の点）から円弧の開始点まで自動的に直線を引くため、そのまま繋がる
+          ctx.arc(0, 0, rModel * this.view.scale, sa, ea, isCw);
+          ctx.restore();
+          continue;
+        }
       }
-      const w = CadRenderer.randomWave(pts, rl);
-      ctx.save();
-      ctx.setLineDash([]);
-      ctx.beginPath();
-      w.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])));
-      if (closed) ctx.closePath();
-      ctx.stroke();
-      ctx.restore();
-      this._dashLastPoint = null;
-      this._dashLastLineType = null;
-    } else if (ent instanceof CadLine) {
-      const a = this.toScreen(ent.start().x, ent.start().y);
-      const b = this.toScreen(ent.end().x, ent.end().y);
-      ctx.beginPath();
-      ctx.moveTo(a[0], a[1]);
-      ctx.lineTo(b[0], b[1]);
-      ctx.stroke();
-      if (dashSegEnd) {
-        this._dashPhaseOffset = ctx.lineDashOffset + dashSegLenPx;
-        this._dashLastPoint = dashSegEnd;
-        this._dashLastLineType = ltName;
+      // バルジがない（直線）、または距離が近すぎる場合
+      const p = this.toScreen(v2.point.x, v2.point.y, this._scratchPt1);
+      ctx.lineTo(p[0], p[1]);
+    }
+    if (ent.closed()) ctx.closePath();
+    ctx.stroke();
+  }
+  /** 【変更 0.1673】SOLID (塗った 3・4 角形)を描く。0.1672 までは renderEntity の中にあった (中身は同じ) */
+  _paintSolid(ent: CadSolid) {
+    const ctx = this.ctx;
+    // DXF/SXFのSOLID頂点順序は p1,p2,p4,p3 (連番ではない)。mathacad/model/entity/CadSolid.java
+    // および SvgRenderer.renderSolid() のコメント・実装を参照。
+    const p1 = this.toScreen(ent.p1.x, ent.p1.y);
+    const p2 = this.toScreen(ent.p2.x, ent.p2.y);
+    const p4 = this.toScreen(ent.p4.x, ent.p4.y);
+    const p3 = this.toScreen(ent.p3.x, ent.p3.y);
+    ctx.beginPath();
+    ctx.moveTo(p1[0], p1[1]);
+    ctx.lineTo(p2[0], p2[1]);
+    ctx.lineTo(p4[0], p4[1]);
+    ctx.lineTo(p3[0], p3[1]);
+    ctx.closePath();
+    ctx.fill();
+  }
+  /** 【変更 0.1673】XLINE・RAYを描く。0.1672 までは renderEntity の中にあった (中身は同じ) */
+  _paintXline(ent: CadXline) {
+    const ctx = this.ctx;
+    // 【追加 0.971】XLINE・RAY。画面の外まで伸ばして引く
+    const d = Math.hypot(ent.dir.x, ent.dir.y);
+    if (!(d > 0) || !Number.isFinite(d)) return;
+    const ux = ent.dir.x / d, uy = ent.dir.y / d;
+    // 伸ばす長さ: 基点から画面 (仮の画面) の中心までと、画面の対角線の分 (回した表示でも足りる)
+    const vs = this._vsize(), c = this._screenToWorld(vs.w / 2, vs.h / 2);
+    const far = Math.hypot(c[0] - ent.base.x, c[1] - ent.base.y) + 3 * Math.hypot(vs.w, vs.h) / Math.abs(this.view.scale || 1);
+    if (!(far > 0) || !Number.isFinite(far)) return;
+    const a = this.toScreen(ent.ray ? ent.base.x : ent.base.x - ux * far, ent.ray ? ent.base.y : ent.base.y - uy * far);
+    const b = this.toScreen(ent.base.x + ux * far, ent.base.y + uy * far);
+    ctx.beginPath();
+    ctx.moveTo(a[0], a[1]);
+    ctx.lineTo(b[0], b[1]);
+    ctx.stroke();
+  }
+  /** 【変更 0.1673】WIPEOUTを描く。0.1672 までは renderEntity の中にあった (中身は同じ) */
+  _paintWipeout(ent: CadWipeout) {
+    const ctx = this.ctx;
+    // 【追加 0.971】WIPEOUT。背景の色で塗って下の図形を隠し、枠を出す指定なら図形の色で枠を引く
+    if (ent.boundary.length < 3) return;
+    ctx.beginPath();
+    ent.boundary.forEach((p, i) => { const s = this.toScreen(p.x, p.y); if (i) ctx.lineTo(s[0], s[1]); else ctx.moveTo(s[0], s[1]); });
+    ctx.closePath();
+    ctx.save();
+    ctx.fillStyle = CadRenderer.themeBg(this.theme);
+    ctx.fill();
+    ctx.restore();
+    if (ent.frame) ctx.stroke();
+  }
+  /** 【変更 0.1673】点を描く。0.1672 までは renderEntity の中にあった (中身は同じ) */
+  _paintPoint(ent: CadPoint, effectiveScale: number) {
+    const ctx = this.ctx;
+    const p = this.toScreen(ent.pos.x, ent.pos.y);
+    ctx.beginPath();
+    // 【変更 0.947】Shapefile の点は地物そのものなので、見える大きさ (半径 2.5 画素) で描く。図面の点は今までどおり小さく
+    // 【追加 0.1232】JWW の「実点を指定半径で描く」図面は、線色ごとの半径 (用紙の mm。JWW の座標も用紙の mm) で描く
+    const pm = ent._props?.pointMm;
+    const r = pm && pm > 0 ? Math.max(0.75, pm * effectiveScale) : (this.doc && (this.doc._shp || this.doc._sima || this.doc._dm) ? 2.5 : 0.75);
+    ctx.arc(p[0], p[1], r, 0, Math.PI * 2); // PDFRendererに合わせて点を小さく
+    ctx.fill();
+  }
+  /** 【変更 0.1673】1 行の文字を描く。0.1672 までは renderEntity の中にあった (中身は同じ) */
+  _paintText(ent: CadText, effectiveScale: number) {
+    const ctx = this.ctx;
+    // 【追加 0.1232】JWW の文字の背景 (見出しの m_nMojiBG の一の位)。2 = 字の輪郭を背景色で縁取る、3 = 文字の範囲 (増寸法 pad mm 広げる) を背景色で塗る。
+    //   どちらも字の下に背景色を置いてから字を描く (重なった線が字の周りだけ消える)
+    const tbg = ent instanceof CadText && this.doc && this.doc._jww && this.doc._jww.textBg;
+    const fillT = (t: string, x: number, y: number) => {
+      if (tbg && t) {
+        ctx.save();
+        const bgc = CadRenderer.themeBg(this.theme);
+        if (tbg.mode === 3) {
+          const m = ctx.measureText(t), pad = tbg.pad * effectiveScale;
+          ctx.fillStyle = bgc;
+          ctx.fillRect(x - m.actualBoundingBoxLeft - pad, y - m.actualBoundingBoxAscent - pad,
+            m.actualBoundingBoxLeft + m.actualBoundingBoxRight + 2 * pad, m.actualBoundingBoxAscent + m.actualBoundingBoxDescent + 2 * pad);
+        } else {
+          const px = parseFloat((/([0-9.]+)px/.exec(ctx.font) || [])[1] || '') || 10;
+          ctx.strokeStyle = bgc;
+          ctx.lineWidth = Math.max(1, px * 0.18);
+          ctx.lineJoin = 'round';
+          ctx.setLineDash([]);
+          ctx.strokeText(t, x, y);
+        }
+        ctx.restore();
       }
-    } else if (ent instanceof CadCircle) {
-      const c = this.toScreen(ent.center().x, ent.center().y);
-      const r = Math.abs(ent.radius() * this.view.scale);
-      ctx.beginPath();
-      ctx.arc(c[0], c[1], r, 0, Math.PI * 2);
-      ctx.stroke();
-      // 円は始点=終点で閉じており、連続するストロークの一部にはなり得ないため打ち切る
-      this._dashLastPoint = null;
-      this._dashLastLineType = null;
-    } else if (ent instanceof CadArc) {
-      // 【修正箇所3】Y軸反転アルゴリズムの堅牢化 (局所的な AffineTransform の活用)
-      const c = this.toScreen(ent.center().x, ent.center().y);
-      const r = Math.abs(ent.radius() * this.view.scale);
-      ctx.save();
-      ctx.translate(c[0], c[1]);
-      ctx.scale(1, -1); // 数学座標系（Y軸上向き）に戻す
-      ctx.beginPath();
-      // 座標系がCADと同一になるため、CADの isCw フラグを Canvas の anticlockwise 引数としてそのまま使用可能
-      ctx.arc(0, 0, r, ent.startAngle() * Math.PI / 180, ent.endAngle() * Math.PI / 180, ent.isCw);
-      ctx.stroke();
-      ctx.restore();
-      if (dashSegEnd) {
-        this._dashPhaseOffset = ctx.lineDashOffset + dashSegLenPx;
-        this._dashLastPoint = dashSegEnd;
-        this._dashLastLineType = ltName;
+      ctx.fillText(t, x, y);
+    };
+    // 【追加 0.209】DXF・DWG の「両端揃え」(72=3) と「フィット」(72=5) は、点 10 から点 11 までに
+    // 文字を収める。0.208 までは点 11 (終わりの点) から左揃えで描いていたので、文字が範囲の外へ出ていた。
+    //   両端揃え: 幅に合わせて文字の大きさごと変える。フィット: 高さはそのまま、幅だけ合わせる。
+    if ((ent.ha === 3 || ent.ha === 5) && ent.alignPt && ent.pos && !ent.isVert) {
+      const t1 = (ent.plainText().split('\n')[0]) || '';
+      const a = this.toScreen(ent.pos.x, ent.pos.y), b = this.toScreen(ent.alignPt.x, ent.alignPt.y);
+      const dist = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (t1 && dist > 0.01) {
+        const fs = Math.max(this._minFontPx(4), Math.abs(ent.height() * this.view.scale));
+        ctx.font = `${ent.bold ? 'bold ' : ''}${fs}px 'MS Gothic', sans-serif`;
+        const mw = ctx.measureText(t1).width;
+        ctx.save();
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'alphabetic';
+        ctx.setLineDash([]);
+        ctx.translate(a[0], a[1]);
+        ctx.rotate(Math.atan2(b[1] - a[1], b[0] - a[0]));
+        if (mw > 0.01) { const k = dist / mw; ctx.scale(k, ent.ha === 3 ? k : 1); }
+        fillT(t1, 0, 0);
+        ctx.restore();
+        return;
       }
-      //              const c = this.toScreen(ent.center().x, ent.center().y);
-      //              const r = Math.abs(ent.radius() * this.view.scale);
-      //              let sa = -ent.startAngle() * Math.PI / 180;
-      //              let ea = -ent.endAngle() * Math.PI / 180;
-      //              let canvasCcw = !ent.isCw;
-      //              if (canvasCcw && sa > ea) ea += Math.PI * 2;
-      //              if (!canvasCcw && sa < ea) sa += Math.PI * 2;
-      //              ctx.beginPath();
-      //              ctx.arc(c[0], c[1], r, sa, ea, canvasCcw);
-      //              ctx.stroke();
-    } else if (ent instanceof CadPolyline) {
-      // 【修正箇所2】ポリラインの Bulge (ふくらみ成分) の描画対応
-      const verts = ent.vertices();
-      if (!verts.length) return;
-      ctx.beginPath();
-      const p0 = this.toScreen(verts[0].point.x, verts[0].point.y, this._scratchPt1);
-      ctx.moveTo(p0[0], p0[1]);
-      for (let i = 0; i < verts.length; i++) {
-        const v1 = verts[i];
-        const nextIdx = (i + 1 < verts.length) ? i + 1 : (ent.closed() ? 0 : -1);
-        if (nextIdx === -1) break;
-        const v2 = verts[nextIdx];
-        if (v1.hasBulge()) {
-          const b = v1.bulge;
-          const dx = v2.point.x - v1.point.x;
-          const dy = v2.point.y - v1.point.y;
-          const dist = Math.sqrt(dx * dx + dy * dy);
-          if (dist > 1e-10) {
-            const rModel = Math.abs(dist * (1 + b * b) / (4 * b));
-            const h = dist * (1 - b * b) / (4 * b);
-            const chordAngle = Math.atan2(dy, dx);
-            // 円弧の中心を計算
-            const cx = (v1.point.x + v2.point.x) / 2 - h * Math.sin(chordAngle);
-            const cy = (v1.point.y + v2.point.y) / 2 + h * Math.cos(chordAngle);
-            const sa = Math.atan2(v1.point.y - cy, v1.point.x - cx);
-            const ea = Math.atan2(v2.point.y - cy, v2.point.x - cx);
-            const isCw = b < 0; // Bulgeが負の場合は時計回り
-            const sc = this.toScreen(cx, cy, this._scratchPt1);
+    }
+    const pos = ent.effectivePosition();
+    const [sx, sy] = this.toScreen(pos.x, pos.y);
+    const fontSize = Math.max(this._minFontPx(4), Math.abs(ent.height() * this.view.scale));
+    ctx.font = `${ent.bold ? 'bold ' : ''}${fontSize}px 'MS Gothic', sans-serif`;
+    // SvgRendererに準拠したテキストのアライメント処理
+    const ha = ent.ha || 0;
+    const va = (ha === 4) ? 2 : (ent.va || 0);
+    ctx.save();
+    // 【修正 v0.89】textAlign を save() の前で変更していたため restore() で
+    // 戻らず、後続の図形(寸法値等)の配置に影響していた。
+    ctx.textAlign = (ha === 1 || ha === 4) ? "center" : (ha === 2 ? (ent.isVert ? "center" : "right") : "left");
+    ctx.setLineDash([]);
+    ctx.translate(sx, sy);
+    if (Math.abs(ent.rot) > 0.01) ctx.rotate(-ent.rot * Math.PI / 180);
+    if (Math.abs(ent.wf - 1.0) > 0.01) ctx.scale(ent.wf, 1);
+    // 【追加 0.706】DXF の TEXT の鏡像 (71 の 2 = 左右、4 = 上下)。挿入点を軸に裏返す
+    if (ent.mirror) ctx.scale(ent.mirror & 2 ? -1 : 1, ent.mirror & 4 ? -1 : 1);
+    // 【追加 0.971】斜体 (DXF の 51・DWG の Oblique ang)。字の上ほど右へずらす (画面の y は下向きなので x' = x − tan(角度)·y)
+    if (ent.oblique) ctx.transform(1, 0, -Math.tan(ent.oblique * Math.PI / 180), 1, 0, 0);
+    // 【重大バグ修正】以前はplainText()(改行\nを含みうる)を1回のfillText()
+    // 呼び出しでそのまま渡していたが、Canvas APIは\nを改行として解釈しない
+    // ため、複数行が全て同じ位置に重なって描画されていた(実データ:
+    // truetype.dwgのフォント名一覧で、複数のフォント名が完全に重なって
+    // 見える原因だった)。CadMtextと同様に\nで分割し、縦方向にスタックする。
+    const lines = ent.plainText().split('\n');
+    // 【修正 0.103】SXFが文字列長を持つ文字要素は、CADの等幅組版
+    // (全角=文字高、半角=文字高/2)に従って1文字ずつ位置を決めて描画する。
+    // 以前は文字列全体を1回のfillText()に渡していたため、閲覧環境に
+    // MS ゴシックが無く代替フォントに置き換わると字送りが変わり、
+    // 表題欄のセルから文字がはみ出していた。文字列全体を横に引き伸ばす
+    // 方式も試したが、全角空白を多く含む文字列(「　…　○○○○その2 工事」)で
+    // 可視部分だけが2.5倍に伸びてしまうため、等幅組版に改めた。
+    // 【追加 0.103】縦書き(文字書出し方向=2)の1文字ずつ縦に積む組版。
+    // 以前は isVert を保持していても描画側が横書きのまま扱っており、
+    // 地形図の地名注記(「主要地方道住吉」「ゲートボール場」等)が
+    // 横一列に並んでいた。
+    if (ent.isVert && lines.length <= 1 && (lines[0] || '').length) {
+      const s = Array.from(lines[0]);
+      const sp = (isFinite(ent.fitSp) ? ent.fitSp : 0) * this.view.scale;
+      // 【追加 0.1263】JWW の縦字 (halfSp) は、半角の字を半分の送り・半分の字間にして寝かせて描く (Jw_cad の画面と同じ)。
+      //   それ以外 (SXF・DXF・DWG の縦書き) は今までどおり、どの字も同じ送り
+      const half = (ch: string) => !!ent.halfSp && !CadRenderer.isFullWidthChar(ch);
+      const units = s.map(ch => half(ch) ? 0.5 : 1);
+      const gaps = s.map((ch, i) => i === s.length - 1 ? 0 : (half(ch) ? sp / 2 : sp));
+      const unitSum = units.reduce((a, u) => a + u, 0), gapSum = gaps.reduce((a, g) => a + g, 0);
+      let cell = fontSize;
+      if (isFinite(ent.fitW) && ent.fitW > 0 && unitSum > 0) {
+        const c = (Math.abs(ent.fitW * this.view.scale) - gapSum) / unitSum;
+        if (c > fontSize * 0.5 && c < fontSize * 2) cell = c;
+      }
+      const totalPx = cell * unitSum + gapSum;
+      // 縦書きの配置基点: 上(va=3)を起点に下方向へ流す。
+      let cy = (va === 3) ? 0 : (va === 2 ? -totalPx / 2 : -totalPx);
+      const cxOff = (ha === 0) ? fontSize / 2 : (ha === 2 ? -fontSize / 2 : 0);
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      s.forEach((ch, i) => {
+        const adv = cell * units[i];
+        if (ch !== ' ' && ch !== '　') {
+          if (half(ch)) {
             ctx.save();
-            ctx.translate(sc[0], sc[1]);
-            ctx.scale(1, -1);
-            // ctx.arc は現在のパス（直前の点）から円弧の開始点まで自動的に直線を引くため、そのまま繋がる
-            ctx.arc(0, 0, rModel * this.view.scale, sa, ea, isCw);
+            ctx.translate(cxOff, cy + adv / 2);
+            ctx.rotate(Math.PI / 2);
+            fillT(ch, 0, 0);
             ctx.restore();
+          } else fillT(ch, cxOff, cy + adv / 2);
+        }
+        cy += adv + gaps[i];
+      });
+      ctx.restore();
+      return;
+    }
+    if (isFinite(ent.fitW) && ent.fitW > 0 && !ent.isVert && lines.length <= 1 && (lines[0] || '').length) {
+      const s = Array.from(lines[0]);
+      // 1文字ぶんの送り = 全角なら文字高、半角なら文字高の半分。
+      // 字間(fitSp)は文字と文字のあいだにのみ入る。
+      const sp = (isFinite(ent.fitSp) ? ent.fitSp : 0) * this.view.scale;
+      const cellPx = s.map(ch => (CadRenderer.isFullWidthChar(ch) ? 1 : 0.5) * fontSize);
+      // 【追加 0.616】JWW (halfSp) は半角の文字のあとの字間が半分
+      const gapPx = s.map((ch, i) => i === s.length - 1 ? 0 : (ent.halfSp && !CadRenderer.isFullWidthChar(ch) ? sp / 2 : sp));
+      let sum = 0;
+      for (let i = 0; i < s.length; i++) sum += cellPx[i] + gapPx[i];
+      const totalPx = Math.abs(ent.fitW * this.view.scale);
+      // 実測(フォント高から算出した理論値)と文字列長のズレを吸収する。
+      // 通常は 1.0 付近で、極端な値は元データ側の異常として無視する。
+      let k = (sum > 0.01 && totalPx > 0.01) ? totalPx / sum : 1;
+      if (!(k > 0.5 && k < 2)) k = 1;
+      const drawnW = sum * k;
+      let cursor = (ha === 1 || ha === 4) ? -drawnW / 2 : (ha === 2 ? -drawnW : 0);
+      ctx.textAlign = "center";
+      ctx.textBaseline = (va === 1) ? "bottom" : (va === 2 ? "middle" : (va === 3 ? "top" : "alphabetic"));
+      for (let i = 0; i < s.length; i++) {
+        const cell = cellPx[i] * k;
+        const ch = s[i];
+        if (ch !== ' ' && ch !== '　') fillT(ch, cursor + cell / 2, 0);
+        cursor += cell + gapPx[i] * k;
+      }
+      ctx.restore();
+      return;
+    }
+    if (lines.length <= 1) {
+      ctx.textBaseline = (va === 1) ? "bottom" : (va === 2 ? "middle" : (va === 3 ? "top" : "alphabetic"));
+      fillT(lines[0] || "", 0, 0);
+    } else {
+      ctx.textBaseline = "alphabetic";
+      const lineH = fontSize * 1.2;
+      const totalH = lineH * (lines.length - 1);
+      // va(全体の垂直アライメント)は複数行ブロック全体に対して適用する
+      const startY = (va === 1) ? -totalH : (va === 2 ? -totalH / 2 : (va === 3 ? 0 : 0));
+      for (let i = 0; i < lines.length; i++) {
+        fillT(lines[i], 0, startY + i * lineH);
+      }
+    }
+    ctx.restore();
+  }
+  /** 【変更 0.1673】複数行の文字を描く。0.1672 までは renderEntity の中にあった (中身は同じ) */
+  _paintMtext(ent: CadMtext) {
+    const ctx = this.ctx;
+    const pos = ent.position();
+    const [sx, sy] = this.toScreen(pos.x, pos.y);
+    const fontSize = Math.max(this._minFontPx(4), Math.abs(ent.height() * this.view.scale));
+    ctx.font = `${fontSize}px 'MS Gothic', sans-serif`;
+    ctx.save();
+    ctx.setLineDash([]);
+    ctx.translate(sx, sy);
+    ctx.rotate(-ent.rotation() * Math.PI / 180);
+    // 制御文字の除去とアタッチメントポイント(1-9)の計算
+    // (ent.plainText()を使用。以前はここに不完全な重複実装があり、
+    //  {\fArial;...}形式のオーバーライドや \~ ・ \\ の処理が抜けていた)
+    const plainText = ent.plainText();
+    const lines = plainText.split('\n');
+    const ap = ent.ap || 1;
+    const hAp = ap % 3 === 0 ? 3 : ap % 3; // 1=left, 2=center, 3=right
+    const vAp = Math.floor((ap - 1) / 3); // 0=top, 1=middle, 2=bottom
+    ctx.textAlign = hAp === 2 ? "center" : (hAp === 3 ? "right" : "left");
+    ctx.textBaseline = "top";
+    // 【修正 0.952】行の高さは行送りの倍率 (44) を入れた値で数える。0.951 までは 1.2 のままで、倍率 2 の下揃えの 3 行が基準点の下へはみ出た
+    const step = fontSize * (ent.lineSpacing() || 1.2);
+    const totalH = step * lines.length;
+    let offsetY = vAp === 0 ? 0 : (vAp === 1 ? -totalH / 2 : -totalH);
+    for (let i = 0; i < lines.length; i++) {
+      ctx.fillText(lines[i], 0, offsetY + i * step);
+    }
+    ctx.restore();
+  }
+  /** 【変更 0.1673】楕円・楕円弧を描く。0.1672 までは renderEntity の中にあった (中身は同じ) */
+  _paintEllipse(ent: CadEllipse) {
+    const ctx = this.ctx;
+    // 【重大修正】majorAxisEndpointは中心からの相対ベクトルであり(mathacadの
+    // rotationAngle()/majorAxisLength()もcenterを減算せず直接使っている)、
+    // 以前はここでwCenterを誤って減算していたため、実際の長軸長(数単位程度)ではなく
+    // 「原点から中心までの距離」に近い巨大な値が半径として使われ、楕円が図面全体を
+    // 覆うほど巨大に描画される原因になっていた。
+    const c = this.toScreen(ent.center().x, ent.center().y);
+    const wMe = ent.majorAxisEndpoint();
+    const rotation = Math.atan2(wMe.y, wMe.x);
+    const majorLen = Math.sqrt(wMe.x * wMe.x + wMe.y * wMe.y) * this.view.scale;
+    const minorLen = majorLen * ent.minorRatio();
+    ctx.save();
+    ctx.translate(c[0], c[1]);
+    ctx.scale(1, -1);
+    ctx.rotate(rotation);
+    ctx.beginPath();
+    // SFC/DXFのEllipseパラメータ角は標準的に反時計回りのため anticlockwise=false
+    ctx.ellipse(0, 0, majorLen, minorLen, 0, ent.startParam(), ent.endParam(), false);
+    ctx.stroke();
+    ctx.restore();
+  }
+  /** 【変更 0.1673】スプラインを描く。0.1672 までは renderEntity の中にあった (中身は同じ) */
+  _paintSpline(ent: CadSpline) {
+    const ctx = this.ctx;
+    // 制御点を直接結ぶのではなく、B-Spline曲線を評価して描画する
+    const pts = SplineEvaluator.evaluate(ent);
+    if (pts.length < 2) return;
+    ctx.beginPath();
+    const p0 = this.toScreen(pts[0].x, pts[0].y, this._scratchPt1);
+    ctx.moveTo(p0[0], p0[1]);
+    for (let i = 1; i < pts.length; i++) {
+      const p = this.toScreen(pts[i].x, pts[i].y, this._scratchPt1);
+      ctx.lineTo(p[0], p[1]);
+    }
+    // mathacad/renderer/svg/SvgRenderer.renderSpline(): isClosed()ならパスを閉じる
+    if (ent.isClosed()) ctx.closePath();
+    ctx.stroke();
+  }
+  /** 【変更 0.1673】寸法を描く。0.1672 までは renderEntity の中にあった (中身は同じ) */
+  _paintDimension(ent: CadDimension, compositionScale: number, layerColor: CadColor) {
+    const ctx = this.ctx;
+    // SvgRenderer/PdfRendererと同様に、匿名ブロック(*D)を展開して描画
+    // 【変更 0.857】寸法のブロックの中にある寸法は、そのブロックをたどらない (下の「測った点から描く」に回す)。
+    // 正規の *D ブロックの中に DIMENSION は無い。0.802 までは上限なしにたどったので、「寸法 2 個が次のブロックを指す」を
+    // N 段つないだ数 KB の DXF で描く回数が 2^N になり (22 段で 629 万回)、縮小画像を作るだけで画面が固まった。
+    // 自分を指す寸法では呼び出しが深くなりすぎて RangeError になり、図面が空になった (0.802 のレビューの A1)
+    const block = this._inDimBlock ? undefined : this.doc.blocks()[ent.blockName()];
+    if (block) {
+      this._inDimBlock = true;
+      try {
+      // 【重大バグ修正】以前は子要素をrenderEntity()に直接渡すだけで、
+      // 子要素自体がCadInsert(端点記号"_ARCHTICK"等への参照)だった
+      // 場合の再帰的なブロック展開を一切行っていなかった。renderEntity()
+      // は既に解決済みのプリミティブ図形を描画するだけであり、ブロックを
+      // 展開する機能を持たないため、未展開のCadInsertがそのまま渡されると
+      // 「未定義ブロック」フォールバック表示に直行していた(実データ:
+      // Little_Square.dwgで寸法線の端点記号がことごとく赤いフォールバック
+      // 文字列として表示される原因だった)。CadInsertの子要素は
+      // transformInsertEntitiesで再帰的に展開してから描画する。
+      for (const bEnt of block.entities()) {
+        if (bEnt instanceof CadInsert) {
+          const nestedBlock = this.doc.blocks()[bEnt.blockName()];
+          if (nestedBlock) {
+            const expanded = DocumentPostProcessor.transformInsertEntities(bEnt, nestedBlock, this.doc.blocks(), 0);
+            for (const ex of expanded) this.renderEntity(ex, layerColor, compositionScale);
             continue;
           }
         }
-        // バルジがない（直線）、または距離が近すぎる場合
-        const p = this.toScreen(v2.point.x, v2.point.y, this._scratchPt1);
-        ctx.lineTo(p[0], p[1]);
+        this.renderEntity(bEnt, layerColor, compositionScale);
       }
-      if (ent.closed()) ctx.closePath();
-      ctx.stroke();
-    } else if (ent instanceof CadSolid) {
-      // DXF/SXFのSOLID頂点順序は p1,p2,p4,p3 (連番ではない)。mathacad/model/entity/CadSolid.java
-      // および SvgRenderer.renderSolid() のコメント・実装を参照。
-      const p1 = this.toScreen(ent.p1.x, ent.p1.y);
-      const p2 = this.toScreen(ent.p2.x, ent.p2.y);
-      const p4 = this.toScreen(ent.p4.x, ent.p4.y);
-      const p3 = this.toScreen(ent.p3.x, ent.p3.y);
-      ctx.beginPath();
-      ctx.moveTo(p1[0], p1[1]);
-      ctx.lineTo(p2[0], p2[1]);
-      ctx.lineTo(p4[0], p4[1]);
-      ctx.lineTo(p3[0], p3[1]);
-      ctx.closePath();
-      ctx.fill();
-    } else if (ent instanceof CadXline) {
-      // 【追加 0.971】XLINE・RAY。画面の外まで伸ばして引く
-      const d = Math.hypot(ent.dir.x, ent.dir.y);
-      if (!(d > 0) || !Number.isFinite(d)) return;
-      const ux = ent.dir.x / d, uy = ent.dir.y / d;
-      // 伸ばす長さ: 基点から画面 (仮の画面) の中心までと、画面の対角線の分 (回した表示でも足りる)
-      const vs = this._vsize(), c = this._screenToWorld(vs.w / 2, vs.h / 2);
-      const far = Math.hypot(c[0] - ent.base.x, c[1] - ent.base.y) + 3 * Math.hypot(vs.w, vs.h) / Math.abs(this.view.scale || 1);
-      if (!(far > 0) || !Number.isFinite(far)) return;
-      const a = this.toScreen(ent.ray ? ent.base.x : ent.base.x - ux * far, ent.ray ? ent.base.y : ent.base.y - uy * far);
-      const b = this.toScreen(ent.base.x + ux * far, ent.base.y + uy * far);
-      ctx.beginPath();
-      ctx.moveTo(a[0], a[1]);
-      ctx.lineTo(b[0], b[1]);
-      ctx.stroke();
-    } else if (ent instanceof CadWipeout) {
-      // 【追加 0.971】WIPEOUT。背景の色で塗って下の図形を隠し、枠を出す指定なら図形の色で枠を引く
-      if (ent.boundary.length < 3) return;
-      ctx.beginPath();
-      ent.boundary.forEach((p, i) => { const s = this.toScreen(p.x, p.y); if (i) ctx.lineTo(s[0], s[1]); else ctx.moveTo(s[0], s[1]); });
-      ctx.closePath();
-      ctx.save();
-      ctx.fillStyle = CadRenderer.themeBg(this.theme);
-      ctx.fill();
-      ctx.restore();
-      if (ent.frame) ctx.stroke();
-    } else if (ent instanceof CadPoint) {
-      const p = this.toScreen(ent.pos.x, ent.pos.y);
-      ctx.beginPath();
-      // 【変更 0.947】Shapefile の点は地物そのものなので、見える大きさ (半径 2.5 画素) で描く。図面の点は今までどおり小さく
-      // 【追加 0.1232】JWW の「実点を指定半径で描く」図面は、線色ごとの半径 (用紙の mm。JWW の座標も用紙の mm) で描く
-      const pm = ent._props?.pointMm;
-      const r = pm && pm > 0 ? Math.max(0.75, pm * effectiveScale) : (this.doc && (this.doc._shp || this.doc._sima || this.doc._dm) ? 2.5 : 0.75);
-      ctx.arc(p[0], p[1], r, 0, Math.PI * 2); // PDFRendererに合わせて点を小さく
-      ctx.fill();
-    } else if (ent instanceof CadText) {
-      // 【追加 0.1232】JWW の文字の背景 (見出しの m_nMojiBG の一の位)。2 = 字の輪郭を背景色で縁取る、3 = 文字の範囲 (増寸法 pad mm 広げる) を背景色で塗る。
-      //   どちらも字の下に背景色を置いてから字を描く (重なった線が字の周りだけ消える)
-      const tbg = ent instanceof CadText && this.doc && this.doc._jww && this.doc._jww.textBg;
-      const fillT = (t: string, x: number, y: number) => {
-        if (tbg && t) {
-          ctx.save();
-          const bgc = CadRenderer.themeBg(this.theme);
-          if (tbg.mode === 3) {
-            const m = ctx.measureText(t), pad = tbg.pad * effectiveScale;
-            ctx.fillStyle = bgc;
-            ctx.fillRect(x - m.actualBoundingBoxLeft - pad, y - m.actualBoundingBoxAscent - pad,
-              m.actualBoundingBoxLeft + m.actualBoundingBoxRight + 2 * pad, m.actualBoundingBoxAscent + m.actualBoundingBoxDescent + 2 * pad);
-          } else {
-            const px = parseFloat((/([0-9.]+)px/.exec(ctx.font) || [])[1] || '') || 10;
-            ctx.strokeStyle = bgc;
-            ctx.lineWidth = Math.max(1, px * 0.18);
-            ctx.lineJoin = 'round';
-            ctx.setLineDash([]);
-            ctx.strokeText(t, x, y);
-          }
-          ctx.restore();
+      } finally { this._inDimBlock = false; }
+    } else if (ent.featurePoint1() && ent.featurePoint2()) {
+      // 【重大修正】mathacad/renderer/svg/SvgRenderer.java の
+      // renderDimensionFromPoints()/renderLinearDimFromPoints()/drawArrowhead()相当。
+      // 以前はdefPt(寸法線中点)→txtPos(文字位置)へ単純に直線を引くだけで、
+      // これが斜めの「矢印のような」余計な線として見えていた。延長線・寸法線・
+      // 矢印(開いた山形)を正しく再現する。
+      this.renderDimensionFromPoints(ent);
+      const tm = ent.textMidpoint();
+      if (ent.dimensionText() && tm) {   // 【変更 0.388】文字の位置の無い寸法は、寸法の文字を描かない
+        // 【修正 v0.89】font を指定していなかったため、直前に描いた図形の
+        // フォントサイズをそのまま引き継いで寸法値が極端に大きく/小さく
+        // 表示されることがあった。また textAlign を save/restore の外で
+        // 変更しており、以降の描画に状態が漏れていた。
+        const b = this.toScreen(tm.x, tm.y);
+        // 【修正 0.103】SXFが実際に持っている文字高を最優先で使う。
+        // 従来の「寸法線中点と文字位置の距離×0.7」という推定は、文字を
+        // 寸法線から離して配置する図面で桁違いに大きな文字を生んでいた
+        // (C0DF016Z.SFC で 3.25mm の寸法値が 27mm で描かれていた)。
+        // 文字高を持たない形式(DXF/DWG)のみ従来の推定にフォールバックする。
+        let fs;
+        if (isFinite(ent.txtH) && ent.txtH > 0) {
+          fs = Math.max(this._minFontPx(1), ent.txtH * this.view.scale);
+        } else {
+          const dp = ent.definitionPoint();
+          const off = dp ? Math.max(Math.abs(tm.y - dp.y), Math.abs(tm.x - dp.x)) : 0;
+          fs = Math.max(this._minFontPx(8), (off > 0.001 ? off * 0.7 : 2.5) * this.view.scale);
         }
-        ctx.fillText(t, x, y);
-      };
-      // 【追加 0.209】DXF・DWG の「両端揃え」(72=3) と「フィット」(72=5) は、点 10 から点 11 までに
-      // 文字を収める。0.208 までは点 11 (終わりの点) から左揃えで描いていたので、文字が範囲の外へ出ていた。
-      //   両端揃え: 幅に合わせて文字の大きさごと変える。フィット: 高さはそのまま、幅だけ合わせる。
-      if ((ent.ha === 3 || ent.ha === 5) && ent.alignPt && ent.pos && !ent.isVert) {
-        const t1 = (ent.plainText().split('\n')[0]) || '';
-        const a = this.toScreen(ent.pos.x, ent.pos.y), b = this.toScreen(ent.alignPt.x, ent.alignPt.y);
-        const dist = Math.hypot(b[0] - a[0], b[1] - a[1]);
-        if (t1 && dist > 0.01) {
-          const fs = Math.max(this._minFontPx(4), Math.abs(ent.height() * this.view.scale));
-          ctx.font = `${ent.bold ? 'bold ' : ''}${fs}px 'MS Gothic', sans-serif`;
-          const mw = ctx.measureText(t1).width;
-          ctx.save();
-          ctx.textAlign = 'left';
-          ctx.textBaseline = 'alphabetic';
-          ctx.setLineDash([]);
-          ctx.translate(a[0], a[1]);
-          ctx.rotate(Math.atan2(b[1] - a[1], b[0] - a[0]));
-          if (mw > 0.01) { const k = dist / mw; ctx.scale(k, ent.ha === 3 ? k : 1); }
-          fillT(t1, 0, 0);
+        ctx.save();
+        ctx.font = `${fs}px 'MS Gothic', sans-serif`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.setLineDash([]);
+        // 【修正 0.103】文字回転角(末尾10パラメータの7番目)を反映する。
+        const rotDeg = isFinite(ent.txtRot) ? ((ent.txtRot % 360) + 360) % 360 : 0;
+        const nrm = rotDeg > 180 ? rotDeg - 360 : rotDeg;
+        if (Math.abs(nrm) > 0.5) {
+          ctx.translate(b[0], b[1]);
+          ctx.rotate(-nrm * Math.PI / 180);
+          ctx.fillText(ent.dimensionText(), 0, 0);
+        } else {
+          ctx.fillText(ent.dimensionText(), b[0], b[1]);
+        }
+        ctx.restore();
+      }
+    }
+  }
+  /** 【変更 0.1673】ハッチングを描く。0.1672 までは renderEntity の中にあった (中身は同じ) */
+  _paintHatch(ent: CadHatch) {
+    const ctx = this.ctx;
+    // mathacad/renderer/svg/SvgRenderer.java の renderHatch()/renderHatchLines() 相当。
+    // SOLIDは半透明フィル+輪郭線、LINE_PATTERN/PREDEFINEDは輪郭線+内部ハッチ線を描画する。
+    const loops = ent.boundaries().filter(loop => loop.length >= 3);
+    if (loops.length > 0) {
+      const boundaryPath = new Path2D();
+      // 【追加 0.706】ハッチングの方式 (DXF の 75): 1 = いちばん外側の輪とその内の島まで、2 = いちばん外側の輪だけ (中も全部塗る)。
+      // 塗りと模様に使う輪をここで選ぶ (輪郭は全部引く)。0.701 までは方式を見ずにいつも 1 つおきだった (0.680 のレビューの DXF ハッチング方式)
+      const fillLoops = ent.style ? CadRenderer.hatchLoopsForStyle(ent, loops) : loops;
+      const fillPath = fillLoops === loops ? boundaryPath : new Path2D();
+      if (fillPath !== boundaryPath) for (const loop of fillLoops) {
+        const p0 = this.toScreen(loop[0].x, loop[0].y, this._scratchPt1);
+        fillPath.moveTo(p0[0], p0[1]);
+        for (let i = 1; i < loop.length; i++) { const p = this.toScreen(loop[i].x, loop[i].y, this._scratchPt1); fillPath.lineTo(p[0], p[1]); }
+        fillPath.closePath();
+      }
+      for (const loop of loops) {
+        const p0 = this.toScreen(loop[0].x, loop[0].y, this._scratchPt1);
+        boundaryPath.moveTo(p0[0], p0[1]);
+        for (let i = 1; i < loop.length; i++) {
+          const p = this.toScreen(loop[i].x, loop[i].y, this._scratchPt1);
+          boundaryPath.lineTo(p[0], p[1]);
+        }
+        boundaryPath.closePath();
+      }
+      if (ent.opaque) {
+        ctx.fill(fillPath, 'evenodd');   // 【追加 0.605】JWW の円のソリッドは四角のソリッドと同じく、濃く塗るだけ
+      } else if (ent.hType === CadHatch.HatchType.SOLID) {
+        ctx.save();
+        ctx.globalAlpha = 0.3;
+        ctx.fill(fillPath, 'evenodd');   // 【変更 0.209】中の島 (穴) は塗らない
+        ctx.restore();
+        ctx.stroke(boundaryPath);
+      } else {
+        ctx.stroke(boundaryPath);
+        ctx.save();
+        ctx.clip(fillPath, 'evenodd');   // 【変更 0.209】中の島 (穴) にはハッチ線を引かない
+        const b = ent.bounds();
+        // 【追加 0.706】模様の線の組が 2 つ以上か破線を含むときは、組ごとに基準点・ずれ・破線のとおりに引く (0.701 までは 1 組目だけを実線で引いた。
+        // 0.680 のレビューの DXF の複数線ハッチング)。1 組の実線は今までどおりの引き方
+        if (ent.patLines && (ent.patLines.length > 1 || ent.patLines.some(l => l.dash.length > 0))) {
+          this.drawHatchPatLines(ctx, ent.patLines, b);
           ctx.restore();
           return;
         }
-      }
-      const pos = ent.effectivePosition();
-      const [sx, sy] = this.toScreen(pos.x, pos.y);
-      const fontSize = Math.max(this._minFontPx(4), Math.abs(ent.height() * this.view.scale));
-      ctx.font = `${ent.bold ? 'bold ' : ''}${fontSize}px 'MS Gothic', sans-serif`;
-      // SvgRendererに準拠したテキストのアライメント処理
-      const ha = ent.ha || 0;
-      const va = (ha === 4) ? 2 : (ent.va || 0);
-      ctx.save();
-      // 【修正 v0.89】textAlign を save() の前で変更していたため restore() で
-      // 戻らず、後続の図形(寸法値等)の配置に影響していた。
-      ctx.textAlign = (ha === 1 || ha === 4) ? "center" : (ha === 2 ? (ent.isVert ? "center" : "right") : "left");
-      ctx.setLineDash([]);
-      ctx.translate(sx, sy);
-      if (Math.abs(ent.rot) > 0.01) ctx.rotate(-ent.rot * Math.PI / 180);
-      if (Math.abs(ent.wf - 1.0) > 0.01) ctx.scale(ent.wf, 1);
-      // 【追加 0.706】DXF の TEXT の鏡像 (71 の 2 = 左右、4 = 上下)。挿入点を軸に裏返す
-      if (ent.mirror) ctx.scale(ent.mirror & 2 ? -1 : 1, ent.mirror & 4 ? -1 : 1);
-      // 【追加 0.971】斜体 (DXF の 51・DWG の Oblique ang)。字の上ほど右へずらす (画面の y は下向きなので x' = x − tan(角度)·y)
-      if (ent.oblique) ctx.transform(1, 0, -Math.tan(ent.oblique * Math.PI / 180), 1, 0, 0);
-      // 【重大バグ修正】以前はplainText()(改行\nを含みうる)を1回のfillText()
-      // 呼び出しでそのまま渡していたが、Canvas APIは\nを改行として解釈しない
-      // ため、複数行が全て同じ位置に重なって描画されていた(実データ:
-      // truetype.dwgのフォント名一覧で、複数のフォント名が完全に重なって
-      // 見える原因だった)。CadMtextと同様に\nで分割し、縦方向にスタックする。
-      const lines = ent.plainText().split('\n');
-      // 【修正 0.103】SXFが文字列長を持つ文字要素は、CADの等幅組版
-      // (全角=文字高、半角=文字高/2)に従って1文字ずつ位置を決めて描画する。
-      // 以前は文字列全体を1回のfillText()に渡していたため、閲覧環境に
-      // MS ゴシックが無く代替フォントに置き換わると字送りが変わり、
-      // 表題欄のセルから文字がはみ出していた。文字列全体を横に引き伸ばす
-      // 方式も試したが、全角空白を多く含む文字列(「　…　○○○○その2 工事」)で
-      // 可視部分だけが2.5倍に伸びてしまうため、等幅組版に改めた。
-      // 【追加 0.103】縦書き(文字書出し方向=2)の1文字ずつ縦に積む組版。
-      // 以前は isVert を保持していても描画側が横書きのまま扱っており、
-      // 地形図の地名注記(「主要地方道住吉」「ゲートボール場」等)が
-      // 横一列に並んでいた。
-      if (ent.isVert && lines.length <= 1 && (lines[0] || '').length) {
-        const s = Array.from(lines[0]);
-        const sp = (isFinite(ent.fitSp) ? ent.fitSp : 0) * this.view.scale;
-        // 【追加 0.1263】JWW の縦字 (halfSp) は、半角の字を半分の送り・半分の字間にして寝かせて描く (Jw_cad の画面と同じ)。
-        //   それ以外 (SXF・DXF・DWG の縦書き) は今までどおり、どの字も同じ送り
-        const half = (ch: string) => !!ent.halfSp && !CadRenderer.isFullWidthChar(ch);
-        const units = s.map(ch => half(ch) ? 0.5 : 1);
-        const gaps = s.map((ch, i) => i === s.length - 1 ? 0 : (half(ch) ? sp / 2 : sp));
-        const unitSum = units.reduce((a, u) => a + u, 0), gapSum = gaps.reduce((a, g) => a + g, 0);
-        let cell = fontSize;
-        if (isFinite(ent.fitW) && ent.fitW > 0 && unitSum > 0) {
-          const c = (Math.abs(ent.fitW * this.view.scale) - gapSum) / unitSum;
-          if (c > fontSize * 0.5 && c < fontSize * 2) cell = c;
-        }
-        const totalPx = cell * unitSum + gapSum;
-        // 縦書きの配置基点: 上(va=3)を起点に下方向へ流す。
-        let cy = (va === 3) ? 0 : (va === 2 ? -totalPx / 2 : -totalPx);
-        const cxOff = (ha === 0) ? fontSize / 2 : (ha === 2 ? -fontSize / 2 : 0);
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        s.forEach((ch, i) => {
-          const adv = cell * units[i];
-          if (ch !== ' ' && ch !== '　') {
-            if (half(ch)) {
-              ctx.save();
-              ctx.translate(cxOff, cy + adv / 2);
-              ctx.rotate(Math.PI / 2);
-              fillT(ch, 0, 0);
-              ctx.restore();
-            } else fillT(ch, cxOff, cy + adv / 2);
-          }
-          cy += adv + gaps[i];
-        });
-        ctx.restore();
-        return;
-      }
-      if (isFinite(ent.fitW) && ent.fitW > 0 && !ent.isVert && lines.length <= 1 && (lines[0] || '').length) {
-        const s = Array.from(lines[0]);
-        // 1文字ぶんの送り = 全角なら文字高、半角なら文字高の半分。
-        // 字間(fitSp)は文字と文字のあいだにのみ入る。
-        const sp = (isFinite(ent.fitSp) ? ent.fitSp : 0) * this.view.scale;
-        const cellPx = s.map(ch => (CadRenderer.isFullWidthChar(ch) ? 1 : 0.5) * fontSize);
-        // 【追加 0.616】JWW (halfSp) は半角の文字のあとの字間が半分
-        const gapPx = s.map((ch, i) => i === s.length - 1 ? 0 : (ent.halfSp && !CadRenderer.isFullWidthChar(ch) ? sp / 2 : sp));
-        let sum = 0;
-        for (let i = 0; i < s.length; i++) sum += cellPx[i] + gapPx[i];
-        const totalPx = Math.abs(ent.fitW * this.view.scale);
-        // 実測(フォント高から算出した理論値)と文字列長のズレを吸収する。
-        // 通常は 1.0 付近で、極端な値は元データ側の異常として無視する。
-        let k = (sum > 0.01 && totalPx > 0.01) ? totalPx / sum : 1;
-        if (!(k > 0.5 && k < 2)) k = 1;
-        const drawnW = sum * k;
-        let cursor = (ha === 1 || ha === 4) ? -drawnW / 2 : (ha === 2 ? -drawnW : 0);
-        ctx.textAlign = "center";
-        ctx.textBaseline = (va === 1) ? "bottom" : (va === 2 ? "middle" : (va === 3 ? "top" : "alphabetic"));
-        for (let i = 0; i < s.length; i++) {
-          const cell = cellPx[i] * k;
-          const ch = s[i];
-          if (ch !== ' ' && ch !== '　') fillT(ch, cursor + cell / 2, 0);
-          cursor += cell + gapPx[i] * k;
+        const angleRad = (ent.ang || 0) * Math.PI / 180;
+        const cos = Math.cos(angleRad),
+          sin = Math.sin(angleRad);
+        const cx = (b.minX + b.maxX) / 2,
+          cy = (b.minY + b.maxY) / 2;
+        const diag = Math.sqrt((b.maxX - b.minX) ** 2 + (b.maxY - b.minY) ** 2);
+        // 【修正 0.185】線の本数は 4,000 本ほどまで (間隔がとても小さい値だと何百億本を
+        // 引こうとして、一覧のサムネイルを含めて画面が固まった)
+        const spacing = Math.max(ent.scl > 0 ? ent.scl : 5.0, diag / 2000);
+        const count = Math.floor(diag / spacing) + 1;
+        for (let i = -count; i <= count; i++) {
+          const offset = i * spacing;
+          const px = cx + offset * (-sin);
+          const py = cy + offset * cos;
+          const w1 = this.toScreen(px - diag * cos, py - diag * sin, this._scratchPt1);
+          const w2 = this.toScreen(px + diag * cos, py + diag * sin, this._scratchPt2);
+          ctx.beginPath();
+          ctx.moveTo(w1[0], w1[1]);
+          ctx.lineTo(w2[0], w2[1]);
+          ctx.stroke();
         }
         ctx.restore();
-        return;
       }
-      if (lines.length <= 1) {
-        ctx.textBaseline = (va === 1) ? "bottom" : (va === 2 ? "middle" : (va === 3 ? "top" : "alphabetic"));
-        fillT(lines[0] || "", 0, 0);
-      } else {
-        ctx.textBaseline = "alphabetic";
-        const lineH = fontSize * 1.2;
-        const totalH = lineH * (lines.length - 1);
-        // va(全体の垂直アライメント)は複数行ブロック全体に対して適用する
-        const startY = (va === 1) ? -totalH : (va === 2 ? -totalH / 2 : (va === 3 ? 0 : 0));
-        for (let i = 0; i < lines.length; i++) {
-          fillT(lines[i], 0, startY + i * lineH);
-        }
-      }
-      ctx.restore();
-    } else if (ent instanceof CadMtext) {
-      const pos = ent.position();
-      const [sx, sy] = this.toScreen(pos.x, pos.y);
-      const fontSize = Math.max(this._minFontPx(4), Math.abs(ent.height() * this.view.scale));
-      ctx.font = `${fontSize}px 'MS Gothic', sans-serif`;
-      ctx.save();
-      ctx.setLineDash([]);
-      ctx.translate(sx, sy);
-      ctx.rotate(-ent.rotation() * Math.PI / 180);
-      // 制御文字の除去とアタッチメントポイント(1-9)の計算
-      // (ent.plainText()を使用。以前はここに不完全な重複実装があり、
-      //  {\fArial;...}形式のオーバーライドや \~ ・ \\ の処理が抜けていた)
-      const plainText = ent.plainText();
-      const lines = plainText.split('\n');
-      const ap = ent.ap || 1;
-      const hAp = ap % 3 === 0 ? 3 : ap % 3; // 1=left, 2=center, 3=right
-      const vAp = Math.floor((ap - 1) / 3); // 0=top, 1=middle, 2=bottom
-      ctx.textAlign = hAp === 2 ? "center" : (hAp === 3 ? "right" : "left");
-      ctx.textBaseline = "top";
-      // 【修正 0.952】行の高さは行送りの倍率 (44) を入れた値で数える。0.951 までは 1.2 のままで、倍率 2 の下揃えの 3 行が基準点の下へはみ出た
-      const step = fontSize * (ent.lineSpacing() || 1.2);
-      const totalH = step * lines.length;
-      let offsetY = vAp === 0 ? 0 : (vAp === 1 ? -totalH / 2 : -totalH);
-      for (let i = 0; i < lines.length; i++) {
-        ctx.fillText(lines[i], 0, offsetY + i * step);
-      }
-      ctx.restore();
-    } else if (ent instanceof CadEllipse) {
-      // 【重大修正】majorAxisEndpointは中心からの相対ベクトルであり(mathacadの
-      // rotationAngle()/majorAxisLength()もcenterを減算せず直接使っている)、
-      // 以前はここでwCenterを誤って減算していたため、実際の長軸長(数単位程度)ではなく
-      // 「原点から中心までの距離」に近い巨大な値が半径として使われ、楕円が図面全体を
-      // 覆うほど巨大に描画される原因になっていた。
-      const c = this.toScreen(ent.center().x, ent.center().y);
-      const wMe = ent.majorAxisEndpoint();
-      const rotation = Math.atan2(wMe.y, wMe.x);
-      const majorLen = Math.sqrt(wMe.x * wMe.x + wMe.y * wMe.y) * this.view.scale;
-      const minorLen = majorLen * ent.minorRatio();
-      ctx.save();
-      ctx.translate(c[0], c[1]);
-      ctx.scale(1, -1);
-      ctx.rotate(rotation);
-      ctx.beginPath();
-      // SFC/DXFのEllipseパラメータ角は標準的に反時計回りのため anticlockwise=false
-      ctx.ellipse(0, 0, majorLen, minorLen, 0, ent.startParam(), ent.endParam(), false);
-      ctx.stroke();
-      ctx.restore();
-    } else if (ent instanceof CadSpline) {
-      // 制御点を直接結ぶのではなく、B-Spline曲線を評価して描画する
-      const pts = SplineEvaluator.evaluate(ent);
-      if (pts.length < 2) return;
-      ctx.beginPath();
-      const p0 = this.toScreen(pts[0].x, pts[0].y, this._scratchPt1);
-      ctx.moveTo(p0[0], p0[1]);
-      for (let i = 1; i < pts.length; i++) {
-        const p = this.toScreen(pts[i].x, pts[i].y, this._scratchPt1);
-        ctx.lineTo(p[0], p[1]);
-      }
-      // mathacad/renderer/svg/SvgRenderer.renderSpline(): isClosed()ならパスを閉じる
-      if (ent.isClosed()) ctx.closePath();
-      ctx.stroke();
-    } else if (ent instanceof CadDimension) {
-      // SvgRenderer/PdfRendererと同様に、匿名ブロック(*D)を展開して描画
-      // 【変更 0.857】寸法のブロックの中にある寸法は、そのブロックをたどらない (下の「測った点から描く」に回す)。
-      // 正規の *D ブロックの中に DIMENSION は無い。0.802 までは上限なしにたどったので、「寸法 2 個が次のブロックを指す」を
-      // N 段つないだ数 KB の DXF で描く回数が 2^N になり (22 段で 629 万回)、縮小画像を作るだけで画面が固まった。
-      // 自分を指す寸法では呼び出しが深くなりすぎて RangeError になり、図面が空になった (0.802 のレビューの A1)
-      const block = this._inDimBlock ? undefined : this.doc.blocks()[ent.blockName()];
-      if (block) {
-        this._inDimBlock = true;
-        try {
-        // 【重大バグ修正】以前は子要素をrenderEntity()に直接渡すだけで、
-        // 子要素自体がCadInsert(端点記号"_ARCHTICK"等への参照)だった
-        // 場合の再帰的なブロック展開を一切行っていなかった。renderEntity()
-        // は既に解決済みのプリミティブ図形を描画するだけであり、ブロックを
-        // 展開する機能を持たないため、未展開のCadInsertがそのまま渡されると
-        // 「未定義ブロック」フォールバック表示に直行していた(実データ:
-        // Little_Square.dwgで寸法線の端点記号がことごとく赤いフォールバック
-        // 文字列として表示される原因だった)。CadInsertの子要素は
-        // transformInsertEntitiesで再帰的に展開してから描画する。
-        for (const bEnt of block.entities()) {
-          if (bEnt instanceof CadInsert) {
-            const nestedBlock = this.doc.blocks()[bEnt.blockName()];
-            if (nestedBlock) {
-              const expanded = DocumentPostProcessor.transformInsertEntities(bEnt, nestedBlock, this.doc.blocks(), 0);
-              for (const ex of expanded) this.renderEntity(ex, layerColor, compositionScale);
-              continue;
-            }
-          }
-          this.renderEntity(bEnt, layerColor, compositionScale);
-        }
-        } finally { this._inDimBlock = false; }
-      } else if (ent.featurePoint1() && ent.featurePoint2()) {
-        // 【重大修正】mathacad/renderer/svg/SvgRenderer.java の
-        // renderDimensionFromPoints()/renderLinearDimFromPoints()/drawArrowhead()相当。
-        // 以前はdefPt(寸法線中点)→txtPos(文字位置)へ単純に直線を引くだけで、
-        // これが斜めの「矢印のような」余計な線として見えていた。延長線・寸法線・
-        // 矢印(開いた山形)を正しく再現する。
-        this.renderDimensionFromPoints(ent);
-        const tm = ent.textMidpoint();
-        if (ent.dimensionText() && tm) {   // 【変更 0.388】文字の位置の無い寸法は、寸法の文字を描かない
-          // 【修正 v0.89】font を指定していなかったため、直前に描いた図形の
-          // フォントサイズをそのまま引き継いで寸法値が極端に大きく/小さく
-          // 表示されることがあった。また textAlign を save/restore の外で
-          // 変更しており、以降の描画に状態が漏れていた。
-          const b = this.toScreen(tm.x, tm.y);
-          // 【修正 0.103】SXFが実際に持っている文字高を最優先で使う。
-          // 従来の「寸法線中点と文字位置の距離×0.7」という推定は、文字を
-          // 寸法線から離して配置する図面で桁違いに大きな文字を生んでいた
-          // (C0DF016Z.SFC で 3.25mm の寸法値が 27mm で描かれていた)。
-          // 文字高を持たない形式(DXF/DWG)のみ従来の推定にフォールバックする。
-          let fs;
-          if (isFinite(ent.txtH) && ent.txtH > 0) {
-            fs = Math.max(this._minFontPx(1), ent.txtH * this.view.scale);
-          } else {
-            const dp = ent.definitionPoint();
-            const off = dp ? Math.max(Math.abs(tm.y - dp.y), Math.abs(tm.x - dp.x)) : 0;
-            fs = Math.max(this._minFontPx(8), (off > 0.001 ? off * 0.7 : 2.5) * this.view.scale);
-          }
-          ctx.save();
-          ctx.font = `${fs}px 'MS Gothic', sans-serif`;
-          ctx.textAlign = "center";
-          ctx.textBaseline = "middle";
-          ctx.setLineDash([]);
-          // 【修正 0.103】文字回転角(末尾10パラメータの7番目)を反映する。
-          const rotDeg = isFinite(ent.txtRot) ? ((ent.txtRot % 360) + 360) % 360 : 0;
-          const nrm = rotDeg > 180 ? rotDeg - 360 : rotDeg;
-          if (Math.abs(nrm) > 0.5) {
-            ctx.translate(b[0], b[1]);
-            ctx.rotate(-nrm * Math.PI / 180);
-            ctx.fillText(ent.dimensionText(), 0, 0);
-          } else {
-            ctx.fillText(ent.dimensionText(), b[0], b[1]);
-          }
-          ctx.restore();
-        }
-      }
-    } else if (ent instanceof CadHatch) {
-      // mathacad/renderer/svg/SvgRenderer.java の renderHatch()/renderHatchLines() 相当。
-      // SOLIDは半透明フィル+輪郭線、LINE_PATTERN/PREDEFINEDは輪郭線+内部ハッチ線を描画する。
-      const loops = ent.boundaries().filter(loop => loop.length >= 3);
-      if (loops.length > 0) {
-        const boundaryPath = new Path2D();
-        // 【追加 0.706】ハッチングの方式 (DXF の 75): 1 = いちばん外側の輪とその内の島まで、2 = いちばん外側の輪だけ (中も全部塗る)。
-        // 塗りと模様に使う輪をここで選ぶ (輪郭は全部引く)。0.701 までは方式を見ずにいつも 1 つおきだった (0.680 のレビューの DXF ハッチング方式)
-        const fillLoops = ent.style ? CadRenderer.hatchLoopsForStyle(ent, loops) : loops;
-        const fillPath = fillLoops === loops ? boundaryPath : new Path2D();
-        if (fillPath !== boundaryPath) for (const loop of fillLoops) {
-          const p0 = this.toScreen(loop[0].x, loop[0].y, this._scratchPt1);
-          fillPath.moveTo(p0[0], p0[1]);
-          for (let i = 1; i < loop.length; i++) { const p = this.toScreen(loop[i].x, loop[i].y, this._scratchPt1); fillPath.lineTo(p[0], p[1]); }
-          fillPath.closePath();
-        }
-        for (const loop of loops) {
-          const p0 = this.toScreen(loop[0].x, loop[0].y, this._scratchPt1);
-          boundaryPath.moveTo(p0[0], p0[1]);
-          for (let i = 1; i < loop.length; i++) {
-            const p = this.toScreen(loop[i].x, loop[i].y, this._scratchPt1);
-            boundaryPath.lineTo(p[0], p[1]);
-          }
-          boundaryPath.closePath();
-        }
-        if (ent.opaque) {
-          ctx.fill(fillPath, 'evenodd');   // 【追加 0.605】JWW の円のソリッドは四角のソリッドと同じく、濃く塗るだけ
-        } else if (ent.hType === CadHatch.HatchType.SOLID) {
-          ctx.save();
-          ctx.globalAlpha = 0.3;
-          ctx.fill(fillPath, 'evenodd');   // 【変更 0.209】中の島 (穴) は塗らない
-          ctx.restore();
-          ctx.stroke(boundaryPath);
-        } else {
-          ctx.stroke(boundaryPath);
-          ctx.save();
-          ctx.clip(fillPath, 'evenodd');   // 【変更 0.209】中の島 (穴) にはハッチ線を引かない
-          const b = ent.bounds();
-          // 【追加 0.706】模様の線の組が 2 つ以上か破線を含むときは、組ごとに基準点・ずれ・破線のとおりに引く (0.701 までは 1 組目だけを実線で引いた。
-          // 0.680 のレビューの DXF の複数線ハッチング)。1 組の実線は今までどおりの引き方
-          if (ent.patLines && (ent.patLines.length > 1 || ent.patLines.some(l => l.dash.length > 0))) {
-            this.drawHatchPatLines(ctx, ent.patLines, b);
-            ctx.restore();
-            return;
-          }
-          const angleRad = (ent.ang || 0) * Math.PI / 180;
-          const cos = Math.cos(angleRad),
-            sin = Math.sin(angleRad);
-          const cx = (b.minX + b.maxX) / 2,
-            cy = (b.minY + b.maxY) / 2;
-          const diag = Math.sqrt((b.maxX - b.minX) ** 2 + (b.maxY - b.minY) ** 2);
-          // 【修正 0.185】線の本数は 4,000 本ほどまで (間隔がとても小さい値だと何百億本を
-          // 引こうとして、一覧のサムネイルを含めて画面が固まった)
-          const spacing = Math.max(ent.scl > 0 ? ent.scl : 5.0, diag / 2000);
-          const count = Math.floor(diag / spacing) + 1;
-          for (let i = -count; i <= count; i++) {
-            const offset = i * spacing;
-            const px = cx + offset * (-sin);
-            const py = cy + offset * cos;
-            const w1 = this.toScreen(px - diag * cos, py - diag * sin, this._scratchPt1);
-            const w2 = this.toScreen(px + diag * cos, py + diag * sin, this._scratchPt2);
-            ctx.beginPath();
-            ctx.moveTo(w1[0], w1[1]);
-            ctx.lineTo(w2[0], w2[1]);
-            ctx.stroke();
-          }
-          ctx.restore();
-        }
-      }
-    } else if (ent instanceof CadInsert) {
-      // 注意: 正常なブロックは render() 内で展開・キャッシュ済みのためここには到達しません。
-      // ここに到達するのは、ブロック定義が見つからない（データ欠損等）場合のみです。
-      // フォールバックとして、挿入点とブロック名を描画して欠損状態を可視化します。
-      const p = this.toScreen(ent.position().x, ent.position().y);
-      ctx.beginPath();
-      ctx.arc(p[0], p[1], 3, 0, Math.PI * 2);
-      ctx.fill();
-      const fontSize = Math.max(4, 8 * this.view.scale);
-      ctx.font = `${fontSize}px 'MS Gothic', sans-serif`;
-      ctx.textAlign = "left";
-      ctx.textBaseline = "bottom";
-      ctx.fillText(`[未定義ブロック: ${ent.blockName()}]`, p[0] + 5, p[1] - 5);
     }
+  }
+  /** 【変更 0.1673】定義の見つからないブロックの挿入を描く。0.1672 までは renderEntity の中にあった (中身は同じ) */
+  _paintMissingInsert(ent: CadInsert) {
+    const ctx = this.ctx;
+    // 注意: 正常なブロックは render() 内で展開・キャッシュ済みのためここには到達しません。
+    // ここに到達するのは、ブロック定義が見つからない（データ欠損等）場合のみです。
+    // フォールバックとして、挿入点とブロック名を描画して欠損状態を可視化します。
+    const p = this.toScreen(ent.position().x, ent.position().y);
+    ctx.beginPath();
+    ctx.arc(p[0], p[1], 3, 0, Math.PI * 2);
+    ctx.fill();
+    const fontSize = Math.max(4, 8 * this.view.scale);
+    ctx.font = `${fontSize}px 'MS Gothic', sans-serif`;
+    ctx.textAlign = "left";
+    ctx.textBaseline = "bottom";
+    ctx.fillText(`[未定義ブロック: ${ent.blockName()}]`, p[0] + 5, p[1] - 5);
   }
 }
 // 【変更 0.379】図面の解析の Worker と、届いた図面の復元は formats/cad/cad-worker-pool.ts に分けた。
