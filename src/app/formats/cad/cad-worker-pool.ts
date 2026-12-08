@@ -2,6 +2,7 @@
 import { UserError, errorWithKind } from '../../../common/errors';   // 【追加 0.846】
 import { CAD_FILE_BYTES } from '../../../common/limits';   // 【変更 0.516】上限は台帳から
 import { Bounds2D, CadArc, CadBlock, CadCircle, CadColor, CadDimension, CadDocument, CadEllipse, CadEntity, CadHatch, CadHeader, CadInsert, CadLayer, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadViewport, CadWipeout, CadXline, EntityProperties, PaperLayout, Point2D, shxMaxBytes } from '../../../cad-engine/index';
+import { kernelsModule } from '../../../common/kernels';   // 【追加 0.1601】
 // =================================================================================================
 // 【削除 0.299】let globalCadWorkerUrl (Worker の URL)。0.288・0.289 から作らなくなった。
 // 【削除 0.1481】ezjww の WASM (gzip + base64) を読む getEzjwwPack。JWC は TypeScript の読み取り (cad-engine/jwc) になった
@@ -153,7 +154,8 @@ export async function parseCadInWorker(file: File, timeoutMs = 30000, slot: stri
         buffer: buffer,
         fileName: file.name,
         ext: ext,
-        shx   // 【追加 0.972】
+        shx,   // 【追加 0.972】
+        kernels: kernelsModule()   // 【追加 0.1601】計算の部品 (組み立て済み。Worker は組み立て直さない)
       }, shx ? [buffer, shx] : [buffer]);
     }
   });

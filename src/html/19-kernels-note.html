@@ -1,0 +1,10 @@
+</script>
+    <!-- =================================================================================================
+     【追加 0.1601】計算の芯 (展開・照合値・点群の比べ・TIFF の CCITT と LZW・JPEG の予備・JWC の読み取りなど)。
+     rust/kernels を WebAssembly にしたもの (Qolédé 自身のソース。第三者の部品は含まない。JPEG の予備は libjpeg-turbo の計算を、
+     JWC は ezjww の読み方を写したもので、使用許諾は 23-libjpeg-turbo-note・18-ezjww-note)。
+     id="qd-kernels-pack" は wasm を base64 にしたもの (gzip にしない。呼ぶ所が同期なので new WebAssembly.Module で組み立てる)。
+     大きさとハッシュは docs/wasm.txt。作り方は tools/wasm-build.mjs (npm run wasm)。本体が組み立て、CAD・TIFF の Worker には
+     組み立てた部品を渡す (src/common/kernels.ts)。0.1591〜0.1600 は本体と 2 つの Worker の組み立てがそれぞれ持っていた。
+     ================================================================================================= -->
+    <script type="application/octet-stream" id="qd-kernels-pack" data-lib="Qolédé kernels">

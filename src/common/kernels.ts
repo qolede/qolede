@@ -6,8 +6,11 @@
 // 受け渡し: alloc でもらった受け皿に入力を置き、計算の関数を呼び、結果は result_ptr・result_len から写して result_clear で放す。
 // 部品の中で止まったら (panic・メモリー不足の trap) 次は起こし直す。メモリーが 32 MB を超えて膨らんだ部品も使い終わったら捨てる
 // (WebAssembly のメモリーは縮まないため)。画面に触らない。
+// 【変更 0.1601】部品は HTML に 1 回だけ埋め込む (id="qd-kernels-pack"、src/html/19-kernels-note.html)。0.1591〜0.1600 は ?raw で読み、
+//   本体・CAD の Worker・TIFF の Worker の組み立てがそれぞれ持っていた (HTML に 3 回、約 760 KB)。本体は埋め込みから組み立て、
+//   Worker には本体が組み立てた WebAssembly.Module を仕事の知らせと一緒に渡す (provideKernels。組み立て直さない)。
+//   試験 (Node) は tests/unit/setup-kernels.ts が渡す。
 // =================================================================================================
-import kernelsWasm from '../vendor/kernels/kernels.wasm.b64.txt?raw';
 import { base64ToBytes } from './base64';
 
 export interface KernelsExports {
@@ -48,10 +51,21 @@ export interface KernelsExports {
 let mod: WebAssembly.Module | null = null;
 let inst: KernelsExports | null = null;
 
+/** 【追加 0.1601】組み立て済みの部品 (本体から Worker へ) か wasm のバイト列 (試験) を受け取る。もう持っていれば何もしない */
+export function provideKernels(m: WebAssembly.Module | Uint8Array<ArrayBuffer>): void {
+  mod ??= m instanceof WebAssembly.Module ? m : new WebAssembly.Module(m);
+}
+/** 【追加 0.1601】組み立て済みの部品。本体の画面では HTML の埋め込み (id="qd-kernels-pack") から組み立てる。Worker へ渡すのにも使う */
+export function kernelsModule(): WebAssembly.Module {
+  if (mod) return mod;
+  const el = typeof document !== 'undefined' ? document.getElementById('qd-kernels-pack') : null;
+  if (!el) throw new Error('計算の部品 (qd-kernels-pack) が見つかりません。');
+  mod = new WebAssembly.Module(base64ToBytes((el.textContent || '').replace(/\s+/g, '')) as Uint8Array<ArrayBuffer>);
+  return mod;
+}
 /** 【追加 0.1596】部品を新しく起こす (メモリーは別。呼んだ側が持ち、要らなくなれば捨てる = JS のごみ集めで放される) */
 export function openKernels(): KernelsExports {
-  mod ??= new WebAssembly.Module(base64ToBytes(kernelsWasm.trim()) as Uint8Array<ArrayBuffer>);
-  return new WebAssembly.Instance(mod, {}).exports as unknown as KernelsExports;
+  return new WebAssembly.Instance(kernelsModule(), {}).exports as unknown as KernelsExports;
 }
 function kernels(): KernelsExports {
   inst ??= openKernels();

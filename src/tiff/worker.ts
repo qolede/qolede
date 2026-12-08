@@ -6,9 +6,11 @@ import { TiffDecoder } from './tiff-decoder';
 import { checkTiffMemory } from './check-memory';
 import { TIFF_PDF_MAIN_PIXELS, TIFF_PIXELS, TIFF_REDUCE_PIXELS } from '../common/limits';   // 【追加 0.871】
 import { bmpBitsFor, rgbaToBmp } from './bmp';   // 【追加 0.686】
+import { provideKernels } from '../common/kernels';   // 【追加 0.1601】
 
 self.onmessage = async function(e) {
   try {
+    if (e.data.kernels) provideKernels(e.data.kernels);   // 【追加 0.1601】本体が組み立てた計算の部品 (CCITT・LZW の展開)
     const buffer = e.data.buffer;
     const pageIndex = e.data.pageIndex || 0;
      const pages = TiffDecoder.listPages(buffer);

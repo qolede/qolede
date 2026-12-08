@@ -6,6 +6,7 @@ import { errorKind } from '../common/errors';   // 【追加 0.846】
 import { UserError } from '../common/errors';   // 【追加 0.567】
 import * as E from './index';
 import { ZipReader } from '../common/zip';   // 【追加 0.819】
+import { provideKernels } from '../common/kernels';   // 【追加 0.1601】
 // 【追加 0.819】SFZ・DWFx などの ZIP の記録の CRC が 0 で中身と合わないものは、読み取りの注意にする (図面は開く)
 ZipReader.onCrcZero = (name: string) => E.ParseWarn.skip('ZIP', new Error(ZipReader.crcZeroText(name)));
 
@@ -15,8 +16,9 @@ Object.assign(self, E);
 // ファイルをまたいで残してよいのは、読み取り部の定数だけ (【変更 0.1481】0.1480 までは JWC の部品 JwcReader._ez も)。読み飛ばしの数は毎回数え直す。
 // 【削除 0.1491】inflate の WASM (inflatePack・prepareInflate)。展開は TypeScript になった
 self.onmessage = async function (e) {
-  const { job, buffer, fileName, ext, shx } = e.data;   // 【変更 0.852】job = 本体の仕事の番号 (そのまま返す)
+  const { job, buffer, fileName, ext, shx, kernels } = e.data;   // 【変更 0.852】job = 本体の仕事の番号 (そのまま返す)
   try {
+    if (kernels) provideKernels(kernels);   // 【追加 0.1601】本体が組み立てた計算の部品 (展開・CRC・JWC など)
     // 【追加 0.109】この 1 ファイルぶんの読み飛ばしを数え直す
     E.ParseWarn.reset();
     let doc;
