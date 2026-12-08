@@ -89,6 +89,40 @@ function wireRecordTable(id: string) {
     });
   });
 }
+// 【追加 0.1566】ブラウザがそのまま再生できない動画を MP4 に作り直して (詰め替えて) から再生する所。AVI (Motion JPEG。0.1121) と
+// MPEG-TS (AVCHD。0.1117) で、待ちの表示・中止・失敗の知らせ・記録・作った MP4 の URL の入れ替えまで同じ 30 行をそれぞれ持っていた
+// (0.1565 まで)。違うのは文と作り直す関数だけ。作り直したら true (続けて AppState.previewUrl を再生する)。中止・失敗・古くなったら false
+async function playConverted(fileData: FileRec, token: number,
+  t: { intro: string; busy: string; canceled: string; failed: string; done: string },
+  convert: (o: { progress: (f: number) => void; stale: () => boolean }) => Promise<RemuxResult>): Promise<boolean> {
+  showUnsupported(t.intro);
+  const host = pageEl('view-unsupported');
+  let canceled = false;
+  const busy = Busy.show(host, t.busy, { cancel: () => { canceled = true; } });
+  let r: RemuxResult;
+  try {
+    r = await convert({ progress: f => busy.set(f), stale: () => canceled || isPreviewStale(token) });
+  } catch (e) {
+    busy.done();
+    if (isPreviewStale(token)) return false;
+    if (canceled || (e && (e as Error).name === 'AbortError')) { showUnsupported(t.canceled, true); return false; }
+    const gone = await goneErrorOf(fileOf(fileData));
+    if (isPreviewStale(token)) return false;
+    showUnsupported(failText('この動画', gone || e, '再生'), !!gone);
+    ReadLog.put(String((fileData.file && fileData.file.customPath) || fileData.name), fileData.name, fileData.id, 'video', [t.failed + (failReason(gone || e) || '理由は分かりません')], true);
+    return false;
+  }
+  busy.done();
+  if (isPreviewStale(token)) return false;
+  host.style.display = 'none';
+  const old = AppState.previewUrl;
+  AppState.previewUrl = createTrackedObjectURL(r.blob);
+  if (old) revokePreviewUrl(old);
+  for (const n of r.notes) showToast(n, 'warn');
+  ReadLog.put(String((fileData.file && fileData.file.customPath) || fileData.name), fileData.name, fileData.id, 'video', [t.done, ...r.notes], false);
+  return true;
+}
+
 export const PreviewStrategies: Record<string, PreviewStrategy> = {
   image: async (fileData, viewImageEl, token) => {
     const ext = (fileData.name.split('.').pop() || '').toLowerCase();
@@ -412,60 +446,22 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
       if (isPreviewStale(token)) return;
       const vs = info && info.streams.find(s => s.type === 'vids');
       if (info && vs && isMjpeg(vs)) {
-        showUnsupported('古いデジカメの動画 (AVI・Motion JPEG) は、1 コマずつ読んで、再生できる形 (MP4) に作り直してから再生します。');
-        const host = pageEl('view-unsupported');
-        let canceled = false;
-        const busy = Busy.show(host, '動画を再生できる形 (MP4) に作り直しています', { cancel: () => { canceled = true; } });
-        let r: RemuxResult;
-        try {
-          r = await transcodeMjpegAvi(fileOf(fileData), { info, progress: f => busy.set(f), stale: () => canceled || isPreviewStale(token) });
-        } catch (e) {
-          busy.done();
-          if (isPreviewStale(token)) return;
-          if (canceled || (e && (e as Error).name === 'AbortError')) { showUnsupported('動画を作り直すのを中止しました。', true); return; }
-          const gone = await goneErrorOf(fileOf(fileData));
-          if (isPreviewStale(token)) return;
-          showUnsupported(failText('この動画', gone || e, '再生'), !!gone);
-          ReadLog.put(String((fileData.file && fileData.file.customPath) || fileData.name), fileData.name, fileData.id, 'video', ['再生できる形に作り直せなかった: ' + (failReason(gone || e) || '理由は分かりません')], true);
-          return;
-        }
-        busy.done();
-        if (isPreviewStale(token)) return;
-        host.style.display = 'none';
-        const old = AppState.previewUrl;
-        AppState.previewUrl = createTrackedObjectURL(r.blob);
-        if (old) revokePreviewUrl(old);
-        for (const n of r.notes) showToast(n, 'warn');
-        ReadLog.put(String((fileData.file && fileData.file.customPath) || fileData.name), fileData.name, fileData.id, 'video', ['AVI (Motion JPEG) を MP4 に作り直して再生', ...r.notes], false);
+        const ok = await playConverted(fileData, token, {   // 【変更 0.1566】作り直して再生する流れは MPEG-TS と共通 (playConverted)
+          intro: '古いデジカメの動画 (AVI・Motion JPEG) は、1 コマずつ読んで、再生できる形 (MP4) に作り直してから再生します。',
+          busy: '動画を再生できる形 (MP4) に作り直しています', canceled: '動画を作り直すのを中止しました。',
+          failed: '再生できる形に作り直せなかった: ', done: 'AVI (Motion JPEG) を MP4 に作り直して再生',
+        }, o => transcodeMjpegAvi(fileOf(fileData), { info: info!, ...o }));
+        if (!ok) return;
       }
     }
     if (TS_VIDEO_EXT.test(ext)) {
       // 待ちの表示は、書庫の展開と同じく案内の枠 (view-unsupported) に出す
-      showUnsupported('AVCHD などの動画 (MPEG-TS) は、映像はそのままで、入れ物だけを MP4 に直してから再生します。');
-      const host = pageEl('view-unsupported');
-      let canceled = false;
-      const busy = Busy.show(host, '動画を再生できる形 (MP4) に直しています', { cancel: () => { canceled = true; } });
-      let r: RemuxResult;
-      try {
-        r = await remuxTs(fileOf(fileData), { progress: f => busy.set(f), stale: () => canceled || isPreviewStale(token) });
-      } catch (e) {
-        busy.done();
-        if (isPreviewStale(token)) return;
-        if (canceled || (e && (e as Error).name === 'AbortError')) { showUnsupported('動画を直すのを中止しました。', true); return; }
-        const gone = await goneErrorOf(fileOf(fileData));
-        if (isPreviewStale(token)) return;
-        showUnsupported(failText('この動画', gone || e, '再生'), !!gone);
-        ReadLog.put(String((fileData.file && fileData.file.customPath) || fileData.name), fileData.name, fileData.id, 'video', ['再生できる形に直せなかった: ' + (failReason(gone || e) || '理由は分かりません')], true);
-        return;
-      }
-      busy.done();
-      if (isPreviewStale(token)) return;
-      host.style.display = 'none';
-      const old = AppState.previewUrl;
-      AppState.previewUrl = createTrackedObjectURL(r.blob);
-      if (old) revokePreviewUrl(old);
-      for (const n of r.notes) showToast(n, 'warn');
-      ReadLog.put(String((fileData.file && fileData.file.customPath) || fileData.name), fileData.name, fileData.id, 'video', ['MPEG-TS を MP4 に詰め替えて再生', ...r.notes], false);
+      const ok = await playConverted(fileData, token, {   // 【変更 0.1566】AVI と共通 (playConverted)
+        intro: 'AVCHD などの動画 (MPEG-TS) は、映像はそのままで、入れ物だけを MP4 に直してから再生します。',
+        busy: '動画を再生できる形 (MP4) に直しています', canceled: '動画を直すのを中止しました。',
+        failed: '再生できる形に直せなかった: ', done: 'MPEG-TS を MP4 に詰め替えて再生',
+      }, o => remuxTs(fileOf(fileData), o));
+      if (!ok) return;
     }
     await VideoView.load(fileOf(fileData), AppState.previewUrl as string, () => !isPreviewStale(token));
   },
