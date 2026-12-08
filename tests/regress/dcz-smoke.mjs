@@ -10,7 +10,7 @@ import { chromium } from 'playwright-core';
 const html = process.argv[2], dir = process.argv[3], shots = process.argv[4];
 const names = fs.readdirSync(dir).filter(n => fs.statSync(path.join(dir, n)).isFile());
 const data = Object.fromEntries(names.map(n => [n, fs.readFileSync(path.join(dir, n)).toString('base64')]));
-const dczs = names.filter(n => /\.(dcz|bcz)$/i.test(n));
+const dczs = names.filter(n => /\.(dcz|bcz|pzd)$/i.test(n));   // 【変更 0.1677】.pzd も
 if (shots) fs.mkdirSync(shots, { recursive: true });
 const browser = await chromium.launch(process.env.QD_BROWSER ? { executablePath: process.env.QD_BROWSER, headless: true } : { channel: 'msedge', headless: true });
 const errors = [];

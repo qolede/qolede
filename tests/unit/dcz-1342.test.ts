@@ -3,7 +3,7 @@
 //   見本はここで作る (作者の手元の見本ファイルはリポジトリに入れない)。作り: 先頭の署名・題名、0xFF の並び、
 //   32 バイトの行を 1 つ前の行と XOR して 0 を省いた本体 (src/cad-engine/dcz の先頭の注釈)
 import { describe, expect, test } from 'vitest';
-import { CadArc, CadCircle, CadEllipse, CadLine, CadPolyline, CadText, DczReader, EntityProperties, ParseWarn, Point2D } from '../../src/cad-engine/index';
+import { CadArc, CadCircle, CadEllipse, CadHatch, CadLine, CadPolyline, CadText, DczReader, EntityProperties, ParseWarn, Point2D } from '../../src/cad-engine/index';
 import { FileTypeConfig } from '../../src/app/delivery/file-kinds';
 import { FormatId } from '../../src/app/delivery/format-id';
 
@@ -43,7 +43,7 @@ const text = (s: string, x: number, y: number, h: number, w: number) => {
 const layers = (names: string[]) => names.flatMap((n, k) => [bytes(u32(row(), 4, 3), 8, [k + 2, 0, 1, 1, 1]), bytes(u32(row(), 4, 2), 8, sj(n)), row()]);
 
 /** 行を XOR して 0 を省き、先頭を付けてファイルにする */
-const build = (rows: Row[], opts: { title?: string; decoy?: boolean; declare?: boolean; after?: number[]; palette?: number[][]; bg?: number[] } = {}) => {
+const build = (rows: Row[], opts: { title?: string; decoy?: boolean; declare?: boolean; after?: number[]; palette?: number[][]; bg?: number[]; pzd?: boolean } = {}) => {
   const flat = new Uint8Array(rows.length * ROW);
   rows.forEach((r, i) => flat.set(r, i * ROW));
   const x = flat.slice();
@@ -59,7 +59,7 @@ const build = (rows: Row[], opts: { title?: string; decoy?: boolean; declare?: b
     }
     packed.push(...masks, ...data);
   }
-  const headBytes = [...Array.from('DynaCAD16 Ver.0.00\r\n').map(c => c.charCodeAt(0)), 0x1a, 0, 1, 0, 0, 0, ...sj(opts.title || 'テスト図面'), 0];
+  const headBytes = [...Array.from('DynaCAD16 Ver.0.00\r\n').map(c => c.charCodeAt(0)), 0x1a, 0, opts.pzd ? 2 : 1, 0, 0, 0, ...sj(opts.title || 'テスト図面'), 0];
   const pad = new Array(0x500).fill(0);
   // ペンの色の表 (黒・赤・緑・青 …)
   const pens = [0, 0, 0, 0, 0, 0xff, 0, 0, 0, 0, 0xff, 0, 0, 0, 0, 0xff, 0, 0xff, 0xff, 0, 0, 0xff, 0, 0xff, 0, 0, 0xff, 0xff, 0, 0xff, 0xff, 0xff];
@@ -387,5 +387,85 @@ describe('DczReader 0.1371', () => {
     // 0°〜90° (右上の 4 分の 1) を左右に裏返すと 90°〜180° (左上)
     expect(a.startAngle()).toBeCloseTo(90); expect(a.endAngle()).toBeCloseTo(180);
     expect(a.center().x).toBeCloseTo(100);
+  });
+});
+
+// 【追加 0.1677】まとまり (グループ) の表と、寸法・ハッチングからの参照。部品のファイル (.pzd)
+describe('DczReader 0.1677', () => {
+  /** まとまりの表: 「u32 0、件数 + 1、合計」の行と「0x200、始まり、行数」の行。その後に中身 */
+  const groupTable = (groups: Row[][]) => {
+    const tot = groups.reduce((a, g) => a + g.length, 0);
+    const rs: Row[] = [u32(u32(row(), 4, groups.length + 1), 8, tot)];
+    let st = 0;
+    for (const g of groups) { rs.push(u32(u32(u32(row(), 0, 0x200), 4, st), 8, g.length)); st += g.length; }
+    return [...rs, ...groups.flat()];
+  };
+  /** 参照の記録 (0x90 寸法・0x21 など): 3 行目の 4 バイト目 = まとまりの番号 */
+  const ref = (t: number, g: number, pen = 0, hidden = false) => {
+    const rs = [...head(t, 3, pen, 1, [0, 0], [1, 1]), u32(bytes(row(), 0, [t]), 4, g)];
+    if (hidden) rs[0][3] = 0x88;
+    return rs;
+  };
+  /** まとまりの中身の「受け継ぐ」印 (9 バイト目 = 1、ペン 5) */
+  const byBlock = (rs: Row[]) => { rs[0][8] = 5; rs[0][9] = 1; return rs; };
+
+  test('寸法 (0x90) が指すまとまりだけ描き、色は寸法から受け継ぐ。表示しない寸法のまとまりは描かない', () => {
+    nextId = 1;
+    ParseWarn.reset();
+    const rows = [
+      ...layers(['テスト']),
+      ...line([0, 0], [100, 0], 1),
+      ...ref(0x90, 1, 2),                 // 見える寸法 (ペン 2 = 赤) → まとまり 1
+      ...ref(0x90, 2, 3, true),           // 表示しない寸法 → まとまり 2
+      ...groupTable([byBlock(line([0, 10], [50, 10])), line([0, 20], [50, 20], 3)]),
+    ];
+    const doc = DczReader.parse(build(rows));
+    const ls = doc._entities.filter(e => e instanceof CadLine) as CadLine[];
+    expect(ls.map(l => l.start().y)).toEqual([0, 10]);   // 0.1676 までは表で読み終えて、まとまり 1 の線を描かなかった
+    const c = ls[1].properties().color;
+    expect([c.r, c.g, c.b]).toEqual([255, 0, 0]);
+    expect(doc._dcz?.groups).toBe(2);
+    expect(doc._dcz?.groupsDrawn).toBe(1);
+    expect(doc._dcz?.extraRows).toBe(0);
+  });
+
+  test('ハッチング (0x94): 種類 11 は境界 (0x91) を塗り、模様はまとまりの中の線分 (0x98) を描く', () => {
+    nextId = 1;
+    ParseWarn.reset();
+    const hatch = (a: number, kind: number, b: number) => [...head(0x94, 3, 2, 1, [0, 0], [10, 10]), u32(u32(u32(bytes(row(), 0, [0x94]), 4, a), 8, kind), 12, b)];
+    const sq: [number, number][] = [[0, 0], [5, 0], [5, 5], [0, 5], [0, 0]];
+    const boundary = [...head(0x91, 2 + sq.length, 5, 1, [0, 0], [10, 10]), ...sq.map(p => P(0x91, p[0], p[1]))];
+    boundary[2] = u32(boundary[2], 4, sq.length);
+    const segs = [...head(0x98, 2 + 4, 5, 1, [0, 0], [10, 10]), P(0x98, 0, 0), P(0x98, 1, 1), P(0x98, 2, 0), P(0x98, 3, 1)];
+    segs[2] = u32(segs[2], 4, 2);
+    byBlock(segs);
+    const rows = [
+      ...layers(['テスト']),
+      ...line([0, 0], [100, 0]),
+      ...hatch(1, 11, 2),
+      ...hatch(3, 12, 2),
+      ...groupTable([boundary, [], segs]),
+    ];
+    const doc = DczReader.parse(build(rows));
+    const hs = doc._entities.filter(e => e instanceof CadHatch) as CadHatch[];
+    expect(hs.length).toBe(1);
+    expect(hs[0].hatchType()).toBe(CadHatch.HatchType.SOLID);
+    expect(hs[0].boundaries()[0].length).toBe(5);
+    expect(hs[0].opaque).toBe(true);   // 小さな塗りは濃く塗る
+    const ls = doc._entities.filter(e => e instanceof CadLine) as CadLine[];
+    expect(ls.length).toBe(1 + 2);     // 図面の線と、模様の線分 2 本
+    expect(doc._dcz?.counts['ハッチングの線']).toBe(1);
+  });
+
+  test('部品のファイル (.pzd、署名の後が 1A 00 02) は部品の中身をその場に描く', () => {
+    nextId = 1;
+    ParseWarn.reset();
+    const u8 = new Uint8Array(build([...layers(['テスト']), ...line([0, 0], [5, 5], 1, 1, true), ...line([5, 5], [9, 0], 1, 1, true)], { pzd: true }));
+    expect(DczReader.isPartFile(u8)).toBe(true);
+    const doc = DczReader.parse(u8.buffer);
+    expect(doc._entities.filter(e => e instanceof CadLine).length).toBe(2);
+    expect(doc._dcz?.partFile).toBe(true);
+    expect(FileTypeConfig.cad.exts).toContain('pzd');
+    expect(() => DczReader.parse(build([...layers(['テスト']), ...line([0, 0], [5, 5], 1, 1, true)]))).toThrow(/描ける図形/);
   });
 });
