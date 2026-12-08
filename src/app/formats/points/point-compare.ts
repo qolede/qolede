@@ -8,10 +8,39 @@
 //   ・【追加 0.1075】cloudDiffRange: 点ごとに「点の高さ − 相手の点群の升の高さ」(高さの差、2.5D)
 //   ・【追加 0.1075】volumeBetween: 升ごとに点の差を平均し、盛土・切土の量
 // 点群の点は「原点からの差」(PointSet.pos) で、org を足すと座標。画面の部品は読まない。
+// 【変更 0.1596】C2C (NearIndex.nearest・c2cRange) と面との差 (surfaceDiffRange) の計算は rust/kernels (WebAssembly)。索引ごとに部品を
+//   起こして索引を写し、比べる点は組ごとに写す (500 万点どうしの C2C で 1.5 → 0.93 秒)。部品は索引と一緒に捨てる。
 // =================================================================================================
 
 import { POINT_HEIGHT_GRID_CELLS, POINT_TIN_INDEX_CELLS } from '../../../common/limits';
 import { csvGuard } from '../../../common/csv';   // 【追加 0.1281】
+import { openKernels } from '../../../common/kernels';   // 【追加 0.1596】
+import type { KernelsExports } from '../../../common/kernels';
+
+/**
+ * 【追加 0.1596】索引の並びを、索引ごとに起こした計算の芯 (rust/kernels) のメモリーに写す。部品は索引と一緒に捨てる
+ * (JS のごみ集めでメモリーも放される)。返すのは置いた場所
+ */
+function upload(k: KernelsExports, a: ArrayBufferView): number {
+  const b = new Uint8Array(a.buffer, a.byteOffset, a.byteLength);
+  const p = k.alloc8(b.length) >>> 0;
+  new Uint8Array(k.memory.buffer, p, b.length).set(b);
+  return p;
+}
+/**
+ * 【追加 0.1596】order (cellOrder の並び) の i0 〜 i1 − 1 の点を部品に写して run を呼び、結果 (f32) を out の点の番号の所に書く。
+ * 部品の中で止まったら (trap) 索引の部品を捨てる (次は写し直す)
+ */
+function runChunk(k: KernelsExports, pos: Float32Array, out: Float32Array, i0: number, i1: number, order: Uint32Array | undefined, run: (qp: number, n: number, op: number) => void) {
+  const n = Math.max(0, i1 - i0), q = new Float32Array(n * 3);
+  for (let r = 0; r < n; r++) { const i = (order ? order[i0 + r] : i0 + r) * 3; q[r * 3] = pos[i]; q[r * 3 + 1] = pos[i + 1]; q[r * 3 + 2] = pos[i + 2]; }
+  const qp = upload(k, q), op = k.alloc8(n * 4) >>> 0;
+  try {
+    run(qp, n, op);
+    const res = new Float32Array(k.memory.buffer, op, n);
+    for (let r = 0; r < n; r++) out[order ? order[i0 + r] : i0 + r] = res[r];
+  } finally { k.free8(qp, n * 12); k.free8(op, n * 4); }
+}
 
 /** 面の外・比べられない点の差 (シェーダにも渡す。NaN を避けるための大きな数) */
 export const NO_DIFF = 3e38;
@@ -54,9 +83,25 @@ export class TinIndex {
     const fill = cnt.slice(0, NC);
     each((c, t) => { this.items[fill[c]++] = t; });
   }
+  /** 【追加 0.1596】この索引を写した計算の芯 (面との差を計算するとき初めて作る) */
+  private k: KernelsExports | null = null;
+  kernel(): KernelsExports {
+    if (!this.k) {
+      const k = openKernels();
+      k.tin_init(upload(k, this.pts), upload(k, this.tri), upload(k, this.start), upload(k, this.items), this.nx, this.ny, this.x0, this.y0, this.cell);
+      this.k = k;
+    }
+    return this.k;
+  }
+  /** 【追加 0.1596】部品の中で止まったときに捨てる */
+  dropKernel() { this.k = null; }
   private cx(x: number) { return Math.max(0, Math.min(this.nx - 1, Math.floor((x - this.x0) / this.cell))); }
   private cy(y: number) { return Math.max(0, Math.min(this.ny - 1, Math.floor((y - this.y0) / this.cell))); }
-  /** (x, y) の面の高さ。面の外 (どの三角形にも入らない・高さの無い点の三角形) は NaN */
+  /**
+   * (x, y) の面の高さ。面の外 (どの三角形にも入らない・高さの無い点の三角形) は NaN。
+   * 【変更 0.1596】点群ごとの差 (surfaceDiffRange) は rust/kernels の surface_diff が同じ計算をする。ここは向きの見分け (detectFlip) の
+   * 数千点だけに使う (試験 wasm-kernels-1596 が両方を比べる)
+   */
   zAt(x: number, y: number): number {
     const fi = (x - this.x0) / this.cell, fj = (y - this.y0) / this.cell;
     if (fi < 0 || fj < 0 || fi > this.nx || fj > this.ny) return NaN;
@@ -105,12 +150,9 @@ export function surfaceDiff(pos: Float32Array, n: number, org: number[], idx: Ti
 /** surfaceDiff の i0 〜 i1 − 1 の点だけ (少しずつ計算して画面を止めないため) */
 /** 【変更 0.1501】order (cellOrder の並び) を渡すと、i0 〜 i1 − 1 は order の位置で、order[q] 番の点を計算する (500 万点で 4.5 → 0.34 秒) */
 export function surfaceDiffRange(pos: Float32Array, org: number[], idx: TinIndex, flip: boolean, out: Float32Array, i0: number, i1: number, order?: Uint32Array) {
-  for (let q = i0; q < i1; q++) {
-    const i = order ? order[q] : q;
-    const x = pos[i * 3] + org[0], y = pos[i * 3 + 1] + org[1];
-    const z = flip ? idx.zAt(y, x) : idx.zAt(x, y);
-    out[i] = isFinite(z) ? pos[i * 3 + 2] + org[2] - z : NO_DIFF;
-  }
+  // 【変更 0.1596】計算は rust/kernels の surface_diff (0.1595 までの TypeScript を写した。結果は同じ。500 万点で 1.09 → 0.58 秒)
+  const k = idx.kernel();
+  try { runChunk(k, pos, out, i0, i1, order, (qp, n, op) => k.surface_diff(qp, n, org[0], org[1], org[2], flip ? 1 : 0, op)); } catch (e) { idx.dropKernel(); throw e; }
 }
 /**
  * 面の三角形を点群と同じ「原点からの差」の座標にする (描くため)。flip なら (北, 東) を点群の (x, y) に。
@@ -384,48 +426,28 @@ export class NearIndex {
   xyz: Float32Array = new Float32Array(0);
   /** 【追加 0.1501】升ごとの、点のある一番近い升までの距離 (升の数、縦横斜めの大きい方。255 で頭打ち) */
   empty: Uint8Array = new Uint8Array(0);
+  /** 【追加 0.1596】この索引を写した計算の芯 (C2C を計算するとき初めて作る) */
+  private k: KernelsExports | null = null;
+  kernel(): KernelsExports {
+    if (!this.k) {
+      const k = openKernels(), o = this.org;
+      k.near_init(upload(k, this.start), upload(k, this.xyz), upload(k, this.empty), this.nx, this.ny, this.i0, this.j0, this.cell, o[0], o[1], o[2]);
+      this.k = k;
+    }
+    return this.k;
+  }
+  /** 【追加 0.1596】部品の中で止まったときに捨てる */
+  dropKernel() { this.k = null; }
   /**
-   * 世界座標 (X, Y, Z) に最も近い点との距離。上 (Z が近い点より高い) を正にする。maxDist より遠ければ NaN。
+   * 世界座標 (X, Y, Z) の点ごとに最も近い点との距離。上 (Z が近い点より高い) を正にする。maxDist より遠ければ NaN。
    * 近い升の輪から順に見て、見つけた距離より輪が遠くなったら止める
    * 【変更 0.1501】結果は 0.1500 と 1 ビットも違わないまま、(1) 点のある升まで空の輪を飛ばし、(2) 今の最短より確かに遠い升を飛ばし、
    * (3) 升の順に写した座標を読む。升を見る順と升の中の点の順は変えないので、同じ距離が 2 つあるときに取る点も同じ
+   * 【変更 0.1596】計算は rust/kernels の near_one・c2c (0.1595 までの TypeScript の nearest を写した。結果は同じ)
    */
   nearest(X: number, Y: number, Z: number, maxDist: number): number {
-    const c = this.cell, nx = this.nx, ny = this.ny, st = this.start, p = this.xyz, o = this.org;
-    if (!nx || !ny) return NaN;
-    const fx = X / c - this.i0, fy = Y / c - this.j0;   // 升の数で測った位置
-    const ci = Math.floor(X / c) - this.i0, cj = Math.floor(Y / c) - this.j0;
-    const R = Math.ceil(maxDist / c);
-    // 空の輪を飛ばす: 格子の外の点は、格子までの升の数と、格子の端の升の「点のある升までの距離」から引いた数の大きい方より内は空
-    const ki = ci < 0 ? 0 : ci >= nx ? nx - 1 : ci, kj = cj < 0 ? 0 : cj >= ny ? ny - 1 : cj;
-    const out = Math.max(Math.abs(ci - ki), Math.abs(cj - kj));
-    const r0 = Math.max(out, this.empty[kj * nx + ki] - out);
-    const eps = c * 1e-6;   // 升の境までの距離は、割り算の丸めを見込んで少し近めに見る (飛ばすのは確かに遠い升だけ)
-    let best = maxDist * maxDist, dz = 0, found = false;
-    const ox = o[0], oy = o[1], oz = o[2];
-    for (let r = r0; r <= R; r++) {
-      if (found && (r - 1) * c >= Math.sqrt(best)) break;
-      for (let j = cj - r; j <= cj + r; j++) {
-        if (j < 0 || j >= ny) continue;
-        const gy = (j > cj ? (j - fy) * c : j < cj ? (fy - j - 1) * c : 0) - eps, gy2 = gy > 0 ? gy * gy : 0;
-        if (gy2 > best) continue;
-        const edge = j === cj - r || j === cj + r, step = edge ? 1 : 2 * r || 1;
-        for (let i = ci - r; i <= ci + r; i += step) {
-          if (i < 0 || i >= nx) continue;
-          const gx = (i > ci ? (i - fx) * c : i < ci ? (fx - i - 1) * c : 0) - eps;
-          if (gy2 + (gx > 0 ? gx * gx : 0) > best) continue;
-          const k = j * nx + i, e = st[k + 1];
-          for (let t = st[k]; t < e; t++) {
-            const ex = p[t * 3] + ox - X, ey = p[t * 3 + 1] + oy - Y, ez = p[t * 3 + 2] + oz - Z;
-            const d2 = ex * ex + ey * ey + ez * ez;
-            if (d2 <= best) { best = d2; dz = -ez; found = true; }
-          }
-        }
-      }
-    }
-    if (!found) return NaN;
-    const d = Math.sqrt(best);
-    return dz < 0 ? -d : d;
+    const k = this.kernel();
+    try { return k.near_one(X, Y, Z, maxDist); } catch (e) { this.dropKernel(); throw e; }
   }
 }
 
@@ -491,9 +513,6 @@ export function cellOrder(pos: Float32Array, n: number, cell: number, swap = fal
 /** 点ごとの最も近い相手の点との距離 (上が正、i0 〜 i1 − 1)。maxDist より遠い点は NO_DIFF */
 /** 【変更 0.1501】order (cellOrder の並び) を渡すと、i0 〜 i1 − 1 は order の位置で、order[q] 番の点を計算する */
 export function c2cRange(pos: Float32Array, org: number[], ref: NearIndex, maxDist: number, out: Float32Array, i0: number, i1: number, order?: Uint32Array) {
-  for (let q = i0; q < i1; q++) {
-    const i = order ? order[q] : q;
-    const d = ref.nearest(pos[i * 3] + org[0], pos[i * 3 + 1] + org[1], pos[i * 3 + 2] + org[2], maxDist);
-    out[i] = isFinite(d) ? d : NO_DIFF;
-  }
+  const k = ref.kernel();
+  try { runChunk(k, pos, out, i0, i1, order, (qp, n, op) => k.c2c(qp, n, org[0], org[1], org[2], maxDist, op)); } catch (e) { ref.dropKernel(); throw e; }
 }

@@ -11,6 +11,7 @@ mod lzh;
 mod zip_crypto;
 mod crc32;
 mod e57;
+mod compare;
 
 pub(crate) static mut RESULT: Vec<u8> = Vec::new();
 pub(crate) static mut CONSUMED: usize = 0;
@@ -25,6 +26,16 @@ pub extern "C" fn alloc(n: usize) -> *mut u8 {
     std::mem::forget(v);
     p
 }
+/// 【追加 0.1596】8 バイト境界の受け皿 (f32・f64・u32 の並びを置く)。free8 で放す
+#[no_mangle]
+pub extern "C" fn alloc8(n: usize) -> *mut u8 {
+    let mut v: Vec<u64> = Vec::with_capacity(n.div_ceil(8).max(1));
+    let p = v.as_mut_ptr() as *mut u8;
+    std::mem::forget(v);
+    p
+}
+#[no_mangle]
+pub unsafe extern "C" fn free8(p: *mut u8, n: usize) { drop(Vec::from_raw_parts(p as *mut u64, 0, n.div_ceil(8).max(1))); }
 /// alloc でもらった受け皿を放す
 #[no_mangle]
 pub unsafe extern "C" fn free(p: *mut u8, n: usize) { drop(Vec::from_raw_parts(p, 0, n.max(1))); }
