@@ -1,0 +1,241 @@
+// 【追加 0.1598】TIFF の展開: CCITT (MH・G3・G4、非圧縮モード) と LZW (TIFF 5 の形と古い形)。src/tiff/tiff-decoder.ts の
+// BitReader・readRun・readUncompressed・decode1DRow・decode2DRow・skipEol・decodeCCITT・decodeLZW (0.975〜0.1597) をそのまま写した。
+// 壊れたデータでの止まり方 (行の途中まで・表に無い符号) も同じ。CCITT は行ごとの変化点の並びを返し、絵を作るのは JS。
+use crate::{bytes, set_result};
+
+const WHITE_TERM: [(u16, &str); 64] = [(0, "00110101"), (1, "000111"), (2, "0111"), (3, "1000"), (4, "1011"), (5, "1100"), (6, "1110"), (7, "1111"), (8, "10011"), (9, "10100"), (10, "00111"), (11, "01000"), (12, "001000"), (13, "000011"), (14, "110100"), (15, "110101"), (16, "101010"), (17, "101011"), (18, "0100111"), (19, "0001100"), (20, "0001000"), (21, "0010111"), (22, "0000011"), (23, "0000100"), (24, "0101000"), (25, "0101011"), (26, "0010011"), (27, "0100100"), (28, "0011000"), (29, "00000010"), (30, "00000011"), (31, "00011010"), (32, "00011011"), (33, "00010010"), (34, "00010011"), (35, "00010100"), (36, "00010101"), (37, "00010110"), (38, "00010111"), (39, "00101000"), (40, "00101001"), (41, "00101010"), (42, "00101011"), (43, "00101100"), (44, "00101101"), (45, "00000100"), (46, "00000101"), (47, "00001010"), (48, "00001011"), (49, "01010010"), (50, "01010011"), (51, "01010100"), (52, "01010101"), (53, "00100100"), (54, "00100101"), (55, "01011000"), (56, "01011001"), (57, "01011010"), (58, "01011011"), (59, "01001010"), (60, "01001011"), (61, "00110010"), (62, "00110011"), (63, "00110100")];
+const WHITE_MAKEUP: [(u16, &str); 27] = [(64, "11011"), (128, "10010"), (192, "010111"), (256, "0110111"), (320, "00110110"), (384, "00110111"), (448, "01100100"), (512, "01100101"), (576, "01101000"), (640, "01100111"), (704, "011001100"), (768, "011001101"), (832, "011010010"), (896, "011010011"), (960, "011010100"), (1024, "011010101"), (1088, "011010110"), (1152, "011010111"), (1216, "011011000"), (1280, "011011001"), (1344, "011011010"), (1408, "011011011"), (1472, "010011000"), (1536, "010011001"), (1600, "010011010"), (1664, "011000"), (1728, "010011011")];
+const BLACK_TERM: [(u16, &str); 64] = [(0, "0000110111"), (1, "010"), (2, "11"), (3, "10"), (4, "011"), (5, "0011"), (6, "0010"), (7, "00011"), (8, "000101"), (9, "000100"), (10, "0000100"), (11, "0000101"), (12, "0000111"), (13, "00000100"), (14, "00000111"), (15, "000011000"), (16, "0000010111"), (17, "0000011000"), (18, "0000001000"), (19, "00001100111"), (20, "00001101000"), (21, "00001101100"), (22, "00000110111"), (23, "00000101000"), (24, "00000010111"), (25, "00000011000"), (26, "000011001010"), (27, "000011001011"), (28, "000011001100"), (29, "000011001101"), (30, "000001101000"), (31, "000001101001"), (32, "000001101010"), (33, "000001101011"), (34, "000011010010"), (35, "000011010011"), (36, "000011010100"), (37, "000011010101"), (38, "000011010110"), (39, "000011010111"), (40, "000001101100"), (41, "000001101101"), (42, "000011011010"), (43, "000011011011"), (44, "000001010100"), (45, "000001010101"), (46, "000001010110"), (47, "000001010111"), (48, "000001100100"), (49, "000001100101"), (50, "000001010010"), (51, "000001010011"), (52, "000000100100"), (53, "000000110111"), (54, "000000111000"), (55, "000000100111"), (56, "000000101000"), (57, "000001011000"), (58, "000001011001"), (59, "000000101011"), (60, "000000101100"), (61, "000001011010"), (62, "000001100110"), (63, "000001100111")];
+const BLACK_MAKEUP: [(u16, &str); 27] = [(64, "0000001111"), (128, "000011001000"), (192, "000011001001"), (256, "000001011011"), (320, "000000110011"), (384, "000000110100"), (448, "000000110101"), (512, "0000001101100"), (576, "0000001101101"), (640, "0000001001010"), (704, "0000001001011"), (768, "0000001001100"), (832, "0000001001101"), (896, "0000001110010"), (960, "0000001110011"), (1024, "0000001110100"), (1088, "0000001110101"), (1152, "0000001110110"), (1216, "0000001110111"), (1280, "0000001010010"), (1344, "0000001010011"), (1408, "0000001010100"), (1472, "0000001010101"), (1536, "0000001011010"), (1600, "0000001011011"), (1664, "0000001100100"), (1728, "0000001100101")];
+const EXT_MAKEUP: [(u16, &str); 13] = [(1792, "00000001000"), (1856, "00000001100"), (1920, "00000001101"), (1984, "000000010010"), (2048, "000000010011"), (2112, "000000010100"), (2176, "000000010101"), (2240, "000000010110"), (2304, "000000010111"), (2368, "000000011100"), (2432, "000000011101"), (2496, "000000011110"), (2560, "000000011111")];
+
+/// 長さ別の引き表 (長さ 2〜14: 符号値 → 長さ。無ければ -1)
+struct Table { by_len: Vec<Vec<i32>> }
+fn build(lists: &[&[(u16, &str)]]) -> Table {
+    let mut by_len: Vec<Vec<i32>> = (0..15).map(|l| vec![-1; 1usize << l]).collect();
+    for list in lists { for &(run, bits) in list.iter() { let v = bits.bytes().fold(0usize, |a, c| a * 2 + (c - b'0') as usize); by_len[bits.len()][v] = run as i32; } }
+    Table { by_len }
+}
+
+struct Br<'a> { d: &'a [u8], pos: i64, len: i64 }
+impl<'a> Br<'a> {
+    #[inline]
+    fn byte(&self, i: i64) -> u32 { if i >= 0 && (i as usize) < self.d.len() { self.d[i as usize] as u32 } else { 0 } }
+    #[inline]
+    fn peek(&self, n: u32) -> u32 {
+        let p = self.pos;
+        if n <= 17 && p >= 0 {
+            let b = p >> 3;
+            return (((self.byte(b) << 16) | (self.byte(b + 1) << 8) | self.byte(b + 2)) >> (24 - (p & 7) as u32 - n)) & ((1u32 << n) - 1);
+        }
+        let mut v = 0u32;
+        for i in 0..n as i64 {
+            let q = p + i;
+            let bit = if q < self.len && q >= 0 { (self.d[(q >> 3) as usize] as u32 >> (7 - (q & 7))) & 1 } else { 0 };
+            v = (v << 1) | bit;
+        }
+        v
+    }
+    #[inline] fn skip(&mut self, n: u32) { self.pos += n as i64; }
+    #[inline] fn read(&mut self, n: u32) -> u32 { let v = self.peek(n); self.pos += n as i64; v }
+    #[inline] fn eof(&self) -> bool { self.pos >= self.len }
+    #[inline] fn align(&mut self) { self.pos = (self.pos + 7) & !7; }
+}
+
+fn read_run(br: &mut Br, t: &Table) -> i64 {
+    let mut total: i64 = 0;
+    for _ in 0..64 {
+        let (mut found, mut flen) = (-1i32, 0u32);
+        let v14 = br.peek(14);
+        for len in 2..=14u32 {
+            let v = (v14 >> (14 - len)) as usize;
+            let r = t.by_len[len as usize][v];
+            if r >= 0 { found = r; flen = len; break; }
+        }
+        if found < 0 { return if total > 0 { total } else { -1 }; }
+        br.skip(flen);
+        total += found as i64;
+        if found < 64 { return total; }
+    }
+    total
+}
+
+fn read_uncompressed(br: &mut Br, width: i64, pos: &mut i64, color: &mut u32, ch: &mut Vec<i64>) -> bool {
+    let put = |c: u32, pos: &mut i64, color: &mut u32, ch: &mut Vec<i64>| {
+        if *pos >= width { return; }
+        if c != *color { ch.push(*pos); *color = c; }
+        *pos += 1;
+    };
+    for _ in 0..(1u32 << 20) {
+        if br.eof() { return false; }
+        let mut z = 0u32;
+        while z < 11 && br.peek(z + 1) == 0 { z += 1; }
+        if z >= 11 { return false; }
+        br.skip(z + 1);
+        if z <= 4 { for _ in 0..z { put(0, pos, color, ch); } put(1, pos, color, ch); }
+        else if z == 5 { for _ in 0..5 { put(0, pos, color, ch); } }
+        else {
+            for _ in 0..(z - 6) { put(0, pos, color, ch); }
+            let t = br.read(1);
+            if t != *color { ch.push(*pos); *color = t; }
+            return true;
+        }
+    }
+    false
+}
+
+fn decode_1d(br: &mut Br, width: i64, ch: &mut Vec<i64>, w: &Table, b: &Table) -> bool {
+    let (mut pos, mut color) = (0i64, 0u32);
+    while pos < width {
+        if br.peek(12) == 15 {
+            br.skip(12);
+            if !read_uncompressed(br, width, &mut pos, &mut color, ch) { return false; }
+            continue;
+        }
+        let run = read_run(br, if color != 0 { b } else { w });
+        if run < 0 { return false; }
+        pos += run;
+        if pos > width { pos = width; }
+        ch.push(pos);
+        color ^= 1;
+    }
+    true
+}
+
+fn decode_2d(br: &mut Br, width: i64, rf: &[i64], ch: &mut Vec<i64>, w: &Table, b: &Table) -> bool {
+    let (mut a0, mut color, mut i) = (-1i64, 0u32, 0usize);
+    while a0 < width {
+        while i > 0 && rf[i - 1] > a0 { i -= 1; }
+        while i < rf.len() && rf[i] <= a0 { i += 1; }
+        if (i & 1) as u32 != color { i += 1; }
+        let mut b1 = if i < rf.len() { rf[i] } else { width };
+        let mut b2 = if i + 1 < rf.len() { rf[i + 1] } else { width };
+        if b1 > width { b1 = width; }
+        if b2 > width { b2 = width; }
+        if br.peek(1) == 1 { br.skip(1); ch.push(b1); a0 = b1; color ^= 1; }
+        else if br.peek(3) == 1 {
+            br.skip(3);
+            let s = if a0 < 0 { 0 } else { a0 };
+            let r1 = read_run(br, if color != 0 { b } else { w });
+            let r2 = read_run(br, if color != 0 { w } else { b });
+            if r1 < 0 || r2 < 0 { return false; }
+            let a1 = width.min(s + r1);
+            let a2 = width.min(a1 + r2);
+            ch.push(a1); ch.push(a2);
+            a0 = a2;
+        } else if br.peek(4) == 1 { br.skip(4); a0 = b2; }
+        else if br.peek(3) == 3 { br.skip(3); let p = width.min(b1 + 1); ch.push(p); a0 = p; color ^= 1; }
+        else if br.peek(3) == 2 { br.skip(3); let p = 0.max(b1 - 1); ch.push(p); a0 = p; color ^= 1; }
+        else if br.peek(6) == 3 { br.skip(6); let p = width.min(b1 + 2); ch.push(p); a0 = p; color ^= 1; }
+        else if br.peek(6) == 2 { br.skip(6); let p = 0.max(b1 - 2); ch.push(p); a0 = p; color ^= 1; }
+        else if br.peek(7) == 3 { br.skip(7); let p = width.min(b1 + 3); ch.push(p); a0 = p; color ^= 1; }
+        else if br.peek(7) == 2 { br.skip(7); let p = 0.max(b1 - 3); ch.push(p); a0 = p; color ^= 1; }
+        else if br.peek(10) == 15 {
+            br.skip(10);
+            let mut pos = if a0 < 0 { 0 } else { a0 };
+            if !read_uncompressed(br, width, &mut pos, &mut color, ch) { return false; }
+            a0 = pos;
+        } else { return false; }
+    }
+    true
+}
+
+fn skip_eol(br: &mut Br) -> bool {
+    let mut skipped = false;
+    for _ in 0..64 {
+        if br.eof() { return skipped; }
+        if br.peek(12) == 1 { br.skip(12); skipped = true; continue; }
+        if br.peek(1) == 0 && br.peek(12) == 0 { br.skip(1); continue; }
+        break;
+    }
+    skipped
+}
+
+/// CCITT を展開し、行ごとの変化点を返す。result は i32 の並び: 行ごとに [変化点の数, 変化点…]。返すのは行の数。
+/// mode: 2 = MH、3 = G3、4 = G4
+#[no_mangle]
+pub unsafe extern "C" fn ccitt(data: *const u8, len: usize, width: i32, height: i32, mode: i32, t4options: i32, byte_align: i32) -> i32 {
+    let wt = build(&[&WHITE_TERM, &WHITE_MAKEUP, &EXT_MAKEUP]);
+    let bt = build(&[&BLACK_TERM, &BLACK_MAKEUP, &EXT_MAKEUP]);
+    let d = bytes(data, len);
+    let mut br = Br { d, pos: 0, len: d.len() as i64 * 8 };
+    let width = width as i64;
+    let mut rf: Vec<i64> = vec![width, width];
+    let g3_2d = mode == 3 && (t4options & 1) != 0;
+    let mut out: Vec<i32> = Vec::new();
+    let mut rows = 0;
+    for _ in 0..height.max(0) {
+        if br.eof() { break; }
+        let mut ch: Vec<i64> = Vec::new();
+        let ok;
+        if mode == 2 { br.align(); ok = decode_1d(&mut br, width, &mut ch, &wt, &bt); }
+        else if mode == 3 {
+            skip_eol(&mut br);
+            let row2d = if g3_2d { br.read(1) == 0 } else { false };
+            ok = if row2d { decode_2d(&mut br, width, &rf, &mut ch, &wt, &bt) } else { decode_1d(&mut br, width, &mut ch, &wt, &bt) };
+        } else {
+            if byte_align != 0 { br.align(); }
+            ok = decode_2d(&mut br, width, &rf, &mut ch, &wt, &bt);
+        }
+        if !ok && ch.is_empty() { break; }
+        out.push(ch.len() as i32);
+        for &c in &ch { out.push(c as i32); }
+        rows += 1;
+        ch.push(width); ch.push(width);
+        rf = ch;
+    }
+    let mut v: Vec<u8> = Vec::with_capacity(out.len() * 4);
+    for x in out { v.extend_from_slice(&x.to_le_bytes()); }
+    set_result(v);
+    rows
+}
+
+/// TIFF の LZW を expected バイトまで展開する (足りなければ 0 のまま)。compat は古い形。guard は読む符号の数の上限
+#[no_mangle]
+pub unsafe extern "C" fn lzw(data: *const u8, len: usize, expected: usize, compat: i32, guard: u32) {
+    let u8s = bytes(data, len);
+    let mut out = vec![0u8; expected];
+    let mut o = 0usize;
+    let mut prefix = [0i32; 4096]; let mut suffix = [0u8; 4096]; let mut first = [0u8; 4096]; let mut length = [0i32; 4096];
+    for i in 0..256 { prefix[i] = -1; suffix[i] = i as u8; first[i] = i as u8; length[i] = 1; }
+    let mut dict_len = 258usize;
+    let (mut bit_len, mut bit_pos) = (9u32, 0usize);
+    let total = u8s.len() * 8;
+    let mut prev: i32 = -1;
+    let at = |i: usize| -> u32 { if i < u8s.len() { u8s[i] as u32 } else { 0 } };
+    let compat = compat != 0;
+    for _ in 0..guard {
+        let code = if bit_pos + bit_len as usize > total { 257 } else {
+            let b = bit_pos >> 3;
+            let v = if compat { ((at(b) | (at(b + 1) << 8) | (at(b + 2) << 16)) >> (bit_pos & 7)) & ((1 << bit_len) - 1) }
+                else { (((at(b) << 16) | (at(b + 1) << 8) | at(b + 2)) >> (24 - (bit_pos & 7) as u32 - bit_len)) & ((1 << bit_len) - 1) };
+            bit_pos += bit_len as usize;
+            v as usize
+        };
+        if code == 257 { break; }
+        if code == 256 { dict_len = 258; bit_len = 9; prev = -1; continue; }
+        let entry;
+        if code < dict_len { entry = code; }
+        else if prev >= 0 {
+            if dict_len >= 4096 { break; }
+            let p = prev as usize;
+            prefix[dict_len] = prev; suffix[dict_len] = first[p]; first[dict_len] = first[p]; length[dict_len] = length[p] + 1;
+            entry = dict_len;
+        } else { break; }
+        let l = length[entry] as usize;
+        let mut k = entry as i32; let mut a = o as i64 + l as i64 - 1;
+        while k >= 0 { if (a as usize) < expected && a >= 0 { out[a as usize] = suffix[k as usize]; } k = prefix[k as usize]; a -= 1; }
+        o = expected.min(o + l);
+        if prev >= 0 && dict_len < 4096 {
+            if entry != dict_len { let p = prev as usize; prefix[dict_len] = prev; suffix[dict_len] = first[entry]; first[dict_len] = first[p]; length[dict_len] = length[p] + 1; }
+            dict_len += 1;
+        }
+        prev = entry as i32;
+        let early = if compat { 0 } else { 1 };
+        if dict_len + early >= 512 && bit_len == 9 { bit_len = 10; }
+        else if dict_len + early >= 1024 && bit_len == 10 { bit_len = 11; }
+        else if dict_len + early >= 2048 && bit_len == 11 { bit_len = 12; }
+        if o >= expected { break; }
+    }
+    set_result(out);
+}
