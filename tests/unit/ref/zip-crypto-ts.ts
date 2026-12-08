@@ -9,7 +9,7 @@
 // 合言葉はどこにも保存しない (開いている間だけ持つ)。外の部品は使わない。
 // =================================================================================================
 import { FormatError, UserError } from '../../../src/common/errors';
-import { crc32Table } from '../../../src/common/crc32';   // 【追加 0.1514】
+import { crc32Table } from './crc32-ts';   // 【追加 0.1514】
 
 // ---- CRC-32 (ZipCrypto の鍵の更新に使う) ----
 const CRC_T = crc32Table();   // 【変更 0.1514】表は common/crc32 (0.1513 まではここでも作っていた)
