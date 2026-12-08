@@ -5,6 +5,7 @@ export default defineConfig({
   test: {
     include: ['tests/unit/**/*.test.ts'],
     environment: 'node',
+    setupFiles: ['tests/unit/setup-kernels.ts'],   // 【追加 0.1601】計算の部品 (rust/kernels) を渡す。HTML の埋め込みの代わり
     testTimeout: 60000,
     globalSetup: ['tests/fixtures-setup.ts'],   // 【追加 0.910】Node で作れる試験の見本を、無ければ作る
   },

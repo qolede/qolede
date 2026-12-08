@@ -21,7 +21,7 @@ const MODULES = [
   { name: 'jxl', pack: 'jxl/jxl.wasm.gz.b64.txt', simd: true },
   { name: 'sevenz', pack: 'sevenz/sevenz.wasm.gz.b64.txt' },   // 【追加 0.1193】7z 書庫 (zesven)。common/sevenz.ts が ?raw で読む
   // 【追加 0.1591】計算の芯 (展開・照合値など)。呼ぶ所が同期なので gzip にせず base64 だけにする (new WebAssembly.Module で同期に組み立てる)。
-  // common/kernels.ts が ?raw で読む
+  // 【変更 0.1601】HTML に 1 回だけ埋め込む (src/manifest.json、id="qd-kernels-pack")。0.1600 までは common/kernels.ts が ?raw で読んでいた
   { name: 'kernels', pack: 'kernels/kernels.wasm.b64.txt', raw: true },
 ];
 const check = process.argv.includes('--check');

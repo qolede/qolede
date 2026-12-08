@@ -5,6 +5,7 @@ import { devLog } from '../../../common/ignore';   // 【追加 0.685】
 import { pdfRenderScale, wrapTiffPage, type TiffPdf } from '../../../tiff/tiff-pdf';   // 【追加 0.685】TIFF を PDF に包んで PDFium で描く
 import { pageInfo } from '../../../tiff/tiff-decoder';   // 【追加 0.685】諸元は自前のデコーダーと同じもの
 import { checkTiffMemory } from '../../../tiff/check-memory';   // 【追加 0.685】
+import { kernelsModule } from '../../../common/kernels';   // 【追加 0.1601】
 // -------------------------------------------------------------------------------------------------
 // 【削除 0.299】let globalTiffWorkerUrl (Worker の URL)。0.288・0.289 から作らなくなった。
 // Workerにも同じ関数を渡し、Canvasや展開配列を確保する前に判定する。
@@ -181,7 +182,7 @@ async function decodeTiffPageNow(file: Blob, pageIndex: number, options: TiffDec
         reject(new Error('TIFFデコードの結果を受け取れませんでした (データの復元に失敗)。'));
       };
       try {
-        worker.postMessage({ buffer: buffer, pageIndex: pageIndex, thumbPx: options.thumbPx || 0, holdPx: options.holdPx || 0, mainLimit: tiffMainLimit(), thumbLimit: tiffThumbLimit() }, [buffer]);   // 【変更 0.870】thumbLimit
+        worker.postMessage({ buffer: buffer, pageIndex: pageIndex, thumbPx: options.thumbPx || 0, holdPx: options.holdPx || 0, mainLimit: tiffMainLimit(), thumbLimit: tiffThumbLimit(), kernels: kernelsModule() }, [buffer]);   // 【変更 0.870】thumbLimit 【変更 0.1601】kernels = 計算の部品 (組み立て済み)
       } catch (err) {
         clearTimeout(timeoutId);
         worker.terminate();
