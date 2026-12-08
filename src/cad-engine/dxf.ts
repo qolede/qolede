@@ -1328,6 +1328,8 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     const st = emb.some(gc => gc.code === 7) ? [] : codes.filter(gc => gc.code === 7).slice(0, 1);
     return this.handleEntity0("MTEXT", common.concat(st, emb));
   }
+  // 【変更 0.1672】長い図形 (配列挿入・引出線・多重線・画像・属性の定義・文字・複数行の文字・軽量ポリライン・スプライン・ハッチング) は
+  //   それぞれの読み手 (insertArrayOf・leaderOf … hatchOf) に分けた。ここは振り分けと短い図形だけ (0.1671 までは 395 行)
   static handleEntity0(type: string, codes: DxfCode[]): CadEntity | CadEntity[] | null {
     const p = this.extractProps(codes);
     // 【追加 0.580】SOLID・TRACE・3DFACE・ATTRIB・MINSERT・LEADER・MLINE・IMAGE (DWG と揃えた)
@@ -1350,101 +1352,17 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
       const bn = this.getStr(codes, 2, "");
       return bn ? new CadInsert(bn, P(10), 1, 1, 0, p) : null;
     }
-    if (type === "INSERT" && this.getNum(codes, 70, 1) * this.getNum(codes, 71, 1) > 1) {
-      const n0 = this.getNum(codes, 70, 1), m0 = this.getNum(codes, 71, 1);
-      const n = Math.min(n0, 1024), m = Math.min(m0, 1024);
-      // 【追加 0.706】1,024 を超える列・行は描かないので、描かなかった数を読み飛ばしとして知らせる。0.701 までは黙って途中まで描いた
-      // (0.680 のレビューの DXF 配列挿入の上限)
-      if (n0 * m0 > n * m && Number.isFinite(n0 * m0)) {
-        ParseWarn.skip("DxfReader 配列挿入", new Error('列 ' + n0 + '・行 ' + m0 + ' の配列を 1,024 × 1,024 までにしました'));
-        ParseWarn.count += n0 * m0 - n * m - 1;
-      }
-      const dx = this.getNum(codes, 44, 0), dy = this.getNum(codes, 45, 0), a = this.getNum(codes, 50, 0) * Math.PI / 180, c = Math.cos(a), s = Math.sin(a), o = P(10);
-      const out: CadEntity[] = [];
-      for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) {
-        const u = i * dx, v = j * dy;
-        out.push(this.flipByCodes(new CadInsert(this.getStr(codes, 2, ""), new Point2D(o.x + u * c - v * s, o.y + u * s + v * c), this.getNum(codes, 41, 1), this.getNum(codes, 42, 1), this.getNum(codes, 50, 0), p), codes));
-      }
-      return out;
-    }
-    if (type === "LEADER") {
-      const verts = [];
-      let x = 0;
-      for (const gc of codes) {
-        if (gc.code === 10) x = parseFloat(gc.value);
-        else if (gc.code === 20) verts.push(new CadPolyline.Vertex(new Point2D(x, parseFloat(gc.value)), 0));
-      }
-      if (verts.length < 2) return null;
-      // 【追加 0.971】72 = 1 は頂点を通るスプラインの引出線 (仕様書の LEADER「Leader path type: 0 = Straight line segments; 1 = Spline」)。0.970 までは折れ線で描いた
-      let line: CadEntity | null = null;
-      if (this.getNum(codes, 72, 0) === 1 && verts.length >= 3) {
-        const pts = verts.map(v => v.point);
-        const fit = SplineEvaluator.fromFitPoints(pts, null, null, false);
-        if (fit) line = new CadSpline(3, 0, fit.knots, fit.ctrl, pts, p);
-      }
-      if (!line) line = new CadPolyline(verts, false, p);
-      // 【追加 0.971】71 = 1 は矢印あり (仕様書の LEADER「Arrowhead flag」)。大きさは寸法スタイル (3) の DIMASZ × DIMSCALE、形は DIMLDRBLK
-      // (無ければ塗りつぶした閉じた矢印)。拡張データの DSTYLE の上書きも見る。0.970 までは矢印を描かなかった
-      if (this.getNum(codes, 71, 1) === 1) {
-        const dv = this.dimVarsOf(codes, 3);
-        let k = 1;
-        while (k < verts.length - 1 && verts[k].point.x === verts[0].point.x && verts[k].point.y === verts[0].point.y) k++;
-        const arrow = annotArrow(verts[0].point, verts[k].point, dv.asz * dv.scale, dv.ldrBlk, p);
-        if (arrow.length) return [line, ...arrow];
-      }
-      return line;
-    }
-    if (type === "MLINE") {
-      // 【修正 0.760】要素数 (73) は 0〜64 に切る (DWG 側と同じ)。20 億と書いた MLINE で空の配列を 20 億個作ろうとした
-      const nl = Math.max(0, Math.min(64, Math.floor(this.getNum(codes, 73, 0) || 0))), closed = (this.getNum(codes, 71, 0) & 2) !== 0;
-      const lines: InstanceType<typeof CadPolyline.Vertex>[][] = [];
-      for (let j = 0; j < nl; j++) lines.push([]);
-      let vx = 0, vy = 0, mx = 0, my = 0, li = -1, first = true, x = 0;
-      for (const gc of codes) {
-        if (gc.code === 11) x = parseFloat(gc.value);
-        else if (gc.code === 21) { vx = x; vy = parseFloat(gc.value); li = -1; }
-        else if (gc.code === 13) x = parseFloat(gc.value);
-        else if (gc.code === 23) { mx = x; my = parseFloat(gc.value); }
-        else if (gc.code === 74) { li++; first = true; }
-        else if (gc.code === 41 && first && li >= 0 && li < nl) {
-          const d = parseFloat(gc.value);
-          lines[li].push(new CadPolyline.Vertex(new Point2D(vx + mx * d, vy + my * d), 0));
-          first = false;
-        }
-      }
-      return lines.filter(l => l.length >= 2).map(l => new CadPolyline(l, closed, p));
-    }
-    if (type === "IMAGE") {
-      const ins = P(10), u = P(11), v = P(12), size = P(13);
-      const name = (this._imageDefs?.get(this.getStr(codes, 340, "").toUpperCase())) || "";
-      const out = DwgHelpers.imageOutline([ins.x, ins.y], [u.x, u.y], [v.x, v.y], [size.x, size.y], name, p);
-      // 【追加 0.971】切り抜いた画像 (70 の 4 と 280 = 1) は、枠を切り抜きの輪にする (仕様書の IMAGE の 14・71・91)。0.970 までは画像の全体の枠だった
-      if ((this.getNum(codes, 70, 0) & 4) && this.getNum(codes, 280, 0) === 1 && codes.some(gc => gc.code === 14)) {
-        const clip = this.imageClipPath(codes);
-        if (clip.length >= 3 && out[0] instanceof CadPolyline) out[0] = new CadPolyline(clip.map(q => new CadPolyline.Vertex(q, 0)), true, p);
-      }
-      return out;
-    }
+    if (type === "INSERT" && this.getNum(codes, 70, 1) * this.getNum(codes, 71, 1) > 1) return this.insertArrayOf(codes, p);
+    if (type === "LEADER") return this.leaderOf(codes, p);
+    if (type === "MLINE") return this.mlineOf(codes, p);
+    if (type === "IMAGE") return this.imageOf(codes, p);
     // ---- 【追加 0.971】0.970 まで描かなかった図形 (仕様書の各図形の群コードどおりに読む) ----
     if (type === "XLINE" || type === "RAY") {
       // 10 = 点 (WCS)、11 = 向きの単位ベクトル (WCS)
       const d = P(11);
       return Math.hypot(d.x, d.y) > 0 ? new CadXline(P(10), d, type === "RAY", p) : null;
     }
-    if (type === "ATTDEF") {
-      // ブロックの定義の中では、定数の属性 (70 の 2) だけが挿入した所に出る (値は 1 の既定値)。ブロックの外 (図面に直に置いた属性の定義) は名札 (2) を出す
-      const fl = this.getNum(codes, 70, 0), am = this._attMode ?? 1;
-      if (am === 0 || (am !== 2 && (fl & 1))) return null;
-      // 【追加 0.1221】ブロックの中の定数の複数行の属性は、埋め込みの MTEXT (既定値) で描く
-      if (this._inBlock && (fl & 2)) { const mt = this.embeddedMtextOf(codes); if (mt) return mt; }
-      const str = this._inBlock ? ((fl & 2) ? this.getStr(codes, 1, "") : "") : this.getStr(codes, 2, "");
-      if (!str) return null;
-      // 【変更 0.1221】埋め込みの MTEXT (101 の後) は名札・1 行の値には使わない
-      const k101 = codes.findIndex(gc => gc.code === 101);
-      const head = k101 < 0 ? codes : codes.slice(0, k101);
-      const t0 = this.handleEntity0("ATTRIB", head.filter(gc => gc.code !== 1 && gc.code !== 2).concat([{ code: 1, value: str }]));
-      return t0;
-    }
+    if (type === "ATTDEF") return this.attdefOf(codes);
     if (type === "ARC_DIMENSION" || type === "LARGE_RADIAL_DIMENSION") return this.handleEntity0("DIMENSION", codes);   // 寸法の絵はブロック (2) にある
     if (type === "HELIX") {
       // 前半は SPLINE と同じ群コード (AcDbSpline)、100 AcDbHelix から後ろは軸などの値
@@ -1479,95 +1397,9 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     if (type === "CIRCLE") return new CadCircle(new Point2D(this.getNum(codes, 10, 0), this.getNum(codes, 20, 0)), this.getNum(codes, 40, 1), p);
     if (type === "ARC") return new CadArc(new Point2D(this.getNum(codes, 10, 0), this.getNum(codes, 20, 0)), this.getNum(codes, 40, 1), this.getNum(codes, 50, 0), this.getNum(codes, 51, 360), p);
     if (type === "POINT") return new CadPoint(new Point2D(this.getNum(codes, 10, 0), this.getNum(codes, 20, 0)), p);
-    if (type === "TEXT" || type === "ATTRIB") {
-      const px = this.getNum(codes, 10, 0),
-        py = this.getNum(codes, 20, 0);
-      const ax = this.getNum(codes, 11, px),
-        ay = this.getNum(codes, 21, py);
-      const t = new CadText(new Point2D(px, py), this.getNum(codes, 40, 2.5), this.getStr(codes, 1, ""), this.getNum(codes, 50, 0), this.getNum(codes, 41, 1), this.getStr(codes, 7, ""), this.getNum(codes, 72, 0), this.getNum(codes, type === "ATTRIB" ? 74 : 73, 0), new Point2D(ax, ay), false, p);
-      // 【追加 0.706】71 の 2 = 左右の鏡像、4 = 上下の鏡像。0.701 までは読まず、反転した注記も普通の向きで出た (0.680 のレビューの DXF 文字の鏡像)
-      const mir = this.getNum(codes, 71, 0) & 6;
-      if (mir) t.mirror = mir;
-      // 【追加 0.971】斜体の角度 (51、度)。0.970 までは読まず、傾けた文字もまっすぐに描いた (仕様書の TEXT・ATTRIB の 51 Oblique angle)
-      const obl = obliqueDeg(this.getNum(codes, 51, 0));   // 【変更 0.977】345° は左へ 15° (-180〜180 に直す)
-      if (Number.isFinite(obl) && Math.abs(obl) > 1e-6 && Math.abs(obl) < 85) t.oblique = obl;
-      // 【追加 0.971】縦書きの文字スタイル (STYLE の 70 の 4「Vertical text」) の文字は縦に並べる。0.970 までは STYLE の表を読まなかった
-      if (this._verticalStyles?.has(t.style.toUpperCase())) t.isVert = true;
-      return t;
-    }
-    if (type === "MTEXT") {
-      let txt = "";
-      for (const gc of codes) {
-        if (gc.code === 3) txt += gc.value;
-      }
-      for (const gc of codes) {
-        if (gc.code === 1) txt += gc.value;
-      }
-      txt = txt.replace(/\\\\|\\P/g, m => (m === '\\P' ? '\n' : m));   // 【変更 0.1152】\\ (\ の字) の後ろの P は改行にしない (C:\\Plan)
-      // 【修正 0.209】向きは 50 (角度) か、11・21 (文字の進む向き) のどちらかで書かれる。0.208 は 50 だけを見ていた
-      // 【変更 0.971】両方あれば後に書かれた方 (仕様書の MTEXT の 11「if both a code 50 and codes 11, 21, 31 are passed, the last one wins」)。
-      // 段組みの群 (75 から始まり 76・78・79・48・49・50 と続く) の 50 は段の高さ、101 の後は埋め込みの別の物なので見ない (48 は図形の線種の尺度にも使う)。
-      // 0.970 までは 101 の後の 11・21 (埋め込みの物の値) を向きとして読み、R2018 の書き出しの MTEXT が 70 度あまり傾いた。0.970 までは 50 をいつも先にした。
-      // 仕様書は 50 を「radians」と書くが、AutoCAD の書き出しは度 (度として読む。照合一覧の △)
-      let mrot = 0, mx = NaN;
-      for (const gc of codes) {
-        const c = gc.code;
-        if (c === 101 || c === 75) break;
-        if (c === 50) { const v = parseFloat(gc.value); if (isFinite(v)) mrot = v; }
-        else if (c === 11) mx = parseFloat(gc.value);
-        else if (c === 21) { const dy = parseFloat(gc.value); if (isFinite(mx) && isFinite(dy) && (mx !== 0 || dy !== 0)) mrot = Math.atan2(dy, mx) * 180 / Math.PI; }
-      }
-      const mt = new CadMtext(new Point2D(this.getNum(codes, 10, 0), this.getNum(codes, 20, 0)), this.getNum(codes, 40, 2.5), txt, mrot, this.getNum(codes, 41, 0), this.getNum(codes, 71, 1), this.getStr(codes, 7, ""), p);
-      const ls = this.getNum(codes, 44, 1);   // 【追加 0.706】行送りの倍率 (0.25〜4)
-      if (ls !== 1 && ls >= 0.25 && ls <= 4) mt.spacing = ls;
-      // 【追加 0.971】背景の塗り (90 の 1 = 63・421 の色、2 = 図面の背景の色。45 = 文字の範囲に対する枠の倍率、既定 1.5)。0.970 までは塗らなかった。
-      // 【変更 0.1222】DWG と分け合う mtextBackground に移した。3 (色と図面の背景の色) は背景の色で隠し、16 (文字の枠) は枠を引く
-      const bf = this.getNum(codes, 90, 0);
-      if (bf & 19) {
-        const tc = this.getNum(codes, 421, NaN), ci = this.getNum(codes, 63, NaN);
-        const fill = Number.isFinite(tc) ? new CadColor(CadColor.RGB, (tc >> 16) & 255, (tc >> 8) & 255, tc & 255) : (Number.isFinite(ci) && ci > 0 && ci < 257 ? CadColor.byIndex(ci) : null);
-        const bg = mtextBackground(mt, bf, this.getNum(codes, 45, 1.5), fill, p);
-        if (bg) return bg;
-      }
-      return mt;
-    }
-    if (type === "LWPOLYLINE") {
-      const verts: InstanceType<typeof CadPolyline.Vertex>[] = [];
-      const wv: WideVertex[] = [];   // 【追加 0.616】幅 (40・41、全体の 43)
-      let x = 0,
-        y = 0,
-        b = 0,
-        sw = 0,
-        ew = 0,
-        hasP = false;
-      const cw = this.getNum(codes, 43, 0) || 0;
-      const pushV = () => {
-        verts.push(new CadPolyline.Vertex(new Point2D(x, y), b));
-        const own = sw > 0 || ew > 0;
-        wv.push({ x, y, bulge: b, sw: own ? sw : cw, ew: own ? ew : cw });
-      };
-      for (const gc of codes) {
-        if (gc.code === 10) {
-          if (hasP) pushV();
-          x = parseFloat(gc.value);
-          b = 0;
-          sw = 0;
-          ew = 0;
-          hasP = true;
-        }
-        if (gc.code === 20) y = parseFloat(gc.value);
-        if (gc.code === 40) sw = Math.max(0, parseFloat(gc.value) || 0);
-        if (gc.code === 41) ew = Math.max(0, parseFloat(gc.value) || 0);
-        if (gc.code === 42) b = parseFloat(gc.value);
-      }
-      if (hasP) pushV();
-      const closedL = (this.getNum(codes, 70, 0) & 1) !== 0;
-      const wide = expandWidePolyline(wv, closedL, p);
-      if (wide) {
-        return wide.map(w => this.flipByCodes(w, codes));
-      }
-      return new CadPolyline(verts, closedL, p);
-    }
+    if (type === "TEXT" || type === "ATTRIB") return this.textOf(type, codes, p);
+    if (type === "MTEXT") return this.mtextOf(codes, p);
+    if (type === "LWPOLYLINE") return this.lwpolylineOf(codes, p);
     if (type === "ELLIPSE") {
       // 【変更 0.953】法線が下向きのだ円弧は、パラメーターの向きを返す (0.952 のレビュー G-9)
       const nz = Math.abs(this.getNum(codes, 210, 0)) < 1e-6 && Math.abs(this.getNum(codes, 220, 0)) < 1e-6 ? this.getNum(codes, 230, 1) : 1;
@@ -1583,145 +1415,338 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
         rot = this.getNum(codes, 50, NaN);
       return new CadDimension(this.getStr(codes, 2, ""), new Point2D(this.getNum(codes, 10, 0), this.getNum(codes, 20, 0)), new Point2D(this.getNum(codes, 11, this.getNum(codes, 10, 0)), this.getNum(codes, 21, this.getNum(codes, 20, 0))), isNaN(fp1X) ? null : new Point2D(fp1X, fp1Y), isNaN(fp2X) ? null : new Point2D(fp2X, fp2Y), this.getNum(codes, 70, 0), this.dimTextOf(codes), this.getNum(codes, 42, NaN), isNaN(rot) ? NaN : rot * Math.PI / 180, p);
     }
-    if (type === "SPLINE") {
-      const deg = this.getNum(codes, 71, 3),
-        flags = this.getNum(codes, 70, 0),
-        cpts = [],
-        knts = [],
-        fpts = [],
-        wts: number[] = [];
-      let x = 0,
-        y = 0;
-      for (const gc of codes) {
-        if (gc.code === 10) x = parseFloat(gc.value);
-        if (gc.code === 20) {
-          y = parseFloat(gc.value);
-          cpts.push(new Point2D(x, y));
-        }
-        if (gc.code === 11) x = parseFloat(gc.value);
-        if (gc.code === 21) {
-          y = parseFloat(gc.value);
-          fpts.push(new Point2D(x, y));
-        }
-        if (gc.code === 40) knts.push(parseFloat(gc.value));
-        if (gc.code === 41) wts.push(parseFloat(gc.value));
-      }
-      // 【追加 0.968】制御点が無く通過点だけのスプラインは、通過点を通る 3 次の曲線の制御点を作る (12・22 と 13・23 は両端の接線)。
-      // 0.967 までは通過点を直線でつないだ (0.967 のレビューの C-1)
-      if (cpts.length === 0 && fpts.length >= 2) {
-        const tan = (c: number) => { const x = this.getNum(codes, c, NaN), y = this.getNum(codes, c + 10, NaN); return Number.isFinite(x) && Number.isFinite(y) ? new Point2D(x, y) : null; };
-        const fit = SplineEvaluator.fromFitPoints(fpts, tan(12), tan(13), (flags & 1) !== 0);
-        if (fit) return new CadSpline(3, flags & ~4, fit.knots, fit.ctrl, fpts, p);
-      }
-      const sp = new CadSpline(deg, flags, knts, cpts, fpts, p);
-      // 【追加 0.706】有理スプライン (70 の 4) の重み (41)。0.701 までは捨てて、重みの違う曲線もすべて重み 1 の形で描いた
-      // (0.680 のレビューの DXF の有理スプライン)。制御点と同じ数で、どれかが 1 でなければ持つ
-      if (wts.length === cpts.length && wts.every(w => w > 0 && Number.isFinite(w)) && wts.some(w => w !== 1)) sp.weights = wts;
-      return sp;
-    }
+    if (type === "SPLINE") return this.splineOf(codes, p);
     // 【追加 0.1171】MPOLYGON (AutoCAD Map などの多角形) も HATCH と同じ群コードで境界と模様を持つ。違いは 70 が版で塗りの印が 71、
     // 塗りの色が 76 の後の 63・421 (グラデーションの中のものは除く)。塗りを塗りの色で、境界の輪郭線を図形の色で描く。0.1170 までは描かなかった
-    if (type === "HATCH" || type === "MPOLYGON") {
-      const isMP = type === "MPOLYGON";
-      const lineProps = isMP ? this.extractProps(codes) : null;
-      // 【バグ修正 0.131】境界の頂点として 10/20 を無条件に拾っていた。
-      // DXF の HATCH では 10/20 は境界の頂点以外にも使われる:
-      //   ・基準点 (elevation point) … 100:AcDbHatch の直後、91 より前
-      //   ・シードポイント            … 98 (個数) の後ろ
-      // 実データ (ODA File Converter が書いた pumping_station) で、
-      // 1 つの HATCH に 10/20 が 50 組あり、その内訳が
-      // 基準点 1 + 境界頂点 42 (7 パス) + シードポイント 7 であることを
-      // グループコード列で直接確認した。
-      //
-      // 実害は 2 つあった。
-      //  ・基準点は必ず (0,0) なので、1 点だけのループとして紛れ込む。
-      //    描画自体はされない (3 点未満のループは描画側で除外される) が、
-      //    CadHatch.bounds() は数えるため、ハッチの外接矩形が必ず原点まで
-      //    広がる。実測では A1 用紙の枠が [5,5,821,549] であるべきところ
-      //    [0,-662,821,549] に膨らみ、図面が用紙の上半分へ押し上げられて
-      //    いた。モデル空間側でも 1 つのハッチが y=-239,799 まで伸びていた。
-      //  ・シードポイントは 98 の後ろに続くため、区切り (93) が来ないまま
-      //    最後のループへ足されてしまう。こちらは実在するループに混ざるので
-      //    実際に描画され、図面を斜めに横切る 1 本の線として見えていた。
-      //
-      // 境界データは 91 (境界パスの数) から始まり、75 (ハッチスタイル) /
-      // 76 / 47 / 98 のいずれかで終わる。その区間の 10/20 だけを拾う。
-      // 91 を持たない書き出しでは区間を判断できないので、その場合だけ
-      // 従来どおり全部拾う (取りこぼすより従来の挙動のままの方が安全)。
-      const gated = codes.some(gc => gc.code === 91);
-      const loops = [];
-      let cL = [];
-      let x = 0,
-        y = 0,
-        inB = !gated;
-      for (const gc of codes) {
-        if (gated) {
-          if (gc.code === 91) { inB = true; continue; }
-          if (inB && (gc.code === 75 || gc.code === 76 || gc.code === 47 || gc.code === 98)) {
-            inB = false;
-            if (cL.length) {
-              loops.push(cL);
-              cL = [];
-            }
-            continue;
-          }
-          if (!inB) continue;
-        }
-        if (gc.code === 93) {
-          if (cL.length) loops.push(cL);
-          cL = [];
-        }
-        if (gc.code === 10) x = parseFloat(gc.value);
-        if (gc.code === 20) {
-          y = parseFloat(gc.value);
-          cL.push(new Point2D(x, y));
-        }
-      }
-      if (cL.length) loops.push(cL);
-      // 【変更 0.580】辺の種類どおりに読めれば、そちらを使う (読めなければ上の拾い方のまま)
-      let paths: Point2D[][] | null = null;
-      try { paths = this.readHatchPaths(codes); } catch (e) { ParseWarn.skip("DxfReader.readHatchPaths", e); }
-      if (paths?.length) { loops.length = 0; for (const l of paths) loops.push(l); }
-      // 【修正 0.209】塗りつぶし (70 の 1 ビット目、または模様の名前が SOLID) は塗りとして描く。0.208 は全部を線のハッチにしていた。
-      // 線の向きと間隔は 1 本目の模様の線 (53 = 角度、45・46 = 次の線へのずれ) から取る。0.208 は 53 (角度) を間隔にしていた。
-      const hPat = this.getStr(codes, 2, "SOLID");
-      const hSolid = (this.getNum(codes, isMP ? 71 : 70, 0) & 1) === 1 || hPat.trim().toUpperCase() === 'SOLID';
-      if (isMP) {
-        const i76 = codes.findIndex(gc => gc.code === 76), i450 = codes.findIndex(gc => gc.code === 450);
-        for (let k = Math.max(i76, 0); k < codes.length && (i450 < 0 || k < i450); k++) {
-          const c = codes[k].code;
-          if (c === 421) { const v = parseInt(codes[k].value); if (Number.isFinite(v)) { p.color = new CadColor(CadColor.RGB, (v >> 16) & 255, (v >> 8) & 255, v & 255); break; } }
-          if (c === 63) { const v = parseInt(codes[k].value); if (v > 0 && v < 256) p.color = CadColor.byIndex(v); }
-        }
-      }
-      let hAng = this.getNum(codes, 52, 0), hSp = NaN;
-      const pa = this.getNum(codes, 53, NaN), pdx = this.getNum(codes, 45, NaN), pdy = this.getNum(codes, 46, NaN);
-      if (isFinite(pa) && isFinite(pdx) && isFinite(pdy)) {
-        const ar = pa * Math.PI / 180;
-        const d = Math.abs(-Math.sin(ar) * pdx + Math.cos(ar) * pdy);
-        if (d > 0) { hSp = d; hAng = pa; }
-      }
-      if (!(hSp > 0)) hSp = 3.175 * (this.getNum(codes, 41, 1) || 1);
-      // 【追加 0.971】グラデーション (450 = 1) は 1 つ目の色で塗る (仕様書の HATCH 450〜470。色は 453 の後の 63・421)。0.970 までは図形の色で塗った
-      if (this.getNum(codes, 450, 0) === 1) {
-        const i453 = codes.findIndex(gc => gc.code === 453);
-        for (let k = i453 + 1; i453 >= 0 && k < codes.length; k++) {
-          const c = codes[k].code;
-          if (c === 421) { const v = parseInt(codes[k].value); p.color = new CadColor(CadColor.RGB, (v >> 16) & 255, (v >> 8) & 255, v & 255); break; }
-          if (c === 63) { const v = parseInt(codes[k].value); if (v > 0 && v < 256) p.color = CadColor.byIndex(v); }
-          if (c === 470) break;
-        }
-      }
-      const hatch = new CadHatch(loops, hSolid ? CadHatch.HatchType.SOLID : CadHatch.HatchType.PREDEFINED, hPat, hAng, hSp, p);
-      // 【追加 0.706】ハッチングの方式 (75) と、模様の線の組すべて (78 の後)。0.701 までは方式を読まずにいつも 1 つおきに塗り
-      // (内側も塗る指定で穴が開いた)、模様は 1 本目の線の組だけを描いた (0.680 のレビューの DXF ハッチング方式・複数線ハッチング)
-      const hs = this.getNum(codes, 75, 0);
-      if (hs === 1 || hs === 2) hatch.style = hs;
-      if (!hSolid) { const pl = DxfReader.hatchPatLines(codes); if (pl.length) hatch.patLines = pl; }
-      if (isMP && lineProps) return mpolygonParts(hatch, loops, lineProps).map(e => this.flipByCodes(e, codes));
-      return hatch;
-    }
+    if (type === "HATCH" || type === "MPOLYGON") return this.hatchOf(type, codes, p);
     return null;
+  }
+  // -------------------------------------------------------------------------------------------------
+  /** 【変更 0.1672】列・行に並べる挿入 (INSERT の 70・71 が 2 つ以上)。0.1671 までは handleEntity0 の中にあった (中身は同じ) */
+  static insertArrayOf(codes: DxfCode[], p: EntityProperties): CadEntity | CadEntity[] | null {
+    const P = (c: number) => new Point2D(this.getNum(codes, c, 0), this.getNum(codes, c + 10, 0));
+    const n0 = this.getNum(codes, 70, 1), m0 = this.getNum(codes, 71, 1);
+    const n = Math.min(n0, 1024), m = Math.min(m0, 1024);
+    // 【追加 0.706】1,024 を超える列・行は描かないので、描かなかった数を読み飛ばしとして知らせる。0.701 までは黙って途中まで描いた
+    // (0.680 のレビューの DXF 配列挿入の上限)
+    if (n0 * m0 > n * m && Number.isFinite(n0 * m0)) {
+      ParseWarn.skip("DxfReader 配列挿入", new Error('列 ' + n0 + '・行 ' + m0 + ' の配列を 1,024 × 1,024 までにしました'));
+      ParseWarn.count += n0 * m0 - n * m - 1;
+    }
+    const dx = this.getNum(codes, 44, 0), dy = this.getNum(codes, 45, 0), a = this.getNum(codes, 50, 0) * Math.PI / 180, c = Math.cos(a), s = Math.sin(a), o = P(10);
+    const out: CadEntity[] = [];
+    for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) {
+      const u = i * dx, v = j * dy;
+      out.push(this.flipByCodes(new CadInsert(this.getStr(codes, 2, ""), new Point2D(o.x + u * c - v * s, o.y + u * s + v * c), this.getNum(codes, 41, 1), this.getNum(codes, 42, 1), this.getNum(codes, 50, 0), p), codes));
+    }
+    return out;
+  }
+  /** 【変更 0.1672】引出線 (LEADER)。0.1671 までは handleEntity0 の中にあった (中身は同じ) */
+  static leaderOf(codes: DxfCode[], p: EntityProperties): CadEntity | CadEntity[] | null {
+    const verts = [];
+    let x = 0;
+    for (const gc of codes) {
+      if (gc.code === 10) x = parseFloat(gc.value);
+      else if (gc.code === 20) verts.push(new CadPolyline.Vertex(new Point2D(x, parseFloat(gc.value)), 0));
+    }
+    if (verts.length < 2) return null;
+    // 【追加 0.971】72 = 1 は頂点を通るスプラインの引出線 (仕様書の LEADER「Leader path type: 0 = Straight line segments; 1 = Spline」)。0.970 までは折れ線で描いた
+    let line: CadEntity | null = null;
+    if (this.getNum(codes, 72, 0) === 1 && verts.length >= 3) {
+      const pts = verts.map(v => v.point);
+      const fit = SplineEvaluator.fromFitPoints(pts, null, null, false);
+      if (fit) line = new CadSpline(3, 0, fit.knots, fit.ctrl, pts, p);
+    }
+    if (!line) line = new CadPolyline(verts, false, p);
+    // 【追加 0.971】71 = 1 は矢印あり (仕様書の LEADER「Arrowhead flag」)。大きさは寸法スタイル (3) の DIMASZ × DIMSCALE、形は DIMLDRBLK
+    // (無ければ塗りつぶした閉じた矢印)。拡張データの DSTYLE の上書きも見る。0.970 までは矢印を描かなかった
+    if (this.getNum(codes, 71, 1) === 1) {
+      const dv = this.dimVarsOf(codes, 3);
+      let k = 1;
+      while (k < verts.length - 1 && verts[k].point.x === verts[0].point.x && verts[k].point.y === verts[0].point.y) k++;
+      const arrow = annotArrow(verts[0].point, verts[k].point, dv.asz * dv.scale, dv.ldrBlk, p);
+      if (arrow.length) return [line, ...arrow];
+    }
+    return line;
+  }
+  /** 【変更 0.1672】多重線 (MLINE)。0.1671 までは handleEntity0 の中にあった (中身は同じ) */
+  static mlineOf(codes: DxfCode[], p: EntityProperties): CadEntity | CadEntity[] | null {
+    // 【修正 0.760】要素数 (73) は 0〜64 に切る (DWG 側と同じ)。20 億と書いた MLINE で空の配列を 20 億個作ろうとした
+    const nl = Math.max(0, Math.min(64, Math.floor(this.getNum(codes, 73, 0) || 0))), closed = (this.getNum(codes, 71, 0) & 2) !== 0;
+    const lines: InstanceType<typeof CadPolyline.Vertex>[][] = [];
+    for (let j = 0; j < nl; j++) lines.push([]);
+    let vx = 0, vy = 0, mx = 0, my = 0, li = -1, first = true, x = 0;
+    for (const gc of codes) {
+      if (gc.code === 11) x = parseFloat(gc.value);
+      else if (gc.code === 21) { vx = x; vy = parseFloat(gc.value); li = -1; }
+      else if (gc.code === 13) x = parseFloat(gc.value);
+      else if (gc.code === 23) { mx = x; my = parseFloat(gc.value); }
+      else if (gc.code === 74) { li++; first = true; }
+      else if (gc.code === 41 && first && li >= 0 && li < nl) {
+        const d = parseFloat(gc.value);
+        lines[li].push(new CadPolyline.Vertex(new Point2D(vx + mx * d, vy + my * d), 0));
+        first = false;
+      }
+    }
+    return lines.filter(l => l.length >= 2).map(l => new CadPolyline(l, closed, p));
+  }
+  /** 【変更 0.1672】貼った画像 (IMAGE) の枠。0.1671 までは handleEntity0 の中にあった (中身は同じ) */
+  static imageOf(codes: DxfCode[], p: EntityProperties): CadEntity | CadEntity[] | null {
+    const P = (c: number) => new Point2D(this.getNum(codes, c, 0), this.getNum(codes, c + 10, 0));
+    const ins = P(10), u = P(11), v = P(12), size = P(13);
+    const name = (this._imageDefs?.get(this.getStr(codes, 340, "").toUpperCase())) || "";
+    const out = DwgHelpers.imageOutline([ins.x, ins.y], [u.x, u.y], [v.x, v.y], [size.x, size.y], name, p);
+    // 【追加 0.971】切り抜いた画像 (70 の 4 と 280 = 1) は、枠を切り抜きの輪にする (仕様書の IMAGE の 14・71・91)。0.970 までは画像の全体の枠だった
+    if ((this.getNum(codes, 70, 0) & 4) && this.getNum(codes, 280, 0) === 1 && codes.some(gc => gc.code === 14)) {
+      const clip = this.imageClipPath(codes);
+      if (clip.length >= 3 && out[0] instanceof CadPolyline) out[0] = new CadPolyline(clip.map(q => new CadPolyline.Vertex(q, 0)), true, p);
+    }
+    return out;
+  }
+  /** 【変更 0.1672】属性の定義 (ATTDEF)。0.1671 までは handleEntity0 の中にあった (中身は同じ) */
+  static attdefOf(codes: DxfCode[]): CadEntity | CadEntity[] | null {
+    // ブロックの定義の中では、定数の属性 (70 の 2) だけが挿入した所に出る (値は 1 の既定値)。ブロックの外 (図面に直に置いた属性の定義) は名札 (2) を出す
+    const fl = this.getNum(codes, 70, 0), am = this._attMode ?? 1;
+    if (am === 0 || (am !== 2 && (fl & 1))) return null;
+    // 【追加 0.1221】ブロックの中の定数の複数行の属性は、埋め込みの MTEXT (既定値) で描く
+    if (this._inBlock && (fl & 2)) { const mt = this.embeddedMtextOf(codes); if (mt) return mt; }
+    const str = this._inBlock ? ((fl & 2) ? this.getStr(codes, 1, "") : "") : this.getStr(codes, 2, "");
+    if (!str) return null;
+    // 【変更 0.1221】埋め込みの MTEXT (101 の後) は名札・1 行の値には使わない
+    const k101 = codes.findIndex(gc => gc.code === 101);
+    const head = k101 < 0 ? codes : codes.slice(0, k101);
+    const t0 = this.handleEntity0("ATTRIB", head.filter(gc => gc.code !== 1 && gc.code !== 2).concat([{ code: 1, value: str }]));
+    return t0;
+  }
+  /** 【変更 0.1672】1 行の文字 (TEXT・ATTRIB)。0.1671 までは handleEntity0 の中にあった (中身は同じ) */
+  static textOf(type: string, codes: DxfCode[], p: EntityProperties): CadEntity | CadEntity[] | null {
+    const px = this.getNum(codes, 10, 0),
+      py = this.getNum(codes, 20, 0);
+    const ax = this.getNum(codes, 11, px),
+      ay = this.getNum(codes, 21, py);
+    const t = new CadText(new Point2D(px, py), this.getNum(codes, 40, 2.5), this.getStr(codes, 1, ""), this.getNum(codes, 50, 0), this.getNum(codes, 41, 1), this.getStr(codes, 7, ""), this.getNum(codes, 72, 0), this.getNum(codes, type === "ATTRIB" ? 74 : 73, 0), new Point2D(ax, ay), false, p);
+    // 【追加 0.706】71 の 2 = 左右の鏡像、4 = 上下の鏡像。0.701 までは読まず、反転した注記も普通の向きで出た (0.680 のレビューの DXF 文字の鏡像)
+    const mir = this.getNum(codes, 71, 0) & 6;
+    if (mir) t.mirror = mir;
+    // 【追加 0.971】斜体の角度 (51、度)。0.970 までは読まず、傾けた文字もまっすぐに描いた (仕様書の TEXT・ATTRIB の 51 Oblique angle)
+    const obl = obliqueDeg(this.getNum(codes, 51, 0));   // 【変更 0.977】345° は左へ 15° (-180〜180 に直す)
+    if (Number.isFinite(obl) && Math.abs(obl) > 1e-6 && Math.abs(obl) < 85) t.oblique = obl;
+    // 【追加 0.971】縦書きの文字スタイル (STYLE の 70 の 4「Vertical text」) の文字は縦に並べる。0.970 までは STYLE の表を読まなかった
+    if (this._verticalStyles?.has(t.style.toUpperCase())) t.isVert = true;
+    return t;
+  }
+  /** 【変更 0.1672】複数行の文字 (MTEXT)。0.1671 までは handleEntity0 の中にあった (中身は同じ) */
+  static mtextOf(codes: DxfCode[], p: EntityProperties): CadEntity | CadEntity[] | null {
+    let txt = "";
+    for (const gc of codes) {
+      if (gc.code === 3) txt += gc.value;
+    }
+    for (const gc of codes) {
+      if (gc.code === 1) txt += gc.value;
+    }
+    txt = txt.replace(/\\\\|\\P/g, m => (m === '\\P' ? '\n' : m));   // 【変更 0.1152】\\ (\ の字) の後ろの P は改行にしない (C:\\Plan)
+    // 【修正 0.209】向きは 50 (角度) か、11・21 (文字の進む向き) のどちらかで書かれる。0.208 は 50 だけを見ていた
+    // 【変更 0.971】両方あれば後に書かれた方 (仕様書の MTEXT の 11「if both a code 50 and codes 11, 21, 31 are passed, the last one wins」)。
+    // 段組みの群 (75 から始まり 76・78・79・48・49・50 と続く) の 50 は段の高さ、101 の後は埋め込みの別の物なので見ない (48 は図形の線種の尺度にも使う)。
+    // 0.970 までは 101 の後の 11・21 (埋め込みの物の値) を向きとして読み、R2018 の書き出しの MTEXT が 70 度あまり傾いた。0.970 までは 50 をいつも先にした。
+    // 仕様書は 50 を「radians」と書くが、AutoCAD の書き出しは度 (度として読む。照合一覧の △)
+    let mrot = 0, mx = NaN;
+    for (const gc of codes) {
+      const c = gc.code;
+      if (c === 101 || c === 75) break;
+      if (c === 50) { const v = parseFloat(gc.value); if (isFinite(v)) mrot = v; }
+      else if (c === 11) mx = parseFloat(gc.value);
+      else if (c === 21) { const dy = parseFloat(gc.value); if (isFinite(mx) && isFinite(dy) && (mx !== 0 || dy !== 0)) mrot = Math.atan2(dy, mx) * 180 / Math.PI; }
+    }
+    const mt = new CadMtext(new Point2D(this.getNum(codes, 10, 0), this.getNum(codes, 20, 0)), this.getNum(codes, 40, 2.5), txt, mrot, this.getNum(codes, 41, 0), this.getNum(codes, 71, 1), this.getStr(codes, 7, ""), p);
+    const ls = this.getNum(codes, 44, 1);   // 【追加 0.706】行送りの倍率 (0.25〜4)
+    if (ls !== 1 && ls >= 0.25 && ls <= 4) mt.spacing = ls;
+    // 【追加 0.971】背景の塗り (90 の 1 = 63・421 の色、2 = 図面の背景の色。45 = 文字の範囲に対する枠の倍率、既定 1.5)。0.970 までは塗らなかった。
+    // 【変更 0.1222】DWG と分け合う mtextBackground に移した。3 (色と図面の背景の色) は背景の色で隠し、16 (文字の枠) は枠を引く
+    const bf = this.getNum(codes, 90, 0);
+    if (bf & 19) {
+      const tc = this.getNum(codes, 421, NaN), ci = this.getNum(codes, 63, NaN);
+      const fill = Number.isFinite(tc) ? new CadColor(CadColor.RGB, (tc >> 16) & 255, (tc >> 8) & 255, tc & 255) : (Number.isFinite(ci) && ci > 0 && ci < 257 ? CadColor.byIndex(ci) : null);
+      const bg = mtextBackground(mt, bf, this.getNum(codes, 45, 1.5), fill, p);
+      if (bg) return bg;
+    }
+    return mt;
+  }
+  /** 【変更 0.1672】軽量ポリライン (LWPOLYLINE)。0.1671 までは handleEntity0 の中にあった (中身は同じ) */
+  static lwpolylineOf(codes: DxfCode[], p: EntityProperties): CadEntity | CadEntity[] | null {
+    const verts: InstanceType<typeof CadPolyline.Vertex>[] = [];
+    const wv: WideVertex[] = [];   // 【追加 0.616】幅 (40・41、全体の 43)
+    let x = 0,
+      y = 0,
+      b = 0,
+      sw = 0,
+      ew = 0,
+      hasP = false;
+    const cw = this.getNum(codes, 43, 0) || 0;
+    const pushV = () => {
+      verts.push(new CadPolyline.Vertex(new Point2D(x, y), b));
+      const own = sw > 0 || ew > 0;
+      wv.push({ x, y, bulge: b, sw: own ? sw : cw, ew: own ? ew : cw });
+    };
+    for (const gc of codes) {
+      if (gc.code === 10) {
+        if (hasP) pushV();
+        x = parseFloat(gc.value);
+        b = 0;
+        sw = 0;
+        ew = 0;
+        hasP = true;
+      }
+      if (gc.code === 20) y = parseFloat(gc.value);
+      if (gc.code === 40) sw = Math.max(0, parseFloat(gc.value) || 0);
+      if (gc.code === 41) ew = Math.max(0, parseFloat(gc.value) || 0);
+      if (gc.code === 42) b = parseFloat(gc.value);
+    }
+    if (hasP) pushV();
+    const closedL = (this.getNum(codes, 70, 0) & 1) !== 0;
+    const wide = expandWidePolyline(wv, closedL, p);
+    if (wide) {
+      return wide.map(w => this.flipByCodes(w, codes));
+    }
+    return new CadPolyline(verts, closedL, p);
+  }
+  /** 【変更 0.1672】スプライン (SPLINE)。0.1671 までは handleEntity0 の中にあった (中身は同じ) */
+  static splineOf(codes: DxfCode[], p: EntityProperties): CadEntity | CadEntity[] | null {
+    const deg = this.getNum(codes, 71, 3),
+      flags = this.getNum(codes, 70, 0),
+      cpts = [],
+      knts = [],
+      fpts = [],
+      wts: number[] = [];
+    let x = 0,
+      y = 0;
+    for (const gc of codes) {
+      if (gc.code === 10) x = parseFloat(gc.value);
+      if (gc.code === 20) {
+        y = parseFloat(gc.value);
+        cpts.push(new Point2D(x, y));
+      }
+      if (gc.code === 11) x = parseFloat(gc.value);
+      if (gc.code === 21) {
+        y = parseFloat(gc.value);
+        fpts.push(new Point2D(x, y));
+      }
+      if (gc.code === 40) knts.push(parseFloat(gc.value));
+      if (gc.code === 41) wts.push(parseFloat(gc.value));
+    }
+    // 【追加 0.968】制御点が無く通過点だけのスプラインは、通過点を通る 3 次の曲線の制御点を作る (12・22 と 13・23 は両端の接線)。
+    // 0.967 までは通過点を直線でつないだ (0.967 のレビューの C-1)
+    if (cpts.length === 0 && fpts.length >= 2) {
+      const tan = (c: number) => { const x = this.getNum(codes, c, NaN), y = this.getNum(codes, c + 10, NaN); return Number.isFinite(x) && Number.isFinite(y) ? new Point2D(x, y) : null; };
+      const fit = SplineEvaluator.fromFitPoints(fpts, tan(12), tan(13), (flags & 1) !== 0);
+      if (fit) return new CadSpline(3, flags & ~4, fit.knots, fit.ctrl, fpts, p);
+    }
+    const sp = new CadSpline(deg, flags, knts, cpts, fpts, p);
+    // 【追加 0.706】有理スプライン (70 の 4) の重み (41)。0.701 までは捨てて、重みの違う曲線もすべて重み 1 の形で描いた
+    // (0.680 のレビューの DXF の有理スプライン)。制御点と同じ数で、どれかが 1 でなければ持つ
+    if (wts.length === cpts.length && wts.every(w => w > 0 && Number.isFinite(w)) && wts.some(w => w !== 1)) sp.weights = wts;
+    return sp;
+  }
+  /** 【変更 0.1672】ハッチング (HATCH) と MPOLYGON。0.1671 までは handleEntity0 の中にあった (中身は同じ) */
+  static hatchOf(type: string, codes: DxfCode[], p: EntityProperties): CadEntity | CadEntity[] | null {
+    const isMP = type === "MPOLYGON";
+    const lineProps = isMP ? this.extractProps(codes) : null;
+    // 【バグ修正 0.131】境界の頂点として 10/20 を無条件に拾っていた。
+    // DXF の HATCH では 10/20 は境界の頂点以外にも使われる:
+    //   ・基準点 (elevation point) … 100:AcDbHatch の直後、91 より前
+    //   ・シードポイント            … 98 (個数) の後ろ
+    // 実データ (ODA File Converter が書いた pumping_station) で、
+    // 1 つの HATCH に 10/20 が 50 組あり、その内訳が
+    // 基準点 1 + 境界頂点 42 (7 パス) + シードポイント 7 であることを
+    // グループコード列で直接確認した。
+    //
+    // 実害は 2 つあった。
+    //  ・基準点は必ず (0,0) なので、1 点だけのループとして紛れ込む。
+    //    描画自体はされない (3 点未満のループは描画側で除外される) が、
+    //    CadHatch.bounds() は数えるため、ハッチの外接矩形が必ず原点まで
+    //    広がる。実測では A1 用紙の枠が [5,5,821,549] であるべきところ
+    //    [0,-662,821,549] に膨らみ、図面が用紙の上半分へ押し上げられて
+    //    いた。モデル空間側でも 1 つのハッチが y=-239,799 まで伸びていた。
+    //  ・シードポイントは 98 の後ろに続くため、区切り (93) が来ないまま
+    //    最後のループへ足されてしまう。こちらは実在するループに混ざるので
+    //    実際に描画され、図面を斜めに横切る 1 本の線として見えていた。
+    //
+    // 境界データは 91 (境界パスの数) から始まり、75 (ハッチスタイル) /
+    // 76 / 47 / 98 のいずれかで終わる。その区間の 10/20 だけを拾う。
+    // 91 を持たない書き出しでは区間を判断できないので、その場合だけ
+    // 従来どおり全部拾う (取りこぼすより従来の挙動のままの方が安全)。
+    const gated = codes.some(gc => gc.code === 91);
+    const loops = [];
+    let cL = [];
+    let x = 0,
+      y = 0,
+      inB = !gated;
+    for (const gc of codes) {
+      if (gated) {
+        if (gc.code === 91) { inB = true; continue; }
+        if (inB && (gc.code === 75 || gc.code === 76 || gc.code === 47 || gc.code === 98)) {
+          inB = false;
+          if (cL.length) {
+            loops.push(cL);
+            cL = [];
+          }
+          continue;
+        }
+        if (!inB) continue;
+      }
+      if (gc.code === 93) {
+        if (cL.length) loops.push(cL);
+        cL = [];
+      }
+      if (gc.code === 10) x = parseFloat(gc.value);
+      if (gc.code === 20) {
+        y = parseFloat(gc.value);
+        cL.push(new Point2D(x, y));
+      }
+    }
+    if (cL.length) loops.push(cL);
+    // 【変更 0.580】辺の種類どおりに読めれば、そちらを使う (読めなければ上の拾い方のまま)
+    let paths: Point2D[][] | null = null;
+    try { paths = this.readHatchPaths(codes); } catch (e) { ParseWarn.skip("DxfReader.readHatchPaths", e); }
+    if (paths?.length) { loops.length = 0; for (const l of paths) loops.push(l); }
+    // 【修正 0.209】塗りつぶし (70 の 1 ビット目、または模様の名前が SOLID) は塗りとして描く。0.208 は全部を線のハッチにしていた。
+    // 線の向きと間隔は 1 本目の模様の線 (53 = 角度、45・46 = 次の線へのずれ) から取る。0.208 は 53 (角度) を間隔にしていた。
+    const hPat = this.getStr(codes, 2, "SOLID");
+    const hSolid = (this.getNum(codes, isMP ? 71 : 70, 0) & 1) === 1 || hPat.trim().toUpperCase() === 'SOLID';
+    if (isMP) {
+      const i76 = codes.findIndex(gc => gc.code === 76), i450 = codes.findIndex(gc => gc.code === 450);
+      for (let k = Math.max(i76, 0); k < codes.length && (i450 < 0 || k < i450); k++) {
+        const c = codes[k].code;
+        if (c === 421) { const v = parseInt(codes[k].value); if (Number.isFinite(v)) { p.color = new CadColor(CadColor.RGB, (v >> 16) & 255, (v >> 8) & 255, v & 255); break; } }
+        if (c === 63) { const v = parseInt(codes[k].value); if (v > 0 && v < 256) p.color = CadColor.byIndex(v); }
+      }
+    }
+    let hAng = this.getNum(codes, 52, 0), hSp = NaN;
+    const pa = this.getNum(codes, 53, NaN), pdx = this.getNum(codes, 45, NaN), pdy = this.getNum(codes, 46, NaN);
+    if (isFinite(pa) && isFinite(pdx) && isFinite(pdy)) {
+      const ar = pa * Math.PI / 180;
+      const d = Math.abs(-Math.sin(ar) * pdx + Math.cos(ar) * pdy);
+      if (d > 0) { hSp = d; hAng = pa; }
+    }
+    if (!(hSp > 0)) hSp = 3.175 * (this.getNum(codes, 41, 1) || 1);
+    // 【追加 0.971】グラデーション (450 = 1) は 1 つ目の色で塗る (仕様書の HATCH 450〜470。色は 453 の後の 63・421)。0.970 までは図形の色で塗った
+    if (this.getNum(codes, 450, 0) === 1) {
+      const i453 = codes.findIndex(gc => gc.code === 453);
+      for (let k = i453 + 1; i453 >= 0 && k < codes.length; k++) {
+        const c = codes[k].code;
+        if (c === 421) { const v = parseInt(codes[k].value); p.color = new CadColor(CadColor.RGB, (v >> 16) & 255, (v >> 8) & 255, v & 255); break; }
+        if (c === 63) { const v = parseInt(codes[k].value); if (v > 0 && v < 256) p.color = CadColor.byIndex(v); }
+        if (c === 470) break;
+      }
+    }
+    const hatch = new CadHatch(loops, hSolid ? CadHatch.HatchType.SOLID : CadHatch.HatchType.PREDEFINED, hPat, hAng, hSp, p);
+    // 【追加 0.706】ハッチングの方式 (75) と、模様の線の組すべて (78 の後)。0.701 までは方式を読まずにいつも 1 つおきに塗り
+    // (内側も塗る指定で穴が開いた)、模様は 1 本目の線の組だけを描いた (0.680 のレビューの DXF ハッチング方式・複数線ハッチング)
+    const hs = this.getNum(codes, 75, 0);
+    if (hs === 1 || hs === 2) hatch.style = hs;
+    if (!hSolid) { const pl = DxfReader.hatchPatLines(codes); if (pl.length) hatch.patLines = pl; }
+    if (isMP && lineProps) return mpolygonParts(hatch, loops, lineProps).map(e => this.flipByCodes(e, codes));
+    return hatch;
   }
   // -------------------------------------------------------------------------------------------------
   static parsePaperSpaceViewports(codes: DxfCode[]) {
