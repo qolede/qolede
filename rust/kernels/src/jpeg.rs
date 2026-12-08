@@ -250,6 +250,8 @@ fn decode(d: &[u8], max_pixels: f64) -> R<Out> {
                 0xEE => { if len >= 14 && &d[seg..seg + 5] == b"Adobe" { adobe = d[seg + 11] as i32; } }
                 0xDA => {
                     let f = match frame.as_mut() { Some(f) => f, None => return bad("SOF の前に走査があります") };
+                    // 【修正 0.1611】長さが 2 (中身なし) の走査の見出しで、ファイルの終わりの外を読んで止まっていた
+                    if len < 3 { return bad("走査の見出しが壊れています"); }
                     let ns = d[seg] as usize;
                     if !(1..=4).contains(&ns) || len < 6 + 2 * ns { return bad("走査の見出しが壊れています"); }
                     let mut sc: Vec<usize> = Vec::new();
@@ -286,6 +288,8 @@ fn decode(d: &[u8], max_pixels: f64) -> R<Out> {
                         let sof = m - 0xC0;
                         if sof == 11 { return bad("算術符号の可逆 JPEG には対応していません"); }
                         if (5..=7).contains(&sof) || sof >= 13 { return bad("階層 JPEG には対応していません"); }
+                        // 【修正 0.1611】長さが 8 より短い SOF で、ファイルの終わりの外を読んで止まっていた
+                        if len < 8 { return bad("SOF が短すぎます"); }
                         let prec = d[seg] as u32; let hh = u16at(seg + 1)?; let ww = u16at(seg + 3)?; let nc = d[seg + 5] as usize;
                         let lossless = sof == 3;
                         if if lossless { !(2..=16).contains(&prec) } else { prec != 8 && prec != 12 } { return Err(format!("{} ビットの JPEG には対応していません", prec)); }
@@ -365,7 +369,8 @@ fn scan_dct(d: &[u8], f: &mut Frame, sc: &[usize], ss: i32, se: i32, ah: i32, al
     if ar.is_some() { reset_stats(true, &mut st, &mut last_dc, &mut dc_ctx, &f.comps); }
     else {
         for &c in sc {
-            if (!progressive || ss == 0) && ah == 0 && dc_h[f.comps[c].dc_tbl].is_none() { return bad("ハフマンの表がありません"); }
+            // 【修正 0.1611】順次の JPEG は Ah の値によらず DC の表を使う (0.1610 までは Ah が 0 でないと表の有無を見ず、表の無い番号で止まった)
+            if (!progressive || (ss == 0 && ah == 0)) && dc_h[f.comps[c].dc_tbl].is_none() { return bad("ハフマンの表がありません"); }
             if (!progressive || ss > 0) && ac_h[f.comps[c].ac_tbl].is_none() { return bad("ハフマンの表がありません"); }
         }
     }

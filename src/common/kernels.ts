@@ -60,7 +60,7 @@ export function kernelsModule(): WebAssembly.Module {
   if (mod) return mod;
   const el = typeof document !== 'undefined' ? document.getElementById('qd-kernels-pack') : null;
   if (!el) throw new Error('計算の部品 (qd-kernels-pack) が見つかりません。');
-  mod = new WebAssembly.Module(base64ToBytes((el.textContent || '').replace(/\s+/g, '')) as Uint8Array<ArrayBuffer>);
+  mod = new WebAssembly.Module(base64ToBytes(el.textContent || ''));   // 【変更 0.1611】空白は base64ToBytes が読み飛ばす (0.1610 までは先にも外していた)
   return mod;
 }
 /** 【追加 0.1596】部品を新しく起こす (メモリーは別。呼んだ側が持ち、要らなくなれば捨てる = JS のごみ集めで放される) */
