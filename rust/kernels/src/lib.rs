@@ -7,6 +7,7 @@ use std::vec::Vec;
 
 mod inflate_raw;
 mod inflate64;
+mod lzh;
 
 pub(crate) static mut RESULT: Vec<u8> = Vec::new();
 pub(crate) static mut CONSUMED: usize = 0;
