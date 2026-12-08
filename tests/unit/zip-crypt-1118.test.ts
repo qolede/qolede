@@ -7,7 +7,7 @@ import { describe, expect, test } from 'vitest';
 import { ZipReader } from '../../src/common/zip';
 import { ZipDelivery } from '../../src/common/zip-delivery';
 import { inflate64 } from '../../src/common/inflate64';
-import { aesEncryptBlock, aesExpandKey } from '../../src/common/zip-crypto';
+import { winzipAesCtr } from '../../src/common/zip-crypto';   // 【変更 0.1593】1 ブロックの暗号化は rust/kernels の中になった
 import { askZipPassword, encryptedProbe } from '../../src/app/delivery/zip-password';
 // @ts-expect-error 試験の見本の作り手 (JavaScript)
 import { aesExtra, aesEncrypt, crc32, deflate64Fixed, encryptedZip, zipCryptoEncrypt, zipWith } from '../fixtures/zip-crypt-make.mjs';
@@ -20,27 +20,28 @@ async function open(zip: Buffer, password?: string) {
   return { list, out: await ZipReader.extract(ab(zip), e) };
 }
 
-describe('AES の 1 ブロック (FIPS-197 の付録 C)', () => {
-  const pt = Buffer.from('00112233445566778899aabbccddeeff', 'hex');
-  for (const [key, ct] of [
-    ['000102030405060708090a0b0c0d0e0f', '69c4e0d86a7b0430d8cdb78070b4c55a'],
-    ['000102030405060708090a0b0c0d0e0f1011121314151617', 'dda97ca4864cdfe06eaf70a0ec0d7191'],
-    ['000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f', '8ea2b7ca516745bfeafc49904b496089']]) {
-    test('鍵 ' + key.length * 4 + ' ビット', () => {
-      const out = new Uint8Array(16);
-      aesEncryptBlock(aesExpandKey(Buffer.from(key, 'hex')), pt, out);
-      expect(Buffer.from(out).toString('hex')).toBe(ct);
+// 【変更 0.1593】AES の 1 ブロックの暗号化は rust/kernels (WebAssembly) の中になったので、CTR の全体を Node (OpenSSL) と比べる。
+// 4,080 バイトを超える長さ (0.1592 までは桁が上がらず化けた) と、2 桁目に上がる 1 MB 超も見る
+describe('WinZip の AES-CTR', () => {
+  const ref = (key: Buffer, data: Buffer) => {
+    const ecb = crypto.createCipheriv('aes-' + key.length * 8 + '-ecb', key, null); ecb.setAutoPadding(false);
+    const out = Buffer.alloc(data.length), ctr = Buffer.alloc(16);
+    for (let off = 0; off < data.length; off += 16) {
+      for (let i = 0; i < 16; i++) { ctr[i] = (ctr[i] + 1) & 0xff; if (ctr[i] !== 0) break; }
+      const s = ecb.update(ctr);
+      for (let i = 0; i < 16 && off + i < data.length; i++) out[off + i] = data[off + i] ^ s[i];
+    }
+    return out;
+  };
+  for (const kl of [16, 24, 32]) {
+    test('鍵 ' + kl * 8 + ' ビット', () => {
+      for (const n of [0, 1, 15, 16, 17, 4080, 4081, 4097, 70000, (65536 + 3) * 16 + 5]) {
+        const key = crypto.randomBytes(kl), data = crypto.randomBytes(n);
+        expect(Buffer.from(winzipAesCtr(key, data)).equals(ref(key, data)), 'n=' + n).toBe(true);
+      }
     });
   }
-  test('Node (OpenSSL) の AES と、ランダムな鍵・中身 200 組で同じ', () => {
-    for (let i = 0; i < 200; i++) {
-      const kl = [16, 24, 32][i % 3], key = crypto.randomBytes(kl), blk = crypto.randomBytes(16);
-      const c = crypto.createCipheriv('aes-' + kl * 8 + '-ecb', key, null); c.setAutoPadding(false);
-      const out = new Uint8Array(16);
-      aesEncryptBlock(aesExpandKey(key), blk, out);
-      expect(Buffer.from(out).equals(c.update(blk))).toBe(true);
-    }
-  });
+  test('鍵の長さが違えば断る', () => { expect(() => winzipAesCtr(new Uint8Array(20), new Uint8Array(16))).toThrow(/鍵の長さ/); });
 });
 
 describe('Deflate64', () => {
@@ -105,6 +106,10 @@ describe('WinZip の AES', () => {
     const t = Buffer.from(zip);
     t[30 + 5 + 11 + 16 + 2 + 3] ^= 1;   // 頭 30・名前 5・拡張 11・塩 16・確かめ 2 の後の暗号
     await expect(open(t, 'qolede')).rejects.toThrow(/認証/);
+  });
+  test('【追加 0.1593】4,080 バイトを超える中身も解ける (0.1592 までは CTR の桁が上がらず化けた)', async () => {
+    const big = crypto.randomBytes(100000);
+    for (const strength of [1, 3]) expect(Buffer.from((await open(encryptedZip('aes', 'big.bin', big, 'qolede', { strength }), 'qolede')).out).equals(big)).toBe(true);
   });
   test('無圧縮の中身 (方式 0) も', async () => {
     const data = Buffer.from('abc'.repeat(100));
