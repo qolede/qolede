@@ -1,5 +1,5 @@
 // 【追加 0.1502】E57 のビットで詰めた整数の取り出し (E57Stream.feed) を速くした直しが、0.1501 と同じ値を出すことの試験。
-// old は 0.1501 の整数の取り出しをそのまま写したもの
+// old は 0.1501 の整数の取り出しをそのまま写したもの。【変更 0.1595】取り出しは rust/kernels (WebAssembly) になった
 import { describe, expect, test } from 'vitest';
 import { E57Stream } from '../../src/app/formats/points/point-read';
 
@@ -29,7 +29,7 @@ describe('E57 の整数の取り出し', () => {
         const now = new E57Stream({ name: 'x', kind: 'int', bits, min: 0, max: 0, scale: 1, offset: 0, scaled: false }), old = new Old(bits);
         for (let at = 0; at < data.length;) { const l = Math.min(data.length - at, r() % 97); now.feed(data.subarray(at, at + l)); old.feed(data.subarray(at, at + l)); at += l; if (!l) at++; }
         expect(now.vals.length, `${bits} ${fill}`).toBe(old.vals.length);
-        expect(now.vals, `${bits} ${fill}`).toEqual(old.vals);
+        expect(Array.from(now.vals), `${bits} ${fill}`).toEqual(old.vals);   // 【変更 0.1595】vals は Float64Array
         expect(now.nb).toBe(old.nb);
       }
     }
@@ -37,6 +37,6 @@ describe('E57 の整数の取り出し', () => {
   test('24 ビットの最大値が続いても符号が付かない', () => {
     const s = new E57Stream({ name: 'x', kind: 'int', bits: 24, min: 0, max: 0, scale: 1, offset: 0, scaled: false });
     s.feed(new Uint8Array(30).fill(255));
-    expect(s.vals).toEqual(new Array(10).fill(0xffffff));
+    expect(Array.from(s.vals)).toEqual(new Array(10).fill(0xffffff));
   });
 });

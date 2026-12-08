@@ -20,6 +20,7 @@ import { lazGlueModule } from '../../../common/lib-patches.mjs';   // 【追加 
 import lazGlueGz from '../../../vendor/lazperf/laz-perf.glue.gz.b64.txt?raw';
 import lazWasmGz from '../../../vendor/lazperf/laz-perf.wasm.gz.b64.txt?raw';
 import { unpackGzipBase64 } from '../../../common/base64';   // 【追加 0.1241】
+import { takeResult, withKernels } from '../../../common/kernels';   // 【追加 0.1595】E57 の整数の取り出し
 
 export interface PointSet {
   n: number;                        // 取った点の数
@@ -1227,46 +1228,41 @@ function e57Scans(doc: Document): E57Scan[] {
 // 1 本のバイトストリームから値を取り出す (整数は下の桁から詰めてある。組をまたぐので、途中の桁は覚えておく)
 /** 1 項目分のビットで詰めた値を取り出す (【変更 0.1502】試験から使うため export) */
 export class E57Stream {
-  acc = 0; nb = 0; keep: number[] = [];
-  vals: number[] = [];
+  // 【変更 0.1595】整数の取り出しは rust/kernels (WebAssembly) の e57_unpack。持ち越しのビットは a0 (下の 32 ビット)・a1 と nb。
+  //   値の並び vals は Float64Array にした (0.1594 までは number[])。64 MB の 20 ビットで 555 → 170 ms、32 ビットで 2,600 → 150 ms。取り出す値は同じ
+  //   (試験 point-e57-1502 が 0.1501 の取り出しと比べる)
+  a0 = 0; a1 = 0; nb = 0; keep: number[] = [];
+  vals: Float64Array = new Float64Array(0);
   constructor(public f: E57Field) {}
+  private append(v: Float64Array) {
+    if (!this.vals.length) { this.vals = v; return; }
+    const c = new Float64Array(this.vals.length + v.length);
+    c.set(this.vals); c.set(v, this.vals.length);
+    this.vals = c;
+  }
+  /** 値の並びを少なくとも n 個にする (足りない分は 0。全部同じ値の項目は中身が無い) */
+  padTo(n: number) { if (this.vals.length < n) { const c = new Float64Array(n); c.set(this.vals); this.vals = c; } }
   feed(b: Uint8Array) {
     const f = this.f;
     if (f.kind !== 'int') {
       const size = f.bits / 8;
       let data = b;
       if (this.keep.length) { data = new Uint8Array(this.keep.length + b.length); data.set(this.keep); data.set(b, this.keep.length); this.keep = []; }
-      const m = Math.floor(data.length / size), dv = new DataView(data.buffer, data.byteOffset, data.byteLength);
-      for (let i = 0; i < m; i++) this.vals.push(size === 4 ? dv.getFloat32(i * 4, true) : dv.getFloat64(i * 8, true));
+      const m = Math.floor(data.length / size), dv = new DataView(data.buffer, data.byteOffset, data.byteLength), v = new Float64Array(m);
+      for (let i = 0; i < m; i++) v[i] = size === 4 ? dv.getFloat32(i * 4, true) : dv.getFloat64(i * 8, true);
       for (let i = m * size; i < data.length; i++) this.keep.push(data[i]);
+      if (m) this.append(v);
       return;
     }
     const bits = f.bits;
-    if (bits === 0) return;
-    // 【追加 0.1502】24 ビットまでの幅は 32 ビットの整数のビット演算で取り出す (持ち越しは 23 ビット + 8 で 31 ビットに収まる)。
-    // 0.1501 までは 1 バイトごとに 2 の累乗と浮動小数の割り算をして、64 MB で 3 秒ほどかかった。取り出す値は同じ
-    if (bits <= 24) {
-      const mask = (1 << bits) - 1, vals = this.vals;
-      let acc = this.acc, nb = this.nb;
-      for (let i = 0; i < b.length; i++) {
-        acc |= b[i] << nb;
-        nb += 8;
-        while (nb >= bits) { vals.push(acc & mask); acc >>>= bits; nb -= bits; }
-      }
-      this.acc = acc; this.nb = nb;
-      return;
-    }
-    const mod = Math.pow(2, bits);
-    for (let i = 0; i < b.length; i++) {
-      this.acc += b[i] * Math.pow(2, this.nb);
-      this.nb += 8;
-      while (this.nb >= bits) {
-        const v = this.acc % mod;
-        this.acc = (this.acc - v) / mod;
-        this.nb -= bits;
-        this.vals.push(v);
-      }
-    }
+    if (bits === 0 || !b.length) return;
+    const got = withKernels((k, put) => {
+      const d = put(b);
+      const n = k.e57_unpack(d.ptr, d.len, bits, this.a0, this.a1, this.nb) >>> 0;
+      this.a0 = k.e57_acc(0) >>> 0; this.a1 = k.e57_acc(1) >>> 0; this.nb = k.e57_nb() >>> 0;
+      return new Float64Array(takeResult(k).buffer, 0, n);
+    });
+    if (got.length) this.append(got);
   }
   value(raw: number) { const f = this.f; return f.kind === 'int' ? (f.scaled ? (raw + f.min) * f.scale + f.offset : raw + f.min) : raw; }
 }
@@ -1373,7 +1369,7 @@ async function readE57(file: File, o: PointCtx): Promise<PointSet | null> {
               idx += skip; emitted += skip;
               if (emitted >= sc.count) break;
               const step = k === 1 ? Math.min(lot, sc.count - emitted) : 1;
-              for (const s of streams) { s.vals.length = 0; for (let z = 0; z < step; z++) s.vals.push(0); }
+              for (const s of streams) s.vals = new Float64Array(step);
               emit(step);
               since += step;
               if (since < lot) continue;
@@ -1385,7 +1381,7 @@ async function readE57(file: File, o: PointCtx): Promise<PointSet | null> {
             if (!o.alive()) return null;
             ready = 0;
           }
-          for (const s of streams) if (s.f.kind === 'int' && s.f.bits === 0) while (s.vals.length < ready) s.vals.push(0);   // 全部同じ値の項目は中身が無い
+          for (const s of streams) if (s.f.kind === 'int' && s.f.bits === 0) s.padTo(ready);   // 全部同じ値の項目は中身が無い
           ready = Math.min(ready, sc.count - emitted);
           if (ready > 0) emit(ready);
         }
