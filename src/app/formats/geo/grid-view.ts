@@ -19,6 +19,7 @@ import { PanelPlace } from '../../shell/panel-place';
 import { GridRead, XyzGrid } from './grid-read';
 import type { GridData, GridKind } from './grid-read';
 import { GlNote } from '../../shell/gl-note';   // 【追加 0.1017】WebGL2 が使えない・止まったときの知らせ
+import { streamBytes } from '../../../common/reader-context';   // 【追加 0.1632】
 
 // ---- 色・陰影 (DOM に触れない。試験から呼ぶ) ----
 const STOPS: [number, number, number, number][] = [
@@ -129,17 +130,16 @@ const cache = new WeakMap<Blob, Map<string, GridCacheEntry>>();
 async function readXyz(file: Blob, swap: boolean, alive: () => boolean, progress?: (f: number) => void): Promise<GridData> {
   const c = new XyzGrid();
   c.swap = swap;
-  const rd = file.stream().getReader();
   const dec = new TextDecoder('utf-8');
   let got = 0, last = 0;
-  for (;;) {
-    const { done, value } = await rd.read();
-    if (done) break;
-    if (!alive()) { void rd.cancel(); throw new FormatError('止めました'); }
+  // 【変更 0.1632】片ずつ読む繰り返しは common/reader-context の streamBytes (0.1631 までは同じ繰り返しをここに書いていた)
+  const ok = await streamBytes(file, async value => {
+    if (!alive()) return false;
     got += value.length;
     c.push(dec.decode(value, { stream: true }), false);
     if (got - last > 8 << 20) { last = got; if (progress) progress(got / (file.size || 1)); await new Promise(r => setTimeout(r, 0)); }
-  }
+  });
+  if (!ok) throw new FormatError('止めました');
   c.push(dec.decode(), true);
   const g = c.finish();
   if (!g) throw new FormatError(c.why || '点が等間隔の格子に並んでいません');

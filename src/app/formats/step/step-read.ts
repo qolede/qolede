@@ -13,6 +13,7 @@ import { STEP_HEAD_BYTES, STEP_HEAD_MAX_BYTES } from '../../../common/limits';
 import type { StepGeom } from '../../../occt/convert';
 import { parseIfcArgs, ifcValueText } from '../ifc/ifc-read';
 import { unpackGzipBase64 } from '../../../common/base64';   // 【追加 0.1241】
+import { streamBytes } from '../../../common/reader-context';   // 【追加 0.1632】
 
 // 【変更 0.1168】3D メッシュの形式 (gltf・glb・obj・stl・fbx・3ds) も同じ「3D・部品」の画面で見る。読むのは src/mesh (ezpzfile-cad の写し)
 export type MeshFileFormat = 'gltf' | 'glb' | 'obj' | 'stl' | 'fbx' | '3ds';
@@ -124,16 +125,14 @@ export class StepReadError extends Error {}
  * 0.821 までは大きなファイルの読み込み中に別のファイルへ移っても、最後まで読んでから捨てた (0.758 のレビューの STEP 中断後読込継続)
  */
 export async function readBlobAlive(file: { size: number; stream(): ReadableStream<Uint8Array> }, alive: () => boolean): Promise<ArrayBuffer | null> {
-  const reader = file.stream().getReader();
   let out = new Uint8Array(file.size), n = 0;
-  for (;;) {
-    if (!alive()) { await reader.cancel(); return null; }
-    const { done, value } = await reader.read();
-    if (done) break;
+  // 【変更 0.1632】片ずつ読む繰り返しは common/reader-context の streamBytes (0.1631 までは同じ繰り返しをここに書いていた)
+  const ok = await streamBytes(file, value => {
     if (n + value.length > out.length) { const x = new Uint8Array(Math.max(out.length * 2, n + value.length)); x.set(out.subarray(0, n)); out = x; }
     out.set(value, n);
     n += value.length;
-  }
+  }, { before: alive });
+  if (!ok) return null;
   return n === out.length ? out.buffer as ArrayBuffer : out.slice(0, n).buffer as ArrayBuffer;
 }
 
