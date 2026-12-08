@@ -964,7 +964,12 @@ export const Jtd = (() => {
       const flip = kx() * ky() < 0;   // 【変更 0.277】ビューポートも入れる   // 左回り (WMF の既定) は、上下が反転していなければ画面でも左回り
       let d = flip ? a1 - a0 : a0 - a1; while (d <= 0) d += 2 * Math.PI;
       const P = (a: number) => f2(cx + rx * Math.cos(a)) + ',' + f2(cy + ry * Math.sin(a));
-      let path = `M${P(a0)} A${f2(rx)},${f2(ry)} 0 ${d > Math.PI ? 1 : 0} ${flip ? 1 : 0} ${P(a1)}`;
+      // 【修正 0.1651】始まりと終わりの向きが同じ (図の座標で同じ点になる) ときは、GDI と同じく楕円の全周を描く。0.1650 までは
+      // 同じ点から同じ点への 1 本の弧にし、SVG の決まり (両端が同じ弧は描かない) で何も出なかった (Pie は中心への線だけ、Chord は何も)。
+      // 全周は半周 2 つに分けて描く (25 回目のレビューの R1)
+      const sweep = flip ? 1 : 0, half = flip ? a0 + Math.PI : a0 - Math.PI;
+      let path = P(a0) === P(a1) ? `M${P(a0)} A${f2(rx)},${f2(ry)} 0 0 ${sweep} ${P(half)} A${f2(rx)},${f2(ry)} 0 0 ${sweep} ${P(a0)}`
+        : `M${P(a0)} A${f2(rx)},${f2(ry)} 0 ${d > Math.PI ? 1 : 0} ${sweep} ${P(a1)}`;
       if (kind === 'pie') path += ` L${f2(cx)},${f2(cy)} Z`; else if (kind === 'chord') path += ' Z';
       parts.push(`<path d="${path}"${kind === 'arc' ? ' fill="none"' : fillAttr()}${strokeAttr()}/>`);
     };
