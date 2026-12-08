@@ -22,17 +22,18 @@
 //   ・書込みレイヤは非表示でも描く (JWW と同じ。Jw_cad は書込みレイヤを隠せない)。
 //   ・改行 (CR LF) を含む文字は行ごとに分けて描く。ezjww は DXF の TEXT に \P と書き、DxfReader は改行しなかった。
 //     行の間隔は記録に無いので、字の高さの 1.5 倍にした (見本に改行のある文字が無く、確かめていない)。
+//
+// 【変更 0.1600】見出しと記録の読み取り (作りの確かめ・断る理由) は rust/kernels (WebAssembly) の jwc_read で行う (作者の方針「速さが
+//   同程度なら WebAssembly」)。0.1599 までの TypeScript をそのまま写し、結果・断る理由とその順は同じ (試験 tests/unit/wasm-kernels-1600.test.ts が
+//   tests/unit/ref/jwc-ts.ts と比べる)。文字 (CP932) の読み・用紙の mm に直す所・図面にする所はこれまでどおり TypeScript。
 // =================================================================================================
 import { FormatError, UserError } from '../common/errors';
 import { JWC_RECORDS, JWC_TEXT_BYTES, JWC_TEXT_POOL_BYTES } from '../common/limits';
+import { takeResult, withKernels } from '../common/kernels';
 import { Bounds2D, CadColor, CadDocument, CadEntity, CadHeader, CadLayer, CadLine, CadPoint, CadText, EntityProperties, PaperLayout, Point2D } from './model';
 import { JwwReader } from './jww';
 
 const FAMILY = 'jw_cad(c)data';
-const FIXED_SIGNATURE = 'jw_cad(c)data.......a.f.m...............';
-const VARIANT_AT = 22, VARIANT2_AT = 24;
-const NAMES_SIZE = 2304;
-const SCALES_AT = 1797, PRESETS_AT = 1709;
 
 /** 署名の 22 バイト目で決まる見出しの作り (ezjww の JwcHeaderProfile) */
 export type JwcProfile = 'fixed2421_csv32_v1' | 'fixed2389_u16scale_v1';
@@ -70,90 +71,43 @@ export type JwcShape =
     | { kind: 'arc'; cx: number; cy: number; r: number; flatness: number; start: number; sweep: number; tilt: number; full: boolean }
     | { kind: 'text'; x1: number; y1: number; x2: number; y2: number; sizeX: number; sizeY: number; spacing: number; angle: number; content: string });
 
-// ---- 読み誤りの知らせ (ezjww の JwcError と同じ分け方: 作りが違う = 対応していない、値が壊れている = 壊れている) ----
 const unsupported = (at: number, field: string, why: string) => new UserError('対応していない作りの JWC です (' + field + '、' + at + ' バイト目: ' + why + ')');
-const invalid = (at: number, field: string, why: string) => new FormatError('JWC の記録が壊れています (' + field + '、' + at + ' バイト目: ' + why + ')');
-const eof = (at: number, field: string) => new FormatError('JWC が途中で終わっています (' + field + '、' + at + ' バイト目)');
-
-class Bytes {
-  view: DataView;
-  constructor(readonly u8: Uint8Array) { this.view = new DataView(u8.buffer, u8.byteOffset, u8.byteLength); }
-  need(at: number, n: number, field: string) { if (at < 0 || at + n > this.u8.length) throw eof(at, field); }
-  u8at(at: number, field: string) { this.need(at, 1, field); return this.u8[at]; }
-  u16(at: number, field: string) { this.need(at, 2, field); return this.view.getUint16(at, true); }
-  u32(at: number, field: string) { this.need(at, 4, field); return this.view.getUint32(at, true); }
-  f32(at: number, field: string) {
-    this.need(at, 4, field);
-    const v = this.view.getFloat32(at, true);
-    if (!isFinite(v)) throw invalid(at, field, '数が有限でない');
-    return v;
-  }
-  /** CP932 (WHATWG の Shift_JIS。ezjww の encoding_rs と同じ表) で読む。BOM のようなバイトでも文字コードを変えない */
-  cp932(at: number, n: number, field: string) { this.need(at, n, field); return sjis.decode(this.u8.subarray(at, at + n)); }
-  /** 決まった幅の名前。NUL があればそこまで、無ければ幅いっぱい (NUL のあとは DOS の初期化していないメモリ) */
-  name(at: number, width: number, field: string) {
-    this.need(at, width, field);
-    const raw = this.u8.subarray(at, at + width);
-    const n = raw.indexOf(0);
-    return this.cp932(at, n < 0 ? width : n, field);
-  }
-}
 const sjis = new TextDecoder('shift_jis');
+const PROFILES: JwcProfile[] = ['fixed2421_csv32_v1', 'fixed2389_u16scale_v1'];
 
-/** CSV の 1 つの欄 (前後の空白を除いた文字と、ファイルの中の位置) */
-interface Field { text: string; at: number }
-const RUST_FLOAT = /^[+-]?(?:\d+\.?\d*(?:[eE][+-]?\d+)?|\.\d+(?:[eE][+-]?\d+)?|inf|infinity|nan)$/i;
-function fieldInt(f: Field, name: string) {
-  if (!/^\d+$/.test(f.text)) throw invalid(f.at, name, '0 以上の整数でない');
-  const v = Number(f.text);
-  if (v > 0xFFFFFFFF) throw unsupported(f.at, name, '整数が大きすぎる');
-  return v;
-}
-function fieldNum(f: Field, name: string) {
-  if (!RUST_FLOAT.test(f.text)) throw invalid(f.at, name, '数でない');
-  const v = Number(f.text.replace(/^([+-]?)inf(inity)?$/i, '$1Infinity'));
-  if (!isFinite(v)) throw invalid(f.at, name, '数が有限でない');
-  return v;
-}
-/** 見出しの 199 バイトの CSV。NUL (無ければ区画の終わり) までが中身で、そのあとは NUL か空白だけ。中身は表示できる ASCII だけ */
-function csv(b: Bytes, start: number, min: number): Field[] {
-  b.need(start, 199, 'header.csv');
-  const data = b.u8.subarray(start, start + 199);
-  let end = data.indexOf(0);
-  if (end < 0) end = data.length;
-  for (let i = end; i < data.length; i++) if (data[i] !== 0 && data[i] !== 0x20) throw unsupported(start + i, 'header.csv', 'CSV の後ろの埋め方が違う');
-  for (let i = 0; i < end; i++) if (data[i] < 0x20 || data[i] > 0x7E) throw invalid(start + i, 'header.csv', 'CSV に表示できない文字がある');
-  const text = String.fromCharCode(...data.subarray(0, end));
-  const out: Field[] = [];
-  let at = start;
-  for (const raw of text.split(',')) {
-    const lead = raw.length - raw.trimStart().length;
-    out.push({ text: raw.trim(), at: at + lead });
-    at += raw.length + 1;
+/** 部品 (rust/kernels/src/jwc.rs の jwc_read) で読む。stage 0 = 見出しだけ、1 = 見出しと記録。読めなければ UserError・FormatError */
+function readKernel(u8: Uint8Array, stage: 0 | 1): { h: JwcHeader; v: Float64Array; at: number } {
+  const [st, r] = withKernels((k, put) => {
+    const d = put(u8);
+    const s = k.jwc_read(d.ptr, d.len, stage, JWC_TEXT_POOL_BYTES, JWC_RECORDS, JWC_TEXT_BYTES);
+    return [s, takeResult(k)] as const;
+  });
+  if (st !== 0) { const msg = new TextDecoder().decode(r); throw st === 1 ? new UserError(msg) : new FormatError(msg); }
+  const v = new Float64Array(r.buffer, r.byteOffset, r.byteLength / 8);   // takeResult の写しは 0 から始まる (8 の倍数の境界)
+  let at = 0;
+  const next = () => v[at++];
+  const name = () => { const a = next(), n = next(); return sjis.decode(u8.subarray(a, a + n)); };
+  const state = (): JwcLayerState => ({ editable: next() !== 0, visible: next() !== 0, protected: next() !== 0 });
+  const profile = PROFILES[next()], headerSize = next();
+  const counts = { lines: next(), arcs: next(), texts: next(), points: next(), temps: next() };
+  const paper = next(), extent = next(), writeGroup = next(), writeLayer = next();
+  const linesAt = next(), arcsAt = next(), textsAt = next(), poolAt = next(), poolLength = next(), pointsAt = next(), namesAt = next(), referenceBase = next();
+  const groups: JwcGroup[] = [];
+  for (let g = 0; g < 16; g++) {
+    const gs = state(), scale = next(), wl = next(), gname = name();
+    const layers = [];
+    for (let l = 0; l < 16; l++) { const s = state(); layers.push({ state: s, name: name() }); }
+    groups.push({ state: gs, scale, writeLayer: wl, name: gname, layers });
   }
-  if (out.length < min) throw unsupported(start, 'header.csv', '欄が ' + min + ' より少ない (' + out.length + ')');
-  return out;
-}
-/** 文字列の置き場の番地 "SSSS:OOOO" (DOS の far ポインタ。16 進。区切りの前は 5 桁まで、後ろは 4 桁まで) を segment × 65536 + offset に */
-function farPointer(f: Field, name: string) {
-  const m = /^([0-9A-Fa-f]{1,5}):([0-9A-Fa-f]{1,4})$/.exec(f.text);
-  if (!m) throw unsupported(f.at, name, '置き場の番地の書き方が違う');
-  return parseInt(m[1], 16) * 65536 + parseInt(m[2], 16);
-}
-function layerState(b: Bytes, profile: JwcProfile, index: number): JwcLayerState {
-  const editAt = SCALES_AT + (profile === 'fixed2389_u16scale_v1' ? 32 : 64) + index;
-  const edit = b.u8at(editAt, 'layer.edit'), visible = b.u8at(editAt + 272, 'layer.visible');
-  return { editable: (edit & 1) !== 0, visible: (visible & 1) !== 0, protected: (edit & 2) !== 0 };
-}
-function signatureProfile(b: Bytes): JwcProfile {
-  b.need(0, FIXED_SIGNATURE.length, 'signature');
-  for (let i = 0; i < FIXED_SIGNATURE.length; i++) {
-    if (i !== VARIANT_AT && i !== VARIANT2_AT && b.u8[i] !== FIXED_SIGNATURE.charCodeAt(i)) throw unsupported(i, 'signature', '知らない署名');
-  }
-  const v = String.fromCharCode(b.u8[VARIANT_AT]), v2 = String.fromCharCode(b.u8[VARIANT2_AT]);
-  if (v === 'f' && v2 === 'm') return 'fixed2421_csv32_v1';
-  if (v === '.' && (v2 === 'm' || v2 === 'f')) return 'fixed2389_u16scale_v1';
-  throw unsupported(v === 'f' || v === '.' ? VARIANT2_AT : VARIANT_AT, 'signature', '知らない署名');
+  const presets: JwcPreset[] = [];
+  for (let i = 0; i < 11; i++) presets.push({ color: next(), width: next(), height: next(), spacing: next() });
+  const temps = [];
+  for (let i = 0; i < counts.temps; i++) temps.push({ index: next(), x: next(), y: next(), group: next(), layer: next() });
+  const h: JwcHeader = {
+    profile, headerSize, counts, paper, extent, writeGroup, writeLayer, groups, presets, temps,
+    linesAt, arcsAt, textsAt, poolAt, poolLength, pointsAt, namesAt, referenceBase
+  };
+  return { h, v, at };
 }
 
 export const JwcReader = {
@@ -166,160 +120,30 @@ export const JwcReader = {
   // -------------------------------------------------------------------------------------------------
   /** 見出しと、図形の記録の並び (ezjww の parse_jwc_header と validate_layout)。作りが合わなければ例外 */
   readHeader(u8: Uint8Array): JwcHeader {
-    const b = new Bytes(u8);
-    for (let i = 0; i < Math.min(u8.length, FAMILY.length); i++) {
-      if (u8[i] !== FAMILY.charCodeAt(i)) throw new FormatError('DOS 版 Jw_cad の JWC 形式として見分けられませんでした (先頭が "jw_cad(c)data" ではありません)。');
-    }
-    const profile = signatureProfile(b);
-    const u16Scales = profile === 'fixed2389_u16scale_v1';
-    const headerSize = u16Scales ? 2389 : 2421;
-    b.need(0, headerSize, 'header');
-    const fields = csv(b, 200, 12);
-    csv(b, 400, 0);   // 設定 (使わない。作りだけ確かめる)
-    const storage = csv(b, 600, 2);
-    const poolStartFull = farPointer(storage[0], 'header.string_pool_start');
-    const poolEndFull = farPointer(storage[1], 'header.string_pool_end');
-    const poolLength = poolEndFull - poolStartFull;
-    if (poolLength < 0) throw unsupported(storage[1].at, 'header.string_pool_end', '置き場の終わりが始まりより前');
-    if (poolLength > JWC_TEXT_POOL_BYTES) throw unsupported(storage[1].at, 'header.string_pool_end', '文字列の置き場が大きすぎる');
-    const poolStart = poolStartFull % 0x100000000;   // 文字の番地は 32 ビットなので、番地の下の 32 ビットを繰り返す
-    const c: number[] = [];
-    let total = 0;
-    for (let i = 0; i < 5; i++) {
-      c.push(fieldInt(fields[i], 'header.entity_count'));
-      total += c[i];
-      if (total > JWC_RECORDS) throw unsupported(fields[i].at, 'header.entity_count', '図形の数が多すぎる');
-    }
-    if (c[4] > 100) throw unsupported(fields[4].at, 'header.temporary_points', '仮点が 100 を超える');
-    const counts = { lines: c[0], arcs: c[1], texts: c[2], points: c[3], temps: c[4] };
-    const paper = fieldInt(fields[11], 'header.paper');
-    if (!((paper >= 0 && paper <= 4) || (paper >= 8 && paper <= 14))) throw unsupported(fields[11].at, 'header.paper', '知らない用紙のコード');
-    const extent = fields.length > 30 ? fieldNum(fields[30], 'header.coordinate_extent') : 518;
-    const write = fieldInt(fields[10], 'header.write_selection');
-    if (write > 255) throw unsupported(fields[10].at, 'header.write_selection', '書込みレイヤの値が大きすぎる');
-    // 記録の並び (ezjww の validate_layout)。名前の区画でちょうどファイルが終わる
-    let at = headerSize;
-    const linesAt = at; at += counts.lines * 22;
-    const arcsAt = at; at += counts.arcs * 32;
-    const textsAt = at; at += counts.texts * 24;
-    const poolAt = at; at += poolLength;
-    const pointsAt = at; at += counts.points * 12;
-    const namesAt = at; at += NAMES_SIZE;
-    if (u8.length < at) throw eof(u8.length, 'file');
-    if (u8.length > at) throw unsupported(at, 'file', 'ファイルの終わりに説明の付かないバイトがある');
-    // 文字の番地は普通「置き場の far ポインタ + 置き場の中の位置」。置き場の位置だけを書く DOS のソフトもある (最初の文字の番地が 0)
-    const referenceBase = counts.texts === 0 ? poolStart : (b.u32(textsAt + 16, 'text.string_reference') === 0 && poolStart !== 0 ? 0 : poolStart);
-    let cursor = 0;
-    for (let i = 0; i < counts.texts; i++) {
-      const refAt = textsAt + 24 * i + 16;
-      const rel = (b.u32(refAt, 'text.string_reference') - referenceBase) >>> 0;
-      if (rel >= poolLength || rel < cursor) throw invalid(refAt, 'text.string_reference', '文字の番地が範囲の外か、重なっている');
-      if (rel !== cursor) throw unsupported(refAt, 'text.string_reference', '文字列の置き場に説明の付かない隙間がある');
-      const searchEnd = Math.min(poolLength, cursor + JWC_TEXT_BYTES + 1);
-      const n = u8.subarray(poolAt + cursor, poolAt + searchEnd).indexOf(0);
-      if (n < 0) {
-        if (searchEnd - cursor > JWC_TEXT_BYTES) throw unsupported(poolAt + cursor, 'text.content', '文字が ' + JWC_TEXT_BYTES + ' バイトを超える');
-        throw invalid(poolAt + cursor, 'text.content', '文字列の置き場の中に終わりの NUL が無い');
-      }
-      cursor += n + 1;
-    }
-    // 文字列のあとに NUL だけを置いた置き場は受け取る (文字は無い)。ほかのバイトは説明が付かない
-    for (let i = cursor; i < poolLength; i++) if (u8[poolAt + i] !== 0) throw unsupported(poolAt + i, 'string_pool', '文字列の置き場にどの文字も指さないバイトがある');
-    const groups: JwcGroup[] = [];
-    const editAt = SCALES_AT + (u16Scales ? 32 : 64), writeAt = editAt + 272 * 2;
-    for (let g = 0; g < 16; g++) {
-      let scale: number;
-      if (u16Scales) {
-        scale = b.u16(SCALES_AT + 2 * g, 'header.group.scale');
-        if (scale === 0) scale = 1;   // 0 は 1 にする (ezjww の JWC_GROUP_SCALE_DEFAULTED)
-      } else {
-        scale = b.f32(SCALES_AT + 4 * g, 'header.group.scale');
-        if (scale <= 0) throw invalid(SCALES_AT + 4 * g, 'header.group.scale', '縮尺が正でない');
-      }
-      const layers = [];
-      for (let l = 0; l < 16; l++) layers.push({ state: layerState(b, profile, 16 + 16 * g + l), name: b.name(namesAt + 8 * (16 * g + l), 8, 'header.layer.name') });
-      groups.push({ state: layerState(b, profile, g), scale, writeLayer: u8[writeAt + g] & 15, name: b.name(namesAt + 2048 + 16 * g, 16, 'header.layer_group.name'), layers });
-    }
-    const presets: JwcPreset[] = [];
-    for (let i = 0; i < 11; i++) {
-      presets.push({
-        color: b.u16(PRESETS_AT + 2 * i, 'header.text_preset.color'), width: b.u16(PRESETS_AT + 22 + 2 * i, 'header.text_preset.width'),
-        height: b.u16(PRESETS_AT + 44 + 2 * i, 'header.text_preset.height'), spacing: b.u16(PRESETS_AT + 66 + 2 * i, 'header.text_preset.spacing')
-      });
-    }
-    // 仮点は 1 番から数の分だけ (0 番と数より後ろは使わない。DOS の初期化していないメモリのことがある)
-    const temps = [];
-    for (let i = 1; i <= counts.temps; i++) {
-      const packed = u8[1608 + i];
-      temps.push({ index: i, x: b.f32(800 + i * 4, 'header.temporary_points.x'), y: b.f32(1204 + i * 4, 'header.temporary_points.y'), group: packed >> 4, layer: packed & 15 });
-    }
-    return {
-      profile, headerSize, counts, paper, extent, writeGroup: write >> 4, writeLayer: write & 15, groups, presets, temps,
-      linesAt, arcsAt, textsAt, poolAt, poolLength, pointsAt, namesAt, referenceBase
-    };
+    return readKernel(u8, 0).h;
   },
   // -------------------------------------------------------------------------------------------------
-  /** 図形の記録 (ezjww の parse_jwc_document)。並びは 仮点・線・円弧・文字・点 (ファイルの中の順) */
-  readRecords(u8: Uint8Array, h: JwcHeader): JwcRecord[] {
-    const b = new Bytes(u8);
+  /** 図形の記録 (ezjww の parse_jwc_document)。並びは 仮点・線・円弧・文字・点 (ファイルの中の順)。h は同じ u8 の readHeader */
+  readRecords(u8: Uint8Array, _h: JwcHeader): JwcRecord[] {
+    const k = readKernel(u8, 1), h = k.h, v = k.v;
+    let at = k.at;   // 見出しのあとから記録
+    const next = () => v[at++];
     const out: JwcRecord[] = [];
-    const lay = (v: number): Layer => ({ group: v >> 4, layer: v & 15 });
-    const color = (v: number, at: number) => { if (!(v >= 1 && v <= 9)) throw unsupported(at, 'entity.pen_color', '知らない線色の番号 ' + v); };
-    const stroke = (at: number): Stroke => {
-      b.need(at, 6, 'entity.attributes');
-      const style = u8[at];
-      // 線種は JWW と同じ番号 (1〜9)。ezjww は下位 4 ビットを線種、上位 4 ビットを属性とし、0 は実線で描く。
-      // 【ezjww と違う所】11〜15 (JWW のランダム線 1〜5) も受け取る。ezjww はここで読むのをやめるが、作者の見本 curve.jwc は
-      //   線種 11〜18 を順に使った図面 (JWW の番号ならランダム線 1〜5 と倍長線種 6〜8) で、Test6.jwc も円弧に 12 がある。jwcStyle を見る
-      if ((style & 0x0F) > 9 && !(style >= 11 && style <= 15)) throw unsupported(at, 'entity.pen_style', '知らない線種 ' + style);
-      color(u8[at + 1], at + 1);
-      return { style, color: u8[at + 1], ...lay(u8[at + 2]), flags: b.u16(at + 4, 'entity.flags') };
-    };
-    const xy = (at: number, field: string) => [b.f32(at, field), b.f32(at + 4, field)];
-    // 角度は度 × 65536 の符号付き。[0, 360) の外のこともある (閉じた曲線の 360、原点をまたぐ円弧の 360 超え、負の始まり)
-    const angle = (at: number) => (b.u32(at, 'arc.angle') | 0) / 65536;
-    const wrap = (v: number) => { const w = ((v % 360) + 360) % 360; return w >= 360 ? 0 : w; };
+    const stroke = (): Stroke => ({ style: next(), color: next(), group: next(), layer: next(), flags: next() });
     for (const t of h.temps) out.push({ kind: 'temp', x: t.x, y: t.y, layer: { group: t.group, layer: t.layer } });
-    for (let i = 0; i < h.counts.lines; i++) {
-      const at = h.linesAt + i * 22;
-      const [x1, y1] = xy(at, 'line.start'), [x2, y2] = xy(at + 8, 'line.end');
-      out.push({ kind: 'line', x1, y1, x2, y2, stroke: stroke(at + 16) });
-    }
-    for (let i = 0; i < h.counts.arcs; i++) {
-      const at = h.arcsAt + i * 32;
-      const [cx, cy] = xy(at, 'arc.center');
-      const r = b.f32(at + 8, 'arc.radius');
-      if (!(r > 0)) throw invalid(at + 8, 'arc.radius', '半径が正でない');
-      const fl = b.u16(at + 12, 'arc.flatness');
-      if (fl === 0) throw invalid(at + 12, 'arc.flatness', '扁平率が 0');
-      const s0 = angle(at + 14), e0 = angle(at + 18), t0 = angle(at + 22);
-      // 終わりが始まりからちょうど 1 回り (1/65536 度の 2 つ分まで) なら、Jw_cad が描く閉じた曲線
-      const closed = Math.abs(Math.abs(e0 - s0) - 360) <= 2 / 65536;
-      const start = wrap(s0), end = closed ? start : wrap(e0);
-      out.push({ kind: 'arc', cx, cy, r, flatness: fl / 10000, start, end, tilt: wrap(t0), full: start === end, stroke: stroke(at + 26) });
-    }
-    for (let i = 0; i < h.counts.texts; i++) {
-      const at = h.textsAt + i * 24;
-      const [x1, y1] = xy(at, 'text.start'), [x2, y2] = xy(at + 8, 'text.end');
-      const preset = b.u8at(at + 20, 'text.preset');
-      if (preset > 10) throw unsupported(at + 20, 'text.preset', '知らない文字の大きさの番号');
-      color(h.presets[preset].color, PRESETS_AT + preset * 2);
-      const rel = (b.u32(at + 16, 'text.string_reference') - h.referenceBase) >>> 0;
-      const sAt = h.poolAt + rel;
-      const n = u8.subarray(sAt, sAt + Math.min(h.poolLength - rel, JWC_TEXT_BYTES + 1)).indexOf(0);
-      if (n < 0) throw invalid(sAt, 'text.content', '終わりの NUL が無い');
-      // 基線は文字の長さなので、空の文字は長さ 0 の基線。実物にあり、何も描かない。片方だけは説明が付かない
-      const zero = x1 === x2 && y1 === y2;
-      if (zero && n > 0) throw unsupported(at, 'text.baseline', '長さ 0 の基線に文字がある');
-      if (!zero && n === 0) throw unsupported(sAt, 'text.content', '空の文字に基線がある');
-      out.push({ kind: 'text', x1, y1, x2, y2, layer: lay(b.u8at(at + 21, 'text.layer')), preset, content: b.cp932(sAt, n, 'text.content'), bytes: n });
-    }
-    for (let i = 0; i < h.counts.points; i++) {
-      const at = h.pointsAt + i * 12;
-      const [x, y] = xy(at, 'point.position');
-      b.need(at + 8, 4, 'point.attributes');
-      color(u8[at + 9], at + 9);
-      out.push({ kind: 'point', x, y, layer: lay(u8[at + 8]), color: u8[at + 9], flags: b.u16(at + 10, 'point.flags') });
+    while (at < v.length) {
+      const kind = next();
+      if (kind === 1) { const x1 = next(), y1 = next(), x2 = next(), y2 = next(); out.push({ kind: 'line', x1, y1, x2, y2, stroke: stroke() }); }
+      else if (kind === 2) {
+        const cx = next(), cy = next(), r = next(), flatness = next(), start = next(), end = next(), tilt = next(), full = next() !== 0;
+        out.push({ kind: 'arc', cx, cy, r, flatness, start, end, tilt, full, stroke: stroke() });
+      } else if (kind === 3) {
+        const x1 = next(), y1 = next(), x2 = next(), y2 = next(), group = next(), layer = next(), preset = next(), sAt = next(), n = next();
+        out.push({ kind: 'text', x1, y1, x2, y2, layer: { group, layer }, preset, content: sjis.decode(u8.subarray(sAt, sAt + n)), bytes: n });
+      } else {
+        const x = next(), y = next(), group = next(), layer = next(), color = next(), flags = next();
+        out.push({ kind: 'point', x, y, layer: { group, layer }, color, flags });
+      }
     }
     return out;
   },

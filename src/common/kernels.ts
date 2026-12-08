@@ -42,6 +42,7 @@ export interface KernelsExports {
   ccitt(data: number, len: number, width: number, height: number, mode: number, t4options: number, byteAlign: number): number;   // 【追加 0.1598】
   lzw(data: number, len: number, expected: number, compat: number, guard: number): void;
   jpeg_decode(data: number, len: number, maxPixels: number): number;   // 【追加 0.1599】
+  jwc_read(data: number, len: number, stage: number, poolMax: number, recordsMax: number, textBytes: number): number;   // 【追加 0.1600】
 }
 
 let mod: WebAssembly.Module | null = null;
