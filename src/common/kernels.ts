@@ -39,6 +39,8 @@ export interface KernelsExports {
   tin_z(x: number, y: number): number;
   text_points(buf: number, len: number, a: number, nl: number, delim: number, cols: number, skip: number, lineNo: number, k: number, last: number, max: number): number;   // 【追加 0.1597】
   text_state(i: number): number;
+  ccitt(data: number, len: number, width: number, height: number, mode: number, t4options: number, byteAlign: number): number;   // 【追加 0.1598】
+  lzw(data: number, len: number, expected: number, compat: number, guard: number): void;
 }
 
 let mod: WebAssembly.Module | null = null;
