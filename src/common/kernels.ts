@@ -46,6 +46,11 @@ export interface KernelsExports {
   lzw(data: number, len: number, expected: number, compat: number, guard: number): void;
   jpeg_decode(data: number, len: number, maxPixels: number): number;   // 【追加 0.1599】
   jwc_read(data: number, len: number, stage: number, poolMax: number, recordsMax: number, textBytes: number): number;   // 【追加 0.1600】
+  sha256_new(): number;   // 【追加 0.1631】SHA-256 の流し読み (common/sha256-wasm。0.1630 までは別の部品 rust/sha256)
+  sha256_free(s: number): void;
+  sha256_reset(s: number): void;
+  sha256_update(s: number, data: number, len: number): void;
+  sha256_finish(s: number): number;
 }
 
 let mod: WebAssembly.Module | null = null;
