@@ -94,14 +94,9 @@ export class Dwg2000Parser extends BaseDwgParser {
     return { name, basePt, first, last };
   }
   // -------------------------------------------------------------------------------------------------
+  // 【変更 0.1671】BLOCK_CONTROL を開いてハンドル部の頭を読む所は、R2004 以降と同じ BaseDwgParser._openBlockControl を使う (0.1670 までは同じ 7 行の写し)
   readControlEntries() {
-    const info = this.getObjectReaderAndType(this.objectMap.get(this.blockCtrl));
-    const { numReactors, xDicMissing } = this._objHead(info);
-    const nEnt = info.reader.readBL();
-    const hr = this.handleSectionReader(info);
-    hr.readHandle();
-    for (let i = 0; i < numReactors; i++) hr.readHandle();
-    if (!xDicMissing) hr.readHandle();
+    const { hr, nEnt } = this._openBlockControl();
     const hdrs: bigint[] = [];
     for (let i = 0; i < nEnt; i++) hdrs.push(DwgHelpers.resolveHandle(hr.readHandle(), this.blockCtrl));
     const msH = DwgHelpers.resolveHandle(hr.readHandle(), this.blockCtrl);

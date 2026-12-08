@@ -3,7 +3,7 @@ import { Bounds2D, CadArc, CadBlock, CadCircle, CadEllipse, CadEntity, CadColor,
 import { DocumentPostProcessor } from './post-process';
 import { SxfFeatureParser } from './sxf-sfc';
 import { SxfConstants } from './sxf-constants';   // 【変更 0.446】0.445 までは 02-sxf から
-import { p21DecodeStepString, p21RefList, p21StripQuotes, p21Unquote, sxfFeatureMatch } from './p21-text';
+import { p21DecodeStepString, p21ParamList, p21RefList, p21StripQuotes, p21Unquote, sxfFeatureMatch } from './p21-text';   // 【変更 0.1671】p21ParamList
 import { SxfAnnot } from './sxf-annot';
 import { SxfCheck } from './sxf-check';   // 【追加 0.1096】
 import { SxfGeodetic } from './sxf-geodetic';   // 【追加 0.1098】
@@ -236,56 +236,8 @@ export class P21Reader { // mathacad/reader/p21/P21Reader.java
     return -1;
   }
   // -------------------------------------------------------------------------------------------------
-  static parseParamList(s: string, sxfQuoting = false): string[] {
-    const result = [];
-    let depth = 0,
-      current = '',
-      inString = false;
-    for (let i = 0; i < s.length; i++) {
-      const c = s[i];
-      if (!inString && c === '/' && i + 1 < s.length && s[i + 1] === '*') {
-        const end = s.indexOf('*/', i + 2);
-        if (end >= 0) {
-          i = end + 1;
-          continue;
-        }
-      }
-      if (sxfQuoting && c === '\\' && i + 1 < s.length && s[i + 1] === "'") {
-        inString = !inString;
-        current += "'";
-        i++;
-        continue;
-      }
-      if (c === "'" && i + 1 < s.length && s[i + 1] === "'") {
-        current += inString ? "'" : "''";
-        i++;
-        continue;
-      }
-      if (c === "'" && !inString) {
-        inString = true;
-        current += c;
-      } else if (c === "'" && inString) {
-        inString = false;
-        current += c;
-      } else if (inString) {
-        current += c;
-      } else if (c === '(') {
-        depth++;
-        current += c;
-      } else if (c === ')') {
-        depth--;
-        if (depth < 0) break;
-        current += c;
-      } else if (c === ',' && depth === 0) {
-        result.push(current.trim());
-        current = '';
-      } else {
-        current += c;
-      }
-    }
-    if (current.trim() !== '') result.push(current.trim());
-    return result;
-  }
+  // 【変更 0.1671】中身は p21-text の p21ParamList へ移した (SFC の SfcReader.parseParams と同じ処理が 2 つあった)
+  static parseParamList(s: string, sxfQuoting = false): string[] { return p21ParamList(s, sxfQuoting); }
   // -------------------------------------------------------------------------------------------------
   // 【変更 0.446】stripQuotes・unquote・decodeStepString の中身は p21-text.ts へ移した (渡す口)
   static stripQuotes(s: string) { return p21StripQuotes(s); }

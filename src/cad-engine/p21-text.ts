@@ -61,6 +61,59 @@ export function p21DecodeStepString(s: string, iso = false) {
   }
   return sb;
 }
+// 【追加 0.1671】P21・SFC のフィーチャの引数の並びを、括弧の深さ 0 の「,」で分ける (/* */ の注釈は飛ばす)。
+// sxfQuoting は SXF の \'…\' で囲む文字 (SFC のフィーチャコメントと P21 の SXF 構造化の注釈)。
+// 0.1670 までは P21Reader.parseParamList と SfcReader.parseParams に同じ処理が 1 つずつあった (中身は変えずに 1 つにした)
+export function p21ParamList(s: string, sxfQuoting = false): string[] {
+  const result: string[] = [];
+  let depth = 0,
+    current = '',
+    inString = false;
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (!inString && c === '/' && i + 1 < s.length && s[i + 1] === '*') {
+      const end = s.indexOf('*/', i + 2);
+      if (end >= 0) {
+        i = end + 1;
+        continue;
+      }
+    }
+    if (sxfQuoting && c === '\\' && i + 1 < s.length && s[i + 1] === "'") {
+      inString = !inString;
+      current += "'";
+      i++;
+      continue;
+    }
+    if (c === "'" && i + 1 < s.length && s[i + 1] === "'") {
+      current += inString ? "'" : "''";
+      i++;
+      continue;
+    }
+    if (c === "'" && !inString) {
+      inString = true;
+      current += c;
+    } else if (c === "'" && inString) {
+      inString = false;
+      current += c;
+    } else if (inString) {
+      current += c;
+    } else if (c === '(') {
+      depth++;
+      current += c;
+    } else if (c === ')') {
+      depth--;
+      if (depth < 0) break;
+      current += c;
+    } else if (c === ',' && depth === 0) {
+      result.push(current.trim());
+      current = '';
+    } else {
+      current += c;
+    }
+  }
+  if (current.trim() !== '') result.push(current.trim());
+  return result;
+}
 export function p21RefList(s: string): number[] {
   s = s.trim();
   if (s.startsWith("(")) s = s.slice(1, -1);
