@@ -17,7 +17,7 @@ import { HeightGrid, NearIndex, TinIndex, autoCell, c2cRange, cellOrder, cloudDi
 import type { DiffStats, Volume } from './point-compare';
 import { readLandXmlSurfaces } from '../landxml/landxml-draw';
 import type { LandXmlSurface } from '../landxml/landxml-draw';
-import { fmtLen } from './point-measure';
+import { fmtPointLen } from './point-measure';
 
 export interface CompareHost {
   ps: PointSet;
@@ -364,11 +364,11 @@ export class ComparePanel {
     // 【変更 0.1142】最も近い点との距離では土量を出さない (高さの差でないため)
     const vol = this.ref && this.method === 'c2c' ? null : volumeBetween(ps.pos, ps.n, ps.org, this.cell || 1, shown, d);
     this.vol = vol;
-    const sg = (v: number) => { const r = Math.round(v * 1000) / 1000; return (r > 0 ? '+' : r < 0 ? '−' : '') + fmtLen(Math.abs(r), 3); };
+    const sg = (v: number) => { const r = Math.round(v * 1000) / 1000; return (r > 0 ? '+' : r < 0 ? '−' : '') + fmtPointLen(Math.abs(r), 3); };
     const pc = (a: number, b: number) => b ? (Math.round(a / b * 1000) / 10).toLocaleString() + ' %' : '—';
     const lines = [
       '比べた点 ' + st.n.toLocaleString() + (st.outside ? ' ・ ' + (this.ref ? '相手の無い点 ' : '面の外 ') + st.outside.toLocaleString() : ''),
-      st.n ? '平均 ' + sg(st.mean) + U + ' ・ 標準偏差 ' + fmtLen(st.sd, 3) + U : '面の上の点がありません',
+      st.n ? '平均 ' + sg(st.mean) + U + ' ・ 標準偏差 ' + fmtPointLen(st.sd, 3) + U : '面の上の点がありません',
       st.n ? '最小 ' + sg(st.min) + ' ・ 最大 ' + sg(st.max) + U : '',
       st.n ? '規格値 ±' + Math.round(this.tol * 1000) + ' mm の内 ' + pc(st.within, st.n) + ' (' + st.within.toLocaleString() + ' 点)' : ''
     ];

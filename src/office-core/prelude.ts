@@ -3,6 +3,7 @@
 import { DOC_TABLE_CELLS, OFFICE_MEDIA_TOTAL_BYTES, OFFICE_PART_BYTES } from '../common/limits';   // 【変更 0.516】上限は台帳から
 import { UserError } from '../common/errors';
 import { ZipReader } from '../common/zip';
+import { decodeXmlBytes } from '../common/text-encoding';   // 【追加 0.1563】
 import type { ZipEntry } from '../common/zip';
 // 【追加 0.321】型。OOXML の器 (ZIP) を開いたもの (openZip の結果。部品の名前で引く)
 export interface OfficeZip {
@@ -46,11 +47,8 @@ export class OfficeError extends UserError {}   // 【変更 0.563】利用者�
 /** 【追加 0.900】.doc・RTF の表のセルが DOC_TABLE_CELLS を超えたときの文 (0.877 のレビュー R1・R5) */
 export const TABLE_CELLS_MSG = '表のセルが多すぎるため表示できません (' + DOC_TABLE_CELLS / 10000 + ' 万個まで)。';
 
-export function decodeXmlBytes(u8: Uint8Array) {
-  if (u8.length >= 2 && u8[0] === 0xFF && u8[1] === 0xFE) return new TextDecoder('utf-16le').decode(u8);
-  if (u8.length >= 2 && u8[0] === 0xFE && u8[1] === 0xFF) return new TextDecoder('utf-16be').decode(u8);
-  return new TextDecoder('utf-8').decode(u8);
-}
+// 【変更 0.1563】XML のバイト列を文字にする decodeXmlBytes は common/text-encoding の 1 つを使う。0.1562 まではここに同じ名前の別の関数があり、
+// BOM だけを見て宣言の encoding を見なかった (Word 2003 XML・Flat OPC で encoding="Shift_JIS" などと書いたものが化けた)
 
 // 【追加 0.900】ブラウザーが読み取りの誤りを入れる parsererror の名前空間 (わざと壊した XML を読んで調べる。データツリーの Xml.errorNs と同じ見分け方)
 let xmlErrNs: string | null | undefined;

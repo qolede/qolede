@@ -16,7 +16,7 @@ const fail = (s: string): never => { throw new FormatError('圧縮した一太�
 const MAX_OUT = JTDC_EXPANDED_BYTES;   // 展開後の上限 (読める大きさの上限 300 MB の内側)
 // 【変更 0.959】CRC-16 と -lh5- の展開は common/lh5.ts へ移した (フォルダの中の LZH でも使うため。共通の部品はほかの分野を読まない決まり)。
 // 失敗の文は今までどおり「圧縮した一太郎文書を展開できませんでした (…)」
-export { crc16 } from '../common/lh5';
+// 【変更 0.1563】crc16 を出し直すのをやめた (使う所が無く、中継の export は docs/naming.md の 9 に反する)
 function jtdLh5Decode(data: Uint8Array, size: number): Uint8Array { return lh5Core(data, size, { fail }); }
 // /JSCompDocument → 中の一太郎文書 (複合文書) のバイト列
 export function unwrapJtdc(b: Uint8Array): Uint8Array {

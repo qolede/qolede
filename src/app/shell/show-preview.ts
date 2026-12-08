@@ -2,7 +2,7 @@ import { errorKind, failText } from '../../common/errors';   // 【追加 0.846�
 import { devLog, ignored } from '../../common/ignore';   // 【追加 0.562】
 import { pageEl, safeSanitize } from '../base/prelude';
 import { InitialFit } from '../base/view-prefs';   // 【追加 0.921】
-import { cancelCadParse } from '../formats/cad/cad-renderer';
+import { cancelCadParse } from '../formats/cad/cad-worker-pool';   // 【変更 0.1563】0.1562 までは cad-renderer の出し直しから
 import { AppState, createTrackedObjectURL, revokePreviewUrl } from '../base/app-state';
 import { fileOf } from '../base/file-rec';
 import { updateHistoryButtons, updateNavState } from './history-nav';

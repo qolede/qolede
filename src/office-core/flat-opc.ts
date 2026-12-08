@@ -8,7 +8,7 @@
 // 部品の XML は、元の文字を切り出して使う (読み直して書き出すと、名前空間の宣言などが変わることがあるため)。
 // =================================================================================================
 import { crc32 } from '../common/crc32';
-import { decodeXmlBytes } from './prelude';   // 【変更 0.1138】0.1136 は同じ働きの関数をここに持っていた
+import { decodeXmlBytes } from '../common/text-encoding';   // 【変更 0.1563】0.1562 までは prelude の (BOM だけを見る) もの   // 【変更 0.1138】0.1136 は同じ働きの関数をここに持っていた
 import { isSpreadsheetMl } from './xmlss';   // 【追加 0.1137】
 
 /** 先頭の文字 (数 KB) から、フラット XML の Office 文書の種類を見分ける。違えば null */

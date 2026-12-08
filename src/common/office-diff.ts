@@ -4,7 +4,7 @@
 //   ・Word (docx): 段落の文字。前後の同じ所を除き、違う段落を並べる
 //   ・Excel (xlsx): シートの有無と、セルの値 (共有文字列・数式の結果の値)。数式そのものは比べない
 // ここは文字 (XML) と数だけを受け取る純粋な関数。書庫・PDF を開くのは呼ぶ側 (app/delivery/delivery-compare)
-import { decodeXml } from './fulltext';   // 【変更 0.1151】0.1150 までは写しがあり、範囲の外の文字参照 (&#x110000; など) で RangeError になった
+import { decodeXmlEntities } from './fulltext';   // 【変更 0.1151】0.1150 までは写しがあり、範囲の外の文字参照 (&#x110000; など) で RangeError になった
 
 const DIFF_MAX = 8;   // 1 つのファイルで並べる違いの数
 
@@ -37,7 +37,7 @@ export function docxParagraphs(xml: string): string[] {
   const out: string[] = [];
   const body = xml.replace(/<w:(del|instrText)\b[\s\S]*?<\/w:\1>/g, '');   // 削除した変更履歴・フィールドの命令は文字に入れない
   for (const m of body.matchAll(/<w:p[\s>][\s\S]*?<\/w:p>/g)) {
-    const t = [...m[0].matchAll(/<w:t(?:\s[^>]*)?>([^<]*)<\/w:t>|<w:tab\/>/g)].map(x => (x[1] === undefined ? '\t' : decodeXml(x[1]))).join('').trim();
+    const t = [...m[0].matchAll(/<w:t(?:\s[^>]*)?>([^<]*)<\/w:t>|<w:tab\/>/g)].map(x => (x[1] === undefined ? '\t' : decodeXmlEntities(x[1]))).join('').trim();
     if (t) out.push(t);
   }
   return out;
@@ -62,7 +62,7 @@ export function seqDiff(a: string[], b: string[], what: string): string[] {
 // ---- Excel (xlsx) -------------------------------------------------------------------------------------
 /** xl/sharedStrings.xml の文字列 (書式付きの文字列は文字だけをつなぐ) */
 export function xlsxSharedStrings(xml: string): string[] {
-  return [...xml.matchAll(/<si>([\s\S]*?)<\/si>/g)].map(m => [...m[1].replace(/<rPh\b[\s\S]*?<\/rPh>/g, '').matchAll(/<t(?:\s[^>]*)?>([^<]*)<\/t>/g)].map(x => decodeXml(x[1])).join(''));
+  return [...xml.matchAll(/<si>([\s\S]*?)<\/si>/g)].map(m => [...m[1].replace(/<rPh\b[\s\S]*?<\/rPh>/g, '').matchAll(/<t(?:\s[^>]*)?>([^<]*)<\/t>/g)].map(x => decodeXmlEntities(x[1])).join(''));
 }
 /** xl/workbook.xml と xl/_rels/workbook.xml.rels から、シートの名前と中身の場所 (xl/ からの道筋) */
 export function xlsxSheets(workbook: string, rels: string): { name: string; path: string }[] {
@@ -74,7 +74,7 @@ export function xlsxSheets(workbook: string, rels: string): { name: string; path
   const out: { name: string; path: string }[] = [];
   for (const m of workbook.matchAll(/<sheet\b[^>]*>/g)) {
     const n = /\bname="([^"]*)"/.exec(m[0]), r = /\br:id="([^"]+)"/.exec(m[0]) || /\bid="([^"]+)"/.exec(m[0]);
-    if (n && r && target.has(r[1])) out.push({ name: decodeXml(n[1]), path: 'xl/' + target.get(r[1]) });
+    if (n && r && target.has(r[1])) out.push({ name: decodeXmlEntities(n[1]), path: 'xl/' + target.get(r[1]) });
   }
   return out;
 }
@@ -96,11 +96,11 @@ export function xlsxCells(xml: string, shared: string[]): Map<string, string> {
       if (!m[2]) continue;
       const t = (/\bt="([^"]+)"/.exec(m[1]) || [])[1] || '';
       let v: string;
-      if (t === 'inlineStr') v = [...m[2].matchAll(/<t(?:\s[^>]*)?>([^<]*)<\/t>/g)].map(x => decodeXml(x[1])).join('');
+      if (t === 'inlineStr') v = [...m[2].matchAll(/<t(?:\s[^>]*)?>([^<]*)<\/t>/g)].map(x => decodeXmlEntities(x[1])).join('');
       else {
         const vv = /<v>([^<]*)<\/v>/.exec(m[2]);
         if (!vv) continue;
-        v = t === 's' ? (shared[Number(vv[1])] ?? '') : decodeXml(vv[1]);
+        v = t === 's' ? (shared[Number(vv[1])] ?? '') : decodeXmlEntities(vv[1]);
       }
       if (v !== '') out.set(colName(col) + row, v);
     }

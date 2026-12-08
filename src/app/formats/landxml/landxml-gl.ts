@@ -173,7 +173,7 @@ export const mat4LookAt = (eye: Vec3, c: Vec3, up: Vec3) => {
   const f = norm(sub(c, eye)), s = norm(cross(f, up)), u = cross(s, f);
   return new Float32Array([s[0], u[0], -f[0], 0, s[1], u[1], -f[1], 0, s[2], u[2], -f[2], 0, -dot(s, eye), -dot(u, eye), dot(f, eye), 1]);
 };
-export const mat4Mul = (a: Float32Array, b: Float32Array) => {
+export const mat4MulF32 = (a: Float32Array, b: Float32Array) => {
   const o = new Float32Array(16);
   for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) {
     let s = 0;
@@ -369,7 +369,7 @@ export class Gl3d {
     gl.clearColor(c[0], c[1], c[2], 1);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     const near = Math.max(this.dist - this.radius * 1.6, this.dist * 0.01), far = this.dist + this.radius * 3;
-    const m = mat4Mul(mat4Perspective(Math.PI / 4, w / h, near, far), mat4LookAt(this.eye(), this.target, [0, 0, 1]));
+    const m = mat4MulF32(mat4Perspective(Math.PI / 4, w / h, near, far), mat4LookAt(this.eye(), this.target, [0, 0, 1]));
     gl.enable(gl.DEPTH_TEST);
     gl.depthFunc(gl.LEQUAL);
     gl.disable(gl.BLEND);

@@ -50,9 +50,9 @@ export function attrNs(e: Element, ns: string, local: string): string {
   return '';
 }
 
-/** XML の文字を、先頭の BOM と宣言の encoding に従って読む (EPUB は UTF-8 か UTF-16 と決まっているが、宣言の違うものもある) */
+// XML の文字は、先頭の BOM と宣言の encoding に従って読む (EPUB は UTF-8 か UTF-16 と決まっているが、宣言の違うものもある)。
 // 【変更 0.1514】中身は common/text-encoding の decodeXmlBytes (DWF と共通)。宣言の名前は cp932 なども読み、UTF-16 と書いた 1 バイトの字の宣言は使わない
-export const decodeXml = decodeXmlBytes;
+// 【変更 0.1563】decodeXml の名前で出し直すのをやめ、decodeXmlBytes をそのまま使う
 /** XML を解析する。壊れていれば FormatError */
 function parseXml(src: string, what: string): Document {
   const doc = new DOMParser().parseFromString(src, 'application/xml');
@@ -233,27 +233,27 @@ export class EpubBook {
     }
     // 著作権保護: Adobe の ADEPT は rights.xml を置く。暗号は encryption.xml に書く
     if (b.has('META-INF/rights.xml')) throw EpubBook.drmError();
-    const enc = b.has('META-INF/encryption.xml') ? parseXml(decodeXml(await b.bytes('META-INF/encryption.xml')), '暗号の記録 (encryption.xml) ') : null;
+    const enc = b.has('META-INF/encryption.xml') ? parseXml(decodeXmlBytes(await b.bytes('META-INF/encryption.xml')), '暗号の記録 (encryption.xml) ') : null;
     const ei = encryptionOf(enc);
     if (ei.drm) throw EpubBook.drmError();
     b.obfuscated = ei.obfuscated;
     if (ei.obfuscated.size) b.notes.push('難読化された書体 ' + ei.obfuscated.size + ' 個は使わずに表示します');
     // 目録の置き場: container.xml。無ければ書庫の中の最初の .opf
     let opfPath = '';
-    if (b.has('META-INF/container.xml')) opfPath = rootfileOf(parseXml(decodeXml(await b.bytes('META-INF/container.xml')), '置き場の記録 (container.xml) '));
+    if (b.has('META-INF/container.xml')) opfPath = rootfileOf(parseXml(decodeXmlBytes(await b.bytes('META-INF/container.xml')), '置き場の記録 (container.xml) '));
     if (!opfPath || !b.has(opfPath)) {
       const any = Array.from(b.entries.keys()).find(n => /\.opf$/i.test(n));
       if (!any) throw new FormatError('EPUB の目録 (OPF) が見つかりません。EPUB でないか、壊れています。');
       opfPath = any;
     }
-    b.pkg = parseOpf(parseXml(decodeXml(await b.bytes(opfPath)), '目録 (OPF) '), b.entryName(opfPath));
+    b.pkg = parseOpf(parseXml(decodeXmlBytes(await b.bytes(opfPath)), '目録 (OPF) '), b.entryName(opfPath));
     if (!b.pkg.spine.length) throw new FormatError('EPUB の読む順 (spine) に本文がありません。');
     // 目次: EPUB 3 の nav、無ければ NCX、どちらも無ければ読む順のファイル名
     try {
       if (b.pkg.navPath && b.has(b.pkg.navPath)) {
-        b.toc = parseNav(EpubBook.parseContent(decodeXml(await b.bytes(b.pkg.navPath))), b.entryName(b.pkg.navPath));
+        b.toc = parseNav(EpubBook.parseContent(decodeXmlBytes(await b.bytes(b.pkg.navPath))), b.entryName(b.pkg.navPath));
       }
-      if (!b.toc.length && b.pkg.ncxPath && b.has(b.pkg.ncxPath)) b.toc = parseNcx(parseXml(decodeXml(await b.bytes(b.pkg.ncxPath)), '目次 (NCX) '), b.entryName(b.pkg.ncxPath));
+      if (!b.toc.length && b.pkg.ncxPath && b.has(b.pkg.ncxPath)) b.toc = parseNcx(parseXml(decodeXmlBytes(await b.bytes(b.pkg.ncxPath)), '目次 (NCX) '), b.entryName(b.pkg.ncxPath));
     } catch (e) {
       if (e instanceof FormatError) b.notes.push('目次を読めませんでした');
       else throw e;
@@ -295,7 +295,7 @@ export class EpubBook {
       const sp = this.pkg.spine[0];
       if (/^image\//.test(sp.type)) path = sp.path;
       else {
-        const doc = EpubBook.parseContent(decodeXml(await this.bytes(sp.path)));
+        const doc = EpubBook.parseContent(decodeXmlBytes(await this.bytes(sp.path)));
         const im = elementsNamed(doc, 'img')[0] || elementsNamed(doc, 'image')[0];
         const href = im ? (im.getAttribute('src') || im.getAttributeNS('http://www.w3.org/1999/xlink', 'href') || im.getAttribute('href') || '') : '';
         const r = href ? resolvePath(this.entryName(sp.path), href) : null;
@@ -318,7 +318,7 @@ export class EpubBook {
       const sp = this.pkg.spine[i];
       if (!/(xhtml|html|xml)/.test(sp.type)) continue;
       let doc: Document;
-      try { doc = EpubBook.parseContent(decodeXml(await this.bytes(sp.path))); } catch (e) { if (e instanceof FormatError) continue; throw e; }
+      try { doc = EpubBook.parseContent(decodeXmlBytes(await this.bytes(sp.path))); } catch (e) { if (e instanceof FormatError) continue; throw e; }
       const body = elementsNamed(doc, 'body')[0];
       if (!body) continue;
       for (const x of elementsNamed(body, 'rt').concat(elementsNamed(body, 'rp'), elementsNamed(body, 'script'), elementsNamed(body, 'style'))) if (x.parentNode) x.parentNode.removeChild(x);

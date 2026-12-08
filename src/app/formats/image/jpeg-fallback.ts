@@ -68,7 +68,7 @@ export function to8bit(img: JpegImage): Uint8Array {
 }
 
 /** 復号した画素 (1・3・4 成分の 8 ビット) を RGBA にする。4 成分は Adobe の反転 CMYK として 255 − 合わせた値で RGB に */
-export function toRgba(d: Uint8Array, w: number, h: number, comps: number): Uint8ClampedArray {
+export function jpegToRgba(d: Uint8Array, w: number, h: number, comps: number): Uint8ClampedArray {
   const out = new Uint8ClampedArray(w * h * 4);
   for (let i = 0, j = 0; i < w * h; i++, j += comps) {
     let r, g, bl;
@@ -96,7 +96,7 @@ export const JpegFallback = {
     if (opts.stale && opts.stale()) throw Object.assign(new Error('中止しました'), { name: 'AbortError' });
     const img = decodeJpeg(data, JPEG_FALLBACK_PIXELS);   // 【変更 0.1503】TypeScript の復号 (読めないときは FormatError)
     const w = img.width, h = img.height;
-    const rgba = toRgba(to8bit(img), w, h, img.components);
+    const rgba = jpegToRgba(to8bit(img), w, h, img.components);
     // EXIF の向き (PNG には入らないので、ここで回す)
     const o = k.orientation, swap = o >= 5 && o <= 8;
     const src = new OffscreenCanvas(w, h);

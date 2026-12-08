@@ -49,8 +49,8 @@ export function* xmlTags(s: string): Generator<XmlTag> {
     yield { name: local, attrs, open: !m[1], close: !!m[1] || !!m[4] };
   }
 }
-// 【変更 0.1514】中身は common/text-encoding の decodeXmlBytes (EPUB と共通)。0.1513 までは BOM だけを見て、宣言の encoding を見なかった
-const decodeXml = decodeXmlBytes;
+// 【変更 0.1514】XML は common/text-encoding の decodeXmlBytes で読む (EPUB と共通)。0.1513 までは BOM だけを見て、宣言の encoding を見なかった
+// 【変更 0.1563】decodeXml の別名をやめ、decodeXmlBytes をそのまま使う
 
 // ---- 図形を作る ----------------------------------------------------------------------------------
 export class Builder {   // 【変更 0.812】試験から使うので export
@@ -232,7 +232,7 @@ async function readPackage(buffer: ArrayBuffer, version: string) {
   if (ar.has('manifest.xml')) {
     const secs: { name: string; title: string; res: Res[] }[] = [];
     let cur: { name: string; title: string; res: Res[] } | null = null;
-    for (const t of xmlTags(decodeXml(await ar.read('manifest.xml')))) {
+    for (const t of xmlTags(decodeXmlBytes(await ar.read('manifest.xml')))) {
       if (t.name === 'Section') {
         if (t.open) { cur = { name: t.attrs.name || '', title: t.attrs.title || '', res: [] }; secs.push(cur); }
         if (t.close) cur = null;
@@ -244,7 +244,7 @@ async function readPackage(buffer: ArrayBuffer, version: string) {
       const desc = sec.res.find(r => r.role === 'descriptor');
       if (desc && ar.has(desc.href)) {
         const res: Res[] = [];
-        for (const t of xmlTags(decodeXml(await ar.read(desc.href)))) {
+        for (const t of xmlTags(decodeXmlBytes(await ar.read(desc.href)))) {
           if (!t.open) continue;
           if (t.name === 'Page') { if (isFinite(Number(t.attrs.plotOrder)) && t.attrs.plotOrder) sh.order = Number(t.attrs.plotOrder); if (t.attrs.name) sh.name = t.attrs.name; }
           else if (t.name === 'Paper') { sh.w = Number(t.attrs.width) || 0; sh.h = Number(t.attrs.height) || 0; sh.unit = (t.attrs.units || 'mm').toLowerCase(); }
@@ -604,11 +604,11 @@ async function readDwfx(buffer: ArrayBuffer) {
   // 順番は FixedDocumentSequence → FixedDocument → PageContent。無ければ名前の順
   const pages: string[] = [];
   for (const seq of names.filter(n => n.endsWith('.fdseq'))) {
-    for (const t of xmlTags(decodeXml(await ar.read(seq)))) {
+    for (const t of xmlTags(decodeXmlBytes(await ar.read(seq)))) {
       if (t.name !== 'DocumentReference' || !t.open || !t.attrs.Source) continue;
       const doc = resolve(seq, t.attrs.Source);
       if (!ar.has(doc)) continue;
-      for (const u of xmlTags(decodeXml(await ar.read(doc)))) {
+      for (const u of xmlTags(decodeXmlBytes(await ar.read(doc)))) {
         if (u.name === 'PageContent' && u.open && u.attrs.Source) pages.push(resolve(doc, u.attrs.Source));
       }
     }
@@ -627,7 +627,7 @@ async function readDwfx(buffer: ArrayBuffer) {
     b.cache = shared.cache; b.layerNames = shared.layerNames; b.shared = shared.shared;
     try {
       const imgs: XpsImageRef[] = [];
-      const pg = drawFixedPage(decodeXml(await ar.read(f)), b, warn, imgs);
+      const pg = drawFixedPage(decodeXmlBytes(await ar.read(f)), b, warn, imgs);
       // 【追加 0.1091】画像の中身は書庫の中の部品 (PNG・JPEG・TIFF。HD Photo は本ビューワでは読めないので青い枠のまま)
       for (const im of imgs) {
         const name = resolve(f, im.src);

@@ -73,7 +73,7 @@ export function pathLength(p: V3[], closed = false): { len3: number; lenH: numbe
 }
 
 /** 数を 3 桁 (mm) までの文字にする */
-export const fmtLen = (v: number, digits = 3) => isFinite(v) ? v.toLocaleString('ja-JP', { maximumFractionDigits: digits, minimumFractionDigits: 0 }) : '—';
+export const fmtPointLen = (v: number, digits = 3) => isFinite(v) ? v.toLocaleString('ja-JP', { maximumFractionDigits: digits, minimumFractionDigits: 0 }) : '—';
 
 export interface MeasureResult { kind: MeasureKind; pts: number[][]; values: [string, string][]; }
 
@@ -85,24 +85,24 @@ export function measureValues(kind: MeasureKind, pts: number[][], org: number[],
   const U = ' ' + unit, U2 = ' ' + unit + '²';
   if (kind === 'point') {
     const p = pts[0];
-    const xyz: [string, string][] = [['x', fmtLen(p[0] + org[0])], ['y', fmtLen(p[1] + org[1])], ['z', fmtLen(p[2] + org[2])]];
+    const xyz: [string, string][] = [['x', fmtPointLen(p[0] + org[0])], ['y', fmtPointLen(p[1] + org[1])], ['z', fmtPointLen(p[2] + org[2])]];
     return xyz.concat(extra);
   }
   if (kind === 'dist') {
     const d = distance(pts[0], pts[1]);
-    return [['斜距離', fmtLen(d.slope) + U], ['水平距離', fmtLen(d.horiz) + U], ['高低差', fmtLen(d.dz) + U],
-      ['勾配', d.grade === null ? '—' : fmtLen(d.grade * 100, 2) + ' % (1 : ' + (d.grade === 0 ? '∞' : fmtLen(Math.abs(1 / d.grade), 2)) + ')']];
+    return [['斜距離', fmtPointLen(d.slope) + U], ['水平距離', fmtPointLen(d.horiz) + U], ['高低差', fmtPointLen(d.dz) + U],
+      ['勾配', d.grade === null ? '—' : fmtPointLen(d.grade * 100, 2) + ' % (1 : ' + (d.grade === 0 ? '∞' : fmtPointLen(Math.abs(1 / d.grade), 2)) + ')']];
   }
   if (kind === 'angle') {
     const a = angleAt(pts[0], pts[1], pts[2]);
-    return [['角度', fmtLen(a.deg3, 2) + '°'], ['水平に写した角度', fmtLen(a.degH, 2) + '°']];
+    return [['角度', fmtPointLen(a.deg3, 2) + '°'], ['水平に写した角度', fmtPointLen(a.degH, 2) + '°']];
   }
   if (kind === 'area') {
     const l = pathLength(pts, true);
-    return [['水平の面積', fmtLen(areaXY(pts), 3) + U2], ['斜めの面積', fmtLen(area3D(pts), 3) + U2], ['周長', fmtLen(l.len3) + U], ['水平の周長', fmtLen(l.lenH) + U], ['点の数', String(pts.length)]];
+    return [['水平の面積', fmtPointLen(areaXY(pts), 3) + U2], ['斜めの面積', fmtPointLen(area3D(pts), 3) + U2], ['周長', fmtPointLen(l.len3) + U], ['水平の周長', fmtPointLen(l.lenH) + U], ['点の数', String(pts.length)]];
   }
   const l = pathLength(pts, false);
-  return [['延長', fmtLen(l.len3) + U], ['水平の延長', fmtLen(l.lenH) + U], ['点の数', String(pts.length)]];
+  return [['延長', fmtPointLen(l.len3) + U], ['水平の延長', fmtPointLen(l.lenH) + U], ['点の数', String(pts.length)]];
 }
 
 /** 結果の一覧を CSV (BOM つきの UTF-8 で開ける文字) にする。1 行に 1 つの結果、点の座標も並べる */

@@ -19,7 +19,7 @@
 import { collectSnaps, collectTexts, findTexts, fmtAngle, fmtArea, fmtLen, fmtSigned, nearestSnapIn, snapGrid, polyArea, polyLength, scaleLabel, SNAP_LABEL } from '../../../cad-engine/cad-measure';
 import type { CadTextHit, SnapPt } from '../../../cad-engine/cad-measure';
 import { addEntityPieces, describeEntity, nearestIntersection, pickEntity, PIECE_ARC, PIECE_STRIDE, pieceGrid, PieceSet } from '../../../cad-engine/cad-pick';   // 【追加 0.1351】describeEntity・pickEntity は 0.1352
-import type { BoxGrid } from '../../../cad-engine/cad-pick';
+import type { BoxGrid } from '../../../cad-engine/box-grid';   // 【変更 0.1563】0.1562 までは cad-pick の出し直しから
 import type { CadEntity, CadDocument, SxfAttrGroup } from '../../../cad-engine/index';
 import { SxfAttrPick } from '../../../cad-engine/index';
 import { SxfSaf } from './sxf-saf';   // 【追加 0.1100】

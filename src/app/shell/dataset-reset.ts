@@ -2,7 +2,7 @@ import { VideoView } from '../formats/media/video-view';   // 【追加 0.525】
 import { AudioView } from '../formats/media/audio-view';   // 【追加 0.740】
 import { EpubView } from '../formats/ebook/epub-view';   // 【追加 0.1140】
 import { pageEl } from '../base/prelude';
-import { cancelCadParse } from '../formats/cad/cad-renderer';
+import { cancelCadParse } from '../formats/cad/cad-worker-pool';   // 【変更 0.1563】0.1562 までは cad-renderer の出し直しから
 import { AppState, revokePreviewUrl } from '../base/app-state';
 import { bumpGalleryGeneration, releaseGalleryCanvases, thumbObserver } from './thumbnails';
 import { PdfDisplay, PdfPane } from '../formats/pdf/pdf-view';
