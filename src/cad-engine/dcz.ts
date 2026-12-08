@@ -499,11 +499,16 @@ export const DczReader = {
       const refsOf = (rec: { t: number; r: number; n: number; hidden: boolean }) => {
         if (rec.hidden || rec.n < 3) return [];
         if (rec.t === 0x20 || rec.t === 0x21 || rec.t === 0x90) return [U32(rec.r + 2, 4)];
-        if (rec.t === 0x94) return [U32(rec.r + 2, 4), U32(rec.r + 2, 12)];
+        // 【変更 0.1678】ハッチングは A (境界と模様の線分) だけ辿り、A の中の 0x21 (境界の元の図形) と B は辿らない。
+        //   DynaCAD は境界の元の図形を描かない (p3-2 の用紙の外の小さな四角は、模様の線が無いハッチングの境界だった)
+        if (rec.t === 0x94) return [U32(rec.r + 2, 4)];
         return [];
       };
       const stack: [number, number][] = [];
-      const refer = (rec: { t: number; r: number; n: number; hidden: boolean }) => { for (const g of refsOf(rec)) stack.push([g, rec.r]); };
+      const hatchGroups = new Set<number>();
+      const refer = (rec: { t: number; r: number; n: number; hidden: boolean }) => {
+        for (const g of refsOf(rec)) { stack.push([g, rec.r]); if (rec.t === 0x94) hatchGroups.add(g); }
+      };
       for (const rec of recs) if (!groupOf(rec.r)) refer(rec);
       stack.reverse();
       while (stack.length) {
@@ -511,7 +516,7 @@ export const DczReader = {
         if (g < 1 || g > grp.starts.length || reached.has(g)) continue;
         reached.add(g);
         owner.set(g, from);
-        for (const rec of members.get(g) || []) refer(rec);
+        if (!hatchGroups.has(g)) for (const rec of members.get(g) || []) refer(rec);
       }
       meta.groupsDrawn = reached.size;
     }
@@ -567,6 +572,7 @@ export const DczReader = {
     const rasters: SxfRaster[] = [];
 
     const ents: CadEntity[] = [];
+    const under: CadEntity[] = [];   // 【追加 0.1678】ほかの図形より先に描く薄い塗り
     let budget = CAD_EXPAND_DOC_ENTITIES;
     const count = (k: string) => { meta.counts[k] = (meta.counts[k] || 0) + 1; };
     type Xf = ((p: Point2D) => Point2D) | null;
@@ -705,7 +711,8 @@ export const DczReader = {
             let area = 0;
             for (let k = 0; k < vs.length; k++) { const p = vs[k], q = vs[(k + 1) % vs.length]; area += p.x * q.y - q.x * p.y; }
             h.opaque = Math.abs(area) / 2 < 100 * sx * sx;
-            push(h); count('塗りつぶし'); return true;
+            if (h.opaque) push(h); else if (--budget >= 0) under.push(h);   // 【変更 0.1678】薄い塗りは文字・線の下に (DynaCAD も下に塗る)
+            count('塗りつぶし'); return true;
           }
           const scl = X(h0 + 2);
           push(new CadHatch([vs], CadHatch.HatchType.LINE_PATTERN, '', 45 + rotDeg, 2 * sx * (scl > 0.05 && scl < 20 ? Math.sqrt(scl) : 1), pr));
@@ -868,8 +875,9 @@ export const DczReader = {
         ParseWarn.skip(rec.r + ' 行目 (種類 ' + rec.t.toString(16) + ')', err);
       }
     }
-    if (!ents.length) throw new FormatError('DynaCAD の図面に描ける図形 (線・円・文字など) が見つかりません');
-    const doc = new CadDocument(new CadHeader({}), layers, {}, ents, [], lt.patterns);   // 【変更 0.1343】線種の表
+    const all = under.length ? under.concat(ents) : ents;
+    if (!all.length) throw new FormatError('DynaCAD の図面に描ける図形 (線・円・文字など) が見つかりません');
+    const doc = new CadDocument(new CadHeader({}), layers, {}, all, [], lt.patterns);   // 【変更 0.1343】線種の表
     doc._dcz = meta;
     if (rasters.length) doc._sxfRasters = rasters;   // 【追加 0.1361】SXF・JWW のラスタと同じ経路で描く (app の formats/cad/sxf-raster)
     doc._boundsSkipHidden = true;   // 【追加 0.1362】表示しないレイヤ (DEFPOINTS など) の図形は全体の範囲に入れない
