@@ -56,7 +56,7 @@ describe('JWW の線の色', () => {
       const u8 = fs.readFileSync(path.join(DIR, f));
       const buf = u8.buffer.slice(u8.byteOffset, u8.byteOffset + u8.byteLength);
       const ver = new DataView(buf).getUint32(8, true);
-      const c = JwwReader.readHeaderColors(buf);
+      const c = JwwReader.readHeader(buf).colors;   // 【変更 0.1691】0.1033 で readHeaderColors は readHeader に替わった (0.1033〜0.1690 はこの試験が作者の PC で落ちていた。26 回目のレビュー R2)
       expect(c, f).not.toBeNull();
       expect(c!.screen.length).toBe(10);
       if (ver >= 420) {

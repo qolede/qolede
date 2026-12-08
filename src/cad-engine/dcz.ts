@@ -58,7 +58,7 @@ export interface DczMeta {
   hidden: number;      // 【追加 0.1343】表示しない記録 (3 バイト目 = 0x88、消した図形・前の版の写し) の数
   layerRows: number;   // 【追加 0.1362】レイヤの区分の表で、レイヤが分かった行の数
   hiddenLayers: number;   // 【追加 0.1362】表示しないレイヤの図形の数
-  background: string; // 【追加 0.1363】DynaCAD ビューアの画面の地の色 (#rrggbb。色の表が無ければ '')。今は描き方には使わない
+  background: string; // 【追加 0.1676】DynaCAD ビューアの画面の地の色 (#rrggbb。色の表が無ければ '')。今は描き方には使わない
   extraRows: number;   // 【追加 0.1343】図面の後ろの索引 (u32 0 の後に 00 02 00 00 の行が続く) から先の行の数。描かない
   groups: number;      // 【追加 0.1677】まとまりの表の件数 (0 = 表が無い)
   groupsDrawn: number; // 【追加 0.1677】参照から辿れて描いたまとまりの数
@@ -246,7 +246,7 @@ export const DczReader = {
     }
     return s;
   },
-  /** 【追加 0.1363】色の表 (256 色) と背景の色。DynaCAD ビューアで見本 13 個を開いて色を突き合わせて分かった形:
+  /** 【追加 0.1676】色の表 (256 色) と背景の色。DynaCAD ビューアで見本 13 個を開いて色を突き合わせて分かった形:
    *    「77 BB BB 00」の後に R G B 0 で 256 色、続けて「66 BB CC 00、FF 55 88 00、背景、?、77 BB BB 00」。
    *  ペン n (1〜255) は表の n − 1 番目。版 12〜21 の多くは 16 色の組が 16 回並ぶ形 (1〜16 は黒・赤・緑・青 …) だが、
    *  17 番より後に図面ごとの色がある (p7-4 の 18 = 緑、19 = 青)。版 7・9 と版 16 の一部は AutoCAD の色番号と同じ並び
@@ -264,8 +264,8 @@ export const DczReader = {
     }
     return null;
   },
-  /** ペンの色 16 色 (黒・赤・緑・青の並びを探す。見つからなければ既定)。【変更 0.1363】色の表 (palette) が無いときだけ使う。
-   *  0.1362 までは常にこれで、版 7・9 の AutoCAD の並びの表を読めず既定の並びにしていた (Kikai の青が黄に、04-A-1 の黒が水色に)。
+  /** ペンの色 16 色 (黒・赤・緑・青の並びを探す。見つからなければ既定)。【変更 0.1676】色の表 (palette) が無いときだけ使う。
+   *  0.1675 までは常にこれで、版 7・9 の AutoCAD の並びの表を読めず既定の並びにしていた (Kikai の青が黄に、04-A-1 の黒が水色に)。
    *  また 016 では表より前の別の所に同じ並びがあり、そこを表として読んで全体が青くなっていた */
   pens(u8: Uint8Array, end: number): number[][] {
     const key = [0, 0, 0, 0, 0, 0xff, 0, 0, 0, 0, 0xff, 0, 0, 0, 0, 0xff];
@@ -352,14 +352,15 @@ export const DczReader = {
     const sjis = new TextDecoder('shift_jis');
     /** r 行目の from バイト目からの文字 (Shift_JIS、NUL まで)。続きの行は 8 バイト目から 24 バイトずつ */
     const str = (r: number, from = 8, rowsN = 1) => {
-      const parts: number[] = [];
-      for (let k = 0; k < rowsN; k++) {
+      // 【変更 0.1691】NUL で読むのをやめる (0.1690 までは行の数だけ全部を数の配列に写してから NUL を探していた)
+      const rowsIn = Math.max(0, Math.min(rowsN, Math.floor(data.length / ROW) - r));
+      const out = new Uint8Array(rowsIn * ROW);
+      let len = 0;
+      for (let k = 0; k < rowsIn; k++) {
         const s = (r + k) * ROW + (k === 0 ? from : 8), e = (r + k + 1) * ROW;
-        if (e > data.length) break;
-        for (let i = s; i < e; i++) parts.push(data[i]);
+        for (let i = s; i < e; i++) { if (data[i] === 0) return sjis.decode(out.subarray(0, len)); out[len++] = data[i]; }
       }
-      const z = parts.indexOf(0);
-      return sjis.decode(new Uint8Array(z >= 0 ? parts.slice(0, z) : parts));
+      return sjis.decode(out.subarray(0, len));
     };
     const isHead = (r: number) => (B(r, 3) & 0x80) !== 0 && U32(r, 4) > 0 && U32(r, 4) < DCZ_RECORD_ROWS && r + U32(r, 4) <= nRows;
 
@@ -375,7 +376,7 @@ export const DczReader = {
       // 【追加 0.1362】15 バイト目の最上位ビット = 表示する (0x60 = 表示しない。DEFPOINTS・補助線など。縮小画像にも出ない)
       layerShown.push((B(r, 15) & 0x80) !== 0);
     }
-    // 【変更 0.1363】色は 256 色の表から (palette)。無いときは 0.1362 までの 16 色
+    // 【変更 0.1676】色は 256 色の表から (palette)。無いときは 0.1675 までの 16 色
     const pal = DczReader.palette(u8, best);
     const pens = pal ? pal.colors : DczReader.pens(u8, best);
     const lt = DczReader.lineTypes(u8, best);
@@ -563,7 +564,10 @@ export const DczReader = {
     for (const rec of recs) {
       if (rec.t !== 0x9b || rec.n < 4) continue;
       for (let q = rec.r + 2; q < rec.r + rec.n; q++) {
-        const m = /^\$\$ATRU\$\$(\d+)\$\$[^$]*\$\$[^$]*\$\$(.+)$/.exec(str(q, 8, Math.min(U32(q, 4) || 1, rec.r + rec.n - q)).trim());
+        // 【変更 0.1691】名前は「$$」で始まる行だけ読む。0.1690 までは全部の行で、その行から記録の終わりまで (最大 20 万行) を
+        //   文字にしてから調べていたので、行の数が壊れた大きな記録で行の数の 2 乗の手間になり、読み込みが止まった (26 回目のレビュー R1)
+        if (B(q, 8) !== 0x24 || B(q, 9) !== 0x24) continue;
+        const m =/^\$\$ATRU\$\$(\d+)\$\$[^$]*\$\$[^$]*\$\$(.+)$/.exec(str(q, 8, Math.min(U32(q, 4) || 1, rec.r + rec.n - q)).trim());
         if (m) { imgNames.set(+m[1], m[2]); break; }
       }
     }
@@ -693,7 +697,8 @@ export const DczReader = {
         }
         case 0x94: {
           // 【追加 0.1677】ハッチング: 2 行目 = まとまり A の番号、種類 (11 = 塗りつぶし、12・13 = 模様)、まとまり B の番号、倍率 (2 つ)。
-          //   A の中の 0x91 が境界の点の並び (2 行目の 4 バイト目 = 点の数)。A・B の 0x21 は境界の元の図形を指す (その図形は線として描く)。
+          //   A の中の 0x91 が境界の点の並び (2 行目の 4 バイト目 = 点の数)。A・B の 0x21 は境界の元の図形を指す
+          //   (【変更 0.1678】その図形は描かない。0.1691 で注釈を直した)。
           //   色は 0x94 のペン (0 はレイヤの色)。塗りつぶしは見本 199 個の 9 割以上で、小さな印 (鉄筋の断面など) や表題の塗り。
           //   模様 (12・13) は A の中の 0x98 に線分として入っているので、それを描く (0x98)。A に 0x98 が無ければ 45° の斜線で示す
           if (n < 3) return false;
