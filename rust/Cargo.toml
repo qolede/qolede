@@ -3,7 +3,7 @@
 # 作り直すのは npm run wasm。できた .wasm は src/vendor/packs に置いてコミットするので、Rust が無くても npm run release は通る。
 [workspace]
 resolver = "2"
-members = ["sha256", "jxl", "sevenz"]   # 【削除 0.1491】inflate (TypeScript にした)
+members = ["sha256", "jxl", "sevenz", "kernels"]   # 【削除 0.1491】inflate (TypeScript にした)
 
 [profile.release]
 opt-level = 3

@@ -20,6 +20,9 @@ const MODULES = [
   { name: 'sha256', pack: 'packs/qd-sha256-pack.b64' },   // 【変更 0.898】sha256 を足した。【削除 0.1491】inflate (TypeScript の cad-engine/inflate-raw.ts にした)
   { name: 'jxl', pack: 'jxl/jxl.wasm.gz.b64.txt', simd: true },
   { name: 'sevenz', pack: 'sevenz/sevenz.wasm.gz.b64.txt' },   // 【追加 0.1193】7z 書庫 (zesven)。common/sevenz.ts が ?raw で読む
+  // 【追加 0.1591】計算の芯 (展開・照合値など)。呼ぶ所が同期なので gzip にせず base64 だけにする (new WebAssembly.Module で同期に組み立てる)。
+  // common/kernels.ts が ?raw で読む
+  { name: 'kernels', pack: 'kernels/kernels.wasm.b64.txt', raw: true },
 ];
 const check = process.argv.includes('--check');
 const onlyAt = process.argv.indexOf('--only'), only = onlyAt >= 0 ? process.argv[onlyAt + 1] : null;
@@ -40,7 +43,7 @@ const recorded = new Map(fs.existsSync(path.join(root, 'docs', 'wasm.txt')) ? fs
 for (const m of MODULES) {
   if (only && m.name !== only) { if (recorded.has(m.name)) lines.push(recorded.get(m.name)); continue; }   // 挙げなかった部品は記録をそのまま残す
   const wasm = fs.readFileSync(path.join(targetOf(m), 'wasm32-unknown-unknown', 'release', m.name + '.wasm'));
-  const b64 = zlib.gzipSync(wasm, { level: 9 }).toString('base64') + '\n';
+  const b64 = (m.raw ? wasm : zlib.gzipSync(wasm, { level: 9 })).toString('base64') + '\n';
   const out = path.join(srcDir, 'vendor', ...m.pack.split('/'));
   const sha = crypto.createHash('sha256').update(wasm).digest('hex');
   if (check) {
