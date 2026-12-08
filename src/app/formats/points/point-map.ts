@@ -7,7 +7,7 @@
 // =================================================================================================
 import { POINT_MAP_GRID_CELL, POINT_MAP_GRID_MAX, POINT_MAP_POINTS } from '../../../common/limits';   // 【変更 0.522】上限は台帳から
 import * as L from 'leaflet';
-import { TILES, ATTR, ensureLeafletCss } from '../geo/geo-map';
+import { TILES, ATTR, ensureLeafletCss, leafletCredit } from '../geo/geo-map';   // 【変更 0.1675】leafletCredit
 import { PlaneCoords } from '../geo/plane-coords';
 import type { PointSet } from './point-read';
 
@@ -81,7 +81,7 @@ export class PointMap {
     host.appendChild(el);
     const map = L.map(el, { zoomControl: true, attributionControl: false, zoomAnimation: false, keyboard: false, zoomSnap: 0.25 });
     this.map = map;
-    L.control.attribution({ position: 'bottomleft', prefix: '<a href="https://leafletjs.com" target="_blank" rel="noopener noreferrer">Leaflet</a>' }).addTo(map);
+    leafletCredit(map);   // 【変更 0.1675】geo-map の 1 つ
     this.setBase(this.base);
     const cv = document.createElement('canvas');
     cv.className = 'pv-map-pts';

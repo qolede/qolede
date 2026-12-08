@@ -13,7 +13,7 @@ import { ignored } from '../../common/ignore';
 import { initModal, modalHide, modalShow, pageEl } from '../base/prelude';
 import { AppState } from '../base/app-state';
 import { Exif } from '../formats/image/exif';
-import { ATTR, TILES, ensureLeafletCss } from '../formats/geo/geo-map';
+import { ATTR, TILES, ensureLeafletCss, leafletCredit } from '../formats/geo/geo-map';   // 【変更 0.1675】leafletCredit
 import { showPreview } from '../shell/show-preview';
 import { detectEncodingAndReadText } from './file-kinds';
 import { SpecCheck } from './spec-check-view';
@@ -53,7 +53,7 @@ export const DeliveryMap = {
     if (DeliveryMap.map) { setTimeout(() => DeliveryMap.map && DeliveryMap.map.invalidateSize(), 0); return; }
     ensureLeafletCss();
     const map = L.map(pageEl('dmap-map'), { keyboard: true, zoomControl: true, attributionControl: false, preferCanvas: true, maxZoom: 20 });
-    L.control.attribution({ position: 'bottomleft', prefix: '<a href="https://leafletjs.com" target="_blank" rel="noopener noreferrer">Leaflet</a>' }).addTo(map);
+    leafletCredit(map);   // 【変更 0.1675】geo-map の 1 つ
     map.setView([36, 138], 5);
     DeliveryMap.map = map;
     DeliveryMap.setBase(DeliveryMap.base);
