@@ -11,7 +11,7 @@ import { JwwBinaryReader, JwwReader } from '../../src/cad-engine/jww';
 import { DwfReader, xmlTags } from '../../src/cad-engine/dwf';
 import { decodeW2d } from '../../src/cad-engine/dwf-w2d';
 import { readCompound } from '../../src/cad-engine/dgn-v8';
-import { packText } from '../../src/app/formats/cad/cad-worker-pool';
+import { base64ToBytes } from '../../src/common/base64';
 // @ts-ignore 試験用の書庫を作る道具 (.mjs)
 import { buildZip } from '../fixtures/zip-make.mjs';
 
@@ -19,13 +19,15 @@ const ROOT = path.resolve(__dirname, '../..');
 
 // ---- R3: pack の取り出し ---------------------------------------------------------------------------
 // 【変更 0.1491】inflate は TypeScript になり pack が無くなったので、同じ取り出し方 (packText) を sha256 の pack で確かめる
+// 【変更 0.1631】packText と sha256 の pack が無くなったので、7z の pack を base64ToBytes (空白を読み飛ばす) で確かめる
 describe('R3 pack の取り出し', () => {
   test('HTML に入れたときの形 (改行・字下げつき) から取り出せる', () => {
-    const b64 = fs.readFileSync(path.join(ROOT, 'src/vendor/packs/qd-sha256-pack.b64'), 'utf8').trim();
+    const b64 = fs.readFileSync(path.join(ROOT, 'src/vendor/sevenz/sevenz.wasm.gz.b64.txt'), 'utf8').trim();
     expect(b64).toMatch(/s/);   // 「s」を含む (0.602 の /s+/g はこれを消して壊していた)
     const lines = b64.match(/.{1,76}/g) || [];
     const inHtml = '\n      ' + lines.join('\n      ') + '\n    ';
-    expect(packText(inHtml)).toBe(b64);
+    expect(base64ToBytes(inHtml)).toEqual(base64ToBytes(b64));
+    expect(base64ToBytes(b64).length).toBe(Buffer.from(b64, 'base64').length);
     expect(inHtml.replace(/s+/g, '')).not.toBe(b64);
   });
   test('formats/cad/cad-worker-pool は inflate の pack をもう読まない (ezjww の pack も 0.1481 から無い)', () => {

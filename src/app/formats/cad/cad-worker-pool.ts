@@ -6,8 +6,7 @@ import { kernelsModule } from '../../../common/kernels';   // 【追加 0.1601�
 // =================================================================================================
 // 【削除 0.299】let globalCadWorkerUrl (Worker の URL)。0.288・0.289 から作らなくなった。
 // 【削除 0.1481】ezjww の WASM (gzip + base64) を読む getEzjwwPack。JWC は TypeScript の読み取り (cad-engine/jwc) になった
-// 【追加 0.604】pack の文字から空白 (改行・字下げ) を外す
-export function packText(t: string | null | undefined) { return (t || '').replace(/\s+/g, ''); }
+// 【削除 0.1631】packText (0.604〜。pack の文字から空白を外す)。最後に使っていた SHA-256 の pack が無くなった (base64ToBytes は空白を読み飛ばす)
 // 【削除 0.1491】getInflatePack (inflate の WASM の pack)。展開は TypeScript になった (cad-engine/inflate-raw.ts)
 // -------------------------------------------------------------------------------------------------
 // 【変更 0.288】CAD 解析の Worker は、Vite が組み立てたもの (src/cad-engine/worker.js) を

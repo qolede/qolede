@@ -1,13 +1,10 @@
 // @vitest-environment happy-dom
 // 【追加 0.898】512 MB (HASH_MAX_BYTES) を超えるファイルの SHA-256 は、丸ごと読まずに WASM で流し読みにする。
 import crypto from 'node:crypto';
-import fs from 'node:fs';
-import path from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
 import { FileHash } from '../../src/app/delivery/file-hash';
 import { HASH_MAX_BYTES } from '../../src/common/limits';
 
-const pack = fs.readFileSync(path.resolve(__dirname, '../../src/vendor/packs/qd-sha256-pack.b64'), 'utf8');
 const block = new Uint8Array(1 << 20);
 for (let i = 0; i < block.length; i++) block[i] = (i * 2654435761) >>> 24;
 // 大きさだけ大きく、読むと同じ 1 MB を繰り返し渡す Blob (丸ごと読む arrayBuffer は呼ばれたら失敗にする)
@@ -22,7 +19,7 @@ afterEach(() => { document.body.innerHTML = ''; FileHash.wasm = null; });
 
 describe('大きなファイルの SHA-256', () => {
   test('512 MB を超えると流し読み (WASM) で計算し、node:crypto と同じ値', async () => {
-    document.body.innerHTML = '<script type="application/octet-stream" id="qd-sha256-pack">\n  ' + pack + '\n</script>';
+    // 【変更 0.1631】部品は計算の芯 (kernels、tests/unit/setup-kernels.ts が渡す)。0.1630 までは HTML の qd-sha256-pack を置いていた
     const mb = (HASH_MAX_BYTES >> 20) + 3;
     const seen: number[] = [];
     const t = performance.now();
@@ -32,7 +29,5 @@ describe('大きなファイルの SHA-256', () => {
     expect(seen[seen.length - 1]).toBe(100);
     console.log(`流し読み ${mb} MB: ${ms.toFixed(0)} ms (${(mb * 1000 / ms).toFixed(0)} MB/s)`);
   }, 300000);
-  test('部品 (pack) が無いときは分かりやすく失敗する', async () => {
-    await expect(FileHash.digest(bigBlob((HASH_MAX_BYTES >> 20) + 1), () => {})).rejects.toThrow('流し読みの部品が見つかりません');
-  });
+  // 【削除 0.1631】「部品 (pack) が無いときは分かりやすく失敗する」。部品は計算の芯 (HTML に 1 回だけ埋め込む) になり、無いときの知らせは common/kernels が出す
 });

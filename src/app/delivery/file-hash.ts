@@ -5,29 +5,24 @@
 // 【変更 0.898】HASH_MAX_BYTES を超えるものも計算する。Web Crypto は丸ごとのデータしか受け取らないので、そこから先は
 // 同梱の WASM (rust/sha256、id="qd-sha256-pack") で流し読みにする。メモリは読み込みの塊の分しか使わない。
 // HASH_MAX_BYTES までは今までどおり Web Crypto (そのほうが速い)。
+// 【変更 0.1631】流し読みの部品は計算の芯 (rust/kernels、id="qd-kernels-pack") の sha256_*。0.1630 までは別の部品 qd-sha256-pack だった。
 import { ignored } from '../../common/ignore';
 import { HASH_MAX_BYTES, HASH_PROGRESS_BYTES } from '../../common/limits';
-import { sha256FromPack } from '../../common/sha256-wasm';
+import { sha256Stream } from '../../common/sha256-wasm';
 import type { Sha256Stream } from '../../common/sha256-wasm';
-import { packText } from '../formats/cad/cad-worker-pool';
 import { fileOf } from '../base/file-rec';
 import type { FileRec } from '../base/file-rec';
 
 export const FileHash = {
   // 【追加 0.898】流し読みの部品。初めて大きなファイルを計算するときに起こす
-  wasm: null as Promise<Sha256Stream> | null,
+  // 【変更 0.1631】計算の芯 (kernels) を自分用に起こす。起こすのは同期 (組み立て済みの部品から作る)。失敗したら覚えず、次の頼みでやり直す
+  wasm: null as Sha256Stream | null,
   stream() {
-    if (!FileHash.wasm) {
-      const el = document.getElementById('qd-sha256-pack');
-      const pack = el ? packText(el.textContent) : '';
-      FileHash.wasm = pack ? sha256FromPack(pack) : Promise.reject(new Error('流し読みの部品が見つかりません'));
-      FileHash.wasm.catch(() => { FileHash.wasm = null; });   // 失敗したら次の頼みでやり直す
-    }
-    return FileHash.wasm;
+    return FileHash.wasm ??= sha256Stream();
   },
   /** 【追加 0.898】少しずつ読みながら計算する (HASH_MAX_BYTES を超えるファイル) */
   async streamDigest(file: Blob, progress: (p: number) => void, stopped: () => boolean) {
-    const h = await FileHash.stream();
+    const h = FileHash.stream();
     h.reset();
     const reader = file.stream().getReader();
     let at = 0, last = -1;

@@ -37,7 +37,7 @@ describe.each([false, true])('内蔵の解き方 %s', (native) => {
   });
   test('同梱の pack を解くと gzip として開ける', () => {
     useNative(native);
-    const pack = fs.readFileSync(path.resolve(__dirname, '../../src/vendor/packs/qd-sha256-pack.b64'), 'utf8');
+    const pack = fs.readFileSync(path.resolve(__dirname, '../../src/vendor/sevenz/sevenz.wasm.gz.b64.txt'), 'utf8');   // 【変更 0.1631】0.1630 までは qd-sha256-pack (kernels に入れて無くなった)
     const wasm = gunzipSync(base64ToBytes(pack));
     expect(Array.from(wasm.subarray(0, 4))).toEqual([0, 0x61, 0x73, 0x6d]);
   });
