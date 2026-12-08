@@ -444,7 +444,7 @@ describe('DczReader 0.1677', () => {
       ...line([0, 0], [100, 0]),
       ...hatch(1, 11, 2),
       ...hatch(3, 12, 2),
-      ...groupTable([boundary, [], segs]),
+      ...groupTable([boundary, line([0, 0], [5, 0]), segs]),   // 【変更 0.1678】B (境界の元の図形) は描かない
     ];
     const doc = DczReader.parse(build(rows));
     const hs = doc._entities.filter(e => e instanceof CadHatch) as CadHatch[];
@@ -453,7 +453,7 @@ describe('DczReader 0.1677', () => {
     expect(hs[0].boundaries()[0].length).toBe(5);
     expect(hs[0].opaque).toBe(true);   // 小さな塗りは濃く塗る
     const ls = doc._entities.filter(e => e instanceof CadLine) as CadLine[];
-    expect(ls.length).toBe(1 + 2);     // 図面の線と、模様の線分 2 本
+    expect(ls.length).toBe(1 + 2);     // 図面の線と、模様の線分 2 本 (B の線は描かない)
     expect(doc._dcz?.counts['ハッチングの線']).toBe(1);
   });
 
