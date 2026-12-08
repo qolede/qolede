@@ -1345,11 +1345,11 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     }
     const a = this.toScreen(v[0].point.x, v[0].point.y), o = this.toScreen(v[1].point.x, v[1].point.y), c = this.toScreen(v[2].point.x, v[2].point.y);
     // 紙の白黒印刷では黒、それ以外は図面の線の色
-    const color = (ctx as any).mono ? '#000000' : CadRenderer.resolveColor(pr.rasterColor || pr.color, layer.color, this.theme);
+    const color = ctx.mono ? '#000000' : CadRenderer.resolveColor(pr.rasterColor || pr.color, layer.color, this.theme);   // 【変更 0.1564】as any を外した
     ctx.save();
     ctx.setLineDash([]);
     // 【追加 0.579】2 値の画像を拡大するときは補間をかけない。倍率は描く先の画素で決める (印刷は pxPerUnit)
-    if (img.mono) ctx.imageSmoothingEnabled = SxfRasterView.smoothFor(Math.hypot(c[0] - o[0], c[1] - o[1]) * ((ctx as any).pxPerUnit || window.devicePixelRatio || 1), img.cv.width);
+    if (img.mono) ctx.imageSmoothingEnabled = SxfRasterView.smoothFor(Math.hypot(c[0] - o[0], c[1] - o[1]) * (ctx.pxPerUnit || window.devicePixelRatio || 1), img.cv.width);   // 【変更 0.1564】as any を外した
     ctx.transform(c[0] - o[0], c[1] - o[1], a[0] - o[0], a[1] - o[1], o[0], o[1]);
     ctx.drawImage(img.mono ? SxfRasterView.tinted(img, color) : img.cv, 0, 0, 1, 1);
     ctx.restore();

@@ -169,7 +169,7 @@ export const PhotoAlbum = {
   bindPanel(pop: HTMLElement) {
     pop.querySelectorAll('[data-album]').forEach((x: Element) => x.addEventListener('change', () => {
       const e = x as HTMLInputElement, k = e.dataset.album || '';
-      const p = PrintUi.prefs as any;
+      const p = PrintUi.prefs;   // 【変更 0.1564】as any を外した
       if (e.type === 'checkbox') p[k] = e.checked;
       else if (k === 'albumDetail' || k === 'albumHi') p[k] = e.value === '1';
       else p[k] = e.value;

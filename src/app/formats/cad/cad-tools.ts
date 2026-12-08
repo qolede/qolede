@@ -63,7 +63,7 @@ export const CadTools = {
     const n = m ? Number(m[1].replace(/,/g, '')) : 0;
     return n > 0 && Number.isSafeInteger(n) ? n : 0;
   },
-  isSxf(r: any) { return !!(r && r.fileData && /\.(p21|sfc|p2z|sfz)$/i.test(r.fileData.name)); },
+  isSxf(r: CadRenderer | null): r is CadRenderer { return !!(r && r.fileData && /\.(p21|sfc|p2z|sfz)$/i.test(r.fileData.name)); },   // 【変更 0.1564】型を書いた (0.1563 までは any)
   /** 図面を描き終えたとき (shell/preview-strategies) */
   attach(r: CadRenderer) {
     CadTools.detach();
@@ -189,7 +189,7 @@ export const CadTools = {
   },
   /** 図面の 1 単位の mm (図面の単位。分からなければ用紙の単位) */
   mmPerUnit(): number {
-    const r = CadTools.r as any;
+    const r = CadTools.r;   // 【変更 0.1564】as any を外した
     if (!r) return 1;
     let mm = 1;
     try { mm = r._lwPolicy().mmPerUnit || 1; } catch { mm = 1; }
@@ -197,7 +197,7 @@ export const CadTools = {
   },
   /** 【追加 0.1371】レイヤの表示・非表示の並び (変わったら集め直す) */
   visKey(): string {
-    const doc = (CadTools.r as any)?.doc;
+    const doc = CadTools.r?.doc;   // 【変更 0.1564】as any を外した
     const ls = doc && doc._layers;
     if (!ls) return '';
     let k = '';
@@ -205,7 +205,7 @@ export const CadTools = {
     return k;
   },
   build() {
-    const r = CadTools.r as any;
+    const r = CadTools.r;   // 【変更 0.1564】as any を外した
     if (!r) return;
     // 【変更 0.1371】レイヤを隠したり出したりしたときも集め直す。0.1370 までは欄を開いたときの表示のままで、隠したレイヤの点に吸い付き、
     //   隠した図形を「調べる」で拾い、隠した文字を探し当て、後から出したレイヤには吸い付かなかった
@@ -252,7 +252,7 @@ export const CadTools = {
     const s = CadTools.pts.find(p => p.snap);
     const f = s?.snap ? s.snap.f : mm;
     // SXF で部分図の縮尺が掛かっていない (用紙の mm のまま) ときは、管理ファイルの図面縮尺で実寸にする (0.1047 から)
-    const doc = f === mm && CadTools.isSxf(CadTools.r) ? CadTools.scaleOf((CadTools.r as any).fileData) : 0;
+    const doc = f === mm && CadTools.isSxf(CadTools.r) ? CadTools.scaleOf(CadTools.r.fileData) : 0;   // 【変更 0.1564】as any を外した
     if (doc) return { f: mm * doc, label: '1:' + doc + ' (管理ファイルの図面縮尺)' };
     const l = scaleLabel(f, mm);
     return { f, label: l && l !== '1:1' ? l + ' (部分図・ビューの縮尺)' : '' };
@@ -269,13 +269,13 @@ export const CadTools = {
       if (!n) t = 'この図面には属性 (SXF の属性付加機構) の付いた図形がありません';
       else if (!CadTools.attrPicked) t = '属性の付いた図形を押してください (属性の付いた図形のまとまり ' + n.toLocaleString() + ' 個)';
       else if (!CadTools.attrHit) t = '押した所の近くに、属性の付いた図形がありません';
-      else t = SxfSaf.describe(CadTools.attrHit, SxfSaf.byDoc.get((CadTools.r as any).doc) || null).join('\n');
+      else t = SxfSaf.describe(CadTools.attrHit, SxfSaf.byDoc.get(CadTools.r!.doc)   /* attrHit があるのは図面があるときだけ */ || null).join('\n');   // 【変更 0.1564】as any を外した
       out.textContent = t;
       return;
     }
     if (CadTools.mode === 'info') {
       // 【追加 0.1352】押した図形の種類・画層・色・線種・線幅・ブロック名と大きさ
-      const h = CadTools.infoHit, r = CadTools.r as any;
+      const h = CadTools.infoHit, r = CadTools.r;   // 【変更 0.1564】as any を外した
       if (!h || !r) t = CadTools.attrPicked ? '押した所の近くに図形がありません' : '図形を押してください (種類・画層・色・線種・ブロック名と大きさを出します)';
       else {
         const sel = (document.getElementById('ct-scale') as HTMLSelectElement | null)?.value || 'auto';
@@ -316,17 +316,17 @@ export const CadTools = {
   setMode(m: Mode) { CadTools.mode = m; CadTools.pts = []; CadTools.attrHit = null; CadTools.attrPicked = false; CadTools.infoHit = null; CadTools.syncModes(); CadTools.renderResult(); CadTools.redraw(); },
   /** 【追加 0.1100】今の図面の属性のグループ (初めてのときに集める) */
   groups(): SxfAttrGroup[] {
-    const doc = (CadTools.r as any)?.doc as CadDocument | undefined;
+    const doc = CadTools.r?.doc as CadDocument | undefined;   // 【変更 0.1564】as any を外した
     if (!doc) return [];
     let g = CadTools.attrGroups.get(doc);
     if (!g) { try { g = SxfAttrPick.collect(doc); } catch (e) { void e; g = []; } CadTools.attrGroups.set(doc, g); }
     return g;
   },
   clear() { CadTools.pts = []; CadTools.attrHit = null; CadTools.attrPicked = false; CadTools.infoHit = null; CadTools.renderResult(); CadTools.redraw(); },
-  redraw() { const r = CadTools.r as any; if (r && r._queueOverlay) r._queueOverlay(); else if (r && r._queueDraw) r._queueDraw(); },   // 【変更 0.1169】印だけ
+  redraw() { const r = CadTools.r; if (r && r._queueOverlay) r._queueOverlay(); else if (r && r._queueDraw) r._queueDraw(); },   // 【変更 0.1169】印だけ   // 【変更 0.1564】as any を外した
   // ---- 押した点 ----
   pick(e: PointerEvent): MPt | null {
-    const r = CadTools.r as any;
+    const r = CadTools.r;   // 【変更 0.1564】as any を外した
     if (!r) return null;
     CadTools.build();   // 【追加 0.1371】レイヤの表示が変わっていれば集め直す
     const rect = r.canvas.getBoundingClientRect();
@@ -352,7 +352,7 @@ export const CadTools = {
     CadTools._down = null;
     if (!d || !CadTools.isOpen() || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 4) return;   // 動かしたらドラッグ (図面を動かす)
     if (CadTools.mode === 'attr') {   // 【追加 0.1100】押した所から 8 画素までの図形
-      const r = CadTools.r as any;
+      const r = CadTools.r;   // 【変更 0.1564】as any を外した
       if (!r) return;
       const rect = r.canvas.getBoundingClientRect();
       const [vx, vy] = r._toVirtual(e.clientX - rect.left, e.clientY - rect.top);
@@ -364,7 +364,7 @@ export const CadTools = {
       return;
     }
     if (CadTools.mode === 'info') {   // 【追加 0.1352】押した所から 8 画素までの図形
-      const r = CadTools.r as any;
+      const r = CadTools.r;   // 【変更 0.1564】as any を外した
       CadTools.build();   // 【追加 0.1371】
       if (!r || !CadTools.pieces || !CadTools.pgrid) return;
       const rect = r.canvas.getBoundingClientRect();
@@ -418,7 +418,7 @@ export const CadTools = {
   },
   /** 文字へ寄せる (文字の高さが画面で 28 画素ほどになるように拡大し、真ん中に置く。今より拡大しているときは倍率を変えない) */
   goTo(t: CadTextHit) {
-    const r = CadTools.r as any;
+    const r = CadTools.r;   // 【変更 0.1564】as any を外した
     if (!r) return;
     const { w, h } = r._vsize();
     const want = 28 / t.h;

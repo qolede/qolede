@@ -73,7 +73,7 @@ interface PdfiumParts { script: string; wasm: Uint8Array; font: Uint8Array | nul
     if (wait > 0) { idleTimer = setTimeout(idleCheck, wait); return; }
     const gen = generation;
     let bytes = 0;
-    try { bytes = ((await call('mem', {})) as any).bytes || 0; } catch (e) { return; }
+    try { bytes = (await call('mem', {})).bytes || 0; } catch (e) { return; }   // 【変更 0.1564】as any を外した
     if (gen !== generation || !isIdle() || Date.now() - lastUse < IDLE_MS) return;
     if (bytes > IDLE_BYTES) reset(new Error('PDF の描画エンジンを休ませました。'));
   }

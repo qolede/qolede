@@ -57,7 +57,7 @@ export const SxfGeodetic = {
         if (e instanceof CadInsert) {
           const sub = geo(e.blockName(), depth + 1);
           const s = SxfGeodetic.swap(e) as CadInsert;
-          if (sub !== e.blockName()) (s as any)._blockName = sub;
+          if (sub !== e.blockName()) s._blockName = sub;   // 【変更 0.1564】as any を外した
           return s;
         }
         return SxfGeodetic.swap(e);

@@ -121,7 +121,7 @@ export const FullText = {
     return parts;
   },
   async readPdf(file: File): Promise<Part[] | null> {
-    const w = window as any;
+    const w = window;   // 【変更 0.1564】as any を外した
     if (typeof w.ensurePdfJs === 'function') await w.ensurePdfJs();
     if (!w.pdfjsLib || !w.pdfjsLib.getDocument) return null;
     const task = w.pdfjsLib.getDocument({ data: new Uint8Array(await file.arrayBuffer()) });

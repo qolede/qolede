@@ -27,7 +27,7 @@ export const ImageView = {
     // 【追加 0.978】操作盤などの覆う部品が変わったら、合わせ直す (写真の下の黒板が隠れないように)。図面も同じ
     FitInsets.watch(() => {
       ImageView.refit();
-      const r: any = (window as any).currentCadRenderer;
+      const r: any = window.currentCadRenderer;   // 【変更 0.1564】as any を外した
       if (r && typeof r.refitInsets === 'function' && r.canvas && r.canvas.isConnected && r.canvas.offsetParent) r.refitInsets();
     });
   },

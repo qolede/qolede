@@ -191,7 +191,7 @@ export const SpecCheck = {
       if (typeof doc.getOutlineQd === 'function') info.outline = (await doc.getOutlineQd()).items.length;
       return info;
     } catch (e) {
-      if (e && (e as any).code === 4) return { needPassword: true };
+      if (e && e.code === 4) return { needPassword: true };   // 【変更 0.1564】as any を外した
       ignored('開けない PDF は、開いたときの読み取り結果で知らせる', e);
       return null;
     } finally {

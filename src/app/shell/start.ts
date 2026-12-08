@@ -1205,7 +1205,7 @@ if (overlayAttr) {
 //     (state / tree / gallery などはテスト専用で、UI からは使わない)
 // 【変更 0.108】サニタイザを先に EDelivViewer へ載せてあるので、
 // 代入ではなく Object.assign で足す (代入すると sanitize が消える)。
-(global as any).EDelivViewer = Object.assign((global as any).EDelivViewer || {}, {
+global.EDelivViewer = Object.assign(global.EDelivViewer || {}, {   // 【変更 0.1564】as any を外した
   toggleHelp: toggleHelp,
   navPrev: navPrev,
   navNext: navNext,
