@@ -359,39 +359,25 @@ interface PdfiumParts { script: string; wasm: Uint8Array; font: Uint8Array | nul
       return { width: this.view[2] * scale, height: this.view[3] * scale, scale };
     }
     render(opts: { canvasContext: CanvasRenderingContext2D; viewport: { width: number; height: number } }) {
-      const ctx = opts.canvasContext, vp = opts.viewport;
-      const doc = this._doc;
-      let id = 0, done = false, cancel: (() => void) | null = null;
-      const promise = new Promise((resolve: any, reject) => {
-        cancel = () => { if (!done) { done = true; if (id && worker) worker.postMessage({ cmd: 'cancel', target: id }); reject(cancelled()); } };
-        if (doc._gen === -1) { done = true; reject(hungError('この PDF は描画が止まったので、PDFium では表示できません。')); return; }
-        if (doc._gen !== generation || doc._closed) { done = true; reject(new Error('PDF の描画エンジンが起動し直されました。もう一度開いてください。')); return; }
-        const req = send('render', { doc: doc._id, index: this._index, width: vp.width, height: vp.height });
-        id = req.id;
-        req.promise.then((r: any) => {
-          if (done) return;
-          done = true;
-          // 【変更 0.244】書き込みの失敗 (ImageData を作れない・putImageData の例外) も待っている側へ返す
-          // (コードレビュー_0241 の R3)。0.243 までは決着しないまま上の 30 秒の期限まで待っていた
-          try { ctx.putImageData(new ImageData(new Uint8ClampedArray(r.rgba), r.width, r.height), 0, 0); }
-          catch (e) { reject(e); return; }
-          resolve();
-        }, (e) => { if (!done) { done = true; reject(e); } });
-      });
-      return { promise, cancel: () => cancel && cancel() };
+      const vp = opts.viewport;
+      return this._drawTo(opts.canvasContext, 'render', { width: vp.width, height: vp.height });
     }
     // 【追加 0.235】ページ全体を pageWidth×pageHeight 画素で描いたときの (x, y, width, height) の
     // 四角だけを描いて canvasContext に置く。rotate は時計回り 90 度の回数 (0〜3)
     renderRegion(opts: { canvasContext: CanvasRenderingContext2D; x: number; y: number; width: number; height: number; pageWidth: number; pageHeight: number; rotate?: number }) {
-      const ctx = opts.canvasContext;
+      return this._drawTo(opts.canvasContext, 'region', { x: opts.x, y: opts.y, width: opts.width, height: opts.height,
+        pageWidth: opts.pageWidth, pageHeight: opts.pageHeight, rotate: opts.rotate || 0 });
+    }
+    // 【追加 0.1565】Worker に描かせて ctx に置く (render・renderRegion で共通)。0.1564 までは 2 つが同じ 20 行をそれぞれ持っていた。
+    // 取り消し・描画が止まった文書・起動し直した後の扱いと、書き込みの失敗を待っている側へ返すこと (0.244) は 2 つで同じ
+    _drawTo(ctx: CanvasRenderingContext2D, cmd: 'render' | 'region', args: Record<string, number>) {
       const doc = this._doc;
       let id = 0, done = false, cancel: (() => void) | null = null;
       const promise = new Promise((resolve: any, reject) => {
         cancel = () => { if (!done) { done = true; if (id && worker) worker.postMessage({ cmd: 'cancel', target: id }); reject(cancelled()); } };
         if (doc._gen === -1) { done = true; reject(hungError('この PDF は描画が止まったので、PDFium では表示できません。')); return; }
         if (doc._gen !== generation || doc._closed) { done = true; reject(new Error('PDF の描画エンジンが起動し直されました。もう一度開いてください。')); return; }
-        const req = send('region', { doc: doc._id, index: this._index, x: opts.x, y: opts.y, width: opts.width, height: opts.height,
-          pageWidth: opts.pageWidth, pageHeight: opts.pageHeight, rotate: opts.rotate || 0 });
+        const req = send(cmd, { doc: doc._id, index: this._index, ...args });
         id = req.id;
         req.promise.then((r: any) => {
           if (done) return;
