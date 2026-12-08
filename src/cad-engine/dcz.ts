@@ -54,6 +54,7 @@ export interface DczMeta {
   hidden: number;      // 【追加 0.1343】表示しない記録 (3 バイト目 = 0x88、消した図形・前の版の写し) の数
   layerRows: number;   // 【追加 0.1362】レイヤの区分の表で、レイヤが分かった行の数
   hiddenLayers: number;   // 【追加 0.1362】表示しないレイヤの図形の数
+  background: string; // 【追加 0.1363】DynaCAD ビューアの画面の地の色 (#rrggbb。色の表が無ければ '')。今は描き方には使わない
   extraRows: number;   // 【追加 0.1343】図面の後ろの索引 (u32 0 の後に 00 02 00 00 の行が続く) から先の行の数。描かない
 }
 
@@ -233,7 +234,27 @@ export const DczReader = {
     }
     return s;
   },
-  /** ペンの色 16 色 (黒・赤・緑・青の並びを探す。見つからなければ既定) */
+  /** 【追加 0.1363】色の表 (256 色) と背景の色。DynaCAD ビューアで見本 13 個を開いて色を突き合わせて分かった形:
+   *    「77 BB BB 00」の後に R G B 0 で 256 色、続けて「66 BB CC 00、FF 55 88 00、背景、?、77 BB BB 00」。
+   *  ペン n (1〜255) は表の n − 1 番目。版 12〜21 の多くは 16 色の組が 16 回並ぶ形 (1〜16 は黒・赤・緑・青 …) だが、
+   *  17 番より後に図面ごとの色がある (p7-4 の 18 = 緑、19 = 青)。版 7・9 と版 16 の一部は AutoCAD の色番号と同じ並び
+   *  (1 = 赤、2 = 黄、3 = 緑、4 = 水色、5 = 青、6 = 赤紫、7 = 白か黒) で、Kikai の青い線はペン 5 だった。
+   *  背景は図面ごとに違い (黒・白・薄い黄色 FFFFEE)、DynaCAD ビューアの画面の地の色と合う。見本 199 個すべてにこの形がある */
+  palette(u8: Uint8Array, end: number): { colors: number[][]; background: number[] } | null {
+    const lim = Math.min(end, u8.length) - (4 + 1024 + 20);
+    for (let i = 0x400; i <= lim; i++) {
+      if (u8[i] !== 0x77 || u8[i + 1] !== 0xbb || u8[i + 2] !== 0xbb || u8[i + 3] !== 0) continue;
+      const t = i + 4 + 1024;
+      if (u8[t] !== 0x66 || u8[t + 1] !== 0xbb || u8[t + 2] !== 0xcc || u8[t + 3] !== 0 || u8[t + 4] !== 0xff || u8[t + 5] !== 0x55 || u8[t + 6] !== 0x88 || u8[t + 7] !== 0) continue;
+      const colors: number[][] = [];
+      for (let k = 0; k < 256; k++) colors.push([u8[i + 4 + k * 4], u8[i + 5 + k * 4], u8[i + 6 + k * 4]]);
+      return { colors, background: [u8[t + 8], u8[t + 9], u8[t + 10]] };
+    }
+    return null;
+  },
+  /** ペンの色 16 色 (黒・赤・緑・青の並びを探す。見つからなければ既定)。【変更 0.1363】色の表 (palette) が無いときだけ使う。
+   *  0.1362 までは常にこれで、版 7・9 の AutoCAD の並びの表を読めず既定の並びにしていた (Kikai の青が黄に、04-A-1 の黒が水色に)。
+   *  また 016 では表より前の別の所に同じ並びがあり、そこを表として読んで全体が青くなっていた */
   pens(u8: Uint8Array, end: number): number[][] {
     const key = [0, 0, 0, 0, 0, 0xff, 0, 0, 0, 0, 0xff, 0, 0, 0, 0, 0xff];
     for (let i = 0x400; i + 64 <= end; i++) {
@@ -342,12 +363,14 @@ export const DczReader = {
       // 【追加 0.1362】15 バイト目の最上位ビット = 表示する (0x60 = 表示しない。DEFPOINTS・補助線など。縮小画像にも出ない)
       layerShown.push((B(r, 15) & 0x80) !== 0);
     }
-    const pens = DczReader.pens(u8, best);
+    // 【変更 0.1363】色は 256 色の表から (palette)。無いときは 0.1362 までの 16 色
+    const pal = DczReader.palette(u8, best);
+    const pens = pal ? pal.colors : DczReader.pens(u8, best);
     const lt = DczReader.lineTypes(u8, best);
     /** 線種の番号 → 名前 (実線・レイヤのとおり・表に無い番号は '') */
     const ltName = (n: number) => (lt.names[n] ? 'DCZ_' + n : '');
     const color = (pen: number) => {
-      const c = pens[(Math.max(1, pen) - 1) % 16] || [0, 0, 0];
+      const c = pens[(Math.max(1, pen) - 1) % pens.length] || [0, 0, 0];
       // 黒と白は背景に合わせて反転する色 (ACI 7)
       if ((c[0] === 0 && c[1] === 0 && c[2] === 0) || (c[0] === 255 && c[1] === 255 && c[2] === 255)) return CadColor.byIndex(7);
       return new CadColor(CadColor.RGB, c[0], c[1], c[2]);
@@ -404,7 +427,7 @@ export const DczReader = {
     }
 
     // ---- 図形を並べる ----
-    const meta: DczMeta = { version: head.version, title: head.title, start: best, rows: nRows, declared, settings: DczReader.settingsAt(u8, bodyEnd + 10), truncated, counts: {}, ignored: {}, layers: layerNames, parts: defs.length, inserts: 0, insertsDrawn: 0, images: 0, hidden: 0, extraRows: 0, layerRows: secRows, hiddenLayers: 0 };
+    const meta: DczMeta = { version: head.version, title: head.title, start: best, rows: nRows, declared, settings: DczReader.settingsAt(u8, bodyEnd + 10), truncated, counts: {}, ignored: {}, layers: layerNames, parts: defs.length, inserts: 0, insertsDrawn: 0, images: 0, hidden: 0, extraRows: 0, layerRows: secRows, hiddenLayers: 0, background: pal ? '#' + pal.background.map(v => v.toString(16).padStart(2, '0')).join('') : '' };
     const recs: { t: number; r: number; n: number; part: boolean; hidden: boolean }[] = [];
     // 【追加 0.1343】図面の後ろの索引: u32 0 の行の後に「00 02 00 00、始まり、行数」の行が 3 つ以上続く。
     // そこから先は図面に描かれない別の塊 (縮小画像にも出ない) なので読まない

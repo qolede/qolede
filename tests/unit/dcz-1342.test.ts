@@ -43,7 +43,7 @@ const text = (s: string, x: number, y: number, h: number, w: number) => {
 const layers = (names: string[]) => names.flatMap((n, k) => [bytes(u32(row(), 4, 3), 8, [k + 2, 0, 1, 1, 1]), bytes(u32(row(), 4, 2), 8, sj(n)), row()]);
 
 /** 行を XOR して 0 を省き、先頭を付けてファイルにする */
-const build = (rows: Row[], opts: { title?: string; decoy?: boolean; declare?: boolean; after?: number[] } = {}) => {
+const build = (rows: Row[], opts: { title?: string; decoy?: boolean; declare?: boolean; after?: number[]; palette?: number[][]; bg?: number[] } = {}) => {
   const flat = new Uint8Array(rows.length * ROW);
   rows.forEach((r, i) => flat.set(r, i * ROW));
   const x = flat.slice();
@@ -69,7 +69,10 @@ const build = (rows: Row[], opts: { title?: string; decoy?: boolean; declare?: b
   // 【追加 0.1343】declare: 初期行の 154 バイト前 (版 16) に戻した後の大きさを書き、本体の後ろに 10 バイト空けて「画面設定1」、さらにでたらめな続き
   if (opts.declare) { const at = pad.length - 154 + 36, L = rows.length * ROW; pad.splice(at, 4, L & 0xff, (L >> 8) & 0xff, (L >> 16) & 0xff, L >>> 24); }
   const tail = opts.declare ? [...new Array(10).fill(0), 0x89, 0xe6, 0x96, 0xca, 0x90, 0xdd, 0x92, 0xe8, 0x31, 0, ...new Array(96).fill(0).map((_, i) => (i * 53 + 7) & 0xff)] : [];
-  const out = new Uint8Array([...headBytes, ...pad, ...decoy, ...new Array(32).fill(0xff), ...packed, ...tail, ...(opts.after || [])]);
+  // 【追加 0.1363】色の表 (77 BB BB 00、256 色、66 BB CC 00、FF 55 88 00、背景、?、77 BB BB 00)
+  const pal = opts.palette ? [0x77, 0xbb, 0xbb, 0, ...Array.from({ length: 256 }, (_, k) => [...(opts.palette![k] || [0, 0, 0]), 0]).flat(),
+    0x66, 0xbb, 0xcc, 0, 0xff, 0x55, 0x88, 0, ...(opts.bg || [0, 0, 0]), 0, 0, 0, 0, 0, 0x77, 0xbb, 0xbb, 0] : [];
+  const out = new Uint8Array([...headBytes, ...pad, ...pal, ...decoy, ...new Array(32).fill(0xff), ...packed, ...tail, ...(opts.after || [])]);
   return out.buffer;
 };
 
@@ -158,6 +161,25 @@ describe('DczReader', () => {
     const noBody = new TextEncoder().encode('DynaCAD16 Ver.0.00\r\n\x1a' + '\0'.repeat(200));
     expect(() => DczReader.parse(noBody.buffer)).toThrow(/本体/);
   });
+});
+
+// 【追加 0.1363】色の表 (256 色) と背景。ペン n は表の n − 1 番目で、17 番より後も表のとおり
+test('DczReader: 色の表 (77 BB BB 00 の後の 256 色) でペンの色を決め、背景の色を読む', () => {
+  nextId = 1;
+  ParseWarn.reset();
+  // AutoCAD の色番号の並び (1 = 赤、2 = 黄、…、5 = 青) と、ペン 18 だけ橙
+  const table = [[255, 0, 0], [255, 255, 0], [0, 255, 0], [0, 255, 255], [0, 0, 255], [255, 0, 255], [255, 255, 255]];
+  table[17] = [255, 136, 0];
+  const rows = [...layers(['テスト']), ...line([0, 0], [100, 0], 5), ...line([0, 10], [100, 10], 2), ...line([0, 20], [100, 20], 18), ...line([0, 30], [100, 30], 7)];
+  const doc = DczReader.parse(build(rows, { palette: table, bg: [255, 255, 238] }));
+  const rgb = (e: CadLine) => { const c = e.properties().color; return [c.r, c.g, c.b]; };
+  const ls = doc._entities.filter(e => e instanceof CadLine) as CadLine[];
+  expect(rgb(ls[0])).toEqual([0, 0, 255]);       // ペン 5 = 青 (0.1362 までは古い表の 5 番目)
+  expect(rgb(ls[1])).toEqual([255, 255, 0]);     // ペン 2 = 黄 (古い表の赤より色の表が先)
+  expect(rgb(ls[2])).toEqual([255, 136, 0]);     // ペン 18 (0.1362 までは 16 で割った余りの 2 番目)
+  expect(ls[3].properties().color.aciIndex).toBe(7); // 白・黒は背景に合わせる色 7
+  expect(doc._dcz?.background).toBe('#ffffee');
+  expect(DczReader.palette(new Uint8Array(build(rows)), 1 << 20)).toBeNull();
 });
 
 // 【追加 0.1343】表示しない記録 (3 バイト目 0x88)・終わりの印の行 (2 バイト目 1)・図面の後ろの索引から先
