@@ -19,6 +19,9 @@ export interface KernelsExports {
   consumed(): number;
   inflate_raw(input: number, inputLen: number, start: number, prefix: number, prefixLen: number, limit: number): number;
   inflate64(src: number, len: number, cap: number, deflate64: number): number;
+  lh5_decode(data: number, len: number, size: number, np: number, pbit: number): number;   // 【追加 0.1592】
+  lh1_decode(data: number, len: number, size: number): number;
+  crc16(data: number, len: number): number;
 }
 
 let mod: WebAssembly.Module | null = null;
