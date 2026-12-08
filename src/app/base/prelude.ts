@@ -289,3 +289,16 @@ export function showToast(message: string, type = 'error') {
     setTimeout(() => toast.remove(), 300);
   }, 4000);
 }
+// 【追加 0.1635】図の場所に出す知らせ (見出しと本文、class="gm-msg")。地図 (geo-map)・LandXML・柱状図が同じものをそれぞれ作っていた
+export function noticeBox(host: HTMLElement, title: string, body: string): HTMLDivElement {
+  const box = document.createElement('div');
+  box.className = 'gm-msg';
+  const h = document.createElement('div');
+  h.className = 'gm-msg-title';
+  h.textContent = title;
+  const p = document.createElement('div');
+  p.textContent = body;
+  box.append(h, p);
+  host.appendChild(box);
+  return box;
+}

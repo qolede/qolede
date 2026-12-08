@@ -13,6 +13,7 @@ import { FormatError, failReason } from '../../../common/errors';   // 【追加
 import * as L from 'leaflet';
 import leafletCss from 'leaflet/dist/leaflet.css?inline';
 import { PlaneCoords } from './plane-coords';
+import { noticeBox } from '../../base/prelude';   // 【追加 0.1635】
 import { OVERLAY_CANVAS_PX } from '../../../common/limits';   // 【追加 0.1116】
 
 type Pos = [number, number];   // [経度, 緯度]
@@ -591,18 +592,7 @@ export const GeoMap = {
   },
   // ---- 画面 ----
   online() { return navigator.onLine !== false; },
-  message(host: HTMLElement, title: string, body: string) {
-    const box = document.createElement('div');
-    box.className = 'gm-msg';
-    const h = document.createElement('div');
-    h.className = 'gm-msg-title';
-    h.textContent = title;
-    const p = document.createElement('div');
-    p.textContent = body;
-    box.append(h, p);
-    host.appendChild(box);
-    return box;
-  },
+  message: noticeBox,   // 【変更 0.1635】中身は base/prelude の noticeBox (LandXML・柱状図と同じ)
   // host (#view-md) に地図を出す。返り値は帯に出す知らせ
   show(host: HTMLElement, text: string, ext: string, res?: OverlayRes | null): string[] {
     GeoMap.tearDown();

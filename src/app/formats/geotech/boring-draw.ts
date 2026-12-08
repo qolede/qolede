@@ -10,6 +10,7 @@
 //   ・模様は土質名と記号から「礫・砂・シルト・粘土・有機質・岩・盛土」に大づかみに分けた略式で、JIS の記号そのままではない。
 // =================================================================================================
 import { BORING_DEPTH_M } from '../../../common/limits';   // 【追加 0.769】
+import { noticeBox } from '../../base/prelude';   // 【追加 0.1635】
 const NS = 'http://www.w3.org/2000/svg';
 const kids = (el: Element, name: string) => Array.from(el.children).filter(c => c.localName === name);
 const kid = (el: Element | null | undefined, name: string) => (el ? kids(el, name)[0] : undefined) || null;
@@ -426,17 +427,7 @@ export const BoringDraw = {
     BoringDraw.host = host;
     if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1);
     const doc = new DOMParser().parseFromString(text, 'application/xml');
-    const msg = (title: string, body: string) => {
-      const box = document.createElement('div');
-      box.className = 'gm-msg';
-      const h = document.createElement('div');
-      h.className = 'gm-msg-title';
-      h.textContent = title;
-      const p = document.createElement('div');
-      p.textContent = body;
-      box.append(h, p);
-      host.appendChild(box);
-    };
+    const msg = (title: string, body: string) => { noticeBox(host, title, body); };   // 【変更 0.1635】中身は base/prelude の noticeBox
     if (doc.getElementsByTagName('parsererror').length) { msg('柱状図にできません', 'XML として読み取れませんでした。「文字」で中身を確かめてください。'); return []; }
     let m: BoringModel | null = null;
     try { m = readBoring(doc); } catch (e: any) { msg('柱状図にできません', '読み取りに失敗しました。' + (e && e.message ? ' (' + e.message + ')' : '')); return []; }
