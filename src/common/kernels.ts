@@ -1,0 +1,69 @@
+// =================================================================================================
+// 【追加 0.1591】計算の芯 (rust/kernels を WebAssembly にしたもの) を呼ぶ所。作者の基準「TypeScript と速さが同程度以上なら
+// WebAssembly にする」(2026-12-08、reports/WASM化の再検討2_1541.md)。
+// 呼ぶ側 (展開・照合値など) が同期なので、gzip にせず base64 のまま埋め込み、new WebAssembly.Module で同期に組み立てる
+// (Chrome は 8 MB まで主の流れでも同期に組み立てられる。この部品は数十 KB)。
+// 受け渡し: alloc でもらった受け皿に入力を置き、計算の関数を呼び、結果は result_ptr・result_len から写して result_clear で放す。
+// 部品の中で止まったら (panic・メモリー不足の trap) 次は起こし直す。画面に触らない。
+// =================================================================================================
+import kernelsWasm from '../vendor/kernels/kernels.wasm.b64.txt?raw';
+import { base64ToBytes } from './base64';
+
+export interface KernelsExports {
+  memory: WebAssembly.Memory;
+  alloc(n: number): number;
+  free(p: number, n: number): void;
+  result_ptr(): number;
+  result_len(): number;
+  result_clear(): void;
+  consumed(): number;
+  inflate_raw(input: number, inputLen: number, start: number, prefix: number, prefixLen: number, limit: number): number;
+  inflate64(src: number, len: number, cap: number, deflate64: number): number;
+}
+
+let mod: WebAssembly.Module | null = null;
+let inst: KernelsExports | null = null;
+
+function kernels(): KernelsExports {
+  if (!inst) {
+    mod ??= new WebAssembly.Module(base64ToBytes(kernelsWasm.trim()) as Uint8Array<ArrayBuffer>);
+    inst = new WebAssembly.Instance(mod, {}).exports as unknown as KernelsExports;
+  }
+  return inst;
+}
+
+/** 受け皿に置いた入力 (ptr・len) */
+export interface Placed { ptr: number; len: number }
+
+/**
+ * 部品を借りて f を呼ぶ。put(bytes) で入力を受け皿に置ける (f が終われば放す)。
+ * 部品の中で止まった (trap) ときは部品を捨て、次は起こし直す。例外はそのまま呼んだ側へ。
+ */
+export function withKernels<T>(f: (k: KernelsExports, put: (b: Uint8Array) => Placed) => T): T {
+  const k = kernels();
+  const placed: Placed[] = [];
+  const put = (b: Uint8Array): Placed => {
+    const ptr = k.alloc(b.length) >>> 0;
+    new Uint8Array(k.memory.buffer, ptr, b.length).set(b);
+    const p = { ptr, len: b.length };
+    placed.push(p);
+    return p;
+  };
+  try {
+    return f(k, put);
+  } catch (e) {
+    if (e instanceof WebAssembly.RuntimeError || e instanceof RangeError) { inst = null; placed.length = 0; }
+    throw e;
+  } finally {
+    if (inst === k) for (const p of placed) k.free(p.ptr, p.len);
+  }
+}
+
+/** 結果を JS の配列に写して、部品の側は放す */
+export function takeResult(k: KernelsExports): Uint8Array {
+  const p = k.result_ptr() >>> 0, n = k.result_len() >>> 0;
+  const out = new Uint8Array(n);
+  out.set(new Uint8Array(k.memory.buffer, p, n));
+  k.result_clear();
+  return out;
+}
