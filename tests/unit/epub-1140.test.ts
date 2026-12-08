@@ -2,7 +2,8 @@
 // 【追加 0.1140】EPUB の読み取り (formats/ebook/epub-read)。見本の本は tests/fixtures/epub-make.mjs がその場で作る。
 // 表示 (影の木・消毒・CSS・縦書き) は Chrome の煙試験 tests/regress/epub-smoke.mjs で確かめる
 import { describe, expect, test } from 'vitest';
-import { EpubBook, decodeXml, renameEpubProps, resolvePath, scopeSelector, splitImports } from '../../src/app/formats/ebook/epub-read';
+import { EpubBook, renameEpubProps, resolvePath, scopeSelector, splitImports } from '../../src/app/formats/ebook/epub-read';
+import { decodeXmlBytes } from '../../src/common/text-encoding';   // 【変更 0.1563】0.1562 までは epub-read の別名 decodeXml
 // @ts-expect-error 試験用の .mjs (型なし)
 import { drm, epub2, obfuscatedFont, vertical, fixed } from '../fixtures/epub-make.mjs';
 
@@ -25,8 +26,8 @@ describe('パスの解決', () => {
 describe('文字と CSS の下ごしらえ', () => {
   test('XML の宣言の文字コード', () => {
     const sj = new Uint8Array([...new TextEncoder().encode('<?xml version="1.0" encoding="Shift_JIS"?><a>'), 0x93, 0xfa, ...new TextEncoder().encode('</a>')]);
-    expect(decodeXml(sj)).toContain('<a>日</a>');
-    expect(decodeXml(new Uint8Array([0xEF, 0xBB, 0xBF, 0x41]))).toBe('A');
+    expect(decodeXmlBytes(sj)).toContain('<a>日</a>');
+    expect(decodeXmlBytes(new Uint8Array([0xEF, 0xBB, 0xBF, 0x41]))).toBe('A');
   });
   test('-epub- 付きの性質を今の名前に', () => {
     expect(renameEpubProps('html{-epub-writing-mode: vertical-rl}')).toBe('html{writing-mode: vertical-rl}');

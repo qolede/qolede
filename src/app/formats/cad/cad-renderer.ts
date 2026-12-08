@@ -2532,5 +2532,5 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     }
   }
 }
-// 【変更 0.379】図面の解析の Worker と、届いた図面の復元は formats/cad/cad-worker-pool.ts に分けた。前と同じ名前で使えるようにここからも export する。
-export * from './cad-worker-pool';
+// 【変更 0.379】図面の解析の Worker と、届いた図面の復元は formats/cad/cad-worker-pool.ts に分けた。
+// 【変更 0.1563】ここから出し直すのをやめた (中継の export。docs/naming.md の 9)。使う所は cad-worker-pool から直に読む

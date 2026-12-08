@@ -17,7 +17,8 @@
 //   ・文書のプロパティ (o:DocumentProperties) → docProps/core.xml
 // 0.1137 までは、ただの XML として木で出していた。
 // =================================================================================================
-import { OfficeError, decodeXmlBytes, parseXml } from './prelude';
+import { OfficeError, parseXml } from './prelude';
+import { decodeXmlBytes } from '../common/text-encoding';   // 【変更 0.1563】0.1562 までは prelude の (BOM だけを見て宣言の encoding を見ない) もの
 import { partsToZip } from './flat-opc';
 import type { FlatPart } from './flat-opc';
 

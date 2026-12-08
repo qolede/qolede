@@ -9,7 +9,7 @@
 // =================================================================================================
 import { downloadBlob } from '../../../common/dispose';
 import { niceTick, percentileRange } from './point-style';
-import { fmtLen } from './point-measure';
+import { fmtPointLen } from './point-measure';
 
 export interface Band {
   n: number;
@@ -212,11 +212,11 @@ export class ProfileView {
   }
   showInfo() {
     const b = this.band, U = ' ' + this.o.unit, oz = this.o.org[2];
-    let s = '帯の点 ' + (b ? b.n.toLocaleString() : 0) + ' 点 ・ 線の長さ ' + fmtLen(this.L) + U;
-    if (this.picks.length === 1) s += ' ・ 測る: 2 点目をクリック (距離 ' + fmtLen(this.picks[0][0]) + U + '、高さ ' + fmtLen(this.picks[0][1] + oz) + U + ')';
+    let s = '帯の点 ' + (b ? b.n.toLocaleString() : 0) + ' 点 ・ 線の長さ ' + fmtPointLen(this.L) + U;
+    if (this.picks.length === 1) s += ' ・ 測る: 2 点目をクリック (距離 ' + fmtPointLen(this.picks[0][0]) + U + '、高さ ' + fmtPointLen(this.picks[0][1] + oz) + U + ')';
     else if (this.picks.length === 2) {
       const [p, q] = this.picks, dt = q[0] - p[0], dz = q[1] - p[1];
-      s += ' ・ 水平距離 ' + fmtLen(Math.abs(dt)) + U + ' ・ 高低差 ' + fmtLen(dz) + U + (dt ? ' ・ 勾配 ' + fmtLen(dz / Math.abs(dt) * 100, 2) + ' %' : '');
+      s += ' ・ 水平距離 ' + fmtPointLen(Math.abs(dt)) + U + ' ・ 高低差 ' + fmtPointLen(dz) + U + (dt ? ' ・ 勾配 ' + fmtPointLen(dz / Math.abs(dt) * 100, 2) + ' %' : '');
     } else s += ' ・ 点をクリックすると測れます';
     this.info.textContent = s;
   }
@@ -256,14 +256,14 @@ export class ProfileView {
     for (let t = Math.ceil(t0 / st) * st; t <= t1; t += st) {
       const [x] = this.toScreen(t, 0);
       c.beginPath(); c.moveTo(Math.round(x) + 0.5, 0); c.lineTo(Math.round(x) + 0.5, H - 20); c.stroke();
-      c.fillText(fmtLen(Math.abs(t) < st * 1e-9 ? 0 : t, 2), x, H - 17);
+      c.fillText(fmtPointLen(Math.abs(t) < st * 1e-9 ? 0 : t, 2), x, H - 17);
     }
     c.textAlign = 'right'; c.textBaseline = 'middle';
     const zs = Math.ceil((zBot + oz) / sz) * sz;
     for (let za = zs; za <= zTop + oz; za += sz) {
       const [, y] = this.toScreen(0, za - oz);
       c.beginPath(); c.moveTo(50, Math.round(y) + 0.5); c.lineTo(W, Math.round(y) + 0.5); c.stroke();
-      c.fillText(fmtLen(za, 2), 46, y);
+      c.fillText(fmtPointLen(za, 2), 46, y);
     }
     // 【追加 0.1074】比べている面 (設計面) の線。2 画素ごとに引き、面の外は切る
     const sf = this.o.surface ? this.o.surface() : null;

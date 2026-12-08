@@ -12,6 +12,7 @@
 //   XML は小さく形が決まっているので、DOMParser を使わずに読む (読めない所は飛ばす)。
 // =================================================================================================
 
+import { decodeXmlEntities } from './fulltext';   // 【追加 0.1563】
 /** 黒板の項目の名前 (XMP の要素名 → 画面に出す名前。PHOTO.XML の項目名と同じにしたもの) */
 const BOARD_LABELS: Record<string, string> = {
   ConstructionName: '工事名', Contructor: '受注者', Constructor: '受注者', Contractor: '受注者',
@@ -31,14 +32,9 @@ export interface Board {
   vendorName: string;                 // 独自の記録の名前 (例: 蔵衛門)
 }
 
-const decodeXml = (s: string) => s.replace(/&(lt|gt|amp|quot|apos|#\d+|#x[0-9a-f]+);/gi, (m, e: string) => {
-  const k = e.toLowerCase();
-  if (k === 'lt') return '<'; if (k === 'gt') return '>'; if (k === 'amp') return '&'; if (k === 'quot') return '"'; if (k === 'apos') return "'";
-  const n = k[1] === 'x' ? parseInt(k.slice(2), 16) : parseInt(k.slice(1), 10);
-  return Number.isFinite(n) && n > 0 && n <= 0x10FFFF ? String.fromCodePoint(n) : m;
-});
+// 【変更 0.1563】XML の文字参照を戻すのは common/fulltext の decodeXmlEntities (0.1562 までは同じ中身の写しをここに持っていた)
 const reEsc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const textOf = (inner: string) => decodeXml(inner.replace(/<[^>]*>/g, ' ')).replace(/\s+/g, ' ').trim();
+const textOf = (inner: string) => decodeXmlEntities(inner.replace(/<[^>]*>/g, ' ')).replace(/\s+/g, ' ').trim();
 /** 名前空間の URI (の形) に結び付いた接頭辞 */
 function prefixOf(xml: string, uri: RegExp): string | null {
   for (const m of xml.matchAll(/xmlns:([\w.-]+)\s*=\s*["']([^"']*)["']/g)) if (uri.test(m[2])) return m[1];
@@ -64,7 +60,7 @@ export function boardFromXmp(xmp: string): Board | null {
     const parts = m[1].split(clsRe);   // [前, cls1, 後1, cls2, 後2, …]
     const blocks: [string, string][] = [];
     if (parts.length === 1) blocks.push(['', parts[0]]);
-    else for (let i = 1; i < parts.length; i += 2) blocks.push([decodeXml(parts[i]).trim(), (i === 1 ? parts[0] : '') + parts[i + 1]]);
+    else for (let i = 1; i < parts.length; i += 2) blocks.push([decodeXmlEntities(parts[i]).trim(), (i === 1 ? parts[0] : '') + parts[i + 1]]);
     for (const [cls, body] of blocks) {
       for (const li of body.matchAll(/<rdf:li\b[^>]*>([\s\S]*?)<\/rdf:li>/g)) {
         const f = (n: string) => { const r = new RegExp('<' + reEsc(ip) + ':' + n + '>([\\s\\S]*?)</' + reEsc(ip) + ':' + n + '>').exec(li[1]); return r ? textOf(r[1]) : ''; };
@@ -95,7 +91,7 @@ export function boardVendorRows(xml: string): { name: string; rows: [string, str
   if (!f) return null;
   const rows: [string, string][] = [];
   for (const m of f[1].matchAll(/<_\s([^>]*?)\/?>/g)) {
-    const at = (n: string) => { const r = new RegExp('\\b' + n + '="([^"]*)"').exec(m[1]); return r ? decodeXml(r[1]).trim() : ''; };
+    const at = (n: string) => { const r = new RegExp('\\b' + n + '="([^"]*)"').exec(m[1]); return r ? decodeXmlEntities(r[1]).trim() : ''; };
     const v = at('value');
     if (!v) continue;
     rows.push([at('fieldtitle') || VENDOR_TYPE[at('type')] || at('fieldname') || '欄', v]);

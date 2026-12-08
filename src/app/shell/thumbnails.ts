@@ -3,7 +3,8 @@ import { EPUB_FILE_BYTES, LANDXML_THUMB_BYTES, OFFICE_THUMB_FILE_BYTES, THUMB_RE
 import { failReason } from '../../common/errors';   // 【追加 0.848】
 import { must } from '../base/prelude';
 import { OfficeCore } from '../../office-core/index';   // 【追加 0.299】0.298 までは window から名前で使っていた
-import { CadRenderer, parseCadInWorker } from '../formats/cad/cad-renderer';
+import { CadRenderer } from '../formats/cad/cad-renderer';
+import { parseCadInWorker } from '../formats/cad/cad-worker-pool';   // 【変更 0.1563】0.1562 までは cad-renderer の出し直しから
 import { AppState, createTrackedObjectURL, revokePreviewUrl } from '../base/app-state';
 import { fileOf } from '../base/file-rec';
 import { OoxmlLib } from '../formats/office/ooxml-lib';

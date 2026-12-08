@@ -13,7 +13,6 @@ import type { CadLayer } from './model';
 import { fmtArea, fmtLen, plainMtext, textFrame } from './cad-measure';
 import { SplineEvaluator } from './transform';
 import { BoxGrid } from './box-grid';
-export { BoxGrid } from './box-grid';
 
 const TAU = Math.PI * 2;
 export const PIECE_STRIDE = 8;

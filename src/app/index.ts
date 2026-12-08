@@ -3,6 +3,7 @@ export * from './base/prelude';
 export * from './base/view-prefs';   // 【追加 0.444】ViewTheme・WheelZoomDir・ToolbarSize (0.443 までは 00-prelude)
 export * from './base/view-mode';    // 【追加 0.514】操作のモード (図面・写真 / 文書)
 export * from './formats/cad/cad-renderer';
+export * from './formats/cad/cad-worker-pool';   // 【追加 0.1563】0.1562 までは cad-renderer が出し直していた (読み込みの順は同じ)
 export * from './base/file-rec';      // 【追加 0.408】型と fileOf
 export * from './base/app-state';
 export * from './shell/thumbnails';

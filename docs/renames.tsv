@@ -241,3 +241,9 @@
 1012	id	h	htmlEl	src/office-core/prelude.ts
 1012	id	TW	TWIPS_PER_PT	src/office-core/units.ts
 1012	id	P3	DwgPoint3	src/cad-engine/dwg-annot.ts
+1563	id	decodeXml	decodeXmlEntities	src/common/fulltext.ts
+1563	id	toRgba	jpegToRgba	src/app/formats/image/jpeg-fallback.ts
+1563	id	toRgba	jpxToRgba	src/app/formats/image/jpx-reduce.ts
+1563	id	fmtLen	fmtPointLen	src/app/formats/points/point-measure.ts
+1563	id	mat4Mul	mat4MulF32	src/app/formats/landxml/landxml-gl.ts
+1563	id	MeshFormat	MeshFileFormat	src/app/formats/step/step-read.ts

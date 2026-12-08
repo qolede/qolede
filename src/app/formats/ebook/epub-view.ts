@@ -21,8 +21,8 @@ import { fileOf } from '../../base/file-rec';
 import type { FileRec } from '../../base/file-rec';
 import { showUnsupported } from '../../shell/unsupported';
 import { ReadLog } from '../../base/read-log';
-import { EpubBook, attrNs, decodeXml, elementsNamed, renameEpubProps, resolvePath, scopeSelector, splitImports, viewportOf } from './epub-read';
-import type { EpubTocEntry } from './epub-read';
+import { EpubBook, attrNs, elementsNamed, renameEpubProps, resolvePath, scopeSelector, splitImports, viewportOf } from './epub-read';
+import { decodeXmlBytes } from '../../../common/text-encoding';   // 【変更 0.1563】0.1562 までは epub-read が同じものを decodeXml の名前で出し直していた
 
 const NS_OPS = 'http://www.idpf.org/2007/ops';
 const NS_XML = 'http://www.w3.org/XML/1998/namespace';
@@ -256,7 +256,7 @@ const EpubView_ = {
       if (r.url) { const im = inert.createElement('img'); im.setAttribute('src', r.url); im.setAttribute('alt', ''); body.appendChild(im); }
       return { node: root, sheets, urls, vertical: false, fixed: null };
     }
-    const src = decodeXml(await b.bytes(path, EPUB_PART_BYTES));
+    const src = decodeXmlBytes(await b.bytes(path, EPUB_PART_BYTES));
     total += src.length;
     const doc = sp.type === 'image/svg+xml' ? EpubView.svgPage(src) : EpubBook.parseContent(src);
     if (sp.fixed) fixed = viewportOf(doc);
@@ -385,7 +385,7 @@ const EpubView_ = {
   async collectCss(b: EpubBook, path: string, out: { text: string; base: string }[], depth: number) {
     if (depth > EPUB_CSS_IMPORT_DEPTH || !b.has(path) || out.some(c => c.base === path && depth > 0)) return;
     let text: string;
-    try { text = decodeXml(await b.bytes(path, EPUB_PART_BYTES)).replace(/^\s*@charset\s+"[^"]*"\s*;/i, ''); }
+    try { text = decodeXmlBytes(await b.bytes(path, EPUB_PART_BYTES)).replace(/^\s*@charset\s+"[^"]*"\s*;/i, ''); }
     catch (e) { ignored('読めない CSS は使わない', e); return; }
     const sp = splitImports(text);
     for (const u of sp.imports) { const r = resolvePath(path, u); if (r) await EpubView.collectCss(b, r.path, out, depth + 1); }
@@ -652,7 +652,6 @@ function cssUnescape(s: string): string {
   return s.replace(/\\([0-9a-f]{1,6})\s?|\\(.)/gi, (_m, hex: string, ch: string) => hex ? String.fromCodePoint(Math.min(parseInt(hex, 16), 0x10FFFF) || 0xFFFD) : ch);
 }
 export const EpubView = EpubView_;
-export type { EpubTocEntry };
 // 章を下端のページ送りの帯で送る (固定レイアウトの本はページ)
 export const EpubSpineSource = {
   count: () => EpubView.book ? EpubView.book.pkg.spine.length : 0,

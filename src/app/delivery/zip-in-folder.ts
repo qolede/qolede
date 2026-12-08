@@ -40,7 +40,7 @@ import { askZipPassword } from './zip-password';   // 【追加 0.1118】
 import { FileOrder } from '../shell/file-order';
 import { ZIP_LIST_ROWS, zipChildren, zipSummary } from './zip-children';
 import type { ZipChildren } from './zip-children';
-export * from './zip-children';
+// 【変更 0.1563】zip-children を出し直すのをやめた (使う所は zip-children から直に読んでいた)
 
 const fmtBytes = (n: number) => FileInfo.fmt(n);
 /** 【追加 0.959】書庫の種類の呼び名 */

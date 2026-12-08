@@ -52,7 +52,7 @@ export function pickLevel(i: JpxInfo, target: number): number {
 }
 
 /** 復号した画素 (成分を並べた形。8 ビット以下は 1 バイト、それより上は 2 バイトのリトルエンディアン) を RGBA にする */
-export function toRgba(d: Uint8Array, w: number, h: number, comps: number, bits: number, signed: boolean, enumcs: number): Uint8ClampedArray {
+export function jpxToRgba(d: Uint8Array, w: number, h: number, comps: number, bits: number, signed: boolean, enumcs: number): Uint8ClampedArray {
   const n = w * h, out = new Uint8ClampedArray(n * 4);
   const wide = bits > 8;
   const v16 = wide ? new DataView(d.buffer, d.byteOffset, d.byteLength) : null;
@@ -96,7 +96,7 @@ export const JpxReduce = {
       const d = dec.getDecodedBuffer();
       const need = width * height * info.components * (info.bits > 8 ? 2 : 1);
       if (d.length < need) throw new FormatError('JPEG 2000 を読めませんでした (復号した大きさが合いません)。');
-      return { rgba: toRgba(d, width, height, info.components, info.bits, info.signed, info.enumcs), width, height };
+      return { rgba: jpxToRgba(d, width, height, info.components, info.bits, info.signed, info.enumcs), width, height };
     } finally { dec.delete(); }
   },
 };

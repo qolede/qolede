@@ -15,12 +15,12 @@ import { parseIfcArgs, ifcValueText } from '../ifc/ifc-read';
 import { unpackGzipBase64 } from '../../../common/base64';   // 【追加 0.1241】
 
 // 【変更 0.1168】3D メッシュの形式 (gltf・glb・obj・stl・fbx・3ds) も同じ「3D・部品」の画面で見る。読むのは src/mesh (ezpzfile-cad の写し)
-export type MeshFormat = 'gltf' | 'glb' | 'obj' | 'stl' | 'fbx' | '3ds';
-export type StepFormat = 'step' | 'iges' | 'brep' | MeshFormat;
-export const MESH_EXTS: Record<string, MeshFormat> = { gltf: 'gltf', glb: 'glb', obj: 'obj', stl: 'stl', fbx: 'fbx', '3ds': '3ds' };
+export type MeshFileFormat = 'gltf' | 'glb' | 'obj' | 'stl' | 'fbx' | '3ds';
+export type StepFormat = 'step' | 'iges' | 'brep' | MeshFileFormat;
+export const MESH_EXTS: Record<string, MeshFileFormat> = { gltf: 'gltf', glb: 'glb', obj: 'obj', stl: 'stl', fbx: 'fbx', '3ds': '3ds' };
 export const STEP_EXTS: Record<string, StepFormat> = { stp: 'step', step: 'step', igs: 'iges', iges: 'iges', brep: 'brep', brp: 'brep', ...MESH_EXTS };
 export const STEP_FORMAT_NAME: Record<StepFormat, string> = { step: 'STEP', iges: 'IGES', brep: 'BREP', gltf: 'glTF', glb: 'glTF (GLB)', obj: 'OBJ', stl: 'STL', fbx: 'FBX', '3ds': '3DS' };
-export function isMeshFormat(f: StepFormat | null): f is MeshFormat { return !!f && Object.hasOwn(MESH_EXTS, f); }
+export function isMeshFormat(f: StepFormat | null): f is MeshFileFormat { return !!f && Object.hasOwn(MESH_EXTS, f); }
 /** 【追加 0.1168】中身が 2 進の 3D メッシュか (「文字」で見ても読めない)。STL は先頭が solid でも 2 進のことがあるので、頭の 1 KB に制御文字があるかで見る */
 export function isBinaryMesh(f: StepFormat | null, head: Uint8Array): boolean {
   if (f === 'glb' || f === 'fbx' || f === '3ds') return true;

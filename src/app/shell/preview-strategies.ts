@@ -3,7 +3,8 @@ import { devLog } from '../../common/ignore';   // 【追加 0.1121】
 import { html, setHtml } from '../../common/html';   // 【追加 0.547】
 import { pageEl, showToast } from '../base/prelude';
 import { InitialFit, NativePdfBar, ViewTheme } from '../base/view-prefs';   // 【変更 0.444】0.443 までは 00-prelude から
-import { CadRenderer, parseCadInWorker } from '../formats/cad/cad-renderer';
+import { CadRenderer } from '../formats/cad/cad-renderer';
+import { parseCadInWorker } from '../formats/cad/cad-worker-pool';   // 【変更 0.1563】0.1562 までは cad-renderer の出し直しから
 import { isStep3dSchema, readStepHeadOf } from '../formats/step/step-read';   // 【追加 0.756】
 import { AppState, createTrackedObjectURL, revokePreviewUrl } from '../base/app-state';
 import { fileOf } from '../base/file-rec';

@@ -17,7 +17,7 @@ import type { SpecFinding, SpecXml } from './spec-check';
 
 const PHOTO_DIVISIONS = ['着手前及び完成写真', '施工状況写真', '安全管理写真', '使用材料写真',
   '品質管理写真', '出来形管理写真', '災害写真', '事故写真', 'その他'];
-export const PIXELS_LOW = 950_000, PIXELS_HIGH = 3_200_000;
+const PIXELS_LOW = 950_000, PIXELS_HIGH = 3_200_000;   // 【変更 0.1563】ほかから使わないので export を外した
 
 /** PHOTO.XML に書かれた写真 1 枚 (path は成果品の中の格納パス。無ければ null) と、読んだ写真の中身 */
 export interface SpecPhoto {

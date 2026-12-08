@@ -4,7 +4,7 @@
 import { describe, expect, test } from 'vitest';
 import { createRequire } from 'node:module';
 import { Jpx } from '../../src/app/formats/image/jpx';
-import { canReduce, pickLevel, sizeAt, toRgba } from '../../src/app/formats/image/jpx-reduce';
+import { canReduce, pickLevel, sizeAt, jpxToRgba } from '../../src/app/formats/image/jpx-reduce';
 
 const req = createRequire(import.meta.url);
 const W = 1000, H = 600;
@@ -70,12 +70,12 @@ describe('段の選び方', () => {
 
 describe('画素の並べ替え', () => {
   test('灰色・灰色 + 透明・16 ビット・符号付き・sYCC・CMYK', () => {
-    expect([...toRgba(new Uint8Array([10]), 1, 1, 1, 8, false, 0)]).toEqual([10, 10, 10, 255]);
-    expect([...toRgba(new Uint8Array([0, 0]), 1, 1, 2, 8, false, 0)]).toEqual([255, 255, 255, 255]);   // 透明は白地
-    expect([...toRgba(new Uint8Array([0xFF, 0xFF]), 1, 1, 1, 16, false, 0)]).toEqual([255, 255, 255, 255]);
-    expect([...toRgba(new Uint8Array([0x00, 0x00]), 1, 1, 1, 16, true, 0)]).toEqual([128, 128, 128, 255]);   // 符号付きの 0 は真ん中
-    expect([...toRgba(new Uint8Array([200, 128, 128]), 1, 1, 3, 8, false, 18)]).toEqual([200, 200, 200, 255]);
-    expect([...toRgba(new Uint8Array([0, 0, 0, 0]), 1, 1, 4, 8, false, 12)]).toEqual([255, 255, 255, 255]);   // CMYK の 0 は白
+    expect([...jpxToRgba(new Uint8Array([10]), 1, 1, 1, 8, false, 0)]).toEqual([10, 10, 10, 255]);
+    expect([...jpxToRgba(new Uint8Array([0, 0]), 1, 1, 2, 8, false, 0)]).toEqual([255, 255, 255, 255]);   // 透明は白地
+    expect([...jpxToRgba(new Uint8Array([0xFF, 0xFF]), 1, 1, 1, 16, false, 0)]).toEqual([255, 255, 255, 255]);
+    expect([...jpxToRgba(new Uint8Array([0x00, 0x00]), 1, 1, 1, 16, true, 0)]).toEqual([128, 128, 128, 255]);   // 符号付きの 0 は真ん中
+    expect([...jpxToRgba(new Uint8Array([200, 128, 128]), 1, 1, 3, 8, false, 18)]).toEqual([200, 200, 200, 255]);
+    expect([...jpxToRgba(new Uint8Array([0, 0, 0, 0]), 1, 1, 4, 8, false, 12)]).toEqual([255, 255, 255, 255]);   // CMYK の 0 は白
   });
 });
 
@@ -90,7 +90,7 @@ describe('同梱の部品 (OpenJPEG) で縮めた段を復号する', async () =
     const px = new Uint8Array(d.getDecodedBuffer());
     d.delete();
     const s = sizeAt(i.width, i.height, level);
-    return { s, px, rgba: toRgba(px, s.width, s.height, i.components, i.bits, i.signed, i.enumcs) };
+    return { s, px, rgba: jpxToRgba(px, s.width, s.height, i.components, i.bits, i.signed, i.enumcs) };
   };
   test('jp2 の RGB を 1/4 で: 大きさが合い、絵 (左右・上下の濃淡) が保たれる', async () => {
     const r = run(jp2(await encode(W, H, 3, 4), 16), 2);

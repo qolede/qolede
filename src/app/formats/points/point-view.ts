@@ -15,7 +15,7 @@ import { fileOf } from '../../base/file-rec';
 import type { FileRec } from '../../base/file-rec';
 import { PointRead } from './point-read';
 import type { PointSet } from './point-read';
-import { compileGlProgram, mat4LookAt, mat4Mul, mat4Perspective } from '../landxml/landxml-gl';
+import { compileGlProgram, mat4LookAt, mat4MulF32, mat4Perspective } from '../landxml/landxml-gl';
 import { PlaneCoords, zoneOfEpsg } from '../geo/plane-coords';   // 【変更 0.1513】zoneOfEpsg も (0.1512 までは point-grid の別のもの)
 import { PointMap } from './point-map';   // 0.484 の 3D (Gl3d) と行列・シェーダの部品を共有する
 import { Busy } from '../../base/busy';   // 【追加 0.864】
@@ -915,7 +915,7 @@ export const PointView = {
     const cp = Math.cos(P.pitch), sp = Math.sin(P.pitch);
     const eye = [P.tg[0] + P.dist * cp * Math.cos(P.yaw), P.tg[1] + P.dist * cp * Math.sin(P.yaw), P.tg[2] + P.dist * sp];
     const near = Math.max(P.dist * 0.002, P.radius * 1e-4), far = P.dist + P.radius * 6;
-    const vp = mat4Mul(mat4Perspective(Math.PI / 4, w / h, near, far), mat4LookAt(eye as [number, number, number], P.tg as [number, number, number], [0, 0, 1]));
+    const vp = mat4MulF32(mat4Perspective(Math.PI / 4, w / h, near, far), mat4LookAt(eye as [number, number, number], P.tg as [number, number, number], [0, 0, 1]));
     gl.useProgram(P.prog);
     gl.uniformMatrix4fv(gl.getUniformLocation(P.prog, 'uVP'), false, vp);
     gl.uniform1f(gl.getUniformLocation(P.prog, 'uSize'), Math.max(1, P.size * dpr));

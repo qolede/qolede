@@ -52,7 +52,7 @@ export function snippet(text: string, start: number, len: number, ctx = 24): { b
 }
 
 /** XML の文字参照を戻す (範囲の外の番号はそのまま残す)。【変更 0.1151】common/office-diff も使う */
-export const decodeXml = (s: string) => s.replace(/&(lt|gt|amp|quot|apos|#\d+|#x[0-9a-f]+);/gi, (m, e: string) => {
+export const decodeXmlEntities = (s: string) => s.replace(/&(lt|gt|amp|quot|apos|#\d+|#x[0-9a-f]+);/gi, (m, e: string) => {
   const k = e.toLowerCase();
   if (k === 'lt') return '<'; if (k === 'gt') return '>'; if (k === 'amp') return '&'; if (k === 'quot') return '"'; if (k === 'apos') return "'";
   const n = k[1] === 'x' ? parseInt(k.slice(2), 16) : parseInt(k.slice(1), 10);
@@ -62,7 +62,7 @@ export const decodeXml = (s: string) => s.replace(/&(lt|gt|amp|quot|apos|#\d+|#x
 export function pptxSlideText(xml: string): string {
   const out: string[] = [];
   for (const p of String(xml || '').matchAll(/<a:p\b[\s\S]*?<\/a:p>/g)) {
-    const t = [...p[0].matchAll(/<a:t>([^<]*)<\/a:t>/g)].map(m => decodeXml(m[1])).join('');
+    const t = [...p[0].matchAll(/<a:t>([^<]*)<\/a:t>/g)].map(m => decodeXmlEntities(m[1])).join('');
     if (t.trim()) out.push(t);
   }
   return out.join('\n');
