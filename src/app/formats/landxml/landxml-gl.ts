@@ -9,7 +9,7 @@
 // =================================================================================================
 import { LANDXML_MAP_POINTS, POINT_MAP_GRID_CELL, POINT_MAP_GRID_MAX } from '../../../common/limits';   // 【変更 0.516】上限は台帳から (【変更 0.814】地図の格子)
 import * as L from 'leaflet';
-import { ATTR, TILES, ensureLeafletCss } from '../geo/geo-map';
+import { ATTR, TILES, ensureLeafletCss, leafletCredit } from '../geo/geo-map';   // 【変更 0.1675】leafletCredit
 import { PlaneCoords } from '../geo/plane-coords';
 import { WheelZoomDir } from '../../base/view-prefs';
 import { GlNote } from '../../shell/gl-note';   // 【追加 0.1017】WebGL2 が使えない・止まったときの知らせ
@@ -447,7 +447,7 @@ export class MapOverlay {
     view.appendChild(el);
     const map = L.map(el, { zoomControl: true, attributionControl: false, zoomAnimation: false, keyboard: false, zoomSnap: 0.25, preferCanvas: true });
     this.map = map;
-    L.control.attribution({ position: 'bottomleft', prefix: '<a href="https://leafletjs.com" target="_blank" rel="noopener noreferrer">Leaflet</a>' }).addTo(map);
+    leafletCredit(map);   // 【変更 0.1675】geo-map の 1 つ
     const [ox, oy] = scene.org;
     const { w, h } = scene.box;
     // 範囲の格子だけ正確に変換し、あいだは補間する (数百万の点でも速く、数 km の範囲で誤差は 1 mm より小さい)

@@ -94,15 +94,15 @@
       @layer qd-touch {       #view-dock #tb-thumbsize { min-width: 2.6em; text-align: center; }
       /* 【変更 0.927】操作盤とページ送り・文字の帯が重ならないよう積む決まりは、部品の置き場 (PanelPlace) に移した (70-polish.css の末尾) */
       /* 設定 (⚙) */
-      #settings-pop {
+      /* 【変更 0.1675】設定 (⚙) と印刷のパネルの同じ形 (位置・高さ・余白・枠・影・文字の大きさ) は 1 つに書く。0.1674 までは同じ 15 行が
+         #settings-pop と #print-pop に 1 つずつあった (間に #print-pop の指定は無いので、効き方は同じ) */
+      #settings-pop, #print-pop {
         position: fixed;
         top: calc(48px * var(--tb-scale));
         inset-inline-end: 10px;
-        z-index: 200;
         /* 【修正 0.902】幅に余白と枠を含める。0.901 までは余白 28px + 枠 2px が幅の外に足され、スマホ幅で左端 24px が画面の外へ
-           切れた (0.877 のレビューの U8)。広い画面での見た目を変えないよう、上限は 420 → 450 にした */
+           切れた (0.877 のレビューの U8) */
         box-sizing: border-box;
-        width: min(450px, calc(100vw - 20px));
         /* 【修正 0.903】下端を画面の中に収める (0.877 のレビューの K14)。0.902 までは上端 (ツールバーの高さ) を見ずに 100vh - 80px と
            していたので、ツールバーの大きさを上げたときや、高さの小さい画面 (200% に拡大したときなど) で下端が画面の外へ出た */
         max-height: calc(100dvh - 48px * var(--tb-scale) - 10px);
@@ -114,8 +114,12 @@
         border: 1px solid #b0bec5;
         box-shadow: 0 6px 24px rgba(0, 0, 0, .35);
         font-size: 13px;
-        &[hidden] { display: none; }
-        h2 { margin: 0 0 6px; font-size: 14px; }
+      }
+      #settings-pop[hidden], #print-pop[hidden] { display: none; }
+      #settings-pop h2, #print-pop h2 { margin: 0 0 6px; font-size: 14px; }
+      #settings-pop {
+        z-index: 200;
+        width: min(450px, calc(100vw - 20px));   /* 広い画面での見た目を変えないよう、上限は 420 → 450 にした (0.902) */
         /* 【追加 0.865】⚙ の分類の見出しと、設定を探す欄 (改良案 U21) */
         #set-search { width: 100%; box-sizing: border-box; margin: 2px 0 6px; padding: 4px 8px; font: inherit; font-size: 13px;
           border: 1px solid #b0bec5; border-radius: 6px; }
@@ -212,26 +216,9 @@
         #settings-pop .set-value label { min-height: 40px; }
       }
       /* 【追加 0.201】印刷 (PrintUi)。パネルは ⚙ の設定と同じ形 */
-      #print-pop {
-        position: fixed;
-        top: calc(48px * var(--tb-scale));
-        inset-inline-end: 10px;
+      #print-pop {   /* 【変更 0.1675】設定と同じ形の所は上の #settings-pop, #print-pop に */
         z-index: 210;
-        box-sizing: border-box;   /* 【修正 0.902】設定のパネルと同じ (U8)。上限は 440 → 470 */
-        width: min(470px, calc(100vw - 20px));
-        /* 【修正 0.903】下端を画面の中に収める (0.877 のレビューの K14)。0.902 までは上端 (ツールバーの高さ) を見ずに 100vh - 80px と
-           していたので、ツールバーの大きさを上げたときや、高さの小さい画面 (200% に拡大したときなど) で下端が画面の外へ出た */
-        max-height: calc(100dvh - 48px * var(--tb-scale) - 10px);
-        overflow: auto;
-        padding: 10px 14px;
-        border-radius: 8px;
-        background: #fff;
-        color: #333;
-        border: 1px solid #b0bec5;
-        box-shadow: 0 6px 24px rgba(0, 0, 0, .35);
-        font-size: 13px;
-        &[hidden] { display: none; }
-        h2 { margin: 0 0 6px; font-size: 14px; }
+        width: min(470px, calc(100vw - 20px));   /* 【修正 0.902】上限は 440 → 470 */
         .pr-what { margin: 0 0 6px; word-break: break-all; }
         /* 【追加 0.863】印刷の予告の 1 行 (改良案 U19) */
         .pr-preflight { margin: 0 0 8px; padding: 4px 8px; border-inline-start: 3px solid #1976d2; background: #f3f8fd; font-weight: bold; font-size: 12.5px; }

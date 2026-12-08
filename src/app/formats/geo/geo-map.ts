@@ -143,6 +143,25 @@ async function overlayImage(o: GroundOverlay, img: ImageBitmap, blob: Blob): Pro
 }
 
 // Leaflet の CSS は、地図を出すときに 1 度だけ入れる (【追加 0.484】LandXML の地図とそろえて使う)
+// 【追加 0.1675】地図の道具の帯のボタンと、背景の地図 (TILES) を選ぶボタンの並び (押されている印は data-base で見分ける)、
+//   左下の出典 (Leaflet。国土地理院は背景の地図の attribution)。0.1674 までは地図 (GeoMap)・重ねる地図 (GeoOverlay)・
+//   成果品の地図・LandXML の地図・点群の地図に同じ行の写しがあった
+export function mapButton(label: string, title: string, fn: () => void): HTMLButtonElement {
+  const b = document.createElement('button');
+  b.type = 'button'; b.textContent = label; b.title = title;
+  b.addEventListener('click', fn);
+  return b;
+}
+export function baseButtons(pick: (k: keyof typeof TILES) => void): HTMLButtonElement[] {
+  return (Object.keys(TILES) as (keyof typeof TILES)[]).map(k => {
+    const b = mapButton(TILES[k].label, '背景を国土地理院の' + TILES[k].label + 'にする', () => pick(k));
+    b.dataset.base = k;
+    return b;
+  });
+}
+export function leafletCredit(map: L.Map) {
+  L.control.attribution({ position: 'bottomleft', prefix: '<a href="https://leafletjs.com" target="_blank" rel="noopener noreferrer">Leaflet</a>' }).addTo(map);
+}
 export function ensureLeafletCss() {
   if (!document.getElementById('qd-leaflet-css')) {
     const st = document.createElement('style');
@@ -643,27 +662,17 @@ export const GeoMap = {
     ensureLeafletCss();
     const bar = document.createElement('div');
     bar.className = 'gm-bar';
-    const btn = (label: string, title: string, fn: () => void) => {
-      const b = document.createElement('button');
-      b.type = 'button'; b.textContent = label; b.title = title;
-      b.addEventListener('click', fn);
-      return b;
-    };
-    const baseBtns = (Object.keys(TILES) as (keyof typeof TILES)[]).map(k => {
-      const b = btn(TILES[k].label, '背景を国土地理院の' + TILES[k].label + 'にする', () => GeoMap.setBase(k));
-      b.dataset.base = k;
-      return b;
-    });
+    const baseBtns = baseButtons(k => GeoMap.setBase(k));   // 【変更 0.1675】
     const info = document.createElement('span');
     info.className = 'gm-info';
     info.textContent = feats.length.toLocaleString() + ' 件の地物' + (ovs.length ? '・画像 ' + ovs.length.toLocaleString() + ' 枚' : '');
-    bar.append(btn('全体', '全体が入るように合わせる (0)', () => GeoMap.fit()), ...baseBtns, ...(c.plane ? GeoMap.planeTools(c) : []), info);
+    bar.append(mapButton('全体', '全体が入るように合わせる (0)', () => GeoMap.fit()), ...baseBtns, ...(c.plane ? GeoMap.planeTools(c) : []), info);
     const el = document.createElement('div');
     el.className = 'gm-map';
     host.append(bar, el);
     // 出典 (国土地理院) は左下に出す (右下は文字の表示の帯と重なるため)
     const map = L.map(el, { keyboard: false, zoomControl: true, attributionControl: false, preferCanvas: feats.length > 2000 });
-    L.control.attribution({ position: 'bottomleft', prefix: '<a href="https://leafletjs.com" target="_blank" rel="noopener noreferrer">Leaflet</a>' }).addTo(map);
+    leafletCredit(map);   // 【変更 0.1675】
     GeoMap.map = map;
     GeoMap.setBase(GeoMap.base);
     // 面・線・点の順に重ねる (点が面の下に隠れて押せなくなるため)

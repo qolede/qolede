@@ -24,7 +24,7 @@ import { AppState, revokePreviewUrl } from '../../base/app-state';
 import type { FileRec } from '../../base/file-rec';
 import { decodeTiffPage } from '../image/tiff-queue';
 import { sniffTextEncoding } from '../../../common/text-encoding';
-import { ATTR, TILES, ensureLeafletCss } from './geo-map';
+import { ATTR, TILES, baseButtons, ensureLeafletCss, leafletCredit, mapButton } from './geo-map';   // 【変更 0.1675】baseButtons・leafletCredit・mapButton
 import { GEOGRAPHIC_EPSG, PlaneCoords } from './plane-coords';
 import { Dbf, Prj, ShpView, windingOf } from './shapefile-view';
 import { CadArc, CadCircle, CadLine, CadPoint, CadPolyline, DmReader, ParseWarn, ShpReader, SimaReader, looksLikeDm, shpBaseType, shxMaxBytes, simaDecode } from '../../../cad-engine/index';
@@ -462,17 +462,7 @@ export const GeoOverlay = {
     ensureLeafletCss();
     const bar = document.createElement('div');
     bar.className = 'gm-bar';
-    const btn = (label: string, title: string, fn: () => void) => {
-      const b = document.createElement('button');
-      b.type = 'button'; b.textContent = label; b.title = title;
-      b.addEventListener('click', fn);
-      return b;
-    };
-    const baseBtns = (Object.keys(TILES) as (keyof typeof TILES)[]).map(k => {
-      const b = btn(TILES[k].label, '背景を国土地理院の' + TILES[k].label + 'にする', () => GeoOverlay.setBase(k));
-      b.dataset.base = k;
-      return b;
-    });
+    const baseBtns = baseButtons(k => GeoOverlay.setBase(k));   // 【変更 0.1675】
     const sel = document.createElement('select');
     sel.title = '平面直角座標系 (第 I〜XIX 系)。.prj・GeoTIFF で決まらないものに使う';
     sel.addEventListener('change', () => { GeoOverlay.zone = sel.value ? Number(sel.value) : null; void GeoOverlay.refresh(true); });
@@ -490,8 +480,8 @@ export const GeoOverlay = {
     const info = document.createElement('span');
     info.className = 'gm-info';
     GeoOverlay.info = info;
-    bar.append(btn('全体', '重ねたもの全体が入るように合わせる', () => GeoOverlay.fit(true)), ...baseBtns, sel, op,
-      btn('閉じる', '地図を閉じて元の表示に戻る (G・Esc)', () => GeoOverlay.close()), info);
+    bar.append(mapButton('全体', '重ねたもの全体が入るように合わせる', () => GeoOverlay.fit(true)), ...baseBtns, sel, op,
+      mapButton('閉じる', '地図を閉じて元の表示に戻る (G・Esc)', () => GeoOverlay.close()), info);
     const body = document.createElement('div');
     body.className = 'go-body';
     const list = document.createElement('div');
@@ -503,7 +493,7 @@ export const GeoOverlay = {
     host.append(bar, body);
     GeoOverlay.bar = bar; GeoOverlay.list = list;
     const map = L.map(el, { keyboard: false, zoomControl: true, attributionControl: false, preferCanvas: true, maxZoom: 22 });
-    L.control.attribution({ position: 'bottomleft', prefix: '<a href="https://leafletjs.com" target="_blank" rel="noopener noreferrer">Leaflet</a>' }).addTo(map);
+    leafletCredit(map);   // 【変更 0.1675】
     // 写真は図形 (overlayPane、400) の下、背景の地図 (200) の上
     map.createPane('goPhoto').style.zIndex = '350';
     map.setView([36, 138], 5);
