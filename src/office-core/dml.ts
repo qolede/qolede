@@ -253,7 +253,7 @@ export const Dml = (() => {
     if (ref && ooxmlNum(ooxmlAttr(ref, 'idx'), 0) > 0) return dmlColor(ref, th);
     return null;
   }
-  function lineOf(spPr: Element | null, style: Element | null, ctx: DmlCtx, isConnector?: boolean): DmlLine | null {
+  function lineOf(spPr: Element | null, style: Element | null, ctx: DmlCtx): DmlLine | null {   // 【変更 0.1633】使っていなかった第 4 引数 (isConnector) を外した
     const th = ctx.theme;
     const ln = ooxmlChild(spPr, 'ln');
     const ref = ooxmlChild(style, 'lnRef');
@@ -387,13 +387,13 @@ export const Dml = (() => {
     const xf = xfrmOf(spPr);
     place(wrap, box, xf);
     const bf = ooxmlChild(node, 'blipFill');
-    await fillImage(wrap, bf, box, ctx, xf);
+    await fillImage(wrap, bf, ctx, xf);
     const ln = lineOf(spPr, ooxmlChild(node, 'style'), ctx);
     if (ln) wrap.style.outline = f(ln.width) + 'px solid ' + ln.color;
     return wrap;
   }
   // 画像を箱いっぱいに置く (トリミング srcRect も反映)
-  async function fillImage(wrap: HTMLElement, bf: Element | null, box: DmlBox, ctx: DmlCtx, xf: DmlXfrm | null) {
+  async function fillImage(wrap: HTMLElement, bf: Element | null, ctx: DmlCtx, xf: DmlXfrm | null) {   // 【変更 0.1633】使っていなかった box を外した
     const blip = ooxmlChild(bf, 'blip');
     let id = ooxmlRelId(blip, 'embed');
     // SVG 画像があれば、くっきりする方を使う
@@ -449,7 +449,7 @@ export const Dml = (() => {
       return el;
     }
     if (/diagram/.test(uri)) {
-      el.appendChild(await diagramBox(ooxmlChild(gd, 'relIds'), box, ctx));
+      el.appendChild(await diagramBox(ooxmlChild(gd, 'relIds'), ctx));
       return el;
     }
     el.appendChild(htmlEl('div', 'oc-ph', '埋め込まれたオブジェクト (表示できません)'));
@@ -479,7 +479,7 @@ export const Dml = (() => {
     return d;
   }
   // SmartArt: Office が保存しておく「描画済みの図形」(diagramDrawing) があればそれを描く
-  async function diagramBox(relIds: Element | null, box: DmlBox, ctx: DmlCtx) {
+  async function diagramBox(relIds: Element | null, ctx: DmlCtx) {   // 【変更 0.1633】使っていなかった box を外した
     // 【修正 0.185】SmartArt の中に自分自身を指す SmartArt があると、終わりなく描き続けた。深さに上限を置く。
     if ((ctx.dgDepth || 0) >= 4) return htmlEl('div', 'oc-ph', 'SmartArt (表示できません)');
     try {
@@ -523,7 +523,7 @@ export const Dml = (() => {
     const isConn = node.localName === 'cxnSp';
     const g: DmlPath = geomC ? customPath(geomC, w, hh) : presetPath((geomP && ooxmlAttr(geomP, 'prst')) || 'rect', w, hh, adjOf(geomP));
     const fill = (g.open || isConn) ? null : fillOf(spPr, style, ctx);
-    const line = lineOf(spPr, style, ctx, isConn);
+    const line = lineOf(spPr, style, ctx);
     if (fill || line) {
       const svg = svgEl('svg', { class: 'oc-geo', width: f(w), height: f(hh), viewBox: `0 0 ${f(w)} ${f(hh)}`, 'aria-hidden': 'true' });
       if (xf && (xf.flipH || xf.flipV)) svg.style.transform = 'scale(' + (xf.flipH ? -1 : 1) + ',' + (xf.flipV ? -1 : 1) + ')';
@@ -540,7 +540,7 @@ export const Dml = (() => {
       } else if (fill?.blip) {
         p.setAttribute('fill', 'none');
         const pic = htmlEl('div', 'oc-pic oc-fillpic');
-        await fillImage(pic, fill.blip, box, ctx, null);
+        await fillImage(pic, fill.blip, ctx, null);
         el.appendChild(pic);
       } else if (fill) {
         p.setAttribute('fill', fill.color || 'none');

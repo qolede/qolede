@@ -203,7 +203,7 @@
     const DP = window.EDelivViewer && window.EDelivViewer.DOMPurify;
     if (!DP || !DP.isSupported || typeof DP.sanitize !== 'function') return purifier;
     // href は従来と同じ URL_OK で判定する (DOMPurify の既定は http(s): や "//" を通す)
-    DP.addHook('uponSanitizeAttribute', function (node: Element, data: { attrName: string; attrValue: string; keepAttr: boolean }) {
+    DP.addHook('uponSanitizeAttribute', function (_node: Element, data: { attrName: string; attrValue: string; keepAttr: boolean }) {
       if (epubMode) {   // 【追加 0.1140】EPUB の本文
         if (data.attrName === 'href' || data.attrName === 'src') { if (!EPUB_URL_OK(data.attrName, String(data.attrValue == null ? '' : data.attrValue))) data.keepAttr = false; }
         else if (data.attrName === 'style') {

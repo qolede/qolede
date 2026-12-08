@@ -59,7 +59,7 @@ export const MdRender = {
     md.validateLink = (url: string) => MdRender.OK_URL.test(String(url).trim()) || /^data:image\//i.test(String(url).trim()) || MdRender.REL.test(String(url).trim());
     const esc = md.utils.escapeHtml;
     const r = md.renderer.rules;
-    r.image = ((tokens, i, opts, env, self) => {
+    r.image = ((tokens, i, _opts, _env, _self) => {
       const tok = tokens[i];
       const src = tok.attrGet('src') || '';
       // 【変更 0.803】代わりの文字は子のトークンを全部たどって平文にする (文字参照・インラインのコード・入れ子の画像も)。0.766 までは
@@ -67,7 +67,7 @@ export const MdRender = {
       const alt = mdPlain(tok.children || []);
       return '<span class="md-img" title="画像は表示しません: ' + esc(src.slice(0, 300)) + '">🖼 ' + esc(alt || src.slice(0, 300)) + '</span>';
     }) as MdRule;
-    r.link_open = ((tokens, i, opts, env, self) => {
+    r.link_open = ((tokens, i, opts, _env, self) => {
       const tok = tokens[i];
       const href = tok.attrGet('href') || '';
       if (/^data:/i.test(href)) { tok.attrs = [['class', 'md-link']]; return '<span class="md-link">'; }
@@ -81,7 +81,7 @@ export const MdRender = {
       tok.attrSet('title', md.normalizeLinkText(href));
       return self.renderToken(tokens, i, opts);
     }) as MdRule;
-    r.link_close = ((tokens, i, opts, env, self) => {
+    r.link_close = ((tokens, i, _opts, _env, _self) => {
       for (let k = i - 1; k >= 0; k--) {
         if (tokens[k].type === 'link_open' && tokens[k].level === tokens[i].level) return tokens[k].attrGet('class') === 'md-link' ? '</span>' : '</a>';
       }

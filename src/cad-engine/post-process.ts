@@ -211,7 +211,7 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
   /**
    * Collects block names that are referenced by entities (DIMENSION or INSERT).
    */
-  static collectReferencedBlockNames(entities: CadEntity[], blocks?: CadBlocks): Set<string> {
+  static collectReferencedBlockNames(entities: CadEntity[]): Set<string> {   // 【変更 0.1633】使っていなかった第 2 引数 (blocks) を外した
     const referenced = new Set<string>();
     for (const e of entities) {
       // 【重大修正・解消済み】CadInsertには以前blockName()というメソッドが無く、

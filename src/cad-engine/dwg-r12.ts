@@ -202,7 +202,7 @@ export class DwgR12Reader {
       });
     } else if (bsec.size) {
       // R10: 表に位置が無い。節の頭から BLOCK〜ENDBLK を順に読み、消していない表の行に順に当てる
-      const all = this.walk(SEC_BLOCK, 0, false), live = this.tables.BLOCK.map((r, i) => i).filter(i => this.blockNames[i]);
+      const all = this.walk(SEC_BLOCK, 0, false), live = this.tables.BLOCK.map((_r, i) => i).filter(i => this.blockNames[i]);
       let cur: Rec[] = [], k = 0;
       for (const x of all) {
         if (x[0].value === 'BLOCK') cur = [];

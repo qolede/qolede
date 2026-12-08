@@ -51,7 +51,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
   static WCS_TYPES = new Set(['LINE', 'POINT', '3DFACE', 'LEADER', 'MLINE', 'SPLINE', 'ELLIPSE', 'MTEXT', 'TOLERANCE']);
   // -------------------------------------------------------------------------------------------------
   // 【修正】引数を buffer に変更し、最初の2行を書き換え
-  static async parse(buffer: ArrayBuffer, providedFileName: string | null = null) {
+  static async parse(buffer: ArrayBuffer, _providedFileName: string | null = null) {
     const u8 = new Uint8Array(buffer);
     const sentinel = "AutoCAD Binary DXF\r\n\x1A\x00";
     let isBinary = true;
@@ -218,7 +218,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     this.applyPointDisplay(header, modelEntities, entResult.paperEntities, blocks);
     const blockViewports = this.parsePaperSpaceViewports(sections['BLOCKS'] || []);
     DocumentPostProcessor.fillDimensionBlockText(modelEntities, blocks);
-    const referenced = DocumentPostProcessor.collectReferencedBlockNames(modelEntities, blocks);
+    const referenced = DocumentPostProcessor.collectReferencedBlockNames(modelEntities);
     const expanded = [...modelEntities];
     DocumentPostProcessor.expandOrphanedDimensionBlocks(expanded, blocks, referenced);
     DocumentPostProcessor.deduplicateDimensionTexts(expanded, modelEntities.length);   // 【修正 0.872】展開して足した文字だけが対象 (0.848 のレビュー C3)
@@ -239,7 +239,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
   /** 【追加 0.971】「^ と文字」を元の文字に戻す。^ + 空白 → ^、^@〜^_ → 制御文字 (0〜31)。字下げの ^I はタブ、^J は改行にし、
    * ほかの制御文字は画面に出ないので落とす。^ の後が英大文字・@[\]^_ 以外なら書き換えない (AutoCAD でない道具の書いた「x^2」など) */
   static decodeCaret(s: string) {
-    return s.replace(/\^([ @-_])/g, (m: string, c: string) => {
+    return s.replace(/\^([ @-_])/g, (_m: string, c: string) => {
       if (c === ' ') return '^';
       const n = c.charCodeAt(0) - 64;
       return n === 9 ? '\t' : n === 10 ? '\n' : '';

@@ -140,7 +140,7 @@ export const TreeAuth = {
   recount() {
     const nodes = TreeView.nodes;
     for (const n of nodes) n.authNg = 0;
-    nodes.forEach((n, idx) => {
+    nodes.forEach(n => {
       if (n.hasKids) return;
       const i = AppState.fileIdMap ? AppState.fileIdMap.get(n.id) : undefined;
       const fd = i === undefined ? null : AppState.files[i];

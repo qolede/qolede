@@ -97,7 +97,7 @@ export async function openOfficeFile(file: File, buf0?: ArrayBuffer | null) {
         }   // 【追加 0.824】図形描画 (odg)・画像文書 (odi) も同じ描き方
         if (odf !== 'ods') throw new OfficeError(odfUnsupported(odf));
         const { wb, props } = await readOdsZip(z, urls, 'ods');
-        return sheetDoc('ods', wb, props, urls, destroy);
+        return sheetDoc('ods', wb, props, destroy);
       }
       const props = await readOoxmlProps(z);
       const rr = await readRels(z, '');
@@ -106,7 +106,7 @@ export async function openOfficeFile(file: File, buf0?: ArrayBuffer | null) {
       if (/^xl\//.test(main) || (!main && z.has('xl/workbook.xml'))) {
         if (/\.bin$/.test(main)) throw new OfficeError('Excel バイナリ ブック (.xlsb) には対応していません。');
         const wb = await readXlsx(z, { urls });
-        return sheetDoc('xlsx', wb, props, urls, destroy);
+        return sheetDoc('xlsx', wb, props, destroy);
       }
       if (/^word\//.test(main) || (!main && z.has('word/document.xml'))) {
         const d = new DocxDoc(z, { urls });
@@ -142,7 +142,7 @@ export async function openOfficeFile(file: File, buf0?: ArrayBuffer | null) {
       const props = outerProps || readSummaryInfo(cfb.stream('\u0005SummaryInformation'));
       if (cfb.has('Workbook') || cfb.has('Book')) {
         const wb = readXls(cfb);
-        const d = sheetDoc('xls', wb, props, urls, destroy);
+        const d = sheetDoc('xls', wb, props, destroy);
         // 【追加 0.1081】既定のパスワードで暗号化を解いたブックは、そのことを知らせる (中身は変えていない)
         return wb.decrypted ? Object.assign(d, { note: 'このブックは Excel の既定のパスワードで暗号化されていたので、解いて表示しています。' }) : d;
       }
@@ -276,14 +276,14 @@ export async function openOfficeFile(file: File, buf0?: ArrayBuffer | null) {
         return noted(chartDoc('fodc', c, readOdfMeta(doc), urls, destroy));
       }
       const { wb, props } = await readFlatOds(decodeXmlBytes(new Uint8Array(buf)), urls, notes);
-      return noted(sheetDoc('fods', wb, props, urls, destroy));
+      return noted(sheetDoc('fods', wb, props, destroy));
     }
     // 【追加 0.1137】Excel の XML スプレッドシート 2003
     const head8x = decodeXmlBytes(new Uint8Array(buf, 0, Math.min(8192, buf.byteLength)));
     if (isSpreadsheetMl(head8x)) {
       const notes: string[] = [];
       const { wb, props } = readSpreadsheetMl(decodeXmlBytes(new Uint8Array(buf)), notes);
-      const d = sheetDoc('xmlss', wb, props, urls, destroy);
+      const d = sheetDoc('xmlss', wb, props, destroy);
       return notes.length ? Object.assign(d, { note: notes[0] }) : d;
     }
     if (/^\s*</.test(head1)) throw new OfficeError('このファイルの中身は HTML / XML 形式です (Office 2003 XML などで保存されたもの)。この形式の表示には対応していません。');
@@ -293,7 +293,7 @@ export async function openOfficeFile(file: File, buf0?: ArrayBuffer | null) {
     throw e;
   }
 }
-function sheetDoc(format: string, wb: XlWorkbook, props: DocProps, urls: OfficeUrls, destroy: () => void) {
+function sheetDoc(format: string, wb: XlWorkbook, props: DocProps, destroy: () => void) {   // 【変更 0.1633】使っていなかった urls を外した
   let cur: SheetView | null = null, req = 0;   // req: 頼まれた順の番号 (0.212)
   return {
     kind: 'sheet', format, info: props, sheets: wb.sheets, active: wb.active,
@@ -471,7 +471,7 @@ export function textTable(text: string, opts?: { delimiter?: string | null; name
     xfs: [xf(null), xf('right'), xf(null, true)],
     sheets: [{ name: o.name || 'CSV', state: 'visible', kind: 'sheet', load: async () => sh }]
   };
-  const doc: ReturnType<typeof sheetDoc> & { rowCount?: number; cut?: boolean; delimiter?: string; unclosed?: number } = sheetDoc('csv', wb, {}, [], () => {});
+  const doc: ReturnType<typeof sheetDoc> & { rowCount?: number; cut?: boolean; delimiter?: string; unclosed?: number } = sheetDoc('csv', wb, {}, () => {});
   doc.rowCount = rows.length;
   doc.cut = cut;
   doc.unclosed = unclosed;

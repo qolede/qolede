@@ -202,7 +202,7 @@ export async function showPreview(index: number, options: any = {}) {   // optio
     })();
   }
   // 【変更 0.150】関連の帯を先に更新し、右下のボタンはその結果で決める。
-  RefStrip.update(index, fileData);
+  RefStrip.update(index);
   renderRefButtons(index, fileData);
   // ツリーの選択状態を同期(祖先を自動展開してスクロール)
   if (TreeView.rootEl) TreeView.select(fileData.id, true);

@@ -16,7 +16,7 @@ const SXF_SYMBOL_TEXT_MM = 1;
 // =================================================================================================
 export class SfcReader { // mathacad/reader/sfc/SfcReader.java
   // -------------------------------------------------------------------------------------------------
-  static async parse(buffer: ArrayBuffer, fileName: string | null) {
+  static async parse(buffer: ArrayBuffer, _fileName: string | null) {
     const text = SfcReader.decodeText(buffer);
     const features = SfcReader.extractFeatures(text);
     // SfcReaderは内部でSxfFeatureParserを呼び出し完結させる
@@ -525,7 +525,7 @@ export class SxfFeatureParser { // mathacad/reader/sxf/SxfFeatureParser.java
       paperLayouts.push(new PaperLayout([], fb, fb, [], sheetWidth, sheetHeight, 0));
     }
     DocumentPostProcessor.fillDimensionBlockText(entities, blocks); // ※SFCはブロックを持たないがパイプライン統一のため
-    const referenced = DocumentPostProcessor.collectReferencedBlockNames(entities, blocks);
+    const referenced = DocumentPostProcessor.collectReferencedBlockNames(entities);
     const expanded = [...entities];
     DocumentPostProcessor.expandOrphanedDimensionBlocks(expanded, blocks, referenced);
     // 【修正 0.872】寸法の文字の重複除去は呼ばない。SXF の寸法はフィーチャ 1 つに文字 1 つで、二重にならない。0.871 までは図面の直下の同じ文字・近い数を消していた (0.848 のレビュー C3)

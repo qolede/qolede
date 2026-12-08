@@ -812,9 +812,9 @@ export class DwgHelpers {
     }
   }
   // -------------------------------------------------------------------------------------------------
-  static finishDocument(entities: CadEntity[], blocks: Record<string, CadBlock>, layoutInfos: Map<string, DwgLayoutInfo>, psHandles: bigint[], objMap: Map<bigint, number>, layers: Record<string, CadLayer>, lineTypes: Record<string, number[]> = {}, hv: DwgHeaderVars | null = null) {
+  static finishDocument(entities: CadEntity[], blocks: Record<string, CadBlock>, layoutInfos: Map<string, DwgLayoutInfo>, layers: Record<string, CadLayer>, lineTypes: Record<string, number[]> = {}, hv: DwgHeaderVars | null = null) {
     DocumentPostProcessor.fillDimensionBlockText(entities, blocks);
-    const referenced = DocumentPostProcessor.collectReferencedBlockNames(entities, blocks);
+    const referenced = DocumentPostProcessor.collectReferencedBlockNames(entities);
     const expanded = [...entities];
     DocumentPostProcessor.expandOrphanedDimensionBlocks(expanded, blocks, referenced);
     DocumentPostProcessor.deduplicateDimensionTexts(expanded, entities.length);   // 【修正 0.872】展開して足した文字だけが対象 (0.848 のレビュー C3)

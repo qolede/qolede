@@ -48,7 +48,6 @@ describe('拡張データのあるブロック', () => {
     p.parserName = 'Dwg2004Parser';
     p.blockCtrl = 1n;
     p.objectMap = new Map([[1n, 1], [10n, 10], [11n, 11]]);
-    p.psBlockHandles = [];
     p.psBlockKeyByHandle = new Map();
     p.createObjReader = (off: number) => readers.get(off);
     p.parseEntity = () => new CadLine(new Point2D(0, 0), new Point2D(1, 0), EntityProperties.defaults());

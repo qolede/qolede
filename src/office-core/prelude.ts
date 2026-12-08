@@ -133,7 +133,7 @@ export function ooxmlText(el: Element | null | undefined) { return el ? el.textC
 
 // Excel / OOXML の文字列に入る _x000D_ のような逃がし表記を戻す
 export function unescapeX(s: string) {
-  return s.indexOf('_x') < 0 ? s : s.replace(/_x([0-9A-Fa-f]{4})_/g, (m: string, h: string) => String.fromCharCode(parseInt(h, 16)));
+  return s.indexOf('_x') < 0 ? s : s.replace(/_x([0-9A-Fa-f]{4})_/g, (_m: string, h: string) => String.fromCharCode(parseInt(h, 16)));
 }
 
 export function htmlEl<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string | null, txt?: string | null): HTMLElementTagNameMap[K] {

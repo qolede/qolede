@@ -340,7 +340,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     return { doc, ev: reader.ev };
   }
   // -------------------------------------------------------------------------------------------------
-  static async parseAs(buffer: ArrayBuffer, providedFileName: string | null, enc: 'cp932' | 'utf-8') {
+  static async parseAs(buffer: ArrayBuffer, _providedFileName: string | null, enc: 'cp932' | 'utf-8') {
     const reader = new JwwBinaryReader(buffer, enc);
     const hdr = JwwReader.readHeader(buffer, enc);   // 【変更 0.1033】色の表 (0.758) に、レイヤ名・グループ名・見出しの終わり (版 700) を足した
     reader.colors = hdr.colors;

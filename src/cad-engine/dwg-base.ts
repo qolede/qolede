@@ -104,7 +104,7 @@ export class BaseDwgParser {
   declare blockCtrl: bigint;
   /** 【追加 0.1512】読み飛ばしの記録に出す名前 (Dwg2004Parser など)。R2004・R2007・R2010 で共通にした parseBlocks・parseModelSpaceEntities が使う */
   declare parserName: string;
-  declare psBlockHandles: bigint[];   // 【追加 0.1512】ここで宣言 (0.1511 までは版ごと)。用紙空間ブロックのハンドル
+  // 【削除 0.1633】psBlockHandles (用紙空間ブロックのハンドル)。控えるだけで読む所が無かった (finishDocument の使わない引数だった)。用紙空間は psBlockKeyByHandle で見る
   declare psBlockKeyByHandle: Map<bigint, string>;   // 用紙空間ブロックの「ハンドル → blocks{} のキー」
   acdsSolids: Map<bigint, Uint8Array> | null = null;   // 【追加 0.1090】R2013 以降の立体の形 (ハンドル → SAB)
   declare infoSections?: { summary?: Uint8Array; app?: Uint8Array };   // 【追加 0.1215】区画 AcDb:SummaryInfo・AcDb:AppInfo (R2004 から)
@@ -134,7 +134,7 @@ export class BaseDwgParser {
     // 【変更 0.134】第 3 引数はこれまで常に空の Map だった。LAYOUT から読んだシート名・タブ順をここで渡す。
     return this.withFileInfo(this.attachGeoData(DwgHelpers.finishDocument(entities, blocks,
       this.parseLayoutInfos(this.psBlockKeyByHandle),
-      this.psBlockHandles, this.objectMap, this.parseLayers(), DwgHelpers.applyLtScale(this.parseLineTypes(), this.headerVars?.ltScale), this.headerVars), drawOrder));   // 【変更 0.1215】図面のプロパティを付ける   // 【変更 0.1212】ヘッダーの変数も渡す   // 【変更 0.970】全体の線種の尺度
+      this.parseLayers(), DwgHelpers.applyLtScale(this.parseLineTypes(), this.headerVars?.ltScale), this.headerVars), drawOrder));   // 【変更 0.1215】図面のプロパティを付ける   // 【変更 0.1212】ヘッダーの変数も渡す   // 【変更 0.970】全体の線種の尺度
   }
   // -------------------------------------------------------------------------------------------------
   // 【機能追加】バージョンごとに異なるオブジェクト読み取り手段を統一する
@@ -521,7 +521,7 @@ export class BaseDwgParser {
       BaseDwgParser.collectEntity(ents, this.parseEntity(eh));
     }
   }
-  /** R2004 から: ブロックの定義を読む。用紙空間のブロックは psBlockHandles・psBlockKeyByHandle に控える */
+  /** R2004 から: ブロックの定義を読む。用紙空間のブロックは psBlockKeyByHandle に控える */
   parseBlocks() {
     const blocks: Record<string, CadBlock> = {};
     if (!this.blockCtrl) return blocks;
@@ -532,7 +532,6 @@ export class BaseDwgParser {
       // 【追加 0.133】末尾は *MODEL_SPACE, *PAPER_SPACE の順
       hr.readHandle();   // *MODEL_SPACE (読み進めるだけ。図形は下のブロックの並びから読む)
       const psH = DwgHelpers.resolveHandle(hr.readHandle(), this.blockCtrl);
-      if (psH) this.psBlockHandles.push(psH);
       DwgHelpers.appendPaperSpaceHandle(hdrs, psH);   // 末尾の *PAPER_SPACE も読む
       // 【修正 0.858】ブロック見出し 1 つずつを try で囲む (1 つ壊れても後ろのブロックを読む。0.802 のレビューの C13)。
       // 【修正 0.948】同じブロック見出しを何度も並べた細工を除き、図形の数の上限はブロックごとではなく全部のブロックの合計で見る

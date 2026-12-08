@@ -308,13 +308,13 @@ const OfficeView_ = {
     let v: any;   // @silurus/ooxml の表示
     if (kind === 'docx') {
       v = new m.DocxScrollViewer(host, Object.assign({}, base, { enableTextSelection: true, background: 'transparent',
-        onVisiblePageChange: (top: number, total: number, done: boolean) => { if (cache) { cache.pages = total; cache.pagesDone = done; } } }));
+        onVisiblePageChange: (_top: number, total: number, done: boolean) => { if (cache) { cache.pages = total; cache.pagesDone = done; } } }));
     } else if (kind === 'pptx') {
       v = new m.PptxScrollViewer(host, Object.assign({}, base, { enableTextSelection: true, background: 'transparent',
-        onVisibleSlideChange: (top: number, total: number) => { if (cache) cache.pages = total; } }));
+        onVisibleSlideChange: (_top: number, total: number) => { if (cache) cache.pages = total; } }));
     } else {
       v = new m.XlsxViewer(host, Object.assign({}, base, { hiddenSheetMode: 'dim',
-        onSheetChange: (i: number, total: number) => { OfficeView.sheetIndex = i; try { StatusBar.update(); } catch (e) { devLog('StatusBar.update', e); } } }));
+        onSheetChange: (i: number) => { OfficeView.sheetIndex = i; try { StatusBar.update(); } catch (e) { devLog('StatusBar.update', e); } } }));
     }
     OfficeView.lib = { kind, viewer: v, legacy, odf };
     OfficeView.sheetIndex = 0;

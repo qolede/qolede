@@ -170,7 +170,7 @@ async function decodeTiffPageNow(file: Blob, pageIndex: number, options: TiffDec
           reject(error);
         }
       };
-      worker.onerror = function(err) {
+      worker.onerror = function() {
         clearTimeout(timeoutId);
         worker.terminate();
         reject(new Error('TIFFデコード用 Web Worker を起動できませんでした。'));
