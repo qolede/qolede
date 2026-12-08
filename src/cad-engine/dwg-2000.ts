@@ -30,17 +30,7 @@ export class Dwg2000Parser extends BaseDwgParser {
     this.isR2013 = false;
   }
   // -------------------------------------------------------------------------------------------------
-  parse() {
-    this.readFileHeader();
-    const blocks = this.parseBlocks();
-    const entities = this.parseModelSpaceEntities();
-    const drawOrder = this.applySortents(entities, blocks);   // 【追加 0.1184】描く順
-    this.applyXclips(entities, blocks);   // 【追加 0.1185】ブロックの切り抜き
-    this.applyWipeoutFrame(entities, blocks);   // 【追加 0.1341】WIPEOUT の枠 (WIPEOUTVARIABLES)
-    return this.attachGeoData(DwgHelpers.finishDocument(entities, blocks,
-      this.parseLayoutInfos(this.psBlockKeyByHandle),
-      this.psBlockHandles, this.objectMap, this.parseLayers(), DwgHelpers.applyLtScale(this.parseLineTypes(), this.headerVars?.ltScale), this.headerVars), drawOrder);   // 【変更 0.1212】ヘッダーの変数も渡す   // 【変更 0.970】全体の線種の尺度
-  }
+  // 【変更 0.1561】parse() は BaseDwgParser に 1 つにした (R13〜R2000・R2004・R2007・R2010 で同じだった)
   // -------------------------------------------------------------------------------------------------
   readFileHeader() {
     const view = new DataView(this.data.buffer, this.data.byteOffset, this.data.byteLength);
