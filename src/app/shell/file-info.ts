@@ -166,10 +166,10 @@ export const FileInfo = {
       const m = /^\((DWF|W2D) V(\d\d\.\d\d)/.exec(FileInfo.ascii(u8, 0, 12));
       html += FileInfo.row('形式', m ? (m[1] === 'W2D' ? 'W2D (DWF の図形の流れ)' : 'DWF (Autodesk Design Web Format)') : 'DWFx (OPC と XPS の DWF)');
       if (m) html += FileInfo.row('バージョン', m[2]);
-    } else if (ext === 'dcz' || ext === 'bcz') {
+    } else if (ext === 'dcz' || ext === 'bcz' || ext === 'pzd') {   // 【変更 0.1677】.pzd (部品のファイル) も
       // 【追加 0.1342】先頭の「DynaCAD<版> Ver.x.xx」と図面の題名
       const m = /^DynaCAD(\d+)/.exec(FileInfo.ascii(u8, 0, 12));
-      html += FileInfo.row('形式', 'DynaCAD 図面 (形式は非公開。参考表示)');
+      html += FileInfo.row('形式', ext === 'pzd' ? 'DynaCAD 部品 (形式は非公開。参考表示)' : 'DynaCAD 図面 (形式は非公開。参考表示)');
       if (m) html += FileInfo.row('バージョン', 'DynaCAD' + m[1]);
       const eof = u8.indexOf(0x1a);
       if (eof > 0 && eof < 64) {

@@ -59,7 +59,7 @@ const KINDS: Record<string, { label: string; ext: string; exts: string[]; cont?:
   xmlss: { label: 'Excel XML スプレッドシート 2003', ext: 'xml', exts: ['xml'] },   // 【追加 0.1137】
   wordml: { label: 'Word 2003 XML 文書', ext: 'xml', exts: ['xml'] },   // 【追加 0.1138】
   shp: { label: 'ESRI Shapefile (図形)', ext: 'shp', exts: ['shp', 'shx'] },
-  dcz: { label: 'DynaCAD 図面', ext: 'dcz', exts: ['dcz', 'bcz'] },   // 【追加 0.1342】先頭が「DynaCAD」と版の数字 (.bcz も同じ形)   // 【追加 0.947】ファイルコード 9994 (.shx も同じヘッダー)
+  dcz: { label: 'DynaCAD 図面', ext: 'dcz', exts: ['dcz', 'bcz', 'pzd'] },   // 【追加 0.1342】先頭が「DynaCAD」と版の数字 (.bcz も同じ形)   // 【追加 0.947】ファイルコード 9994 (.shx も同じヘッダー)
   zip: { label: 'ZIP 書庫', ext: 'zip', exts: ['zip', 'sfz', 'p2z', 'kmz', 'dwfx', 'docx', 'xlsx', 'pptx', 'odt', 'ods', 'odp', 'ott', 'ots'], cont: true }
 };
 

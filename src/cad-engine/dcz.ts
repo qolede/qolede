@@ -17,13 +17,17 @@
 //              0x8c 楕円 (3 行目 = 中心、4 行目 = 長軸の半分、5 行目 = 傾き θ (短軸 = 長軸 × sin θ) と長軸の向き。0.1371)、
 //              0xa5 引出線付きの文字、0x85 点の印、0x95 矢印、0x10 部品の配置 (2 行目 = 位置と部品の番号、3 行目 = 倍率、
 //              5・6 行目 = 回転と倍率の行列)。部品の番号は、図面の後ろの部品の表 (縮尺の文字「1:1」で終わる 7 行) の順。
-//     描かないもの: 0x90 寸法 (同じ所に分解した線・矢印・文字が別にある)、0x98 (書体の字形らしい)、0x20〜0x22 (まとまりの参照・
-//              表示の枠)、0x91・0x94 (表示の枠)。
+//     まとまり 【追加 0.1677】まとまり (グループ) の表 (「u32 0、件数 + 1、合計」と「種類、始まり、行数」の行) の後に中身。中身は
+//              0x20・0x21・0x90 (寸法を分解した線・文字)・0x94 (ハッチングの境界と模様の線分) が 3 行目で指すものだけ描く。
+//              中身の 9 バイト目が 1 の記録は、色・線種・レイヤを指した記録から受け継ぐ。0x94 の種類 11 は塗りつぶし、0x86 は曲線。
+//              署名の後が 1A 00 02 のものは部品のファイル (.pzd) で、部品の中身をその場に描く。
+//     描かないもの: 0x90・0x20〜0x22 そのもの (参照)、0x98 のうちまとまりの外のもの (書体の字形らしい)、0x22 (表示の枠。001 の地図は
+//              まとまりの中身として描ける。枠での切り取りはしない)、0x91 (境界。0x94 が使う)。
 //   座標は用紙の上の mm で、用紙の中心がほぼ原点。
 // =================================================================================================
 import { FormatError } from '../common/errors';
 import { CAD_EXPAND_DOC_ENTITIES, DCZ_DECLARED_BYTES, DCZ_EXPANDED_BYTES, DCZ_IMAGES, DCZ_LAYERS, DCZ_LINE_TYPES, DCZ_RECORD_ROWS, DCZ_SANE_COORD } from '../common/limits';
-import { CadArc, CadCircle, CadColor, CadDocument, CadEllipse, CadHeader, CadLayer, CadLine, CadPolyline, CadText, EntityProperties, ParseWarn, Point2D } from './model';
+import { CadArc, CadCircle, CadColor, CadDocument, CadEllipse, CadHatch, CadHeader, CadLayer, CadLine, CadPolyline, CadText, EntityProperties, ParseWarn, Point2D } from './model';
 import type { CadEntity, SxfRaster } from './model';
 
 const ROW = 32;
@@ -56,6 +60,9 @@ export interface DczMeta {
   hiddenLayers: number;   // 【追加 0.1362】表示しないレイヤの図形の数
   background: string; // 【追加 0.1363】DynaCAD ビューアの画面の地の色 (#rrggbb。色の表が無ければ '')。今は描き方には使わない
   extraRows: number;   // 【追加 0.1343】図面の後ろの索引 (u32 0 の後に 00 02 00 00 の行が続く) から先の行の数。描かない
+  groups: number;      // 【追加 0.1677】まとまりの表の件数 (0 = 表が無い)
+  groupsDrawn: number; // 【追加 0.1677】参照から辿れて描いたまとまりの数
+  partFile: boolean;   // 【追加 0.1677】部品のファイル (.pzd。署名の後が 1A 00 02)
 }
 
 interface Def { base: Point2D; min: Point2D; max: Point2D; ents: { t: number; rows: number; n: number }[]; flagged: boolean; row: number }
@@ -80,6 +87,11 @@ export const DczReader = {
       title = new TextDecoder('shift_jis').decode(u8.subarray(a, b)).trim();
     }
     return { version, title };
+  },
+  /** 【追加 0.1677】部品のファイル (.pzd) か。中身は .dcz と同じ形で、署名の 1A の後が 00 02 (.dcz は 00 01)。部品 1 つの定義だけが入る */
+  isPartFile(u8: Uint8Array): boolean {
+    const eof = u8.indexOf(0x1a, 0);
+    return eof > 0 && eof < 64 && u8[eof + 1] === 0 && u8[eof + 2] === 2;
   },
   /** 本体の始まりの候補 (FF × 32 + 00000000 03000000 の位置 + 28) */
   candidates(u8: Uint8Array): number[] {
@@ -427,12 +439,42 @@ export const DczReader = {
     }
 
     // ---- 図形を並べる ----
-    const meta: DczMeta = { version: head.version, title: head.title, start: best, rows: nRows, declared, settings: DczReader.settingsAt(u8, bodyEnd + 10), truncated, counts: {}, ignored: {}, layers: layerNames, parts: defs.length, inserts: 0, insertsDrawn: 0, images: 0, hidden: 0, extraRows: 0, layerRows: secRows, hiddenLayers: 0, background: pal ? '#' + pal.background.map(v => v.toString(16).padStart(2, '0')).join('') : '' };
+    const meta: DczMeta = { version: head.version, title: head.title, start: best, rows: nRows, declared, settings: DczReader.settingsAt(u8, bodyEnd + 10), truncated, counts: {}, ignored: {}, layers: layerNames, parts: defs.length, inserts: 0, insertsDrawn: 0, images: 0, hidden: 0, extraRows: 0, layerRows: secRows, hiddenLayers: 0, groups: 0, groupsDrawn: 0, partFile: DczReader.isPartFile(u8), background: pal ? '#' + pal.background.map(v => v.toString(16).padStart(2, '0')).join('') : '' };
     const recs: { t: number; r: number; n: number; part: boolean; hidden: boolean }[] = [];
     // 【追加 0.1343】図面の後ろの索引: u32 0 の行の後に「00 02 00 00、始まり、行数」の行が 3 つ以上続く。
     // そこから先は図面に描かれない別の塊 (縮小画像にも出ない) なので読まない
     const isIndex = (q: number) => q + 3 < nRows && U32(q, 0) === 0 && U32(q, 4) > 0
       && [1, 2, 3].every(k => U32(q + k, 0) === 0x200);
+    // 【追加 0.1677】まとまり (グループ) の表: 「u32 0、件数 + 1、中身の行の合計」の行の後に、件数だけ「種類 (0・0x200・4)、始まり、行数」の行
+    //   (始まりは前の行の始まり + 行数、合計は 3 つ目の数)。その後に中身が並ぶ。まとまりの中身は、その場には描かない。
+    //   見える記録の参照 (0x20・0x21・0x90 寸法・0x94 ハッチングの 2 行目) から辿れるものだけ描く。0x90 の 2 行目の 4 バイト目は
+    //   寸法を分解した線・点の印・文字のまとまりの番号。0.1676 までは、0x200 の種類で始まる表を「後ろの索引」としてそこで読み終えて
+    //   いたので、版 9・16 の寸法 (p9-10 など) と、版 21 の 001 の大部分を描いていなかった。また、表示しない寸法 (区分 0x88) や
+    //   雛形に残った使われないまとまりまで描くと二重になる (04-A-1。0.1343 でそこで読み終えた理由)。
+    //   レイヤの区分の表 (6.1.1) も同じ形だが、4 つ目の数がレイヤの番号 (1 から増える) なので見分けられる。いちばん件数の多い表を使う
+    let grp: { q: number; base: number; tot: number; starts: number[] } | null = null;
+    for (let q = 0; q + 3 < nRows; q++) {
+      const n = U32(q, 4), tot = U32(q, 8);
+      if (U32(q, 0) !== 0 || n < 3 || tot < 1 || (B(q, 3) & 0x80) || q + n + tot > nRows || U32(q + 1, 4) !== 0 || (grp && n - 1 <= grp.starts.length)) continue;
+      let sum = 0, prev = 0, layerLike = true, okT = true;
+      const starts: number[] = [];
+      for (let k = 1; k < n; k++) {
+        const st = U32(q + k, 4), ly = U32(q + k, 12);
+        if (st !== sum || (U32(q + k, 0) & ~0x206) !== 0) { okT = false; break; }
+        if (!(ly > prev)) layerLike = false;
+        prev = ly; starts.push(st); sum += U32(q + k, 8);
+      }
+      if (okT && !layerLike && sum === tot) grp = { q, base: q + n, tot, starts };
+    }
+    if (grp) meta.groups = grp.starts.length;
+    /** r 行目が入っているまとまりの番号 (1 から。まとまりの中身でなければ 0) */
+    const groupOf = (r: number) => {
+      if (!grp || r < grp.base || r >= grp.base + grp.tot) return 0;
+      const off = r - grp.base, st = grp.starts;
+      let lo = 0, hi = st.length - 1;
+      while (lo < hi) { const m = (lo + hi + 1) >> 1; if (st[m] <= off) lo = m; else hi = m - 1; }
+      return lo + 1;
+    };
     let end = nRows;
     let r = 0;
     while (r < nRows && !(isHead(r) && B(r, 0) >= 0x80 && B(r, 0) <= 0xa5)) r++;
@@ -444,8 +486,34 @@ export const DczReader = {
         // 【追加 0.1343】3 バイト目 = 0x88 は消した図形・前の版の写しで、DynaCAD でも縮小画像でも見えない
         recs.push({ t: B(r, 0), r, n, part: (B(r, 2) & 0x20) !== 0, hidden: B(r, 3) === 0x88 });
         r += U32(r, 4);
-      } else if (isIndex(r)) { end = r; meta.extraRows = nRows - r; break; }
+      } else if (isIndex(r) && !(grp && r === grp.q)) { end = r; meta.extraRows = nRows - r; break; }
       else r++;
+    }
+    // 【追加 0.1677】参照から辿れるまとまり
+    const reached = new Set<number>();
+    /** まとまりを最初に指した記録の行 (色・線種・レイヤを受け継ぐ元) */
+    const owner = new Map<number, number>();
+    const members = new Map<number, typeof recs>();
+    if (grp) {
+      for (const rec of recs) { const g = groupOf(rec.r); if (g) { const m = members.get(g); if (m) m.push(rec); else members.set(g, [rec]); } }
+      const refsOf = (rec: { t: number; r: number; n: number; hidden: boolean }) => {
+        if (rec.hidden || rec.n < 3) return [];
+        if (rec.t === 0x20 || rec.t === 0x21 || rec.t === 0x90) return [U32(rec.r + 2, 4)];
+        if (rec.t === 0x94) return [U32(rec.r + 2, 4), U32(rec.r + 2, 12)];
+        return [];
+      };
+      const stack: [number, number][] = [];
+      const refer = (rec: { t: number; r: number; n: number; hidden: boolean }) => { for (const g of refsOf(rec)) stack.push([g, rec.r]); };
+      for (const rec of recs) if (!groupOf(rec.r)) refer(rec);
+      stack.reverse();
+      while (stack.length) {
+        const [g, from] = stack.pop()!;
+        if (g < 1 || g > grp.starts.length || reached.has(g)) continue;
+        reached.add(g);
+        owner.set(g, from);
+        for (const rec of members.get(g) || []) refer(rec);
+      }
+      meta.groupsDrawn = reached.size;
     }
     // 部品の中身。版 7 は中身に印 (2 バイト目 0x20) があり、範囲に入る部品の表に振り分ける。
     // 版 9 は印が無く、部品の表の後ろに「名前の行、u32 2 と 0 の 2 行 (8 バイト目 = 中身の行数)、中身」が表の順に並ぶ
@@ -454,7 +522,9 @@ export const DczReader = {
       const a = pt(rec.r), b = pt(rec.r + 1), e = 1e-6;
       return !!a && !!b && a.x >= d.min.x - e && a.y >= d.min.y - e && b.x <= d.max.x + e && b.y <= d.max.y + e;
     };
-    if (defs.length) {
+    // 【追加 0.1677】部品のファイル (.pzd) は部品の中身 (2 バイト目 0x20) しか無いので、その場に描く。DynaCAD ビューアは .pzd を開けない
+    if (meta.partFile) for (const rec of recs) rec.part = false;
+    else if (defs.length) {
       // 【変更 0.1371】部品の表の 1 行目 (範囲の最小の行) の 4 バイト目 = 中身の始まり、8 バイト目 = 中身の行数 (中身の並びの頭から数える。
       //   部品の順に隙間なく並ぶ)。2 行目の 4 バイト目は配置の数。版 7 は中身が表の後ろにこの順で並ぶので、行の位置で部品に振り分ける。
       //   0.1370 までは範囲に入る最初の部品にしていたので、範囲が同じ部品 (見本 001 の 3・8・14) や、範囲から 0.01 mm はみ出す中身が
@@ -500,7 +570,13 @@ export const DczReader = {
     let budget = CAD_EXPAND_DOC_ENTITIES;
     const count = (k: string) => { meta.counts[k] = (meta.counts[k] || 0) + 1; };
     type Xf = ((p: Point2D) => Point2D) | null;
-    const props = (h0: number, id: string) => EntityProperties.of(id, layerOf(secLayer[h0]), B(h0, 8) ? color(B(h0, 8)) : CadColor.byLayer(), B(h0, 10) === 255 ? '' : (ltName(B(h0, 10)) || 'CONTINUOUS'), EntityProperties.LW_BY_LAYER);   // 【変更 0.1343】10 バイト目 = 線種 (255 = レイヤのとおり)   // ペン 0 はレイヤの色
+    // 【追加 0.1677】まとまりの中身で 9 バイト目が 1 のもの (5 01 ff 01 ff の形) は、色・線種・レイヤを、そのまとまりを指した記録から受け継ぐ
+    //   (AutoCAD のブロックの「BYBLOCK」に当たる)。p9-10 の寸法は中身がペン 5 (青) だが、指す 0x90 はペン 0 で寸法のレイヤ (緑) の色になる
+    const attrRow = (h0: number) => {
+      for (let k = 0; k < 16 && B(h0, 9) === 1; k++) { const o = owner.get(groupOf(h0)); if (o === undefined) break; h0 = o; }
+      return h0;
+    };
+    const props = (h0: number, id: string) => { h0 = attrRow(h0); return EntityProperties.of(id, layerOf(secLayer[h0]), B(h0, 8) ? color(B(h0, 8)) : CadColor.byLayer(), B(h0, 10) === 255 ? '' : (ltName(B(h0, 10)) || 'CONTINUOUS'), EntityProperties.LW_BY_LAYER); };   // 【変更 0.1343】10 バイト目 = 線種 (255 = レイヤのとおり)   // ペン 0 はレイヤの色
     const P = (p: Point2D, xf: Xf) => (xf ? xf(p) : p);
     const push = (e: CadEntity) => { if (--budget >= 0) ents.push(e); };
     /** 1 つの記録を図形にする。描かない種類は false */
@@ -590,6 +666,50 @@ export const DczReader = {
           };
           push(new CadPolyline([wing(1), tip, wing(-1)].map(p => new CadPolyline.Vertex(P(p, xf))), false, pr));
           count('矢印'); return true;
+        }
+        case 0x86: {
+          // 【追加 0.1677】曲線 (点を滑らかに結ぶ線らしい): 2 行目の 4 バイト目 = 点の数、2 行目から点。点を結ぶ折れ線で示す (001・002 の地図の線)
+          const c = U32(h0 + 2, 4), vs: Point2D[] = [];
+          for (let k = 2; k < n && k < 2 + c; k++) { const p = pt(h0 + k); if (p) vs.push(P(p, xf)); }
+          if (vs.length < 2) throw new Error('曲線の点が足りない');
+          push(new CadPolyline(vs.map(p => new CadPolyline.Vertex(p)), false, pr)); count('曲線'); return true;
+        }
+        case 0x98: {
+          // 【追加 0.1677】模様のハッチングを線分に分けたもの (まとまりの中だけ): 2 行目の 4 バイト目 = 線分の数 c、2 行目から 2c 行が端の点の組。
+          //   本体の終わりの方にある 0x98 (まとまりの外) は書体の字形らしく、描かない
+          const c = U32(h0 + 2, 4);
+          if (!groupOf(h0) || c < 1 || 2 + 2 * c !== n) return false;
+          for (let k = 0; k < c; k++) {
+            const a = pt(h0 + 2 + 2 * k), b = pt(h0 + 3 + 2 * k);
+            if (a && b) push(new CadLine(P(a, xf), P(b, xf), pr));
+          }
+          count('ハッチングの線'); return true;
+        }
+        case 0x94: {
+          // 【追加 0.1677】ハッチング: 2 行目 = まとまり A の番号、種類 (11 = 塗りつぶし、12・13 = 模様)、まとまり B の番号、倍率 (2 つ)。
+          //   A の中の 0x91 が境界の点の並び (2 行目の 4 バイト目 = 点の数)。A・B の 0x21 は境界の元の図形を指す (その図形は線として描く)。
+          //   色は 0x94 のペン (0 はレイヤの色)。塗りつぶしは見本 199 個の 9 割以上で、小さな印 (鉄筋の断面など) や表題の塗り。
+          //   模様 (12・13) は A の中の 0x98 に線分として入っているので、それを描く (0x98)。A に 0x98 が無ければ 45° の斜線で示す
+          if (n < 3) return false;
+          const kind = U32(h0 + 2, 8), a = U32(h0 + 2, 4);
+          const b = (members.get(a) || []).find(m => m.t === 0x91 && !m.hidden && m.n >= 5);
+          if (!b) return false;
+          if (kind !== 11 && (members.get(a) || []).some(m => m.t === 0x98)) return false;
+          const cnt = U32(b.r + 2, 4), vs: Point2D[] = [];
+          for (let k = 2; k < b.n && (cnt < 3 || k < 2 + cnt); k++) { const p = pt(b.r + k); if (p) vs.push(P(p, xf)); }
+          if (vs.length < 3) throw new Error('ハッチングの境界が読めない');
+          if (kind === 11) {
+            const h = new CadHatch([vs], CadHatch.HatchType.SOLID, 'SOLID', 0, 1, pr);
+            // 小さな塗り (鉄筋の断面・矢じりなど) は濃く塗る。大きな塗り (表題の枠など) は上の文字が読めるよう薄く塗る
+            //   (DynaCAD は塗りの色を別の表 (4.2) から取るらしく、表題の枠は暗い赤。その表の引き方は分かっていない)
+            let area = 0;
+            for (let k = 0; k < vs.length; k++) { const p = vs[k], q = vs[(k + 1) % vs.length]; area += p.x * q.y - q.x * p.y; }
+            h.opaque = Math.abs(area) / 2 < 100 * sx * sx;
+            push(h); count('塗りつぶし'); return true;
+          }
+          const scl = X(h0 + 2);
+          push(new CadHatch([vs], CadHatch.HatchType.LINE_PATTERN, '', 45 + rotDeg, 2 * sx * (scl > 0.05 && scl < 20 ? Math.sqrt(scl) : 1), pr));
+          count('ハッチング'); return true;
         }
         default: return false;
       }
@@ -737,6 +857,7 @@ export const DczReader = {
       if (budget <= 0) { ParseWarn.skip('図形', new Error('図形の数が上限 (' + CAD_EXPAND_DOC_ENTITIES.toLocaleString() + ') を超えたので読むのをやめた')); break; }
       if (rec.part) continue;
       if (rec.hidden) { meta.hidden++; continue; }
+      { const g = groupOf(rec.r); if (g && !reached.has(g)) continue; }   // 【追加 0.1677】どこからも指されないまとまり
       try {
         if (rec.t === 0x10) { drawInsert(rec.r, rec.n); continue; }
         if (!emit(rec.t, rec.r, rec.n, null, 1, 0)) {
