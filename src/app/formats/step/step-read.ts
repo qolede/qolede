@@ -12,7 +12,7 @@ import { devLog } from '../../../common/ignore';
 import { STEP_HEAD_BYTES, STEP_HEAD_MAX_BYTES } from '../../../common/limits';
 import type { StepGeom } from '../../../occt/convert';
 import { parseIfcArgs, ifcValueText } from '../ifc/ifc-read';
-import { base64ToBytes } from '../../../common/base64';   // 【追加 0.1241】
+import { unpackGzipBase64 } from '../../../common/base64';   // 【追加 0.1241】
 
 // 【変更 0.1168】3D メッシュの形式 (gltf・glb・obj・stl・fbx・3ds) も同じ「3D・部品」の画面で見る。読むのは src/mesh (ezpzfile-cad の写し)
 export type MeshFormat = 'gltf' | 'glb' | 'obj' | 'stl' | 'fbx' | '3ds';
@@ -110,8 +110,7 @@ let wasmPromise: Promise<Uint8Array> | null = null;
 function wasmBytes() {
   if (!wasmPromise) {
     wasmPromise = (async () => {
-      const gz = base64ToBytes(wasmGz);
-      return new Uint8Array(await new Response(new Blob([gz]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+      return unpackGzipBase64(wasmGz);   // 【変更 0.1562】common/base64 の 1 つを使う
     })();
     wasmPromise.catch(() => { wasmPromise = null; });
   }

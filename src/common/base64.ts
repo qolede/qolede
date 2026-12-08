@@ -26,3 +26,12 @@ export function bytesToBase64(b: Uint8Array): string {
   for (let i = 0; i < b.length; i += 0x8000) out += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000) as unknown as number[]);
   return btoa(out);
 }
+
+/**
+ * 【追加 0.1562】同梱部品の束 (gzip + base64。src/vendor/packs など) を解いてバイト列にする。ブラウザ内蔵の DecompressionStream を使う。
+ * 0.1561 までは 15 か所 (PDFium・ooxml・OCCT・web-ifc・laz-perf・JPEG XL・Draco・7z など) が同じ 1 行をそれぞれ書いていた
+ */
+export async function unpackGzipBase64(b64: string): Promise<Uint8Array<ArrayBuffer>> {
+  const gz = base64ToBytes(b64);
+  return new Uint8Array(await new Response(new Blob([gz]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+}

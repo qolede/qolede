@@ -19,7 +19,7 @@ import { lazGlueModule } from '../../../common/lib-patches.mjs';   // 【追加 
 // 【変更 0.1492】0.1491 までは WASM を gzip せずに base64 (286 KB)、接続部を素の文字 (87 KB) で埋めていた。ほかの部品と同じく gzip + base64 にした (130 KB)
 import lazGlueGz from '../../../vendor/lazperf/laz-perf.glue.gz.b64.txt?raw';
 import lazWasmGz from '../../../vendor/lazperf/laz-perf.wasm.gz.b64.txt?raw';
-import { base64ToBytes } from '../../../common/base64';   // 【追加 0.1241】
+import { unpackGzipBase64 } from '../../../common/base64';   // 【追加 0.1241】
 
 export interface PointSet {
   n: number;                        // 取った点の数
@@ -376,7 +376,7 @@ let lazPromise: Promise<LazPerfMod> | null = null;
 function loadLazPerf(): Promise<LazPerfMod> {
   if (!lazPromise) {
     lazPromise = (async () => {
-      const unpack = async (b64: string) => new Uint8Array(await new Response(new Blob([base64ToBytes(b64)]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+      const unpack = unpackGzipBase64;   // 【変更 0.1562】common/base64 の 1 つを使う
       const [bin, glueBytes] = await Promise.all([unpack(lazWasmGz), unpack(lazGlueGz)]);
       const lazGlue = new TextDecoder().decode(glueBytes);
       // 【変更 0.515】new Function をやめ、同梱の接続部をモジュールとして読む (本体で文字からコードを作らない。接続部の中にも Function・eval は無い)。

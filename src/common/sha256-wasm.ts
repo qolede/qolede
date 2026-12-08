@@ -2,7 +2,7 @@
 // Web Crypto (crypto.subtle.digest) は丸ごとのデータしか受け取らないので、大きなファイルはこちらで少しずつ計算する。
 // 出力は Web Crypto と同じ (tests/unit/sha256-wasm.test.ts)。
 
-import { base64ToBytes } from './base64';   // 【追加 0.1241】
+import { unpackGzipBase64 } from './base64';   // 【追加 0.1241】
 
 interface Sha256Exports {
   memory: WebAssembly.Memory;
@@ -51,7 +51,5 @@ export async function sha256FromWasm(wasm: BufferSource) {
 
 /** gzip + base64 の pack から作る */
 export async function sha256FromPack(pack: string) {
-  const gz = base64ToBytes(pack);
-  const wasm = await new Response(new Blob([gz]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
-  return sha256FromWasm(wasm);
+  return sha256FromWasm(await unpackGzipBase64(pack));   // 【変更 0.1562】common/base64 の 1 つを使う
 }

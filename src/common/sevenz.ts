@@ -9,7 +9,7 @@
 import { FormatError, UserError } from './errors';
 import { ignored } from './ignore';
 import sevenzWasmGz from '../vendor/sevenz/sevenz.wasm.gz.b64.txt?raw';
-import { base64ToBytes } from './base64';   // 【追加 0.1241】
+import { unpackGzipBase64 } from './base64';   // 【追加 0.1241】
 
 interface SevenzMod {
   memory: WebAssembly.Memory;
@@ -25,10 +25,7 @@ export interface SevenzItem { name: string; size: number; dir: boolean; encrypte
 /** 取り出した 1 件。why: 0 = 取れた、1 = 壊れている・未対応、2 = 1 件の上限を超えた、3 = 合計の上限を超えた */
 export interface SevenzOut { index: number; data: Uint8Array; why: number }
 
-const unpack = async (b64: string) => {
-  const gz = base64ToBytes(b64);
-  return new Uint8Array(await new Response(new Blob([gz]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
-};
+const unpack = unpackGzipBase64;   // 【変更 0.1562】common/base64 の 1 つを使う (0.1561 まではここに同じ 1 行を持っていた)
 let modPromise: Promise<SevenzMod> | null = null;
 function sevenzMod(): Promise<SevenzMod> {
   if (!modPromise) {

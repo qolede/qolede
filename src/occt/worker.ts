@@ -9,12 +9,9 @@ import { bundled, runBundledScript } from '../common/bundled-code';
 import { occtScriptSource } from '../common/lib-patches.mjs';
 import glueGz from '../vendor/occt/occt-import-js.glue.gz.b64.txt?raw';
 import { convertOcct, OcctResult } from './convert';
-import { base64ToBytes } from '../common/base64';   // 【追加 0.1241】
+import { unpackGzipBase64 } from '../common/base64';   // 【追加 0.1241】
 
-const unpack = async (b64: string) => {
-  const gz = base64ToBytes(b64);
-  return new TextDecoder().decode(await new Response(new Blob([gz]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
-};
+const unpack = async (b64: string) => new TextDecoder().decode(await unpackGzipBase64(b64));   // 【変更 0.1562】common/base64 の 1 つを使う
 
 self.onmessage = async (e: MessageEvent) => {
   const { wasm, buffer, format } = e.data as { wasm: ArrayBuffer; buffer: ArrayBuffer; format: 'step' | 'iges' | 'brep' };
