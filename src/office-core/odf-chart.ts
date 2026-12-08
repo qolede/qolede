@@ -13,7 +13,8 @@
 // =================================================================================================
 import { CHART_DRAW_POINTS, CHART_POINTS, CHART_ROWS, CHART_SERIES, CHART_VALUES, ODT_DEPTH } from '../common/limits';
 import { ignored } from '../common/ignore';
-import { htmlEl as h_, hex6, mediaFromBytes, ooxmlNum } from './prelude';
+import { hex6, mediaFromBytes, ooxmlNum } from './prelude';
+import { htmlEl as h_ } from '../common/html';   // 【変更 0.1674】0.1673 までは office-core/prelude
 import type { DocProps } from './cfb';
 import type { OfficeMediaRef, OfficeUrls, OfficeZip } from './prelude';
 import { odfLocalName, odfAttr, odfLenPx, odfChild, odfChildren, odfPath } from './odf-xml';

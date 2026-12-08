@@ -1,5 +1,6 @@
 import { DOC_TABLE_CELLS } from '../common/limits';
-import { OfficeError, TABLE_CELLS_MSG, fontStack, htmlEl, imagePlaceholder, mediaFromBytes, toHex } from './prelude';
+import { OfficeError, TABLE_CELLS_MSG, fontStack, imagePlaceholder, mediaFromBytes, toHex } from './prelude';
+import { htmlEl } from '../common/html';   // 【変更 0.1674】0.1673 までは office-core/prelude
 import { UTF16 } from './xls';
 import { TWIPS_PER_PT, twPx } from './units';
 import { dibToBmp } from './dib';

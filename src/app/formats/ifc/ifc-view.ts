@@ -15,13 +15,8 @@ import { Busy } from '../../base/busy';   // 【追加 0.864】
 import { imeBusy } from '../../base/prelude';   // 【追加 0.1153】
 import { normQuery } from '../../../common/fulltext';   // 【追加 0.1321】
 import { GlNote } from '../../shell/gl-note';   // 【追加 0.1017】WebGL2 が使えない・止まったときの知らせ
+import { htmlEl } from '../../../common/html';   // 【変更 0.1674】要素を作る小道具は common/html の htmlEl に 1 つ (0.1673 まではこのファイルに写しがあった)
 
-const el = (tag: string, cls?: string, text?: string) => {
-  const e = document.createElement(tag);
-  if (cls) e.className = cls;
-  if (text !== undefined) e.textContent = text;
-  return e;
-};
 const LOOSE = -1;   // 「階層に入っていない物」の見出しの番号
 
 export const IfcView = {
@@ -51,7 +46,7 @@ export const IfcView = {
     host.textContent = '';
     host.classList.add('md-map');
     IfcView.host = host;
-    const wrap = el('div', 'ifc-wrap');
+    const wrap = htmlEl('div', 'ifc-wrap');
     wrap.style.fontSize = IfcView.fontSize + 'px';
     wrap.textContent = 'IFC を読んでいます…';
     host.appendChild(wrap);
@@ -61,7 +56,7 @@ export const IfcView = {
       m = await readIfc(file, enc, () => alive() && seq === IfcView.seq, frac => { wrap.textContent = 'IFC を読んでいます… ' + Math.round(frac * 100) + ' %'; });
     } catch (e) {
       console.warn('IFC の読み取り:', e);
-      if (seq === IfcView.seq) { wrap.textContent = ''; wrap.appendChild(el('div', 'ifc-msg', failText('この IFC', e) + '「文字」で中身を見られます。')); }
+      if (seq === IfcView.seq) { wrap.textContent = ''; wrap.appendChild(htmlEl('div', 'ifc-msg', failText('この IFC', e) + '「文字」で中身を見られます。')); }
       return;
     }
     if (!m || seq !== IfcView.seq) return;
@@ -79,13 +74,13 @@ export const IfcView = {
     const m = IfcView.model, wrap = IfcView.wrap;
     if (!m || !wrap) return;
     wrap.textContent = '';
-    const bar = el('div', 'ifc-bar');
-    const btn = (t: string, fn: () => void) => { const b = el('button', '', t) as HTMLButtonElement; b.type = 'button'; b.addEventListener('click', fn); bar.appendChild(b); return b; };
+    const bar = htmlEl('div', 'ifc-bar');
+    const btn = (t: string, fn: () => void) => { const b = htmlEl('button', '', t) as HTMLButtonElement; b.type = 'button'; b.addEventListener('click', fn); bar.appendChild(b); return b; };
     btn('概要', () => IfcView.select(null));
     btn('全部閉じる', () => IfcView.closeAll());
     btn('全体を見る', () => { if (IfcView.gl) { IfcView.gl.touched = false; IfcView.gl.refit(); } });
     btn('選んだ物へ寄る', () => IfcView.focusSel());
-    const find = el('input', 'ifc-find') as HTMLInputElement;
+    const find = htmlEl('input', 'ifc-find') as HTMLInputElement;
     find.type = 'search';
     find.placeholder = '名前・種類・GlobalId で探す';
     find.setAttribute('aria-label', '名前・種類・GlobalId で探す');
@@ -95,19 +90,19 @@ export const IfcView = {
     });
     find.addEventListener('input', () => { IfcView.hits = []; IfcView.hit = -1; if (IfcView.count) IfcView.count.textContent = ''; });
     bar.appendChild(find);
-    IfcView.count = el('span', 'ifc-count');
+    IfcView.count = htmlEl('span', 'ifc-count');
     bar.appendChild(IfcView.count);
-    const body = el('div', 'ifc-body');
-    const tree = el('div', 'ifc-tree');
+    const body = htmlEl('div', 'ifc-body');
+    const tree = htmlEl('div', 'ifc-tree');
     tree.setAttribute('role', 'tree');
     tree.setAttribute('aria-label', 'IFC の階層');
     tree.tabIndex = 0;
     tree.addEventListener('click', IfcView.onClick);
     tree.addEventListener('keydown', IfcView.onKey);
-    const side = el('div', 'ifc-side');
+    const side = htmlEl('div', 'ifc-side');
     side.tabIndex = 0;
-    const glBox = el('div', 'ifc-gl');
-    IfcView.glInfo = el('div', 'ifc-gl-info');
+    const glBox = htmlEl('div', 'ifc-gl');
+    IfcView.glInfo = htmlEl('div', 'ifc-gl-info');
     IfcView.glInfo.setAttribute('role', 'status');
     glBox.appendChild(IfcView.glInfo);
     body.append(tree, glBox, side);
@@ -132,7 +127,7 @@ export const IfcView = {
     const end = Math.min(ids.length, from + IFC_TREE_PAGE);
     for (let i = from; i < end; i++) box.appendChild(IfcView.row(ids[i]));
     if (end < ids.length) {
-      const more = el('button', 'ifc-more', '続きを出す (残り ' + (ids.length - end).toLocaleString() + ' 件)') as HTMLButtonElement;
+      const more = htmlEl('button', 'ifc-more', '続きを出す (残り ' + (ids.length - end).toLocaleString() + ' 件)') as HTMLButtonElement;
       more.type = 'button';
       more.addEventListener('click', () => { more.remove(); IfcView.fill(box, ids, end); });
       box.appendChild(more);
@@ -145,20 +140,20 @@ export const IfcView = {
   },
   row(id: number) {
     const m = IfcView.model as IfcModel;
-    const n = el('div', 'ifc-n');
+    const n = htmlEl('div', 'ifc-n');
     n.dataset.id = String(id);
     n.setAttribute('role', 'treeitem');
-    const h = el('div', 'ifc-h');
+    const h = htmlEl('div', 'ifc-h');
     const kids = IfcView.kidsOf(id);
-    h.appendChild(el('span', 'ifc-tg', kids.length ? '▸' : ''));
+    h.appendChild(htmlEl('span', 'ifc-tg', kids.length ? '▸' : ''));
     if (id === LOOSE) {
-      h.appendChild(el('span', 'ifc-name', '階層に入っていない物'));
+      h.appendChild(htmlEl('span', 'ifc-name', '階層に入っていない物'));
     } else {
       const t = m.type(id);
-      h.appendChild(el('span', 'ifc-ty', ifcTypeJp(t) || ifcTypeName(t)));
-      h.appendChild(el('span', 'ifc-name', m.label(id)));
+      h.appendChild(htmlEl('span', 'ifc-ty', ifcTypeJp(t) || ifcTypeName(t)));
+      h.appendChild(htmlEl('span', 'ifc-name', m.label(id)));
     }
-    if (kids.length) { h.appendChild(el('span', 'ifc-cnt', String(kids.length))); n.setAttribute('aria-expanded', 'false'); }
+    if (kids.length) { h.appendChild(htmlEl('span', 'ifc-cnt', String(kids.length))); n.setAttribute('aria-expanded', 'false'); }
     n.appendChild(h);
     IfcView.rows.set(id, n);
     return n;
@@ -170,7 +165,7 @@ export const IfcView = {
     (n.querySelector(':scope > .ifc-h > .ifc-tg') as HTMLElement).textContent = open ? '▾' : '▸';
     let box = n.querySelector(':scope > .ifc-k') as HTMLElement | null;
     if (open && !box) {
-      box = el('div', 'ifc-k');
+      box = htmlEl('div', 'ifc-k');
       box.setAttribute('role', 'group');
       n.appendChild(box);
       IfcView.fill(box, IfcView.kidsOf(id), 0);
@@ -253,16 +248,16 @@ export const IfcView = {
       (row.querySelector(':scope > .ifc-h') as HTMLElement).scrollIntoView({ block: 'nearest' });
     }
     const d = m.detail(id);
-    side.appendChild(el('h3', 'ifc-title', d.title));
-    const path = el('div', 'ifc-path', m.pathOf(id).map(p => m.label(p)).join(' › '));
+    side.appendChild(htmlEl('h3', 'ifc-title', d.title));
+    const path = htmlEl('div', 'ifc-path', m.pathOf(id).map(p => m.label(p)).join(' › '));
     side.appendChild(path);
     side.appendChild(IfcView.table(d.base));
     for (const s of d.sections) {
-      side.appendChild(el('h4', 'ifc-sec', s.title));
-      side.appendChild(s.rows.length ? IfcView.table(s.rows) : el('div', 'ifc-none', '(項目なし)'));
+      side.appendChild(htmlEl('h4', 'ifc-sec', s.title));
+      side.appendChild(s.rows.length ? IfcView.table(s.rows) : htmlEl('div', 'ifc-none', '(項目なし)'));
     }
-    if (!d.sections.length) side.appendChild(el('div', 'ifc-none', 'プロパティ・数量・材料・分類は付いていません'));
-    if (IfcView.noShape.has(id)) side.appendChild(el('div', 'ifc-none', 'この物の形状は web-ifc で面にできませんでした (線だけの形状など)。3D には出ていません'));
+    if (!d.sections.length) side.appendChild(htmlEl('div', 'ifc-none', 'プロパティ・数量・材料・分類は付いていません'));
+    if (IfcView.noShape.has(id)) side.appendChild(htmlEl('div', 'ifc-none', 'この物の形状は web-ifc で面にできませんでした (線だけの形状など)。3D には出ていません'));
   },
   // 【追加 0.590】選んだ物と、その配下で形のある物の通し番号
   ordsUnder(id: number) {
@@ -304,7 +299,7 @@ export const IfcView = {
     if (file.size > IFC_GEOM_FILE_BYTES) { info.textContent = 'ファイルが大きすぎるので形状は読みません (' + Math.round(IFC_GEOM_FILE_BYTES / 1048576) + ' MB まで)。階層と属性は見られます'; return; }
     if (file.size <= IFC_GEOM_AUTO_BYTES) { void IfcView.loadGeom(ids); return; }
     info.textContent = '大きなファイル (' + Math.round(file.size / 1048576) + ' MB) なので、形状はまだ読んでいません。読んでいる間、画面が止まることがあります';
-    const b = el('button', 'ifc-gl-load', '形状を読む') as HTMLButtonElement;
+    const b = htmlEl('button', 'ifc-gl-load', '形状を読む') as HTMLButtonElement;
     b.type = 'button';
     b.addEventListener('click', () => { b.remove(); void IfcView.loadGeom(ids); });
     (info.parentElement as HTMLElement).appendChild(b);
@@ -441,13 +436,13 @@ export const IfcView = {
     return IfcView.rows.get(id) || null;
   },
   table(rows: IfcRow[]) {
-    const t = el('table', 'ifc-t');
-    const body = el('tbody');
+    const t = htmlEl('table', 'ifc-t');
+    const body = htmlEl('tbody');
     for (const r of rows) {
-      const tr = el('tr');
-      const th = el('th', '', r.name) as HTMLTableCellElement;
+      const tr = htmlEl('tr');
+      const th = htmlEl('th', '', r.name) as HTMLTableCellElement;
       th.scope = 'row';
-      const td = el('td', '', r.value + (r.unit ? ' ' + r.unit : ''));
+      const td = htmlEl('td', '', r.value + (r.unit ? ' ' + r.unit : ''));
       if (r.note) td.title = r.note;
       tr.append(th, td);
       body.appendChild(tr);
@@ -458,7 +453,7 @@ export const IfcView = {
   // 右の欄の既定: ファイルの見出しと種類ごとの件数
   overview(side: HTMLElement) {
     const m = IfcView.model as IfcModel;
-    side.appendChild(el('h3', 'ifc-title', 'IFC の概要'));
+    side.appendChild(htmlEl('h3', 'ifc-title', 'IFC の概要'));
     const n = m.head.name, rows: IfcRow[] = [];
     const add = (name: string, v: unknown) => { const s = ifcValueText(v); if (s) rows.push({ name, value: s }); };
     add('スキーマ (FILE_SCHEMA)', m.head.schema);
@@ -469,23 +464,23 @@ export const IfcView = {
     const us = [['長さ', 'LENGTHUNIT'], ['面積', 'AREAUNIT'], ['体積', 'VOLUMEUNIT'], ['角度', 'PLANEANGLEUNIT']].filter(u => unit(u[1])).map(u => u[0] + ' ' + unit(u[1])).join('、');
     if (us) rows.push({ name: '単位', value: us });
     side.appendChild(IfcView.table(rows));
-    side.appendChild(el('h4', 'ifc-sec', '種類ごとの件数'));
+    side.appendChild(htmlEl('h4', 'ifc-sec', '種類ごとの件数'));
     // 【変更 0.825】件数の多い 200 種類までを出し、残りは 1 行にまとめる。0.824 までは種類名の数だけ行を作り、種類名がすべて違う細工で
     // 数十万行の表になって固まった
     const all = Array.from(m.counts).sort((a, b) => b[1] - a[1]);
     const list = all.slice(0, 200);
-    const t = el('table', 'ifc-t ifc-types');
-    const body = el('tbody');
+    const t = htmlEl('table', 'ifc-t ifc-types');
+    const body = htmlEl('tbody');
     if (all.length > list.length) {
       let rest = 0;
       for (let i = list.length; i < all.length; i++) rest += all[i][1];
       list.push(['ほか ' + (all.length - list.length).toLocaleString() + ' 種類', rest]);
     }
     for (const [ty, c] of list) {
-      const tr = el('tr');
-      const th = el('th', '', ifcTypeName(ty) + (ifcTypeJp(ty) ? ' (' + ifcTypeJp(ty) + ')' : '')) as HTMLTableCellElement;
+      const tr = htmlEl('tr');
+      const th = htmlEl('th', '', ifcTypeName(ty) + (ifcTypeJp(ty) ? ' (' + ifcTypeJp(ty) + ')' : '')) as HTMLTableCellElement;
       th.scope = 'row';
-      const td = el('td', 'ifc-num', c.toLocaleString());
+      const td = htmlEl('td', 'ifc-num', c.toLocaleString());
       tr.append(th, td);
       body.appendChild(tr);
     }

@@ -18,6 +18,7 @@ import type { DiffStats, Volume } from './point-compare';
 import { readLandXmlSurfaces } from '../landxml/landxml-draw';
 import type { LandXmlSurface } from '../landxml/landxml-draw';
 import { fmtPointLen } from './point-measure';
+import { htmlEl } from '../../../common/html';   // 【変更 0.1674】要素を作る小道具は common/html の htmlEl に 1 つ (0.1673 まではこのファイルに写しがあった)
 
 export interface CompareHost {
   ps: PointSet;
@@ -69,75 +70,69 @@ export class ComparePanel {
   private meshRow: HTMLElement;
 
   constructor(parent: HTMLElement, private host: CompareHost) {
-    const mk = <K extends keyof HTMLElementTagNameMap>(tag: K, text?: string, cls?: string) => {
-      const e = document.createElement(tag);
-      if (text !== undefined) e.textContent = text;
-      if (cls) e.className = cls;
-      return e;
-    };
-    const el = mk('div', undefined, 'pv-panel pv-cmp');
+    const el = htmlEl('div', 'pv-panel pv-cmp');
     el.setAttribute('role', 'region');
     el.setAttribute('aria-label', '比べる');
-    const head = mk('div', undefined, 'pv-panel-head');
-    const close = mk('button', '閉じる', 'pv-panel-close'); close.type = 'button';
+    const head = htmlEl('div', 'pv-panel-head');
+    const close = htmlEl('button', 'pv-panel-close', '閉じる'); close.type = 'button';
     close.title = '比べるのをやめる (色は元に戻す)';
     close.addEventListener('click', () => this.host.close());
-    head.append(mk('span', '比べる (設計面・別の点群)'), close);
+    head.append(htmlEl('span', undefined, '比べる (設計面・別の点群)'), close);
     el.appendChild(head);
     el.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); this.host.close(); } else if (e.key.startsWith('Arrow')) e.stopPropagation(); });
 
-    const s1 = mk('div', undefined, 'pv-sec');
-    s1.appendChild(mk('div', '比べる相手 (LandXML の面・点群)', 'pv-sec-title'));
-    const src = mk('select'); src.title = '比べる相手のファイル (設計面の LandXML か、前の測量などの点群)'; src.setAttribute('aria-label', '比べる相手のファイル');
+    const s1 = htmlEl('div', 'pv-sec');
+    s1.appendChild(htmlEl('div', 'pv-sec-title', '比べる相手 (LandXML の面・点群)'));
+    const src = htmlEl('select'); src.title = '比べる相手のファイル (設計面の LandXML か、前の測量などの点群)'; src.setAttribute('aria-label', '比べる相手のファイル');
     this.src = src;
-    const pick = mk('button', 'ファイルを選ぶ…'); pick.type = 'button'; pick.title = '手元の LandXML (.xml) か点群 (LAS・LAZ・PLY など) を選ぶ';
-    const fin = mk('input'); fin.type = 'file'; fin.accept = '.xml,.las,.laz,.ply,.pcd,.ptx,.e57,.xyz,.pts,.txt,.csv'; fin.hidden = true;
+    const pick = htmlEl('button', undefined, 'ファイルを選ぶ…'); pick.type = 'button'; pick.title = '手元の LandXML (.xml) か点群 (LAS・LAZ・PLY など) を選ぶ';
+    const fin = htmlEl('input'); fin.type = 'file'; fin.accept = '.xml,.las,.laz,.ply,.pcd,.ptx,.e57,.xyz,.pts,.txt,.csv'; fin.hidden = true;
     pick.addEventListener('click', () => fin.click());
     fin.addEventListener('change', () => { const f = fin.files && fin.files[0]; if (f) { const k = /\.xml$/i.test(f.name) ? 'landxml' : 'points'; this.addCand(f, k, true); void this.load(this.cands[Number(this.src.value)]); } });
-    const r1 = mk('div', undefined, 'pv-row'); r1.append(src, pick, fin);
-    const surfSel = mk('select'); surfSel.title = '比べる面'; surfSel.setAttribute('aria-label', '比べる面'); surfSel.hidden = true;
+    const r1 = htmlEl('div', 'pv-row'); r1.append(src, pick, fin);
+    const surfSel = htmlEl('select'); surfSel.title = '比べる面'; surfSel.setAttribute('aria-label', '比べる面'); surfSel.hidden = true;
     this.surfSel = surfSel;
     surfSel.addEventListener('change', () => this.useSurface(Number(surfSel.value)));
-    const status = mk('div', '', 'pv-cmp-status'); status.setAttribute('role', 'status');
+    const status = htmlEl('div', 'pv-cmp-status', ''); status.setAttribute('role', 'status');
     this.status = status;
     // 【追加 0.1142】相手が点群のときの比べ方
-    const methodSel = mk('select'); methodSel.title = '相手の点群との比べ方'; methodSel.setAttribute('aria-label', '比べ方'); methodSel.hidden = true;
-    for (const [v, t] of [['z', '高さの差 (真上から、土量も)'], ['c2c', '最も近い点との距離 (3D)']]) { const o = mk('option', t); o.value = v; methodSel.appendChild(o); }
+    const methodSel = htmlEl('select'); methodSel.title = '相手の点群との比べ方'; methodSel.setAttribute('aria-label', '比べ方'); methodSel.hidden = true;
+    for (const [v, t] of [['z', '高さの差 (真上から、土量も)'], ['c2c', '最も近い点との距離 (3D)']]) { const o = htmlEl('option', undefined, t); o.value = v; methodSel.appendChild(o); }
     methodSel.addEventListener('change', () => { this.method = methodSel.value as 'z' | 'c2c'; void this.useCloud(); });
     this.methodSel = methodSel;
     s1.append(r1, surfSel, methodSel, status);
     el.appendChild(s1);
     src.addEventListener('change', () => { const c = this.cands[Number(src.value)]; if (c) void this.load(c); });
 
-    const s2 = mk('div', undefined, 'pv-sec');
-    s2.appendChild(mk('div', '見せ方', 'pv-sec-title'));
-    const tolSel = mk('select'); tolSel.title = '規格値 (± の幅。内は青〜緑〜赤、外は紺・赤紫)'; tolSel.setAttribute('aria-label', '規格値');
-    for (const t of TOLS) { const o = mk('option', '規格値 ±' + Math.round(t * 1000) + ' mm'); o.value = String(t); if (t === this.tol) o.selected = true; tolSel.appendChild(o); }
+    const s2 = htmlEl('div', 'pv-sec');
+    s2.appendChild(htmlEl('div', 'pv-sec-title', '見せ方'));
+    const tolSel = htmlEl('select'); tolSel.title = '規格値 (± の幅。内は青〜緑〜赤、外は紺・赤紫)'; tolSel.setAttribute('aria-label', '規格値');
+    for (const t of TOLS) { const o = htmlEl('option', undefined, '規格値 ±' + Math.round(t * 1000) + ' mm'); o.value = String(t); if (t === this.tol) o.selected = true; tolSel.appendChild(o); }
     tolSel.addEventListener('change', () => { this.tol = Number(tolSel.value); this.refresh(); this.host.changed(); });
-    const cellSel = mk('select'); cellSel.title = '平面の升ごとに差を平均して数える (出来形の面管理の升)'; cellSel.setAttribute('aria-label', '集計の升');
-    for (const c of CELLS) { const o = mk('option', c ? '升 ' + c + ' m' : '升なし'); o.value = String(c); if (c === this.cell) o.selected = true; cellSel.appendChild(o); }
+    const cellSel = htmlEl('select'); cellSel.title = '平面の升ごとに差を平均して数える (出来形の面管理の升)'; cellSel.setAttribute('aria-label', '集計の升');
+    for (const c of CELLS) { const o = htmlEl('option', undefined, c ? '升 ' + c + ' m' : '升なし'); o.value = String(c); if (c === this.cell) o.selected = true; cellSel.appendChild(o); }
     cellSel.addEventListener('change', () => { this.cell = Number(cellSel.value); this.refresh(); });
-    const showSel = mk('select'); showSel.title = '描く点'; showSel.setAttribute('aria-label', '描く点');
-    for (const [v, t] of [['0', 'すべての点'], ['1', '相手の無い点を隠す'], ['2', '規格値の外だけ']]) { const o = mk('option', t); o.value = v; showSel.appendChild(o); }
+    const showSel = htmlEl('select'); showSel.title = '描く点'; showSel.setAttribute('aria-label', '描く点');
+    for (const [v, t] of [['0', 'すべての点'], ['1', '相手の無い点を隠す'], ['2', '規格値の外だけ']]) { const o = htmlEl('option', undefined, t); o.value = v; showSel.appendChild(o); }
     showSel.addEventListener('change', () => { this.show = Number(showSel.value); this.host.changed(); });
-    const ml = mk('label', undefined, 'pv-row');
-    const mc = mk('input'); mc.type = 'checkbox'; mc.checked = this.drawMesh;
+    const ml = htmlEl('label', 'pv-row');
+    const mc = htmlEl('input'); mc.type = 'checkbox'; mc.checked = this.drawMesh;
     mc.addEventListener('change', () => { this.drawMesh = mc.checked; this.pushMesh(); });
     ml.append(mc, document.createTextNode('設計面を薄く描く'));
     this.meshRow = ml;
-    const r2 = mk('div', undefined, 'pv-row'); r2.append(tolSel, cellSel);
+    const r2 = htmlEl('div', 'pv-row'); r2.append(tolSel, cellSel);
     s2.append(r2, showSel, ml);
     el.appendChild(s2);
 
-    const s3 = mk('div', undefined, 'pv-sec');
-    const t3 = mk('div', undefined, 'pv-sec-title pv-row');
-    const csv = mk('button', 'CSV'); csv.type = 'button'; csv.title = '集計とヒストグラムを CSV で保存する'; csv.disabled = true;
+    const s3 = htmlEl('div', 'pv-sec');
+    const t3 = htmlEl('div', 'pv-sec-title pv-row');
+    const csv = htmlEl('button', undefined, 'CSV'); csv.type = 'button'; csv.title = '集計とヒストグラムを CSV で保存する'; csv.disabled = true;
     csv.addEventListener('click', () => this.saveCsv());
     this.csvBtn = csv;
-    t3.append(mk('span', '差 (点 − 相手) の集計・土量'), csv);
-    const statsEl = mk('div', '', 'pv-cmp-stats');
+    t3.append(htmlEl('span', undefined, '差 (点 − 相手) の集計・土量'), csv);
+    const statsEl = htmlEl('div', 'pv-cmp-stats', '');
     this.statsEl = statsEl;
-    const hist = mk('canvas', undefined, 'pv-cmp-hist'); hist.setAttribute('aria-hidden', 'true'); hist.hidden = true;
+    const hist = htmlEl('canvas', 'pv-cmp-hist'); hist.setAttribute('aria-hidden', 'true'); hist.hidden = true;
     this.hist = hist;
     s3.append(t3, statsEl, hist);
     el.appendChild(s3);

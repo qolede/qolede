@@ -1,4 +1,5 @@
-import { EMU_PER_PX, OfficeError, ooxmlAll, ooxmlAttr, fontStack, htmlEl, imagePlaceholder, ooxmlChild, ooxmlChildren, ooxmlNum, onOff, ooxmlPath, ptToPx, readRels, ooxmlRelId, safeUrl, svgEl, ooxmlText } from './prelude';
+import { EMU_PER_PX, OfficeError, ooxmlAll, ooxmlAttr, fontStack, imagePlaceholder, ooxmlChild, ooxmlChildren, ooxmlNum, onOff, ooxmlPath, ptToPx, readRels, ooxmlRelId, safeUrl, svgEl, ooxmlText } from './prelude';
+import { htmlEl } from '../common/html';   // 【変更 0.1674】0.1673 までは office-core/prelude
 import { ommlParaMaths, ommlToMath } from './omml';
 import { mathDom } from './odf-math';
 import { Dml } from './dml';

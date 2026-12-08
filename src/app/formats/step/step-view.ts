@@ -11,13 +11,8 @@ import { IfcGl } from '../ifc/ifc-gl';
 import { isIfcSchema, isMeshFormat, isSxfSchema, readMeshGeometry, readStepGeometry, readStepHeadOf, StepFormat, STEP_FORMAT_NAME, StepHead, StepReadError } from './step-read';
 import type { MeshExtras } from './step-read';
 import { GlNote } from '../../shell/gl-note';   // 【追加 0.1017】WebGL2 が使えない・止まったときの知らせ
+import { htmlEl } from '../../../common/html';   // 【変更 0.1674】要素を作る小道具は common/html の htmlEl に 1 つ (0.1673 まではこのファイルに写しがあった)
 
-const el = (tag: string, cls?: string, text?: string) => {
-  const e = document.createElement(tag);
-  if (cls) e.className = cls;
-  if (text !== undefined) e.textContent = text;
-  return e;
-};
 const MB = 1048576;
 // 【変更 0.769】BREP は単位を持たないので、数値のまま単位を付けない。0.766 までは BREP にも mm・m を付け、同じ概要の「単位なし」と食い違った
 // (0.758 のレビューの BREP 寸法単位)
@@ -72,7 +67,7 @@ export const StepView = {
     StepView.host = host;
     StepView.file = file;
     StepView.format = format;
-    const wrap = el('div', 'ifc-wrap');
+    const wrap = htmlEl('div', 'ifc-wrap');
     wrap.style.fontSize = StepView.fontSize + 'px';
     host.appendChild(wrap);
     StepView.wrap = wrap;
@@ -80,11 +75,11 @@ export const StepView = {
     if (!ok()) return;
     StepView.head = head;
     if (head && isSxfSchema(head.schema)) {   // SXF の P21 を .stp で受け取ったとき。形は図面の読み取り (拡張子 .p21) で見る
-      wrap.appendChild(el('div', 'ifc-msg', 'このファイルは SXF の図面 (P21、FILE_SCHEMA が ' + head.schema + ') です。3D のモデルではないので、ここでは描きません。拡張子を .p21 にすると図面として見られます。「文字」で中身を見られます。'));
+      wrap.appendChild(htmlEl('div', 'ifc-msg', 'このファイルは SXF の図面 (P21、FILE_SCHEMA が ' + head.schema + ') です。3D のモデルではないので、ここでは描きません。拡張子を .p21 にすると図面として見られます。「文字」で中身を見られます。'));
       return;
     }
     if (head && isIfcSchema(head.schema)) {
-      wrap.appendChild(el('div', 'ifc-msg', 'このファイルは IFC (FILE_SCHEMA が ' + head.schema + ') です。拡張子を .ifc にすると、IFC の 3D・階層で見られます。「文字」で中身を見られます。'));
+      wrap.appendChild(htmlEl('div', 'ifc-msg', 'このファイルは IFC (FILE_SCHEMA が ' + head.schema + ') です。拡張子を .ifc にすると、IFC の 3D・階層で見られます。「文字」で中身を見られます。'));
       return;
     }
     StepView.layout();
@@ -94,7 +89,7 @@ export const StepView = {
     }
     if (file.size <= STEP_AUTO_BYTES) { void StepView.load(ok, note); return; }
     StepView.say('大きなファイル (' + Math.round(file.size / MB) + ' MB) なので、形状はまだ読んでいません。読むのに時間とメモリを使います');
-    const b = el('button', 'ifc-gl-load', '形状を読む') as HTMLButtonElement;
+    const b = htmlEl('button', 'ifc-gl-load', '形状を読む') as HTMLButtonElement;
     b.type = 'button';
     b.addEventListener('click', () => { b.remove(); void StepView.load(ok, note); });
     StepView.info?.parentElement?.appendChild(b);
@@ -104,23 +99,23 @@ export const StepView = {
     const wrap = StepView.wrap;
     if (!wrap) return;
     wrap.textContent = '';
-    const bar = el('div', 'ifc-bar');
-    const btn = (t: string, fn: () => void) => { const b = el('button', '', t) as HTMLButtonElement; b.type = 'button'; b.addEventListener('click', fn); bar.appendChild(b); return b; };
+    const bar = htmlEl('div', 'ifc-bar');
+    const btn = (t: string, fn: () => void) => { const b = htmlEl('button', '', t) as HTMLButtonElement; b.type = 'button'; b.addEventListener('click', fn); bar.appendChild(b); return b; };
     btn('概要', () => StepView.select(null));
     btn('全体を見る', () => { if (StepView.gl) { StepView.gl.touched = false; StepView.gl.refit(); } });
     btn('選んだ部品へ寄る', () => StepView.focusSel());
-    const body = el('div', 'ifc-body');
-    const tree = el('div', 'ifc-tree');
+    const body = htmlEl('div', 'ifc-body');
+    const tree = htmlEl('div', 'ifc-tree');
     tree.setAttribute('role', 'tree');
     tree.setAttribute('aria-label', STEP_FORMAT_NAME[StepView.format] + ' の部品');
     tree.tabIndex = 0;
     tree.addEventListener('click', StepView.onClick);
     tree.addEventListener('keydown', StepView.onKey);
-    const glBox = el('div', 'ifc-gl');
-    StepView.info = el('div', 'ifc-gl-info');
+    const glBox = htmlEl('div', 'ifc-gl');
+    StepView.info = htmlEl('div', 'ifc-gl-info');
     StepView.info.setAttribute('role', 'status');
     glBox.appendChild(StepView.info);
-    const side = el('div', 'ifc-side');
+    const side = htmlEl('div', 'ifc-side');
     side.tabIndex = 0;
     body.append(tree, glBox, side);
     wrap.append(bar, body);
@@ -233,7 +228,7 @@ export const StepView = {
     const end = Math.min(ids.length, from + IFC_TREE_PAGE);
     for (let i = from; i < end; i++) box.appendChild(StepView.row(ids[i]));
     if (end < ids.length) {
-      const more = el('button', 'ifc-more', '続きを出す (残り ' + (ids.length - end).toLocaleString() + ' 件)') as HTMLButtonElement;
+      const more = htmlEl('button', 'ifc-more', '続きを出す (残り ' + (ids.length - end).toLocaleString() + ' 件)') as HTMLButtonElement;
       more.type = 'button';
       more.addEventListener('click', () => { more.remove(); StepView.fill(box, ids, end); });
       box.appendChild(more);
@@ -241,14 +236,14 @@ export const StepView = {
   },
   row(id: number) {
     const r = StepView.nodes[id];
-    const n = el('div', 'ifc-n');
+    const n = htmlEl('div', 'ifc-n');
     n.dataset.id = String(id);
     n.setAttribute('role', 'treeitem');
-    const h = el('div', 'ifc-h');
+    const h = htmlEl('div', 'ifc-h');
     const kids = StepView.hasKids(id);
-    h.appendChild(el('span', 'ifc-tg', kids ? '▸' : ''));
-    h.appendChild(el('span', 'ifc-ty', kids ? '組立' : '部品'));
-    h.appendChild(el('span', 'ifc-name', StepView.label(r.node)));
+    h.appendChild(htmlEl('span', 'ifc-tg', kids ? '▸' : ''));
+    h.appendChild(htmlEl('span', 'ifc-ty', kids ? '組立' : '部品'));
+    h.appendChild(htmlEl('span', 'ifc-name', StepView.label(r.node)));
     if (kids) n.setAttribute('aria-expanded', 'false');
     n.appendChild(h);
     StepView.rows.set(id, n);
@@ -261,7 +256,7 @@ export const StepView = {
     (n.querySelector(':scope > .ifc-h > .ifc-tg') as HTMLElement).textContent = open ? '▾' : '▸';
     let box = n.querySelector(':scope > .ifc-k') as HTMLElement | null;
     if (open && !box) {
-      box = el('div', 'ifc-k');
+      box = htmlEl('div', 'ifc-k');
       box.setAttribute('role', 'group');
       n.appendChild(box);
       StepView.fill(box, StepView.kids(id), 0);
@@ -349,8 +344,8 @@ export const StepView = {
     const row = StepView.reveal(id);
     if (row) { row.classList.add('ifc-sel'); (row.querySelector(':scope > .ifc-h') as HTMLElement).scrollIntoView({ block: 'nearest' }); }
     const r = StepView.nodes[id], g = StepView.geom;
-    side.appendChild(el('h3', 'ifc-title', StepView.label(r.node)));
-    side.appendChild(el('div', 'ifc-path', r.path));
+    side.appendChild(htmlEl('h3', 'ifc-title', StepView.label(r.node)));
+    side.appendChild(htmlEl('div', 'ifc-path', r.path));
     const rows: IfcRow[] = [];
     if (g) {
       const ps = ords.map(o => g.parts[o]).filter(p => p?.tris);
@@ -388,7 +383,7 @@ export const StepView = {
   },
   overview(side: HTMLElement) {
     const what = STEP_FORMAT_NAME[StepView.format], head = StepView.head, g = StepView.geom, file = StepView.file;
-    side.appendChild(el('h3', 'ifc-title', what + ' の概要'));
+    side.appendChild(htmlEl('h3', 'ifc-title', what + ' の概要'));
     const rows: IfcRow[] = [];
     const add = (name: string, v: string | undefined) => { if (v && v.trim()) rows.push({ name, value: v }); };
     if (head) {
@@ -408,18 +403,18 @@ export const StepView = {
       add('単位', StepView.format === 'brep' ? 'ファイルの数値のまま (BREP は単位を持たない)' : 'mm にそろえて表示');
     }
     side.appendChild(StepView.table(rows));
-    side.appendChild(el('div', 'ifc-none', isMeshFormat(StepView.format)
+    side.appendChild(htmlEl('div', 'ifc-none', isMeshFormat(StepView.format)
       ? '形は ezpzfile-cad (MIT) の読み取りを写したもので三角形にしています。テクスチャ (画像の貼り付け) は描かず、材質の色で塗っています。'
       : '形は occt-import-js (Open CASCADE Technology) で三角形にしています。曲面は細かな三角形で近似しています。'));
   },
   table(rows: IfcRow[]) {
-    const t = el('table', 'ifc-t');
-    const body = el('tbody');
+    const t = htmlEl('table', 'ifc-t');
+    const body = htmlEl('tbody');
     for (const r of rows) {
-      const tr = el('tr');
-      const th = el('th', '', r.name) as HTMLTableCellElement;
+      const tr = htmlEl('tr');
+      const th = htmlEl('th', '', r.name) as HTMLTableCellElement;
       th.scope = 'row';
-      tr.append(th, el('td', '', r.value));
+      tr.append(th, htmlEl('td', '', r.value));
       body.appendChild(tr);
     }
     t.appendChild(body);

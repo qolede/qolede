@@ -8,15 +8,10 @@
 //   ・中身はすべて textContent で入れる (HTML として読まない)。
 // 画面の外の部品を読まない。
 // =================================================================================================
+import { htmlEl } from '../../../common/html';   // 【変更 0.1674】要素を作る小道具は common/html の htmlEl に 1 つ (0.1673 まではこのファイルに写しがあった)
 const kids = (e: Element) => Array.from(e.children);
 const kid = (e: Element | null | undefined, name: string) => (e ? kids(e).find(c => c.localName === name) : undefined) || null;
 const val = (e: Element | null | undefined, name: string) => { const k = kid(e, name); return k ? (k.textContent || '').trim() : ''; };
-const el = (tag: string, cls?: string, text?: string) => {
-  const e = document.createElement(tag);
-  if (cls) e.className = cls;
-  if (text !== undefined) e.textContent = text;
-  return e;
-};
 
 export type SoilKind = 'list' | 'sheet';
 
@@ -192,67 +187,67 @@ export const SoilTable = {
     SoilTable.host = host;
     if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1);
     const doc = new DOMParser().parseFromString(text, 'application/xml');
-    const wrap = el('div', 'sl-wrap');
+    const wrap = htmlEl('div', 'sl-wrap');
     wrap.style.fontSize = SoilTable.fontSize + 'px';
     host.appendChild(wrap);
     SoilTable.wrap = wrap;
     const err = doc.getElementsByTagName('parsererror')[0];
     if (err || !doc.documentElement) {
-      wrap.appendChild(el('div', 'ifc-msg', 'XML として読み取れませんでした。「文字」で中身を見られます。'));
+      wrap.appendChild(htmlEl('div', 'ifc-msg', 'XML として読み取れませんでした。「文字」で中身を見られます。'));
       return [];
     }
     const root = doc.documentElement;
     return root.localName === 'SOILTESTLIST' ? SoilTable.list(wrap, root) : SoilTable.sheet(wrap, root);
   },
   headBox(pairs: [string, string][]) {
-    const box = el('div', 'sl-head');
+    const box = htmlEl('div', 'sl-head');
     for (const [k, v] of pairs) {
-      const d = el('div');
-      d.append(el('b', '', k), document.createTextNode(' ' + v));
+      const d = htmlEl('div');
+      d.append(htmlEl('b', '', k), document.createTextNode(' ' + v));
       box.appendChild(d);
     }
     return box;
   },
   list(wrap: HTMLElement, root: Element): string[] {
     const m = readSoilList(root);
-    wrap.appendChild(el('h3', 'sl-title', '土質試験結果一覧表'));
+    wrap.appendChild(htmlEl('h3', 'sl-title', '土質試験結果一覧表'));
     wrap.appendChild(SoilTable.headBox(m.head));
-    const t = el('table', 'sl-t');
-    const thead = el('thead');
-    const r1 = el('tr'), r2 = el('tr');
+    const t = htmlEl('table', 'sl-t');
+    const thead = htmlEl('thead');
+    const r1 = htmlEl('tr'), r2 = htmlEl('tr');
     let prev = '', cur: HTMLTableCellElement | null = null;
     for (const c of m.cols) {
       if (c.group !== prev) {
-        cur = el('th', 'sl-g', c.group) as HTMLTableCellElement;
+        cur = htmlEl('th', 'sl-g', c.group) as HTMLTableCellElement;
         cur.colSpan = 1;
         cur.scope = 'colgroup';
         r1.appendChild(cur);
         prev = c.group;
       } else if (cur) cur.colSpan++;
-      const th = el('th', '', c.label.replace(/_/g, ' ')) as HTMLTableCellElement;
+      const th = htmlEl('th', '', c.label.replace(/_/g, ' ')) as HTMLTableCellElement;
       th.scope = 'col';
-      if (c.unit) { th.appendChild(el('br')); th.appendChild(el('span', 'sl-u', c.unit)); }
+      if (c.unit) { th.appendChild(htmlEl('br')); th.appendChild(htmlEl('span', 'sl-u', c.unit)); }
       r2.appendChild(th);
     }
     thead.append(r1, r2);
-    const tb = el('tbody');
+    const tb = htmlEl('tbody');
     for (const row of m.rows) {
-      const tr = el('tr');
-      for (const v of row) tr.appendChild(el('td', /^[-+.\dEe\n]+$/.test(v) ? 'sl-num' : '', v));
+      const tr = htmlEl('tr');
+      for (const v of row) tr.appendChild(htmlEl('td', /^[-+.\dEe\n]+$/.test(v) ? 'sl-num' : '', v));
       tb.appendChild(tr);
     }
     t.append(thead, tb);
-    const scroller = el('div', 'sl-scroll');
+    const scroller = htmlEl('div', 'sl-scroll');
     scroller.appendChild(t);
     wrap.appendChild(scroller);
     const comments = kids(root).filter(c => c.localName === 'コメント').map(c => (c.textContent || '').trim()).filter(Boolean);
-    if (comments.length) { wrap.appendChild(el('h4', 'sl-sec', 'コメント')); for (const s of comments) wrap.appendChild(el('p', 'sl-note', s)); }
+    if (comments.length) { wrap.appendChild(htmlEl('h4', 'sl-sec', 'コメント')); for (const s of comments) wrap.appendChild(htmlEl('p', 'sl-note', s)); }
     return m.notes;
   },
   sheet(wrap: HTMLElement, root: Element): string[] {
     const title = kid(root, '標題情報');
     const name = val(title, '試験名称') || root.localName.replace(/データシート情報$/, '').replace(/_/g, '・');
-    wrap.appendChild(el('h3', 'sl-title', name));
+    wrap.appendChild(htmlEl('h3', 'sl-title', name));
     if (title) {
       const pos = kid(title, '位置情報');
       const pairs: [string, string][] = [];
@@ -263,40 +258,40 @@ export const SoilTable = {
     const graphs = { n: 0 };
     const test = kid(root, '試験情報');
     if (test) SoilTable.block(wrap, readSheetBlock(test, '', graphs), 0);
-    else wrap.appendChild(el('div', 'sl-note', '試験情報が入っていません'));
+    else wrap.appendChild(htmlEl('div', 'sl-note', '試験情報が入っていません'));
     const comments = kids(root).filter(c => c.localName === 'コメント').map(c => (c.textContent || '').trim()).filter(Boolean);
-    if (comments.length) { wrap.appendChild(el('h4', 'sl-sec', 'コメント')); for (const s of comments) wrap.appendChild(el('p', 'sl-note', s)); }
+    if (comments.length) { wrap.appendChild(htmlEl('h4', 'sl-sec', 'コメント')); for (const s of comments) wrap.appendChild(htmlEl('p', 'sl-note', s)); }
     return graphs.n ? ['グラフ ' + graphs.n + ' 件は表にしていません (「整形」の木で値を見られます)'] : [];
   },
   block(parent: HTMLElement, b: SheetBlock, depth: number) {
-    if (b.title) parent.appendChild(el('h4', 'sl-sec sl-d' + Math.min(depth, 3), b.title.replace(/_/g, ' ')));
+    if (b.title) parent.appendChild(htmlEl('h4', 'sl-sec sl-d' + Math.min(depth, 3), b.title.replace(/_/g, ' ')));
     if (b.kv.length) {
-      const t = el('table', 'sl-t sl-kv');
-      const tb = el('tbody');
+      const t = htmlEl('table', 'sl-t sl-kv');
+      const tb = htmlEl('tbody');
       for (const [k, v] of b.kv) {
-        const tr = el('tr');
-        const th = el('th', '', k.replace(/_/g, ' ')) as HTMLTableCellElement;
+        const tr = htmlEl('tr');
+        const th = htmlEl('th', '', k.replace(/_/g, ' ')) as HTMLTableCellElement;
         th.scope = 'row';
-        tr.append(th, el('td', '', v));
+        tr.append(th, htmlEl('td', '', v));
         tb.appendChild(tr);
       }
       t.appendChild(tb);
       parent.appendChild(t);
     }
     if (b.table) {
-      const t = el('table', 'sl-t');
-      const thead = el('thead');
-      const hr = el('tr');
-      for (const c of b.table.cols) { const th = el('th', '', c.replace(/_/g, ' ')) as HTMLTableCellElement; th.scope = 'col'; hr.appendChild(th); }
+      const t = htmlEl('table', 'sl-t');
+      const thead = htmlEl('thead');
+      const hr = htmlEl('tr');
+      for (const c of b.table.cols) { const th = htmlEl('th', '', c.replace(/_/g, ' ')) as HTMLTableCellElement; th.scope = 'col'; hr.appendChild(th); }
       thead.appendChild(hr);
-      const tb = el('tbody');
+      const tb = htmlEl('tbody');
       for (const row of b.table.rows) {
-        const tr = el('tr');
-        for (const v of row) tr.appendChild(el('td', /^[-+.\dEe]+$/.test(v) ? 'sl-num' : '', v));
+        const tr = htmlEl('tr');
+        for (const v of row) tr.appendChild(htmlEl('td', /^[-+.\dEe]+$/.test(v) ? 'sl-num' : '', v));
         tb.appendChild(tr);
       }
       t.append(thead, tb);
-      const scroller = el('div', 'sl-scroll');
+      const scroller = htmlEl('div', 'sl-scroll');
       scroller.appendChild(t);
       parent.appendChild(scroller);
     }

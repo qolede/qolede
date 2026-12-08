@@ -1,7 +1,8 @@
 import { CSV_CELLS, JTD_FRAMES, OFFICE_FILE_BYTES, OFFICE_MEDIA_TOTAL_BYTES } from '../common/limits';   // 【変更 0.516】上限は台帳から【変更 0.857】
 import { ignored } from '../common/ignore';
 import { FormatError } from '../common/errors';   // 【追加 0.874】
-import { OfficeError, ooxmlAll, ooxmlAttr, htmlEl, openZip, parseXml, readRels, relOfType } from './prelude';
+import { OfficeError, ooxmlAll, ooxmlAttr, openZip, parseXml, readRels, relOfType } from './prelude';
+import { htmlEl } from '../common/html';   // 【変更 0.1674】0.1673 までは office-core/prelude
 import { decodeXmlBytes } from '../common/text-encoding';   // 【変更 0.1563】0.1562 までは prelude の (BOM だけを見て宣言の encoding を見ない) もの
 import { looksFlatOdf, odfKindOfZip, odfUnsupported, readFlatOds, readOdsZip, readOdfMeta } from './ods';   // 【追加 0.614】
 import { flatOpcKindOf, flatOpcToZip, officeXmlKindOf } from './flat-opc';   // 【追加 0.1136】【変更 0.1137】officeXmlKindOf

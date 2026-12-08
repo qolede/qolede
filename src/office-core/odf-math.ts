@@ -11,7 +11,8 @@
 // =================================================================================================
 import { MATH_FIND_NODES, MFENCED_CHARS, ODT_DEPTH } from '../common/limits';
 import { ignored } from '../common/ignore';
-import { htmlEl, mediaFromBytes } from './prelude';
+import { mediaFromBytes } from './prelude';
+import { htmlEl } from '../common/html';   // 【変更 0.1674】0.1673 までは office-core/prelude
 import { odfLocalName, odfAttr, odfChild, odfChildren } from './odf-xml';
 import { chartImage, embeddedChart } from './odf-chart';
 import type { OfficeMediaRef, OfficeUrls, OfficeZip } from './prelude';

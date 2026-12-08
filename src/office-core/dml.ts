@@ -1,4 +1,5 @@
-import { EMU_PER_PX, ooxmlAll, ooxmlAttr, dmlColor, fontStack, htmlEl, imagePlaceholder, ooxmlChild, ooxmlChildren, ooxmlNum, ooxmlPath, readRels, ooxmlRelId, svgEl } from './prelude';
+import { EMU_PER_PX, ooxmlAll, ooxmlAttr, dmlColor, fontStack, imagePlaceholder, ooxmlChild, ooxmlChildren, ooxmlNum, ooxmlPath, readRels, ooxmlRelId, svgEl } from './prelude';
+import { htmlEl } from '../common/html';   // 【変更 0.1674】0.1673 までは office-core/prelude
 import type { OfficeMedia, OfficeRel, OfficeTheme, OfficeZip } from './prelude';
 import { ignored } from '../common/ignore';
 import { chartSvg } from './odf-chart';
