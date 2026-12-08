@@ -188,7 +188,7 @@ export const RefStrip = {
   },
   // showPreview から呼ぶ。帯を開いた状態で出せたかを返す
   // (呼び出し側は、出せなかったときだけ右下のボタンを出す)。
-  update(index: number, fileData: FileRec) {
+  update(index: number) {   // 【変更 0.1633】使っていなかった第 2 引数 (fileData) を外した
     if (!RefStrip.el || !RefStrip.body) return false;
     const keep = RefStrip.keepFor === index;
     RefStrip.keepFor = -1;
@@ -387,7 +387,7 @@ export const RefStrip = {
     if (cur === refIndex) {
       // 同じ参考図を押しただけ。基準だけ切り替える
       const f = AppState.files[cur];
-      if (f) { RefStrip.update(cur, f); renderRefButtons(cur, f); }
+      if (f) { RefStrip.update(cur); renderRefButtons(cur, f); }
       return;
     }
     // 元の写真: いまの写真がこの図を挙げていればそれ。参考図から兄弟の参考図へ

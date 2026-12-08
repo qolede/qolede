@@ -151,7 +151,7 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
         }
       } else {
         // HEIC・AVIF は自前の道が無い。ブラウザが出せなければ、壊れた画像の印でなく理由を出す
-        const why = await ImageEntry.cannotShow(file0, AppState.previewUrl || '', plan.fmt);
+        const why = await ImageEntry.cannotShow(AppState.previewUrl || '', plan.fmt);
         if (isPreviewStale(token)) return;
         if (why) { failHeld(why); return; }
         ImageEntry.noteShown(file0, 'browser');
@@ -253,7 +253,7 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
       if (SvgLayers.isSvgFile(fileData)) await SvgLayers.load(fileData, viewImageEl, token);
     }
   },
-  doc: async (fileData, viewImageEl, token) => {
+  doc: async (fileData, _viewImageEl, token) => {
     if (PdfDisplay.isPdf(fileData)) {
       void Pdf3d.notice(fileOf(fileData), () => isPreviewStale(token));   // 【追加 0.575】
       if (PdfDisplay.activeMode === 'pdfjs') {
@@ -311,7 +311,7 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
     wireRecordTable(fileData.id);
   },
   // 【変更 0.179】文字コードの切り替え・折り返し・CSV の表などは TextView が受け持つ
-  text: async (fileData, viewImageEl, token) => {
+  text: async (fileData, _viewImageEl, token) => {
     // 【追加 0.1136】.xml でも、Word・PowerPoint・Excel のフラット XML (<pkg:package>) なら文書として開く。【変更 0.1137】XML スプレッドシート 2003 も
     if (/\.xml$/i.test(fileData.name) && fileData.file) {
       let kind: string | null = null;
@@ -321,7 +321,7 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
     }
     await TextView.load(fileData, token);
   },
-  cad: async (fileData, viewImageEl, token) => {
+  cad: async (fileData, _viewImageEl, token) => {
     // 【追加 0.756】.p21 は SXF の図面のほか、3D の STEP (AP203・AP214・AP242 など) のこともある。FILE_SCHEMA で見分け、3D なら StepView で
     if (/\.p21$/i.test(fileData.name) && fileData.file) {
       const head = await readStepHeadOf(fileOf(fileData));
@@ -431,11 +431,11 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
     }
   },
   // 【追加 0.503】3D 点群 (LAS・LAZ・PLY・PCD・XYZ・PTS)
-  points: async (fileData, viewImageEl, token) => {
+  points: async (fileData, _viewImageEl, token) => {
     await PointView.load(fileData, () => !isPreviewStale(token));
   },
   // 【追加 0.525】動画
-  video: async (fileData, viewImageEl, token) => {
+  video: async (fileData, _viewImageEl, token) => {
     // 【追加 0.1117】AVCHD の .mts・.m2ts (MPEG-TS) は、映像を符号化し直さずに MP4 に詰め替えてから再生する (formats/media/ts-remux)
     const ext = (fileData.name.split('.').pop() || '').toLowerCase();
     // 【追加 0.1121】古いデジカメの AVI (Motion JPEG) は、1 コマずつ読んで MP4 に作り直してから再生する (formats/media/avi)。
@@ -466,15 +466,15 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
     await VideoView.load(fileOf(fileData), AppState.previewUrl as string, () => !isPreviewStale(token));
   },
   // 【追加 0.740】音声
-  audio: async (fileData, viewImageEl, token) => {
+  audio: async (fileData, _viewImageEl, token) => {
     await AudioView.load(fileOf(fileData), AppState.previewUrl as string, () => !isPreviewStale(token));
   },
   // 【追加 0.1140】EPUB
-  ebook: async (fileData, viewImageEl, token) => {
+  ebook: async (fileData, _viewImageEl, token) => {
     await EpubView.load(fileData, () => !isPreviewStale(token));
   },
   // 【追加 0.178】Excel・Word
-  office: async (fileData, viewImageEl, token) => {
+  office: async (fileData, _viewImageEl, token) => {
     await OfficeView.load(fileData, token);
   },
   // 【追加 0.1040】管理ファイルにあって成果品に無いファイル。中身は出せないので、無いことと確かめる所を書く (属性は管理ファイルの記録を出す)
@@ -482,7 +482,7 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
     showUnsupported('「' + fileData.name + '」は管理ファイルに書かれていますが、電子成果品の中にありません。' +
       '差し替えの漏れや、別のメディア (メディア番号) に入っていないかを確かめてください。属性 (A) で管理ファイルの記録を見られます。');
   },
-  unsupported: async (fileData, viewImageEl, token) => {
+  unsupported: async (fileData, _viewImageEl, token) => {
     // 【追加 0.954】フォルダの中の ZIP は目次と「ツリーに広げる」を出す (delivery/zip-in-folder)
     if (ArchiveView.show && await ArchiveView.show(fileData, token)) return;
     // 【追加 0.179】拡張子からは種類が分からなくても、中身が文字なら文字として出す

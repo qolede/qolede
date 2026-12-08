@@ -122,7 +122,7 @@ const TreeView_ = {
   },
 
   // 可視ノード一覧を作り直す (折りたたみ・検索の結果を反映)
-  rebuild(keepScroll?: boolean) {
+  rebuild() {   // 【変更 0.1633】使っていなかった引数 (keepScroll) を外した。どこからも渡していなかった
     TreeView._computeVisible();
     TreeView.renderWindow(true);
   },

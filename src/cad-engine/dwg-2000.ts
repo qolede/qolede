@@ -13,7 +13,6 @@ export class Dwg2000Parser extends BaseDwgParser {
   declare data: Uint8Array<ArrayBuffer>;
   declare objectMap: Map<any, any>;
   declare layerCtrl: bigint;
-  declare psBlockHandles: bigint[];
   declare psBlockKeyByHandle: Map<any, any>;
   declare objectsData: Uint8Array<ArrayBuffer>;
   // -------------------------------------------------------------------------------------------------
@@ -23,7 +22,6 @@ export class Dwg2000Parser extends BaseDwgParser {
     this.objectMap = new Map();
     this.blockCtrl = 0n;
     this.layerCtrl = 0n;
-    this.psBlockHandles = [];
     this.psBlockKeyByHandle = new Map();
     this.objectsData = this.data;
     this.ver = parseInt(String.fromCharCode(this.data[4], this.data[5]), 10);
@@ -124,7 +122,6 @@ export class Dwg2000Parser extends BaseDwgParser {
     if (!this.blockCtrl) return blocks;
     try {
       const { hdrs, psH } = this.readControlEntries();
-      if (psH) this.psBlockHandles.push(psH);
       DwgHelpers.appendPaperSpaceHandle(hdrs, psH);
       // 【修正 0.948】同じブロック見出しは 1 度だけ読み、図形の数は全部のブロックの合計で抑える (R2004 以降と同じ)
       const seenHdr = new Set<bigint>();

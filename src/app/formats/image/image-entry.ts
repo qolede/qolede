@@ -74,7 +74,7 @@ export const ImageEntry = {
     return true;
   },
   /** HEIC・AVIF (自前の道が無い) をブラウザが出せないときの説明 */
-  async cannotShow(file: Blob, url: string, fmt: NativeFmt): Promise<string | null> {
+  async cannotShow(url: string, fmt: NativeFmt): Promise<string | null> {   // 【変更 0.1633】使っていなかった第 1 引数 (file) を外した
     if (HAS_SELF[fmt]) return null;
     if (await NativeImg.decodes(url)) return null;
     const r = NativeImg.results.get(fmt);

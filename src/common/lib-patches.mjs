@@ -101,8 +101,8 @@ export function applyMathEngineUrl(src, name) {
  * @returns {string}
  */
 export function resolveOoxmlRefs(src, urlOf) {
-  const s = src.replace(/\bimport\(\s*"@@QD:([^@"'`]+)@@"\s*\)/g, (m, n) => 'import(self.QdOoxmlUrl(' + JSON.stringify(n) + '))');
-  return s.replace(/@@QD:([^@"'`]+)@@/g, (m, n) => urlOf(n));
+  const s = src.replace(/\bimport\(\s*"@@QD:([^@"'`]+)@@"\s*\)/g, (_m, n) => 'import(self.QdOoxmlUrl(' + JSON.stringify(n) + '))');
+  return s.replace(/@@QD:([^@"'`]+)@@/g, (_m, n) => urlOf(n));
 }
 /** laz-perf の接続部を、data: URL で読めるモジュールの本文にする
  * @param {string} glue
@@ -205,29 +205,29 @@ export const BUILD_GROUPS = {
 export const BUILD_PATCHES = [
   { id: 'ooxml-ref-module', lib: OOXML, group: 'ooxml-refs', onMismatch: 'pack を止める',
     find: /(\bfrom\s*|\bimport\s*\(\s*|\bimport\s*)"\.\/([^"\/]+)"/g,
-    replacer: () => (/** @type {string} */ m, /** @type {string} */ pre, /** @type {string} */ n) => pre + '"@@QD:' + n + '@@"' },
+    replacer: () => (/** @type {string} */ _m, /** @type {string} */ pre, /** @type {string} */ n) => pre + '"@@QD:' + n + '@@"' },
   // 【0.485】旧形式の読み手は、本体との共通部分を裸の名前で import する
   { id: 'ooxml-ref-companion', lib: OOXML, group: 'ooxml-refs', onMismatch: 'pack を止める',
     find: /(\bfrom\s*)"@silurus\/ooxml\/internal\/companion"/g,
-    replacer: () => (/** @type {string} */ m, /** @type {string} */ pre) => pre + '"@@QD:internal-companion.mjs@@"' },
+    replacer: () => (/** @type {string} */ _m, /** @type {string} */ pre) => pre + '"@@QD:internal-companion.mjs@@"' },
   // new URL("x", import.meta.url).href で指す wasm と Worker のモジュール (0.89 から)。数式の mathjax-stix2.js・assets/ の下は元のまま
   { id: 'ooxml-ref-url', lib: OOXML, group: 'ooxml-refs', onMismatch: 'pack を止める',
     find: /new URL\("(?:\.\/)?([^"\/]+)",\s*import\.meta\.url\)\.href/g,
-    replacer: (/** @type {Set<string>} */ have) => (/** @type {string} */ m, /** @type {string} */ n) => (
+    replacer: (/** @type {Set<string>} */ have) => (/** @type {string} */ _m, /** @type {string} */ n) => (
       have.has(n) && /\.wasm$|-worker\.mjs$|^legacy-[a-z]+-source-module\.mjs$|^od[tps]-source-module\.mjs$/.test(n) ? '"@@QD:' + n + '@@"' : null) },   // 【変更 0.1115】od?-source-module (OpenDocument の読み手の本体) を足した
   // Vite の ?worker&inline が作る「Blob URL で Worker を起こし、だめなら data: URL」の前半を file:// で飛ばす (file:// のページから作った Worker は Blob URL を読めない)
   { id: 'ooxml-worker-file', lib: OOXML, expected: 7, onMismatch: 'pack を止める',
     find: /if\s*\(([A-Za-z_$][\w$]*)\s*=\s*([A-Za-z_$][\w$]*)\s*&&\s*\(self\.URL\s*\|\|\s*self\.webkitURL\)\.createObjectURL\(\2\),\s*!\1\)\s*throw\s*"";/g,
     after: /location\.protocol !== "file:" && [A-Za-z_$][\w$]* && \(self\.URL/g,
-    replacer: () => (/** @type {string} */ m, /** @type {string} */ r, /** @type {string} */ t) => `if (${r} = location.protocol !== "file:" && ${t} && (self.URL || self.webkitURL).createObjectURL(${t}), !${r}) throw "";` },
+    replacer: () => (/** @type {string} */ _m, /** @type {string} */ r, /** @type {string} */ t) => `if (${r} = location.protocol !== "file:" && ${t} && (self.URL || self.webkitURL).createObjectURL(${t}), !${r}) throw "";` },
   // 【0.485】旧形式の部品は data: URL で渡すので、読み手の設定の検査 (文字列 8192 字まで・moduleUrl の頭は http・https・file・blob) を、検査を持つ部品だけ緩める (wasm は 1 MB を超える)
   { id: 'ooxml-config-length', lib: OOXML, expected: 4, when: CONFIG_CHECK, onMismatch: 'pack を止める',
     find: /\b([A-Za-z_$][\w$]*)\s*=\s*8192,(\s*)([A-Za-z_$][\w$]*)\s*=\s*32,(\s*)([A-Za-z_$][\w$]*)\s*=\s*8192\b/,
     after: /\b[A-Za-z_$][\w$]*\s*=\s*4194304,\s*[A-Za-z_$][\w$]*\s*=\s*32,\s*[A-Za-z_$][\w$]*\s*=\s*4194304\b/g,
-    replacer: () => (/** @type {string} */ m, /** @type {string} */ a, /** @type {string} */ s1, /** @type {string} */ b, /** @type {string} */ s2, /** @type {string} */ c) => a + ' = 4194304,' + s1 + b + ' = 32,' + s2 + c + ' = 4194304' },
+    replacer: () => (/** @type {string} */ _m, /** @type {string} */ a, /** @type {string} */ s1, /** @type {string} */ b, /** @type {string} */ s2, /** @type {string} */ c) => a + ' = 4194304,' + s1 + b + ' = 32,' + s2 + c + ' = 4194304' },
   { id: 'ooxml-config-data', lib: OOXML, expected: 8, when: CONFIG_CHECK,   // 【変更 0.1115】6 → 8 (OpenDocument の部品の moduleUrl を緩めた 1 と、wasmUrl が元から data: を許す 1)
     onMismatch: 'pack を止める',
     find: /"file:",(\s*)"blob:"(\s*)\]/g,
     after: /"file:",\s*"blob:",\s*"data:"\s*\]/g,
-    replacer: () => (/** @type {string} */ m, /** @type {string} */ a, /** @type {string} */ b) => '"file:",' + a + '"blob:",' + a + '"data:"' + b + ']' },
+    replacer: () => (/** @type {string} */ _m, /** @type {string} */ a, /** @type {string} */ b) => '"file:",' + a + '"blob:",' + a + '"data:"' + b + ']' },
 ];

@@ -25,7 +25,7 @@ import { CadHeader, ParseWarn } from './model';
 export class DwgReader { //mathacad/reader/dwg/DwgReader.java
   // -------------------------------------------------------------------------------------------------
   // 【修正】引数を buffer に変更し、中身を書き換え
-  static async parse(buffer: ArrayBuffer, providedFileName: string | null = null) {
+  static async parse(buffer: ArrayBuffer, _providedFileName: string | null = null) {
     if (buffer.byteLength < 6) throw new FormatError("DWG ファイルとしては小さすぎます (6 バイト未満)");   // 【変更 0.1301】0.1282 までは英語
     const u8 = new Uint8Array(buffer, 0, 6);
     let vStr = "";

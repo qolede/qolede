@@ -1323,7 +1323,7 @@ const PrintUi_ = {
         const free = want.map((w, k) => (!isShort[k] && !fixed.has(k) ? w : 0));
         const freeSum = free.reduce((t, v) => t + v, 0);
         const budget = rest - fixed.size * LONG_MIN * UNIT;
-        share = units.map((u, k) => isShort[k] ? 0 : fixed.has(k) ? LONG_MIN * UNIT : (freeSum ? budget * free[k] / freeSum : LONG_MIN * UNIT));
+        share = units.map((_u, k) => isShort[k] ? 0 : fixed.has(k) ? LONG_MIN * UNIT : (freeSum ? budget * free[k] / freeSum : LONG_MIN * UNIT));
         const low = share.findIndex((v, k) => !isShort[k] && !fixed.has(k) && v < LONG_MIN * UNIT);
         if (low < 0) break;
         fixed.add(low);
@@ -1353,7 +1353,7 @@ const PrintUi_ = {
     const body = el('tbody');
     for (let n = 0; n < d.withFields.length; n++) {
       const tr = el('tr');
-      heads.forEach((hd, k) => tr.appendChild(el('td', k === 0 ? 'c-no' : (isShort[k] ? 'c-short' : ''), cell(n, k))));
+      heads.forEach((_hd, k) => tr.appendChild(el('td', k === 0 ? 'c-no' : (isShort[k] ? 'c-short' : ''), cell(n, k))));
       body.appendChild(tr);
     }
     tb.appendChild(body);
@@ -1459,7 +1459,7 @@ const PrintUi_ = {
         ? [['No.', 'c-no'], ['写真タイトル', 'c-title'], ['ファイル', 'c-path'], ['信憑性確認・改ざん検知', 'c-res'], ['画像', 'c-yn'], ['撮影日時の値', 'c-yn'], ['撮影日時', 'c-shot'], ['作成ソフト・備考', 'c-soft']]
         : [['No.', 'c-no'], ['写真タイトル', 'c-title'], ['ファイル名', 'c-file'], ['撮影日時', 'c-shot'], ['信憑性確認・改ざん検知', 'c-res']];
       const keep = cols.map(cd => withTitle || cd[1] !== 'c-title');
-      cols = cols.filter((cd, k) => keep[k]);
+      cols = cols.filter((_cd, k) => keep[k]);
       const tb = el('table', 'pr-auth-tbl');
       const th = el('thead'), hr = el('tr');
       cols.forEach(cd => hr.appendChild(el('th', cd[1], cd[0])));
@@ -1480,7 +1480,7 @@ const PrintUi_ = {
         const cc = AuthList.cells(x, i);   // No.・場所・結果・画像・撮影日時の値・撮影日時・作成ソフト・備考
         const vals = (mode === 'detail'
           ? [cc[0], x.title || '', cc[1], cc[2], cc[3], cc[4], shot(x.r && x.r.shotAt), cc[6]]
-          : [cc[0], x.title || '', shortName(x), shot(x.r && x.r.shotAt), cc[2]]).filter((v, k) => keep[k]);
+          : [cc[0], x.title || '', shortName(x), shot(x.r && x.r.shotAt), cc[2]]).filter((_v, k) => keep[k]);
         const tr = el('tr', AuthList.rowClass(x));
         vals.forEach((v, k) => tr.appendChild(el('td', cols[k][1], v)));
         body.appendChild(tr);

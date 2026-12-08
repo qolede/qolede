@@ -37,7 +37,6 @@ export class Dwg2010Parser extends DwgR2004Container { // mathacad/reader/dwg/Dw
     this.objectMap = new Map();
     this.blockCtrl = 0n;   // 【変更 0.131】ハンドルは BigInt
     this.layerCtrl = 0n; // 【v0.91】
-    this.psBlockHandles = [];
     // 【追加 0.134】用紙空間ブロックの「ハンドル → blocks{} のキー」。
     // parseBlocks() が埋め、parseLayoutInfos() が引く。
     this.psBlockKeyByHandle = new Map();

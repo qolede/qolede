@@ -185,8 +185,8 @@ const docxFlow = {
       flow.cur = flow.pages[flow.pages.length - 1];
     }
     if (opts.stale && opts.stale()) return;
-    for (const pg of flow.pages) await this.renderNotes(pg.notes, pg.el, 'fn');
-    if (this.endList.length) await this.renderNotes(this.endList, flow.cur.el, 'en');
+    for (const pg of flow.pages) await this.renderNotes(pg.notes, pg.el);
+    if (this.endList.length) await this.renderNotes(this.endList, flow.cur.el);
     await this.renderHeaders(flow.pages, opts.stale);
     this.pages = flow.pages;
     this.layoutTabs();
@@ -519,7 +519,7 @@ const docxFlow = {
     if (kind === 'en') this.endList.push({ kind, id, n });
     else if (ctx.flow?.cur) ctx.flow.cur.notes.push({ kind, id, n });
   },
-  async renderNotes(list: WNoteRef[], pageEl: HTMLElement, kind: string) {
+  async renderNotes(list: WNoteRef[], pageEl: HTMLElement) {   // 【変更 0.1633】使っていなかった kind ('fn'・'en') を外した
     if (!list.length) return;
     const box = htmlEl('div', 'ofd-notes');
     box.appendChild(htmlEl('div', 'ofd-notes-sep'));
@@ -752,7 +752,7 @@ const docxFlow = {
       shape.appendChild(await Dml.chartBox(ooxmlRelId(node), dctx, { w, h: hh }));   // 【変更 0.961】大きさを渡して描く
     } else if (node.localName === 'relIds') {
       shape = htmlEl('div', 'oc-shape oc-frame');
-      shape.appendChild(await Dml.diagramBox(node, { x: 0, y: 0, w, h: hh }, dctx));
+      shape.appendChild(await Dml.diagramBox(node, dctx));
     } else shape = await Dml.render(node, { x: 0, y: 0, w, h: hh }, dctx);
     if (!shape) return;
     shape.style.left = '0';
@@ -1016,7 +1016,7 @@ const docxFlow = {
         const segW = rects.reduce((s, r) => s + r.width, 0);
         return { x: tr.left - pr.left, segW };
       });
-      work.forEach(([p, a, t], i) => {
+      work.forEach(([, a, t], i) => {
         const { x, segW } = reads[i];
         const indL = ptToPx((a.P.indL || 0) / TWIPS_PER_PT);
         if (!a.stops) a.stops = [...(a.P.tabs || new Map()).values()].filter(s => s.val !== 'clear' && s.val !== 'bar').map(s => ({ pos: twPx(s.pos) - indL, val: s.val, leader: s.leader })).sort((u, v) => u.pos - v.pos);

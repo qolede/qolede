@@ -504,7 +504,7 @@ export class DocxDoc {
       const font = R.fA || R.fH || '';
       text = Array.from(text).map(ch => /symbol|wingdings/i.test(font) || ch.charCodeAt(0) >= 0xF000 ? mapSymbol(font, ch.charCodeAt(0)) : ch).join('');
     } else {
-      text = text.replace(/%([1-9])/g, (m: string, d: string) => {
+      text = text.replace(/%([1-9])/g, (_m: string, d: string) => {
         const k = Number(d) - 1;
         const v = cs[k] === null ? startOf(k) : cs[k];
         const ok = L.n.ov.get(k);

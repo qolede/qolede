@@ -28,7 +28,7 @@ export interface P21Instance { id: number; name: string; params: string[]; }
 
 export class P21Reader { // mathacad/reader/p21/P21Reader.java
   // -------------------------------------------------------------------------------------------------
-  static async parse(buffer: ArrayBuffer, fileName: string | null) {
+  static async parse(buffer: ArrayBuffer, _fileName: string | null) {
     const text = this.decodeText(buffer);
     // Extract HEADER metadata
     const headerVars = this.extractHeaderMetadata(text);
@@ -740,7 +740,7 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
         const ag = arrowGeoms.get(geomRef);
         const aGeoms = ag && complexMeta.get(inst.id)?.types?.has("LEADER_TERMINATOR")
           ? new Map([[geomRef, { ...ag, direction: new Point2D(-ag.direction.x, -ag.direction.y) }]]) : arrowGeoms;
-        let got = this.resolveAp202Geometry(geomRef, props, trimmedCurves, polylineGeoms, compositeCurves, compositeSegments, circleGeoms, textGeoms, points, aGeoms, fillAreaBoundaries, sheetWidth);
+        let got = this.resolveAp202Geometry(geomRef, props, trimmedCurves, polylineGeoms, compositeCurves, compositeSegments, circleGeoms, aGeoms, fillAreaBoundaries);
         // 【追加 0.974】ハッチングの塗りの様式なら、塗りつぶしではなく線の組ごとのハッチングにする (SFC の fill_area_style_hatching_feature と同じ形)。Area_control は描かない
         if (hatchLines && got instanceof CadHatch) {
           const b = got.boundariesArr;
@@ -1006,7 +1006,7 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
       }
     }
     DocumentPostProcessor.fillDimensionBlockText(entities, blocks);
-    const referenced = DocumentPostProcessor.collectReferencedBlockNames(entities, blocks);
+    const referenced = DocumentPostProcessor.collectReferencedBlockNames(entities);
     const expanded = [...entities];
     DocumentPostProcessor.expandOrphanedDimensionBlocks(expanded, blocks, referenced);
     // 【修正 0.872】寸法の文字の重複除去は呼ばない (SFC と同じ。0.848 のレビュー C3)
@@ -1402,7 +1402,7 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
   // -------------------------------------------------------------------------------------------------
   // 図形の番号から図形を作る。表はどれも P21 の番号 → 読み取った形 (parse の中で作る)
   static resolveAp202Geometry(geomRef: number, props: EntityProperties, trimmedCurves: Map<number, any>, polylineGeoms: Map<number, Point2D[]>, compositeCurves: Map<number, any>,
-    compositeSegments: Map<number, any>, circleGeoms: Map<number, any>, textGeoms: Map<number, any>, points: Map<number, Point2D>, arrowGeoms: Map<number, any>, fillAreaBoundaries: Map<number, any>, sheetWidthMm: number) {
+    compositeSegments: Map<number, any>, circleGeoms: Map<number, any>, arrowGeoms: Map<number, any>, fillAreaBoundaries: Map<number, any>) {
     const tc = trimmedCurves.get(geomRef);
     if (tc) {
       // 【追加 0.705】楕円・楕円弧

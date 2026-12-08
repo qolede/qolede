@@ -285,7 +285,7 @@ function cadMbcsDecoder(n: string) {
 //   書式の外し方 (\P・\H…; など) と decodeCadTextCodes (\S・\U+ など) が、字としての \ の後ろを書式と読み違えないように
 const MT_BS = '\uFDD0', MT_LB = '\uFDD1', MT_RB = '\uFDD2';
 export function mtextEscapes(s: string) {
-  return s.indexOf('\\') < 0 ? s : s.replace(/\\([\\{}])/g, (m: string, c: string) => (c === '\\' ? MT_BS : c === '{' ? MT_LB : MT_RB));
+  return s.indexOf('\\') < 0 ? s : s.replace(/\\([\\{}])/g, (_m: string, c: string) => (c === '\\' ? MT_BS : c === '{' ? MT_LB : MT_RB));
 }
 export function mtextUnescape(s: string) {
   return /[\uFDD0-\uFDD2]/.test(s) ? s.replace(/[\uFDD0-\uFDD2]/g, (c: string) => (c === MT_BS ? '\\' : c === MT_LB ? '{' : '}')) : s;
@@ -294,14 +294,14 @@ export function decodeCadTextCodes(s: string) {
   if (!s) return s;
   let t = s;
   // 積み上げ文字 (MTEXT)。区切りの前後の空白は表示上の詰め物なので落とす。
-  t = t.replace(/\\S([^;^\/#]*)[\^\/#]([^;]*);/g, (m: string, a: string, b: string) => {
+  t = t.replace(/\\S([^;^\/#]*)[\^\/#]([^;]*);/g, (_m: string, a: string, b: string) => {
     const num = a.trim(),
       den = b.trim();
     if (num && den) return num + '/' + den;
     return num || den;
   });
   // 【追加 0.209】\U+XXXX は Unicode の文字 (コードページに無い文字。R2004 までの DXF や ezdxf などが書く)
-  t = t.replace(/\\U\+([0-9A-Fa-f]{4})/g, (m: string, h: string) => String.fromCharCode(parseInt(h, 16)));
+  t = t.replace(/\\U\+([0-9A-Fa-f]{4})/g, (_m: string, h: string) => String.fromCharCode(parseInt(h, 16)));
   // 【追加 0.948】\M+nXXXX は図面のコードページの外の 2 バイト文字 (n は 1 = Shift_JIS・2 = Big5・3 = 韓国語・4 = Johab・5 = GBK。
   // XXXX はその文字コードの 2 バイト)。日本語でないコードページで保存した DXF・R2004 までの DWG の日本語がこの形になる。0.946 までは生のまま出ていた
   t = t.replace(/\\M\+([1-5])([0-9A-Fa-f]{4})/g, (m: string, n: string, h: string) => {
@@ -312,7 +312,7 @@ export function decodeCadTextCodes(s: string) {
     return r && !r.includes('\uFFFD') ? r : m;
   });
   // %%nnn は数値の文字コード
-  t = t.replace(/%%(\d{3})/g, (m: string, n: string) => {
+  t = t.replace(/%%(\d{3})/g, (_m: string, n: string) => {
     const c = parseInt(n, 10);
     return (c >= 32 && c <= 255) ? String.fromCharCode(c) : '';
   });

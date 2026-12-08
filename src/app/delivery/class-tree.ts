@@ -149,7 +149,7 @@ export function buildClassTreeData(nativeTreeData: TreeDataNode[]): TreeDataNode
 
     // 【v0.96】showEmpty 指定の階層は、基準の値をすべて並べる (0 件も出す)。
     // 最初に実際に使われている階層に対してだけ適用する。
-    const firstLevel = spec.levels.find((lv, li) =>
+    const firstLevel = spec.levels.find((_lv, li) =>
       entries.some(e => e.values && e.values[li]));
     if (firstLevel?.showEmpty && spec.order[firstLevel.name]) {
       for (const v of spec.order[firstLevel.name]) {
