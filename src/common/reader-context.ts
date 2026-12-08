@@ -41,10 +41,11 @@ export async function chunkedRead(file: Blob, ctx: ReaderContext, start: number,
 
 /**
  * 【追加 0.570】ファイルを流して読む。before・after は読む前・読んだ後の確かめで、false なら止める。
+ * 【変更 0.1632】file は stream() を持つものなら何でもよい (Blob に限らない)。片ずつ読む繰り返しはここに 1 つ (delivery/file-hash・グリッド・STEP も使う)。
  * onChunk が false を返すと中断、'stop' を返すと読み終わった扱いで止める。止めるときと例外のときは必ず cancel する。
  * 最後まで読んだか 'stop' なら true、中断なら false を返す。
  */
-export async function streamBytes(file: Blob, onChunk: (b: Uint8Array) => Promise<boolean | 'stop' | void> | boolean | 'stop' | void, opts: { before?: () => boolean; after?: () => boolean } = {}): Promise<boolean> {
+export async function streamBytes(file: { stream(): ReadableStream<Uint8Array> }, onChunk: (b: Uint8Array) => Promise<boolean | 'stop' | void> | boolean | 'stop' | void, opts: { before?: () => boolean; after?: () => boolean } = {}): Promise<boolean> {
   const reader = file.stream().getReader();
   try {
     for (;;) {

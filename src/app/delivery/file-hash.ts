@@ -8,6 +8,7 @@
 // 【変更 0.1631】流し読みの部品は計算の芯 (rust/kernels、id="qd-kernels-pack") の sha256_*。0.1630 までは別の部品 qd-sha256-pack だった。
 import { ignored } from '../../common/ignore';
 import { HASH_MAX_BYTES, HASH_PROGRESS_BYTES } from '../../common/limits';
+import { streamBytes } from '../../common/reader-context';   // 【追加 0.1632】
 import { sha256Stream } from '../../common/sha256-wasm';
 import type { Sha256Stream } from '../../common/sha256-wasm';
 import { fileOf } from '../base/file-rec';
@@ -24,20 +25,15 @@ export const FileHash = {
   async streamDigest(file: Blob, progress: (p: number) => void, stopped: () => boolean) {
     const h = FileHash.stream();
     h.reset();
-    const reader = file.stream().getReader();
     let at = 0, last = -1;
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (stopped()) {
-        try { await reader.cancel(); } catch (e) { ignored('取り消しの失敗は次の計算に影響しない', e); }
-        throw Object.assign(new Error('計算をやめました'), { name: 'AbortError' });
-      }
-      if (done) break;
+    // 【変更 0.1632】片ずつ読む繰り返しは common/reader-context の streamBytes (0.1631 までは同じ繰り返しをここに書いていた)
+    const ok = await streamBytes(file, value => {
       h.update(value);
       at += value.length;
       const p = Math.floor(at * 100 / Math.max(1, file.size));
       if (p !== last) { last = p; progress(p); }
-    }
+    }, { after: () => !stopped() });
+    if (!ok) throw FileHash.quit();
     return h.hex();
   },
   cache: new WeakMap<Blob, string>(),
@@ -48,30 +44,25 @@ export const FileHash = {
   // 0.872 までは、別のファイルへ移っても読み込み (512 MB まで) を止めず、送るたびに読み込みと確保が並んで走った (0.848 のレビュー A6)
   current: null as null | { file: Blob; stop: () => void; alive: () => boolean; progress: (p: number) => void },
   // 丸ごと読む。大きいときは読んだ割合を知らせる。stopped が真になったら、読むのをやめて確保を捨てる (AbortError)
+  /** 【追加 0.1632】やめたときの例外 (0.1631 までは read と streamDigest がそれぞれ作っていた) */
+  quit: () => Object.assign(new Error('計算をやめました'), { name: 'AbortError' }),
   async read(file: Blob, progress: (p: number) => void, stopped: () => boolean = () => false) {
-    const quit = () => Object.assign(new Error('計算をやめました'), { name: 'AbortError' });
     if (file.size < HASH_PROGRESS_BYTES || typeof file.stream !== 'function') {
       const u8 = new Uint8Array(await file.arrayBuffer());
-      if (stopped()) throw quit();
+      if (stopped()) throw FileHash.quit();
       return u8;
     }
-    let out: Uint8Array | null = new Uint8Array(file.size);
-    const reader = file.stream().getReader();
+    const out = new Uint8Array(file.size);
     let at = 0, last = -1;
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (stopped()) {
-        out = null;
-        try { await reader.cancel(); } catch (e) { ignored('取り消しの失敗は次の計算に影響しない', e); }
-        throw quit();
-      }
-      if (done) break;
+    // 【変更 0.1632】片ずつ読む繰り返しは streamBytes。途中で止めたら確保 (out) はここを出て捨てられる
+    const ok = await streamBytes(file, value => {
       if (at + value.length > out.length) throw new Error('読んだ大きさが合いません');
       out.set(value, at);
       at += value.length;
       const p = Math.floor(at * 100 / out.length);
       if (p !== last) { last = p; progress(p); }
-    }
+    }, { after: () => !stopped() });
+    if (!ok) throw FileHash.quit();
     return at === out.length ? out : out.subarray(0, at);
   },
   // alive: 頼んだ側がまだ結果を待っているか (偽になったら読み込みをやめる)。やめたときは AbortError で断る
