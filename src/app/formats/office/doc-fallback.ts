@@ -16,17 +16,14 @@ import { bundled, bundledDataUrl, importBundled } from '../../../common/bundled-
 import { OfficeCore } from '../../../office-core/index';
 import type { DocProps } from '../../../office-core/cfb';
 import docGz from '../../../vendor/docjs/docjs.mjs.gz.b64.txt?raw';
-import { base64ToBytes } from '../../../common/base64';   // 【追加 0.1241】
+import { unpackGzipBase64 } from '../../../common/base64';   // 【追加 0.1241】
 
 interface DocJsRender { html: string; css: string; layoutPages?: { width: number; height: number; html: string }[]; warnings: unknown[] }
 interface DocJs {
   parseMsDoc(b: ArrayBuffer, o?: object): { meta?: { counts?: { paragraphs?: number } } };
   renderMsDoc(p: unknown, o?: object): DocJsRender;
 }
-const unpack = async (b64: string) => {
-  const gz = base64ToBytes(b64);
-  return new Uint8Array(await new Response(new Blob([gz]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
-};
+const unpack = unpackGzipBase64;   // 【変更 0.1562】common/base64 の 1 つを使う (0.1561 まではここに同じ 1 行を持っていた)
 let modPromise: Promise<DocJs> | null = null;
 async function startDocJs(): Promise<DocJs> {
   const g = await unpack(docGz);

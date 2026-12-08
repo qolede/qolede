@@ -21,7 +21,7 @@ import { bundled, bundledDataUrl, importBundled } from '../../../common/bundled-
 import { devLog } from '../../../common/ignore';
 import { FormatError } from '../../../common/errors';
 import { TS_REMUX_BYTES } from '../../../common/limits';
-import { base64ToBytes } from '../../../common/base64';   // 【追加 0.1241】
+import { unpackGzipBase64 } from '../../../common/base64';   // 【追加 0.1241】
 
 export interface RemuxResult { blob: Blob; notes: string[] }
 
@@ -60,8 +60,7 @@ function loadAc3(): Promise<boolean> {
   if (!ac3Ready) {
     ac3Ready = (async () => {
       (globalThis as any).__qdMediabunny = { Logging, CustomAudioDecoder, AudioSample, registerDecoder, CustomAudioEncoder, EncodedPacket, registerEncoder };
-      const gz = base64ToBytes(ac3Gz);
-      const code = await new Response(new Blob([gz]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+      const code = new TextDecoder().decode(await unpackGzipBase64(ac3Gz));   // 【変更 0.1562】common/base64 の 1 つを使う
       const m = await importBundled(bundledDataUrl(bundled(code)));
       (m.registerAc3Decoder as () => void)();
       return true;

@@ -16,7 +16,7 @@ import { bundled, bundledDataUrl, importBundled, startEmscripten } from '../../.
 import { FormatError } from '../../../common/errors';
 import { ignored } from '../../../common/ignore';
 import type { JpxInfo } from './jpx';
-import { base64ToBytes } from '../../../common/base64';   // 【追加 0.1241】
+import { unpackGzipBase64 } from '../../../common/base64';   // 【追加 0.1241】
 
 interface OjDecoder {
   getEncodedBuffer(n: number): Uint8Array;
@@ -26,10 +26,7 @@ interface OjDecoder {
 }
 interface OjMod { J2KDecoder: new () => OjDecoder }
 
-const unpack = async (b64: string) => {
-  const gz = base64ToBytes(b64);
-  return new Uint8Array(await new Response(new Blob([gz]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
-};
+const unpack = unpackGzipBase64;   // 【変更 0.1562】common/base64 の 1 つを使う (0.1561 まではここに同じ 1 行を持っていた)
 let modPromise: Promise<OjMod> | null = null;
 async function start(): Promise<OjMod> {
   const [g, bin] = await Promise.all([unpack(ojGlueGz), unpack(ojWasmGz)]);

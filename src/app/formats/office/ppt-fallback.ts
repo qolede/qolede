@@ -21,7 +21,7 @@ import { ignored } from '../../../common/ignore';
 import { OfficeCore } from '../../../office-core/index';
 import type { DocProps } from '../../../office-core/cfb';
 import pptGz from '../../../vendor/pptjs/pptjs.mjs.gz.b64.txt?raw';
-import { base64ToBytes } from '../../../common/base64';   // 【追加 0.1241】
+import { unpackGzipBase64 } from '../../../common/base64';   // 【追加 0.1241】
 
 /** 部品の文書 (必要な所だけ) */
 interface PptAsset { id: string; mimeType?: string; bytes: Uint8Array; unsupported?: boolean }
@@ -37,10 +37,7 @@ interface PptJs {
   VERSION?: string;
 }
 
-const unpack = async (b64: string) => {
-  const gz = base64ToBytes(b64);
-  return new Uint8Array(await new Response(new Blob([gz]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
-};
+const unpack = unpackGzipBase64;   // 【変更 0.1562】common/base64 の 1 つを使う (0.1561 まではここに同じ 1 行を持っていた)
 let modPromise: Promise<PptJs> | null = null;
 async function startPptJs(): Promise<PptJs> {
   const g = await unpack(pptGz);

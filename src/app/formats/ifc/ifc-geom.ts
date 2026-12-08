@@ -17,7 +17,7 @@ import { bundled, bundledDataUrl, importBundled } from '../../../common/bundled-
 import { webIfcGeokernelModule, webIfcGlueModule } from '../../../common/lib-patches.mjs';
 import { IFC_GEOM_BATCH_VERTS, IFC_GEOM_SLICE_MS, IFC_GEOM_TRIS } from '../../../common/limits';
 import type { IosElem } from '../../../ios/convert';
-import { base64ToBytes } from '../../../common/base64';   // 【追加 0.1241】
+import { unpackGzipBase64 } from '../../../common/base64';   // 【追加 0.1241】
 
 type Vec<T> = { size(): number; get(i: number): T };
 type Placed = { color: { x: number; y: number; z: number; w: number }; geometryExpressID: number; flatTransformation: number[] };
@@ -35,10 +35,7 @@ interface WebIfcMod {
   GetWorldTransformMatrix(id: number, placement: number): number[];
 }
 
-const unpack = async (b64: string) => {
-  const gz = base64ToBytes(b64);
-  return new Uint8Array(await new Response(new Blob([gz]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
-};
+const unpack = unpackGzipBase64;   // 【変更 0.1562】common/base64 の 1 つを使う (0.1561 まではここに同じ 1 行を持っていた)
 // 【追加 0.1112】予備の形の計算部品 geokernel (web-ifc 0.0.79 から同梱。MPL-2.0)。web-ifc は引き算 (開口・切り取り) と足し算の
 //   ひと続きを自分で計算した後、結果に開いた縁 (穴) が残ったときだけ、globalThis.__morphBool の関数でやり直し、開いた縁の
 //   少ない方を採る (同じならweb-ifc の方)。IfcAPI.Init はこの関数を既定で置くが、Qolédé は IfcAPI を通らずに wasm を直に呼ぶので、

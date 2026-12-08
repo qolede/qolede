@@ -2,7 +2,7 @@
 import { bundled, bundledBlobUrl, startBundledWorker } from '../common/bundled-code';   // 【追加 0.566】
 import { PDFIUM_IDLE_BYTES } from '../common/limits';   // 【変更 0.516】上限は台帳から
 import { whenParsed } from '../common/dom-parsed';
-import { base64ToBytes } from '../common/base64';   // 【追加 0.1241】
+import { unpackGzipBase64 } from '../common/base64';   // 【追加 0.1241】
 // =================================================================================================
 // 【追加 0.186】PDF の描画を PDFium (Chrome・Edge の PDF 表示と同じ描画エンジン) に替えた
 //
@@ -256,8 +256,7 @@ interface PdfiumParts { script: string; wasm: Uint8Array; font: Uint8Array | nul
     const b64 = el ? el.textContent.replace(/\s+/g, '') : '';
     if (!b64) throw new Error('PDF の描画エンジン (PDFium) がこの HTML に入っていません。');
     if (typeof DecompressionStream === 'undefined') throw new Error('このブラウザでは PDF の描画エンジンを展開できません (DecompressionStream がありません)。');
-    const gz = base64ToBytes(b64);   // 【変更 0.1241】ブラウザ内蔵の解き方があれば使う
-    const u8 = new Uint8Array(await new Response(new Blob([gz]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+    const u8 = await unpackGzipBase64(b64);   // 【変更 0.1562】common/base64 の 1 つを使う   // 【変更 0.1241】ブラウザ内蔵の解き方があれば使う
     const hl = u8[0] | (u8[1] << 8) | (u8[2] << 16) | (u8[3] << 24);
     const head = JSON.parse(new TextDecoder().decode(u8.subarray(4, 4 + hl)));
     const part = (name: string) => { const e = head[name]; return e ? u8.slice(4 + hl + e.o, 4 + hl + e.o + e.n) : null; };

@@ -3,7 +3,7 @@ import type { BundledSource, BundledUrl } from '../../../common/bundled-code';
 import { OOXML_LIB_IMPORT_DEPTH } from '../../../common/limits';   // 【変更 0.516】上限は台帳から
 import { pageEl } from '../../base/prelude';
 import { whenParsed } from '../../../common/dom-parsed';
-import { base64ToBytes, bytesToBase64 } from '../../../common/base64';   // 【追加 0.1241】
+import { bytesToBase64, unpackGzipBase64 } from '../../../common/base64';   // 【追加 0.1241】
 import { applyLinkGuard, applyMathEngineUrl, resolveOoxmlRefs } from '../../../common/lib-patches.mjs';   // 【追加 0.529】ライブラリの文字列の書き換えは台帳のモジュールだけが行う
 // 【変更 0.409】0.408 までは 06-preview にあった。中身は変えていない
 // =================================================================================================
@@ -44,9 +44,8 @@ export const OoxmlLib = {
         await whenParsed();   // 【追加 0.380】埋め込みを読み終えるまで待つ
         const el = pageEl('qd-ooxml-pack');
         const b64 = el.textContent.replace(/\s+/g, '');
-        const gz = base64ToBytes(b64);   // 【変更 0.1241】ブラウザ内蔵の解き方があれば使う
         if (typeof DecompressionStream === 'undefined') throw new Error('このブラウザでは同梱のライブラリを展開できません (DecompressionStream がありません)。');
-        const u8 = new Uint8Array(await new Response(new Blob([gz]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+        const u8 = await unpackGzipBase64(b64);   // 【変更 0.1562】common/base64 の 1 つを使う   // 【変更 0.1241】ブラウザ内蔵の解き方があれば使う
         const hl = u8[0] | (u8[1] << 8) | (u8[2] << 16) | (u8[3] << 24);
         const head = JSON.parse(new TextDecoder().decode(u8.subarray(4, 4 + hl)));
         const base = 4 + hl;

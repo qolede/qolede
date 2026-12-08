@@ -7,17 +7,14 @@
 // =================================================================================================
 import dracoGlueGz from '../vendor/draco/draco.glue.gz.b64.txt?raw';
 import dracoWasmGz from '../vendor/draco/draco.wasm.gz.b64.txt?raw';
-import { base64ToBytes } from '../common/base64';
+import { unpackGzipBase64 } from '../common/base64';
 import { bundled, bundledDataUrl, importBundled, startEmscripten } from '../common/bundled-code';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type DracoMod = any;
 type Factory = (o: object) => Promise<DracoMod>;
 
-const unpack = async (b64: string): Promise<Uint8Array<ArrayBuffer>> => {
-  const gz = base64ToBytes(b64);
-  return new Uint8Array(await new Response(new Blob([gz]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
-};
+const unpack = unpackGzipBase64;   // 【変更 0.1562】common/base64 の 1 つを使う (0.1561 まではここに同じ 1 行を持っていた)
 let testFactory: Factory | null = null;
 /** 試験 (Node) だけ: 接続部は Node の中では require を使うので、npm の draco3dgltf の口を渡す */
 export function setDracoFactoryForTest(f: Factory | null) { testFactory = f; modPromise = null; }
