@@ -4,8 +4,10 @@
 //   ・formats/points/point-read の文字の点群: バイト列のまま分けた欄が、文字にして line.trim() を split したときと同じ。読んだ点も同じ
 //   ・tiff-decoder の CCITT: 行ごとに返す絵へ直に書いても、原寸の絵・間引いた絵 (原寸を k 画素ごとに拾ったもの) が変わらない
 import { describe, expect, test } from 'vitest';
-import { fastDecimal, fastDecimalBytes, numberAt, numberAtBytes } from '../../src/common/num-text';
-import { PointRead, splitQuoted, textFieldRange, textFields } from '../../src/app/formats/points/point-read';
+import { fastDecimal, numberAt } from '../../src/common/num-text';
+import { fastDecimalBytes, numberAtBytes } from './ref/num-text-ts';   // 【変更 0.1597】バイト列の版は rust/kernels に移した (TypeScript の版を試す)
+import { PointRead, splitQuoted } from '../../src/app/formats/points/point-read';
+import { textFieldRange, textFields } from './ref/text-fields-ts';   // 【変更 0.1597】
 import { TiffDecoder } from '../../src/tiff/tiff-decoder';
 
 let seed = 986;
