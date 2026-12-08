@@ -37,6 +37,8 @@ export interface KernelsExports {
   surface_diff(q: number, n: number, ox: number, oy: number, oz: number, flip: number, out: number): void;
   near_one(x: number, y: number, z: number, maxDist: number): number;
   tin_z(x: number, y: number): number;
+  text_points(buf: number, len: number, a: number, nl: number, delim: number, cols: number, skip: number, lineNo: number, k: number, last: number, max: number): number;   // 【追加 0.1597】
+  text_state(i: number): number;
 }
 
 let mod: WebAssembly.Module | null = null;
@@ -65,7 +67,7 @@ export function withKernels<T>(f: (k: KernelsExports, put: (b: Uint8Array) => Pl
   const k = kernels();
   const placed: Placed[] = [];
   const put = (b: Uint8Array): Placed => {
-    const ptr = k.alloc(b.length) >>> 0;
+    const ptr = k.alloc8(b.length) >>> 0;   // 【変更 0.1597】8 バイト境界 (数の並びも置けるように)
     new Uint8Array(k.memory.buffer, ptr, b.length).set(b);
     const p = { ptr, len: b.length };
     placed.push(p);
@@ -78,7 +80,7 @@ export function withKernels<T>(f: (k: KernelsExports, put: (b: Uint8Array) => Pl
     throw e;
   } finally {
     if (inst === k) {
-      for (const p of placed) k.free(p.ptr, p.len);
+      for (const p of placed) k.free8(p.ptr, p.len);
       if (k.memory.buffer.byteLength > KEEP_BYTES) inst = null;
     }
   }
