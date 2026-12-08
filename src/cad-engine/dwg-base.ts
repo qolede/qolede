@@ -464,6 +464,7 @@ export class BaseDwgParser {
   // 0.1511 までは Dwg2004Parser・Dwg2007Parser・Dwg2010Parser がそれぞれ parseBlocks・parseModelSpaceEntities を持ち、ほぼ同じ 6 つの
   // 処理だった (同じ直しを 3 か所に入れてきた)。版の違いは getObjectReaderAndType・_objHead・handleSectionReader で吸収する。
   // 読む順と、壊れたときに止まる所は 0.1511 と同じ (見本 661 個の DWG で読み取りの結果が同じことを確かめた)。R2000 までは Dwg2000Parser が持つ
+  // (【変更 0.1671】_openBlockControl は R2000 の readControlEntries も使う)
   /** BLOCK_CONTROL を開き、ハンドル部の親・反応・外部辞書を読み終えた所のリーダーと、ブロックの数を返す */
   _openBlockControl() {
     const info = this.getObjectReaderAndType(this.objectMap.get(this.blockCtrl));

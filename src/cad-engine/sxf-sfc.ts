@@ -6,7 +6,7 @@ import { SxfConstants } from './sxf-constants';   // 【変更 0.446】0.445 ま
 import { SxfAnnot, sxfFixedProps } from './sxf-annot';   // 【追加 0.974】
 import { SxfCheck } from './sxf-check';   // 【追加 0.974】
 import { SxfGeodetic } from './sxf-geodetic';   // 【追加 0.1098】
-import { p21DecodeStepString, sxfFeatureMatch } from './p21-text';   // 【追加 0.475】【変更 0.948】sxfFeatureMatch
+import { p21DecodeStepString, p21ParamList, p21StripQuotes, p21Unquote, sxfFeatureMatch } from './p21-text';   // 【追加 0.475】【変更 0.948】sxfFeatureMatch【変更 0.1671】p21ParamList・p21StripQuotes・p21Unquote
 import type { SxfAttrName, SxfRaster } from './model';   // 【追加 0.575】
 import type { SxfFeature, SxfLookup } from './sxf-hatch';
 /** 複合曲線を折れ線にするときの頂点 (【追加 0.317】型) */
@@ -108,65 +108,8 @@ export class SfcReader { // mathacad/reader/sfc/SfcReader.java
     return features;
   }
   // -------------------------------------------------------------------------------------------------
-  static parseParams(s: string): string[] {
-    const result = [];
-    let depth = 0,
-      current = '',
-      inString = false;
-    for (let i = 0; i < s.length; i++) {
-      const c = s[i];
-      if (!inString && c === '/' && i + 1 < s.length && s[i + 1] === '*') {
-        const end = s.indexOf('*/', i + 2);
-        if (end >= 0) {
-          i = end + 1;
-          continue;
-        }
-      }
-      if (c === '\\' && i + 1 < s.length && s[i + 1] === "'") {
-        if (!inString) {
-          inString = true;
-          current += "'";
-        } else {
-          inString = false;
-          current += "'";
-        }
-        i++;
-        continue;
-      }
-      if (c === "'" && i + 1 < s.length && s[i + 1] === "'") {
-        if (inString) {
-          current += "'";
-        } else {
-          current += "''";
-        }
-        i++;
-        continue;
-      }
-      if (c === "'" && !inString) {
-        inString = true;
-        current += c;
-      } else if (c === "'" && inString) {
-        inString = false;
-        current += c;
-      } else if (inString) {
-        current += c;
-      } else if (c === '(') {
-        depth++;
-        current += c;
-      } else if (c === ')') {
-        depth--;
-        if (depth < 0) break;
-        current += c;
-      } else if (c === ',' && depth === 0) {
-        result.push(current.trim());
-        current = '';
-      } else {
-        current += c;
-      }
-    }
-    if (current.trim()) result.push(current.trim());
-    return result;
-  }
+  // 【変更 0.1671】P21 と同じ処理 (p21-text の p21ParamList。SXF の \'…\' の囲みを読む) を使う。0.1670 まではここに同じ 60 行の写しがあった
+  static parseParams(s: string): string[] { return p21ParamList(s, true); }
 }
 // =================================================================================================
 /**
@@ -817,23 +760,19 @@ export class SxfFeatureParser { // mathacad/reader/sxf/SxfFeatureParser.java
   }
   static parseGeometricFeature(name: string, ps: string[], layerNames: SxfLookup, userColors: SxfLookup) {
     const n = name.toLowerCase();
+    // 【変更 0.1671】線・円などの先頭 4 つ (レイヤ・色・線種・線幅) から属性を作る。0.1670 までは同じ 5 行が 7 つの図形にあった。
+    // 作るのは今までと同じく図形を返すときだけ (点の無い折線・スプラインでは作らない)
+    const props = () => SxfConstants.propsForEntity(SxfFeatureParser.parseInt(ps[0]), SxfFeatureParser.parseInt(ps[1]),
+      SxfFeatureParser.parseInt(ps[2]), SxfFeatureParser.parseInt(ps[3]), layerNames, userColors);
     if (n === 'line_feature' && ps.length >= 8) {
-      const layer = SxfFeatureParser.parseInt(ps[0]);
-      const color = SxfFeatureParser.parseInt(ps[1]);
-      const lt = SxfFeatureParser.parseInt(ps[2]);
-      const lw = SxfFeatureParser.parseInt(ps[3]);
       const x0 = SxfFeatureParser.parseDouble(ps[4]);
       const y0 = SxfFeatureParser.parseDouble(ps[5]);
       const x1 = SxfFeatureParser.parseDouble(ps[6]);
       const y1 = SxfFeatureParser.parseDouble(ps[7]);
       return new CadLine(new Point2D(x0, y0), new Point2D(x1, y1),
-        SxfConstants.propsForEntity(layer, color, lt, lw, layerNames, userColors));
+        props());
     }
     if (n === 'polyline_feature' && ps.length >= 7) {
-      const layer = SxfFeatureParser.parseInt(ps[0]);
-      const color = SxfFeatureParser.parseInt(ps[1]);
-      const lt = SxfFeatureParser.parseInt(ps[2]);
-      const lw = SxfFeatureParser.parseInt(ps[3]);
       const vx = SxfFeatureParser.parseDoubleList(ps[5]);
       const vy = SxfFeatureParser.parseDoubleList(ps[6]);
       const vertices = [];
@@ -841,24 +780,16 @@ export class SxfFeatureParser { // mathacad/reader/sxf/SxfFeatureParser.java
         vertices.push(new CadPolyline.Vertex(new Point2D(vx[i], vy[i])));
       }
       if (vertices.length) return new CadPolyline(vertices, false,
-        SxfConstants.propsForEntity(layer, color, lt, lw, layerNames, userColors));
+        props());
     }
     if (n === 'circle_feature' && ps.length >= 7) {
-      const layer = SxfFeatureParser.parseInt(ps[0]);
-      const color = SxfFeatureParser.parseInt(ps[1]);
-      const lt = SxfFeatureParser.parseInt(ps[2]);
-      const lw = SxfFeatureParser.parseInt(ps[3]);
       const cx = SxfFeatureParser.parseDouble(ps[4]);
       const cy = SxfFeatureParser.parseDouble(ps[5]);
       const r = SxfFeatureParser.parseDouble(ps[6]);
       return new CadCircle(new Point2D(cx, cy), r,
-        SxfConstants.propsForEntity(layer, color, lt, lw, layerNames, userColors));
+        props());
     }
     if (n === 'arc_feature' && ps.length >= 10) {
-      const layer = SxfFeatureParser.parseInt(ps[0]);
-      const color = SxfFeatureParser.parseInt(ps[1]);
-      const lt = SxfFeatureParser.parseInt(ps[2]);
-      const lw = SxfFeatureParser.parseInt(ps[3]);
       const cx = SxfFeatureParser.parseDouble(ps[4]);
       const cy = SxfFeatureParser.parseDouble(ps[5]);
       const r = SxfFeatureParser.parseDouble(ps[6]);
@@ -876,7 +807,7 @@ export class SxfFeatureParser { // mathacad/reader/sxf/SxfFeatureParser.java
       const sa = SxfFeatureParser.parseDouble(ps[8]);
       const ea = SxfFeatureParser.parseDouble(ps[9]);
       return new CadArc(new Point2D(cx, cy), r, sa, ea,
-        SxfConstants.propsForEntity(layer, color, lt, lw, layerNames, userColors), dir === 1);
+        props(), dir === 1);
     }
     if (n === 'text_string_feature' && ps.length >= 10) {
       return SxfFeatureParser.textAt(ps, 3, SxfFeatureParser.parseInt(ps[0]), SxfFeatureParser.parseInt(ps[1]), SxfFeatureParser.parseInt(ps[2]), layerNames, userColors);
@@ -885,10 +816,6 @@ export class SxfFeatureParser { // mathacad/reader/sxf/SxfFeatureParser.java
     // SFC/SXFファイルのスプラインが常に無視されていた。knotsは空のまま渡す
     // (SplineEvaluatorのフォールバックにより制御点を直線で結ぶ挙動がmathacadの実際の処理)。【変更 0.816】3n+1 個ならベジェのノットを付ける (下)
     if (n === 'spline_feature' && ps.length >= 8) {
-      const layer = SxfFeatureParser.parseInt(ps[0]);
-      const color = SxfFeatureParser.parseInt(ps[1]);
-      const lt = SxfFeatureParser.parseInt(ps[2]);
-      const lw = SxfFeatureParser.parseInt(ps[3]);
       const vx = SxfFeatureParser.parseDoubleList(ps[6]);
       const vy = SxfFeatureParser.parseDoubleList(ps[7]);
       const ctrlPts = [];
@@ -905,7 +832,7 @@ export class SxfFeatureParser { // mathacad/reader/sxf/SxfFeatureParser.java
           knots.push(m, m, m, m);
         }
         return new CadSpline(3, 0, knots, ctrlPts, [],
-          SxfConstants.propsForEntity(layer, color, lt, lw, layerNames, userColors));
+          props());
       }
     }
     // 【欠落補完 v0.89】以下 ellipse / ellipse_arc / radius / diameter / angular /
@@ -914,10 +841,6 @@ export class SxfFeatureParser { // mathacad/reader/sxf/SxfFeatureParser.java
     // 引出線が丸ごと欠落していた(P21経路にはあり、同じデータでも形式で結果が
     // 変わってしまっていた)。mathacadのパラメータ位置に合わせて移植する。
     if (n === 'ellipse_feature' && ps.length >= 9) {
-      const layer = SxfFeatureParser.parseInt(ps[0]);
-      const color = SxfFeatureParser.parseInt(ps[1]);
-      const lt = SxfFeatureParser.parseInt(ps[2]);
-      const lw = SxfFeatureParser.parseInt(ps[3]);
       const cx = SxfFeatureParser.parseDouble(ps[4]);
       const cy = SxfFeatureParser.parseDouble(ps[5]);
       const rx = SxfFeatureParser.parseDouble(ps[6]);
@@ -926,13 +849,9 @@ export class SxfFeatureParser { // mathacad/reader/sxf/SxfFeatureParser.java
       return new CadEllipse(new Point2D(cx, cy),
         new Point2D(rx * Math.cos(rot), rx * Math.sin(rot)),
         rx > 0 ? ry / rx : 1.0, 0, 2 * Math.PI,
-        SxfConstants.propsForEntity(layer, color, lt, lw, layerNames, userColors));
+        props());
     }
     if (n === 'ellipse_arc_feature' && ps.length >= 12) {
-      const layer = SxfFeatureParser.parseInt(ps[0]);
-      const color = SxfFeatureParser.parseInt(ps[1]);
-      const lt = SxfFeatureParser.parseInt(ps[2]);
-      const lw = SxfFeatureParser.parseInt(ps[3]);
       const cx = SxfFeatureParser.parseDouble(ps[4]);
       const cy = SxfFeatureParser.parseDouble(ps[5]);
       const rx = SxfFeatureParser.parseDouble(ps[6]);
@@ -946,16 +865,13 @@ export class SxfFeatureParser { // mathacad/reader/sxf/SxfFeatureParser.java
       return new CadEllipse(new Point2D(cx, cy),
         new Point2D(rx * Math.cos(rot), rx * Math.sin(rot)),
         rx > 0 ? ry / rx : 1.0, sp, ep,
-        SxfConstants.propsForEntity(layer, color, lt, lw, layerNames, userColors));
+        props());
     }
     return null;
   }
   // -------------------------------------------------------------------------------------------------
-  static stripQuotes(s: string) {
-    s = s.trim();
-    if (s.startsWith("'") && s.endsWith("'") && s.length >= 2) return s.slice(1, -1);
-    return s;
-  }
+  // 【変更 0.1671】p21-text の p21StripQuotes と同じ中身の写しだった
+  static stripQuotes(s: string) { return p21StripQuotes(s); }
   // -------------------------------------------------------------------------------------------------
   static parseInt(s: string) {
     return parseInt(SxfFeatureParser.stripQuotes(s));
@@ -969,9 +885,7 @@ export class SxfFeatureParser { // mathacad/reader/sxf/SxfFeatureParser.java
    * Removes quotes and decodes STEP escape sequences.
    * Used for text content (not numeric parameters).
    */
-  static unquote(s: string) {
-    return SxfFeatureParser.decodeStepString(SxfFeatureParser.stripQuotes(s));
-  }
+  static unquote(s: string) { return p21Unquote(s); }   // 【変更 0.1671】p21-text の p21Unquote (iso なし) と同じ
   // -------------------------------------------------------------------------------------------------
   /**
    * Decodes STEP (ISO 10303-21) string escape sequences:
