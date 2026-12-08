@@ -19,6 +19,7 @@ import { Exif } from '../formats/image/exif';
 import { SvgLayers } from '../formats/image/svg-layers';
 import { Svgz } from '../formats/image/svgz';
 import { PrintUi } from '../shell/print';
+import { htmlEl } from '../../common/html';   // 【変更 0.1674】要素を作る小道具は common/html の htmlEl に 1 つ (0.1673 まではこのファイルに写しがあった)
 
 /** 台帳に載せる写真 1 枚 */
 interface AlbumItem { idx: number; fd: FileRec; path: string; heads: string[]; date: string; }
@@ -26,7 +27,6 @@ interface AlbumScope { kind: 'one' | 'here' | 'all'; label: string; items: Album
 interface AlbumCover { no: string; name: string; place: string; period: string; orderer: string; contractor: string; }
 
 const esc = (s: unknown) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' } as Record<string, string>)[c]);
-const el = (tag: string, cls?: string, text?: string) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
 const field = (fd: FileRec, tag: string) => { for (const [k, v] of fd.fields || []) if (k === tag && String(v || '').trim()) return String(v).trim(); return ''; };
 
 export const PhotoAlbum = {
@@ -206,7 +206,7 @@ export const PhotoAlbum = {
     b.textContent = '';
     if (!t) return;
     b.appendChild(document.createTextNode(t + ' '));
-    const stop = el('button', 'pr-btn', '中止');
+    const stop = htmlEl('button', 'pr-btn', '中止');
     (stop as HTMLButtonElement).type = 'button';
     stop.addEventListener('click', () => { PhotoAlbum.stop(); showToast('写真台帳の準備を中止しました', 'warning'); });
     b.appendChild(stop);
@@ -290,27 +290,27 @@ export const PhotoAlbum = {
 
   // ---- 紙面 ----
   page(no: number, total: number, runLeft: string, runRight: string, cls: string) {
-    const pg = el('div', 'pa-page ' + cls);
+    const pg = htmlEl('div', 'pa-page ' + cls);
     if (runLeft || runRight) {
-      const run = el('div', 'pa-run');
-      run.appendChild(el('span', 'pa-run-l', runLeft));
-      run.appendChild(el('span', 'pa-run-r', runRight));
+      const run = htmlEl('div', 'pa-run');
+      run.appendChild(htmlEl('span', 'pa-run-l', runLeft));
+      run.appendChild(htmlEl('span', 'pa-run-r', runRight));
       pg.appendChild(run);
     }
-    pg.appendChild(el('div', 'pa-foot', no + ' / ' + total));
+    pg.appendChild(htmlEl('div', 'pa-foot', no + ' / ' + total));
     return pg;
   },
   coverPage(pg: HTMLElement, cv: AlbumCover, count: string) {
-    const box = el('div', 'pa-cover');
-    box.appendChild(el('h1', '', '工事写真台帳'));
-    const tb = el('table', 'pa-cover-tbl');
-    const add = (k: string, v: string) => { if (!v) return; const tr = el('tr'); tr.appendChild(el('th', '', k)); tr.appendChild(el('td', '', v)); tb.appendChild(tr); };
+    const box = htmlEl('div', 'pa-cover');
+    box.appendChild(htmlEl('h1', '', '工事写真台帳'));
+    const tb = htmlEl('table', 'pa-cover-tbl');
+    const add = (k: string, v: string) => { if (!v) return; const tr = htmlEl('tr'); tr.appendChild(htmlEl('th', '', k)); tr.appendChild(htmlEl('td', '', v)); tb.appendChild(tr); };
     add('工事番号', cv.no); add('工事名', cv.name); add('工事箇所', cv.place); add('工期', cv.period);
     add('発注者', cv.orderer); add('施工者', cv.contractor); add('写真枚数', count);
     box.appendChild(tb);
     pg.appendChild(box);
     const d = new Date();
-    pg.appendChild(el('div', 'pa-stamp', 'Qolédé ' + APP_VERSION + ' で出力　' + albumDate(d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate())));
+    pg.appendChild(htmlEl('div', 'pa-stamp', 'Qolédé ' + APP_VERSION + ' で出力　' + albumDate(d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate())));
   },
   /** 説明欄を枠に収める: 100% → 92% → 85% と縮め、なお溢れたら末尾を「…(続き)」にして true を返す */
   fit(desc: HTMLElement, lines: AlbumLine[], base: number): boolean {
@@ -321,9 +321,9 @@ export const PhotoAlbum = {
         if (left <= 0) break;
         const v = ln.v.length > left ? ln.v.slice(0, left) + '…(続き)' : ln.v;
         left -= ln.v.length;
-        const row = el('div', 'pa-dl');
-        row.appendChild(el('span', 'pa-dk', ln.k));
-        row.appendChild(el('span', 'pa-dv', v));
+        const row = htmlEl('div', 'pa-dl');
+        row.appendChild(htmlEl('span', 'pa-dk', ln.k));
+        row.appendChild(htmlEl('span', 'pa-dv', v));
         desc.appendChild(row);
       }
     };
@@ -393,8 +393,8 @@ export const PhotoAlbum = {
       await new Promise(r => setTimeout(r, 0));
       if (stale()) return;
       // 紙面を組む (説明の収まりを計るため、画面の外に置いてから印刷の箱へ移す)
-      const book = el('div', 'pa-book');
-      const meas = el('div', 'pa-measure');
+      const book = htmlEl('div', 'pa-book');
+      const meas = htmlEl('div', 'pa-measure');
       meas.appendChild(book);
       document.body.appendChild(meas);
       PrintUi.undo.push(() => meas.remove());
@@ -414,23 +414,23 @@ export const PhotoAlbum = {
           return;
         }
         const pg = PhotoAlbum.page(no, L.total, runL, runR, 'pa-per' + L.per);
-        const body = el('div', 'pa-body');
+        const body = htmlEl('div', 'pa-body');
         const f = albumFrame(L.per, pgPlan.slots.filter(s => s.head).length);
         for (let q = 0; q < L.per; q++) {
           const s = pgPlan.slots[q];
-          if (s?.head) body.appendChild(el('div', 'pa-head', s.head));
-          const row = el('div', 'pa-slot');
-          const frame = el('div', 'pa-frame');
+          if (s?.head) body.appendChild(htmlEl('div', 'pa-head', s.head));
+          const row = htmlEl('div', 'pa-slot');
+          const frame = htmlEl('div', 'pa-frame');
           frame.style.width = f.w + 'mm'; frame.style.height = f.h + 'mm';
-          const desc = el('div', 'pa-desc');
+          const desc = htmlEl('div', 'pa-desc');
           desc.style.width = f.desc + 'mm'; desc.style.height = f.h + 'mm';
           row.appendChild(frame); row.appendChild(desc);
           body.appendChild(row);
           if (!s) { row.classList.add('pa-empty'); continue; }
           const it = L.items[s.i];
           const u = out.get(s.i);
-          if (u) { const im = el('img') as HTMLImageElement; im.src = u; im.alt = ''; frame.appendChild(im); }
-          else { frame.appendChild(el('div', 'pa-noimg', '表示できません')); PhotoAlbum.checks.push('No.' + (s.i + 1) + ' ' + it.path.split('/').pop() + ': 写真を表示できません'); }
+          if (u) { const im = htmlEl('img') as HTMLImageElement; im.src = u; im.alt = ''; frame.appendChild(im); }
+          else { frame.appendChild(htmlEl('div', 'pa-noimg', '表示できません')); PhotoAlbum.checks.push('No.' + (s.i + 1) + ' ' + it.path.split('/').pop() + ': 写真を表示できません'); }
           const lines = albumLines(s.i + 1, it.fd.fields, { title: it.fd.title && it.fd.title !== it.fd.name ? it.fd.title : '', file: it.path.replace(/^.*?\/PHOTO\/(PIC\/)?/i, ''), exifDate: exif.get(s.i), detail: p.albumDetail });
           desc.dataset.lines = '1';
           (desc as any)._lines = lines;

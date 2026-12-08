@@ -35,6 +35,7 @@ import type { GridStat } from './point-grid';
 import { autoCell } from './point-compare';
 import type { GridCrs } from '../geo/grid-read';
 import { EDL_FS, EDL_VS, classCounts, className, classColor, classTable, drawLegend, percentileRange, rampRgb } from './point-style';   // 【追加 0.1071】
+import { htmlEl } from '../../../common/html';   // 【変更 0.1674】要素を作る小道具は common/html の htmlEl に 1 つ (0.1673 まではこのファイルに写しがあった)
 
 type Mode = 'rgb' | 'height' | 'inten' | 'class' | 'diff';
 const MODE_LABEL: Record<Mode, string> = { rgb: '色 (RGB)', height: '高さ', inten: '強度', class: '分類', diff: '差 (比べた相手)' };   // 【変更 0.1074】差
@@ -611,35 +612,29 @@ export const PointView = {
   /** 色・分類の欄 (右上に出す)。色の範囲は高さ・強度のときだけ、分類は点に分類があるときだけ */
   buildPanel(wrap: HTMLElement, ps: PointSet) {
     const P = PointView;
-    const mk = <K extends keyof HTMLElementTagNameMap>(tag: K, text?: string, cls?: string) => {
-      const e = document.createElement(tag);
-      if (text !== undefined) e.textContent = text;
-      if (cls) e.className = cls;
-      return e;
-    };
-    const panel = mk('div', undefined, 'pv-panel');
+    const panel = htmlEl('div', 'pv-panel');
     panel.hidden = true;
     panel.setAttribute('role', 'region');
     panel.setAttribute('aria-label', '色・分類');
-    const head = mk('div', undefined, 'pv-panel-head');
-    const close = mk('button', '閉じる', 'pv-panel-close'); close.type = 'button';
+    const head = htmlEl('div', 'pv-panel-head');
+    const close = htmlEl('button', 'pv-panel-close', '閉じる'); close.type = 'button';
     close.addEventListener('click', () => P.togglePanel(false));
-    head.append(mk('span', '色・分類'), close);
+    head.append(htmlEl('span', undefined, '色・分類'), close);
     panel.appendChild(head);
     panel.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); P.togglePanel(false); } else if (e.key.startsWith('Arrow')) e.stopPropagation(); });
     // 点の形
-    const rl = mk('label', undefined, 'pv-row');
-    const rc = mk('input'); rc.type = 'checkbox'; rc.checked = P.round;
+    const rl = htmlEl('label', 'pv-row');
+    const rc = htmlEl('input'); rc.type = 'checkbox'; rc.checked = P.round;
     rc.addEventListener('change', () => { P.round = rc.checked; P.schedule(); });
     rl.append(rc, document.createTextNode('丸い点 (四角でなく丸く描く)'));
     panel.appendChild(rl);
     // 色の範囲
-    const rb = mk('div', undefined, 'pv-sec');
+    const rb = htmlEl('div', 'pv-sec');
     P.rangeBox = rb;
-    const rt = mk('div', '色の範囲', 'pv-sec-title');
-    const lo = mk('input'); lo.type = 'number'; lo.step = 'any'; lo.title = '下限'; lo.setAttribute('aria-label', '色の範囲の下限');
-    const hi = mk('input'); hi.type = 'number'; hi.step = 'any'; hi.title = '上限'; hi.setAttribute('aria-label', '色の範囲の上限');
-    const unit = mk('span');
+    const rt = htmlEl('div', 'pv-sec-title', '色の範囲');
+    const lo = htmlEl('input'); lo.type = 'number'; lo.step = 'any'; lo.title = '下限'; lo.setAttribute('aria-label', '色の範囲の下限');
+    const hi = htmlEl('input'); hi.type = 'number'; hi.step = 'any'; hi.title = '上限'; hi.setAttribute('aria-label', '色の範囲の上限');
+    const unit = htmlEl('span');
     P.rangeLo = lo; P.rangeHi = hi; P.rangeUnit = unit;
     const setRange = (r: [number, number] | null) => {
       if (P.mode === 'height') P.rangeH = r; else if (P.mode === 'inten') P.rangeI = r;
@@ -652,7 +647,7 @@ export const PointView = {
       setRange(a <= b ? [a, b] : [b, a]);
     };
     lo.addEventListener('change', fromInputs); hi.addEventListener('change', fromInputs);
-    const auto = mk('button', '自動'); auto.type = 'button'; auto.title = '上と下の外れ (2% ずつ) を除いた範囲にする';
+    const auto = htmlEl('button', undefined, '自動'); auto.type = 'button'; auto.title = '上と下の外れ (2% ずつ) を除いた範囲にする';
     auto.addEventListener('click', () => {
       if (P.mode === 'height') {
         const r = percentileRange(ps.pos, ps.n, 3, 2, ps.min[2] - ps.org[2], ps.max[2] - ps.org[2], 0.02, 0.02);
@@ -662,14 +657,14 @@ export const PointView = {
         if (r) setRange(r);
       }
     });
-    const all = mk('button', '全体'); all.type = 'button'; all.title = '全部の点の範囲に戻す';
+    const all = htmlEl('button', undefined, '全体'); all.type = 'button'; all.title = '全部の点の範囲に戻す';
     all.addEventListener('click', () => setRange(null));
-    const row1 = mk('div', undefined, 'pv-row');
-    row1.append(lo, mk('span', '〜'), hi, unit);
-    const row2 = mk('div', undefined, 'pv-row');
+    const row1 = htmlEl('div', 'pv-row');
+    row1.append(lo, htmlEl('span', undefined, '〜'), hi, unit);
+    const row2 = htmlEl('div', 'pv-row');
     row2.append(auto, all);
-    const hl = mk('label', undefined, 'pv-row');
-    const hc = mk('input'); hc.type = 'checkbox'; hc.checked = P.hideOut;
+    const hl = htmlEl('label', 'pv-row');
+    const hc = htmlEl('input'); hc.type = 'checkbox'; hc.checked = P.hideOut;
     hc.addEventListener('change', () => { P.hideOut = hc.checked; P.refreshProfile(); P.schedule(); });
     hl.append(hc, document.createTextNode('範囲の外の点を隠す'));
     rb.append(rt, row1, row2, hl);
@@ -677,26 +672,26 @@ export const PointView = {
     // 分類
     if (ps.cls) {
       const cnt = classCounts(ps.cls, ps.n);
-      const cb = mk('div', undefined, 'pv-sec');
-      const ct = mk('div', '分類 (点の数)', 'pv-sec-title');
+      const cb = htmlEl('div', 'pv-sec');
+      const ct = htmlEl('div', 'pv-sec-title', '分類 (点の数)');
       const boxes: [number, HTMLInputElement][] = [];
       const apply = () => { P.hidden = new Set(boxes.filter(b => !b[1].checked).map(b => b[0])); P.uploadClasses(); P.refreshProfile(); P.schedule(); };
-      const allOn = mk('button', 'すべて'); allOn.type = 'button';
-      const allOff = mk('button', 'なし'); allOff.type = 'button';
+      const allOn = htmlEl('button', undefined, 'すべて'); allOn.type = 'button';
+      const allOff = htmlEl('button', undefined, 'なし'); allOff.type = 'button';
       allOn.addEventListener('click', () => { boxes.forEach(b => { b[1].checked = true; }); apply(); });
       allOff.addEventListener('click', () => { boxes.forEach(b => { b[1].checked = false; }); apply(); });
-      const r0 = mk('div', undefined, 'pv-row');
+      const r0 = htmlEl('div', 'pv-row');
       r0.append(allOn, allOff);
       cb.append(ct, r0);
       for (let k = 0; k < 256; k++) {
         if (!cnt[k]) continue;
-        const l = mk('label', undefined, 'pv-row pv-cls');
-        const c = mk('input'); c.type = 'checkbox'; c.checked = !P.hidden.has(k);
+        const l = htmlEl('label', 'pv-row pv-cls');
+        const c = htmlEl('input'); c.type = 'checkbox'; c.checked = !P.hidden.has(k);
         c.addEventListener('change', apply);
-        const sw = mk('span', undefined, 'pv-swatch');
+        const sw = htmlEl('span', 'pv-swatch');
         const [r, g, b] = classColor(k);
         sw.style.background = 'rgb(' + r + ',' + g + ',' + b + ')';
-        l.append(c, sw, mk('span', k + ' ' + className(k)), mk('span', cnt[k].toLocaleString(), 'pv-num'));
+        l.append(c, sw, htmlEl('span', undefined, k + ' ' + className(k)), htmlEl('span', 'pv-num', cnt[k].toLocaleString()));
         cb.appendChild(l);
         boxes.push([k, c]);
       }
@@ -1382,41 +1377,35 @@ export const PointView = {
   },
   buildCrop(wrap: HTMLElement, ps: PointSet) {
     const P = PointView;
-    const mk = <K extends keyof HTMLElementTagNameMap>(tag: K, text?: string, cls?: string) => {
-      const e = document.createElement(tag);
-      if (text !== undefined) e.textContent = text;
-      if (cls) e.className = cls;
-      return e;
-    };
-    const box = mk('div', undefined, 'pv-panel pv-crop');
+    const box = htmlEl('div', 'pv-panel pv-crop');
     box.setAttribute('role', 'region');
     box.setAttribute('aria-label', '切り出し・書き出し');
-    const head = mk('div', undefined, 'pv-panel-head');
-    const close = mk('button', '閉じる', 'pv-panel-close'); close.type = 'button'; close.title = '欄を閉じる (残した点はそのまま)';
+    const head = htmlEl('div', 'pv-panel-head');
+    const close = htmlEl('button', 'pv-panel-close', '閉じる'); close.type = 'button'; close.title = '欄を閉じる (残した点はそのまま)';
     close.addEventListener('click', () => P.closeCrop());
-    head.append(mk('span', '切り出し・書き出し'), close);
+    head.append(htmlEl('span', undefined, '切り出し・書き出し'), close);
     box.appendChild(head);
     box.addEventListener('keydown', e => { if (e.key.startsWith('Arrow')) e.stopPropagation(); });
-    const b = (text: string, title: string, fn: () => void) => { const x = mk('button', text); x.type = 'button'; x.title = title; x.addEventListener('click', () => { fn(); P.focus(); }); return x; };
-    const s1 = mk('div', undefined, 'pv-sec');
-    s1.appendChild(mk('div', '多角形で切る (今の見る向きで)', 'pv-sec-title'));
+    const b = (text: string, title: string, fn: () => void) => { const x = htmlEl('button', undefined, text); x.type = 'button'; x.title = title; x.addEventListener('click', () => { fn(); P.focus(); }); return x; };
+    const s1 = htmlEl('div', 'pv-sec');
+    s1.appendChild(htmlEl('div', 'pv-sec-title', '多角形で切る (今の見る向きで)'));
     const inB = b('内側を残す', '多角形の内側に写る点だけを残す', () => P.applyCrop(true));
     const outB = b('外側を残す', '多角形の内側に写る点を外す', () => P.applyCrop(false));
     P.cropApply = [inB, outB];
-    const r1 = mk('div', undefined, 'pv-row'); r1.append(inB, outB);
-    const r2 = mk('div', undefined, 'pv-row');
+    const r1 = htmlEl('div', 'pv-row'); r1.append(inB, outB);
+    const r2 = htmlEl('div', 'pv-row');
     r2.append(b('描き直す', '多角形を消して描き直す', () => P.startCropPoly()), b('残した点に合わせる', '残した点が画面いっぱいになるように見る', () => P.fitKept()), b('全部に戻す', '切り出しをやめて、全部の点を出す', () => P.setKeep(null)));
-    const stat = mk('div', '', 'pv-cmp-status'); stat.setAttribute('role', 'status');
+    const stat = htmlEl('div', 'pv-cmp-status', ''); stat.setAttribute('role', 'status');
     P.cropStat = stat;
     s1.append(r1, r2, stat);
-    const s2 = mk('div', undefined, 'pv-sec');
-    s2.appendChild(mk('div', '書き出す', 'pv-sec-title'));
-    const hl = mk('label', undefined, 'pv-row');
-    const hc = mk('input'); hc.type = 'checkbox'; hc.checked = true;
+    const s2 = htmlEl('div', 'pv-sec');
+    s2.appendChild(htmlEl('div', 'pv-sec-title', '書き出す'));
+    const hl = htmlEl('label', 'pv-row');
+    const hc = htmlEl('input'); hc.type = 'checkbox'; hc.checked = true;
     hl.append(hc, document.createTextNode('隠した分類・範囲の外の点は書き出さない'));
     const use = () => { const sh = hc.checked ? P.shownTest() : null; const k = P.keep; return sh || (k ? (i: number) => !!k[i] : () => true); };
     const base = (P.file ? P.file.name : '点群').replace(/\.[^.]+$/, '') + (P.keep ? '_切り出し' : '');
-    const r3 = mk('div', undefined, 'pv-row');
+    const r3 = htmlEl('div', 'pv-row');
     r3.append(
       b('LAS', '残した点を LAS 1.2 で保存する (座標は 1 mm 刻み。色・強度・分類も)', () => {
         const u = use(), n = P.countKept(u);
@@ -1459,27 +1448,21 @@ export const PointView = {
   },
   buildPhotos(wrap: HTMLElement, ps: PointSet) {
     const P = PointView;
-    const mk = <K extends keyof HTMLElementTagNameMap>(tag: K, text?: string, cls?: string) => {
-      const e = document.createElement(tag);
-      if (text !== undefined) e.textContent = text;
-      if (cls) e.className = cls;
-      return e;
-    };
-    const box = mk('div', undefined, 'pv-panel pv-photos');
+    const box = htmlEl('div', 'pv-panel pv-photos');
     box.hidden = true;
     box.setAttribute('role', 'region');
     box.setAttribute('aria-label', 'E57 の写真');
-    const head = mk('div', undefined, 'pv-panel-head');
-    const close = mk('button', '閉じる', 'pv-panel-close'); close.type = 'button';
+    const head = htmlEl('div', 'pv-panel-head');
+    const close = htmlEl('button', 'pv-panel-close', '閉じる'); close.type = 'button';
     close.addEventListener('click', () => P.togglePhotos(false));
-    head.append(mk('span', 'E57 の写真 (' + ps.images!.length + ' 枚)'), close);
+    head.append(htmlEl('span', undefined, 'E57 の写真 (' + ps.images!.length + ' 枚)'), close);
     box.appendChild(head);
     box.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); P.togglePhotos(false); } else if (e.key.startsWith('Arrow')) e.stopPropagation(); });
-    const sel = mk('select'); sel.title = '写真を選ぶ'; sel.setAttribute('aria-label', '写真を選ぶ');
-    ps.images!.forEach((im, i) => { const o = mk('option', (i + 1) + '. ' + im.name + ' (' + im.rep + (im.w && im.h ? '、' + im.w + ' × ' + im.h : '') + '、' + im.type.toUpperCase() + ')'); o.value = String(i); sel.appendChild(o); });
-    const save = mk('button', '保存'); save.type = 'button'; save.title = '写真をファイルに保存する';
-    const img = mk('img', undefined, 'pv-photo-img'); img.alt = '';
-    const stat = mk('div', '', 'pv-cmp-status'); stat.setAttribute('role', 'status');
+    const sel = htmlEl('select'); sel.title = '写真を選ぶ'; sel.setAttribute('aria-label', '写真を選ぶ');
+    ps.images!.forEach((im, i) => { const o = htmlEl('option', undefined, (i + 1) + '. ' + im.name + ' (' + im.rep + (im.w && im.h ? '、' + im.w + ' × ' + im.h : '') + '、' + im.type.toUpperCase() + ')'); o.value = String(i); sel.appendChild(o); });
+    const save = htmlEl('button', undefined, '保存'); save.type = 'button'; save.title = '写真をファイルに保存する';
+    const img = htmlEl('img', 'pv-photo-img'); img.alt = '';
+    const stat = htmlEl('div', 'pv-cmp-status', ''); stat.setAttribute('role', 'status');
     let cur: Blob | null = null, seq = 0;
     const show = async () => {
       const file = P.file, im = ps.images![Number(sel.value)];
@@ -1502,7 +1485,7 @@ export const PointView = {
       const im = ps.images![Number(sel.value)];
       if (cur && im) P.download(cur, (P.file ? P.file.name.replace(/\.[^.]+$/, '') : 'E57') + '_' + im.name.replace(/[\\/:*?"<>|]/g, '_') + (im.type === 'png' ? '.png' : '.jpg'));
     });
-    const r1 = mk('div', undefined, 'pv-row'); r1.append(sel, save);
+    const r1 = htmlEl('div', 'pv-row'); r1.append(sel, save);
     box.append(r1, img, stat);
     wrap.appendChild(box);
     P.photoBox = box;
@@ -1521,43 +1504,37 @@ export const PointView = {
   },
   buildGrid(wrap: HTMLElement, ps: PointSet) {
     const P = PointView;
-    const mk = <K extends keyof HTMLElementTagNameMap>(tag: K, text?: string, cls?: string) => {
-      const e = document.createElement(tag);
-      if (text !== undefined) e.textContent = text;
-      if (cls) e.className = cls;
-      return e;
-    };
-    const box = mk('div', undefined, 'pv-panel pv-grid');
+    const box = htmlEl('div', 'pv-panel pv-grid');
     box.hidden = true;
     box.setAttribute('role', 'region');
     box.setAttribute('aria-label', '点群から格子');
-    const head = mk('div', undefined, 'pv-panel-head');
-    const close = mk('button', '閉じる', 'pv-panel-close'); close.type = 'button';
+    const head = htmlEl('div', 'pv-panel-head');
+    const close = htmlEl('button', 'pv-panel-close', '閉じる'); close.type = 'button';
     close.addEventListener('click', () => P.toggleGrid(false));
-    head.append(mk('span', '点群から格子 (グリッドデータ)'), close);
+    head.append(htmlEl('span', undefined, '点群から格子 (グリッドデータ)'), close);
     box.appendChild(head);
     box.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); P.toggleGrid(false); } else if (e.key.startsWith('Arrow')) e.stopPropagation(); });
     const auto = autoCell(ps.min, ps.max, ps.n);
-    const cellSel = mk('select'); cellSel.title = '升の大きさ'; cellSel.setAttribute('aria-label', '升の大きさ');
-    for (const v of [0.1, 0.25, 0.5, 1, 2, 5, 10, 20]) { const o = mk('option', '升 ' + v + ' m' + (v === auto ? ' (点の間隔から)' : '')); o.value = String(v); cellSel.appendChild(o); }
-    if (!Array.from(cellSel.options).some(o => Number(o.value) === auto)) { const o = mk('option', '升 ' + auto + ' m (点の間隔から)'); o.value = String(auto); cellSel.appendChild(o); }
+    const cellSel = htmlEl('select'); cellSel.title = '升の大きさ'; cellSel.setAttribute('aria-label', '升の大きさ');
+    for (const v of [0.1, 0.25, 0.5, 1, 2, 5, 10, 20]) { const o = htmlEl('option', undefined, '升 ' + v + ' m' + (v === auto ? ' (点の間隔から)' : '')); o.value = String(v); cellSel.appendChild(o); }
+    if (!Array.from(cellSel.options).some(o => Number(o.value) === auto)) { const o = htmlEl('option', undefined, '升 ' + auto + ' m (点の間隔から)'); o.value = String(auto); cellSel.appendChild(o); }
     cellSel.value = String(auto);
-    const statSel = mk('select'); statSel.title = '升の高さの取り方'; statSel.setAttribute('aria-label', '升の高さの取り方');
-    for (const k of ['mean', 'min', 'max'] as GridStat[]) { const o = mk('option', GRID_STAT_LABEL[k]); o.value = k; statSel.appendChild(o); }
-    const hl = mk('label', undefined, 'pv-row');
-    const hc = mk('input'); hc.type = 'checkbox'; hc.checked = true;
+    const statSel = htmlEl('select'); statSel.title = '升の高さの取り方'; statSel.setAttribute('aria-label', '升の高さの取り方');
+    for (const k of ['mean', 'min', 'max'] as GridStat[]) { const o = htmlEl('option', undefined, GRID_STAT_LABEL[k]); o.value = k; statSel.appendChild(o); }
+    const hl = htmlEl('label', 'pv-row');
+    const hc = htmlEl('input'); hc.type = 'checkbox'; hc.checked = true;
     hl.append(hc, document.createTextNode('隠した分類・切り出しで外した点は使わない'));
-    const note = mk('div', '地表の格子 (DEM) にするときは、「色・分類」で地表 (2) だけを出してから作ってください', 'pv-cmp-status');
-    const stat = mk('div', '', 'pv-cmp-status'); stat.setAttribute('role', 'status');
+    const note = htmlEl('div', 'pv-cmp-status', '地表の格子 (DEM) にするときは、「色・分類」で地表 (2) だけを出してから作ってください');
+    const stat = htmlEl('div', 'pv-cmp-status', ''); stat.setAttribute('role', 'status');
     const make = () => {
       const use = hc.checked ? P.shownTest() : null;
       const g = cloudToGrid(ps, Number(cellSel.value), statSel.value as GridStat, use, P.swap, P.gridCrs());
       if (!g) stat.textContent = '格子にする点がありません';
       return g;
     };
-    const b = (text: string, title: string, fn: () => void) => { const x = mk('button', text); x.type = 'button'; x.title = title; x.addEventListener('click', fn); return x; };
-    const r1 = mk('div', undefined, 'pv-row'); r1.append(cellSel, statSel);
-    const r2 = mk('div', undefined, 'pv-row');
+    const b = (text: string, title: string, fn: () => void) => { const x = htmlEl('button', undefined, text); x.type = 'button'; x.title = title; x.addEventListener('click', fn); return x; };
+    const r1 = htmlEl('div', 'pv-row'); r1.append(cellSel, statSel);
+    const r2 = htmlEl('div', 'pv-row');
     r2.append(
       b('段彩で見る', '格子を段彩・等高線・3D の面で見る (「点群」で点群に戻る。点群は読み直す)', () => {
         const g = make(), host = P.host, file = P.file;

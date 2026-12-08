@@ -1,5 +1,6 @@
 import { SHEET_BIG_MERGES, SHEET_COLS, SHEET_COVERED_CELLS, SHEET_MERGE_COLS, SHEET_MERGE_PULL_ROWS, SHEET_MERGE_ROWS, SHEET_MERGE_SET_CELLS, SHEET_PRINT_CELLS, SHEET_ROWS, SHEET_VIRTUAL_CELLS, SHEET_WINDOW_CELLS } from '../common/limits';   // 【変更 0.516】上限は台帳から
-import { EMU_PER_PX, fontStack, htmlEl, imagePlaceholder, ptToPx, safeUrl } from './prelude';
+import { EMU_PER_PX, fontStack, imagePlaceholder, ptToPx, safeUrl } from './prelude';
+import { htmlEl } from '../common/html';   // 【変更 0.1674】0.1673 までは office-core/prelude
 import type { OfficeMediaRef } from './prelude';
 import { colName, safeFormat } from './xlsx';
 import type { XlAlign, XlBorderSide, XlCell, XlCol, XlRange, XlSheet, XlWorkbook, XlXf } from './xlsx';

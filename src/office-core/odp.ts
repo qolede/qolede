@@ -14,7 +14,8 @@
 // =================================================================================================
 import { ODP_SHAPES, ODT_DEPTH } from '../common/limits';
 import { ignored } from '../common/ignore';
-import { OfficeError, fontStack, htmlEl, hex6, imagePlaceholder, makeMedia, mediaFromBytes, ooxmlNum, parseXml, svgEl } from './prelude';
+import { OfficeError, fontStack, hex6, imagePlaceholder, makeMedia, mediaFromBytes, ooxmlNum, parseXml, svgEl } from './prelude';
+import { htmlEl } from '../common/html';   // 【変更 0.1674】0.1673 までは office-core/prelude
 import { odfKindOfMime, odfUnsupported, readOdfMeta } from './ods';
 import { odfLocalName, odfAttr, odfLenPx, odfChild, odfChildren, odfPath } from './odf-xml';   // 【変更 0.1012】0.1011 までは ods が中継して出していた
 import { addProps, applyText, baseOdtRun, collectOdtStyles, listLevel, newProps, odfNumber, papOf } from './odt';

@@ -10,6 +10,7 @@
 import { downloadBlob } from '../../../common/dispose';
 import { niceTick, percentileRange } from './point-style';
 import { fmtPointLen } from './point-measure';
+import { htmlEl } from '../../../common/html';   // 【変更 0.1674】要素を作る小道具は common/html の htmlEl に 1 つ (0.1673 まではこのファイルに写しがあった)
 
 export interface Band {
   n: number;
@@ -102,23 +103,22 @@ export class ProfileView {
   ro: ResizeObserver;
   private drag: { x: number; y: number; moved: number } | null = null;
   constructor(host: HTMLElement, public o: ProfileOpts) {
-    const mk = <K extends keyof HTMLElementTagNameMap>(tag: K, text?: string, cls?: string) => { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; if (cls) e.className = cls; return e; };
-    const box = mk('div', undefined, 'pv-prof');
+    const box = htmlEl('div', 'pv-prof');
     box.setAttribute('role', 'region');
     box.setAttribute('aria-label', '断面図');
-    const bar = mk('div', undefined, 'pv-prof-bar');
-    const b = (text: string, title: string, fn: () => void) => { const x = mk('button', text); x.type = 'button'; x.title = title; x.addEventListener('click', fn); bar.appendChild(x); return x; };
-    bar.appendChild(mk('b', '断面図'));
-    const wSel = mk('select'); wSel.title = '帯の幅 (線の左右に半分ずつ)';
-    for (const v of [0.1, 0.2, 0.5, 1, 2, 5, 10]) { const op = mk('option', '幅 ' + v + ' ' + o.unit); op.value = String(v); if (v === o.width) op.selected = true; wSel.appendChild(op); }
+    const bar = htmlEl('div', 'pv-prof-bar');
+    const b = (text: string, title: string, fn: () => void) => { const x = htmlEl('button', undefined, text); x.type = 'button'; x.title = title; x.addEventListener('click', fn); bar.appendChild(x); return x; };
+    bar.appendChild(htmlEl('b', undefined, '断面図'));
+    const wSel = htmlEl('select'); wSel.title = '帯の幅 (線の左右に半分ずつ)';
+    for (const v of [0.1, 0.2, 0.5, 1, 2, 5, 10]) { const op = htmlEl('option', undefined, '幅 ' + v + ' ' + o.unit); op.value = String(v); if (v === o.width) op.selected = true; wSel.appendChild(op); }
     wSel.addEventListener('change', () => o.onWidth(Number(wSel.value)));
     bar.appendChild(wSel);
-    const vSel = mk('select'); vSel.title = '縦の倍率 (高さを横の何倍に描くか)';
-    for (const v of [1, 2, 5, 10, 20]) { const op = mk('option', '縦 ×' + v); op.value = String(v); vSel.appendChild(op); }
+    const vSel = htmlEl('select'); vSel.title = '縦の倍率 (高さを横の何倍に描くか)';
+    for (const v of [1, 2, 5, 10, 20]) { const op = htmlEl('option', undefined, '縦 ×' + v); op.value = String(v); vSel.appendChild(op); }
     vSel.addEventListener('change', () => { this.vex = Number(vSel.value); this.fit(); });
     bar.appendChild(vSel);
-    const stepSel = mk('select'); stepSel.title = '次・前の断面へずらす間隔';
-    for (const v of [1, 2, 5, 10, 20, 50]) { const op = mk('option', '間隔 ' + v + ' ' + o.unit); op.value = String(v); if (v === 10) op.selected = true; stepSel.appendChild(op); }
+    const stepSel = htmlEl('select'); stepSel.title = '次・前の断面へずらす間隔';
+    for (const v of [1, 2, 5, 10, 20, 50]) { const op = htmlEl('option', undefined, '間隔 ' + v + ' ' + o.unit); op.value = String(v); if (v === 10) op.selected = true; stepSel.appendChild(op); }
     b('◀ 前', '線を右へずらした断面 (間隔の分)', () => o.onStep(-1, Number(stepSel.value)));
     bar.appendChild(stepSel);
     b('次 ▶', '線を左へずらした断面 (間隔の分)', () => o.onStep(1, Number(stepSel.value)));
@@ -127,10 +127,10 @@ export class ProfileView {
     b('画像', '断面図を PNG で保存する', () => this.savePng());
     b('CSV', '帯の点を CSV で保存する (A からの距離・高さ・座標)', () => o.saveCsv());
     b('閉じる', '断面図を閉じる', () => o.onClose());
-    const cv = mk('canvas', undefined, 'pv-prof-canvas');
+    const cv = htmlEl('canvas', 'pv-prof-canvas');
     cv.setAttribute('role', 'img');
     cv.setAttribute('aria-label', '断面図 (横は A からの距離、縦は高さ)');
-    const info = mk('div', undefined, 'pv-prof-info');
+    const info = htmlEl('div', 'pv-prof-info');
     info.setAttribute('role', 'status');
     box.append(bar, cv, info);
     box.addEventListener('keydown', e => { if (e.key.startsWith('Arrow')) e.stopPropagation(); if (e.key === 'Escape') { e.stopPropagation(); o.onClose(); } });

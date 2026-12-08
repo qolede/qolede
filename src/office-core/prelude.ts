@@ -5,6 +5,7 @@ import { UserError } from '../common/errors';
 import { ZipReader } from '../common/zip';
 import { decodeXmlBytes } from '../common/text-encoding';   // 【追加 0.1563】
 import type { ZipEntry } from '../common/zip';
+import { htmlEl } from '../common/html';   // 【変更 0.1674】0.1673 まではここで定義していた
 // 【追加 0.321】型。OOXML の器 (ZIP) を開いたもの (openZip の結果。部品の名前で引く)
 export interface OfficeZip {
   has(n: string): boolean; names(): string[]; size(n: string): number;   // 【追加 0.394】size: 展開した大きさ (無ければ 0)
@@ -136,12 +137,7 @@ export function unescapeX(s: string) {
   return s.indexOf('_x') < 0 ? s : s.replace(/_x([0-9A-Fa-f]{4})_/g, (_m: string, h: string) => String.fromCharCode(parseInt(h, 16)));
 }
 
-export function htmlEl<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string | null, txt?: string | null): HTMLElementTagNameMap[K] {
-  const e = document.createElement(tag);
-  if (cls) e.className = cls;
-  if (txt !== undefined && txt !== null) e.textContent = txt;
-  return e;
-}
+// 【変更 0.1674】htmlEl (要素を作り、class と文字を入れる) は common/html に移した (画面の側にも同じ小道具の写しが 15 あった)
 const SVG_NS = 'http://www.w3.org/2000/svg';
 export function svgEl<K extends keyof SVGElementTagNameMap>(tag: K, attrs?: Record<string, string | number | null | undefined>): SVGElementTagNameMap[K] {
   const e = document.createElementNS(SVG_NS, tag);

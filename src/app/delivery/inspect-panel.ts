@@ -13,6 +13,7 @@ import { showPreview } from '../shell/show-preview';
 import { TreeView } from '../shell/tree-view';
 import { PrintUi } from '../shell/print';
 import { InspectStore } from './inspect-store';
+import { htmlEl } from '../../common/html';   // 【変更 0.1674】要素を作る小道具は common/html の htmlEl に 1 つ (0.1673 まではこのファイルに写しがあった)
 
 export const InspectPanel = {
   pop: null as HTMLElement | null,
@@ -187,12 +188,11 @@ export const InspectPanel = {
     const rows = InspectPanel.rows();
     if (!rows.length) return false;
     PrintUi.pageStyle('@page { size: 210mm 297mm; margin: 14mm 10mm 12mm; @bottom-center { content: counter(page) " / " counter(pages); font-size: 8pt; } }');
-    const el = (tag: string, cls?: string, text?: string) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
     const info = (AppState as any).projectInfo || {};
-    const box = el('div', 'pr-auth');
-    box.appendChild(el('h1', '', '検査の印の一覧' + (InspectPanel.issueOnly ? ' (指摘ありだけ)' : '')));
-    const it = el('table', 'pr-auth-info');
-    const add = (k: string, v: string) => { if (!v) return; const tr = el('tr'); tr.appendChild(el('th', '', k)); tr.appendChild(el('td', '', v)); it.appendChild(tr); };
+    const box = htmlEl('div', 'pr-auth');
+    box.appendChild(htmlEl('h1', '', '検査の印の一覧' + (InspectPanel.issueOnly ? ' (指摘ありだけ)' : '')));
+    const it = htmlEl('table', 'pr-auth-info');
+    const add = (k: string, v: string) => { if (!v) return; const tr = htmlEl('tr'); tr.appendChild(htmlEl('th', '', k)); tr.appendChild(htmlEl('td', '', v)); it.appendChild(tr); };
     const c = InspectStore.counts();
     add('出力日時', InspectPanel.stamp(Date.now()));
     add(info.nameLabel || '工事名称', info.name);
@@ -200,17 +200,17 @@ export const InspectPanel = {
     add('件数', '検査済 ' + c.done + '・指摘あり ' + c.issue + (c.note ? '・ひとことだけ ' + c.note : ''));
     add('出力ソフトウェア', 'Qolédé ' + APP_VERSION);
     box.appendChild(it);
-    const tb = el('table', 'pr-auth-tbl');
-    const hr = el('tr');
-    for (const [h, cls] of [['No.', 'c-no'], ['ファイル', 'c-path'], ['印', 'c-res'], ['ひとこと', 'c-soft']]) hr.appendChild(el('th', cls, h));
-    const th = el('thead'); th.appendChild(hr); tb.appendChild(th);
-    const body = el('tbody');
+    const tb = htmlEl('table', 'pr-auth-tbl');
+    const hr = htmlEl('tr');
+    for (const [h, cls] of [['No.', 'c-no'], ['ファイル', 'c-path'], ['印', 'c-res'], ['ひとこと', 'c-soft']]) hr.appendChild(htmlEl('th', cls, h));
+    const th = htmlEl('thead'); th.appendChild(hr); tb.appendChild(th);
+    const body = htmlEl('tbody');
     rows.forEach(({ m }, i) => {
-      const tr = el('tr', m.state === 'issue' ? 'auth-ng' : m.state === 'done' ? 'auth-ok' : 'auth-none');
-      tr.appendChild(el('td', 'c-no', String(i + 1)));
-      tr.appendChild(el('td', 'c-path', m.path));
-      tr.appendChild(el('td', 'c-res', INSPECT_LABEL[m.state]));
-      tr.appendChild(el('td', 'c-soft', m.note));
+      const tr = htmlEl('tr', m.state === 'issue' ? 'auth-ng' : m.state === 'done' ? 'auth-ok' : 'auth-none');
+      tr.appendChild(htmlEl('td', 'c-no', String(i + 1)));
+      tr.appendChild(htmlEl('td', 'c-path', m.path));
+      tr.appendChild(htmlEl('td', 'c-res', INSPECT_LABEL[m.state]));
+      tr.appendChild(htmlEl('td', 'c-soft', m.note));
       body.appendChild(tr);
     });
     tb.appendChild(body);

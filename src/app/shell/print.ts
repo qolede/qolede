@@ -16,6 +16,7 @@ import { AuthList } from '../delivery/auth-list';   // 【変更 0.450】0.449 �
 import { TiffPager } from '../formats/image/tiff-pager';
 import type { LayerCache } from '../formats/cad/cad-renderer';
 import type { FileRec } from '../base/file-rec';
+import { htmlEl } from '../../common/html';   // 【変更 0.1674】要素を作る小道具は common/html の htmlEl に 1 つ (0.1673 まではこのファイルに写しがあった)
 // 【修正 0.948】@page の content に入れる CSS の文字列。制御文字 (\f も CSS では改行) は空白にする。0.946 までは \r \n だけを
 // 空白にしていたので、ZIP の中のフォルダの名前に \f があると、そこで文字列が終わって残りが印刷の CSS として読まれた
 export const printCssStr = (v: unknown) => '"' + String(v).replace(/[\\"]/g, '\\$&').replace(/[\u0000-\u001f\u007f]+/g, ' ') + '"';
@@ -1269,16 +1270,15 @@ const PrintUi_ = {
       '@top-right { content: ' + cssStr(runHead) + '; font-size: 7.5pt; ' + mfont + '} ' +
       '@bottom-center { content: counter(page) " / " counter(pages); font-size: 8pt; ' + mfont + '} } ' +
       '@page :first { @top-left { content: ""; } @top-right { content: ""; } }');   // none だと Edge の見出しが入る (0.243)
-    const el = (tag: string, cls?: string, text?: string) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
-    const box = el('div', 'pr-rec');
+    const box = htmlEl('div', 'pr-rec');
     // ---- 表題の欄 ----
-    const head = el('div', 'pr-rec-head');
-    head.appendChild(el('h1', '', title));
+    const head = htmlEl('div', 'pr-rec-head');
+    head.appendChild(htmlEl('h1', '', title));
     const line = (pairs: string[][]) => {
-      const p = el('p', 'pr-rec-line');
+      const p = htmlEl('p', 'pr-rec-line');
       pairs.filter(x => x[1]).forEach(([k, v]) => {
-        const s = el('span', 'pr-rec-item');
-        if (k) s.appendChild(el('b', '', k + ': '));
+        const s = htmlEl('span', 'pr-rec-item');
+        if (k) s.appendChild(htmlEl('b', '', k + ': '));
         s.appendChild(document.createTextNode(v));
         p.appendChild(s);
       });
@@ -1336,9 +1336,9 @@ const PrintUi_ = {
       if (tight) { const f = availMm / widths.reduce((t, v) => t + v, 0); widths = widths.map(w => w * f); }
     }
     const tableMm = widths.reduce((t, v) => t + v, 0);
-    const tb = el('table', 'pr-rec-tbl');
-    const cg = el('colgroup');
-    widths.forEach(w => { const c = el('col'); c.style.width = (Math.floor(w * 100) / 100) + 'mm'; cg.appendChild(c); });
+    const tb = htmlEl('table', 'pr-rec-tbl');
+    const cg = htmlEl('colgroup');
+    widths.forEach(w => { const c = htmlEl('col'); c.style.width = (Math.floor(w * 100) / 100) + 'mm'; cg.appendChild(c); });
     tb.appendChild(cg);
     tb.style.width = (Math.floor(tableMm * 100) / 100) + 'mm';
     if (sc < 1) tb.style.fontSize = (Math.floor(FONT * sc * 100) / 100) + 'pt';
@@ -1346,14 +1346,14 @@ const PrintUi_ = {
       tb.classList.add('pr-rec-tight');
       showToast('印刷: 列が多くて用紙の幅に収まらないので、文字の途中でも折り返します。用紙を横にするか A3 にすると読みやすくなります。', 'warning');
     }
-    const th = el('thead'), hr = el('tr');
-    heads.forEach((hd, k) => hr.appendChild(el('th', k === 0 ? 'c-no' : '', hd)));
+    const th = htmlEl('thead'), hr = htmlEl('tr');
+    heads.forEach((hd, k) => hr.appendChild(htmlEl('th', k === 0 ? 'c-no' : '', hd)));
     th.appendChild(hr);
     tb.appendChild(th);
-    const body = el('tbody');
+    const body = htmlEl('tbody');
     for (let n = 0; n < d.withFields.length; n++) {
-      const tr = el('tr');
-      heads.forEach((_hd, k) => tr.appendChild(el('td', k === 0 ? 'c-no' : (isShort[k] ? 'c-short' : ''), cell(n, k))));
+      const tr = htmlEl('tr');
+      heads.forEach((_hd, k) => tr.appendChild(htmlEl('td', k === 0 ? 'c-no' : (isShort[k] ? 'c-short' : ''), cell(n, k))));
       body.appendChild(tr);
     }
     tb.appendChild(body);
@@ -1382,7 +1382,6 @@ const PrintUi_ = {
       '@top-right { content: ' + cssStr(runHead) + '; font-size: 7.5pt; ' + mfont + '} ' +
       '@bottom-center { content: counter(page) " / " counter(pages); font-size: 8pt; ' + mfont + '} } ' +
       '@page :first { @top-right { content: ""; } }');   // 【変更 0.243】none だと Edge の見出し (日付・題名) が表紙に入る
-    const el = (tag: string, cls?: string, text?: string) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
     const STAT = ['ok', 'ng', 'ng-img', 'ng-date', 'partial', 'none', 'error'];
     const count = (rows: AuthRow[]) => {
       const c: Record<string, number> = {};
@@ -1392,13 +1391,13 @@ const PrintUi_ = {
       return c;
     };
     const photos = all.filter(x => x.sec < 2), refs = all.filter(x => x.sec === 2), others = all.filter(x => x.sec === 3);
-    const box = el('div', 'pr-auth');
+    const box = htmlEl('div', 'pr-auth');
 
     // ---- 表紙 ----
-    const cover = el('section', 'pr-auth-cover');
-    cover.appendChild(el('h1', '', 'デジタル工事写真　信憑性確認・改ざん検知結果'));
-    const it = el('table', 'pr-auth-info');
-    const addInfo = (k: string, v: string) => { if (!v) return; const tr = el('tr'); tr.appendChild(el('th', '', k)); tr.appendChild(el('td', '', v)); it.appendChild(tr); };
+    const cover = htmlEl('section', 'pr-auth-cover');
+    cover.appendChild(htmlEl('h1', '', 'デジタル工事写真　信憑性確認・改ざん検知結果'));
+    const it = htmlEl('table', 'pr-auth-info');
+    const addInfo = (k: string, v: string) => { if (!v) return; const tr = htmlEl('tr'); tr.appendChild(htmlEl('th', '', k)); tr.appendChild(htmlEl('td', '', v)); it.appendChild(tr); };
     addInfo('出力日時', stamp);
     addInfo(info.nameLabel || '工事名称', info.name);
     addInfo('発注者', info.orderer);
@@ -1406,14 +1405,14 @@ const PrintUi_ = {
     addInfo('電子成果品', info.folder);
     addInfo('出力ソフトウェア', 'Qolédé ' + APP_VERSION);
     cover.appendChild(it);
-    cover.appendChild(el('h2', '', 'チェック結果'));
-    const ct = el('table', 'pr-auth-count');
+    cover.appendChild(htmlEl('h2', '', 'チェック結果'));
+    const ct = htmlEl('table', 'pr-auth-count');
     const line = (tb: HTMLElement, label: string, n: number, desc: string, cls?: string) => {
-      const tr = el('tr', cls || '');
-      tr.appendChild(el('th', '', label));
-      tr.appendChild(el('td', 'c-n', String(n)));
-      tr.appendChild(el('td', 'c-u', '枚'));
-      tr.appendChild(el('td', 'c-d', desc || ''));
+      const tr = htmlEl('tr', cls || '');
+      tr.appendChild(htmlEl('th', '', label));
+      tr.appendChild(htmlEl('td', 'c-n', String(n)));
+      tr.appendChild(htmlEl('td', 'c-u', '枚'));
+      tr.appendChild(htmlEl('td', 'c-d', desc || ''));
       tb.appendChild(tr);
     };
     const c: any = count(photos);
@@ -1433,19 +1432,19 @@ const PrintUi_ = {
         return [['OK', k.ok], ['NG', k.ng + k['ng-img'] + k['ng-date']], ['一部未照合', k.partial], ['対象外', k.none], ['読めません', k.error]]
           .filter(p => p[1]).map(p => p[0] + ' ' + p[1]).join('・');
       };
-      const et = el('table', 'pr-auth-count pr-auth-extra');
+      const et = htmlEl('table', 'pr-auth-count pr-auth-extra');
       if (refs.length) line(et, '参考図 (PHOTO/DRA)', refs.length, brief(refs), (count(refs) as any).ng + count(refs)['ng-img'] + count(refs)['ng-date'] ? 'c-bad' : '');
       if (others.length) line(et, 'PHOTO フォルダの外の画像', others.length, brief(others), (count(others) as any).ng + count(others)['ng-img'] + count(others)['ng-date'] ? 'c-bad' : '');
       cover.appendChild(et);
     }
     const bad: AuthItem[] = [];
     all.forEach((x, i) => { if (x.r && (/^ng/.test(x.r.status) || x.r.status === 'partial')) bad.push({ x, i }); });
-    if (AuthList.ngOnly) cover.appendChild(el('p', 'pr-auth-sum', bad.length ? 'NG・一部未照合の写真だけを印刷 (全件の明細は省く)' : 'NG・一部未照合の写真はありません。'));
+    if (AuthList.ngOnly) cover.appendChild(htmlEl('p', 'pr-auth-sum', bad.length ? 'NG・一部未照合の写真だけを印刷 (全件の明細は省く)' : 'NG・一部未照合の写真はありません。'));
     const nt = document.querySelector('#overlay-auth .auth-note');
     if (nt) {
-      const how = el('div', 'pr-auth-how');
-      how.appendChild(el('h2', '', '照合のしかた'));
-      how.appendChild(el('p', 'pr-auth-note', nt.textContent.replace(/\s+/g, ' ').trim()));
+      const how = htmlEl('div', 'pr-auth-how');
+      how.appendChild(htmlEl('h2', '', '照合のしかた'));
+      how.appendChild(htmlEl('p', 'pr-auth-note', nt.textContent.replace(/\s+/g, ' ').trim()));
       cover.appendChild(how);
     }
     box.appendChild(cover);
@@ -1460,16 +1459,16 @@ const PrintUi_ = {
         : [['No.', 'c-no'], ['写真タイトル', 'c-title'], ['ファイル名', 'c-file'], ['撮影日時', 'c-shot'], ['信憑性確認・改ざん検知', 'c-res']];
       const keep = cols.map(cd => withTitle || cd[1] !== 'c-title');
       cols = cols.filter((_cd, k) => keep[k]);
-      const tb = el('table', 'pr-auth-tbl');
-      const th = el('thead'), hr = el('tr');
-      cols.forEach(cd => hr.appendChild(el('th', cd[1], cd[0])));
+      const tb = htmlEl('table', 'pr-auth-tbl');
+      const th = htmlEl('thead'), hr = htmlEl('tr');
+      cols.forEach(cd => hr.appendChild(htmlEl('th', cd[1], cd[0])));
       th.appendChild(hr);
       tb.appendChild(th);
-      const body = el('tbody');
+      const body = htmlEl('tbody');
       (heads ? AuthList.withHeads(list) : list).forEach(t => {
         if (t.head !== undefined) {
-          const tr = el('tr', 'pr-auth-head');
-          const td = el('td', '', t.head) as HTMLTableCellElement;
+          const tr = htmlEl('tr', 'pr-auth-head');
+          const td = htmlEl('td', '', t.head) as HTMLTableCellElement;
           td.colSpan = cols.length;
           td.style.paddingLeft = (1.2 + t.depth * 3.5) + 'mm';
           tr.appendChild(td);
@@ -1481,8 +1480,8 @@ const PrintUi_ = {
         const vals = (mode === 'detail'
           ? [cc[0], x.title || '', cc[1], cc[2], cc[3], cc[4], shot(x.r && x.r.shotAt), cc[6]]
           : [cc[0], x.title || '', shortName(x), shot(x.r && x.r.shotAt), cc[2]]).filter((_v, k) => keep[k]);
-        const tr = el('tr', AuthList.rowClass(x));
-        vals.forEach((v, k) => tr.appendChild(el('td', cols[k][1], v)));
+        const tr = htmlEl('tr', AuthList.rowClass(x));
+        vals.forEach((v, k) => tr.appendChild(htmlEl('td', cols[k][1], v)));
         body.appendChild(tr);
       });
       tb.appendChild(body);
@@ -1491,15 +1490,15 @@ const PrintUi_ = {
 
     // ---- 確認が必要な写真 (NG・一部未照合) ----
     if (bad.length) {
-      const sec = el('section', 'pr-auth-bad');
-      sec.appendChild(el('h2', '', '確認が必要な写真 (NG・一部未照合)　' + bad.length + ' 枚'));
+      const sec = htmlEl('section', 'pr-auth-bad');
+      sec.appendChild(htmlEl('h2', '', '確認が必要な写真 (NG・一部未照合)　' + bad.length + ' 枚'));
       sec.appendChild(table(bad, 'detail', false));
       box.appendChild(sec);
     }
     // ---- 明細 ----
     if (!AuthList.ngOnly) {
-      const sec = el('section', 'pr-auth-list');
-      sec.appendChild(el('h2', '', '信憑性確認・改ざん検知結果 (明細)'));
+      const sec = htmlEl('section', 'pr-auth-list');
+      sec.appendChild(htmlEl('h2', '', '信憑性確認・改ざん検知結果 (明細)'));
       sec.appendChild(table(all.map((x, i) => ({ x, i })), PrintUi.prefs.authCols === 'detail' ? 'detail' : 'std', true));
       box.appendChild(sec);
     }

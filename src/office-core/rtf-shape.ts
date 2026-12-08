@@ -1,4 +1,5 @@
-import { htmlEl, imagePlaceholder, svgEl } from './prelude';
+import { imagePlaceholder, svgEl } from './prelude';
+import { htmlEl } from '../common/html';   // 【変更 0.1674】0.1673 までは office-core/prelude
 import { twPx } from './units';
 import type { DocImg } from './word-model';
 // -------------------------------------------------------------------------------------------------

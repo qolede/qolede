@@ -11,8 +11,8 @@ import { MEDIA, sizeText } from './file-kinds';
 import { InspectStore } from './inspect-store';
 import { RECORD_SPEC_JA } from './record-table';
 import { SpecCheck } from './spec-check-view';
+import { htmlEl } from '../../common/html';   // 【変更 0.1674】要素を作る小道具は common/html の htmlEl に 1 つ (0.1673 まではこのファイルに写しがあった)
 
-const el = (tag: string, cls?: string, text?: string) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
 const stamp = (t: number) => { const d = new Date(t), p = (n: number) => String(n).padStart(2, '0'); return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()); };
 
 const CatalogPrint = {
@@ -44,10 +44,10 @@ const CatalogPrint = {
     if (!files.length) return false;
     PrintUi.pageStyle('@page { size: 210mm 297mm; margin: 14mm 12mm 12mm; @bottom-center { content: counter(page) " / " counter(pages); font-size: 8pt; } }');
     const info = (AppState as any).projectInfo || {};
-    const box = el('div', 'pr-auth pr-catalog');
-    box.appendChild(el('h1', '', '電子成果品の目録'));
-    const it = el('table', 'pr-auth-info');
-    const add = (k: string, v: string) => { if (!v) return; const tr = el('tr'); tr.appendChild(el('th', '', k)); tr.appendChild(el('td', '', v)); it.appendChild(tr); };
+    const box = htmlEl('div', 'pr-auth pr-catalog');
+    box.appendChild(htmlEl('h1', '', '電子成果品の目録'));
+    const it = htmlEl('table', 'pr-auth-info');
+    const add = (k: string, v: string) => { if (!v) return; const tr = htmlEl('tr'); tr.appendChild(htmlEl('th', '', k)); tr.appendChild(htmlEl('td', '', v)); it.appendChild(tr); };
     add(info.nameLabel || '工事名称', info.name);
     add('工事番号', info.no);
     add('発注者', info.orderer);
@@ -69,25 +69,25 @@ const CatalogPrint = {
     add('出力日時', stamp(Date.now()));
     add('出力ソフトウェア', 'Qolédé ' + APP_VERSION);
     box.appendChild(it);
-    box.appendChild(el('h2', '', 'フォルダごとのファイル'));
-    const tb = el('table', 'pr-auth-tbl pr-catalog-tbl');
-    const hr = el('tr');
-    for (const [h, cls] of [['フォルダ', 'c-path'], ['内容', 'c-soft'], ['ファイル数', 'c-n'], ['大きさ', 'c-n'], ['多い形式', 'c-soft']]) hr.appendChild(el('th', cls, h));
-    const th = el('thead'); th.appendChild(hr); tb.appendChild(th);
-    const body = el('tbody');
+    box.appendChild(htmlEl('h2', '', 'フォルダごとのファイル'));
+    const tb = htmlEl('table', 'pr-auth-tbl pr-catalog-tbl');
+    const hr = htmlEl('tr');
+    for (const [h, cls] of [['フォルダ', 'c-path'], ['内容', 'c-soft'], ['ファイル数', 'c-n'], ['大きさ', 'c-n'], ['多い形式', 'c-soft']]) hr.appendChild(htmlEl('th', cls, h));
+    const th = htmlEl('thead'); th.appendChild(hr); tb.appendChild(th);
+    const body = htmlEl('tbody');
     for (const r of catalogRows(files)) {
-      const tr = el('tr', r.depth ? 'c-sub' : 'c-top');
+      const tr = htmlEl('tr', r.depth ? 'c-sub' : 'c-top');
       const leaf = r.dir.split('/').pop() || '';
-      tr.appendChild(el('td', 'c-path', r.dir ? (r.depth ? '　' + leaf : leaf) : '(フォルダの直下)'));
-      tr.appendChild(el('td', 'c-soft', r.dir ? (RECORD_SPEC_JA[leaf.toUpperCase()] || '') : '管理ファイル・DTD など'));
-      tr.appendChild(el('td', 'c-n', r.files.toLocaleString('ja-JP')));
-      tr.appendChild(el('td', 'c-n', sizeText(r.bytes)));
-      tr.appendChild(el('td', 'c-soft', extText(r.exts)));
+      tr.appendChild(htmlEl('td', 'c-path', r.dir ? (r.depth ? '　' + leaf : leaf) : '(フォルダの直下)'));
+      tr.appendChild(htmlEl('td', 'c-soft', r.dir ? (RECORD_SPEC_JA[leaf.toUpperCase()] || '') : '管理ファイル・DTD など'));
+      tr.appendChild(htmlEl('td', 'c-n', r.files.toLocaleString('ja-JP')));
+      tr.appendChild(htmlEl('td', 'c-n', sizeText(r.bytes)));
+      tr.appendChild(htmlEl('td', 'c-soft', extText(r.exts)));
       body.appendChild(tr);
     }
     tb.appendChild(body);
     box.appendChild(tb);
-    box.appendChild(el('p', 'pr-auth-note', '大きさは 1 KB = 1,024 バイトで数えています。2 段より深いフォルダのファイルは、2 段目のフォルダに含めています。'));
+    box.appendChild(htmlEl('p', 'pr-auth-note', '大きさは 1 KB = 1,024 バイトで数えています。2 段より深いフォルダのファイルは、2 段目のフォルダに含めています。'));
     PrintUi.root.appendChild(box);
     PrintUi.markTarget(PrintUi.root);
     return true;
