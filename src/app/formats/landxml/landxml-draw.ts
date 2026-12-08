@@ -19,6 +19,7 @@ import { LandXml } from './landxml-summary';   // 【変更 0.1012】0.1011 ま�
 import { Gl3d, MapOverlay, TinGl } from './landxml-gl';
 import type { GlTin, Scene, SceneLine } from './landxml-gl';
 import { PlaneCoords } from '../geo/plane-coords';
+import { noticeBox } from '../../base/prelude';   // 【追加 0.1635】
 import type { CsInfo } from '../geo/plane-coords';
 import { WheelZoomDir } from '../../base/view-prefs';
 import { GlNote } from '../../shell/gl-note';   // 【追加 0.1017】WebGL2 が使えない・止まったときの知らせ
@@ -1011,17 +1012,7 @@ export const LandXmlDraw = {
       sect: m.aligns.some(a => a.sects.some(s => s.surfs.length))
     };
   },
-  message(host: HTMLElement, title: string, body: string) {
-    const box = document.createElement('div');
-    box.className = 'gm-msg';
-    const h = document.createElement('div');
-    h.className = 'gm-msg-title';
-    h.textContent = title;
-    const p = document.createElement('div');
-    p.textContent = body;
-    box.append(h, p);
-    host.appendChild(box);
-  },
+  message: noticeBox,   // 【変更 0.1635】中身は base/prelude の noticeBox (地図・柱状図と同じ)
   // host (#view-md) に図を出す。返り値は帯に出す知らせ
   show(host: HTMLElement, text: string): string[] {
     LandXmlDraw.dispose();

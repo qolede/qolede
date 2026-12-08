@@ -326,7 +326,7 @@
       #zoom-menu .zm-sep { border-top: 1px solid #e0e6ea; margin: 3px 0; }
       #tb-search-count { font-size: calc(12px * var(--tb-scale)); color: #546e7a; white-space: nowrap; padding-inline-start: calc(4px * var(--tb-scale)); }
       #tb-search-count[hidden] { display: none; }
-      #tb-more { display: none; }
+      /* 【削除 0.1635】#tb-more { display: none; } (下の 0.982 の #tb-more { display: inline-flex; } が同じ層・同じ選び方で後から決めていて、効いていなかった) */
       #more-pop {
         position: fixed;
         top: calc(var(--tb-bottom) + 6px);

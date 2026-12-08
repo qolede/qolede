@@ -399,6 +399,8 @@ export const Jtd = (() => {
     const joined = [...lines.values()].map(l => { l.sort((a, c) => a.x - c.x); return { s: l.map(t => t.s).join(''), font: l[0].font }; }).filter(t => t.s.trim());
     return { images, texts: joined };
   }
+  // 【変更 0.1635】文書の文字列を文字としてだけ SVG に入れる。0.1634 までは gciSvg の中と parseEmbeddedPress の前に同じものが 2 つあった
+  const esc = (t: unknown) => String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' } as Record<string, string>)[c]);
   // 【追加 0.270】JSSnapShot32 (GCI) の線・図形・文字を SVG にする。snapshot32 が通った (レコードの区切りが正しい) ものだけに使う。
   // 一太郎文書ファイル解析フォルダの analysis_result/z_drive/round3〜9 の解析知見.md と、文書E.jtd の図 7 (電機子反作用) を
   // 一太郎の PDF と見比べて決めた読み方 (どれも推測。合わないレコードは描かない):
@@ -419,7 +421,6 @@ export const Jtd = (() => {
     const W = u(72), H = u(76);
     // 【変更 0.290】上限を 20000 から 100000 にした (見本の文書A.jtd の図は幅 30203 で、描かずに文字の一覧になっていた。round28)
     if (!(W > 0 && H > 0 && W <= JTD_DRAW_SIDE && H <= JTD_DRAW_SIDE)) return null;
-    const esc = (t: unknown) => String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' } as Record<string, string>)[c]);
     const hex = (c: number) => '#' + [c & 255, (c >>> 8) & 255, (c >>> 16) & 255].map(n => n.toString(16).padStart(2, '0')).join('');
     const penHex = (c: number) => ((c & 0xffffff) === 0xffffff ? '#000000' : hex(c));
     let ox = 0, oy = 0, sx = 1, sy = 1, penC = '#000000', penW = 1, dash = false, brush = '#ffffff', textC = '#000000';
@@ -675,7 +676,7 @@ export const Jtd = (() => {
   // 【追加 0.255】文字枠・図形 (/EmbedItems/Embedding N/\x03EmbeddedPress の METAFILE > WMF > WMFC > EMF) を SVG にする。
   // 一太郎文書ファイル解析フォルダの jtd.js の parseEmbeddedPress を、書き方も変えずに写した (jtd.js と比べやすいように)。
   // 文書の文字列は esc で文字としてだけ SVG に入れる。合わないものは null
-  const esc = (t: unknown) => String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' } as Record<string, string>)[c]);
+  // 【変更 0.1635】esc は gciSvg の前 (一太郎の図を SVG にする所が 2 つとも使う) に移した
   const bytes = (x: Uint8Array | ArrayBuffer) => x instanceof Uint8Array ? x : new Uint8Array(x);
   function parseEmbeddedPress(input: Uint8Array | ArrayBuffer): JtdVector | null {
     const b=bytes(input);if(b.length<218 || b.length>METAFILE_EMF_WRAP_BYTES || !match(b,0,'METAFILE'))return null;

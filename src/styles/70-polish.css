@@ -278,7 +278,7 @@
       #zoom-menu button[hidden] { display: none; }
       /* 0.233: 送りをスクロール領域から分離し、右下の座標を保つ。 */
       #view-dock, #content-pane.controls-narrow #view-dock, #viewer-shelf #view-dock {
-        display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end;
+        display: grid; align-items: end;   /* 【変更 0.1635】grid-template-columns: minmax(0, 1fr) auto は 0.927 の同じ選び方の 3 列が後から決めていて効いていなかったので外した */
         width: calc(100% - 24px); overflow: visible; justify-content: normal;
       }
       #view-dock[hidden] { display: none; }
@@ -295,9 +295,8 @@
         height: calc(34px * var(--tb-scale)); padding: 0; }
       #dock-file #dock-filepos { min-width: 0; overflow: hidden; text-overflow: ellipsis;
         text-align: center; font-variant-numeric: tabular-nums; }
-      /* 0.234: 2 列の指定と同じ優先度にして、狭いときは 2 段にする (コードレビュー_0233 の N1)。 */
-      #view-dock.dock-stacked, #content-pane.controls-narrow #view-dock.dock-stacked,
-      #viewer-shelf #view-dock.dock-stacked { grid-template-columns: minmax(0, 1fr); }
+      /* 0.234: 2 列の指定と同じ優先度にして、狭いときは 2 段にする (コードレビュー_0233 の N1)。
+         【削除 0.1635】ここの grid-template-columns: minmax(0, 1fr) は、0.927 の同じ選び方の auto minmax(0, 1fr) が後から決めていて効いていなかった */
       #view-dock.dock-stacked #dock-tools { justify-self: end; max-width: 100%; }
       /* 0.234: 重ね表示で 1 段のときは中身の幅にする。右に留めてあるので送りは動かない (N2)。 */
       #content-pane > #view-dock:not(.dock-stacked) { width: fit-content; max-width: calc(100% - 24px); }
