@@ -14,6 +14,7 @@ mod e57;
 mod compare;
 mod textpts;
 mod tiff;
+mod jpeg;
 
 pub(crate) static mut RESULT: Vec<u8> = Vec::new();
 pub(crate) static mut CONSUMED: usize = 0;
