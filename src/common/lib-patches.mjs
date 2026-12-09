@@ -23,7 +23,7 @@ export const MEDIABUNNY_AC3 = { name: '@mediabunny/ac3', version: '1.66.5' };   
 export const OCCT = { name: '@sunbox/occt-import-js', version: '0.0.29' };   // 【追加 0.756】STEP・IGES・BREP。【変更 0.1127】OCCT 8.0 のフォーク (0.1126 までは本家 occt-import-js 0.0.23)。ES モジュールの形を tools/occt-pack.mjs がクラシックに直す
 export const IFCOPENSHELL = { name: '@ifcopenshell/wasm', version: '0.9.0' };   // 【追加 0.1128】web-ifc で形が取れなかった IFC の物だけを取り直す予備 (形の計算は manifold)。ES モジュールの形と new Function を tools/ios-pack.mjs が直す
 export const PPTJS = { name: '@file-viewer/ppt', version: '1.0.2' };   // 【追加 0.1082】PowerPoint 97-2003 (.ppt) の予備の読み取り。書き換えない
-export const DOCJS = { name: '@file-viewer/doc', version: '3.3.7' };   // 【追加 0.1085】Word 97-2003 (.doc) の 3 番目の予備の読み取り。書き換えない (Vite で 1 つにまとめるだけ)
+export const DOCJS = { name: '@file-viewer/doc', version: '3.4.0' };   // 【変更 0.1695】3.3.7 から。【追加 0.1085】Word 97-2003 (.doc) の 3 番目の予備の読み取り。書き換えない (Vite で 1 つにまとめるだけ)
 
 // ---- 実行時の書き換え ----
 // 文書の中のリンクで開いてよい先を絞る (理由は OoxmlLib.guardLinks の注釈)

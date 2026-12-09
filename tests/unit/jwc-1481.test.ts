@@ -1,5 +1,5 @@
 // 【追加 0.1481】DOS 版 Jw_cad の JWC の読み取り (src/cad-engine/jwc.ts、ezjww 0.7.14 の JWC の部分を TypeScript に移したもの)。
-//   答え合わせ: 開発用に入れた ezjww 0.7.14 (npm、MIT) の readDxfDocument (用紙の mm) と、図形の数・種類・座標・大きさ・角度・文字・レイヤ名を比べる。
+//   答え合わせ: 開発用に入れた ezjww 0.7.15 (【変更 0.1695】0.1694 までは 0.7.14。JWC の部分は同じ) (npm、MIT) の readDxfDocument (用紙の mm) と、図形の数・種類・座標・大きさ・角度・文字・レイヤ名を比べる。
 //   見本: cad-geometry-test-suite の q070.jwc と壊れた見本 (tests/fixtures/cgts-fetch.mjs が取ってくる。無ければ飛ばす)、
 //   作り試験の小さな JWC (この中で組み立てる)。手元に見本のフォルダーがあれば JWC_SAMPLES=<フォルダー> で全部を比べる
 //   (作者の PC の samples/jwc の 24 件で確かめた。リポジトリには入れない)。
