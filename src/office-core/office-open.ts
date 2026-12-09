@@ -28,6 +28,7 @@ import { unwrapJtdc } from './jtd-lh5';
 import { readRtf } from './rtf';
 import type { OfficeUrls } from './prelude';
 import type { DocProps } from './cfb';
+import type { DocModel } from './word-model';   // 【追加 0.1693】
 import type { XlAlign, XlCell, XlSheet, XlWorkbook, XlXf } from './xlsx';
 import type { JtdModel, JtdUrls } from './jtd-layout';
 const FILE_LIMIT = OFFICE_FILE_BYTES;
@@ -220,14 +221,7 @@ export async function openOfficeFile(file: File, buf0?: ArrayBuffer | null) {
         let model: ReturnType<typeof readDoc>;
         try { model = readDoc(cfb); }
         catch (e) { if (e instanceof RangeError) throw new FormatError('Word 文書 (.doc) の中身が壊れているため、読めませんでした。'); throw e; }
-        return {
-          kind: 'word', format: 'doc', info: props, pages: 0, destroy,
-          async render(host: HTMLElement, o?: { stale?: () => boolean }) {
-            const pages = await renderDoc(model, host, urls, o?.stale);
-            this.pages = pages.length;
-            return pages;
-          }
-        };
+        return docModelDoc('doc', model, props, {}, urls, destroy);   // 【変更 0.1693】
       }
       throw new OfficeError('Excel / Word のファイルとして読めませんでした (OLE 複合文書の中にブックや文書がありません)。');
     }
@@ -239,14 +233,7 @@ export async function openOfficeFile(file: File, buf0?: ArrayBuffer | null) {
     // 【変更 0.405】RTF を読む (0.404 までは「対応していません」と断っていた)。描くのは .doc と同じ renderDoc
     if (/^\{\\rtf/.test(t)) {
       const model = readRtf(new Uint8Array(buf), urls);
-      return {
-        kind: 'word', format: 'rtf', info: model.info, pages: 0, stats: model.stats, destroy,
-        async render(host: HTMLElement, o?: { stale?: () => boolean }) {
-          const pages = await renderDoc(model, host, urls, o?.stale);
-          this.pages = pages.length;
-          return pages;
-        }
-      };
+      return docModelDoc('rtf', model, model.info, { stats: model.stats }, urls, destroy);   // 【変更 0.1693】
     }
     // 【追加 0.614】1 つの XML の OpenDocument (.fods)。文字コードは XML の宣言どおり (ふつうは UTF-8)
     // 【修正 0.769】先頭は BOM (UTF-8・UTF-16) を外して見る。0.766 までは BOM の付いた fods・fodt を XML と見られず開けなかった
@@ -351,8 +338,13 @@ function odpDoc(format: string, model: OdpModel, destroy: () => void) {
   };
 }
 function odtDoc(format: string, model: OdtDoc, urls: OfficeUrls, destroy: () => void) {
+  return docModelDoc(format, model, model.info, { stats: model.stats }, urls, destroy);   // 【変更 0.1693】
+}
+/** 【追加 0.1693】DOC・RTF・ODT の文書の型 (DocModel) を renderDoc で描く文書。0.1692 までは .doc・RTF・ODT に同じ 8 行の写しがあった
+ *  (5 回目のリファクタリング)。extra は数え上げ (stats) など、種類によって足す値 */
+function docModelDoc<I, E extends object>(format: string, model: DocModel, info: I, extra: E, urls: OfficeUrls, destroy: () => void) {
   return {
-    kind: 'word', format, info: model.info, pages: 0, stats: model.stats, destroy,
+    kind: 'word', format, info, pages: 0, ...extra, destroy,
     async render(host: HTMLElement, o?: { stale?: () => boolean }) {
       const pages = await renderDoc(model, host, urls, o?.stale);
       this.pages = pages.length;
