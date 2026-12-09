@@ -13,7 +13,9 @@ export function mpegVideoKind(h: Uint8Array): 'mpeg1' | 'mpeg2' | null {
     for (let j = i + 12; j + 4 < Math.min(h.length, i + 12 + 160); j++) {
       if (h[j] === 0 && h[j + 1] === 0 && h[j + 2] === 1) return h[j + 3] === 0xB5 && (h[j + 4] >> 4) === 1 ? 'mpeg2' : 'mpeg1';
     }
-    return 'mpeg1';
+    // 【変更 0.1714】読んだ頭が系列の見出しの途中で切れていて次の開始符号まで見えないときは、分からない (null)。0.1713 は MPEG-1 とし、
+    // MPEG-2 の動画を MPEG-1 の部品で作り直そうとすることがあった (27 回目のレビューの R3)
+    return i + 12 + 160 <= h.length ? 'mpeg1' : null;
   }
   return null;
 }

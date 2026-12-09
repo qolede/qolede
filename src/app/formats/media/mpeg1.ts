@@ -13,7 +13,7 @@ import { AudioSample, AudioSampleSource, Mp4OutputFormat, Output, StreamTarget, 
   getFirstEncodableAudioCodec, getFirstEncodableVideoCodec } from 'mediabunny';
 import type { StreamTargetChunk } from 'mediabunny';
 import { FormatError } from '../../../common/errors';
-import { devLog } from '../../../common/ignore';
+import { devLog, ignored } from '../../../common/ignore';
 import { MPEG1_PROBE_BYTES, TS_REMUX_BYTES } from '../../../common/limits';
 import { unpackGzipBase64 } from '../../../common/base64';
 import mpeg1WasmGz from '../../../vendor/mpeg1/mpeg1.wasm.gz.b64.txt?raw';
@@ -46,11 +46,24 @@ export async function isMpeg1File(file: Blob): Promise<boolean> {
 }
 
 const CHUNK = 1 << 20;
+// 【追加 0.1714】部品は 1 つで、復号の途中の状態 (pl_mpeg) を部品の中の 1 か所に持つので、同時に 2 本を作り直さない (順番待ち。common/sevenz と同じ)。
+// 0.1713 は .mpg から別の .mpg へすぐ移ると、後の作り直しの open() が前のものの状態を捨て、前のものは中止に気付くまでの間に後のものの
+// 音を読み、最後の close() で後のものの状態を放した (後の動画が「1 枚も復号できません」か途中で切れた。27 回目のレビューの R1)
+let queue: Promise<unknown> = Promise.resolve();
+function serial<T>(f: () => Promise<T>): Promise<T> {
+  const p = queue.then(f, f);
+  queue = p.catch(e => ignored('前の作り直しの失敗は、次の順番に持ち越さない (失敗は呼んだ側が受ける)', e));
+  return p;
+}
 /** MPEG-1 の .mpg を MP4 に作り直す。progress は 0〜1。stale が true を返したら途中でやめる (AbortError) */
-export async function transcodeMpeg1(file: Blob, opts: { progress?: (f: number) => void; stale?: () => boolean } = {}): Promise<RemuxResult> {
-  if (file.size > TS_REMUX_BYTES) throw new FormatError('動画が大きすぎるため、再生できる形に直せません (' + Math.round(TS_REMUX_BYTES / 2 ** 30) + ' GB まで)。');
-  const m = await mpeg1Mod();
+export function transcodeMpeg1(file: Blob, opts: { progress?: (f: number) => void; stale?: () => boolean } = {}): Promise<RemuxResult> {
+  if (file.size > TS_REMUX_BYTES) return Promise.reject(new FormatError('動画が大きすぎるため、再生できる形に直せません (' + Math.round(TS_REMUX_BYTES / 2 ** 30) + ' GB まで)。'));
+  return serial(() => transcodeOne(file, opts));
+}
+async function transcodeOne(file: Blob, opts: { progress?: (f: number) => void; stale?: () => boolean }): Promise<RemuxResult> {
   const abort = () => { const e = new Error('中止しました'); e.name = 'AbortError'; return e; };
+  if (opts.stale && opts.stale()) throw abort();   // 【追加 0.1714】順番を待つ間に別のファイルへ移った
+  const m = await mpeg1Mod();
   let pos = 0;
   /** ファイルの続きを部品に渡す。終わりなら end() を呼んで false */
   const feed = async () => {
@@ -101,13 +114,16 @@ export async function transcodeMpeg1(file: Blob, opts: { progress?: (f: number) 
       smp.close();   // 放さないと mediabunny がコンソールに警告を出す
       aParts = []; aStart = -1;
     };
+    // 【変更 0.1714】音を MP4 に入れないとき (このブラウザーで音を符号化できない) も、音は読んで捨てる。pl_mpeg は音を読まないと
+    // 音の区切りを部品の中に溜め続け (pl_mpeg.h の plm_decode_video の注釈)、長い動画ではメモリーが増え続けた (27 回目のレビューの R2)
     const takeAudio = async (until: number) => {
-      if (!asrc) return;
+      if (!(sr > 0)) return;
       while (aNext <= until && m.audio()) {
-        const p = m.samples_ptr() >>> 0;
-        if (aStart < 0) aStart = aNext;
-        aParts.push(new Float32Array(m.memory.buffer, p, SPF * 2).slice());
         aNext += SPF / sr;
+        if (!asrc) continue;
+        const p = m.samples_ptr() >>> 0;
+        if (aStart < 0) aStart = aNext - SPF / sr;
+        aParts.push(new Float32Array(m.memory.buffer, p, SPF * 2).slice());
         if (aParts.length * SPF >= sr) await flushAudio();
       }
     };
