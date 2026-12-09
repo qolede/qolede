@@ -776,216 +776,13 @@ async function decode(buffer: ArrayBuffer, pageIndex: number, opts?: { maxOut?: 
   // 面順次 (PlanarConfiguration 2) の JPEG も読む (Technical Note 2: 面ごとに 1 成分の JPEG)。WebP (50001、libtiff の対応表) も読む
   if (comp === 7 || comp === 6 || comp === 50001) {
     if (red > 1) throw new UserError((comp === 50001 ? 'WebP' : 'JPEG') + ' 圧縮の大きな TIFF (' + width + '×' + height + ') は、縮めて表示できません。');   // 【追加 0.871】
-    if (comp === 6 && t1(tags, 512, 1) === 14) throw new UserError('旧方式の JPEG の可逆圧縮 (JPEGProc 14) の TIFF には対応していません。');
-    const jOffs = tags[324] || tags[273] || [];
-    const jCnts = tags[325] || tags[279] || [];
-    if (!jOffs.length && !(comp === 6 && tags[513])) throw new FormatError('JPEG圧縮TIFFのデータ位置が不明です。');
-    const jTileW = t1(tags, 322, 0), jTileH = t1(tags, 323, 0);
-    const jTiled = jTileW > 0 && jTileH > 0;
-    let jRps = t1(tags, 278, height);
-    if (!(jRps > 0) || jRps > height) jRps = height;
-    const jBlockW = jTiled ? jTileW : width;
-    const jBlockH = jTiled ? jTileH : jRps;
-    const jAcross = jTiled ? Math.ceil(width / jTileW) : 1;
-    const jTables = comp === 7 ? tags[347] : null;
-    const jPlanar = planar === 2 && spp > 1 && comp !== 50001;
-    const jPerPlane = jPlanar ? Math.ceil(jOffs.length / spp) : jOffs.length;
-    const jSub = photometric === 6 && tags[530] && tags[530].length >= 2 ? tags[530] : (photometric === 6 ? [2, 2] : [1, 1]);
-    const jChromaSmall = jPlanar && photometric === 6;   // 面順次の YCbCr は Cb・Cr の面が間引いた大きさ
-    const jPlaneW = function (p: number) { return p > 0 && jChromaSmall ? Math.ceil(width / jSub[0]) : width; };
-    const jPlaneH = function (p: number) { return p > 0 && jChromaSmall ? Math.ceil(height / jSub[1]) : height; };
-    const jPlanes: Uint8Array[] = [];
-    // 【追加 0.977】面の大きさの合計を確保の前に確かめる (SamplesPerPixel 32 の面順次で数 GB を確保しかけた)
-    if (jPlanar && width * height * spp > MAX_DECODE_BYTES) throw new UserError('画像データが大きすぎます (' + width + '×' + height + ' × ' + spp + ' 面)。');
-    if (jPlanar) for (let jp = 0; jp < spp; jp++) jPlanes.push(new Uint8Array(jPlaneW(jp) * jPlaneH(jp)));
-    const out = new Uint8Array(width * height * 4);
-    // 展開する単位: bytes (JPEG・WebP のストリーム)、x0・y0 (面の中の位置)、plane
-    const jobs: { bytes: Uint8Array; x0: number; y0: number; plane: number }[] = [];
-    const blockOf = function (jb: number) {
-      let jso = jOffs[jb], jsc = (jCnts.length > jb) ? jCnts[jb] : (u8all.length - jso);
-      if (!(jso >= 0) || jso >= u8all.length) return null;
-      if (jso + jsc > u8all.length) jsc = u8all.length - jso;
-      return u8all.subarray(jso, jso + jsc);
-    };
-    if (comp === 6) {
-      const oj = ojpegHeader(u8all, tags, photometric, spp, jSub);
-      if (oj.whole) {
-        // JPEGInterchangeFormat (513) が絵全体の JPEG を指しているとき (ストリップはその中を指している) は、それをそのまま読む
-        jobs.push({ bytes: oj.whole, x0: 0, y0: 0, plane: 0 });
-      } else if (jTiled) {
-        for (let jt = 0; jt < jOffs.length; jt++) {
-          const tb = blockOf(jt);
-          if (tb) jobs.push({ bytes: oj.build(tb, jTileW, jTileH), x0: (jt % jAcross) * jTileW, y0: ((jt / jAcross) | 0) * jTileH, plane: 0 });
-        }
-      } else {
-        // 旧方式のストリップは、多くが 1 つの JPEG ストリームを切り分けたもの (2 つ目以降のストリップに SOS が無い)。つないで 1 枚として読む。
-        // どのストリップも SOS で始まるときだけ、ストリップごとに読む
-        const sBlocks: Uint8Array[] = [];
-        for (let js = 0; js < jOffs.length; js++) { const sb = blockOf(js); if (sb) sBlocks.push(sb); }
-        const eachSos = sBlocks.length > 1 && sBlocks.every(function (b) { return b.length > 1 && b[0] === 0xFF && b[1] === 0xDA; });
-        if (eachSos) {
-          for (let js2 = 0; js2 < sBlocks.length; js2++) {
-            const sy0 = js2 * jRps;
-            if (sy0 >= height) break;
-            jobs.push({ bytes: oj.build(sBlocks[js2], width, Math.min(jRps, height - sy0)), x0: 0, y0: sy0, plane: 0 });
-          }
-        } else if (sBlocks.length) {
-          // ストリップの切れ目は、libtiff と同じく再開の区切り (RST) とみなす (再開の間隔が決まっていないとき)。
-          // 切れ目ごとに DC の予測が始めからになっているため、ただつなぐと 2 つ目のストリップから絵が崩れる
-          const rstEvery = oj.restart ? 0 : oj.mcusPerStrip(width, jRps);
-          if (sBlocks.length > 1 && !oj.restart && rstEvery > 0) oj.setRestart(rstEvery);
-          const useRst = sBlocks.length > 1 && rstEvery > 0;
-          let total = 0;
-          sBlocks.forEach(function (b) { total += b.length + 2; });
-          if (total > MAX_DECODE_BYTES) throw new UserError('画像データが大きすぎます。');
-          let cat = new Uint8Array(total), cp = 0;
-          sBlocks.forEach(function (b, bi) {
-            let bl = b.length;
-            if (bi < sBlocks.length - 1 && bl > 1 && b[bl - 2] === 0xFF && b[bl - 1] === 0xD9) bl -= 2;   // 途中の EOI は除く
-            cat.set(b.subarray(0, bl), cp); cp += bl;
-            if (useRst && bi < sBlocks.length - 1) { cat[cp] = 0xFF; cat[cp + 1] = 0xD0 + (bi & 7); cp += 2; }
-          });
-          jobs.push({ bytes: oj.build(cat.subarray(0, cp), width, height), x0: 0, y0: 0, plane: 0 });
-        }
-      }
-    } else {
-      for (let jb = 0; jb < jOffs.length; jb++) {
-        const strip = blockOf(jb);
-        if (!strip) continue;
-        const p0 = jPlanar ? Math.min(spp - 1, (jb / jPerPlane) | 0) : 0;
-        const k0 = jPlanar ? jb - p0 * jPerPlane : jb;
-        const bw0 = p0 > 0 && jChromaSmall ? Math.ceil(jBlockW / jSub[0]) : jBlockW;
-        const bh0 = p0 > 0 && jChromaSmall ? Math.ceil(jBlockH / jSub[1]) : jBlockH;
-        let jbuf: Uint8Array;
-        if (comp === 7 && jTables && jTables.length > 2 && strip.length > 2 && strip[0] === 0xFF && strip[1] === 0xD8) {
-          // JPEGTables は SOI…EOI。末尾 EOI を除いた部分を前置し、
-          // ストリップ側は先頭 SOI を落として連結する。
-          const head = new Uint8Array(jTables.slice(0, jTables.length - 2));
-          jbuf = new Uint8Array(head.length + strip.length - 2);
-          jbuf.set(head, 0);
-          jbuf.set(strip.subarray(2), head.length);
-        } else {
-          jbuf = strip.slice();
-        }
-        jobs.push({ bytes: jbuf, x0: (k0 % jAcross) * bw0, y0: ((k0 / jAcross) | 0) * bh0, plane: p0 });
-      }
-    }
-    let jDone = 0, jErr: unknown = null;   // 【追加 0.506】展開できたブロックの数と、最後の失敗
-    const jRawYcc = yccConverter(tags);
-    for (let ji = 0; ji < jobs.length; ji++) {
-      const job = jobs[ji];
-      let jbytes = job.bytes;
-      let mime = 'image/jpeg', jRaw = false;
-      if (comp === 50001) mime = 'image/webp';
-      else {
-        // 【追加 0.975】ブラウザで読めない JPEG (12 ビット・可逆) は、はっきり断る
-        const jInfo = jpegFrame(jbytes);
-        if (jInfo?.lossless) throw new UserError('可逆圧縮 (Lossless) の JPEG で圧縮した TIFF には対応していません。');
-        if (jInfo && jInfo.precision !== 8) throw new UserError(jInfo.precision + ' ビットの JPEG で圧縮した TIFF には対応していません。');
-        // 【追加 0.975】RGB のまま圧縮した JPEG (Photometric 2) は、色を変換しないよう Adobe の印 (変換 0) を足す。
-        // 印が無いと、ブラウザは 3 成分の JPEG を YCbCr とみなして色を変えてしまう (Technical Note 2: Photometric は JPEG の中の色の形式)
-        if (photometric === 2 && !jPlanar && jInfo && jInfo.comps === 3 && !jInfo.adobe) jbytes = jpegWithAdobe(jbytes, 0);
-        // 【追加 0.975】Adobe の印の無い CMYK の JPEG (libtiff などが書くもの。インクの量をそのまま持つ) は、ブラウザーが反転した CMYK とみなして
-        // 真っ黒に描くので断る (包めるものは PDFium で描く)。0.974 までは黒い絵を正常なものとして出した
-        if (photometric === 5 && jInfo && jInfo.comps === 4 && !jInfo.adobe) throw new UserError('この CMYK の JPEG 圧縮の TIFF (Adobe の印なし) は、この表示方法では描けません。');
-        // 【追加 0.975】旧方式の JPEG の YCbCr は、変換せずに Y・Cb・Cr のまま受け取り、TIFF の YCbCrCoefficients (529)・ReferenceBlackWhite (532) で
-        // RGB にする (TIFF 6.0 の 20〜22 章。libtiff も同じ。0.974 までは範囲 16〜235 の絵が白っぽく出た)
-        if (comp === 6 && photometric === 6 && jInfo && jInfo.comps === 3 && !jInfo.adobe) { jbytes = jpegWithAdobe(jbytes, 0); jRaw = true; }
-        // 【修正 0.506】JPEG が名乗る寸法を先に確かめる (メモリーの判定はタグの寸法で済んでいるので、ここで大きく確保させない)
-        // 【修正 0.874】(0.848 のレビュー D7) 素の Error を FormatError に (壊れたファイルが「ビューワの不具合かもしれません」と出ていた)
-        const jSize = jpegSize(jbytes);
-        if (jSize && jSize.w * jSize.h > Math.max(width * height, jBlockW * jBlockH) * 4) { jErr = new FormatError('JPEG の寸法 (' + jSize.w + '×' + jSize.h + ') が TIFF の寸法と合いません。'); continue; }
-      }
-      // 【修正 0.506】壊れたブロックは飛ばして残りを描く。全部だめなときだけ失敗にする
-      let px;
-      try { px = await blobToRgbaRaw(new Blob([jbytes as BlobPart], { type: mime })); } catch (e) { jErr = e; continue; }
-      if (!px) continue;
-      jDone++;
-      if (jPlanar) {
-        // 面順次: 1 成分の JPEG なので赤の値を面に置く
-        const pl0 = jPlanes[job.plane], pw0 = jPlaneW(job.plane), ph0 = jPlaneH(job.plane);
-        for (let py = 0; py < px.height && job.y0 + py < ph0; py++) {
-          for (let pxx = 0; pxx < px.width && job.x0 + pxx < pw0; pxx++) pl0[(job.y0 + py) * pw0 + job.x0 + pxx] = px.data[(py * px.width + pxx) * 4];
-        }
-        continue;
-      }
-      for (let yy = 0; yy < px.height; yy++) {
-        const gy = job.y0 + yy;
-        if (gy >= height) break;
-        for (let xx = 0; xx < px.width; xx++) {
-          const gx = job.x0 + xx;
-          if (gx >= width) break;
-          let si = (yy * px.width + xx) * 4, di = (gy * width + gx) * 4;
-          if (jRaw) { jRawYcc(px.data[si], px.data[si + 1], px.data[si + 2], out, di); out[di + 3] = 255; continue; }
-          out[di] = px.data[si]; out[di + 1] = px.data[si + 1];
-          out[di + 2] = px.data[si + 2]; out[di + 3] = px.data[si + 3];
-        }
-      }
-    }
-    if (!jDone && jErr) throw jErr;
-    if (!jDone && !jobs.length) throw new FormatError('JPEG圧縮TIFFのデータ位置が不明です。');
-    if (jPlanar) {
-      // 面を合わせる (RGB・YCbCr・灰色。4 つ目以降の面は ExtraSamples の透明度だけ使う)
-      const nCol = photometric === 2 || photometric === 6 ? 3 : 1;
-      if (photometric !== 2 && photometric !== 6 && photometric !== 0 && photometric !== 1) throw new UserError('面順次 (PlanarConfiguration 2) の JPEG 圧縮の、この色の形式 (Photometric ' + photometric + ') には対応していません。');
-      if (spp < nCol) throw new FormatError('面の数が足りません。');
-      const jAlphaPlane = spp > nCol && (extraSamples[0] === 1 || extraSamples[0] === 2) ? nCol : -1;
-      const jycc = photometric === 6 ? yccConverter(tags) : null;
-      const cw0 = jPlaneW(1);
-      for (let y3 = 0; y3 < height; y3++) {
-        for (let x3 = 0; x3 < width; x3++) {
-          let o4 = (y3 * width + x3) * 4, i3 = y3 * width + x3;
-          if (jycc) {
-            const ci3 = jChromaSmall ? ((y3 / jSub[1]) | 0) * cw0 + ((x3 / jSub[0]) | 0) : i3;
-            jycc(jPlanes[0][i3], jPlanes[1][ci3], jPlanes[2][ci3], out, o4);
-          } else if (nCol === 3) {
-            out[o4] = jPlanes[0][i3]; out[o4 + 1] = jPlanes[1][i3]; out[o4 + 2] = jPlanes[2][i3];
-          } else {
-            const gv = jPlanes[0][i3];
-            out[o4] = out[o4 + 1] = out[o4 + 2] = gv;
-          }
-          out[o4 + 3] = jAlphaPlane >= 0 ? jPlanes[jAlphaPlane][i3] : 255;
-        }
-      }
-    }
-    // 【追加 0.975】WhiteIsZero (0) の JPEG は白黒を返す (JPEG の中は値をそのまま持つ)
-    if (photometric === 0) for (let q0 = 0; q0 < out.length; q0 += 4) { out[q0] = 255 - out[q0]; out[q0 + 1] = 255 - out[q0 + 1]; out[q0 + 2] = 255 - out[q0 + 2]; }
+    const out = await decodeJpegBlocks(u8all, tags, width, height, comp, photometric, spp, planar, extraSamples);   // 【変更 0.1731】
     return orientResult({ width: width, height: height, rgba: out, pageCount: pages.length, pageIndex: pageIndex, info: pageInfo(tags, comp, photometric, bps, spp) }, tags);   // 【変更 0.766】向き
   }
 
   // --- ストリップ / タイル ---------------------------------------------------------
-  let tileW = t1(tags, 322, 0), tileH = t1(tags, 323, 0);
-  const isTiled = tileW > 0 && tileH > 0;
-  let offsets, counts, blockW, blockH, blocksAcross, blocksDown;
-  if (isTiled) {
-    // 【変更 0.868】タイルの位置を TileOffsets・TileByteCounts (324・325) でなく、StripOffsets・StripByteCounts (273・279) に
-    // 書いたファイルがある (tiff viewer の cramps-tile.tif。古い SGI の書き出し)。タイルの位置が無ければ、ストリップの位置をタイルの位置として読む
-    offsets = tags[324] || tags[273] || []; counts = tags[325] || tags[279] || [];
-    // 【修正 0.874】(0.848 のレビュー D8) タイルの大きさも同じ (1 より小さい実数で、ブロックの数が Infinity になる)
-    if (tileW < 1 || tileH < 1) throw new FormatError('タイルの大きさ (' + tileW + '×' + tileH + ') が正しくありません。');
-    tileW = Math.floor(tileW); tileH = Math.floor(tileH);
-    blockW = tileW; blockH = tileH;
-    blocksAcross = Math.ceil(width / tileW);
-    blocksDown = Math.ceil(height / tileH);
-    // 【修正 0.948】タイルを並べた面積が絵より極端に大きいものは断る (余白を含めて絵の 4 倍 + 1,600 万画素まで)。0.946 までは
-    // 上限がタイル 1 つずつだけで、1×200,000 画素の絵に 16384×10000 のタイルを 20 枚 (同じ LZW を指す) 並べた 563 KB の TIFF に
-    // 20 秒かかった (PDF に包む側は 0.857 で合計を見るようにした。0802 のレビューの D1 の残り)
-    if (blocksAcross * tileW * blocksDown * tileH > width * height * 4 + 16777216) {
-      throw new FormatError('タイルの大きさ (' + tileW + '×' + tileH + ') が絵の大きさ (' + width + '×' + height + ') に合いません。');
-    }
-  } else {
-    offsets = tags[273] || []; counts = tags[279] || [];
-    let rps = t1(tags, 278, height);
-    if (!(rps > 0)) rps = height;
-    // 【修正 0.874】(0.848 のレビュー D8) 1 より小さい RowsPerStrip は断る。型が DOUBLE で値が極端に小さい (5e-312 など) と、
-    // 下の blocksDown が Infinity になり、0 × Infinity = NaN の添字で「オフセットの数を超えたら抜ける」が効かず、展開が終わらなかった
-    if (rps < 1) throw new FormatError('RowsPerStrip の値 (' + rps + ') が正しくありません。');
-    rps = Math.floor(rps);
-    blockW = width; blockH = rps;
-    blocksAcross = 1;
-    blocksDown = Math.ceil(height / rps);
-  }
-  if (!offsets.length) throw new FormatError('画像データの位置(StripOffsets/TileOffsets)がありません。');
+  // 【変更 0.1731】ストリップ・タイルの並びは blockLayout に分けた
+  const { isTiled, offsets, counts, blockW, blockH, blocksAcross, blocksDown } = blockLayout(tags, width, height);
 
   const planes = (planar === 2) ? spp : 1;
   const sppPerPlane = (planar === 2) ? 1 : spp;
@@ -1051,63 +848,7 @@ async function decode(buffer: ArrayBuffer, pageIndex: number, opts?: { maxOut?: 
       else if (comp === 32809) data = decodeThunder(raw, bwPix, bhPix, bps);   // 【追加 0.975】ThunderScan 4 ビット (libtiff の対応表)
       else if (comp === 32766) data = decodeNext(raw, bwPix, bhPix, bps);      // 【追加 0.975】NeXT 2 ビット (libtiff の対応表)
       else if (comp === 2 || comp === 3 || comp === 4) {
-        // 【修正 0.185】CCITT は 1 画素 1 バイトで展開するので、画素数でも上限を見る
-        if (bwPix * bhPix > MAX_DECODE_BYTES) throw new UserError('画像データのブロックサイズが大きすぎます。');
-        const mode = comp;
-        const byteAlign = (comp === 2) ? true : ((comp === 3 ? (t4opt & 4) : (t6opt & 4)) !== 0);
-        // 【変更 0.986】行ごとに変化点から返す絵へ直に書く。0.985 までは 1 画素 1 バイトの絵を作ってから、間引いて捨てる画素も含めて
-        // 1 画素ずつ at() を呼んで写し、G4 の図面 (2.4 億画素を間引く) で展開そのものの 2〜3 倍の時間がかかっていた。
-        // 書く値は前と同じ: 黒 (変化点の奇数番目からの区間) は 255、白は 0 を「生のサンプル値」として書き、白黒の向きは後段の
-        // PhotometricInterpretation (0=WhiteIsZero なら反転) に委ねる。パレットの番号は黒 1・白 0。読めなかった残りの行は白で埋める
-        let cx0: number = bx * blockW, cy0: number = by * blockH, cxEnd = Math.min(bwPix, width - cx0);
-        let cRow = function (yy: number, changes: ArrayLike<number> | null) {
-          const gy = cy0 + yy;
-          if (gy >= height || cxEnd <= 0) return;
-          if (red > 1 && gy % red) return;   // 間引く行
-          if (changes) {
-            // 壊れたデータで変化点が後戻りする行は、前と同じく fillRow で 1 行を作ってから写す (黒の重なり方を前と同じにする)
-            let cm = 1;
-            for (; cm < changes.length; cm++) if (changes[cm] < changes[cm - 1]) break;
-            if (cm < changes.length) {
-              const rowBuf = new Uint8Array(bwPix);
-              fillRow(rowBuf, changes, bwPix);
-              for (let xb = 0; xb < cxEnd; xb++) {
-                const ocb = red > 1 ? ((cx0 + xb) % red ? -1 : ((gy / red) | 0) * outW + (((cx0 + xb) / red) | 0)) : gy * width + cx0 + xb;
-                if (ocb < 0) continue;
-                samples[ocb * spp] = rowBuf[xb] ? 255 : 0;
-                if (pidx) pidx[ocb] = rowBuf[xb] ? 1 : 0;
-              }
-              return;
-            }
-          }
-          let color = 0, pos = 0, ci = 0;
-          for (;;) {
-            const end = changes && ci < changes.length ? Math.min(changes[ci], cxEnd) : cxEnd;
-            if (end > pos) {
-              const v = color ? 255 : 0, pv = color ? 1 : 0;
-              if (red === 1) {
-                const o0 = gy * width + cx0;
-                if (spp === 1) samples.fill(v, o0 + pos, o0 + end);
-                else for (let xa = pos; xa < end; xa++) samples[(o0 + xa) * spp] = v;
-                if (pidx) pidx.fill(pv, o0 + pos, o0 + end);
-              } else {
-                const ob = ((gy / red) | 0) * outW;
-                // 原寸の列 cx0 + x が red の倍数になる x だけを書く
-                for (let xr = pos + ((red - (cx0 + pos) % red) % red); xr < end; xr += red) {
-                  const oc = ob + (((cx0 + xr) / red) | 0);
-                  samples[oc * spp] = v;
-                  if (pidx) pidx[oc] = pv;
-                }
-              }
-            }
-            pos = Math.max(pos, end);
-            if (pos >= cxEnd || !changes || ci >= changes.length) break;
-            ci++; color ^= 1;
-          }
-        };
-        let cDone = 0;
-        decodeCCITT(raw, bwPix, bhPix, mode, t4opt, byteAlign, function (yy, changes) { cRow(yy, changes); cDone = yy + 1; });
-        for (let yz = cDone; yz < bhPix; yz++) cRow(yz, null);
+        ccittToSamples(raw, comp, t4opt, t6opt, bwPix, bhPix, bx * blockW, by * blockH, { width, height, red, outW, spp, samples, pidx });   // 【変更 0.1731】
         continue;
       } else {
         throw new UserError('未対応の圧縮方式です (Compression=' + comp + ')。');
@@ -1183,124 +924,12 @@ async function decode(buffer: ArrayBuffer, pageIndex: number, opts?: { maxOut?: 
     }
   }
 
-  // 【追加 0.766】浮動小数点 (範囲の指定なし) を 0〜255 にする
-  if (fbuf) {
-    const nodata = parseFloat(String(t1(tags, 42113, null as any)));
-    let fmin = Infinity, fmax = -Infinity;
-    for (let fi = 0; fi < fbuf.length; fi++) { const fv = fbuf[fi]; if (fv === fv && isFinite(fv) && fv !== nodata) { if (fv < fmin) fmin = fv; if (fv > fmax) fmax = fv; } }
-    if (!(fmin <= fmax)) { fmin = 0; fmax = 1; }
-    else if (fmin >= 0 && fmax <= 1) { fmin = 0; fmax = 1; }
-    const fspan = fmax > fmin ? fmax - fmin : 1;
-    for (let fj = 0; fj < fbuf.length; fj++) {
-      const fw = fbuf[fj];
-      if (!(fw === fw) || !isFinite(fw) || fw === nodata) { samples[fj] = 0; continue; }
-      const ft = (fw - fmin) / fspan;
-      samples[fj] = ft <= 0 ? 0 : ft >= 1 ? 255 : Math.round(ft * 255);
-    }
-  }
+  // 【追加 0.766】浮動小数点 (範囲の指定なし) を 0〜255 にする (【変更 0.1731】floatToSamples に分けた)
+  if (fbuf) floatToSamples(fbuf, samples, tags);
 
   // --- RGBA へ ---------------------------------------------------------------------
-  const rgbaOut = new Uint8Array(outW * outH * 4);   // 【変更 0.871】返す絵の大きさ
-  const n = outW * outH;
-  const invert = (photometric === 0);
-  // 【追加 0.975】面順次の YCbCr: 間引いた Cb・Cr を Y の画素に割り当て (隣の画素に写す。libtiff と同じ)、RGB にする
-  if (yccPlanar && cbcr && ycc2rgb) {
-    const pixP = new Uint8Array(3);
-    for (let yy3 = 0; yy3 < outH; yy3++) for (let xx3 = 0; xx3 < outW; xx3++) {
-      const o3 = yy3 * outW + xx3, ci = ((yy3 / yv) | 0) * cW + ((xx3 / yh) | 0);
-      ycc2rgb(samples[o3 * spp], cbcr[0][ci], cbcr[1][ci], pixP, 0);
-      samples[o3 * spp] = pixP[0]; samples[o3 * spp + 1] = pixP[1]; samples[o3 * spp + 2] = pixP[2];
-    }
-  }
-  // 【追加 0.975】透明度 (ExtraSamples の 1 = 色に掛けてある・2 = 掛けていない) の欄。色の欄 (nColor 個) の次の欄を使う
-  const alphaAt = function (nColor: number) { return spp > nColor && (extraSamples[0] === 1 || extraSamples[0] === 2) ? nColor : -1; };
-  if (photometric === 3 && palette) {
-    const entries = palette.length / 3;
-    const pa = alphaAt(1);   // 【追加 0.975】パレット + 透明度 (TIFF 6.0 の 18 章: 掛けてあるのは色の表の方)
-    for (let i = 0; i < n; i++) {
-      // 【変更 0.975】色の番号はそのままの値 (pidx) で引く。0.974 までは 0〜255 に縮めた値から戻していた (8 ビットまで)
-      let pi = pidx ? pidx[i] : 0;
-      if (pi >= entries) pi = entries - 1;
-      rgbaOut[i * 4] = palette[pi] >> 8;
-      rgbaOut[i * 4 + 1] = palette[entries + pi] >> 8;
-      rgbaOut[i * 4 + 2] = palette[2 * entries + pi] >> 8;
-      rgbaOut[i * 4 + 3] = pa >= 0 ? samples[i * spp + pa] : 255;
-    }
-  } else if (photometric === 5) {   // CMYK・インクの版 (【変更 0.975】版が 4 つ未満のものもここで。0.974 までは灰色として明暗が逆に出た)
-    // 【追加 0.975】インクの数 (NumberOfInks 334。既定は 4) と DotRange (336。0% と 100% の網点に当たる値、既定は 0 と 2^bps - 1) を見る
-    // (TIFF 6.0 の 16 章)。InkSet (332) が 2 (CMYK でない) で版が 1 つなら、インクの量を灰色の濃さにする。2 つ以上の CMYK でない
-    // インクは色が決まらないので、前の 4 つを CMYK として描く (今まで通り)
-    const inks = Math.min(spp, t1(tags, 334, spp - extraSamples.length) || spp);
-    const dr = tags[336] || [];
-    const dfull = Math.pow(2, bps) - 1;   // DotRange はファイルの値の幅。ここのサンプルは 0〜255 にそろえてあるので、同じ割合にする
-    const dotLo = function (k: number) { return (dr.length >= 2 * inks ? dr[2 * k] : dr.length >= 2 ? dr[0] : 0) * 255 / dfull; };
-    const dotHi = function (k: number) { return (dr.length >= 2 * inks ? dr[2 * k + 1] : dr.length >= 2 ? dr[1] : dfull) * 255 / dfull; };
-    const dl = [0, 1, 2, 3].map(dotLo), dh = [0, 1, 2, 3].map(dotHi);
-    const ink = function (v: number, k: number) { const t = dh[k] > dl[k] ? (v - dl[k]) / (dh[k] - dl[k]) * 255 : v; return t < 0 ? 0 : t > 255 ? 255 : t; };
-    const ca = alphaAt(inks);
-    // 【変更 0.869】掛け算の式 (R = (255 - C) × (255 - K) / 255。libtiff の RGBA の読み取りと同じ) にした。0.868 までの足し算の式
-    // (R = 255 - min(255, C + K)) は、K の多い所がすぐ真っ黒になり、PDFium の経路 (Acrobat に近い換算) と色が大きく違った。
-    // flower-separated-contig-08.tif を同じ絵の RGB 版と比べると、平均の差は 足し算 70・掛け算 42・PDFium 35。掛け算と PDFium の差は 9。
-    // 包める CMYK は PDFium で描く (formats/image/tiff-queue の tiffPdfiumWanted) ので、この式を使うのは包めないもの (面順次・アルファ付きなど) だけ
-    for (let i5 = 0; i5 < n; i5++) {
-      const A5 = ca >= 0 ? samples[i5 * spp + ca] : 255;
-      if (inks < 4) {   // 版が 1〜3 つ: 1 つ目のインクの量を濃さにする
-        const g5 = Math.round(255 - ink(samples[i5 * spp], 0));
-        rgbaOut[i5 * 4] = rgbaOut[i5 * 4 + 1] = rgbaOut[i5 * 4 + 2] = g5; rgbaOut[i5 * 4 + 3] = A5;
-        continue;
-      }
-      const C = ink(samples[i5 * spp], 0), M = ink(samples[i5 * spp + 1], 1), Y = ink(samples[i5 * spp + 2], 2), K = 255 - ink(samples[i5 * spp + 3], 3);
-      rgbaOut[i5 * 4] = Math.round((255 - C) * K / 255);
-      rgbaOut[i5 * 4 + 1] = Math.round((255 - M) * K / 255);
-      rgbaOut[i5 * 4 + 2] = Math.round((255 - Y) * K / 255);
-      rgbaOut[i5 * 4 + 3] = A5;
-    }
-  } else if (photometric === 8 || photometric === 9) {   // 【追加 0.766】CIELab (L は 0〜255 で 0〜100)
-    // a・b は、CIELab (8) では符号つき 8 ビット (規格・libtiff・Pillow と同じ)、ICCLab (9) では 128 を 0 とする符号なし
-    const labOut = new Uint8Array(3), icc = photometric === 9;
-    for (let i8 = 0; i8 < n; i8++) {
-      const Lv = samples[i8 * spp] * 100 / 255;
-      const a8 = samples[i8 * spp + 1], b8 = samples[i8 * spp + 2];
-      const av = spp >= 3 ? (icc ? a8 - 128 : (a8 << 24 >> 24)) : 0, bv = spp >= 3 ? (icc ? b8 - 128 : (b8 << 24 >> 24)) : 0;
-      labToRgb(Lv, av, bv, labOut, 0);
-      rgbaOut[i8 * 4] = labOut[0]; rgbaOut[i8 * 4 + 1] = labOut[1]; rgbaOut[i8 * 4 + 2] = labOut[2];
-      rgbaOut[i8 * 4 + 3] = spp >= 4 && extraSamples.length ? samples[i8 * spp + 3] : 255;
-    }
-  } else if (spp >= 3) {
-    const hasAlpha = spp >= 4 && extraSamples.length > 0;
-    // 【追加 0.953】ExtraSamples が 1 (色に透明度を掛けてある) のときは、色を透明度で割って戻す (画面は掛けていない色を待つ)。
-    // 0.952 までは掛けたままで、半透明の所が暗く出た (0.952 のレビュー M-4)
-    const premul = hasAlpha && extraSamples[0] === 1;
-    // 【追加 0.975】RGB の ReferenceBlackWhite (532。黒と白に当たる値の組、既定は 0 と 2^bps - 1) で幅を広げる (TIFF 6.0 の 20 章)。
-    // 0.974 までは見ておらず、映像の 16〜235 の幅で書いた絵が白っぽく出た
-    let rbw = photometric === 2 && tags[532] && tags[532].length >= 6 ? tags[532].map(function (v: number) { return v * 255 / (Math.pow(2, bps) - 1); }) : null;
-    if (rbw && rbw[0] === 0 && rbw[2] === 0 && rbw[4] === 0 && rbw[1] === 255 && rbw[3] === 255 && rbw[5] === 255) rbw = null;
-    // 【追加 0.977】YCbCr の既定の組 (Cb・Cr の黒が中央) が RGB に写し残されたものは見ない (YCbCr から RGB に直す道具が 532 を写すことがある。
-    // そのまま使うと緑・青の下半分が 0 になる。libtiff は RGB で 532 を見ない)
-    if (rbw && rbw[0] < rbw[2] && Math.abs(rbw[2] - 128) < 1 && Math.abs(rbw[4] - 128) < 1) rbw = null;
-    const expand = function (v: number, k: number) { if (!rbw || !(rbw[2 * k + 1] > rbw[2 * k])) return v; const t = Math.round((v - rbw[2 * k]) * 255 / (rbw[2 * k + 1] - rbw[2 * k])); return t < 0 ? 0 : t > 255 ? 255 : t; };
-    for (let i3 = 0; i3 < n; i3++) {
-      let r3 = expand(samples[i3 * spp], 0), g3 = expand(samples[i3 * spp + 1], 1), b3 = expand(samples[i3 * spp + 2], 2), a3 = hasAlpha ? samples[i3 * spp + 3] : 255;
-      if (premul && a3 > 0 && a3 < 255) { r3 = Math.min(255, Math.round(r3 * 255 / a3)); g3 = Math.min(255, Math.round(g3 * 255 / a3)); b3 = Math.min(255, Math.round(b3 * 255 / a3)); }
-      rgbaOut[i3 * 4] = r3;
-      rgbaOut[i3 * 4 + 1] = g3;
-      rgbaOut[i3 * 4 + 2] = b3;
-      rgbaOut[i3 * 4 + 3] = a3;
-    }
-  } else {
-    for (let i1 = 0; i1 < n; i1++) {
-      let g = samples[i1 * spp];
-      if (invert) g = 255 - g;
-      if (spp >= 2 && extraSamples[0] === 1) { const a1 = samples[i1 * spp + 1]; if (a1 > 0 && a1 < 255) g = Math.min(255, Math.round(g * 255 / a1)); }   // 【追加 0.953】M-4
-      rgbaOut[i1 * 4] = g;
-      rgbaOut[i1 * 4 + 1] = g;
-      rgbaOut[i1 * 4 + 2] = g;
-      // 【修正 0.860】グレーの 2 番目の標本を透明度にするのは、ExtraSamples が 1 (掛けた透明度) か 2 (掛けていない透明度) のときだけ。
-      //   0.859 までは値を見ず、0 (意味を決めていない補助の標本) でも透明度にしたので、補助の標本が 0 の絵は丸ごと透明になった (0.418 のレビュー T6)。
-      //   RGB の 4 番目は、libtiff と同じく 0 でも透明度として扱う (今までどおり)。
-      rgbaOut[i1 * 4 + 3] = (spp >= 2 && (extraSamples[0] === 1 || extraSamples[0] === 2)) ? samples[i1 * spp + 1] : 255;
-    }
-  }
+  // 【変更 0.1731】色の形式ごとの写しは samplesToRgba に分けた
+  const rgbaOut = samplesToRgba({ samples, spp, outW, outH, photometric, extraSamples, palette, pidx, tags, bps, yccPlanar, cbcr, ycc2rgb, yh, yv, cW });
 
   const info: any = pageInfo(tags, comp, photometric, bps, spp);
   if (red > 1) {   // 【追加 0.871】間引いたときは、原寸 (向きを付けた後の幅と高さ) と割合を info に入れる
@@ -1312,6 +941,435 @@ async function decode(buffer: ArrayBuffer, pageIndex: number, opts?: { maxOut?: 
     pageCount: pages.length, pageIndex: pageIndex,
     info: info
   }, tags);
+}
+
+// 【変更 0.1731】CCITT (2・3・4) の 1 ブロックを、行ごとに変化点から返す絵 (samples・pidx) へ直に書く。0.1714 までは decode の中にあった (中身はそのまま)
+//   cx0・cy0 はブロックの左上 (原寸の画素)
+function ccittToSamples(raw: Uint8Array, comp: number, t4opt: number, t6opt: number, bwPix: number, bhPix: number, cx0: number, cy0: number,
+  G: { width: number; height: number; red: number; outW: number; spp: number; samples: Uint8Array; pidx: Uint16Array | null }) {
+  const { width, height, red, outW, spp, samples, pidx } = G;
+  // 【修正 0.185】CCITT は 1 画素 1 バイトで展開するので、画素数でも上限を見る
+  if (bwPix * bhPix > MAX_DECODE_BYTES) throw new UserError('画像データのブロックサイズが大きすぎます。');
+  const mode = comp;
+  const byteAlign = (comp === 2) ? true : ((comp === 3 ? (t4opt & 4) : (t6opt & 4)) !== 0);
+  // 【変更 0.986】行ごとに変化点から返す絵へ直に書く。0.985 までは 1 画素 1 バイトの絵を作ってから、間引いて捨てる画素も含めて
+  // 1 画素ずつ at() を呼んで写し、G4 の図面 (2.4 億画素を間引く) で展開そのものの 2〜3 倍の時間がかかっていた。
+  // 書く値は前と同じ: 黒 (変化点の奇数番目からの区間) は 255、白は 0 を「生のサンプル値」として書き、白黒の向きは後段の
+  // PhotometricInterpretation (0=WhiteIsZero なら反転) に委ねる。パレットの番号は黒 1・白 0。読めなかった残りの行は白で埋める
+  let cxEnd = Math.min(bwPix, width - cx0);
+  let cRow = function (yy: number, changes: ArrayLike<number> | null) {
+    const gy = cy0 + yy;
+    if (gy >= height || cxEnd <= 0) return;
+    if (red > 1 && gy % red) return;   // 間引く行
+    if (changes) {
+      // 壊れたデータで変化点が後戻りする行は、前と同じく fillRow で 1 行を作ってから写す (黒の重なり方を前と同じにする)
+      let cm = 1;
+      for (; cm < changes.length; cm++) if (changes[cm] < changes[cm - 1]) break;
+      if (cm < changes.length) {
+        const rowBuf = new Uint8Array(bwPix);
+        fillRow(rowBuf, changes, bwPix);
+        for (let xb = 0; xb < cxEnd; xb++) {
+          const ocb = red > 1 ? ((cx0 + xb) % red ? -1 : ((gy / red) | 0) * outW + (((cx0 + xb) / red) | 0)) : gy * width + cx0 + xb;
+          if (ocb < 0) continue;
+          samples[ocb * spp] = rowBuf[xb] ? 255 : 0;
+          if (pidx) pidx[ocb] = rowBuf[xb] ? 1 : 0;
+        }
+        return;
+      }
+    }
+    let color = 0, pos = 0, ci = 0;
+    for (;;) {
+      const end = changes && ci < changes.length ? Math.min(changes[ci], cxEnd) : cxEnd;
+      if (end > pos) {
+        const v = color ? 255 : 0, pv = color ? 1 : 0;
+        if (red === 1) {
+          const o0 = gy * width + cx0;
+          if (spp === 1) samples.fill(v, o0 + pos, o0 + end);
+          else for (let xa = pos; xa < end; xa++) samples[(o0 + xa) * spp] = v;
+          if (pidx) pidx.fill(pv, o0 + pos, o0 + end);
+        } else {
+          const ob = ((gy / red) | 0) * outW;
+          // 原寸の列 cx0 + x が red の倍数になる x だけを書く
+          for (let xr = pos + ((red - (cx0 + pos) % red) % red); xr < end; xr += red) {
+            const oc = ob + (((cx0 + xr) / red) | 0);
+            samples[oc * spp] = v;
+            if (pidx) pidx[oc] = pv;
+          }
+        }
+      }
+      pos = Math.max(pos, end);
+      if (pos >= cxEnd || !changes || ci >= changes.length) break;
+      ci++; color ^= 1;
+    }
+  };
+  let cDone = 0;
+  decodeCCITT(raw, bwPix, bhPix, mode, t4opt, byteAlign, function (yy, changes) { cRow(yy, changes); cDone = yy + 1; });
+  for (let yz = cDone; yz < bhPix; yz++) cRow(yz, null);
+}
+
+// 【変更 0.1731】JPEG (7)・旧方式の JPEG (6)・WebP (50001) で圧縮した TIFF を、原寸の RGBA (向きを付ける前) にする。
+//   0.1714 までは decode の中にあった (中身はそのまま。間引けないものを断るのと向きを付けるのは decode に残した)
+async function decodeJpegBlocks(u8all: Uint8Array, tags: TiffTags, width: number, height: number, comp: number, photometric: number, spp: number, planar: number, extraSamples: number[]): Promise<Uint8Array<ArrayBuffer>> {
+  if (comp === 6 && t1(tags, 512, 1) === 14) throw new UserError('旧方式の JPEG の可逆圧縮 (JPEGProc 14) の TIFF には対応していません。');
+  const jOffs = tags[324] || tags[273] || [];
+  const jCnts = tags[325] || tags[279] || [];
+  if (!jOffs.length && !(comp === 6 && tags[513])) throw new FormatError('JPEG圧縮TIFFのデータ位置が不明です。');
+  const jTileW = t1(tags, 322, 0), jTileH = t1(tags, 323, 0);
+  const jTiled = jTileW > 0 && jTileH > 0;
+  let jRps = t1(tags, 278, height);
+  if (!(jRps > 0) || jRps > height) jRps = height;
+  const jBlockW = jTiled ? jTileW : width;
+  const jBlockH = jTiled ? jTileH : jRps;
+  const jAcross = jTiled ? Math.ceil(width / jTileW) : 1;
+  const jTables = comp === 7 ? tags[347] : null;
+  const jPlanar = planar === 2 && spp > 1 && comp !== 50001;
+  const jPerPlane = jPlanar ? Math.ceil(jOffs.length / spp) : jOffs.length;
+  const jSub = photometric === 6 && tags[530] && tags[530].length >= 2 ? tags[530] : (photometric === 6 ? [2, 2] : [1, 1]);
+  const jChromaSmall = jPlanar && photometric === 6;   // 面順次の YCbCr は Cb・Cr の面が間引いた大きさ
+  const jPlaneW = function (p: number) { return p > 0 && jChromaSmall ? Math.ceil(width / jSub[0]) : width; };
+  const jPlaneH = function (p: number) { return p > 0 && jChromaSmall ? Math.ceil(height / jSub[1]) : height; };
+  const jPlanes: Uint8Array[] = [];
+  // 【追加 0.977】面の大きさの合計を確保の前に確かめる (SamplesPerPixel 32 の面順次で数 GB を確保しかけた)
+  if (jPlanar && width * height * spp > MAX_DECODE_BYTES) throw new UserError('画像データが大きすぎます (' + width + '×' + height + ' × ' + spp + ' 面)。');
+  if (jPlanar) for (let jp = 0; jp < spp; jp++) jPlanes.push(new Uint8Array(jPlaneW(jp) * jPlaneH(jp)));
+  const out = new Uint8Array(width * height * 4);
+  // 展開する単位: bytes (JPEG・WebP のストリーム)、x0・y0 (面の中の位置)、plane
+  const jobs: { bytes: Uint8Array; x0: number; y0: number; plane: number }[] = [];
+  const blockOf = function (jb: number) {
+    let jso = jOffs[jb], jsc = (jCnts.length > jb) ? jCnts[jb] : (u8all.length - jso);
+    if (!(jso >= 0) || jso >= u8all.length) return null;
+    if (jso + jsc > u8all.length) jsc = u8all.length - jso;
+    return u8all.subarray(jso, jso + jsc);
+  };
+  if (comp === 6) {
+    const oj = ojpegHeader(u8all, tags, photometric, spp, jSub);
+    if (oj.whole) {
+      // JPEGInterchangeFormat (513) が絵全体の JPEG を指しているとき (ストリップはその中を指している) は、それをそのまま読む
+      jobs.push({ bytes: oj.whole, x0: 0, y0: 0, plane: 0 });
+    } else if (jTiled) {
+      for (let jt = 0; jt < jOffs.length; jt++) {
+        const tb = blockOf(jt);
+        if (tb) jobs.push({ bytes: oj.build(tb, jTileW, jTileH), x0: (jt % jAcross) * jTileW, y0: ((jt / jAcross) | 0) * jTileH, plane: 0 });
+      }
+    } else {
+      // 旧方式のストリップは、多くが 1 つの JPEG ストリームを切り分けたもの (2 つ目以降のストリップに SOS が無い)。つないで 1 枚として読む。
+      // どのストリップも SOS で始まるときだけ、ストリップごとに読む
+      const sBlocks: Uint8Array[] = [];
+      for (let js = 0; js < jOffs.length; js++) { const sb = blockOf(js); if (sb) sBlocks.push(sb); }
+      const eachSos = sBlocks.length > 1 && sBlocks.every(function (b) { return b.length > 1 && b[0] === 0xFF && b[1] === 0xDA; });
+      if (eachSos) {
+        for (let js2 = 0; js2 < sBlocks.length; js2++) {
+          const sy0 = js2 * jRps;
+          if (sy0 >= height) break;
+          jobs.push({ bytes: oj.build(sBlocks[js2], width, Math.min(jRps, height - sy0)), x0: 0, y0: sy0, plane: 0 });
+        }
+      } else if (sBlocks.length) {
+        // ストリップの切れ目は、libtiff と同じく再開の区切り (RST) とみなす (再開の間隔が決まっていないとき)。
+        // 切れ目ごとに DC の予測が始めからになっているため、ただつなぐと 2 つ目のストリップから絵が崩れる
+        const rstEvery = oj.restart ? 0 : oj.mcusPerStrip(width, jRps);
+        if (sBlocks.length > 1 && !oj.restart && rstEvery > 0) oj.setRestart(rstEvery);
+        const useRst = sBlocks.length > 1 && rstEvery > 0;
+        let total = 0;
+        sBlocks.forEach(function (b) { total += b.length + 2; });
+        if (total > MAX_DECODE_BYTES) throw new UserError('画像データが大きすぎます。');
+        let cat = new Uint8Array(total), cp = 0;
+        sBlocks.forEach(function (b, bi) {
+          let bl = b.length;
+          if (bi < sBlocks.length - 1 && bl > 1 && b[bl - 2] === 0xFF && b[bl - 1] === 0xD9) bl -= 2;   // 途中の EOI は除く
+          cat.set(b.subarray(0, bl), cp); cp += bl;
+          if (useRst && bi < sBlocks.length - 1) { cat[cp] = 0xFF; cat[cp + 1] = 0xD0 + (bi & 7); cp += 2; }
+        });
+        jobs.push({ bytes: oj.build(cat.subarray(0, cp), width, height), x0: 0, y0: 0, plane: 0 });
+      }
+    }
+  } else {
+    for (let jb = 0; jb < jOffs.length; jb++) {
+      const strip = blockOf(jb);
+      if (!strip) continue;
+      const p0 = jPlanar ? Math.min(spp - 1, (jb / jPerPlane) | 0) : 0;
+      const k0 = jPlanar ? jb - p0 * jPerPlane : jb;
+      const bw0 = p0 > 0 && jChromaSmall ? Math.ceil(jBlockW / jSub[0]) : jBlockW;
+      const bh0 = p0 > 0 && jChromaSmall ? Math.ceil(jBlockH / jSub[1]) : jBlockH;
+      let jbuf: Uint8Array;
+      if (comp === 7 && jTables && jTables.length > 2 && strip.length > 2 && strip[0] === 0xFF && strip[1] === 0xD8) {
+        // JPEGTables は SOI…EOI。末尾 EOI を除いた部分を前置し、
+        // ストリップ側は先頭 SOI を落として連結する。
+        const head = new Uint8Array(jTables.slice(0, jTables.length - 2));
+        jbuf = new Uint8Array(head.length + strip.length - 2);
+        jbuf.set(head, 0);
+        jbuf.set(strip.subarray(2), head.length);
+      } else {
+        jbuf = strip.slice();
+      }
+      jobs.push({ bytes: jbuf, x0: (k0 % jAcross) * bw0, y0: ((k0 / jAcross) | 0) * bh0, plane: p0 });
+    }
+  }
+  let jDone = 0, jErr: unknown = null;   // 【追加 0.506】展開できたブロックの数と、最後の失敗
+  const jRawYcc = yccConverter(tags);
+  for (let ji = 0; ji < jobs.length; ji++) {
+    const job = jobs[ji];
+    let jbytes = job.bytes;
+    let mime = 'image/jpeg', jRaw = false;
+    if (comp === 50001) mime = 'image/webp';
+    else {
+      // 【追加 0.975】ブラウザで読めない JPEG (12 ビット・可逆) は、はっきり断る
+      const jInfo = jpegFrame(jbytes);
+      if (jInfo?.lossless) throw new UserError('可逆圧縮 (Lossless) の JPEG で圧縮した TIFF には対応していません。');
+      if (jInfo && jInfo.precision !== 8) throw new UserError(jInfo.precision + ' ビットの JPEG で圧縮した TIFF には対応していません。');
+      // 【追加 0.975】RGB のまま圧縮した JPEG (Photometric 2) は、色を変換しないよう Adobe の印 (変換 0) を足す。
+      // 印が無いと、ブラウザは 3 成分の JPEG を YCbCr とみなして色を変えてしまう (Technical Note 2: Photometric は JPEG の中の色の形式)
+      if (photometric === 2 && !jPlanar && jInfo && jInfo.comps === 3 && !jInfo.adobe) jbytes = jpegWithAdobe(jbytes, 0);
+      // 【追加 0.975】Adobe の印の無い CMYK の JPEG (libtiff などが書くもの。インクの量をそのまま持つ) は、ブラウザーが反転した CMYK とみなして
+      // 真っ黒に描くので断る (包めるものは PDFium で描く)。0.974 までは黒い絵を正常なものとして出した
+      if (photometric === 5 && jInfo && jInfo.comps === 4 && !jInfo.adobe) throw new UserError('この CMYK の JPEG 圧縮の TIFF (Adobe の印なし) は、この表示方法では描けません。');
+      // 【追加 0.975】旧方式の JPEG の YCbCr は、変換せずに Y・Cb・Cr のまま受け取り、TIFF の YCbCrCoefficients (529)・ReferenceBlackWhite (532) で
+      // RGB にする (TIFF 6.0 の 20〜22 章。libtiff も同じ。0.974 までは範囲 16〜235 の絵が白っぽく出た)
+      if (comp === 6 && photometric === 6 && jInfo && jInfo.comps === 3 && !jInfo.adobe) { jbytes = jpegWithAdobe(jbytes, 0); jRaw = true; }
+      // 【修正 0.506】JPEG が名乗る寸法を先に確かめる (メモリーの判定はタグの寸法で済んでいるので、ここで大きく確保させない)
+      // 【修正 0.874】(0.848 のレビュー D7) 素の Error を FormatError に (壊れたファイルが「ビューワの不具合かもしれません」と出ていた)
+      const jSize = jpegSize(jbytes);
+      if (jSize && jSize.w * jSize.h > Math.max(width * height, jBlockW * jBlockH) * 4) { jErr = new FormatError('JPEG の寸法 (' + jSize.w + '×' + jSize.h + ') が TIFF の寸法と合いません。'); continue; }
+    }
+    // 【修正 0.506】壊れたブロックは飛ばして残りを描く。全部だめなときだけ失敗にする
+    let px;
+    try { px = await blobToRgbaRaw(new Blob([jbytes as BlobPart], { type: mime })); } catch (e) { jErr = e; continue; }
+    if (!px) continue;
+    jDone++;
+    if (jPlanar) {
+      // 面順次: 1 成分の JPEG なので赤の値を面に置く
+      const pl0 = jPlanes[job.plane], pw0 = jPlaneW(job.plane), ph0 = jPlaneH(job.plane);
+      for (let py = 0; py < px.height && job.y0 + py < ph0; py++) {
+        for (let pxx = 0; pxx < px.width && job.x0 + pxx < pw0; pxx++) pl0[(job.y0 + py) * pw0 + job.x0 + pxx] = px.data[(py * px.width + pxx) * 4];
+      }
+      continue;
+    }
+    for (let yy = 0; yy < px.height; yy++) {
+      const gy = job.y0 + yy;
+      if (gy >= height) break;
+      for (let xx = 0; xx < px.width; xx++) {
+        const gx = job.x0 + xx;
+        if (gx >= width) break;
+        let si = (yy * px.width + xx) * 4, di = (gy * width + gx) * 4;
+        if (jRaw) { jRawYcc(px.data[si], px.data[si + 1], px.data[si + 2], out, di); out[di + 3] = 255; continue; }
+        out[di] = px.data[si]; out[di + 1] = px.data[si + 1];
+        out[di + 2] = px.data[si + 2]; out[di + 3] = px.data[si + 3];
+      }
+    }
+  }
+  if (!jDone && jErr) throw jErr;
+  if (!jDone && !jobs.length) throw new FormatError('JPEG圧縮TIFFのデータ位置が不明です。');
+  if (jPlanar) {
+    // 面を合わせる (RGB・YCbCr・灰色。4 つ目以降の面は ExtraSamples の透明度だけ使う)
+    const nCol = photometric === 2 || photometric === 6 ? 3 : 1;
+    if (photometric !== 2 && photometric !== 6 && photometric !== 0 && photometric !== 1) throw new UserError('面順次 (PlanarConfiguration 2) の JPEG 圧縮の、この色の形式 (Photometric ' + photometric + ') には対応していません。');
+    if (spp < nCol) throw new FormatError('面の数が足りません。');
+    const jAlphaPlane = spp > nCol && (extraSamples[0] === 1 || extraSamples[0] === 2) ? nCol : -1;
+    const jycc = photometric === 6 ? yccConverter(tags) : null;
+    const cw0 = jPlaneW(1);
+    for (let y3 = 0; y3 < height; y3++) {
+      for (let x3 = 0; x3 < width; x3++) {
+        let o4 = (y3 * width + x3) * 4, i3 = y3 * width + x3;
+        if (jycc) {
+          const ci3 = jChromaSmall ? ((y3 / jSub[1]) | 0) * cw0 + ((x3 / jSub[0]) | 0) : i3;
+          jycc(jPlanes[0][i3], jPlanes[1][ci3], jPlanes[2][ci3], out, o4);
+        } else if (nCol === 3) {
+          out[o4] = jPlanes[0][i3]; out[o4 + 1] = jPlanes[1][i3]; out[o4 + 2] = jPlanes[2][i3];
+        } else {
+          const gv = jPlanes[0][i3];
+          out[o4] = out[o4 + 1] = out[o4 + 2] = gv;
+        }
+        out[o4 + 3] = jAlphaPlane >= 0 ? jPlanes[jAlphaPlane][i3] : 255;
+      }
+    }
+  }
+  // 【追加 0.975】WhiteIsZero (0) の JPEG は白黒を返す (JPEG の中は値をそのまま持つ)
+  if (photometric === 0) for (let q0 = 0; q0 < out.length; q0 += 4) { out[q0] = 255 - out[q0]; out[q0 + 1] = 255 - out[q0 + 1]; out[q0 + 2] = 255 - out[q0 + 2]; }
+  return out;
+}
+
+// 【変更 0.1731】ストリップ・タイルの並び (ブロックの位置と大きさ・横と縦の数)。0.1714 までは decode の中にあった (中身はそのまま)
+function blockLayout(tags: TiffTags, width: number, height: number) {
+  let tileW = t1(tags, 322, 0), tileH = t1(tags, 323, 0);
+  const isTiled = tileW > 0 && tileH > 0;
+  let offsets, counts, blockW, blockH, blocksAcross, blocksDown;
+  if (isTiled) {
+    // 【変更 0.868】タイルの位置を TileOffsets・TileByteCounts (324・325) でなく、StripOffsets・StripByteCounts (273・279) に
+    // 書いたファイルがある (tiff viewer の cramps-tile.tif。古い SGI の書き出し)。タイルの位置が無ければ、ストリップの位置をタイルの位置として読む
+    offsets = tags[324] || tags[273] || []; counts = tags[325] || tags[279] || [];
+    // 【修正 0.874】(0.848 のレビュー D8) タイルの大きさも同じ (1 より小さい実数で、ブロックの数が Infinity になる)
+    if (tileW < 1 || tileH < 1) throw new FormatError('タイルの大きさ (' + tileW + '×' + tileH + ') が正しくありません。');
+    tileW = Math.floor(tileW); tileH = Math.floor(tileH);
+    blockW = tileW; blockH = tileH;
+    blocksAcross = Math.ceil(width / tileW);
+    blocksDown = Math.ceil(height / tileH);
+    // 【修正 0.948】タイルを並べた面積が絵より極端に大きいものは断る (余白を含めて絵の 4 倍 + 1,600 万画素まで)。0.946 までは
+    // 上限がタイル 1 つずつだけで、1×200,000 画素の絵に 16384×10000 のタイルを 20 枚 (同じ LZW を指す) 並べた 563 KB の TIFF に
+    // 20 秒かかった (PDF に包む側は 0.857 で合計を見るようにした。0802 のレビューの D1 の残り)
+    if (blocksAcross * tileW * blocksDown * tileH > width * height * 4 + 16777216) {
+      throw new FormatError('タイルの大きさ (' + tileW + '×' + tileH + ') が絵の大きさ (' + width + '×' + height + ') に合いません。');
+    }
+  } else {
+    offsets = tags[273] || []; counts = tags[279] || [];
+    let rps = t1(tags, 278, height);
+    if (!(rps > 0)) rps = height;
+    // 【修正 0.874】(0.848 のレビュー D8) 1 より小さい RowsPerStrip は断る。型が DOUBLE で値が極端に小さい (5e-312 など) と、
+    // 下の blocksDown が Infinity になり、0 × Infinity = NaN の添字で「オフセットの数を超えたら抜ける」が効かず、展開が終わらなかった
+    if (rps < 1) throw new FormatError('RowsPerStrip の値 (' + rps + ') が正しくありません。');
+    rps = Math.floor(rps);
+    blockW = width; blockH = rps;
+    blocksAcross = 1;
+    blocksDown = Math.ceil(height / rps);
+  }
+  if (!offsets.length) throw new FormatError('画像データの位置(StripOffsets/TileOffsets)がありません。');
+  return { isTiled, offsets, counts, blockW, blockH, blocksAcross, blocksDown };
+}
+
+// 【変更 0.1731】浮動小数点 (範囲の指定なし) の値を、NaN と NoData (42113) を除いた最小・最大で 0〜255 にする。0.1714 までは decode の中にあった
+function floatToSamples(fbuf: Float32Array, samples: Uint8Array, tags: TiffTags) {
+if (fbuf) {
+  const nodata = parseFloat(String(t1(tags, 42113, null as any)));
+  let fmin = Infinity, fmax = -Infinity;
+  for (let fi = 0; fi < fbuf.length; fi++) { const fv = fbuf[fi]; if (fv === fv && isFinite(fv) && fv !== nodata) { if (fv < fmin) fmin = fv; if (fv > fmax) fmax = fv; } }
+  if (!(fmin <= fmax)) { fmin = 0; fmax = 1; }
+  else if (fmin >= 0 && fmax <= 1) { fmin = 0; fmax = 1; }
+  const fspan = fmax > fmin ? fmax - fmin : 1;
+  for (let fj = 0; fj < fbuf.length; fj++) {
+    const fw = fbuf[fj];
+    if (!(fw === fw) || !isFinite(fw) || fw === nodata) { samples[fj] = 0; continue; }
+    const ft = (fw - fmin) / fspan;
+    samples[fj] = ft <= 0 ? 0 : ft >= 1 ? 255 : Math.round(ft * 255);
+  }
+}
+}
+
+// 【変更 0.1731】0〜255 にそろえたサンプルを、色の形式 (Photometric) ごとに RGBA にする。0.1714 までは decode の中にあった
+interface SampleSet {
+  samples: Uint8Array; spp: number; outW: number; outH: number; photometric: number; extraSamples: number[]; palette: number[] | null;
+  pidx: Uint16Array | null; tags: TiffTags; bps: number; yccPlanar: boolean; cbcr: Uint8Array[] | null;
+  ycc2rgb: ReturnType<typeof yccConverter> | null; yh: number; yv: number; cW: number;
+}
+function samplesToRgba(S: SampleSet): Uint8Array<ArrayBuffer> {
+  const { spp, outW, outH, photometric, palette, yccPlanar, cbcr, ycc2rgb } = S;
+  const rgbaOut = new Uint8Array(outW * outH * 4);   // 【変更 0.871】返す絵の大きさ
+  const n = outW * outH;
+  // 【追加 0.975】面順次の YCbCr: 間引いた Cb・Cr を Y の画素に割り当て (隣の画素に写す。libtiff と同じ)、RGB にする
+  if (yccPlanar && cbcr && ycc2rgb) mergePlanarYcc(S, cbcr, ycc2rgb);
+  if (photometric === 3 && palette) paletteToRgba(S, palette, rgbaOut, n);
+  else if (photometric === 5) inkToRgba(S, rgbaOut, n);   // CMYK・インクの版 (【変更 0.975】版が 4 つ未満のものもここで。0.974 までは灰色として明暗が逆に出た)
+  else if (photometric === 8 || photometric === 9) labSamplesToRgba(S, rgbaOut, n);   // 【追加 0.766】CIELab (L は 0〜255 で 0〜100)
+  else if (spp >= 3) colorToRgba(S, rgbaOut, n);
+  else grayToRgba(S, rgbaOut, n);
+  return rgbaOut;
+}
+
+// 【追加 0.975】透明度 (ExtraSamples の 1 = 色に掛けてある・2 = 掛けていない) の欄。色の欄 (nColor 個) の次の欄を使う。無ければ -1
+function alphaCol(spp: number, extraSamples: number[], nColor: number) { return spp > nColor && (extraSamples[0] === 1 || extraSamples[0] === 2) ? nColor : -1; }
+// 【変更 0.1731】以下の 6 つは 0.1714 までは decode の中の if の並びだった (中身はそのまま)
+function mergePlanarYcc(S: SampleSet, cbcr: Uint8Array[], ycc2rgb: NonNullable<SampleSet['ycc2rgb']>) {
+  const { samples, spp, outW, outH, yh, yv, cW } = S;
+  const pixP = new Uint8Array(3);
+  for (let yy3 = 0; yy3 < outH; yy3++) for (let xx3 = 0; xx3 < outW; xx3++) {
+    const o3 = yy3 * outW + xx3, ci = ((yy3 / yv) | 0) * cW + ((xx3 / yh) | 0);
+    ycc2rgb(samples[o3 * spp], cbcr[0][ci], cbcr[1][ci], pixP, 0);
+    samples[o3 * spp] = pixP[0]; samples[o3 * spp + 1] = pixP[1]; samples[o3 * spp + 2] = pixP[2];
+  }
+}
+function paletteToRgba(S: SampleSet, palette: number[], rgbaOut: Uint8Array, n: number) {
+  const { samples, spp, extraSamples, pidx } = S;
+  const entries = palette.length / 3;
+  const pa = alphaCol(spp, extraSamples, 1);   // 【追加 0.975】パレット + 透明度 (TIFF 6.0 の 18 章: 掛けてあるのは色の表の方)
+  for (let i = 0; i < n; i++) {
+    // 【変更 0.975】色の番号はそのままの値 (pidx) で引く。0.974 までは 0〜255 に縮めた値から戻していた (8 ビットまで)
+    let pi = pidx ? pidx[i] : 0;
+    if (pi >= entries) pi = entries - 1;
+    rgbaOut[i * 4] = palette[pi] >> 8;
+    rgbaOut[i * 4 + 1] = palette[entries + pi] >> 8;
+    rgbaOut[i * 4 + 2] = palette[2 * entries + pi] >> 8;
+    rgbaOut[i * 4 + 3] = pa >= 0 ? samples[i * spp + pa] : 255;
+  }
+}
+function inkToRgba(S: SampleSet, rgbaOut: Uint8Array, n: number) {
+  const { samples, spp, extraSamples, tags, bps } = S;
+  // 【追加 0.975】インクの数 (NumberOfInks 334。既定は 4) と DotRange (336。0% と 100% の網点に当たる値、既定は 0 と 2^bps - 1) を見る
+  // (TIFF 6.0 の 16 章)。InkSet (332) が 2 (CMYK でない) で版が 1 つなら、インクの量を灰色の濃さにする。2 つ以上の CMYK でない
+  // インクは色が決まらないので、前の 4 つを CMYK として描く (今まで通り)
+  const inks = Math.min(spp, t1(tags, 334, spp - extraSamples.length) || spp);
+  const dr = tags[336] || [];
+  const dfull = Math.pow(2, bps) - 1;   // DotRange はファイルの値の幅。ここのサンプルは 0〜255 にそろえてあるので、同じ割合にする
+  const dotLo = function (k: number) { return (dr.length >= 2 * inks ? dr[2 * k] : dr.length >= 2 ? dr[0] : 0) * 255 / dfull; };
+  const dotHi = function (k: number) { return (dr.length >= 2 * inks ? dr[2 * k + 1] : dr.length >= 2 ? dr[1] : dfull) * 255 / dfull; };
+  const dl = [0, 1, 2, 3].map(dotLo), dh = [0, 1, 2, 3].map(dotHi);
+  const ink = function (v: number, k: number) { const t = dh[k] > dl[k] ? (v - dl[k]) / (dh[k] - dl[k]) * 255 : v; return t < 0 ? 0 : t > 255 ? 255 : t; };
+  const ca = alphaCol(spp, extraSamples, inks);
+  // 【変更 0.869】掛け算の式 (R = (255 - C) × (255 - K) / 255。libtiff の RGBA の読み取りと同じ) にした。0.868 までの足し算の式
+  // (R = 255 - min(255, C + K)) は、K の多い所がすぐ真っ黒になり、PDFium の経路 (Acrobat に近い換算) と色が大きく違った。
+  // flower-separated-contig-08.tif を同じ絵の RGB 版と比べると、平均の差は 足し算 70・掛け算 42・PDFium 35。掛け算と PDFium の差は 9。
+  // 包める CMYK は PDFium で描く (formats/image/tiff-queue の tiffPdfiumWanted) ので、この式を使うのは包めないもの (面順次・アルファ付きなど) だけ
+  for (let i5 = 0; i5 < n; i5++) {
+    const A5 = ca >= 0 ? samples[i5 * spp + ca] : 255;
+    if (inks < 4) {   // 版が 1〜3 つ: 1 つ目のインクの量を濃さにする
+      const g5 = Math.round(255 - ink(samples[i5 * spp], 0));
+      rgbaOut[i5 * 4] = rgbaOut[i5 * 4 + 1] = rgbaOut[i5 * 4 + 2] = g5; rgbaOut[i5 * 4 + 3] = A5;
+      continue;
+    }
+    const C = ink(samples[i5 * spp], 0), M = ink(samples[i5 * spp + 1], 1), Y = ink(samples[i5 * spp + 2], 2), K = 255 - ink(samples[i5 * spp + 3], 3);
+    rgbaOut[i5 * 4] = Math.round((255 - C) * K / 255);
+    rgbaOut[i5 * 4 + 1] = Math.round((255 - M) * K / 255);
+    rgbaOut[i5 * 4 + 2] = Math.round((255 - Y) * K / 255);
+    rgbaOut[i5 * 4 + 3] = A5;
+  }
+}
+function labSamplesToRgba(S: SampleSet, rgbaOut: Uint8Array, n: number) {
+  const { samples, spp, extraSamples, photometric } = S;
+  // a・b は、CIELab (8) では符号つき 8 ビット (規格・libtiff・Pillow と同じ)、ICCLab (9) では 128 を 0 とする符号なし
+  const labOut = new Uint8Array(3), icc = photometric === 9;
+  for (let i8 = 0; i8 < n; i8++) {
+    const Lv = samples[i8 * spp] * 100 / 255;
+    const a8 = samples[i8 * spp + 1], b8 = samples[i8 * spp + 2];
+    const av = spp >= 3 ? (icc ? a8 - 128 : (a8 << 24 >> 24)) : 0, bv = spp >= 3 ? (icc ? b8 - 128 : (b8 << 24 >> 24)) : 0;
+    labToRgb(Lv, av, bv, labOut, 0);
+    rgbaOut[i8 * 4] = labOut[0]; rgbaOut[i8 * 4 + 1] = labOut[1]; rgbaOut[i8 * 4 + 2] = labOut[2];
+    rgbaOut[i8 * 4 + 3] = spp >= 4 && extraSamples.length ? samples[i8 * spp + 3] : 255;
+  }
+}
+function colorToRgba(S: SampleSet, rgbaOut: Uint8Array, n: number) {
+  const { samples, spp, extraSamples, photometric, tags, bps } = S;
+  const hasAlpha = spp >= 4 && extraSamples.length > 0;
+  // 【追加 0.953】ExtraSamples が 1 (色に透明度を掛けてある) のときは、色を透明度で割って戻す (画面は掛けていない色を待つ)。
+  // 0.952 までは掛けたままで、半透明の所が暗く出た (0.952 のレビュー M-4)
+  const premul = hasAlpha && extraSamples[0] === 1;
+  // 【追加 0.975】RGB の ReferenceBlackWhite (532。黒と白に当たる値の組、既定は 0 と 2^bps - 1) で幅を広げる (TIFF 6.0 の 20 章)。
+  // 0.974 までは見ておらず、映像の 16〜235 の幅で書いた絵が白っぽく出た
+  let rbw = photometric === 2 && tags[532] && tags[532].length >= 6 ? tags[532].map(function (v: number) { return v * 255 / (Math.pow(2, bps) - 1); }) : null;
+  if (rbw && rbw[0] === 0 && rbw[2] === 0 && rbw[4] === 0 && rbw[1] === 255 && rbw[3] === 255 && rbw[5] === 255) rbw = null;
+  // 【追加 0.977】YCbCr の既定の組 (Cb・Cr の黒が中央) が RGB に写し残されたものは見ない (YCbCr から RGB に直す道具が 532 を写すことがある。
+  // そのまま使うと緑・青の下半分が 0 になる。libtiff は RGB で 532 を見ない)
+  if (rbw && rbw[0] < rbw[2] && Math.abs(rbw[2] - 128) < 1 && Math.abs(rbw[4] - 128) < 1) rbw = null;
+  const expand = function (v: number, k: number) { if (!rbw || !(rbw[2 * k + 1] > rbw[2 * k])) return v; const t = Math.round((v - rbw[2 * k]) * 255 / (rbw[2 * k + 1] - rbw[2 * k])); return t < 0 ? 0 : t > 255 ? 255 : t; };
+  for (let i3 = 0; i3 < n; i3++) {
+    let r3 = expand(samples[i3 * spp], 0), g3 = expand(samples[i3 * spp + 1], 1), b3 = expand(samples[i3 * spp + 2], 2), a3 = hasAlpha ? samples[i3 * spp + 3] : 255;
+    if (premul && a3 > 0 && a3 < 255) { r3 = Math.min(255, Math.round(r3 * 255 / a3)); g3 = Math.min(255, Math.round(g3 * 255 / a3)); b3 = Math.min(255, Math.round(b3 * 255 / a3)); }
+    rgbaOut[i3 * 4] = r3;
+    rgbaOut[i3 * 4 + 1] = g3;
+    rgbaOut[i3 * 4 + 2] = b3;
+    rgbaOut[i3 * 4 + 3] = a3;
+  }
+}
+function grayToRgba(S: SampleSet, rgbaOut: Uint8Array, n: number) {
+  const { samples, spp, extraSamples, photometric } = S;
+  const invert = (photometric === 0);
+  for (let i1 = 0; i1 < n; i1++) {
+    let g = samples[i1 * spp];
+    if (invert) g = 255 - g;
+    if (spp >= 2 && extraSamples[0] === 1) { const a1 = samples[i1 * spp + 1]; if (a1 > 0 && a1 < 255) g = Math.min(255, Math.round(g * 255 / a1)); }   // 【追加 0.953】M-4
+    rgbaOut[i1 * 4] = g;
+    rgbaOut[i1 * 4 + 1] = g;
+    rgbaOut[i1 * 4 + 2] = g;
+    // 【修正 0.860】グレーの 2 番目の標本を透明度にするのは、ExtraSamples が 1 (掛けた透明度) か 2 (掛けていない透明度) のときだけ。
+    //   0.859 までは値を見ず、0 (意味を決めていない補助の標本) でも透明度にしたので、補助の標本が 0 の絵は丸ごと透明になった (0.418 のレビュー T6)。
+    //   RGB の 4 番目は、libtiff と同じく 0 でも透明度として扱う (今までどおり)。
+    rgbaOut[i1 * 4 + 3] = (spp >= 2 && (extraSamples[0] === 1 || extraSamples[0] === 2)) ? samples[i1 * spp + 1] : 255;
+  }
 }
 
 // ステータスバーと属性パネルに出す「TIFF の諸元」を組み立てる。
