@@ -9,6 +9,7 @@ import { escapeHtml, safeSanitize } from '../../base/prelude';
 import type { FileRec } from '../../base/file-rec';
 import type { CadDocument, SimaMeta } from '../../../cad-engine/index';
 import { simaCountMismatch } from '../../../cad-engine/index';   // 【追加 0.1281】
+import { installTapPick, layerShown, selectionStyle } from './geo-pick';   // 【追加 0.1733】
 
 // 【修正 0.966】Math.min(...配列) は点が十数万を超えると引数が多すぎて RangeError になり、図も出なくなる。1 つずつ比べる
 const arrMin = (a: number[]) => { let m = Infinity; for (const x of a) if (x < m) m = x; return m; };
@@ -90,19 +91,11 @@ export const SimaView = {
   install(canvas: HTMLCanvasElement | null) {
     if (SimaView.installed || !canvas) return;
     SimaView.installed = true;
-    let downX = 0, downY = 0, down = false;
-    canvas.addEventListener('pointerdown', e => { downX = e.clientX; downY = e.clientY; down = true; });
-    canvas.addEventListener('click', e => {
-      const r: any = window.currentCadRenderer;
-      if (!down || !r || !r.simaState || r.canvas !== canvas || r.measuring) return;   // 【変更 0.1047】測っているあいだは選ばない
-      down = false;
-      if (Math.hypot(e.clientX - downX, e.clientY - downY) > 4) return;   // ドラッグ (図を動かした) は選ばない
-      const b = canvas.getBoundingClientRect();
-      const [vx, vy] = r._toVirtual(e.clientX - b.left, e.clientY - b.top);
+    installTapPick(canvas, r => !!r.simaState, (r, sx, sy) => {   // 【変更 0.1733】押したことを拾うのは geo-pick に
+      const [vx, vy] = r._toVirtual(sx, sy);
       const [wx, wy] = r._screenToWorld(vx, vy);
-      const vis = (name: string) => { const l = r.doc && r.doc.layers()[name]; return !l || l.visible !== false; };
       const st: SimaState = r.simaState;
-      st.sel = SimaView.pick(st.meta, wx, wy, SimaView.PICK_PX / r.view.scale, vis);
+      st.sel = SimaView.pick(st.meta, wx, wy, SimaView.PICK_PX / r.view.scale, layerShown(r));
       r._queueOverlay ? r._queueOverlay() : r._queueDraw();   // 【変更 0.1169】選んだ印だけ描き直す
       SimaView.show(r, st);
     });
@@ -166,11 +159,7 @@ export const SimaView = {
     if (!st || !st.sel) return;
     const m = st.meta, k = Number(st.sel.slice(1));
     ctx.save();
-    ctx.setLineDash([]);
-    ctx.lineWidth = 3;
-    ctx.lineJoin = 'round';
-    ctx.strokeStyle = '#ff3b30';
-    ctx.fillStyle = 'rgba(255,59,48,0.25)';
+    selectionStyle(ctx);   // 【変更 0.1733】
     if (st.sel[0] === 'P') {
       const p = m.points[k], q = r.toScreen(p.y, p.x);
       ctx.beginPath(); ctx.arc(q[0], q[1], 7, 0, Math.PI * 2); ctx.stroke();

@@ -6,6 +6,7 @@ import { DataRows } from './data-rows';
 import { DataSearch } from './data-search';
 import { DataTreeState } from './data-state';
 import { LandXml } from '../landxml/landxml-summary';
+import { htmlButton } from '../../../common/html';   // 【追加 0.1733】
 
 // 操作の帯 (開く・閉じる・検索・コピー)
 function makeBar(p: Parsed) {
@@ -13,14 +14,7 @@ function makeBar(p: Parsed) {
   bar.className = 'dt-bar';
   bar.setAttribute('role', 'toolbar');
   bar.setAttribute('aria-label', FMT_NAME[p.fmt] + ' の木の操作');
-  const btn = (label: string, title: string, fn: () => void) => {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.textContent = label;
-    b.title = title;
-    b.addEventListener('click', fn);
-    return b;
-  };
+  const btn = htmlButton;   // 【変更 0.1733】common/html の htmlButton (0.1732 までは同じ働きの写し)
   const find = document.createElement('input');
   find.type = 'search';
   find.className = 'dt-find';

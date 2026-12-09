@@ -28,6 +28,15 @@ export function htmlEl<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: stri
   if (txt !== undefined && txt !== null) e.textContent = txt;
   return e;
 }
+// 【追加 0.1733】押しボタン (type=button) を作り、文字・title・押したときの働きを入れる (title は空なら入れない)。0.1732 までは地図の
+//   mapButton (geo-map) のほか、木の表示 (data-show)・格子 (grid-view)・点群 (point-view)・Shapefile の 3D に同じ働きの小道具が写してあった
+export function htmlButton(label: string, title: string, onClick: () => void): HTMLButtonElement {
+  const b = document.createElement('button');
+  b.type = 'button'; b.textContent = label;
+  if (title) b.title = title;
+  b.addEventListener('click', onClick);
+  return b;
+}
 function piece(v: HtmlValue): string {
   if (v === null || v === undefined) return '';
   if (v instanceof SafeHtml) return v.value;

@@ -8,6 +8,8 @@ import { escapeHtml, safeSanitize } from '../../base/prelude';
 import type { FileRec } from '../../base/file-rec';
 import { AppState } from '../../base/app-state';
 import { CadArc, CadCircle, CadLine, CadPoint, CadPolyline, CadText, DM_TYPE_NAMES, dmCodeName, dmiZone } from '../../../cad-engine/index';
+import { segDist } from '../../../cad-engine/cad-pick';   // 【追加 0.1733】
+import { installTapPick, layerShown, selectionStyle } from './geo-pick';   // 【追加 0.1733】
 import type { CadDocument, CadEntity, DmElem, DmMeta } from '../../../cad-engine/index';
 
 const row = (tag: string, val: string, cls = '') => '<div class="attr-row' + (cls ? ' ' + cls : '') + '"><span class="attr-tag">' + escapeHtml(tag) + '</span> ' + escapeHtml(val) + '</div>';
@@ -111,18 +113,11 @@ export const DmView = {
   install(canvas: HTMLCanvasElement | null) {
     if (DmView.installed || !canvas) return;
     DmView.installed = true;
-    let downX = 0, downY = 0, down = false;
-    canvas.addEventListener('pointerdown', e => { downX = e.clientX; downY = e.clientY; down = true; });
-    canvas.addEventListener('click', e => {
-      const r: any = window.currentCadRenderer;
-      if (!down || !r || !r.dmState || r.canvas !== canvas || r.measuring) return;   // 【変更 0.1047】測っているあいだは選ばない
-      down = false;
-      if (Math.hypot(e.clientX - downX, e.clientY - downY) > 4) return;   // ドラッグ (図を動かした) は選ばない
-      const b = canvas.getBoundingClientRect();
-      const [vx, vy] = r._toVirtual(e.clientX - b.left, e.clientY - b.top);
+    installTapPick(canvas, r => !!r.dmState, (r, sx, sy) => {   // 【変更 0.1733】押したことを拾うのは geo-pick に
+      const [vx, vy] = r._toVirtual(sx, sy);
       const [wx, wy] = r._screenToWorld(vx, vy);
       const st: DmState = r.dmState;
-      st.sel = DmView.pick(st, wx, wy, DmView.PICK_PX / r.view.scale, (name: string) => { const l = r.doc && r.doc.layers()[name]; return !l || l.visible !== false; });
+      st.sel = DmView.pick(st, wx, wy, DmView.PICK_PX / r.view.scale, layerShown(r));
       r._queueOverlay ? r._queueOverlay() : r._queueDraw();   // 【変更 0.1169】選んだ印だけ描き直す
       DmView.show(r, st);
     });
@@ -130,11 +125,6 @@ export const DmView = {
   /** 図の座標 (x 東, y 北) の位置にある要素の番号。線・点・円・注記の位置は tol 以内で最も近いもの、無ければ点を含む面 (いちばん小さいもの)。無ければ -1 */
   pick(st: DmState, wx: number, wy: number, tol: number, visible: (layer: string) => boolean = () => true): number {
     let best = -1, bestD = tol;
-    const segD = (ax: number, ay: number, bx: number, by: number) => {
-      const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy;
-      const t = l2 > 0 ? Math.max(0, Math.min(1, ((wx - ax) * dx + (wy - ay) * dy) / l2)) : 0;
-      return Math.hypot(wx - ax - t * dx, wy - ay - t * dy);
-    };
     let inBest = -1, inArea = Infinity;
     for (const [k, ents] of st.byElem) {
       for (const e of ents) {
@@ -142,14 +132,14 @@ export const DmView = {
         let d = Infinity;
         if (e instanceof CadPoint) d = Math.hypot(e.pos.x - wx, e.pos.y - wy);
         else if (e instanceof CadText) d = Math.hypot(e.pos.x - wx, e.pos.y - wy);
-        else if (e instanceof CadLine) d = segD(e.start().x, e.start().y, e.end().x, e.end().y);
+        else if (e instanceof CadLine) d = segDist(wx, wy, e.start().x, e.start().y, e.end().x, e.end().y);
         else if (e instanceof CadCircle || e instanceof CadArc) d = Math.abs(Math.hypot(e.center().x - wx, e.center().y - wy) - e.radius());
         else if (e instanceof CadPolyline) {
           const vs = e.vertices(), n = vs.length, closed = e.closed();
           let c = 0, area = 0;
           for (let i = 0; i < n - (closed ? 0 : 1); i++) {
             const a = vs[i].point, b = vs[(i + 1) % n].point;
-            d = Math.min(d, segD(a.x, a.y, b.x, b.y));
+            d = Math.min(d, segDist(wx, wy, a.x, a.y, b.x, b.y));
             if (closed) {
               if ((a.y > wy) !== (b.y > wy) && wx < (b.x - a.x) * (wy - a.y) / (b.y - a.y) + a.x) c++;
               area += a.x * b.y - b.x * a.y;
@@ -206,11 +196,7 @@ export const DmView = {
     const ents = st.byElem.get(st.sel);
     if (!ents) return;
     ctx.save();
-    ctx.setLineDash([]);
-    ctx.lineWidth = 3;
-    ctx.lineJoin = 'round';
-    ctx.strokeStyle = '#ff3b30';
-    ctx.fillStyle = 'rgba(255,59,48,0.25)';
+    selectionStyle(ctx);   // 【変更 0.1733】
     for (const e of ents) {
       ctx.beginPath();
       if (e instanceof CadPolyline) {

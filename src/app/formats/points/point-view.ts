@@ -35,7 +35,7 @@ import type { GridStat } from './point-grid';
 import { autoCell } from './point-compare';
 import type { GridCrs } from '../geo/grid-read';
 import { EDL_FS, EDL_VS, classCounts, className, classColor, classTable, drawLegend, percentileRange, rampRgb } from './point-style';   // 【追加 0.1071】
-import { htmlEl } from '../../../common/html';   // 【変更 0.1674】要素を作る小道具は common/html の htmlEl に 1 つ (0.1673 まではこのファイルに写しがあった)
+import { htmlButton, htmlEl } from '../../../common/html';   // 【変更 0.1733】htmlButton 【変更 0.1674】要素を作る小道具は common/html の htmlEl に 1 つ (0.1673 まではこのファイルに写しがあった)
 
 type Mode = 'rgb' | 'height' | 'inten' | 'class' | 'diff';
 const MODE_LABEL: Record<Mode, string> = { rgb: '色 (RGB)', height: '高さ', inten: '強度', class: '分類', diff: '差 (比べた相手)' };   // 【変更 0.1074】差
@@ -386,7 +386,7 @@ export const PointView = {
     const sz = mk('select', undefined, '点の大きさ');
     [1, 2, 3, 4, 6].forEach(v => { const o = mk('option', '点 ' + v); o.value = String(v); if (v === P.size) o.selected = true; sz.appendChild(o); });
     sz.addEventListener('change', () => { P.size = Number(sz.value); P.schedule(); P.syncMap(); });
-    const btn = (text: string, title: string, fn: () => void) => { const b = mk('button', text, title); b.type = 'button'; b.addEventListener('click', () => { fn(); P.focus(); }); return b; };
+    const btn = (text: string, title: string, fn: () => void) => htmlButton(text, title, () => { fn(); P.focus(); });   // 【変更 0.1733】htmlButton
     const bg = btn('背景', '背景の明暗を切り替える', () => { P.dark = !P.dark; P.syncStyle(); P.schedule(); });
     const sw = mk('label', undefined, '測量の座標 (X が北・Y が東) のときは入れ替える');
     const swc = mk('input'); swc.type = 'checkbox';

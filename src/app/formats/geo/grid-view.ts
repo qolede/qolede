@@ -20,6 +20,7 @@ import { GridRead, XyzGrid } from './grid-read';
 import type { GridData, GridKind } from './grid-read';
 import { GlNote } from '../../shell/gl-note';   // 【追加 0.1017】WebGL2 が使えない・止まったときの知らせ
 import { streamBytes } from '../../../common/reader-context';   // 【追加 0.1632】
+import { htmlButton } from '../../../common/html';   // 【追加 0.1733】
 
 // ---- 色・陰影 (DOM に触れない。試験から呼ぶ) ----
 const STOPS: [number, number, number, number][] = [
@@ -269,7 +270,7 @@ export const GridView = {
       if (title) e.title = title;
       return e;
     };
-    const btn = (text: string, title: string, fn: () => void) => { const b = mk('button', text, title); b.type = 'button'; b.addEventListener('click', fn); return b; };
+    const btn = htmlButton;   // 【変更 0.1733】common/html の htmlButton (0.1732 までは mk で作る写し)
     const canvas = mk('canvas'); canvas.className = 'pv-canvas gv-canvas';
     canvas.setAttribute('role', 'img'); canvas.setAttribute('aria-label', 'グリッドデータの段彩の図');
     wrap.appendChild(canvas);
