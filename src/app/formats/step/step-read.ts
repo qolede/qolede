@@ -137,6 +137,9 @@ export async function readBlobAlive(file: { size: number; stream(): ReadableStre
 }
 
 /** 形を読む。alive が偽になったら Worker を止めて null を返す。読めなかったら StepReadError */
+/** 【追加 0.1735】Worker からの結果を受け取れなかった (構造化複製を戻せなかった。大きな形でメモリーが足りないときなど) ときの知らせ。
+ *  0.1734 までは onmessageerror を受けず、Promise が決まらないまま「読み込み中」で止まり、Worker も止めずに残った (CAD・TIFF の Worker は受けていた) */
+export const MSG_ERROR = 'Worker からの結果を受け取れませんでした (メモリーが足りないかもしれません)';
 export async function readStepGeometry(file: Blob, format: StepFormat, alive: () => boolean): Promise<StepGeom | null> {
   // 【追加 0.769】読み始める前にも、表示が替わっていないか見る (替わっていれば、ファイル全体を読まない)。部品の展開は次の表示でも使うので待つ
   // (0.758 のレビューの STEP 中断後読込継続)
@@ -157,6 +160,7 @@ export async function readStepGeometry(file: Blob, format: StepFormat, alive: ()
       else reject(new StepReadError(d.error || ''));
     };
     w.onerror = (e: ErrorEvent) => { end(); e.preventDefault(); reject(new StepReadError(e.message || 'Worker の失敗')); };
+    w.onmessageerror = () => { end(); reject(new StepReadError(MSG_ERROR)); };   // 【追加 0.1735】
     w.postMessage({ wasm, buffer: buf, format }, [wasm, buf]);
   });
 }
@@ -182,6 +186,7 @@ export async function readMeshGeometry(file: Blob, alive: () => boolean, extras?
       else reject(new StepReadError(d.error || ''));
     };
     w.onerror = (e: ErrorEvent) => { end(); e.preventDefault(); reject(new StepReadError(e.message || 'Worker の失敗')); };
+    w.onmessageerror = () => { end(); reject(new StepReadError(MSG_ERROR)); };   // 【追加 0.1735】
     w.postMessage({ buffer: buf, mtl: extras?.mtl ?? null, externals: extras?.externals ?? null }, [buf]);
   });
 }
