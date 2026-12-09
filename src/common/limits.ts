@@ -136,6 +136,7 @@ export const SAF_FILE_BYTES = mb(50);               // 【追加 0.705】図面�
 export const SHP_DBF_SAMPLE_BYTES = MB / 4;          // 【追加 0.947】Shapefile の .dbf の文字コードを推し量るために読む行の大きさ
 export const SHP_SIDE_HEAD_BYTES = MB / 16;          // 【追加 0.947】.dbf のヘッダーと .prj (WKT) を最初に読む大きさ
 export const SHP_DBF_TABLE_BYTES = mb(50);           // 【追加 0.947】.dbf を単独で開いて表にする大きさ (これを超えたら先頭の行だけ)
+export const DBF_MEMO_BYTES = mb(50);                // 【追加 0.1711】.dbf のメモのファイル (.dbt・.fpt) を読む大きさ (これを超えたら先頭だけ)
 export const GEO_OVERLAY_IMAGE_PX = 3072;            // 【追加 0.955】写真地図を地図に重ねるときの縮小画像の長い辺 (画素)
 export const GEO_OVERLAY_AUTO_PHOTOS = 12;           // 【追加 0.955】同じフォルダの写真地図がこの枚数までなら、地図を開いたときに全部重ねる
 export const GEO_OVERLAY_TIFF_SCAN = 200;            // 【追加 0.955】GeoTIFF のタグを読んで候補を探す TIFF の数 (同じフォルダ)
