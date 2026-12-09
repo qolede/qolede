@@ -1,4 +1,4 @@
-import { CadHatch, CadLine, CadPolyline, Point2D } from './model';
+import { Bounds2D, CadHatch, CadLine, CadPolyline, Point2D } from './model';
 import type { CadEntity } from './model';
 import { SxfConstants } from './sxf-constants';   // 【変更 0.446】0.445 までは 02-sxf から
 import { p21RefList, p21Unquote } from './p21-text';   // 【変更 0.446】0.445 までは P21Reader・P21Ap202Parser (03-p21) から
@@ -114,8 +114,7 @@ export class SxfHatchParser { // mathacad/reader/sxf/SxfFeatureParser.java (pars
     const V1x = v1 * Math.cos(a1 * Math.PI / 180), V1y = v1 * Math.sin(a1 * Math.PI / 180), V2x = v2 * Math.cos(a2 * Math.PI / 180), V2y = v2 * Math.sin(a2 * Math.PI / 180);
     const det = V1x * V2y - V1y * V2x;
     if (Math.abs(det) < 1e-12) return [];
-    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-    for (const l of loops) for (const p of l) { minX = Math.min(minX, p.x); minY = Math.min(minY, p.y); maxX = Math.max(maxX, p.x); maxY = Math.max(maxY, p.y); }
+    const { minX, minY, maxX, maxY } = Bounds2D.ofPoints(loops.flat());   // 【変更 0.1693】model の ofPoints
     // シンボルの広がりだけ格子の範囲を広げる
     let ext = 0;
     for (const s of sym) ext = Math.max(ext, Math.hypot(s[0] * kx, s[1] * ky), Math.hypot(s[2] * kx, s[3] * ky));

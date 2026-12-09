@@ -78,6 +78,18 @@ export class Bounds2D { // mathacad/model/Bounds2D.java
       Math.max(this.maxY, b.maxY)
     );
   }
+  /** 【追加 0.1693】点の並びを囲む範囲 (点が無ければ minX = Infinity・maxX = -Infinity の範囲)。0.1692 までは折れ線・スプライン・寸法・
+   *  ハッチングの bounds() と SXF のタイルの塗りに同じ 8 行の写しがあった (5 回目のリファクタリング) */
+  static ofPoints(points: Iterable<Point2D>) {
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (const p of points) {
+      minX = Math.min(minX, p.x);
+      minY = Math.min(minY, p.y);
+      maxX = Math.max(maxX, p.x);
+      maxY = Math.max(maxY, p.y);
+    }
+    return new Bounds2D(minX, minY, maxX, maxY);
+  }
   static of (x1: number, y1: number, x2: number, y2: number) {
     return new Bounds2D(
       Math.min(x1, x2),
@@ -717,18 +729,7 @@ export class CadPolyline extends CadEntity { // mathacad/model/entity/CadPolylin
     return this.closedFlag;
   }
   bounds() {
-    let minX = Infinity;
-    let minY = Infinity;
-    let maxX = -Infinity;
-    let maxY = -Infinity;
-    for (const v of this.verticesArr) {
-      const p: Point2D = v.point || (v as unknown as Point2D);   // 頂点ではなく点そのものが入っていることもある
-      minX = Math.min(minX, p.x);
-      minY = Math.min(minY, p.y);
-      maxX = Math.max(maxX, p.x);
-      maxY = Math.max(maxY, p.y);
-    }
-    return new Bounds2D(minX, minY, maxX, maxY);
+    return Bounds2D.ofPoints(this.verticesArr.map(v => v.point || (v as unknown as Point2D)));   // 頂点ではなく点そのものが入っていることもある 【変更 0.1693】ofPoints
   }
 }
 // =================================================================================================
@@ -948,17 +949,7 @@ export class CadSpline extends CadEntity { // mathacad/model/entity/CadSpline.ja
     // mathacad/model/entity/CadSpline.java: 制御点があれば制御点、無ければフィットポイントを使う
     const points = this.cpts.length ? this.cpts : this.fitPts;
     if (!points.length) return new Bounds2D(0, 0, 0, 0);
-    let minX = Infinity,
-      minY = Infinity,
-      maxX = -Infinity,
-      maxY = -Infinity;
-    for (const p of points) {
-      minX = Math.min(minX, p.x);
-      minY = Math.min(minY, p.y);
-      maxX = Math.max(maxX, p.x);
-      maxY = Math.max(maxY, p.y);
-    }
-    return new Bounds2D(minX, minY, maxX, maxY);
+    return Bounds2D.ofPoints(points);   // 【変更 0.1693】
   }
 }
 // =================================================================================================
@@ -1046,18 +1037,7 @@ export class CadDimension extends CadEntity { // mathacad/model/entity/CadDimens
     return this.ang;
   }
   bounds() {
-    let minX = Infinity,
-      minY = Infinity,
-      maxX = -Infinity,
-      maxY = -Infinity;
-    const pts = [this.defPt, this.txtPos, this.fp1, this.fp2].filter((p): p is Point2D => !!p);
-    for (const p of pts) {
-      minX = Math.min(minX, p.x);
-      minY = Math.min(minY, p.y);
-      maxX = Math.max(maxX, p.x);
-      maxY = Math.max(maxY, p.y);
-    }
-    return new Bounds2D(minX, minY, maxX, maxY);
+    return Bounds2D.ofPoints([this.defPt, this.txtPos, this.fp1, this.fp2].filter((p): p is Point2D => !!p));   // 【変更 0.1693】
   }
 }
 // =================================================================================================
@@ -1113,19 +1093,7 @@ export class CadHatch extends CadEntity { // mathacad/model/entity/CadHatch.java
     return this.scl;
   }
   bounds() {
-    let minX = Infinity,
-      minY = Infinity,
-      maxX = -Infinity,
-      maxY = -Infinity;
-    for (const loop of this.boundariesArr) {
-      for (const p of loop) {
-        minX = Math.min(minX, p.x);
-        minY = Math.min(minY, p.y);
-        maxX = Math.max(maxX, p.x);
-        maxY = Math.max(maxY, p.y);
-      }
-    }
-    return new Bounds2D(minX, minY, maxX, maxY);
+    return Bounds2D.ofPoints(this.boundariesArr.flat());   // 【変更 0.1693】
   }
 }
 // =================================================================================================

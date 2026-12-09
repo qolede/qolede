@@ -195,16 +195,7 @@ export const thumbObserver = new IntersectionObserver((entries, observer) => {
           const gen = AppState.galleryGeneration;   // 【追加 0.251】一覧を作り直した後の結果は捨てる (R5)
           const gone = () => !el.isConnected || gen !== AppState.galleryGeneration;   // 【追加 0.257】要らなくなった (N2)
           const svgFile = fileData.file;
-          void (async () => {   // 【変更 0.1247】.then を await に (J7)
-            try {
-              const svg = await Svgz.thumb(svgFile, gone);   // 【変更 0.251】1 件ずつ・覚えない (R2・R5)
-              if (gone()) return;
-              const u = createTrackedObjectURL(svg);
-              el.onload = () => revokePreviewUrl(u);
-              el.onerror = () => { revokePreviewUrl(u); showBrokenIcon(); };
-              el.src = u;
-            } catch (e: any) { if (el.isConnected && !(e && e.name === 'AbortError')) showBrokenIcon(e); }
-          })();
+          showThumbBlob(el, () => Svgz.thumb(svgFile, gone), gone, showBrokenIcon);   // 【変更 0.251】1 件ずつ・覚えない (R2・R5) 【変更 0.1693】showThumbBlob
         } else {
           el.onload = () => revokePreviewUrl(url);
           el.onerror = () => {
@@ -309,6 +300,20 @@ export function isThumbNear(el: Element): boolean {
   if (!(b.height > 0)) return true;
   return b.bottom >= r.top - THUMB_RENDER_MARGIN_PX && b.top <= r.bottom + THUMB_RENDER_MARGIN_PX;
 }
+// 【追加 0.1693】作った画像 (make が返す Blob) を縮小画像の img に入れる。make が null を返したら (ほかの道で描いた・断った) 何もしない。
+//   一覧を作り直した後 (gone) は捨て、読めなければ壊れた印 (中止は印を出さない)。0.1692 までは SVGZ・JPEG XL/XR・JPEG 2000 に同じ 10 行の写しがあった
+function showThumbBlob(el: ThumbImg, make: () => Promise<Blob | null>, gone: () => boolean, showBrokenIcon: (e?: any) => void) {
+  void (async () => {
+    try {
+      const b = await make();
+      if (!b || gone()) return;
+      const u = createTrackedObjectURL(b);
+      el.onload = () => revokePreviewUrl(u);
+      el.onerror = () => { revokePreviewUrl(u); showBrokenIcon(); };
+      el.src = u;
+    } catch (e: any) { if (el.isConnected && !(e && e.name === 'AbortError')) showBrokenIcon(e); }
+  })();
+}
 // 【移動 0.802】TIFF・JPEG XL・JPEG XR・JPEG 2000 の縮小画像を自前の道で描く (0.801 までは thumbObserver の中にあった。中身は変えていない)
 function selfThumb(el: ThumbImg, fileData: FileRec, index: string, showBrokenIcon: (e?: any) => void) {
   const fdFile = fileData.file;
@@ -321,37 +326,21 @@ function selfThumb(el: ThumbImg, fileData: FileRec, index: string, showBrokenIco
           const file = fdFile;
           const gen = AppState.galleryGeneration;
           const gone = () => !el.isConnected || gen !== AppState.galleryGeneration;
-          void (async () => {   // 【変更 0.1247】.then を await に (J7)
-            try {
-              const jx = await JxlJxr.kindOf(file);
-              if (gone()) return;
-              if (!jx) {
-                if (JxlJxr.isName(fileData.name)) { showBrokenIcon(new Error('中身が ' + JxlJxr.label(null, fileData.name) + ' ではありません。')); return; }
-                el.__fileIndex = Number(index);
-                refreshTiffThumbnail(el, fileData, Gallery.thumbPx(), showBrokenIcon);
-                return;
-              }
-              const png = await JxlJxr.toBlob(file, { maxSide: Gallery.thumbPx(), stale: gone });
-              if (gone()) return;
-              const u = createTrackedObjectURL(png);
-              el.onload = () => revokePreviewUrl(u);
-              el.onerror = () => { revokePreviewUrl(u); showBrokenIcon(); };
-              el.src = u;
-            } catch (e: any) { if (el.isConnected && !(e && e.name === 'AbortError')) showBrokenIcon(e); }
-          })();
+          showThumbBlob(el, async () => {   // 【変更 0.1693】showThumbBlob
+            const jx = await JxlJxr.kindOf(file);
+            if (gone()) return null;
+            if (!jx) {
+              if (JxlJxr.isName(fileData.name)) { showBrokenIcon(new Error('中身が ' + JxlJxr.label(null, fileData.name) + ' ではありません。')); return null; }
+              el.__fileIndex = Number(index);
+              refreshTiffThumbnail(el, fileData, Gallery.thumbPx(), showBrokenIcon);
+              return null;
+            }
+            return JxlJxr.toBlob(file, { maxSide: Gallery.thumbPx(), stale: gone });
+          }, gone, showBrokenIcon);
         } else if (Jpx.isName(fileData.name)) {   // 【追加 0.606】JPEG 2000 は PDFium で縮めて描く (1 件ずつ・覚えない)
           const gen = AppState.galleryGeneration;
           const gone = () => !el.isConnected || gen !== AppState.galleryGeneration;
-          void (async () => {   // 【変更 0.1247】.then を await に (J7)
-            try {
-              const png = await Jpx.toPng(fdFile, { maxSide: Gallery.thumbPx(), remember: false, stale: gone });
-              if (gone()) return;
-              const u = createTrackedObjectURL(png);
-              el.onload = () => revokePreviewUrl(u);
-              el.onerror = () => { revokePreviewUrl(u); showBrokenIcon(); };
-              el.src = u;
-            } catch (e: any) { if (el.isConnected && !(e && e.name === 'AbortError')) showBrokenIcon(e); }
-          })();
+          showThumbBlob(el, () => Jpx.toPng(fdFile, { maxSide: Gallery.thumbPx(), remember: false, stale: gone }), gone, showBrokenIcon);   // 【変更 0.1693】showThumbBlob
         }
   }
 }
