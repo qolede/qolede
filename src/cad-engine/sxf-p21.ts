@@ -305,6 +305,44 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
       "0": CadLayer.defaultLayer()
     };
     const blocks: Record<string, CadBlock> = {};
+    // 【変更 0.1694】表を作る 3 回の読み (_ap202Basics・_ap202StylesAndCurves・_ap202Placed)・図形を作る所 (_ap202Entities)・
+    //   部分図の写像 (_ap202Mapped)・図面確認 (_ap202Check) を、下の関数に分けた (5 回目のリファクタリング。0.1693 までは 704 行の
+    //   1 つの関数。中身はそのまま)。表 (番号 → 点・様式・形など) は _ap202Tables がまとめて作り、T で渡す
+    const T = this._ap202Tables();
+    const { sheetWidth, sheetHeight } = this._ap202Basics(rawInstances, T);
+    this._ap202StylesAndCurves(rawInstances, T);
+    this._ap202Placed(rawInstances, T);
+    const { entities, entityToInstanceId, curveStyled, curveUser } = this._ap202Entities(rawInstances, complexMeta, layers, T);
+    const { namedBlocks } = this._ap202Mapped(rawInstances, complexMeta, blocks, entities, entityToInstanceId, curveStyled, curveUser, T);
+    DocumentPostProcessor.fillDimensionBlockText(entities, blocks);
+    const referenced = DocumentPostProcessor.collectReferencedBlockNames(entities);
+    const expanded = [...entities];
+    DocumentPostProcessor.expandOrphanedDimensionBlocks(expanded, blocks, referenced);
+    // 【修正 0.872】寸法の文字の重複除去は呼ばない (SFC と同じ。0.848 のレビュー C3)
+    const paperLayouts = [];
+    if (sheetWidth > 0 && sheetHeight > 0) {
+      const fb = new Bounds2D(0, 0, sheetWidth, sheetHeight);
+      paperLayouts.push(new PaperLayout([], fb, fb, [], sheetWidth, sheetHeight, 0));
+    }
+    const p21Doc = new CadDocument(headerVars, layers, blocks, expanded, paperLayouts, SxfConstants.buildLineTypeMap());
+    // 【追加 0.1098】ラスタ (属性付加機構の作図グループ $$ATRF$$・$$ATRU$$…$$画像$$ の存在範囲の折線)、SAF の名前、属性「ファイル名」。SFC (0.575・0.579) と同じ。
+    //   0.1097 までは AP202 の P21 では探さず、ラスタも SAF の画像も出なかった (見本 20 図面の P21 で 3 図面)
+    const p21Rasters = SxfFeatureParser.tagRasters(namedBlocks);
+    if (p21Rasters.length) p21Doc._sxfRasters = p21Rasters;
+    for (const bn of Object.keys(namedBlocks)) {
+      const a = SxfFeatureParser.parseAttrName(bn);
+      if (a && a.kind !== 'ATRS') (p21Doc._sxfGroupNames = p21Doc._sxfGroupNames || {})[namedBlocks[bn].name()] = bn;   // 【追加 0.1100】
+      if (a?.saf && !p21Doc._sxfSafName) p21Doc._sxfSafName = a.saf;
+      if (a && a.kind === 'ATRU' && a.attr === 'ファイル名' && a.value) (p21Doc._sxfFiles = p21Doc._sxfFiles || []).push(a.value);
+      if (a && a.kind === 'ATRF') (p21Doc._sxfAtrf = p21Doc._sxfAtrf || []).push(a.figId);   // 【追加 0.1099】
+    }
+    const tt = this.readTitle(rawInstances);   // 【追加 0.578】
+    if (tt.length) p21Doc._sxfTitle = tt;
+    p21Doc._sxfCheck = this._ap202Check(text, rawInstances, layers, sheetWidth, sheetHeight, T);
+    return p21Doc;
+  }
+  /** 【追加 0.1694】P21 (AP202) の番号 → 点・様式・形などの表 (parse から分けた。中身は 0.1693 の parse の頭のまま) */
+  static _ap202Tables() {
     const points = new Map();
     const axes = new Map(),
       axisDetails = new Map();
@@ -337,6 +375,11 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
     // 【追加 0.112】部分図の写像 (MAPPED_ITEM) を組み立てるための入れ物
     const symbolRepMaps = new Map();     // SYMBOL_REPRESENTATION_MAP: id -> {originRef, repRef}
     const subfigReps = new Map();        // DRAUGHTING_SUBFIGURE_REPRESENTATION: id -> [item refs]
+    return { points, axes, axisDetails, colors, curveFonts, widths, curveStyles, styleAssignments, lineGeoms, circleGeoms, ellipseGeoms, polylineGeoms, trimmedCurves, compositeSegments, compositeCurves, arrowGeoms, symbolTargets, symbolTargetScales, symbolTypeNames, textGeoms, planarExtents, textStyleColors, fillAreaBoundaries, fontPatterns, fillColours, fillHatches, fillOther, invisible, symbolRepMaps, subfigReps };
+  }
+  /** 【追加 0.1694】1 回目の読み: 点・置き方・色・線種・線幅・見えない番号・用紙の大きさと、ユーザ定義線種 */
+  static _ap202Basics(rawInstances: Map<any, any>, T: Ap202Tables) {
+    const { points, axes, axisDetails, colors, curveFonts, widths, fontPatterns, invisible } = T;
     let sheetWidth = 0,
       sheetHeight = 0;
     for (const inst of rawInstances.values()) {
@@ -422,6 +465,11 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
         if (pat) { SxfConstants.userFonts[code] = { name: 'SXF_USER_' + code, pattern: pat }; curveFonts.set(inst.id, 'SXF_USER_' + code); }
       }
     }
+    return { sheetWidth, sheetHeight };
+  }
+  /** 【追加 0.1694】2 回目の読み: 線と塗りの様式、線・円・楕円・折れ線・複合曲線・記号・文字の様式・塗りの境界 */
+  static _ap202StylesAndCurves(rawInstances: Map<any, any>, T: Ap202Tables) {
+    const { points, axes, axisDetails, colors, curveFonts, widths, curveStyles, styleAssignments, lineGeoms, circleGeoms, ellipseGeoms, polylineGeoms, trimmedCurves, compositeSegments, compositeCurves, symbolTargets, symbolTargetScales, symbolTypeNames, planarExtents, textStyleColors, fillAreaBoundaries, fillColours, fillHatches, fillOther, symbolRepMaps, subfigReps } = T;
     for (const inst of rawInstances.values()) {
       if (inst.name === "CURVE_STYLE" && inst.params.length >= 4) {
         curveStyles.set(inst.id, {
@@ -557,6 +605,10 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
         if (refs.length > 0) fillAreaBoundaries.set(inst.id, refs);
       }
     }
+  }
+  /** 【追加 0.1694】3 回目の読み: 切った曲線 (円弧・楕円弧・線分)・記号の置き場所・文字 */
+  static _ap202Placed(rawInstances: Map<any, any>, T: Ap202Tables) {
+    const { points, axes, axisDetails, lineGeoms, circleGeoms, ellipseGeoms, trimmedCurves, arrowGeoms, symbolTargets, symbolTargetScales, symbolTypeNames, textGeoms } = T;
     for (const inst of rawInstances.values()) {
       if (inst.name === "TRIMMED_CURVE" && inst.params.length >= 6) {
         const basisRef = this.parseRef(inst.params[1]);
@@ -657,6 +709,10 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
         });
       }
     }
+  }
+  /** 【追加 0.1694】表記要素 (STYLED_ITEM) から図形を作り、レイヤを割り当てる */
+  static _ap202Entities(rawInstances: Map<any, any>, complexMeta: Map<any, any>, layers: Record<string, CadLayer>, T: Ap202Tables) {
+    const { styleAssignments, circleGeoms, polylineGeoms, trimmedCurves, compositeSegments, compositeCurves, arrowGeoms, textGeoms, planarExtents, textStyleColors, fillAreaBoundaries, invisible } = T;
     const entities = [],
       entityToInstanceId = new Map(),
       instanceIdToLayer = new Map();
@@ -822,6 +878,11 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
         this.replaceEntityProps(entities, entity, np, entityToInstanceId, entityIndexMap);
       }
     }
+    return { entities, entityToInstanceId, curveStyled, curveUser };
+  }
+  /** 【追加 0.1694】部分図の写像 (MAPPED_ITEM) を当てる。写像の図形をブロックに入れ、entities には CadInsert を置く */
+  static _ap202Mapped(rawInstances: Map<any, any>, complexMeta: Map<any, any>, blocks: Record<string, CadBlock>, entities: CadEntity[], entityToInstanceId: Map<any, any>, curveStyled: Map<number, number>, curveUser: Map<number, number>, T: Ap202Tables) {
+    const { points, axisDetails, symbolTargets, symbolTargetScales, symbolRepMaps, subfigReps } = T;
     // 【変更 0.974】寸法 (LINEAR_DIMENSION の DIMENSION_CALLOUT_RELATIONSHIP) から CadDimension を作るのをやめた。寸法線・補助線・矢印・文字は、
     // それぞれの表記要素 (DIMENSION_CURVE・PROJECTION_CURVE・端末記号・ANNOTATION_TEXT_OCCURRENCE) として上で描いてある。0.973 までは
     // 寸法線をもう 1 本と小さな矢じりを、黒・0.25 mm・レイヤ 0 で重ねて描き、レイヤを隠した寸法の上にも残った (見本 20 図面の P21 で 1,478 個。SFC の直線寸法の数と同じ)
@@ -957,45 +1018,23 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
         for (const e of top) if (blocks[(e as CadInsert).blockName()]) entities.push(e);
       }
     }
-    DocumentPostProcessor.fillDimensionBlockText(entities, blocks);
-    const referenced = DocumentPostProcessor.collectReferencedBlockNames(entities);
-    const expanded = [...entities];
-    DocumentPostProcessor.expandOrphanedDimensionBlocks(expanded, blocks, referenced);
-    // 【修正 0.872】寸法の文字の重複除去は呼ばない (SFC と同じ。0.848 のレビュー C3)
-    const paperLayouts = [];
-    if (sheetWidth > 0 && sheetHeight > 0) {
-      const fb = new Bounds2D(0, 0, sheetWidth, sheetHeight);
-      paperLayouts.push(new PaperLayout([], fb, fb, [], sheetWidth, sheetHeight, 0));
-    }
-    const p21Doc = new CadDocument(headerVars, layers, blocks, expanded, paperLayouts, SxfConstants.buildLineTypeMap());
-    // 【追加 0.1098】ラスタ (属性付加機構の作図グループ $$ATRF$$・$$ATRU$$…$$画像$$ の存在範囲の折線)、SAF の名前、属性「ファイル名」。SFC (0.575・0.579) と同じ。
-    //   0.1097 までは AP202 の P21 では探さず、ラスタも SAF の画像も出なかった (見本 20 図面の P21 で 3 図面)
-    const p21Rasters = SxfFeatureParser.tagRasters(namedBlocks);
-    if (p21Rasters.length) p21Doc._sxfRasters = p21Rasters;
-    for (const bn of Object.keys(namedBlocks)) {
-      const a = SxfFeatureParser.parseAttrName(bn);
-      if (a && a.kind !== 'ATRS') (p21Doc._sxfGroupNames = p21Doc._sxfGroupNames || {})[namedBlocks[bn].name()] = bn;   // 【追加 0.1100】
-      if (a?.saf && !p21Doc._sxfSafName) p21Doc._sxfSafName = a.saf;
-      if (a && a.kind === 'ATRU' && a.attr === 'ファイル名' && a.value) (p21Doc._sxfFiles = p21Doc._sxfFiles || []).push(a.value);
-      if (a && a.kind === 'ATRF') (p21Doc._sxfAtrf = p21Doc._sxfAtrf || []).push(a.figId);   // 【追加 0.1099】
-    }
-    const tt = this.readTitle(rawInstances);   // 【追加 0.578】
-    if (tt.length) p21Doc._sxfTitle = tt;
+    return { namedBlocks };
+  }
+  /** 【追加 0.1694】図面確認 (要件書 表 2) の材料 */
+  static _ap202Check(text: string, rawInstances: Map<any, any>, layers: Record<string, CadLayer>, sheetWidth: number, sheetHeight: number, T: Ap202Tables) {
+    const { curveStyles, textGeoms } = T;
     // 【追加 0.1096】図面確認 (要件書 表 2) を AP202 の P21 でも出す。0.1095 までは SFC とフィーチャの P21 だけで、CAD 製図基準 R7.12 が対象とする
     // SXF(P21)・P2Z の図面に「図面確認」の欄が無かった。ユーザ定義色は名前が $$SXF_ で始まらない COLOUR_RGB、ユーザ定義線種は CURVE_STYLE_FONT
-    {
-      let userColors = 0, nonJis = 0;
-      const userFonts: string[] = [], usedWidths: number[] = [];
-      for (const inst of rawInstances.values()) {
-        if (inst.name === 'COLOUR_RGB' && !/^\$\$SXF_/.test(P21Reader.unquote(inst.params[0] || ''))) userColors++;
-        else if (inst.name === 'CURVE_STYLE_FONT') userFonts.push(P21Reader.unquote(inst.params[0] || ''));
-      }
-      for (const cs of curveStyles.values()) if (cs.widthMm > 0 && isFinite(cs.widthMm)) usedWidths.push(cs.widthMm);
-      for (const tg of textGeoms.values()) if (SxfCheck.nonJis(tg.text)) nonJis++;
-      p21Doc._sxfCheck = SxfCheck.atParse({ sheetSeen: sheetWidth > 0 && sheetHeight > 0, sheetType: -1, orient: -1, sheetW: sheetWidth, sheetH: sheetHeight,
-        layers: Object.keys(layers).filter(n => n !== '0'), userColors, userFonts, userWidths: [], usedWidths, vertHoriz: 0, nonJis, version: SxfFeatureParser.headerVersion(text) });
+    let userColors = 0, nonJis = 0;
+    const userFonts: string[] = [], usedWidths: number[] = [];
+    for (const inst of rawInstances.values()) {
+      if (inst.name === 'COLOUR_RGB' && !/^\$\$SXF_/.test(P21Reader.unquote(inst.params[0] || ''))) userColors++;
+      else if (inst.name === 'CURVE_STYLE_FONT') userFonts.push(P21Reader.unquote(inst.params[0] || ''));
     }
-    return p21Doc;
+    for (const cs of curveStyles.values()) if (cs.widthMm > 0 && isFinite(cs.widthMm)) usedWidths.push(cs.widthMm);
+    for (const tg of textGeoms.values()) if (SxfCheck.nonJis(tg.text)) nonJis++;
+    return SxfCheck.atParse({ sheetSeen: sheetWidth > 0 && sheetHeight > 0, sheetType: -1, orient: -1, sheetW: sheetWidth, sheetH: sheetHeight,
+      layers: Object.keys(layers).filter(n => n !== '0'), userColors, userFonts, userWidths: [], usedWidths, vertHoriz: 0, nonJis, version: SxfFeatureParser.headerVersion(text) });
   }
   // -------------------------------------------------------------------------------------------------
   // 【追加 0.578】表題欄の値。AP202 では DRAUGHTING_TITLE (図面名)・DRAUGHTING_DRAWING_REVISION (尺度)・CONTRACT (工事名・事業名)・
@@ -1415,3 +1454,5 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
     return null;
   }
 }
+/** 【追加 0.1694】P21Ap202Parser._ap202Tables の表 */
+type Ap202Tables = ReturnType<typeof P21Ap202Parser._ap202Tables>;
