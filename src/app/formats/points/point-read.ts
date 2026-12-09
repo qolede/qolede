@@ -218,6 +218,8 @@ async function lasEvlrCs(file: File, head: ArrayBuffer): Promise<string> {
 interface LasHeader {
   ver: string; hdrSize: number; dataOff: number; nVlr: number; pdrf: number; recLen: number; count: number;
   sc: [number, number, number]; off: [number, number, number]; laszip: boolean; sys: string; vlrs: { user: string; id: number; at: number; len: number }[];
+  /** 【追加 0.1712】除外の印 (withheld) を見るか (LAS 1.1 から。1.0 は分類が 1 バイトまるごと) と、読んだ点・除いた点の数 (写した見出しと分け合う) */
+  wh: { on: boolean; seen: number; n: number };
 }
 const POINT_RGB_AT: Record<number, number> = { 2: 20, 3: 28, 5: 28, 7: 30, 8: 30, 10: 30 };
 const POINT_LEN: Record<number, number> = { 0: 20, 1: 28, 2: 26, 3: 34, 4: 57, 5: 63, 6: 30, 7: 36, 8: 38, 9: 59, 10: 67 };
@@ -257,7 +259,7 @@ function lasHeader(buf: ArrayBuffer, fileSize: number): LasHeader {
     if (dv.getUint32(243, true) > 0 && ev >= dataOff && ev < dataEnd) dataEnd = ev;
   }
   if (!laszip) { const avail = Math.floor(Math.max(0, dataEnd - dataOff) / recLen); if (count === 0 || count > avail) count = avail; }
-  return { ver: major + '.' + minor, hdrSize, dataOff, nVlr, pdrf, recLen, count, sc, off, laszip, sys: ascii(dv, 26, 32), vlrs };
+  return { ver: major + '.' + minor, hdrSize, dataOff, nVlr, pdrf, recLen, count, sc, off, laszip, sys: ascii(dv, 26, 32), vlrs, wh: { on: major > 1 || minor >= 1, seen: 0, n: 0 } };
 }
 // 【追加 0.1191】LAS 1.5 (ASPRS 2025-08。見出し 393 バイト) の知らせ。見出しの 375 バイト目から GPS 時刻の最大・最小 (double)、391 バイト目に
 // 時刻の基準 Time Offset (uint16)。Global Encoding (6 バイト目) の bit 0 が Adjusted Standard GPS Time (GPS 時刻 - 10^9 秒)、bit 6 が
@@ -332,7 +334,24 @@ async function lasHeadOf(file: File): Promise<{ head: ArrayBuffer; h: LasHeader 
   }
   return { head, h };
 }
+// 【追加 0.1712】除外の印 (withheld) の付いた点は出さない。ASPRS の LAS 1.1〜1.4 の決まりで「処理に含めない (削除と同じ)」点。
+// 印の場所は laspy (BSD-2) の point/dims.py と同じ: 点形式 0〜5 は分類のバイト (15) の bit 7、6〜10 は分類の印のバイト (15) の bit 2。
+// 0.1711 までは出していて、計測の誤りとして除いた点 (空の鳥・水面の反射など) も描いていた
+export function lasWithheld(dv: DataView, o: number, pdrf: number): boolean {
+  return pdrf < 6 ? (dv.getUint8(o + 15) & 0x80) !== 0 : (dv.getUint8(o + 15) & 0x04) !== 0;
+}
+/** 【追加 0.1712】除いた点の知らせ (読んだ点のうちの数。間引いて読んだときは見積もり) */
+export function lasWithheldNote(h: LasHeader, total: number): string[] {
+  if (!h.wh.n) return [];
+  const est = h.wh.seen > 0 && h.wh.seen < total ? Math.round(h.wh.n / h.wh.seen * total) : h.wh.n;
+  return ['除外の印 (withheld) の付いた点' + (h.wh.seen < total ? ' 約 ' : ' ') + est.toLocaleString() + ' 点は、LAS の決まり (処理に含めない点) に従って出していません'];
+}
+/** 【追加 0.1712】読んだ点がすべて除外の印付きだったときは、点が無いのでなく理由を出す */
+function allWithheld(h: LasHeader) {
+  if (h.wh.n) throw new FormatError('点がすべて除外の印 (withheld。処理に含めない点) 付きでした (読んだ ' + h.wh.seen.toLocaleString() + ' 点)');
+}
 function lasPointRaw(dv: DataView, o: number, h: LasHeader, sink: Sink) {
+  if (h.wh.on) { h.wh.seen++; if (lasWithheld(dv, o, h.pdrf)) { h.wh.n++; return; } }
   const x = dv.getInt32(o, true) * h.sc[0] + h.off[0], y = dv.getInt32(o + 4, true) * h.sc[1] + h.off[1], z = dv.getInt32(o + 8, true) * h.sc[2] + h.off[2];
   const cls = h.pdrf < 6 ? dv.getUint8(o + 15) & 0x1f : dv.getUint8(o + 16);
   const rgb = POINT_RGB_AT[h.pdrf];
@@ -361,7 +380,8 @@ async function readLas(file: File, o: PointCtx): Promise<PointSet | null> {
     const dv = new DataView(head);
     sp.useHeaderRange(dv);
   }
-  const ps = sp.finish(h.count, 'LAS ' + h.ver + ' (点形式 ' + h.pdrf + ')', notes);
+  const ps = sp.finish(h.count, 'LAS ' + h.ver + ' (点形式 ' + h.pdrf + ')', notes.concat(lasWithheldNote(h, h.count)));   // 【変更 0.1712】
+  if (!ps) allWithheld(h);
   if (ps) ps.cs = lasCs(head, h.vlrs) || await lasEvlrCs(file, head);   // 【変更 0.769】EVLR も
   return ps;
 }
@@ -460,7 +480,8 @@ async function readCopc(file: File, h: LasHeader, head: ArrayBuffer, info: { at:
   } finally { lp._free(dest); }
   sp.useHeaderRange(dv);
   const notes = sum < total ? ['COPC の浅い階層 (深さ 0〜' + maxD + ') だけを読みました (全体 ' + total.toLocaleString() + ' 点のうち ' + sum.toLocaleString() + ' 点)'] : [];
-  const ps = sp.finish(total, 'COPC (点形式 ' + pdrf + ')', notes);
+  const ps = sp.finish(total, 'COPC (点形式 ' + pdrf + ')', notes.concat(lasWithheldNote(h, sum)));   // 【変更 0.1712】
+  if (!ps) allWithheld(h);
   if (ps) ps.cs = lasCs(head, h.vlrs) || await lasEvlrCs(file, head);   // 【変更 0.769】EVLR も
   return ps;
 }
@@ -515,7 +536,8 @@ async function readLaz(file: File, o: PointCtx): Promise<PointSet | null> {
     }
     const dv = new DataView(head);
     sp.useHeaderRange(dv);
-    const ps = sp.finish(count, 'LAZ ' + h.ver + ' (点形式 ' + hh.pdrf + ')', lasNotes(head));   // 【変更 0.1191】LAS 1.5
+    const ps = sp.finish(count, 'LAZ ' + h.ver + ' (点形式 ' + hh.pdrf + ')', lasNotes(head).concat(lasWithheldNote(hh, count)));   // 【変更 0.1191】LAS 1.5【変更 0.1712】
+    if (!ps) allWithheld(hh);
     if (ps) ps.cs = lasCs(head, h.vlrs) || await lasEvlrCs(file, head);   // 【変更 0.769】EVLR も
     return ps;
   } catch (e) { throw lazFail(e); }   // 【修正 0.900】R3
