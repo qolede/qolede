@@ -2,7 +2,7 @@
 // 【追加 0.1085】Word 97-2003 (.doc) の 3 番目の予備の読み取り (DocFallback)
 //
 // .doc は、まず表示用ライブラリの旧形式の読み (@silurus/ooxml-legacy-office)、断られたら内蔵の読み取り (OfficeCore の readDoc) で開く。
-// その両方が開けなかったときだけ、同梱の @file-viewer/doc 3.3.7 (MIT。src/html/23-docjs-note.html) で読んで HTML に描く。
+// その両方が開けなかったときだけ、同梱の @file-viewer/doc 3.4.0 (【変更 0.1695】0.1694 までは 3.3.7。MIT。src/html/23-docjs-note.html) で読んで HTML に描く。
 // Apache POI の試験用の .doc 159 件では、内蔵の読み取りが開けなかった 9 件 (暗号化・壊れたもの・Word 2.0) はこの部品も開けず、
 // 今のところこれで新たに開けるものは見つかっていない。内蔵の読み取りが壊れやすい所 (細工した文書など) の備え。
 //

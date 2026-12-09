@@ -1,4 +1,4 @@
-// 【追加 0.1085】.doc の 3 番目の予備の読み取り (src/app/formats/office/doc-fallback.ts、@file-viewer/doc 3.3.7)。
+// 【追加 0.1085】.doc の 3 番目の予備の読み取り (src/app/formats/office/doc-fallback.ts、@file-viewer/doc 3.4.0。【変更 0.1695】0.1694 までは 3.3.7)。
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
