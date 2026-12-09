@@ -47,5 +47,7 @@ declare function clearTimeout(id: number | null | undefined): void;
 declare function clearInterval(id: number | null | undefined): void;
 // 【追加 0.1193】common/sevenz.ts が ?raw で読む 7z の部品 (rust/sevenz)。組み立てた JS の検査 (vite/client の型が無い) でも引けるように
 declare module '*/sevenz.wasm.gz.b64.txt?raw' { const b64: string; export default b64; }
+// 【追加 0.1713】formats/media/mpeg1.ts が ?raw で読む MPEG-1 の部品 (rust/mpeg1)
+declare module '*/mpeg1.wasm.gz.b64.txt?raw' { const b64: string; export default b64; }
 // 【追加 0.1591】common/kernels.ts が ?raw で読む計算の芯 (rust/kernels、gzip にしない base64)
 declare module '*/kernels.wasm.b64.txt?raw' { const b64: string; export default b64; }

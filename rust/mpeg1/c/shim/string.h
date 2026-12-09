@@ -1,0 +1,8 @@
+/* 【追加 0.1713】wasm32 (標準ライブラリなし) で pl_mpeg を組むための最小の宣言。中身は Rust の compiler_builtins が出す */
+#ifndef QD_SHIM_STRING_H
+#define QD_SHIM_STRING_H
+#include <stddef.h>
+void *memcpy(void *d, const void *s, size_t n);
+void *memmove(void *d, const void *s, size_t n);
+void *memset(void *d, int c, size_t n);
+#endif
