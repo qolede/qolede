@@ -1,0 +1,12 @@
+[package]
+name = "mpeg1"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+# 【追加 0.1713】MPEG-1 の動画 (.mpg の MPEG プログラムストリーム、映像 MPEG-1・音 MP2) の復号。
+# 中身は pl_mpeg (MIT、c/pl_mpeg.h。C の 1 ファイル)。build.rs が clang で wasm32 の .o にして繋ぐ (crate は使わない。clang が要る)。
+# docs/wasm.txt の値は rustc 1.97.0・clang 18.1 で作ったもの (clang の版が違うと wasm のバイトも変わる)。

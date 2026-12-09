@@ -1,4 +1,5 @@
 # rust/ から作った wasm の記録 (tools/wasm-build.mjs が書く)。名前 / wasm のバイト数 / pack のバイト数 / wasm の SHA-256
 jxl 1483543 719641 d1050ceedaca28798c6596330aaf653f72e3ecf72bdfbfadabc6b8ed00bc5b8a
 sevenz 499164 243241 d93c4ac42ab3bd35d4d7b19278a8a2dd8d944e7ad571dc5a404f6ba62c26fd06
+mpeg1 63419 29313 52264b78206729f3122415d824a8efa1baff932ff04212e9c4ba078e3688d293
 kernels 192486 256649 2cd1450005e4775dcc7450841a3a39ab3928dfc95ad2cc8aaf5d62930bbc3c6a

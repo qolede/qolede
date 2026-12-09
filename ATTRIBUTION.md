@@ -91,6 +91,7 @@ This document lists the specifications, libraries, code and data that Qolédé u
 | Draco (draco3dgltf、glTF 向けの復号) | Apache-2.0 | [github.com/google/draco](https://github.com/google/draco) | glTF の Draco 圧縮 (KHR_draco_mesh_compression) を戻す (0.1423 から) |
 | zesven | MIT (MIT と Apache-2.0 から選択) | [github.com/AndreyAkinshin/zesven](https://github.com/AndreyAkinshin/zesven) | 7z 書庫の展開 (`rust/sevenz` で WebAssembly に組む。0.1193 から) |
 | そのほか zesven が使う Rust の crate (lzma-rust2・ppmd-rust・libbz2-rs-sys・flate2・zlib-rs など 23 個) | Apache-2.0・MIT・MIT-0・Zlib・bzip2-1.0.6 | [crates.io](https://crates.io/) | 7z の LZMA・PPMd・BZip2・Deflate (全文は `rust/sevenz/LICENSES.txt`) |
+| pl_mpeg | MIT | [github.com/phoboslab/pl_mpeg](https://github.com/phoboslab/pl_mpeg) | MPEG-1 の動画 (.mpg) の映像・MP2 の音の復号 (`rust/mpeg1` で WebAssembly に組む。0.1713 から。全文は `rust/mpeg1/LICENSE-pl_mpeg.txt`) |
 | jxrlib (@kreijstal/jxrlib-wasm) | BSD-2-Clause | [github.com/4creators/jxrlib](https://github.com/4creators/jxrlib) | JPEG XR (HD Photo) の復号 |
 | Leaflet | BSD-2-Clause | [github.com/Leaflet/Leaflet](https://github.com/Leaflet/Leaflet) | GeoJSON・KML・GML・Shapefile などの地図 |
 | Animated Glowing Gradient Border | MIT | [codepen.io/StarKnightt/pen/qBvXKwx](https://codepen.io/StarKnightt/pen/qBvXKwx) | 起動画面のボタンの光る縁 |

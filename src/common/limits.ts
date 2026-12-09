@@ -352,6 +352,7 @@ export const JPEG_FALLBACK_PIXELS = 10000 * 10000;  // 【追加 0.1122】予備
 export const AVI_FRAMES = 2000000;                   // 【追加 0.1121】AVI の 1 本のストリームのチャンクの数の上限 (30 コマで約 18 時間)
 export const AVI_HEADER_BYTES = mb(4);              // 【追加 0.1121】AVI の見出し (hdrl) の大きさの上限
 export const TS_REMUX_BYTES = 4 * 2 ** 30;          // 【追加 0.1117】MP4 に詰め替える .mts・.m2ts の上限 (4 GB。AVCHD は 2 GB 前後で分かれる)
+export const MPEG1_PROBE_BYTES = MB / 4;             // 【追加 0.1713】.mpg の頭を読んで MPEG-1 か MPEG-2 かを見分ける大きさ (系列の見出しはふつう先頭の数 KB)
 
 // ---- 一覧の描き直しの間隔 ----
 export const AUTH_LIST_REFRESH_MS = 500;             // 【追加 0.904】信憑性確認の一覧: 調べている間、結果の出た行と件数を書き換える間隔 (前の分が画面に出てから)

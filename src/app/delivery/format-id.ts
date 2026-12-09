@@ -2,6 +2,7 @@
 // 判定は中身 (先頭のバイトと ZIP の中の名前) で行う。拡張子は食い違いを知らせるのにだけ使う。
 // 形式名・規格の文言は対応形式の一覧 (QD_FORMATS。正本は docs/format-catalog.md) から引く。
 // ここに文言を持たないので、一覧を直せば表示も直る。
+import { isMpegPs, mpegVideoKind } from '../formats/media/mpeg-kind';   // 【追加 0.1713】
 import { ignored } from '../../common/ignore';
 import { FORMAT_SNIFF_BYTES } from '../../common/limits';
 import { ZipReader } from '../../common/zip';   // 【追加 0.873】
@@ -129,7 +130,8 @@ export const FormatId = {
       if (/^(heic|heix|hevc|mif1|msf1|avif|avis)$/.test(brand)) return null;   // HEIF・AVIF は一覧の区分に無い (一覧の名前だけ引く)
       return { key: 'mp4', label: 'MPEG-4 系 (' + brand.trim() + ')' };
     }
-    if (u8[0] === 0 && u8[1] === 0 && u8[2] === 1 && u8[3] === 0xBA) return { key: 'mpeg2', label: 'MPEG-2 (プログラムストリーム)' };
+    // 【変更 0.1713】中の映像が MPEG-1 (系列の拡張が無い) と分かれば MPEG-1 と書く (区分は今までどおり MPEG-2 の欄)
+    if (isMpegPs(u8)) return { key: 'mpeg2', label: (mpegVideoKind(u8) === 'mpeg1' ? 'MPEG-1' : 'MPEG-2') + ' (プログラムストリーム)' };
     // 【変更 0.873】188 バイトおきの 0x47 を 5 つ見る (0.872 までは 3 つで、G で始まる行の並んだ文字のファイルも当たった。A4)
     if (u8.length > 752 && [0, 188, 376, 564, 752].every(o => u8[o] === 0x47)) return { key: 'mpeg2', label: 'MPEG-2 (トランスポートストリーム)' };
     // 【追加 0.1136】.xml の Word・PowerPoint・Excel のフラット XML (<pkg:package>)
