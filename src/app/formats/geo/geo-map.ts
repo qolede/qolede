@@ -15,6 +15,7 @@ import leafletCss from 'leaflet/dist/leaflet.css?inline';
 import { PlaneCoords } from './plane-coords';
 import { noticeBox } from '../../base/prelude';   // 【追加 0.1635】
 import { OVERLAY_CANVAS_PX } from '../../../common/limits';   // 【追加 0.1116】
+import { htmlButton } from '../../../common/html';   // 【追加 0.1733】
 
 type Pos = [number, number];   // [経度, 緯度]
 type Geom =
@@ -146,15 +147,9 @@ async function overlayImage(o: GroundOverlay, img: ImageBitmap, blob: Blob): Pro
 // 【追加 0.1675】地図の道具の帯のボタンと、背景の地図 (TILES) を選ぶボタンの並び (押されている印は data-base で見分ける)、
 //   左下の出典 (Leaflet。国土地理院は背景の地図の attribution)。0.1674 までは地図 (GeoMap)・重ねる地図 (GeoOverlay)・
 //   成果品の地図・LandXML の地図・点群の地図に同じ行の写しがあった
-export function mapButton(label: string, title: string, fn: () => void): HTMLButtonElement {
-  const b = document.createElement('button');
-  b.type = 'button'; b.textContent = label; b.title = title;
-  b.addEventListener('click', fn);
-  return b;
-}
 export function baseButtons(pick: (k: keyof typeof TILES) => void): HTMLButtonElement[] {
   return (Object.keys(TILES) as (keyof typeof TILES)[]).map(k => {
-    const b = mapButton(TILES[k].label, '背景を国土地理院の' + TILES[k].label + 'にする', () => pick(k));
+    const b = htmlButton(TILES[k].label, '背景を国土地理院の' + TILES[k].label + 'にする', () => pick(k));
     b.dataset.base = k;
     return b;
   });
@@ -666,7 +661,7 @@ export const GeoMap = {
     const info = document.createElement('span');
     info.className = 'gm-info';
     info.textContent = feats.length.toLocaleString() + ' 件の地物' + (ovs.length ? '・画像 ' + ovs.length.toLocaleString() + ' 枚' : '');
-    bar.append(mapButton('全体', '全体が入るように合わせる (0)', () => GeoMap.fit()), ...baseBtns, ...(c.plane ? GeoMap.planeTools(c) : []), info);
+    bar.append(htmlButton('全体', '全体が入るように合わせる (0)', () => GeoMap.fit()), ...baseBtns, ...(c.plane ? GeoMap.planeTools(c) : []), info);
     const el = document.createElement('div');
     el.className = 'gm-map';
     host.append(bar, el);

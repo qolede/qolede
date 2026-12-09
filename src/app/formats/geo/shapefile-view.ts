@@ -13,6 +13,8 @@ import { ignored } from '../../../common/ignore';
 import { DBF_MEMO_BYTES, SHP_DBF_SAMPLE_BYTES, SHP_DBF_TABLE_BYTES, SHP_SIDE_HEAD_BYTES } from '../../../common/limits';
 import { escapeHtml, safeSanitize } from '../../base/prelude';
 import { AppState } from '../../base/app-state';
+import { installTapPick, layerShown, selectionStyle } from './geo-pick';   // 【追加 0.1733】
+import { segDist } from '../../../cad-engine/cad-pick';   // 【追加 0.1733】
 import type { FileRec } from '../../base/file-rec';
 import { sniffTextEncoding } from '../../../common/text-encoding';
 import { CadPoint, CadPolyline, ShpReader, shpBaseType } from '../../../cad-engine/index';
@@ -21,6 +23,7 @@ import { Gl3d } from '../landxml/landxml-gl';   // 【追加 0.972】Z 付きの
 import type { GlTin, Scene } from '../landxml/landxml-gl';
 import type { CadDocument, CadEntity } from '../../../cad-engine/index';
 import { GlNote } from '../../shell/gl-note';   // 【追加 0.1017】WebGL2 が使えない・止まったときの知らせ
+import { htmlButton } from '../../../common/html';   // 【追加 0.1733】
 
 const row = (tag: string, val: string, cls = '') => '<div class="attr-row' + (cls ? ' ' + cls : '') + '"><span class="attr-tag">' + escapeHtml(tag) + '</span> ' + escapeHtml(val) + '</div>';
 const latin1 = (u8: Uint8Array) => { let s = ''; for (let i = 0; i < u8.length; i++) s += String.fromCharCode(u8[i]); return s; };
@@ -464,23 +467,14 @@ export const ShpView = {
   install(canvas: HTMLCanvasElement | null) {
     if (ShpView.installed || !canvas) return;
     ShpView.installed = true;
-    let downX = 0, downY = 0, down = false;
-    canvas.addEventListener('pointerdown', e => { downX = e.clientX; downY = e.clientY; down = true; });
-    canvas.addEventListener('click', e => {
-      const r: any = window.currentCadRenderer;
-      if (!down || !r || !r.shpState || r.canvas !== canvas || r.measuring) return;   // 【変更 0.1047】測っているあいだは選ばない
-      down = false;
-      if (Math.hypot(e.clientX - downX, e.clientY - downY) > 4) return;   // ドラッグ (図を動かした) は選ばない
-      const b = canvas.getBoundingClientRect();
-      void ShpView.pickAt(r, e.clientX - b.left, e.clientY - b.top);
-    });
+    installTapPick(canvas, r => !!r.shpState, (r, sx, sy) => { void ShpView.pickAt(r, sx, sy); });   // 【変更 0.1733】押したことを拾うのは geo-pick に
   },
   /** 画面の点 (キャンバスの左上から CSS 画素) で地物を選ぶ */
   async pickAt(r: any, sx: number, sy: number) {
     const st: ShpState = r.shpState;
     const [vx, vy] = r._toVirtual(sx, sy);
     const [wx, wy] = r._screenToWorld(vx, vy);
-    const k = ShpView.pick(st, wx, wy, ShpView.PICK_PX / r.view.scale, (name: string) => { const l = r.doc && r.doc.layers()[name]; return !l || l.visible !== false; });
+    const k = ShpView.pick(st, wx, wy, ShpView.PICK_PX / r.view.scale, layerShown(r));
     st.sel = k;
     r._queueOverlay ? r._queueOverlay() : r._queueDraw();   // 【変更 0.1169】選んだ印だけ描き直す
     await ShpView.showRow(r, st, k);
@@ -488,11 +482,6 @@ export const ShpView = {
   /** 世界座標の点 (wx, wy) にある記録の番号。線・点は tol 以内で最も近いもの、無ければ点を含む面 (いちばん小さいもの)。無ければ -1 */
   pick(st: ShpState, wx: number, wy: number, tol: number, visible: (layer: string) => boolean = () => true): number {
     let best = -1, bestD = tol;
-    const segD = (ax: number, ay: number, bx: number, by: number) => {
-      const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy;
-      const t = l2 > 0 ? Math.max(0, Math.min(1, ((wx - ax) * dx + (wy - ay) * dy) / l2)) : 0;
-      return Math.hypot(wx - ax - t * dx, wy - ay - t * dy);
-    };
     let inBest = -1, inArea = Infinity;
     for (const [k, ents] of st.byRec) {
       // 【変更 0.969】内側は巻き数で決める (規格: 輪の向きの右手側が内側)。面積は向き付きの和 (穴は引く)。
@@ -508,7 +497,7 @@ export const ShpView = {
           let ringArea = 0;
           for (let i = 0; i < n - (closed ? 0 : 1); i++) {
             const a = vs[i].point, b = vs[(i + 1) % n].point;
-            const d = segD(a.x, a.y, b.x, b.y);
+            const d = segDist(wx, wy, a.x, a.y, b.x, b.y);
             if (d <= bestD) { bestD = d; best = k; }
             if (closed) ringArea += a.x * b.y - b.x * a.y;
           }
@@ -581,11 +570,7 @@ export const ShpView = {
     const ents = st.byRec.get(st.sel);
     if (!ents) return;
     ctx.save();
-    ctx.setLineDash([]);
-    ctx.lineWidth = 3;
-    ctx.lineJoin = 'round';
-    ctx.strokeStyle = '#ff3b30';
-    ctx.fillStyle = 'rgba(255,59,48,0.25)';
+    selectionStyle(ctx);   // 【変更 0.1733】
     const fillPoly = st.base === 5 || st.base === 31;
     if (fillPoly) {
       ctx.beginPath();
@@ -692,7 +677,7 @@ export const ShpView = {
     ShpView.sync3dButton();
     const bar = document.createElement('div');
     bar.className = 's3-bar';
-    const btn = (label: string, title: string, fn: () => void) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = label; b.title = title; b.addEventListener('click', fn); bar.appendChild(b); return b; };
+    const btn = (label: string, title: string, fn: () => void) => bar.appendChild(htmlButton(label, title, fn));   // 【変更 0.1733】htmlButton
     btn('閉じる', '3D を閉じて元の図に戻る (Esc)', () => ShpView.close3d());
     btn('全体', '全体が入る向きと大きさに戻す', () => { if (s3.gl) s3.gl.fit(); });
     const lab = document.createElement('label');

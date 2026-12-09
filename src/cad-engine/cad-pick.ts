@@ -68,7 +68,8 @@ export class PieceSet {
   factor(i: number) { return this.d[i * PIECE_STRIDE + 6]; }
 }
 
-function segDist(px: number, py: number, ax: number, ay: number, bx: number, by: number): number {
+/** 点 (px, py) と線分 a–b の離れ。【変更 0.1733】export (0.1732 までは sxf-attr-pick・地図の DM と Shapefile の表示に同じ式が写してあった) */
+export function segDist(px: number, py: number, ax: number, ay: number, bx: number, by: number): number {
   const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy;
   let t = l2 > 0 ? ((px - ax) * dx + (py - ay) * dy) / l2 : 0;
   t = t < 0 ? 0 : t > 1 ? 1 : t;

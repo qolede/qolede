@@ -153,6 +153,7 @@ git commit -m "Qolédé 0.NNN: 何を変えたか"
 | formats/geo/geo-overlay | 写真地図 (ワールドファイル・GeoTIFF) とシェープファイルなどを国土地理院の地図に重ねる (GeoOverlay)。0.955 から |
 | formats/geo/sima-view | SIMA の表示 (SimaView。読み取りは cad-engine/sima)。0.956 から |
 | formats/geo/dm-view | 数値地形図データ (DM) の表示 (DmView。読み取りは cad-engine/dm)。0.957 から |
+| formats/geo/geo-pick | 地図の図形 (DM・Shapefile・SIMA) を押して選ぶときの小道具 (押したことを拾う・レイヤの表示・選んだ印の描き方)。0.1733 から |
 | formats/geo/cad-geo | 地理的位置 (GEODATA) の付いた DWG・DXF の座標を緯度経度に直す (CadGeo。座標系の定義の見分け・図面の線を集める)。地図に重ねるのは geo-overlay。読み取りは cad-engine/geodata。0.1183 から |
 | formats/geo/grid-read・formats/geo/grid-view | グリッドデータの読み取り (GridRead) と、段彩の図・3D (GridView)。0.958 から |
 | formats/image/image-entry | 画像を表示する一か所の入口 (ImageEntry)。0.802 から |

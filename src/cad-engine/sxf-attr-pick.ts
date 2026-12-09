@@ -8,6 +8,7 @@ import { Bounds2D, CadInsert, CadLine, CadPolyline } from './model';
 import type { CadDocument, CadEntity, SxfAttrName } from './model';
 import { DocumentPostProcessor } from './post-process';
 import { SxfFeatureParser } from './sxf-sfc';
+import { segDist } from './cad-pick';   // 【追加 0.1733】点と線分の離れ (0.1732 までは同じ式の写し)
 import { SXF_CHECK_ENTITIES } from '../common/limits';
 
 export interface SxfAttrGroup {
@@ -17,12 +18,6 @@ export interface SxfAttrGroup {
   parent: SxfAttrGroup | null;   // 外側の属性のグループ (入れ子のとき)
 }
 
-// 点と線分の離れ
-const segDist = (px: number, py: number, ax: number, ay: number, bx: number, by: number) => {
-  const dx = bx - ax, dy = by - ay, L = dx * dx + dy * dy;
-  const t = L > 0 ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / L)) : 0;
-  return Math.hypot(px - ax - t * dx, py - ay - t * dy);
-};
 const inside = (px: number, py: number, v: Array<{ x: number; y: number }>) => {
   let c = false;
   for (let i = 0, j = v.length - 1; i < v.length; j = i++) {

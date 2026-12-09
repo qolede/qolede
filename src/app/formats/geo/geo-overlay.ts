@@ -24,7 +24,8 @@ import { AppState, revokePreviewUrl } from '../../base/app-state';
 import type { FileRec } from '../../base/file-rec';
 import { decodeTiffPage } from '../image/tiff-queue';
 import { sniffTextEncoding } from '../../../common/text-encoding';
-import { ATTR, TILES, baseButtons, ensureLeafletCss, leafletCredit, mapButton } from './geo-map';   // 【変更 0.1675】baseButtons・leafletCredit・mapButton
+import { ATTR, TILES, baseButtons, ensureLeafletCss, leafletCredit } from './geo-map';   // 【変更 0.1675】baseButtons・leafletCredit
+import { htmlButton } from '../../../common/html';   // 【変更 0.1733】0.1732 までは geo-map の mapButton
 import { GEOGRAPHIC_EPSG, PlaneCoords } from './plane-coords';
 import { Dbf, Prj, ShpView, windingOf } from './shapefile-view';
 import { CadArc, CadCircle, CadLine, CadPoint, CadPolyline, DmReader, ParseWarn, ShpReader, SimaReader, looksLikeDm, shpBaseType, shxMaxBytes, simaDecode } from '../../../cad-engine/index';
@@ -480,8 +481,8 @@ export const GeoOverlay = {
     const info = document.createElement('span');
     info.className = 'gm-info';
     GeoOverlay.info = info;
-    bar.append(mapButton('全体', '重ねたもの全体が入るように合わせる', () => GeoOverlay.fit(true)), ...baseBtns, sel, op,
-      mapButton('閉じる', '地図を閉じて元の表示に戻る (G・Esc)', () => GeoOverlay.close()), info);
+    bar.append(htmlButton('全体', '重ねたもの全体が入るように合わせる', () => GeoOverlay.fit(true)), ...baseBtns, sel, op,
+      htmlButton('閉じる', '地図を閉じて元の表示に戻る (G・Esc)', () => GeoOverlay.close()), info);
     const body = document.createElement('div');
     body.className = 'go-body';
     const list = document.createElement('div');
