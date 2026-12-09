@@ -74,7 +74,8 @@ export async function retryWithIfcOpenShell(bytes: Uint8Array, ids: number[], co
       else if (d.kind === 'done') end(() => resolve({ skipped: '', got }));
       else if (d.kind === 'error') end(() => reject(new Error(d.error || 'IfcOpenShell')));
     };
-    w.onerror = ev => end(() => reject(new Error(ev.message || 'IfcOpenShell の Worker')));
+    w.onerror = ev => { ev.preventDefault(); end(() => reject(new Error(ev.message || 'IfcOpenShell の Worker'))); };   // 【変更 0.1735】preventDefault (STEP と同じく、知らせは呼んだ側が出す)
+    w.onmessageerror = () => end(() => reject(new Error('IfcOpenShell の Worker からの結果を受け取れませんでした')));   // 【追加 0.1735】受けないと Promise が決まらず止まった
     w.postMessage({ glue, api, wasm, plugins: { schema: sch, mapping: map, kernel }, schema, buffer, ids, coord }, [wasm, sch, map, kernel, buffer]);
   });
 }

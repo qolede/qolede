@@ -3358,7 +3358,16 @@ void plm_video_process_macroblock(
 	unsigned int di = (self->mb_row * dw + self->mb_col) * block_size;
 	
 	unsigned int max_address = (dw * (self->mb_height * block_size - block_size + 1) - block_size);
-	if (si > max_address || di > max_address) {
+	// [Qolede 0.1735] The half-pel cases below also read s[si + dw] and/or s[si + 1]
+	// (one row / one column beyond the block). Upstream only checked si itself, so a
+	// corrupt motion vector that points at the last block row/column read past the end
+	// of the plane (found with AddressSanitizer on damaged .mpg files). Valid streams
+	// never point outside the picture, so their output is unchanged.
+	if (
+		si > max_address ||
+		si + (odd_v ? dw : 0) + (odd_h ? 1 : 0) > max_address ||
+		di > max_address
+	) {
 		return; // corrupt video
 	}
 

@@ -404,6 +404,9 @@ function loadLazPerf(): Promise<LazPerfMod> {
       const m = await importBundled(bundledDataUrl(bundled(lazGlueModule(lazGlue))));
       return (m.default as (o: object) => Promise<LazPerfMod>)({ wasmBinary: bin });
     })();
+    // 【追加 0.1735】起こせなかった (メモリーが取れないなど) ときは覚えず、次の LAZ で起こし直す。0.1734 までは失敗した Promise を持ち続け、
+    // 一度失敗すると開き直すまで LAZ・COPC が全部同じ失敗になった (ほかの部品 jxl・jxr・7z・MPEG-1・Draco・JPEG 2000 などは忘れていた)
+    lazPromise.catch(() => { lazPromise = null; });
   }
   return lazPromise;
 }
