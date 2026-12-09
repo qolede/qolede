@@ -559,7 +559,7 @@ function groupIndex(grp: DczGroups | null) {
 }
 
 /** 見出しの行から記録を並べる (後ろの索引から先は読まない) */
-function listRecords({ nRows, U32, B, isHead }: DczRows, grp: DczGroups | null, meta: DczMeta) {
+function listRecords({ nRows, U32, B, X, Y, isHead }: DczRows, grp: DczGroups | null, meta: DczMeta) {
   const recs: DczRec[] = [];
   // 【追加 0.1343】図面の後ろの索引: u32 0 の行の後に「00 02 00 00、始まり、行数」の行が 3 つ以上続く。
   // そこから先は図面に描かれない別の塊 (縮小画像にも出ない) なので読まない
@@ -572,7 +572,11 @@ function listRecords({ nRows, U32, B, isHead }: DczRows, grp: DczGroups | null, 
     if (isHead(r)) {
       let n = U32(r, 4);
       // 【追加 0.1343】2 バイト目 = 1 の記録は最後の行が終わりの印 (種類だけで残りは 0)
-      if (B(r, 2) === 1 && n > 1 && U32(r + n - 1, 0) === B(r, 0) && U32(r + n - 1, 4) === 0) n--;
+      // 【変更 0.1736】終わりの印は「種類、0 か 0x80、0、0」で始まり座標が 0, 0 の行。4〜15 バイト目は 0 とは限らない。0.1735 までは
+      //   1 バイト目 0・4 バイト目の u32 0 のものしか印と見なかったので、版 16・21 の折れ線 (0x82・0x83) で印の行を座標 0, 0 の頂点として読み、
+      //   用紙の枠や長方形から用紙の中心 (原点) へ向かう線を描いていた (作者の知らせ、15・16_標準横断図)
+      const e = r + n - 1;
+      if (B(r, 2) === 1 && n > 1 && B(e, 0) === B(r, 0) && (B(e, 1) & 0x7f) === 0 && B(e, 2) === 0 && B(e, 3) === 0 && X(e) === 0 && Y(e) === 0) n--;
       // 【追加 0.1343】3 バイト目 = 0x88 は消した図形・前の版の写しで、DynaCAD でも縮小画像でも見えない
       recs.push({ t: B(r, 0), r, n, part: (B(r, 2) & 0x20) !== 0, hidden: B(r, 3) === 0x88 });
       r += U32(r, 4);
@@ -716,8 +720,10 @@ function dczEmitter(c: {
         push(new CadLine(P(a, xf), P(b, xf), pr)); count('線'); return true;
       }
       case 0x82: case 0x83: case 0x88: {
+        // 【追加 0.1736】3 行目の 4 バイト目 = 頂点の数 (版 16・21 の見本で全部そう)。記録の行がそれより多いときは頂点の数までにする
+        const c = U32(h0 + 2, 4), last = c >= 2 && c < n - 2 ? 2 + c : n;
         const vs: Point2D[] = [];
-        for (let k = 2; k < n; k++) { const p = pt(h0 + k); if (p) vs.push(P(p, xf)); }
+        for (let k = 2; k < last; k++) { const p = pt(h0 + k); if (p) vs.push(P(p, xf)); }
         if (vs.length < 2) throw new Error('折れ線の頂点が足りない');
         push(new CadPolyline(vs.map(p => new CadPolyline.Vertex(p)), t !== 0x82, pr)); count('折れ線'); return true;
       }
