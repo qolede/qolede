@@ -35,7 +35,9 @@ const SIG = 'DynaCAD';
 /** 【追加 0.1343】版ごとの、本体を戻した後の大きさが書いてある位置 (初期行から何バイト前か) */
 const DCZ_SIZE_BACK: Record<string, number> = { '7': 152, '9': 152, '12': 152, '16': 154, '21': 162 };
 /** 部品の表の終わりの行 (縮尺の文字「1:100」など) */
-const SCALE_LABEL = /^\d+(\.\d+)?:\d+(\.\d+)?$/;
+// 【変更 0.1737】前に縮尺の種類の字が付くもの (「測1:50000」など) も。0.1736 までは数字で始まるものだけを見たので、01　位置図の部品
+//   (1:50000 の道路の線 137 本) を部品と分からず、配置されていないのに用紙の上に描いていた
+const SCALE_LABEL = /^[^\d:]{0,4}\d+(\.\d+)?:\d+(\.\d+)?$/;
 /** ペンの色の既定 (見本の先頭の表と同じ。表が見つからないときに使う) */
 const DEFAULT_PENS: number[][] = [[0, 0, 0], [255, 0, 0], [0, 255, 0], [0, 0, 255], [255, 255, 0], [255, 0, 255], [0, 255, 255], [255, 255, 255],
   [192, 0, 128], [192, 128, 64], [255, 128, 0], [128, 192, 128], [0, 128, 255], [128, 64, 255], [192, 192, 192], [128, 128, 128]];
@@ -65,7 +67,7 @@ export interface DczMeta {
   partFile: boolean;   // 【追加 0.1677】部品のファイル (.pzd。署名の後が 1A 00 02)
 }
 
-interface Def { base: Point2D; min: Point2D; max: Point2D; ents: { t: number; rows: number; n: number }[]; flagged: boolean; row: number }
+interface Def { base: Point2D; min: Point2D; max: Point2D; ents: { t: number; rows: number; n: number }[]; flagged: boolean; row: number; prefixed?: boolean }
 
 export const DczReader = {
   isDcz(u8: Uint8Array): boolean {
@@ -508,14 +510,14 @@ function readPartTable({ nRows, U32, B, pt, str }: DczRows) {
   const defs: Def[] = [];
   let defsEnd = nRows;   // 部品の表の最後の行
   for (let r = 6; r < nRows; r++) {
-    if (U32(r, 0) !== 0 || U32(r, 4) !== 0 || B(r, 8) < 0x30 || B(r, 8) > 0x39) continue;
+    if (U32(r, 0) !== 0 || U32(r, 4) !== 0 || B(r, 8) === 0) continue;
     const lab = str(r);
     if (!SCALE_LABEL.test(lab)) continue;
     let all = true;
     for (let k = 1; k <= 5; k++) if (U32(r - k, 0) !== 0) all = false;
     if (!all) continue;
     const mn = pt(r - 6), mx = pt(r - 5), base = pt(r - 4);
-    defs.push({ base: base || new Point2D(0, 0), min: mn || new Point2D(Infinity, Infinity), max: mx || new Point2D(-Infinity, -Infinity), ents: [], flagged: false, row: r });
+    defs.push({ base: base || new Point2D(0, 0), min: mn || new Point2D(Infinity, Infinity), max: mx || new Point2D(-Infinity, -Infinity), ents: [], flagged: false, row: r, prefixed: !/^\d/.test(lab) });
     defsEnd = r;
   }
   return { defs, defsEnd };
@@ -621,7 +623,7 @@ function reachGroups({ U32 }: DczRows, grp: DczGroups | null, groupOf: (r: numbe
   return { reached, owner, members };
 }
 
-function assignParts({ nRows, U32, pt }: DczRows, recs: DczRec[], defs: Def[], defsEnd: number, partFile: boolean) {
+function assignParts({ nRows, U32, B, pt }: DczRows, recs: DczRec[], defs: Def[], defsEnd: number, partFile: boolean) {
   // 部品の中身。版 7 は中身に印 (2 バイト目 0x20) があり、範囲に入る部品の表に振り分ける。
   // 版 9 は印が無く、部品の表の後ろに「名前の行、u32 2 と 0 の 2 行 (8 バイト目 = 中身の行数)、中身」が表の順に並ぶ
   const inside = (rec: { r: number; n: number }, d: Def) => {
@@ -648,8 +650,16 @@ function assignParts({ nRows, U32, pt }: DczRows, recs: DczRec[], defs: Def[], d
     if (!defs.some(d => d.flagged)) {
       let k = 0;
       for (let q = defsEnd + 1; q + 1 < nRows && k < defs.length; q++) {
-        if (U32(q, 0) !== 0 || U32(q, 4) !== 2 || U32(q + 1, 0) !== 0 || U32(q + 1, 4) !== 0 || U32(q + 1, 8) !== U32(q, 8)) continue;
-        const from = q + 2, to = from + U32(q, 8), d = defs[k++];
+        // 【変更 0.1737】中身の前の表は「u32 0、表の行数 m、中身の行数の合計」の行と、m − 1 行の「0、始まり、行数、レイヤ」(レイヤごとの区分)。
+        //   0.1736 までは区分が 1 つ (m = 2) のものしか見分けなかったので、区分が 2 つ以上の部品 (01　位置図) の中身を図面に描いていた
+        const m = U32(q, 4), tot = U32(q, 8);
+        if (U32(q, 0) !== 0 || m < 2 || m > 64 || tot < 1 || q + m + tot > nRows) continue;
+        let sum = 0;
+        for (let j = 1; j < m && sum >= 0; j++) sum = U32(q + j, 0) === 0 && U32(q + j, 4) === sum ? sum + U32(q + j, 8) : -1;
+        // 区分が 2 つ以上の表は図面全体のレイヤの区分の表と同じ形で、部品の表のすぐ後のもの (見本 40 個ほど) は DynaCAD が描く図面の本体。
+        //   なので、縮尺の前に字が付く部品 (0.1737 で見分けるようにしたもの) で、すぐ前に名前の行 (u32 1) があるものだけ部品の中身にする
+        if (sum !== tot || (m > 2 && !(defs[k].prefixed && U32(q - 1, 0) === 0 && U32(q - 1, 4) === 1 && B(q - 1, 8) !== 0))) continue;
+        const from = q + m, to = from + tot, d = defs[k++];
         for (const rec of recs) {
           if (rec.r >= from && rec.r < to && rec.t !== 0x98) { if (!rec.hidden) d.ents.push({ t: rec.t, rows: rec.r, n: rec.n }); rec.part = true; }
         }
@@ -950,7 +960,12 @@ function dczEmitter(c: {
     if (at && rowsN >= 1 && rowsN < n) {
       const text = str(tRow, 8, rowsN).replace(/\r\n?/g, '\n').trim().split('\n')[0];
       if (text) {
-        const t = new CadText(P(at, xf), h * sx, text, rotDeg, 1.0, '', 1, 0, P(at, xf), pr);
+        // 【変更 0.1737】名前の位置 (4 行目) が棚の端にあるもの (01　位置図の「事業位置」) は、そこから右へ書く (左揃え)。
+        //   棚の中ほどにあるもの (ほかの見本は全部) は今までどおり中央揃え。0.1736 までは全部を中央揃えにしたので、端にあるものは
+        //   名前の半分が引出線に重なっていた
+        const end = vs[vs.length - 1], mid = vs.length >= 2 ? new Point2D((end.x + vs[vs.length - 2].x) / 2, (end.y + vs[vs.length - 2].y) / 2) : end;
+        const left = vs.length >= 2 && Math.hypot(at.x - end.x, at.y - end.y) < Math.hypot(at.x - mid.x, at.y - mid.y);
+        const t = left ? new CadText(P(at, xf), h * sx, text, rotDeg, 1.0, '', 0, 0, null, pr) : new CadText(P(at, xf), h * sx, text, rotDeg, 1.0, '', 1, 0, P(at, xf), pr);
         t.literal = true;
         push(t);
       }

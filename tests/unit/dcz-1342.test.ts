@@ -14,7 +14,7 @@ const u32 = (r: Row, o: number, v: number) => { new DataView(r.buffer).setUint32
 const f64 = (r: Row, x: number, y: number) => { const dv = new DataView(r.buffer); dv.setFloat64(16, x, true); dv.setFloat64(24, y, true); return r; };
 const bytes = (r: Row, o: number, b: number[]) => { r.set(b, o); return r; };
 // Shift_JIS (見本で使う字だけ)
-const SJ: Record<string, number[]> = { 'テ': [0x83, 0x65], 'ス': [0x83, 0x58], 'ト': [0x83, 0x67], '図': [0x90, 0x7d], '面': [0x96, 0xca], '画': [0x89, 0xe6], '像': [0x91, 0x9c] };
+const SJ: Record<string, number[]> = { 'テ': [0x83, 0x65], 'ス': [0x83, 0x58], 'ト': [0x83, 0x67], '図': [0x90, 0x7d], '面': [0x96, 0xca], '画': [0x89, 0xe6], '像': [0x91, 0x9c], '測': [0x91, 0xaa] };
 const sj = (s: string) => { const out: number[] = []; for (const ch of s) out.push(...(SJ[ch] || [ch.charCodeAt(0)])); return out; };
 
 /** 見出しの行 (種類・行数・色・線種・線幅・レイヤ・範囲の最小) と 2 行目 (番号・範囲の最大) */
@@ -493,4 +493,44 @@ test('DczReader 0.1691: 文字は NUL で終わり、複数行の本文の続き
   const doc = DczReader.parse(build([...layers(['テスト']), ...text('テスト', 0, 0, 3, 9)]));
   const t = doc.entities().find(e => e instanceof CadText) as CadText;
   expect(t.text()).toBe('テスト');
+});
+
+// 【追加 0.1737】01　位置図: 縮尺の前に字の付く部品 (「測1:50000」) と、名前が棚の端にある引出線
+describe('DczReader 0.1737', () => {
+  /** 部品の表 7 行 (縮尺 lab)、名前の行、区分が 2 つの表 (2 行ずつ、レイヤ 1・2)、中身の線 2 本 */
+  const part = (lab: string) => [
+    f64(row(), 0, 0), f64(row(), 10, 10), f64(row(), 0, 0), f64(row(), 0, 90), f64(row(), 1, 1), f64(row(), 1, 1), bytes(row(), 8, sj(lab)),
+    bytes(u32(row(), 4, 1), 8, sj('テスト')),
+    u32(u32(row(), 4, 3), 8, 4), u32(u32(u32(row(), 4, 0), 8, 2), 12, 1), u32(u32(u32(row(), 4, 2), 8, 2), 12, 2),
+    ...line([1, 1], [9, 1]), ...line([1, 2], [9, 2]),
+  ];
+  const xs = (lab: string) => {
+    nextId = 1;
+    ParseWarn.reset();
+    const doc = DczReader.parse(build([...layers(['テスト', '図面']), ...line([0, 50], [100, 50]), ...part(lab)]));
+    return (doc._entities.filter(e => e instanceof CadLine) as CadLine[]).map(l => l.start().y);
+  };
+
+  test('縮尺の前に字が付く部品の中身 (区分が 2 つ) は、配置されていなければ描かない', () => {
+    expect(xs('測1:50000')).toEqual([50]);
+  });
+
+  test('字の付かない縮尺の表の後の区分の表は、今までどおり図面の本体として描く', () => {
+    expect(xs('1:50000')).toEqual([50, 1, 2]);
+  });
+
+  /** 引出線付きの名前: 矢の先 (0,0)、折れ (10,10)、棚の端 (30,10)。名前の位置 at */
+  const label = (at: [number, number]) => [
+    ...head(0x93, 10, 1, 1, [0, 0], [30, 10]), row(), P(0x93, at[0], at[1]), P(0x93, 3, 30),
+    u32(P(0x93, 0, 0), 4, 3), P(0x93, 10, 10), P(0x93, 30, 10),
+    bytes(u32(row(), 4, 1), 8, sj('AB')), f64(u32(row(), 4, 5), 3, 3),
+  ];
+  test.each([[[30, 10], 0], [[20, 10], 1]] as [[number, number], number][])('名前の位置 %j が棚の端なら左揃え、中ほどなら中央揃え (%i)', (at, ha) => {
+    nextId = 1;
+    ParseWarn.reset();
+    const doc = DczReader.parse(build([...layers(['テスト']), ...line([0, 50], [100, 50]), ...label(at)]));
+    const t = doc._entities.find(e => e instanceof CadText) as CadText;
+    expect(t?.txt).toBe('AB');
+    expect(t.ha).toBe(ha);
+  });
 });
