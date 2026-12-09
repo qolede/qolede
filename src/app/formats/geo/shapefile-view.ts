@@ -93,11 +93,13 @@ export const ShpEncoding = {
 
 // -------------------------------------------------------------------------------------------------
 // dBASE の表 (.dbf)
-interface DbfField { raw: Uint8Array; name: string; type: string; len: number; dec: number; off: number }
+// 【変更 0.1714】nullBit・varBit: VFP の隠しの項目 _NullFlags の中の、この項目の「値なし (NULL)」の印と「長さが短い」の印のビットの番号
+interface DbfField { raw: Uint8Array; name: string; type: string; len: number; dec: number; off: number; nullBit?: number; varBit?: number }
 // 【変更 0.1711】vfp: Visual FoxPro の表 (先頭のバイトが 0x30〜0x32)。hidden: 隠しの項目 (VFP の _NullFlags など) の数 (fields には入れない)。
 // memo: 項目にメモ (M・G・P、VFP でない B) があるか
+// 【変更 0.1714】nulls: VFP の _NullFlags の行の中の場所と長さ (無ければ null)
 export interface DbfHead { version: number; records: number; headerLen: number; recordLen: number; ldid: number; fields: DbfField[]; updated: string;
-  vfp: boolean; hidden: number; memo: boolean }
+  vfp: boolean; hidden: number; memo: boolean; nulls: { off: number; len: number } | null }
 /** 【追加 0.1711】メモのファイル (.dbt・.fpt) から番号の中身を取り出す。無い・読めない番号は null */
 export type DbfMemo = (index: number) => Uint8Array | null;
 export const Dbf = {
@@ -109,11 +111,11 @@ export const Dbf = {
     const records = dv.getUint32(4, true), headerLen = dv.getUint16(8, true), recordLen = dv.getUint16(10, true);
     if (headerLen < 33 || recordLen < 1) throw new Error('.dbf のヘッダーの値が不正です');
     const fields: DbfField[] = [];
-    const desc: { p: number; e: number; type: string; len: number; dec: number; sys: boolean }[] = [];
+    const desc: { p: number; e: number; type: string; len: number; dec: number; sys: boolean; flags: number }[] = [];
     for (let p = 32; p + 32 <= Math.min(head.length, headerLen) && head[p] !== 0x0D; p += 32) {
       let e = p; while (e < p + 11 && head[e] !== 0) e++;
       // 【追加 0.1711】VFP の項目の印 (18 バイト目) の 0x01 は隠しの項目 (_NullFlags。型 0)。行の中の場所は取るが列には出さない (dbfread と同じ)
-      desc.push({ p, e, type: String.fromCharCode(head[p + 11]).toUpperCase(), len: head[p + 16], dec: head[p + 17], sys: head[p + 11] === 0x30 || (version >= 0x30 && version <= 0x32 && (head[p + 18] & 1) === 1) });
+      desc.push({ p, e, type: String.fromCharCode(head[p + 11]).toUpperCase(), len: head[p + 16], dec: head[p + 17], sys: head[p + 11] === 0x30 || (version >= 0x30 && version <= 0x32 && (head[p + 18] & 1) === 1), flags: head[p + 18] });
     }
     // 文字の項目は 17 バイト目も長さの上位 (Clipper・FoxPro の長い文字の項目)。
     // 【変更 0.969】dBASE の規格では文字の項目の小数の桁は 0。上位として読んだ長さの合計が 1 行の長さに合わないときは、
@@ -121,17 +123,44 @@ export const Dbf = {
     const sumWith = (ext: boolean) => desc.reduce((n, d) => n + (ext && d.type === 'C' ? d.len + d.dec * 256 : d.len), 1);
     const ext = desc.some(d => d.type === 'C' && d.dec) ? sumWith(true) === recordLen || sumWith(false) !== recordLen : false;
     let off = 1, hidden = 0;   // 先頭の 1 バイトは削除の印
+    // 【追加 0.1714】VFP の _NullFlags のビットの割り当て (Microsoft の Table File Structure): 項目の並びの順に、Varchar・Varbinary (V・Q) は
+    // 「長さが短い」のビットを 1 つ、値なしにできる項目 (印の 0x02) は「値なし」のビットを 1 つ (V・Q では長さのビットの次)。0.1713 までは
+    // 見ておらず、短い V の値の後ろに長さのバイト (制御文字) が付き、値なし (NULL) の項目に空白や 0 を出した (27 回目のレビューの R4)
+    const vfpTable = version >= 0x30 && version <= 0x32;
+    let bit = 0, nulls: { off: number; len: number } | null = null;
     for (const d of desc) {
       const flen = ext && d.type === 'C' ? d.len + d.dec * 256 : d.len;
-      if (d.sys) hidden++;
-      else fields.push({ raw: head.slice(d.p, d.e), name: '', type: d.type, len: flen, dec: d.type === 'C' ? 0 : d.dec, off });
+      if (d.sys) { hidden++; if (vfpTable && d.type === '0' && !nulls) nulls = { off, len: flen }; }
+      else {
+        const f: DbfField = { raw: head.slice(d.p, d.e), name: '', type: d.type, len: flen, dec: d.type === 'C' ? 0 : d.dec, off };
+        if (vfpTable && (d.type === 'V' || d.type === 'Q')) f.varBit = bit++;
+        if (vfpTable && (d.flags & 2)) f.nullBit = bit++;
+        fields.push(f);
+      }
       off += flen;
     }
     if (!fields.length) throw new Error('.dbf に項目がありません');
     const y = head[1], updated = y || head[2] ? (1900 + y) + '-' + String(head[2]).padStart(2, '0') + '-' + String(head[3]).padStart(2, '0') : '';
-    const vfp = version >= 0x30 && version <= 0x32;
+    const vfp = vfpTable;
     const memo = fields.some(f => f.type === 'M' || f.type === 'G' || f.type === 'P' || (f.type === 'B' && !vfp));
-    return { version, records, headerLen, recordLen, ldid: head[29], fields, updated, vfp, hidden, memo };
+    return { version, records, headerLen, recordLen, ldid: head[29], fields, updated, vfp, hidden, memo, nulls: nulls && bit ? nulls : null };
+  },
+  /**
+   * 【追加 0.1714】文字コードを推し量る見本から、文字の項目 (C・V) でない所を除く。整数・実数・日時・通貨・メモの番号 (I・O・B・T・Y・
+   * VFP の M など) は 2 進の値で、0x80 以上のバイトが UTF-8 として読めないので、言語ドライバ ID の無い UTF-8 の表を Shift_JIS と
+   * 推し量り、字が全部化けた (27 回目のレビューの R5)。文字の項目が 1 つも無ければ、そのまま返す
+   */
+  textBytes(h: DbfHead, rows: Uint8Array): Uint8Array {
+    const tf = h.fields.filter(f => f.type === 'C' || f.type === 'V');
+    if (!tf.length || tf.length === h.fields.length && !h.hidden) return rows;
+    const per = tf.reduce((n, f) => n + f.len + 1, 0), n = Math.floor(rows.length / h.recordLen);
+    const out = new Uint8Array(n * per);
+    let p = 0;
+    for (let i = 0; i < n; i++) {
+      const at = i * h.recordLen;
+      for (const f of tf) { out.set(rows.subarray(at + f.off, Math.min(at + h.recordLen, at + f.off + f.len)), p); p += f.len; out[p++] = 0x20; }
+    }
+    return out.subarray(0, p);
   },
   decodeNames(h: DbfHead, dec: TextDecoder) {
     for (const f of h.fields) f.name = dec.decode(f.raw).trim() || '(名前なし)';
@@ -140,8 +169,12 @@ export const Dbf = {
   // 【変更 0.1711】memo: メモのファイルの読み手 (Dbf.memoReader)。あればメモの項目に中身を出す (無ければ今までどおり番号)
   values(h: DbfHead, rec: Uint8Array, dec: TextDecoder, memo?: DbfMemo | null): { deleted: boolean; vals: string[] } {
     const vals: string[] = [];
+    const nf = h.nulls, flag = (k: number | undefined) => nf != null && k !== undefined && (k >> 3) < nf.len && ((rec[nf.off + (k >> 3)] ?? 0) >> (k & 7) & 1) === 1;
     for (const f of h.fields) {
-      const b = rec.subarray(f.off, Math.min(rec.length, f.off + f.len));
+      // 【追加 0.1714】VFP の値なし (NULL) は空。短い V・Q は最後のバイトが値の長さ (27 回目のレビューの R4)
+      if (flag(f.nullBit)) { vals.push(''); continue; }
+      let b = rec.subarray(f.off, Math.min(rec.length, f.off + f.len));
+      if (flag(f.varBit) && b.length) b = b.subarray(0, Math.min(b.length - 1, b[b.length - 1]));
       const dv = () => new DataView(b.buffer, b.byteOffset, b.length);
       let v: string;
       // 【追加 0.1711】Visual FoxPro の型 (dbfread の field_parser と同じ読み方): T 日時 (ユリウス日 + 午前 0 時からのミリ秒)、
@@ -344,7 +377,7 @@ export const ShpView = {
     if (h.headerLen > u8.length) { u8 = new Uint8Array(await dbfFile.slice(0, h.headerLen).arrayBuffer()); h = Dbf.head(u8); }
     // 【変更 0.952】見本は行の切れ目で切る (字の途中で切れると、UTF-8 の表が Shift_JIS と推し量られて全部化けた)
     const sampleLen = h.recordLen > 0 ? Math.max(h.recordLen, Math.floor(SHP_DBF_SAMPLE_BYTES / h.recordLen) * h.recordLen) : SHP_DBF_SAMPLE_BYTES;
-    const sample = new Uint8Array(await dbfFile.slice(h.headerLen, h.headerLen + sampleLen).arrayBuffer());
+    const sample = Dbf.textBytes(h, new Uint8Array(await dbfFile.slice(h.headerLen, h.headerLen + sampleLen).arrayBuffer()));   // 【変更 0.1714】
     const names = new Uint8Array(h.fields.reduce((n, f) => n + f.raw.length + 1, 0));
     let p = 0; for (const f of h.fields) { names.set(f.raw, p); p += f.raw.length + 1; names[p - 1] = 0x20; }
     const both = new Uint8Array(names.length + sample.length); both.set(names); both.set(sample, names.length);
@@ -573,7 +606,6 @@ export const ShpView = {
     vs.forEach((v, i) => { const p = r.toScreen(v.point.x, v.point.y); if (i) ctx.lineTo(p[0], p[1]); else ctx.moveTo(p[0], p[1]); });
     if (e.closed()) ctx.closePath();
   },
-  /** .dbf を単独で開いたとき: 同じフォルダの .cpg を見て、CSV (UTF-8) に直す */
   /** 【追加 0.1711】同じフォルダの同じ名前のメモのファイル (.fpt・.dbt) を読む。無ければ番号のまま出す旨の注記 */
   async memoOf(fileData: FileRec, h: DbfHead): Promise<{ memo: DbfMemo | null; note: string }> {
     const r = ShpView.findSibling(fileData, 'fpt') || ShpView.findSibling(fileData, 'dbt');
@@ -583,6 +615,7 @@ export const ShpView = {
     const u8 = new Uint8Array(await (cut ? r.file.slice(0, DBF_MEMO_BYTES) : r.file).arrayBuffer());
     return { memo: Dbf.memoReader(u8, kind, h.version), note: '。メモの項目は ' + r.name + ' から読みました' + (cut ? ' (先頭の ' + Math.round(DBF_MEMO_BYTES / 1048576) + ' MB まで)' : '') };
   },
+  /** .dbf を単独で開いたとき: 同じフォルダの .cpg を見て、CSV (UTF-8) に直す (【変更 0.1714】0.1711 で上の memoOf の注釈と入れ違っていた) */
   async dbfAsCsv(fileData: FileRec, f: Blob): Promise<{ bytes: Uint8Array; note: string }> {
     try {
       const cpg = await ShpView.text(ShpView.findSibling(fileData, 'cpg'), 256);

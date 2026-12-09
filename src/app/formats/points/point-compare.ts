@@ -228,7 +228,9 @@ export function diffStats(diff: Float32Array, n: number, tol: number, cell = 0, 
       if (shown && !shown(i)) continue;
       const d = diff[i];
       if (isNoDiff(d)) continue;
-      const key = Math.floor(pos[i * 3] / cell) * 4194304 + Math.floor(pos[i * 3 + 1] / cell);
+      // 【変更 0.1714】升の X の番号に掛ける数を 2^22 → 2^26 に。Y の番号が ±2^21 (0.1 m の升で約 210 km) を超えると隣の列の升と鍵が重なった
+      // (12 回目のレビューの X4。27 回目のレビューの見直しで採用、R7)。2^26 なら ±3,300 km まで重ならず、鍵は 2^53 の内に収まる
+      const key = Math.floor(pos[i * 3] / cell) * 67108864 + Math.floor(pos[i * 3 + 1] / cell);
       const v = sum.get(key);
       if (v) { v[0] += d; v[1]++; } else sum.set(key, [d, 1]);
     }

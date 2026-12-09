@@ -705,7 +705,7 @@ export const Jtd = (() => {
     const identity=()=>[1,0,0,1,0,0];
     const mul=(a: number[],c: number[])=>[a[0]*c[0]+a[2]*c[1],a[1]*c[0]+a[3]*c[1],a[0]*c[2]+a[2]*c[3],a[1]*c[2]+a[3]*c[3],a[0]*c[4]+a[2]*c[5]+a[4],a[1]*c[4]+a[3]*c[5]+a[5]];
     const color=(n: number)=>'#'+[n&255,(n>>>8)&255,(n>>>16)&255].map(n=>n.toString(16).padStart(2,'0')).join('');
-    let state: { matrix: number[]; brush: string; pen: string; penWidth: number; font: any; textColor: string; align: number; fillRule: string }={matrix:identity(),brush:'#ffffff',pen:'#000000',penWidth:1,font:null,textColor:'#000000',align:0,fillRule:'evenodd'},p=0,count=0,eof=false;
+    let state: { matrix: number[]; brush: string; pen: string; penWidth: number; font: any; textColor: string; align: number; fillRule: string; arcCw: boolean }={matrix:identity(),brush:'#ffffff',pen:'#000000',penWidth:1,font:null,textColor:'#000000',align:0,fillRule:'evenodd',arcCw:false},p=0,count=0,eof=false;   // 【変更 0.1714】arcCw: 弧の向き (既定は左回り)
     const transform=()=>`transform="matrix(${state.matrix.join(' ')})"`;
     let pos=[0,0];   // 【追加 0.405】今の位置 (more のときだけ使う)
     const sw=()=>state.penWidth>0?`stroke-width="${state.penWidth}"`:'stroke-width="1" vector-effect="non-scaling-stroke"';   // 【追加 0.405】幅 0 のペンは画面の 1 画素
@@ -782,7 +782,22 @@ export const Jtd = (() => {
         const x0=I(p+8),y0=I(p+12),x1=I(p+16),y1=I(p+20);
         parts.push(type===42?`<ellipse cx="${(x0+x1)/2}" cy="${(y0+y1)/2}" rx="${Math.abs(x1-x0)/2}" ry="${Math.abs(y1-y0)/2}" ${transform()} fill="${state.brush}" stroke="${state.pen}" ${sw()}/>`
           :`<rect x="${Math.min(x0,x1)}" y="${Math.min(y0,y1)}" width="${Math.abs(x1-x0)}" height="${Math.abs(y1-y0)}" ${transform()} fill="${state.brush}" stroke="${state.pen}" ${sw()}/>`);
-      }else if(more && type===27 && need(16)){pos=[I(p+8),I(p+12)];}
+      }else if(more && (type===45||type===46||type===47) && need(40)){
+        // 【追加 0.1714】RTF の EMF: 弧 (45 EMR_ARC)・弦 (46 EMR_CHORD)・扇形 (47 EMR_PIE)。囲む四角と、始まり・終わりの向きを示す点 (MS-EMF 2.3.5)。
+        // 向きは EMR_SETARCDIRECTION (57。既定は左回り)。始まりと終わりが同じ向きなら楕円の全周 (GDI と同じ。WMF の 0.1651 と同じく半周 2 つ)。
+        // 0.1713 までは描かずに「描けなかった命令」に数えていた (25 回目のレビューで見送り、27 回目のレビューの R6 で採用)
+        const le=I(p+8),to=I(p+12),ri=I(p+16),bo=I(p+20),cx=(le+ri)/2,cy=(to+bo)/2,rx=Math.abs(ri-le)/2,ry=Math.abs(bo-to)/2;
+        if(rx>0&&ry>0){
+          const f2=(v: number)=>String(Math.round(v*100)/100),P=(a: number)=>f2(cx+rx*Math.cos(a))+','+f2(cy+ry*Math.sin(a));
+          const a0=Math.atan2((I(p+28)-cy)/ry,(I(p+24)-cx)/rx),a1=Math.atan2((I(p+36)-cy)/ry,(I(p+32)-cx)/rx);
+          let d=state.arcCw?a1-a0:a0-a1;while(d<=0)d+=2*Math.PI;   // 図の座標は下向きが正なので、左回りは角度の減る向き
+          const sweep=state.arcCw?1:0,half=state.arcCw?a0+Math.PI:a0-Math.PI,R=f2(rx)+','+f2(ry);
+          let path=P(a0)===P(a1)?`M${P(a0)} A${R} 0 0 ${sweep} ${P(half)} A${R} 0 0 ${sweep} ${P(a0)}`:`M${P(a0)} A${R} 0 ${d>Math.PI?1:0} ${sweep} ${P(a1)}`;
+          if(type===47)path+=` L${f2(cx)},${f2(cy)} Z`;else if(type===46)path+=' Z';
+          parts.push(`<path d="${path}" ${transform()} fill="${type===45?'none':state.brush}" stroke="${state.pen}" ${sw()}/>`);
+        }
+      }else if(more && type===57 && need(12)){state.arcCw=U(p+8)===2;}   // 【追加 0.1714】EMR_SETARCDIRECTION (1 左回り・2 右回り)
+      else if(more && type===27 && need(16)){pos=[I(p+8),I(p+12)];}
       else if(more && type===54 && need(16)){
         const x=I(p+8),y=I(p+12);
         parts.push(`<line x1="${pos[0]}" y1="${pos[1]}" x2="${x}" y2="${y}" ${transform()} stroke="${state.pen}" ${sw()}/>`);pos=[x,y];
