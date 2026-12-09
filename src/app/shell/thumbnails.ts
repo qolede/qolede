@@ -354,6 +354,11 @@ async function renderCadThumbnail(file: File, canvas: ThumbCanvas, px: number, s
     if (typeof stale === 'function' && stale()) return;
     // 【変更 0.105】size は Gallery.thumbPx() = タイル実寸 × dpr × 2 なので、
     // 描画側にも同じ倍率を伝えて論理サイズをタイル実寸に合わせる。
+    // 【変更 0.1738】縮小画像は CPU で描く canvas (willReadFrequently) に描く。CadRenderer は縮小画像を 1 回で全部描くので、
+    //   GPU で描く canvas だと、図形の多い図面 (dcz の 10〜40 MB のものなど) では描く命令が一度に GPU に渡り、GPU の処理が
+    //   長くかかって止められ (GPU のやり直し)、画面全体が一瞬白くなって、それまでに描いた縮小画像が全部消えていた (作者の知らせ、
+    //   samples\dcz の一覧が 1.位置図 の辺りで白くなる)。canvas の作りは最初の getContext で決まるので、CadRenderer より先に呼ぶ
+    canvas.getContext('2d', { willReadFrequently: true });
     const renderer = new CadRenderer(canvas, true, Gallery.OVERSAMPLE);
     canvas.width = size;
     canvas.height = size;
