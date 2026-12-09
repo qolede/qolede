@@ -132,6 +132,63 @@ export class SxfFeatureParser { // mathacad/reader/sxf/SxfFeatureParser.java
   }
   static facts = { vertHoriz: 0, nonJis: 0 };   // 【追加 0.974】文字の確認 (textAt が数える)
   static convert(features: SxfFeature[], headerVars?: Record<string, any>, version = '') {
+    // 【変更 0.1731】0.1714 までは 1 本の 359 行だった。読む順はそのままに、定義の表・図形の表・複合曲線と塗り・複合図形・図形の一覧の関数に分けた
+    const D = SxfFeatureParser._sfcDefs(features);
+    const F = SxfFeatureParser._sfcFeatures(features, D);
+    const compositeCurveMembers = SxfFeatureParser._sfcCurves(features, D, F);
+    const blockMembers = SxfFeatureParser._sfcBlocks(D, F);
+    const entities = SxfFeatureParser._sfcAssemble(D, F, blockMembers, compositeCurveMembers);
+    const { layers, blocks, layerNameList, sxfTitle, sheetWidth, sheetHeight, sheetSeen, userFontNames, usedWidths, sheetType, sheetOrient, userColorNo } = D;
+    const { sfigLocates } = F;
+    const sxfRasters = SxfFeatureParser.tagRasters(blocks);   // 【追加 0.575】
+    // ブロック挿入(sfig_locate_feature)からCadInsertを追加(空ブロック参照はスキップ)
+    const locatedBlockNames = new Set<string>();
+    for (const loc of sfigLocates) {
+      try { if (loc.params.length >= 7) locatedBlockNames.add(SxfFeatureParser.unquote(loc.params[1])); } catch (e) { ParseWarn.skip("SxfFeatureParser.convert", e); }
+    }
+    // 【機能改善】mathacad自身にも同じ制約があることをJavaソースで確認したが、
+    // sfig_org_featureで定義されたブロックのうち、どのsfig_locate_featureからも
+    // 参照されない「孤立ブロック」は、ブロックメンバーとして除外されたまま
+    // 二度と復元されず、内容が完全に失われていた(実データで、主要な図面内容を
+    // 含む5本の線分がこのパターンに該当し欠落することを確認済み)。DXF版の
+    // 対応データはこれと全く同じ座標のまま直接エンティティとして存在しており、
+    // 孤立ブロックは元々「常時表示・変形なしの内容」であったことが分かる。
+    // 孤立ブロックの内容をその座標のまま直接エンティティ一覧に追加する。
+    // 【安全化 v0.89】孤立ブロックの中身はブロックのローカル座標系で記録されている
+    // 可能性があり、無条件に取り込むと図面本体から大きく離れた座標が混ざって
+    // effectiveBounds()が暴走し、図面が豆粒になることがある。用紙範囲(既知の場合)
+    // から大きく外れる孤立ブロックは取り込まない。
+    SxfFeatureParser.appendOrphanBlocks(entities, blocks, locatedBlockNames, sheetWidth, sheetHeight);
+    const paperLayouts = [];
+    if (sheetWidth > 0 && sheetHeight > 0) {
+      const fb = new Bounds2D(0, 0, sheetWidth, sheetHeight);
+      paperLayouts.push(new PaperLayout([], fb, fb, [], sheetWidth, sheetHeight, 0));
+    }
+    DocumentPostProcessor.fillDimensionBlockText(entities, blocks); // ※SFCはブロックを持たないがパイプライン統一のため
+    const referenced = DocumentPostProcessor.collectReferencedBlockNames(entities);
+    const expanded = [...entities];
+    DocumentPostProcessor.expandOrphanedDimensionBlocks(expanded, blocks, referenced);
+    // 【修正 0.872】寸法の文字の重複除去は呼ばない。SXF の寸法はフィーチャ 1 つに文字 1 つで、二重にならない。0.871 までは図面の直下の同じ文字・近い数を消していた (0.848 のレビュー C3)
+    const sxfDoc = new CadDocument(headerVars || {}, layers, blocks, expanded, paperLayouts, SxfConstants.buildLineTypeMap());
+    sxfDoc._sxfOrder = true;   // 【追加 0.974】定義の順に描く (実装規約 2-1)
+    // 【追加 0.974】図面確認 (要件書 表 2) のうち読み取りで分かるもの
+    sxfDoc._sxfCheck = SxfCheck.atParse({ sheetSeen, sheetType, orient: sheetOrient, sheetW: sheetWidth, sheetH: sheetHeight, layers: layerNameList,
+      userColors: userColorNo - 16, userFonts: userFontNames, userWidths: Object.values(SxfConstants.userWidths), usedWidths,
+      vertHoriz: SxfFeatureParser.facts.vertHoriz, nonJis: SxfFeatureParser.facts.nonJis, version });
+    if (sxfRasters.length) sxfDoc._sxfRasters = sxfRasters;
+    const tt = sxfTitle.filter(r => r[1]);   // 【追加 0.578】
+    if (tt.length) sxfDoc._sxfTitle = tt;
+    // 【追加 0.579】添付名に書かれた SAF の名前と、ATRU の属性「ファイル名」
+    for (const bn of Object.keys(blocks)) {
+      const a = SxfFeatureParser.parseAttrName(bn);
+      if (a?.saf && !sxfDoc._sxfSafName) sxfDoc._sxfSafName = a.saf;
+      if (a && a.kind === 'ATRU' && a.attr === 'ファイル名' && a.value) (sxfDoc._sxfFiles = sxfDoc._sxfFiles || []).push(a.value);
+      if (a && a.kind === 'ATRF') (sxfDoc._sxfAtrf = sxfDoc._sxfAtrf || []).push(a.figId);   // 【追加 0.1099】
+    }
+    return sxfDoc;
+  }
+  // 【変更 0.1731】色・線種・線幅・用紙・表題欄・フォント・レイヤの定義を読む (convert の 1 回目の読み。中身はそのまま)
+  static _sfcDefs(features: SxfFeature[]) {
     const layers: Record<string, CadLayer> = {
       '0': CadLayer.defaultLayer()
     };
@@ -241,6 +298,11 @@ export class SxfFeatureParser { // mathacad/reader/sxf/SxfFeatureParser.java
         }
       } catch (e) { ParseWarn.skip("SxfFeatureParser.convert", e); }
     }
+    return { layers, blocks, layerNames, layerNameList, userColors, sxfTitle, sheetWidth, sheetHeight, sheetSeen, userFontNames, usedWidths, sheetType, sheetOrient, userColorNo };
+  }
+  // 【変更 0.1731】図形・配置の表を作り、複合図形定義・配置・複合曲線定義を集める (convert の 2 回目の読み)
+  static _sfcFeatures(features: SxfFeature[], D: ReturnType<typeof SxfFeatureParser._sfcDefs>) {
+    const { layerNames, userColors } = D;
     // 【重大修正】以下、sfig_org(ブロック定義)・sfig_locate(ブロック挿入)・
     // composite_curve_org(複合曲線)・ハッチングの処理を追加。
     // mathacad/reader/sxf/SxfFeatureParser.java の process() に相当し、
@@ -293,6 +355,12 @@ export class SxfFeatureParser { // mathacad/reader/sxf/SxfFeatureParser.java
         }
       } catch (e) { ParseWarn.skip("SxfFeatureParser.convert", e); }
     }
+    return { entityMap, extraEntities, attached, curveOutline, sfigOrgs, sfigLocates, compositeCurveOrgs, featureIds, featureIdxOf };
+  }
+  // 【変更 0.1731】複合曲線の外形と、それを使う塗り・ハッチング (convert の 3・4 回目の読み)。返すのは構成要素 (描かない図形) の番号
+  static _sfcCurves(features: SxfFeature[], D: ReturnType<typeof SxfFeatureParser._sfcDefs>, F: ReturnType<typeof SxfFeatureParser._sfcFeatures>) {
+    const { layerNames, userColors } = D;
+    const { entityMap, attached, curveOutline, compositeCurveOrgs, featureIds, featureIdxOf } = F;
     // 【変更 0.858】複合曲線 (composite_curve_org_feature) と塗り・ハッチングを、実物の SFC の書き方に合わせて読み直した (0.802 のレビューの C1)。
     //  ・複合曲線定義は、部分図 (sfig_org) と同じ「集合体の定義」で、構成する曲線の後ろに書かれる:
     //      #440 = polyline_feature(...)   #450 = composite_curve_org_feature('色','線種','線幅','表示')
@@ -360,6 +428,12 @@ export class SxfFeatureParser { // mathacad/reader/sxf/SxfFeatureParser.java
     }
     // どの塗りからも使われない複合曲線の外形は、0.858 と同じく定義のフィーチャ番号で置く
     { let no = 0; for (const org of compositeCurveOrgs) { no++; const o = curveOutline.get(no); if (o && org.id !== undefined) entityMap[org.id] = o; } }
+    return compositeCurveMembers;
+  }
+  // 【変更 0.1731】複合図形定義 (sfig_org) から複合図形 (CadBlock) を作り、測地座標系の部分図の X・Y を入れ替える。返すのは複合図形に入った図形の番号
+  static _sfcBlocks(D: ReturnType<typeof SxfFeatureParser._sfcDefs>, F: ReturnType<typeof SxfFeatureParser._sfcFeatures>) {
+    const { blocks } = D;
+    const { entityMap, attached, sfigOrgs, featureIds, featureIdxOf } = F;
     // ブロック定義(sfig_org_feature)からCadBlockを構築
     const blockMembers = new Set();
     // 【0.103】直前の org の位置。org はまとまりの終端なので、
@@ -428,6 +502,12 @@ export class SxfFeatureParser { // mathacad/reader/sxf/SxfFeatureParser.java
     const sfigKinds = new Map<string, number>();
     for (const org of sfigOrgs) if (org.params.length === 2) sfigKinds.set(SxfFeatureParser.unquote(org.params[0]), SxfFeatureParser.parseInt(org.params[1]));
     SxfGeodetic.apply(blocks, sfigKinds);
+    return blockMembers;
+  }
+  // 【変更 0.1731】図面の直下に置く図形の一覧 (複合図形・複合曲線の構成要素を除く)
+  static _sfcAssemble(D: ReturnType<typeof SxfFeatureParser._sfcDefs>, F: ReturnType<typeof SxfFeatureParser._sfcFeatures>, blockMembers: Set<unknown>, compositeCurveMembers: Set<number>) {
+    const { blocks } = D;
+    const { entityMap, extraEntities, attached } = F;
     // エンティティ一覧を構築(ブロック・複合曲線のメンバーは除外)
     const entities: CadEntity[] = [];
     for (const idStr in entityMap) {
@@ -443,52 +523,7 @@ export class SxfFeatureParser { // mathacad/reader/sxf/SxfFeatureParser.java
       }
     }
     for (const e of extraEntities) entities.push(e);   // 【修正 0.506】push(...配列) は要素が十数万を超えると止まる
-    const sxfRasters = SxfFeatureParser.tagRasters(blocks);   // 【追加 0.575】
-    // ブロック挿入(sfig_locate_feature)からCadInsertを追加(空ブロック参照はスキップ)
-    const locatedBlockNames = new Set<string>();
-    for (const loc of sfigLocates) {
-      try { if (loc.params.length >= 7) locatedBlockNames.add(SxfFeatureParser.unquote(loc.params[1])); } catch (e) { ParseWarn.skip("SxfFeatureParser.convert", e); }
-    }
-    // 【機能改善】mathacad自身にも同じ制約があることをJavaソースで確認したが、
-    // sfig_org_featureで定義されたブロックのうち、どのsfig_locate_featureからも
-    // 参照されない「孤立ブロック」は、ブロックメンバーとして除外されたまま
-    // 二度と復元されず、内容が完全に失われていた(実データで、主要な図面内容を
-    // 含む5本の線分がこのパターンに該当し欠落することを確認済み)。DXF版の
-    // 対応データはこれと全く同じ座標のまま直接エンティティとして存在しており、
-    // 孤立ブロックは元々「常時表示・変形なしの内容」であったことが分かる。
-    // 孤立ブロックの内容をその座標のまま直接エンティティ一覧に追加する。
-    // 【安全化 v0.89】孤立ブロックの中身はブロックのローカル座標系で記録されている
-    // 可能性があり、無条件に取り込むと図面本体から大きく離れた座標が混ざって
-    // effectiveBounds()が暴走し、図面が豆粒になることがある。用紙範囲(既知の場合)
-    // から大きく外れる孤立ブロックは取り込まない。
-    SxfFeatureParser.appendOrphanBlocks(entities, blocks, locatedBlockNames, sheetWidth, sheetHeight);
-    const paperLayouts = [];
-    if (sheetWidth > 0 && sheetHeight > 0) {
-      const fb = new Bounds2D(0, 0, sheetWidth, sheetHeight);
-      paperLayouts.push(new PaperLayout([], fb, fb, [], sheetWidth, sheetHeight, 0));
-    }
-    DocumentPostProcessor.fillDimensionBlockText(entities, blocks); // ※SFCはブロックを持たないがパイプライン統一のため
-    const referenced = DocumentPostProcessor.collectReferencedBlockNames(entities);
-    const expanded = [...entities];
-    DocumentPostProcessor.expandOrphanedDimensionBlocks(expanded, blocks, referenced);
-    // 【修正 0.872】寸法の文字の重複除去は呼ばない。SXF の寸法はフィーチャ 1 つに文字 1 つで、二重にならない。0.871 までは図面の直下の同じ文字・近い数を消していた (0.848 のレビュー C3)
-    const sxfDoc = new CadDocument(headerVars || {}, layers, blocks, expanded, paperLayouts, SxfConstants.buildLineTypeMap());
-    sxfDoc._sxfOrder = true;   // 【追加 0.974】定義の順に描く (実装規約 2-1)
-    // 【追加 0.974】図面確認 (要件書 表 2) のうち読み取りで分かるもの
-    sxfDoc._sxfCheck = SxfCheck.atParse({ sheetSeen, sheetType, orient: sheetOrient, sheetW: sheetWidth, sheetH: sheetHeight, layers: layerNameList,
-      userColors: userColorNo - 16, userFonts: userFontNames, userWidths: Object.values(SxfConstants.userWidths), usedWidths,
-      vertHoriz: SxfFeatureParser.facts.vertHoriz, nonJis: SxfFeatureParser.facts.nonJis, version });
-    if (sxfRasters.length) sxfDoc._sxfRasters = sxfRasters;
-    const tt = sxfTitle.filter(r => r[1]);   // 【追加 0.578】
-    if (tt.length) sxfDoc._sxfTitle = tt;
-    // 【追加 0.579】添付名に書かれた SAF の名前と、ATRU の属性「ファイル名」
-    for (const bn of Object.keys(blocks)) {
-      const a = SxfFeatureParser.parseAttrName(bn);
-      if (a?.saf && !sxfDoc._sxfSafName) sxfDoc._sxfSafName = a.saf;
-      if (a && a.kind === 'ATRU' && a.attr === 'ファイル名' && a.value) (sxfDoc._sxfFiles = sxfDoc._sxfFiles || []).push(a.value);
-      if (a && a.kind === 'ATRF') (sxfDoc._sxfAtrf = sxfDoc._sxfAtrf || []).push(a.figId);   // 【追加 0.1099】
-    }
-    return sxfDoc;
+    return entities;
   }
   // -------------------------------------------------------------------------------------------------
   // 【追加 0.575】ラスタ (画像フィーチャ) を探す。名前が $$ATRU$$ か $$ATRF$$ の作図グループのうち、折線を持つもの。
