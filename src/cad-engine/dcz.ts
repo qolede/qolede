@@ -26,10 +26,12 @@
 //   座標は用紙の上の mm で、用紙の中心がほぼ原点。
 // =================================================================================================
 import { FormatError } from '../common/errors';
-import { dczThumbnail } from './dcz-thumb';   // 【追加 0.1761】
+import { dczPaper, dczThumbnail } from './dcz-thumb';   // 【追加 0.1761】【変更 0.1781】用紙
+import { dczPaperScore, dczPickPaper } from './dcz-paper';   // 【追加 0.1781】
 import { CAD_EXPAND_DOC_ENTITIES, DCZ_DECLARED_BYTES, DCZ_EXPANDED_BYTES, DCZ_IMAGES, DCZ_LAYERS, DCZ_LINE_TYPES, DCZ_RECORD_ROWS, DCZ_SANE_COORD } from '../common/limits';
-import { CadArc, CadCircle, CadColor, CadDocument, CadEllipse, CadHatch, CadHeader, CadLayer, CadLine, CadPolyline, CadText, EntityProperties, ParseProgress, ParseWarn, Point2D } from './model';
+import { CadArc, CadCircle, CadColor, CadDocument, CadEllipse, CadHatch, CadHeader, CadLayer, CadLine, CadPolyline, CadText, EntityProperties, PaperLayout, ParseProgress, ParseWarn, Point2D, Bounds2D } from './model';
 import type { CadEntity, SxfRaster } from './model';
+import type { DczPaperScore } from './dcz-paper';   // 【追加 0.1781】
 
 const ROW = 32;
 const SIG = 'DynaCAD';
@@ -66,6 +68,8 @@ export interface DczMeta {
   groups: number;      // 【追加 0.1677】まとまりの表の件数 (0 = 表が無い)
   groupsDrawn: number; // 【追加 0.1677】参照から辿れて描いたまとまりの数
   partFile: boolean;   // 【追加 0.1677】部品のファイル (.pzd。署名の後が 1A 00 02)
+  /** 【追加 0.1781】用紙の大きさ (mm)・縮小画像との重なり (原点を中心にした用紙と図形全体の F 値)・用紙の範囲で開いたか */
+  paper?: { width: number; height: number; score: DczPaperScore | null; used: 'paper' | 'corner' | null };
 }
 
 interface Def { base: Point2D; min: Point2D; max: Point2D; ents: { t: number; rows: number; n: number }[]; flagged: boolean; row: number; prefixed?: boolean }
@@ -416,6 +420,23 @@ export const DczReader = {
     doc._dcz = meta;
     if (rasters.length) doc._sxfRasters = rasters;   // 【追加 0.1361】SXF・JWW のラスタと同じ経路で描く (app の formats/cad/sxf-raster)
     doc._boundsSkipHidden = true;   // 【追加 0.1362】表示しないレイヤ (DEFPOINTS など) の図形は全体の範囲に入れない
+    // 【追加 0.1781】用紙 (縮小画像の直後の記録) を原点の中心に置いた範囲で開く。DynaCAD の縮小画像はこの範囲を描いたもので、
+    //   用紙の外に並べた写しは入らない (02_施工ステップ2 は縮小画像が 1 枚、全体の範囲では 5 枚)。用紙を原点から離して置いた図面も
+    //   あるので、縮小画像と見比べて用紙が図形全体に負けたときは 0.1780 までどおり全体の範囲で開く (左下を原点に置いた用紙が
+//   はっきり合うときはそれ)。用紙の外の図形も消さずに描く
+    const pp = dczPaper(u8);
+    if (pp) {
+      const paper = new Bounds2D(-pp.width / 2, -pp.height / 2, pp.width / 2, pp.height / 2);
+      let ext: Bounds2D | null = null;
+      try { ext = doc.effectiveBounds(); } catch { ext = null; }
+      if (ext && CadDocument.finiteBounds(ext)) {
+        const th = dczThumbnail(u8);
+        const sc = th ? dczPaperScore(th, all, paper, ext) : null;
+        meta.paper = { width: pp.width, height: pp.height, score: sc, used: dczPickPaper(sc, paper, ext) };
+        const win = meta.paper.used === 'corner' ? new Bounds2D(0, 0, pp.width, pp.height) : paper;
+        if (meta.paper.used) doc._paperLayouts.push(new PaperLayout([], win, win, [], pp.width, pp.height, 0));
+      }
+    }
     return doc;
   }
 };
