@@ -19,6 +19,7 @@
 import { LG_CODES_AS_OF, lgName } from './lg-codes';   // 【追加 0.1066】
 import { SOIL_TEST_CODES, SOIL_TEST_RENAMED, soilStdKey } from './soil-test-codes';   // 【追加 0.1192】
 import { CAD_EXTS, CAD_FOLDER, CAD_RASTER_EXTS, cadKindName, cadName, cadNameIssues } from './cad-name';   // 【追加 0.1189】(0.1190 cadName・cadKindName)
+import { bareXml, xmlPrologEnd } from './xml-prolog';
 
 type SpecLevel = 'error' | 'warn' | 'info';
 // 【変更 0.989】fix: 直し方の一文 (指摘の種類ごとの定型文。fixFor で付ける。無いものもある)
@@ -96,8 +97,8 @@ export function isManagementXml(path: string): boolean {
 }
 /** データの XML (LandXML) か。名前が管理ファイルの形 (LANDXML/LANDXML.XML など) でも、管理ファイルとしては見ない */
 function isDataXml(text: string): boolean {
-  const body = text.replace(/^\uFEFF/, '').replace(/<\?[\s\S]*?\?>|<!--[\s\S]*?-->|<!DOCTYPE[^>[]*(\[[\s\S]*?\])?\s*>/gi, '');
-  return /^\s*<(?:[\w.-]+:)?LandXML[\s>/]/i.test(body);
+  // 【変更 0.1911】前置きは common/xml-prolog で飛ばす (先頭だけを見る。0.1910 までは本文全体を置き換えて、壊れた DOCTYPE で止まることがあった。RF1)
+  return /^<(?:[\w.-]+:)?LandXML[\s>/]/i.test(text.slice(xmlPrologEnd(text)));
 }
 /** 成果品の根 (INDEX_C.XML・INDEX_D.XML などのあるフォルダ。末尾は /) */
 export function specRoots(files: string[]): string[] {
@@ -190,7 +191,7 @@ export function specCheck(inp: SpecInput): SpecResult {
       else { const t = inp.dtds.get(dp); if (t) dtd = parseDtd(t); }
     }
     // XML の書き方
-    const clean = x.text.replace(/^﻿/, '').replace(/<\?xml[^?]*\?>/, '').replace(/<!DOCTYPE[^>[]*(\[[\s\S]*?\])?\s*>/i, '').replace(/\bxmlns="[^"]*"/g, '');
+    const clean = bareXml(x.text, true);   // 【変更 0.1911】common/xml-prolog (RF1)
     const doc = new DOMParser().parseFromString(clean, 'text/xml');
     const perr = doc.getElementsByTagName('parsererror')[0];
     if (perr || !doc.documentElement) {
