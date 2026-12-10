@@ -28,7 +28,7 @@
 import { FormatError } from '../common/errors';
 import { dczThumbnail } from './dcz-thumb';   // 【追加 0.1761】
 import { CAD_EXPAND_DOC_ENTITIES, DCZ_DECLARED_BYTES, DCZ_EXPANDED_BYTES, DCZ_IMAGES, DCZ_LAYERS, DCZ_LINE_TYPES, DCZ_RECORD_ROWS, DCZ_SANE_COORD } from '../common/limits';
-import { CadArc, CadCircle, CadColor, CadDocument, CadEllipse, CadHatch, CadHeader, CadLayer, CadLine, CadPolyline, CadText, EntityProperties, ParseWarn, Point2D } from './model';
+import { CadArc, CadCircle, CadColor, CadDocument, CadEllipse, CadHatch, CadHeader, CadLayer, CadLine, CadPolyline, CadText, EntityProperties, ParseProgress, ParseWarn, Point2D } from './model';
 import type { CadEntity, SxfRaster } from './model';
 
 const ROW = 32;
@@ -125,6 +125,7 @@ export const DczReader = {
         out = bigger;
         if (o + 32 > out.length) { truncated = true; break; }
       }
+      if ((o & 0xffffff) === 0) ParseProgress.report(0.6 * pos / n);   // 【追加 0.1772】戻した 16 MB ごとに進み具合 (本体を戻す所を 6 割とみる)
       const m0 = pos;
       pos += 4;
       for (let k = 0; k < 4; k++) {
@@ -392,7 +393,9 @@ export const DczReader = {
     const rasters: SxfRaster[] = [];
 
     const { ents, under, left, emit, drawInsert } = dczEmitter({ rows, meta, layers, layerOf, color, ltName, secLayer, groupOf, owner, members, imgNames, imgData, oleData, rasters, defs });
+    let recNo = 0;
     for (const rec of recs) {
+      if ((++recNo & 0xfff) === 0) ParseProgress.report(0.6 + 0.4 * recNo / recs.length);   // 【追加 0.1772】図形にする所を残りの 4 割
       if (left() <= 0) { ParseWarn.skip('図形', new Error('図形の数が上限 (' + CAD_EXPAND_DOC_ENTITIES.toLocaleString() + ') を超えたので読むのをやめた')); break; }
       if (rec.part) continue;
       if (rec.hidden) { meta.hidden++; continue; }

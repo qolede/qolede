@@ -69,6 +69,30 @@ export function releaseGalleryCanvases() {
 // 二重描画も起きうるため。isThumbProcessing で二重起動を防ぎ、
 // isThumbPaused は「今は主表示を優先したい」ときに立てる。
 // 10ms の待ちを挟むのは、この処理でブラウザを詰まらせないため。
+// 【追加 0.1772】縮小画像を作っている間の進み具合をステータスバーに出す (作者の求め)。一覧は見えている所の分だけ予約するので、
+//   数は「作り終えた数 / (作り終えた数 + 待っている数)」。待ちが無くなったら消す。一覧を作り直したら数え直す
+export const ThumbProgress = {
+  done: 0,
+  gen: -1,
+  last: 0,
+  update(force = false) {
+    const b = document.getElementById('sb-thumbs');
+    if (!b) return;
+    if (ThumbProgress.gen !== AppState.galleryGeneration) { ThumbProgress.gen = AppState.galleryGeneration; ThumbProgress.done = 0; }
+    const wait = AppState.isThumbPaused ? 0 : AppState.thumbQueue.length + (AppState.isThumbProcessing ? 1 : 0);   // 止めている間は出さない
+    if (!wait) { b.hidden = true; ThumbProgress.done = 0; return; }
+    const now = performance.now();
+    if (!force && now - ThumbProgress.last < 200) return;
+    ThumbProgress.last = now;
+    const total = ThumbProgress.done + wait;
+    b.hidden = false;
+    b.title = '一覧の縮小画像を作っています (見えている所の分)。作り終えた数 / 全部の数';
+    let t = b.querySelector('span'), bar = b.querySelector('.sb-thumbs-bar i') as HTMLElement | null;
+    if (!t || !bar) { b.textContent = ''; t = document.createElement('span'); const o = document.createElement('span'); o.className = 'sb-thumbs-bar'; bar = document.createElement('i'); o.appendChild(bar); b.append(t, o); }
+    t.textContent = '縮小画像を作っています ' + ThumbProgress.done.toLocaleString() + ' / ' + total.toLocaleString();
+    bar.style.width = Math.round(100 * ThumbProgress.done / total) + '%';
+  },
+};
 export async function processThumbQueue() {
   if (AppState.isThumbProcessing || AppState.isThumbPaused) return;
   if (AppState.thumbQueue.length === 0) return;
@@ -97,6 +121,8 @@ export async function processThumbQueue() {
       requeueThumbLater(task.canvas);
       continue;
     }
+    ThumbProgress.update(true);
+    task.canvas.classList.add('qd-thumb-making');   // 【追加 0.1772】作っている最中のタイル
     try {
       const px = task.px || Gallery.thumbPx();
       // 【追加 0.109】解析が終わって描き込む直前にもう一度確かめる。
@@ -129,11 +155,15 @@ export async function processThumbQueue() {
     } finally {
       // 【修正】どんなエラーが起きても確実にBlob URLを解放する
       if (task.url) revokePreviewUrl(task.url);
+      task.canvas.classList.remove('qd-thumb-making');
+      ThumbProgress.done++;
+      ThumbProgress.update();
     }
     await new Promise(resolve => setTimeout(resolve, 10));
   }
   } finally {
     AppState.isThumbProcessing = false;
+    ThumbProgress.update(true);   // 【追加 0.1772】待ちが無ければ消す
     if (AppState.thumbQueue.length && !AppState.isThumbPaused) processThumbQueue();
   }
 }
