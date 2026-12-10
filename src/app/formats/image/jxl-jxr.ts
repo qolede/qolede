@@ -22,9 +22,9 @@ import { FormatError, UserError } from '../../../common/errors';
 import { ignored } from '../../../common/ignore';
 import { JXL_JXR_FILE_BYTES, JXL_JXR_HEAD_BYTES, JXL_JXR_THUMB_PIXELS, JXL_PIXELS, JXL_WORK_BYTES, JXR_DECODE_BYTES, JXR_PIXELS } from '../../../common/limits';
 import { rgbaToBmp } from '../../../tiff/bmp';
-import jxlWasmGz from '../../../vendor/jxl/jxl.wasm.gz.b64.txt?raw';   // 【変更 0.1018】rust/jxl (npm run wasm -- --only jxl)
-import jxrGlueGz from '../../../vendor/jxr/jxrlib.glue.gz.b64.txt?raw';
-import jxrWasmGz from '../../../vendor/jxr/jxrlib.wasm.gz.b64.txt?raw';
+import jxlWasmGz from '../../../vendor/jxl/jxl.wasm.gz.b64.txt?pack';   // 【変更 0.1018】rust/jxl (npm run wasm -- --only jxl)
+import jxrGlueGz from '../../../vendor/jxr/jxrlib.glue.gz.b64.txt?pack';
+import jxrWasmGz from '../../../vendor/jxr/jxrlib.wasm.gz.b64.txt?pack';
 import { unpackGzipBase64 } from '../../../common/base64';   // 【追加 0.1241】
 
 export type JxKind = 'jxl' | 'jxr';
@@ -226,11 +226,11 @@ interface JxrMod {
 let jxlPromise: Promise<JxlMod> | null = null;
 let jxrPromise: Promise<JxrMod> | null = null;
 async function startJxl(): Promise<JxlMod> {
-  const { instance } = await WebAssembly.instantiate(await unpack(jxlWasmGz));
+  const { instance } = await WebAssembly.instantiate(await unpack(await jxlWasmGz()));
   return instance.exports as unknown as JxlMod;
 }
 async function startJxr(): Promise<JxrMod> {
-  const [g, bin] = await Promise.all([unpack(jxrGlueGz), unpack(jxrWasmGz)]);
+  const [g, bin] = await Promise.all([unpack(await jxrGlueGz()), unpack(await jxrWasmGz())]);
   const m = await importBundled(bundledDataUrl(bundled(new TextDecoder().decode(g))));
   return startEmscripten(m.default as (o: object) => Promise<JxrMod>, bin, moduleOpts);   // 【変更 0.1151】起こせないときは失敗にする
 }

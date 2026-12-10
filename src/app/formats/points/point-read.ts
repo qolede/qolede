@@ -16,8 +16,8 @@ import { FormatError, UserError } from '../../../common/errors';   // 【追加 
 import { COPC_HIERARCHY_PAGES, COPC_NODES, E57_IMAGE_BYTES, E57_XML_BYTES, LAS_BLOCK_BYTES, LAS_COLOR_PROBE_POINTS, LAS_EVLR_CS_BYTES, LAS_EVLR_SCAN, LAS_HEAD_BYTES, LAZ_FILE_BYTES, PCD_COMPRESSED_BYTES, PCD_LZF_RATIO, PCD_UNPACKED_BYTES, POINT_CLOUD_POINTS } from '../../../common/limits';   // 【変更 0.522】上限は台帳から
 import { lazGlueModule } from '../../../common/lib-patches.mjs';   // 【追加 0.529】
 // 【変更 0.1492】0.1491 までは WASM を gzip せずに base64 (286 KB)、接続部を素の文字 (87 KB) で埋めていた。ほかの部品と同じく gzip + base64 にした (130 KB)
-import lazGlueGz from '../../../vendor/lazperf/laz-perf.glue.gz.b64.txt?raw';
-import lazWasmGz from '../../../vendor/lazperf/laz-perf.wasm.gz.b64.txt?raw';
+import lazGlueGz from '../../../vendor/lazperf/laz-perf.glue.gz.b64.txt?pack';
+import lazWasmGz from '../../../vendor/lazperf/laz-perf.wasm.gz.b64.txt?pack';
 import { unpackGzipBase64 } from '../../../common/base64';   // 【追加 0.1241】
 import { takeResult, withKernels } from '../../../common/kernels';   // 【追加 0.1595】E57 の整数の取り出し・【追加 0.1597】文字の点群
 
@@ -397,7 +397,7 @@ function loadLazPerf(): Promise<LazPerfMod> {
   if (!lazPromise) {
     lazPromise = (async () => {
       const unpack = unpackGzipBase64;   // 【変更 0.1562】common/base64 の 1 つを使う
-      const [bin, glueBytes] = await Promise.all([unpack(lazWasmGz), unpack(lazGlueGz)]);
+      const [bin, glueBytes] = await Promise.all([unpack(await lazWasmGz()), unpack(await lazGlueGz())]);
       const lazGlue = new TextDecoder().decode(glueBytes);
       // 【変更 0.515】new Function をやめ、同梱の接続部をモジュールとして読む (本体で文字からコードを作らない。接続部の中にも Function・eval は無い)。
       // Blob URL でなく data: URL にしたのは、単体試験の Node でも同じ道を通すため

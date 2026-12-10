@@ -7,22 +7,22 @@
 //   ・web-ifc の物の後ろの通し番号で、同じ置き場・同じ向きに描く (src/ios/convert)。
 // 画面の部品を読まない。
 // =================================================================================================
-import glueGz from '../../../vendor/ios/ios.glue.gz.b64.txt?raw';
-import apiGz from '../../../vendor/ios/ios.api.gz.b64.txt?raw';
-import wasmGz from '../../../vendor/ios/ios.wasm.gz.b64.txt?raw';
-import schema2x3Gz from '../../../vendor/ios/ios.schema-ifc2x3.gz.b64.txt?raw';
-import schema4Gz from '../../../vendor/ios/ios.schema-ifc4.gz.b64.txt?raw';
-import schema4x3Gz from '../../../vendor/ios/ios.schema-ifc4x3_add2.gz.b64.txt?raw';
-import mapping2x3Gz from '../../../vendor/ios/ios.mapping-ifc2x3.gz.b64.txt?raw';
-import mapping4Gz from '../../../vendor/ios/ios.mapping-ifc4.gz.b64.txt?raw';
-import mapping4x3Gz from '../../../vendor/ios/ios.mapping-ifc4x3_add2.gz.b64.txt?raw';
-import kernelGz from '../../../vendor/ios/ios.kernel-manifold.gz.b64.txt?raw';
+import glueGz from '../../../vendor/ios/ios.glue.gz.b64.txt?pack';
+import apiGz from '../../../vendor/ios/ios.api.gz.b64.txt?pack';
+import wasmGz from '../../../vendor/ios/ios.wasm.gz.b64.txt?pack';
+import schema2x3Gz from '../../../vendor/ios/ios.schema-ifc2x3.gz.b64.txt?pack';
+import schema4Gz from '../../../vendor/ios/ios.schema-ifc4.gz.b64.txt?pack';
+import schema4x3Gz from '../../../vendor/ios/ios.schema-ifc4x3_add2.gz.b64.txt?pack';
+import mapping2x3Gz from '../../../vendor/ios/ios.mapping-ifc2x3.gz.b64.txt?pack';
+import mapping4Gz from '../../../vendor/ios/ios.mapping-ifc4.gz.b64.txt?pack';
+import mapping4x3Gz from '../../../vendor/ios/ios.mapping-ifc4x3_add2.gz.b64.txt?pack';
+import kernelGz from '../../../vendor/ios/ios.kernel-manifold.gz.b64.txt?pack';
 import IosWorker from '../../../ios/worker.ts?worker&inline';
 import { IFC_RESERVE_FILE_BYTES } from '../../../common/limits';
 import type { IosElem } from '../../../ios/convert';
 import { unpackGzipBase64 } from '../../../common/base64';   // 【追加 0.1241】
 
-const PARTS: Record<string, { schema: string; mapping: string }> = {
+const PARTS: Record<string, { schema: () => Promise<string>; mapping: () => Promise<string> }> = {
   ifc2x3: { schema: schema2x3Gz, mapping: mapping2x3Gz },
   ifc4: { schema: schema4Gz, mapping: mapping4Gz },
   ifc4x3_add2: { schema: schema4x3Gz, mapping: mapping4x3Gz },
@@ -59,7 +59,7 @@ export async function retryWithIfcOpenShell(bytes: Uint8Array, ids: number[], co
   const schema = iosSchemaOf(fileSchemaOf(bytes));
   if (!schema) return { skipped: 'schema', got: 0 };
   const p = PARTS[schema];
-  const [glue, api, wasm, sch, map, kernel] = await Promise.all([unpackText(glueGz), unpackText(apiGz), unpackBytes(wasmGz), unpackBytes(p.schema), unpackBytes(p.mapping), unpackBytes(kernelGz)]);
+  const [glue, api, wasm, sch, map, kernel] = await Promise.all([unpackText(await glueGz()), unpackText(await apiGz()), unpackBytes(await wasmGz()), unpackBytes(await p.schema()), unpackBytes(await p.mapping()), unpackBytes(await kernelGz())]);
   if (!alive()) return null;
   const buffer = bytes.slice().buffer;
   const w: Worker = new IosWorker();

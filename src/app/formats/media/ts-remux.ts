@@ -16,7 +16,7 @@
 import { AudioSample, BlobSource, Conversion, CustomAudioDecoder, CustomAudioEncoder, EncodedPacket, Input, Logging, MPEG_TS, Mp4OutputFormat, Output, StreamTarget,
   canEncodeAudio, registerDecoder, registerEncoder } from 'mediabunny';
 import type { StreamTargetChunk } from 'mediabunny';
-import ac3Gz from '../../../vendor/ac3/ac3.mjs.gz.b64.txt?raw';
+import ac3Gz from '../../../vendor/ac3/ac3.mjs.gz.b64.txt?pack';
 import { bundled, bundledDataUrl, importBundled } from '../../../common/bundled-code';
 import { devLog } from '../../../common/ignore';
 import { FormatError } from '../../../common/errors';
@@ -60,7 +60,7 @@ function loadAc3(): Promise<boolean> {
   if (!ac3Ready) {
     ac3Ready = (async () => {
       (globalThis as any).__qdMediabunny = { Logging, CustomAudioDecoder, AudioSample, registerDecoder, CustomAudioEncoder, EncodedPacket, registerEncoder };
-      const code = new TextDecoder().decode(await unpackGzipBase64(ac3Gz));   // 【変更 0.1562】common/base64 の 1 つを使う
+      const code = new TextDecoder().decode(await unpackGzipBase64(await ac3Gz()));   // 【変更 0.1562】common/base64 の 1 つを使う
       const m = await importBundled(bundledDataUrl(bundled(code)));
       (m.registerAc3Decoder as () => void)();
       return true;

@@ -293,32 +293,37 @@ RecentOpen.opener = async (e) => {
   }
 };
 RecentOpen.init();
+// 【追加 0.1811】選ぶ画面 (showDirectoryPicker) の結果を受けて読む。「電子成果品フォルダを開く」と、本体が動き出す前に押されたとき
+// (src/scripts/landing.js がその場で選ぶ画面を開く。takeEarlyClicks) で共通。鍵 (lockFolderBtn) は呼ぶ側が取る
+async function openPickedFolder(pick: Promise<FileSystemDirectoryHandle>) {
+  let dirHandle: FileSystemDirectoryHandle;
+  try {
+    dirHandle = await pick;
+  } catch (err) {
+    // 取り消しは異常ではないので、そのまま選び直せるようにする
+    if (err.name === 'AbortError') { unlockFolderBtn(); return; }
+    console.error(err);
+    loadingStatus.innerText = DirPicker.noteError(err) ? DirPicker.BLOCKED_MSG + DirPicker.DROP_HINT : 'フォルダへのアクセスに失敗しました。';
+    unlockFolderBtn();
+    return;
+  }
+  try {
+    await openDirHandle(dirHandle);   // 【変更 0.929】履歴から開くときと共通にした
+  } catch (err) {
+    if (err.name === 'AbortError') { unlockFolderBtn(); return; }
+    if (LoadCancel.handled(err)) return;   // 【追加 0.960】
+    console.error(err);
+    loadingStatus.innerText = `フォルダへのアクセスに失敗しました。`;
+    unlockFolderBtn();
+  }
+}
 folderBtn.addEventListener('click', async () => {
   if (folderPicking) return;   // 連打・二重起動をここで止める
   loadingStatus.innerText = '';
   lockFolderBtn();
   // 【変更 0.1014】管理者の設定などで選ぶ画面が止められていると分かった後は、input の webkitdirectory で選ぶ (shell/dir-picker)
   if (DirPicker.usable()) {
-    let dirHandle: FileSystemDirectoryHandle;
-    try {
-      dirHandle = await (window as any).showDirectoryPicker();
-    } catch (err) {
-      // 取り消しは異常ではないので、そのまま選び直せるようにする
-      if (err.name === 'AbortError') { unlockFolderBtn(); return; }
-      console.error(err);
-      loadingStatus.innerText = DirPicker.noteError(err) ? DirPicker.BLOCKED_MSG + DirPicker.DROP_HINT : 'フォルダへのアクセスに失敗しました。';
-      unlockFolderBtn();
-      return;
-    }
-    try {
-      await openDirHandle(dirHandle);   // 【変更 0.929】履歴から開くときと共通にした
-    } catch (err) {
-      if (err.name === 'AbortError') { unlockFolderBtn(); return; }
-      if (LoadCancel.handled(err)) return;   // 【追加 0.960】
-      console.error(err);
-      loadingStatus.innerText = `フォルダへのアクセスに失敗しました。`;
-      unlockFolderBtn();
-    }
+    await openPickedFolder((window as any).showDirectoryPicker());
   } else {
     // フォールバック：従来のディレクトリ選択（Firefox, Safari 等向け）
     const input = document.createElement('input');
@@ -1224,3 +1229,25 @@ global.EDelivViewer = Object.assign(global.EDelivViewer || {}, {   // 【変更 
   view: ViewCmd,
   geo: GeoOverlay   // 【追加 0.955】
 });
+// -------------------------------------------------------------------------------------------------
+// 【追加 0.1811】本体が動き出す前に押されたボタンを受け取る (src/scripts/landing.js)。ここは本体の最後 (shell/start が最後に読まれる)。
+// フォルダ: landing.js がその場で開いた選ぶ画面の結果を、いつもと同じ流れで読む。showDirectoryPicker の無いブラウザーで押されたときと、
+// ZIP を開くが押されたときは、押してから 4 秒までならここで押し直す (利用者の操作の権利が残っている間。過ぎていれば、もう一度押すよう知らせる)
+function takeEarlyClicks() {
+  const early = window.QdEarlyFolder;
+  if (!early) return;
+  early.ready = true;
+  const recent = (at: number) => at > 0 && performance.now() - at < 4000;
+  if (early.pick) {
+    const pick = early.pick;
+    early.pick = null;
+    loadingStatus.innerText = '';
+    lockFolderBtn();
+    void openPickedFolder(pick);
+  } else if (early.folderAt) {
+    if (recent(early.folderAt)) folderBtn.click(); else loadingStatus.innerText = '準備ができました。もう一度押してください。';
+  } else if (early.zipAt) {
+    if (recent(early.zipAt)) pageEl('zip-btn').click(); else loadingStatus.innerText = '準備ができました。もう一度押してください。';
+  }
+}
+takeEarlyClicks();

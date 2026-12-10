@@ -16,7 +16,7 @@ import { FormatError } from '../../../common/errors';
 import { devLog, ignored } from '../../../common/ignore';
 import { MPEG1_PROBE_BYTES, TS_REMUX_BYTES } from '../../../common/limits';
 import { unpackGzipBase64 } from '../../../common/base64';
-import mpeg1WasmGz from '../../../vendor/mpeg1/mpeg1.wasm.gz.b64.txt?raw';
+import mpeg1WasmGz from '../../../vendor/mpeg1/mpeg1.wasm.gz.b64.txt?pack';
 import { BlobSink } from './ts-remux';
 import { isMpegPs, mpegVideoKind } from './mpeg-kind';
 import type { RemuxResult } from './ts-remux';
@@ -33,7 +33,7 @@ interface Mpeg1Mod {
 let modPromise: Promise<Mpeg1Mod> | null = null;
 function mpeg1Mod(): Promise<Mpeg1Mod> {
   if (!modPromise) {
-    modPromise = (async () => (await WebAssembly.instantiate(await unpackGzipBase64(mpeg1WasmGz))).instance.exports as unknown as Mpeg1Mod)();
+    modPromise = (async () => (await WebAssembly.instantiate(await unpackGzipBase64(await mpeg1WasmGz()))).instance.exports as unknown as Mpeg1Mod)();
     modPromise.catch(() => { modPromise = null; });
   }
   return modPromise;

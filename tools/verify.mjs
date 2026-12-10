@@ -71,6 +71,7 @@ if (!quick && built) {
     });
   }
   run('煙試験 (smoke)', node, ['tests/regress/smoke.mjs', html], (code, out) => ({ ok: /エラーなし/.test(out), show: tail(out, 4) }));
+  run('早押しと外に置いた部品 (Edge)', node, ['tests/regress/early-click-smoke.mjs', html], (code, out) => ({ ok: code === 0 && /エラーなし/.test(out), show: tail(out, 4) }));   // 【追加 0.1811】
   run('消毒と iframe (Edge)', node, ['tests/regress/sanitize-browser.mjs', html], (code, out) => ({ ok: code === 0 && /エラーなし/.test(out), show: tail(out, 4) }));   // 【追加 0.542】
   run('TIFF を PDFium で (Edge)', node, ['tests/regress/tiff-pdf-smoke.mjs', html], (code, out) => ({ ok: code === 0 && /エラーなし/.test(out), show: tail(out, 4) }));   // 【追加 0.685】
   run('TIFF を窓で (Edge)', node, ['tests/regress/tiff-pane-smoke.mjs', html], (code, out) => ({ ok: code === 0 && /エラーなし/.test(out), show: tail(out, 4) }));   // 【追加 0.687】
