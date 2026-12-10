@@ -117,15 +117,15 @@
   {"ext":["7z"],"name":"7z（7-Zip）","desc":"7-Zip の書庫の形式。圧縮率が高く、ソリッド（複数のファイルをまとめて圧縮）にできる。LZMA・LZMA2・PPMd・BZip2・Deflate と BCJ・BCJ2 などの前処理を展開する（暗号化したものは取り出せない）。","spec":"7-Zip の 7zFormat.txt（Igor Pavlov、公開）","url":"https://ja.wikipedia.org/wiki/7z"}]}];
       // ==== データここまで ====
       (function () {
-        // カード → 一覧の群 (と拡張子の絞り込み)。管理ファイルは text の群の XML 系だけ、テキストはそれ以外
-        const MGMT = ['xml', 'xsd', 'xsl', 'xslt'];   // 【変更 0.922】saf は CAD の群へ移した
+        // カード → 一覧の群 (と拡張子の絞り込み)。【変更 0.1841】管理ファイルの欄 (mgmt) はテキストなどの欄にまとめた。saf は CAD の群 (0.922)
         /** @type {Record<string, (g: string, ext: string[]) => boolean>} */
         const PICK = {
-          mgmt: (g, ext) => g === 'text' && ext.some(e => MGMT.includes(e)),
           doc: (g) => g === 'doc' || g === 'office' || g === 'ebook',   // 【変更 0.1140】EPUB も
           cad: (g, ext) => g === 'cad' || g === 'points' || (g === 'text' && ext.includes('saf')),   // 【変更 0.922】SXF の属性ファイル (saf) は CAD 図面の欄に
-          photo: (g) => g === 'image' || g === 'video' || g === 'audio',   // 【変更 0.875】音声の群も (0.848 のレビュー B8)
-          text: (g, ext) => (g === 'text' && !ext.some(e => MGMT.includes(e)) && !ext.includes('saf')) || g === 'archive'   // 【変更 0.954】書庫 (ZIP) もテキスト・データの欄に
+          photo: (g) => g === 'image',   // 【変更 0.1841】動画・音声は別の欄に (0.875〜0.1840 は写真の欄に入れていた)
+          text: (g, ext) => (g === 'text' && !ext.includes('saf')) || g === 'archive',   // 【変更 0.954】書庫 (ZIP) もテキスト・データの欄に。【変更 0.1841】管理ファイルの欄をまとめたので XML 系も
+          audio: (g) => g === 'audio',   // 【追加 0.1841】
+          video: (g) => g === 'video'   // 【追加 0.1841】
         };
         /** @param {string} tag @param {string} [cls] @param {string} [text] */
         const el = (tag, cls, text) => {

@@ -460,17 +460,7 @@
           text-decoration-thickness: 1.5px; text-underline-offset: 0.16em;
         }
       }
-      /* A4 対応形式の 5 枚: PC は 3 枚 + 2 枚、タブレットは 2 枚 + 2 枚 + 1 枚で、空きを作らない */
-      @media (min-width: 1001px) {
-        #start-screen {
-          .qd-formats { grid-template-columns: repeat(6, 1fr); }
-          .qd-formats > li { grid-column: span 2; }
-          .qd-formats > li:nth-child(4), .qd-formats > li:nth-child(5) { grid-column: span 3; }
-        }
-      }
-      @media (min-width: 561px) and (max-width: 1000px) {
-        #start-screen .qd-formats > li:nth-child(5) { grid-column: 1 / -1; }
-      }
+      /* A4 対応形式の 6 枚 (【変更 0.1841】0.1840 までは 5 枚で 3 枚 + 2 枚): PC は 3 枚 + 3 枚、タブレットは 2 枚ずつ 3 段で、空きを作らない */
       /* A5 ドラッグ中の案内: 配色に合わせ、ほぼ不透明にして、いちばん上に重ねる */
       #start-screen.qd-drop::after {
         content: "📁\A ここで離すと、このフォルダを開く";
