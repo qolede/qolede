@@ -1,8 +1,10 @@
 // 【追加 0.850】文字コードの見分けの小さな部品 (リファクタリング提案 N4)。ほかの分野を import しない。
 // 本体の文字・XML の読みで、同じ確かめを別々に書いていた所をここに集めた。どこまで読むか (先頭の長さ) と、
 // 見分けられなかったときの推し量りは、使う側がそれぞれ決める (ここでは決めない)。
-//   bomEncoding       先頭の BOM (UTF-8・UTF-16LE・UTF-16BE)。delivery/file-kinds・formats/text/text-view・shell/file-info
-//   xmlDeclEncoding   先頭の XML 宣言 (<?xml … ?>) の encoding。delivery/file-kinds・formats/text/text-view
+//   bomEncoding       先頭の BOM (UTF-8・UTF-16LE・UTF-16BE)。shell/file-info
+//   xmlDeclEncoding   先頭の XML 宣言 (<?xml … ?>) の encoding
+//   xmlHeadEncoding   BOM → 宣言の encoding (0.1321)。formats/image/svg-layers・formats/landxml/landxml-draw・
+//                     formats/text/text-view・delivery/file-kinds (0.1891)
 //   decodeXmlBytes    XML のバイト列を文字に (BOM・宣言の encoding)。formats/ebook/epub-read・cad-engine/dwf (0.1514)
 //   sniffTextEncoding BOM とバイト列から UTF-8 か Shift_JIS か (0.1006 で delivery/file-kinds から移した)。delivery/file-kinds・
 //                     formats/geo/shapefile-view・formats/geo/geo-overlay・formats/cad/sxf-saf

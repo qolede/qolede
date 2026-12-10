@@ -84,6 +84,7 @@ if (!quick && built) {
   run('SIMA の画地番号・壊れた数の glTF (Edge)', node, ['tests/regress/review-1281.mjs', html], (code, out) => ({ ok: code === 0 && /すべて合格/.test(out), show: tail(out, 4) }));   // 【追加 0.1281】
   run('2 つのメンバーの gzip・壊れた図面の知らせ (Edge)', node, ['tests/regress/review-1301.mjs', html], (code, out) => ({ ok: code === 0 && /すべて合格/.test(out), show: tail(out, 4) }));   // 【追加 0.1301】
   run('XML の文字コードの宣言・検索の NFKC (Edge)', node, ['tests/regress/review-1321.mjs', html], (code, out) => ({ ok: code === 0 && /すべて合格/.test(out), show: tail(out, 4) }));   // 【追加 0.1321】
+  run('点群の拡大ボタン (Edge)', node, ['tests/regress/review-1891.mjs', html], (code, out) => ({ ok: code === 0 && /すべて合格/.test(out), show: tail(out, 4) }));   // 【追加 0.1891】
   run('Office の数式・新しいグラフ (Edge)', node, ['tests/regress/ooxml-extras-smoke.mjs', html], (code, out) => ({ ok: code === 0 && /エラーなし/.test(out), show: tail(out, 4) }));   // 【追加 0.1106】
 }
 

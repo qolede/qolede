@@ -79,8 +79,11 @@ export function updateNavState() {
   const R = window.currentCadRenderer;
   const cadOk = kind === 'cad' && !!R && !!R.doc && !CadEmpty.isEmpty(R);
   const textOk = kind === 'text' && TextView.active;
+  // 【修正 0.1891】点群 (LAS・E57・PLY など) とグリッドも、出せているときは押せるようにする。0.1890 までは入っておらず、ツールバーと
+  // 右下の操作盤の拡大・縮小・全体が押せなかった (キーの + − 0 は効いた。行き先の ViewCmd は 0.503 から点群・グリッドに向けてある)
+  const pointsOk = kind === 'points' && (!!PointView.ps || !!GridView.host);
   const zoomable = (cadOk || kind === 'image' || (kind === 'office' && !!OfficeView.content) || textOk || (kind === 'ebook' && !!EpubView.book) ||   // 【変更 0.1140】EPUB (文字の大きさ)
-    !!PdfPane.session?.pdf);   // 【変更 0.178】office を加えた
+    pointsOk || !!PdfPane.session?.pdf);   // 【変更 0.178】office を加えた
   ['tb-fit-both', 'tb-fit-width', 'tb-fit-height', 'tb-zoom-in', 'tb-zoom-out', 'tb-zoom-100'].forEach(id => {
     const b: any = document.getElementById(id);
     if (b) b.disabled = !zoomable;

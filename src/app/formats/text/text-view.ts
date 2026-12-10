@@ -24,7 +24,7 @@ import { PointRead } from '../points/point-read';   // 【追加 0.503】
 import { PointView } from '../points/point-view';
 import { OfficeView } from '../office/office-view';
 import { ZipReader } from '../../../common/zip';   // 【追加 0.575】KMZ
-import { bomEncoding, encodingLabel, xmlDeclEncoding } from '../../../common/text-encoding';   // 【追加 0.850】
+import { xmlHeadEncoding } from '../../../common/text-encoding';   // 【追加 0.850】【変更 0.1891】xmlHeadEncoding だけ
 import { ReadLog } from '../../base/read-log';   // 【追加 0.861】
 import { ShpView } from '../geo/shapefile-view';   // 【追加 0.947】.dbf を表で
 import { GridRead } from '../geo/grid-read';   // 【追加 0.958】グリッドデータ
@@ -211,17 +211,13 @@ const TextView_ = {
   },
   // 文字コードを判定する (先頭 4 MB で見る)
   detect(u8: Uint8Array) {
-    const bom = bomEncoding(u8);   // 【変更 0.850】BOM の確かめは common/text-encoding に (N4)
-    if (bom) return bom;
     // 【追加 0.694】XML 宣言の encoding があれば、それを使う (XML の決まり)。0.680 までは見ずに先頭 4 MB で推し量り、
     // 先頭が ASCII だけの長い Shift_JIS の XML を UTF-8 と見て、後ろの日本語が化けた (0.653 のレビューの X36)
-    {
-      const head = String.fromCharCode.apply(null, Array.from(u8.subarray(0, Math.min(u8.length, 512))));
-      // 【変更 0.850】宣言の読みは common/text-encoding に (N4)。0.849 までは名前の字を英数字と ._- に限り、<?XML (大文字) を見なかった。
-      // 限った字の外の名前は TextDecoder も知らない (推し量りに下がるのは同じ)。大文字の宣言は XML の決まりの外で、delivery/file-kinds は前から見ていた
-      const dn = xmlDeclEncoding(head);
-      if (dn) { try { return new TextDecoder(encodingLabel(dn)).encoding; } catch (e) { /* 知らない名前: 推し量る */ } }
-    }
+    // 【変更 0.1891】BOM → 宣言の encoding (cp932 などの言い換え・UTF-16 と書いた 1 バイトの字の宣言は使わない) の順の確かめは
+    // common/text-encoding の xmlHeadEncoding (LandXML・レイヤー化写真・EPUB・DWF と同じ)。0.1890 までは同じ 3 つの部品
+    // (bomEncoding・xmlDeclEncoding・encodingLabel) をここで組み合わせていた (34 回目のレビューの RF2)。宣言を探すのは先頭 1,024 バイト (0.1890 までは 512)
+    const head = xmlHeadEncoding(u8);
+    if (head) return head;
     let s = u8.subarray(0, Math.min(u8.length, 4 * 1024 * 1024));
     // 途中で切った分の文字の欠けで誤判定しないよう、最後の改行までで見る
     if (s.length < u8.length) { const k = s.lastIndexOf(0x0A); if (k > 0) s = s.subarray(0, k + 1); }
