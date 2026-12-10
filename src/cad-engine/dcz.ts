@@ -580,7 +580,10 @@ function listRecords({ nRows, U32, B, X, Y, isHead }: DczRows, grp: DczGroups | 
       const e = r + n - 1;
       if (B(r, 2) === 1 && n > 1 && B(e, 0) === B(r, 0) && (B(e, 1) & 0x7f) === 0 && B(e, 2) === 0 && B(e, 3) === 0 && X(e) === 0 && Y(e) === 0) n--;
       // 【追加 0.1343】3 バイト目 = 0x88 は消した図形・前の版の写しで、DynaCAD でも縮小画像でも見えない
-      recs.push({ t: B(r, 0), r, n, part: (B(r, 2) & 0x20) !== 0, hidden: B(r, 3) === 0x88 });
+      // 【変更 0.1739】見える記録は 3 バイト目に 0x40 がある (0xc0・0xe0・0xc4・0xe4・0xe5・0xc1)。0x40 の無い 0x90 も見えない
+      //   (見本のほとんどに 1 つずつある、直前の操作の前の写し)。0.1738 までは 0x88 だけを見えないとしていたので、1_基本操作 の
+      //   【ヒント】と 1〜7 の文字を、動かす前の位置 (3 mm 下) にも描いて二重にしていた (作者の知らせ。DynaCAD ビューアは 1 組だけ)
+      recs.push({ t: B(r, 0), r, n, part: (B(r, 2) & 0x20) !== 0, hidden: (B(r, 3) & 0x40) === 0 });
       r += U32(r, 4);
     } else if (isIndex(r) && !(grp && r === grp.q)) { end = r; meta.extraRows = nRows - r; break; }
     else r++;
