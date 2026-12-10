@@ -11,7 +11,7 @@ type Seg = [number, number, number, number];
 function segments(ents: CadEntity[]): Seg[] {
   const out: Seg[] = [];
   const arc = (cx: number, cy: number, r: number, a0: number, sw: number) => {
-    const n = Math.max(2, Math.ceil(Math.abs(sw) / 30));
+    const n = Math.max(2, Math.ceil(Math.abs(sw) / (Math.PI / 6)));   // 【修正 0.1791】30° ずつ (sw はラジアン)。0.1781 は sw を度と見て 30 で割り、円をいつも 2 分割 (直径を往復する線) にしていた
     let px = cx + r * Math.cos(a0), py = cy + r * Math.sin(a0);
     for (let k = 1; k <= n; k++) {
       const a = a0 + sw * k / n, x = cx + r * Math.cos(a), y = cy + r * Math.sin(a);

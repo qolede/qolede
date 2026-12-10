@@ -29,8 +29,11 @@ async function base() {
   doc.createScene().addChild(sphere(doc, buf, 1, 0, [1, 0, 0, 1])).addChild(sphere(doc, buf, 0.5, 3, [0, 0, 1, 1]));
   return doc;
 }
-const out = process.argv[2];
-let d = await base(); await io.write(out + '/plain.glb', d);
-d = await base(); await MeshoptEncoder.ready; await d.transform(reorder({ encoder: MeshoptEncoder }), quantize(), meshopt({ encoder: MeshoptEncoder, level: 'high' })); await io.write(out + '/meshopt.glb', d);
-d = await base(); await d.transform(draco()); await io.write(out + '/draco.glb', d);
+// 【変更 0.1791】名前は試験 (tests/unit/gltf-compress-1422) が読む sphere2-*.glb にする。0.1422〜0.1790 は plain.glb などと書き、
+//   試験は見本が無いとして飛んでいた。置き場が無ければ作る (30 回目のレビュー T1)
+const out = process.argv[2] || 'tests/fixtures/mesh';
+(await import('node:fs')).mkdirSync(out, { recursive: true });
+let d = await base(); await io.write(out + '/sphere2-plain.glb', d);
+d = await base(); await MeshoptEncoder.ready; await d.transform(reorder({ encoder: MeshoptEncoder }), quantize(), meshopt({ encoder: MeshoptEncoder, level: 'high' })); await io.write(out + '/sphere2-meshopt.glb', d);
+d = await base(); await d.transform(draco()); await io.write(out + '/sphere2-draco.glb', d);
 console.log('done');

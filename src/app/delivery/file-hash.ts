@@ -8,7 +8,7 @@
 // 【変更 0.1631】流し読みの部品は計算の芯 (rust/kernels、id="qd-kernels-pack") の sha256_*。0.1630 までは別の部品 qd-sha256-pack だった。
 import { ignored } from '../../common/ignore';
 import { HASH_MAX_BYTES, HASH_PROGRESS_BYTES } from '../../common/limits';
-import { streamBytes } from '../../common/reader-context';   // 【追加 0.1632】
+import { readWhole, streamBytes } from '../../common/reader-context';   // 【追加 0.1632】【変更 0.1791】readWhole
 import { sha256Stream } from '../../common/sha256-wasm';
 import type { Sha256Stream } from '../../common/sha256-wasm';
 import { fileOf } from '../base/file-rec';
@@ -52,18 +52,14 @@ export const FileHash = {
       if (stopped()) throw FileHash.quit();
       return u8;
     }
-    const out = new Uint8Array(file.size);
-    let at = 0, last = -1;
-    // 【変更 0.1632】片ずつ読む繰り返しは streamBytes。途中で止めたら確保 (out) はここを出て捨てられる
-    const ok = await streamBytes(file, value => {
-      if (at + value.length > out.length) throw new Error('読んだ大きさが合いません');
-      out.set(value, at);
-      at += value.length;
-      const p = Math.floor(at * 100 / out.length);
+    let last = -1;
+    // 【変更 0.1791】片ずつ読む繰り返しは common/reader-context の readWhole (図面の読み込みと同じ)。途中で止めたら確保はそこで捨てられる
+    const u8 = await readWhole(file, at => {
+      const p = Math.floor(at * 100 / file.size);
       if (p !== last) { last = p; progress(p); }
-    }, { after: () => !stopped() });
-    if (!ok) throw FileHash.quit();
-    return at === out.length ? out : out.subarray(0, at);
+    }, stopped);
+    if (!u8) throw FileHash.quit();
+    return u8;
   },
   // alive: 頼んだ側がまだ結果を待っているか (偽になったら読み込みをやめる)。やめたときは AbortError で断る
   async digest(file: Blob, progress: (p: number) => void, alive: () => boolean = () => true) {

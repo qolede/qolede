@@ -40,6 +40,25 @@ export async function chunkedRead(file: Blob, ctx: ReaderContext, start: number,
 }
 
 /**
+ * 【追加 0.1791】ファイルを丸ごと、片ずつ流して読む (読んだバイト数を onRead に知らせる。丸ごとの arrayBuffer は進み具合が分からない)。
+ * stopped が真になったら読むのをやめて null を返す (確保した領域はここを出て捨てられる)。読んでいる間に大きくなったら例外、
+ * 小さくなったら読めた分だけ返す (どう扱うかは呼ぶ側)。0.1790 までは delivery/file-hash の read と formats/cad/cad-worker-pool の
+ * readWithProgress が同じ繰り返しをそれぞれ書いていて、図面の方は中止を見ずに最後まで読んでいた (30 回目のレビュー R2・F1)
+ */
+export async function readWhole(file: Blob, onRead: (done: number) => void, stopped: () => boolean = () => false): Promise<Uint8Array | null> {
+  const out = new Uint8Array(file.size);
+  let at = 0;
+  const ok = await streamBytes(file, value => {
+    if (at + value.length > out.length) throw new Error('読んだ大きさが合いません (読んでいる間にファイルの大きさが変わりました)');
+    out.set(value, at);
+    at += value.length;
+    onRead(at);
+  }, { after: () => !stopped() });
+  if (!ok) return null;
+  return at === out.length ? out : out.subarray(0, at);
+}
+
+/**
  * 【追加 0.570】ファイルを流して読む。before・after は読む前・読んだ後の確かめで、false なら止める。
  * 【変更 0.1632】file は stream() を持つものなら何でもよい (Blob に限らない)。片ずつ読む繰り返しはここに 1 つ (delivery/file-hash・グリッド・STEP も使う)。
  * onChunk が false を返すと中断、'stop' を返すと読み終わった扱いで止める。止めるときと例外のときは必ず cancel する。
