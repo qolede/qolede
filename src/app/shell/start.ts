@@ -555,7 +555,7 @@ StatusBar.tiffRoute = (f) => {
   return null;
 };
 FormatSummary.init(() => ReadLogView.show('format'));
-SpecCheck.init(() => ReadLogView.show('spec'));   // 【追加 0.963】要領の下見から、下見だけの一覧を開く   // 【追加 0.867】形式の集計から、形式だけの一覧を開く
+SpecCheck.init(() => ReadLogView.show('spec'));   // 【追加 0.963】簡易整合確認の状態表示から、簡易整合確認だけの一覧を開く   // 【追加 0.867】形式の集計から、形式だけの一覧を開く
 // 【追加 0.683】下の状態表示の信憑性の件数。Enter・Space はファイルの送りに渡さない
 {
   const sa = pageEl('sb-auth');

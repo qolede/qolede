@@ -1,6 +1,6 @@
-// 【追加 0.963】要領に沿っているかの下見 (第 1 段)。中身の判定は common/spec-check。ここは、成果品を開いた後の手の空いたときに管理ファイルと
-// DTD を読み、指摘をファイルごとに読み取り結果の記録 (ReadLog の 'spec') に書き、下の状態表示に「要領の下見: 誤り n・注意 n」を出す。
-// 押すと、読み取り結果の一覧を下見だけの表示で開く。管理ファイル (INDEX_C.XML・INDEX_D.XML) の無いフォルダでは何もしない。
+// 【追加 0.963】簡易整合確認 (第 1 段)。中身の判定は common/spec-check。ここは、成果品を開いた後の手の空いたときに管理ファイルと
+// DTD を読み、指摘をファイルごとに読み取り結果の記録 (ReadLog の 'spec') に書き、下の状態表示に「簡易整合確認: 誤り n・注意 n」を出す。
+// 押すと、読み取り結果の一覧を簡易整合確認だけの表示で開く。管理ファイル (INDEX_C.XML・INDEX_D.XML) の無いフォルダでは何もしない。
 // 公式の電子納品チェックシステムの代わりではない (一覧の説明にも書く)。
 import { ignored } from '../../common/ignore';
 import { SPEC_PDF_BYTES, SPEC_PDF_FILES, SPEC_PHOTO_FILES, SPEC_PHOTO_HEAD, SPEC_XML_BYTES } from '../../common/limits';
@@ -44,7 +44,7 @@ export const SpecCheck = {
       const p = r.path, file = r.file;
       const isXml = isManagementXml(p), isDtd = /\.DTD$/i.test(p);
       if (!isXml && !isDtd) continue;
-      // 【変更 0.967】大きすぎて読まない管理ファイルは、下見の一覧に知らせる (0.966 までは黙って飛ばした)
+      // 【変更 0.967】大きすぎて読まない管理ファイルは、簡易整合確認の一覧に知らせる (0.966 までは黙って飛ばした)
       if (file.size > SPEC_XML_BYTES) { if (isXml) unread.push({ path: p, why: Math.round(file.size / 1048576) + ' MB。' + Math.round(SPEC_XML_BYTES / 1048576) + ' MB までを読みます' }); continue; }
       await new Promise(r => setTimeout(r, 0));
       if (!alive()) return;
@@ -61,10 +61,10 @@ export const SpecCheck = {
     if (!alive()) return;
     let res;
     try { res = specCheck({ files, xmls, dtds, knownFolders: SPEC_FOLDER_NAMES, unread }); }
-    catch (e) { ignored('下見が失敗しても表示は続ける', e); SpecCheck.counts.running = false; SpecCheck.update(); return; }
-    // 【追加 0.1044】PDF (#21) の下見。ファイルを読むので、管理ファイルの下見の後に続けて行う (写真の #6 は 0.1062 から checkPhotos)
+    catch (e) { ignored('簡易整合確認が失敗しても表示は続ける', e); SpecCheck.counts.running = false; SpecCheck.update(); return; }
+    // 【追加 0.1044】PDF (#21) の簡易整合確認。ファイルを読むので、管理ファイルの簡易整合確認の後に続けて行う (写真の #6 は 0.1062 から checkPhotos)
     try { res.findings.push(...await SpecCheck.contentChecks(recs, alive)); }
-    catch (e) { ignored('中身の下見が失敗しても、管理ファイルの下見は出す', e); }
+    catch (e) { ignored('中身の簡易整合確認が失敗しても、管理ファイルの簡易整合確認は出す', e); }
     if (!alive()) return;
     const per = new Map<string, SpecFinding[]>();
     for (const f of res.findings) { let a = per.get(f.path); if (!a) per.set(f.path, a = []); a.push(f); }
@@ -199,7 +199,7 @@ export const SpecCheck = {
     }
   },
   // 【追加 0.1044】PDF のフォントの埋め込みを見る (PdfFacts)。多すぎる成果品では PDF_MAX 個までにする。
-  // 【変更 0.1062】0.1044 の写真の下見 (撮影年月日と工期・Exif・画素数) は、この版の写真の確かめ (checkPhotos、common/photo-check) にまとめた。
+  // 【変更 0.1062】0.1044 の写真の簡易整合確認 (撮影年月日と工期・Exif・画素数) は、この版の写真の確かめ (checkPhotos、common/photo-check) にまとめた。
   //   保護・しおりは 0.1061 から PDFium で確かめる (checkPdfs)
   PDF_MAX: 500,
   async contentChecks(recs: { file: File; path: string }[], alive: () => boolean): Promise<SpecFinding[]> {
@@ -221,10 +221,11 @@ export const SpecCheck = {
     const c = SpecCheck.counts;
     b.hidden = !c.running && !c.ran;
     if (b.hidden) return;
-    const t = c.running ? '要領の下見: 調べています' : (c.error || c.warn ? (c.error ? '⚠ ' : '') + '要領の下見: 誤り ' + c.error + '・注意 ' + c.warn : '要領の下見: 気になる所なし');
+    // 【変更 0.1812】呼び名を「要領の下見」から「簡易整合確認」に
+    const t = c.running ? '簡易整合確認: 調べています' : (c.error || c.warn ? (c.error ? '⚠ ' : '') + '簡易整合確認: 誤り ' + c.error + '・注意 ' + c.warn : '簡易整合確認: 気になる所なし');
     if (b.textContent !== t) b.textContent = t;
     b.classList.toggle('sb-spec-bad', c.error > 0);
-    b.title = '要領に沿っているかを、管理ファイル・DTD・ファイル名から軽く確かめた結果です (公式の電子納品チェックシステムの代わりではありません)。押すと一覧を開きます';
+    b.title = '電子納品要領に沿っているかを、管理ファイル・DTD・ファイル名から軽く確かめた結果です (公式の電子納品チェックシステムの代わりではありません)。押すと一覧を開きます';
   },
   init(open: () => void) {
     const b = document.getElementById('sb-spec');

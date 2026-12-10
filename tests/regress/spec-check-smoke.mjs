@@ -1,5 +1,5 @@
-// 要領の下見の煙試験 (0.963): 小さな工事の成果品 (管理ファイル・DTD・写真) を開くと、下の状態表示に「要領の下見: 誤り n・注意 n」が出て、
-// 押すと下見だけの一覧が開き、書かれたファイルが無い・日付の形・管理ファイルに無いファイルが載ること。管理ファイルの無いフォルダでは出ないこと。
+// 簡易整合確認の煙試験 (0.963): 小さな工事の成果品 (管理ファイル・DTD・写真) を開くと、下の状態表示に「簡易整合確認: 誤り n・注意 n」が出て、
+// 押すと簡易整合確認だけの一覧が開き、書かれたファイルが無い・日付の形・管理ファイルに無いファイルが載ること。管理ファイルの無いフォルダでは出ないこと。
 //   node tests/regress/spec-check-smoke.mjs <Qolede0NNN.html か dist/index.html> [画面を撮るフォルダ]
 import fs from 'node:fs';
 import path from 'node:path';
@@ -11,7 +11,7 @@ const sj = s => Buffer.from(new TextEncoder().encode(s));   // 中身は UTF-8 �
 const B = s => Buffer.from(s, 'utf8');
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAAEklEQVR4nGP4z8CAB+GTG8HSALfKY52fTcuYAAAAAElFTkSuQmCC', 'base64');
 const files = {
-  'INDEX_C.XML': sj('<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE constdata SYSTEM "INDE_C08.DTD">\n<constdata DTD_version="08"><基礎情報><適用要領基準>土木202603-01</適用要領基準><写真フォルダ名>PHOTO</写真フォルダ名></基礎情報><工事件名>下見の試験工事</工事件名><工期開始日>2026-05-01</工期開始日><工期終了日>2026-04-30</工期終了日></constdata>'),
+  'INDEX_C.XML': sj('<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE constdata SYSTEM "INDE_C08.DTD">\n<constdata DTD_version="08"><基礎情報><適用要領基準>土木202603-01</適用要領基準><写真フォルダ名>PHOTO</写真フォルダ名></基礎情報><工事件名>簡易整合確認の試験工事</工事件名><工期開始日>2026-05-01</工期開始日><工期終了日>2026-04-30</工期終了日></constdata>'),
   'INDE_C08.DTD': B('<!ELEMENT constdata (基礎情報,工事件名)>\n<!ELEMENT 基礎情報 (適用要領基準,写真フォルダ名?)>\n<!ELEMENT 適用要領基準 (#PCDATA)>\n<!ELEMENT 写真フォルダ名 (#PCDATA)>\n<!ELEMENT 工事件名 (#PCDATA)>\n<!ELEMENT 工期開始日 (#PCDATA)>\n<!ELEMENT 工期終了日 (#PCDATA)>'),
   'PHOTO/PHOTO.XML': sj('<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE photodata SYSTEM "PHOTO05.DTD">\n<photodata><写真情報><シリアル番号>1</シリアル番号><写真ファイル名>P0000001.PNG</写真ファイル名><撮影年月日>2026-04-01</撮影年月日></写真情報>' +
     '<写真情報><シリアル番号>2</シリアル番号><写真ファイル名>P0000002.PNG</写真ファイル名><撮影年月日>2026/04/02</撮影年月日></写真情報></photodata>'),
@@ -52,12 +52,12 @@ try {
   const { ctx, page } = await open(Object.keys(files));
   await page.waitForFunction(() => { const b = document.getElementById('sb-spec'); return b && !b.hidden && !/調べています/.test(b.textContent); }, null, { timeout: 15000 }).catch(() => {});
   const label = await page.evaluate(() => document.getElementById('sb-spec')?.textContent || '');
-  check('状態表示に下見の件数が出る', /要領の下見: 誤り 3・注意 [1-9]/.test(label), label);   // 【変更 0.989】工期の前後・INDEX_C.XLM で誤り 3
+  check('状態表示に簡易整合確認の件数が出る', /簡易整合確認: 誤り 3・注意 [1-9]/.test(label), label);   // 【変更 0.989】工期の前後・INDEX_C.XLM で誤り 3
   await page.click('#sb-spec');
   await page.waitForSelector('#overlay-readlog:not([hidden])', { timeout: 5000 });
   const rows = await page.evaluate(() => [...document.querySelectorAll('#readlog-tbody tr')].map(tr => tr.textContent));
   const all = rows.join('\n');
-  check('下見だけの一覧が開く', rows.length >= 3, String(rows.length));
+  check('簡易整合確認だけの一覧が開く', rows.length >= 3, String(rows.length));
   check('書かれたファイルが無い', /P0000002\.PNG が、このフォルダの下にありません/.test(all));
   check('日付の形', /2026\/04\/02/.test(all));
   check('管理ファイルに無いファイル', /P0000009\.PNG.*管理ファイル \(PHOTO\.XML\) に書かれていない/.test(all));
@@ -70,11 +70,11 @@ try {
   const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 5000 }), page.click('#readlog-csv')]);
   const csv = fs.readFileSync(await dl.path(), 'utf8');
   // file:// の頁から blob を落とすと、試験の Chromium は download 属性の名前を使わないことがある (信憑性確認の CSV も同じ)
-  check('CSV の名前', ['要領の下見.csv', 'download'].includes(dl.suggestedFilename()), dl.suggestedFilename());
+  check('CSV の名前', ['簡易整合確認.csv', 'download'].includes(dl.suggestedFilename()), dl.suggestedFilename());
   check('CSV の見出しと BOM', csv.startsWith('\uFEFF"No.","区分","ファイル","内容","直し方"'), csv.slice(0, 40));
   check('CSV に誤りと直し方が同じ行に', /"誤り","[^"]*INDEX_C\.XML","工期の始まり[^"]*","契約書の工期/.test(csv));
   check('公式の代わりではないと書く', await page.evaluate(() => /公式の電子納品チェックシステムの代わりではありません/.test(document.getElementById('readlog-note').textContent)));
-  check('読み取り結果の件数に下見を混ぜない', await page.evaluate(() => { const b = document.getElementById('sb-readlog'); return !b || b.hidden || !/問題/.test(b.textContent); }));
+  check('読み取り結果の件数に簡易整合確認を混ぜない', await page.evaluate(() => { const b = document.getElementById('sb-readlog'); return !b || b.hidden || !/問題/.test(b.textContent); }));
   if (shots) await page.screenshot({ path: path.join(shots, 'spec-check.png') });
   await ctx.close();
   const o2 = await open(['PHOTO/PIC/P0000001.PNG']);

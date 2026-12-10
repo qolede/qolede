@@ -29,7 +29,7 @@ export function boxesFromIndex(text: string): GeoBox[] {
     const kid = (n: string) => { const k = Array.from(el.children).find(c => nameOf(c) === n); return k ? (k.textContent || '').trim() : ''; };
     const w = dms7(kid('西側境界座標経度')), e = dms7(kid('東側境界座標経度')), s = dms7(kid('南側境界座標緯度')), n = dms7(kid('北側境界座標緯度'));
     if (w === null || e === null || s === null || n === null) continue;
-    if (w > e || s > n || w < 122 || e > 154 || s < 20 || n > 46) continue;   // 取り違え・日本の外は要領の下見が言う
+    if (w > e || s > n || w < 122 || e > 154 || s < 20 || n > 46) continue;   // 取り違え・日本の外は簡易整合確認が言う
     out.push({ west: w, east: e, south: s, north: n, label });
   }
   return out;

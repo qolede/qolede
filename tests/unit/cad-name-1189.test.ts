@@ -54,7 +54,7 @@ describe('指摘', () => {
   });
 });
 
-describe('下見 (specCheck)', () => {
+describe('簡易整合確認 (specCheck)', () => {
   test('基準どおりの図面・SAF・ラスタに、8 字・半角の決まりの警告を出さない (0.1188 までは出た)', () => {
     const f = run(['R/DRAWINGF/001C0PL1-全体平面図.P21', 'R/DRAWINGF/001C0PL1-全体平面図.SAF', 'R/DRAWINGF/001C0PL1-全体平面図.TIF', 'R/DRAWINGF/002C0PLZ.P21']);
     expect(f.filter(m => m.includes('/DRAWINGF/0'))).toEqual([]);

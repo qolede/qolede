@@ -50,7 +50,7 @@ describe('食い違い', () => {
     expect(specMismatch('INDE_C09.DTD', '', '08')).toBe('DTD_version (08) と DTD のファイル名 (INDE_C09.DTD) の版番号が合いません');
     expect(specMismatch('INDE_C09.DTD', '', '')).toBe('');
   });
-  test('下見の指摘に出て、直し方が付く', () => {
+  test('簡易整合確認の指摘に出て、直し方が付く', () => {
     const r = specCheck({ files: ['R/INDEX_C.XML', 'R/INDE_C08.DTD'], dtds: new Map(), knownFolders: KNOWN,
       xmls: [x('R/INDEX_C.XML', '<!DOCTYPE constdata SYSTEM "INDE_C08.DTD">\n<constdata DTD_version="08"><基礎情報><適用要領基準>土木202602-01</適用要領基準></基礎情報></constdata>')] });
     const f = r.findings.find(f => f.msg.startsWith('適用要領基準 (土木202602-01 = 工事 R8.2)'));

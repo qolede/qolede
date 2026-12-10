@@ -1,7 +1,7 @@
 // 【追加 0.1067】成果品の目録 (総括表) を印刷する (他の電子納品ビューアにある機能_1011 の A8、通しの実装計画の #43e)。
 //   印刷パネル (ツールバーの「印刷」) の「成果品の目録…」で、今の表示にかかわらず A4 縦で印刷する。成果品を開いているときだけ出す。
 //   中身: 工事 (業務) の要点 (管理ファイルの工事名称・番号・発注者・受注者・工期・場所・適用要領基準)、合計の大きさと収まる媒体、
-//   要領の下見と検査の印の数 (済んでいれば)、フォルダごとのファイルの数・大きさ・多い形式 (一番上のフォルダとその 1 つ下まで)。
+//   簡易整合確認と検査の印の数 (済んでいれば)、フォルダごとのファイルの数・大きさ・多い形式 (一番上のフォルダとその 1 つ下まで)。
 //   数え方は common/delivery-catalog。紙面は信憑性確認の一覧の印刷 (pr-auth) と同じ組み方にする。
 import { catalogRows, extText } from '../../common/delivery-catalog';
 import { AppState } from '../base/app-state';
@@ -63,7 +63,7 @@ const CatalogPrint = {
     const fit = MEDIA.find(([, cap]) => total <= cap);
     add('収まる媒体', fit ? fit[0] + ' 1 枚' : '1 枚に収まりません (分けて納めるか、発注者と協議)');
     const c = SpecCheck.counts;
-    if (c.ran && !c.running) add('要領の下見', c.error || c.warn ? '誤り ' + c.error + '・注意 ' + c.warn + ' (Qolédé の下見。公式のチェックシステムの代わりではありません)' : '気になる所なし (Qolédé の下見)');
+    if (c.ran && !c.running) add('簡易整合確認', c.error || c.warn ? '誤り ' + c.error + '・注意 ' + c.warn + ' (Qolédé の簡易整合確認。公式のチェックシステムの代わりではありません)' : '気になる所なし (Qolédé の簡易整合確認)');
     const ic = InspectStore.counts();
     if (ic.done || ic.issue || ic.note) add('検査の印', '検査済 ' + ic.done + '・指摘あり ' + ic.issue + (ic.note ? '・ひとことだけ ' + ic.note : ''));
     add('出力日時', stamp(Date.now()));

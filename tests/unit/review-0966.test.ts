@@ -50,7 +50,7 @@ describe('点の多いファイル', () => {
     const h = SimaView.summary(m);
     expect(h).toContain('10.000 〜 16.000');
   }, 60000);
-  test('S-2 要領の下見で、写真のシリアル番号が 16 万あっても止まらない', () => {
+  test('S-2 簡易整合確認で、写真のシリアル番号が 16 万あっても止まらない', () => {
     const recs: string[] = [];
     for (let n = 1; n <= 160000; n++) recs.push('<写真情報><シリアル番号>' + (n === 5 ? 1 : n) + '</シリアル番号></写真情報>');
     const x = (path: string, body: string) => ({ path, encoding: 'Shift_JIS', text: '<?xml version="1.0" encoding="Shift_JIS"?>\n' + body });

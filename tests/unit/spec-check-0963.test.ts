@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// 【追加 0.963】要領に沿っているかの下見 (第 1 段、common/spec-check)
+// 【追加 0.963】簡易整合確認 (第 1 段、common/spec-check)
 import { describe, expect, test } from 'vitest';
 import { isManagementXml, parseDtd, specCheck, specRoots, validDate } from '../../src/common/spec-check';
 

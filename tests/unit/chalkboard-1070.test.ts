@@ -55,7 +55,7 @@ function jpeg(xmp: string): Uint8Array {
   return new Uint8Array(parts);
 }
 
-test('要領の下見: 写真の小黒板と PHOTO.XML の項目が違えば注意', () => {
+test('簡易整合確認: 写真の小黒板と PHOTO.XML の項目が違えば注意', () => {
   const f = jpegFacts(jpeg(XMP))!;
   expect([f.w, f.h, f.board && f.board['細別']]).toEqual([1280, 960, '型枠']);
   const index = '<constdata><基礎情報></基礎情報><工期開始日>2026-01-01</工期開始日><工期終了日>2026-12-31</工期終了日></constdata>';

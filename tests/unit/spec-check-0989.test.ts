@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// 【追加 0.989】要領の下見: 直し方・INDEX_C の整合・管理ファイルの名前の打ち間違い。【追加 0.989】フォルダの中身 (0 件・形式・書庫)
+// 【追加 0.989】簡易整合確認: 直し方・INDEX_C の整合・管理ファイルの名前の打ち間違い。【追加 0.989】フォルダの中身 (0 件・形式・書庫)
 import { describe, expect, test } from 'vitest';
 import { fiscalYear, fixFor, indexTypos, specCheck } from '../../src/common/spec-check';
 

@@ -1,5 +1,5 @@
 // =================================================================================================
-// 【追加 0.1062】写真の確かめ (他の電子納品ビューアにある機能_1011 の B2、通しの実装計画の #12c)。要領の下見の続きとして、
+// 【追加 0.1062】写真の確かめ (他の電子納品ビューアにある機能_1011 の B2、通しの実装計画の #12c)。簡易整合確認の続きとして、
 // PHOTO.XML に書かれた写真 1 枚ずつについて、写真ファイルの中身 (Exif の撮影日時・画素数・中身の同じもの) と管理項目を突き合わせる。
 // ほかの検査ソフト・県のチェックソフトが見ている観点のうち、要領の決まりから言えるものだけ:
 //   1. PHOTO.XML の撮影年月日と、写真の Exif の撮影日時 (DateTimeOriginal) の日が違う (注意)
@@ -23,7 +23,7 @@ const PIXELS_LOW = 950_000, PIXELS_HIGH = 3_200_000;   // 【変更 0.1563】ほ
 export interface SpecPhoto {
   xml: string;               // PHOTO.XML の格納パス
   name: string;              // 写真ファイル名 (PHOTO.XML に書かれたまま)
-  path: string | null;       // 写真の格納パス (見つからなければ null。無いことは要領の下見の本体が言う)
+  path: string | null;       // 写真の格納パス (見つからなければ null。無いことは簡易整合確認の本体が言う)
   date: string;              // 撮影年月日
   division: string;          // 写真区分
   start: string; end: string;   // 工期 (履行期間)。分からなければ ''
@@ -77,7 +77,7 @@ export function photoPlan(files: string[], xmls: SpecXml[]): SpecPhoto[] {
     const term = index.get(rootDir);
     if (!term) continue;   // 根の管理ファイルの無い PHOTO.XML は見ない
     const r = parse(x.text);
-    if (!r) continue;   // 書き方の誤りは要領の下見の本体が言う
+    if (!r) continue;   // 書き方の誤りは簡易整合確認の本体が言う
     const stack: Element[] = [r];
     while (stack.length) {
       const e = stack.pop() as Element;

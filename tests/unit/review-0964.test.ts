@@ -16,13 +16,13 @@ import { Jtd } from '../../src/office-core/jtd';
 // @ts-ignore
 import { SAMPLE_BAR, chartSpaceXml } from '../fixtures/dml-chart-make.mjs';
 
-// ---- D: 要領の下見 -------------------------------------------------------------------------------
+// ---- D: 簡易整合確認 -------------------------------------------------------------------------------
 const x = (path: string, body: string, enc = 'Shift_JIS') => ({ path, encoding: enc, text: '<?xml version="1.0" encoding="' + enc + '"?>\n' + body });
 const msgs = (r: { findings: { level: string; path: string; msg: string }[] }) => r.findings.filter(f => f.level !== 'info').map(f => f.level + ' ' + f.path + ' :: ' + f.msg);
 const IDX = (extra = '') => x('K/INDEX_C.XML', '<!DOCTYPE constdata SYSTEM "INDE_C04.DTD"><constdata DTD_version="04"><基礎情報>' + extra + '<適用要領基準>土木201603-01</適用要領基準><完成図フォルダ名>DRAWINGF</完成図フォルダ名><打合せ簿フォルダ名>MEET</打合せ簿フォルダ名><写真フォルダ名>PHOTO</写真フォルダ名></基礎情報></constdata>');
 const check = (files: string[], xmls: ReturnType<typeof x>[]) => msgs(specCheck({ files, xmls, dtds: new Map(), knownFolders: SPEC_FOLDER_NAMES }));
 
-describe('D: 要領の下見', () => {
+describe('D: 簡易整合確認', () => {
   test('D-1 地質の COREPIC・GRNDTST・OTHRFLS と測量の SURV_xxx を管理ファイルとして読む', () => {
     for (const p of ['G/BORING/PIC/COREPIC.XML', 'G/BORING/TEST/GRNDTST.XML', 'G/BORING/OTHRS/OTHRFLS.XML', 'S/SURVEY/KITEN/SURV_KTN.XML']) expect(isManagementXml(p)).toBe(true);
     const files = ['G/INDEX_D.XML', 'G/INDE_D04.DTD', 'G/BORING/BORING.XML', 'G/BORING/PIC/COREPIC.XML', 'G/BORING/PIC/C0001001.JPG'];

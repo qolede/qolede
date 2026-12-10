@@ -1296,7 +1296,7 @@ const TouchUi_ = {
       ['btn-back', '閲覧履歴を戻る'], ['btn-forward', '閲覧履歴を進む'],
       '確認・出力', ['attr-toggle-btn', '属性', 'toggle'], ['tb-auth', '信憑性確認'], ['tb-inspect', '検査の印'], ['tb-dmap', '成果品の地図'], ['tb-compare', '別の納品と比べる'], ['tb-print', '印刷'],
       // 【追加 0.902】下の状態表示の「読み取り結果」「形式」が画面の外へ切れているときの入口 (0.877 のレビューの U3)
-      ['sb-readlog', '読み取り結果', 'sb'], ['sb-formats', '形式の一覧', 'sb'], ['sb-spec', '要領の下見', 'sb'],
+      ['sb-readlog', '読み取り結果', 'sb'], ['sb-formats', '形式の一覧', 'sb'], ['sb-spec', '簡易整合確認', 'sb'],
       'アプリ', ['tb-open', '別の成果品を開く'], ['tb-help', '操作のヘルプ']];
     pop.innerHTML = items.map(it => typeof it === 'string'
       ? '<div class="mp-head" role="presentation">' + it + '</div>'

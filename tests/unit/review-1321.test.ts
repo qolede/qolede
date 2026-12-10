@@ -33,7 +33,7 @@ describe('R1 XML の文字コードの宣言', () => {
     expect(encodingLabel('Shift_JIS')).toBe('Shift_JIS');
     expect(encodingLabel('MS932')).toBe('MS932');
     expect(encodingLabel('x-unknown-zz')).toBe('x-unknown-zz');
-    expect(xmlDeclEncoding('<?xml version="1.0" encoding="cp932"?>')).toBe('cp932');   // 宣言の名前は元のまま (下見の知らせに出す)
+    expect(xmlDeclEncoding('<?xml version="1.0" encoding="cp932"?>')).toBe('cp932');   // 宣言の名前は元のまま (簡易整合確認の知らせに出す)
   });
   test('xmlHeadEncoding: BOM → 宣言。1 バイトの字で読めた encoding="utf-16" は使わない', () => {
     const e = (s: string) => new TextEncoder().encode(s);

@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// 【追加 0.1044】要領の下見の直し (使う人の目で通しで使った確認_1011 の #6・#7・#21)
+// 【追加 0.1044】簡易整合確認の直し (使う人の目で通しで使った確認_1011 の #6・#7・#21)
 import { expect, test } from 'vitest';
 import { pdfFindings, specCheck } from '../../src/common/spec-check';
 

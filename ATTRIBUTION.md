@@ -14,7 +14,7 @@ This document lists the specifications, libraries, code and data that Qolédé u
 
 | 出典 | 使い方 | 備考 |
 |---|---|---|
-| [電子納品に関する要領・基準 (国土交通省)](https://www.cals-ed.go.jp/) | 管理ファイル (INDEX_C・INDE_D など) の読み取り、要領の下見 (フォルダ構成・必須項目の確かめ) | 版ごとのフォルダ構成・DTD の違いを含む |
+| [電子納品に関する要領・基準 (国土交通省)](https://www.cals-ed.go.jp/) | 管理ファイル (INDEX_C・INDE_D など) の読み取り、簡易整合確認 (フォルダ構成・必須項目の確かめ) | 版ごとのフォルダ構成・DTD の違いを含む |
 | [SXF Ver.3.1 仕様書・SXF 表示確認要件書・CAD 製図基準](https://www.cals-ed.go.jp/cri_point/) | SXF (SFC・P21) の読み取りと描画 | 既定義の色・線種・文字の配置などを照合 |
 | [DXF Reference (Autodesk)](https://help.autodesk.com/view/OARX/2024/ENU/?guid=GUID-235B22E0-A567-4CF6-92D3-38A2306D73F3) | DXF の読み取り | R12・2012・2018 の版と照合 |
 | [Open Design Specification for .dwg files (ODA)](https://www.opendesign.com/files/guestdownloads/OpenDesign_Specification_for_.dwg_files.pdf) | DWG の読み取り (ビット符号・入れ物・図形) | 5.4.1 と照合 |
