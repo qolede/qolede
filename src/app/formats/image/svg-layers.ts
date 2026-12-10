@@ -8,6 +8,7 @@ import { currentViewKind } from '../../shell/layer-page-bars';
 import type { FileRec } from '../../base/file-rec';
 import { Svgz } from './svgz';
 import { xmlHeadEncoding } from '../../../common/text-encoding';   // 【追加 0.1321】
+import { xmlParserError } from '../../../common/xml-error';   // 【追加 0.1931】parsererror の見分けを 1 つに (36 回目のレビュー RF1)
 // 【追加 0.343】型。レイヤー化工事写真 (SVG) のレイヤ 1 枚 (el: そのレイヤの要素、loose: 直下に散らばった図形のまとめ、
 // orig*: 元の style・display・visibility (表示に戻すときに使う))
 interface SvgLayer {
@@ -229,7 +230,7 @@ export const SvgLayers = {
     }
     if (stale() || !doc) return false;
     const root = doc.documentElement;
-    if (!root || root.localName !== 'svg' || doc.getElementsByTagName('parsererror').length) return false;
+    if (!root || root.localName !== 'svg' || xmlParserError(doc)) return false;
     const layers = SvgLayers.findLayers(root);
     let inlined = 0;
     try { inlined = await SvgLayers.inlineExternal(doc, fileData, stale); } catch (e) { console.debug(e); }

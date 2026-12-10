@@ -8,6 +8,7 @@ import type { FileRec } from '../base/file-rec';
 import { TreeAuth } from './tree-auth';
 import { base64ToBytes } from '../../common/base64';   // 【追加 0.1241】
 import { sha256Stream, type Sha256Stream } from '../../common/sha256-wasm';   // 【追加 0.1891】
+import { xmlParserError } from '../../common/xml-error';   // 【追加 0.1931】parsererror の見分けを 1 つに (36 回目のレビュー RF1)
 // 【追加 0.338】型。信憑性確認・改ざん検知の結果 (status: ok・ng・ng-img・ng-date・partial・none・error。
 // imgOk・dateOk は照らし合わせた結果 (null は値が無い)。svg は レイヤー化写真、board は黒板レイヤの結果)
 export interface AuthResult {
@@ -277,7 +278,7 @@ export const PhotoAuth = {
     let doc = null;
     try {
       doc = new DOMParser().parseFromString(text, 'image/svg+xml');
-      if (!doc.documentElement || doc.getElementsByTagName('parsererror').length) doc = null;
+      if (!doc.documentElement || xmlParserError(doc)) doc = null;
     } catch (e) { doc = null; }
     if (!doc) return { status: 'error', svg: true, note: 'SVG (XML) として読めません', software: [vendor, software].filter(Boolean).join(' ') };
     const photo = PhotoAuth.svgJpeg(doc, 'dcp_org_img');

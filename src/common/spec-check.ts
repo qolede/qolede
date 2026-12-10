@@ -20,6 +20,7 @@ import { LG_CODES_AS_OF, lgName } from './lg-codes';   // 【追加 0.1066】
 import { SOIL_TEST_CODES, SOIL_TEST_RENAMED, soilStdKey } from './soil-test-codes';   // 【追加 0.1192】
 import { CAD_EXTS, CAD_FOLDER, CAD_RASTER_EXTS, cadKindName, cadName, cadNameIssues } from './cad-name';   // 【追加 0.1189】(0.1190 cadName・cadKindName)
 import { bareXml, xmlPrologEnd } from './xml-prolog';
+import { xmlErrorText, xmlParserError } from './xml-error';   // 【追加 0.1931】parsererror の見分けを 1 つに (36 回目のレビュー RF1)
 
 type SpecLevel = 'error' | 'warn' | 'info';
 // 【変更 0.989】fix: 直し方の一文 (指摘の種類ごとの定型文。fixFor で付ける。無いものもある)
@@ -193,9 +194,9 @@ export function specCheck(inp: SpecInput): SpecResult {
     // XML の書き方
     const clean = bareXml(x.text, true);   // 【変更 0.1911】common/xml-prolog (RF1)
     const doc = new DOMParser().parseFromString(clean, 'text/xml');
-    const perr = doc.getElementsByTagName('parsererror')[0];
+    const perr = xmlParserError(doc);
     if (perr || !doc.documentElement) {
-      add(x.path, 'error', 'XML の書き方に誤りがあります' + (perr ? ' (' + String(perr.textContent || '').trim().split('\n')[0].slice(0, 120) + ')' : ''));
+      add(x.path, 'error', 'XML の書き方に誤りがあります' + (perr ? ' (' + xmlErrorText(perr, 120) + ')' : ''));   // 【変更 0.1931】0.1911 までは Chromium の英語の前置き「This page contains the following errors:」から出ていた (R1)
       flush(x.path, kinds, add);
       continue;
     }

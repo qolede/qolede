@@ -15,7 +15,8 @@ import leafletCss from 'leaflet/dist/leaflet.css?inline';
 import { PlaneCoords } from './plane-coords';
 import { noticeBox } from '../../base/prelude';   // 【追加 0.1635】
 import { OVERLAY_CANVAS_PX } from '../../../common/limits';   // 【追加 0.1116】
-import { htmlButton } from '../../../common/html';   // 【追加 0.1733】
+import { htmlButton, htmlEl } from '../../../common/html';   // 【追加 0.1733】htmlEl は 0.1931
+import { xmlParserError } from '../../../common/xml-error';   // 【追加 0.1931】parsererror の見分けを 1 つに (36 回目のレビュー RF1)
 
 type Pos = [number, number];   // [経度, 緯度]
 type Geom =
@@ -170,6 +171,14 @@ export function ensureLeafletCss() {
 const GX_NS = 'http://www.google.com/kml/ext/2.2';
 /** 【追加 0.814】GML で経緯度として読める座標系の名前 (平面直角は planeOfSrs で先に見分ける) */
 const GEO_SRS = /CRS:?84|EPSG(?:\/\d+\/|[^0-9]{0,12})(4326|4979|4258|4612|6667|6668|6697)\b|^\s*(4326|4979|4258|4612|6667|6668|6697)\s*$|JGD\s*20(00|11|24)|fguid/i;
+/** 【追加 0.1931】地図の吹き出しの表 (見出し・値の 2 列、文字は textContent で入れる)。add で行を足す。0.1911 までは地図 (GeoMap.popup) と
+ *  重ね地図 (GeoOverlay の地番・DM・CAD・グリッド・Shapefile の 5 か所) が、同じ表と行の作り方をそれぞれ書いていた (36 回目のレビュー RF2) */
+export function popTable(rows: Iterable<readonly [string, string]> = []) {
+  const t = htmlEl('table', 'gm-pop');
+  const add = (a: string, b: string) => { const tr = htmlEl('tr'); tr.append(htmlEl('th', null, a), htmlEl('td', null, b)); t.appendChild(tr); };
+  for (const [a, b] of rows) add(a, b);
+  return { t, add };
+}
 export const GeoMap = {
   map: null as L.Map | null,
   host: null as HTMLElement | null,
@@ -287,7 +296,7 @@ export const GeoMap = {
   },
   xml(text: string) {
     const doc = new DOMParser().parseFromString(text, 'application/xml');
-    if (doc.getElementsByTagName('parsererror').length) throw new FormatError('XML として読み取れません');
+    if (xmlParserError(doc)) throw new FormatError('XML として読み取れません');
     return doc;
   },
   // KML: Placemark ごとに 1 つ。座標は「経度,緯度[,高さ]」を空白で区切って並べたもの
@@ -776,17 +785,8 @@ export const GeoMap = {
     if (GeoMap.host) GeoMap.host.querySelectorAll('.gm-bar [data-base]').forEach(b => b.setAttribute('aria-pressed', String((b as HTMLElement).dataset.base === k)));
   },
   popup(pr: Record<string, unknown>) {
-    const t = document.createElement('table');
-    t.className = 'gm-pop';
-    for (const k of Object.keys(pr).slice(0, 60)) {
-      const tr = document.createElement('tr');
-      const th = document.createElement('th'), td = document.createElement('td');
-      th.textContent = k;
-      const v = pr[k];
-      td.textContent = v !== null && typeof v === 'object' ? JSON.stringify(v) : String(v);
-      tr.append(th, td);
-      t.appendChild(tr);
-    }
+    const { t, add } = popTable();
+    for (const k of Object.keys(pr).slice(0, 60)) { const v = pr[k]; add(k, v !== null && typeof v === 'object' ? JSON.stringify(v) : String(v)); }
     return t;
   },
   fit() {

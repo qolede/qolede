@@ -3,6 +3,7 @@
 //   ・同じフォルダ (実フォルダ・分類の仮想フォルダ) の直下のファイルだけを並べ替えた表示用の木を作る (元の木は変えない)
 // 画面との接続 (選択欄・保存・ツリーの組み直し・EXIF の時刻) は shell/file-order.ts。
 import type { TreeDataNode } from './tree-view';
+import { xmlParserError } from '../../common/xml-error';   // 【追加 0.1931】parsererror の見分けを 1 つに (36 回目のレビュー RF1)
 // -------------------------------------------------------------------------------------------------
 /** ファイルの順序 (内部名)。初期値は scan (読み込み順) */
 // 【変更 0.951】「表題（図面名）順」(title) を足し、ファイル名順 (name) は「実ファイル名順」に戻した (作者の依頼。両方欲しい)
@@ -105,7 +106,7 @@ const XML_PROFILES: XmlProfile[] = [
 export function detectXmlProfile(doc: Document | null | undefined): XmlProfile | null {
   const root = doc && doc.documentElement;
   if (!root) return null;
-  if (doc!.getElementsByTagName('parsererror').length) return null;   // 読めなかった XML
+  if (xmlParserError(doc!)) return null;   // 読めなかった XML
   const name = root.nodeName.toLowerCase();
   // DOCTYPE があれば DTD の名前も合うこと (無い XML もあるので、無いときはルート要素だけで決める)
   const dt = doc!.doctype;

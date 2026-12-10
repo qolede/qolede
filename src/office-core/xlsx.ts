@@ -5,6 +5,7 @@ import type { OfficeMedia, OfficeMediaRef, OfficeTheme, OfficeUrls, OfficeZip } 
 import type { DmlCtx } from './dml';
 import type { OdfChart } from './odf-chart';
 import { chartPartOfDrawing, readDmlChart } from './dml-chart';
+import { xmlParserError } from '../common/xml-error';   // 【追加 0.1931】parsererror の見分けを 1 つに (36 回目のレビュー RF1)
 // 【追加 0.185】書式の処理で例外が出ても、そのセルを書式なしで出して表の描画を続ける
 export function safeFormat(v: unknown, fmt: string, o?: { width?: number; date1904?: boolean }) {
   try { return NumFmt.format(v, fmt, o); } catch (e) {
@@ -367,7 +368,7 @@ export async function readXlsxSheet(z: OfficeZip, part: string, sst: XlRichText[
     for (let k = 0; k < split.count; k++) {
       let pd: Document | null = null;
       try { pd = parseXml(split.piece(k), part); } catch (e) { pd = null; }
-      const data = pd && !pd.getElementsByTagName('parsererror').length ? ooxmlChild(pd.documentElement, 'sheetData') : null;
+      const data = pd && !xmlParserError(pd) ? ooxmlChild(pd.documentElement, 'sheetData') : null;
       if (!data) { pieceOk = false; break; }
       readRows(data);
       await new Promise<void>(resolve => setTimeout(resolve, 0));   // 塊の間で画面に手を離す

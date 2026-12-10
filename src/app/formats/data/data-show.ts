@@ -7,6 +7,7 @@ import { DataSearch } from './data-search';
 import { DataTreeState } from './data-state';
 import { LandXml } from '../landxml/landxml-summary';
 import { htmlButton } from '../../../common/html';   // 【追加 0.1733】
+import { DATA_COPY_CHARS, DATA_COPY_VALUES } from '../../../common/limits';   // 【追加 0.1931】
 
 // 操作の帯 (開く・閉じる・検索・コピー)
 function makeBar(p: Parsed) {
@@ -114,17 +115,27 @@ function openFirst(p: Parsed) {
 
 /**
  * 【追加 0.769】木の値 (配列・オブジェクト・数) を写すための文字。数の無限大・NaN は YAML の書き方 (.inf・-.inf・.nan) にする。
- * 循環する値は null (文字にできない)
+ * 循環する値は null (文字にできない)。【追加 0.1931】大きすぎる値は false (値の数が DATA_COPY_VALUES、文字列の合計が DATA_COPY_CHARS を超える)。
+ * 0.1911 までは上限が無く、YAML の別名で同じ値を何度も指す値 (別名の爆弾) を写すと、別名 7 段で 6 秒後にスタックあふれ、12 段では止まったままになり、
+ * あふれたときも「循環する」と知らせていた (36 回目のレビュー R3)
  */
-export function dataValueText(v: unknown): string | null {
+export function dataValueText(v: unknown): string | null | false {
   if (typeof v === 'number' && !isFinite(v)) return isNaN(v) ? '.nan' : (v > 0 ? '.inf' : '-.inf');
   const mark = '\u0000QDNUM:';
+  let values = 0, chars = 0;
+  const big = new Error('too big');
   try {
-    const s = JSON.stringify(v, (_k, x) => typeof x === 'number' && !isFinite(x) ? mark + (isNaN(x) ? '.nan' : (x > 0 ? '.inf' : '-.inf')) : x, 2);
+    const s = JSON.stringify(v, (k, x) => {
+      if (++values > DATA_COPY_VALUES) throw big;
+      chars += k.length + (typeof x === 'string' ? x.length : 0);
+      if (chars > DATA_COPY_CHARS) throw big;
+      return typeof x === 'number' && !isFinite(x) ? mark + (isNaN(x) ? '.nan' : (x > 0 ? '.inf' : '-.inf')) : x;
+    }, 2);
     if (s === undefined) return String(v);
     return s.replace(/"\\u0000QDNUM:([^"]*)"/g, '$1');
   } catch (e) {
-    return null;
+    // 循環は TypeError。スタックあふれ (RangeError、深すぎる入れ子) と文字列の長さの上限 (RangeError: Invalid string length) は大きすぎる側
+    return e === big || e instanceof RangeError ? false : null;
   }
 }
 export const DataShow = {
@@ -181,6 +192,7 @@ export const DataShow = {
       // (0.701 のレビューの YAML 循環値コピー)
       const r = dataValueText(e.v);
       if (r === null) { DataTreeState.note('値が自分自身を含む (循環する) ため、文字にできませんでした。元の文字の表示から写してください'); return; }
+      if (r === false) { DataTreeState.note('値が大きすぎる (別名で同じ値を何度も指すなど) ため、文字にできませんでした。元の文字の表示から写してください'); return; }   // 【追加 0.1931】R3
       t = r;
     }
     // 【変更 0.694】両方の道でコピーできなかったときは「できませんでした」と知らせる。0.680 までは結果を見ずに「コピーしました」と出した (0.653 のレビューの X34)

@@ -20,6 +20,7 @@ import lazGlueGz from '../../../vendor/lazperf/laz-perf.glue.gz.b64.txt?pack';
 import lazWasmGz from '../../../vendor/lazperf/laz-perf.wasm.gz.b64.txt?pack';
 import { unpackGzipBase64 } from '../../../common/base64';   // 【追加 0.1241】
 import { takeResult, withKernels } from '../../../common/kernels';   // 【追加 0.1595】E57 の整数の取り出し・【追加 0.1597】文字の点群
+import { xmlParserError } from '../../../common/xml-error';   // 【追加 0.1931】parsererror の見分けを 1 つに (36 回目のレビュー RF1)
 
 export interface PointSet {
   n: number;                        // 取った点の数
@@ -1161,7 +1162,7 @@ interface E57Scan { fileOffset: number; count: number; fields: E57Field[]; t: [n
 const attrNum = (e: Element, k: string, d: number) => { const v = e.getAttribute(k); return v === null || v === '' ? d : Number(v); };
 function e57Doc(xml: string): Document {
   const doc = new DOMParser().parseFromString(xml, 'application/xml');
-  if (doc.getElementsByTagName('parsererror').length) throw new FormatError('E57 の XML を読めません: ' + xml.slice(0, 60));
+  if (xmlParserError(doc)) throw new FormatError('E57 の XML を読めません: ' + xml.slice(0, 60));
   return doc;
 }
 function e57Scans(doc: Document): E57Scan[] {

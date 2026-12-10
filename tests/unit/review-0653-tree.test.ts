@@ -5,6 +5,7 @@
 import { afterEach, describe, expect, test } from 'vitest';
 import { DataTree } from '../../src/app/formats/data/data-tree';
 import { Xml } from '../../src/app/formats/data/data-read';
+import { setXmlErrorNsForTest } from '../../src/common/xml-error';
 import { DataRows } from '../../src/app/formats/data/data-rows';
 import { DataShow } from '../../src/app/formats/data/data-show';
 import { DataTreeState } from '../../src/app/formats/data/data-state';
@@ -98,8 +99,7 @@ describe('X36・EUC 末尾文字 文字コードの見分け', () => {
 
 describe('X44 正しい XML の parsererror という名前の要素', () => {
   test('ブラウザーの名前空間でない parsererror は、読み取りの誤りにしない', () => {
-    const saved = Xml._errNs;
-    Xml._errNs = 'http://www.w3.org/1999/xhtml';
+    setXmlErrorNsForTest('http://www.w3.org/1999/xhtml');   // 【変更 0.1931】見分けは common/xml-error に移った
     const doc = new DOMParser().parseFromString('<root><parsererror>合法要素</parsererror></root>', 'application/xml');
     expect(Xml.errorOf(doc)).toBeNull();
     const bad = document.implementation.createDocument(null, 'root', null);
@@ -107,6 +107,6 @@ describe('X44 正しい XML の parsererror という名前の要素', () => {
     pe.textContent = 'error on line 1 at column 2: x';
     bad.documentElement.appendChild(pe);
     expect(Xml.errorOf(bad)).toBe('1 行 2 桁: x');
-    Xml._errNs = saved;
+    setXmlErrorNsForTest(undefined);
   });
 });

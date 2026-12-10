@@ -20,6 +20,7 @@ import { SvgLayers } from '../formats/image/svg-layers';
 import { Svgz } from '../formats/image/svgz';
 import { PrintUi } from '../shell/print';
 import { htmlEl } from '../../common/html';   // 【変更 0.1674】要素を作る小道具は common/html の htmlEl に 1 つ (0.1673 まではこのファイルに写しがあった)
+import { xmlParserError } from '../../common/xml-error';   // 【追加 0.1931】parsererror の見分けを 1 つに (36 回目のレビュー RF1)
 
 /** 台帳に載せる写真 1 枚 */
 interface AlbumItem { idx: number; fd: FileRec; path: string; heads: string[]; date: string; }
@@ -241,7 +242,7 @@ export const PhotoAlbum = {
     const text = await src.text();
     if (!/<image\b/i.test(text)) return new Blob([text], { type: 'image/svg+xml' });
     const doc = new DOMParser().parseFromString(text, 'image/svg+xml');
-    if (!doc.documentElement || doc.getElementsByTagName('parsererror').length) return new Blob([text], { type: 'image/svg+xml' });
+    if (!doc.documentElement || xmlParserError(doc)) return new Blob([text], { type: 'image/svg+xml' });
     try { await SvgLayers.inlineExternal(doc, fd, () => false); } catch (e) { devLog('PhotoAlbum.svgBlob', e); }
     return new Blob([new XMLSerializer().serializeToString(doc)], { type: 'image/svg+xml' });
   },

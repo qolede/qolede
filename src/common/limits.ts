@@ -312,6 +312,9 @@ export const STEP_HEAD_MAX_BYTES = mb(4);           // 【追加 0.769】見出�
 export const LAS_EVLR_SCAN = 64;                     // 【追加 0.769】LAS 1.4 の座標系を探す EVLR の数
 export const JSON_PRETTY_GROWTH = 4;                 // 【追加 0.769】1 行の JSON を字下げするとき、元の大きさの何倍 (+JSON_PRETTY_EXTRA_BYTES) まで増やすか
 export const JSON_PRETTY_EXTRA_BYTES = mb(1);       // 【追加 0.769】同じく、倍率に足す余裕
+export const DATA_COPY_VALUES = 1_000_000;            // 【追加 0.1931】データツリーの「値をコピー」で文字にする値 (要素・項目・葉) の数の上限。YAML の別名で同じ値を何度も指す値は、
+                                                     // 写すと指した回数だけ広がる (別名 7 段で 6 秒・12 段で止まる)
+export const DATA_COPY_CHARS = mb(64);               // 【追加 0.1931】同じく、写す文字の長さの上限 (字下げを除く文字列の合計)
 export const LAS_EVLR_CS_BYTES = 64 * 1024;          // 【追加 0.769】EVLR の座標系 (WKT・GeoKey) として読む 1 つの大きさ
 export const STEP_TREE_NODES = 200_000;              // 部品の木に出す行の数
 // 【追加 0.1169】図面の描き方 (formats/cad/cad-grid・cad-renderer)。考え方は ezpzfile-cad の src/cad/draw2d.ts

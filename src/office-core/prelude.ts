@@ -6,6 +6,7 @@ import { ZipReader } from '../common/zip';
 import { decodeXmlBytes } from '../common/text-encoding';   // 【追加 0.1563】
 import type { ZipEntry } from '../common/zip';
 import { htmlEl } from '../common/html';   // 【変更 0.1674】0.1673 まではここで定義していた
+import { xmlParserError } from '../common/xml-error';   // 【追加 0.1931】
 // 【追加 0.321】型。OOXML の器 (ZIP) を開いたもの (openZip の結果。部品の名前で引く)
 export interface OfficeZip {
   has(n: string): boolean; names(): string[]; size(n: string): number;   // 【追加 0.394】size: 展開した大きさ (無ければ 0)
@@ -51,17 +52,8 @@ export const TABLE_CELLS_MSG = '表のセルが多すぎるため表示できま
 // 【変更 0.1563】XML のバイト列を文字にする decodeXmlBytes は common/text-encoding の 1 つを使う。0.1562 まではここに同じ名前の別の関数があり、
 // BOM だけを見て宣言の encoding を見なかった (Word 2003 XML・Flat OPC で encoding="Shift_JIS" などと書いたものが化けた)
 
-// 【追加 0.900】ブラウザーが読み取りの誤りを入れる parsererror の名前空間 (わざと壊した XML を読んで調べる。データツリーの Xml.errorNs と同じ見分け方)
-let xmlErrNs: string | null | undefined;
-/** 【追加 0.900】XML が途中で壊れているか (ブラウザーが入れた parsererror があるか)。Chromium は壊れた所までの木を残して parsererror を足す */
-function xmlBroken(doc: Document) {
-  if (xmlErrNs === undefined) {
-    try { const pe = new DOMParser().parseFromString('<', 'application/xml').getElementsByTagName('parsererror')[0]; xmlErrNs = pe ? pe.namespaceURI : null; }
-    catch (e) { xmlErrNs = null; }
-  }
-  const ns = xmlErrNs;
-  return Array.from(doc.getElementsByTagName('parsererror')).some(e => ns === null || e.namespaceURI === ns);
-}
+// 【変更 0.1931】途中で壊れているか (ブラウザーが入れた parsererror があるか) の見分けは common/xml-error に (36 回目のレビュー RF1)。
+// 0.900〜0.1911 はここに同じ見分け方 (名前空間をわざと壊した XML で調べる) の写しを持っていた
 export const XML_BROKEN_NOTE = 'XML が途中で壊れているため、読めた所までを表示しています。';
 /** 【変更 0.900】notes を渡すと、途中で壊れた XML (読めた所までを使う) のときに知らせの文を足す (0.877 のレビュー R6) */
 export function parseXml(text: string, name?: string, notes?: string[]) {
@@ -72,7 +64,7 @@ export function parseXml(text: string, name?: string, notes?: string[]) {
   if (!root || root.localName === 'parsererror' || root.localName === 'html') {
     throw new OfficeError((name || 'XML') + ' を読めませんでした (XML として壊れています)。');
   }
-  if (notes && xmlBroken(doc) && !notes.includes(XML_BROKEN_NOTE)) notes.push(XML_BROKEN_NOTE);
+  if (notes && xmlParserError(doc) && !notes.includes(XML_BROKEN_NOTE)) notes.push(XML_BROKEN_NOTE);
   return doc;
 }
 

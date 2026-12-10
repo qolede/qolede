@@ -15,6 +15,7 @@
 import { BOARD_COMPARE, boardDiffs, boardFromJpegApps } from './chalkboard';
 import type { SpecFinding, SpecXml } from './spec-check';
 import { bareXml } from './xml-prolog';
+import { xmlParserError } from './xml-error';   // 【追加 0.1931】parsererror の見分けを 1 つに (36 回目のレビュー RF1)
 
 const PHOTO_DIVISIONS = ['着手前及び完成写真', '施工状況写真', '安全管理写真', '使用材料写真',
   '品質管理写真', '出来形管理写真', '災害写真', '事故写真', 'その他'];
@@ -44,7 +45,7 @@ const nameOf = (e: Element) => e.localName || e.nodeName;
 function parse(text: string): Element | null {
   const clean = bareXml(text, true);   // 【変更 0.1911】common/xml-prolog (RF1)
   const doc = new DOMParser().parseFromString(clean, 'text/xml');
-  if (doc.getElementsByTagName('parsererror')[0] || !doc.documentElement) return null;
+  if (xmlParserError(doc) || !doc.documentElement) return null;
   return doc.documentElement;
 }
 function leaf(el: Element, name: string): string {
