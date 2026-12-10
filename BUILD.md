@@ -83,6 +83,7 @@ git commit -m "Qolédé 0.NNN: 何を変えたか"
 | shell/unsupported | 「表示できません」の案内 (showUnsupported)。0.445 から (0.444 までは 06-preview) |
 | shell/archive-view | 書庫 (フォルダの中の ZIP) の目次を出す差し込み口 (ArchiveView)。delivery/zip-in-folder が中身を入れる。0.1011 で shell/unsupported から分けた |
 | formats/cad/cad-empty | 図形の無い図面の案内 (CadEmpty)。0.1011 で shell/unsupported から分けた |
+| formats/cad/cad-big | 50 MB を超える図面の案内と「開く」(BigCad)。押したら 1 GB まで読む。0.1761 から |
 | formats/office/ooxml-lib | Office の外部ライブラリの読み込み役 (OoxmlLib)。0.409 から |
 | formats/office/office-view | Office・一太郎の表示 (OfficeView)、シートの切り替え。0.409 から |
 | formats/text/text-view | テキストの表示 (TextView)。0.409 から |

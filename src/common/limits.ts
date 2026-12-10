@@ -131,7 +131,9 @@ export const ARCHIVE_READ_BYTES = mb(1024);         // 【追加 0.959】フォ�
 export const ZIP_PATH_DEPTH = 128;                   // 【追加 0.704】納品 ZIP で開くパスの階層の数 (ツリーを作る再帰の深さ。Windows のパスの長さ 260 文字では 130 階層に届かない)
 
 // ---- CAD ----
-export const CAD_FILE_BYTES = mb(50);               // 解析するファイルの大きさ
+export const CAD_FILE_BYTES = mb(50);               // 解析するファイルの大きさ。【変更 0.1761】これを超える図面は「開く」を押してから読む (縮小画像は作らない。dcz は中の縮小画像を出す)
+export const CAD_FILE_MAX_BYTES = mb(1024);         // 【追加 0.1761】「開く」を押したときに読む図面の大きさの上限 (作者の選択。300 MB の dcz が Chrome で約 8 秒)
+export const CAD_BIG_MS_PER_MB = 300;               // 【追加 0.1761】大きな図面を読む時間切れを、50 MB を超えた 1 MB ごとにこれだけ延ばす (300 MB で +75 秒)
 export const SAF_FILE_BYTES = mb(50);               // 【追加 0.705】図面に合わせて読む SXF の属性ファイル (SAF。XML) の大きさ
 export const SHP_DBF_SAMPLE_BYTES = MB / 4;          // 【追加 0.947】Shapefile の .dbf の文字コードを推し量るために読む行の大きさ
 export const SHP_SIDE_HEAD_BYTES = MB / 16;          // 【追加 0.947】.dbf のヘッダーと .prj (WKT) を最初に読む大きさ
@@ -152,7 +154,7 @@ export const DGN_INFINITE_LINE = 1000000;            // DGN V8 でこれより�
 export const W2D_EXPANDED_BYTES = mb(512);          // DWF の W2D を展開した後の大きさ
 export const W2D_NEST = 16;                          // 【追加 0.604】W2D の圧縮の記録の中にまた圧縮の記録がある入れ子の回数
 export const DCZ_DECLARED_BYTES = 0x7fffffe0;          // 【追加 0.1343】DynaCAD の本体の大きさとして書いてある値を信じる上限 (これを超える値は書いていないと見なす。読むのは DCZ_EXPANDED_BYTES まで)
-export const DCZ_EXPANDED_BYTES = mb(256);          // 【追加 0.1342】DynaCAD の図面 (.dcz) の図形の本体を、0 の省略から戻した後の大きさの上限 (超えたら途中まで)
+export const DCZ_EXPANDED_BYTES = mb(2040);         // 【追加 0.1342】DynaCAD の図面 (.dcz) の図形の本体を、0 の省略から戻した後の大きさの上限 (超えたら途中まで)。【変更 0.1761】256 MB → 2040 MB (17_進捗図 は 300 MB のファイルが 410 MB に戻り、途中で切れて図形が 1 つも描けなかった)
 export const DCZ_RECORD_ROWS = 200000;               // 【追加 0.1342】DynaCAD の図形 1 つの記録の行数 (これ以上は見出しの行と見なさない。見本の最大は数百)
 export const DCZ_IMAGES = 64;                        // 【追加 0.1361】DynaCAD の図面の後ろから取り出す画像の数 (見本は 1 枚)
 export const DCZ_LAYERS = 1024;                      // 【追加 0.1342】DynaCAD の図面のレイヤの表を読む数 (見本は 12〜36)
