@@ -201,6 +201,9 @@
         pointer-events: none;
       }
 
+      /* 【追加 0.1774】描き終えた縮小画像は canvas の背景の画像 (shell/thumbnails の ThumbFreeze)。canvas は 1 × 1 の透明 */
+      .gallery-thumb canvas.qd-thumb-frozen { background-size: contain; background-position: center; background-repeat: no-repeat; }
+
       .gallery-thumb img {
         width: 100%;
         height: 100%;
