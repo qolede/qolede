@@ -841,6 +841,8 @@ window.addEventListener('keydown', (e) => {
       else if (TouchUi.drawer && document.body.classList.contains('tree-open')) TouchUi.setDrawerOpen(false);
       else if (LayerPanel.open) LayerPanel.hide();
       else if (GeoOverlay.isOpen) GeoOverlay.close();   // 【追加 0.955】
+      // 【追加 0.1951】検査の印の欄 (I) も Esc で閉じる。0.1950 までは閉じず、ほかの欄 (レイヤ・地図の重ね・属性) と違った (37 回目のレビュー R1)
+      else if (InspectPanel.isOpen()) InspectPanel.hide();
       else if (pageEl('overlay-attr').classList.contains('show')) {
         pageEl('attr-toggle-btn').click();
       }

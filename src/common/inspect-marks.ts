@@ -8,6 +8,7 @@
 // =================================================================================================
 
 import { csvCell, csvUnguard } from './csv';   // 【追加 0.1281】
+import { localStamp } from './date-text';   // 【追加 0.1951】
 export type InspectState = 'done' | 'issue' | '';
 export interface InspectMark { path: string; state: InspectState; note: string; at: number; }
 export const INSPECT_LABEL: Record<string, string> = { done: '検査済', issue: '指摘あり', '': '未' };
@@ -22,8 +23,7 @@ export function isEmptyMark(m: { state: InspectState; note: string }): boolean {
 
 function stamp(at: number): string {
   if (!at) return '';
-  const d = new Date(at), p = (n: number) => String(n).padStart(2, '0');
-  return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
+  return localStamp(at, true);   // 【変更 0.1951】common/date-text の 1 つを使う
 }
 function unstamp(s: string): number {
   const m = /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?:[ T](\d{1,2}):(\d{2})(?::(\d{2}))?)?/.exec(String(s || '').trim());

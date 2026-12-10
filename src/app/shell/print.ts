@@ -21,6 +21,7 @@ import { htmlEl } from '../../common/html';   // 【変更 0.1674】要素を作
 // 空白にしていたので、ZIP の中のフォルダの名前に \f があると、そこで文字列が終わって残りが印刷の CSS として読まれた
 export const printCssStr = (v: unknown) => '"' + String(v).replace(/[\\"]/g, '\\$&').replace(/[\u0000-\u001f\u007f]+/g, ' ') + '"';
 import type { AuthItem, AuthRow } from '../delivery/auth-list';   // 【変更 0.450】0.449 までは 14-pdf-meta-auth から
+import { jaStamp, localDate } from '../../common/date-text';   // 【追加 0.1951】
 // 【追加 0.344】型。図面の印刷の設定 (CadPrint.plan・buildSvg に渡す)、印刷の設定の控え (localStorage に覚える)、
 // 今表示しているものの種類 (PrintUi.current の結果。token は run で足す開き直しの世代)
 interface CadPrintOpts { paper: string; orient: string; range: string; mono: boolean; lw: string; footer: boolean; title?: string; }
@@ -576,8 +577,7 @@ const PrintUi_ = {
   },
   save() { try { localStorage.setItem(PrintUi.KEY, JSON.stringify(PrintUi.prefs)); } catch (e) {} },
   today() {
-    const d = new Date();
-    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    return localDate(Date.now());   // 【変更 0.1951】common/date-text の 1 つを使う
   },
   shown(id: string) {
     const el = document.getElementById(id);
@@ -1259,9 +1259,7 @@ const PrintUi_ = {
     const MX = 9;
     const info = (AppState as any).projectInfo || {};
     const title = recordListTitle(id);
-    const now = new Date();
-    const stamp = now.getFullYear() + '年' + (now.getMonth() + 1) + '月' + now.getDate() + '日 ' +
-      now.getHours() + '時' + String(now.getMinutes()).padStart(2, '0') + '分';
+    const stamp = jaStamp(Date.now());   // 【変更 0.1951】common/date-text の 1 つを使う (2 か所に同じ式があった)
     const cssStr = printCssStr;   // 【変更 0.948】2 か所で同じものを書いていたのを 1 つに
     const runHead = (info.name ? (info.nameLabel || '工事名称') + ': ' + info.name + '　　' : (info.folder ? '電子成果品: ' + info.folder + '　　' : '')) + '出力日時: ' + stamp;
     const mfont = 'font-family: "Yu Gothic UI", "Meiryo", sans-serif; color: #333; ';
@@ -1372,9 +1370,7 @@ const PrintUi_ = {
     const d = PrintUi.PAPERS[pap] || PrintUi.PAPERS.A4;
     const W = ori === 'port' ? d[0] : d[1], H = ori === 'port' ? d[1] : d[0];
     const info = (AppState as any).projectInfo || {};
-    const now = new Date();
-    const stamp = now.getFullYear() + '年' + (now.getMonth() + 1) + '月' + now.getDate() + '日 ' +
-      now.getHours() + '時' + String(now.getMinutes()).padStart(2, '0') + '分';
+    const stamp = jaStamp(Date.now());   // 【変更 0.1951】common/date-text の 1 つを使う (2 か所に同じ式があった)
     const cssStr = printCssStr;   // 【変更 0.948】2 か所で同じものを書いていたのを 1 つに
     const runHead = (info.name ? (info.nameLabel || '工事名称') + ': ' + info.name + '　　' : (info.folder ? '電子成果品: ' + info.folder + '　　' : '')) + '出力日時: ' + stamp;
     const mfont = 'font-family: "Yu Gothic UI", "Meiryo", sans-serif; color: #333; ';
