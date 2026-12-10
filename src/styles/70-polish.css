@@ -460,6 +460,12 @@
           text-decoration-thickness: 1.5px; text-underline-offset: 0.16em;
         }
       }
+      /* 【追加 0.1845】対応形式の区分の見出し (写真・画像・スキャンした図面 など) は画面から隠す (作者の選択。0.1844 でアイコンを付けた)。
+         読み上げには見出しとして残す */
+      #start-screen .qd-formats h3 {
+        position: absolute; width: 1px; height: 1px; margin: 0; padding: 0;
+        overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0;
+      }
       /* 【追加 0.1843】特徴の 6 枚: PC は 3 枚 + 3 枚、タブレットは 2 枚ずつ 3 段 (auto-fit のままだと PC で 4 枚 + 2 枚になる) */
       @media (min-width: 1001px) { #start-screen .qd-features { grid-template-columns: repeat(3, 1fr); } }
       @media (min-width: 561px) and (max-width: 1000px) { #start-screen .qd-features { grid-template-columns: repeat(2, 1fr); } }
