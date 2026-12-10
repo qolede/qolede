@@ -3,6 +3,7 @@
 // OCCT (4.2 MB) で約 0.36 秒かかっていた (atob + ループで約 0.02 秒、ブラウザ内蔵の Uint8Array.fromBase64 で約 0.003 秒。
 // Node 22 で測定)。Uint8Array.fromBase64・toBase64 は Chrome・Edge 140 から。無いブラウザでは atob・btoa に落とす。
 // 空白 (改行など) は読み飛ばす。base64 でない文字があれば、どちらの道でも例外になる。
+// 【追加 0.1821】0.1241 で漏れていた 6 か所 (WordML・フラット XML の Office・OpenDocument の 3 つ・glTF の data URI) もここを使う (31 回目のレビュー F1)。
 
 type B64Ctor = { fromBase64?: (s: string) => Uint8Array<ArrayBuffer> };
 type B64Proto = { toBase64?: () => string };

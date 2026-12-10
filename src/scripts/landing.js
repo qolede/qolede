@@ -10,7 +10,7 @@
       // 【変更 0.166】<title> は「Qolédé」のままにし、版番号は入れない。
       // 【変更 0.454】<title> を「Qolédé 0.NNN」にした。npm run bump がここと一緒に書き換える。
       // =================================================================================================
-      const APP_VERSION = '0.1812';
+      const APP_VERSION = '0.1821';
       // 【追加 0.164】起動画面の下端に出す更新日。版番号を上げるときに一緒に直す。
       const APP_UPDATED = '2026-12-10';
       (function () {
@@ -63,16 +63,24 @@
       // 0.1781 までは本体が動き出して一覧を読み終えた時 (作者の PC の Edge で起動から約 1.1 秒) に並びが変わり、
       // 「電子成果品フォルダを開く」が上へ約 230 px 跳んだので、見えた所を押そうとすると外れた (作者の「履歴があると遅い」)。
       // 覚えるのは src/app/shell/recent-open.ts (RECENT_SHOWN_KEY・RecentOpen.text)。履歴を持てないブラウザーでは使わない
+      // 【変更 0.1821】「履歴を持てない」の見分けを本体 (src/common/recent-store.ts の recentSupported) と同じにした (31 回目のレビュー R2)。
+      //   0.1811 は showDirectoryPicker だけを見たので、本体が履歴を出さない (一覧を取り除く) ブラウザーでも題字が小さいまま残りえた。
+      // 【追加 0.1821】仮の行を押したら、押したことを覚える (window.QdEarlyFolder.recent)。本体が一覧を読み終えたとき、押してから 4 秒までで
+      //   同じ行ならその成果品を開く (src/app/shell/recent-open.ts の takeEarlyRecent)。0.1811 は押しても何も起きず、押したことが捨てられた (R1)。
+      // 【追加 0.1821】日付の言い方 (「今日 14:30」など) は覚えた日のものなので、日が変わっていたら仮の行には出さない (R2)
       (function () {
         try {
-          if (typeof window.showDirectoryPicker !== 'function') return;
+          if (typeof window.showDirectoryPicker !== 'function' || !window.indexedDB || typeof window.FileSystemHandle !== 'function' ||
+            typeof /** @type {any} */ (window.FileSystemHandle).prototype.requestPermission !== 'function') return;
           const list = JSON.parse(localStorage.getItem('edeliv-viewer-recent-shown') || '[]');
           const ss = document.getElementById('start-screen');
           const box = document.getElementById('qd-recent');
           const ul = box && box.querySelector('ul');
           if (!Array.isArray(list) || !list.length || !ss || !box || !ul) return;
           ss.classList.add('qd-has-recent');
-          for (const t of list.slice(0, 5)) {
+          const now = new Date();
+          const today = now.getFullYear() + '-' + (now.getMonth() + 1) + '-' + now.getDate();
+          list.slice(0, 5).forEach(function (t, i) {
             const li = document.createElement('li');
             if (t.gone) li.className = 'qd-recent-gone';
             const open = document.createElement('button');
@@ -91,8 +99,15 @@
             nm.append(b, sub);
             const dt = document.createElement('span');
             dt.className = 'qd-recent-dt';
-            dt.textContent = String(t.when);
+            dt.textContent = t.day === today ? String(t.when) : '';
             open.append(ic, nm, dt);
+            open.addEventListener('click', function () {
+              const early = window.QdEarlyFolder;
+              if (!early) return;
+              early.recent = { at: performance.now(), i: i, name: String(t.name) };
+              const status = document.getElementById('loading-status');
+              if (status) status.textContent = '準備をしています…';
+            });
             const x = document.createElement('button');
             x.type = 'button';
             x.className = 'qd-recent-x';
@@ -100,7 +115,7 @@
             x.tabIndex = -1;
             li.append(open, x);
             ul.appendChild(li);
-          }
+          });
           box.hidden = false;
         } catch (e) { /* 読めなければ、本体が一覧を読んでから決める */ }
       })();
@@ -108,7 +123,7 @@
         const main = /** @type {HTMLButtonElement | null} */ (document.getElementById('folder-btn'));
         const zip = document.getElementById('zip-btn');
         const status = document.getElementById('loading-status');
-        const early = { ready: false, pick: null, folderAt: 0, zipAt: 0 };
+        const early = { ready: false, pick: null, folderAt: 0, zipAt: 0, recent: null };
         window.QdEarlyFolder = early;
         const wait = function () { if (!early.ready && status) status.textContent = '準備をしています…'; };
         if (main) main.addEventListener('click', function () {

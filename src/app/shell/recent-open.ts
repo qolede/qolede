@@ -21,6 +21,14 @@ import { AppState } from '../base/app-state';
  * 約 230 px 跳び、押そうとした所から逃げた (作者の「履歴があると遅い」) */
 export const RECENT_SHOWN_KEY = 'edeliv-viewer-recent-shown';
 
+/** 【追加 0.1821】本体が動き出す前に押された行を、押し直すとみなす長さ (ms)。src/app/shell/start.ts の takeEarlyClicks と同じ */
+export const EARLY_RECENT_MS = 4000;
+/** 【追加 0.1821】日の印 (その地の暦の年-月-日)。src/scripts/landing.js が同じ形で今日の印を作って比べる */
+export function recentDay(time: number): string {
+  const d = new Date(time);
+  return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate();
+}
+
 export const RecentOpen = {
   pending: null as any,     // これから組み立てる成果品の扱い口 (無ければ null)
   opener: null as null | ((e: RecentEntry) => Promise<void>),   // 行を押したときの開き方 (shell/start が入れる)
@@ -69,13 +77,31 @@ export const RecentOpen = {
     if (start) start.classList.toggle('qd-has-recent', list.length > 0);
     // 【追加 0.1811】次に起動したとき、一覧を読む前から同じ並びで描けるよう、履歴があるかを覚える (src/scripts/landing.js が読む)
     // 行の文字も覚え、landing.js が同じ大きさの仮の行を先に並べる (起動画面は縦の真ん中に寄せるので、一覧の高さが後から増えると上の部分も動く)
-    try { localStorage.setItem(RECENT_SHOWN_KEY, JSON.stringify(list.map(RecentOpen.text))); } catch (e) { ignored('覚えられなくても、一覧を読んでから並びを変える (0.1781 まで)', e); }
+    // 【変更 0.1821】覚えた日 (day) も入れる。landing.js は日が変わっていたら日付を出さない (「今日 14:30」が翌日の起動でも出ていた。31 回目のレビュー R2)
+    const day = recentDay(Date.now());
+    try { localStorage.setItem(RECENT_SHOWN_KEY, JSON.stringify(list.map(e => ({ ...RecentOpen.text(e), day })))); } catch (e) { ignored('覚えられなくても、一覧を読んでから並びを変える (0.1781 まで)', e); }
+    RecentOpen.takeEarlyRecent(list);
     if (!had) return;
     const lis = Array.from(ul.children) as HTMLElement[];
     const same = lis.find(l => l.dataset.id === id);
     const pick = same ? same.querySelector<HTMLElement>(isX ? '.qd-recent-x' : '.qd-recent-open')
       : lis.length ? lis[Math.min(Math.max(at, 0), lis.length - 1)].querySelector<HTMLElement>('.qd-recent-x') : document.getElementById('folder-btn');
     if (pick) pick.focus();
+  },
+  /** 【追加 0.1821】本体が一覧を読む前に押された仮の行 (src/scripts/landing.js が window.QdEarlyFolder.recent に覚える) を受け取る。
+   * 押してから EARLY_RECENT_MS までで、同じ位置に同じ名前の行があれば、押したときと同じく開く (閲覧の許可を確かめる画面は、
+   * 押してから数秒は出せる)。過ぎていれば、もう一度押すよう知らせる。0.1811 の仮の行は押しても何も起きず、押したことが捨てられた
+   * (0.1811 が「電子成果品フォルダを開く」で直したのと同じこと。31 回目のレビュー R1) */
+  takeEarlyRecent(list: RecentEntry[], now = performance.now()) {
+    const early = window.QdEarlyFolder;
+    const r = early?.recent;
+    if (!early || !r) return;
+    early.recent = null;
+    const status = document.getElementById('loading-status');
+    const e = list[r.i];
+    if (!e || e.name !== r.name) { if (status) status.textContent = ''; return; }
+    if (now - r.at < EARLY_RECENT_MS && RecentOpen.opener) { if (status) status.textContent = ''; void RecentOpen.opener(e); }
+    else if (status) status.textContent = '準備ができました。もう一度押してください。';
   },
   /** 【追加 0.1811】行に出す文字。row と、起動の最初に仮の行を並べる landing.js (RECENT_SHOWN_KEY) が使う */
   text(e: RecentEntry): { dir: boolean; name: string; sub: string; when: string; gone: boolean } {
@@ -126,7 +152,11 @@ export const RecentOpen = {
     RecentPref.onOff = () => { void RecentOpen.clear(); };
     const box = document.getElementById('qd-recent');
     if (!box) return;
-    if (!RecentOpen.supported()) { box.remove(); return; }
+    if (!RecentOpen.supported()) {
+      box.remove();
+      document.getElementById('start-screen')?.classList.remove('qd-has-recent');   // 【追加 0.1821】landing.js が付けていても外す (R2)
+      return;
+    }
     const clr = box.querySelector<HTMLButtonElement>('.qd-recent-clear');
     if (clr) clr.addEventListener('click', () => { void RecentOpen.clear(); });
     void RecentOpen.render();

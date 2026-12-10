@@ -19,6 +19,7 @@
 // =================================================================================================
 import { OfficeError, parseXml } from './prelude';
 import { decodeXmlBytes } from '../common/text-encoding';   // 【変更 0.1563】0.1562 までは prelude の (BOM だけを見て宣言の encoding を見ない) もの
+import { base64ToBytes } from '../common/base64';   // 【追加 0.1821】
 import { partsToZip } from './flat-opc';
 import type { FlatPart } from './flat-opc';
 
@@ -58,12 +59,8 @@ interface Ctx {
   hdrN: { n: number };
   rid: { n: number };
 }
-const b64 = (s: string) => {
-  const t = atob(s.replace(/[^A-Za-z0-9+/=]/g, ''));
-  const u = new Uint8Array(t.length);
-  for (let i = 0; i < t.length; i++) u[i] = t.charCodeAt(i);
-  return u;
-};
+// 【変更 0.1821】base64 は common/base64 で解く (0.1820 までは atob の写し。31 回目のレビュー F1)。base64 でない字は今までどおり先に除く
+const b64 = (s: string) => base64ToBytes(s.replace(/[^A-Za-z0-9+/=]/g, ''));
 const MIME: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', bmp: 'image/bmp', wmf: 'image/x-wmf', emf: 'image/x-emf', tif: 'image/tiff', tiff: 'image/tiff' };
 
 function prefixOf(ctx: Ctx, e: Element): string {

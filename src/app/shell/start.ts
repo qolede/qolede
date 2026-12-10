@@ -48,7 +48,7 @@ import { FormatSummary } from '../delivery/format-summary';
 import { DirPicker } from './dir-picker';   // 【追加 0.1014】
 import { DeliveryCompare } from '../delivery/delivery-compare';   // 【追加 0.993】
 import { SpecCheck } from '../delivery/spec-check-view';   // 【追加 0.963】   // 【追加 0.867】
-import { RecentOpen } from './recent-open';   // 【追加 0.929】
+import { EARLY_RECENT_MS, RecentOpen } from './recent-open';   // 【追加 0.929】
 import { isGoneError } from '../../common/errors';   // 【追加 0.929】
 import { RecentStore } from '../../common/recent-store';   // 【追加 0.929】
 import { GeoOverlay } from '../formats/geo/geo-overlay';   // 【追加 0.955】
@@ -1237,7 +1237,7 @@ function takeEarlyClicks() {
   const early = window.QdEarlyFolder;
   if (!early) return;
   early.ready = true;
-  const recent = (at: number) => at > 0 && performance.now() - at < 4000;
+  const recent = (at: number) => at > 0 && performance.now() - at < EARLY_RECENT_MS;   // 【変更 0.1821】仮の履歴の行と同じ長さ (recent-open)
   if (early.pick) {
     const pick = early.pick;
     early.pick = null;
