@@ -2,6 +2,7 @@ import { fontStack } from './prelude';
 import { htmlEl } from '../common/html';   // 【変更 0.1674】0.1673 までは office-core/prelude
 import type { JtdBlock, JtdBox, JtdImage, JtdToken, JtdVector } from './jtd';
 import type { JtdxBlock, JtdxBlocks, JtdxPara, JtdxTable, JtdxFeed, JtdxIndent, JtdxPageSetup, JtdxRow, JtdxCell, JtdxRun, JtdxTextBox, JtdxBackground } from './jtdx';
+import { clipText } from '../common/text-clip';   // 【追加 0.1971】
 // 【追加 0.314】型。readJtd (jtd-read) の結果
 export interface JtdModel {
   blocks: JtdBlock[]; boxes: JtdBox[]; images: JtdImage[]; vectors: JtdVector[];
@@ -1142,7 +1143,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
     for (const [k, v] of vecs.entries()) {
       if (stale && stale()) return pages;
       if (urls?.closed) return pages;
-      const label0 = v.texts.join(' ').trim(), label = label0.length > 60 ? label0.slice(0, 60) + '…' : label0;   // 【変更 0.270】図の文字が多いときは見出しを短く
+      const label0 = v.texts.join(' ').trim(), label = clipText(label0, 60);   // 【変更 0.270】図の文字が多いときは見出しを短く
       place(paraEl({ items: [{ text: '図形 ' + (k + 1) + (label ? ': ' + label : '') + (v.unsupportedRecords.length ? ' (未対応の描画命令があります)' : '') + (v.truncated ? ' (大きな図のため一部だけ描いています)' : '') }] }, 'jtd-box'), true);   // 【変更 0.276】truncated
       const url = imageUrl(v);   // 【変更 0.257】文書ごとに 1 つ (R2)
       const img = htmlEl('img', 'jtd-img jtd-vec');

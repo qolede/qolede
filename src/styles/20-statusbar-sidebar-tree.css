@@ -140,7 +140,8 @@
          背景(#1e1e1e 前後)に対して 6.4:1 で WCAG AA を満たす。 */
       .sb-warn {
         opacity: 1;
-        color: #ffb454;
+        /* 【変更 0.1971】白の表示では濃い橙 (地 #eceff1 に 5.4:1)。0.1970 までは黒の表示用の #ffb454 だけで、白の表示では 1.5:1 と読めなかった */
+        color: light-dark(#9a4a00, #ffb454);
         font-weight: bold;
       }
 

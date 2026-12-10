@@ -6,6 +6,7 @@
 //   "This page contains the following errors:error on line 3 at column 13: Entity too bigBelow is a rendering of the page up to the first error."
 // となるため、0.1911 までは理由の後ろに「Below is a rendering …」が付いたり (データツリー)、英語の前置きごと出たり (簡易整合確認) していた。
 // 中の <div> (誤りの本文) だけを読む。
+import { clipText } from './text-clip';   // 【追加 0.1971】
 
 let errNs: string | null | undefined;
 
@@ -44,8 +45,7 @@ export function xmlErrorText(pe: Element | null, max = 200): string {
   else if (m) out = m[2] + ' 行 ' + m[3] + ' 桁: ' + m[1].trim();
   else out = t.replace(/^This page contains the following errors:\s*/, '').replace(/\s*Below is a rendering of the page up to the first error\.?$/, '');
   out = out || 'XML として読み取れません';
-  if (out.length > max) { let e = max; if (/[\uD800-\uDBFF]/.test(out[e - 1])) e--; out = out.slice(0, e) + '…'; }
-  return out;
+  return clipText(out, max);   // 【変更 0.1971】common/text-clip (同じ働きの写しだった)
 }
 
 /** 試験用: 名前空間の見分けを決め打ちにする (undefined で調べ直す) */

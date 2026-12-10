@@ -37,6 +37,18 @@ export function htmlButton(label: string, title: string, onClick: () => void): H
   b.addEventListener('click', onClick);
   return b;
 }
+// 【追加 0.1971】設定の行 (.set-row の見出し .set-label と値 .set-value) の選ぶ欄・入力欄に、見出しの字を名前として付ける。印刷の欄・写真台帳の欄は
+//   文字で組み立てるので、選ぶ欄に名前が無く、読み上げソフトは「用紙」「向き」などを読めなかった (<label> で包んだもの・名前のあるものはそのまま)
+export function nameRowControls(root: ParentNode): void {
+  for (const r of root.querySelectorAll('.set-row')) {
+    const name = (r.querySelector('.set-label')?.textContent || '').trim();
+    if (!name) continue;
+    for (const c of r.querySelectorAll<HTMLElement>('.set-value select, .set-value input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"])')) {
+      if (c.closest('label') || c.hasAttribute('aria-label') || c.hasAttribute('aria-labelledby')) continue;
+      c.setAttribute('aria-label', name);
+    }
+  }
+}
 function piece(v: HtmlValue): string {
   if (v === null || v === undefined) return '';
   if (v instanceof SafeHtml) return v.value;

@@ -5,13 +5,14 @@ import type { DataNode, Parsed } from './data-read';
 import { DataTreeState } from './data-state';
 import { findAll } from '../../../common/fulltext';   // 【追加 0.1321】
 import { LandXml } from '../landxml/landxml-summary';
+import { clipText } from '../../../common/text-clip';   // 【追加 0.1971】
 
 export const DataRows = {
   // ---- 行の見た目 ----
   span(cls: string, t: string) {
     const s = document.createElement('span');
     s.className = cls;
-    s.textContent = t.length > DATA_TREE_VALUE_CHARS ? t.slice(0, DATA_TREE_VALUE_CHARS) + ' …(全 ' + t.length.toLocaleString() + ' 文字)' : t;
+    s.textContent = t.length > DATA_TREE_VALUE_CHARS ? clipText(t, DATA_TREE_VALUE_CHARS, ' …(全 ' + t.length.toLocaleString() + ' 文字)') : t;   // 【変更 0.1971】common/text-clip
     return s;
   },
   valueSpans(v: unknown): HTMLElement[] {

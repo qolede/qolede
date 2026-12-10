@@ -5,10 +5,11 @@
 //   ・Excel (xlsx): シートの有無と、セルの値 (共有文字列・数式の結果の値)。数式そのものは比べない
 // ここは文字 (XML) と数だけを受け取る純粋な関数。書庫・PDF を開くのは呼ぶ側 (app/delivery/delivery-compare)
 import { decodeXmlEntities, xmlParagraphs } from './fulltext';   // 【変更 0.1151】0.1150 までは写しがあり、範囲の外の文字参照 (&#x110000; など) で RangeError になった
+import { clipText } from './text-clip';   // 【追加 0.1971】
 
 const DIFF_MAX = 8;   // 1 つのファイルで並べる違いの数
 
-const clip = (s: string, n = 40) => (s.length > n ? s.slice(0, n) + '…' : s);
+const clip = (s: string, n = 40) => clipText(s, n);   // 【変更 0.1971】common/text-clip
 const q = (s: string | null) => (s === null ? '(無い)' : '「' + clip(s) + '」');
 
 // ---- PDF -----------------------------------------------------------------------------------------------
