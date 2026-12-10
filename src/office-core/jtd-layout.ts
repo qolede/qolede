@@ -117,7 +117,13 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
   // 【追加 0.1024】ページの背景 (/HtmlAdditionalData の色か絵)。用紙いっぱいに、ほかのすべての下に敷く (ezpzfile-jtd 0.5.14 の layout.rs)
   const bg = fm ? fm.background : null;
   let bgUrl: string | null = null;
-  if (bg?.pic) { bgUrl = URL.createObjectURL(new Blob([bg.pic.data as Uint8Array<ArrayBuffer>], { type: bg.pic.mime })); if (urls) urls.push(bgUrl); }
+  // 【変更 0.1771】背景の絵の URL も画像と同じ urls.of に覚え、シートを切り替えて描き直すたびに作り足さない。閉じた後には作らない
+  //   (閉じた後に作った URL は片付けられずに残っていた)
+  if (bg?.pic && !urls?.closed) {
+    const of = urls ? (urls.of || (urls.of = new Map())) : null;
+    bgUrl = of?.get(bg.pic) ?? null;
+    if (!bgUrl) { bgUrl = URL.createObjectURL(new Blob([bg.pic.data as Uint8Array<ArrayBuffer>], { type: bg.pic.mime })); if (urls) { urls.push(bgUrl); of!.set(bg.pic, bgUrl); } }
+  }
   const newPage = () => {
     const pg = htmlEl('section', ps ? 'ofd-page jtd-page jtd-fmt' : 'ofd-page jtd-page');
     pg.style.width = paperW + 'px';   // 【変更 0.260】書式付きのときは文書の用紙と余白
@@ -292,6 +298,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
   const urlOf: Map<object, string> = urls ? (urls.of || (urls.of = new Map())) : new Map();
   const imageUrl = (im: { svg?: string; data?: Uint8Array; mime?: string }) => {
     let u = urlOf.get(im);
+    if (u === undefined && urls?.closed) return '';   // 【追加 0.1771】閉じた後には作らない (片付けられずに残る)
     if (u === undefined) {
       u = URL.createObjectURL(im.svg !== undefined ? new Blob([im.svg], { type: 'image/svg+xml' }) : new Blob([im.data as Uint8Array<ArrayBuffer>], { type: im.mime || 'image/jpeg' }));
       if (urls) urls.push(u);

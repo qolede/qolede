@@ -491,13 +491,7 @@ function readLayerSections({ nRows, U32, B }: DczRows) {
   for (let q = 0; q + 1 < nRows; q++) {
     const n = U32(q, 4), tot = U32(q, 8);
     if (U32(q, 0) !== 0 || n < 2 || n > DCZ_LAYERS + 1 || tot < 1 || q + n + tot > nRows || (B(q, 3) & 0x80)) continue;
-    let sum = 0, prev = 0, okT = true;
-    for (let k = 1; k < n && okT; k++) {
-      const st = U32(q + k, 4), cnt = U32(q + k, 8), ly = U32(q + k, 12);
-      if (U32(q + k, 0) !== 0 || st !== sum || ly <= prev || ly > DCZ_LAYERS) okT = false;
-      sum += cnt; prev = ly;
-    }
-    if (!okT || sum !== tot) continue;
+    if (!runTable({ U32 }, q, n, tot) || !layerColumn({ U32 }, q, n)) continue;
     for (let k = 1; k < n; k++) {
       const from = q + n + U32(q + k, 4), cnt = U32(q + k, 8);
       secLayer.fill(U32(q + k, 12), from, from + cnt);
@@ -506,6 +500,33 @@ function readLayerSections({ nRows, U32, B }: DczRows) {
     q += n + tot - 1;
   }
   return { secLayer, secRows };
+}
+
+/** 【追加 0.1771】「u32 0、行数 n、合計 tot」の頭の行 (q 行目) に続く n − 1 行が「種類、始まり、行数」の並び (始まりは 0 から前の行の
+ *  始まり + 行数、行数の合計 = tot、種類は kinds のビットだけ) なら、始まりの並びを返す。レイヤの区分の表・まとまりの表・部品の中身の前の表が
+ *  この形 (0.1770 までは 3 か所にそれぞれ書いていた) */
+function runTable({ U32 }: Pick<DczRows, 'U32'>, q: number, n: number, tot: number, kinds = 0): number[] | null {
+  const starts: number[] = [];
+  let sum = 0;
+  for (let k = 1; k < n; k++) {
+    if (U32(q + k, 4) !== sum || (U32(q + k, 0) & ~kinds) !== 0) return null;
+    starts.push(sum); sum += U32(q + k, 8);
+  }
+  return sum === tot ? starts : null;
+}
+
+/** 【追加 0.1771】区分の表 (q 行目が頭、n − 1 行) の 4 つ目の数がレイヤの番号の並びか: 各行の種類が 0 で、番号が 1〜DCZ_LAYERS の互いに違う数。
+ *  増える順とは限らない (版 7・12 の 001・D0PL002Z・Kim_10m3・SAMPLE_4・A-2 など)。0.1677〜0.1739 の findGroupTable は「増える順」で見分けていたので、
+ *  増える順でないレイヤの区分の表をまとまりの表と見て、図面のほとんど全部を「どこからも指されないまとまり」として描かず、白紙や
+ *  「図形が見つかりません」になっていた。まとまりの表は 4 つ目が 0 や同じ数の繰り返し (0x200 の種類の行もある) */
+function layerColumn({ U32 }: Pick<DczRows, 'U32'>, q: number, n: number): boolean {
+  const seen = new Set<number>();
+  for (let k = 1; k < n; k++) {
+    const ly = U32(q + k, 12);
+    if (U32(q + k, 0) !== 0 || ly < 1 || ly > DCZ_LAYERS || seen.has(ly)) return false;
+    seen.add(ly);
+  }
+  return true;
 }
 
 function readPartTable({ nRows, U32, B, pt, str }: DczRows) {
@@ -534,20 +555,14 @@ function findGroupTable({ nRows, U32, B }: DczRows): DczGroups | null {
   //   寸法を分解した線・点の印・文字のまとまりの番号。0.1676 までは、0x200 の種類で始まる表を「後ろの索引」としてそこで読み終えて
   //   いたので、版 9・16 の寸法 (p9-10 など) と、版 21 の 001 の大部分を描いていなかった。また、表示しない寸法 (区分 0x88) や
   //   雛形に残った使われないまとまりまで描くと二重になる (04-A-1。0.1343 でそこで読み終えた理由)。
-  //   レイヤの区分の表 (6.1.1) も同じ形だが、4 つ目の数がレイヤの番号 (1 から増える) なので見分けられる。いちばん件数の多い表を使う
+  //   レイヤの区分の表 (6.1.1) も同じ形だが、4 つ目の数がレイヤの番号なので見分けられる (layerColumn)。いちばん件数の多い表を使う
   let grp: DczGroups | null = null;
   for (let q = 0; q + 3 < nRows; q++) {
     const n = U32(q, 4), tot = U32(q, 8);
     if (U32(q, 0) !== 0 || n < 3 || tot < 1 || (B(q, 3) & 0x80) || q + n + tot > nRows || U32(q + 1, 4) !== 0 || (grp && n - 1 <= grp.starts.length)) continue;
-    let sum = 0, prev = 0, layerLike = true, okT = true;
-    const starts: number[] = [];
-    for (let k = 1; k < n; k++) {
-      const st = U32(q + k, 4), ly = U32(q + k, 12);
-      if (st !== sum || (U32(q + k, 0) & ~0x206) !== 0) { okT = false; break; }
-      if (!(ly > prev)) layerLike = false;
-      prev = ly; starts.push(st); sum += U32(q + k, 8);
-    }
-    if (okT && !layerLike && sum === tot) grp = { q, base: q + n, tot, starts };
+    const starts = runTable({ U32 }, q, n, tot, 0x206);
+    // 【変更 0.1771】レイヤの区分の表かどうかは readLayerSections と同じ layerColumn で決める (0.1677〜0.1739 は別々の条件だった)
+    if (starts && !layerColumn({ U32 }, q, n)) grp = { q, base: q + n, tot, starts };
   }
   return grp;
 }
@@ -660,11 +675,13 @@ function assignParts({ nRows, U32, B, pt }: DczRows, recs: DczRec[], defs: Def[]
         //   0.1736 までは区分が 1 つ (m = 2) のものしか見分けなかったので、区分が 2 つ以上の部品 (01　位置図) の中身を図面に描いていた
         const m = U32(q, 4), tot = U32(q, 8);
         if (U32(q, 0) !== 0 || m < 2 || m > 64 || tot < 1 || q + m + tot > nRows) continue;
-        let sum = 0;
-        for (let j = 1; j < m && sum >= 0; j++) sum = U32(q + j, 0) === 0 && U32(q + j, 4) === sum ? sum + U32(q + j, 8) : -1;
         // 区分が 2 つ以上の表は図面全体のレイヤの区分の表と同じ形で、部品の表のすぐ後のもの (見本 40 個ほど) は DynaCAD が描く図面の本体。
         //   なので、縮尺の前に字が付く部品 (0.1737 で見分けるようにしたもの) で、すぐ前に名前の行 (u32 1) があるものだけ部品の中身にする
-        if (sum !== tot || (m > 2 && !(defs[k].prefixed && U32(q - 1, 0) === 0 && U32(q - 1, 4) === 1 && B(q - 1, 8) !== 0))) continue;
+        // 【変更 0.1771】さらに、表の頭の 12 バイト目の u32 (中身のうち生きている図形の数) が 0 のものだけ。縮尺の前に字の付く表 (「測1:500」など) は
+        //   座標系・レイヤグループの表で、多くの図面ではその後の区分の表が図面の本体 (NO.1〜12・本流 No,1・11_位置図・参考図など。図面に
+        //   埋め込まれた縮小画像に写っている)。0.1737〜0.1739 はそれも部品の中身としたので、図面が白紙・枠だけになっていた。
+        //   01　位置図の描かれない中身はこの数が 0 (ほかに 0 なのは 参考図の「横断図」・本流NO.20 の「500」など、縮小画像に写っていない表)
+        if (!runTable({ U32 }, q, m, tot) || (m > 2 && !(defs[k].prefixed && U32(q - 1, 0) === 0 && U32(q - 1, 4) === 1 && B(q - 1, 8) !== 0 && U32(q, 12) === 0))) continue;
         const from = q + m, to = from + tot, d = defs[k++];
         for (const rec of recs) {
           if (rec.r >= from && rec.r < to && rec.t !== 0x98) { if (!rec.hidden) d.ents.push({ t: rec.t, rows: rec.r, n: rec.n }); rec.part = true; }
@@ -745,12 +762,13 @@ function dczEmitter(c: {
       }
       case 0x8a: {
         const c = pt(h0 + 2), rr = X(h0 + 3);
-        if (!c || !(rr > 0) || n < 4) throw new Error('円の中心・半径が読めない');
+        // 【変更 0.1771】半径が無限大の壊れた記録で、範囲が NaN の円を作っていた (rr > 0 は Infinity も通す)
+        if (!c || !(rr > 0 && ok(rr)) || n < 4) throw new Error('円の中心・半径が読めない');
         push(new CadCircle(P(c, xf), rr * sx, pr)); count('円'); return true;
       }
       case 0x8b: {
         const c = pt(h0 + 2), rr = X(h0 + 3), a0 = X(h0 + 4), sw = Y(h0 + 4);
-        if (!c || !(rr > 0) || n < 5 || !ok(a0) || !ok(sw)) throw new Error('円弧の中心・半径・角度が読めない');
+        if (!c || !(rr > 0 && ok(rr)) || n < 5 || !ok(a0) || !ok(sw)) throw new Error('円弧の中心・半径・角度が読めない');
         if (Math.abs(sw) >= 360 - 1e-9) { push(new CadCircle(P(c, xf), rr * sx, pr)); count('円弧'); return true; }
         let s = (sw >= 0 ? a0 : a0 + sw) + rotDeg, e2 = s + Math.abs(sw);
         if (xf) {
@@ -770,7 +788,7 @@ function dczEmitter(c: {
         //   (短軸 = 長軸 × sin θ。円を斜めから見た形) と長軸の向き (度)。見出しの 2 行の範囲 (最小・最大) と、どの見本でも一致する。
         //   4 行目の 2 つ目の数が 0 でないもの (楕円の一部かもしれない) は見本に無いので描かない
         const c = pt(h0 + 2), a = X(h0 + 3), th = X(h0 + 4), rot = Y(h0 + 4);
-        if (n < 5 || !c || !(a > 0) || !(th > 0 && th <= 90) || !ok(rot)) throw new Error('楕円の中心・軸が読めない');
+        if (n < 5 || !c || !(a > 0 && ok(a)) || !(th > 0 && th <= 90) || !ok(rot)) throw new Error('楕円の中心・軸が読めない');
         if (Y(h0 + 3) !== 0) return false;
         const rad = rot * Math.PI / 180, q = P(c, xf), m = P(new Point2D(c.x + a * Math.cos(rad), c.y + a * Math.sin(rad)), xf);
         push(new CadEllipse(q, new Point2D(m.x - q.x, m.y - q.y), Math.sin(th * Math.PI / 180), 0, Math.PI * 2, pr)); count('楕円'); return true;

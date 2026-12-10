@@ -53,4 +53,22 @@ describe('一太郎のページの背景', () => {
     expect(host.querySelector('.jtd-page')!.firstElementChild).toBe(im);   // 本文より前 (下)
     host.remove();
   });
+  // 【追加 0.1771】29 回目のレビュー: 背景の絵の URL を描き直すたびに作り足していた・閉じた後にも作っていた (片付けられずに残る)
+  test('背景の絵の URL は描き直しても 1 つ。閉じた後は作らない', async () => {
+    const page = { paperMm: [210, 297], marginsMm: [30, 30, 30, 30], charsPerLine: 40, linesPerPage: 40, fontPt: 10.5, columns: 1, colGapMm: 0, vertical: false, pageStart: 1, headers: [] };
+    const blocks = Object.assign([{ type: 'paragraph', runs: [{ text: '本文', style: {} }] }], { tabMm: null });
+    const model: any = { formatted: { page, blocks, fonts: new Map(), background: { color: null, pic: { mime: 'image/png', data: new Uint8Array([0x89, 0x50, 0x4e, 0x47]) } } }, blocks: [], boxes: [], images: [], vectors: [], anchors: [], snapTexts: [], warnings: [], stats: {} };
+    const urls: any = [];
+    const srcs: string[] = [];
+    for (let i = 0; i < 2; i++) {
+      const host = document.createElement('div');
+      await renderJtd(model, host, null, urls, '');
+      srcs.push(host.querySelector<HTMLImageElement>('img.jtd-bg')!.src);
+    }
+    expect(urls.length).toBe(1);
+    expect(srcs[1]).toBe(srcs[0]);
+    urls.splice(0); urls.of.clear(); urls.closed = true;
+    await renderJtd(model, document.createElement('div'), null, urls, '');
+    expect(urls.length).toBe(0);
+  });
 });

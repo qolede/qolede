@@ -546,3 +546,48 @@ describe('DczReader 0.1739', () => {
     expect(doc._entities.filter(e => e instanceof CadLine).length).toBe(cnt);
   });
 });
+
+// 【追加 0.1771】29 回目のレビュー: 0.1737 の部品の中身の見分けと 0.1677 のまとまりの表の見分けが、図面の本体を消していた所と、壊れた円
+describe('DczReader 0.1771', () => {
+  /** 区分の表 (頭の行の 12 バイト目 = live) と、区分ごとに線 1 本 (2 行)。lys = 区分ごとのレイヤの番号 */
+  const sections = (lys: number[], live = 0) => {
+    const rs: Row[] = [u32(u32(u32(row(), 4, lys.length + 1), 8, lys.length * 2), 12, live)];
+    lys.forEach((ly, k) => rs.push(u32(u32(u32(row(), 4, k * 2), 8, 2), 12, ly)));
+    lys.forEach((ly, k) => rs.push(...line([1, k + 1], [9, k + 1], 1, ly)));
+    return rs;
+  };
+  const partHead = (lab: string) => [
+    f64(row(), 0, 0), f64(row(), 10, 10), f64(row(), 0, 0), f64(row(), 0, 90), f64(row(), 1, 1), f64(row(), 1, 1), bytes(row(), 8, sj(lab)),
+    bytes(u32(row(), 4, 1), 8, sj('テスト')),
+  ];
+  const ys = (rows: Row[]) => {
+    nextId = 1;
+    ParseWarn.reset();
+    const doc = DczReader.parse(build(rows));
+    return (doc._entities.filter(e => e instanceof CadLine) as CadLine[]).map(l => l.start().y);
+  };
+
+  test('縮尺の前に字が付く表でも、区分の表の頭に生きている図形の数があれば図面の本体として描く (NO.1〜12 などが白紙だった)', () => {
+    expect(ys([...layers(['テスト', '図面']), ...line([0, 50], [100, 50]), ...partHead('測1:500'), ...sections([1, 2], 2)])).toEqual([50, 1, 2]);
+    expect(ys([...layers(['テスト', '図面']), ...line([0, 50], [100, 50]), ...partHead('測1:500'), ...sections([1, 2], 0)])).toEqual([50]);   // 0.1737 のとおり
+  });
+
+  test('レイヤの番号が増える順でない区分の表を、まとまりの表と見ない (001・D0PL002Z などが白紙・「図形が見つかりません」だった)', () => {
+    nextId = 1;
+    ParseWarn.reset();
+    const doc = DczReader.parse(build([...layers(['テスト', '図面', 'ABC']), ...sections([3, 1, 2])]));
+    const ls = doc._entities.filter(e => e instanceof CadLine) as CadLine[];
+    expect(ls.map(l => l.start().y)).toEqual([1, 2, 3]);
+    expect(ls.map(l => l.properties().layerName)).toEqual(['3 ABC', '1 テスト', '2 図面']);
+    expect(doc._dcz?.groups).toBe(0);
+  });
+
+  test('半径が無限大の壊れた円・円弧は描かない (範囲が NaN になっていた)', () => {
+    nextId = 1;
+    ParseWarn.reset();
+    const doc = DczReader.parse(build([...layers(['テスト']), ...line([0, 0], [100, 0]), ...circle([50, 50], Infinity), ...arc([0, 0], Infinity, 0, 90)]));
+    expect(doc._entities.length).toBe(1);
+    const b = doc._entities[0].bounds();
+    expect([b.minX, b.minY, b.maxX, b.maxY].every(Number.isFinite)).toBe(true);
+  });
+});
