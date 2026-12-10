@@ -107,6 +107,9 @@ export async function read3ds(bytes: Uint8Array, onProgress?: Progress): Promise
           if (sl < 6 || q + sl > e) { badChunks++; break; }
           if (sid === 0x4130) {
             const [name, p] = cstr(q + 6, q + sl);
+            // 【修正 0.1871】名前の後に面の数 (2 バイト) が無い (名前が塊の終わりまで続く) ものは壊れた塊として飛ばす。0.1870 までは
+            //   塊の外を読み、面の数が -1 になって RangeError (英語) で 3DS 全体が読めなかった (33 回目のレビュー R1)
+            if (p + 2 > q + sl) { badChunks++; q += sl; continue; }
             const cnt = Math.min(dv.getUint16(p, true), Math.floor((q + sl - p - 2) / 2));
             const g = new Uint16Array(cnt); for (let i = 0; i < cnt; i++) g[i] = dv.getUint16(p + 2 + i * 2, true);
             obj.groups.push({ mat: name, faces: g });
@@ -157,7 +160,8 @@ export async function read3ds(bytes: Uint8Array, onProgress?: Progress): Promise
         while (q + 6 <= o + len) {
           const sid = dv.getUint16(q, true), sl = dv.getUint32(q + 2, true);
           if (sl < 6 || q + sl > o + len) break;
-          if (sid === 0xb010) { const [s, p] = cstr(q + 6, q + sl); name = s; parent = dv.getInt16(p + 4, true); }
+          // 【修正 0.1871】名前の後の 6 バイト (旗 2 つと親の番号) が塊の中に無いものは、親を読まない (R1。0.1870 までは塊・ファイルの外を読んだ)
+          if (sid === 0xb010) { const [s, p] = cstr(q + 6, q + sl); name = s; if (p + 6 <= q + sl) parent = dv.getInt16(p + 4, true); }
           else if (sid === 0xb030 && sl >= 8) nid = dv.getInt16(q + 6, true);
           q += sl;
         }
