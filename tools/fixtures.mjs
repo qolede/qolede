@@ -3,7 +3,7 @@
 // 0.910 から見本はリポジトリに入れず、作る台本だけを入れている。取り出したばかりの作業ツリーでは見本が無く、
 // 見本を使う単体試験 (約 100 件) と煙試験は黙って飛ぶか、ファイルが無いと止まる (0.1012 のレビュー T5)。
 // Node.js の台本 (*-make.mjs・make.mjs) は必ず走らせる。Python の台本は python (Windows は py) と、要る部品
-// (numpy・Pillow・tifffile・imagecodecs) があるときだけ走らせ、無ければ入れ方を出す。
+// (numpy・Pillow・tifffile・imagecodecs) があるときだけ走らせ、無ければ入れ方を出す (【変更 0.1821】失敗にはしない)。
 // LibreOffice が要る lo-samples.py と、手元の見本 (電子成果品CADsample など) は対象にしない。
 import fs from 'node:fs';
 import path from 'node:path';
@@ -32,10 +32,12 @@ for (const n of fs.readdirSync(dir).filter(n => /(^|-)make\.mjs$/.test(n)).sort(
 }
 const py = ['python3', 'python', 'py'].find(c => spawnSync(c, ['--version'], { encoding: 'utf8' }).status === 0);
 const PY_SCRIPTS = ['tiff-pdf-make.py', 'jxl-jxr-make.py'];
-if (!py) ng.push(PY_SCRIPTS.join('・') + ': Python が見つからない (TIFF・JPEG XL/XR の見本を使う試験は飛ぶ)');
+// 【変更 0.1821】Python や部品が無いときも、glTF の圧縮の見本 (OPTIONAL) と同じく「飛ばした」にする (失敗にしない)。
+//   0.1820 までは 1 で終わり、取り出したばかりの作業ツリーでは、ほかの見本を全部作れても失敗に見えた (31 回目のレビュー T1)
+if (!py) skipped.push(PY_SCRIPTS.join('・') + ': Python が見つからない (TIFF・JPEG XL/XR の見本は作らない。試験は飛ぶ)');
 else {
   const mods = spawnSync(py, ['-c', 'import numpy, PIL, tifffile, imagecodecs'], { encoding: 'utf8' });
-  if (mods.status !== 0) ng.push(PY_SCRIPTS.join('・') + ': 部品が足りない。' + py + ' -m pip install numpy pillow tifffile imagecodecs');
+  if (mods.status !== 0) skipped.push(PY_SCRIPTS.join('・') + ': TIFF・JPEG XL/XR の見本は作らない (試験は飛ぶ)。作るには ' + py + ' -m pip install numpy pillow tifffile imagecodecs');
   else for (const n of PY_SCRIPTS) {
     const r = spawnSync(py, ['-I', path.join(dir, n)], { cwd: root, encoding: 'utf8' });
     (r.status === 0 ? ok : ng).push(n + (r.status === 0 ? '' : ': ' + ((r.stderr || '').trim().split('\n').pop() || '')));

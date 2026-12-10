@@ -111,6 +111,44 @@ try {
     check('動き出した後に押す: 選んだフォルダを読む', s.tree && !s.start);
     await ctx.close();
   }
+  {
+    // 【0.1821】前に出した履歴の仮の行 (landing.js): 日が変わっていたら日付を出さない。本体の前に押しても例外にならず、
+    // 本体が一覧を読んだら (ここでは履歴が空なので) 押したことを捨てて知らせを消す。開く流れは単体試験 review-1821 (takeEarlyRecent)
+    const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 }, reducedMotion: 'reduce', locale: 'ja-JP' });
+    await ctx.route(/^https?:/, r => r.abort());
+    const page = await ctx.newPage();
+    page.on('pageerror', e => check('ページのエラー', false, e.message));
+    await page.addInitScript(() => {
+      const T = window.__qd = { fake: null };
+      try {
+        localStorage.setItem('edeliv-viewer-recent-shown', JSON.stringify([
+          { dir: true, name: '昨日の工事', sub: 'フォルダ', when: '今日 09:00', gone: false, day: '2000-1-1' },
+          { dir: false, name: '今日の工事.zip', sub: 'ZIP', when: '今日 10:00', gone: false, day: (d => d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate())(new Date()) },
+        ]));
+      } catch { /* file: で使えなければ試験が NG になる */ }
+      const mo = new MutationObserver(() => {
+        const b = document.querySelector('#qd-recent .qd-recent-open');
+        if (!b || !window.QdEarlyFolder || T.fake) return;
+        const dts = Array.from(document.querySelectorAll('#qd-recent .qd-recent-dt')).map(x => x.textContent);
+        T.fake = { ready: window.QdEarlyFolder.ready, dts, has: document.getElementById('start-screen').classList.contains('qd-has-recent') };
+        b.click();
+        T.fake.recent = !!window.QdEarlyFolder.recent;
+        mo.disconnect();
+      });
+      mo.observe(document, { childList: true, subtree: true });
+    });
+    await page.goto(pathToFileURL(path.resolve(html)).href, { waitUntil: 'load' });
+    await page.waitForFunction(() => window.QdEarlyFolder && window.QdEarlyFolder.ready, null, { timeout: 30000 });
+    await page.waitForTimeout(800);
+    const s = await page.evaluate(() => ({ fake: window.__qd.fake, msg: document.getElementById('loading-status').textContent, recent: window.QdEarlyFolder.recent,
+      has: document.getElementById('start-screen').classList.contains('qd-has-recent'), stored: localStorage.getItem('edeliv-viewer-recent-shown') }));
+    check('仮の履歴の行: 本体の前に並ぶ', !!s.fake && s.fake.ready === false && s.fake.has, JSON.stringify(s.fake));
+    check('仮の履歴の行: 日が変わった行は日付を出さない', !!s.fake && s.fake.dts[0] === '' && s.fake.dts[1] === '今日 10:00', JSON.stringify(s.fake && s.fake.dts));
+    check('仮の履歴の行: 押したことを覚える', !!s.fake && s.fake.recent === true);
+    check('仮の履歴の行: 本体が一覧を読んだら受け取り、無い行なら知らせを消す', s.recent === null && s.msg === '', JSON.stringify({ recent: s.recent, msg: s.msg }));
+    check('仮の履歴の行: 履歴が空なら題字を戻し、空の一覧を覚える', s.has === false && s.stored === '[]', String(s.stored));
+    await ctx.close();
+  }
 } finally {
   await browser.close();
 }

@@ -17,6 +17,7 @@
 // =================================================================================================
 import { ODT_BLOCKS, ODT_DEPTH, ODT_ROW_REPEAT, ODT_SPAN, ODT_TABLE_CELLS, ODT_TABLE_COLS } from '../common/limits';
 import { ignored } from '../common/ignore';
+import { base64ToBytes } from '../common/base64';   // 【追加 0.1821】
 import { OfficeError, cleanFont, hex6, makeMedia, mediaFromBytes, ooxmlNum, parseXml } from './prelude';
 import { attrsOf, odfKindOfMime, odfUnsupported, readOdfMeta } from './ods';
 import { odfLocalName, odfAttr, odfDescendants, odfLenPx, odfChild, odfChildren, odfPath } from './odf-xml';   // 【変更 0.1012】0.1011 までは ods が中継して出していた
@@ -316,10 +317,7 @@ export async function readOdt(src: OdtSrc): Promise<DocModel & { stats: Record<s
       const bin = odfChild(img, 'binary-data');
       if (bin?.textContent) {
         try {
-          const raw = atob(bin.textContent.replace(/\s+/g, ''));
-          const u8 = new Uint8Array(raw.length);
-          for (let i = 0; i < raw.length; i++) u8[i] = raw.charCodeAt(i);
-          m = mediaFromBytes(u8, src.urls, null);
+          m = mediaFromBytes(base64ToBytes(bin.textContent), src.urls, null);   // 【変更 0.1821】common/base64 (F1)
         } catch (e) { ignored('壊れた base64 の画像は代わりの枠にする', e); m = null; }
       }
     }

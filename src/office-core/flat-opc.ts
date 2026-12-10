@@ -8,6 +8,7 @@
 // 部品の XML は、元の文字を切り出して使う (読み直して書き出すと、名前空間の宣言などが変わることがあるため)。
 // =================================================================================================
 import { crc32 } from '../common/crc32';
+import { base64ToBytes } from '../common/base64';   // 【追加 0.1821】
 import { decodeXmlBytes } from '../common/text-encoding';   // 【変更 0.1563】0.1562 までは prelude の (BOM だけを見る) もの   // 【変更 0.1138】0.1136 は同じ働きの関数をここに持っていた
 import { isSpreadsheetMl } from './xmlss';   // 【追加 0.1137】
 
@@ -34,12 +35,8 @@ const attrOf = (tag: string, name: string) => {
   const m = new RegExp('\\s(?:[\\w.-]+:)?' + name + '="([^"]*)"').exec(tag);
   return m ? m[1].replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&') : '';
 };
-const b64 = (s: string) => {
-  const t = atob(s.replace(/[^A-Za-z0-9+/=]/g, ''));
-  const u = new Uint8Array(t.length);
-  for (let i = 0; i < t.length; i++) u[i] = t.charCodeAt(i);
-  return u;
-};
+// 【変更 0.1821】base64 は common/base64 で解く (0.1820 までは atob の写し。31 回目のレビュー F1)。base64 でない字は今までどおり先に除く
+const b64 = (s: string) => base64ToBytes(s.replace(/[^A-Za-z0-9+/=]/g, ''));
 
 /** フラット XML の文字から部品を取り出す。部品が 1 つも無ければ例外 */
 export function flatOpcParts(text: string): FlatPart[] {

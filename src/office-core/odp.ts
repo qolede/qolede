@@ -14,6 +14,7 @@
 // =================================================================================================
 import { ODP_SHAPES, ODT_DEPTH } from '../common/limits';
 import { ignored } from '../common/ignore';
+import { base64ToBytes } from '../common/base64';   // 【追加 0.1821】
 import { OfficeError, fontStack, hex6, imagePlaceholder, makeMedia, mediaFromBytes, ooxmlNum, parseXml, svgEl } from './prelude';
 import { htmlEl } from '../common/html';   // 【変更 0.1674】0.1673 までは office-core/prelude
 import { odfKindOfMime, odfUnsupported, readOdfMeta } from './ods';
@@ -270,10 +271,7 @@ export async function readOdp(src: OdpSrc): Promise<Omit<OdpModel, 'info'>> {
     let out: OfficeMediaRef = { url: null, kind: 'unknown' };
     if (bin?.textContent) {
       try {
-        const raw = atob(bin.textContent.replace(/\s+/g, ''));
-        const u8 = new Uint8Array(raw.length);
-        for (let i = 0; i < raw.length; i++) u8[i] = raw.charCodeAt(i);
-        out = mediaFromBytes(u8, src.urls, null);
+        out = mediaFromBytes(base64ToBytes(bin.textContent), src.urls, null);   // 【変更 0.1821】common/base64 (F1)
       } catch (e) { ignored('壊れた base64 の画像は代わりの枠にする', e); }
     }
     embedded.set(img, out);

@@ -6,6 +6,7 @@
 // glTF is Y-up, metres: converted to Z-up.
 
 import { MESH_TRIS, MESH_MESHOPT_BYTES } from '../common/limits';   // 【追加 0.1281】【変更 0.1422】
+import { base64ToBytes } from '../common/base64';   // 【追加 0.1821】
 import { MeshoptDecoder } from 'meshoptimizer/decoder';
 import { decodeDraco } from './draco';   // 【追加 0.1423】   // 【追加 0.1422】meshoptimizer 1.3.0 (MIT) の復号 (WebAssembly を中に持つ 29 KB)
 import {
@@ -97,7 +98,7 @@ export async function readGltf(bytes: Uint8Array, onProgress?: Progress, externa
     const m = /^data:([^,]*?)(;base64)?,(.*)$/s.exec(uri);
     if (m) {
       try {
-        if (m[2]) { const s = atob(m[3]); const a = new Uint8Array(s.length); for (let k = 0; k < s.length; k++) a[k] = s.charCodeAt(k); buffers.push(a); }
+        if (m[2]) buffers.push(base64ToBytes(m[3]));   // 【変更 0.1821】common/base64 (31 回目のレビュー F1。0.1820 までは atob の写し)
         else buffers.push(new TextEncoder().encode(decodeURIComponent(m[3])));
         bufWhy.push('');
       } catch { buffers.push(null); bufWhy.push('data URI could not be decoded'); }

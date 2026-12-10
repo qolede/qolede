@@ -18,6 +18,7 @@
 // =================================================================================================
 import { ODS_CELLS, ODS_FRAMES, ODS_MATERIAL_REPEAT, SHEET_COLS, SHEET_LINKS, SHEET_MERGE_COLS, SHEET_MERGE_ROWS, SHEET_ROWS } from '../common/limits';
 import { ignored } from '../common/ignore';
+import { base64ToBytes } from '../common/base64';   // 【追加 0.1821】
 import { EMU_PER_PX, OfficeError, cleanFont, hex6, makeMedia, mediaFromBytes, ooxmlNum, parseXml, safeUrl } from './prelude';
 import { maxDigitWidth } from './sheet-view';
 import type { OfficeMedia, OfficeMediaRef, OfficeUrls, OfficeZip } from './prelude';
@@ -709,11 +710,7 @@ async function frameMedia(fr: Element, src: OdsSources): Promise<OfficeMediaRef 
   const bin = odfChild(img, 'binary-data');
   if (bin?.textContent) {
     try {
-      const b64 = bin.textContent.replace(/\s+/g, '');
-      const raw = atob(b64);
-      const u8 = new Uint8Array(raw.length);
-      for (let i = 0; i < raw.length; i++) u8[i] = raw.charCodeAt(i);
-      return mediaFromBytes(u8, src.urls, null);
+      return mediaFromBytes(base64ToBytes(bin.textContent), src.urls, null);   // 【変更 0.1821】common/base64 (F1)
     } catch (e) { return { url: null, kind: 'unknown' }; }
   }
   return { url: null, kind: 'unknown' };
