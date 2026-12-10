@@ -26,6 +26,7 @@ import jxlWasmGz from '../../../vendor/jxl/jxl.wasm.gz.b64.txt?pack';   // 【�
 import jxrGlueGz from '../../../vendor/jxr/jxrlib.glue.gz.b64.txt?pack';
 import jxrWasmGz from '../../../vendor/jxr/jxrlib.wasm.gz.b64.txt?pack';
 import { unpackGzipBase64 } from '../../../common/base64';   // 【追加 0.1241】
+import { mbText } from '../../../common/size-text';   // 【追加 0.1991】
 
 export type JxKind = 'jxl' | 'jxr';
 const NAME_RE = /\.(jxl|jxr|hdp|wdp)$/i;
@@ -352,7 +353,7 @@ const JXR_ERRORS: Record<number, string> = {
 // ---- 復号 ----
 /** 上限を確かめてから復号し、8 ビットの RGBA を返す。maxPixels を渡すとその画素数で断る (縮小画像用) */
 export async function decodeJxlJxr(file: Blob, opts?: { maxPixels?: number }): Promise<JxImage> {
-  if (file.size > JXL_JXR_FILE_BYTES) throw new UserError('ファイルが大きすぎます (' + Math.round(file.size / 1024 / 1024) + ' MB。上限は ' + Math.round(JXL_JXR_FILE_BYTES / 1024 / 1024) + ' MB)。');
+  if (file.size > JXL_JXR_FILE_BYTES) throw new UserError('ファイルが大きすぎます (' + mbText(file.size) + '。上限は ' + mbText(JXL_JXR_FILE_BYTES) + ')。');
   const head = await readJxHead(file);
   if (!head) throw new FormatError('中身が JPEG XL でも JPEG XR でもありません (先頭の印が合いません)。');
   const px = head.width * head.height;
@@ -415,7 +416,7 @@ async function decodeJxr(u8: Uint8Array): Promise<JxImage> {
     }
     const info = jxrInfoOf(words);
     const bytes = info.stride * info.height;
-    if (bytes > JXR_DECODE_BYTES) throw new UserError('JPEG XR の画素が大きすぎます (' + Math.round(bytes / 1024 / 1024) + ' MB)。');
+    if (bytes > JXR_DECODE_BYTES) throw new UserError('JPEG XR の画素が大きすぎます (' + mbText(bytes) + ')。');
     return jxrToRgba(m.HEAPU8.subarray(pxPtr, pxPtr + bytes), info);
   } catch (e: any) {
     if (e instanceof FormatError || e instanceof UserError) throw e;

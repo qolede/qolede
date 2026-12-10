@@ -34,6 +34,7 @@ import { CadGeo } from './cad-geo';   // 【追加 0.1183】
 import type { CadDocument } from '../../../cad-engine/index';
 import { GridView, gridShade, gridSample, readGridFile, sniffGridFile } from './grid-view';   // 【追加 0.958】
 import type { GridData, GridKind } from './grid-read';
+import { mbText } from '../../../common/size-text';   // 【追加 0.1991】
 
 // -------------------------------------------------------------------------------------------------
 // 画素 → 座標 (アフィン)。u は左端から右へ、v は上端から下への画素の位置 (画素の縁で数える。中心は +0.5)
@@ -739,7 +740,7 @@ export const GeoOverlay = {
     const map = GeoOverlay.map;
     const file = i.rec.file;
     if (!map || !file) return;
-    if (file.size > GEO_OVERLAY_SHP_BYTES) { i.state = '大きすぎるので重ねません (' + Math.round(file.size / 1048576) + ' MB)'; i.warn = true; return; }
+    if (file.size > GEO_OVERLAY_SHP_BYTES) { i.state = '大きすぎるので重ねません (' + mbText(file.size) + ')'; i.warn = true; return; }
     ParseWarn.reset();
     const shxRec = ShpView.findSibling(i.rec, 'shx');   // 【追加 0.972】索引 (.shx) があれば位置をそこから取る
     // 【変更 0.977】本体から見て多すぎる分は読まない (shxOffsets が「大きすぎる」と知らせる)
@@ -817,7 +818,7 @@ export const GeoOverlay = {
     const map = GeoOverlay.map;
     const file = i.rec.file;
     if (!map || !file) return;
-    if (file.size > GEO_OVERLAY_SHP_BYTES) { i.state = '大きすぎるので重ねません (' + Math.round(file.size / 1048576) + ' MB)'; i.warn = true; return; }
+    if (file.size > GEO_OVERLAY_SHP_BYTES) { i.state = '大きすぎるので重ねません (' + mbText(file.size) + ')'; i.warn = true; return; }
     ParseWarn.reset();
     const d = simaDecode(new Uint8Array(await file.arrayBuffer()));
     const m = SimaReader.read(d.text, d.encoding);
@@ -877,7 +878,7 @@ export const GeoOverlay = {
     const map = GeoOverlay.map;
     const file = i.rec.file;
     if (!map || !file) return;
-    if (file.size > GEO_OVERLAY_SHP_BYTES) { i.state = '大きすぎるので重ねません (' + Math.round(file.size / 1048576) + ' MB)'; i.warn = true; return; }
+    if (file.size > GEO_OVERLAY_SHP_BYTES) { i.state = '大きすぎるので重ねません (' + mbText(file.size) + ')'; i.warn = true; return; }
     ParseWarn.reset();
     const { meta: m, ents } = DmReader.read(new Uint8Array(await file.arrayBuffer()));
     if (!m.sheets.length) { i.state = '図郭 (M) のレコードがありません'; i.warn = true; return; }

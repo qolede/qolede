@@ -25,6 +25,7 @@ import { sevenzExtract, sevenzList } from './sevenz';   // 【追加 0.1193】
 import { inflate64 } from './inflate64';   // 【追加 0.1301】メンバーが 2 つ以上の gzip
 import { crc32 } from './crc32';   // 【追加 0.1301】
 import type { SevenzOut } from './sevenz';
+import { mbText } from './size-text';   // 【追加 0.1991】
 
 export type ArchiveKind = 'zip' | 'lzh' | 'tar' | 'gz' | 'tgz' | '7z';   // 【変更 0.1193】7z
 
@@ -73,7 +74,7 @@ function dosTime(v: number): number | undefined {
 }
 
 async function readAll(blob: Blob, what: string): Promise<Uint8Array> {
-  if (blob.size > ARCHIVE_READ_BYTES) throw new UserError(what + 'が大きすぎるため開けません (上限 ' + Math.round(ARCHIVE_READ_BYTES / 1048576).toLocaleString() + ' MB)。');
+  if (blob.size > ARCHIVE_READ_BYTES) throw new UserError(what + 'が大きすぎるため開けません (上限 ' + mbText(ARCHIVE_READ_BYTES) + ')。');
   return new Uint8Array(await blob.arrayBuffer());
 }
 
@@ -285,7 +286,7 @@ export function gunzipMembers(a: Uint8Array, limit: number): Uint8Array | null {
     let body: Uint8Array;
     try { body = inflate64(a.subarray(q), limit - total + 1, false, info); } catch (e) { ignored('壊れたメンバーは元の失敗として出す', e); return null; }
     total += body.length;
-    if (total > limit) throw Object.assign(new UserError('展開した大きさが上限 (' + Math.round(limit / 1048576).toLocaleString() + ' MB) を超えるため開けません。'), { tooLarge: true });
+    if (total > limit) throw Object.assign(new UserError('展開した大きさが上限 (' + mbText(limit) + ') を超えるため開けません。'), { tooLarge: true });
     const t = q + info.consumed;
     if (info.consumed < 0 || t + 8 > a.length) return null;
     const crc = (a[t] | (a[t + 1] << 8) | (a[t + 2] << 16) | (a[t + 3] << 24)) >>> 0, isize = (a[t + 4] | (a[t + 5] << 8) | (a[t + 6] << 16) | (a[t + 7] << 24)) >>> 0;
@@ -314,7 +315,7 @@ async function expandLimited(blob: Blob, fmt: 'gzip' | 'deflate', limit: number,
       const { done, value } = await reader.read();
       if (done) break;
       n += value.length;
-      if (n > limit) throw Object.assign(new UserError('展開した大きさが上限 (' + Math.round(limit / 1048576).toLocaleString() + ' MB) を超えるため開けません。'), { tooLarge: true });
+      if (n > limit) throw Object.assign(new UserError('展開した大きさが上限 (' + mbText(limit) + ') を超えるため開けません。'), { tooLarge: true });
       parts.push(value);
     }
   } catch (e) {
@@ -421,8 +422,8 @@ export async function readArchive(blob: Blob & { name?: string }, base: string,
     files.push(f);
   }
   onProgress(work.length, work.length, '');
-  if (capped) notes.push('展開する合計の上限 (' + Math.round(ZIP_DELIVERY_BYTES / 1048576).toLocaleString() + ' MB) を超えるため、' + capped.toLocaleString() + ' 件は開いていません');
-  if (big) notes.push('1 件の大きさの上限 (' + Math.round(ZIP_EXPAND_BYTES / 1048576).toLocaleString() + ' MB) を超える ' + big.toLocaleString() + ' 件は開いていません');
+  if (capped) notes.push('展開する合計の上限 (' + mbText(ZIP_DELIVERY_BYTES) + ') を超えるため、' + capped.toLocaleString() + ' 件は開いていません');
+  if (big) notes.push('1 件の大きさの上限 (' + mbText(ZIP_EXPAND_BYTES) + ') を超える ' + big.toLocaleString() + ' 件は開いていません');
   if (bad) notes.push('取り出せなかった ' + bad + ' 件があります (' + (reasons.size ? [...reasons].join('・') : '壊れているか、未対応の圧縮方式') + ')');
   if (unsafe) notes.push('パスが正しくない ' + unsafe + ' 件を飛ばしました');
   if (deep) notes.push('フォルダの階層が ' + ZIP_PATH_DEPTH + ' を超える ' + deep + ' 件を飛ばしました');

@@ -12,8 +12,8 @@ import { isIfcSchema, isMeshFormat, isSxfSchema, readMeshGeometry, readStepGeome
 import type { MeshExtras } from './step-read';
 import { GlNote } from '../../shell/gl-note';   // 【追加 0.1017】WebGL2 が使えない・止まったときの知らせ
 import { htmlEl } from '../../../common/html';   // 【変更 0.1674】要素を作る小道具は common/html の htmlEl に 1 つ (0.1673 まではこのファイルに写しがあった)
+import { mbText } from '../../../common/size-text';   // 【追加 0.1991】
 
-const MB = 1048576;
 // 【変更 0.769】BREP は単位を持たないので、数値のまま単位を付けない。0.766 までは BREP にも mm・m を付け、同じ概要の「単位なし」と食い違った
 // (0.758 のレビューの BREP 寸法単位)
 const mm = (v: number) => StepView.format === 'brep' ? v.toLocaleString(undefined, { maximumFractionDigits: 3 })
@@ -84,11 +84,11 @@ export const StepView = {
     }
     StepView.layout();
     if (file.size > STEP_FILE_BYTES) {
-      StepView.say('ファイルが大きすぎるので形状は読みません (' + Math.round(STEP_FILE_BYTES / MB) + ' MB まで)。「文字」で中身を見られます');
+      StepView.say('ファイルが大きすぎるので形状は読みません (' + mbText(STEP_FILE_BYTES) + ' まで)。「文字」で中身を見られます');
       return;
     }
     if (file.size <= STEP_AUTO_BYTES) { void StepView.load(ok, note); return; }
-    StepView.say('大きなファイル (' + Math.round(file.size / MB) + ' MB) なので、形状はまだ読んでいません。読むのに時間とメモリを使います');
+    StepView.say('大きなファイル (' + mbText(file.size) + ') なので、形状はまだ読んでいません。読むのに時間とメモリを使います');
     const b = htmlEl('button', 'ifc-gl-load', '形状を読む') as HTMLButtonElement;
     b.type = 'button';
     b.addEventListener('click', () => { b.remove(); void StepView.load(ok, note); });

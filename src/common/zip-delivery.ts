@@ -8,6 +8,7 @@
 import { ZIP_DELIVERY_BYTES, ZIP_ENTRIES, ZIP_EXPAND_BYTES, ZIP_PATH_DEPTH } from './limits';
 import { ZipReader } from './zip';
 import type { ZipEntry } from './zip';
+import { mbText } from './size-text';   // 【追加 0.1991】
 
 /** 納品 ZIP から取り出した 1 件。customPath は「ZIP の名前/中のパス」 */
 export type ZipFile = File & { customPath?: string };
@@ -129,8 +130,8 @@ export const ZipDelivery = {
       files.push(f);
     }
     onProgress(work.length, work.length, '');
-    if (capped) notes.push('展開する合計の上限 (' + Math.round(ZIP_DELIVERY_BYTES / 1048576).toLocaleString() + ' MB) を超えるため、' + capped.toLocaleString() + ' 件は開いていません');
-    if (big) notes.push('1 件の大きさの上限 (' + Math.round(ZIP_EXPAND_BYTES / 1048576).toLocaleString() + ' MB) を超える ' + big.toLocaleString() + ' 件は開いていません');
+    if (capped) notes.push('展開する合計の上限 (' + mbText(ZIP_DELIVERY_BYTES) + ') を超えるため、' + capped.toLocaleString() + ' 件は開いていません');
+    if (big) notes.push('1 件の大きさの上限 (' + mbText(ZIP_EXPAND_BYTES) + ') を超える ' + big.toLocaleString() + ' 件は開いていません');
     if (enc) notes.push('暗号化された ' + enc + ' 件は開けません (合言葉を入れていません)');
     if (wrongPw) notes.push('合言葉が合わない ' + wrongPw + ' 件は開いていません');   // 【追加 0.1118】
     if (bad) notes.push('取り出せなかった ' + bad + ' 件があります (壊れているか、未対応の圧縮方式)');

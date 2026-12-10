@@ -104,8 +104,8 @@
         p, ul, ol, blockquote, pre, .md-table { margin: 0 0 1em; }
         ul, ol { padding-inline-start: 1.8em; }
         li > ul, li > ol { margin-bottom: 0; }
-        li.md-task, li.task-list-item { list-style: none; margin-inline-start: -1.3em; }
-        li.md-task input, li.task-list-item input { margin: 0 0.35em 0 0; vertical-align: -0.1em; }
+        li.task-list-item { list-style: none; margin-inline-start: -1.3em; }
+        li.task-list-item input { margin: 0 0.35em 0 0; vertical-align: -0.1em; }
         .footnotes { font-size: 0.9em; opacity: 0.85; }   /* 【追加 0.189】脚注 */
         .footnote-ref a { text-decoration: none; }
         blockquote { padding: 0.1em 1em; border-inline-start: 4px solid rgba(128, 128, 128, 0.5); opacity: 0.85; }
@@ -618,7 +618,6 @@
       .ofd-vert { writing-mode: vertical-rl; width: fit-content; }
       .ofd-body { flex: 0 0 auto; }
       .ofd-cols { column-fill: auto; }
-      .ofd-hdr, .ofd-ftr { position: absolute; z-index: 1; }
       .ofd-notes { margin-top: auto; padding-top: 6pt; font-size: 9pt; }
       .ofd-notes-sep { width: 30%; border-top: 0.75pt solid #000; margin-bottom: 3pt; }
       .ofd-p { margin: 0; white-space: pre-wrap; overflow-wrap: break-word; min-height: 0.5em; }
@@ -928,8 +927,6 @@
       .pv-canvas:active { cursor: grabbing; }
       .pv-msg { max-width: 36em; margin: 48px auto; padding: 18px 22px; border: 1px solid rgba(128, 128, 128, 0.5); border-radius: 8px; line-height: 1.7; background: var(--view-panel); }
       .pv-msg-title { font-weight: bold; font-size: 1.1em; margin-bottom: 6px; }
-      .pv-bar { height: 6px; margin-top: 10px; background: rgba(128, 128, 128, 0.3); border-radius: 3px; overflow: hidden; }
-      .pv-bar i { display: block; height: 100%; width: 0; background: #3fb6a8; }
       .pv-tools { position: absolute; inset-inline-start: 8px; top: 8px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 4px 6px; border-radius: 6px; font-size: 12.5px; background: rgba(30, 30, 30, 0.72); color: #eee; }
       .pv-tools select, .pv-tools button { font-size: 12.5px; }
       .pv-tools label { display: inline-flex; align-items: center; gap: 3px; }

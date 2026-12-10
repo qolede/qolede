@@ -15,6 +15,7 @@ import { ReadLog } from '../base/read-log';
 import { SPEC_FOLDER_NAMES } from './class-tree';
 import { detectEncodingAndReadText } from './file-kinds';
 import { PhotoAuth } from './photo-auth';
+import { mbText } from '../../common/size-text';   // 【追加 0.1991】
 
 const dirOfPath = (p: string) => p.slice(0, p.lastIndexOf('/') + 1);
 
@@ -45,7 +46,7 @@ export const SpecCheck = {
       const isXml = isManagementXml(p), isDtd = /\.DTD$/i.test(p);
       if (!isXml && !isDtd) continue;
       // 【変更 0.967】大きすぎて読まない管理ファイルは、簡易整合確認の一覧に知らせる (0.966 までは黙って飛ばした)
-      if (file.size > SPEC_XML_BYTES) { if (isXml) unread.push({ path: p, why: Math.round(file.size / 1048576) + ' MB。' + Math.round(SPEC_XML_BYTES / 1048576) + ' MB までを読みます' }); continue; }
+      if (file.size > SPEC_XML_BYTES) { if (isXml) unread.push({ path: p, why: mbText(file.size) + '。' + mbText(SPEC_XML_BYTES) + ' までを読みます' }); continue; }
       await new Promise(r => setTimeout(r, 0));
       if (!alive()) return;
       try {
@@ -132,7 +133,7 @@ export const SpecCheck = {
     }
     if (skipped) {
       const top = (pdfs[0].path.split('/')[0] || '') + '/';
-      add(top, [{ path: top, level: 'info', msg: 'PDF ' + skipped + ' 本は大きい (' + Math.round(SPEC_PDF_BYTES / 1048576) + ' MB 超) か数が多い (' + SPEC_PDF_FILES + ' 本超) ので、パスワード・セキュリティ・しおりを確かめていません' }]);
+      add(top, [{ path: top, level: 'info', msg: 'PDF ' + skipped + ' 本は大きい (' + mbText(SPEC_PDF_BYTES) + ' 超) か数が多い (' + SPEC_PDF_FILES + ' 本超) ので、パスワード・セキュリティ・しおりを確かめていません' }]);
     }
   },
   // 【追加 0.1062】PHOTO.XML に書かれた写真の頭を読み (Exif の撮影日時・画素数)、大きさの同じ写真どうしは SHA-256 を比べて、

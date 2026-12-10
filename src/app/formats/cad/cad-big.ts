@@ -5,8 +5,8 @@ import { showUnsupported, Reopen } from '../../shell/unsupported';
 import { pageEl } from '../../base/prelude';
 import { CAD_FILE_BYTES, CAD_FILE_MAX_BYTES } from '../../../common/limits';
 import type { FileRec } from '../../base/file-rec';
+import { mbText } from '../../../common/size-text';   // 【追加 0.1991】
 
-const mbText = (n: number) => Math.round(n / 1048576).toLocaleString() + ' MB';
 /** 【追加 0.1851】覚える鍵。id (成果品の中の位置と名前) に、ファイルの大きさと更新日時を足す。0.1761〜0.1845 は id だけだったので、
  *  別の成果品を開いても同じ位置・同じ名前の大きな図面は確かめずに読んだ (32 回目のレビュー R2) */
 const keyOf = (fd: FileRec) => fd.id + '\u0000' + (fd.file ? fd.file.size + '\u0000' + (fd.file.lastModified || 0) : '');

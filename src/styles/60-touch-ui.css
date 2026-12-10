@@ -88,7 +88,7 @@
       }
       }
       @layer qd-polish {   /* 【0.1243】70-polish の一般的な指定 (button の書体・.tb-btn など) より強くしておく指定なので qd-polish の層に入れる (0.1242 まではセレクタの強さで勝っていた) */
-      #view-dock .tb-group:last-of-type, #view-dock .tb-group.dock-last { border-inline-end: none; }
+      #view-dock .tb-group:last-of-type { border-inline-end: none; }
 
       }
       @layer qd-touch {       #view-dock #tb-thumbsize { min-width: 2.6em; text-align: center; }
@@ -342,7 +342,7 @@
           cursor: pointer;
         }
         button:hover, button:focus-visible { background: #e3f2fd; }
-        button[aria-pressed="true"]::after { font-weight: bold; }
+        button:is([aria-pressed="true"], [aria-checked="true"])::after { font-weight: bold; }   /* 【変更 0.1991】aria-checked も */
         button[hidden], .zm-sep[hidden] { display: none; }
         .zm-sep { border-top: 1px solid #e0e6ea; margin: 3px 0; }
       }
@@ -488,7 +488,7 @@
         pre.pr-target { white-space: pre-wrap !important; overflow-wrap: anywhere; font-size: 10pt !important; padding: 0 !important; }
         .pr-target .ofd-page { box-shadow: none !important; margin: 0 !important; break-after: page; }
         .pr-target .ofd-page:last-child { break-after: auto; }
-        .pr-target .oc-loading, .pr-target .oc-bar { display: none !important; }
+        .pr-target .oc-loading { display: none !important; }
         .pr-target .jtd-note { display: none !important; }   /* 【追加 0.247】一太郎の注意書きは印刷しない */
         .pr-target .dt-bar, .pr-target .dt-more, .pr-target .ld-bar { display: none !important; }
         .pr-target .dt-k { border-inline-start-color: #ccc !important; }   /* 【追加 0.390】木の操作は印刷しない */
