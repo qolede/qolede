@@ -30,7 +30,7 @@
     'FPDFText_ClosePage' | 'FPDFText_CountChars' | 'FPDFText_CountRects' | 'FPDFText_GetRect' | 'FPDFText_GetText' | 'FPDFText_LoadPage' |
     'FPDF_CloseDocument' | 'FPDF_ClosePage' | 'FPDF_FFLDraw' | 'FPDF_GetDocPermissions' | 'FPDF_GetFileVersion' | 'FPDF_GetFormType' |
     'FPDF_GetLastError' | 'FPDF_GetMetaText' | 'FPDF_GetPageCount' | 'FPDF_GetPageHeightF' | 'FPDF_GetPageWidthF' |
-    'FPDF_GetSecurityHandlerRevision' | 'FPDF_InitLibrary' | 'FPDF_LoadMemDocument' | 'FPDF_LoadPage' |
+    'FPDF_GetSecurityHandlerRevision' | 'FPDF_InitLibrary' | 'FPDF_LoadMemDocument' | 'FPDF_LoadPage' | 'FPDF_PageToDevice' |
     'FPDF_RemoveFormFieldHighlight' | 'FPDF_RenderPageBitmap' | 'FPDF_SetSystemFontInfo';
   /** cwrap の関数。引数は数 (ポインタ) と文字。戻り値の boolean も数として扱う */
   type PdfiumFn = (...args: (number | string)[]) => number;
@@ -395,14 +395,25 @@
         } finally { M.FPDFText_ClosePage(tp); }
       });
     },
-    // 【追加 0.1069】文字の並びの範囲 ([始まり, 長さ] の並び。text の何文字目か) を囲む四角 (ページの座標、左下が原点の pt)。
+    // 【追加 0.1069】文字の並びの範囲 ([始まり, 長さ] の並び。text の何文字目か) を囲む四角 (左下が原点の pt)。
     //   見つけた所に印を付けるため。範囲は RECT_RANGES 個、四角は 1 つの範囲で RECT_MAX 個まで
+    // 【修正 0.1891】四角は、画面に出すページ (page で返す幅・高さ。/Rotate で回し、/CropBox で切ったもの) の座標にして返す。
+    //   0.1890 までは FPDFText_GetRect の値 (回す前・切る前のページの座標) をそのまま返し、/Rotate 90 のページ (横向きの図面を
+    //   縦の用紙に入れた PDF に多い) や、/CropBox の左下が 0,0 でないページでは、印がずれたりページの外に出たりした。
+    //   描くとき (FPDF_RenderPageBitmap) と同じ置き方 (FPDF_PageToDevice) で写す。1/64 pt まで
     textRects(m) {
-      const RECT_RANGES = 500, RECT_MAX = 50;
+      const RECT_RANGES = 500, RECT_MAX = 50, K = 64;
       return withPage(m.doc, m.index, (page) => {
         const tp = M.FPDFText_LoadPage(page);
         if (!tp) return { rects: [] };
-        const buf = malloc(32);
+        const buf = malloc(32), dev = malloc(8);
+        const W = M.FPDF_GetPageWidthF(page), H = M.FPDF_GetPageHeightF(page);
+        const sx = Math.max(1, Math.round(W * K)), sy = Math.max(1, Math.round(H * K));
+        /** ページの座標の点 → 画面に出すページの座標 (左下が原点の pt) */
+        const shown = (x: number, y: number): [number, number] => {
+          M.FPDF_PageToDevice(page, 0, 0, sx, sy, 0, x, y, dev, dev + 4);
+          return [em().getValue(dev, 'i32') / K, H - em().getValue(dev + 4, 'i32') / K];
+        };
         try {
           const out: number[][][] = [];
           for (const [st, len] of (m.ranges || []).slice(0, RECT_RANGES)) {
@@ -410,12 +421,15 @@
             const n = M.FPDFText_CountRects(tp, st | 0, len | 0);
             for (let i = 0; i < Math.min(n, RECT_MAX); i++) {
               if (!M.FPDFText_GetRect(tp, i, buf, buf + 8, buf + 16, buf + 24)) continue;
-              one.push([em().getValue(buf, 'double'), em().getValue(buf + 8, 'double'), em().getValue(buf + 16, 'double'), em().getValue(buf + 24, 'double')]);
+              const a = shown(em().getValue(buf, 'double'), em().getValue(buf + 8, 'double'));
+              const c = shown(em().getValue(buf + 16, 'double'), em().getValue(buf + 24, 'double'));
+              // 回すと左右・上下が入れ替わるので、[左, 上, 右, 下] に並べ直す
+              one.push([Math.min(a[0], c[0]), Math.max(a[1], c[1]), Math.max(a[0], c[0]), Math.min(a[1], c[1])]);
             }
             out.push(one);
           }
           return { rects: out };
-        } finally { free(buf); M.FPDFText_ClosePage(tp); }
+        } finally { free(buf); free(dev); M.FPDFText_ClosePage(tp); }
       });
     },
     close(m) {

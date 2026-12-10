@@ -1,5 +1,5 @@
 import { soilTestName } from '../../common/soil-test-codes';   // 【追加 0.1192】
-import { bomEncoding, encodingLabel, sniffTextEncoding, xmlDeclEncoding } from '../../common/text-encoding';   // 【追加 0.850】【変更 0.1006】sniffTextEncoding も
+import { sniffTextEncoding, xmlHeadEncoding } from '../../common/text-encoding';   // 【追加 0.850】【変更 0.1006】sniffTextEncoding も。【変更 0.1891】xmlHeadEncoding
 import { escapeHtml } from '../base/prelude';
 // -------------------------------------------------------------------------------------------------
 // (sniffTextEncoding は 0.1006 で common/text-encoding.ts へ移した)
@@ -18,19 +18,15 @@ import { escapeHtml } from '../base/prelude';
 // 読もうとすると値に NUL が混ざり、TextDecoder が知らない名前になるため。
 export async function detectEncodingAndReadText(file: Blob) {
   const u8 = new Uint8Array(await file.arrayBuffer());
-  const hasBom = bomEncoding(u8) !== null;   // 【変更 0.850】common/text-encoding に (N4)
-  let encoding = null;
-  if (!hasBom) {
-    const head = new TextDecoder('utf-8').decode(u8.subarray(0, Math.min(1024, u8.length)));
-    // 【変更 0.693】文字コードは先頭の XML 宣言 (<?xml … ?>) の中の encoding だけから読む。0.653 までは先頭 1 KB のどこかの
-    // encoding="…" (普通の属性) を宣言とみなし、UTF-8 の管理ファイルを Shift_JIS で読んで項目が取れなかった (0.653 のレビューの X39)
-    encoding = xmlDeclEncoding(head);   // 【変更 0.850】宣言の読みは common/text-encoding に (N4)
-  }
-  if (!encoding) encoding = sniffTextEncoding(u8);
+  // 【変更 0.693】文字コードは先頭の XML 宣言 (<?xml … ?>) の中の encoding だけから読む。0.653 までは先頭 1 KB のどこかの
+  // encoding="…" (普通の属性) を宣言とみなし、UTF-8 の管理ファイルを Shift_JIS で読んで項目が取れなかった (0.653 のレビューの X39)
+  // 【変更 0.1891】BOM → 宣言の encoding (先頭 1 KB。cp932・EUC_JP などの名前の言い換え・UTF-16 と書いた 1 バイトの字の宣言は使わない) は
+  // common/text-encoding の xmlHeadEncoding で見る。0.1890 までは bomEncoding・xmlDeclEncoding・encodingLabel をここで組み合わせていた
+  // (動きは同じ。34 回目のレビューの RF2)。決まらなければ推し量る (sniffTextEncoding。BOM があればそれ)
   // 宣言された名前をブラウザが知らないことがある (TextDecoder は例外を投げる。
   // FileReader は黙って UTF-8 に落としていた)。推定値 → Shift_JIS の順に下がる。
   let decoder = null;
-  try { decoder = new TextDecoder(encodingLabel(encoding)); } catch (e) {}   // 【変更 0.1321】cp932・EUC_JP などの名前も (R1)
+  try { decoder = new TextDecoder(xmlHeadEncoding(u8) || sniffTextEncoding(u8)); } catch (e) {}
   if (!decoder) { try { decoder = new TextDecoder(sniffTextEncoding(u8)); } catch (e) {} }
   if (!decoder) { try { decoder = new TextDecoder('shift_jis'); } catch (e) {} }
   return decoder ? decoder.decode(u8) : '';

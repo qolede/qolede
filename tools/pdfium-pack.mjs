@@ -89,6 +89,7 @@ const SIG = {
   FPDF_InitLibrary: [[], null],
   FPDF_LoadMemDocument: [["number","number","string"], "number"],
   FPDF_LoadPage: [["number","number"], "number"],
+  FPDF_PageToDevice: [["number","number","number","number","number","number","number","number","number","number"], "boolean"],
   FPDF_RemoveFormFieldHighlight: [["number"], null],
   FPDF_RenderPageBitmap: [["number","number","number","number","number","number","number","number"], null],
   FPDF_SetSystemFontInfo: [["number"], null]
