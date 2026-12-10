@@ -534,3 +534,15 @@ describe('DczReader 0.1737', () => {
     expect(t.ha).toBe(ha);
   });
 });
+
+// 【追加 0.1739】見出しの 3 バイト目に 0x40 の無い記録 (0x90 = 直前の操作の前の写し) は描かない (1_基本操作 の文字が二重だった)
+describe('DczReader 0.1739', () => {
+  test.each([[0xc0, 2], [0xe0, 2], [0x90, 1], [0x88, 1]])('3 バイト目 0x%s の線 (描く線の数 %i)', (b3, cnt) => {
+    nextId = 1;
+    ParseWarn.reset();
+    const l = line([0, 10], [50, 10]);
+    l[0][3] = b3;
+    const doc = DczReader.parse(build([...layers(['テスト']), ...line([0, 0], [100, 0]), ...l]));
+    expect(doc._entities.filter(e => e instanceof CadLine).length).toBe(cnt);
+  });
+});
