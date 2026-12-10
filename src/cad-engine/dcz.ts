@@ -26,6 +26,7 @@
 //   座標は用紙の上の mm で、用紙の中心がほぼ原点。
 // =================================================================================================
 import { FormatError } from '../common/errors';
+import { dczThumbnail } from './dcz-thumb';   // 【追加 0.1761】
 import { CAD_EXPAND_DOC_ENTITIES, DCZ_DECLARED_BYTES, DCZ_EXPANDED_BYTES, DCZ_IMAGES, DCZ_LAYERS, DCZ_LINE_TYPES, DCZ_RECORD_ROWS, DCZ_SANE_COORD } from '../common/limits';
 import { CadArc, CadCircle, CadColor, CadDocument, CadEllipse, CadHatch, CadHeader, CadLayer, CadLine, CadPolyline, CadText, EntityProperties, ParseWarn, Point2D } from './model';
 import type { CadEntity, SxfRaster } from './model';
@@ -90,6 +91,8 @@ export const DczReader = {
     }
     return { version, title };
   },
+  /** 【追加 0.1761】先頭近くの縮小画像 (8 ビットの DIB) を RGBA にする (中身は dcz-thumb。一覧の縮小画像は本体を読まずにこれを使う) */
+  thumbnail: dczThumbnail,
   /** 【追加 0.1677】部品のファイル (.pzd) か。中身は .dcz と同じ形で、署名の 1A の後が 00 02 (.dcz は 00 01)。部品 1 つの定義だけが入る */
   isPartFile(u8: Uint8Array): boolean {
     const eof = u8.indexOf(0x1a, 0);

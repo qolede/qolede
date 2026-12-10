@@ -1,6 +1,6 @@
 // 【追加 0.379】01-cad-renderer.ts から分けた: 図面の解析の Worker の起こし方と取り消し、Worker から届いた図面の復元 (中身は 0.378 のまま)。
 import { UserError, errorWithKind } from '../../../common/errors';   // 【追加 0.846】
-import { CAD_FILE_BYTES } from '../../../common/limits';   // 【変更 0.516】上限は台帳から
+import { CAD_BIG_MS_PER_MB, CAD_FILE_BYTES } from '../../../common/limits';   // 【変更 0.516】上限は台帳から
 import { Bounds2D, CadArc, CadBlock, CadCircle, CadColor, CadDimension, CadDocument, CadEllipse, CadEntity, CadHatch, CadHeader, CadInsert, CadLayer, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadViewport, CadWipeout, CadXline, EntityProperties, PaperLayout, Point2D, shxMaxBytes } from '../../../cad-engine/index';
 import { kernelsModule } from '../../../common/kernels';   // 【追加 0.1601】
 // =================================================================================================
@@ -70,11 +70,13 @@ export const CadWorkerPool = {
   }
 };
 let cadJobSeq = 0;   // 【追加 0.852】仕事の番号
-export async function parseCadInWorker(file: File, timeoutMs = 30000, slot: string | null = null, shxFile: Blob | null = null) {   // 【変更 0.972】shxFile = Shapefile の索引 // 30,000ms=30秒
-  const MAX_CAD_FILE_SIZE = CAD_FILE_BYTES; // 制限サイズ: 50MB
-  if (file.size > MAX_CAD_FILE_SIZE) {
+// 【変更 0.1761】maxBytes = 読む大きさの上限。ふだんは CAD_FILE_BYTES (50 MB)。大きな図面で「開く」を押したときは CAD_FILE_MAX_BYTES (1 GB) を渡す。
+//   上限を超えて読むときは、時間切れも 50 MB を超えた 1 MB ごとに CAD_BIG_MS_PER_MB だけ延ばす
+export async function parseCadInWorker(file: File, timeoutMs = 30000, slot: string | null = null, shxFile: Blob | null = null, maxBytes = CAD_FILE_BYTES) {   // 【変更 0.972】shxFile = Shapefile の索引 // 30,000ms=30秒
+  if (file.size > maxBytes) {
     throw new UserError(`CADファイルが大きすぎます (${Math.round(file.size / 1024 / 1024)}MB)。ブラウザのフリーズ防止のため処理をスキップしました。`);
   }
+  if (file.size > CAD_FILE_BYTES) timeoutMs += Math.ceil((file.size - CAD_FILE_BYTES) / 1048576) * CAD_BIG_MS_PER_MB;
   const ext = (file.name.split('.').pop() || '').toLowerCase();
   const abortError = () => Object.assign(new Error('図面の解析を取り消しました。'), { name: 'AbortError' });
   let aborted = false, abortNow: (() => void) | null = null;

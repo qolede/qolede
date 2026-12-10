@@ -1,5 +1,6 @@
 import { blobUrl } from '../../common/dispose';
-import { EPUB_FILE_BYTES, LANDXML_THUMB_BYTES, OFFICE_THUMB_FILE_BYTES, THUMB_RELEASE_MARGIN_PX, THUMB_RENDER_MARGIN_PX } from '../../common/limits';   // 【変更 0.516】上限は台帳から
+import { dczThumbnail } from '../../cad-engine/dcz-thumb';   // 【追加 0.1761】
+import { CAD_FILE_BYTES, EPUB_FILE_BYTES, LANDXML_THUMB_BYTES, OFFICE_THUMB_FILE_BYTES, THUMB_RELEASE_MARGIN_PX, THUMB_RENDER_MARGIN_PX } from '../../common/limits';   // 【変更 0.516】上限は台帳から
 import { failReason } from '../../common/errors';   // 【追加 0.848】
 import { must } from '../base/prelude';
 import { OfficeCore } from '../../office-core/index';   // 【追加 0.299】0.298 までは window から名前で使っていた
@@ -23,7 +24,7 @@ import { LandXmlDraw } from '../formats/landxml/landxml-draw';   // 【追加 0.
 import type { FileRec, ThumbTask } from '../base/file-rec';
 // 【追加 0.340】型。一覧のタイルの canvas・img (__renderedPx: 描いた大きさ、__fileIndex: どのファイルか、
 // __tiff*: TIFF の読み込みの控え)
-export type ThumbCanvas = HTMLCanvasElement & { __renderedPx?: number; __fileIndex?: number };
+export type ThumbCanvas = HTMLCanvasElement & { __renderedPx?: number; __fileIndex?: number; __cadRuns?: number };   // 【追加 0.1761】__cadRuns: 図面の縮小画像を作り始めた回数 (先に出す DynaCAD の縮小画像が、後から上書きしないため)
 export type ThumbImg = HTMLImageElement & { __renderedPx?: number; __fileIndex?: number; __requestedPx?: number; __tiffRequest?: number; __tiffUrl?: string | null; __srcUrl?: string | null };   // 【追加 0.904】__srcUrl: 元の写真を入れたときの URL
 /** 文字の縮小画像に描く 1 行 */
 interface MdLine { t: string; size?: number; bold?: boolean; color?: string; font?: string; indent?: number; gap?: number; rule?: boolean; }
@@ -212,6 +213,7 @@ export const thumbObserver = new IntersectionObserver((entries, observer) => {
         // 列数変更で作り直せるよう、どのファイルの縮小画像かを覚えておく
         el.__fileIndex = Number(index);
         watchThumbRelease(el);   // 【追加 0.904】遠く離れたら画素を放す (P2)
+        if (fileData.type === 'cad' && fileData.file && DczEarlyThumb.is(fileData.file)) void DczEarlyThumb.draw(fileData.file, el, Gallery.thumbPx());   // 【追加 0.1761】先に DynaCAD の縮小画像
         AppState.thumbQueue.push({
           url: url,
           canvas: el,
@@ -345,10 +347,44 @@ function selfThumb(el: ThumbImg, fileData: FileRec, index: string, showBrokenIco
   }
 }
 // -------------------------------------------------------------------------------------------------
+// 【追加 0.1761】DynaCAD の図面のファイルの先頭にある縮小画像 (DynaCAD が保存のときに作った幅 192 画素ほどの絵) を一覧のタイルに描く。
+//   タイルが見えたらすぐ (予約の順番を待たずに) 先頭の 256 KB だけ読んで描き、図面を読んで作った縮小画像ができたら描き替える
+export const DczEarlyThumb = {
+  HEAD: 1 << 18,
+  is(file: { name: string }) { return /\.(dcz|pzd|bcz)$/i.test(file.name); },
+  /** 描けたら true。描く前に、図面からの縮小画像を作り始めていたら (__cadRuns が変わった) 描かない */
+  async draw(file: Blob, canvas: ThumbCanvas, size: number, stale?: () => boolean, runs = canvas.__cadRuns || 0): Promise<boolean> {
+    let t;
+    try { t = dczThumbnail(new Uint8Array(await file.slice(0, DczEarlyThumb.HEAD).arrayBuffer())); } catch (e) { return false; }
+    if (!t || (canvas.__cadRuns || 0) !== runs || !canvas.isConnected || (stale && stale())) return false;
+    const src = document.createElement('canvas');
+    src.width = t.width; src.height = t.height;
+    src.getContext('2d')!.putImageData(new ImageData(t.rgba, t.width, t.height), 0, 0);
+    // 0.1738 のとおり CPU で描く canvas にする (canvas の作りは最初の getContext で決まる。後で CadRenderer が同じ canvas に描く)
+    const g = canvas.getContext('2d', { willReadFrequently: true })!;
+    canvas.width = size; canvas.height = size;
+    g.fillStyle = '#fff'; g.fillRect(0, 0, size, size);
+    const k = Math.min(size / t.width, size / t.height), w = t.width * k, h = t.height * k;
+    g.imageSmoothingQuality = 'high';
+    g.drawImage(src, (size - w) / 2, (size - h) / 2, w, h);
+    return true;
+  },
+};
 async function renderCadThumbnail(file: File, canvas: ThumbCanvas, px: number, stale: () => boolean) {
   try {
     const size = px || 150;
-    const doc = await parseCadInWorker(file, 8000);
+    // 【追加 0.1761】DynaCAD の図面 (dcz・pzd) は、作り終わるまでの間、ファイルの先頭にある DynaCAD の縮小画像を出しておく (作者の求め)。
+    //   50 MB を超える図面は一覧では本体を読まない (開くときは「開く」を押してから) ので、DynaCAD の縮小画像のまま。ほかの形式は絵の印
+    canvas.__cadRuns = (canvas.__cadRuns || 0) + 1;
+    //   描いたことのあるタイル (列の数・色の切り替えで描き直す) は、DynaCAD の縮小画像に一度戻さない (大きな図面を除く)
+    const early = DczEarlyThumb.is(file) && (!canvas.__renderedPx || file.size > CAD_FILE_BYTES) && await DczEarlyThumb.draw(file, canvas, size, stale);
+    if (file.size > CAD_FILE_BYTES) {
+      if (early) { canvas.__renderedPx = size; return; }
+      throw new Error('大きな図面なので縮小画像を作らない');
+    }
+    let doc;
+    try { doc = await parseCadInWorker(file, 8000); }
+    catch (e) { if (early) { console.warn('CADサムネイル生成エラー (DynaCAD の縮小画像のまま):', file.name, e); canvas.__renderedPx = size; return; } throw e; }
     // 【追加 0.109】解析中にフォルダを移られていたら、ここで捨てる。
     // 描いても誰も見ないうえ、作り直された一覧を汚す可能性がある。
     if (typeof stale === 'function' && stale()) return;

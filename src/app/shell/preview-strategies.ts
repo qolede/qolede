@@ -33,6 +33,7 @@ import { showUnsupported } from './unsupported';   // 【変更 0.445】0.444 �
 import { ArchiveView } from './archive-view';   // 【変更 0.1011】0.1010 までは shell/unsupported
 import { CadEmpty } from '../formats/cad/cad-empty';   // 【変更 0.1011】0.1010 までは shell/unsupported
 import { CadTools } from '../formats/cad/cad-tools';   // 【追加 0.1064】
+import { BigCad } from '../formats/cad/cad-big';   // 【追加 0.1761】
 import { ImageHold } from './image-hold';
 import { PointView } from '../formats/points/point-view';   // 【追加 0.503】
 import { VideoView } from '../formats/media/video-view';   // 【追加 0.525】
@@ -330,6 +331,8 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
       if (head?.tooLong) showToast('見出し (HEADER) が長すぎて FILE_SCHEMA を確かめられませんでした。SXF の図面として読みます', 'warning');
       if (head && isStep3dSchema(head.schema)) { await TextView.load(fileData, token, { step: 'step' }); return; }
     }
+    // 【追加 0.1761】50 MB を超える図面は、案内と「開く」を出して、押されてから読む (formats/cad/cad-big)
+    { const size = fileOf(fileData).size; if (BigCad.needsAsk(fileData, size)) { BigCad.ask(fileData, size); return; } }
     const canvas = document.getElementById('view-cad-drawing') as HTMLCanvasElement;
     canvas.style.display = 'block';
     // 【変更 0.110】自分が作った Renderer をローカルに持つ。
@@ -340,7 +343,7 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
     { const c = InitialFit.cad(); renderer.initialFit = c.mode; renderer.initialRel = c.rel; }   // 【追加 0.921】⚙ の「最初の倍率」(100%・自動は全体。引き継ぐときは全体に対する割合も)
     window.currentCadRenderer = renderer;
     try {
-      const doc: any = await parseCadInWorker(fileOf(fileData), 30000, 'preview', /\.shp$/i.test(fileData.name) ? ShpView.findSibling(fileData, 'shx')?.file || null : null);   // 【変更 0.972】.shp には索引 (.shx) も渡す
+      const doc: any = await parseCadInWorker(fileOf(fileData), 30000, 'preview', /\.shp$/i.test(fileData.name) ? ShpView.findSibling(fileData, 'shx')?.file || null : null, BigCad.maxBytes(fileData));   // 【変更 0.972】.shp には索引 (.shx) も渡す。【変更 0.1761】大きな図面は「開く」の後 1 GB まで
       // 【追加 0.110 / 整理 0.111】解析中に別の図面へ移られていたら捨てる。
       //
       // 0.110 は「window.currentCadRenderer が自分でなければ destroy」と
