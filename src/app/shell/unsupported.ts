@@ -26,7 +26,7 @@ export const Reopen = {
 export function showUnsupported(message = '電子成果品ビューワは、このファイル形式のプレビューに対応していません。', retry = false) {
   const main = pageEl('unsupported-main'), host = pageEl('view-unsupported');
   main.textContent = message;
-  host.classList.remove('vu-over');   // 【追加 0.902】図面に重ねる案内 (CadEmpty) の後でも、ふつうの案内の形に戻す
+  host.classList.remove('vu-over', 'vu-busy');   // 【変更 0.1762】図面の読み込みの待ち (vu-busy) も。【追加 0.902】図面に重ねる案内 (CadEmpty) の後でも、ふつうの案内の形に戻す
   CadEmpty.shown = false;
   for (const b of host.querySelectorAll('.qd-reopen, .qd-zip-in, .qd-busy')) b.remove();   // 【変更 0.954】書庫の目次 (.qd-zip-in) も消す。【変更 0.960】書庫の展開の待ち・中止の文 (.qd-busy) も
   if (retry) main.insertAdjacentElement('afterend', Reopen.button());
