@@ -389,7 +389,8 @@
         .qd-eg-note { margin: 8px 0 0; color: var(--qd-mute); font-size: 13px; }
         .qd-more summary { cursor: pointer; font-weight: 700; min-height: 32px; }
         .qd-more p { margin: 10px 0 0; color: var(--qd-mute); font-size: 14.5px; line-height: 1.8; }
-        /* 対応形式: PC 3 列、タブレット 2 列、狭い画面 1 列 */
+        /* 対応形式: PC 3 列、タブレット 2 列、狭い画面 1 列 (【変更 0.1841】6 枚なので PC は 3 枚 + 3 枚、タブレットは 2 枚ずつ 3 段で、空きを作らない。
+           【変更 0.1851】その説明が 0.1841 から A5 の前に中身の無い注釈として離れて残っていたので、ここへ移した) */
         .qd-formats { grid-template-columns: repeat(3, 1fr); }
       }
       @media (max-width: 1000px) { #start-screen .qd-formats { grid-template-columns: repeat(2, 1fr); } }
@@ -469,7 +470,8 @@
       /* 【追加 0.1843】特徴の 6 枚: PC は 3 枚 + 3 枚、タブレットは 2 枚ずつ 3 段 (auto-fit のままだと PC で 4 枚 + 2 枚になる) */
       @media (min-width: 1001px) { #start-screen .qd-features { grid-template-columns: repeat(3, 1fr); } }
       @media (min-width: 561px) and (max-width: 1000px) { #start-screen .qd-features { grid-template-columns: repeat(2, 1fr); } }
-      /* A4 対応形式の 6 枚 (【変更 0.1841】0.1840 までは 5 枚で 3 枚 + 2 枚): PC は 3 枚 + 3 枚、タブレットは 2 枚ずつ 3 段で、空きを作らない */
+      /* 【追加 0.1851】狭い画面 (560 px 以下) は対応形式と同じ 1 列。0.1843〜0.1845 は auto-fit のままで、541〜560 px の幅では特徴だけ細い 2 列になった (32 回目のレビュー R3) */
+      @media (max-width: 560px) { #start-screen .qd-features { grid-template-columns: 1fr; } }
       /* A5 ドラッグ中の案内: 配色に合わせ、ほぼ不透明にして、いちばん上に重ねる */
       #start-screen.qd-drop::after {
         content: "📁\A ここで離すと、このフォルダを開く";

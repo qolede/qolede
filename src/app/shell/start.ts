@@ -662,6 +662,18 @@ function helpKey(e: KeyboardEvent) {
   }
   e.preventDefault();
 }
+// 【追加 0.1851】出しているあいだはキーを裏のビューワへ渡さない一覧・窓 (上から順に見る)。Ctrl・Alt・⌘ の無い Esc (と alsoClose) で閉じ、
+//   Tab は el の中で回す (el が無いものは回さない)。0.1850 までは keydown の中に同じ形の if を 5 つ並べていた (32 回目のレビュー RF1)
+//   ・読み取り結果の一覧 (0.903)、本文で探すの窓 (0.1069)、成果品の地図 (0.1066。矢印キーは地図が使う)、検査の印の一覧 (0.1063)、
+//     信憑性確認・改ざん検知の一覧 (0.948。K でも閉じる)
+const OVERLAY_KEYS: { open: () => boolean; close: () => void; el: () => HTMLElement | null | undefined; alsoClose?: (e: KeyboardEvent) => boolean }[] = [
+  { open: () => ReadLogView.isOpen(), close: () => ReadLogView.hide(), el: () => ReadLogView.el },
+  { open: () => FullText.isOpen(), close: () => FullText.close(), el: () => FullText.el },
+  { open: () => DeliveryMap.isOpen(), close: () => DeliveryMap.close(), el: () => null },
+  { open: () => InspectPanel.listOpen(), close: () => InspectPanel.hideList(), el: () => InspectPanel.list },
+  { open: () => AuthList.isOpen(), close: () => AuthList.hide(), el: () => AuthList.el,
+    alsoClose: e => (e.key === 'k' || e.key === 'K') && !isTypingTarget(e.target as Element) },
+];
 window.addEventListener('keydown', (e) => {
   // 【追加 0.1153】日本語入力の変換中のキー (確定の Enter・取り消しの Esc など) は変換に任せる (0.1153 のレビューの R2)。0.1152 までは
   // 検索欄で変換を取り消す Esc で、本文で探すの窓が閉じ、ツリーの検索欄などからはフォーカスが外れて打っていた文字が確定した
@@ -670,40 +682,12 @@ window.addEventListener('keydown', (e) => {
   // 読み取り結果の一覧は、0.902 までは一覧の中にフォーカスがあるときだけ止めたので、中の文字を押す (フォーカスが body へ移る) と
   // Esc で閉じなくなり、→ で裏のファイルが変わった
   if (helpIsOpen()) { helpKey(e); return; }
-  if (ReadLogView.isOpen()) {
+  // 【変更 0.1851】一覧・窓を出しているあいだの扱いを表 (OVERLAY_KEYS) にまとめた (32 回目のレビュー RF1)。0.1850 までは同じ形の if を 5 つ並べていた
+  const ov = OVERLAY_KEYS.find(o => o.open());
+  if (ov) {
     if (!e.ctrlKey && !e.metaKey && !e.altKey) {
-      if (e.key === 'Escape') { e.preventDefault(); ReadLogView.hide(); }
-      else if (ReadLogView.el) trapTab(e, ReadLogView.el);
-    }
-    return;
-  }
-  // 【変更 0.948】信憑性確認・改ざん検知の一覧も、出しているあいだはキーを裏のビューワへ渡さず、Tab は一覧の中で回す。
-  // 0.946 までは Alt + ← → (履歴)・Alt + ↑・Alt + Enter・Ctrl + Home / End を先に処理し、一覧の裏のファイルが変わった
-  // 【追加 0.1063】検査の印の一覧も、出しているあいだはキーを裏へ渡さない (Esc で閉じる)
-  // 【追加 0.1066】成果品の地図も、出しているあいだはキーを裏へ渡さない (Esc で閉じる。地図の矢印キーは地図が使う)
-  // 【追加 0.1069】本文で探すの窓も、出しているあいだはキーを裏へ渡さない (Esc で閉じる。Tab は窓の中で回す)
-  if (FullText.isOpen()) {
-    if (!e.ctrlKey && !e.metaKey && !e.altKey) {
-      if (e.key === 'Escape') { e.preventDefault(); FullText.close(); }
-      else if (FullText.el) trapTab(e, FullText.el);
-    }
-    return;
-  }
-  if (DeliveryMap.isOpen()) {
-    if (!e.ctrlKey && !e.metaKey && !e.altKey && e.key === 'Escape') { e.preventDefault(); DeliveryMap.close(); }
-    return;
-  }
-  if (InspectPanel.listOpen()) {
-    if (!e.ctrlKey && !e.metaKey && !e.altKey) {
-      if (e.key === 'Escape') { e.preventDefault(); InspectPanel.hideList(); }
-      else if (InspectPanel.list) trapTab(e, InspectPanel.list);
-    }
-    return;
-  }
-  if (AuthList.isOpen()) {
-    if (!e.ctrlKey && !e.metaKey && !e.altKey) {
-      if (e.key === 'Escape' || ((e.key === 'k' || e.key === 'K') && !isTypingTarget(e.target as Element))) { e.preventDefault(); AuthList.hide(); }
-      else if (AuthList.el) trapTab(e, AuthList.el);
+      if (e.key === 'Escape' || (ov.alsoClose && ov.alsoClose(e))) { e.preventDefault(); ov.close(); }
+      else { const el = ov.el(); if (el) trapTab(e, el); }
     }
     return;
   }

@@ -103,7 +103,9 @@ describe('K2・K3 全面の窓の中で Tab を回す (trapTab)', () => {
   test('全体のキー操作は、ヘルプ・読み取り結果の一覧が出ている間はキーを裏へ渡さない', () => {
     const s = src('src/app/shell/start.ts');
     expect(s).toMatch(/if \(helpIsOpen\(\)\) \{ helpKey\(e\); return; \}/);
-    expect(s).toMatch(/if \(ReadLogView\.isOpen\(\)\) \{[\s\S]{0,200}ReadLogView\.hide\(\)[\s\S]{0,120}return;/);
+    // 【変更 0.1851】一覧・窓の扱いは表 (OVERLAY_KEYS) にまとめた (32 回目のレビュー RF1)。動きは tests/unit/review-1851.test.ts と煙試験 dialog-1245
+    expect(s).toMatch(/\{ open: \(\) => ReadLogView\.isOpen\(\), close: \(\) => ReadLogView\.hide\(\), el: \(\) => ReadLogView\.el \}/);
+    expect(s).toMatch(/const ov = OVERLAY_KEYS\.find\(o => o\.open\(\)\);\s*if \(ov\) \{[\s\S]{0,300}ov\.close\(\)[\s\S]{0,120}return;/);
   });
 });
 

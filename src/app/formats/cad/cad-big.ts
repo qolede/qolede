@@ -7,14 +7,17 @@ import { CAD_FILE_BYTES, CAD_FILE_MAX_BYTES } from '../../../common/limits';
 import type { FileRec } from '../../base/file-rec';
 
 const mbText = (n: number) => Math.round(n / 1048576).toLocaleString() + ' MB';
+/** 【追加 0.1851】覚える鍵。id (成果品の中の位置と名前) に、ファイルの大きさと更新日時を足す。0.1761〜0.1845 は id だけだったので、
+ *  別の成果品を開いても同じ位置・同じ名前の大きな図面は確かめずに読んだ (32 回目のレビュー R2) */
+const keyOf = (fd: FileRec) => fd.id + '\u0000' + (fd.file ? fd.file.size + '\u0000' + (fd.file.lastModified || 0) : '');
 
 export const BigCad = {
-  /** 「開く」を押したファイル (FileRec の id) */
+  /** 「開く」を押したファイル (keyOf)。【変更 0.1851】0.1845 までは FileRec の id */
   ok: new Set<string>(),
   /** 大きさの確かめが要るか (50 MB を超えていて、まだ「開く」を押していない) */
-  needsAsk(fd: FileRec, size: number): boolean { return size > CAD_FILE_BYTES && !BigCad.ok.has(fd.id); },
+  needsAsk(fd: FileRec, size: number): boolean { return size > CAD_FILE_BYTES && !BigCad.ok.has(keyOf(fd)); },
   /** 読むときの上限 (押したものは 1 GB) */
-  maxBytes(fd: FileRec): number { return BigCad.ok.has(fd.id) ? CAD_FILE_MAX_BYTES : CAD_FILE_BYTES; },
+  maxBytes(fd: FileRec): number { return BigCad.ok.has(keyOf(fd)) ? CAD_FILE_MAX_BYTES : CAD_FILE_BYTES; },
   /** 案内と「開く」を出す。1 GB を超えるものは理由だけ */
   ask(fd: FileRec, size: number) {
     if (size > CAD_FILE_MAX_BYTES) {
@@ -25,7 +28,7 @@ export const BigCad = {
     const b = Reopen.button();   // 「読み直す」と同じ見た目・同じ片付け (showUnsupported が次に消す)
     b.textContent = '開く';
     b.title = 'この大きな図面を読み込んで表示します';
-    b.addEventListener('click', () => { BigCad.ok.add(fd.id); }, { capture: true });   // Reopen.run (開き直す) より先に覚える
+    b.addEventListener('click', () => { BigCad.ok.add(keyOf(fd)); }, { capture: true });   // Reopen.run (開き直す) より先に覚える
     pageEl('unsupported-main').insertAdjacentElement('afterend', b);
     b.focus();
   },
