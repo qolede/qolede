@@ -243,6 +243,7 @@ export const thumbObserver = new IntersectionObserver((entries, observer) => {
         // 列数変更で作り直せるよう、どのファイルの縮小画像かを覚えておく
         el.__fileIndex = Number(index);
         watchThumbRelease(el);   // 【追加 0.904】遠く離れたら画素を放す (P2)
+        watchThumbLoss(el);   // 【追加 0.1772】GPU のやり直しで中身が消えたら作り直す
         if (fileData.type === 'cad' && fileData.file && DczEarlyThumb.is(fileData.file)) void DczEarlyThumb.draw(fileData.file, el, Gallery.thumbPx());   // 【追加 0.1761】先に DynaCAD の縮小画像
         AppState.thumbQueue.push({
           url: url,
@@ -311,6 +312,19 @@ export function releaseThumb(el: ThumbImg | ThumbCanvas): boolean {
   return true;
 }
 // 次に見えたときに縮小画像を作り直すよう、見張りに戻す (見張りは 1 回目の知らせを出し直すよう、外してから付ける)
+// 【追加 0.1772】縮小画像の canvas の中身が消えた (GPU のやり直しなどで、ブラウザーが canvas を作り直した) ときに、見張りに戻して作り直す。
+//   0.1761 までは消えたまま白いタイルが残った (作者の知らせ、一覧が一瞬白くなり、それまでの縮小画像が消えた)。消えた数はコンソールに出す
+const lossWatched = new WeakSet<Element>();
+let thumbLosses = 0;
+function watchThumbLoss(el: ThumbCanvas) {
+  if (lossWatched.has(el)) return;
+  lossWatched.add(el);
+  el.addEventListener('contextlost', () => { thumbLosses++; console.warn('縮小画像の canvas の中身が消えました (' + thumbLosses + ' 回目)。作り直します'); });
+  el.addEventListener('contextrestored', () => {
+    el.__renderedPx = 0;
+    if (el.isConnected && !AppState.thumbQueue.some(t => t.canvas === el)) requeueThumbLater(el);
+  });
+}
 function requeueThumbLater(el: ThumbImg | ThumbCanvas) {
   const index = el.__fileIndex;
   if (index === undefined) return;
@@ -382,21 +396,34 @@ function selfThumb(el: ThumbImg, fileData: FileRec, index: string, showBrokenIco
 export const DczEarlyThumb = {
   HEAD: 1 << 18,
   is(file: { name: string }) { return /\.(dcz|pzd|bcz)$/i.test(file.name); },
+  /** 縮小画像を size × size の白い四角の真ん中に、縦横の比を保って置いた画素 (双線形で拡げる・縮める) */
+  fit(t: { width: number; height: number; rgba: Uint8ClampedArray }, size: number): ImageData {
+    const out = new ImageData(size, size), d = out.data;
+    d.fill(255);
+    const k = Math.min(size / t.width, size / t.height), w = Math.max(1, Math.round(t.width * k)), h = Math.max(1, Math.round(t.height * k));
+    const ox = (size - w) >> 1, oy = (size - h) >> 1, sw = t.width, sh = t.height, s = t.rgba;
+    for (let y = 0; y < h; y++) {
+      const fy = Math.min(sh - 1, Math.max(0, (y + 0.5) / k - 0.5)), y0 = Math.floor(fy), y1 = Math.min(sh - 1, y0 + 1), wy = fy - y0;
+      for (let x = 0; x < w; x++) {
+        const fx = Math.min(sw - 1, Math.max(0, (x + 0.5) / k - 0.5)), x0 = Math.floor(fx), x1 = Math.min(sw - 1, x0 + 1), wx = fx - x0;
+        const a = (y0 * sw + x0) * 4, b = (y0 * sw + x1) * 4, c = (y1 * sw + x0) * 4, e = (y1 * sw + x1) * 4, o = ((oy + y) * size + ox + x) * 4;
+        for (let ch = 0; ch < 3; ch++) d[o + ch] = (s[a + ch] * (1 - wx) + s[b + ch] * wx) * (1 - wy) + (s[c + ch] * (1 - wx) + s[e + ch] * wx) * wy;
+      }
+    }
+    return out;
+  },
   /** 描けたら true。描く前に、図面からの縮小画像を作り始めていたら (__cadRuns が変わった) 描かない */
   async draw(file: Blob, canvas: ThumbCanvas, size: number, stale?: () => boolean, runs = canvas.__cadRuns || 0): Promise<boolean> {
     let t;
     try { t = dczThumbnail(new Uint8Array(await file.slice(0, DczEarlyThumb.HEAD).arrayBuffer())); } catch (e) { return false; }
     if (!t || (canvas.__cadRuns || 0) !== runs || !canvas.isConnected || (stale && stale())) return false;
-    const src = document.createElement('canvas');
-    src.width = t.width; src.height = t.height;
-    src.getContext('2d')!.putImageData(new ImageData(t.rgba, t.width, t.height), 0, 0);
-    // 0.1738 のとおり CPU で描く canvas にする (canvas の作りは最初の getContext で決まる。後で CadRenderer が同じ canvas に描く)
-    const g = canvas.getContext('2d', { willReadFrequently: true })!;
+    // 【変更 0.1772】大きさを合わせるのは JS で行い、タイルの canvas に putImageData で 1 回置くだけにする。0.1761 は小さな canvas を
+    //   タイルごとに作って drawImage で拡げていた (GPU で描く canvas を一覧の数だけ作り、GPU のやり直しで画面が白くなる元になりうる。
+    //   作者の知らせ「中の縮小画像が出た後、画面全体が白くなって縮小画像が消えた」)
+    const img = DczEarlyThumb.fit(t, size);
+    const g = canvas.getContext('2d', { willReadFrequently: true })!;   // 0.1738 のとおり CPU で描く canvas (作りは最初の getContext で決まる)
     canvas.width = size; canvas.height = size;
-    g.fillStyle = '#fff'; g.fillRect(0, 0, size, size);
-    const k = Math.min(size / t.width, size / t.height), w = t.width * k, h = t.height * k;
-    g.imageSmoothingQuality = 'high';
-    g.drawImage(src, (size - w) / 2, (size - h) / 2, w, h);
+    g.putImageData(img, 0, 0);
     return true;
   },
 };
