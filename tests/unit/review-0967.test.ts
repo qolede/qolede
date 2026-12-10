@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
 // 【追加 0.967】6 回目のコード全体レビュー (0.966 = 00882eb が対象) の直しを確かめる。指摘と採否は reports の外 (共有フォルダーの review-0967/)。
 //   M-1 名前が管理ファイルの形の XML は 64 MB まで管理ファイルとして読む (写真 3 万枚の PHOTO.XML は約 22 MB で、0.966 までは 16 MB で切った)
-//   D-1 要領の下見: XML 宣言・encoding が無い、encoding="UTF-16"、宣言は Shift_JIS で BOM がある、も知らせる
-//   D-2 要領の下見: 機種依存文字を JIS X 0208 に無い字で見る (髙・﨑・№・℡・∑・〝・Shift_JIS で書けない字)
-//   D-3 要領の下見: 大きすぎて読まなかった管理ファイルを知らせる
+//   D-1 簡易整合確認: XML 宣言・encoding が無い、encoding="UTF-16"、宣言は Shift_JIS で BOM がある、も知らせる
+//   D-2 簡易整合確認: 機種依存文字を JIS X 0208 に無い字で見る (髙・﨑・№・℡・∑・〝・Shift_JIS で書けない字)
+//   D-3 簡易整合確認: 大きすぎて読まなかった管理ファイルを知らせる
 import { beforeAll, describe, expect, test } from 'vitest';
 import { MGMT_XML_BYTES, SPEC_XML_BYTES, XML_META_BYTES } from '../../src/common/limits';
 import { machineDependentChar, specCheck } from '../../src/common/spec-check';
@@ -61,7 +61,7 @@ describe('D-2 機種依存文字', () => {
   });
 });
 
-describe('D-1・D-2・D-3 要領の下見', () => {
+describe('D-1・D-2・D-3 簡易整合確認', () => {
   const files = ['工事/INDEX_C.XML', '工事/PHOTO/PHOTO.XML', '工事/PHOTO/PIC/P0000001.JPG', '工事/MEET/MEET.XML'];
   const run = (xmls: SpecXml[], unread?: { path: string; why: string }[]) =>
     specCheck({ files, xmls, dtds: new Map(), knownFolders: new Set(['PHOTO', 'PIC', 'MEET']), unread }).findings;
@@ -90,7 +90,7 @@ describe('D-1・D-2・D-3 要領の下見', () => {
   test('読まなかった管理ファイルを知らせる (成果品の外のものは出さない)', () => {
     const fs = run([{ path: '工事/INDEX_C.XML', text: '<?xml version="1.0" encoding="Shift_JIS"?>' + INDEX, encoding: 'Shift_JIS' }],
       [{ path: '工事/PHOTO/PHOTO.XML', why: '70 MB。64 MB までを読みます' }, { path: 'よそ/PHOTO/PHOTO.XML', why: '70 MB' }]);
-    expect(msgs(fs, '工事/PHOTO/PHOTO.XML')).toEqual(['warn 管理ファイルを下見で読んでいません (70 MB。64 MB までを読みます)。この管理ファイルの項目と、書かれたファイルの有無は見ていません']);
+    expect(msgs(fs, '工事/PHOTO/PHOTO.XML')).toEqual(['warn 管理ファイルを簡易整合確認で読んでいません (70 MB。64 MB までを読みます)。この管理ファイルの項目と、書かれたファイルの有無は見ていません']);
     expect(fs.some(f => f.path.startsWith('よそ/'))).toBe(false);
   });
 });

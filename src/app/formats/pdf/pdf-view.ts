@@ -16,16 +16,16 @@ import type { PageSource } from '../../shell/layer-page-bars';
 import { PRINT_IMAGE_PIXELS, PRINT_IMAGE_SIDE_PX, TIFF_OVERVIEW_BAND_PIXELS, TIFF_OVERVIEW_PIXELS, TIFF_OVERVIEW_WORK_PIXELS } from '../../../common/limits';   // 【追加 0.687】
 // 【追加 0.687】TIFF を PDF に包んだもの (src/tiff/tiff-pdf.ts) を、PDF と同じく見えている範囲だけ描くための出どころ。
 //   data … 包んだ PDF のバイト列 (1 ページ。TIFF の pageIndex ページ目)
-//   stripRows … 1 本のストリップの行数 (RowsPerStrip。タイルや 1 本だけのときは 0)。下見の絵の倍率をストリップの境にそろえるのに使う
+//   stripRows … 1 本のストリップの行数 (RowsPerStrip。タイルや 1 本だけのときは 0)。全体像 (概観) の倍率をストリップの境にそろえるのに使う
 //   keep … ページを送ったときに引き継ぐ見え方 (倍率・合わせ方・位置・向き)
 //   go … TIFF のページを送る (包み直して開き直す)。onFail … PDFium で開けない・描けないとき (呼ぶ側が今までの <img> の作りに戻す)
-//   overview … 下見の絵 (ページ全体を縮めて 1 回だけ描いたもの)。縮めて見るときは PDFium に頼まずにこれを使う
+//   overview … 全体像 (概観)。ページ全体を縮めて 1 回だけ描いたもの。縮めて見るときは PDFium に頼まずにこれを使う
 export interface TiffPaneSource {
   data: Uint8Array; pageIndex: number; pageCount: number; stripRows: number;
   keep?: { scale: number; fitMode: string | null; tx: number; ty: number; rot: number } | null;
   go: (i: number) => void; onFail: (error: any) => void;
   overview?: HTMLCanvasElement | null;
-  ovShown?: boolean;   // 【追加 0.866】いま下見の絵 (全体像) で見せているか (状態表示の経路に出す)
+  ovShown?: boolean;   // 【追加 0.866】いま全体像 (概観) で見せているか (状態表示の経路に出す)
 }
 // -------------------------------------------------------------------------------------------------
 // 【新設 0.110】表示world の世代番号 (プレビュー版)
@@ -492,7 +492,7 @@ export const PdfPane = {
       operation.finish();
       s.openOperation = null;
       if (!s.tiff) PdfPane.loadOutline(s);   // 【追加 0.1061】しおりは裏で読む (描画を待たせない)
-      if (s.tiff) await PdfPane.makeOverview(s);   // 【追加 0.687】下見の絵 (作れなくても窓で描けるので先へ進む)
+      if (s.tiff) await PdfPane.makeOverview(s);   // 【追加 0.687】全体像 (概観) (作れなくても窓で描けるので先へ進む)
       if (!PdfPane.current(s)) return;
       await PdfPane.render(s, s.tiff ? s.tiff.pageIndex : 0);
     } catch (err) {
@@ -569,7 +569,7 @@ export const PdfPane = {
         // 合わせ表示のままドラッグすると動かす前の真ん中を描き続けた (コードレビュー_0235 の R1)。
         // 真ん中に戻すのは fit() が合わせ直すときだけ
         if (region && g) failed = ({ phase: 'region', index, key: PdfPane.requestKey(index, g, s.rot || 0, region) } as any);
-        // 【追加 0.687】TIFF を下見の絵より細かくなく見るときは、PDFium に頼まず、下見の絵からページ全体を作る
+        // 【追加 0.687】TIFF を全体像 (概観) より細かくなく見るときは、PDFium に頼まず、全体像 (概観) からページ全体を作る
         const useOv = !!(region && g && PdfPane.overviewCovers(s, g));
         if (s.tiff && s.tiff.ovShown !== useOv) { s.tiff.ovShown = useOv; try { updateNavState(); } catch (e) { ignored('状態表示の更新の失敗は表示に影響しない', e); } }   // 【追加 0.866】
         if (region && g && useOv) {
@@ -807,12 +807,12 @@ export const PdfPane = {
     if (s?.pdf) { clearTimeout(PdfPane.zoomTimer); s.tx = s.ty = 0; s.fitMode = null; s.scale = 1; PdfPane.render(s, s.requestedIndex); }
   },
   // =============================================================================
-  // 【追加 0.687】TIFF の下見の絵 (PDFiumでTIFFを窓だけ描く_案2の検討_0609.md の段階 2)
+  // 【追加 0.687】TIFF の全体像 (概観) (PDFiumでTIFFを窓だけ描く_案2の検討_0609.md の段階 2)
   //   PDFium は描くたびに画像を全部復号し直すので、縮めて全体を見るたびに頼むと、A1 の G4 で 0.4〜1.4 秒かかる。
   //   開いたときにページ全体を 1 回だけ縮めて描き (全体に合わせた大きさの 2 倍、TIFF_OVERVIEW_PIXELS まで)、
   //   それより細かく見ないあいだは、この絵から作る。細かく見るときだけ、見えている範囲を PDFium に頼む。
   //   ストリップが画面で端数の画素になると細い線が消えるので、描く倍率はストリップの境にそろえ (k / RowsPerStrip)、
-  //   下見の絵より大きくなった分はキャンバスで縮める。大きな図面 (A0・600 dpi で 5.6 億画素) でも持ちきれるよう、上げた倍率の絵は横長の帯
+  //   全体像 (概観) より大きくなった分はキャンバスで縮める。大きな図面 (A0・600 dpi で 5.6 億画素) でも持ちきれるよう、上げた倍率の絵は横長の帯
   //   (TIFF_OVERVIEW_BAND_PIXELS) ごとに描いてはすぐ縮める。上げた絵の画素数の合計が TIFF_OVERVIEW_WORK_PIXELS を
   //   超えるときは上げずに描く (細い線が薄くなることがある)。
   // =============================================================================
@@ -832,7 +832,7 @@ export const PdfPane = {
       // PDFium はストリップ 1 本ずつを画面の画素に合わせて置くので、ストリップが画面で端数の画素になると、細い線が
       // 消えたり濃くなったりする。ストリップがちょうど整数の画素 (k 画素) になる倍率 k / RowsPerStrip で描けば起きない
       // (0.685 の測り: 2 行ストリップを 0.5 倍、4 行・8 行を 0.25 倍で描くと、1 本のストリップで描いたものと同じ)。
-      // その倍率が下見の絵より大きいときは、1/n (n は整数) に縮めて下見の絵にする (帯の継ぎ目も画素の境にそろう)
+      // その倍率が全体像 (概観) より大きいときは、1/n (n は整数) に縮めて全体像 (概観) にする (帯の継ぎ目も画素の境にそろう)
       let rs = want;
       const r = t.stripRows;
       if (r > 0 && r * want < 256) rs = Math.max(1, Math.round(want * r)) / r;
@@ -859,21 +859,21 @@ export const PdfPane = {
       }
       t.overview = ovc;
     } catch (e) {
-      devLog('TIFF の下見の絵を作れない (窓だけで描く)', e);
+      devLog('TIFF の全体像 (概観) を作れない (窓だけで描く)', e);
     } finally {
       if (band) band.width = band.height = 0;
     }
   },
-  // 今の見え方 (ページを pw×ph 画素で描く) が、下見の絵の細かさに収まるか
+  // 今の見え方 (ページを pw×ph 画素で描く) が、全体像 (概観) の細かさに収まるか
   overviewCovers(s: PdfSession, g: PdfGeom) {
     const ov = s.tiff && s.tiff.overview;
     if (!ov) return false;
     const odd = (s.rot || 0) % 180 !== 0;
     return g.pw <= (odd ? ov.height : ov.width) + 0.5 && g.ph <= (odd ? ov.width : ov.height) + 0.5;
   },
-  // 下見の絵から、ページ全体を pw×ph 画素 (回した向き) で作る
+  // 全体像 (概観) から、ページ全体を pw×ph 画素 (回した向き) で作る
   fromOverview(s: PdfSession, g: PdfGeom) {
-    const ov = must(s.tiff && s.tiff.overview, '下見の絵');
+    const ov = must(s.tiff && s.tiff.overview, '全体像 (概観)');
     const rot = s.rot || 0, odd = rot % 180 !== 0;
     const c = document.createElement('canvas');
     c.width = g.pw; c.height = g.ph;
@@ -1032,7 +1032,7 @@ export const PdfDisplay = {
     const s = PdfPane.session;
     if (!s || !s.tiff || s.fileData !== f) return null;
     return s.tiff.ovShown
-      ? { label: 'TIFF (全体像で表示中)', title: '縮めて見ている間は、先に作った全体像 (下見の絵) を出しています。拡大すると、見えている範囲を PDFium で細かく描き直します' }
+      ? { label: 'TIFF (全体像で表示中)', title: '縮めて見ている間は、先に作った全体像 (概観) を出しています。拡大すると、見えている範囲を PDFium で細かく描き直します' }
       : { label: 'TIFF (精細表示)', title: '見えている範囲だけを PDFium で細かく描いています (大きな TIFF をすばやく開くため)' };
   },
   // 【追加 0.918】⚙ の「標準PDFのツールバー」を変えたとき、いま出ている標準PDFを表示し直す (#toolbar=0 の有無を変えるため)。

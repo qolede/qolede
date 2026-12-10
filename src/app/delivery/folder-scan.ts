@@ -1033,7 +1033,7 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
     TreeMode.init();            // 【v0.95】保存されたモードでツリーを描画
     TreeAuth.start();
     void FormatSummary.start();   // 【追加 0.867】形式の集計 (手の空いたときに進める)
-    void SpecCheck.start(filesArray);   // 【追加 0.963】要領の下見 (管理ファイルを含む全ファイル)
+    void SpecCheck.start(filesArray);   // 【追加 0.963】簡易整合確認 (管理ファイルを含む全ファイル)
     // 【追加 0.861】読めなかったファイルを、読み取り結果の一覧に名前で出す (0.693 までは件数だけ)
     // 【変更 0.901】読めなかったフォルダ (「…/」) は、フォルダの名前と「中身を読めなかった」で載せる (R1)
     for (const p of ScanProgress.failed) {

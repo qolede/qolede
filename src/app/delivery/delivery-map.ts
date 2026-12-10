@@ -72,7 +72,7 @@ export const DeliveryMap = {
     for (const f of SpecCheck.scanned) {
       const p = String(f.customPath || f.name);
       if (!/(^|\/)INDEX_[CD]\.XML$/i.test(p)) continue;
-      try { out.push(...boxesFromIndex(await detectEncodingAndReadText(f))); } catch (e) { ignored('読めない管理ファイルは要領の下見が知らせる', e); }
+      try { out.push(...boxesFromIndex(await detectEncodingAndReadText(f))); } catch (e) { ignored('読めない管理ファイルは簡易整合確認が知らせる', e); }
     }
     return out;
   },

@@ -506,7 +506,7 @@
   "file": "common/spec-check.ts",
   "match": "new DOMParser().parseFromString(clean, 'text/xml')",
   "method": "parse-only",
-  "why": "要領の下見 (0.963)。管理ファイルを解析するだけで、DOM には入れない。読むのは要素の名前と文字の値"
+  "why": "簡易整合確認 (0.963)。管理ファイルを解析するだけで、DOM には入れない。読むのは要素の名前と文字の値"
  },
  {
   "file": "common/photo-check.ts",

@@ -330,7 +330,7 @@
       finally { free(vp); }
       return { info, version };
     },
-    // 【追加 0.1061】しおり (目次)。PdfPane のしおりの欄と、要領の下見の「しおりの有無」に使う。
+    // 【追加 0.1061】しおり (目次)。PdfPane のしおりの欄と、簡易整合確認の「しおりの有無」に使う。
     //   行き先は、しおりの /Dest か、/A の GoTo の行き先。名前で指す行き先も PDFium が引いてくれる。
     //   壊れた PDF で輪になっていても止まるよう、1 度見たしおりは見ない。深さ OUTLINE_DEPTH、件数 OUTLINE_MAX まで
     outline(m) {

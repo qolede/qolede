@@ -108,11 +108,11 @@ try {
   const folderRows = await page.evaluate(() => [...document.querySelectorAll('#file-tree .tree-row')].map(e => e.textContent.trim()));
   check('REGISTER の ORG001 に別の日本語名を付けない', folderRows.filter(t => /出来形管理資料/.test(t)).length === 1 && folderRows.some(t => /^[▶▼]?ORG001/.test(t)), folderRows.filter(t => /ORG001/.test(t)).join(' | '));
   if (shots) await page.screenshot({ path: path.join(shots, 'usability-1042.png') });
-  // ---- 0.1044 #6 下見で撮影年月日を工期と比べる ----
+  // ---- 0.1044 #6 簡易整合確認で撮影年月日を工期と比べる ----
   await page.waitForFunction(() => /誤り|気になる/.test(document.getElementById('sb-spec')?.textContent || ''), null, { timeout: 30000 });
   await page.locator('#sb-spec').click(); await page.waitForTimeout(1200);
   const spec = await page.evaluate(() => document.body.innerText);
-  check('下見で工期の外の撮影日', /撮影年月日が工期の終わりより後です \(2026-11-04。工期の終わり 2026-10-31\)/.test(spec));   // 【変更 0.1062】common/photo-check の文
+  check('簡易整合確認で工期の外の撮影日', /撮影年月日が工期の終わりより後です \(2026-11-04。工期の終わり 2026-10-31\)/.test(spec));   // 【変更 0.1062】common/photo-check の文
   if (shots) await page.screenshot({ path: path.join(shots, 'usability-1044.png') });
   await page.keyboard.press('Escape'); await page.waitForTimeout(400);
   // ---- 0.1045 #8 一覧の見出しで並べ替え、#11 検索の Enter で開く、#5 代表写真で絞る ----

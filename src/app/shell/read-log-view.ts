@@ -12,7 +12,7 @@ import { showPreview } from './show-preview';
 import { FormatSummary } from '../delivery/format-summary';   // 【追加 0.1048】
 
 type Picked = { e: ReadLogEntry; items: { texts: string[]; problem: boolean }[]; problem: boolean }[];
-const FIX = '直し方: ';   // 【追加 0.989】要領の下見の直し方の行の頭 (delivery/spec-check-view の SpecCheck.FIX と同じ)。直す前の指摘の行のすぐ後に置かれる
+const FIX = '直し方: ';   // 【追加 0.989】簡易整合確認の直し方の行の頭 (delivery/spec-check-view の SpecCheck.FIX と同じ)。直す前の指摘の行のすぐ後に置かれる
 /** 【追加 0.989】keep に合う行と、そのすぐ後の直し方の行だけを残す */
 function keepWithFix(texts: string[], keep: (t: string) => boolean): string[] {
   const out: string[] = [];
@@ -29,16 +29,18 @@ export const ReadLogView = {
   el: null as HTMLElement | null,
   problemsOnly: false,
   ROWS_MAX: 2000,      // 【追加 0.964】一覧に作る行の数の上限
-  specOnly: false,     // 【追加 0.963】要領の下見だけを見る (SpecCheck の状態表示から開いたとき)
-  specKey: '',         // 【追加 0.979】要領の下見で、指摘の種類を 1 つ選んで絞っているときの種類 (specKindOf の値)
+  specOnly: false,     // 【追加 0.963】簡易整合確認だけを見る (SpecCheck の状態表示から開いたとき)
+  specKey: '',         // 【追加 0.979】簡易整合確認で、指摘の種類を 1 つ選んで絞っているときの種類 (specKindOf の値)
   formatOnly: false,   // 【追加 0.867】形式の照合 (判定できない・食い違い) だけを見る (V4 の集計から開いたとき)
   backFocus: null as HTMLElement | null,
   NOTE_ALL: '開いたファイルの、読み取りのときに分かったこと (表示の欄の注記・読み飛ばした件数など) と、フォルダの読み込みで読めなかったファイルです。まだ開いていないファイルは載りません。',
   // 【追加 0.902】形式の照合だけの表示のときの説明 (全ファイルを調べた結果なので、開いていないファイルも載る)
-  NOTE_SPEC: '要領に沿っているかの下見の結果です。管理ファイル・成果品の中の DTD・ファイル名から、必須の項目・書かれたファイルの有無・名前の決まり・日付・連番・工期や境界座標の整合・フォルダの中身などを軽く確かめました。指摘の下の「→ 直し方」は目安です。公式の電子納品チェックシステムの代わりではありません。納品の前には公式のチェックシステムで確かめてください。',
+  // 【変更 0.1812】0.1811 までの呼び名は「要領の下見」。見出しだけは「電子納品要領との簡易整合確認」、状態表示などの狭い所は「簡易整合確認」
+  SPEC_TITLE: '電子納品要領との簡易整合確認',
+  NOTE_SPEC: '電子納品要領に沿っているかを簡易に確かめた結果です。管理ファイル・成果品の中の DTD・ファイル名から、必須の項目・書かれたファイルの有無・名前の決まり・日付・連番・工期や境界座標の整合・フォルダの中身などを軽く確かめました。指摘の下の「→ 直し方」は目安です。公式の電子納品チェックシステムの代わりではありません。納品の前には公式のチェックシステムで確かめてください。',
   NOTE_FORMAT: '全ファイルの先頭を調べた、形式の照合の結果です (形式を判定できない・拡張子と中身が違うもの)。まだ開いていないファイルも載ります。',
   isOpen() { return !!ReadLogView.el && !ReadLogView.el.hidden; },
-  // 【追加 0.979】要領の下見の指摘の種類 (UIUX改良案 6)。行の文から、ファイルごとに違う所 (末尾の括弧の中・フォルダ名やファイル名) を除いたもの。
+  // 【追加 0.979】簡易整合確認の指摘の種類 (UIUX改良案 6)。行の文から、ファイルごとに違う所 (末尾の括弧の中・フォルダ名やファイル名) を除いたもの。
   // 0.978 までは 1 ファイル 1 行で、同じ「ファイル名に半角英大文字…以外の文字があります」が何十行も並び、何を直せばよいかが見えにくかった
   specKindOf(text: string): string {
     return String(text || '')
@@ -98,7 +100,7 @@ export const ReadLogView = {
     close.textContent = '×';
     close.addEventListener('click', () => ReadLogView.hide());
     const h = document.createElement('h2');
-    h.id = 'readlog-title';   // 【追加 0.979】要領の下見だけのときは「要領の下見」にする
+    h.id = 'readlog-title';   // 【追加 0.979】簡易整合確認だけのときは SPEC_TITLE にする
     h.textContent = '読み取り結果';
     const note = document.createElement('p');
     note.className = 'auth-note';
@@ -126,7 +128,7 @@ export const ReadLogView = {
     box3.id = 'readlog-spec';
     box3.addEventListener('change', () => { ReadLogView.specOnly = box3.checked; ReadLogView.specKey = ''; if (box3.checked) { ReadLogView.formatOnly = false; box2.checked = false; } ReadLogView.render(); });
     box2.addEventListener('change', () => { if (box2.checked) { ReadLogView.specOnly = false; box3.checked = false; } });
-    lab3.append(box3, ' 要領の下見だけ');
+    lab3.append(box3, ' 簡易整合確認だけ');
     // 【追加 0.989】いま並んでいる指摘を CSV に保存する (受注者に返す・検査の記録に残す)
     const csv = document.createElement('button');
     csv.type = 'button';
@@ -136,7 +138,7 @@ export const ReadLogView = {
     csv.title = 'いま一覧に並んでいる内容を、1 指摘 1 行の CSV (Excel で開ける) に保存します';
     csv.addEventListener('click', () => ReadLogView.csv());
     bar.append(sum, lab, lab2, lab3, csv);
-    // 【追加 0.979】要領の下見の、指摘の種類ごとの件数 (押すとその種類だけに絞る)
+    // 【追加 0.979】簡易整合確認の、指摘の種類ごとの件数 (押すとその種類だけに絞る)
     const groups = document.createElement('div');
     groups.id = 'readlog-groups';
     groups.className = 'readlog-groups';
@@ -202,7 +204,7 @@ export const ReadLogView = {
     for (const e of ReadLog.entries.values()) {
       // 【変更 0.867】形式の照合の記録は、形式だけの表示のときに出す (ふだんは問題 = 食い違い・判定できない のときだけ)
       let items = Array.from(e.items.entries())
-        .filter(([k, it]) => ReadLogView.specOnly ? k === 'spec' : ReadLogView.formatOnly ? k === 'format' : (k !== 'spec' && (k !== 'format' || it.problem))).map(([, it]) => it);   // 【変更 0.963】要領の下見は下見だけの表示で
+        .filter(([k, it]) => ReadLogView.specOnly ? k === 'spec' : ReadLogView.formatOnly ? k === 'format' : (k !== 'spec' && (k !== 'format' || it.problem))).map(([, it]) => it);   // 【変更 0.963】簡易整合確認は簡易整合確認だけの表示で
       if (ReadLogView.specOnly) {
         // 【追加 0.979】指摘の種類ごとに数える (ファイルの数)。種類を選んでいれば、その種類の行だけを残す
         const seen = new Set<string>();
@@ -242,7 +244,7 @@ export const ReadLogView = {
       for (const it of items) for (const text of it.texts) {
         const d = document.createElement('div');
         if (text.startsWith(FIX)) { d.className = 'readlog-fix'; d.textContent = '→ ' + text; w.appendChild(d); continue; }   // 【追加 0.989】
-        const bad = it.problem && ReadLogView.isSpecError(text);   // 【変更 0.963】要領の下見は、誤りの行だけに印
+        const bad = it.problem && ReadLogView.isSpecError(text);   // 【変更 0.963】簡易整合確認は、誤りの行だけに印
         d.textContent = (bad ? '⚠ ' : '・') + text;
         if (bad) d.className = 'readlog-problem';
         else if (/^注意: /.test(text)) d.className = 'readlog-caution';   // 【追加 0.979】注意は黄の印で分ける
@@ -274,8 +276,8 @@ export const ReadLogView = {
       : c.files + ' ファイル (うち問題のあるもの ' + c.problems + ')' + (ReadLogView.problemsOnly ? '・表示 ' + shown : '');
     ReadLogView.renderGroups(groups);
     const title = document.getElementById('readlog-title');
-    if (title) title.textContent = ReadLogView.specOnly ? '要領の下見' : '読み取り結果';   // 【追加 0.979】状態表示の名前とそろえる
-    if (ReadLogView.el) ReadLogView.el.setAttribute('aria-label', ReadLogView.specOnly ? '要領の下見' : '読み取り結果');
+    if (title) title.textContent = ReadLogView.specOnly ? ReadLogView.SPEC_TITLE : '読み取り結果';   // 【追加 0.979】状態表示の名前とそろえる
+    if (ReadLogView.el) ReadLogView.el.setAttribute('aria-label', ReadLogView.specOnly ? ReadLogView.SPEC_TITLE : '読み取り結果');
     const note = document.getElementById('readlog-note');
     if (note) note.textContent = ReadLogView.specOnly ? ReadLogView.NOTE_SPEC : ReadLogView.formatOnly ? ReadLogView.NOTE_FORMAT : ReadLogView.NOTE_ALL;
     if (!shown) {
@@ -291,7 +293,7 @@ export const ReadLogView = {
     const cb = document.getElementById('readlog-csv');
     if (cb) cb.hidden = !shown;   // 【追加 0.989】
   },
-  // 【追加 0.989】いま並んでいる内容の CSV (UTF-8、BOM 付き)。列は 区分・ファイル・内容・直し方。区分は 誤り・注意・知らせ (下見) か 問題・知らせ
+  // 【追加 0.989】いま並んでいる内容の CSV (UTF-8、BOM 付き)。列は 区分・ファイル・内容・直し方。区分は 誤り・注意・知らせ (簡易整合確認) か 問題・知らせ
   csvText(): string {
     const q = csvCell;   // Excel が式として動かさないように (【変更 0.1281】common/csv にまとめ、全角の ＝ ＋ － も防ぐ)
     const lines = [['No.', '区分', 'ファイル', '内容', '直し方'].map(q).join(',')];
@@ -311,7 +313,7 @@ export const ReadLogView = {
   },
   csv() {
     const blob = new Blob([ReadLogView.csvText()], { type: 'text/csv' });
-    downloadBlob(blob, ReadLogView.specOnly ? '要領の下見.csv' : ReadLogView.formatOnly ? '形式の照合.csv' : '読み取り結果.csv');   // 【変更 0.1249】共通の downloadBlob に
+    downloadBlob(blob, ReadLogView.specOnly ? '簡易整合確認.csv' : ReadLogView.formatOnly ? '形式の照合.csv' : '読み取り結果.csv');   // 【変更 0.1249】共通の downloadBlob に
   },
   // 【追加 0.979】指摘の種類ごとの件数の札。誤りを先に、同じなら多い順。押すとその種類だけに絞り、もう一度押すと戻す
   renderGroups(groups: Map<string, { n: number; error: boolean }>) {

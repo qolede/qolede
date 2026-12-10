@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// 【追加 0.994】9 回目のコード全体レビュー (0.978〜0.993 の UI・UX・要領の下見・納品の比べ合わせが重点) の直しの試験
+// 【追加 0.994】9 回目のコード全体レビュー (0.978〜0.993 の UI・UX・簡易整合確認・納品の比べ合わせが重点) の直しの試験
 import { afterEach, describe, expect, test, vi } from 'vitest';
 
 const view = vi.hoisted(() => ({ kind: 'image' }));

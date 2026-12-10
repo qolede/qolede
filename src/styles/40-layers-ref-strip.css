@@ -803,7 +803,7 @@
       .readlog-close { position: absolute; top: 10px; inset-inline-end: 12px; font-size: 20px; background: none; border: 0; cursor: pointer; color: inherit; }
       .readlog-table td:nth-child(3) { white-space: nowrap; }
       .readlog-problem { font-weight: bold; color: #b71c1c; }
-      /* 【追加 0.979】要領の下見の、指摘の種類ごとの件数 (UIUX改良案 6) */
+      /* 【追加 0.979】簡易整合確認の、指摘の種類ごとの件数 (UIUX改良案 6) */
       .readlog-caution { color: #8d6e00; }
       .readlog-groups { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; max-height: 30vh; overflow: auto; flex-shrink: 0; }
       .readlog-groups[hidden] { display: none; }
@@ -815,7 +815,7 @@
       .readlog-group.is-caution { border-inline-start-color: #f9a825; }
       .readlog-group[aria-pressed="true"] { background: #e3f2fd; border-color: #1565c0; }
       .readlog-group:focus-visible { outline: 3px solid #1565c0; outline-offset: 2px; }
-      .readlog-fix { margin: 0 0 4px 1.6em; font-size: 12px; opacity: .8; }   /* 【追加 0.989】要領の下見の直し方 */
+      .readlog-fix { margin: 0 0 4px 1.6em; font-size: 12px; opacity: .8; }   /* 【追加 0.989】簡易整合確認の直し方 */
       #readlog-csv[hidden] { display: none; }
       /* 【追加 0.993】納品の比べ合わせ (読み取り結果の一覧と同じ型) */
       #overlay-compare {

@@ -145,7 +145,7 @@ git commit -m "Qolédé 0.NNN: 何を変えたか"
 | delivery/zip-in-folder・delivery/zip-children | フォルダの中の書庫 (ZIP・LZH・tar・gz) を開く (ZipInFolder) と、そのうち画面に触らない部分 (広げた中身から記録とツリーの行を作る)。0.954 から |
 | delivery/file-hash | ファイルの SHA-256 (属性の「サイズ」の下に、裏で計算して出す)。0.841 から。512 MB を超えるものは流し読み (common/sha256-wasm。【変更 0.1631】計算の芯 rust/kernels の sha256_*) |
 | delivery/format-id・delivery/format-summary | 形式の判定 (中身の先頭から) と、成果品を開いた後のフォルダの形式の集計。0.842・0.867 から |
-| delivery/spec-check-view | 要領に沿っているかの下見の画面 (判定は common/spec-check)。0.963 から |
+| delivery/spec-check-view | 簡易整合確認の画面 (判定は common/spec-check)。0.963 から |
 | delivery/photo-album-print | 工事写真台帳の印刷 (組み方は common/photo-album)。0.965 から |
 | delivery/delivery-compare | 2 つの納品の比べ合わせ (違いの求め方は common/delivery-diff)。0.993 から |
 | formats/cad/cad-worker-pool | 図面の解析の Worker の起こし方・使い回し・取り消しと、届いた図面の復元。0.379 から |

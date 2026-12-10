@@ -1,8 +1,8 @@
 // =================================================================================================
-// 【追加 0.963】要領に沿っているかの下見 (第 1 段)。作者の依頼 (先送りしてきた実装候補_0956 の 6、改良案_0877 の B5、
+// 【追加 0.963】簡易整合確認 (第 1 段)。作者の依頼 (先送りしてきた実装候補_0956 の 6、改良案_0877 の B5、
 // 電子納品チェックの実装可否検討 の段階 1 のうち、規則の表が要らないもの)。
 //
-// 公式の電子納品チェックシステムの代わりではない。開いた成果品の「まずい所」を早めに見つけるための下見。
+// 公式の電子納品チェックシステムの代わりではない。開いた成果品の「まずい所」を早めに見つけるための簡易整合確認。
 // チェックシステムに同梱の規則 (CSV・DTD・DLL) は使わない (配布と派生物の作成が禁じられている)。規則の表を起こす代わりに、
 //   ・成果品に入っている DTD (管理ファイルと同じフォルダの INDE_C09.DTD など) から、必須の項目を読み取る。
 //   ・名前の決まり (半角英大文字・数字・_、8 文字 + 拡張子 3 文字、予約語、パスの長さ) と、日付 (CCYY-MM-DD)・連番・機種依存文字は、
@@ -137,7 +137,7 @@ export function parseDtd(text: string): Map<string, DtdElem> {
   return out;
 }
 
-// ---- 下見 -------------------------------------------------------------------------------------
+// ---- 簡易整合確認 -------------------------------------------------------------------------------------
 export function specCheck(inp: SpecInput): SpecResult {
   const findings: SpecFinding[] = [];
   const add = (path: string, level: SpecLevel, msg: string) => { const fix = fixFor(msg); findings.push(fix ? { path, level, msg, fix } : { path, level, msg }); };
@@ -162,7 +162,7 @@ export function specCheck(inp: SpecInput): SpecResult {
 
   // 【追加 0.967】大きすぎて (SPEC_XML_BYTES を超える) 読まなかった・読めなかった管理ファイルを知らせる。0.966 までは黙って飛ばし、
   // その管理ファイルの指摘も、書かれていないファイルの指摘も出ないまま「誤り 0」と見えた (写真 3 万枚ほどの PHOTO.XML は 20 MB を超える)
-  for (const u of inp.unread || []) if (rootOf(u.path)) add(u.path, 'warn', '管理ファイルを下見で読んでいません (' + u.why + ')。この管理ファイルの項目と、書かれたファイルの有無は見ていません');
+  for (const u of inp.unread || []) if (rootOf(u.path)) add(u.path, 'warn', '管理ファイルを簡易整合確認で読んでいません (' + u.why + ')。この管理ファイルの項目と、書かれたファイルの有無は見ていません');
   for (const x of inp.xmls) {
     const root = rootOf(x.path);
     if (!root) continue;
@@ -486,7 +486,7 @@ export function fiscalYear(v: string): number | null {
 
 // ---- 【追加 0.989】管理ファイルの名前の打ち間違い ------------------------------------------------
 // INDEX_C.XML が無いフォルダに、名前の近いファイル (INDEX_C.XLM・INDEX-C.XML・INDEXC.XML・INDEX_C.XML.TXT など) があれば知らせる。
-// 根が見つからないと下見そのものが走らないので、ここだけは根の外も見る
+// 根が見つからないと簡易整合確認そのものが走らないので、ここだけは根の外も見る
 export function indexTypos(files: string[]): { path: string; msg: string }[] {
   const out: { path: string; msg: string }[] = [];
   const has = new Set(files.filter(p => /^INDEX_[A-Z]\.XML$/i.test(baseOf(p))).map(p => up(dirOf(p))));
@@ -553,7 +553,7 @@ function folderContents(root: string, files: string[], add: (p: string, l: SpecL
 // 指摘の文の形から、直し方の一文を選ぶ。表の上から最初に合ったもの。直し方の決まらない指摘 (知らせ・件数のまとめ) には付けない
 const FIXES: [RegExp, string][] = [
   [/^管理ファイルの名前が INDEX_/, '名前を INDEX_C.XML (業務は INDEX_D.XML) に直し、成果品の根に置いてください'],
-  [/^管理ファイルを下見で読んでいません/, '公式の電子納品チェックシステムで、この管理ファイルを確かめてください'],
+  [/^管理ファイルを簡易整合確認で読んでいません/, '公式の電子納品チェックシステムで、この管理ファイルを確かめてください'],
   [/^XML 宣言 \(/, '先頭に <?xml version="1.0" encoding="Shift_JIS"?> を書き、Shift_JIS で保存し直してください'],
   [/^XML 宣言に文字コード/, 'XML 宣言に encoding="Shift_JIS" を書き、Shift_JIS で保存し直してください'],
   [/^文字コードの宣言が Shift_JIS ではありません/, '電子納品作成ソフトで、Shift_JIS の管理ファイルとして作り直してください'],
@@ -604,7 +604,7 @@ const FIXES: [RegExp, string][] = [
   [/ の要領で決まった .* がありません$/, '要領で決まった名前のファイルを、決まった場所に置いてください'],
   [/^書庫 \(.*\) のまま納められています/, '要領では原則として圧縮しないで納めます。展開して納めるか、圧縮のまま納めることを協議で決めたか確かめてください'],
 ];
-// 【追加 0.1044】PDF の下見の直し方 (#21)。写真の分 (#6) は 0.1062 から common/photo-check が指摘に直し方を付ける
+// 【追加 0.1044】PDF の簡易整合確認の直し方 (#21)。写真の分 (#6) は 0.1062 から common/photo-check が指摘に直し方を付ける
 FIXES.push(
   // 【追加 0.1192】
   [/^<試験コード> .* の試験コードの表にありません/, '要領の表 4-2〜4-6 の 5 字の試験コードを書いてください。表に無い試験は 99999 (上記以外の試験)'],
@@ -688,8 +688,8 @@ export function specMismatch(dtdName: string, spec: string, dtdVersion: string):
   return '';
 }
 
-// ---- 【削除 0.1062】0.1044 の写真の中身の下見 (photoFindings・photoDates・workPeriod) は common/photo-check の photoSpecFindings にまとめた
-// ---- 【追加 0.1044】PDF の下見 (#21)。保護・フォントの埋め込み・しおり (報告書) を、PdfFacts の拾った事実から ---------------
+// ---- 【削除 0.1062】0.1044 の写真の中身の簡易整合確認 (photoFindings・photoDates・workPeriod) は common/photo-check の photoSpecFindings にまとめた
+// ---- 【追加 0.1044】PDF の簡易整合確認 (#21)。保護・フォントの埋め込み・しおり (報告書) を、PdfFacts の拾った事実から ---------------
 export interface PdfFact { path: string; encrypted: boolean; fonts: number; fontFiles: number; outlines: boolean; compressed: boolean; }
 export function pdfFindings(pdfs: PdfFact[]): SpecFinding[] {
   const out: SpecFinding[] = [];
