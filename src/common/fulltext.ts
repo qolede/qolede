@@ -58,14 +58,27 @@ export const decodeXmlEntities = (s: string) => s.replace(/&(lt|gt|amp|quot|apos
   const n = k[1] === 'x' ? parseInt(k.slice(2), 16) : parseInt(k.slice(1), 10);
   return Number.isFinite(n) && n > 0 && n <= 0x10FFFF ? String.fromCodePoint(n) : m;
 });
-/** PowerPoint のスライドの XML の文字 (段落ごとに改行) */
-export function pptxSlideText(xml: string): string {
-  const out: string[] = [];
-  for (const p of String(xml || '').matchAll(/<a:p\b[\s\S]*?<\/a:p>/g)) {
-    const t = [...p[0].matchAll(/<a:t>([^<]*)<\/a:t>/g)].map(m => decodeXmlEntities(m[1])).join('');
-    if (t.trim()) out.push(t);
+/** 【追加 0.1871】段落 (<ns:p>) ごとの文字 (<ns:t> をつなぐ)。入れ子の段落は別の段落にし、段落の始まりの順に返す。空の段落は除く。
+ *  tab: <ns:tab/> を \t にする (Word)。common/office-diff の docxParagraphs と pptxSlideText が使う */
+export function xmlParagraphs(xml: string, ns: string, tab: boolean): string[] {
+  // 1: 段落の始まり (2: 空の段落の /)・3: 段落の終わり・4: 文字・5: タブ
+  const re = new RegExp('(<' + ns + ':p(?=[\\s/>])[^>]*?(/)?>)|(</' + ns + ':p>)|<' + ns + ':t(?:\\s[^>]*)?>([^<]*)</' + ns + ':t>|(<' + ns + ':tab/>)', 'g');
+  const done: { at: number; text: string }[] = [];
+  const open: { at: number; buf: string[] }[] = [];
+  const close = (p: { at: number; buf: string[] } | undefined) => { if (p) { const t = p.buf.join('').trim(); if (t) done.push({ at: p.at, text: t }); } };
+  for (const m of xml.matchAll(re)) {
+    if (m[1]) { if (!m[2]) open.push({ at: m.index!, buf: [] }); }   // 空の段落 (<w:p/>) は数えない
+    else if (m[3]) close(open.pop());
+    else if (open.length) open[open.length - 1].buf.push(m[5] ? (tab ? '\t' : '') : decodeXmlEntities(m[4]));
   }
-  return out.join('\n');
+  while (open.length) close(open.pop());   // 途中で切れた XML の閉じていない段落
+  return done.sort((a, b) => a.at - b.at).map(d => d.text);
+}
+/** PowerPoint のスライドの XML の文字 (段落ごとに改行)。
+ *  【変更 0.1871】段落の読み方を xmlParagraphs に (Word と同じ)。0.1870 までは「<a:p から次の </a:p> まで」で、
+ *  空の段落 (<a:p/>) があると次の段落とつながって 1 行になり、属性付きの <a:t> の文字を拾わなかった (33 回目のレビュー R3) */
+export function pptxSlideText(xml: string): string {
+  return xmlParagraphs(String(xml || ''), 'a', false).join('\n');
 }
 /** ppt/slides/slideN.xml の名前を N の順に */
 export function pptxSlideNames(names: string[]): string[] {

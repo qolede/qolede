@@ -6,11 +6,10 @@
 //   ・読んだ本文は成果品を開いている間だけ覚え (FULLTEXT_CACHE_CHARS まで)、2 回目からはすぐ探す。どこへも送らない。
 //   ・【追加 0.1141】EPUB (電子書籍) も章ごとに探す (ルビの読みは除く)。押すとその章へ送り、見つけた所に色を付ける (formats/ebook/epub-view の reveal)。
 //   ・読まないもの: 古い形式 (doc・xls・ppt・一太郎)・CAD・画像の中の文字 (OCR はしない)・パスワードのある PDF・大きすぎるファイル。
-import { findAll, normQuery, pptxSlideNames, pptxSlideText, snippet } from '../../common/fulltext';
+import { findAll, normQuery, snippet } from '../../common/fulltext';
 import { ignored } from '../../common/ignore';
 import { FULLTEXT_CACHE_CHARS, FULLTEXT_FILE_BYTES, FULLTEXT_FILES, FULLTEXT_OFFICE_ENTRY_BYTES, FULLTEXT_PDF_PAGES, FULLTEXT_SHOW_FILES } from '../../common/limits';
-import { docxParagraphs, xlsxCells, xlsxSharedStrings, xlsxSheets } from '../../common/office-diff';
-import { ZipReader } from '../../common/zip';
+import { docxText, officeParts, pptxText, xlsxBook } from '../../common/office-text';   // 【変更 0.1871】書庫を開くのは common/office-text (比べ合わせと共通)
 import { imeBusy, initModal, modalHide, modalShow, pageEl, showToast } from '../base/prelude';
 import { AppState } from '../base/app-state';
 import { isMissingScanFile } from '../base/file-rec';
@@ -147,28 +146,16 @@ export const FullText = {
     return out;
   },
   async readOffice(file: File): Promise<Part[] | null> {
-    const list = await ZipReader.listEntriesOfBlob(file);
-    const text = async (name: string) => {
-      const e = list.find(x => x.name.replace(/^\//, '') === name);
-      if (!e || e.encrypted || e.uSize > FULLTEXT_OFFICE_ENTRY_BYTES) return null;
-      return new TextDecoder('utf-8').decode(await ZipReader.extractOfBlob(file, e, 0, FULLTEXT_OFFICE_ENTRY_BYTES));
-    };
+    const { read, names } = await officeParts(file, FULLTEXT_OFFICE_ENTRY_BYTES);
     if (/\.(docx|docm)$/i.test(file.name)) {
-      const x = await text('word/document.xml');
-      return x === null ? null : [{ label: '', page: -1, text: docxParagraphs(x).join('\n') }];
+      const ps = await docxText(read);
+      return ps === null ? null : [{ label: '', page: -1, text: ps.join('\n') }];
     }
     if (/\.(xlsx|xlsm)$/i.test(file.name)) {
-      const wb = await text('xl/workbook.xml'), rels = await text('xl/_rels/workbook.xml.rels');
-      if (!wb || !rels) return null;
-      const shared = xlsxSharedStrings((await text('xl/sharedStrings.xml')) || '');
-      const out: Part[] = [];
-      for (const s of xlsxSheets(wb, rels)) out.push({ label: 'シート ' + s.name, page: -1, text: [...xlsxCells((await text(s.path)) || '', shared).values()].join('\n') });
-      return out;
+      const book = await xlsxBook(read);
+      return book === null ? null : book.map(s => ({ label: 'シート ' + s.name, page: -1, text: [...s.cells.values()].join('\n') }));
     }
-    const names = pptxSlideNames(list.map(e => e.name.replace(/^\//, '')));
-    const out: Part[] = [];
-    for (const [i, n] of names.entries()) out.push({ label: 'スライド ' + (i + 1), page: -1, text: pptxSlideText((await text(n)) || '') });
-    return out;
+    return (await pptxText(read, names)).map((text, i) => ({ label: 'スライド ' + (i + 1), page: -1, text }));
   },
   /** 1 つのファイルの結果 (見出しと、見つけた所 5 件まで) */
   rowsOf(t: { path: string; kind: Kind }, hits: Hit[], query: string): HTMLElement {
