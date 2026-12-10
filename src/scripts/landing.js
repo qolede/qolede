@@ -10,7 +10,7 @@
       // 【変更 0.166】<title> は「Qolédé」のままにし、版番号は入れない。
       // 【変更 0.454】<title> を「Qolédé 0.NNN」にした。npm run bump がここと一緒に書き換える。
       // =================================================================================================
-      const APP_VERSION = '0.1791';
+      const APP_VERSION = '0.1811';
       // 【追加 0.164】起動画面の下端に出す更新日。版番号を上げるときに一緒に直す。
       const APP_UPDATED = '2026-12-10';
       (function () {
@@ -48,6 +48,85 @@
           opened.forEach(d => { d.open = true; });
         });
         window.addEventListener('afterprint', () => { opened.forEach(d => { d.open = false; }); opened = []; });
+      })();
+      // 【追加 0.1811】本体が動き出す前に押された「電子成果品フォルダを開く」「ZIP を開く」を受け止める。
+      // 本体 (後ろの type="module" のスクリプト) は大きく、読み終えて動き出すまでに時間がかかる (この PC の Chromium で約 0.6 秒、
+      // 遅い PC ではその何倍か)。ボタンは先に画面に出るので、0.1781 まではその間に押しても何も起きず (押したことが捨てられ)、
+      // もう一度押すまで選ぶ画面が出なかった。
+      // ・フォルダ: 押したその場で選ぶ画面 (showDirectoryPicker) を開き、選ばれた扱い口の Promise を window.QdEarlyFolder.pick に置く。
+      //   本体は動き出したときにこれを受け取り、いつもと同じ流れで読む (src/app/shell/start.ts の takeEarlyClicks)。
+      //   showDirectoryPicker が無いブラウザー (input の webkitdirectory で選ぶもの) は、押したことだけを覚える。
+      // ・ZIP: 押したことだけを覚え、本体が動き出したときに押し直す (利用者の操作の権利は押してから数秒は残る)。
+      // 本体が動き出した後 (ready) は、何もしない (本体の受け手が動く)。
+      // 【追加 0.1811】前に「最近開いた成果品」を出していたら、本体が一覧を読む前から、題字を小さくした並び (qd-has-recent) と、
+      // 覚えておいた文字の仮の行で描く (仮の行は押しても何もしない。本体が一覧を読むと本物の行に替わる)。
+      // 0.1781 までは本体が動き出して一覧を読み終えた時 (作者の PC の Edge で起動から約 1.1 秒) に並びが変わり、
+      // 「電子成果品フォルダを開く」が上へ約 230 px 跳んだので、見えた所を押そうとすると外れた (作者の「履歴があると遅い」)。
+      // 覚えるのは src/app/shell/recent-open.ts (RECENT_SHOWN_KEY・RecentOpen.text)。履歴を持てないブラウザーでは使わない
+      (function () {
+        try {
+          if (typeof window.showDirectoryPicker !== 'function') return;
+          const list = JSON.parse(localStorage.getItem('edeliv-viewer-recent-shown') || '[]');
+          const ss = document.getElementById('start-screen');
+          const box = document.getElementById('qd-recent');
+          const ul = box && box.querySelector('ul');
+          if (!Array.isArray(list) || !list.length || !ss || !box || !ul) return;
+          ss.classList.add('qd-has-recent');
+          for (const t of list.slice(0, 5)) {
+            const li = document.createElement('li');
+            if (t.gone) li.className = 'qd-recent-gone';
+            const open = document.createElement('button');
+            open.type = 'button';
+            open.className = 'qd-recent-open';
+            const ic = document.createElement('span');
+            ic.className = 'qd-recent-ic';
+            ic.setAttribute('aria-hidden', 'true');
+            ic.textContent = t.dir ? '📁' : '🗜';
+            const nm = document.createElement('span');
+            nm.className = 'qd-recent-nm';
+            const b = document.createElement('b');
+            b.textContent = String(t.name);
+            const sub = document.createElement('small');
+            sub.textContent = String(t.sub);
+            nm.append(b, sub);
+            const dt = document.createElement('span');
+            dt.className = 'qd-recent-dt';
+            dt.textContent = String(t.when);
+            open.append(ic, nm, dt);
+            const x = document.createElement('button');
+            x.type = 'button';
+            x.className = 'qd-recent-x';
+            x.textContent = '×';
+            x.tabIndex = -1;
+            li.append(open, x);
+            ul.appendChild(li);
+          }
+          box.hidden = false;
+        } catch (e) { /* 読めなければ、本体が一覧を読んでから決める */ }
+      })();
+      (function () {
+        const main = /** @type {HTMLButtonElement | null} */ (document.getElementById('folder-btn'));
+        const zip = document.getElementById('zip-btn');
+        const status = document.getElementById('loading-status');
+        const early = { ready: false, pick: null, folderAt: 0, zipAt: 0 };
+        window.QdEarlyFolder = early;
+        const wait = function () { if (!early.ready && status) status.textContent = '準備をしています…'; };
+        if (main) main.addEventListener('click', function () {
+          if (early.ready || early.pick || main.disabled) return;
+          if (typeof window.showDirectoryPicker !== 'function') { early.folderAt = performance.now(); wait(); return; }
+          main.disabled = true;
+          main.classList.add('is-busy');
+          const ss = document.getElementById('start-screen');
+          if (ss) ss.classList.add('qd-still');
+          early.pick = window.showDirectoryPicker();
+          // 選び終えても本体がまだなら、待っていることを出す (取り消しは本体が受け取って戻す)
+          early.pick.then(wait, function () {});
+        });
+        if (zip) zip.addEventListener('click', function () {
+          if (early.ready) return;
+          early.zipAt = performance.now();
+          wait();
+        });
       })();
       // 【追加 0.164】起動画面 (ランディングページ) の小さな仕掛け 2 つ。
       (function () {

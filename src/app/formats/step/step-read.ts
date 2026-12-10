@@ -5,7 +5,7 @@
 //   ・SXF の P21 も同じ ISO 10303-21 の書式なので、FILE_SCHEMA で見分ける: SXF は ASSOCIATIVE_DRAUGHTING (AP202)。
 // 画面の部品を読まない (試験から直に呼ぶ)。
 // =================================================================================================
-import wasmGz from '../../../vendor/occt/occt-import-js.wasm.gz.b64.txt?raw';
+import wasmGz from '../../../vendor/occt/occt-import-js.wasm.gz.b64.txt?pack';
 import StepWorker from '../../../occt/worker.ts?worker&inline';
 import MeshWorker from '../../../mesh/worker.ts?worker&inline';   // 【追加 0.1168】3D メッシュ (glTF・OBJ・STL・FBX・3DS)
 import { devLog } from '../../../common/ignore';
@@ -111,7 +111,7 @@ let wasmPromise: Promise<Uint8Array> | null = null;
 function wasmBytes() {
   if (!wasmPromise) {
     wasmPromise = (async () => {
-      return unpackGzipBase64(wasmGz);   // 【変更 0.1562】common/base64 の 1 つを使う
+      return unpackGzipBase64(await wasmGz());   // 【変更 0.1562】common/base64 の 1 つを使う
     })();
     wasmPromise.catch(() => { wasmPromise = null; });
   }

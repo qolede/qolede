@@ -27,6 +27,8 @@ interface Window {
   __qdProbe: any;
   /** フォルダを選ぶ (File System Access API。TypeScript の dom の型に無い) */
   showDirectoryPicker?: (options?: any) => Promise<any>;
+  /** 【追加 0.1811】本体が動き出す前に押された「電子成果品フォルダを開く」「ZIP を開く」(src/scripts/landing.js が作り、src/app/shell/start.ts が受け取る) */
+  QdEarlyFolder?: { ready: boolean; pick: Promise<any> | null; folderAt: number; zipAt: number };
 }
 declare var pdfjsLib: any;
 
@@ -51,3 +53,5 @@ declare module '*/sevenz.wasm.gz.b64.txt?raw' { const b64: string; export defaul
 declare module '*/mpeg1.wasm.gz.b64.txt?raw' { const b64: string; export default b64; }
 // 【追加 0.1591】common/kernels.ts が ?raw で読む計算の芯 (rust/kernels、gzip にしない base64)
 declare module '*/kernels.wasm.b64.txt?raw' { const b64: string; export default b64; }
+// 【追加 0.1811】?pack で読む同梱の部品 (tools/pack-plugin.mjs)。文字を返す関数になる
+declare module '*?pack' { const text: () => Promise<string>; export default text; }

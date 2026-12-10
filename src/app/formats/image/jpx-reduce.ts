@@ -10,8 +10,8 @@
 //   ・成分は 1 = 灰色、2 = 灰色 + 透明、3 = RGB (sYCC なら RGB に直す)、4 = RGB + 透明 (CMYK なら素朴に RGB に)。
 //     8 ビットを超えるもの・符号付きは 8 ビットに直す。透明は白地に重ねる (PDFium の描き方と同じ)。
 // =================================================================================================
-import ojGlueGz from '../../../vendor/oj/oj.glue.gz.b64.txt?raw';
-import ojWasmGz from '../../../vendor/oj/oj.wasm.gz.b64.txt?raw';
+import ojGlueGz from '../../../vendor/oj/oj.glue.gz.b64.txt?pack';
+import ojWasmGz from '../../../vendor/oj/oj.wasm.gz.b64.txt?pack';
 import { bundled, bundledDataUrl, importBundled, startEmscripten } from '../../../common/bundled-code';
 import { FormatError } from '../../../common/errors';
 import { ignored } from '../../../common/ignore';
@@ -29,7 +29,7 @@ interface OjMod { J2KDecoder: new () => OjDecoder }
 const unpack = unpackGzipBase64;   // 【変更 0.1562】common/base64 の 1 つを使う (0.1561 まではここに同じ 1 行を持っていた)
 let modPromise: Promise<OjMod> | null = null;
 async function start(): Promise<OjMod> {
-  const [g, bin] = await Promise.all([unpack(ojGlueGz), unpack(ojWasmGz)]);
+  const [g, bin] = await Promise.all([unpack(await ojGlueGz()), unpack(await ojWasmGz())]);
   const m = await importBundled(bundledDataUrl(bundled(new TextDecoder().decode(g))));
   return startEmscripten(m.default as (o: object) => Promise<OjMod>, bin, {   // 【変更 0.1151】起こせないときは失敗にする
     locateFile: (p: string) => p,

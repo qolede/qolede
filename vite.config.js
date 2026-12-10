@@ -4,6 +4,7 @@
 import { defineConfig } from 'vite';
 import { viteSingleFile } from 'vite-plugin-singlefile';
 import { assemble, sourceFiles, srcDir } from './tools/assemble.mjs';
+import { qoledePacks } from './tools/pack-plugin.mjs';   // 【追加 0.1811】
 
 function qoledeAssemble() {
   return {
@@ -52,9 +53,11 @@ function moveMainModule() {
   };
 }
 
+const packs = qoledePacks();
+
 export default defineConfig({
   base: './',
-  plugins: [qoledeAssemble(), viteSingleFile({ removeViteModuleLoader: true }), moveMainModule()],
+  plugins: [qoledeAssemble(), packs.load, viteSingleFile({ removeViteModuleLoader: true }), moveMainModule(), packs.inject],
   worker: {
     format: 'iife',
   },

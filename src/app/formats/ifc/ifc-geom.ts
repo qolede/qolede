@@ -10,9 +10,9 @@
 // 座標: web-ifc は高さが y の座標で返す。Gl3d に合わせて高さを z にする (x, y, z) → (x, -z, y)。
 // 画面の部品を読まない (試験から直に呼ぶ)。
 // =================================================================================================
-import glueGz from '../../../vendor/webifc/web-ifc.glue.gz.b64.txt?raw';
-import wasmGz from '../../../vendor/webifc/web-ifc.wasm.gz.b64.txt?raw';
-import geokernelGz from '../../../vendor/webifc/web-ifc.geokernel.gz.b64.txt?raw';
+import glueGz from '../../../vendor/webifc/web-ifc.glue.gz.b64.txt?pack';
+import wasmGz from '../../../vendor/webifc/web-ifc.wasm.gz.b64.txt?pack';
+import geokernelGz from '../../../vendor/webifc/web-ifc.geokernel.gz.b64.txt?pack';
 import { bundled, bundledDataUrl, importBundled } from '../../../common/bundled-code';
 import { webIfcGeokernelModule, webIfcGlueModule } from '../../../common/lib-patches.mjs';
 import { IFC_GEOM_BATCH_VERTS, IFC_GEOM_SLICE_MS, IFC_GEOM_TRIS } from '../../../common/limits';
@@ -47,7 +47,7 @@ const G = globalThis as unknown as { __morphBool?: MorphBool; __morphBoolStats?:
 let partsPromise: Promise<{ factory: (o: object) => Promise<WebIfcMod>; bin: Uint8Array; morph: MorphBool | null }> | null = null;
 async function loadGeokernel(): Promise<MorphBool | null> {
   try {
-    const src = new TextDecoder().decode(await unpack(geokernelGz));
+    const src = new TextDecoder().decode(await unpack(await geokernelGz()));
     const gk = (await importBundled(bundledDataUrl(bundled(webIfcGeokernelModule(src))))).default as { webifcBool?: MorphBool };
     const f = gk?.webifcBool;
     return typeof f === 'function' ? (op, a, b, o) => f(op, a, b, o) : null;
@@ -59,7 +59,7 @@ async function loadGeokernel(): Promise<MorphBool | null> {
 function loadParts() {
   if (!partsPromise) {
     partsPromise = (async () => {
-      const [g, bin, morph] = await Promise.all([unpack(glueGz), unpack(wasmGz), loadGeokernel()]);
+      const [g, bin, morph] = await Promise.all([unpack(await glueGz()), unpack(await wasmGz()), loadGeokernel()]);
       const m = await importBundled(bundledDataUrl(bundled(webIfcGlueModule(new TextDecoder().decode(g)))));
       return { factory: m.default, bin, morph };
     })();

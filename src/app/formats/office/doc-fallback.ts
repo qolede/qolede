@@ -15,7 +15,7 @@
 import { bundled, bundledDataUrl, importBundled } from '../../../common/bundled-code';
 import { OfficeCore } from '../../../office-core/index';
 import type { DocProps } from '../../../office-core/cfb';
-import docGz from '../../../vendor/docjs/docjs.mjs.gz.b64.txt?raw';
+import docGz from '../../../vendor/docjs/docjs.mjs.gz.b64.txt?pack';
 import { unpackGzipBase64 } from '../../../common/base64';   // 【追加 0.1241】
 
 interface DocJsRender { html: string; css: string; layoutPages?: { width: number; height: number; html: string }[]; warnings: unknown[] }
@@ -26,7 +26,7 @@ interface DocJs {
 const unpack = unpackGzipBase64;   // 【変更 0.1562】common/base64 の 1 つを使う (0.1561 まではここに同じ 1 行を持っていた)
 let modPromise: Promise<DocJs> | null = null;
 async function startDocJs(): Promise<DocJs> {
-  const g = await unpack(docGz);
+  const g = await unpack(await docGz());
   return await importBundled(bundledDataUrl(bundled(new TextDecoder().decode(g)))) as DocJs;
 }
 function docJs() { if (!modPromise) { modPromise = startDocJs(); modPromise.catch(() => { modPromise = null; }); } return modPromise; }

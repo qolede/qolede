@@ -1,0 +1,67 @@
+// 【追加 0.1811】同梱の部品の文字 (gzip + base64 の *.b64.txt) を、本体のスクリプトの外に置く Vite の部品。
+// ソースで `import x from '…/foo.wasm.gz.b64.txt?pack'` と書くと、x は「その文字を返す関数」(() => Promise<string>) になる。
+//   ・組み立て (vite build): 本体のスクリプトには名前だけを残し、文字は HTML の本体のスクリプトの直後に
+//     <script type="application/octet-stream" id="qd-pack-<名前>"> として置く。読むのは src/common/packs.ts。
+//   ・単体試験 (Vitest) と開発 (vite): 文字をそのまま JS に入れる (HTML が無いので)。
+// 0.1781 までは ?raw で読み、約 12 MB の文字が本体のスクリプト (約 18.7 MB) の中にあった。ブラウザーはスクリプトを全部読んで
+// 解析し終えるまで本体を動かせないので、起動画面のボタンが使えるようになるまで (作者の PC の Edge で約 1.1 秒) の多くをこれが占めていた。
+// Worker の中で読む部品 (occt の接続部・Draco) は、Worker に HTML が無いので ?raw のまま。
+import fs from 'node:fs';
+import path from 'node:path';
+
+const PREFIX = '\0qd-pack:';
+/** 部品の名前 (id の後ろ)。foo.wasm.gz.b64.txt → foo.wasm.gz */
+export const packName = (file) => path.basename(file).replace(/\.b64\.txt$/, '').replace(/[^A-Za-z0-9._-]/g, '_');
+
+export function qoledePacks({ inline = false } = {}) {
+  const used = new Map();   // 名前 → ファイル
+  let build = false;
+  // load: ?pack を読む (plugins の前の方に置く)。inject: HTML に部品を置く (vite-plugin-singlefile と qolede-move-main-module の後ろに置く)
+  const load = {
+    name: 'qolede-packs',
+    enforce: 'pre',
+    configResolved(config) { build = config.command === 'build'; },
+    resolveId(source, importer) {
+      if (!source.endsWith('?pack')) return null;
+      const file = path.resolve(path.dirname(importer || '.'), source.slice(0, -'?pack'.length));
+      // id には組み立てたフォルダーからの相対の名前を使う (出力の注釈に残るので、組み立てた PC のパスを入れない)
+      return PREFIX + path.relative(process.cwd(), file).replace(/\\/g, '/') + '.js';   // 名前が .txt で終わると、文字のモジュールとして読まれる (rolldown の moduleTypes)
+    },
+    load(id) {
+      if (!id.startsWith(PREFIX)) return null;
+      const file = path.resolve(id.slice(PREFIX.length, -'.js'.length));
+      const name = packName(file);
+      const prev = used.get(name);
+      if (prev && prev !== file) throw new Error('qolede-packs: 同じ名前の部品が 2 つある: ' + prev + ' / ' + file);
+      used.set(name, file);
+      if (inline || !build) {
+        return { code: 'const s = ' + JSON.stringify(fs.readFileSync(file, 'utf8')) + ';\nexport default () => Promise.resolve(s);\n', moduleType: 'js' };
+      }
+      const helper = path.resolve(import.meta.dirname, '../src/common/packs.ts').replace(/\\/g, '/');
+      return { code: 'import { packText } from ' + JSON.stringify(helper) + ';\nexport default () => packText(' + JSON.stringify(name) + ');\n', moduleType: 'js' };
+    },
+  };
+  const inject = {
+    name: 'qolede-packs-inject',
+    enforce: 'post',
+    generateBundle: { order: 'post', handler(_, bundle) {
+      if (inline || !build || !used.size) return;
+      for (const f of Object.values(bundle)) {
+        if (f.type !== 'asset' || !f.fileName.endsWith('.html')) continue;
+        let html = String(f.source);
+        const open = html.indexOf('<script type="module" async>');
+        const end = open < 0 ? -1 : html.indexOf('</script>', open);
+        if (end < 0) throw new Error('qolede-packs: 本体のスクリプトが見つからない');
+        let blocks = '';
+        for (const name of [...used.keys()].sort()) {
+          const text = fs.readFileSync(used.get(name), 'utf8');
+          if (/<\/script/i.test(text) || !/^[A-Za-z0-9+/=\s]*$/.test(text)) throw new Error('qolede-packs: base64 でない文字がある: ' + name);
+          blocks += '\n    <script type="application/octet-stream" id="qd-pack-' + name + '">' + text + '</script>';
+        }
+        const at = end + '</script>'.length;
+        f.source = html.slice(0, at) + blocks + html.slice(at);
+      }
+    } },
+  };
+  return { load, inject };
+}

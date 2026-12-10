@@ -8,7 +8,7 @@
 // =================================================================================================
 import { FormatError, UserError } from './errors';
 import { ignored } from './ignore';
-import sevenzWasmGz from '../vendor/sevenz/sevenz.wasm.gz.b64.txt?raw';
+import sevenzWasmGz from '../vendor/sevenz/sevenz.wasm.gz.b64.txt?pack';
 import { unpackGzipBase64 } from './base64';   // 【追加 0.1241】
 
 interface SevenzMod {
@@ -29,7 +29,7 @@ const unpack = unpackGzipBase64;   // 【変更 0.1562】common/base64 の 1 つ
 let modPromise: Promise<SevenzMod> | null = null;
 function sevenzMod(): Promise<SevenzMod> {
   if (!modPromise) {
-    modPromise = (async () => (await WebAssembly.instantiate(await unpack(sevenzWasmGz))).instance.exports as unknown as SevenzMod)();
+    modPromise = (async () => (await WebAssembly.instantiate(await unpack(await sevenzWasmGz()))).instance.exports as unknown as SevenzMod)();
     modPromise.catch(() => { modPromise = null; });
   }
   return modPromise;
