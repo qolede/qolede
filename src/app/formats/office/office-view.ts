@@ -1,4 +1,4 @@
-import { failText } from '../../../common/errors';   // 【追加 0.846】
+import { errorDetail, failText } from '../../../common/errors';   // 【追加 0.846】【変更 0.1971】errorDetail
 import { devLog, ignored } from '../../../common/ignore';   // 【追加 0.562】
 import { DOCX_LIB_MAIN_BYTES, OFFICE_FILE_BYTES } from '../../../common/limits';   // 【変更 0.516】上限は台帳から
 import { OfficeCore } from '../../../office-core/index';   // 【追加 0.299】0.298 までは window から名前で使っていた
@@ -186,7 +186,7 @@ const OfficeView_ = {
         note = legacy === 'ppt' ? OfficeView.PPT_FALLBACK_NOTE : legacy ? null : OfficeView.isLibLimit(e) ? OfficeView.LIMIT_NOTE   // 【追加 0.904】(P5)
           : e && (e.name === 'LibTimeout' || e.name === 'LibTooBig') ? '表示用ライブラリでは時間がかかるため、簡易表示で表示しています。'   // 【追加 0.394】
           : missing ? '表示用ライブラリを読み込めなかったため、簡易表示で表示しています。'   // 【変更 0.279】
-          : '表示用ライブラリで開けなかったため、簡易表示で表示しています (' + (e && e.message ? String(e.message).slice(0, 80) : '') + ')。';
+          : '表示用ライブラリで開けなかったため、簡易表示で表示しています (' + (e && e.message ? errorDetail(e, 80) : '') + ')。';
       }
     }
     await OfficeView.openCore(fileData, buf, note, stale, flat);

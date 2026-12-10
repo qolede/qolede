@@ -8,6 +8,7 @@ import type { InspectMark, InspectState } from '../../common/inspect-marks';
 import { escapeHtml } from '../base/prelude';
 import { AppState } from '../base/app-state';
 import type { FileRec } from '../base/file-rec';
+import { clipText } from '../../common/text-clip';   // 【追加 0.1971】
 
 interface InspectNode { id: string; hasKids: boolean; isFolder: boolean; isGroup: boolean; parent: number; inspIssue?: number; }
 
@@ -76,7 +77,7 @@ export const InspectStore = {
     }
     const m = InspectStore.get(InspectStore.pathOf(InspectStore.fdOf(n.id)));
     if (!m) return '';
-    const tip = (m.state === 'done' ? '検査済' : m.state === 'issue' ? '指摘あり' : 'ひとことあり') + (m.note ? ': ' + m.note.slice(0, 200) : '');
+    const tip = (m.state === 'done' ? '検査済' : m.state === 'issue' ? '指摘あり' : 'ひとことあり') + (m.note ? ': ' + clipText(m.note, 200) : '');
     const lab = m.state === 'done' ? '済' : m.state === 'issue' ? '指摘' : '✎';
     return '<span class="tree-insp ' + (m.state || 'note') + '" title="' + escapeHtml(tip) + '">' + lab + '</span>';
   }

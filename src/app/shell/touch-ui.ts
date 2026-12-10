@@ -234,7 +234,7 @@ const TouchUi_ = {
       : '図面・写真モード (ホイールで拡大縮小、ドラッグで全方向に移動)';
     b.title = (auto ? '自動で' + label + 'モードにしています。' + why : label + 'モードを選んでいます (次のファイルでも同じ)。') +
       '\n押すと' + other + 'に切り替えます (M)';
-    b.setAttribute('aria-label', '操作のモード: ' + (auto ? '自動で' : '') + label + '。押すと切り替え');
+    b.setAttribute('aria-label', text + ' (操作のモード: ' + (auto ? '自動で' : '') + label + '。押すと切り替え)');   // 【変更 0.1971】見えている字を名前の頭に (声で「自動・図面」と言って押せるように)
     const a = pageEl('mode-auto');
     a.hidden = auto;
     a.title = 'ファイルの種類から選ぶのに戻す (写真・図面は図面、文書・表・文字は文書、PDF は横長・大きな用紙なら図面)。今のファイルなら: ' + why;
@@ -898,7 +898,7 @@ const TouchUi_ = {
       size.remove();
       const g = document.createElement('div');
       g.className = 'tb-group';
-      if (sel) g.appendChild(sel);
+      if (sel) { g.appendChild(sel); sel.setAttribute('aria-label', 'ボタンの大きさ'); }   // 【追加 0.1971】包んでいた <label> から出すので、名前を付ける
       row('ボタンの大きさ', g, '上のツールバーと右下の操作盤のボタンをまとめて変えます');
     }
     // 【追加 0.921】ファイルを開いたときの最初の倍率・合わせ方 (作者の依頼。既定は全体に合わせる)

@@ -27,6 +27,7 @@ import { NATIVE_IMG_PIXELS, NATIVE_IMG_PROBE_MS, NATIVE_SNIFF_BYTES, TIFF_PANE_C
 import { ignored } from '../../../common/ignore';
 import { NATIVE_IMG_SAMPLES, nativeImgSampleRgb } from './native-img-samples';
 import { base64ToBytes } from '../../../common/base64';   // 【追加 0.1241】
+import { errorDetail } from '../../../common/errors';   // 【追加 0.1971】
 
 export type NativeFmt = 'jxl' | 'heic' | 'avif' | 'tiff' | 'jxr' | 'jp2';
 export type ImgRoute = 'browser' | 'self';
@@ -117,7 +118,7 @@ export async function probeWith(fmt: NativeFmt, loader: ProbeLoader, ms = NATIVE
     ]);
     return judgeProbe(r, NATIVE_IMG_SAMPLES[fmt]);
   } catch (e: any) {
-    return { ok: false, why: '読めない (' + (e && e.message ? String(e.message).slice(0, 80) : String(e || 'decode の失敗')) + ')' };
+    return { ok: false, why: '読めない (' + errorDetail(e, 80, 'decode の失敗') + ')' };
   } finally {
     if (timer !== undefined) clearTimeout(timer);
   }

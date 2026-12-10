@@ -103,7 +103,7 @@
  },
  {
   "file": "app/shell/tree-view.ts",
-  "match": "el.innerHTML = '<div id=\"tree-canvas\"></div>'",
+  "match": "el.innerHTML = '<div id=\"tree-canvas\" role=\"none\"></div>'",
   "method": "fixed",
   "why": "固定の文字列だけ。ファイルの中身は入らない"
  },

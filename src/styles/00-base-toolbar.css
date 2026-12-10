@@ -46,7 +46,7 @@
       /* 【追加 0.1243】light-dark(白の色, 黒の色) を使う部品は、黒の表示のとき color-scheme: dark にして黒の方の色を出す。
          body 全体に付けるとボタン・入力欄・スクロールバーなどブラウザが描く部品の色まで変わるので、使う所だけに付ける
          (0.1242 までの #sb-toolbar-size の 1 つもここへ) */
-      body[data-theme="black"] :is(#sb-toolbar-size, .tree-offspec, .tree-missing, .tree-hitfield, .tree-auth, .tree-insp,
+      body[data-theme="black"] :is(#sb-toolbar-size, .sb-warn, .tree-offspec, .tree-missing, .tree-hitfield, .tree-auth, .tree-insp,
         .gallery-missing-badge, .rt-missing) { color-scheme: dark; }
       /* 【追加 0.1244】ツールバーから開く欄 (⚙・「…」・印刷) はブラウザのポップオーバー (popover)。ブラウザの既定の見た目
          (真ん中に置く inset・margin、枠・余白・色) を、ポップオーバーでない要素の初めの値に戻す。:where で強さ 0、いちばん前の層なので、

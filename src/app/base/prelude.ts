@@ -274,7 +274,8 @@ export function showToast(message: string, type = 'error') {
   }
   // トースト要素の作成
   const toast = document.createElement('div');
-  const bgColor = type === 'error' ? '#d32f2f' : '#f57c00'; // エラーは赤、警告はオレンジ
+  // エラーは赤、警告はオレンジ。【変更 0.1971】警告の橙を濃く (白い字との差 5.5:1。0.1970 までの #f57c00 は 2.7:1)
+  const bgColor = type === 'error' ? '#d32f2f' : '#b34700';
   toast.style.cssText = `background: ${bgColor}; color: white; padding: 10px 20px; border-radius: 6px; box-shadow: 0 4px 10px rgba(0,0,0,0.3); font-size: 14px; font-weight: bold; opacity: 0; transition: opacity 0.3s;`;
   if (type === 'error') toast.setAttribute('role', 'alert');   // 【追加 0.903】失敗の知らせは、すぐ読み上げさせる (K11)
   toast.textContent = message;

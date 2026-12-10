@@ -505,7 +505,7 @@ export const PointView = {
 
     P.fit();
     P.syncStyle();   // 【追加 0.1071】単位が決まってから凡例を描く
-    P.bind(canvas, wrap);
+    P.bind(canvas);   // 【変更 0.1971】入れ物 (wrap) は名前を付けるのに使っていただけなので渡さない
     const ro = new ResizeObserver(() => { P.layoutSide(); P.schedule(); });
     ro.observe(wrap);
     P.ro = ro;
@@ -777,7 +777,7 @@ export const PointView = {
     P.schedule();
   },
 
-  bind(canvas: HTMLCanvasElement, wrap: HTMLElement) {
+  bind(canvas: HTMLCanvasElement) {
     const P = PointView;
     const host = P.host as HTMLElement;
     const ptr = new Map<number, [number, number]>();
@@ -885,8 +885,10 @@ export const PointView = {
       }
       if (hit) { e.preventDefault(); e.stopPropagation(); }
     });
-    wrap.setAttribute('role', 'img');
-    wrap.setAttribute('aria-label', '3D 点群の表示');
+    // 【変更 0.1971】名前は絵 (canvas) に付ける。0.1970 までは操作の部品を含む入れ物を role=img にしていたので、中の選ぶ欄・ボタン
+    //   (色・大きさ・測定・断面図など) が読み上げソフトから見えなかった (img の中身は飾りとして扱われる)
+    canvas.setAttribute('role', 'img');
+    canvas.setAttribute('aria-label', '3D 点群の表示');
   },
 
   schedule() {

@@ -6,6 +6,7 @@ import { Icons } from '../delivery/file-kinds';
 import { TreeAuth } from '../delivery/tree-auth';
 import { InspectStore } from '../delivery/inspect-store';   // 【追加 0.1063】検査の印   // 【変更 0.450】0.449 までは 14-pdf-meta-auth から
 import { updateNavState } from './history-nav';
+import { clipText } from '../../common/text-clip';   // 【追加 0.1971】
 // -------------------------------------------------------------------------------------------------
 // =================================================================================================
 // 左ペインのツリー (v0.90 で仮想スクロール化)
@@ -70,7 +71,11 @@ const TreeView_ = {
   build(treeDataNodes: TreeDataNode[]) {
     const el = pageEl('file-tree');
     TreeView.rootEl = el;
-    el.innerHTML = '<div id="tree-canvas"></div>';
+    // 【追加 0.1971】読み上げソフトに木として伝える (role=tree・treeitem と、選んだ行を aria-activedescendant で)。0.1970 までは
+    //   行の div に aria-expanded だけがあり (役割の無い div では使えない属性)、↑↓ で選んでもフォーカスのある入れ物に名前が無く何も読まれなかった
+    el.setAttribute('role', 'tree');
+    el.setAttribute('aria-label', '成果品のフォルダとファイル');
+    el.innerHTML = '<div id="tree-canvas" role="none"></div>';
     TreeView.canvasEl = document.getElementById('tree-canvas');
     TreeView.nodes = [];
     TreeView.idIndex = new Map();
@@ -182,13 +187,14 @@ const TreeView_ = {
       let guides = '';
       for (let i = 0; i < n.depth; i++) guides += '<i class="tree-guide" style="--i:' + i + '"></i>';
       const twisty = n.hasKids ? (n.collapsed ? '▶' : '▼') : '';
-      html += '<div class="tree-row title' + (n.id === TreeView.selectedId ? ' selected' : '') + (n.missing ? ' is-missing' : '') + (n.isGroup && !n.hasKids ? ' is-empty-group' : '') +   // 【追加 0.1048】0 件の分類は薄く (#12)
+      const sel = n.id === TreeView.selectedId;
+      html += '<div class="tree-row title' + (sel ? ' selected' : '') + (n.missing ? ' is-missing' : '') + (n.isGroup && !n.hasKids ? ' is-empty-group' : '') +   // 【追加 0.1048】0 件の分類は薄く (#12)
         '" data-id="' + escapeHtml(n.id) + '" data-folder="' + (n.isFolder ? 1 : 0) +
-        '" data-vi="' + k + '"' +
+        '" data-vi="' + k + '" id="' + TreeView.rowDomId(vis[k]) + '" role="treeitem" aria-level="' + (n.depth + 1) + '" aria-selected="' + sel + '"' +   // 【追加 0.1971】
         (n.hasKids ? ' aria-expanded="' + (n.collapsed ? 'false' : 'true') + '"' : '') +
         ' style="top:' + (k * TreeView.rowH) + 'px;padding-left:' + (4 + n.depth * 14) + 'px">' +   // 【変更 0.411】--d (縦の線の数) をやめ、線は guides
         guides +
-        '<span class="tree-twisty' + (n.hasKids ? '' : ' leaf') + '">' + twisty + '</span>' +
+        '<span class="tree-twisty' + (n.hasKids ? '' : ' leaf') + '" aria-hidden="true">' + twisty + '</span>' +   // 【変更 0.1971】▶▼ は aria-expanded で伝わる
         '<span class="tree-ico">' + TreeView._icon(n) + '</span>' +
         '<span class="tree-label">' + escapeHtml(n.text) + '</span>' +
         (n.match && n.hitField && TreeView.filterText ? '<span class="tree-hitfield" title="管理項目の値で一致">' + escapeHtml(n.hitField) + '</span>' : '') +   // 【追加 0.1060】
@@ -200,6 +206,7 @@ const TreeView_ = {
     }
     if (TreeView.canvasEl) TreeView.canvasEl.innerHTML = html;
     TreeView.markGuide();
+    TreeView._markActive();
     return true;   // 【追加 0.853】行を作り直した (選択の印と縦の線は付け終わっている)
   },
   // 【追加 0.390】字下げの縦の線 (VS Code の字下げの目安と同じ考え)。線そのものは行の中の .tree-guide (0.411 から。0.390 は .tree-row::before)。
@@ -319,9 +326,21 @@ const TreeView_ = {
     const rows = TreeView.canvasEl.children;
     for (let i = 0; i < rows.length; i++) {
       const on = (rows[i] as HTMLElement).dataset.id === TreeView.selectedId;
-      if (rows[i].classList.contains('selected') !== on) rows[i].classList.toggle('selected', on);   // 【変更 0.853】変わる行だけ
+      if (rows[i].classList.contains('selected') !== on) { rows[i].classList.toggle('selected', on); rows[i].setAttribute('aria-selected', String(on)); }   // 【変更 0.853】変わる行だけ 【変更 0.1971】aria-selected も
     }
     TreeView.markGuide();   // 【追加 0.390】
+    TreeView._markActive();
+  },
+  /** 【追加 0.1971】行の DOM の id (nodes の番号から。行を作り直しても同じ行は同じ id) */
+  rowDomId(i: number) { return 'tv-r' + i; },
+  /** 【追加 0.1971】選んだ行が描かれていれば、木の入れ物の aria-activedescendant をその行に (読み上げソフトが選んだ行を読む) */
+  _markActive() {
+    const el = TreeView.rootEl;
+    if (!el) return;
+    const i = TreeView.selectedId == null ? undefined : TreeView.idIndex.get(TreeView.selectedId);
+    const id = i === undefined ? '' : TreeView.rowDomId(i);
+    if (id && document.getElementById(id)) { if (el.getAttribute('aria-activedescendant') !== id) el.setAttribute('aria-activedescendant', id); }
+    else el.removeAttribute('aria-activedescendant');
   },
 
   // ツリーの行が選ばれたときの入口。
@@ -536,7 +555,7 @@ const TreeView_ = {
     const fl = n.keyFieldSrc;
     if (!fl) return '';
     for (const [name, val] of fl) {
-      if (TreeView.searchKey(val).includes(v)) return name + ': ' + (val.length > 40 ? val.slice(0, 40) + '…' : val);
+      if (TreeView.searchKey(val).includes(v)) return name + ': ' + clipText(val, 40);
     }
     return '';
   },

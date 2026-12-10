@@ -16,7 +16,7 @@ import { AuthList } from '../delivery/auth-list';   // 【変更 0.450】0.449 �
 import { TiffPager } from '../formats/image/tiff-pager';
 import type { LayerCache } from '../formats/cad/cad-renderer';
 import type { FileRec } from '../base/file-rec';
-import { htmlEl } from '../../common/html';   // 【変更 0.1674】要素を作る小道具は common/html の htmlEl に 1 つ (0.1673 まではこのファイルに写しがあった)
+import { htmlEl, nameRowControls } from '../../common/html';   // 【変更 0.1971】nameRowControls 【変更 0.1674】要素を作る小道具は common/html の htmlEl に 1 つ (0.1673 まではこのファイルに写しがあった)
 // 【修正 0.948】@page の content に入れる CSS の文字列。制御文字 (\f も CSS では改行) は空白にする。0.946 までは \r \n だけを
 // 空白にしていたので、ZIP の中のフォルダの名前に \f があると、そこで文字列が終わって残りが印刷の CSS として読まれた
 export const printCssStr = (v: unknown) => '"' + String(v).replace(/[\\"]/g, '\\$&').replace(/[\u0000-\u001f\u007f]+/g, ' ') + '"';
@@ -754,6 +754,7 @@ const PrintUi_ = {
     h += '<div class="pr-actions">' + (can ? '<button type="button" class="pr-btn pr-go" id="pr-go">印刷…</button>' : '') +
       '<button type="button" class="pr-btn" id="pr-close">閉じる</button></div>';
     pop.innerHTML = h;
+    nameRowControls(pop);   // 【追加 0.1971】
     showPop(pop, PrintUi.btn);   // 【変更 0.1244】popover
     anchorPop(pop, PrintUi.btn);   // 【追加 0.996】印刷のボタンのすぐ下に出す (⚙・「…」と同じ。0.995 までは窓の右上)
     PrintUi.btn.setAttribute('aria-expanded', 'true');

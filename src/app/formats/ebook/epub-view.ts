@@ -23,6 +23,7 @@ import { showUnsupported } from '../../shell/unsupported';
 import { ReadLog } from '../../base/read-log';
 import { EpubBook, attrNs, elementsNamed, renameEpubProps, resolvePath, scopeSelector, splitImports, viewportOf } from './epub-read';
 import { decodeXmlBytes } from '../../../common/text-encoding';   // 【変更 0.1563】0.1562 までは epub-read が同じものを decodeXml の名前で出し直していた
+import { clipText } from '../../../common/text-clip';   // 【追加 0.1971】
 
 const NS_OPS = 'http://www.idpf.org/2007/ops';
 const NS_XML = 'http://www.w3.org/XML/1998/namespace';
@@ -168,7 +169,7 @@ const EpubView_ = {
     const n = b.entryName(sp.path);
     const t = b.toc.find(x => x.path && b.entryName(x.path) === n);
     const name = t ? t.label : sp.path.replace(/^.*\//, '');
-    return (i + 1) + '. ' + (name.length > 40 ? name.slice(0, 39) + '…' : name);
+    return (i + 1) + '. ' + (name.length > 40 ? clipText(name, 39) : name);
   },
 
   async goPath(path: string, frag: string) {

@@ -6,7 +6,7 @@
 // 書庫は丸ごと読む (上限 ARCHIVE_READ_BYTES)。ソリッド書庫は塊を前から順に 1 度だけ展開するので、中身は extract でまとめて取り出す。
 // 部品の中で止まったら (panic・メモリー不足の trap) 次は起こし直す。画面に触らない。
 // =================================================================================================
-import { FormatError, UserError } from './errors';
+import { errorDetail, FormatError, UserError } from './errors';   // 【変更 0.1971】errorDetail
 import { ignored } from './ignore';
 import sevenzWasmGz from '../vendor/sevenz/sevenz.wasm.gz.b64.txt?pack';
 import { unpackGzipBase64 } from './base64';   // 【追加 0.1241】
@@ -60,7 +60,7 @@ async function load(m: SevenzMod, u8: Uint8Array): Promise<void> {
 const trapped = (e: any): never => {
   if (e instanceof UserError || e instanceof FormatError) throw e;
   modPromise = null;   // 部品の中で止まった。次は起こし直す
-  throw new FormatError('7z 書庫を展開できません (' + (e && e.message ? String(e.message).slice(0, 120) : String(e)) + ')。');
+  throw new FormatError('7z 書庫を展開できません (' + errorDetail(e, 120) + ')。');
 };
 
 /** 書庫の頭が 7z か ('7z' BC AF 27 1C) */

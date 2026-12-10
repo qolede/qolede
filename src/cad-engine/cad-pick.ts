@@ -13,6 +13,7 @@ import type { CadLayer } from './model';
 import { fmtArea, fmtLen, plainMtext, textFrame } from './cad-measure';
 import { SplineEvaluator } from './transform';
 import { BoxGrid } from './box-grid';
+import { clipText } from '../common/text-clip';   // 【追加 0.1971】
 
 const TAU = Math.PI * 2;
 export const PIECE_STRIDE = 8;
@@ -367,7 +368,7 @@ export function describeEntity(e: CadEntity, o: { layer: CadLayer | null; block:
     out.push('長半径 ' + L(a) + ' ・ 短半径 ' + L(a * e.minorRatio()));
   } else if (e instanceof CadText || e instanceof CadMtext) {
     const t = e instanceof CadMtext ? plainMtext(String(e.txt || '')) : String(e.txt || '');
-    out.push('文字「' + (t.length > 200 ? t.slice(0, 200) + '…' : t) + '」');
+    out.push('文字「' + clipText(t, 200) + '」');
     out.push('文字の高さ ' + L(Math.abs(e.h)));
   } else if (e instanceof CadDimension) {
     const t = String(e.txt || '').replace(/\\P/g, ' ');

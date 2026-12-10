@@ -18,7 +18,7 @@
 // 単体試験 (tests/unit/jxl-jxr.test.ts) は Node の上で動かすので、DOM は関数の中でだけ使う。
 // =================================================================================================
 import { bundled, bundledDataUrl, importBundled, startEmscripten } from '../../../common/bundled-code';
-import { FormatError, UserError } from '../../../common/errors';
+import { errorDetail, FormatError, UserError } from '../../../common/errors';   // 【変更 0.1971】errorDetail
 import { ignored } from '../../../common/ignore';
 import { JXL_JXR_FILE_BYTES, JXL_JXR_HEAD_BYTES, JXL_JXR_THUMB_PIXELS, JXL_PIXELS, JXL_WORK_BYTES, JXR_DECODE_BYTES, JXR_PIXELS } from '../../../common/limits';
 import { rgbaToBmp } from '../../../tiff/bmp';
@@ -378,7 +378,7 @@ async function decodeJxl(u8: Uint8Array): Promise<JxImage> {
   } catch (e: any) {
     if (e instanceof UserError) throw e;
     jxlPromise = null;   // 部品の中で止まったら (panic・メモリー不足の trap)、次は起こし直す
-    throw new FormatError('JPEG XL を復号できません (' + (e && e.message ? String(e.message).slice(0, 120) : String(e)) + ')。');
+    throw new FormatError('JPEG XL を復号できません (' + errorDetail(e, 120) + ')。');
   }
   const mem = () => new Uint8Array(m.memory.buffer);   // 復号でメモリーが増えると buffer は作り直されるので、呼んだ後に引く
   if (st !== 0) {
@@ -420,7 +420,7 @@ async function decodeJxr(u8: Uint8Array): Promise<JxImage> {
   } catch (e: any) {
     if (e instanceof FormatError || e instanceof UserError) throw e;
     jxrPromise = null;   // 部品の中で止まった (RuntimeError) ら、次は起こし直す
-    throw new FormatError('JPEG XR を復号できません (' + (e && e.message ? String(e.message).slice(0, 120) : String(e)) + ')。');
+    throw new FormatError('JPEG XR を復号できません (' + errorDetail(e, 120) + ')。');
   } finally {
     if (jxrPromise) {
       try { if (pxPtr) m._free(pxPtr); if (inPtr) m._free(inPtr); if (infoPtr) m._free(infoPtr); }
