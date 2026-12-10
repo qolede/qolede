@@ -4,6 +4,7 @@ import { CAD_BIG_MS_PER_MB, CAD_FILE_BYTES } from '../../../common/limits';
 import { readWhole } from '../../../common/reader-context';   // 【追加 0.1772】【変更 0.1791】readWhole   // 【変更 0.516】上限は台帳から
 import { Bounds2D, CadArc, CadBlock, CadCircle, CadColor, CadDimension, CadDocument, CadEllipse, CadEntity, CadHatch, CadHeader, CadInsert, CadLayer, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadViewport, CadWipeout, CadXline, EntityProperties, PaperLayout, Point2D, shxMaxBytes } from '../../../cad-engine/index';
 import { kernelsModule } from '../../../common/kernels';   // 【追加 0.1601】
+import { mbText } from '../../../common/size-text';   // 【追加 0.1991】
 // =================================================================================================
 // 【削除 0.299】let globalCadWorkerUrl (Worker の URL)。0.288・0.289 から作らなくなった。
 // 【削除 0.1481】ezjww の WASM (gzip + base64) を読む getEzjwwPack。JWC は TypeScript の読み取り (cad-engine/jwc) になった
@@ -92,7 +93,7 @@ async function readWithProgress(file: File, onProgress: CadProgress, stopped: ()
 }
 export async function parseCadInWorker(file: File, timeoutMs = 30000, slot: string | null = null, shxFile: Blob | null = null, maxBytes = CAD_FILE_BYTES, onProgress: CadProgress | null = null) {   // 【変更 0.1772】onProgress   // 【変更 0.972】shxFile = Shapefile の索引 // 30,000ms=30秒
   if (file.size > maxBytes) {
-    throw new UserError(`CADファイルが大きすぎます (${Math.round(file.size / 1024 / 1024)}MB)。ブラウザのフリーズ防止のため処理をスキップしました。`);
+    throw new UserError(`CADファイルが大きすぎます (${mbText(file.size)})。ブラウザのフリーズ防止のため処理をスキップしました。`);
   }
   if (file.size > CAD_FILE_BYTES) timeoutMs += Math.ceil((file.size - CAD_FILE_BYTES) / 1048576) * CAD_BIG_MS_PER_MB;
   const ext = (file.name.split('.').pop() || '').toLowerCase();

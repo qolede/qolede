@@ -15,6 +15,7 @@ import type { FileRec } from '../../base/file-rec';
 import { sniffTextEncoding } from '../../../common/text-encoding';
 import { SxfArchive } from './sxf-archive';   // 【追加 0.1097】
 import { xmlParserError } from '../../../common/xml-error';   // 【追加 0.1931】parsererror の見分けを 1 つに (36 回目のレビュー RF1)
+import { mbText } from '../../../common/size-text';   // 【追加 0.1991】
 
 export interface SafSet { id: string; name: string; version: string; designedBy: string; figures: number }
 export interface SafInfo { version: string; sets: SafSet[]; figures: number; images: Map<string, string>; files: string[]; figIds?: string[]; attrs?: Map<string, SafFigure> }
@@ -204,7 +205,7 @@ export const SxfSaf = {
     const ent = ents ? SxfArchive.safEntry(ents, fileData.name, doc._sxfSafName) : null;
     if (ent) {
       const nm = fileData.name + ' の中の ' + SxfArchive.label(ent);
-      if (ent.uSize > SAF_FILE_BYTES) note = nm + ' は大きすぎるため読みませんでした (' + Math.round(SAF_FILE_BYTES / 1048576) + ' MB まで)';
+      if (ent.uSize > SAF_FILE_BYTES) note = nm + ' は大きすぎるため読みませんでした (' + mbText(SAF_FILE_BYTES) + ' まで)';
       else {
         try {
           saf = SxfSaf.parse(SxfSaf.decode(await SxfArchive.read(fileData, ent, SAF_FILE_BYTES)));
@@ -216,7 +217,7 @@ export const SxfSaf = {
     }
     const rec = /\.(p21|sfc|sxf|sfz|p2z)$/i.test(fileData.name) ? SxfSaf.find(fileData, doc._sxfSafName) : null;
     // 【追加 0.705】大きすぎる SAF は読まずに、図面はそのまま出して理由を書く。0.701 までは大きさを見ずに全体を読み、文字列と DOM にした (0.701 のレビューの SAF の読み込み量)
-    if (rec?.file && rec.file.size > SAF_FILE_BYTES) note = rec.name + ' は大きすぎるため読みませんでした (' + Math.round(SAF_FILE_BYTES / 1048576) + ' MB まで)';
+    if (rec?.file && rec.file.size > SAF_FILE_BYTES) note = rec.name + ' は大きすぎるため読みませんでした (' + mbText(SAF_FILE_BYTES) + ' まで)';
     else if (rec?.file) {
       try {
         const u8 = new Uint8Array(await rec.file.arrayBuffer());

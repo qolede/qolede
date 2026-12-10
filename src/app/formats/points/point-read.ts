@@ -21,6 +21,7 @@ import lazWasmGz from '../../../vendor/lazperf/laz-perf.wasm.gz.b64.txt?pack';
 import { unpackGzipBase64 } from '../../../common/base64';   // 【追加 0.1241】
 import { takeResult, withKernels } from '../../../common/kernels';   // 【追加 0.1595】E57 の整数の取り出し・【追加 0.1597】文字の点群
 import { xmlParserError } from '../../../common/xml-error';   // 【追加 0.1931】parsererror の見分けを 1 つに (36 回目のレビュー RF1)
+import { mbText } from '../../../common/size-text';   // 【追加 0.1991】
 
 export interface PointSet {
   n: number;                        // 取った点の数
@@ -500,7 +501,7 @@ async function readLaz(file: File, o: PointCtx): Promise<PointSet | null> {
   if (!h.laszip) throw new FormatError('LAZ の圧縮の情報 (laszip の VLR) が見つかりません');
   const copc = h.vlrs.find(v => v.user === 'copc' && v.id === 1 && v.len >= 56);
   if (copc) return readCopc(file, h, head, copc, o);
-  if (file.size > LAZ_MAX_BYTES) throw new UserError('LAZ が大きすぎます (' + Math.round(file.size / 1048576).toLocaleString() + ' MB。展開できるのは約 1,500 MB まで)。LAS に直してください');
+  if (file.size > LAZ_MAX_BYTES) throw new UserError('LAZ が大きすぎます (' + mbText(file.size) + '。展開できるのは約 1,500 MB まで)。LAS に直してください');
   if (!h.count) throw new FormatError('点がありません');
   const lp = await loadLazPerf();
   let ptr = 0, dest = 0;
@@ -857,7 +858,7 @@ async function plySkipBinary(file: File, at: number, elems: PlyElem[], little: b
 const PCD_UNPACKED_MAX_BYTES = PCD_UNPACKED_BYTES;
 const LZF_MAX_RATIO = PCD_LZF_RATIO;
 function lzfDecompress(src: Uint8Array, outLen: number): Uint8Array {
-  if (outLen > PCD_UNPACKED_MAX_BYTES) throw new UserError('圧縮された PCD が大きすぎます (展開後 ' + Math.round(outLen / 1048576).toLocaleString() + ' MB)');
+  if (outLen > PCD_UNPACKED_MAX_BYTES) throw new UserError('圧縮された PCD が大きすぎます (展開後 ' + mbText(outLen) + ')');
   if (outLen > src.length * LZF_MAX_RATIO) throw new FormatError('PCD の圧縮が壊れています');
   const out = new Uint8Array(outLen);
   let i = 0, o = 0;
@@ -1412,7 +1413,7 @@ export const PointRead = {
   lzf: lzfDecompress,
   /** 【追加 0.1426】E57 の写真の中身 (JPEG・PNG)。大きすぎれば断る */
   async e57Image(file: Blob, img: E57Image): Promise<Blob> {
-    if (img.len > E57_IMAGE_BYTES) throw new UserError('写真が大きすぎます (' + Math.round(img.len / 1048576) + ' MB)');
+    if (img.len > E57_IMAGE_BYTES) throw new UserError('写真が大きすぎます (' + mbText(img.len) + ')');
     const u8 = await e57Read(file as File, img.at, img.len);
     if (u8.length < img.len) throw new FormatError('E57 の写真が途中で切れています');
     return new Blob([u8 as BlobPart], { type: 'image/' + img.type });

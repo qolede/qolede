@@ -111,7 +111,8 @@
       #zoom-menu button, #more-pop button { color: var(--c-text); }
       #zoom-menu button:hover, #more-pop button:hover, #zoom-menu button:focus-visible, #more-pop button:focus-visible { background: var(--c-btn-hover); }
       #zoom-menu .zm-sep, #more-pop .zm-sep { border-top-color: var(--c-line); }
-      #more-pop button[aria-pressed="true"]::after { content: " ✓"; color: var(--c-link); }
+      /* 【変更 0.1991】入・切の項目は 0.952 から aria-checked (menuitemcheckbox)。0.1990 まではこの印が aria-pressed のままで、✓ が出ていなかった */
+      #more-pop button:is([aria-pressed="true"], [aria-checked="true"])::after { content: " ✓"; color: var(--c-link); }
       /* ページ送り: 中央ではなく操作盤の内側の隣に、端をそろえて置く (操作盤の 2 段目に見える)。
          【変更 0.927】置き場は操作盤と同じ。積み方は部品の置き場 (PanelPlace) が決める (このファイルの末尾) */
       #page-bar { border-radius: 10px; padding: calc(4px * var(--tb-scale)) 8px; font-size: 13px;
@@ -791,4 +792,19 @@
       .qd-pw-dialog p { margin: 0 0 10px; line-height: 1.5; }
       .qd-pw-dialog input { width: 100%; box-sizing: border-box; padding: 6px 8px; font-size: 1em; }
       .qd-pw-bar { display: flex; gap: 8px; justify-content: flex-end; margin-top: 12px; }
+      /* 【追加 0.1991】Windows のハイコントラスト (強制色) では、作者の色・影 (box-shadow) が OS の色に置き換わり、「選んだ」「押した」を
+         地の色と影だけで示していた所 (左のツリーの選んだ行、ツールバーの入・切のボタン、表示の切り替え、背景色の見本など) が、ほかと
+         同じ見た目になって見分けられなかった (39 回目のレビュー)。OS の「選択」の色 (Highlight・HighlightText) で塗る。
+         ほかの層・ID の付いた指定より強くするため !important (この媒体の中だけ) */
+      @media (forced-colors: active) {
+        :is(.tree-row.selected, .dt-sel > .dt-h, .dt-h.dt-cur, .po-item.po-here, .rs-tile.is-current,
+        .tb-btn.active, button[aria-pressed="true"]:not(#more-pop button)) {
+          /* 強制色のままだと、字の後ろに Canvas の色の板 (読みやすさのための backplate) が敷かれ、HighlightText の字が消える。
+             この要素の中だけ色の置き換えを止め、OS の選択の色を自分で付ける (中の字・印も同じ色に) */
+          forced-color-adjust: none; background-color: Highlight !important; color: HighlightText !important;
+          & * { color: inherit !important; }
+        }
+        #file-tree:focus-within .tree-row.selected { outline: 2px solid CanvasText; outline-offset: -2px; }
+        .tb-swatch.active { outline: 3px solid Highlight; outline-offset: 1px; }
+      }
       }   /* @layer qd-polish */

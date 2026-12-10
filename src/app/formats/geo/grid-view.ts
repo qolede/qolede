@@ -21,6 +21,7 @@ import type { GridData, GridKind } from './grid-read';
 import { GlNote } from '../../shell/gl-note';   // 【追加 0.1017】WebGL2 が使えない・止まったときの知らせ
 import { streamBytes } from '../../../common/reader-context';   // 【追加 0.1632】
 import { htmlButton } from '../../../common/html';   // 【追加 0.1733】
+import { mbText } from '../../../common/size-text';   // 【追加 0.1991】
 
 // ---- 色・陰影 (DOM に触れない。試験から呼ぶ) ----
 const STOPS: [number, number, number, number][] = [
@@ -159,7 +160,7 @@ export async function readGridFile(file: File, kind: GridKind, opts: { swap?: bo
     const e: GridCacheEntry = { p: null as unknown as Promise<GridData>, alive, done: false };
     e.p = (async () => {
       if (kind === 'xyz') return readXyz(file, !!opts.swap, alive, opts.progress);
-      if (file.size > GRID_FILE_BYTES) throw new FormatError('大きすぎます (' + Math.round(file.size / 1048576) + ' MB。' + Math.round(GRID_FILE_BYTES / 1048576) + ' MB まで)');
+      if (file.size > GRID_FILE_BYTES) throw new FormatError('大きすぎます (' + mbText(file.size) + '。' + mbText(GRID_FILE_BYTES) + ' まで)');
       const text = await detectEncodingAndReadText(file);
       return GridRead.parse(text, kind);
     })();

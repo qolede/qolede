@@ -24,6 +24,7 @@ import type { GlTin, Scene } from '../landxml/landxml-gl';
 import type { CadDocument, CadEntity } from '../../../cad-engine/index';
 import { GlNote } from '../../shell/gl-note';   // 【追加 0.1017】WebGL2 が使えない・止まったときの知らせ
 import { htmlButton } from '../../../common/html';   // 【追加 0.1733】
+import { mbText } from '../../../common/size-text';   // 【追加 0.1991】
 
 const row = (tag: string, val: string, cls = '') => '<div class="attr-row' + (cls ? ' ' + cls : '') + '"><span class="attr-tag">' + escapeHtml(tag) + '</span> ' + escapeHtml(val) + '</div>';
 const latin1 = (u8: Uint8Array) => { let s = ''; for (let i = 0; i < u8.length; i++) s += String.fromCharCode(u8[i]); return s; };
@@ -598,7 +599,7 @@ export const ShpView = {
     const kind = /\.fpt$/i.test(r.name) ? 'fpt' : 'dbt';
     const cut = r.file.size > DBF_MEMO_BYTES;
     const u8 = new Uint8Array(await (cut ? r.file.slice(0, DBF_MEMO_BYTES) : r.file).arrayBuffer());
-    return { memo: Dbf.memoReader(u8, kind, h.version), note: '。メモの項目は ' + r.name + ' から読みました' + (cut ? ' (先頭の ' + Math.round(DBF_MEMO_BYTES / 1048576) + ' MB まで)' : '') };
+    return { memo: Dbf.memoReader(u8, kind, h.version), note: '。メモの項目は ' + r.name + ' から読みました' + (cut ? ' (先頭の ' + mbText(DBF_MEMO_BYTES) + ' まで)' : '') };
   },
   /** .dbf を単独で開いたとき: 同じフォルダの .cpg を見て、CSV (UTF-8) に直す (【変更 0.1714】0.1711 で上の memoOf の注釈と入れ違っていた) */
   async dbfAsCsv(fileData: FileRec, f: Blob): Promise<{ bytes: Uint8Array; note: string }> {
@@ -611,7 +612,7 @@ export const ShpView = {
       const r = Dbf.toCsv(u8, o.enc, m.memo);
       const note = (o.head.vfp ? 'Visual FoxPro' : 'dBASE') + ' の表 (.dbf) を表にしています。' + r.head.records.toLocaleString() + ' 行・項目 ' + r.head.fields.length + ' 個、文字コードは ' + ShpEncoding.label(o.enc) + ' (' + o.why + ')' + m.note +
         (r.deleted ? '。削除の印の付いた ' + r.deleted.toLocaleString() + ' 行は除きました' : '') +
-        (cut ? '。大きなファイルのため、先頭の ' + Math.round(SHP_DBF_TABLE_BYTES / 1048576) + ' MB に入る ' + r.rows.toLocaleString() + ' 行だけを出しています' :
+        (cut ? '。大きなファイルのため、先頭の ' + mbText(SHP_DBF_TABLE_BYTES) + ' に入る ' + r.rows.toLocaleString() + ' 行だけを出しています' :
           // 【追加 0.952】途中で切れたファイルは、出せた行の数を添える (黙って行が少なかった)
           r.rows + r.deleted < r.head.records ? '。ファイルが途中で切れているため、' + r.rows.toLocaleString() + ' 行だけを出しています' : '');
       return { bytes: new TextEncoder().encode(r.csv), note };

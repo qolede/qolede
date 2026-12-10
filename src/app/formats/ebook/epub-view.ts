@@ -24,6 +24,7 @@ import { ReadLog } from '../../base/read-log';
 import { EpubBook, attrNs, elementsNamed, renameEpubProps, resolvePath, scopeSelector, splitImports, viewportOf } from './epub-read';
 import { decodeXmlBytes } from '../../../common/text-encoding';   // 【変更 0.1563】0.1562 までは epub-read が同じものを decodeXml の名前で出し直していた
 import { clipText } from '../../../common/text-clip';   // 【追加 0.1971】
+import { mbText } from '../../../common/size-text';   // 【追加 0.1991】
 
 const NS_OPS = 'http://www.idpf.org/2007/ops';
 const NS_XML = 'http://www.w3.org/XML/1998/namespace';
@@ -111,7 +112,7 @@ const EpubView_ = {
     EpubView.scale = 1;
     const el = EpubView.el;
     if (file.size > EPUB_FILE_BYTES) {
-      showUnsupported('この EPUB は大きすぎるため表示しません (' + Math.round(EPUB_FILE_BYTES / 1048576) + ' MB まで)。');
+      showUnsupported('この EPUB は大きすぎるため表示しません (' + mbText(EPUB_FILE_BYTES) + ' まで)。');
       return;
     }
     let book: EpubBook;

@@ -24,6 +24,7 @@ import type { CsInfo } from '../geo/plane-coords';
 import { WheelZoomDir } from '../../base/view-prefs';
 import { GlNote } from '../../shell/gl-note';   // 【追加 0.1017】WebGL2 が使えない・止まったときの知らせ
 import { xmlParserError } from '../../../common/xml-error';   // 【追加 0.1931】parsererror の見分けを 1 つに (36 回目のレビュー RF1)
+import { mbText } from '../../../common/size-text';   // 【追加 0.1991】
 
 type P2 = [number, number];
 interface Box { x0: number; y0: number; x1: number; y1: number }
@@ -689,7 +690,7 @@ const Large = {
     let over = '';
     const addRest = (s: string) => {
       if (over) return;
-      if (rest.length + s.length > LANDXML_LARGE_REST_CHARS) { over = '面 (Pnts・Faces) 以外の部分が大きすぎます (' + Math.round(LANDXML_LARGE_REST_CHARS / 1048576) + ' MB まで)。'; rest = ''; return; }
+      if (rest.length + s.length > LANDXML_LARGE_REST_CHARS) { over = '面 (Pnts・Faces) 以外の部分が大きすぎます (' + mbText(LANDXML_LARGE_REST_CHARS) + ' まで)。'; rest = ''; return; }
       rest += s;
     };
     const run = () => {

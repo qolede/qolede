@@ -905,12 +905,6 @@
           padding-top: 22px;
           border-top: 1px solid var(--qd-line);
         }
-
-        /* 仮の表記 (作者名・配布元・連絡先)。決まったら差し替える。 */
-        .qd-todo {
-          text-decoration: underline dotted;
-          cursor: help;
-        }
       }
 
       /* ---- 狭い画面 (スマホ幅) ------------------------------------------- */

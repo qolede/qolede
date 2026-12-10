@@ -1,5 +1,6 @@
 import { FormatError, UserError } from '../../../common/errors';   // 【追加 0.846】
 import { SVGZ_EXPANDED_BYTES } from '../../../common/limits';   // 【変更 0.516】上限は台帳から
+import { mbText } from '../../../common/size-text';   // 【追加 0.1991】
 // 【追加 0.450】SVGZ (gzip で圧縮した SVG) を展開する (Svgz)。
 // 0.449 までは 15-file-info.ts にあった (中身は変えずに、機能ごとのファイルに分けた)。
 // =================================================================================================
@@ -97,7 +98,7 @@ export const Svgz = {
         total += value.length;
         if (total > Svgz.MAX_BYTES) {
           reader.cancel().catch(() => {});
-          throw Object.assign(new UserError('展開すると ' + Math.round(Svgz.MAX_BYTES / 1048576) + ' MB を超えるため開きません。'), { svgzReason: true });
+          throw Object.assign(new UserError('展開すると ' + mbText(Svgz.MAX_BYTES) + ' を超えるため開きません。'), { svgzReason: true });
         }
         chunks.push(value);
       }

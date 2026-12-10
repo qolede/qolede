@@ -16,6 +16,7 @@ import { imeBusy } from '../../base/prelude';   // 【追加 0.1153】
 import { normQuery } from '../../../common/fulltext';   // 【追加 0.1321】
 import { GlNote } from '../../shell/gl-note';   // 【追加 0.1017】WebGL2 が使えない・止まったときの知らせ
 import { htmlEl } from '../../../common/html';   // 【変更 0.1674】要素を作る小道具は common/html の htmlEl に 1 つ (0.1673 まではこのファイルに写しがあった)
+import { mbText } from '../../../common/size-text';   // 【追加 0.1991】
 
 const LOOSE = -1;   // 「階層に入っていない物」の見出しの番号
 
@@ -296,9 +297,9 @@ export const IfcView = {
     if (!m || !file || !info) return;
     const ids = m.products();
     if (!ids.length) { info.textContent = '形状を持つ物がありません'; return; }
-    if (file.size > IFC_GEOM_FILE_BYTES) { info.textContent = 'ファイルが大きすぎるので形状は読みません (' + Math.round(IFC_GEOM_FILE_BYTES / 1048576) + ' MB まで)。階層と属性は見られます'; return; }
+    if (file.size > IFC_GEOM_FILE_BYTES) { info.textContent = 'ファイルが大きすぎるので形状は読みません (' + mbText(IFC_GEOM_FILE_BYTES) + ' まで)。階層と属性は見られます'; return; }
     if (file.size <= IFC_GEOM_AUTO_BYTES) { void IfcView.loadGeom(ids); return; }
-    info.textContent = '大きなファイル (' + Math.round(file.size / 1048576) + ' MB) なので、形状はまだ読んでいません。読んでいる間、画面が止まることがあります';
+    info.textContent = '大きなファイル (' + mbText(file.size) + ') なので、形状はまだ読んでいません。読んでいる間、画面が止まることがあります';
     const b = htmlEl('button', 'ifc-gl-load', '形状を読む') as HTMLButtonElement;
     b.type = 'button';
     b.addEventListener('click', () => { b.remove(); void IfcView.loadGeom(ids); });
