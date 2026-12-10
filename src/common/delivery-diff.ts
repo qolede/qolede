@@ -4,6 +4,7 @@
 // 管理ファイルの項目の違いを出す。ここは画面に触らない (並べ方と、管理ファイルの項目の違いの計算だけ)。DOMParser だけを使う。
 // =================================================================================================
 import { specRoots } from './spec-check';
+import { bareXml } from './xml-prolog';
 
 interface DiffSide<T> { path: string; key: string; item: T; }
 // 【追加 0.994】outA・outB: 基準のフォルダの外にあって比べなかったファイルの数 (0.994 のレビュー R3。0.993 は黙って比べず、
@@ -48,7 +49,7 @@ export function pairFiles<T>(a: { path: string; item: T }[], b: { path: string; 
 // ---- 管理ファイルの項目の違い --------------------------------------------------------------------
 /** 葉の要素を「親の名前[何番目]/…/名前」の道筋と値に (同じ名前の兄弟は 1 から数える)。読めなければ null */
 export function xmlLeaves(text: string): Map<string, string> | null {
-  const clean = text.replace(/^﻿/, '').replace(/<\?xml[^?]*\?>/, '').replace(/<!DOCTYPE[^>[]*(\[[\s\S]*?\])?\s*>/i, '').replace(/\bxmlns="[^"]*"/g, '');
+  const clean = bareXml(text, true);   // 【変更 0.1911】common/xml-prolog (RF1)
   const doc = new DOMParser().parseFromString(clean, 'text/xml');
   if (doc.getElementsByTagName('parsererror').length || !doc.documentElement) return null;
   const out = new Map<string, string>();

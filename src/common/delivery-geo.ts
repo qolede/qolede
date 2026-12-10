@@ -5,6 +5,8 @@
 //   ・写真の Exif の GPS (formats/image/exif の「N 35.123456°」の形) を緯度経度に。
 //   ・点が枠のどれかに入るか (枠の辺から 0.0005 度 = 50 m ほどの余裕を持たせる。GPS の誤差のため)。
 // =================================================================================================
+import { bareXml } from './xml-prolog';
+
 export interface GeoBox { west: number; east: number; south: number; north: number; label: string; }
 
 const dms7 = (v: string): number | null => {
@@ -18,7 +20,7 @@ const nameOf = (e: Element) => e.localName || e.nodeName;
 
 /** 管理ファイルの XML の文字から境界座標の枠。label は工事名称・業務名称 */
 export function boxesFromIndex(text: string): GeoBox[] {
-  const clean = String(text || '').replace(/^﻿/, '').replace(/<\?xml[^?]*\?>/, '').replace(/<!DOCTYPE[^>[]*(\[[\s\S]*?\])?\s*>/i, '');
+  const clean = bareXml(text, false);   // 【変更 0.1911】common/xml-prolog (RF1)
   const doc = new DOMParser().parseFromString(clean, 'text/xml');
   if (doc.getElementsByTagName('parsererror')[0] || !doc.documentElement) return [];
   const all = Array.from(doc.getElementsByTagName('*'));

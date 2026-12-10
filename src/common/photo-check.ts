@@ -14,6 +14,7 @@
 // =================================================================================================
 import { BOARD_COMPARE, boardDiffs, boardFromJpegApps } from './chalkboard';
 import type { SpecFinding, SpecXml } from './spec-check';
+import { bareXml } from './xml-prolog';
 
 const PHOTO_DIVISIONS = ['着手前及び完成写真', '施工状況写真', '安全管理写真', '使用材料写真',
   '品質管理写真', '出来形管理写真', '災害写真', '事故写真', 'その他'];
@@ -41,7 +42,7 @@ const dirOf = (p: string) => p.slice(0, p.lastIndexOf('/') + 1);
 const baseOf = (p: string) => p.slice(p.lastIndexOf('/') + 1);
 const nameOf = (e: Element) => e.localName || e.nodeName;
 function parse(text: string): Element | null {
-  const clean = text.replace(/^﻿/, '').replace(/<\?xml[^?]*\?>/, '').replace(/<!DOCTYPE[^>[]*(\[[\s\S]*?\])?\s*>/i, '').replace(/\bxmlns="[^"]*"/g, '');
+  const clean = bareXml(text, true);   // 【変更 0.1911】common/xml-prolog (RF1)
   const doc = new DOMParser().parseFromString(clean, 'text/xml');
   if (doc.getElementsByTagName('parsererror')[0] || !doc.documentElement) return null;
   return doc.documentElement;

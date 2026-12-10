@@ -38,8 +38,11 @@ export function pdfDiff(a: PdfSummary, b: PdfSummary): string[] {
  *  (箱を段落の頭に置いたときは、その段落の文字のほぼすべて) が本文で探す・比べ合わせに入らなかった。互換の写し (mc:Fallback の VML の箱。
  *  mc:Choice の箱と同じ文字) は 2 度数えないよう除く (33 回目のレビュー R3) */
 export function docxParagraphs(xml: string): string[] {
-  const body = xml.replace(/<w:(del|instrText)\b[\s\S]*?<\/w:\1>/g, '')   // 削除した変更履歴・フィールドの命令は文字に入れない
-    .replace(/<mc:Fallback\b[\s\S]*?<\/mc:Fallback>/g, '');
+  // 【変更 0.1911】空の要素 (<w:del …/>) は、そこだけを除く。0.1910 までは「<w:del から次の </w:del> まで」を除いたので、
+  //   段落記号の削除の印 (w:pPr/w:rPr の中の <w:del …/>。変更履歴を残して段落をつなぐと Word が書く) があると、その段落から
+  //   次の削除 (</w:del>) までの本文 (間の段落すべて) が、本文で探す・比べ合わせに入らなかった (35 回目のレビュー R1)
+  const body = xml.replace(/<w:(del|instrText)\b[^>]*?(?:\/>|>[\s\S]*?<\/w:\1>)/g, '')   // 削除した変更履歴・フィールドの命令は文字に入れない
+    .replace(/<mc:Fallback\b[^>]*?(?:\/>|>[\s\S]*?<\/mc:Fallback>)/g, '');
   return xmlParagraphs(body, 'w', true);
 }
 /** 2 つの並び (段落など) の違い。前と後ろの同じ所を除いた残りを、何番目かとともに並べる */
@@ -68,8 +71,11 @@ const PX = '(?:[\\w.-]+:)?';
 const tagRe = (name: string, body: string) => new RegExp('<(' + PX + ')' + name + body + '</\\1' + name + '>', 'g');
 /** xl/sharedStrings.xml の文字列 (書式付きの文字列は文字だけをつなぐ) */
 export function xlsxSharedStrings(xml: string): string[] {
+  // 【変更 0.1911】空の文字列 (<si/>。決まりでは中身を省いてよい) も 1 つに数える。0.1910 までは数えず、その後ろの文字列の番号が
+  //   1 つずつずれて、本文で探す・比べ合わせで別のセルの文字になった (35 回目のレビュー R2。表示 (office-core/xlsx) は DOM で読むので正しい)
   const rph = new RegExp('<(' + PX + ')rPh\\b[\\s\\S]*?</\\1rPh>', 'g');
-  return [...xml.matchAll(tagRe('si', '>([\\s\\S]*?)'))].map(m => [...m[2].replace(rph, '').matchAll(tagRe('t', '(?:\\s[^>]*)?>([^<]*)'))].map(x => decodeXmlEntities(x[2])).join(''));
+  const siRe = new RegExp('<(' + PX + ')si(?:\\s[^>]*?)?(?:/>|>([\\s\\S]*?)</\\1si>)', 'g');
+  return [...xml.matchAll(siRe)].map(m => [...(m[2] || '').replace(rph, '').matchAll(tagRe('t', '(?:\\s[^>]*)?>([^<]*)'))].map(x => decodeXmlEntities(x[2])).join(''));
 }
 /** xl/workbook.xml と xl/_rels/workbook.xml.rels から、シートの名前と中身の場所 (xl/ からの道筋) */
 export function xlsxSheets(workbook: string, rels: string): { name: string; path: string }[] {
