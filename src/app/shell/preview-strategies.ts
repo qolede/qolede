@@ -4,7 +4,7 @@ import { html, setHtml } from '../../common/html';   // 【追加 0.547】
 import { pageEl, showToast } from '../base/prelude';
 import { InitialFit, NativePdfBar, ViewTheme } from '../base/view-prefs';   // 【変更 0.444】0.443 までは 00-prelude から
 import { CadRenderer } from '../formats/cad/cad-renderer';
-import { parseCadInWorker } from '../formats/cad/cad-worker-pool';   // 【変更 0.1563】0.1562 までは cad-renderer の出し直しから
+import { cancelCadParse, parseCadInWorker } from '../formats/cad/cad-worker-pool';   // 【変更 0.1563】0.1562 までは cad-renderer の出し直しから
 import { isStep3dSchema, readStepHeadOf } from '../formats/step/step-read';   // 【追加 0.756】
 import { AppState, createTrackedObjectURL, revokePreviewUrl } from '../base/app-state';
 import { fileOf } from '../base/file-rec';
@@ -34,6 +34,7 @@ import { ArchiveView } from './archive-view';   // 【変更 0.1011】0.1010 ま
 import { CadEmpty } from '../formats/cad/cad-empty';   // 【変更 0.1011】0.1010 までは shell/unsupported
 import { CadTools } from '../formats/cad/cad-tools';   // 【追加 0.1064】
 import { BigCad } from '../formats/cad/cad-big';   // 【追加 0.1761】
+import { CadLoading } from '../formats/cad/cad-loading';   // 【追加 0.1772】
 import { ImageHold } from './image-hold';
 import { PointView } from '../formats/points/point-view';   // 【追加 0.503】
 import { VideoView } from '../formats/media/video-view';   // 【追加 0.525】
@@ -343,7 +344,11 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
     { const c = InitialFit.cad(); renderer.initialFit = c.mode; renderer.initialRel = c.rel; }   // 【追加 0.921】⚙ の「最初の倍率」(100%・自動は全体。引き継ぐときは全体に対する割合も)
     window.currentCadRenderer = renderer;
     try {
-      const doc: any = await parseCadInWorker(fileOf(fileData), 30000, 'preview', /\.shp$/i.test(fileData.name) ? ShpView.findSibling(fileData, 'shx')?.file || null : null, BigCad.maxBytes(fileData));   // 【変更 0.972】.shp には索引 (.shx) も渡す。【変更 0.1761】大きな図面は「開く」の後 1 GB まで
+      // 【追加 0.1772】読んでいる間は図面の所に待ちの表示 (段階と割合・中止)
+      const loading = CadLoading.start(() => cancelCadParse('preview'));
+      let doc: any;
+      try { doc = await parseCadInWorker(fileOf(fileData), 30000, 'preview', /\.shp$/i.test(fileData.name) ? ShpView.findSibling(fileData, 'shx')?.file || null : null, BigCad.maxBytes(fileData), loading.progress); }
+      finally { loading.done(); }   // 【変更 0.972】.shp には索引 (.shx) も渡す。【変更 0.1761】大きな図面は「開く」の後 1 GB まで
       // 【追加 0.110 / 整理 0.111】解析中に別の図面へ移られていたら捨てる。
       //
       // 0.110 は「window.currentCadRenderer が自分でなければ destroy」と

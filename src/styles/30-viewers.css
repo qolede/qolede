@@ -393,6 +393,10 @@
         box-sizing: border-box;
         pointer-events: none;
       }
+      /* 【追加 0.1772】図面を読んでいる間の待ちの表示 (formats/cad/cad-loading)。図面の上に重ね、「中止」は押せるようにする。下の一言 (属性の案内) は出さない */
+      #view-unsupported.vu-busy { pointer-events: auto; background: var(--view-bg, transparent); }
+      #view-unsupported.vu-busy > div:not(#unsupported-main):not(.qd-busy) { display: none; }
+      #view-unsupported.vu-busy .qd-busy { width: min(420px, 90%); font-size: 14px; font-weight: normal; color: var(--view-fg); text-align: left; }
       /* 【追加 0.954】フォルダの中の ZIP の目次 (delivery/zip-in-folder) */
       .qd-zip-in { margin-top: 14px; width: min(760px, 92%); font-size: 13px; font-weight: normal; color: var(--view-fg); text-align: left; display: flex; flex-direction: column; gap: 8px; min-height: 0; max-height: 70%; }
       .qd-zip-in p { margin: 0; color: #888; }

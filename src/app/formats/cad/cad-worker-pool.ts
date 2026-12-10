@@ -1,6 +1,7 @@
 // 【追加 0.379】01-cad-renderer.ts から分けた: 図面の解析の Worker の起こし方と取り消し、Worker から届いた図面の復元 (中身は 0.378 のまま)。
 import { UserError, errorWithKind } from '../../../common/errors';   // 【追加 0.846】
-import { CAD_BIG_MS_PER_MB, CAD_FILE_BYTES } from '../../../common/limits';   // 【変更 0.516】上限は台帳から
+import { CAD_BIG_MS_PER_MB, CAD_FILE_BYTES } from '../../../common/limits';
+import { streamBytes } from '../../../common/reader-context';   // 【追加 0.1772】   // 【変更 0.516】上限は台帳から
 import { Bounds2D, CadArc, CadBlock, CadCircle, CadColor, CadDimension, CadDocument, CadEllipse, CadEntity, CadHatch, CadHeader, CadInsert, CadLayer, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadViewport, CadWipeout, CadXline, EntityProperties, PaperLayout, Point2D, shxMaxBytes } from '../../../cad-engine/index';
 import { kernelsModule } from '../../../common/kernels';   // 【追加 0.1601】
 // =================================================================================================
@@ -72,7 +73,25 @@ export const CadWorkerPool = {
 let cadJobSeq = 0;   // 【追加 0.852】仕事の番号
 // 【変更 0.1761】maxBytes = 読む大きさの上限。ふだんは CAD_FILE_BYTES (50 MB)。大きな図面で「開く」を押したときは CAD_FILE_MAX_BYTES (1 GB) を渡す。
 //   上限を超えて読むときは、時間切れも 50 MB を超えた 1 MB ごとに CAD_BIG_MS_PER_MB だけ延ばす
-export async function parseCadInWorker(file: File, timeoutMs = 30000, slot: string | null = null, shxFile: Blob | null = null, maxBytes = CAD_FILE_BYTES) {   // 【変更 0.972】shxFile = Shapefile の索引 // 30,000ms=30秒
+/** 【追加 0.1772】読み込みの進み具合。stage: read = ファイルを読む (f = 0〜1)、parse = 図形を読み取る (f = 0〜1。形式が知らせなければ null)、
+ *  receive = 読み取った図形を受け取る (f = null) */
+export type CadProgress = (stage: 'read' | 'parse' | 'receive', f: number | null) => void;
+/** 【追加 0.1772】ファイルを少しずつ読み、読んだ割合を知らせる (丸ごとの arrayBuffer は進み具合が分からない) */
+async function readWithProgress(file: File, onProgress: CadProgress): Promise<ArrayBuffer> {
+  const out = new Uint8Array(file.size);
+  let o = 0, last = 0;
+  await streamBytes(file, value => {   // 片ずつ読む繰り返しは common/reader-context の streamBytes (0.1632 の決まり)
+    if (o + value.length > out.length) throw new Error('読んでいる間にファイルの大きさが変わりました');
+    out.set(value, o);
+    o += value.length;
+    const now = performance.now();
+    if (now - last > 100) { last = now; onProgress('read', o / out.length); }
+  });
+  if (o !== out.length) throw new Error('ファイルを最後まで読めませんでした');
+  onProgress('read', 1);
+  return out.buffer;
+}
+export async function parseCadInWorker(file: File, timeoutMs = 30000, slot: string | null = null, shxFile: Blob | null = null, maxBytes = CAD_FILE_BYTES, onProgress: CadProgress | null = null) {   // 【変更 0.1772】onProgress   // 【変更 0.972】shxFile = Shapefile の索引 // 30,000ms=30秒
   if (file.size > maxBytes) {
     throw new UserError(`CADファイルが大きすぎます (${Math.round(file.size / 1024 / 1024)}MB)。ブラウザのフリーズ防止のため処理をスキップしました。`);
   }
@@ -85,7 +104,7 @@ export async function parseCadInWorker(file: File, timeoutMs = 30000, slot: stri
   if (slot) { cancelCadParse(slot); cadParseSlots.set(slot, myCancel); }
   // メインスレッドで安全にバイナリ化してからWorkerへ送る
   let buffer;
-  try { buffer = await file.arrayBuffer(); } catch (e) { release(); throw e; }
+  try { buffer = onProgress && file.size > 4 * 1048576 ? await readWithProgress(file, onProgress) : await file.arrayBuffer(); } catch (e) { release(); throw e; }   // 【変更 0.1772】大きいものは少しずつ読んで進み具合を出す
   // 【追加 0.972】Shapefile の索引 (.shx)。読めなければ使わない (本体を頭から順に読む)
   let shx: ArrayBuffer | undefined;
   // 【変更 0.977】本体から見て多すぎる分は読まない (shxOffsets が「大きすぎる」と知らせる)
@@ -112,6 +131,8 @@ export async function parseCadInWorker(file: File, timeoutMs = 30000, slot: stri
       worker.onmessage = function(e) {
         // 【追加 0.852】前の仕事の返信なら捨てる
         if (done || !e.data || e.data.job !== jobId) return;
+        // 【追加 0.1772】読み取りの途中の進み具合 (終わりの返事ではない)
+        if (typeof e.data.progress === 'number') { if (onProgress) onProgress(e.data.stage === 'send' ? 'receive' : 'parse', e.data.stage === 'send' ? null : e.data.progress); return; }
         const {
           success,
           doc,
