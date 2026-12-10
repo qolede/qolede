@@ -24,10 +24,40 @@ import { LandXmlDraw } from '../formats/landxml/landxml-draw';   // 【追加 0.
 import type { FileRec, ThumbTask } from '../base/file-rec';
 // 【追加 0.340】型。一覧のタイルの canvas・img (__renderedPx: 描いた大きさ、__fileIndex: どのファイルか、
 // __tiff*: TIFF の読み込みの控え)
-export type ThumbCanvas = HTMLCanvasElement & { __renderedPx?: number; __fileIndex?: number; __cadRuns?: number };   // 【追加 0.1761】__cadRuns: 図面の縮小画像を作り始めた回数 (先に出す DynaCAD の縮小画像が、後から上書きしないため)
+export type ThumbCanvas = HTMLCanvasElement & { __renderedPx?: number; __fileIndex?: number; __cadRuns?: number; __frozenUrl?: string | null; __freezeSeq?: number };   // 【追加 0.1774】__frozenUrl・__freezeSeq: ThumbFreeze   // 【追加 0.1761】__cadRuns: 図面の縮小画像を作り始めた回数 (先に出す DynaCAD の縮小画像が、後から上書きしないため)
 export type ThumbImg = HTMLImageElement & { __renderedPx?: number; __fileIndex?: number; __requestedPx?: number; __tiffRequest?: number; __tiffUrl?: string | null; __srcUrl?: string | null };   // 【追加 0.904】__srcUrl: 元の写真を入れたときの URL
 /** 文字の縮小画像に描く 1 行 */
 interface MdLine { t: string; size?: number; bold?: boolean; color?: string; font?: string; indent?: number; gap?: number; rule?: boolean; }
+// 【追加 0.1774】描き終えた縮小画像の canvas を、画像 (PNG) にして canvas の背景に置き、canvas 自体は 1 × 1 画素にする。
+//   作者の PC (Edge) で、一覧の縮小画像を順に作る途中に画面全体が白くなり、縮小画像が消えるのが繰り返された。edge://gpu の記録は
+//   「Unable to initialize SkSurface」「glBeginRasterCHROMIUM: failed to create surface」「GPU process crashed (EXIT_ON_CONTEXT_LOST)」で、
+//   GPU に描く面を作れず GPU が止められていた。canvas は 1 つずつ GPU の面 (共有の画像) を持って画面に出るので、一覧の canvas が
+//   増えるほど (タイル × 画面の倍率 × 2 の大きさ。600 画素角なら 1 枚 1.4 MB、500 枚で 700 MB) GPU のメモリーを使う。
+//   0.1738 の CPU で描く canvas (willReadFrequently) は描く所を CPU にしただけで、画面に出すための面は残っていた。
+//   背景の画像は、ページのほかの部分と同じく見えている所の分だけ GPU に置かれる
+export const ThumbFreeze = {
+  freeze(cv: ThumbCanvas) {
+    if (!cv.isConnected || cv.width <= 1 || cv.height <= 1 || typeof cv.toBlob !== 'function') return;
+    const seq = cv.__freezeSeq = (cv.__freezeSeq || 0) + 1;
+    cv.toBlob(blob => {
+      if (!blob || cv.__freezeSeq !== seq || !cv.isConnected || cv.width <= 1) return;   // 後から描き直した・放した
+      const url = URL.createObjectURL(blob);
+      ThumbFreeze.drop(cv, false);
+      cv.__frozenUrl = url;
+      cv.style.backgroundImage = 'url("' + url + '")';
+      cv.classList.add('qd-thumb-frozen');
+      cv.width = 1;   // 1 × 1 の透明な canvas (背景の画像が見える)
+      cv.height = 1;
+    }, 'image/png');
+  },
+  /** 背景の画像を外す (放す・描き直す・一覧を作り直す)。bump = 待っている freeze も取り消す */
+  drop(cv: ThumbCanvas, bump = true) {
+    if (bump) cv.__freezeSeq = (cv.__freezeSeq || 0) + 1;
+    if (cv.__frozenUrl) { URL.revokeObjectURL(cv.__frozenUrl); cv.__frozenUrl = null; }
+    if (cv.style.backgroundImage) cv.style.backgroundImage = '';
+    cv.classList.remove('qd-thumb-frozen');
+  },
+};
 // -------------------------------------------------------------------------------------------------
 // 【追加 0.107】一覧を作り直す前に、今のサムネイルの画素バッファを解放する。
 // canvas は width/height を 0 にした時点で backing store が捨てられる。
@@ -56,6 +86,7 @@ export function releaseGalleryCanvases() {
   if (!c) return;
   c.querySelectorAll('canvas').forEach((cv: any) => {
     try {
+      ThumbFreeze.drop(cv);   // 【追加 0.1774】
       cv.width = 0;
       cv.height = 0;
       cv.__renderedPx = 0;
@@ -156,6 +187,7 @@ export async function processThumbQueue() {
       // 【修正】どんなエラーが起きても確実にBlob URLを解放する
       if (task.url) revokePreviewUrl(task.url);
       task.canvas.classList.remove('qd-thumb-making');
+      if ((task.canvas as ThumbCanvas).__renderedPx) ThumbFreeze.freeze(task.canvas);   // 【追加 0.1774】描き終えたら画像にして canvas を小さく
       ThumbProgress.done++;
       ThumbProgress.update();
     }
@@ -304,6 +336,7 @@ export function releaseThumb(el: ThumbImg | ThumbCanvas): boolean {
   } else {
     // 予約が待っている canvas は、予約の側 (processThumbQueue) が表示範囲を見て戻す
     if (AppState.thumbQueue.some(t => t.canvas === el) || !(el.__renderedPx && el.__renderedPx > 0)) return false;
+    ThumbFreeze.drop(el);   // 【追加 0.1774】
     el.width = 0;
     el.height = 0;
     el.__renderedPx = 0;
@@ -424,6 +457,7 @@ export const DczEarlyThumb = {
     const g = canvas.getContext('2d', { willReadFrequently: true })!;   // 0.1738 のとおり CPU で描く canvas (作りは最初の getContext で決まる)
     canvas.width = size; canvas.height = size;
     g.putImageData(img, 0, 0);
+    ThumbFreeze.freeze(canvas);   // 【追加 0.1774】先に出す縮小画像も画像にして canvas を小さく (一覧の数だけ大きな canvas を持たない)
     return true;
   },
 };
