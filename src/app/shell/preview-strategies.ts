@@ -434,6 +434,14 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
       if (window.currentCadRenderer === renderer) window.currentCadRenderer = null;
       renderer.destroy();
       canvas.style.display = 'none';
+      // 【追加 0.1791】待ちの表示の「中止」を押した (別の図面へ移ったときは上の isPreviewStale で返っている)。ほかの中止 (動画の作り直し・
+      //   グリッド) と同じく「中止しました」と「読み直す」を出し、読み取り結果の一覧には載せない。0.1772〜0.1790 は失敗として扱い、
+      //   「ビューワの不具合かもしれません (図面の解析を取り消しました)」と出て、一覧に「読み込めなかった」と残った (30 回目のレビュー R1)
+      if (e && (e as Error).name === 'AbortError') {
+        showUnsupported('図面の読み込みを中止しました。', true);
+        try { StatusBar.update(); } catch (e2) { console.debug('StatusBar 更新に失敗', e2); }
+        return;
+      }
       showUnsupported(failText('この図面', e), errorKind(e) !== 'format');   // 壊れている・形式が違うと分かったものには「読み直す」を出さない
       ReadLog.put(String((fileData.file && fileData.file.customPath) || fileData.name), fileData.name, fileData.id, 'cad', ['読み込めなかった: ' + (failReason(e) || '理由は分かりません')], true);
       try { StatusBar.update(); } catch (e2) { console.debug('StatusBar 更新に失敗', e2); }

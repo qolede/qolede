@@ -8,13 +8,27 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { createRequire } from 'node:module';
 import { root } from './assemble.mjs';
 
 const dir = path.join(root, 'tests', 'fixtures');
-const ok = [], ng = [];
+const ok = [], ng = [], skipped = [];
+// 【追加 0.1791】開発の部品 (package.json) に無い道具が要る台本。道具が入っていれば走らせ、無ければ飛ばして入れ方を出す (失敗にしない)。
+//   0.1422〜0.1790 は gltf-compress-make.mjs を必ず走らせ、取り出したばかりの作業ツリーではいつも失敗して 1 で終わった
+//   (表示は「!! gltf-compress-make.mjs: Node.js v22…」で理由も分からなかった。30 回目のレビュー T1)
+const OPTIONAL = {
+  'gltf-compress-make.mjs': { need: ['@gltf-transform/core', '@gltf-transform/extensions', '@gltf-transform/functions', 'meshoptimizer'], args: ['tests/fixtures/mesh'],
+    how: 'glTF の圧縮の見本 (tests/fixtures/mesh) は作らない (試験は飛ぶ)。作るには npm i --no-save @gltf-transform/core @gltf-transform/extensions @gltf-transform/functions meshoptimizer' },
+};
+const requireHere = createRequire(path.join(root, 'package.json'));
+const resolvable = name => { try { requireHere.resolve(name); return true; } catch { return false; } };
 for (const n of fs.readdirSync(dir).filter(n => /(^|-)make\.mjs$/.test(n)).sort()) {
-  const r = spawnSync(process.execPath, [path.join(dir, n)], { cwd: root, encoding: 'utf8' });
-  (r.status === 0 ? ok : ng).push(n + (r.status === 0 ? '' : ': ' + ((r.stderr || r.stdout || '').trim().split('\n').pop() || '終了コード ' + r.status)));
+  const opt = OPTIONAL[n];
+  if (opt && !opt.need.every(resolvable)) { skipped.push(n + ': ' + opt.how); continue; }
+  const r = spawnSync(process.execPath, [path.join(dir, n), ...(opt ? opt.args : [])], { cwd: root, encoding: 'utf8' });
+  // 失敗の理由は、最後の行 (Node.js の版のことが多い) でなく、例外の行を出す
+  const why = () => { const ls = (r.stderr || r.stdout || '').trim().split('\n'); return ls.find(l => /Error|エラー/.test(l)) || ls.pop() || '終了コード ' + r.status; };
+  (r.status === 0 ? ok : ng).push(n + (r.status === 0 ? '' : ': ' + why()));
 }
 const py = ['python3', 'python', 'py'].find(c => spawnSync(c, ['--version'], { encoding: 'utf8' }).status === 0);
 const PY_SCRIPTS = ['tiff-pdf-make.py', 'jxl-jxr-make.py'];
@@ -28,5 +42,6 @@ else {
   }
 }
 console.log('作った: ' + ok.length + ' 本 (' + ok.join('・') + ')');
+for (const s of skipped) console.log('-- 飛ばした: ' + s);
 for (const s of ng) console.log('!! ' + s);
 process.exitCode = ng.length ? 1 : 0;

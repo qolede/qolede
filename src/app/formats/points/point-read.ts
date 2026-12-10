@@ -671,7 +671,10 @@ async function readText(file: File, name: string, o: PointCtx): Promise<PointSet
     // 6 万 5 千行ずつ読む (部品の出力を小さく保つ)
     for (;;) {
       const n = km.text_points(b.ptr, b.len, a, NL, charDelim, cp.ptr, skipLeft, lineNo, k, last ? 1 : 0, 65536) >>> 0;
-      const rec = new Float64Array(km.memory.buffer, km.result_ptr() >>> 0, n * 10);
+      // 【修正 0.1791】1 行も返らなかった回 (改行の無い 1 行だけ・見出しの行だけの片) は並びを作らない。部品の結果が空のときの
+      //   位置は 8 の倍数でないので、0.1597〜0.1790 は Float64Array が RangeError を出し「ビューワの不具合かもしれません」と出た
+      //   (見出しと 1 点だけで最後に改行の無い CSV など。30 回目のレビュー R3)
+      const rec = n ? new Float64Array(km.memory.buffer, km.result_ptr() >>> 0, n * 10) : new Float64Array(0);
       skipLeft = km.text_state(1); lineNo = km.text_state(2); a = km.text_state(0);
       for (let q = 0; q < rec.length; q += 10) {
         const kind = rec[q];

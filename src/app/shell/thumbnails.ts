@@ -187,7 +187,10 @@ export async function processThumbQueue() {
       // 【修正】どんなエラーが起きても確実にBlob URLを解放する
       if (task.url) revokePreviewUrl(task.url);
       task.canvas.classList.remove('qd-thumb-making');
-      if ((task.canvas as ThumbCanvas).__renderedPx) ThumbFreeze.freeze(task.canvas);   // 【追加 0.1774】描き終えたら画像にして canvas を小さく
+      // 【追加 0.1791】描けずに絵の印 (アイコン) に替えた (一覧から外れた) タイルは、前に置いた背景の画像の URL を放す。0.1774〜0.1790 は、
+      //   描いてあったタイルを列の数・色の切り替えで描き直して失敗すると、その URL が閲覧の終わりまで残った (30 回目のレビュー R5)
+      if (!task.canvas.isConnected) ThumbFreeze.drop(task.canvas);
+      else if ((task.canvas as ThumbCanvas).__renderedPx) ThumbFreeze.freeze(task.canvas);   // 【追加 0.1774】描き終えたら画像にして canvas を小さく
       ThumbProgress.done++;
       ThumbProgress.update();
     }

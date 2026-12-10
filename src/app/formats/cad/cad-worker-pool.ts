@@ -1,7 +1,7 @@
 // 【追加 0.379】01-cad-renderer.ts から分けた: 図面の解析の Worker の起こし方と取り消し、Worker から届いた図面の復元 (中身は 0.378 のまま)。
 import { UserError, errorWithKind } from '../../../common/errors';   // 【追加 0.846】
 import { CAD_BIG_MS_PER_MB, CAD_FILE_BYTES } from '../../../common/limits';
-import { streamBytes } from '../../../common/reader-context';   // 【追加 0.1772】   // 【変更 0.516】上限は台帳から
+import { readWhole } from '../../../common/reader-context';   // 【追加 0.1772】【変更 0.1791】readWhole   // 【変更 0.516】上限は台帳から
 import { Bounds2D, CadArc, CadBlock, CadCircle, CadColor, CadDimension, CadDocument, CadEllipse, CadEntity, CadHatch, CadHeader, CadInsert, CadLayer, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadViewport, CadWipeout, CadXline, EntityProperties, PaperLayout, Point2D, shxMaxBytes } from '../../../cad-engine/index';
 import { kernelsModule } from '../../../common/kernels';   // 【追加 0.1601】
 // =================================================================================================
@@ -76,20 +76,19 @@ let cadJobSeq = 0;   // 【追加 0.852】仕事の番号
 /** 【追加 0.1772】読み込みの進み具合。stage: read = ファイルを読む (f = 0〜1)、parse = 図形を読み取る (f = 0〜1。形式が知らせなければ null)、
  *  receive = 読み取った図形を受け取る (f = null) */
 export type CadProgress = (stage: 'read' | 'parse' | 'receive', f: number | null) => void;
-/** 【追加 0.1772】ファイルを少しずつ読み、読んだ割合を知らせる (丸ごとの arrayBuffer は進み具合が分からない) */
-async function readWithProgress(file: File, onProgress: CadProgress): Promise<ArrayBuffer> {
-  const out = new Uint8Array(file.size);
-  let o = 0, last = 0;
-  await streamBytes(file, value => {   // 片ずつ読む繰り返しは common/reader-context の streamBytes (0.1632 の決まり)
-    if (o + value.length > out.length) throw new Error('読んでいる間にファイルの大きさが変わりました');
-    out.set(value, o);
-    o += value.length;
+/** 【追加 0.1772】ファイルを少しずつ読み、読んだ割合を知らせる (丸ごとの arrayBuffer は進み具合が分からない)。
+ *  【変更 0.1791】読む繰り返しは common/reader-context の readWhole。stopped (中止・別の図面を開いた) が真になったら読むのをやめて null。
+ *  0.1790 までは中止を見ずに最後まで読み、1 GB の図面ではその間の数秒、図面の大きさの分のメモリーを取ったままだった (30 回目のレビュー R2) */
+async function readWithProgress(file: File, onProgress: CadProgress, stopped: () => boolean): Promise<ArrayBuffer | null> {
+  let last = 0;
+  const u8 = await readWhole(file, at => {
     const now = performance.now();
-    if (now - last > 100) { last = now; onProgress('read', o / out.length); }
-  });
-  if (o !== out.length) throw new Error('ファイルを最後まで読めませんでした');
+    if (now - last > 100) { last = now; onProgress('read', at / file.size); }
+  }, stopped);
+  if (!u8) return null;
+  if (u8.length !== file.size) throw new Error('ファイルを最後まで読めませんでした');
   onProgress('read', 1);
-  return out.buffer;
+  return u8.buffer as ArrayBuffer;
 }
 export async function parseCadInWorker(file: File, timeoutMs = 30000, slot: string | null = null, shxFile: Blob | null = null, maxBytes = CAD_FILE_BYTES, onProgress: CadProgress | null = null) {   // 【変更 0.1772】onProgress   // 【変更 0.972】shxFile = Shapefile の索引 // 30,000ms=30秒
   if (file.size > maxBytes) {
@@ -104,7 +103,8 @@ export async function parseCadInWorker(file: File, timeoutMs = 30000, slot: stri
   if (slot) { cancelCadParse(slot); cadParseSlots.set(slot, myCancel); }
   // メインスレッドで安全にバイナリ化してからWorkerへ送る
   let buffer;
-  try { buffer = onProgress && file.size > 4 * 1048576 ? await readWithProgress(file, onProgress) : await file.arrayBuffer(); } catch (e) { release(); throw e; }   // 【変更 0.1772】大きいものは少しずつ読んで進み具合を出す
+  try { buffer = onProgress && file.size > 4 * 1048576 ? await readWithProgress(file, onProgress, () => aborted) : await file.arrayBuffer(); } catch (e) { release(); throw e; }   // 【変更 0.1772】大きいものは少しずつ読んで進み具合を出す。【変更 0.1791】中止したら読むのもやめる (null)
+  if (!buffer) { release(); throw abortError(); }   // 【追加 0.1791】読んでいる間に中止した
   // 【追加 0.972】Shapefile の索引 (.shx)。読めなければ使わない (本体を頭から順に読む)
   let shx: ArrayBuffer | undefined;
   // 【変更 0.977】本体から見て多すぎる分は読まない (shxOffsets が「大きすぎる」と知らせる)
