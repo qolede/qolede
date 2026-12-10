@@ -21,6 +21,8 @@ self.onmessage = async function (e) {
     if (kernels) provideKernels(kernels);   // 【追加 0.1601】本体が組み立てた計算の部品 (展開・CRC・JWC など)
     // 【追加 0.109】この 1 ファイルぶんの読み飛ばしを数え直す
     E.ParseWarn.reset();
+    E.ParseProgress.sink = f => self.postMessage({ job, progress: f });   // 【追加 0.1762】進み具合を本体へ (本体の待ちの表示)
+    E.ParseProgress.last = 0;
     let doc;
     if (ext === 'sfc' || ext === 'sxf') {
       doc = await E.SfcReader.parse(buffer, fileName);
@@ -56,8 +58,10 @@ self.onmessage = async function (e) {
     }
     // 【追加 0.109】読み飛ばした件数を一緒に返す。
     // doc は構造化複製でプロトタイプを失うので、素の数値と文字列で渡す。
+    self.postMessage({ job, progress: 1, stage: 'send' });   // 【追加 0.1762】これから図形を渡す (大きな図面では受け取りにも数秒かかる)
     self.postMessage({ job, success: true, doc, warn: E.ParseWarn.snapshot() });
   } catch (err) {
     self.postMessage({ job, success: false, error: err.message, kind: errorKind(err) });   // 【変更 0.846】クラスは渡らないので種類を一緒に渡す 【変更 0.852】job も返す
   }
+  E.ParseProgress.sink = null;
 };

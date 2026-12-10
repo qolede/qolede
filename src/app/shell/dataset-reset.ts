@@ -4,7 +4,7 @@ import { EpubView } from '../formats/ebook/epub-view';   // 【追加 0.1140】
 import { pageEl } from '../base/prelude';
 import { cancelCadParse } from '../formats/cad/cad-worker-pool';   // 【変更 0.1563】0.1562 までは cad-renderer の出し直しから
 import { AppState, revokePreviewUrl } from '../base/app-state';
-import { bumpGalleryGeneration, releaseGalleryCanvases, thumbObserver } from './thumbnails';
+import { ThumbProgress, bumpGalleryGeneration, releaseGalleryCanvases, thumbObserver } from './thumbnails';
 import { PdfDisplay, PdfPane } from '../formats/pdf/pdf-view';
 import { OfficeView } from '../formats/office/office-view';
 import { TextView } from '../formats/text/text-view';
@@ -107,6 +107,7 @@ export function resetAppState() {
   // AppState.thumbQueue = []; // ← 重複リセットを削除
   // 実行中ループの所有フラグは、そのループの finally で解除する。
   AppState.isThumbPaused = true;
+  ThumbProgress.update(true);   // 【追加 0.1762】縮小画像の進み具合を消す
   document.querySelectorAll('.viewer-element').forEach((el: any) => el.style.display = 'none');
   const galleryContainer = document.getElementById('gallery-container');
   if (galleryContainer) {

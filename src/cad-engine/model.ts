@@ -35,6 +35,20 @@ export const ParseWarn = {
   },
   snapshot() { return { count: ParseWarn.count, samples: ParseWarn.samples.slice(), solids: ParseWarn.solids, proxies: ParseWarn.proxies, xrefs: ParseWarn.xrefs.slice() }; }
 };
+// 【追加 0.1762】読み取りの進み具合 (0〜1)。Worker が sink に本体へ送る口を入れる (cad-engine/worker)。読み取り部は区切りのよい所で
+//   report を呼ぶ (今は DynaCAD の本体を戻す所と図形にする所)。呼ばない形式は「進み具合は分からない」(待ちの帯は行き来する) のまま。
+//   送りすぎないよう 0.1 秒に 1 回まで
+export const ParseProgress = {
+  sink: null as ((f: number) => void) | null,
+  last: 0,
+  report(f: number) {
+    if (!ParseProgress.sink) return;
+    const now = Date.now();
+    if (now - ParseProgress.last < 100 && f < 1) return;
+    ParseProgress.last = now;
+    ParseProgress.sink(Math.max(0, Math.min(1, f)));
+  },
+};
 // =================================================================================================
 export class Point2D { // mathacad/model/Point2D.java
   // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)

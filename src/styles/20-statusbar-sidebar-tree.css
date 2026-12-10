@@ -398,3 +398,13 @@
 /* 【追加 0.1048】0 件の分類 (打合せ簿の使っていない種類など) は薄く */
 .tree-row.is-empty-group .tree-label { opacity: 0.45; }
       }   /* @layer qd-chrome */
+
+      /* 【追加 0.1762】縮小画像を作っている間の進み具合 (shell/thumbnails の ThumbProgress)。文字と細い帯 */
+      #sb-thumbs { flex: 0 1 auto; display: inline-flex; align-items: center; gap: 6px; padding: 0 6px; white-space: nowrap; overflow: hidden; }
+      #sb-thumbs[hidden] { display: none; }
+      #sb-thumbs .sb-thumbs-bar { display: inline-block; width: 60px; height: 5px; border-radius: 3px; background: rgba(127, 127, 127, 0.3); overflow: hidden; }
+      #sb-thumbs .sb-thumbs-bar i { display: block; height: 100%; width: 0; background: var(--c-accent, #1976d2); transition: width 0.2s; }
+      /* 作っている最中のタイル (図面など、できるまで白いもの) は、うっすら動く地にする */
+      canvas.qd-thumb-making { background: linear-gradient(90deg, rgba(127,127,127,0.08) 25%, rgba(127,127,127,0.22) 50%, rgba(127,127,127,0.08) 75%) 0 0 / 200% 100%; animation: qd-thumb-shimmer 1.2s linear infinite; }
+      @keyframes qd-thumb-shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+      @media (prefers-reduced-motion: reduce) { canvas.qd-thumb-making { animation: none; } }
