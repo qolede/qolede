@@ -20,6 +20,7 @@ import type { TreeDataNode } from '../shell/tree-view';
 import { ReadLog } from '../base/read-log';   // 【追加 0.861】
 import { FormatSummary } from './format-summary';   // 【追加 0.867】
 import { SpecCheck } from './spec-check-view';   // 【追加 0.963】
+import { xmlErrorText, xmlParserError } from '../../common/xml-error';   // 【追加 0.1931】parsererror の見分けを 1 つに (36 回目のレビュー RF1)
 // 【追加 0.339】型。フォルダ・ファイルの並びを作るときの行 (parent が親の id。'#' は根の上)
 interface JsTreeNode { id: string; parent: string; text: string; label?: string; icon: string; state?: { opened: boolean }; customOrder: number; missing?: boolean; }
 /** 管理 XML から拾ったファイル 1 つの情報 */
@@ -408,9 +409,9 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
       let cleanText = stripXmlDeclEncoding(text).replace(/\bxmlns="[^"]*"/gi, '');
       const doc = new DOMParser().parseFromString(cleanText, "text/xml");
       // DOMParser固有の構文エラー検知
-      const parserError = doc.querySelector('parsererror');
+      const parserError = xmlParserError(doc);
       if (parserError) {
-        throw new Error('XML構文エラー: ' + parserError.textContent);
+        throw new Error('XML構文エラー: ' + xmlErrorText(parserError));   // 【変更 0.1931】英語の前置きを外す
       }
       xmlFile.parsedDoc = doc;
       xmlFile.xmlRoot = doc.documentElement ? doc.documentElement.localName || doc.documentElement.nodeName : '';   // 【追加 0.938】ツリーに出すかの判定に使う (923-01)

@@ -24,7 +24,7 @@ import { AppState, revokePreviewUrl } from '../../base/app-state';
 import type { FileRec } from '../../base/file-rec';
 import { decodeTiffPage } from '../image/tiff-queue';
 import { sniffTextEncoding } from '../../../common/text-encoding';
-import { ATTR, TILES, baseButtons, ensureLeafletCss, leafletCredit } from './geo-map';   // 【変更 0.1675】baseButtons・leafletCredit
+import { ATTR, TILES, baseButtons, ensureLeafletCss, leafletCredit, popTable } from './geo-map';   // 【変更 0.1675】baseButtons・leafletCredit、【変更 0.1931】popTable
 import { htmlButton } from '../../../common/html';   // 【変更 0.1733】0.1732 までは geo-map の mapButton
 import { GEOGRAPHIC_EPSG, PlaneCoords } from './plane-coords';
 import { Dbf, Prj, ShpView, windingOf } from './shapefile-view';
@@ -830,9 +830,7 @@ export const GeoOverlay = {
     const color = COLORS[GeoOverlay.items.indexOf(i) % COLORS.length];
     const group = L.featureGroup();
     const pop = (ev: L.LeafletMouseEvent, rows: [string, string][]) => {
-      const t = document.createElement('table');
-      t.className = 'gm-pop';
-      for (const [a, b] of rows) { const tr = document.createElement('tr'); const th = document.createElement('th'), td = document.createElement('td'); th.textContent = a; td.textContent = b; tr.append(th, td); t.appendChild(tr); }
+      const { t } = popTable(rows);   // 【変更 0.1931】RF2
       L.popup({ maxWidth: 360, maxHeight: 320 }).setLatLng(ev.latlng).setContent(t).openOn(map);
     };
     const f3 = (v: number) => v.toLocaleString('ja-JP', { minimumFractionDigits: 3, maximumFractionDigits: 3 });
@@ -937,9 +935,7 @@ export const GeoOverlay = {
       onEachFeature: (f, ly) => {
         const k = Number((f as any).properties.k);
         ly.on('click', (ev: L.LeafletMouseEvent) => {
-          const t = document.createElement('table');
-          t.className = 'gm-pop';
-          const add = (a: string, b: string) => { const tr = document.createElement('tr'); const th = document.createElement('th'), td = document.createElement('td'); th.textContent = a; td.textContent = b; tr.append(th, td); t.appendChild(tr); };
+          const { t, add } = popTable();   // 【変更 0.1931】RF2
           if (k < 0) add('図郭', String((f as any).properties.sheet));
           else if (m.elems[k]) for (const [a, b] of DmView.elemRows(m, m.elems[k])) add(a, b);
           add('ファイル', i.rec.name);
@@ -969,9 +965,7 @@ export const GeoOverlay = {
     for (const [ly, parts] of r.byLayer) {
       L.polyline(parts, { color, weight: 1.2, opacity: 0.95 })
         .on('click', (ev: L.LeafletMouseEvent) => {
-          const t = document.createElement('table');
-          t.className = 'gm-pop';
-          const add = (a: string, b: string) => { const tr = document.createElement('tr'); const th = document.createElement('th'), td = document.createElement('td'); th.textContent = a; td.textContent = b; tr.append(th, td); t.appendChild(tr); };
+          const { t, add } = popTable();   // 【変更 0.1931】RF2
           add('画層', ly); add('座標系', xf.label); add('ファイル', i.rec.name);
           L.popup({ maxWidth: 360 }).setLatLng(ev.latlng).setContent(t).openOn(map);
         }).addTo(group);
@@ -1026,9 +1020,7 @@ export const GeoOverlay = {
       let x: number, y: number;
       if (crs.kind === 'geo') { x = ev.latlng.lng; y = ev.latlng.lat; } else { const q = PlaneCoords.fromLatLon(zone!, ev.latlng.lat, ev.latlng.lng); x = q[1]; y = q[0]; }
       const v = g.aff.b || g.aff.d ? null : gridSample(g, x, y);
-      const t = document.createElement('table');
-      t.className = 'gm-pop';
-      const add = (a: string, b: string) => { const tr = document.createElement('tr'); const th = document.createElement('th'), td = document.createElement('td'); th.textContent = a; td.textContent = b; tr.append(th, td); t.appendChild(tr); };
+      const { t, add } = popTable();   // 【変更 0.1931】RF2
       add('高さ', v === null ? '値なし' : v.toLocaleString('ja-JP', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' m');
       add(crs.kind === 'geo' ? '緯度・経度' : 'X (北)・Y (東)', crs.kind === 'geo' ? y.toFixed(6) + ', ' + x.toFixed(6) : y.toFixed(3) + ', ' + x.toFixed(3));
       add('ファイル', i.rec.name);
@@ -1046,9 +1038,7 @@ export const GeoOverlay = {
   dbfCache: new WeakMap<Blob, Promise<Awaited<ReturnType<typeof ShpView.openDbf>> | null>>(),
   async fillRow(i: GeoItem, k: number, box: HTMLElement) {
     const dbfRec = ShpView.findSibling(i.rec, 'dbf');
-    const t = document.createElement('table');
-    t.className = 'gm-pop';
-    const add = (a: string, b: string) => { const tr = document.createElement('tr'); const th = document.createElement('th'), td = document.createElement('td'); th.textContent = a; td.textContent = b; tr.append(th, td); t.appendChild(tr); };
+    const { t, add } = popTable();   // 【変更 0.1931】RF2
     add('地物', i.rec.name + ' の ' + (k + 1).toLocaleString() + ' 番');
     try {
       if (!dbfRec || !dbfRec.file) add('属性', '属性のファイル (.dbf) がありません');

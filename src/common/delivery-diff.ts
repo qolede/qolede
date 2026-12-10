@@ -5,6 +5,7 @@
 // =================================================================================================
 import { specRoots } from './spec-check';
 import { bareXml } from './xml-prolog';
+import { xmlParserError } from './xml-error';   // 【追加 0.1931】parsererror の見分けを 1 つに (36 回目のレビュー RF1)
 
 interface DiffSide<T> { path: string; key: string; item: T; }
 // 【追加 0.994】outA・outB: 基準のフォルダの外にあって比べなかったファイルの数 (0.994 のレビュー R3。0.993 は黙って比べず、
@@ -51,7 +52,7 @@ export function pairFiles<T>(a: { path: string; item: T }[], b: { path: string; 
 export function xmlLeaves(text: string): Map<string, string> | null {
   const clean = bareXml(text, true);   // 【変更 0.1911】common/xml-prolog (RF1)
   const doc = new DOMParser().parseFromString(clean, 'text/xml');
-  if (doc.getElementsByTagName('parsererror').length || !doc.documentElement) return null;
+  if (xmlParserError(doc) || !doc.documentElement) return null;
   const out = new Map<string, string>();
   const walk = (el: Element, path: string) => {
     const kids = Array.from(el.children);

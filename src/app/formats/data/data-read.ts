@@ -1,6 +1,7 @@
 // 【変更 0.559】24-data-tree.ts から分けた: 木の型と読み取り (中身は同じ)。画面を作らない。
 import { CORE_SCHEMA, NOT_RESOLVED, intCoreTag, loadAll } from 'js-yaml';   // 【変更 0.808】YAML の大きい整数のスキーマ
 import { FormatError } from '../../../common/errors';   // 【追加 0.846】
+import { xmlErrorText, xmlParserError } from '../../../common/xml-error';   // 【追加 0.1931】
 import { JSON_PRETTY_EXTRA_BYTES, JSON_PRETTY_GROWTH } from '../../../common/limits';   // 【追加 0.769】
 import { LandXml } from '../landxml/landxml-summary';
 
@@ -113,14 +114,6 @@ export const Xml = {
     }
     return out;
   },
-  _errNs: undefined as string | null | undefined,
-  errorNs(): string | null {
-    if (Xml._errNs === undefined) {
-      try { const pe = new DOMParser().parseFromString('<', 'application/xml').getElementsByTagName('parsererror')[0]; Xml._errNs = pe ? pe.namespaceURI : null; }
-      catch (e) { Xml._errNs = null; }
-    }
-    return Xml._errNs ?? null;
-  },
   // 【追加 0.694】xml:space="preserve" の中か (自分か祖先)。その葉の値は前後の空白も値として写す (0.653 のレビューの X33)
   preserve(n: Node): boolean {
     for (let e: Node | null = n; e && e.nodeType === 1; e = e.parentNode) {
@@ -140,13 +133,11 @@ export const Xml = {
   // ブラウザが読み取りの誤りを入れた parsererror から、行・桁と理由を取り出す
   // 【変更 0.694】ブラウザーが入れる parsererror だけを読み取りの誤りとする (名前空間で見分ける)。0.680 までは名前が parsererror の要素なら
   // 正しい XML の中のデータの要素でも誤りとしていた (0.653 のレビューの X44)。ブラウザーの名前空間は、わざと壊した XML を読んで調べる
+  // 【変更 0.1931】見分けと文は common/xml-error に (36 回目のレビュー R1・RF1)。0.1911 までは理由の後ろに Chromium の
+  // 「Below is a rendering of the page up to the first error.」が付いていた (textContent に改行が無いため)
   errorOf(doc: Document) {
-    const ns = Xml.errorNs();
-    const pe = Array.from(doc.getElementsByTagName('parsererror')).find(e => ns === null || e.namespaceURI === ns);
-    if (!pe) return null;
-    const t = pe.textContent || '';
-    const m = /line (\d+) at column (\d+):\s*([^\n]*)/.exec(t);
-    return m ? m[1] + ' 行 ' + m[2] + ' 桁: ' + m[3].trim() : (t.trim().split('\n')[0] || 'XML として読み取れません');
+    const pe = xmlParserError(doc);
+    return pe ? xmlErrorText(pe) : null;
   }
 };
 

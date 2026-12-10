@@ -43,6 +43,11 @@ function prefixOf(xml: string, uri: RegExp): string | null {
 const yesNo = (v: string) => /^true$/i.test(v) ? 'はい' : /^false$/i.test(v) ? 'いいえ' : v;
 
 /** XMP の文字から黒板の項目を読む。黒板の名前空間が無ければ null */
+// 【修正 0.1931】rdf:li の項目 1 つ。中身の無い <rdf:li/> (属性つきの <rdf:li … /> も) を開きのタグと見ない。0.1911 までは <rdf:li\b[^>]*> が
+// 「/>」まで飲み込み、次の項目の </rdf:li> までを 1 つの中身として読んでいた (空の項目の次の値が前の項目と混ざる・測定の項目が 1 つ消える)。
+// 35 回目のレビューで見本が無く見送った項目を、XMP の書き方 (空の要素は /> で閉じてよい) から採った (36 回目のレビュー R2)
+const RDF_LI = /<rdf:li\b(?:[^>]*[^/>])?(?:\/>|>([\s\S]*?)<\/rdf:li>)/g;
+
 export function boardFromXmp(xmp: string): Board | null {
   const p = prefixOf(xmp, /^https?:\/\/dcpadv\.org\/schema\/[\d.]+\/photoinfo\/?$/i);
   if (!p) return null;
@@ -62,8 +67,8 @@ export function boardFromXmp(xmp: string): Board | null {
     if (parts.length === 1) blocks.push(['', parts[0]]);
     else for (let i = 1; i < parts.length; i += 2) blocks.push([decodeXmlEntities(parts[i]).trim(), (i === 1 ? parts[0] : '') + parts[i + 1]]);
     for (const [cls, body] of blocks) {
-      for (const li of body.matchAll(/<rdf:li\b[^>]*>([\s\S]*?)<\/rdf:li>/g)) {
-        const f = (n: string) => { const r = new RegExp('<' + reEsc(ip) + ':' + n + '>([\\s\\S]*?)</' + reEsc(ip) + ':' + n + '>').exec(li[1]); return r ? textOf(r[1]) : ''; };
+      for (const li of body.matchAll(RDF_LI)) {
+        const f = (n: string) => { const r = new RegExp('<' + reEsc(ip) + ':' + n + '>([\\s\\S]*?)</' + reEsc(ip) + ':' + n + '>').exec(li[1] || ''); return r ? textOf(r[1]) : ''; };
         const it: BoardMeasure = { cls, name: f('Name'), design: f('DesignedValue'), measured: f('MeasuredValue'), unit: f('UnitName') };
         if (it.name || it.design || it.measured) b.measures.push(it);
       }
@@ -74,7 +79,7 @@ export function boardFromXmp(xmp: string): Board | null {
     const name = m[1], inner = m[2] || '';
     const label = BOARD_LABELS[name] || name;
     let v: string;
-    if (/<rdf:li\b/.test(inner)) v = [...inner.matchAll(/<rdf:li\b[^>]*>([\s\S]*?)<\/rdf:li>/g)].map(x => textOf(x[1])).filter(Boolean).join('・');
+    if (/<rdf:li\b/.test(inner)) v = [...inner.matchAll(RDF_LI)].map(x => textOf(x[1] || '')).filter(Boolean).join('・');
     else v = textOf(inner);
     if (name === 'IsRepresentative' || name === 'IsFrequencyOfSubmission') v = yesNo(v);
     if (!(label in b.terms)) b.terms[label] = v;

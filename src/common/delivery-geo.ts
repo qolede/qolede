@@ -6,6 +6,7 @@
 //   ・点が枠のどれかに入るか (枠の辺から 0.0005 度 = 50 m ほどの余裕を持たせる。GPS の誤差のため)。
 // =================================================================================================
 import { bareXml } from './xml-prolog';
+import { xmlParserError } from './xml-error';   // 【追加 0.1931】parsererror の見分けを 1 つに (36 回目のレビュー RF1)
 
 export interface GeoBox { west: number; east: number; south: number; north: number; label: string; }
 
@@ -22,7 +23,7 @@ const nameOf = (e: Element) => e.localName || e.nodeName;
 export function boxesFromIndex(text: string): GeoBox[] {
   const clean = bareXml(text, false);   // 【変更 0.1911】common/xml-prolog (RF1)
   const doc = new DOMParser().parseFromString(clean, 'text/xml');
-  if (doc.getElementsByTagName('parsererror')[0] || !doc.documentElement) return [];
+  if (xmlParserError(doc) || !doc.documentElement) return [];
   const all = Array.from(doc.getElementsByTagName('*'));
   const leaf = (n: string) => { const e = all.find(x => nameOf(x) === n && !x.children.length); return e ? (e.textContent || '').trim() : ''; };
   const label = leaf('工事名称') || leaf('業務名称');

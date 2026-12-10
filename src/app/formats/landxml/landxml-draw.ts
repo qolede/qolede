@@ -23,6 +23,7 @@ import { noticeBox } from '../../base/prelude';   // 【追加 0.1635】
 import type { CsInfo } from '../geo/plane-coords';
 import { WheelZoomDir } from '../../base/view-prefs';
 import { GlNote } from '../../shell/gl-note';   // 【追加 0.1017】WebGL2 が使えない・止まったときの知らせ
+import { xmlParserError } from '../../../common/xml-error';   // 【追加 0.1931】parsererror の見分けを 1 つに (36 回目のレビュー RF1)
 
 type P2 = [number, number];
 interface Box { x0: number; y0: number; x1: number; y1: number }
@@ -1000,7 +1001,7 @@ export const LandXmlDraw = {
   thumb(text: string, canvas: HTMLCanvasElement, size: number): boolean {
     if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1);
     const doc = new DOMParser().parseFromString(text, 'application/xml');
-    if (doc.getElementsByTagName('parsererror').length) return false;
+    if (xmlParserError(doc)) return false;
     return Thumb.draw(doc, canvas, size);
   },
   // 図の部品が描けるものがあるか (タブごと)
@@ -1021,7 +1022,7 @@ export const LandXmlDraw = {
     LandXmlDraw.host = host;
     if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1);
     const doc = new DOMParser().parseFromString(text, 'application/xml');
-    if (doc.getElementsByTagName('parsererror').length) {
+    if (xmlParserError(doc)) {
       LandXmlDraw.message(host, '図にできません', 'XML として読み取れませんでした。「文字」で中身を確かめてください。');
       return [];
     }
@@ -1080,7 +1081,7 @@ export const LandXmlDraw = {
       if (!r || !alive()) return;
       if ('over' in r) { host.textContent = ''; LandXmlDraw.message(host, '図にできません', r.over + ' 文字としては表示できます。'); return; }   // 【追加 0.857】
       const doc = new DOMParser().parseFromString(r.rest, 'application/xml');
-      if (doc.getElementsByTagName('parsererror').length) { host.textContent = ''; LandXmlDraw.message(host, '図にできません', 'XML として読み取れませんでした。'); return; }
+      if (xmlParserError(doc)) { host.textContent = ''; LandXmlDraw.message(host, '図にできません', 'XML として読み取れませんでした。'); return; }
       const m = Read.model(doc, r.box);
       let lo = Infinity, hi = -Infinity;
       for (const t of r.tins) {

@@ -9,6 +9,7 @@
 // 画面の外の部品を読まない。
 // =================================================================================================
 import { htmlEl } from '../../../common/html';   // 【変更 0.1674】要素を作る小道具は common/html の htmlEl に 1 つ (0.1673 まではこのファイルに写しがあった)
+import { xmlParserError } from '../../../common/xml-error';   // 【追加 0.1931】parsererror の見分けを 1 つに (36 回目のレビュー RF1)
 const kids = (e: Element) => Array.from(e.children);
 const kid = (e: Element | null | undefined, name: string) => (e ? kids(e).find(c => c.localName === name) : undefined) || null;
 const val = (e: Element | null | undefined, name: string) => { const k = kid(e, name); return k ? (k.textContent || '').trim() : ''; };
@@ -191,7 +192,7 @@ export const SoilTable = {
     wrap.style.fontSize = SoilTable.fontSize + 'px';
     host.appendChild(wrap);
     SoilTable.wrap = wrap;
-    const err = doc.getElementsByTagName('parsererror')[0];
+    const err = xmlParserError(doc);
     if (err || !doc.documentElement) {
       wrap.appendChild(htmlEl('div', 'ifc-msg', 'XML として読み取れませんでした。「文字」で中身を見られます。'));
       return [];

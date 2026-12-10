@@ -277,10 +277,10 @@
   "why": "解析して、木は textContent で作る"
  },
  {
-  "file": "app/formats/data/data-read.ts",
+  "file": "common/xml-error.ts",
   "match": "new DOMParser().parseFromString('<', 'application/xml')",
   "method": "parse-only",
-  "why": "わざと壊した固定の文字列を読んで、読み取りの誤りの要素の名前空間を調べるだけ (0.694)"
+  "why": "わざと壊した固定の文字列を読んで、読み取りの誤りの要素の名前空間を調べるだけ (0.694 のデータツリー・0.900 の Office の 2 つを 0.1931 で 1 つに)"
  },
  {
   "file": "app/delivery/xml-in-tree.ts",
@@ -361,12 +361,7 @@
   "method": "parse-only",
   "why": "サニタイザの内蔵の予備。解析した木から許したものだけを残す"
  },
- {
-  "file": "office-core/prelude.ts",
-  "match": "new DOMParser().parseFromString('<', 'application/xml')",
-  "method": "parse-only",
-  "why": "わざと壊した固定の文字列を読んで、読み取りの誤りの要素の名前空間を調べるだけ (0.900)"
- },
+ 
  {
   "file": "office-core/prelude.ts",
   "match": "new DOMParser().parseFromString(text, 'application/xml')",

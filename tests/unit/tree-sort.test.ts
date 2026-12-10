@@ -183,7 +183,9 @@ describe('受入試験 (仕様書 7 節)', () => {
     expect(modeAvailable('date-asc', meta.values())).toBe(true);
     expect(order([folder('root', [file('root/b.txt'), file('root/a.txt')])], 'name', meta)).toEqual(['root/a.txt', 'root/b.txt']);
     // 壊れた XML は種類を見分けない (読み込み側は parsererror で飛ばし、上限超過は読まない)
-    expect(detectXmlProfile(parse('<photodata><parsererror>XML構文エラー</parsererror></photodata>'))).toBeNull();
+    // 【変更 0.1931】本当に壊れた XML で確かめる。0.1911 までは名前空間の無い <parsererror> の要素で代わりにしていたが、それは正しい XML の
+    // データの要素で、ブラウザーの入れた誤りではない (common/xml-error が名前空間で見分ける。36 回目のレビュー RF1)
+    expect(detectXmlProfile(parse('<photodata><写真情報></photodata>'))).toBeNull();
   });
   test('T08 各フォルダの直下だけを並べ、フォルダの位置は変えない', () => {
     const tree = [folder('root', [

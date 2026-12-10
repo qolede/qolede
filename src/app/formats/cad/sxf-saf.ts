@@ -14,6 +14,7 @@ import { AppState } from '../../base/app-state';
 import type { FileRec } from '../../base/file-rec';
 import { sniffTextEncoding } from '../../../common/text-encoding';
 import { SxfArchive } from './sxf-archive';   // 【追加 0.1097】
+import { xmlParserError } from '../../../common/xml-error';   // 【追加 0.1931】parsererror の見分けを 1 つに (36 回目のレビュー RF1)
 
 export interface SafSet { id: string; name: string; version: string; designedBy: string; figures: number }
 export interface SafInfo { version: string; sets: SafSet[]; figures: number; images: Map<string, string>; files: string[]; figIds?: string[]; attrs?: Map<string, SafFigure> }
@@ -29,7 +30,7 @@ export const SxfSaf = {
   parse(text: string): SafInfo {
     if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1);
     const doc = new DOMParser().parseFromString(text, 'application/xml');
-    if (doc.getElementsByTagName('parsererror').length) throw new Error('XML として読み取れません');
+    if (xmlParserError(doc)) throw new Error('XML として読み取れません');
     const root = doc.documentElement;
     if (!root || local(root) !== 'SxfAttributeXML') throw new Error('根の要素が SxfAttributeXML ではありません');
     // 【変更 0.579】属性セットは根の直下。Ver.3.0 は Figure の直下に AttributeSet を直に書く形もある (3.1 は AttrSetRef)。

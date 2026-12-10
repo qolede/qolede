@@ -14,6 +14,7 @@ import { decodeXmlBytes } from '../../../common/text-encoding';   // 【追加 0
 import type { ZipEntry } from '../../../common/zip';
 import { FormatError, UserError } from '../../../common/errors';
 import { EPUB_PART_BYTES, EPUB_TOC_DEPTH, EPUB_TOC_ENTRIES, EPUB_VIEWPORT_PX } from '../../../common/limits';
+import { xmlParserError } from '../../../common/xml-error';   // 【追加 0.1931】parsererror の見分けを 1 つに (36 回目のレビュー RF1)
 
 interface EpubItem { id: string; path: string; type: string; props: string[]; fallback: string }
 interface EpubSpineItem { idref: string; path: string; type: string; linear: boolean; fixed: boolean; props: string[] }
@@ -56,7 +57,7 @@ export function attrNs(e: Element, ns: string, local: string): string {
 /** XML を解析する。壊れていれば FormatError */
 function parseXml(src: string, what: string): Document {
   const doc = new DOMParser().parseFromString(src, 'application/xml');
-  if (doc.getElementsByTagName('parsererror').length) throw new FormatError('EPUB の' + what + 'を XML として読めませんでした。');
+  if (xmlParserError(doc)) throw new FormatError('EPUB の' + what + 'を XML として読めませんでした。');
   return doc;
 }
 
@@ -266,7 +267,7 @@ export class EpubBook {
   /** 本文の XHTML を解析する。XML として読めなければ HTML として読む (XHTML の決まりに外れた EPUB もある) */
   static parseContent(src: string): Document {
     const x = new DOMParser().parseFromString(src, 'application/xhtml+xml');
-    if (!x.getElementsByTagName('parsererror').length && x.documentElement) return x;
+    if (!xmlParserError(x) && x.documentElement) return x;
     return new DOMParser().parseFromString(src, 'text/html');
   }
   entryOf(path: string): ZipEntry | undefined { return this.entries.get(path) || this.lower.get(path.toLowerCase()); }
