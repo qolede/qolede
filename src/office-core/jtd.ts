@@ -1,5 +1,6 @@
 import { EMF_FONT_HEIGHT, EMF_POLY_ITEMS, EMF_POLY_POINTS, EMF_RECORDS_JTD, JTD_DRAW_SIDE, JTD_FRAMES, JTD_IMAGE_PIXELS, JTD_LAYOUT_BOXES, JTD_SNAPSHOT_RECORDS, PARA_HEAD_SCAN, METAFILE_EMF_WRAP_BYTES, METAFILE_WMF_WRAP_BYTES, WMF_DIB_BYTES, WMF_EXTENT, WMF_RECORDS, WMF_SVG_PARTS } from '../common/limits';   // 【変更 0.516】上限は台帳から
 import { crc32 } from '../common/crc32';   // 【追加 0.1514】PNG のチャンクの確かめ
+import { colorrefHex } from '../common/color';   // 【追加 0.1951】
 // -------------------------------------------------------------------------------------------------
 // 入口: ファイルの中身 (拡張子ではなく先頭のバイト) で形式を見分けて開く
 // -------------------------------------------------------------------------------------------------
@@ -420,7 +421,7 @@ function gciSvg(b: Uint8Array): JtdVector | null {
   const W = u(72), H = u(76);
   // 【変更 0.290】上限を 20000 から 100000 にした (見本の文書A.jtd の図は幅 30203 で、描かずに文字の一覧になっていた。round28)
   if (!(W > 0 && H > 0 && W <= JTD_DRAW_SIDE && H <= JTD_DRAW_SIDE)) return null;
-  const hex = (c: number) => '#' + [c & 255, (c >>> 8) & 255, (c >>> 16) & 255].map(n => n.toString(16).padStart(2, '0')).join('');
+  const hex = colorrefHex;   // 【変更 0.1951】common/color の colorrefHex (37 回目のレビュー RF2)
   const penHex = (c: number) => ((c & 0xffffff) === 0xffffff ? '#000000' : hex(c));
   let ox = 0, oy = 0, sx = 1, sy = 1, penC = '#000000', penW = 1, dash = false, brush = '#ffffff', textC = '#000000';
   let font: string | null = null, size: number | null = null, angle = 0, inPath = false, markR = 18;

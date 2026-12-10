@@ -7,13 +7,14 @@
 import { downloadBlob } from '../../common/dispose';
 import { inspectCsv, INSPECT_LABEL, mergeMarks, parseInspectCsv } from '../../common/inspect-marks';
 import type { InspectMark, InspectState } from '../../common/inspect-marks';
-import { initModal, modalHide, modalShow, pageEl, showToast } from '../base/prelude';
+import { imeBusy, initModal, modalHide, modalShow, pageEl, showToast } from '../base/prelude';
 import { AppState } from '../base/app-state';
 import { showPreview } from '../shell/show-preview';
 import { TreeView } from '../shell/tree-view';
 import { PrintUi } from '../shell/print';
 import { InspectStore } from './inspect-store';
 import { htmlEl } from '../../common/html';   // 【変更 0.1674】要素を作る小道具は common/html の htmlEl に 1 つ (0.1673 まではこのファイルに写しがあった)
+import { localStamp } from '../../common/date-text';   // 【追加 0.1951】
 
 export const InspectPanel = {
   pop: null as HTMLElement | null,
@@ -38,6 +39,13 @@ export const InspectPanel = {
     InspectPanel.flushNote();
     InspectPanel.pop.hidden = true;
     InspectPanel.syncButton();
+  },
+  /** 【追加 0.1951】閉じて、欄の中にあったフォーカスをツールバーのボタンに戻す (ボタンが見えないときは戻さない) */
+  hideToButton() {
+    const inside = !!InspectPanel.pop && InspectPanel.pop.contains(document.activeElement);
+    InspectPanel.hide();
+    const b = document.getElementById('tb-inspect');
+    if (inside && b && b.getClientRects().length) b.focus();
   },
   syncButton() {
     const b = document.getElementById('tb-inspect');
@@ -135,8 +143,7 @@ export const InspectPanel = {
   },
   stamp(at: number) {
     if (!at) return '';
-    const d = new Date(at), p = (n: number) => String(n).padStart(2, '0');
-    return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes());
+    return localStamp(at);   // 【変更 0.1951】common/date-text の 1 つを使う
   },
   renderList() {
     const c = InspectStore.counts();
@@ -235,7 +242,14 @@ export const InspectPanel = {
     InspectStore.listeners.push(() => InspectPanel.onChanged());
     const tb = document.getElementById('tb-inspect');
     if (tb) tb.addEventListener('click', () => InspectPanel.toggle());
-    pageEl('ip-close').addEventListener('click', () => InspectPanel.hide());
+    pageEl('ip-close').addEventListener('click', () => InspectPanel.hideToButton());   // 【変更 0.1951】ボタンにフォーカスを戻す
+    // 【追加 0.1951】欄の中 (ひとことの欄も) で Esc を押したら閉じて、フォーカスをツールバーのボタンに戻す。変換中の Esc は変換の取り消しなので見ない。
+    //   0.1950 までは閉じず、ひとことの欄では Esc で離れるだけ、× で閉じるとフォーカスが行き先を失った (37 回目のレビュー R1)
+    InspectPanel.pop.addEventListener('keydown', e => {
+      if (e.key !== 'Escape' || imeBusy(e)) return;
+      e.preventDefault(); e.stopPropagation();
+      InspectPanel.hideToButton();
+    });
     InspectPanel.pop.querySelectorAll<HTMLButtonElement>('.ip-state').forEach(b => b.addEventListener('click', () => InspectPanel.setState((b.dataset.state || '') as InspectState)));
     pageEl('ip-next').addEventListener('click', () => { InspectPanel.flushNote(); if (InspectPanel.next) InspectPanel.next(); });
     const note = pageEl('ip-note') as HTMLTextAreaElement;

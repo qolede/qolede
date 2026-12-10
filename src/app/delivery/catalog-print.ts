@@ -12,8 +12,7 @@ import { InspectStore } from './inspect-store';
 import { RECORD_SPEC_JA } from './record-table';
 import { SpecCheck } from './spec-check-view';
 import { htmlEl } from '../../common/html';   // 【変更 0.1674】要素を作る小道具は common/html の htmlEl に 1 つ (0.1673 まではこのファイルに写しがあった)
-
-const stamp = (t: number) => { const d = new Date(t), p = (n: number) => String(n).padStart(2, '0'); return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()); };
+import { localStamp } from '../../common/date-text';   // 【追加 0.1951】日時の文字 (37 回目のレビュー RF1)
 
 const CatalogPrint = {
   /** 目録に載せるファイル。管理ファイルはツリー (AppState.files) に出ないことがあるので、読み込みで集めた全ファイル (SpecCheck.scanned) を数える。
@@ -66,7 +65,7 @@ const CatalogPrint = {
     if (c.ran && !c.running) add('簡易整合確認', c.error || c.warn ? '誤り ' + c.error + '・注意 ' + c.warn + ' (Qolédé の簡易整合確認。公式のチェックシステムの代わりではありません)' : '気になる所なし (Qolédé の簡易整合確認)');
     const ic = InspectStore.counts();
     if (ic.done || ic.issue || ic.note) add('検査の印', '検査済 ' + ic.done + '・指摘あり ' + ic.issue + (ic.note ? '・ひとことだけ ' + ic.note : ''));
-    add('出力日時', stamp(Date.now()));
+    add('出力日時', localStamp(Date.now()));   // 【変更 0.1951】common/date-text (このファイルの写しを外した)
     add('出力ソフトウェア', 'Qolédé ' + APP_VERSION);
     box.appendChild(it);
     box.appendChild(htmlEl('h2', '', 'フォルダごとのファイル'));

@@ -1,4 +1,5 @@
 import { ignored } from './ignore';
+import { localTime } from './date-text';   // 【追加 0.1951】
 // =================================================================================================
 // 【追加 0.929】開いた成果品 (フォルダ・ZIP) の履歴の保存先 (作者の依頼)。
 //
@@ -54,7 +55,7 @@ export async function sameEntry(a: RecentEntry, b: RecentEntry): Promise<boolean
 /** 開いた日時の短い書き方: 今日 15:30 / 昨日 15:30 / 11/20 09:12 / 2025/11/20 */
 export function recentWhen(time: number, now: number = Date.now()): string {
   const d = new Date(time), n = new Date(now);
-  const hm = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+  const hm = localTime(d);   // 【変更 0.1951】common/date-text の 1 つを使う
   const day = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
   const diff = Math.round((day(n) - day(d)) / 86400000);
   if (diff === 0) return '今日 ' + hm;

@@ -4,6 +4,7 @@ import { Bounds2D, CadArc, CadBlock, CadCircle, CadColor, CadDocument, CadEntity
 import type { SxfRaster } from './model';
 import { DocumentPostProcessor } from './post-process';
 import { SxfConstants } from './sxf-constants';   // 【追加 0.758】SXF の拡張線色の標準 16 色
+import { colorrefHex } from '../common/color';   // 【追加 0.1951】
 /** 【追加 0.1031】版 700 の同梱画像 1 つ (名前は書かれたまま。.gz で終わるものは圧縮した中身) */
 export interface JwwImage { name: string; data: Uint8Array }
 // =================================================================================================
@@ -816,7 +817,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
       let mojiBG = 0, mojiPad = 0;
       if (ver >= 300) { r.readDouble(); r.readDouble(); r.readDouble(); r.readDword(); r.readDouble(); r.readDouble(); mojiPad = r.readDouble(); mojiBG = r.readDword(); }   // 文字の描画状態 (【変更 0.1231】最後の値は文字を最後に描くか・文字の背景)
       for (let i = 0; i < 11; i++) r.readDouble();      // 複線間隔 10、両側複線の留線出
-      const hex = (c: number) => '#' + [c & 255, (c >>> 8) & 255, (c >>> 16) & 255].map(x => x.toString(16).padStart(2, '0')).join('');
+      const hex = colorrefHex;   // 【変更 0.1951】common/color の colorrefHex (37 回目のレビュー RF2)
       const ok = (c: number) => c >>> 0 <= 0xFFFFFF;
       const screen: string[] = [];
       for (let n = 0; n <= 9; n++) {
@@ -1222,7 +1223,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     if (p.penNumber === 10) {
       // 【変更 0.758】任意色の RGB (COLORREF)。既定の描き方では今までどおり使わず、jw_cad の画面の色にしたときに使う
       const c = reader.readDword();
-      if (c >>> 0 <= 0xFFFFFF) p.jwwScreenColor = CadColor.fromHex('#' + [c & 255, (c >>> 8) & 255, (c >>> 16) & 255].map(x => x.toString(16).padStart(2, '0')).join(''), CadColor.RGB);
+      if (c >>> 0 <= 0xFFFFFF) p.jwwScreenColor = CadColor.fromHex(colorrefHex(c), CadColor.RGB);   // 【変更 0.1951】common/color の colorrefHex (37 回目のレビュー RF2)
     }
     // 【追加 0.605】線種 (m_nPenStyle、ここでは penAttr) が 101 以上は円のソリッド (jwdatafmt.txt「円のソリッド」)。
     // 四角形として読んでいたので、中心・半径などを角の座標とみなした形の崩れた四角形を描いていた。

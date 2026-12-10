@@ -14,6 +14,7 @@
 // -------------------------------------------------------------------------------------------------
 // 【追加 0.313】型
 import { JtdFig } from './jtd-figure';
+import { colorrefHex } from '../common/color';   // 【追加 0.1951】
 /** 文字の書式の生の値 (書式の番号 → 値) */
 export type JtdxRawStyle = Map<number, number>;
 /** 文字の書式の見た目 */
@@ -227,7 +228,7 @@ function styleMap(spans: { start: number; len: number; raw: JtdxRawStyle }[]) {
   };
 }
 // 【追加 0.1021】00 BB GG RR → #rrggbb
-const rgbOf = (v: number) => '#' + [v & 255, (v >>> 8) & 255, (v >>> 16) & 255].map(c => c.toString(16).padStart(2, '0')).join('');
+const rgbOf = colorrefHex;   // 【変更 0.1951】common/color の colorrefHex (37 回目のレビュー RF2)
 // 【追加 0.1021】セルの網掛け: id 20 の最上位ビットが立つとき、id 16 の色を id 12 の % (1〜100) で白と混ぜる (ezpzfile-jtd の cell_shade。
 //   学校便りの土曜の行が 10%、週末の列が 50%、灰色の列が 100%)
 function cellShade(m: JtdxRawStyle | null): string | null {
@@ -255,8 +256,7 @@ function charStyle(raw: JtdxRawStyle | null): JtdxCharStyle {
   if (ul !== null && ul > 0 && ul !== 0xffff && flags & ATTR_UNDERLINE) s.underline = ul;
   const col = g(15);
   if (col !== null && col !== 0xffffffff && col !== 0) {
-    const hex = (v: number) => v.toString(16).padStart(2, '0');
-    s.color = '#' + hex(col & 255) + hex((col >>> 8) & 255) + hex((col >>> 16) & 255);
+    s.color = colorrefHex(col);   // 【変更 0.1951】common/color の colorrefHex (37 回目のレビュー RF2)
   }
   const bl = g(19);
   if (bl !== null && flags & ATTR_BASELINE) {

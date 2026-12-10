@@ -2,6 +2,7 @@ import { imagePlaceholder, svgEl } from './prelude';
 import { htmlEl } from '../common/html';   // 【変更 0.1674】0.1673 までは office-core/prelude
 import { twPx } from './units';
 import type { DocImg } from './word-model';
+import { colorrefHex } from '../common/color';   // 【追加 0.1951】
 // -------------------------------------------------------------------------------------------------
 // 【追加 0.417】RTF の図形 (\shp・\shpgrp) を読み、用紙の上に重ねて描く
 //
@@ -51,7 +52,7 @@ const bool = (p: Record<string, string>, k: string, d: boolean) => (p[k] === und
 const color = (p: Record<string, string>, k: string, d: string) => {
   const n = num(p, k, -1);
   if (n < 0 || (n >>> 24) !== 0) return d;
-  return '#' + [n & 255, (n >> 8) & 255, (n >> 16) & 255].map(v => v.toString(16).padStart(2, '0')).join('');
+  return colorrefHex(n);   // 【変更 0.1951】common/color の colorrefHex (37 回目のレビュー RF2)
 };
 
 // 自由な形: pVerticies "8;10;(x,y);…" と pSegmentInfo "2;9;16384;…" (MSOPATHINFO: 上 3 ビットが種類、下 13 ビットが数) を SVG の道筋に
