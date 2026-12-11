@@ -59,6 +59,7 @@ self.onmessage = async function (e) {
     // 【追加 0.109】読み飛ばした件数を一緒に返す。
     // doc は構造化複製でプロトタイプを失うので、素の数値と文字列で渡す。
     self.postMessage({ job, progress: 1, stage: 'send' });   // 【追加 0.1772】これから図形を渡す (大きな図面では受け取りにも数秒かかる)
+    try { E.TransferShare.apply(doc); } catch (e) { void e; }   // 【追加 0.2031】同じ値の色・属性を 1 つにして、渡す・受け取る手間を減らす (値は変えない)
     self.postMessage({ job, success: true, doc, warn: E.ParseWarn.snapshot() });
   } catch (err) {
     self.postMessage({ job, success: false, error: err.message, kind: errorKind(err) });   // 【変更 0.846】クラスは渡らないので種類を一緒に渡す 【変更 0.852】job も返す
