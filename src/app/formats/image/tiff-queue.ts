@@ -137,7 +137,7 @@ async function decodeTiffPageNow(file: Blob, pageIndex: number, options: TiffDec
             const cv = canvas = document.createElement('canvas');
             cv.width = e.data.width;
             cv.height = e.data.height;
-            const ctx = cv.getContext('2d');
+            const ctx = cv.getContext('2d', { willReadFrequently: true });   // 【変更 0.2121】CPU で描く canvas (toBlob で GPU からの読み戻しを待たない。rgbaToPng と同じ)
             const imageData = new ImageData(
               new Uint8ClampedArray(e.data.rgba.buffer, e.data.rgba.byteOffset, e.data.rgba.byteLength),
               e.data.width,
@@ -251,13 +251,15 @@ async function renderTiffViaPdfium(buffer: ArrayBuffer, pageIndex: number, optio
     const doc = await task.promise;
     const page = await doc.getPage(1);
     canvas.width = rw; canvas.height = rh;
-    const ctx = canvas.getContext('2d');
+    // 【変更 0.2121】どちらも CPU で描く canvas (willReadFrequently)。GPU の canvas は最後の toBlob で読み戻しを本体が同期で待ち、
+    //   PC の Edge で縮小画像 1 枚に 4〜6 秒かかることがあった (43 回目のレビュー。JPEG XL の rgbaToPng と同じ)
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
     if (!ctx) return null;
     await page.render({ canvasContext: ctx, viewport: { width: rw, height: rh } }).promise;
     let outCanvas = canvas;
     if (rw !== cw || rh !== ch) {
       small.width = cw; small.height = ch;
-      const sg = small.getContext('2d');
+      const sg = small.getContext('2d', { willReadFrequently: true });
       if (!sg) return null;
       sg.imageSmoothingQuality = 'high';
       sg.drawImage(canvas, 0, 0, cw, ch);
