@@ -45,6 +45,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   declare _lastLineWidth: any;
   declare _lastColor: any;
   declare _lastDashKey: any;
+  declare _dashMemo: WeakMap<number[], { scale: number; lts: number; arr: number[]; key: string }>;   // 【追加 0.2161】
   declare _scratchPt1: number[];
   declare _scratchPt2: number[];
   declare _byLayerCache: any;
@@ -130,6 +131,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     this._lastLineWidth = undefined;
     this._lastColor = undefined;
     this._lastDashKey = undefined;
+    this._dashMemo = new WeakMap();
     // 【性能改善 0.129】toScreen() を頂点ごとに呼ぶループ
     // (ポリライン・スプライン・ハッチ境界・ハッチ内部線)向けの
     // 使い回し配列。同時に生きている点が最大2個(線分の両端)なので
@@ -1630,7 +1632,23 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   // 白または黒を既定色に使うため。それ以外の色は作図者の意図なので
   // 見える範囲で元の色に近づける。
   // (0.116 で灰テーマを廃止。以前あった「灰背景」の分岐は削除済み。)
+  // 【追加 0.2161】結果を覚えておく (背景ごとに、色の文字 → 描く色)。描き直しのたびに図形ごとに正規表現と文字の組み立てをしていた
+  //   (図形の多い図面で描き直しの 1 割近く)。図面に出る色の数は高々数百なので、上限を超えたら捨てて数え直す
+  static _dispMemo = new Map<string, Map<string, string>>();
   static resolveDisplayColor(hex: string | null | undefined, theme: string) {
+    if (typeof hex !== 'string') return CadRenderer._resolveDisplayColor(hex, theme);
+    const t = theme || 'black';
+    let m = CadRenderer._dispMemo.get(t);
+    if (!m) { m = new Map(); CadRenderer._dispMemo.set(t, m); }
+    let v = m.get(hex);
+    if (v === undefined) {
+      v = CadRenderer._resolveDisplayColor(hex, theme);
+      if (m.size >= 4096) m.clear();
+      m.set(hex, v);
+    }
+    return v;
+  }
+  static _resolveDisplayColor(hex: string | null | undefined, theme: string) {
     theme = theme || 'black';
     const fallback = (theme === 'white') ? '#000000' : '#ffffff';
     if (!hex || typeof hex !== 'string') return fallback;
@@ -1952,8 +1970,14 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     }
     // 線種（LineType）の解決と適用
     const dashPattern = this.resolveDashArray(ent);
-    let finalDashPattern = null;
-    if (dashPattern) {
+    let finalDashPattern: number[] | null = null;
+    let dashKey = '';
+    // 【追加 0.2161】線種ごとに、最後に換算した尺度と結果を覚えておく。0.2141 までは破線の図形ごとに配列を 2 つ作り、
+    //   比べるための文字 (join) も毎回作っていた。尺度 (表示の倍率 × 用紙の縮め × 図形の線種の尺度) が同じなら結果も同じ
+    const lts0 = dashPattern ? (ent.properties().ltScale || 1) : 1;
+    const memo = dashPattern ? this._dashMemo.get(dashPattern) : undefined;
+    if (dashPattern && memo && memo.scale === effectiveScale && memo.lts === lts0) { finalDashPattern = memo.arr; dashKey = memo.key; }
+    else if (dashPattern) {
       // 【重大バグ修正】以前は各セグメントを個別にmax(0.5,...)でクランプしており、
       // かつcompositionScaleを考慮していなかった。DOT([0.5,-4]のような8倍比の
       // パターン)を大きな図面全体を用紙合成して縮小表示する際、線種パターンの値は
@@ -1972,9 +1996,10 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
       finalDashPattern = (maxSeg > 0 && maxSeg < MIN_VISIBLE) ?
         scaled.map((d: number) => d * (MIN_VISIBLE / maxSeg)) :
         scaled.map((d: number) => Math.max(0.3, d));
+      dashKey = finalDashPattern.join(',');
+      this._dashMemo.set(dashPattern, { scale: effectiveScale, lts: lts0, arr: finalDashPattern, key: dashKey });
     }
     {
-      const dashKey = finalDashPattern ? finalDashPattern.join(',') : '';
       if (this._lastDashKey !== dashKey) {
         ctx.setLineDash(finalDashPattern || []);
         this._lastDashKey = dashKey;
@@ -2116,14 +2141,12 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     // 【修正箇所3】Y軸反転アルゴリズムの堅牢化 (局所的な AffineTransform の活用)
     const c = this.toScreen(ent.center().x, ent.center().y);
     const r = Math.abs(ent.radius() * this.view.scale);
-    ctx.save();
-    ctx.translate(c[0], c[1]);
-    ctx.scale(1, -1); // 数学座標系（Y軸上向き）に戻す
+    // 【変更 0.2161】上下を返した座標 (toScreen) の上で、角度の符号と回る向きを返して描く。0.2141 までは図形ごとに save・translate・scale(1, -1)・restore
+    //   していた (図形の多い DynaCAD・DWG で save/restore だけで描き直しの 1 割ほど)。鏡に映した円弧は「角度 -θ・逆回り」と同じで、
+    //   Canvas の arc の回る量の決め方 (終わり − 始まりを 0〜2π に) も向きを返すとそのまま対応する (試験で save・scale の形と同じ点列)
     ctx.beginPath();
-    // 座標系がCADと同一になるため、CADの isCw フラグを Canvas の anticlockwise 引数としてそのまま使用可能
-    ctx.arc(0, 0, r, ent.startAngle() * Math.PI / 180, ent.endAngle() * Math.PI / 180, ent.isCw);
+    ctx.arc(c[0], c[1], r, -ent.startAngle() * Math.PI / 180, -ent.endAngle() * Math.PI / 180, !ent.isCw);
     ctx.stroke();
-    ctx.restore();
     if (dashSegEnd) {
       this._dashPhaseOffset = ctx.lineDashOffset + dashSegLenPx;
       this._dashLastPoint = dashSegEnd;
@@ -2170,12 +2193,9 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
           const ea = Math.atan2(v2.point.y - cy, v2.point.x - cx);
           const isCw = b < 0; // Bulgeが負の場合は時計回り
           const sc = this.toScreen(cx, cy, this._scratchPt1);
-          ctx.save();
-          ctx.translate(sc[0], sc[1]);
-          ctx.scale(1, -1);
           // ctx.arc は現在のパス（直前の点）から円弧の開始点まで自動的に直線を引くため、そのまま繋がる
-          ctx.arc(0, 0, rModel * this.view.scale, sa, ea, isCw);
-          ctx.restore();
+          // 【変更 0.2161】save・scale(1, -1)・restore をやめ、角度の符号と回る向きを返す (_paintArc と同じ)
+          ctx.arc(sc[0], sc[1], rModel * this.view.scale, -sa, -ea, !isCw);
           continue;
         }
       }
@@ -2455,15 +2475,11 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     const rotation = Math.atan2(wMe.y, wMe.x);
     const majorLen = Math.sqrt(wMe.x * wMe.x + wMe.y * wMe.y) * this.view.scale;
     const minorLen = majorLen * ent.minorRatio();
-    ctx.save();
-    ctx.translate(c[0], c[1]);
-    ctx.scale(1, -1);
-    ctx.rotate(rotation);
-    ctx.beginPath();
     // SFC/DXFのEllipseパラメータ角は標準的に反時計回りのため anticlockwise=false
-    ctx.ellipse(0, 0, majorLen, minorLen, 0, ent.startParam(), ent.endParam(), false);
+    // 【変更 0.2161】save・translate・scale(1, -1)・rotate・restore をやめ、上下を返した座標で 傾き・媒介変数の符号と回る向きを返して描く (_paintArc と同じ)
+    ctx.beginPath();
+    ctx.ellipse(c[0], c[1], majorLen, minorLen, -rotation, -ent.startParam(), -ent.endParam(), true);
     ctx.stroke();
-    ctx.restore();
   }
   /** 【変更 0.1673】スプラインを描く。0.1672 までは renderEntity の中にあった (中身は同じ) */
   _paintSpline(ent: CadSpline) {

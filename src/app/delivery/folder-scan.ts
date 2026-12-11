@@ -1,4 +1,5 @@
-import { MGMT_XML_BYTES, RECORD_BIG, RECORD_WORK, XML_META_BYTES } from '../../common/limits';   // 【変更 0.516】上限は台帳から
+import { MGMT_XML_BYTES, RECORD_BIG, RECORD_WORK, SCAN_OPEN_PARALLEL, XML_META_BYTES } from '../../common/limits';   // 【変更 0.516】上限は台帳から
+import { ignored } from '../../common/ignore';   // 【追加 0.2161】
 import { isManagementXml } from '../../common/spec-check';   // 【追加 0.967】管理ファイルの形の名前 (大きさの上限を分ける)
 import { escapeHtml, pageEl, showToast } from '../base/prelude';
 import { RecentOpen } from '../shell/recent-open';   // 【追加 0.929】
@@ -136,30 +137,57 @@ export function skipFolder(path: string, e: unknown) {
   console.warn('読めないフォルダを飛ばしました:', path, e);
   ScanProgress.failed.push(path);
 }
+/**
+ * 【追加 0.2161】ファイルを開く (getFile・FileSystemFileEntry.file) のを、順を保ったまま SCAN_OPEN_PARALLEL 件まで同時に待つ。
+ * 0.2141 までは 1 件ずつ待っていた。PC の OneDrive のフォルダで 1,247 件を開くのが 1 件ずつ 0.26〜0.31 秒、8 件ずつ 0.07 秒 (45 回目のレビュー)。
+ * 並びは今までどおり (フォルダの中の順。下位のフォルダの中身はそのフォルダの位置) で、読めないファイルの数え方・知らせも同じ
+ */
+class OpenQueue {
+  pending: { name: string; p: Promise<ScanFile | { failed: unknown }> }[] = [];
+  constructor(public path: string, public files: ScanFile[]) {}
+  push(name: string, open: () => Promise<ScanFile>) {
+    let p: Promise<ScanFile | { failed: unknown }>;
+    try { p = open().catch(e => ({ failed: e })); } catch (e) { p = Promise.resolve({ failed: e }); }
+    this.pending.push({ name, p });
+    return this.drain(SCAN_OPEN_PARALLEL - 1);
+  }
+  /** 古い方から受け取って並べる (待ちが keep 件以下になるまで) */
+  async drain(keep = 0) {
+    while (this.pending.length > keep) {
+      const { name, p } = this.pending.shift()!;
+      const r = await p;
+      if ('failed' in r) { console.warn('読めないファイルを飛ばしました:', this.path + name, r.failed); ScanProgress.failed.push(this.path + name); continue; }   // 【変更 0.693】数えて知らせる (X22)
+      r.customPath = this.path + name;
+      this.files.push(r);
+      ScanProgress.files++;   // 【追加 0.220】
+      ScanProgress.show(false);
+    }
+  }
+}
 export async function getFilesFromDirectoryHandle(dirHandle: any, path = '', top = true): Promise<ScanFile[]> {   // dirHandle: FileSystemDirectoryHandle
   let files: ScanFile[] = [];
   ScanProgress.path = path;   // 【追加 0.220】
   ScanProgress.show(false);
+  const q = new OpenQueue(path, files);
   try {
     for await (const entry of dirHandle.values()) {
       LoadCancel.check();   // 【追加 0.960】
       if (entry.kind === 'file') {
         // 【修正 0.185】読めないファイル (使用中・途中で消えたなど) が 1 つあると、
         // フォルダ全体の読み込みが失敗していた。そのファイルだけ飛ばす。
-        let file: ScanFile;
-        try { file = await entry.getFile(); } catch (e) { console.warn('読めないファイルを飛ばしました:', path + entry.name, e); ScanProgress.failed.push(path + entry.name); continue; }   // 【変更 0.693】数えて知らせる (X22)
-        file.customPath = path + entry.name;
-        files.push(file);
-        ScanProgress.files++;   // 【追加 0.220】
-        ScanProgress.show(false);
+        await q.push(entry.name, () => entry.getFile());   // 【変更 0.2161】同時に SCAN_OPEN_PARALLEL 件まで
       } else if (entry.kind === 'directory') {
+        await q.drain();   // 【追加 0.2161】ここまでのファイルを先に並べる (順を保つ)
         ScanProgress.folders++;   // 【追加 0.220】
         const nestedFiles = await getFilesFromDirectoryHandle(entry, path + entry.name + '/', false);
         for (const f of nestedFiles) files.push(f);   // 【修正 0.185】件数がとても多いと引数に広げられない
+        ScanProgress.path = path;
       }
     }
+    await q.drain();
   } catch (e) {
     if (top || e instanceof LoadCancelled) throw e;   // 【変更 0.960】中止は飛ばさずに一番上まで投げる
+    await q.drain().catch(e2 => ignored('読めたファイルを並べ終えてから飛ばす', e2));
     skipFolder(path, e);   // 【修正 0.901】R1
   }
   return files;
@@ -235,6 +263,7 @@ export async function startBuild(filesArray: ScanFile[]) {
     const files: ScanFile[] = [];
     ScanProgress.path = path;
     ScanProgress.show(false);
+    const q = new OpenQueue(path, files);   // 【変更 0.2161】ファイルを開くのを同時に SCAN_OPEN_PARALLEL 件まで (getFilesFromDirectoryHandle と同じ)
   try {
     const reader = dirEntry.createReader();
     for (;;) {
@@ -243,21 +272,20 @@ export async function startBuild(filesArray: ScanFile[]) {
       for (const en of batch) {
         LoadCancel.check();   // 【追加 0.960】
         if (en.isFile) {
-          let file: ScanFile;
-          try { file = await new Promise<ScanFile>((res, rej) => en.file(res, rej)); } catch (e) { console.warn('読めないファイルを飛ばしました:', path + en.name, e); ScanProgress.failed.push(path + en.name); continue; }   // 【変更 0.693】X22
-          file.customPath = path + en.name;
-          files.push(file);
-          ScanProgress.files++;
-          ScanProgress.show(false);
+          await q.push(en.name, () => new Promise<ScanFile>((res, rej) => en.file(res, rej)));   // 【変更 0.693】X22
         } else if (en.isDirectory) {
+          await q.drain();
           ScanProgress.folders++;
           const sub = await readDropEntry(en, path + en.name + '/', false);
           for (const f of sub) files.push(f);
+          ScanProgress.path = path;
         }
       }
     }
+    await q.drain();
   } catch (e) {
     if (top || e instanceof LoadCancelled) throw e;   // 【変更 0.960】
+    await q.drain().catch(e2 => ignored('読めたファイルを並べ終えてから飛ばす', e2));
     skipFolder(path, e);
   }
   return files;

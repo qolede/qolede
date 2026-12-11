@@ -9,7 +9,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
-import { decodeJxlJxr, jxlSize, jxrHead, jxrToRgba, readJxHead, sniffJxlJxr, type JxImage } from '../../src/app/formats/image/jxl-jxr';
+import { decodeJxlJxr, jxlSize, jxrHead, jxrToRgba, readJxHead, sniffJxlJxr } from '../../src/app/formats/image/jxl-jxr';
+import type { JxImage } from '../../src/app/formats/image/jxl-core';   // 【変更 0.2161】型は jxl-core に移した
 import { FormatError, UserError } from '../../src/common/errors';
 
 const dir = path.join(__dirname, '..', 'fixtures', 'jxl-jxr');

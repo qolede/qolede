@@ -47,14 +47,12 @@ import { GridView } from '../geo/grid-view';
  * 【追加 0.769】行の数。CRLF を 1 つ、CR だけ・LF だけもそれぞれ 1 つの改行と数える。最後の改行の後ろは数えない。
  * 0.766 までは LF だけを数え、CR だけで改行した文字 (古い Mac の形式) を 1 行と出した (0.701 のレビューの CR 改行行数)
  */
+// 【変更 0.2161】LF と、LF の続かない CR を indexOf で数える (1 文字ずつ見るより速い。47 MB の IFC で 0.1 秒かかっていた。45 回目のレビュー)。数は同じ
 export function countLines(text: string): number {
   if (!text.length) return 0;
   let n = 1;
-  for (let i = 0; i < text.length; i++) {
-    const c = text.charCodeAt(i);
-    if (c === 10) n++;
-    else if (c === 13) { if (text.charCodeAt(i + 1) === 10) i++; n++; }
-  }
+  for (let i = text.indexOf('\n'); i >= 0; i = text.indexOf('\n', i + 1)) n++;
+  for (let i = text.indexOf('\r'); i >= 0; i = text.indexOf('\r', i + 1)) if (text.charCodeAt(i + 1) !== 10) n++;
   const last = text.charCodeAt(text.length - 1);
   if (last === 10 || last === 13) n--;
   return n;

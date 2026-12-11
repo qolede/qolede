@@ -374,6 +374,7 @@ export const READLOG_REFRESH_MS = 300;               // 【追加 0.904】読み
 export const READLOG_OPEN_REFRESH_MS = 1000;         // 【追加 0.904】同じく、一覧を開いている間 (全部の行を作り直すので長めにする)
 export const THUMB_RENDER_MARGIN_PX = 600;            // 【追加 0.904】一覧の縮小画像: 予約を作るのは、タイルが表示範囲 ± これの中にあるときだけ (画素)
 export const CAD_THUMB_PARALLEL = 3;                  // 【追加 0.2081】一覧の図面の縮小画像: 図形の読み取り (Worker) を同時に走らせる数の上限 (PC の論理コアの数 - 1 とどちらか小さい方)
+export const SCAN_OPEN_PARALLEL = 8;                  // 【追加 0.2161】成果品フォルダの読み込み: ファイルを開く (getFile) のを同時に待つ数 (順は保つ。PC の OneDrive で 1,247 件 0.3 → 0.07 秒)
 export const CAD_THUMB_AHEAD_BYTES = mb(24);         // 【追加 0.2081】同じく、同時に読み取る図面のファイルの大きさの合計の上限 (先に読むのは、これに収まる分だけ。大きな図面は 1 枚ずつ)
 export const THUMB_RELEASE_MARGIN_PX = 1200;          // 【追加 0.904】一覧の縮小画像: 表示範囲からこれより離れたタイルの画像を放す (画素)
 
