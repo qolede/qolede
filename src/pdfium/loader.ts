@@ -130,6 +130,16 @@ interface PdfiumParts { script: string; wasm: Uint8Array; font: Uint8Array | nul
       hang();
     }, 2000);
   }
+  /** 【追加 0.2011】返事を 1 件受け取れなかった (messageerror)。いちばん古い頼みごとを失敗にする */
+  function lostReply() {
+    lastHeard = Date.now();
+    const id: number | undefined = pending.keys().next().value;
+    if (id === undefined) return;
+    const q = pending.get(id)!;
+    pending.delete(id);
+    q.reject(new Error('PDF の描画の結果を受け取れませんでした (メモリーが足りないときなど)。'));
+    if (q.cmd !== 'mem') touch();
+  }
   function hang() {
     const list = Array.from(pending.values());   // 送った順
     const first = list[0];
@@ -325,6 +335,11 @@ interface PdfiumParts { script: string; wasm: Uint8Array; font: Uint8Array | nul
           if (m.fatal && gen === generation) reset(new Error('PDF の描画エンジンが止まりました: ' + m.error));
         } else q.resolve(m);
       };
+      // 【追加 0.2011】返事を受け取れない (構造化複製を戻せない。大きな絵でメモリーが足りないときなど) 知らせ (40 回目のレビュー R3)。
+      //   0.1735 で STEP・IFC の Worker に足したが、PDFium の Worker には無く、返事の来ない頼みごとは見張り (HANG_MS = 35 秒) まで待ち、
+      //   「止まった」として Worker を起こし直し、その PDF を以後 PDFium で開かなくなっていた。Worker は頼みごとを受けた順に 1 件ずつ
+      //   返すので、受け取れなかったのは残っている中でいちばん古いもの。それだけを失敗にし、Worker はそのまま使い続ける
+      worker.onmessageerror = () => { if (gen === generation) lostReply(); };
       worker.onerror = (e) => {
         if (e?.preventDefault) e.preventDefault();
         if (gen === generation) reset(new Error('PDF の描画エンジンが止まりました' + (e?.message ? ': ' + e.message : '。')));

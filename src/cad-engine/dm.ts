@@ -298,7 +298,7 @@ export const DmReader = {
       const line = i + 1;
       i = k;
       if (!sheet) { ParseWarn.skip(line + ' 行目', new Error('図郭 (M) の前にある要素')); continue; }
-      if (--budget < 0) { ParseWarn.skip(line + ' 行目から後ろ', new Error('要素の数が上限 (' + CAD_EXPAND_DOC_ENTITIES.toLocaleString() + ') を超えたので読むのをやめた')); break; }
+      if (--budget < 0) { ParseWarn.skip(line + ' 行目から後ろ', new Error('要素の数が上限 (' + CAD_EXPAND_DOC_ENTITIES.toLocaleString('ja-JP') + ') を超えたので読むのをやめた')); break; }
       const code = ni(r, 2, 6);
       const layer = layerName(code);
       if (t === 'T ') {

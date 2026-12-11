@@ -269,7 +269,7 @@ export function proxyGraphicsEntities(u: Uint8Array, base: EntityProperties, opt
     if (!(size >= 8 && o + size <= total)) { ParseWarn.skip('代理図形', new Error('項目の大きさがおかしい (' + size + ')')); break; }
     const rd = new Rd(u, dv, o + 8, o + size);
     o += size;
-    if (out.length >= CAD_PROXY_GFX_PRIMS) { ParseWarn.skip('代理図形', new Error('図形が ' + CAD_PROXY_GFX_PRIMS.toLocaleString() + ' 個を超えたので、残りは描きませんでした')); break; }
+    if (out.length >= CAD_PROXY_GFX_PRIMS) { ParseWarn.skip('代理図形', new Error('図形が ' + CAD_PROXY_GFX_PRIMS.toLocaleString('ja-JP') + ' 個を超えたので、残りは描きませんでした')); break; }
     try {
       switch (type) {
         case ProxyGfxType.CIRCLE: { const c = rd.p3(), r = rd.rd(), n = rd.p3(); if (r > 0 && fin(r, ...c, ...n)) arc(c, r, n, null, Math.PI * 2, 0, true); break; }

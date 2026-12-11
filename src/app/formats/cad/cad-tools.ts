@@ -267,7 +267,7 @@ export const CadTools = {
       // 【追加 0.1100】属性の付いた図形を押したときの属性
       const n = CadTools.groups().length;
       if (!n) t = 'この図面には属性 (SXF の属性付加機構) の付いた図形がありません';
-      else if (!CadTools.attrPicked) t = '属性の付いた図形を押してください (属性の付いた図形のまとまり ' + n.toLocaleString() + ' 個)';
+      else if (!CadTools.attrPicked) t = '属性の付いた図形を押してください (属性の付いた図形のまとまり ' + n.toLocaleString('ja-JP') + ' 個)';
       else if (!CadTools.attrHit) t = '押した所の近くに、属性の付いた図形がありません';
       else t = SxfSaf.describe(CadTools.attrHit, SxfSaf.byDoc.get(CadTools.r!.doc)   /* attrHit があるのは図面があるときだけ */ || null).join('\n');   // 【変更 0.1564】as any を外した
       out.textContent = t;

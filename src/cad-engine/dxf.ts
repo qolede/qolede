@@ -660,7 +660,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     const flush = () => {
       if (!currentType) return;
       if ((this._producedTotal || 0) > CAD_EXPAND_DOC_ENTITIES) {
-        if (!this._producedWarned) { this._producedWarned = true; ParseWarn.skip("DxfReader 図形の総数", new Error('図形が ' + CAD_EXPAND_DOC_ENTITIES.toLocaleString() + ' 個を超えたので、残りは読みませんでした')); }
+        if (!this._producedWarned) { this._producedWarned = true; ParseWarn.skip("DxfReader 図形の総数", new Error('図形が ' + CAD_EXPAND_DOC_ENTITIES.toLocaleString('ja-JP') + ' 個を超えたので、残りは読みませんでした')); }
         return;
       }
       if (paperSpace && currentType === "VIEWPORT") {

@@ -226,7 +226,7 @@ export function chartSvg(c: OdfChart, w: number, h: number): string {
   const step = Math.max(1, Math.ceil(longest * c.series.length / CHART_DRAW_POINTS));
   // 知らせ (系列を切った・点を間引いた) は絵の左下に小さく書く (埋め込みのグラフでも見えるように、絵の中に入れる)
   const notes: string[] = [];
-  if (c.seriesAll) notes.push('系列が多いため、' + c.seriesAll.toLocaleString() + ' 個のうち先頭の ' + c.series.length.toLocaleString() + ' 個だけを描いています');
+  if (c.seriesAll) notes.push('系列が多いため、' + c.seriesAll.toLocaleString('ja-JP') + ' 個のうち先頭の ' + c.series.length.toLocaleString('ja-JP') + ' 個だけを描いています');
   if (step > 1 && c.kind !== 'circle' && c.kind !== 'ring') notes.push('点が多いため、' + step + ' 個に 1 個だけを描いています');
   if (notes.length) { bottom -= 14; text(left, h - 6, notes.join('。'), 10, 'start', 'fill="#666"'); }
   const pie = c.kind === 'circle' || c.kind === 'ring';

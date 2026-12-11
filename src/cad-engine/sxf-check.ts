@@ -91,10 +91,10 @@ export const SxfCheck = {
       }
       if (key) { key += '|' + a; if (seen.has(key)) dup++; else seen.add(key); }
     }
-    if (outside) out.push({ level: 'warn', item: '用紙外図形', text: '用紙の外にはみ出す図形が ' + outside.toLocaleString() + ' 個あります' });
-    if (dup) out.push({ level: 'warn', item: '重複図形', text: '同じ位置・同じ属性の図形が ' + dup.toLocaleString() + ' 個あります' });
-    if (shortV) out.push({ level: 'info', item: 'ショートベクトル', text: '長さ 0.01 mm 未満の線分を含む図形が ' + shortV.toLocaleString() + ' 個あります' });
-    if (small || big) out.push({ level: 'warn', item: '文字の大きさ', text: '0.6〜20 mm の範囲外の文字が ' + (small + big).toLocaleString() + ' 個あります (小さい ' + small + '・大きい ' + big + ')' });
+    if (outside) out.push({ level: 'warn', item: '用紙外図形', text: '用紙の外にはみ出す図形が ' + outside.toLocaleString('ja-JP') + ' 個あります' });
+    if (dup) out.push({ level: 'warn', item: '重複図形', text: '同じ位置・同じ属性の図形が ' + dup.toLocaleString('ja-JP') + ' 個あります' });
+    if (shortV) out.push({ level: 'info', item: 'ショートベクトル', text: '長さ 0.01 mm 未満の線分を含む図形が ' + shortV.toLocaleString('ja-JP') + ' 個あります' });
+    if (small || big) out.push({ level: 'warn', item: '文字の大きさ', text: '0.6〜20 mm の範囲外の文字が ' + (small + big).toLocaleString('ja-JP') + ' 個あります (小さい ' + small + '・大きい ' + big + ')' });
     out.push(...SxfCheck.outline(ents, sheetW, sheetH));   // 【追加 0.1096】輪郭線・余白 (表 2 の 7・8)
     return out;
   },

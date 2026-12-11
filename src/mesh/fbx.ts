@@ -206,7 +206,7 @@ export async function numArr(nd: FNode | undefined): Promise<Float64Array | Int3
   const r = v as ArrRef;
   const size = { f: 4, d: 8, l: 8, i: 4, b: 1 }[r.type] ?? 1;
   // 【追加 0.1281】数の上限 (展開する前に確かめる)
-  if (r.count * size > MESH_FBX_ARRAY_BYTES) throw new MeshError('corrupt', `配列が大きすぎます (${r.count.toLocaleString()} 個)`);
+  if (r.count * size > MESH_FBX_ARRAY_BYTES) throw new MeshError('corrupt', `配列が大きすぎます (${r.count.toLocaleString('ja-JP')} 個)`);
   let raw = r.data;
   if (r.enc === 1) raw = await inflate(r.data, r.count * size);
   else if (r.enc !== 0) throw new MeshError('corrupt', `配列の符号の種類 ${r.enc} を知りません`);

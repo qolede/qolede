@@ -447,7 +447,7 @@ const TextView_ = {
           tree = DataTree.parse(text, fmt);
           // 【追加 0.785】JSON の同じ名前のキーは、後の値だけが木に出ることを知らせる (0.701 のレビューの JSON の重複キー)
           const dk = tree && (tree as { dup?: { n: number; first: string } | null }).dup;
-          if (dk) notes.push('同じ名前のキーが ' + dk.n.toLocaleString() + ' か所あり、木には後の値だけを出しています (最初: ' + dk.first + ')');
+          if (dk) notes.push('同じ名前のキーが ' + dk.n.toLocaleString('ja-JP') + ' か所あり、木には後の値だけを出しています (最初: ' + dk.first + ')');
         } catch (e) {
           notes.push('読み取れないため、文字のまま表示しています (' + ((e as Error).message || e) + ')');
           mode = 'text';
@@ -572,10 +572,10 @@ const TextView_ = {
       const doc = OfficeCore.textTable(text, { delimiter: delim, name: TextView.file ? TextView.file.name : 'CSV' });
       TextView.tableRows = doc.rowCount ?? 0;
       TextView.tableCut = !!doc.cut;
-      if (doc.cut) notes.push('セルが多いため (上限 ' + CSV_CELLS.toLocaleString() + ' セル)、表では先頭の ' + (doc.rowCount ?? 0).toLocaleString() + ' 行を表示しています');   // 【変更 0.651】W02
+      if (doc.cut) notes.push('セルが多いため (上限 ' + CSV_CELLS.toLocaleString('ja-JP') + ' セル)、表では先頭の ' + (doc.rowCount ?? 0).toLocaleString('ja-JP') + ' 行を表示しています');   // 【変更 0.651】W02
       // 【追加 0.769】閉じの引用符 (") が無いまま終わった欄は、その後ろが全部 1 つのセルに入る。黙って出さず、行と理由を知らせる
       // (0.701 のレビューの CSV 未閉鎖引用符)
-      if (doc.unclosed) notes.push(doc.unclosed.toLocaleString() + ' 行目の引用符 (") が閉じられていないため、その後ろの行は 1 つのセルにまとまっています。「文字」の表示で中身を確かめてください');
+      if (doc.unclosed) notes.push(doc.unclosed.toLocaleString('ja-JP') + ' 行目の引用符 (") が閉じられていないため、その後ろの行は 1 つのセルにまとまっています。「文字」の表示で中身を確かめてください');
       await OfficeView.showTable(doc, () => isPreviewStale(token) || seq !== TextView.seq);
     } else {
       OfficeView.dispose();
@@ -667,7 +667,7 @@ const TextView_ = {
     if (!TextView.active || TextView.file !== f.file) return '';
     const name = (TextView.ENCODINGS.find(x => x[0] === TextView.encoding()) || ['', TextView.encoding()])[1];
     let s = '<span class="sb-sep">│</span><span class="sb-k">文字コード</span> ' + escapeHtml(name) + (TextView.enc === 'auto' ? '' : ' (手動)') +
-      '<span class="sb-sep">│</span><span class="sb-k">行</span> ' + TextView.lines.toLocaleString();
+      '<span class="sb-sep">│</span><span class="sb-k">行</span> ' + TextView.lines.toLocaleString('ja-JP');
     if (TextView.cut && TextView.mode !== 'draw' && TextView.mode !== 'points') s += '<span class="sb-sep">│</span><span class="sb-k sb-warn">先頭 50 MB のみ</span>';   // 【変更 0.482】図は全体を読む
     return s;
   }

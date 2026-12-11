@@ -436,7 +436,7 @@ export const BoringDraw = {
     // 【追加 0.769】深さが有限で、上限 (BORING_DEPTH_M) までのときだけ描く。0.766 までは確かめず、とても大きな深さで目盛りを作り続けて
     // 長く固まった (0.701 のレビューの柱状図深度上限)
     if (!isFinite(m.total) || m.total > BORING_DEPTH_M) {
-      msg('柱状図にできません', '深さ ' + (isFinite(m.total) ? m.total.toLocaleString() + ' m' : '(数でない値)') + ' は柱状図に描ける深さ (' + BORING_DEPTH_M.toLocaleString() + ' m まで) を超えています。「整形」で値を確かめてください。');
+      msg('柱状図にできません', '深さ ' + (isFinite(m.total) ? m.total.toLocaleString('ja-JP') + ' m' : '(数でない値)') + ' は柱状図に描ける深さ (' + BORING_DEPTH_M.toLocaleString('ja-JP') + ' m まで) を超えています。「整形」で値を確かめてください。');
       return [];
     }
     BoringDraw.model = m;

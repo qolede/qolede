@@ -109,7 +109,7 @@ export const SimaReader = {
     for (let i = 0; i < lines.length; i++) {
       const raw = lines[i];
       if (!raw.trim()) continue;
-      if (--budget < 0) { ParseWarn.skip(i + 1 + ' 行目から後ろ', new Error('記録の数が上限 (' + CAD_EXPAND_DOC_ENTITIES.toLocaleString() + ') を超えたので読むのをやめた')); break; }
+      if (--budget < 0) { ParseWarn.skip(i + 1 + ' 行目から後ろ', new Error('記録の数が上限 (' + CAD_EXPAND_DOC_ENTITIES.toLocaleString('ja-JP') + ') を超えたので読むのをやめた')); break; }
       const f = raw.split(',');
       const code = f[0].trim().toUpperCase();
       const s = (k: number) => (f[k] === undefined ? '' : f[k].trim());

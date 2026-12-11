@@ -17,10 +17,10 @@ export const JwwInfo = {
     const j = doc._jww;
     if (j?.paper) out += row('用紙', j.paper);
     // 【追加 0.1035】JWS (図形登録) の挿入の基準点 (用紙の mm)
-    if (j?.symbol) out += row('挿入の基準点', j.symbol.x.toLocaleString() + ', ' + j.symbol.y.toLocaleString());
+    if (j?.symbol) out += row('挿入の基準点', j.symbol.x.toLocaleString('ja-JP') + ', ' + j.symbol.y.toLocaleString('ja-JP'));
     // 【追加 0.1033】図形のあるレイヤグループの名前と縮尺 (Jw_cad の縮尺は分母。小数のこともある)
     if (j?.groups.length) {
-      const sc = (v: number) => '1/' + (Math.round(v * 1000) / 1000).toLocaleString();
+      const sc = (v: number) => '1/' + (Math.round(v * 1000) / 1000).toLocaleString('ja-JP');
       out += row('縮尺', j.groups.map(x => x.g.toString(16).toUpperCase() + (x.name ? ' ' + x.name : '') + ' ' + sc(x.scale)).join('、'));
     }
     if (h.variable('$JWWTEXTENC') === 'UTF-8') out += row('文字コード', 'UTF-8 (Wine などで動かした Jw_cad の保存。書体名などは Shift_JIS のまま)');

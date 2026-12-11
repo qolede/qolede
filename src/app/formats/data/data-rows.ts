@@ -12,7 +12,7 @@ export const DataRows = {
   span(cls: string, t: string) {
     const s = document.createElement('span');
     s.className = cls;
-    s.textContent = t.length > DATA_TREE_VALUE_CHARS ? clipText(t, DATA_TREE_VALUE_CHARS, ' …(全 ' + t.length.toLocaleString() + ' 文字)') : t;   // 【変更 0.1971】common/text-clip
+    s.textContent = t.length > DATA_TREE_VALUE_CHARS ? clipText(t, DATA_TREE_VALUE_CHARS, ' …(全 ' + t.length.toLocaleString('ja-JP') + ' 文字)') : t;   // 【変更 0.1971】common/text-clip
     return s;
   },
   valueSpans(v: unknown): HTMLElement[] {
@@ -120,7 +120,7 @@ export const DataRows = {
       b.type = 'button';
       b.className = 'dt-more';
       const n = Math.min(DataTreeState.CHUNK, ks.length - end);
-      b.textContent = '続きを ' + n.toLocaleString() + ' 件 (残り ' + (ks.length - end).toLocaleString() + ' 件)';
+      b.textContent = '続きを ' + n.toLocaleString('ja-JP') + ' 件 (残り ' + (ks.length - end).toLocaleString('ja-JP') + ' 件)';
       box.appendChild(b);
     }
   },

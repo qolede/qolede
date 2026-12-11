@@ -120,7 +120,7 @@ export const ThumbProgress = {
     b.title = '一覧の縮小画像を作っています (見えている所の分)。作り終えた数 / 全部の数';
     let t = b.querySelector('span'), bar = b.querySelector('.sb-thumbs-bar i') as HTMLElement | null;
     if (!t || !bar) { b.textContent = ''; t = document.createElement('span'); const o = document.createElement('span'); o.className = 'sb-thumbs-bar'; bar = document.createElement('i'); o.appendChild(bar); b.append(t, o); }
-    t.textContent = '縮小画像を作っています ' + ThumbProgress.done.toLocaleString() + ' / ' + total.toLocaleString();
+    t.textContent = '縮小画像を作っています ' + ThumbProgress.done.toLocaleString('ja-JP') + ' / ' + total.toLocaleString('ja-JP');
     bar.style.width = Math.round(100 * ThumbProgress.done / total) + '%';
   },
 };

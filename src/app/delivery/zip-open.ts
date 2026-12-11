@@ -38,14 +38,14 @@ export const ZipOpen = {
         const now = performance.now();
         if (now - last < 150) return;
         last = now;
-        loadingStatus.innerText = 'ZIP を展開中: ' + i.toLocaleString() + ' / ' + n.toLocaleString() + ' 件 (' + Math.floor((now - t0) / 1000) + ' 秒)' + (p ? '\n' + p : '');
+        loadingStatus.innerText = 'ZIP を展開中: ' + i.toLocaleString('ja-JP') + ' / ' + n.toLocaleString('ja-JP') + ' 件 (' + Math.floor((now - t0) / 1000) + ' 秒)' + (p ? '\n' + p : '');
       }, { password });
       if (!r.files.length) {
         loadingStatus.innerText = 'ZIP の中に開けるファイルがありませんでした。' + (r.notes.length ? '\n' + r.notes.join('。') : '');
         unlockFolderBtn();
         return;
       }
-      loadingStatus.innerText = r.files.length.toLocaleString() + ' 件を展開しました。\nディレクトリ構造を構築中...';
+      loadingStatus.innerText = r.files.length.toLocaleString('ja-JP') + ' 件を展開しました。\nディレクトリ構造を構築中...';
       setTimeout(() => {
         RecentOpen.expect(handle);   // 【追加 0.929】
         startBuild(r.files);

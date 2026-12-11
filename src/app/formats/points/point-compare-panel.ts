@@ -213,7 +213,7 @@ export class ComparePanel {
     this.surfSel.textContent = '';
     list.forEach((s, k) => {
       const o = document.createElement('option'); o.value = String(k);
-      o.textContent = s.name + ' (三角形 ' + (s.tri.length / 3).toLocaleString() + ')';
+      o.textContent = s.name + ' (三角形 ' + (s.tri.length / 3).toLocaleString('ja-JP') + ')';
       this.surfSel.appendChild(o);
     });
     this.surfSel.hidden = list.length < 2;
@@ -360,14 +360,14 @@ export class ComparePanel {
     const vol = this.ref && this.method === 'c2c' ? null : volumeBetween(ps.pos, ps.n, ps.org, this.cell || 1, shown, d);
     this.vol = vol;
     const sg = (v: number) => { const r = Math.round(v * 1000) / 1000; return (r > 0 ? '+' : r < 0 ? '−' : '') + fmtPointLen(Math.abs(r), 3); };
-    const pc = (a: number, b: number) => b ? (Math.round(a / b * 1000) / 10).toLocaleString() + ' %' : '—';
+    const pc = (a: number, b: number) => b ? (Math.round(a / b * 1000) / 10).toLocaleString('ja-JP') + ' %' : '—';
     const lines = [
-      '比べた点 ' + st.n.toLocaleString() + (st.outside ? ' ・ ' + (this.ref ? '相手の無い点 ' : '面の外 ') + st.outside.toLocaleString() : ''),
+      '比べた点 ' + st.n.toLocaleString('ja-JP') + (st.outside ? ' ・ ' + (this.ref ? '相手の無い点 ' : '面の外 ') + st.outside.toLocaleString('ja-JP') : ''),
       st.n ? '平均 ' + sg(st.mean) + U + ' ・ 標準偏差 ' + fmtPointLen(st.sd, 3) + U : '面の上の点がありません',
       st.n ? '最小 ' + sg(st.min) + ' ・ 最大 ' + sg(st.max) + U : '',
-      st.n ? '規格値 ±' + Math.round(this.tol * 1000) + ' mm の内 ' + pc(st.within, st.n) + ' (' + st.within.toLocaleString() + ' 点)' : ''
+      st.n ? '規格値 ±' + Math.round(this.tol * 1000) + ' mm の内 ' + pc(st.within, st.n) + ' (' + st.within.toLocaleString('ja-JP') + ' 点)' : ''
     ];
-    if (st.cells?.n) lines.push('升 ' + st.cells.size + ' m の平均: ' + st.cells.n.toLocaleString() + ' 升 ・ 規格値の内 ' + pc(st.cells.within, st.cells.n) + ' ・ ' + sg(st.cells.min) + ' 〜 ' + sg(st.cells.max) + U);
+    if (st.cells?.n) lines.push('升 ' + st.cells.size + ' m の平均: ' + st.cells.n.toLocaleString('ja-JP') + ' 升 ・ 規格値の内 ' + pc(st.cells.within, st.cells.n) + ' ・ ' + sg(st.cells.min) + ' 〜 ' + sg(st.cells.max) + U);
     if (vol?.cells) {
       const m3 = (v: number) => v.toLocaleString('ja-JP', { maximumFractionDigits: v < 100 ? 2 : 1 }) + ' m³';
       lines.push('土量 (升 ' + vol.cell + ' m、' + vol.area.toLocaleString('ja-JP', { maximumFractionDigits: 1 }) + ' m²): 盛土 ' + m3(vol.fill) + ' ・ 切土 ' + m3(vol.cut) + ' ・ 差し引き ' + (vol.fill - vol.cut >= 0 ? '+' : '−') + m3(Math.abs(vol.fill - vol.cut)));

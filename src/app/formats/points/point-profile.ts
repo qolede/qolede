@@ -212,7 +212,7 @@ export class ProfileView {
   }
   showInfo() {
     const b = this.band, U = ' ' + this.o.unit, oz = this.o.org[2];
-    let s = '帯の点 ' + (b ? b.n.toLocaleString() : 0) + ' 点 ・ 線の長さ ' + fmtPointLen(this.L) + U;
+    let s = '帯の点 ' + (b ? b.n.toLocaleString('ja-JP') : 0) + ' 点 ・ 線の長さ ' + fmtPointLen(this.L) + U;
     if (this.picks.length === 1) s += ' ・ 測る: 2 点目をクリック (距離 ' + fmtPointLen(this.picks[0][0]) + U + '、高さ ' + fmtPointLen(this.picks[0][1] + oz) + U + ')';
     else if (this.picks.length === 2) {
       const [p, q] = this.picks, dt = q[0] - p[0], dz = q[1] - p[1];

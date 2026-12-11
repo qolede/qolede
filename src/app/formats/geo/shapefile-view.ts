@@ -191,7 +191,7 @@ export const Dbf = {
         const t = latin1(b).replace(/\0/g, '').trim();
         const n = b.length === 4 ? dv().getUint32(0, true) : /^\d+$/.test(t) ? Number(t) : 0;
         const m = n > 0 ? memo(n) : null;
-        vals.push(!m ? '' : f.type === 'M' ? dec.decode(m).replace(/[\0\x1a]+$/, '') : '(' + (f.type === 'P' ? '画像' : f.type === 'G' ? 'OLE の物' : '2 進') + ' ' + m.length.toLocaleString() + ' バイト)');
+        vals.push(!m ? '' : f.type === 'M' ? dec.decode(m).replace(/[\0\x1a]+$/, '') : '(' + (f.type === 'P' ? '画像' : f.type === 'G' ? 'OLE の物' : '2 進') + ' ' + m.length.toLocaleString('ja-JP') + ' バイト)');
         continue;
       }
       if (f.type === 'C' || f.type === 'V') v = dec.decode(b).replace(/[\0 ]+$/, '');
@@ -398,7 +398,7 @@ export const ShpView = {
     if (!m) return '';
     const seq = ++ShpView.seq;
     let h = '';
-    h += row('Shapefile', m.typeName + '、図形 ' + m.records.toLocaleString() + ' 件' + (m.nulls ? ' (うち「なし」' + m.nulls.toLocaleString() + ' 件)' : '') + '、頂点 ' + m.points.toLocaleString() + ' 個');
+    h += row('Shapefile', m.typeName + '、図形 ' + m.records.toLocaleString('ja-JP') + ' 件' + (m.nulls ? ' (うち「なし」' + m.nulls.toLocaleString('ja-JP') + ' 件)' : '') + '、頂点 ' + m.points.toLocaleString('ja-JP') + ' 個');
     const f = (v: number) => Number.isFinite(v) ? (Math.round(v * 1000) / 1000).toLocaleString('ja-JP', { maximumFractionDigits: 3 }) : '?';
     if (m.bbox.every(Number.isFinite)) h += row('範囲', 'X ' + f(m.bbox[0]) + ' 〜 ' + f(m.bbox[2]) + '、Y ' + f(m.bbox[1]) + ' 〜 ' + f(m.bbox[3]));
     if (m.zRange?.every(Number.isFinite)) h += row('Z の範囲', f(m.zRange[0]) + ' 〜 ' + f(m.zRange[1]));
@@ -407,9 +407,9 @@ export const ShpView = {
     if (m.mRange && ((m.shapeType >= 21 && m.shapeType <= 28) || m.mRange.some(v => v !== 0))) h += row('M の範囲', m.mRange.every(v => v === null) ? '値なし' : m.mRange.map(v => v === null ? '値なし' : f(v)).join(' 〜 '));
     // 【追加 0.969】規格 (ESRI の技術資料) に合わない所。描くのは今までどおりで、知らせるだけ
     const bad = [
-      m.typeMismatch ? 'ヘッダーの種類 (' + m.typeName + ') と違う種類の図形 ' + m.typeMismatch.toLocaleString() + ' 件' : '',
-      m.numberGaps ? '記録の番号が 1 からの続き番号でない記録 ' + m.numberGaps.toLocaleString() + ' 件 (属性は順番で対応させています)' : '',
-      m.openRings ? '始点と終点が違う (閉じていない) 輪 ' + m.openRings.toLocaleString() + ' 個 (閉じて描いています)' : ''
+      m.typeMismatch ? 'ヘッダーの種類 (' + m.typeName + ') と違う種類の図形 ' + m.typeMismatch.toLocaleString('ja-JP') + ' 件' : '',
+      m.numberGaps ? '記録の番号が 1 からの続き番号でない記録 ' + m.numberGaps.toLocaleString('ja-JP') + ' 件 (属性は順番で対応させています)' : '',
+      m.openRings ? '始点と終点が違う (閉じていない) 輪 ' + m.openRings.toLocaleString('ja-JP') + ' 個 (閉じて描いています)' : ''
     ].filter(Boolean);
     if (bad.length) h += row('規格に合わない所', '⚠ ' + bad.join('、'), 'attr-warn');
     // 座標系
@@ -439,8 +439,8 @@ export const ShpView = {
         const o = await ShpView.openDbf(dbfRec.file, cpg);
         st.dbf = dbfRec.file; st.head = o.head; st.dec = o.dec;
         const names = o.head.fields.map(x => x.name);
-        h += row('属性 (.dbf)', o.head.records.toLocaleString() + ' 行、項目 ' + names.length + ' 個: ' + names.slice(0, 20).join('、') + (names.length > 20 ? ' ほか ' + (names.length - 20) + ' 個' : ''));
-        if (o.head.records !== m.records) h += row('属性の行数', '⚠ 図形の数 (' + m.records.toLocaleString() + ') と .dbf の行数 (' + o.head.records.toLocaleString() + ') が違います。順番で対応させています', 'attr-warn');
+        h += row('属性 (.dbf)', o.head.records.toLocaleString('ja-JP') + ' 行、項目 ' + names.length + ' 個: ' + names.slice(0, 20).join('、') + (names.length > 20 ? ' ほか ' + (names.length - 20) + ' 個' : ''));
+        if (o.head.records !== m.records) h += row('属性の行数', '⚠ 図形の数 (' + m.records.toLocaleString('ja-JP') + ') と .dbf の行数 (' + o.head.records.toLocaleString('ja-JP') + ') が違います。順番で対応させています', 'attr-warn');
         h += row('文字コード', ShpEncoding.label(o.enc) + ' (' + o.why + ')');
       } catch (e) { h += row('属性 (.dbf)', dbfRec.name + ' を読めませんでした (' + ((e as Error).message || e) + ')'); }
     } else h += row('属性 (.dbf)', '属性のファイル (.dbf) がありません');
@@ -517,10 +517,10 @@ export const ShpView = {
     let h = '';
     if (k < 0) h = row('地物の属性', 'この位置に地物はありません', 'shp-pick');
     else {
-      h += '<div class="attr-row attr-header shp-pick">地物 ' + (k + 1).toLocaleString() + ' 番の属性</div>';
+      h += '<div class="attr-row attr-header shp-pick">地物 ' + (k + 1).toLocaleString('ja-JP') + ' 番の属性</div>';
       // 【追加 0.972】記録の番号が順番と違うときは書いておく (属性の行は仕様どおり順番で引く)
       const no = st.meta.recNos ? st.meta.recNos[k] : k + 1;
-      if (no !== k + 1) h += row('記録の番号', no + ' (ファイルの中の ' + (k + 1).toLocaleString() + ' 番目。属性は順番で対応させています)', 'shp-pick attr-warn');
+      if (no !== k + 1) h += row('記録の番号', no + ' (ファイルの中の ' + (k + 1).toLocaleString('ja-JP') + ' 番目。属性は順番で対応させています)', 'shp-pick attr-warn');
       // 【追加 0.972】Z・M を持つ種類は、その地物の Z・M の範囲 (.shp を読み直す)
       if ((st.meta.zRange || st.meta.mRange) && st.shp && st.meta.offsets[k] !== undefined) {
         const off = st.meta.offsets[k];
@@ -531,7 +531,7 @@ export const ShpView = {
         const g = (v: number) => (Math.round(v * 1000) / 1000).toLocaleString('ja-JP', { maximumFractionDigits: 3 });
         const rg = (r: number[]) => r[0] === r[1] ? g(r[0]) : g(r[0]) + ' 〜 ' + g(r[1]);
         if (zm) {
-          if (st.meta.zRange) h += row('Z (高さ)', zm.z ? rg(zm.z) + (zm.n > 1 ? ' (頂点 ' + zm.n.toLocaleString() + ' 個)' : '') : 'なし', 'shp-pick');
+          if (st.meta.zRange) h += row('Z (高さ)', zm.z ? rg(zm.z) + (zm.n > 1 ? ' (頂点 ' + zm.n.toLocaleString('ja-JP') + ' 個)' : '') : 'なし', 'shp-pick');
           if (st.meta.mRange) h += row('M (計測値)', zm.m ? rg(zm.m) : zm.mNoData ? '値なし' : 'なし (省かれています)', 'shp-pick');
         }
       }
@@ -610,11 +610,11 @@ export const ShpView = {
       const u8 = new Uint8Array(await (cut ? f.slice(0, SHP_DBF_TABLE_BYTES) : f).arrayBuffer());
       const m = o.head.memo ? await ShpView.memoOf(fileData, o.head) : { memo: null, note: '' };
       const r = Dbf.toCsv(u8, o.enc, m.memo);
-      const note = (o.head.vfp ? 'Visual FoxPro' : 'dBASE') + ' の表 (.dbf) を表にしています。' + r.head.records.toLocaleString() + ' 行・項目 ' + r.head.fields.length + ' 個、文字コードは ' + ShpEncoding.label(o.enc) + ' (' + o.why + ')' + m.note +
-        (r.deleted ? '。削除の印の付いた ' + r.deleted.toLocaleString() + ' 行は除きました' : '') +
-        (cut ? '。大きなファイルのため、先頭の ' + mbText(SHP_DBF_TABLE_BYTES) + ' に入る ' + r.rows.toLocaleString() + ' 行だけを出しています' :
+      const note = (o.head.vfp ? 'Visual FoxPro' : 'dBASE') + ' の表 (.dbf) を表にしています。' + r.head.records.toLocaleString('ja-JP') + ' 行・項目 ' + r.head.fields.length + ' 個、文字コードは ' + ShpEncoding.label(o.enc) + ' (' + o.why + ')' + m.note +
+        (r.deleted ? '。削除の印の付いた ' + r.deleted.toLocaleString('ja-JP') + ' 行は除きました' : '') +
+        (cut ? '。大きなファイルのため、先頭の ' + mbText(SHP_DBF_TABLE_BYTES) + ' に入る ' + r.rows.toLocaleString('ja-JP') + ' 行だけを出しています' :
           // 【追加 0.952】途中で切れたファイルは、出せた行の数を添える (黙って行が少なかった)
-          r.rows + r.deleted < r.head.records ? '。ファイルが途中で切れているため、' + r.rows.toLocaleString() + ' 行だけを出しています' : '');
+          r.rows + r.deleted < r.head.records ? '。ファイルが途中で切れているため、' + r.rows.toLocaleString('ja-JP') + ' 行だけを出しています' : '');
       return { bytes: new TextEncoder().encode(r.csv), note };
     } catch (e) {
       return { bytes: new TextEncoder().encode('dBASE の表 (.dbf) を読めませんでした: ' + ((e as Error).message || e)), note: '.dbf を読めませんでした' };

@@ -211,7 +211,7 @@ export class GeomBuilder {
     let ntri = idx ? Math.floor(idx.length / 3) : Math.floor(nv / 3);
     if (ntri === 0 || nv === 0) return;
     if (this.triangles + ntri > this.maxTriangles) {
-      if (!this.capped) this.warn(`三角形の数が上限 (${this.maxTriangles.toLocaleString()}) に達したので、残りは描いていません`);
+      if (!this.capped) this.warn(`三角形の数が上限 (${this.maxTriangles.toLocaleString('ja-JP')}) に達したので、残りは描いていません`);
       this.capped = true;
       this.skippedFaces += ntri;
       return;

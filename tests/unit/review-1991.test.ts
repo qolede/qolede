@@ -17,7 +17,7 @@ describe('R1 ハイコントラスト (forced-colors) で選んだ・押した�
     for (const sel of ['.tree-row.selected', '.tb-btn.active', 'button[aria-pressed="true"]', '.dt-sel > .dt-h', '.po-item.po-here', '.rs-tile.is-current'])
       expect(b).toContain(sel);
     expect(b).toMatch(/forced-color-adjust: none; background-color: Highlight !important; color: HighlightText !important;/);
-    expect(b).toContain('& * { color: inherit !important; }');
+    expect(b).toContain(') * { color: inherit !important; }');   // 【変更 0.2011】入れ子をやめて平らに (40 回目のレビュー R1)
   });
   test('キーで木にいるときの印 (ふだんは影) を輪にする・背景色の見本は輪で', () => {
     expect(b).toMatch(/#file-tree:focus-within \.tree-row\.selected \{ outline: 2px solid CanvasText/);

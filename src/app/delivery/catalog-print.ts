@@ -7,7 +7,8 @@ import { catalogRows, extText } from '../../common/delivery-catalog';
 import { AppState } from '../base/app-state';
 import { isMissingScanFile } from '../base/file-rec';
 import { PrintUi } from '../shell/print';
-import { MEDIA, sizeText } from './file-kinds';
+import { MEDIA } from './file-kinds';
+import { sizeText } from '../../common/size-text';   // 【変更 0.2011】file-kinds から移した
 import { InspectStore } from './inspect-store';
 import { RECORD_SPEC_JA } from './record-table';
 import { SpecCheck } from './spec-check-view';

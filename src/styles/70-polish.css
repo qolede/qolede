@@ -802,8 +802,11 @@
           /* 強制色のままだと、字の後ろに Canvas の色の板 (読みやすさのための backplate) が敷かれ、HighlightText の字が消える。
              この要素の中だけ色の置き換えを止め、OS の選択の色を自分で付ける (中の字・印も同じ色に) */
           forced-color-adjust: none; background-color: Highlight !important; color: HighlightText !important;
-          & * { color: inherit !important; }
         }
+        /* 【変更 0.2011】中の字・印も同じ色に。0.1991 は上の規則の中に & * と入れ子にしたが、外側が #id 1 つでない入れ子は
+           C2 の決まり (tests/unit/css-nesting-1250) に反し、その試験が落ちていた (40 回目のレビュー R1)。平らに書いても強さは同じ */
+        :is(.tree-row.selected, .dt-sel > .dt-h, .dt-h.dt-cur, .po-item.po-here, .rs-tile.is-current,
+        .tb-btn.active, button[aria-pressed="true"]:not(#more-pop button)) * { color: inherit !important; }
         #file-tree:focus-within .tree-row.selected { outline: 2px solid CanvasText; outline-offset: -2px; }
         .tb-swatch.active { outline: 3px solid Highlight; outline-offset: 1px; }
       }

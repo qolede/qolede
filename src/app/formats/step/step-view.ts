@@ -16,8 +16,8 @@ import { mbText } from '../../../common/size-text';   // 【追加 0.1991】
 
 // 【変更 0.769】BREP は単位を持たないので、数値のまま単位を付けない。0.766 までは BREP にも mm・m を付け、同じ概要の「単位なし」と食い違った
 // (0.758 のレビューの BREP 寸法単位)
-const mm = (v: number) => StepView.format === 'brep' ? v.toLocaleString(undefined, { maximumFractionDigits: 3 })
-  : (Math.abs(v) >= 1000 ? (v / 1000).toLocaleString(undefined, { maximumFractionDigits: 3 }) + ' m' : v.toLocaleString(undefined, { maximumFractionDigits: 2 }) + ' mm');
+const mm = (v: number) => StepView.format === 'brep' ? v.toLocaleString('ja-JP', { maximumFractionDigits: 3 })
+  : (Math.abs(v) >= 1000 ? (v / 1000).toLocaleString('ja-JP', { maximumFractionDigits: 3 }) + ' m' : v.toLocaleString('ja-JP', { maximumFractionDigits: 2 }) + ' mm');
 
 interface Row { node: StepNode; parent: number; path: string; kids?: number[] }
 
@@ -28,7 +28,7 @@ const MESH_INFO: [string, string][] = [
   ['materials', '材質の数'], ['mtllib', '材質ファイル (mtllib)'], ['objects', 'オブジェクトの数'], ['models', 'モデルの数'], ['meshes', 'メッシュの数'],
 ];
 function meshValue(k: string, v: string | number): string {
-  if (typeof v === 'number') return v.toLocaleString();
+  if (typeof v === 'number') return v.toLocaleString('ja-JP');
   if (k === 'variant') return v === 'ascii' ? '文字 (ASCII)' : v === 'binary' ? '2 進' : v;
   if (k === 'upAxis') {
     const a = /^([+-]?)([XYZ])/.exec(v);
@@ -174,10 +174,10 @@ export const StepView = {
     StepView.buildTree();
     StepView.select(null);
     const shown = geom.parts.filter(p => p.tris).length;
-    StepView.say(shown.toLocaleString() + ' 部品 ・ ' + geom.tris.toLocaleString() + ' 三角形 ・ ' + ((performance.now() - t0) / 1000).toFixed(1) + ' 秒 ・ ドラッグで回す、Shift+ドラッグで動かす、ホイールで拡大縮小、クリックで選ぶ');
+    StepView.say(shown.toLocaleString('ja-JP') + ' 部品 ・ ' + geom.tris.toLocaleString('ja-JP') + ' 三角形 ・ ' + ((performance.now() - t0) / 1000).toFixed(1) + ' 秒 ・ ドラッグで回す、Shift+ドラッグで動かす、ホイールで拡大縮小、クリックで選ぶ');
     const notes: string[] = [];
     if (!geom.tris) notes.push(what + ' の中に面にできる形がありませんでした (線や点だけのファイル、または対応していない作り)');
-    if (geom.rest) notes.push('三角形が多いため、' + geom.rest.toLocaleString() + ' 部品は読んでいません');
+    if (geom.rest) notes.push('三角形が多いため、' + geom.rest.toLocaleString('ja-JP') + ' 部品は読んでいません');
     if (StepView.format === 'brep') notes.push('BREP は単位を持たないため、ファイルの数値のまま描いています');
     notes.push(...meshNotes);
     if (notes.length) note(notes);
@@ -228,7 +228,7 @@ export const StepView = {
     const end = Math.min(ids.length, from + IFC_TREE_PAGE);
     for (let i = from; i < end; i++) box.appendChild(StepView.row(ids[i]));
     if (end < ids.length) {
-      const more = htmlEl('button', 'ifc-more', '続きを出す (残り ' + (ids.length - end).toLocaleString() + ' 件)') as HTMLButtonElement;
+      const more = htmlEl('button', 'ifc-more', '続きを出す (残り ' + (ids.length - end).toLocaleString('ja-JP') + ' 件)') as HTMLButtonElement;
       more.type = 'button';
       more.addEventListener('click', () => { more.remove(); StepView.fill(box, ids, end); });
       box.appendChild(more);
@@ -349,14 +349,14 @@ export const StepView = {
     const rows: IfcRow[] = [];
     if (g) {
       const ps = ords.map(o => g.parts[o]).filter(p => p?.tris);
-      rows.push({ name: '部品の数', value: ps.length.toLocaleString() });
-      rows.push({ name: '三角形の数', value: ps.reduce((a, p) => a + p.tris, 0).toLocaleString() });
+      rows.push({ name: '部品の数', value: ps.length.toLocaleString('ja-JP') });
+      rows.push({ name: '三角形の数', value: ps.reduce((a, p) => a + p.tris, 0).toLocaleString('ja-JP') });
       const b = StepView.boxOf(ords);
       if (b) rows.push({ name: '外形 (幅 × 奥行 × 高さ)', value: [b[3] - b[0], b[4] - b[1], b[5] - b[2]].map(mm).join(' × ') });
       if (ps.length === 1) {
         const p = ps[0];
         if (p.name) rows.push({ name: '形の名前', value: p.name });
-        rows.push({ name: '面の数', value: p.faces.toLocaleString() });
+        rows.push({ name: '面の数', value: p.faces.toLocaleString('ja-JP') });
         rows.push({ name: '色 (RGB)', value: p.color ? p.color.map(v => Math.round(v * 255)).join(', ') : '指定なし (既定の灰色で描いています)' });
       }
     }
@@ -392,12 +392,12 @@ export const StepView = {
       add('処理系', head.name[4]); add('作成元', head.name[5]); add('承認', head.name[6]);
       add('説明', head.desc[0]);
     }
-    if (file) add('大きさ', file.size.toLocaleString() + ' バイト');
+    if (file) add('大きさ', file.size.toLocaleString('ja-JP') + ' バイト');
     const mi = StepView.meshInfo;
     if (mi) for (const [k, label] of MESH_INFO) { const v = mi[k]; if (v !== undefined && v !== '') add(label, meshValue(k, v)); }
     if (g) {
-      add('部品の数', g.parts.filter(p => p.tris).length.toLocaleString());
-      add('三角形の数', g.tris.toLocaleString());
+      add('部品の数', g.parts.filter(p => p.tris).length.toLocaleString('ja-JP'));
+      add('三角形の数', g.tris.toLocaleString('ja-JP'));
       const b = StepView.boxOf(g.parts.map(p => p.ord));
       if (b) add('外形 (幅 × 奥行 × 高さ)', [b[3] - b[0], b[4] - b[1], b[5] - b[2]].map(mm).join(' × '));
       add('単位', StepView.format === 'brep' ? 'ファイルの数値のまま (BREP は単位を持たない)' : 'mm にそろえて表示');

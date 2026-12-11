@@ -14,7 +14,7 @@ export interface DiffPairs<T> { onlyA: DiffSide<T>[]; onlyB: DiffSide<T>[]; both
 
 /** 比べるときの基準のフォルダ (末尾 /)。INDEX_C.XML などのある成果品の根があればそこ (いちばん浅いもの)、無ければ全部に共通の先頭のフォルダ */
 export function diffBase(paths: string[]): string {
-  const roots = specRoots(paths).sort((a, b) => a.split('/').length - b.split('/').length || a.localeCompare(b));
+  const roots = specRoots(paths).sort((a, b) => a.split('/').length - b.split('/').length || a.localeCompare(b, 'ja'));
   if (roots.length) return roots[0];
   if (!paths.length) return '';
   const first = paths[0].split('/');

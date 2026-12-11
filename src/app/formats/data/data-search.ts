@@ -82,7 +82,7 @@ export const DataSearch = {
     }
     if (!DataTreeState.hits.length) {
       // 【追加 0.407】途中で打ち切ったときは、無いとは言わない
-      DataTreeState.note(DataTreeState.hitCut ? '大きいため ' + DataTreeState.WALK_MAX.toLocaleString() + ' 節まで探しましたが、見つかりません' : '見つかりません');
+      DataTreeState.note(DataTreeState.hitCut ? '大きいため ' + DataTreeState.WALK_MAX.toLocaleString('ja-JP') + ' 節まで探しましたが、見つかりません' : '見つかりません');
       return;
     }
     DataSearch.step(1);
@@ -100,7 +100,7 @@ export const DataSearch = {
       if (h) { h.classList.add('dt-cur'); h.scrollIntoView({ block: 'center' }); }
       DataOpen.select(e);
     }
-    DataTreeState.note((DataTreeState.hitAt + 1).toLocaleString() + ' / ' + n.toLocaleString() + (DataTreeState.hitCut ? ' 以上' : '') + ' 件');
+    DataTreeState.note((DataTreeState.hitAt + 1).toLocaleString('ja-JP') + ' / ' + n.toLocaleString('ja-JP') + (DataTreeState.hitCut ? ' 以上' : '') + ' 件');
   },
   // 【追加 0.875】子の並びの中の位置。配列の子は自分の番号を持つので、それで引く。indexOf は頭から 1 つずつ読むので、
   // 1,000 件を超える配列では、当たりより前の子を全部作っていた (0.848 のレビュー B5)

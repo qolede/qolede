@@ -66,11 +66,11 @@ export function cloudToGrid(ps: PointSet, cell: number, stat: GridStat, use: ((i
   }
   let lo = Infinity, hi = -Infinity, valid = 0;
   for (let c = 0; c < NC; c++) { const v = z2[c]; if (v === v) { valid++; if (v < lo) lo = v; if (v > hi) hi = v; } }
-  const notes = ['点群 ' + cnt.toLocaleString() + ' 点から、' + cell + ' m の升ごとの' + GRID_STAT_LABEL[stat] + 'の高さで作った格子です' + (filled ? ' (点の無い升 ' + filled.toLocaleString() + ' 個は周りの升で埋めました)' : '')];
+  const notes = ['点群 ' + cnt.toLocaleString('ja-JP') + ' 点から、' + cell + ' m の升ごとの' + GRID_STAT_LABEL[stat] + 'の高さで作った格子です' + (filled ? ' (点の無い升 ' + filled.toLocaleString('ja-JP') + ' 個は周りの升で埋めました)' : '')];
   return {
     nx, ny: nyy, z: z2, aff: { a: cell, b: 0, c: i0 * cell, d: 0, e: -cell, f: (j1 + 1) * cell }, crs,
     zmin: valid ? lo : NaN, zmax: valid ? hi : NaN, valid, format: '点群から作った格子 (' + GRID_STAT_LABEL[stat] + ')', notes,
-    meta: [['升の大きさ', cell + ' m'], ['列 × 行', nx + ' × ' + nyy], ['もとの点', cnt.toLocaleString() + ' 点'], ['升の高さ', GRID_STAT_LABEL[stat]], ['埋めた升', filled.toLocaleString()]]
+    meta: [['升の大きさ', cell + ' m'], ['列 × 行', nx + ' × ' + nyy], ['もとの点', cnt.toLocaleString('ja-JP') + ' 点'], ['升の高さ', GRID_STAT_LABEL[stat]], ['埋めた升', filled.toLocaleString('ja-JP')]]
   };
 }
 

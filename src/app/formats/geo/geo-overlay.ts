@@ -798,7 +798,7 @@ export const GeoOverlay = {
     i.layer = layer;
     i.bounds = layer.getBounds();
     const skipped = ParseWarn.snapshot().count;
-    i.state = [outside ? '日本の外の点 ' + outside.toLocaleString() + ' 個は省きました' : '', skipped ? '読めない記録 ' + skipped.toLocaleString() + ' 件' : ''].filter(Boolean).join('、');
+    i.state = [outside ? '日本の外の点 ' + outside.toLocaleString('ja-JP') + ' 個は省きました' : '', skipped ? '読めない記録 ' + skipped.toLocaleString('ja-JP') + ' 件' : ''].filter(Boolean).join('、');
     i.warn = !!i.state;
   },
   // 【追加 0.956】SIMA: 先頭の部分に座標の記録 (A01) があるか
@@ -861,7 +861,7 @@ export const GeoOverlay = {
     const local = Math.max(Math.abs(x0), Math.abs(y0), Math.abs(x1), Math.abs(y1)) < 2000;
     const skipped = ParseWarn.snapshot().count;
     i.state = [local ? '座標が系の原点から 2 km 以内です。現場で決めた座標なら位置は合いません' : '',
-      outside ? '日本の外の点 ' + outside.toLocaleString() + ' 個は省きました' : '', skipped ? '読めない行 ' + skipped.toLocaleString() + ' 行' : ''].filter(Boolean).join('、');
+      outside ? '日本の外の点 ' + outside.toLocaleString('ja-JP') + ' 個は省きました' : '', skipped ? '読めない行 ' + skipped.toLocaleString('ja-JP') + ' 行' : ''].filter(Boolean).join('、');
     i.warn = !!i.state;
   },
   // 【追加 0.957】DM: 先頭が図郭 (M) かインデックス (I) のレコードか
@@ -947,8 +947,8 @@ export const GeoOverlay = {
     i.layer = layer;
     i.bounds = layer.getBounds();
     const texts = m.counts.E7 || 0, skipped = ParseWarn.snapshot().count;
-    i.state = [outside ? '日本の外の点 ' + outside.toLocaleString() + ' 個は省きました' : '', skipped ? '読めないレコード ' + skipped.toLocaleString() + ' 件' : '',
-      texts ? '注記 ' + texts.toLocaleString() + ' 件は描きません' : ''].filter(Boolean).join('、');
+    i.state = [outside ? '日本の外の点 ' + outside.toLocaleString('ja-JP') + ' 個は省きました' : '', skipped ? '読めないレコード ' + skipped.toLocaleString('ja-JP') + ' 件' : '',
+      texts ? '注記 ' + texts.toLocaleString('ja-JP') + ' 件は描きません' : ''].filter(Boolean).join('、');
     i.warn = !!(outside || skipped);
   },
   /** 【追加 0.1183】地理的位置 (GEODATA) の付いた図面のモデル空間の線を重ねる。座標系は図面の中の定義から (系の選び欄は使わない)。
@@ -976,8 +976,8 @@ export const GeoOverlay = {
     i.layer = group;
     i.bounds = group.getBounds();
     i.state = [xf.approx ? '座標系の式を持たないので、地点の緯度経度 (GeoRSS) を中心に近似して置きました (離れた所ほどずれます)' : '',
-      r.cut ? '線が多いので ' + GEO_OVERLAY_CAD_POINTS.toLocaleString() + ' 点までを描きました' : '',
-      r.outside ? '範囲の外の点 ' + r.outside.toLocaleString() + ' 個は省きました' : ''].filter(Boolean).join('、');
+      r.cut ? '線が多いので ' + GEO_OVERLAY_CAD_POINTS.toLocaleString('ja-JP') + ' 点までを描きました' : '',
+      r.outside ? '範囲の外の点 ' + r.outside.toLocaleString('ja-JP') + ' 個は省きました' : ''].filter(Boolean).join('、');
     i.warn = !!(xf.approx || r.cut || r.outside);
   },
   /** 【追加 0.958】グリッドデータを段彩の画像にして重ねる。押すとその升の高さ */
@@ -1040,7 +1040,7 @@ export const GeoOverlay = {
   async fillRow(i: GeoItem, k: number, box: HTMLElement) {
     const dbfRec = ShpView.findSibling(i.rec, 'dbf');
     const { t, add } = popTable();   // 【変更 0.1931】RF2
-    add('地物', i.rec.name + ' の ' + (k + 1).toLocaleString() + ' 番');
+    add('地物', i.rec.name + ' の ' + (k + 1).toLocaleString('ja-JP') + ' 番');
     try {
       if (!dbfRec || !dbfRec.file) add('属性', '属性のファイル (.dbf) がありません');
       else {

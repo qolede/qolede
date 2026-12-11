@@ -39,7 +39,7 @@ export const ScanProgress = {
   files: 0, folders: 0, t0: 0, last: 0, path: '',
   failed: [] as string[],   // 【追加 0.693】読めなかったファイルのパス (0.653 のレビューの X22)
   start() { LoadCancel.begin(); ScanProgress.failed = []; ScanProgress.files = 0; ScanProgress.folders = 0; ScanProgress.t0 = performance.now(); ScanProgress.last = 0; ScanProgress.path = ''; ScanProgress.show(true); },
-  counts() { return 'ファイル ' + ScanProgress.files.toLocaleString() + ' 件・フォルダ ' + ScanProgress.folders.toLocaleString() + ' 件'; },
+  counts() { return 'ファイル ' + ScanProgress.files.toLocaleString('ja-JP') + ' 件・フォルダ ' + ScanProgress.folders.toLocaleString('ja-JP') + ' 件'; },
   show(force: boolean) {
     const now = performance.now();
     if (!force && now - ScanProgress.last < 150) return;   // 書き換えは 0.15 秒に 1 回まで
@@ -51,13 +51,13 @@ export const ScanProgress = {
   // 【変更 0.901】読めないフォルダ (failed の中の「…/」) も数えて知らせる (R1)
   failedText() {
     const dirs = ScanProgress.failed.filter(p => p.endsWith('/')).length, n = ScanProgress.failed.length - dirs;
-    return [n ? '読めないファイル ' + n.toLocaleString() + ' 件' : '', dirs ? '読めないフォルダ ' + dirs.toLocaleString() + ' 件' : ''].filter(Boolean).join('・');
+    return [n ? '読めないファイル ' + n.toLocaleString('ja-JP') + ' 件' : '', dirs ? '読めないフォルダ ' + dirs.toLocaleString('ja-JP') + ' 件' : ''].filter(Boolean).join('・');
   },
   done() { return ScanProgress.counts() + 'を読み込みました。' + (ScanProgress.failed.length ? ' (' + ScanProgress.failedText() + 'を飛ばしました)' : ''); },
   // 【追加 0.693】読めたファイルが 0 件のときの文言。読めないファイルがあったときは、空のフォルダと区別する (X22)
   emptyText() {
     const f = ScanProgress.failed;
-    return f.length ? 'フォルダ内の' + (f.some(p => p.endsWith('/')) ? 'ファイル・フォルダ ' : 'ファイル ') + f.length.toLocaleString() + ' 件を読めませんでした (' + f.slice(0, 3).join('、') + (f.length > 3 ? ' ほか' : '') + ')。ほかのソフトで開いているか、読む権限が無いかを確かめてください。'
+    return f.length ? 'フォルダ内の' + (f.some(p => p.endsWith('/')) ? 'ファイル・フォルダ ' : 'ファイル ') + f.length.toLocaleString('ja-JP') + ' 件を読めませんでした (' + f.slice(0, 3).join('、') + (f.length > 3 ? ' ほか' : '') + ')。ほかのソフトで開いているか、読む権限が無いかを確かめてください。'
       : 'フォルダ内にファイルが見つかりませんでした。';
   }
 };
@@ -319,7 +319,7 @@ export function stripXmlDeclEncoding(text: string) {
 export function pickIndexXml(xmlFiles: ScanFile[]) {
   const depthOf = (f: ScanFile) => (f.customPath || f.name).split('/').filter(p => p !== '').length;
   const isIndex = (f: ScanFile) => f.name.toUpperCase().startsWith('INDEX_') && f.name.toLowerCase().endsWith('.xml');
-  const byPath = (a: ScanFile, b: ScanFile) => (a.customPath || a.name).localeCompare(b.customPath || b.name);
+  const byPath = (a: ScanFile, b: ScanFile) => (a.customPath || a.name).localeCompare(b.customPath || b.name, 'ja');
   return xmlFiles.filter(f => depthOf(f) === 2 && isIndex(f)).sort(byPath)[0]
     || xmlFiles.filter(isIndex).sort((a, b) => depthOf(a) - depthOf(b) || byPath(a, b))[0]
     || xmlFiles.filter(f => depthOf(f) === 2 && f.name.toLowerCase().endsWith('.xml')).sort(byPath)[0];
@@ -624,7 +624,7 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
         }
       }
     }
-    if (recSkipped) showToast(xmlFile.name + ': 記録の区切りが読み取れず、要素が多すぎるため、' + recSkipped.toLocaleString() + ' 件のファイルには属性を付けていません', 'warning');   // 【追加 0.859】
+    if (recSkipped) showToast(xmlFile.name + ': 記録の区切りが読み取れず、要素が多すぎるため、' + recSkipped.toLocaleString('ja-JP') + ' 件のファイルには属性を付けていません', 'warning');   // 【追加 0.859】
   }
   // 【追加 0.1040】無いファイルの行の置き場。記録にフォルダが書いてあれば管理ファイルのフォルダからの道筋、無ければ同じ管理ファイルの
   // ほかのファイルがいちばん多く入っているフォルダ (打合せ簿なら MEET/ORG)、それも無ければ管理ファイルのフォルダ

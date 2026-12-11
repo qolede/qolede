@@ -318,9 +318,9 @@ export const DataRead = {
     const v = e.v;
     if (v instanceof Node) {
       const n = (v as Element).childElementCount || 0;
-      return n ? '… ' + n.toLocaleString() + ' 要素' : '…';
+      return n ? '… ' + n.toLocaleString('ja-JP') + ' 要素' : '…';
     }
-    if (Array.isArray(v)) return '[ ' + v.length.toLocaleString() + ' 件 ]';
+    if (Array.isArray(v)) return '[ ' + v.length.toLocaleString('ja-JP') + ' 件 ]';
     // 閉じた入れ物には、最初の幾つかの「名前: 値」を添える (どの行か見分けやすいように)
     const o = v as Record<string, unknown>, ks = Object.keys(o);
     const pre: string[] = [];
@@ -333,7 +333,7 @@ export const DataRead = {
       pre.push(t); len += t.length;
       if (pre.length >= 3) break;
     }
-    return '{ ' + ks.length.toLocaleString() + ' 項目 }' + (pre.length ? '  ' + pre.join(', ') : '');
+    return '{ ' + ks.length.toLocaleString('ja-JP') + ' 項目 }' + (pre.length ? '  ' + pre.join(', ') : '');
   },
   // ---- 文字の表示 (JSON は字下げして整える) ----
   // 【変更 0.604】字面を保ったまま字下げする。JSON.stringify(JSON.parse()) では、安全な整数を超える数 (9007199254740993 など) の

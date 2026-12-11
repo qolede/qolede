@@ -66,7 +66,7 @@ export async function askZipPassword(zip: Blob, entries: ZipEntry[], label: stri
   const probe = encryptedProbe(entries);
   if (!probe) return null;
   const n = entries.filter(e => e.encrypted).length;
-  let msg = '「' + label + '」の中の ' + n.toLocaleString() + ' 件は暗号化されています。合言葉 (パスワード) を入れると開けます。';
+  let msg = '「' + label + '」の中の ' + n.toLocaleString('ja-JP') + ' 件は暗号化されています。合言葉 (パスワード) を入れると開けます。';
   for (let i = 0; i < TRIES; i++) {
     const pw = await ask('暗号化された ZIP', msg);
     if (pw === null) return null;

@@ -301,7 +301,7 @@ async function readPackage(buffer: ArrayBuffer, version: string) {
     layouts.push(new PaperLayout(pageB.entities, fb, fb, [], paperW || fb.width(), paperH || fb.height(), 0, sh.name, { units: 1, margins: [0, 0, 0, 0] }));
     total += pageB.entities.length;
   }
-  if (capped) ParseWarn.skip('DWF 図形の総数', new Error('図形が ' + CAD_EXPAND_DOC_ENTITIES.toLocaleString() + ' 個を超えたので、残りのシートは読みませんでした'));
+  if (capped) ParseWarn.skip('DWF 図形の総数', new Error('図形が ' + CAD_EXPAND_DOC_ENTITIES.toLocaleString('ja-JP') + ' 個を超えたので、残りのシートは読みませんでした'));
   if (!layouts.some(l => l.entities().length)) throw new UserError('この DWF の図面から図形を読めませんでした。');
   return finish(b, layouts, { $DWFVERSION: 'DWF ' + version, $MMPERUNIT: 1 });
 }
@@ -642,7 +642,7 @@ async function readDwfx(buffer: ArrayBuffer) {
       total += b.entities.length;
     } catch (e) { ParseWarn.skip('DWFx ' + f, e); }
   }
-  if (warn.capped) ParseWarn.skip('DWFx 図形の総数', new Error('図形が ' + CAD_EXPAND_DOC_ENTITIES.toLocaleString() + ' 個を超えたので、残りは読みませんでした'));
+  if (warn.capped) ParseWarn.skip('DWFx 図形の総数', new Error('図形が ' + CAD_EXPAND_DOC_ENTITIES.toLocaleString('ja-JP') + ' 個を超えたので、残りは読みませんでした'));
   shared.shared.undrawn += warn.images;
   if (warn.glyphsNoText) ParseWarn.skip('DWFx', new Error('文字コードの無い文字 ' + warn.glyphsNoText + ' 件は描いていません'));
   if (!layouts.length) throw new FormatError('DWFx のページを読めませんでした。');
