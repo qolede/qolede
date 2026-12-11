@@ -493,7 +493,7 @@ export const PointView = {
     P.unit = pointUnit(ps.cs || '');
     const U = ' ' + P.unit;
     const lines = [
-      ps.format + ' ・ 表示 ' + ps.n.toLocaleString() + ' 点' + (ps.total > ps.n ? ' / 全体 ' + ps.total.toLocaleString() + ' 点 (間引き)' : ''),
+      ps.format + ' ・ 表示 ' + ps.n.toLocaleString('ja-JP') + ' 点' + (ps.total > ps.n ? ' / 全体 ' + ps.total.toLocaleString('ja-JP') + ' 点 (間引き)' : ''),
       '範囲 X ' + (mx[0] - mn[0]).toLocaleString('ja-JP', { maximumFractionDigits: 1 }) + U + ' ・ Y ' + (mx[1] - mn[1]).toLocaleString('ja-JP', { maximumFractionDigits: 1 }) + U + ' ・ 高さ ' + mn[2].toLocaleString('ja-JP', { maximumFractionDigits: 2 }) + ' 〜 ' + mx[2].toLocaleString('ja-JP', { maximumFractionDigits: 2 }) + U
     ].concat(P.unit === 'm' ? [] : ['座標の単位はフィート (' + (/survey|ftUS|us[-_ ]?f/i.test(ps.cs || '') ? '米国測量フィート' : 'フィート') + ') です。距離・範囲もフィートで出します']).concat(ps.notes);
     for (const l of lines) { const d = mk('div', l); info.appendChild(d); }
@@ -691,7 +691,7 @@ export const PointView = {
         const sw = htmlEl('span', 'pv-swatch');
         const [r, g, b] = classColor(k);
         sw.style.background = 'rgb(' + r + ',' + g + ',' + b + ')';
-        l.append(c, sw, htmlEl('span', undefined, k + ' ' + className(k)), htmlEl('span', 'pv-num', cnt[k].toLocaleString()));
+        l.append(c, sw, htmlEl('span', undefined, k + ' ' + className(k)), htmlEl('span', 'pv-num', cnt[k].toLocaleString('ja-JP')));
         cb.appendChild(l);
         boxes.push([k, c]);
       }
@@ -1372,8 +1372,8 @@ export const PointView = {
     const P = PointView, ps = P.ps;
     if (!ps) return;
     const kept = P.keep ? P.countKept() : ps.n;
-    const t = '残した点 ' + kept.toLocaleString() + ' / ' + ps.n.toLocaleString() + ' 点';
-    if (P.cropStat) P.cropStat.textContent = t + (ps.total > ps.n ? ' (読み込みで全体 ' + ps.total.toLocaleString() + ' 点から間引いた点。書き出すのもこの点です)' : '');
+    const t = '残した点 ' + kept.toLocaleString('ja-JP') + ' / ' + ps.n.toLocaleString('ja-JP') + ' 点';
+    if (P.cropStat) P.cropStat.textContent = t + (ps.total > ps.n ? ' (読み込みで全体 ' + ps.total.toLocaleString('ja-JP') + ' 点から間引いた点。書き出すのもこの点です)' : '');
     if (P.cropInfo) { P.cropInfo.hidden = !P.keep; P.cropInfo.textContent = '切り出し: ' + t; }
     for (const b of P.cropApply) b.disabled = !P.cropClosed;
   },

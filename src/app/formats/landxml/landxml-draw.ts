@@ -351,7 +351,7 @@ const Read = {
     const TIN_MAX = LANDXML_TIN_EDGE_POINTS;
     // 【変更 0.506】点が多いときは辺の線だけを省く。0.503 までは面そのものを描かず、20 MB より小さい文書 (流し読みに回らない) で 30 万点を超えると面が消えた
     const drawTin = tinPts > 0 && tinPts <= TIN_MAX, hasTin = tinPts > 0;
-    if (tinPts > TIN_MAX) notes.push('面の点が多い (' + tinPts.toLocaleString() + ' 点) ので、面の三角形の辺は描いていません');
+    if (tinPts > TIN_MAX) notes.push('面の点が多い (' + tinPts.toLocaleString('ja-JP') + ' 点) ので、面の三角形の辺は描いていません');
     // 範囲と原点 (大きな座標でも描きがずれないよう、原点を引いて描く)
     let box: Box | null = null;
     for (const a of aligns) for (const p of a.plan) box = grow(box, p[0], p[1]);
@@ -759,7 +759,7 @@ const Large = {
         lastYield = read;
         if (!ctx.alive()) return false;
         const np = tins.reduce((s, t) => s + t.n, 0), nf = tins.reduce((s, t) => s + t.faces.n / 3, 0);
-        ctx.progress(read / file.size, '点 ' + np.toLocaleString() + ' ・ 三角形 ' + Math.floor(nf).toLocaleString());
+        ctx.progress(read / file.size, '点 ' + np.toLocaleString('ja-JP') + ' ・ 三角形 ' + Math.floor(nf).toLocaleString('ja-JP'));
         await ctx.yield();
       }
     });
@@ -1091,11 +1091,11 @@ export const LandXmlDraw = {
         m.gl.push(g);
         lo = Math.min(lo, g.zmin); hi = Math.max(hi, g.zmax);
         m.tinPts += g.nPts; m.tinFaces += g.nTri;
-        if (t.skipped) m.notes.push('三角形のうち ' + t.skipped.toLocaleString() + ' 枚は、点の番号が見つからないので描いていません');
+        if (t.skipped) m.notes.push('三角形のうち ' + t.skipped.toLocaleString('ja-JP') + ' 枚は、点の番号が見つからないので描いていません');
       }
       if (m.gl.length) { m.glZ = [lo, hi]; m.zBase = r.zmin; }
       const rows = LandXml.summary(doc) || [];
-      if (m.tinPts) rows.push(['面の点と三角形', '点 ' + m.tinPts.toLocaleString() + ' ・ 三角形 ' + m.tinFaces.toLocaleString()]);
+      if (m.tinPts) rows.push(['面の点と三角形', '点 ' + m.tinPts.toLocaleString('ja-JP') + ' ・ 三角形 ' + m.tinFaces.toLocaleString('ja-JP')]);
       rows.push(['ファイルの大きさ', fmt(file.size / 1048576, 1) + ' MB']);
       m.sum = rows;
       host.textContent = '';
@@ -1279,7 +1279,7 @@ export const LandXmlDraw = {
       if (!g.ok) { g.dispose(); LandXmlDraw.message(view, '3D を描けません', GlNote.unavailable('3D', g.err)); return; }   // 【変更 0.1017】
       g.setVex(LandXmlDraw.vex3);
       LandXmlDraw.gl3 = g;
-      info.textContent = 'ドラッグで回転 ・ Shift+ドラッグで移動 ・ ホイールで拡大縮小 ・ 三角形 ' + m.tinFaces.toLocaleString();
+      info.textContent = 'ドラッグで回転 ・ Shift+ドラッグで移動 ・ ホイールで拡大縮小 ・ 三角形 ' + m.tinFaces.toLocaleString('ja-JP');
     } catch (e) {
       LandXmlDraw.message(view, '3D を描けません', failReason(e));
     }
@@ -1412,8 +1412,8 @@ export const LandXmlDraw = {
     st.readout = (wx, wy) => '北 X ' + fmt(-wy + oy, 3) + ' ・ 東 Y ' + fmt(wx + ox, 3);
     const n: string[] = [];
     if (m.aligns.some(a => a.plan.length > 1)) n.push('線形 ' + m.aligns.filter(a => a.plan.length > 1).length);
-    if (m.cg.length) n.push('座標点 ' + m.cg.length.toLocaleString());
-    if (m.tin || m.gl.length) n.push('面の点 ' + m.tinPts.toLocaleString() + ' ・ 三角形 ' + m.tinFaces.toLocaleString());
+    if (m.cg.length) n.push('座標点 ' + m.cg.length.toLocaleString('ja-JP'));
+    if (m.tin || m.gl.length) n.push('面の点 ' + m.tinPts.toLocaleString('ja-JP') + ' ・ 三角形 ' + m.tinFaces.toLocaleString('ja-JP'));
     if (glNote) n.push(glNote);
     info.textContent = n.join(' ・ ');
   },

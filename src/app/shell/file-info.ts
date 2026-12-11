@@ -30,12 +30,10 @@ import { Pdf3d } from '../formats/pdf/pdf-3d';   // 【追加 0.575】
 import { FormatId } from '../delivery/format-id';   // 【追加 0.842】
 import { PdfFacts } from '../formats/pdf/pdf-facts';   // 【追加 0.843】
 import { CAD_FOLDER, cadNameLabel } from '../../common/cad-name';   // 【追加 0.1190】
+import { bytesText } from '../../common/size-text';   // 【追加 0.2011】
 export const FileInfo = {
-  fmt(bytes: number) {
-    if (bytes < 1024) return bytes + ' B';
-    if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
-    return (bytes / 1024 / 1024).toFixed(2) + ' MB';
-  },
+  /** 【変更 0.2011】common/size-text の bytesText を使う (1 GB 以上は GB) */
+  fmt(bytes: number) { return bytesText(bytes); },
   // 【追加 0.257】一太郎の「シート」と数の行 (0.253・0.249 の行を切り出した)。シートを切り替えたときは
   // replaceJtdRows で、属性の中のこの行だけを差し替える (Claude のコードレビュー_0256 の C2。0.256 は開いたときのまま)
   JTD_TAGS: ['シート', '文字数', 'ルビ', '表', '改ページ', '文字のある枠', '画像', '文字枠・図形'],
@@ -360,7 +358,7 @@ export const FileInfo = {
       if (gz) {
         try {
           const svg = await Svgz.toSvg(file);
-          html += FileInfo.row('展開後のサイズ', FileInfo.fmt(svg.size) + ' (' + svg.size.toLocaleString() + ' バイト)');
+          html += FileInfo.row('展開後のサイズ', FileInfo.fmt(svg.size) + ' (' + svg.size.toLocaleString('ja-JP') + ' バイト)');
         } catch (e) {
           html += FileInfo.row('展開', e && e.message ? e.message : String(e));
         }
@@ -381,15 +379,15 @@ export const FileInfo = {
       // 【追加 0.179】表示のときに判定した文字コードと行数を出す
       const nm = (TextView.ENCODINGS.find(x => x[0] === TextView.encoding()) || ['', TextView.encoding()])[1];
       html += FileInfo.row('文字コード', nm + (TextView.enc === 'auto' ? ' (自動判定)' : ' (手動で選択)'));
-      html += FileInfo.row('行数', TextView.lines.toLocaleString());
+      html += FileInfo.row('行数', TextView.lines.toLocaleString('ja-JP'));
       if (TextView.guessed) html += FileInfo.row('表示', '中身が文字のため、文字として表示');
       // 【追加 0.390】木の形で見ているときは、形式と節の数・深さ
-      if (TextView.mode === 'map' && GeoMap.count) html += FileInfo.row('地図の地物', GeoMap.count.toLocaleString() + ' 件 (背景は国土地理院の地図)');   // 【追加 0.476】
+      if (TextView.mode === 'map' && GeoMap.count) html += FileInfo.row('地図の地物', GeoMap.count.toLocaleString('ja-JP') + ' 件 (背景は国土地理院の地図)');   // 【追加 0.476】
       const st = TextView.mode === 'tree' ? DataTree.stats() : null;
       if (st) {
         html += FileInfo.row('形式', st.fmt);
-        html += FileInfo.row('木の節の数', st.nodes.toLocaleString() + (st.cut ? ' 以上' : ''));
-        html += FileInfo.row('木の深さ', st.depth.toLocaleString() + (st.cut ? ' 以上' : ''));
+        html += FileInfo.row('木の節の数', st.nodes.toLocaleString('ja-JP') + (st.cut ? ' 以上' : ''));
+        html += FileInfo.row('木の深さ', st.depth.toLocaleString('ja-JP') + (st.cut ? ' 以上' : ''));
       }
     } else if (['xml', 'txt', 'csv', 'htm', 'html'].includes(ext) && !(ext === 'xml' && OfficeView.infoCache.has(file))) {   // 【変更 0.1136】Office のフラット XML は文書の概要を出す
       html += FileInfo.row('文字コード', FileInfo.detectCharset(u8));
@@ -576,7 +574,7 @@ export const FileInfo = {
     let html = '<div class="attr-row attr-header">ファイル属性</div>';
     html += FileInfo.row('ファイル名', fileData.name);
     html += FileInfo.row('格納パス', f.customPath || '');
-    html += FileInfo.row('サイズ', FileInfo.fmt(f.size) + ' (' + f.size.toLocaleString() + ' バイト)');
+    html += FileInfo.row('サイズ', FileInfo.fmt(f.size) + ' (' + f.size.toLocaleString('ja-JP') + ' バイト)');
     html += '<div class="attr-row attr-hash"><span class="attr-tag">SHA-256</span> <span class="attr-hash-v">計算を待っています</span></div>';   // 【追加 0.841】中身は FileHash.attach が入れる
     if (f.lastModified) html += FileInfo.row('更新日時', new Date(f.lastModified).toLocaleString('ja-JP'));
     // 【追加 0.842】中身から判定した形式と規格、拡張子との食い違い (改良案 V1)。【変更 0.912】形式の区分の行は無くした

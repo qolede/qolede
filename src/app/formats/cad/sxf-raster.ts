@@ -133,9 +133,9 @@ export const SxfRasterView = {
   },
   // 属性の欄の文 (枚数は file の分かっているラスタだけ)
   summary(shown: number, total: number, fails: RasterFail[]) {
-    if (!fails.length) return total.toLocaleString() + ' 枚を表示';
+    if (!fails.length) return total.toLocaleString('ja-JP') + ' 枚を表示';
     const why = fails.slice(0, 5).map(f => f.file + ' (' + f.reason + ')').join('、') + (fails.length > 5 ? ' ほか ' + (fails.length - 5) + ' 枚' : '');
-    return total.toLocaleString() + ' 枚中 ' + shown.toLocaleString() + ' 枚を表示。表示できない ' + fails.length.toLocaleString() + ' 枚は青い枠: ' + why;
+    return total.toLocaleString('ja-JP') + ' 枚中 ' + shown.toLocaleString('ja-JP') + ' 枚を表示。表示できない ' + fails.length.toLocaleString('ja-JP') + ' 枚は青い枠: ' + why;
   },
   // 属性の欄の「ラスタ」の行だけを書き換える
   setRow(renderer: any, text: string) {
@@ -154,7 +154,7 @@ export const SxfRasterView = {
     if (!targets.length) return;
     const imgs = new Map<number, RasterImg>(), fails: RasterFail[] = [];
     let used = 0;
-    SxfRasterView.setRow(renderer, targets.length.toLocaleString() + ' 枚 (読み込み中)');
+    SxfRasterView.setRow(renderer, targets.length.toLocaleString('ja-JP') + ' 枚 (読み込み中)');
     const ents = targets.some(x => !x.r.embedded) ? await SxfArchive.entries(fileData) : null;
     if (stale()) return;
     for (const { r, i } of targets) {

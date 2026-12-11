@@ -33,7 +33,7 @@ export async function chunkedRead(file: Blob, ctx: ReaderContext, start: number,
     if (!ctx.alive()) return false;
     const m = Math.min(per, count - i);
     onBlock(new DataView(await file.slice(start + i * recLen, start + (i + m) * recLen).arrayBuffer()), i, m);
-    ctx.progress((i + m) / count, (i + m).toLocaleString() + ' / ' + count.toLocaleString() + ' 点');
+    ctx.progress((i + m) / count, (i + m).toLocaleString('ja-JP') + ' / ' + count.toLocaleString('ja-JP') + ' 点');
     await ctx.yield();
   }
   return true;

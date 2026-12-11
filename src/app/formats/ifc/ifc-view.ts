@@ -128,7 +128,7 @@ export const IfcView = {
     const end = Math.min(ids.length, from + IFC_TREE_PAGE);
     for (let i = from; i < end; i++) box.appendChild(IfcView.row(ids[i]));
     if (end < ids.length) {
-      const more = htmlEl('button', 'ifc-more', '続きを出す (残り ' + (ids.length - end).toLocaleString() + ' 件)') as HTMLButtonElement;
+      const more = htmlEl('button', 'ifc-more', '続きを出す (残り ' + (ids.length - end).toLocaleString('ja-JP') + ' 件)') as HTMLButtonElement;
       more.type = 'button';
       more.addEventListener('click', () => { more.remove(); IfcView.fill(box, ids, end); });
       box.appendChild(more);
@@ -339,7 +339,7 @@ export const IfcView = {
           gl.grow(e.box[0], e.box[1], e.box[2], e.box[3], e.box[4], e.box[5]);
         },
         progress: (done, total) => {
-          busy.set(total ? done / total : null, done ? done.toLocaleString() + ' / ' + total.toLocaleString() : '(解析しています)');
+          busy.set(total ? done / total : null, done ? done.toLocaleString('ja-JP') + ' / ' + total.toLocaleString('ja-JP') : '(解析しています)');
           const now = performance.now();
           if (now - lastFit > 500) { lastFit = now; gl.refit(); }
         },
@@ -359,12 +359,12 @@ export const IfcView = {
     if (IfcView.sel !== null) IfcView.lightUp(IfcView.sel);
     for (const id of res.empty) IfcView.noShape.add(id);
     const r = res;
-    const infoText = (extra: string) => r.elems.toLocaleString() + ' 物 ・ ' + r.tris.toLocaleString() + ' 三角形' + (r.lines.length ? ' ・ 線形 ' + r.lines.length + ' 本 (橙)' : '') + (main ? ' ・ 離れた小さな物は最初の視野から外しました (「全体を見る」で全部)' : '') + extra + ' ・ ドラッグで回す、Shift+ドラッグで動かす、ホイールで拡大縮小、クリックで選ぶ';
+    const infoText = (extra: string) => r.elems.toLocaleString('ja-JP') + ' 物 ・ ' + r.tris.toLocaleString('ja-JP') + ' 三角形' + (r.lines.length ? ' ・ 線形 ' + r.lines.length + ' 本 (橙)' : '') + (main ? ' ・ 離れた小さな物は最初の視野から外しました (「全体を見る」で全部)' : '') + extra + ' ・ ドラッグで回す、Shift+ドラッグで動かす、ホイールで拡大縮小、クリックで選ぶ';
     info.textContent = infoText('');
     // 【追加 0.1128】web-ifc で形が取れなかった物を IfcOpenShell で取り直す (Worker。画面は止まらない)。知らせは取り直した後に出す
     const retry = res.stopped || !res.coord ? [] : [...IfcView.shapeless(res), ...res.failed];
     if (retry.length && bytes) {
-      info.textContent = infoText(' ・ 形の取れなかった ' + retry.length.toLocaleString() + ' 件を IfcOpenShell で取り直しています…');
+      info.textContent = infoText(' ・ 形の取れなかった ' + retry.length.toLocaleString('ja-JP') + ' 件を IfcOpenShell で取り直しています…');
       const got = new Set<number>();
       try {
         const rr = await retryWithIfcOpenShell(bytes, retry, res.coord as number[], alive, e => {
@@ -401,19 +401,19 @@ export const IfcView = {
     const byType = (ids: number[]) => {
       const c = new Map<string, number>();
       for (const id of ids) { const t = ifcTypeName(m.type(id)); c.set(t, (c.get(t) || 0) + 1); }
-      return Array.from(c).sort((a, b) => b[1] - a[1]).slice(0, 6).map(x => x[0] + ' ' + x[1].toLocaleString()).join('、') + (c.size > 6 ? ' ほか' : '');
+      return Array.from(c).sort((a, b) => b[1] - a[1]).slice(0, 6).map(x => x[0] + ' ' + x[1].toLocaleString('ja-JP')).join('、') + (c.size > 6 ? ' ほか' : '');
     };
     // 線形は線で描いたので、面にならなくても知らせない
     const empty = IfcView.shapeless(res);
-    if (empty.length) out.push('形状を面にできなかった物が ' + empty.length.toLocaleString() + ' 件あります: ' + byType(empty) + ' (線だけの形状や、web-ifc が扱わない形状)');
-    if (res.ios) out.push('web-ifc で形が取れなかった物のうち ' + res.ios.toLocaleString() + ' 件は、予備の IfcOpenShell で取り直して描いています');
-    if (res.failed.length) out.push('形状の取り出しに失敗した物が ' + res.failed.length.toLocaleString() + ' 件あります: ' + byType(res.failed));
+    if (empty.length) out.push('形状を面にできなかった物が ' + empty.length.toLocaleString('ja-JP') + ' 件あります: ' + byType(empty) + ' (線だけの形状や、web-ifc が扱わない形状)');
+    if (res.ios) out.push('web-ifc で形が取れなかった物のうち ' + res.ios.toLocaleString('ja-JP') + ' 件は、予備の IfcOpenShell で取り直して描いています');
+    if (res.failed.length) out.push('形状の取り出しに失敗した物が ' + res.failed.length.toLocaleString('ja-JP') + ' 件あります: ' + byType(res.failed));
     if (res.stopped) out.push('web-ifc が途中で止まったため、形状は途中までです (' + res.stopped + ')');
-    if (res.rest > 0) out.push('形状が多いため、' + res.rest.toLocaleString() + ' 件は読んでいません');
+    if (res.rest > 0) out.push('形状が多いため、' + res.rest.toLocaleString('ja-JP') + ' 件は読んでいません');
     if (m.over) out.push('行が多く、形状を試したのは途中までの物だけです');
     if (m.counts.has('IFCRELVOIDSELEMENT')) out.push('開口の切り抜きは web-ifc の計算の結果です。計算できない形では切り抜かれずに出ることがあり、それは見分けられません');
     // 【追加 0.1112】予備の形の計算部品で作り直した引き算
-    if (res.reserve?.kept) out.push('開口などの引き算 ' + res.reserve.kept.toLocaleString() + ' 件は、web-ifc の計算では面が抜けたので、予備の計算 (geokernel) の結果で描いています');
+    if (res.reserve?.kept) out.push('開口などの引き算 ' + res.reserve.kept.toLocaleString('ja-JP') + ' 件は、web-ifc の計算では面が抜けたので、予備の計算 (geokernel) の結果で描いています');
     if (m.counts.has('IFCSEGMENTEDREFERENCECURVE')) out.push('IfcSegmentedReferenceCurve (カントを含む線) は web-ifc が扱えないので、それに沿う形状は描けず、線形にカントは入りません');
     if (m.counts.has('IFCIMAGETEXTURE') || m.counts.has('IFCPIXELTEXTURE') || m.counts.has('IFCBLOBTEXTURE')) out.push('テクスチャは貼らず、色だけで描いています');
     return out;
@@ -460,7 +460,7 @@ export const IfcView = {
     add('スキーマ (FILE_SCHEMA)', m.head.schema);
     add('ファイル名', n[0]); add('作成日時', n[1]); add('作成者', n[2]); add('組織', n[3]); add('処理系', n[4]); add('作成元', n[5]); add('承認', n[6]);
     add('説明', m.head.desc[0]);
-    add('行の数', m.total.toLocaleString());
+    add('行の数', m.total.toLocaleString('ja-JP'));
     const unit = (k: string) => m.unitOf(k);
     const us = [['長さ', 'LENGTHUNIT'], ['面積', 'AREAUNIT'], ['体積', 'VOLUMEUNIT'], ['角度', 'PLANEANGLEUNIT']].filter(u => unit(u[1])).map(u => u[0] + ' ' + unit(u[1])).join('、');
     if (us) rows.push({ name: '単位', value: us });
@@ -475,13 +475,13 @@ export const IfcView = {
     if (all.length > list.length) {
       let rest = 0;
       for (let i = list.length; i < all.length; i++) rest += all[i][1];
-      list.push(['ほか ' + (all.length - list.length).toLocaleString() + ' 種類', rest]);
+      list.push(['ほか ' + (all.length - list.length).toLocaleString('ja-JP') + ' 種類', rest]);
     }
     for (const [ty, c] of list) {
       const tr = htmlEl('tr');
       const th = htmlEl('th', '', ifcTypeName(ty) + (ifcTypeJp(ty) ? ' (' + ifcTypeJp(ty) + ')' : '')) as HTMLTableCellElement;
       th.scope = 'row';
-      const td = htmlEl('td', 'ifc-num', c.toLocaleString());
+      const td = htmlEl('td', 'ifc-num', c.toLocaleString('ja-JP'));
       tr.append(th, td);
       body.appendChild(tr);
     }

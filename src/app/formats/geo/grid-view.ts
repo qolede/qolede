@@ -314,8 +314,8 @@ export const GridView = {
     const geo = g.crs.kind === 'geo';
     const cell = geo ? fmt(Math.abs(g.aff.a) * 3600, 3) + '″ × ' + fmt(Math.abs(g.aff.e) * 3600, 3) + '″ (約 ' + fmt(mx, 1) + ' m × ' + fmt(my, 1) + ' m)' : fmt(mx, 3) + ' m × ' + fmt(my, 3) + ' m';
     const lines = [
-      g.format + ' ・ ' + g.nx.toLocaleString() + ' 列 × ' + g.ny.toLocaleString() + ' 行 ・ 升 ' + cell,
-      '高さ ' + (g.valid ? fmt(g.zmin) + ' 〜 ' + fmt(g.zmax) + ' m' : '(値なし)') + ' ・ 値のある升 ' + g.valid.toLocaleString() + ' / ' + (g.nx * g.ny).toLocaleString(),
+      g.format + ' ・ ' + g.nx.toLocaleString('ja-JP') + ' 列 × ' + g.ny.toLocaleString('ja-JP') + ' 行 ・ 升 ' + cell,
+      '高さ ' + (g.valid ? fmt(g.zmin) + ' 〜 ' + fmt(g.zmax) + ' m' : '(値なし)') + ' ・ 値のある升 ' + g.valid.toLocaleString('ja-JP') + ' / ' + (g.nx * g.ny).toLocaleString('ja-JP'),
       '座標系: ' + g.crs.label
     ].concat(g.meta.filter(m => m[0] === '種類' || m[0] === '値の種別').map(m => m[0] + ': ' + m[1])).concat(g.notes);
     if (g.aff.b || g.aff.d) lines.push('升が東西・南北に対して回っています。図は回さずに描いています (地図には正しい向きで重ねます)');

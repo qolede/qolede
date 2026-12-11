@@ -66,7 +66,7 @@ const ZipInFolder = {
     }
     if (isPreviewStale(token)) return true;
     const s = zipSummary(entries);
-    showUnsupported(label + '「' + fd.name + '」: ファイル ' + s.files.length.toLocaleString() + ' 件 (展開すると ' + fmtBytes(s.bytes) + ')');
+    showUnsupported(label + '「' + fd.name + '」: ファイル ' + s.files.length.toLocaleString('ja-JP') + ' 件 (展開すると ' + fmtBytes(s.bytes) + ')');
     const host = document.getElementById('view-unsupported');
     if (!host) return true;
     const box = document.createElement('div');
@@ -102,10 +102,10 @@ const ZipInFolder = {
     const notes: string[] = [];
     if (s.delivery) notes.push('中に電子成果品の管理ファイルがあります。ツリーに広げたときは管理ファイルの属性は付きません。' +
       (kind === 'zip' ? '' : '(電子成果品として開き直せるのは ZIP だけです。)'));
-    if (s.bad) notes.push('取り出せない ' + s.bad.toLocaleString() + ' 件があります (古い圧縮方式・リンクなど)。');
-    if (s.encrypted) notes.push('暗号化された ' + s.encrypted.toLocaleString() + ' 件があります。広げるときに合言葉 (パスワード) を聞きます。');   // 【変更 0.1118】
-    if (entries.omitted) notes.push('目次の件数の上限を超えるため、' + entries.omitted.toLocaleString() + ' 件は数えていません。');
-    if (entries.broken) notes.push('目次が途中で壊れているため、' + entries.broken.toLocaleString() + ' 件は読めませんでした。');
+    if (s.bad) notes.push('取り出せない ' + s.bad.toLocaleString('ja-JP') + ' 件があります (古い圧縮方式・リンクなど)。');
+    if (s.encrypted) notes.push('暗号化された ' + s.encrypted.toLocaleString('ja-JP') + ' 件があります。広げるときに合言葉 (パスワード) を聞きます。');   // 【変更 0.1118】
+    if (entries.omitted) notes.push('目次の件数の上限を超えるため、' + entries.omitted.toLocaleString('ja-JP') + ' 件は数えていません。');
+    if (entries.broken) notes.push('目次が途中で壊れているため、' + entries.broken.toLocaleString('ja-JP') + ' 件は読めませんでした。');
     for (const t of notes) { const p = document.createElement('p'); p.textContent = t; box.appendChild(p); }
     const ul = document.createElement('ul');
     ul.className = 'qd-zip-in-list';
@@ -121,7 +121,7 @@ const ZipInFolder = {
       ul.appendChild(li);
     }
     box.appendChild(ul);
-    if (s.files.length > ZIP_LIST_ROWS) { const p = document.createElement('p'); p.textContent = 'ほか ' + (s.files.length - ZIP_LIST_ROWS).toLocaleString() + ' 件'; box.appendChild(p); }
+    if (s.files.length > ZIP_LIST_ROWS) { const p = document.createElement('p'); p.textContent = 'ほか ' + (s.files.length - ZIP_LIST_ROWS).toLocaleString('ja-JP') + ' 件'; box.appendChild(p); }
     host.appendChild(box);
     if (run && run.fd === fd) { if (run.busy) run.busy.done(); run.busy = Busy.show(host, run.label + '「' + fd.name + '」を展開しています', { cancel: run.cancel, cancelText: '展開をやめます (ツリーには何も足しません)' }); }
     return true;
@@ -152,7 +152,7 @@ const ZipInFolder = {
         const now = performance.now();
         if (now - last < 150 || AppState.files[AppState.currentIndex] !== fd) return;
         last = now;
-        if (run.busy) run.busy.set(n ? i / n : null, i.toLocaleString() + ' / ' + n.toLocaleString() + ' 件');
+        if (run.busy) run.busy.set(n ? i / n : null, i.toLocaleString('ja-JP') + ' / ' + n.toLocaleString('ja-JP') + ' 件');
       }, password);
       if (stopped) throw Object.assign(new Error('中止'), { name: 'ArchiveStopped' });
       if (gen !== AppState.datasetGeneration || AppState.fileIdMap.get(fd.id) === undefined) return;   // 別の成果品を開いた
@@ -186,7 +186,7 @@ const ZipInFolder = {
     fd.type = 'folder';
     fd.file = null;
     fd.attrHtml = fd.tooltip = '<div class="attr-row attr-header">' + escapeHtml(label) + ': ' + escapeHtml(zipName) + '</div>' +
-      '<div class="attr-row attr-note">中のファイル ' + c.fileCount.toLocaleString() + ' 件をこの下に広げました (管理ファイルの属性は付きません)。</div>';
+      '<div class="attr-row attr-note">中のファイル ' + c.fileCount.toLocaleString('ja-JP') + ' 件をこの下に広げました (管理ファイルの属性は付きません)。</div>';
     for (const r of c.recs) {
       const i = AppState.files.length;
       AppState.files.push(r);

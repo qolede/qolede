@@ -24,11 +24,11 @@ export const CadEmpty = {
   text(parsed: number, skipped: number, solids: number, xrefs: string[] = []): string {
     // 【追加 0.1087】図形が外部参照 (別のファイルの図面を重ねる) だけで描けるものが無いときは、そのファイルを開くよう案内する
     if (xrefs.length && solids === 0) return 'この図面は、別のファイルの図面を重ねる外部参照 (' + xrefs.join('、') + ') だけでできています。重ねる図面は入っていないので、そのファイルを開いてください。' +
-      (skipped > 0 ? '解析中に ' + skipped.toLocaleString() + ' 件を読み飛ばしています。' : '');
+      (skipped > 0 ? '解析中に ' + skipped.toLocaleString('ja-JP') + ' 件を読み飛ばしています。' : '');
     if (parsed === 0 && skipped === 0 && solids === 0) return 'この図面には図形が 1 つもありません (空の図面か、壊れている可能性があります)。';
     return 'この図面には表示できる図形がありません。' +
-      (solids > 0 ? '3D のソリッド・サーフェス・メッシュが ' + solids.toLocaleString() + ' 個あり、本ビューワは描けません。' : '') +
-      (skipped > 0 ? '解析中に ' + skipped.toLocaleString() + ' 件を読み飛ばしています。' : '') +
+      (solids > 0 ? '3D のソリッド・サーフェス・メッシュが ' + solids.toLocaleString('ja-JP') + ' 個あり、本ビューワは描けません。' : '') +
+      (skipped > 0 ? '解析中に ' + skipped.toLocaleString('ja-JP') + ' 件を読み飛ばしています。' : '') +
       (solids > 0 ? '' : '3D 主体の図面など、本ビューワが対応していない要素だけで構成されている可能性があります。');
   },
   /** 今の図面 (シート) に合わせて、案内を出す・消す */

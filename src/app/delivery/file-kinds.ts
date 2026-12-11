@@ -1,6 +1,7 @@
 import { soilTestName } from '../../common/soil-test-codes';   // 【追加 0.1192】
 import { sniffTextEncoding, xmlHeadEncoding } from '../../common/text-encoding';   // 【追加 0.850】【変更 0.1006】sniffTextEncoding も。【変更 0.1891】xmlHeadEncoding
 import { escapeHtml } from '../base/prelude';
+import { sizeText } from '../../common/size-text';   // 【変更 0.2011】ここから移した
 // -------------------------------------------------------------------------------------------------
 // (sniffTextEncoding は 0.1006 で common/text-encoding.ts へ移した)
 // -------------------------------------------------------------------------------------------------
@@ -538,14 +539,9 @@ export function scopedFolderKey(xmlPath: string, name: string): string {
   if (n === own || n.startsWith(own + '/')) return dir.slice(0, -1).concat(n).join('/');
   return dir.concat(n).join('/');
 }
-// 【追加 0.1048】成果品の合計の大きさと、1 枚に収まる媒体 (使う人の目で通しで使った確認_1011 の #16)。受注者が納める媒体を選ぶときの目安
+// 【追加 0.1048】成果品の合計の大きさ (【変更 0.2011】sizeText は common/size-text に移した) と、1 枚に収まる媒体 (使う人の目で通しで使った確認_1011 の #16)。受注者が納める媒体を選ぶときの目安
 //   容量は書き込める大きさの公称 (CD-R 700 MB = 737,280,000 バイト、DVD-R 4.7 GB = 4,707,319,808 バイト、BD-R 25 GB = 25,025,314,816 バイト)
 export const MEDIA: [string, number][] = [['CD-R (700 MB)', 737280000], ['DVD-R (4.7 GB)', 4707319808], ['BD-R (25 GB)', 25025314816], ['BD-R DL (50 GB)', 50050629632]];
-export function sizeText(b: number): string {
-  const u = [['GB', 1024 ** 3], ['MB', 1024 ** 2], ['KB', 1024]] as [string, number][];
-  for (const [n, v] of u) if (b >= v) return (b / v).toLocaleString('ja-JP', { maximumFractionDigits: 1 }) + ' ' + n;
-  return b.toLocaleString('ja-JP') + ' バイト';
-}
 export function sizeSummaryHtml(total: number, n: number): string {
   const fit = MEDIA.find(([, cap]) => total <= cap);
   return '<div class="attr-row"><span class="attr-tag">合計の大きさ</span> ' + escapeHtml(sizeText(total)) + ' (' + n.toLocaleString('ja-JP') + ' ファイル、' + total.toLocaleString('ja-JP') + ' バイト)</div>' +

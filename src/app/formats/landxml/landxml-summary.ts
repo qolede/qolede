@@ -90,7 +90,7 @@ export const LandXml = {
     const m = first.get('Metric') || first.get('Imperial');
     if (m) out.push(['単位', [m.getAttribute('linearUnit'), m.getAttribute('angularUnit')].filter(Boolean).join(' ・ ')]);
     if (first.has('CoordinateSystem')) out.push(['座標系', at('CoordinateSystem', 'name', 'horizontalDatum', 'verticalDatum', 'epsgCode')]);
-    const n = (k: string) => (cnt.get(k) || 0).toLocaleString();
+    const n = (k: string) => (cnt.get(k) || 0).toLocaleString('ja-JP');
     const parts: [string, string][] = [['Alignment', '線形'], ['ProfAlign', '縦断線形'], ['CrossSect', '横断'], ['CgPoint', '座標点'], ['Surface', '面']];
     const have = parts.filter(([k]) => cnt.get(k)).map(([k, jp]) => jp + ' ' + n(k));
     if (have.length) out.push(['中身', have.join(' ・ ')]);

@@ -166,7 +166,7 @@ export const StatusBar = {
           // 図形はレイヤ別キャッシュに入っているので、そちらを数える。
           const n = R.drawableCount();
           if (n > 0) {
-            base += '<span class="sb-sep">│</span><span class="sb-k">図形</span> ' + n.toLocaleString();
+            base += '<span class="sb-sep">│</span><span class="sb-k">図形</span> ' + n.toLocaleString('ja-JP');
           } else {
             // 【追加 0.131】0 件のときは「図形 0」とだけ出していた。
             // 画面が真っ白なのに理由が分からない、という状態になるので、
@@ -174,10 +174,10 @@ export const StatusBar = {
             // 要素も取れているのに描けていない場合は、その件数も添える。
             const raw = R.doc.entities().length;
             base += '<span class="sb-sep">│</span><span class="sb-k sb-warn">表示できる図形がありません</span>' +
-              (raw > 0 ? '<span class="sb-sep">│</span><span class="sb-k">解析済み</span> ' + raw.toLocaleString() : '');
+              (raw > 0 ? '<span class="sb-sep">│</span><span class="sb-k">解析済み</span> ' + raw.toLocaleString('ja-JP') : '');
             // 【追加 0.647】3D のソリッド・サーフェス・メッシュだけの図面は、描けない個数を添える
             const sol = R.doc.parseWarn && R.doc.parseWarn.solids;
-            if (sol > 0) base += '<span class="sb-sep">│</span><span class="sb-k sb-warn">3D 図形(未対応)</span> ' + sol.toLocaleString();
+            if (sol > 0) base += '<span class="sb-sep">│</span><span class="sb-k sb-warn">3D 図形(未対応)</span> ' + sol.toLocaleString('ja-JP');
           }
           const lyr = R.layerInfo().length;
           if (lyr) base += '<span class="sb-sep">│</span><span class="sb-k">レイヤ</span> ' + lyr;
@@ -187,7 +187,7 @@ export const StatusBar = {
           const w = R.doc.parseWarn;
           if (w && w.count > 0) {
             base += '<span class="sb-sep">│</span><span class="sb-k sb-warn">読み飛ばし</span> ' +
-              w.count.toLocaleString();
+              w.count.toLocaleString('ja-JP');
           }
           // 【追加 0.952】部分図 (ブロック) の展開を上限で省いたとき (図形が足りない理由が分かるように)
           if (R.expandCut) base += '<span class="sb-sep">│</span><span class="sb-k sb-warn" title="部分図 (ブロック) を展開した図形が上限を超えたため、残りは描いていません">展開を省略</span>';

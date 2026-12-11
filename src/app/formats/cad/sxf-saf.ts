@@ -118,13 +118,13 @@ export const SxfSaf = {
     let h = '';
     // 【追加 0.578】表題欄の値 (図面名・工事名・尺度ほか)
     if (title) for (const [k, v] of title) h += row('表題 ' + k, v);
-    if (saf) h += row('SXF 属性', '属性セット ' + saf.sets.length.toLocaleString() + ' 件' +
-      (saf.sets.length ? ': ' + saf.sets.map(s => (s.name || '(名前なし)') + (s.figures ? ' (図形 ' + s.figures.toLocaleString() + ' 件)' : '')).join('、') : '') +
+    if (saf) h += row('SXF 属性', '属性セット ' + saf.sets.length.toLocaleString('ja-JP') + ' 件' +
+      (saf.sets.length ? ': ' + saf.sets.map(s => (s.name || '(名前なし)') + (s.figures ? ' (図形 ' + s.figures.toLocaleString('ja-JP') + ' 件)' : '')).join('、') : '') +
       (safFrom ? ' (' + safFrom + ')' : ''));   // 【追加 0.1097】書庫の中の SAF なら、どれを読んだか
     else if (safNote) h += row('SXF 属性', safNote);
     const fl = [...(saf ? saf.files : []), ...inlineFiles];   // 【追加 0.579】属性「ファイル名」
-    if (fl.length) h += row('添付の参照', fl.slice(0, 10).join('、') + (fl.length > 10 ? ' ほか ' + (fl.length - 10).toLocaleString() + ' 件' : ''));
-    if (rasters) h += row('ラスタ', rasters.toLocaleString() + ' 枚');
+    if (fl.length) h += row('添付の参照', fl.slice(0, 10).join('、') + (fl.length > 10 ? ' ほか ' + (fl.length - 10).toLocaleString('ja-JP') + ' 件' : ''));
+    if (rasters) h += row('ラスタ', rasters.toLocaleString('ja-JP') + ' 枚');
     if (saf && atrf && atrf.length) h += row('SXF 属性の対応', SxfSaf.matchText(atrf, saf.figIds || []));
     return h;
   },
@@ -133,8 +133,8 @@ export const SxfSaf = {
   matchText(atrf: string[], figIds: string[]) {
     const inSaf = new Set(figIds), inDwg = new Set(atrf);
     const noSaf = [...inDwg].filter(id => !inSaf.has(id)), noDwg = [...inSaf].filter(id => id && !inDwg.has(id));
-    const list = (a: string[]) => a.slice(0, 10).join('・') + (a.length > 10 ? ' ほか ' + (a.length - 10).toLocaleString() + ' 件' : '');
-    let t = '図面の図形 ' + inDwg.size.toLocaleString() + ' 件・SAF の図形 ' + inSaf.size.toLocaleString() + ' 件';
+    const list = (a: string[]) => a.slice(0, 10).join('・') + (a.length > 10 ? ' ほか ' + (a.length - 10).toLocaleString('ja-JP') + ' 件' : '');
+    let t = '図面の図形 ' + inDwg.size.toLocaleString('ja-JP') + ' 件・SAF の図形 ' + inSaf.size.toLocaleString('ja-JP') + ' 件';
     if (!noSaf.length && !noDwg.length) return t + '。図形識別番号はすべて合います';
     if (noSaf.length) t += '。⚠ SAF に無い図形識別番号: ' + list(noSaf);
     if (noDwg.length) t += '。⚠ 図面に無い図形識別番号: ' + list(noDwg);
@@ -188,7 +188,7 @@ export const SxfSaf = {
       const fig = saf?.attrs ? saf.attrs.get(a.figId) : undefined;
       if (!saf) { add(head + ' ・ 属性ファイル (SAF) が見つからないので、属性は出せません'); continue; }
       if (!fig) { add(head + ' ・ SAF にこの図形識別番号がありません'); continue; }
-      add(head + (fig.name ? ' 「' + fig.name + '」' : '') + ' ・ 属性 ' + fig.rows.length.toLocaleString() + ' 件');
+      add(head + (fig.name ? ' 「' + fig.name + '」' : '') + ' ・ 属性 ' + fig.rows.length.toLocaleString('ja-JP') + ' 件');
       let set = '';
       for (const r of fig.rows) {
         if (r.set && r.set !== set) { set = r.set; add('［' + set + '］'); }

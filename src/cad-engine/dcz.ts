@@ -400,7 +400,7 @@ export const DczReader = {
     let recNo = 0;
     for (const rec of recs) {
       if ((++recNo & 0xfff) === 0) ParseProgress.report(0.6 + 0.4 * recNo / recs.length);   // 【追加 0.1772】図形にする所を残りの 4 割
-      if (left() <= 0) { ParseWarn.skip('図形', new Error('図形の数が上限 (' + CAD_EXPAND_DOC_ENTITIES.toLocaleString() + ') を超えたので読むのをやめた')); break; }
+      if (left() <= 0) { ParseWarn.skip('図形', new Error('図形の数が上限 (' + CAD_EXPAND_DOC_ENTITIES.toLocaleString('ja-JP') + ') を超えたので読むのをやめた')); break; }
       if (rec.part) continue;
       if (rec.hidden) { meta.hidden++; continue; }
       { const g = groupOf(rec.r); if (g && !reached.has(g)) continue; }   // 【追加 0.1677】どこからも指されないまとまり

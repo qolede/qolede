@@ -130,8 +130,8 @@ export const ZipDelivery = {
       files.push(f);
     }
     onProgress(work.length, work.length, '');
-    if (capped) notes.push('展開する合計の上限 (' + mbText(ZIP_DELIVERY_BYTES) + ') を超えるため、' + capped.toLocaleString() + ' 件は開いていません');
-    if (big) notes.push('1 件の大きさの上限 (' + mbText(ZIP_EXPAND_BYTES) + ') を超える ' + big.toLocaleString() + ' 件は開いていません');
+    if (capped) notes.push('展開する合計の上限 (' + mbText(ZIP_DELIVERY_BYTES) + ') を超えるため、' + capped.toLocaleString('ja-JP') + ' 件は開いていません');
+    if (big) notes.push('1 件の大きさの上限 (' + mbText(ZIP_EXPAND_BYTES) + ') を超える ' + big.toLocaleString('ja-JP') + ' 件は開いていません');
     if (enc) notes.push('暗号化された ' + enc + ' 件は開けません (合言葉を入れていません)');
     if (wrongPw) notes.push('合言葉が合わない ' + wrongPw + ' 件は開いていません');   // 【追加 0.1118】
     if (bad) notes.push('取り出せなかった ' + bad + ' 件があります (壊れているか、未対応の圧縮方式)');
@@ -139,9 +139,9 @@ export const ZipDelivery = {
     if (deep) notes.push('フォルダの階層が ' + ZIP_PATH_DEPTH + ' を超える ' + deep + ' 件を飛ばしました');
     if (dup) notes.push('同じパスの重複 ' + dup + ' 件は最初のものだけ開きました');
     // 【追加 0.650】目次の件数の上限を超えた分は開いていないことを知らせる (0.640 までは黙って捨てていた。0.642 のレビューの X03)
-    if (entries.omitted) notes.push('書庫の中身が ' + ZIP_ENTRIES.toLocaleString() + ' 件を超えるため、残り ' + entries.omitted.toLocaleString() + ' 件は開いていません');
+    if (entries.omitted) notes.push('書庫の中身が ' + ZIP_ENTRIES.toLocaleString('ja-JP') + ' 件を超えるため、残り ' + entries.omitted.toLocaleString('ja-JP') + ' 件は開いていません');
     // 【追加 0.704】目次が途中で壊れていて読めなかった分を知らせる
-    if (entries.broken) notes.push('書庫の目次が途中で壊れているため、残り ' + entries.broken.toLocaleString() + ' 件は開いていません');
+    if (entries.broken) notes.push('書庫の目次が途中で壊れているため、残り ' + entries.broken.toLocaleString('ja-JP') + ' 件は開いていません');
     void dir;
     return { rootName, files, notes };
   },

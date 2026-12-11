@@ -39,8 +39,8 @@ export const DmView = {
   codeLabel(code: number) { const n = dmCodeName(code); return String(code).padStart(4, '0') + (n ? ' ' + n : ' (分類コード表にない)'); },
   summary(m: DmMeta): string {
     let h = '';
-    const kinds = ['E1', 'E2', 'E3', 'E4', 'E5', 'E6', 'E7', 'E8'].filter(k => m.counts[k]).map(k => DM_TYPE_NAMES[k] + ' ' + m.counts[k].toLocaleString());
-    h += row('DM (数値地形図データ)', '要素 ' + m.elems.length.toLocaleString() + (kinds.length ? ' (' + kinds.join('、') + ')' : '') + (m.grids ? '、グリッド ' + m.grids : '') + (m.tins ? '、不整三角網 ' + m.tins : ''));
+    const kinds = ['E1', 'E2', 'E3', 'E4', 'E5', 'E6', 'E7', 'E8'].filter(k => m.counts[k]).map(k => DM_TYPE_NAMES[k] + ' ' + m.counts[k].toLocaleString('ja-JP'));
+    h += row('DM (数値地形図データ)', '要素 ' + m.elems.length.toLocaleString('ja-JP') + (kinds.length ? ' (' + kinds.join('、') + ')' : '') + (m.grids ? '、グリッド ' + m.grids : '') + (m.tins ? '、不整三角網 ' + m.tins : ''));
     if (m.index) {
       h += row('計画機関名', m.index.planner);
       if (m.index.rule) h += row('作業規程', (m.index.year ? m.index.year + ' 年 ' : '') + m.index.rule);
@@ -64,11 +64,11 @@ export const DmView = {
     h += row('座標の向き', 'DM の X は北、Y は東 (測量の向き)。図は北を上にして描いています');
     if (m.layers.length) {
       h += '<div class="attr-row attr-header">分類コード ' + m.layers.length + ' 種 (要素の数)</div>';
-      h += m.layers.slice(0, 120).map(l => row(String(l.code).padStart(4, '0'), (l.name || '(分類コード表にない)') + ' ' + l.n.toLocaleString())).join('');
+      h += m.layers.slice(0, 120).map(l => row(String(l.code).padStart(4, '0'), (l.name || '(分類コード表にない)') + ' ' + l.n.toLocaleString('ja-JP'))).join('');
       if (m.layers.length > 120) h += row('…', 'ほか ' + (m.layers.length - 120) + ' 種');
       if (m.layers.some(l => !l.name)) h += row('分類コードの名前', '名前は作業規程の準則の取得分類コード表 (令和 5 年) によります。古い図式のコードには名前の無いもの・違うものがあります');
     }
-    if (m.attrs) h += row('属性レコード', m.attrs.toLocaleString() + ' 件 (要素を押すと中身を出します)');
+    if (m.attrs) h += row('属性レコード', m.attrs.toLocaleString('ja-JP') + ' 件 (要素を押すと中身を出します)');
     h += row('要素の属性', '図形を押すと、ここに出します');
     return h;
   },
@@ -166,7 +166,7 @@ export const DmView = {
     const ym = dmYm(el.got);
     if (ym) out.push(['取得年月', ym]);
     if (m.sheets.length > 1 && m.sheets[el.sheet]) out.push(['図郭', m.sheets[el.sheet].id]);
-    out.push(['行', el.line.toLocaleString() + ' 行目']);
+    out.push(['行', el.line.toLocaleString('ja-JP') + ' 行目']);
     return out;
   },
   show(r: any, st: DmState) {

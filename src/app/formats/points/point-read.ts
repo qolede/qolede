@@ -346,11 +346,11 @@ export function lasWithheld(dv: DataView, o: number, pdrf: number): boolean {
 export function lasWithheldNote(h: LasHeader, total: number): string[] {
   if (!h.wh.n) return [];
   const est = h.wh.seen > 0 && h.wh.seen < total ? Math.round(h.wh.n / h.wh.seen * total) : h.wh.n;
-  return ['除外の印 (withheld) の付いた点' + (h.wh.seen < total ? ' 約 ' : ' ') + est.toLocaleString() + ' 点は、LAS の決まり (処理に含めない点) に従って出していません'];
+  return ['除外の印 (withheld) の付いた点' + (h.wh.seen < total ? ' 約 ' : ' ') + est.toLocaleString('ja-JP') + ' 点は、LAS の決まり (処理に含めない点) に従って出していません'];
 }
 /** 【追加 0.1712】読んだ点がすべて除外の印付きだったときは、点が無いのでなく理由を出す */
 function allWithheld(h: LasHeader) {
-  if (h.wh.n) throw new FormatError('点がすべて除外の印 (withheld。処理に含めない点) 付きでした (読んだ ' + h.wh.seen.toLocaleString() + ' 点)');
+  if (h.wh.n) throw new FormatError('点がすべて除外の印 (withheld。処理に含めない点) 付きでした (読んだ ' + h.wh.seen.toLocaleString('ja-JP') + ' 点)');
 }
 function lasPointRaw(dv: DataView, o: number, h: LasHeader, sink: Sink) {
   if (h.wh.on) { h.wh.seen++; if (lasWithheld(dv, o, h.pdrf)) { h.wh.n++; return; } }
@@ -417,7 +417,7 @@ function loadLazPerf(): Promise<LazPerfMod> {
 const LAS_BLOCK_MAX_BYTES = LAS_BLOCK_BYTES;
 function lasBlockBytes(n: number, recLen: number): number {
   const bytes = n * recLen;
-  if (bytes > LAS_BLOCK_MAX_BYTES) throw new UserError('点のレコードが大きすぎます (' + n.toLocaleString() + ' 点 × ' + recLen.toLocaleString() + ' バイト)');
+  if (bytes > LAS_BLOCK_MAX_BYTES) throw new UserError('点のレコードが大きすぎます (' + n.toLocaleString('ja-JP') + ' 点 × ' + recLen.toLocaleString('ja-JP') + ' バイト)');
   return bytes;
 }
 // ---- COPC (八分木の LAZ): 階層 (どの節にどれだけ点があるか) を読み、浅い節から上限まで取り出す ----
@@ -453,7 +453,7 @@ async function readCopc(file: File, h: LasHeader, head: ArrayBuffer, info: { at:
   let sum = 0, maxD = 0, total = 0;
   for (const nd of nodes) total += nd.n;
   for (const nd of nodes) { if (sum + nd.n > o.cap) continue; pick.push(nd); sum += nd.n; if (nd.d > maxD) maxD = nd.d; }
-  if (!pick.length) throw new UserError('上限 ' + o.cap.toLocaleString() + ' 点では最初の節も入りません');
+  if (!pick.length) throw new UserError('上限 ' + o.cap.toLocaleString('ja-JP') + ' 点では最初の節も入りません');
   const lp = await loadLazPerf();
   const recLen = h.recLen, pdrf = h.pdrf;
   const sp = new Sampler(o.cap, sum, POINT_RGB_AT[pdrf] !== undefined, true, true);
@@ -479,12 +479,12 @@ async function readCopc(file: File, h: LasHeader, head: ArrayBuffer, info: { at:
       const rdv = new DataView(recs.buffer);
       for (let i = 0; i < nd.n; i++) lasPointRaw(rdv, i * recLen, h, sink);
       done += nd.n;
-      o.progress(done / sum, done.toLocaleString() + ' / ' + sum.toLocaleString() + ' 点 (深さ ' + nd.d + ')');
+      o.progress(done / sum, done.toLocaleString('ja-JP') + ' / ' + sum.toLocaleString('ja-JP') + ' 点 (深さ ' + nd.d + ')');
       await o.yield();
     }
   } finally { lp._free(dest); }
   sp.useHeaderRange(dv);
-  const notes = sum < total ? ['COPC の浅い階層 (深さ 0〜' + maxD + ') だけを読みました (全体 ' + total.toLocaleString() + ' 点のうち ' + sum.toLocaleString() + ' 点)'] : [];
+  const notes = sum < total ? ['COPC の浅い階層 (深さ 0〜' + maxD + ') だけを読みました (全体 ' + total.toLocaleString('ja-JP') + ' 点のうち ' + sum.toLocaleString('ja-JP') + ' 点)'] : [];
   const ps = sp.finish(total, 'COPC (点形式 ' + pdrf + ')', notes.concat(lasWithheldNote(h, sum)));   // 【変更 0.1712】
   if (!ps) allWithheld(h);
   if (ps) ps.cs = lasCs(head, h.vlrs) || await lasEvlrCs(file, head);   // 【変更 0.769】EVLR も
@@ -535,7 +535,7 @@ async function readLaz(file: File, o: PointCtx): Promise<PointSet | null> {
       if (i % k === 0) lasPointRaw(new DataView(lp.HEAPU8.buffer, dest, recLen), 0, hh, sink);
       if ((i & 0xFFFF) === 0xFFFF) {
         if (!o.alive()) return null;
-        o.progress(0.1 + 0.9 * i / count, i.toLocaleString() + ' / ' + count.toLocaleString() + ' 点');
+        o.progress(0.1 + 0.9 * i / count, i.toLocaleString('ja-JP') + ' / ' + count.toLocaleString('ja-JP') + ' 点');
         await o.yield();
       }
     }
@@ -701,14 +701,14 @@ async function readText(file: File, name: string, o: PointCtx): Promise<PointSet
     let a = 0;
     if (done === value.length && buf[0] === 0xef && buf[1] === 0xbb && buf[2] === 0xbf) a = 3;   // ファイルの頭の BOM
     carry = buf.slice(lines(buf, a, false));
-    o.progress(Math.min(1, done / file.size), lineNo.toLocaleString() + ' 点');
+    o.progress(Math.min(1, done / file.size), lineNo.toLocaleString('ja-JP') + ' 点');
     await o.yield();
   }, { before: () => o.alive() });
   if (!ok) return null;
   if (new TextDecoder('utf-8', { ignoreBOM: true }).decode(carry, { stream: true }).trim()) lines(carry, 0, true);
   void ncol;
   // 色が 0〜1 の小数で入っていれば、色は無いとみなす (0 に近くなって真っ黒に見えるため)
-  const ps = sp.finish(lineNo, 'テキスト (' + (names ? '見出しあり' : '見出しなし') + '、列 ' + Object.keys(col).join('') + ')', bad ? [bad.toLocaleString() + ' 行は数として読めず、飛ばしました'] : []);
+  const ps = sp.finish(lineNo, 'テキスト (' + (names ? '見出しあり' : '見出しなし') + '、列 ' + Object.keys(col).join('') + ')', bad ? [bad.toLocaleString('ja-JP') + ' 行は数として読めず、飛ばしました'] : []);
   if (ps?.col && c16 <= 1) {
     ps.col = null;
     ps.notes.push('色の列の値が 0 と 1 だけなので、色としては使いませんでした');   // 【追加 0.769】黙って捨てない
@@ -791,13 +791,13 @@ async function readPly(file: File, o: PointCtx): Promise<PointSet | null> {
         while (row < v.n && (nl = text.indexOf('\n', a)) >= 0) { plyLine(text.slice(a, nl)); a = nl + 1; }
         return a;
       },
-      info: () => row.toLocaleString() + ' / ' + v.n.toLocaleString() + ' 点',
+      info: () => row.toLocaleString('ja-JP') + ' / ' + v.n.toLocaleString('ja-JP') + ' 点',
       stop: () => row >= v.n,
     });
     if (rest === null) return null;
     // 【追加 0.648】末尾に改行の無い最後の行も読む (0.622 の詳細追加レビューの D03)。頂点の数に達した後の行 (面など) は読まない
     if (row < v.n && rest.trim()) plyLine(rest);
-    return sp.finish(v.n, 'PLY (ASCII)', row < v.n ? ['見出しの頂点の数 ' + v.n.toLocaleString() + ' に対し、' + row.toLocaleString() + ' 点しかありません'] : []);
+    return sp.finish(v.n, 'PLY (ASCII)', row < v.n ? ['見出しの頂点の数 ' + v.n.toLocaleString('ja-JP') + ' に対し、' + row.toLocaleString('ja-JP') + ' 点しかありません'] : []);
   }
   const little = fmt === 'binary_little_endian';
   if (!little && fmt !== 'binary_big_endian') throw new UserError('PLY の形式 ' + fmt + ' には対応していません');
@@ -822,7 +822,7 @@ async function readPly(file: File, o: PointCtx): Promise<PointSet | null> {
   });
   if (!whole) return null;
   return sp.finish(v.n, 'PLY (' + (little ? 'binary' : 'binary big endian') + ')',
-    nRead < v.n ? ['見出しの頂点の数 ' + v.n.toLocaleString() + ' に対し、ファイルには ' + nRead.toLocaleString() + ' 点分しかありません (途中で切れています)'] : []);
+    nRead < v.n ? ['見出しの頂点の数 ' + v.n.toLocaleString('ja-JP') + ' に対し、ファイルには ' + nRead.toLocaleString('ja-JP') + ' 点分しかありません (途中で切れています)'] : []);
 }
 
 // 【追加 0.1424】2 進の PLY で、頂点より前の要素を飛ばした後の位置を返す。リストの項目があれば 1 件ずつ数を読んで進む。足りなければ null
@@ -942,11 +942,11 @@ async function readPcd(file: File, o: PointCtx): Promise<PointSet | null> {
         while ((nl = text.indexOf('\n', a)) >= 0) { pcdLine(text.slice(a, nl)); a = nl + 1; }
         return a;
       },
-      info: () => row.toLocaleString() + ' 点',
+      info: () => row.toLocaleString('ja-JP') + ' 点',
     });
     if (rest === null) return null;
     if (rest.trim()) pcdLine(rest);   // 【追加 0.648】末尾に改行の無い最後の行も読む (D03)
-    return sp.finish(row, 'PCD (ASCII)', short ? [short.toLocaleString() + ' 行は値の数が足りず、飛ばしました'] : []);
+    return sp.finish(row, 'PCD (ASCII)', short ? [short.toLocaleString('ja-JP') + ' 行は値の数が足りず、飛ばしました'] : []);
   }
   if (data !== 'binary' && data !== 'binary_compressed') throw new UserError('PCD の DATA ' + m[1] + ' には対応していません');
   if (!(rec > 0)) throw new FormatError('PCD の SIZE・COUNT が正しくありません');   // 【追加 0.515】0 だと点の数が無限になり、固まる
@@ -991,7 +991,7 @@ async function readPcd(file: File, o: PointCtx): Promise<PointSet | null> {
   });
   if (!whole) return null;
   return sp.finish(total, 'PCD (binary)',
-    npts > total ? ['見出しの点の数 ' + npts.toLocaleString() + ' に対し、ファイルには ' + total.toLocaleString() + ' 点分しかありません (途中で切れています)'] : []);
+    npts > total ? ['見出しの点の数 ' + npts.toLocaleString('ja-JP') + ' に対し、ファイルには ' + total.toLocaleString('ja-JP') + ' 点分しかありません (途中で切れています)'] : []);
 }
 
 // ---- 行ごとに流し読みする共通の部分 (PTX・OBJ) ----
@@ -1003,7 +1003,7 @@ async function streamLines(file: File, o: PointCtx, onLine: (line: string) => vo
       while ((nl = text.indexOf('\n', a)) >= 0) { onLine(text.slice(a, nl)); a = nl + 1; n++; }
       return a;
     },
-    info: () => n.toLocaleString() + ' 行',
+    info: () => n.toLocaleString('ja-JP') + ' 行',
   });
   if (rest === null) return false;
   if (rest.trim()) onLine(rest);
@@ -1052,8 +1052,8 @@ async function readObj(file: File, o: PointCtx): Promise<PointSet | null> {
     sp.add(x, y, z, r, g, b, 0, 0);
   });
   if (!ok) return null;
-  const notes = ['OBJ は頂点だけを点として表示しています (面 ' + faces.toLocaleString() + ' 個は描きません)'];
-  if (bad) notes.push(bad.toLocaleString() + ' 行は数として読めず、飛ばしました');
+  const notes = ['OBJ は頂点だけを点として表示しています (面 ' + faces.toLocaleString('ja-JP') + ' 個は描きません)'];
+  if (bad) notes.push(bad.toLocaleString('ja-JP') + ' 行は数として読めず、飛ばしました');
   const ps = sp.finish(idx || sp.n, 'OBJ (頂点)', notes);
   if (ps?.col && colMax <= 0) ps.col = null;
   return ps;
@@ -1102,7 +1102,7 @@ async function readPtx(file: File, o: PointCtx): Promise<PointSet | null> {
   // 【追加 0.769】走査の点の行や見出しの途中でファイルが終わっていれば知らせる。0.766 までは黙って読めた分を成功として出した
   // (0.723 のレビューの PTX 走査途中終端)
   const cut: string[] = [];
-  if (left > 0) cut.push('走査 ' + scans + ' の点が ' + left.toLocaleString() + ' 行足りないまま、ファイルが終わっています (読めた分だけを出します)');
+  if (left > 0) cut.push('走査 ' + scans + ' の点が ' + left.toLocaleString('ja-JP') + ' 行足りないまま、ファイルが終わっています (読めた分だけを出します)');
   else if (hdr > 0) cut.push('走査 ' + (scans + 1) + ' の見出しの途中で、ファイルが終わっています (読めた分だけを出します)');
   const ps = sp.finish(idx || sp.n, 'PTX (走査 ' + scans + ')', cut);
   if (ps?.col && colMax <= 0) ps.col = null;
@@ -1368,7 +1368,7 @@ async function readE57(file: File, o: PointCtx): Promise<PointSet | null> {
               if (since < lot) continue;
               since = 0;
               if (!o.alive()) return null;
-              o.progress(Math.min(1, idx / total), idx.toLocaleString() + ' / ' + total.toLocaleString() + ' 点 (走査 ' + (si + 1) + ' / ' + scans.length + ')');
+              o.progress(Math.min(1, idx / total), idx.toLocaleString('ja-JP') + ' / ' + total.toLocaleString('ja-JP') + ' 点 (走査 ' + (si + 1) + ' / ' + scans.length + ')');
               await o.yield();
             }
             if (!o.alive()) return null;
@@ -1381,12 +1381,12 @@ async function readE57(file: File, o: PointCtx): Promise<PointSet | null> {
         off += plen;
       }
       buf = buf.subarray(off);
-      o.progress(Math.min(1, idx / total), idx.toLocaleString() + ' / ' + total.toLocaleString() + ' 点 (走査 ' + (si + 1) + ' / ' + scans.length + ')');
+      o.progress(Math.min(1, idx / total), idx.toLocaleString('ja-JP') + ' / ' + total.toLocaleString('ja-JP') + ' 点 (走査 ' + (si + 1) + ' / ' + scans.length + ')');
       await o.yield();
     }
-    if (emitted < sc.count) throw new FormatError('E57 の点の列が途中で終わっています (' + emitted.toLocaleString() + ' / ' + sc.count.toLocaleString() + ' 点)');
+    if (emitted < sc.count) throw new FormatError('E57 の点の列が途中で終わっています (' + emitted.toLocaleString('ja-JP') + ' / ' + sc.count.toLocaleString('ja-JP') + ' 点)');
   }
-  if (invalid) notes.push('無効の印の付いた座標 ' + invalid.toLocaleString() + ' 点は描いていません');   // 【追加 0.689】X28
+  if (invalid) notes.push('無効の印の付いた座標 ' + invalid.toLocaleString('ja-JP') + ' 点は描いていません');   // 【追加 0.689】X28
   if (images.length) notes.push('写真 ' + images.length + ' 枚が入っています (「写真」で見られます)');   // 【追加 0.1426】
   const ps = sp.finish(total, 'E57 (走査 ' + scans.length + ')', notes);
   if (ps && images.length) ps.images = images;

@@ -203,7 +203,7 @@ export const ShpReader = {
       off = c + len;
     }
     if (meta.numberGaps) meta.recNos = recNos;
-    if (over) ParseWarn.skip('記録 ' + idx + ' から後ろ', new Error('頂点の数が上限 (' + CAD_EXPAND_DOC_ENTITIES.toLocaleString() + ') を超えたので読むのをやめた'));
+    if (over) ParseWarn.skip('記録 ' + idx + ' から後ろ', new Error('頂点の数が上限 (' + CAD_EXPAND_DOC_ENTITIES.toLocaleString('ja-JP') + ') を超えたので読むのをやめた'));
     if (meta.records === 0 && h.fileWords * 2 > 100) throw new FormatError('図形の記録を読めませんでした');
     // 【追加 0.969】記録が 1 件も無い Shapefile (規格では範囲の値も決まっていない)
     if (meta.records === 0) throw new UserError('図形の記録が 1 件もない (空の) Shapefile です。');

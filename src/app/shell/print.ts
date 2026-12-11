@@ -976,8 +976,8 @@ const PrintUi_ = {
       const note = document.createElement('div');
       note.className = 'pr-note';
       note.textContent = sheetView?.virtual
-        ? '※ この表は行が多いため、' + printed.total.toLocaleString() + ' 行のうち先頭の ' + printed.rows.toLocaleString() + ' 行までを印刷しています。'
-        : '※ この表は ' + printed.total.toLocaleString() + ' 行のうち、読み込んだ ' + printed.rows.toLocaleString() + ' 行までを印刷しています。残りの行も印刷するには、表を下までスクロールしてから印刷してください。';
+        ? '※ この表は行が多いため、' + printed.total.toLocaleString('ja-JP') + ' 行のうち先頭の ' + printed.rows.toLocaleString('ja-JP') + ' 行までを印刷しています。'
+        : '※ この表は ' + printed.total.toLocaleString('ja-JP') + ' 行のうち、読み込んだ ' + printed.rows.toLocaleString('ja-JP') + ' 行までを印刷しています。残りの行も印刷するには、表を下までスクロールしてから印刷してください。';
       target.insertBefore(note, target.firstChild);
       PrintUi.undo.push(() => note.remove());
       // 【追加 0.964】表の器の高さ (全部の行の高さ) を外す。0.963 は作っていない行の分が白い紙になり、10 万行の表で 870 枚ほど白紙が続いた

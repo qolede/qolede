@@ -48,7 +48,7 @@ function stats(z: Float32Array): { zmin: number; zmax: number; valid: number } {
 }
 function checkSize(nx: number, ny: number) {
   if (!(nx >= 1 && ny >= 1) || !Number.isFinite(nx * ny)) throw new FormatError('格子の大きさ (列・行の数) を読めません');
-  if (nx * ny > GRID_CELLS) throw new FormatError('格子が大きすぎます (' + nx.toLocaleString() + ' 列 × ' + ny.toLocaleString() + ' 行。' + GRID_CELLS.toLocaleString() + ' 升まで)');
+  if (nx * ny > GRID_CELLS) throw new FormatError('格子が大きすぎます (' + nx.toLocaleString('ja-JP') + ' 列 × ' + ny.toLocaleString('ja-JP') + ' 行。' + GRID_CELLS.toLocaleString('ja-JP') + ' 升まで)');
 }
 /** 行の並びを南北で入れ替え、列を東西で入れ替えて、row 0 を北・col 0 を西にそろえる (升の向きが東・北の軸にそろっているとき) */
 function normalize(g: GridData): GridData {
@@ -281,16 +281,16 @@ export const GridRead = {
     }
     if (k === 0) throw new FormatError('値の並び (gml:tupleList) に値がありません');
     const filled = startK + k;
-    if (startK > 0) notes.push('値は ' + (startK + 1).toLocaleString() + ' 升目から始まります (gml:startPoint。前の升は値なし)');
-    if (filled < nCell) notes.push('値の数が升の数より ' + (nCell - filled).toLocaleString() + ' 少ないため、残りは値なしにしました');
-    if (extra) notes.push('値の数が升の数より ' + extra.toLocaleString() + ' 多いため、余りは使いませんでした');
+    if (startK > 0) notes.push('値は ' + (startK + 1).toLocaleString('ja-JP') + ' 升目から始まります (gml:startPoint。前の升は値なし)');
+    if (filled < nCell) notes.push('値の数が升の数より ' + (nCell - filled).toLocaleString('ja-JP') + ' 少ないため、残りは値なしにしました');
+    if (extra) notes.push('値の数が升の数より ' + extra.toLocaleString('ja-JP') + ' 多いため、余りは使いませんでした');
     if (covers > 1) notes.push('格子が ' + covers + ' 個あります。1 つ目だけを描いています');
     const meta: [string, string][] = [];
     const typ = /<(?:[\w.-]+:)?type>([^<]{1,80})<\/(?:[\w.-]+:)?type>/.exec(text.slice(0, gridAt.index));
     if (typ) meta.push(['種類', typ[1].trim()]);
     const mesh = /<(?:[\w.-]+:)?mesh>([^<]{1,20})<\/(?:[\w.-]+:)?mesh>/.exec(text.slice(0, gridAt.index));
     if (mesh) meta.push(['メッシュ番号', mesh[1].trim()]);
-    if (kinds.size) meta.push(['値の種別', [...kinds].sort((a, b) => b[1] - a[1]).map(([a, b]) => a + ' ' + b.toLocaleString()).join('、')]);
+    if (kinds.size) meta.push(['値の種別', [...kinds].sort((a, b) => b[1] - a[1]).map(([a, b]) => a + ' ' + b.toLocaleString('ja-JP')).join('、')]);
     meta.push(['並べ方', order + (startK ? ' (始まり ' + start.join(' ') + ')' : '')]);
     if (srs) meta.push(['srsName', srs]);
     const g: GridData = { nx, ny, z, aff, crs, ...stats(z), format: rectified ? 'JPGIS (GML) の格子 (RectifiedGridCoverage)' : 'JPGIS (GML) の格子 (GridCoverage)', notes, meta };
@@ -332,7 +332,7 @@ export const GridRead = {
       p = q;
     }
     const notes: string[] = [];
-    if (k < z.length) notes.push('値の数が升の数より ' + (z.length - k).toLocaleString() + ' 少ないため、残りは値なしにしました');
+    if (k < z.length) notes.push('値の数が升の数より ' + (z.length - k).toLocaleString('ja-JP') + ' 少ないため、残りは値なしにしました');
     const crs: GridCrs = (x0 >= 122 && x0 <= 154 && y0 >= 20 && y0 <= 46) ? { kind: 'geo', label: '経緯度 (値の大きさから推定)' } : { kind: 'unknown', label: '座標系の記述なし (.prj があればそれを使います)' };
     const meta: [string, string][] = Object.entries(head).map(([a, b]) => [a, String(b)]);
     return { nx, ny, z, aff: { a: dx, b: 0, c: x0, d: 0, e: -dy, f: y0 + dy * ny }, crs, ...stats(z), format: 'ESRI ASCII グリッド', notes, meta };
@@ -417,7 +417,7 @@ export class XyzGrid {
     const sx = step(X), sy = step(Y);
     if (!(sx.d > 0 && sy.d > 0)) { this.why = '点が一直線に並んでいるため、格子になりません'; return null; }
     const nx = Math.round((sx.hi - sx.lo) / sx.d) + 1, ny = Math.round((sy.hi - sy.lo) / sy.d) + 1;
-    if (nx * ny > GRID_CELLS) { this.why = '格子が大きすぎます (' + nx.toLocaleString() + ' 列 × ' + ny.toLocaleString() + ' 行。等間隔に並んでいない点かもしれません)'; return null; }
+    if (nx * ny > GRID_CELLS) { this.why = '格子が大きすぎます (' + nx.toLocaleString('ja-JP') + ' 列 × ' + ny.toLocaleString('ja-JP') + ' 行。等間隔に並んでいない点かもしれません)'; return null; }
     if (n < nx * ny * 0.2) { this.why = '格子の升のうち点のあるものが少なすぎます (' + Math.round(n / (nx * ny) * 100) + ' %)。等間隔に並んでいない点かもしれません'; return null; }
     const z = new Float32Array(nx * ny).fill(NaN);
     let off = 0, dup = 0;
@@ -431,14 +431,14 @@ export class XyzGrid {
     }
     if (off > n * 0.02) { this.why = '格子の点に乗らない点が ' + Math.round(off / n * 100) + ' % あります。等間隔に並んでいない点かもしれません'; return null; }
     const notes: string[] = [];
-    if (off) notes.push('格子の点に乗らない点 ' + off.toLocaleString() + ' 点は使いませんでした');
-    if (dup) notes.push('同じ升の点が ' + dup.toLocaleString() + ' 点あり、後の値を使いました');
-    if (this.skipped) notes.push('読めない行 ' + this.skipped.toLocaleString() + ' 行は飛ばしました');
-    if (this.n >= GRID_TEXT_POINTS) notes.push('点が多いため、先頭の ' + GRID_TEXT_POINTS.toLocaleString() + ' 点だけを読みました');
+    if (off) notes.push('格子の点に乗らない点 ' + off.toLocaleString('ja-JP') + ' 点は使いませんでした');
+    if (dup) notes.push('同じ升の点が ' + dup.toLocaleString('ja-JP') + ' 点あり、後の値を使いました');
+    if (this.skipped) notes.push('読めない行 ' + this.skipped.toLocaleString('ja-JP') + ' 行は飛ばしました');
+    if (this.n >= GRID_TEXT_POINTS) notes.push('点が多いため、先頭の ' + GRID_TEXT_POINTS.toLocaleString('ja-JP') + ' 点だけを読みました');
     const x0 = sx.lo - sx.d / 2, y1 = sy.hi + sy.d / 2;
     const inJp = sx.lo >= 122 && sx.hi <= 154 && sy.lo >= 20 && sy.hi <= 46;
     const crs: GridCrs = inJp ? { kind: 'geo', label: '経緯度 (値の大きさから推定)' } : { kind: 'unknown', label: '座標系の記述なし' };
-    const meta: [string, string][] = [['点の数', n.toLocaleString()], ['列 (' + (this.swap ? '2' : '1') + ' 列目を東)', this.idCol ? '先頭の通し番号の列を飛ばしました' : '']];
+    const meta: [string, string][] = [['点の数', n.toLocaleString('ja-JP')], ['列 (' + (this.swap ? '2' : '1') + ' 列目を東)', this.idCol ? '先頭の通し番号の列を飛ばしました' : '']];
     return { nx, ny, z, aff: { a: sx.d, b: 0, c: x0, d: 0, e: -sy.d, f: y1 }, crs, ...stats(z), format: 'X・Y・Z の文字 (格子に並んだ点)', notes, meta: meta.filter(m => m[1]) };
   }
 }

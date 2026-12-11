@@ -37,12 +37,12 @@ export const SimaView = {
       const warn = pc.missing.length ? '、⚠ 見つからない点 ' + pc.missing.slice(0, 5).join('・') + (pc.missing.length > 5 ? ' ほか' : '') : '';
       h += row(pc.name || '(名前なし)', n >= 3 ? f3(pc.area) + ' m²・' + n + ' 点' + warn : '構成点が ' + n + ' 点 (面積なし)' + warn, warn ? 'attr-warn' : '');
     });
-    if (m.parcels.length > max) h += row('…', 'ほか ' + (m.parcels.length - max).toLocaleString() + ' 画地');
+    if (m.parcels.length > max) h += row('…', 'ほか ' + (m.parcels.length - max).toLocaleString('ja-JP') + ' 画地');
     return h;
   },
   summary(m: SimaMeta): string {
     let h = '';
-    const kinds = [m.points.length ? '座標 ' + m.points.length.toLocaleString() + ' 点' : '', m.parcels.length ? '画地 ' + m.parcels.length.toLocaleString() : '',
+    const kinds = [m.points.length ? '座標 ' + m.points.length.toLocaleString('ja-JP') + ' 点' : '', m.parcels.length ? '画地 ' + m.parcels.length.toLocaleString('ja-JP') : '',
       m.routes.length ? '路線 ' + m.routes.length : '', m.profile.length ? '縦断 ' + m.profile.length + ' 点' : '', m.sections.length ? '横断 ' + m.sections.length + ' 測点' : ''].filter(Boolean);
     h += row('SIMA', kinds.join('、') || '描けるものがありません');
     const t = clean(m.title);
@@ -52,11 +52,11 @@ export const SimaView = {
       h += row('範囲', 'X (北) ' + f3(m.bbox[0]) + ' 〜 ' + f3(m.bbox[2]) + '、Y (東) ' + f3(m.bbox[1]) + ' 〜 ' + f3(m.bbox[3]));
       h += row('座標の向き', 'SIMA の X は北、Y は東 (測量の向き)。図は北を上にして描いています。座標系 (平面直角座標系の何系か) はファイルに書かれていません');
       const hs = m.points.map(p => p.h).filter((v): v is number => v !== null && v !== 0);
-      if (hs.length) h += row('標高 (H)', f3(arrMin(hs)) + ' 〜 ' + f3(arrMax(hs)) + ' (' + hs.length.toLocaleString() + ' 点)');
+      if (hs.length) h += row('標高 (H)', f3(arrMin(hs)) + ' 〜 ' + f3(arrMax(hs)) + ' (' + hs.length.toLocaleString('ja-JP') + ' 点)');
     }
     if (m.parcels.length) {
       const total = m.parcels.reduce((a, p) => a + (p.refs.length >= 3 ? p.area : 0), 0);
-      h += '<div class="attr-row attr-header">画地 ' + m.parcels.length.toLocaleString() + ' (面積は座標法、合計 ' + escapeHtml(f3(total)) + ' m²)</div>';
+      h += '<div class="attr-row attr-header">画地 ' + m.parcels.length.toLocaleString('ja-JP') + ' (面積は座標法、合計 ' + escapeHtml(f3(total)) + ' m²)</div>';
       h += SimaView.parcelRows(m);
       // 【変更 0.1281】D00 の 2 つ目の欄は、構成点の数を書くソフト (作者の手元の見本 HEIMEN1.sim など) と、画地番号を書く資料
       // (国土交通省 近畿地方整備局の用地の地図データの説明。例 D00,103,135-1,1) がある。数が合う画地が 1 つも無いファイルは画地番号と

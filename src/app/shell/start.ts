@@ -366,7 +366,7 @@ folderBtn.addEventListener('click', async () => {
       // 【変更 0.220】ブラウザがまとめて渡した件数を出す (フォルダの数はパスから数える)
       const dirs = new Set();
       filesArray.forEach((f: any) => { const p = f.customPath.split('/'); for (let k = 2; k < p.length; k++) dirs.add(p.slice(0, k).join('/')); });
-      loadingStatus.innerText = 'ファイル ' + filesArray.length.toLocaleString() + ' 件・フォルダ ' + dirs.size.toLocaleString() + ' 件を読み込みました。\nディレクトリ構造を構築中...';
+      loadingStatus.innerText = 'ファイル ' + filesArray.length.toLocaleString('ja-JP') + ' 件・フォルダ ' + dirs.size.toLocaleString('ja-JP') + ' 件を読み込みました。\nディレクトリ構造を構築中...';
       // UIの描画更新を待つために setTimeout で非同期化
       setTimeout(() => { RecentOpen.expect(null); startBuild(filesArray); }, 50);   // 【変更 0.929】扱い口が無いので履歴には残さない
     });

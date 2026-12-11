@@ -363,7 +363,7 @@ export async function decodeJxlJxr(file: Blob, opts?: { maxPixels?: number }): P
     if (opts?.maxPixels && px <= (head.kind === 'jxl' ? JXL_PIXELS : JXR_PIXELS)) {
       throw Object.assign(new UserError('大きい画像のため縮小画像を省略しました。'), { code: 'TIFF_THUMB_SKIPPED' });
     }
-    throw new UserError('画像が大きすぎて表示できません (' + head.width + ' × ' + head.height + ' px。上限は ' + (limit / 1e4).toLocaleString() + ' 万画素)。');
+    throw new UserError('画像が大きすぎて表示できません (' + head.width + ' × ' + head.height + ' px。上限は ' + (limit / 1e4).toLocaleString('ja-JP') + ' 万画素)。');
   }
   const u8 = new Uint8Array(await file.arrayBuffer());
   return head.kind === 'jxl' ? decodeJxl(u8) : decodeJxr(u8);

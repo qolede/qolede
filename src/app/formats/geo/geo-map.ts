@@ -290,7 +290,7 @@ export const GeoMap = {
         features.push({ type: 'Feature', properties: props, geometry: geom(g) });
       }
     }
-    if (badArc) notes.push('読めない弧の番号・点 ' + badArc.toLocaleString() + ' 個は省いています');
+    if (badArc) notes.push('読めない弧の番号・点 ' + badArc.toLocaleString('ja-JP') + ' 個は省いています');
     if (!objs.length) notes.push('TopoJSON の objects がありません');
     return { features, notes };
   },
@@ -435,9 +435,9 @@ export const GeoMap = {
       overlays.push({ href, corners, opacity: col ? col.a : 1, name: nm, quad, order });
     }
     overlays.sort((a, b) => a.order - b.order);
-    const notes = hiddenN ? ['表示しない指定 (visibility) の地物 ' + hiddenN.toLocaleString() + ' 件は描いていません'] : [];
-    if (badOverlay) notes.push('位置か画像の指定が読めない地図の画像 (GroundOverlay) ' + badOverlay.toLocaleString() + ' 枚は貼っていません');
-    if (tracks) notes.push('軌跡 (gx:Track) ' + tracks.toLocaleString() + ' 本は、時刻を使わずに線で描いています');   // 【追加 0.814】
+    const notes = hiddenN ? ['表示しない指定 (visibility) の地物 ' + hiddenN.toLocaleString('ja-JP') + ' 件は描いていません'] : [];
+    if (badOverlay) notes.push('位置か画像の指定が読めない地図の画像 (GroundOverlay) ' + badOverlay.toLocaleString('ja-JP') + ' 枚は貼っていません');
+    if (tracks) notes.push('軌跡 (gx:Track) ' + tracks.toLocaleString('ja-JP') + ' 本は、時刻を使わずに線で描いています');   // 【追加 0.814】
     return { features, notes, overlays };
   },
   // GML: 図形 (Point・LineString・Curve・Polygon・Surface・LinearRing) を探し、その持ち主の要素を地物とする。
@@ -580,8 +580,8 @@ export const GeoMap = {
     }
     if (tokyo) notes.push('旧日本測地系 (Tokyo Datum) の図形は数百 m ずれるので描いていません');
     if (unknownSrs.size) notes.push('対応していない座標系 (' + [...unknownSrs].slice(0, 3).join('、') + (unknownSrs.size > 3 ? ' ほか' : '') + ') の図形は描いていません');   // 【追加 0.814】
-    if (outside) notes.push('日本の外になる座標 ' + outside.toLocaleString() + ' 点は描いていません (系か X↔Y を確かめてください)');
-    if (uneven) notes.push('座標の数が次元 (srsDimension) で割り切れない並び ' + uneven.toLocaleString() + ' 個があります (余りは描いていません)');   // 【追加 0.652】
+    if (outside) notes.push('日本の外になる座標 ' + outside.toLocaleString('ja-JP') + ' 点は描いていません (系か X↔Y を確かめてください)');
+    if (uneven) notes.push('座標の数が次元 (srsDimension) で割り切れない並び ' + uneven.toLocaleString('ja-JP') + ' 個があります (余りは描いていません)');   // 【追加 0.652】
     return { features, notes, plane: sawPlane ? { auto: zones.size === 1 ? [...zones][0] : null, need, outside } : undefined };
   },
   // 経緯度でない点を落とす。描ける地物の数を返す
@@ -610,7 +610,7 @@ export const GeoMap = {
       return g;   // GeoJSON の Multi… などは Leaflet に任せる
     };
     const out = c.features.map(f => ({ ...f, properties: f.properties || {}, geometry: fix(f.geometry) })).filter(f => f.geometry);
-    if (bad) c.notes.push('経緯度の範囲に入らない座標 ' + bad.toLocaleString() + ' 点は描いていません');
+    if (bad) c.notes.push('経緯度の範囲に入らない座標 ' + bad.toLocaleString('ja-JP') + ' 点は描いていません');
     return out;
   },
   // ---- 画面 ----
@@ -648,7 +648,7 @@ export const GeoMap = {
       return false;
     });
     const skipped = (c.overlays || []).length - ovs.length;
-    if (skipped) c.notes.push('KMZ の外の画像を使う地図の画像 (GroundOverlay) ' + skipped.toLocaleString() + ' 枚は貼っていません (インターネットや PC の別の場所からは読みません)');
+    if (skipped) c.notes.push('KMZ の外の画像を使う地図の画像 (GroundOverlay) ' + skipped.toLocaleString('ja-JP') + ' 枚は貼っていません (インターネットや PC の別の場所からは読みません)');
     if (ovs.some(o => o.quad)) c.notes.push('4 隅で指定した地図の画像 (gx:LatLonQuad) は、2 つの三角形に分けて貼っています');
     if (!feats.length && !ovs.length) {
       if (c.plane) {   // 【追加 0.575】系を選べば描けるかもしれないので、選ぶ欄は残す
@@ -669,7 +669,7 @@ export const GeoMap = {
     const baseBtns = baseButtons(k => GeoMap.setBase(k));   // 【変更 0.1675】
     const info = document.createElement('span');
     info.className = 'gm-info';
-    info.textContent = feats.length.toLocaleString() + ' 件の地物' + (ovs.length ? '・画像 ' + ovs.length.toLocaleString() + ' 枚' : '');
+    info.textContent = feats.length.toLocaleString('ja-JP') + ' 件の地物' + (ovs.length ? '・画像 ' + ovs.length.toLocaleString('ja-JP') + ' 枚' : '');
     bar.append(htmlButton('全体', '全体が入るように合わせる (0)', () => GeoMap.fit()), ...baseBtns, ...(c.plane ? GeoMap.planeTools(c) : []), info);
     const el = document.createElement('div');
     el.className = 'gm-map';
@@ -741,7 +741,7 @@ export const GeoMap = {
         console.warn('GroundOverlay:', o.href, e);
       }
     }
-    if (bad && GeoMap.map === map) info.textContent += ' (読めない画像 ' + bad.toLocaleString() + ' 枚)';
+    if (bad && GeoMap.map === map) info.textContent += ' (読めない画像 ' + bad.toLocaleString('ja-JP') + ' 枚)';
   },
   // 【追加 0.575】平面直角の系を選ぶ欄と X↔Y (0.521 の点群の地図と同じ作り)
   planeTools(c: Conv): HTMLElement[] {

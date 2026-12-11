@@ -90,7 +90,6 @@ const ALLOW: [string, string | null, string][] = [
   ['app/formats/text/text-view.ts', 't.length >= 65536', '先頭だけ読んだかの目印'],
   ['app/formats/text/text-view.ts', 'head: () => 16384', '点の並びかを見る先頭の長さ (形式の見分けの表。0.851)'],
   ['app/formats/text/text-view.ts', 'text.length <= 256 * 1024', '一度に入れるか分けて入れるかの境目'],
-  ['app/shell/file-info.ts', 'bytes < 1024 * 1024', '大きさの表示の単位'],
   ['app/shell/file-info.ts', '512 * 1024', '先頭だけ読む長さ'],
   ['app/formats/landxml/landxml-draw.ts', 'K_MAX = 1e7', '拡大率の範囲'],
   ['app/formats/landxml/landxml-draw.ts', '8 * 1024 * 1024', '流し読みで画面に順番を返す間隔'],
