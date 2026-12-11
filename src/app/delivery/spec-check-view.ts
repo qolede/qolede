@@ -6,7 +6,7 @@ import { ignored } from '../../common/ignore';
 import { SPEC_PDF_BYTES, SPEC_PDF_FILES, SPEC_PHOTO_FILES, SPEC_PHOTO_HEAD, SPEC_XML_BYTES } from '../../common/limits';
 import { jpegFacts, photoPlan, photoSpecFindings } from '../../common/photo-check';
 import type { SpecPhoto } from '../../common/photo-check';
-import { indexTypos, isManagementXml, pdfFindings, pdfSpecFindings, specCheck, specRoots } from '../../common/spec-check';
+import { indexTypos, isManagementXml, pdfFindings, pdfSpecFindings, specCheckSteps, specRoots } from '../../common/spec-check';
 import type { PdfFact, SpecFinding, SpecPdfInfo, SpecXml } from '../../common/spec-check';
 import { PdfFacts } from '../formats/pdf/pdf-facts';
 import { bomEncoding, xmlDeclEncoding } from '../../common/text-encoding';
@@ -18,6 +18,7 @@ import { PhotoAuth } from './photo-auth';
 import { mbText } from '../../common/size-text';   // 【追加 0.1991】
 
 const dirOfPath = (p: string) => p.slice(0, p.lastIndexOf('/') + 1);
+const SPEC_SLICE_MS = 40;   // 【追加 0.2141】簡易整合確認を続けて回す長さ (これを超えたら次のタスクへ)
 
 
 export const SpecCheck = {
@@ -61,8 +62,27 @@ export const SpecCheck = {
     }
     if (!alive()) return;
     let res;
-    try { res = specCheck({ files, xmls, dtds, knownFolders: SPEC_FOLDER_NAMES, unread }); }
+    // 【変更 0.2141】区切って進め、SPEC_SLICE_MS ごとに手を離す (44 回目のレビュー、速さ)。0.2140 までは 1 つのタスクで全部を見て、
+    //   写真 3 万枚の成果品では開いた直後に画面が 3〜4 秒止まった。解析した管理ファイルは写真の確かめ (photoPlan) でも使う (docs)
+    const docs = new Map<SpecXml, Document>();
+    try {
+      const it = specCheckSteps({ files, xmls, dtds, knownFolders: SPEC_FOLDER_NAMES, unread, docs });
+      for (let t0 = performance.now(); ; t0 = performance.now()) {
+        let r = it.next();
+        while (!r.done && performance.now() - t0 < SPEC_SLICE_MS) r = it.next();
+        if (r.done) { res = r.value; break; }
+        await new Promise(ok => setTimeout(ok, 0));
+        if (!alive()) return;
+      }
+    }
     catch (e) { ignored('簡易整合確認が失敗しても表示は続ける', e); SpecCheck.counts.running = false; SpecCheck.update(); return; }
+    // 【変更 0.2141】写真の確かめの段取り (PHOTO.XML から写真の並び) は、解析した管理ファイルを持っているうちに作り、控えを放す
+    //   (中身の確かめ・写真・PDF の確かめの間は持たない)。段取りが失敗しても、管理ファイルの指摘は出す
+    await new Promise(ok => setTimeout(ok, 0));
+    if (!alive()) return;
+    let plan: SpecPhoto[] = [];
+    try { plan = photoPlan(files, xmls, docs); } catch (e) { ignored('写真の確かめの段取りが失敗しても、管理ファイルの指摘は出す', e); }
+    docs.clear();
     // 【追加 0.1044】PDF (#21) の簡易整合確認。ファイルを読むので、管理ファイルの簡易整合確認の後に続けて行う (写真の #6 は 0.1062 から checkPhotos)
     try { res.findings.push(...await SpecCheck.contentChecks(recs, alive)); }
     catch (e) { ignored('中身の簡易整合確認が失敗しても、管理ファイルの簡易整合確認は出す', e); }
@@ -75,7 +95,6 @@ export const SpecCheck = {
     const roots = specRoots(files).map(d => d.toUpperCase());   // 根のフォルダ (終わりに / が付いている。成果品の一番上なら '')
     const pdfs = recs.filter(r => /\.pdf$/i.test(r.path) && roots.some(d => r.path.toUpperCase().startsWith(d)));
     // 【追加 0.1062】写真の確かめ (撮影年月日と Exif・工期・画素数・中身の同じ写真・写真区分)。PDF より先に (軽いので)
-    const plan = photoPlan(files, xmls);
     if (plan.length) {
       SpecCheck.counts.running = true;
       SpecCheck.update();

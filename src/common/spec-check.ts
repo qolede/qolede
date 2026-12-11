@@ -33,10 +33,12 @@ export interface SpecInput {
   dtds: Map<string, string>;             // DTD の格納パス (大文字) → 中身
   knownFolders: Set<string>;             // 要領に載っているフォルダ名 (大文字)
   unread?: { path: string; why: string }[];   // 【追加 0.967】読まなかった (大きすぎる・読めない) 管理ファイルと、その理由
+  docs?: Map<SpecXml, Document>;          // 【追加 0.2141】解析した管理ファイルの控え (photo-check の photoPlan に同じ物を渡すと 2 回読まない)
 }
 export interface SpecResult { findings: SpecFinding[]; roots: { path: string; spec: string; dtdVersion: string }[]; }
 
-const MAX_PER_KIND = 20;   // 1 つの管理ファイルで、同じ種類の指摘を並べる数 (超えた分は「ほか n 件」)
+const MAX_PER_KIND = 20;
+const SPEC_STEP_ELEMS = 20000, SPEC_STEP_FILES = 5000;   // 【追加 0.2141】specCheckSteps の区切り (要素・ファイルの数)   // 1 つの管理ファイルで、同じ種類の指摘を並べる数 (超えた分は「ほか n 件」)
 const RESERVED = /^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$/;
 const DATE_TAG = /(年月日|開始日|終了日|日付)$/;
 const HANKANA = /[｡-ﾟ]/;
@@ -141,6 +143,14 @@ export function parseDtd(text: string): Map<string, DtdElem> {
 
 // ---- 簡易整合確認 -------------------------------------------------------------------------------------
 export function specCheck(inp: SpecInput): SpecResult {
+  const it = specCheckSteps(inp);
+  for (;;) { const r = it.next(); if (r.done) return r.value; }
+}
+/** 【追加 0.2141】specCheck を区切って進める形 (44 回目のレビュー、速さ)。yield のところで呼ぶ側が手を離してよい (画面を止めない)。
+ *  区切りは、管理ファイル 1 つの後・管理ファイルの要素 SPEC_STEP_ELEMS 個ごと・ファイル SPEC_STEP_FILES 個ごと。
+ *  0.2140 までは成果品を開いた後に 1 つのタスクで全部を見て、写真 3 万枚の成果品では画面が 3〜4 秒 (写真の確かめの段取りと合わせて 6〜7 秒) 止まった。
+ *  結果は区切らずに回したとき (specCheck) と同じ */
+export function* specCheckSteps(inp: SpecInput): Generator<void, SpecResult, void> {
   const findings: SpecFinding[] = [];
   const add = (path: string, level: SpecLevel, msg: string) => { const fix = fixFor(msg); findings.push(fix ? { path, level, msg, fix } : { path, level, msg }); };
   const roots = specRoots(inp.files);
@@ -192,8 +202,7 @@ export function specCheck(inp: SpecInput): SpecResult {
       else { const t = inp.dtds.get(dp); if (t) dtd = parseDtd(t); }
     }
     // XML の書き方
-    const clean = bareXml(x.text, true);   // 【変更 0.1911】common/xml-prolog (RF1)
-    const doc = new DOMParser().parseFromString(clean, 'text/xml');
+    const doc = specDoc(x, inp.docs);   // 【変更 0.2141】写真の確かめ (photo-check の photoPlan) と同じ解析を使い回す
     const perr = xmlParserError(doc);
     if (perr || !doc.documentElement) {
       add(x.path, 'error', 'XML の書き方に誤りがあります' + (perr ? ' (' + xmlErrorText(perr, 120) + ')' : ''));   // 【変更 0.1931】0.1911 までは Chromium の英語の前置き「This page contains the following errors:」から出ていた (R1)
@@ -218,18 +227,21 @@ export function specCheck(inp: SpecInput): SpecResult {
     let media = NaN, mediaAll = NaN;
     // 【追加 0.1190】図面管理ファイルで足した図面種類の略語 (<追加図面種類…> の 2 字)
     const extraKinds = new Set<string>();
-    walk(rootEl, el => { const nm = el.localName || el.nodeName; const t = (el.textContent || '').trim(); if (!el.children.length && /追加図面種類/.test(nm) && /^[0-9A-Z]{2}$/.test(t)) extraKinds.add(t); });
-    walk(rootEl, el => {
+    // 【変更 0.2141】文字 (textContent) は、名前の合う葉だけで取る。0.2140 は要素ごとに取り、根では管理ファイルの文字全部をつないだ
+    //   (写真 3 万枚の PHOTO.XML で 0.8 秒)
+    walk(rootEl, el => { if (el.firstElementChild || !/追加図面種類/.test(el.localName || el.nodeName)) return; const t = (el.textContent || '').trim(); if (/^[0-9A-Z]{2}$/.test(t)) extraKinds.add(t); });
+    yield;
+    const visit = (el: Element) => {
       const name = el.localName || el.nodeName;
-      const kids = Array.from(el.children);
-      const leaf = !kids.length;
+      const leaf = !el.firstElementChild;   // 【変更 0.2141】子の並び (Array.from(el.children)) は、DTD で必須の項目を見るときだけ作る
       const v = leaf ? (el.textContent || '').trim() : '';
       // DTD の必須
       const d = dtd ? dtd.get(name) : null;
+      const kids = d && d.required.length ? Array.from(el.children) : [];
       if (d) for (const r of d.required) {
         const k = kids.find(c => (c.localName || c.nodeName) === r);
         if (!k) note('error:req', '必須の項目 <' + r + '> がありません (<' + name + '> の中)');
-        else if (!k.children.length && !(k.textContent || '').trim() && dtd!.get(r)?.pcdata) note('warn:empty', '必須の項目 <' + r + '> が空です');
+        else if (!k.firstElementChild && !(k.textContent || '').trim() && dtd!.get(r)?.pcdata) note('warn:empty', '必須の項目 <' + r + '> が空です');
       }
       // 【追加 0.1190】図面管理ファイルの 図面情報: 図面番号と、図面ファイル名の先頭 3 字 (CAD 製図基準 1-5-2) の食い違い。完成図の改訂履歴。
       // 図面種類の略語が基準の表にも 追加図面種類 にも無いもの
@@ -286,7 +298,12 @@ export function specCheck(inp: SpecInput): SpecResult {
           else note('error:missing', '<' + name + '> に書かれたファイル ' + v + ' が、' + (inRelated ? '成果品の中に' : 'このフォルダの下に') + 'ありません');
         }
       }
-    });
+    };
+    let seenEls = 0;
+    for (let el: Element | null = rootEl; el; el = nextInTree(el, rootEl)) {   // 【変更 0.2141】walk と同じ順 (前から・親が先)。区切って進める
+      visit(el);
+      if (++seenEls % SPEC_STEP_ELEMS === 0) yield;
+    }
     if (/^INDEX_[CD]\.XML$/i.test(baseOf(x.path))) indexValues(rootEl, note);   // 【追加 0.989】INDEX_C・INDEX_D の中身どうしの整合
     for (const [pk, a] of serials) {
       const seen = new Set<number>(), dup = new Set<number>();
@@ -304,6 +321,7 @@ export function specCheck(inp: SpecInput): SpecResult {
     }
     if (isFinite(media) && isFinite(mediaAll) && media > mediaAll) note('warn:media', 'メディア番号 ' + media + ' がメディア総枚数 ' + mediaAll + ' を超えています');
     flush(x.path, kinds, add);
+    yield;
   }
 
   // ---- 名前・置き場所 ----
@@ -317,7 +335,9 @@ export function specCheck(inp: SpecInput): SpecResult {
     if (!c) perFolder.set(k, c = { n: 0, level, dir, kind });
     if (++c.n <= MAX_PER_KIND) add(path, level, msg);
   };
+  let seenFiles = 0;
   for (const p of inp.files) {
+    if (++seenFiles % SPEC_STEP_FILES === 0) yield;
     const root = rootOf(p);
     if (!root) continue;
     const rel = p.slice(root.length);
@@ -401,13 +421,31 @@ function closestName(el: Element, name: string): boolean {
 function inBimcim(segs: string[]): boolean {
   return segs.some(s => /^BIMCIM$/i.test(s));
 }
+// 【変更 0.2141】子は兄弟のつながり (firstElementChild・nextElementSibling) でたどる。0.2140 は要素ごとに Array.from(el.children) を作り、
+//   写真 3 万枚の PHOTO.XML (42 万要素) をたどるだけで 0.5 秒かかった (兄弟でたどると 0.04 秒)。順は同じ
 function walk(el: Element, f: (e: Element) => void) {
-  f(el);
-  for (const c of Array.from(el.children)) walk(c, f);
+  for (let e: Element | null = el; e; e = nextInTree(e, el)) f(e);
+}
+/** 【追加 0.2141】根 top の下を前から (親が先) たどったときの el の次。終わりなら null */
+export function nextInTree(el: Element, top: Element): Element | null {
+  const first = el.firstElementChild;
+  if (first) return first;
+  for (let e: Element | null = el; e && e !== top; e = e.parentElement) {
+    const n = e.nextElementSibling;
+    if (n) return n;
+  }
+  return null;
+}
+/** 【追加 0.2141】管理ファイルを DOMParser で読む (前置きと既定の名前空間を外す)。docs を渡せば、同じ管理ファイルの 2 回目からは同じ解析を返す
+ *  (簡易整合確認と写真の確かめ (photo-check) が同じ PHOTO.XML を読んでいた。写真 3 万枚で 1 回 1.2 秒) */
+export function specDoc(x: SpecXml, docs?: Map<SpecXml, Document>): Document {
+  let d = docs?.get(x);
+  if (!d) { d = new DOMParser().parseFromString(bareXml(x.text, true), 'text/xml'); docs?.set(x, d); }
+  return d;
 }
 function leafText(el: Element, name: string): string {
   let out = '';
-  walk(el, e => { if (!out && (e.localName || e.nodeName) === name && !e.children.length) out = (e.textContent || '').trim(); });
+  walk(el, e => { if (!out && (e.localName || e.nodeName) === name && !e.firstElementChild) out = (e.textContent || '').trim(); });
   return out;
 }
 export function validDate(v: string): boolean {

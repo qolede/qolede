@@ -12,13 +12,13 @@ export class SafeHtml {
 export type HtmlValue = string | number | null | undefined | SafeHtml | readonly HtmlValue[];
 
 // 0.546 までは app/00-prelude.ts にあった (中身は同じ)。文字列でない値は空にする
+// 【変更 0.2141】消す文字が無ければそのまま返し、あれば 1 回の置き換えで直す (44 回目のレビュー、速さ)。0.2140 までは 5 回置き換え、
+//   写真 3 万枚の成果品を開くとき (写真ごとの属性の HTML) に 0.3 秒かかった (1/5〜1/6 に)。結果の文字は同じ
+const HTML_SPECIAL = /[&<>"']/, HTML_SPECIAL_ALL = /[&<>"']/g;
+const HTML_ENTITY: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 export function escapeHtml(str: unknown) {
   if (typeof str !== 'string') return '';
-  return str.replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
+  return HTML_SPECIAL.test(str) ? str.replace(HTML_SPECIAL_ALL, c => HTML_ENTITY[c]) : str;
 }
 // 【追加 0.1674】要素を作り、class と文字を入れる (cls・txt は空なら入れない)。0.1673 までは office-core/prelude にあり、画面の側には
 //   同じ働きの小道具 (el・mk) が 15 か所に写してあった (うち 7 つは引数の順が文字・class)。中身は office-core/prelude のものと同じ
