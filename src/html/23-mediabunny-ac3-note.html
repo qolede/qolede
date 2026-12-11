@@ -2,9 +2,9 @@
      【追加 0.1125】AVCHD の .mts・.m2ts の音 (AC-3・E-AC-3、Dolby Digital) を読む mediabunny の拡張。その動画を開いたとき
      (src/app/formats/media/ts-remux.ts) に初めて展開する。起動時には読まない。作り方は tools/ac3-pack.mjs。
 
-     ・@mediabunny/ac3 1.66.5 (MPL-2.0。Vanilagy と貢献者。https://github.com/Vanilagy/mediabunny の packages/ac3)。
+     ・@mediabunny/ac3 1.66.7 (MPL-2.0。Vanilagy と貢献者。https://github.com/Vanilagy/mediabunny の packages/ac3)。
        mediabunny の import の 3 か所を本体の mediabunny からの取り出しに替えただけで、ほかは書き換えずに gzip + base64 にして src/vendor/ac3 に置く。
-       ソースは npm の @mediabunny/ac3 1.66.5 (src/ を含む) とタグ v1.66.5 から入手できる。
+       ソースは npm の @mediabunny/ac3 1.66.7 (src/ を含む) とタグ v1.66.7 から入手できる。
      ・中の Worker には、FFmpeg (LGPL-2.1 以降。GPL・version 3・nonfree の部分は使っていない) の AC-3・E-AC-3 の部分を WASM にしたものが入っている。
        FFmpeg のコミット 60a2818f76dcd1fee3155b1791304af104a0fc1b (n9.1-dev-2902-g60a2818f76d) に、包みの patches/ffmpeg-ac3-encoder-audio-frame-queue.patch
        (configure の直し) を当てたもの。ソースは https://github.com/FFmpeg/FFmpeg の同じコミット。作り直す手順は包みの README.md。
