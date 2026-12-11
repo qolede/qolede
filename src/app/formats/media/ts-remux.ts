@@ -2,7 +2,7 @@
 // 【追加 0.1117】AVCHD の .mts・BDAV の .m2ts (入れ物は MPEG-TS) を、ブラウザーの video 要素で再生できる MP4 に詰め替える。
 //
 // Chrome・Edge の video 要素は MPEG-TS を開かない。中の映像 (ほとんどが H.264) はそのまま再生できるので、符号化はし直さずに
-// 入れ物だけを MP4 に替える (mediabunny 1.66.5、MPL-2.0。https://github.com/Vanilagy/mediabunny)。
+// 入れ物だけを MP4 に替える (mediabunny 1.66.7、MPL-2.0。https://github.com/Vanilagy/mediabunny)。
 //   ・映像は写すだけ (H.264・H.265)。速く、画質も変わらない。
 //   ・音は、このブラウザーが MP4 の中で再生できる形式なら写す。AVCHD の音のほとんどは AC-3 (Dolby Digital) で、Chrome は
 //     再生できない。【変更 0.1125】AC-3・E-AC-3 は、同梱の @mediabunny/ac3 (中は FFmpeg の AC-3 の部分、LGPL。gzip で約 0.3 MB) で
