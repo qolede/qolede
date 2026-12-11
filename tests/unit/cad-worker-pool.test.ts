@@ -50,11 +50,11 @@ describe('CAD の解析の Worker の使い回し', () => {
   });
 
   test('同時に読むときは数を絞らずに作り、空きは IDLE_MAX 本までにする', async () => {
-    const ps = [parseCadInWorker(sfc('1.sfc')), parseCadInWorker(sfc('2.sfc')), parseCadInWorker(sfc('3.sfc'))];
-    await vi.waitFor(() => expect(FakeWorker.all.filter(w => w.posted.length === 1).length).toBe(3));
+    const ps = [parseCadInWorker(sfc('1.sfc')), parseCadInWorker(sfc('2.sfc')), parseCadInWorker(sfc('3.sfc')), parseCadInWorker(sfc('4.sfc'))];
+    await vi.waitFor(() => expect(FakeWorker.all.filter(w => w.posted.length === 1).length).toBe(4));
     for (const w of FakeWorker.all) w.reply(okDoc);
     await Promise.all(ps);
-    expect(CadWorkerPool.idle.length).toBe(2);
+    expect(CadWorkerPool.idle.length).toBe(3);
     expect(FakeWorker.all.filter(w => w.terminated).length).toBe(1);
   });
 

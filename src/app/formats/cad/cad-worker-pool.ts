@@ -43,7 +43,7 @@ export function cancelCadParse(slot: string) {
 //   ・1 本の Worker は一度に 1 件だけ受け持つ。仕事には番号を付け、返信の番号が違えば捨てる。
 //   ・タイムアウト・取り消し・onerror・onmessageerror・解析の失敗 (success: false) のときは、その Worker を terminate し、空きに戻さない。
 export const CadWorkerPool = {
-  IDLE_MAX: 2,
+  IDLE_MAX: 3,   // 【変更 0.2031】2 → 3 (一覧の図面の縮小画像は読み取りを 3 本まで同時に走らせる。shell/thumbnails の CadThumbAhead)
   IDLE_MS: 30000,   // 30 秒
   idle: [] as { worker: Worker; timer: ReturnType<typeof setTimeout> }[],
   make: (): Worker => new window.QdCadWorker(),   // 試験で差し替える
@@ -193,11 +193,15 @@ export async function parseCadInWorker(file: File, timeoutMs = 30000, slot: stri
 // 必ず例外が発生し、ブロック挿入や用紙レイアウトを含む全てのSFC/P21/DXF/DWG/JWWファイルで
 // 描画が失敗していた。エンティティ復元処理を関数化し、トップレベル・ブロック内・
 // 用紙レイアウト内のいずれでも同じロジックで正しく実クラスへ復元する。
+const rehydrateColors = new WeakMap<object, CadColor>();   // 【追加 0.2031】受け取った色の入れ物 → 作り直した CadColor
 export function rehydrateEntity(e: any) {   // e: Worker から構造化複製で届いた図形 (プロトタイプの無い入れ物)
   if (!e || !e._props) return null;
   const po = e._props;
   // 【v0.90】構造化複製でプロトタイプが失われるため CadColor を作り直す。
-  const props = EntityProperties.of(po.layerName, CadColor.of(po.color), po.lineTypeName, po.lineWeightMm);
+  // 【変更 0.2031】Worker が同じ値の色を 1 つにして渡す (cad-engine/transfer-share) ので、同じ入れ物の色は同じ CadColor にする (色は書き換えない)
+  let color = po.color && typeof po.color === 'object' ? rehydrateColors.get(po.color) : undefined;
+  if (!color) { color = CadColor.of(po.color); if (po.color && typeof po.color === 'object') rehydrateColors.set(po.color, color); }
+  const props = EntityProperties.of(po.layerName, color, po.lineTypeName, po.lineWeightMm);
   props.handle = po.handle;
   props.penAttr = po.penAttr;
   props.penNumber = po.penNumber;
