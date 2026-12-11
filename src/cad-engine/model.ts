@@ -192,6 +192,8 @@ export class AciColorTable { // mathacad/model/property/AciColorTable.java
  * aciIndex: 0=ByBlock, 1..255=標準色, 256=ByLayer, -1=ACI に対応しない実 RGB 指定
  *           (SXF のユーザー定義色や JWW のペン色など)
  */
+/** 【追加 0.2161】0〜255 の 2 桁の 16 進 (CadColor.toHex) */
+const HEX2: string[] = Array.from({ length: 256 }, (_, i) => i.toString(16).padStart(2, '0'));
 export class CadColor { // mathacad/model/property/CadColor.java
   // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)
   declare aciIndex: number;
@@ -236,7 +238,7 @@ export class CadColor { // mathacad/model/property/CadColor.java
   isByLayer() { return this.aciIndex === CadColor.BY_LAYER; }
   isByBlock() { return this.aciIndex === CadColor.BY_BLOCK; }
   toHex() {
-    const h = (v: number) => Math.max(0, Math.min(255, v | 0)).toString(16).padStart(2, '0');
+    const h = (v: number) => HEX2[Math.max(0, Math.min(255, v | 0))];   // 【変更 0.2161】表を引く (描き直しのたびに図形ごとに呼ばれる)
     return '#' + h(this.r) + h(this.g) + h(this.b);
   }
 }

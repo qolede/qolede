@@ -47,6 +47,9 @@ try {
     window.__wasm = [];
     const inst = WebAssembly.instantiate;
     WebAssembly.instantiate = function (b, i) { if (b && (b.byteLength || b.length)) window.__wasm.push(b.byteLength || b.length); return inst.apply(this, arguments); };
+    // 【追加 0.2161】JPEG XL の部品は本体で組み立て (compile) てから Worker に渡す
+    const comp = WebAssembly.compile;
+    WebAssembly.compile = function (b) { if (b && (b.byteLength || b.length)) window.__wasm.push(b.byteLength || b.length); return comp.apply(this, arguments); };
     window.showDirectoryPicker = async () => ({ kind: 'directory', name: 'JX', async *values() {
       for (let i = 0; i < names.length; i++) yield { kind: 'file', name: names[i], getFile: async () => {
         const b = atob(await window.__qdRead(i)), u = new Uint8Array(b.length);

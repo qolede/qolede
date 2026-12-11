@@ -20,13 +20,14 @@
 import { bundled, bundledDataUrl, importBundled, startEmscripten } from '../../../common/bundled-code';
 import { errorDetail, FormatError, UserError } from '../../../common/errors';   // 【変更 0.1971】errorDetail
 import { ignored } from '../../../common/ignore';
-import { JXL_JXR_FILE_BYTES, JXL_JXR_HEAD_BYTES, JXL_JXR_THUMB_PIXELS, JXL_PIXELS, JXL_WORK_BYTES, JXR_DECODE_BYTES, JXR_PIXELS } from '../../../common/limits';
+import { JXL_JXR_FILE_BYTES, JXL_JXR_HEAD_BYTES, JXL_JXR_THUMB_PIXELS, JXL_PIXELS, JXR_DECODE_BYTES, JXR_PIXELS } from '../../../common/limits';
 import { rgbaToBmp } from '../../../tiff/bmp';
 import jxlWasmGz from '../../../vendor/jxl/jxl.wasm.gz.b64.txt?pack';   // 【変更 0.1018】rust/jxl (npm run wasm -- --only jxl)
 import jxrGlueGz from '../../../vendor/jxr/jxrlib.glue.gz.b64.txt?pack';
 import jxrWasmGz from '../../../vendor/jxr/jxrlib.wasm.gz.b64.txt?pack';
 import { unpackGzipBase64 } from '../../../common/base64';   // 【追加 0.1241】
 import { mbText } from '../../../common/size-text';   // 【追加 0.1991】
+import { jxlDecodeWith, JxlTrap, type JxImage, type JxlMod } from './jxl-core';   // 【追加 0.2161】
 
 export type JxKind = 'jxl' | 'jxr';
 const NAME_RE = /\.(jxl|jxr|hdp|wdp)$/i;
@@ -38,13 +39,6 @@ export interface JxHead {
   width: number;
   height: number;
   detail: string;        // 属性の欄に出す形式の説明
-}
-export interface JxImage {
-  width: number;
-  height: number;
-  rgba: Uint8ClampedArray;   // width × height × 4
-  alpha: boolean;            // 不透明でない画素があるか
-  gray: boolean;             // 灰色 (R = G = B) か
 }
 
 /** 中身の先頭から JPEG XL・JPEG XR かを見分ける。どちらでもなければ null */
@@ -210,15 +204,6 @@ const moduleOpts = {
   print: (s: string) => ignored('部品の知らせは出さない', s),
   printErr: (s: string) => ignored('部品の知らせは出さない (失敗は戻り値で見る)', s),
 };
-// 【変更 0.1018】rust/jxl/src/lib.rs の関数 (wasm-bindgen は使わない)
-interface JxlMod {
-  memory: WebAssembly.Memory;
-  alloc(n: number): number;
-  decode(ptr: number, n: number, limit: number): number;
-  release(): void;
-  out_ptr(): number; out_len(): number; out_width(): number; out_height(): number;
-  err_ptr(): number; err_len(): number;
-}
 interface JxrMod {
   HEAPU8: Uint8Array; HEAP32: Int32Array;
   _malloc(n: number): number; _free(p: number): void;
@@ -227,8 +212,14 @@ interface JxrMod {
 let jxlPromise: Promise<JxlMod> | null = null;
 let jxrPromise: Promise<JxrMod> | null = null;
 async function startJxl(): Promise<JxlMod> {
-  const { instance } = await WebAssembly.instantiate(await unpack(await jxlWasmGz()));
+  const instance = await WebAssembly.instantiate(await jxlCompiled());
   return instance.exports as unknown as JxlMod;
+}
+// 【追加 0.2161】組み立てた部品 (WebAssembly.Module)。本体で使うときも Worker に渡すときも、展開と組み立ては 1 回
+let jxlModPromise: Promise<WebAssembly.Module> | null = null;
+function jxlCompiled() {
+  if (!jxlModPromise) { jxlModPromise = (async () => WebAssembly.compile(await unpack(await jxlWasmGz())))(); jxlModPromise.catch(() => { jxlModPromise = null; }); }
+  return jxlModPromise;
 }
 async function startJxr(): Promise<JxrMod> {
   const [g, bin] = await Promise.all([unpack(await jxrGlueGz()), unpack(await jxrWasmGz())]);
@@ -369,37 +360,52 @@ export async function decodeJxlJxr(file: Blob, opts?: { maxPixels?: number }): P
   return head.kind === 'jxl' ? decodeJxl(u8) : decodeJxr(u8);
 }
 async function decodeJxl(u8: Uint8Array): Promise<JxImage> {
+  // 【変更 0.2161】画面 (window.QdJxlWorker のあるとき) では Worker で復号する。単体試験 (Node) と Worker を起こせないときは今までどおり本体で
+  const W = typeof window !== 'undefined' ? window.QdJxlWorker : undefined;
+  if (W) return JxlWorkerRun.decode(W, u8);
   const m = await jxlMod();
-  let st: number;
-  try {
-    const p = m.alloc(u8.length) >>> 0;
-    if (!p) throw new UserError('JPEG XL を読むメモリーが足りません。');
-    new Uint8Array(m.memory.buffer).set(u8, p);
-    st = m.decode(p, u8.length, JXL_WORK_BYTES);   // 入力の置き場は decode が手放す
-  } catch (e: any) {
-    if (e instanceof UserError) throw e;
-    jxlPromise = null;   // 部品の中で止まったら (panic・メモリー不足の trap)、次は起こし直す
-    throw new FormatError('JPEG XL を復号できません (' + errorDetail(e, 120) + ')。');
-  }
-  const mem = () => new Uint8Array(m.memory.buffer);   // 復号でメモリーが増えると buffer は作り直されるので、呼んだ後に引く
-  if (st !== 0) {
-    const why = new TextDecoder().decode(mem().slice(m.err_ptr() >>> 0, (m.err_ptr() >>> 0) + m.err_len())).slice(0, 120);
-    m.release();
-    if (st === 2) throw new UserError('JPEG XL の復号に使うメモリーが上限を超えました (' + why + ')。');
-    throw new FormatError('JPEG XL を復号できません (壊れているか、対応していない作りです' + (why ? '。' + why : '') + ')。');
-  }
-  const w = m.out_width(), h = m.out_height(), at = m.out_ptr() >>> 0;
-  const rgba = new Uint8ClampedArray(mem().slice(at, at + m.out_len()).buffer);
-  m.release();
-  if (rgba.length !== w * h * 4) throw new FormatError('JPEG XL を復号できません (画素の数が合いません)。');
-  let alpha = false, gray = true;
-  for (let i = 0; i < rgba.length; i += 4) {
-    if (rgba[i + 3] !== 255) alpha = true;
-    if (gray && (rgba[i] !== rgba[i + 1] || rgba[i] !== rgba[i + 2])) gray = false;
-    if (alpha && !gray) break;
-  }
-  return { width: w, height: h, rgba, alpha, gray };
+  try { return jxlDecodeWith(m, u8); }
+  catch (e) { if (e instanceof JxlTrap) jxlPromise = null; throw e; }   // 部品の中で止まったら (panic・メモリー不足の trap)、次は起こし直す
 }
+/**
+ * 【追加 0.2161】JPEG XL の復号の Worker (jxl-worker.ts)。1 つを使い回し、1 件ずつ渡す。部品 (WebAssembly.Module) は起こした最初の 1 回だけ渡す。
+ * Worker が落ちた (onerror)・結果を受け取れない (onmessageerror) ときは、その Worker を止めて失敗にし、次は起こし直す
+ */
+export const JxlWorkerRun = {
+  worker: null as Worker | null,
+  sent: false,
+  tail: Promise.resolve() as Promise<unknown>,
+  decode(W: new () => Worker, u8: Uint8Array): Promise<JxImage> {
+    const run = JxlWorkerRun.tail.then(() => JxlWorkerRun._one(W, u8));
+    JxlWorkerRun.tail = run.catch(e => ignored('順番待ちの列は止めない (失敗は呼んだ側へ返る)', e));
+    return run;
+  },
+  drop() {
+    const w = JxlWorkerRun.worker;
+    JxlWorkerRun.worker = null; JxlWorkerRun.sent = false;
+    if (w) { w.onmessage = null; w.onerror = null; w.onmessageerror = null; w.terminate(); }
+  },
+  async _one(W: new () => Worker, u8: Uint8Array): Promise<JxImage> {
+    const module = JxlWorkerRun.sent ? null : await jxlCompiled();
+    if (!JxlWorkerRun.worker) JxlWorkerRun.worker = new W();
+    const w = JxlWorkerRun.worker;
+    const buf = u8.byteOffset === 0 && u8.byteLength === u8.buffer.byteLength ? u8.buffer : u8.slice().buffer;
+    return new Promise<JxImage>((resolve, reject) => {
+      const fail = (msg: string) => { JxlWorkerRun.drop(); reject(new FormatError(msg)); };
+      w.onmessage = (e: MessageEvent) => {
+        w.onmessage = null; w.onerror = null; w.onmessageerror = null;
+        const d = e.data as { ok: boolean; kind?: string; message?: string; width: number; height: number; rgba: Uint8ClampedArray; alpha: boolean; gray: boolean };
+        if (d.ok) { resolve({ width: d.width, height: d.height, rgba: d.rgba, alpha: d.alpha, gray: d.gray }); return; }
+        if (d.kind === 'user') reject(new UserError(d.message || 'JPEG XL を読めません。'));
+        else reject(new FormatError(d.message || 'JPEG XL を復号できません。'));
+      };
+      w.onerror = (ev: ErrorEvent) => { ev.preventDefault(); fail('JPEG XL を復号できません (' + (ev.message || 'Worker が止まりました') + ')。'); };
+      w.onmessageerror = () => fail('JPEG XL を復号できません (Worker からの結果を受け取れませんでした)。');
+      w.postMessage(module ? { module, buf } : { buf }, [buf as ArrayBuffer]);
+      JxlWorkerRun.sent = true;
+    });
+  },
+};
 async function decodeJxr(u8: Uint8Array): Promise<JxImage> {
   const m = await jxrMod();
   let inPtr = 0, infoPtr = 0, pxPtr = 0;
