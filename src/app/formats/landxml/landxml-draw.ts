@@ -22,6 +22,7 @@ import { PlaneCoords } from '../geo/plane-coords';
 import { noticeBox } from '../../base/prelude';   // 【追加 0.1635】
 import type { CsInfo } from '../geo/plane-coords';
 import { WheelZoomDir } from '../../base/view-prefs';
+import { ViewTurn } from '../../base/view-turn';   // 【追加 0.2221】表示の欄ごと回したときの位置の直し
 import { GlNote } from '../../shell/gl-note';   // 【追加 0.1017】WebGL2 が使えない・止まったときの知らせ
 import { xmlParserError } from '../../../common/xml-error';   // 【追加 0.1931】parsererror の見分けを 1 つに (36 回目のレビュー RF1)
 import { mbText } from '../../../common/size-text';   // 【追加 0.1991】
@@ -451,8 +452,9 @@ class Stage {
     svg.addEventListener('wheel', ev => {
       ev.preventDefault();
       if (!ev.deltaY) return;   // 【追加 0.952】横だけの動き (トラックパッドの横の払い・チルトホイール・Windows の Shift + ホイール) では拡大縮小しない (いつも縮んだ)
-      const r = svg.getBoundingClientRect();
-      this.zoomAt(ev.clientX - r.left, ev.clientY - r.top, WheelZoomDir.isZoomIn(ev.deltaY) ? 1.2 : 1 / 1.2);   // 【変更 0.506】ホイールの向きの設定に従う
+      // 【変更 0.2221】表示の欄ごと回しているときは、回す前の向きの位置に直す (base/view-turn)
+      const [px, py] = ViewTurn.local(svg, ev.clientX, ev.clientY);
+      this.zoomAt(px, py, WheelZoomDir.isZoomIn(ev.deltaY) ? 1.2 : 1 / 1.2);   // 【変更 0.506】ホイールの向きの設定に従う
     }, { passive: false });
     svg.addEventListener('pointerdown', ev => {
       svg.setPointerCapture(ev.pointerId);
@@ -462,23 +464,23 @@ class Stage {
       svg.classList.add('ld-drag');
     });
     svg.addEventListener('pointermove', ev => {
-      const r = svg.getBoundingClientRect();
       const prev = this.down.get(ev.pointerId);
       if (!prev) {
-        const [wx, wy] = this.toWorld(ev.clientX - r.left, ev.clientY - r.top);
+        const [wx, wy] = this.toWorld(...ViewTurn.local(svg, ev.clientX, ev.clientY));   // 【変更 0.2221】回した欄でも
         if (this.readout) this.info.textContent = this.readout(wx, wy);
         return;
       }
       this.down.set(ev.pointerId, [ev.clientX, ev.clientY]);
       this.moved = true;
       if (this.down.size === 1) {
-        this.cx -= (ev.clientX - prev[0]) / this.k;
-        this.cy -= (ev.clientY - prev[1]) / this.k;
+        const [dx, dy] = ViewTurn.vec(svg, ev.clientX - prev[0], ev.clientY - prev[1]);   // 【変更 0.2221】回した欄でも指の向きに動かす
+        this.cx -= dx / this.k;
+        this.cy -= dy / this.k;
         this.apply();
       } else if (this.down.size === 2) {   // 2 本指: 間の広がりで拡大縮小
         const [a, b] = Array.from(this.down.values());
         const d = Math.hypot(a[0] - b[0], a[1] - b[1]);
-        if (this.lastPinch > 0 && d > 0) this.zoomAt((a[0] + b[0]) / 2 - r.left, (a[1] + b[1]) / 2 - r.top, d / this.lastPinch);
+        if (this.lastPinch > 0 && d > 0) this.zoomAt(...ViewTurn.local(svg, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2), d / this.lastPinch);
         this.lastPinch = d;
       }
     });
@@ -491,8 +493,8 @@ class Stage {
     svg.addEventListener('pointercancel', up);
   }
   measure() {
-    const r = this.svg.getBoundingClientRect();
-    if (r.width > 20 && r.height > 20) { this.W = r.width; this.H = r.height; }
+    const [w, h] = ViewTurn.boxOf(this.svg);   // 【変更 0.2221】横に倒した欄では、外枠の幅と高さが入れ替わる
+    if (w > 20 && h > 20) { this.W = w; this.H = h; }
   }
   toWorld(px: number, py: number): [number, number] {
     return [this.cx + (px - this.W / 2) / this.k, this.cy + (py - this.H / 2) / this.k];

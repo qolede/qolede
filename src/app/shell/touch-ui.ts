@@ -1488,6 +1488,7 @@ const TouchUi_ = {
     if (rb.textContent !== t) rb.textContent = t;
   },
   // 【追加 0.213】表示の回転のボタン (操作盤の倍率の右)。写真・画像・図面・PDF (PDFium) のときだけ出す。
+  // 【変更 0.2221】Word・Excel・文字・EPUB・動画・標準PDF などの 2D の表示でも出す (ViewCmd.rotation が null でないとき。3D・地図・一覧・音声では出さない)
   // 狭い画面で操作盤が 2 段に折り返すときは、ボタンを隠して倍率のメニューの中に出す (rot-in-menu)。
   initRotate() {
     const dock = document.getElementById('view-dock');
@@ -1510,9 +1511,11 @@ const TouchUi_ = {
     if (!g) return;
     const dock = pageEl('view-dock');
     const tools = document.getElementById('dock-tools') || dock;
+    ViewCmd.syncTurn();   // 【追加 0.2221】文字・表・木などの形を切り替えたら、回す欄を付け替える
     const deg = ViewCmd.rotation();
     // 【変更 0.982】回転のボタンは写真・画像のときだけ出す (UIUX改良案 7。図面・PDF は R・Shift+R で回せ、回しているあいだは戻せるよう出す)
-    const on = deg !== null && (!!deg || TouchUi.modeKind() === 'image');
+    // 【変更 0.2221】回せる表示ではいつも出す (作者の依頼。PDF・図面でもボタンが無く、回せないと思った)。0.982〜0.2220 は写真・画像のときと、回しているときだけ
+    const on = deg !== null;
     if (g.hidden === on) { g.hidden = !on; TouchUi.relayoutDock?.(); }   // 【追加 0.1048】道具の幅が変わったら 1 段か 2 段かを決め直す
     const lab = pageEl('dock-rotdeg');
     const t = on && deg ? deg + '°' : '';
@@ -1534,12 +1537,19 @@ const TouchUi_ = {
       (tools ? Array.from(tools.children).map((c: any) => c.hidden ? 0 : 1).join('') + '|' + tools.textContent : '');
     if (sig === TouchUi._rotSig) return;
     TouchUi._rotSig = sig;
-    dock.classList.remove('rot-in-menu');
+    dock.classList.remove('rot-in-menu', 'dock-lean-rot');
     if (on && !dock.hidden && tools) {
-      const children = Array.from(tools.children).filter((c: any) => !c.hidden && getComputedStyle(c).display !== 'none');
-      const gap = parseFloat(getComputedStyle(tools).columnGap) || 0;
-      const needed = children.reduce((sum, c) => sum + c.getBoundingClientRect().width, 0) + Math.max(0, children.length - 1) * gap;
-      if (needed > tools.clientWidth + 1 && TouchUi.visibleControl(document.getElementById('zoom-readout'))) dock.classList.add('rot-in-menu');
+      const over = () => {
+        const children = Array.from(tools.children).filter((c: any) => !c.hidden && getComputedStyle(c).display !== 'none');
+        const gap = parseFloat(getComputedStyle(tools).columnGap) || 0;
+        const needed = children.reduce((sum, c) => sum + c.getBoundingClientRect().width, 0) + Math.max(0, children.length - 1) * gap;
+        return needed > tools.clientWidth + 1;
+      };
+      // 【変更 0.2221】収まらないときは、まず道具の文字 (縮小・拡大・左回転・右回転) を隠して収まるかを見て、それでも収まらないときだけ
+      //   倍率のメニューへ移す。0.2220 までは文字を残したまま移したので、ツリーを出した 1280 幅の画面でも写真の回転のボタンが見えず、
+      //   回せないと思われた (作者の依頼)
+      if (over() && !dock.classList.contains('dock-lean')) dock.classList.add('dock-lean-rot');
+      if (over() && TouchUi.visibleControl(document.getElementById('zoom-readout'))) dock.classList.add('rot-in-menu');
     }
   },
   updateFilePos() {

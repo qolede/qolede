@@ -70,6 +70,7 @@ git commit -m "Qolédé 0.NNN: 何を変えたか"
 |---|---|
 | base/prelude | ページの部品を引く (pageEl・must)、トースト、文字の置き換え。画面の部品を import しない |
 | base/view-prefs | 表示の色 (ViewTheme)、ホイールの向き、ツールバーの大きさ、JWW の線の色 (JwwColor。0.758 から。⚙ の「JWW の線の色」で印刷向けと jw_cad の画面の色を切り替える)。0.444 から (0.443 までは 00-prelude) |
+| base/view-turn | 表示の欄ごと 90 度ずつ回す (ViewTurn)。写真・図面・PDF (PDFium) 以外の 2D の表示 (Word・Excel・文字・EPUB・動画・標準PDF・LandXML の図など) を CSS で回し、指・マウスの位置を回す前の向きに直す (local・vec)。0.2221 から |
 | formats/cad/cad-renderer | CAD の描画 (CadRenderer)、CAD 解析の Worker |
 | formats/cad/cad-grid | 図形の格子の索引 (CadGrid)。拡大したとき画面にかかる図形だけを調べる。0.1169 から |
 | formats/cad/cad-frames | 図面に並んだ図枠を見つける (findFrames。ezpzfile-cad の frames.ts の書き直し)。操作盤の「図枠」と印刷の「図枠ごと」。0.1170 から |

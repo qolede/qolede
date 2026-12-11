@@ -16,6 +16,8 @@ import { Gallery, ImageView } from './gallery';
 import { TouchUi } from './touch-ui';
 import { StatusBar } from './status-bar';
 import { GeoOverlay } from '../formats/geo/geo-overlay';   // 【追加 0.964】地図を開いているときは地図を拡大縮小する
+import { ViewTurn } from '../base/view-turn';   // 【追加 0.2221】
+import { LandXmlDraw } from '../formats/landxml/landxml-draw';   // 【追加 0.2221】
 // =================================================================================================
 // ナビゲーション状態(ツールバーのボタン活性・◀▶の表示)
 // =================================================================================================
@@ -114,6 +116,27 @@ export function updateNavState() {
 // 【変更 0.964】地図 (写真地図・地図に重ねる) を開いている間は、拡大・縮小・全体を地図に向け、回転と原寸は何もしない。0.963 は隠れた図面・
 // 写真を拡大・回転し、地図を閉じると違う見え方に戻った (0.963 のレビュー U-8)
 const geoMap = () => GeoOverlay.isOpen ? GeoOverlay.map : null;
+// 【追加 0.2221】表示の欄ごと回す表示 (base/view-turn) の、今出ている欄。回さない表示 (3D・地図・一覧・音声・未対応) では null。
+// 写真・図面・PDF (PDFium) は描き手が回すので、ここには入れない
+function turnTarget(): HTMLElement | null {
+  const shown = (id: string) => {
+    const e = document.getElementById(id);
+    return e && e.style.display !== 'none' && e.getClientRects().length ? e : null;
+  };
+  const kind = currentViewKind();
+  if (kind === 'office') return OfficeView.content || OfficeView.lib ? shown('view-office') : null;
+  if (kind === 'ebook') return EpubView.book ? shown('view-epub') : null;
+  if (kind === 'video') return document.getElementById('view-video')?.getAttribute('src') ? shown('view-video') : null;
+  if (kind === 'doc') return shown('view-native');   // 標準PDF (ブラウザの PDF ビューワーの枠ごと)
+  if (kind !== 'text' || !TextView.active) return null;
+  const m = TextView.mode;
+  if (m === 'map' || m === 'points') return null;
+  // 図は、LandXML の平面・縦断・横断 (SVG。大きなファイルの WebGL の面は除く)・柱状図・土質試験の表だけ。IFC・STEP・グリッドは 3D
+  if (m === 'draw' && !(TextView.isBed || TextView.soilKind ||
+    (TextView.isLx && !LandXmlDraw.gl && (LandXmlDraw.tab === 'plan' || LandXmlDraw.tab === 'prof' || LandXmlDraw.tab === 'sect')))) return null;
+  if (m === 'draw' && (TextView.isIfc || TextView.step || TextView.gridKind)) return null;
+  return shown('view-text') || shown('view-md') || shown('view-office');
+}
 export const ViewCmd = {
   fit(mode: string) {
     if (geoMap()) { GeoOverlay.fit(true); return; }
@@ -138,14 +161,19 @@ export const ViewCmd = {
     else if (kind === 'points') (GridView.host ? GridView : PointView).zoomBy(factor);    // 【追加 0.503】
     else if (kind === 'ebook') EpubView.zoomBy(factor);   // 【追加 0.1140】文字の大きさ
   },
-  // 【追加 0.213】表示を 90 度ずつ回す (d = 90 で右へ、-90 で左へ)。写真・画像・図面・PDF (PDFium) だけ
+  // 【追加 0.213】表示を 90 度ずつ回す (d = 90 で右へ、-90 で左へ)。写真・画像・図面・PDF (PDFium) は描き手が回す
+  // 【変更 0.2221】それ以外の 2D の表示 (Word・Excel・文字・EPUB・動画・標準PDF など) は、表示の欄ごと回す (base/view-turn)
   rotate(d: number) {
     if (geoMap()) return;
     if (PdfPane.session) { PdfPane.rotateBy(d); TouchUi.updateReadout && TouchUi.updateReadout(); return; }
     const kind = currentViewKind();
     if (kind === 'cad' && window.currentCadRenderer) window.currentCadRenderer.rotateBy(d);
     else if (kind === 'image' && ImageView.el && ImageView.el.getAttribute('src')) ImageView.rotateBy(d);
-    else return;
+    else {
+      const t = turnTarget();
+      if (!t) return;
+      ViewTurn.rotateBy(t, d);
+    }
     if (TouchUi.updateReadout) TouchUi.updateReadout();
   },
   // 今の表示の回転 (度)。回せない表示では null
@@ -156,7 +184,13 @@ export const ViewCmd = {
     const kind = currentViewKind();
     if (kind === 'cad') return window.currentCadRenderer?.doc && !CadEmpty.isEmpty(window.currentCadRenderer) ? window.currentCadRenderer.rot : null;   // 【変更 0.902】図形の無い図面では回転も出さない
     if (kind === 'image') return ImageView.el?.getAttribute('src') ? ((AppState.imgState as any).rot || 0) : null;
-    return null;
+    return turnTarget() ? ViewTurn.deg : null;   // 【追加 0.2221】
+  },
+  // 【追加 0.2221】欄ごと回す表示で、文字・表・木などの形を切り替えたとき、回す欄を今の欄に付け替える (3D・地図に替えたら外す。角度は覚えておく)
+  syncTurn() {
+    if (!ViewTurn.deg) return;
+    const t = geoMap() || PdfPane.session ? null : turnTarget();
+    if (t !== ViewTurn.el) ViewTurn.apply(t);
   },
   actual() {
     if (geoMap()) return;
