@@ -25,4 +25,4 @@ export * from './sxf-annot';            // 【追加 0.974】SXF の寸法・矢
 export * from './sxf-attr-pick';        // 【追加 0.1100】SXF の属性の付いた図形を押した所から探す
 export * from './sxf-check';            // 【追加 0.974】SXF の図面確認 (定型確認)
 export { GeoDataReader } from './geodata';   // 【追加 0.1183】
-export { TransferShare } from './transfer-share';   // 【追加 0.2081】本体へ渡す前に同じ値の色・属性を 1 つに
+export { TransferShare, TransferPack } from './transfer-share';   // 【追加 0.2081】本体へ渡す前に同じ値の色・属性を 1 つに

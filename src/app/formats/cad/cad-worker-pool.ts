@@ -194,9 +194,8 @@ export async function parseCadInWorker(file: File, timeoutMs = 30000, slot: stri
 // 描画が失敗していた。エンティティ復元処理を関数化し、トップレベル・ブロック内・
 // 用紙レイアウト内のいずれでも同じロジックで正しく実クラスへ復元する。
 const rehydrateColors = new WeakMap<object, CadColor>();   // 【追加 0.2081】受け取った色の入れ物 → 作り直した CadColor
-export function rehydrateEntity(e: any) {   // e: Worker から構造化複製で届いた図形 (プロトタイプの無い入れ物)
-  if (!e || !e._props) return null;
-  const po = e._props;
+/** 図形の属性を作り直す (【追加 0.2181】rehydrateEntity から分けた。数の並びで届いた線 (_linePack) も同じ作り方) */
+function rehydrateProps(po: any) {
   // 【v0.90】構造化複製でプロトタイプが失われるため CadColor を作り直す。
   // 【変更 0.2081】Worker が同じ値の色を 1 つにして渡す (cad-engine/transfer-share) ので、同じ入れ物の色は同じ CadColor にする (色は書き換えない)
   let color = po.color && typeof po.color === 'object' ? rehydrateColors.get(po.color) : undefined;
@@ -213,6 +212,11 @@ export function rehydrateEntity(e: any) {   // e: Worker から構造化複製�
   if (po.rasterColor) props.rasterColor = CadColor.of(po.rasterColor);   // 【追加 0.576】
   if (po.jwwScreenColor) props.jwwScreenColor = CadColor.of(po.jwwScreenColor);   // 【追加 0.758】
   if (po.pointMm) props.pointMm = po.pointMm;   // 【追加 0.1232】
+  return props;
+}
+export function rehydrateEntity(e: any) {   // e: Worker から構造化複製で届いた図形 (プロトタイプの無い入れ物)
+  if (!e || !e._props) return null;
+  const props = rehydrateProps(e._props);
   if (e.base && e.dir && e.ray !== undefined) return new CadXline(new Point2D(e.base.x, e.base.y), new Point2D(e.dir.x, e.dir.y), !!e.ray, props);   // 【追加 0.971】
   if (Array.isArray(e.boundary) && e.frame !== undefined) return new CadWipeout(e.boundary.map((p: any) => new Point2D(p.x, p.y)), !!e.frame, props);   // 【追加 0.971】
   if (e.startPt && e.endPt) return new CadLine(new Point2D(e.startPt.x, e.startPt.y), new Point2D(e.endPt.x, e.endPt.y), props);
@@ -261,6 +265,31 @@ export function rehydrateEntity(e: any) {   // e: Worker から構造化複製�
   return new CadEntity(props);
 }
 // -------------------------------------------------------------------------------------------------
+/** 【追加 0.2181】Worker が数の並びにまとめて渡した図形 (cad-engine/transfer-share の TransferPack)。図形の並びの数 n が 0 以上なら
+ *  n 本目の線、負なら -(n + 1) 本目のポリライン。属性の表 (props) はハンドルを除いた値が同じ図形で 1 つを分け合うので、
+ *  属性は図形ごとに作り直し、ハンドルは図形ごとの lph・pph から入れる。番号が並びの外なら null (並びから外す) */
+function shapeFromPack(sp: any, n: number) {
+  if (n >= 0) {
+    const xy = sp.lxy, o = n * 4;
+    if (!(n < sp.lpi.length && o + 3 < xy.length)) return null;
+    const po = sp.props[sp.lpi[n]];
+    if (!po) return null;
+    const props = rehydrateProps(po);
+    props.handle = sp.lph[n];
+    return new CadLine(new Point2D(xy[o], xy[o + 1]), new Point2D(xy[o + 2], xy[o + 3]), props);
+  }
+  const j = -n - 1;
+  if (!(j < sp.ppi.length && j + 1 < sp.po.length)) return null;
+  const po = sp.props[sp.ppi[j]];
+  if (!po) return null;
+  const props = rehydrateProps(po);
+  props.handle = sp.pph[j];
+  const pv = sp.pv, a = sp.po[j], b = sp.po[j + 1];
+  if (!(a <= b && b * 3 <= pv.length)) return null;
+  const vs = new Array(b - a);
+  for (let i = a; i < b; i++) vs[i - a] = new CadPolyline.Vertex(new Point2D(pv[i * 3], pv[i * 3 + 1]), pv[i * 3 + 2]);
+  return new CadPolyline(vs, sp.pc[j] === 1, props);
+}
 export function rehydrateCadDocument(plain: any) {   // plain: Worker から届いた CadDocument (プロトタイプの無い入れ物)
   if (!plain) return null;
   // 【変更 0.857】表は Object.prototype を継がない入れ物にする。constructor・toString という名前のレイヤー・ブロックを引いたとき、
@@ -278,19 +307,24 @@ export function rehydrateCadDocument(plain: any) {   // plain: Worker から届�
       if (typeof (l as any).alpha === 'number') layers[name].alpha = (l as any).alpha;   // 【追加 0.1182】
     }
   }
-  const entities = (plain._entities || []).map(rehydrateEntity).filter((e: CadEntity | null) => e != null);
+  // 【追加 0.2181】Worker が数の並びにまとめた線・ポリライン (shapeFromPack)。図形の並びの数の所に作る
+  const sp = plain._shapePack;
+  const one = sp && sp.props && sp.lxy && sp.pv
+    ? (e: any) => typeof e === 'number' ? shapeFromPack(sp, e) : rehydrateEntity(e)
+    : rehydrateEntity;
+  const entities = (plain._entities || []).map(one).filter((e: CadEntity | null) => e != null);
   // ブロックを実CadBlockへ復元(中のエンティティも再帰的に復元する)
   const blocks: Record<string, CadBlock> = Object.create(null);   // 【変更 0.857】上の layers と同じ
   if (plain._blocks) {
     for (const [name, b] of Object.entries(plain._blocks)) {
-      const blockEntities = ((b as any).entitiesArr || []).map(rehydrateEntity).filter((e: CadEntity | null) => e != null);
+      const blockEntities = ((b as any).entitiesArr || []).map(one).filter((e: CadEntity | null) => e != null);
       const basePt = (b as any).basePt ? new Point2D((b as any).basePt.x, (b as any).basePt.y) : new Point2D(0, 0);
       blocks[name] = new CadBlock((b as any)._name, basePt, blockEntities);
     }
   }
   // 用紙レイアウト・ビューポートを実クラスへ復元
   const paperLayouts = (plain._paperLayouts || []).map((pl: any) => {
-    const plEntities = (pl.entitiesArr || []).map(rehydrateEntity).filter((e: CadEntity | null) => e != null);
+    const plEntities = (pl.entitiesArr || []).map(one).filter((e: CadEntity | null) => e != null);
     const viewports = (pl.viewportsArr || []).map((vp: any) => {
       const v = new CadViewport(
         vp.id,

@@ -60,7 +60,9 @@ self.onmessage = async function (e) {
     // doc は構造化複製でプロトタイプを失うので、素の数値と文字列で渡す。
     self.postMessage({ job, progress: 1, stage: 'send' });   // 【追加 0.1772】これから図形を渡す (大きな図面では受け取りにも数秒かかる)
     try { E.TransferShare.apply(doc); } catch (e) { void e; }   // 【追加 0.2081】同じ値の色・属性を 1 つにして、渡す・受け取る手間を減らす (値は変えない)
-    self.postMessage({ job, success: true, doc, warn: E.ParseWarn.snapshot() });
+    let moves: ArrayBuffer[] = [];
+    try { if (E.TransferPack.apply(doc)) moves = E.TransferPack.transferList(doc); } catch (e) { void e; }   // 【追加 0.2181】線を数の並びにまとめて渡す (本体の受け取りを軽く。値は変えない)
+    (self as unknown as Worker).postMessage({ job, success: true, doc, warn: E.ParseWarn.snapshot() }, moves);
   } catch (err) {
     self.postMessage({ job, success: false, error: err.message, kind: errorKind(err) });   // 【変更 0.846】クラスは渡らないので種類を一緒に渡す 【変更 0.852】job も返す
   }

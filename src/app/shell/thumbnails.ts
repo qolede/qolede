@@ -60,6 +60,16 @@ export const ThumbFreeze = {
     cv.classList.remove('qd-thumb-frozen');
   },
 };
+// 【追加 0.2181】縮小画像を作れなかったタイルの canvas を、種類のアイコンに置き換える (0.2161 までは 7 か所に同じ組み立てがあった。リファクタリング)
+//   text = 絵文字、svg = Icons の名前 (固定の SVG)、title = 理由の吹き出し
+function thumbIcon(canvas: HTMLCanvasElement, o: { text?: string; svg?: 'video' | 'doc'; title?: string }) {
+  const icon = document.createElement('div');
+  icon.className = 'gallery-icon';
+  if (o.svg) icon.innerHTML = Icons.html(o.svg);
+  else icon.textContent = o.text || '';
+  if (o.title) icon.title = o.title;
+  if (canvas.parentNode) canvas.parentNode.replaceChild(icon, canvas);
+}
 // -------------------------------------------------------------------------------------------------
 // 【追加 0.107】一覧を作り直す前に、今のサムネイルの画素バッファを解放する。
 // canvas は width/height を 0 にした時点で backing store が捨てられる。
@@ -219,10 +229,7 @@ export async function processThumbQueue() {
         if (await drawVideoThumbnail(task.url, task.canvas, px, stale)) {
           (task.canvas as ThumbCanvas).__renderedPx = px;
         } else if (!stale() && task.canvas.parentNode) {
-          const icon = document.createElement('div');
-          icon.className = 'gallery-icon';
-          icon.innerHTML = Icons.html('video');
-          task.canvas.parentNode.replaceChild(icon, task.canvas);
+          thumbIcon(task.canvas, { svg: 'video' });
         }
       } else if (task.fileData.file?.name.toLowerCase().endsWith('.pdf') && task.url) {
         await renderPdfThumbnail(task.url, task.canvas, px, stale);
@@ -323,6 +330,11 @@ export const thumbObserver = new IntersectionObserver((entries, observer) => {
       } else if (el.tagName.toLowerCase() === 'canvas') {
         // 列数変更で作り直せるよう、どのファイルの縮小画像かを覚えておく
         el.__fileIndex = Number(index);
+        // 【追加 0.2181】縮小画像のタイルの canvas は、どの種類 (PDF・Office・文字・動画・EPUB) でも CPU で描く canvas にする (図面の 0.1738 と同じ)。
+        //   描き終えると ThumbFreeze.freeze が toBlob で画像にするが、GPU で描く canvas の toBlob は、それまでに積んだ GPU の仕事を
+        //   待ってから画素を読み戻すので、本体が止まった (PC の実物の測り、samples\成果品で toBlob 1 回 466 ms)。canvas の作りは
+        //   最初の getContext で決まるので、どの描き手より先に呼ぶ (描き手の getContext('2d') は同じ context を返す)
+        try { (el as HTMLCanvasElement).getContext('2d', { willReadFrequently: true }); } catch (e) { void e; }
         watchThumbRelease(el);   // 【追加 0.904】遠く離れたら画素を放す (P2)
         watchThumbLoss(el);   // 【追加 0.1772】GPU のやり直しで中身が消えたら作り直す
         if (fileData.type === 'cad' && fileData.file && DczEarlyThumb.is(fileData.file)) void DczEarlyThumb.draw(fileData.file, el, Gallery.thumbPx());   // 【追加 0.1761】先に DynaCAD の縮小画像
@@ -484,12 +496,22 @@ export const DczEarlyThumb = {
     d.fill(255);
     const k = Math.min(size / t.width, size / t.height), w = Math.max(1, Math.round(t.width * k)), h = Math.max(1, Math.round(t.height * k));
     const ox = (size - w) >> 1, oy = (size - h) >> 1, sw = t.width, sh = t.height, s = t.rgba;
+    // 【変更 0.2181】横の位置・重みは列ごとに 1 回だけ求める (0.2161 までは行ごとに同じ計算をしていた。DynaCAD 538 件の一覧で 0.17 秒)。
+    //   1 画素ごとの式と順は同じなので、出る画素も同じ
+    const X0 = new Int32Array(w), X1 = new Int32Array(w), WX = new Float64Array(w);
+    for (let x = 0; x < w; x++) {
+      const fx = Math.min(sw - 1, Math.max(0, (x + 0.5) / k - 0.5)), x0 = Math.floor(fx);
+      X0[x] = x0 * 4; X1[x] = Math.min(sw - 1, x0 + 1) * 4; WX[x] = fx - x0;
+    }
     for (let y = 0; y < h; y++) {
       const fy = Math.min(sh - 1, Math.max(0, (y + 0.5) / k - 0.5)), y0 = Math.floor(fy), y1 = Math.min(sh - 1, y0 + 1), wy = fy - y0;
-      for (let x = 0; x < w; x++) {
-        const fx = Math.min(sw - 1, Math.max(0, (x + 0.5) / k - 0.5)), x0 = Math.floor(fx), x1 = Math.min(sw - 1, x0 + 1), wx = fx - x0;
-        const a = (y0 * sw + x0) * 4, b = (y0 * sw + x1) * 4, c = (y1 * sw + x0) * 4, e = (y1 * sw + x1) * 4, o = ((oy + y) * size + ox + x) * 4;
-        for (let ch = 0; ch < 3; ch++) d[o + ch] = (s[a + ch] * (1 - wx) + s[b + ch] * wx) * (1 - wy) + (s[c + ch] * (1 - wx) + s[e + ch] * wx) * wy;
+      const r0 = y0 * sw * 4, r1 = y1 * sw * 4;
+      let o = ((oy + y) * size + ox) * 4;
+      for (let x = 0; x < w; x++, o += 4) {
+        const wx = WX[x], a = r0 + X0[x], b = r0 + X1[x], c = r1 + X0[x], e = r1 + X1[x];
+        d[o] = (s[a] * (1 - wx) + s[b] * wx) * (1 - wy) + (s[c] * (1 - wx) + s[e] * wx) * wy;
+        d[o + 1] = (s[a + 1] * (1 - wx) + s[b + 1] * wx) * (1 - wy) + (s[c + 1] * (1 - wx) + s[e + 1] * wx) * wy;
+        d[o + 2] = (s[a + 2] * (1 - wx) + s[b + 2] * wx) * (1 - wy) + (s[c + 2] * (1 - wx) + s[e + 2] * wx) * wy;
       }
     }
     return out;
@@ -558,10 +580,7 @@ async function renderCadThumbnail(file: File, canvas: ThumbCanvas, px: number, s
     canvas.__renderedPx = size;
   } catch (err) {
     console.error("CADサムネイル生成エラー:", file.name, err);
-    const icon = document.createElement('div');
-    icon.className = 'gallery-icon';
-    icon.innerText = '📐';
-    if (canvas.parentNode) canvas.parentNode.replaceChild(icon, canvas);
+    thumbIcon(canvas, { text: '📐' });
   }
 }
 // -------------------------------------------------------------------------------------------------
@@ -587,12 +606,7 @@ export const TextThumb = {
   async render(fileData: FileRec, canvas: ThumbCanvas, px: number, stale: () => boolean) {
     const size = px || 150;
     const file = fileOf(fileData);
-    const toIcon = () => {
-      const icon = document.createElement('div');
-      icon.className = 'gallery-icon';
-      icon.textContent = '📝';
-      if (canvas.parentNode) canvas.parentNode.replaceChild(icon, canvas);
-    };
+    const toIcon = () => thumbIcon(canvas, { text: '📝' });
     if (/\.(kmz|dbf|glb|fbx|3ds|stl)$/i.test(fileData.name)) { toIcon(); return; }   // 【変更 0.1168】3D メッシュの 2 進のもの (STL は文字のこともあるが、並ぶのは数だけ)   // 【追加 0.575】中身は ZIP。【追加 0.952】.dbf は表 (中身は 2 進。文字のまま描くと見出しのバイトが並んだ)
     try {
       const { text, cut } = await TextThumb.read(file);
@@ -1097,13 +1111,7 @@ const OfficeThumb = {
 async function renderOfficeThumbnail(fileData: FileRec, canvas: ThumbCanvas, px: number, stale: () => boolean) {
   const size = px || 150;
   const file = fileOf(fileData);
-  const toIcon = (title?: string) => {
-    const icon = document.createElement('div');
-    icon.className = 'gallery-icon';
-    icon.textContent = OfficeThumb.icon(file);
-    if (title) icon.title = title;
-    if (canvas.parentNode) canvas.parentNode.replaceChild(icon, canvas);
-  };
+  const toIcon = (title?: string) => thumbIcon(canvas, { text: OfficeThumb.icon(file), title });
   const hit = OfficeThumb.cache.get(file);
   if (hit) { OfficeThumb.cache.delete(file); OfficeThumb.cache.set(file, hit); }   // 使った分を新しい側へ
   if (hit && hit.px >= size * 0.8) {
@@ -1170,13 +1178,7 @@ async function renderOfficeThumbnail(fileData: FileRec, canvas: ThumbCanvas, px:
 // 【追加 0.1141】EPUB の表紙を縮小画像にする (formats/ebook/epub-read の cover)。表紙が無い・読めないときは本のアイコン
 async function renderEpubThumbnail(fileData: FileRec, canvas: ThumbCanvas, px: number, stale: () => boolean) {
   const size = px || 150;
-  const toIcon = (title?: string) => {
-    const icon = document.createElement('div');
-    icon.className = 'gallery-icon';
-    icon.innerHTML = Icons.html('doc');
-    if (title) icon.title = title;
-    if (canvas.parentNode) canvas.parentNode.replaceChild(icon, canvas);
-  };
+  const toIcon = (title?: string) => thumbIcon(canvas, { svg: 'doc', title });
   const file = fileOf(fileData);
   if (file.size > EPUB_FILE_BYTES) { toIcon(); return; }
   let bmp: ImageBitmap | null = null;
@@ -1207,10 +1209,7 @@ async function renderPdfThumbnail(url: string, canvas: ThumbCanvas, px: number, 
   // 【v0.90】pdf.js は必要になった時だけ遅延ロードする(オフラインなら諦める)。
   if (typeof window.ensurePdfJs === 'function') { try { await window.ensurePdfJs(); } catch (e) {} }
   if (typeof pdfjsLib === 'undefined' || !pdfjsLib.getDocument) {
-    const icon = document.createElement('div');
-    icon.className = 'gallery-icon';
-    icon.innerText = '📄';
-    if (canvas.parentNode) canvas.parentNode.replaceChild(icon, canvas);
+    thumbIcon(canvas, { text: '📄' });
     return;
   }
   try {
@@ -1262,10 +1261,7 @@ async function renderPdfThumbnail(url: string, canvas: ThumbCanvas, px: number, 
     }).promise;
     canvas.__renderedPx = size;
   } catch (err) {
-    const icon = document.createElement('div');
-    icon.className = 'gallery-icon';
-    icon.innerText = '📄';
-    if (canvas.parentNode) canvas.parentNode.replaceChild(icon, canvas);
+    thumbIcon(canvas, { text: '📄' });
   } finally {
     // 【変更 0.140】予約とワーカーを必ず片付ける。
     // loadingTask.destroy() は中で _transport.destroy() (= pdf.destroy()
