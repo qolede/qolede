@@ -108,6 +108,15 @@ export function linearToSrgb(c: number): number {
 }
 export const DEFAULT_GREY: [number, number, number] = [0.72, 0.72, 0.72];
 
+/**
+ * 【追加 0.2062】画像の下が v = 0 の向き (OBJ・FBX・3DS) のテクスチャーの座標を、拡大・移動 (xf = [su, ou, sv, ov]。three.js の repeat・offset と同じく
+ * 元の座標に掛ける) してから、glTF の向き (画像の上が v = 0) に返す
+ */
+export function uvFromBottom(u: number, v: number, xf: ArrayLike<number> | null): [number, number] {
+  const a = xf ? xf[0] * u + xf[1] : u, b = xf ? xf[2] * v + xf[3] : v;
+  return [isFinite(a) ? a : 0, isFinite(b) ? 1 - b : 0];
+}
+
 // ------------------------------------------------------------------ text helpers
 export function latin1(bytes: Uint8Array, start = 0, end = bytes.length): string {
   let s = '';

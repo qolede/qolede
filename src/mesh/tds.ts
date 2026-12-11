@@ -4,7 +4,8 @@
 // layout (no official specification was published) and from analysis of the sample files (see NOTEBOOK.md).
 // 3DS is Z-up; it has no reliable unit, so units are guessed like OBJ/STL.
 
-import { GeomBuilder, MeshError, guessUnits, DEFAULT_GREY, GrowF32, type MeshResult, type Progress } from './common';
+import { GeomBuilder, MeshError, guessUnits, DEFAULT_GREY, GrowF32, uvFromBottom, type MeshResult, type Progress } from './common';
+import type { MeshTexture } from './types';
 
 export function sniff3ds(bytes: Uint8Array): boolean {
   if (bytes.length < 16) return false;
@@ -16,7 +17,7 @@ export function sniff3ds(bytes: Uint8Array): boolean {
   return sub === 0x0002 || sub === 0x3d3d || sub === 0xb000 || sub === 0x0001;
 }
 
-interface Mat { name: string; color: [number, number, number] | null; opacity: number; texture?: string }
+interface Mat { name: string; color: [number, number, number] | null; opacity: number; texture?: string; uvXf?: number[] }   // 【変更 0.2063】uvXf: 画像の拡大・移動 [su, ou, sv, ov]
 interface Obj {
   name: string;
   verts: Float32Array | null;
@@ -24,6 +25,7 @@ interface Obj {
   groups: Array<{ mat: string; faces: Uint16Array }>;
   smooth: Uint32Array | null;
   matrix: number[] | null;
+  uv: Float32Array | null;   // 【追加 0.2063】テクスチャーの座標 (0x4140)
 }
 
 export async function read3ds(bytes: Uint8Array, onProgress?: Progress): Promise<MeshResult> {
@@ -78,7 +80,18 @@ export async function read3ds(bytes: Uint8Array, onProgress?: Progress): Promise
       else if (id === 0xa020) m.color = readColor(b, e);
       else if (id === 0xa050) { const p = readPercent(b, e); if (p !== null) m.opacity = Math.max(0.05, 1 - Math.min(1, Math.max(0, p))); }
       else if (id === 0xa200 && !m.texture) {
-        let q = b; while (q + 6 <= e) { const sid = dv.getUint16(q, true), sl = dv.getUint32(q + 2, true); if (sl < 6 || q + sl > e) break; if (sid === 0xa300) m.texture = cstr(q + 6, q + sl)[0]; q += sl; }
+        // 【変更 0.2063】three.js の TDSLoader (MIT) と同じく、0xA354・0xA356 (U・V の拡大)、0xA358・0xA35A (U・V の移動) も読む
+        const xf = [1, 0, 1, 0];
+        let q = b; while (q + 6 <= e) {
+          const sid = dv.getUint16(q, true), sl = dv.getUint32(q + 2, true); if (sl < 6 || q + sl > e) break;
+          if (sid === 0xa300) m.texture = cstr(q + 6, q + sl)[0];
+          else if (sl >= 10 && (sid === 0xa354 || sid === 0xa356 || sid === 0xa358 || sid === 0xa35a)) {
+            const f = dv.getFloat32(q + 6, true);
+            if (isFinite(f)) xf[sid === 0xa354 ? 0 : sid === 0xa356 ? 2 : sid === 0xa358 ? 1 : 3] = f;
+          }
+          q += sl;
+        }
+        m.uvXf = xf;
       }
       o = e;
     }
@@ -120,6 +133,11 @@ export async function read3ds(bytes: Uint8Array, onProgress?: Progress): Promise
           }
           q += sl;
         }
+      } else if (id === 0x4140 && e - b >= 2) {   // 【追加 0.2063】テクスチャーの座標 (頂点ごとに u・v)
+        const n = Math.min(dv.getUint16(b, true), Math.floor((e - b - 2) / 8));
+        const t = new Float32Array(n * 2);
+        for (let i = 0; i < n * 2; i++) t[i] = dv.getFloat32(b + 2 + i * 4, true);
+        obj.uv = t;
       } else if (id === 0x4160 && e - b >= 48) {
         obj.matrix = []; for (let i = 0; i < 12; i++) obj.matrix.push(dv.getFloat32(b + i * 4, true));
       }
@@ -141,7 +159,7 @@ export async function read3ds(bytes: Uint8Array, onProgress?: Progress): Promise
         while (q + 6 <= e) {
           const sid = dv.getUint16(q, true), sl = dv.getUint32(q + 2, true);
           if (sl < 6 || q + sl > e) { badChunks++; break; }
-          if (sid === 0x4100) { const obj: Obj = { name, verts: null, faces: null, groups: [], smooth: null, matrix: null }; parseTriObject(obj, q + 6, q + sl); objs.push(obj); }
+          if (sid === 0x4100) { const obj: Obj = { name, verts: null, faces: null, groups: [], smooth: null, matrix: null, uv: null }; parseTriObject(obj, q + 6, q + sl); objs.push(obj); }
           else if (sid === 0x4600) lights++;
           else if (sid === 0x4700) cameras++;
           q += sl;
@@ -189,10 +207,17 @@ export async function read3ds(bytes: Uint8Array, onProgress?: Progress): Promise
   const byId = new Map<number, string>(); hier.forEach((h) => byId.set(h.id, h.name));
   hier.forEach((h) => { if (h.parent >= 0 && byId.has(h.parent) && h.name !== '$$$DUMMY') parentOf.set(h.name, byId.get(h.parent)!); });
 
+  // 【変更 0.2063】画像の名前のある材質は、貼る画像 (同じフォルダから本体が名前で探す。3DS の名前は 8.3 の大文字が多いが、探すときに大小を問わない)
+  const texByName = new Map<string, MeshTexture>();
+  const bucketXf = new Map<number, number[]>();
   const matBucket = (name: string | null): number => {
     if (!name) return gb.bucket('', { name: 'default', color: DEFAULT_GREY, schema: '3DS' });
     const m = mats.get(name);
-    return gb.bucket('m:' + name, { name, color: m?.color ?? DEFAULT_GREY, opacity: m && m.opacity < 1 ? m.opacity : undefined, textureName: m?.texture, schema: '3DS material' });
+    let texture: MeshTexture | undefined;
+    if (m?.texture) { texture = texByName.get(m.texture); if (!texture) texByName.set(m.texture, texture = { name: m.texture }); }
+    const bk = gb.bucket('m:' + name, { name, color: m?.color ?? DEFAULT_GREY, opacity: m && m.opacity < 1 ? m.opacity : undefined, textureName: m?.texture, ...(texture ? { texture } : {}), schema: '3DS material' });
+    if (texture) bucketXf.set(bk, m?.uvXf ?? [1, 0, 1, 0]);
+    return bk;
   };
 
   let tri = 0, mirrored = 0;
@@ -231,6 +256,9 @@ export async function read3ds(bytes: Uint8Array, onProgress?: Progress): Promise
     }
     const emit = (faces: ArrayLike<number>, bucket: number) => {
       const pos = new GrowF32(faces.length * 9), nrm = new GrowF32(faces.length * 9);
+      const xf = bucketXf.get(bucket), T = obj.uv;   // 【追加 0.2063】
+      const uv = xf ? new GrowF32(faces.length * 6) : null;
+      if (xf && !T) gb.warn('テクスチャーの座標 (0x4140) の無い形には、画像を貼れません', 'tds-nouv');
       for (let j = 0; j < faces.length; j++) {
         const f = faces[j]; if (f >= nf) continue;
         if (F[f * 4] >= nv || F[f * 4 + 1] >= nv || F[f * 4 + 2] >= nv) { gb.skippedFaces++; continue; }
@@ -243,9 +271,10 @@ export async function read3ds(bytes: Uint8Array, onProgress?: Progress): Promise
             for (let q = adjStart[v]; q < adjStart[v + 1]; q++) { const g = adj[q]; if (g === f || (sg[g] & sg[f])) { nx += fnrm[g * 3]; ny += fnrm[g * 3 + 1]; nz += fnrm[g * 3 + 2]; } }
           }
           nrm.push3(nx, ny, nz);
+          if (uv) { const q = T && v * 2 + 1 < T.length ? uvFromBottom(T[v * 2], T[v * 2 + 1], xf!) : [0, 0]; uv.push(q[0]); uv.push(q[1]); }
         }
       }
-      gb.addMesh(el, bucket, pos.take(), nrm.take(), null, null);
+      gb.addMesh(el, bucket, pos.take(), nrm.take(), null, null, uv ? uv.take() : null);
       tri += pos.n / 9;
     };
     const used = new Uint8Array(nf);
