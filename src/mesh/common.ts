@@ -5,7 +5,7 @@
 // Runs in a Web Worker: no DOM, no Node APIs.
 import { MESH_DEDUP_TRIS, MESH_TRIS } from '../common/limits';
 
-import type { BBox3, GeomBucket, GeomElement, RvtGeometry, RvtMaterial } from './types';
+import type { BBox3, GeomBucket, GeomElement, MeshTexture, RvtGeometry, RvtMaterial } from './types';
 
 export type MeshErrorCode = 'unsupported-version' | 'corrupt' | 'encrypted' | 'too-large' | 'not-format';
 
@@ -126,6 +126,7 @@ export interface MatSpec {
   color: [number, number, number];   // display colour 0..1 (sRGB)
   opacity?: number;
   textureName?: string;
+  texture?: MeshTexture;             // 【追加 0.2062】貼る画像。あれば入れ物は頂点ごとのテクスチャーの座標 (uv) も持つ
   schema?: string;                   // e.g. 'glTF pbrMetallicRoughness', 'OBJ usemtl', 'FBX Lambert'
   roughness?: number;
   metallic?: boolean;
@@ -140,6 +141,7 @@ export interface ElemSpec {
 interface BucketAcc {
   mat: MatSpec; materialId: number;
   pos: GrowF32; nrm: GrowF32; idx: GrowU32;
+  uv: GrowF32 | null;   // 【追加 0.2062】貼る画像のある入れ物だけ
   ranges: Array<{ elementId: number; start: number; count: number }>;
 }
 
@@ -173,7 +175,7 @@ export class GeomBuilder {
     let i = this.bucketByKey.get(key);
     if (i !== undefined) return i;
     i = this.buckets.length;
-    this.buckets.push({ mat, materialId: i, pos: new GrowF32(), nrm: new GrowF32(), idx: new GrowU32(), ranges: [] });
+    this.buckets.push({ mat, materialId: i, pos: new GrowF32(), nrm: new GrowF32(), idx: new GrowU32(), uv: mat.texture ? new GrowF32() : null, ranges: [] });
     this.bucketByKey.set(key, i);
     return i;
   }
@@ -205,8 +207,9 @@ export class GeomBuilder {
    * pos: xyz in the mesh's local space, m: local to output (metres, Z-up) transform or null.
    * nrm: per-vertex normals (local space) or null: then flat normals are computed (vertices get de-indexed).
    * idx: triangle indices or null (sequential).
+   * 【追加 0.2062】uv: 頂点ごとのテクスチャーの座標 (u・v) か null。入れ物に貼る画像があるときだけ使う (無ければ 0, 0)
    */
-  addMesh(elementId: number, bucketIdx: number, pos: ArrayLike<number>, nrm: ArrayLike<number> | null, idx: ArrayLike<number> | null, m: Mat4 | null) {
+  addMesh(elementId: number, bucketIdx: number, pos: ArrayLike<number>, nrm: ArrayLike<number> | null, idx: ArrayLike<number> | null, m: Mat4 | null, uv: ArrayLike<number> | null = null) {
     const nv = Math.floor(pos.length / 3);
     let ntri = idx ? Math.floor(idx.length / 3) : Math.floor(nv / 3);
     if (ntri === 0 || nv === 0) return;
@@ -235,6 +238,8 @@ export class GeomBuilder {
       if (P[0] > box!.max[0]) box!.max[0] = P[0]; if (P[1] > box!.max[1]) box!.max[1] = P[1]; if (P[2] > box!.max[2]) box!.max[2] = P[2];
     };
     let added = 0;
+    const U = b.uv, uvOk = !!uv && uv.length >= nv * 2;
+    const pushUv = (i: number) => { if (!U) return; if (uvOk) { const u0 = +uv![i * 2], v0 = +uv![i * 2 + 1]; U.push(isFinite(u0) ? u0 : 0); U.push(isFinite(v0) ? v0 : 0); } else { U.push(0); U.push(0); } };
     if (nrm && nrm.length >= nv * 3) {
       const base = b.pos.n / 3;
       b.pos.reserve(nv * 3); b.nrm.reserve(nv * 3);
@@ -247,6 +252,7 @@ export class GeomBuilder {
         if (nm) { const a = nm[0] * nx + nm[4] * ny + nm[8] * nz, bb = nm[1] * nx + nm[5] * ny + nm[9] * nz, c = nm[2] * nx + nm[6] * ny + nm[10] * nz; nx = a; ny = bb; nz = c; }
         const l = Math.hypot(nx, ny, nz) || 1;
         b.nrm.push3(nx / l, ny / l, nz / l);
+        pushUv(i);
       }
       b.idx.reserve(ntri * 3);
       for (let t = 0; t < ntri; t++) {
@@ -272,6 +278,7 @@ export class GeomBuilder {
         if (l > 0) { nx /= l; ny /= l; nz /= l; } else { nx = 0; ny = 0; nz = 1; }
         const base = b.pos.n / 3;
         for (const Q of [A, B, C]) { b.pos.push3(Q[0], Q[1], Q[2]); b.nrm.push3(nx, ny, nz); P[0] = Q[0]; P[1] = Q[1]; P[2] = Q[2]; growBox(); }
+        if (U) { pushUv(i0); pushUv(i1); pushUv(i2); }
         b.idx.push3(base, base + 1, base + 2);
         added++;
       }
@@ -294,6 +301,7 @@ export class GeomBuilder {
     const s = opts.postScale ?? 1;
     const buckets: GeomBucket[] = [];
     const materials: RvtMaterial[] = [];
+    const textures: MeshTexture[] = [], texIdx = new Map<MeshTexture, number>();   // 【追加 0.2062】
     const bbox: BBox3 = { min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity] };
     for (const b of this.buckets) {
       if (b.idx.n === 0) continue;
@@ -319,6 +327,12 @@ export class GeomBuilder {
         positions, normals: b.nrm.take(), indices: b.idx.take(), ranges: b.ranges,
       };
       if (mat.opacity !== undefined && mat.opacity < 1) bucket.opacity = mat.opacity;
+      if (b.uv && mat.texture) {   // 【追加 0.2062】
+        let t = texIdx.get(mat.texture);
+        if (t === undefined) { t = textures.length; textures.push(mat.texture); texIdx.set(mat.texture, t); }
+        bucket.uvs = b.uv.take();
+        bucket.texture = t;
+      }
       buckets.push(bucket);
     }
     for (const e of this.elements) {
@@ -345,6 +359,7 @@ export class GeomBuilder {
       warnings: this.warnKeys.map((k) => { const n = this.warnCounts.get(k) ?? 1, m = this.warnMsg.get(k) ?? k; return n > 1 ? `${m} (x${n})` : m; }),
     };
     if (edges) geometry.edges = edges;
+    if (textures.length) geometry.textures = textures;
     return geometry;
   }
 }

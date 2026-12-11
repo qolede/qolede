@@ -2,6 +2,7 @@
 // 【追加 0.1168】3D メッシュの関係ファイルを同じフォルダから探して読む (StepView の extras)。
 //   ・OBJ: 中の mtllib の名前の .mtl (無ければ同じ名前の .mtl)。材質の色・透明度に使う。
 //   ・glTF (.gltf): buffers の uri の .bin (data: で中に入っているものは読まない。src/mesh/gltf が自分で読む)。
+//   ・【追加 0.2062】貼る画像 (テクスチャー): 読み取りの後に、名前で同じフォルダから探す (meshTextureFile)。
 //   名前はフォルダの中の相対の場所として扱い、上 (..) や絶対の場所は探さない。大文字・小文字は問わない。
 // =================================================================================================
 import { AppState } from '../../base/app-state';
@@ -24,6 +25,22 @@ function meshSibling(fileData: FileRec, rel: string): FileRec | null {
     if (r?.file && r.id.toLowerCase() === want) return r;
   }
   return null;
+}
+
+/**
+ * 【追加 0.2062】貼る画像の名前 (OBJ の map_Kd・glTF の images[].uri) から、同じフォルダのファイルを探す。
+ * まず相対の場所として探し、無ければ (絶対の場所・別の PC のフォルダを書いたものも) 名前の最後の部分を同じフォルダの中で探す
+ * (three.js の読み取りも、書き出した PC の場所は使えないので名前だけで探すのが普通)。見つからなければ null
+ */
+export function meshTextureFile(fileData: FileRec, name: string): Blob | null {
+  const r = meshSibling(fileData, name);
+  if (r?.file) return r.file;
+  let n = name.replace(/\\/g, '/');
+  try { n = decodeURIComponent(n); } catch (e) { /* % が壊れていればそのまま */ }
+  const base = n.slice(n.lastIndexOf('/') + 1).trim();
+  if (!base || base === n.trim() || base === '..' || base === '.') return null;
+  const r2 = meshSibling(fileData, base);
+  return r2?.file || null;
 }
 
 async function textOf(r: FileRec | null, max: number): Promise<string | null> {

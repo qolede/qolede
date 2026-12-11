@@ -18,7 +18,7 @@ import { BoringDraw } from '../geotech/boring-draw';   // 【追加 0.536】
 import { IfcView } from '../ifc/ifc-view';   // 【追加 0.543】
 import { StepView } from '../step/step-view';   // 【追加 0.756】
 import { isBinaryMesh, MESH_EXTS, STEP_EXTS, STEP_FORMAT_NAME, StepFormat } from '../step/step-read';
-import { meshExtras } from '../step/mesh-side';   // 【追加 0.1168】OBJ の .mtl・glTF の .bin
+import { meshExtras, meshTextureFile } from '../step/mesh-side';   // 【追加 0.1168】OBJ の .mtl・glTF の .bin。【追加 0.2062】貼る画像
 import { SoilKind, SoilTable } from '../geotech/soil-table';   // 【追加 0.543】
 import { PointRead } from '../points/point-read';   // 【追加 0.503】
 import { PointView } from '../points/point-view';
@@ -495,7 +495,7 @@ const TextView_ = {
           if (seq !== TextView.seq || TextView.mode !== 'draw') return;
           TextView.note.textContent = (TextView.note.textContent ? TextView.note.textContent + '。' : '') + more.join('。');
           TextView.note.hidden = false;
-        }, rec ? () => meshExtras(rec, step) : undefined);   // 【追加 0.1168】
+        }, rec ? () => meshExtras(rec, step) : undefined, rec ? name => meshTextureFile(rec, name) : undefined);   // 【追加 0.1168】【変更 0.2062】貼る画像
       }
       else if (TextView.isIfc && TextView.file) void IfcView.show(mdEl, TextView.file, TextView.encoding(), () => !isPreviewStale(token) && seq === TextView.seq, more => {   // 【追加 0.543】
         if (seq !== TextView.seq || TextView.mode !== 'draw') return;

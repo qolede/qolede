@@ -11,7 +11,16 @@ export interface GeomBucket {
   normals: Float32Array;
   indices: Uint32Array;
   ranges: Array<{ elementId: number; start: number; count: number }>;   // start/count in indices
+  uvs?: Float32Array;                         // 【追加 0.2062】テクスチャーの座標 (頂点ごとに u・v。v は画像の上が 0 の向き = glTF の決まり)
+  texture?: number;                           // 【追加 0.2062】RvtGeometry.textures の番号
 }
+
+/**
+ * 【追加 0.2062】面に貼る画像 (テクスチャー)。中身 (bytes) があればそれ、無ければ name を同じフォルダから探す (本体の側で)。
+ * wrap: 端の扱い (横・縦。WebGL の数: 10497 繰り返す (既定)・33071 端で止める・33648 折り返して繰り返す)。
+ * cut: 画像の透明な所 (α < 0.5) を描かない (glTF の alphaMode が MASK・BLEND のとき)
+ */
+export interface MeshTexture { name?: string; bytes?: Uint8Array; mime?: string; wrap?: [number, number]; cut?: boolean }
 
 export interface GeomElement {
   id: number;
@@ -68,6 +77,7 @@ export interface RvtGeometry {
   edges?: Array<{ category: number | null; categoryName?: string | null; positions: Float32Array }>;
   elements: GeomElement[];
   materials?: RvtMaterial[];                 // materials referenced by buckets (bucket.materialId)
+  textures?: MeshTexture[];                  // 【追加 0.2062】bucket.texture の番号で引く
   detailLevel?: 1 | 2 | 3;                   // detail level used for family geometry variants (1 coarse, 2 medium, 3 fine)
   viewDetailLevel?: 1 | 2 | 3 | null;        // detail level of the file's default 3D view
   viewName?: string | null;                  // the 3D view whose visibility settings were applied

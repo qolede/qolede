@@ -4,6 +4,7 @@
 //   ・要素 (element) 1 つを部品 1 つにする。要素の三角形は、材質ごとの入れ物 (bucket) の範囲 (ranges) に散っているので集める。
 //   ・色は入れ物の色を面の色 (brep_faces) にして、occt の変換 (convertOcct) に渡す。頂点の並べ方・三角形の上限・木の行の上限は STEP と同じ。
 //   ・長さは m で返るので mm にする (StepGeom は mm)。
+//   ・【追加 0.2062】貼る画像 (テクスチャー) のある入れ物は、頂点ごとのテクスチャーの座標と面ごとの画像の番号を渡す (convertOcct が画像ごとの束にする)。
 // Worker (mesh/worker.ts) の中で動き、試験からも直に呼ぶ。画面の部品を読まない。
 // =================================================================================================
 import { convertOcct, OcctMesh, OcctNode, StepGeom } from '../occt/convert';
@@ -26,7 +27,10 @@ export function meshToStepGeom(g: RvtGeometry): StepGeom {
     let nv = 0, ni = 0;
     for (const r of rs) ni += r.count;
     const pos: number[] = [], nor: number[] = [], index = new Uint32Array(ni);
-    const faces: { first: number; last: number; color: number[] | null }[] = [];
+    const faces: { first: number; last: number; color: number[] | null; tex?: number }[] = [];
+    // 【追加 0.2062】貼る画像のある入れ物があれば、頂点ごとのテクスチャーの座標 (無い入れ物の頂点は 0, 0) と、面ごとの画像の番号を渡す
+    const textured = rs.some(r => g.buckets[r.b].uvs);
+    const uv: number[] = [];
     let k = 0;
     for (const r of rs) {
       const bk = g.buckets[r.b];
@@ -40,14 +44,20 @@ export function meshToStepGeom(g: RvtGeometry): StepGeom {
           map.set(v, w);
           pos.push(bk.positions[v * 3] * 1000, bk.positions[v * 3 + 1] * 1000, bk.positions[v * 3 + 2] * 1000);
           nor.push(bk.normals[v * 3] || 0, bk.normals[v * 3 + 1] || 0, bk.normals[v * 3 + 2] || 0);
+          if (textured) uv.push(bk.uvs ? bk.uvs[v * 2] : 0, bk.uvs ? bk.uvs[v * 2 + 1] : 0);
         }
         index[k++] = w;
       }
-      faces.push({ first, last: k / 3 - 1, color: [...bk.color] });
+      faces.push({ first, last: k / 3 - 1, color: [...bk.color], ...(bk.uvs && bk.texture !== undefined ? { tex: bk.texture } : {}) });
     }
     const name = el.name || el.typeName || el.categoryName || '';
-    meshes.push({ name, color: faces.length === 1 ? faces[0].color : null, brep_faces: faces.length > 1 ? faces : undefined, attributes: { position: { array: pos }, normal: { array: nor } }, index: { array: index } });
+    meshes.push({
+      name, color: faces.length === 1 ? faces[0].color : null, brep_faces: faces.length > 1 || textured ? faces : undefined,
+      attributes: { position: { array: pos }, normal: { array: nor }, ...(textured ? { uv: { array: uv } } : {}) }, index: { array: index },
+    });
     kids.push({ name, meshes: [meshes.length - 1] });
   }
-  return convertOcct({ success: true, root: { name: '', meshes: [], children: kids }, meshes });
+  const out = convertOcct({ success: true, root: { name: '', meshes: [], children: kids }, meshes });
+  if (g.textures?.length) out.textures = g.textures;   // 【追加 0.2062】
+  return out;
 }
