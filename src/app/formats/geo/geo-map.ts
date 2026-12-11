@@ -57,7 +57,8 @@ const textOf = (el: Element | null) => (el && el.textContent || '').trim();
 //   EPSG:6669〜6687・2443〜2461、fguid:jgd2011.pr.7、JGD2011 / Japan Plane Rectangular CS VII、JGD2000 / 9 (X, Y)、平面直角座標系第 9 系 など
 export function planeOfSrs(srs: string): { zone: number | null; tokyo: boolean } | null {
   const s = srs.normalize('NFKC');
-  const m = /EPSG(?:\/\d+\/|[^0-9]{0,12})(\d{4,5})\b/i.exec(s) || /^\s*(\d{4,5})\s*$/.exec(s);
+  const m = /EPSG(?:\/\d+\/|:[\d.]+:|[^0-9]{0,12})(\d{4,5})\b/i.exec(s)   // 【変更 0.2061】版つきの URN (urn:ogc:def:crs:EPSG:6.18.3:6677) も
+    || /^\s*(\d{4,5})\s*$/.exec(s);
   if (m) {
     const inf = PlaneCoords.info({ epsgCode: m[1] });
     return inf.zone === null ? null : { zone: inf.zone, tokyo: inf.datum === 'tokyo' };
@@ -68,6 +69,40 @@ export function planeOfSrs(srs: string): { zone: number | null; tokyo: boolean }
   if (xy) return { zone: PlaneCoords.info({ horizontalCoordinateSystemName: xy[1] }).zone, tokyo: false };
   if (/Plane Rectangular|平面直角|第\s*(\d+|[IVX]+)\s*(座標)?系/i.test(s)) return { zone: PlaneCoords.info({ name: s }).zone, tokyo: /tokyo|旧日本測地系/i.test(s) };
   return null;
+}
+
+// 【追加 0.2061】GeoJSON (2008 年の版) の crs の名前。type が name なら properties.name、EPSG なら properties.code、OGC なら properties.urn
+// (GDAL の OGRGeoJSONReadSpatialReference と同じ 3 つ)。link・url (外のファイル) は読まない。無ければ ''
+export function geoJsonCrsName(c: unknown): string {
+  if (!c || typeof c !== 'object') return '';
+  const o = c as { type?: unknown; properties?: Record<string, unknown> };
+  const t = String(o.type || '').toLowerCase(), p = o.properties && typeof o.properties === 'object' ? o.properties : {};
+  if (t === 'name' && (typeof p.name === 'string' || typeof p.name === 'number')) return String(p.name).trim();
+  if (t === 'epsg' && (typeof p.code === 'number' || typeof p.code === 'string') && /^\d{4,5}$/.test(String(p.code).trim())) return 'EPSG:' + String(p.code).trim();
+  if (t === 'ogc' && typeof p.urn === 'string') return p.urn.trim();
+  return '';
+}
+// 【追加 0.2061】GeoJSON の図形の座標 (数の配列) のどれかが条件に合うか・座標を置き換えた図形 (null を返した点は落とす)
+type GeoPt = number[];
+const isPt = (x: unknown): x is GeoPt => Array.isArray(x) && x.length >= 2 && typeof x[0] === 'number' && typeof x[1] === 'number';
+function someCoord(g: unknown, f: (a: GeoPt) => boolean, depth = 0): boolean {
+  if (!g || typeof g !== 'object' || depth > 32) return false;
+  const o = g as { type?: unknown; coordinates?: unknown; geometries?: unknown };
+  if (o.type === 'GeometryCollection') return Array.isArray(o.geometries) && o.geometries.some(x => someCoord(x, f, depth + 1));
+  const walk = (x: unknown, d: number): boolean => isPt(x) ? f(x) : Array.isArray(x) && d < 4 && x.some(y => walk(y, d + 1));
+  return walk(o.coordinates, 0);
+}
+function mapCoords(g: Geom | null, f: (a: GeoPt) => GeoPt | null, depth = 0): Geom | null {
+  if (!g || typeof g !== 'object' || depth > 32) return g;
+  const o = g as unknown as { type?: unknown; coordinates?: unknown; geometries?: unknown };
+  if (o.type === 'GeometryCollection') return Array.isArray(o.geometries) ? { ...(g as object), geometries: o.geometries.map(x => mapCoords(x as Geom, f, depth + 1)) } as unknown as Geom : g;
+  const walk = (x: unknown, d: number): unknown => {
+    if (isPt(x)) return f(x);
+    if (!Array.isArray(x) || d >= 4) return x;
+    return x.map(y => walk(y, d + 1)).filter(y => y !== null);
+  };
+  const c = walk(o.coordinates, 0);
+  return c === null ? null : { ...(g as object), coordinates: c } as unknown as Geom;   // 点 1 つが外なら図形ごと落とす (外の数は呼び手が数えた)
 }
 
 // 【追加 0.1116】LatLonBox の 4 隅 (左下・右下・右上・左上、[経度, 緯度])。rotation は箱の中心まわりの反時計回りの角度 (度)。
@@ -170,7 +205,7 @@ export function ensureLeafletCss() {
 /** 【追加 0.814】KML の Google の拡張の名前空間 */
 const GX_NS = 'http://www.google.com/kml/ext/2.2';
 /** 【追加 0.814】GML で経緯度として読める座標系の名前 (平面直角は planeOfSrs で先に見分ける) */
-const GEO_SRS = /CRS:?84|EPSG(?:\/\d+\/|[^0-9]{0,12})(4326|4979|4258|4612|6667|6668|6697)\b|^\s*(4326|4979|4258|4612|6667|6668|6697)\s*$|JGD\s*20(00|11|24)|fguid/i;
+const GEO_SRS = /CRS:?84|EPSG(?:\/\d+\/|:[\d.]+:|[^0-9]{0,12})(4326|4979|4258|4612|6667|6668|6697)\b|^\s*(4326|4979|4258|4612|6667|6668|6697)\s*$|JGD\s*20(00|11|24)|fguid/i;
 /** 【追加 0.1931】地図の吹き出しの表 (見出し・値の 2 列、文字は textContent で入れる)。add で行を足す。0.1911 までは地図 (GeoMap.popup) と
  *  重ね地図 (GeoOverlay の地番・DM・CAD・グリッド・Shapefile の 5 か所) が、同じ表と行の作り方をそれぞれ書いていた (36 回目のレビュー RF2) */
 export function popTable(rows: Iterable<readonly [string, string]> = []) {
@@ -217,21 +252,44 @@ export const GeoMap = {
     if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1);
     if (ext === 'kml') return GeoMap.fromKml(text);
     if (ext === 'gml' || ext === 'xml') return GeoMap.fromGml(text, opts);
-    return GeoMap.fromGeoJson(text);
+    return GeoMap.fromGeoJson(text, opts);
   },
-  fromGeoJson(text: string): Conv {
+  fromGeoJson(text: string, opts: PlaneOpts = {}): Conv {
     const v = JSON.parse(text);
     if (v && v.type === 'Topology') return GeoMap.fromTopoJson(v);   // 【追加 0.1116】
     const notes: string[] = [];
-    const crs = v && v.crs && v.crs.properties && String(v.crs.properties.name || '');
-    if (crs && !/(CRS84|4326|6668|4612|6697)$/.test(crs)) notes.push('座標系 ' + crs + ' は経緯度でないかもしれません');
+    const crs = geoJsonCrsName(v && v.crs);   // 【変更 0.2061】name のほか EPSG (code)・OGC (urn) の書き方も (GDAL の GeoJSON の読み取りと同じ)
+    const plane0 = crs ? planeOfSrs(crs) : null;
+    if (crs && !plane0 && !GEO_SRS.test(crs.normalize('NFKC'))) notes.push('座標系 ' + crs + ' は経緯度でないかもしれません');
     let feats: Feat[] = [];
     if (v && v.type === 'FeatureCollection' && Array.isArray(v.features)) feats = v.features;
     else if (v && v.type === 'Feature') feats = [v];
     else if (v && typeof v.type === 'string' && v.coordinates) feats = [{ type: 'Feature', properties: {}, geometry: v }];
     // 【追加 0.691】単独の GeometryCollection (RFC 7946 の 3.1.8) も地物にする。0.680 までは座標が無いとして空にしていた (0.653 のレビューの X32)
     else if (v && v.type === 'GeometryCollection' && Array.isArray(v.geometries)) feats = [{ type: 'Feature', properties: {}, geometry: v }];
-    return { features: feats.filter(f => f && typeof f === 'object'), notes };
+    feats = feats.filter(f => f && typeof f === 'object');
+    // 【追加 0.2061】平面直角座標の GeoJSON (2008 年の GeoJSON の crs が EPSG:6669〜6687・2443〜2461 など。GDAL・QGIS が書く)。
+    // GDAL の読み取り (ogrgeojsongeometry.cpp の OGRGeoJSONReadSpatialReference) と同じく、座標は x・y の順 (東・北。軸の決まりより
+    // GeoJSON の決まりを先にする) とみて、緯度経度に直す。crs が無くても、どの点も経緯度の範囲を超えていれば平面直角とみる (系は選んでもらう)。
+    // 0.2060 までは「経緯度でないかもしれません」と出したまま経緯度として描き、地物は 1 つも地図に載らなかった
+    // crs が無いときは GeoJSON の決まり (RFC 7946) どおり経緯度が先。平面直角とみるのは、経緯度の範囲に入る点が 1 つも無いときだけ
+    const big = !crs && feats.some(f => someCoord(f.geometry, a => Math.abs(a[0]) > 180 || Math.abs(a[1]) > 180)) &&
+      !feats.some(f => someCoord(f.geometry, a => Math.abs(a[0]) <= 180 && Math.abs(a[1]) <= 90));
+    if (!plane0 && !big) return { features: feats, notes };
+    if (plane0?.tokyo) { notes.push('旧日本測地系 (Tokyo Datum) の図形は数百 m ずれるので描いていません'); return { features: [], notes }; }
+    const zone = opts.zone || plane0?.zone || null;
+    if (!zone) return { features: [], notes, plane: { auto: null, need: true, outside: 0 } };
+    let outside = 0;
+    const toLL = (a: number[]): number[] | null => {
+      // GeoJSON は 東 (Y)・北 (X) の順。X↔Y を選んだら 北・東 の順とみる
+      const [lat, lon] = opts.swap ? PlaneCoords.toLatLon(zone, a[0], a[1]) : PlaneCoords.toLatLon(zone, a[1], a[0]);
+      if (isFinite(lat) && isFinite(lon) && lat >= 20 && lat <= 46 && lon >= 122 && lon <= 154) return a.length > 2 ? [lon, lat, ...a.slice(2)] : [lon, lat];
+      outside++;
+      return null;
+    };
+    const out = feats.map(f => ({ ...f, geometry: mapCoords(f.geometry, toLL) }));
+    if (outside) notes.push('日本の外になる座標 ' + outside.toLocaleString('ja-JP') + ' 点は描いていません (系か X↔Y を確かめてください)');
+    return { features: out, notes, plane: { auto: plane0?.zone ?? null, need: false, outside } };
   },
   // 【追加 0.1116】TopoJSON (topojson-specification 1.0): 線は共有の弧 (arcs) の番号の並びで、~i (負) は i 番の弧を逆向きに使う。
   // transform (scale・translate) があれば、弧の点は前の点からの差 (整数) で、点の図形の座標はそのまま整数 (どちらも x × scale + translate)。

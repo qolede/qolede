@@ -45,3 +45,52 @@ describe('読み取り', () => {
     expect(c.notes.join()).toContain('1 点');
   });
 });
+
+// 【追加 0.2061】平面直角座標の GeoJSON (2008 年の版の crs。GDAL・QGIS が書く形)。座標は 東・北 の順
+describe('0.2061 GeoJSON の crs (平面直角座標)', () => {
+  // 第 9 系の原点 (北緯 36°、東経 139°50′) から 北へ -10 km・東へ 5 km
+  const fc = (crs: unknown, pts: number[][]) => JSON.stringify({ type: 'FeatureCollection', ...(crs ? { crs } : {}), features: pts.map(p => ({ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: p } })) });
+  test('name の EPSG:6677 (JGD2011 第 9 系) は緯度経度に直して描く', () => {
+    const c = GeoMap.convert(fc({ type: 'name', properties: { name: 'urn:ogc:def:crs:EPSG::6677' } }, [[5000, -10000, 12.5]]), 'geojson');
+    const f = GeoMap.clean(c);
+    expect(f.length).toBe(1);
+    const p = (f[0].geometry as { coordinates: number[] }).coordinates;
+    expect(p[0]).toBeCloseTo(139.8890, 3);   // 東へ 5 km
+    expect(p[1]).toBeCloseTo(35.9099, 3);    // 南へ 10 km
+    expect(p[2]).toBe(12.5);                  // 高さはそのまま
+    expect(c.plane).toMatchObject({ auto: 9, need: false });
+    expect(c.notes.join()).not.toContain('経緯度でない');
+  });
+  test('type EPSG の code と、type OGC の urn も読む', () => {
+    for (const crs of [{ type: 'EPSG', properties: { code: 6677 } }, { type: 'OGC', properties: { urn: 'urn:ogc:def:crs:EPSG:6.18.3:6677' } }]) {
+      const c = GeoMap.convert(fc(crs, [[5000, -10000]]), 'geojson');
+      expect(c.plane?.auto).toBe(9);
+      expect(GeoMap.clean(c).length).toBe(1);
+    }
+  });
+  test('X↔Y を選ぶと 北・東 の順とみる', () => {
+    const c = GeoMap.convert(fc({ type: 'name', properties: { name: 'EPSG:6677' } }, [[-10000, 5000]]), 'geojson', { swap: true });
+    const p = (GeoMap.clean(c)[0].geometry as { coordinates: number[] }).coordinates;
+    expect(p[0]).toBeCloseTo(139.8890, 3);
+  });
+  test('crs が無く、どの点も経緯度の範囲を超えるときは系を選んでもらう', () => {
+    const c = GeoMap.convert(fc(null, [[5000, -10000], [6000, -11000]]), 'geojson');
+    expect(c.features.length).toBe(0);
+    expect(c.plane).toMatchObject({ auto: null, need: true });
+    const c2 = GeoMap.convert(fc(null, [[5000, -10000]]), 'geojson', { zone: 9 });
+    expect(GeoMap.clean(c2).length).toBe(1);
+  });
+  test('旧日本測地系 (EPSG:30169) は描かない', () => {
+    const c = GeoMap.convert(fc({ type: 'name', properties: { name: 'EPSG:30169' } }, [[5000, -10000]]), 'geojson');
+    expect(c.features.length).toBe(0);
+    expect(c.notes.join()).toContain('旧日本測地系');
+  });
+  test('経緯度の crs (JGD2011 の 6668・CRS84) は今までどおり', () => {
+    for (const name of ['urn:ogc:def:crs:EPSG::6668', 'urn:ogc:def:crs:OGC:1.3:CRS84']) {
+      const c = GeoMap.convert(fc({ type: 'name', properties: { name } }, [[139.7, 35.6]]), 'geojson');
+      expect(c.plane).toBeUndefined();
+      expect(c.notes.length).toBe(0);
+      expect(GeoMap.clean(c).length).toBe(1);
+    }
+  });
+});
