@@ -7,7 +7,7 @@
 // =================================================================================================
 import { ZIP_DELIVERY_BYTES, ZIP_ENTRIES, ZIP_EXPAND_BYTES, ZIP_PATH_DEPTH } from './limits';
 import { ZipReader } from './zip';
-import type { ZipEntry } from './zip';
+import type { ZipEntry, ZipWindow } from './zip';
 import { mbText } from './size-text';   // 【追加 0.1991】
 
 /** 納品 ZIP から取り出した 1 件。customPath は「ZIP の名前/中のパス」 */
@@ -104,6 +104,7 @@ export const ZipDelivery = {
     }
     let total = 0, enc = 0, bad = 0, capped = 0, big = 0, wrongPw = 0;
     const lastModified = (zip as File).lastModified || 0;
+    const win: ZipWindow = { start: 0, buf: null };   // 【追加 0.2101】書庫の続きをまとめて読んだ範囲 (ZipReader.extractOfBlobWindow)
     for (let i = 0; i < work.length; i++) {
       const { path } = work[i];
       let e = work[i].e;
@@ -117,7 +118,8 @@ export const ZipDelivery = {
       if (e.uSize > ZIP_EXPAND_BYTES) { big++; continue; }
       if (room <= 0 || total + e.uSize > ZIP_DELIVERY_BYTES) { capped++; continue; }
       let bytes: Uint8Array;
-      try { bytes = await ZipReader.extractOfBlob(zip, e, 0, room); }
+      const at = { data: -1 };
+      try { bytes = await ZipReader.extractOfBlobWindow(zip, e, win, room, at); }   // 【変更 0.2101】extractOfBlob → まとめて読む
       catch (err: any) {
         if (err && err.tooLarge) { if (room < ZIP_EXPAND_BYTES) capped++; else big++; continue; }   // 残りの量か 1 件の上限を超えた
         if (err && err.badPassword) { wrongPw++; continue; }   // 【追加 0.1118】ファイルごとに違う合言葉のもの
@@ -125,7 +127,10 @@ export const ZipDelivery = {
       }
       total += bytes.length;
       // 【変更 0.692】中身ごとの更新日時を付ける (読めなければ書庫の日時)。0.653 までは書庫の日時をすべてに付けていた (0.653 のレビューの X49)
-      const f = new File([bytes as BlobPart], path.split('/').pop() as string, { lastModified: e.mtime ?? lastModified }) as ZipFile;
+      // 【変更 0.2101】無圧縮 (暗号化なし) の中身は、確かめ (大きさ・CRC) の済んだ書庫の一部をそのまま File にする (写さない。42 回目のレビュー R4)。
+      //   0.2091 までは取り出したバイト列を File に写して持ち、無圧縮の写真の ZIP では書庫と同じ大きさをメモリーに抱えた
+      const body: BlobPart = e.method === 0 && !e.encrypted && at.data >= 0 ? zip.slice(at.data, at.data + bytes.length) : bytes as BlobPart;
+      const f = new File([body], path.split('/').pop() as string, { lastModified: e.mtime ?? lastModified }) as ZipFile;
       f.customPath = rootName + '/' + path;
       files.push(f);
     }

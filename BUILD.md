@@ -139,6 +139,7 @@ git commit -m "Qolédé 0.NNN: 何を変えたか"
 | base/view-mode | 操作のモード (図面・写真か文書か) の判定 (ViewMode)。0.514 から |
 | shell/read-log-view | 読み取り結果の一覧 (下の状態表示の「読み取り結果 n」から開く重ね窓)。0.861 から |
 | shell/image-hold | 次の写真を描けるまで前の写真を残す (ImageHold)。0.461 から |
+| shell/photo-ahead | ← → で写真を送るとき、隣の写真を先に展開しておく (PhotoAhead。隣は shell/navigation の peekNeighborIndex)。0.2101 から |
 | shell/panel-place | 操作盤・属性・レイヤ・3D 点群の操作を、ドラッグで 6 か所に動かす (PanelPlace)。0.926 から |
 | shell/recent-open | 起動画面の「最近開いた成果品」(RecentOpen。記録は common/recent-store)。0.929 から |
 | delivery/xml-in-tree | XML をツリーに出す設定 (XmlInTree) と、ツリーで隠す管理ファイルの判定 (isTreeManagementXml)。0.558 から |

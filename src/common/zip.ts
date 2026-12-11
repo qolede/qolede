@@ -1,5 +1,5 @@
 import { FormatError, UserError } from './errors';   // 【追加 0.563】
-import { ZIP_CENTRAL_BYTES, ZIP_ENTRIES, ZIP_EXPAND_BYTES, ZIP_FIRST_ALLOC_BYTES, ZIP_UNKNOWN_SIZE_BYTES } from './limits';   // 【変更 0.516】上限は台帳から
+import { ZIP_CENTRAL_BYTES, ZIP_ENTRIES, ZIP_EXPAND_BYTES, ZIP_FIRST_ALLOC_BYTES, ZIP_READ_WINDOW_BYTES, ZIP_UNKNOWN_SIZE_BYTES } from './limits';   // 【変更 0.516】上限は台帳から
 import { aesCheck, aesDecrypt, aesInfoOf, passwordBytes, zipCryptoCheck, zipCryptoDecrypt } from './zip-crypto';   // 【追加 0.1118】
 import type { AesInfo } from './zip-crypto';
 import { inflate64 } from './inflate64';   // 【追加 0.1118】
@@ -31,6 +31,8 @@ export function cp437(b: Uint8Array) {
 /** 【追加 0.650】目次の一覧。omitted は、件数の上限 (ZIP_ENTRIES) を超えて読まなかった件数 (0.640 までは黙って捨てていた。X03) */
 // 【追加 0.704】broken は、目次が途中で壊れていて (識別子が違う・途中で切れている) 読めなかった件数 (終端の件数との差)
 export type ZipEntryList = ZipEntry[] & { omitted?: number; broken?: number };
+/** 【追加 0.2101】extractOfBlobWindow が持つ、書庫の読んだ範囲 (start から buf の長さ分) */
+export interface ZipWindow { start: number; buf: ArrayBuffer | null }
 // 【追加 0.650】CRC-32。全体を取り出したときに中身が壊れていないかを確かめる (X01)。【変更 0.1514】計算は common/crc32
 
 export class ZipReader {
@@ -152,13 +154,15 @@ export class ZipReader {
     return ZipReader._readCentral(cd, new DataView(cd.buffer, cd.byteOffset, cd.byteLength), 0, count);
   }
   // 【追加 0.537】目次の 1 件を、書庫のファイル (Blob) から必要な範囲だけ読んで展開する。want・maxBytes は extract と同じ
-  static async extractOfBlob(blob: Blob, entry: ZipEntry, want = 0, maxBytes = 0): Promise<Uint8Array> {
+  // 【変更 0.2101】at を渡すと、中身のデータが書庫の何バイト目から始まるかを at.data に入れる (無圧縮の中身を写さずに書庫の一部として扱うため)
+  static async extractOfBlob(blob: Blob, entry: ZipEntry, want = 0, maxBytes = 0, at?: { data: number }): Promise<Uint8Array> {
     const bad = () => new FormatError('ZIP 書庫が途中で切れているか、中身の大きさの記録が正しくありません。');
     if (!(Number.isSafeInteger(entry.lho) && Number.isSafeInteger(entry.cSize) && entry.lho >= 0 && entry.cSize >= 0) || entry.lho + 30 > blob.size) throw bad();
     const hd = new DataView(await blob.slice(entry.lho, entry.lho + 30).arrayBuffer());
     if (hd.byteLength < 30 || hd.getUint32(0, true) !== 0x04034b50) throw new FormatError('ZIP 書庫の中身の位置が正しくありません。');
     const end = entry.lho + 30 + hd.getUint16(26, true) + hd.getUint16(28, true) + entry.cSize;
     if (end > blob.size) throw bad();
+    if (at) at.data = end - entry.cSize;
     // 【追加 0.650】無圧縮で上限を超えるものは、読む前に断る (X02)
     if (entry.method === 0 && maxBytes > 0 && !(want > 0) && entry.cSize > maxBytes) throw ZipReader._tooLarge(entry);
     // 【修正 0.948】先頭の want バイトだけが要るときは、圧縮データも要る分の見積もりまでしか読まない (無圧縮は want バイト、Deflate は
@@ -170,6 +174,25 @@ export class ZipReader {
     }
     const buf = await blob.slice(entry.lho, end).arrayBuffer();
     return ZipReader.extract(buf, { ...entry, lho: 0 }, want, maxBytes);
+  }
+  /** 【追加 0.2101】中身を 1 件ずつ取り出すとき、書庫の続きを ZIP_READ_WINDOW_BYTES ずつまとめて読み (win に持つ)、そこに収まる中身は読み直さずに
+   *  取り出す (42 回目のレビュー R3)。0.2091 までは 1 件ごとに頭 30 バイトと中身の 2 回ずつ書庫を読み、小さな写真が数千枚の ZIP では
+   *  読みの待ちが展開の大半だった。収まらない大きな中身・頭がおかしいもの・書庫の外を指すものは extractOfBlob に任せる (確かめと誤りの文は同じ) */
+  static async extractOfBlobWindow(blob: Blob, entry: ZipEntry, win: ZipWindow, maxBytes = 0, at?: { data: number }): Promise<Uint8Array> {
+    const W = ZIP_READ_WINDOW_BYTES;
+    if (!(Number.isSafeInteger(entry.lho) && Number.isSafeInteger(entry.cSize) && entry.lho >= 0 && entry.cSize >= 0) ||
+      entry.cSize > W / 2 || entry.lho + 30 > blob.size) return ZipReader.extractOfBlob(blob, entry, 0, maxBytes, at);
+    const has = (a: number, b: number) => !!win.buf && a >= win.start && b <= win.start + win.buf.byteLength;
+    const load = async () => { win.start = entry.lho; win.buf = null; win.buf = await blob.slice(entry.lho, Math.min(blob.size, entry.lho + W)).arrayBuffer(); };
+    if (!has(entry.lho, entry.lho + 30)) await load();
+    const hd = new DataView(win.buf as ArrayBuffer, entry.lho - win.start, 30);
+    if (hd.getUint32(0, true) !== 0x04034b50) return ZipReader.extractOfBlob(blob, entry, 0, maxBytes, at);
+    const end = entry.lho + 30 + hd.getUint16(26, true) + hd.getUint16(28, true) + entry.cSize;
+    if (end > blob.size) return ZipReader.extractOfBlob(blob, entry, 0, maxBytes, at);
+    if (!has(entry.lho, end)) { await load(); if (!has(entry.lho, end)) return ZipReader.extractOfBlob(blob, entry, 0, maxBytes, at); }
+    if (at) at.data = end - entry.cSize;
+    // 窓の中の位置で取り出す (無圧縮で上限を超えるものは extract が extractOfBlob と同じ誤りにする)
+    return ZipReader.extract(win.buf as ArrayBuffer, { ...entry, lho: entry.lho - win.start }, 0, maxBytes);
   }
   // -------------------------------------------------------------------------------------------------
   // 【変更 0.212】want (バイト数) を渡すと、先頭のその分だけ展開して止める (コードレビュー_0209 の M3)。
