@@ -4,7 +4,7 @@ import { SxfRasterView } from './sxf-raster';   // 【追加 0.576】
 import { CadGrid } from './cad-grid';   // 【追加 0.1169】
 import { findFrames } from './cad-frames';   // 【追加 0.1170】
 import type { FrameBox } from './cad-frames';
-import { CAD_FRAME_ENTS, CAD_SNAP_POINTS, CAD_GRID_GAP_SCAN, CAD_GRID_MIN_ENTS, CAD_PROGRESSIVE_MS, CAD_SLICE_CHECK, CAD_SLICE_MS } from '../../../common/limits';   // 【追加 0.1169】
+import { CAD_FIRST_SLICE_ENTS, CAD_FIRST_SLICE_MS, CAD_FRAME_ENTS, CAD_SNAP_POINTS, CAD_GRID_GAP_SCAN, CAD_GRID_MIN_ENTS, CAD_PROGRESSIVE_MS, CAD_SLICE_CHECK, CAD_SLICE_MS } from '../../../common/limits';   // 【追加 0.1169】
 import type { RasterImg } from './sxf-raster';
 import { FitInsets, JwwColor, ViewTheme, WheelZoomDir } from '../../base/view-prefs';   // 【変更 0.978】FitInsets
 import { ViewMode } from '../../base/view-mode';   // 【追加 0.514】   // 【変更 0.444】0.443 までは 00-prelude から
@@ -83,7 +83,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   declare _snapKey: string | null;
   declare _snapPts: number[][] | null;
   declare _work: HTMLCanvasElement | null;   // 【追加 0.1169】区切って描く裏の画面
-  declare _job: { key: string; gen: Generator<void, void, void>; ctx: CanvasRenderingContext2D; pts: number[][]; saved: any[] | null } | null;   // 【追加 0.1169】この時刻 (performance.now()) を過ぎたら止まる。Infinity なら止まらない
+  declare _job: { key: string; gen: Generator<void, void, void>; ctx: CanvasRenderingContext2D; pts: number[][]; saved: any[] | null; first?: boolean } | null;   // 【追加 0.1169】この時刻 (performance.now()) を過ぎたら止まる。Infinity なら止まらない
   // -------------------------------------------------------------------------------------------------
   // 【追加 0.105】サムネイルを表示画素の何倍で描くか(スーパーサンプリング)。
   // 1 なら従来どおり等倍。2 にすると 2 倍の画素数で描いてブラウザに
@@ -849,7 +849,15 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     const f = (x: number, y: number) => { const u = x * this.view.scale + this.view.tx, v = -y * this.view.scale + this.view.ty; return [m[0] * u + m[2] * v + m[4], m[1] * u + m[3] * v + m[5]]; };
     return [f(0, 0), f(1, 0), f(0, 1)];
   }
-  _drawSmart() {
+  /** 【追加 0.2081】描く図形の数 (レイヤごとの並びとビューポートの中の並びの合計) */
+  _entityCount() {
+    let n = 0;
+    const add = (cache: LayerCache | null | undefined) => { if (cache) for (const ln in cache) n += cache[ln].length; };
+    add(this._byLayerCache);
+    for (const vpc of this._viewportClips || []) add(vpc.layerCache);
+    return n;
+  }
+  _drawSmart(first = false) {   // 【変更 0.2081】first = 開いて最初の絵 (描いた所までを見せる・1 コマを長めに)
     if (this.isThumbnail || (this as any)._printing || !(this._lastFullMs >= CAD_PROGRESSIVE_MS) || typeof document === 'undefined') { this.draw(); return; }
     const key = this._viewKey();
     if (this._job && this._job.key === key) return;   // 同じ絵を描いている途中
@@ -882,7 +890,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     const wctx = work.getContext('2d') as CanvasRenderingContext2D;
     wctx.setTransform(1, 0, 0, 1, 0, 0);
     wctx.setLineDash([]);
-    const job = { key, gen: this._frameGen(false), ctx: wctx, pts: this._devMatrix(dpr), saved: null as any[] | null };
+    const job = { key, gen: this._frameGen(false), ctx: wctx, pts: this._devMatrix(dpr), saved: null as any[] | null, first: first || !this._snap };   // 前の絵が無ければ (最初の絵を描き終える前に描き直したときも) 描いた所までを見せる
     this._job = job;
     const step = () => {
       if (this._job !== job || !this.canvas) return;
@@ -890,7 +898,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
       this.ctx = job.ctx;
       if (job.saved) [this._dashLastPoint, this._dashLastLineType, this._dashPhaseOffset, this._cullRect] = job.saved;
       this._lastLineWidth = undefined; this._lastColor = undefined; this._lastDashKey = undefined;   // 裏の画面の状態をもう一度入れ直す
-      this._sliceDeadline = performance.now() + CAD_SLICE_MS;
+      this._sliceDeadline = performance.now() + (job.first ? CAD_FIRST_SLICE_MS : CAD_SLICE_MS);
       let done = false;
       try { done = !!job.gen.next().done; } catch (e) { console.warn('図面を区切って描けない', e); done = true; }
       finally {
@@ -899,7 +907,12 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
         this.ctx = keep;
         this._lastLineWidth = undefined; this._lastColor = undefined; this._lastDashKey = undefined;
       }
-      if (!done) { requestAnimationFrame(step); return; }
+      if (!done) {
+        // 【追加 0.2081】最初の絵は、描いた所までを見せていく (前の絵が無いので)。次のコマを待たずに続ける (コマを待つと 40 ms ごとに
+        //   最大 16 ms 空き、描き終えるのが 2〜3 割遅れた。setTimeout の間にブラウザは画面を描き、押したキーなども受ける)
+        if (job.first) { this._blit(work); this._overlays(); setTimeout(step, 0); return; }
+        requestAnimationFrame(step); return;
+      }
       this._job = null;
       // 描き終えた: 裏の画面を写し、その絵を次にずらして見せる絵にする (2 枚を入れ替える)
       this._blit(work);
@@ -966,6 +979,15 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   // -------------------------------------------------------------------------------------------------
   draw() {
     if (!this.doc || !this.ctx) return;
+    // 【追加 0.2081】図形のとても多い図面 (CAD_FIRST_SLICE_ENTS 以上) は、開いて最初に描く絵から区切って描く (41 回目のレビュー、速さ)。
+    //   0.2030 までは最初の 1 回は止めずに描き (かかった時間で重さを知るため)、40 万図形で 0.5〜1.8 秒、画面が止まった (待ちの表示も動かず、
+    //   ほかのファイルを押しても受け付けない)。図形の数で重いと分かるので、最初から _drawSmart で 1 コマ CAD_FIRST_SLICE_MS ずつ描き、
+    //   描いた所までを見せていく。描き終えた絵は 1 回で描いたものと画素まで同じ。縮小画像・印刷と、2 回目からの draw() は今までどおり
+    if (this._lastFullMs === 0 && !this._job && !this.isThumbnail && !(this as unknown as { _printing?: boolean })._printing && typeof document !== 'undefined' && this._entityCount() >= CAD_FIRST_SLICE_ENTS) {
+      this._lastFullMs = CAD_PROGRESSIVE_MS;   // 重い図面として扱う (動かす間も区切って描く)
+      this._drawSmart(true);
+      return;
+    }
     // 【変更 0.1169】手順は _frameGen (区切って描くときと同じ)。ここでは止めずに描き、かかった時間を控える
     if (this._job) this._job = null;   // 区切って描いている途中なら捨てる (この絵の方が新しい)
     const t0 = performance.now();

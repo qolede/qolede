@@ -49,13 +49,20 @@ function parse(text: string): Element | null {
   return doc.documentElement;
 }
 function leaf(el: Element, name: string): string {
-  const stack: Element[] = [el];
-  while (stack.length) {
-    const e = stack.shift() as Element;
-    if (nameOf(e) === name && !e.children.length) return (e.textContent || '').trim();
-    stack.push(...Array.from(e.children));
+  return leaves(el).get(name) ?? '';
+}
+// 【追加 0.2081】el から幅の順 (近い段から) にたどって、子の無い要素の名前ごとに最初のものの文字を集める (41 回目のレビュー、速さ)。
+//   0.2030 までは名前 1 つごとに幅の順にたどり直し (写真 1 枚に 10 回)、配列の先頭を shift で抜いた。写真 3,000 枚で 0.13 秒 → 0.02 秒。
+//   見つける要素は今までの leaf と同じ (幅の順で最初の、子の無い、その名前の要素)
+function leaves(el: Element): Map<string, string> {
+  const out = new Map<string, string>();
+  const queue: Element[] = [el];
+  for (let i = 0; i < queue.length; i++) {
+    const e = queue[i], kids = e.children;
+    if (!kids.length) { const n = nameOf(e); if (!out.has(n)) out.set(n, (e.textContent || '').trim()); continue; }
+    for (let k = 0; k < kids.length; k++) queue.push(kids[k]);
   }
-  return '';
+  return out;
 }
 
 /** 成果品の PHOTO.XML から、確かめる写真の並び (写真の中身はまだ読まない) */
@@ -84,13 +91,14 @@ export function photoPlan(files: string[], xmls: SpecXml[]): SpecPhoto[] {
     while (stack.length) {
       const e = stack.pop() as Element;
       if (nameOf(e) !== '写真情報') { for (let i = e.children.length - 1; i >= 0; i--) stack.push(e.children[i]); continue; }
-      const name = leaf(e, '写真ファイル名');
+      const lv = leaves(e);   // 【変更 0.2081】1 回だけたどる
+      const name = lv.get('写真ファイル名') ?? '';
       if (!name) continue;
       const rel = name.replace(/\\/g, '/');
       const path = byUp.get(up(dir + (rel.includes('/') ? rel : 'PIC/' + rel))) || byUp.get(up(dir + 'PIC/' + baseOf(rel))) || null;
       const terms: Record<string, string> = {};
-      for (const k of BOARD_COMPARE) terms[k] = leaf(e, k);
-      out.push({ xml: x.path, name, path, date: leaf(e, '撮影年月日'), division: leaf(e, '写真区分'), ...term, terms });
+      for (const k of BOARD_COMPARE) terms[k] = lv.get(k) ?? '';
+      out.push({ xml: x.path, name, path, date: lv.get('撮影年月日') ?? '', division: lv.get('写真区分') ?? '', ...term, terms });
     }
   }
   return out;

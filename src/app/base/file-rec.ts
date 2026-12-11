@@ -15,7 +15,11 @@ export interface FileRec {
   attrs?: RecordItem[] | null;                        // 【追加 0.449】管理ファイルの項目 (attrHtml はここから作った HTML)
 }
 /** 縮小画像を作る予約 1 件 */
-export interface ThumbTask { url: string | null; canvas: HTMLCanvasElement; fileData: FileRec; px: number; gen: number; }
+export interface ThumbTask {
+  url: string | null; canvas: HTMLCanvasElement; fileData: FileRec; px: number; gen: number;
+  cadDoc?: Promise<unknown>;   // 【追加 0.2081】先に始めた図面の読み取り (shell/thumbnails の CadThumbAhead)
+  cadSlot?: string;            // 【追加 0.2081】その読み取りを取り消す枠の名前
+}
 // 【追加 0.386】ファイルの中身 (File)。フォルダの記録には無いので、無ければどのファイルかを出す
 // (0.385 までは fileData.file! で「必ずある」として使い、無ければ分かりにくい例外になっていた)
 export function fileOf(fd: FileRec): ScanFile {
