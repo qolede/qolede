@@ -13,8 +13,10 @@ const slow = (name: string) => {
     cancel: () => { st.cancelled++; return Promise.resolve(); } }) }) };
   return { st, fd: { name, file } as unknown as FileRec };
 };
-const row = () => {
+// 【変更 0.2121】属性の欄を開いている (show) 形にする。0.2121 から、大きなファイルは欄が閉じている間は計算しない (下の試験)
+const row = (open = true) => {
   const el = document.createElement('div');
+  if (open) el.classList.add('show');
   el.innerHTML = '<div class="attr-hash"><span class="attr-hash-v"></span></div>';
   document.body.appendChild(el);
   return el;
@@ -82,5 +84,29 @@ describe('FileHash', () => {
     expect(el2.querySelector('.attr-hash-v')!.textContent).toContain('計算しています… 0%');
     a.st.next!({ done: true });
     expect(await shown(el2)).toBe(await hex(Uint8Array.from([1, 2, 3, 4])));
+  });
+  it('【0.2121】大きなファイルは、属性の欄が閉じている間は読まず、開いたら計算を始める。別のファイルへ移っていたら始めない', async () => {
+    const a = slow('big.tif'), el = row(false);
+    FileHash.attach(el, a.fd, () => true);
+    await tick();
+    expect(a.st.reads).toBe(0);
+    expect(el.querySelector('.attr-hash-v')!.textContent).toBe('属性の欄を開いたときに計算します');
+    el.classList.add('show');
+    await vi.waitFor(() => { if (a.st.reads !== 1) throw new Error('まだ読んでいない'); }, { timeout: 2000, interval: 5 });
+    expect(el.querySelector('.attr-hash-v')!.textContent).toContain('計算しています');
+    a.st.next!({ done: true });
+    await tick();
+    const b = slow('gone.tif'), el2 = row(false);
+    let alive = true;
+    FileHash.attach(el2, b.fd, () => alive);
+    alive = false;
+    el2.classList.add('show');
+    await tick(); await new Promise(r => setTimeout(r, 10));
+    expect(b.st.reads).toBe(0);
+    // 小さなファイルは閉じていてもすぐ計算する (今までどおり)
+    const u8 = Uint8Array.from([9, 8, 7]);
+    const el3 = row(false);
+    FileHash.attach(el3, { name: 's.bin', file: new Blob([u8]) } as unknown as FileRec, () => true);
+    expect(await shown(el3)).toBe(await hex(u8));
   });
 });

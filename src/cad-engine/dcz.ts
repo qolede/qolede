@@ -104,15 +104,20 @@ export const DczReader = {
   },
   /** 本体の始まりの候補 (FF × 32 + 00000000 03000000 の位置 + 28) */
   candidates(u8: Uint8Array): number[] {
+    // 【変更 0.2121】0xFF の並びの外は indexOf (ブラウザーの速い探し) で次の 0xFF まで飛ぶ。0.2120 までは全部のバイトを 1 つずつ見ていた
+    //   (300 MB の図面で 0.4 秒ほど)。見つける位置は同じ
     const out: number[] = [];
-    let run = 0;
-    for (let i = 0; i + 8 <= u8.length; i++) {
-      if (u8[i] === 0xff) { run++; continue; }
-      if (run >= 32 && u8[i] === 0 && u8[i + 1] === 0 && u8[i + 2] === 0 && u8[i + 3] === 0 && u8[i + 4] === 3 && u8[i + 5] === 0 && u8[i + 6] === 0 && u8[i + 7] === 0) {
-        out.push(i - 4);
+    const n = u8.length;
+    let i = u8.indexOf(0xff);
+    while (i >= 0 && i + 8 <= n) {
+      let j = i;
+      while (j < n && u8[j] === 0xff) j++;
+      if (j + 8 > n) break;
+      if (j - i >= 32 && u8[j] === 0 && u8[j + 1] === 0 && u8[j + 2] === 0 && u8[j + 3] === 0 && u8[j + 4] === 3 && u8[j + 5] === 0 && u8[j + 6] === 0 && u8[j + 7] === 0) {
+        out.push(j - 4);
         if (out.length >= 16) break;
       }
-      run = 0;
+      i = u8.indexOf(0xff, j + 1);
     }
     return out;
   },
@@ -121,6 +126,9 @@ export const DczReader = {
     const n = u8.length;
     let out = new Uint8Array(Math.min(maxBytes, Math.max(ROW * 64, (n - pos) * 4)));
     let o = 0, truncated = false;
+    // 【変更 0.2121】印のビットの立った所だけを回る (m &= m - 1)。0.2120 までは 32 ビットを 1 つずつ調べていた。
+    //   ファイルの終わりを越える組 (最後の 1 組だけ) は今までどおり 1 バイトずつ確かめる (越えた分は 0)
+    let nextReport = 0;
     while (pos + 4 <= n) {
       if (o + 32 > out.length) {
         if (out.length >= maxBytes) { truncated = true; break; }
@@ -129,19 +137,20 @@ export const DczReader = {
         out = bigger;
         if (o + 32 > out.length) { truncated = true; break; }
       }
-      if ((o & 0xffffff) === 0) ParseProgress.report(0.6 * pos / n);   // 【追加 0.1772】戻した 16 MB ごとに進み具合 (本体を戻す所を 6 割とみる)
-      const m0 = pos;
+      if (o >= nextReport) { ParseProgress.report(0.6 * pos / n); nextReport = o + 0x1000000; }   // 【追加 0.1772】戻した 16 MB ごとに進み具合 (本体を戻す所を 6 割とみる)
+      let m = (u8[pos] | (u8[pos + 1] << 8) | (u8[pos + 2] << 16) | (u8[pos + 3] << 24)) >>> 0;
       pos += 4;
-      for (let k = 0; k < 4; k++) {
-        const m = u8[m0 + k];
-        for (let b = 0; b < 8; b++) {
-          if (m & (1 << b)) out[o + b] = pos < n ? u8[pos++] : 0;
-        }
-        o += 8;
+      if (pos + 32 <= n) {
+        while (m) { out[o + 31 - Math.clz32(m & -m)] = u8[pos++]; m &= m - 1; }
+      } else {
+        while (m) { const b = 31 - Math.clz32(m & -m); if (pos < n) out[o + b] = u8[pos++]; m &= m - 1; }
       }
+      o += 32;
     }
     o -= o % ROW;
-    for (let i = ROW; i < o; i++) out[i] ^= out[i - ROW];
+    // 行ごとの XOR を 4 バイトずつ (out は新しく作った ArrayBuffer の頭からなので 4 の倍数にそろう)
+    const w = new Int32Array(out.buffer, 0, o >> 2);
+    for (let i = ROW >> 2; i < w.length; i++) w[i] ^= w[i - (ROW >> 2)];
     return { data: out.subarray(0, o), truncated, end: pos };   // 【追加 0.1343】end = 読み終えた次のファイルの位置
   },
   /** 【追加 0.1343】本体を戻した後の大きさ (バイト)。初期行 (候補 + 4) の決まった数だけ前に u32 で書いてある

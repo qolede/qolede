@@ -534,12 +534,27 @@ async function renderCadThumbnail(file: File, canvas: ThumbCanvas, px: number, s
     //   GPU で描く canvas だと、図形の多い図面 (dcz の 10〜40 MB のものなど) では描く命令が一度に GPU に渡り、GPU の処理が
     //   長くかかって止められ (GPU のやり直し)、画面全体が一瞬白くなって、それまでに描いた縮小画像が全部消えていた (作者の知らせ、
     //   samples\dcz の一覧が 1.位置図 の辺りで白くなる)。canvas の作りは最初の getContext で決まるので、CadRenderer より先に呼ぶ
+    // 【変更 0.2121】見えない canvas に区切って描き (CadRenderer.finishThumb)、描き終えたら一覧のタイルに写す。0.2120 までは
+    //   タイルに 1 回で描いたので、図形の多い図面では 1 枚に 1〜2 秒、画面が止まった (43 回目のレビュー)。描いている間はタイルに
+    //   前の絵 (DynaCAD の縮小画像など) が残り、描きかけは見えない。描く途中で同じタイルをまた描き始めた・一覧が古くなったらやめる
+    const off = document.createElement('canvas');
+    off.getContext('2d', { willReadFrequently: true });
+    const renderer = new CadRenderer(off, true, Gallery.OVERSAMPLE);
+    renderer.thumbSliced = true;
+    off.width = size;
+    off.height = size;
+    const run = canvas.__cadRuns;
+    let ok = false;
+    try {
+      renderer.render(doc);
+      ok = await renderer.finishThumb(() => canvas.__cadRuns === run && !(typeof stale === 'function' && stale()));
+    } finally { renderer.doc = null; }
+    if (!ok) { off.width = off.height = 0; return; }
     canvas.getContext('2d', { willReadFrequently: true });
-    const renderer = new CadRenderer(canvas, true, Gallery.OVERSAMPLE);
     canvas.width = size;
     canvas.height = size;
-    renderer.render(doc);
-    renderer.doc = null;
+    canvas.getContext('2d')!.drawImage(off, 0, 0);
+    off.width = off.height = 0;
     canvas.__renderedPx = size;
   } catch (err) {
     console.error("CADサムネイル生成エラー:", file.name, err);

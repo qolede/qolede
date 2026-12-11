@@ -462,8 +462,17 @@ const TouchUi_ = {
     const tb = pageEl('toolbar');
     const pane = pageEl('content-pane');
     let frame = 0;
+    /** 【追加 0.2121】下の見張り (MutationObserver)。fit が自分で付け外しした hidden の知らせは fit の終わりで捨てる */
+    const watchers: MutationObserver[] = [];
     const fit = () => {
       frame = 0;
+      try { fitNow(); } finally { for (const w of watchers) w.takeRecords(); }
+    };
+    // 【変更 0.2121】fit の中で「…」(tb-more) とその中の項目の hidden を付け直すと、同じ値でも hidden の付け外しの知らせが出て、
+    //   それを下の見張りが拾って次のコマにまた fit を積み、何もしていなくても毎コマ fit が回り続けていた (PC の Edge で本体の CPU を
+    //   約 20%、LandXML の一覧ではほぼ 100%。43 回目のレビュー)。fit が出した知らせは fit の終わりに takeRecords で捨てる
+    //   (ほかの所の変更はその前のマイクロタスクで届いているので、捨てるのは fit 自身の分だけ)
+    const fitNow = () => {
       if (!tb.clientWidth) return;
       tb.classList.remove('toolbar-compact', 'toolbar-small', 'toolbar-tiny');
       const overflow = () => {
@@ -498,12 +507,13 @@ const TouchUi_ = {
       const observer = new ResizeObserver(schedule);
       observer.observe(tb); observer.observe(pane);
     }
-    new MutationObserver(schedule).observe(tb, { attributes: true, attributeFilter: ['style'] });
+    const watch = (target: Node, opts: MutationObserverInit) => { const w = new MutationObserver(schedule); w.observe(target, opts); watchers.push(w); };
+    watch(tb, { attributes: true, attributeFilter: ['style'] });
     // 【追加 0.996】文脈で出し入れするボタン (信憑性確認・地図・レイヤなど) が変わったら、収まり方を測り直す。
     //   下の状態表示が変わったら、「…」に入れる状態表示の入口 (切れているときだけ出す) の有無も見直す
-    new MutationObserver(schedule).observe(tb, { attributes: true, subtree: true, attributeFilter: ['hidden', 'disabled'] });
+    watch(tb, { attributes: true, subtree: true, attributeFilter: ['hidden', 'disabled'] });
     const sb = document.getElementById('statusbar');
-    if (sb) new MutationObserver(schedule).observe(sb, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['hidden'] });
+    if (sb) watch(sb, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['hidden'] });
     window.addEventListener('resize', schedule);
     pageEl('search-reset').addEventListener('click', () => {
       TreeView.kindFilter = '';   // 【追加 0.838】形式の絞り込みも外す

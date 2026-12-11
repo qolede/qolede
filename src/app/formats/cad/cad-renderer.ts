@@ -83,6 +83,8 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   declare _snapKey: string | null;
   declare _snapPts: number[][] | null;
   declare _work: HTMLCanvasElement | null;   // 【追加 0.1169】区切って描く裏の画面
+  declare thumbSliced: boolean;     // 【追加 0.2121】縮小画像を時間で区切って描く (draw は手順を作るだけで、finishThumb が描く)
+  declare _thumbGen: Generator<void, void, void> | null;
   declare _job: { key: string; gen: Generator<void, void, void>; ctx: CanvasRenderingContext2D; pts: number[][]; saved: any[] | null; first?: boolean } | null;   // 【追加 0.1169】この時刻 (performance.now()) を過ぎたら止まる。Infinity なら止まらない
   // -------------------------------------------------------------------------------------------------
   // 【追加 0.105】サムネイルを表示画素の何倍で描くか(スーパーサンプリング)。
@@ -305,7 +307,11 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     if (!prev || !this.doc) return;
     const now = this._fitInsets();
     if (Math.abs(now.top - prev.top) < 1 && Math.abs(now.bottom - prev.bottom) < 1) return;
-    if (this._isFitted(this._vsize(), prev)) this.fitToScreen(this.fitMode);
+    // 【変更 0.2121】合わせ直しの絵は、重い図面では区切って描く (_drawSmart。前の絵をずらして見せ、裏で描く)。0.2120 までは draw() で
+    //   止めずに描いたので、シートが 2 枚以上の図面を開いた直後にページの帯が出て覆う高さが変わると、図面をもう一度全部、1 つの長い
+    //   タスクで描いていた (PC の Edge で 3D の DWG が 1.0〜1.4 秒、home_floor_plan.dwg が 0.26〜0.33 秒。最初の絵を区切って描いている
+    //   途中なら、その絵も捨てていた。43 回目のレビュー)。軽い図面は _drawSmart が今までどおり draw() で描く
+    if (this._isFitted(this._vsize(), prev)) this.fitToScreen(this.fitMode, true);
     else this._lastIns = now;
   }
   _isFitted(size: { w: number; h: number }, insIn?: { top: number; bottom: number }) {
@@ -713,7 +719,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   // -------------------------------------------------------------------------------------------------
   // 【追加 v0.89】縦横フィット / 横フィット / 縦フィット / 任意倍率 を
   // ツールパレットから呼べるようにした。mode: 'both'|'width'|'height'
-  fitToScreen(mode = 'both') {
+  fitToScreen(mode = 'both', smart = false) {   // 【変更 0.2121】smart = 重い図面は区切って描く (refitInsets から)
     if (!this.doc) return;
     // サムネイルの論理サイズは 実画素 ÷ (dpr × スーパーサンプル倍率)
     // 【変更 0.213】回しているときは、回す前の仮の画面に合わせる (_vsize)。
@@ -738,7 +744,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     this.fitScale = Math.min(sx, sy);
     this.view.tx = w / 2 - cx * this.view.scale;
     this.view.ty = ins.top + (h - ins.top - ins.bottom) / 2 + cy * this.view.scale;
-    this.draw();
+    if (smart && this._lastFullMs > 0) this._drawSmart(); else this.draw();
   }
   // -------------------------------------------------------------------------------------------------
   // 【追加 0.1170】図面に並べて描かれた図枠 (formats/cad/cad-frames)。今のシートの図形から 1 度だけ探す。2 つ未満なら空
@@ -888,6 +894,11 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     if (work.width !== this.canvas.width) work.width = this.canvas.width;
     if (work.height !== this.canvas.height) work.height = this.canvas.height;
     const wctx = work.getContext('2d') as CanvasRenderingContext2D;
+    // 【修正 0.2121】ctx の状態を初めに戻す (save の段・clip も消す)。描きかけの絵を捨てると、ビューポートの輪 (_frameGen) の
+    //   save と clip の後で止まったまま残り、次の絵がその clip の外 (塗り直し・用紙の枠・図形の大部分) を描けず、前の位置の絵が
+    //   残った (PC の Edge で 3D の DWG を開くと、ページの帯が出た後の合わせ直しで 23 px ずれたまま。0.1169 から、ビューポートの
+    //   ある重い図面を描いている途中で動かしても起き得た)。setTransform では clip は消えない
+    if (typeof wctx.reset === 'function') wctx.reset(); else { work.width = 0; work.width = this.canvas.width; }
     wctx.setTransform(1, 0, 0, 1, 0, 0);
     wctx.setLineDash([]);
     const job = { key, gen: this._frameGen(false), ctx: wctx, pts: this._devMatrix(dpr), saved: null as any[] | null, first: first || !this._snap };   // 前の絵が無ければ (最初の絵を描き終える前に描き直したときも) 描いた所までを見せる
@@ -923,6 +934,23 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
       this._overlays();
     };
     requestAnimationFrame(step);
+  }
+  /** 【追加 0.2121】縮小画像を 1 回 CAD_SLICE_MS ずつ描き、間に setTimeout 0 で本体を空ける (一覧の縮小画像で画面を止めない)。
+   *  0.2120 までは 1 枚を止めずに描き、PC の Edge で 3D の DWG の 1 枚に 1.1〜1.9 秒、画面が止まった (43 回目のレビュー)。
+   *  手順は主表示の区切って描く絵 (0.1169) と同じ _frameGen で、描き終えた絵は 1 回で描いたものと画素まで同じ。
+   *  alive が偽になったら (一覧が作り直された・同じタイルをまた描き始めた) やめて false を返す */
+  async finishThumb(alive: () => boolean): Promise<boolean> {
+    const g = this._thumbGen;
+    this._thumbGen = null;
+    if (!g) return true;
+    for (;;) {
+      this._sliceDeadline = performance.now() + CAD_SLICE_MS;
+      let done = false;
+      try { done = !!g.next().done; } finally { this._sliceDeadline = Infinity; }
+      if (done) return true;
+      await new Promise(r => setTimeout(r, 0));
+      if (!alive() || !this.doc) return false;
+    }
   }
   _blit(src: HTMLCanvasElement) {
     const vis = this.ctx;
@@ -979,6 +1007,8 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   // -------------------------------------------------------------------------------------------------
   draw() {
     if (!this.doc || !this.ctx) return;
+    // 【追加 0.2121】縮小画像を区切って描くときは、手順 (_frameGen) を作るだけ。描くのは finishThumb
+    if (this.isThumbnail && this.thumbSliced) { this._thumbGen = this._frameGen(false); return; }
     // 【追加 0.2081】図形のとても多い図面 (CAD_FIRST_SLICE_ENTS 以上) は、開いて最初に描く絵から区切って描く (41 回目のレビュー、速さ)。
     //   0.2030 までは最初の 1 回は止めずに描き (かかった時間で重さを知るため)、40 万図形で 0.5〜1.8 秒、画面が止まった (待ちの表示も動かず、
     //   ほかのファイルを押しても受け付けない)。図形の数で重いと分かるので、最初から _drawSmart で 1 コマ CAD_FIRST_SLICE_MS ずつ描き、

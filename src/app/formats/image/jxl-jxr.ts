@@ -435,7 +435,9 @@ const abort = () => Object.assign(new Error('取り消しました。'), { name:
 async function rgbaToPng(img: JxImage, maxSide: number): Promise<Blob> {
   const src = document.createElement('canvas');
   src.width = img.width; src.height = img.height;
-  const sctx = src.getContext('2d');
+  // 【変更 0.2121】CPU で描く canvas (willReadFrequently) にする。GPU の canvas は toBlob で絵を GPU から読み戻すのを本体が同期で待ち、
+  //   PC の Edge で一覧の縮小画像 1 枚の toBlob が 4〜6 秒戻らなかった (43 回目のレビュー)。図面の縮小画像 (0.1738) と同じ作り
+  const sctx = src.getContext('2d', { willReadFrequently: true });
   if (!sctx) throw new Error('画像を描く領域を用意できませんでした。');
   sctx.putImageData(new ImageData(img.rgba as Uint8ClampedArray<ArrayBuffer>, img.width, img.height), 0, 0);
   let cv = src;
@@ -443,7 +445,7 @@ async function rgbaToPng(img: JxImage, maxSide: number): Promise<Blob> {
   if (scale < 1) {
     cv = document.createElement('canvas');
     cv.width = Math.max(1, Math.round(img.width * scale)); cv.height = Math.max(1, Math.round(img.height * scale));
-    const ctx = cv.getContext('2d');
+    const ctx = cv.getContext('2d', { willReadFrequently: true });
     if (!ctx) throw new Error('画像を描く領域を用意できませんでした。');
     ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(src, 0, 0, cv.width, cv.height);

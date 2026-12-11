@@ -104,6 +104,20 @@ export const FileHash = {
     const file = fileOf(fd);
     // 【変更 0.898】HASH_MAX_BYTES を超えるものは流し読み (WASM) で計算するので、Web Crypto が無くても計算できる
     if (file.size <= HASH_MAX_BYTES && !FileHash.available()) { v.textContent = '計算できません (このブラウザでは Web Crypto が使えません)'; return; }
+    // 【追加 0.2121】大きなファイル (HASH_PROGRESS_BYTES 以上) は、属性の欄が閉じている間は計算しない。欄を開いたら計算を始める。
+    //   0.2120 までは欄を閉じていても開くたびに丸ごと読んで計算し、PC の Edge で 343 MB の TIFF に本体で約 1.6 秒かかっていた
+    //   (表示しない大きさの TIFF でも。43 回目のレビュー)。小さなファイルは今までどおりすぐ計算する (同じ中身の名前を出すため)
+    if (!FileHash.cache.has(file) && file.size >= HASH_PROGRESS_BYTES && !attrEl.classList.contains('show')) {
+      v.textContent = '属性の欄を開いたときに計算します';
+      const mo = new MutationObserver(() => {
+        if (!alive() || !row.isConnected) { mo.disconnect(); return; }
+        if (!attrEl.classList.contains('show')) return;
+        mo.disconnect();
+        FileHash.attach(attrEl, fd, alive);
+      });
+      mo.observe(attrEl, { attributes: true, attributeFilter: ['class'] });
+      return;
+    }
     if (!FileHash.cache.has(file)) v.textContent = '計算しています…';
     void (async () => {   // 【変更 0.1247】.then を await に (J7)
     try {
