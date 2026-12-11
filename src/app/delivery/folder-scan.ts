@@ -300,7 +300,7 @@ export function pickXmlTarget(cands: ScanFile[], xmlDirLower: string, folderLowe
     // サブフォルダ情報の直下に書くので、0.279 では手掛かりが無く、同じ名前のファイルの最初のものに付いていた
     if (!hints.length) {
       for (let p = recordNode.parentNode; p && p.nodeType === 1; p = p.parentNode) {
-        for (const c of p.children) if (c.children.length === 0) hint(c);
+        for (const c of p.children) if (!c.firstElementChild) hint(c);
         if (hints.length) break;
       }
     }
@@ -343,6 +343,7 @@ export function xmlLeafNamesFile(tag: string, value: string, fileNameMap: Map<st
   const same = fileNameMap.get((value.split(/[/\\]/).pop() || '').toLowerCase());
   return !!same?.length || namesDeliveredFile(tag, value);
 }
+const SCAN_SLICE_MS = 100;   // 【追加 0.2141】管理ファイルの葉を続けて見る長さ (これを超えたら手を離す)
 export const XML_META_MAX = XML_META_BYTES;   // 【追加 0.280】管理ファイルとして読む XML の大きさの上限
 export const MGMT_XML_MAX = MGMT_XML_BYTES;   // 【追加 0.967】名前が管理ファイルの形 (isManagementXml) の XML の上限
 /** 【追加 0.967】先頭が LandXML か (名前が管理ファイルの形でも、大きな LandXML は管理ファイルとして読まない) */
@@ -419,7 +420,7 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
       let usedLater = xmlKeptByPlace(xmlFile, xmlSeenFolders);
       const allElements = Array.from(doc.querySelectorAll('*'));
       for (let el of allElements) {
-        if (el.children.length > 0) continue;
+        if (el.firstElementChild) continue;   // 【変更 0.2141】子の有無は firstElementChild で (children を作らない。写真 3 万枚で 0.4 秒)
         let tagName = el.nodeName;
         let upperTagName = tagName.toUpperCase();
         let textVal = el.textContent.trim().replace(/ /g, ' ');
@@ -529,7 +530,7 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
         };
       }
     }
-    const leaves = Array.from(doc.querySelectorAll('*')).filter((el: any) => el.children.length === 0);
+    const leaves = Array.from(doc.querySelectorAll('*')).filter(el => !el.firstElementChild);   // 【変更 0.2141】同上
     // 【追加 0.859】大きな記録 (要素が RECORD_BIG 個を超える) から属性を作る手間を、管理ファイル 1 つにつき RECORD_WORK までにする。
     //   記録の要素が無く、1 つの親の下にファイル名が何千個も並ぶ XML (壊れた管理ファイル・独自の形式) では、どの葉にも同じ親が記録として返り、
     //   葉ごとにその親の全部の葉から属性を作るので、時間もメモリーも件数の 2 乗になった (6,000 個でタブが落ちた。0.802 のレビューの A3)。
@@ -546,7 +547,15 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
       recSkipped++;
       return true;
     };
+    let sliceT0 = performance.now(), leafN = 0;
     for (let leaf of leaves) {
+      // 【追加 0.2141】大きな管理ファイル (写真 3 万枚の PHOTO.XML で約 1 秒) の途中でも、SCAN_SLICE_MS ごとに手を離す (進み具合の表示と「中止」が効くように)
+      if ((++leafN & 1023) === 0 && performance.now() - sliceT0 > SCAN_SLICE_MS) {
+        loadingStatus.innerText = `ファイル情報を構築中... (${i + 1} / ${xmlFiles.length}・${xmlFile.name} ${Math.floor(leafN * 100 / leaves.length)}%)`;
+        await new Promise(resolve => setTimeout(resolve, 0));
+        LoadCancel.check();
+        sliceT0 = performance.now();
+      }
       let textVal = (leaf as any).textContent.trim().replace(/ /g, ' ');
       if (textVal.includes('.')) {
         let fileNameLower = textVal.split(/[/\\]/).pop().toLowerCase();

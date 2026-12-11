@@ -14,7 +14,7 @@
 // =================================================================================================
 import { BOARD_COMPARE, boardDiffs, boardFromJpegApps } from './chalkboard';
 import type { SpecFinding, SpecXml } from './spec-check';
-import { bareXml } from './xml-prolog';
+import { specDoc } from './spec-check';   // 【変更 0.2141】簡易整合確認と同じ読み方・同じ解析を使い回す (0.2140 までは bareXml を自分で呼んだ)
 import { xmlParserError } from './xml-error';   // 【追加 0.1931】parsererror の見分けを 1 つに (36 回目のレビュー RF1)
 
 const PHOTO_DIVISIONS = ['着手前及び完成写真', '施工状況写真', '安全管理写真', '使用材料写真',
@@ -42,9 +42,8 @@ const up = (s: string) => s.toUpperCase();
 const dirOf = (p: string) => p.slice(0, p.lastIndexOf('/') + 1);
 const baseOf = (p: string) => p.slice(p.lastIndexOf('/') + 1);
 const nameOf = (e: Element) => e.localName || e.nodeName;
-function parse(text: string): Element | null {
-  const clean = bareXml(text, true);   // 【変更 0.1911】common/xml-prolog (RF1)
-  const doc = new DOMParser().parseFromString(clean, 'text/xml');
+function parse(x: SpecXml, docs?: Map<SpecXml, Document>): Element | null {
+  const doc = specDoc(x, docs);
   if (xmlParserError(doc) || !doc.documentElement) return null;
   return doc.documentElement;
 }
@@ -57,23 +56,26 @@ function leaf(el: Element, name: string): string {
 function leaves(el: Element): Map<string, string> {
   const out = new Map<string, string>();
   const queue: Element[] = [el];
+  // 【変更 0.2141】子は兄弟のつながりでたどる (e.children を作らない。写真 3 万枚で 0.8 秒 → 0.2 秒ほど)。順は同じ
   for (let i = 0; i < queue.length; i++) {
-    const e = queue[i], kids = e.children;
-    if (!kids.length) { const n = nameOf(e); if (!out.has(n)) out.set(n, (e.textContent || '').trim()); continue; }
-    for (let k = 0; k < kids.length; k++) queue.push(kids[k]);
+    const e = queue[i];
+    let c = e.firstElementChild;
+    if (!c) { const n = nameOf(e); if (!out.has(n)) out.set(n, (e.textContent || '').trim()); continue; }
+    for (; c; c = c.nextElementSibling) queue.push(c);
   }
   return out;
 }
 
 /** 成果品の PHOTO.XML から、確かめる写真の並び (写真の中身はまだ読まない) */
-export function photoPlan(files: string[], xmls: SpecXml[]): SpecPhoto[] {
+// 【変更 0.2141】docs: 簡易整合確認 (specCheck) に渡したものと同じ控えを渡すと、管理ファイルを読み直さない
+export function photoPlan(files: string[], xmls: SpecXml[], docs?: Map<SpecXml, Document>): SpecPhoto[] {
   const byUp = new Map<string, string>();
   for (const p of files) byUp.set(up(p), p);
   const index = new Map<string, { start: string; end: string; construction: boolean }>();   // 根 (大文字) → 工期
   for (const x of xmls) {
     const b = up(baseOf(x.path));
     if (b !== 'INDEX_C.XML' && b !== 'INDEX_D.XML') continue;
-    const r = parse(x.text);
+    const r = parse(x, docs);
     if (!r) continue;
     const c = b === 'INDEX_C.XML';
     index.set(up(dirOf(x.path)), { start: leaf(r, c ? '工期開始日' : '履行期間-着手'), end: leaf(r, c ? '工期終了日' : '履行期間-完了'), construction: c });
@@ -85,12 +87,12 @@ export function photoPlan(files: string[], xmls: SpecXml[]): SpecPhoto[] {
     const rootDir = up(dirOf(dir.slice(0, -1)));
     const term = index.get(rootDir);
     if (!term) continue;   // 根の管理ファイルの無い PHOTO.XML は見ない
-    const r = parse(x.text);
+    const r = parse(x, docs);
     if (!r) continue;   // 書き方の誤りは簡易整合確認の本体が言う
     const stack: Element[] = [r];
     while (stack.length) {
       const e = stack.pop() as Element;
-      if (nameOf(e) !== '写真情報') { for (let i = e.children.length - 1; i >= 0; i--) stack.push(e.children[i]); continue; }
+      if (nameOf(e) !== '写真情報') { for (let c = e.lastElementChild; c; c = c.previousElementSibling) stack.push(c); continue; }   // 【変更 0.2141】兄弟でたどる
       const lv = leaves(e);   // 【変更 0.2081】1 回だけたどる
       const name = lv.get('写真ファイル名') ?? '';
       if (!name) continue;
@@ -207,7 +209,9 @@ export function photoSpecFindings(photos: SpecPhoto[]): SpecFinding[] {
   for (const list of byHash.values()) {
     if (list.length < 2) continue;
     for (const p of list) {
-      const others = list.filter(q => q !== p);
+      // 【変更 0.2141】例に出すのは 3 枚と「ほか」だけなので、先頭の 4 枚から選ぶ (0.2140 は 1 枚ごとに全部から除いた並びを作り、
+      //   同じ写真が n 枚あると n の 2 乗。同じ中身の 3 万枚の合成の成果品で 11 秒止まった)。文は同じ
+      const others = list.slice(0, 5).filter(q => q !== p);   // 4 枚以上残れば「ほか」が付く (全部から除いたときと同じ)
       out.push({ path: p.path as string, level: 'warn', msg: '中身が同じ写真があります (' + eg(others, q => baseOf(q.path as string)) + ')',
         fix: '同じ写真を 2 回納めていないか確かめてください' });
     }

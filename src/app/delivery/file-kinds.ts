@@ -322,7 +322,7 @@ export function recordLeaves(node: ParentNode | null): Element[] {
   if (!node) return [];
   let v = recordLeafCache.get(node);
   if (v === undefined) {
-    v = Array.from(node.querySelectorAll('*')).filter((el: any) => el.children.length === 0);
+    v = Array.from(node.querySelectorAll('*')).filter(el => !el.firstElementChild);   // 【変更 0.2141】children を作らない
     recordLeafCache.set(node, v);
   }
   return v;
@@ -485,10 +485,14 @@ export function extractRecordFields(recordNode: ParentNode | null) {
 //   まとまり (工種-工法型式・水系-路線情報 › 測点情報 など) の名前を group に入れる。同じ名前のまとまりが並ぶときは (1)・(2) と番号を付ける。
 //   0.1041 までは 3 段目より深い葉を捨てたので、全体情報に測点情報・距離標情報が出ず、工種-工法型式を並べると工種・工法型式が
 //   どの組のものか分からなかった (使う人の目で通しで使った確認_1011 の #3)。フォルダの管理ファイル (PHOTO.XML など) は今までどおり 2 段まで
+// 【変更 0.2141】フォルダの管理ファイル (deep でない) は、ファイル 1 つ分の記録 (写真情報・図面情報・打合せ簿情報など、2 段までの葉に
+//   納めたファイルの名前 (namesDeliveredFile) があるルートの子) の葉を入れない (folderShallowLeaves)。0.2140 までは名前に REC・FILE を含む
+//   記録しか見分けず、PHOTO フォルダの情報に写真 1 枚ごとの シリアル番号・写真ファイル名・工種… が全部並んだ (写真 3,000 枚で 3 万行。
+//   3 万枚では 39 万行で、PHOTO フォルダを選ぶと属性の欄が固まり、ツリーの行の説明にも同じ HTML を持った)。44 回目のレビュー
 export function extractFolderItems(xmlDoc: Document, deep = false): RecordItem[] {
   let root = xmlDoc.documentElement;
-  const leaves = Array.from(root.querySelectorAll('*')).filter((el: any) => {
-    if (el.children.length > 0) return false;
+  const leaves = !deep ? folderShallowLeaves(root) : Array.from(root.querySelectorAll('*')).filter((el: any) => {
+    if (el.firstElementChild) return false;   // 【変更 0.2141】children を作らない
     let p = el.parentNode;
     let depth = 0;
     while (p && p !== root) {
@@ -515,6 +519,28 @@ export function extractFolderItems(xmlDoc: Document, deep = false): RecordItem[]
       if (chain.length) it.group = chain.join(' › ');
     }
     out.push(it);
+  }
+  return out;
+}
+/** 【追加 0.2141】フォルダの管理ファイルの、記録の外で深さ 2 までの葉 (根との間の要素が 2 つまで。名前に REC を含む要素・FILE の下は見ない)。
+ *  ルートの子ごとに見て、その中の葉に納めたファイルの名前があれば、ファイルの記録として全部を除く。順は文書の順 */
+export function folderShallowLeaves(root: Element): Element[] {
+  const out: Element[] = [];
+  for (let top: Element | null = root.firstElementChild; top; top = top.nextElementSibling) {
+    const block: Element[] = [];
+    let record = false;
+    const visit = (el: Element, depth: number) => {   // depth: 根と el の間の要素の数
+      if (!el.firstElementChild) {
+        block.push(el);
+        if (!record && /ファイル名$/.test(el.nodeName) && namesDeliveredFile(el.nodeName, (el.textContent || '').trim())) record = true;
+        return;
+      }
+      const n = el.nodeName.toUpperCase();
+      if (n.includes('REC') || n === 'FILE' || depth >= 2) return;
+      for (let c: Element | null = el.firstElementChild; c; c = c.nextElementSibling) visit(c, depth + 1);
+    };
+    visit(top, 0);
+    if (!record) for (const el of block) out.push(el);
   }
   return out;
 }
