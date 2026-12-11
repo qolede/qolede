@@ -88,7 +88,7 @@ const SETTINGS = {
 };
 
 export const IFC_VERTEX_BYTES = 32;   // 位置 3f・法線 3f・色 4ub・物の通し番号 1f
-export interface IfcBatch { data: ArrayBuffer; nV: number; idx: Uint32Array; alpha: boolean }
+export interface IfcBatch { data: ArrayBuffer; nV: number; idx: Uint32Array; alpha: boolean; uv?: Float32Array; tex?: number }   // 【変更 0.2062】uv・tex は 3D メッシュの貼る画像 (IFC は使わない)
 export interface IfcElem { id: number; ord: number; tris: number; box: [number, number, number, number, number, number] }
 export interface IfcGeomSink {
   alive(): boolean;

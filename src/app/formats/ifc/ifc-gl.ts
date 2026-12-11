@@ -3,6 +3,8 @@
 //   ・物の色で塗る (半透明は後から重ねる)。後から少しずつ足せる (大きなモデルは読めた分から見える)。
 //   ・選んだ物を光らせる (物の通し番号を見出しの R8 テクスチャで引くので、物がいくつあっても描く回数は増えない)。隠れていても薄く透けて見える。
 //   ・クリックした所の物を返す (通し番号を色にして裏で描き、1 画素読む)。
+//   ・【追加 0.2062】3D メッシュ (glTF・OBJ) の貼る画像 (テクスチャー)。uv と tex を持つ束は、その画像の色 × 頂点の色で塗る
+//     (画像がまだ届いていない間は頂点の色だけ)。画像の向きは glTF の決まり (v が 0 で画像の上の行)。
 // =================================================================================================
 import { compileGlProgram, Gl3d, mat4LookAt, mat4MulF32, mat4Perspective, Scene } from '../landxml/landxml-gl';
 import { IFC_VERTEX_BYTES, IfcBatch } from './ifc-geom';
@@ -14,24 +16,31 @@ layout(location = 0) in vec3 aPos;
 layout(location = 1) in vec3 aNor;
 layout(location = 2) in vec4 aCol;
 layout(location = 3) in float aOrd;
+layout(location = 4) in vec2 aUv;
 uniform mat4 uM;
 uniform highp sampler2D uSel;
 out vec3 vN;
 out vec4 vC;
+out vec2 vUv;
 flat out float vS;
 void main() {
   int e = int(aOrd);
   vS = texelFetch(uSel, ivec2(e & ${SEL_W - 1}, e >> 12), 0).r;
   vN = aNor;
   vC = aCol;
+  vUv = aUv;
   gl_Position = uM * vec4(aPos, 1.0);
 }`;
 const FS = `#version 300 es
 precision highp float;
 in vec3 vN;
 in vec4 vC;
+in vec2 vUv;
 flat in float vS;
 uniform float uXray;
+uniform sampler2D uTex;
+uniform float uUseTex;
+uniform float uCut;
 out vec4 o;
 void main() {
   if (uXray > 0.5) {
@@ -39,10 +48,16 @@ void main() {
     o = vec4(1.0, 0.55, 0.1, 0.3);
     return;
   }
+  vec3 base = vC.rgb;
+  if (uUseTex > 0.5) {
+    vec4 t = texture(uTex, vUv);
+    if (uCut > 0.5 && t.a < 0.5) discard;
+    base *= t.rgb;
+  }
   float l = length(vN);
   vec3 n = l > 1e-6 ? vN / l : vec3(0.0, 0.0, 1.0);
   float s = 0.58 + 0.27 * abs(dot(n, normalize(vec3(-0.5, 0.5, 0.75)))) + 0.15 * abs(n.x);
-  vec3 c = vC.rgb * s;
+  vec3 c = base * s;
   if (vS > 0.5) c = mix(c, vec3(1.0, 0.55, 0.1), 0.7);
   o = vec4(c, vS > 0.5 ? max(vC.a, 0.85) : vC.a);
 }`;
@@ -62,7 +77,7 @@ flat in vec4 vC;
 out vec4 o;
 void main() { o = vC; }`;
 
-type Part = { vao: WebGLVertexArrayObject | null; vb: WebGLBuffer | null; ib: WebGLBuffer | null; n: number };
+type Part = { vao: WebGLVertexArrayObject | null; vb: WebGLBuffer | null; ib: WebGLBuffer | null; n: number; ub?: WebGLBuffer | null; tex?: number };
 /** 【追加 0.787】半透明のバッチの中の 1 つの物の三角形の範囲 (索引の start から n 個) と、その重心 */
 export type GlassPiece = { part: Part; start: number; n: number; c: [number, number, number] };
 
@@ -94,6 +109,7 @@ export class IfcGl extends Gl3d {
   prog: WebGLProgram | null = null;
   progP: WebGLProgram | null = null;
   glass: Part[] = [];
+  declare parts: Part[];   // 【追加 0.2062】Gl3d の parts に、貼る画像の uv のバッファーと番号を足した形
   // 【追加 0.787】半透明の面を奥から描くための、物ごとの範囲 (多すぎるときはバッチごと) と、並べたときの目の位置
   glassPieces: GlassPiece[] = [];
   glassOrder: GlassPiece[] = [];
@@ -108,6 +124,8 @@ export class IfcGl extends Gl3d {
   touched = false;      // 利用者が動かした後は、読み足しても向きを戻さない
   hasSel = false;
   onPick: ((ord: number) => void) | null = null;
+  // 【追加 0.2062】貼る画像 (番号は束の tex)。cut は透明な所を描かない
+  texs: { t: WebGLTexture; cut: boolean }[] = [];
   private downAt: [number, number] | null = null;
   constructor(view: HTMLElement, info: HTMLElement) {
     const scene: Scene = { org: [0, 0], zBase: 0, tins: [], zr: [0, 1], box: { w: 1, h: 1, z0: 0, z1: 1, x0: 0, y0: 0 }, lines: [], cg: [], zone: null, datum: '', csText: '' };
@@ -162,10 +180,17 @@ export class IfcGl extends Gl3d {
     gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, IFC_VERTEX_BYTES, 12);
     gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 4, gl.UNSIGNED_BYTE, true, IFC_VERTEX_BYTES, 24);
     gl.enableVertexAttribArray(3); gl.vertexAttribPointer(3, 1, gl.FLOAT, false, IFC_VERTEX_BYTES, 28);
+    let ub: WebGLBuffer | null = null;
+    if (b.uv && typeof b.tex === 'number') {   // 【追加 0.2062】テクスチャーの座標は別のバッファー
+      ub = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, ub);
+      gl.bufferData(gl.ARRAY_BUFFER, b.uv, gl.STATIC_DRAW);
+      gl.enableVertexAttribArray(4); gl.vertexAttribPointer(4, 2, gl.FLOAT, false, 0, 0);
+    }
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib);
     gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, b.idx, gl.STATIC_DRAW);
     gl.bindVertexArray(null);
-    const part: Part = { vao, vb, ib, n: b.idx.length };
+    const part: Part = { vao, vb, ib, n: b.idx.length, ...(ub ? { ub, tex: b.tex } : {}) };
     (b.alpha ? this.glass : this.parts).push(part);
     if (b.alpha) {   // 【追加 0.787】
       const ps = glassPieces(part, b.data, b.idx);
@@ -181,6 +206,35 @@ export class IfcGl extends Gl3d {
     }
     this.schedule();
   }
+  /**
+   * 【追加 0.2062】i 番の貼る画像を GPU に渡す。src の大きさは呼び手が MAX_TEXTURE_SIZE 以下にする。
+   * 縮めて見たときのちらつきを抑えるため段々の縮小 (mipmap) を作る。wrap は端の扱い (横・縦。WebGL の REPEAT・CLAMP_TO_EDGE・MIRRORED_REPEAT の数)
+   */
+  setTexture(i: number, src: TexImageSource, wrap: [number, number], cut: boolean) {
+    const gl = this.gl;
+    if (!gl || !this.ready || !(i >= 0)) return;
+    const t = gl.createTexture();
+    if (!t) return;
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src);   // 色は sRGB のまま (頂点の色と同じく直さずに掛ける)
+    gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    const w = (v: number) => v === gl.CLAMP_TO_EDGE || v === gl.MIRRORED_REPEAT ? v : gl.REPEAT;
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, w(wrap[0]));
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, w(wrap[1]));
+    gl.activeTexture(gl.TEXTURE0);
+    const old = this.texs[i];
+    if (old) gl.deleteTexture(old.t);
+    this.texs[i] = { t, cut };
+    this.schedule();
+  }
+  /** 【追加 0.2062】GPU が受け取れる画像の一辺の画素の上限 (WebGL が使えなければ 0) */
+  get maxTextureSize(): number { const gl = this.gl; return gl && this.ready ? gl.getParameter(gl.MAX_TEXTURE_SIZE) as number : 0; }
   addLine(d: Float32Array) {
     const gl = this.gl;
     if (!gl || !this.ready) return;
@@ -257,7 +311,17 @@ export class IfcGl extends Gl3d {
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.selTex);
     gl.uniform1i(u('uSel'), 0);
-    const each = (list: Part[]) => { for (const p of list) { gl.bindVertexArray(p.vao); gl.drawElements(gl.TRIANGLES, p.n, gl.UNSIGNED_INT, 0); } };
+    // 【変更 0.2062】貼る画像のある束は、その画像を 1 番に結んで描く (画像がまだ無い束・透かしで描くときは頂点の色だけ)
+    gl.uniform1i(u('uTex'), 1);
+    const uUse = u('uUseTex'), uCut = u('uCut');
+    let texOn = false;
+    const texFor = (p: Part, xray: boolean) => {
+      const tx = !xray && p.tex !== undefined ? this.texs[p.tex] : undefined;
+      if (tx) { gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, tx.t); gl.activeTexture(gl.TEXTURE0); gl.uniform1f(uCut, tx.cut ? 1 : 0); }
+      if (!!tx !== texOn) { texOn = !!tx; gl.uniform1f(uUse, texOn ? 1 : 0); }
+    };
+    gl.uniform1f(uUse, 0);
+    const each = (list: Part[], xray = false) => { for (const p of list) { texFor(p, xray); gl.bindVertexArray(p.vao); gl.drawElements(gl.TRIANGLES, p.n, gl.UNSIGNED_INT, 0); } };
     // 【変更 0.787】半透明の面は、目から遠い物から描く (目が動いたら並べ直す)。0.766 までは読んだ順に描き、奥の面が手前の面の色を
     // 弱めて、前後が色から読み取れなかった (0.680 のレビューの IFC 半透明描画順)。物の中の三角形どうしの順は今までどおり
     const eachGlass = () => {
@@ -265,7 +329,7 @@ export class IfcGl extends Gl3d {
       if (key !== this.glassEye) { this.glassOrder = sortGlass(this.glassPieces, e as [number, number, number]); this.glassEye = key; }
       let vao: WebGLVertexArrayObject | null = null;
       for (const p of this.glassOrder) {
-        if (p.part.vao !== vao) { vao = p.part.vao; gl.bindVertexArray(vao); }
+        if (p.part.vao !== vao) { vao = p.part.vao; texFor(p.part, false); gl.bindVertexArray(vao); }
         gl.drawElements(gl.TRIANGLES, p.n, gl.UNSIGNED_INT, p.start * 4);
       }
     };
@@ -277,7 +341,7 @@ export class IfcGl extends Gl3d {
     if (this.hasSel) {   // 隠れている所も透かして見せる
       gl.depthFunc(gl.ALWAYS);
       gl.uniform1f(u('uXray'), 1);
-      each(this.parts);
+      each(this.parts, true);
       eachGlass();
     }
     gl.depthMask(true);
@@ -333,6 +397,9 @@ export class IfcGl extends Gl3d {
     const gl = this.gl;
     if (gl) {
       for (const p of this.glass) { gl.deleteBuffer(p.vb); gl.deleteBuffer(p.ib); gl.deleteVertexArray(p.vao); }
+      for (const p of [...this.parts, ...this.glass]) if (p.ub) gl.deleteBuffer(p.ub);   // 【追加 0.2062】
+      for (const x of this.texs) if (x) gl.deleteTexture(x.t);
+      this.texs = [];
       if (this.prog) gl.deleteProgram(this.prog);
       if (this.progP) gl.deleteProgram(this.progP);
       if (this.selTex) gl.deleteTexture(this.selTex);

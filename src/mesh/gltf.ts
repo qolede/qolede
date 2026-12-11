@@ -13,6 +13,7 @@ import {
   GeomBuilder, MeshError, Y_UP_TO_Z_UP, fromQuat, identity, linearToSrgb, mat4Mul, scaling, translation, utf8,
   DEFAULT_GREY, type Mat4, type MatSpec, type MeshResult, type Progress,
 } from './common';
+import type { MeshTexture } from './types';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type J = any;
@@ -217,6 +218,50 @@ export async function readGltf(bytes: Uint8Array, onProgress?: Progress, externa
     if (im.uri && !im.uri.startsWith('data:')) return safeUri(im.uri);
     return im.name ?? (im.mimeType ? `embedded image ${src} (${im.mimeType})` : `embedded image ${src}`);
   };
+  // 【追加 0.2062】貼る画像 (テクスチャー)。three.js の GLTFLoader (MIT) と同じく、画像は bufferView (GLB の中)・data: の URI・外のファイル
+  // (同じフォルダから本体が探す)。ブラウザが復号できる source (PNG・JPEG) → EXT_texture_webp → EXT_texture_avif の順に選び、
+  // KHR_texture_basisu (KTX2) だけのものは読めない。端の扱いは sampler の wrapS・wrapT (既定は繰り返す)。
+  // 座標は TEXCOORD_n (n は texCoord。KHR_texture_transform の texCoord が先) に KHR_texture_transform (offset・rotation・scale) を掛ける
+  const samplers: J[] = json.samplers ?? [];
+  const texCache = new Map<string, MeshTexture | null>();
+  const texOf = (ti: J, cut: boolean): MeshTexture | undefined => {
+    if (!ti || typeof ti.index !== 'number') return undefined;
+    const key = ti.index + (cut ? 'c' : '');
+    if (texCache.has(key)) return texCache.get(key) ?? undefined;
+    let tex: MeshTexture | null = null;
+    const t = textures[ti.index];
+    const ex = t?.extensions ?? {};
+    const src = t ? (t.source ?? ex.EXT_texture_webp?.source ?? ex.EXT_texture_avif?.source) : undefined;
+    const im = typeof src === 'number' ? images[src] : undefined;
+    if (t && src === undefined && ex.KHR_texture_basisu) gb.warn('KTX2 (Basis Universal) の画像は読めないので、その面は材質の色で描きました', 'basisu');
+    if (im) {
+      const smp = typeof t.sampler === 'number' ? samplers[t.sampler] ?? {} : {};
+      const wrap: [number, number] = [smp.wrapS ?? 10497, smp.wrapT ?? 10497];
+      const base = { ...(wrap[0] !== 10497 || wrap[1] !== 10497 ? { wrap } : {}), ...(cut ? { cut } : {}) };
+      if (im.bufferView !== undefined) {
+        try { tex = { ...base, name: im.name ?? undefined, bytes: viewBytes(im.bufferView).data.slice(), mime: typeof im.mimeType === 'string' ? im.mimeType : undefined }; }
+        catch (e) { gb.warn(`画像 ${src} のデータを読めません (${e instanceof Unreadable ? e.why : String(e)})`, 'img:' + src); }
+      } else if (typeof im.uri === 'string') {
+        const m = /^data:([^,;]*)([^,]*?),(.*)$/s.exec(im.uri);
+        if (m) {
+          try { tex = { ...base, bytes: /;base64$/i.test(m[2]) ? base64ToBytes(m[3]) : new TextEncoder().encode(decodeURIComponent(m[3])), mime: m[1] || undefined }; }
+          catch { gb.warn(`画像 ${src} の data: の URI を読めません`, 'img:' + src); }
+        } else tex = { ...base, name: safeUri(im.uri) };
+      }
+    }
+    texCache.set(key, tex);
+    return tex ?? undefined;
+  };
+  // 材質ごとの、色の画像に使うテクスチャーの座標の組の番号と変換 (u' = a u + b v + c、v' = d u + e v + f)
+  const matUv: ({ set: number; xf: number[] | null } | null)[] = [];
+  const uvXf = (tt: J): number[] | null => {
+    if (!tt) return null;
+    const ox = +(tt.offset?.[0] ?? 0) || 0, oy = +(tt.offset?.[1] ?? 0) || 0, r = +(tt.rotation ?? 0) || 0;
+    const sx = +(tt.scale?.[0] ?? 1), sy = +(tt.scale?.[1] ?? 1);
+    const c = Math.cos(r), s = Math.sin(r), kx = isFinite(sx) ? sx : 1, ky = isFinite(sy) ? sy : 1;
+    // 拡張の決まり: T(offset) · R(rotation) · S(scale)。R は [cos sin; -sin cos]
+    return [c * kx, s * ky, ox, -s * kx, c * ky, oy];
+  };
   const matSpecs: MatSpec[] = (json.materials ?? []).map((m: J, i: number) => {
     const pbr = m.pbrMetallicRoughness ?? {};
     const sg = m.extensions?.KHR_materials_pbrSpecularGlossiness;
@@ -230,6 +275,14 @@ export async function readGltf(bytes: Uint8Array, onProgress?: Progress, externa
       schema: sg ? 'glTF KHR_materials_pbrSpecularGlossiness' : 'glTF pbrMetallicRoughness',
       textureName: texName(sg?.diffuseTexture ?? pbr.baseColorTexture),
     };
+    const ti = sg?.diffuseTexture ?? pbr.baseColorTexture;   // 【追加 0.2062】
+    const tex = texOf(ti, m.alphaMode === 'MASK' || m.alphaMode === 'BLEND');
+    if (tex) {
+      spec.texture = tex;
+      const tt = ti.extensions?.KHR_texture_transform;
+      const set = typeof tt?.texCoord === 'number' ? tt.texCoord : typeof ti.texCoord === 'number' ? ti.texCoord : 0;
+      matUv[i] = { set, xf: uvXf(tt) };
+    }
     if (opacity < 1) spec.opacity = Math.max(0.05, opacity);
     if (typeof pbr.roughnessFactor === 'number') spec.roughness = pbr.roughnessFactor;
     if (typeof pbr.metallicFactor === 'number') spec.metallic = pbr.metallicFactor > 0.5;
@@ -314,7 +367,24 @@ export async function readGltf(bytes: Uint8Array, onProgress?: Progress, externa
             }
           }
           idx = tri;
-          gb.addMesh(el, bucketFor(prim.material, vcolor), P, Nrm, idx, world);
+          // 【追加 0.2062】色の画像のある材質は、その組のテクスチャーの座標を渡す (無ければ 0, 0 で材質の色 × 画像の 1 点)
+          let uv: Float32Array | null = null;
+          const mu = typeof prim.material === 'number' ? matUv[prim.material] : null;
+          if (mu) {
+            const ai = prim.attributes['TEXCOORD_' + mu.set];
+            if (ai !== undefined) {
+              const T = readAcc(ai) as Float32Array;
+              if (T.length >= nv * 2) {
+                if (mu.xf) {
+                  const x = mu.xf, o = new Float32Array(nv * 2);
+                  for (let i = 0; i < nv; i++) { const u0 = T[i * 2], v0 = T[i * 2 + 1]; o[i * 2] = x[0] * u0 + x[1] * v0 + x[2]; o[i * 2 + 1] = x[3] * u0 + x[4] * v0 + x[5]; }
+                  uv = o;
+                } else uv = T;
+              }
+            }
+            if (!uv) gb.warn(`形「${mname}」はテクスチャーの座標 (TEXCOORD_${mu.set}) が無いので、画像を貼れません`, 'nouv:' + mname);
+          }
+          gb.addMesh(el, bucketFor(prim.material, vcolor), P, Nrm, idx, world, uv);
         } else if (mode === 1 || mode === 2 || mode === 3) {
           const seq = idx ?? Uint32Array.from({ length: nv }, (_, i) => i);
           const seg: number[] = [];

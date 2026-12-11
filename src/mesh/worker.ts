@@ -11,7 +11,7 @@ self.onmessage = async (e: MessageEvent) => {
   try {
     const r = await readMesh(new Uint8Array(buffer), undefined, { mtl, externals });
     const geom = meshToStepGeom(r.geometry);
-    (self as unknown as Worker).postMessage({ ok: true, geom, notes: r.geometry.warnings, info: r.info }, geom.batches.flatMap(b => [b.data, b.idx.buffer as ArrayBuffer]));
+    (self as unknown as Worker).postMessage({ ok: true, geom, notes: r.geometry.warnings, info: r.info }, geom.batches.flatMap(b => [b.data, b.idx.buffer as ArrayBuffer, ...(b.uv ? [b.uv.buffer as ArrayBuffer] : [])]));
   } catch (err) {
     (self as unknown as Worker).postMessage({ ok: false, error: String((err as Error)?.message || err) });
   }

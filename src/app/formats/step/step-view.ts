@@ -13,6 +13,7 @@ import type { MeshExtras } from './step-read';
 import { GlNote } from '../../shell/gl-note';   // 【追加 0.1017】WebGL2 が使えない・止まったときの知らせ
 import { htmlEl } from '../../../common/html';   // 【変更 0.1674】要素を作る小道具は common/html の htmlEl に 1 つ (0.1673 まではこのファイルに写しがあった)
 import { mbText } from '../../../common/size-text';   // 【追加 0.1991】
+import { loadMeshTextures, textureNotes } from './mesh-texture';   // 【追加 0.2062】
 
 // 【変更 0.769】BREP は単位を持たないので、数値のまま単位を付けない。0.766 までは BREP にも mm・m を付け、同じ概要の「単位なし」と食い違った
 // (0.758 のレビューの BREP 寸法単位)
@@ -50,6 +51,7 @@ export const StepView = {
   file: null as Blob | null,
   format: 'step' as StepFormat,
   extras: null as (() => Promise<MeshExtras | null>) | null,   // 【追加 0.1168】3D メッシュの関係ファイル (OBJ の .mtl・glTF の .bin) を同じフォルダから読む口
+  textureFile: null as ((name: string) => Blob | null) | null,   // 【追加 0.2062】貼る画像を名前で同じフォルダから探す口
   meshInfo: null as Record<string, string | number> | null,   // 【追加 0.1168】3D メッシュの読み取りの見出し (形式・作成ソフト・単位など)
   nodes: [] as Row[],                       // 木の行の番号 → 部品
   top: [] as number[],                      // 一番上の行
@@ -57,9 +59,10 @@ export const StepView = {
   sel: null as number | null,
   fontSize: 13,
   seq: 0,
-  async show(host: HTMLElement, file: Blob, format: StepFormat, alive: () => boolean, note: (m: string[]) => void, extras?: () => Promise<MeshExtras | null>) {
+  async show(host: HTMLElement, file: Blob, format: StepFormat, alive: () => boolean, note: (m: string[]) => void, extras?: () => Promise<MeshExtras | null>, textureFile?: (name: string) => Blob | null) {
     StepView.dispose();
     StepView.extras = extras || null;
+    StepView.textureFile = textureFile || null;
     const seq = StepView.seq;
     const ok = () => alive() && seq === StepView.seq;
     host.textContent = '';
@@ -181,6 +184,14 @@ export const StepView = {
     if (StepView.format === 'brep') notes.push('BREP は単位を持たないため、ファイルの数値のまま描いています');
     notes.push(...meshNotes);
     if (notes.length) note(notes);
+    // 【追加 0.2062】貼る画像 (テクスチャー) は形を描いた後で読み、届いたものから貼る
+    const texs = geom.textures;
+    geom.textures = undefined;
+    if (texs?.length) {
+      const rep = await loadMeshTextures(texs, gl, StepView.textureFile, () => ok() && StepView.gl === gl);
+      const tn = textureNotes(rep);
+      if (tn.length && ok() && StepView.gl === gl) note(tn);
+    }
   },
   // ---- 木 ----
   buildTree() {
@@ -435,6 +446,6 @@ export const StepView = {
     if (StepView.gl) { StepView.gl.dispose(); StepView.gl = null; }
     if (StepView.host) StepView.host.classList.remove('md-map');
     StepView.host = null; StepView.wrap = null; StepView.tree = null; StepView.side = null; StepView.info = null;
-    StepView.geom = null; StepView.head = null; StepView.file = null; StepView.meshInfo = null; StepView.extras = null; StepView.nodes = []; StepView.top = []; StepView.rows = new Map(); StepView.sel = null;
+    StepView.geom = null; StepView.head = null; StepView.file = null; StepView.meshInfo = null; StepView.extras = null; StepView.textureFile = null; StepView.nodes = []; StepView.top = []; StepView.rows = new Map(); StepView.sel = null;
   }
 };
