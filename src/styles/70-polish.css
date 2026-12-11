@@ -783,6 +783,9 @@
 
         /* 【追加 0.1048】狭いときは操作盤の道具の文字を隠して 1 段に収める (#18。押す所の名前は title と aria-label に残る) */
         &.dock-lean #dock-tools .tb-cap { display: none; }
+        /* 【追加 0.2221】広い画面でも道具が 1 段に収まらないときは、回転のボタンを倍率のメニューへ移す前に文字を隠す (TouchUi.updateRot) */
+        &.dock-lean-rot #dock-tools .tb-cap { display: none; }
+        &.dock-lean-rot:not(.dock-compact) #dock-file { width: calc(170px * var(--tb-scale)); }   /* ファイルの位置の欄も少し詰める (長い名前は … で切る) */
       }
 
       /* 【追加 0.1118】暗号化した ZIP の合言葉を聞く画面 (delivery/zip-password) */

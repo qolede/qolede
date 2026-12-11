@@ -52,6 +52,7 @@ import { EARLY_RECENT_MS, RecentOpen } from './recent-open';   // 【追加 0.92
 import { isGoneError } from '../../common/errors';   // 【追加 0.929】
 import { RecentStore } from '../../common/recent-store';   // 【追加 0.929】
 import { GeoOverlay } from '../formats/geo/geo-overlay';   // 【追加 0.955】
+import { ViewTurn } from '../base/view-turn';   // 【追加 0.2221】
 // 【追加 0.819】ZIP の記録の CRC が 0 で中身と合わないものは、開くのを続けて札で知らせる (納品 ZIP・Office の部品など、画面の側で開くもの)
 ZipReader.onCrcZero = (name: string) => showToast(ZipReader.crcZeroText(name), 'warn');
 // =================================================================================================
@@ -1090,8 +1091,9 @@ document.addEventListener('mouseup', () => {
   });
   window.addEventListener('mousemove', (e) => {
     if (!g) return;
-    g.el.scrollLeft = g.l - (e.clientX - g.x);
-    g.el.scrollTop = g.t - (e.clientY - g.y);
+    const [dx, dy] = ViewTurn.vec(g.el, e.clientX - g.x, e.clientY - g.y);   // 【変更 0.2221】表示の欄ごと回しているときも、つかんだ向きに動かす
+    g.el.scrollLeft = g.l - dx;
+    g.el.scrollTop = g.t - dy;
   });
   window.addEventListener('mouseup', () => { if (g) { g = null; document.body.classList.remove('qd-grabbing'); } });
 })();
