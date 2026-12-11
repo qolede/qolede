@@ -1,11 +1,13 @@
+import { ignored } from '../../common/ignore';
 import { blobUrl } from '../../common/dispose';
 import { dczThumbnail } from '../../cad-engine/dcz-thumb';   // 【追加 0.1761】
-import { CAD_FILE_BYTES, EPUB_FILE_BYTES, LANDXML_THUMB_BYTES, OFFICE_THUMB_FILE_BYTES, THUMB_RELEASE_MARGIN_PX, THUMB_RENDER_MARGIN_PX } from '../../common/limits';   // 【変更 0.516】上限は台帳から
+import type { CadDocument } from '../../cad-engine/index';   // 【追加 0.2081】
+import { CAD_FILE_BYTES, CAD_THUMB_AHEAD_BYTES, CAD_THUMB_PARALLEL, EPUB_FILE_BYTES, LANDXML_THUMB_BYTES, OFFICE_THUMB_FILE_BYTES, THUMB_RELEASE_MARGIN_PX, THUMB_RENDER_MARGIN_PX } from '../../common/limits';   // 【変更 0.516】上限は台帳から
 import { failReason } from '../../common/errors';   // 【追加 0.848】
 import { must } from '../base/prelude';
 import { OfficeCore } from '../../office-core/index';   // 【追加 0.299】0.298 までは window から名前で使っていた
 import { CadRenderer } from '../formats/cad/cad-renderer';
-import { parseCadInWorker } from '../formats/cad/cad-worker-pool';   // 【変更 0.1563】0.1562 までは cad-renderer の出し直しから
+import { cadParseSlots, cancelCadParse, parseCadInWorker } from '../formats/cad/cad-worker-pool';   // 【変更 0.1563】0.1562 までは cad-renderer の出し直しから
 import { AppState, createTrackedObjectURL, revokePreviewUrl } from '../base/app-state';
 import { fileOf } from '../base/file-rec';
 import { OoxmlLib } from '../formats/office/ooxml-lib';
@@ -78,6 +80,45 @@ function isThumbTaskStale(task: ThumbTask) {
   if (task.canvas && task.canvas.isConnected === false) return true;
   return false;
 }
+// 【追加 0.2081】図面の縮小画像は、図形の読み取り (Worker) を先の予約の分まで同時に始める (41 回目のレビュー、速さ)。
+//   0.2030 までは 1 枚ずつ「読み取り (Worker) → 受け取り・描く (本体)」を順に行い、読み取りの間は本体が空き、描く間は Worker が空いた。
+//   3 MB の SFC 60 枚の一覧で、見えている 40 枚がそろうまで 12.4 秒 (1 枚 0.31 秒、うち本体 0.12 秒)。
+//   描くのは今までどおり 1 枚ずつ予約の順に本体で行い、読み取りだけを CAD_THUMB_PARALLEL 本 (コアの数 - 1 まで) 同時に走らせる。
+//   同時に読む図面の大きさの合計は CAD_THUMB_AHEAD_BYTES まで (大きな図面は今までどおり 1 枚ずつ)。先に読むのは表示範囲の近くの予約だけで、
+//   一覧を作り直した・通り過ぎた予約の読み取りは取り消す。右の表示の図面を読んでいる間は、先の分を始めない。
+export const CadThumbAhead = {
+  running: 0, bytes: 0, seq: 0,
+  max() { return Math.max(1, Math.min(CAD_THUMB_PARALLEL, (navigator.hardwareConcurrency || 2) - 1)); },
+  /** この予約の図面の読み取りを始める (始めていれば何もしない)。ほかに走っているときは大きさの合計の上限を見る */
+  start(task: ThumbTask, force: boolean): boolean {
+    if (task.cadDoc) return true;
+    const file = task.fileData.file;
+    if (task.fileData.type !== 'cad' || !file || file.size > CAD_FILE_BYTES) return false;
+    if (!force && (CadThumbAhead.running >= CadThumbAhead.max() || CadThumbAhead.bytes + file.size > CAD_THUMB_AHEAD_BYTES)) return false;
+    const size = file.size, slot = 'thumb-ahead-' + (++CadThumbAhead.seq);
+    CadThumbAhead.running++;
+    CadThumbAhead.bytes += size;
+    task.cadSlot = slot;
+    task.cadDoc = parseCadInWorker(file, 8000, slot).finally(() => { CadThumbAhead.running--; CadThumbAhead.bytes -= size; });
+    task.cadDoc.catch(e => ignored('先に読んだまま使わなかったときは知らせない', e));   // 失敗は描くときに受ける (先に読んだまま使わなかったときも、知らせを出さない)
+    return true;
+  },
+  /** 先に始めた読み取りを取り消す (一覧を作り直した・通り過ぎた予約) */
+  cancel(task: ThumbTask) {
+    if (task.cadSlot) cancelCadParse(task.cadSlot);
+    task.cadDoc = undefined;
+    task.cadSlot = undefined;
+  },
+  /** 予約の列の先頭から、表示範囲の近くの図面の読み取りを空いている分だけ始める */
+  fill(queue: ThumbTask[]) {
+    if (cadParseSlots.has('preview')) return;   // 右の表示の図面を読んでいる間は、先の分を始めない (表示の読み取りを遅らせない)
+    for (const t of queue) {
+      if (CadThumbAhead.running >= CadThumbAhead.max()) return;
+      if (t.cadDoc || t.fileData.type !== 'cad' || isThumbTaskStale(t) || !isThumbNear(t.canvas)) continue;
+      if (!CadThumbAhead.start(t, false) && t.fileData.file && t.fileData.file.size <= CAD_FILE_BYTES) return;   // 大きさの合計で入らない: 順番を守って待つ
+    }
+  },
+};
 export function releaseGalleryCanvases() {
   bumpGalleryGeneration();
   thumbObserver.disconnect();
@@ -142,6 +183,7 @@ export async function processThumbQueue() {
     // 【変更 0.109】判定を isThumbTaskStale() にまとめ、世代番号でも見る。
     if (isThumbTaskStale(task)) {
       if (task.url) revokePreviewUrl(task.url);
+      CadThumbAhead.cancel(task);   // 【追加 0.2081】
       continue;
     }
     // 【追加 0.904】通り過ぎたタイルの予約は作らずに戻す (0.877 のレビューの P2)。0.902 までは、一覧を下まで流すと、通り過ぎた全部のタイルの
@@ -149,9 +191,12 @@ export async function processThumbQueue() {
     // タイルが表示範囲 (± THUMB_RENDER_MARGIN_PX) の外なら、見張りに戻す。次に見えたときに改めて予約される
     if (!isThumbNear(task.canvas)) {
       if (task.url) revokePreviewUrl(task.url);
+      CadThumbAhead.cancel(task);   // 【追加 0.2081】
       requeueThumbLater(task.canvas);
       continue;
     }
+    // 【追加 0.2081】この図面と、続く予約の図面の読み取りを始める (描くのはこの後 1 枚ずつ)
+    if (task.fileData.type === 'cad') { CadThumbAhead.start(task, true); CadThumbAhead.fill(AppState.thumbQueue); }
     ThumbProgress.update(true);
     task.canvas.classList.add('qd-thumb-making');   // 【追加 0.1772】作っている最中のタイル
     try {
@@ -162,7 +207,8 @@ export async function processThumbQueue() {
       // 移動後も描かれていた (0.107 の実測で 12 枚中 1 枚)。
       const stale = () => isThumbTaskStale(task);
       if (task.fileData.type === 'cad') {
-        await renderCadThumbnail(fileOf(task.fileData), task.canvas, px, stale);
+        await renderCadThumbnail(fileOf(task.fileData), task.canvas, px, stale, task.cadDoc as Promise<CadDocument> | undefined);
+        task.cadDoc = undefined;
       } else if (task.fileData.type === 'office') {   // 【追加 0.181】
         await renderOfficeThumbnail(task.fileData, task.canvas, px, stale);
       } else if (task.fileData.type === 'text') {     // 【追加 0.183】
@@ -464,7 +510,7 @@ export const DczEarlyThumb = {
     return true;
   },
 };
-async function renderCadThumbnail(file: File, canvas: ThumbCanvas, px: number, stale: () => boolean) {
+async function renderCadThumbnail(file: File, canvas: ThumbCanvas, px: number, stale: () => boolean, ahead?: Promise<CadDocument>) {   // 【変更 0.2081】ahead = 先に始めた読み取り
   try {
     const size = px || 150;
     // 【追加 0.1761】DynaCAD の図面 (dcz・pzd) は、作り終わるまでの間、ファイルの先頭にある DynaCAD の縮小画像を出しておく (作者の求め)。
@@ -477,7 +523,7 @@ async function renderCadThumbnail(file: File, canvas: ThumbCanvas, px: number, s
       throw new Error('大きな図面なので縮小画像を作らない');
     }
     let doc;
-    try { doc = await parseCadInWorker(file, 8000); }
+    try { doc = await (ahead || parseCadInWorker(file, 8000)); }
     catch (e) { if (early) { console.warn('CADサムネイル生成エラー (DynaCAD の縮小画像のまま):', file.name, e); canvas.__renderedPx = size; return; } throw e; }
     // 【追加 0.109】解析中にフォルダを移られていたら、ここで捨てる。
     // 描いても誰も見ないうえ、作り直された一覧を汚す可能性がある。

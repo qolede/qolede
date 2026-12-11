@@ -65,6 +65,7 @@ export const SxfCheck = {
     let outside = 0, small = 0, big = 0, shortV = 0, dup = 0;
     const seen = new Set<string>();
     const r6 = (v: number) => Math.round(v * 1e4) / 1e4;
+    const j = (v: unknown) => (v === undefined || v === null ? '' : String(v));
     for (const e of ents) {
       const p = e.properties();
       if (EXCLUDED.test(p.layerName || '')) continue;
@@ -77,13 +78,18 @@ export const SxfCheck = {
         else if (e.h > 20 + 0.01) big++;
       }
       let key = '';
-      const a = [p.layerName, p.color ? String(p.color.r) + ',' + p.color.g + ',' + p.color.b : '', p.lineTypeName, p.lineWeightMm].join('|');
+      // 【変更 0.2081】鍵の文字を配列を作らずに組み立てる (41 回目のレビュー、速さ。34 万図形で 0.37 秒 → 下の表)。文字は今までと同じ
+      //   (join は undefined・null を空にするので、j で同じにする。線の端の並べ替えも sort と同じ順)
+      const pc = p.color;
+      const a = j(p.layerName) + '|' + (pc ? String(pc.r) + ',' + pc.g + ',' + pc.b : '') + '|' + j(p.lineTypeName) + '|' + j(p.lineWeightMm);
       if (e instanceof CadLine) {
-        if (Math.hypot(e.endPt.x - e.startPt.x, e.endPt.y - e.startPt.y) < 0.01) shortV++;
-        const [s, t] = [e.startPt, e.endPt].sort((m, n) => m.x - n.x || m.y - n.y);
-        key = 'L' + [s.x, s.y, t.x, t.y].map(r6).join(',');
-      } else if (e instanceof CadArc) key = 'A' + [e.centerPt.x, e.centerPt.y, e.r, e.sa, e.ea, e.isCw ? 1 : 0].map(Number).map(r6).join(',');
-      else if (e instanceof CadCircle) key = 'C' + [e.centerPt.x, e.centerPt.y, e.r].map(r6).join(',');
+        const s0 = e.startPt, t0 = e.endPt;
+        if (Math.hypot(t0.x - s0.x, t0.y - s0.y) < 0.01) shortV++;
+        const swap = (t0.x - s0.x || t0.y - s0.y) < 0;   // sort の比べ (m.x - n.x || m.y - n.y) が負なら入れ替える
+        const s = swap ? t0 : s0, t = swap ? s0 : t0;
+        key = 'L' + r6(s.x) + ',' + r6(s.y) + ',' + r6(t.x) + ',' + r6(t.y);
+      } else if (e instanceof CadArc) key = 'A' + r6(Number(e.centerPt.x)) + ',' + r6(Number(e.centerPt.y)) + ',' + r6(Number(e.r)) + ',' + r6(Number(e.sa)) + ',' + r6(Number(e.ea)) + ',' + (e.isCw ? 1 : 0);
+      else if (e instanceof CadCircle) key = 'C' + r6(e.centerPt.x) + ',' + r6(e.centerPt.y) + ',' + r6(e.r);
       else if (e instanceof CadPolyline && e.verticesArr.length >= 2) {
         const v = e.verticesArr;
         for (let i = 1; i < v.length; i++) if (Math.hypot(v[i].point.x - v[i - 1].point.x, v[i].point.y - v[i - 1].point.y) < 0.01) { shortV++; break; }
