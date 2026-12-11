@@ -102,14 +102,17 @@ export function jsonDupKeys(src: string): { n: number; first: string } | null {
 }
 export const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !(v instanceof Node) && !(v instanceof JsonNum);
 const IDENT = /^[A-Za-z_$À-￿][\w$À-￿-]*$/;
+const NON_BLANK = /\S/;   // 【追加 0.2181】空白でない文字がある (trim して空でない、と同じ)
 
 // ---- XML の節の扱い ----
 export const Xml = {
   // 空白だけの文字は出さない
+  // 【変更 0.2181】子は兄弟でたどり、空白だけかは /\S/ で見る (0.2161 までは childNodes を配列に写し、文字ごとに trim した文字を作っていた。
+  //   PC の実物の測りで、LandXML 1 件の属性の欄 (概要) に 0.13 秒)。/\S/ の空白と trim が外す空白は同じ文字 (ECMAScript の WhiteSpace と LineTerminator)
   kids(n: Node) {
     const out: Node[] = [];
-    for (const c of Array.from(n.childNodes)) {
-      if (c.nodeType === 3 && !(c.nodeValue || '').trim()) continue;
+    for (let c = n.firstChild; c; c = c.nextSibling) {
+      if (c.nodeType === 3 && !NON_BLANK.test(c.nodeValue || '')) continue;
       out.push(c);
     }
     return out;
@@ -123,11 +126,17 @@ export const Xml = {
     return false;
   },
   // 子が文字 (CDATA を含む) 1 つだけの要素は「名前 : 値」の 1 行にまとめる
+  // 【変更 0.2181】空白でない子を 2 つ見つけたら、そこでやめる (枝かどうかを見るたびに子を全部並べていた。答えは同じ)
   leafText(n: Node) {
     if (n.nodeType !== 1) return null;
-    const k = Xml.kids(n);
-    if (!k.length) return '';
-    if (k.length === 1 && (k[0].nodeType === 3 || k[0].nodeType === 4)) return (k[0].nodeValue || '').trim();
+    let one: Node | null = null;
+    for (let c = n.firstChild; c; c = c.nextSibling) {
+      if (c.nodeType === 3 && !NON_BLANK.test(c.nodeValue || '')) continue;
+      if (one) return null;
+      one = c;
+    }
+    if (!one) return '';
+    if (one.nodeType === 3 || one.nodeType === 4) return (one.nodeValue || '').trim();
     return null;
   },
   // ブラウザが読み取りの誤りを入れた parsererror から、行・桁と理由を取り出す

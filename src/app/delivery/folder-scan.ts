@@ -163,6 +163,14 @@ class OpenQueue {
       ScanProgress.show(false);
     }
   }
+  /** 【追加 0.2181】中止したとき: 同時に開き始めた残りが終わるのを待つ (結果は並べない)。0.2161 は中止の案内を出した後にも、
+   *  開き始めていた (最大 SCAN_OPEN_PARALLEL - 1 件の) ファイルを読み終えていた (煙試験 cancel-smoke の「止めた後は読まない」が
+   *  ときどき落ちた)。1 件ずつ開いていた 0.2141 までと同じく、中止の案内は開きかけの分が終わってから出る */
+  async settle() {
+    const ps = this.pending.map(x => x.p);
+    this.pending = [];
+    await Promise.all(ps);   // 失敗は { failed } にしてあるので、落ちない
+  }
 }
 export async function getFilesFromDirectoryHandle(dirHandle: any, path = '', top = true): Promise<ScanFile[]> {   // dirHandle: FileSystemDirectoryHandle
   let files: ScanFile[] = [];
@@ -186,6 +194,7 @@ export async function getFilesFromDirectoryHandle(dirHandle: any, path = '', top
     }
     await q.drain();
   } catch (e) {
+    if (e instanceof LoadCancelled) await q.settle();   // 【追加 0.2181】開きかけの分を待ってから中止を伝える
     if (top || e instanceof LoadCancelled) throw e;   // 【変更 0.960】中止は飛ばさずに一番上まで投げる
     await q.drain().catch(e2 => ignored('読めたファイルを並べ終えてから飛ばす', e2));
     skipFolder(path, e);   // 【修正 0.901】R1
@@ -284,6 +293,7 @@ export async function startBuild(filesArray: ScanFile[]) {
     }
     await q.drain();
   } catch (e) {
+    if (e instanceof LoadCancelled) await q.settle();   // 【追加 0.2181】開きかけの分を待ってから中止を伝える
     if (top || e instanceof LoadCancelled) throw e;   // 【変更 0.960】
     await q.drain().catch(e2 => ignored('読めたファイルを並べ終えてから飛ばす', e2));
     skipFolder(path, e);
