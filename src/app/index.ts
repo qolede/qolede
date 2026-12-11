@@ -14,6 +14,7 @@ export * from './formats/office/ooxml-lib';     // 【追加 0.410】0.409 で 0
 export * from './formats/office/office-view';
 export * from './formats/text/text-view';
 export * from './shell/preview-strategies';
+export * from './shell/photo-ahead';   // 【追加 0.2101】PhotoAhead (隣の写真を先に展開)
 export * from './shell/image-hold';   // 【追加 0.462】ImageHold (0.461 は 17-image-gallery)
 export * from './shell/unsupported';  // 【追加 0.445】showUnsupported (0.444 までは 06-preview)
 export * from './shell/archive-view';   // 【追加 0.1011】書庫の目次の差し込み口 (0.1010 までは shell/unsupported)

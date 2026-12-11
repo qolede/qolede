@@ -6,22 +6,65 @@
 //   ・Word (word/document.xml)・PowerPoint (ppt/slides/slideN.xml) の XML から本文を拾う (Excel は common/office-diff の xlsxCells)。
 // =================================================================================================
 
+// 【変更 0.2101】1 文字ずつ normalize・toLowerCase・正規表現を呼ばず、ASCII はその場で直し、ほかの文字は直した結果を覚えて使い回す
+//   (42 回目のレビュー R2)。結果は 0.2091 までと同じ (tests/unit/review-2101.test.ts が前の写しと比べる)。本文で探す (S) で、覚えた本文を
+//   探し直すときも毎回この直しが走り、本文 600 万字で 0.8 秒かかっていた (→ 0.18 秒)。当たりの無い本文は位置の表を作らない (findAll)
+const NORM_MEMO = new Map<string, string>();
+const NORM_MEMO_MAX = 65536;   // 覚える文字の種類の上限 (超えたら覚えずに直す)
+/** 半角カナの濁点・半濁点と結合用の濁点・半濁点 (前の文字と 1 つにして直す) */
+const isSoundMark = (c: number) => c === 0xFF9E || c === 0xFF9F || c === 0x3099 || c === 0x309A;
+/** 1 文字 (サロゲートの組・後ろの濁点を含む) を比べる形に。ASCII の 1 文字は呼ぶ側で直す */
+function normChar(ch: string): string {
+  let n = NORM_MEMO.get(ch);
+  if (n === undefined) {
+    n = ch.normalize('NFKC').toLowerCase().replace(/\s+/g, '');
+    if (NORM_MEMO.size < NORM_MEMO_MAX) NORM_MEMO.set(ch, n);
+  }
+  return n;
+}
+/** i から始まる 1 文字の長さ (サロゲートの組・後ろに続く濁点を含む) */
+function unitLen(src: string, i: number): number {
+  const L = src.length, c = src.charCodeAt(i);
+  let len = c >= 0xD800 && c <= 0xDBFF && i + 1 < L ? 2 : 1;
+  while (i + len < L && isSoundMark(src.charCodeAt(i + len))) len++;
+  return len;
+}
 /** 比べるための形にした本文と、その 1 文字ずつが元の本文の何文字目か */
 export function normWithMap(text: string): { s: string; map: number[]; end: number[] } {
   let s = '';
   const map: number[] = [], end: number[] = [];   // end: その文字の元の終わり (次の文字の始まり)
   const src = String(text || '');
   for (let i = 0; i < src.length; i++) {
-    let ch = src[i];
-    const c = ch.charCodeAt(0);
-    if (c >= 0xD800 && c <= 0xDBFF && i + 1 < src.length) ch += src[i + 1];   // サロゲートの組
-    // 半角カナの濁点・半濁点 (ｶﾞ) と結合用の濁点は前の文字と 1 つにして直す (1 文字ずつ直すと カ゛ になり ガ で見つからない)
-    while (i + ch.length < src.length && /[\uFF9E\uFF9F\u3099\u309A]/.test(src[i + ch.length])) ch += src[i + ch.length];
-    const n = ch.normalize('NFKC').toLowerCase().replace(/\s+/g, '');
-    for (let k = 0; k < n.length; k++) { s += n[k]; map.push(i); end.push(i + ch.length); }   // s の 1 単位 (UTF-16) ごとに 1 つ
-    i += ch.length - 1;
+    const c = src.charCodeAt(i);
+    const len = unitLen(src, i);
+    if (len === 1 && c < 0x80) {   // ASCII: NFKC は変えない。空白 (\t\n\v\f\r と空白) は除き、大文字は小文字に
+      if (c === 32 || (c >= 9 && c <= 13)) continue;
+      s += c >= 65 && c <= 90 ? String.fromCharCode(c + 32) : src[i];
+      map.push(i); end.push(i + 1);
+      continue;
+    }
+    const n = normChar(len === 1 ? src[i] : src.slice(i, i + len));
+    for (let k = 0; k < n.length; k++) { s += n[k]; map.push(i); end.push(i + len); }   // s の 1 単位 (UTF-16) ごとに 1 つ
+    i += len - 1;
   }
   return { s, map, end };
+}
+/** 【追加 0.2101】normWithMap の s だけ (位置の表を作らない) */
+export function normText(text: string): string {
+  let s = '';
+  const src = String(text || '');
+  for (let i = 0; i < src.length; i++) {
+    const c = src.charCodeAt(i);
+    const len = unitLen(src, i);
+    if (len === 1 && c < 0x80) {
+      if (c === 32 || (c >= 9 && c <= 13)) continue;
+      s += c >= 65 && c <= 90 ? String.fromCharCode(c + 32) : src[i];
+      continue;
+    }
+    s += normChar(len === 1 ? src[i] : src.slice(i, i + len));
+    i += len - 1;
+  }
+  return s;
 }
 export function normQuery(q: string): string { return String(q || '').normalize('NFKC').toLowerCase().replace(/\s+/g, ''); }
 
@@ -29,6 +72,7 @@ export function normQuery(q: string): string { return String(q || '').normalize(
 export function findAll(text: string, query: string, max = 1000): [number, number][] {
   const q = normQuery(query);
   if (!q) return [];
+  if (!normText(text).includes(q)) return [];   // 【追加 0.2101】当たりが無ければ位置の表を作らない
   const { s, map, end } = normWithMap(text);
   const out: [number, number][] = [];
   let at = s.indexOf(q);

@@ -25,6 +25,7 @@ import { FileInfo } from './file-info';   // 【変更 0.450】0.449 までは 1
 import { FileHash } from '../delivery/file-hash';   // 【追加 0.841】
 import { SvgLayers } from '../formats/image/svg-layers';   // 【変更 0.450】0.449 までは 15-file-info から
 import { Svgz } from '../formats/image/svgz';
+import { PhotoAhead } from './photo-ahead';   // 【追加 0.2101】
 import { LayerPanel, PageBar } from './layer-page-bars';
 import type { FileRec } from '../base/file-rec';
 import { RefStrip, renderRefButtons } from '../delivery/ref-strip';
@@ -86,6 +87,7 @@ export async function showPreview(index: number, options: any = {}) {   // optio
     revokePreviewUrl(AppState.previewUrl);
     AppState.previewUrl = null;
   }
+  PhotoAhead.release();   // 【追加 0.2101】前の写真の展開済みの絵は持たない
   if (window.currentCadRenderer) {
     window.currentCadRenderer.destroy();
     window.currentCadRenderer = null;
@@ -130,7 +132,8 @@ export async function showPreview(index: number, options: any = {}) {   // optio
   (document.getElementById('view-doc') as HTMLIFrameElement).src = 'about:blank';
   if (fileData.type !== 'unsupported' && fileData.type !== 'folder' && fileData.type !== 'text' && fileData.type !== 'cad' &&
     fileData.type !== 'points' && fileData.type !== 'office' && fileData.type !== 'archive' && fileData.type !== 'ebook' && fileData.file) {   // 【変更 0.1140】EPUB も   // 【変更 0.954】書庫も URL は要らない   // 【変更 0.178】office も URL は要らない
-    AppState.previewUrl = createTrackedObjectURL(PdfDisplay.isPdf(fileData) ? PdfDisplay.pdfBlob(fileData.file) : Svgz.typed(fileData.file, fileData.name));   // 【変更 0.542】PDF は種類を固定する 【変更 0.901】SVG も (S2)
+    // 【変更 0.2101】隣の写真として先に展開してあれば、その URL を使う (shell/photo-ahead)
+    AppState.previewUrl = PhotoAhead.take(fileData) || createTrackedObjectURL(PdfDisplay.isPdf(fileData) ? PdfDisplay.pdfBlob(fileData.file) : Svgz.typed(fileData.file, fileData.name));   // 【変更 0.542】PDF は種類を固定する 【変更 0.901】SVG も (S2)
   }
   // 【変更 0.463】属性 (管理 XML の分) を、中身を描く前に新しいファイルのものにする (UI改善提案_0454 の原則 1・3.4)。
   // 0.462 までは描き終えてから入れたので、前の写真を残している間・PDF や図面を読んでいる間は、前のファイルの属性が見えていた。
@@ -176,6 +179,8 @@ export async function showPreview(index: number, options: any = {}) {   // optio
   // 移られていたら、この先 (属性パネル・参照図面ボタン・ステータスバー) は
   // すべて古い情報なので、書かずに終える。
   if (isPreviewStale(token)) return;
+  // 【追加 0.2101】写真を出したら、少し待って隣の写真を先に展開しておく。写真でないものを出したら手放す (shell/photo-ahead)
+  if (fileData.type === 'image' && AppState.previewUrl) PhotoAhead.schedule(token); else PhotoAhead.drop();
   AppState.isThumbPaused = false;
   processThumbQueue();
   // 【追加 0.955】写真地図 (ワールドファイル・GeoTIFF)・.shp なら、操作盤に「地図」を出す (GeoTIFF のタグは読んでから)

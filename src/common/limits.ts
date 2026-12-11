@@ -125,6 +125,7 @@ export const ZIP_UNKNOWN_SIZE_BYTES = mb(512);      // 大きさの記録が無�
 export const ZIP_EXPAND_BYTES = mb(1024);           // 中身を展開する上限
 export const ZIP_FIRST_ALLOC_BYTES = mb(64);        // 展開の前に先に確保する上限
 export const ZIP_DELIVERY_BYTES = mb(2048);         // 【追加 0.537】納品 ZIP を開くとき、中身を展開する合計の上限 (BIM/CIM 要領の圧縮前 4 GB の半分。ブラウザーのメモリのため)
+export const ZIP_READ_WINDOW_BYTES = mb(8);       // 【追加 0.2101】納品 ZIP の小さな中身は、書庫の続きをこの大きさずつまとめて読んで取り出す (1 件ごとに読み直さない)
 export const ZIP_CENTRAL_BYTES = mb(64);            // 【追加 0.537】ファイルから目次 (中央ディレクトリ) を読むときの大きさの上限
 export const LZH_L3_HEADER_BYTES = mb(1);           // 【追加 0.1427】LZH のレベル 3 の頭 (拡張ヘッダーを含む) の大きさの上限 (lhasa の LEVEL_3_MAX_HEADER_LEN と同じ)
 export const ARCHIVE_READ_BYTES = mb(1024);         // 【追加 0.959】フォルダの中の LZH・tar・gz を開くとき、書庫を丸ごと読む・gz を展開する大きさの上限
@@ -257,6 +258,8 @@ export const JXL_JXR_THUMB_PIXELS = 30e6;            // 縮小画像を作る画
 export const NATIVE_IMG_PIXELS = 120e6;              // ブラウザに任せる画素数 (これより大きいものは自前の道。TIFF_PIXELS と同じ)
 export const NATIVE_SNIFF_BYTES = 4 * 1024;           // 【追加 0.886】形式を中身で見分けるときに読む先頭の長さ (ISOBMFF の ftyp の互換の銘柄まで)
 export const NATIVE_IMG_PROBE_MS = 5000;             // 見本を読ませる判定の待ち時間 (これを過ぎたら「表示できない」)
+export const PHOTO_AHEAD_BYTES = mb(64);             // 【追加 0.2101】← → で送るとき先に展開しておく隣の写真のファイルの大きさの上限 (shell/photo-ahead。展開した絵は 1 枚だけ持つ)
+export const PHOTO_AHEAD_WAIT_MS = 150;              // 【追加 0.2101】写真を出し終えてから、隣を先に展開し始めるまでの待ち (押しっぱなしで送っている間は始めない)
 
 // ---- LandXML ----
 export const LANDXML_TIN_EDGE_POINTS = 300000;       // 面の三角形の辺を描く点の数

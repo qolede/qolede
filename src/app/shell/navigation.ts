@@ -4,6 +4,7 @@ import { showPreview } from './show-preview';
 import { TreeMode } from '../delivery/class-tree';
 import { TreeView } from './tree-view';
 import { updateNavState } from './history-nav';
+import { PhotoAhead } from './photo-ahead';   // 【追加 0.2101】
 // -------------------------------------------------------------------------------------------------
 // 【新設 0.137】← / → (と ◀ ▶ の帯) の移動先を、いま画面に出ている
 // ツリーの並び順で決める。
@@ -33,7 +34,7 @@ import { updateNavState } from './history-nav';
 //     右ペインにその配下の一覧が出るので、行を 1 つずつ順に見ていく
 //     ぶんには飛ばす理由がない。
 // ツリーがまだ無いときだけ、従来の AppState.files 順に落とす。
-export function treeNeighborIndex(dir: number) {
+export function treeNeighborIndex(dir: number, peek = false) {   // 【変更 0.2101】peek: 何も動かさずに求めるだけ (分類をまたいだ知らせを出さない)
   const nodes = TreeView.nodes;
   if (!nodes || !nodes.length || !TreeView.idIndex.size) return undefined;
   // 【修正 0.139】起点の決め方と、見つからなかったときの戻り値を直した。
@@ -64,7 +65,7 @@ export function treeNeighborIndex(dir: number) {
     if (NavScope.mode === 'files' && AppState.files[idx] && AppState.files[idx].type === 'folder') continue;
     if (fromPhoto && NavScope.mode === 'tree' && n.isGroup) { if (skipped < 0) skipped = idx; continue; }
     if (skipped >= 0 && AppState.files[idx] && AppState.files[idx].type !== 'image') return dir > 0 ? skipped : idx;
-    if (skipped >= 0) noteGroupCross(idx);
+    if (skipped >= 0 && !peek) noteGroupCross(idx);
     return idx;
   }
   if (skipped >= 0) return skipped;
@@ -189,6 +190,7 @@ function noteCross(to: number) {
 // 【変更 0.464】移る先を開く showPreview の約束 (Promise) を返す。押しっぱなしで「表示しながら送る」(NavHold) が、描き終えるのを待つため。
 //   opts.noSettle … 続けて押されても間引かずに開く (NavHold の 'show')
 function navStep(dir: number, opts: { noSettle?: boolean } = {}): Promise<unknown> {
+  PhotoAhead.dir = dir;   // 【追加 0.2101】先に展開する隣の向き
   const go = (i: number) => showPreview(i, opts.noSettle ? { noSettle: true } : {});
   const sc = NavScope.neighbor(dir);
   if (sc !== undefined) {
@@ -206,6 +208,16 @@ function navStep(dir: number, opts: { noSettle?: boolean } = {}): Promise<unknow
   const k = AppState.currentIndex + dir;
   return k >= 0 && k < AppState.files.length ? go(k) : Promise.resolve();
 }
+/** 【追加 0.2101】navStep が次に開く添字を、何も動かさずに求める (端・無ければ -1)。shell/photo-ahead が隣の写真を先に展開するのに使う */
+export function peekNeighborIndex(dir: number): number {
+  const sc = NavScope.neighbor(dir);
+  if (sc !== undefined) return sc;
+  const t = treeNeighborIndex(dir, true);
+  if (t !== undefined) return t;
+  const k = AppState.currentIndex + dir;
+  return k >= 0 && k < AppState.files.length ? k : -1;
+}
+PhotoAhead.neighbor = peekNeighborIndex;
 export function navPrev(opts: { noSettle?: boolean } = {}) { return navStep(-1, opts); }
 export function navNext(opts: { noSettle?: boolean } = {}) { return navStep(1, opts); }
 // -------------------------------------------------------------------------------------------------

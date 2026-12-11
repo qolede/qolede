@@ -4,7 +4,7 @@ import { EpubView } from '../formats/ebook/epub-view';   // 【追加 0.1140】
 import { pageEl } from '../base/prelude';
 import { cancelCadParse } from '../formats/cad/cad-worker-pool';   // 【変更 0.1563】0.1562 までは cad-renderer の出し直しから
 import { AppState, revokePreviewUrl } from '../base/app-state';
-import { ThumbProgress, bumpGalleryGeneration, releaseGalleryCanvases, thumbObserver } from './thumbnails';
+import { CadThumbAhead, ThumbProgress, bumpGalleryGeneration, releaseGalleryCanvases, thumbObserver } from './thumbnails';
 import { PdfDisplay, PdfPane } from '../formats/pdf/pdf-view';
 import { OfficeView } from '../formats/office/office-view';
 import { TextView } from '../formats/text/text-view';
@@ -24,6 +24,7 @@ import { DeliveryMap } from '../delivery/delivery-map';   // 【追加 0.1066】
 import { FullText } from '../delivery/fulltext-search';   // 【追加 0.1069】
 import { DeliveryCompare } from '../delivery/delivery-compare';   // 【追加 0.993】
 import { forgetArchiveList } from '../../common/archive';
+import { PhotoAhead } from './photo-ahead';   // 【追加 0.2101】
 // =================================================================================================
 // 【追加 0.408】別のフォルダを読み込む前の後片付け (resetAppState)。0.407 までは 02-app-state にあった。
 //   表示を止め、状態を空にする。状態の部品 (base/app-state) が表示の部品を読まなくて済むよう、上の段に出した。
@@ -78,6 +79,8 @@ export function resetAppState() {
     revokePreviewUrl(AppState.previewUrl);
     AppState.previewUrl = null;
   }
+  PhotoAhead.drop();   // 【追加 0.2101】先に展開した隣の写真を手放す
+  PhotoAhead.release();
   // 追加: 追跡している全URLを一括で確実に破棄する
   if (AppState.activeUrls) {
     AppState.activeUrls.forEach(url => URL.revokeObjectURL(url));
@@ -91,6 +94,9 @@ export function resetAppState() {
   if (AppState.thumbQueue && AppState.thumbQueue.length > 0) {
     AppState.thumbQueue.forEach(task => {
       if (task.url) URL.revokeObjectURL(task.url);
+      // 【追加 0.2101】先に始めた図面の読み取り (0.2081 の CadThumbAhead) も取り消す。0.2091 までは予約の列を捨てるだけで、読み取りは
+      //   終わるまで Worker で走り続け、その間は次の成果品の図面の一覧が先の分を読み始められなかった (42 回目のレビュー F1)
+      CadThumbAhead.cancel(task);
     });
   }
   AppState.thumbQueue = [];
