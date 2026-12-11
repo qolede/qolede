@@ -15,6 +15,8 @@ const html = process.argv[2], shots = process.argv[3];
 const png = (w, h, f) => { const p = new PNG({ width: w, height: h }); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const c = f(x, y), o = (y * w + x) * 4; p.data[o] = c[0]; p.data[o + 1] = c[1]; p.data[o + 2] = c[2]; p.data[o + 3] = 255; } return PNG.sync.write(p); };
 const redBlue = png(64, 64, x => x < 32 ? [220, 30, 30] : [30, 30, 220]);
 const green = png(8, 8, () => [30, 200, 30]);
+// 【追加 0.2063】24 ビットの TGA (下から、BGR)。上半分が青、下半分が赤
+const tga = (() => { const w = 16, h = 16, a = Buffer.alloc(18 + w * h * 3); a[2] = 2; a[12] = w; a[14] = h; a[16] = 24; for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const o = 18 + (y * w + x) * 3, red = y < h / 2; a[o] = red ? 30 : 220; a[o + 1] = 30; a[o + 2] = red ? 220 : 30; } return a; })();
 // 正方形 1 枚 (X-Y 面。OBJ は Y が上なので、上から見ると X-Z 面に立つ)
 const obj = (mtl) => 'mtllib ' + mtl + '\nv 0 0 0\nv 10 0 0\nv 10 10 0\nv 0 10 0\nvt 0 0\nvt 1 0\nvt 1 1\nvt 0 1\nusemtl m\nf 1/1 2/2 3/3 4/4\n';
 function glb() {
@@ -42,6 +44,7 @@ const files = [
   ['wall.obj', Buffer.from(obj('wall.mtl'))], ['wall.mtl', Buffer.from('newmtl m\nKd 1 1 1\nmap_Kd tex/wall.png\n')], ['tex/wall.png', redBlue],
   ['lost.obj', Buffer.from(obj('lost.mtl'))], ['lost.mtl', Buffer.from('newmtl m\nKd 0.5 0.5 0.5\nmap_Kd nothing.png\n')],
   ['green.glb', glb()],
+  ['tga.obj', Buffer.from(obj('tga.mtl'))], ['tga.mtl', Buffer.from('newmtl m\nKd 1 1 1\nmap_Kd TEX.TGA\n')], ['tex.tga', tga],
 ];
 const data = files.map(f => f[1].toString('base64')), names = files.map(f => f[0]);
 if (shots) fs.mkdirSync(shots, { recursive: true });
@@ -98,6 +101,8 @@ try {
   check('OBJ: 画像が無ければ赤・青は出ない', b.cnt.red < 50 && b.cnt.blue < 50, JSON.stringify(b.cnt));
   const c = await open('green.glb', /貼りました/);
   check('GLB: 中の画像 (緑) を貼る', c.cnt.green > 2000, JSON.stringify(c.cnt));
+  const d = await open('tga.obj', /貼りました/);
+  check('OBJ: TGA (名前の大小違い) を貼る', d.cnt.red > 2000 && d.cnt.blue > 2000, JSON.stringify(d.cnt) + ' ' + d.note.slice(0, 200));
 } finally {
   await browser.close();
 }

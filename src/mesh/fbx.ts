@@ -9,9 +9,11 @@ import { ignored } from '../common/ignore';   // 【追加 0.1281】
 import { MESH_FBX_ARRAY_BYTES, MESH_FBX_DEPTH, MESH_FBX_NODES } from '../common/limits';   // 【変更 0.1281】ARRAY_BYTES・DEPTH
 
 import {
-  GeomBuilder, MeshError, invert, mat4Mul, rotX, rotY, rotZ, scaling, translation, latin1,
+  GeomBuilder, MeshError, invert, mat4Mul, rotX, rotY, rotZ, scaling, translation, latin1, uvFromBottom,
   DEFAULT_GREY, type Mat4, type MeshResult, type Progress,
 } from './common';
+import { base64ToBytes } from '../common/base64';   // 【追加 0.2063】文字の FBX の埋め込み画像
+import type { MeshTexture } from './types';
 
 // ------------------------------------------------------------------ generic node tree
 interface ArrRef { arr: true; type: string; count: number; enc: number; data: Uint8Array }
@@ -365,21 +367,56 @@ export async function readFbx(bytes: Uint8Array, onProgress?: Progress): Promise
     let opacity = num(p, 'Opacity', 1);
     const tf = num(p, 'TransparencyFactor', 0);
     if (!p.has('Opacity') && tf > 0 && tf < 1) opacity = 1 - tf;
-    let textureName: string | undefined;
+    let textureName: string | undefined, texture: MeshTexture | undefined;
     for (const ch of childrenOf.get(o.id) ?? []) {
       const t = objs.get(ch.id);
-      if (t?.cls === 'Texture' && (ch.prop === null || /diffuse|base/i.test(ch.prop))) {
-        textureName = str(t.node, 'RelativeFilename') ?? str(t.node, 'FileName') ?? t.name; break;
+      if (t?.cls === 'Texture' && (ch.prop === null || /diffuse|base|TEX_color_map/i.test(ch.prop))) {
+        textureName = str(t.node, 'RelativeFilename') ?? str(t.node, 'FileName') ?? t.name;
+        texture = textureOf(t);
+        break;
       }
     }
-    return { name: o.name || 'material', color: col.map((v) => Math.min(1, Math.max(0, v))) as [number, number, number], opacity: opacity < 1 ? Math.max(0.05, opacity) : undefined, textureName, schema: `FBX ${str(o.node, 'ShadingModel') ?? 'material'}` };
+    return { name: o.name || 'material', color: col.map((v) => Math.min(1, Math.max(0, v))) as [number, number, number], opacity: opacity < 1 ? Math.max(0.05, opacity) : undefined, textureName, ...(texture ? { texture } : {}), schema: `FBX ${str(o.node, 'ShadingModel') ?? 'material'}` };
+  };
+  // 【追加 0.2063】貼る画像 (テクスチャー)。three.js の FBXLoader (MIT) と同じく、Texture に繋がった Video の Content (埋め込みの画像。
+  // 2 進は生のバイト、文字の FBX は base64) を先に使い、無ければ RelativeFilename・FileName の名前 (同じフォルダから本体が探す)。
+  // WrapModeU・WrapModeV (0 繰り返す・1 端で止める)、Scaling・Translation (three.js の repeat・offset) も読む
+  const texCache = new Map<string, MeshTexture | null>();
+  const texXf = new Map<MeshTexture, number[]>();
+  const textureOf = (t: Obj): MeshTexture | undefined => {
+    if (texCache.has(t.id)) return texCache.get(t.id) ?? undefined;
+    let bytes: Uint8Array | undefined;
+    let vname: string | null = null;
+    for (const c of childrenOf.get(t.id) ?? []) {
+      const v = objs.get(c.id);
+      if (v?.cls !== 'Video') continue;
+      vname = str(v.node, 'RelativeFilename') ?? str(v.node, 'Filename') ?? str(v.node, 'FileName');
+      const cps = kid(v.node, 'Content')?.props ?? [];
+      const ct = cps.length > 1 && cps.every((x) => typeof x === 'string') ? cps.join('') : cps[0];   // 文字の FBX は長い base64 を "…","…" に分けることがある
+      if (ct instanceof Uint8Array && ct.length > 8) bytes = ct.slice();
+      else if (typeof ct === 'string' && ct.length > 12) { try { const b = base64ToBytes(ct.replace(/[\s",]/g, '')); if (b.length > 8) bytes = b; } catch { /* 読めなければ名前で探す */ } }
+      if (bytes || vname) break;
+    }
+    const name = str(t.node, 'RelativeFilename') ?? str(t.node, 'FileName') ?? vname ?? undefined;
+    const p = readProps(t.node, templates.get('Texture'));
+    const wu = num(p, 'WrapModeU', 0), wv = num(p, 'WrapModeV', 0);
+    const tex: MeshTexture | null = bytes || name ? {
+      ...(name ? { name } : {}), ...(bytes ? { bytes } : {}),
+      ...(wu || wv ? { wrap: [wu ? 33071 : 10497, wv ? 33071 : 10497] as [number, number] } : {}),
+    } : null;
+    if (tex) { const sc = vec3(p, 'Scaling', [1, 1, 1]), tr = vec3(p, 'Translation', [0, 0, 0]); texXf.set(tex, [sc[0], tr[0], sc[1], tr[1]]); }
+    texCache.set(t.id, tex);
+    return tex ?? undefined;
   };
   const bucketCache = new Map<string, number>();
+  const bucketTex = new Map<number, MeshTexture>();   // 【追加 0.2063】入れ物の番号 → 貼る画像
   const bucketFor = (mid: string | null): number => {
     const key = mid ?? '';
     const c = bucketCache.get(key); if (c !== undefined) return c;
     const o = mid ? objs.get(mid) : undefined;
-    const b = o ? gb.bucket('m' + mid, matInfo(o)) : gb.bucket('', { name: 'default', color: DEFAULT_GREY, schema: 'FBX default' });
+    const mi = o ? matInfo(o) : null;
+    const b = mi ? gb.bucket('m' + mid, mi) : gb.bucket('', { name: 'default', color: DEFAULT_GREY, schema: 'FBX default' });
+    if (mi?.texture) bucketTex.set(b, mi.texture);   // 【追加 0.2063】
     bucketCache.set(key, b);
     return b;
   };
@@ -462,15 +499,33 @@ export async function readFbx(bytes: Uint8Array, onProgress?: Progress): Promise
       nMap = str(ln, 'MappingInformationType') ?? ''; nRef = str(ln, 'ReferenceInformationType') ?? '';
       if (nRef === 'IndexToDirect' || nRef === 'Index') NI = await numArr(kid(ln, 'NormalsIndex'));
     }
+    // 【追加 0.2063】テクスチャーの座標 (LayerElementUV の 1 つ目。対応のしかたは法線と同じ)
+    const lu = kid(g, 'LayerElementUV');
+    let UV: Float64Array | Int32Array | null = null, UI: Float64Array | Int32Array | null = null, uMap = '';
+    if (lu) {
+      UV = await numArr(kid(lu, 'UV'));
+      uMap = str(lu, 'MappingInformationType') ?? '';
+      const uRef = str(lu, 'ReferenceInformationType') ?? '';
+      if (uRef === 'IndexToDirect' || uRef === 'Index') UI = await numArr(kid(lu, 'UVIndex'));
+    }
+    const getUv = (pv: number, vi: number, pi: number, out: number[]): boolean => {
+      if (!UV) return false;
+      let k = uMap === 'ByVertice' || uMap === 'ByVertex' || uMap === 'ByControlPoint' ? vi : uMap === 'ByPolygon' ? pi : uMap === 'AllSame' ? 0 : pv;
+      if (UI) { if (k >= UI.length) return false; k = UI[k]; }
+      if (k < 0 || k * 2 + 1 >= UV.length) return false;
+      out[0] = UV[k * 2]; out[1] = UV[k * 2 + 1];
+      return true;
+    };
+    const ub = [0, 0];
     // material layer 0
     const lm = kid(g, 'LayerElementMaterial');
     let MI: Float64Array | Int32Array | null = null, mMap = 'AllSame';
     if (lm) { MI = await numArr(kid(lm, 'Materials')); mMap = str(lm, 'MappingInformationType') ?? 'AllSame'; }
     // per material accumulators
-    const acc = new Map<number, { pos: number[]; nrm: number[] | null; idx: number[] }>();
+    const acc = new Map<number, { pos: number[]; nrm: number[] | null; idx: number[]; uv: number[] | null }>();
     const accFor = (mi: number) => {
       let a = acc.get(mi);
-      if (!a) acc.set(mi, (a = { pos: [], nrm: N ? [] : null, idx: [] }));
+      if (!a) acc.set(mi, (a = { pos: [], nrm: N ? [] : null, idx: [], uv: UV ? [] : null }));
       return a;
     };
     let polyStart = 0, poly = 0, ngon = 0, badPoly = 0;
@@ -509,6 +564,7 @@ export async function readFbx(bytes: Uint8Array, onProgress?: Progress): Promise
             let vi = PVI[pv]; if (vi < 0) vi = -vi - 1;
             a.pos.push(V[vi * 3], V[vi * 3 + 1], V[vi * 3 + 2]);
             if (a.nrm) { if (getN(pv, vi, poly, nb)) a.nrm.push(nb[0], nb[1], nb[2]); else { normalsOk = false; a.nrm.push(0, 0, 1); } }
+            if (a.uv) { if (getUv(pv, vi, poly, ub)) a.uv.push(ub[0], ub[1]); else a.uv.push(0, 0); }
           }
           for (let j = 1; j + 1 < cnt; j++) a.idx.push(base, base + j, base + j + 1);
           if (cnt > 4) ngon++;
@@ -520,7 +576,16 @@ export async function readFbx(bytes: Uint8Array, onProgress?: Progress): Promise
     if (badPoly) gb.warn(`つぶれた・正しくない面 ${badPoly} 個を描いていません`, 'fbx-badpoly');
     for (const [mi, a] of acc) {
       const mid = mats[mi] ?? (mats.length ? mats[0] : null);
-      gb.addMesh(el, bucketFor(mid ?? null), a.pos, normalsOk ? a.nrm : null, a.idx, M);
+      const bk = bucketFor(mid ?? null);
+      // 【追加 0.2063】画像の Scaling・Translation を掛け、v を画像の上からの向きに返す
+      let uv: Float32Array | null = null;
+      const tex = mid ? bucketTex.get(bk) : undefined;
+      if (a.uv && tex) {
+        const xf = texXf.get(tex) ?? null;
+        uv = new Float32Array(a.uv.length);
+        for (let i = 0; i < a.uv.length; i += 2) { const q = uvFromBottom(a.uv[i], a.uv[i + 1], xf); uv[i] = q[0]; uv[i + 1] = q[1]; }
+      } else if (tex && !a.uv) gb.warn('テクスチャーの座標 (LayerElementUV) の無い形には、画像を貼れません', 'fbx-nouv');
+      gb.addMesh(el, bk, a.pos, normalsOk ? a.nrm : null, a.idx, M, uv);
     }
     return { polys: poly, ngons: ngon };
   }
