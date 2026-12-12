@@ -129,7 +129,7 @@ function letters(n: number) {
   const ch = String.fromCharCode(65 + (n - 1) % 26);
   return ch.repeat(Math.floor((n - 1) / 26) + 1);
 }
-function fmtListNum(n: number, fmt: string) {
+export function fmtListNum(n: number, fmt: string) {   // 【変更 0.3488】.doc の箇条書きでも使う
   switch (fmt) {
     case 'decimalZero': return n < 10 ? '0' + n : String(n);
     case 'upperRoman': return roman(n);
