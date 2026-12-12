@@ -30,7 +30,8 @@ const FILES = {
   'document/Bug51944.doc': '9e9ba722afe708c936f20252525fea0817f6b1026c008ea9786a242f69a7ca19',   // 【追加 0.2470】アジア版の Word 95 (fExtChar の 2 バイトの文字)
   'document/DiffFirstPageHeadFoot.doc': '674285298712213a7e0141182a2efc9d7f3ad6ebf4f5520b8405774ec3e5def0',   // 【追加 0.2471】先頭ページだけ別のヘッダー・フッター
   'document/FancyFoot.doc': '709fe8b695a9b12be35c7e81d93beb95afc8dc36422dfc0cbd605a3057d4ddc2',   // 【追加 0.2471】フッターのページ番号
-  'document/FloatingPictures.doc': '41cc0cd8f2d7390266f844f5bddbcd29d08ac5338abc33832d9c9a6ed5d0f85d',   // 【追加 0.2472】文字間隔・二重取り消し線・囲み線
+  'document/FloatingPictures.doc': '41cc0cd8f2d7390266f844f5bddbcd29d08ac5338abc33832d9c9a6ed5d0f85d',   // 【追加 0.2472】文字間隔・二重取り消し線・囲み線 (0.2473 浮動する図)
+  'document/WithArtShapes.doc': '7ea17063facd200d340f2d076727e819f557d307f506c640896e968d9bcab5c0',   // 【追加 0.2473】浮動する図形 (四角・楕円・グループ)
   'document/hyperlink.doc': '090c1e410cf91552c91e50585031900c48c659fbb9efe54bf12a35137b86b7e6',   // 【追加 0.1085】Word 97 (リンク入り。予備の読み取りの試験)
 };
 
