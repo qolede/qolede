@@ -4,6 +4,9 @@ import { SxfRasterView } from './sxf-raster';   // 【追加 0.576】
 import { CadGrid } from './cad-grid';   // 【追加 0.1169】
 import { findFrames } from './cad-frames';   // 【追加 0.1170】
 import type { FrameBox } from './cad-frames';
+import { layoutMtext } from '../../../cad-engine/mtext-layout';   // 【追加 0.3074】MTEXT の組み版
+import type { MtLayout } from '../../../cad-engine/mtext-layout';
+import type { MtStyle } from '../../../cad-engine/mtext';
 import { CAD_FIRST_SLICE_ENTS, CAD_FIRST_SLICE_MS, CAD_FRAME_ENTS, CAD_SNAP_POINTS, CAD_GRID_GAP_SCAN, CAD_GRID_MIN_ENTS, CAD_PROGRESSIVE_MS, CAD_SLICE_CHECK, CAD_SLICE_MS } from '../../../common/limits';   // 【追加 0.1169】
 import type { RasterImg } from './sxf-raster';
 import { FitInsets, JwwColor, ViewTheme, WheelZoomDir } from '../../base/view-prefs';   // 【変更 0.978】FitInsets
@@ -2073,7 +2076,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     else if (ent instanceof CadWipeout) this._paintWipeout(ent);
     else if (ent instanceof CadPoint) this._paintPoint(ent, effectiveScale);
     else if (ent instanceof CadText) this._paintText(ent, effectiveScale);
-    else if (ent instanceof CadMtext) this._paintMtext(ent);
+    else if (ent instanceof CadMtext) this._paintMtext(ent, layerColor);
     else if (ent instanceof CadEllipse) this._paintEllipse(ent);
     else if (ent instanceof CadSpline) this._paintSpline(ent);
     else if (ent instanceof CadDimension) this._paintDimension(ent, compositionScale, layerColor);
@@ -2473,37 +2476,129 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     }
     ctx.restore();
   }
-  /** 【変更 0.1673】複数行の文字を描く。0.1672 までは renderEntity の中にあった (中身は同じ) */
-  _paintMtext(ent: CadMtext) {
+  /** 【変更 0.1673】複数行の文字を描く。0.1672 までは renderEntity の中にあった
+   *  【変更 0.3074】組み版 (cad-mtext の layoutMtext) どおりに、折り返し・段組み・段落の揃え・タブ・字ごとの書式 (高さ・幅・斜体・字間・色・
+   *  太字・斜体・下線・上線・取り消し線)・積み上げを描く。0.3073 までは書式を外した字を改行だけで同じ大きさで描いた (dxf-oss-1212 の I1〜I6) */
+  _paintMtext(ent: CadMtext, layerColor?: CadColor) {
     const ctx = this.ctx;
+    const lay = CadRenderer.mtextLayout(ent);
+    if (!lay.items.length) return;
     const pos = ent.position();
     const [sx, sy] = this.toScreen(pos.x, pos.y);
-    const fontSize = Math.max(this._minFontPx(4), Math.abs(ent.height() * this.view.scale));
-    ctx.font = `${fontSize}px 'MS Gothic', sans-serif`;
+    const k = this.view.scale;
+    const ap = ent.ap >= 1 && ent.ap <= 9 ? ent.ap : 1;
+    const hAp = (ap - 1) % 3, vAp = Math.floor((ap - 1) / 3);   // 0 左・1 中・2 右 / 0 上・1 中・2 下
+    const ox = -lay.width * hAp / 2, oy = -lay.height * vAp / 2;
+    const minPx = this._minFontPx(4);
+    const baseFill = ctx.fillStyle;
+    const pa = ent.properties().alpha, alpha = (pa !== undefined && pa >= 0) ? pa : (this._layerAlpha ?? 1);
+    const colorOf = (st: MtStyle) => {
+      let c: CadColor | null = null;
+      if (st.rgb !== null) c = new CadColor(CadColor.RGB, (st.rgb >> 16) & 255, (st.rgb >> 8) & 255, st.rgb & 255);
+      else if (st.aci !== null && st.aci > 0 && st.aci < 256) c = CadColor.byIndex(st.aci);
+      else if (st.aci === 256 && layerColor) c = CadColor.of(layerColor);
+      return c ? CadRenderer.withAlpha(CadRenderer.resolveDisplayColor(c.toHex(), this.theme), alpha) : baseFill;
+    };
     ctx.save();
     ctx.setLineDash([]);
     ctx.translate(sx, sy);
     ctx.rotate(-ent.rotation() * Math.PI / 180);
-    // 制御文字の除去とアタッチメントポイント(1-9)の計算
-    // (ent.plainText()を使用。以前はここに不完全な重複実装があり、
-    //  {\fArial;...}形式のオーバーライドや \~ ・ \\ の処理が抜けていた)
-    const plainText = ent.plainText();
-    const lines = plainText.split('\n');
-    const ap = ent.ap || 1;
-    const hAp = ap % 3 === 0 ? 3 : ap % 3; // 1=left, 2=center, 3=right
-    const vAp = Math.floor((ap - 1) / 3); // 0=top, 1=middle, 2=bottom
-    ctx.textAlign = hAp === 2 ? "center" : (hAp === 3 ? "right" : "left");
-    ctx.textBaseline = "top";
-    // 【修正 0.952】行の高さは行送りの倍率 (44) を入れた値で数える。0.951 までは 1.2 のままで、倍率 2 の下揃えの 3 行が基準点の下へはみ出た
-    const step = fontSize * (ent.lineSpacing() || 1.2);
-    const totalH = step * lines.length;
-    let offsetY = vAp === 0 ? 0 : (vAp === 1 ? -totalH / 2 : -totalH);
-    const deco = ent.decoLines();   // 【追加 0.2843】下線・上線・取り消し線
-    for (let i = 0; i < lines.length; i++) {
-      ctx.fillText(lines[i], 0, offsetY + i * step);
-      if (deco) this._strokeDeco(lines[i], deco[i], 0, offsetY + i * step, fontSize);
+    if (ent.back) ctx.scale(1, -1);   // 裏から見た文字
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    for (const p of lay.items) {
+      const it = p.it, st = it.st;
+      const hAbs = ent.h * st.h;
+      const fs = Math.max(minPx, Math.abs(hAbs * k));
+      const x = (ox + p.x) * k, yTop = (oy + p.y - hAbs) * k;
+      const col = colorOf(st);
+      ctx.fillStyle = col;
+      ctx.strokeStyle = col;
+      const font = (k2: number) => `${st.italic ? 'italic ' : ''}${st.bold ? 'bold ' : ''}${fs * k2}px 'MS Gothic', sans-serif`;
+      ctx.save();
+      ctx.translate(x, yTop);
+      // 小さく縮めたとき字は最小の大きさ (minPx) で描くので、組み版の幅をはみ出さないよう横だけ縮める
+      const squeeze = fs > 0 ? Math.min(1, Math.abs(hAbs * k) / fs) : 1;
+      const sxw = (st.wf > 0 ? st.wf : 1) * squeeze;
+      if (Math.abs(sxw - 1) > 0.001) ctx.scale(sxw, 1);
+      if (st.obl) { ctx.translate(0, fs); ctx.transform(1, 0, -Math.tan(st.obl * Math.PI / 180), 1, 0, 0); ctx.translate(0, -fs); }
+      if (it.k === 'text') {
+        ctx.font = font(1);
+        if (st.trk !== 1 && it.s.length > 1) {
+          // 字間: 字の幅の (倍率 − 1) を字の間に足す
+          const chars = Array.from(it.s);
+          const w0 = ctx.measureText(it.s).width;
+          const extra = (w0 * (st.trk - 1)) / chars.length;
+          let cx = 0;
+          for (const ch of chars) { ctx.fillText(ch, cx, 0); cx += ctx.measureText(ch).width + extra; }
+        } else ctx.fillText(it.s, 0, 0);
+        const lw = Math.max(1, fs * 0.06);
+        const wpx = p.w * k / sxw;
+        const hline = (yy: number) => { ctx.beginPath(); ctx.lineWidth = lw; ctx.moveTo(0, yy); ctx.lineTo(wpx, yy); ctx.stroke(); };
+        if (st.ul) hline(fs * 1.08);
+        if (st.ol) hline(-fs * 0.08);
+        if (st.st) hline(fs * 0.5);
+      } else if (it.k === 'stack') {
+        // 積み上げ: / は上下に横線、^ は上下 (線なし、公差)、# は斜めに
+        ctx.font = font(0.7);
+        const wa = ctx.measureText(it.a).width, wb = ctx.measureText(it.b).width;
+        if (it.kind === '#') {
+          ctx.fillText(it.a, 0, 0);
+          const ws = ctx.measureText('/').width;
+          ctx.fillText('/', wa, fs * 0.15);
+          ctx.fillText(it.b, wa + ws, fs * 0.3);
+        } else if (it.kind === '/' || it.kind === '^' || it.kind === '') {
+          const w = Math.max(wa, wb);
+          const cx = (t: number) => (it.kind === '^' ? 0 : (w - t) / 2);
+          if (it.kind === '') ctx.fillText(it.a + it.b, 0, fs * 0.15);
+          else {
+            ctx.fillText(it.a, cx(wa), -fs * 0.05);
+            ctx.fillText(it.b, cx(wb), fs * 0.55);
+            if (it.kind === '/') { ctx.beginPath(); ctx.lineWidth = Math.max(1, fs * 0.05); ctx.moveTo(0, fs * 0.55); ctx.lineTo(w, fs * 0.55); ctx.stroke(); }
+          }
+        }
+      }
+      ctx.restore();
     }
     ctx.restore();
+    ctx.fillStyle = baseFill;
+    ctx.strokeStyle = baseFill;
+  }
+  /** 【追加 0.3074】MTEXT の組み版 (文字・高さ・幅などが変わらない限り作り直さない) */
+  static _mtLayouts = new WeakMap<CadMtext, { key: string; lay: MtLayout }>();
+  static _mtMeasure: CanvasRenderingContext2D | null = null;
+  static mtextLayout(ent: CadMtext): MtLayout {
+    const base: Partial<MtStyle> | undefined = ent.styleWf || ent.styleObl ? { wf: ent.styleWf || 1, obl: ent.styleObl || 0 } : undefined;
+    const key = [ent.txt, ent.h, ent.refW, ent.spacing, ent.ap, ent.defH, JSON.stringify(ent.cols || null), ent.styleWf, ent.styleObl].join('\u0000');
+    const c = CadRenderer._mtLayouts.get(ent);
+    if (c && c.key === key) return c.lay;
+    const ap = ent.ap >= 1 && ent.ap <= 9 ? ent.ap : 1;
+    const lay = layoutMtext(ent.paragraphs(base), {
+      h: ent.h, width: ent.refW, spacing: ent.lineSpacing(), hAlign: ((ap - 1) % 3) + 1, columns: ent.cols || null, defHeight: ent.defH,
+      measure: CadRenderer.mtextMeasure,
+    });
+    CadRenderer._mtLayouts.set(ent, { key, lay });
+    return lay;
+  }
+  /** 字の幅 (図面の単位)。100 px の字で測って高さに合わせる。canvas の無い所 (試験) は半角 0.6・全角 1 の見積もり */
+  static mtextMeasure(s: string, st: MtStyle, hAbs: number) {
+    let m = CadRenderer._mtMeasure;
+    if (!m) {
+      try { m = (typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(8, 8) : document.createElement('canvas')).getContext('2d') as CanvasRenderingContext2D | null; } catch { m = null; }
+      CadRenderer._mtMeasure = m;
+    }
+    let w: number;
+    if (m && typeof m.measureText === 'function') {
+      m.font = `${st.italic ? 'italic ' : ''}${st.bold ? 'bold ' : ''}100px 'MS Gothic', sans-serif`;
+      w = (m.measureText(s).width || 0) / 100;
+      if (!(w > 0) && s) w = CadRenderer.mtextEstimate(s);
+    } else w = CadRenderer.mtextEstimate(s);
+    return w * hAbs * (st.wf > 0 ? st.wf : 1) * (st.trk > 0 ? st.trk : 1);
+  }
+  static mtextEstimate(s: string) {
+    let w = 0;
+    for (const ch of s) w += CadRenderer.isFullWidthChar(ch) ? 1 : 0.6;
+    return w;
   }
   /** 【変更 0.1673】楕円・楕円弧を描く。0.1672 までは renderEntity の中にあった (中身は同じ) */
   _paintEllipse(ent: CadEllipse) {

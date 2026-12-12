@@ -547,6 +547,13 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
           const mrot = aff && LA * LD - LB * LC > 0 ? aff.rot : e.rot + Math.atan2(sin, cos) * 180 / Math.PI;
           const mt = new CadMtext(tp(e.pos), aff ? e.h * aff.hk : e.h * Math.abs(insert.yScale()), e.txt, mrot, e.refW * (aff ? aff.uk : Math.abs(insert.xScale())), e.ap, e.style, resolveByBlock(e._props));
           if (e.spacing) mt.spacing = e.spacing;   // 【追加 0.706】
+          // 【追加 0.3074】段組みの長さは横の倍率、図形の高さは縦の倍率を掛ける
+          const kx = Math.abs(insert.xScale()), ky = Math.abs(insert.yScale());
+          if (e.cols) mt.cols = { ...e.cols, width: e.cols.width * kx, gutter: e.cols.gutter * kx, heights: e.cols.heights.map(v => v * ky) };
+          if (e.defH) mt.defH = e.defH * ky;
+          if (e.styleWf) mt.styleWf = e.styleWf;
+          if (e.styleObl) mt.styleObl = e.styleObl;
+          if (e.back) mt.back = true;
           result.push(mt);
         } else if (e instanceof CadSolid) {
           result.push(new CadSolid(tp(e.p1), tp(e.p2), tp(e.p3), tp(e.p4), resolveByBlock(e._props)));
