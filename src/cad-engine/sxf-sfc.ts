@@ -127,7 +127,15 @@ export class SfcReader { // mathacad/reader/sfc/SfcReader.java
  */
 // 【追加 0.575】実装規約 1-9 (2) の既定義色の青
 export function markRasterBlue(props: EntityProperties) { if (!props.rasterColor) props.rasterColor = props.color; props.color = CadColor.of('#0000FF'); }
-export class SxfFeatureParser { // mathacad/reader/sxf/SxfFeatureParser.java
+export class SxfFeatureParser {
+  /** 【追加 0.2545】読む (または宣言だけで読む必要の無い) フィーチャの名前。これ以外は図面確認の「読まなかった記述」に数える */
+  static KNOWN_FEATURES = new Set(['angular_dim_feature', 'arc_feature', 'balloon_feature', 'circle_feature', 'clothoid_feature', 'composite_curve_org_feature',
+    'curve_dim_feature', 'diameter_dim_feature', 'drawing_attribute_feature', 'drawing_sheet_feature', 'ellipse_arc_feature', 'ellipse_feature',
+    'externally_defined_hatch_feature', 'externally_defined_symbol_feature', 'fill_area_style_colour_feature', 'fill_area_style_hatching_feature',
+    'fill_area_style_tiles_feature', 'label_feature', 'layer_feature', 'line_feature', 'linear_dim_feature', 'point_marker_feature', 'polyline_feature',
+    'radius_dim_feature', 'sfig_locate_feature', 'sfig_org_feature', 'spline_feature', 'text_font_feature', 'text_string_feature',
+    'user_defined_colour_feature', 'user_defined_font_feature', 'width_feature',
+    'pre_defined_colour_feature', 'pre_defined_font_feature', 'pre_defined_colour']);   // 既定義の色・線種の宣言 (番号で決まっているので読まない) // mathacad/reader/sxf/SxfFeatureParser.java
   static ARC_SEGMENTS = 32;
   // -------------------------------------------------------------------------------------------------
   static fontNames: string[] = [];   // 【追加 0.974】この図面の文字フォント (text_font_feature の定義の順。フォントコードは 1 から)
@@ -182,6 +190,11 @@ export class SxfFeatureParser { // mathacad/reader/sxf/SxfFeatureParser.java
     sxfDoc._sxfCheck = SxfCheck.atParse({ sheetSeen, sheetType, orient: sheetOrient, sheetW: sheetWidth, sheetH: sheetHeight, layers: layerNameList,
       userColors: userColorNo - 16, userFonts: userFontNames, userWidths: Object.values(SxfConstants.userWidths), usedWidths,
       vertHoriz: SxfFeatureParser.facts.vertHoriz, nonJis: SxfFeatureParser.facts.nonJis, version });
+    // 【追加 0.2545】読まなかったフィーチャ (仕様に無い名前・Qolédé が描かない種類) を数えて図面確認に出す (zumen の診断の一覧と同じ考え)。
+    //   0.2544 までは何も言わずに飛ばし、図面の一部が出ないときに理由が分からなかった
+    const unread = new Map<string, number>();
+    for (const f of features) if (!SxfFeatureParser.KNOWN_FEATURES.has(f.name)) unread.set(f.name, (unread.get(f.name) || 0) + 1);
+    if (unread.size) sxfDoc._sxfCheck.push({ level: 'warn', item: '読まなかった記述', text: [...unread].sort((p, q) => q[1] - p[1]).slice(0, 8).map(([k, v]) => k + ' ' + v + ' 個').join('、') + (unread.size > 8 ? ' ほか' : '') + ' (描いていません)' });
     if (sxfRasters.length) sxfDoc._sxfRasters = sxfRasters;
     const tt = sxfTitle.filter(r => r[1]);   // 【追加 0.578】
     if (tt.length) sxfDoc._sxfTitle = tt;
