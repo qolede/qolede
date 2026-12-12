@@ -309,7 +309,7 @@ describe('DczReader 0.1362', () => {
   test('本体の後ろの WMF (Excel の表など) を画像 (0x97) と貼り付けた物 (0x96) の中身にする', () => {
     nextId = 1;
     const frame = (t: number, idx: number) => [...head(t, 6, 0, 1, [0, 0], [100, 30]), u32(u32(P(t, 0, 0), 4, 4), 8, idx), P(t, 100, 0), P(t, 100, 30), P(t, 0, 30)];
-    const rows: Row[] = [...layers(['テスト']), ...line([0, 0], [100, 0]), ...frame(0x97, 2), ...frame(0x96, 7)];
+    const rows: Row[] = [...layers(['テスト']), ...line([0, 0], [100, 0]), ...frame(0x97, 2), ...frame(0x96, 1)];   // 【変更 0.3351】0x96 の番号は物の並びの順 (頭の番号 7 の物は 1 番目)
     // 最小の WMF (見出し 18 バイト + 終わりの記録 6 バイト)
     const wmf = (tag: number) => [1, 0, 9, 0, 0, 3, 12, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, tag];
     const le = (v: number) => [v & 0xff, (v >> 8) & 0xff, (v >> 16) & 0xff, v >>> 24];
@@ -329,8 +329,8 @@ describe('DczReader 0.1362', () => {
     const a = rs[0].data as Uint8Array, o = rs[1].data as Uint8Array;
     expect(new TextDecoder().decode(a.subarray(0, 8))).toBe('METAFILE');
     expect([dv(a).getUint32(32, true), dv(a).getUint32(36, true), dv(a).getUint32(40, true), a[a.length - 1]]).toEqual([8, 2000, 600, 2]);   // 2 枚目
-    expect([dv(o).getUint32(36, true), dv(o).getUint32(40, true), o[o.length - 1]]).toEqual([3000, 900, 3]);   // OLE の物 7
-    expect(rs[1].name).toBe('貼り付けた物7');
+    expect([dv(o).getUint32(36, true), dv(o).getUint32(40, true), o[o.length - 1]]).toEqual([3000, 900, 3]);   // OLE の物 (頭の番号 7、並びの 1 番目)
+    expect(rs[1].name).toBe('貼り付けた物1');
   });
 });
 
