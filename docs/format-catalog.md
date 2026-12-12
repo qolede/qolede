@@ -78,6 +78,7 @@ Qolédé での扱い: 閲覧のみ (簡易表示)。この欄の拡張子どう
 | mdb, accdb, mde, accde, accdr | Access データベース | Microsoft Access のデータベース。テーブルの一覧と中身を表で見る (Access 97〜2019 以降)。フォーム・レポート・クエリの結果は出さない。パスワードで暗号化した accdb は開けない。 | 非公開（Jet・ACE の内部形式。読み取りは mdb-reader による） | https://ja.wikipedia.org/wiki/Microsoft_Access |
 | vsdx, vsdm, vssx, vssm, vstx, vstm | Visio 図面 (2013 以降) | Microsoft Visio の図面・ステンシル・テンプレート。ページごとに図形・線・文字・画像・テーマの色を描く。影・グラデーション・3D の効果は描かない。 | [MS-VSDX] Visio Graphics Service VSDX File Format（Microsoft Open Specifications） | https://learn.microsoft.com/en-us/openspecs/sharepoint_protocols/ms-vsdx/ |
 | vsd, vss, vst | Visio 図面 (2000〜2010) | Microsoft Visio の古い形式の図面・ステンシル・テンプレート (OLE の入れ物)。Visio 2000〜2010 の図面はページごとに図形・線・文字・画像を描く。Visio 5 以前は中の縮小画像を出す。 | 非公開（OLE の中の Visio の内部形式。読み方は libvisio を参考にした） | https://ja.wikipedia.org/wiki/Microsoft_Visio |
+| mpp, mpt | MS Project の計画 | Microsoft Project の計画・テンプレート。作業の表 (ID・作業名・期間・開始日・終了日・先行作業・リソース名) とガントチャート、リソースの一覧を出す。Project 2010 以降の形式を読む。Project 98〜2007 の形式は開けない (版の名前を出す)。XML (MSPDI) で保存したものも同じく見る。 | 非公開（OLE の中の Project の内部形式。読み取りは mppwriter による）。XML は Microsoft Project XML Schema (MSPDI) | https://learn.microsoft.com/en-us/office-project/xml-data-interchange/project-xml-data-interchange-schema-reference |
 
 ## ebook（電子書籍）
 

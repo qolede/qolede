@@ -441,7 +441,8 @@ export const FileInfo = {
         xmlss: 'Excel XML スプレッドシート 2003 (SpreadsheetML)',   // 【追加 0.1137】
         wordml: 'Word 2003 XML 文書 (WordprocessingML 2003)',
         mdb: 'Access データベース',   // 【追加 0.2931】
-        vsdx: 'Visio 図面 (2013 以降)', vsd: 'Visio 図面 (2000〜2010)' };   // 【追加 0.2932】(0.2933 2000 から)   // 【追加 0.1138】   // 【追加 0.856】   // 【追加 0.824】   // 【追加 0.684】   // 【追加 0.614】   // 【追加 0.247】(0.405 RTF)
+        vsdx: 'Visio 図面 (2013 以降)', vsd: 'Visio 図面 (2000〜2010)',
+        mpp: 'MS Project の計画 (2010 以降)', mspdi: 'MS Project の計画 (XML、MSPDI)' };   // 【追加 0.2934】   // 【追加 0.2932】(0.2933 2000 から)   // 【追加 0.1138】   // 【追加 0.856】   // 【追加 0.824】   // 【追加 0.684】   // 【追加 0.614】   // 【追加 0.247】(0.405 RTF)
       html += FileInfo.row('形式', c ? fmtName[c.format] : (StatusBar.KIND[ext] || ext.toUpperCase()));
       if (c) {
         const inf = c.info || {};
@@ -463,6 +464,12 @@ export const FileInfo = {
         if (c.format === 'vsdx' || c.format === 'vsd') html += FileInfo.row('表示の範囲', c.visio?.thumbOnly ? 'Visio が保存のときに作った縮小画像 (見本の絵) だけ' :
           'ページごとに、図形の形 (直線・円弧・楕円・曲線)・線 (太さ・色・破線・矢印)・塗り (単色)・文字 (大きさ・色・太字・揃え)・貼った画像、マスターとスタイルから受け継いだ値、背景のページ (グラデーション・影・テーマの効果・レイヤーの色・ハイパーリンク・データの欄は再現しない)');   // 【追加 0.2932】
         if (c.visio && !c.visio.thumbOnly) html += FileInfo.row('ページ・マスター', c.visio.pages + ' ページ・' + c.visio.masters + ' 個');
+        if (c.project) {   // 【追加 0.2934】MS Project
+          const ymd = (v: Date | null) => v ? v.getUTCFullYear() + '/' + (v.getUTCMonth() + 1) + '/' + v.getUTCDate() : '';   // 計画の日時は時差なしの時計の時刻を UTC に入れてある
+          html += FileInfo.row('作業・リソース', c.project.tasks.toLocaleString('ja-JP') + ' 個・' + c.project.resources.toLocaleString('ja-JP') + ' 個');
+          if (c.project.start || c.project.finish) html += FileInfo.row('期間', ymd(c.project.start) + ' 〜 ' + ymd(c.project.finish));
+          html += FileInfo.row('表示の範囲', '作業の表 (ID・作業名・期間・開始日・終了日・先行作業・リソース名) とガントチャート (横棒・サマリー・マイルストーン・同じページの中の依存の線)、リソースの一覧。カレンダー・費用・進捗の線・ベースライン・ほかのビューは表示しない');
+        }
         if (c.format === 'mdb') html += FileInfo.row('表示の範囲', 'テーブルの一覧 (行数・列の名前と型) と、テーブルごとの中身 (1 つのテーブルは ' + MDB_TABLE_CELLS.toLocaleString('ja-JP') + ' セルまで)。リンク テーブル・クエリは名前だけ。フォーム・レポート・マクロ・モジュール・クエリの結果・リレーションシップは表示しない');   // 【追加 0.2931】
         if (/^f?od[tm]$/.test(c.format)) html += FileInfo.row('表示の範囲', '段落と見出し、文字の書式 (書体・大きさ・太字・斜体・下線・取り消し線・色・蛍光ペン・上付き・下付き)、段落の揃え・字下げ・前後の間隔・行間・改ページ、箇条書きと番号、表 (罫線・塗り・結合)、画像、脚注、用紙と余白・段数 (ヘッダー・フッター・注釈・図形は再現しない。テキストボックスの文字は末尾にまとめる)');   // 【追加 0.684】
         if (/^f?od[pgi]$/.test(c.format)) html += FileInfo.row('表示の範囲', 'スライド (図形描画はページ) ごとに、文字の枠 (書式・箇条書き)・画像・表・図形 (四角・角丸・楕円・三角・ひし形・線・折れ線・自由な形)・塗り (単色・グラデーション)・線・回転・背景・マスターページの飾り・グラフ (簡易な絵) を出す (ノート・アニメーション・影・複雑な形の正確な輪郭は再現しない)');   // 【追加 0.824】

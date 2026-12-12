@@ -115,11 +115,17 @@ export function isWordMl2003(head: string): boolean {
   return /<(?:[\w.-]+:)?wordDocument\b[^>]*xmlns(?::[\w.-]+)?="http:\/\/schemas\.microsoft\.com\/office\/word\/2003\/wordml"/.test(h);
 }
 
+/** 【追加 0.2934】先頭を見て MS Project の XML (MSPDI) か (根が http://schemas.microsoft.com/project の Project) */
+export function isMspdi(head: string): boolean {
+  const m = /<(?:[\w.-]+:)?Project\b[^>]*>/.exec(head.replace(/<\?[^]*?\?>|<!--[^]*?-->/g, ''));
+  return !!m && /xmlns(?::[\w.-]+)?\s*=\s*["']http:\/\/schemas\.microsoft\.com\/project["']/.test(m[0]);
+}
+
 /** 【追加 0.1137】.xml の Office 文書の種類 (フラット XML は docx・pptx・xlsx、XML スプレッドシート 2003 は xmlss)。違えば null。
  * 【変更 0.1138】Word 2003 の XML 文書は wordml */
-export function officeXmlKindOf(head: Uint8Array): 'docx' | 'pptx' | 'xlsx' | 'xmlss' | 'wordml' | null {
+export function officeXmlKindOf(head: Uint8Array): 'docx' | 'pptx' | 'xlsx' | 'xmlss' | 'wordml' | 'mspdi' | null {
   const h = decodeXmlBytes(head.subarray(0, 8192 & ~1));
-  return flatOpcKind(h) || (isSpreadsheetMl(h) ? 'xmlss' : (isWordMl2003(h) ? 'wordml' : null));
+  return flatOpcKind(h) || (isSpreadsheetMl(h) ? 'xmlss' : (isWordMl2003(h) ? 'wordml' : (isMspdi(h) ? 'mspdi' : null)));   // 【変更 0.2934】MS Project の XML (mspdi)
 }
 
 /** フラット XML のバイト列を、docx・pptx・xlsx の ZIP にする (種類が違えば null) */
