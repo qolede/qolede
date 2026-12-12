@@ -1323,6 +1323,8 @@ export interface SxfRaster {
   figId: string; name: string; file: string | null;
   // 【追加 0.1031】JWW の画像 (^@BM)。embedded = 図面に同梱 (%temp%)、data = 同梱の中身 (無ければ同梱の一覧に無い)、packed = 圧縮してある (.gz)
   embedded?: boolean; data?: Uint8Array; packed?: boolean;
+  // 【追加 0.2584】JWW の画像のトリミング (^@BM の 4〜6 番目の値)。left・bottom・width は画像の幅に対する割合、aspect は置く範囲の高さ ÷ 幅
+  crop?: { left: number; bottom: number; width: number; aspect: number };
 }
 /** 【追加 0.578】SXF の図面表題 (表題欄の値)。[項目名, 値] の並び。空の値は入れない */
 export type SxfTitle = Array<[string, string]>;

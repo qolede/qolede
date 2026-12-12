@@ -2439,19 +2439,44 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
       ctx.textAlign = "center";
       ctx.textBaseline = "alphabetic";
       let prevCenter = cursor, n = 0;
+      const baseFont = ctx.font;
+      const screen = JwwColor.current === 'screen' && !(this as unknown as { _printing?: boolean })._printing;
       for (const g of gs) {
-        let cx: number;
+        let cx: number, from = 0, to = 0;
         if (g.adv) {
           const cell = g.w * fontSize * k;
           cx = cursor + cell / 2;
           prevCenter = cx;
+          from = cursor;
           cursor += cell + (++n < adv.length ? (g.w < 1 ? sp / 2 : sp) * k : 0);
+          to = cursor;
         } else cx = prevCenter;
-        if (!g.t.trim()) continue;
+        const st = g.st;
+        if (!g.t.trim() && !(st && (st.u || st.x))) continue;
         ctx.save();
+        // 【追加 0.2584】書体の途中変更 (^! 太字・^/ 斜体・^$n 文字色・^_ 下線・^- 消字線)。^\ (MS ゴシック) は、JWW の字をいつも MS ゴシックで描くので変わらない
+        if (st) {
+          if (st.b && !ent.bold) ctx.font = 'bold ' + baseFont;
+          const hex = screen ? st.cs : st.c;
+          if (hex) ctx.fillStyle = ctx.strokeStyle = CadRenderer.resolveDisplayColor(hex, this.theme);
+          if (st.u || st.x) {
+            ctx.save();
+            ctx.lineWidth = Math.max(1, fontSize * 0.06);
+            ctx.setLineDash([]);
+            ctx.beginPath();
+            for (const yy of [st.u ? fontSize * 0.07 : null, st.x ? -fontSize * 0.36 : null]) {
+              if (yy === null || to <= from) continue;
+              ctx.moveTo(from, yy);
+              ctx.lineTo(to, yy);
+            }
+            ctx.stroke();
+            ctx.restore();
+          }
+        }
         ctx.translate(cx, -g.y * fontSize + (ent.jwwCell ? CadRenderer.JWW_CELL_DESCENT * fontSize * (1 - g.s) : 0));   // 【変更 0.2583】小さな字も字の枠の下の端を g.y に
+        if (st?.i && !ent.oblique) ctx.transform(1, 0, -Math.tan(15 * Math.PI / 180), 1, 0, 0);   // JWW の斜体と同じ 15°
         if (g.s !== 1) ctx.scale(g.s, g.s);
-        fillT(g.t, 0, 0);
+        if (g.t.trim()) fillT(g.t, 0, 0);
         ctx.restore();
       }
       ctx.restore();
