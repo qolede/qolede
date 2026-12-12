@@ -88,7 +88,7 @@ function ownProps(st: Element): Partial<StyleProps> {
     p.border = {};
     for (const e of kids(b, 'Border')) {
       const pos = sa(e, 'Position');
-      if (pos === 'Left' || pos === 'Right' || pos === 'Top' || pos === 'Bottom') p.border[pos] = xmlssBorder(sa(e, 'LineStyle'), sa(e, 'Weight'), sa(e, 'Color'));
+      if (pos === 'Left' || pos === 'Right' || pos === 'Top' || pos === 'Bottom' || pos === 'DiagonalLeft' || pos === 'DiagonalRight') p.border[pos] = xmlssBorder(sa(e, 'LineStyle'), sa(e, 'Weight'), sa(e, 'Color'));
     }
   }
   const i = kid(st, 'Interior');
@@ -123,7 +123,10 @@ function xfOf(p: StyleProps, base: { name: string; sz: number }): XlXf {
   const align: XlAlign | null = (h || v || wrap || shrink || rot || indent) ? { h, v, wrap, indent, rot, shrink } : null;
   const bd = p.border;
   const border: XlBorder = { l: bd['Left'] || null, r: bd['Right'] || null, t: bd['Top'] || null, b: bd['Bottom'] || null };
-  const hasBorder = !!(border.l || border.r || border.t || border.b);
+  // 【追加 0.2483】斜線 (DiagonalRight = 左下から右上、DiagonalLeft = 左上から右下)
+  if (bd['DiagonalRight']) border.up = bd['DiagonalRight'];
+  if (bd['DiagonalLeft']) border.down = bd['DiagonalLeft'];
+  const hasBorder = !!(border.l || border.r || border.t || border.b || border.up || border.down);
   return { font: fontOf(p.font, base), fill: p.fill || null, border: hasBorder ? border : null, align, fmt: p.fmt || 'General' };
 }
 
