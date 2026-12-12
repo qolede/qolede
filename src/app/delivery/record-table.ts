@@ -7,6 +7,7 @@ import { Icons } from './file-kinds';
 import { refSourcesOf } from './ref-index';
 import { parentFolderId } from '../shell/history-nav';
 import { StatusBar } from '../shell/status-bar';
+import { fileExt } from '../../common/file-ext';   // 【追加 0.2261】拡張子の式を 1 つに (47 回目のレビュー RF1)
 // -------------------------------------------------------------------------------------------------
 // =================================================================================================
 // 【v0.98】管理項目一覧表
@@ -242,7 +243,7 @@ function galleryTile(file: FileRec, i: number, icon: (kind: string) => SafeHtml)
       content = html`<canvas data-file-index="${i}"></canvas>`;
     } else if (file.type === 'office') {
       // 【追加 0.178】Excel は緑、Word は青、PowerPoint は橙の本
-      const oe = (file.name.split('.').pop() || '').toLowerCase();
+      const oe = fileExt(file.name);
       // 【変更 0.181】新しい形式 (拡張子が 4 文字: xlsx・docm・ppsx など) は縮小画像を作る。
       // 作れなかったときは renderOfficeThumbnail がアイコンに差し替える。
       content = (oe.length === 4 || ['xls', 'xlt', 'doc', 'dot', 'ppt', 'pps', 'pot', 'jtd', 'jtt', 'rtf', 'ods', 'ots', 'odt', 'ott', 'odp', 'otp', 'odg', 'otg', 'odi', 'oti', 'odc', 'otc', 'odf', 'odm', 'otm'].includes(oe))   // 【変更 0.485】ppt・pps・pot も (旧形式の読みで作れたものだけ。作れなければアイコン)。【変更 0.182】古い形式も (0.247 一太郎も、0.405 RTF も)

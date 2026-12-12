@@ -12,7 +12,7 @@
 // 重いもの (3D の形・点群の LAS 以外・音声の WAV 以外) は、図面・文書の縮小画像の列を待たせないよう、別の列 (thumbnails の ThumbSideLane) で 1 つずつ作る。
 // どれも作れなければ false を返し、呼んだ側が今までどおりの縮小画像 (文字) か絵の印にする。
 // =================================================================================================
-import { AUDIO_THUMB_BYTES, AUDIO_THUMB_WAV_BLOCKS, ARCHIVE_THUMB_BYTES, GEO_THUMB_BYTES, GEOM_THUMB_MESH_BYTES, GEOM_THUMB_MS, GEOM_THUMB_STEP_BYTES, GRID_THUMB_BYTES,
+import { AUDIO_THUMB_BYTES, AUDIO_THUMB_RATE, AUDIO_THUMB_WAV_BLOCKS, ARCHIVE_THUMB_BYTES, GEO_THUMB_BYTES, GEOM_THUMB_MESH_BYTES, GEOM_THUMB_MS, GEOM_THUMB_STEP_BYTES, GML_SNIFF_BYTES, GRID_THUMB_BYTES,
   POINT_THUMB_BYTES, POINT_THUMB_LAS_BLOCKS, POINT_THUMB_LAZ_BYTES, POINT_THUMB_POINTS } from '../../common/limits';
 import type { ThumbPixels } from '../../common/geom-thumb';
 import { renderPointsThumb } from '../../common/geom-thumb';
@@ -29,6 +29,7 @@ import { ShpView } from '../formats/geo/shapefile-view';
 import { GeoMap } from '../formats/geo/geo-map';
 import { GridRead } from '../formats/geo/grid-read';
 import { cellMeters, gridShade } from '../formats/geo/grid-view';
+import { fileExt } from '../../common/file-ext';   // 【追加 0.2261】拡張子の式を 1 つに (47 回目のレビュー RF1)
 
 /** 一覧の縮小画像の canvas (thumbnails の ThumbCanvas と同じ形。回り込みの import を作らないよう、ここにも書く) */
 type ThumbCanvas = HTMLCanvasElement & { __renderedPx?: number };
@@ -40,7 +41,6 @@ export interface TextPainter {
 let TextThumb: TextPainter;
 
 export type ExtraKind = 'geom' | 'points' | 'audio' | 'archive' | 'dbf' | 'geo' | 'grid';
-const extOf = (name: string) => (name.split('.').pop() || '').toLowerCase();
 
 /** 画素を canvas に入れる (canvas の大きさも合わせる) */
 function putPixels(canvas: ThumbCanvas, px: ThumbPixels) {
@@ -48,34 +48,44 @@ function putPixels(canvas: ThumbCanvas, px: ThumbPixels) {
   canvas.height = px.h;
   must(canvas.getContext('2d'), '描画の canvas').putImageData(new ImageData(px.rgba as unknown as Uint8ClampedArray<ArrayBuffer>, px.w, px.h), 0, 0);
 }
-/** 白い紙 (size × size) を用意して ctx を返す */
-function square(canvas: ThumbCanvas, size: number): CanvasRenderingContext2D {
-  canvas.width = size;
-  canvas.height = size;
+/** 白い紙 (w × h) を用意して ctx を返す (【変更 0.2261】square と paper が分け合う) */
+function blank(canvas: ThumbCanvas, w: number, h: number): CanvasRenderingContext2D {
+  canvas.width = w;
+  canvas.height = h;
   const ctx = must(canvas.getContext('2d'), '描画の canvas');
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.fillStyle = '#fff';
-  ctx.fillRect(0, 0, size, size);
+  ctx.fillRect(0, 0, w, h);
   return ctx;
+}
+/** 白い紙 (size × size) を用意して ctx を返す */
+function square(canvas: ThumbCanvas, size: number): CanvasRenderingContext2D {
+  return blank(canvas, size, size);
 }
 /** 文字の縮小画像と同じ紙 (横長 320 × 240 の単位) に描く。zoom で字を大きく (単位を小さく) する */
 function paper(canvas: ThumbCanvas, size: number, zoom: number, draw: (ctx: CanvasRenderingContext2D, UW: number, UH: number) => void) {
   const UW = 320 / zoom, UH = 240 / zoom;
   const k = size / Math.max(UW, UH);
-  canvas.width = Math.max(1, Math.round(UW * k));
-  canvas.height = Math.max(1, Math.round(UH * k));
-  const ctx = must(canvas.getContext('2d'), '描画の canvas');
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.fillStyle = '#fff';
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  const ctx = blank(canvas, Math.max(1, Math.round(UW * k)), Math.max(1, Math.round(UH * k)));
   ctx.setTransform(k, 0, 0, k, 0, 0);
   draw(ctx, UW, UH);
+}
+
+/**
+ * 【追加 0.2261】.xml・.gml が GML かもしれないか (頭 GML_SNIFF_BYTES だけを読む)。頭に GML の印 (GeoMap.looksGml) が無ければ false。
+ * 頭のバイト数は、文字の先頭 65536 字 (geo が全体を読んでから見る範囲。UTF-8 でも 1 字 4 バイトまで) を必ず含む大きさ。
+ * Shift_JIS・EUC-JP も ASCII の所 (タグ・名前空間) はそのままなので UTF-8 として見てよい。UTF-16 (BOM か NUL のあるもの) は分からないので true
+ */
+export async function mayBeGml(file: Blob): Promise<boolean> {
+  const u8 = new Uint8Array(await file.slice(0, GML_SNIFF_BYTES).arrayBuffer());
+  if ((u8[0] === 0xFF && u8[1] === 0xFE) || (u8[0] === 0xFE && u8[1] === 0xFF) || u8.subarray(0, 512).includes(0)) return true;
+  return GeoMap.looksGml(new TextDecoder().decode(u8));
 }
 
 export const ThumbExtra = {
   /** この縮小画像の受け持ちか (拡張子と種類で。中身は見ない) */
   kindOf(fd: FileRec): ExtraKind | null {
-    const ext = extOf(fd.name);
+    const ext = fileExt(fd.name);
     if (fd.type === 'points') return 'points';
     if (fd.type === 'audio') return 'audio';
     if (fd.type === 'archive') return 'archive';
@@ -90,8 +100,8 @@ export const ThumbExtra = {
   heavy(fd: FileRec): boolean {
     const k = ThumbExtra.kindOf(fd);
     if (k === 'geom') return true;
-    if (k === 'points') return extOf(fd.name) !== 'las';
-    if (k === 'audio') return !/^wave?$/.test(extOf(fd.name));
+    if (k === 'points') return fileExt(fd.name) !== 'las';
+    if (k === 'audio') return !/^wave?$/.test(fileExt(fd.name));
     return false;
   },
   /** 縮小画像を描く (text は文字・表の描き手)。描けたら true (canvas.__renderedPx も付ける)。受け持ちでない・描けなければ false (投げない) */
@@ -120,7 +130,7 @@ export const ThumbExtra = {
 
   // ---- 3D の形 ----
   async geom(fd: FileRec, canvas: ThumbCanvas, size: number, alive: () => boolean): Promise<boolean> {
-    const file = fileOf(fd), format = STEP_EXTS[extOf(fd.name)];
+    const file = fileOf(fd), format = STEP_EXTS[fileExt(fd.name)];
     if (file.size > (isMeshFormat(format) ? GEOM_THUMB_MESH_BYTES : GEOM_THUMB_STEP_BYTES)) return false;
     const extras = isMeshFormat(format) ? await meshExtras(fd, format) : null;   // OBJ の .mtl の色・glTF の別のファイルの .bin
     if (!alive()) return false;
@@ -132,7 +142,7 @@ export const ThumbExtra = {
 
   // ---- 点群 ----
   async points(file: File, canvas: ThumbCanvas, size: number, alive: () => boolean): Promise<boolean> {
-    const ext = extOf(file.name);
+    const ext = fileExt(file.name);
     let ps;
     if (ext === 'las') ps = await sampleLas(file, POINT_THUMB_POINTS, POINT_THUMB_LAS_BLOCKS);
     else {
@@ -151,12 +161,14 @@ export const ThumbExtra = {
     // 波形は AUDIO_THUMB_WAV_BLOCKS 列で一度だけ求めて File ごとに覚え、描くときに列の数を合わせる (一覧の大きさが変わって描き直すたびに、
     // MP3 などを展開し直さないため)
     const cols = AUDIO_THUMB_WAV_BLOCKS;
-    let w = waves.get(file) || (/^wave?$/.test(extOf(file.name)) ? await wavPeaks(file, cols) : null);
+    let w = waves.get(file) || (/^wave?$/.test(fileExt(file.name)) ? await wavPeaks(file, cols) : null);
     if (!w) {
       if (file.size > AUDIO_THUMB_BYTES || typeof OfflineAudioContext === 'undefined') return false;
       const buf = await file.arrayBuffer();
       if (!alive()) return false;
-      const ac = new OfflineAudioContext(1, 1, 44100);
+      // 【変更 0.2261】展開の速さ (サンプリング周波数) を AUDIO_THUMB_RATE に。展開した音はこの速さに直して全部をメモリーに置くので、
+      //   0.2241 の 44.1 kHz では 24 MB の MP3 (64 kbps・50 分) が約 1 GB になり、展開に 19 秒かかった (8 kHz で 183 MB・11 秒)。波形の形はほぼ同じ
+      const ac = new OfflineAudioContext(1, 1, AUDIO_THUMB_RATE);
       const ab = await ac.decodeAudioData(buf);
       if (!alive()) return false;
       const ch = ab.getChannelData(0), lo = new Float32Array(cols), hi = new Float32Array(cols);
@@ -228,7 +240,7 @@ export const ThumbExtra = {
   // ---- 地図の図形 ----
   async geo(file: File, canvas: ThumbCanvas, size: number, stale: () => boolean): Promise<boolean> {
     if (file.size > GEO_THUMB_BYTES) return false;
-    let ext = extOf(file.name), text: string;
+    let ext = fileExt(file.name), text: string;
     if (ext === 'json') {   // 中身が GeoJSON・TopoJSON に見えるときだけ (ほかの JSON は全体を読まない)
       const head = await file.slice(0, 4096).text();
       if (!/"type"\s*:\s*"(FeatureCollection|Feature|Topology|Polygon|MultiPolygon|LineString|MultiLineString|Point|MultiPoint|GeometryCollection)"/.test(head)) return false;
@@ -241,6 +253,9 @@ export const ThumbExtra = {
       text = new TextDecoder().decode(await ZipReader.extractOfBlob(file, e, 0, GEO_THUMB_BYTES));
       ext = 'kml';
     } else {
+      // 【変更 0.2261】.xml・.gml は、先に頭だけで GML かを見る (GML でない XML は全体を読まない)。0.2241 は一覧の .xml (管理ファイル・
+      //   LandXML・写真の XML など) を 8 MB まで丸ごと読んで文字コードを見分けてから GML でないと分かり、文字の縮小画像でもう一度読んでいた
+      if ((ext === 'gml' || ext === 'xml') && !await mayBeGml(file)) return false;
       text = await detectEncodingAndReadText(file);
       if ((ext === 'gml' || ext === 'xml') && !GeoMap.looksGml(text.slice(0, 65536))) return false;
     }
@@ -252,7 +267,7 @@ export const ThumbExtra = {
 
   // ---- グリッドデータ (段彩) ----
   async grid(file: File, canvas: ThumbCanvas, size: number, stale: () => boolean): Promise<boolean> {
-    const ext = extOf(file.name);
+    const ext = fileExt(file.name);
     if (file.size > GRID_THUMB_BYTES) return false;
     const head = await file.slice(0, 65536).text();
     const kind = GridRead.sniff(ext, head);
@@ -278,8 +293,8 @@ export const ThumbExtra = {
 // ---- 音声の波形 ----
 interface Wave { lo: Float32Array; hi: Float32Array; seconds: number }
 const waves = new WeakMap<Blob, Wave>();
-/** WAV (PCM の 8・16・24・32 ビットと 32 ビットの浮動小数) の波形を、全体を読まずに cols か所から拾う。読めない形なら null */
-async function wavPeaks(file: File, cols: number): Promise<Wave | null> {
+/** WAV (PCM の 8〜32 ビット (8 の倍数でないものは入れ物の大きさで) と 32 ビットの浮動小数) の波形を、全体を読まずに cols か所から拾う。読めない形なら null */
+export async function wavPeaks(file: File, cols: number): Promise<Wave | null> {
   const head = new Uint8Array(await file.slice(0, 65536).arrayBuffer());
   const dv = new DataView(head.buffer);
   const tag = (o: number) => String.fromCharCode(head[o], head[o + 1], head[o + 2], head[o + 3]);
@@ -293,7 +308,7 @@ async function wavPeaks(file: File, cols: number): Promise<Wave | null> {
     } else if (id === 'data') { dataAt = p + 8; dataLen = Math.min(len, file.size - dataAt); break; }
     p += 8 + len + (len & 1);
   }
-  const bytes = bits >> 3;
+  const bytes = (bits + 7) >> 3;   // 【変更 0.2261】入れ物のバイト数 (12 ビットは 2 バイト、20 ビットは 3 バイトに左詰め)。0.2241 は切り捨てで 12 ビットを 1 バイトずつ読んだ
   if (dataAt < 0 || !ch || !rate || !align || !(fmt === 1 && bytes >= 1 && bytes <= 4 || fmt === 3 && bytes === 4) || align < ch * bytes) return null;
   const frames = Math.floor(dataLen / align);
   if (!frames) return null;

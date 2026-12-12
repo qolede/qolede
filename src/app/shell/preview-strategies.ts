@@ -62,6 +62,7 @@ import { pageInfo } from '../../tiff/tiff-decoder';   // 【追加 0.687】
 import { TIFF_FILE_BYTES, TIFF_PANE_BLOCK_PIXELS, TIFF_PANE_COLOR_MIN_PIXELS, TIFF_PANE_COLOR_PIXELS, TIFF_PANE_PIXELS,
   TIFF_PANE_STRIPS, TIFF_PDF_PANE_BYTES, TIFF_PIXELS, TIFF_REDUCE_PIXELS } from '../../common/limits';   // 【追加 0.687・0.688】
 import { ReadLog } from '../base/read-log';   // 【追加 0.861】
+import { fileExt } from '../../common/file-ext';   // 【追加 0.2261】拡張子の式を 1 つに (47 回目のレビュー RF1)
 // 【変更 0.409】Office の読み込み役 (formats/office/ooxml-lib)・Office の表示 (formats/office/office-view)・文字の表示 (formats/text/text-view) を別のファイルに出した。
 //   ここには、ファイルの種類から表示の組み立て方を選ぶ PreviewStrategies だけを残す。
 /** 主表示の組み立て方 (showPreview から呼ぶ) */
@@ -128,7 +129,7 @@ async function playConverted(fileData: FileRec, token: number,
 
 export const PreviewStrategies: Record<string, PreviewStrategy> = {
   image: async (fileData, viewImageEl, token) => {
-    const ext = (fileData.name.split('.').pop() || '').toLowerCase();
+    const ext = fileExt(fileData.name);
     // 【移動 0.760】failHeld を先頭へ (0.697 は JPEG 2000・SVGZ だけで使っていた)。JPEG XL・XR の失敗でも、残していた前の写真と「読み込み中」の札を片付けてから理由を出す
     const failHeld = (msg: string) => {
       ImageHold.endHold();
@@ -454,7 +455,7 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
   // 【追加 0.525】動画
   video: async (fileData, _viewImageEl, token) => {
     // 【追加 0.1117】AVCHD の .mts・.m2ts (MPEG-TS) は、映像を符号化し直さずに MP4 に詰め替えてから再生する (formats/media/ts-remux)
-    const ext = (fileData.name.split('.').pop() || '').toLowerCase();
+    const ext = fileExt(fileData.name);
     // 【追加 0.1121】古いデジカメの AVI (Motion JPEG) は、1 コマずつ読んで MP4 に作り直してから再生する (formats/media/avi)。
     // ほかの AVI (DivX・Xvid など) は、今までどおり video 要素に任せる (断られたら中の方式の名前を出す)
     if (ext === 'avi') {

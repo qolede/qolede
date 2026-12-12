@@ -17,6 +17,7 @@ import { TreeView } from './tree-view';
 import { Exif } from '../formats/image/exif';
 import { FormatId } from '../delivery/format-id';   // 【追加 0.842】
 import { FileInfo } from './file-info';
+import { fileExt } from '../../common/file-ext';   // 【追加 0.2261】拡張子の式を 1 つに (47 回目のレビュー RF1)
 // =================================================================================================
 // 【新設 0.104】ステータスバー
 //   左 : 選択中のノードの件数 (フォルダなら 直下/下位合計、ファイルなら 何件中の何件目)
@@ -199,7 +200,7 @@ export const StatusBar = {
     return base;
   },
   async _build(f: FileRec) {
-    const ext = (f.name.split('.').pop() || '').toLowerCase();
+    const ext = fileExt(f.name);
     const parts: string[] = [];
     // 【変更 0.842】中身から判定できたら、その名前を出す (詳しくはファイル情報)。【変更 0.912】形式の区分の札は無くした
     const fr = await FormatId.detect(f);   // 読めないときは中で null にする

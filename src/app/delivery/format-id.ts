@@ -10,6 +10,7 @@ import { fileOf } from '../base/file-rec';
 import { PdfFacts } from '../formats/pdf/pdf-facts';   // 【追加 0.843】
 import { OfficeCore } from '../../office-core/index';   // 【追加 0.1136】フラット XML の見分け
 import type { FileRec } from '../base/file-rec';
+import { fileExt } from '../../common/file-ext';   // 【追加 0.2261】拡張子の式を 1 つに (47 回目のレビュー RF1)
 
 export interface FormatResult {
   key: string;          // 判定キー (pdf・pdf-a1・png など)
@@ -188,7 +189,7 @@ export const FormatId = {
     const file = fileOf(fd);
     if (FormatId.cache.has(file)) return FormatId.cache.get(file) || null;
     if (opts.light && FormatId.lightCache.has(file)) return FormatId.lightCache.get(file) || null;
-    const ext = (fd.name.split('.').pop() || '').toLowerCase();
+    const ext = fileExt(fd.name);
     let res: FormatResult | null = null;
     try {
       const u8 = new Uint8Array(await file.slice(0, FORMAT_SNIFF_BYTES).arrayBuffer());

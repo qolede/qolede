@@ -779,7 +779,20 @@ export function readOdfMeta(doc: Document | null): DocProps {
   const meta = odfChild(root, 'meta');
   if (!meta) return out;
   const tx = (n: string) => { const e = odfChild(meta, n); return e?.textContent ? e.textContent.trim() : ''; };
-  const dt = (n: string) => { const s = tx(n); if (!s) return undefined; const d = new Date(s); return isNaN(d.getTime()) ? undefined : d; };
+  // 【変更 0.2261】日付だけ (2026-12-11) は、時刻つき (時差の無いものは PC の時刻) と同じくその日の PC の時刻の 0 時に。0.2241 までは
+  //   new Date が日付だけを UTC として読み、日本では 9:00、日本より西では前の日になった (40 回目のレビューの見送りの見直し)
+  const dt = (n: string) => {
+    const s = tx(n);
+    if (!s) return undefined;
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+    if (m) {
+      const d = new Date(2000, 0, 1);
+      d.setFullYear(+m[1], +m[2] - 1, +m[3]);
+      return d.getFullYear() === +m[1] && d.getMonth() === +m[2] - 1 && d.getDate() === +m[3] ? d : undefined;   // 13 月・2 月 30 日などの無い日は読まない
+    }
+    const d = new Date(s);
+    return isNaN(d.getTime()) ? undefined : d;
+  };
   if (tx('title')) out.title = tx('title');
   if (tx('subject')) out.subject = tx('subject');
   if (tx('initial-creator')) out.creator = tx('initial-creator');

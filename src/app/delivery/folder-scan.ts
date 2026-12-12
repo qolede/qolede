@@ -22,6 +22,7 @@ import { ReadLog } from '../base/read-log';   // 【追加 0.861】
 import { FormatSummary } from './format-summary';   // 【追加 0.867】
 import { SpecCheck } from './spec-check-view';   // 【追加 0.963】
 import { xmlErrorText, xmlParserError } from '../../common/xml-error';   // 【追加 0.1931】parsererror の見分けを 1 つに (36 回目のレビュー RF1)
+import { fileExt } from '../../common/file-ext';   // 【追加 0.2261】拡張子の式を 1 つに (47 回目のレビュー RF1)
 // 【追加 0.339】型。フォルダ・ファイルの並びを作るときの行 (parent が親の id。'#' は根の上)
 interface JsTreeNode { id: string; parent: string; text: string; label?: string; icon: string; state?: { opened: boolean }; customOrder: number; missing?: boolean; }
 /** 管理 XML から拾ったファイル 1 つの情報 */
@@ -766,13 +767,13 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
   let fileCounter = 0;
   const sortMeta = new Map<string, SortMeta>();   // 【追加 0.768】ファイルの id → 並べ替えの材料
   let visibleFiles = filesArray.filter(f => {
-    const ext = (f.name.split('.').pop() || '').toLowerCase();
+    const ext = fileExt(f.name);
     return !XmlInTree.hides(ext, HIDDEN_EXTENSIONS, f.customPath || f.name, f.xmlRoot);   // 【変更 0.390】XML は設定で出す (【変更 0.916】既定は出さない。【変更 0.922】隠すのは管理ファイルだけ)
   });
   // 【追加 0.938】管理ファイル (XML) しか無いフォルダ・ZIP は、設定で隠していてもこの回だけ出して開く (Fable レビュー B6)。0.937 までは
   // 「表示できるファイルがありませんでした」になり、起動画面からは ⚙ の切り替えにも届かなかった
   if (visibleFiles.length === 0) {
-    visibleFiles = filesArray.filter(f => (f.name.split('.').pop() || '').toLowerCase() === 'xml');
+    visibleFiles = filesArray.filter(f => fileExt(f.name) === 'xml');
     if (visibleFiles.length) showToast('管理ファイル (XML) だけの成果品なので、管理ファイルも出しています。', 'info');
   }
   if (visibleFiles.length > 0 && phantoms.length) visibleFiles = visibleFiles.concat(phantoms);   // 【追加 0.1040】無いファイルの行
@@ -818,7 +819,7 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
       let isFile = (i === parts.length - 1);
       let nodeId = currentParent + "/" + part;
       if (isFile) {
-        let ext = (part.split('.').pop() || '').toLowerCase();
+        let ext = fileExt(part);
         const isMissing = isMissingScanFile(f);   // 【追加 0.1040】管理ファイルにあって成果品に無いファイルの行
         let category = isMissing ? 'missing' : getFileCategory(ext);
         let mapKey = (f.customPath || f.name).toLowerCase();

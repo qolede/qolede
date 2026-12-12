@@ -5,6 +5,7 @@ import { pageEl } from '../../base/prelude';
 import { whenParsed } from '../../../common/dom-parsed';
 import { bytesToBase64, unpackGzipBase64 } from '../../../common/base64';   // 【追加 0.1241】
 import { applyLinkGuard, applyMathEngineUrl, resolveOoxmlRefs } from '../../../common/lib-patches.mjs';   // 【追加 0.529】ライブラリの文字列の書き換えは台帳のモジュールだけが行う
+import { fileExt } from '../../../common/file-ext';   // 【追加 0.2261】拡張子の式を 1 つに (47 回目のレビュー RF1)
 // 【変更 0.409】0.408 までは 06-preview にあった。中身は変えていない
 // =================================================================================================
 // 【追加 0.178】外部ライブラリ @silurus/ooxml (xlsx・docx・pptx の表示) の読み込み役
@@ -163,7 +164,7 @@ export const OoxmlLib = {
   legacyKind(name: string, buf: ArrayBuffer): 'doc' | 'xls' | 'ppt' | null {
     const h = new Uint8Array(buf, 0, Math.min(4, buf.byteLength));
     if (!(h[0] === 0xD0 && h[1] === 0xCF && h[2] === 0x11 && h[3] === 0xE0)) return null;
-    const e = (name.split('.').pop() || '').toLowerCase();
+    const e = fileExt(name);
     return /^(doc|dot)$/.test(e) ? 'doc' : /^(xls|xlt)$/.test(e) ? 'xls' : /^(ppt|pps|pot)$/.test(e) ? 'ppt' : null;
   },
   // 【追加 0.1106】ライブラリが「使う側が渡したときだけ使う」部品 (同梱はしていたが 0.1105 まで渡していなかった)。
