@@ -1,6 +1,6 @@
 // 【変更 0.302】PDF の描画の起動役は、HTML の中のクラシックなスクリプトから、本体の入口が読むモジュールにした。中身 (window に窓口を作る即時実行関数) は変えていない。
 import { bundled, bundledBlobUrl, startBundledWorker } from '../common/bundled-code';   // 【追加 0.566】
-import { PDFIUM_IDLE_BYTES } from '../common/limits';   // 【変更 0.516】上限は台帳から
+import { PDFIUM_IDLE_BYTES, PDF_ATTACH_BYTES } from '../common/limits';   // 【変更 0.516】上限は台帳から
 import { whenParsed } from '../common/dom-parsed';
 import { unpackGzipBase64 } from '../common/base64';   // 【追加 0.1241】
 // =================================================================================================
@@ -409,6 +409,8 @@ interface PdfiumParts { script: string; wasm: Uint8Array; font: Uint8Array | nul
     cleanup() {}
   }
   interface PdfOutlineItem { title: string; page: number; items: PdfOutlineItem[] }   // 【追加 0.1061】
+  /** 【追加 0.3341】添付ファイルの目次の 1 件。size は分からなければ -1。mod は /ModDate の文字のまま (無ければ空) */
+  interface PdfAttachmentItem { index: number; name: string; size: number; mod: string }
   class PdfiumDocument {
     // 【追加 0.307】TypeScript のための値の宣言
     declare _closed: boolean;
@@ -452,6 +454,18 @@ interface PdfiumParts { script: string; wasm: Uint8Array; font: Uint8Array | nul
       this._check();
       const r: any = await call('security', { doc: this._id });
       return { revision: typeof r.revision === 'number' ? r.revision : -1, perms: typeof r.perms === 'number' ? r.perms : 0xFFFFFFFF };
+    }
+    // 【追加 0.3341】文書に添付されたファイル。目次 (名前・大きさ・更新日時) と、1 つの中身。中身は PDF_ATTACH_BYTES まで
+    //   (超えれば tooBig に大きさを入れて返す)。index は目次の index (0 始まり)
+    async getAttachmentsQd(): Promise<{ items: PdfAttachmentItem[]; total: number }> {
+      this._check();
+      const r: any = await call('attachments', { doc: this._id });
+      return { items: Array.isArray(r.items) ? r.items : [], total: typeof r.total === 'number' ? r.total : 0 };
+    }
+    async getAttachmentQd(index: number): Promise<{ name: string; data?: ArrayBuffer; tooBig?: number }> {
+      this._check();
+      const r: any = await call('attachment', { doc: this._id, index, limit: PDF_ATTACH_BYTES });
+      return { name: typeof r.name === 'string' ? r.name : '', data: r.data instanceof ArrayBuffer ? r.data : undefined, tooBig: typeof r.tooBig === 'number' ? r.tooBig : undefined };
     }
     // 【追加 0.1069】ページの文字 (全文検索) と、文字の範囲を囲む四角 (見つけた所の印)。index は 0 始まり。
     //   四角は [左, 上, 右, 下] (ページの座標、左下が原点の pt)。範囲は text の何文字目からいくつか
