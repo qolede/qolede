@@ -492,7 +492,7 @@ export class SheetView {
       const d = [];
       if (x?.font) {
         const fo = x.font;
-        if (fo.name) d.push('font-family:' + fontStack([fo.name]));
+        if (fo.name || fo.nameEa) d.push('font-family:' + fontStack([fo.name, fo.nameEa]));   // 【変更 0.3184】nameEa: 日本語の書体 (ODS)
         if (fo.sz) d.push('font-size:' + fo.sz + 'pt');
         if (fo.b) d.push('font-weight:bold');
         if (fo.i) d.push('font-style:italic');
@@ -629,7 +629,7 @@ export class SheetView {
         const rs = htmlEl('span', null, run.text);
         const fo = run.font;
         if (fo) {
-          if (fo.name) rs.style.fontFamily = fontStack([fo.name]);
+          if (fo.name || fo.nameEa) rs.style.fontFamily = fontStack([fo.name, fo.nameEa]);   // 【変更 0.3184】
           if (fo.sz) rs.style.fontSize = fo.sz + 'pt';
           rs.style.fontWeight = fo.b ? 'bold' : 'normal';
           rs.style.fontStyle = fo.i ? 'italic' : 'normal';

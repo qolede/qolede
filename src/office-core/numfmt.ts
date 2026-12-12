@@ -7,6 +7,8 @@ interface NfSection {
   isDate: boolean; isText: boolean; isGeneral: boolean; jp: boolean; gannen: boolean; hasDigits: boolean; hasAmpm?: boolean;
   dbnum?: number;   // 【追加 0.1119】[DBNum1]〜[DBNum3] (漢数字・大字・全角数字)
   place?: boolean;  // 【追加 0.1119】[QdPlace]: 数字の置き場でも整数部を位取りにする (ODS の transliteration-style="long"。読み取りの内側だけの印)
+  lo?: boolean;     // 【追加 0.3184】[QdLo]: LibreOffice の字 (大字の 0 は「零」。ODS の transliteration。読み取りの内側だけの印)
+  man?: boolean;    // 【追加 0.3184】[QdMan]: 整数部を万で区切って 1 字ずつ (ODS の transliteration-style="medium"。LibreOffice の NatNum7・8)
   // analyzeNumber が足す: 数値の書式の形
   pct?: number; frac?: boolean; thousands?: boolean; scale?: number; dec?: number; dotAt?: number; expAt?: number; intEnd?: number;
 }
@@ -61,13 +63,13 @@ const cache = new Map<string, NfSection[]>();
 const DB_DIGITS = ['〇一二三四五六七八九', '〇壱弐参四伍六七八九', '０１２３４５６７８９'];
 const DB_SMALL = [['', '十', '百', '千'], ['', '拾', '百', '阡'], ['', '十', '百', '千']];
 const DB_BIG = [['', '万', '億', '兆', '京'], ['', '萬', '億', '兆', '京'], ['', '万', '億', '兆', '京']];
-/** 数字を 1 字ずつ置き換える (数字でない字はそのまま) */
+/** 数字を 1 字ずつ置き換える (数字でない字はそのまま)。k = 4 は LibreOffice の大字 (0 が零) */
 function dbDigits(s: string, k: number) {
-  const D = DB_DIGITS[k - 1];
+  const D = k === 4 ? '零' + DB_DIGITS[1].slice(1) : DB_DIGITS[k - 1];
   return s.replace(/[0-9]/g, c => D[c.charCodeAt(0) - 48]);
 }
-/** 0 以上の整数の文字列 (数字だけ) を位取りで書く */
-function dbPlace(int: string, k: number) {
+/** 0 以上の整数の文字列 (数字だけ) を位取りで書く。lo: LibreOffice の long の書き方 (十・百の前の 1 は省き、千の前は書く。【追加 0.3184】) */
+function dbPlace(int: string, k: number, lo = false) {
   const D = DB_DIGITS[k - 1], sm = DB_SMALL[k - 1], bg = DB_BIG[k - 1];
   const ds = int.replace(/^0+(?=\d)/, '');
   if (/^0*$/.test(ds)) return D[0];
@@ -80,11 +82,23 @@ function dbPlace(int: string, k: number) {
       const d = grp.charCodeAt(i) - 48, pos = grp.length - 1 - i;
       if (!d) continue;
       // 十・百・千の前の「一」は漢数字・全角では省き、大字では書く (Excel と同じ)
-      part += (d === 1 && pos > 0 && k !== 2 ? '' : D[d]) + sm[pos];
+      part += (d === 1 && pos > 0 && (lo ? pos < 3 : k !== 2) ? '' : D[d]) + sm[pos];
     }
     if (part) out += part + bg[g];
   }
   return out;
+}
+/** 【追加 0.3184】万で区切って 1 字ずつ (12345 → 一万二三四五、10010 → 一万一〇。LibreOffice の NatNum7・8) */
+function dbMan(int: string, k: number) {
+  const ds = int.replace(/^0+(?=\d)/, '');
+  if (ds.length > 20) return dbDigits(ds, k);
+  const bg = DB_BIG[k - 1];
+  let out = '';
+  for (let g = Math.ceil(ds.length / 4) - 1; g >= 0; g--) {
+    const end = ds.length - g * 4, grp = ds.slice(Math.max(0, end - 4), end).replace(/^0+/, '');
+    if (grp) out += dbDigits(grp, k) + bg[g];
+  }
+  return out || DB_DIGITS[k - 1][0];
 }
 /** G/標準 の結果 (-1234.5・1.2E+20 など) を位取りにする。小数・指数は 1 字ずつ */
 function dbGeneral(s: string, k: number) {
@@ -98,7 +112,10 @@ function dbNumberText(sec: NfSection, make: (s: NfSection) => string) {
   const toks = sec.toks.map(t => t.t === 'lit' ? { ...t, s: String.fromCharCode(0xE000 + lits.push(t.s || '') - 1) } : t);
   const raw = make({ ...sec, toks });
   // 位取り: 最初の数字の並び (桁区切りを除く) を整数部として位取りにし、残りは 1 字ずつ
-  const out = sec.place ? dbDigits(raw.replace(/\d[\d,]*/, x => dbPlace(x.replace(/,/g, ''), sec.dbnum!)), sec.dbnum!) : dbDigits(raw, sec.dbnum!);
+  const k = sec.lo && sec.dbnum === 2 ? 4 : sec.dbnum!;   // 【追加 0.3184】LibreOffice の大字は 0 を「零」と書く
+  let out = sec.place ? dbDigits(raw.replace(/\d[\d,]*/, x => dbPlace(x.replace(/,/g, ''), sec.dbnum!, true)), k)   // 【変更 0.3184】LibreOffice の書き方
+    : sec.man ? dbDigits(raw.replace(/\d[\d,]*/, x => dbMan(x.replace(/,/g, ''), sec.dbnum!)), k) : dbDigits(raw, k);
+  if (k === 4) out = out.replace(/〇/g, '零');
   return out.replace(/[\uE000-\uF8FF]/g, c => lits[c.charCodeAt(0) - 0xE000] ?? c);
 }
 
@@ -153,6 +170,8 @@ function parseSection(s: string) {
       else if ((m = /^(<=|>=|<>|<|>|=)\s*(-?[\d.]+(?:E[+-]?\d+)?)$/i.exec(body))) sec.cond = { op: m[1], v: Number(m[2]) };
       else if ((m = /^DBNum([123])$/i.exec(body))) sec.dbnum = Number(m[1]);
       else if (body === 'QdPlace') sec.place = true;
+      else if (body === 'QdMan') sec.man = true;
+      else if (body === 'QdLo') sec.lo = true;
       else if (/^(h+|m+|s+)$/i.test(body)) { T.push({ t: 'el', u: body[0].toLowerCase(), n: body.length }); sec.isDate = true; }
       else if (body[0] === '$') {
         const dash = body.indexOf('-');
@@ -168,6 +187,8 @@ function parseSection(s: string) {
     if (s.slice(i, i + 4) === 'G/標準') { T.push({ t: 'gen' }); sec.isGeneral = true; i += 4; continue; }
     if (/^am\/pm/i.test(s.slice(i, i + 5))) { T.push({ t: 'ampm', f: 2 }); sec.isDate = true; i += 5; continue; }
     if (/^a\/p/i.test(s.slice(i, i + 3))) { T.push({ t: 'ampm', f: 1 }); sec.isDate = true; i += 3; continue; }
+    // 【追加 0.3184】午前/午後 (日本語の Excel の書式記号。ODS の日本語の am-pm もこれにする)
+    if (s.slice(i, i + 5) === '午前/午後') { T.push({ t: 'ampm', f: 3 }); sec.isDate = true; i += 5; continue; }
     if (c === '0' || c === '#' || c === '?') { T.push({ t: 'd', c }); sec.hasDigits = true; i++; continue; }
     if (c === '.') { T.push({ t: 'dot' }); i++; continue; }
     if (c === ',') { T.push({ t: 'comma' }); i++; continue; }
@@ -658,7 +679,7 @@ function fmtDate(v: number, sec: NfSection, date1904: boolean | undefined, width
       }
       case 'fs': { const fn = t.n || 1; out += '.' + db(String(Math.floor(p.ms / Math.pow(10, 3 - fn))).padStart(fn, '0'), false); break; }
       case 'ampm':
-        out += t.f === 2 ? (H < 12 ? 'AM' : 'PM') : (H < 12 ? 'A' : 'P');
+        out += t.f === 3 ? (H < 12 ? '午前' : '午後') : t.f === 2 ? (H < 12 ? 'AM' : 'PM') : (H < 12 ? 'A' : 'P');
         break;
       case 'd': out += t.c === '0' ? '0' : ''; break;
       case 'dot': out += '.'; break;
