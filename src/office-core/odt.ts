@@ -52,6 +52,8 @@ export function collectOdtStyles(st: OdtStyles, root: Element | null | undefined
       for (const s of odfChildren(sec)) {
         const sn = odfLocalName(s), name = odfAttr(s, 'name');
         if (sn === 'default-style') { const fam = odfAttr(s, 'family'); if (fam) st.defaults.set(fam, s); continue; }
+        // 【追加 0.2443】章番号 (text:outline-style。見出しの「第1章」「1.1」など)。名前は無いこともある (ODF 1.1)
+        if (sn === 'outline-style') { st.lists.set(OUTLINE_STYLE, s); continue; }
         if (!name) continue;
         if (sn === 'list-style') st.lists.set(name, s);
         else if (sn === 'page-layout') st.layouts.set(name, s);
@@ -168,6 +170,8 @@ export function papOf(p: Record<string, string>): DocPap {
 }
 
 // ---- 箇条書き -----------------------------------------------------------------------------------
+/** 【追加 0.2443】章番号のスタイルを lists に入れるときの名前 (文書のリストのスタイルの名前と重ならないもの) */
+export const OUTLINE_STYLE = '\u0000outline';
 export interface ListLevel { kind: 'bullet' | 'number' | 'none'; bullet: string; fmt: string; prefix: string; suffix: string; start: number; indL: number | null; indF: number | null; display: number; }
 export function listLevel(st: OdtStyles, styleName: string | null, level: number): ListLevel | null {
   const ls = styleName ? st.lists.get(styleName) : undefined;
@@ -189,7 +193,9 @@ export function listLevel(st: OdtStyles, styleName: string | null, level: number
   const cp = bullet.codePointAt(0) || 0;
   if (cp >= 0xF000 && cp <= 0xF0FF) bullet = ({ 0xF0B7: '•', 0xF0A7: '▪', 0xF0D8: '➢', 0xF0FC: '✓', 0xF06F: '○', 0xF0A8: '◆', 0xF076: '❖', 0xF0E8: '➔' } as Record<number, string>)[cp] || '•';
   return {
-    kind: n === 'list-level-style-bullet' ? 'bullet' : (n === 'list-level-style-number' ? 'number' : 'none'),
+    kind: n === 'list-level-style-bullet' ? 'bullet' : (n === 'list-level-style-number' ? 'number'
+      // 【追加 0.2443】章番号の段。形式が空で前後の文字も無い段 (LibreOffice の既定の 3 段目から) は番号なし
+      : n === 'outline-level-style' && (odfAttr(e, 'num-format') || odfAttr(e, 'num-prefix') || odfAttr(e, 'num-suffix')) ? 'number' : 'none'),
     bullet, fmt: odfAttr(e, 'num-format') ?? '1', prefix: odfAttr(e, 'num-prefix') || '', suffix: odfAttr(e, 'num-suffix') || '',
     start: ooxmlNum(odfAttr(e, 'start-value'), 1), indL, indF, display: Math.max(1, ooxmlNum(odfAttr(e, 'display-levels'), 1))
   };
@@ -197,22 +203,72 @@ export function listLevel(st: OdtStyles, styleName: string | null, level: number
 const ROMAN: [number, string][] = [[1000, 'm'], [900, 'cm'], [500, 'd'], [400, 'cd'], [100, 'c'], [90, 'xc'], [50, 'l'], [40, 'xl'], [10, 'x'], [9, 'ix'], [5, 'v'], [4, 'iv'], [1, 'i']];
 const IROHA = 'イロハニホヘトチリヌルヲワカヨタレソツネナラムウヰノオクヤマケフコエテアサキユメミシヱヒモセス';
 const AIUEO = 'アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワヲン';
-const KANJI = '〇一二三四五六七八九';
+// 【追加 0.2443】半角のア・イ (LibreOffice の「ｱ, ｲ, ｳ, ...」「ｲ, ﾛ, ﾊ, ...」)。ヰ・ヱは半角が無いので全角のまま。イロハは 48 番目がン
+const AIUEO_H = 'ｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄﾅﾆﾇﾈﾉﾊﾋﾌﾍﾎﾏﾐﾑﾒﾓﾔﾕﾖﾗﾘﾙﾚﾛﾜｦﾝ';
+const IROHA_H = 'ｲﾛﾊﾆﾎﾍﾄﾁﾘﾇﾙｦﾜｶﾖﾀﾚｿﾂﾈﾅﾗﾑｳヰﾉｵｸﾔﾏｹﾌｺｴﾃｱｻｷﾕﾒﾐｼヱﾋﾓｾｽﾝ';
 const FULL = '０１２３４５６７８９';
-/** 番号を形式どおりの文字にする (1・a・A・i・I・①・１・一・ア・イ) */
+/** 中国語の漢数字 (位取り。LibreOffice の NatNum7・NatNum5)。間の 0 は零を 1 つ。lead10: 頭の 10〜19 は「十…」 */
+function zhNumber(n: number, digits: string, mult: string, man: string, lead10: boolean): string {
+  if (!(n >= 1 && n < 1e8) || n !== Math.floor(n)) return String(n);
+  const under = (x: number, lead: boolean) => {
+    let out = '', zero = false;
+    for (let i = 3; i >= 0; i--) {
+      const d = Math.floor(x / 10 ** i) % 10;
+      if (!d) { if (out) zero = true; continue; }
+      if (zero) { out += digits[0]; zero = false; }
+      out += (d === 1 && i === 1 && lead && lead10 && out === '' ? '' : digits[d]) + (i ? mult[i - 1] : '');
+    }
+    return out;
+  };
+  const hi = Math.floor(n / 10000), lo = n % 10000;
+  return (hi ? under(hi, true) + man : '') + (lo ? (hi && lo < 1000 ? digits[0] : '') + under(lo, !hi) : '');
+}
+/** 番号を形式どおりの文字にする。
+ *  【変更 0.2443】LibreOffice は日本語などの形式を「①, ②, ③, ...」「ア, イ, ウ, ...」のような書き方で保存する (OpenDocument を読む
+ *  オープンソースとの突き合わせ E3)。0.2442 までは「一, 二, 三, ...」しか分からず、ほかは 1・2・3 になった。どの番号を何と出すかは
+ *  LibreOffice 24.2 で 1〜12345 を出して合わせた (①は 50 まで、甲は 10・子は 12 まで、その先は算用数字。壱は 1 桁ずつの書き方) */
 export function odfNumber(n: number, fmt: string): string {
   if (!fmt) return '';
-  const alpha = (up: boolean) => { let s = '', x = n; while (x > 0) { const m = (x - 1) % 26; s = String.fromCharCode((up ? 65 : 97) + m) + s; x = Math.floor((x - 1) / 26); } return s; };
+  // 「X, Y, Z, ...」の書き方は 1 つ目の字で見分ける
+  const m = /^(\S+?), \S+?, \S+?, \.\.\.$/.exec(fmt);
+  const alpha = (up: boolean) => { let s = '', x = n; while (x > 0) { const r = (x - 1) % 26; s = String.fromCharCode((up ? 65 : 97) + r) + s; x = Math.floor((x - 1) / 26); } return s; };
   // 【修正 0.760】1〜3999 の外は算用数字。start-value が巨大 (9e18 以上は x -= 1000 が値を変えず無限ループ) な細工で固まった
   const roman = () => { if (!(n >= 1 && n <= 3999)) return String(n); let s = '', x = n; for (const [v, r] of ROMAN) while (x >= v) { s += r; x -= v; } return s; };
+  const cyc = (t: string) => { const a = Array.from(t); return n >= 1 ? a[(n - 1) % a.length] : String(n); };
+  const upto = (t: string) => { const a = Array.from(t); return n >= 1 && n <= a.length ? a[n - 1] : String(n); };
+  const digitwise = (x: number, d: string) => String(x).replace(/\d/g, c => d[+c]);
+  const circled = () => n >= 1 && n <= 20 ? String.fromCharCode(0x2460 + n - 1) : n >= 21 && n <= 35 ? String.fromCharCode(0x3251 + n - 21) : n >= 36 && n <= 50 ? String.fromCharCode(0x32B1 + n - 36) : String(n);
+  if (m) {
+    switch (m[1] === '壹' && /^壹, 貳/.test(fmt) ? '壹, 貳' : m[1]) {
+      case '①': return circled();
+      case '一': return zhNumber(n, '零一二三四五六七八九', '十百千', '万', true);
+      case '壹': return zhNumber(n, '零壹贰叁肆伍陆柒捌玖', '拾佰仟', '万', false);
+      case '壹, 貳': return zhNumber(n, '零壹貳參肆伍陸柒捌玖', '拾佰仟', '萬', false);
+      case '壱': {   // 日本語の大字。1 万未満は 1 桁ずつ (10 は壱零)、1 万からは萬で区切る
+        if (!(n >= 1 && n < 1e8) || n !== Math.floor(n)) return String(n);
+        const D = '零壱弐参四伍六七八九', hi = Math.floor(n / 10000), lo = n % 10000;
+        return (hi ? digitwise(hi, D) + '萬' : '') + (lo ? digitwise(lo, D) : '');
+      }
+      case 'ア': return cyc(AIUEO);
+      case 'ｱ': return cyc(AIUEO_H);
+      case 'イ': return cyc(IROHA + 'ン');
+      case 'ｲ': return cyc(IROHA_H);
+      case '甲': return upto('甲乙丙丁戊己庚辛壬癸');
+      case '子': return upto('子丑寅卯辰巳午未申酉戌亥');
+      case 'ㄱ': return cyc('ㄱㄴㄷㄹㅁㅂㅅㅇㅈㅊㅋㅌㅍㅎ');
+      case '가': return cyc('가나다라마바사아자차카타파하');
+      default: return String(n);
+    }
+  }
   switch (fmt) {
     case 'a': return alpha(false);
     case 'A': return alpha(true);
     case 'i': return roman();
     case 'I': return roman().toUpperCase();
-    case '①': return n >= 1 && n <= 20 ? String.fromCharCode(0x2460 + n - 1) : String(n);
-    case '１': return String(n).replace(/\d/g, d => FULL[+d]);
-    case '一': case '一, 二, 三, ...': return String(n).replace(/\d/g, d => KANJI[+d]);
+    // 1 字だけの書き方は LibreOffice は読まない (算用数字にする) が、ほかのソフトの文書のために今までどおり読む
+    case '①': return circled();
+    case '１': return digitwise(n, FULL);
+    case '一': return digitwise(n, '〇一二三四五六七八九');
     case 'ア': case 'ｱ': return AIUEO[(n - 1) % AIUEO.length] || String(n);
     case 'イ': case 'ｲ': return IROHA[(n - 1) % IROHA.length] || String(n);
     default: return String(n);
@@ -419,6 +475,25 @@ export async function readOdt(src: OdtSrc): Promise<DocModel & { stats: Record<s
   // リストの番号 (リストのスタイルと深さごと)
   const counters = new Map<string, number[]>();
   const listIds = new Map<string, number[]>();   // 【追加 0.784】xml:id → そのリストを終えたときの番号
+  // 番号を 1 つ進めて、表に出す文字 (前後の文字と上の段の番号を付けたもの) を返す
+  const numberLabel = (key: string, level: number, lv: ListLevel) => {
+    const c = countOnly(key, level, lv.start);
+    const parts: string[] = [];
+    for (let d = Math.max(1, level - lv.display + 1); d <= level; d++) {
+      const l2 = d === level ? lv : listLevel(st, key, d);
+      parts.push(odfNumber(c[d - 1] ?? 1, l2 ? l2.fmt : '1'));   // 【変更 0.825】0 番も 0 と出す
+    }
+    return lv.prefix + parts.join('.') + lv.suffix;
+  };
+  // 番号を 1 つ進める (番号を出さない段も、深い段を 1 からにするために数える)
+  const countOnly = (key: string, level: number, start = 1) => {
+    const c = counters.get(key) || [];
+    // 【修正 0.825】0 も数として扱う (start-value="1" で 0 にした「やり直し」が、|| で lv.start - 1 に置き換わっていた)
+    c[level - 1] = (c[level - 1] ?? (start - 1)) + 1;
+    c.length = level;   // 深いものは次に 1 から
+    counters.set(key, c);
+    return c;
+  };
   const pushPara = (para: DocPara) => {
     if (blocks.length > ODT_BLOCKS) return;
     blocks.push({ para, cpEnd: paraCount });
@@ -447,20 +522,21 @@ export async function readOdt(src: OdtSrc): Promise<DocModel & { stats: Record<s
         // リストの字下げごと外れ、項目の外 (左端) に出た (0.952 のレビュー F-7)
         if (list.cont) lv = lv ? Object.assign({}, lv, { indF: lv.indF !== null ? 0 : null }) : null;
         else if (lv && lv.kind === 'bullet') label = lv.bullet;
-        else if (lv && lv.kind === 'number') {
-          const key = list.style || ownList || '';
-          const c = counters.get(key) || [];
-          // 【修正 0.825】0 も数として扱う (start-value="1" で 0 にした「やり直し」が、|| で lv.start - 1 に置き換わっていた)
-          c[list.level - 1] = (c[list.level - 1] ?? (lv.start - 1)) + 1;
-          c.length = list.level;   // 深いものは次に 1 から
-          counters.set(key, c);
-          const parts: string[] = [];
-          for (let d = Math.max(1, list.level - lv.display + 1); d <= list.level; d++) {
-            const l2 = d === list.level ? lv : listLevel(st, key, d);
-            parts.push(odfNumber(c[d - 1] ?? 1, l2 ? l2.fmt : '1'));   // 【変更 0.825】0 番も 0 と出す
+        else if (lv && lv.kind === 'number') label = numberLabel(list.style || ownList || '', list.level, lv);
+      } else if (k === 'h' && odfAttr(el, 'is-list-header') !== 'true' && !paraStyle(odfAttr(el, 'style-name')).list) {
+        // 【追加 0.2443】見出しの章番号 (text:outline-style)。0.2442 までは読まず、「第1章」「1.1」などが出なかった
+        // (OpenDocument を読むオープンソースとの突き合わせ E2。LibreOffice・@silurus/ooxml-opendocument は出す)
+        const level = Math.max(1, Math.min(10, ooxmlNum(odfAttr(el, 'outline-level'), 1)));
+        const olv = listLevel(st, OUTLINE_STYLE, level);
+        if (olv && olv.kind === 'number') {
+          if (odfAttr(el, 'restart-numbering') === 'true') {
+            const c = counters.get(OUTLINE_STYLE) || [];
+            c[level - 1] = ooxmlNum(odfAttr(el, 'start-value'), olv.start) - 1;
+            counters.set(OUTLINE_STYLE, c);
           }
-          label = lv.prefix + parts.join('.') + lv.suffix;
-        }
+          label = numberLabel(OUTLINE_STYLE, level, olv);
+          lv = Object.assign({}, olv, { indL: null, indF: null });   // 字下げは見出しのスタイルのまま
+        } else if (olv) countOnly(OUTLINE_STYLE, level);
       }
       pushPara(await paragraph(el, label, lv));
       return;
