@@ -250,7 +250,7 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
       if (/^(jpe?g|jpe|jfif)$/.test(ext)) {
         const k = await JpegFallback.kindOf(fileOf(fileData));
         if (isPreviewStale(token)) return;
-        if (needsCheck(k) && !await JpegFallback.browserCan(fileOf(fileData))) {
+        if (needsCheck(k) && !await JpegFallback.browserCan(fileOf(fileData), k)) {
           if (isPreviewStale(token)) return;
           // 【削除 0.1503】12 ビットなどを「予備の部品は 8 ビットだけ読めます」と断っていた所。予備の復号 (TypeScript) が読むようになった
           let png: Blob;

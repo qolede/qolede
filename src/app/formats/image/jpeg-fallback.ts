@@ -85,8 +85,13 @@ export const JpegFallback = {
   async kindOf(file: Blob): Promise<JpegKind | null> {
     return jpegKindOf(new Uint8Array(await file.slice(0, JPEG_SNIFF_BYTES).arrayBuffer()));
   },
-  /** ブラウザが描けるか (候補だけ試す) */
-  async browserCan(file: Blob): Promise<boolean> {
+  /**
+   * ブラウザが描けるか (候補だけ試す)。
+   * 【変更 0.3731】8 ビットでない JPEG は試さずに予備で描く。Chrome 158 は 2〜7 ビットの可逆 JPEG (3 成分) を「読めた」と返すが、
+   * 値を 255 に広げずに 0〜3 などのまま描くので、ほとんど黒い絵になっていた (12・16 ビットは断るので、どのみち予備で描いていた)
+   */
+  async browserCan(file: Blob, k: JpegKind | null = null): Promise<boolean> {
+    if (k && k.precision !== 8) return false;
     try { const bm = await createImageBitmap(file); const ok = bm.width > 0; bm.close(); return ok; } catch (e) { ignored('ブラウザが描けない JPEG', e); return false; }
   },
   /** 予備の復号で描いて PNG にする */
