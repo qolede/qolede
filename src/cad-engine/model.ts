@@ -1148,6 +1148,7 @@ export class CadHatch extends CadEntity { // mathacad/model/entity/CadHatch.java
   declare opaque?: boolean;   // 【追加 0.605】JWW の円のソリッド。四角のソリッド (CadSolid) と同じく、濃く塗って輪郭線を引かない
   declare style?: number;   // 【追加 0.706】DXF の HATCH の 75 (0 = 1 つおき、1 = いちばん外側だけ、2 = 内側も全部)
   declare patLines?: HatchPatLine[];   // 【追加 0.706】模様の線の組 (DXF の 78 の後の 53・43・44・45・46・79・49)
+  declare textBoxes?: number[];   // 【追加 0.3435】文字の枠の境界の番号 (boundariesArr の何番目か。塗らない)
   declare patPaper?: boolean;   // 【追加 0.974】patLines の破線の長さが用紙の上の mm (SXF のハッチング線の線種)。部分図の倍率を掛けない
   // mathacad/model/entity/CadHatch.java の HatchType enum と値を一致させる
   // (SOLID=0, LINE_PATTERN=1, PREDEFINED=2)。
