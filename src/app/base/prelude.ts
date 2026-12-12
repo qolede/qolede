@@ -132,33 +132,32 @@ export function trapTab(e: KeyboardEvent, box: HTMLElement) {
 // 左寄りのボタンから遠く離れた所に開いた。左端はボタンの左端にそろえ、窓の右へはみ出すときはボタンの右端にそろえる (それでも
 // はみ出せば窓の中へ寄せる)。高さは窓の下端まで。ボタンが見えていないとき (隠れた・畳んだ) は CSS の既定の位置に戻す。
 // 欄を出した (hidden を外した) 後に呼ぶ (幅を測るため)。開いている間に窓の大きさが変わったら、置き直す
+// 【変更 0.3753】位置は CSS のアンカー配置 (anchor-name・position-anchor・position-area。Chrome・Edge 125 から) で決める (新しい書き方の
+// 2 回目の K1)。ここはボタンと欄を名前で結び、.qd-anchored を付けるだけ。置き方 (ボタンの下・左端をそろえる・はみ出すなら右端をそろえる・
+// それでもはみ出すなら窓の真ん中) と高さは 60-touch-ui.css の末尾。0.3752 までは位置と幅を測って style に書き、窓の大きさが変わるたびに
+// 測り直していた。窓が狭くなってボタンが隠れたときだけ、CSS の既定の位置に戻す (結んだボタンが見えないと、アンカー配置は効かないため)
 const anchoredPops = new Map<HTMLElement, HTMLElement>();
 export function anchorPop(pop: HTMLElement, btn: HTMLElement | null) {
-  const s = pop.style;
+  const old = anchoredPops.get(pop);
+  if (old && old !== btn) old.style.removeProperty('anchor-name');
   if (!btn || !btn.isConnected || !btn.getClientRects().length) {
-    s.left = s.top = s.right = s.maxHeight = '';
+    pop.classList.remove('qd-anchored');
+    pop.style.removeProperty('position-anchor');
     anchoredPops.delete(pop);
+    if (!anchoredPops.size) window.removeEventListener('resize', reanchorPops);
     return;
   }
   if (!anchoredPops.size) window.addEventListener('resize', reanchorPops);
   anchoredPops.set(pop, btn);
-  const r = btn.getBoundingClientRect();
-  const vw = document.documentElement.clientWidth || window.innerWidth, vh = window.innerHeight;
-  const M = 8;
-  s.right = 'auto';
-  const top = Math.round(r.bottom + 4);
-  s.top = top + 'px';
-  s.maxHeight = Math.max(120, vh - top - M) + 'px';
-  const w = pop.offsetWidth;
-  let left = r.left;
-  if (left + w > vw - M) left = r.right - w;
-  left = Math.max(M, Math.min(left, vw - M - w));
-  s.left = Math.round(left) + 'px';
+  const name = '--qd-anchor-' + (pop.id || 'pop');
+  btn.style.setProperty('anchor-name', name);
+  pop.style.setProperty('position-anchor', name);
+  pop.classList.add('qd-anchored');
 }
 function reanchorPops() {
   for (const [pop, btn] of Array.from(anchoredPops)) {
-    if (pop.hidden || !pop.isConnected) { anchoredPops.delete(pop); continue; }
-    anchorPop(pop, btn);
+    if (pop.hidden || !pop.isConnected) { anchoredPops.delete(pop); btn.style.removeProperty('anchor-name'); continue; }
+    if (!btn.isConnected || !btn.getClientRects().length) anchorPop(pop, null);
   }
   if (!anchoredPops.size) window.removeEventListener('resize', reanchorPops);
 }
