@@ -388,6 +388,31 @@ async function readLas(file: File, o: PointCtx): Promise<PointSet | null> {
   return ps;
 }
 
+/**
+ * 【追加 0.2241】一覧の縮小画像: LAS の点を、全体は読まずにファイルの blocks か所から少しずつ (合わせて cap 点ほど) 拾う
+ * (readLas は全体を流し読みするので、数 GB の LAS では一覧が待たされる)。点が無ければ null
+ */
+export async function sampleLas(file: File, cap: number, blocks: number): Promise<PointSet | null> {
+  const { head, h } = await lasHeadOf(file);
+  if (!h.count) return null;
+  const whole = h.count <= cap;
+  const per = whole ? h.count : Math.max(1, Math.ceil(cap / blocks));
+  const nb = whole ? 1 : blocks;
+  const first = await file.slice(h.dataOff, h.dataOff + Math.min(file.size - h.dataOff, h.recLen * LAS_COLOR_PROBE_POINTS)).arrayBuffer();
+  const sp = new Sampler(per * nb, per * nb, POINT_RGB_AT[h.pdrf] !== undefined, false, false);
+  const sink = new ColShift(sp, colScaleOf(first, h));
+  for (let b = 0; b < nb; b++) {
+    const start = nb === 1 ? 0 : Math.floor(b * (h.count - per) / (nb - 1));
+    const n = Math.min(per, h.count - start);
+    const at = h.dataOff + start * h.recLen;
+    const buf = await file.slice(at, Math.min(file.size, at + n * h.recLen)).arrayBuffer();
+    const dv = new DataView(buf);
+    for (let j = 0; (j + 1) * h.recLen <= buf.byteLength; j++) lasPointRaw(dv, j * h.recLen, h, sink);
+  }
+  sp.useHeaderRange(new DataView(head));
+  return sp.finish(h.count, 'LAS ' + h.ver + ' (点形式 ' + h.pdrf + ')', []);
+}
+
 // ---- LAZ (laz-perf) ----
 type LazPerfMod = {
   HEAPU8: Uint8Array; _malloc(n: number): number; _free(p: number): void;

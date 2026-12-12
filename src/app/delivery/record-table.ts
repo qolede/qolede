@@ -252,6 +252,8 @@ function galleryTile(file: FileRec, i: number, icon: (kind: string) => SafeHtml)
       content = html`<canvas data-file-index="${i}"></canvas>`;   // 【追加 0.525】描けなければアイコンに差し替える
     } else if (file.type === 'ebook') {
       content = html`<canvas data-file-index="${i}"></canvas>`;   // 【追加 0.1141】EPUB の表紙。無ければアイコンに差し替える
+    } else if (file.type === 'points' || file.type === 'audio' || file.type === 'archive') {
+      content = html`<canvas data-file-index="${i}"></canvas>`;   // 【追加 0.2241】点群・音声・書庫 (shell/thumb-extra)。描けなければアイコンに差し替える
     } else if (file.type === 'unsupported' || file.type === 'missing') {   // 【変更 0.1040】無いファイルもアイコン
       content = icon(Icons.kindOf(file.name));   // 【変更 0.210】
     } else if (file.type === 'cad' || (file.file?.name.toLowerCase().endsWith('.pdf'))) {

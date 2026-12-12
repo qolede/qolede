@@ -24,6 +24,7 @@ import { ImageEntry } from '../formats/image/image-entry';   // 【追加 0.802�
 import { Gallery } from './gallery';
 import { LandXmlDraw } from '../formats/landxml/landxml-draw';   // 【追加 0.681】LandXML の縮小画像
 import type { FileRec, ThumbTask } from '../base/file-rec';
+import { ThumbExtra } from './thumb-extra';   // 【追加 0.2241】縮小画像の無かった形式
 // 【追加 0.340】型。一覧のタイルの canvas・img (__renderedPx: 描いた大きさ、__fileIndex: どのファイルか、
 // __tiff*: TIFF の読み込みの控え)
 export type ThumbCanvas = HTMLCanvasElement & { __renderedPx?: number; __fileIndex?: number; __cadRuns?: number; __frozenUrl?: string | null; __freezeSeq?: number };   // 【追加 0.1774】__frozenUrl・__freezeSeq: ThumbFreeze   // 【追加 0.1761】__cadRuns: 図面の縮小画像を作り始めた回数 (先に出す DynaCAD の縮小画像が、後から上書きしないため)
@@ -62,7 +63,7 @@ export const ThumbFreeze = {
 };
 // 【追加 0.2181】縮小画像を作れなかったタイルの canvas を、種類のアイコンに置き換える (0.2161 までは 7 か所に同じ組み立てがあった。リファクタリング)
 //   text = 絵文字、svg = Icons の名前 (固定の SVG)、title = 理由の吹き出し
-function thumbIcon(canvas: HTMLCanvasElement, o: { text?: string; svg?: 'video' | 'doc'; title?: string }) {
+function thumbIcon(canvas: HTMLCanvasElement, o: { text?: string; svg?: string; title?: string }) {   // 【変更 0.2241】svg は Icons のどの名前でも (点群・音声・書庫)
   const icon = document.createElement('div');
   icon.className = 'gallery-icon';
   if (o.svg) icon.innerHTML = Icons.html(o.svg);
@@ -161,7 +162,7 @@ export const ThumbProgress = {
     const b = document.getElementById('sb-thumbs');
     if (!b) return;
     if (ThumbProgress.gen !== AppState.galleryGeneration) { ThumbProgress.gen = AppState.galleryGeneration; ThumbProgress.done = 0; }
-    const wait = AppState.isThumbPaused ? 0 : AppState.thumbQueue.length + (AppState.isThumbProcessing ? 1 : 0);   // 止めている間は出さない
+    const wait = AppState.isThumbPaused ? 0 : AppState.thumbQueue.length + (AppState.isThumbProcessing ? 1 : 0) + ThumbSideLane.queue.length + (ThumbSideLane.running ? 1 : 0);   // 止めている間は出さない (【変更 0.2241】別の列の分も)
     if (!wait) { b.hidden = true; ThumbProgress.done = 0; return; }
     const now = performance.now();
     if (!force && now - ThumbProgress.last < 200) return;
@@ -176,6 +177,7 @@ export const ThumbProgress = {
   },
 };
 export async function processThumbQueue() {
+  if (!AppState.isThumbPaused) void ThumbSideLane.pump();   // 【追加 0.2241】休んでいた別の列も
   if (AppState.isThumbProcessing || AppState.isThumbPaused) return;
   if (AppState.thumbQueue.length === 0) return;
   AppState.isThumbProcessing = true;
@@ -205,48 +207,11 @@ export async function processThumbQueue() {
       requeueThumbLater(task.canvas);
       continue;
     }
+    // 【追加 0.2241】重いもの (3D の形・点群・音声) は別の列で 1 つずつ作る (この列の図面・文書の縮小画像を待たせない)
+    if (ThumbExtra.heavy(task.fileData)) { ThumbSideLane.push(task); continue; }
     // 【追加 0.2081】この図面と、続く予約の図面の読み取りを始める (描くのはこの後 1 枚ずつ)
     if (task.fileData.type === 'cad') { CadThumbAhead.start(task, true); CadThumbAhead.fill(AppState.thumbQueue); }
-    ThumbProgress.update(true);
-    task.canvas.classList.add('qd-thumb-making');   // 【追加 0.1772】作っている最中のタイル
-    try {
-      const px = task.px || Gallery.thumbPx();
-      // 【追加 0.109】解析が終わって描き込む直前にもう一度確かめる。
-      // CAD の解析は 1 枚あたり数百ミリ秒かかることがあり、その間に
-      // 利用者がフォルダを移ると、0.108 では「着手済みの 1 枚」だけが
-      // 移動後も描かれていた (0.107 の実測で 12 枚中 1 枚)。
-      const stale = () => isThumbTaskStale(task);
-      if (task.fileData.type === 'cad') {
-        await renderCadThumbnail(fileOf(task.fileData), task.canvas, px, stale, task.cadDoc as Promise<CadDocument> | undefined);
-        task.cadDoc = undefined;
-      } else if (task.fileData.type === 'office') {   // 【追加 0.181】
-        await renderOfficeThumbnail(task.fileData, task.canvas, px, stale);
-      } else if (task.fileData.type === 'text') {     // 【追加 0.183】
-        await TextThumb.render(task.fileData, task.canvas, px, stale);
-      } else if (task.fileData.type === 'ebook') {   // 【追加 0.1141】EPUB の表紙
-        await renderEpubThumbnail(task.fileData, task.canvas, px, stale);
-      } else if (task.fileData.type === 'video' && task.url) {   // 【追加 0.525】
-        if (await drawVideoThumbnail(task.url, task.canvas, px, stale)) {
-          (task.canvas as ThumbCanvas).__renderedPx = px;
-        } else if (!stale() && task.canvas.parentNode) {
-          thumbIcon(task.canvas, { svg: 'video' });
-        }
-      } else if (task.fileData.file?.name.toLowerCase().endsWith('.pdf') && task.url) {
-        await renderPdfThumbnail(task.url, task.canvas, px, stale);
-      }
-    } catch (err) {
-      console.error('サムネイル生成エラー:', err);
-    } finally {
-      // 【修正】どんなエラーが起きても確実にBlob URLを解放する
-      if (task.url) revokePreviewUrl(task.url);
-      task.canvas.classList.remove('qd-thumb-making');
-      // 【追加 0.1791】描けずに絵の印 (アイコン) に替えた (一覧から外れた) タイルは、前に置いた背景の画像の URL を放す。0.1774〜0.1790 は、
-      //   描いてあったタイルを列の数・色の切り替えで描き直して失敗すると、その URL が閲覧の終わりまで残った (30 回目のレビュー R5)
-      if (!task.canvas.isConnected) ThumbFreeze.drop(task.canvas);
-      else if ((task.canvas as ThumbCanvas).__renderedPx) ThumbFreeze.freeze(task.canvas);   // 【追加 0.1774】描き終えたら画像にして canvas を小さく
-      ThumbProgress.done++;
-      ThumbProgress.update();
-    }
+    await runThumbTask(task);
     await new Promise(resolve => setTimeout(resolve, 10));
   }
   } finally {
@@ -255,6 +220,78 @@ export async function processThumbQueue() {
     if (AppState.thumbQueue.length && !AppState.isThumbPaused) processThumbQueue();
   }
 }
+// 【追加 0.2241】予約 1 つの縮小画像を作る (0.2240 までは processThumbQueue の繰り返しの中。別の列 ThumbSideLane からも呼ぶ)
+async function runThumbTask(task: ThumbTask) {
+  ThumbProgress.update(true);
+  task.canvas.classList.add('qd-thumb-making');   // 【追加 0.1772】作っている最中のタイル
+  try {
+    const px = task.px || Gallery.thumbPx();
+    // 【追加 0.109】解析が終わって描き込む直前にもう一度確かめる。
+    // CAD の解析は 1 枚あたり数百ミリ秒かかることがあり、その間に
+    // 利用者がフォルダを移ると、0.108 では「着手済みの 1 枚」だけが
+    // 移動後も描かれていた (0.107 の実測で 12 枚中 1 枚)。
+    const stale = () => isThumbTaskStale(task);
+    if (task.fileData.type === 'cad') {
+      await renderCadThumbnail(fileOf(task.fileData), task.canvas, px, stale, task.cadDoc as Promise<CadDocument> | undefined);
+      task.cadDoc = undefined;
+    } else if (task.fileData.type === 'office') {   // 【追加 0.181】
+      await renderOfficeThumbnail(task.fileData, task.canvas, px, stale);
+    } else if (ThumbExtra.kindOf(task.fileData)) {   // 【追加 0.2241】3D の形・点群・音声・書庫・dbf・地図の図形・グリッド
+      if (!await ThumbExtra.render(task.fileData, task.canvas, px, stale, TextThumb) && !stale()) {
+        const t = task.fileData.type;
+        if (t === 'text') await TextThumb.render(task.fileData, task.canvas, px, stale);   // 今までどおり文字の縮小画像 (2 進のものは絵の印)
+        else thumbIcon(task.canvas, { svg: t === 'points' ? 'points' : t === 'audio' ? 'audio' : 'archive' });
+      }
+    } else if (task.fileData.type === 'text') {     // 【追加 0.183】
+      await TextThumb.render(task.fileData, task.canvas, px, stale);
+    } else if (task.fileData.type === 'ebook') {   // 【追加 0.1141】EPUB の表紙
+      await renderEpubThumbnail(task.fileData, task.canvas, px, stale);
+    } else if (task.fileData.type === 'video' && task.url) {   // 【追加 0.525】
+      if (await drawVideoThumbnail(task.url, task.canvas, px, stale)) {
+        (task.canvas as ThumbCanvas).__renderedPx = px;
+      } else if (!stale() && task.canvas.parentNode) {
+        thumbIcon(task.canvas, { svg: 'video' });
+      }
+    } else if (task.fileData.file?.name.toLowerCase().endsWith('.pdf') && task.url) {
+      await renderPdfThumbnail(task.url, task.canvas, px, stale);
+    }
+  } catch (err) {
+    console.error('サムネイル生成エラー:', err);
+  } finally {
+    // 【修正】どんなエラーが起きても確実にBlob URLを解放する
+    if (task.url) revokePreviewUrl(task.url);
+    task.canvas.classList.remove('qd-thumb-making');
+    // 【追加 0.1791】描けずに絵の印 (アイコン) に替えた (一覧から外れた) タイルは、前に置いた背景の画像の URL を放す。0.1774〜0.1790 は、
+    //   描いてあったタイルを列の数・色の切り替えで描き直して失敗すると、その URL が閲覧の終わりまで残った (30 回目のレビュー R5)
+    if (!task.canvas.isConnected) ThumbFreeze.drop(task.canvas);
+    else if ((task.canvas as ThumbCanvas).__renderedPx) ThumbFreeze.freeze(task.canvas);   // 【追加 0.1774】描き終えたら画像にして canvas を小さく
+    ThumbProgress.done++;
+    ThumbProgress.update();
+  }
+}
+// 【追加 0.2241】重い縮小画像 (3D の形・点群の LAS 以外・音声の WAV 以外) の別の列。1 つずつ作る。読み取りは Worker・ブラウザーの展開なので、
+//   本体の列 (図面・文書) と並んで進む。通り過ぎたタイル・作り直した一覧の予約は、本体の列と同じく捨てる・見張りに戻す
+export const ThumbSideLane = {
+  queue: [] as ThumbTask[],
+  running: false,
+  push(task: ThumbTask) { ThumbSideLane.queue.push(task); void ThumbSideLane.pump(); },
+  async pump() {
+    if (ThumbSideLane.running) return;
+    ThumbSideLane.running = true;
+    try {
+      while (ThumbSideLane.queue.length && !AppState.isThumbPaused) {   // 主表示を優先している間は休む (processThumbQueue が呼び直す)
+        const task = ThumbSideLane.queue.shift()!;
+        if (isThumbTaskStale(task)) continue;
+        if (!isThumbNear(task.canvas)) { requeueThumbLater(task.canvas); continue; }
+        await runThumbTask(task);
+        await new Promise(resolve => setTimeout(resolve, 10));
+      }
+    } finally {
+      ThumbSideLane.running = false;
+      ThumbProgress.update(true);
+    }
+  },
+};
 // -------------------------------------------------------------------------------------------------
 export function refreshTiffThumbnail(el: ThumbImg, fileData: FileRec, px: number, onError?: (e?: any) => void) {
   const generation = AppState.galleryGeneration;
@@ -298,7 +335,8 @@ export const thumbObserver = new IntersectionObserver((entries, observer) => {
       if (index === undefined) return;
       const fileData = AppState.files[index];
       if (!fileData || !fileData.file) return;
-      const url = (fileData.type === 'office' || fileData.type === 'text' || fileData.type === 'ebook') ? null : createTrackedObjectURL(Svgz.typed(fileData.file, fileData.name));   // 【変更 0.181・0.183】【変更 0.901】SVG は種類を付ける (S2)
+      const url = (fileData.type === 'office' || fileData.type === 'text' || fileData.type === 'ebook' || ThumbExtra.kindOf(fileData)) ? null :   // 【変更 0.2241】点群・音声・書庫も URL を使わない
+        createTrackedObjectURL(Svgz.typed(fileData.file, fileData.name));   // 【変更 0.181・0.183】【変更 0.901】SVG は種類を付ける (S2)
       if (el.tagName.toLowerCase() === 'img') {
         const ext = (fileData.name.split('.').pop() || '').toLowerCase();
         const showBrokenIcon = (error?: any) => showTiffThumbnailError(el, error);
