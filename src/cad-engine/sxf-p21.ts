@@ -470,7 +470,20 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
   /** 【追加 0.1694】2 回目の読み: 線と塗りの様式、線・円・楕円・折れ線・複合曲線・記号・文字の様式・塗りの境界 */
   static _ap202StylesAndCurves(rawInstances: Map<any, any>, T: Ap202Tables) {
     const { points, axes, axisDetails, colors, curveFonts, widths, curveStyles, styleAssignments, lineGeoms, circleGeoms, ellipseGeoms, polylineGeoms, trimmedCurves, compositeSegments, compositeCurves, symbolTargets, symbolTargetScales, symbolTypeNames, planarExtents, textStyleColors, fillAreaBoundaries, fillColours, fillHatches, fillOther, symbolRepMaps, subfigReps } = T;
+    // 【追加 0.2542】記号の色 (SYMBOL_COLOUR(色) と SYMBOL_STYLE(名前, 記号の色))。寸法・引出線の端末記号と点マーカの色
+    const symbolColours = new Map<number, string>();
     for (const inst of rawInstances.values()) {
+      if (inst.name === "SYMBOL_COLOUR" && inst.params.length >= 1) {
+        const c = colors.get(this.parseRef(inst.params[0]));
+        if (c) symbolColours.set(inst.id, c);
+        continue;
+      }
+      if (inst.name === "SYMBOL_STYLE" && inst.params.length >= 2) {
+        const r = this.parseRef(inst.params[1]);
+        const c = symbolColours.get(r) || colors.get(r);
+        if (c) symbolColours.set(inst.id, c);
+        continue;
+      }
       if (inst.name === "CURVE_STYLE" && inst.params.length >= 4) {
         curveStyles.set(inst.id, {
           color: colors.get(this.parseRef(inst.params[3])) || "#000000",
@@ -521,6 +534,12 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
           }
           if (fillOther.has(ref)) {   // 【追加 0.977】
             styleAssignments.set(inst.id, { color: "#000000", lineType: "continuous", widthMm: 0.25, other: fillOther.get(ref) });
+            break;
+          }
+          // 【追加 0.2542】記号の様式 (SYMBOL_STYLE → SYMBOL_COLOUR → 色)。0.2541 までは読まず、端末記号・点マーカがいつも黒になった
+          //   (見本 D1GA003Z の赤い点マーカ)。線の太さは記号の様式に無いので、端末記号は寸法線・引出線の太さを使う (_ap202Entities)
+          if (symbolColours.has(ref)) {
+            styleAssignments.set(inst.id, { color: symbolColours.get(ref), lineType: "continuous", widthMm: 0.25, symbol: true });
             break;
           }
         }
@@ -742,13 +761,34 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
             break;
           }
         }
+        // 【追加 0.2542】端末記号 (矢印など) の線は、付いている寸法線・引出線の太さで描く (SFC の寸法・引出線と同じ。記号の様式には太さが無い)。
+        //   0.2541 までは黒・0.25 mm だった。色は記号の様式 (SYMBOL_COLOUR) に無ければ寸法線の色
+        const termOf = complexMeta.get(inst.id)?.termOf;
+        if (termOf !== undefined && termOf >= 0) {
+          const cur = rawInstances.get(termOf);
+          if (cur && cur.name.includes("STYLED_ITEM") && cur.params.length >= 2) {
+            const csa = this.parseRefList(cur.params[cur.params.length - 2]).map(r => styleAssignments.get(r)).find(x => x && !x.symbol);
+            if (csa) {
+              lineWidth = csa.widthMm;
+              if (!styleRefs.some(r => styleAssignments.get(r)?.symbol)) color = csa.color;
+            }
+          }
+        }
         const props = EntityProperties.of("0", color, lineTypeName, lineWidth);
         // 【修正 0.1096】引出線の端末記号 (LEADER_TERMINATOR) の置き方の向きは、矢の先から引出線の側を向く (寸法の端末記号と逆)。0.1095 までは寸法と同じに読み、
         //   引出線の矢印が逆向きに出た (見本 20 図面の P21 で 700 個あまり。SFC の label_feature・balloon_feature と比べた)
         const ag = arrowGeoms.get(geomRef);
         const aGeoms = ag && complexMeta.get(inst.id)?.types?.has("LEADER_TERMINATOR")
           ? new Map([[geomRef, { ...ag, direction: new Point2D(-ag.direction.x, -ag.direction.y) }]]) : arrowGeoms;
-        let got = this.resolveAp202Geometry(geomRef, props, trimmedCurves, polylineGeoms, compositeCurves, compositeSegments, circleGeoms, aGeoms, fillAreaBoundaries);
+        // 【修正 0.2542】角度寸法・弧長寸法の寸法線 (DIMENSION_CURVE の円の TRIMMED_CURVE) は、仕様書 (AP202 サブセット編) で sense_agreement が
+        //   .T. (反時計回り) に決まっている。国土交通省の見本 (SCADEC の出力) は .F. と書くので、それに従うと残りの側 (270° など) を描いた
+        //   (見本 D1SW002Z で 6 本、D2VP001Z で 5 本。SFC では短い側)。寸法線は .F. でも反時計回りに描く (bdf と同じ)
+        let tcs = trimmedCurves;
+        const tc = trimmedCurves.get(geomRef);
+        if (tc && tc.rev && tc.length === 5 && complexMeta.get(inst.id)?.types?.has("DIMENSION_CURVE")) {
+          tcs = new Map([[geomRef, Object.assign([tc[0], tc[1], tc[2], tc[4], tc[3]], { rev: false })]]);   // 円弧はこの 1 つだけを引く
+        }
+        let got = this.resolveAp202Geometry(geomRef, props, tcs, polylineGeoms, compositeCurves, compositeSegments, circleGeoms, aGeoms, fillAreaBoundaries);
         // 【追加 0.974】ハッチングの塗りの様式なら、塗りつぶしではなく線の組ごとのハッチングにする (SFC の fill_area_style_hatching_feature と同じ形)。Area_control は描かない
         if (hatchLines && got instanceof CadHatch) {
           const b = got.boundariesArr;
@@ -853,6 +893,21 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
           for (const ref of this.parseRefList(inst.params[2])) instanceIdToLayer.set(ref, layerName);
         }
       }
+    }
+    // 【追加 0.2542】寸法・引出線 (DRAUGHTING_CALLOUT) の部品のうちレイヤの割り当てに載らないもの (補助線 PROJECTION_CURVE・端末記号・引出線の線など) は、
+    //   同じ寸法の部品 (寸法線・文字) か寸法そのもののレイヤに置く (SFC の寸法・引出線は全体で 1 つのレイヤ)。0.2541 まではレイヤ「0」に置き、
+    //   寸法のレイヤを隠しても補助線と矢印が残った (見本 D0LS004Z で矢印 2,741 個・線 2,580 本)。入れ子の寸法もたどる
+    for (let pass = 0; pass < 4; pass++) {
+      let added = 0;
+      for (const [cid, meta] of complexMeta) {
+        if (!meta || !meta.calloutRefs || !meta.calloutRefs.length) continue;
+        let ln = instanceIdToLayer.get(cid);
+        if (ln === undefined) for (const r of meta.calloutRefs) if (instanceIdToLayer.has(r)) { ln = instanceIdToLayer.get(r); break; }
+        if (ln === undefined) continue;
+        if (!instanceIdToLayer.has(cid)) { instanceIdToLayer.set(cid, ln); added++; }
+        for (const r of meta.calloutRefs) if (!instanceIdToLayer.has(r)) { instanceIdToLayer.set(r, ln); added++; }
+      }
+      if (!added) break;
     }
     // 【修正 0.872】塗りの外形の複合曲線は、どの部分図の一覧にもレイヤにも載っていない (SFC の複合曲線定義と同じ「定義」)。それを使う塗りと同じレイヤ・同じ部分図に置く。
     // 0.871 までは図面の直下に、部分図の尺度を受けない座標のまま残っていた (見本で 79 本。用紙のはるか外)
@@ -1157,7 +1212,10 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
         // 【追加 0.1099】文字の字間 TEXT_STYLE_WITH_SPACING(LENGTH_MEASURE(字間)) と斜体 BOX_SLANT_ANGLE(弧度)
         const spm = /TEXT_STYLE_WITH_SPACING\s*\(\s*LENGTH_MEASURE\s*\(\s*([-+0-9.eE]+)/.exec(body);
         const slm = /BOX_SLANT_ANGLE\s*\(\s*([-+0-9.eE]+)/.exec(body);
+        // 【追加 0.2542】端末記号が付く曲線 TERMINATOR_SYMBOL(#寸法線・引出線)。端末記号の線の太さに使う
+        const tsy = /(?:^|[^A-Za-z0-9_])TERMINATOR_SYMBOL\s*\(\s*#(\d+)/.exec(body);
         if (types.size > 0) complexMeta.set(id, {
+          termOf: tsy ? parseInt(tsy[1], 10) : -1,
           types,
           calloutRefs,
           mappedItem,
