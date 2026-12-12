@@ -113,7 +113,8 @@ export const FileTypeConfig = {
       'ifc',   // 【追加 0.543】IFC (IfcView)
       'stp', 'step', 'igs', 'iges', 'brep', 'brp',   // 【追加 0.756】STEP・IGES・BREP の 3D (StepView。中身は文字なので「文字」でも見られる)
       'gltf', 'glb', 'obj', 'stl', 'fbx', '3ds',   // 【追加 0.1168】3D メッシュ (StepView の「3D・部品」。2 進のものは「文字」を出さない)
-      'asc'],   // 【追加 0.958】ESRI ASCII グリッド (GridView の段彩・3D)
+      'asc',   // 【追加 0.958】ESRI ASCII グリッド (GridView の段彩・3D)
+      'html', 'htm', 'xhtml', 'xht'],   // 【追加 0.3081】HTML (TextView の「ページ」。スクリプトは動かさない。formats/text/html-page)
     icon: '📝'
   }
 };
