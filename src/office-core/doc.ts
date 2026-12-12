@@ -7,13 +7,14 @@ import { TWIPS_PER_PT, twPx } from './units';
 import { dibToBmp } from './dib';
 import { drawShape } from './rtf-shape';
 import { metafileSvg } from './metafile';
+import { docArtBlips, readDocShapes } from './doc-art';   // 【追加 0.3493】浮動する図・図形
 import { fmtListNum, mapSymbol } from './docx';   // 【追加 0.3484】記号の文字 (0.3489 番号の書式)   // 【追加 0.3482】Word 6.0 / 95 の WMF の図
 import type { Cfb } from './cfb';
 import { charsetCodepage, codepageDecoder } from './ansi-codepage';   // 【追加 0.1084】Word 6.0 / 95 の文字
 import type { DocShape } from './rtf-shape';
 import type { OfficeUrls } from './prelude';
 // 【変更 0.442】DOC と RTF が分け合う型 (DocModel など) は word-model.ts へ、dibToBmp は dib.ts へ移した
-import type { DocChp, DocPap, DocSect, DocItem, DocPara, DocBrc, DocTapCell, DocTap, DocBlock, DocModel } from './word-model';
+import type { DocChp, DocPap, DocSect, DocItem, DocPara, DocBrc, DocTapCell, DocTap, DocBlock, DocModel, DocImg } from './word-model';
 // 【追加 0.326】型。書式の指定 (sprm) 1 つ (p は値の位置、len は値の長さ)
 interface DocSprm { sprm: number; p: number; len: number; }
 /** ピース表の 1 つ (文字の位置 cs〜ce がファイルの fc にある。comp は 1 文字 1 バイト) */
@@ -574,6 +575,9 @@ export function readDoc(cfb: Cfb): DocModel {
   let eqDepth = 0;   // 【追加 0.3485】EQ の欄の結果の中 (出さない)
   let instrDepth = 0;   // 【追加 0.900】fldStack の中の 'instr' の数 (R7)
   let fnNo = 0;
+  // 【追加 0.3493】I5: 浮動する図・図形 (本文の錨 0x08 の位置 → 図形)。Word 6.0 / 95 は形が違うのでまだ
+  let spaMap = new Map<number, DocShape[]>();
+  if (!w6) try { spaMap = readDocShapes(tbl, wd, pair(40), pair(50)); } catch (e) { console.warn('doc の図形:', e); }
   const buildPara = (cs: number, ce: number): DocPara => {
     const mark = props(ce);
     const P = Object.assign({}, pOfStyle(mark ? mark.istd : 0));
@@ -640,6 +644,7 @@ export function readDoc(cfb: Cfb): DocModel {
       if (ch === 0x01 && R.pic !== null && R.spec) { items.push({ pic: R.pic }); lastKey = null; continue; }
       if (ch === 0x02 && R.spec) { items.push({ note: ++fnNo, R }); lastKey = null; continue; }
       if (ch === 0x0C) { items.push({ page: true }); lastKey = null; continue; }
+      if (ch === 0x08) { const sh = spaMap.get(cp); if (sh) { items.push({ shapes: sh }); lastKey = null; } continue; }
       if (ch === 0x0B || ch === 0x0E) { items.push({ br: true }); lastKey = null; continue; }
       let s;
       if (ch === 0x09) s = '\t';
@@ -985,37 +990,42 @@ function docPicture(data: Uint8Array | null, off: number, urls: OfficeUrls, word
   let p = off + cbHeader;
   if (mm === 0x66) p += 1 + data[p];
   const end = Math.min(data.length, off + lcb);
-  const walk = (s: number, e: number, depth: number): DocMedia | null => {
-    while (s + 8 <= e && depth < 8) {
-      const vi = dv.getUint16(s, true), type = dv.getUint16(s + 2, true), len = dv.getUint32(s + 4, true);
-      const body = s + 8, bend = Math.min(e, body + len);
-      if ((vi & 0xF) === 0xF) { const r = walk(body, bend, depth + 1); if (r) return r; }
-      else if (type === 0xF007) { const r = walk(body + 36 + data[body + 33], bend, depth + 1); if (r) return r; }
-      else if (type >= 0xF018 && type <= 0xF117) {
-        const inst = vi >> 4;
-        // 【変更 0.3488】EMF・WMF は中身 (OfficeArtMetafileHeader 34 バイトの後。ふつう Deflate で圧縮) を覚えておき、描く前に
-        // 展開して SVG にする (loadDocMetafiles)。0.3487 までは「表示できない形式」の札にしていた。PICT (Mac) はこれまでどおり札
-        if (type === 0xF01A || type === 0xF01B) {
-          const kind = type === 0xF01A ? 'emf' : 'wmf';
-          const h = body + 16 + (inst === (type === 0xF01A ? 0x3D5 : 0x217) ? 16 : 0);
-          if (h + 34 > bend) return { kind };
-          const cbSave = dv.getUint32(h + 28, true);
-          return { kind, meta: { data: data.subarray(h + 34, Math.min(bend, h + 34 + cbSave)), comp: data[h + 32], size: dv.getUint32(h, true),
-            wHmm: Math.round(dv.getInt32(h + 20, true) / 360), hHmm: Math.round(dv.getInt32(h + 24, true) / 360) } };
-        }
-        if (type === 0xF01C) return { kind: 'wmf' };
-        const two = (<Record<number, number[]>>{ 0xF01D: [0x46B, 0x6E3], 0xF02A: [0x46B, 0x6E3], 0xF01E: [0x6E1], 0xF01F: [0x7A9], 0xF029: [0x6E5] })[type] || [];
-        let q = body + 16 + (two.includes(inst) ? 16 : 0) + 1;
-        let bytes: Uint8Array = data.slice(q, bend);
-        if (type === 0xF01F) bytes = dibToBmp(bytes);
-        return mediaFromBytes(bytes, urls, null);
-      }
-      s = bend;
-    }
-    return null;
-  };
-  try { out.media = walk(p, end, 0); } catch (e) { out.media = null; }
+  try { out.media = artBlip(data, p, end, urls); } catch (e) { out.media = null; }
   return out;
+}
+
+// 【変更 0.3493】OfficeArt の図 (BLIP) を探して画像にする (0.3492 までは docPicture の中の関数。浮動する図にも使う)
+function artWalk(data: Uint8Array, dv: DataView, s: number, e: number, depth: number, urls: OfficeUrls): DocMedia | null {
+  while (s + 8 <= e && depth < 8) {
+    const vi = dv.getUint16(s, true), type = dv.getUint16(s + 2, true), len = dv.getUint32(s + 4, true);
+    const body = s + 8, bend = Math.min(e, body + len);
+    if ((vi & 0xF) === 0xF) { const r = artWalk(data, dv, body, bend, depth + 1, urls); if (r) return r; }
+    else if (type === 0xF007) { const r = artWalk(data, dv, body + 36 + data[body + 33], bend, depth + 1, urls); if (r) return r; }
+    else if (type >= 0xF018 && type <= 0xF117) {
+      const inst = vi >> 4;
+      // 【変更 0.3488】EMF・WMF は中身 (OfficeArtMetafileHeader 34 バイトの後。ふつう Deflate で圧縮) を覚えておき、描く前に
+      // 展開して SVG にする (loadDocMetafiles)。0.3487 までは「表示できない形式」の札にしていた。PICT (Mac) はこれまでどおり札
+      if (type === 0xF01A || type === 0xF01B) {
+        const kind = type === 0xF01A ? 'emf' : 'wmf';
+        const h = body + 16 + (inst === (type === 0xF01A ? 0x3D5 : 0x217) ? 16 : 0);
+        if (h + 34 > bend) return { kind };
+        const cbSave = dv.getUint32(h + 28, true);
+        return { kind, meta: { data: data.subarray(h + 34, Math.min(bend, h + 34 + cbSave)), comp: data[h + 32], size: dv.getUint32(h, true),
+          wHmm: Math.round(dv.getInt32(h + 20, true) / 360), hHmm: Math.round(dv.getInt32(h + 24, true) / 360) } };
+      }
+      if (type === 0xF01C) return { kind: 'wmf' };
+      const two = (<Record<number, number[]>>{ 0xF01D: [0x46B, 0x6E3], 0xF02A: [0x46B, 0x6E3], 0xF01E: [0x6E1], 0xF01F: [0x7A9], 0xF029: [0x6E5] })[type] || [];
+      let q = body + 16 + (two.includes(inst) ? 16 : 0) + 1;
+      let bytes: Uint8Array = data.slice(q, bend);
+      if (type === 0xF01F) bytes = dibToBmp(bytes);
+      return mediaFromBytes(bytes, urls, null);
+    }
+    s = bend;
+  }
+  return null;
+}
+function artBlip(data: Uint8Array, s: number, e: number, urls: OfficeUrls): DocMedia | null {
+  return artWalk(data, new DataView(data.buffer, data.byteOffset, data.byteLength), s, e, 0, urls);
 }
 
 // 【追加 0.3488】Deflate (zlib の形) を展開する。cap を超えたらやめて null
@@ -1057,9 +1067,36 @@ async function loadDocMetafiles(model: DocModel, urls: OfficeUrls) {
   }
 }
 
+// 【追加 0.3493】浮動する図 (図形の中の図) を画像にする。EMF・WMF は展開して SVG に
+async function loadDocArtImages(model: DocModel, urls: OfficeUrls) {
+  const paras = model.blocks.flatMap(b => (b.para ? [b.para] : (b.cells || []).flat()));
+  const done = new Map<Uint8Array, DocImg>();   // 同じ図は 1 回だけ画像にする
+  for (const para of paras) for (const it of para.items) for (const sh of it.shapes || []) {
+    const img = sh.img;
+    const blip = img && docArtBlips.get(img);
+    if (!img || !blip || urls.closed) continue;
+    const prev = done.get(blip);
+    if (prev) { img.url = prev.url; img.kind = prev.kind; continue; }
+    done.set(blip, img);
+    let media: DocMedia | null = null;
+    try { media = artBlip(blip, 0, blip.length, urls); } catch (e) { ignored('読めない図は札のまま', e); }
+    img.url = null;
+    img.kind = media?.kind || 'image';
+    const m = media?.meta;
+    if (m) {
+      try {
+        const bytes = m.comp === 0 ? await inflateZlibBytes(m.data, Math.min(m.size || METAFILE_WMF_WRAP_BYTES, METAFILE_WMF_WRAP_BYTES)) : m.data;
+        const svg = bytes ? metafileSvg(media!.kind, bytes, m.wHmm, m.hHmm) : null;
+        if (svg) img.url = mediaFromBytes(new TextEncoder().encode(svg), urls, null).url;
+      } catch (e) { ignored('描けない図は札のまま', e); }
+    } else if (media?.url) img.url = media.url;
+  }
+}
+
 // .doc の模型を用紙に描く (Word 文書の描き方の簡易版)
 export async function renderDoc(model: DocModel, host: HTMLElement, urls: OfficeUrls, stale?: (() => boolean) | null) {
   await loadDocMetafiles(model, urls);   // 【追加 0.3488】
+  await loadDocArtImages(model, urls);   // 【追加 0.3493】
   const sect0 = model.sects[0];
   let si = 0;
   let sect = sect0;
