@@ -2172,11 +2172,16 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     ctx.beginPath();
     const p0 = this.toScreen(verts[0].point.x, verts[0].point.y, this._scratchPt1);
     ctx.moveTo(p0[0], p0[1]);
+    // 【追加 0.2561】DXF・DWG の 2D ポリラインで線種の生成 (PLINEGEN) が無いときは、AutoCAD と同じく線種の模様を頂点ごとに始め直す。
+    //   辺ごとに別の小道 (moveTo) にすると、canvas も印刷の SVG も破線を小道の頭から始める。0.2281 までは全体を通して続けたので、
+    //   短い辺の多いポリライン (等高線など) が AutoCAD ではほぼ実線なのに破線になり、角が空きになることもあった
+    const restart = ent.segDash === true && !!this._lastDashKey;
     for (let i = 0; i < verts.length; i++) {
       const v1 = verts[i];
       const nextIdx = (i + 1 < verts.length) ? i + 1 : (ent.closed() ? 0 : -1);
       if (nextIdx === -1) break;
       const v2 = verts[nextIdx];
+      if (restart && i > 0) { const q = this.toScreen(v1.point.x, v1.point.y, this._scratchPt1); ctx.moveTo(q[0], q[1]); }
       if (v1.hasBulge()) {
         const b = v1.bulge;
         const dx = v2.point.x - v1.point.x;
@@ -2203,7 +2208,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
       const p = this.toScreen(v2.point.x, v2.point.y, this._scratchPt1);
       ctx.lineTo(p[0], p[1]);
     }
-    if (ent.closed()) ctx.closePath();
+    if (ent.closed() && !restart) ctx.closePath();   // 【変更 0.2561】始め直すときは閉じる辺も上で 1 本の小道として引いた
     ctx.stroke();
   }
   /** 【変更 0.1673】SOLID (塗った 3・4 角形)を描く。0.1672 までは renderEntity の中にあった (中身は同じ) */

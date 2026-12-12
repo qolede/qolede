@@ -63,6 +63,7 @@ interface DwgPending {
   hasAttribs?: boolean; owned?: number; closed?: boolean; m?: number; n?: number; flags?: number;
   cols?: number; rows?: number; dx?: number; dy?: number;
   dsw?: number; dew?: number;   // 【追加 0.953】2D ポリラインの既定の幅
+  segDash?: boolean;   // 【追加 0.2561】2D ポリラインに線種の生成 (PLINEGEN) が無い
   ex?: number[]; uPx?: number[]; vPx?: number[]; size?: number[]; ins?: number[];
 }
 /** 【追加 0.580】クラス番号 (500 以降) の図形のうち、読むものの内部の番号 */
@@ -1096,6 +1097,7 @@ export class BaseDwgParser {
       const verts = recs.filter(v => (v.flags & 16) === 0).map(v => new CadPolyline.Vertex(new Point2D(v.x, v.y), v.b));
       if (verts.length < 1) return null;
       const pl = new CadPolyline(verts, !!pend.closed, props);
+      if (pend.segDash) pl.segDash = true;   // 【追加 0.2561】
       if (pend.ex) DwgHelpers.flipOcs(pl, pend.ex);
       return pl;
     }
@@ -1657,6 +1659,7 @@ export class BaseDwgParser {
       return P0();   // 後で _entityTail が _pend から組み立てる (属性だけを返す)
     }
     ent = new CadPolyline(verts, !!(f & 0x200), P0());
+    if (!(f & 0x100)) (ent as CadPolyline).segDash = true;   // 【追加 0.2561】線種の生成 (DWG の 256 = DXF の 70 の 128) が無ければ頂点ごとに始め直す
     if (ex) DwgHelpers.flipOcs(ent, ex);
     return ent;
   }
@@ -2037,7 +2040,7 @@ export class BaseDwgParser {
   }
   _entPolyline(o: DwgEntityHead): DwgEntityBody {   // 【追加 0.580】POLYLINE_2D・3D
     const r = o.r, type = o.type, v = this.ver, P0 = entityP0;
-    let closed = false, ex: number[] | undefined, dsw = 0, dew = 0;
+    let closed = false, ex: number[] | undefined, dsw = 0, dew = 0, segDash = false;
     if (type === 15) {
       const f = r.readBS();
       r.readBS();
@@ -2046,13 +2049,14 @@ export class BaseDwgParser {
       r.readBD();
       ex = r.readBE();
       closed = (f & 1) !== 0;
+      segDash = (f & (8 | 16 | 64 | 128)) === 0;   // 【追加 0.2561】線種の生成 (128) が無い 2D ポリライン
     } else {
       r.readUnsignedByte();
       closed = (r.readUnsignedByte() & 1) !== 0;
     }
     // Owned Object Count は R2004 から (R2000 で読むと大半の 2D ポリラインが落ちる。ezdwg の CHANGELOG の失敗の型)
     const owned = v >= 18 ? r.readBL() : 0;
-    this._pend = { kind: type === 15 ? 'poly2d' : 'poly3d', owned, closed, ex, dsw, dew };
+    this._pend = { kind: type === 15 ? 'poly2d' : 'poly3d', owned, closed, ex, dsw, dew, segDash };
     return P0();   // 後で _entityTail が _pend から組み立てる (属性だけを返す)
   }
   _entPolyFaceMesh(o: DwgEntityHead): DwgEntityBody {   // 【追加 0.580】POLYLINE_PFACE

@@ -500,7 +500,9 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
         } else if (e instanceof CadPolyline) {
           // 【修正 0.185】鏡像のときは、ふくらみ (bulge) の向きも反転する
           const bsign = (insert.xScale() * insert.yScale() < 0) ? -1 : 1;
-          result.push(new CadPolyline(e.verticesArr.map((v: { point: Point2D; bulge: number }) => new CadPolyline.Vertex(tp(v.point), v.bulge ? v.bulge * bsign : v.bulge)), e.closedFlag, resolveByBlock(e._props)));
+          const pl = new CadPolyline(e.verticesArr.map((v: { point: Point2D; bulge: number }) => new CadPolyline.Vertex(tp(v.point), v.bulge ? v.bulge * bsign : v.bulge)), e.closedFlag, resolveByBlock(e._props));
+          if (e.segDash) pl.segDash = true;   // 【追加 0.2561】線種の模様を頂点ごとに始め直す印も写す (点に分けたふくらみの道は写さない)
+          result.push(pl);
         } else if (e instanceof CadText) {
           {
             let rot = e.rot + Math.atan2(sin, cos) * 180 / Math.PI;

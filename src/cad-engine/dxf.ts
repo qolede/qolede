@@ -736,6 +736,8 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
                 }
               }
               let poly: CadEntity = new CadPolyline(shown.length ? shown : verts, polyClosed, this.extractProps(polyHdrs));
+              // 【追加 0.2561】2D ポリライン (8・16・64 でない) で線種の生成 (128) が無ければ、頂点ごとに線種の模様を始め直す
+              if ((polyFlags & (8 | 16 | 64 | 128)) === 0) (poly as CadPolyline).segDash = true;
               // 【変更 0.706】3D ポリライン (70 の 8) の頂点は WCS なので、押し出し方向で裏返さない。0.701 までは負の押し出しで左右反転した
               // (0.701 のレビューの DXF の 3D ポリライン)
               if ((polyFlags & 8) === 0) poly = this.flipByCodes(poly, polyHdrs);
@@ -935,6 +937,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     if (e instanceof CadPolyline) {
       const pts = e.verticesArr.some(v => v.bulge) ? DocumentPostProcessor.bulgePoints(e.verticesArr, e.closedFlag) : e.verticesArr.map(v => v.point);
       const out = new CadPolyline(pts.map(q => new CadPolyline.Vertex(tp(q), 0)), e.closedFlag, props);
+      if (e.segDash && !e.verticesArr.some(v => v.bulge)) out.segDash = true;   // 【追加 0.2561】ふくらみを点に分けたときは写さない
       return out;
     }
     if (e instanceof CadSolid) { e.p1 = tp(e.p1); e.p2 = tp(e.p2); e.p3 = tp(e.p3); e.p4 = tp(e.p4); return e; }
@@ -1608,7 +1611,9 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     if (wide) {
       return wide.map(w => this.flipByCodes(w, codes));
     }
-    return new CadPolyline(verts, closedL, p);
+    const lw = new CadPolyline(verts, closedL, p);
+    if (!(this.getNum(codes, 70, 0) & 128)) lw.segDash = true;   // 【追加 0.2561】線種の生成 (128) が無ければ頂点ごとに模様を始め直す
+    return lw;
   }
   /** 【変更 0.1672】スプライン (SPLINE)。0.1671 までは handleEntity0 の中にあった (中身は同じ) */
   static splineOf(codes: DxfCode[], p: EntityProperties): CadEntity | CadEntity[] | null {

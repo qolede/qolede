@@ -223,7 +223,11 @@ export function rehydrateEntity(e: any) {   // e: Worker から構造化複製�
   if (e.startPt && e.endPt) return new CadLine(new Point2D(e.startPt.x, e.startPt.y), new Point2D(e.endPt.x, e.endPt.y), props);
   if (e.r !== undefined && e.sa !== undefined) return new CadArc(new Point2D(e.centerPt.x, e.centerPt.y), e.r, e.sa, e.ea, props, e.isCw);
   if (e.r !== undefined && e.sa === undefined) return new CadCircle(new Point2D(e.centerPt.x, e.centerPt.y), e.r, props);
-  if (e.verticesArr) return new CadPolyline(e.verticesArr.map((v: any) => new CadPolyline.Vertex(new Point2D(v.point.x, v.point.y), v.bulge)), e.closedFlag, props);
+  if (e.verticesArr) {
+    const pl = new CadPolyline(e.verticesArr.map((v: any) => new CadPolyline.Vertex(new Point2D(v.point.x, v.point.y), v.bulge)), e.closedFlag, props);
+    if (e.segDash === true) pl.segDash = true;   // 【追加 0.2561】
+    return pl;
+  }
   if (e.p1 && e.p2 && e.p3) return new CadSolid(new Point2D(e.p1.x, e.p1.y), new Point2D(e.p2.x, e.p2.y), new Point2D(e.p3.x, e.p3.y), e.p4 ? new Point2D(e.p4.x, e.p4.y) : null, props);
   if (e.txt !== undefined && e.wf !== undefined) {
     const rt = new CadText(new Point2D(e.pos.x, e.pos.y), e.h, e.txt, e.rot, e.wf, e.style, e.ha, e.va, e.alignPt ? new Point2D(e.alignPt.x, e.alignPt.y) : null, e.isVert, props);
@@ -289,7 +293,9 @@ function shapeFromPack(sp: any, n: number) {
   if (!(a <= b && b * 3 <= pv.length)) return null;
   const vs = new Array(b - a);
   for (let i = a; i < b; i++) vs[i - a] = new CadPolyline.Vertex(new Point2D(pv[i * 3], pv[i * 3 + 1]), pv[i * 3 + 2]);
-  return new CadPolyline(vs, sp.pc[j] === 1, props);
+  const pl = new CadPolyline(vs, (sp.pc[j] & 1) === 1, props);
+  if (sp.pc[j] & 2) pl.segDash = true;   // 【追加 0.2561】線種の模様を頂点ごとに始め直す
+  return pl;
 }
 export function rehydrateCadDocument(plain: any) {   // plain: Worker から届いた CadDocument (プロトタイプの無い入れ物)
   if (!plain) return null;
