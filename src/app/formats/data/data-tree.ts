@@ -7,7 +7,7 @@
 //   ・検索は画面ではなく読み取った中身を辿り、当たった所の枝を開いて印を付ける (閉じた枝は Ctrl+F では見つからないため)。
 //   ・読み取れないときは parse が投げる。TextView が文字の表示に切り替えて理由を出す。
 // =================================================================================================
-import { DATA_TREE_BYTES, DATA_TREE_YAML_BYTES } from '../../../common/limits';   // 【変更 0.516】上限は台帳から
+import { DATA_TREE_BYTES, DATA_TREE_JSON_BYTES, DATA_TREE_YAML_BYTES } from '../../../common/limits';   // 【変更 0.516】上限は台帳から
 import { DataRead } from './data-read';   // 【変更 0.559】型と読み取りは formats/data/data-parse.ts
 import type { DataFormat } from './data-read';
 import { DataOpen } from './data-open';   // 【変更 0.560】行・開閉・検索・状態は別のファイルに分けた
@@ -55,5 +55,5 @@ export const DataTree = {
   set root(v) { DataTreeState.root = v; },
   get ents() { return DataTreeState.ents; },
   set ents(v) { DataTreeState.ents = v; },
-  LIMIT: <Record<DataFormat, number>>{ json: DATA_TREE_BYTES, ndjson: DATA_TREE_BYTES, xml: DATA_TREE_BYTES, yaml: DATA_TREE_YAML_BYTES },
+  LIMIT: <Record<DataFormat, number>>{ json: DATA_TREE_JSON_BYTES, ndjson: DATA_TREE_JSON_BYTES, xml: DATA_TREE_BYTES, yaml: DATA_TREE_YAML_BYTES },
 };

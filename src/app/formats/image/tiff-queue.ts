@@ -1,5 +1,5 @@
 import { UserError, errorWithKind } from '../../../common/errors';   // 【追加 0.744】
-import { TIFF_FILE_BYTES, TIFF_MEMORY_BYTES_PER_GB, TIFF_PANE_COLOR_BYTES_PER_PX, TIFF_PANE_COLOR_PIXELS, TIFF_PANE_PIXELS, TIFF_PDF_MAIN_PIXELS, TIFF_PIXELS,
+import { TIFF_MEMORY_BYTES_PER_GB, TIFF_PANE_COLOR_BYTES_PER_PX, TIFF_PANE_COLOR_PIXELS, TIFF_PANE_PIXELS, TIFF_PDF_MAIN_PIXELS, TIFF_PIXELS,
   TIFF_THUMB_MEMORY_BYTES, TIFF_THUMB_MEMORY_BYTES_PER_GB, TIFF_THUMB_MEMORY_MAX_BYTES } from '../../../common/limits';   // 【変更 0.516】上限は台帳から
 import { devLog } from '../../../common/ignore';   // 【追加 0.685】
 import { pdfRenderScale, wrapTiffPage, type TiffPdf } from '../../../tiff/tiff-pdf';   // 【追加 0.685】TIFF を PDF に包んで PDFium で描く
@@ -7,6 +7,7 @@ import { pageInfo } from '../../../tiff/tiff-decoder';   // 【追加 0.685】�
 import { checkTiffMemory } from '../../../tiff/check-memory';   // 【追加 0.685】
 import { kernelsModule } from '../../../common/kernels';   // 【追加 0.1601】
 import { mbText } from '../../../common/size-text';   // 【追加 0.1991】
+import { bigLimitOf } from '../../base/big-limit';   // 【追加 0.2871】
 // -------------------------------------------------------------------------------------------------
 // 【削除 0.299】let globalTiffWorkerUrl (Worker の URL)。0.288・0.289 から作らなくなった。
 // Workerにも同じ関数を渡し、Canvasや展開配列を確保する前に判定する。
@@ -100,7 +101,7 @@ export function decodeTiffPage(file: Blob, pageIndex = 0, options: TiffDecodeOpt
   });
 }
 async function decodeTiffPageNow(file: Blob, pageIndex: number, options: TiffDecodeOpts): Promise<TiffPageResult> {
-  const MAX_FILE_SIZE = TIFF_FILE_BYTES;
+  const MAX_FILE_SIZE = bigLimitOf('tiff', file);   // 【変更 0.2871】「開く」を押した大きな TIFF は TIFF_FILE_MAX_BYTES まで (shell/big-file)
   if (file.size > MAX_FILE_SIZE) {
     throw new UserError(`ファイルサイズが大きすぎます (${mbText(file.size)})。ブラウザのフリーズ防止のためスキップしました。`);
   }
