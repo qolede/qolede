@@ -41,6 +41,7 @@ export const MPP_LINKS = 20000;                    // 【追加 0.3504】ガン�
 export const DOCX_LIB_MAIN_BYTES = mb(1);           // 表示用ライブラリに任せる docx の本文の大きさ
 export const JTDC_EXPANDED_BYTES = mb(256);         // 圧縮した一太郎文書を展開した大きさ
 export const CSV_CELLS = 3000000;                    // CSV・TSV を表にするセルの数
+export const FOLDER_INFO_ROWS = 5000;                 // 【追加 0.3641】フォルダ情報・全体情報の欄に出す項目の行の数 (残りは数だけ)
 export const CFB_TREE_DEPTH = 64;                    // 複合文書の目次をたどる深さ
 export const CFB_DIFAT_SECTORS = 100000;             // 複合文書の DIFAT をたどる回数
 export const OOXML_LIB_IMPORT_DEPTH = 64;            // 表示用ライブラリの部品の参照の深さ
