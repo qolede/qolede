@@ -466,8 +466,20 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
     // 一太郎が折り返した所 (lineBreak) でだけ改行する。2 行目からのタブの桁は、字下げの左端から数え直す
     if (useLineMark && !p.free) el.classList.add('jtd-lm');   // 【変更 0.393】LineMark の行が届かない段落は折り返す
     const leftCol = ind?.left ? (ind.mm ? (tabPitch ? Math.round(ind.left / 100 / (tabPitch / 2)) : 0) : ind.left) : 0;
-    const dest: HTMLElement = el;
+    // 【追加 0.3142】目次の行 (リーダーの印がある段落)。見出し・リーダー・ページ番号の 3 つの箱に分け、リーダーが残りの幅を埋めて
+    // ページ番号を行 (表のセルの中ならセル) の右端にそろえる (CSS の .jtd-toc)。点は CSS で描く (字にすると写した文字や検索に入る)
+    const li = runs.findIndex((r) => r.leader !== undefined);
+    let tocNum: HTMLElement | null = null;
+    let dest: HTMLElement = el;
+    if (li >= 0) {
+      el.classList.add('jtd-toc');
+      const head = htmlEl('span', 'jtd-toc-t'), ldr = htmlEl('span', 'jtd-ldr jtd-ldr-' + runs[li].leader);
+      tocNum = htmlEl('span', 'jtd-toc-n');
+      el.append(head, ldr, tocNum);
+      dest = head;
+    }
     for (const r of runs) {
+      if (r.leader !== undefined) { if (tocNum) dest = tocNum; continue; }
       if (r.lineBreak) { if (useLineMark) { dest.appendChild(htmlEl('br')); col = leftCol; xMm = tabPitch ? col * tabPitch / 2 : 0; } continue; }
       if (r.anchor !== undefined) { const a = htmlEl('span', 'jtd-anchor'); a.dataset.anchor = String(r.anchor); dest.appendChild(a); continue; }
       let node: Node;
