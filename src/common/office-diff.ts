@@ -6,6 +6,7 @@
 // ここは文字 (XML) と数だけを受け取る純粋な関数。書庫・PDF を開くのは呼ぶ側 (app/delivery/delivery-compare)
 import { decodeXmlEntities, xmlParagraphs } from './fulltext';   // 【変更 0.1151】0.1150 までは写しがあり、範囲の外の文字参照 (&#x110000; など) で RangeError になった
 import { clipText } from './text-clip';   // 【追加 0.1971】
+import { resolvePart, unescapeX } from './ooxml-escape';   // 【追加 0.2481】
 
 const DIFF_MAX = 8;   // 1 つのファイルで並べる違いの数
 
@@ -42,7 +43,10 @@ export function docxParagraphs(xml: string): string[] {
   // 【変更 0.1911】空の要素 (<w:del …/>) は、そこだけを除く。0.1910 までは「<w:del から次の </w:del> まで」を除いたので、
   //   段落記号の削除の印 (w:pPr/w:rPr の中の <w:del …/>。変更履歴を残して段落をつなぐと Word が書く) があると、その段落から
   //   次の削除 (</w:del>) までの本文 (間の段落すべて) が、本文で探す・比べ合わせに入らなかった (35 回目のレビュー R1)
-  const body = xml.replace(/<w:(del|instrText)\b[^>]*?(?:\/>|>[\s\S]*?<\/w:\1>)/g, '')   // 削除した変更履歴・フィールドの命令は文字に入れない
+  // 【変更 0.2481】変更履歴の「移動元」(w:moveFrom。移動先の w:moveTo と同じ文字) も除く。0.2480 までは移動した文が 2 回入った。
+  //   簡易表示 (office-core/page-flow) と mammoth は移動元を描かない (OOXML を OSS と比べた結果_20261212 の E2)。
+  //   moveFromRangeStart などの印は名前が続くので \b で外れる
+  const body = xml.replace(/<w:(del|moveFrom|instrText)\b[^>]*?(?:\/>|>[\s\S]*?<\/w:\1>)/g, '')   // 削除した変更履歴・フィールドの命令は文字に入れない
     .replace(/<mc:Fallback\b[^>]*?(?:\/>|>[\s\S]*?<\/mc:Fallback>)/g, '');
   return xmlParagraphs(body, 'w', true);
 }
@@ -76,26 +80,30 @@ export function xlsxSharedStrings(xml: string): string[] {
   //   1 つずつずれて、本文で探す・比べ合わせで別のセルの文字になった (35 回目のレビュー R2。表示 (office-core/xlsx) は DOM で読むので正しい)
   const rph = new RegExp('<(' + PX + ')rPh\\b[\\s\\S]*?</\\1rPh>', 'g');
   const siRe = new RegExp('<(' + PX + ')si(?:\\s[^>]*?)?(?:/>|>([\\s\\S]*?)</\\1si>)', 'g');
-  return [...xml.matchAll(siRe)].map(m => [...(m[2] || '').replace(rph, '').matchAll(tagRe('t', '(?:\\s[^>]*)?>([^<]*)'))].map(x => decodeXmlEntities(x[2])).join(''));
+  // 【変更 0.2481】_x000D_ のような逃がし表記を戻す (表示の office-core/xlsx と同じ。E3)
+  return [...xml.matchAll(siRe)].map(m => unescapeX([...(m[2] || '').replace(rph, '').matchAll(tagRe('t', '(?:\\s[^>]*)?>([^<]*)'))].map(x => decodeXmlEntities(x[2])).join('')));
 }
 /** xl/workbook.xml と xl/_rels/workbook.xml.rels から、シートの名前と中身の場所 (xl/ からの道筋) */
-export function xlsxSheets(workbook: string, rels: string): { name: string; path: string }[] {
+// 【変更 0.2481】Target はブックの部品 (base) から解く (../ や xl 以外の置き場も。0.2480 までは xl/ の下とみなした)
+export function xlsxSheets(workbook: string, rels: string, base = 'xl/workbook.xml'): { name: string; path: string }[] {
   const target = new Map<string, string>();
   for (const m of rels.matchAll(new RegExp('<' + PX + 'Relationship\\b[^>]*>', 'g'))) {
     const id = /\bId="([^"]+)"/.exec(m[0]), t = /\bTarget="([^"]+)"/.exec(m[0]);
-    if (id && t) target.set(id[1], t[1].replace(/^\/?xl\//, '').replace(/^\//, ''));
+    if (id && t) target.set(id[1], resolvePart(base, decodeXmlEntities(t[1])));
   }
   const out: { name: string; path: string }[] = [];
   for (const m of workbook.matchAll(new RegExp('<' + PX + 'sheet\\b[^>]*>', 'g'))) {
     const n = /\bname="([^"]*)"/.exec(m[0]), r = /\b[\w.-]+:id="([^"]+)"/.exec(m[0]) || /\bid="([^"]+)"/.exec(m[0]);
-    if (n && r && target.has(r[1])) out.push({ name: decodeXmlEntities(n[1]), path: 'xl/' + target.get(r[1]) });
+    if (n && r && target.has(r[1])) out.push({ name: decodeXmlEntities(n[1]), path: target.get(r[1])! });
   }
   return out;
 }
 /** シートの XML のセルの値 (番地 → 文字)。空のセルは入れない。
  * 【変更 0.1151】番地 (c の r・row の r) は省いてよい決まり (ECMA-376 の 18.3.1.4・18.3.1.73) なので、省いたものは前の行・前のセルの次とする。
  * 0.1150 までは r の無いセルを飛ばし、本文で探す・成果品の比べ合わせでその文字を拾わなかった */
-export function xlsxCells(xml: string, shared: string[]): Map<string, string> {
+/** 【追加 0.2481】数値のセルを表示の文字にする口 (書式の番号 s → 文字。null なら保存した値のまま)。表示形式は office-core/numfmt なので、呼ぶ側 (app) が渡す */
+export type XlsxCellFormat = (v: number, s: number) => string | null;
+export function xlsxCells(xml: string, shared: string[], fmt?: XlsxCellFormat | null): Map<string, string> {
   const out = new Map<string, string>();
   const colName = (c: number) => { let s = ''; for (; c > 0; c = Math.floor((c - 1) / 26)) s = String.fromCharCode(65 + (c - 1) % 26) + s; return s; };
   const rowRe = new RegExp('<(' + PX + ')row\\b([^>]*?)(?:/>|>([\\s\\S]*?)</\\1row>)', 'g');
@@ -114,19 +122,51 @@ export function xlsxCells(xml: string, shared: string[]): Map<string, string> {
       if (!m[3]) continue;
       const t = (/\bt="([^"]+)"/.exec(m[2]) || [])[1] || '';
       let v: string;
-      if (t === 'inlineStr') v = [...m[3].matchAll(tRe)].map(x => decodeXmlEntities(x[2])).join('');
+      // 【変更 0.2481】inlineStr・str の _x000D_ を戻す (E3)。inlineStr のふりがな (rPh) は入れない。
+      //   数値 (t 無し・n) は、書式の口があれば表示の文字にする (日付が 45383 でなく 2024/4/1 で探せる。OOXML を OSS と比べた結果_20261212 の I3)
+      if (t === 'inlineStr') v = unescapeX([...m[3].replace(new RegExp('<(' + PX + ')rPh\\b[\\s\\S]*?</\\1rPh>', 'g'), '').matchAll(tRe)].map(x => decodeXmlEntities(x[2])).join(''));
       else {
         const vv = vRe.exec(m[3]);
         if (!vv) continue;
         v = t === 's' ? (shared[Number(vv[2])] ?? '') : decodeXmlEntities(vv[2]);
+        if (t === 'str') v = unescapeX(v);
+        else if ((t === '' || t === 'n') && fmt) {
+          const n = Number(v), sm = /\bs="(\d+)"/.exec(m[2]);
+          if (v.trim() !== '' && Number.isFinite(n)) { const f = fmt(n, sm ? Number(sm[1]) : 0); if (f !== null) v = f; }
+        }
       }
       if (v !== '') out.set(colName(col) + row, v);
     }
   }
   return out;
 }
+/** 【追加 0.2481】xl/styles.xml の cellXfs の表示形式の番号 (s の順) と、自前の表示形式 (numFmts)。数値のセルを表示の文字にするのに使う (I3) */
+export function xlsxNumFmts(xml: string): { xf: number[]; custom: Map<number, string> } {
+  const custom = new Map<number, string>();
+  for (const m of xml.matchAll(new RegExp('<' + PX + 'numFmt\\b[^>]*>', 'g'))) {
+    const id = /\bnumFmtId="(\d+)"/.exec(m[0]), c = /\bformatCode="([^"]*)"/.exec(m[0]);
+    if (id && c) custom.set(Number(id[1]), decodeXmlEntities(c[1]));
+  }
+  const xf: number[] = [];
+  const cx = new RegExp('<(' + PX + ')cellXfs\\b[^>]*>([\\s\\S]*?)</\\1cellXfs>').exec(xml);
+  if (cx) for (const m of cx[2].matchAll(new RegExp('<' + PX + 'xf\\b[^>]*>', 'g'))) { const id = /\bnumFmtId="(\d+)"/.exec(m[0]); xf.push(id ? Number(id[1]) : 0); }
+  return { xf, custom };
+}
+/** 【追加 0.2481】セルのコメント (xl/comments*.xml。ふりがなは除く) と、スレッドのコメント (threadedComments の text) の文字 (I2) */
+export function xlsxCommentTexts(xml: string): string[] {
+  const out: string[] = [];
+  const rph = new RegExp('<(' + PX + ')rPh\\b[\\s\\S]*?</\\1rPh>', 'g');
+  for (const m of xml.matchAll(tagRe('comment', '\\b[^>]*>([\\s\\S]*?)'))) {
+    const t = unescapeX([...m[2].replace(rph, '').matchAll(tagRe('t', '(?:\\s[^>]*)?>([^<]*)'))].map(x => decodeXmlEntities(x[2])).join('')).trim();
+    if (t) out.push(t);
+  }
+  for (const m of xml.matchAll(tagRe('text', '(?:\\s[^>]*)?>([^<]*)'))) { const t = decodeXmlEntities(m[2]).trim(); if (t) out.push(t); }
+  return out;
+}
 const colNum = (ref: string) => { const m = /^([A-Z]+)(\d+)$/.exec(ref)!; let c = 0; for (const ch of m[1]) c = c * 26 + ch.charCodeAt(0) - 64; return [Number(m[2]), c]; };
-export function xlsxDiff(a: { name: string; cells: Map<string, string> }[], b: { name: string; cells: Map<string, string> }[]): string[] {
+/** 【変更 0.2481】extra: シートの図形の文字・コメント (あれば、出てくる順に比べる。I2) */
+export interface XlsxSheetText { name: string; cells: Map<string, string>; extra?: string[]; }
+export function xlsxDiff(a: XlsxSheetText[], b: XlsxSheetText[]): string[] {
   const out: string[] = [];
   const bn = new Map(b.map(s => [s.name, s])), an = new Set(a.map(s => s.name));
   for (const s of a) if (!bn.has(s.name)) out.push('シート「' + s.name + '」はこちらだけにあります');
@@ -144,6 +184,10 @@ export function xlsxDiff(a: { name: string; cells: Map<string, string> }[], b: {
     }
   }
   if (more) out.push('(セルの違いは、ほかに ' + more + ' か所あります)');
+  for (const s of a) {
+    const o = bn.get(s.name);
+    if (o && (s.extra?.length || o.extra?.length)) for (const d of seqDiff(s.extra || [], o.extra || [], 'シート「' + s.name + '」の図形・コメントの文字')) if (out.length < DIFF_MAX + 4) out.push(d);
+  }
   if (!out.length) out.push('シートとセルの値は同じです (書式・数式・図などだけが違います)');
   return out;
 }
