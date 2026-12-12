@@ -689,25 +689,51 @@ export class SxfFeatureParser { // mathacad/reader/sxf/SxfFeatureParser.java
       const t = SxfFeatureParser.textAt(ps, i, I(0), I(1), I(i - 1), layerNames, userColors);
       if (t) out.push(t);
     };
-    // 矢印 (種類, 内外, x, y, 倍率) を k 番目から。内外が 0 (または種類が 0) は矢印なし。向きは、矢印の点に近い端から見た線分・円弧の外向き
-    const arrowLine = (out: CadEntity[], k: number, a: Point2D, b: Point2D) => {
+    // 矢印 (種類, 内外, x, y, 倍率) を k 番目から。内外が 0 (または種類が 0) は矢印なし。
+    // 【変更 0.2543】向きは、もう一方の矢印 (other = その矢印の種類の位置) があれば、その点から見た外向き (1)・内向き (2) にする。測る範囲は 2 つの矢印の間で、
+    //   寸法線はそれより長いことがある (連続寸法・狭い所の寸法で外に延ばした寸法線)。0.2542 までは寸法線の近いほうの端から決め、そのとき逆向きに描いた
+    //   (国土交通省の見本 D1GA003Z で 10 個・D6AS002Z で 4 個。同じ図面の P21 の端末記号の向きと比べた)。矢印が 1 つ (半径寸法など) なら今までどおり
+    const arrowAt = (k: number) => {
       const code = I(k), io = I(k + 1);
-      if (!(code > 0) || !(io === 1 || io === 2)) return;
+      if (!(code > 0) || !(io === 1 || io === 2)) return null;
       const at = P(k + 2);
-      if (!ok(at)) return;
-      const [e, o] = SxfAnnot.nearEnd(at.x, at.y, a, b);
-      const [ux, uy] = SxfAnnot.dirAtEnd(e.x, e.y, o.x, o.y, io);
+      return ok(at) ? { code, io, at } : null;
+    };
+    const arrowLine = (out: CadEntity[], k: number, a: Point2D, b: Point2D, other = -1) => {
+      const w = arrowAt(k);
+      if (!w) return;
+      const { code, io, at } = w;
+      const o = other >= 0 ? arrowAt(other) : null;
+      let ux: number, uy: number;
+      if (o && Math.hypot(o.at.x - at.x, o.at.y - at.y) > 1e-9) {
+        // 寸法線の向きにそろえる (矢印の点が寸法線から少しずれていても線に沿う)
+        let dx = b.x - a.x, dy = b.y - a.y;
+        if ((o.at.x - at.x) * dx + (o.at.y - at.y) * dy > 0) { dx = -dx; dy = -dy; }   // もう一方の矢印から離れる向き
+        [ux, uy] = io === 2 ? [-dx, -dy] : [dx, dy];
+      } else {
+        const [e, f] = SxfAnnot.nearEnd(at.x, at.y, a, b);
+        [ux, uy] = SxfAnnot.dirAtEnd(e.x, e.y, f.x, f.y, io);
+      }
       for (const x of SxfAnnot.arrow(code, at.x, at.y, ux, uy, D(k + 4), props())) out.push(x);
     };
-    const arrowArc = (out: CadEntity[], k: number, cx: number, cy: number, r: number, a0: number, a1: number) => {
-      const code = I(k), io = I(k + 1);
-      if (!(code > 0) || !(io === 1 || io === 2)) return;
-      const at = P(k + 2);
-      if (!ok(at)) return;
-      const p0 = new Point2D(cx + r * Math.cos(a0 * Math.PI / 180), cy + r * Math.sin(a0 * Math.PI / 180));
-      const p1 = new Point2D(cx + r * Math.cos(a1 * Math.PI / 180), cy + r * Math.sin(a1 * Math.PI / 180));
-      const isStart = Math.hypot(at.x - p0.x, at.y - p0.y) <= Math.hypot(at.x - p1.x, at.y - p1.y);
-      const [ux, uy] = SxfAnnot.arcEndDir(cx, cy, isStart ? a0 : a1, isStart, io);
+    const arrowArc = (out: CadEntity[], k: number, cx: number, cy: number, r: number, a0: number, a1: number, other = -1) => {
+      const w = arrowAt(k);
+      if (!w) return;
+      const { code, io, at } = w;
+      const o = other >= 0 ? arrowAt(other) : null;
+      let ang: number, isStart: boolean;
+      if (o && Math.hypot(o.at.x - at.x, o.at.y - at.y) > 1e-9) {
+        // 反時計回りの寸法線 a0 → a1 の上で、もう一方の矢印より手前 (始まりの側) にあるか
+        const t = (q: Point2D) => { const v = (((Math.atan2(q.y - cy, q.x - cx) * 180 / Math.PI - a0) % 360) + 360) % 360; return v > 360 - 1e-6 ? 0 : v; };   // 始角の上の矢印が丸めの誤差で 359.99… にならないように
+        isStart = t(at) <= t(o.at);
+        ang = Math.atan2(at.y - cy, at.x - cx) * 180 / Math.PI;
+      } else {
+        const p0 = new Point2D(cx + r * Math.cos(a0 * Math.PI / 180), cy + r * Math.sin(a0 * Math.PI / 180));
+        const p1 = new Point2D(cx + r * Math.cos(a1 * Math.PI / 180), cy + r * Math.sin(a1 * Math.PI / 180));
+        isStart = Math.hypot(at.x - p0.x, at.y - p0.y) <= Math.hypot(at.x - p1.x, at.y - p1.y);
+        ang = isStart ? a0 : a1;
+      }
+      const [ux, uy] = SxfAnnot.arcEndDir(cx, cy, ang, isStart, io);
       for (const x of SxfAnnot.arrow(code, at.x, at.y, ux, uy, D(k + 4), props())) out.push(x);
     };
     // 補助線 (有無が k 番目、基点・始点・終点が k+1 から)。線は始点から終点まで (基点と始点の間は空ける)
@@ -727,7 +753,7 @@ export class SxfFeatureParser { // mathacad/reader/sxf/SxfFeatureParser.java
       if (!ok(a) || !ok(b)) return null;
       const out: CadEntity[] = [new CadLine(a, b, props())];
       extLine(out, 8); extLine(out, 15);
-      arrowLine(out, 22, a, b); arrowLine(out, 27, a, b);
+      arrowLine(out, 22, a, b, 27); arrowLine(out, 27, a, b, 22);
       tail(out);
       return out;
     }
@@ -736,7 +762,7 @@ export class SxfFeatureParser { // mathacad/reader/sxf/SxfFeatureParser.java
       if (![cx, cy, r, a0, a1].every(isFinite) || !(r > 0)) return null;
       const out: CadEntity[] = [SxfAnnot.arc(cx, cy, r, a0, a1, props())];
       extLine(out, 9); extLine(out, 16);
-      arrowArc(out, 23, cx, cy, r, a0, a1); arrowArc(out, 28, cx, cy, r, a0, a1);
+      arrowArc(out, 23, cx, cy, r, a0, a1, 28); arrowArc(out, 28, cx, cy, r, a0, a1, 23);
       tail(out);
       return out;
     }
@@ -752,7 +778,7 @@ export class SxfFeatureParser { // mathacad/reader/sxf/SxfFeatureParser.java
       const a = P(4), b = P(6);
       if (!ok(a) || !ok(b)) return null;
       const out: CadEntity[] = [new CadLine(a, b, props())];
-      arrowLine(out, 8, a, b); arrowLine(out, 13, a, b);
+      arrowLine(out, 8, a, b, 13); arrowLine(out, 13, a, b, 8);
       tail(out);
       return out;
     }
