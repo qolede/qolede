@@ -1285,6 +1285,7 @@ export class CadText extends CadEntity {
   declare literal?: boolean;
   // 【追加 0.616】JWW の文字。等幅組み (fitW・fitSp) で、半角の文字のあとの字間を半分にする (jw_cad は半角を幅も字間も半分で送る)
   declare halfSp?: boolean;
+  declare jwwEmbed?: number;   // 【追加 0.3125】Jw_cad の埋め込み文字 (jww-embed.ts) を含む文字。値は文字のあるレイヤグループの縮尺の分母 (%SS に使う)
   declare jwwCell?: boolean;   // 【追加 0.3123】JWW・JWC の文字。始点は字の枠 (MS ゴシックの em) の下の端 (描く側がベースラインを上げる)
   declare jwwGlyphs?: JwwGlyph[];   // 【追加 0.3121】JWW の特殊文字の字の並び (jww-special.ts。描くときは字ごとの大きさ・位置をこれで決める)
   declare bold?: boolean;   // 【追加 0.1232】太字 (JWW の文字種 +20000)
