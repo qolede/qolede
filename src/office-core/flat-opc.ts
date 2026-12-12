@@ -78,7 +78,11 @@ export function partsToZip(parts: FlatPart[]): Uint8Array {
   const ct = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\r\n<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
     '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>' +
     parts.filter(p => p.type).map(p => '<Override PartName="/' + esc(p.name) + '" ContentType="' + esc(p.type) + '"/>').join('') + '</Types>';
-  const files = [{ name: '[Content_Types].xml', data: enc.encode(ct) }, ...parts.filter(p => p.name !== '[Content_Types].xml')];
+  return storedZip([{ name: '[Content_Types].xml', data: enc.encode(ct) }, ...parts.filter(p => p.name !== '[Content_Types].xml')]);
+}
+/** 【追加 0.3181】部品を、圧縮しない ZIP にする (並べた順のまま。名前は UTF-8)。0.3180 までは partsToZip の中にあった (1 つの XML の OpenDocument も使う) */
+export function storedZip(files: { name: string; data: Uint8Array }[]): Uint8Array {
+  const enc = new TextEncoder();
   const local: Uint8Array[] = [], central: Uint8Array[] = [];
   let off = 0;
   for (const f of files) {
