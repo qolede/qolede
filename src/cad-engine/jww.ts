@@ -1,3 +1,4 @@
+import { jwwSpecialLayout } from './jww-special';   // 【追加 0.3401】
 import { FormatError, UserError } from '../common/errors';   // 【追加 0.567】
 import { JWW_IMAGE_ENTRIES, JWW_PEN_WIDTH_MAX } from '../common/limits';   // 【追加 0.1031】【変更 0.1034】
 import { Bounds2D, CadArc, CadBlock, CadCircle, CadColor, CadDocument, CadEntity, CadEllipse, CadHatch, CadHeader, CadInsert, CadLayer, CadLine, CadPoint, CadPolyline, CadSolid, CadText, EntityProperties, PaperLayout, ParseWarn, Point2D } from './model';
@@ -1053,6 +1054,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
       t.wf = ax > 0 && ax / h > 0.1 && ax / h < 10 ? ax / h : 1;
       return t;
     }
+    if (!vert) JwwReader.applySpecial(t);   // 【追加 0.3401】特殊文字 (^u など)
     JwwReader.applyTextPitch(t, ax, h, spacing, Math.hypot(ex - sx, ey - sy));
     if (vert) JwwReader.toVertical(t, ax, h);
     return t;
@@ -1076,6 +1078,15 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
       const full = (ch: string) => (ch.codePointAt(0) ?? 0) >= 0x100 && !/[\uFF61-\uFF9F]/.test(ch);
       t.fitW = Array.from(t.text()).reduce((a, ch) => a + (full(ch) ? 1 : 0.5) * unit, 0);
     }
+  }
+  // -------------------------------------------------------------------------------------------------
+  /** 【追加 0.3401】Jw_cad の特殊文字 (^u 上付き・^d 下付き・^o 重ね文字・末尾の ^1〜^9 など、jww-special.ts) を描く字の並びに直す。
+   *  文字は印を除いたもの (探す・調べるもこの文字) にし、字の並びを jwwGlyphs に持たせる。横書きの文字だけ (縦字では Jw_cad も効かせない) */
+  static applySpecial(t: CadText) {
+    const lay = jwwSpecialLayout(t.txt);
+    if (!lay) return;
+    t.txt = lay.plain;
+    t.jwwGlyphs = lay.glyphs;
   }
   // -------------------------------------------------------------------------------------------------
   /** 【追加 0.1234】均等割付の文字 (末尾が「・」の並び) なら「・」を除いた文字列、そうでなければ null (残りが空白だけのときも null) */

@@ -1,3 +1,4 @@
+import type { JwwGlyph } from './jww-special';   // 【追加 0.3401】
 
 // =================================================================================================
 // 【新設 0.109】読み飛ばしの記録
@@ -1281,6 +1282,7 @@ export class CadText extends CadEntity {
   declare literal?: boolean;
   // 【追加 0.616】JWW の文字。等幅組み (fitW・fitSp) で、半角の文字のあとの字間を半分にする (jw_cad は半角を幅も字間も半分で送る)
   declare halfSp?: boolean;
+  declare jwwGlyphs?: JwwGlyph[];   // 【追加 0.3401】JWW の特殊文字の字の並び (jww-special.ts。描くときは字ごとの大きさ・位置をこれで決める)
   declare bold?: boolean;   // 【追加 0.1232】太字 (JWW の文字種 +20000)
   declare mirror?: number;   // 【追加 0.706】DXF の TEXT の 71 (2 = 左右の鏡像、4 = 上下の鏡像)
   declare oblique?: number;   // 【追加 0.971】斜体の角度 (度、右へ傾くのが正)。DXF の TEXT の 51・DWG の TEXT の Oblique ang

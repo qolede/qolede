@@ -65,6 +65,7 @@ This document lists the specifications, libraries, code and data that Qolédé u
 | Natural Earth の地図データ (@silurus/ooxml の中) | パブリックドメイン | [naturalearthdata.com](https://www.naturalearthdata.com/) | Excel の地図グラフ |
 | Rust の部品 (@silurus/ooxml の中) | MIT, Apache-2.0 ほか | [crates.io](https://crates.io/) | WebAssembly の部品 |
 | ezjww | MIT | [github.com/monozukuri-ai/ezjww](https://github.com/monozukuri-ai/ezjww) | DOS 版 Jw_cad の JWC の読み込み (0.1481 から、JWC の部分を TypeScript に移したもの。0.1600 から、その TypeScript を Qolédé 自身の Rust (rust/kernels) に写した。ezjww の WASM は同梱しない) |
+| cad-viewer-plus | MIT | [github.com/cool0707/cad-viewer-plus](https://github.com/cool0707/cad-viewer-plus) | Jw_cad の特殊文字 (上付き・下付き・重ね文字) の大きさと位置 (0.3401 から、jwwSpecialText.ts の値に合わせた) |
 | EZPZ File JTD (ezpzfile-jtd) | MIT | [github.com/ezpzfile/ezpzfile-jtd](https://github.com/ezpzfile/ezpzfile-jtd) | 一太郎文書の書式・用紙・表の読み取り (コードと形式資料) |
 | EZPZ File CAD (ezpzfile-cad) | MIT | [github.com/ezpzfile/ezpzfile-cad](https://github.com/ezpzfile/ezpzfile-cad) | R9 以前の DWG の読み取り (0.1167 から)・3D メッシュ (glTF・OBJ・STL・FBX・3DS) の読み取り (0.1168 から、コードを写した) |
 | markdown-it, linkify-it, mdurl, uc.micro, markdown-it-footnote | MIT | [github.com/markdown-it](https://github.com/markdown-it) | Markdown の表示 |
