@@ -76,6 +76,7 @@ Qolédé での扱い: 閲覧のみ (簡易表示)。この欄の拡張子どう
 | odc, otc, fodc | OpenDocument グラフ | LibreOffice 等のグラフ文書形式。グラフ 1 つとその元の数値を持つ。fodc は ZIP でない単一 XML（フラット形式）、otc はテンプレート。 | ISO/IEC 26300、OASIS OpenDocument | https://ja.wikipedia.org/wiki/OpenDocument |
 | odf, fodf | OpenDocument 数式 | LibreOffice Math 等の数式文書形式。数式を MathML で持つ。fodf は ZIP でない単一 XML（フラット形式）。 | ISO/IEC 26300、OASIS OpenDocument | https://ja.wikipedia.org/wiki/OpenDocument |
 | odm, otm | OpenDocument マスター文書 | 複数の文書をまとめる LibreOffice Writer のマスター文書形式。otm はテンプレート。 | ISO/IEC 26300、OASIS OpenDocument | https://ja.wikipedia.org/wiki/OpenDocument |
+| mdb, accdb, mde, accde, accdr | Access データベース | Microsoft Access のデータベース。テーブルの一覧と中身を表で見る (Access 97〜2019 以降)。フォーム・レポート・クエリの結果は出さない。パスワードで暗号化した accdb は開けない。 | 非公開（Jet・ACE の内部形式。読み取りは mdb-reader による） | https://ja.wikipedia.org/wiki/Microsoft_Access |
 
 ## ebook（電子書籍）
 
