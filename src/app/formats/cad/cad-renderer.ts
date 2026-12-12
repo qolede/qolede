@@ -42,6 +42,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   declare scaleLineWeight: boolean;
   declare fitScale: number;
   declare _sizeWatch: ResizeObserver | null;   // 【追加 0.902】キャンバスの大きさの見張り
+  declare _events: AbortController | null;   // 【追加 0.3754】_attachEvents で付けたイベントをまとめて外す (K3)
   declare rot: number;
   declare initialFit: string;   // 【追加 0.921】
   declare fitMode: string;      // 【追加 0.921】
@@ -168,13 +169,15 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   }
   // -------------------------------------------------------------------------------------------------
   _attachEvents() {
-    this.canvas.addEventListener('mousedown', this._onMouseDown);
-    window.addEventListener('mousemove', this._onMouseMove);
-    window.addEventListener('mouseup', this._onMouseUp);
-    this.canvas.addEventListener('wheel', this._onWheel, {
-      passive: false
-    });
-    window.addEventListener('resize', this._onResize);
+    // 【変更 0.3754】付けるイベントは 1 つの AbortController の signal で付け、destroy で abort() 1 回で外す (新しい書き方の 2 回目の K3。
+    // 0.3753 までは destroy に、付けたときと同じ関数・passive を並べた removeEventListener を 5 つ書いていた)
+    this._events = new AbortController();
+    const signal = this._events.signal;
+    this.canvas.addEventListener('mousedown', this._onMouseDown, { signal });
+    window.addEventListener('mousemove', this._onMouseMove, { signal });
+    window.addEventListener('mouseup', this._onMouseUp, { signal });
+    this.canvas.addEventListener('wheel', this._onWheel, { passive: false, signal });
+    window.addEventListener('resize', this._onResize, { signal });
     // 【追加 0.902】ウインドウの resize の後で枠の大きさだけが変わることがある (スマホの向きを変えた後にツールバーの段数が落ち着く、など)。
     // そのときも合わせ直せるよう、キャンバスの大きさそのものも見張る (0.877 のレビューの U2)。最後に描いた大きさと同じなら何もしない
     if (typeof ResizeObserver !== 'undefined') {
@@ -207,14 +210,8 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     if (!this.canvas) return;
     SxfRasterView.free((this as any).rasterImgs);   // 【追加 0.576】
     if (!this.isThumbnail) {
-      this.canvas.removeEventListener('mousedown', this._onMouseDown);
-      window.removeEventListener('mousemove', this._onMouseMove);
-      window.removeEventListener('mouseup', this._onMouseUp);
-      // 修正: 登録時に使った bind 済みの this._onWheel を指定する
-      this.canvas.removeEventListener('wheel', this._onWheel, {
-        passive: false
-      });
-      window.removeEventListener('resize', this._onResize);
+      this._events?.abort();   // 【変更 0.3754】_attachEvents で付けた 5 つを外す
+      this._events = null;
       if (this._sizeWatch) { this._sizeWatch.disconnect(); this._sizeWatch = null; }   // 【追加 0.902】
     }
     this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);

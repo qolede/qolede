@@ -43,9 +43,11 @@ export const VideoView = {
       // 【変更 0.604】画面の側の待ち (resolve) と、見張りを外すこと (detach) を分けた (第 3 回の別レビューの R9)。
       // 0.603 までは 20 秒の待ちが終わると見張りも外し、後から再生できないと分かっても案内が出なかった。
       // 待ちが終わった後も、見出しかエラーが届くか、次の動画・後片付けまでは見張る
+      // 【変更 0.3754】見張りは 1 つの AbortController の signal で付け、abort() 1 回で外す (新しい書き方の 2 回目の K3)。
+      // 見出し (loadedmetadata) は 1 度だけ受ける (once)
+      const watch = new AbortController();
       const detach = () => {
-        el.removeEventListener('loadedmetadata', onMeta);
-        el.removeEventListener('error', onError);
+        watch.abort();
         if (VideoView.detach === detach) VideoView.detach = null;
       };
       const finish = () => {
@@ -78,7 +80,6 @@ export const VideoView = {
       const GEN = () => VideoView.gen;
       let waited = false;
       const onMeta = () => {
-        el.removeEventListener('loadedmetadata', onMeta);
         if (gen !== VideoView.gen || !isLive()) { finish(); return; }
         // 音声だけ読めて映像を読めないとき (H.265 など) は、エラーにならず大きさが 0 になる
         if (!el.videoWidth) { refused = true; refuse(); finish(); return; }
@@ -94,8 +95,8 @@ export const VideoView = {
       };
       const timer = setTimeout(() => { waited = true; resolve(); }, WAIT_MS);   // 【変更 0.604】待ちだけを終える
       VideoView.detach = detach;
-      el.addEventListener('loadedmetadata', onMeta);
-      el.addEventListener('error', onError);
+      el.addEventListener('loadedmetadata', onMeta, { once: true, signal: watch.signal });
+      el.addEventListener('error', onError, { signal: watch.signal });
       el.src = url;
     });
   },

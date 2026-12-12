@@ -782,9 +782,12 @@ export const PointView = {
     const host = P.host as HTMLElement;
     const ptr = new Map<number, [number, number]>();
     let pinch = 0, mx = 0, my = 0, moved = 0, multi = false;
+    // 【変更 0.3754】付けたイベントは 1 つの AbortController の signal でまとめて外す (新しい書き方の 2 回目の K3。0.3753 までは付けるたびに
+    // removeEventListener の関数を後片付けの並びに積んでいた)
+    const ac = new AbortController();
+    P.cleanup.push(() => ac.abort());
     const on = <E extends Event>(t: EventTarget, type: string, fn: (e: E) => void, opt?: AddEventListenerOptions) => {
-      t.addEventListener(type, fn as EventListener, opt);
-      P.cleanup.push(() => t.removeEventListener(type, fn as EventListener, opt));
+      t.addEventListener(type, fn as EventListener, { ...opt, signal: ac.signal });
     };
     on<PointerEvent>(canvas, 'pointerdown', e => {
       canvas.setPointerCapture(e.pointerId);

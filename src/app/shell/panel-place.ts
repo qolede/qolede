@@ -251,6 +251,9 @@ export const PanelPlace = {
       PanelPlace.dragging = { name };
       const mark = () => veil.querySelectorAll<HTMLElement>('.pp-slot').forEach(s => s.classList.toggle('is-near', s.dataset.place === place));
       mark();
+      // 【変更 0.3754】window で受けるイベントは 1 つの AbortController の signal で付け、終わりに abort() 1 回で外す (新しい書き方の 2 回目の K3。
+      // 0.3753 までは付けたときと同じ関数・capture を removeEventListener に 4 つ並べていた)
+      const ac = new AbortController(), on = { capture: true, signal: ac.signal };
       const move = (ev: PointerEvent) => {
         if (ev.pointerId !== e.pointerId) return;
         const dx = ev.clientX - sx, dy = ev.clientY - sy;
@@ -264,10 +267,7 @@ export const PanelPlace = {
       const end = (ev: PointerEvent, cancel: boolean) => {
         if (ev.pointerId !== e.pointerId || done) return;
         done = true;
-        window.removeEventListener('pointermove', move, true);
-        window.removeEventListener('pointerup', up, true);
-        window.removeEventListener('pointercancel', cc, true);
-        window.removeEventListener('keydown', esc, true);
+        ac.abort();
         veil.remove();
         el.classList.remove('pp-dragging');
         el.style.translate = '';
@@ -288,10 +288,10 @@ export const PanelPlace = {
       };
       // 【修正 0.938】動き・放す・取り消しは window で受ける (Fable レビュー A5)。0.937 まではつまみ (g) で受けたので、ドラッグ中に欄が
       // 描き直されて (背景色の切替など) つまみが文書から外れると放したことが届かず、覆いが残ってどのつまみも動かせなくなった
-      window.addEventListener('pointermove', move, true);
-      window.addEventListener('pointerup', up, true);
-      window.addEventListener('pointercancel', cc, true);
-      window.addEventListener('keydown', esc, true);
+      window.addEventListener('pointermove', move, on);
+      window.addEventListener('pointerup', up, on);
+      window.addEventListener('pointercancel', cc, on);
+      window.addEventListener('keydown', esc, on);
     });
   },
   // 読み上げソフト向けに、置いた場所を知らせる
@@ -464,6 +464,7 @@ export const PanelPlace = {
       const saved = PanelPlace.getSize(name);
       let cur: { w: number | null; h: number | null } | null = null;
       let movedX = false, movedY = false;
+      const ac = new AbortController(), on = { capture: true, signal: ac.signal };   // 【変更 0.3754】終わりに abort() 1 回で外す (K3)
       const move = (ev: PointerEvent) => {
         if (ev.pointerId !== e.pointerId) return;
         const dx = ev.clientX - e.clientX, dy = ev.clientY - e.clientY;
@@ -483,13 +484,9 @@ export const PanelPlace = {
       const end = (ev: PointerEvent) => {
         if (ev.pointerId !== e.pointerId || done) return;
         done = true;
-        window.removeEventListener('pointermove', move, true);
-        window.removeEventListener('pointerup', end, true);
-        window.removeEventListener('pointercancel', end, true);
+        ac.abort();
         veil.remove();
         el.classList.remove('pp-dragging');
-        window.removeEventListener('keydown', esc, true);
-        window.removeEventListener('blur', lost);
         if (ev.type === 'pointercancel') PanelPlace.applySize(name, el);
         else if (cur) PanelPlace.setSize(name, cur);
       };
@@ -500,11 +497,11 @@ export const PanelPlace = {
       };
       const esc = (ev: KeyboardEvent) => { if (ev.key !== 'Escape') return; ev.preventDefault(); ev.stopPropagation(); abort(); };
       const lost = () => abort();
-      window.addEventListener('keydown', esc, true);
-      window.addEventListener('blur', lost);
-      window.addEventListener('pointermove', move, true);   // 【修正 0.938】つまみと同じく window で受ける (A5)
-      window.addEventListener('pointerup', end, true);
-      window.addEventListener('pointercancel', end, true);
+      window.addEventListener('keydown', esc, on);
+      window.addEventListener('blur', lost, { signal: ac.signal });
+      window.addEventListener('pointermove', move, on);   // 【修正 0.938】つまみと同じく window で受ける (A5)
+      window.addEventListener('pointerup', end, on);
+      window.addEventListener('pointercancel', end, on);
     });
   },
 
