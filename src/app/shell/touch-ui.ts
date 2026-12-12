@@ -1,7 +1,7 @@
 import { devLog, ignored } from '../../common/ignore';   // 【追加 0.562】
 import { anchorPop, coveredByOverlay, escapeHtml, focusFirstShown, focusInside, hidePop, holdNavKeys, initPop, pageEl, showPop } from '../base/prelude';
 import { ViewMode } from '../base/view-mode';   // 【追加 0.514】
-import { clearSavedPrefs, GalleryTip, ImgSelf, INITIAL_FIT_CHOICES, InitialFit, JwwColor, NativePdfBar, RecentPref, ToolbarSize, TreeTip, UiText, type TipPref } from '../base/view-prefs';   // 【変更 0.444】0.443 までは 00-prelude から
+import { clearSavedPrefs, GalleryTip, ImgSelf, INITIAL_FIT_CHOICES, InitialFit, JwwColor, JwwEmbed, NativePdfBar, RecentPref, ToolbarSize, TreeTip, UiText, type TipPref } from '../base/view-prefs';   // 【変更 0.444】0.443 までは 00-prelude から
 import { NativeImg } from '../formats/image/native-img';   // 【追加 0.802】
 import { AppState } from '../base/app-state';
 import { PdfPane } from '../formats/pdf/pdf-view';
@@ -1003,6 +1003,24 @@ const TouchUi_ = {
       sel.addEventListener('change', () => JwwColor.apply(sel.value));
       g.appendChild(sel);
       row('JWW の線の色', g, '印刷向けは線色 1〜7 を黒、8 を灰、9 を薄灰で描きます。jw_cad の画面の色 (既定) は、図面に保存された画面の色 (水色・緑・紫など) とソリッドの任意色で描きます。印刷にも効きます');
+    }
+    // 【追加 0.3405】JWW の埋め込み文字
+    {
+      const g = document.createElement('div');
+      g.className = 'tb-group';
+      const lab = document.createElement('label');
+      const b = document.createElement('input');
+      b.type = 'checkbox';
+      b.id = JwwEmbed.boxId;
+      b.checked = JwwEmbed.current;
+      b.addEventListener('change', () => {
+        JwwEmbed.apply(b.checked);
+        if (window.currentCadRenderer) window.currentCadRenderer.draw();
+      });
+      lab.append(b, document.createTextNode(' ファイル名・日付・縮尺などの埋め込み文字を置き換えて描く'));
+      g.appendChild(lab);
+      row('JWW の埋め込み文字', g, 'Jw_cad の図面枠などにある %f (ファイル名)・$J (今日の日付)・=f (保存した日)・%SS (縮尺) などを、値に置き換えて描きます。' +
+        '画面にも印刷にも効きます。既定はオフで、Jw_cad の既定と同じに書いたまま描きます');
     }
     // 【追加 0.802】画像の表示 (ブラウザ優先・常に自前) と、形式ごとの判定の結果
     {
