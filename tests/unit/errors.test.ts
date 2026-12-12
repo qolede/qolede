@@ -95,6 +95,6 @@ describe('当てた throw', () => {
     //   作業ツリーごとの古い控え (0.1118 で ZIP の数が 9・12 → 11・14 に増える前) と比べて落ちていた。投げる所を足したらここも直す
     expect(count('src/app/formats/points/point-read.ts')).toEqual({ user: 19, format: 35, plain: 0 });   // 【変更 0.1712】全部が除外の印の点 +1   // 【変更 0.1427】PLY の前の要素 (0.1424)・E57 の写真 (0.1426) で user 17→19・format 30→34
     expect(count('src/common/zip.ts')).toEqual({ user: 11, format: 14, plain: 0 });
-    expect(count('src/tiff/tiff-decoder.ts')).toEqual({ user: 34, format: 19, plain: 0 });
+    expect(count('src/tiff/tiff-decoder.ts')).toEqual({ user: 34, format: 20, plain: 0 });   // 【変更 0.3651】ブラウザーが JPEG を解けない +1
   });
 });
