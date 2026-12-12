@@ -1624,6 +1624,8 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     return d.gray ? d.printGray : true;
   }
   static _dispOnlySets = new WeakMap<object, Set<string>>();
+  /** 【追加 0.2583】JWW・JWC の文字の、字の枠の下の端からベースラインまで (字の高さに対する比。MS ゴシックの descent 0.141) */
+  static JWW_CELL_DESCENT = 0.14;
   static entityColor(pr: EntityProperties, layerColor: CadColor | null | undefined, theme: string, jwwMode: string) {
     const jwwScreen = !!pr.jwwScreenColor && jwwMode === 'screen';
     if (jwwScreen && pr.penNumber === 10) return pr.jwwScreenColor!.toHex();
@@ -2339,6 +2341,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
         ctx.setLineDash([]);
         ctx.translate(a[0], a[1]);
         ctx.rotate(Math.atan2(b[1] - a[1], b[0] - a[0]));
+        if (ent.jwwCell) ctx.translate(0, -CadRenderer.JWW_CELL_DESCENT * fs);   // 【追加 0.2583】JWW の均等割付も始点は字の枠の下の端
         if (mw > 0.01) { const k = dist / mw; ctx.scale(k, ent.ha === 3 ? k : 1); }
         fillT(t1, 0, 0);
         ctx.restore();
@@ -2362,6 +2365,10 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     if (Math.abs(ent.wf - 1.0) > 0.01) ctx.scale(ent.wf, 1);
     // 【追加 0.706】DXF の TEXT の鏡像 (71 の 2 = 左右、4 = 上下)。挿入点を軸に裏返す
     if (ent.mirror) ctx.scale(ent.mirror & 2 ? -1 : 1, ent.mirror & 4 ? -1 : 1);
+    // 【追加 0.2583】JWW・JWC の文字の始点は字の枠 (MS ゴシックの em) の下の端なので、ベースラインを字の下の余白 (高さの 0.14) だけ上げる。
+    //   0.2582 までは始点をベースラインにしていたので、字が高さの約 14 % 下にずれていた (Jw_cad 10 の画面と見比べて確かめた。寸法の数字の
+    //   下の端が寸法線の 0.84 mm 上 (字の高さ 2.5 mm、始点は 0.5 mm 上) で、0.5 + 0.14 × 2.5 と合う)。縦字 (va 3) は今までどおり
+    if (ent.jwwCell && !ent.isVert && va === 0) ctx.translate(0, -CadRenderer.JWW_CELL_DESCENT * fontSize);
     // 【追加 0.971】斜体 (DXF の 51・DWG の Oblique ang)。字の上ほど右へずらす (画面の y は下向きなので x' = x − tan(角度)·y)
     if (ent.oblique) ctx.transform(1, 0, -Math.tan(ent.oblique * Math.PI / 180), 1, 0, 0);
     // 【重大バグ修正】以前はplainText()(改行\nを含みうる)を1回のfillText()
@@ -2442,7 +2449,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
         } else cx = prevCenter;
         if (!g.t.trim()) continue;
         ctx.save();
-        ctx.translate(cx, -g.y * fontSize);
+        ctx.translate(cx, -g.y * fontSize + (ent.jwwCell ? CadRenderer.JWW_CELL_DESCENT * fontSize * (1 - g.s) : 0));   // 【変更 0.2583】小さな字も字の枠の下の端を g.y に
         if (g.s !== 1) ctx.scale(g.s, g.s);
         fillT(g.t, 0, 0);
         ctx.restore();
