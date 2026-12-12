@@ -7,6 +7,8 @@ export interface DocChp {
   fA: string | null; fE: string | null; spec: boolean; pic: number | null; istdC: number;
   /** 【追加 0.3464】記号 (sprmCSymbol): 書体の名前と文字の番号 (Symbol・Wingdings は私用領域 F0xx) */
   symF?: string | null; sym?: number;
+  /** 【追加 0.3467】変更履歴で削除した文字 (sprmCFRMarkDel)。訂正後の本文を出すので描かない */
+  del?: boolean;
 }
 /** 段落の書式 (長さは twip。tdef・shd80・shd は行の書式の位置 [始め, 終わり]) */
 export interface DocPap {
