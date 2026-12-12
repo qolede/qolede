@@ -1,7 +1,7 @@
 import { failText } from '../../common/errors';   // 【追加 0.846】
 import { NativePdfBar } from '../base/view-prefs';   // 【追加 0.918】
 import { devLog } from '../../common/ignore';   // 【追加 0.863】
-import { PRINT_IMAGE_PIXELS, PRINT_IMAGE_SIDE_PX } from '../../common/limits';   // 【変更 0.516】上限は台帳から
+import { PPTX_PRINT_SLIDES, PRINT_IMAGE_PIXELS, PRINT_IMAGE_SIDE_PX } from '../../common/limits';   // 【変更 0.516】上限は台帳から
 import { anchorPop, coveredByOverlay, focusFirstShown, focusInside, global, hidePop, holdNavKeys, initPop, imeBusy, isShown, isTypingTarget, must, NAV_KEYS, pageEl, pressable, showPop, showToast } from '../base/prelude';
 import { CadRenderer } from '../formats/cad/cad-renderer';
 import { AppState } from '../base/app-state';
@@ -32,6 +32,7 @@ interface PrintPrefs {
   imgPaper: string; imgOrient: string; docPaper: string; docOrient: string; authPaper: string; authCols: string; recPaper: string;
   // 【追加 0.965】工事写真台帳 (範囲・並び・1 ページの枚数・分類の見出し・説明を詳しく・表紙・高画質・部に分ける)
   albumRange: string; albumSort: string; albumPer: string; albumCls: string; albumDetail: boolean; albumCover: boolean; albumHi: boolean; albumSplit: boolean;
+  slideRange: string;   // 【追加 0.3342】PowerPoint の印刷の範囲 ('cur' 表示中の 1 枚・'all' 全スライド)
 }
 interface PrintCur { kind: string; fd: FileRec | null; mode?: string | null; renderer?: CadRenderer; sub?: string; token?: number; }
 // =================================================================================================
@@ -501,7 +502,7 @@ const PrintUi_ = {
   PAPERS: <Record<string, number[]>>{ A4: [210, 297], A3: [297, 420], B4: [257, 364], A2: [420, 594], A1: [594, 841], A0: [841, 1189] },
   prefs: <PrintPrefs>{ cadPaper: 'A3', cadOrient: 'auto', cadRange: 'fit', mono: true, lw: 'asis', footer: true,
     imgPaper: 'A4', imgOrient: 'auto', docPaper: 'A4', docOrient: 'port', authPaper: 'A4-port', authCols: 'std', recPaper: 'A4-land',
-    albumRange: 'here', albumSort: 'class', albumPer: '3', albumCls: 'head', albumDetail: false, albumCover: true, albumHi: false, albumSplit: true },   // 【変更 0.241】authPaper 既定を A4 縦に、authCols を足した
+    albumRange: 'here', albumSort: 'class', albumPer: '3', albumCls: 'head', albumDetail: false, albumCover: true, albumHi: false, albumSplit: true, slideRange: 'cur' },   // 【変更 0.241】authPaper 既定を A4 縦に、authCols を足した
   busy: false,        // パネルから準備して印刷している最中
   prepared: false,    // 印刷の準備が済んで、後片付けを待っている
   marked: [] as Element[],
@@ -724,7 +725,13 @@ const PrintUi_ = {
         else {
           const v = must(OfficeView.lib, 'Office の表示').viewer;
           const pg = (cur.sub === 'docx' ? v.topVisiblePage : v.topVisibleSlide) | 0;
-          note.push('表示中の' + (cur.sub === 'docx' ? 'ページ' : 'スライド') + ' (' + (pg + 1) + ' 枚目) を ' + PrintUi.dpi() + 'dpi の画像にして印刷します。');
+          // 【追加 0.3342】PowerPoint は全スライドも印刷できる (作者の依頼「他に改良すべき項目」の 4)。1 枚を A4 の 1 ページに
+          const n = cur.sub === 'pptx' ? (v.slideCount | 0) : 0;
+          if (cur.sub === 'pptx') h += row('範囲', opt('slideRange', p.slideRange, [['cur', '表示中のスライド (' + (pg + 1) + ' 枚目)'], ['all', '全スライド' + (n ? ' (' + n + ' 枚)' : '')]]));
+          if (cur.sub === 'pptx' && p.slideRange === 'all') {
+            note.push('全スライドを 1 枚ずつ A4 の 1 ページに ' + PrintUi.dpi() + 'dpi の画像にして印刷します。' + (n > PPTX_PRINT_SLIDES ? '多すぎるので先頭の ' + PPTX_PRINT_SLIDES + ' 枚までです。' : ''));
+            if (n > 30) note.push('枚数が多いので、準備に時間がかかります (1 枚 1 秒ほど)。');
+          } else note.push('表示中の' + (cur.sub === 'docx' ? 'ページ' : 'スライド') + ' (' + (pg + 1) + ' 枚目) を ' + PrintUi.dpi() + 'dpi の画像にして印刷します。');
         }
         break;
       case 'pdf':
@@ -767,11 +774,12 @@ const PrintUi_ = {
       PrintUi.save();
       PrintUi.updateScaleNote();
       PrintUi.updatePreflight();   // 【追加 0.863】
-      if (k === 'recPaper') {
+      if (k === 'recPaper' || k === 'slideRange') {   // 【変更 0.3342】スライドの範囲も注意書きが変わる
         PrintUi.open();   // 【追加 0.246】ページ数の目安を出し直す
         // 【修正 0.903】作り直した後は、同じ選択欄へフォーカスを戻す (K8)。0.902 までは「印刷…」へ飛び、矢印キーで用紙を選び直している
         // 途中の Enter で印刷が始まった
-        const again = PrintUi.pop.querySelector('[data-pref="recPaper"]') as HTMLElement | null;
+        const again = k === 'slideRange' ? PrintUi.pop.querySelector('[data-pref="slideRange"]') as HTMLElement | null
+          : PrintUi.pop.querySelector('[data-pref="recPaper"]') as HTMLElement | null;
         if (again) again.focus();
       }
     }));
@@ -825,7 +833,8 @@ const PrintUi_ = {
         return p.docPaper + ' ' + ori(p.docOrient, '') + '・幅に収まらなければ縮める・' + (map ? '画面の表示のまま印刷' : '表示の内容を組み直して印刷');
       }
       case 'ooxml':
-        return cur.sub === 'xlsx' ? '表示中の範囲・画面の解像度のまま画像で印刷' : 'A4 (向きは中身に合わせる)・表示中の 1 枚を ' + PrintUi.dpi() + 'dpi の画像にして印刷';
+        return cur.sub === 'xlsx' ? '表示中の範囲・画面の解像度のまま画像で印刷'
+          : 'A4 (向きは中身に合わせる)・' + (cur.sub === 'pptx' && p.slideRange === 'all' ? '全スライドを 1 枚ずつ' : '表示中の 1 枚を') + ' ' + PrintUi.dpi() + 'dpi の画像にして印刷';   // 【変更 0.3342】
       default:
         return '';
     }
@@ -1221,19 +1230,30 @@ const PrintUi_ = {
         const [W, H] = PrintUi.paperDims('A4', 'auto', sw >= sh);
         const k = Math.min((W - 16) / sw, (H - 16) / sh);
         Wmm = sw * k; Hmm = sh * k;
+        // 【追加 0.3342】全スライド: 1 枚ずつ描いて PNG にし、A4 の 1 ページずつに置く (canvas・絵はすぐ捨てる)
+        if (PrintUi.prefs.slideRange === 'all') {
+          const n = Math.min(doc.slideCount | 0, PPTX_PRINT_SLIDES);
+          if (!n) return false;
+          const go = PrintUi.pop && PrintUi.pop.querySelector('#pr-go');
+          const imgs: HTMLImageElement[] = [];
+          for (let i = 0; i < n; i++) {
+            if (go) go.textContent = '準備しています… ' + (i + 1) + ' / ' + n;
+            const b = await doc.renderSlideToBitmap(i, { width: Math.round(Wmm / 25.4 * dpi), dpr: 1 });
+            const bw = b.width, bh = b.height;
+            let url: string | null;
+            try { url = await PrintUi.bitmapUrl(b); } finally { if (b && b.close) { try { b.close(); } catch (e) { devLog('印刷のスライドの絵を閉じる', e); } } }
+            PrintUi.checkSame(cur);
+            if (!url) return false;
+            imgs.push(PrintUi.imagePage(url, bw, bh, 'A4', 'auto', PrintUi.prefs.footer ? must(cur.fd, '印刷するファイル').name + '  ' + (i + 1) + ' / ' + n + ' 枚目  ' + PrintUi.today() : '', 8));
+          }
+          for (const im of imgs) { try { await im.decode(); } catch (e) { devLog('印刷のスライドの画像を待つ', e); } }
+          PrintUi.markTarget(PrintUi.root);
+          return true;
+        }
         bmp = await doc.renderSlideToBitmap(idx, { width: Math.round(Wmm / 25.4 * dpi), dpr: 1 });
       }
-      // 画像は 1 枚ずつ PNG に縮めて持ち、canvas はすぐ捨てる
-      const cv = document.createElement('canvas');
-      cv.width = bmp.width; cv.height = bmp.height;
-      const g = must(cv.getContext('2d'), '印刷用の canvas');
-      g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height);
-      g.drawImage(bmp, 0, 0);
-      const blob: any = await new Promise(res => cv.toBlob(res, 'image/png'));
-      cv.width = cv.height = 1;
-      if (!blob) return false;
-      const url = URL.createObjectURL(blob);
-      PrintUi.undo.push(() => URL.revokeObjectURL(url));
+      const url = await PrintUi.bitmapUrl(bmp);
+      if (!url) return false;
       let img;
       if (kind === 'docx') {
         // Word は文書の用紙の大きさのまま (余白は文書の中にある)
@@ -1254,6 +1274,20 @@ const PrintUi_ = {
       if (bmp && bmp.close) { try { bmp.close(); } catch (e) {} }
       if (doc) { try { doc.destroy(); } catch (e) {} }
     }
+  },
+  /** 描いた絵 (ImageBitmap) を白地の PNG にして Blob URL を返す (後片付けで手放す)。canvas はすぐ捨てる。【変更 0.3342】prepareOoxml から切り出した */
+  async bitmapUrl(bmp: { width: number; height: number } & CanvasImageSource): Promise<string | null> {
+    const cv = document.createElement('canvas');
+    cv.width = bmp.width; cv.height = bmp.height;
+    const g = must(cv.getContext('2d'), '印刷用の canvas');
+    g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height);
+    g.drawImage(bmp, 0, 0);
+    const blob = await new Promise<Blob | null>(res => cv.toBlob(res, 'image/png'));
+    cv.width = cv.height = 1;
+    if (!blob) return null;
+    const url = URL.createObjectURL(blob);
+    PrintUi.undo.push(() => URL.revokeObjectURL(url));
+    return url;
   },
   // 【追加 0.246】フォルダの管理項目一覧を印刷用の表に組む (reports/管理項目一覧の改善案_0243.md の 1-B)。
   // 画面の表 (先頭 500 件・「…」で省略) ではなく、管理項目から全件を組み直す。1 ページ目の上に表題の欄、

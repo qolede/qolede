@@ -249,6 +249,7 @@ export const EXIF_HEAD_BYTES = 256 * 1024;            // 【追加 0.948】属�
 export const EXIF_TIFF_WHOLE_BYTES = mb(32);         // 【追加 0.948】TIFF の先頭の IFD が先頭の外にあるとき、ファイル全部を読んで EXIF を探す大きさの上限
 export const FILE_ORDER_EXIF_HEAD_BYTES = 128 * 1024;  // ファイルの順序 (日付順) で撮影時刻を探す JPEG の先頭の大きさ (APP1 は 64 KB まで。0.768)
 export const PRINT_IMAGE_SIDE_PX = 16384;            // 印刷用に作る画像の 1 辺
+export const PPTX_PRINT_SLIDES = 500;                 // 【追加 0.3342】PowerPoint の「全スライド」を印刷するスライドの数の上限 (1 枚を A4 200dpi の PNG にして持つ。残りは印刷しない)
 export const PRINT_IMAGE_PIXELS = 24e6;              // 印刷用に作る画像の画素数
 export const JPX_PIXELS = 120e6;                     // JPEG 2000 を復号する画素数 (これより大きいものは断る。0.606)
 export const JPX_FILE_BYTES = mb(256);               // 【追加 0.952】JPEG 2000 を読むファイルの大きさ (画素数は先頭 JPX_HEAD_BYTES で先に確かめる)
