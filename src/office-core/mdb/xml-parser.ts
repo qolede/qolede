@@ -1,0 +1,8 @@
+// 【追加 0.2931】mdb-reader の暗号化した .accdb (Office の Agile 暗号) の説明の XML を読む部品 (fast-xml-parser) の代わり。
+// 暗号の解除は持たないので (environment.ts)、XML を読む所に来たら「パスワードで保護されています」と断る。
+// tools/mdb-shim-plugin.mjs が差し替える (fast-xml-parser を HTML に入れないため)。
+import { MdbEncryptedError } from './environment';
+
+export class XMLParser {
+  parse(): never { throw new MdbEncryptedError(); }
+}

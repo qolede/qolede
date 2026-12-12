@@ -1,6 +1,7 @@
 // ファイルの属性の欄 (FileInfo)。【変更 0.450】0.449 まで同じファイルにあった Exif・Svgz・SvgLayers は、
 // formats/image/exif・formats/image/svgz・formats/image/svg-layers に分けた (中身は変えずに移した)。
 import { devLog } from '../../common/ignore';   // 【追加 0.562】
+import { MDB_TABLE_CELLS } from '../../common/limits';   // 【追加 0.2931】
 import { ZipReader } from '../../common/zip';   // 【追加 0.704】
 import { bomEncoding, detectTextEncoding, encodingDisplayName, trimUtf8Tail, xmlDeclRawEncoding } from '../../common/text-encoding';   // 【追加 0.850】【変更 0.2501】推し量りの本体も
 import { SxfFeatureParser, SxfZipReader } from '../../cad-engine/index';
@@ -438,7 +439,8 @@ export const FileInfo = {
         odm: 'OpenDocument マスター文書 (ODM)', fodm: 'OpenDocument マスター文書 (フラット XML)',
         'flat-docx': 'Word 文書 (フラット XML)', 'flat-pptx': 'PowerPoint プレゼンテーション (フラット XML)', 'flat-xlsx': 'Excel ブック (フラット XML)',   // 【追加 0.1136】
         xmlss: 'Excel XML スプレッドシート 2003 (SpreadsheetML)',   // 【追加 0.1137】
-        wordml: 'Word 2003 XML 文書 (WordprocessingML 2003)' };   // 【追加 0.1138】   // 【追加 0.856】   // 【追加 0.824】   // 【追加 0.684】   // 【追加 0.614】   // 【追加 0.247】(0.405 RTF)
+        wordml: 'Word 2003 XML 文書 (WordprocessingML 2003)',
+        mdb: 'Access データベース' };   // 【追加 0.2931】   // 【追加 0.1138】   // 【追加 0.856】   // 【追加 0.824】   // 【追加 0.684】   // 【追加 0.614】   // 【追加 0.247】(0.405 RTF)
       html += FileInfo.row('形式', c ? fmtName[c.format] : (StatusBar.KIND[ext] || ext.toUpperCase()));
       if (c) {
         const inf = c.info || {};
@@ -457,6 +459,7 @@ export const FileInfo = {
         html += FileInfo.row('表示の方法', c.lib ? '表示用ライブラリ (@silurus/ooxml)' : (c.lite ? '内蔵の読み取り (簡易表示)' : '内蔵の読み取り'));
         if (c.format === 'jtd') html += FileInfo.row('表示の範囲', '本文の文字・ルビ・改ページ・表と、用紙・余白・行数、文字の書体・大きさ・太字・下線・色、段落の揃え・字下げ・行送り、表の罫線と線の種類 (読み取れた文書のみ)、埋め込まれた画像 (JPEG・PNG・GIF) と文字枠・図形 (位置の分かるものは用紙の上に重ねる)、枠の中の文字 (セルの結合・文字の回り込み・縦書き・ヘッダー・脚注・原本のページ割りは再現しない。原本の改行位置は、確かめられた横書きの文書だけ再現)');   // 【変更 0.389】改行位置 (0.351 から)   // 【追加 0.247】(0.249 で表と枠、0.260 で書式、0.261 で書体・行送り・罫線)
         if (c.format === 'rtf') html += FileInfo.row('表示の範囲', '本文の文字と書式 (書体・大きさ・太字・斜体・下線・取り消し線・色・上付き・下付き)、段落の揃え・字下げ・行間、改ページ、用紙・余白・段数・行送り、表 (罫線・塗り・結合)、図 (PNG・JPEG・BMP・EMF・WMF。EMF・WMF は近似)、図形 (四角・楕円・線と矢印・かっこ・自由な形・テキストボックスの文字。用紙の上に重ねる)、脚注 (末尾にまとめる) (ヘッダー・フッター・文字の回り込み・自動の箇条書きの番号は再現しない)');   // 【追加 0.405】(0.417 図形)
+        if (c.format === 'mdb') html += FileInfo.row('表示の範囲', 'テーブルの一覧 (行数・列の名前と型) と、テーブルごとの中身 (1 つのテーブルは ' + MDB_TABLE_CELLS.toLocaleString('ja-JP') + ' セルまで)。リンク テーブル・クエリは名前だけ。フォーム・レポート・マクロ・モジュール・クエリの結果・リレーションシップは表示しない');   // 【追加 0.2931】
         if (/^f?od[tm]$/.test(c.format)) html += FileInfo.row('表示の範囲', '段落と見出し、文字の書式 (書体・大きさ・太字・斜体・下線・取り消し線・色・蛍光ペン・上付き・下付き)、段落の揃え・字下げ・前後の間隔・行間・改ページ、箇条書きと番号、表 (罫線・塗り・結合)、画像、脚注、用紙と余白・段数 (ヘッダー・フッター・注釈・図形は再現しない。テキストボックスの文字は末尾にまとめる)');   // 【追加 0.684】
         if (/^f?od[pgi]$/.test(c.format)) html += FileInfo.row('表示の範囲', 'スライド (図形描画はページ) ごとに、文字の枠 (書式・箇条書き)・画像・表・図形 (四角・角丸・楕円・三角・ひし形・線・折れ線・自由な形)・塗り (単色・グラデーション)・線・回転・背景・マスターページの飾り・グラフ (簡易な絵) を出す (ノート・アニメーション・影・複雑な形の正確な輪郭は再現しない)');   // 【追加 0.824】
         // 【追加 0.886】マスター文書のサブ文書 (リンクした節) の数。0.885 までは数えていたのに属性に出していなかった (0.856 の追加レビュー)
