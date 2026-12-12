@@ -1,6 +1,8 @@
 import type { CadLayer, HatchPatLine } from '../../../cad-engine/model';   // 【追加 0.706】
 import { Bounds2D, CadArc, CadBlock, CadCircle, CadColor, CadDimension, CadDocument, CadEllipse, CadEntity, CadHatch, CadInsert, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadWipeout, CadXline, CoordinateTransform, DocumentPostProcessor, EntityProperties, PaperLayout, Point2D, SplineEvaluator } from '../../../cad-engine/index';   // 【追加 0.299】0.298 までは window から名前で使っていた
 import { CadStyleFilter } from './cad-style-filter';   // 【追加 0.2643】
+import { diffColor, diffEntities } from './cad-diff';   // 【追加 0.2645】
+import type { DiffResult } from './cad-diff';
 import type { StyleInfo, StyleKind } from './cad-style-filter';
 import { SxfRasterView } from './sxf-raster';   // 【追加 0.576】
 import { CadGrid } from './cad-grid';   // 【追加 0.1169】
@@ -68,7 +70,10 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   declare _paperMmPerUnit: number;   // 【追加 0.601】今のシートの用紙座標 1 単位の mm
   declare _docBB: any;
   declare _cullRect: { minX: number; minY: number; maxX: number; maxY: number; } | null;
-  declare styleFilter: CadStyleFilter | null;   // 【追加 0.2643】色・線種で絞る (formats/cad/cad-style-filter)。図面ごとに作り直す
+  declare styleFilter: CadStyleFilter | null;
+  declare diffRef: { caches: LayerCache[]; name: string } | null;   // 【追加 0.2645】重ねて比べる元の図形 (formats/cad/cad-diff-view が付ける)
+  declare _diff: (DiffResult & { of: unknown }) | null;   // 【追加 0.2645】今のシートの図形と元を比べた結果
+  declare onDiff: ((d: DiffResult) => void) | null;   // 【追加 0.2645】比べ直したときに知らせる (数を欄に出す)   // 【追加 0.2643】色・線種で絞る (formats/cad/cad-style-filter)。図面ごとに作り直す
   declare _lwPol: { show: boolean; mmPerUnit: number; pxPerMm?: number; pxBaseMm?: number; } | undefined;
   declare _compositionScale: any;
   declare expandCut: boolean;   // 【追加 0.952】部分図の展開を上限で省いた (ステータスバーに出す)
@@ -103,6 +108,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     this.fitMode = 'both';      // 【追加 0.921】最後に合わせた方
     this.superSample = (superSample > 0) ? superSample : 1;
     this.styleFilter = null;   // 【追加 0.2643】
+    this.diffRef = null; this._diff = null; this.onDiff = null;   // 【追加 0.2645】
     this.doc = null;
     this.margin = 10;
     this.maxSize = 1200;
@@ -1124,6 +1130,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     // 上乗せを避ける)。
     const cr = this._computeCullRect(w, h);
     this._cullRect = (cr && this._docFitsIn(cr)) ? null : cr;
+    const diff = this.diffResult();   // 【追加 0.2645】重ねて比べているときは、図形を差の色で描き、元にだけある図形を後に重ねる
     // 毎フレームのループ計算をやめ、キャッシュを使う
     if (sync) this.renderEntitiesByLayer(this._byLayerCache, this._compositionScale);   // 【変更 0.1169】区切って描くときは途中で止まる形で
     else yield* this._renderGen(this._byLayerCache, this._compositionScale);
@@ -1138,6 +1145,20 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
         this.ctx.restore();
       }
     }
+    if (diff) {
+      if (sync) this.renderEntitiesByLayer(diff.removed, this._compositionScale);
+      else yield* this._renderGen(diff.removed, this._compositionScale);
+    }
+  }
+  // 【追加 0.2645】重ねて比べる元があれば、今のシートの図形と比べた結果 (シートを替えて図形の仕分けが替わったら比べ直す)
+  diffResult(): DiffResult | null {
+    if (!this.diffRef || !this._byLayerCache || this.isThumbnail) return null;
+    if (!this._diff || this._diff.of !== this._byLayerCache) {
+      const cur = [this._byLayerCache, ...(this._viewportClips || []).map((v: { layerCache: LayerCache }) => v.layerCache)];
+      this._diff = Object.assign(diffEntities(this.diffRef.caches, cur), { of: this._byLayerCache });
+      if (this.onDiff) { try { this.onDiff(this._diff); } catch (e) { console.debug('重ね比べの知らせ', e); } }
+    }
+    return this._diff;
   }
   // -------------------------------------------------------------------------------------------------
   // mathacad/renderer/svg/SvgRenderer.java の renderEntitiesByLayer() 相当。
@@ -1967,7 +1988,8 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     // 【変更 0.115】色の解決もテーマに従う。背景を黒にしたのに
     // 「白地向けの色」で描くと、白い線が黒地に沈んで見えなくなる。
     // 【追加 0.758】JWW の図形は、設定で jw_cad の画面の色を選んだときだけその色 (jwwScreenColor) で描く
-    const color = CadRenderer.entityColor(ent.properties(), layerColor, this.theme, JwwColor.current);
+    let color = CadRenderer.entityColor(ent.properties(), layerColor, this.theme, JwwColor.current);
+    if (this._diff && this.diffRef) color = diffColor(this._diff.state.get(ent), this.theme) || color;   // 【追加 0.2645】重ね比べの差の色
     // 線幅（LineWeight）の解決とスケール適用。
     // 【重大バグ修正】線幅はエンティティのジオメトリとは別の名前参照値であり、
     // 用紙合成によるジオメトリの縮小(compositionScale)を受けないため、

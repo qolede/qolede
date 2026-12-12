@@ -188,6 +188,8 @@ git commit -m "Qolédé 0.NNN: 何を変えたか"
 | shell/side-pin | 今の表示 (図面・PDF・写真) を左に残し、書類と図面を並べて見る (SidePin)。0.2644 から |
 | formats/pdf/pdf-attach | PDF に添付されたファイルの一覧と取り出し (PdfAttach)。0.2641 から |
 | formats/cad/cad-style-filter | 図面を色・線種で絞って表示する (CadStyleFilter)。0.2643 から |
+| formats/cad/cad-diff | 図面の新旧を重ねて比べる: 図形の鍵と差 (diffEntities)。0.2645 から |
+| formats/cad/cad-diff-view | 重ね比べの操作盤のボタンと帯 (CadDiffView)。0.2645 から |
 | formats/points/point-style・point-measure・point-profile・point-compare・point-compare-panel・point-crop・point-grid | 点群の見やすさ・測定・断面図・面や点群どうしの比べ合わせと土量 (計算と欄)・切り出しと書き出し・格子にする所。0.1071〜0.1077・0.1142 から |
 | formats/cad/sxf-archive | SFZ・P2Z の中の属性ファイル (SAF)・ラスタを探して取り出す。0.1097 から |
 | formats/cad/cad-tools | 図面で測る・図面の中の文字を探す・SXF の属性を押して出す (計算は cad-engine/cad-measure・cad-engine/sxf-attr-pick)。0.1064 から |
