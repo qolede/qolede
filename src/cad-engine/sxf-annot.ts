@@ -4,7 +4,7 @@
 //    そのため図形の属性に置き場所 (fixAt) を持たせ、部分図を展開するとき (post-process) は回転と移動だけを掛ける
 //  ・矢印は寸法線などの線種によらず実線 (実装規約 1-6 (2))
 //  ・矢印の大きさは図 19 の大きさ (矢じりは長さ 7.5・幅 2.5、四角と丸は 2.5) に、フィーチャの矢印寸法値 (倍率) を掛けたもの
-import { CadArc, CadCircle, CadHatch, CadLine, CadPoint, CadPolyline, CadSolid, CadText, EntityProperties, Point2D } from './model';
+import { CadArc, CadCircle, CadHatch, CadLine, CadPoint, CadPolyline, CadSolid, CadText, CadWipeout, EntityProperties, Point2D } from './model';
 import type { CadEntity } from './model';
 
 /** 用紙に固定する記号の属性 (実線・置き場所つき) */
@@ -47,12 +47,19 @@ export const SxfAnnot = {
     const fp = sxfFixedProps(props, x, y);
     const L = SxfAnnot.ARROW_LEN, H = SxfAnnot.ARROW_W / 2;
     switch (code) {
-      case 1: case 11: return [pl([P(0, 0), P(-L, H), P(-L, -H)], true, fp)];
+      // 【変更 0.2544】blanked (白抜き) の 1・2・3・4 は中を背景の色で塗り、下の寸法線などを隠して枠を引く (WIPEOUT と同じ。bdf と同じ見た目)。
+      //   0.2543 までは枠だけで、矢じり・四角・丸の中を寸法線が通って見えた。11 unfilled arrow は枠だけ (下を隠さない)
+      case 1: return [new CadWipeout([P(0, 0), P(-L, H), P(-L, -H)], true, fp)];
+      case 11: return [pl([P(0, 0), P(-L, H), P(-L, -H)], true, fp)];
       case 6: return [new CadSolid(P(0, 0), P(-L, H), P(-L, -H), P(-L, -H), fp)];
       case 9: return [pl([P(-L, H), P(0, 0), P(-L, -H)], false, fp)];
-      case 2: return [pl([P(-H, -H), P(H, -H), P(H, H), P(-H, H)], true, fp)];
+      case 2: return [new CadWipeout([P(-H, -H), P(H, -H), P(H, H), P(-H, H)], true, fp)];
       case 5: return [new CadSolid(P(-H, -H), P(H, -H), P(-H, H), P(H, H), fp)];
-      case 3: case 4: return [new CadCircle(new Point2D(x, y), H * k, fp)];
+      case 3: case 4: {
+        const pts: Point2D[] = [];
+        for (let i = 0; i < 32; i++) { const a = 2 * Math.PI * i / 32; pts.push(new Point2D(x + H * k * Math.cos(a), y + H * k * Math.sin(a))); }
+        return [new CadWipeout(pts, true, fp)];
+      }
       case 7: return [disc(x, y, H * k, fp)];
       case 10: { const c = H * Math.SQRT1_2; return [new CadLine(P(-c, -c), P(c, c), fp)]; }
       case 8: {

@@ -20,7 +20,10 @@ export class SfcReader { // mathacad/reader/sfc/SfcReader.java
     const text = SfcReader.decodeText(buffer);
     const features = SfcReader.extractFeatures(text);
     // SfcReaderは内部でSxfFeatureParserを呼び出し完結させる
-    return SxfFeatureParser.convert(features, undefined, SxfFeatureParser.headerVersion(text));
+    const doc = SxfFeatureParser.convert(features, undefined, SxfFeatureParser.headerVersion(text));
+    const bg = SxfCheck.backgroundNote(text);   // 【追加 0.2544】
+    if (bg && doc._sxfCheck) doc._sxfCheck.push(bg);
+    return doc;
   }
   // -------------------------------------------------------------------------------------------------
   static decodeText(buffer: ArrayBuffer) {
