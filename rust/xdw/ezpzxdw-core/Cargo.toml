@@ -1,0 +1,15 @@
+# 【追加 0.2662】ezpzfile-xdw (MIT、https://github.com/ezpzfile/ezpzfile-xdw) の engine/crates/ezpzxdw-core を、
+# コミット dfd9896871185a0791ea1a62532fc53df9fe89df (v0.4.0、2026-11-25) のまま写した。src は手を入れていない。
+# workspace の設定を引き継ぐ書き方 (version.workspace など) だけを値に直した。版の固定は rust/Cargo.lock。
+[package]
+name = "ezpzxdw-core"
+description = "Reader and writer for DocuWorks (.xdw) documents"
+version = "0.4.0"
+edition = "2021"
+license = "MIT"
+publish = false
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+encoding_rs = "0.8"

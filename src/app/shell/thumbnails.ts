@@ -1,4 +1,6 @@
 import { ignored } from '../../common/ignore';
+import { XdwPage } from '../formats/xdw/xdw-view';   // 【追加 0.2662】
+import { XDW_THUMB_FILE_BYTES } from '../../common/limits';   // 【追加 0.2662】
 import { blobUrl } from '../../common/dispose';
 import { dczThumbnail } from '../../cad-engine/dcz-thumb';   // 【追加 0.1761】
 import type { CadDocument } from '../../cad-engine/index';   // 【追加 0.2081】
@@ -348,6 +350,9 @@ export const thumbObserver = new IntersectionObserver((entries, observer) => {
           const gen = AppState.galleryGeneration;
           const gone = () => !el.isConnected || gen !== AppState.galleryGeneration;
           ImageEntry.thumb(el, fileData.file, fileData.name, gone, () => selfThumb(el, fileData, index, showBrokenIcon), createTrackedObjectURL, revokePreviewUrl);
+        } else if (XdwPage.isName(fileData.name)) {   // 【追加 0.2662】DocuWorks は 1 ページ目を描く (selfThumb)
+          revokePreviewUrl(url);
+          selfThumb(el, fileData, index, showBrokenIcon);
         } else if (ext === 'svgz') {   // 【追加 0.250】展開した SVG を出す
           revokePreviewUrl(url);
           const gen = AppState.galleryGeneration;   // 【追加 0.251】一覧を作り直した後の結果は捨てる (R5)
@@ -515,6 +520,14 @@ function selfThumb(el: ThumbImg, fileData: FileRec, index: string, showBrokenIco
               return null;
             }
             return JxlJxr.toBlob(file, { maxSide: Gallery.thumbPx(), stale: gone });
+          }, gone, showBrokenIcon);
+        } else if (XdwPage.isName(fileData.name)) {   // 【追加 0.2662】DocuWorks は 1 ページ目を縮めて描く
+          const gen = AppState.galleryGeneration;
+          const gone = () => !el.isConnected || gen !== AppState.galleryGeneration;
+          showThumbBlob(el, async () => {
+            if (fdFile.size > XDW_THUMB_FILE_BYTES) { showBrokenIcon(new Error('大きな DocuWorks 文書は縮小画像を作りません')); return null; }
+            const r = await XdwPage.toBlob(fdFile, { maxSide: Gallery.thumbPx(), stale: gone });
+            return r ? r.blob : null;
           }, gone, showBrokenIcon);
         } else if (Jpx.isName(fileData.name)) {   // 【追加 0.606】JPEG 2000 は PDFium で縮めて描く (1 件ずつ・覚えない)
           const gen = AppState.galleryGeneration;

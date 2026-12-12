@@ -1,5 +1,7 @@
 // ファイルの属性の欄 (FileInfo)。【変更 0.450】0.449 まで同じファイルにあった Exif・Svgz・SvgLayers は、
 // formats/image/exif・formats/image/svgz・formats/image/svg-layers に分けた (中身は変えずに移した)。
+import { XdwPage, XdwPager } from '../formats/xdw/xdw-view';   // 【追加 0.2662】
+import { xdwInfo } from '../formats/xdw/xdw-read';   // 【追加 0.2662】
 import { devLog } from '../../common/ignore';   // 【追加 0.562】
 import { ZipReader } from '../../common/zip';   // 【追加 0.704】
 import { bomEncoding } from '../../common/text-encoding';   // 【追加 0.850】
@@ -315,6 +317,21 @@ export const FileInfo = {
       if (m) html += FileInfo.row('PDFバージョン（ヘッダー）', m[1]);
       html += await PdfMetadata.html(fileData);
       if (await Pdf3d.detect(file)) html += FileInfo.row('3D', Pdf3d.MESSAGE);   // 【追加 0.575】
+    } else if (XdwPage.isName(fileData.name)) {   // 【追加 0.2662】DocuWorks の文書・バインダー
+      try {
+        const xi = await xdwInfo(file);
+        const mm = (v: number) => (v / 100).toLocaleString('ja-JP', { maximumFractionDigits: 1 });
+        html += FileInfo.row('形式', xi.binder ? 'DocuWorks バインダー' : 'DocuWorks 文書');
+        html += FileInfo.row('ページ数', xi.pages.length + ' ページ');
+        const at = XdwPager.fileData === fileData ? XdwPager.index : 0, pg = xi.pages[at];
+        if (pg) html += FileInfo.row('用紙の大きさ', mm(pg[0]) + ' × ' + mm(pg[1]) + ' mm' + (xi.pages.length > 1 ? ' (' + (at + 1) + ' ページ目)' : ''));
+        if (XdwPager.fileData === fileData && XdwPager.size) html += FileInfo.row('表示の画素数', XdwPager.size.w + ' × ' + XdwPager.size.h + ' px');
+        if (xi.binder) html += FileInfo.row('バインダーの文書', xi.binder.docs.map((d, k) => (k + 1) + '. ' + (d.name || '名前なし') + ' (' + d.pages + ' ページ)').join('、'));
+        if (xi.originals.length) html += FileInfo.row('原本', xi.originals.map(o => o.name + ' (' + o.size.toLocaleString('ja-JP') + ' バイト)').join('、'));
+        if (xi.signed) html += FileInfo.row('署名', 'あり (電子印鑑か電子証明書。確かめるのは DocuWorks で)');
+      } catch (e) {
+        html += FileInfo.row('形式', 'DocuWorks (' + (e && (e as Error).message ? (e as Error).message : String(e)) + ')');
+      }
     } else if (sniffJxlJxr(u8) || JxlJxr.isName(fileData.name)) {   // 【追加 0.736】中身で見分ける (TIFF より先)
       try {
         const jh = await JxlJxr.readHead(file);

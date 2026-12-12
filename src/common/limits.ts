@@ -411,3 +411,9 @@ export function checkedAlloc(n: number, limit: number): Uint8Array {
   if (!Number.isInteger(n) || n < 0 || n > limit) throw new RangeError('確保する大きさが範囲の外です (' + n + '、上限 ' + limit + ')');
   return new Uint8Array(n);
 }
+// 【追加 0.2662】DocuWorks (.xdw・.xbd)。文書は丸ごと読む (公開の見本で大きいもの 24 MB)。ページは 250 dpi で描き、画素の数は上限まで縮める
+export const XDW_FILE_BYTES = mb(512);               // 開く文書の大きさ
+export const XDW_THUMB_FILE_BYTES = mb(80);          // 縮小画像を作る文書の大きさ
+export const XDW_PAGE_DPI = 250;                     // ページを描く細かさ (1 インチの画素)
+export const XDW_PAGE_PIXELS = 16_000_000;           // 1 ページの絵の画素の上限
+export const XDW_MEASURE_CACHE = 20_000;             // 字の幅を覚えておく数 (超えたら忘れる)

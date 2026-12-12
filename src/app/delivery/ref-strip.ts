@@ -1,4 +1,5 @@
 import { escapeHtml, must, showToast } from '../base/prelude';
+import { XdwPage } from '../formats/xdw/xdw-view';   // 【追加 0.2662】
 import { AppState, createTrackedObjectURL, revokePreviewUrl } from '../base/app-state';
 import { showTiffThumbnailError } from '../shell/thumbnails';
 import { decodeTiffToBlobUrl } from '../formats/image/tiff-queue';
@@ -577,7 +578,8 @@ export const RefStrip = {
       })();
     } else {
       // 【変更 0.250】SVGZ は展開した SVG を出す
-      const p: Promise<Blob> = ext === 'svgz' ? Svgz.toSvg(f.file, false)
+      const p: Promise<Blob> = XdwPage.isName(f.name) ? XdwPage.toBlob(f.file, { maxSide: 480, stale: () => !el.isConnected }).then(r => { if (!r) throw new DOMException('', 'AbortError'); return r.blob; })   // 【追加 0.2662】DocuWorks の 1 ページ目
+        : ext === 'svgz' ? Svgz.toSvg(f.file, false)
         : Jpx.isName(f.name) ? Jpx.toPng(f.file, { maxSide: 480, remember: false, stale: () => !el.isConnected })   // 【追加 0.606】
         : JxlJxr.isName(f.name) ? JxlJxr.toBlob(f.file, { maxSide: 480, stale: () => !el.isConnected })   // 【追加 0.802】0.801 までは元のファイルを入れ、Edge では壊れた印になった
         : Promise.resolve(Svgz.typed(f.file, f.name));   // 【変更 0.251】覚えない (R2) 【変更 0.901】SVG は種類を付ける (S2)

@@ -2,6 +2,7 @@
 // 判定は中身 (先頭のバイトと ZIP の中の名前) で行う。拡張子は食い違いを知らせるのにだけ使う。
 // 形式名・規格の文言は対応形式の一覧 (QD_FORMATS。正本は docs/format-catalog.md) から引く。
 // ここに文言を持たないので、一覧を直せば表示も直る。
+import { isXdwHead } from '../formats/xdw/xdw-read';   // 【追加 0.2662】
 import { isMpegPs, mpegVideoKind } from '../formats/media/mpeg-kind';   // 【追加 0.1713】
 import { ignored } from '../../common/ignore';
 import { FORMAT_SNIFF_BYTES } from '../../common/limits';
@@ -61,6 +62,7 @@ const KINDS: Record<string, { label: string; ext: string; exts: string[]; cont?:
   xmlss: { label: 'Excel XML スプレッドシート 2003', ext: 'xml', exts: ['xml'] },   // 【追加 0.1137】
   wordml: { label: 'Word 2003 XML 文書', ext: 'xml', exts: ['xml'] },   // 【追加 0.1138】
   shp: { label: 'ESRI Shapefile (図形)', ext: 'shp', exts: ['shp', 'shx'] },
+  xdw: { label: 'DocuWorks 文書', ext: 'xdw', exts: ['xdw', 'xbd'] },   // 【追加 0.2662】先頭が 0x60 の要素で、中に世代の欄 0x82
   dcz: { label: 'DynaCAD 図面', ext: 'dcz', exts: ['dcz', 'bcz', 'pzd'] },   // 【追加 0.1342】先頭が「DynaCAD」と版の数字 (.bcz も同じ形)   // 【追加 0.947】ファイルコード 9994 (.shx も同じヘッダー)
   zip: { label: 'ZIP 書庫', ext: 'zip', exts: ['zip', 'sfz', 'p2z', 'kmz', 'dwfx', 'docx', 'xlsx', 'pptx', 'odt', 'ods', 'odp', 'ott', 'ots'], cont: true }
 };
@@ -113,6 +115,7 @@ export const FormatId = {
       return { key, label: 'PDF' + (ver ? ' ' + ver : '') };
     };
     if (ascii(u8, 0, 5) === '%PDF-') return pdf(0);
+    if (isXdwHead(u8)) return { key: 'xdw', label: ext === 'xbd' ? 'DocuWorks バインダー' : 'DocuWorks 文書' };   // 【追加 0.2662】
     if (u8[0] === 0xFF && u8[1] === 0xD8 && u8[2] === 0xFF) return { key: 'jpeg' };
     if (a8 === '\x89PNG\r\n\x1a\n') return { key: 'png' };
     if (a4 === 'GIF8' && (u8[4] === 0x37 || u8[4] === 0x39) && u8[5] === 0x61) return { key: 'gif' };   // 【変更 0.873】GIF87a・GIF89a まで見る
