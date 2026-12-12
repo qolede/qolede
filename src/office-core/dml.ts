@@ -1,4 +1,6 @@
-import { EMU_PER_PX, ooxmlAll, ooxmlAttr, dmlColor, fontStack, imagePlaceholder, ooxmlChild, ooxmlChildren, ooxmlNum, ooxmlPath, readRels, ooxmlRelId, svgEl } from './prelude';
+import { EMU_PER_PX, ooxmlAll, ooxmlAttr, dmlColor, fontStack, imagePlaceholder, mixHex, ooxmlChild, ooxmlChildren, ooxmlNum, ooxmlPath, readRels, ooxmlRelId, svgEl } from './prelude';
+import { geomParts, presetParts } from './dml-geom';   // 【追加 0.3484】
+import type { PresetDef } from './dml-geom';
 import { htmlEl } from '../common/html';   // 【変更 0.1674】0.1673 までは office-core/prelude
 import type { OfficeMedia, OfficeRel, OfficeTheme, OfficeZip } from './prelude';
 import { ignored } from '../common/ignore';
@@ -17,7 +19,8 @@ type DmlColor = { color: string; alpha: number };
 /** 塗り (単色・グラデーション grad・画像 blip のどれか) */
 export interface DmlFill { color?: string; alpha?: number; grad?: { pos: number; c: DmlColor }[]; ang?: number; blip?: Element; }
 interface DmlLineEnd { type: string; w: string; len: string; }
-interface DmlLine { color: string; alpha: number; width: number; dash: string | null; head: DmlLineEnd | null; tail: DmlLineEnd | null; }
+/** 【変更 0.3484】custDash: 自前の破線 (線の幅に対する長さ・間の組)、cap: 線の端 (SVG の stroke-linecap) */
+interface DmlLine { color: string; alpha: number; width: number; dash: string | null; head: DmlLineEnd | null; tail: DmlLineEnd | null; custDash?: number[] | null; cap?: string | null; }
 /** 位置・大きさ・回転 (EMU。ch* はグループの子の座標の空間) */
 export interface DmlXfrm {
   x: number; y: number; cx: number; cy: number; chx: number | null; chy: number | null; chcx: number | null; chcy: number | null;
@@ -32,6 +35,7 @@ interface DmlPath { d: string; open?: boolean; evenodd?: boolean; }
 // HTML で重ねる。形は Office の既定図形のうち、成果品でよく見るもの
 // (四角・角丸・楕円・三角・矢印・線・かっこ・吹き出し・フローチャート) を
 // 描き、それ以外は四角で代用する。自由曲線 (custGeom) は経路をそのまま描く。
+// 【変更 0.3484】既定図形 187 種と自由曲線は、定義の計算式どおりに office-core/dml-geom で描く (上の手描きは定義に無い名前の予備)。
 // -------------------------------------------------------------------------------------------------
 let gradSeq = 0;
 const f = (n: number) => Math.round(n * 100) / 100;
@@ -193,7 +197,36 @@ function presetPath(p: string, w: number, h: number, av: Record<string, number>)
     default: return { d: poly([[0, 0], [w, 0], [w, h], [0, h]]) };
   }
 }
-// 自由曲線 (custGeom)。座標は path の w/h を図の大きさに引き伸ばす。
+/** 【追加 0.3484】文書に書いた調整値 (avLst の gd。名前 → 式) */
+function avMap(geom: Element | null): Map<string, string> | null {
+  const m = new Map<string, string>();
+  for (const gd of ooxmlChildren(ooxmlChild(geom, 'avLst'), 'gd')) { const n = ooxmlAttr(gd, 'name'), fm = ooxmlAttr(gd, 'fmla'); if (n && fm) m.set(n, fm); }
+  return m.size ? m : null;
+}
+/** 【追加 0.3484】自由曲線 (custGeom) を既定図形と同じ定義の形にする (計算式 gdLst も使う) */
+function custDef(geom: Element): PresetDef {
+  const gds = (n: string) => ooxmlChildren(ooxmlChild(geom, n), 'gd').map(g => [ooxmlAttr(g, 'name') || '', ooxmlAttr(g, 'fmla') || 'val 0'] as [string, string]);
+  const p: PresetDef['p'] = [];
+  for (const path of ooxmlChildren(ooxmlChild(geom, 'pathLst'), 'path')) {
+    const at: Record<string, string> = {};
+    for (const k of ['w', 'h', 'fill', 'stroke']) { const v = ooxmlAttr(path, k); if (v !== null) at[k] = v; }
+    const cmds: string[] = [];
+    for (const c of ooxmlChildren(path)) {
+      const pts = ooxmlChildren(c, 'pt').map(q => (ooxmlAttr(q, 'x') || '0') + ' ' + (ooxmlAttr(q, 'y') || '0')).join(' ');
+      const op = ({ moveTo: 'M', lnTo: 'L', quadBezTo: 'Q', cubicBezTo: 'C', close: 'Z' } as Record<string, string>)[c.localName];
+      if (op) cmds.push(op === 'Z' ? 'Z' : op + ' ' + pts);
+      else if (c.localName === 'arcTo') cmds.push('A ' + ['wR', 'hR', 'stAng', 'swAng'].map(k => ooxmlAttr(c, k) || '0').join(' '));
+    }
+    p.push([at, cmds.join(';')]);
+  }
+  return { a: gds('avLst'), g: gds('gdLst'), p };
+}
+/** 【追加 0.3484】経路の塗りの明暗 (lighten・darken など。円柱の上面・立方体の側面) */
+function shadeFill(color: string, mode: string): string {
+  const k = ({ darken: [0, 0.4], darkenLess: [0, 0.2], lighten: [1, 0.4], lightenLess: [1, 0.2] } as Record<string, [number, number]>)[mode];
+  return k && /^#[0-9A-Fa-f]{6}$/.test(color) ? mixHex(color, k[0] ? '#FFFFFF' : '#000000', k[1]) : color;
+}
+// 自由曲線 (custGeom)。座標は path の w/h を図の大きさに引き伸ばす。【変更 0.3484】経路が読めないときの予備 (ふだんは dml-geom)
 function customPath(geom: Element, w: number, h: number): DmlPath {
   const out: string[] = [];
   let open = false;
@@ -277,18 +310,23 @@ function lineOf(spPr: Element | null, style: Element | null, ctx: DmlCtx): DmlLi
     const t = e ? ooxmlAttr(e, 'type') : null;
     return t && t !== 'none' ? { type: t, w: ooxmlAttr(e, 'w') || 'med', len: ooxmlAttr(e, 'len') || 'med' } : null;
   };
-  return { color: color.color, alpha: color.alpha, width: Math.max(0.75, wEmu / EMU_PER_PX), dash, head: end('headEnd'), tail: end('tailEnd') };
+  // 【追加 0.3484】自前の破線 (custDash の ds。d・sp は線の幅の 1000 分の 1 %) と線の端 (cap)。0.3483 までは読まず実線・平らな端だった (E4)
+  const cd = ln ? ooxmlChild(ln, 'custDash') : null;
+  const custDash = cd ? ooxmlChildren(cd, 'ds').flatMap(d => [ooxmlNum(ooxmlAttr(d, 'd'), 0) / 100000, ooxmlNum(ooxmlAttr(d, 'sp'), 0) / 100000]) : null;
+  const cap = ({ rnd: 'round', sq: 'square', flat: 'butt' } as Record<string, string>)[(ln && ooxmlAttr(ln, 'cap')) || ''] || null;
+  return { color: color.color, alpha: color.alpha, width: Math.max(0.75, wEmu / EMU_PER_PX), dash, head: end('headEnd'), tail: end('tailEnd'),
+    ...(custDash && custDash.some(x => x > 0) ? { custDash } : {}), ...(cap ? { cap } : {}) };
 }
-function dashArray(d: string | null, w: number) {
-  switch (d) {
-    case 'dash': case 'sysDash': return `${f(w * 3)} ${f(w * 3)}`;
-    case 'dot': case 'sysDot': return `${f(w)} ${f(w)}`;
-    case 'lgDash': return `${f(w * 8)} ${f(w * 3)}`;
-    case 'dashDot': case 'sysDashDot': return `${f(w * 4)} ${f(w * 3)} ${f(w)} ${f(w * 3)}`;
-    case 'lgDashDot': return `${f(w * 8)} ${f(w * 3)} ${f(w)} ${f(w * 3)}`;
-    case 'lgDashDotDot': case 'sysDashDotDot': return `${f(w * 8)} ${f(w * 3)} ${f(w)} ${f(w * 3)} ${f(w)} ${f(w * 3)}`;
-  }
-  return null;
+// 【変更 0.3484】破線の長さ・間を ECMA-376 (20.1.10.48 ST_PresetLineDashVal) の図・LibreOffice と同じ比にした。0.3483 までは
+//   dash が 3:3 (正しくは 4:3)、dot が 1:1 (正しくは 1:3)、sysDash が 3:3 (正しくは 3:1)、sysDashDot・sysDashDotDot が長い破線の
+//   形だった (OOXML を OSS と比べた結果_20261212 の E4)。単位は線の幅
+const DASHES: Record<string, number[]> = {
+  dot: [1, 3], dash: [4, 3], lgDash: [8, 3], dashDot: [4, 3, 1, 3], lgDashDot: [8, 3, 1, 3], lgDashDotDot: [8, 3, 1, 3, 1, 3],
+  sysDot: [1, 1], sysDash: [3, 1], sysDashDot: [3, 1, 1, 1], sysDashDotDot: [3, 1, 1, 1, 1, 1]
+};
+export function dashArray(d: string | null, w: number, cust?: number[] | null) {
+  const k = cust && cust.length ? cust : d ? DASHES[d] : null;
+  return k ? k.map(x => f(x * w)).join(' ') : null;
 }
 function marker(svg: SVGElement, id: string, end: DmlLineEnd, color: string, start: boolean) {
   const defs = svg.querySelector('defs') || svg.insertBefore(svgEl('defs'), svg.firstChild);
@@ -521,41 +559,60 @@ async function renderShape(node: Element, box: DmlBox, ctx: DmlCtx) {
   const w = Math.max(0, box.w), hh = Math.max(0, box.h);
   const geomP = ooxmlChild(spPr, 'prstGeom'), geomC = ooxmlChild(spPr, 'custGeom');
   const isConn = node.localName === 'cxnSp';
-  const g: DmlPath = geomC ? customPath(geomC, w, hh) : presetPath((geomP && ooxmlAttr(geomP, 'prst')) || 'rect', w, hh, adjOf(geomP));
-  const fill = (g.open || isConn) ? null : fillOf(spPr, style, ctx);
+  // 【変更 0.3484】形は定義の式で計算する (office-core/dml-geom。既定図形 187 種と自由曲線の計算式)。定義に無い名前だけ今までの手描き
+  const parts = geomC ? geomParts(custDef(geomC), w, hh, null) : presetParts((geomP && ooxmlAttr(geomP, 'prst')) || 'rect', w, hh, avMap(geomP));
+  const g: DmlPath | null = parts && parts.length ? null : geomC ? customPath(geomC, w, hh) : presetPath((geomP && ooxmlAttr(geomP, 'prst')) || 'rect', w, hh, adjOf(geomP));
+  const list: { d: string; fill: string; stroke: boolean; evenodd?: boolean }[] = g ? [{ d: g.d, fill: g.open ? 'none' : 'norm', stroke: true, evenodd: g.evenodd }] : parts!;
+  const shapeFill = (list.every(x => x.fill === 'none') || isConn) ? null : fillOf(spPr, style, ctx);
   const line = lineOf(spPr, style, ctx);
-  if (fill || line) {
+  if (shapeFill || line) {
     const svg = svgEl('svg', { class: 'oc-geo', width: f(w), height: f(hh), viewBox: `0 0 ${f(w)} ${f(hh)}`, 'aria-hidden': 'true' });
     if (xf && (xf.flipH || xf.flipV)) svg.style.transform = 'scale(' + (xf.flipH ? -1 : 1) + ',' + (xf.flipV ? -1 : 1) + ')';
-    const p = svgEl('path', { d: g.d });
-    if (g.evenodd) p.setAttribute('fill-rule', 'evenodd');
-    if (fill?.grad) {
-      const id = 'ocg' + (++gradSeq);
-      const lg = svgEl('linearGradient', { id, gradientTransform: 'rotate(' + f(fill.ang ?? 90) + ' .5 .5)' });
-      for (const s of fill.grad) lg.appendChild(svgEl('stop', { offset: s.pos, 'stop-color': s.c.color, 'stop-opacity': s.c.alpha }));
-      const defs = svgEl('defs');
-      defs.appendChild(lg);
-      svg.appendChild(defs);
-      p.setAttribute('fill', 'url(#' + id + ')');
-    } else if (fill?.blip) {
-      p.setAttribute('fill', 'none');
-      const pic = htmlEl('div', 'oc-pic oc-fillpic');
-      await fillImage(pic, fill.blip, ctx, null);
-      el.appendChild(pic);
-    } else if (fill) {
-      p.setAttribute('fill', fill.color || 'none');
-      if (fill.alpha !== undefined && fill.alpha < 1) p.setAttribute('fill-opacity', String(f(fill.alpha)));
-    } else p.setAttribute('fill', 'none');
-    if (line) {
+    let gradId: string | null = null, blipDone = false;
+    const markers = line ? { head: line.head ? marker(svg, 'ocm' + (++gradSeq), line.head, line.color, true) : null, tail: line.tail ? marker(svg, 'ocm' + (++gradSeq), line.tail, line.color, false) : null } : null;
+    const openCount = list.filter(x => x.fill === 'none' && x.stroke).length;
+    // 塗りをすべて描いてから線をすべて引く (Apache POI・Office と同じ。chartX などは線の経路が塗りの経路より前にある)
+    for (const part of list) {
+      const fill = part.fill === 'none' || isConn ? null : shapeFill;
+      if (!fill) continue;
+      const p = svgEl('path', { d: part.d, stroke: 'none' });
+      if (part.evenodd) p.setAttribute('fill-rule', 'evenodd');
+      if (fill.grad) {
+        if (!gradId) {
+          gradId = 'ocg' + (++gradSeq);
+          const lg = svgEl('linearGradient', { id: gradId, gradientTransform: 'rotate(' + f(fill.ang ?? 90) + ' .5 .5)' });
+          for (const s of fill.grad) lg.appendChild(svgEl('stop', { offset: s.pos, 'stop-color': s.c.color, 'stop-opacity': s.c.alpha }));
+          const defs = svgEl('defs');
+          defs.appendChild(lg);
+          svg.appendChild(defs);
+        }
+        p.setAttribute('fill', 'url(#' + gradId + ')');
+      } else if (fill.blip) {
+        if (!blipDone) { blipDone = true; const pic = htmlEl('div', 'oc-pic oc-fillpic'); await fillImage(pic, fill.blip, ctx, null); el.appendChild(pic); }
+        continue;
+      } else {
+        if (!fill.color) continue;
+        p.setAttribute('fill', shadeFill(fill.color, part.fill));
+        if (fill.alpha !== undefined && fill.alpha < 1) p.setAttribute('fill-opacity', String(f(fill.alpha)));
+      }
+      svg.appendChild(p);
+    }
+    if (line) for (const part of list) {
+      if (!part.stroke) continue;
+      const p = svgEl('path', { d: part.d, fill: 'none' });
       p.setAttribute('stroke', line.color);
       p.setAttribute('stroke-width', String(f(line.width)));
       if (line.alpha < 1) p.setAttribute('stroke-opacity', String(f(line.alpha)));
-      const da = dashArray(line.dash, line.width);
+      const da = dashArray(line.dash, line.width, line.custDash);
       if (da) p.setAttribute('stroke-dasharray', da);
-      if (line.tail) p.setAttribute('marker-end', marker(svg, 'ocm' + (++gradSeq), line.tail, line.color, false));
-      if (line.head) p.setAttribute('marker-start', marker(svg, 'ocm' + (++gradSeq), line.head, line.color, true));
+      if (line.cap) p.setAttribute('stroke-linecap', line.cap);
+      // 矢印は線だけの経路 (線・コネクタ) に付ける。閉じた形しか無ければ 0.3483 までと同じく、その経路に
+      if (markers && (part.fill === 'none' || !openCount)) {
+        if (markers.tail) p.setAttribute('marker-end', markers.tail);
+        if (markers.head) p.setAttribute('marker-start', markers.head);
+      }
+      svg.appendChild(p);
     }
-    svg.appendChild(p);
     el.appendChild(svg);
   }
   // 図形の中の文字
