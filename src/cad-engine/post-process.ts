@@ -229,6 +229,9 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
    */
   static expandOrphanedDimensionBlocks(entities: CadEntity[], blocks: CadBlocks, referencedBlocks: Set<string>): void {
     const expand = this.expandBudget();   // 【変更 0.439】
+    // 【追加 0.2846】ブロックの中の寸法が指す *D も使っているとみなす (ブロックを挿入したところで描く)。0.2845 までは原点にも出した
+    referencedBlocks = new Set(referencedBlocks);
+    for (const [n, b] of Object.entries(blocks)) if (!/^\*D/i.test(n)) for (const e of b.entities()) if (e instanceof CadDimension) referencedBlocks.add(e.blockName());
     for (const [name, block] of Object.entries(blocks)) {
       if (name.startsWith("*D") && !referencedBlocks.has(name)) for (const x of expand(new CadInsert(name, new Point2D(0, 0), 1, 1, 0, EntityProperties.of("0", "0", "#000000", "CONTINUOUS", 0.25)), block, blocks)) entities.push(x);
     }
@@ -582,8 +585,13 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
           result.push(e);
         }
     };
+    // 【追加 0.2846】寸法の図形の入ったブロック (*D…) を持つ寸法は、その中身を置き方どおりに展開する (入れ子の挿入と同じ)。0.2845 までは
+    // 寸法の点だけを動かし、描く側は *D の中身をブロックを定義した位置のまま描いたので、動かしたり回したりして挿入したブロックの中の
+    // 寸法が元の場所に出た (ezdxf の dimension_in_block.dxf)。*D の中の寸法は今までどおり (描く側が点から描く)
+    const dimHost = /^\*D/i.test(block.name());
     for (const e0 of block.entities()) {
-      const e = e0;
+      const db = !dimHost && e0 instanceof CadDimension && e0.blockName() && ownEntry(blocks, e0.blockName()) ? blocks[e0.blockName()] : null;
+      const e = db ? new CadInsert((e0 as CadDimension).blockName(), db.basePoint(), 1, 1, 0, e0._props) : e0;
       if (e instanceof CadInsert && ownEntry(blocks, e.blockName())) {   // 【変更 0.857】自分の持ち物だけ
         // 【追加 0.706】縦横の尺度が違う親に、180° の倍数でない向きの子を入れるときは、尺度と回転を掛け合わせて 1 つの INSERT にできない
         // (順を入れ替えられない)。子を親のブロックの座標で展開してから、親の変換を図形ごとに掛ける。0.701 までは掛け合わせたので、
