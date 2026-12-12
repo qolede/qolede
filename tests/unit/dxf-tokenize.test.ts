@@ -85,10 +85,12 @@ describe('テキストの DXF', () => {
     const j = await DxfReader.parse(s.buffer.slice(s.byteOffset, s.byteOffset + s.length) as ArrayBuffer, 'a.dxf');
     expect((j.entities()[0] as any).text()).toBe('日本');
   });
-  test('節が閉じる前に次の SECTION が来たら、前の節は捨てる', () => {
+  // 【変更 0.3073】前の節は捨てずに、次の SECTION の手前までを入れる (途中で切れた DXF を読めた所まで出す。dxf-oss-3073)
+  test('節が閉じる前に次の SECTION が来たら、前の節はその手前まで', () => {
     const p = (code: number, value: string) => ({ code, value });
     const s = DxfReader.splitSections([p(0, 'SECTION'), p(2, 'A'), p(1, 'x'), p(0, 'SECTION'), p(2, 'B'), p(2, 'y'), p(0, 'ENDSEC'), p(1, 'z')]);
-    expect(Object.keys(s)).toEqual(['B']);
+    expect(Object.keys(s).sort()).toEqual(['A', 'B']);
+    expect(s.A).toEqual([p(1, 'x')]);
     expect(s.B).toEqual([p(2, 'y')]);
   });
 });
