@@ -185,6 +185,8 @@
 
         /* 【追加 0.476】GeoJSON・KML・GML の地図 (GeoMap。#view-md の中に出す) */
         &.md-map { padding: 0; overflow: hidden; flex-direction: column; }
+        /* 【追加 0.3081】HTML のページ (formats/text/html-page)。中身は影の木で、入れ物の外には描かない */
+        .html-page-host { position: relative; flex: 1 1 0; min-height: 0; contain: strict; background: #fff; }
         /* 【追加 0.536】ボーリング柱状図 (BoringDraw)。紙のように白地で、縦横にスクロールする */
         .bd-wrap { flex: 1; min-height: 0; overflow: auto; background: var(--view-panel); }
         .bd-head { display: flex; flex-wrap: wrap; gap: 2px 22px; padding: 8px 12px; font-size: 13px; }

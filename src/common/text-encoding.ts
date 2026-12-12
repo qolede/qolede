@@ -87,6 +87,20 @@ export function xmlHeadEncoding(u8: Uint8Array): string | null {
 }
 
 /**
+ * 【追加 0.3081】HTML の先頭 (1 KB) の <meta charset="…"> か <meta http-equiv="Content-Type" content="text/html; charset=…"> の文字コード
+ * (TextDecoder に渡せる名前)。HTML らしくない (<html・<head・<meta・<!DOCTYPE html が無い)・知らない名前・UTF-16 の名前なら null。
+ * 0.2910 までは HTML を開くことが無く (ツリーに出さなかった)、宣言を見ずに推し量っていた
+ */
+export function htmlMetaEncoding(u8: Uint8Array): string | null {
+  let head = '';
+  for (let i = 0, n = Math.min(u8.length, 1024); i < n; i++) head += String.fromCharCode(u8[i]);
+  if (!/<(?:!doctype\s+html|html|head|meta)\b/i.test(head)) return null;
+  const m = /<meta\b[^>]*?\bcharset\s*=\s*["']?\s*([\w.:-]+)/i.exec(head);
+  if (!m || /^(?:utf-?(?:16|32)|ucs-?[24]|unicode)/i.test(m[1])) return null;
+  try { return new TextDecoder(encodingLabel(m[1])).encoding; } catch { return null; }
+}
+
+/**
  * 【追加 0.1514】XML のバイト列を文字にする。文字コードは xmlHeadEncoding (BOM → 宣言の encoding)、決まらなければ UTF-8。BOM は外す。
  * 0.1513 までは EPUB (ebook/epub-read) と DWF (cad-engine/dwf) がそれぞれ decodeXml を持ち、EPUB は「UTF-16 と書いた 1 バイトの字の宣言」・
  * cp932 などの名前を、DWF は宣言の encoding を見なかった
@@ -204,6 +218,8 @@ export function detectTextEncoding(u8: Uint8Array): TextEncodingGuess {
   if (x) return { enc: x, why: 'XML の先頭 (BOM 無し)' };
   const head = xmlHeadEncoding(u8);
   if (head) return { enc: head, why: 'XML の宣言' };
+  const meta = htmlMetaEncoding(u8);   // 【追加 0.3081】
+  if (meta) return { enc: meta, why: 'HTML の meta charset' };
   // 見る範囲
   let s = u8.subarray(0, Math.min(u8.length, TEXT_SNIFF_BYTES));
   let k = 0;
