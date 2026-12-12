@@ -32,6 +32,7 @@
 //   座標は用紙の上の mm で、用紙の中心がほぼ原点。
 // =================================================================================================
 import { FormatError } from '../common/errors';
+import { splitWmfc } from '../common/wmfc';   // 【追加 0.3351】
 import { dczPaper, dczThumbnail } from './dcz-thumb';   // 【追加 0.1761】【変更 0.1781】用紙
 import { dczPaperScore, dczPickPaper } from './dcz-paper';   // 【追加 0.1781】
 import { CAD_EXPAND_DOC_ENTITIES, DCZ_DECLARED_BYTES, DCZ_EXPANDED_BYTES, DCZ_IMAGES, DCZ_LAYERS, DCZ_LINE_TYPES, DCZ_RECORD_ROWS, DCZ_SANE_COORD } from '../common/limits';
@@ -217,7 +218,10 @@ export const DczReader = {
   },
 
   /** 【追加 0.1362】WMF に一太郎・RTF と同じ「METAFILE」の 48 バイトの頭を付ける (32 = 写像の種類 8 (MM_ANISOTROPIC)、36・40 = 幅・高さ (0.01 mm)) */
-  wrapWmf(body: Uint8Array, w: number, h: number): Uint8Array {
+  wrapWmf(body0: Uint8Array, w: number, h: number): Uint8Array {
+    // 【変更 0.3351】Excel の表は先頭に EMF を包んだ注釈 (WMFC) が付き、描く側 (Jtd.wmfSvg) はそれがあると読まない。
+    //   注釈を外して WMF の命令で描く (RTF と同じ。見本 p7-50 の寸法表はこれまで青い枠だけだった)
+    const body = splitWmfc(body0).wmf;
     const wrap = new Uint8Array(48 + body.length);
     wrap.set([0x4d, 0x45, 0x54, 0x41, 0x46, 0x49, 0x4c, 0x45]);   // METAFILE
     const dv = new DataView(wrap.buffer);
@@ -230,14 +234,34 @@ export const DczReader = {
   /** 【追加 0.1362】貼り付けた OLE の物 (Excel の表など) の見た目。本体の後ろに「01 80 00 01、u16 0、u16 番号」の頭と OLE の複合文書
    *  (D0 CF 11 E0 …) が番号の順に並び、その後ろに「u32 2、u32 0、幅、高さ (0.01 mm)、4 バイト」+ WMF の見た目が続く (見本 p1-11)。
    *  番号 → METAFILE の頭を付けた WMF */
+  /** 【追加 0.3351】end の直前が MFC の CArchive の新しい型の印「FF FF、u16 版、u16 長さ、型の名前 (英数字)」か */
+  isOleClassName(u8: Uint8Array, end: number): boolean {
+    for (let len = 1; len <= 64; len++) {
+      const s = end - len;
+      if (s < 6) return false;
+      const c = u8[s + len - 1];
+      if (!((c >= 0x30 && c <= 0x39) || (c >= 0x41 && c <= 0x5a) || (c >= 0x61 && c <= 0x7a) || c === 0x5f)) return false;
+      if ((u8[s - 2] | (u8[s - 1] << 8)) === len && u8[s - 6] === 0xff && u8[s - 5] === 0xff) {
+        for (let i = s; i < end; i++) { const b = u8[i]; if (!((b >= 0x30 && b <= 0x39) || (b >= 0x41 && b <= 0x5a) || (b >= 0x61 && b <= 0x7a) || b === 0x5f)) return false; }
+        return true;
+      }
+    }
+    return false;
+  },
   oleImages(u8: Uint8Array, from: number): Map<number, Uint8Array> {
     const rd = (k: number) => (u8[k] | (u8[k + 1] << 8) | (u8[k + 2] << 16) | (u8[k + 3] << 24)) >>> 0;
-    const heads: { at: number; no: number }[] = [];
+    const heads: { at: number }[] = [];
     for (let k = Math.max(0, from) + 24; k + 8 <= u8.length && heads.length < DCZ_IMAGES * 4; k++) {
       if (u8[k] !== 0xd0 || u8[k + 1] !== 0xcf || u8[k + 2] !== 0x11 || u8[k + 3] !== 0xe0) continue;
-      if (u8[k - 24] !== 0x01 || u8[k - 23] !== 0x80 || u8[k - 22] !== 0x00 || u8[k - 21] !== 0x01) continue;
-      heads.push({ at: k, no: u8[k - 18] | (u8[k - 17] << 8) });
+      // 【変更 0.3351】頭の 2 バイトは MFC の CArchive の型の印。2 つ目からは「01 80」(1 番目の型の参照) だが、最初の物は
+      //   その 2 バイトの代わりに「FF FF、u16 0、u16 16、CDynaCADCntrItem」(型の名前そのもの) が入る (見本 p7-50)。
+      //   これまでは最初の物を見落としていた
+      if (u8[k - 22] !== 0x00 || u8[k - 21] !== 0x01) continue;
+      if (!(u8[k - 24] === 0x01 && u8[k - 23] === 0x80) && !DczReader.isOleClassName(u8, k - 22)) continue;
+      heads.push({ at: k });
     }
+    // 【変更 0.3351】0x96 の番号は物の並びの順 (1 から)。頭の u16 (頭の 18 バイト前) は消した物の番号を詰めない通し番号で、
+    //   消した物があるとずれる (p1-11 は 15、p7-50 は 12・13 が無い。DynaCAD ビューアの表と比べて確かめた)。これまではその u16 で引いていた
     const out = new Map<number, Uint8Array>();
     heads.forEach((hd, j) => {
       const until = j + 1 < heads.length ? heads[j + 1].at : u8.length;
@@ -246,7 +270,7 @@ export const DczReader = {
         if (rd(k - 20) !== 2 || rd(k - 16) !== 0) continue;
         const w = rd(k - 12), h = rd(k - 8), size = rd(k + 6) * 2;
         if (!(w > 0 && h > 0) || size < 18 || k + size > u8.length) continue;
-        if (!out.has(hd.no) && out.size < DCZ_IMAGES) out.set(hd.no, DczReader.wrapWmf(u8.subarray(k, k + size), w, h));
+        if (!out.has(j + 1) && out.size < DCZ_IMAGES) out.set(j + 1, DczReader.wrapWmf(u8.subarray(k, k + size), w, h));
         break;
       }
     });

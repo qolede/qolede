@@ -103,13 +103,22 @@ export function dczPaperScore(thumb: { width: number; height: number; rgba: Arra
   return { paper: f(paper), corner: f(corner), extents: f(extents) };
 }
 
+/** 【追加 0.3351】a が b とほぼ同じ (各辺が b の長い辺の 2% 以内) */
+function nearBox(a: Bounds2D, b: Bounds2D): boolean {
+  const e = 0.02 * Math.max(b.width(), b.height());
+  return Math.abs(a.minX - b.minX) <= e && Math.abs(a.minY - b.minY) <= e && Math.abs(a.maxX - b.maxX) <= e && Math.abs(a.maxY - b.maxY) <= e;
+}
+
 /** 開く範囲。'paper' = 原点を中心にした用紙、'corner' = 左下を原点に置いた用紙、null = 図形全体 (0.1780 まで)。
  *  用紙の F 値が 0.1 以上で、全体の範囲より 0.05 以上劣らなければ用紙。PC の見本 516 個 (用紙の記録のあるもの) で、全体になるのは
- *  用紙を原点から離した外ケーブル①②と、地図を描いていない 01　位置図 など。左下を原点に置いた用紙は、原点を中心にした用紙と全体の
- *  両方より 0.05 以上よいときだけ (見本では 平面図（Ｈ１９）だけ)。縮小画像が無ければ、図形がほぼ原点を中心にした用紙に収まるときだけ */
+ *  地図を描いていない 01　位置図 など。左下を原点に置いた用紙は、原点を中心にした用紙と全体の
+ *  両方より 0.05 以上よいとき (見本では 平面図（Ｈ１９）だけ) と、図形全体が左下の用紙にほぼ重なるとき (外ケーブル①②、0.3351)。縮小画像が無ければ、図形がほぼ原点を中心にした用紙に収まるときだけ */
 export function dczPickPaper(score: DczPaperScore | null, paper: Bounds2D, extents: Bounds2D): 'paper' | 'corner' | null {
   if (score) {
     if (score.corner >= 0.1 && score.corner >= score.paper + 0.05 && score.corner >= score.extents + 0.05) return 'corner';
+    // 【追加 0.3351】図形全体が左下を原点に置いた用紙にほぼ重なるとき (用紙の枠を描いた図面) は、全体と F 値が同じになる。
+    //   DynaCAD ビューアでも用紙は左下が原点 (外ケーブル①②。0.1781 では「原点から離した用紙」と見ていた) なので左下の用紙にする
+    if (score.corner >= 0.1 && score.corner >= score.paper + 0.05 && score.corner >= score.extents - 1e-9 && nearBox(extents, new Bounds2D(0, 0, paper.width(), paper.height()))) return 'corner';
     return score.paper >= 0.1 && score.paper >= score.extents - 0.05 ? 'paper' : null;
   }
   const e = 0.05 * Math.max(paper.width(), paper.height());
