@@ -616,4 +616,13 @@
       body.tt-closed #text-tools:not(:has(> #text-note:not([hidden]))) { display: none; }
       #dock-text[hidden] { display: none; }
       #dock-mode #mode-auto[hidden] { display: none; }
+      /* 【追加 0.3752】⚙ 設定・「…」その他・印刷の欄と、写真の明るさ・コントラストの欄を開くとき、少しずれた所から 0.12 秒でふわっと出す
+         (新しい書き方の 2 回目の K10)。@starting-style で出始めの見た目 (透明・4px 上) を決め、opacity と translate だけを移す。
+         閉じるときは hidden ですぐ消す (動きは出すときだけ)。動きを抑える設定 (Windows の「アニメーション効果」を切る) では動かさない */
+      @media (prefers-reduced-motion: no-preference) {
+        #settings-pop, #print-pop, #more-pop, #photo-tone { transition: opacity 0.12s ease-out, translate 0.12s ease-out; }
+        @starting-style {
+          #settings-pop, #print-pop, #more-pop, #photo-tone { opacity: 0; translate: 0 -4px; }
+        }
+      }
       }   /* @layer qd-touch */

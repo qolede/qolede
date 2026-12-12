@@ -5,7 +5,7 @@
 //     左の写真は、残したときの表示 (#view-image) を写し取って持つ (TIFF・JPEG 2000 など、ブラウザーが直接読めない写真も同じに見える)。
 //   ・操作盤の「明るさ」: 明るさとコントラストのつまみ (30〜250%)。見るときだけ (CSS の filter)。写真・印刷は変えない。成果品を閉じると戻す。
 import { PHOTO_PAIR_PX } from '../../../common/limits';
-import { pageEl, showToast } from '../../base/prelude';
+import { imeBusy, pageEl, showToast } from '../../base/prelude';
 import { AppState } from '../../base/app-state';
 
 interface PaneState { s: number; x: number; y: number; w: number; h: number; }
@@ -140,9 +140,13 @@ export const PhotoPair = {
   toneOpen() { return !!PhotoPair.tone && !PhotoPair.tone.hidden; },
   toggleTone() {
     if (!PhotoPair.tone) return;
+    // 【変更 0.3752】閉じるとき、焦点が欄の中にあればボタンへ戻す (0.3751 までは隠した欄の中に焦点が残り、Tab で行き先が分からなくなった。K4)
+    const had = PhotoPair.tone.contains(document.activeElement);
     PhotoPair.tone.hidden = !PhotoPair.tone.hidden;
-    document.getElementById('tb-photo-tone')?.setAttribute('aria-expanded', PhotoPair.toneOpen() ? 'true' : 'false');
+    const btn = document.getElementById('tb-photo-tone');
+    btn?.setAttribute('aria-expanded', PhotoPair.toneOpen() ? 'true' : 'false');
     if (PhotoPair.toneOpen()) (pageEl('pt-bright') as HTMLInputElement).focus();
+    else if (had && btn && !btn.hidden) btn.focus();
   },
   applyTone() {
     const b = +(pageEl('pt-bright') as HTMLInputElement).value, c = +(pageEl('pt-contrast') as HTMLInputElement).value;
@@ -183,6 +187,12 @@ export const PhotoPair = {
       for (const id of ['pt-bright', 'pt-contrast']) pageEl(id).addEventListener('input', () => PhotoPair.applyTone());
       pageEl('pt-reset').addEventListener('click', () => PhotoPair.resetTone());
       pageEl('pt-close').addEventListener('click', () => PhotoPair.toggleTone());
+      // 【追加 0.3752】Esc で閉じる (ほかの欄と同じ。0.3751 までは × を押すしかなかった。K4)
+      PhotoPair.tone.addEventListener('keydown', e => {
+        if (e.key !== 'Escape' || imeBusy(e) || !PhotoPair.toneOpen()) return;
+        e.preventDefault(); e.stopPropagation();
+        PhotoPair.toggleTone();
+      });
     }
   }
 };

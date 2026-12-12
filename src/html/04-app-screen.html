@@ -88,7 +88,7 @@
       <button type="button" id="search-reset">検索を解除</button>
     </section>
     <!-- 【追加 0.194】設定。中身は TouchUi.arrangeToolbar() がツールバーなどから移す -->
-    <div id="settings-pop" role="dialog" aria-label="設定" hidden><h2>設定</h2><button type="button" class="pop-close" id="settings-close" aria-label="設定を閉じる" title="閉じる (Esc)">&times;</button></div>
+    <div id="settings-pop" role="dialog" aria-labelledby="settings-title" hidden><h2 id="settings-title">設定</h2><button type="button" class="pop-close" id="settings-close" aria-label="設定を閉じる" title="閉じる (Esc)">&times;</button></div>
     <!-- 【追加 0.903】起動画面を出しているあいだは、裏の本体 (ツリーの操作・検索欄・ツリー・拡大縮小) に Tab を止めない (inert。0.877 のレビューの K5)。
          成果品を読み込んだら外す (shell/tree-view の initTrees) -->
     <div id="workspace" inert>
@@ -109,10 +109,10 @@
             <span class="pp-name pp-right" id="pp-right-name"></span><button type="button" class="pop-close" id="pp-close" aria-label="並べるのをやめる" title="やめる (W)">&times;</button></div>
           <div class="pp-panes"><div class="pp-pane" id="pp-left"><img alt="残した写真" draggable="false"></div><div class="pp-pane" id="pp-right"><img alt="今の写真" draggable="false"></div></div>
         </div>
-        <div id="photo-tone" role="dialog" aria-label="写真の明るさ・コントラスト" hidden>
+        <div id="photo-tone" role="dialog" aria-label="写真の明るさ・コントラスト" aria-describedby="pt-note" hidden>
           <label>明るさ <input type="range" id="pt-bright" min="30" max="250" step="5" value="100"> <output id="pt-bright-v">100%</output></label>
           <label>コントラスト <input type="range" id="pt-contrast" min="30" max="250" step="5" value="100"> <output id="pt-contrast-v">100%</output></label>
-          <div class="pt-foot"><span>見るときだけ変えます (写真・印刷は変えません)</span><button type="button" id="pt-reset">元に戻す</button><button type="button" class="pop-close" id="pt-close" aria-label="閉じる">&times;</button></div>
+          <div class="pt-foot"><span id="pt-note">見るときだけ変えます (写真・印刷は変えません)</span><button type="button" id="pt-reset">元に戻す</button><button type="button" class="pop-close" id="pt-close" aria-label="閉じる">&times;</button></div>
         </div>
         <section id="view-native" class="viewer-element">
           <div id="native-pdf-help" role="status" hidden><span id="native-pdf-message">白画面・ダウンロードになった場合は</span><button id="native-pdf-rescue" title="このファイルだけPDFiumで開き直す(保存した表示方式は変わらない)">PDFiumで表示する</button></div>
@@ -308,7 +308,7 @@
           <span class="help-key">部品の位置</span><span>操作盤・属性・レイヤ・3D 点群の操作は、左上のつまみ (6 つの点) をドラッグすると、内容の 4 隅と上下の辺の真ん中のうち近い所に置ける。つまみで矢印キーを押しても動かせる。属性・レイヤは内側の角で大きさを変えられる。置き場は保存され、⚙ の「部品の位置」で初期値に戻せる</span>
         </div> <!-- class="help-grid" -->
         <h3 class="help-h3">ファイルの種類ごとの説明</h3>
-        <details class="help-kind" data-help-kind="pdf"><summary>PDF</summary>
+        <details class="help-kind" name="help-kind" data-help-kind="pdf"><summary>PDF</summary>
         <p>PDFium：ドラッグで移動、ホイールでマウス位置を中心に拡大縮小。PageUp/Downでページ送り。
         右下の操作盤の「検索・印刷 (標準)」に切り替えると検索・文字選択・印刷ができる。白画面の場合はPDFiumに切り替えてください。
         表示に失敗した場合は、各方式を自動で1回ずつ試す。自動切替では保存設定を変更しない。</p>
@@ -318,46 +318,46 @@
         <p>標準PDFのツールバー (手書き・強調表示などの書き込み、倍率、ページ番号、保存・印刷のボタン) は、既定では隠す。
         表示しているのはファイルの写しなので、書き込んでも元のファイルは変わらない。⚙ の「標準PDFのツールバー」をオンにすると出す。</p>
         </details>
-        <details class="help-kind" data-help-kind="text"><summary>テキスト</summary>
+        <details class="help-kind" name="help-kind" data-help-kind="text"><summary>テキスト</summary>
           <p>文字コード操作欄で文字コード・折り返しを切り替え。+ − 0 で文字の大きさ。CSV は表 / 文字を切り替え</p>
         </details>
-        <details class="help-kind" data-help-kind="xml"><summary>JSON / YAML / XML</summary>
+        <details class="help-kind" name="help-kind" data-help-kind="xml"><summary>JSON / YAML / XML</summary>
           <p>「整形」で木の形、「文字」で元の文字。枝を押して開閉、「すべて開く / すべて閉じる」、検索欄で名前と値を探す (Enter で次、Shift + Enter で前)。行を選ぶと道筋が出て、道筋や値をコピーできる。読み取れないファイルは理由を添えて文字のまま出す。XML の外部の DTD・XSL は読みに行かない。管理ファイル (INDEX_C.XML・PHOTO.XML など) をツリーに出すかは ⚙ の「XML のファイル」(既定は出さない)。LandXML など管理ファイルでない XML はいつも出す</p>
         </details>
-        <details class="help-kind" data-help-kind="landxml"><summary>LandXML</summary>
+        <details class="help-kind" name="help-kind" data-help-kind="landxml"><summary>LandXML</summary>
           <p>i-Construction の 3 次元設計データ (J-LandXML・LandXML 1.2) は、木の上に概要 (規格・適用基準・作成ソフト・単位・座標系・線形・縦断・横断・座標点・面の数) を出し、要素の名前に日本語の名前を灰色で添える (Alignment 線形 など)。日本語の名前でも検索できる。「図」では、平面 (線形・測点の目盛り・座標点・面の三角形。北が上)・縦断 (計画の縦断線形・地盤線。縦の倍率を選べる)・横断 (◀ ▶ と測点の欄で測点を送る) を描く。ホイールか + − で拡大縮小、ドラッグで移動、0 か「全体」で全体に合わせる。ネットには繋がず、オフラインでも使える。緩和曲線は交点を通る曲線で近い形に略して描く。20 MB を超える大きな LandXML (面の点・三角形が数百万) は木にせず、ファイル全体を流し読みして、面を高さの色と陰影で描く (WebGL2 を使う。概要は上の「概要」)。「3D」は面を斜めから見る (ドラッグで回転、Shift+ドラッグか 2 本指で移動、ホイールか指の広げ縮めで拡大縮小、縦の倍率を選べる。線形は縦断の計画の高さに、座標点は高さに置く)。「地図」は、平面直角座標 (第 I〜XIX 系) を緯度経度に直して、国土地理院の地図 (標準地図・写真) に面・線形・座標点を重ねる (インターネットに繋がっているときだけ。オフラインは「表示できません」。座標系が分からない・旧日本測地系 (Tokyo Datum) は重ねない。面の濃さを選べる)</p>
         </details>
-        <details class="help-kind" data-help-kind="map"><summary>地図 (GeoJSON / TopoJSON / KML / KMZ / GML)</summary>
+        <details class="help-kind" name="help-kind" data-help-kind="map"><summary>地図 (GeoJSON / TopoJSON / KML / KMZ / GML)</summary>
           <p>インターネットに繋がっているときだけ「地図」で、国土地理院の地図 (標準地図・写真) の上に点・線・面を描く。ホイールと + − で拡大縮小、ドラッグで移動、0 か「全体」で全体に合わせる。点や線を押すと属性が出る。経緯度の座標だけ描ける (平面直角座標は描かない)。背景の地図の画像を読むとき、見ている範囲は国土地理院に伝わる (ファイルの中身は送らない)。オフラインでは「表示できません」と出す。KML・KMZ の地図に貼る画像 (GroundOverlay) は、KMZ の中の画像だけを決められた位置 (回転・4 隅の指定も) に貼る (インターネットや PC の別の場所の画像は読まない)</p>   <!-- 【変更 0.1116】TopoJSON・地図の画像 -->
         </details>
-        <details class="help-kind" data-help-kind="office"><summary>Excel / Word / PowerPoint</summary>
+        <details class="help-kind" name="help-kind" data-help-kind="office"><summary>Excel / Word / PowerPoint</summary>
           <p>閲覧のみ。ホイールでスクロール、+ − 0 で拡大 / 縮小 / 合わせる。Excel のセルを選んでいるあいだの矢印キーはセルの移動 (Esc で戻る)</p>
         </details>
-        <details class="help-kind" data-help-kind="rtf"><summary>RTF</summary>
+        <details class="help-kind" name="help-kind" data-help-kind="rtf"><summary>RTF</summary>
           <p>閲覧のみ (.rtf)。本文の文字と書式・段落・改ページ・用紙・表・図 (PNG・JPEG・BMP・EMF・WMF) を Word 97-2003 (.doc) と同じ簡易表示で出す。Shift_JIS の日本語・Unicode の文字を読む。図形 (四角・楕円・線と矢印・かっこ・テキストボックス) は用紙の上に重ねる。脚注は末尾にまとめる (ヘッダー・フッター・文字の回り込みは再現しない)</p>
         </details>
-        <details class="help-kind" data-help-kind="odf"><summary>OpenDocument</summary>
+        <details class="help-kind" name="help-kind" data-help-kind="odf"><summary>OpenDocument</summary>
           <p>閲覧のみ。.odt・.ods・.odp (と .ott・.ots・.otp) は、まず Word・Excel・PowerPoint と同じ表示用ライブラリで開き、開けないときは次の簡易表示で開く (【変更 0.1115】)。表計算 (.ods・.ots・.fods) は Excel と同じ表の表示で、シート・結合・列幅・セルの書式・表示形式・画像を出す (グラフは簡易な絵で出す。図形・コメント・条件付き書式は出さない。数式は再計算せず保存された結果を出す)。文書 (.odt・.ott・.fodt) は Word 97-2003 (.doc) と同じ簡易表示で、本文の文字と書式・箇条書き・表・画像・脚注・用紙を出す (グラフは簡易な絵で出す。ヘッダー・フッター・注釈・図形は再現しない)。プレゼンテーション (.odp・.otp・.fodp) と図形描画 (.odg・.otg・.fodg)・画像 (.odi・.fodi) はスライド (ページ) を 1 枚ずつ用紙の形で出し、文字の枠・箇条書き・画像・表・図形・塗り・回転・背景を描く (グラフは簡易な絵で出す。ノート・アニメーション・影は出さない。複雑な形は近い形で描く)。グラフ (.odc・.fodc) は棒・折れ線・面・円・散布図を 1 枚の絵で出す。マスター文書 (.odm) は文書と同じ表示で、サブ文書の中身の控えがあれば出す (控えの無いサブ文書は名前だけ)。数式 (.odf・.fodf) と、文書などに埋め込んだ数式は WEB ブラウザの MathML で描く</p>   <!-- 【追加 0.823】 -->
         </details>
-        <details class="help-kind" data-help-kind="jtd"><summary>一太郎</summary>
+        <details class="help-kind" name="help-kind" data-help-kind="jtd"><summary>一太郎</summary>
           <p>閲覧のみ (.jtd・.jtt・圧縮した .jtdc・.jttc)。本文の文字・ルビ・改ページ・表と、用紙・余白・行数、文字の書体・大きさ・太字・下線・色、段落の揃え・字下げ・行送り、段組、縦書き (表の無い文書)、表の罫線と線の種類を読み取れた範囲で再現し、埋め込みの画像 (JPEG・PNG・GIF)・文字枠と図形は位置の分かるものを用紙の上に重ねる (文字の回り込みとページ割りは再現しない。原本の改行位置は、一太郎が折り返した行を確かめられた横書きの文書だけ一太郎のとおり)。シートが複数あるときは下の帯で切り替える。操作は Word と同じ</p>
         </details>
         <!-- 【追加 0.1015】組織のパソコンで使うときに出やすいつまずき (配布時の警告とブラウザの変更の調べ 1011 のお勧め 2) -->
         <h3 class="help-h3">困ったとき</h3>
-        <details class="help-kind"><summary>フォルダを選べない</summary>
+        <details class="help-kind" name="help-trouble"><summary>フォルダを選べない</summary>
           <p>デスクトップ・ドキュメント・ダウンロードのフォルダ<b>そのもの</b>は、ブラウザの決まりで選べません。その中の成果品のフォルダを選んでください。メールに付いてきた ZIP を、エクスプローラーで開いたまま中のフォルダを選ぶこともできません (一時フォルダにあるため)。ZIP をいったん保存して、起動画面の「ZIP を開く」で開いてください。組織の設定でフォルダを選ぶ画面が使えないときは、その旨を出します。もう一度押すと別の方法で選べます。フォルダを画面にドラッグ＆ドロップしても開けます</p>
         </details>
-        <details class="help-kind"><summary>表示がとても遅い</summary>
+        <details class="help-kind" name="help-trouble"><summary>表示がとても遅い</summary>
           <p>Edge の「Web 上のセキュリティを強化する」(厳格) や、組織の設定で JavaScript の最適化 (JIT) が止められていると、PDF・Office・CAD の読み取り部品 (WebAssembly) が遅くなります。この HTML を例外に加えられるか、情報担当の方に相談してください</p>
         </details>
-        <details class="help-kind"><summary>3D・点群・大きな LandXML が描けない</summary>
+        <details class="help-kind" name="help-trouble"><summary>3D・点群・大きな LandXML が描けない</summary>
           <p>これらは WebGL2 (画面の描画部品) を使います。グラフィックスの部品が使えない環境 (一部の仮想デスクトップ・リモート接続など) では描けません。ブラウザの設定 (システム) の「グラフィック アクセラレーション」が切られていないかも見てください。見ている途中で絵が消えたときは、出てくる「読み直す」を押すと描き直します</p>
         </details>
-        <details class="help-kind"><summary>ウイルス対策ソフト・ブラウザの警告が出る</summary>
+        <details class="help-kind" name="help-trouble"><summary>ウイルス対策ソフト・ブラウザの警告が出る</summary>
           <p>Qolédé は 1 つの HTML の中に、PDF・Office・CAD を読む部品を圧縮して入れているので、まれにウイルス対策ソフトが誤って警告することがあります。ダウンロードのときにブラウザが「一般的ではない」などと出すこともあります。入手した HTML の SHA-256 の値が、配布元 (GitHub の Releases) に載せた値と同じなら、配布したものと同じファイルです
           (Windows では PowerShell で Get-FileHash ファイル名)</p>
         </details>
-        <details class="help-kind"><summary>HTML が開かない・何も表示されない</summary>
+        <details class="help-kind" name="help-trouble"><summary>HTML が開かない・何も表示されない</summary>
           <p>役所などでは、インターネットから来たファイルを「無害化」する仕組みで、HTML の中のスクリプトが取り除かれることがあります。その場合は、成果品と一緒に受け取る、組織の共有フォルダーに置いてもらうなど、別の受け取り方を情報担当の方に相談してください。メールに付けるには大きすぎます (約 28 MB)</p>
         </details>
       </div> <!-- class="help-card" -->

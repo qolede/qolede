@@ -201,7 +201,9 @@ export function toggleHelp() {
   if (open) {
     // 【追加 0.979】開いているファイルの種類の説明だけを開いた状態にする (ほかは畳む)
     const kinds = helpKindsOf(AppState.files[AppState.currentIndex]?.name || '');
-    el.querySelectorAll<HTMLDetailsElement>('details.help-kind').forEach(d => { d.open = kinds.includes(d.dataset.helpKind || ''); });
+    // 【変更 0.3752】種類ごとの説明は <details name="help-kind"> で 1 つ開くとほかが閉じるので、開くのは先頭の種類だけ (XML は「JSON / YAML / XML」。
+    // 0.3751 までは LandXML の説明も一緒に開いた)。困ったときの 5 つ (name="help-trouble") は畳む
+    el.querySelectorAll<HTMLDetailsElement>('details.help-kind').forEach(d => { d.open = !!kinds[0] && d.dataset.helpKind === kinds[0]; });
     const c = document.getElementById('help-close');
     if (c) c.focus();
     return;
