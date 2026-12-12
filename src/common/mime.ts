@@ -118,6 +118,11 @@ export function decodeHeader(raw: string): string {
     const b = /[Bb]/.test(m[2]!) ? decodeBase64(m[3]!) : decodeQP(m[3]!, true);
     if (pend && pend.cs.toLowerCase() !== cs.toLowerCase()) flush();
     if (!pend) pend = { cs, bytes: [] };
+    // 【修正 0.3671】ISO-2022-JP の符号語は 1 つずつ ASCII に戻して終わる (ESC ( B) ので、次の語の頭の ESC $ B とつなぐと、間に字の無い
+    //   切り替えが 2 つ続き、ブラウザーの TextDecoder (WHATWG) が U+FFFD を出す。つなぎ目の ESC ( B / ESC ( J は捨てる。
+    //   0.3661 までは、長い件名を語に分けた日本語のメール (よくある形) の件名・添付ファイルの名前に「�」が入った (61 回目のレビュー)
+    const pb = pend.bytes, k = pb.length;
+    if (k >= 3 && b.length >= 2 && pb[k - 3] === 0x1b && pb[k - 2] === 0x28 && (pb[k - 1] === 0x42 || pb[k - 1] === 0x4a) && b[0] === 0x1b && b[1] === 0x24 && /^iso-2022/i.test(cs)) pb.length = k - 3;
     for (const x of b) pend.bytes.push(x);
     last = re.lastIndex; prevWord = true;
   }
@@ -243,6 +248,15 @@ function splitMultipart(u8: Uint8Array, from: number, to: number, boundary: stri
     let ok = true;
     for (let k = 0; k < mark.length; k++) if (u8[i + k] !== mark[k]) { ok = false; break; }
     if (!ok) continue;
+    // 【修正 0.3671】境界の後ろは「--」(閉じ) か、空白だけで行の終わり (RFC 2046 の 5.1.1)。0.3661 までは頭が合えば境界とみなし、
+    //   外の境界を頭に持つ内側の境界 (例: 外 "b1"・内 "b1_alt") や「--b1x」で始まる本文の行で部分を切り分け、本文や添付ファイルが欠けた (61 回目のレビュー)
+    {
+      let q = i + mark.length;
+      if (!(u8[q] === 45 && u8[q + 1] === 45)) {
+        while (q < to && (u8[q] === 32 || u8[q] === 9)) q++;
+        if (q < to && u8[q] !== 13 && u8[q] !== 10) continue;
+      }
+    }
     if (start >= 0) {
       let e = i;
       if (e > start && u8[e - 1] === 10) e--;
