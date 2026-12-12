@@ -237,8 +237,12 @@ export const JwcReader = {
       }
       // 仮点 (temp) は描かない
     }
+    // 【追加 0.3122】画像を置く文字「^@BM…」は、JWW と同じく画像の範囲の枠に替える (JWC は画像の中身を持たないので枠だけ)。
+    //   0.3121 までは書いたままの文字で描いていた (作者の見本 shadow.jwc に 2 つ)
+    const rasters = JwwReader.placeImages(entities, {}, []);
     // レイヤ: グループかレイヤが非表示なら隠す。書込みレイヤは隠さない (JWW と同じ)
     const layers: Record<string, CadLayer> = { "0": CadLayer.defaultLayer() };
+    const dispOnly: string[] = [];   // 【追加 0.3122】表示のみ (表示するが編集しない) のグループ・レイヤ
     for (const e of entities) {
       const ln = e._props.layerName;
       if (layers[ln]) continue;
@@ -246,6 +250,7 @@ export const JwcReader = {
       const isWrite = g === h.writeGroup && l === h.writeLayer;
       const shown = isWrite || (h.groups[g].state.visible && h.groups[g].layers[l].state.visible);
       layers[ln] = new CadLayer(ln, CadColor.byIndex(7), shown, true);
+      if (shown && !isWrite && !(h.groups[g].state.editable && h.groups[g].layers[l].state.editable)) dispOnly.push(ln);
     }
     // 用紙: 座標は用紙の真ん中が原点なので、用紙 1 枚の枠がそのまま決まる。10m・50m・100m は用紙に並べない (JWW と同じ)
     const sheet = JwwReader.paperSize(h.paper);
@@ -263,6 +268,9 @@ export const JwcReader = {
       paper: sheet ? sheet.name : (PAPER_LARGE[h.paper]?.name || ''),
       groups: [...used].sort((a, b) => a - b).map(g => ({ g, name: h.groups[g].name.trim(), scale: h.groups[g].scale }))
     };
+    // 【追加 0.3122】表示のみレイヤは Jw_cad の画面の色でグレーに描く (JWC の見出しに印刷のグレー出力の設定は無いので、印刷向けの色ではそのまま)
+    if (dispOnly.length) doc._jww.dispOnly = { layers: dispOnly, screenGray: JwwReader.JWW_SCREEN_COLORS[9], printGray: '#c0c0c0', gray: false, noPrint: false };
+    if (rasters.length) doc._sxfRasters = rasters;
     return doc;
   }
 };

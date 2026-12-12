@@ -70,6 +70,9 @@ export interface JwwHeaderInfo {
   views?: Array<{ scale: number; x: number; y: number; g?: number }>;
   randomLines?: Array<{ pattern: number; wide: number; pitch: number }>;   // 【追加 0.1233】ランダム線 1〜5 の形・画面の振幅・ピッチ (ドット)   // 【追加 0.1233】保存時の表示・範囲記憶・マークジャンプ (倍率と中心。用紙の mm)
   pointMm?: number[]; pointExtMm?: number[];   // 【追加 0.1232】線色ごとの実点の半径 (mm)。実点を指定半径で描く図面だけ
+  // 【追加 0.3122】印刷の設定 (見出しの 11 個の値の 6・10・11 番目): カラー印刷、表示のみレイヤのグレー出力、表示のみレイヤを出力しない。
+  //   printColors はプリンタ出力色 (0 背景・1〜8 線色・9 グレー)、screenGray は画面のグレー (表示のみレイヤ)。並びが合って読めたときだけ
+  print?: { color: boolean; gray: boolean; noDispOnly: boolean; printColors: string[] };
 }
 /** 【追加 0.1231】Jw_cad の描く順の設定。first: 0 先に描かない・1 画像とソリッドを先に・2 ソリッドだけ先に。solidOrder: その中の順 (見出しの十位)。textLast: 文字を最後に */
 interface JwwDrawOrder { first: number; solidOrder: number; textLast: boolean }
@@ -362,6 +365,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     // (m_anGLay・m_anWriteLay・縮尺・m_anGLayProtect・16 × (m_aanLay・保護))。0.963 までは縮尺だけを読み、非表示のレイヤも
     // 描いた (0.963 のレビュー C-2)。書込みレイヤは jw_cad でも隠せないので、状態が 0 でも表示にする
     const hidden = new Set<string>();
+    const dispOnly: string[] = [];   // 【追加 0.3122】表示のみ (状態 1) のグループ・レイヤ (書込みレイヤと隠すものを除く)
     for (let g = 0; g < 16; g++) {
       try {
         const s = reader.peekDouble(basePos + g * 148 + 8);
@@ -375,6 +379,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
           const lState = reader.peekDword(basePos + g * 148 + 20 + l * 8);
           const isWrite = g === writeGroup && l === writeLay;
           if ((gState === 0 && g !== writeGroup) || (lState === 0 && !isWrite)) hidden.add(reader.layerKey(g, l));
+          else if (!isWrite && ((gState === 1 && g !== writeGroup) || lState === 1)) dispOnly.push(reader.layerKey(g, l));
         }
       } catch (e) {
         ParseWarn.skip('JwwReader.layerState', e);   // 見出しの短い JWW はレイヤの状態を読まない (全部表示)
@@ -439,6 +444,9 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     if (hdr.order && (hdr.order.first === 1 || hdr.order.first === 2 || hdr.order.textLast)) doc._jww.order = hdr.order;
     if (hdr.textBg) doc._jww.textBg = hdr.textBg;
     if (hdr.randomLines) doc._jww.randomLines = hdr.randomLines;   // 【追加 0.1233】
+    // 【追加 0.3122】表示のみレイヤと印刷の設定 (描く側の cad-renderer の jwwVisibility が使う)
+    const screenGray = hdr.colors?.screen?.[9] || JwwReader.JWW_SCREEN_COLORS[9];
+    if (dispOnly.length) doc._jww.dispOnly = { layers: dispOnly, screenGray, printGray: (hdr.print?.printColors[9]) || '#c0c0c0', gray: !!hdr.print?.gray, noPrint: !!hdr.print?.noDispOnly };
     // 【追加 0.1233】保存時の表示・範囲記憶・マークジャンプのうち、既定 (倍率 1・中心 0,0 = 用紙の全体) でないもの。用紙 1 枚の図面だけ
     if (hdr.views && paper && paperLayouts.length <= 1) {
       const marks = JwwReader.viewMarks(hdr.views, paper.w, paper.h);
@@ -840,7 +848,8 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
       const tenMm: number[] = [];
       {
         pens = [];
-        for (let n = 0; n <= 9; n++) { r.readDword(); pens.push(r.readDword()); tenMm.push(r.readDouble()); }   // プリンタ出力色、線幅、実点の半径
+        const prt: string[] = [];
+        for (let n = 0; n <= 9; n++) { const c = r.readDword(); pens.push(r.readDword()); tenMm.push(r.readDouble()); prt.push(ok(c) ? hex(c) : ''); }   // プリンタ出力色、線幅、実点の半径
         const std: JwwLinePattern[] = [], dbl: JwwLinePattern[] = [];
         for (let i = 0; i < 8; i++) std.push(pattern());
         const rand: Array<{ pattern: number; wide: number; pitch: number; prtWide: number; prtPitch: number }> = [];
@@ -856,6 +865,8 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
         }
         // 実点の描画〜表示のみレイヤの指定 11 個。最後は版 6.00 から、ドットの線幅の dpi (10 台なら 300、20 台なら 600)。【変更 0.1231】版 4.20 より前も読む (jwdatafmt.txt では版の条件が無い)
         for (let i = 0; i < 11; i++) flags.push(r.readDword());
+        // 【追加 0.3122】カラー印刷 (6 番目)・表示のみレイヤのグレー出力 (10 番目)・表示のみレイヤを出力しない (11 番目の一位。十位は dpi)
+        if (plausible) info.print = { color: flags[5] === 1, gray: flags[9] === 1, noDispOnly: (flags[10] >>> 0) % 10 === 1, printColors: prt };
         // 【追加 0.1231】描く順 (JwwExchange・jwdatafmt.txt の見出しの並びのとおり)。3 番目の値 (BitMap・ソリッドを最初に描画) の一位が
         //   1 なら画像とソリッド、2 ならソリッドだけを先に描き、十位がその中の順 (0 レイヤ順・3 レイヤ逆順、+1 色順・+2 色逆順、6 印刷の設定順)。
         //   文字の描画状態の十位が 1 なら文字 (寸法・部分図の中の文字も) を最後に描く。並びが合っていない見出し (線種の形がでたらめ) では使わない
@@ -954,6 +965,10 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
       color = (ext && ext[pen]) || SxfConstants.colorByIndex(pen);
     } else {
       color = JwwReader.JWW_PRINT_COLORS[pen] || "#000000";
+      // 【追加 0.3122】「カラー印刷」の図面は、線色 1〜8 の印刷向けの色を見出しのプリンタ出力色にする (Jw_cad がその色で印刷する)。
+      //   0.3121 までは、どの図面も黒 (8・9 は灰)
+      const pc = reader.hdr?.print;
+      if (pc && pc.color && pen >= 1 && pen <= 8 && pc.printColors[pen]) color = pc.printColors[pen];
       screen = ((reader.colors && reader.colors.screen) || JwwReader.JWW_SCREEN_COLORS)[pen] || null;
     }
     // jw_cad にも ByLayer は無いので明示色として保持する
@@ -1083,6 +1098,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
   /** 【追加 0.3121】Jw_cad の特殊文字 (^u 上付き・^d 下付き・^o 重ね文字・末尾の ^1〜^9 など、jww-special.ts) を描く字の並びに直す。
    *  文字は印を除いたもの (探す・調べるもこの文字) にし、字の並びを jwwGlyphs に持たせる。横書きの文字だけ (縦字では Jw_cad も効かせない) */
   static applySpecial(t: CadText) {
+    if (t.txt.startsWith('^@')) return;   // 画像などの Jw_cad への指示 (placeImages)
     const lay = jwwSpecialLayout(t.txt);
     if (!lay) return;
     t.txt = lay.plain;
@@ -1239,8 +1255,10 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     // 【追加 0.605】線種 (m_nPenStyle、ここでは penAttr) が 101 以上は円のソリッド (jwdatafmt.txt「円のソリッド」)。
     // 四角形として読んでいたので、中心・半径などを角の座標とみなした形の崩れた四角形を描いていた。
     if (p.penAttr >= 101) return JwwReader.circleSolid(p1x, p1y, p2x, p2y, p4x, p4y, p3x, p3y, p);
-    // 【追加 0.1232】辺が交わる (蝶ネクタイ形の) 四角形は、中心のまわりの角度の順に並べ直す (ezjww の DXF への変換と同じ。最初の角はそのまま)
-    const q = JwwReader.untwistQuad([new Point2D(p1x, p1y), new Point2D(p2x, p2y), new Point2D(p4x, p4y), new Point2D(p3x, p3y)]);
+    // 【変更 0.3122】角はファイルの順に結ぶ (辺が交わる蝶ネクタイ形は 2 つの三角形に塗れる)。Jw_cad 10.02.1 がそう塗ることを cad2d-ir (MIT) が
+    //   確かめている。0.1232〜0.3121 は ezjww の DXF への変換をまねて中心のまわりの角度の順に並べ直していたが、矢じりのような凹んだ形が
+    //   別の (数倍の面積の) 形になる誤りだった
+    const q = [new Point2D(p1x, p1y), new Point2D(p2x, p2y), new Point2D(p4x, p4y), new Point2D(p3x, p3y)];
     // 【追加 0.1234】角が 2 点に重なった (面積の無い) ソリッドは、その色の線で描く (jww-tools (MIT) が Jw_cad の描き方として扱う)。0.1233 までは何も描かなかった
     const v: Point2D[] = [];
     for (const c of q) if (!v.length || c.x !== v[v.length - 1].x || c.y !== v[v.length - 1].y) v.push(c);
@@ -1263,17 +1281,6 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
       out.push({ label: i === 0 ? '保存時の表示' : i === 1 ? '範囲記憶' : 'マーク ' + (i - 1), box: [v.x - hw, v.y - hh, v.x + hw, v.y + hh] });
     });
     return out;
-  }
-  /** 【追加 0.1232】回る順の 4 つの角。0-1 と 2-3、または 1-2 と 3-0 の辺が交わるなら、中心のまわりの角度の順に並べ直す (最初の角から) */
-  static untwistQuad(q: Point2D[]): Point2D[] {
-    const side = (a: Point2D, b: Point2D, c: Point2D) => Math.sign((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x));
-    const cross = (a: Point2D, b: Point2D, c: Point2D, d: Point2D) => side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0;
-    if (!cross(q[0], q[1], q[2], q[3]) && !cross(q[1], q[2], q[3], q[0])) return q;
-    const cx = (q[0].x + q[1].x + q[2].x + q[3].x) / 4, cy = (q[0].y + q[1].y + q[2].y + q[3].y) / 4;
-    const ang = (p: Point2D) => Math.atan2(p.y - cy, p.x - cx);
-    const s = q.map((p, i) => ({ p, i, a: ang(p) })).sort((x, y) => x.a - y.a || x.i - y.i);
-    const k = s.findIndex(x => x.i === 0);
-    return s.slice(k).concat(s.slice(0, k)).map(x => x.p);
   }
   // -------------------------------------------------------------------------------------------------
   /**

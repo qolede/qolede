@@ -40,17 +40,7 @@ describe('図形', () => {
     expect(both.oblique).toBe(15);
     expect(both.bold).toBe(true);
   });
-  test('交わる 4 点のソリッドは角を周りの順に並べ直す', () => {
-    const P = (x: number, y: number) => new Point2D(x, y);
-    const q = JwwReader.untwistQuad([P(0, 0), P(1, 1), P(1, 0), P(0, 1)]);
-    const key = q.map(p => `${p.x},${p.y}`);
-    expect(key[0]).toBe('0,0');
-    // 隣り合う角どうしの辺が交わらない (周りの順)
-    expect(new Set(key)).toEqual(new Set(['0,0', '1,1', '1,0', '0,1']));
-    expect(key[2]).toBe('1,1');
-    const ok = [P(0, 0), P(1, 0), P(1, 1), P(0, 1)];
-    expect(JwwReader.untwistQuad(ok)).toBe(ok);
-  });
+  // 【変更 0.3122】交わる 4 点のソリッドを並べ直す試験は外した (並べ直しは誤りだった。ファイルの順に結ぶ試験は jww-3122.test.ts)
   test('件数が FF FF + 小さい DWORD でも図形を読む (版 600)', async () => {
     const normal = buf([...header(600), ...w(1), ...newClass('CDataSen'), ...line(0, 0, 1, 1), ...w(0)]);
     const escaped = buf([...header(600), 0xff, 0xff, ...dw(1), ...newClass('CDataSen'), ...line(0, 0, 1, 1), ...w(0)]);
