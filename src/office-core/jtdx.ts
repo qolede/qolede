@@ -996,14 +996,14 @@ function boxStyles(b: Uint8Array): BoxStyle[] {
       o = end;
     } else {
       if (st && tag === 0x0401 && len >= 28 && o + 32 <= b.length) {
-        st.shape = [be32(b, o + 12)!, be32(b, o + 8)!, colorOf(be32(b, o + 24)!), be32(b, o + 16)!, be32(b, o + 20)!, colorOf(be32(b, o + 28)!)];
+        st.shape = [(be32(b, o + 12) ?? 0), (be32(b, o + 8) ?? 0), colorOf((be32(b, o + 24) ?? 0)), (be32(b, o + 16) ?? 0), (be32(b, o + 20) ?? 0), colorOf((be32(b, o + 28) ?? 0))];
         st.kind = be32(b, o + 4) ?? 0;
         if (len >= 84 && o + 88 <= b.length) st.tail = b.slice(o + 48, o + 88);
       }
-      if (st && tag === 0x0403 && len >= 8 && o + 12 <= b.length) { st.fillType = be32(b, o + 4)!; st.fillColor = colorOf(be32(b, o + 8)!); }
+      if (st && tag === 0x0403 && len >= 8 && o + 12 <= b.length) { st.fillType = (be32(b, o + 4) ?? 0); st.fillColor = colorOf((be32(b, o + 8) ?? 0)); }
       if (st && tag === 0x0404 && len >= 20 && o + 24 <= b.length) {
-        st.angle = be32(b, o + 8)!;
-        const n = Math.min(be32(b, o + 20)!, 16);
+        st.angle = (be32(b, o + 8) ?? 0);
+        const n = Math.min((be32(b, o + 20) ?? 0), 16);
         for (let k = 0; k < n; k++) {
           const p = be32(b, o + 24 + 8 * k), c = be32(b, o + 28 + 8 * k);
           if (p !== null && c !== null) st.stops.push([Math.max(0, Math.min(1, p / 100)), colorOf(c)]);

@@ -5,8 +5,7 @@ import { OfficeError, ooxmlAll, ooxmlAttr, openZip, parseXml, readRels, relOfTyp
 import { htmlEl } from '../common/html';   // 【変更 0.1674】0.1673 までは office-core/prelude
 import { decodeXmlBytes } from '../common/text-encoding';   // 【変更 0.1563】0.1562 までは prelude の (BOM だけを見て宣言の encoding を見ない) もの
 import { looksFlatOdf, odfKindOfZip, odfUnsupported, readFlatOds, readOdsZip, readOdfMeta } from './ods';   // 【追加 0.614】
-import { flatOpcKindOf, flatOpcToZip, officeXmlKindOf } from './flat-opc';
-import { flatOdfToZip, looksFlatOdfBytes, odfStandInKind, odfStandInZip } from './flat-odf';   // 【追加 0.3381】【変更 0.3382】odfStandIn*   // 【追加 0.1136】【変更 0.1137】officeXmlKindOf
+import { flatOpcKindOf, flatOpcToZip, officeXmlKindOf } from './flat-opc';   // 【追加 0.1136】【変更 0.1137】officeXmlKindOf
 import { isSpreadsheetMl, readSpreadsheetMl } from './xmlss';   // 【追加 0.1137】
 import { wordMlToZip } from './wordml';   // 【追加 0.1138】
 import { flatOdfKind, readFlatOdt, readOdtZip } from './odt';   // 【追加 0.684】
@@ -140,7 +139,11 @@ export async function openOfficeFile(file: File, buf0?: ArrayBuffer | null) {
         const inner = unwrapJtdc(packed);
         cfb = readCfb(inner.buffer as ArrayBuffer);   // 【変更 0.414】展開した結果は自分だけの配列 (先頭から全部) なので、写さずに渡す (0.406 は写していて、展開した大きさの分だけ一時にメモリが多く要った)
         if (cfb.has('JSCompDocument')) throw new OfficeError('圧縮した一太郎文書の中がさらに圧縮されているため、表示できません。');
-        if (!cfb.has('DocumentText')) throw new OfficeError('圧縮した一太郎文書を展開しましたが、本文がありませんでした。');
+        // 【変更 0.3411】根に本文が無くても、シートに本文があれば読む (圧縮していない文書と同じ。0.460)。0.3410 までは根の本文だけを見て
+        // 断っていた (一太郎文書関係のコードレビュー 0.2905 の L-1)
+        const c = cfb;
+        if (!c.has('DocumentText') && !c.sub('ObjectSheets', 'DocSheet').some(n => /^DOCS_[0-9A-F]{4}$/i.test(n) && !!c.at('ObjectSheets', 'DocSheet', n, 'DocumentText')))
+          throw new OfficeError('圧縮した一太郎文書を展開しましたが、本文がありませんでした。');
       }
       if (cfb.has('EncryptedPackage')) throw new OfficeError('パスワードで保護 (暗号化) されているため表示できません。');
       const props = outerProps || readSummaryInfo(cfb.stream('\u0005SummaryInformation'));
@@ -197,14 +200,21 @@ export async function openOfficeFile(file: File, buf0?: ArrayBuffer | null) {
           };
         };
         const rp = partsOf();
-        const root: JtdModel = rootText ? readJtd(cfb.stream('DocumentText'), false, rp.boxes, rp.embeds, rp.link, rp.presses, rp.view, rp.font, rp.header, rp.lineMark)
-          : { blocks: [], boxes: [], images: [], vectors: [], formatted: null, anchors: [], warnings: ['このシートには本文がありません (一太郎の文書でも空のシートです)。'], stats: { chars: 0, ruby: 0, tables: 0, pageBreaks: 0, boxes: 0, images: 0, unsupported: 0 } };   // 【変更 0.460】根に本文が無いときは空のシート。【変更 0.254】画像の本文の位置 (0.255 図形、0.260 用紙、0.267 ページ番号の書式)
+        // 【変更 0.3411】根の本文の読み取りも try で囲む。読めなければ、シートがある文書は根を「読めませんでした」の空のシートにして
+        // ほかのシートを見せる (シートの無い文書は今までどおり開けない)。0.3410 までは根の例外で文書全体が開けなかった
+        // (一太郎文書関係のコードレビュー 0.2905 の M-2)
+        let rootErr: unknown = null;
+        let root: JtdModel;
+        if (rootText) {
+          try { root = readJtd(cfb.stream('DocumentText'), false, rp.boxes, rp.embeds, rp.link, rp.presses, rp.view, rp.font, rp.header, rp.lineMark); }
+          catch (e) { rootErr = e; root = { blocks: [], boxes: [], images: [], vectors: [], formatted: null, anchors: [], warnings: ['このシートの本文を読めませんでした (' + ((e as Error)?.message || e) + ')。'], stats: { chars: 0, ruby: 0, tables: 0, pageBreaks: 0, boxes: 0, images: 0, unsupported: 0 } }; }
+        } else root = { blocks: [], boxes: [], images: [], vectors: [], formatted: null, anchors: [], warnings: ['このシートには本文がありません (一太郎の文書でも空のシートです)。'], stats: { chars: 0, ruby: 0, tables: 0, pageBreaks: 0, boxes: 0, images: 0, unsupported: 0 } };   // 【変更 0.460】根に本文が無いときは空のシート。【変更 0.254】画像の本文の位置 (0.255 図形、0.260 用紙、0.267 ページ番号の書式)
         // 【追加 0.253】シート。読めないシートは空のシートとして並べる (ほかのシートは見られるように)
         let found = null;
         try { found = readJtdSheets(cfb); } catch (e) { console.warn('一太郎のシート:', e); found = null; }
         // 【追加 0.3143】ファイルが途中で切れていて、本文・図などの流れを一部しか読めなかった (今までは黙って読めた所までを出していた)
         const cutNote = () => { const cut = cfb.short?.() || []; if (cut.length) root.warnings.push('ファイルが途中で切れているため、一部しか表示していません (' + cut.slice(0, 3).join('・') + (cut.length > 3 ? ' ほか' : '') + ')。'); };
-        if (!found) { if (!rootText) throw new OfficeError('一太郎の文書として読めませんでした (本文がありません)。'); cutNote(); return jtdDoc(root, props, destroy, urls); }   // 【変更 0.460】
+        if (!found) { if (rootErr) throw rootErr; if (!rootText) throw new OfficeError('一太郎の文書として読めませんでした (本文がありません)。'); cutNote(); return jtdDoc(root, props, destroy, urls); }   // 【変更 0.460】
         // 【変更 0.460】根のシートは x.root (並びの頭とは限らない)。本文の無いシート・OLE のシートは、そう書いた空のシートとして並べる
         const empty = (why: string): JtdModel => ({ blocks: [], boxes: [], images: [], vectors: [], formatted: null, anchors: [], warnings: [why], stats: { chars: 0, ruby: 0, tables: 0, pageBreaks: 0, boxes: 0, images: 0, unsupported: 0 } });
         const sheets = found.sheets.map((x) => {
@@ -477,4 +487,4 @@ export function textTable(text: string, opts?: { delimiter?: string | null; name
   doc.delimiter = delim;
   return doc;
 }
-export const OfficeCore = { open: openOfficeFile, sniff: sniffOfficeFile, oleProps, textTable, parseDelimited, OfficeError, NumFmt, flatOpcToZip, flatOpcKindOf, officeXmlKindOf, wordMlToZip, flatOdfToZip, looksFlatOdfBytes, odfStandInKind, odfStandInZip };   // 【変更 0.3381】flatOdfToZip・looksFlatOdfBytes。【変更 0.3382】odfStandInKind・odfStandInZip   // 【変更 0.1136】flatOpcToZip・flatOpcKindOf。【変更 0.1137】officeXmlKindOf。【変更 0.1138】wordMlToZip   // 【変更 0.183】parseDelimited (文字の縮小画像の表)。【変更 0.296】即時実行関数の戻り値だったもの
+export const OfficeCore = { open: openOfficeFile, sniff: sniffOfficeFile, oleProps, textTable, parseDelimited, OfficeError, NumFmt, flatOpcToZip, flatOpcKindOf, officeXmlKindOf, wordMlToZip };   // 【変更 0.1136】flatOpcToZip・flatOpcKindOf。【変更 0.1137】officeXmlKindOf。【変更 0.1138】wordMlToZip   // 【変更 0.183】parseDelimited (文字の縮小画像の表)。【変更 0.296】即時実行関数の戻り値だったもの
