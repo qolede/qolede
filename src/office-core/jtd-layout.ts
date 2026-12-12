@@ -7,7 +7,7 @@ import { clipText } from '../common/text-clip';   // 【追加 0.1971】
 export interface JtdModel {
   blocks: JtdBlock[]; boxes: JtdBox[]; images: JtdImage[]; vectors: JtdVector[];
   snapTexts?: { n: number; texts: { s: string; font: string | null }[] }[]; warnings: string[]; stats: any;   // snapTexts は読めなかったシートには無い (0.327)
-  formatted: { blocks: JtdxBlocks; page: JtdxPageSetup | null; fonts: Map<number, string>; textBoxes?: JtdxTextBox[]; fixedFrames?: number[]; textFrames?: number[]; wrapFrames?: number[]; figures?: Map<number, JtdVector>; background?: JtdxBackground | null; footnotes?: { marker: string; blocks: JtdxBlocks }[] } | null; anchors: JtdToken[];   // 【変更 0.1020】textBoxes: 文字枠、fixedFrames: 用紙に固定した枠の番号
+  formatted: { blocks: JtdxBlocks; page: JtdxPageSetup | null; fonts: Map<number, string>; textBoxes?: JtdxTextBox[]; fixedFrames?: number[]; textFrames?: number[]; wrapFrames?: number[]; rightFrames?: number[]; figures?: Map<number, JtdVector>; background?: JtdxBackground | null; footnotes?: { marker: string; blocks: JtdxBlocks }[] } | null; anchors: JtdToken[];   // 【変更 0.1020】textBoxes: 文字枠、fixedFrames: 用紙に固定した枠の番号
 }
 /** 画像の URL の控え (文書を閉じるときに片付ける)。of: 画像 → URL、closed: 閉じた印 */
 export type JtdUrls = string[] & { of?: Map<object, string>; closed?: boolean };
@@ -627,6 +627,10 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
   //   本文の領域の 8 割以上を覆う文字枠 (用紙の飾り枠) はよけない。表のセルの中の目印・同じ高さにもう浮きのある枠はよけない。
   //   浮きを入れて用紙からあふれたら入れない
   const wrapFrames = new Set<number>((fm && fm.wrapFrames) || []);
+  const rightFrames = new Set<number>((fm && fm.rightFrames) || []);
+  // 【追加 0.3145】右寄せの枠 (/Frame の語 9 が 2)。横の位置は段の右端から測り、枠の右端を段の右端から横の位置 (語 11〜12) だけ左に置く。
+  //   見本で 2 つだけ (第１～３種電気主任技術者免状 の 7 枚目の割印の絵、一太郎の PDF では本文の右に置かれ、文字は左を流れる。
+  //   0.3144 までは左端から測って本文の左に置いていた)。語 9 が 1 の枠 (3 つ) は中央寄せの見込みだが、PDF で確かめられないので今のまま
   const wraps: { pg: JtdPage; y1: number; y2: number }[] = [];
   const wrapAround = (a: HTMLElement, lineTop: number, x: number, y: number, w: number, hh: number, box: boolean): HTMLElement | null => {
     const p = a.closest<HTMLElement>('.jtd-fp');
@@ -817,7 +821,12 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
       const PW = page.el.offsetWidth, PH = page.el.offsetHeight;
       for (const [o, g, vec] of objs) {
         let w = Math.max(1, g.width / 100 * MM), hh = Math.max(1, g.height / 100 * MM);
-        const x0 = ox + g.x / 100 * MM, y0 = oy + g.y / 100 * MM;   // 【変更 0.1020】用紙に固定した枠は用紙の左上から
+        let x0 = ox + g.x / 100 * MM;
+        const y0 = oy + g.y / 100 * MM;   // 【変更 0.1020】用紙に固定した枠は用紙の左上から
+        if (t.frameRef !== undefined && rightFrames.has(t.frameRef) && !fixed) {   // 【追加 0.3145】右寄せ
+          const col = a.closest<HTMLElement>('.jtd-col') || page.body;
+          x0 = ox + col.offsetWidth - g.x / 100 * MM - w;
+        }
         if (![w, hh, x0, y0].every(Number.isFinite)) continue;
         const k = PW > 0 && PH > 0 ? Math.min(1, PW / w, PH / hh) : 1;   // 用紙の大きさが分からない (画面の外) ときは 0.279 と同じ
         w *= k; hh *= k;
