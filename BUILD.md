@@ -185,7 +185,7 @@ git commit -m "Qolédé 0.NNN: 何を変えたか"
 | delivery/delivery-map | 成果品の地図 (管理ファイルの境界座標と写真の GPS。求め方は common/delivery-geo)。0.1066 から |
 | shell/second-window | 別の窓に写真・PDF を出す (SecondWindow)。0.1068 から |
 | formats/office/doc-fallback・formats/office/ppt-fallback | .doc の 3 番目の予備 (@file-viewer/doc) と .ppt の予備 (@file-viewer/ppt)。0.1082・0.1085 から |
-| formats/media/ts-remux・formats/media/avi | AVCHD (.mts・.m2ts) を MP4 に詰め替える所と、AVI (Motion JPEG) を MP4 に作り直す所 (mediabunny)。0.1117・0.1121 から |
+| formats/media/ts-remux・formats/media/avi | AVCHD (.mts・.m2ts) を MP4 に詰め替える所と、AVI (Motion JPEG) を MP4 に作り直す所 (mediabunny)、再生できない動画の中の方式の名前 (0.3112 から MP4・3GP の標本の記述も読む)。0.1117・0.1121 から |
 | formats/media/mpeg-kind・formats/media/mpeg1 | MPEG のプログラムストリームと MPEG-1・MPEG-2 の見分け、MPEG-1 (.mpg) を pl_mpeg (WebAssembly) で読んで MP4 に作り直す所。0.1713 から |
 | formats/image/jpeg-fallback・formats/image/jpx-reduce | ブラウザが描けない JPEG の予備 (libjpeg-turbo の復号を写した jpeg-decode。0.1503 から TypeScript、0.1599 から rust/kernels の Rust) と、大きな JPEG 2000 を縮めて復号する所 (OpenJPEG)。0.1122・0.1123 から |
 | formats/image/photo-pair | 写真を 2 枚並べて比べる・明るさとコントラスト (PhotoPair)。0.1065 から |
