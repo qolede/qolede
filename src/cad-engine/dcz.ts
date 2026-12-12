@@ -1160,7 +1160,8 @@ function dczEmitter(c: {
         if (kind === 11) {
           const h = new CadHatch([vs], CadHatch.HatchType.SOLID, 'SOLID', 0, 1, pr);
           // 小さな塗り (鉄筋の断面・矢じりなど) は濃く塗る。大きな塗り (表題の枠など) は上の文字が読めるよう薄く塗る
-          //   (DynaCAD は塗りの色を別の表 (4.2) から取るらしく、表題の枠は暗い赤。その表の引き方は分かっていない)
+          //   【変更 0.3511】DynaCAD ビューアは塗りをペンの色の細かい網目で描くので、黒い地では暗い赤・暗い緑に見える
+          //   (別の色の表は使っていない。005 で拡大して確かめた)。白い地では薄く塗ると同じ見え方になる
           let area = 0;
           for (let k = 0; k < vs.length; k++) { const p = vs[k], q = vs[(k + 1) % vs.length]; area += p.x * q.y - q.x * p.y; }
           h.opaque = Math.abs(area) / 2 < 100 * sx * sx;
