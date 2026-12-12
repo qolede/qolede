@@ -185,6 +185,7 @@ describe('台帳の外で書き換えない', () => {
       "step-read.ts from '../../../vendor/occt/occt-import-js.wasm.gz.b64.txt?pack'",
       "ts-remux.ts from '../../../vendor/ac3/ac3.mjs.gz.b64.txt?pack'",   // 【追加 0.1125】@mediabunny/ac3 (mediabunny の import だけ本体に向ける)
       "worker.ts from '../vendor/occt/occt-import-js.glue.gz.b64.txt?raw'",
+      "xdw-read.ts from '../../../vendor/xdw/xdw.wasm.gz.b64.txt?pack'",   // 【追加 0.2662】rust/xdw (ezpzxdw-core) の wasm
     ]);
   });
   test('読んだ本文に手を加えるときは台帳の関数を通す', () => {

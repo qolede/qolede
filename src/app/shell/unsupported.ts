@@ -36,18 +36,9 @@ export function showUnsupported(message = '電子成果品ビューワは、こ�
 
 // 図形の無い図面の案内 (CadEmpty) は 0.1011 で formats/cad/cad-empty.ts へ移した
 
-// 【追加 0.2661】形式は分かるが表示できないファイルに、何のファイルかと開く方法を書く (DocuWorks)。
-// 今までは「このファイル形式のプレビューに対応していません」だけで、先頭が文字に見えると文字として出すこともあった。
-// 名前は拡張子で決める (DocuWorks の先頭は 0x60 の 1 バイトだけで、印として弱い)。当てはまらなければ null
-const KNOWN_UNSUPPORTED: Record<string, string> = {
-  xdw: 'DocuWorks 文書 (.xdw)',
-  xbd: 'DocuWorks バインダー (.xbd)',
-};
-export function knownUnsupportedText(name: string): string | null {
-  const m = /\.([^./\\]+)$/.exec(name);
-  const kind = m ? KNOWN_UNSUPPORTED[m[1].toLowerCase()] : undefined;
-  if (!kind) return null;
-  return 'このファイルは ' + kind + ' です。電子成果品ビューワは DocuWorks の形式に対応していません。' +
-    '無料の DocuWorks Viewer Light (富士フイルムビジネスイノベーションの配布) で開けます。' +
+// 【追加 0.2662】DocuWorks の文書を表示できなかったとき (保護された文書・壊れた文書) に添える、ほかの開き方。
+// 0.2661 では DocuWorks を開けなかったので、どの DocuWorks のファイルにもこの案内を出していた (knownUnsupportedText)
+export function docuworksHelp(): string {
+  return '無料の DocuWorks Viewer Light (富士フイルムビジネスイノベーションの配布) なら開けることがあります。' +
     '電子納品では、受注者に PDF で出し直してもらうこともできます。';
 }
