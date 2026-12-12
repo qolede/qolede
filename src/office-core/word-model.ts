@@ -17,6 +17,8 @@ export interface DocPap {
   tdef?: number[]; rowH?: number; shd80?: number[]; shd?: number[];
   /** 【追加 0.3466】表全体の罫線 (sprmTTableBorders・80)・セルの範囲の罫線 (sprmTSetBrc・80。[始め, 終わり, 8 は Brc・4 は Brc80])・表の揃え */
   tbrc?: number[]; tbrc80?: number[]; tsetbrc?: number[][]; tjc?: number;
+  /** 【追加 0.3469】箇条書き・段落番号 (sprmPIlfo: 1 からの LFO の番号、sprmPIlvl: 段) */
+  ilfo?: number; ilvl?: number;
 }
 /** セクション (用紙。cpEnd は終わりの文字の位置、pitch は行送り pt) */
 export interface DocSect {
