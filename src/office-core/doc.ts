@@ -5,6 +5,7 @@ import { UTF16 } from './xls';
 import { TWIPS_PER_PT, twPx } from './units';
 import { dibToBmp } from './dib';
 import { drawShape } from './rtf-shape';
+import { metafileSvg } from './metafile';   // 【追加 0.3462】Word 6.0 / 95 の WMF の図
 import type { Cfb } from './cfb';
 import { charsetCodepage, codepageDecoder } from './ansi-codepage';   // 【追加 0.1084】Word 6.0 / 95 の文字
 import type { DocShape } from './rtf-shape';
@@ -73,8 +74,8 @@ const W6_SPRM: Record<number, [number, number]> = {
   142: [1, 0], 143: [1, 0], 144: [2, 0x500B], 145: [2, 0], 146: [1, 0], 147: [1, 0], 148: [2, 0], 149: [2, 0], 150: [1, 0], 151: [1, 0],
   152: [1, 0], 153: [1, 0], 154: [2, 0], 155: [2, 0], 156: [2, 0], 157: [2, 0], 158: [1, 0], 159: [1, 0], 160: [2, 0], 161: [2, 0],
   162: [1, 0], 164: [2, 0xB01F], 165: [2, 0xB020], 166: [2, 0xB021], 167: [2, 0xB022], 168: [2, 0x9023], 169: [2, 0x9024], 170: [2, 0],
-  171: [2, 0], 182: [2, 0], 183: [2, 0], 184: [2, 0], 185: [1, 0], 186: [1, 0], 187: [12, 0], 188: [-2, 0], 189: [2, 0x9407], 190: [-2, 0],
-  191: [-1, 0], 192: [4, 0], 193: [5, 0], 194: [4, 0], 195: [2, 0], 196: [4, 0], 197: [2, 0], 198: [2, 0], 199: [5, 0], 200: [4, 0],
+  171: [2, 0], 182: [2, 0], 183: [2, 0], 184: [2, 0], 185: [1, 0], 186: [1, 0], 187: [12, 0], 188: [-2, 0], 189: [2, 0x9407], 190: [-2, 0xD608],
+  191: [-1, 0xD609], 192: [4, 0], 193: [5, 0], 194: [4, 0], 195: [2, 0], 196: [4, 0], 197: [2, 0], 198: [2, 0], 199: [5, 0], 200: [4, 0],
 };
 /** 【追加 0.1084】Word 6.0 / 95 の書式の指定を、Word 97 の番号に直して並べる。知らない番号に出会ったら、そこで読むのをやめる
  * (長さが分からないので先へ進めない)。書体 (93) は欧文と和文の両方に当てる */
@@ -211,7 +212,7 @@ export function readDoc(cfb: Cfb): DocModel {
   const readBte = (pr: { fc: number; lcb: number }, isPap: boolean) => {
     const runs: DocFkpRun[] = [];
     if (!pr.lcb) return runs;
-    // 【変更 0.1084】Word 6.0 / 95 はページの番号が 2 バイト、段落の FKP の BX が 7 バイト、段落のスタイルの番号が 1 バイト
+    // 【変更 0.1084】Word 6.0 / 95 はページの番号が 2 バイト、段落の FKP の BX が 7 バイト
     const n = Math.floor((pr.lcb - 4) / (w6 ? 6 : 8));
     for (let i = 0; i < n; i++) {
       const pn = w6 ? tdv.getUint16(pr.fc + (n + 1) * 4 + i * 2, true) : tdv.getUint32(pr.fc + (n + 1) * 4 + i * 4, true) & 0x3FFFFF;
@@ -224,10 +225,13 @@ export function readDoc(cfb: Cfb): DocModel {
         if (isPap) {
           b = wd[base + (crun + 1) * 4 + k * (w6 ? 7 : 13)] * 2;
           if (b && w6) {
+            // 【修正 0.3462】Word 6.0 / 95 の段落のスタイルの番号も 2 バイト (1 バイトなのは Word 2.0。LibreOffice の WW8Fkp と同じ)。
+            // 0.3461 までは 1 バイトと読み、上のバイト (0) を書式の指定の番号と取り違えてそこで読むのをやめ、段落の書式
+            // (揃え・字下げ・表の行の印・表の行の書式など) をすべて落としていた
             const cb = wd[base + b] * 2;
             const q = base + b + 1;
-            istd = wd[q];
-            s = q + 1; e = Math.min(base + 511, q + cb);
+            istd = dv.getUint16(q, true);
+            s = q + 2; e = Math.min(base + 511, q + cb);
           } else if (b) {
             let cb = wd[base + b];
             let q = base + b + 1;
@@ -501,7 +505,7 @@ export function readDoc(cfb: Cfb): DocModel {
         // 行の終わり: 行の書式 (列の幅・結合・罫線) を読む
         // 【修正 0.900】文書全体で作る行の書式のセルの数に上限を置く。0.887 までは、段落の書式 1 つが本文の全部を覆う文書で、
         // 行の終わりの印 1 バイトごとに 200 セルの行を作り、37 KB で 750 MB 使った (0.877 のレビュー R5)
-        const tap = readTap(P, wd, dv);
+        const tap = readTap(P, wd, dv, w6);
         tapCells += tap.cells ? tap.cells.length : 0;
         if (tapCells > DOC_TABLE_CELLS) throw new OfficeError(TABLE_CELLS_MSG);
         blocks.push({ row: true, cells: rowCells, tap });
@@ -555,8 +559,18 @@ export function readDoc(cfb: Cfb): DocModel {
   return { blocks, sects, notes, txbx, data, mainLen, word6: w6 };
 }
 
+// 【追加 0.3462】Word 6.0 / 95 の罫線 (BRC 2 バイト): 太さ 3 ビット (0.75 pt 単位。6・7 は破線・点線の太さ 1)、種類 2 ビット、
+// 影 1 ビット、色 5 ビット、間隔 5 ビット。Word 97 の形 (太さ 1/8 pt・種類・色) に直す (LibreOffice の WW8_BRC(WW8_BRCVer6) と同じ)
+export function brcWord6(v: number): DocBrc {
+  let w = v & 7, type = (v >> 3) & 3;
+  if (w > 5) { type = w; w = 1; }
+  return { w: w * 6, type, ico: (v >> 6) & 0x1F };
+}
+
 // 表の行の書式 (sprmTDefTable): 列の境目・結合・罫線・塗り
-function readTap(P: DocPap, wd: Uint8Array, dv: DataView): DocTap {
+// 【変更 0.3462】Word 6.0 / 95 (sprm 190) も読む。セルの書式 (TC) は 10 バイト (印 2 + 罫線 2 バイト × 4) で、Word 97 の 20 バイトと違う。
+// 0.3461 までは Word 6.0 / 95 の行の書式を読まず、どの表も列を同じ幅にしていた
+function readTap(P: DocPap, wd: Uint8Array, dv: DataView, w6 = false): DocTap {
   if (!P.tdef) return { rowH: P.rowH || 0 };
   const [s] = P.tdef;
   const n = wd[s];
@@ -565,11 +579,16 @@ function readTap(P: DocPap, wd: Uint8Array, dv: DataView): DocTap {
   const cells: DocTapCell[] = [];
   const tcBase = s + 1 + (n + 1) * 2;
   const brc80 = (o: number): DocBrc => ({ w: wd[o], type: wd[o + 1], ico: wd[o + 2] });
+  const brc6 = (o: number): DocBrc => brcWord6(dv.getUint16(o, true));
+  const tcSize = w6 ? 10 : 20;
   for (let i = 0; i < n; i++) {
-    const o = tcBase + i * 20;
-    const ok = o + 20 <= P.tdef[1];
+    const o = tcBase + i * tcSize;
+    const ok = o + tcSize <= P.tdef[1];
     const f = ok ? dv.getUint16(o, true) : 0;
-    cells.push({
+    cells.push(w6 ? {
+      w: x[i + 1] - x[i], merged: !!(f & 2), first: !!(f & 1), vmerge: false, vrestart: false, valign: 0, vertical: false,
+      brc: ok ? { t: brc6(o + 2), l: brc6(o + 4), b: brc6(o + 6), r: brc6(o + 8) } : null
+    } : {
       w: x[i + 1] - x[i], merged: !!(f & 2), first: !!(f & 1), vmerge: !!(f & 0x20), vrestart: !!(f & 0x40),
       valign: (f >> 7) & 3, vertical: !!(f & 4),
       brc: ok ? { t: brc80(o + 4), l: brc80(o + 8), b: brc80(o + 12), r: brc80(o + 16) } : null
@@ -597,13 +616,24 @@ function readTap(P: DocPap, wd: Uint8Array, dv: DataView): DocTap {
 // 【追加 0.860】図の位置 → 取り出した結果 (表示 1 回ぶんの URL の入れ物ごと。入れ物が捨てられれば一緒に消える)
 const docPicCache = new WeakMap<OfficeUrls, Map<number, ReturnType<typeof docPicture>>>();
 // Data の流れにある図 (PICF + OfficeArt) から画像を取り出す
-function docPicture(data: Uint8Array | null, off: number, urls: OfficeUrls) {
-  if (!data || off + 68 > data.length) return null;
+// 【変更 0.3462】Word 6.0 / 95 (word6) の図も描く。PICF (58 バイト) のすぐ後に WMF (頭 18 バイト + 命令) がそのまま入っている
+// (写像モード mm が 1〜8。大きさは mfp の xExt・yExt で 0.01 mm)。0.3461 までは OfficeArt として読み、図を出さなかった
+function docPicture(data: Uint8Array | null, off: number, urls: OfficeUrls, word6 = false) {
+  if (!data || off + (word6 ? 58 : 68) > data.length) return null;
   const dv = new DataView(data.buffer, data.byteOffset, data.byteLength);
   const lcb = dv.getUint32(off, true), cbHeader = dv.getUint16(off + 4, true), mm = dv.getUint16(off + 6, true);
   const w = dv.getInt16(off + 28, true) * dv.getUint16(off + 32, true) / 1000;
   const hh = dv.getInt16(off + 30, true) * dv.getUint16(off + 34, true) / 1000;
   const out: { w: number; h: number; media: DocMedia | null } = { w: twPx(w), h: twPx(hh), media: null };
+  if (word6) {
+    if (mm < 1 || mm > 8 || cbHeader < 58 || lcb <= cbHeader) return out;
+    const wmf = data.subarray(off + cbHeader, Math.min(data.length, off + lcb));
+    const toHmm = (v: number, goal: number) => (v > 0 ? v : Math.round(goal * 2540 / 1440));
+    let svg: string | null = null;
+    try { svg = metafileSvg('wmf', wmf, toHmm(dv.getInt16(off + 8, true), dv.getInt16(off + 28, true)), toHmm(dv.getInt16(off + 10, true), dv.getInt16(off + 30, true))); } catch (e) { svg = null; }
+    out.media = svg ? mediaFromBytes(new TextEncoder().encode(svg), urls, null) : { kind: 'wmf' };
+    return out;
+  }
   let p = off + cbHeader;
   if (mm === 0x66) p += 1 + data[p];
   const end = Math.min(data.length, off + lcb);
@@ -760,7 +790,7 @@ export async function renderDoc(model: DocModel, host: HTMLElement, urls: Office
         let pics = docPicCache.get(urls);
         if (!pics) docPicCache.set(urls, pics = new Map());
         let pic = pics.get(it.pic);
-        if (pic === undefined) pics.set(it.pic, pic = docPicture(model.data, it.pic, urls));
+        if (pic === undefined) pics.set(it.pic, pic = docPicture(model.data, it.pic, urls, model.word6));
         if (pic?.media?.url) {
           const img = htmlEl('img', 'ofd-docimg');
           img.alt = '';
