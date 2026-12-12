@@ -257,6 +257,7 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
         if (t.halfSp) nt.halfSp = true;   // 【追加 0.616】
         if (t.jwwGlyphs) nt.jwwGlyphs = t.jwwGlyphs;   // 【追加 0.2581】
         if (t.jwwCell) nt.jwwCell = true;   // 【追加 0.2583】
+        if (t.jwwEmbed !== undefined) nt.jwwEmbed = t.jwwEmbed;   // 【追加 0.2585】埋め込み文字
         if (t.bold) nt.bold = true;   // 【追加 0.1232】
         entities[i] = nt;
       }
@@ -520,6 +521,7 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
             if (e.halfSp) nt.halfSp = true;   // 【追加 0.616】
             if (e.jwwGlyphs) nt.jwwGlyphs = e.jwwGlyphs;   // 【追加 0.2581】特殊文字の字の並び
             if (e.jwwCell) nt.jwwCell = true;   // 【追加 0.2583】字の枠の下の端が始点
+            if (e.jwwEmbed !== undefined) nt.jwwEmbed = e.jwwEmbed;   // 【追加 0.2585】埋め込み文字
             if (e.mirror) nt.mirror = e.mirror;   // 【追加 0.706】文字の鏡像の印 (ブロックの鏡像の置き方での文字の扱いは今までどおり)
             if (e.oblique) nt.oblique = e.oblique;   // 【追加 0.971】斜体の角度
             if (e.bold) nt.bold = true;   // 【追加 0.1232】太字

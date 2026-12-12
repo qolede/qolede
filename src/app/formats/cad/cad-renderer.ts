@@ -1,12 +1,13 @@
 import type { CadLayer, HatchPatLine } from '../../../cad-engine/model';   // 【追加 0.706】
 import { Bounds2D, CadArc, CadBlock, CadCircle, CadColor, CadDimension, CadDocument, CadEllipse, CadEntity, CadHatch, CadInsert, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadWipeout, CadXline, CoordinateTransform, DocumentPostProcessor, EntityProperties, PaperLayout, Point2D, SplineEvaluator } from '../../../cad-engine/index';   // 【追加 0.299】0.298 までは window から名前で使っていた
 import { SxfRasterView } from './sxf-raster';   // 【追加 0.576】
+import { jwwEmbedText } from '../../../cad-engine/jww-embed';   // 【追加 0.2585】
 import { CadGrid } from './cad-grid';   // 【追加 0.1169】
 import { findFrames } from './cad-frames';   // 【追加 0.1170】
 import type { FrameBox } from './cad-frames';
 import { CAD_FIRST_SLICE_ENTS, CAD_FIRST_SLICE_MS, CAD_FRAME_ENTS, CAD_SNAP_POINTS, CAD_GRID_GAP_SCAN, CAD_GRID_MIN_ENTS, CAD_PROGRESSIVE_MS, CAD_SLICE_CHECK, CAD_SLICE_MS } from '../../../common/limits';   // 【追加 0.1169】
 import type { RasterImg } from './sxf-raster';
-import { FitInsets, JwwColor, ViewTheme, WheelZoomDir } from '../../base/view-prefs';   // 【変更 0.978】FitInsets
+import { FitInsets, JwwColor, JwwEmbed, ViewTheme, WheelZoomDir } from '../../base/view-prefs';   // 【変更 0.978】FitInsets
 import { ViewMode } from '../../base/view-mode';   // 【追加 0.514】   // 【変更 0.444】0.443 までは 00-prelude から
 // 【追加 0.342】型。レイヤ名 → そのレイヤの図形 (描く前に仕分けたもの)
 export type LayerCache = Record<string, CadEntity[]>;
@@ -2297,9 +2298,24 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     ctx.arc(p[0], p[1], r, 0, Math.PI * 2); // PDFRendererに合わせて点を小さく
     ctx.fill();
   }
+  /** 【追加 0.2585】埋め込み文字を置き換えた文字 (置き換えないなら null)。ファイルの場所・保存日時は表示中のファイル、メモは見出しの $MEMO */
+  _jwwEmbed(ent: CadText): string | null {
+    const f = this.fileData && this.fileData.file;
+    const path = String((f && f.customPath) || (this.fileData && this.fileData.name) || '');
+    const saved = f && f.lastModified > 0 ? new Date(f.lastModified) : null;
+    const h = this.doc && this.doc.header ? this.doc.header() : null;
+    const memo = h ? String((typeof (h as { variable?: unknown }).variable === 'function' ? (h as { variable(n: string): unknown }).variable('$MEMO') : (h as Record<string, unknown>)['$MEMO']) ?? '') : '';
+    return jwwEmbedText(ent.txt, { path, saved, now: new Date(), scale: ent.jwwEmbed || 1, memo });
+  }
   /** 【変更 0.1673】1 行の文字を描く。0.1672 までは renderEntity の中にあった (中身は同じ) */
   _paintText(ent: CadText, effectiveScale: number) {
     const ctx = this.ctx;
+    // 【追加 0.2585】JWW の埋め込み文字 (ファイル名・日付・縮尺など)。設定でオンにしたときだけ置き換える (Jw_cad の既定と同じに、既定は書いたまま)。
+    //   置き換えた文字は元の文字の幅に縮めず、字の大きさのまま並べる
+    if (ent.jwwEmbed !== undefined && JwwEmbed.current) {
+      const rep = this._jwwEmbed(ent);
+      if (rep !== null) ent = Object.assign(Object.create(ent) as CadText, { txt: rep, jwwGlyphs: undefined, fitW: NaN });
+    }
     // 【追加 0.1232】JWW の文字の背景 (見出しの m_nMojiBG の一の位)。2 = 字の輪郭を背景色で縁取る、3 = 文字の範囲 (増寸法 pad mm 広げる) を背景色で塗る。
     //   どちらも字の下に背景色を置いてから字を描く (重なった線が字の周りだけ消える)
     const tbg = ent instanceof CadText && this.doc && this.doc._jww && this.doc._jww.textBg;
