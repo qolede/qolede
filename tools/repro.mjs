@@ -34,7 +34,7 @@ let ok = true;
 if (!a.equals(b)) { show('2 回の組み立て', a, b); ok = false; }
 else console.log(`2 回の組み立ては同じ: ${a.length} バイト sha256 ${sha256Of(a)}`);
 
-const ver = /const APP_VERSION = '0\.(\d+)';/.exec(fs.readFileSync(path.join(srcDir, 'scripts', 'landing.js'), 'utf8'))[1];
+const ver = /const APP_VERSION = '0\.(\d+)';/.exec(fs.readFileSync(path.join(srcDir, 'scripts', 'landing.ts'), 'utf8'))[1];
 const rel = [releaseName(ver), 'Qolédé' + ver.padStart(4, '0') + '.html'].map(n => path.resolve(root, '..', n)).find(f => fs.existsSync(f)) || path.resolve(root, '..', releaseName(ver));
 if (fs.existsSync(rel)) {
   const c = fs.readFileSync(rel);

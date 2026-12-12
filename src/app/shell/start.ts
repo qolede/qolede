@@ -298,7 +298,7 @@ RecentOpen.opener = async (e) => {
 };
 RecentOpen.init();
 // 【追加 0.1811】選ぶ画面 (showDirectoryPicker) の結果を受けて読む。「電子成果品フォルダを開く」と、本体が動き出す前に押されたとき
-// (src/scripts/landing.js がその場で選ぶ画面を開く。takeEarlyClicks) で共通。鍵 (lockFolderBtn) は呼ぶ側が取る
+// (src/scripts/landing.ts がその場で選ぶ画面を開く。takeEarlyClicks) で共通。鍵 (lockFolderBtn) は呼ぶ側が取る
 async function openPickedFolder(pick: Promise<FileSystemDirectoryHandle>) {
   let dirHandle: FileSystemDirectoryHandle;
   try {
@@ -406,7 +406,7 @@ if (new URLSearchParams(location.search).has('test')) {
 // 読む。使えないブラウザは webkitGetAsEntry でたどる。どちらも drop の処理の中ですぐに取り出す
 // (処理を抜けると DataTransfer の中身は読めなくなる)。
 // 【追加 0.3361】落とした物を drop の処理の中ですぐ取り出した形。起動画面へのドロップと、本体が動き出す前のドロップ
-// (src/scripts/landing.js が受け止めて window.QdEarlyFolder.drop に置く。takeEarlyClicks) で共通
+// (src/scripts/landing.ts が受け止めて window.QdEarlyFolder.drop に置く。takeEarlyClicks) で共通
 type Dropped = NonNullable<NonNullable<Window['QdEarlyFolder']>['drop']>;
 function dropOf(e: DragEvent): Dropped {
   const items = Array.from((e.dataTransfer && e.dataTransfer.items) || []).filter(it => it.kind === 'file');
@@ -1243,8 +1243,8 @@ global.EDelivViewer = Object.assign(global.EDelivViewer || {}, {   // 【変更 
   geo: GeoOverlay   // 【追加 0.955】
 });
 // -------------------------------------------------------------------------------------------------
-// 【追加 0.1811】本体が動き出す前に押されたボタンを受け取る (src/scripts/landing.js)。ここは本体の最後 (shell/start が最後に読まれる)。
-// フォルダ: landing.js がその場で開いた選ぶ画面の結果を、いつもと同じ流れで読む。showDirectoryPicker の無いブラウザーで押されたときと、
+// 【追加 0.1811】本体が動き出す前に押されたボタンを受け取る (src/scripts/landing.ts)。ここは本体の最後 (shell/start が最後に読まれる)。
+// フォルダ: landing.ts がその場で開いた選ぶ画面の結果を、いつもと同じ流れで読む。showDirectoryPicker の無いブラウザーで押されたときと、
 // ZIP を開くが押されたときは、押してから 4 秒までならここで押し直す (利用者の操作の権利が残っている間。過ぎていれば、もう一度押すよう知らせる)
 function takeEarlyClicks() {
   const early = window.QdEarlyFolder;
@@ -1260,7 +1260,7 @@ function takeEarlyClicks() {
   } else if (early.folderAt) {
     if (recent(early.folderAt)) folderBtn.click(); else loadingStatus.innerText = '準備ができました。もう一度押してください。';
   } else if (early.drop) {
-    // 【追加 0.3361】本体が動き出す前に落とした物 (src/scripts/landing.js)。落とした物は覚えてあるので、時間がたっていても開く
+    // 【追加 0.3361】本体が動き出す前に落とした物 (src/scripts/landing.ts)。落とした物は覚えてあるので、時間がたっていても開く
     const d = early.drop;
     early.drop = null;
     loadingStatus.innerText = '';

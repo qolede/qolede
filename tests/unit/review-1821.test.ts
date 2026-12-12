@@ -51,7 +51,7 @@ describe('R1 takeEarlyRecent', () => {
 });
 
 describe('R2 recentDay', () => {
-  test('その地の暦の年-月-日 (landing.js と同じ形)', () => {
+  test('その地の暦の年-月-日 (landing.ts と同じ形)', () => {
     expect(recentDay(new Date(2026, 11, 10, 23, 59).getTime())).toBe('2026-12-10');
     expect(recentDay(new Date(2026, 11, 11, 0, 0).getTime())).toBe('2026-12-11');
     expect(recentDay(new Date(2027, 0, 1, 0, 0).getTime())).toBe('2027-1-1');

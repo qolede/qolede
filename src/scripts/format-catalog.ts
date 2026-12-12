@@ -126,8 +126,7 @@
       // ==== データここまで ====
       (function () {
         // カード → 一覧の群 (と拡張子の絞り込み)。【変更 0.1841】管理ファイルの欄 (mgmt) はテキストなどの欄にまとめた。saf は CAD の群 (0.922)
-        /** @type {Record<string, (g: string, ext: string[]) => boolean>} */
-        const PICK = {
+        const PICK: Record<string, (g: string, ext: string[]) => boolean> = {
           doc: (g) => g === 'doc' || g === 'office' || g === 'ebook',   // 【変更 0.1140】EPUB も
           cad: (g, ext) => g === 'cad' || g === 'points' || (g === 'text' && ext.includes('saf')),   // 【変更 0.922】SXF の属性ファイル (saf) は CAD 図面の欄に
           photo: (g) => g === 'image',   // 【変更 0.1841】動画・音声は別の欄に (0.875〜0.1840 は写真の欄に入れていた)
@@ -135,15 +134,13 @@
           audio: (g) => g === 'audio',   // 【追加 0.1841】
           video: (g) => g === 'video'   // 【追加 0.1841】
         };
-        /** @param {string} tag @param {string} [cls] @param {string} [text] */
-        const el = (tag, cls, text) => {
+        const el = (tag: string, cls?: string, text?: string) => {
           const e = document.createElement(tag);
           if (cls) e.className = cls;
           if (text !== undefined) e.textContent = text;
           return e;
         };
-        /** @param {HTMLDetailsElement} d */
-        const build = (d) => {
+        const build = (d: HTMLDetailsElement) => {
           if (d.dataset.qdBuilt) return;
           const pick = PICK[d.dataset.qdCat || ''];
           if (!pick) return;
@@ -164,7 +161,7 @@
               // 【変更 0.946】参考の URL は空白で区切って複数書ける (2 つ目からは「参考2」「参考3」…)
               const urls = r.url ? r.url.split(' ').filter(Boolean) : [];
               urls.forEach((u, k) => {
-                const a = /** @type {HTMLAnchorElement} */ (el('a', '', k ? '参考' + (k + 1) : '参考'));
+                const a = el('a', '', k ? '参考' + (k + 1) : '参考') as HTMLAnchorElement;
                 a.href = u;
                 a.target = '_blank';
                 a.rel = 'noopener noreferrer';
@@ -178,7 +175,7 @@
           }
           d.appendChild(box);
         };
-        const all = () => /** @type {HTMLDetailsElement[]} */ (Array.from(document.querySelectorAll('#start-screen details.qd-fmt-more[data-qd-cat]')));
+        const all = () => Array.from(document.querySelectorAll<HTMLDetailsElement>('#start-screen details.qd-fmt-more[data-qd-cat]'));
         for (const d of all()) d.addEventListener('toggle', () => { if (d.open) build(d); });
         window.addEventListener('beforeprint', () => { all().forEach(build); });
       })();

@@ -4,7 +4,7 @@ import path from 'node:path';
 import { describe, expect, test } from 'vitest';
 
 const root = path.resolve(__dirname, '../..');
-const js = fs.readFileSync(path.join(root, 'src/scripts/format-catalog.js'), 'utf8');
+const js = fs.readFileSync(path.join(root, 'src/scripts/format-catalog.ts'), 'utf8');
 const groups = JSON.parse((/const QD_FORMATS = (\[[\s\S]*?\]);\n/.exec(js) as RegExpExecArray)[1]) as { rows: { ext: string[]; url: string }[] }[];
 const row = (ext: string) => groups.flatMap(g => g.rows).find(r => r.ext.includes(ext))!;
 

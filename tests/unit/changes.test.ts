@@ -25,7 +25,7 @@ describe('変更履歴のファイル', () => {
 
 describe('HTML の冒頭', () => {
   const src = fs.readFileSync('src/html/00-head-changelog.html', 'utf8');
-  const js = fs.readFileSync('src/scripts/landing.js', 'utf8');
+  const js = fs.readFileSync('src/scripts/landing.ts', 'utf8');
   const ver = (/const APP_VERSION = '0\.(\d+)';/.exec(js) as RegExpExecArray)[1];
   const html = assemble().toString('utf8');
   test('ソースには置き場の印だけがあり、履歴の本文が無い', () => {

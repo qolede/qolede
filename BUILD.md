@@ -4,7 +4,7 @@ Qolédé のソースから配布の HTML (`Qolede0NNN.html`) を組み立てる
 
 ## 用意 (最初に 1 回)
 
-Node.js (LTS) が入っていること。このフォルダで:
+Node.js (LTS、22.13 以降。0.3757 から起動画面のスクリプトの型を Node の stripTypeScriptTypes で消す) が入っていること。このフォルダで:
 
 ```
 npm install
@@ -16,7 +16,7 @@ PowerShell で `node` が見つからないときは、新しい PowerShell を�
 
 ```
 npm run bump                 # 版を 1 つ上げる (両フォルダの最大の版 + 1)。割り当ての版があれば npm run bump -- 0290
-                             #   src/scripts/landing.js の APP_VERSION・APP_UPDATED が変わり、
+                             #   src/scripts/landing.ts の APP_VERSION・APP_UPDATED が変わり、
                              #   docs/changes/0NNN.md に変更点の欄ができる
 (src/ を直す。変更点の欄に、何をなぜ変えたかを書く)
 npm run verify -- --base tests/regress/out/<前の版>   # 確かめをまとめて走らせる (0.447 から。下の「まとめて確かめる」)
@@ -41,12 +41,12 @@ git commit -m "Qolédé 0.NNN: 何を変えたか"
 
 | 直したいもの | ファイル |
 |---|---|
-| 版番号・更新日 | `src/scripts/landing.js` の `APP_VERSION`・`APP_UPDATED` と `src/html/00-head-changelog.html` の `<title>` (どれも `npm run bump` が書き換える) |
+| 版番号・更新日 | `src/scripts/landing.ts` の `APP_VERSION`・`APP_UPDATED` と `src/html/00-head-changelog.html` の `<title>` (どれも `npm run bump` が書き換える) |
 | 変更履歴 | `docs/changes/0NNN.md` (版ごとに 1 ファイル。0.564 から。0.945 から HTML の冒頭には入れず、冒頭の注釈は版・著作権・使用許諾・ソースの置き場の数行だけ (`tools/assemble.mjs` の `headerLines`))。 |
 | `<head>` の meta・CSP | `src/html/00-head-changelog.html` の後半 |
 | 見た目 (CSS) | `src/styles/*.css` (画面の部分ごとに 8 つ。docs/css.md) |
 | 起動画面の HTML | `src/html/02-start-screen.html` |
-| 起動画面の版番号の表示と小さな仕掛け | `src/scripts/landing.js` |
+| 起動画面の版番号の表示と小さな仕掛け | `src/scripts/landing.ts` |
 | 本体画面の HTML (ツールバー・ツリー・表示欄など) | `src/html/04-app-screen.html` |
 | ファイル・関数・クラスの名前の付け方 | `docs/naming.md` (0.997 から。0.998 からファイル名の番号を外し、`src/app` を区分けのフォルダーに移していく。古い名前は `docs/renames.tsv` で引く) |
 | 本体の動き | `src/app/` の分野ごとのファイル (下の表)。0.300 から TypeScript。ファイルごとに import / export を持つ。`index.ts` がまとめて読み、最後の `shell/start.ts` が起動時の処理を動かす。入口は `src/entry/app-main.ts`。別のファイルの部品を新しく使うときは、そのファイルの先頭の import に足す |

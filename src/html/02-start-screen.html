@@ -167,9 +167,9 @@
             </div>
             <!-- 【変更 0.214】区分と主な拡張子を並べる (起動画面改善提案_0210 の B3)。拡張子は FileTypeConfig と同じ
                  【変更 0.494】説明が多すぎるので、区分ごとに要点 1 行 (qd-fmt-sum) だけを常に出し、拡張子と詳しい説明は
-                 畳んだ details (qd-fmt-more) に入れた。印刷の前には開く (landing.js の beforeprint)。
+                 畳んだ details (qd-fmt-more) に入れた。印刷の前には開く (landing.ts の beforeprint)。
                  【追加 0.840】開くと、形式ごとの一覧 (拡張子・形式・説明・規格・参考) も出す。data-qd-cat の区分の行を
-                 scripts/format-catalog.js が docs/format-catalog.md のデータから作る。 -->
+                 scripts/format-catalog.ts が docs/format-catalog.md のデータから作る。 -->
             <ul class="qd-grid qd-formats">   <!-- 【変更 0.1841】作者の文面どおり 6 項目 (写真・画像、CAD図面、文書、テキストなど、音声、動画)。管理ファイルはテキストなどに入れ、動画・音声を分けた -->
               <li class="qd-card">
                 <span class="qd-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z" /><circle cx="12" cy="13.5" r="3.5" /></svg></span>   <!-- 【追加 0.1844】 -->
@@ -306,7 +306,7 @@
           <!-- <p class="qd-cta-title">これで、見る。</p> -->
           <button class="qd-btn" type="button" data-open-folder><span class="qd-emoji">📁</span><span>電子成果品フォルダを開く</span></button>
           <p class="qd-drop-hint">フォルダをここへ<a href="https://ja.wikipedia.org/wiki/%E3%83%89%E3%83%A9%E3%83%83%E3%82%B0%E3%83%BB%E3%82%A2%E3%83%B3%E3%83%89%E3%83%BB%E3%83%89%E3%83%AD%E3%83%83%E3%83%97" target="_blank" rel="noopener noreferrer">ドラッグ＆ドロップ</a>してもO.K.</p>
-          <!-- 【追加 0.931】上と同じ ZIP の案内を、ページ下の「開く」の下にも置いた (作者の依頼)。「ZIP を開く」は上の #zip-btn を押したのと同じ (landing.js の data-open-zip) -->
+          <!-- 【追加 0.931】上と同じ ZIP の案内を、ページ下の「開く」の下にも置いた (作者の依頼)。「ZIP を開く」は上の #zip-btn を押したのと同じ (landing.ts の data-open-zip) -->
           <p class="qd-drop-hint qd-zip-hint">ZIP のまま納品された成果品は、<button type="button" class="qd-linkbtn" data-open-zip>ZIP を開く</button>か、ZIP ファイルをドラッグ＆ドロップ。</p>   <!-- 【変更 0.2721】体言止めに (作者の選択) -->
         </section>
       </main>

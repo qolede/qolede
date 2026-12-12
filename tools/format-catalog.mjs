@@ -1,4 +1,4 @@
-// 対応拡張子の一覧 (docs/format-catalog.md、正本) から、起動画面が使うデータ (src/scripts/format-catalog.js の印の間) を作る。
+// 対応拡張子の一覧 (docs/format-catalog.md、正本) から、起動画面が使うデータ (src/scripts/format-catalog.ts の印の間) を作る。
 //   node tools/format-catalog.mjs          (書き換える)
 //   node tools/format-catalog.mjs --check  (正本とデータが合っているかだけ確かめる。合わなければ 1 で終わる)
 // 【追加 0.840】md を直したら、これを走らせてデータを作り直す (データの側は直接直さない)。
@@ -25,14 +25,14 @@ for (const line of md.split('\n')) {
 }
 const fmts = groups;   // 【変更 0.912】形式の区分の表 (standard) は無くした
 const data = JSON.stringify(fmts, null, 0).replace(/\},\{"ext"/g, '},\n  {"ext"').replace(/\]\},\{"id"/g, ']},\n {"id"');
-const file = path.join(root, 'src', 'scripts', 'format-catalog.js');
+const file = path.join(root, 'src', 'scripts', 'format-catalog.ts');
 const src = fs.readFileSync(file, 'utf8');
 const A = '      // ==== データ (tools/format-catalog.mjs が作る。ここは直接直さない) ====\n', B = '      // ==== データここまで ====\n';
 const i = src.indexOf(A), j = src.indexOf(B);
 if (i < 0 || j < 0) { console.error('印が見つかりません'); process.exit(1); }
 const next = src.slice(0, i + A.length) + '      const QD_FORMATS = ' + data + ';\n' + src.slice(j);
 if (process.argv.includes('--check')) {
-  if (next !== src) { console.error('docs/format-catalog.md と src/scripts/format-catalog.js が合いません。node tools/format-catalog.mjs で作り直してください'); process.exit(1); }
+  if (next !== src) { console.error('docs/format-catalog.md と src/scripts/format-catalog.ts が合いません。node tools/format-catalog.mjs で作り直してください'); process.exit(1); }
   console.log('合っています (' + fmts.length + ' 群、' + fmts.reduce((s, x) => s + x.rows.length, 0) + ' 行)');
 } else {
   fs.writeFileSync(file, next);
