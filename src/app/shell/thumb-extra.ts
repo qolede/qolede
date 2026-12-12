@@ -30,6 +30,8 @@ import { GeoMap } from '../formats/geo/geo-map';
 import { GridRead } from '../formats/geo/grid-read';
 import { cellMeters, gridShade } from '../formats/geo/grid-view';
 import { fileExt } from '../../common/file-ext';   // 【追加 0.2261】拡張子の式を 1 つに (47 回目のレビュー RF1)
+import { adpcmBlock, isAdpcmHead, readWavHead } from '../formats/media/wav-adpcm';   // 【追加 0.3111】
+import type { WavHead } from '../formats/media/wav-adpcm';
 
 /** 一覧の縮小画像の canvas (thumbnails の ThumbCanvas と同じ形。回り込みの import を作らないよう、ここにも書く) */
 type ThumbCanvas = HTMLCanvasElement & { __renderedPx?: number };
@@ -299,6 +301,9 @@ export async function wavPeaks(file: File, cols: number): Promise<Wave | null> {
   const dv = new DataView(head.buffer);
   const tag = (o: number) => String.fromCharCode(head[o], head[o + 1], head[o + 2], head[o + 3]);
   if (head.length < 12 || tag(0) !== 'RIFF' || tag(8) !== 'WAVE') return null;
+  // 【追加 0.3111】IMA ADPCM・Microsoft ADPCM は、塊ごとに独り立ちしているので、cols か所の塊を 1 つずつ展開して拾う
+  const ah = readWavHead(head, file.size);
+  if (isAdpcmHead(ah)) return adpcmPeaks(file, ah, cols);
   let fmt = 0, ch = 0, rate = 0, bits = 0, align = 0, dataAt = -1, dataLen = 0;
   for (let p = 12; p + 8 <= head.length;) {
     const id = tag(p), len = dv.getUint32(p + 4, true);
@@ -326,6 +331,22 @@ export async function wavPeaks(file: File, cols: number): Promise<Wave | null> {
     lo[c] = mn; hi[c] = mx;
   }
   return { lo, hi, seconds: frames / rate };
+}
+async function adpcmPeaks(file: File, h: WavHead, cols: number): Promise<Wave | null> {
+  const blocks = Math.floor((h.dataLen + h.blockAlign - 1) / h.blockAlign);
+  if (!blocks) return null;
+  const lo = new Float32Array(cols), hi = new Float32Array(cols);
+  let samples = 0;
+  for (let c = 0; c < cols; c++) {
+    const k = Math.floor(c * blocks / cols), off = h.dataAt + k * h.blockAlign;
+    const s = adpcmBlock(h, new Uint8Array(await file.slice(off, Math.min(h.dataAt + h.dataLen, off + h.blockAlign)).arrayBuffer()));
+    let mn = 0, mx = 0;
+    for (let i = 0; i < s.length; i += h.channels) { const v = s[i] / 32768; if (v < mn) mn = v; if (v > mx) mx = v; }
+    lo[c] = mn; hi[c] = mx;
+    if (!samples) samples = s.length / h.channels;
+  }
+  // 長さは 1 塊の標本の数 × 塊の数 (最後の塊は短いことがあるが、波形の長さの表示には足りる)
+  return { lo, hi, seconds: samples * blocks / h.rate };
 }
 function drawWave(ctx: CanvasRenderingContext2D, size: number, w0: Wave) {
   // 列を描く幅に合わせて減らす (1 列 1 画素ほど)
