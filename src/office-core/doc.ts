@@ -15,6 +15,7 @@ import type { DocShape } from './rtf-shape';
 import type { OfficeUrls } from './prelude';
 // 【変更 0.442】DOC と RTF が分け合う型 (DocModel など) は word-model.ts へ、dibToBmp は dib.ts へ移した
 import type { DocChp, DocPap, DocSect, DocItem, DocPara, DocBrc, DocTapCell, DocTap, DocBlock, DocModel, DocImg } from './word-model';
+import { yieldToMain } from '../common/yield-main';   // 【追加 0.3756】K9
 // 【追加 0.326】型。書式の指定 (sprm) 1 つ (p は値の位置、len は値の長さ)
 interface DocSprm { sprm: number; p: number; len: number; }
 /** ピース表の 1 つ (文字の位置 cs〜ce がファイルの fc にある。comp は 1 文字 1 バイト) */
@@ -1381,7 +1382,7 @@ export async function renderDoc(model: DocModel, host: HTMLElement, urls: Office
       page.body.appendChild(renderDocTable(rows, renderPara));
       page.fresh = false;
     }
-    if (++n % 40 === 0) await new Promise(r => setTimeout(r, 0));
+    if (++n % 40 === 0) await yieldToMain();
   }
   const tail = (title: string | null, list: string[], numbered: boolean) => {
     if (!list.length) return;

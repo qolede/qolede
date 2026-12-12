@@ -109,7 +109,7 @@ async function decodeTiffPageNow(file: Blob, pageIndex: number, options: TiffDec
   try {
     buffer = await file.arrayBuffer();
   } catch (error) {
-    throw new Error('ファイルの読み込み中にエラーが発生しました: ' + errMessage(error));
+    throw new Error('ファイルの読み込み中にエラーが発生しました: ' + errMessage(error), { cause: error });
   }
   // 【追加 0.685】包めて、PDFium に任せる範囲 (縮小画像・カラーの主表示) なら PDFium で描く。だめなら自前の Worker へ
   const viaPdf = await renderTiffViaPdfium(buffer, pageIndex, options);

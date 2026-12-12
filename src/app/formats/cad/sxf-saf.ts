@@ -132,7 +132,7 @@ export const SxfSaf = {
   //   sxf.saf-figure.missing・dropped と同じ見方)。0.1098 までは件数だけを出し、片方にしか無い図形に気付けなかった
   matchText(atrf: string[], figIds: string[]) {
     const inSaf = new Set(figIds), inDwg = new Set(atrf);
-    const noSaf = [...inDwg].filter(id => !inSaf.has(id)), noDwg = [...inSaf].filter(id => id && !inDwg.has(id));
+    const noSaf = [...inDwg.difference(inSaf)], noDwg = [...inSaf].filter(id => id && !inDwg.has(id));
     const list = (a: string[]) => a.slice(0, 10).join('・') + (a.length > 10 ? ' ほか ' + (a.length - 10).toLocaleString('ja-JP') + ' 件' : '');
     let t = '図面の図形 ' + inDwg.size.toLocaleString('ja-JP') + ' 件・SAF の図形 ' + inSaf.size.toLocaleString('ja-JP') + ' 件';
     if (!noSaf.length && !noDwg.length) return t + '。図形識別番号はすべて合います';

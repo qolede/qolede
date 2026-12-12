@@ -3,6 +3,7 @@ import { htmlEl } from '../common/html';   // 【変更 0.1674】0.1673 まで�
 import type { JtdBlock, JtdBox, JtdImage, JtdToken, JtdVector } from './jtd';
 import type { JtdxBlock, JtdxBlocks, JtdxPara, JtdxTable, JtdxFeed, JtdxIndent, JtdxPageSetup, JtdxRow, JtdxCell, JtdxRun, JtdxTextBox, JtdxBackground } from './jtdx';
 import { clipText } from '../common/text-clip';   // 【追加 0.1971】
+import { yieldToMain } from '../common/yield-main';   // 【追加 0.3756】K9
 // 【追加 0.3541】数の並びの最大 (少なくとも init、さらに 1 以上)。Math.max(...並び) は要素が十数万で例外になるので 1 つずつ比べる
 const maxOf = (xs: number[], init: number) => { let m = Math.max(init, 1); for (const x of xs) if (x > m) m = x; return m; };
 // 【追加 0.314】型。readJtd (jtd-read) の結果
@@ -1030,7 +1031,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
           frameUp(el);
         }
       }
-      if (++n % 40 === 0) await new Promise(r => setTimeout(r, 0));
+      if (++n % 40 === 0) await yieldToMain();
     }
     return true;
   };
@@ -1041,7 +1042,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
       if (b.anchors) { const row = anchorRow(b); if (row) place(row); continue; }   // 【追加 0.254】
       if (b.rows) placeTable(b);
       else place(paraEl(b));
-      if (++n % 40 === 0) await new Promise(r => setTimeout(r, 0));
+      if (++n % 40 === 0) await yieldToMain();
     }
     return true;
   };

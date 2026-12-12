@@ -25,6 +25,7 @@ import { cellNumberText } from '../../office-core/xlsx';   // 【追加 0.3481�
 import { SpecCheck } from './spec-check-view';
 import { ExtractFiles } from './extract-files';   // 【追加 0.3471】
 import { searchResultCsv } from '../../common/extract-pack';   // 【追加 0.3471】
+import { yieldToMain } from '../../common/yield-main';   // 【追加 0.3756】K9
 
 type Kind = 'pdf' | 'office' | 'text' | 'epub';
 interface Part { label: string; page: number; text: string; ch?: number; }      // page: PDF のページ (0 始まり)。PDF 以外は -1。ch: EPUB の章 (読む順の番号)
@@ -109,7 +110,7 @@ export const FullText = {
           if (shown < FULLTEXT_SHOW_FILES) { shown++; list.appendChild(FullText.rowsOf(t, hits, query)); }
         }
       }
-      if (performance.now() - last > 120) { tell(); await new Promise(r => setTimeout(r, 0)); last = performance.now(); }
+      if (performance.now() - last > 120) { tell(); await yieldToMain(); last = performance.now(); }
     }
     FullText.running = false; FullText.syncBtn();
     tell();

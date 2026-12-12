@@ -22,6 +22,7 @@ import { GlNote } from '../../shell/gl-note';   // 【追加 0.1017】WebGL2 が
 import { streamBytes } from '../../../common/reader-context';   // 【追加 0.1632】
 import { htmlButton } from '../../../common/html';   // 【追加 0.1733】
 import { mbText } from '../../../common/size-text';   // 【追加 0.1991】
+import { yieldToMain } from '../../../common/yield-main';   // 【追加 0.3756】K9
 
 // ---- 色・陰影 (DOM に触れない。試験から呼ぶ) ----
 const STOPS: [number, number, number, number][] = [
@@ -139,7 +140,7 @@ async function readXyz(file: Blob, swap: boolean, alive: () => boolean, progress
     if (!alive()) return false;
     got += value.length;
     c.push(dec.decode(value, { stream: true }), false);
-    if (got - last > 8 << 20) { last = got; if (progress) progress(got / (file.size || 1)); await new Promise(r => setTimeout(r, 0)); }
+    if (got - last > 8 << 20) { last = got; if (progress) progress(got / (file.size || 1)); await yieldToMain(); }
   });
   if (!ok) throw new FormatError('止めました');
   c.push(dec.decode(), true);

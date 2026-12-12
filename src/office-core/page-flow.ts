@@ -8,6 +8,7 @@ import { TWIPS_PER_PT, twPx } from './units';
 import type { OfficeRel } from './prelude';
 import type { DmlCtx } from './dml';
 import type { WBorder, WFlow, WPPr, WRPr } from './docx';
+import { yieldToMain } from '../common/yield-main';   // 【追加 0.3756】K9
 // 【追加 0.325】型。セクション (用紙の大きさ・余白・段組み・文書グリッド・ヘッダーとフッターの関係 ID。長さは twip)
 interface WSect {
   pgW: number; pgH: number; mT: number; mB: number; mL: number; mR: number; hdr: number; ftr: number; cols: number; colSp: number;
@@ -178,7 +179,7 @@ const docxFlow = {
         ctx.sect = ns;
         flow.section(ns);
       }
-      if (++n % 30 === 0) await new Promise(r => setTimeout(r, 0));
+      if (++n % 30 === 0) await yieldToMain();
     }
     // 用紙の終わりが空 (最後の改ページの後ろに何も無い) なら、その用紙は出さない
     if (flow.pages.length > 1 && flow.cur.fresh && !flow.cur.body.textContent.trim() && !flow.cur.body.querySelector('img,svg')) {
@@ -596,7 +597,7 @@ const docxFlow = {
     let n = 0;
     for (const pg of pages) {
       if (stale && stale()) return;
-      if (++n % 30 === 0) await new Promise(r => setTimeout(r, 0));
+      if (++n % 30 === 0) await yieldToMain();
       const s = pg.sect;
       const kind = (s.titlePg && pg.firstOfSect) ? 'first' : (this.evenOdd && (pg.num || 0) % 2 === 0 ? 'even' : 'default');
       for (const [which, refs] of [['hdr', s.headers], ['ftr', s.footers]] as [string, Record<string, string | null>][]) {

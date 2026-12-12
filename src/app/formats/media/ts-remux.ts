@@ -119,7 +119,7 @@ async function remuxVia(file: Blob, from: 'ts' | 'mp4', opts: { progress?: (f: n
       }
     });
   } catch (e) {
-    throw new FormatError((from === 'ts' ? 'MPEG-TS の動画として読めません' : '作り直した動画を読めません') + ' (' + ((e as Error).message || e) + ')。');
+    throw new FormatError((from === 'ts' ? 'MPEG-TS の動画として読めません' : '作り直した動画を読めません') + ' (' + ((e as Error).message || e) + ')。', { cause: e });
   }
   if (!conv.utilizedTracks.some(t => t.isVideoTrack())) {
     const why = conv.discardedTracks.find(d => d.track.isVideoTrack());
@@ -142,7 +142,7 @@ async function remuxVia(file: Blob, from: 'ts' | 'mp4', opts: { progress?: (f: n
     await conv.execute();
   } catch (e) {
     if (stopped) { const x = new Error('中止しました'); x.name = 'AbortError'; throw x; }
-    throw new FormatError('再生できる形に直す途中で失敗しました (' + ((e as Error).message || e) + ')。');
+    throw new FormatError('再生できる形に直す途中で失敗しました (' + ((e as Error).message || e) + ')。', { cause: e });
   }
   return { blob: sink.blob('video/mp4'), notes };
 }

@@ -495,7 +495,7 @@ export async function readFbx(bytes: Uint8Array, onProgress?: Progress): Promise
   };
 
   // ---- geometries
-  const models = [...objs.values()].filter((o) => o.cls === 'Model');
+  const models = objs.values().filter((o) => o.cls === 'Model').toArray();
   let meshModels = 0, hidden = 0, nonMesh = 0, polys = 0, ngons = 0;
   const geoStats = { shapes: 0, lines: 0, nurbs: 0 };
   let done = 0;

@@ -1092,7 +1092,7 @@ const PrintUi_ = {
     PrintUi.markTarget(PrintUi.root);
     // 【変更 0.215】読めなかった画像では印刷へ進まない (0.214 までは decode の失敗を握りつぶしていた)
     try { await img.decode(); } catch (e) {
-      if (!(img.naturalWidth > 0)) throw new Error('印刷する画像を読み込めませんでした。');
+      if (!(img.naturalWidth > 0)) throw new Error('印刷する画像を読み込めませんでした。', { cause: e });
     }
     return img;
   },

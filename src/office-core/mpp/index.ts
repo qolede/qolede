@@ -40,7 +40,7 @@ export function openMpp(bytes: Uint8Array, has: (n: string) => boolean, props: D
   }
   let p;
   try { p = readProject(bytes); } catch (e) {
-    if (e instanceof MppReadError || e instanceof RangeError) throw new OfficeError('MS Project の計画 (.mpp) として読めませんでした (' + e.message + ')。');
+    if (e instanceof MppReadError || e instanceof RangeError) throw new OfficeError('MS Project の計画 (.mpp) として読めませんでした (' + e.message + ')。', { cause: e });
     throw e;
   }
   let extras = new Map();

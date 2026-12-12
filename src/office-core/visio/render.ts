@@ -10,6 +10,7 @@ import { IMG_MIME, svgEl } from '../prelude';
 import type { OfficeUrls } from '../prelude';
 import { Jtd } from '../jtd';
 import type { DrawItem, DrawPage, DrawText } from './model';
+import { yieldToMain } from '../../common/yield-main';   // 【追加 0.3756】K9
 
 const FONT_FALLBACK = '"Yu Gothic UI","Meiryo","MS PGothic",sans-serif';
 let measureCtx: CanvasRenderingContext2D | null | undefined;
@@ -145,7 +146,7 @@ export async function renderVisio(pages: (() => DrawPage)[], names: string[], ho
     if (dp.cut) pg.appendChild(htmlEl('div', 'oc-note', '図形が多いため、このページは途中までを描いています。'));
     host.appendChild(pg);
     out.push({ el: pg });
-    if (out.length % 4 === 0) await new Promise(r => setTimeout(r, 0));
+    if (out.length % 4 === 0) await yieldToMain();
   }
   return out;
 }

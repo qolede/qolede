@@ -17,6 +17,7 @@ import { ATTR, TILES, ensureLeafletCss, leafletCredit } from '../formats/geo/geo
 import { showPreview } from '../shell/show-preview';
 import { detectEncodingAndReadText } from './file-kinds';
 import { SpecCheck } from './spec-check-view';
+import { yieldToMain } from '../../common/yield-main';   // 【追加 0.3756】K9
 
 const HEAD = 131072;
 interface Spot { idx: number; name: string; lat: number; lon: number; inside: boolean | null; datum: string; }
@@ -101,7 +102,7 @@ export const DeliveryMap = {
       if (++n > DMAP_PHOTOS) { skipped++; continue; }
       if (n % 20 === 0) {
         sum.textContent = '写真の撮影位置を読んでいます… ' + n + ' / ' + Math.min(photos.length, DMAP_PHOTOS);
-        await new Promise(r => setTimeout(r, 0));
+        await yieldToMain();
         if (g !== DeliveryMap.gen) return;
       }
       let ex: Record<string, any> | null = null;

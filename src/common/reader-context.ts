@@ -1,6 +1,7 @@
 // 【追加 0.568】読み取りの共通の土台。中断の確かめ (alive)・進み具合 (progress)・画面に譲る (yield) を 1 つの形にする。
 // ほかの分野を import しない。
 import { ignored } from './ignore';
+import { yieldToMain } from './yield-main';   // 【追加 0.3756】K9
 
 export interface ReaderContext {
   alive(): boolean;                                // false になったら止める
@@ -16,7 +17,7 @@ export function readerContext(alive?: () => boolean, progress?: (frac: number, i
     progress: progress || (() => {}),
     async yield() {
       if (performance.now() - last < intervalMs) return;
-      await new Promise(r => setTimeout(r, 0));
+      await yieldToMain();
       last = performance.now();
     },
   };

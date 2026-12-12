@@ -359,7 +359,7 @@ async function expandLimited(blob: Blob, fmt: 'gzip' | 'deflate', limit: number,
   } catch (e) {
     void reader.cancel().catch(x => ignored('取りやめの失敗は問わない', x));
     if (e instanceof UserError) throw e;
-    throw new FormatError(label + ' を展開できませんでした (壊れている可能性があります)。');
+    throw new FormatError(label + ' を展開できませんでした (壊れている可能性があります)。', { cause: e });
   }
   const out = new Uint8Array(n);
   let o = 0;

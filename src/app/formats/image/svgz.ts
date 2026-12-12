@@ -104,7 +104,7 @@ export const Svgz = {
       }
     } catch (e) {
       if (errProp(e, 'svgzReason')) throw e;
-      throw new FormatError('gzip の展開に失敗しました。ファイルが壊れているか、途中で切れています。');
+      throw new FormatError('gzip の展開に失敗しました。ファイルが壊れているか、途中で切れています。', { cause: e });
     }
     const blob = new Blob(chunks as Uint8Array<ArrayBuffer>[], opt);
     if (!Svgz.looksSvg(new Uint8Array(await blob.slice(0, Svgz.HEAD_BYTES).arrayBuffer()))) {

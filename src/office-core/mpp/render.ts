@@ -8,6 +8,7 @@ import { htmlEl } from '../../common/html';
 import { MPP_GANTT_ROWS, MPP_LINKS } from '../../common/limits';
 import { svgEl } from '../prelude';
 import type { PDoc, PTask } from './model';
+import { yieldToMain } from '../../common/yield-main';   // 【追加 0.3756】K9
 
 const DAY = 86400000;
 const ROW = 22, HEAD = 40, FONT = '"Yu Gothic UI","Meiryo","MS PGothic",sans-serif';
@@ -170,7 +171,7 @@ export async function renderProject(doc: PDoc, host: HTMLElement, notes: string[
     if (!doc.tasks.length) pg.appendChild(htmlEl('div', 'oc-note', '作業がありません。'));
     host.appendChild(pg);
     out.push({ el: pg });
-    if (out.length % 4 === 0) await new Promise(r => setTimeout(r, 0));
+    if (out.length % 4 === 0) await yieldToMain();
   }
   if (doc.resources.length && !(stale && stale())) {
     const pg = htmlEl('section', 'ofd-page');

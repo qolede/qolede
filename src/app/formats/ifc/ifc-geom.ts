@@ -18,6 +18,7 @@ import { webIfcGeokernelModule, webIfcGlueModule } from '../../../common/lib-pat
 import { IFC_GEOM_BATCH_VERTS, IFC_GEOM_SLICE_MS, IFC_GEOM_TRIS } from '../../../common/limits';
 import type { IosElem } from '../../../ios/convert';
 import { unpackGzipBase64 } from '../../../common/base64';   // 【追加 0.1241】
+import { yieldToMain } from '../../../common/yield-main';   // 【追加 0.3756】K9
 
 type Vec<T> = { size(): number; get(i: number): T };
 type Placed = { color: { x: number; y: number; z: number; w: number }; geometryExpressID: number; flatTransformation: number[] };
@@ -113,7 +114,7 @@ export interface IfcGeomResult {
   ios?: number;
 }
 
-const yieldNow = () => new Promise<void>(r => setTimeout(r, 0));
+const yieldNow = yieldToMain;   // 【変更 0.3756】K9
 
 class Writer {
   cap = 1 << 14;
