@@ -232,7 +232,13 @@ export function decryptXlsWorkbook(wb: Uint8Array, password = XLS_DEFAULT_PASSWO
   const dv = new DataView(d.buffer, d.byteOffset, d.byteLength);
   const kind = dv.getUint16(0, true);
   let keyFor: KeyFor | null = null, xor: number[] | null = null;
-  if (kind === 0) {                                     // XOR 難読化
+  if (d.length === 4) {
+    // 【追加 0.3481】Excel 5.0 / 95 (BIFF5) の FILEPASS は XOR 難読化だけで、方式の欄が無く鍵 (2)・確かめの値 (2) の 4 バイト
+    // ([MS-XLS] 2.4.117 の注、LibreOffice の XclImpDecryptHelper::ReadXorObfuscation と同じ)。0.3480 までは BIFF5 の暗号化をすべて断っていた
+    if (password.length < 1 || password.length > 15) return null;
+    if (xorVerifier(password) !== dv.getUint16(2, true)) return null;
+    xor = xorArray(password);
+  } else if (kind === 0) {                              // XOR 難読化
     if (d.length < 6 || password.length < 1 || password.length > 15) return null;
     if (xorVerifier(password) !== dv.getUint16(4, true)) return null;
     xor = xorArray(password);
