@@ -1146,7 +1146,10 @@ async function decodeJpegBlocks(u8all: Uint8Array, tags: TiffTags, width: number
     }
     // 【修正 0.506】壊れたブロックは飛ばして残りを描く。全部だめなときだけ失敗にする
     let px;
-    try { px = await blobToRgbaRaw(new Blob([jbytes as BlobPart], { type: mime })); } catch (e) { jErr = e; continue; }
+    // 【変更 0.3651】ブラウザーが JPEG を解けなかったとき (DOMException: The source image could not be decoded) は壊れとして伝える。
+    //   0.3641 までは全部のブロックがそれで失敗すると「ビューワの不具合かもしれません (TIFFデコードエラー: …)」と出た (59 回目のレビュー)
+    try { px = await blobToRgbaRaw(new Blob([jbytes as BlobPart], { type: mime })); }
+    catch (e) { jErr = !(e && (e.name === 'InvalidStateError' || e.name === 'EncodingError')) ? e : new FormatError('JPEG 圧縮の画素を展開できませんでした。'); continue; }
     if (!px) continue;
     jDone++;
     if (jPlanar) {

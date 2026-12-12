@@ -1,6 +1,7 @@
-import { errorDetail, failText } from '../../../common/errors';   // 【追加 0.846】【変更 0.1971】errorDetail
+import { errorDetail, errorKind, failText } from '../../../common/errors';   // 【追加 0.846】【変更 0.1971】errorDetail 【変更 0.3651】errorKind
 import { devLog, ignored } from '../../../common/ignore';   // 【追加 0.562】
-import { DOCX_LIB_MAIN_BYTES } from '../../../common/limits';   // 【変更 0.516】上限は台帳から
+import { DOCX_LIB_MAIN_BYTES, OFFICE_PART_BYTES } from '../../../common/limits';   // 【変更 0.516】上限は台帳から 【変更 0.3651】OFFICE_PART_BYTES
+import { ZipReader } from '../../../common/zip';   // 【追加 0.3651】
 import { OfficeCore } from '../../../office-core/index';   // 【追加 0.299】0.298 までは window から名前で使っていた
 import { SHEET_LINK_EVENT } from '../../../office-core/sheet-view';   // 【追加 0.3483】
 import { sheetLinkTarget } from '../../../office-core/xlsx';   // 【追加 0.3483】
@@ -227,9 +228,13 @@ const OfficeView_ = {
         console.warn('ooxml library:', e);
         const missing = /見つかりません/.test(String(e && e.message));
         if (libKind === 'pptx' && !legacy && !odf) {   // 【変更 0.1115】odp は内蔵の読み取りがあるので戻る
+          // 【追加 0.3651】ライブラリが種類の分からない文 (英語) で断ったときは、ZIP の中身の CRC を確かめ、壊れていればそれを伝える。
+          //   0.3641 までは中身の壊れた pptx が「ビューワの不具合かもしれません (Image effect preparation or evaluation failed)」と出た (59 回目のレビュー)
+          const broken = !missing && errorKind(e) === 'internal' ? await zipBrokenError(buf) : null;
+          if (stale()) return;
           OfficeView.fail(new OfficeCore.OfficeError(missing
             ? 'PowerPoint の表示用ライブラリを読み込めませんでした。'   // 【変更 0.279】ライブラリは HTML の中にある (R5)
-            : failText('この PowerPoint のファイル', e)));   // 【変更 0.848】文の言い回しは種類で揃える (N5)
+            : failText('この PowerPoint のファイル', broken || e)));   // 【変更 0.848】文の言い回しは種類で揃える (N5)
           return;
         }
         // 【変更 0.1082】.ppt は予備の読み取り (@file-viewer/ppt) で開くので、その知らせを出す
@@ -603,3 +608,11 @@ export const JtdSheetSource = {
   label: (i: number) => (i + 1) + '. ' + OfficeView.doc.sheets[i].name + (i === OfficeView.doc.active ? ' (開いたとき)' : ''),   // 【変更 0.462】札「シート」と重ねない
   go: (i: number) => OfficeView.goJtdSheet(i)
 };
+/** 【追加 0.3651】ZIP の書庫の中身を全部展開して CRC を確かめ、壊れていればその FormatError を返す (壊れていない・確かめられないときは null)。
+ *  暗号化したもの・OFFICE_PART_BYTES を超えるものは見ない。表示用ライブラリが断った後にだけ呼ぶ */
+export async function zipBrokenError(buf: ArrayBuffer): Promise<Error | null> {
+  try {
+    for (const en of ZipReader.listEntries(buf)) if (!en.encrypted && en.uSize <= OFFICE_PART_BYTES) await ZipReader.extract(buf, en, 0, OFFICE_PART_BYTES);
+  } catch (e) { return errorKind(e) === 'format' ? e as Error : null; }
+  return null;
+}
