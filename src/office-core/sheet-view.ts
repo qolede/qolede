@@ -617,6 +617,14 @@ export class SheetView {
       }
       if (cell && cell.v !== null && cell.v !== '') this._content(td, cell, xf, r, c, hPx, wPx, merge, sh);
       if (cell?.f) td.title = '=' + cell.f.replace(/^=/, '');   // 【追加 0.614】数式 (ods)。xlsx・xls は数式を持たない
+      // 【追加 0.3534】セルのメモ: 右上の赤い三角と、上に置くと出る文字 (作者: 本文)
+      const note = sh.notes?.get(r + ',' + c);
+      if (note) {
+        td.classList.add('ocs-note');
+        // Excel は本文の頭に「作者:」を入れて保存するので、そのときは作者を重ねない
+        const head = note.author && !note.text.startsWith(note.author + ':') ? note.author + ':\n' : '';
+        td.title = (td.title ? td.title + '\n' : '') + head + note.text;
+      }
       tr.appendChild(td);
     }
     return tr;
