@@ -10,6 +10,7 @@ import { devLog } from '../../../common/ignore';   // 【追加 0.825】
 import { showUnsupported } from '../../shell/unsupported';
 import { failText, goneErrorOf } from '../../../common/errors';   // 【追加 0.901】
 import { formatDuration } from './video-view';
+import { readWavHead, wavCodecName } from './wav-adpcm';   // 【追加 0.2971】
 import type { ScanFile } from '../../base/file-rec';
 
 /** 再生できたときの長さ */
@@ -50,8 +51,16 @@ export const AudioView = {
         box.style.display = 'none';
         el.removeAttribute('src');
         el.load();
-        showUnsupported('この音声は、このブラウザーでは再生できません。WAVE・MP3・AAC (m4a)・Ogg・FLAC は再生できます。' +
-          'WMA などは、この音声に対応したソフトで開いてください。');
+        // 【変更 0.2971】WAV は中の方式で鳴るかが決まるので「WAVE は再生できます」とは書かず、鳴る方式を挙げ、WAV なら中の方式の名前を足す
+        const say = (inside: string) => showUnsupported('この音声' + inside + 'は、このブラウザーでは再生できません。WAVE (PCM・A-law・μ-law・IMA ADPCM・Microsoft ADPCM)・' +
+          'MP3・AAC (m4a)・Ogg・FLAC は再生できます。WMA や、ほかの方式の WAV などは、この音声に対応したソフトで開いてください。');
+        say('');
+        if (/\.wave?$/i.test(file.name) && typeof file.slice === 'function') {
+          void Promise.resolve().then(() => file.slice(0, 65536).arrayBuffer()).then(b => {
+            const h = readWavHead(new Uint8Array(b), file.size);
+            if (h && gen === AudioView.gen && isLive() && refused) say(' (WAV の中の方式は ' + wavCodecName(h.tag) + ')');
+          }).catch(e => devLog('WAV の見出し', e));
+        }
         // 【修正 0.901】ファイルそのものを読めなくなっているとき (移動・削除・変更・USB やネットワークが切れた) は、
         // 「再生できません」ではなく、読めないことを出す (0.877 のレビューの R4)。要素のエラーからは理由が分からないので、頭を読んで確かめる
         void goneErrorOf(file).then(gone => { if (gone && gen === AudioView.gen && isLive()) showUnsupported(failText('この音声', gone, '再生'), true); });

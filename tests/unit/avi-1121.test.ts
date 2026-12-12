@@ -6,7 +6,8 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { aviChunks, aviVideoName, aviAudioName, codecHint, imaBlock, isMjpeg, parseAvi, withHuffman, STD_DHT_FOR_TEST } from '../../src/app/formats/media/avi';
+import { aviChunks, aviVideoName, aviAudioName, codecHint, isMjpeg, parseAvi, withHuffman, STD_DHT_FOR_TEST } from '../../src/app/formats/media/avi';
+import { imaBlock } from '../../src/app/formats/media/wav-adpcm';   // 【変更 0.2971】WAV と共通
 
 const hasFfmpeg = spawnSync('ffmpeg', ['-version']).status === 0;
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'qd-avi-'));
