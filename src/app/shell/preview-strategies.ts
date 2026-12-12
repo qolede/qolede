@@ -397,6 +397,7 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
       {
         const pw = doc && doc.parseWarn, path = String((fileData.file && fileData.file.customPath) || fileData.name);
         const t: string[] = [];
+        if (pw && pw.truncated) t.push('ファイルが途中で切れている (読めた所までを表示)');   // 【追加 0.2603】
         if (pw && pw.count > 0) t.push('解析中に ' + pw.count.toLocaleString('ja-JP') + ' 件を読み飛ばした');
         if (pw && pw.solids > 0) t.push('描けない 3D のソリッド・サーフェス・メッシュが ' + pw.solids.toLocaleString('ja-JP') + ' 個');
         // 【追加 0.1086】独自の図形 (Civil 3D の AECC_* など) を、図面に入っていた代理図形 (作ったソフトが描いた結果の線と文字) で描いたこと

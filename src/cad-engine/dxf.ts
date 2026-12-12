@@ -360,10 +360,28 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
       expectingName = false,
       start = 0;
     // 【変更 0.598】1 組ずつ写さず、範囲でまとめて切り出す
+    // 【追加 0.2603】ENDSEC の無いまま次の SECTION が来たとき・ファイルが節の途中で終わったときは、読めた所までをその節にする。
+    //   最後の図形は途中で切れているので入れない (最後の「0」の手前まで)。0.2602 までは節を丸ごと捨て、ENTITIES の途中で切れた図面は
+    //   「図形が 1 つもありません」になった (DXF の OSS との突き合わせ dxf-oss-1212 の E8。ezdxf の recover も読めた所まで出す)
+    const cut = (end: number, partial: boolean) => {
+      if (!currentSection || sections[currentSection]) return;
+      let e = end;
+      if (partial) {
+        while (e > start && codes[e - 1] && codes[e - 1].code !== 0) e--;
+        if (e > start) e--;   // 切れた図形の「0」も外す
+      }
+      sections[currentSection] = codes.slice(start, Math.max(start, e));
+      ParseWarn.truncated = true;
+      ParseWarn.skip('DxfReader', new Error('節 ' + currentSection + ' が途中で切れています (読めた所までを表示)'));
+    };
     for (let i = 0; i < codes.length; i++) {
       const gc = codes[i];
       if (gc.code === 0 && gc.value.trim() === "SECTION") {
+        cut(i, false);
         expectingName = true;
+        currentSection = null;
+      } else if (gc.code === 0 && gc.value.trim() === "EOF" && currentSection) {
+        cut(i, false);
         currentSection = null;
       } else if (gc.code === 2 && expectingName) {
         currentSection = gc.value.trim();
@@ -375,6 +393,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
         expectingName = false;
       }
     }
+    cut(codes.length, true);
     return sections;
   }
   // -------------------------------------------------------------------------------------------------
