@@ -233,7 +233,7 @@ pageEl('zip-btn').addEventListener('click', () => { if (!folderPicking) { loadin
 // 【追加 0.929】選んだフォルダの扱い口から読む (「電子成果品フォルダを開く」と「最近開いた成果品」で共通)。鍵 (lockFolderBtn) は呼ぶ側が取る。
 // 読めなかったときの例外は呼ぶ側へ投げる
 async function openDirHandle(dirHandle: any) {
-  folderBtn.style.display = 'none';
+  folderBtn.hidden = true;
   resetAppState();
   ScanProgress.start();   // 【変更 0.220】「ファイルをスキャン中...」の代わりに件数を出す
   const filesArray = await getFilesFromDirectoryHandle(dirHandle, dirHandle.name + '/');
@@ -347,7 +347,7 @@ folderBtn.addEventListener('click', async () => {
       setTimeout(() => {
         // 【修正 0.185】読み込みが始まっている (ボタンを隠した) ときは戻さない。0.184 は解析の途中で
         // ボタンが戻り、もう一度押すと 2 つの読み込みが混ざった。
-        if (folderPicking && !AppState.files.length && folderBtn.style.display !== 'none') release();
+        if (folderPicking && !AppState.files.length && !folderBtn.hidden) release();
       }, 800);
     });
     input.addEventListener('change', async (e) => {
@@ -356,7 +356,7 @@ folderBtn.addEventListener('click', async () => {
       settled = true;
       if (!picked || picked.length === 0) { unlockFolderBtn(); return; }
       // UIの状態をリセットしてローディング表示に切り替え
-      folderBtn.style.display = 'none';
+      folderBtn.hidden = true;
       loadingStatus.innerText = `ファイルをスキャン中...`;
       resetAppState();
       // 1. FileList を配列に変換
@@ -385,7 +385,7 @@ folderBtn.addEventListener('click', async () => {
 if (new URLSearchParams(location.search).has('test')) {
   window.QoledeTest = {
     async openFiles(files: File[]) {
-      folderBtn.style.display = 'none';
+      folderBtn.hidden = true;
       resetAppState();
       RecentOpen.expect(null);   // 【追加 0.929】
       await startBuild(files);
@@ -442,7 +442,7 @@ function openDropped(d: Dropped) {
   }
   const handleP = d.handle || Promise.resolve(null);
   lockFolderBtn();   // 落とした直後に動きを止める (0.221 と同じ)
-  folderBtn.style.display = 'none';
+  folderBtn.hidden = true;
   resetAppState();
   ScanProgress.start();
   (async () => {
@@ -962,7 +962,7 @@ pageEl('resizer-h').addEventListener('mousedown', (e) => {
   AppState.resizer.isResizing = true;
   AppState.resizer.startX = e.clientX;
   AppState.resizer.startW = pageEl('sidebar').offsetWidth;
-  pageEl('drag-mask').style.display = 'block';
+  pageEl('drag-mask').hidden = false;   // 【変更 0.3755】hidden で出し入れ (K5)
   document.body.style.userSelect = 'none';
 });
 // 【性能改善 0.120】以前は mousemove のたびに style.width を直接書いて
@@ -993,7 +993,7 @@ document.addEventListener('mouseup', () => {
   if ((AppState.resizer as any).pendingWidth !== undefined) {
     pageEl('sidebar').style.width = (AppState.resizer as any).pendingWidth + 'px';
   }
-  pageEl('drag-mask').style.display = 'none';
+  pageEl('drag-mask').hidden = true;
   document.body.style.userSelect = '';
   if (window.currentCadRenderer) window.currentCadRenderer._onResize();
   // 【追加 0.103】右ペインが狭くなったら、サムネイルの列数の上限も下がる。
@@ -1022,13 +1022,13 @@ document.addEventListener('mouseup', () => {
   // 【変更 0.915】右の一覧のサムネイル (.gallery-item) にも同じ吹き出しを出す。直前に出したものは
   // 「ツリーか一覧か」と番号の組で覚える (同じファイルでも、ツリーから一覧へ移ったら位置だけ合わせ直す)
   let lastKey: string | null = null;
-  const hide = () => { lastKey = null; tooltip.style.display = 'none'; };
+  const hide = () => { lastKey = null; tooltip.hidden = true; };   // 【変更 0.3755】hidden で出し入れ (K5)
   const show = (e: MouseEvent, key: string, fileData: FileRec) => {
     if (lastKey !== key) {
       tooltip.innerHTML = safeSanitize(fileData.tooltip + TreeAuth.tipHtml(fileData));   // 【変更 0.219】
       lastKey = key;
     }
-    tooltip.style.display = 'block';
+    tooltip.hidden = false;
     let top = e.pageY + 15;
     let left = e.pageX + 15;
     if (left + tooltip.offsetWidth > window.innerWidth) left = e.pageX - tooltip.offsetWidth - 15;

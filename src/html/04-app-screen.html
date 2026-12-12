@@ -23,7 +23,7 @@
       <div class="tb-group">
         <span class="tb-search-wrap">
           <input type="text" id="tb-search" placeholder="名前・項目で検索 ( / )" title="ツリーの表示名 (表題・フォルダ名・分類名)、実際のファイル名、管理項目の値 (工種・撮影箇所・発議事項・日付など) から検索">
-          <button type="button" id="tb-search-clear" aria-label="検索を解除" title="検索を解除">&times;</button>
+          <button type="button" id="tb-search-clear" hidden aria-label="検索を解除" title="検索を解除">&times;</button>
         </span>
         <span id="tb-search-count" hidden></span>
       </div>
@@ -99,7 +99,7 @@
       <div class="resizer-h" id="resizer-h"></div>
 
       <main id="content-pane">
-        <div id="drag-mask" class="drag-overlay"></div>
+        <div id="drag-mask" class="drag-overlay" hidden></div>
 
         <img id="view-image" class="viewer-element" alt="" />
         <!-- 【追加 0.1065】写真を 2 枚並べて比べる (formats/image/photo-pair)。左は残した写真、右は今の写真 -->
@@ -440,7 +440,7 @@
           <tbody id="inspect-tbody"></tbody></table></div>
       </div>
     </dialog>
-    <div id="custom-tooltip"></div>
+    <div id="custom-tooltip" hidden></div>
 
     <!-- =====================================================================
          外部ライブラリ — v0.90 で「完全な単一ファイル・完全オフライン」にした

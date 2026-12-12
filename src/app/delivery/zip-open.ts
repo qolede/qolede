@@ -25,7 +25,7 @@ export const ZipOpen = {
   // 【変更 0.929】handle は ZIP の扱い口 (選ぶ画面・ドラッグ＆ドロップ・履歴から)。組み上がったら「最近開いた成果品」に残す。無ければ null
   async open(zip: File, handle: any = null) {
     lockFolderBtn();
-    folderBtn.style.display = 'none';
+    folderBtn.hidden = true;
     resetAppState();
     loadingStatus.innerText = 'ZIP の目次を読んでいます...';
     LoadCancel.begin();   // 【追加 0.960】展開の 1 件ごとに中止を確かめる

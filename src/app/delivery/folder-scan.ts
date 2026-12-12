@@ -232,7 +232,7 @@ export function unlockFolderBtn() {
   folderBtn.classList.remove('is-busy');
   // display は CSS 側の inline-flex に戻す ('block' を直接入れると
   // アイコンと文字の並びが崩れる)
-  folderBtn.style.display = '';
+  folderBtn.hidden = false;   // 【変更 0.3755】隠すのは hidden 属性 (0.3754 までは style.display。K5)
 }
 
 // 【新設 0.109】解析の入口をここ 1 か所にまとめた。

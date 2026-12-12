@@ -9,6 +9,11 @@
          外側は #id 1 つ・1 段だけ (強さが平らに書いたときと同じになる形。tests/unit/css-nesting-1250.test.ts が見張る) */
       @layer qd-vendor, qd-base, qd-start, qd-chrome, qd-viewers, qd-panels, qd-folder, qd-touch, qd-polish;
       @layer qd-base {   /* 【追加 0.1243】00-base-toolbar.css の層 */
+      /* 【追加 0.3755】hidden 属性の付いた要素は、ほかの指定 (#id の display: flex など) や JavaScript の style より強く隠す (新しい書き方の
+         2 回目の K5)。ブラウザの既定の [hidden] は作者の CSS より弱く、display を書いた要素に hidden を付けても隠れなかったので、要素ごとに
+         「#x[hidden] { display: none; }」を足していた (60 か所ほど。残しても害は無い)。いちばん前の層の !important は、後ろの層の
+         !important よりも強い。hidden="until-found" (ページ内検索で開く) は除く */
+      [hidden]:not([hidden="until-found"]) { display: none !important; }
 
       /* =========================================================================
        [CSS] 1. ベースレイアウト（画面全体を画面サイズに完全固定）
@@ -237,7 +242,7 @@
         inset-inline-end: calc(6px * var(--tb-scale));
         cursor: pointer;
         font-weight: bold;
-        display: none;
+        display: block;   /* 【変更 0.3755】出し入れは hidden 属性 (0.3754 までは既定を none にして、JavaScript が style で block にしていた) */
       }
 
       #tb-search-clear:focus-visible {

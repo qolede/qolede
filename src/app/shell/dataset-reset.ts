@@ -45,7 +45,7 @@ export function resetAppState() {
   const si = document.getElementById('tb-search') as HTMLInputElement | null;
   if (si) si.value = '';
   const sc = document.getElementById('tb-search-clear');
-  if (sc) sc.style.display = 'none';
+  if (sc) sc.hidden = true;   // 【変更 0.3755】hidden で出し入れ (K5)
   ReadLog.clear();   // 【追加 0.861】読み取り結果は成果品ごと
   FormatSummary.reset();   // 【追加 0.867】
   SpecCheck.reset();   // 【追加 0.963】
