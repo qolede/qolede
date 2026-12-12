@@ -425,6 +425,17 @@ function applyTint(hex: string, tint: number) {
   l = tint < 0 ? l * (1 + tint) : l * (1 - tint) + tint;
   return toHex(...(hslToRgb(hh, s, l) as [number, number, number]));
 }
+const clamp01 = (x: number) => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0));
+/** 【追加 0.2484】線形の値 (0〜1) を sRGB の値 (0〜1) に */
+function linearToSrgb(x: number) { x = clamp01(x); return x <= 0.0031308 ? 12.92 * x : 1.055 * Math.pow(x, 1 / 2.4) - 0.055; }
+/** 【追加 0.2484】HSL の 1 つ (0 色相・1 彩度・2 明度) を変える。色相は 1 周を 1 とし回す、ほかは 0〜1 に収める */
+function hslMod(hex: string, k: 0 | 1 | 2, fn: (x: number) => number) {
+  const [r, g, b] = rgbOf(hex);
+  const hsl = rgbToHsl(r, g, b);
+  const x = fn(hsl[k]);
+  hsl[k] = k === 0 ? ((x % 1) + 1) % 1 : clamp01(x);
+  return toHex(...(hslToRgb(hsl[0], hsl[1], hsl[2]) as [number, number, number]));
+}
 // DrawingML の lumMod / lumOff (10 万分率)
 export function lumModOff(hex: string, mod: number, off: number) {
   const [r, g, b] = rgbOf(hex);
@@ -503,7 +514,13 @@ export function dmlColor(el: Element | null, theme: OfficeTheme | null, phClr?: 
   for (const k of ooxmlChildren(el)) {
     const n = k.localName;
     if (n === 'srgbClr') { c = hex6(ooxmlAttr(k, 'val')); node = k; break; }
-    if (n === 'scrgbClr') { c = toHex(ooxmlNum(ooxmlAttr(k, 'r'), 0) / 1000 * 2.55, ooxmlNum(ooxmlAttr(k, 'g'), 0) / 1000 * 2.55, ooxmlNum(ooxmlAttr(k, 'b'), 0) / 1000 * 2.55); node = k; break; }
+    // 【変更 0.2484】scrgbClr は線形の RGB (ECMA-376 20.1.2.3.30) なので sRGB の曲線に直す。0.2483 までは線形のまま 255 倍し、中間の色が暗かった (E11)
+    if (n === 'scrgbClr') { const g = (k2: string) => linearToSrgb(ooxmlNum(ooxmlAttr(k, k2), 0) / 100000) * 255; c = toHex(g('r'), g('g'), g('b')); node = k; break; }
+    // 【追加 0.2484】hslClr (色相は 60000 分の 1 度、彩度・明度は 10 万分率)。0.2483 までは読まずに色が無かった (E11)
+    if (n === 'hslClr') {
+      const [r, g, b] = hslToRgb(((ooxmlNum(ooxmlAttr(k, 'hue'), 0) / 60000 / 360) % 1 + 1) % 1, clamp01(ooxmlNum(ooxmlAttr(k, 'sat'), 0) / 100000), clamp01(ooxmlNum(ooxmlAttr(k, 'lum'), 0) / 100000));
+      c = toHex(r, g, b); node = k; break;
+    }
     if (n === 'sysClr') { c = hex6(ooxmlAttr(k, 'lastClr')) || (ooxmlAttr(k, 'val') === 'window' ? '#FFFFFF' : '#000000'); node = k; break; }
     if (n === 'prstClr') { c = PRST_CLR[ooxmlAttr(k, 'val')!] || '#000000'; node = k; break; }
     if (n === 'schemeClr') {
@@ -515,19 +532,28 @@ export function dmlColor(el: Element | null, theme: OfficeTheme | null, phClr?: 
     }
   }
   if (!c || !node) return c ? { color: c, alpha: 1 } : null;
+  // 【変更 0.2484】色の変え方は書いた順に当てる (ECMA-376 20.1.2.3)。彩度・色相・補色・反転・灰色・透明度の加減も読む。
+  //   0.2483 までは lumMod・lumOff・tint・shade・alpha だけで、lumMod・lumOff は最後にまとめて当てた (I8)
   let alpha = 1;
-  let mod = 1, off = 0;
   for (const m of ooxmlChildren(node)) {
-    const v = ooxmlNum(ooxmlAttr(m, 'val'), 100000) / 100000;
+    const raw = ooxmlNum(ooxmlAttr(m, 'val'), 100000), v = raw / 100000;
     switch (m.localName) {
-      case 'lumMod': mod = v; break;
-      case 'lumOff': off = v; break;
+      case 'lumMod': c = hslMod(c, 2, l => l * v); break;
+      case 'lumOff': c = hslMod(c, 2, l => l + v); break;
+      case 'satMod': c = hslMod(c, 1, x => x * v); break;
+      case 'satOff': c = hslMod(c, 1, x => x + v); break;
+      case 'hueMod': c = hslMod(c, 0, x => x * v); break;
+      case 'hueOff': c = hslMod(c, 0, x => x + raw / 60000 / 360); break;   // 60000 分の 1 度
+      case 'comp': c = hslMod(c, 0, x => x + 0.5); break;
+      case 'inv': { const [r, g, b] = rgbOf(c); c = toHex(255 - r, 255 - g, 255 - b); break; }
+      case 'gray': { const [r, g, b] = rgbOf(c); const y = 0.299 * r + 0.587 * g + 0.114 * b; c = toHex(y, y, y); break; }
       case 'tint': c = mixHex(c, '#FFFFFF', 1 - v); break;
       case 'shade': c = mixHex(c, '#000000', 1 - v); break;
-      case 'alpha': alpha = v; break;
+      case 'alpha': alpha = clamp01(v); break;
+      case 'alphaMod': alpha = clamp01(alpha * v); break;
+      case 'alphaOff': alpha = clamp01(alpha + v); break;
     }
   }
-  if (mod !== 1 || off !== 0) c = lumModOff(c, mod, off);
   return { color: c, alpha };
 }
 
