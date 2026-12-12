@@ -1651,6 +1651,27 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   // 【追加 0.758】図形の描く色。JWW の図形は、設定で jw_cad の画面の色 (jwwMode 'screen') を選んだときだけ jwwScreenColor で描く。
   // ソリッドの任意色 (色番号 10 の RGB) は図面が指定した塗りの色なので、背景に合わせた補正をかけない
   // (補正すると白抜きのソリッドが白い地で黒い四角になる。0.701 のレビュー「JWW ソリッド色反転」)
+  /**
+   * 【追加 0.3352】JWW・JWC の図形を描くか・何色で描くか。false = 描かない、文字列 = その色で描く、true = いつもどおり。
+   *   ・補助線種 (線種 9 の線・円・円弧) は Jw_cad が印刷しない線なので、Jw_cad の画面の色 (screen) のときだけ描く
+   *     (作者の決定 2026-12-12。既定の描き方は印刷に寄せた見え方。仮点と同じ考え方)。0.3351 までは点線で描き、印刷にも出していた。
+   *   ・表示のみレイヤ (状態 1) は、Jw_cad の画面の色ではグレー (見出しの画面の色 9 番)。既定の描き方と印刷では Jw_cad の印刷の設定に従い、
+   *     「表示のみレイヤは出力しない」なら描かず、「グレー出力」ならプリンタ出力のグレー、どちらでもなければいつもどおり。0.3351 までは
+   *     いつもどおりの色で描いていた
+   */
+  static jwwVisibility(ent: CadEntity, jw: { dispOnly?: { layers: string[]; screenGray: string; printGray: string; gray: boolean; noPrint: boolean } }, screen: boolean): boolean | string {
+    const pr = ent.properties();
+    if (!screen && pr.penAttr === 9 && (ent instanceof CadLine || ent instanceof CadArc || ent instanceof CadCircle || ent instanceof CadEllipse || ent instanceof CadPolyline)) return false;
+    const d = jw.dispOnly;
+    if (!d) return true;
+    let set = CadRenderer._dispOnlySets.get(d);
+    if (!set) { set = new Set(d.layers); CadRenderer._dispOnlySets.set(d, set); }
+    if (!set.has(pr.layerName)) return true;
+    if (screen) return d.screenGray;
+    if (d.noPrint) return false;
+    return d.gray ? d.printGray : true;
+  }
+  static _dispOnlySets = new WeakMap<object, Set<string>>();
   static entityColor(pr: EntityProperties, layerColor: CadColor | null | undefined, theme: string, jwwMode: string) {
     const jwwScreen = !!pr.jwwScreenColor && jwwMode === 'screen';
     if (jwwScreen && pr.penNumber === 10) return pr.jwwScreenColor!.toHex();
@@ -1992,6 +2013,13 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     // 「白地向けの色」で描くと、白い線が黒地に沈んで見えなくなる。
     // 【追加 0.758】JWW の図形は、設定で jw_cad の画面の色を選んだときだけその色 (jwwScreenColor) で描く
     let color = CadRenderer.entityColor(ent.properties(), layerColor, this.theme, JwwColor.current);
+    // 【追加 0.3352】JWW・JWC の補助線種と表示のみレイヤ (jwwVisibility)
+    const jw = this.doc && this.doc._jww;
+    if (jw) {
+      const v = CadRenderer.jwwVisibility(ent, jw, JwwColor.current === 'screen' && !(this as unknown as { _printing?: boolean })._printing);
+      if (v === false) return;
+      if (typeof v === 'string') color = CadRenderer.resolveDisplayColor(v, this.theme);
+    }
     if (this._diff && this.diffRef) color = diffColor(this._diff.state.get(ent), this.theme) || color;   // 【追加 0.3345】重ね比べの差の色
     // 線幅（LineWeight）の解決とスケール適用。
     // 【重大バグ修正】線幅はエンティティのジオメトリとは別の名前参照値であり、
