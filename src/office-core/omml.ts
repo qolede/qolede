@@ -86,7 +86,10 @@ function conv(el: Element, depth: number): MNode[] {
     }
     case 'nary': {
       const chr = prVal(el, 'naryPr', 'chr') || '∫';
-      const und = prVal(el, 'naryPr', 'limLoc') === 'undOvr';
+      // 【変更 0.2485】limLoc を書いていなければ、積分の記号は文書の intLim (既定は右肩)、ほかは naryLim (既定は上下)。
+      //   0.2484 までは書いていなければすべて右肩にし、Σ・Π の上下の添字が右肩に出た (OOXML を OSS と比べた結果_20261212 の E6)
+      const loc = prVal(el, 'naryPr', 'limLoc') || (INTEGRALS.test(chr) ? limDefaults.int : limDefaults.nary);
+      const und = loc === 'undOvr';
       const subH = isOn(prVal(el, 'naryPr', 'subHide')), supH = isOn(prVal(el, 'naryPr', 'supHide'));
       const op = mo(chr, [['largeop', 'true'], ['movablelimits', und ? 'true' : 'false']]);
       let big: MNode = op;
@@ -142,10 +145,17 @@ function row(el: Element, depth: number): MNode {
 }
 
 /** m:oMath を 1 つの math 要素の木にする。display は m:oMathPara の中なら block */
-export function ommlToMath(oMath: Element, display: boolean): MNode {
-  return node('math', [row(oMath, 0)], display ? [['display', 'block']] : []);
+/** 【追加 0.2485】大型演算子の上下の位置の既定 (int: 積分、nary: ほか)。文書の m:mathPr から、ommlToMath の間だけ使う */
+export interface OmmlLimits { int: string; nary: string; }
+const DEFAULT_LIMITS: OmmlLimits = { int: 'subSup', nary: 'undOvr' };
+let limDefaults: OmmlLimits = DEFAULT_LIMITS;
+const INTEGRALS = /^[\u222B-\u2233\u2A0B-\u2A1C]$/;   // ∫∬∭∮∯∰∱∲∳ と ⨋〜⨜
+export function ommlToMath(oMath: Element, display: boolean, lim?: OmmlLimits | null): MNode {
+  const keep = limDefaults;
+  limDefaults = lim || DEFAULT_LIMITS;
+  try { return node('math', [row(oMath, 0)], display ? [['display', 'block']] : []); } finally { limDefaults = keep; }
 }
 /** m:oMathPara の中の式 (m:oMath) を並べたもの */
-export function ommlParaMaths(para: Element): MNode[] {
-  return ooxmlChildren(para, 'oMath').map(m => ommlToMath(m, true));
+export function ommlParaMaths(para: Element, lim?: OmmlLimits | null): MNode[] {
+  return ooxmlChildren(para, 'oMath').map(m => ommlToMath(m, true, lim));
 }
