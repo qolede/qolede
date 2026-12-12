@@ -144,10 +144,7 @@ export function onOff(el: Element | null | undefined): boolean | undefined {
 }
 export function ooxmlText(el: Element | null | undefined) { return el ? el.textContent : ''; }
 
-// Excel / OOXML の文字列に入る _x000D_ のような逃がし表記を戻す
-export function unescapeX(s: string) {
-  return s.indexOf('_x') < 0 ? s : s.replace(/_x([0-9A-Fa-f]{4})_/g, (_m: string, h: string) => String.fromCharCode(parseInt(h, 16)));
-}
+// 【変更 0.3451】_x000D_ のような逃がし表記を戻す unescapeX は common/ooxml-escape へ移した (本文で探す・比べ合わせと共通)
 
 // 【変更 0.1674】htmlEl (要素を作り、class と文字を入れる) は common/html に移した (画面の側にも同じ小道具の写しが 15 あった)
 const SVG_NS = 'http://www.w3.org/2000/svg';
