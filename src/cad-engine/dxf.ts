@@ -1914,6 +1914,20 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     // 【追加 0.2605】文字の枠の境界 (92 の 8) は、どこにあっても塗らない (中の文字を見せる)。不透明に塗るようにしたので、穴の中の文字の枠が
     //   1 つおきの規則で塗られて文字が隠れた (ezdxf の hatch_text_box_in_hole.dxf)
     const tb = paths?.length === pFlags.length ? pFlags.flatMap((f, k) => (f & 8 ? [k] : [])) : [];
+    // 【追加 0.2607】MPOLYGON のずらし (模様の種類 76 の後の 11・21。OCS の 2D のずれ) だけ境界と模様をずらす (ezdxf 開発版 2026-12 の
+    //   描き方と同じ。AutoCAD の DXF Reference の HATCH に「For MPolygon, offset vector」。libdxfrw も境界の 11 と区別して読む)。0.2606 までは読まず、ずらした MPOLYGON がずれる前の所に出た (dxf-oss-1212 の E10)
+    let mpOff: Point2D | null = null;
+    if (isMP) {
+      const i76 = codes.findIndex(gc => gc.code === 76);
+      const k11 = i76 < 0 ? -1 : codes.findIndex((gc, k) => k > i76 && gc.code === 11);
+      if (k11 >= 0) {
+        const ox = parseFloat(codes[k11].value), oy = k11 + 1 < codes.length && codes[k11 + 1].code === 21 ? parseFloat(codes[k11 + 1].value) : 0;
+        if (Number.isFinite(ox) && Number.isFinite(oy) && (ox !== 0 || oy !== 0)) {
+          mpOff = new Point2D(ox, oy);
+          for (let k = 0; k < loops.length; k++) loops[k] = loops[k].map(q => new Point2D(q.x + ox, q.y + oy));
+        }
+      }
+    }
     // 【修正 0.209】塗りつぶし (70 の 1 ビット目、または模様の名前が SOLID) は塗りとして描く。0.208 は全部を線のハッチにしていた。
     // 線の向きと間隔は 1 本目の模様の線 (53 = 角度、45・46 = 次の線へのずれ) から取る。0.208 は 53 (角度) を間隔にしていた。
     const hPat = this.getStr(codes, 2, "SOLID");
@@ -1953,7 +1967,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     //   0.2604 までは 30% の薄さで塗って境界を引き、凡例の色や黒い塗りが薄く、境界の図形を消した図面で無い線が出た (dxf-oss-1212 の I7)
     if (hSolid) hatch.opaque = true;
     if (tb.length && tb.length < loops.length) hatch.textBoxes = tb;
-    if (!hSolid) { const pl = DxfReader.hatchPatLines(codes); if (pl.length) hatch.patLines = pl; }
+    if (!hSolid) { const pl = DxfReader.hatchPatLines(codes); if (pl.length) hatch.patLines = mpOff ? pl.map(l => ({ ...l, x: l.x + mpOff.x, y: l.y + mpOff.y })) : pl; }
     if (isMP && lineProps) return mpolygonParts(hatch, loops, lineProps).map(e => this.flipByCodes(e, codes));
     return hatch;
   }
