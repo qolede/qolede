@@ -78,7 +78,7 @@ Qolédé での扱い: 閲覧のみ (簡易表示)。この欄の拡張子どう
 | odm, otm | OpenDocument マスター文書 | 複数の文書をまとめる LibreOffice Writer のマスター文書形式。otm はテンプレート。 | ISO/IEC 26300、OASIS OpenDocument | https://ja.wikipedia.org/wiki/OpenDocument |
 | mdb, accdb, mde, accde, accdr | Access データベース | Microsoft Access のデータベース。テーブルの一覧と中身を表で見る (Access 97〜2019 以降)。フォーム・レポート・クエリの結果は出さない。パスワードで暗号化した accdb は開けない。 | 非公開（Jet・ACE の内部形式。読み取りは mdb-reader による） | https://ja.wikipedia.org/wiki/Microsoft_Access |
 | vsdx, vsdm, vssx, vssm, vstx, vstm | Visio 図面 (2013 以降) | Microsoft Visio の図面・ステンシル・テンプレート。ページごとに図形・線・文字・画像・テーマの色を描く。影・グラデーション・3D の効果は描かない。 | [MS-VSDX] Visio Graphics Service VSDX File Format（Microsoft Open Specifications） | https://learn.microsoft.com/en-us/openspecs/sharepoint_protocols/ms-vsdx/ |
-| vsd, vss, vst | Visio 図面 (2003〜2010) | Microsoft Visio の古い形式の図面・ステンシル・テンプレート (OLE の入れ物)。ファイルの中の縮小画像を出す。 | 非公開（OLE の中の Visio の内部形式） | https://ja.wikipedia.org/wiki/Microsoft_Visio |
+| vsd, vss, vst | Visio 図面 (2000〜2010) | Microsoft Visio の古い形式の図面・ステンシル・テンプレート (OLE の入れ物)。Visio 2000〜2010 の図面はページごとに図形・線・文字・画像を描く。Visio 5 以前は中の縮小画像を出す。 | 非公開（OLE の中の Visio の内部形式。読み方は libvisio を参考にした） | https://ja.wikipedia.org/wiki/Microsoft_Visio |
 
 ## ebook（電子書籍）
 

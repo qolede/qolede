@@ -36,7 +36,7 @@ import type { JtdModel, JtdUrls } from './jtd-layout';
 import { mbText } from '../common/size-text';   // 【追加 0.2871】
 const FILE_LIMIT = OFFICE_FILE_MAX_BYTES;   // 【変更 0.2871】ここは読める上限だけを見る。300 MB を超える文書を「開く」を押してから読むかは画面の側 (formats/office/office-view・shell/big-file) が決める。縮小画像・本文で探す・比べ合わせは手前でもっと小さく絞っている
 import { isMdb, readMdb } from './mdb/mdb';   // 【追加 0.3501】Access
-import { openVsdThumb, openVsdx } from './visio/index';   // 【追加 0.3502】Visio
+import { openVsd, openVsdx } from './visio/index';   // 【追加 0.3502】Visio
 // 中身の種類だけを見る (新しい形式 = ZIP なら、中の本体の場所から Excel / Word /
 // PowerPoint を見分け、文書のプロパティも読む)。外部ライブラリに渡す前に使う。
 //   返り値: { zip: true, kind: 'xlsx' | 'docx' | 'pptx' | null, info, sheets } / { zip: false }
@@ -165,8 +165,8 @@ export async function openOfficeFile(file: File, buf0?: ArrayBuffer | null) {
         // 【追加 0.1081】既定のパスワードで暗号化を解いたブックは、そのことを知らせる (中身は変えていない)
         return wb.decrypted ? Object.assign(d, { note: 'このブックは Excel の既定のパスワードで暗号化されていたので、解いて表示しています。' }) : d;
       }
-      // 【追加 0.3502】Visio 2003〜2010 の図面 (.vsd・.vss・.vst)。0.3502 では縮小画像だけ
-      if (cfb.has('VisioDocument')) return openVsdThumb(cfb.stream('\u0005SummaryInformation'), 'vsd', props, urls, destroy, '');
+      // 【追加 0.3502】Visio 2000〜2010 の図面 (.vsd・.vss・.vst)。0.3503 から図形を描く (版 5 などは縮小画像)
+      if (cfb.has('VisioDocument')) return openVsd(cfb.stream('VisioDocument'), cfb.stream('\u0005SummaryInformation'), 'vsd', props, urls, destroy);
       if (cfb.has('PowerPoint Document')) throw new OfficeError('PowerPoint 97-2003 形式 (.ppt) のファイルには対応していません。');
       // 【追加 0.247】一太郎文書 (本文は DocumentText)
       // 【変更 0.460】根に /DocumentText が無く、シート (/ObjectSheets/DocSheet/DOCS_nnnn) にだけ本文がある文書も一太郎として開く
