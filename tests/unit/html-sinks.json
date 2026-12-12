@@ -361,7 +361,6 @@
   "method": "parse-only",
   "why": "サニタイザの内蔵の予備。解析した木から許したものだけを残す"
  },
- 
  {
   "file": "office-core/prelude.ts",
   "match": "new DOMParser().parseFromString(text, 'application/xml')",
@@ -574,5 +573,11 @@
   "match": "new DOMParser().parseFromString(src, 'image/svg+xml')",
   "method": "parse-only",
   "why": "読む順に入った SVG の中の image の参照を読むだけ。SVG そのものは DOM に入れない"
+ },
+ {
+  "file": "app/formats/text/mail-view.ts",
+  "match": "const doc = new DOMParser().parseFromString(partText(main), 'text/html');",
+  "method": "parse-only",
+  "why": "解析するだけ。解析した文書は DOM に入れない。本文は inert な文書に写し、safeSanitizeEpub (DOMPurify) で消毒してから画面に入れる (メール・保存した Web ページの HTML。0.2761)"
  }
 ]

@@ -22,7 +22,7 @@ const CatalogPrint = {
    *  (path の頭はいつも成果品のフォルダの名前。基準の外のファイルは「(成果品のフォルダの外)」にまとめる)。root はその道筋 */
   files(): { list: { path: string; size: number }[]; root: string } {
     const all = SpecCheck.scanned.filter(f => f && !isMissingScanFile(f)).map(f => ({ path: String(f.customPath || f.name), size: f.size || 0 }));
-    const idx = all.map(f => f.path).filter(p => /(^|\/)INDEX_[CD]\.XML$/i.test(p)).sort((a, b) => a.split('/').length - b.split('/').length)[0];
+    const idx = all.map(f => f.path).filter(p => /(^|\/)INDEX_(?:[CD]|[A-Z]C)\.XML$/i.test(p)).sort((a, b) => a.split('/').length - b.split('/').length)[0];   // 【変更 0.2761】農林水産省の INDEX_MC・INDEX_EC も
     const pre = idx && idx.split('/').length > 2 ? idx.replace(/[^/]+$/, '') : '';   // 'CHECK/R/' (一番上の直下なら '' のまま)
     if (!pre) return { list: all, root: all.length ? all[0].path.split('/')[0] : '' };
     const name = pre.slice(0, -1).split('/').pop() || '';

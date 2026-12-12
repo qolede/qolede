@@ -103,6 +103,7 @@ export const FileTypeConfig = {
   // 文字として表示する (PreviewStrategies.unsupported)。
   text: {
     exts: ['txt', 'text', 'log', 'csv', 'tsv', 'tab', 'md', 'markdown', 'json', 'yaml', 'yml', 'prj',
+      'eml', 'mht', 'mhtml',   // 【追加 0.2761】メール・保存した Web ページ (TextView の「整形」で MailView)
       'tfw', 'tifw', 'tiffw', 'jgw', 'jpgw', 'pgw', 'pngw', 'gfw', 'bpw', 'wld',
       // 【追加 0.390】木の形で見る形式 (DataTree)。XML の仲間 (xsl・xsd・kml・gml) と JSON の仲間
       'geojson', 'jsonld', 'topojson', 'ndjson', 'jsonl', 'xml', 'xsl', 'xslt', 'xsd', 'kml', 'gml',

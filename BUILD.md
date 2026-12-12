@@ -78,6 +78,7 @@ git commit -m "Qolédé 0.NNN: 何を変えたか"
 | base/app-state | 状態 (AppState)、Blob URL の記録。ほかの部品は読まない (0.408 から) |
 | shell/thumbnails | サムネイル (TIFF・テキスト・Markdown・Office) |
 | shell/thumb-extra | 【0.2241 から】縮小画像の無かった形式の縮小画像 (3D の形・点群・音声・書庫・dbf・地図の図形・グリッド)。3D の形は STEP・3D メッシュの Worker の中で `src/common/geom-thumb` が画素に描く。重いものは thumbnails の `ThumbSideLane` (別の列) で作る |
+| formats/text/mail-view | メール (.eml)・保存した Web ページ (.mht) の整形表示 (MailView)。読み取りは common/mime。0.2761 から |
 | formats/text/md-render | Markdown を HTML にする (MdRender)。主表示と縮小画像が使う。0.443 から |
 | delivery/record-table | 管理項目一覧表、フォルダの一覧の HTML |
 | formats/pdf/pdf-view | PDF の表示 (PdfPane・PdfDisplay) |

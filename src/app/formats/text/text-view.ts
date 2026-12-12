@@ -7,6 +7,7 @@ import { escapeHtml, pageEl, safeSanitizeMarkdown, showToast } from '../../base/
 import { AppState } from '../../base/app-state';   // 【追加 0.861】
 import { fileOf } from '../../base/file-rec';
 import type { FileRec } from '../../base/file-rec';
+import { MailView } from './mail-view';   // 【追加 0.2761】
 import { MdRender } from './md-render';   // 【変更 0.443】0.442 までは 03-thumbnails から
 import { isPreviewStale } from '../pdf/pdf-view';
 import { goToId, updateNavState } from '../../shell/history-nav';   // 【変更 0.978】goToId (Markdown の相対リンク)
@@ -119,7 +120,9 @@ const TextView_ = {
   size: 15,
   csvMode: 'table',
   mdMode: 'md',          // 【追加 0.183】Markdown は整形 (md) か文字 (text) か
+  mailMode: 'mail',      // 【追加 0.2761】メール・Web ページは整形 (mail) か文字 (text) か (保存しない)
   isMd: false,
+  isMail: false,         // 【追加 0.2761】メール (.eml)・保存した Web ページ (.mht・.mhtml) は「整形」(MailView) が既定
   treeMode: 'tree',      // 【追加 0.390】JSON・YAML・XML は木 (tree) か文字 (text) か
   treeFmt: null as ReturnType<typeof DataTree.formatOf>,
   isLx: false,           // 【追加 0.480】LandXML は「図」も (平面・縦断・横断)
@@ -172,7 +175,7 @@ const TextView_ = {
       TextView.enc = TextView.encSel.value;
       TextView.render();
     });
-    pageEl('text-mode-table').addEventListener('click', () => TextView.setMode(TextView.isMd ? 'md' : (TextView.treeFmt ? 'tree' : 'table')));
+    pageEl('text-mode-table').addEventListener('click', () => TextView.setMode(TextView.isMd ? 'md' : TextView.isMail ? 'mail' : (TextView.treeFmt ? 'tree' : 'table')));
     pageEl('text-mode-text').addEventListener('click', () => TextView.setMode('text'));
     pageEl('text-mode-map').addEventListener('click', () => TextView.setMode('map'));   // 【追加 0.476】
     pageEl('text-mode-draw').addEventListener('click', () => TextView.setMode('draw'));   // 【追加 0.480】
@@ -199,6 +202,7 @@ const TextView_ = {
     if (TextView.bar) TextView.bar.hidden = true;
     if (TextView.el) TextView.el.textContent = '';
     if (TextView.mdEl) TextView.mdEl.textContent = '';
+    MailView.dispose();   // 【追加 0.2761】
     DataTree.dispose();     // 【追加 0.390】
     GeoMap.dispose();       // 【追加 0.476】
     LandXmlDraw.dispose();  // 【追加 0.480】
@@ -297,6 +301,7 @@ const TextView_ = {
     TextView.isCsv = ['csv', 'tsv', 'tab'].includes(ext);
     TextView.delimiter = ext === 'csv' ? ',' : (ext === 'tsv' || ext === 'tab' ? '\t' : null);
     TextView.isMd = ['md', 'markdown'].includes(ext);   // 【追加 0.183】
+    TextView.isMail = ['eml', 'mht', 'mhtml'].includes(ext);   // 【追加 0.2761】
     TextView.treeFmt = DataTree.formatOf(ext);          // 【追加 0.390】JSON・YAML・XML は木の形で見る
     TextView.ext = ext;
     // 【変更 0.851】中身を見る見分けは表 (TEXT_SNIFFS) の順に一度に行う (N7)。地図・LandXML・柱状図・土質試験・点群
@@ -305,7 +310,7 @@ const TextView_ = {
     TextView.isIfc = ext === 'ifc';   // 【追加 0.543】
     TextView.step = opts?.step || (Object.hasOwn(STEP_EXTS, ext) ? STEP_EXTS[ext] : null);   // 【修正 0.948】拡張子は表そのものの名前だけ (x.constructor を STEP にしない)
       // 【追加 0.756】.p21 でも中身が 3D の STEP なら (shell/preview-strategies の cad から)
-    TextView.mode = TextView.isIfc || TextView.step ? 'draw' : (TextView.isCsv ? TextView.csvMode : (TextView.isMd ? TextView.mdMode : (TextView.treeFmt ? TextView.treeMode : 'text')));
+    TextView.mode = TextView.isIfc || TextView.step ? 'draw' : (TextView.isCsv ? TextView.csvMode : (TextView.isMd ? TextView.mdMode : (TextView.isMail ? TextView.mailMode : (TextView.treeFmt ? TextView.treeMode : 'text'))));
     if (TextView.mode === 'map' && !TextView.isGeo) TextView.mode = 'tree';
     TextView.isLx = sniffed.isLx;
     TextView.isBed = sniffed.isBed;
@@ -328,12 +333,12 @@ const TextView_ = {
     mapBtn.hidden = !TextView.isGeo;
     mapBtn.title = (TextView.isGeo ? (ext === 'xml' ? 'GML' : DataTree.formatName(ext)) + ' を地図に描く' : '地図') + ' (インターネットに繋がっているときだけ。背景は国土地理院の地図)';
     const richBtn = pageEl('text-mode-table');
-    const what = TextView.isMd ? 'Markdown' : (TextView.treeFmt ? DataTree.formatName(ext) : 'CSV');
-    richBtn.textContent = TextView.isMd || TextView.treeFmt ? '整形' : '表';
-    richBtn.title = TextView.isMd ? 'Markdown を整形して見る' : (TextView.treeFmt ? what + ' を木の形で見る' : 'CSV を表で見る');
+    const what = TextView.isMd ? 'Markdown' : TextView.isMail ? (ext === 'eml' ? 'メール' : 'Web ページ') : (TextView.treeFmt ? DataTree.formatName(ext) : 'CSV');
+    richBtn.textContent = TextView.isMd || TextView.isMail || TextView.treeFmt ? '整形' : '表';
+    richBtn.title = TextView.isMd ? 'Markdown を整形して見る' : TextView.isMail ? what + ' を整形して見る (本文・添付ファイル)' : (TextView.treeFmt ? what + ' を木の形で見る' : 'CSV を表で見る');
     pageEl('text-mode-text').hidden = binMesh;
     pageEl('text-mode-text').title = (TextView.step ? STEP_FORMAT_NAME[TextView.step] : TextView.isIfc ? 'IFC' : what) + ' を文字のまま見る';
-    TextView.mdEl.setAttribute('aria-label', TextView.treeFmt ? what + ' の木の表示領域' : 'Markdown の表示領域');
+    TextView.mdEl.setAttribute('aria-label', TextView.treeFmt ? what + ' の木の表示領域' : TextView.isMail ? what + ' の表示領域' : 'Markdown の表示領域');
     // 文字コードの欄 (自動の行に判定結果を出す)
     const name = (e: string) => (TextView.ENCODINGS.find(x => x[0] === e) || [e, e])[1];
     TextView.encSel.textContent = '';
@@ -341,8 +346,8 @@ const TextView_ = {
     add('auto', '自動 (' + name(TextView.detected) + ')');
     for (const [v, label] of TextView.ENCODINGS) add(v, label);
     TextView.encSel.value = 'auto';
-    richBtn.hidden = !(TextView.isCsv || TextView.isMd || TextView.treeFmt);
-    TextView.modeBox.hidden = !(TextView.isCsv || TextView.isMd || TextView.treeFmt || TextView.isPts || TextView.isIfc || !!TextView.step || !!TextView.gridKind);
+    richBtn.hidden = !(TextView.isCsv || TextView.isMd || TextView.isMail || TextView.treeFmt);
+    TextView.modeBox.hidden = !(TextView.isCsv || TextView.isMd || TextView.isMail || TextView.treeFmt || TextView.isPts || TextView.isIfc || !!TextView.step || !!TextView.gridKind);
     TextView.bar.hidden = false;
     await TextView.render();
   },
@@ -438,7 +443,8 @@ const TextView_ = {
     if (mode !== 'map') GeoMap.dispose();   // 【追加 0.476】
     if (mode !== 'draw') { LandXmlDraw.dispose(); BoringDraw.dispose(); IfcView.dispose(); StepView.dispose(); SoilTable.dispose(); GridView.dispose(); }   // 【変更 0.536】【変更 0.543】   // 【追加 0.480】
     if (mode !== 'points') PointView.dispose();   // 【追加 0.503】
-    if (mode !== 'md' && mode !== 'tree' && mode !== 'map' && mode !== 'draw' && mode !== 'points') { mdEl.style.display = 'none'; mdEl.textContent = ''; DataTree.dispose(); }
+    MailView.dispose();   // 【追加 0.2761】前のメールの画像・添付の blob: を放す (整形し直すときは作り直す)
+    if (mode !== 'md' && mode !== 'mail' && mode !== 'tree' && mode !== 'map' && mode !== 'draw' && mode !== 'points') { mdEl.style.display = 'none'; mdEl.textContent = ''; DataTree.dispose(); }
     if (mode === 'points' && TextView.file) {   // 【追加 0.503】点の並びを 3D の点群で (ファイル全体を流し読みする)
       DataTree.dispose();
       OfficeView.dispose();
@@ -490,6 +496,23 @@ const TextView_ = {
       office.style.display = 'none';
       TextView.el.style.display = 'none';
       TextView.el.textContent = '';
+      mdEl.style.display = 'block';
+      mdEl.scrollTop = 0;
+    } else if (mode === 'mail') {   // 【追加 0.2761】メール・Web ページ (MailView)。中身は文字コードの欄ではなく、MIME の書き方どおりに読む
+      DataTree.dispose();
+      OfficeView.dispose();
+      office.style.display = 'none';
+      TextView.el.style.display = 'none';
+      TextView.el.textContent = '';
+      mdEl.textContent = '';
+      try { mdEl.appendChild(MailView.render(TextView.bytes, TextView.ext !== 'eml', notes)); } catch (e) {
+        console.warn('メールの整形:', e);
+        notes.push('整形できなかったため、文字のまま表示しています');
+        const pre = document.createElement('pre');
+        pre.className = 'mail-text';
+        pre.textContent = text;
+        mdEl.appendChild(pre);
+      }
       mdEl.style.display = 'block';
       mdEl.scrollTop = 0;
     } else if (mode === 'md') {     // 【追加 0.183】Markdown の整形表示
@@ -606,6 +629,7 @@ const TextView_ = {
     TextView.mode = m;
     if (TextView.isCsv) { TextView.csvMode = m; TextView.save(); }
     if (TextView.isMd) { TextView.mdMode = m; TextView.save(); }
+    if (TextView.isMail) TextView.mailMode = m;
     if (TextView.treeFmt) { TextView.treeMode = m; TextView.save(); }
     TextView.render();
   },

@@ -86,7 +86,7 @@ const SJIS_NAME = /^(shift_jis|shift-jis|sjis|x-sjis|windows-31j|cp932|ms_kanji)
 const up = (s: string) => s.toUpperCase();
 const dirOf = (p: string) => p.slice(0, p.lastIndexOf('/') + 1);
 const baseOf = (p: string) => p.slice(p.lastIndexOf('/') + 1);
-/** 管理ファイルか (INDEX_*.XML、フォルダと同じ名前の XML、測量の SURV_xxx.XML、地質の COREPIC・GRNDTST・OTHRFLS.XML) */
+/** 管理ファイルか (INDEX_*.XML (【変更 0.2761】農林水産省の INDEX_MC・INDEX_EC のような 2 字も)、フォルダと同じ名前の XML、測量の SURV_xxx.XML、地質の COREPIC・GRNDTST・OTHRFLS.XML) */
 // 【変更 0.964】測量 (SURV_xxx.XML) と地質・土質調査 (COREPIC.XML・GRNDTST.XML・OTHRFLS.XML) の管理ファイルも読む (ツリーの
 // delivery/xml-in-tree の見分けと同じ)。0.963 では読まなかったので、コア写真・試験・測量のファイルが全部「BORING.XML (SURVEY.XML) に
 // 書かれていない」と出た (0.963 のレビュー D-1)
@@ -94,7 +94,7 @@ export function isManagementXml(path: string): boolean {
   const parts = path.split('/').filter(Boolean);
   const name = up(parts[parts.length - 1] || '');
   if (!name.endsWith('.XML')) return false;
-  if (/^INDEX_[A-Z]\.XML$/.test(name)) return true;
+  if (/^INDEX_[A-Z]{1,2}\.XML$/.test(name)) return true;
   if (/^SURV_[A-Z]{3}\.XML$/.test(name) || /^(COREPIC|GRNDTST|OTHRFLS)\.XML$/.test(name)) return true;
   return parts.length >= 2 && up(parts[parts.length - 2]) + '.XML' === name;
 }
@@ -103,9 +103,9 @@ function isDataXml(text: string): boolean {
   // 【変更 0.1911】前置きは common/xml-prolog で飛ばす (先頭だけを見る。0.1910 までは本文全体を置き換えて、壊れた DOCTYPE で止まることがあった。RF1)
   return /^<(?:[\w.-]+:)?LandXML[\s>/]/i.test(text.slice(xmlPrologEnd(text)));
 }
-/** 成果品の根 (INDEX_C.XML・INDEX_D.XML などのあるフォルダ。末尾は /) */
+/** 成果品の根 (INDEX_C.XML・INDEX_D.XML・【変更 0.2761】農林水産省の INDEX_MC.XML・INDEX_EC.XML などのあるフォルダ。末尾は /) */
 export function specRoots(files: string[]): string[] {
-  return Array.from(new Set(files.filter(p => /^INDEX_[A-Z]\.XML$/i.test(baseOf(p))).map(dirOf)));
+  return Array.from(new Set(files.filter(p => /^INDEX_[A-Z]{1,2}\.XML$/i.test(baseOf(p))).map(dirOf)));
 }
 
 // ---- DTD (要素の宣言から、必須の子と葉を読む) ------------------------------------------------------
@@ -171,6 +171,10 @@ export function* specCheckSteps(inp: SpecInput): Generator<void, SpecResult, voi
   for (const x of inp.xmls) if (/^INDEX_/i.test(baseOf(x.path))) { const m = /<メディア総枚数>\s*(\d+)\s*</.exec(x.text); if (m && +m[1] > 1) split = true; }
   const referenced = new Map<string, Set<string>>();   // 管理ファイルのフォルダ (大文字) → 書かれたファイル名 (大文字)
   const editions = new Map<string, SpecEdition>();     // 【追加 0.991】成果品の根 → DTD から分かった要領の版
+  // 【追加 0.2761】官庁営繕の成果品の根 (INDEX_C.XML の DTD が IDXC_B04.DTD などの IDXC_B)。営繕工事電子納品要領の図面のファイル名は
+  //   8 文字以内・半角英大文字・数字・_ の決まりだけ (例 DRAW008.P21) で、土木の CAD 製図基準の形 (001D0PL1-平面図.P21) は求めない。
+  //   0.2401 までは営繕の図面すべてに「CAD 製図基準の形に合いません」の注意が出た
+  const eizenRoots = new Set<string>();
 
   // 【追加 0.967】大きすぎて (SPEC_XML_BYTES を超える) 読まなかった・読めなかった管理ファイルを知らせる。0.966 までは黙って飛ばし、
   // その管理ファイルの指摘も、書かれていないファイルの指摘も出ないまま「誤り 0」と見えた (写真 3 万枚ほどの PHOTO.XML は 20 MB を超える)
@@ -214,9 +218,13 @@ export function* specCheckSteps(inp: SpecInput): Generator<void, SpecResult, voi
       const spec = leafText(rootEl, '適用要領基準');
       rootInfo.push({ path: x.path, spec, dtdVersion: rootEl.getAttribute('DTD_version') || '' });
       // 【変更 0.991】DTD のファイル名から要領の版が分かれば、その版の決まりでも見る (specEdition)
-      const ed = dt && dirOf(x.path) === root ? specEdition(dt[1], spec) : null;   // 【変更 0.1109】適用要領基準も見る
+      // 【変更 0.2761】版の決まり (国交省の工事・業務の要領) は INDEX_C・INDEX_D だけに当てる。農林水産省の機械設備・電気通信設備の
+      //   工事 (INDEX_MC.XML・INDEX_EC.XML) は 0.2401 まで根と見なさず、簡易整合確認が何も見なかった
+      const cd = /^INDEX_[CD]\.XML$/i.test(baseOf(x.path));
+      if (cd && dt && dirOf(x.path) === root && /^IDXC_B\d*\.DTD$/i.test(dt[1].replace(/^.*[\\/]/, ''))) eizenRoots.add(root);
+      const ed = cd && dt && dirOf(x.path) === root ? specEdition(dt[1], spec) : null;   // 【変更 0.1109】適用要領基準も見る
       if (ed) editions.set(root, ed);
-      const mis = dt ? specMismatch(dt[1], spec, rootEl.getAttribute('DTD_version') || '') : '';   // 【追加 0.1109】
+      const mis = cd && dt ? specMismatch(dt[1], spec, rootEl.getAttribute('DTD_version') || '') : '';   // 【追加 0.1109】
       if (mis) add(x.path, 'warn', mis);
       add(x.path, 'info', '適用要領基準 ' + (spec || '(書かれていません)') + (rootEl.getAttribute('DTD_version') ? '・DTD_version ' + rootEl.getAttribute('DTD_version') : '') + (ed ? ' (' + ed.label + ' のフォルダ構成でも見ています)' : ''));
     }
@@ -371,13 +379,13 @@ export function* specCheckSteps(inp: SpecInput): Generator<void, SpecResult, voi
     if (segs.length === 1 && fileUp === 'CHKRES.PDF') continue;
     // 【変更 0.1189】図面 (P21・P2Z・SFC・SFZ・SAF と、図面のフォルダの TIF・JPG) の名前は、要領の 8 字の決まりでなく CAD 製図基準の形
     // (common/cad-name) で見る。0.1188 までは基準どおりの 001C0PL1-全体平面図.P21 に「半角以外の文字」「8 文字を超えています」が出た
-    const isCad = CAD_EXTS.has(ext) || (CAD_RASTER_EXTS.has(ext) && segs.slice(0, -1).some(s => CAD_FOLDER.test(s)));
+    const isCad = !eizenRoots.has(root) && (CAD_EXTS.has(ext) || (CAD_RASTER_EXTS.has(ext) && segs.slice(0, -1).some(s => CAD_FOLDER.test(s))));   // 【変更 0.2761】営繕は 8 文字の決まりで見る
     if (isCad) {
       if (file !== fileUp && /[a-z]/.test(file.slice(0, 8) + file.slice(file.lastIndexOf('.')))) addFile(p, 'warn', 'chars', 'ファイル名に、半角英大文字・数字・_ 以外の文字があります');
       for (const m of cadNameIssues(file, machineDependentChar)) addFile(p, 'warn', 'cad', m);
     } else {
       if (file !== fileUp || !/^[A-Z0-9_\-]+(\.[A-Z0-9]+)?$/.test(fileUp)) addFile(p, 'warn', 'chars', 'ファイル名に、半角英大文字・数字・_ 以外の文字があります');
-      if (!inIcon && base.length > 8 && !/^INDEX_[A-Z]$/.test(base)) addFile(p, 'warn', 'len', 'ファイル名が 8 文字を超えています (' + base.length + ' 文字)');
+      if (!inIcon && base.length > 8 && !/^INDEX_[A-Z]{1,2}$/.test(base)) addFile(p, 'warn', 'len', 'ファイル名が 8 文字を超えています (' + base.length + ' 文字)');
     }
     if (RESERVED.test(base)) addFile(p, 'error', 'reserved', 'ファイル名 ' + file + ' は Windows の予約語です');
     if (!inIcon && !inOrg && ext.length > 3) addFile(p, 'warn', 'ext', '拡張子が 3 文字を超えています (' + ext + ')');
@@ -529,10 +537,10 @@ export function fiscalYear(v: string): number | null {
 // 根が見つからないと簡易整合確認そのものが走らないので、ここだけは根の外も見る
 export function indexTypos(files: string[]): { path: string; msg: string }[] {
   const out: { path: string; msg: string }[] = [];
-  const has = new Set(files.filter(p => /^INDEX_[A-Z]\.XML$/i.test(baseOf(p))).map(p => up(dirOf(p))));
+  const has = new Set(files.filter(p => /^INDEX_[A-Z]{1,2}\.XML$/i.test(baseOf(p))).map(p => up(dirOf(p))));
   for (const p of files) {
     const b = up(baseOf(p));
-    if (/^INDEX_[A-Z]\.XML$/.test(b) || has.has(up(dirOf(p)))) continue;
+    if (/^INDEX_[A-Z]{1,2}\.XML$/.test(b) || has.has(up(dirOf(p)))) continue;
     const m = /^INDEX[-_ ]?([CD])(\.[A-Z]{3,4})*$/.exec(b);
     if (!m || /^INDEX_[CD]\.(DTD|XSL)$/.test(b)) continue;
     if (/\.(JPG|PDF|PNG|TIF|DOCX?|XLSX?)$/.test(b)) continue;
