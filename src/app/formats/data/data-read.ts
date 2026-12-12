@@ -170,7 +170,7 @@ export const DataRead = {
     let dup: { n: number; first: string } | null = null;
     if (fmt === 'json') {
       let v: unknown;
-      try { v = parseJsonExact(text); } catch (e) { throw new FormatError(DataRead.jsonError(text, e as Error)); }   // 【変更 0.649】D04
+      try { v = parseJsonExact(text); } catch (e) { throw new FormatError(DataRead.jsonError(text, e as Error), { cause: e }); }   // 【変更 0.649】D04
       root = { k: null, v, p: '', d: -1, tree: true };
       dup = jsonDupKeys(text);   // 【追加 0.785】
     } else if (fmt === 'ndjson') {

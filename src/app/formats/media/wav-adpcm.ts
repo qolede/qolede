@@ -9,6 +9,7 @@
 import { FormatError } from '../../../common/errors';
 import { WAV_ADPCM_BYTES } from '../../../common/limits';
 import type { RemuxResult } from './ts-remux';
+import { yieldToMain } from '../../../common/yield-main';   // 【追加 0.3756】K9
 
 /** WAV の見出し (fmt と data の位置) */
 export interface WavHead {
@@ -204,7 +205,7 @@ export async function adpcmWavToPcm(file: Blob, opts: { progress?: (f: number) =
     if (got.length) parts.push(new Blob(got as BlobPart[]));
     const now = Date.now();
     if (opts.progress && now - last > 100) { last = now; opts.progress(Math.min(1, (off + step) / h.dataLen)); }
-    await new Promise(r => setTimeout(r, 0));   // 画面 (中止のボタン) を止めない
+    await yieldToMain();   // 画面 (中止のボタン) を止めない
   }
   if (!bytes) throw new FormatError('WAV に音がありません。');
   if (bytes > 0xFFFFFFFF - 36) throw new FormatError('直した音声が WAV の上限 (4 GB) を超えます。');

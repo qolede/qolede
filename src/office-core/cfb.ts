@@ -177,7 +177,7 @@ export function readCfb(buffer: ArrayBuffer): Cfb {
   };
   return {
     has: (n: string) => top.has(n.toLowerCase()),
-    names: () => Array.from(top.values()).map(e => e.name),
+    names: () => top.values().map(e => e.name).toArray(),
     // 【追加 0.252】根の直下より下の流れ (例: sub('EmbedItems') で子の一覧、at('EmbedItems', 'Embedding 1', 'Contents') で中身)。
     // 置き場所 (storage) の子は、根の直下と同じく左右の枝をたどって集める
     sub(...names: string[]) {

@@ -24,6 +24,7 @@ import { Svgz } from '../formats/image/svgz';
 import { PrintUi } from '../shell/print';
 import { htmlEl } from '../../common/html';   // 【変更 0.1674】要素を作る小道具は common/html の htmlEl に 1 つ (0.1673 まではこのファイルに写しがあった)
 import { xmlParserError } from '../../common/xml-error';   // 【追加 0.1931】parsererror の見分けを 1 つに (36 回目のレビュー RF1)
+import { yieldToMain } from '../../common/yield-main';   // 【追加 0.3756】K9
 
 /** 台帳に載せる写真 1 枚 */
 interface AlbumItem { idx: number; fd: FileRec; path: string; heads: string[]; date: string; }
@@ -106,7 +107,7 @@ export const PhotoAlbum = {
     const pos = new Map(items.map((t, k) => [t, k]));
     // 【追加 0.990】撮影日順・ファイル名順でも、写真区分「着手前及び完成写真」を先頭に置く (検査でまず見る写真なので。分類順では元から先頭)
     const first = (t: AlbumItem) => albumFirstKey(t.heads);
-    return items.slice().sort((a, b) => first(a) - first(b) || (sort === 'date' ? key(a) - key(b) || (pos.get(a)! - pos.get(b)!) : cmp(a.path, b.path)));
+    return items.toSorted((a, b) => first(a) - first(b) || (sort === 'date' ? key(a) - key(b) || (pos.get(a)! - pos.get(b)!) : cmp(a.path, b.path)));
   },
   /** 印刷の設定から、並べた写真・部・各部のページ */
   layout() {
@@ -677,7 +678,7 @@ export const PhotoAlbum = {
         }
       }
       PhotoAlbum.busyText('紙面を組んでいます…');
-      await new Promise(r => setTimeout(r, 0));
+      await yieldToMain();
       if (stale()) return;
       // 紙面を組む (説明の収まりを計るため、画面の外に置いてから印刷の箱へ移す)
       const book = htmlEl('div', 'pa-book');

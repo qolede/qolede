@@ -99,9 +99,9 @@ export function isPreviewStale(token: number) {
 export const PdfAsync = {
   OPEN_MS: 30000, RENDER_MS: 30000, INFO_MS: 12000, CLEANUP_MS: 1500,
   operation(ms: number, message: string): PdfOperation {
-    let reason: Error | null = null, rejectStop: (e: any) => void, timer: ReturnType<typeof setTimeout> | null = null;
+    let reason: Error | null = null, timer: ReturnType<typeof setTimeout> | null = null;
     let remaining = ms, deadline = 0, paused = false, finished = false;
-    const stopped = new Promise((_, reject) => { rejectStop = reject; });
+    const { promise: stopped, reject: rejectStop } = Promise.withResolvers<never>();   // 【変更 0.3756】Promise.withResolvers (K8)
     stopped.catch(() => {});
     const cancel = (error = new Error('表示が切り替わりました。')) => {
       if (reason) return;
@@ -235,8 +235,8 @@ export const PdfPane = {
     const c2d = c.getContext('2d');
     if (!c2d) throw new Error('PDF を描く canvas が使えません。');
     v = PdfPane.view = { canvas: c, ctx: c2d, cssW: 0, cssH: 0, dev: null, ro: null, ready: null };
-    let first: ((v?: unknown) => void) | null = null;
-    v.ready = new Promise(res => { first = res; setTimeout(res, 250); });
+    const { promise: ready, resolve: first } = Promise.withResolvers<void>();   // 【変更 0.3756】Promise.withResolvers (K8)
+    v.ready = ready; setTimeout(first, 250);
     const onSize = (entries: ResizeObserverEntry[]) => {
       const e = entries[entries.length - 1];
       const d = e.devicePixelContentBoxSize?.[0];
@@ -244,7 +244,7 @@ export const PdfPane = {
       v.dev = d ? { w: d.inlineSize, h: d.blockSize, cssW: r.width, cssH: r.height } : null;
       const before = { w: v.cssW, h: v.cssH, dw: c.width, dh: c.height };
       PdfPane.syncView();
-      if (first) first();
+      first();
       const s = PdfPane.session;
       if (!s || !s.pdf || !PdfPane.current(s) || PdfPane.view !== v) return;
       if (before.dw === c.width && before.dh === c.height && before.w === v.cssW && before.h === v.cssH) return;

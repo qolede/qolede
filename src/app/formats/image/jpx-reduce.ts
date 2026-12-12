@@ -92,7 +92,7 @@ export const JpxReduce = {
     const dec = new M.J2KDecoder();
     try {
       dec.getEncodedBuffer(cs.length).set(cs);
-      try { dec.decodeSubResolution(level, 0); } catch (e) { throw new FormatError('JPEG 2000 を読めませんでした (壊れているか、対応していない作りです)。'); }
+      try { dec.decodeSubResolution(level, 0); } catch (e) { throw new FormatError('JPEG 2000 を読めませんでした (壊れているか、対応していない作りです)。', { cause: e }); }
       const d = dec.getDecodedBuffer();
       const need = width * height * info.components * (info.bits > 8 ? 2 : 1);
       if (d.length < need) throw new FormatError('JPEG 2000 を読めませんでした (復号した大きさが合いません)。');

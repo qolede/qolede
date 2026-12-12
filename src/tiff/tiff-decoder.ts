@@ -174,7 +174,7 @@ async function inflate(u8: Uint8Array, limit: number) {
   try { return await tryOne('deflate'); }
   catch (e) {
     try { return await tryOne('deflate-raw'); }
-    catch (e2) { throw new FormatError('Deflate 圧縮のデータが壊れているため、展開できませんでした。'); }
+    catch (e2) { throw new FormatError('Deflate 圧縮のデータが壊れているため、展開できませんでした。', { cause: e2 }); }
   }
 }
 

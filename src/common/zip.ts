@@ -308,7 +308,7 @@ export class ZipReader {
       // 0.946 までは拾わずに「ビューワの不具合かもしれません」と出た (0.848 のレビューの D7 の 2 は TIFF だけを直していた)
       let s: ReadableStreamReadResult<Uint8Array>;
       try { s = await r.read(); } catch (e) {
-        throw new FormatError('ZIP 書庫の中身が壊れているか、途中で切れていて展開できません (' + entry.name + ')。');
+        throw new FormatError('ZIP 書庫の中身が壊れているか、途中で切れていて展開できません (' + entry.name + ')。', { cause: e });
       }
       if (s.done) break;
       const v = s.value;

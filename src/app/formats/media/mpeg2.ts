@@ -278,7 +278,7 @@ async function transcodeOne(file: Blob, opts: { progress?: (f: number) => void; 
     return result;
   } catch (e) {
     if (output) await output.cancel().catch(e2 => devLog('作り直しの取り消し', e2));
-    if (e instanceof WebAssembly.RuntimeError) { modPromise = null; throw new FormatError('MPEG-2 の動画を復号できません (' + String(e.message).slice(0, 120) + ')。'); }
+    if (e instanceof WebAssembly.RuntimeError) { modPromise = null; throw new FormatError('MPEG-2 の動画を復号できません (' + String(e.message).slice(0, 120) + ')。', { cause: e }); }
     throw e;
   } finally {
     try { m.v_close(); m.a_close(); } catch (e) { devLog('MPEG-2 の部品を閉じる', e); }

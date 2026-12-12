@@ -253,7 +253,7 @@ export async function openOfficeFile(file: File, buf0?: ArrayBuffer | null) {
         // 0.846 からの分類で「ビューワの不具合かもしれません」と出ていた。ファイルの壊れとして伝える
         let model: ReturnType<typeof readDoc>;
         try { model = readDoc(cfb); }
-        catch (e) { if (e instanceof RangeError) throw new FormatError('Word 文書 (.doc) の中身が壊れているため、読めませんでした。'); throw e; }
+        catch (e) { if (e instanceof RangeError) throw new FormatError('Word 文書 (.doc) の中身が壊れているため、読めませんでした。', { cause: e }); throw e; }
         return docModelDoc('doc', model, props, {}, urls, destroy);   // 【変更 0.1693】
       }
       if (cfb.short?.().includes('(目次)')) throw new FormatError('ファイルが途中で切れているため、読めませんでした (中身の目次が欠けています)。');   // 【追加 0.3143】

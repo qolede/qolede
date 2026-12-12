@@ -16,6 +16,7 @@ import { CAD_FIRST_SLICE_ENTS, CAD_FIRST_SLICE_MS, CAD_FRAME_ENTS, CAD_SNAP_POIN
 import type { RasterImg } from './sxf-raster';
 import { FitInsets, JwwColor, JwwEmbed, ViewTheme, WheelZoomDir } from '../../base/view-prefs';   // 【変更 0.978】FitInsets
 import { ViewMode } from '../../base/view-mode';   // 【追加 0.514】   // 【変更 0.444】0.443 までは 00-prelude から
+import { yieldToMain } from '../../../common/yield-main';   // 【追加 0.3756】K9
 // 【追加 0.342】型。レイヤ名 → そのレイヤの図形 (描く前に仕分けたもの)
 export type LayerCache = Record<string, CadEntity[]>;
 // =================================================================================================
@@ -984,7 +985,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
       let done = false;
       try { done = !!g.next().done; } finally { this._sliceDeadline = Infinity; }
       if (done) return true;
-      await new Promise(r => setTimeout(r, 0));
+      await yieldToMain();
       if (!alive() || !this.doc) return false;
     }
   }

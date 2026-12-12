@@ -291,7 +291,7 @@ function matchFigures(fr: JtdxFrame[], idx: number[], figs: (JtdFigure | null)[]
 function frameFigures(frames: JtdxFrame[], stores: [number | null, Uint8Array, Uint8Array | null][], boxAnchors: [number, number[]][]): JtdFramedFigure[] {
   const k4 = frames.filter(f => f.kind === 4).sort((a, c) => a.item - c.item || a.id - c.id);
   if (!k4.length) return [];
-  const sorted = stores.slice().sort((a, c) => (a[0] === null ? -1 : a[0]) - (c[0] === null ? -1 : c[0]));
+  const sorted = stores.toSorted((a, c) => (a[0] === null ? -1 : a[0]) - (c[0] === null ? -1 : c[0]));
   const figs: (JtdFigure | null)[] = [], layoutOf: (number | null)[] = [];
   for (const [layout, vec, bm] of sorted) for (const g of figures(vec, bm)) { figs.push(g); layoutOf.push(layout); }
   const anchored = new Set(boxAnchors.flatMap(([, ids]) => ids));

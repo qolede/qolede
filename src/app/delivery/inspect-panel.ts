@@ -138,8 +138,8 @@ export const InspectPanel = {
   rows(all = false): { m: InspectMark; idx: number }[] {
     const order = new Map<string, number>();
     TreeView.nodes.forEach((n, k) => { const fd = InspectStore.fdOf(n.id); const p = InspectStore.pathOf(fd); if (p && !order.has(p)) order.set(p, k); });
-    const out = Array.from(InspectStore.marks.values()).filter(m => all || !InspectPanel.issueOnly || m.state === 'issue')
-      .map(m => ({ m, idx: InspectPanel.indexOfPath(m.path), k: order.has(m.path) ? order.get(m.path)! : Infinity }));
+    const out = InspectStore.marks.values().filter(m => all || !InspectPanel.issueOnly || m.state === 'issue')
+      .map(m => ({ m, idx: InspectPanel.indexOfPath(m.path), k: order.has(m.path) ? order.get(m.path)! : Infinity })).toArray();
     out.sort((a, b) => a.k - b.k || (a.m.path < b.m.path ? -1 : a.m.path > b.m.path ? 1 : 0));
     return out.map(({ m, idx }) => ({ m, idx }));
   },

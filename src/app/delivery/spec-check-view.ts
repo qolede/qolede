@@ -18,6 +18,7 @@ import { detectEncodingAndReadText } from './file-kinds';
 import { PhotoAuth } from './photo-auth';
 import { mbText } from '../../common/size-text';   // 【追加 0.1991】
 import { keepOwnKeys } from '../../common/html';   // 【追加 0.2281】Enter・Space を画面の共通キーに渡さない (48 回目のレビュー RF1)
+import { yieldToMain } from '../../common/yield-main';   // 【追加 0.3756】K9
 
 const dirOfPath = (p: string) => p.slice(0, p.lastIndexOf('/') + 1);
 const SPEC_SLICE_MS = 40;   // 【追加 0.2141】簡易整合確認を続けて回す長さ (これを超えたら次のタスクへ)
@@ -50,7 +51,7 @@ export const SpecCheck = {
       if (!isXml && !isDtd) continue;
       // 【変更 0.967】大きすぎて読まない管理ファイルは、簡易整合確認の一覧に知らせる (0.966 までは黙って飛ばした)
       if (file.size > SPEC_XML_BYTES) { if (isXml) unread.push({ path: p, why: mbText(file.size) + '。' + mbText(SPEC_XML_BYTES) + ' までを読みます' }); continue; }
-      await new Promise(r => setTimeout(r, 0));
+      await yieldToMain();
       if (!alive()) return;
       try {
         const text = await detectEncodingAndReadText(file);
@@ -73,14 +74,14 @@ export const SpecCheck = {
         let r = it.next();
         while (!r.done && performance.now() - t0 < SPEC_SLICE_MS) r = it.next();
         if (r.done) { res = r.value; break; }
-        await new Promise(ok => setTimeout(ok, 0));
+        await yieldToMain();
         if (!alive()) return;
       }
     }
     catch (e) { ignored('簡易整合確認が失敗しても表示は続ける', e); SpecCheck.counts.running = false; SpecCheck.update(); return; }
     // 【変更 0.2141】写真の確かめの段取り (PHOTO.XML から写真の並び) は、解析した管理ファイルを持っているうちに作り、控えを放す
     //   (中身の確かめ・写真・PDF の確かめの間は持たない)。段取りが失敗しても、管理ファイルの指摘は出す
-    await new Promise(ok => setTimeout(ok, 0));
+    await yieldToMain();
     if (!alive()) return;
     let plan: SpecPhoto[] = [];
     try { plan = photoPlan(files, xmls, docs); } catch (e) { ignored('写真の確かめの段取りが失敗しても、管理ファイルの指摘は出す', e); }
@@ -168,7 +169,7 @@ export const SpecCheck = {
       const prev = done.get(p.path as string);
       if (prev) { Object.assign(p, { exifDate: prev.exifDate, w: prev.w, h: prev.h, size: prev.size, board: prev.board }); continue; }
       if (++n > SPEC_PHOTO_FILES) { skipped++; continue; }
-      if (n % 25 === 0) { await new Promise(r => setTimeout(r, 0)); if (!alive()) return; }
+      if (n % 25 === 0) { await yieldToMain(); if (!alive()) return; }
       try {
         let f = jpegFacts(new Uint8Array(await file.slice(0, SPEC_PHOTO_HEAD).arrayBuffer()));
         if (f?.more && file.size > SPEC_PHOTO_HEAD) f = jpegFacts(new Uint8Array(await file.slice(0, 1048576).arrayBuffer()));
@@ -185,7 +186,7 @@ export const SpecCheck = {
     for (const list of bySize.values()) {
       if (list.length < 2) continue;
       for (const p of list) {
-        await new Promise(r => setTimeout(r, 0));
+        await yieldToMain();
         if (!alive()) return;
         try { hashes.set(p.path as string, await PhotoAuth.sha256(new Uint8Array(await (byPath.get(p.path as string) as File).arrayBuffer()))); }
         catch (e) { ignored('読めない写真は比べない', e); }
@@ -227,7 +228,7 @@ export const SpecCheck = {
   async contentChecks(recs: { file: File; path: string }[], alive: () => boolean): Promise<SpecFinding[]> {
     const out: SpecFinding[] = [];
     let n = 0;
-    const tick = async () => { if (++n % 20 === 0) await new Promise(r => setTimeout(r, 0)); return alive(); };
+    const tick = async () => { if (++n % 20 === 0) await yieldToMain(); return alive(); };
     const pdfs: PdfFact[] = [];
     for (const r of recs.filter(r => /\.PDF$/i.test(r.path)).slice(0, SpecCheck.PDF_MAX)) {
       if (!await tick()) return out;

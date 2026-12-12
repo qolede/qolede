@@ -273,7 +273,7 @@ export const SimaReader = {
         const col = n % cols, rowi = Math.floor(n / cols);
         const cx = ox + col * wcell - dmin, cy = oy - rowi * hcell;
         const hs = s.pts.map(p => p.h), hmax = arrMax(hs);
-        const pts = s.pts.slice().sort((a, b) => a.d - b.d);
+        const pts = s.pts.toSorted((a, b) => a.d - b.d);
         const Y = (h: number) => cy - (hmax - h) - th * 3;
         ents.push(new CadPolyline(pts.map(p => new CadPolyline.Vertex(new Point2D(cx + p.d, Y(p.h)))), false, props('I' + n, lg)));
         const hc = s.h ?? (pts.find(p => p.d === 0)?.h ?? null);

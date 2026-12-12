@@ -188,8 +188,8 @@ export function readMdb(buf: ArrayBuffer): { wb: XlWorkbook; props: DocProps; in
       return { reader: rd, names: rd.getTableNames() };
     }));
   } catch (e) {
-    if (isEncryptedError(e)) throw new OfficeError(new MdbEncryptedError().message + 'パスワードが無いと中身を読めません。Access で開いてください。');
-    throw new FormatError('Access のデータベースとして読めませんでした (壊れているか、対応していない形です): ' + String((e as Error)?.message || e));
+    if (isEncryptedError(e)) throw new OfficeError(new MdbEncryptedError().message + 'パスワードが無いと中身を読めません。Access で開いてください。', { cause: e });
+    throw new FormatError('Access のデータベースとして読めませんでした (壊れているか、対応していない形です): ' + String((e as Error)?.message || e), { cause: e });
   }
   try { info.created = withBuffer(() => reader.getCreationDate()); } catch (e) { ignored('作成日は無くてもよい', e); }
   const sys = withBuffer(() => sysObjects(reader));

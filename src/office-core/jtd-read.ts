@@ -72,7 +72,7 @@ export function readJtd(bytes: Uint8Array | null, isFragments: boolean, boxBytes
   // 【追加 0.252】埋め込みの画像 (番号順。0.254 で PNG・GIF も)。合わないものは数だけ数えて注意書きに出す
   const images: any[] = [];
   let unsupported = 0;
-  for (const em of (embeds || []).slice().sort((a, b) => a.n - b.n)) {
+  for (const em of (embeds || []).toSorted((a, b) => a.n - b.n)) {
     let im: any = null;
     try { im = Jtd.embeddedImage(em.bytes); } catch (e) { im = null; }
     if (im) { im.n = em.n; im.placement = null; images.push(im); } else unsupported++;
@@ -82,7 +82,7 @@ export function readJtd(bytes: Uint8Array | null, isFragments: boolean, boxBytes
   const vectors: any[] = [];
   const snapTexts: { n: number; texts: any[] }[] = [];   // 【追加 0.268】図 (JSSnapShot32) の中の文字 [{ n, texts }]
   let badVectors = 0;
-  for (const pr of (presses || []).slice().sort((a, b) => a.n - b.n)) {
+  for (const pr of (presses || []).toSorted((a, b) => a.n - b.n)) {
     let v: any = null;
     try { v = Jtd.parseEmbeddedPress(pr.bytes); } catch (e) { v = null; }
     if (v) { v.n = pr.n; v.geometry = null; vectors.push(v); continue; }

@@ -25,6 +25,7 @@ import type { OfficeMedia, OfficeMediaRef, OfficeUrls, OfficeZip } from './prelu
 import type { DocProps } from './cfb';
 import type { DocChp } from './word-model';
 import type { ListLevel, OdtProps, OdtStyles } from './odt';
+import { yieldToMain } from '../common/yield-main';   // 【追加 0.3756】K9
 
 // ---- 模型 ---------------------------------------------------------------------------------------
 type Fill = { kind: 'none' } | { kind: 'solid'; color: string } | { kind: 'gradient'; from: string; to: string; angle: number } | { kind: 'image'; href: string };
@@ -565,7 +566,7 @@ export async function renderOdp(model: OdpModel, host: HTMLElement, stale?: () =
     for (const s of sl.shapes) { const e = drawShape(s); if (e) pg.appendChild(e); }
     host.appendChild(pg);
     pages.push({ el: pg });
-    if (pages.length % 10 === 0) await new Promise(r => setTimeout(r, 0));
+    if (pages.length % 10 === 0) await yieldToMain();
   }
   return pages;
 }

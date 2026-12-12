@@ -19,6 +19,7 @@ import { readLandXmlSurfaces } from '../landxml/landxml-draw';
 import type { LandXmlSurface } from '../landxml/landxml-draw';
 import { fmtPointLen } from './point-measure';
 import { htmlEl } from '../../../common/html';   // 【変更 0.1674】要素を作る小道具は common/html の htmlEl に 1 つ (0.1673 まではこのファイルに写しがあった)
+import { yieldToMain } from '../../../common/yield-main';   // 【追加 0.3756】K9
 
 export interface CompareHost {
   ps: PointSet;
@@ -234,7 +235,7 @@ export class ComparePanel {
     const ps = this.host.ps;
     const name = this.title + ' ・ ' + s.name;
     this.status.textContent = name + ' と比べています';
-    await new Promise(r => setTimeout(r, 0));
+    await yieldToMain();
     if (!alive()) return;
     const idx = new TinIndex(s.pts, s.tri);
     const fl = detectFlip(ps.pos, ps.n, ps.org, idx);
@@ -250,7 +251,7 @@ export class ComparePanel {
       surfaceDiffRange(ps.pos, ps.org, idx, fl.flip, out, i, Math.min(ps.n, i + STEP), order);
       if (i + STEP < ps.n) {
         this.status.textContent = name + ' と比べています ' + Math.round(i / ps.n * 100) + '%';
-        await new Promise(r => setTimeout(r, 0));
+        await yieldToMain();
         if (!alive()) return;
       }
     }
@@ -310,7 +311,7 @@ export class ComparePanel {
     this.refKey = this.hiddenKey();
     const name = this.title;
     this.status.textContent = name + ' と比べています';
-    await new Promise(r => setTimeout(r, 0));
+    await yieldToMain();
     if (!alive()) return;
     const shown = hid.size ? (i: number) => !hid.has(cls ? cls[i] : 0) : null;
     if (this.methodSel) { this.methodSel.hidden = false; this.methodSel.value = this.method; }
@@ -327,7 +328,7 @@ export class ComparePanel {
       else if (grid) cloudDiffRange(ps.pos, ps.org, grid, out, i, Math.min(ps.n, i + STEP));
       if (i + STEP < ps.n) {
         this.status.textContent = name + ' と比べています ' + Math.round(i / ps.n * 100) + '%';
-        await new Promise(r => setTimeout(r, 0));
+        await yieldToMain();
         if (!alive()) return;
       }
     }
