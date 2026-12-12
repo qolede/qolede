@@ -642,8 +642,10 @@ function buildBlocks(units: Uint16Array, at: (unit: number) => JtdxRawStyle | nu
       if (q && q.length === 5 && q[1] === 0x47) tcyPending = true;
       // 【追加 0.3142】目次のリーダー (0000 のレコード 0, 15, …、全 18 語。6 番目の語が種類)。後ろの本文はページ番号。
       // 種類 100 は「…」(企業局人材育成プログラムの PDF)、101 は「‥」(H23検査結果の PDF)、1 は実線 (rjtd 0.0.2 の研究 0003)。
-      // ほか (0・102・4) は一太郎の PDF で確かめられないので今のまま (印を付けない)
-      if (q && q.length === 11 && q[1] === 0x15 && [1, 100, 101].includes(q[5])) para.runs.push({ text: '', style: {}, ruby: null, inline: true, leader: q[5] });
+      // 【変更 0.3144】ほかの種類 (0・102・4、見本の 34 文書) も、ページ番号は行の右端へ寄せる (rjtd 0.0.2 と同じく、このレコードのある行は
+      // 番号を本文の右端に置く)。線の形は一太郎の PDF が無く確かめられないので引かない (0 は「なし」の見込み。見本の A5TY_B04 は章の行が 0、
+      // 節の行が 101)。0.3143 までは印を付けず、番号が見出しのすぐ後ろに来ていた
+      if (q && q.length === 11 && q[1] === 0x15) para.runs.push({ text: '', style: {}, ruby: null, inline: true, leader: q[5] });
     } else if (t.kind === 'record' && t.cls === 0x0020) {
       closeRow();
       closeTable();
