@@ -27,6 +27,7 @@ import { FullText } from '../delivery/fulltext-search';   // 【追加 0.1069】
 import { DeliveryCompare } from '../delivery/delivery-compare';   // 【追加 0.993】
 import { forgetArchiveList } from '../../common/archive';
 import { PhotoAhead } from './photo-ahead';   // 【追加 0.2101】
+import { SvgParse } from '../formats/image/svgz';   // 【追加 0.2621】
 // =================================================================================================
 // 【追加 0.408】別のフォルダを読み込む前の後片付け (resetAppState)。0.407 までは 02-app-state にあった。
 //   表示を止め、状態を空にする。状態の部品 (base/app-state) が表示の部品を読まなくて済むよう、上の段に出した。
@@ -84,6 +85,7 @@ export function resetAppState() {
     AppState.previewUrl = null;
   }
   PhotoAhead.drop();   // 【追加 0.2101】先に展開した隣の写真を手放す
+  SvgParse.clear();   // 【追加 0.2621】分け合うために控えた SVG の文書を手放す
   PhotoAhead.release();
   // 追加: 追跡している全URLを一括で確実に破棄する
   if (AppState.activeUrls) {

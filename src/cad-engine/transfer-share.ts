@@ -71,11 +71,27 @@ export const TransferShare = {
 //   ポリラインは _props・verticesArr・closedFlag だけで、閉じは真偽、頂点は point (x・y の数) と bulge (数か無し) だけ)。
 //   ほかの持ち物のある図形 (点に z があるなど) は今までどおり入れ物で渡す。
 // Worker の中で、TransferShare の後、本体へ渡す直前に 1 回だけ呼ぶ。渡すときは数の並びの ArrayBuffer を移す (transfer)。
+// 【変更 0.2621】円・円弧・ソリッド・点・ハッチングも数の並びにまとめる (49 回目のレビュー、速さ)。0.2181 の PC の実物の測りで、
+//   線・ポリラインをまとめた後も home_floor_plan (ソリッド 5.6 万・点 4,600)・12_平面図.dcz (円弧 1.3 万・円 9,700・ハッチング 7,700) では
+//   受け取り (worker.onmessage) が 120〜128 ms 残っていた。図形の並びの所に置く数は「番号 × 8 + 種類」にした (0.2181 は線が 0 以上、
+//   ポリラインが負)。種類: 0 線・1 ポリライン・2 円・3 円弧・4 ソリッド・5 点・6 ハッチング。
+//   ・円: 中心 x・y、半径を cv に 3 つずつ。円弧: 中心 x・y、半径、始まり・終わりの角度を av に 5 つずつ、回る向きは acw。
+//   ・ソリッド: 4 つの点を sv に 8 つずつ (4 つ目が無いソリッドは本体でも 3 つ目と同じ点になるので、その形のものだけ)。点: x・y を ptv に。
+//   ・ハッチング: 境界の点 (x・y) を hv に、輪 i の点は hlo[i] から hlo[i + 1] の前まで、ハッチング h の輪は hho[h] から hho[h + 1] の前まで。
+//     角度・間隔は hs に 2 つずつ、種類と模様の名前は hm に 2 つずつ、塗りつぶし (opaque) は ho。
+//   今までどおり、本体が作り直しても同じになる形 (持ち物の名前と型が決まったものだけ) のものだけをまとめる。
 export interface ShapePack {
   props: unknown[];
   lxy: Float64Array; lpi: Uint32Array; lph: unknown[];
   pv: Float64Array; po: Uint32Array; pc: Uint8Array; ppi: Uint32Array; pph: unknown[];
+  cv: Float64Array; cpi: Uint32Array; cph: unknown[];
+  av: Float64Array; acw: Uint8Array; api: Uint32Array; aph: unknown[];
+  sv: Float64Array; spi: Uint32Array; sph: unknown[];
+  ptv: Float64Array; ptpi: Uint32Array; ptph: unknown[];
+  hv: Float64Array; hlo: Uint32Array; hho: Uint32Array; hs: Float64Array; hm: unknown[]; ho: Uint8Array; hpi: Uint32Array; hph: unknown[];
 }
+/** 図形の並びの所に置く数の種類 (番号 × 8 + 種類) */
+export const PACK_KIND = { line: 0, poly: 1, circle: 2, arc: 3, solid: 4, point: 5, hatch: 6 } as const;
 
 function xyOnly(p: unknown): p is { x: number; y: number } {
   if (!p || typeof p !== 'object') return false;
@@ -92,6 +108,10 @@ function onlyKeys(e: unknown, names: readonly string[]): e is Plain {
   return n === names.length && !!p && typeof p === 'object';
 }
 const LINE_KEYS = ['_props', 'startPt', 'endPt'] as const, POLY_KEYS = ['_props', 'verticesArr', 'closedFlag'] as const, POLY_KEYS_SD = ['_props', 'verticesArr', 'closedFlag', 'segDash'] as const, VERTEX_KEYS = ['point', 'bulge'];
+const CIRCLE_KEYS = ['_props', 'centerPt', 'r'] as const, ARC_KEYS = ['_props', 'centerPt', 'r', 'sa', 'ea', 'isCw'] as const;
+const SOLID_KEYS = ['_props', 'p1', 'p2', 'p3', 'p4'] as const, POINT_KEYS = ['_props', 'pos'] as const;
+const HATCH_KEYS = ['_props', 'boundariesArr', 'hType', 'pattern', 'ang', 'scl'] as const, HATCH_KEYS_O = [...HATCH_KEYS, 'opaque'] as const;
+const num = (v: unknown) => typeof v === 'number';
 /** 本体で CadLine になる形か */
 function plainLine(e: unknown): boolean {
   return onlyKeys(e, LINE_KEYS) && xyOnly(e.startPt) && xyOnly(e.endPt);
@@ -111,6 +131,34 @@ function plainPoly(e: unknown): number {
   }
   return vs.length;
 }
+/** 本体で同じ CadHatch になる形か (境界の点の数を返す。違えば -1) */
+function plainHatch(e: unknown): number {
+  if (!(onlyKeys(e, HATCH_KEYS) || onlyKeys(e, HATCH_KEYS_O))) return -1;
+  if (!num(e.hType) || !num(e.ang) || !num(e.scl) || typeof e.pattern !== 'string' || (e.opaque !== undefined && typeof e.opaque !== 'boolean')) return -1;
+  if (!Array.isArray(e.boundariesArr)) return -1;
+  let n = 0;
+  for (const loop of e.boundariesArr as unknown[]) {
+    if (!Array.isArray(loop)) return -1;
+    for (const q of loop) if (!xyOnly(q)) return -1;
+    n += loop.length;
+  }
+  return n;
+}
+/** e がまとめられる形なら種類 (PACK_KIND)、違えば -1 */
+function kindOf(e: unknown): number {
+  if (!e || typeof e !== 'object') return -1;
+  const o = e as Plain;
+  if (o.startPt !== undefined) return plainLine(e) ? 0 : -1;
+  if (o.verticesArr !== undefined) return plainPoly(e) >= 0 ? 1 : -1;
+  if (o.centerPt !== undefined) {
+    if (o.sa === undefined) return onlyKeys(e, CIRCLE_KEYS) && xyOnly(o.centerPt) && num(o.r) ? 2 : -1;
+    return onlyKeys(e, ARC_KEYS) && xyOnly(o.centerPt) && num(o.r) && num(o.sa) && num(o.ea) && typeof o.isCw === 'boolean' ? 3 : -1;
+  }
+  if (o.p1 !== undefined) return onlyKeys(e, SOLID_KEYS) && xyOnly(o.p1) && xyOnly(o.p2) && xyOnly(o.p3) && xyOnly(o.p4) ? 4 : -1;
+  if (o.boundariesArr !== undefined) return plainHatch(e) >= 0 ? 6 : -1;
+  if (o.pos !== undefined) return onlyKeys(e, POINT_KEYS) && xyOnly(o.pos) ? 5 : -1;
+  return -1;
+}
 /** 属性のハンドルを除いた値の鍵 (値が文字・数・真偽と色だけのとき。ほかは null) */
 function propsKey(p: Plain): string | null {
   let key = '';
@@ -124,23 +172,32 @@ function propsKey(p: Plain): string | null {
   }
   return key;
 }
+type XY = { x: number; y: number };
 export const TransferPack = {
-  /** doc の図形の並びの線・ポリラインを数の並びにまとめ、doc._shapePack に置く。まとめた図形の数を返す (試験・計測用) */
+  /** doc の図形の並びの線・ポリライン・円・円弧・ソリッド・点・ハッチングを数の並びにまとめ、doc._shapePack に置く。まとめた図形の数を返す (試験・計測用) */
   apply(doc: unknown): number {
     const d = doc as Plain | null;
     if (!d || typeof d !== 'object') return 0;
-    let nl = 0, np = 0, nv = 0;
+    const cnt = [0, 0, 0, 0, 0, 0, 0];
+    let nv = 0, nhv = 0, nhl = 0;
     const lists: unknown[][] = [], listed = new Set<unknown>();
     const add = (a: unknown) => {
       if (!Array.isArray(a) || listed.has(a)) return;
       listed.add(a);
       lists.push(a);
-      for (const e of a) { if (plainLine(e)) nl++; else { const c = plainPoly(e); if (c >= 0) { np++; nv += c; } } }
+      for (const e of a) {
+        const k = kindOf(e);
+        if (k < 0) continue;
+        cnt[k]++;
+        if (k === 1) nv += ((e as Plain).verticesArr as unknown[]).length;
+        else if (k === 6) { const b = (e as Plain).boundariesArr as unknown[][]; nhl += b.length; for (const l of b) nhv += l.length; }
+      }
     };
     add(d._entities);
     if (d._blocks && typeof d._blocks === 'object') for (const k in d._blocks as Plain) add(((d._blocks as Plain)[k] as Plain | undefined)?.entitiesArr);
     if (Array.isArray(d._paperLayouts)) for (const pl of d._paperLayouts) add((pl as Plain | undefined)?.entitiesArr);
-    if (!nl && !np) return 0;
+    const total = cnt.reduce((a, b) => a + b, 0);
+    if (!total) return 0;
     const props: unknown[] = [], seen = new Map<unknown, number>(), byKey = new Map<string, number>();
     const propIndex = (p: Plain) => {
       let i = seen.get(p);
@@ -152,36 +209,68 @@ export const TransferPack = {
       }
       return i;
     };
+    const [nl, np, nc, na, ns, nt, nh] = cnt;
     const lxy = new Float64Array(nl * 4), lpi = new Uint32Array(nl), lph: unknown[] = new Array(nl);
     const pv = new Float64Array(nv * 3), po = new Uint32Array(np + 1), pc = new Uint8Array(np), ppi = new Uint32Array(np), pph: unknown[] = new Array(np);
-    let k = 0, j = 0, v = 0;
+    const cv = new Float64Array(nc * 3), cpi = new Uint32Array(nc), cph: unknown[] = new Array(nc);
+    const av = new Float64Array(na * 5), acw = new Uint8Array(na), api = new Uint32Array(na), aph: unknown[] = new Array(na);
+    const sv = new Float64Array(ns * 8), spi = new Uint32Array(ns), sph: unknown[] = new Array(ns);
+    const ptv = new Float64Array(nt * 2), ptpi = new Uint32Array(nt), ptph: unknown[] = new Array(nt);
+    const hv = new Float64Array(nhv * 2), hlo = new Uint32Array(nhl + 1), hho = new Uint32Array(nh + 1), hs = new Float64Array(nh * 2), hm: unknown[] = new Array(nh * 2), ho = new Uint8Array(nh), hpi = new Uint32Array(nh), hph: unknown[] = new Array(nh);
+    const ix = [0, 0, 0, 0, 0, 0, 0];
+    let v = 0, hvi = 0, hli = 0;
     for (const a of lists) {
       for (let i = 0; i < a.length; i++) {
-        const e = a[i];
-        if (plainLine(e)) {
-          const o = e as { _props: Plain; startPt: { x: number; y: number }; endPt: { x: number; y: number } };
-          lxy[k * 4] = o.startPt.x; lxy[k * 4 + 1] = o.startPt.y; lxy[k * 4 + 2] = o.endPt.x; lxy[k * 4 + 3] = o.endPt.y;
-          lpi[k] = propIndex(o._props);
-          lph[k] = o._props.handle;
-          a[i] = k++;
-        } else if (plainPoly(e) >= 0) {
-          const o = e as { _props: Plain; verticesArr: { point: { x: number; y: number }; bulge?: number }[]; closedFlag: boolean };
-          po[j] = v;
-          for (const q of o.verticesArr) { pv[v * 3] = q.point.x; pv[v * 3 + 1] = q.point.y; pv[v * 3 + 2] = q.bulge === undefined ? 0 : q.bulge; v++; }
-          pc[j] = (o.closedFlag ? 1 : 0) | ((o as { segDash?: boolean }).segDash ? 2 : 0);   // 【変更 0.2841】2 = 頂点ごとに線種の模様を始め直す
-          ppi[j] = propIndex(o._props);
-          pph[j] = o._props.handle;
-          a[i] = -(++j);
+        const e = a[i] as Plain;
+        const kind = kindOf(e);
+        if (kind < 0) continue;
+        const p = e._props as Plain, pi = propIndex(p), h = p.handle, n = ix[kind]++;
+        switch (kind) {
+          case 0: {
+            const s = e.startPt as XY, t = e.endPt as XY;
+            lxy[n * 4] = s.x; lxy[n * 4 + 1] = s.y; lxy[n * 4 + 2] = t.x; lxy[n * 4 + 3] = t.y;
+            lpi[n] = pi; lph[n] = h;
+            break;
+          }
+          case 1: {
+            po[n] = v;
+            for (const q of e.verticesArr as { point: XY; bulge?: number }[]) { pv[v * 3] = q.point.x; pv[v * 3 + 1] = q.point.y; pv[v * 3 + 2] = q.bulge === undefined ? 0 : q.bulge; v++; }
+            pc[n] = (e.closedFlag ? 1 : 0) | (e.segDash ? 2 : 0); ppi[n] = pi;   // 【変更 0.2841】2 = 頂点ごとに線種の模様を始め直す
+            pph[n] = h;
+            break;
+          }
+          case 2: { const c = e.centerPt as XY; cv[n * 3] = c.x; cv[n * 3 + 1] = c.y; cv[n * 3 + 2] = e.r as number; cpi[n] = pi; cph[n] = h; break; }
+          case 3: {
+            const c = e.centerPt as XY;
+            av[n * 5] = c.x; av[n * 5 + 1] = c.y; av[n * 5 + 2] = e.r as number; av[n * 5 + 3] = e.sa as number; av[n * 5 + 4] = e.ea as number;
+            acw[n] = e.isCw ? 1 : 0; api[n] = pi; aph[n] = h;
+            break;
+          }
+          case 4: {
+            const q = [e.p1, e.p2, e.p3, e.p4] as XY[];
+            for (let m = 0; m < 4; m++) { sv[n * 8 + m * 2] = q[m].x; sv[n * 8 + m * 2 + 1] = q[m].y; }
+            spi[n] = pi; sph[n] = h;
+            break;
+          }
+          case 5: { const q = e.pos as XY; ptv[n * 2] = q.x; ptv[n * 2 + 1] = q.y; ptpi[n] = pi; ptph[n] = h; break; }
+          case 6: {
+            hho[n] = hli;
+            for (const loop of e.boundariesArr as XY[][]) { hlo[hli++] = hvi; for (const q of loop) { hv[hvi * 2] = q.x; hv[hvi * 2 + 1] = q.y; hvi++; } }
+            hs[n * 2] = e.ang as number; hs[n * 2 + 1] = e.scl as number; hm[n * 2] = e.hType; hm[n * 2 + 1] = e.pattern;
+            ho[n] = e.opaque ? 1 : 0; hpi[n] = pi; hph[n] = h;
+            break;
+          }
         }
+        a[i] = n * 8 + kind;
       }
     }
-    po[j] = v;
-    d._shapePack = { props, lxy, lpi, lph, pv, po, pc, ppi, pph } satisfies ShapePack;
-    return nl + np;
+    po[np] = v; hlo[nhl] = hvi; hho[nh] = hli;
+    d._shapePack = { props, lxy, lpi, lph, pv, po, pc, ppi, pph, cv, cpi, cph, av, acw, api, aph, sv, spi, sph, ptv, ptpi, ptph, hv, hlo, hho, hs, hm, ho, hpi, hph } satisfies ShapePack;
+    return total;
   },
   /** postMessage で移す ArrayBuffer (無ければ空) */
   transferList(doc: unknown): ArrayBuffer[] {
     const p = (doc as Plain | null)?._shapePack as ShapePack | undefined;
-    return p ? [p.lxy, p.lpi, p.pv, p.po, p.pc, p.ppi].map(a => a.buffer as ArrayBuffer) : [];
+    return p ? [p.lxy, p.lpi, p.pv, p.po, p.pc, p.ppi, p.cv, p.cpi, p.av, p.acw, p.api, p.sv, p.spi, p.ptv, p.ptpi, p.hv, p.hlo, p.hho, p.hs, p.ho, p.hpi].map(a => a.buffer as ArrayBuffer) : [];
   },
 };
