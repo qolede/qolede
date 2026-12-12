@@ -112,7 +112,8 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
     (sheetNote ? ' ' + sheetNote : '') +   // 【追加 0.253】
     (model.warnings.length ? ' ' + model.warnings.join(' ') : ''));
   host.appendChild(note);
-  let page: JtdPage = null!;   // 最初の newPage で入れる
+  // 【変更 0.3411】最初の newPage で入れる。それまでの仮の値 (使われない) を入れ、! (非 null 断言) を外した (コードレビュー 0.2905 の N-1)
+  let page: JtdPage = { el: host, body: host, cols: null, ci: 0, h0: 0, n: 0 };
   let pageCols = vert ? vCols : nCols;   // 【追加 0.273】これから作る用紙の段数 (【変更 0.1201】縦書きの段組も)
   let pageVert = vert;   // 【追加 0.275】これから作る用紙を縦書きにするか
   // 【追加 0.1024】ページの背景 (/HtmlAdditionalData の色か絵)。用紙いっぱいに、ほかのすべての下に敷く (ezpzfile-jtd 0.5.14 の layout.rs)
@@ -123,7 +124,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
   if (bg?.pic && !urls?.closed) {
     const of = urls ? (urls.of || (urls.of = new Map())) : null;
     bgUrl = of?.get(bg.pic) ?? null;
-    if (!bgUrl) { bgUrl = URL.createObjectURL(new Blob([bg.pic.data as Uint8Array<ArrayBuffer>], { type: bg.pic.mime })); if (urls) { urls.push(bgUrl); of!.set(bg.pic, bgUrl); } }
+    if (!bgUrl) { bgUrl = URL.createObjectURL(new Blob([bg.pic.data as Uint8Array<ArrayBuffer>], { type: bg.pic.mime })); if (urls) { urls.push(bgUrl); of?.set(bg.pic, bgUrl); } }
   }
   const newPage = () => {
     const pg = htmlEl('section', ps ? 'ofd-page jtd-page jtd-fmt' : 'ofd-page jtd-page');
@@ -499,7 +500,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
           b.style.setProperty('--jtd-sx', String(k));
           if (ky !== 1) {
             b.style.setProperty('--jtd-sy', String(ky));
-            if (ky > 1 && fd === null) b.classList.add('jtd-sy-up');
+            if (ky > 1 && lh === null) b.classList.add('jtd-sy-up');   // 【変更 0.3411】行送りを決めた段落 (lh) では高くしない (0.524 の形で fd が null でも lh はある。コードレビュー 0.2905 の L-3)
           }
           if (half) b.style.setProperty('--jtd-cw', '0.5');
           f.appendChild(b);
@@ -526,10 +527,10 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
       // 【追加 0.1021】均等割付の幅 (1/120 インチ = 0.6 pt)。字をその幅に広げて並べる (ezpzfile-jtd 0.5.12。CSS の .jtd-fit)。
       // タブの桁は、広げた幅のぶん進める
       if (r.fit && !r.ruby && r.text.trim()) {
-        const fw = htmlEl('span', 'jtd-fit'), fitMm = r.fit * 0.6 * 25.4 / 72;
-        fw.style.width = fitMm.toFixed(2) + 'mm';
-        fw.appendChild(node);
-        node = fw;
+        const fitEl = htmlEl('span', 'jtd-fit'), fitMm = r.fit * 0.6 * 25.4 / 72;   // 【変更 0.3411】名前を fw から fitEl に (外の fw (折返しの行送り) を隠していた。コードレビュー 0.2905 の N-2)
+        fitEl.style.width = fitMm.toFixed(2) + 'mm';
+        fitEl.appendChild(node);
+        node = fitEl;
         if (tabPitch) { const d = fitMm - cols(r.text) * tabPitch / 2; xMm += d; col += Math.round(d / (tabPitch / 2)); }
       }
       if (r.note && hasNotes) { const fr = htmlEl('span', 'jtd-fnref'); fr.appendChild(node); node = fr; }   // 【追加 0.1025】脚注の番号
@@ -692,9 +693,9 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
     const figs = fm ? fm.figures : undefined;
     const out: [object, HTMLElement][] = [];
     if (!tb.anchors || !tb.anchors.length || depth > 2) return out;
-    const bx = +d.dataset.x!, by = +d.dataset.y!, tl = +d.dataset.tl!;
+    const bx = Number(d.dataset.x), by = Number(d.dataset.y), tl = Number(d.dataset.tl);   // 【変更 0.3411】! (非 null 断言) を外した (コードレビュー 0.2905 の N-1)
     const spans = new Map<number, HTMLElement>();
-    if (!tb.vertical) for (const a of d.querySelectorAll<HTMLElement>('.jtd-banchor')) spans.set(+a.dataset.anchor!, a);
+    if (!tb.vertical) for (const a of d.querySelectorAll<HTMLElement>('.jtd-banchor')) spans.set(Number(a.dataset.anchor), a);
     tb.anchors.forEach((id, k) => {
       const v = figs && figs.get(id) as (JtdVector & { boxFrame?: { x: number; y: number; w: number; h: number; fixed: boolean } }) | undefined;
       const inner = v ? null : textBoxes.find(t => t !== tb && t.frame && t.frame.id === id && !framed.has(t));
@@ -790,7 +791,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
   const frameUp = (el: HTMLElement) => {
     if (!useFrames || (urls?.closed)) return;
     for (const a of el.querySelectorAll<HTMLElement>('.jtd-anchor')) {
-      const t = model.anchors[+a.dataset.anchor!];
+      const t = model.anchors[Number(a.dataset.anchor)];
       if (!t) continue;
       const objs: [JtdImage | JtdVector, any, boolean][] = (model.images.filter(im => im.placement && im.placement.anchorByte === t.byteStart).map(im => [im, im.placement, false]) as [JtdImage | JtdVector, any, boolean][])
         .concat((model.vectors || []).filter(v => v.geometry && v.geometry.anchorByte === t.byteStart).map(v => [v, v.geometry, true] as [JtdVector, any, boolean]));
@@ -808,10 +809,10 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
       const ox = fixed ? 0 : left, oy = fixed ? 0 : top;
       const wrapIt = t.frameRef !== undefined && wrapFrames.has(t.frameRef);   // 【追加 0.1022】
       for (const tb of tbs) {
-        const el = textBoxEl(tb, ox, oy);
-        if (!el) continue;
+        const f = tb.frame;   // 【変更 0.3411】! (非 null 断言) を外した (コードレビュー 0.2905 の N-1)
+        const el = f ? textBoxEl(tb, ox, oy) : null;
+        if (!el || !f) continue;
         framed.add(tb); page.el.appendChild(el);
-        const f = tb.frame!;
         placedBoxes.push({ tb, el, pg: page, r: [ox / MM + f.x / 100, oy / MM + f.y / 100, f.w / 100, f.h / 100],
           sp: wrapIt ? wrapAround(a, top, ox + f.x / 100 * MM, oy + f.y / 100 * MM, f.w / 100 * MM, f.h / 100 * MM, true) : null, figs: boxFigures(tb, el) });
       }
@@ -985,15 +986,19 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
     if (!useLineMark || !b.runs.some(r => r.lineBreak)) return [b];
     const parts: JtdxPara[] = [], ind = b.indent;
     let cur: JtdxRun[] = [];
-    const mk = (runs: JtdxRun[]): JtdxPara => {
+    // 【変更 0.3411】最後の行でない行は、行送りの前の組 (段落の中の折返しの行送り。標準なら null) で次の行へ進む。0.524〜0.3320 は
+    // どの行も元の段落の feed (前の組を行の高さ、後ろの組との差を下の余白) を持ち、段落の中の行も後ろの組で進んでいた
+    // (一太郎文書関係のコードレビュー 0.2905 の H-1。a-ae-natural-f1200-e400.jtd の 2 行目が 12 mm ではなく 4 mm 下だった)
+    const fd = b.feed, wrapFeed: JtdxFeed | null | undefined = fd && fd.wrap !== undefined ? (fd.wrap ? { kind: fd.wrap.kind, value: fd.wrap.value } : null) : undefined;
+    const mk = (runs: JtdxRun[], last: boolean): JtdxPara => {
       const first = !parts.length;
       return Object.assign({}, b, {
         runs, pageBreakBefore: first ? b.pageBreakBefore : false, rule: first ? b.rule : null,
         indent: first || !ind ? ind : Object.assign({}, ind, { firstLeft: ind.left, firstRight: ind.right })
-      });
+      }, !last && wrapFeed !== undefined ? { feed: wrapFeed } : {});
     };
-    for (const r of b.runs) { if (r.lineBreak) { parts.push(mk(cur)); cur = []; } else cur.push(r); }
-    parts.push(mk(cur));
+    for (const r of b.runs) { if (r.lineBreak) { parts.push(mk(cur, false)); cur = []; } else cur.push(r); }
+    parts.push(mk(cur, true));
     return parts;
   };
   // 【追加 0.393】改ページ (000C)。段組の用紙では次の段へ送る (一太郎の改段と同じ。最後の段なら次の用紙)。続けて 2 つあれば 2 段送る。
@@ -1066,6 +1071,8 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
         // 上の柱は最後の空の段落、下の柱は最初の空の段落を落とす (文字の端を距離に合わせるため)
         let list = paras;
         while (list.length > 1 && !list[top ? list.length - 1 : 0].runs.some(r => r.text.trim())) list = top ? list.slice(0, -1) : list.slice(1);
+        // 【確認 0.3411】半角の「?」はどれもページ番号に替える。一太郎文書ファイル解析フォルダの 1,542 文書の /Header で、半角の「?」は
+        // どれもページ番号の置き場所 (「- ? -」1,158 か所、「?」だけ 309 か所、「?/*」20 か所など) で、文字としての「?」は無かった (コードレビュー 0.2905 の L-5)
         for (const p of list) {
           const q: JtdxPara = Object.assign({}, p, { align: hd.align === 1 ? 'center' : hd.align === 2 ? 'right' : 'left', indent: null, feed: null, rule: null,
             runs: p.runs.map(r => (r.text.includes('?') ? Object.assign({}, r, { text: r.text.split('?').join(String(n)) }) : r)) }) as JtdxPara;

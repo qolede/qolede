@@ -1,5 +1,6 @@
 import { OfficeError } from './prelude';
 import { Jtd } from './jtd';
+import type { JtdToken } from './jtd';
 import { JtdX } from './jtdx';
 import type { JtdxBlocks, JtdxHeader, JtdxTextBox } from './jtdx';
 import { JtdFig } from './jtd-figure';
@@ -116,14 +117,17 @@ export function readJtd(bytes: Uint8Array | null, isFragments: boolean, boxBytes
     try {
       const frames = JtdX.frames(link.frame);
       if (!allBoxes.length && boxBytes) { try { allBoxes = JtdX.textBoxes(boxBytes, link.box, link.frame); } catch (e) { allBoxes = []; } }
-      const boxAnchors: [number, number[]][] = allBoxes.filter(b => b.anchors?.length).map(b => [b.layout, b.anchors!]);
+      const boxAnchors: [number, number[]][] = allBoxes.flatMap(b => (b.anchors?.length ? [[b.layout, b.anchors] as [number, number[]]] : []));   // 【変更 0.3411】! (非 null 断言) を外した (コードレビュー 0.2905 の N-1)
       const inBox = new Set(boxAnchors.flatMap(([, ids]) => ids));
       const byFrame = new Map<number, any>();
+      // 【変更 0.3411】枠の番号 → 本文の目印。0.3410 までは枠ごとに本文の全字句を見ていた (枠の数 × 字句の数。コードレビュー 0.2905 の N-3)
+      const anchorsOf = new Map<number, JtdToken[]>();
+      for (const t of tokens) if (t.kind === 'imageAnchor' && t.frameRef !== undefined) { const l = anchorsOf.get(t.frameRef); if (l) l.push(t); else anchorsOf.set(t.frameRef, [t]); }
       for (const ff of JtdFig.frameFigures(frames, link.figs, boxAnchors)) {
         const f = ff.frame;
         const v: any = { format: 'fdm', width: Math.max(1, f.w / 100 * 96 / 25.4), height: Math.max(1, f.h / 100 * 96 / 25.4), svg: ff.svg, texts: [], unsupportedRecords: [], approximate: false, geometry: null, frameId: f.id };
         if (!inBox.has(f.id)) {
-          const at = tokens.filter(t => t.kind === 'imageAnchor' && t.frameRef === f.id);
+          const at = anchorsOf.get(f.id) || [];
           if (at.length === 1) v.geometry = { index: -1, frameRef: f.id, x: f.x, y: f.y, width: f.w, height: f.h, vector: true, anchorByte: at[0].byteStart };
         } else { v.boxFrame = { x: f.x, y: f.y, w: f.w, h: f.h, fixed: f.fixed }; byFrame.set(f.id, v); }
         vectors.push(v);

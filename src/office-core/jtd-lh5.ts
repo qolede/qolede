@@ -37,6 +37,8 @@ export function unwrapJtdc(b: Uint8Array): Uint8Array {
   if (u16(h - 2) !== 0) fail('拡張ヘッダー');   // 見た 31 件は拡張ヘッダーの長さが 0
   const packed = u32(7), size = u32(11);
   if (size > MAX_OUT) fail('展開後が大きすぎる');
+  // 【追加 0.3411】展開後の大きさが 0 なら、中身は一太郎文書になり得ない。展開の「本文が余る」ではなく、そう伝える (コードレビュー 0.2905 の N-4)
+  if (!size) fail('展開後の大きさが 0');
   if (h + packed > a.length) fail('圧縮の本体の長さ');
   const tail = a.subarray(h + packed);
   if (tail.length > 1 || (tail.length === 1 && tail[0] !== 0)) fail('後ろに余り');

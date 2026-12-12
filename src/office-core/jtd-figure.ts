@@ -94,6 +94,9 @@ function outline(b: Uint8Array, q: number, end: number, out: Out): [string, stri
 
 function figureRec(b: Uint8Array, o: number, depth: number, out: Out) {
   if (depth > JTD_FIGURE_DEPTH || full(out)) return;
+  // 【追加 0.3411】読んだ記録も描画の数に数える。組 (0x600b) の子は同じ記録を何度も指せ、何も描かない子は数が増えないので、
+  // 子を 4 つずつ次の組に向けた組を 16 段重ねると 4^16 回呼ばれて固まった (一太郎文書関係のコードレビュー 0.2905 の M-1)
+  out.cmds++;
   const ty = le16(b, o + 2), ln = be16(b, o + 4), n0 = be16(b, o + 6);
   if (ty === null || ln === null || n0 === null || ln < 8 || o + ln > b.length) return;
   // 数の語の最上位ビット: 線を引かない (線なし)。文字枠の外形 (枠の大きさの黒い四角) に立っている
@@ -275,8 +278,8 @@ function matchFigures(fr: JtdxFrame[], idx: number[], figs: (JtdFigure | null)[]
   for (let k = 0; k < fr.length; k++) {
     if (pos[k] !== null) continue;
     let lo = 0, hi = n;
-    for (let i = k - 1; i >= 0; i--) if (pos[i] !== null) { lo = pos[i]! + 1; break; }
-    for (let i = k + 1; i < fr.length; i++) if (pos[i] !== null) { hi = pos[i]!; break; }
+    for (let i = k - 1; i >= 0; i--) { const q = pos[i]; if (q !== null) { lo = q + 1; break; } }   // 【変更 0.3411】! (非 null 断言) を外した (コードレビュー 0.2905 の N-1)
+    for (let i = k + 1; i < fr.length; i++) { const q = pos[i]; if (q !== null) { hi = q; break; } }
     for (let j = lo; j < hi; j++) if (!used[j]) { used[j] = true; out[k] = [idx[j], false]; pos[k] = j; break; }
   }
   return out;
@@ -304,7 +307,8 @@ function frameFigures(frames: JtdxFrame[], stores: [number | null, Uint8Array, U
     fr.forEach((f, k) => {
       const p = picked[k];
       if (!p) { if (want !== null) stray.push(f); return; }
-      const g = figs[p[0]]!;
+      const g = figs[p[0]];   // 【変更 0.3411】! (非 null 断言) を外した (コードレビュー 0.2905 の N-1)
+      if (!g) { if (want !== null) stray.push(f); return; }
       figs[p[0]] = null;
       out.push({ frame: f, svg: p[1] && g.alt ? g.alt[2] : g.svg, layout: layoutOf[p[0]] });
     });
