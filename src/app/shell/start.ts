@@ -30,6 +30,7 @@ import { InspectPanel } from '../delivery/inspect-panel';   // 【追加 0.1063�
 import { CadTools } from '../formats/cad/cad-tools';   // 【追加 0.1064】
 import { PhotoPair } from '../formats/image/photo-pair';   // 【追加 0.1065】
 import { SecondWindow } from './second-window';   // 【追加 0.1068】
+import { SidePin } from './side-pin';   // 【追加 0.3344】
 import { FullText } from '../delivery/fulltext-search';   // 【追加 0.1069】
 import { DeliveryMap } from '../delivery/delivery-map';   // 【追加 0.1066】
 import { TreeAuth } from '../delivery/tree-auth';   // 【変更 0.450】0.449 までは 14-pdf-meta-auth から
@@ -540,6 +541,7 @@ InspectPanel.init();   // 【追加 0.1063】検査の印
 CadTools.init();   // 【追加 0.1064】図面で測る・文字を探す
 PhotoPair.init();   // 【追加 0.1065】写真を 2 枚並べる・明るさ
 SecondWindow.init();   // 【追加 0.1068】別の窓に出す
+SidePin.init();   // 【追加 0.3344】書類と図面を並べて見る
 DeliveryMap.init();   // 【追加 0.1066】成果品の地図
 FullText.init();   // 【追加 0.1069】本文で探す
 InspectPanel.next = () => NavHold.key(1, false);
@@ -815,6 +817,9 @@ window.addEventListener('keydown', (e) => {
     case 'o':   // 【追加 0.1068】写真・PDF を別の窓に出す
     case 'O':
       SecondWindow.toggle(); break;
+    case 'y':   // 【追加 0.3344】今の表示 (図面・PDF・写真) を左に残して、書類と図面を並べて見る
+    case 'Y':
+      SidePin.toggle(); break;
     case 'w':   // 【追加 0.1065】写真を 2 枚並べる (写真を出しているとき)
     case 'W':
       PhotoPair.toggle(); break;

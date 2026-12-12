@@ -20,6 +20,7 @@ import { SpecCheck } from '../delivery/spec-check-view';   // 【追加 0.963】
 import { InspectPanel } from '../delivery/inspect-panel';   // 【追加 0.1063】
 import { PhotoPair } from '../formats/image/photo-pair';   // 【追加 0.1065】
 import { SecondWindow } from './second-window';   // 【追加 0.1068】
+import { SidePin } from './side-pin';   // 【追加 0.3344】
 import { DeliveryMap } from '../delivery/delivery-map';   // 【追加 0.1066】
 import { FullText } from '../delivery/fulltext-search';   // 【追加 0.1069】
 import { DeliveryCompare } from '../delivery/delivery-compare';   // 【追加 0.993】
@@ -46,6 +47,7 @@ export function resetAppState() {
   SpecCheck.reset();   // 【追加 0.963】
   InspectPanel.reset();   // 【追加 0.1063】検査の印は成果品ごと
   PhotoPair.reset();   // 【追加 0.1065】並べた写真・明るさ
+  SidePin.reset();   // 【追加 0.3344】左に残した表示
   SecondWindow.reset();   // 【追加 0.1068】別の窓を閉じる
   DeliveryMap.reset();   // 【追加 0.1066】
   FullText.reset();   // 【追加 0.1069】

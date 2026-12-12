@@ -579,5 +579,11 @@
   "match": "const doc = new DOMParser().parseFromString(partText(main), 'text/html');",
   "method": "parse-only",
   "why": "解析するだけ。解析した文書は DOM に入れない。本文は inert な文書に写し、safeSanitizeEpub (DOMPurify) で消毒してから画面に入れる (メール・保存した Web ページの HTML。0.2951)"
+ },
+ {
+  "file": "app/shell/side-pin.ts",
+  "match": "setHtml(el, html`<div class=\"sp-bar\">",
+  "method": "template",
+  "why": "左に残した表示の欄の枠とボタン (0.3344)。固定の文だけ"
  }
 ]

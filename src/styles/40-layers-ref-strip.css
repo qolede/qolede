@@ -900,6 +900,15 @@
       img#view-image, #photo-pair img { filter: var(--photo-tone, none); }
       #photo-pair { position: absolute; inset: 0; z-index: 20; display: flex; flex-direction: column; background: var(--view-bg); }
       #photo-pair[hidden], #photo-tone[hidden] { display: none; }
+      /* 【追加 0.3344】書類と図面を並べて見る (shell/side-pin)。ツリーと表示の間に、残した表示の欄を置く (表示の 45%) */
+      #side-pin { flex: 0 0 45%; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--view-bg, #fff); border-inline-end: 3px solid var(--c-chrome, #c9d1db); }
+      #side-pin[hidden] { display: none; }
+      #side-pin .sp-bar { display: flex; gap: 8px; align-items: center; padding: 4px 34px 4px 8px; font-size: 12px; background: var(--c-chrome, #eef1f5); color: var(--c-text, #222); position: relative; }
+      #side-pin .sp-bar .pop-close { position: absolute; inset-inline-end: 4px; top: 2px; }
+      #side-pin .sp-bar button:not(.pop-close) { font: inherit; padding: 2px 8px; }
+      #side-pin .sp-name { flex: 1 1 auto; min-width: 0; font-weight: bold; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      #side-pin .sp-body { position: relative; flex: 1 1 0; min-height: 0; overflow: hidden; cursor: grab; touch-action: none; }
+      #side-pin .sp-body img { position: absolute; left: 0; top: 0; transform-origin: 0 0; max-width: none; user-select: none; -webkit-user-drag: none; image-rendering: auto; }
       .pp-bar { display: flex; gap: 8px; align-items: center; padding: 4px 34px 4px 8px; font-size: 12px; background: var(--c-chrome, #eef1f5); color: var(--c-text, #222); position: relative; flex-wrap: wrap; }
       .pp-bar .pop-close { position: absolute; inset-inline-end: 4px; top: 2px; }
       .pp-bar button:not(.pop-close) { font: inherit; padding: 2px 8px; }
