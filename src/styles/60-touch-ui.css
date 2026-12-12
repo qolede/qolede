@@ -625,4 +625,20 @@
           #settings-pop, #print-pop, #more-pop, #photo-tone { opacity: 0; translate: 0 -4px; }
         }
       }
+      /* 【追加 0.3753】⚙ 設定・印刷・「…」その他の欄を、押したボタンのすぐ下に出す (CSS のアンカー配置、新しい書き方の 2 回目の K1)。
+         ボタンと欄は prelude.ts の anchorPop が名前で結び、.qd-anchored を付ける。置き方は 0.996〜0.3752 の JavaScript と同じ:
+         ボタンの下 4px、左端をボタンの左端にそろえる。窓の右へはみ出すときはボタンの右端にそろえる (--qd-pop-left)。それでもはみ出す
+         ときは窓の幅の真ん中 (--qd-pop-mid)。高さは窓の下端の 8px 上まで (120px より低くはしない)。
+         inset: auto で、上の既定の位置 (ツールバーの下・右端から 10px) を外す。ボタンが隠れたときは .qd-anchored を外して既定の位置に戻る */
+      :is(#settings-pop, #print-pop, #more-pop).qd-anchored {
+        inset: auto;
+        margin: 4px 0 0;
+        position-area: bottom span-right;
+        position-try-fallbacks: --qd-pop-left, --qd-pop-mid;
+        max-height: max(120px, calc(100% - 12px));
+      }
+      /* 「…」の欄は余白と枠が幅・高さの外 (box-sizing: content-box) なので、その 10px を引く (0.3752 までは引かず、窓の下端から 2px はみ出ていた) */
+      #more-pop.qd-anchored { max-height: max(120px, calc(100% - 22px)); }
+      @position-try --qd-pop-left { position-area: bottom span-left; }
+      @position-try --qd-pop-mid { position-area: bottom span-all; justify-self: center; margin: 4px 8px 0; }
       }   /* @layer qd-touch */
