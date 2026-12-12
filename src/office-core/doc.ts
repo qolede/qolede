@@ -26,7 +26,7 @@ interface DocStyle { sti: number; stk: number; base: number; name: string; pap: 
 type DocMedia = { url?: string | null; kind: string; meta?: DocMeta };
 /** 【追加 0.3528】OfficeArt の EMF・WMF (中身・圧縮 (0 は Deflate)・展開後の大きさ・幅と高さ 0.01 mm)。描く前に展開して SVG にする */
 type DocMeta = { data: Uint8Array; comp: number; size: number; wHmm: number; hHmm: number };
-interface DocPage { el: HTMLElement; body: HTMLElement; fresh: boolean; }
+interface DocPage { el: HTMLElement; body: HTMLElement; fresh: boolean; si: number; first: boolean; }   // 【追加 0.3531】si・first: セクションとその先頭のページか
 type DocRenderPara = (para: DocPara, target: () => HTMLElement, allowPage: boolean) => boolean;
 // -------------------------------------------------------------------------------------------------
 // Word 97-2003 文書 (.doc / .dot) を読む
@@ -520,6 +520,10 @@ export function readDoc(cfb: Cfb): DocModel {
             case 0x5032: s.clm = dv.getUint16(o, true); break;
             // 【変更 0.803】5 も縦 (1・3・5 は行の中を上から下へ、次の行は左へ。[MS-DOC] sprmSTextFlow・[MS-ODRAW] MSOTXFL)
             case 0x5033: { const f = dv.getUint16(o, true); s.vertical = f === 1 || f === 3 || f === 5; break; }
+            // 【追加 0.3531】先頭ページのヘッダー・フッターを別にする印と、ヘッダー・フッターの用紙の端からの位置
+            case 0x300A: s.titlePg = wd[o] !== 0; break;
+            case 0xB017: s.hdrTop = dv.getUint16(o, true); break;
+            case 0xB018: s.ftrBottom = dv.getUint16(o, true); break;
           }
         }
         if (s.pitchRaw && s.clm && s.clm !== 0) s.pitch = s.pitchRaw / 20;
@@ -587,7 +591,8 @@ export function readDoc(cfb: Cfb): DocModel {
         const top = fldStack.length - 1;
         const wasInstr = top >= 0 && fldStack[top] === 'instr';
         if (wasInstr && top === 0) {
-          const eq = eqItems(fldInstr[top], fldR[top] || R);
+          // 【追加 0.3531】PAGE の欄はページ番号を描くときに入れる (保存した時の結果の文字は出さない)
+          const eq = /^\s*PAGE(\s|\\|$)/i.test(fldInstr[top]) ? [{ pageNo: true, R: fldR[top] || R }] : eqItems(fldInstr[top], fldR[top] || R);
           if (eq) { items.push(...eq); lastKey = null; }
           fldStack[top] = eq ? 'eq' : 'result';
           if (eq) eqDepth++;
@@ -684,6 +689,42 @@ export function readDoc(cfb: Cfb): DocModel {
         notes.push(plain(t).filter(x => x.trim()).join('\n'));
       }
     } catch (e) { console.warn('doc の脚注:', e); }
+  }
+  // 【追加 0.3531】I4: ヘッダー・フッター。ヘッダーの文字は脚注の後ろ (ccpHdd)、区切りは Plcfhdd (FIB の 11 番目の組) で、先頭の 6 つは
+  // 脚注の区切り線など、その後ろはセクションごとに 6 つ (偶数ページのヘッダー・奇数ページのヘッダー・偶数のフッター・奇数のフッター・
+  // 先頭ページのヘッダー・先頭のフッター)。空のものは前のセクションのものを引き継ぐ ([MS-DOC] 2.8.11、POI の HeaderStories)。
+  // 0.3530 までは読まず、ページ番号・文書名などが出なかった。Word 6.0 / 95 は並びが違う (sprmSGprfIhdt で有るものだけ) のでまだ
+  const hdd = pair(11);
+  if (!w6 && ccp(2) > 0 && hdd.lcb >= 8 + 6 * 4) {
+    try {
+      const n = Math.floor(hdd.lcb / 4);
+      const cps: number[] = [];
+      for (let i = 0; i < n; i++) cps.push(tdv.getUint32(hdd.fc + i * 4, true));
+      const base = mainLen + ccp(1), end = Math.min(allText.length, base + ccp(2));
+      const story = (k: number): DocPara[] | null => {
+        if (k + 1 >= n) return null;
+        const a = base + cps[k], b = Math.min(end, base + cps[k + 1]);
+        if (!(b > a)) return null;
+        fldStack.length = 0; fldInstr.length = 0; fldR.length = 0; instrDepth = 0; eqDepth = 0;
+        const paras: DocPara[] = [];
+        let s0 = a;
+        for (let cp = a; cp < b; cp++) {
+          const ch = allText.charCodeAt(cp);
+          if (ch === 0x0D || ch === 0x07) { if (paras.length < 50) paras.push(buildPara(s0, cp)); s0 = cp + 1; }
+        }
+        if (s0 < b && paras.length < 50) paras.push(buildPara(s0, b));
+        // 物語の終わりの段落記号 (Word が足す空の段落) は落とす
+        while (paras.length && !paras[paras.length - 1].items.some(it => it.pageNo || (it.text && it.text.trim()) || it.pic !== undefined)) paras.pop();
+        return paras.length ? paras : null;
+      };
+      let prev: (DocPara[] | null)[] = [null, null, null, null];
+      sects.forEach((s, i) => {
+        const k = 6 + i * 6;
+        const cur = [story(k + 1), story(k + 3), story(k + 4), story(k + 5)];
+        prev = cur.map((x, j) => x || prev[j]);
+        [s.hdr, s.ftr, s.hdrFirst, s.ftrFirst] = prev;
+      });
+    } catch (e) { console.warn('doc のヘッダー・フッター:', e); }
   }
   let txbx: string[] = [];
   const tbStart = mainLen + ccp(1) + ccp(2) + ccp(3) + ccp(4) + ccp(5);
@@ -996,6 +1037,8 @@ export async function renderDoc(model: DocModel, host: HTMLElement, urls: Office
   let sect = sect0;
   const pages: DocPage[] = [];
   let page: DocPage = null!;   // 最初の newPage で入れる
+  let sectFirst = true;   // 【追加 0.3531】次に作るページがセクションの先頭か
+  let pageNo = 0;   // 【追加 0.3531】描いているページの番号 (PAGE の欄)
   const newPage = () => {
     const pg = htmlEl('section', 'ofd-page');
     pg.style.padding = twPx(sect.mT) + 'px ' + twPx(sect.mR) + 'px ' + twPx(sect.mB) + 'px ' + twPx(sect.mL) + 'px';
@@ -1013,7 +1056,8 @@ export async function renderDoc(model: DocModel, host: HTMLElement, urls: Office
     if (sect.cols > 1) { body.style.columnCount = String(Math.min(6, sect.cols)); body.style.columnGap = '24px'; }
     pg.appendChild(body);
     host.appendChild(pg);
-    page = { el: pg, body, fresh: true };
+    page = { el: pg, body, fresh: true, si, first: sectFirst };
+    sectFirst = false;
     pages.push(page);
   };
   newPage();
@@ -1082,6 +1126,13 @@ export async function renderDoc(model: DocModel, host: HTMLElement, urls: Office
         continue;
       }
       if (it.br) { el.appendChild(htmlEl('br')); continue; }
+      if (it.pageNo) {   // 【追加 0.3531】ページ番号
+        const s = htmlEl('span', null, String(pageNo || pages.indexOf(page) + 1));
+        if (it.R) s.style.cssText = runCss(it.R, P);
+        el.appendChild(s);
+        any = true;
+        continue;
+      }
       if (it.note) {
         const s = htmlEl('sup', 'ofd-noteref', String(it.note));
         el.appendChild(s);
@@ -1168,7 +1219,9 @@ export async function renderDoc(model: DocModel, host: HTMLElement, urls: Office
       while (si < model.sects.length - 1 && pos >= model.sects[si].cpEnd) {
         si++;
         sect = model.sects[si];
+        sectFirst = true;
         if (!page.fresh) newPage();
+        else { page.si = si; page.first = true; sectFirst = false; }
       }
     };
     if (b.para) {
@@ -1202,6 +1255,30 @@ export async function renderDoc(model: DocModel, host: HTMLElement, urls: Office
   };
   tail(null, model.notes, true);
   tail('文書の中のテキストボックス・図形に入っている文字', model.txbx, false);
+  // 【追加 0.3531】I4: ヘッダー・フッターを用紙の上下の余白に置く (縦書きの用紙はまだ)。セクションの先頭のページは、先頭を別にする印が
+  // あれば先頭ページのものを使う。用紙は改ページ・セクションごとの 1 枚 (高さで割らない) なので、ページ番号はその数
+  const sectNow = sect;
+  pages.forEach((pg, i) => {
+    sect = model.sects[pg.si] || sect0;
+    if (sect.vertical) return;
+    const first = pg.first && sect.titlePg;
+    pageNo = i + 1;
+    const put = (paras: DocPara[] | null | undefined, top: boolean) => {
+      if (!paras || !paras.length) return;
+      const box = htmlEl('div', top ? 'ofd-hf ofd-hdr' : 'ofd-hf ofd-ftr');
+      box.style.cssText = 'position:absolute;left:' + twPx(sect.mL) + 'px;right:' + twPx(sect.mR) + 'px;' +
+        (top ? 'top:' + twPx(sect.hdrTop ?? 851) : 'bottom:' + twPx(sect.ftrBottom ?? 992)) + 'px';
+      const saved = page;
+      page = pg;
+      for (const pa of paras) renderPara(pa, () => box, false);
+      page = saved;
+      pg.el.appendChild(box);
+    };
+    put(first ? sect.hdrFirst : sect.hdr, true);
+    put(first ? sect.ftrFirst : sect.ftr, false);
+  });
+  sect = sectNow;
+  pageNo = 0;
   return pages;
 }
 // 続いた表の行で、セルの境目をそろえる。RTF は行ごとにセルの右端 (\cellx) を書くので、結合したセルのある行は
