@@ -82,8 +82,18 @@ const CODEC_NAME: Record<string, string> = { ac3: 'AC-3 (Dolby Digital)', eac3: 
  */
 export async function remuxTs(file: Blob, opts: { progress?: (f: number) => void; stale?: () => boolean } = {}): Promise<RemuxResult> {
   if (file.size > TS_REMUX_BYTES) throw new FormatError('動画が大きすぎるため、再生できる形に直せません (' + Math.round(TS_REMUX_BYTES / 2 ** 30) + ' GB まで)。');
-  const { BlobSource, Conversion, Input, MPEG_TS, Mp4OutputFormat, Output, StreamTarget } = await mediabunny();
-  const input = new Input({ source: new BlobSource(file), formats: [MPEG_TS] });
+  return remuxVia(file, 'ts', opts);
+}
+/**
+ * 【追加 0.3461】映像は再生できる形で、音だけが AC-3 の MP4 (formats/media/mpeg2 が DVD の形の .mpg・.vob から作る途中のもの) の音を、
+ * MPEG-TS と同じく AAC (無ければ Opus) に直す。このブラウザーが MP4 の中の AC-3 を再生できるなら、そのまま写す
+ */
+export function fixAc3Mp4(file: Blob, opts: { progress?: (f: number) => void; stale?: () => boolean } = {}): Promise<RemuxResult> {
+  return remuxVia(file, 'mp4', opts);
+}
+async function remuxVia(file: Blob, from: 'ts' | 'mp4', opts: { progress?: (f: number) => void; stale?: () => boolean }): Promise<RemuxResult> {
+  const { BlobSource, Conversion, Input, MP4, MPEG_TS, Mp4OutputFormat, Output, StreamTarget } = await mediabunny();
+  const input = new Input({ source: new BlobSource(file), formats: [from === 'ts' ? MPEG_TS : MP4] });
   const sink = new BlobSink();
   const target = new StreamTarget(new WritableStream<StreamTargetChunk>({ write: c => sink.write(c) }), { chunked: true });
   const output = new Output({ format: new Mp4OutputFormat({ fastStart: false }), target });
@@ -109,7 +119,7 @@ export async function remuxTs(file: Blob, opts: { progress?: (f: number) => void
       }
     });
   } catch (e) {
-    throw new FormatError('MPEG-TS の動画として読めません (' + ((e as Error).message || e) + ')。');
+    throw new FormatError((from === 'ts' ? 'MPEG-TS の動画として読めません' : '作り直した動画を読めません') + ' (' + ((e as Error).message || e) + ')。');
   }
   if (!conv.utilizedTracks.some(t => t.isVideoTrack())) {
     const why = conv.discardedTracks.find(d => d.track.isVideoTrack());

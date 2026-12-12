@@ -46,7 +46,7 @@ const KINDS: Record<string, { label: string; ext: string; exts: string[]; cont?:
   mp3: { label: 'MP3', ext: 'mp3', exts: ['mp3'] },
   wav: { label: 'WAVE', ext: 'wav', exts: ['wav', 'wave'] },
   mp4: { label: 'MPEG-4 (MP4)', ext: 'mp4', exts: ['mp4', 'm4v', 'm4a', 'mov', '3gp'], soft: true },
-  mpeg2: { label: 'MPEG-2', ext: 'mpg', exts: ['mpg', 'mpeg', 'mts', 'm2ts', 'ts'] },
+  mpeg2: { label: 'MPEG-2', ext: 'mpg', exts: ['mpg', 'mpeg', 'vob', 'm2v', 'mts', 'm2ts', 'ts'] },
   'ole-office': { label: 'Office 97-2003 (OLE 複合ファイル)', ext: 'doc', exts: ['doc', 'dot', 'xls', 'xlt', 'ppt', 'pps', 'pot', 'msg'], cont: true },
   ole: { label: 'OLE 複合ファイル', ext: '', exts: [], cont: true },   // 【追加 0.873】DGN V8 など、Office の旧形式でない OLE
   jtd: { label: '一太郎文書', ext: 'jtd', exts: ['jtd', 'jtt', 'jtdc', 'jttc'] },
@@ -136,6 +136,8 @@ export const FormatId = {
     }
     // 【変更 0.1713】中の映像が MPEG-1 (系列の拡張が無い) と分かれば MPEG-1 と書く (区分は今までどおり MPEG-2 の欄)
     if (isMpegPs(u8)) return { key: 'mpeg2', label: (mpegVideoKind(u8) === 'mpeg1' ? 'MPEG-1' : 'MPEG-2') + ' (プログラムストリーム)' };
+    // 【追加 0.3461】頭が系列の見出し (00 00 01 B3) の生の映像 (.m2v など)
+    if (u8.length >= 12 && u8[0] === 0 && u8[1] === 0 && u8[2] === 1 && u8[3] === 0xB3) return { key: 'mpeg2', label: (mpegVideoKind(u8) === 'mpeg1' ? 'MPEG-1' : 'MPEG-2') + ' (映像だけ)' };
     // 【変更 0.873】188 バイトおきの 0x47 を 5 つ見る (0.872 までは 3 つで、G で始まる行の並んだ文字のファイルも当たった。A4)
     if (u8.length > 752 && [0, 188, 376, 564, 752].every(o => u8[o] === 0x47)) return { key: 'mpeg2', label: 'MPEG-2 (トランスポートストリーム)' };
     // 【追加 0.1136】.xml の Word・PowerPoint・Excel のフラット XML (<pkg:package>)

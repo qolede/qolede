@@ -47,6 +47,7 @@ import { isMjpeg, parseAvi, transcodeMjpegAvi } from '../formats/media/avi';   /
 import { adpcmWavHead, adpcmWavToPcm, wavCodecName } from '../formats/media/wav-adpcm';   // 【追加 0.3111】
 import type { WavHead } from '../formats/media/wav-adpcm';
 import { isMpeg1File, transcodeMpeg1 } from '../formats/media/mpeg1';   // 【追加 0.1713】
+import { isMpeg2File, transcodeMpeg2 } from '../formats/media/mpeg2';   // 【追加 0.3461】
 import { JpegFallback, jpegKindLabel, needsCheck } from '../formats/image/jpeg-fallback';   // 【追加 0.1122】
 import type { JpegKind } from '../formats/image/jpeg-fallback';
 import type { AviInfo } from '../formats/media/avi';
@@ -493,10 +494,10 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
       }
     }
     // 【追加 0.1713】MPEG-1 の .mpg・.mpeg (古いデジカメ・ビデオ CD) は、1 コマずつ復号して MP4 に作り直してから再生する (formats/media/mpeg1)。
-    // MPEG-2 (DVD など) は今までどおり video 要素に任せる (断られたら中の方式の名前を出す)
-    if (ext === 'mpg' || ext === 'mpeg') {
-      let mp1 = false;
-      try { mp1 = await isMpeg1File(fileOf(fileData)); } catch (e) { devLog('MPEG の見出し', e); }
+    // 【変更 0.3461】MPEG-2 (DVD など) も作り直す (formats/media/mpeg2)。どちらでもなければ video 要素に任せる
+    if (ext === 'mpg' || ext === 'mpeg' || ext === 'vob' || ext === 'm2v') {
+      let mp1 = false, mp2 = false;
+      try { mp1 = await isMpeg1File(fileOf(fileData)); if (!mp1) mp2 = await isMpeg2File(fileOf(fileData)); } catch (e) { devLog('MPEG の見出し', e); }
       if (isPreviewStale(token)) return;
       if (mp1) {
         const ok = await playConverted(fileData, token, {
@@ -504,6 +505,14 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
           busy: '動画を再生できる形 (MP4) に作り直しています', canceled: '動画を作り直すのを中止しました。',
           failed: '再生できる形に作り直せなかった: ', done: 'MPEG-1 を MP4 に作り直して再生',
         }, o => transcodeMpeg1(fileOf(fileData), o));
+        if (!ok) return;
+      } else if (mp2) {
+        // 【追加 0.3461】MPEG-2 (DVD ビデオカメラ・DVD レコーダーなど) も同じく作り直す (formats/media/mpeg2。復号は libmpeg2)
+        const ok = await playConverted(fileData, token, {
+          intro: 'MPEG-2 の動画 (DVD など) は、1 コマずつ読んで、再生できる形 (MP4) に作り直してから再生します。',
+          busy: '動画を再生できる形 (MP4) に作り直しています', canceled: '動画を作り直すのを中止しました。',
+          failed: '再生できる形に作り直せなかった: ', done: 'MPEG-2 を MP4 に作り直して再生',
+        }, o => transcodeMpeg2(fileOf(fileData), o));
         if (!ok) return;
       }
     }
