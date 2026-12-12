@@ -22,6 +22,8 @@ import { acisReveal, acisWireframe, parseAcis } from './acis';   // 【追加 0.
 export interface DxfCode { code: number; value: string; }
 /** 【追加 0.1089】バイトの 16 進 2 桁 (大文字) */
 const HEX2 = Array.from({ length: 256 }, (_, i) => (i | 0x100).toString(16).slice(1).toUpperCase());
+/** 【追加 0.3561】文字の符号 (0〜127) → 16 進の数字の値。数字でなければ -1 */
+const HEXVAL = Int8Array.from({ length: 128 }, (_, c) => c >= 48 && c <= 57 ? c - 48 : c >= 65 && c <= 70 ? c - 55 : c >= 97 && c <= 102 ? c - 87 : -1);
 /** 【追加 0.3432】寸法スタイルの群コード → 変数 (DIMSTYLE の表と拡張データ ACAD の DSTYLE の上書きで同じ番号) */
 const DIM_VAR_CODES: Array<[keyof DimStyleVars, string, number]> = [
   ['exo', 'DIMEXO', 42], ['exe', 'DIMEXE', 44], ['dle', 'DIMDLE', 46], ['tsz', 'DIMTSZ', 142], ['lfac', 'DIMLFAC', 144], ['rnd', 'DIMRND', 45],
@@ -1488,7 +1490,13 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
       if (handle && hex.length) {
         const h = hex.join(''), n = Math.min(size || h.length / 2, h.length >> 1);
         const u = new Uint8Array(n);
-        for (let i = 0; i < n; i++) u[i] = parseInt(h.substr(2 * i, 2), 16);
+        // 【変更 0.3561】2 字とも 16 進の数字なら表で引く (0.3551 までは 1 バイトごとに substr と parseInt。3D Gas station.dxf で読みの 4 割)。
+        //   ほかの字が混じるときだけ parseInt で今までと同じ値にする
+        for (let i = 0; i < n; i++) {
+          const c0 = h.charCodeAt(2 * i), c1 = h.charCodeAt(2 * i + 1);
+          const a = c0 < 128 ? HEXVAL[c0] : -1, b = c1 < 128 ? HEXVAL[c1] : -1;
+          u[i] = a >= 0 && b >= 0 ? a << 4 | b : parseInt(h.substr(2 * i, 2), 16);
+        }
         map.set(handle, u);
       }
       inAsm = false; hex = []; size = 0;

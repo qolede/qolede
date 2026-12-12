@@ -81,6 +81,8 @@ export interface DwgLayoutInfo { name: string; tab: number; paperW: number; pape
 type DwgEntityBody = CadEntity | CadViewport | CadEntity[] | EntityProperties | null;
 /** 【追加 0.1634】仮の属性 (層・色・線種・太さは後で _entityTail が付け直す)。0.1633 までは parseEntityBody の中の P0 */
 const entityP0 = () => EntityProperties.of("0", "#000", "CONTINUOUS", 0.25);
+/** 【追加 0.3561】図形の中の SAT (版 1) の隠し方を戻す表 (0x21〜0x7E は 0x9F から引く、タブは空白、ほかはそのまま) */
+const SAT_UNHIDE = Uint8Array.from({ length: 256 }, (_, c) => c > 0x20 && c < 0x7f ? 0x9f - c : c === 9 ? 32 : c);
 
 export class BaseDwgParser {
   // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)
@@ -961,23 +963,21 @@ export class BaseDwgParser {
         if (len <= 0) break;
         total += len;
         if (total > CAD_ACIS_BYTES) throw new RangeError('ACIS が大きすぎる');
-        let s = '';
-        for (let i = 0; i < len; i++) {
-          const c = r.readUnsignedByte();
-          s += String.fromCharCode(c > 0x20 && c < 0x7f ? 0x9f - c : c === 9 ? 32 : c);
-        }
-        parts.push(s);
+        // 【変更 0.3561】まとめて読み、表で戻してから 4096 字ずつ文字にする (0.3551 までは 1 字ずつ読んで s += で足した)
+        const u = r.readByteRun(len);
+        for (let i = 0; i < len; i++) u[i] = SAT_UNHIDE[u[i]];
+        for (let i = 0; i < len; i += 4096) parts.push(String.fromCharCode.apply(null, u.subarray(i, i + 4096) as unknown as number[]));
       }
       return parseAcis(parts.join(''));
     }
     if (ver === 2) {
       // 長さが無いので、データの終わり (ハンドルの始まり。R2007 は文字の区分を含む) まで取り、SAB の終わりの印で止める
       const end = o.info.ds > 0 ? o.info.start + o.info.ds : Infinity;
-      const bytes: number[] = [];
-      try {
-        while (r.hasMore() && r.position() + 8 <= end && bytes.length < CAD_ACIS_BYTES) bytes.push(r.readUnsignedByte());
-      } catch { /* 読み手の終わり (8 ビットに足りない端) */ }
-      return parseSab(Uint8Array.from(bytes));
+      // 【変更 0.3561】読める数を先に数えてまとめて読む (0.3551 までは 1 バイトずつ配列に足し、読み手の終わりで例外を作って止めていた)
+      const p = r.position();
+      if (p < 0) return parseSab(new Uint8Array(0));
+      const n = Math.max(0, Math.min(Math.floor((Math.min(end, r.endBit) - p) / 8), CAD_ACIS_BYTES));
+      return parseSab(r.readByteRun(n));
     }
     return null;
   }

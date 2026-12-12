@@ -3,6 +3,8 @@ import { FormatError } from '../common/errors';   // 【追加 0.567】
 import { DWG_SECTION_BYTES } from '../common/limits';   // 【追加 0.760】
 import { ParseWarn } from './model';
 // =================================================================================================
+/** 【追加 0.3561】readRD・readDD のスクラッチ領域 (すべての DwgBitReader で使い回す) */
+const SCRATCH8 = new DataView(new ArrayBuffer(8));
 export class DwgBitReader { // mathacad/reader/dwg/DwgBitReader.java
   // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)
   declare data: any;
@@ -37,8 +39,11 @@ export class DwgBitReader { // mathacad/reader/dwg/DwgBitReader.java
     // ほぼ全ての実数値で使われ、DWG 1 件で数百万回呼ばれうるため、使い回せる
     // スクラッチ領域をここで 1 回だけ確保しておく。同期処理で再入しないので
     // 使い回して問題ない。
-    this._scratchBuf8 = new ArrayBuffer(8);
-    this._scratchView8 = new DataView(this._scratchBuf8);
+    // 【変更 0.3561】スクラッチ領域は読み手のすべてで 1 つを使い回す (SCRATCH8)。読み手はオブジェクト 1 件ごとに作られ、
+    // 0.3551 までは 1 つごとに ArrayBuffer と DataView を作り、home_floor_plan.dwg では読み取りの 3〜4 割がその作りと片付けだった。
+    // readRD・readDD は 8 バイトを書いてすぐ読むだけで、その間にほかの読み手が割り込まない (同期の処理)
+    this._scratchBuf8 = SCRATCH8.buffer;
+    this._scratchView8 = SCRATCH8;
   }
   // -------------------------------------------------------------------------------------------------
   setTextCharset(cs: string) {
@@ -183,6 +188,20 @@ export class DwgBitReader { // mathacad/reader/dwg/DwgBitReader.java
     const i = p >> 3, s = p & 7, d = this.data;
     this.bitPosition = p + 8;
     return s === 0 ? d[i] : ((d[i] << s) | (d[i + 1] >> (8 - s))) & 0xFF;
+  }
+  // -------------------------------------------------------------------------------------------------
+  /** 【追加 0.3561】8 ビットずつ n 個をまとめて読む (readUnsignedByte を n 回と同じ。足りなければ読めるだけ進めて FormatError) */
+  readByteRun(n: number): Uint8Array {
+    const p = this.bitPosition;
+    if (p < 0) throw new FormatError("DWG の記録が区画の終わりを越えています");
+    const room = Math.floor((this.endBit - p) / 8);
+    if (n > room) { this.bitPosition = p + Math.max(0, room) * 8; throw new FormatError("DWG の記録が区画の終わりを越えています"); }
+    const i = p >> 3, s = p & 7, d = this.data;
+    this.bitPosition = p + n * 8;
+    if (s === 0) return d.slice(i, i + n);
+    const out = new Uint8Array(n), t = 8 - s;
+    for (let k = 0; k < n; k++) out[k] = ((d[i + k] << s) | (d[i + k + 1] >> t)) & 0xFF;
+    return out;
   }
   // -------------------------------------------------------------------------------------------------
   /** RS: raw short (16 bits, little-endian). */
