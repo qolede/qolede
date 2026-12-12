@@ -1051,6 +1051,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     if (!(h > 0)) h = ax;
     if (!(h > 0)) h = 2.5;
     const t = Object.assign(new CadText(new Point2D(sx, sy), h, text, rot, 1.0, fontName, 0, 0, new Point2D(sx, sy), p), { literal: true });   // 【追加 0.475】書式の除去をしない (SXF・JWW の文字)
+    t.jwwCell = true;   // 【追加 0.3123】始点は字の枠の下の端
     if (mirror) t.mirror = mirror;
     // 【追加 0.1232】斜体・太字 (jwdatafmt.txt の CDataMoji::Serialize の例のとおり、斜体 +10000・太字 +20000。説明の文は逆に書いてあるが、
     //   例のコードの方に合わせた。0.1231 までは描き分けなかった)。斜体は 15° 傾ける

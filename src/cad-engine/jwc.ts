@@ -230,6 +230,7 @@ export const JwcReader = {
           const p = props(s, false);
           const x = s.x1 + Math.sin(rad) * pitch * i, y = s.y1 - Math.cos(rad) * pitch * i;   // 2 行目からは基線の下へ
           const t = Object.assign(new CadText(new Point2D(x, y), s.sizeY, line, s.angle, 1.0, '', 0, 0, new Point2D(x, y), p), { literal: true });
+          t.jwwCell = true;   // 【追加 0.3123】始点は字の枠の下の端 (JWW と同じ)
           if (lines.length === 1) JwwReader.applySpecial(t);   // 【追加 0.3121】特殊文字 (JWW と同じ。Jw_cad 10 で JWC に保存した図面にもある)
           JwwReader.applyTextPitch(t, s.sizeX, s.sizeY, s.spacing, lines.length === 1 ? Math.hypot(s.x2 - s.x1, s.y2 - s.y1) : 0);
           entities.push(t);
