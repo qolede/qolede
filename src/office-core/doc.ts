@@ -83,9 +83,9 @@ const W6_SPRM: Record<number, [number, number]> = {
 };
 /** 【追加 0.1084】Word 6.0 / 95 の書式の指定を、Word 97 の番号に直して並べる。知らない番号に出会ったら、そこで読むのをやめる
  * (長さが分からないので先へ進めない)。書体 (93) は欧文と和文の両方に当てる */
-export function* docSprms6(u8: Uint8Array, p: number, end: number): Generator<DocSprm> {
+export function* docSprms6(u8: Uint8Array, p: number, end: number, table: Record<number, [number, number]> = W6_SPRM): Generator<DocSprm> {
   while (p < end) {
-    const t = W6_SPRM[u8[p]];
+    const t = table[u8[p]];
     if (!t) return;
     p += 1;
     let len = t[0];
@@ -95,11 +95,16 @@ export function* docSprms6(u8: Uint8Array, p: number, end: number): Generator<Do
     if (t[1] === 0x6A03) { if (len >= 4) yield { sprm: t[1], p, len: 4 }; }   // 図の位置 (Word 6 は長さの付いた形)
     else if (t[1]) {
       yield { sprm: t[1], p, len };
-      if (t[1] === 0x4A4F) yield { sprm: 0x4A50, p, len };
+      if (t[1] === 0x4A4F && table === W6_SPRM) yield { sprm: 0x4A50, p, len };   // 欧文の Word 6.0 / 95 は書体 1 つ (CJK は 112 が和文)
     }
     p += len;
   }
 }
+// 【追加 0.3470】日本語・韓国語・中国語の Word 95 (識別子 0xA697〜0xA699) は、111〜113 が書体の番号 (2 バイト: 欧文・和文・その他) で、
+// 114〜116 も 2 バイト (LibreOffice の Word 95 の CJK の読み方と同じ。POI の見本 Bug51944.doc の本文が LibreOffice と同じになる)
+const W6_SPRM_CJK: Record<number, [number, number]> = Object.assign({}, W6_SPRM,
+  { 111: [2, 0x4A4F], 112: [2, 0x4A50], 113: [2, 0], 114: [2, 0], 115: [2, 0], 116: [2, 0] } as Record<number, [number, number]>);
+export function* docSprms6Cjk(u8: Uint8Array, p: number, end: number): Generator<DocSprm> { yield* docSprms6(u8, p, end, W6_SPRM_CJK); }
 /** 【追加 0.1084】バイト列を、1 バイトを 1 文字 (0〜255) にした文字列にする (コードページで読む前の形) */
 export function byteText(u8: Uint8Array): string {
   let s = '';
@@ -130,7 +135,9 @@ export function readDoc(cfb: Cfb): DocModel {
   if (!wd) throw new OfficeError('Word 文書として読めませんでした (WordDocument が見つかりません)。');
   const dv = new DataView(wd.buffer, wd.byteOffset, wd.byteLength);
   const wIdent = dv.getUint16(0, true);   // 【変更 0.1084】Word 6.0 / 95 は 0xA5DC
-  if (wIdent !== 0xA5EC && wIdent !== 0xA5DC) throw new OfficeError('Word 97-2003 形式の文書として読めませんでした。');
+  // 【変更 0.3470】日本語・韓国語・中国語の Word 95 (0xA697〜0xA699) も読む。0.3469 までは「読めませんでした」と断っていた
+  const cjk95 = wIdent >= 0xA697 && wIdent <= 0xA699;
+  if (wIdent !== 0xA5EC && wIdent !== 0xA5DC && !cjk95) throw new OfficeError('Word 97-2003 形式の文書として読めませんでした。');
   const nFib = dv.getUint16(2, true);
   // 【変更 0.1084】Word 6.0 (nFib 101) と Word 95 (104) も読む。0.1083 までは断っていた。FIB の並び (文字数と各表の位置) は Word 97 と
   // 同じ順で、置き場が固定 (文字数 0x34〜、表の位置 0x58〜)。表の流れは無く、WordDocument の中にある。文字はコードページの 1 バイト・2 バイト。
@@ -143,7 +150,7 @@ export function readDoc(cfb: Cfb): DocModel {
   if (!tbl) throw new OfficeError('Word 文書として読めませんでした (表の流れが見つかりません)。');
   const tdv = new DataView(tbl.buffer, tbl.byteOffset, tbl.byteLength);
   const data = w6 ? wd : cfb.stream('Data');   // Word 6.0 / 95 の図は WordDocument の中にある
-  const sprms = w6 ? docSprms6 : docSprms;
+  const sprms = w6 ? (cjk95 ? docSprms6Cjk : docSprms6) : docSprms;
   const csw = w6 ? 0 : dv.getUint16(32, true);
   const lw = 34 + csw * 2 + 2;
   const cslw = w6 ? 0 : dv.getUint16(lw - 2, true);
@@ -164,7 +171,22 @@ export function readDoc(cfb: Cfb): DocModel {
       q += len;
     }
   }
-  const dec6 = w6 ? codepageDecoder(word6Codepage(dv.getUint16(6, true), ffn6.map(f => f.chs))) : null;
+  // 【追加 0.3470】E5: 日本語版などの Word 95 は本文を UTF-16 で持つことがある (fExtChar)
+  const ext6 = w6 && !!(flags & 0x1000);
+  const cp6n = w6 ? word6Codepage(dv.getUint16(6, true), ffn6.map(f => f.chs)) : 1252;
+  const cp6 = w6 ? codepageDecoder(cp6n) : null;   // 書体の名前など
+  const dec6 = ext6 ? null : cp6;   // 本文
+  // 【追加 0.3470】fExtChar の文字は 2 バイトの単位で、0x3000 以上は 2 バイト文字 (上位・下位の順のコードページの文字)、
+  // それより下は下位の 1 バイトが書体のコードページの文字 (LibreOffice の ww8par.cxx と同じ読み方)
+  const cjkDec = ext6 ? codepageDecoder(cp6n !== 1252 ? cp6n : wIdent === 0xA699 ? 949 : wIdent === 0xA698 ? 950 : 932) : null;
+  const extText = (u8: Uint8Array) => {
+    let out = '';
+    for (let i = 0; i + 1 < u8.length; i += 2) {
+      const u = u8[i] | u8[i + 1] << 8;
+      out += u >= 0x3000 ? (cjkDec!.decode(new Uint8Array([u >> 8, u & 0xFF]))[0] ?? '?') : String.fromCharCode(u & 0xFF);
+    }
+    return out;
+  };
 
   // ---- ピース表 ----
   const clx = pair(33);
@@ -174,7 +196,7 @@ export function readDoc(cfb: Cfb): DocModel {
   // 【追加 0.1084】Word 6.0 / 95 で「複雑な保存」でないものは、本文が fcMin〜fcMac に 1 バイトずつ並ぶ (ピース表は使わない)
   if (w6 && !(flags & 0x0004)) {
     const fcMin = dv.getUint32(0x18, true), fcMac = dv.getUint32(0x1C, true);
-    if (fcMac > fcMin && fcMac <= wd.length) pieces.push({ cs: 0, ce: fcMac - fcMin, fc: fcMin, comp: true });
+    if (fcMac > fcMin && fcMac <= wd.length) pieces.push({ cs: 0, ce: ext6 ? (fcMac - fcMin) >> 1 : fcMac - fcMin, fc: fcMin, comp: !ext6 });
     p = clxEnd;
   }
   while (p < clxEnd) {
@@ -187,7 +209,7 @@ export function readDoc(cfb: Cfb): DocModel {
     for (let i = 0; i < n; i++) {
       const cs = tdv.getUint32(p + i * 4, true), ce = tdv.getUint32(p + (i + 1) * 4, true);
       const raw = tdv.getUint32(p + (n + 1) * 4 + i * 8 + 2, true);
-      const comp = w6 || !!(raw & 0x40000000);   // 【変更 0.1084】Word 6.0 / 95 は 1 バイトの文字 (位置はそのまま)
+      const comp = w6 ? !ext6 : !!(raw & 0x40000000);   // 【変更 0.1084】Word 6.0 / 95 は 1 バイトの文字 (位置はそのまま)
       pieces.push({ cs, ce, fc: w6 ? raw : comp ? (raw & 0x3FFFFFFF) / 2 : raw, comp });
     }
     break;
@@ -202,7 +224,7 @@ export function readDoc(cfb: Cfb): DocModel {
     const n = Math.max(0, Math.min(pc.ce - pc.cs, wd.length - textTotal));
     textTotal += n;
     // 【変更 0.1084】Word 6.0 / 95 は、ここではバイトをそのまま文字にしておき (制御文字の位置を変えないため)、段落にしてからコードページで読む
-    textParts.push(w6 ? byteText(wd.subarray(pc.fc, pc.fc + n)) : pc.comp ? dec1252.decode(wd.subarray(pc.fc, pc.fc + n)) : UTF16.decode(wd.subarray(pc.fc, pc.fc + n * 2)));
+    textParts.push(ext6 ? extText(wd.subarray(pc.fc, pc.fc + n * 2)) : w6 ? byteText(wd.subarray(pc.fc, pc.fc + n)) : pc.comp ? dec1252.decode(wd.subarray(pc.fc, pc.fc + n)) : UTF16.decode(wd.subarray(pc.fc, pc.fc + n * 2)));
   }
   const allText = textParts.join('');
   const pieceAt = (cp: number) => {
@@ -266,7 +288,7 @@ export function readDoc(cfb: Cfb): DocModel {
   // ---- 書体名 ----
   const fonts: string[] = [];
   const ff = pair(15);
-  if (w6) for (const f of ffn6) fonts.push(dec6!.decode(f.name));   // 【追加 0.1084】
+  if (w6) for (const f of ffn6) fonts.push(cp6!.decode(f.name));   // 【追加 0.1084】
   else if (ff.lcb > 4) {
     let q = ff.fc;
     const cnt = tdv.getUint16(q, true);
@@ -303,7 +325,7 @@ export function readDoc(cfb: Cfb): DocModel {
         if (w6) {
           // 【追加 0.1084】Word 6.0 / 95 の名前は長さ 1 バイト + コードページの文字 + NUL。後ろの UPX は偶数の位置から
           const cch = tbl[r];
-          name = dec6!.decode(tbl.subarray(r + 1, r + 1 + cch));
+          name = cp6!.decode(tbl.subarray(r + 1, r + 1 + cch));
           r += 1 + cch + 1;
           if ((r - s0) & 1) r++;
         } else {
@@ -667,6 +689,16 @@ export function readDoc(cfb: Cfb): DocModel {
   const tbStart = mainLen + ccp(1) + ccp(2) + ccp(3) + ccp(4) + ccp(5);
   if (ccp(6) > 0) txbx = plain(allText.slice(tbStart, tbStart + ccp(6))).map(s => s.trim()).filter(Boolean);
   // 【追加 0.1084】Word 6.0 / 95: バイトのままの文字を、コードページで読む
+  // 【追加 0.3470】fExtChar の文書の 1 バイトの文字は、文字ごとの書体の文字セットで読む (分からなければ 1252)
+  const fontCp = new Map<string, TextDecoder>();
+  if (ext6) for (const f of ffn6) { const cp = charsetCodepage(f.chs); if (cp && cp !== 1252) fontCp.set(cp6!.decode(f.name), codepageDecoder(cp)); }
+  const decWest = new TextDecoder('windows-1252');
+  if (ext6) {
+    const fix = (pa: DocPara) => { for (const it of pa.items) if (it.text) it.text = decodeByteText(it.text, fontCp.get(it.R?.fA ?? '') ?? decWest); };
+    for (const b of blocks) { if (b.para) fix(b.para); if (b.cells) for (const c of b.cells) for (const pa of c) fix(pa); }
+    for (let i = 0; i < notes.length; i++) notes[i] = decodeByteText(notes[i], decWest);
+    txbx = txbx.map(t => decodeByteText(t, decWest));
+  }
   if (dec6) {
     const fix = (pa: DocPara) => { for (const it of pa.items) if (it.text) it.text = decodeByteText(it.text, dec6); };
     for (const b of blocks) { if (b.para) fix(b.para); if (b.cells) for (const c of b.cells) for (const pa of c) fix(pa); }
