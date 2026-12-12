@@ -15,10 +15,63 @@ import { base64ToBytes } from '../common/base64';
 import { decodeXmlBytes } from '../common/text-encoding';
 import { storedZip } from './flat-opc';
 import { looksFlatOdf, odfKindOfMime } from './ods';
+import { ZipReader } from '../common/zip';
+import { openZip } from './prelude';
+
+// 【追加 0.2882】表示用ライブラリが引き受けない種類を、引き受ける種類の形に見せる。
+//   odg (図形描画) → odp: 本文の office:drawing を office:presentation に替えるだけで、ページ (draw:page)・図形・マスターページは同じ書き方
+//   odm (マスター文書) → odt: 本文は同じ office:text (中の文書へのリンクの節は、LibreOffice が保存した写しを持つ)
+// 替えるのは mimetype と根の直下の本文の要素の名前だけ。描けなければ呼ぶ側が元のまま内蔵の読み取りで開く
+const STAND_IN: Record<string, { kind: string; mime: string }> = {
+  odg: { kind: 'odp', mime: 'application/vnd.oasis.opendocument.presentation' },
+  odm: { kind: 'odt', mime: 'application/vnd.oasis.opendocument.text' }
+};
+/** 表示用ライブラリに代わりの種類で渡せる OpenDocument の種類か (odg・odm) */
+export function odfStandInKind(kind: string | null | undefined): string | null { return kind && STAND_IN[kind] ? STAND_IN[kind].kind : null; }
+/** content.xml (または 1 つの XML の全体) の本文の要素の名前を替える。pre は office の名前空間の接頭辞 (「office:」など) */
+function standInBody(text: string, from: string, pre: string): string {
+  if (from !== 'odg') return text;
+  const p = pre.replace(/[.]/g, '\\.');
+  return text.replace(new RegExp('<(/?)' + p + 'drawing(?=[\\s/>])', 'g'), '<$1' + pre + 'presentation');
+}
+
+export interface OdfStandIn { kind: string; from: string; zip: Uint8Array; }
+/** 【追加 0.2882】ZIP の odg・odm を、odp・odt の形の ZIP (圧縮しない) に組み直す。違う種類・読めないときは null */
+export async function odfStandInZip(buf: ArrayBuffer, from: string): Promise<OdfStandIn | null> {
+  const to = STAND_IN[from];
+  if (!to) return null;
+  try {
+    const z = await openZip(buf);
+    const enc = new TextEncoder();
+    const content = await z.text('content.xml');
+    if (!content) return null;
+    const root = rootTagOf(content, 'document-content');
+    if (!root) return null;
+    const files: { name: string; data: Uint8Array }[] = [{ name: 'mimetype', data: enc.encode(to.mime) }];
+    // 名前は元の大きさの文字のまま (z.names() は小文字にそろえたもの。本文の xlink:href は大文字・小文字を分ける)
+    for (const name of ZipReader.listEntries(buf).map(e => e.name.replace(/\\/g, '/').replace(/^\/+/, ''))) {
+      if (/^mimetype$/i.test(name) || name.endsWith('/')) continue;
+      if (/^content\.xml$/i.test(name)) { files.push({ name, data: enc.encode(standInBody(content, from, root.pre)) }); continue; }
+      if (/^META-INF\/manifest\.xml$/i.test(name)) {
+        const m = await z.text(name);
+        if (m) {
+          files.push({ name, data: enc.encode(m.replace(/(<[^>]*full-path="\/"[^>]*>)/, t => t.replace(/media-type="[^"]*"/, 'media-type="' + to.mime + '"'))) });
+          continue;
+        }
+      }
+      const b = await z.bytes(name);
+      if (b) files.push({ name, data: b });
+    }
+    return { kind: to.kind, from, zip: storedZip(files) };
+  } catch (e) {
+    return null;   // 読めないものは内蔵の読み取りに任せる (知らせはそちらが出す)
+  }
+}
 
 /** 根の要素 (office:document) の開きの札。無ければ null */
-function rootTag(text: string): { pre: string; tag: string; end: number } | null {
-  const m = /<([A-Za-z_][\w.-]*:)?document\b[^>]*>/.exec(text.slice(0, 65536));
+function rootTag(text: string): { pre: string; tag: string; end: number } | null { return rootTagOf(text, 'document'); }
+function rootTagOf(text: string, name: string): { pre: string; tag: string; end: number } | null {
+  const m = new RegExp('<([A-Za-z_][\\w.-]*:)?' + name + '(?=[\\s>])[^>]*>').exec(text.slice(0, 65536));
   if (!m) return null;
   return { pre: m[1] || '', tag: m[0], end: m.index + m[0].length };
 }
@@ -62,17 +115,21 @@ export function looksFlatOdfBytes(head: Uint8Array): boolean {
   return /^\s*</.test(h) && looksFlatOdf(h);
 }
 
-export interface FlatOdfZip { kind: string; zip: Uint8Array; }
+export interface FlatOdfZip { kind: string; zip: Uint8Array; from?: string; }   // 【変更 0.2882】from: 代わりの種類で組み直した元の種類 (odg・odm)
 
 /** 1 つの XML の OpenDocument のバイト列を ZIP にする。OpenDocument でない・組み直せないときは null */
 export function flatOdfToZip(u8: Uint8Array): FlatOdfZip | null {
   let text = decodeXmlBytes(u8).replace(/^\uFEFF/, '');
   const root = rootTag(text);
   if (!root) return null;
-  const mime = (attr(root.tag, 'mimetype') || '').trim();
-  const kind = odfKindOfMime(mime);
+  const mime0 = (attr(root.tag, 'mimetype') || '').trim();
+  let kind = odfKindOfMime(mime0);
   if (!kind) return null;
   const pre = root.pre;
+  // 【追加 0.2882】.fodg・.fodm は odp・odt の形にする (mimetype と本文の要素の名前を替える。埋め込みの部品は先に外すので替わらない)
+  const from = STAND_IN[kind] ? kind : undefined;
+  let mime = mime0;
+  if (from) { mime = STAND_IN[from].mime; kind = STAND_IN[from].kind; }
   try {
     const files: { name: string; data: Uint8Array; type: string }[] = [];
     const enc = new TextEncoder();
@@ -91,6 +148,7 @@ export function flatOdfToZip(u8: Uint8Array): FlatOdfZip | null {
       files.push({ name: dir + '/', data: new Uint8Array(0), type: inner.mime });
       return open + ' ' + xlink + ':href="./' + dir + '" ' + xlink + ':type="simple" ' + xlink + ':show="embed" ' + xlink + ':actuate="onLoad"/>';
     });
+    if (from) text = standInBody(text, from, pre);
     const parts = flatOdfToZipParts(text, pre, nsAttrs, xlink);
     if (!parts) return null;
     const manifest = '<?xml version="1.0" encoding="UTF-8"?>\n<manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0" manifest:version="1.3">' +
@@ -102,7 +160,7 @@ export function flatOdfToZip(u8: Uint8Array): FlatOdfZip | null {
       ...parts.parts, ...files.filter(f => !f.name.endsWith('/')),
       { name: 'META-INF/manifest.xml', data: enc.encode(manifest) }
     ]);
-    return { kind, zip };
+    return { kind, zip, from };
   } catch (e) {
     return null;   // 切れた XML などは内蔵の読み取りに任せる (知らせはそちらが出す)
   }
