@@ -944,6 +944,8 @@
       .fts-bar { flex-wrap: wrap; gap: 6px; }
       #fts-q { flex: 1 1 220px; min-width: 160px; font-size: 14px; padding: 4px 6px; }
       .fts-summary { font-size: 12px; color: #444; margin: 4px 0; min-height: 1.4em; }
+      .fts-sumrow { display: flex; align-items: center; gap: 8px; }   /* 【追加 0.3471】結果の数と「当たったファイルを ZIP に」 */
+      .fts-sumrow .fts-summary { flex: 1; }
       .fts-list { flex: 1; overflow: auto; }
       .fts-file { border-bottom: 1px solid #e0e0e0; padding: 4px 0; }
       .fts-head, .fts-hit { display: block; width: 100%; text-align: left; background: none; border: 0; padding: 3px 6px; cursor: pointer; font: inherit; color: inherit; }
