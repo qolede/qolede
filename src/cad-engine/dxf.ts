@@ -50,6 +50,8 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
   declare static _producedTotal: number;      // 【追加 0.857】この図面で作った図形の合計 (parse() ごとに 0 に戻す)
   declare static _producedWarned: boolean;
   declare static _attMode: number;            // 【追加 0.971】$ATTMODE (0 = 属性を出さない、1 = ふつう、2 = 隠す属性も出す)
+  declare static _textStyles: Map<string, { wf: number; obl: number }>;   // 【追加 0.3434】文字スタイルの幅係数・斜体 (MTEXT に使う)
+  declare static _mtextLinks: Map<string, { width: number; defH: number }>;   // 【追加 0.3434】R2000 の段組みで続きの段を持つ MTEXT の handle → 段の幅・高さ
   declare static _verticalStyles: Set<string>;   // 【追加 0.971】縦書きの文字スタイルの名前 (大文字)
   declare static _layerHandles: Map<string, string>;   // 【追加 0.971】LAYER のハンドル (大文字) → 名前 (ビューポートの凍結した画層 331 を名前にする)   // 【追加 0.971】縦書きの文字スタイル (STYLE の 70 の 4) の名前 (大文字)
   declare static _blockRecHandles: Record<string, string>;   // 【追加 0.971】BLOCK_RECORD のハンドル (大文字) → ブロックの名前 (MULTILEADER の 341・344・342)
@@ -208,6 +210,8 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     const am = parseInt(header.variable('$ATTMODE') || '');
     this._attMode = am === 0 || am === 2 ? am : 1;
     this._verticalStyles = this.parseVerticalStyles(tables);
+    this._textStyles = this.parseTextStyles(tables);   // 【追加 0.3434】
+    this._mtextLinks = new Map();
     this._layerHandles = this.parseTableHandles(tables, 'LAYER');
     this._blockRecHandles = this.parseBlockRecordHandles(tables);
     this._acds = this.parseAcds(sections['ACDSDATA'] || []);   // 【追加 0.1089】
@@ -635,6 +639,111 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
   }
   // -------------------------------------------------------------------------------------------------
   /** 【追加 0.971】STYLE の表から、縦書き (70 の 4「Vertical text」) の文字スタイルの名前 (大文字) を集める */
+  /** 【追加 0.3434】文字スタイル (STYLE) の幅係数 (41) と斜体の角度 (50、度)。名前 (大文字) → 値 */
+  static parseTextStyles(codes: DxfCode[]) {
+    const out = new Map<string, { wf: number; obl: number }>();
+    let inTable = false, inEntry = false, name = '', wf = 1, obl = 0;
+    const done = () => { if (inEntry && name) out.set(name.toUpperCase(), { wf, obl }); };
+    for (let i = 0; i < codes.length; i++) {
+      const gc = codes[i];
+      if (gc.code === 0) {
+        const v = gc.value.trim();
+        done();
+        inEntry = false;
+        if (v === 'TABLE') inTable = i + 1 < codes.length && codes[i + 1].code === 2 && codes[i + 1].value.trim() === 'STYLE';
+        else if (v === 'ENDTAB') inTable = false;
+        else if (inTable && v === 'STYLE') { inEntry = true; name = ''; wf = 1; obl = 0; }
+      } else if (inEntry) {
+        const f = parseFloat(gc.value);
+        if (gc.code === 2) name = gc.value.trim();
+        else if (gc.code === 41 && f > 0 && f < 100) wf = f;
+        else if (gc.code === 50 && Number.isFinite(f) && Math.abs(f) < 85) obl = f;
+      }
+    }
+    done();
+    return out;
+  }
+  /** 【追加 0.3434】MTEXT の段組み。R2007 以降は 75 (種類 0 無し・1 固定・2 動的)・76 (数)・78 (逆向き)・79 (高さを自動)・48 (段の幅)・
+   * 49 (段の間)・50 (段の高さ) の並び (101 の後は埋め込みの物なので読まない)。R2000 は拡張データ ACAD の
+   * ACAD_MTEXT_COLUMN_INFO_BEGIN の後の「1070 番号・値」の組。図形の高さ (46) も R2000 は ACAD_MTEXT_DEFINED_HEIGHT_BEGIN の後 */
+  static mtextColumnsOf(codes: DxfCode[], mt: CadMtext) {
+    const c: { type: number; count: number; width: number; gutter: number; heights: number[]; auto: boolean; reversed?: boolean } = { type: 0, count: 0, width: 0, gutter: 0, heights: [], auto: false };
+    let defH = NaN, seen = false;
+    const put = (code: number, v: number) => {
+      if (!Number.isFinite(v)) return;
+      if (code === 75) { c.type = v; seen = true; }
+      else if (code === 76) c.count = v;
+      else if (code === 78) c.reversed = v !== 0;
+      else if (code === 79) c.auto = v !== 0;
+      else if (code === 48) c.width = v;
+      else if (code === 49) c.gutter = v;
+      else if (code === 50) c.heights.push(v);
+      else if (code === 46) defH = v;
+    };
+    let after75 = false, hCount = false;
+    for (let i = 0; i < codes.length; i++) {
+      const gc = codes[i], code = gc.code;
+      if (code === 101) {
+        // R2018 からは段組みを埋め込みの物 (101 Embedded Object) に書く: 71 種類・72 段の数・44 段の幅・45 間・73 高さ自動・74 逆向き・
+        //   41 段の高さ (自動のとき)・46 段ごとの高さ (ezdxf の load_columns_from_embedded_object と同じ)
+        if (seen) break;
+        for (let k = i + 1; k < codes.length && codes[k].code !== 1001; k++) {
+          const v = parseFloat(codes[k].value), cc = codes[k].code;
+          if (!Number.isFinite(v)) continue;
+          if (cc === 71) { c.type = v; seen = true; }
+          else if (cc === 72) c.count = v;
+          else if (cc === 44) c.width = v;
+          else if (cc === 45) c.gutter = v;
+          else if (cc === 73) c.auto = v !== 0;
+          else if (cc === 74) c.reversed = v !== 0;
+          else if (cc === 46) c.heights.push(v);
+          else if (cc === 41 && v > 0 && !(defH > 0)) defH = v;
+        }
+        break;
+      }
+      if (code === 1000 && /^ACAD_MTEXT_(COLUMN_INFO|DEFINED_HEIGHT)_BEGIN$/.test(gc.value.trim())) {
+        for (let k = i + 1; k + 1 < codes.length && codes[k].code !== 1000 && codes[k].code !== 1001; k += 2) {
+          if (codes[k].code !== 1070) break;
+          const n = parseInt(codes[k].value);
+          if (n === 50 && codes[k + 1].code === 1070) {   // 段の高さの数 (後ろに 1040 の高さが続く)
+            k += 2;
+            while (k < codes.length && codes[k].code === 1040) { put(50, parseFloat(codes[k].value)); k++; }
+            k -= 2;
+            continue;
+          }
+          put(n, parseFloat(codes[k + 1].value));
+        }
+        continue;
+      }
+      if (code === 46) defH = parseFloat(gc.value);
+      if (code === 75) after75 = true;
+      // 50 は最初が段の高さの数、その後ろが高さ (仕様書「this code is followed by a column count, and then the number of column heights」)
+      if (after75 && code === 50 && !hCount) { hCount = true; continue; }
+      if (after75 && (code === 75 || code === 76 || code === 78 || code === 79 || code === 48 || code === 49 || code === 50)) put(code, parseFloat(gc.value));
+    }
+    // R2000・R2007 の段組みは、続きの段を別の MTEXT (ACAD_MTEXT_COLUMNS の 1005) に分けて書くことがある。そのときは自分の字は
+    //   1 段目だけなので段に分けず段の幅で折り、続きの MTEXT も段の幅で折る (41 には全体の幅が入っている)。分けるのは固定の段 (75 = 1)
+    const links: string[] = [];
+    for (let i = 0; i < codes.length; i++) {
+      if (codes[i].code !== 1000 || codes[i].value.trim() !== 'ACAD_MTEXT_COLUMNS_BEGIN') continue;
+      for (let k = i + 1; k < codes.length && codes[k].code !== 1000 && codes[k].code !== 1001; k++) if (codes[k].code === 1005) links.push(codes[k].value.trim().toUpperCase());
+    }
+    const own = this._mtextLinks?.get(String(mt._props?.handle || '').toUpperCase());
+    if (own) { mt.refW = own.width; if (own.defH > 0 && !(defH > 0)) defH = own.defH; if (defH > 0) mt.colH = defH; }
+    if (links.length && seen && c.type === 1 && c.width > 0) {   // 動的な段 (2) は自分が全部の字を持つ (続きの MTEXT は空)
+      mt.refW = c.width;
+      for (const h of links) this._mtextLinks?.set(h, { width: c.width, defH: Number.isFinite(defH) ? defH : 0 });
+      if (Number.isFinite(defH) && defH > 0) { mt.defH = defH; mt.colH = defH; }
+      return;
+    }
+    if (seen && c.type > 0 && c.width > 0) {
+      if (c.type === 2 && !(c.count > 0)) c.count = Math.max(1, c.heights.length);
+      // 動的な段で高さを自動にしないときは、段ごとの高さ (50) を使う。固定の段は図形の高さ (46) で区切る
+      if (c.type === 1) { c.auto = true; }
+      mt.cols = c;
+    }
+    if (Number.isFinite(defH) && defH > 0) mt.defH = defH;
+  }
   static parseVerticalStyles(codes: DxfCode[]) {
     const out = new Set<string>();
     let inTable = false, inEntry = false, name = '', flags = 0;
@@ -1654,6 +1763,13 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     const mt = new CadMtext(new Point2D(this.getNum(codes, 10, 0), this.getNum(codes, 20, 0)), this.getNum(codes, 40, 2.5), txt, mrot, this.getNum(codes, 41, 0), this.getNum(codes, 71, 1), this.getStr(codes, 7, ""), p);
     const ls = this.getNum(codes, 44, 1);   // 【追加 0.706】行送りの倍率 (0.25〜4)
     if (ls !== 1 && ls >= 0.25 && ls <= 4) mt.spacing = ls;
+    this.mtextColumnsOf(codes, mt);   // 【追加 0.3434】
+    // 【追加 0.3434】押し出しが下向きの MTEXT は裏から見た文字 (位置・向きは WCS のまま)。0.3433 までは表向きに描き、ezdxf の見本で
+    //   上下に返した写しが元の文字に重なった
+    if (Math.abs(this.getNum(codes, 210, 0)) < 1e-6 && Math.abs(this.getNum(codes, 220, 0)) < 1e-6 && this.getNum(codes, 230, 1) < 0) mt.back = true;
+    // 【追加 0.3434】文字スタイルの幅係数・斜体 (MTEXT は自分の欄を持たないので、スタイルの値で描く。ezdxf 1.4.4 の #1351 と同じ)
+    const ts = this._textStyles?.get((this.getStr(codes, 7, '') || 'STANDARD').toUpperCase());
+    if (ts) { if (ts.wf > 0 && ts.wf !== 1) mt.styleWf = ts.wf; if (ts.obl) mt.styleObl = ts.obl; }
     // 【追加 0.971】背景の塗り (90 の 1 = 63・421 の色、2 = 図面の背景の色。45 = 文字の範囲に対する枠の倍率、既定 1.5)。0.970 までは塗らなかった。
     // 【変更 0.1222】DWG と分け合う mtextBackground に移した。3 (色と図面の背景の色) は背景の色で隠し、16 (文字の枠) は枠を引く
     const bf = this.getNum(codes, 90, 0);
