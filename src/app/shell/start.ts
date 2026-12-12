@@ -403,6 +403,72 @@ if (new URLSearchParams(location.search).has('test')) {
 // Edge・Chrome は getAsFileSystemHandle でフォルダの扱い口を受け取り、getFilesFromDirectoryHandle で
 // 読む。使えないブラウザは webkitGetAsEntry でたどる。どちらも drop の処理の中ですぐに取り出す
 // (処理を抜けると DataTransfer の中身は読めなくなる)。
+// 【追加 0.2701】落とした物を drop の処理の中ですぐ取り出した形。起動画面へのドロップと、本体が動き出す前のドロップ
+// (src/scripts/landing.js が受け止めて window.QdEarlyFolder.drop に置く。takeEarlyClicks) で共通
+type Dropped = NonNullable<NonNullable<Window['QdEarlyFolder']>['drop']>;
+function dropOf(e: DragEvent): Dropped {
+  const items = Array.from((e.dataTransfer && e.dataTransfer.items) || []).filter(it => it.kind === 'file');
+  const it: any = items.length === 1 ? items[0] : null;
+  return {
+    count: items.length,
+    entry: it && it.webkitGetAsEntry ? it.webkitGetAsEntry() : null,
+    // 【追加 0.537】ZIP ファイル 1 つを落としたとき用 (webkitGetAsEntry が無いブラウザでも、名前が .zip のファイルなら開く)
+    file: it && it.getAsFile ? it.getAsFile() : null,
+    // 【変更 0.929】扱い口も受け取り (drop の処理の中ですぐ求める)、履歴に残せるようにする。受け取れなければ扱い口なしで開く
+    handle: it && it.getAsFileSystemHandle ? it.getAsFileSystemHandle().catch((): null => null) : null,
+  };
+}
+// 落とした物を開く。鍵 (lockFolderBtn) はここで取る
+function openDropped(d: Dropped) {
+  if (d.count !== 1) {
+    loadingStatus.innerText = d.count > 1 ? 'フォルダは 1 つだけドラッグ＆ドロップしてください。' : 'フォルダか ZIP をドラッグ＆ドロップしてください。';   // 【変更 0.920】「落として」を「ドラッグ＆ドロップして」に (作者の依頼。以下 2 か所も)
+    return;
+  }
+  const entry = d.entry;
+  // 【追加 0.537】ZIP ファイル 1 つを落としたときは、その中身を成果品として開く
+  // (webkitGetAsEntry が無いブラウザでも、名前が .zip のファイルなら開く。「.zip」という名前のフォルダは entry で除く)
+  const zf = d.file;
+  if (zf && ZipOpen.isZipName(zf.name) && !(entry && entry.isDirectory)) {
+    const zp = d.handle || Promise.resolve(null);
+    lockFolderBtn();   // 【修正 0.938】扱い口を待つ間も鍵を取っておく (936-01 と同じ。待つ間にほかの読み込みを始めさせない)
+    void zp.then(h => ZipOpen.open(zf, h && h.kind === 'file' ? h : null));
+    return;
+  }
+  if (entry && !entry.isDirectory) {
+    loadingStatus.innerText = 'ファイルではなく、電子成果品のフォルダ (か ZIP) をドラッグ＆ドロップしてください。';
+    return;
+  }
+  const handleP = d.handle || Promise.resolve(null);
+  lockFolderBtn();   // 落とした直後に動きを止める (0.221 と同じ)
+  folderBtn.style.display = 'none';
+  resetAppState();
+  ScanProgress.start();
+  (async () => {
+    let filesArray;
+    let dropHandle: any = null;   // 【追加 0.929】
+    try {
+      const h = await handleP;
+      if (h && h.kind === 'directory') dropHandle = h;
+      if (h && h.kind === 'directory') filesArray = await getFilesFromDirectoryHandle(h, h.name + '/');
+      else if (h && h.kind === 'file') throw Object.assign(new Error('file'), { name: 'NotDir' });
+      else if (entry && entry.isDirectory) filesArray = await readDropEntry(entry, entry.name + '/');
+      else throw Object.assign(new Error('file'), { name: 'NotDir' });
+    } catch (err) {
+      if (LoadCancel.handled(err)) return;   // 【追加 0.960】
+      if (err && err.name !== 'NotDir') console.error(err);
+      loadingStatus.innerText = err && err.name === 'NotDir' ? 'ファイルではなく、電子成果品のフォルダをドラッグ＆ドロップしてください。' : 'フォルダへのアクセスに失敗しました。';
+      unlockFolderBtn();
+      return;
+    }
+    if (filesArray.length === 0) {
+      loadingStatus.innerText = ScanProgress.emptyText();   // 【修正 0.769】読めないファイルがあれば、空のフォルダと分けて知らせる (0.693 のレビューの 693-L1。0.766 までは用意した文言を使っていなかった)
+      unlockFolderBtn();
+      return;
+    }
+    loadingStatus.innerText = ScanProgress.done() + '\nディレクトリ構造を構築中...';
+    setTimeout(() => { RecentOpen.expect(dropHandle); startBuild(filesArray); }, 50);   // 【変更 0.929】
+  })();
+}
 (function initFolderDrop() {
   const ss = document.getElementById('start-screen');
   if (!ss) return;
@@ -427,57 +493,7 @@ if (new URLSearchParams(location.search).has('test')) {
     e.preventDefault();
     clear();
     if (!active()) return;
-    const items = Array.from((e.dataTransfer && e.dataTransfer.items) || []).filter(it => it.kind === 'file');
-    if (items.length !== 1) {
-      loadingStatus.innerText = items.length > 1 ? 'フォルダは 1 つだけドラッグ＆ドロップしてください。' : 'フォルダか ZIP をドラッグ＆ドロップしてください。';   // 【変更 0.920】「落として」を「ドラッグ＆ドロップして」に (作者の依頼。以下 2 か所も)
-      return;
-    }
-    const it: any = items[0];
-    const entry = it.webkitGetAsEntry ? it.webkitGetAsEntry() : null;
-    // 【追加 0.537】ZIP ファイル 1 つを落としたときは、その中身を成果品として開く
-    // (webkitGetAsEntry が無いブラウザでも、名前が .zip のファイルなら開く。「.zip」という名前のフォルダは entry で除く)
-    const zf: File | null = it.getAsFile ? it.getAsFile() : null;
-    // 【変更 0.929】ZIP の扱い口も受け取り (drop の処理の中ですぐ求める)、履歴に残せるようにする。受け取れなければ扱い口なしで開く
-    if (zf && ZipOpen.isZipName(zf.name) && !(entry && entry.isDirectory)) {
-      const zp: Promise<any> = it.getAsFileSystemHandle ? it.getAsFileSystemHandle().catch((): null => null) : Promise.resolve(null);
-      lockFolderBtn();   // 【修正 0.938】扱い口を待つ間も鍵を取っておく (936-01 と同じ。待つ間にほかの読み込みを始めさせない)
-      void zp.then(h => ZipOpen.open(zf, h && h.kind === 'file' ? h : null));
-      return;
-    }
-    if (entry && !entry.isDirectory) {
-      loadingStatus.innerText = 'ファイルではなく、電子成果品のフォルダ (か ZIP) をドラッグ＆ドロップしてください。';
-      return;
-    }
-    const handleP = it.getAsFileSystemHandle ? it.getAsFileSystemHandle().catch((): null => null) : Promise.resolve(null);
-    lockFolderBtn();   // 落とした直後に動きを止める (0.221 と同じ)
-    folderBtn.style.display = 'none';
-    resetAppState();
-    ScanProgress.start();
-    (async () => {
-      let filesArray;
-      let dropHandle: any = null;   // 【追加 0.929】
-      try {
-        const h = await handleP;
-        if (h && h.kind === 'directory') dropHandle = h;
-        if (h && h.kind === 'directory') filesArray = await getFilesFromDirectoryHandle(h, h.name + '/');
-        else if (h && h.kind === 'file') throw Object.assign(new Error('file'), { name: 'NotDir' });
-        else if (entry && entry.isDirectory) filesArray = await readDropEntry(entry, entry.name + '/');
-        else throw Object.assign(new Error('file'), { name: 'NotDir' });
-      } catch (err) {
-        if (LoadCancel.handled(err)) return;   // 【追加 0.960】
-        if (err && err.name !== 'NotDir') console.error(err);
-        loadingStatus.innerText = err && err.name === 'NotDir' ? 'ファイルではなく、電子成果品のフォルダをドラッグ＆ドロップしてください。' : 'フォルダへのアクセスに失敗しました。';
-        unlockFolderBtn();
-        return;
-      }
-      if (filesArray.length === 0) {
-        loadingStatus.innerText = ScanProgress.emptyText();   // 【修正 0.769】読めないファイルがあれば、空のフォルダと分けて知らせる (0.693 のレビューの 693-L1。0.766 までは用意した文言を使っていなかった)
-        unlockFolderBtn();
-        return;
-      }
-      loadingStatus.innerText = ScanProgress.done() + '\nディレクトリ構造を構築中...';
-      setTimeout(() => { RecentOpen.expect(dropHandle); startBuild(filesArray); }, 50);   // 【変更 0.929】
-    })();
+    openDropped(dropOf(e));
   });
   // 起動画面の外 (閲覧中) に落としたときは何もしない。起動画面の上ではブラウザにファイルを開かせない
   // 【変更 0.227】閲覧中もブラウザにファイルを開かせない (ページを離れて、読み込んだ成果品が消えるため。
@@ -1235,6 +1251,12 @@ function takeEarlyClicks() {
     void openPickedFolder(pick);
   } else if (early.folderAt) {
     if (recent(early.folderAt)) folderBtn.click(); else loadingStatus.innerText = '準備ができました。もう一度押してください。';
+  } else if (early.drop) {
+    // 【追加 0.2701】本体が動き出す前に落とした物 (src/scripts/landing.js)。落とした物は覚えてあるので、時間がたっていても開く
+    const d = early.drop;
+    early.drop = null;
+    loadingStatus.innerText = '';
+    if (!folderPicking) openDropped(d);
   } else if (early.zipAt) {
     if (recent(early.zipAt)) pageEl('zip-btn').click(); else loadingStatus.innerText = '準備ができました。もう一度押してください。';
   }
