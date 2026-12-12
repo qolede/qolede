@@ -123,6 +123,15 @@
         a { color: #3d8bfd; }
         .md-link { text-decoration: underline dotted; }
         .md-img { display: inline-block; padding: 0 0.4em; border: 1px dashed rgba(128, 128, 128, 0.6); border-radius: 4px; font-size: 0.9em; opacity: 0.8; }
+        /* 【追加 0.2761】メール・Web ページ (MailView)。HTML の本文は入れ物の外に出ないよう contain で閉じる */
+        .mail-head { margin: 0 0 1.2em; }
+        .mail-head th { white-space: nowrap; text-align: left; }
+        pre.mail-text { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; margin: 0 0 1em; }
+        .mail-html { position: relative; contain: layout paint; overflow: auto; margin: 0 0 1em; }
+        .mail-html img { max-width: 100%; height: auto; }
+        .mail-att ul { list-style: none; padding-inline-start: 0; }
+        .mail-att li { margin: 0.3em 0; }
+        .mail-save { font: inherit; font-size: 0.9em; padding: 0.1em 0.8em; cursor: pointer; }
 
         /* 【追加 0.390】JSON・YAML・XML の木 (DataTree。#view-md の中に出す)。色は白・黒の地ごとに */
         .dt-wrap { --dt-key: #7cb7ff; --dt-str: #a5d6a7; --dt-num: #ffcc80; --dt-lit: #ef9a9a; --dt-attr: #ffd54f; --dt-punc: #9aa0a6;
