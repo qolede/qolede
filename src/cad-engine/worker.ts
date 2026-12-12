@@ -64,7 +64,8 @@ self.onmessage = async function (e) {
     try { if (E.TransferPack.apply(doc)) moves = E.TransferPack.transferList(doc); } catch (e) { void e; }   // 【追加 0.2181】線を数の並びにまとめて渡す (本体の受け取りを軽く。値は変えない)
     (self as unknown as Worker).postMessage({ job, success: true, doc, warn: E.ParseWarn.snapshot() }, moves);
   } catch (err) {
-    self.postMessage({ job, success: false, error: err.message, kind: errorKind(err) });   // 【変更 0.846】クラスは渡らないので種類を一緒に渡す 【変更 0.852】job も返す
+    // 【変更 0.3541】Error でない物 (文字・null) が投げられても知らせの文を作る (0.3540 までは空か、null で TypeError。0.418 のレビューの C9)
+    self.postMessage({ job, success: false, error: String((err && err.message) ?? err), kind: errorKind(err) });   // 【変更 0.846】クラスは渡らないので種類を一緒に渡す 【変更 0.852】job も返す
   }
   E.ParseProgress.sink = null;
 };

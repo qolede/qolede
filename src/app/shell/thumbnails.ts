@@ -138,6 +138,12 @@ export const CadThumbAhead = {
     }
   },
 };
+// 【追加 0.3541】別の成果品を開くとき、Office・一太郎の縮小画像の控え (最大 200 件・1 件は長辺 768 px の canvas) を捨てる。0.3540 までは
+// 成果品を替えても前の控えを持ち続けた (0.954 から読み直さずに別の成果品を開けるので、開き直すたびに積み上がりえた。0.418 のレビューの U14)
+export function forgetOfficeThumbs() {
+  for (const v of OfficeThumb.cache.values()) { try { v.canvas.width = 0; v.canvas.height = 0; } catch (e) { /* 手放すだけ */ } }
+  OfficeThumb.cache.clear();
+}
 export function releaseGalleryCanvases() {
   bumpGalleryGeneration();
   thumbObserver.disconnect();
@@ -158,7 +164,9 @@ export function releaseGalleryCanvases() {
 // 並列にしないのは、CAD の解析がワーカーを 1 つ使う重い処理で、
 // 同時に走らせるとかえって全体が遅くなるうえ、同じキャンバスへの
 // 二重描画も起きうるため。isThumbProcessing で二重起動を防ぎ、
-// isThumbPaused は「今は主表示を優先したい」ときに立てる。
+// isThumbPaused は、別の成果品へ切り替えている間 (resetAppState が立て、主表示が出たら showPreview が下ろす) に立てる。
+// 【変更 0.3541】注釈を実際の動きに合わせた (0.3540 までは「今は主表示を優先したいときに立てる」とあったが、ファイルを開くたびには立てない。
+// 0.418 のレビューの U12)
 // 10ms の待ちを挟むのは、この処理でブラウザを詰まらせないため。
 // 【追加 0.1772】縮小画像を作っている間の進み具合をステータスバーに出す (作者の求め)。一覧は見えている所の分だけ予約するので、
 //   数は「作り終えた数 / (作り終えた数 + 待っている数)」。待ちが無くなったら消す。一覧を作り直したら数え直す

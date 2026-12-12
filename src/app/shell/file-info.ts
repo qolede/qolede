@@ -560,6 +560,7 @@ export const FileInfo = {
       while (off + 9 < dv.byteLength) {
         if (dv.getUint8(off) !== 0xFF) { off++; continue; }
         const m = dv.getUint8(off + 1);
+        if (m === 0xFF) { off++; continue; }   // 【追加 0.3541】埋め草の FF (区画の前に FF を重ねてよい)。0.3540 までは次の 2 バイトを長さと読んで外れた (0.418 のレビューの U8)
         if (m === 0xD8 || m === 0x01 || (m >= 0xD0 && m <= 0xD7)) { off += 2; continue; }
         if (m === 0xDA) break; // 画像データ開始
         const size = dv.getUint16(off + 2);

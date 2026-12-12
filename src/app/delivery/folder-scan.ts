@@ -841,8 +841,9 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
           displayText = `<span>${escapeHtml(meta.treeExtra)}</span>`;
           tooltipHtml = attrHtml;
         } else {
-          displayText = `<span style="color:#999;">${part}</span>`;
-          tooltipHtml = `<div class="attr-row attr-header">ファイル情報: ${part}</div><div class="attr-row attr-note">※XML上に紐づく属性情報が見つかりません。</div>`;
+          // 【修正 0.3541】名前はエスケープして入れる (ZIP の中の名前の「<」「&」で表示が崩れた。0.418 のレビューの U13)
+          displayText = `<span style="color:#999;">${escapeHtml(part)}</span>`;
+          tooltipHtml = `<div class="attr-row attr-header">ファイル情報: ${escapeHtml(part)}</div><div class="attr-row attr-note">※XML上に紐づく属性情報が見つかりません。</div>`;
         }
         if (hasRef) {
           displayText += ` <span style="font-size: 1.1em; margin-left: 4px;" title="参考図あり">🗺️</span>`;

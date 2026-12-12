@@ -3,6 +3,8 @@ import { htmlEl } from '../common/html';   // 【変更 0.1674】0.1673 まで�
 import type { JtdBlock, JtdBox, JtdImage, JtdToken, JtdVector } from './jtd';
 import type { JtdxBlock, JtdxBlocks, JtdxPara, JtdxTable, JtdxFeed, JtdxIndent, JtdxPageSetup, JtdxRow, JtdxCell, JtdxRun, JtdxTextBox, JtdxBackground } from './jtdx';
 import { clipText } from '../common/text-clip';   // 【追加 0.1971】
+// 【追加 0.3541】数の並びの最大 (少なくとも init、さらに 1 以上)。Math.max(...並び) は要素が十数万で例外になるので 1 つずつ比べる
+const maxOf = (xs: number[], init: number) => { let m = Math.max(init, 1); for (const x of xs) if (x > m) m = x; return m; };
 // 【追加 0.314】型。readJtd (jtd-read) の結果
 export interface JtdModel {
   blocks: JtdBlock[]; boxes: JtdBox[]; images: JtdImage[]; vectors: JtdVector[];
@@ -399,7 +401,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
     if (p.rule?.lines) {
       el.classList.add('jtd-ruled');
       el._jtdRow = p.rule;
-      el._jtdUnit = gridUnit(Math.max(p.rule.width || 0, ...p.rule.cells.map(c => c.right), 1));
+      el._jtdUnit = gridUnit(maxOf(p.rule.cells.map(c => c.right), p.rule.width || 0));   // 【変更 0.3541】Math.max(...) をやめた (0.418 のレビューの O7)
     }
     // 【追加 0.263】タブ。一太郎はタブの位置を字の桁で数える (全角 = 2 桁、半角 = 1 桁)。タブは次のタブ位置の桁まで進み、
     // 文字がちょうどタブ位置で終わっていても次の位置へ進む。文書F の担当幹事の一覧 8 行の一太郎の PDF の位置が、すべて
@@ -562,7 +564,10 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
     const edges: number[] = [...new Set(spans.flat(2))].sort((a, b) => a - b);
     const col = (x: number) => { let lo = 0, hi = edges.length; while (lo < hi) { const m = (lo + hi) >> 1; if (edges[m] < x) lo = m + 1; else hi = m; } return lo; };
     const first = edges[0] || 0, total = Math.max(1, (edges[edges.length - 1] || 1) - first), ncols = Math.max(0, edges.length - 1);
-    const unit = gridUnit(Math.max(t.width || 0, ...t.rows.flatMap(r => r.cells.map(c => c.right)), 1));   // 【追加 0.261】
+    // 【変更 0.3541】Math.max(...) に広げない。セルが約 13 万を超えると呼び出しの上限で例外になった (0.418 のレビューの O7)
+    let right = t.width || 0;
+    for (const r of t.rows) right = maxOf(r.cells.map(c => c.right), right);
+    const unit = gridUnit(Math.max(right, 1));   // 【追加 0.261】
     const make = () => {
       const tb = htmlEl('table', 'jtd-ftbl'), cg = htmlEl('colgroup');
       tb.style.width = (total * unit).toFixed(1) + 'px';   // 【追加 0.261】格子のとおりの幅と左の位置
