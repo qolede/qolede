@@ -1,4 +1,5 @@
 import { jwwSpecialLayout } from './jww-special';   // 【追加 0.3121】
+import { jwwImageTrim } from './jww-image';   // 【追加 0.3124】画像のトリミング
 import { FormatError, UserError } from '../common/errors';   // 【追加 0.567】
 import { JWW_IMAGE_ENTRIES, JWW_PEN_WIDTH_MAX } from '../common/limits';   // 【追加 0.1031】【変更 0.1034】
 import { Bounds2D, CadArc, CadBlock, CadCircle, CadColor, CadDocument, CadEntity, CadEllipse, CadHatch, CadHeader, CadInsert, CadLayer, CadLine, CadPoint, CadPolyline, CadSolid, CadText, EntityProperties, PaperLayout, ParseWarn, Point2D } from './model';
@@ -486,7 +487,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
   // -------------------------------------------------------------------------------------------------
   /**
    * 【追加 0.1031】画像を置く文字「^@BM<ファイル>,<幅>,<高さ>[,切り抜き・透過などの値]」を、画像の範囲の枠 (閉じた折線) に替える。
-   * 幅と高さは用紙の mm、文字の始点が画像の左下で、文字の角度で回す (Jw_cad の画像編集。後ろの値は意味が分からないので使わない)。
+   * 幅と高さは用紙の mm、文字の始点が画像の左下で、文字の角度で回す (Jw_cad の画像編集。4〜6 番目はトリミング (0.3124 から使う)、その後ろの値は使わない)。
    * ファイルが「%temp%」で始まるものは図面に同梱した画像 (同じ名前か .gz を付けた名前)、ほかは図面と同じフォルダから探す。
    * 枠は SXF のラスタと同じに青くし、画像を描けたら枠の代わりに画像を描く。ほかの「^@」で始まる文字は Jw_cad の指示なので描かない。
    * 0.1030 までは、どれも文字のまま描いていた
@@ -518,6 +519,9 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
         const embedded = /^%temp%/i.test(ref.path);
         const file = (embedded ? ref.path.slice(6) : ref.path).split(/[\\/]/).pop() || null;
         const r0: SxfRaster = { figId: '', name: ref.path, file };
+        // 【追加 0.3124】トリミング (4〜6 番目の値 = 左・下・幅、どれも画像の幅に対する割合)。描くときに画像のその部分だけを範囲に描く
+        const trim = jwwImageTrim(ref);
+        if (trim) r0.crop = trim;
         if (embedded) {
           r0.embedded = true;
           const im = file ? byName.get(JwwReader.imageKey(file)) : undefined;
@@ -535,6 +539,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     for (const k of Object.keys(blocks)) fix(blocks[k].entities());
     return rasters;
   }
+  // -------------------------------------------------------------------------------------------------
   // -------------------------------------------------------------------------------------------------
   /** 【追加 0.1031】「^@BM<ファイル>,<幅>,<高さ>[,...]」を読む。画像でない「^@」の文字・幅か高さが数でないもの・0 のものは null */
   static parseImageText(text: string): { path: string; width: number; height: number; extra: string[] } | null {
@@ -1070,7 +1075,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
       t.wf = ax > 0 && ax / h > 0.1 && ax / h < 10 ? ax / h : 1;
       return t;
     }
-    if (!vert) JwwReader.applySpecial(t);   // 【追加 0.3121】特殊文字 (^u など)
+    if (!vert) JwwReader.applySpecial(t, JwwReader.penPalette(reader));   // 【追加 0.3121】特殊文字 (^u など)。【変更 0.3124】^$n の色は図面の線色
     JwwReader.applyTextPitch(t, ax, h, spacing, Math.hypot(ex - sx, ey - sy));
     if (vert) JwwReader.toVertical(t, ax, h);
     return t;
@@ -1098,12 +1103,22 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
   // -------------------------------------------------------------------------------------------------
   /** 【追加 0.3121】Jw_cad の特殊文字 (^u 上付き・^d 下付き・^o 重ね文字・末尾の ^1〜^9 など、jww-special.ts) を描く字の並びに直す。
    *  文字は印を除いたもの (探す・調べるもこの文字) にし、字の並びを jwwGlyphs に持たせる。横書きの文字だけ (縦字では Jw_cad も効かせない) */
-  static applySpecial(t: CadText) {
+  static applySpecial(t: CadText, pal?: { print: string[]; screen: string[] }) {
     if (t.txt.startsWith('^@')) return;   // 画像などの Jw_cad への指示 (placeImages)
     const lay = jwwSpecialLayout(t.txt);
     if (!lay) return;
     t.txt = lay.plain;
     t.jwwGlyphs = lay.glyphs;
+    // 【追加 0.3124】^$1〜^$9 の文字色を、線色の印刷向けの色・Jw_cad の画面の色にする (図形の線色と同じ決め方。readCDataBase)
+    const print = pal?.print || JwwReader.JWW_PRINT_COLORS, screen = pal?.screen || JwwReader.JWW_SCREEN_COLORS;
+    for (const g of lay.glyphs) if (g.st?.pen) { g.st.c = print[g.st.pen] || '#000000'; g.st.cs = screen[g.st.pen] || g.st.c; }
+  }
+  /** 【追加 0.3124】線色 0〜9 の印刷向けの色 (カラー印刷ならプリンタ出力色) と画面の色 (見出しの画面の色。readCDataBase と同じ) */
+  static penPalette(reader: JwwBinaryReader): { print: string[]; screen: string[] } {
+    const print = JwwReader.JWW_PRINT_COLORS.slice();
+    const pc = reader.hdr?.print;
+    if (pc && pc.color) for (let n = 1; n <= 8; n++) if (pc.printColors[n]) print[n] = pc.printColors[n];
+    return { print, screen: (reader.colors && reader.colors.screen) || JwwReader.JWW_SCREEN_COLORS };
   }
   // -------------------------------------------------------------------------------------------------
   /** 【追加 0.1234】均等割付の文字 (末尾が「・」の並び) なら「・」を除いた文字列、そうでなければ null (残りが空白だけのときも null) */
