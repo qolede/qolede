@@ -316,7 +316,13 @@ export async function readOdp(src: OdpSrc): Promise<Omit<OdpModel, 'info'>> {
         }
         // 【追加 0.854】埋め込みのグラフは SVG の絵にする
         if (obj) { const m = await embeddedImage(obj, src.z || null, pl.w, pl.h, src.urls); if (m) { images++; return { ...base, kind: 'image', img: m }; } }   // 【変更 0.855】数式も
-        if (img && !obj) { images++; return { ...base, kind: 'image', img: await media(img) }; }
+        if (img && !obj) {
+          // 【変更 0.2444】画像が 2 つ以上あるとき (1 つ目が SVG・2 つ目が PNG など) は、出せる最初のもの (突き合わせ E8)
+          images++;
+          let m: OfficeMediaRef | null = null;
+          for (const im of odfChildren(el, 'image')) { m = await media(im); if (m && m.url) break; }
+          return { ...base, kind: 'image', img: m };
+        }
         return { ...base, kind: 'object', img: null };
       }
       case 'rect': case 'custom-shape': case 'ellipse': case 'circle': {
