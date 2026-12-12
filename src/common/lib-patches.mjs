@@ -220,6 +220,14 @@ export const BUILD_PATCHES = [
     find: /if\s*\(([A-Za-z_$][\w$]*)\s*=\s*([A-Za-z_$][\w$]*)\s*&&\s*\(self\.URL\s*\|\|\s*self\.webkitURL\)\.createObjectURL\(\2\),\s*!\1\)\s*throw\s*"";/g,
     after: /location\.protocol !== "file:" && [A-Za-z_$][\w$]* && \(self\.URL/g,
     replacer: () => (/** @type {string} */ _m, /** @type {string} */ r, /** @type {string} */ t) => `if (${r} = location.protocol !== "file:" && ${t} && (self.URL || self.webkitURL).createObjectURL(${t}), !${r}) throw "";` },
+  // 【追加 0.3481】描き手の書式の計算 (number-format の「値, 書式, 1904 年起点, 区画ごとの割る数, 区画の言語, 地域」を受ける関数) の入口に、
+  // 本体の計算 (self.QdNumFmt = office-core/odf-lib-numfmt の odfLibFormat) への口を 1 つ足す。描き手は [DBNum1]〜[DBNum3]・午前/午後 を知らず、
+  // 変換の部品は ODS の漢数字・元号の略記・日本語の午前/午後を落とす (本体が渡す前の ODS に印を付ける)。口が undefined を返せば元の計算のまま
+  { id: 'ooxml-numfmt-hook', lib: OOXML, expected: 1, onMismatch: 'pack を止める',
+    find: /function ([\w$]+)\(([\w$]+),([\w$]+),([\w$]+),([\w$]+),([\w$]+),([\w$]+)\)\{let ([\w$]+)=\2,([\w$]+)=[\w$]+\(\8,\3\);if\(\9===null\)/g,
+    after: /\{let __qdNf=typeof self<"u"&&self\.QdNumFmt\?\.\([\w$]+,[\w$]+,[\w$]+,[\w$]+\);if\(__qdNf\)return __qdNf;/g,
+    replacer: () => (/** @type {string} */ m, /** @type {string} */ _f, /** @type {string} */ v, /** @type {string} */ code, /** @type {string} */ d1904, /** @type {string} */ div) =>
+      m.replace('{', '{let __qdNf=typeof self<"u"&&self.QdNumFmt?.(' + v + ',' + code + ',' + d1904 + ',' + div + ');if(__qdNf)return __qdNf;') },
   // 【0.485】旧形式の部品は data: URL で渡すので、読み手の設定の検査 (文字列 8192 字まで・moduleUrl の頭は http・https・file・blob) を、検査を持つ部品だけ緩める (wasm は 1 MB を超える)
   { id: 'ooxml-config-length', lib: OOXML, expected: 4, when: CONFIG_CHECK, onMismatch: 'pack を止める',
     find: /\b([A-Za-z_$][\w$]*)\s*=\s*8192,(\s*)([A-Za-z_$][\w$]*)\s*=\s*32,(\s*)([A-Za-z_$][\w$]*)\s*=\s*8192\b/,

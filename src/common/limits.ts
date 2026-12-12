@@ -74,6 +74,7 @@ export const ODS_MATERIAL_REPEAT = 1024;             // 繰り返しのセル・
 export const ODS_CELLS = 3000000;                    // 1 枚のシートで並べるセルの数
 export const XMLSS_CELLS = 3000000;                  // 【追加 0.1137】XML スプレッドシート 2003 の 1 枚のシートで読むセルの数 (超えた分の行は読まない)
 export const ODS_FRAMES = 1000;                      // 1 枚のシートで描く画像の枠の数
+export const ODS_LIB_NUMFMT_BYTES = mb(64);           // 【追加 0.3481】表示用ライブラリへ渡す前に表示形式を直す content.xml の大きさの上限 (超えたら元のまま渡す)
 // 【追加 0.684】OpenDocument の文書 (odt)
 export const ODT_BLOCKS = 200000;                    // 段落と表の行の数
 export const ODT_SPAN = 1024;                        // 【追加 0.784】表のセルの結合 (number-columns-spanned・number-rows-spanned) の数
