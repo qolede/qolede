@@ -516,7 +516,20 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
         if (!ok) return;
       }
     }
+    // 【変更 0.3721】.mts・.m2ts でも、中の映像が MPEG-2 (HDV のビデオカメラ・テレビの録画) なら、mediabunny は映像を読まないので作り直す
+    let tsMpeg2 = false;
     if (TS_VIDEO_EXT.test(ext)) {
+      try { tsMpeg2 = await isMpeg2File(fileOf(fileData)); } catch (e) { devLog('MPEG-TS の見出し', e); }
+      if (isPreviewStale(token)) return;
+    }
+    if (tsMpeg2) {
+      const ok = await playConverted(fileData, token, {
+        intro: '映像が MPEG-2 の MPEG-TS (HDV のビデオカメラ・テレビの録画など) は、1 コマずつ読んで、再生できる形 (MP4) に作り直してから再生します。',
+        busy: '動画を再生できる形 (MP4) に作り直しています', canceled: '動画を作り直すのを中止しました。',
+        failed: '再生できる形に作り直せなかった: ', done: 'MPEG-TS (MPEG-2) を MP4 に作り直して再生',
+      }, o => transcodeMpeg2(fileOf(fileData), o));
+      if (!ok) return;
+    } else if (TS_VIDEO_EXT.test(ext)) {
       // 待ちの表示は、書庫の展開と同じく案内の枠 (view-unsupported) に出す
       const ok = await playConverted(fileData, token, {   // 【変更 0.1566】AVI と共通 (playConverted)
         intro: 'AVCHD などの動画 (MPEG-TS) は、映像はそのままで、入れ物だけを MP4 に直してから再生します。',
