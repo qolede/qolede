@@ -356,6 +356,10 @@ const TextView_ = {
     add('auto', '自動 (' + name(TextView.detected) + ')');
     for (const [v, label] of TextView.ENCODINGS) add(v, label);
     TextView.encSel.value = 'auto';
+    // 【追加 0.3661】2 進の 3D メッシュ (GLB・FBX・3DS・2 進の STL) は文字で見られないので、文字コードと折り返しの欄を出さない。
+    //   0.3651 までは頭の 4 KB を文字として読んだ文字コード (Shift_JIS など) が欄と状態の欄に出ていた (60 回目のレビュー)
+    (TextView.encSel.parentElement as HTMLElement).hidden = binMesh;
+    (TextView.wrapChk.parentElement as HTMLElement).hidden = binMesh;
     richBtn.hidden = !(TextView.isCsv || TextView.isMd || TextView.isHtml || TextView.isMail || TextView.treeFmt);
     TextView.modeBox.hidden = !(TextView.isCsv || TextView.isMd || TextView.isHtml || TextView.isMail || TextView.treeFmt || TextView.isPts || TextView.isIfc || !!TextView.step || !!TextView.gridKind);
     TextView.bar.hidden = false;
@@ -703,7 +707,7 @@ const TextView_ = {
   },
   // ステータスバーに足す文字 (文字コード・行数)
   statusText(f: FileRec) {
-    if (!TextView.active || TextView.file !== f.file) return '';
+    if (!TextView.active || TextView.file !== f.file || TextView.binMesh) return '';   // 【変更 0.3661】2 進の 3D メッシュは文字コード・行を出さない
     const name = (TextView.ENCODINGS.find(x => x[0] === TextView.encoding()) || ['', TextView.encoding()])[1];
     let s = '<span class="sb-sep">│</span><span class="sb-k">文字コード</span> ' + escapeHtml(name) + (TextView.enc === 'auto' ? '' : ' (手動)') +
       '<span class="sb-sep">│</span><span class="sb-k">行</span> ' + TextView.lines.toLocaleString('ja-JP');
