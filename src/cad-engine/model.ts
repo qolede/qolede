@@ -1,5 +1,6 @@
 // 【追加 0.2601】MTEXT の書式の読み取り
 import { parseMtext, mtextParasToPlain, type MtPara, type MtStyle } from './mtext';
+import { estimateMeasure, layoutMtext } from './mtext-layout';   // 【追加 0.2604】
 
 // =================================================================================================
 // 【新設 0.109】読み飛ばしの記録
@@ -1132,6 +1133,7 @@ function mtextPlain(txt: string, h: number) {
   return mtextParasToPlain(parseMtext(txt, decodeCadTextCodes, undefined, h)).replace(/\u00a0/g, ' ').trim();
 }
 const mtextParaCache = new WeakMap<object, { key: string; paras: MtPara[] }>();
+const mtextLineCache = new WeakMap<object, { key: string; n: number }>();   // 【追加 0.2604】範囲に使う折り返しの行の数
 export class CadMtext extends CadEntity { // mathacad/model/entity/CadMtext.java
   // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)
   declare pos: Point2D;
@@ -1142,6 +1144,15 @@ export class CadMtext extends CadEntity { // mathacad/model/entity/CadMtext.java
   declare ap: number;
   declare style: string;
   declare spacing?: number;   // 【追加 0.706】DXF の MTEXT の 44 (行送りの倍率 0.25〜4。無ければ 1)
+  // 【追加 0.2604】段組み (DXF の 75〜79・48・49・50。長さは図面の単位)・図形の高さ (46)・文字スタイルの幅係数 (STYLE の 41) と斜体 (50、度)
+  declare cols?: { type: number; count: number; width: number; gutter: number; heights: number[]; auto: boolean; reversed?: boolean };
+  declare defH?: number;
+  declare styleWf?: number;
+  declare styleObl?: number;
+  // 【追加 0.2604】押し出し (210〜230) が (0,0,-1) の文字 (裏から見た文字)。字は文字の向きの線で上下に返り、行は上へ進む (ezdxf と同じ)
+  declare back?: boolean;
+  // 【追加 0.2604】固定の段組みを別々の MTEXT に分けて書いたときの段の高さ (背景の枠の高さ。ACAD_MTEXT_COLUMNS)
+  declare colH?: number;
   constructor(insertionPoint: Point2D, height: number, text: string, rotation: number, referenceWidth: number, attachmentPoint: number, styleName: string, props: EntityProperties) {
     super(props);
     this.pos = insertionPoint;
@@ -1188,13 +1199,21 @@ export class CadMtext extends CadEntity { // mathacad/model/entity/CadMtext.java
     // 【変更 0.2602】付け位置 (71) と向き (50) を入れる。0.2601 までは付け位置をいつも左上として数え、真ん中・下揃えの文字
     //   (寸法の文字など) が全体表示の範囲から外れた。幅は枠の幅 (41)、無ければ一番長い行の字数のおおよそ
     const lines = this.plainText().split('\n');
+    // 【追加 0.2604】幅 (41) があれば折り返しを入れた行の数 (字の幅は見積もり)
+    let n = lines.length;
+    if (this.refW > 0) {
+      const key = this.txt + '\u0000' + this.h + '\u0000' + this.refW;
+      const c = mtextLineCache.get(this);
+      if (c && c.key === key) n = c.n;
+      else { n = Math.max(1, layoutMtext(this.paragraphs(), { h: this.h, width: this.refW, spacing: 1, hAlign: 1, measure: estimateMeasure }).lines); mtextLineCache.set(this, { key, n }); }
+    }
     const w = this.refW > 0 ? this.refW : this.h * Math.max(1, ...lines.map(l => l.length)) * 0.6;
-    const hh = this.h * (lines.length > 1 ? 1 + (lines.length - 1) * this.lineSpacing() : 1);
+    const hh = this.h * (n > 1 ? 1 + (n - 1) * this.lineSpacing() : 1);
     const ap = this.ap >= 1 && this.ap <= 9 ? this.ap : 1;
     const x0 = -w * (((ap - 1) % 3) / 2), y1 = hh * (Math.floor((ap - 1) / 3) / 2);
     const a = (this.rot || 0) * Math.PI / 180, c = Math.cos(a), sn = Math.sin(a);
     const pts = [[x0, y1], [x0 + w, y1], [x0, y1 - hh], [x0 + w, y1 - hh]]
-      .map(([x, y]) => new Point2D(this.pos.x + x * c - y * sn, this.pos.y + x * sn + y * c));
+      .map(([x, y0]) => { const y = this.back ? -y0 : y0; return new Point2D(this.pos.x + x * c - y * sn, this.pos.y + x * sn + y * c); });
     return Bounds2D.ofPoints(pts);
   }
   /**
