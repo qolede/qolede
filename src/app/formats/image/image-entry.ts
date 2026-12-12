@@ -11,7 +11,7 @@
 // 振り分けに使う画素数と TIFF の諸元 (measureImage) は、ブラウザが対応している形式のときだけ読む (Edge・Chrome では
 // TIFF・JPEG XL などはたいてい非対応なので、今までと同じく読まずに自前へ進む)。
 // =================================================================================================
-import { TIFF_FILE_BYTES } from '../../../common/limits';
+import { bigLimitOf } from '../../base/big-limit';   // 【変更 0.2521】上限は「開く」を押したかで変わる (shell/big-file)
 import { tiffPages } from '../../../tiff/tiff-pdf';
 import { pageInfo } from '../../../tiff/tiff-decoder';
 import { Jpx } from './jpx';
@@ -26,7 +26,7 @@ export const browserTiffInfo = new WeakMap<Blob, { width: number; height: number
 /** 振り分けに使う画素数と、TIFF の 1 ページ目の諸元を読む */
 export async function measureImage(fmt: NativeFmt, file: Blob): Promise<{ pixels?: number; tiff?: TiffBrief | null }> {
   if (fmt === 'tiff') {
-    if (file.size > TIFF_FILE_BYTES) return { tiff: null };   // 自前の道が「大きすぎる」と理由を出す
+    if (file.size > bigLimitOf('tiff', file)) return { tiff: null };   // 自前の道が「大きすぎる」と理由を出す
     const { pages } = tiffPages(await file.arrayBuffer());
     const p = pages[0];
     if (!p) return { tiff: null };

@@ -85,7 +85,9 @@ git commit -m "Qolédé 0.NNN: 何を変えたか"
 | shell/unsupported | 「表示できません」の案内 (showUnsupported)。0.445 から (0.444 までは 06-preview) |
 | shell/archive-view | 書庫 (フォルダの中の ZIP) の目次を出す差し込み口 (ArchiveView)。delivery/zip-in-folder が中身を入れる。0.1011 で shell/unsupported から分けた |
 | formats/cad/cad-empty | 図形の無い図面の案内 (CadEmpty)。0.1011 で shell/unsupported から分けた |
-| formats/cad/cad-big | 50 MB を超える図面の案内と「開く」(BigCad)。押したら 1 GB まで読む。0.1761 から |
+| formats/cad/cad-big | 50 MB を超える図面の案内と「開く」(BigCad)。押したら 1 GB まで読む。0.1761 から。0.2521 から中身は shell/big-file |
+| shell/big-file | 大きなファイルの案内と「開く」(BigFile)。図面 (50 MB)・TIFF (100 MB)・Office (300 MB) を超えるものは押してから読む (上限 1 GB)。押したファイルの中身は limitOf で深い所 (TIFF の復号の入口) も上限を引く。0.2521 から |
+| base/big-limit | 「開く」を押したかで変わる上限 (bigLimitOf)。押したファイルの中身を覚える所。TIFF の判定・復号の入口が画面の部品を読まずに引く。0.2521 から |
 | formats/cad/cad-loading | 図面を読んでいる間の待ちの表示 (CadLoading。段階・割合・中止)。0.1762 から |
 | formats/office/ooxml-lib | Office の外部ライブラリの読み込み役 (OoxmlLib)。0.409 から |
 | formats/office/office-view | Office・一太郎の表示 (OfficeView)、シートの切り替え。0.409 から |
