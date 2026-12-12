@@ -48,6 +48,8 @@ export interface XlSheet {
   defRowHt: number | null; defColW: number | null; baseColW: number; zeroHeight: boolean;
   /** 【追加 0.781】広い範囲のリンク (セルごとに並べない。表が描くときに範囲で引く) */
   linkRanges?: { r1: number; c1: number; r2: number; c2: number; url: string }[];
+  /** 【追加 0.3474】セルのメモ (コメント)。鍵は「行,列」(1 始まり) */
+  notes?: Map<string, { author: string; text: string }>;
   /** 【追加 0.818】行を 1 行ずつ持たない、高さ・非表示だけの続いた行 (r1〜r2)。rows に無い行に使う (ods の大きな繰り返し) */
   rowRuns?: { r1: number; r2: number; ht: number | null; hidden: boolean }[];
 }
