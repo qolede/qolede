@@ -54,3 +54,22 @@ export function metafileSvg(b: Uint8Array, kind: string): string | null {
     return body.length >= 18 && ew > 0 && eh > 0 ? Jtd.wmfSvg(wmfWrap(body, ew, eh))?.svg ?? null : null;
   } catch (e) { return null; }   // 壊れた図は今までどおり枠にする
 }
+
+/**
+ * 【追加 0.3522】大きさ (0.01 mm) の分かっている EMF・WMF を SVG の文字にする (.doc の Word 6.0 / 95 の図・OfficeArt の図、.ppt の予備の図)。
+ * 描けなければ null。WMF の置ける形の頭 22 バイトと WMFC の注釈は外し、ewHmm・ehHmm の大きさの包装に入れて描く
+ */
+export function metafileSvgSized(kind: string, data: Uint8Array, ewHmm: number, ehHmm: number): string | null {
+  if (kind === 'emf') return Jtd.emfSvg(data, 0, data.length, EMF_RECORDS_RTF, true)?.svg ?? null;
+  if (kind !== 'wmf') return null;
+  let body = data;
+  if (body.length > 22 && body[0] === 0xD7 && body[1] === 0xCD && body[2] === 0xC6 && body[3] === 0x9A) body = body.subarray(22);
+  const split = splitWmfc(body);
+  if (split.emf) {
+    const v = Jtd.emfSvg(split.emf, 0, split.emf.length, EMF_RECORDS_RTF, true);
+    if (v) return v.svg;
+  }
+  body = split.wmf;
+  if (!(ewHmm > 0 && ehHmm > 0 && body.length >= 18)) return null;
+  return Jtd.wmfSvg(wmfWrap(body, ewHmm, ehHmm))?.svg ?? null;
+}
