@@ -1,6 +1,7 @@
-import { DOC_TABLE_CELLS } from '../common/limits';
+import { DOC_TABLE_CELLS, METAFILE_WMF_WRAP_BYTES } from '../common/limits';
 import { OfficeError, TABLE_CELLS_MSG, fontStack, imagePlaceholder, mediaFromBytes, toHex } from './prelude';
-import { htmlEl } from '../common/html';   // 【変更 0.1674】0.1673 までは office-core/prelude
+import { htmlEl } from '../common/html';
+import { ignored } from '../common/ignore';   // 【追加 0.2468】   // 【変更 0.1674】0.1673 までは office-core/prelude
 import { UTF16 } from './xls';
 import { TWIPS_PER_PT, twPx } from './units';
 import { dibToBmp } from './dib';
@@ -22,7 +23,9 @@ interface DocFkpRun { f0: number; f1: number; s: number; e: number; istd: number
 /** スタイル (pap・chp は表の流れの中の書式の位置 [始め, 終わり]) */
 interface DocStyle { sti: number; stk: number; base: number; name: string; pap: number[] | null; chp: number[] | null; }
 /** 取り出した図 (url が無ければ表示できない形式) */
-type DocMedia = { url?: string | null; kind: string };
+type DocMedia = { url?: string | null; kind: string; meta?: DocMeta };
+/** 【追加 0.2468】OfficeArt の EMF・WMF (中身・圧縮 (0 は Deflate)・展開後の大きさ・幅と高さ 0.01 mm)。描く前に展開して SVG にする */
+type DocMeta = { data: Uint8Array; comp: number; size: number; wHmm: number; hHmm: number };
 interface DocPage { el: HTMLElement; body: HTMLElement; fresh: boolean; }
 type DocRenderPara = (para: DocPara, target: () => HTMLElement, allowPage: boolean) => boolean;
 // -------------------------------------------------------------------------------------------------
@@ -807,8 +810,17 @@ function docPicture(data: Uint8Array | null, off: number, urls: OfficeUrls, word
       else if (type === 0xF007) { const r = walk(body + 36 + data[body + 33], bend, depth + 1); if (r) return r; }
       else if (type >= 0xF018 && type <= 0xF117) {
         const inst = vi >> 4;
-        if (type === 0xF01A) return { kind: 'emf' };
-        if (type === 0xF01B || type === 0xF01C) return { kind: 'wmf' };
+        // 【変更 0.2468】EMF・WMF は中身 (OfficeArtMetafileHeader 34 バイトの後。ふつう Deflate で圧縮) を覚えておき、描く前に
+        // 展開して SVG にする (loadDocMetafiles)。0.2467 までは「表示できない形式」の札にしていた。PICT (Mac) はこれまでどおり札
+        if (type === 0xF01A || type === 0xF01B) {
+          const kind = type === 0xF01A ? 'emf' : 'wmf';
+          const h = body + 16 + (inst === (type === 0xF01A ? 0x3D5 : 0x217) ? 16 : 0);
+          if (h + 34 > bend) return { kind };
+          const cbSave = dv.getUint32(h + 28, true);
+          return { kind, meta: { data: data.subarray(h + 34, Math.min(bend, h + 34 + cbSave)), comp: data[h + 32], size: dv.getUint32(h, true),
+            wHmm: Math.round(dv.getInt32(h + 20, true) / 360), hHmm: Math.round(dv.getInt32(h + 24, true) / 360) } };
+        }
+        if (type === 0xF01C) return { kind: 'wmf' };
         const two = (<Record<number, number[]>>{ 0xF01D: [0x46B, 0x6E3], 0xF02A: [0x46B, 0x6E3], 0xF01E: [0x6E1], 0xF01F: [0x7A9], 0xF029: [0x6E5] })[type] || [];
         let q = body + 16 + (two.includes(inst) ? 16 : 0) + 1;
         let bytes: Uint8Array = data.slice(q, bend);
@@ -823,8 +835,48 @@ function docPicture(data: Uint8Array | null, off: number, urls: OfficeUrls, word
   return out;
 }
 
+// 【追加 0.2468】Deflate (zlib の形) を展開する。cap を超えたらやめて null
+async function inflateZlibBytes(src: Uint8Array, cap: number): Promise<Uint8Array | null> {
+  const reader = new Blob([src as Uint8Array<ArrayBuffer>]).stream().pipeThrough(new DecompressionStream('deflate')).getReader();
+  const parts: Uint8Array[] = [];
+  let n = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      n += value.length;
+      if (n > cap) { void reader.cancel(); return null; }
+      parts.push(value);
+    }
+  } catch (e) { return null; }
+  const out = new Uint8Array(n);
+  let o = 0;
+  for (const p of parts) { out.set(p, o); o += p.length; }
+  return out;
+}
+// 【追加 0.2468】本文の図のうち EMF・WMF を、描く前に展開して SVG にしておく (描くときは docPicCache から使う)
+async function loadDocMetafiles(model: DocModel, urls: OfficeUrls) {
+  let pics = docPicCache.get(urls);
+  if (!pics) docPicCache.set(urls, pics = new Map());
+  const paras = model.blocks.flatMap(b => (b.para ? [b.para] : (b.cells || []).flat()));
+  for (const para of paras) for (const it of para.items) {
+    if (it.pic === undefined) continue;
+    let pic = pics.get(it.pic);
+    if (pic === undefined) pics.set(it.pic, pic = docPicture(model.data, it.pic, urls, model.word6));
+    const m = pic?.media?.meta;
+    if (!m || pic!.media!.url || urls.closed) continue;
+    pic!.media!.meta = undefined;   // 1 度だけ試す
+    try {
+      const bytes = m.comp === 0 ? await inflateZlibBytes(m.data, Math.min(m.size || METAFILE_WMF_WRAP_BYTES, METAFILE_WMF_WRAP_BYTES)) : m.data;
+      const svg = bytes ? metafileSvg(pic!.media!.kind, bytes, m.wHmm, m.hHmm) : null;
+      if (svg) pic!.media!.url = mediaFromBytes(new TextEncoder().encode(svg), urls, null).url;
+    } catch (e) { ignored('描けない図は札のまま', e); }
+  }
+}
+
 // .doc の模型を用紙に描く (Word 文書の描き方の簡易版)
 export async function renderDoc(model: DocModel, host: HTMLElement, urls: OfficeUrls, stale?: (() => boolean) | null) {
+  await loadDocMetafiles(model, urls);   // 【追加 0.2468】
   const sect0 = model.sects[0];
   let si = 0;
   let sect = sect0;

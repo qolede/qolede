@@ -24,6 +24,8 @@ const FILES = {
   'document/Bug44603.doc': 'b85a58c766c852de3b0e7bb33b4852e3465c3a901f492db2c908fc6bc27488f3',   // 【追加 0.2466】罫線が表全体の指定だけの表
   'document/Bug51890.doc': '3117015717ef6a2817007c2f3e5a18d88feeda6899a858383ee7d3c353d26795',   // 【追加 0.2466】中央に揃えた表
   'document/MarkAuthorsTable.doc': '42491fab86a86a7f67f4673c2d777a4c1eb5d8817e75da49e303a8a719b07d8d',   // 【追加 0.2467】変更履歴 (削除と書き足し)
+  'document/word_with_embeded.doc': '206acf1f7eb7b7d7d2075e04015d005ae9bb56f025560f2583ad3878257bc4c7',   // 【追加 0.2468】EMF の図
+  'document/Bug50936_1.doc': '9169e7a5f5aa865579ceb803bd91bd840134e9292c8a56e81c35913b47e218c7',   // 【追加 0.2468】WMF の図
   'document/hyperlink.doc': '090c1e410cf91552c91e50585031900c48c659fbb9efe54bf12a35137b86b7e6',   // 【追加 0.1085】Word 97 (リンク入り。予備の読み取りの試験)
 };
 
