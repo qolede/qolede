@@ -1,12 +1,15 @@
 // 【変更 0.441】ZIP の展開は共通の ZipReader (common/zip.ts) を使う。0.296〜0.440 は CAD の読み取りの SxfZipReader を import していた
 // (0.295 までは window から名前で使っていた)
-import { DOC_TABLE_CELLS, OFFICE_MEDIA_TOTAL_BYTES, OFFICE_PART_BYTES } from '../common/limits';   // 【変更 0.516】上限は台帳から
+import { DOC_TABLE_CELLS, OFFICE_MEDIA_TOTAL_BYTES, OFFICE_PART_BYTES, OFFICE_TIFF_PIXELS } from '../common/limits';   // 【変更 0.516】上限は台帳から
 import { UserError } from '../common/errors';
 import { ZipReader } from '../common/zip';
 import { decodeXmlBytes } from '../common/text-encoding';   // 【追加 0.1563】
 import type { ZipEntry } from '../common/zip';
 import { htmlEl } from '../common/html';   // 【変更 0.1674】0.1673 まではここで定義していた
 import { xmlParserError } from '../common/xml-error';   // 【追加 0.1931】
+import { metafileSvg } from './metafile';   // 【追加 0.3482】EMF・WMF を SVG で描く
+import { TiffDecoder } from '../tiff/tiff-decoder';   // 【追加 0.3482】TIFF を BMP で描く
+import { rgbaToBmp } from '../tiff/bmp';
 import { fileExt } from '../common/file-ext';   // 【追加 0.2261】拡張子の式を 1 つに (47 回目のレビュー RF1)
 // 【追加 0.321】型。OOXML の器 (ZIP) を開いたもの (openZip の結果。部品の名前で引く)
 export interface OfficeZip {
@@ -306,7 +309,10 @@ export function makeMedia(z: OfficeZip, urls: OfficeUrls): OfficeMedia {
       let r: OfficeMediaRef | null = null;
       try {
         const b = await z.bytes(part);
-        if (b && total + b.length <= OFFICE_MEDIA_TOTAL_BYTES) { total += b.length; r = mediaFromBytes(b, urls, part); }
+        if (b && total + b.length <= OFFICE_MEDIA_TOTAL_BYTES) {
+          total += b.length; r = mediaFromBytes(b, urls, part);
+          if (r.kind === 'tiff' && !r.url) r = await tiffMedia(b, urls) || r;   // 【追加 0.3482】
+        }
       } catch (e) { r = null; }
       cache.set(key, r);
       return r;
@@ -320,11 +326,27 @@ export function mediaFromBytes(b: Uint8Array, urls: OfficeUrls, nameHint?: strin
     if (ext === 'emf' || ext === 'wmf') kind = ext;
   }
   if (!kind) return { url: null, kind: 'unknown' };
+  // 【追加 0.3482】EMF・WMF は SVG にして描く (office-core/metafile。描けなければ今までどおり枠)。kind は元の形式のまま
+  if ((kind === 'emf' || kind === 'wmf') && !urls.closed) {
+    const svg = metafileSvg(b, kind);
+    if (svg) { const url = URL.createObjectURL(new Blob([svg], { type: IMG_MIME.svg })); urls.push(url); return { url, kind }; }
+  }
   if (!IMG_MIME[kind]) return { url: null, kind };
   if (urls.closed) return { url: null, kind };   // 【追加 0.212】文書はもう閉じている
   const url = URL.createObjectURL(new Blob([b as Uint8Array<ArrayBuffer>], { type: IMG_MIME[kind] }));
   urls.push(url);
   return { url, kind };
+}
+// 【追加 0.3482】TIFF の図 (スキャンした図面を貼った Word など) を展開して BMP で描く (自前のデコーダー tiff/tiff-decoder。
+//   大きなものは画素を間引く)。描けなければ null (今までどおり「TIFF 形式のため表示できません」の枠)
+export async function tiffMedia(b: Uint8Array, urls: OfficeUrls): Promise<OfficeMediaRef | null> {
+  try {
+    const pg = await TiffDecoder.decode(b.slice().buffer, 0, { maxOut: OFFICE_TIFF_PIXELS });
+    if (urls.closed || !pg || !(pg.width > 0 && pg.height > 0)) return null;
+    const url = URL.createObjectURL(new Blob([rgbaToBmp(pg.rgba, pg.width, pg.height, 24)], { type: IMG_MIME.bmp }));
+    urls.push(url);
+    return { url, kind: 'tiff' };
+  } catch (e) { return null; }
 }
 // 表示できない画像 (EMF・WMF など) の代わりに置く枠
 export function imagePlaceholder(kind: string, wPx?: number, hPx?: number) {
