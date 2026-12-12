@@ -447,6 +447,17 @@ export const FileInfo = {
         html += FileInfo.row('作成日時 (文書)', d(inf.created));
         html += FileInfo.row('更新日時 (文書)', d(inf.modified));
         html += FileInfo.row('作成アプリ', inf.application || '');
+        // 【追加 0.2486】件名・キーワード・説明・分類・改訂番号・最終印刷・会社・管理者・編集時間・ユーザー設定のプロパティ (OOXML を OSS と比べた結果_20261212 の I11)
+        html += FileInfo.row('件名', inf.subject || '');
+        html += FileInfo.row('キーワード', inf.keywords || '');
+        html += FileInfo.row('説明 (コメント)', inf.description || '');
+        html += FileInfo.row('分類', inf.category || '');
+        html += FileInfo.row('改訂番号', inf.revision || '');
+        html += FileInfo.row('最終印刷日時', d(inf.lastPrinted));
+        html += FileInfo.row('会社', inf.company || '');
+        html += FileInfo.row('管理者', inf.manager || '');
+        if (inf.totalTime) html += FileInfo.row('編集時間 (文書の記録)', inf.totalTime >= 60 ? Math.floor(inf.totalTime / 60) + ' 時間 ' + (inf.totalTime % 60) + ' 分' : inf.totalTime + ' 分');
+        for (const [k, v] of (inf.custom || []).slice(0, 32)) html += FileInfo.row('ユーザー設定: ' + k, v);
         if (c.sheets) {
           const hid = c.sheets.filter(s => s.state !== 'visible').length;
           html += FileInfo.row('シート数', c.sheets.length + (hid ? ' (うち非表示 ' + hid + ')' : ''));
