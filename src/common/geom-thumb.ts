@@ -124,6 +124,15 @@ export function renderGeomThumb(batches: GeomBatchLike[], size: number): ThumbPi
   return { w: S, h: S, rgba: out };
 }
 
+/**
+ * 【追加 0.2261】Worker の中で、形を縮小画像の画素に描いて本体へ返す ({ok: true, thumb}。形が無ければ thumb: null)。
+ * STEP の Worker (occt/worker) と 3D メッシュの Worker (mesh/worker) が分け合う (0.2241 は同じ 3 行が両方にあった)
+ */
+export function postGeomThumb(batches: GeomBatchLike[], size: number) {
+  const px = renderGeomThumb(batches, size);
+  (self as unknown as Worker).postMessage({ ok: true, thumb: px }, px ? [px.rgba.buffer as ArrayBuffer] : []);
+}
+
 /** 高さを色にする (低い青 → 緑 → 黄 → 高い赤)。t は 0〜1 */
 export function heightColor(t: number): [number, number, number] {
   const s = Math.max(0, Math.min(1, t)) * 4;

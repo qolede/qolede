@@ -28,6 +28,7 @@ import { ignored } from '../../../common/ignore';
 import { NATIVE_IMG_SAMPLES, nativeImgSampleRgb } from './native-img-samples';
 import { base64ToBytes } from '../../../common/base64';   // 【追加 0.1241】
 import { errorDetail } from '../../../common/errors';   // 【追加 0.1971】
+import { fileExt } from '../../../common/file-ext';   // 【追加 0.2261】拡張子の式を 1 つに (47 回目のレビュー RF1)
 
 export type NativeFmt = 'jxl' | 'heic' | 'avif' | 'tiff' | 'jxr' | 'jp2';
 export type ImgRoute = 'browser' | 'self';
@@ -71,7 +72,7 @@ export function sniffNativeFmt(h: Uint8Array): NativeFmt | null {
 }
 /** 拡張子から見当をつける (中身で分からないとき) */
 export function nativeFmtOfName(name: string | null | undefined): NativeFmt | null {
-  const ext = (String(name || '').split('.').pop() || '').toLowerCase();
+  const ext = fileExt(name);
   if (ext === 'jxl') return 'jxl';
   if (['heic', 'heif', 'heifs', 'heics', 'avci', 'avcs', 'hif'].includes(ext)) return 'heic';
   if (ext === 'avif') return 'avif';

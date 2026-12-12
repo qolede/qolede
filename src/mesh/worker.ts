@@ -6,18 +6,14 @@
 // =================================================================================================
 import { readMesh } from './index';
 import { meshToStepGeom } from './convert';
-import { renderGeomThumb } from '../common/geom-thumb';   // 【追加 0.2241】
+import { postGeomThumb } from '../common/geom-thumb';   // 【追加 0.2241】【変更 0.2261】
 
 self.onmessage = async (e: MessageEvent) => {
   const { buffer, mtl, externals, thumb } = e.data as { buffer: ArrayBuffer; mtl?: string | null; externals?: Record<string, Uint8Array> | null; thumb?: number };
   try {
     const r = await readMesh(new Uint8Array(buffer), undefined, { mtl, externals });
     const geom = meshToStepGeom(r.geometry);
-    if (thumb) {
-      const px = renderGeomThumb(geom.batches, thumb);
-      (self as unknown as Worker).postMessage({ ok: true, thumb: px }, px ? [px.rgba.buffer as ArrayBuffer] : []);
-      return;
-    }
+    if (thumb) { postGeomThumb(geom.batches, thumb); return; }   // 【変更 0.2261】画素にして返す所を common/geom-thumb に
     (self as unknown as Worker).postMessage({ ok: true, geom, notes: r.geometry.warnings, info: r.info }, geom.batches.flatMap(b => [b.data, b.idx.buffer as ArrayBuffer, ...(b.uv ? [b.uv.buffer as ArrayBuffer] : [])]));
   } catch (err) {
     (self as unknown as Worker).postMessage({ ok: false, error: String((err as Error)?.message || err) });

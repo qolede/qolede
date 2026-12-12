@@ -9,6 +9,7 @@ import { Jpx } from '../formats/image/jpx';   // 【追加 0.606】   // 【変�
 import { JxlJxr } from '../formats/image/jxl-jxr';   // 【追加 0.802】
 import { ImageEntry } from '../formats/image/image-entry';   // 【追加 0.802】
 import type { FileRec } from '../base/file-rec';
+import { fileExt } from '../../common/file-ext';   // 【追加 0.2261】拡張子の式を 1 つに (47 回目のレビュー RF1)
 // 【追加 0.335】型。参考図の札 (key: 正規化した名前、index: AppState.files の添字 (同梱なしは -1)、raw: XML の書き方、photos: この図の写真の添字)
 interface RefCard { key: string; index: number; raw: string; photos: number[]; }
 // -------------------------------------------------------------------------------------------------
@@ -554,7 +555,7 @@ export const RefStrip = {
   loadThumbSelf(el: HTMLImageElement) {
     const f = AppState.files[Number(el.dataset.i)];
     if (!f || !f.file) return;
-    const ext = (f.name.split('.').pop() || '').toLowerCase();
+    const ext = fileExt(f.name);
     if (ext === 'tif' || ext === 'tiff') {
       const generation = AppState.datasetGeneration;
       const stale = () => !el.isConnected || generation !== AppState.datasetGeneration;

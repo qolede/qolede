@@ -31,6 +31,7 @@ import { FormatId } from '../delivery/format-id';   // 【追加 0.842】
 import { PdfFacts } from '../formats/pdf/pdf-facts';   // 【追加 0.843】
 import { CAD_FOLDER, cadNameLabel } from '../../common/cad-name';   // 【追加 0.1190】
 import { bytesText } from '../../common/size-text';   // 【追加 0.2011】
+import { fileExt } from '../../common/file-ext';   // 【追加 0.2261】拡張子の式を 1 つに (47 回目のレビュー RF1)
 export const FileInfo = {
   /** 【変更 0.2011】common/size-text の bytesText を使う (1 GB 以上は GB) */
   fmt(bytes: number) { return bytesText(bytes); },
@@ -138,7 +139,7 @@ export const FileInfo = {
   // ---- 形式ごとの情報 --------------------------------------------------------------------
   async describeFormat(fileData: FileRec) {
     const file = fileOf(fileData);
-    const ext = (fileData.name.split('.').pop() || '').toLowerCase();
+    const ext = fileExt(fileData.name);
     const u8 = await FileInfo.head(file, 4096);
     let html = '';
     if (ext === 'dxf') {
@@ -485,7 +486,7 @@ export const FileInfo = {
     return r;
   },
   async _readPixelSize(fileData: FileRec): Promise<{ w: number; h: number } | null> {
-    const ext = (fileData.name.split('.').pop() || '').toLowerCase();
+    const ext = fileExt(fileData.name);
     const f = fileOf(fileData);
     if (ext === 'png') {
       const u8 = await FileInfo.head(f, 32);
@@ -552,7 +553,7 @@ export const FileInfo = {
   },
   // ---- EXIF ------------------------------------------------------------------------------
   async exifHtml(fileData: FileRec) {
-    const ext = (fileData.name.split('.').pop() || '').toLowerCase();
+    const ext = fileExt(fileData.name);
     const isJpeg = ['jpg', 'jpeg', 'jpe', 'jfif'].includes(ext);
     const isTiff = ['tif', 'tiff'].includes(ext);
     if (!isJpeg && !isTiff) return '';

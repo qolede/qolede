@@ -22,6 +22,7 @@ import { htmlEl, nameRowControls } from '../../common/html';   // 【変更 0.19
 export const printCssStr = (v: unknown) => '"' + String(v).replace(/[\\"]/g, '\\$&').replace(/[\u0000-\u001f\u007f]+/g, ' ') + '"';
 import type { AuthItem, AuthRow } from '../delivery/auth-list';   // 【変更 0.450】0.449 までは 14-pdf-meta-auth から
 import { jaStamp, localDate } from '../../common/date-text';   // 【追加 0.1951】
+import { ViewTurn } from '../base/view-turn';   // 【追加 0.2261】回した表示の欄を印刷の間だけ戻す
 // 【追加 0.344】型。図面の印刷の設定 (CadPrint.plan・buildSvg に渡す)、印刷の設定の控え (localStorage に覚える)、
 // 今表示しているものの種類 (PrintUi.current の結果。token は run で足す開き直しの世代)
 interface CadPrintOpts { paper: string; orient: string; range: string; mono: boolean; lw: string; footer: boolean; title?: string; }
@@ -960,6 +961,14 @@ const PrintUi_ = {
     else if (cur.kind === 'md') target = (TextView as any).mdEl;
     else target = OfficeView.el;
     if (!target) return false;
+    // 【追加 0.2261】表示の欄ごと回している (base/view-turn) ときは、紙には回さない向きで出す (印刷が終われば回した向きに戻す)。
+    //   0.2221〜0.2241 は回した欄の transform と、右の表示の欄の大きさに合わせた幅・高さのまま紙に出し、横に倒した文書は紙の上でも横倒しで
+    //   欄の大きさに切れた
+    const turned = ViewTurn.el;
+    if (turned && (turned === target || turned.contains(target) || target.contains(turned))) {
+      ViewTurn.clear(turned);
+      PrintUi.undo.push(() => { if (ViewTurn.el === turned) ViewTurn.apply(turned); });
+    }
     if (cur.kind === 'text' || cur.kind === 'md') { target.classList.add('pr-plain'); PrintUi.undo.push(() => target.classList.remove('pr-plain')); }
     // 【追加 0.781】表計算の行は見えるところから順に作るので、まだ作っていない行があれば、紙の先頭に何行が欠けているかを書く。
     // 0.760 までは、ブラウザーのメニューから直接印刷すると知らせずに途中までを印刷した (0.701 のレビューの直接印刷の表計算の未読の行)

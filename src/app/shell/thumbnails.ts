@@ -25,6 +25,7 @@ import { Gallery } from './gallery';
 import { LandXmlDraw } from '../formats/landxml/landxml-draw';   // 【追加 0.681】LandXML の縮小画像
 import type { FileRec, ThumbTask } from '../base/file-rec';
 import { ThumbExtra } from './thumb-extra';   // 【追加 0.2241】縮小画像の無かった形式
+import { fileExt } from '../../common/file-ext';   // 【追加 0.2261】拡張子の式を 1 つに (47 回目のレビュー RF1)
 // 【追加 0.340】型。一覧のタイルの canvas・img (__renderedPx: 描いた大きさ、__fileIndex: どのファイルか、
 // __tiff*: TIFF の読み込みの控え)
 export type ThumbCanvas = HTMLCanvasElement & { __renderedPx?: number; __fileIndex?: number; __cadRuns?: number; __frozenUrl?: string | null; __freezeSeq?: number };   // 【追加 0.1774】__frozenUrl・__freezeSeq: ThumbFreeze   // 【追加 0.1761】__cadRuns: 図面の縮小画像を作り始めた回数 (先に出す DynaCAD の縮小画像が、後から上書きしないため)
@@ -338,7 +339,7 @@ export const thumbObserver = new IntersectionObserver((entries, observer) => {
       const url = (fileData.type === 'office' || fileData.type === 'text' || fileData.type === 'ebook' || ThumbExtra.kindOf(fileData)) ? null :   // 【変更 0.2241】点群・音声・書庫も URL を使わない
         createTrackedObjectURL(Svgz.typed(fileData.file, fileData.name));   // 【変更 0.181・0.183】【変更 0.901】SVG は種類を付ける (S2)
       if (el.tagName.toLowerCase() === 'img') {
-        const ext = (fileData.name.split('.').pop() || '').toLowerCase();
+        const ext = fileExt(fileData.name);
         const showBrokenIcon = (error?: any) => showTiffThumbnailError(el, error);
         // 【追加 0.802】JPEG XL・JPEG XR・JPEG 2000・TIFF は、ブラウザが表示できる形式なら元のファイルをそのまま入れる (formats/image/image-entry)。
         // ブラウザで出せなかったもの・ブラウザに任せない大きさや多ページの TIFF は、下の自前の道 (selfThumb) で描く
@@ -496,7 +497,7 @@ function showThumbBlob(el: ThumbImg, make: () => Promise<Blob | null>, gone: () 
 function selfThumb(el: ThumbImg, fileData: FileRec, index: string, showBrokenIcon: (e?: any) => void) {
   const fdFile = fileData.file;
   if (!fdFile) return;
-  const ext = (fileData.name.split('.').pop() || '').toLowerCase();
+  const ext = fileExt(fileData.name);
   {
         if (ext === 'tif' || ext === 'tiff' || JxlJxr.isName(fileData.name)) {
           // 【追加 0.736】中身が JPEG XL・JPEG XR なら同梱の部品で縮めて描く (1 件ずつ・覚えない)。
@@ -650,7 +651,7 @@ export const TextThumb = {
       const { text, cut } = await TextThumb.read(file);
       if (stale()) return;
       if (!text.trim()) { toIcon(); return; }
-      const ext = (fileData.name.split('.').pop() || '').toLowerCase();
+      const ext = fileExt(fileData.name);
       // 【追加 0.681】LandXML (J-LandXML) は平面の形 (線形・横断・面・座標点) を描く。
       // 大きいファイル (LANDXML_THUMB_BYTES より大きい) は一覧が遅くならないよう読まず、描けるものが無い・読めないときと同じく文字の縮小画像のまま
       if (ext === 'xml' && file.size <= LANDXML_THUMB_BYTES && LandXmlDraw.isLandXml(text.slice(0, 8192))) {

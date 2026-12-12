@@ -10,7 +10,7 @@ import { bundled, runBundledScript } from '../common/bundled-code';
 import { occtScriptSource } from '../common/lib-patches.mjs';
 import glueGz from '../vendor/occt/occt-import-js.glue.gz.b64.txt?raw';
 import { convertOcct, OcctResult } from './convert';
-import { renderGeomThumb } from '../common/geom-thumb';   // 【追加 0.2241】
+import { postGeomThumb } from '../common/geom-thumb';   // 【追加 0.2241】【変更 0.2261】
 import { unpackGzipBase64 } from '../common/base64';   // 【追加 0.1241】
 
 const unpack = async (b64: string) => new TextDecoder().decode(await unpackGzipBase64(b64));   // 【変更 0.1562】common/base64 の 1 つを使う
@@ -23,11 +23,7 @@ self.onmessage = async (e: MessageEvent) => {
     const res = occt.ReadFile(format, new Uint8Array(buffer), { linearUnit: 'millimeter', linearDeflectionType: 'bounding_box_ratio' });
     if (!res || !res.success) { (self as unknown as Worker).postMessage({ ok: false, error: '' }); return; }
     const geom = convertOcct(res);
-    if (thumb) {
-      const px = renderGeomThumb(geom.batches, thumb);
-      (self as unknown as Worker).postMessage({ ok: true, thumb: px }, px ? [px.rgba.buffer as ArrayBuffer] : []);
-      return;
-    }
+    if (thumb) { postGeomThumb(geom.batches, thumb); return; }   // 【変更 0.2261】画素にして返す所を common/geom-thumb に
     (self as unknown as Worker).postMessage({ ok: true, geom }, geom.batches.flatMap(b => [b.data, b.idx.buffer as ArrayBuffer]));
   } catch (err) {
     (self as unknown as Worker).postMessage({ ok: false, error: String((err as Error)?.message || err) });

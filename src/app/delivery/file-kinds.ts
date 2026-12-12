@@ -2,6 +2,7 @@ import { soilTestName } from '../../common/soil-test-codes';   // 【追加 0.11
 import { sniffTextEncoding, xmlHeadEncoding } from '../../common/text-encoding';   // 【追加 0.850】【変更 0.1006】sniffTextEncoding も。【変更 0.1891】xmlHeadEncoding
 import { escapeHtml } from '../base/prelude';
 import { sizeText } from '../../common/size-text';   // 【変更 0.2011】ここから移した
+import { fileExt } from '../../common/file-ext';   // 【追加 0.2261】拡張子の式を 1 つに (47 回目のレビュー RF1)
 // -------------------------------------------------------------------------------------------------
 // (sniffTextEncoding は 0.1006 で common/text-encoding.ts へ移した)
 // -------------------------------------------------------------------------------------------------
@@ -169,7 +170,7 @@ export const Icons = {
   },
   // ファイル名 (拡張子) から種類を決める
   kindOf(name: string | null | undefined) {
-    const ext = (String(name || '').split('.').pop() || '').toLowerCase();
+    const ext = fileExt(name);
     if (FileTypeConfig.image.exts.includes(ext)) return 'photo';
     if (FileTypeConfig.cad.exts.includes(ext)) return 'cad';
     if (ext === 'pdf') return 'pdf';

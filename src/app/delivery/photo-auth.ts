@@ -9,6 +9,7 @@ import { TreeAuth } from './tree-auth';
 import { base64ToBytes } from '../../common/base64';   // 【追加 0.1241】
 import { sha256Stream, type Sha256Stream } from '../../common/sha256-wasm';   // 【追加 0.1891】
 import { xmlParserError } from '../../common/xml-error';   // 【追加 0.1931】parsererror の見分けを 1 つに (36 回目のレビュー RF1)
+import { fileExt } from '../../common/file-ext';   // 【追加 0.2261】拡張子の式を 1 つに (47 回目のレビュー RF1)
 // 【追加 0.338】型。信憑性確認・改ざん検知の結果 (status: ok・ng・ng-img・ng-date・partial・none・error。
 // imgOk・dateOk は照らし合わせた結果 (null は値が無い)。svg は レイヤー化写真、board は黒板レイヤの結果)
 export interface AuthResult {
@@ -53,7 +54,7 @@ export const PhotoAuth = {
   pending: new WeakMap<Blob, Promise<AuthResult>>(),   // 【追加 0.219】調べている最中の写真 (同じ写真を二重に読まない)
   LABEL: <Record<string, string>>{ ok: 'OK', ng: 'NG', 'ng-img': 'NG(画像)', 'ng-date': 'NG(撮影日時)', partial: '一部未照合', none: '対象外', error: '読めません' },
   isTarget(name: string) {
-    const ext = (String(name).split('.').pop() || '').toLowerCase();
+    const ext = fileExt(name);
     return ['jpg', 'jpeg', 'jpe', 'svg', 'svgz'].includes(ext);   // 【変更 0.250】svgz
   },
   hex(buf: ArrayBuffer | Uint8Array) {

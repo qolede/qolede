@@ -7,6 +7,7 @@ import { decodeXmlBytes } from '../common/text-encoding';   // 【追加 0.1563�
 import type { ZipEntry } from '../common/zip';
 import { htmlEl } from '../common/html';   // 【変更 0.1674】0.1673 まではここで定義していた
 import { xmlParserError } from '../common/xml-error';   // 【追加 0.1931】
+import { fileExt } from '../common/file-ext';   // 【追加 0.2261】拡張子の式を 1 つに (47 回目のレビュー RF1)
 // 【追加 0.321】型。OOXML の器 (ZIP) を開いたもの (openZip の結果。部品の名前で引く)
 export interface OfficeZip {
   has(n: string): boolean; names(): string[]; size(n: string): number;   // 【追加 0.394】size: 展開した大きさ (無ければ 0)
@@ -299,7 +300,7 @@ export function makeMedia(z: OfficeZip, urls: OfficeUrls): OfficeMedia {
 export function mediaFromBytes(b: Uint8Array, urls: OfficeUrls, nameHint?: string | null): OfficeMediaRef {
   let kind = sniffImage(b);
   if (!kind && nameHint) {
-    const ext = (String(nameHint).split('.').pop() || '').toLowerCase();
+    const ext = fileExt(nameHint);
     if (ext === 'emf' || ext === 'wmf') kind = ext;
   }
   if (!kind) return { url: null, kind: 'unknown' };

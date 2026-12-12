@@ -62,7 +62,8 @@ try {
   let s = await state();
   check('WAVE を開く', s.disp !== 'none' && Math.abs(s.dur - 2) < 0.05 && !s.msg && s.name === 'a-打合せ.wav', JSON.stringify({ disp: s.disp, dur: s.dur }));
   check('自動では再生しない', s.paused);
-  check('状態の欄に種類と長さ', /音声 \(WAVE\)/.test(s.sb) && /長さ\s*0:02/.test(s.sb), s.sb.slice(0, 80));
+  // 【変更 0.2261】種類は中身で見分けた名前 (WAVE。delivery/format-id) が出る。見分ける前は拡張子の名前 (音声 (WAVE))。どちらでもよい
+  check('状態の欄に種類と長さ', /音声 \(WAVE\)|種類\s+WAVE/.test(s.sb) && /長さ\s*0:02/.test(s.sb), s.sb.slice(0, 80));
   await shot('wav');
   await page.evaluate(() => document.getElementById('view-audio-player').play());
   await page.waitForFunction(() => document.getElementById('view-audio-player').currentTime > 0, null, { timeout: 5000 }).catch(() => {});

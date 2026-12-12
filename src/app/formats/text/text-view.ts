@@ -30,6 +30,7 @@ import { ShpView } from '../geo/shapefile-view';   // 【追加 0.947】.dbf を
 import { GridRead } from '../geo/grid-read';   // 【追加 0.958】グリッドデータ
 import type { GridKind } from '../geo/grid-read';
 import { GridView } from '../geo/grid-view';
+import { fileExt } from '../../../common/file-ext';   // 【追加 0.2261】拡張子の式を 1 つに (47 回目のレビュー RF1)
 // 【変更 0.409】0.408 までは 06-preview にあった。中身は変えていない
 // =================================================================================================
 // 【追加 0.179】テキストファイルの表示 (TextView)
@@ -288,7 +289,7 @@ const TextView_ = {
     TextView.dispose();
     const seq = TextView.seq;
     const f = fileOf(fileData);
-    const ext0 = (fileData.name.split('.').pop() || '').toLowerCase();
+    const ext0 = fileExt(fileData.name);
     // 【追加 0.902】0 バイトのファイルは、枠の中に「空のファイルです」と出す。0.901 までは白い枠だけで、対応していない形式の
     // 案内と揃っていなかった (0.877 のレビューの U9)
     if (f.size === 0) { showUnsupported(EMPTY_FILE_TEXT); return; }

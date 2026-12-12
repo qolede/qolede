@@ -22,6 +22,7 @@ import { unpackGzipBase64 } from '../../../common/base64';   // 【追加 0.1241
 import { takeResult, withKernels } from '../../../common/kernels';   // 【追加 0.1595】E57 の整数の取り出し・【追加 0.1597】文字の点群
 import { xmlParserError } from '../../../common/xml-error';   // 【追加 0.1931】parsererror の見分けを 1 つに (36 回目のレビュー RF1)
 import { mbText } from '../../../common/size-text';   // 【追加 0.1991】
+import { fileExt } from '../../../common/file-ext';   // 【追加 0.2261】拡張子の式を 1 つに (47 回目のレビュー RF1)
 
 export interface PointSet {
   n: number;                        // 取った点の数
@@ -364,6 +365,9 @@ function lasPointRaw(dv: DataView, o: number, h: LasHeader, sink: Sink) {
 
 async function readLas(file: File, o: PointCtx): Promise<PointSet | null> {
   const { head, h } = await lasHeadOf(file);   // 【変更 0.689】X16
+  // 【追加 0.2261】拡張子は .las でも点が LAZ (laszip) で圧縮されているもの (laszip の VLR がある) は LAZ として読む。
+  //   0.2241 までは圧縮されたバイトを点の記録として読み、でたらめな点を描いた
+  if (h.laszip) return readLaz(file, o);
   if (!h.count) throw new FormatError('点がありません');
   const first = await file.slice(h.dataOff, h.dataOff + Math.min(file.size - h.dataOff, h.recLen * LAS_COLOR_PROBE_POINTS)).arrayBuffer();
   const shift = colScaleOf(first, h);
@@ -394,7 +398,7 @@ async function readLas(file: File, o: PointCtx): Promise<PointSet | null> {
  */
 export async function sampleLas(file: File, cap: number, blocks: number): Promise<PointSet | null> {
   const { head, h } = await lasHeadOf(file);
-  if (!h.count) return null;
+  if (!h.count || h.laszip) return null;   // 【変更 0.2261】中身が LAZ (圧縮) のものは拾えない (呼んだ側は絵の印にする)
   const whole = h.count <= cap;
   const per = whole ? h.count : Math.max(1, Math.ceil(cap / blocks));
   const nb = whole ? 1 : blocks;
@@ -610,7 +614,7 @@ const isNum = (s: string) => s !== '' && isFinite(Number(s));
 // 【変更 0.1597】文字の点群の 1 行の欄の位置 (textFields) と欄の数 (fieldNum) は rust/kernels の text_points に移した
 // (0.1596 までの TypeScript は tests/unit/ref/text-fields-ts.ts)
 async function readText(file: File, name: string, o: PointCtx): Promise<PointSet | null> {
-  const ext = (name.split('.').pop() || '').toLowerCase();
+  const ext = fileExt(name);
   const sizeHead = await file.slice(0, 1 << 16).arrayBuffer();
   const dec0 = new TextDecoder('utf-8').decode(sizeHead);
   // 【修正 0.760】CR だけで改行した文字 (古い測量機・ロガーの出力) は、CR を改行として読む。0.759 までは全体が 1 行とみなされ、
@@ -1421,7 +1425,7 @@ async function readE57(file: File, o: PointCtx): Promise<PointSet | null> {
 export const PointRead = {
   exts: Object.keys(EXT_FMT),
   // 【修正 0.948】拡張子は表そのものの名前だけを見る (x.constructor を点群と見ない)
-  fmtOf(name: string): Fmt | null { const e = (name.split('.').pop() || '').toLowerCase(); return Object.hasOwn(EXT_FMT, e) ? EXT_FMT[e] : null; },
+  fmtOf(name: string): Fmt | null { const e = fileExt(name); return Object.hasOwn(EXT_FMT, e) ? EXT_FMT[e] : null; },
   async read(file: File, opts: ReadOpts = {}): Promise<PointSet | null> {
     const fmt = PointRead.fmtOf(file.name);
     if (!fmt) throw new UserError('対応していない点群の形式です');

@@ -5,6 +5,7 @@ import { readWhole } from '../../../common/reader-context';   // 【追加 0.177
 import { Bounds2D, CadArc, CadBlock, CadCircle, CadColor, CadDimension, CadDocument, CadEllipse, CadEntity, CadHatch, CadHeader, CadInsert, CadLayer, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadViewport, CadWipeout, CadXline, EntityProperties, PaperLayout, Point2D, shxMaxBytes } from '../../../cad-engine/index';
 import { kernelsModule } from '../../../common/kernels';   // 【追加 0.1601】
 import { mbText } from '../../../common/size-text';   // 【追加 0.1991】
+import { fileExt } from '../../../common/file-ext';   // 【追加 0.2261】拡張子の式を 1 つに (47 回目のレビュー RF1)
 // =================================================================================================
 // 【削除 0.299】let globalCadWorkerUrl (Worker の URL)。0.288・0.289 から作らなくなった。
 // 【削除 0.1481】ezjww の WASM (gzip + base64) を読む getEzjwwPack。JWC は TypeScript の読み取り (cad-engine/jwc) になった
@@ -96,7 +97,7 @@ export async function parseCadInWorker(file: File, timeoutMs = 30000, slot: stri
     throw new UserError(`CADファイルが大きすぎます (${mbText(file.size)})。ブラウザのフリーズ防止のため処理をスキップしました。`);
   }
   if (file.size > CAD_FILE_BYTES) timeoutMs += Math.ceil((file.size - CAD_FILE_BYTES) / 1048576) * CAD_BIG_MS_PER_MB;
-  const ext = (file.name.split('.').pop() || '').toLowerCase();
+  const ext = fileExt(file.name);
   const abortError = () => Object.assign(new Error('図面の解析を取り消しました。'), { name: 'AbortError' });
   let aborted = false, abortNow: (() => void) | null = null;
   const myCancel = () => { aborted = true; if (abortNow) abortNow(); };

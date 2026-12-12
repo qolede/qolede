@@ -387,9 +387,11 @@ export const POINT_THUMB_BYTES = mb(48);             // LAS 以外の点群 (全
 export const POINT_THUMB_LAZ_BYTES = mb(12);         // LAZ (展開が重い) の縮小画像を作るファイルの大きさ
 export const AUDIO_THUMB_BYTES = mb(24);             // 音声 (WAV 以外。全体を展開する) の波形を描くファイルの大きさ
 export const AUDIO_THUMB_WAV_BLOCKS = 512;           // WAV の波形: ファイルの中から読む所の数 (全体は読まない)
+export const AUDIO_THUMB_RATE = 8000;               // 【追加 0.2261】音声 (WAV 以外) の波形を描くとき展開するサンプリング周波数 (Hz。展開した音は全部をこの速さでメモリーに置く)
 export const ARCHIVE_THUMB_BYTES = mb(16);           // 目次に全体を読む書庫 (LZH・7z・tar.gz) の縮小画像を作るファイルの大きさ (ZIP・tar は大きさを問わない)
 export const GEO_THUMB_BYTES = mb(8);                // GeoJSON・TopoJSON・KML・KMZ・GML の図形の縮小画像を描くファイルの大きさ
 export const GRID_THUMB_BYTES = mb(8);               // グリッドデータ (ESRI ASCII・JPGIS の格子) の段彩の縮小画像を描くファイルの大きさ
+export const GML_SNIFF_BYTES = 256 * 1024;           // 【追加 0.2261】縮小画像で .xml・.gml が GML かを先に見る頭の大きさ (文字の先頭 65536 字を必ず含む: UTF-8 は 1 字 4 バイトまで)
 
 // ---- PDF ----
 export const COMPARE_OFFICE_BYTES = mb(32);         // 【追加 0.1046】納品の比べ合わせで、PDF・Word・Excel・CSV の中身の違いを見るときに読む大きさ (書庫の 1 つの中身も)
