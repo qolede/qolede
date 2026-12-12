@@ -47,21 +47,44 @@ export function guessDecode(u8: Uint8Array): string {
   try { return new TextDecoder('shift_jis').decode(u8); } catch { return latin1(u8); }
 }
 
-/** base64 を戻す (空白・不正な字は飛ばす。端の欠けも読めた所まで) */
-export function decodeBase64(s: string): Uint8Array {
+/** 【追加 0.3581】base64 の字の番号 (0〜127) → 値。- _ (URL 向けの書き方) も受ける。ほかの字は -1、= は -2 */
+const B64 = (() => {
+  const t = new Int8Array(128).fill(-1);
   const T = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+  for (let i = 0; i < 64; i++) t[T.charCodeAt(i)] = i;
+  t[45] = 62; t[95] = 63; t[61] = -2;
+  return t;
+})();
+/** base64 を戻す (空白・不正な字は飛ばす。端の欠けも読めた所まで)。【変更 0.3581】字の値は表で引く (0.3571 までは 64 字の文字の indexOf) */
+export function decodeBase64(s: string): Uint8Array {
   const out = new Uint8Array(Math.floor(s.length * 3 / 4) + 3);
   let n = 0, acc = 0, bits = 0;
   for (let i = 0; i < s.length; i++) {
     const c = s.charCodeAt(i);
-    if (c === 61) break;   // =
-    const v = c === 45 ? 62 : c === 95 ? 63 : T.indexOf(s[i]!);   // - _ (URL 向けの書き方) も受ける
+    const v = c < 128 ? B64[c] : -1;
+    if (v === -2) break;   // =
     if (v < 0) continue;
     acc = (acc << 6) | v; bits += 6;
     if (bits >= 8) { bits -= 8; out[n++] = (acc >> bits) & 0xff; }
   }
   return out.subarray(0, n);
 }
+/** 【追加 0.3581】バイトの並びのままの base64 を戻す (decodeBase64(latin1(u8)) と同じ。メールの添付を文字にしない) */
+export function decodeBase64Bytes(u8: Uint8Array): Uint8Array {
+  const out = new Uint8Array(Math.floor(u8.length * 3 / 4) + 3);
+  let n = 0, acc = 0, bits = 0;
+  for (let i = 0; i < u8.length; i++) {
+    const c = u8[i]!;
+    const v = c < 128 ? B64[c] : -1;
+    if (v === -2) break;
+    if (v < 0) continue;
+    acc = (acc << 6) | v; bits += 6;
+    if (bits >= 8) { bits -= 8; out[n++] = (acc >> bits) & 0xff; }
+  }
+  return out.subarray(0, n);
+}
+/** 【追加 0.3581】16 進の数字の値 (0〜15)。数字でなければ -1 (NaN も) */
+const hexVal = (c: number) => c >= 48 && c <= 57 ? c - 48 : c >= 65 && c <= 70 ? c - 55 : c >= 97 && c <= 102 ? c - 87 : -1;
 /** quoted-printable を戻す。header が true なら _ を空白に (RFC 2047 の Q) */
 export function decodeQP(s: string, header = false): Uint8Array {
   const out = new Uint8Array(s.length);
@@ -71,8 +94,9 @@ export function decodeQP(s: string, header = false): Uint8Array {
     if (c === '=') {
       if (s[i + 1] === '\r' && s[i + 2] === '\n') { i += 2; continue; }   // 柔らかい改行
       if (s[i + 1] === '\n') { i += 1; continue; }
-      const h = s.slice(i + 1, i + 3);
-      if (/^[0-9A-Fa-f]{2}$/.test(h)) { out[n++] = parseInt(h, 16); i += 2; continue; }
+      // 【変更 0.3581】16 進の 2 字は表で引く (0.3571 までは = ごとに slice・正規表現・parseInt)
+      const a = hexVal(s.charCodeAt(i + 1)), b = hexVal(s.charCodeAt(i + 2));
+      if (a >= 0 && b >= 0) { out[n++] = a << 4 | b; i += 2; continue; }
       out[n++] = 61;
     } else if (header && c === '_') out[n++] = 32;
     else out[n++] = s.charCodeAt(i) & 0xff;
@@ -202,7 +226,7 @@ export function parseMime(src: Uint8Array): MimePart {
     }
     const enc = one('content-transfer-encoding').trim().toLowerCase();
     const raw = u8.subarray(bs, to);
-    part.body = enc === 'base64' ? decodeBase64(latin1(raw)) : enc === 'quoted-printable' ? decodeQP(latin1(raw)) : raw;
+    part.body = enc === 'base64' ? decodeBase64Bytes(raw) : enc === 'quoted-printable' ? decodeQP(latin1(raw)) : raw;
     // 中に包んだメール (転送など) も、同じ深さの数え方で読む
     if (type === 'message/rfc822' && depth < MIME_DEPTH && count < MIME_PARTS && part.body.length) part.children.push(parse(part.body, 0, part.body.length, depth + 1, 'text/plain'));
     return part;
