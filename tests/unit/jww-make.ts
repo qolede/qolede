@@ -38,7 +38,8 @@ export function fullHeader(opt: {
   version?: number; paper?: number; layerNames?: Record<number, number[]>; groupNames?: Record<number, number[]>; states?: (g: number, l: number) => number;
   maxDraw?: number; pens?: number[]; extPens?: Record<number, number>; dpiFlag?: number; lineTypes?: Record<number, [number, number, number, number]>;
   sxf?: Record<number, { name: string; mm: number[] }>; drawFirst?: number; mojiBG?: number;
-  mojiPad?: number; tenMm?: number[]; flags?: Record<number, number>;
+  mojiPad?: number; tenMm?: number[]; flags?: Record<number, number>; prtColors?: number[];   // 【追加 0.3402】プリンタ出力色 0〜9 (COLORREF)
+ 
   views?: Array<[number, number, number]>; rand?: Array<[number, number, number, number, number]>;   // 【追加 0.1233】保存時の表示・範囲記憶・マークジャンプ (倍率・X・Y)、ランダム線 1〜5   // 【追加 0.1232】文字の背景の増寸法、線色ごとの実点の半径、11 個の指定
 } = {}) {
   const ver = opt.version ?? 700;
@@ -56,7 +57,7 @@ export function fullHeader(opt: {
   for (let i = 0; i < (ver >= 300 ? 8 : 4); i++) { view(2 + i); if (ver >= 300) b.push(...dw(0)); }
   if (ver >= 300) { zero(44); b.push(...d(opt.mojiPad ?? 0), ...dw(opt.mojiBG ?? 0)); }
   zero(80 + 8 + 10 * 8);   // 複線間隔など
-  for (let n = 0; n < 10; n++) b.push(...dw(0), ...dw(opt.pens?.[n] ?? 0), ...d(opt.tenMm?.[n] ?? 0.5));
+  for (let n = 0; n < 10; n++) b.push(...dw(opt.prtColors?.[n] ?? 0), ...dw(opt.pens?.[n] ?? 0), ...d(opt.tenMm?.[n] ?? 0.5));
   const lt = (n: number) => { const v = opt.lineTypes?.[n] ?? [0, 1, 1, 1]; b.push(...dw(v[0]), ...dw(v[1]), ...dw(v[2]), ...dw(v[3])); };
   for (let n = 2; n <= 9; n++) lt(n);
   for (let i = 0; i < 5; i++) { const v = opt.rand?.[i] ?? [0, 0, 0, 0, 0]; for (const x of v) b.push(...dw(x)); }   // 【変更 0.1233】ランダム線

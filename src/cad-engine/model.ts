@@ -1,4 +1,7 @@
 import type { JwwGlyph } from './jww-special';   // 【追加 0.3401】
+/** 【追加 0.3402】JWW・JWC の表示のみレイヤ (layers) と、その描き方の設定。screenGray = 画面のグレー、printGray = プリンタ出力のグレー、
+ *  gray = 印刷でグレーにする、noPrint = 印刷に出さない (Jw_cad の見出しの印刷の設定) */
+export interface JwwDispOnly { layers: string[]; screenGray: string; printGray: string; gray: boolean; noPrint: boolean }
 
 // =================================================================================================
 // 【新設 0.109】読み飛ばしの記録
@@ -1403,7 +1406,7 @@ export interface CadGeoData { ver: number; type: number; design: [number, number
 export class CadDocument { // mathacad/model/CadDocument.java
   // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)
   declare _sxfRasters?: SxfRaster[];
-  declare _jww?: { paper: string; groups: Array<{ g: number; name: string; scale: number }>; symbol?: { x: number; y: number }; order?: { first: number; solidOrder: number; textLast: boolean }; textBg?: { mode: number; pad: number }; marks?: Array<{ label: string; box: [number, number, number, number] }>; randomLines?: Array<{ pattern: number; wide: number; pitch: number }> };   // 【追加 0.1233】marks = 保存時の表示・マークジャンプ   // 【追加 0.1232】textBg = 文字の背景   // 【追加 0.1231】order = 描く順の設定   // 【変更 0.1035】symbol = JWS (図形登録) の挿入の基準点   // 【追加 0.1033】JWW の用紙と、図形のあるレイヤグループ (名前・縮尺の分母)
+  declare _jww?: { paper: string; groups: Array<{ g: number; name: string; scale: number }>; symbol?: { x: number; y: number }; order?: { first: number; solidOrder: number; textLast: boolean }; textBg?: { mode: number; pad: number }; marks?: Array<{ label: string; box: [number, number, number, number] }>; randomLines?: Array<{ pattern: number; wide: number; pitch: number }>; dispOnly?: JwwDispOnly };   // 【追加 0.1233】marks = 保存時の表示・マークジャンプ   // 【追加 0.1232】textBg = 文字の背景   // 【追加 0.1231】order = 描く順の設定   // 【変更 0.1035】symbol = JWS (図形登録) の挿入の基準点   // 【追加 0.1033】JWW の用紙と、図形のあるレイヤグループ (名前・縮尺の分母)
   declare _sxfTitle?: SxfTitle;   // 【追加 0.578】
   declare _dwgInfo?: import('./dwg-info').DwgFileInfo;   // 【追加 0.1215】DWG の図面のプロパティ・保存したアプリ
   declare _sxfSafName?: string;    // 【追加 0.579】$$ATRF$$ に書かれた属性ファイルの名前
