@@ -14,6 +14,7 @@ const FILES = {
   'spreadsheet/testEXCEL_95.xls': 'ac0ce3a2eff43e32e56d6b789df6aaa1645ae846d22fa3a2fe3057391d0f1cae',   // BIFF5 (流れ Book)
   'spreadsheet/BOOK_in_capitals.xls': '26f541119e88b4f97433b5c1581ba67ccd7d55f3ece1361c8ec14b8a62b6ea17',   // BIFF8 だが流れの名前が BOOK
   'spreadsheet/60284.xls': '2f96ebb78c473cff7db826f4a3659368d3f874bf446af468b846f3f715360573',   // BIFF5 で暗号化
+  'spreadsheet/WrongFormulaRecordType.xls': '3e6fb4bc9d5133a98645b6c728a0148ffc75fbd3a321329954bc2b5ecce9415a',   // 【追加 0.3463】BIFF8 だが FORMULA を 0x0406 で書いた
   'document/Word6.doc': '58ea3347378e85e7c8d19ad64e74ad533b2f51b30f047594b434f380712f8b50',
   'document/Word95.doc': 'a7b9557e917daf29cfee6baaa90226fbfa7900ffa05cc35bdc03aafdefef5789',
   'document/Word6_sections.doc': '2786192392dbd409db0ad80a955960e762f98d939608c282106cf8b8ec951a55',
