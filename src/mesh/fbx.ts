@@ -381,7 +381,41 @@ export async function readFbx(bytes: Uint8Array, onProgress?: Progress): Promise
   // 【追加 0.2063】貼る画像 (テクスチャー)。three.js の FBXLoader (MIT) と同じく、Texture に繋がった Video の Content (埋め込みの画像。
   // 2 進は生のバイト、文字の FBX は base64) を先に使い、無ければ RelativeFilename・FileName の名前 (同じフォルダから本体が探す)。
   // WrapModeU・WrapModeV (0 繰り返す・1 端で止める)、Scaling・Translation (three.js の repeat・offset) も読む
+  /** Video の Content (埋め込みの画像)。2 進は生のバイト、文字の FBX は base64 */
+  const videoContent = (vn: FNode): Uint8Array | undefined => {
+    const cps = kid(vn, 'Content')?.props ?? [];
+    let bytes: Uint8Array | undefined;
+    // 文字の FBX は長い base64 を "…","…" に分けることがある。【変更 0.3101】分けた一つ一つが末尾に = の詰め物を持つ
+    // 別々の base64 なので、一つずつ解いてからつなぐ (assimp の FBXParser と同じ)。0.2680 まではつないでから解いたので、
+    // 詰め物の所で解けず、埋め込みの画像を落としていた (assimp の試験の見本 box_embedded_texture_fragmented.fbx)
+    const ct = cps[0];
+    const strs = cps.length > 1 && cps.every((x) => typeof x === 'string') ? cps as string[]
+      : typeof ct === 'string' && ct.length > 12 ? [ct] : null;
+    if (ct instanceof Uint8Array && ct.length > 8) bytes = ct.slice();
+    else if (strs) {
+      try {
+        const parts = strs.map((x) => base64ToBytes(x.replace(/[\s",]/g, '')));
+        const b = parts.length === 1 ? parts[0] : new Uint8Array(parts.reduce((a, x) => a + x.length, 0));
+        if (parts.length > 1) { let o = 0; for (const x of parts) { b.set(x, o); o += x.length; } }
+        if (b.length > 8) bytes = b;
+      } catch { /* 読めなければ名前で探す */ }
+    }
+    return bytes;
+  };
   const texCache = new Map<string, MeshTexture | null>();
+  const baseName = (f: string) => f.replace(/^.*[\\/]/, '').toLowerCase();
+  let byName: Map<string, Uint8Array> | null = null;
+  const embeddedByName = (): Map<string, Uint8Array> => {
+    if (byName) return byName;
+    byName = new Map();
+    for (const v of objs.values()) {
+      if (v.cls !== 'Video') continue;
+      const f = str(v.node, 'RelativeFilename') ?? str(v.node, 'Filename') ?? str(v.node, 'FileName');
+      const b = f ? videoContent(v.node) : undefined;
+      if (f && b && !byName.has(baseName(f))) byName.set(baseName(f), b);
+    }
+    return byName;
+  };
   const texXf = new Map<MeshTexture, number[]>();
   const textureOf = (t: Obj): MeshTexture | undefined => {
     if (texCache.has(t.id)) return texCache.get(t.id) ?? undefined;
@@ -391,12 +425,12 @@ export async function readFbx(bytes: Uint8Array, onProgress?: Progress): Promise
       const v = objs.get(c.id);
       if (v?.cls !== 'Video') continue;
       vname = str(v.node, 'RelativeFilename') ?? str(v.node, 'Filename') ?? str(v.node, 'FileName');
-      const cps = kid(v.node, 'Content')?.props ?? [];
-      const ct = cps.length > 1 && cps.every((x) => typeof x === 'string') ? cps.join('') : cps[0];   // 文字の FBX は長い base64 を "…","…" に分けることがある
-      if (ct instanceof Uint8Array && ct.length > 8) bytes = ct.slice();
-      else if (typeof ct === 'string' && ct.length > 12) { try { const b = base64ToBytes(ct.replace(/[\s",]/g, '')); if (b.length > 8) bytes = b; } catch { /* 読めなければ名前で探す */ } }
+      bytes = videoContent(v.node);
       if (bytes || vname) break;
     }
+    // 【追加 0.3101】繋がった Video に中身が無ければ、同じ名前のファイルを持つほかの Video の中身を使う (assimp・three.js の FBXLoader と同じく
+    // 名前で引く。3ds Max は 1 つの画像に Video を 2 つ書き、中身を繋がっていない方に置くことがある。見本 box_orphant_embedded_texture.fbx)
+    if (!bytes && vname) bytes = embeddedByName().get(baseName(vname));
     const name = str(t.node, 'RelativeFilename') ?? str(t.node, 'FileName') ?? vname ?? undefined;
     const p = readProps(t.node, templates.get('Texture'));
     const wu = num(p, 'WrapModeU', 0), wv = num(p, 'WrapModeV', 0);
@@ -404,7 +438,20 @@ export async function readFbx(bytes: Uint8Array, onProgress?: Progress): Promise
       ...(name ? { name } : {}), ...(bytes ? { bytes } : {}),
       ...(wu || wv ? { wrap: [wu ? 33071 : 10497, wv ? 33071 : 10497] as [number, number] } : {}),
     } : null;
-    if (tex) { const sc = vec3(p, 'Scaling', [1, 1, 1]), tr = vec3(p, 'Translation', [0, 0, 0]); texXf.set(tex, [sc[0], tr[0], sc[1], tr[1]]); }
+    if (tex) {
+      let sc = vec3(p, 'Scaling', [1, 1, 1]), tr = vec3(p, 'Translation', [0, 0, 0]);
+      // 【追加 0.3101】古い書き方の ModelUVScaling・ModelUVTranslation (Texture の直下の 2 つの数)。Properties70 に
+      // Scaling・Translation があればそちらが勝つ (assimp の FBXMaterial.cpp と同じ。見本 embedded_*_uv.fbx)。数でない値は使わない
+      const own = readProps(t.node);
+      const pair = (name: string): [number, number] | null => {
+        const v = kid(t.node, name)?.props ?? [];
+        return v.length >= 2 && v.slice(0, 2).every((x) => typeof x === 'number' && isFinite(x)) ? [v[0] as number, v[1] as number] : null;
+      };
+      const ms = own.has('Scaling') ? null : pair('ModelUVScaling'), mt = own.has('Translation') ? null : pair('ModelUVTranslation');
+      if (ms) sc = [ms[0], ms[1], 1];
+      if (mt) tr = [mt[0], mt[1], 0];
+      texXf.set(tex, [sc[0], tr[0], sc[1], tr[1]]);
+    }
     texCache.set(t.id, tex);
     return tex ?? undefined;
   };
