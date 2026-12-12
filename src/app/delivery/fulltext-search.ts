@@ -5,6 +5,8 @@
 //     スライド (PowerPoint) と前後の文字を出す。押すとそのファイルを開き、PDF はそのページへ送って見つけた所に印を付ける (formats/pdf/pdf-find)。
 //   ・読んだ本文は成果品を開いている間だけ覚え (FULLTEXT_CACHE_CHARS まで)、2 回目からはすぐ探す。どこへも送らない。
 //   ・【追加 0.1141】EPUB (電子書籍) も章ごとに探す (ルビの読みは除く)。押すとその章へ送り、見つけた所に色を付ける (formats/ebook/epub-view の reveal)。
+//   ・【追加 0.2851】「当たったファイルを ZIP に」で、見つかったファイルを成果品のフォルダの形のまま ZIP にする (検査用の書類。delivery/extract-files)。
+//     結果の一覧 (ファイル・場所・前後の文字) の CSV も入れる。
 //   ・読まないもの: 古い形式 (doc・xls・ppt・一太郎)・CAD・画像の中の文字 (OCR はしない)・パスワードのある PDF・大きすぎるファイル。
 import { findAll, normQuery, snippet } from '../../common/fulltext';
 import { ignored } from '../../common/ignore';
@@ -20,6 +22,8 @@ import { EpubView } from '../formats/ebook/epub-view';   // 【追加 0.1141】
 import { showPreview } from '../shell/show-preview';
 import { detectEncodingAndReadText } from './file-kinds';
 import { SpecCheck } from './spec-check-view';
+import { ExtractFiles } from './extract-files';   // 【追加 0.2851】
+import { searchResultCsv } from '../../common/extract-pack';   // 【追加 0.2851】
 
 type Kind = 'pdf' | 'office' | 'text' | 'epub';
 interface Part { label: string; page: number; text: string; ch?: number; }      // page: PDF のページ (0 始まり)。PDF 以外は -1。ch: EPUB の章 (読む順の番号)
@@ -32,6 +36,8 @@ export const FullText = {
   chars: 0,
   gen: 0,
   running: false,
+  found: [] as { path: string; file: File; hits: Hit[] }[],   // 【追加 0.2851】最後に探した結果 (ZIP に抜き出す)
+  foundQuery: '',
   backFocus: null as HTMLElement | null,
   isOpen() { return !!FullText.el && !FullText.el.hidden; },
   open() {
@@ -76,6 +82,7 @@ export const FullText = {
     const query = (pageEl('fts-q') as HTMLInputElement).value;
     const sum = pageEl('fts-summary'), list = pageEl('fts-list');
     list.textContent = '';
+    FullText.found = []; FullText.foundQuery = query; FullText.syncZip();
     if (!normQuery(query)) { PdfFind.clear(); sum.textContent = '探す文字を入れてください'; return; }
     const g = ++FullText.gen;
     FullText.running = true; FullText.syncBtn();
@@ -97,6 +104,7 @@ export const FullText = {
         for (const p of parts) findAll(p.text, query, 200).forEach(([start, len], n) => hits.push({ part: p, start, len, n }));
         if (hits.length) {
           nFiles++; nHits += hits.length;
+          FullText.found.push({ path: t.path, file: t.file, hits });
           if (shown < FULLTEXT_SHOW_FILES) { shown++; list.appendChild(FullText.rowsOf(t, hits, query)); }
         }
       }
@@ -104,8 +112,38 @@ export const FullText = {
     }
     FullText.running = false; FullText.syncBtn();
     tell();
+    FullText.syncZip();
     if (!nHits) sum.textContent += ' ・ 見つかりません';
     if (nFiles > shown) list.appendChild(Object.assign(document.createElement('div'), { className: 'fts-more', textContent: 'ほか ' + (nFiles - shown) + ' ファイル (多いので出していません。言葉を足して絞ってください)' }));
+  },
+  /** 【追加 0.2851】「当たったファイルを ZIP に」は、探し終えて見つかったファイルがあるときだけ */
+  syncZip() {
+    const z = document.getElementById('fts-zip') as HTMLButtonElement | null;
+    if (!z) return;
+    z.hidden = FullText.running || !FullText.found.length;
+    z.disabled = ExtractFiles.running;
+    if (!z.hidden) z.textContent = '当たった ' + FullText.found.length + ' ファイルを ZIP に';
+  },
+  /** 【追加 0.2851】見つかったファイルを、フォルダの形のまま ZIP に抜き出す。結果の一覧 (CSV) も入れる */
+  async saveZip() {
+    const found = FullText.found.slice(), query = FullText.foundQuery;
+    if (!found.length) return;
+    const title = (path: string) => { const fd = AppState.files.find(f => f?.file && String(f.file.customPath || f.name) === path); return fd?.title ? String(fd.title) : ''; };
+    const rows: { path: string; place: string; text: string; title: string }[] = [];
+    for (const f of found) {
+      const tt = title(f.path);
+      for (const h of f.hits) { const sn = snippet(h.part.text, h.start, h.len); rows.push({ path: f.path, place: h.part.label, text: sn.before + '【' + sn.hit + '】' + sn.after, title: tt }); }
+    }
+    const z = pageEl('fts-zip') as HTMLButtonElement;
+    z.disabled = true;
+    try {
+      await ExtractFiles.run({
+        what: '本文で「' + query + '」が見つかったファイル', zipHead: '検査用_本文で探した結果',
+        items: found.map(f => ({ path: f.path, file: f.file })),
+        extras: [{ name: '本文で探した結果.csv', text: searchResultCsv(query, rows) }],
+        tell: s => { pageEl('fts-summary').textContent = s; }
+      });
+    } finally { FullText.syncZip(); }
   },
   /** 1 つのファイルの本文 (覚えていればそれ) */
   async read(t: { path: string; file: File; kind: Kind }): Promise<Part[] | null> {
@@ -216,13 +254,14 @@ export const FullText = {
       await new Promise(r => setTimeout(r, 100));
     }
   },
-  reset() { FullText.close(); FullText.cache.clear(); FullText.chars = 0; PdfFind.clear(); const l = document.getElementById('fts-list'); if (l) l.textContent = ''; const s = document.getElementById('fts-summary'); if (s) s.textContent = ''; },
+  reset() { FullText.found = []; FullText.syncZip(); FullText.close(); FullText.cache.clear(); FullText.chars = 0; PdfFind.clear(); const l = document.getElementById('fts-list'); if (l) l.textContent = ''; const s = document.getElementById('fts-summary'); if (s) s.textContent = ''; },
   init() {
     FullText.el = document.getElementById('overlay-fts');
     document.getElementById('tb-fts')?.addEventListener('click', () => FullText.open());
     if (!FullText.el) return;
     pageEl('fts-close').addEventListener('click', () => FullText.close());
     pageEl('fts-go').addEventListener('click', () => void FullText.run());
+    pageEl('fts-zip').addEventListener('click', () => void FullText.saveZip());   // 【追加 0.2851】
     pageEl('fts-q').addEventListener('keydown', e => { if ((e as KeyboardEvent).key === 'Enter' && !imeBusy(e as KeyboardEvent)) { e.preventDefault(); if (!FullText.running) void FullText.run(); } });
     FullText.el.addEventListener('click', e => { if (e.target === FullText.el) FullText.close(); });
     initModal(FullText.el, () => FullText.isOpen(), () => FullText.close());   // 【追加 0.1245】<dialog>
