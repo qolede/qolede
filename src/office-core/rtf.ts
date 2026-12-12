@@ -1,15 +1,14 @@
-import { DOC_TABLE_CELLS, EMF_RECORDS_RTF, ODT_DEPTH, RTF_GROUP_DEPTH, RTF_ROW_CELLS } from '../common/limits';   // 【変更 0.516】上限は台帳から
+import { DOC_TABLE_CELLS, ODT_DEPTH, RTF_GROUP_DEPTH, RTF_ROW_CELLS } from '../common/limits';   // 【変更 0.516】上限は台帳から
 import { cp437 } from '../common/zip';   // 【追加 0.769】RTF の 437 (DOS) の符号
 import { OfficeError, IMG_MIME, TABLE_CELLS_MSG, mediaFromBytes, toHex } from './prelude';
 import { dibToBmp } from './dib';
 import { alignGrid } from './doc';   // 【変更 0.953】.doc でも使うので doc へ移した
-import { Jtd } from './jtd';
+import { metafileSvg } from './metafile';
 import { shapesOf } from './rtf-shape';
 import type { OfficeUrls } from './prelude';
 import type { RtfShapeCtx } from './rtf-shape';
 import type { DocProps } from './cfb';
 import type { DocBrc, DocChp, DocImg, DocItem, DocModel, DocPap, DocPara, DocSect, DocTapCell } from './word-model';   // 【変更 0.442】0.441 までは 09-doc から
-import { splitWmfc } from '../common/wmfc';   // 【変更 0.3351】DynaCAD の貼り付けた表も使うので common へ移した
 // -------------------------------------------------------------------------------------------------
 // 【追加 0.405】RTF (リッチテキスト形式。.rtf) を読む
 //
@@ -309,33 +308,10 @@ export function readRtf(u8: Uint8Array, urls: OfficeUrls): DocModel & { info: Do
     }
     if (p.type === 'png' || p.type === 'jpeg') img.url = mediaFromBytes(data, urls, null).url;
     else if (p.type === 'dib') img.url = mediaFromBytes(dibToBmp(data), urls, null).url;
-    else if (p.type === 'emf') {
-      const v = Jtd.emfSvg(data, 0, data.length, EMF_RECORDS_RTF, true);
-      if (v) img.url = svgUrl(v.svg);
-    } else if (p.type === 'wmf') {
-      // 置ける形 (placeable) の頭 22 バイトは外し、一太郎の図形と同じ "METAFILE" の包装 (48 バイト。+36・+40 が 0.01 mm の幅・高さ) を付ける
-      let body = data;
-      if (body.length > 22 && body[0] === 0xD7 && body[1] === 0xCD && body[2] === 0xC6 && body[3] === 0x9A) body = body.subarray(22);
-      // EMF を包んだ WMF (注釈の WMFC に EMF が分けて入っている。Word が EMF の図の代わりに書く) は、中の EMF で描く。
-      // 描けなければ、WMFC の注釈を外した WMF の命令で描く (一太郎の WMF の読み方は WMFC があると読まないので)
-      const split = splitWmfc(body);
-      if (split.emf) {
-        const v = Jtd.emfSvg(split.emf, 0, split.emf.length, EMF_RECORDS_RTF, true);
-        if (v) img.url = svgUrl(v.svg);
-      }
-      body = split.wmf;
+    else if (p.type === 'emf' || p.type === 'wmf') {
       const ew = p.picw > 0 ? p.picw : Math.round(p.goalW * 2540 / 1440), eh = p.pich > 0 ? p.pich : Math.round(p.goalH * 2540 / 1440);
-      if (!img.url && ew > 0 && eh > 0 && body.length >= 18) {
-        const wrap = new Uint8Array(48 + body.length);
-        wrap.set([0x4D, 0x45, 0x54, 0x41, 0x46, 0x49, 0x4C, 0x45]);
-        const dv = new DataView(wrap.buffer);
-        dv.setUint32(32, 8, true);   // 写像モード (MM_ANISOTROPIC)
-        dv.setUint32(36, ew, true);
-        dv.setUint32(40, eh, true);
-        wrap.set(body, 48);
-        const v = Jtd.wmfSvg(wrap);
-        if (v) img.url = svgUrl(v.svg);
-      }
+      const svg = metafileSvg(p.type, data, ew, eh);   // 【変更 0.3462】描き方は metafile.ts に移した (.doc の図でも使う)
+      if (svg) img.url = svgUrl(svg);
     }
     images++;
     if (inShape) { const c = shapeStack[shapeStack.length - 1].ctx; if (!c.img && (c.props.shapeType === '75' || /^pib/.test(svName))) c.img = img; return; }
