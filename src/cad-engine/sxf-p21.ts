@@ -8,6 +8,19 @@ import { SxfAnnot } from './sxf-annot';
 import { SxfCheck } from './sxf-check';   // 【追加 0.1096】
 import { SxfGeodetic } from './sxf-geodetic';   // 【追加 0.1098】
 import { SxfHatchParser } from './sxf-hatch';   // 【追加 0.977】既定義ハッチングの角度   // 【追加 0.974】矢印・点マーカの形
+/** 【追加 0.3561】正規表現の \s と同じ空白の文字か (ほとんどの文字は 33〜159 なので先に「空白でない」と決める) */
+const isSpaceCode = (c: number) => c > 32 && c < 0xa0 ? false : c === 32 || (c >= 9 && c <= 13) || c === 0xa0 || c === 0x1680 || (c >= 0x2000 && c <= 0x200a) ||
+  c === 0x2028 || c === 0x2029 || c === 0x202f || c === 0x205f || c === 0x3000 || c === 0xfeff;
+/** 【追加 0.3561】文字 p の中の #数字 の数を out に足す (/#(\d+)/g と同じ。数字は 0〜9 のみ) */
+function hashRefs(p: string, out: number[]) {
+  const n = p.length;
+  for (let i = p.indexOf('#'); i >= 0 && i < n; i = p.indexOf('#', i)) {
+    let j = ++i, v = 0;
+    for (let c; j < n && (c = p.charCodeAt(j)) >= 48 && c <= 57; j++) v = v * 10 + (c - 48);
+    if (j > i) out.push(j - i > 15 ? Number(p.substring(i, j)) : v);
+    i = j;
+  }
+}
 // =================================================================================================
 // ====== P21 (STEP) 解析エンジン (SFCとは完全に独立) ======
 /**
@@ -268,6 +281,9 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
     const refsOf = (inst: P21Instance): number[] => {
       const out: number[] = [];
       for (const p of inst.params) {
+        // 【変更 0.3561】# の無い引数は飛ばし、引用符の無い引数は 1 字ずつ数字を拾う (正規表現は引用符のあるときだけ。同じ結果)
+        if (p.indexOf('#') < 0) continue;
+        if (p.indexOf("'") < 0) { hashRefs(p, out); continue; }
         const t = p.replace(/'(?:[^']|'')*'/g, '');
         for (const m of t.matchAll(/#(\d+)/g)) out.push(Number(m[1]));
       }
@@ -1141,7 +1157,7 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
   static parseAp202Instances(dataSection: string, instances: Map<number, any>, complexMeta: Map<number, any>) {
     let pos = 0;
     while (pos < dataSection.length) {
-      while (pos < dataSection.length && /\s/.test(dataSection[pos])) pos++;
+      while (pos < dataSection.length && isSpaceCode(dataSection.charCodeAt(pos))) pos++;   // 【変更 0.3561】正規表現の \s を 1 字ずつ試さない (同じ文字)
       if (pos >= dataSection.length || dataSection.startsWith("ENDSEC", pos)) break;
       if (dataSection.startsWith("/*", pos)) {
         // 【バグ修正 0.131】閉じていないコメントで無限ループしていた。
@@ -1168,7 +1184,7 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
       if (eqIdx < 0) break;
       const id = parseInt(dataSection.substring(pos + 1, eqIdx).trim());
       let afterEq = eqIdx + 1;
-      while (afterEq < dataSection.length && /\s/.test(dataSection[afterEq])) afterEq++;
+      while (afterEq < dataSection.length && isSpaceCode(dataSection.charCodeAt(afterEq))) afterEq++;
       if (dataSection[afterEq] === '(') {
         const closeParen = P21Reader.findMatchingParen(dataSection, afterEq);
         if (closeParen < 0) break;
@@ -1252,11 +1268,13 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
         pos = nextSemi + 1;
       } else {
         // 【修正 0.209】引用符の中の ; では切らない ('A;B' のような文字で、その後ろの #nn を別の実体と読み違えていた)
+        // 【変更 0.3561】字を取り出さず符号で比べる (39 = '、59 = ;)
         let semi = afterEq, inQ = false;
-        while (semi < dataSection.length) {
-          const ch = dataSection[semi];
-          if (ch === "'") inQ = !inQ;
-          else if (ch === ';' && !inQ) break;
+        const dl = dataSection.length;
+        while (semi < dl) {
+          const ch = dataSection.charCodeAt(semi);
+          if (ch === 39) inQ = !inQ;
+          else if (ch === 59 && !inQ) break;
           semi++;
         }
         const line = dataSection.substring(afterEq, semi).trim();

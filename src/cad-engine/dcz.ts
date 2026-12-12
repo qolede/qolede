@@ -934,9 +934,16 @@ function assignParts({ nRows, U32, B, pt }: DczRows, recs: DczRec[], defs: Def[]
     const span = defs.map(d => { const s = U32(d.row - 6, 4), n = U32(d.row - 6, 8), ok = s === pos && n > 0; pos += n; return ok ? [s, n] : null; });
     const base = recs.find(rec => rec.part && rec.r > defsEnd)?.r ?? -1;
     const bySpan = base >= 0 && span.every(s => s) && base + pos <= nRows;
+    // 【変更 0.3561】範囲 (始まりの順に隙間なく並ぶ) は二分探索で引く。0.3551 までは記録ごとに部品の表を頭から探し、
+    //   部品の多い図面 (p1-2 など) で記録の数 × 部品の数の手間だった
+    const spanOf = (r: number) => {
+      let lo = 0, hi = defs.length - 1, k = -1;
+      while (lo <= hi) { const mid = (lo + hi) >> 1; if (base + span[mid]![0] <= r) { k = mid; lo = mid + 1; } else hi = mid - 1; }
+      return k >= 0 && r < base + span[k]![0] + span[k]![1] ? defs[k] : undefined;
+    };
     for (const rec of recs) {
       if (!rec.part) continue;
-      const d = bySpan ? defs.find((_, k) => rec.r >= base + span[k]![0] && rec.r < base + span[k]![0] + span[k]![1]) : defs.find(dd => inside(rec, dd));
+      const d = bySpan ? spanOf(rec.r) : defs.find(dd => inside(rec, dd));
       if (d) { d.flagged = true; if (!rec.hidden) d.ents.push({ t: rec.t, rows: rec.r, n: rec.n }); }
     }
     if (!defs.some(d => d.flagged)) {
@@ -954,8 +961,12 @@ function assignParts({ nRows, U32, B, pt }: DczRows, recs: DczRec[], defs: Def[]
         //   01　位置図の描かれない中身はこの数が 0 (ほかに 0 なのは 参考図の「横断図」・本流NO.20 の「500」など、縮小画像に写っていない表)
         if (!runTable({ U32 }, q, m, tot) || (m > 2 && !(defs[k].prefixed && U32(q - 1, 0) === 0 && U32(q - 1, 4) === 1 && B(q - 1, 8) !== 0 && U32(q, 12) === 0))) continue;
         const from = q + m, to = from + tot, d = defs[k++];
-        for (const rec of recs) {
-          if (rec.r >= from && rec.r < to && rec.t !== 0x98) { if (!rec.hidden) d.ents.push({ t: rec.t, rows: rec.r, n: rec.n }); rec.part = true; }
+        // 【変更 0.3561】記録は行の順に並ぶので、from 以上の最初の記録を二分探索で探し、to までだけ見る (0.3551 までは表ごとに記録の全部を見た)
+        let lo = 0, hi = recs.length;
+        while (lo < hi) { const mid = (lo + hi) >> 1; if (recs[mid].r < from) lo = mid + 1; else hi = mid; }
+        for (let i = lo; i < recs.length && recs[i].r < to; i++) {
+          const rec = recs[i];
+          if (rec.t !== 0x98) { if (!rec.hidden) d.ents.push({ t: rec.t, rows: rec.r, n: rec.n }); rec.part = true; }
         }
         q = Math.max(q, to - 1);
       }
