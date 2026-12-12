@@ -692,6 +692,7 @@
       /* 【追加 0.3142】目次の行: 見出し・リーダー・ページ番号。リーダーが残りを埋め、ページ番号は右端 (縦書きでは下端)。点は字の高さの中ほど */
       .jtd-page .jtd-toc { display: flex; align-items: baseline; }
       .jtd-page .jtd-toc > .jtd-toc-t { flex: 0 1 auto; min-inline-size: 0; }
+      .jtd-page.jtd-fmt .ofd-p.jtd-toc > span { line-height: inherit; }   /* 【追加 0.3144】3 つの箱は段落の行の送りのまま (中の span の 1em の上限 (0.393) を受けると目次の行が詰まった) */
       .jtd-page .jtd-toc > .jtd-ldr { flex: 1 1 0; min-inline-size: 1em; block-size: .8em; text-indent: 0; margin-inline: .1em; }
       .jtd-page .jtd-toc > .jtd-toc-n { flex: none; text-indent: 0; white-space: nowrap; }
       .jtd-page .jtd-ldr-100 { background: radial-gradient(circle, currentColor .05em, transparent .065em) left center / .3333em 100% repeat-x; }
