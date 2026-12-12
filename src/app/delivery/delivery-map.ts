@@ -71,7 +71,7 @@ export const DeliveryMap = {
     const out: GeoBox[] = [];
     for (const f of SpecCheck.scanned) {
       const p = String(f.customPath || f.name);
-      if (!/(^|\/)INDEX_[CD]\.XML$/i.test(p)) continue;
+      if (!/(^|\/)INDEX_(?:[CD]|[A-Z]C)\.XML$/i.test(p)) continue;   // 【変更 0.2951】農林水産省の INDEX_MC・INDEX_EC も
       try { out.push(...boxesFromIndex(await detectEncodingAndReadText(f))); } catch (e) { ignored('読めない管理ファイルは簡易整合確認が知らせる', e); }
     }
     return out;

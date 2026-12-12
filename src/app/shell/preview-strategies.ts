@@ -2,6 +2,7 @@ import { errorKind, failReason, failText, goneErrorOf } from '../../common/error
 import { devLog } from '../../common/ignore';   // 【追加 0.1121】
 import { html, setHtml } from '../../common/html';   // 【追加 0.547】
 import { pageEl, showToast } from '../base/prelude';
+import { foreignFormatMessage } from '../../common/foreign-formats';   // 【追加 0.2951】
 import { InitialFit, NativePdfBar, ViewTheme } from '../base/view-prefs';   // 【変更 0.444】0.443 までは 00-prelude から
 import { CadRenderer } from '../formats/cad/cad-renderer';
 import { cancelCadParse, parseCadInWorker } from '../formats/cad/cad-worker-pool';   // 【変更 0.1563】0.1562 までは cad-renderer の出し直しから
@@ -522,6 +523,10 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
   unsupported: async (fileData, _viewImageEl, token) => {
     // 【追加 0.954】フォルダの中の ZIP は目次と「ツリーに広げる」を出す (delivery/zip-in-folder)
     if (ArchiveView.show && await ArchiveView.show(fileData, token)) return;
+    // 【追加 0.2951】名前から分かる、表示できない形式 (Outlook のメール・OneNote・Publisher・XPS など) は、形式の名前と開けるソフトを出す
+    //   (中身を文字として推し量ると、バイナリの断片が文字に見えることがあるので、その前に)
+    const foreign = foreignFormatMessage(fileData.name);
+    if (foreign) { showUnsupported(foreign); return; }
     // 【追加 0.179】拡張子からは種類が分からなくても、中身が文字なら文字として出す
     if (fileData.file && await TextView.tryGuess(fileData, token)) return;
     if (isPreviewStale(token)) return;
