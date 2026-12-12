@@ -46,6 +46,35 @@ export function readDwgEmbeddedMtext(r: DwgBitReader, T: () => string): DwgEmbed
   const text = T();
   return { ins, xdir, width, height, attachment, text };
 }
+/**
+ * 【追加 0.2842】埋め込まれた複数行の文字の後ろ (文字の後から属性のタグの前まで) を読み飛ばす。データの流れの分だけ (ハンドルはハンドルの流れ)。
+ * 並びは LibreDWG (GPL-3.0) の dwg_spec_shared.h の AcDbMTextObjectEmbedded_fields (2026-11-21 の 8a704bc で ODA に合わせて決まった) に従った:
+ * 行間の種類 BS・倍率 BD・不明 B・背景の印 BL (17 のビットがあれば 倍率 BD・色 CMC・透過 BL)、注釈の尺度 (印 B が立てば 版 BS・既定 B・
+ * 無視 BL・X 軸 3BD・挿入点 3BD・四角の幅と高さ・広がりの幅と高さ BD 4 つ・段組の種類 BS (1 = 断片の数 BL、2 = 高さの数 BL、
+ * 段の幅・間 BD・自動の高さ B・流れの逆 B、自動でない 2 は高さ BD を数だけ))、注釈のデータの大きさ BS (0 でなければそのバイトと BS)
+ */
+export function skipDwgEmbeddedMtextTail(r: DwgBitReader, T: () => string, v: number): void {
+  r.readBS(); r.readBD(); r.readBit();
+  const bg = r.readBL();
+  if (bg & 17) { r.readBD(); readDwgCmc(r, T, v); r.readBL(); }
+  if (r.readBit()) {
+    if (r.readBS() > 10) throw new RangeError('複数行の属性の注釈の尺度の版が正しくありません');
+    r.readBit(); r.readBL(); r.read3BD(); r.read3BD();
+    r.readBD(); r.readBD(); r.readBD(); r.readBD();
+    let ct = r.readBS();
+    if (ct > 2) ct = 0;
+    if (ct) {
+      const n = r.readBL();
+      if (!(n >= 0 && n <= MAX)) throw new RangeError('複数行の属性の段の数が正しくありません: ' + n);
+      r.readBD(); r.readBD();
+      const auto = r.readBit();
+      r.readBit();
+      if (!auto && ct === 2) for (let i = 0; i < n; i++) r.readBD();
+    }
+  }
+  const sz = r.readBS();
+  if (sz > 0) { r.skip(sz * 8); r.readBS(); }
+}
 
 /** MULTILEADER の読み取りの結果 (描くのに使う分だけ) */
 export interface DwgMLeader {
