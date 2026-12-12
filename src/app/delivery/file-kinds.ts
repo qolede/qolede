@@ -44,6 +44,7 @@ export const FileTypeConfig = {
       'webp', 'gif', 'png', 'apng', 'svg', 'svgz', 'bmp', 'ico', 'cur', 'jxl',   // 【変更 0.250】svgz
       'heic', 'heif', 'heifs', 'heics', 'avci', 'avcs', 'hif', 'avif',
       'jp2', 'j2k', 'j2c', 'jpx', 'jpf', 'jpc',   // 【追加 0.606】JPEG 2000 (PDFium で描いて PNG にして出す)
+      'xdw', 'xbd',   // 【追加 0.2662】DocuWorks の文書・バインダー (1 ページずつ絵にして画像と同じく出す。formats/xdw)
       'jxr', 'hdp', 'wdp'   // 【追加 0.736】JPEG XR (jxl とともに同梱の部品で復号する。formats/image/jxl-jxr)
     ],
     icon: '🖼'
@@ -171,6 +172,7 @@ export const Icons = {
   // ファイル名 (拡張子) から種類を決める
   kindOf(name: string | null | undefined) {
     const ext = fileExt(name);
+    if (ext === 'xdw' || ext === 'xbd') return 'doc';   // 【追加 0.2662】DocuWorks は文書の印 (表示は画像と同じ道)
     if (FileTypeConfig.image.exts.includes(ext)) return 'photo';
     if (FileTypeConfig.cad.exts.includes(ext)) return 'cad';
     if (ext === 'pdf') return 'pdf';

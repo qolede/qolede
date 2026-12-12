@@ -12,7 +12,7 @@ Qolédé での扱い: PDF は WEBブラウザの PDF 表示 (標準PDF) か、�
 
 ## image（画像）
 
-Qolédé での扱い: 画像として表示。TIFF・JPEG 2000・JPEG XL・JPEG XR は同梱の部品でも表示できる。HEIC・HEIF は WEBブラウザに任せるので、Safari など対応するものでだけ表示 (Edge・Chrome では表示できない)。
+Qolédé での扱い: 画像として表示。TIFF・JPEG 2000・JPEG XL・JPEG XR は同梱の部品でも表示できる。DocuWorks の文書は同梱の部品で 1 ページずつ絵にして表示する。HEIC・HEIF は WEBブラウザに任せるので、Safari など対応するものでだけ表示 (Edge・Chrome では表示できない)。
 
 | 拡張子 | 形式名 | 簡単な説明 | 規格・仕様 | 参考URL |
 |---|---|---|---|---|
@@ -30,6 +30,7 @@ Qolédé での扱い: 画像として表示。TIFF・JPEG 2000・JPEG XL・JPEG
 | avif | AVIF（AV1 Image File Format） | 動画符号化 AV1 で静止画を符号化し HEIF コンテナに格納する形式。高圧縮と HDR 対応が特徴。 | AOMedia の AVIF 仕様（コンテナは ISO/IEC 23008-12 ベース） | https://ja.wikipedia.org/wiki/AVIF |
 | jp2, j2k, j2c, jpx, jpf, jpc | JPEG 2000 | ウェーブレット変換を使う JPEG の後継形式。可逆圧縮や段階的表示に対応する。jp2 が基本のファイル形式、jpx は Part 2 拡張、j2k/j2c/jpc は裸のコードストリーム。 | ISO/IEC 15444-1 = ITU-T T.800 | https://ja.wikipedia.org/wiki/JPEG_2000 |
 | jxr, hdp, wdp | JPEG XR | Microsoft の HD Photo を基に標準化された画像形式。可逆・非可逆圧縮と高ビット深度・HDR に対応する。hdp・wdp は前身の HD Photo / Windows Media Photo の拡張子。 | ISO/IEC 29199-2 = ITU-T T.832 | https://ja.wikipedia.org/wiki/JPEG_XR |
+| xdw, xbd | DocuWorks 文書・バインダー | 富士フイルムビジネスイノベーション（旧富士ゼロックス）の文書管理ソフト DocuWorks の文書（xdw）と、文書を束ねたバインダー（xbd）。スキャンした書類や、ほかのソフトから印刷して作った文書が入り、官公庁の配布資料や工事の書類で使われることがある。Qolédé では 1 ページずつ絵にして画像と同じく表示する（読み取りは EZPZ File XDW の部品、MIT）。合言葉・電子証明書で保護された文書は開けない。 | 非公開（EZPZ File XDW が公開の見本から調べた仕様書 docs/spec/XDW-FORMAT.md） | https://ja.wikipedia.org/wiki/DocuWorks |
 
 ## cad（CAD図面）
 
