@@ -5,6 +5,8 @@ import type { DocShape } from './rtf-shape';
 export interface DocChp {
   b: boolean; i: boolean; u: number; strike: boolean; sz: number; color: string | null; hl: string | null; va: number; vanish: boolean;
   fA: string | null; fE: string | null; spec: boolean; pic: number | null; istdC: number;
+  /** 【追加 0.3484】記号 (sprmCSymbol): 書体の名前と文字の番号 (Symbol・Wingdings は私用領域 F0xx) */
+  symF?: string | null; sym?: number;
 }
 /** 段落の書式 (長さは twip。tdef・shd80・shd は行の書式の位置 [始め, 終わり]) */
 export interface DocPap {
