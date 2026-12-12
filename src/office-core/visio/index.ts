@@ -11,6 +11,7 @@ import type { DocProps } from '../cfb';
 import { layoutPage } from './model';
 import type { DrawPage, VDoc } from './model';
 import { readVsdx } from './vsdx';
+import { readVsd } from './vsd';
 import { renderVisio } from './render';
 
 export interface VisioInfo { pages: number; masters: number; thumbOnly: boolean; }
@@ -127,10 +128,35 @@ export function summaryThumbnail(bytes: Uint8Array | null): { bytes: Uint8Array;
   return null;
 }
 
-/** OLE の複合文書の Visio の図面 (.vsd など)。今は縮小画像だけ */
+/** 【追加 0.2933】OLE の複合文書の Visio の図面 (.vsd・.vss・.vst)。版 6・11 は図形を描き、読めない・版 5 は縮小画像 */
+export function openVsd(main: Uint8Array | null, summary: Uint8Array | null, format: string, props: DocProps, urls: OfficeUrls, destroy: () => void) {
+  let why = '';
+  if (main && main.length > 0x1a) {
+    const ver = main[0x1a];
+    if (ver === 6 || ver === 11) {
+      try {
+        const r = readVsd(main);
+        const doc = r.doc;
+        const shown = doc.pages.filter(p => !p.background);
+        const list = shown.length ? shown : doc.pages;
+        if (list.length && (list.some(p => p.shapes.length) || !summaryThumbnail(summary))) {
+          const app = { ...props, application: props.application || 'Microsoft Visio' };
+          return visioDoc(format, app, { pages: list.length, masters: doc.masters.size, thumbOnly: false }, list.map(p => p.name),
+            list.map(p => () => layoutPage(doc, p, { maxItems: VISIO_ITEMS })), r.notes, urls, destroy);
+        }
+        why = '図面に図形が無いため、';
+      } catch (e) {
+        why = '図面を読めなかったため (' + String((e as Error)?.message || e) + ')、';
+      }
+    } else why = (ver <= 5 ? 'Visio 5 以前の形式' : 'Visio の版 ' + ver + ' の形式') + 'の図形は読めないため、';
+  }
+  return openVsdThumb(summary, format, props, urls, destroy, why);
+}
+
+/** OLE の複合文書の Visio の図面 (.vsd など) の縮小画像 */
 export function openVsdThumb(summary: Uint8Array | null, format: string, props: DocProps, urls: OfficeUrls, destroy: () => void, why: string) {
   const t = summaryThumbnail(summary);
   const app = { ...props, application: props.application || 'Microsoft Visio' };
-  if (!t) throw new OfficeError('Visio 2003〜2010 の図面 (.vsd) です。' + why + 'この図面には縮小画像も無いため、表示できません。Visio・Visio Viewer で開いてください。');
+  if (!t) throw new OfficeError('Visio 2010 以前の図面 (.vsd) です。' + why + 'この図面には縮小画像も無いため、表示できません。Visio・Visio Viewer で開いてください。');
   return visioDoc(format, app, { pages: 1, masters: 0, thumbOnly: true }, ['縮小画像'], [() => fitThumb(thumbPage(t.bytes, t.kind, '縮小画像'), t.bytes, t.kind)], [why + THUMB_NOTE], urls, destroy);
 }
