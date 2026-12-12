@@ -199,7 +199,7 @@ export function hidePop(pop: HTMLElement) {
 // 最後 (window の泡の段) で取り消す。それでもブラウザが閉じたとき (close) は、窓の閉じる処理を呼んで見た目と合わせる
 export function modalShow(el: HTMLElement) {
   if (el instanceof HTMLDialogElement && !el.open && el.isConnected) {
-    try { el.showModal(); } catch (e) { ignored('開けないときは今までどおり z-index の順で出る', e); }
+    try { el.showModal(); } catch (e) { ignored('開けないときは最前面でないだけで、そのまま出る', e); }
   }
 }
 export function modalHide(el: HTMLElement) {

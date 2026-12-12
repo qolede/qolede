@@ -118,7 +118,7 @@
       #settings-pop[hidden], #print-pop[hidden] { display: none; }
       #settings-pop h2, #print-pop h2 { margin: 0 0 6px; font-size: 14px; }
       #settings-pop {
-        z-index: 200;
+        /* 【削除 0.3758】z-index: 200 (popover・<dialog> で最前面 (top layer) に出るので効かない) */
         width: min(450px, calc(100vw - 20px));   /* 広い画面での見た目を変えないよう、上限は 420 → 450 にした (0.902) */
         /* 【追加 0.865】⚙ の分類の見出しと、設定を探す欄 (改良案 U21) */
         #set-search { width: 100%; box-sizing: border-box; margin: 2px 0 6px; padding: 4px 8px; font: inherit; font-size: 13px;
@@ -128,7 +128,7 @@
         .set-sec .set-row:first-of-type { border-top: none; }
         /* 【追加 0.917】⚙ の下端の「すべて初期値に戻す」 */
         #set-reset-all { margin-top: 12px; padding-top: 8px; border-top: 2px solid #cfd8dc; display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
-        #set-reset-all-btn { font: inherit; padding: 4px 12px; border: 1px solid #c62828; border-radius: 6px; background: #fff; color: #c62828; cursor: pointer; }
+        #set-reset-all-btn { font: inherit; padding: 4px 12px; border: 1px solid var(--c-error); border-radius: 6px; background: #fff; color: var(--c-error); cursor: pointer; }
         #set-reset-all-btn:hover, #set-reset-all-btn:focus-visible { background: #ffebee; }
         /* 【追加 0.204】設定の右上の × (閉じる) */
         .pop-close {
@@ -217,7 +217,7 @@
       }
       /* 【追加 0.201】印刷 (PrintUi)。パネルは ⚙ の設定と同じ形 */
       #print-pop {   /* 【変更 0.1675】設定と同じ形の所は上の #settings-pop, #print-pop に */
-        z-index: 210;
+        /* 【削除 0.3758】z-index: 210 (popover・<dialog> で最前面 (top layer) に出るので効かない) */
         width: min(470px, calc(100vw - 20px));   /* 【修正 0.902】上限は 440 → 470 */
         .pr-what { margin: 0 0 6px; word-break: break-all; }
         /* 【追加 0.863】印刷の予告の 1 行 (改良案 U19) */
@@ -350,7 +350,7 @@
         position: fixed;
         top: calc(var(--tb-bottom) + 6px);
         inset-inline-end: 10px;
-        z-index: 205;
+        /* 【削除 0.3758】z-index: 205 (popover・<dialog> で最前面 (top layer) に出るので効かない) */
         display: flex;
         flex-direction: column;
         min-width: 12em;
@@ -542,7 +542,7 @@
         .pr-auth .pr-auth-count th, .pr-auth .pr-auth-count td { font-size: 10pt; padding: 1.4mm 3mm; border: 0; text-align: left; font-weight: normal; white-space: nowrap; }
         .pr-auth .pr-auth-count td.c-n { text-align: right; min-width: 14mm; font-weight: bold; }
         .pr-auth .pr-auth-count tr.c-total th, .pr-auth .pr-auth-count tr.c-total td { border-bottom: 0.2mm solid #999; }
-        .pr-auth .pr-auth-count tr.c-bad th, .pr-auth .pr-auth-count tr.c-bad td.c-n { color: #c62828; font-weight: bold; }
+        .pr-auth .pr-auth-count tr.c-bad th, .pr-auth .pr-auth-count tr.c-bad td.c-n { color: var(--c-error); font-weight: bold; }
         .pr-auth .pr-auth-count tr.c-part th, .pr-auth .pr-auth-count tr.c-part td.c-n { color: #8a5300; font-weight: bold; }
         .pr-auth .pr-auth-count td.c-d { color: #333; }
         .pr-auth .pr-auth-extra { margin-top: 3mm; border-top: 0; }
@@ -566,7 +566,7 @@
         .pr-auth .pr-auth-tbl tr.pr-auth-head td { background: #eef0f3; font-weight: bold; break-after: avoid; }
         .pr-auth .pr-auth-tbl tr.auth-ok td.c-res { color: #0d47a1; font-weight: bold; }
         .pr-auth .pr-auth-tbl tr.auth-ng td { background: #ffe3e3; }
-        .pr-auth .pr-auth-tbl tr.auth-ng td.c-res { color: #c62828; font-weight: bold; }
+        .pr-auth .pr-auth-tbl tr.auth-ng td.c-res { color: var(--c-error); font-weight: bold; }
         .pr-auth .pr-auth-tbl tr.auth-part td { background: #fff4d6; }
         .pr-auth .pr-auth-tbl tr.auth-part td.c-res { color: #8a5300; font-weight: bold; }
         .pr-auth .pr-auth-tbl tr.auth-none td.c-res { color: #555; }
