@@ -15,6 +15,8 @@
 //              3 行目 = 半径)、0x8b 円弧 (4 行目 = 始まりの角度と開きの角度、度)、0x8e 文字 (5〜8 行目 = 字の枠の四隅、
 //              字の幅と高さの行 (u32 5) の後に書体名、本文の行 (u32 = 本文の行数。8 バイト目から 24 バイトずつ))、
 //              0x8c 楕円 (3 行目 = 中心、4 行目 = 長軸の半分、5 行目 = 傾き θ (短軸 = 長軸 × sin θ) と長軸の向き。0.1371)、
+//              0x8d 楕円弧 (0x8c と同じ 3〜5 行目に、6 行目 = 始まりの角度と開きの角度 (度、楕円の媒介変数の角度)、7・8 行目 = 両端の点。0.2401)、
+//              0x89 傾いた長方形 (3〜6 行目 = 四隅 (3 行目の 4 バイト目の u32 = 4)、7 行目 = 中心、8 行目 = 幅と高さ、9 行目 = 角度。0.2401)、
 //              0xa5 引出線付きの文字、0x85 点の印、0x95 矢印、0x10 部品の配置 (2 行目 = 位置と部品の番号、3 行目 = 倍率、
 //              5・6 行目 = 回転と倍率の行列)。部品の番号は、図面の後ろの部品の表 (縮尺の文字「1:1」で終わる 7 行) の順。
 //     まとまり 【追加 0.1677】まとまり (グループ) の表 (「u32 0、件数 + 1、合計」と「種類、始まり、行数」の行) の後に中身。中身は
@@ -825,6 +827,32 @@ function dczEmitter(c: {
         if (Y(h0 + 3) !== 0) return false;
         const rad = rot * Math.PI / 180, q = P(c, xf), m = P(new Point2D(c.x + a * Math.cos(rad), c.y + a * Math.sin(rad)), xf);
         push(new CadEllipse(q, new Point2D(m.x - q.x, m.y - q.y), Math.sin(th * Math.PI / 180), 0, Math.PI * 2, pr)); count('楕円'); return true;
+      }
+      case 0x8d: {
+        // 【追加 0.2401】楕円弧 (見本 168 個のうち 6 個に 381 個。016 の杭の切断線の波・鉄筋の断面の端など)。0.2281 までは描かなかった。
+        //   3〜5 行目は 0x8c の楕円と同じ。6 行目 = 始まりの角度と開きの角度 (度。楕円の媒介変数の角度で、見た目の角度ではない)、
+        //   7・8 行目 = 始まりと終わりの点。3〜6 行目から計算した両端の点は、見本の 518 個すべて (消したものも) で 7・8 行目と一致した。
+        //   開きが負のものは見本に無いが、始まりと終わりを入れ替えて描く (0x8b の円弧と同じ)
+        const c = pt(h0 + 2), a = X(h0 + 3), th = X(h0 + 4), rot = Y(h0 + 4), s0 = X(h0 + 5), sw = Y(h0 + 5);
+        if (n < 8 || !c || !(a > 0 && ok(a)) || !(th > 0 && th <= 90) || !ok(rot) || !ok(s0) || !ok(sw)) throw new Error('楕円弧の中心・軸・角度が読めない');
+        if (Y(h0 + 3) !== 0) return false;
+        const rad = rot * Math.PI / 180, q = P(c, xf), m = P(new Point2D(c.x + a * Math.cos(rad), c.y + a * Math.sin(rad)), xf);
+        let sp = (sw >= 0 ? s0 : s0 + sw) * Math.PI / 180, ep = sp + Math.min(Math.abs(sw), 360) * Math.PI / 180;
+        if (xf) {
+          // 部品を裏返して置いたとき (行列式が負) は、短軸の向きが逆になるので媒介変数の角度の符号を変える (θ → −θ)
+          const o = xf(new Point2D(0, 0)), ux = xf(new Point2D(1, 0)), uy = xf(new Point2D(0, 1));
+          if ((ux.x - o.x) * (uy.y - o.y) - (ux.y - o.y) * (uy.x - o.x) < 0) { const t0 = sp; sp = -ep; ep = -t0; }
+        }
+        push(new CadEllipse(q, new Point2D(m.x - q.x, m.y - q.y), Math.sin(th * Math.PI / 180), sp, ep, pr)); count('楕円弧'); return true;
+      }
+      case 0x89: {
+        // 【追加 0.2401】傾いた長方形 (見本 p7-50 の柱の台の 10 mm 角、p4-3 の 50 × 0.15 の板など)。0.2281 までは描かなかった。
+        //   3〜6 行目 = 四隅 (3 行目の 4 バイト目の u32 = 4)、7 行目 = 中心、8 行目 = 幅と高さ、9 行目 = 角度 (度)。
+        //   四隅の辺の長さは 8 行目の幅と高さに合う。四隅を結んだ閉じた折れ線で描く
+        if (n < 6 || U32(h0 + 2, 4) !== 4) throw new Error('傾いた長方形の四隅が読めない');
+        const vs = [2, 3, 4, 5].map(k => pt(h0 + k));
+        if (vs.some(p => !p)) throw new Error('傾いた長方形の四隅が読めない');
+        push(new CadPolyline((vs as Point2D[]).map(p => new CadPolyline.Vertex(P(p, xf))), true, pr)); count('傾いた長方形'); return true;
       }
       case 0x96: case 0x97: {
         // 【追加 0.1361】画像の枠。描く側 (app の sxf-raster) は 1 点目 = 左下、2 点目 = 左上、3 点目 = 右上

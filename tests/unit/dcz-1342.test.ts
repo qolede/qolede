@@ -591,3 +591,85 @@ describe('DczReader 0.1771', () => {
     expect([b.minX, b.minY, b.maxX, b.maxY].every(Number.isFinite)).toBe(true);
   });
 });
+
+// 【追加 0.2401】0x8d 楕円弧・0x89 傾いた長方形 (DynaCAD を OSS と比べる途中、見本 168 個で描いていない種類として見つけた)
+describe('DczReader 0.2401', () => {
+  const table = (min: [number, number], max: [number, number], base: [number, number], start: number, nRows: number, refs: number): Row[] => [
+    f64(u32(u32(row(), 4, start), 8, nRows), min[0], min[1]), f64(u32(row(), 4, refs), max[0], max[1]), f64(row(), base[0], base[1]),
+    f64(row(), 0, 90), f64(row(), 1, 1), f64(row(), 1, 1), bytes(row(), 8, sj('1:1'))
+  ];
+  const insert = (k: number, at: [number, number], m = [1, 0, 0, 1]) => [...head(0x10, 7, 1, 1, [at[0] - 5, at[1] - 5], [at[0] + 5, at[1] + 5]), bytes(u32(P(0x10, at[0], at[1]), 4, k), 0, [0x10]), P(0x10, 1, 1), P(0x10, 0, 0), P(0x10, m[0], m[1]), P(0x10, m[2], m[3])];
+  /** 楕円弧の記録 (見本と同じ 8 行): 中心・長軸の半分・傾き θ と向き・始まりと開き・両端の点 */
+  const ellArc = (c: [number, number], a: number, th: number, rot: number, s0: number, sw: number, part = false) => {
+    const b = a * Math.sin(th * Math.PI / 180), R = rot * Math.PI / 180;
+    const at = (deg: number): [number, number] => { const t = deg * Math.PI / 180; return [c[0] + a * Math.cos(t) * Math.cos(R) - b * Math.sin(t) * Math.sin(R), c[1] + a * Math.cos(t) * Math.sin(R) + b * Math.sin(t) * Math.cos(R)]; };
+    const p0 = at(s0), p1 = at(s0 + sw);
+    return [...head(0x8d, 8, 1, 1, [c[0] - a, c[1] - a], [c[0] + a, c[1] + a], part), u32(P(0x8d, c[0], c[1]), 4, 1), P(0x8d, a, 0), P(0x8d, th, rot), P(0x8d, s0, sw), P(0x8d, p0[0], p0[1]), P(0x8d, p1[0], p1[1])];
+  };
+  /** 描いた楕円の媒介変数 t の点 */
+  const onEllipse = (e: CadEllipse, t: number) => {
+    const c = e.center(), m = e.majorAxisEndpoint(), k = e.minorRatio();
+    return [c.x + m.x * Math.cos(t) - m.y * k * Math.sin(t), c.y + m.y * Math.cos(t) + m.x * k * Math.sin(t)];
+  };
+
+  test('0x8d の楕円弧を、6 行目の始まりと開き (媒介変数の角度) で描く。両端は 7・8 行目の点 (見本 001 の数)', () => {
+    nextId = 1;
+    ParseWarn.reset();
+    const rows = ellArc([256.18192, -99.972699], 0.0678, 76.768028, 355.33105, 279.82812, 66.321706);
+    const doc = DczReader.parse(build([...layers(['テスト']), ...line([0, 0], [100, 0]), ...rows]));
+    expect(ParseWarn.count).toBe(0);
+    const e = doc._entities.find(x => x instanceof CadEllipse) as CadEllipse;
+    expect(e).toBeTruthy();
+    expect(e.minorRatio()).toBeCloseTo(Math.sin(76.768028 * Math.PI / 180), 9);
+    const s = onEllipse(e, e.startParam()), t = onEllipse(e, e.endParam());
+    expect(s[0]).toBeCloseTo(256.18816, 4); expect(s[1]).toBeCloseTo(-100.03846, 4);
+    expect(t[0]).toBeCloseTo(256.24625, 4); expect(t[1]).toBeCloseTo(-99.993804, 4);
+    expect(doc._dcz?.counts['楕円弧']).toBe(1);
+    expect(doc._dcz?.ignored['8d']).toBeUndefined();
+  });
+
+  test('開きが負の楕円弧は、始まりと終わりを入れ替えて同じ弧を描く', () => {
+    nextId = 1;
+    const doc = DczReader.parse(build([...layers(['テスト']), ...line([0, 0], [100, 0]), ...ellArc([0, 0], 10, 30, 0, 90, -60)]));
+    const e = doc._entities.find(x => x instanceof CadEllipse) as CadEllipse;
+    expect(e.startParam()).toBeCloseTo(30 * Math.PI / 180); expect(e.endParam()).toBeCloseTo(90 * Math.PI / 180);
+  });
+
+  test('裏返して置いた部品の楕円弧は、写した両端の間を描く', () => {
+    nextId = 1;
+    ParseWarn.reset();
+    const part = ellArc([0, 0], 10, 30, 20, 10, 80, true);
+    const rows: Row[] = [
+      ...layers(['テスト']), ...line([0, 0], [1, 0]),
+      ...insert(1, [100, 0], [-1, 0, 0, 1]),   // 左右に裏返す
+      ...table([-10, -10], [10, 10], [0, 0], 0, 8, 1), ...part,
+    ];
+    const doc = DczReader.parse(build(rows));
+    expect(ParseWarn.count).toBe(0);
+    const e = doc._entities.find(x => x instanceof CadEllipse) as CadEllipse;
+    // 部品の中の両端 (7・8 行目) を左右に裏返して 100 ずらした点が、描いた弧の両端 (向きは逆になる)
+    const dv = (r: Row) => new DataView(r.buffer);
+    const a = [100 - dv(part[6]).getFloat64(16, true), dv(part[6]).getFloat64(24, true)], b = [100 - dv(part[7]).getFloat64(16, true), dv(part[7]).getFloat64(24, true)];
+    const s = onEllipse(e, e.startParam()), t = onEllipse(e, e.endParam());
+    expect(s[0]).toBeCloseTo(b[0], 6); expect(s[1]).toBeCloseTo(b[1], 6);
+    expect(t[0]).toBeCloseTo(a[0], 6); expect(t[1]).toBeCloseTo(a[1], 6);
+    // 弧の真ん中も裏返した中ほどの点
+    const mid = onEllipse(e, (e.startParam() + e.endParam()) / 2), R = 20 * Math.PI / 180, bb = 10 * Math.sin(30 * Math.PI / 180), tm = 50 * Math.PI / 180;
+    expect(mid[0]).toBeCloseTo(100 - (10 * Math.cos(tm) * Math.cos(R) - bb * Math.sin(tm) * Math.sin(R)), 6);
+    expect(mid[1]).toBeCloseTo(10 * Math.cos(tm) * Math.sin(R) + bb * Math.sin(tm) * Math.cos(R), 6);
+  });
+
+  test('0x89 の傾いた長方形を四隅の閉じた折れ線で描く (見本 p7-50 の 10 mm 角)', () => {
+    nextId = 1;
+    ParseWarn.reset();
+    const q: [number, number][] = [[-37.912, -47.05], [-44.34, -54.711], [-36.68, -61.139], [-30.252, -53.478]];
+    const rect = [...head(0x89, 9, 1, 1, [-44.34, -61.139], [-30.252, -47.05]), ...q.map((p, k) => k ? P(0x89, p[0], p[1]) : u32(P(0x89, p[0], p[1]), 4, 4)),
+      P(0x89, -37.296, -54.095), P(0x89, 10, 10), P(0x89, 320, 0)];
+    const doc = DczReader.parse(build([...layers(['テスト']), ...line([0, 0], [100, 0]), ...rect]));
+    expect(ParseWarn.count).toBe(0);
+    const pl = doc._entities.find(x => x instanceof CadPolyline) as CadPolyline;
+    expect(pl.closedFlag).toBe(true);
+    expect(pl.verticesArr.map(v => [v.point.x, v.point.y])).toEqual(q);
+    expect(doc._dcz?.counts['傾いた長方形']).toBe(1);
+  });
+});
