@@ -3,7 +3,7 @@
 import { devLog } from '../../common/ignore';   // 【追加 0.562】
 import { PHOTO_AUTH_BYTES } from '../../common/limits';   // 【変更 0.516】上限は台帳から
 import { FileInfo } from '../shell/file-info';   // 【変更 0.450】0.449 までは 15-file-info から
-import { Svgz } from '../formats/image/svgz';   // 【変更 0.450】0.449 までは 15-file-info から
+import { SvgParse, Svgz } from '../formats/image/svgz';   // 【変更 0.450】0.449 までは 15-file-info から
 import type { FileRec } from '../base/file-rec';
 import { TreeAuth } from './tree-auth';
 import { base64ToBytes } from '../../common/base64';   // 【追加 0.1241】
@@ -273,12 +273,12 @@ export const PhotoAuth = {
     }
     return { external: true };
   },
-  async checkSvg(text: string): Promise<AuthResult> {
+  async checkSvg(text: string, file: Blob | null = null): Promise<AuthResult> {   // 【変更 0.2621】file: 解析をレイヤの欄と分け合う (SvgParse)
     const xmp = (tag: string) => { const m = new RegExp('<dcpm:' + tag + '>([^<]*)</dcpm:' + tag + '>').exec(text); return m ? m[1].trim() : ''; };
     const vendor = xmp('vender'), software = xmp('software'), svgHash = xmp('hashCode');
     let doc = null;
     try {
-      doc = new DOMParser().parseFromString(text, 'image/svg+xml');
+      doc = SvgParse.parse(file, text);
       if (!doc.documentElement || xmlParserError(doc)) doc = null;
     } catch (e) { doc = null; }
     if (!doc) return { status: 'error', svg: true, note: 'SVG (XML) として読めません', software: [vendor, software].filter(Boolean).join(' ') };
@@ -366,7 +366,7 @@ export const PhotoAuth = {
         const z = Svgz.isName(file.name) || (/\.svg$/i.test(file.name || '') && await Svgz.sniffGzip(file));
         const u8 = new Uint8Array(await (z ? await Svgz.toSvg(file, false) : file).arrayBuffer());   // 【変更 0.251】覚えない (R2)
         const isSvg = z || /\.svg$/i.test(file.name || '') || (u8[0] !== 0xFF && /<svg[\s>]/i.test(new TextDecoder().decode(u8.subarray(0, 4096))));
-        r = isSvg ? await PhotoAuth.checkSvg(new TextDecoder().decode(u8)) : await PhotoAuth.checkJpeg(u8);
+        r = isSvg ? await PhotoAuth.checkSvg(new TextDecoder().decode(u8), file) : await PhotoAuth.checkJpeg(u8);
       }
     } catch (e) {
       r = { status: 'error', note: e && e.message ? e.message : String(e) };
