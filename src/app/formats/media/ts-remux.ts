@@ -13,9 +13,8 @@
 //     (Chrome は大きな Blob を必要に応じてディスクに置く)。MP4 の頭 (mdat の大きさ) だけが最後に書き直されるので、最初の部品は持っておく。
 //   ・どこへも送らない (ファイルを読んで、手元で詰め替えるだけ)。
 // =================================================================================================
-import { AudioSample, BlobSource, Conversion, CustomAudioDecoder, CustomAudioEncoder, EncodedPacket, Input, Logging, MPEG_TS, Mp4OutputFormat, Output, StreamTarget,
-  canEncodeAudio, registerDecoder, registerEncoder } from 'mediabunny';
-import type { StreamTargetChunk } from 'mediabunny';
+import type { Conversion, StreamTargetChunk } from 'mediabunny';
+import { mediabunny } from './mediabunny';   // 【変更 0.2702】使うときに読む (本体のスクリプトに束ねない)
 import ac3Gz from '../../../vendor/ac3/ac3.mjs.gz.b64.txt?pack';
 import { bundled, bundledDataUrl, importBundled } from '../../../common/bundled-code';
 import { devLog } from '../../../common/ignore';
@@ -59,6 +58,7 @@ let ac3Ready: Promise<boolean> | null = null;
 function loadAc3(): Promise<boolean> {
   if (!ac3Ready) {
     ac3Ready = (async () => {
+      const { Logging, CustomAudioDecoder, AudioSample, registerDecoder, CustomAudioEncoder, EncodedPacket, registerEncoder } = await mediabunny();
       (globalThis as any).__qdMediabunny = { Logging, CustomAudioDecoder, AudioSample, registerDecoder, CustomAudioEncoder, EncodedPacket, registerEncoder };
       const code = new TextDecoder().decode(await unpackGzipBase64(await ac3Gz()));   // 【変更 0.1562】common/base64 の 1 つを使う
       const m = await importBundled(bundledDataUrl(bundled(code)));
@@ -70,6 +70,7 @@ function loadAc3(): Promise<boolean> {
 }
 /** AC-3 を直して入れる先 (ブラウザーが MP4 の中で再生でき、符号化もできる形式) */
 async function ac3Target(): Promise<'aac' | 'opus' | null> {
+  const { canEncodeAudio } = await mediabunny();
   for (const c of ['aac', 'opus'] as const) if (playableInMp4(c) && await canEncodeAudio(c, { numberOfChannels: 2, sampleRate: 48000 })) return c;
   return null;
 }
@@ -81,6 +82,7 @@ const CODEC_NAME: Record<string, string> = { ac3: 'AC-3 (Dolby Digital)', eac3: 
  */
 export async function remuxTs(file: Blob, opts: { progress?: (f: number) => void; stale?: () => boolean } = {}): Promise<RemuxResult> {
   if (file.size > TS_REMUX_BYTES) throw new FormatError('動画が大きすぎるため、再生できる形に直せません (' + Math.round(TS_REMUX_BYTES / 2 ** 30) + ' GB まで)。');
+  const { BlobSource, Conversion, Input, MPEG_TS, Mp4OutputFormat, Output, StreamTarget } = await mediabunny();
   const input = new Input({ source: new BlobSource(file), formats: [MPEG_TS] });
   const sink = new BlobSink();
   const target = new StreamTarget(new WritableStream<StreamTargetChunk>({ write: c => sink.write(c) }), { chunked: true });
