@@ -27,7 +27,10 @@ export interface DwgFileInfo {
 class InfoReader {
   p = 0;
   dv: DataView;
-  constructor(readonly u8: Uint8Array, readonly ver: number, readonly dec: TextDecoder | null) { this.dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength); }
+  readonly u8: Uint8Array;
+  readonly ver: number;
+  readonly dec: TextDecoder | null;   // 【変更 0.3751】constructor の引数のプロパティをやめた (erasableSyntaxOnly、K6)
+  constructor(u8: Uint8Array, ver: number, dec: TextDecoder | null) { this.u8 = u8; this.ver = ver; this.dec = dec; this.dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength); }
   need(n: number) { if (this.p + n > this.u8.length) throw new RangeError('DWG の情報の区画が途中で切れています'); }
   rs() { this.need(2); const v = this.dv.getUint16(this.p, true); this.p += 2; return v; }
   rl() { this.need(4); const v = this.dv.getUint32(this.p, true); this.p += 4; return v; }

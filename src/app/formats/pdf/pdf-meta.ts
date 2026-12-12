@@ -1,5 +1,6 @@
 // 【追加 0.450】標準 PDF の表示の窓口 (NativePdf) と PDF の属性 (PdfMetadata)。
 // 0.449 までは 14-pdf-meta-auth.ts にあった (中身は変えずに、機能ごとのファイルに分けた)。
+import { errMessage } from '../../../common/errors';   // 【追加 0.3751】
 import { pageEl } from '../../base/prelude';
 import { AppState } from '../../base/app-state';
 import { fileOf } from '../../base/file-rec';
@@ -180,7 +181,7 @@ export const PdfMetadata = {
       if (metadata) PdfMetadata.cache.set(fileOf(fileData), html);
       return html;
     } catch (e) {
-      return FileInfo.row('PDF詳細情報', e.message);
+      return FileInfo.row('PDF詳細情報', errMessage(e));
     } finally {
       operation.finish();
       if (PdfMetadata.cancel === cancel) PdfMetadata.cancel = null;

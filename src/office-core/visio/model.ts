@@ -105,7 +105,8 @@ const sectionStyleKind = (n: string): 'line' | 'fill' | 'text' | null => (n === 
 
 /** 図形 1 つの値を、マスター・スタイルを辿って引く */
 export class Resolver {
-  constructor(private doc: VDoc) {}
+  private doc: VDoc;   // 【変更 0.3751】constructor の引数のプロパティをやめた (erasableSyntaxOnly、K6)
+  constructor(doc: VDoc) { this.doc = doc;}
   /** 図形の元になるマスターの図形 (無ければ null)。masterOf: 祖先のうちいちばん近い Master の番号 */
   baseOf(s: VShape, masterOf: number | null): VShape | null {
     const mid = s.master ?? masterOf;

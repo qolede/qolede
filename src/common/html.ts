@@ -6,7 +6,8 @@
 
 /** エスケープ済みの HTML。ただの文字列と型で区別する */
 export class SafeHtml {
-  constructor(readonly value: string) {}
+  readonly value: string;   // 【変更 0.3751】constructor の引数のプロパティをやめた (erasableSyntaxOnly、K6)
+  constructor(value: string) { this.value = value;}
   toString() { return this.value; }
 }
 export type HtmlValue = string | number | null | undefined | SafeHtml | readonly HtmlValue[];

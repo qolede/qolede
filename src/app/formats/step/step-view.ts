@@ -9,7 +9,7 @@ import type { StepGeom, StepNode } from '../../../occt/convert';
 import type { IfcRow } from '../ifc/ifc-read';
 import { IfcGl } from '../ifc/ifc-gl';
 import { propTable, treeSetOpen } from '../ifc/ifc-view';   // 【追加 0.2281】木の開け閉めと属性の表 (48 回目のレビュー RF2)
-import { isIfcSchema, isMeshFormat, isSxfSchema, readMeshGeometry, readStepGeometry, readStepHeadOf, StepFormat, STEP_FORMAT_NAME, StepHead, StepReadError } from './step-read';
+import { isIfcSchema, isMeshFormat, isSxfSchema, readMeshGeometry, readStepGeometry, readStepHeadOf, type StepFormat, STEP_FORMAT_NAME, type StepHead, StepReadError } from './step-read';
 import type { MeshExtras } from './step-read';
 import { GlNote } from '../../shell/gl-note';   // 【追加 0.1017】WebGL2 が使えない・止まったときの知らせ
 import { htmlEl } from '../../../common/html';   // 【変更 0.1674】要素を作る小道具は common/html の htmlEl に 1 つ (0.1673 まではこのファイルに写しがあった)

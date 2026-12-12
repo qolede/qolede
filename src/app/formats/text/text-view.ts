@@ -19,9 +19,9 @@ import { LandXmlDraw } from '../landxml/landxml-draw';
 import { BoringDraw } from '../geotech/boring-draw';   // 【追加 0.536】
 import { IfcView } from '../ifc/ifc-view';   // 【追加 0.543】
 import { StepView } from '../step/step-view';   // 【追加 0.756】
-import { isBinaryMesh, MESH_EXTS, STEP_EXTS, STEP_FORMAT_NAME, StepFormat } from '../step/step-read';
+import { isBinaryMesh, MESH_EXTS, STEP_EXTS, STEP_FORMAT_NAME, type StepFormat } from '../step/step-read';
 import { meshExtras, meshTextureFile } from '../step/mesh-side';   // 【追加 0.1168】OBJ の .mtl・glTF の .bin。【追加 0.2062】貼る画像
-import { SoilKind, SoilTable } from '../geotech/soil-table';   // 【追加 0.543】
+import { type SoilKind, SoilTable } from '../geotech/soil-table';   // 【追加 0.543】
 import { PointRead } from '../points/point-read';   // 【追加 0.503】
 import { PointView } from '../points/point-view';
 import { OfficeView } from '../office/office-view';
@@ -118,8 +118,8 @@ export const EMPTY_FILE_TEXT = '空のファイルです (0 バイト)。';
 const TextView_ = {
   KEY: 'edeliv-viewer-text-view',
   LIMIT: TEXT_FILE_BYTES,
-  ENCODINGS: <[string, string][]>[['utf-8', 'UTF-8'], ['shift_jis', 'Shift_JIS'], ['euc-jp', 'EUC-JP'], ['iso-2022-jp', 'JIS (ISO-2022-JP)'],
-    ['utf-16le', 'UTF-16LE'], ['utf-16be', 'UTF-16BE']],
+  ENCODINGS: [['utf-8', 'UTF-8'], ['shift_jis', 'Shift_JIS'], ['euc-jp', 'EUC-JP'], ['iso-2022-jp', 'JIS (ISO-2022-JP)'],
+    ['utf-16le', 'UTF-16LE'], ['utf-16be', 'UTF-16BE']] as [string, string][],
   wrap: true,
   size: 15,
   csvMode: 'table',

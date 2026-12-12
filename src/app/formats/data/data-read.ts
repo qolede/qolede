@@ -37,7 +37,8 @@ export const FMT_NAME: Record<DataFormat, string> = { json: 'JSON', yaml: 'YAML'
 // JavaScript の数にすると下の桁が変わる数 (9007199254740993 など) だけをこれにする。木・検索・コピーは raw を使う。
 // JSON.stringify では toJSON が JSON.rawJSON (字面のままの JSON) を返す。rawJSON の無いブラウザーでは数にする (今までと同じ)
 export class JsonNum {
-  constructor(readonly raw: string) {}
+  readonly raw: string;   // 【変更 0.3751】constructor の引数のプロパティをやめた (erasableSyntaxOnly、K6)
+  constructor(raw: string) { this.raw = raw;}
   toString() { return this.raw; }
   toJSON() {
     const rawJSON = (JSON as unknown as { rawJSON?: (s: string) => unknown }).rawJSON;

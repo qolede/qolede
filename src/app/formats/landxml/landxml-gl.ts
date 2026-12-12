@@ -91,7 +91,11 @@ export class TinGl {
   parts: { vao: WebGLVertexArrayObject | null; vb: WebGLBuffer | null; ib: WebGLBuffer | null; n: number }[] = [];
   raf = 0;
   err = '';
-  constructor(public canvas: HTMLCanvasElement, tins: GlTin[], public zr: [number, number], public sy: number, public ex = 2) {
+  canvas: HTMLCanvasElement;
+  zr: [number, number];
+  sy: number;
+  ex: number;   // 【変更 0.3751】constructor の引数のプロパティをやめた (erasableSyntaxOnly、K6)
+  constructor(canvas: HTMLCanvasElement, tins: GlTin[], zr: [number, number], sy: number, ex = 2) { this.canvas = canvas; this.zr = zr; this.sy = sy; this.ex = ex;
     this.gl = canvas.getContext('webgl2', { antialias: false, alpha: true, premultipliedAlpha: true, preserveDrawingBuffer: true });   // 印刷で絵が消えないように残す
     const gl = this.gl;
     if (!gl) return;
@@ -232,7 +236,9 @@ export class Gl3d {
   lastPinch = 0;
   ro: ResizeObserver | null = null;
   err = '';
-  constructor(protected view: HTMLElement, protected scene: Scene, _info: HTMLElement) {   // 【変更 0.1012】_info は使わない (呼ぶ側の形を変えないため受けるだけ。0.1011 までは使わない private の欄)
+  protected view: HTMLElement;
+  protected scene: Scene;   // 【変更 0.3751】constructor の引数のプロパティをやめた (erasableSyntaxOnly、K6)
+  constructor(view: HTMLElement, scene: Scene, _info: HTMLElement) { this.view = view; this.scene = scene;   // 【変更 0.1012】_info は使わない (呼ぶ側の形を変えないため受けるだけ。0.1011 までは使わない private の欄)
     this.canvas = document.createElement('canvas');
     this.canvas.className = 'ld-gl3d';
     this.canvas.setAttribute('role', 'img');
@@ -432,7 +438,10 @@ export class MapOverlay {
   note = '';
   ro: ResizeObserver | null = null;
   bounds: L.LatLngBounds | null = null;
-  constructor(private view: HTMLElement, private scene: Scene, private info: HTMLElement) {
+  private view: HTMLElement;
+  private scene: Scene;
+  private info: HTMLElement;   // 【変更 0.3751】constructor の引数のプロパティをやめた (erasableSyntaxOnly、K6)
+  constructor(view: HTMLElement, scene: Scene, info: HTMLElement) { this.view = view; this.scene = scene; this.info = info;
     // 【修正 0.506】組み立ての途中で投げても (緯度経度に直せない座標など)、作りかけの地図を残さない
     try { this.build(); } catch (e) { this.dispose(); throw e; }
   }

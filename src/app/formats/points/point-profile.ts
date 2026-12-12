@@ -102,7 +102,8 @@ export class ProfileView {
   raf = 0;
   ro: ResizeObserver;
   private drag: { x: number; y: number; moved: number } | null = null;
-  constructor(host: HTMLElement, public o: ProfileOpts) {
+  o: ProfileOpts;   // 【変更 0.3751】constructor の引数のプロパティをやめた (erasableSyntaxOnly、K6)
+  constructor(host: HTMLElement, o: ProfileOpts) { this.o = o;
     const box = htmlEl('div', 'pv-prof');
     box.setAttribute('role', 'region');
     box.setAttribute('aria-label', '断面図');

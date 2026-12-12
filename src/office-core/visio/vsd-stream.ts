@@ -38,7 +38,9 @@ export function vsdInflate(src: Uint8Array, limit: number): Uint8Array {
 
 export class VsdReader {
   readonly dv: DataView;
-  constructor(readonly u8: Uint8Array, public pos = 0) { this.dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength); }
+  readonly u8: Uint8Array;
+  pos: number;   // 【変更 0.3751】constructor の引数のプロパティをやめた (erasableSyntaxOnly、K6)
+  constructor(u8: Uint8Array, pos = 0) { this.u8 = u8; this.pos = pos; this.dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength); }
   get left() { return this.u8.length - this.pos; }
   need(n: number) { if (n < 0 || this.pos + n > this.u8.length) throw new RangeError('チャンクの終わりを超えて読もうとしました'); }
   u8at() { this.need(1); return this.u8[this.pos++]; }

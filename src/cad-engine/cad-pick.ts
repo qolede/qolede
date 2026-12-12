@@ -27,7 +27,8 @@ export class PieceSet {
   ents: CadEntity[] = [];
   n = 0;
   truncated = false;
-  constructor(readonly max: number) {}
+  readonly max: number;   // 【変更 0.3751】constructor の引数のプロパティをやめた (erasableSyntaxOnly、K6)
+  constructor(max: number) { this.max = max;}
   private push(e: CadEntity, kind: number, a: number, b: number, c: number, dd: number, ee: number, f: number, flag: number) {
     if (this.n >= this.max) { this.truncated = true; return; }
     if (!(isFinite(a) && isFinite(b) && isFinite(c) && isFinite(dd) && isFinite(ee))) return;

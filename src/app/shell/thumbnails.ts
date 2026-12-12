@@ -5,7 +5,7 @@ import { blobUrl } from '../../common/dispose';
 import { dczThumbnail } from '../../cad-engine/dcz-thumb';   // 【追加 0.1761】
 import type { CadDocument } from '../../cad-engine/index';   // 【追加 0.2081】
 import { CAD_FILE_BYTES, CAD_THUMB_AHEAD_BYTES, CAD_THUMB_PARALLEL, EPUB_FILE_BYTES, LANDXML_THUMB_BYTES, OFFICE_THUMB_FILE_BYTES, THUMB_RELEASE_MARGIN_PX, THUMB_RENDER_MARGIN_PX } from '../../common/limits';   // 【変更 0.516】上限は台帳から
-import { failReason } from '../../common/errors';   // 【追加 0.848】
+import { errMessage, failReason } from '../../common/errors';   // 【追加 0.848】
 import { must } from '../base/prelude';
 import { OfficeCore } from '../../office-core/index';   // 【追加 0.299】0.298 までは window から名前で使っていた
 import { CadRenderer } from '../formats/cad/cad-renderer';
@@ -1196,7 +1196,7 @@ async function renderOfficeThumbnail(fileData: FileRec, canvas: ThumbCanvas, px:
       try {
         bmp = await OfficeThumb.bitmap(({ doc: 'docx', xls: 'xlsx', ppt: 'pptx' } as Record<string, string>)[legacy], buf.slice(0), size, stale, legacy);
       } catch (e) {
-        if (/見つかりません/.test(String(e && e.message))) OfficeThumb.libMissing = true;
+        if (/見つかりません/.test(String(errMessage(e)))) OfficeThumb.libMissing = true;
         console.warn('Office の縮小画像 (旧形式の読み):', file.name, e);
         bmp = null;
         if (legacy === 'ppt') { toIcon(); return; }
@@ -1211,7 +1211,7 @@ async function renderOfficeThumbnail(fileData: FileRec, canvas: ThumbCanvas, px:
       try {
         bmp = await OfficeThumb.bitmap(sn.kind, buf.slice(0), size, stale);
       } catch (e) {
-        if (!/見つかりません/.test(String(e && e.message)) || sn.kind === 'pptx') throw e;
+        if (!/見つかりません/.test(String(errMessage(e))) || sn.kind === 'pptx') throw e;
         OfficeThumb.libMissing = true;
         bmp = await OfficeThumb.builtin(file, buf, size, stale);
       }
@@ -1231,7 +1231,7 @@ async function renderOfficeThumbnail(fileData: FileRec, canvas: ThumbCanvas, px:
     }
     OfficeThumb.paint(canvas, keep, size);
   } catch (err) {
-    if (/見つかりません/.test(String(err && err.message))) OfficeThumb.libMissing = true;
+    if (/見つかりません/.test(String(errMessage(err)))) OfficeThumb.libMissing = true;
     else console.warn('Office の縮小画像:', file.name, err);
     // 【変更 0.904】ライブラリの大きさの上限 (セル 25 万個など) は、不具合ではなく「省略」と出す (P5)。内蔵の読み取りでは作らない (大きな表を丸ごと読むので、一覧が止まる)
     if (!stale()) toIcon(OfficeThumb.libMissing ? '' : OoxmlLib.isLimit(err) ? '大きな表のため、縮小画像を省略しました。クリックして表示を試せます。'

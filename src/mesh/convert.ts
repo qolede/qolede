@@ -7,7 +7,7 @@
 //   ・【追加 0.2062】貼る画像 (テクスチャー) のある入れ物は、頂点ごとのテクスチャーの座標と面ごとの画像の番号を渡す (convertOcct が画像ごとの束にする)。
 // Worker (mesh/worker.ts) の中で動き、試験からも直に呼ぶ。画面の部品を読まない。
 // =================================================================================================
-import { convertOcct, OcctMesh, OcctNode, StepGeom } from '../occt/convert';
+import { convertOcct, type OcctMesh, type OcctNode, type StepGeom } from '../occt/convert';
 import type { RvtGeometry } from './types';
 
 export function meshToStepGeom(g: RvtGeometry): StepGeom {

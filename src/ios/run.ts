@@ -1,6 +1,6 @@
 // 【追加 0.1128】IfcOpenShell で物を取り直す本体 (src/ios/worker.ts から呼ぶ。試験からも直に呼ぶ)。説明は worker.ts の頭
 import { iosGlueSource } from '../common/lib-patches.mjs';
-import { iosElem, IosMaterial } from './convert';
+import { iosElem, type IosMaterial } from './convert';
 
 type Raw = {
   loadPlugin(kind: string, id: string): Promise<void>;

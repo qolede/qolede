@@ -25,6 +25,21 @@ export function errorKind(e: unknown): ErrorKind {
 export function errorWithKind(message: string, kind: unknown): Error {
   return kind === 'user' ? new UserError(message) : kind === 'format' ? new FormatError(message) : new Error(message);
 }
+/** 【追加 0.3751】catch で受けた値の message・name などを読む。0.3750 までは catch の変数が any 扱いで、e.message をそのまま
+ *  読んでいた (useUnknownInCatchVariables を入れた。新しい書き方の 2 回目の K2)。Error でない物 (文字・null) なら undefined */
+export function errProp(e: unknown, key: 'message' | 'name' | 'code' | 'svgzReason'): unknown {
+  return e && typeof e === 'object' ? (e as Record<string, unknown>)[key] : undefined;
+}
+/** 【追加 0.3751】例外の message (無ければ undefined) */
+export function errMessage(e: unknown): string | undefined {
+  const m = errProp(e, 'message');
+  return m === undefined || m === null ? undefined : String(m);
+}
+/** 【追加 0.3751】例外の name (無ければ undefined) */
+export function errName(e: unknown): string | undefined {
+  const n = errProp(e, 'name');
+  return typeof n === 'string' ? n : undefined;
+}
 const messageOf = (e: unknown) => String((e && typeof e === 'object' && (e as { message?: unknown }).message) || (typeof e === 'string' ? e : '') || '').trim();
 const core = (m: string) => m.replace(/。$/, '');
 /** 【追加 0.1971】知らせの括弧の中に入れる、失敗の文の先頭 max 字 (message が無ければ String(e)。fallback を渡せば、e が空のとき fallback)。0.1970 までは

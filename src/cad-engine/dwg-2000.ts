@@ -30,7 +30,7 @@ export class Dwg2000Parser extends BaseDwgParser {
   // -------------------------------------------------------------------------------------------------
   // 【変更 0.1561】parse() は BaseDwgParser に 1 つにした (R13〜R2000・R2004・R2007・R2010 で同じだった)
   // -------------------------------------------------------------------------------------------------
-  readFileHeader() {
+  override readFileHeader() {
     const view = new DataView(this.data.buffer, this.data.byteOffset, this.data.byteLength);
     if (this.data.length < 0x40) throw new FormatError("DWG のファイルの先頭が短すぎます");
     this.textDecoder = new TextDecoder(DwgHelpers.getCharset(view.getInt16(0x13, true)));
@@ -55,7 +55,7 @@ export class Dwg2000Parser extends BaseDwgParser {
     this.scanObjectTypes();
   }
   // -------------------------------------------------------------------------------------------------
-  createObjReader(offset: number) {
+  override createObjReader(offset: number) {
     if (!Number.isInteger(offset) || offset < 0) throw new FormatError("createObjReader: 無効なoffset(" + offset + ")");
     const d = this.data;
     const [size, pos] = DwgHelpers.objectSize(d, offset);   // 【変更 0.1145】R2004 以降と同じ読み方 (3 語まで)
@@ -112,7 +112,7 @@ export class Dwg2000Parser extends BaseDwgParser {
     return ents;
   }
   // -------------------------------------------------------------------------------------------------
-  parseBlocks() {
+  override parseBlocks() {
     const blocks: Record<string, CadBlock> = {};
     if (!this.blockCtrl) return blocks;
     try {
@@ -138,7 +138,7 @@ export class Dwg2000Parser extends BaseDwgParser {
     return blocks;
   }
   // -------------------------------------------------------------------------------------------------
-  parseModelSpaceEntities() {
+  override parseModelSpaceEntities() {
     if (!this.blockCtrl) return [];
     try {
       const { msH } = this.readControlEntries();

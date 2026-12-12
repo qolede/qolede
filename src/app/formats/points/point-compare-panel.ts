@@ -69,7 +69,8 @@ export class ComparePanel {
   private k = -1;   // 選んだ面
   private meshRow: HTMLElement;
 
-  constructor(parent: HTMLElement, private host: CompareHost) {
+  private host: CompareHost;   // 【変更 0.3751】constructor の引数のプロパティをやめた (erasableSyntaxOnly、K6)
+  constructor(parent: HTMLElement, host: CompareHost) { this.host = host;
     const el = htmlEl('div', 'pv-panel pv-cmp');
     el.setAttribute('role', 'region');
     el.setAttribute('aria-label', '比べる');

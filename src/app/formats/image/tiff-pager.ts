@@ -1,6 +1,6 @@
 // 【移動 0.1007】TIFF の多ページのページ送り (TiffPager) と、ページ送りの帯 (PageBar) に渡す供給側 (TiffPageSource)。
 // 0.1006 までは shell/layer-page-bars.ts にあった (中身は同じ)。PageBar は shell/layer-page-bars から読む (向こうも hide で TiffPager を読む)。
-import { failText } from '../../../common/errors';
+import { errName, failText } from '../../../common/errors';
 import { showToast } from '../../base/prelude';
 import { AppState, revokePreviewUrl } from '../../base/app-state';
 import { fileOf } from '../../base/file-rec';
@@ -55,7 +55,7 @@ export const TiffPager = {
       PageBar.attach(TiffPageSource);
       return true;
     } catch (e) {
-      if (stale() || e.name === 'AbortError') return false;
+      if (stale() || errName(e) === 'AbortError') return false;
       console.error('TIFF decode error:', e);
       showToast(failText('この TIFF 画像', e), 'error');
       // ページ送り失敗時は直前の正常なページを保持する。

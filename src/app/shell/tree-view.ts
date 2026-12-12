@@ -478,7 +478,7 @@ const TreeView_ = {
     c.textContent = n < 0 ? '' : (n > 0 ? '一致 ' + n + ' 件' : '一致なし');
   },
   // 【追加 0.838】形式の分け方。Icons.kindOf の種類をまとめる (文書は Word・表・スライド・一太郎)
-  KINDS: <Record<string, { label: string; kinds: string[] }>>{
+  KINDS: {
     photo: { label: '写真', kinds: ['photo'] },
     cad: { label: '図面', kinds: ['cad'] },
     pdf: { label: 'PDF', kinds: ['pdf'] },
@@ -488,9 +488,9 @@ const TreeView_ = {
     // 【追加 0.1045】写真管理項目の印で絞る (使う人の目で通しで使った確認_1011 の #5)。形式ではないので kinds は空 (kindKey はこれらを返さない)
     rep: { label: '代表写真', kinds: [] },
     freq: { label: '提出頻度写真', kinds: [] }
-  },
+  } as Record<string, { label: string; kinds: string[] }>,
   // 【追加 0.1045】絞り込みの鍵に合うファイルの行か。代表写真・提出頻度写真は管理項目の値が 1 のもの
-  FLAG_FIELDS: <Record<string, string>>{ rep: '代表写真', freq: '提出頻度写真' },
+  FLAG_FIELDS: { rep: '代表写真', freq: '提出頻度写真' } as Record<string, string>,
   kindMatch(n: TreeNode, kind: string) {
     const tag = TreeView.FLAG_FIELDS[kind];
     if (!tag) return TreeView.kindKey(n) === kind;

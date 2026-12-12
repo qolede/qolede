@@ -512,7 +512,7 @@
           delete r.transfer;
           ctx.postMessage(Object.assign({ id: m.id }, r), transfer);
         } catch (e) {
-          const msg = String(e && e.message || e);
+          const msg = String((e as { message?: unknown } | null)?.message || e);
           const fatal = !(e instanceof Error) || (typeof WebAssembly !== 'undefined' && e instanceof WebAssembly.RuntimeError) || /abort|out of memory/i.test(msg);
           ctx.postMessage({ id: m.id, error: msg, fatal });
         }

@@ -9,7 +9,7 @@
 import { bundled, runBundledScript } from '../common/bundled-code';
 import { occtScriptSource } from '../common/lib-patches.mjs';
 import glueGz from '../vendor/occt/occt-import-js.glue.gz.b64.txt?raw';
-import { convertOcct, OcctResult } from './convert';
+import { convertOcct, type OcctResult } from './convert';
 import { postGeomThumb } from '../common/geom-thumb';   // 【追加 0.2241】【変更 0.2261】
 import { unpackGzipBase64 } from '../common/base64';   // 【追加 0.1241】
 

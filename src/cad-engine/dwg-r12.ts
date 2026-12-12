@@ -54,7 +54,11 @@ export const DWG_OLD_GEN: Record<string, number> = {
 class R12Bytes {
   dv: DataView;
   pos = 0;
-  constructor(public u8: Uint8Array, public start: number, public end: number, private str: (b: Uint8Array) => string) {
+  u8: Uint8Array;
+  start: number;
+  end: number;
+  private str: (b: Uint8Array) => string;   // 【変更 0.3751】constructor の引数のプロパティをやめた (erasableSyntaxOnly、K6)
+  constructor(u8: Uint8Array, start: number, end: number, str: (b: Uint8Array) => string) { this.u8 = u8; this.start = start; this.end = end; this.str = str;
     this.dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
     this.pos = start;
   }

@@ -53,7 +53,8 @@ export function sniffJxlJxr(h: Uint8Array): JxKind | null {
 // JPEG XL のコードストリームの SizeHeader (ISO/IEC 18181-1 の D.2)。ビットは下位から読む
 class Bits {
   p = 0;
-  constructor(private b: Uint8Array) {}
+  private b: Uint8Array;   // 【変更 0.3751】constructor の引数のプロパティをやめた (erasableSyntaxOnly、K6)
+  constructor(b: Uint8Array) { this.b = b;}
   u(n: number): number {
     let v = 0;
     for (let i = 0; i < n; i++, this.p++) {

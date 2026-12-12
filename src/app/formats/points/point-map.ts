@@ -36,7 +36,9 @@ export class PointMap {
   /** 【追加 0.769】断面 (3D と同じ板)。axis が負なら全部。lo・hi は ps.pos (原点からの相対) の値 */
   clip: { axis: number; lo: number; hi: number } | null = null;
   base: keyof typeof TILES = 'std';
-  constructor(private host: HTMLElement, private ps: PointSet, zone: number, swap: boolean, mode: PointColor) {
+  private host: HTMLElement;
+  private ps: PointSet;   // 【変更 0.3751】constructor の引数のプロパティをやめた (erasableSyntaxOnly、K6)
+  constructor(host: HTMLElement, ps: PointSet, zone: number, swap: boolean, mode: PointColor) { this.host = host; this.ps = ps;
     ensureLeafletCss();
     // 間引く
     const stride = Math.max(1, Math.ceil(ps.n / MAP_MAX_POINTS));

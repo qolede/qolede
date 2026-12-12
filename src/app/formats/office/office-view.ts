@@ -1,4 +1,4 @@
-import { errorDetail, failText } from '../../../common/errors';   // 【追加 0.846】【変更 0.1971】errorDetail
+import { errMessage, errName, errorDetail, failText } from '../../../common/errors';   // 【追加 0.846】【変更 0.1971】errorDetail
 import { devLog, ignored } from '../../../common/ignore';   // 【追加 0.562】
 import { DOCX_LIB_MAIN_BYTES } from '../../../common/limits';   // 【変更 0.516】上限は台帳から
 import { OfficeCore } from '../../../office-core/index';   // 【追加 0.299】0.298 までは window から名前で使っていた
@@ -225,7 +225,7 @@ const OfficeView_ = {
         if (stale()) return;
         OfficeView.dropLib();   // 【変更 0.904】片付けは dropLib にまとめた (中身は同じ)
         console.warn('ooxml library:', e);
-        const missing = /見つかりません/.test(String(e && e.message));
+        const missing = /見つかりません/.test(String(errMessage(e)));
         if (libKind === 'pptx' && !legacy && !odf) {   // 【変更 0.1115】odp は内蔵の読み取りがあるので戻る
           OfficeView.fail(new OfficeCore.OfficeError(missing
             ? 'PowerPoint の表示用ライブラリを読み込めませんでした。'   // 【変更 0.279】ライブラリは HTML の中にある (R5)
@@ -236,10 +236,10 @@ const OfficeView_ = {
         // 【変更 0.3523】.doc・.xls を内蔵の読み取りで開くときも知らせる (0.3522 までは何も出さず、書式・図の一部が抜けても
         // 表示用ライブラリで開いたときと見分けられなかった)。ライブラリの断りの文 (英語) は出さない
         note = legacy === 'ppt' ? OfficeView.PPT_FALLBACK_NOTE : OfficeView.isLibLimit(e) ? OfficeView.LIMIT_NOTE   // 【追加 0.904】(P5)
-          : e && (e.name === 'LibTimeout' || e.name === 'LibTooBig') ? '表示用ライブラリでは時間がかかるため、簡易表示で表示しています。'   // 【追加 0.394】
+          : (errName(e) === 'LibTimeout' || errName(e) === 'LibTooBig') ? '表示用ライブラリでは時間がかかるため、簡易表示で表示しています。'   // 【追加 0.394】
           : missing ? '表示用ライブラリを読み込めなかったため、簡易表示で表示しています。'   // 【変更 0.279】
           : legacy ? OfficeView.LEGACY_CORE_NOTE
-          : '表示用ライブラリで開けなかったため、簡易表示で表示しています (' + (e && e.message ? errorDetail(e, 80) : '') + ')。';
+          : '表示用ライブラリで開けなかったため、簡易表示で表示しています (' + (errMessage(e) ? errorDetail(e, 80) : '') + ')。';
       }
     }
     await OfficeView.openCore(fileData, flatOdf || buf, note, stale, flatOdf ? '' : flat);   // 【変更 0.3381】1 つの XML の OpenDocument は元のまま内蔵の読み取りへ

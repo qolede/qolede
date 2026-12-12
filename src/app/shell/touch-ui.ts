@@ -100,9 +100,9 @@ const TouchUi_ = {
   // 名前は aria-hidden (読み上げの名前は今の aria-label・中身のまま)。title のキーの表示とキー操作は変えない。
   // ⚙ の「ボタンの名前」で出さないこともできる (既定は出す。保存する)。ツールバー・操作盤が詰まった形 (compact) では CSS で隠す
   CAPS_KEY: 'edeliv-viewer-btn-caps',
-  CAPS: <[string, string][]>[['tb-settings', '設定'], ['tb-help', 'ヘルプ'], ['tb-more', 'その他'],
+  CAPS: [['tb-settings', '設定'], ['tb-help', 'ヘルプ'], ['tb-more', 'その他'],
     ['dock-prev', '前'], ['dock-next', '次'], ['dock-rotl', '左回転'], ['dock-rotr', '右回転'],
-    ['tb-zoom-out', '縮小'], ['tb-zoom-in', '拡大']],
+    ['tb-zoom-out', '縮小'], ['tb-zoom-in', '拡大']] as [string, string][],
   initCaps() {
     for (const [id, text] of TouchUi.CAPS) {
       const b = document.getElementById(id);
@@ -666,13 +666,13 @@ const TouchUi_ = {
   // 行の中身・保存のしかた・キー操作は変えない。
   // 【変更 0.979】めったに変えない行 (JWW の線の色・画像の表示・標準PDF・XML のファイル) は「詳しい設定」にまとめて畳む (UIUX改良案 12)。
   // 「最初の倍率」は「移動と操作」へ (0.978 までは知らない行として「その他」の末尾だった)
-  SET_GROUPS: <[string, string[]][]>[
+  SET_GROUPS: [
     ['移動と操作', ['ファイルを送る範囲', '押しっぱなしの送り方', '最初の倍率', 'ホイールの向き', '操作のモード']],
     ['見た目', ['右側の背景', 'ボタンの大きさ', '文字の大きさ', 'ボタンの名前', '閲覧領域の配置', '部品の位置', '属性の吹き出し']],   // 【変更 0.928】部品の位置
     ['写真', ['ツリーの検証の印']],
     ['その他', ['開いた成果品の履歴']],
     ['詳しい設定', ['JWW の線の色', '画像の表示', '標準PDF', '標準PDFのツールバー', 'XML のファイル']]
-  ],
+  ] as [string, string[]][],
   NOTE_HEAD: /^(.{12,}?。)\s*(.+)$/s,   // 【追加 0.994】⚙ の説明の最初の文 (shortenNotes)
   SET_FOLDED: '詳しい設定',   // 【追加 0.979】畳んで出す見出し (押すと開く。設定を探すときは畳まない)
   // 【追加 0.979】行の説明は最初の 1 文だけを出し、続きは「詳しく」で開く (UIUX改良案 12)。0.978 までは ⚙ の説明が 2,900 字あり、

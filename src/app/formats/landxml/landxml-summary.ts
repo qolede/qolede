@@ -7,7 +7,7 @@
 //   中身は今までの XML と同じ木で、読み取りは DOMParser のまま。
 // -------------------------------------------------------------------------------------------------
 export const LandXml = {
-  NAMES: <Record<string, string>>{
+  NAMES: {
     LandXML: '3 次元設計データ', Units: '単位', Metric: 'メートル法', Imperial: 'ヤード・ポンド法',
     CoordinateSystem: '座標系', Project: '工事', Application: '作成ソフト', Author: '作成者',
     Alignments: '線形の一覧', Alignment: '線形', CoordGeom: '平面線形', Line: '直線', Curve: '円弧', Spiral: '緩和曲線',
@@ -27,9 +27,9 @@ export const LandXml = {
     FullSuperSta: '片勾配のすりつけの終わりの測点', RunoffSta: 'すりつけの測点', BeginRunoffSta: 'すりつけの始まりの測点',
     BeginRunoutSta: '片勾配の始まりの測点', EndofRunoutSta: '片勾配の終わりの測点', StartofRunoutSta: '片勾配の始まりの測点',
     AdverseSE: '待ち勾配区間の有無'   // 【追加 0.1113】
-  },
+  } as Record<string, string>,
   // J-LandXML の Property の label の日本語の名前 (仕様書で確かめられた名前だけ)
-  PROPS: <Record<string, string>>{
+  PROPS: {
     applicationCriterion: '適用基準', projectPhase: '事業の段階', stratumMainData: '地層の主なデータ', differTP: 'T.P との差',
     alignmentRefs: '参照する線形', profAlignRefs: '参照する縦断線形', sta: '測点', tangentDirectionAngle: '接線の方向角',
     classification: '道路の規格', trafficVolume: '計画交通量', side: '左右', method: '線形の作り方', main: '主な間隔', sub: '細かい間隔',
@@ -44,9 +44,9 @@ export const LandXml = {
     type: '接合タイプ (open・close)', class: '基準点・水準点の種類', designGmType: '構築物の情報', clOffset: 'CL 離れ', fhOffset: '計画高との高低差',
     controlSect: '管理断面', targetPntID: '目標座標の名前', rounding: 'ラウンディング距離', startSta: '開始の累加距離標', endSta: '終了の累加距離標',
     upper: '上側の土質区分', lower: '下側の土質区分', areaList: 'サーフェスの領域 (点の ID)'
-  },
+  } as Record<string, string>,
   // J-LandXML の名前の値 (Feature の name・Surface の desc・横断の面の name) の日本語の名前
-  VALUES: <Record<string, string>>{
+  VALUES: {
     Horizontal: '平面線形の作り方', Interval: '測点の間隔', SuperelevationConfig: '片勾配の設定', WideningList: '拡幅の一覧', SlopeList: '勾配の一覧',
     ReverseCrown: '勾配の変化点', FlatSta: '横断勾配の反転位置 (勾配 0 の測点)', IntermediatePnts: '中間点', WidthStakePnts: '幅杭', AreaPnts: 'サーフェスの領域', Formation: '施工基面',
     material: '材料', Carriageway: '車道', CenterStrip: '中央帯', MarginalStrip: '側帯', Pavement: '舗装', SlopeFill: '盛土ののり面', SubBase: '路盤',
@@ -54,7 +54,7 @@ export const LandXml = {
     // 【追加 0.1113】J-LandXML Ver.1.8 の Feature の name と、横断の面の name (数量の要素種別。表 4-4)
     xSection: '横断の情報', StandardCrossSection: '標準横断',
     areaFill: '盛土', areaCut: '掘削', areaExcavation: '床掘工', areaBackfill: '埋戻し工', SlopeCut: '切土ののり面'
-  },
+  } as Record<string, string>,
   // 【追加 0.875】Property の label に添える日本語。hint (0.859) と同じに、表は「自分の持ち物」だけを引く。0.874 までは木の行と検索が
   // PROPS を素で引き、label が constructor・toString のとき、Object から継いだ関数の中身が行に出た (0.848 のレビュー B7)
   prop(label: string) { return Object.hasOwn(LandXml.PROPS, label) ? LandXml.PROPS[label] : ''; },
