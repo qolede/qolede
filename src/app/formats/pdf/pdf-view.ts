@@ -267,14 +267,13 @@ export const PdfPane = {
       let mq;
       try { mq = window.matchMedia('(resolution: ' + (window.devicePixelRatio || 1) + 'dppx)'); } catch (e) { return; }
       const on = () => {
-        mq.removeEventListener('change', on);
         arm();
         const s = PdfPane.session;
         if (!PdfPane.view || !s || !s.pdf || !PdfPane.current(s)) return;
         PdfPane.syncView();
         PdfPane.paint(s);
       };
-      mq.addEventListener('change', on);
+      mq.addEventListener('change', on, { once: true });   // 【変更 0.3754】1 度だけ受ける (0.3753 までは受けた所で removeEventListener。K3)
     };
     arm();
   },

@@ -37,9 +37,11 @@ export const AudioView = {
     return new Promise<void>(resolve => {
       // 画面の側の待ち (resolve) と、見張りを外すこと (detach) を分ける (VideoView と同じ)。
       // 待ちが終わった後も、見出しかエラーが届くか、次の音声・後片付けまでは見張る
+      // 【変更 0.3754】見張りは 1 つの AbortController の signal で付け、abort() 1 回で外す (新しい書き方の 2 回目の K3)。
+      // 見出し (loadedmetadata) は 1 度だけ受ける (once)
+      const watch = new AbortController();
       const detach = () => {
-        el.removeEventListener('loadedmetadata', onMeta);
-        el.removeEventListener('error', onError);
+        watch.abort();
         if (AudioView.detach === detach) AudioView.detach = null;
       };
       const finish = () => {
@@ -71,7 +73,6 @@ export const AudioView = {
       // エラーの見張りも外し、中身の壊れた MP3・WAV が途中で黙って止まった
       let refused = false;
       const onMeta = () => {
-        el.removeEventListener('loadedmetadata', onMeta);
         if (gen === AudioView.gen && isLive()) AudioView.info = { duration: el.duration };
         // 【追加 0.825】待ち (WAIT_MS) が先に終わった後に見出しが届いたら、状態欄を描き直す。0.824 までは、遅いドライブの長い録音などで
         // 長さが状態欄に出ず、そのファイルを選び直すまで出なかった
@@ -86,8 +87,8 @@ export const AudioView = {
       };
       const timer = setTimeout(() => { waited = true; resolve(); }, WAIT_MS);   // 待ちだけを終える
       AudioView.detach = detach;
-      el.addEventListener('loadedmetadata', onMeta);
-      el.addEventListener('error', onError);
+      el.addEventListener('loadedmetadata', onMeta, { once: true, signal: watch.signal });
+      el.addEventListener('error', onError, { signal: watch.signal });
       el.src = url;
     });
   },

@@ -34,6 +34,7 @@ interface MPt { x: number; y: number; snap: SnapPt | null; }
 
 export const CadTools = {
   r: null as CadRenderer | null,
+  events: null as AbortController | null,   // 【追加 0.3754】attach で図面に付けたイベントを detach でまとめて外す (K3)
   el: null as HTMLElement | null,
   wanted: false,          // 欄を開いている (次の図面でも開く)
   mode: 'dist' as Mode,
@@ -69,10 +70,13 @@ export const CadTools = {
     CadTools.detach();
     CadTools.r = r;
     r.toolOverlay = (ctx, rr) => CadTools.draw(ctx, rr);
-    r.canvas.addEventListener('pointerdown', CadTools._onDown);
-    r.canvas.addEventListener('pointerup', CadTools._onUp);
-    r.canvas.addEventListener('pointermove', CadTools._onMove);
-    r.canvas.addEventListener('pointerleave', CadTools._onLeave);
+    // 【変更 0.3754】1 つの AbortController の signal で付け、detach で abort() 1 回で外す (新しい書き方の 2 回目の K3)
+    CadTools.events = new AbortController();
+    const signal = CadTools.events.signal;
+    r.canvas.addEventListener('pointerdown', CadTools._onDown, { signal });
+    r.canvas.addEventListener('pointerup', CadTools._onUp, { signal });
+    r.canvas.addEventListener('pointermove', CadTools._onMove, { signal });
+    r.canvas.addEventListener('pointerleave', CadTools._onLeave, { signal });
     CadTools.syncButton();
     if (CadTools.wanted) CadTools.show();
     // 【追加 0.1170】図枠を探す (図形の多い図面では少し時間がかかるので、描き終えて手が空いてから)
@@ -138,14 +142,10 @@ export const CadTools = {
     if (r) {
       r.toolOverlay = null;
       r.measuring = false;
-      if (r.canvas) {
-        r.canvas.removeEventListener('pointerdown', CadTools._onDown);
-        r.canvas.removeEventListener('pointerup', CadTools._onUp);
-        r.canvas.removeEventListener('pointermove', CadTools._onMove);
-        r.canvas.removeEventListener('pointerleave', CadTools._onLeave);
-        r.canvas.style.cursor = '';
-      }
+      if (r.canvas) r.canvas.style.cursor = '';
     }
+    CadTools.events?.abort();   // 【変更 0.3754】attach で付けた 4 つを外す (図面の canvas が先に捨てられていても外れる)
+    CadTools.events = null;
     CadTools.r = null;
     CadTools.frameAt = -1;
     CadTools.syncFrames();   // 【追加 0.1170】図面でないときは「図枠」を隠す
