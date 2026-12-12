@@ -156,6 +156,7 @@ git commit -m "Qolédé 0.NNN: 何を変えたか"
 | delivery/format-id・delivery/format-summary | 形式の判定 (中身の先頭から) と、成果品を開いた後のフォルダの形式の集計。0.842・0.867 から |
 | delivery/spec-check-view | 簡易整合確認の画面 (判定は common/spec-check)。0.963 から |
 | delivery/photo-album-print | 工事写真台帳の印刷 (組み方は common/photo-album)。0.965 から |
+| delivery/extract-files | 検査用の書類を抜き出す (検査の印の一覧・本文で探した結果のファイルを、フォルダの形のまま ZIP に。名前と一覧は common/extract-pack、ZIP は common/zip-write)。0.3451 から |
 | delivery/delivery-compare | 2 つの納品の比べ合わせ (違いの求め方は common/delivery-diff)。0.993 から |
 | formats/cad/cad-worker-pool | 図面の解析の Worker の起こし方・使い回し・取り消しと、届いた図面の復元。0.379 から |
 | formats/data/data-read・data-state・data-rows・data-open・data-search・data-show | JSON・YAML・XML の木の読み取り (画面を作らない)・状態・行・枝の開閉・検索・画面の組み立て (窓口は formats/data/data-tree)。0.559〜0.561 から |
