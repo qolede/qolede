@@ -84,6 +84,10 @@ export const ShpEncoding = {
     const hex = '0x' + ldid.toString(16).toUpperCase().padStart(2, '0');
     // 【追加 0.977】中国語・韓国語や、ラテン文字でない言語の ID は、日本のソフトが既定値として書くことはまず無い。
     // 一方、その中身は Shift_JIS としても読めてしまう (GBK の「北京市」が半角カナになった) ので、UTF-8 でなければ ID に従う
+    // 【追加 0.2501】中身が EUC-JP・JIS と見分けられたときは、ID より先にそれを使う (0.2500 までは中身を UTF-8 か Shift_JIS としか見なかった。E1)
+    const sl = s.toLowerCase();
+    // 中国語・韓国語の ID は今までどおり ID に従う (GBK の 2 バイトの字は EUC-JP としても読めてしまう)
+    if ((sl === 'euc-jp' || sl === 'iso-2022-jp') && (!o || /^windows-125[0247]$/.test(o))) return { enc: sl, why: '中身から推定' + (o ? ' (言語ドライバ ID ' + hex + ' は ' + ShpEncoding.label(o) + ')' : '') + cpgNote };
     if (o && s !== 'utf-8' && !/^windows-125[0247]$/.test(o)) return { enc: o, why: '.dbf の言語ドライバ ID ' + hex + ' による' + cpgNote };
     if (o && s !== 'utf-8') {
       let sj = true;
@@ -91,7 +95,8 @@ export const ShpEncoding = {
       if (!sj) return { enc: o, why: '.dbf の言語ドライバ ID ' + hex + ' による' + cpgNote };
       return { enc: 'shift_jis', why: '中身から推定 (言語ドライバ ID ' + hex + ' は ' + ShpEncoding.label(o) + ' だが、Shift_JIS として読める)' + cpgNote };
     }
-    return { enc: s === 'utf-8' ? 'utf-8' : 'shift_jis', why: '中身から推定' + cpgNote };
+    // 【変更 0.2501】推し量った文字コードをそのまま (UTF-16 の BOM もそのとおりに。0.2500 までは UTF-8 以外を全部 Shift_JIS にした)
+    return { enc: sl === 'shift_jis' ? 'shift_jis' : sl, why: '中身から推定' + cpgNote };
   }
 };
 

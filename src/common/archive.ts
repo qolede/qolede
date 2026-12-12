@@ -15,6 +15,7 @@
 //     暗号化した中身は「取り出せない」と数える。
 // 画面の部分は src/app/delivery/zip-in-folder.ts。ほかの分野を読まない。
 // =================================================================================================
+import { decodeShortText, sjisStrict, utf8LooksLikeSjisKana } from './text-encoding';   // 【追加 0.2501】書庫の名前の文字コード (P7)
 import { FormatError, UserError } from './errors';
 import { ignored } from './ignore';
 import { ARCHIVE_READ_BYTES, LZH_L3_HEADER_BYTES, ZIP_DELIVERY_BYTES, ZIP_ENTRIES, ZIP_EXPAND_BYTES, ZIP_PATH_DEPTH } from './limits';
@@ -53,15 +54,31 @@ export function archiveKind(name: string): ArchiveKind | null {
   return null;
 }
 
-const utf8 = new TextDecoder('utf-8', { fatal: true });
 let sjis: TextDecoder | null = null;
-/** 名前のバイト列を文字にする。UTF-8 として正しければ UTF-8、そうでなければ Shift_JIS */
+/** 名前のバイト列を文字にする (1 つずつ)。UTF-8 か Shift_JIS (短い文字列の見方。common/text-encoding の decodeShortText) */
 function nameText(b: Uint8Array): string {
   let ascii = true;
   for (let i = 0; i < b.length; i++) if (b[i] >= 0x80) { ascii = false; break; }
   if (ascii) return String.fromCharCode(...b);
-  try { return utf8.decode(b); } catch (e) { ignored('UTF-8 でない名前は Shift_JIS で読む', e); }
+  const t = decodeShortText(b);
+  if (t !== null) return t;
   try { return (sjis || (sjis = new TextDecoder('shift_jis'))).decode(b); } catch (e) { ignored('Shift_JIS を読めない環境では 1 バイトずつ', e); return String.fromCharCode(...b); }
+}
+/**
+ * 【追加 0.2501】書庫の中の名前の文字コードを、書庫ごとにまとめて決める (ZIP の 0.692・0.948 と同じ考え。P7)。0.2500 までの LZH・tar は
+ * 名前 1 つずつ UTF-8 か見たので、半角カナだけの短い名前 (「ﾃｽ」) が UTF-8 の欧文字になり、同じ書庫の中で読み方が揃わないことがあった。
+ * どれも UTF-8 として正しく、Shift_JIS の半角カナの見間違いらしくないなら UTF-8、どれも Shift_JIS として正しければ Shift_JIS、
+ * どちらでもなければ 1 つずつ (nameText)
+ */
+function archiveNameMode(names: Uint8Array[]): (b: Uint8Array) => string {
+  const legacy = names.filter(b => b.some(c => c >= 0x80));
+  if (!legacy.length) return nameText;
+  const u8s = legacy.map(b => { try { return new TextDecoder('utf-8', { fatal: true }).decode(b); } catch { return null; } });
+  const sjs = legacy.map(sjisStrict);
+  const allU = u8s.every(t => t !== null), allS = sjs.every(t => t !== null);
+  if (allU && !(allS && u8s.every(t => utf8LooksLikeSjisKana(t as string)))) return b => new TextDecoder('utf-8').decode(b);
+  if (allS) return b => (sjis || (sjis = new TextDecoder('shift_jis'))).decode(b);
+  return nameText;
 }
 
 /** MS-DOS の日時 (LZH のレベル 0・1) を、その土地の時刻のミリ秒に */
@@ -84,6 +101,7 @@ const LZH_METHODS: Record<string, [number, number] | null | 'lh1'> = { '-lh4-': 
 /** LZH の目次。a は書庫の全部 (LZH は中身ごとの頭が並ぶだけで、目次が無い) */
 export function lzhEntries(a: Uint8Array): ArchiveList {
   const out: ArchiveList = [];
+  const raws: (Uint8Array | null)[] = [], namers: ((text: (b: Uint8Array) => string) => void)[] = [];   // 【追加 0.2501】
   const dv = new DataView(a.buffer, a.byteOffset, a.byteLength);
   const u16 = (i: number) => dv.getUint16(i, true), u32 = (i: number) => dv.getUint32(i, true);
   // 自己解凍の書庫 (先頭が MZ) は、最初の頭を探す
@@ -158,15 +176,22 @@ export function lzhEntries(a: Uint8Array): ArchiveList {
       } else throw new FormatError('LZH の頭のレベル ' + level);
     } catch (e) { ignored('壊れた頭から後ろは読まない (broken に数える)', e); broken++; break; }
     if (packed < 0 || data + packed > a.length) { broken++; break; }
-    if (nameBytes) name = nameText(nameBytes);
-    if (dirBytes) dir = nameText(new Uint8Array([...(dirBytes as Uint8Array)].map(c => (c === 0xff ? 0x2f : c))));
+    // 【変更 0.2501】名前は書庫の頭を全部読んでから、書庫ごとに決めた文字コードで読む (下の archiveNameMode。P7)
     // レベル 0・1 の名前は、区切りに \ や 0xFF が入ることがある
-    if (!dirBytes && nameBytes) name = nameText(new Uint8Array([...(nameBytes as Uint8Array)].map(c => (c === 0xff ? 0x2f : c))));
-    const path = (dir ? dir.replace(/\/*$/, '/') : '') + name;
+    const nb = nameBytes ? (dirBytes ? nameBytes as Uint8Array : new Uint8Array([...(nameBytes as Uint8Array)].map(c => (c === 0xff ? 0x2f : c)))) : null;
+    const db = dirBytes ? new Uint8Array([...(dirBytes as Uint8Array)].map(c => (c === 0xff ? 0x2f : c))) : null;
     const body = a.subarray(data, data + packed);
     const isDir = method === '-lhd-';
     const m = LZH_METHODS[method];
-    const e: ArchiveEntry = { name: (path.replace(/\\/g, '/')) + (isDir && !/\/$/.test(path) ? '/' : ''), uSize: size, encrypted: false, mtime, dir: isDir };
+    const e: ArchiveEntry = { name: '', uSize: size, encrypted: false, mtime, dir: isDir };
+    const fallback = name;
+    raws.push(nb, db);
+    namers.push(text => {
+      const nm = nb ? text(nb) : fallback;
+      const dr = db ? text(db) : dir;
+      const path = (dr ? dr.replace(/\/*$/, '/') : '') + nm;
+      e.name = (path.replace(/\\/g, '/')) + (isDir && !/\/$/.test(path) ? '/' : '');
+    });
     if (!isDir) {
       if (m === undefined) e.bad = '未対応の方式 ' + method;
       else e.data = async () => {
@@ -180,6 +205,8 @@ export function lzhEntries(a: Uint8Array): ArchiveList {
     out.push(e);
     p = data + packed;
   }
+  const text = archiveNameMode(raws.filter((b): b is Uint8Array => !!b));
+  for (const f of namers) f(text);
   if (broken) out.broken = broken;
   return out;
 }
@@ -198,7 +225,8 @@ const cstr = (h: Uint8Array, at: number, len: number) => { const b = h.subarray(
 /** tar の目次。read(off, len) は書庫の off から len バイトを返す */
 async function tarEntries(total: number, read: (off: number, len: number) => Promise<Uint8Array>): Promise<ArchiveList> {
   const out: ArchiveList = [];
-  let p = 0, longName: string | null = null, paxPath: string | null = null, broken = 0;
+  let p = 0, longName: Uint8Array | null = null, paxPath: string | null = null, broken = 0;
+  const raws: Uint8Array[] = [], namers: ((text: (b: Uint8Array) => string) => void)[] = [];   // 【追加 0.2501】名前は書庫ごとに決めた文字コードで後で読む (P7)
   while (p + 512 <= total) {
     const h = await read(p, 512);
     if (h.every(c => c === 0)) break;   // 終わり (0 の区画)
@@ -209,7 +237,7 @@ async function tarEntries(total: number, read: (off: number, len: number) => Pro
     const data = p + 512;
     if (!Number.isFinite(size) || size < 0 || data + size > total) { broken++; break; }
     p = data + Math.ceil(size / 512) * 512;
-    if (type === 'L') { longName = nameText(cstr(await read(data, Math.min(size, 65536)), 0, size)); continue; }
+    if (type === 'L') { longName = cstr(await read(data, Math.min(size, 65536)), 0, size); continue; }   // 【変更 0.2501】読むのは後で
     if (type === 'x') {
       const t = new TextDecoder().decode(await read(data, Math.min(size, 1048576)));
       const m = /(?:^|\n)\d+ path=([^\n]*)\n/.exec(t);
@@ -220,19 +248,29 @@ async function tarEntries(total: number, read: (off: number, len: number) => Pro
     if (out.length >= ZIP_ENTRIES) { out.omitted = (out.omitted || 0) + 1; continue; }
     // 【修正 0.964】名前の前半 (prefix) は POSIX の ustar ("ustar\0") だけ。古い GNU の形 ("ustar  ") では同じ所に時刻があり、
     // 増分の tar (-G) で「15304424421/src/…」のようなフォルダができた (0.963 のレビュー A-8)
-    const prefix = h[257] === 0x75 && h[262] === 0 && h[345] ? nameText(cstr(h, 345, 155)) : '';
-    let name = paxPath || longName || ((prefix ? prefix + '/' : '') + nameText(cstr(h, 0, 100)));
+    const prefixB = h[257] === 0x75 && h[262] === 0 && h[345] ? cstr(h, 345, 155).slice() : null;
+    const nameB = cstr(h, 0, 100).slice(), longB = longName, pax = paxPath;
     paxPath = longName = null;
-    name = name.replace(/\\/g, '/');
-    const isDir = type === '5' || /\/$/.test(name);
+    if (!pax) { if (longB) raws.push(longB); else { raws.push(nameB); if (prefixB) raws.push(prefixB); } }
     const mt = tarNum(h, 136, 12);
-    const e: ArchiveEntry = { name: isDir && !/\/$/.test(name) ? name + '/' : name, uSize: size, encrypted: false, mtime: mt ? mt * 1000 : undefined, dir: isDir };
+    const e: ArchiveEntry = { name: '', uSize: size, encrypted: false, mtime: mt ? mt * 1000 : undefined, dir: type === '5' };
+    namers.push(text => {
+      // pax の path は UTF-8 (決まり)。ほかは書庫ごとに決めた文字コード
+      let name = pax || (longB ? text(longB) : (prefixB ? text(prefixB) + '/' : '') + text(nameB));
+      name = name.replace(/\\/g, '/');
+      e.dir = type === '5' || /\/$/.test(name);
+      e.name = e.dir && !/\/$/.test(name) ? name + '/' : name;
+    });
+    const lastB = longB || nameB;
+    const isDir = type === '5' || (pax ? /[\\/]$/.test(pax) : lastB[lastB.length - 1] === 0x2F);   // 中身を読むかの見分け (名前の文字コードに依らない)
     if (!isDir) {
       if (type === '0' || type === '7' || h[156] === 0) e.data = () => read(data, size);
       else e.bad = type === '1' || type === '2' ? 'リンク' : '未対応の種類 ' + type;
     }
     out.push(e);
   }
+  const text = archiveNameMode(raws);
+  for (const f of namers) f(text);
   if (broken) out.broken = broken;
   return out;
 }

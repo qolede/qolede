@@ -1,6 +1,7 @@
 import { FormatError, UserError } from './errors';   // 【追加 0.563】
 import { ZIP_CENTRAL_BYTES, ZIP_ENTRIES, ZIP_EXPAND_BYTES, ZIP_FIRST_ALLOC_BYTES, ZIP_READ_WINDOW_BYTES, ZIP_UNKNOWN_SIZE_BYTES } from './limits';   // 【変更 0.516】上限は台帳から
 import { aesCheck, aesDecrypt, aesInfoOf, passwordBytes, zipCryptoCheck, zipCryptoDecrypt } from './zip-crypto';   // 【追加 0.1118】
+import { sjisStrict, utf8LooksLikeSjisKana } from './text-encoding';   // 【追加 0.2501】
 import type { AesInfo } from './zip-crypto';
 import { inflate64 } from './inflate64';   // 【追加 0.1118】
 import { crc32 } from './crc32';   // 【追加 0.1514】
@@ -108,7 +109,11 @@ export class ZipReader {
     // 0.946 までは Shift_JIS として読み、写真 が 蜀咏悄 のように化けた。Shift_JIS の日本語の名前が UTF-8 として全部正しく読めることは、まず無い
     const legacy = raws.filter(r => !r.utf8 && !r.uni && r.bytes.some(b => b >= 0x80));
     const allOk = (label: string) => legacy.every(r => { try { new TextDecoder(label, { fatal: true }).decode(r.bytes); return true; } catch (e) { return false; } });
-    const utf8 = legacy.length > 0 && allOk('utf-8');
+    // 【変更 0.2501】どれも UTF-8 として読めても、どれも Shift_JIS の半角カナの見間違いらしい (「ﾃｽ」C3 BD →「ý」、common/text-encoding の
+    // utf8LooksLikeSjisKana) ときは Shift_JIS (文字コード判別の OSS との突き合わせの P7)
+    const sjisAll = legacy.length > 0 && legacy.every(r => sjisStrict(r.bytes) !== null);
+    const kanaLike = sjisAll && legacy.every(r => utf8LooksLikeSjisKana(new TextDecoder('utf-8').decode(r.bytes)));
+    const utf8 = legacy.length > 0 && allOk('utf-8') && !kanaLike;
     const sjis = !utf8 && allOk('shift_jis');
     raws.forEach((r, i) => { out[i].name = r.uni ?? (r.utf8 || utf8 ? ZipReader._decodeName(r.bytes, true) : sjis ? ZipReader._decodeName(r.bytes, false) : cp437(r.bytes)); });
     // 【追加 0.650】上限まで読んで、まだ目次が続いていれば、読まなかった件数を返す (X03)

@@ -3,7 +3,7 @@ import { showUnsupported } from '../../shell/unsupported';   // 【追加 0.902�
 import { devLog, ignored } from '../../../common/ignore';   // 【追加 0.562】
 import { CSV_CELLS, GEOJSON_SNIFF_BYTES, KMZ_IMAGE_BYTES, MARKDOWN_BYTES, TEXT_FILE_BYTES } from '../../../common/limits';   // 【変更 0.516】上限は台帳から
 import { OfficeCore } from '../../../office-core/index';   // 【追加 0.299】0.298 までは window から名前で使っていた
-import { escapeHtml, pageEl, safeSanitizeMarkdown, showToast, trimUtf8Tail } from '../../base/prelude';
+import { escapeHtml, pageEl, safeSanitizeMarkdown, showToast } from '../../base/prelude';
 import { AppState } from '../../base/app-state';   // 【追加 0.861】
 import { fileOf } from '../../base/file-rec';
 import type { FileRec } from '../../base/file-rec';
@@ -24,7 +24,7 @@ import { PointRead } from '../points/point-read';   // 【追加 0.503】
 import { PointView } from '../points/point-view';
 import { OfficeView } from '../office/office-view';
 import { ZipReader } from '../../../common/zip';   // 【追加 0.575】KMZ
-import { xmlHeadEncoding } from '../../../common/text-encoding';   // 【追加 0.850】【変更 0.1891】xmlHeadEncoding だけ
+import { detectTextEncoding, trimUtf8Tail } from '../../../common/text-encoding';   // 【追加 0.850】【変更 0.1891】xmlHeadEncoding だけ。【変更 0.2501】推し量りの本体 detectTextEncoding (P1)
 import { ReadLog } from '../../base/read-log';   // 【追加 0.861】
 import { ShpView } from '../geo/shapefile-view';   // 【追加 0.947】.dbf を表で
 import { GridRead } from '../geo/grid-read';   // 【追加 0.958】グリッドデータ
@@ -39,6 +39,7 @@ import { fileExt } from '../../../common/file-ext';   // 【追加 0.2261】拡�
 // ・文字コードは自動で判定する (BOM → UTF-16 の NUL の並び → JIS の ESC → UTF-8 として
 //   正しいか → EUC-JP と Shift_JIS は、復号してひらがな・漢字が多く出る方)。
 //   判定を誤ったときのために、右下の欄で手動でも選べる。
+//   【変更 0.2501】判定は common/text-encoding の detectTextEncoding (本文で探す・情報の欄などと同じ)。
 // ・折り返しの有無と文字の大きさ (+ − 0・ツールバー) を変えられる。この 2 つは覚えておく。
 // ・CSV / TSV は、表 (Excel と同じ描き方) と文字のどちらでも見られる。
 // ・拡張子からは種類が分からないファイルも、中身が文字なら文字として表示する。
@@ -209,60 +210,34 @@ const TextView_ = {
     GridView.dispose();     // 【追加 0.958】
   },
   // 文字コードを判定する (先頭 4 MB で見る)
+  // 【変更 0.2501】中身は common/text-encoding の detectTextEncoding (本文で探す・成果品の比べ・情報の欄と同じ答えにした。P1)。
+  // 0.2500 までの判定 (XML の先頭 → 0 のバイトの偏り → JIS → UTF-8 → Shift_JIS と EUC-JP) に、先頭 4 MB が ASCII だけのときに後ろを
+  // 見ること (E4)・少し壊れた UTF-8 (E6)・日本語だけの BOM 無し UTF-16 (P4)・JIS の ESC ( I など (P5) を足した
   detect(u8: Uint8Array) {
-    // 【追加 0.694】XML 宣言の encoding があれば、それを使う (XML の決まり)。0.680 までは見ずに先頭 4 MB で推し量り、
-    // 先頭が ASCII だけの長い Shift_JIS の XML を UTF-8 と見て、後ろの日本語が化けた (0.653 のレビューの X36)
-    // 【変更 0.1891】BOM → 宣言の encoding (cp932 などの言い換え・UTF-16 と書いた 1 バイトの字の宣言は使わない) の順の確かめは
-    // common/text-encoding の xmlHeadEncoding (LandXML・レイヤー化写真・EPUB・DWF と同じ)。0.1890 までは同じ 3 つの部品
-    // (bomEncoding・xmlDeclEncoding・encodingLabel) をここで組み合わせていた (34 回目のレビューの RF2)。宣言を探すのは先頭 1,024 バイト (0.1890 までは 512)
-    const head = xmlHeadEncoding(u8);
-    if (head) return head;
-    let s = u8.subarray(0, Math.min(u8.length, 4 * 1024 * 1024));
-    // 途中で切った分の文字の欠けで誤判定しないよう、最後の改行までで見る
-    if (s.length < u8.length) { const k = s.lastIndexOf(0x0A); if (k > 0) s = s.subarray(0, k + 1); }
-    // 【修正 0.439】改行の無い文書 (1 行の JSON など) や、先頭だけを渡されたとき (looksText) の、末尾の書きかけの字を落とす
-    // 【変更 0.694】UTF-8 の書きかけの末尾を落とすのは UTF-8 かを見るときだけ。Shift_JIS・EUC-JP は落とす前の並びで見る。
-    // 0.680 までは EUC-JP の末尾の字 (ば = a4 d0 の d0) を UTF-8 の書きかけとして落とし、EUC-JP と見られず化けた (0.680 のレビューの EUC 末尾文字)
-    const raw = s;
-    s = trimUtf8Tail(s);
-    // BOM の無い UTF-16。文字のファイルに 0 のバイトは普通は無いので、0 がある程度あって
-    // 偶数番目か奇数番目のどちらかに偏っていれば UTF-16 とみる (半角の文字は上のバイトが 0。
-    // 日本語が多いと 0 は少ないが、偏りは残る)。念のため UTF-16 として読めるかも確かめる。
-    let zEven = 0, zOdd = 0;
-    const m = Math.min(s.length, 8192) & ~1;
-    for (let i = 0; i < m; i++) if (s[i] === 0) { if (i & 1) zOdd++; else zEven++; }
-    if (m >= 16 && zEven + zOdd >= m * 0.02) {
-      const be = zEven > zOdd * 4, le = zOdd > zEven * 4;
-      const okU = (enc: string) => { try { new TextDecoder(enc, { fatal: true }).decode(s.subarray(0, m)); return true; } catch (e) { return false; } };
-      if (le && okU('utf-16le')) return 'utf-16le';
-      if (be && okU('utf-16be')) return 'utf-16be';
-    }
-    let high = false, esc = false;
-    for (let i = 0; i < s.length; i++) {
-      if (s[i] >= 0x80) { high = true; break; }
-      if (s[i] === 0x1B && s[i + 1] === 0x24 && (s[i + 2] === 0x42 || s[i + 2] === 0x40)) esc = true;
-    }
-    if (!high) return esc ? 'iso-2022-jp' : 'utf-8';
-    const ok = (enc: string) => { try { return new TextDecoder(enc, { fatal: true }).decode(s); } catch (e) { return null; } };
-    if (ok('utf-8') !== null) return 'utf-8';
-    // 切った分の最後の字の欠けは 1 バイトまで許す (全体のときは欠けが無い)
-    const okRaw = (enc: string) => {
-      for (const t of raw.length < u8.length ? [raw, raw.subarray(0, raw.length - 1)] : [raw]) { try { return new TextDecoder(enc, { fatal: true }).decode(t); } catch (e) { /* 次 */ } }
-      return null;
-    };
-    const sj = okRaw('shift_jis'), eu = okRaw('euc-jp');
-    if (sj !== null && eu === null) return 'shift_jis';
-    if (eu !== null && sj === null) return 'euc-jp';
-    if (sj !== null && eu !== null) {
-      const score = (t: string) => { let n = 0; for (let i = 0; i < t.length; i++) { const c = t.charCodeAt(i); if ((c >= 0x3041 && c <= 0x30FF) || (c >= 0x4E00 && c <= 0x9FFF)) n++; } return n; };
-      return score(eu) > score(sj) ? 'euc-jp' : 'shift_jis';
-    }
-    return 'shift_jis';   // どれでも読み切れないときは、電子納品の既定の Shift_JIS
+    TextView.detectWhy = '';
+    const g = detectTextEncoding(u8);
+    TextView.detectWhy = g.why;
+    return g.enc;
   },
+  /** 【追加 0.2501】最後の detect がそう見た理由 */
+  detectWhy: '',
   // 中身が文字かどうか (拡張子の分からないファイル用。先頭 64 KB で見る)
   looksText(u8: Uint8Array) {
     if (!u8.length) return false;
     if ((u8[0] === 0xFF && u8[1] === 0xFE) || (u8[0] === 0xFE && u8[1] === 0xFF)) return true;
+    // 【変更 0.2501】先に文字コードを見る。BOM の無い UTF-16 (0 のバイトを含む・日本語だけで制御の字に見えるバイトを含む) は、
+    // UTF-16 として読んだ字で確かめる。0.2500 までは 0 のバイトが 1 つでもあれば文字でないとした (48 回目のレビューの見送り、P4)
+    const enc = TextView.detect(u8);
+    let t = u8;
+    const k = t.lastIndexOf(0x0A);
+    if (k > 0 && t.length >= 65536) t = t.subarray(0, k + 1);
+    if (enc === 'utf-16le' || enc === 'utf-16be') {
+      let tx: string;
+      try { tx = new TextDecoder(enc, { fatal: true }).decode(t.subarray(0, t.length & ~1)); } catch (e) { return false; }
+      let ctl = 0;
+      for (let i = 0; i < tx.length; i++) { const c = tx.charCodeAt(i); if (c < 0x20 && c !== 0x09 && c !== 0x0A && c !== 0x0D && c !== 0x0C) ctl++; }
+      return tx.length > 0 && ctl <= tx.length * 0.005;
+    }
     let ctl = 0;
     for (let i = 0; i < u8.length; i++) {
       const b = u8[i];
@@ -270,11 +245,9 @@ const TextView_ = {
       if (b < 0x20 && b !== 0x09 && b !== 0x0A && b !== 0x0D && b !== 0x0C && b !== 0x1A && b !== 0x1B) ctl++;
     }
     if (ctl > u8.length * 0.005) return false;
-    const enc = TextView.detect(u8);
-    let t = u8;
-    const k = t.lastIndexOf(0x0A);
-    if (k > 0 && t.length >= 65536) t = t.subarray(0, k + 1);
     if (enc === 'utf-8' && t.length >= 65536) t = trimUtf8Tail(t);   // 【追加 0.439】改行の無いとき
+    // 【変更 0.2501】少し壊れた UTF-8 (detect が許したもの) も文字とする (E6)。ほかは今までどおり、その文字コードで全部読めること
+    if (enc === 'utf-8' && TextView.detectWhy.includes('読めない所')) return true;
     try { new TextDecoder(enc, { fatal: true }).decode(t); return true; } catch (e) { return false; }
   },
   async tryGuess(fileData: FileRec, token: number) {

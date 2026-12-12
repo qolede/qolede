@@ -86,7 +86,6 @@ const ALLOW: [string, string | null, string][] = [
   ['office-core/jtdx.ts', 'v >= 100 && v <= 10000', '文字枠の文字の大きさ (1/100 mm) として読める範囲 (形式の見分け。0.1020)'],
   ['common/num-text.ts', 'const P10 = [1e0', '10 のべき (double で正確な 10^22 まで) の表。上限ではない'],   // 【追加 0.986】
   ['app/shell/thumbnails.ts', 'HEAD: 24 * 1024', '先頭だけ読む長さ'],
-  ['app/formats/text/text-view.ts', '4 * 1024 * 1024', '文字コードの推定に使う先頭の長さ'],
   ['app/formats/text/text-view.ts', 't.length >= 65536', '先頭だけ読んだかの目印'],
   ['app/formats/text/text-view.ts', 'head: () => 16384', '点の並びかを見る先頭の長さ (形式の見分けの表。0.851)'],
   ['app/formats/text/text-view.ts', 'text.length <= 256 * 1024', '一度に入れるか分けて入れるかの境目'],

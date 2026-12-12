@@ -4,6 +4,7 @@
 // Clean-room code written for ezpzfile.com. Output contract: RvtGeometry (types.ts, copied verbatim from the site).
 // Runs in a Web Worker: no DOM, no Node APIs.
 import { MESH_DEDUP_TRIS, MESH_TRIS } from '../common/limits';
+import { detectTextEncoding } from '../common/text-encoding';   // 【追加 0.2501】
 
 import type { BBox3, GeomBucket, GeomElement, MeshTexture, RvtGeometry, RvtMaterial } from './types';
 
@@ -124,9 +125,12 @@ export function latin1(bytes: Uint8Array, start = 0, end = bytes.length): string
   return s;
 }
 export function utf8(bytes: Uint8Array): string { return new TextDecoder('utf-8', { fatal: false }).decode(bytes); }
-/** decode text: UTF-8 when valid, else latin1 */
+/** decode text: UTF-8 when valid, else the guessed encoding (Shift_JIS, EUC-JP ...) */
+// 【変更 0.2501】UTF-8 でなければ common/text-encoding の推し量り (Shift_JIS・EUC-JP ほか) で読む。0.2500 までは Latin-1 で読み、
+// OBJ・STL の Shift_JIS のグループ・材料・solid の名前が化けた (「擁壁」→「•Ç」。同じ OBJ の .mtl は Shift_JIS で読んでいた。E3)
 export function decodeText(bytes: Uint8Array): string {
-  try { return new TextDecoder('utf-8', { fatal: true }).decode(bytes); } catch { return new TextDecoder('latin1').decode(bytes); }
+  try { return new TextDecoder('utf-8', { fatal: true }).decode(bytes); } catch { /* 下で推し量る */ }
+  try { return new TextDecoder(detectTextEncoding(bytes).enc).decode(bytes); } catch { return new TextDecoder('latin1').decode(bytes); }
 }
 
 // ------------------------------------------------------------------ geometry builder

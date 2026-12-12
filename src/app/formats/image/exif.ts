@@ -6,6 +6,7 @@
 //  ・IFD0 / ExifIFD / GPSIFD の主要タグのみを人間可読な形にして返す
 // =================================================================================================
 import { EXIF_HEAD_BYTES, EXIF_TIFF_WHOLE_BYTES } from '../../../common/limits';   // 【追加 0.948】
+import { decodeShortText } from '../../../common/text-encoding';   // 【追加 0.2501】
 export const Exif = {
   TAGS: <Record<number, string>>{
     0x010F: 'メーカー', 0x0110: '機種', 0x0112: '向き(Orientation)',
@@ -138,9 +139,9 @@ export const Exif = {
       // 【追加 0.952】ASCII の外のバイトがあれば UTF-8 → Shift_JIS の順に読んでみる (日本のソフトが作成者・著作権などに書く。1 バイトずつ読むと化けた)
       if (high) {
         const bytes = new Uint8Array(dv.buffer, dv.byteOffset + p, n);
-        for (const enc of ['utf-8', 'shift_jis']) {
-          try { return new TextDecoder(enc, { fatal: true }).decode(bytes).trim(); } catch (e) { /* 次の文字コード */ }
-        }
+        // 【変更 0.2501】common/text-encoding の decodeShortText (短い Shift_JIS の半角カナを UTF-8 の欧文字と読まない。P7)
+        const t = decodeShortText(bytes);
+        if (t !== null) return t.trim();
       }
       return s2.trim();
     }

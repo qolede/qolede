@@ -45,16 +45,7 @@ export function must<T>(v: T | null | undefined, what: string): T {
   if (v === null || v === undefined) throw new Error(what + ' がありません。');
   return v;
 }
-// 【追加 0.439】先頭だけを切り出したバイト列の末尾に、書きかけの UTF-8 の字 (先頭バイトと、足りない続きのバイト)
-// があれば落とす。文字コードの判定で、切った所が字の途中だと UTF-8 として読めず Shift_JIS と見誤ったため。
-export function trimUtf8Tail(s: Uint8Array): Uint8Array {
-  let i = s.length - 1, cont = 0;
-  while (i >= 0 && cont < 3 && (s[i] & 0xC0) === 0x80) { i--; cont++; }
-  if (i < 0) return s;
-  const b = s[i];
-  const need = b >= 0xF0 && b < 0xF8 ? 4 : b >= 0xE0 ? 3 : b >= 0xC0 ? 2 : 1;
-  return need > 1 && cont + 1 < need ? s.subarray(0, i) : s;
-}
+// 【移動 0.2501】trimUtf8Tail (0.439。書きかけの UTF-8 の字を末尾から落とす) は common/text-encoding へ移した (文字コードの推し量りを 1 つにしたため)
 export { escapeHtml };   // 【変更 0.547】中身は common/html.ts へ移した
 // =================================================================================================
 // 【追加 0.902】全面に重なる窓 (ヘルプ・信憑性確認の一覧・読み取り結果の一覧) が開いているか。これらは印刷・設定・「…」・倍率の
