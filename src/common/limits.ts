@@ -221,6 +221,7 @@ export const TEXT_FILE_BYTES = mb(256);             // テキストとして読�
 export const TEXT_CHUNK_CHARS = 200_000;           // 【追加 0.2871】文字の表示で、改行の無い長い行を区切る字数 (1 つの塊が長すぎると画面が固まる)
 export const TEXT_SNIFF_BYTES = mb(4);               // 【追加 0.2501】文字コードを推し量るのに見る長さ (common/text-encoding。0.2500 までは TextView.detect の 4 MB の式)
 export const MARKDOWN_BYTES = mb(5);                // Markdown を整形する大きさ
+export const HTML_PAGE_CHARS = mb(16);              // 【追加 0.3391】HTML をページの形にする大きさ (文字の数。formats/text/html-page。大きいものは文字のまま)
 export const XML_META_BYTES = mb(16);               // 管理ファイルとして読む XML の大きさ
 export const MGMT_XML_BYTES = mb(64);               // 【追加 0.967】名前が管理ファイルの形 (INDEX_C.XML・PHOTO/PHOTO.XML など) の XML を管理ファイルとして読む大きさ (写真 3 万枚の PHOTO.XML は約 22 MB)
 export const DATA_TREE_BYTES = mb(20);              // JSON・NDJSON・XML を木にする大きさ。【変更 0.2871】JSON・NDJSON は下の DATA_TREE_JSON_BYTES (XML は DOM が重く、

@@ -597,5 +597,11 @@
   "match": "setHtml(el, html`<div class=\"sp-bar\">",
   "method": "template",
   "why": "左に残した表示の欄の枠とボタン (0.3344)。固定の文だけ"
+ },
+ {
+  "file": "app/formats/text/html-page.ts",
+  "match": "new DOMParser().parseFromString(src, 'text/html')",
+  "method": "parse-only",
+  "why": "【追加 0.3391】HTML のページ。解析するだけで、解析した文書は DOM に入れない。本文は epub-view の build で inert な文書に写し、safeSanitizeEpub (DOMPurify) で消毒してから影の木に入れる (DOMParser の文書ではスクリプトは動かない)"
  }
 ]
