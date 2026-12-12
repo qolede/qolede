@@ -399,6 +399,7 @@ export const COMPARE_CHUNK_BYTES = mb(4);           // 【追加 0.993】納品�
 export const HASH_MAX_BYTES = mb(512);              // 【追加 0.841】SHA-256 を計算するファイルの大きさ (丸ごと読むので)。【変更 0.898】これを超えるものは WASM の流し読み
 export const HASH_PROGRESS_BYTES = mb(32);          // 【追加 0.841】これより大きいファイルは SHA-256 の読み込みの割合を出す
 export const PDFIUM_IDLE_BYTES = mb(128);           // 使っていないときに Worker を止める WASM のメモリの大きさ
+export const PDF_ATTACH_BYTES = mb(256);            // 【追加 0.2641】PDF の添付ファイルを取り出す大きさの上限 (PDF そのものと同じ WASM のメモリーに読むため)
 
 /** 掛け算の結果が limit を超えるなら (数でないときも) RangeError を投げ、超えなければ結果を返す。確保の前に大きさを確かめる */
 export function checkedMul(a: number, b: number, limit: number): number {

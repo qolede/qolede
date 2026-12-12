@@ -185,6 +185,7 @@ git commit -m "Qolédé 0.NNN: 何を変えたか"
 | formats/media/mpeg-kind・formats/media/mpeg1 | MPEG のプログラムストリームと MPEG-1・MPEG-2 の見分け、MPEG-1 (.mpg) を pl_mpeg (WebAssembly) で読んで MP4 に作り直す所。0.1713 から |
 | formats/image/jpeg-fallback・formats/image/jpx-reduce | ブラウザが描けない JPEG の予備 (libjpeg-turbo の復号を写した jpeg-decode。0.1503 から TypeScript、0.1599 から rust/kernels の Rust) と、大きな JPEG 2000 を縮めて復号する所 (OpenJPEG)。0.1122・0.1123 から |
 | formats/image/photo-pair | 写真を 2 枚並べて比べる・明るさとコントラスト (PhotoPair)。0.1065 から |
+| formats/pdf/pdf-attach | PDF に添付されたファイルの一覧と取り出し (PdfAttach)。0.2641 から |
 | formats/points/point-style・point-measure・point-profile・point-compare・point-compare-panel・point-crop・point-grid | 点群の見やすさ・測定・断面図・面や点群どうしの比べ合わせと土量 (計算と欄)・切り出しと書き出し・格子にする所。0.1071〜0.1077・0.1142 から |
 | formats/cad/sxf-archive | SFZ・P2Z の中の属性ファイル (SAF)・ラスタを探して取り出す。0.1097 から |
 | formats/cad/cad-tools | 図面で測る・図面の中の文字を探す・SXF の属性を押して出す (計算は cad-engine/cad-measure・cad-engine/sxf-attr-pick)。0.1064 から |
