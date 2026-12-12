@@ -466,11 +466,14 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
     // 一太郎が折り返した所 (lineBreak) でだけ改行する。2 行目からのタブの桁は、字下げの左端から数え直す
     if (useLineMark && !p.free) el.classList.add('jtd-lm');   // 【変更 0.393】LineMark の行が届かない段落は折り返す
     const leftCol = ind?.left ? (ind.mm ? (tabPitch ? Math.round(ind.left / 100 / (tabPitch / 2)) : 0) : ind.left) : 0;
+    const dest: HTMLElement = el;
     for (const r of runs) {
-      if (r.lineBreak) { if (useLineMark) { el.appendChild(htmlEl('br')); col = leftCol; xMm = tabPitch ? col * tabPitch / 2 : 0; } continue; }
-      if (r.anchor !== undefined) { const a = htmlEl('span', 'jtd-anchor'); a.dataset.anchor = String(r.anchor); el.appendChild(a); continue; }
+      if (r.lineBreak) { if (useLineMark) { dest.appendChild(htmlEl('br')); col = leftCol; xMm = tabPitch ? col * tabPitch / 2 : 0; } continue; }
+      if (r.anchor !== undefined) { const a = htmlEl('span', 'jtd-anchor'); a.dataset.anchor = String(r.anchor); dest.appendChild(a); continue; }
       let node: Node;
-      if (r.ruby) { node = htmlEl('ruby'); node.appendChild(document.createTextNode(r.text)); node.appendChild(htmlEl('rt', null, r.ruby)); const n = cols(r.text); col += n; if (tabPitch) xMm += n * tabPitch / 2; }
+      // 【追加 0.2421】縦中横。2 字までの半角は 1 字の場所に横に並べる (CSS の .jtd-tcy、横書きでは何もしない)。全角の字や 3 字以上は今のまま
+      if (r.tcy && /^[ -~]{1,2}$/.test(r.text)) { node = htmlEl('span', 'jtd-tcy', r.text); col += 2; if (tabPitch) xMm += tabPitch; }
+      else if (r.ruby) { node = htmlEl('ruby'); node.appendChild(document.createTextNode(r.text)); node.appendChild(htmlEl('rt', null, r.ruby)); const n = cols(r.text); col += n; if (tabPitch) xMm += n * tabPitch / 2; }
       else if (r.style && (r.style.scaleX || r.style.scaleY) && !r.text.includes('\t')) {
         // 【追加 0.401】横の倍率。1 字ずつ、幅を倍率どおりにした箱に入れ、字の形を横に縮める (CSS の .jtd-sx)。
         // 箱にするのは、字の形を縮めるだけ (transform) では行の中で占める幅が元のまま残るため。1 字ずつなので箱の間で折り返せる。
@@ -518,7 +521,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
         if (tabPitch) { const d = fitMm - cols(r.text) * tabPitch / 2; xMm += d; col += Math.round(d / (tabPitch / 2)); }
       }
       if (r.note && hasNotes) { const fr = htmlEl('span', 'jtd-fnref'); fr.appendChild(node); node = fr; }   // 【追加 0.1025】脚注の番号
-      el.appendChild(node);
+      dest.appendChild(node);
     }
     if (!el.textContent) el.appendChild(document.createTextNode('\u200b'));
     else if (ps) trimMarks(el);

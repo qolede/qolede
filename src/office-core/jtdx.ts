@@ -20,7 +20,7 @@ export type JtdxRawStyle = Map<number, number>;
 /** 文字の書式の見た目 */
 export interface JtdxCharStyle { bold?: boolean; italic?: boolean; sizePt?: number; font?: number; underline?: number; color?: string; baseline?: number; emphasis?: 'over' | 'under'; scaleX?: number; scaleY?: number; }   // 【変更 0.401】scaleX・scaleY: 横・縦の倍率 (%)
 /** 段落の中の 1 続き (同じ見た目の文字)。anchor は図・枠の目印の通し番号 */
-export interface JtdxRun { text: string; style: JtdxCharStyle; ruby: string | null; inline: boolean; anchor?: number; lineBreak?: boolean; fit?: number; note?: boolean; }   // 【変更 0.1025】note: 脚注の番号 (本文の「*1」など)   // 【変更 0.1021】fit: 均等割付の幅 (1/120 インチ = 0.6 pt)   // 【変更 0.351】lineBreak: LineMark の行の切れ目
+export interface JtdxRun { text: string; style: JtdxCharStyle; ruby: string | null; inline: boolean; anchor?: number; lineBreak?: boolean; fit?: number; note?: boolean; tcy?: boolean; }   // 【変更 0.2421】tcy: 縦中横 (縦書きで 2 字までを横に並べて 1 字の場所に)   // 【変更 0.1025】note: 脚注の番号 (本文の「*1」など)   // 【変更 0.1021】fit: 均等割付の幅 (1/120 インチ = 0.6 pt)   // 【変更 0.351】lineBreak: LineMark の行の切れ目
 export interface JtdxIndent { mm: boolean; left: number; right: number; firstLeft: number; firstRight: number; }
 export interface JtdxFeed { kind: number; value: number; raw?: number[]; wrap?: { kind: number; value: number } | null; }   // 【変更 0.524】wrap: 前の組 (段落の中の折返しの行送り。null は標準)   // 【変更 0.496】raw: TLV の 4 つの値のすべて (表示に使った組の他の組も追えるように)
 export interface JtdxRule { style: number; a: number; b: number; dist: number; }
@@ -588,6 +588,7 @@ function buildBlocks(units: Uint16Array, at: (unit: number) => JtdxRawStyle | nu
   let afterBreak = false;
   let fit: number | null = null;   // 【追加 0.1021】次の書式の区切りの均等割付の幅
   let prevCtx = false;   // 【追加 0.1025】直前の字句がクラス 0000 のレコード (脚注の番号の前の目印)
+  let tcyPending = false;   // 【追加 0.2421】縦中横のレコードを見た (次の選び 0101 のインラインが縦中横の字)
   for (const t of tokens) {
     const afterCtx = prevCtx;
     prevCtx = t.kind === 'record' && t.cls === 0x0000;
@@ -636,6 +637,9 @@ function buildBlocks(units: Uint16Array, at: (unit: number) => JtdxRawStyle | nu
       // 【追加 0.1021】次の書式の区切りの均等割付の幅 (0000 のレコード 0, 7, 幅, …。幅は 1/120 インチ)
       const q = t.payload;
       fit = q && q.length >= 4 && q[1] === 7 && q[2] > 0 ? q[2] : null;
+      // 【追加 0.2421】縦中横 (0000 のレコード 0, 47, 5, 0210, …、全 12 語)。続くインラインのうち 1, 0101 のもの (数字 1〜2 字) が縦中横の字。
+      // 見本の 78 文書 (1,113 か所) にあり、背表紙.jtd の一太郎の PDF で数字が縦の行の中に横に並ぶのを確かめた
+      if (q && q.length === 5 && q[1] === 0x47) tcyPending = true;
     } else if (t.kind === 'record' && t.cls === 0x0020) {
       closeRow();
       closeTable();
@@ -646,6 +650,7 @@ function buildBlocks(units: Uint16Array, at: (unit: number) => JtdxRawStyle | nu
       const q = t.payload;
       if (blocks.length < 8 && q && q.length > 2 && q[1] === 0) blocks.colsMark = Math.min(q[2], 9) + 1;
     } else if (t.kind === 'text') {
+      tcyPending = false;
       pushText(t.start, t.text || '');
     } else if (t.kind === 'inline') {
       const kind = inlineKind(t.a ?? 0, t.b ?? 0);
@@ -655,7 +660,9 @@ function buildBlocks(units: Uint16Array, at: (unit: number) => JtdxRawStyle | nu
           const text = part.replace(/[\x00-\x08\x0a-\x1f]/g, '');
           // 【変更 0.1025】クラス 0000 のレコードのすぐ後の、選び 0001 のインライン (自動の文字) は脚注の番号 (jtdlib の RFC 0010)
           const note = afterCtx && j === 0 && t.a === 0 && t.b === 1;
-          if (text) { para.runs.push(Object.assign({ text, style: styleAt(t.textStart ?? t.start), ruby: null, inline: true }, fit !== null ? { fit } : {}, note ? { note: true } : {})); fit = null; }
+          const tcy = tcyPending && t.a === 1 && t.b === 0x101 && j === 0;
+          if (tcy) tcyPending = false;
+          if (text) { para.runs.push(Object.assign({ text, style: styleAt(t.textStart ?? t.start), ruby: null, inline: true }, fit !== null ? { fit } : {}, note ? { note: true } : {}, tcy ? { tcy: true } : {})); fit = null; }
         });
       } else if (kind === 'ruby') {
         const last = para.runs[para.runs.length - 1];
