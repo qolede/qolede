@@ -1,4 +1,5 @@
 import { jwwSpecialLayout } from './jww-special';   // 【追加 0.2581】
+import { jwwHasEmbed } from './jww-embed';   // 【追加 0.2585】埋め込み文字
 import { jwwImageTrim } from './jww-image';   // 【追加 0.2584】画像のトリミング
 import { FormatError, UserError } from '../common/errors';   // 【追加 0.567】
 import { JWW_IMAGE_ENTRIES, JWW_PEN_WIDTH_MAX } from '../common/limits';   // 【追加 0.1031】【変更 0.1034】
@@ -438,6 +439,16 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     const mark = (list: CadEntity[]) => { for (const e of list) { const g = reader.layerGroupOf.get(e._props.layerName); if (g !== undefined) used.add(g); } };
     mark(doc.entities());
     for (const pl of paperLayouts) mark(pl.entitiesArr);
+    // 【追加 0.2585】埋め込み文字の %SS に使う、文字のあるレイヤグループの縮尺
+    const embedScale = (list: CadEntity[]) => {
+      for (const e of list) if (e instanceof CadText && e.jwwEmbed !== undefined) {
+        const g = reader.layerGroupOf.get(e._props.layerName);
+        e.jwwEmbed = g !== undefined && groupScales[g] > 0 ? groupScales[g] : 1;
+      }
+    };
+    embedScale(doc.entities());
+    for (const pl of paperLayouts) embedScale(pl.entitiesArr);
+    for (const k of Object.keys(blocks)) embedScale(blocks[k].entities());
     doc._jww = {
       paper: paper ? paper.name : '',
       groups: [...used].sort((a, b) => a - b).map(g => ({ g, name: (hdr.groupNames[g] || '').trim(), scale: groupScales[g] }))
@@ -1057,6 +1068,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     if (!(h > 0)) h = 2.5;
     const t = Object.assign(new CadText(new Point2D(sx, sy), h, text, rot, 1.0, fontName, 0, 0, new Point2D(sx, sy), p), { literal: true });   // 【追加 0.475】書式の除去をしない (SXF・JWW の文字)
     t.jwwCell = true;   // 【追加 0.2583】始点は字の枠の下の端
+    if (jwwHasEmbed(text)) t.jwwEmbed = 1;   // 【追加 0.2585】埋め込み文字 (縮尺は読み終えてからレイヤグループの縮尺にする)
     if (mirror) t.mirror = mirror;
     // 【追加 0.1232】斜体・太字 (jwdatafmt.txt の CDataMoji::Serialize の例のとおり、斜体 +10000・太字 +20000。説明の文は逆に書いてあるが、
     //   例のコードの方に合わせた。0.1231 までは描き分けなかった)。斜体は 15° 傾ける
