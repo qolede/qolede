@@ -723,7 +723,16 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
         const pathEnum = inst.params.length >= 5 ? String(inst.params[4]).trim().toUpperCase() : '';
         // 【追加 0.1096】名前 '$$SXF_<行> <列>' に SFC の配置基点 (行 baseline/middleline/topline・列 left/centre/right) がある
         const place = /^\$\$SXF_(baseline|middleline|topline)\s+(left|centre|center|right)/i.exec(P21Reader.unquote(inst.params[0]) || '');
+        // 【追加 0.2545】文字のフォント (6 つ目: EXTERNALLY_DEFINED_TEXT_FONT(IDENTIFIER('ＭＳ ゴシック'), …) など)。0.2544 までは読まず、P21 の文字にだけ
+        //   フォントの名前が無かった (SFC の text_font_feature と同じく名前を持たせる。描くのは今までどおり MS ゴシック。zumen も読む)
+        let font = '';
+        const fi = inst.params.length >= 6 ? rawInstances.get(this.parseRef(inst.params[5])) : undefined;
+        if (fi && /TEXT_FONT$/.test(fi.name) && fi.params.length) {
+          const q = /'((?:[^']|'')*)'/.exec(String(fi.params[0]));
+          if (q) font = P21Reader.unquote("'" + q[1] + "'").trim();
+        }
         if (pt && txt) textGeoms.set(inst.id, {
+          font,
           text: txt,
           position: pt,
           place: place ? { row: place[1].toLowerCase(), col: place[2].toLowerCase() } : null,
@@ -878,7 +887,7 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
             tva = row === 'topline' ? 3 : row === 'middleline' ? 2 : 1;
             tha = !pl || pl.col === 'left' ? 0 : pl.col === 'right' ? 2 : 1;
           }
-          const textEntity = new CadText(new Point2D(tx, ty), th, textGeom.text, textGeom.rotationDeg, 1.0, "", tha, tva, new Point2D(tx, ty), isVert, EntityProperties.of("0", textColor, "CONTINUOUS", 0.25));
+          const textEntity = new CadText(new Point2D(tx, ty), th, textGeom.text, textGeom.rotationDeg, 1.0, textGeom.font || "", tha, tva, new Point2D(tx, ty), isVert, EntityProperties.of("0", textColor, "CONTINUOUS", 0.25));
           // 文字列長を渡しておくと、描画側が SFC と同じ等幅組版を行う。
           if (isFinite(fitLen) && fitLen > 0) textEntity.fitW = fitLen;
           // 【追加 0.1099】字間と斜体 (SFC の text_string_feature の [8] 文字間隔・[10] スラント角と同じもの)。0.1098 までは読まず、
