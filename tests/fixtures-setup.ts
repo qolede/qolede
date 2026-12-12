@@ -36,4 +36,8 @@ export default function setup() {
   if (!fs.existsSync(path.join(FX, 'poi-old', 'hyperlink.doc'))) {
     try { execFileSync(process.execPath, [path.join(FX, 'poi-old-fetch.mjs')], { stdio: 'ignore', timeout: 60000 }); } catch { /* 飛ばす */ }
   }
+  // 【追加 0.3101】FBX・3DS の見本 (assimp の test/models、BSD-3-Clause)
+  if (!fs.existsSync(path.join(FX, 'assimp-mesh', '3DS_test1.3ds'))) {
+    try { execFileSync(process.execPath, [path.join(FX, 'assimp-mesh-fetch.mjs')], { stdio: 'ignore', timeout: 120000 }); } catch { /* 飛ばす */ }
+  }
 }
