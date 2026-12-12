@@ -8,6 +8,7 @@ import { showPreview } from '../../shell/show-preview';
 import { LayerPanel, PageBar } from '../../shell/layer-page-bars';
 import { PdfOutline } from './pdf-outline';   // 【追加 0.1061】
 import { PdfFind } from './pdf-find';   // 【追加 0.1069】
+import { PdfAttach } from './pdf-attach';   // 【追加 0.2641】
 import { updateNavState } from '../../shell/history-nav';
 import { fileOf } from '../../base/file-rec';   // 【追加 0.924】
 import type { FileRec } from '../../base/file-rec';
@@ -194,6 +195,7 @@ export const PdfPane = {
     PdfPane.session = null;
     PdfPane.endDrag();
     PdfPane.dropOutline();   // 【追加 0.1061】
+    PdfAttach.drop();   // 【追加 0.2641】
     clearTimeout(PdfPane.zoomTimer);
     clearTimeout(PdfPane.resizeTimer);
     PdfPane.host.style.display = 'none';
@@ -492,6 +494,7 @@ export const PdfPane = {
       operation.finish();
       s.openOperation = null;
       if (!s.tiff) PdfPane.loadOutline(s);   // 【追加 0.1061】しおりは裏で読む (描画を待たせない)
+      if (!s.tiff) void PdfAttach.show(pdf, PdfPane.host, () => !PdfPane.current(s) || s.pdf !== pdf);   // 【追加 0.2641】添付ファイルも裏で
       if (s.tiff) await PdfPane.makeOverview(s);   // 【追加 0.687】全体像 (概観) (作れなくても窓で描けるので先へ進む)
       if (!PdfPane.current(s)) return;
       await PdfPane.render(s, s.tiff ? s.tiff.pageIndex : 0);

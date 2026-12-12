@@ -10,6 +10,8 @@
 //   meta   {doc}                   → {info: {Title, Author, ...}, version}
 //   outline {doc}                  → {items: [{title, page, items}], truncated, pageMode} (しおり。page は 0 始まり、行き先が分からなければ -1。0.1061)
 //   security {doc}                 → {revision, perms} (暗号化の版。暗号化していなければ -1。perms は許可のビット。0.1061)
+//   attachments {doc}              → {items: [{index, name, size, mod}], total} (文書に添付されたファイルの目次。0.2641)
+//   attachment {doc, index, limit} → {data, name} (添付ファイルの中身。limit バイトを超えれば {tooBig: 大きさ}。0.2641)
 //   close  {doc}
 //   mem    {}                      → {bytes} (WASM のメモリーの大きさ。手が空いたら作り直すかの判断に使う。0.212)
 // 仕事は 1 件ずつ順に行う。取り消し (cancel {target}) が先に届いた仕事は飛ばす。
@@ -25,6 +27,7 @@
     'FPDFAnnot_GetSubtype' | 'FPDFPage_CloseAnnot' | 'FPDFPage_GetAnnot' | 'FPDFPage_GetAnnotCount' |
     'FORM_OnAfterLoadPage' | 'FORM_OnBeforeClosePage' | 'FPDFAction_GetDest' | 'FPDFAction_GetType' |
     'FPDFBitmap_Create' | 'FPDFBitmap_Destroy' | 'FPDFBitmap_FillRect' | 'FPDFBitmap_GetBuffer' | 'FPDFBitmap_GetStride' |
+    'FPDFAttachment_GetFile' | 'FPDFAttachment_GetName' | 'FPDFAttachment_GetStringValue' | 'FPDFDoc_GetAttachment' | 'FPDFDoc_GetAttachmentCount' |
     'FPDFBookmark_GetAction' | 'FPDFBookmark_GetDest' | 'FPDFBookmark_GetFirstChild' | 'FPDFBookmark_GetNextSibling' | 'FPDFBookmark_GetTitle' |
     'FPDFDOC_ExitFormFillEnvironment' | 'FPDFDOC_InitFormFillEnvironment' | 'FPDFDest_GetDestPageIndex' | 'FPDFDoc_GetPageMode' |
     'FPDFText_ClosePage' | 'FPDFText_CountChars' | 'FPDFText_CountRects' | 'FPDFText_GetRect' | 'FPDFText_GetText' | 'FPDFText_LoadPage' |
@@ -53,6 +56,7 @@
     doc?: number; index?: number; width?: number; height?: number;
     pageWidth?: number; pageHeight?: number; rotate?: number; x?: number; y?: number;
     ranges?: [number, number][];
+    limit?: number;
   }
   type Reply = Record<string, unknown> & { transfer?: Transferable[] };
   /** Worker の self (lib に dom を使うので、Worker の形を書いておく) */
@@ -241,6 +245,15 @@
     } finally { free(p); }
   }
 
+  // 【追加 0.2641】PDFium の「UTF-16LE の文字を buf に書き、終わりの 0 を含むバイト数を返す」関数から文字を読む (添付の名前・日時)
+  function wideText(get: (p: number, n: number) => number) {
+    const n = get(0, 0);
+    if (!n || n <= 2) return '';
+    const p = malloc(n);
+    try { get(p, n); return new TextDecoder('utf-16le').decode(heap().subarray(p, p + n - 2)); }
+    finally { free(p); }
+  }
+
   const jobs: Record<string, (m: Job) => Reply | Promise<Reply>> = {
     async init(m) {
       fontBytes = m.font ? new Uint8Array(m.font) : null;
@@ -377,6 +390,47 @@
     security(m) {
       const d = doc(m.doc);
       return { revision: M.FPDF_GetSecurityHandlerRevision(d.handle), perms: M.FPDF_GetDocPermissions(d.handle) >>> 0 };
+    },
+    // 【追加 0.2641】文書に添付されたファイル (/Names の /EmbeddedFiles) の目次。名前・大きさ・更新日時 (/Params の /ModDate) だけで、中身は読まない。
+    //   壊れた PDF で数がおかしくても止まるよう、ATTACH_MAX 件まで。大きさが分からない (中身の流れが無い) ものは -1
+    attachments(m) {
+      const d = doc(m.doc);
+      const ATTACH_MAX = 1000;
+      const total = Math.max(0, M.FPDFDoc_GetAttachmentCount(d.handle) | 0);
+      const items: { index: number; name: string; size: number; mod: string }[] = [];
+      const out = malloc(4);
+      try {
+        for (let i = 0; i < Math.min(total, ATTACH_MAX); i++) {
+          const a = M.FPDFDoc_GetAttachment(d.handle, i);
+          if (!a) continue;
+          em().setValue(out, 0, 'i32');
+          const size = M.FPDFAttachment_GetFile(a, 0, 0, out) ? em().getValue(out, 'i32') >>> 0 : -1;
+          items.push({ index: i, name: wideText((p, n) => M.FPDFAttachment_GetName(a, p, n)), size,
+            mod: wideText((p, n) => M.FPDFAttachment_GetStringValue(a, 'ModDate', p, n)) });
+        }
+      } finally { free(out); }
+      return { items, total };
+    },
+    // 【追加 0.2641】添付ファイルの中身。大きさを先に聞き、limit を超えれば読まない (WASM のメモリーを使い切らないため)
+    attachment(m) {
+      const d = doc(m.doc);
+      const a = M.FPDFDoc_GetAttachment(d.handle, m.index ?? -1);
+      if (!a) throw new Error('添付ファイルが見つかりません。');
+      const name = wideText((p, n) => M.FPDFAttachment_GetName(a, p, n));
+      const out = malloc(4);
+      try {
+        em().setValue(out, 0, 'i32');
+        if (!M.FPDFAttachment_GetFile(a, 0, 0, out)) throw new Error('添付ファイルの中身がありません。');
+        const size = em().getValue(out, 'i32') >>> 0;
+        if (m.limit != null && size > m.limit) return { tooBig: size, name };
+        const p = malloc(size || 1);
+        if (!p) throw new Error('添付ファイルを読む記憶域を確保できませんでした。');
+        try {
+          if (!M.FPDFAttachment_GetFile(a, p, size, out)) throw new Error('添付ファイルの中身を読めませんでした (圧縮が壊れているかもしれません)。');
+          const data = heap().slice(p, p + Math.min(size, em().getValue(out, 'i32') >>> 0));
+          return { data: data.buffer, name, transfer: [data.buffer] };
+        } finally { free(p); }
+      } finally { free(out); }
     },
     // 【追加 0.1069】ページの文字 (全文検索)。文字の並び (FPDFText_GetText) をそのまま返す。文字の数は PAGE_TEXT_MAX まで
     text(m) {
