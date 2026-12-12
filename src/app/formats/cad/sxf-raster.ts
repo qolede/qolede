@@ -17,6 +17,7 @@ import type { FileRec } from '../../base/file-rec';
 import { decodeTiffPage } from '../image/tiff-queue';
 import { gunzip, inflateZlib } from '../../../common/archive';   // 【変更 0.1281】inflateZlib
 import { SxfArchive } from './sxf-archive';   // 【追加 0.1097】
+import { jwwTrimPixelRect } from '../../../cad-engine/jww-image';   // 【追加 0.3404】
 import { Jtd } from '../../../office-core/jtd';   // 【追加 0.1362】DynaCAD の図面に貼った表 (WMF) を SVG にする
 
 export interface RasterImg { cv: HTMLCanvasElement; mono: boolean; tint: HTMLCanvasElement | null; tintColor: string }
@@ -180,6 +181,16 @@ export const SxfRasterView = {
         if (stale()) return;
         const d = await SxfRasterView.decode(blob, stale);
         if (stale()) { d.cv.width = 0; return; }
+        // 【追加 0.3404】JWW の画像のトリミング。画像のその部分だけを切り出す (枠はトリミングした範囲)。0.3403 までは画像の全体を枠に縮めて描いていた
+        if (r.crop) {
+          const pr = jwwTrimPixelRect(r.crop, d.cv.width, d.cv.height);
+          if (!pr) { d.cv.width = 0; fails.push({ file: name, reason: 'トリミングした範囲が画像の外です' }); continue; }
+          const cv = document.createElement('canvas');
+          cv.width = pr.w; cv.height = pr.h;
+          cv.getContext('2d')?.drawImage(d.cv, pr.x, pr.y, pr.w, pr.h, 0, 0, pr.w, pr.h);
+          d.cv.width = 0;
+          d.cv = cv;
+        }
         const bytes = d.cv.width * d.cv.height * 4;
         if (used + bytes > SXF_RASTER_TOTAL_BYTES) { d.cv.width = 0; fails.push({ file: name, reason: 'メモリの上限を超えます' }); continue; }
         used += bytes;
