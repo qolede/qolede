@@ -202,7 +202,11 @@ export function mtextBackground(mt: CadMtext, flags: number, scale: number, fill
     for (const bx of boxes) {
       const b = bx(mg);
       if (flags & 2) out.push(new CadWipeout(b, false, p));
-      else out.push(new CadHatch([b], CadHatch.HatchType.SOLID, 'SOLID', 0, 1, EntityProperties.of(p.handle, p.layerName, fill || CadColor.byIndex(7), '', p.lineWeightMm)));
+      else {
+        const hb = new CadHatch([b], CadHatch.HatchType.SOLID, 'SOLID', 0, 1, EntityProperties.of(p.handle, p.layerName, fill || CadColor.byIndex(7), '', p.lineWeightMm));
+        hb.opaque = true;   // 【追加 0.2605】背景は下を隠す (0.2604 までは 30% の薄さ)
+        out.push(hb);
+      }
     }
   }
   out.push(mt);
