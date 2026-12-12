@@ -383,6 +383,12 @@ export function readDoc(cfb: Cfb): DocModel {
         case 0x9407: P.rowH = bdv.getInt16(o, true); break;
         case 0xD609: P.shd80 = [o, o + x.len]; break;
         case 0xD612: P.shd = [o, o + x.len]; break;
+        // 【追加 0.2466】表全体の罫線・セルの範囲の罫線・表の揃え (0.2465 までは読まず、セルに罫線が無い表は罫線が消えていた)
+        case 0xD613: P.tbrc = [o, o + x.len]; break;
+        case 0xD605: P.tbrc80 = [o, o + x.len]; break;
+        case 0xD62F: P.tsetbrc = [...(P.tsetbrc || []), [o, o + x.len, 8]]; break;
+        case 0xD620: P.tsetbrc = [...(P.tsetbrc || []), [o, o + x.len, 4]]; break;
+        case 0x5400: case 0x548A: P.tjc = bdv.getUint16(o, true); break;
       }
     }
   };
@@ -690,6 +696,8 @@ export function eqItems(instr: string, R: DocChp): DocItem[] | null {
   return items;
 }
 
+const NO_BRC: DocBrc = { w: 0, type: 0, ico: 0 };   // 【追加 0.2466】罫線なし
+
 // 【追加 0.2462】Word 6.0 / 95 の罫線 (BRC 2 バイト): 太さ 3 ビット (0.75 pt 単位。6・7 は破線・点線の太さ 1)、種類 2 ビット、
 // 影 1 ビット、色 5 ビット、間隔 5 ビット。Word 97 の形 (太さ 1/8 pt・種類・色) に直す (LibreOffice の WW8_BRC(WW8_BRCVer6) と同じ)
 export function brcWord6(v: number): DocBrc {
@@ -741,7 +749,27 @@ function readTap(P: DocPap, wd: Uint8Array, dv: DataView, w6 = false): DocTap {
       if (back && ((v >> 10) & 0x3F)) cells[i].shd = back;
     }
   }
-  return { left: x[0], cells, rowH: P.rowH || 0 };
+  // 【追加 0.2466】表全体の罫線 (Brc 8 バイト × 6 か Brc80 4 バイト × 6: 上・左・下・右・内の横・内の縦)
+  const brc8 = (o: number): DocBrc => ({ w: wd[o + 4], type: wd[o + 5], ico: 0, color: wd[o + 3] === 0xFF ? null : toHex(wd[o], wd[o + 1], wd[o + 2]) });
+  let tb: DocTap['tb'] = null;
+  const six = (r: number[] | undefined, size: number, f: (o: number) => DocBrc) => {
+    if (!r || r[1] - r[0] < size * 6) return null;
+    const b = [0, 1, 2, 3, 4, 5].map(i => f(r[0] + i * size));
+    return { t: b[0], l: b[1], b: b[2], r: b[3], h: b[4], v: b[5] };
+  };
+  tb = six(P.tbrc, 8, brc8) || six(P.tbrc80, 4, brc80);
+  // セルの範囲の罫線 (始めのセル・終わりのセル (含まない)・当てる辺の印 (上 1・左 2・下 4・右 8)・罫線)
+  for (const [a, e, size] of P.tsetbrc || []) {
+    if (e - a < 3 + size) continue;
+    const first = wd[a], lim = Math.min(wd[a + 1], cells.length), bits = wd[a + 2];
+    const b = size === 8 ? brc8(a + 3) : brc80(a + 3);
+    for (let i = first; i < lim; i++) {
+      const c = cells[i];
+      const cur = c.brc || { t: null, l: null, b: null, r: null };
+      c.brc = { t: bits & 1 ? b : cur.t, l: bits & 2 ? b : cur.l, b: bits & 4 ? b : cur.b, r: bits & 8 ? b : cur.r } as DocTapCell['brc'];
+    }
+  }
+  return { left: x[0], cells, rowH: P.rowH || 0, tb, jc: P.tjc };
 }
 
 // 【追加 0.860】図の位置 → 取り出した結果 (表示 1 回ぶんの URL の入れ物ごと。入れ物が捨てられれば一緒に消える)
@@ -1060,6 +1088,9 @@ function renderDocTable(rows: DocBlock[], renderPara: DocRenderPara) {
     const sum = fcells.reduce((s, c) => s + Math.max(0, c.w), 0);
     if (sum > 0) table.style.width = twPx(sum) + 'px';
     if (first.tap.left) table.style.marginLeft = twPx(first.tap.left) + 'px';
+    // 【追加 0.2466】表の揃え (sprmTJc。1 中央・2 右)
+    if (first.tap.jc === 1) { table.style.marginLeft = 'auto'; table.style.marginRight = 'auto'; }
+    else if (first.tap.jc === 2) table.style.marginLeft = 'auto';
   }
   const tbody = htmlEl('tbody');
   const bcss = (b: DocBrc | null) => {
@@ -1100,9 +1131,20 @@ function renderDocTable(rows: DocBlock[], renderPara: DocRenderPara) {
         const rc = (r.tap && r.tap.cells) || [];
         if (c.first) { while (rc[k]?.merged) { w += rc[k].w; k++; } td.colSpan = k - ci; }
         td.style.width = twPx(w) + 'px';
-        if (c.brc) {
-          td.style.borderTop = bcss(c.brc.t); td.style.borderBottom = bcss(c.brc.b);
-          td.style.borderLeft = bcss(c.brc.l); td.style.borderRight = bcss(c.brc.r);
+        // 【変更 0.2466】セルが罫線を持たない辺 (無い・種類 0) は、表全体の罫線を使う。外の辺は上・下・左・右、内の辺は内の横・縦
+        // (LibreOffice と同じ考え方)。0.2465 までは表全体の罫線を読まず、罫線が消えていた
+        const tb = r.tap?.tb;
+        const last = (r.tap?.cells?.length || 0) - 1;
+        let ce = ci;
+        if (c.first) while (ce + 1 <= last && r.tap!.cells![ce + 1].merged) ce++;
+        const side = (own: DocBrc | null | undefined, outer: boolean, o: DocBrc | null, inner: DocBrc | null) =>
+          (own && own.type !== 0 && own.type !== 0xFF) || !tb ? own ?? null : (outer ? o : inner);
+        if (c.brc || tb) {
+          const lastRow = ri + Math.max(1, spans[ri][ci]) - 1 >= rows.length - 1;
+          td.style.borderTop = bcss(side(c.brc?.t, ri === 0, tb?.t ?? null, tb?.h ?? null) ?? (tb ? NO_BRC : null));
+          td.style.borderBottom = bcss(side(c.brc?.b, lastRow, tb?.b ?? null, tb?.h ?? null) ?? (tb ? NO_BRC : null));
+          td.style.borderLeft = bcss(side(c.brc?.l, ci === 0, tb?.l ?? null, tb?.v ?? null) ?? (tb ? NO_BRC : null));
+          td.style.borderRight = bcss(side(c.brc?.r, ce >= last, tb?.r ?? null, tb?.v ?? null) ?? (tb ? NO_BRC : null));
         } else td.style.border = '1px solid #000';
         if (c.shd) td.style.backgroundColor = c.shd;
         td.style.verticalAlign = ['top', 'middle', 'bottom'][c.valign] || 'top';

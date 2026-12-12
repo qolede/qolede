@@ -13,6 +13,8 @@ export interface DocPap {
   istd: number; jc?: number; indL?: number; indR?: number; indF?: number; spB?: number; spA?: number; line?: number; mult?: boolean;
   inTable?: boolean; ttp?: boolean; itap?: number; innerCell?: boolean; innerTtp?: boolean; pbb?: boolean;
   tdef?: number[]; rowH?: number; shd80?: number[]; shd?: number[];
+  /** 【追加 0.2466】表全体の罫線 (sprmTTableBorders・80)・セルの範囲の罫線 (sprmTSetBrc・80。[始め, 終わり, 8 は Brc・4 は Brc80])・表の揃え */
+  tbrc?: number[]; tbrc80?: number[]; tsetbrc?: number[][]; tjc?: number;
 }
 /** セクション (用紙。cpEnd は終わりの文字の位置、pitch は行送り pt) */
 export interface DocSect {
@@ -34,7 +36,9 @@ export interface DocTapCell {
   brc: { t: DocBrc; l: DocBrc; b: DocBrc; r: DocBrc } | null; shd?: string;
 }
 /** 表の行の書式 */
-export interface DocTap { left?: number; cells?: DocTapCell[]; rowH: number; }
+export interface DocTap { left?: number; cells?: DocTapCell[]; rowH: number; tb?: DocTableBrc | null; jc?: number; }   // 【追加 0.2466】tb・jc
+/** 【追加 0.2466】表全体の罫線: 外の上・左・下・右と、内の横・縦 (セルが罫線を持たないときに使う) */
+export interface DocTableBrc { t: DocBrc | null; l: DocBrc | null; b: DocBrc | null; r: DocBrc | null; h: DocBrc | null; v: DocBrc | null; }
 /** 本文の並び (段落か、表の行) */
 export interface DocBlock { para?: DocPara; cpEnd?: number; row?: boolean; cells?: DocPara[][]; tap?: DocTap | null; }
 /** readDoc の結果 */
