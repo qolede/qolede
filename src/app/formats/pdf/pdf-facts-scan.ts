@@ -9,6 +9,7 @@ export interface PdfFactsData {
   encrypted: boolean;     // /Encrypt が見つかった
   fontFiles: number;      // /FontFile・/FontFile2・/FontFile3 の数 (埋め込みの印)
   fonts: number;          // /Type /Font の数
+  fontsMissing: number;   // 【追加 0.3741】埋め込まれていないフォントの数 (/FontFile の無いフォント記述子と、記述子の無い Type1・TrueType のフォント)
   external: string[];     // 動作 (/S /Launch・/GoToR・/GoToE・/URI・/SubmitForm・/ImportData・/JavaScript・/RichMedia) で見つかったもの
   auto: string[];         // 【追加 0.901】開いたとき・操作のときに自動で動く指定 (OpenAction・AA) で見つかったもの
   embedded: boolean;      // 【追加 0.901】埋め込みファイル (/EmbeddedFile・/EmbeddedFiles) がある
@@ -54,6 +55,58 @@ export function unhashNames(s: string): string {
   return parts.join('');
 }
 
+/**
+ * 【追加 0.3741】埋め込まれていないフォントを数える。0.3731 までは /FontFile が 1 つでもあれば「埋め込みの印あり」とし、埋め込んだフォントと
+ * 埋め込んでいないフォント (MS 明朝・Helvetica など) が混ざった PDF を簡易整合確認で見逃した。
+ * フォントの記述子 (/Type /FontDescriptor) は、同じオブジェクトに /FontFile・/FontFile2・/FontFile3 が無ければ埋め込みなし。
+ * フォント (/Type /Font) は、Type0 (中の CID フォントの記述子で見る)・Type3 (字の形を中に持つ) を除き、記述子を持たなければ埋め込みなし
+ * (標準の 14 書体を名前だけで使うもの)。オブジェクトは「N G obj」から「endobj」まで (圧縮された部分の中は見えない)
+ */
+const FONT_OBJ_SPAN = 16384;
+/** /Type /Font と /Type /FontDescriptor の置き場所ごとに、それを含むオブジェクトの中身と番号 (「N G obj」の N。見つからなければ -1) */
+function fontObjects(s: string): { desc: boolean; body: string; start: number; num: number }[] {
+  const out: { desc: boolean; body: string; start: number; num: number }[] = [];
+  const re = /\/Type\s*\/Font(Descriptor)?\b/g;
+  for (let m = re.exec(s); m; m = re.exec(s)) {
+    // 前後は FONT_OBJ_SPAN 字まで見る (見つからなければそこまでを 1 つのオブジェクトとみなす。大きな PDF で頭から探し直さない)
+    const at = m.index, w0 = Math.max(0, at - FONT_OBJ_SPAN), before = s.slice(w0, at), after = s.slice(at, at + FONT_OBJ_SPAN);
+    const ob = before.lastIndexOf(' obj'), st = Math.max(ob, before.lastIndexOf('endobj')), en = after.indexOf('endobj');
+    const start = st < 0 ? -1 : w0 + st;
+    const num = ob >= 0 && ob === st ? Number((/(\d+)\s+\d+$/.exec(before.slice(Math.max(0, ob - 24), ob)) || [])[1] ?? -1) : -1;
+    out.push({ desc: !!m[1], body: s.slice(start < 0 ? w0 : start, en < 0 ? at + after.length : at + en), start, num });
+  }
+  return out;
+}
+/**
+ * 【追加 0.3741】埋め込まれていないフォントを数える。0.3731 までは /FontFile が 1 つでもあれば「埋め込みの印あり」とし、埋め込んだフォントと
+ * 埋め込んでいないフォント (MS 明朝・Helvetica など) が混ざった PDF を簡易整合確認で見逃した。
+ * フォントの記述子 (/Type /FontDescriptor) は、同じオブジェクトに /FontFile・/FontFile2・/FontFile3 が無ければ埋め込みなし
+ * (Type3 のフォントの記述子は除く。LibreOffice は絵文字を Type3 にして記述子を付ける)。
+ * フォント (/Type /Font) は、Type0 (中の CID フォントの記述子で見る)・Type3 (字の形を中に持つ) を除き、記述子を持たなければ埋め込みなし
+ * (標準の 14 書体を名前だけで使うもの)。オブジェクトは「N G obj」から「endobj」まで (圧縮された部分の中は見えない)
+ */
+function countMissingFonts(s: string): number {
+  const objs = fontObjects(s);
+  const type3Desc = new Set<number>();
+  for (const o of objs) {
+    if (o.desc || !/\/Subtype\s*\/Type3\b/.test(o.body)) continue;
+    const r = /\/FontDescriptor\s+(\d+)\s+\d+\s+R\b/.exec(o.body);
+    if (r) type3Desc.add(Number(r[1]));
+  }
+  let missing = 0, lastStart = -2;
+  for (const o of objs) {
+    if (o.desc) {
+      if (!/\/FontFile[23]?\b/.test(o.body) && !(o.num >= 0 && type3Desc.has(o.num)) && !/\/Subtype\s*\/Type3\b/.test(o.body)) missing++;
+      continue;
+    }
+    if (/\/Subtype\s*\/(?:Type0|Type3)\b/.test(o.body) || /\/FontDescriptor\b/.test(o.body)) continue;
+    if (o.start >= 0 && o.start === lastStart) continue;   // 同じオブジェクトの 2 つ目の /Type /Font (中に書いた辞書など) は数えない
+    missing++;
+    lastStart = o.start;
+  }
+  return missing;
+}
+
 /** 文字列から事実を拾う (PdfFacts.scan) */
 export function scanPdfFacts(s0: string, whole: boolean): PdfFactsData {
   // 【修正 0.901】名前の # 書き (/#55RI は /URI と同じ意味) を戻してから探す (0.877 のレビューの S4)。0.900 までは素通りした。
@@ -87,6 +140,7 @@ export function scanPdfFacts(s0: string, whole: boolean): PdfFactsData {
     encrypted: /\/Encrypt\s+\d+\s+\d+\s+R|\/Encrypt\s*<</.test(s),
     fontFiles: count(s, /\/FontFile[23]?\b/g),
     fonts: count(s, /\/Type\s*\/Font\b/g),
+    fontsMissing: countMissingFonts(s),
     external,
     auto,
     embedded: /\/EmbeddedFiles?\b/.test(s),
