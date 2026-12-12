@@ -20,6 +20,7 @@ const FILES = {
   'document/Word6_sections.doc': '2786192392dbd409db0ad80a955960e762f98d939608c282106cf8b8ec951a55',
   'document/Bug50955.doc': '59e1c7117b8038e570ee12589abcf9b9a9652819ca201b95be7e0aeaf2a9d19f',   // 【追加 0.3522】Word 6.0 / 95 の表 (罫線) と WMF の図
   'document/Bug60942.doc': '6455da23aa1cdece9a7416b934a4d193290d028b3fcae62056dbb60cda3131da',   // 【追加 0.3522】Word 6.0 / 95 の 2 列の表
+  'document/61586.doc': 'cac827159b7dd515a6d55a3a8c453f7fe0b3e722ef8a8fb7c5cf58c83f01db7c',   // 【追加 0.3524】Word 97 の記号 (Symbol の μ)
   'document/hyperlink.doc': '090c1e410cf91552c91e50585031900c48c659fbb9efe54bf12a35137b86b7e6',   // 【追加 0.1085】Word 97 (リンク入り。予備の読み取りの試験)
 };
 
