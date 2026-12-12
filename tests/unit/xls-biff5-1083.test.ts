@@ -130,6 +130,12 @@ describe.skipIf(!has)('POI の見本', () => {
     const sh = await wb.sheets[0].load!();
     expect(sh.rows.get(3)!.cells.get(1)!.v).toBe('Counterparty:');
   });
+  // 【追加 0.2463】FORMULA を Excel 4.0 の番号 (0x0406) で書いたブック。値は xlrd と同じ (0.2462 までは 4 行目の計算の結果が空)
+  it.skipIf(!fs.existsSync(path.join(FX, 'WrongFormulaRecordType.xls')))('0x0406 の FORMULA の値を読む', async () => {
+    const wb = readXls(readCfb(ab(fs.readFileSync(path.join(FX, 'WrongFormulaRecordType.xls')))));
+    const sh = await wb.sheets[0].load!();
+    expect([2, 3, 4].map(r => [1, 2, 3].map(c => sh.rows.get(r)!.cells.get(c)!.v))).toEqual([[1, 1, 38352], [2, 2, 38353], [3, 2, 38353]]);
+  });
   // 【変更 0.2461】既定のパスワード (VelvetSweatshop) で XOR 難読化した BIFF5 は解いて読む (0.2460 までは断っていた)。値は LibreOffice と同じ
   it('既定のパスワードで暗号化した BIFF5 を解いて読む', async () => {
     const wb = readXls(readCfb(ab(fs.readFileSync(path.join(FX, '60284.xls')))));
