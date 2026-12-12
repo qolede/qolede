@@ -70,7 +70,9 @@ export const StatusBar = {
     odc: 'OpenDocument グラフ', otc: 'OpenDocument グラフテンプレート', fodc: 'OpenDocument グラフ (フラット XML)',   // 【追加 0.854】
     odf: 'OpenDocument 数式', fodf: 'OpenDocument 数式 (フラット XML)',   // 【追加 0.855】
     odm: 'OpenDocument マスター文書', otm: 'OpenDocument マスター文書テンプレート',
-    mdb: 'Access データベース', accdb: 'Access データベース', mde: 'Access データベース (実行専用)', accde: 'Access データベース (実行専用)', accdr: 'Access データベース (ランタイム)',   // 【追加 0.2931】   // 【追加 0.856】   // 【追加 0.824】
+    mdb: 'Access データベース', accdb: 'Access データベース', mde: 'Access データベース (実行専用)', accde: 'Access データベース (実行専用)', accdr: 'Access データベース (ランタイム)',   // 【追加 0.2931】
+    vsdx: 'Visio 図面', vsdm: 'Visio 図面 (マクロ有効)', vssx: 'Visio ステンシル', vssm: 'Visio ステンシル (マクロ有効)', vstx: 'Visio テンプレート', vstm: 'Visio テンプレート (マクロ有効)',
+    vsd: 'Visio 図面 (2003〜2010)', vss: 'Visio ステンシル (2003〜2010)', vst: 'Visio テンプレート (2003〜2010)',   // 【追加 0.2932】   // 【追加 0.856】   // 【追加 0.824】
     mp4: '動画 (MP4)', m4v: '動画 (M4V)', mov: '動画 (MOV)', webm: '動画 (WebM)', ogv: '動画 (Ogg)', mkv: '動画 (MKV)', '3gp': '動画 (3GP)', avi: '動画 (AVI)', wmv: '動画 (WMV)', asf: '動画 (ASF)', mpg: '動画 (MPEG)', mpeg: '動画 (MPEG)', mts: '動画 (AVCHD)', m2ts: '動画 (AVCHD)',   // 【追加 0.525】
     wav: '音声 (WAVE)', wave: '音声 (WAVE)', mp3: '音声 (MP3)', m4a: '音声 (AAC・m4a)', aac: '音声 (AAC)', flac: '音声 (FLAC)', ogg: '音声 (Ogg)', oga: '音声 (Ogg)', opus: '音声 (Opus)', weba: '音声 (WebM)'   // 【追加 0.740】
   },

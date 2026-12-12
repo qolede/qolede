@@ -22,6 +22,7 @@ import { InitialFit } from '../../base/view-prefs';   // 【追加 0.921】
 export interface OfficeInfo {
   format: string; kind: string; info: any; sheets: { name: string; state: string; kind: string }[] | null; pages: number;
   lib?: boolean; lite?: boolean; note?: string; stats?: any; pagesDone?: boolean; jtdSheets?: string[]; jtdActive?: number; jtdCurrent?: number;
+  visio?: { pages: number; masters: number; thumbOnly: boolean } | null;   // 【追加 0.2932】Visio の図面
 }
 // =================================================================================================
 // 【追加 0.178】Excel・Word・PowerPoint の表示 (閲覧のみ)
@@ -235,7 +236,7 @@ const OfficeView_ = {
     }
     if (stale()) { doc.destroy(); return; }
     OfficeView.doc = doc;
-    OfficeView.infoCache.set(fileOf(fileData), { format: flat || doc.format, kind: doc.kind, info: doc.info, lite: !!note, note: note || '', stats: doc.stats || null,   // 【変更 0.249】stats (一太郎)
+    OfficeView.infoCache.set(fileOf(fileData), { format: flat || doc.format, kind: doc.kind, info: doc.info, lite: !!note, note: note || '', stats: doc.stats || null, visio: doc.visio || null,   // 【変更 0.249】stats (一太郎)   // 【変更 0.2932】visio
       sheets: doc.kind === 'sheet' ? doc.sheets.map((s: { name: string; state: string; kind: string }) => ({ name: s.name, state: s.state, kind: s.kind })) : null, pages: 0 });
     if (note) showToast(note, 'warn');
     // 【追加 0.900】読み取りが付けた知らせ (途中で切れた fods・fodt など。R6) も札と読み取りの記録に出す
