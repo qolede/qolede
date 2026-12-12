@@ -200,7 +200,9 @@ export async function openOfficeFile(file: File, buf0?: ArrayBuffer | null) {
         // 【追加 0.253】シート。読めないシートは空のシートとして並べる (ほかのシートは見られるように)
         let found = null;
         try { found = readJtdSheets(cfb); } catch (e) { console.warn('一太郎のシート:', e); found = null; }
-        if (!found) { if (!rootText) throw new OfficeError('一太郎の文書として読めませんでした (本文がありません)。'); return jtdDoc(root, props, destroy, urls); }   // 【変更 0.460】
+        // 【追加 0.2423】ファイルが途中で切れていて、本文・図などの流れを一部しか読めなかった (今までは黙って読めた所までを出していた)
+        const cutNote = () => { const cut = cfb.short?.() || []; if (cut.length) root.warnings.push('ファイルが途中で切れているため、一部しか表示していません (' + cut.slice(0, 3).join('・') + (cut.length > 3 ? ' ほか' : '') + ')。'); };
+        if (!found) { if (!rootText) throw new OfficeError('一太郎の文書として読めませんでした (本文がありません)。'); cutNote(); return jtdDoc(root, props, destroy, urls); }   // 【変更 0.460】
         // 【変更 0.460】根のシートは x.root (並びの頭とは限らない)。本文の無いシート・OLE のシートは、そう書いた空のシートとして並べる
         const empty = (why: string): JtdModel => ({ blocks: [], boxes: [], images: [], vectors: [], formatted: null, anchors: [], warnings: [why], stats: { chars: 0, ruby: 0, tables: 0, pageBreaks: 0, boxes: 0, images: 0, unsupported: 0 } });
         const sheets = found.sheets.map((x) => {
@@ -212,6 +214,7 @@ export async function openOfficeFile(file: File, buf0?: ArrayBuffer | null) {
           catch (e) { m = { blocks: [], boxes: [], images: [], vectors: [], formatted: null, anchors: [], warnings: ['このシートの本文を読めませんでした (' + (e && e.message || e) + ')。'], stats: { chars: 0, ruby: 0, tables: 0, pageBreaks: 0, boxes: 0, images: 0, unsupported: 0 } }; }
           return { name: x.name, model: m };
         });
+        cutNote();
         return jtdDoc(root, props, destroy, urls, sheets, found.active);
       }
       if (cfb.has('JustCompressedDocument')) throw new OfficeError('この形の一太郎の圧縮形式には対応していません。');   // 【変更 0.406】/JSCompDocument は上で展開する
@@ -223,6 +226,7 @@ export async function openOfficeFile(file: File, buf0?: ArrayBuffer | null) {
         catch (e) { if (e instanceof RangeError) throw new FormatError('Word 文書 (.doc) の中身が壊れているため、読めませんでした。'); throw e; }
         return docModelDoc('doc', model, props, {}, urls, destroy);   // 【変更 0.1693】
       }
+      if (cfb.short?.().includes('(目次)')) throw new FormatError('ファイルが途中で切れているため、読めませんでした (中身の目次が欠けています)。');   // 【追加 0.2423】
       throw new OfficeError('Excel / Word のファイルとして読めませんでした (OLE 複合文書の中にブックや文書がありません)。');
     }
     // 【追加 0.247】OLE 複合文書でない一太郎文書は、本文の断片を拾い集める
