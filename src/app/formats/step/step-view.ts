@@ -8,6 +8,7 @@ import { STEP_AUTO_BYTES, STEP_FILE_BYTES, IFC_TREE_PAGE } from '../../../common
 import type { StepGeom, StepNode } from '../../../occt/convert';
 import type { IfcRow } from '../ifc/ifc-read';
 import { IfcGl } from '../ifc/ifc-gl';
+import { propTable, treeSetOpen } from '../ifc/ifc-view';   // 【追加 0.2281】木の開け閉めと属性の表 (48 回目のレビュー RF2)
 import { isIfcSchema, isMeshFormat, isSxfSchema, readMeshGeometry, readStepGeometry, readStepHeadOf, StepFormat, STEP_FORMAT_NAME, StepHead, StepReadError } from './step-read';
 import type { MeshExtras } from './step-read';
 import { GlNote } from '../../shell/gl-note';   // 【追加 0.1017】WebGL2 が使えない・止まったときの知らせ
@@ -261,18 +262,7 @@ export const StepView = {
     return n;
   },
   setOpen(id: number, open: boolean) {
-    const n = StepView.rows.get(id);
-    if (!n || !n.hasAttribute('aria-expanded')) return;
-    n.setAttribute('aria-expanded', String(open));
-    (n.querySelector(':scope > .ifc-h > .ifc-tg') as HTMLElement).textContent = open ? '▾' : '▸';
-    let box = n.querySelector(':scope > .ifc-k') as HTMLElement | null;
-    if (open && !box) {
-      box = htmlEl('div', 'ifc-k');
-      box.setAttribute('role', 'group');
-      n.appendChild(box);
-      StepView.fill(box, StepView.kids(id), 0);
-    }
-    if (box) box.hidden = !open;
+    treeSetOpen(StepView.rows, id, open, box => StepView.fill(box, StepView.kids(id), 0));   // 【変更 0.2281】IfcView と分け合う (48 回目のレビュー RF2)
   },
   onClick(ev: Event) {
     const t = ev.target as HTMLElement;
@@ -418,19 +408,7 @@ export const StepView = {
       ? '形は ezpzfile-cad (MIT) の読み取りを写したもので三角形にしています。テクスチャ (画像の貼り付け) は描かず、材質の色で塗っています。'
       : '形は occt-import-js (Open CASCADE Technology) で三角形にしています。曲面は細かな三角形で近似しています。'));
   },
-  table(rows: IfcRow[]) {
-    const t = htmlEl('table', 'ifc-t');
-    const body = htmlEl('tbody');
-    for (const r of rows) {
-      const tr = htmlEl('tr');
-      const th = htmlEl('th', '', r.name) as HTMLTableCellElement;
-      th.scope = 'row';
-      tr.append(th, htmlEl('td', '', r.value));
-      body.appendChild(tr);
-    }
-    t.appendChild(body);
-    return t;
-  },
+  table(rows: IfcRow[]) { return propTable(rows); },   // 【変更 0.2281】IfcView と分け合う (48 回目のレビュー RF2)
   zoomBy(f: number) {
     const s = Math.round(StepView.fontSize * f);
     StepView.fontSize = Math.max(9, Math.min(32, s === StepView.fontSize ? s + (f > 1 ? 1 : -1) : s));

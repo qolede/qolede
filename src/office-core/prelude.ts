@@ -71,6 +71,25 @@ export function parseXml(text: string, name?: string, notes?: string[]) {
 
 // 名前空間の接頭辞はファイルによって違う (w: / ns0: など) ので、要素も属性も
 // 局所名 (localName) で探す。
+/**
+ * 【追加 0.2281】文書のプロパティの日時 (OOXML の docProps/core.xml の dcterms:created・ODF の meta.xml・XML スプレッドシート 2003 の Created など。
+ * W3CDTF / ISO 8601) を Date に。日付だけ (2026-12-11) は、その日の PC の時刻の 0 時 (時差の無い時刻つきは PC の時刻なので、それにそろえる)。
+ * 無い日 (2 月 30 日・13 月) は読まない (new Date は 3 月 2 日などへ繰り上げる)。読めなければ undefined。
+ * 0.2261 までは ODS (readOdfMeta) だけがこの読み方で、Word・Excel・PowerPoint (core.xml) と XML スプレッドシート 2003 は new Date のままだったので、
+ * 日付だけの値が日本では 9:00、日本より西では前の日になった (48 回目のレビュー R2)
+ */
+export function propDate(v: string | null | undefined): Date | undefined {
+  const s = String(v ?? '').trim();
+  if (!s) return undefined;
+  const m = /^(\d{4})-(\d{2})-(\d{2})(T|$)/.exec(s);
+  if (m) {
+    const y = +m[1], mo = +m[2], d = +m[3];
+    if (mo < 1 || mo > 12 || d < 1 || d > new Date(Date.UTC(y, mo, 0)).getUTCDate()) return undefined;   // 無い日
+    if (!m[4]) { const t = new Date(2000, 0, 1); t.setFullYear(y, mo - 1, d); return t; }
+  }
+  const t = new Date(s);
+  return isNaN(t.getTime()) ? undefined : t;
+}
 export function ooxmlChildren(el: XmlNode, name?: string) {
   const out: Element[] = [];
   if (!el) return out;

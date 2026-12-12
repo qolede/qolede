@@ -16,6 +16,10 @@ import { MESH_TEXTURE_BYTES, MESH_TEXTURE_PIXELS, MESH_TEXTURE_SIDE, MESH_TEXTUR
  * 【追加 0.2063】TGA (Truevision TGA) を RGBA の画素にする。型 1・2・3 (色の表・フルカラー・白黒) と RLE の 9・10・11、
  * 画素の深さ 8・15・16・24・32、原点 (左下が既定。記述子の bit 4 が右から、bit 5 が上から)。読めなければ null
  */
+/** 【追加 0.2281】TGA の見出しの幅 × 高さ (画素数)。見出しが短ければ 0 */
+export function tgaPixels(b: Uint8Array): number {
+  return b.length < 18 ? 0 : (b[12] | b[13] << 8) * (b[14] | b[15] << 8);
+}
 export function decodeTga(b: Uint8Array): { width: number; height: number; data: Uint8ClampedArray } | null {
   if (b.length < 18) return null;
   const idLen = b[0], cmType = b[1], type = b[2];
@@ -124,7 +128,11 @@ export async function loadMeshTextures(list: MeshTexture[], sink: TextureSink, f
       // 【追加 0.2063】TGA は自前で画素にしてから (ブラウザは読めない)
       let src: Blob | ImageData = blob;
       if (isTga(t)) {
-        const g = decodeTga(new Uint8Array(await blob.arrayBuffer()));
+        const tb = new Uint8Array(await blob.arrayBuffer());
+        // 【追加 0.2281】画素数が上限 (MESH_TEXTURE_PIXELS) を超える TGA は、読めない画像でなく大きすぎる画像として知らせる (decodeTga はどちらも null。
+        //   0.2261 までは「読めない画像 (DDS・KTX2 や壊れた画像など)」と出た。47 回目のレビューの見送りの見直し。48 回目のレビュー R3)
+        if (tgaPixels(tb) > MESH_TEXTURE_PIXELS) { rep.tooBig.push(label(t, i)); continue; }
+        const g = decodeTga(tb);
         if (!g) throw new Error('TGA');
         src = new ImageData(g.data as Uint8ClampedArray<ArrayBuffer>, g.width, g.height);
       }

@@ -20,6 +20,40 @@ import { mbText } from '../../../common/size-text';   // 【追加 0.1991】
 
 const LOOSE = -1;   // 「階層に入っていない物」の見出しの番号
 
+/**
+ * 【追加 0.2281】階層の木の行 id を開く・閉じる (IfcView と StepView が分け合う。0.2261 までは同じ 13 行が両方に写してあった。48 回目のレビュー RF2)。
+ * 子の箱 (.ifc-k) は初めて開いたときに作り、fillKids で中身を入れる。子の無い行 (aria-expanded の無いもの) は何もしない
+ */
+export function treeSetOpen(rows: Map<number, HTMLElement>, id: number, open: boolean, fillKids: (box: HTMLElement) => void) {
+  const n = rows.get(id);
+  if (!n || !n.hasAttribute('aria-expanded')) return;
+  n.setAttribute('aria-expanded', String(open));
+  (n.querySelector(':scope > .ifc-h > .ifc-tg') as HTMLElement).textContent = open ? '▾' : '▸';
+  let box = n.querySelector(':scope > .ifc-k') as HTMLElement | null;
+  if (open && !box) {
+    box = htmlEl('div', 'ifc-k');
+    box.setAttribute('role', 'group');
+    n.appendChild(box);
+    fillKids(box);
+  }
+  if (box) box.hidden = !open;
+}
+/** 【追加 0.2281】属性の表 (名前・値 + 単位。注があれば値の title に)。IfcView と StepView が分け合う (48 回目のレビュー RF2) */
+export function propTable(rows: IfcRow[]): HTMLTableElement {
+  const t = htmlEl('table', 'ifc-t');
+  const body = htmlEl('tbody');
+  for (const r of rows) {
+    const tr = htmlEl('tr');
+    const th = htmlEl('th', '', r.name) as HTMLTableCellElement;
+    th.scope = 'row';
+    const td = htmlEl('td', '', r.value + (r.unit ? ' ' + r.unit : ''));
+    if (r.note) td.title = r.note;
+    tr.append(th, td);
+    body.appendChild(tr);
+  }
+  t.appendChild(body);
+  return t;
+}
 export const IfcView = {
   host: null as HTMLElement | null,
   wrap: null as HTMLElement | null,
@@ -160,18 +194,7 @@ export const IfcView = {
     return n;
   },
   setOpen(id: number, open: boolean) {
-    const n = IfcView.rows.get(id);
-    if (!n || !n.hasAttribute('aria-expanded')) return;
-    n.setAttribute('aria-expanded', String(open));
-    (n.querySelector(':scope > .ifc-h > .ifc-tg') as HTMLElement).textContent = open ? '▾' : '▸';
-    let box = n.querySelector(':scope > .ifc-k') as HTMLElement | null;
-    if (open && !box) {
-      box = htmlEl('div', 'ifc-k');
-      box.setAttribute('role', 'group');
-      n.appendChild(box);
-      IfcView.fill(box, IfcView.kidsOf(id), 0);
-    }
-    if (box) box.hidden = !open;
+    treeSetOpen(IfcView.rows, id, open, box => IfcView.fill(box, IfcView.kidsOf(id), 0));
   },
   closeAll() {
     for (const [id, n] of IfcView.rows) if (n.getAttribute('aria-expanded') === 'true') IfcView.setOpen(id, false);
@@ -436,21 +459,7 @@ export const IfcView = {
     }
     return IfcView.rows.get(id) || null;
   },
-  table(rows: IfcRow[]) {
-    const t = htmlEl('table', 'ifc-t');
-    const body = htmlEl('tbody');
-    for (const r of rows) {
-      const tr = htmlEl('tr');
-      const th = htmlEl('th', '', r.name) as HTMLTableCellElement;
-      th.scope = 'row';
-      const td = htmlEl('td', '', r.value + (r.unit ? ' ' + r.unit : ''));
-      if (r.note) td.title = r.note;
-      tr.append(th, td);
-      body.appendChild(tr);
-    }
-    t.appendChild(body);
-    return t;
-  },
+  table(rows: IfcRow[]) { return propTable(rows); },
   // 右の欄の既定: ファイルの見出しと種類ごとの件数
   overview(side: HTMLElement) {
     const m = IfcView.model as IfcModel;

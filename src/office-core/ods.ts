@@ -19,7 +19,7 @@
 import { ODS_CELLS, ODS_FRAMES, ODS_MATERIAL_REPEAT, SHEET_COLS, SHEET_LINKS, SHEET_MERGE_COLS, SHEET_MERGE_ROWS, SHEET_ROWS } from '../common/limits';
 import { ignored } from '../common/ignore';
 import { base64ToBytes } from '../common/base64';   // 【追加 0.1821】
-import { EMU_PER_PX, OfficeError, cleanFont, hex6, makeMedia, mediaFromBytes, ooxmlNum, parseXml, safeUrl } from './prelude';
+import { EMU_PER_PX, OfficeError, cleanFont, hex6, makeMedia, mediaFromBytes, ooxmlNum, parseXml, propDate, safeUrl } from './prelude';
 import { maxDigitWidth } from './sheet-view';
 import type { OfficeMedia, OfficeMediaRef, OfficeUrls, OfficeZip } from './prelude';
 import type { DocProps } from './cfb';
@@ -779,20 +779,9 @@ export function readOdfMeta(doc: Document | null): DocProps {
   const meta = odfChild(root, 'meta');
   if (!meta) return out;
   const tx = (n: string) => { const e = odfChild(meta, n); return e?.textContent ? e.textContent.trim() : ''; };
-  // 【変更 0.2261】日付だけ (2026-12-11) は、時刻つき (時差の無いものは PC の時刻) と同じくその日の PC の時刻の 0 時に。0.2241 までは
-  //   new Date が日付だけを UTC として読み、日本では 9:00、日本より西では前の日になった (40 回目のレビューの見送りの見直し)
-  const dt = (n: string) => {
-    const s = tx(n);
-    if (!s) return undefined;
-    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
-    if (m) {
-      const d = new Date(2000, 0, 1);
-      d.setFullYear(+m[1], +m[2] - 1, +m[3]);
-      return d.getFullYear() === +m[1] && d.getMonth() === +m[2] - 1 && d.getDate() === +m[3] ? d : undefined;   // 13 月・2 月 30 日などの無い日は読まない
-    }
-    const d = new Date(s);
-    return isNaN(d.getTime()) ? undefined : d;
-  };
+  // 【変更 0.2261】日付だけ (2026-12-11) は、その日の PC の時刻の 0 時に (40 回目のレビューの見送りの見直し)。
+  // 【変更 0.2281】読み方は prelude の propDate (OOXML の core.xml・XML スプレッドシート 2003 と分け合う。48 回目のレビュー R2)
+  const dt = (n: string) => propDate(tx(n));
   if (tx('title')) out.title = tx('title');
   if (tx('subject')) out.subject = tx('subject');
   if (tx('initial-creator')) out.creator = tx('initial-creator');
