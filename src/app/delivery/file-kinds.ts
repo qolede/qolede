@@ -3,6 +3,7 @@ import { sniffTextEncoding, xmlHeadEncoding } from '../../common/text-encoding';
 import { escapeHtml } from '../base/prelude';
 import { sizeText } from '../../common/size-text';   // 【変更 0.2011】ここから移した
 import { fileExt } from '../../common/file-ext';   // 【追加 0.2261】拡張子の式を 1 つに (47 回目のレビュー RF1)
+import { FOLDER_INFO_ROWS } from '../../common/limits';   // 【追加 0.3641】
 // -------------------------------------------------------------------------------------------------
 // (sniffTextEncoding は 0.1006 で common/text-encoding.ts へ移した)
 // -------------------------------------------------------------------------------------------------
@@ -511,10 +512,17 @@ export function extractFolderItems(xmlDoc: Document, deep = false): RecordItem[]
     if (depth > 2 && !deep) return false;
     return true;
   });
+  // 【変更 0.3641】まとまりの名前を要素ごとに覚える (0.3631 までは葉ごとに親の子を全部並べ直したので、同じ名前のまとまりが n 個並ぶと n² 回)
+  const names = new Map<Element, string>();
   const blockName = (el: Element) => {
-    const par = el.parentElement;
-    const same = par ? Array.from(par.children).filter(c => c.nodeName === el.nodeName) : [];
-    return same.length > 1 ? el.nodeName + ' (' + (same.indexOf(el) + 1) + ')' : el.nodeName;
+    let got = names.get(el);
+    if (got === undefined) {
+      const par = el.parentElement;
+      const same = par ? Array.from(par.children).filter(c => c.nodeName === el.nodeName) : [el];
+      same.forEach((c, i) => names.set(c, same.length > 1 ? c.nodeName + ' (' + (i + 1) + ')' : c.nodeName));
+      got = names.get(el)!;
+    }
+    return got;
   };
   const out: RecordItem[] = [];
   for (let leaf of leaves) {
@@ -552,14 +560,18 @@ export function folderShallowLeaves(root: Element): Element[] {
   }
   return out;
 }
+// 【変更 0.3641】出す行は FOLDER_INFO_ROWS まで (残りは数だけ)。管理ファイルの無い成果品でルート直下のデータの XML (20 万項目) が
+//   全体情報の元になると、属性の欄の HTML の消毒だけで 3 秒止まった (58 回目のレビュー)。項目 (データ) は全部残す
 export function folderItemsHtml(folderName: string, items: RecordItem[]) {
   let html = `<div class="attr-row attr-header">フォルダ情報: ${escapeHtml(folderName)}</div>`;
   let group: string | undefined;
-  for (const it of items) {
+  const shown = items.length > FOLDER_INFO_ROWS ? items.slice(0, FOLDER_INFO_ROWS) : items;
+  for (const it of shown) {
     // 【追加 0.1042】まとまり (工種-工法型式 (1) など) が変わるところに小見出しを入れ、その中の項目は字下げする
     if (it.group !== group) { group = it.group; if (group) html += `<div class="attr-row attr-subhead">${escapeHtml(group)}</div>`; }
     html += `<div class="attr-row${it.group ? ' attr-sub' : ''}"><span class="attr-tag">${escapeHtml(it.tag)}</span> ${escapeHtml(it.value)}${codeNote(it.tag, it.value)}</div>`;
   }
+  if (shown.length < items.length) html += `<div class="attr-row attr-note">ほか ${(items.length - shown.length).toLocaleString('ja-JP')} 項目 (多いので略しました)</div>`;
   return html;
 }
 // 【削除 0.1012】extractFolderAttributesHtml (どこからも呼ばない。folderItemsHtml と extractFolderItems を直に使う)
