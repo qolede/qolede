@@ -30,7 +30,7 @@ import { PrintUi } from './print';
 import { OfficeView } from '../formats/office/office-view';
 import { OfficeCore } from '../../office-core/index';   // 【追加 0.1136】フラット XML の見分け
 import { TextView } from '../formats/text/text-view';
-import { showUnsupported } from './unsupported';   // 【変更 0.445】0.444 まではこのファイルの中にあった
+import { showUnsupported, knownUnsupportedText } from './unsupported';   // 【変更 0.445】0.444 まではこのファイルの中にあった
 import { ArchiveView } from './archive-view';   // 【変更 0.1011】0.1010 までは shell/unsupported
 import { CadEmpty } from '../formats/cad/cad-empty';   // 【変更 0.1011】0.1010 までは shell/unsupported
 import { CadTools } from '../formats/cad/cad-tools';   // 【追加 0.1064】
@@ -539,6 +539,9 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
       '差し替えの漏れや、別のメディア (メディア番号) に入っていないかを確かめてください。属性 (A) で管理ファイルの記録を見られます。');
   },
   unsupported: async (fileData, _viewImageEl, token) => {
+    // 【追加 0.2661】DocuWorks など、形式は分かるが表示できないものは何のファイルかと開く方法を出す (文字として出さない)
+    const known = knownUnsupportedText(fileData.name);
+    if (known) { showUnsupported(known); return; }
     // 【追加 0.954】フォルダの中の ZIP は目次と「ツリーに広げる」を出す (delivery/zip-in-folder)
     if (ArchiveView.show && await ArchiveView.show(fileData, token)) return;
     // 【追加 0.2951】名前から分かる、表示できない形式 (Outlook のメール・OneNote・Publisher・XPS など) は、形式の名前と開けるソフトを出す
