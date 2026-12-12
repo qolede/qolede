@@ -2,6 +2,8 @@ import { errorDetail, failText } from '../../../common/errors';   // 【追加 0
 import { devLog, ignored } from '../../../common/ignore';   // 【追加 0.562】
 import { DOCX_LIB_MAIN_BYTES } from '../../../common/limits';   // 【変更 0.516】上限は台帳から
 import { OfficeCore } from '../../../office-core/index';   // 【追加 0.299】0.298 までは window から名前で使っていた
+import { SHEET_LINK_EVENT } from '../../../office-core/sheet-view';   // 【追加 0.3483】
+import { sheetLinkTarget } from '../../../office-core/xlsx';   // 【追加 0.3483】
 import { escapeHtml, pageEl, showToast } from '../../base/prelude';
 import { AppState } from '../../base/app-state';
 import { fileOf } from '../../base/file-rec';
@@ -60,6 +62,19 @@ const OfficeView_ = {
   // 属性パネル・ステータスバー向けに、読み取った概要を File ごとに控える
   infoCache: new WeakMap<Blob, OfficeInfo>(),
   init() {
+    // 【追加 0.3483】Excel (内蔵の表示) のブックの中へのリンク ("シート!A1") は、そのシートへ切り替えてセルの所まで動かす
+    //   (OOXML を OSS と比べた結果_20261212 の I4)
+    OfficeView.el.addEventListener(SHEET_LINK_EVENT, (e) => {
+      const loc = String((e as CustomEvent).detail || ''), t = sheetLinkTarget(loc), doc = OfficeView.doc;
+      if (!t || !doc || doc.kind !== 'sheet') return;
+      const want = t.sheet === null ? null : t.sheet.toLowerCase();
+      const i = want === null ? OfficeView.sheetIndex : doc.sheets.findIndex((x: { name: string }) => String(x.name).toLowerCase() === want);
+      if (i < 0) { showToast('リンク先「' + loc + '」は、このブックに見つかりません (名前の付いた範囲へのリンクには対応していません)', 'info'); return; }
+      void (async () => {
+        try { await OfficeView.goSheet(i); } catch (err) { ignored('切り替えられなければそのまま', err); }
+        if (t.r && t.c && OfficeView.sheetIndex === i) OfficeView.sheet?.view?.scrollToCell(t.r, t.c);
+      })();
+    });
     // 文書の中の「しおり」へのリンク (目次など) は、同じ表示の中で飛ぶ (内蔵の表示)
     OfficeView.el.addEventListener('click', (e) => {
       const a = (e.target as HTMLElement).closest && (e.target as HTMLElement).closest<HTMLElement>('a[data-anchor]');
