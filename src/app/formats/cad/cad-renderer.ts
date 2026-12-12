@@ -1719,7 +1719,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   //   上限 8px に張り付いて図枠が極端に太く塗り潰されていた。
   // そこで
   //   ・$INSUNITS が単位を宣言していれば、mm ↔ 図面単位 を換算する
-  //   ・$LWDISPLAY が 0(=線幅を表示しない)の DXF では線幅を適用しない
+  //   ・$LWDISPLAY が 0(=線幅を表示しない)の DXF では線幅を適用しない (【変更 0.2844】DWG も)
   // ようにした。AutoCAD 自身の既定動作と同じで、推測ではなくファイルの
   // 記載に従う。SXF・JWW・DWG には $ACADVER が無いので従来どおり。
   static INSUNITS_MM: Record<number, number> = {
@@ -1753,9 +1753,12 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
         if (h.variables) return h.variables[k];
         return h[k];
       };
-      // $ACADVER を持つのは DXF だけ。DXF のときだけ $LWDISPLAY に従う。
+      // $ACADVER を持つのは DXF だけ。$LWDISPLAY だけを持つのは DWG (0.2843 までは DWG では見なかった)。
       if (get('$ACADVER')) {
         show = (String(get('$LWDISPLAY') || '0').trim() === '1');
+      } else if (get('$LWDISPLAY') !== undefined) {
+        // 【追加 0.2844】DWG も、ヘッダーの印 (FLAGS の 0x200、読めたときだけ $LWDISPLAY が入る) に従う。AutoCAD・DXF と同じ
+        show = String(get('$LWDISPLAY')).trim() === '1';
       }
       const iu = parseInt(String(get('$INSUNITS') || '0').trim(), 10);
       const mm = CadRenderer.INSUNITS_MM[iu];

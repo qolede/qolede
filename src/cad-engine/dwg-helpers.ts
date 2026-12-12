@@ -601,7 +601,7 @@ export class DwgHelpers {
     return null;
   }
   // -------------------------------------------------------------------------------------------------
-  /** 【追加 0.1212】ヘッダーの変数を DXF と同じ名前の表にする ($ACADVER は入れない。線の太さの表示 ($LWDISPLAY) は今までどおり DWG では見ない) */
+  /** 【追加 0.1212】ヘッダーの変数を DXF と同じ名前の表にする ($ACADVER は入れない。線の太さの表示 ($LWDISPLAY) は【変更 0.2844】描く側が DWG でも従う) */
   static headerRecord(hv: DwgHeaderVars | null | undefined): Record<string, string> {
     const h: Record<string, string> = {};
     if (!hv) return h;
