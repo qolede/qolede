@@ -360,6 +360,17 @@ export async function readOdt(src: OdtSrc): Promise<DocModel & { stats: Record<s
       if (m) { images++; return { url: m.url, kind: m.kind, w: w || 480, h: hh || 320 }; }
     }
     if (!img) return odfChild(fr, 'object') || odfChild(fr, 'object-ole') ? { url: null, kind: 'unknown', w: w || 160, h: hh || 80 } : null;
+    // 【追加 0.3384】1 つの枠に画像が 2 つ以上あるとき (1 つ目が SVG・2 つ目がその PNG など。ODF 1.3 の 10.4.2) は、出せる最初のものを使う。
+    // 0.3383 までは 1 つ目だけを見て、出せない形式 (SVM など) なら枠だけにした (OpenDocument を読むオープンソースとの突き合わせ E8)
+    let m: OfficeMediaRef | null = null;
+    for (const im of odfChildren(fr, 'image')) {
+      m = await oneImage(im);
+      if (m && m.url) break;
+    }
+    images++;
+    return { url: m ? m.url : null, kind: m ? m.kind : 'unknown', w, h: hh };
+  };
+  const oneImage = async (img: Element): Promise<OfficeMediaRef | null> => {
     let m: OfficeMediaRef | null = null;
     const href = odfAttr(img, 'href');
     // 【変更 0.784】パッケージの中の参照は、先頭の ./ を繰り返し外し、IRI の %xx を戻した名前でも探す (ODF 1.3 Part 2 の 3.7)。
@@ -377,8 +388,7 @@ export async function readOdt(src: OdtSrc): Promise<DocModel & { stats: Record<s
         } catch (e) { ignored('壊れた base64 の画像は代わりの枠にする', e); m = null; }
       }
     }
-    images++;
-    return { url: m ? m.url : null, kind: m ? m.kind : 'unknown', w, h: hh };
+    return m;
   };
   // 脚注の中・テキストボックスの中の文字 (平たい文字にする)
   const flatText = (el: Element, depth = 0): string => {

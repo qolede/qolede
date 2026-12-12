@@ -21,7 +21,7 @@ export function safeFormat(v: unknown, fmt: string, o?: { width?: number; date19
 //   wb.xfs[i]    = { font, fill, border, align, fmt }  (セルの s が指す書式)
 // -------------------------------------------------------------------------------------------------
 // 【追加 0.320】ブックの模型の型 (.xlsx・.xls・CSV のどれを読んでもこの形にそろえる。SheetView が描く)
-export interface XlFont { name: string | null; sz: number | null; b: boolean; i: boolean; u: string | null; strike: boolean; color: string | null; va: string | null; }
+export interface XlFont { name: string | null; nameEa?: string | null; sz: number | null; b: boolean; i: boolean; u: string | null; strike: boolean; color: string | null; va: string | null; }
 export interface XlBorderSide { style: string; color: string; }
 export interface XlBorder { l: XlBorderSide | null; r: XlBorderSide | null; t: XlBorderSide | null; b: XlBorderSide | null; }
 export interface XlAlign { h: string | null; v: string | null; wrap: boolean; indent: number; rot: number; shrink: boolean; }
