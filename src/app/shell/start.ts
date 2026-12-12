@@ -53,6 +53,7 @@ import { isGoneError } from '../../common/errors';   // 【追加 0.929】
 import { RecentStore } from '../../common/recent-store';   // 【追加 0.929】
 import { GeoOverlay } from '../formats/geo/geo-overlay';   // 【追加 0.955】
 import { ViewTurn } from '../base/view-turn';   // 【追加 0.2221】
+import { keepOwnKeys } from '../../common/html';   // 【追加 0.2281】Enter・Space を画面の共通キーに渡さない (48 回目のレビュー RF1)
 // 【追加 0.819】ZIP の記録の CRC が 0 で中身と合わないものは、開くのを続けて札で知らせる (納品 ZIP・Office の部品など、画面の側で開くもの)
 ZipReader.onCrcZero = (name: string) => showToast(ZipReader.crcZeroText(name), 'warn');
 // =================================================================================================
@@ -561,7 +562,7 @@ SpecCheck.init(() => ReadLogView.show('spec'));   // 【追加 0.963】簡易整
 {
   const sa = pageEl('sb-auth');
   sa.addEventListener('click', () => AuthList.openNg());
-  sa.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); });
+  keepOwnKeys(sa);
 }   // 【追加 0.548】
 
 // ---- shell/gallery.js から ------------------------------------------------------------------------

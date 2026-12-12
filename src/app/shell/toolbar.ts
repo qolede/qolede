@@ -9,6 +9,7 @@ import { Gallery } from './gallery';
 import { ViewCmd, goRoot, goUp } from './history-nav';
 import { GeoOverlay } from '../formats/geo/geo-overlay';   // 【追加 0.955】
 import { ShpView } from '../formats/geo/shapefile-view';   // 【追加 0.972】
+import { keepOwnKeys } from '../../common/html';   // 【追加 0.2281】Enter・Space を画面の共通キーに渡さない (48 回目のレビュー RF1)
 // =================================================================================================
 // ツールパレットの配線
 // =================================================================================================
@@ -104,9 +105,7 @@ export function initToolbar() {
   });
   sc.addEventListener('click', () => { si.value = ''; clearTimeout(filterTimer); run(); si.focus(); });
   // ボタン本来のEnter/Space操作を、閲覧用ショートカットへ渡さない。
-  sc.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' || e.key === ' ') e.stopPropagation();
-  });
+  keepOwnKeys(sc);
 
   // ---- 【追加 0.838】形式で絞る・名前の合ったフォルダの中も出す (改良案 U3)。押した状態は TouchUi.updateSearchState が合わせる ----
   const wrap = si.closest('.tb-group');
@@ -157,7 +156,7 @@ export function initToolbar() {
       if (TreeView.rootEl && TreeView.filterText) TreeView.filter(si.value);
     });
     for (const el of [kinds, deep, byField] as HTMLElement[]) {
-      el.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); });
+      keepOwnKeys(el);
       wrap.appendChild(el);
     }
   }

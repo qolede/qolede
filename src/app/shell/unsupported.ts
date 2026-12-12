@@ -3,6 +3,7 @@
 // 振り分けのファイルを読んでいた (振り分けも Office の表示を読むので、互いに読み合っていた)。中身は変えずに移した。
 import { pageEl } from '../base/prelude';
 import { CadEmpty } from '../formats/cad/cad-empty';   // 【変更 0.1011】0.1010 まではこのファイルにあった (案内を出すときに、図面の案内の印を下ろす)
+import { keepOwnKeys } from '../../common/html';   // 【追加 0.2281】Enter・Space を画面の共通キーに渡さない (48 回目のレビュー RF1)
 
 // 【追加 0.901】表示中のファイルを読み直す (0.877 のレビューの R3・提案 P2 のうち小さく入る範囲)。shell/show-preview が run を入れる
 // (ここから showPreview を読むと読み合いになるため)。同じファイルを選び直しても開き直さない作り (履歴が同じ項目で埋まらないように) なので、
@@ -17,7 +18,7 @@ export const Reopen = {
     b.textContent = '読み直す';
     b.title = '表示中のファイルを、もう一度読み込みます';
     b.addEventListener('click', () => { if (Reopen.run) Reopen.run(); });
-    b.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); });   // 画面の共通キー (送りなど) に渡さない
+    keepOwnKeys(b);   // 画面の共通キー (送りなど) に渡さない
     return b;
   }
 };

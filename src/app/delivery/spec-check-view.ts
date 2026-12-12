@@ -16,6 +16,7 @@ import { SPEC_FOLDER_NAMES } from './class-tree';
 import { detectEncodingAndReadText } from './file-kinds';
 import { PhotoAuth } from './photo-auth';
 import { mbText } from '../../common/size-text';   // 【追加 0.1991】
+import { keepOwnKeys } from '../../common/html';   // 【追加 0.2281】Enter・Space を画面の共通キーに渡さない (48 回目のレビュー RF1)
 
 const dirOfPath = (p: string) => p.slice(0, p.lastIndexOf('/') + 1);
 const SPEC_SLICE_MS = 40;   // 【追加 0.2141】簡易整合確認を続けて回す長さ (これを超えたら次のタスクへ)
@@ -251,7 +252,7 @@ export const SpecCheck = {
     const b = document.getElementById('sb-spec');
     if (!b) return;
     b.addEventListener('click', open);
-    b.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); });
+    keepOwnKeys(b);
   },
   reset() {
     SpecCheck.gen++;

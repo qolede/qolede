@@ -10,6 +10,7 @@ import { ReadLog } from '../base/read-log';
 import type { ReadLogEntry } from '../base/read-log';
 import { showPreview } from './show-preview';
 import { FormatSummary } from '../delivery/format-summary';   // 【追加 0.1048】
+import { keepOwnKeys } from '../../common/html';   // 【追加 0.2281】Enter・Space を画面の共通キーに渡さない (48 回目のレビュー RF1)
 
 type Picked = { e: ReadLogEntry; items: { texts: string[]; problem: boolean }[]; problem: boolean }[];
 const FIX = '直し方: ';   // 【追加 0.989】簡易整合確認の直し方の行の頭 (delivery/spec-check-view の SpecCheck.FIX と同じ)。直す前の指摘の行のすぐ後に置かれる
@@ -53,7 +54,7 @@ export const ReadLogView = {
     const sb = document.getElementById('sb-readlog');
     if (sb) {
       sb.addEventListener('click', () => ReadLogView.show('all'));
-      sb.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); });
+      keepOwnKeys(sb);
     }
     ReadLog.listeners.push(() => ReadLogView.onChanged());   // 【変更 0.904】まとめて直す (P11)
     ReadLogView.updateButton();

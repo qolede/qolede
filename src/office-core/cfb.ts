@@ -1,5 +1,5 @@
 import { CFB_DIFAT_SECTORS, CFB_TREE_DEPTH } from '../common/limits';   // 【変更 0.516】上限は台帳から
-import { OfficeError, ooxmlAll } from './prelude';
+import { OfficeError, ooxmlAll, propDate } from './prelude';
 // ---- OLE 複合文書 (Excel 97-2003 の .xls、Word 97-2003 の .doc の器) -------------------------------
 // 【追加 0.311】型。目次の 1 件 (type: 1 = 置き場所 storage、2 = 流れ stream、5 = 根)
 interface CfbEntry { name: string; type: number; left: number; right: number; child: number; start: number; size: number; }
@@ -231,9 +231,10 @@ export async function readOoxmlProps(z: { xml(name: string): Promise<Document | 
       if (g('title')) out.title = g('title');
       if (g('creator')) out.creator = g('creator');
       if (g('lastModifiedBy')) out.lastModifiedBy = g('lastModifiedBy');
-      const c = Date.parse(g('created')), m = Date.parse(g('modified'));
-      if (isFinite(c)) out.created = new Date(c);
-      if (isFinite(m)) out.modified = new Date(m);
+      // 【変更 0.2281】日付だけ・無い日は propDate で (0.2261 までは Date.parse で、日付だけを UTC の 0 時に読んだ。48 回目のレビュー R2)
+      const c = propDate(g('created')), m = propDate(g('modified'));
+      if (c) out.created = c;
+      if (m) out.modified = m;
     }
     const app = await z.xml('docProps/app.xml');
     if (app) {

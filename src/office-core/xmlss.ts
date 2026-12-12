@@ -10,7 +10,7 @@
 // 0.1136 までは、ただの XML として木で出していた (内蔵の読み取りは「対応していません」と断った)。
 // =================================================================================================
 import { SHEET_COLS, SHEET_LINKS, SHEET_MERGE_COLS, SHEET_MERGE_ROWS, SHEET_ROWS, XMLSS_CELLS } from '../common/limits';
-import { OfficeError, cleanFont, hex6, ooxmlNum, parseXml, safeUrl } from './prelude';
+import { OfficeError, cleanFont, hex6, ooxmlNum, parseXml, propDate, safeUrl } from './prelude';
 import { maxDigitWidth } from './sheet-view';
 import type { DocProps } from './cfb';
 import type { XlAlign, XlBorder, XlBorderSide, XlCell, XlCol, XlFont, XlRow, XlRun, XlSheet, XlSheetEntry, XlWorkbook, XlXf } from './xlsx';
@@ -197,7 +197,7 @@ export function readSpreadsheetMl(text: string, notes?: string[]): { wb: XlWorkb
   // 文書のプロパティ
   const dp = kid(root, 'DocumentProperties');
   const txt = (n: string) => { const e = kid(dp, n); const s = e?.textContent ? e.textContent.trim() : ''; return s || undefined; };
-  const date = (n: string) => { const s = txt(n); const d = s ? new Date(s) : null; return d && !isNaN(d.getTime()) ? d : undefined; };
+  const date = (n: string) => propDate(txt(n));   // 【変更 0.2281】日付だけ・無い日は prelude の propDate で (48 回目のレビュー R2)
   const props: DocProps = { title: txt('Title'), subject: txt('Subject'), creator: txt('Author'), lastModifiedBy: txt('LastAuthor'),
     created: date('Created'), modified: date('LastSaved'), application: 'Microsoft Excel (XML スプレッドシート 2003)' };
   for (const k of Object.keys(props) as (keyof DocProps)[]) if (props[k] === undefined) delete props[k];

@@ -8,6 +8,7 @@ import { ignored } from '../../common/ignore';
 import { AppState } from '../base/app-state';
 import { ReadLog } from '../base/read-log';
 import { FormatId } from './format-id';
+import { keepOwnKeys } from '../../common/html';   // 【追加 0.2281】Enter・Space を画面の共通キーに渡さない (48 回目のレビュー RF1)
 
 export const FormatSummary = {
   gen: 0,
@@ -69,7 +70,7 @@ export const FormatSummary = {
     const b = document.getElementById('sb-formats');
     if (!b) return;
     b.addEventListener('click', open);
-    b.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); });
+    keepOwnKeys(b);
   },
   reset() {
     FormatSummary.gen++;

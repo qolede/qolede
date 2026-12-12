@@ -363,18 +363,20 @@ function drawWave(ctx: CanvasRenderingContext2D, size: number, w0: Wave) {
 // ---- 地図の図形 ----
 type Pos = number[];
 /** GeoJSON の図形 (経度・緯度) を描く。緯度の cos で東西を縮める。何も描けなければ false */
-function drawFeatures(ctx: CanvasRenderingContext2D, size: number, feats: { geometry: unknown }[]): boolean {
+export function drawFeatures(ctx: CanvasRenderingContext2D, size: number, feats: { geometry: unknown }[]): boolean {
   const polys: Pos[][][] = [], lines: Pos[][] = [], pts: Pos[] = [];
   const walk = (g: any) => {
     if (!g || typeof g !== 'object') return;
     const c = g.coordinates;
     switch (g.type) {
       case 'Point': if (Array.isArray(c)) pts.push(c); break;
-      case 'MultiPoint': if (Array.isArray(c)) pts.push(...c); break;
+      // 【変更 0.2281】Multi* は 1 つずつ足す。push(...c) は c が約 12 万個を超えると引数が多すぎて投げ (Maximum call stack size exceeded)、
+      //   点の多い MultiPoint などの縮小画像が出なかった (48 回目のレビュー R1)
+      case 'MultiPoint': if (Array.isArray(c)) for (const p of c) pts.push(p); break;
       case 'LineString': if (Array.isArray(c)) lines.push(c); break;
-      case 'MultiLineString': if (Array.isArray(c)) lines.push(...c); break;
+      case 'MultiLineString': if (Array.isArray(c)) for (const l of c) lines.push(l); break;
       case 'Polygon': if (Array.isArray(c)) polys.push(c); break;
-      case 'MultiPolygon': if (Array.isArray(c)) polys.push(...c); break;
+      case 'MultiPolygon': if (Array.isArray(c)) for (const pl of c) polys.push(pl); break;
       case 'GeometryCollection': if (Array.isArray(g.geometries)) g.geometries.forEach(walk); break;
     }
   };
