@@ -55,6 +55,21 @@
         color: #9fb3bd;
       }
 
+      /* 【追加 0.3343】図面の欄の「レイヤ / 色 / 線種」の切り替え */
+      .lp-tabs { display: inline-flex; gap: 2px; }
+      .lp-tab {
+        font: inherit;
+        font-size: 12px;
+        padding: 2px 8px;
+        border: 1px solid rgba(255, 255, 255, .25);
+        border-radius: 4px;
+        background: transparent;
+        color: inherit;
+        cursor: pointer;
+        font-weight: normal;
+      }
+      .lp-tab[aria-pressed="true"] { background: rgba(104, 170, 255, .35); border-color: #68aaff; font-weight: bold; }
+
       .lp-actions {
         display: flex;
         gap: 5px;
