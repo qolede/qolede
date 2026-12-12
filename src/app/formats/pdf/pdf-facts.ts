@@ -25,13 +25,47 @@ export interface PdfFacts {
 const latin1 = (u8: Uint8Array) => new TextDecoder('latin1').decode(u8);
 const count = (s: string, re: RegExp) => (s.match(re) || []).length;
 
+// 【追加 0.3421】動作の名前 (並びは「動作・スクリプト」に出す順)。RichMedia だけは後ろに語の切れ目を求めない (0.901 から同じ)
+const ACTIONS = ['Launch', 'GoToR', 'GoToE', 'URI', 'SubmitForm', 'ImportData', 'JavaScript', 'RichMedia'];
+const ACTION_RE = /\/S\s*\/(?:(Launch|GoToR|GoToE|URI|SubmitForm|ImportData|JavaScript)\b|(RichMedia))/g;
+// 名前に使えない字 (空白・区切り)。0.901 の式の [^\s/<>[\](){}%] と同じ字
+const NAME_STOP_RE = /[\s/<>[\](){}%]/;
+const NAME_STOP = new Uint8Array(128);   // ASCII の字の番号 → 区切りなら 1 (ほかの字は式で見る。\s は ASCII の外の空白も含む)
+for (let c = 0; c < 128; c++) if (NAME_STOP_RE.test(String.fromCharCode(c))) NAME_STOP[c] = 1;
+const isStop = (s: string, i: number) => { const c = s.charCodeAt(i); return c < 128 ? NAME_STOP[c] === 1 : NAME_STOP_RE.test(s[i]); };
+/** 【追加 0.3421】名前 (/ で始まる語) の中の # 書き (#55) を字に戻す。0.901〜0.3411 の名前の式 (上の NAME_STOP の字を含まない、# のある語) での
+ *  置き換えと同じ結果を、# の所だけを見て作る。名前は / の直後から区切りの字の前まで (/ も区切りなので、名前は次の / の前で終わる)。# の前に区切りの字が無く / まで戻れれば、その / から
+ *  区切りの前までが 1 つの名前で、その中の # をまとめて戻す (同じ名前の中の次の # は飛ばす) */
+export function unhashNames(s: string): string {
+  let i = s.indexOf('#');
+  if (i < 0) return s;
+  const parts: string[] = [];
+  let last = 0;
+  while (i >= 0) {
+    let j = i - 1;
+    while (j >= last && !isStop(s, j)) j--;
+    if (j >= last && s[j] === '/') {
+      let e = i + 1;
+      while (e < s.length && !isStop(s, e)) e++;
+      parts.push(s.slice(last, j), s.slice(j, e).replace(/#([0-9A-Fa-f]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16))));
+      last = e;
+      i = s.indexOf('#', e);
+    } else i = s.indexOf('#', i + 1);
+  }
+  if (!parts.length) return s;
+  parts.push(s.slice(last));
+  return parts.join('');
+}
+
 export const PdfFacts = {
   cache: new WeakMap<Blob, PdfFacts | null>(),
   // 文字列から事実を拾う (試験で直接呼ぶ)
   scan(s0: string, whole: boolean): PdfFacts {
     // 【修正 0.901】名前の # 書き (/#55RI は /URI と同じ意味) を戻してから探す (0.877 のレビューの S4)。0.900 までは素通りした。
     // 戻すのは名前 (/ で始まる語) の中だけ。文字列やストリームの中の # には触らない
-    const s = s0.replace(/\/[^\s/<>[\](){}%]*#[^\s/<>[\](){}%]*/g, m => m.replace(/#([0-9A-Fa-f]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16))));
+    // 【変更 0.3421】# のある名前を、# の所から前後に探して戻す (unhashNames。49 回目のレビュー、速さ)。0.3411 までは名前の式を文字全体に
+    //   当て、画像の多い 10 MB の PDF で 1 本 50 ms かかった (簡易整合確認は PDF を全部読むので、30 本で 1.5 秒画面が止まった)。結果の文字は同じ
+    const s = unhashNames(s0);
     const v = /%PDF-(\d\.\d)/.exec(s.slice(0, 1024));
     // XMP の pdfaid:part と pdfaid:conformance (属性の形と要素の形の両方)
     const part = /pdfaid:part\s*=\s*["'](\d)["']|<pdfaid:part>\s*(\d)\s*</.exec(s);
@@ -41,9 +75,10 @@ export const PdfFacts = {
     const external: string[] = [];
     // 【変更 0.901】JavaScript・GoToE (埋め込みファイルへ移る)・RichMedia も拾う (S4)。JavaScript は /S /JavaScript のほか、スクリプトの本体 (/JS) と
     // 名前の木 (/Names の /JavaScript) でも見つける。/JS は後ろに文字列・16 進・参照が続く形だけ (圧縮されていないバイト列の偶然の一致を避ける)
-    for (const k of ['Launch', 'GoToR', 'GoToE', 'URI', 'SubmitForm', 'ImportData', 'JavaScript', 'RichMedia']) {
-      if (new RegExp('/S\\s*/' + k + (k === 'RichMedia' ? '' : '\\b')).test(s)) external.push(k);
-    }
+    // 【変更 0.3421】8 つの動作を 1 回の式でまとめて探す (0.3411 までは動作ごとに文字全体を 8 回探し、10 MB の PDF で 1 本 70 ms)。並びは今までどおり
+    const acts = new Set<string>();
+    for (const m of s.matchAll(ACTION_RE)) acts.add(m[1] || m[2]);
+    for (const k of ACTIONS) if (acts.has(k)) external.push(k);
     if (!external.includes('JavaScript') && /\/JS\s*(?:\(|<|\d+\s+\d+\s+R\b)|\/JavaScript\s*(?:<<|\d+\s+\d+\s+R\b)/.test(s)) external.push('JavaScript');
     if (!external.includes('RichMedia') && /\/Subtype\s*\/RichMedia\b/.test(s)) external.push('RichMedia');
     // 【追加 0.901】自動で動く指定 (S4)。OpenAction は、行き先 (配列。「1 ページ目を全体表示で開く」など、よくある害の無い指定) は数えず、

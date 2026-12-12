@@ -113,3 +113,20 @@ export const Svgz = {
     return new File([blob], name, opt);
   }
 };
+
+// 【追加 0.3421】SVG の解析を、レイヤの欄 (SvgLayers.load) と写真の信憑性確認 (PhotoAuth.checkSvg) で分け合う (49 回目のレビュー、速さ)。
+//   2 つは同じファイルを開いたときにそれぞれ DOMParser で解析し、PC の実物のレイヤー化写真で 2 回の解析が 12〜30 ms、8 MB の SVG で 2 回 400 ms だった。
+//   直前に解析したファイルと文字 (読んだ文字コードも含めて同じ文字) が同じなら、解析した文書の写し (cloneNode) を返す。写しは 1 ms 未満〜9 ms。
+//   レイヤの欄は受け取った文書を書き換える (表示・外の画像の埋め込み) ので、控えには書き換える前の写しを置き、渡すのはいつも別の写しか解析したもの。
+//   控えは最後の 1 つだけ (成果品を開き直すときに放す)。
+export const SvgParse = {
+  last: null as { file: Blob; text: string; doc: Document } | null,
+  parse(file: Blob | null, text: string): Document {
+    const l = SvgParse.last;
+    if (file && l && l.file === file && l.text === text) return l.doc.cloneNode(true) as Document;
+    const doc = new DOMParser().parseFromString(text, 'image/svg+xml');
+    if (file) SvgParse.last = { file, text, doc: doc.cloneNode(true) as Document };
+    return doc;
+  },
+  clear() { SvgParse.last = null; },
+};

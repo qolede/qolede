@@ -114,12 +114,6 @@
   "why": "名前と id は escapeHtml。アイコンと印は固定の文字列"
  },
  {
-  "file": "app/delivery/photo-auth.ts",
-  "match": "new DOMParser().parseFromString(text, 'image/svg+xml')",
-  "method": "parse-only",
-  "why": "解析するだけで、DOM には入れない。読むのは属性・文字の値"
- },
- {
   "file": "app/delivery/tree-auth.ts",
   "match": "r.innerHTML = '<span class=\"set-label\">ツリーの検証の印",
   "method": "fixed",
@@ -138,10 +132,10 @@
   "why": "safeSanitize を通してから入れる"
  },
  {
-  "file": "app/formats/image/svg-layers.ts",
+  "file": "app/formats/image/svgz.ts",
   "match": "new DOMParser().parseFromString(text, 'image/svg+xml')",
   "method": "parse-only",
-  "why": "解析して属性を変え、書き出して img に入れる。img の SVG はスクリプトが動かない"
+  "why": "【変更 0.3421】レイヤの欄 (svg-layers) と信憑性確認 (photo-auth) が分け合う解析 (SvgParse)。解析するだけで DOM には入れない。レイヤの欄は属性を変え、書き出して img に入れる (img の SVG はスクリプトが動かない)。信憑性確認は属性・文字の値を読むだけ"
  },
  {
   "file": "app/shell/layer-page-bars.ts",
