@@ -319,6 +319,19 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
       return r;
     };
   }
+  /**
+   * 【追加 0.2847】縦横の尺度が違う置き方の線形の部分 (a b; c d) で、向き rotDeg (度) の文字を写したときの向き (度)・字の高さの倍率 hk・
+   * 幅係数の倍率 wk・基線の方向の伸び uk。基線の向き u と字の上の向き v を写し、高さは U と V の張る面積 / |U|、幅は |U| / 高さの倍率。
+   * 0.2846 までは高さに Y の尺度を掛けて回転を足すだけで、幅に X / Y を掛けず、ブロックの中で回した文字の向きも写さなかった
+   * (GDAL の attrib-nested.dxf で幅 50% の細い字)
+   */
+  static textAffine(rotDeg: number, a: number, b: number, c: number, d: number) {
+    const t = rotDeg * Math.PI / 180, ct = Math.cos(t), st = Math.sin(t);
+    const Ux = a * ct + b * st, Uy = c * ct + d * st;
+    const uk = Math.hypot(Ux, Uy) || 1e-300, det = Math.abs(a * d - b * c);
+    const hk = det / uk;
+    return { rot: Math.atan2(Uy, Ux) * 180 / Math.PI, hk, wk: hk > 0 ? uk / hk : 1, uk };
+  }
   // 【追加 0.706】楕円 (中心 + u cos t + v sin t。u・v は共役な半径) に線形の変換 (a b; c d) を掛けた楕円を、CadEllipse の形
   // (長軸の端 mx・my、短軸の比、反時計回りの媒介変数の範囲) で返す。変換した u・v は共役な半径のままなので、t0 だけ回して直交させ、
   // 長い方を長軸にし、裏返し (短軸が時計回りの側) なら媒介変数の向きを逆にする
@@ -513,10 +526,14 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
               const t = e.rot * Math.PI / 180, ct = Math.cos(t), st = Math.sin(t);
               rot = Math.atan2(LC * ct + LD * st, LA * ct + LB * st) * 180 / Math.PI;
             }
-            const nt = new CadText(tp(e.pos), e.h * Math.abs(insert.yScale()), e.txt, rot, e.wf, e.style, e.ha, e.va, e.alignPt ? tp(e.alignPt) : null, e.isVert, resolveByBlock(e._props));
+            // 【追加 0.2847】縦横の尺度が違う置き方では、基線の向き・字の高さ・幅係数を置き方の線形の部分で写す (aff = 基線方向の伸び・高さ・回転)
+            const aff = nonUni ? DocumentPostProcessor.textAffine(e.rot, LA, LB, LC, LD) : null;
+            if (aff && !(DocumentPostProcessor._textUnmirrored && isxU * isyU < 0) && LA * LD - LB * LC > 0) rot = aff.rot;
+            const nt = new CadText(tp(e.pos), aff ? e.h * aff.hk : e.h * Math.abs(insert.yScale()), e.txt, rot, aff ? e.wf * aff.wk : e.wf, e.style, e.ha, e.va, e.alignPt ? tp(e.alignPt) : null, e.isVert, resolveByBlock(e._props));
             // 【修正 0.103】文字列長も部分図の縮尺を受ける。
-            if (isFinite(e.fitW) && e.fitW > 0) nt.fitW = e.fitW * Math.abs(insert.xScale());
-            if (isFinite(e.fitSp) && e.fitSp !== 0) nt.fitSp = e.fitSp * Math.abs(insert.xScale());
+            const xk = aff ? aff.uk : Math.abs(insert.xScale());   // 【変更 0.2847】縦横の尺度が違うときは基線の方向の伸び
+            if (isFinite(e.fitW) && e.fitW > 0) nt.fitW = e.fitW * xk;
+            if (isFinite(e.fitSp) && e.fitSp !== 0) nt.fitSp = e.fitSp * xk;
             if (e.literal) nt.literal = true;   // 【追加 0.475】
             if (e.halfSp) nt.halfSp = true;   // 【追加 0.616】
             if (e.mirror) nt.mirror = e.mirror;   // 【追加 0.706】文字の鏡像の印 (ブロックの鏡像の置き方での文字の扱いは今までどおり)
@@ -525,7 +542,10 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
             result.push(nt);
           }
         } else if (e instanceof CadMtext) {
-          const mt = new CadMtext(tp(e.pos), e.h * Math.abs(insert.yScale()), e.txt, e.rot + Math.atan2(sin, cos) * 180 / Math.PI, e.refW * Math.abs(insert.xScale()), e.ap, e.style, resolveByBlock(e._props));
+          // 【変更 0.2847】縦横の尺度が違う置き方では、向き・字の高さ・枠の幅を基線の方向の伸びで写す (字の幅は MTEXT に係数が無いので変えない)
+          const aff = nonUni ? DocumentPostProcessor.textAffine(e.rot, LA, LB, LC, LD) : null;
+          const mrot = aff && LA * LD - LB * LC > 0 ? aff.rot : e.rot + Math.atan2(sin, cos) * 180 / Math.PI;
+          const mt = new CadMtext(tp(e.pos), aff ? e.h * aff.hk : e.h * Math.abs(insert.yScale()), e.txt, mrot, e.refW * (aff ? aff.uk : Math.abs(insert.xScale())), e.ap, e.style, resolveByBlock(e._props));
           if (e.spacing) mt.spacing = e.spacing;   // 【追加 0.706】
           result.push(mt);
         } else if (e instanceof CadSolid) {
