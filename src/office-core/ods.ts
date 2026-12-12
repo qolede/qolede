@@ -86,10 +86,15 @@ function dataStyleCode(st: Element): string | null {
         const minDec = digits(ooxmlNum(odfAttr(e, 'min-decimal-places'), dec));
         const minInt = ooxmlNum(odfAttr(e, 'min-integer-digits'), 1);
         const group = odfAttr(e, 'grouping') === 'true';
-        let ip = '0'.repeat(Math.max(0, Math.min(minInt, 30))) || '#';
+        // 【追加 0.2444】空白で埋める桁 (Excel の ?)。整数部は loext:max-blank-integer-digits の桁、小数部は number:decimal-replacement=" " の
+        // ときの省ける桁。LibreOffice は ?.??? をこう書く。0.2443 までは 0.### にして、1.5 を「1.5  」でなく「1.5」と出し、桁が揃わなかった
+        // (OpenDocument を読むオープンソースとの突き合わせ E6)
+        const blank = group ? 0 : Math.max(0, Math.min(minInt, 30, ooxmlNum(odfAttr(e, 'max-blank-integer-digits'), 0)));
+        const spaceDec = odfAttr(e, 'decimal-replacement') === ' ';
+        let ip = ('?'.repeat(blank) + '0'.repeat(Math.max(0, Math.min(minInt, 30) - blank))) || '#';
         if (group) ip = minInt <= 0 ? '#,###' : (minInt === 1 ? '#,##0' : '#,' + ip);
         let fp = '';
-        if (dec > 0) fp = '.' + '0'.repeat(Math.min(dec, minDec)) + '#'.repeat(Math.max(0, dec - minDec));
+        if (dec > 0) fp = '.' + '0'.repeat(Math.min(dec, minDec)) + (spaceDec ? '?' : '#').repeat(Math.max(0, dec - minDec));
         const factor = ooxmlNum(odfAttr(e, 'display-factor'), 1);
         let scale = '';
         if (factor === 1000) scale = ',';
@@ -137,6 +142,9 @@ function dataStyleCode(st: Element): string | null {
         break;
       }
       case 'fraction': {
+        // 【修正 0.2444】整数部は number:min-integer-digits があれば出す ("0" でも)。LibreOffice は # ?/? を min-integer-digits="0"、
+        // ?/? を属性なしで書く。0.2443 までは 1 以上のときだけ出したので、# ?/? の 22/7 が「3 1/7」でなく「22/7」になった (突き合わせ E1)
+        const hasInt = odfAttr(e, 'min-integer-digits') !== null;
         const mi = ooxmlNum(odfAttr(e, 'min-integer-digits'), 0);
         const dv = odfAttr(e, 'denominator-value');
         const nd = Math.max(1, Math.min(9, ooxmlNum(odfAttr(e, 'min-numerator-digits'), 1)));
@@ -150,7 +158,7 @@ function dataStyleCode(st: Element): string | null {
           if (k < 0) return null;
           dd = k + 1;
         }
-        out += (mi > 0 ? '# ' : '') + '?'.repeat(nd) + '/' + (dv ? dv : '?'.repeat(dd));
+        out += (hasInt ? (mi > 0 ? '0'.repeat(Math.min(mi, 30)) : '#') + ' ' : '') + '?'.repeat(nd) + '/' + (dv ? dv : '?'.repeat(dd));
         break;
       }
       case 'currency-symbol': out += quoteLit((e.textContent || '').trim() || '¥'); break;
@@ -194,7 +202,8 @@ function dataStyleCode(st: Element): string | null {
         out += (el ? (long ? '[ss]' : '[s]') : (long ? 'ss' : 's')) + (dec > 0 ? '.' + '0'.repeat(Math.min(3, dec)) : '');
         break;
       }
-      case 'am-pm': out += 'AM/PM'; break;
+      // 【変更 0.2444】日本語の表示形式は 午前/午後 (LibreOffice と同じ。突き合わせ E5)。0.2443 までは AM・PM と出した
+      case 'am-pm': out += /^ja\b/.test(odfAttr(st, 'language') || '') ? '午前/午後' : 'AM/PM'; break;
       case 'boolean': return 'General';
       case 'text-content': out += '@'; break;
       default: return null;   // 知らない部品 (直さずに表示の文字を使う)
@@ -215,7 +224,11 @@ export function odfFormatCode(name: string, styles: Map<string, Element>, depth 
   // transliteration-style="long" は位取り (千二百三十四)、short は 1 字ずつ
   const tf = odfAttr(st, 'transliteration-format');
   const dbn = tf === '一' || tf === '〇' ? 1 : tf === '壱' ? 2 : tf === '１' ? 3 : 0;
-  if (dbn) main = '[DBNum' + dbn + ']' + (odfAttr(st, 'transliteration-style') === 'long' ? '[QdPlace]' : '') + main;
+  // 【変更 0.2444】long の位取りは LibreOffice の書き方 (十・百の前の一は省き、千・万の前は書く: 一千二百三十四・十万。突き合わせ E4)。
+  // medium (LibreOffice の NatNum7・8) は万で区切って 1 字ずつ (一万二三四五)。0.2443 までは long を Excel の [DBNum1] の位取り (千二百三十四)、
+  // medium を 1 字ずつ (一二三四五) にしていた
+  const tsty = odfAttr(st, 'transliteration-style');
+  if (dbn) main = '[DBNum' + dbn + '][QdLo]' + (tsty === 'long' ? '[QdPlace]' : tsty === 'medium' ? '[QdMan]' : '') + main;
   const maps = odfChildren(st, 'map');
   if (!maps.length) return main;
   const parts: string[] = [];
@@ -315,6 +328,8 @@ function cellProps(set: OdsStyleSet, name: string | null): OdsProps {
 }
 function fontOf(set: OdsStyleSet, t: Record<string, string>): XlFont {
   const nm = t['font-name'] ? (set.fonts.get(t['font-name']) || t['font-name']) : (t['font-family'] || null);
+  // 【追加 0.2444】日本語の書体 (font-name-asian)。0.2443 までは見ず、日本語の文字も欧文の書体の名前 (Liberation Sans など) で描いた (突き合わせ E7)
+  const ea = t['font-name-asian'] ? (set.fonts.get(t['font-name-asian']) || t['font-name-asian']) : (t['font-family-asian'] || null);
   const szPx = t['font-size'] && !/%/.test(t['font-size']) ? odfLenPx(t['font-size']) : null;   // 割合 (120%) は見ない
   const sz = szPx === null ? null : Math.round(pxToPt(szPx) * 100) / 100;
   const ul = t['text-underline-style'];
@@ -323,7 +338,7 @@ function fontOf(set: OdsStyleSet, t: Record<string, string>): XlFont {
   const color = t['use-window-font-color'] === 'true' && !t['color'] ? null : hex6(t['color']);
   const lift = /^super/.test(pos) ? 1 : (/^sub/.test(pos) ? -1 : Math.sign(parseFloat(pos) || 0));
   return {
-    name: cleanFont(nm), sz, b: t['font-weight'] === 'bold' || ooxmlNum(t['font-weight'], 0) >= 600, i: t['font-style'] === 'italic' || t['font-style'] === 'oblique',
+    name: cleanFont(nm), nameEa: ea ? cleanFont(ea) : null, sz, b: t['font-weight'] === 'bold' || ooxmlNum(t['font-weight'], 0) >= 600, i: t['font-style'] === 'italic' || t['font-style'] === 'oblique',
     u: ul && ul !== 'none' ? (t['text-underline-type'] === 'double' ? 'double' : 'single') : null,
     strike: !!strike && strike !== 'none', color,
     va: lift > 0 ? 'superscript' : (lift < 0 ? 'subscript' : null)
@@ -703,8 +718,17 @@ async function frameMedia(fr: Element, src: OdsSources): Promise<OfficeMediaRef 
     const m = await embeddedImage(obj, src.z || null, odfLenPx(odfAttr(fr, 'width')) || 0, odfLenPx(odfAttr(fr, 'height')) || 0, src.urls);   // 【変更 0.855】数式も
     if (m) return m;
   }
-  const img = odfChild(fr, 'image');
-  if (!img) return null;
+  // 【変更 0.2444】画像が 2 つ以上あるとき (1 つ目が SVG・2 つ目が PNG など) は、出せる最初のもの (突き合わせ E8)
+  const imgs = odfChildren(fr, 'image');
+  if (!imgs.length) return null;
+  let last: OfficeMediaRef | null = null;
+  for (const img of imgs) {
+    last = await frameImage(img, src);
+    if (last && last.url) return last;
+  }
+  return last;
+}
+async function frameImage(img: Element, src: OdsSources): Promise<OfficeMediaRef | null> {
   const href = odfAttr(img, 'href');
   if (href && src.media && !/^[a-z][a-z0-9+.-]*:/i.test(href)) return src.media.get(href.replace(/^\.\//, ''));
   const bin = odfChild(img, 'binary-data');
