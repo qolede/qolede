@@ -262,29 +262,27 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
   }
   // -------------------------------------------------------------------------------------------------
   static detectPaperLayout(blocks: CadBlocks, referencedBlocks: Set<string>, verticalStyles: Set<string> | null | undefined): PaperLayout | null {
+    // 【変更 0.2845】使っているかどうかは、上の段だけでなくブロックの中の挿入・寸法も数える (入れ子でだけ使う部品を図枠にしない)
+    const used = new Set(referencedBlocks);
+    for (const b of Object.values(blocks)) for (const n of this.collectReferencedBlockNames(b.entities())) used.add(n);
     let tb: CadBlock | null = null;
     for (const name of ["A0WAKU", "A1WAKU", "A2WAKU", "A3WAKU", "A4WAKU", "A0", "A1", "A2", "A3", "A4"]) {
-      if (blocks[name] && !referencedBlocks.has(name) && blocks[name].entities().length) {
+      if (blocks[name] && !used.has(name) && blocks[name].entities().length) {
         tb = blocks[name];
         break;
       }
     }
     if (!tb)
       for (const [name, block] of Object.entries(blocks)) {
-        if (name.toUpperCase().match(/TITLE|BORDER|FRAME/) && !referencedBlocks.has(name) && block.entities().length) {
+        // 【変更 0.2845】WAKU・図枠も図枠の名前とみなす
+        if (!name.startsWith("*") && /TITLE|BORDER|FRAME|WAKU|図枠/.test(name.toUpperCase()) && !used.has(name) && block.entities().length) {
           tb = block;
           break;
         }
       }
-    if (!tb) {
-      let max = 0;
-      for (const [n, b] of Object.entries(blocks)) {
-        if (!n.startsWith("*") && !referencedBlocks.has(n) && b.entities().length > max) {
-          max = b.entities().length;
-          tb = b;
-        }
-      }
-    }
+    // 【変更 0.2845】0.2844 までは名前で当たらないとき「使っていない一番図形の多いブロック」を図枠にしていた。
+    // 入れ子でだけ使う部品・使っていない定義・矢印のブロックを用紙にして、図面がその上に重なって出たので (ezdxf・GDAL の見本
+    // 338 個のうち 31 個)、名前で当たったときだけにした
     if (!tb) return null;
     const tEnts = this.transformInsertEntities(new CadInsert(tb.name(), new Point2D(0, 0), 1, 1, 0, EntityProperties.of("0", "0", "#000000", "CONTINUOUS", 0.25)), tb, blocks, 0);
     if (!tEnts.length) return null;
