@@ -1667,7 +1667,7 @@ export class BaseDwgParser {
     // レイアウトで処理されており、MTEXT専用の読み取り実装が一度も
     // 存在しなかった。mathacad Dwg2004Parser.readMText()(20.4.46 MTEXT (44))の実装を移植する。
     const insertPt = r.read3BD();
-    r.read3BD(); // extrusion
+    const mtEx = r.read3BD(); // extrusion (【追加 0.2604】下向きなら裏から見た文字)
     const xDir = r.read3BD();
     const rectWidth = r.readBD();
     // rect_heightはR2007以降のみ存在する追加フィールド
@@ -1681,6 +1681,7 @@ export class BaseDwgParser {
     let rotation = 0;
     if (xDir[0] !== 0 || xDir[1] !== 0) rotation = Math.atan2(xDir[1], xDir[0]) * 180 / Math.PI;
     ent = new CadMtext(new Point2D(insertPt[0], insertPt[1]), textHeight, textVal, rotation, rectWidth, attachment, "", P0());
+    if (Math.abs(mtEx[0]) < 1e-6 && Math.abs(mtEx[1]) < 1e-6 && mtEx[2] < 0) (ent as CadMtext).back = true;
     // 【追加 0.953】行送りの倍率 (R2000 以降。文字の後ろに 行送りの方式 BS・倍率 BD の順。DXF の 44 は 0.706 から)。0.952 までは DWG では
     // 読まず、行送り 2 倍の複数行の文字が 1 倍で詰まって出た (0.952 のレビュー G-7)。ここが読めなくても文字は出す
     if (v >= 15) {

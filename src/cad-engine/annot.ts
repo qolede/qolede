@@ -1,6 +1,7 @@
 // 【追加 0.971】注釈の図形 (幾何公差 TOLERANCE・マルチ引出線 MULTILEADER・引出線の矢印) を、読んだ値から描ける図形に組み立てる。
 // DXF (dxf.ts) と DWG (06-dwg-*.ts) で同じ見え方にするため、読み取りとは分けてここに置く。
 //   仕様: AutoCAD DXF Reference (2012・2018) の TOLERANCE・MLEADER (Common / Context Data / Leader Node / Leader Line)・LEADER
+import { estimateMeasure, layoutMtext } from './mtext-layout';   // 【追加 0.2604】
 import { CadColor, CadHatch, CadInsert, CadLine, CadMtext, CadPolyline, CadSolid, CadSpline, CadText, CadWipeout, EntityProperties, Point2D } from './model';
 import type { CadEntity } from './model';
 import { SplineEvaluator } from './transform';
@@ -169,24 +170,45 @@ export function buildOleFrame(a: Point2D, b: Point2D, name: string, p: EntityPro
 export function mtextBackground(mt: CadMtext, flags: number, scale: number, fill: CadColor | null, p: EntityProperties): CadEntity[] | null {
   if (!(flags & 19) || !(mt.h > 0)) return null;
   const lines = mt.plainText().split('\n');
+  // 【変更 0.2604】行の数は折り返し (幅 41) を入れて数える (描く側と同じ組み版。字の幅は見積もり)
+  const n = mt.refW > 0 ? Math.max(lines.length, layoutMtext(mt.paragraphs(), { h: mt.h, width: mt.refW, spacing: 1, hAlign: 1, measure: estimateMeasure }).lines) : lines.length;
   const h = mt.h, W = mt.refW > 0 ? mt.refW : Math.max(...lines.map(l => Array.from(l).length)) * h * 0.8;
-  const H = h + (lines.length - 1) * h * 5 / 3 * (mt.spacing || 1);
+  const H = h + (n - 1) * h * 5 / 3 * (mt.spacing || 1);
   const ap = mt.ap >= 1 && mt.ap <= 9 ? mt.ap : 1, col = (ap - 1) % 3, row = Math.floor((ap - 1) / 3);
   const a = (mt.rot || 0) * Math.PI / 180, c = Math.cos(a), s = Math.sin(a), o = mt.pos;
   const box = (mg: number) => {
     const x0 = -col * W / 2 - mg, x1 = x0 + W + 2 * mg, y1 = row * H / 2 + mg, y0 = y1 - H - 2 * mg;
-    return [[x0, y0], [x1, y0], [x1, y1], [x0, y1]].map(([u, v]) => new Point2D(o.x + u * c - v * s, o.y + u * s + v * c));
+    const f = mt.back ? -1 : 1;
+    return [[x0, y0], [x1, y0], [x1, y1], [x0, y1]].map(([u, v0]) => { const v = v0 * f; return new Point2D(o.x + u * c - v * s, o.y + u * s + v * c); });
   };
+  // 【追加 0.2604】段組みは段ごとの枠 (幅は段の幅、高さは段の高さ・図形の高さ)。固定の段の続き (colH) は図形の高さで塗る。字の無い続きの段は塗らない
+  const cs = mt.cols;
+  const boxes: Array<(mg: number) => Point2D[]> = [];
+  if (!lines.join('').trim()) return null;
+  if (cs && cs.type > 0 && cs.width > 0) {
+    const cnt = Math.max(1, cs.count || cs.heights.length || 1);
+    for (let i = 0; i < cnt; i++) {
+      const ch = cs.heights.length ? cs.heights[Math.min(i, cs.heights.length - 1)] : (mt.defH || H);
+      const x0c = i * (cs.width + cs.gutter);
+      boxes.push(mg => [[x0c - mg, -ch - mg], [x0c + cs.width + mg, -ch - mg], [x0c + cs.width + mg, mg], [x0c - mg, mg]].map(([u, v]) => new Point2D(o.x + u * c - v * s, o.y + u * s + v * c)));
+    }
+  } else if (mt.colH && mt.colH > 0) {
+    const ch = mt.colH;
+    boxes.push(mg => [[-mg, -ch - mg], [W + mg, -ch - mg], [W + mg, mg], [-mg, mg]].map(([u, v]) => new Point2D(o.x + u * c - v * s, o.y + u * s + v * c)));
+  } else boxes.push(box);
   const out: CadEntity[] = [];
   if (flags & 3) {
-    const mg = Math.max(0, (scale > 0 ? scale : 1.5) - 1) * h, b = box(mg);
-    if (flags & 2) out.push(new CadWipeout(b, false, p));
-    else out.push(new CadHatch([b], CadHatch.HatchType.SOLID, 'SOLID', 0, 1, EntityProperties.of(p.handle, p.layerName, fill || CadColor.byIndex(7), '', p.lineWeightMm)));
+    const mg = Math.max(0, (scale > 0 ? scale : 1.5) - 1) * h;
+    for (const bx of boxes) {
+      const b = bx(mg);
+      if (flags & 2) out.push(new CadWipeout(b, false, p));
+      else out.push(new CadHatch([b], CadHatch.HatchType.SOLID, 'SOLID', 0, 1, EntityProperties.of(p.handle, p.layerName, fill || CadColor.byIndex(7), '', p.lineWeightMm)));
+    }
   }
   out.push(mt);
   if (flags & 16) {
     const V = CadPolyline.Vertex;
-    out.push(new CadPolyline(box(0).map(q => new V(q, 0)), true, p));
+    for (const bx of boxes) out.push(new CadPolyline(bx(0).map(q => new V(q, 0)), true, p));
   }
   return out;
 }
