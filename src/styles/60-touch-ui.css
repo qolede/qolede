@@ -254,6 +254,14 @@
         .pr-album-checks ul { margin: 2px 0 0; padding-inline-start: 1.4em; }
         .pr-album-busy { display: flex; align-items: center; gap: 8px; margin: 6px 0; font-weight: bold; }
         .pr-album-busy[hidden] { display: none; }
+        /* 【追加 0.3452】台帳に載せる写真を 1 枚ずつ選ぶ欄 */
+        .pr-album-pick { margin: 6px 0; padding-top: 4px; border-top: 1px solid #e0e6ea; }
+        .pr-album-pick summary { cursor: pointer; font-weight: bold; }
+        .pr-album-pick-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 4px 0; }
+        .pr-album-pick-list { max-height: 240px; overflow: auto; border: 1px solid #e0e6ea; padding: 2px 4px; }
+        .pr-album-pick-head { display: block; font-weight: bold; margin-top: 4px; }
+        .pr-album-pick-item { display: block; padding-inline-start: 1.4em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .pr-album-pick-no { display: inline-block; min-width: 2.5em; text-align: right; color: #555; }
       }
       .pa-measure { position: fixed; inset-inline-start: -100000px; top: 0; visibility: hidden; pointer-events: none; }
       .pa-book { font-family: 'Yu Gothic UI', 'Meiryo', sans-serif; color: #000; background: #fff; -webkit-print-color-adjust: exact; print-color-adjust: exact; }

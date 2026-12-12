@@ -279,3 +279,26 @@ const ALBUM_FIRST_CLASS = '着手前及び完成写真';
 export function albumFirstKey(heads: string[]): number {
   return heads.some(h => String(h).replace(/および/g, '及び').replace(/\s+/g, '') === ALBUM_FIRST_CLASS) ? 0 : 1;
 }
+
+// ---- 【追加 0.3452】台帳に載せる写真を 1 枚ずつ選ぶ (見送り・未実装の提案のまとめ_2401 の 3、他の電子納品ビューアにある機能_1011 の C2) ----
+/** 選んだ写真を残す鍵 (成果品ごと。一番上のフォルダの名前と工事名称・業務名称。検査の印 common/inspect-marks の鍵と同じ見分け方) */
+export function albumPickKey(folder: string, name: string): string {
+  return 'qolede-album-pick:' + String(folder || '').normalize('NFC') + '|' + String(name || '').normalize('NFC').replace(/\s+/g, ' ').trim();
+}
+/** 残した選びを読む (壊れた記録・文字でない値は捨てる) */
+export function parseAlbumPicks(raw: string | null): Set<string> {
+  try {
+    const v = raw ? JSON.parse(raw) : [];
+    return new Set(Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && !!x) : []);
+  } catch { return new Set(); }
+}
+/** 写真を分類 (見出しの並び) ごとにまとめる。並びは元のまま。key は見出しを / でつないだもの (無ければ '') */
+export function albumGroups<T extends { heads: string[] }>(items: T[]): { key: string; items: T[] }[] {
+  const out: { key: string; items: T[] }[] = [];
+  for (const t of items) {
+    const key = t.heads.filter(Boolean).join(' / ');
+    const last = out[out.length - 1];
+    if (last && last.key === key) last.items.push(t); else out.push({ key, items: [t] });
+  }
+  return out;
+}

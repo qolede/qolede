@@ -5,9 +5,10 @@
 // 並べ方・分類の見出しは信憑性確認の一覧 (AuthList.targets) と同じ。紙面は自前の HTML (A4 縦) で、@page の余白は 0 にして
 // 毎ページの頭・ページ番号も自分で描く (部に分けてもページ番号を通しにするため)。
 // 写真は印刷の大きさ (200 dpi、高画質は 300 dpi) に縮めた JPEG にしてから並べる。縮める処理は同時に 2 件まで。
+// 【追加 0.3452】範囲「選んだ写真だけ」と、写真を 1 枚ずつ (分類ごとにも) 選ぶ欄。選びは成果品ごとにブラウザーの中 (localStorage) に残す。
 // 片付けは PrintUi.cleanup (undo) に積む。印刷画面を閉じた後・中止・失敗・成果品の切り替えで必ず放す。
 import { ALBUM_PART_PHOTOS, ALBUM_PHOTO_BYTES, ALBUM_PREP_PARALLEL, EXIF_HEAD_BYTES } from '../../common/limits';
-import { ALBUM_PAPERS, albumDate, albumEditLines, albumEditText, albumFirstKey, albumForm, albumForms, albumFrameBelow, albumFrameRight, albumLines, albumNoRanges, albumPaper, albumParts, albumPeriod, albumPixels, albumPlan, albumRefList, albumRefPages, albumRefPairs, albumShortLines, parseYmd } from '../../common/photo-album';
+import { ALBUM_PAPERS, albumDate, albumEditLines, albumEditText, albumFirstKey, albumForm, albumForms, albumGroups, albumFrameBelow, albumFrameRight, albumLines, albumNoRanges, albumPaper, albumParts, albumPeriod, albumPickKey, albumPixels, albumPlan, albumRefList, albumRefPages, albumRefPairs, albumShortLines, parseAlbumPicks, parseYmd } from '../../common/photo-album';
 import type { AlbumCls, AlbumForm, AlbumLine, AlbumPage, AlbumRef } from '../../common/photo-album';
 import { refIndexOf, refKey } from './ref-index';   // 【追加 0.3443】巻末の参考図
 import { decodeTiffToBlobUrl } from '../formats/image/tiff-queue';   // 【追加 0.3443】TIFF の参考図
@@ -26,7 +27,7 @@ import { xmlParserError } from '../../common/xml-error';   // 【追加 0.1931�
 
 /** 台帳に載せる写真 1 枚 */
 interface AlbumItem { idx: number; fd: FileRec; path: string; heads: string[]; date: string; }
-interface AlbumScope { kind: 'one' | 'here' | 'all'; label: string; items: AlbumItem[]; }
+interface AlbumScope { kind: 'one' | 'here' | 'all' | 'pick'; label: string; items: AlbumItem[]; }
 interface AlbumCover { no: string; name: string; place: string; period: string; orderer: string; contractor: string; }
 /** 【追加 0.3443】巻末の参考図の一覧 (idx: 参考図の AppState.files の添字、同梱なしは -1) */
 interface AlbumRefs { refs: AlbumRef[]; byNo: Map<number, string[]>; idx: Map<string, number>; }
@@ -47,6 +48,9 @@ export const PhotoAlbum = {
   editFiles: null as unknown,
   editSel: -1,
   editOpen: false,
+  picks: new Set<string>(),      // 【追加 0.3452】台帳に載せると選んだ写真 (格納パス)
+  picksFiles: null as unknown,   // 選びを読んだ成果品 (AppState.files)
+  pickKey: '',
 
   // ---- 対象 ----
   /** 台帳に載せられる写真 (PHOTO の下の JPEG・SVG。参考図は入れない)。分類の順 */
@@ -54,9 +58,33 @@ export const PhotoAlbum = {
     return AuthList.targets().filter(t => t.sec < 2).map(t => ({ idx: t.idx, fd: t.fd, path: t.path, heads: t.heads, date: field(t.fd, '撮影年月日') }));
   },
   hasTargets() { return AuthList.hasTargets() && AppState.files.some(fd => !!fd && fd.type !== 'folder' && !!fd.file && AuthList.PHOTO_RE.test(String(fd.file.customPath || fd.name)) && !AuthList.REF_RE.test(String(fd.file.customPath || fd.name))); },
-  /** 今選んでいる所から決まる範囲。range: here = 選んでいる写真・フォルダ・分類、all = 全部 */
+  /** 【追加 0.3452】選んだ写真 (成果品が変わっていたら読み直す) */
+  pickSet(): Set<string> {
+    if (PhotoAlbum.picksFiles !== AppState.files) {
+      PhotoAlbum.picksFiles = AppState.files;
+      const pi: { name?: string; folder?: string } = Reflect.get(AppState, 'projectInfo') || {};   // as any を増やさない
+      PhotoAlbum.pickKey = pi.folder ? albumPickKey(pi.folder, pi.name || '') : '';
+      let raw: string | null = null;
+      try { raw = PhotoAlbum.pickKey ? localStorage.getItem(PhotoAlbum.pickKey) : null; } catch (e) { devLog('写真の選びを読めない', e); }
+      PhotoAlbum.picks = parseAlbumPicks(raw);
+    }
+    return PhotoAlbum.picks;
+  },
+  savePicks() {
+    if (!PhotoAlbum.pickKey) return;
+    try {
+      if (PhotoAlbum.picks.size) localStorage.setItem(PhotoAlbum.pickKey, JSON.stringify(Array.from(PhotoAlbum.picks)));
+      else localStorage.removeItem(PhotoAlbum.pickKey);
+    } catch (e) { devLog('写真の選びを書けない (印刷には使える)', e); }
+  },
+  /** 今選んでいる所から決まる範囲。range: here = 選んでいる写真・フォルダ・分類、all = 全部、pick = 選んだ写真だけ (【追加 0.3452】) */
   scope(range: string): AlbumScope {
     const all = PhotoAlbum.all();
+    if (range === 'pick') {
+      const ps = PhotoAlbum.pickSet();
+      const items = all.filter(t => ps.has(t.path));
+      return { kind: 'pick', label: '選んだ写真', items };
+    }
     const i = AppState.currentIndex;
     const fd = i >= 0 && i < AppState.files.length ? AppState.files[i] : null;
     if (range !== 'all' && fd) {
@@ -175,13 +203,12 @@ export const PhotoAlbum = {
     const here = PhotoAlbum.scope('here');
     let h = '<h2>工事写真台帳</h2><button type="button" class="pop-close" id="pr-x" aria-label="印刷を閉じる" title="閉じる (Esc)">&times;</button>';
     const n = L.items.length;
-    const photoPages = L.total - (p.albumCover ? 1 : 0) - L.refPages;
-    const parts = [p.albumCover ? '表紙 1' : '', '写真 ' + photoPages, L.refPages ? '巻末の参考図 ' + L.refPages : ''].filter(Boolean);
-    h += '<p class="pr-preflight" id="pr-album-sum" role="status">' + (n
-      ? '対象: ' + esc(L.sc.label) + ' / 写真 ' + n + ' 枚 / ' + esc(ALBUM_PAPERS[L.paper].label) + '・' + L.per + ' 枚ずつ / ' + (parts.length > 1 ? parts.join('+') + ' = 計 ' : '計 ') + L.total + ' ページ'
-      : '台帳に載せる写真 (PHOTO の下の JPEG・SVG) がありません。') + '</p>';
-    const ranges = [['here', here.kind === 'all' ? '全部の写真' : here.kind === 'one' ? here.label : '選んでいる所: ' + here.label + ' (' + here.items.length + ' 枚)'], ['all', '全部の写真 (' + PhotoAlbum.all().length + ' 枚)']];
+    h += '<p class="pr-preflight" id="pr-album-sum" role="status">' + esc(PhotoAlbum.sumText(L)) + '</p>';   // 【変更 0.3452】要約は sumText (選ぶたびに合わせる)
+    const allN = PhotoAlbum.all().length;
+    const ranges = [['here', here.kind === 'all' ? '全部の写真' : here.kind === 'one' ? here.label : '選んでいる所: ' + here.label + ' (' + here.items.length + ' 枚)'], ['all', '全部の写真 (' + allN + ' 枚)'],
+      ['pick', PhotoAlbum.pickLabel()]];   // 【追加 0.3452】
     h += row('範囲', opt('albumRange', p.albumRange, here.kind === 'all' ? ranges.slice(1) : ranges));
+    if (allN) h += PhotoAlbum.pickHtml(p.albumRange === 'pick');   // 【追加 0.3452】
     h += row('並び', opt('albumSort', p.albumSort, [['class', '分類の順 (PHOTO.XML の順)'], ['date', '撮影年月日の順'], ['name', 'ファイル名の順']]));
     // 【変更 0.3443】用紙 (A4 縦・横、A3 縦・横) と、用紙ごとの様式 (4・6・12 枚と見開き)
     h += row('用紙', opt('albumPaper', L.paper, Object.entries(ALBUM_PAPERS).map(([k, v]) => [k, v.label])));
@@ -233,11 +260,107 @@ export const PhotoAlbum = {
       PhotoAlbum.checks.slice(0, 50).map(t => '<li>' + esc(t) + '</li>').join('') + (PhotoAlbum.checks.length > 50 ? '<li>ほか ' + (PhotoAlbum.checks.length - 50) + ' 件</li>' : '') + '</ul></div>';
     h += '<p class="pr-album-busy" id="pr-album-busy" hidden></p>';
     h += '<div class="pr-actions"><button type="button" class="pr-btn" id="pr-album-back">戻る</button>' +
-      (n ? '<button type="button" class="pr-btn pr-go" id="pr-go">印刷…</button>' : '') +
+      (n || p.albumRange === 'pick' ? '<button type="button" class="pr-btn pr-go" id="pr-go"' + (n ? '' : ' disabled') + '>印刷…</button>' : '') +   // 【変更 0.3452】選ぶ途中で 0 枚から増えても押せるように
       '<button type="button" class="pr-btn" id="pr-close">閉じる</button></div>';
     return h;
   },
+  /** 【追加 0.3452】パネルの頭の要約 */
+  sumText(L: { sc: AlbumScope; items: AlbumItem[]; per: number; total: number; paper: string; refPages: number }): string {
+    const p = PrintUi.prefs, n = L.items.length;
+    if (!n) return L.sc.kind === 'pick' ? '台帳に載せる写真をまだ選んでいません。下の「台帳に載せる写真を選ぶ」で選んでください。' : '台帳に載せる写真 (PHOTO の下の JPEG・SVG) がありません。';
+    const photoPages = L.total - (p.albumCover ? 1 : 0) - L.refPages;
+    const parts = [p.albumCover ? '表紙 1' : '', '写真 ' + photoPages, L.refPages ? '巻末の参考図 ' + L.refPages : ''].filter(Boolean);
+    return '対象: ' + L.sc.label + ' / 写真 ' + n + ' 枚 / ' + ALBUM_PAPERS[L.paper as keyof typeof ALBUM_PAPERS].label + '・' + L.per + ' 枚ずつ / ' + (parts.length > 1 ? parts.join('+') + ' = 計 ' : '計 ') + L.total + ' ページ';
+  },
+  pickLabel(): string {
+    const ps = PhotoAlbum.pickSet();
+    return '選んだ写真だけ (' + PhotoAlbum.all().filter(t => ps.has(t.path)).length + ' 枚)';
+  },
+  /** 【追加 0.3452】写真を 1 枚ずつ選ぶ欄 (分類ごとにまとめ、分類の印で全部を付け外し)。分類の順で、No. は PHOTO.XML の順 */
+  pickHtml(open: boolean): string {
+    const all = PhotoAlbum.all(), ps = PhotoAlbum.pickSet();
+    const groups = albumGroups(all);
+    let no = 0;
+    let h = '<details class="pr-album-pick" id="pr-album-pick"' + (open ? ' open' : '') + '><summary>台帳に載せる写真を選ぶ</summary>' +
+      '<div class="pr-album-pick-bar"><button type="button" class="pr-btn" data-pick-all="1">全部選ぶ</button><button type="button" class="pr-btn" data-pick-all="0">全部外す</button>' +
+      '<span class="set-note">選んだ写真は、範囲「選んだ写真だけ」で台帳にします。選びはこのブラウザーに残ります。</span></div><div class="pr-album-pick-list">';
+    groups.forEach((g, gi) => {
+      const on = g.items.filter(t => ps.has(t.path)).length;
+      h += '<div class="pr-album-pick-group"><label class="pr-album-pick-head"><input type="checkbox" data-pick-group="' + gi + '"' + (on && on === g.items.length ? ' checked' : '') + '>' +
+        esc(g.key || '(分類なし)') + ' <span class="set-note">(' + g.items.length + ' 枚)</span></label>';
+      for (const t of g.items) {
+        no++;
+        const title = t.fd.title && t.fd.title !== t.fd.name ? String(t.fd.title) : '';
+        h += '<label class="pr-album-pick-item" title="' + esc(t.path) + '"><input type="checkbox" data-pick="' + esc(t.path) + '"' + (ps.has(t.path) ? ' checked' : '') + '>' +
+          '<span class="pr-album-pick-no">' + no + '</span> ' + esc(title || t.fd.name) + (title ? ' <span class="set-note">' + esc(t.fd.name) + '</span>' : '') + (t.date ? ' <span class="set-note">' + esc(albumDate(t.date)) + '</span>' : '') + '</label>';
+      }
+      h += '</div>';
+    });
+    return h + '</div></details>';
+  },
+  /** 【追加 0.3452】選びを変えた: 残して、要約・範囲の数・分類の印・印刷のボタンだけ合わせる (欄のスクロールを保つため、パネルは作り直さない) */
+  pickChanged(pop: HTMLElement) {
+    PhotoAlbum.savePicks();
+    PhotoAlbum.stop();
+    PhotoAlbum.checks = [];
+    PhotoAlbum.part = 0;
+    const p = PrintUi.prefs;
+    const o = pop.querySelector('select[data-album="albumRange"] option[value="pick"]');
+    if (o) o.textContent = PhotoAlbum.pickLabel();
+    const ps = PhotoAlbum.picks;
+    pop.querySelectorAll<HTMLInputElement>('input[data-pick]').forEach(x => { x.checked = ps.has(x.dataset.pick || ''); });
+    PhotoAlbum.syncGroups(pop);
+    if (p.albumRange !== 'pick') return;
+    // 選んだ写真が範囲そのものなので、枚数・部の数が変わる。部の欄が要る (ALBUM_PART_PHOTOS 枚を超える)・要る・要らないが変わる・
+    // 要確認の欄があるときは、パネルごと作り直す
+    const L = PhotoAlbum.layout();
+    if (L.items.length > ALBUM_PART_PHOTOS || pop.querySelector('[data-album="albumSplit"]') || pop.querySelector('.pr-album-checks')) {
+      const list = pop.querySelector('.pr-album-pick-list'), top = list ? list.scrollTop : 0;
+      const had = document.activeElement as HTMLElement | null, key = had?.dataset?.pick, grp = had?.dataset?.pickGroup;
+      PrintUi.open();
+      const nl = pop.querySelector('.pr-album-pick-list');
+      if (nl) nl.scrollTop = top;
+      const again = key !== undefined ? Array.from(pop.querySelectorAll<HTMLElement>('input[data-pick]')).find(x => x.dataset.pick === key)
+        : grp !== undefined ? pop.querySelector<HTMLElement>('input[data-pick-group="' + grp + '"]') : null;
+      if (again) again.focus();
+      return;
+    }
+    const sum = pop.querySelector('#pr-album-sum');
+    if (sum) sum.textContent = PhotoAlbum.sumText(L);
+    const go = pop.querySelector('#pr-go') as HTMLButtonElement | null;
+    if (go) go.disabled = !L.items.length;
+  },
+  syncGroups(pop: HTMLElement) {
+    const groups = albumGroups(PhotoAlbum.all()), ps = PhotoAlbum.picks;
+    pop.querySelectorAll<HTMLInputElement>('input[data-pick-group]').forEach(x => {
+      const g = groups[+(x.dataset.pickGroup || 0)];
+      const on = g ? g.items.filter(t => ps.has(t.path)).length : 0;
+      x.checked = !!g && on === g.items.length;
+      x.indeterminate = on > 0 && !!g && on < g.items.length;
+    });
+  },
+  bindPick(pop: HTMLElement) {
+    const box = pop.querySelector('#pr-album-pick');
+    if (!box) return;
+    PhotoAlbum.syncGroups(pop);
+    box.addEventListener('change', e => {
+      const x = e.target as HTMLInputElement;
+      const ps = PhotoAlbum.pickSet();
+      if (x.dataset.pick !== undefined) { if (x.checked) ps.add(x.dataset.pick); else ps.delete(x.dataset.pick); }
+      else if (x.dataset.pickGroup !== undefined) {
+        const g = albumGroups(PhotoAlbum.all())[+x.dataset.pickGroup];
+        if (g) for (const t of g.items) { if (x.checked) ps.add(t.path); else ps.delete(t.path); }
+      } else return;
+      PhotoAlbum.pickChanged(pop);
+    });
+    box.querySelectorAll<HTMLButtonElement>('[data-pick-all]').forEach(b => b.addEventListener('click', () => {
+      const ps = PhotoAlbum.pickSet();
+      if (b.dataset.pickAll === '1') for (const t of PhotoAlbum.all()) ps.add(t.path); else ps.clear();
+      PhotoAlbum.pickChanged(pop);
+    }));
+  },
   bindPanel(pop: HTMLElement) {
+    PhotoAlbum.bindPick(pop);   // 【追加 0.3452】
     pop.querySelectorAll('[data-album]').forEach((x: Element) => x.addEventListener('change', () => {
       const e = x as HTMLInputElement, k = e.dataset.album || '';
       const p = PrintUi.prefs;   // 【変更 0.1564】as any を外した
@@ -315,7 +438,7 @@ export const PhotoAlbum = {
     }
   },
   /** 成果品を開き直したとき */
-  reset() { PhotoAlbum.stop(); PhotoAlbum.active = false; PhotoAlbum.checks = []; PhotoAlbum.part = 0; PhotoAlbum.coverFiles = null; PhotoAlbum.editFiles = null; PhotoAlbum.edits = new Map(); PhotoAlbum.editSel = -1; PhotoAlbum.editOpen = false; },
+  reset() { PhotoAlbum.stop(); PhotoAlbum.active = false; PhotoAlbum.checks = []; PhotoAlbum.part = 0; PhotoAlbum.coverFiles = null; PhotoAlbum.editFiles = null; PhotoAlbum.edits = new Map(); PhotoAlbum.editSel = -1; PhotoAlbum.editOpen = false; PhotoAlbum.picksFiles = null; PhotoAlbum.picks = new Set(); },
 
   // ---- 写真を縮める ----
   async exifDate(file: File): Promise<string> {
