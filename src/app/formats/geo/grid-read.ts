@@ -355,6 +355,55 @@ function xyzOfLine(line: string, idCol: boolean | null): number[] | null {
   return skip && n.length >= 4 ? [n[1], n[2], n[3]] : [n[0], n[1], n[2]];
 }
 
+/** 【追加 0.3601】s の [a, b) が isNumTok と同じ形の数か (正規表現を使わずに見る) */
+function numTokAt(s: string, a: number, b: number): boolean {
+  let i = a, c = s.charCodeAt(i);
+  if (c === 43 || c === 45) i++;
+  let d1 = 0, d2 = 0;
+  while (i < b && (c = s.charCodeAt(i)) >= 48 && c <= 57) { i++; d1++; }
+  if (i < b && s.charCodeAt(i) === 46) { i++; while (i < b && (c = s.charCodeAt(i)) >= 48 && c <= 57) { i++; d2++; } }
+  if (d1 === 0 && d2 === 0) return false;
+  if (i < b && ((c = s.charCodeAt(i)) === 101 || c === 69)) {
+    i++;
+    if (i < b && ((c = s.charCodeAt(i)) === 43 || c === 45)) i++;
+    let d3 = 0;
+    while (i < b && (c = s.charCodeAt(i)) >= 48 && c <= 57) { i++; d3++; }
+    if (d3 === 0) return false;
+  }
+  return i === b;
+}
+/** 【追加 0.3601】xyzOfLine (idCol が決まっているとき) の速い道。行が数字・符号・小数点・e・区切り (空白・タブ・CR・カンマ・セミコロン) だけなら、
+ *  split と正規表現をせずに読み、out に x・y・z を入れて 1 を返す。点にならない行は 0。それ以外の文字 (# など) があれば -1 (今までの読み方に回す)。
+ *  値・取る列は xyzOfLine と同じ (55 回目のレビュー、速さ。100 万点の文字の格子で 0.76 → 0.48 秒) */
+function xyzFast(l: string, skip: boolean, out: Float64Array): number {
+  const n = l.length;
+  let cnt = 0, i = 0, v0 = 0, v1 = 0, v2 = 0, v3 = 0;
+  // 4 つ目の数までの文字だけを見る (その後ろは値に関わらない)
+  while (i < n && cnt < 4) {
+    let c = l.charCodeAt(i);
+    while (c === 32 || c === 44 || c === 9 || c === 13 || c === 59) { if (++i >= n) break; c = l.charCodeAt(i); }
+    if (i >= n) break;
+    const a = i;
+    for (; i < n; i++) {
+      c = l.charCodeAt(i);
+      if (c === 32 || c === 44 || c === 9 || c === 13 || c === 59) break;
+      if (!((c >= 48 && c <= 57) || c === 46 || c === 45 || c === 43 || c === 101 || c === 69)) return -1;
+    }
+    if (numTokAt(l, a, i)) {
+      const x = numberAt(l, a, i);
+      if (cnt === 0) v0 = x; else if (cnt === 1) v1 = x; else if (cnt === 2) v2 = x; else v3 = x;
+      cnt++;
+    } else if (cnt) break;
+  }
+  if (cnt < 3) {
+    // 点にならない行。後ろに読めない文字 (# の見出しなど) があれば今までの読み方に任せる
+    for (; i < n; i++) { const c = l.charCodeAt(i); if (!((c >= 48 && c <= 57) || c === 32 || c === 44 || c === 46 || c === 45 || c === 43 || c === 9 || c === 13 || c === 59 || c === 101 || c === 69)) return -1; }
+    return 0;
+  }
+  if (skip && cnt >= 4) { out[0] = v1; out[1] = v2; out[2] = v3; } else { out[0] = v0; out[1] = v1; out[2] = v2; }
+  return 1;
+}
+
 export class XyzGrid {
   private xs: Float64Array = new Float64Array(1 << 16);
   private ys: Float64Array = new Float64Array(1 << 16);
@@ -365,6 +414,7 @@ export class XyzGrid {
   why = '';
   private rest = '';
   private idCol: boolean | null = null;
+  private tmp = new Float64Array(3);
   swap = false;   // X・Y を入れ替える (測量の X 北・Y 東の順のとき)
   /** 文字の塊を足す (途中で切れた行は次の塊とつなぐ) */
   push(chunk: string, last = true) {
@@ -387,7 +437,9 @@ export class XyzGrid {
       if (t.length >= 4) this.idCol = t.length === 4 && /^\d+$/.test(t[0]) && t.slice(1).some(x => x.indexOf('.') >= 0);
       else if (t.length === 3) this.idCol = false;
     }
-    const p = xyzOfLine(l, this.idCol === null ? false : this.idCol);
+    const skip = this.idCol === null ? false : this.idCol;
+    const T = this.tmp, r = xyzFast(l, skip, T);   // 【変更 0.3601】速い道で読めない行だけ xyzOfLine
+    const p = r === 1 ? T : r === 0 ? null : xyzOfLine(l, skip);
     if (!p) { if (l.trim()) this.skipped++; return; }
     if (this.n >= GRID_TEXT_POINTS) { this.skipped++; return; }
     if (this.n === this.xs.length) {

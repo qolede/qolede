@@ -414,8 +414,22 @@ function featureEdges(pos: Float32Array, idx: Uint32Array, cosLim: number): Floa
     let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
     const l = Math.hypot(nx, ny, nz) || 1; fn[t * 3] = nx / l; fn[t * 3 + 1] = ny / l; fn[t * 3 + 2] = nz / l;
   }
-  // edge table: key = lo * nu + hi (fits in 2^53 for nu < 9e7)
-  const edgeFace = new Map<number, number>(); // first face, or -2 when sharp / non-manifold already decided
+  // 【変更 0.3601】辺の表を Map (鍵 = lo * nu + hi) から、型付き配列の開番地法の表に替えた (55 回目のレビュー、速さ)。
+  //   100 万の三角形で Map の get・set が 1 秒あまりかかっていた。辺は見つけた順に番号を振り、最後の「境界の辺」も
+  //   Map と同じく見つけた順に出すので、出す線の並びは今までと同じ
+  let ecap = 1024; while (ecap < ntri * 3) ecap <<= 1;   // 埋まりが半分を超えたら倍にする
+  let eslot = new Int32Array(ecap).fill(-1);
+  let eLo = new Int32Array(ecap >> 1), eHi = new Int32Array(ecap >> 1), eFace = new Int32Array(ecap >> 1);   // first face, or -2 when sharp / non-manifold already decided
+  let ne = 0;
+  const ehash = (lo: number, hi: number) => { let h = Math.imul(lo, 0x9E3779B1) ^ Math.imul(hi + 0x7F4A7C15, 0x85EBCA77); h ^= h >>> 15; return h; };
+  const egrow = () => {
+    ecap <<= 1;
+    eslot = new Int32Array(ecap).fill(-1);
+    for (let k = 0; k < ne; k++) { let h = ehash(eLo[k], eHi[k]) & (ecap - 1); while (eslot[h] >= 0) h = (h + 1) & (ecap - 1); eslot[h] = k; }
+    const lo2 = new Int32Array(ecap >> 1), hi2 = new Int32Array(ecap >> 1), f2 = new Int32Array(ecap >> 1);
+    lo2.set(eLo.subarray(0, ne)); hi2.set(eHi.subarray(0, ne)); f2.set(eFace.subarray(0, ne));
+    eLo = lo2; eHi = hi2; eFace = f2;
+  };
   const out = new GrowF32(1024);
   const emit = (va: number, vb: number) => {
     out.push3(keys[va * 3] / q + mnx, keys[va * 3 + 1] / q + mny, keys[va * 3 + 2] / q + mnz);
@@ -427,16 +441,21 @@ function featureEdges(pos: Float32Array, idx: Uint32Array, cosLim: number): Floa
       const a = weld[idx[t * 3 + e]], b = weld[idx[t * 3 + ((e + 1) % 3)]];
       if (a === b) continue;
       const lo = a < b ? a : b, hi = a < b ? b : a;
-      const key = lo * nu + hi;
-      const f = edgeFace.get(key);
-      if (f === undefined) edgeFace.set(key, t);
-      else if (f >= 0) {
+      let h = ehash(lo, hi) & (ecap - 1), k = eslot[h];
+      while (k >= 0 && (eLo[k] !== lo || eHi[k] !== hi)) { h = (h + 1) & (ecap - 1); k = eslot[h]; }
+      if (k < 0) {
+        eslot[h] = ne; eLo[ne] = lo; eHi[ne] = hi; eFace[ne] = t; ne++;
+        if (ne * 2 >= ecap) egrow();
+        continue;
+      }
+      const f = eFace[k];
+      if (f >= 0) {
         const d = fn[f * 3] * fn[t * 3] + fn[f * 3 + 1] * fn[t * 3 + 1] + fn[f * 3 + 2] * fn[t * 3 + 2];
-        if (d < cosLim) { emit(lo, hi); edgeFace.set(key, -2); } else edgeFace.set(key, smooth);
+        if (d < cosLim) { emit(lo, hi); eFace[k] = -2; } else eFace[k] = smooth;
       }
     }
   }
-  for (const [key, f] of edgeFace) if (f >= 0) { const lo = Math.floor(key / nu), hi = key - lo * nu; emit(lo, hi); }
+  for (let k = 0; k < ne; k++) if (eFace[k] >= 0) emit(eLo[k], eHi[k]);
   return out.take();
 }
 
