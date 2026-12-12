@@ -30,7 +30,8 @@ import { PrintUi } from './print';
 import { OfficeView } from '../formats/office/office-view';
 import { OfficeCore } from '../../office-core/index';   // 【追加 0.1136】フラット XML の見分け
 import { TextView } from '../formats/text/text-view';
-import { showUnsupported, knownUnsupportedText } from './unsupported';   // 【変更 0.445】0.444 まではこのファイルの中にあった
+import { docuworksHelp, showUnsupported } from './unsupported';   // 【変更 0.445】0.444 まではこのファイルの中にあった。【変更 0.2662】docuworksHelp
+import { XdwPage, XdwPager, XdwPageSource } from '../formats/xdw/xdw-view';   // 【追加 0.2662】
 import { ArchiveView } from './archive-view';   // 【変更 0.1011】0.1010 までは shell/unsupported
 import { CadEmpty } from '../formats/cad/cad-empty';   // 【変更 0.1011】0.1010 までは shell/unsupported
 import { CadTools } from '../formats/cad/cad-tools';   // 【追加 0.1064】
@@ -144,6 +145,15 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
     // 【追加 0.802】JPEG XL・JPEG XR・JPEG 2000・TIFF・HEIC・AVIF は、ブラウザが表示できる形式ならブラウザに任せる (formats/image/image-entry)。
     // 判定 (見本を読ませる) は形式ごとに初めてのときだけ。ブラウザで展開できなかったファイルは、覚えて下の自前の道で出す。
     // 設定「画像は常に自前で表示する」がオンなら、判定もせずに自前の道 (下の今までの組み立て)
+    // 【追加 0.2662】DocuWorks の文書・バインダーは 1 ページずつ絵にして出す (formats/xdw)。0.2661 までは対応していない案内だけ
+    if (XdwPage.isName(fileData.name)) {
+      await XdwPager.load(fileData, 0, {
+        img: viewImageEl, endHold: () => ImageHold.endHold(), isHolding: () => ImageHold.isHolding(),
+        attachBar: () => PageBar.attach(XdwPageSource), updateBar: () => PageBar.update(), barIsMine: () => PageBar.src === XdwPageSource,
+        fail: msg => showUnsupported(msg + ' ' + docuworksHelp()),
+      }, token);
+      return;
+    }
     const file0 = fileOf(fileData);
     // 【追加 0.2871】100 MB (TIFF_FILE_BYTES) を超える TIFF は、案内と「開く」を出して、押されてから読む (shell/big-file。図面の 0.1761 と同じ作り)。
     // 0.2870 までは「ファイルサイズが大きすぎます」と断っていた。判定 (ImageEntry.plan) もファイル全体を読むので、その前に止める
@@ -539,9 +549,6 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
       '差し替えの漏れや、別のメディア (メディア番号) に入っていないかを確かめてください。属性 (A) で管理ファイルの記録を見られます。');
   },
   unsupported: async (fileData, _viewImageEl, token) => {
-    // 【追加 0.2661】DocuWorks など、形式は分かるが表示できないものは何のファイルかと開く方法を出す (文字として出さない)
-    const known = knownUnsupportedText(fileData.name);
-    if (known) { showUnsupported(known); return; }
     // 【追加 0.954】フォルダの中の ZIP は目次と「ツリーに広げる」を出す (delivery/zip-in-folder)
     if (ArchiveView.show && await ArchiveView.show(fileData, token)) return;
     // 【追加 0.2951】名前から分かる、表示できない形式 (Outlook のメール・OneNote・Publisher・XPS など) は、形式の名前と開けるソフトを出す
