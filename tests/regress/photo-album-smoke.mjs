@@ -46,6 +46,14 @@ const smallSet = {
   'PHOTO/PIC/P0000003.JPG': Buffer.from(pics[2], 'base64'), 'PHOTO/PIC/P0000004.JPG': Buffer.from(pics[3], 'base64'),
   'PHOTO/PIC/P0000005.JPG': Buffer.from(pics[4], 'base64'), 'PHOTO/PIC/P0000006.JPG': Buffer.from('壊れています'),
 };
+// 【追加 0.3443】参考図のある成果品 (No.1・No.3 が同じ位置図、No.4 が平面図。平面図はファイルが無い)
+const refInfo = (f, t) => '<参考図情報><参考図ファイル名>' + f + '</参考図ファイル名><参考図タイトル>' + t + '</参考図タイトル></参考図情報>';
+const refSet = { ...smallSet,
+  'PHOTO/PHOTO.XML': Buffer.from(photoXml([
+    rec(1, '着手前及び完成写真', '道路土工', '着手前', '2026-04-21', refInfo('D0000001.JPG', '位置図')), rec(2, '着手前及び完成写真', '道路土工', '着手前 縦', '2026-04-21'),
+    rec(3, '施工状況写真', '道路土工', '掘削', '2026-05-12', refInfo('D0000001.JPG', '位置図')), rec(4, '施工状況写真', '道路土工', '盛土', '2026-05-13', refInfo('D0000002.JPG', '平面図')),
+    rec(5, '施工状況写真', '舗装工', '舗装', '2026-12-04'), rec(6, '施工状況写真', '舗装工', '舗装 2', '2026-12-04')])),
+  'PHOTO/DRA/D0000001.JPG': Buffer.from(pics[4], 'base64'), 'PHOTO/PIC/P0000006.JPG': Buffer.from(pics[0], 'base64') };
 const bigSet = { 'INDEX_C.XML': Buffer.from(INDEX) };
 const bigRecs = [];
 for (let n = 1; n <= 201; n++) {
@@ -108,7 +116,7 @@ try {
   // ---- 小さな成果品 ----
   const { ctx, page } = await open(smallSet);
   const sum = await openAlbum(page);
-  check('件数とページ数', /写真 6 枚 \/ 3 枚ずつ \/ 表紙 1\+写真 2 = 計 3 ページ/.test(sum), sum);
+  check('件数とページ数', /写真 6 枚 \/ A4 縦・3 枚ずつ \/ 表紙 1\+写真 2 = 計 3 ページ/.test(sum), sum);
   await printOnce(page, 1);
   const got = await page.evaluate(() => {
     const p = window.__prints[0];
@@ -134,7 +142,7 @@ try {
   await page.selectOption('[data-album="albumPer"]', '2');
   await page.click('[data-album="albumCover"]');
   const sum2 = await page.evaluate(() => document.getElementById('pr-album-sum').textContent);
-  check('2 枚・表紙なし (分類ごとに 2 枚ずつ 3 ページ)', /2 枚ずつ \/ 計 3 ページ/.test(sum2), sum2);
+  check('2 枚・表紙なし (分類ごとに 2 枚ずつ 3 ページ)', /A4 縦・2 枚ずつ \/ 計 3 ページ/.test(sum2), sum2);
   if (shots) {
     // 紙面を別の画面に出して撮る (1 回目の印刷の分。本体の CSS を写す)
     const css = await page.evaluate(() => [...document.querySelectorAll('style')].map(s => s.textContent).join('\n'));
@@ -163,6 +171,58 @@ try {
   const p2 = await o2.page.evaluate(() => { const d = document.createElement('div'); d.innerHTML = window.__prints[1].html; const ps = [...d.querySelectorAll('.pa-page')]; return { n: ps.length, first: ps[0].textContent }; });
   check('第 2 部はページ番号が続く (52 / 68 から)', p2.n === 17 && /52 \/ 68/.test(p2.first) && /第 2 部 \/ 全 2 部/.test(p2.first), p2.n + ' ' + p2.first.slice(0, 60));
   await o2.ctx.close();
+
+  // ---- 【追加 0.3443】用紙・様式・巻末の参考図・説明の手直し ----
+  const o3 = await open(refSet);
+  const s3 = await openAlbum(o3.page);
+  check('巻末の参考図のページを数える', /表紙 1\+写真 2\+巻末の参考図 3 = 計 6 ページ/.test(s3), s3);
+  check('参考図の欄 (2 枚)', /巻末にまとめる \(2 枚/.test(await o3.page.evaluate(() => document.body.textContent)), '');
+  // 説明の手直し: No.2 の題を変え、撮影箇所の行を消す
+  await o3.page.evaluate(() => { document.querySelector('.pr-album-edit').open = true; });
+  await o3.page.selectOption('#pr-album-edit-no', { index: 1 });
+  const t0 = await o3.page.inputValue('#pr-album-edit-text');
+  check('手直しの欄に今の説明', /着手前 縦/.test(t0) && /No\.2/.test(t0), t0);
+  await o3.page.fill('#pr-album-edit-text', t0.replace(/着手前 縦/, '着手前 (北から)').split('\n').filter(l => !/撮影箇所/.test(l)).join('\n'));
+  await printOnce(o3.page, 1);
+  const g3 = await o3.page.evaluate(() => { const d = document.createElement('div'); d.innerHTML = window.__prints[0].html; const ps = [...d.querySelectorAll('.pa-page')]; return { n: ps.length, t: ps.map(x => x.textContent) }; });
+  check('A4 縦で 6 ページ (表紙・写真 2・対応表 1・参考図 2)', g3.n === 6, String(g3.n));
+  check('手直しした説明で印刷 (撮影箇所の行は消える)', /No\.2工種道路土工写真タイトル着手前 \(北から\)撮影年月日/.test(g3.t[1]), g3.t[1].slice(0, 400));
+  check('写真の説明の参考図は巻末の番号', /R-01 位置図 \(巻末\)/.test(g3.t.join('')), '');
+  check('対応表 (R-01 は No.1、3。R-02 は No.4)', /参考図と関連写真の対応/.test(g3.t[3]) && /R-01/.test(g3.t[3]) && /1、3/.test(g3.t[3]) && /R-02/.test(g3.t[3]), g3.t[3]);
+  check('参考図のページ (R-01 に図、R-02 は「ありません」)', /参考図 R-01/.test(g3.t[4]) && /参考図 R-02/.test(g3.t[5]) && /成果品にありません/.test(g3.t[5]), g3.t[4].slice(0, 80) + ' | ' + g3.t[5].slice(0, 80));
+  const shoot = async (i, name) => {
+    if (!shots) return;
+    const css = await o3.page.evaluate(() => [...document.querySelectorAll('style')].map(s => s.textContent).join('\n'));
+    const h = await o3.page.evaluate(k => window.__prints[k].html, i);
+    const view = await o3.ctx.newPage();
+    await view.setContent('<!doctype html><html><head><meta charset="utf-8"><style>' + css + '</style><style>#print-root{display:block!important} body{background:#888;margin:0;padding:8mm}.pa-page{margin-bottom:8mm}</style></head><body><div id="print-root">' + h + '</div></body></html>');
+    const els = await view.$$('.pa-page');
+    for (let k = 0; k < els.length; k++) await els[k].screenshot({ path: path.join(shots, name + '-' + (k + 1) + '.png') });
+    await view.close();
+  };
+  await shoot(0, 'a4p3');
+  // A4 縦・6 枚 (写真の下に説明)
+  await o3.page.selectOption('[data-album="albumPer"]', '6');
+  await printOnce(o3.page, 2);
+  const g4 = await o3.page.evaluate(() => { const d = document.createElement('div'); d.innerHTML = window.__prints[1].html; return { cells: d.querySelectorAll('.pa-cell').length, n: d.querySelectorAll('.pa-page').length }; });
+  check('A4 縦・6 枚は写真の下に説明のこま', g4.cells === 6, JSON.stringify(g4));
+  await shoot(1, 'a4p6');
+  // A3 横・見開き 6 枚
+  await o3.page.selectOption('[data-album="albumPaper"]', 'A3-land');
+  const s5 = await o3.page.evaluate(() => document.getElementById('pr-album-sum').textContent);
+  check('A3 横の様式', /A3 横/.test(s5), s5);
+  await printOnce(o3.page, 3);
+  const g5 = await o3.page.evaluate(() => { const d = document.createElement('div'); d.innerHTML = window.__prints[2].html; return { page: window.__prints[2].page, cols: d.querySelectorAll('.pa-col').length, frames: d.querySelectorAll('.pa-frame').length }; });
+  check('A3 横は 420×297 mm', /size: 420mm 297mm/.test(g5.page), g5.page);
+  check('A3 横は 2 列', g5.cols >= 2, JSON.stringify(g5));
+  await shoot(2, 'a3l');
+  // A4 横・3 枚
+  await o3.page.selectOption('[data-album="albumPaper"]', 'A4-land');
+  await printOnce(o3.page, 4);
+  const g6 = await o3.page.evaluate(() => window.__prints[3].page);
+  check('A4 横は 297×210 mm', /size: 297mm 210mm/.test(g6), g6);
+  await shoot(3, 'a4l');
+  await o3.ctx.close();
 } catch (e) {
   check('例外', false, e && e.stack || String(e));
 } finally {

@@ -32,6 +32,7 @@ interface PrintPrefs {
   imgPaper: string; imgOrient: string; docPaper: string; docOrient: string; authPaper: string; authCols: string; recPaper: string;
   // 【追加 0.965】工事写真台帳 (範囲・並び・1 ページの枚数・分類の見出し・説明を詳しく・表紙・高画質・部に分ける)
   albumRange: string; albumSort: string; albumPer: string; albumCls: string; albumDetail: boolean; albumCover: boolean; albumHi: boolean; albumSplit: boolean;
+  albumPaper: string; albumRefs: boolean;   // 【追加 0.3443】用紙・巻末の参考図
   slideRange: string;   // 【追加 0.3342】PowerPoint の印刷の範囲 ('cur' 表示中の 1 枚・'all' 全スライド)
 }
 interface PrintCur { kind: string; fd: FileRec | null; mode?: string | null; renderer?: CadRenderer; sub?: string; token?: number; }
@@ -502,7 +503,7 @@ const PrintUi_ = {
   PAPERS: <Record<string, number[]>>{ A4: [210, 297], A3: [297, 420], B4: [257, 364], A2: [420, 594], A1: [594, 841], A0: [841, 1189] },
   prefs: <PrintPrefs>{ cadPaper: 'A3', cadOrient: 'auto', cadRange: 'fit', mono: true, lw: 'asis', footer: true,
     imgPaper: 'A4', imgOrient: 'auto', docPaper: 'A4', docOrient: 'port', authPaper: 'A4-port', authCols: 'std', recPaper: 'A4-land',
-    albumRange: 'here', albumSort: 'class', albumPer: '3', albumCls: 'head', albumDetail: false, albumCover: true, albumHi: false, albumSplit: true, slideRange: 'cur' },   // 【変更 0.241】authPaper 既定を A4 縦に、authCols を足した
+    albumRange: 'here', albumSort: 'class', albumPer: '3', albumCls: 'head', albumDetail: false, albumCover: true, albumHi: false, albumSplit: true, albumPaper: 'A4-port', albumRefs: true, slideRange: 'cur' },   // 【変更 0.241】authPaper 既定を A4 縦に、authCols を足した
   busy: false,        // パネルから準備して印刷している最中
   prepared: false,    // 印刷の準備が済んで、後片付けを待っている
   marked: [] as Element[],
