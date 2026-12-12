@@ -113,6 +113,7 @@ export const METAFILE_EMF_WRAP_BYTES = mb(4);       // METAFILE に包んだ EMF
 export const METAFILE_WMF_WRAP_BYTES = mb(64);      // METAFILE に包んだ WMF の大きさ
 export const EMF_RECORDS_JTD = 10000;                // 一太郎の EMF のレコードの数
 export const EMF_RECORDS_RTF = 200000;               // RTF の EMF のレコードの数
+export const OFFICE_TIFF_PIXELS = 16_000_000;        // 【追加 0.3452】Office の簡易表示で TIFF の図を展開する画素の数 (超えれば間引く)
 export const EMF_POLY_ITEMS = 10000;                 // EMF の 1 つの図形の点・折れ線・文字の数
 export const EMF_POLY_POINTS = 100000;               // EMF の折れ線の点の合計
 export const EMF_FONT_HEIGHT = 100000;               // EMF の文字の高さ
