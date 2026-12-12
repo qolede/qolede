@@ -10,10 +10,12 @@ export function p21StripQuotes(s: string) {
 //   文字の表の切り替え (次の \S\ に効く。ここでは ISO 8859-1 として読み、印は消す)。0.1151 までは \\ を 2 字のまま出し、
 //   国交省の見本 D3GV002Z.P21 の寸法の文字 '2@1000\\X=2000' が「2@1000¥¥X=2000」と出た。SFC (フィーチャコメント) の文字は
 //   \'…\' で囲む SXF の書き方で、\ の重ね方が決まっていないので、今までどおり \X2\ などだけを戻す (iso なし)
-export function p21Unquote(s: string, iso = false) {
-  return p21DecodeStepString(p21StripQuotes(s), iso);
+// 【変更 0.2321】SFC は仕様書 SFC 編 1-1(3)「文字列中に"\"を使用する場合は"\\"と記述」なので \\ だけは \ に戻す (bs)。
+//   重ねずに書く変換ソフト (見本 D3GV002Z.SFC の '\X=') も、単独の \ はそのまま残すので変わらない
+export function p21Unquote(s: string, iso = false, bs = false) {
+  return p21DecodeStepString(p21StripQuotes(s), iso, bs);
 }
-export function p21DecodeStepString(s: string, iso = false) {
+export function p21DecodeStepString(s: string, iso = false, bs = false) {
   if (!s || (s.indexOf('\\') < 0 && s.indexOf("''") < 0)) return s;
   let sb = '';
   let i = 0;
@@ -22,7 +24,7 @@ export function p21DecodeStepString(s: string, iso = false) {
       s = s.slice(2, -2);
       continue;
     }
-    if (iso && s.startsWith('\\\\', i)) { sb += '\\'; i += 2; continue; }
+    if ((iso || bs) && s.startsWith('\\\\', i)) { sb += '\\'; i += 2; continue; }
     if (iso && s.startsWith('\\S\\', i) && i + 3 < s.length) { sb += String.fromCharCode((s.charCodeAt(i + 3) & 0x7F) + 0x80); i += 4; continue; }
     if (iso && /^\\P[A-I]\\/.test(s.substring(i, i + 4))) { i += 4; continue; }
     if (s.startsWith("\\X2\\", i)) {
@@ -68,7 +70,8 @@ export function p21ParamList(s: string, sxfQuoting = false): string[] {
   const result: string[] = [];
   let depth = 0,
     current = '',
-    inString = false;
+    inString = false,
+    sxfStr = false;
   for (let i = 0; i < s.length; i++) {
     const c = s[i];
     if (!inString && c === '/' && i + 1 < s.length && s[i + 1] === '*') {
@@ -79,9 +82,26 @@ export function p21ParamList(s: string, sxfQuoting = false): string[] {
       }
     }
     if (sxfQuoting && c === '\\' && i + 1 < s.length && s[i + 1] === "'") {
+      // 【変更 0.2321】\' で始めた文字は、\' の後に空白と「,」か「)」(または終わり) が続くときだけ閉じる (zumen と同じ)。
+      //   0.2281 までは中の \' をすべて閉じとみなし、さらに素の ' でも閉じていたので、角度の寸法 \'33°41'24"\' などで
+      //   残りの引数がずれた (国交省の見本 D2VP001Z・D0PF002Z)
+      if (inString && sxfStr) {
+        let j = i + 2;
+        while (j < s.length && (s[j] === ' ' || s[j] === '\t' || s[j] === '\r' || s[j] === '\n')) j++;
+        if (j < s.length && s[j] !== ',' && s[j] !== ')') {
+          current += "\\'";
+          i++;
+          continue;
+        }
+      }
       inString = !inString;
+      sxfStr = inString;
       current += "'";
       i++;
+      continue;
+    }
+    if (sxfStr && c === "'") {   // 【追加 0.2321】\'…\' の中の素の ' は文字 (分・フィートの印など)
+      current += c;
       continue;
     }
     if (c === "'" && i + 1 < s.length && s[i + 1] === "'") {
