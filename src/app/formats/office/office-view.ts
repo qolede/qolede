@@ -119,6 +119,8 @@ const OfficeView_ = {
     const seq = OfficeView.seq;
     const el = OfficeView.el;
     const stale = () => isPreviewStale(token) || seq !== OfficeView.seq;
+    // 【追加 0.3491】描き手の書式の計算の口 (src/common/lib-patches.mjs の ooxml-numfmt-hook)。[DBNum1]〜[DBNum3]・午前/午後・ODS の印の書式を本体の計算で出す
+    (self as any).QdNumFmt ??= OfficeCore.odfLibFormat;
     el.style.display = 'block';
     Busy.show(el, '文書を読み込んでいます').el.classList.add('oc-loading');   // 【変更 0.864】待ちの表示を共通の型に (外すのは el を空にしたとき)
     let buf: ArrayBuffer, sn: { zip?: boolean; kind?: string | null; info?: any; sheets?: any; mainSize?: number; odf?: string };
@@ -165,6 +167,12 @@ const OfficeView_ = {
           standIn = si.from;
           sn = await OfficeCore.sniff(buf);
         }
+      }
+      // 【追加 0.3491】ODS は、変換の部品 (@silurus/ooxml-opendocument) が落とす表示形式 (漢数字・元号の略記・日本語の午前/午後) を
+      // 内蔵の読み取りの書式記号の印にして渡す (office-core/odf-lib-numfmt)。ライブラリで開けなければ、内蔵の読み取りには元のバイト列を渡す
+      if (sn.zip && OoxmlLib.odfLibKind(sn.odf) === 'xlsx') {
+        const nf = await OfficeCore.odfLibNumFmtZip(buf);
+        if (nf) { flatOdf ??= buf; buf = nf.buffer as ArrayBuffer; }
       }
     } catch (e) {
       if (!stale()) OfficeView.fail(e);
