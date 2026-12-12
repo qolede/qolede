@@ -55,8 +55,9 @@ export function readJtd(bytes: Uint8Array | null, isFragments: boolean, boxBytes
         if (link?.note) { try { formatted.footnotes = JtdX.footnotes(link.note); } catch (e) { console.warn('一太郎の脚注:', e); } }
         // 【追加 0.1020】用紙に固定した枠 (画像・図形・文字枠) の番号
         // 【追加 0.1022】回り込みの枠 (語 25 に 0x80・0x100・0x200 のどれかがあり 4 が無い) の番号
+        // 【追加 0.2425】右寄せの枠 (語 9 が 2) の番号
         if (link?.frame) {
-          try { const fr = JtdX.frames(link.frame); formatted.fixedFrames = fr.filter(f => f.fixed).map(f => f.id); formatted.textFrames = fr.filter(f => f.onText && !f.fixed).map(f => f.id); formatted.wrapFrames = fr.filter(f => f.wrap & 0x380 && !(f.wrap & 4)).map(f => f.id); }
+          try { const fr = JtdX.frames(link.frame); formatted.fixedFrames = fr.filter(f => f.fixed).map(f => f.id); formatted.textFrames = fr.filter(f => f.onText && !f.fixed).map(f => f.id); formatted.wrapFrames = fr.filter(f => f.wrap & 0x380 && !(f.wrap & 4)).map(f => f.id); formatted.rightFrames = fr.filter(f => f.hAlign === 2 && !f.fixed).map(f => f.id); }
           catch (e) { console.warn('一太郎の枠:', e); }
         }
       }

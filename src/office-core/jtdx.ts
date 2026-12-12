@@ -52,7 +52,7 @@ export interface JtdxPageSetup {
 export interface JtdxHeader { place: number; align: number; distMm: number; blocks?: JtdxBlocks | null; }
 /** 【追加 0.1020】/Frame の枠 1 つ。kind: 1 画像、2 文字枠、4 図形。x・y・w・h は 1/100 mm。fixed: 用紙の左上から測る (語 6 = 2)。
  *  onText: 本文の領域から測る (語 5 = 1)。wrap: 語 25 (回り込みの印) */
-export interface JtdxFrame { id: number; kind: number; item: number; x: number; y: number; w: number; h: number; fixed: boolean; onText: boolean; wrap: number; }
+export interface JtdxFrame { id: number; kind: number; item: number; x: number; y: number; w: number; h: number; fixed: boolean; onText: boolean; wrap: number; hAlign?: number; }   // 【変更 0.2425】hAlign: 語 9 (2 = 右寄せ)
 /** 【追加 0.1020】文字枠の線・塗り・影。fill: [位置 0〜1, 色] (1 つなら単色、2 つ以上なら angle 度のグラデーション)。shadow: [右 mm, 下 mm, 色] */
 export interface JtdxBoxBorder { color: string; widthMm: number; radiusMm: number; dotted: boolean; double: boolean; line: boolean; fill: [number, string][]; angle: number; shadow: [number, number, string] | null; }
 /** 【追加 0.1020】文字枠 1 つ。pad: 左・右・上・下の余白 (1/100 mm)。lineGap: 行間 (1/100 mm)。halfChars: 1 行の字数 (半角で数える) */
@@ -873,7 +873,7 @@ function frames(b: Uint8Array | null | undefined): JtdxFrame[] {
       const w = (i: number) => be16(b, o + 4 + i * 2) ?? 0;
       const x = be32(b, o + 26) ?? 0, y = be32(b, o + 30) ?? 0;
       out.push({ id: w(1), kind: w(2), item: w(4), x: x | 0, y: y | 0, w: be32(b, o + 34) ?? 0, h: be32(b, o + 38) ?? 0,
-        fixed: w(6) === 2, onText: w(5) === 1, wrap: o + 4 + 52 <= b.length ? w(25) : 0 });
+        fixed: w(6) === 2, onText: w(5) === 1, wrap: o + 4 + 52 <= b.length ? w(25) : 0, hAlign: w(9) });
     }
     o += 4 + l;
   }
