@@ -22,7 +22,8 @@ export const ParseWarn = {
   solids: 0,   // 【追加 0.647】描けなかった 3D のソリッド・サーフェス・メッシュの数
   proxies: 0,   // 【追加 0.1086】代理図形 (proxy graphics) で描いた独自の図形 (Civil 3D の AECC_* など) の数
   xrefs: [] as string[],   // 【追加 0.1087】外部参照 (別のファイルの図面を重ねるブロック) の「名前 (ファイル)」。中身は図面に無いので描けない
-  reset() { ParseWarn.count = 0; ParseWarn.samples = []; ParseWarn.solids = 0; ParseWarn.proxies = 0; ParseWarn.xrefs = []; },
+  truncated: false,   // 【追加 0.3073】ファイルが途中で切れていた (読めた所までを図面にした)
+  reset() { ParseWarn.count = 0; ParseWarn.samples = []; ParseWarn.solids = 0; ParseWarn.proxies = 0; ParseWarn.xrefs = []; ParseWarn.truncated = false; },
   /** 外部参照のブロックを控える (同じものは 1 つ、20 個まで) */
   xref(name: string, file: string) {
     const base = (file || '').split(/[\\/]/).pop() || '';   // 作った PC のフォルダーは役に立たないので、ファイル名だけ
@@ -35,7 +36,7 @@ export const ParseWarn = {
       ParseWarn.samples.push(where + ': ' + ((err && (err as Error).message) || err || '不明'));
     }
   },
-  snapshot() { return { count: ParseWarn.count, samples: ParseWarn.samples.slice(), solids: ParseWarn.solids, proxies: ParseWarn.proxies, xrefs: ParseWarn.xrefs.slice() }; }
+  snapshot() { return { count: ParseWarn.count, samples: ParseWarn.samples.slice(), solids: ParseWarn.solids, proxies: ParseWarn.proxies, xrefs: ParseWarn.xrefs.slice(), truncated: ParseWarn.truncated }; }
 };
 // 【追加 0.1772】読み取りの進み具合 (0〜1)。Worker が sink に本体へ送る口を入れる (cad-engine/worker)。読み取り部は区切りのよい所で
 //   report を呼ぶ (今は DynaCAD の本体を戻す所と図形にする所)。呼ばない形式は「進み具合は分からない」(待ちの帯は行き来する) のまま。
