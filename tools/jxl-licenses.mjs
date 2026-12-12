@@ -10,7 +10,7 @@ import { root } from './assemble.mjs';
 
 // 【追加 0.1193】部品の名前を渡せる (node tools/jxl-licenses.mjs sevenz で rust/sevenz/LICENSES.txt)。既定は jxl
 const NAME = process.argv[2] || 'jxl';
-const WHAT = { jxl: 'JPEG XL の復号', sevenz: '7z 書庫の展開' }[NAME];
+const WHAT = { jxl: 'JPEG XL の復号', sevenz: '7z 書庫の展開', xdw: 'DocuWorks の文書の読み取り' }[NAME];   // 【変更 0.2662】xdw
 if (!WHAT) { console.error('部品の名前が違います: ' + NAME); process.exit(1); }
 
 const run = (cmd, args) => {
@@ -47,6 +47,13 @@ for (const p of pkgs) {
   const label = `${p.name} ${p.version} (${lic}${authors ? '。作者: ' + authors : ''}${multi ? '。' + chosen + ' を選ぶ' : ''})`;
   if (!groups.has(text)) groups.set(text, []);
   groups.get(text).push(label);
+  // 【追加 0.2662】encoding_rs は文字コードの表が WHATWG の Encoding Standard (BSD-3-Clause) から来ていて、その文も要る
+  const wg = path.join(dir, 'LICENSE-WHATWG');
+  if (fs.existsSync(wg)) {
+    const t = fs.readFileSync(wg, 'utf8').replace(/\r\n/g, '\n').trim() + '\n';
+    if (!groups.has(t)) groups.set(t, []);
+    groups.get(t).push(p.name + ' ' + p.version + ' の中の WHATWG Encoding Standard の表 (BSD-3-Clause)');
+  }
 }
 const sysroot = run('rustc', ['--print', 'sysroot']).trim();
 const stdMit = fs.readFileSync(path.join(sysroot, 'share', 'doc', 'rust', 'licenses', 'MIT.txt'), 'utf8').replace(/\r\n/g, '\n').trim() + '\n';
@@ -82,4 +89,28 @@ if (NAME === 'sevenz') {
 ${body}    ================================================================================================= -->
 `);
   console.log('src/html/23-sevenz-note.html を書きました');
+}
+// 【追加 0.2662】DocuWorks の部品も注釈 (src/html/23-xdw-note.html) をここで書く
+if (NAME === 'xdw') {
+  const rec = fs.readFileSync(path.join(root, 'docs', 'wasm.txt'), 'utf8').split('\n').find(l => l.startsWith('xdw '));
+  if (!rec) { console.error('docs/wasm.txt に xdw の行がありません (npm run wasm -- --only xdw を先に)'); process.exit(1); }
+  const [, bytes, , sha] = rec.split(' ');
+  const core = pkgs.find(p => p.name === 'ezpzxdw-core');
+  const safe = (s) => s.replace(/-->/g, '-- >').replace(/<!--/g, '< !--');
+  const body = safe(out.slice(3).join('\n').trim()) + '\n';
+  fs.writeFileSync(path.join(root, 'src', 'html', '23-xdw-note.html'), `    <!-- =================================================================================================
+     【追加 0.2662】DocuWorks の文書 (.xdw)・バインダー (.xbd) の読み取り部品。DocuWorks のファイルを開くとき (src/app/formats/xdw/xdw-read.ts) に
+     初めて展開する。起動時には読まない。作り方は npm run wasm -- --only xdw、使用許諾の文は node tools/jxl-licenses.mjs xdw (このファイルもそれが書く)。
+
+     ・EZPZ File XDW の ezpzxdw-core ${core.version} (MIT。EZPZ File、https://github.com/ezpzfile/ezpzfile-xdw、コミット dfd9896) を rust/xdw/ezpzxdw-core に写し、
+       rust/xdw の接続部 (ページの絵の JSON にする所は同じ作者の ezpzxdw-wasm から写した) と一緒に Rust で WebAssembly にしたもの
+       (xdw.wasm、${Number(bytes).toLocaleString()} バイト、SHA-256 ${sha}。使う crate の版は rust/Cargo.lock)。書き込み・編集の部分は呼ばない。
+       EZPZ File XDW は富士フイルムビジネスイノベーションとは関係がなく、DocuWorks の部品は使っていない (公開されている見本から形式を調べたもの)。
+       「DocuWorks」は富士フイルムビジネスイノベーション株式会社の商標。
+
+     使用許諾の全文 (同じ文のものはまとめた):
+
+${body}    ================================================================================================= -->
+`);
+  console.log('src/html/23-xdw-note.html を書きました');
 }

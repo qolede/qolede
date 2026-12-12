@@ -2,6 +2,7 @@
 //   node tests/regress/ifc-cut-smoke.mjs <Qolede0NNN.html か dist/index.html> [画面を撮るフォルダ]
 //   断面の向きを高さにして位置を下げると絵が変わり、切り口の奥の面の色 (赤み) が出ること、反転で残す側が変わること、
 //   断面なしに戻すと元の絵に戻ること、.xdw を開くと DocuWorks の案内が出ることを確かめる
+//   (【変更 0.2662】DocuWorks は表示するようになったので、壊れた .xdw で理由と DocuWorks Viewer Light の案内が出ることを見る)
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -71,7 +72,7 @@ try {
   await page.evaluate(() => window.EDelivViewer.jumpToFileName('報告書.xdw'));
   await page.waitForTimeout(800);
   const msg = await page.evaluate(() => document.getElementById('unsupported-main').textContent);
-  check('DocuWorks の案内', /DocuWorks 文書 \(\.xdw\)/.test(msg) && /DocuWorks Viewer Light/.test(msg), msg);
+  check('DocuWorks の案内', /DocuWorks 文書を表示できません/.test(msg) && /DocuWorks Viewer Light/.test(msg), msg);
 } finally { await browser.close(); }
 console.log(errors.length ? 'NG ' + errors.length + ' 件' : 'すべて ok');
 process.exit(errors.length ? 1 : 0);

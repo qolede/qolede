@@ -20,7 +20,8 @@ const MODULES = [
   // 【削除 0.1491】inflate (TypeScript の cad-engine/inflate-raw.ts にした)。【削除 0.1631】sha256 (0.898〜0.1630、packs/qd-sha256-pack.b64)。kernels に入れた
   { name: 'jxl', pack: 'jxl/jxl.wasm.gz.b64.txt', simd: true },
   { name: 'sevenz', pack: 'sevenz/sevenz.wasm.gz.b64.txt' },   // 【追加 0.1193】7z 書庫 (zesven)。common/sevenz.ts が ?raw で読む
-  { name: 'mpeg1', pack: 'mpeg1/mpeg1.wasm.gz.b64.txt' },   // 【追加 0.1713】MPEG-1 の動画 (pl_mpeg、C を clang で組む)。formats/media/mpeg1.ts が ?raw で読む
+  { name: 'mpeg1', pack: 'mpeg1/mpeg1.wasm.gz.b64.txt' },
+  { name: 'xdw', pack: 'xdw/xdw.wasm.gz.b64.txt' },   // 【追加 0.2662】DocuWorks の文書 (ezpzfile-xdw の ezpzxdw-core、MIT)。formats/xdw/xdw-read.ts が ?raw で読む   // 【追加 0.1713】MPEG-1 の動画 (pl_mpeg、C を clang で組む)。formats/media/mpeg1.ts が ?raw で読む
   // 【追加 0.1591】計算の芯 (展開・照合値など)。呼ぶ所が同期なので gzip にせず base64 だけにする (new WebAssembly.Module で同期に組み立てる)。
   // 【変更 0.1601】HTML に 1 回だけ埋め込む (src/manifest.json、id="qd-kernels-pack")。0.1600 までは common/kernels.ts が ?raw で読んでいた
   { name: 'kernels', pack: 'kernels/kernels.wasm.b64.txt', raw: true },
