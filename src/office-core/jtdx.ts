@@ -20,7 +20,7 @@ export type JtdxRawStyle = Map<number, number>;
 /** 文字の書式の見た目 */
 export interface JtdxCharStyle { bold?: boolean; italic?: boolean; sizePt?: number; font?: number; underline?: number; color?: string; baseline?: number; emphasis?: 'over' | 'under'; scaleX?: number; scaleY?: number; }   // 【変更 0.401】scaleX・scaleY: 横・縦の倍率 (%)
 /** 段落の中の 1 続き (同じ見た目の文字)。anchor は図・枠の目印の通し番号 */
-export interface JtdxRun { text: string; style: JtdxCharStyle; ruby: string | null; inline: boolean; anchor?: number; lineBreak?: boolean; fit?: number; note?: boolean; tcy?: boolean; }   // 【変更 0.2421】tcy: 縦中横 (縦書きで 2 字までを横に並べて 1 字の場所に)   // 【変更 0.1025】note: 脚注の番号 (本文の「*1」など)   // 【変更 0.1021】fit: 均等割付の幅 (1/120 インチ = 0.6 pt)   // 【変更 0.351】lineBreak: LineMark の行の切れ目
+export interface JtdxRun { text: string; style: JtdxCharStyle; ruby: string | null; inline: boolean; anchor?: number; lineBreak?: boolean; fit?: number; note?: boolean; tcy?: boolean; leader?: number; }   // 【変更 0.2421】tcy: 縦中横 (縦書きで 2 字までを横に並べて 1 字の場所に)   // 【変更 0.2422】leader: 目次のリーダー (100「…」、101「‥」、1 実線。後ろの字はページ番号で、行の右端へ)   // 【変更 0.1025】note: 脚注の番号 (本文の「*1」など)   // 【変更 0.1021】fit: 均等割付の幅 (1/120 インチ = 0.6 pt)   // 【変更 0.351】lineBreak: LineMark の行の切れ目
 export interface JtdxIndent { mm: boolean; left: number; right: number; firstLeft: number; firstRight: number; }
 export interface JtdxFeed { kind: number; value: number; raw?: number[]; wrap?: { kind: number; value: number } | null; }   // 【変更 0.524】wrap: 前の組 (段落の中の折返しの行送り。null は標準)   // 【変更 0.496】raw: TLV の 4 つの値のすべて (表示に使った組の他の組も追えるように)
 export interface JtdxRule { style: number; a: number; b: number; dist: number; }
@@ -640,6 +640,10 @@ function buildBlocks(units: Uint16Array, at: (unit: number) => JtdxRawStyle | nu
       // 【追加 0.2421】縦中横 (0000 のレコード 0, 47, 5, 0210, …、全 12 語)。続くインラインのうち 1, 0101 のもの (数字 1〜2 字) が縦中横の字。
       // 見本の 78 文書 (1,113 か所) にあり、背表紙.jtd の一太郎の PDF で数字が縦の行の中に横に並ぶのを確かめた
       if (q && q.length === 5 && q[1] === 0x47) tcyPending = true;
+      // 【追加 0.2422】目次のリーダー (0000 のレコード 0, 15, …、全 18 語。6 番目の語が種類)。後ろの本文はページ番号。
+      // 種類 100 は「…」(企業局人材育成プログラムの PDF)、101 は「‥」(H23検査結果の PDF)、1 は実線 (rjtd 0.0.2 の研究 0003)。
+      // ほか (0・102・4) は一太郎の PDF で確かめられないので今のまま (印を付けない)
+      if (q && q.length === 11 && q[1] === 0x15 && [1, 100, 101].includes(q[5])) para.runs.push({ text: '', style: {}, ruby: null, inline: true, leader: q[5] });
     } else if (t.kind === 'record' && t.cls === 0x0020) {
       closeRow();
       closeTable();

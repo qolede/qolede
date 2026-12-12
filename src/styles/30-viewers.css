@@ -680,6 +680,17 @@
       .jtd-page .jtd-tbox.jtd-tbox-v { writing-mode: vertical-rl; }
       .jtd-page .jtd-fit { display: inline-block; white-space: nowrap; text-align: justify; text-align-last: justify; letter-spacing: 0; text-indent: 0; }   /* 【追加 0.1021】均等割付の幅 */
       .jtd-page .jtd-tcy { text-combine-upright: all; letter-spacing: 0; }   /* 【追加 0.2421】縦中横 (横書きでは効かない) */
+      /* 【追加 0.2422】目次の行: 見出し・リーダー・ページ番号。リーダーが残りを埋め、ページ番号は右端 (縦書きでは下端)。点は字の高さの中ほど */
+      .jtd-page .jtd-toc { display: flex; align-items: baseline; }
+      .jtd-page .jtd-toc > .jtd-toc-t { flex: 0 1 auto; min-inline-size: 0; }
+      .jtd-page .jtd-toc > .jtd-ldr { flex: 1 1 0; min-inline-size: 1em; block-size: .8em; text-indent: 0; margin-inline: .1em; }
+      .jtd-page .jtd-toc > .jtd-toc-n { flex: none; text-indent: 0; white-space: nowrap; }
+      .jtd-page .jtd-ldr-100 { background: radial-gradient(circle, currentColor .05em, transparent .065em) left center / .3333em 100% repeat-x; }
+      .jtd-page .jtd-ldr-101 { background: radial-gradient(circle, currentColor .05em, transparent .065em) left center / .5em 100% repeat-x; }
+      .jtd-page .jtd-ldr-1 { background: linear-gradient(currentColor, currentColor) left center / 100% max(1px, .05em) no-repeat; }
+      .jtd-page .jtd-vbody .jtd-ldr-100 { background-position: center top; background-size: 100% .3333em; background-repeat: repeat-y; }
+      .jtd-page .jtd-vbody .jtd-ldr-101 { background-position: center top; background-size: 100% .5em; background-repeat: repeat-y; }
+      .jtd-page .jtd-vbody .jtd-ldr-1 { background-position: center top; background-size: max(1px, .05em) 100%; }
       .jtd-page .ofd-p.jtd-dist { text-align: justify; text-align-last: justify; }   /* 【追加 0.1021】均等割付の段落 */
       .ofd-num { text-indent: 0; white-space: pre; }
       .ofd-a { color: inherit; }
