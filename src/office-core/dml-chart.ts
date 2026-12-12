@@ -31,6 +31,21 @@ const DML_CHART_NAME: Record<string, string> = {
 };
 const DEFAULT_ACCENTS = ['#4472C4', '#ED7D31', '#A5A5A5', '#FFC000', '#5B9BD5', '#70AD47'];
 const val = (el: Element | null, name: string) => ooxmlAttr(ooxmlChild(el, name), 'val');
+/** 【追加 0.3486】真偽の要素 (CT_Boolean)。要素が無ければ dflt、要素があって val を省けば真 (ECMA-376 21.2.2.x の既定は val="true")。
+ *  0.3485 までは「val が '1' か」だけを見て、<c:delete/>・val="true" を偽と読んだ (OOXML を OSS と比べた結果_20261212 の E10) */
+const flag = (el: Element | null, name: string, dflt: boolean) => {
+  const e = ooxmlChild(el, name);
+  if (!e) return dflt;
+  const v = ooxmlAttr(e, 'val');
+  return v === null || v === '1' || v === 'true';
+};
+/** 【追加 0.3486】データラベル (c:dLbls) の出すもの。何も出さなければ null */
+function labelsOf(d: Element | null): ChartSeries['labels'] | undefined {
+  if (!d) return undefined;
+  if (flag(d, 'delete', false)) return null;
+  const lb = { val: flag(d, 'showVal', false), pct: flag(d, 'showPercent', false), cat: flag(d, 'showCatName', false), ser: flag(d, 'showSerName', false) };
+  return lb.val || lb.pct || lb.cat || lb.ser ? lb : null;
+}
 /** 子孫の要素を名前 (localName) で集める (all と同じ。getElementsByTagNameNS を使わないので、試験用の DOM でも読める) */
 function desc(el: Element | null, name: string, out: Element[] = []): Element[] {
   for (const k of ooxmlChildren(el)) { if (k.localName === name) out.push(k); desc(k, name, out); }
@@ -115,6 +130,16 @@ export function readDmlChart(doc: Document | Element | null, theme: OfficeTheme 
   const barGroup = groups.find(g => /^bar/.test(g.localName)) || null;
   const grouping = val(barGroup || first, 'grouping') || '';
   const horizontal = !!barGroup && val(barGroup, 'barDir') === 'bar';
+  // 【追加 0.3486】第 2 軸のグループ: グループの値の軸 (c:axId の指す valAx) が、最初の値の軸と違うもの。散布図・円は除く
+  const valAxes = ooxmlChildren(plot, 'valAx');
+  const firstVal = valAxes[0] ? val(valAxes[0], 'axId') : null;
+  const secondary = new Set<Element>();
+  if (valAxes.length > 1) for (const g of groups) {
+    if (/^(scatter|bubble|pie|doughnut|ofPie)/.test(g.localName)) continue;
+    const ids = ooxmlChildren(g, 'axId').map(a => ooxmlAttr(a, 'val'));
+    const vAx = valAxes.find(a => ids.includes(val(a, 'axId')));
+    if (vAx && val(vAx, 'axId') !== firstVal && !flag(vAx, 'delete', false)) secondary.add(g);
+  }
   const series: ChartSeries[] = [];
   let categories: string[] = [];
   let points = 0, seriesAll = 0, symbols = true, lines = true;
@@ -147,13 +172,18 @@ export function readDmlChart(doc: Document | Element | null, theme: OfficeTheme 
         kind: gk === kind ? null : gk
       };
       if (!gStacked) one.stack = false;
+      // 【追加 0.3486】データラベル (系列の指定、無ければグループの指定) と第 2 軸
+      const lb = labelsOf(ooxmlChild(s, 'dLbls'));
+      const lbAll = lb === undefined ? labelsOf(ooxmlChild(g, 'dLbls')) : lb;
+      if (lbAll) one.labels = lbAll;
+      if (secondary.has(g)) one.axis2 = true;
       if (lineLike) {
         if (sym) one.marks = sym !== 'none';
         if (lineOff(sp)) one.line = false;
       }
       // 円の点ごとの色 (既定はテーマの accent を順に。c:dPt があればその色)
       if (gk === 'circle' || gk === 'ring') {
-        const vary = val(g, 'varyColors') !== '0';
+        const vary = flag(g, 'varyColors', true);   // 【変更 0.3486】val を省いた・"false" も読む (E10)
         const pc: (string | null)[] = values.map((_, i) => vary ? chartAccent(i, theme) : one.color);
         for (const dp of ooxmlChildren(s, 'dPt')) {
           const i = ooxmlNum(val(dp, 'idx'), -1);
@@ -171,12 +201,17 @@ export function readDmlChart(doc: Document | Element | null, theme: OfficeTheme 
   // 題名: c:title に文字があればそれ。文字の無い c:title は自動の題名 (系列が 1 つならその名前、円なら系列の名前)
   const tEl = ooxmlChild(chart, 'title');
   let title = tEl ? richText(tEl) : '';
-  if (tEl && !title && val(chart, 'autoTitleDeleted') !== '1' && series.length === 1) title = series[0].name;
+  // 【変更 0.3486】自動の題名: 文字の無い c:title か、c:title が無くても autoTitleDeleted が偽と書いてあり、系列が 1 つのとき (Excel・LibreOffice と同じ)
+  const autoDel = flag(chart, 'autoTitleDeleted', !tEl);
+  if (!title && !autoDel && seriesAll === 1 && series.length === 1) title = series[0].name;
   // 軸の題名: 項目の軸 (散布図は下の値の軸) を xTitle、値の軸を yTitle
   const axes = ooxmlChildren(plot).filter(k => /Ax$/.test(k.localName));
   const isX = (a: Element) => kind === 'scatter' ? /^[bt]$/.test(val(a, 'axPos') || '') : a.localName === 'catAx' || a.localName === 'dateAx';
   const xAx = axes.find(isX) || null, yAx = axes.find(a => a.localName === 'valAx' && !isX(a)) || null;
-  const axTitle = (a: Element | null) => a && ooxmlChild(a, 'title') && val(a, 'delete') !== '1' ? richText(ooxmlChild(a, 'title')) : '';
+  const axTitle = (a: Element | null) => a && ooxmlChild(a, 'title') && !flag(a, 'delete', false) ? richText(ooxmlChild(a, 'title')) : '';   // 【変更 0.3486】<c:delete/> も (E10)
+  const y2Ax = secondary.size ? valAxes.find(a => val(a, 'axId') !== firstVal && !flag(a, 'delete', false)) || null : null;
+  // 【追加 0.3486】空のセルの描き方 (c:dispBlanksAs。無ければ Excel 2007 以降の既定の gap)
+  const blanks = val(chart, 'dispBlanksAs') || 'gap';
   // 【追加 0.964】軸の向き (c:scaling の orientation = maxMin は「軸を反転する」) と、値の軸の最小・最大 (0.963 のレビュー F-4)
   const pie = kind === 'circle' || kind === 'ring';
   if (!pie && kind !== 'scatter' && val(ooxmlChild(xAx, 'scaling'), 'orientation') === 'maxMin') {
@@ -191,10 +226,12 @@ export function readDmlChart(doc: Document | Element | null, theme: OfficeTheme 
     kind, horizontal, stacked: /stacked/i.test(grouping), percent: grouping === 'percentStacked',
     lines, symbols,
     title, subtitle: '', xTitle: pie ? '' : axTitle(xAx), yTitle: pie ? '' : axTitle(yAx),
-    legend: leg && val(leg, 'delete') !== '1' ? ({ l: 'start', r: 'end', tr: 'end', t: 'top', b: 'bottom' } as Record<string, string>)[lp] || 'end' : null,
+    legend: leg && !flag(leg, 'delete', false) ? ({ l: 'start', r: 'end', tr: 'end', t: 'top', b: 'bottom' } as Record<string, string>)[lp] || 'end' : null,
     categories, series, w: 0, h: 0,
     ...(seriesAll > series.length ? { seriesAll } : {}),
-    ...(!pie && isFinite(yMin) ? { yMin } : {}), ...(!pie && isFinite(yMax) ? { yMax } : {})
+    ...(!pie && isFinite(yMin) ? { yMin } : {}), ...(!pie && isFinite(yMax) ? { yMax } : {}),
+    ...(!pie && /^(gap|zero|span)$/.test(blanks) ? { blanks } : {}),
+    ...(y2Ax && axTitle(y2Ax) ? { y2Title: axTitle(y2Ax) } : {})
   };
 }
 /** グラフの部品の、種類の呼び名と題名 (描けないときの枠に出す) */
