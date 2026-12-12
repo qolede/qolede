@@ -68,7 +68,7 @@
 
         &.sb-auth-bad {
           color: #fff;
-          background: #c62828;
+          background: var(--c-error);
           font-weight: bold;
         }
 
@@ -177,7 +177,7 @@
         overflow: auto;
         position: relative;
         font-size: 13px;
-        font-weight: normal !important;
+        font-weight: normal;   /* 【変更 0.3758】!important を外した (#file-tree の太さを決める指定はほかに無い) */
         padding: 4px 0 12px 0;
         outline: none;
         white-space: nowrap;

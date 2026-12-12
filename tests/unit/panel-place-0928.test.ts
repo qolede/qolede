@@ -38,7 +38,7 @@ describe('操作盤を畳む', () => {
     expect(localStorage.getItem('edeliv-dock-folded')).toBeNull();
   });
   test('CSS: 畳んだときは可変の操作を隠し、1 段にする', () => {
-    expect(css).toContain('#view-dock.dock-folded > #dock-tools { display: none !important; }');
+    expect(css).toContain('#view-dock.dock-folded > #dock-tools { display: none; }');
     expect(css).toContain('#view-dock.dock-folded > #dock-handle, #view-dock.dock-folded > #dock-file { grid-row: 1; }');
   });
 });

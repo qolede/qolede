@@ -286,7 +286,7 @@
       #dock-tools { display: flex; min-width: 0; gap: calc(4px * var(--tb-scale));
         overflow-x: auto; align-items: center;
         > .tb-group { flex: 0 0 auto; }
-        > [hidden], &[hidden] { display: none !important; }
+        /* 【削除 0.3758】> [hidden], &[hidden] { display: none !important; } (0.3755 から hidden はいちばん前の層の 1 つの指定で隠れる) */
       }
       #view-dock #dock-file { display: grid; grid-template-columns: auto minmax(0, 1fr) auto;
         justify-self: end; width: calc(230px * var(--tb-scale)); box-sizing: border-box;
@@ -318,7 +318,7 @@
       #tb-search-entry { width: calc(100px * var(--tb-scale)); flex: 0 0 auto; }
       #attr-host .attr-heading { background: #263238; color: #eceff1; border-bottom: 1px solid #546e7a; }
       #attr-host #attr-close { color: #eceff1; border-color: #78909c; }
-      @media print { #zoom-menu, #more-pop { display: none !important; } }
+      @media print { #zoom-menu, #more-pop { display: none; } }   /* 【変更 0.3758】!important を外した (同じ層の後ろ・同じ強さで勝つ。前の層の #more-pop の flex にも勝つ) */
       /* =============================================================================================
          【追加 0.214】起動画面の直し (reports/起動画面改善提案_0210の検討.md の第 1・2・4 段)
          ============================================================================================= */
@@ -653,7 +653,7 @@
       #dock-handle:empty { display: none; }
       #dock-fold { min-width: calc(28px * var(--tb-scale)); padding: 0 4px; font-weight: bold; }
       /* 畳んだ操作盤: 可変の操作を隠し、1 段で中身の幅にする (狭い画面でも横いっぱいにしない) */
-      #view-dock.dock-folded > #dock-tools { display: none !important; }
+      #view-dock.dock-folded > #dock-tools { display: none; }   /* 【変更 0.3758】!important を外した (#dock-tools より強い選び方で、JS も style を書かない) */
       #view-dock.dock-folded > #dock-handle, #view-dock.dock-folded > #dock-file { grid-row: 1; }
       #view-dock.dock-folded, #content-pane.controls-narrow #view-dock.dock-folded { grid-template-columns: auto auto; }
       #view-dock.dock-folded > #dock-file { grid-column: 2; }

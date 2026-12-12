@@ -728,7 +728,7 @@
         width: 100%;
         height: 100%;
         background: rgba(0, 0, 0, 0.85);
-        z-index: 10000;
+        /* 【削除 0.3758】z-index: 10000 (popover・<dialog> で最前面 (top layer) に出るので効かない) */
         display: none;
         justify-content: center;
         align-items: center;
@@ -762,7 +762,7 @@
 
       /* 【追加 0.197】信憑性確認・改ざん検知の一覧 */
       #overlay-auth {
-        position: fixed; inset: 0; background: rgba(0, 0, 0, 0.6); z-index: 10001;
+        position: fixed; inset: 0; background: rgba(0, 0, 0, 0.6);   /* 【削除 0.3758】z-index: 10001 (<dialog> で最前面に出るので効かない) */
         display: none; justify-content: center; align-items: center;
       }
       .auth-card {
@@ -792,7 +792,7 @@
 
       }
       @layer qd-panels {       .auth-table tr.auth-ng td { background: #fff0f0; }
-      .auth-table tr.auth-ng td:nth-child(3) { color: #c62828; font-weight: bold; }
+      .auth-table tr.auth-ng td:nth-child(3) { color: var(--c-error); font-weight: bold; }
       .auth-table tr.auth-none td:nth-child(3) { color: #6b6b6b; }   /* 【修正 0.903】#888 (白の上で 3.5) → #6b6b6b (5.3、選んだ行の上で 4.9。K12) */
       .auth-table tr.auth-part td { background: #fff8e1; }
       .auth-table tr.auth-part td:nth-child(3) { color: #a15c00; font-weight: bold; }
@@ -811,7 +811,7 @@
 
       /* 【追加 0.861】読み取り結果の一覧 (信憑性確認の一覧と同じ型) */
       #overlay-readlog {
-        position: fixed; inset: 0; background: rgba(0, 0, 0, 0.6); z-index: 10001;
+        position: fixed; inset: 0; background: rgba(0, 0, 0, 0.6);   /* 【削除 0.3758】z-index: 10001 (<dialog> で最前面に出るので効かない) */
         display: flex; justify-content: center; align-items: center;
       }
       #overlay-readlog[hidden] { display: none; }
@@ -826,7 +826,7 @@
       .readlog-group { display: inline-flex; gap: 10px; align-items: baseline; text-align: left; font: inherit; font-size: 13px; padding: 5px 10px;
         border: 1px solid #c9ced6; border-inline-start-width: 4px; border-radius: 4px; background: #fff; color: #222; cursor: pointer; max-width: 100%; }
       .readlog-group b { white-space: nowrap; }
-      .readlog-group.is-error { border-inline-start-color: #c62828; }
+      .readlog-group.is-error { border-inline-start-color: var(--c-error); }
       .readlog-group.is-caution { border-inline-start-color: #f9a825; }
       .readlog-group[aria-pressed="true"] { background: #e3f2fd; border-color: #1565c0; }
       .readlog-group:focus-visible { outline: 3px solid #1565c0; outline-offset: 2px; }
@@ -834,7 +834,7 @@
       #readlog-csv[hidden] { display: none; }
       /* 【追加 0.993】納品の比べ合わせ (読み取り結果の一覧と同じ型) */
       #overlay-compare {
-        position: fixed; inset: 0; background: rgba(0, 0, 0, 0.6); z-index: 10001;
+        position: fixed; inset: 0; background: rgba(0, 0, 0, 0.6);   /* 【削除 0.3758】z-index: 10001 (<dialog> で最前面に出るので効かない) */
         display: flex; justify-content: center; align-items: center;
       }
       #overlay-compare[hidden], #compare-csv[hidden] { display: none; }
@@ -856,21 +856,21 @@
       .ip-next { margin-inline-start: auto; }
       .ip-state[aria-pressed="true"] { background: #455a64; color: #fff; border-color: #263238; font-weight: bold; }
       .ip-state.done[aria-pressed="true"] { background: #1565c0; border-color: #0d47a1; }
-      .ip-state.issue[aria-pressed="true"] { background: #c62828; border-color: #b71c1c; }
+      .ip-state.issue[aria-pressed="true"] { background: var(--c-error); border-color: #b71c1c; }
       .ip-state:disabled, #ip-note:disabled { opacity: .5; cursor: default; }
       #ip-note { font: inherit; width: 100%; box-sizing: border-box; resize: vertical; min-height: 2.6em; }
       .ip-foot { display: flex; align-items: center; gap: 8px; font-size: 12px; color: #444; }
       .ip-foot #ip-count { margin-inline-end: auto; }
       .ip-foot .tb-btn { color: #333; }
       #overlay-inspect {
-        position: fixed; inset: 0; background: rgba(0, 0, 0, 0.6); z-index: 10001;
+        position: fixed; inset: 0; background: rgba(0, 0, 0, 0.6);   /* 【削除 0.3758】z-index: 10001 (<dialog> で最前面に出るので効かない) */
         display: flex; justify-content: center; align-items: center;
       }
       .inspect-table td:nth-child(3), .inspect-table td:nth-child(5) { white-space: nowrap; }
       .inspect-table td:nth-child(4) { white-space: pre-wrap; }
       .inspect-table tr.insp-done td:nth-child(3) { color: #1565c0; font-weight: bold; }
       .inspect-table tr.insp-issue td { background: #fff0f0; }
-      .inspect-table tr.insp-issue td:nth-child(3) { color: #c62828; font-weight: bold; }
+      .inspect-table tr.insp-issue td:nth-child(3) { color: var(--c-error); font-weight: bold; }
       .inspect-table tr.insp-gone td:nth-child(2) { color: #6b6b6b; text-decoration: line-through; }
 
       /* 【追加 0.1064】図面で測る・図面の中の文字を探す (formats/cad/cad-tools)。図面の左上に浮かべる */
@@ -904,7 +904,7 @@
       #side-pin { flex: 0 0 45%; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--view-bg, #fff); border-inline-end: 3px solid var(--c-chrome, #c9d1db); }
       #side-pin[hidden] { display: none; }
       /* 【追加 0.3345】図面の新旧の重ね比べの帯 (formats/cad/cad-diff-view)。図面の左下 */
-      #cad-diff-bar { position: absolute; inset-inline: 0; margin-inline: auto; width: fit-content; top: 12px; z-index: 6; max-width: min(620px, calc(100% - 24px)); display: flex; gap: 10px; align-items: flex-end; padding: 6px 10px; font-size: 12px; line-height: 1.6; background: var(--c-chrome, #eef1f5); color: var(--c-text, #222); border: 1px solid rgba(128,128,128,.5); border-radius: 6px; box-shadow: 0 2px 8px rgba(0,0,0,.25); }
+      #cad-diff-bar { position: absolute; inset-inline: 0; margin-inline: auto; width: fit-content; top: 12px; z-index: 6; max-width: min(620px, calc(100% - 24px)); display: flex; gap: 10px; align-items: flex-end; padding: 6px 10px; font-size: 12px; line-height: 1.6; background: var(--c-chrome, #eef1f5); color: var(--c-text, #222); border: 1px solid var(--c-gray-half); border-radius: 6px; box-shadow: 0 2px 8px rgba(0,0,0,.25); }
       #cad-diff-bar[hidden] { display: none; }
       #cad-diff-bar .cdf-text { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
       #cad-diff-bar .cdf-acts { display: flex; gap: 6px; flex: none; }
@@ -938,7 +938,7 @@
       @media print { img#view-image, #photo-pair img { filter: none !important; } }
 
       /* 【追加 0.1069】本文で探す */
-      #overlay-fts { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.6); z-index: 10001; display: flex; justify-content: center; align-items: center; }
+      #overlay-fts { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.6); display: flex; justify-content: center; align-items: center; }   /* 【削除 0.3758】z-index: 10001 (<dialog> で最前面に出るので効かない) */
       #overlay-fts[hidden] { display: none; }
       .fts-card { height: calc(100dvh - 48px); }
       .fts-bar { flex-wrap: wrap; gap: 6px; }
@@ -957,7 +957,7 @@
       .fts-more { font-size: 12px; color: #666; padding: 2px 18px; }
 
       /* 【追加 0.1066】成果品の地図 */
-      #overlay-dmap { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.6); z-index: 10001; display: flex; justify-content: center; align-items: center; }
+      #overlay-dmap { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.6); display: flex; justify-content: center; align-items: center; }   /* 【削除 0.3758】z-index: 10001 (<dialog> で最前面に出るので効かない) */
       #overlay-dmap[hidden] { display: none; }
       .dmap-card { height: calc(100dvh - 48px); }
       #dmap-map { flex: 1; min-height: 200px; border: 1px solid #ccc; }
