@@ -45,16 +45,21 @@ export const ThumbFreeze = {
   freeze(cv: ThumbCanvas) {
     if (!cv.isConnected || cv.width <= 1 || cv.height <= 1 || typeof cv.toBlob !== 'function') return;
     const seq = cv.__freezeSeq = (cv.__freezeSeq || 0) + 1;
-    cv.toBlob(blob => {
-      if (!blob || cv.__freezeSeq !== seq || !cv.isConnected || cv.width <= 1) return;   // 後から描き直した・放した
-      const url = URL.createObjectURL(blob);
-      ThumbFreeze.drop(cv, false);
-      cv.__frozenUrl = url;
-      cv.style.backgroundImage = 'url("' + url + '")';
-      cv.classList.add('qd-thumb-frozen');
-      cv.width = 1;   // 1 × 1 の透明な canvas (背景の画像が見える)
-      cv.height = 1;
-    }, 'image/png');
+    // 【修正 0.3393】Word・RTF・一太郎などの縮小画像は SVG の foreignObject を通して描くので、Chrome・Edge では canvas が「汚れた」扱いになり、
+    // toBlob がその場で例外 (SecurityError: Tainted canvases may not be exported) を投げる。0.2912 までは受けずに、開くたびに
+    // 「処理の途中で問題が起きました」の知らせが出た (回帰試験の撮影が揺れる元の 1 つ)。画像にできないものは canvas のまま残す
+    try {
+      cv.toBlob(blob => {
+        if (!blob || cv.__freezeSeq !== seq || !cv.isConnected || cv.width <= 1) return;   // 後から描き直した・放した
+        const url = URL.createObjectURL(blob);
+        ThumbFreeze.drop(cv, false);
+        cv.__frozenUrl = url;
+        cv.style.backgroundImage = 'url("' + url + '")';
+        cv.classList.add('qd-thumb-frozen');
+        cv.width = 1;   // 1 × 1 の透明な canvas (背景の画像が見える)
+        cv.height = 1;
+      }, 'image/png');
+    } catch (e) { ignored('汚れた canvas は画像にできない。canvas のまま残す', e); }
   },
   /** 背景の画像を外す (放す・描き直す・一覧を作り直す)。bump = 待っている freeze も取り消す */
   drop(cv: ThumbCanvas, bump = true) {
