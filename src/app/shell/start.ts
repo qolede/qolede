@@ -31,6 +31,7 @@ import { CadTools } from '../formats/cad/cad-tools';   // 【追加 0.1064】
 import { PhotoPair } from '../formats/image/photo-pair';   // 【追加 0.1065】
 import { SecondWindow } from './second-window';   // 【追加 0.1068】
 import { SidePin } from './side-pin';   // 【追加 0.3344】
+import { CadDiffView } from '../formats/cad/cad-diff-view';   // 【追加 0.3345】
 import { FullText } from '../delivery/fulltext-search';   // 【追加 0.1069】
 import { DeliveryMap } from '../delivery/delivery-map';   // 【追加 0.1066】
 import { TreeAuth } from '../delivery/tree-auth';   // 【変更 0.450】0.449 までは 14-pdf-meta-auth から
@@ -542,6 +543,7 @@ CadTools.init();   // 【追加 0.1064】図面で測る・文字を探す
 PhotoPair.init();   // 【追加 0.1065】写真を 2 枚並べる・明るさ
 SecondWindow.init();   // 【追加 0.1068】別の窓に出す
 SidePin.init();   // 【追加 0.3344】書類と図面を並べて見る
+CadDiffView.init();   // 【追加 0.3345】図面の新旧を重ねて比べる
 DeliveryMap.init();   // 【追加 0.1066】成果品の地図
 FullText.init();   // 【追加 0.1069】本文で探す
 InspectPanel.next = () => NavHold.key(1, false);
@@ -1174,7 +1176,7 @@ AudioView.lateInfo = VideoView.lateInfo = () => StatusBar.update();
 EpubView.barAttach = () => PageBar.attach(EpubSpineSource);
 EpubView.changed = () => { PageBar.update(); StatusBar.update(); };
 PreviewHooks.selected = (f) => { TouchUi.updateFilePos(); TouchUi.updateCrumbs(); StatusBar._count(f); InspectPanel.sync(); if (CadTools.r && CadTools.r !== window.currentCadRenderer) CadTools.detach(); };   // 【変更 0.1063】検査の印の欄も今のファイルに
-PreviewHooks.shown = () => { PrintUi.sync(); PhotoPair.syncRight(); SecondWindow.show(false); };   // 【変更 0.1068】別の窓も今の写真・PDF に   // 【変更 0.1065】並べた右の写真も今のファイルに   // 【追加 0.901】開いている印刷のパネルを今の表示に合わせる (0.877 のレビューの R5)
+PreviewHooks.shown = () => { PrintUi.sync(); PhotoPair.syncRight(); SecondWindow.show(false); CadDiffView.sync(); };   // 【変更 0.3345】図面でなくなったら重ね比べの帯を隠す   // 【変更 0.1068】別の窓も今の写真・PDF に   // 【変更 0.1065】並べた右の写真も今のファイルに   // 【追加 0.901】開いている印刷のパネルを今の表示に合わせる (0.877 のレビューの R5)
 RefStrip.init();   // 【追加 0.150】
 ImageView.init();
 initToolbar();
