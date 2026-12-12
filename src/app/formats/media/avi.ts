@@ -11,9 +11,8 @@
 //   ・どこへも送らない (ファイルを読んで、手元で作り直すだけ)。
 // 再生できない動画 (AVI の DivX・Xvid、WMV など) は、中の方式の名前を案内に出す (codecHint)。
 // =================================================================================================
-import { AudioSample, AudioSampleSource, Mp4OutputFormat, Output, StreamTarget, VideoSample, VideoSampleSource, QUALITY_HIGH, QUALITY_VERY_HIGH,
-  getFirstEncodableAudioCodec, getFirstEncodableVideoCodec } from 'mediabunny';
-import type { StreamTargetChunk } from 'mediabunny';
+import type { AudioSampleSource, StreamTargetChunk } from 'mediabunny';
+import { mediabunny } from './mediabunny';   // 【変更 0.2962】使うときに読む (本体のスクリプトに束ねない)
 import { FormatError } from '../../../common/errors';
 import { devLog } from '../../../common/ignore';
 import { AVI_FRAMES, AVI_HEADER_BYTES, TS_REMUX_BYTES } from '../../../common/limits';
@@ -162,7 +161,7 @@ export async function codecHint(f: Blob): Promise<string | null> {
   if (h.length >= 4 && h[0] === 0 && h[1] === 0 && h[2] === 1 && h[3] === 0xBA) return '入れ物は MPEG プログラムストリーム (映像は MPEG-1 か MPEG-2)';
   if (h.length >= 8 && h[0] === 0x30 && h[1] === 0x26 && h[2] === 0xB2 && h[3] === 0x75 && h[4] === 0x8E && h[5] === 0x66 && h[6] === 0xCF && h[7] === 0x11) return '入れ物は ASF (Windows Media。映像は WMV のことが多い)';
   try {
-    const mb = await import('mediabunny');
+    const mb = await mediabunny();
     const input = new mb.Input({ source: new mb.BlobSource(f), formats: mb.ALL_FORMATS });
     const v = await input.getPrimaryVideoTrack(), a = await input.getPrimaryAudioTrack();
     const fmt = (await input.getFormat()).name;
@@ -277,6 +276,8 @@ export async function transcodeMjpegAvi(file: Blob, opts: { progress?: (f: numbe
   const notes: string[] = [];
   const w = v.width || 0, h = v.height || 0;
   const evenW = w + (w & 1), evenH = h + (h & 1);
+  const { AudioSample, AudioSampleSource, Mp4OutputFormat, Output, StreamTarget, VideoSample, VideoSampleSource, QUALITY_HIGH, QUALITY_VERY_HIGH,
+    getFirstEncodableAudioCodec, getFirstEncodableVideoCodec } = await mediabunny();
   const vcodec = await getFirstEncodableVideoCodec(['avc', 'vp9', 'vp8'], { width: evenW, height: evenH });
   if (!vcodec) throw new FormatError('このブラウザーでは動画を符号化できないため、再生できる形に直せません。');
   const sink = new BlobSink();

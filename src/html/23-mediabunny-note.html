@@ -1,7 +1,8 @@
     <!-- =================================================================================================
      【追加 0.1117】AVCHD の .mts・.m2ts (MPEG-TS) を再生できる MP4 に詰め替える mediabunny 1.66.7 (MPL-2.0。Vanilagy (Vanessa) と貢献者)。
-     npm の同じ版を Vite が本体と一緒に束ねる (qolede/src/app/formats/media/ts-remux.ts が import する。版は package.json で固定)。
-     書き換えずに使っている。ソースは https://github.com/Vanilagy/mediabunny (タグ v1.66.7) と npm の mediabunny 1.66.7 (src/ を含む) から入手できる。
+     【変更 0.2962】npm の同じ版の dist/bundles/mediabunny.min.mjs を書き換えずに gzip + base64 にして src/vendor/mediabunny に置き
+     (tools/mediabunny-pack.mjs)、動画を開いたとき (qolede/src/app/formats/media/mediabunny.ts) に初めて展開する。起動時には読まない。
+     版は package.json で固定。0.2961 までは Vite が本体のスクリプトと一緒に束ねていた。ソースは https://github.com/Vanilagy/mediabunny (タグ v1.66.7) と npm の mediabunny 1.66.7 (src/ を含む) から入手できる。
      MPL-2.0 はファイルごとの決まりで、Qolédé の GPLv3 の部分とは別に、この部品のファイルにだけ当たる (MPL-2.0 の 3.3 で GPL と組み合わせられる)。
      使用許諾は次のとおり (Mozilla Public License 2.0)。
 
