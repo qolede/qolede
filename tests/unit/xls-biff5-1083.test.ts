@@ -8,6 +8,7 @@ import { readCfb } from '../../src/office-core/cfb';
 import type { Cfb } from '../../src/office-core/cfb';
 import { biff5Xf, readXls } from '../../src/office-core/xls';
 import { codepageLabel } from '../../src/office-core/ansi-codepage';
+import { decryptXlsWorkbook, xorVerifier, XLS_DEFAULT_PASSWORD } from '../../src/office-core/xls-crypt';
 
 const FX = path.resolve(__dirname, '../fixtures/poi-old');
 const has = fs.existsSync(path.join(FX, 'testEXCEL_95.xls'));
@@ -21,13 +22,14 @@ const u32 = (v: number) => [v & 255, (v >> 8) & 255, (v >> 16) & 255, (v >>> 24)
 const sjis = (s: string) => [...Buffer.from(s === '日本語の表' ? [0x93, 0xFA, 0x96, 0x7B, 0x8C, 0xEA, 0x82, 0xCC, 0x95, 0x5C] : s === 'シート' ? [0x83, 0x56, 0x81, 0x5B, 0x83, 0x67] : Buffer.from(s, 'latin1'))];
 const f64 = (v: number) => { const b = Buffer.alloc(8); b.writeDoubleLE(v); return [...b]; };
 // BIFF5 のブック: 全体部 (BOF・CODEPAGE・FONT・XF・BOUNDSHEET・EOF) とシート (BOF・LABEL・NUMBER・EOF)
-function biff5Book() {
+function biff5Book(filePass: number[] = []) {
   const font = [...u16(220), 0, 0, ...u16(8), ...u16(400), ...u16(0), 0, 0, 0, 0, 4, ...Buffer.from('Font', 'latin1')];
   // XF: 書体 0、書式 0、中央揃え・折り返し、上と下に細線 (色 8)、塗り 1 (色 10)
   const xf = [...u16(0), ...u16(0), ...u16(0), 0x0A, 0, ...u32(10 | (1 << 16) | (1 << 22) | (8 << 25)), ...u32(1 | (8 << 9))];
   const name = sjis('シート');
   const head = [
     ...rec(0x0809, [...u16(0x0500), ...u16(5), 0, 0, 0, 0]),
+    ...(filePass.length ? rec(0x002F, filePass) : []),
     ...rec(0x0042, u16(932)),
     ...rec(0x0031, font),
     ...rec(0x00E0, xf),
@@ -81,6 +83,32 @@ describe('BIFF5', () => {
     expect(sh.rows.get(1)!.cells.get(1)!.v).toBe('日本語の表');
     expect(sh.rows.get(2)!.cells.get(2)!.v).toBe(3.5);
   });
+  // 【追加 0.2461】既定のパスワードで XOR 難読化した BIFF5 (FILEPASS は鍵・確かめの値の 4 バイト)。暗号化は解く操作の逆
+  // (平文を 5 ビット左に回して並びと XOR)。並びは、中身を 0 にした流れを解いた結果 (= 並びを 5 ビット右に回したもの) から得る
+  it('既定のパスワードで暗号化した日本語の BIFF5 を解いて読む', async () => {
+    const plain = biff5Book([...u16(0), ...u16(xorVerifier(XLS_DEFAULT_PASSWORD))]);
+    const rol5 = (n: number) => ((n << 5) | (n >>> 3)) & 255;
+    const enc = (zeroed: Uint8Array) => decryptXlsWorkbook(zeroed)!;
+    // 解く所 (レコードの中身。BOF・FILEPASS は除く、BOUNDSHEET は始めの 4 バイトを除く) を印す
+    const mark = new Uint8Array(plain.length);
+    for (let p = 0; p + 4 <= plain.length;) {
+      const type = plain[p] | (plain[p + 1] << 8), len = plain[p + 2] | (plain[p + 3] << 8);
+      if (type !== 0x0809 && type !== 0x002F) mark.fill(1, p + 4 + (type === 0x0085 ? 4 : 0), p + 4 + len);
+      p += 4 + len;
+    }
+    const zeroed = plain.map((b, i) => (mark[i] ? 0 : b));
+    const ks = enc(zeroed);
+    const cipher = plain.map((b, i) => (mark[i] ? rol5(b) ^ rol5(ks[i]) : b));
+    const wb = readXls(fakeCfb('Book', cipher));
+    expect(wb.biff5).toBe(true);
+    expect(wb.decrypted).toBe(true);
+    expect(wb.sheets.map(s => s.name)).toEqual(['シート']);
+    const sh = await wb.sheets[0].load!();
+    expect(sh.rows.get(1)!.cells.get(1)!.v).toBe('日本語の表');
+    expect(sh.rows.get(2)!.cells.get(2)!.v).toBe(3.5);
+    cipher[4 + 8 + 4 + 2] ^= 1;                // 確かめの値が合わない = 既定でないパスワード
+    expect(() => readXls(fakeCfb('Book', cipher))).toThrow('パスワード');
+  });
   it('BIFF4 以前は断る', () => {
     expect(() => readXls(fakeCfb('Book', new Uint8Array(rec(0x0409, [0, 0, 0x10, 0, 0, 0]))))).toThrow('Excel 4.0 以前');
   });
@@ -102,7 +130,24 @@ describe.skipIf(!has)('POI の見本', () => {
     const sh = await wb.sheets[0].load!();
     expect(sh.rows.get(3)!.cells.get(1)!.v).toBe('Counterparty:');
   });
-  it('暗号化した BIFF5 は、これまでどおり断る', () => {
-    expect(() => readXls(readCfb(ab(fs.readFileSync(path.join(FX, '60284.xls')))))).toThrow('パスワード');
+  // 【変更 0.2461】既定のパスワード (VelvetSweatshop) で XOR 難読化した BIFF5 は解いて読む (0.2460 までは断っていた)。値は LibreOffice と同じ
+  it('既定のパスワードで暗号化した BIFF5 を解いて読む', async () => {
+    const wb = readXls(readCfb(ab(fs.readFileSync(path.join(FX, '60284.xls')))));
+    expect(wb.biff5).toBe(true);
+    expect(wb.decrypted).toBe(true);
+    expect(wb.sheets.map(s => s.name).slice(0, 2)).toEqual(['Pipad', 'Tpad']);
+    const sh = await wb.sheets[0].load!();
+    expect(sh.rows.get(3)!.cells.get(2)!.v).toBe('PI PAD Attenuator (ver 3.2)');
+    expect(sh.rows.get(9)!.cells.get(1)!.v).toBe('Attenuation(dB)');
+    expect(sh.rows.get(9)!.cells.get(2)!.v).toBeCloseTo(20.668475109739, 9);
+    expect(sh.rows.get(11)!.cells.get(8)!.v).toBe(' Power Thru');
+  });
+  it('既定でないパスワードの BIFF5 は、これまでどおり断る', () => {
+    const cfb = readCfb(ab(fs.readFileSync(path.join(FX, '60284.xls'))));
+    const book = cfb.stream('Book')!.slice();
+    const p = 4 + 8 + 4;                       // BOF の次の FILEPASS の中身 (鍵 2・確かめの値 2)
+    expect(book[p - 4] | (book[p - 3] << 8)).toBe(0x002F);
+    book[p + 2] ^= 1;                          // 確かめの値を変える = 別のパスワード
+    expect(() => readXls(fakeCfb('Book', book))).toThrow('パスワード');
   });
 });
