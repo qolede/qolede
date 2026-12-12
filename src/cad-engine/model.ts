@@ -721,6 +721,9 @@ export class CadPolyline extends CadEntity { // mathacad/model/entity/CadPolylin
   // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)
   declare verticesArr: InstanceType<typeof CadPolyline.Vertex>[];
   declare closedFlag: boolean;
+  // 【追加 0.2841】線種の模様を頂点ごとに始め直す (DXF・DWG の 2D ポリラインで「線種の生成」PLINEGEN が無いとき。AutoCAD と同じ)。
+  //   無い (undefined) ときは今までどおり全体を通して続ける (ほかの形式・3D ポリライン)。ふだんは持ち物を作らない (受け渡しの形を変えない)
+  declare segDash?: boolean;
   static Vertex = class {
     // 【追加 0.294】TypeScript のための値の宣言
     declare point: Point2D;

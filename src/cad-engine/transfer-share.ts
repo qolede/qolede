@@ -91,14 +91,17 @@ function onlyKeys(e: unknown, names: readonly string[]): e is Plain {
   const p = (e as Plain)._props;
   return n === names.length && !!p && typeof p === 'object';
 }
-const LINE_KEYS = ['_props', 'startPt', 'endPt'] as const, POLY_KEYS = ['_props', 'verticesArr', 'closedFlag'] as const, VERTEX_KEYS = ['point', 'bulge'];
+const LINE_KEYS = ['_props', 'startPt', 'endPt'] as const, POLY_KEYS = ['_props', 'verticesArr', 'closedFlag'] as const, POLY_KEYS_SD = ['_props', 'verticesArr', 'closedFlag', 'segDash'] as const, VERTEX_KEYS = ['point', 'bulge'];
 /** 本体で CadLine になる形か */
 function plainLine(e: unknown): boolean {
   return onlyKeys(e, LINE_KEYS) && xyOnly(e.startPt) && xyOnly(e.endPt);
 }
 /** 本体で同じ CadPolyline になる形か (頂点の数を返す。違えば -1) */
 function plainPoly(e: unknown): number {
-  if (!onlyKeys(e, POLY_KEYS) || typeof e.closedFlag !== 'boolean' || !Array.isArray(e.verticesArr)) return -1;
+  // 【変更 0.2841】線種の模様を頂点ごとに始め直す印 (segDash、true だけ) は持ってもよい (pc の 2 のビットで渡す)
+  const sd = !!e && typeof e === 'object' && 'segDash' in (e as Plain);
+  if (sd && (e as Plain).segDash !== true) return -1;
+  if (!onlyKeys(e, sd ? POLY_KEYS_SD : POLY_KEYS) || typeof e.closedFlag !== 'boolean' || !Array.isArray(e.verticesArr)) return -1;
   const vs = e.verticesArr as unknown[];
   for (let i = 0; i < vs.length; i++) {
     const v = vs[i] as Plain;
@@ -165,7 +168,7 @@ export const TransferPack = {
           const o = e as { _props: Plain; verticesArr: { point: { x: number; y: number }; bulge?: number }[]; closedFlag: boolean };
           po[j] = v;
           for (const q of o.verticesArr) { pv[v * 3] = q.point.x; pv[v * 3 + 1] = q.point.y; pv[v * 3 + 2] = q.bulge === undefined ? 0 : q.bulge; v++; }
-          pc[j] = o.closedFlag ? 1 : 0;
+          pc[j] = (o.closedFlag ? 1 : 0) | ((o as { segDash?: boolean }).segDash ? 2 : 0);   // 【変更 0.2841】2 = 頂点ごとに線種の模様を始め直す
           ppi[j] = propIndex(o._props);
           pph[j] = o._props.handle;
           a[i] = -(++j);
