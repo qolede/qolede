@@ -8,6 +8,7 @@
 // Worker の中で読む部品 (occt の接続部・Draco) は、Worker に HTML が無いので ?raw のまま。
 import fs from 'node:fs';
 import path from 'node:path';
+import vm from 'node:vm';
 
 const PREFIX = '\0qd-pack:';
 /** 部品の名前 (id の後ろ)。foo.wasm.gz.b64.txt → foo.wasm.gz */
@@ -52,6 +53,8 @@ export function qoledePacks({ inline = false } = {}) {
         const open = html.indexOf('<script type="module" async>');
         const end = open < 0 ? -1 : html.indexOf('</script>', open);
         if (end < 0) throw new Error('qolede-packs: 本体のスクリプトが見つからない');
+        // 【追加 0.3362】Worker の中身 (?worker&inline の文字) を本体のスクリプトの前に出す
+        const moved = moveWorkerCode(html.slice(open, end));
         let blocks = '';
         for (const name of [...used.keys()].sort()) {
           const text = fs.readFileSync(used.get(name), 'utf8');
@@ -59,9 +62,32 @@ export function qoledePacks({ inline = false } = {}) {
           blocks += '\n    <script type="application/octet-stream" id="qd-pack-' + name + '">' + text + '</script>';
         }
         const at = end + '</script>'.length;
-        f.source = html.slice(0, at) + blocks + html.slice(at);
+        f.source = html.slice(0, open) + moved.blocks + moved.script + html.slice(end, at) + blocks + html.slice(at);
       }
     } },
   };
   return { load, inject };
+}
+
+// 【追加 0.3362】?worker&inline は Worker の中身 (CAD・3D・IFC・TIFF など約 1.3 MB) を本体のスクリプトの中に文字で置き、
+// 起動のたびにその文字を解析して Blob まで作っていた。使うのは図面などを開いたときだけなので、文字を JSON の文字列にして (< は \\u003c にするので </script> や <!-- にならない)
+// 本体のスクリプトの直前の <script type="application/octet-stream" id="qd-worker-…"> に移し、Worker を初めて作るときに読む。
+// 本体より前に置くので、本体が動くときには必ずある (packs.ts のように DOMContentLoaded を待たなくてよい)。
+const WORKER_RE = /\nvar (jsContent(?:\$\d+)?) = ("[^\n]*");\nvar (blob(?:\$\d+)?) = (typeof self !== "undefined" && self\.Blob && new Blob\(\[[^\n]*\], \{ type: "text\/javascript;charset=utf-8" \}\));\nfunction (WorkerWrapper(?:\$\d+)?)\(options\) \{\n/g;
+export function moveWorkerCode(script) {
+  let blocks = '';
+  let n = 0;
+  const out = script.replace(WORKER_RE, (_, js, lit, blob, blobExpr, wrapper) => {
+    const id = 'qd-worker-' + (n++);
+    const code = vm.runInNewContext(lit);
+    if (typeof code !== 'string') throw new Error('qolede-packs: Worker の中身が文字でない: ' + js);
+    blocks += '<script type="application/octet-stream" id="' + id + '">' + JSON.stringify(code).replace(/</g, '\\u003c') + '</script>\n    ';
+    return '\nvar ' + js + ', ' + blob + ';\nfunction ' + wrapper + '(options) {\n\tif (' + js + ' === undefined) { ' + js + ' = qdWorkerCode(' + JSON.stringify(id) + '); ' + blob + ' = ' + blobExpr + '; }\n';
+  });
+  if (!n) return { script, blocks: '' };
+  if (/jsContent(?:\$\d+)? = "/.test(out)) throw new Error('qolede-packs: 移せなかった Worker の中身がある (?worker&inline の出力の形が変わった?)');
+  const head = '<script type="module" async>';
+  const helper = 'const qdWorkerCode = (id) => { const el = document.getElementById(id); if (!el) throw new Error("Worker の中身が見つからない: " + id); '
+    + 'const s = JSON.parse(el.textContent); el.remove(); return s; };\n';
+  return { script: head + helper + out.slice(head.length), blocks };
 }
