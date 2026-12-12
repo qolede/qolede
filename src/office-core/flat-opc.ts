@@ -7,7 +7,7 @@
 // 0.1135 までは、ただの XML として木で出していた。ここで部品を取り出して ZIP (圧縮しない) に入れ直し、docx・pptx・xlsx として開く。
 // 部品の XML は、元の文字を切り出して使う (読み直して書き出すと、名前空間の宣言などが変わることがあるため)。
 // =================================================================================================
-import { crc32 } from '../common/crc32';
+import { zipStored } from '../common/zip-write';   // 【変更 0.3471】
 import { base64ToBytes } from '../common/base64';   // 【追加 0.1821】
 import { decodeXmlBytes } from '../common/text-encoding';   // 【変更 0.1563】0.1562 までは prelude の (BOM だけを見る) もの   // 【変更 0.1138】0.1136 は同じ働きの関数をここに持っていた
 import { isSpreadsheetMl } from './xmlss';   // 【追加 0.1137】
@@ -80,32 +80,10 @@ export function partsToZip(parts: FlatPart[]): Uint8Array {
     parts.filter(p => p.type).map(p => '<Override PartName="/' + esc(p.name) + '" ContentType="' + esc(p.type) + '"/>').join('') + '</Types>';
   return storedZip([{ name: '[Content_Types].xml', data: enc.encode(ct) }, ...parts.filter(p => p.name !== '[Content_Types].xml')]);
 }
-/** 【追加 0.3381】部品を、圧縮しない ZIP にする (並べた順のまま。名前は UTF-8)。0.3380 までは partsToZip の中にあった (1 つの XML の OpenDocument も使う) */
+/** 【追加 0.3381】部品を、圧縮しない ZIP にする (並べた順のまま。名前は UTF-8)。0.3380 までは partsToZip の中にあった (1 つの XML の OpenDocument も使う)
+ * 【変更 0.3471】ZIP の見出しは common/zip-write の zipStored に 1 つ (バイトは 0.3470 までと同じ) */
 export function storedZip(files: { name: string; data: Uint8Array }[]): Uint8Array {
-  const enc = new TextEncoder();
-  const local: Uint8Array[] = [], central: Uint8Array[] = [];
-  let off = 0;
-  for (const f of files) {
-    const nm = enc.encode(f.name), crc = crc32(f.data), n = f.data.length;
-    const h = new Uint8Array(30 + nm.length), hv = new DataView(h.buffer);
-    hv.setUint32(0, 0x04034b50, true); hv.setUint16(4, 20, true); hv.setUint16(6, 0x0800, true);   // UTF-8 の名前
-    hv.setUint32(14, crc, true); hv.setUint32(18, n, true); hv.setUint32(22, n, true); hv.setUint16(26, nm.length, true);
-    h.set(nm, 30);
-    const c = new Uint8Array(46 + nm.length), cv = new DataView(c.buffer);
-    cv.setUint32(0, 0x02014b50, true); cv.setUint16(4, 20, true); cv.setUint16(6, 20, true); cv.setUint16(8, 0x0800, true);
-    cv.setUint32(16, crc, true); cv.setUint32(20, n, true); cv.setUint32(24, n, true); cv.setUint16(28, nm.length, true); cv.setUint32(42, off, true);
-    c.set(nm, 46);
-    local.push(h, f.data); central.push(c);
-    off += h.length + n;
-  }
-  const cdSize = central.reduce((s, c) => s + c.length, 0);
-  const e = new Uint8Array(22), ev = new DataView(e.buffer);
-  ev.setUint32(0, 0x06054b50, true); ev.setUint16(8, files.length, true); ev.setUint16(10, files.length, true);
-  ev.setUint32(12, cdSize, true); ev.setUint32(16, off, true);
-  const out = new Uint8Array(off + cdSize + 22);
-  let p = 0;
-  for (const x of [...local, ...central, e]) { out.set(x, p); p += x.length; }
-  return out;
+  return zipStored(files);
 }
 
 /** 先頭のバイト列 (8 KB ほど) から、フラット XML の Office 文書の種類を見分ける (UTF-8・UTF-16) */
