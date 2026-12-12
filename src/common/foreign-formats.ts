@@ -1,7 +1,9 @@
 // 【追加 0.2951】表示できないが電子成果品に入ることのある形式 (オリジナルファイルのフォルダ ORG・打合せ簿など) の名前と、開けるソフト。
 // 0.2401 までは「このファイル形式のプレビューに対応していません」とだけ出て、何のファイルで、どう開けばよいかが分からなかった。
 // 表示の振り分け (shell/preview-strategies の unsupported) が、中身を文字として出せなかったときに使う。
-// DocuWorks (.xdw・.xbd) と、Microsoft Project・Visio・Access は別に扱う (ここには入れない)。
+// DocuWorks (.xdw・.xbd) は別に扱う (ここには入れない)。
+// 【変更 0.3505】Microsoft Project・Visio・Access は 0.3501〜0.3504 で表示するようになったので、表示しない関わりのファイル
+// (Visio の XML 図面・ワークスペース、Project のデータベース、Access のロック ファイル・ワークグループ情報など) をここに足した
 import { fileExt } from './file-ext';
 
 interface Foreign { exts: string[]; name: string; open: string; }
@@ -11,6 +13,16 @@ const FOREIGN: Foreign[] = [
   { exts: ['one'], name: 'Microsoft OneNote のノート', open: 'Microsoft OneNote で開いてください。' },
   { exts: ['pub'], name: 'Microsoft Publisher の文書', open: 'Microsoft Publisher で開いてください。' },
   { exts: ['xps', 'oxps'], name: 'XPS 文書', open: 'Windows の XPS ビューアーで開いてください。' },
+  // 【追加 0.3505】Visio・Project・Access のうち、表示しないもの
+  { exts: ['vdx', 'vsx', 'vtx'], name: 'Microsoft Visio 2003〜2010 の XML 図面', open: 'Microsoft Visio で開いてください。Visio で .vsdx (2013 以降の形式) か .vsd で保存し直すと、このビューワでも表示できます。' },
+  { exts: ['vdw'], name: 'Microsoft Visio の Web 図面', open: 'Microsoft Visio で開いてください。.vsdx で保存し直すと、このビューワでも表示できます。' },
+  { exts: ['vsw'], name: 'Microsoft Visio のワークスペース (開いていた図面と窓の並びの記録。図面そのものは入っていない)', open: '同じフォルダーの図面 (.vsd・.vsdx) を開いてください。' },
+  { exts: ['mpd'], name: 'Microsoft Project のデータベース', open: 'Microsoft Project で開いてください。Project で .mpp (2010 以降の形式) か XML で保存し直すと、このビューワでも表示できます。' },
+  { exts: ['mpw'], name: 'Microsoft Project のワークスペース (開いていた計画の一覧。計画そのものは入っていない)', open: '同じフォルダーの計画 (.mpp) を開いてください。' },
+  { exts: ['ldb', 'laccdb'], name: 'Microsoft Access のロック ファイル (データベースを開いている人の記録。データは入っていない)', open: 'データは同じ名前の .mdb・.accdb にあります。そちらを開いてください。' },
+  { exts: ['mdw'], name: 'Microsoft Access のワークグループ情報ファイル (利用者とパスワードの記録。データは入っていない)', open: 'データは .mdb にあります。そちらを開いてください。' },
+  { exts: ['adp', 'ade'], name: 'Microsoft Access のプロジェクト (SQL Server に繋ぐ画面のファイル。データは入っていない)', open: 'データは SQL Server にあります。Access 2010 以前で開いてください。' },
+  { exts: ['accdt'], name: 'Microsoft Access のテンプレート', open: 'Microsoft Access で開き、データベース (.accdb) を作ってから開いてください。' },
 ];
 const BY_EXT = new Map<string, Foreign>();
 for (const f of FOREIGN) for (const e of f.exts) BY_EXT.set(e, f);

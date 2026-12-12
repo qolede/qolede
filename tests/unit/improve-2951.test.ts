@@ -46,7 +46,12 @@ describe('表示できない形式の案内 (0.2951)', () => {
     expect(foreignFormatMessage('打合せ.MSG')).toMatch(/Outlook/);
     expect(foreignFormatMessage('a.one')).toMatch(/OneNote/);
     expect(foreignFormatMessage('a.oxps')).toMatch(/XPS/);
-    expect(foreignFormatMessage('工程表.mpp')).toBeNull();   // Project・Visio・Access は別に扱う
+    expect(foreignFormatMessage('工程表.mpp')).toBeNull();   // Project・Visio・Access の表示するものは別に扱う
+    // 【追加 0.3505】表示しない関わりのファイルは、形式の名前と開き方を出す
+    expect(foreignFormatMessage('系統図.VDX')).toMatch(/Visio 2003〜2010 の XML 図面.*\.vsdx/);
+    expect(foreignFormatMessage('台帳.laccdb')).toMatch(/ロック ファイル.*\.accdb/);
+    expect(foreignFormatMessage('工程.mpd')).toMatch(/Project のデータベース/);
+    expect(foreignFormatMessage('図面.vsd')).toBeNull();
     expect(foreignFormatMessage('a.vsdx')).toBeNull();
     expect(foreignFormatMessage('a.pdf')).toBeNull();
     expect(foreignFormatMessage('msg')).toBeNull();
