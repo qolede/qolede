@@ -8,6 +8,7 @@ import { JtdSheetSource, OfficeSheetSource } from '../formats/office/office-view
 import { TextView } from '../formats/text/text-view';
 import { TiffPager } from '../formats/image/tiff-pager';   // 【変更 0.1007】0.1006 まではこのファイルにあった
 import { CadRenderer } from '../formats/cad/cad-renderer';   // 【追加 0.937】色の見本を線と同じ色で塗る
+import type { StyleKind } from '../formats/cad/cad-style-filter';   // 【追加 0.2643】
 import { SvgLayers } from '../formats/image/svg-layers';   // 【変更 0.450】0.449 までは 15-file-info から
 import { StatusBar } from './status-bar';
 import { PdfOutline } from '../formats/pdf/pdf-outline';   // 【追加 0.1061】
@@ -69,7 +70,27 @@ const CadLayerSource = {
     r.draw();
   }
 };
+/** 【追加 0.2643】図面の色・線種で絞る一覧 (formats/cad/cad-style-filter)。レイヤの一覧 (CadLayerSource) と同じ形 */
+function cadStyleSource(kind: StyleKind) {
+  return {
+    infos() {
+      const r = window.currentCadRenderer;
+      if (!r) return [];
+      return r.styleInfo(kind).map(i => {
+        const hex = i.hex ? CadRenderer.resolveDisplayColor(i.hex, r.theme) : null;
+        return { key: i.key, name: i.name, visible: i.visible, count: i.count, hex, tip: hex ? '色: ' + i.name : null };
+      });
+    },
+    setVisible(key: string, on: boolean) { const r = window.currentCadRenderer; if (r) r.setStyleVisible(kind, key, on); },
+    setAll(on: boolean, onlyKey?: string) { const r = window.currentCadRenderer; if (r) r.setAllStyles(kind, on, onlyKey); },
+    invert() { const r = window.currentCadRenderer; if (r) r.invertStyles(kind); }
+  };
+}
+/** 【追加 0.2643】図面のときの欄の切り替え (レイヤ・色・線種) */
+const CAD_TABS: [string, string][] = [['layer', 'レイヤ'], ['color', '色'], ['ltype', '線種']];
 export const LayerPanel = {
+  /** 【追加 0.2643】図面の欄で出しているもの */
+  tab: 'layer' as 'layer' | StyleKind,
   // 【変更 0.388】レイヤーの欄は使うときに引く
   get el() { return pageEl('overlay-layers'); },
   open: false,
@@ -86,7 +107,7 @@ export const LayerPanel = {
     });
   },
   src() {
-    if (currentViewKind() === 'cad' && !!window.currentCadRenderer && !!window.currentCadRenderer.doc) return CadLayerSource;
+    if (currentViewKind() === 'cad' && !!window.currentCadRenderer && !!window.currentCadRenderer.doc) return LayerPanel.tab === 'layer' ? CadLayerSource : cadStyleSource(LayerPanel.tab);   // 【変更 0.2643】
     if (SvgLayers.active()) return SvgLayers;
     return null;
   },
@@ -127,7 +148,10 @@ export const LayerPanel = {
     const infos = src.infos();
     const shown = infos.filter(i => i.visible).length;
     const restore = opts.keep ? LayerPanel.remember() : null;
-    setHtml(LayerPanel.el, html`<div class="lp-head">レイヤ<span class="lp-count">${shown} / ${infos.length} 表示</span><button type="button" class="lp-close" data-close="1" title="レイヤを閉じる (L・Esc)">閉じる</button></div><div class="lp-actions"><button data-act="all">全表示</button><button data-act="none">全非表示</button><button data-act="invert">反転</button></div><div class="lp-list">${
+    const cad = currentViewKind() === 'cad';   // 【追加 0.2643】図面はレイヤ・色・線種を切り替える
+    const what = cad ? (CAD_TABS.find(t => t[0] === LayerPanel.tab) || CAD_TABS[0])[1] : 'レイヤ';
+    const head = cad ? html`<span class="lp-tabs" role="group" aria-label="絞り方">${CAD_TABS.map(([k, t]) => html`<button type="button" class="lp-tab" data-tab="${k}" aria-pressed="${String(LayerPanel.tab === k)}" title="${t}ごとに表示を絞ります">${t}</button>`)}</span>` : html`レイヤ`;
+    setHtml(LayerPanel.el, html`<div class="lp-head">${head}<span class="lp-count">${shown} / ${infos.length} 表示</span><button type="button" class="lp-close" data-close="1" title="レイヤを閉じる (L・Esc)">閉じる</button></div><div class="lp-actions"><button data-act="all">全表示</button><button data-act="none">全非表示</button><button data-act="invert">反転</button></div><div class="lp-list">${
       // 【変更 0.786】「単独」を、名前の付いた本物のボタンにし、チェックボックスの label の外に置く (Tab で来て Enter・Space で押せる)。
       // 0.766 までは label の中の span で、キーボードでは選べなかった (0.701 のレビューの CAD レイヤ単独キー操作)
       infos.length ? infos.map(i => html`<div class="lp-item${i.visible ? '' : ' off'}" data-layer="${i.key}"><label class="lp-label"><input type="checkbox"${i.visible ? ' checked' : ''}>${
@@ -137,8 +161,8 @@ export const LayerPanel = {
         i.hex ? html`<span class="lp-swatch" aria-hidden="true" title="${i.tip || 'レイヤの色'}" style="background:${safeCssColor(i.hex, '#ffffff')}"></span>` : ''
       }<span class="lp-name" title="${i.name}">${i.name}</span>${
         i.count != null ? html`<span class="lp-num">${i.count}</span>` : ''
-      }${i.hex ? html`<span class="lp-sr">${i.tip || 'レイヤの色'}</span>` : ''}</label><button type="button" class="lp-solo" data-solo="${i.key}" aria-label="${i.name} だけを表示" title="このレイヤだけを表示">単独</button></div>`)
-      : html`<div class="lp-item"><span class="lp-name">レイヤ情報がありません</span></div>`
+      }${i.hex ? html`<span class="lp-sr">${i.tip || 'レイヤの色'}</span>` : ''}</label><button type="button" class="lp-solo" data-solo="${i.key}" aria-label="${i.name} だけを表示" title="この${what}だけを表示">単独</button></div>`)
+      : html`<div class="lp-item"><span class="lp-name">${what === 'レイヤ' ? 'レイヤ情報' : what + 'の情報'}がありません</span></div>`
     }</div>`);
     if (restore) restore();
   },
@@ -193,6 +217,17 @@ export const LayerPanel = {
       const st = PdfOutline.current!;
       const p = Number(po.dataset.outlinePage);
       if (p >= 0 && p !== st.index()) st.go(p);
+      return;
+    }
+    // 【追加 0.2643】レイヤ・色・線種の切り替え
+    const tab = (e.target as HTMLElement).closest<HTMLElement>('[data-tab]');
+    if (tab) {
+      e.preventDefault();
+      e.stopPropagation();
+      const had = tab === document.activeElement;
+      LayerPanel.tab = (tab.dataset.tab === 'color' || tab.dataset.tab === 'ltype') ? tab.dataset.tab : 'layer';
+      LayerPanel.render();
+      LayerPanel.refocus('[data-tab]', 'tab', LayerPanel.tab, had);
       return;
     }
     const src = LayerPanel.src();

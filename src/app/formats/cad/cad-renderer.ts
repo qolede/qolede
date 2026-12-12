@@ -1,5 +1,7 @@
 import type { CadLayer, HatchPatLine } from '../../../cad-engine/model';   // 【追加 0.706】
 import { Bounds2D, CadArc, CadBlock, CadCircle, CadColor, CadDimension, CadDocument, CadEllipse, CadEntity, CadHatch, CadInsert, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadWipeout, CadXline, CoordinateTransform, DocumentPostProcessor, EntityProperties, PaperLayout, Point2D, SplineEvaluator } from '../../../cad-engine/index';   // 【追加 0.299】0.298 までは window から名前で使っていた
+import { CadStyleFilter } from './cad-style-filter';   // 【追加 0.2643】
+import type { StyleInfo, StyleKind } from './cad-style-filter';
 import { SxfRasterView } from './sxf-raster';   // 【追加 0.576】
 import { CadGrid } from './cad-grid';   // 【追加 0.1169】
 import { findFrames } from './cad-frames';   // 【追加 0.1170】
@@ -66,6 +68,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   declare _paperMmPerUnit: number;   // 【追加 0.601】今のシートの用紙座標 1 単位の mm
   declare _docBB: any;
   declare _cullRect: { minX: number; minY: number; maxX: number; maxY: number; } | null;
+  declare styleFilter: CadStyleFilter | null;   // 【追加 0.2643】色・線種で絞る (formats/cad/cad-style-filter)。図面ごとに作り直す
   declare _lwPol: { show: boolean; mmPerUnit: number; pxPerMm?: number; pxBaseMm?: number; } | undefined;
   declare _compositionScale: any;
   declare expandCut: boolean;   // 【追加 0.952】部分図の展開を上限で省いた (ステータスバーに出す)
@@ -99,6 +102,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     this.initialFit = 'both';   // 【追加 0.921】描いたときの合わせ方 (右の表示は ⚙ の「最初の倍率」)
     this.fitMode = 'both';      // 【追加 0.921】最後に合わせた方
     this.superSample = (superSample > 0) ? superSample : 1;
+    this.styleFilter = null;   // 【追加 0.2643】
     this.doc = null;
     this.margin = 10;
     this.maxSize = 1200;
@@ -391,6 +395,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   // シートを切り替えるときは setSheet() から同じ経路で描き直す。
   render(doc: CadDocument, sheetIndex?: number): void {
     this.doc = doc;
+    if (!this.styleFilter || this.styleFilter.doc !== doc) this.styleFilter = new CadStyleFilter(doc);   // 【追加 0.2643】図面を替えたら全部表示に戻す
     // 番号を指定されなかった = こちらが勝手に選んだ、という区別。
     // 【追加 0.133】勝手に選んだ用紙が「中身が何も映らない」ときだけ
     // モデル空間へ逃がすため (末尾の判定を参照)。利用者が選んだ
@@ -699,6 +704,28 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     // TIFF のページ送りが拡大率を維持するのとは意図的に違えている。
     // あちらは同じ図面の別ページを見比べる用途だが、シートは別の図面なので。
     this.render(this.doc, i);
+  }
+  // -------------------------------------------------------------------------------------------------
+  // 【追加 0.2643】色・線種の一覧と絞り (レイヤの欄の「色」「線種」)。描く対象の図形 (レイヤ別の仕分け) を数える
+  styleInfo(kind: StyleKind): StyleInfo[] {
+    if (!this.doc || !this.styleFilter) return [];
+    const caches = [this._byLayerCache || {}, ...(this._viewportClips || []).map((v: { layerCache: LayerCache }) => v.layerCache)];
+    return this.styleFilter.infos(kind, caches);
+  }
+  setStyleVisible(kind: StyleKind, key: string, on: boolean) {
+    if (!this.styleFilter) return;
+    this.styleFilter.setVisible(kind, key, on);
+    this._queueDraw();
+  }
+  setAllStyles(kind: StyleKind, on: boolean, onlyKey?: string) {
+    if (!this.styleFilter) return;
+    this.styleFilter.setAll(kind, this.styleInfo(kind), on, onlyKey);
+    this._queueDraw();
+  }
+  invertStyles(kind: StyleKind) {
+    if (!this.styleFilter) return;
+    this.styleFilter.invert(kind, this.styleInfo(kind));
+    this._queueDraw();
   }
   // -------------------------------------------------------------------------------------------------
   setLayerVisible(name: string, visible: boolean) {
@@ -1916,6 +1943,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   // 座標変換は toScreen() が持つので、ここでは「色・線幅・線種」を
   // 決めてから種類ごとの描画に振り分ける、という役割分担にしている。
   renderEntity(ent: CadEntity, layerColor: CadColor, compositionScale = 1.0) {
+    if (this.styleFilter?.hides(ent, layerColor)) return;   // 【追加 0.2643】色・線種で隠したもの
     const ctx = this.ctx;
     // 【追加 0.1185】ブロックの切り抜き (XCLIP) の付いた図形は、境界の多角形 (入れ子なら全部) で切り抜いて描く
     const clips = this._inClip ? undefined : DocumentPostProcessor.clips.get(ent);
