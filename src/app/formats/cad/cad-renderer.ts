@@ -1921,6 +1921,13 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   //
   // 座標変換は toScreen() が持つので、ここでは「色・線幅・線種」を
   // 決めてから種類ごとの描画に振り分ける、という役割分担にしている。
+  /** 【追加 0.3076】画面 (印刷の描き先でも) を十分に覆う四角 (x, y, 幅, 高さ)。反転の切り抜き・文字の枠を空ける塗りに使う */
+  _coverRect(): [number, number, number, number] {
+    const c = this.canvas as HTMLCanvasElement | null | undefined;
+    const w = Math.max(c?.width || 0, c?.clientWidth || 0, 1), h = Math.max(c?.height || 0, c?.clientHeight || 0, 1);
+    const pad = Math.max(w, h) * 64;
+    return [-pad, -pad, w + 2 * pad, h + 2 * pad];
+  }
   renderEntity(ent: CadEntity, layerColor: CadColor, compositionScale = 1.0) {
     const ctx = this.ctx;
     // 【追加 0.1185】ブロックの切り抜き (XCLIP) の付いた図形は、境界の多角形 (入れ子なら全部) で切り抜いて描く
@@ -1929,9 +1936,12 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
       ctx.save();
       for (const poly of clips) {
         ctx.beginPath();
+        // 【追加 0.3076】反転した切り抜きは、画面より広い四角と境界を 1 つおきで切り、境界の外だけを残す
+        const inv = DocumentPostProcessor.invClips.has(poly);
+        if (inv) { const r = this._coverRect(); ctx.rect(r[0], r[1], r[2], r[3]); }
         poly.forEach((q, i) => { const p = this.toScreen(q.x, q.y); if (i) ctx.lineTo(p[0], p[1]); else ctx.moveTo(p[0], p[1]); });
         ctx.closePath();
-        ctx.clip();
+        if (inv) ctx.clip('evenodd'); else ctx.clip();
       }
       this._inClip = true;
       try { this.renderEntity(ent, layerColor, compositionScale); } finally {
@@ -2749,8 +2759,8 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
       if (tbLoops.length) {
         // 画面より広い四角と文字の枠を 1 つおきで切り抜くと、文字の枠の外だけが残る (座標は画面の上。変換は掛かっていない)
         const cut = new Path2D();
-        const cw = ctx.canvas.width, chh = ctx.canvas.height, pad = Math.max(cw, chh) * 4;
-        cut.rect(-pad, -pad, cw + 2 * pad, chh + 2 * pad);
+        const r = this._coverRect();
+        cut.rect(r[0], r[1], r[2], r[3]);
         for (const loop of tbLoops) {
           const p0 = this.toScreen(loop[0].x, loop[0].y, this._scratchPt1);
           cut.moveTo(p0[0], p0[1]);
