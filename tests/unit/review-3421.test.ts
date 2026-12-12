@@ -4,7 +4,8 @@ import { describe, expect, test } from 'vitest';
 import fs from 'node:fs';
 import { CadArc, CadCircle, CadHatch, CadPoint, CadSolid, DxfReader, TransferPack, TransferShare } from '../../src/cad-engine/index';
 import { rehydrateCadDocument } from '../../src/app/formats/cad/cad-worker-pool';
-import { PdfFacts, unhashNames } from '../../src/app/formats/pdf/pdf-facts';
+import { PdfFacts } from '../../src/app/formats/pdf/pdf-facts';
+import { unhashNames } from '../../src/app/formats/pdf/pdf-facts-scan';   // 【変更 0.3571】pdf-facts-scan へ移した
 import { SvgParse } from '../../src/app/formats/image/svgz';
 
 const enc = (s: string) => { const u = new TextEncoder().encode(s); return u.buffer.slice(u.byteOffset, u.byteOffset + u.byteLength) as ArrayBuffer; };
