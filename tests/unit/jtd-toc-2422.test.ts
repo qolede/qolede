@@ -23,14 +23,15 @@ const runsOf = (units: number[]) => {
 };
 
 describe('一太郎の目次のリーダー', () => {
-  test('リーダーのレコードの種類 (100・101・1) を印にし、後ろがページ番号。ほかの種類は印なし', () => {
+  test('リーダーのレコードの種類を印にし、後ろがページ番号', () => {
     for (const k of [100, 101, 1]) {
       const rs = runsOf([...chars('１　趣旨'), ...leaderRec(k), ...inline(0, 1, [3]), ...chars('12　　'), 0x0a]);
       const i = rs.findIndex(r => r.leader !== undefined);
       expect(rs[i].leader).toBe(k);
       expect(rs.slice(i + 1).map(r => r.text).join('')).toBe('12　　');
     }
-    expect(runsOf([...chars('見出し'), ...leaderRec(102), ...inline(0, 1, [3]), ...chars('3'), 0x0a]).some(r => r.leader !== undefined)).toBe(false);
+    // 【変更 0.2424】ほかの種類も印を付ける (ページ番号は右端へ、線は引かない)
+    expect(runsOf([...chars('見出し'), ...leaderRec(102), ...inline(0, 1, [3]), ...chars('3'), 0x0a]).find(r => r.leader !== undefined)!.leader).toBe(102);
   });
   test('目次の行は見出し・リーダー・ページ番号の箱に分ける (ページ番号の後ろの空白は描かない)', async () => {
     const page = { paperMm: [210, 297], marginsMm: [30, 30, 30, 30], charsPerLine: 40, linesPerPage: 40, fontPt: 10.5, columns: 1, colGapMm: 0, vertical: false, pageStart: 1, headers: [] };
