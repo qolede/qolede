@@ -10,6 +10,8 @@ export interface Cfb {
   sub(...names: string[]): string[];
   at(...names: string[]): Uint8Array | null;
   stream(name: string): Uint8Array | null;
+  /** 【追加 0.3143】これまでに読んだ流れのうち、ファイルが途中で切れていて目次の大きさより短くしか読めなかったものの名前 */
+  short?(): string[];
 }
 /** 文書の概要 (表題・作成者・日時など) */
 export interface DocProps { title?: string; subject?: string; creator?: string; lastModifiedBy?: string; created?: Date; modified?: Date; pages?: number; application?: string; }
@@ -71,10 +73,16 @@ export function readCfb(buffer: ArrayBuffer): Cfb {
     }
     return out;
   };
+  // 【追加 0.3143】読んだ流れが目次の大きさに足りないか (ファイルの外を指す鎖・途中で切れたファイル)。黙って短く読むだけだったので、
+  // 開いた側が「途中で切れている」と知らせられるように名前を残す (一太郎の見本の Report11.jwc の類、ezpz・rjtd は読めない所で止める)
+  let bigGot = 0, bigOutside = false;
+  const dirCut = () => bigOutside;
+  const shortNames = new Set<string>();
   const readBig = (start: number, size?: number) => {
     let secs = chain(start, fat);
     // 【修正 0.185】ファイルの外を指す鎖はそこで打ち切る (中身の無い 0 を大量に確保しない)
     const outside = secs.findIndex(s => secOff(s) >= u8.length);
+    bigOutside = outside >= 0;
     if (outside >= 0) secs = secs.slice(0, outside);
     const out = new Uint8Array(size !== undefined ? Math.min(size, secs.length * secSize) : secs.length * secSize);
     let p = 0;
@@ -83,12 +91,15 @@ export function readCfb(buffer: ArrayBuffer): Cfb {
       const o = secOff(s);
       const n = Math.min(secSize, out.length - p, Math.max(0, u8.length - o));
       out.set(u8.subarray(o, o + n), p);
+      bigGot = p + n;
       p += secSize;
     }
+    if (!secs.length) bigGot = 0;
     return out;
   };
   // ディレクトリ
   const dirBytes = readBig(dirStart);
+  if (dirCut()) shortNames.add('(目次)');   // 【追加 0.3143】目次の鎖がファイルの外へ出る = ファイルが途中で切れていて、後ろの流れの名前も分からない
   const ents: CfbEntry[] = [];
   for (let o = 0; o + 128 <= dirBytes.length; o += 128) {
     const ddv = new DataView(dirBytes.buffer, dirBytes.byteOffset + o, 128);
@@ -101,7 +112,7 @@ export function readCfb(buffer: ArrayBuffer): Cfb {
     });
   }
   const root = ents[0];
-  if (!root) throw new OfficeError('Office 97-2003 形式のファイルとして読めませんでした (目次がありません)。');
+  if (!root) throw new OfficeError('Office 97-2003 形式のファイルとして読めませんでした (' + (dirCut() ? 'ファイルが途中で切れていて、' : '') + '目次がありません)。');   // 【変更 0.3143】切れていればそう書く
   // ミニストリーム (小さな流れはここにまとめて入っている)
   // 【変更 0.382】初めて要るときに読み、読んだものを返す
   let mini: { fat: Uint32Array; stream: Uint8Array } | null = null;
@@ -113,6 +124,11 @@ export function readCfb(buffer: ArrayBuffer): Cfb {
     return mini;
   };
   const readStream = (e: CfbEntry) => {
+    const got = readStreamRaw(e);
+    if (got.length < e.size || (e.size >= miniCutoff && bigGot < Math.min(e.size, got.length))) shortNames.add(e.name);
+    return got;
+  };
+  const readStreamRaw = (e: CfbEntry) => {
     if (e.size < miniCutoff) {
       const { fat: miniFat, stream: miniStream } = ensureMini();
       const secs = chain(e.start, miniFat);
@@ -122,6 +138,7 @@ export function readCfb(buffer: ArrayBuffer): Cfb {
         if (p >= out.length) break;
         const o = s * miniSize;
         const n = Math.min(miniSize, out.length - p);
+        if (o + n > miniStream.length) shortNames.add(e.name);   // 【追加 0.3143】ミニストリームが途中で切れている
         out.set(miniStream.subarray(o, o + n), p);
         p += miniSize;
       }
@@ -181,7 +198,8 @@ export function readCfb(buffer: ArrayBuffer): Cfb {
     stream(n: string) {
       const e = top.get(n.toLowerCase());
       return e && e.type === 2 ? readStream(e) : null;
-    }
+    },
+    short: () => [...shortNames]
   };
 }
 

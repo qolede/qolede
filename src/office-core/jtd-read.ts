@@ -229,11 +229,13 @@ export function readJtdSheets(cfb: Cfb): { sheets: JtdSheet[]; active: number } 
   let byInfo: { sheets: JtdSheet[]; active: number } | null = null;
   try { byInfo = sheetsByInfo(cfb); } catch (e) { byInfo = null; }
   if (byInfo) return byInfo.sheets.length > 1 ? byInfo : null;
-  const docs = cfb.sub('ObjectSheets', 'DocSheet').filter(n => /^DOCS_\d{4}$/.test(n)).sort()
+  // 【変更 0.3143】格納庫の名前は DOCS_ + 16 進 4 桁 (sheetsByInfo と同じ)。0.3142 までは 10 進の 4 桁だけを拾い、DOCS_000A ほかを落としていた
+  const docId = (n: string) => parseInt(n.slice(5), 16);
+  const docs = cfb.sub('ObjectSheets', 'DocSheet').filter(n => /^DOCS_[0-9A-F]{4}$/i.test(n)).sort((x, y) => docId(x) - docId(y))
     .filter(n => cfb.at('ObjectSheets', 'DocSheet', n, 'DocumentText'));
   if (!docs.length) return null;
   const utf16 = (b: Uint8Array, p: number, n: number) => p + n * 2 <= b.length ? new TextDecoder('utf-16le').decode(b.subarray(p, p + n * 2)) : null;
-  const names: string[] = [];
+  const names: string[] = [], byId = new Map<number, string>();
   let active = 0, rootName = '';
   const info = cfb.at('ObjectSheets', 'SheetInfo');
   if (info && info.length >= 62) {
@@ -246,16 +248,20 @@ export function readJtdSheets(cfb: Cfb): { sheets: JtdSheet[]; active: number } 
   if (items && items.length >= 4) {
     const v = new DataView(items.buffer, items.byteOffset, items.length);
     let p = 4;
-    for (let i = 0; i < v.getUint32(0, true) && i < docs.length && p + 8 <= items.length; i++) {
+    for (let i = 0; i < v.getUint32(0, true) && i < 256 && p + 8 <= items.length; i++) {
       const n = v.getUint32(p + 4, true);
       if (n > 64) break;
       const name = utf16(items, p + 8, n);
       if (name === null) break;
       names.push(name);
-      p += 8 + n * 2 + 30;
+      // 【追加 0.3143】項目の終わりの 30 バイトの先頭の LE32 が格納庫の番号 (sheetsByInfo と同じ)。名前は番号で当てる (並び順では
+      // 格納庫が抜けた文書で名前がずれる)
+      const at = p + 8 + n * 2;
+      if (at + 30 <= items.length) byId.set(v.getUint32(at, true), name);
+      p = at + 30;
     }
   }
   const sheets: JtdSheet[] = [{ name: rootName || 'Sheet1', bytes: null, root: true }];
-  docs.forEach((d, i) => sheets.push({ name: names[i] || 'Sheet' + (i + 2), dir: d, bytes: cfb.at('ObjectSheets', 'DocSheet', d, 'DocumentText') }));   // 【変更 0.260】dir: 格納庫の名前
+  docs.forEach((d, i) => sheets.push({ name: byId.get(docId(d)) || (byId.size ? '' : names[i]) || 'Sheet' + (i + 2), dir: d, bytes: cfb.at('ObjectSheets', 'DocSheet', d, 'DocumentText') }));   // 【変更 0.260】dir: 格納庫の名前
   return { sheets, active };
 }
