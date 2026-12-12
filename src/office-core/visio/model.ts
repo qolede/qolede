@@ -27,6 +27,10 @@ export interface VShape {
   children: VShape[];
   /** 貼った画像 (Foreign)。bytes は中身、kind は png・jpeg・emf・wmf・bmp など */
   foreign: { bytes: Uint8Array; kind: string } | null;
+  /** 【追加 0.2933】.vsd: 自分の形の一覧を持てば、マスターの形は使わない (行ごとに継承しない) */
+  geomOwn?: boolean;
+  /** 【追加 0.2933】.vsd: 差し込み (フィールド) の値。文字の U+FFFC に順に入れる */
+  fields?: string[];
 }
 export interface VMaster { id: number; name: string; shapes: VShape[]; byId: Map<number, VShape>; }
 export interface VStyle { id: number; lineStyle: number | null; fillStyle: number | null; textStyle: number | null; cells: Map<string, string>; sections: Map<string, VSection>; }
@@ -162,6 +166,8 @@ export class Resolver {
   }
   /** 形の区画 (Geometry) を、番号の順に、行を継承して並べる */
   geometry(chain: VShape[]): { cells: (n: string) => string | null; rows: { t: string; c: (n: string) => string | null }[] }[] {
+    const own = chain.findIndex(s => s.geomOwn);
+    if (own >= 0) chain = chain.slice(0, own + 1);
     const keys = new Set<string>();
     for (const s of chain) for (const sec of s.sections.values()) if (sec.n === 'Geometry') keys.add(sec.ix);
     const out = [];
@@ -519,8 +525,10 @@ function geomItems(ctx: Ctx, chain: VShape[], get: (n: string) => string | null,
   }
 }
 function textItems(ctx: Ctx, chain: VShape[], get: (n: string) => string | null, m: Matrix2D) {
-  const runs = chain.find(c => c.text && c.text.length)?.text;
+  let runs = chain.find(c => c.text && c.text.length)?.text;
   if (!runs || num(get('HideText'), 0)) return;
+  const fields = chain.find(c => c.fields?.length)?.fields;
+  if (fields) { let fi = 0; runs = runs.map(r => ({ ...r, text: r.text.replace(/\uFFFC/g, () => fields[fi++] ?? '') })); }
   if (!runs.some(r => r.text.trim())) return;
   const res = ctx.res;
   const W = num(get('Width'), 0), H = num(get('Height'), 0);
