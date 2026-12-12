@@ -19,12 +19,13 @@
 import { bundled, bundledDataUrl, importBundled } from '../../../common/bundled-code';
 import { ignored } from '../../../common/ignore';
 import { OfficeCore } from '../../../office-core/index';
+import { metafileSvgSized as metafileSvg, wmfExtent } from '../../../office-core/metafile';   // 【追加 0.3528】WMF・EMF の図
 import type { DocProps } from '../../../office-core/cfb';
 import pptGz from '../../../vendor/pptjs/pptjs.mjs.gz.b64.txt?pack';
 import { unpackGzipBase64 } from '../../../common/base64';   // 【追加 0.1241】
 
 /** 部品の文書 (必要な所だけ) */
-interface PptAsset { id: string; mimeType?: string; bytes: Uint8Array; unsupported?: boolean }
+export interface PptAsset { id: string; mimeType?: string; bytes: Uint8Array; unsupported?: boolean }
 interface PptDoc {
   size: { width: number; height: number };
   slides: unknown[];
@@ -46,13 +47,29 @@ async function startPptJs(): Promise<PptJs> {
 function pptJs() { if (!modPromise) { modPromise = startPptJs(); modPromise.catch(() => { modPromise = null; }); } return modPromise; }
 
 // 画像のバイト列を data: URL に (SVG の <image> に入れる)
-function dataUrl(a: PptAsset): string | undefined {
-  if (a.unsupported || !a.bytes || !a.bytes.length) return undefined;
+// 【変更 0.3528】部品が「対応しない」とした WMF (と EMF) は、Qolédé の描き手 (RTF・.doc と同じ metafileSvg) で SVG にして出す。
+// 0.3527 までは出さなかった (図が抜けた)
+export function dataUrl(a: PptAsset): string | undefined {
+  if (!a.bytes || !a.bytes.length) return undefined;
+  const meta = /^image\/(?:x-)?(wmf|emf)$/i.exec(a.mimeType || '');
+  if (meta) {
+    const kind = meta[1].toLowerCase();
+    let svg: string | null = null;
+    try {
+      const ext = kind === 'wmf' ? wmfExtent(a.bytes) : [1, 1];
+      svg = ext ? metafileSvg(kind, a.bytes, ext[0], ext[1]) : null;
+    } catch (e) { ignored('描けない図は出さない', e); }
+    return svg ? 'data:image/svg+xml;base64,' + base64Of(new TextEncoder().encode(svg)) : undefined;
+  }
+  if (a.unsupported) return undefined;
   const mime = /^image\/(png|jpeg|gif|bmp|webp|tiff|svg\+xml)$/i.test(a.mimeType || '') ? a.mimeType : null;
   if (!mime) return undefined;
+  return 'data:' + mime + ';base64,' + base64Of(a.bytes);
+}
+function base64Of(b: Uint8Array) {
   let s = '';
-  for (let i = 0; i < a.bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, Array.from(a.bytes.subarray(i, i + 0x8000)));
-  return 'data:' + mime + ';base64,' + btoa(s);
+  for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode.apply(null, Array.from(b.subarray(i, i + 0x8000)));
+  return btoa(s);
 }
 
 /** 部品の出した SVG (1 枚) に CSS を入れ、<img> で見られる 1 つの SVG 文書にする */
