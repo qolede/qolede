@@ -31,3 +31,25 @@ export function metafileSvg(kind: string, data: Uint8Array, ewHmm: number, ehHmm
   return Jtd.wmfSvg(wrap)?.svg ?? null;
 }
 
+/** 【追加 0.3468】WMF の大きさの比 (置ける形の頭の範囲か、SETWINDOWEXT の幅・高さ)。分からなければ null */
+export function wmfExtent(b: Uint8Array): [number, number] | null {
+  if (b.length < 22) return null;
+  const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
+  let p = 0;
+  if (b[0] === 0xD7 && b[1] === 0xCD && b[2] === 0xC6 && b[3] === 0x9A) {
+    const w = Math.abs(dv.getInt16(10, true) - dv.getInt16(6, true)), h = Math.abs(dv.getInt16(12, true) - dv.getInt16(8, true));
+    if (w > 0 && h > 0) return [w, h];
+    p = 22;
+  }
+  for (p += 18; p + 6 <= b.length;) {
+    const size = dv.getUint32(p, true) * 2, fn = dv.getUint16(p + 4, true);
+    if (size < 6) break;
+    if (fn === 0x020C && p + 10 <= b.length) {
+      const h = Math.abs(dv.getInt16(p + 6, true)), w = Math.abs(dv.getInt16(p + 8, true));
+      return w > 0 && h > 0 ? [w, h] : null;
+    }
+    p += size;
+  }
+  return null;
+}
+
