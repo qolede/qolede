@@ -108,7 +108,8 @@ const OfficeView_ = {
     Busy.show(el, '文書を読み込んでいます').el.classList.add('oc-loading');   // 【変更 0.864】待ちの表示を共通の型に (外すのは el を空にしたとき)
     let buf: ArrayBuffer, sn: { zip?: boolean; kind?: string | null; info?: any; sheets?: any; mainSize?: number; odf?: string };
     let flat = '';   // 【追加 0.1136】フラット XML なら flat-docx・flat-pptx・flat-xlsx (形式の名前に使う)
-    let flatOdf: ArrayBuffer | null = null;   // 【追加 0.3181】1 つの XML の OpenDocument の元のバイト列 (ライブラリで開けなかったときは、これを内蔵の読み取りで開く)
+    let flatOdf: ArrayBuffer | null = null;   // 【追加 0.3181】1 つの XML の OpenDocument の元のバイト列 (ライブラリで開けなかったときは、これを内蔵の読み取りで開く)。【変更 0.3182】odg・odm を組み直したときも
+    let standIn = '';   // 【追加 0.3182】odp・odt の形に組み直した odg・odm の元の種類 (形式の名前に使う)
     try {
       // 【変更 0.2871】300 MB (OFFICE_FILE_BYTES) を超える文書は、案内と「開く」を出して、押されてから読む (shell/big-file。上限 1 GB)。0.2870 までは断っていた
       { const size = fileOf(fileData).size; if (BigFile.needsAsk('office', fileData, size)) { OfficeView.dispose(); el.textContent = ''; el.style.display = 'none'; BigFile.ask('office', fileData, size); return; } }
@@ -135,10 +136,21 @@ const OfficeView_ = {
         if (fz && OoxmlLib.odfLibKind(fz.kind)) {
           flatOdf = buf;
           buf = fz.zip.buffer as ArrayBuffer;
-          flat = 'f' + fz.kind;
+          flat = 'f' + (fz.from || fz.kind);   // 【変更 0.3182】.fodg・.fodm は元の種類の名前
         }
       }
       sn = await OfficeCore.sniff(buf);
+      // 【追加 0.3182】ZIP の odg (図形描画)・odm (マスター文書) は、odp・odt の形に組み直して表示用ライブラリで開く。
+      // 0.3181 までは内蔵の読み取り (簡易表示) だけで、図形の塗り・線の形・文字の折り返し、マスター文書の章番号などが出なかった
+      if (sn.zip && !flatOdf && OfficeCore.odfStandInKind(sn.odf)) {
+        const si = await OfficeCore.odfStandInZip(buf, sn.odf as string);
+        if (si) {
+          flatOdf = buf;
+          buf = si.zip.buffer as ArrayBuffer;
+          standIn = si.from;
+          sn = await OfficeCore.sniff(buf);
+        }
+      }
     } catch (e) {
       if (!stale()) OfficeView.fail(e);
       return;
@@ -154,7 +166,7 @@ const OfficeView_ = {
     const libKind = sn.kind || (legacy ? ({ doc: 'docx', xls: 'xlsx', ppt: 'pptx' } as Record<string, string>)[legacy] : null) || OoxmlLib.odfLibKind(odf);
     if (libKind) {
       // 【修正 0.506】古い形式は、形式の名前と文書のプロパティを元の形式のものにする (0.485 〜 0.503 は .doc が「Word 文書 (Office Open XML)」と出て、表題・作成者も消えた)
-      OfficeView.infoCache.set(fileOf(fileData), { format: legacy || flat || odf || libKind, kind: libKind === 'xlsx' ? 'sheet' : (libKind === 'pptx' ? 'slides' : 'word'),
+      OfficeView.infoCache.set(fileOf(fileData), { format: legacy || flat || standIn || odf || libKind, kind: libKind === 'xlsx' ? 'sheet' : (libKind === 'pptx' ? 'slides' : 'word'),
         info: legacy ? OfficeCore.oleProps(buf) : sn.info, sheets: sn.sheets, pages: 0, lib: true });
       // 【変更 0.394】docx はライブラリを LIB_WAIT_MS だけ待ち、終わらなければ内蔵の表示 (簡易表示) にする。
       // ライブラリは 1 MB ほどの docx で 30〜45 秒かかり (この PC)、そのあいだ「読み込んでいます…」のままだった
