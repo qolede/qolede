@@ -196,6 +196,13 @@
         .ifc-body { flex: 1; min-height: 0; display: flex; }
         .ifc-gl { flex: 1 1 46%; min-width: 0; position: relative; overflow: hidden; border-inline-end: 1px solid rgba(128, 128, 128, 0.35); }
         .ifc-gl-info { position: absolute; inset-inline-start: 8px; top: 6px; inset-inline-end: 8px; z-index: 1; font-size: 0.86em; opacity: 0.85; pointer-events: none; text-shadow: 0 0 3px var(--view-panel); }
+        .ifc-cut { position: absolute; inset-inline-start: 8px; bottom: 6px; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; font-size: 12px; padding: 3px 6px; background: var(--view-panel); border: 1px solid rgba(128, 128, 128, 0.45); border-radius: 4px; opacity: 0.92; max-width: calc(100% - 16px); }
+        .ifc-cut select, .ifc-cut button { font-size: 12px; color: inherit; background: transparent; border: 1px solid rgba(128, 128, 128, 0.55); border-radius: 3px; padding: 1px 6px; }
+        .ifc-cut button[aria-pressed="true"] { background: rgba(192, 64, 64, 0.25); }
+        .ifc-cut input[type=range] { width: 9em; }
+        .ifc-cut-val { opacity: 0.85; white-space: nowrap; }
+        .ifc-bar .ifc-cut { position: static; padding: 0; background: transparent; border: 0; opacity: 1; max-width: none; margin-inline-start: auto; }
+        @media print { .ifc-cut { display: none; } }
         .ifc-gl-load { position: absolute; inset-inline-start: 8px; top: 2.2em; z-index: 1; font-size: 12px; padding: 2px 10px; cursor: pointer; color: inherit; background: var(--view-panel); border: 1px solid rgba(128, 128, 128, 0.55); border-radius: 4px; }
         .ifc-tree { flex: 0 1 26%; min-width: 0; overflow: auto; padding: 6px 8px 120px; border-inline-end: 1px solid rgba(128, 128, 128, 0.35); outline-offset: -2px; }
         .ifc-side { flex: 0 1 28%; min-width: 0; overflow: auto; padding: 8px 14px 120px; outline-offset: -2px; }

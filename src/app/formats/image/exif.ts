@@ -30,17 +30,20 @@ export const Exif = {
   },
   fromJpeg(buf: ArrayBuffer): Record<string, any> | null {
     const dv = new DataView(buf);
-    if (dv.getUint16(0) !== 0xFFD8) return null;
+    if (dv.byteLength < 4 || dv.getUint16(0) !== 0xFFD8) return null;   // 【修正 0.2661】2 バイトに満たない切れ端で RangeError になった
     let off = 2;
     while (off + 4 < dv.byteLength) {
       if (dv.getUint8(off) !== 0xFF) break;
       // 【追加 0.696】印の前の詰め物の FF は飛ばす (JPEG の決まり T.81 B.1.1.2)。0.680 までは FF の次を印とみて、長さの位置を誤り Exif を見失った (0.680 のレビューの JPEG マーカー)
       while (off + 2 < dv.byteLength && dv.getUint8(off + 1) === 0xFF) off++;
+      // 【修正 0.2661】詰め物を飛ばした後の長さの位置がファイルの外なら終わる。0.2660 までは、詰め物の FF が終わり近くまで続く
+      // 切れた写真で RangeError を投げた (呼び手が受けるので画面には出ないが、Exif の無い写真と同じ扱いにする。19 回目のレビューの見送り)
+      if (off + 4 > dv.byteLength) break;
       const marker = dv.getUint8(off + 1);
       // 【追加 0.696】長さを持たない印 (TEM・RST0〜7) はその 2 バイトだけ進む
       if (marker === 0x01 || (marker >= 0xD0 && marker <= 0xD7)) { off += 2; continue; }
       const size = dv.getUint16(off + 2);
-      if (marker === 0xE1) {
+      if (marker === 0xE1 && off + 10 <= dv.byteLength) {   // 【修正 0.2661】印「Exif」までが入っているときだけ
         const sig = String.fromCharCode(dv.getUint8(off + 4), dv.getUint8(off + 5),
           dv.getUint8(off + 6), dv.getUint8(off + 7));
         if (sig === 'Exif') return Exif._readTiff(dv, off + 10);
