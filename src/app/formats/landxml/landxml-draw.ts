@@ -32,7 +32,30 @@ interface Box { x0: number; y0: number; x1: number; y1: number }
 interface Surf { name: string; side: string; design: boolean; pts: P2[] }
 interface Sect { sta: number; name: string; surfs: Surf[] }
 interface Prof { name: string; pts: P2[]; ground: boolean }
-interface Align { name: string; staStart: number; plan: P2[]; cum: number[]; total: number; profs: Prof[]; sects: Sect[] }
+interface Align { name: string; staStart: number; plan: P2[]; cum: number[]; total: number; profs: Prof[]; sects: Sect[]; eqs: StaEq[] }
+/** 【追加 0.3392】測点の付け替え (StaEquation)。internal は続いた内部の測点 (線形の始まりの測点 + 線形に沿った距離)、back・ahead はそこでの前後の表示の測点 */
+interface StaEq { internal: number; back: number; ahead: number }
+/**
+ * 【追加 0.3392】内部の測点を、測点の付け替え (StaEquation) を当てた表示の測点にする。付け替えが無ければそのまま。
+ * LandXML 1.2 の StaEquation: staInternal (内部の測点) の所で、表示の測点が staBack から staAhead に変わる。縦断 (PVI)・横断 (CrossSect) の
+ * sta は内部の測点 (続いた値) として読む。0.2911 までは付け替えを見ず、付け替えの後ろの目盛り・横断の測点の名前が内部の値のまま出た
+ */
+export function displaySta(eqs: StaEq[], s: number): number {
+  let off = 0;
+  for (const e of eqs) { if (e.internal <= s + 1e-9) off = e.ahead - e.internal; else break; }
+  return s + off;
+}
+/** 【追加 0.3392】線形の StaEquation を読む (内部の測点の順。値の足りないものは使わない) */
+export function readStaEquations(al: Element): StaEq[] {
+  const out: StaEq[] = [];
+  for (const e of Array.from(al.children)) {
+    if (e.localName !== 'StaEquation') continue;
+    const internal = Number(e.getAttribute('staInternal')), ahead = Number(e.getAttribute('staAhead'));
+    const back = e.getAttribute('staBack') !== null ? Number(e.getAttribute('staBack')) : internal;
+    if (Number.isFinite(internal) && Number.isFinite(ahead) && e.getAttribute('staInternal') !== null && e.getAttribute('staAhead') !== null) out.push({ internal, back: Number.isFinite(back) ? back : internal, ahead });
+  }
+  return out.sort((a, b) => a.internal - b.internal);
+}
 interface Cg { name: string; code: string; p: P2; z: number | null }
 interface Model {
   aligns: Align[]; cg: Cg[]; tin: string; tinFaces: number; tinPts: number;
@@ -61,6 +84,11 @@ const niceStep = (raw: number) => {
   if (!(raw > 0)) return 1;
   const e = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / e;
   return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * e;
+};
+/** 【追加 0.3392】測点の文字。付け替えがあり値が変わるときは内部の測点も添える */
+const staText = (a: { eqs: StaEq[] }, s: number, d: number) => {
+  const v = displaySta(a.eqs, s);
+  return Math.abs(v - s) > 1e-9 ? fmt(v, d) + ' m (内部 ' + fmt(s, d) + ' m)' : fmt(s, d) + ' m';
 };
 const fmt = (n: number, d = 3) => (Math.abs(n) < Math.pow(10, -d) / 2 ? 0 : n).toLocaleString('ja-JP', { maximumFractionDigits: d, minimumFractionDigits: 0 });   // -0 は 0 と出す
 const el = (tag: string, attrs: Record<string, string | number>, parent?: Element, text?: string) => {
@@ -311,7 +339,9 @@ const Read = {
         for (let i = 1; i < q.length; i++) if (sta <= q[i][0]) { const t = (sta - q[i - 1][0]) / ((q[i][0] - q[i - 1][0]) || 1); return q[i - 1][1] + (q[i][1] - q[i - 1][1]) * t; }
         return q[q.length - 1][1];
       } : null;
-      aligns.push({ name: al.getAttribute('name') || '線形', staStart: Number(al.getAttribute('staStart')) || 0, plan, cum, total, profs, sects: csEl ? Read.sections(csEl, zAt) : [] });
+      const eqs = readStaEquations(al);   // 【追加 0.3392】
+      if (eqs.length) notes.push('線形「' + (al.getAttribute('name') || '').trim() + '」は測点の付け替え (StaEquation) が ' + eqs.length + ' か所あります。目盛り・縦断・横断の測点は付け替えた後の値で出します');
+      aligns.push({ name: al.getAttribute('name') || '線形', staStart: Number(al.getAttribute('staStart')) || 0, plan, cum, total, profs, sects: csEl ? Read.sections(csEl, zAt) : [], eqs });
     }
     const cg: Cg[] = [];
     // 【追加 0.796】座標を書かずに pntRef で別の点を指す CgPoint は、指された点 (name) の座標を使う。0.762 までは読み落とした
@@ -1201,7 +1231,7 @@ export const LandXmlDraw = {
       const keep = () => { const s = LandXmlDraw.stage; LandXmlDraw.keepView = s ? { cx: s.cx, cy: s.cy, k: s.k } : null; };
       const go = (d: number) => { keep(); LandXmlDraw.sectAt = (LandXmlDraw.sectAt + d + ss.length) % ss.length; LandXmlDraw.build(); };
       bar.appendChild(btn('◀', '前の測点', () => go(-1)));
-      bar.appendChild(sel(ss.slice(0, 5000).map((s, i) => [String(i), (s.name || '測点') + ' (' + fmt(s.sta, 3) + ' m)']), String(LandXmlDraw.sectAt), v => { keep(); LandXmlDraw.sectAt = Number(v); LandXmlDraw.build(); }, '測点'));
+      bar.appendChild(sel(ss.slice(0, 5000).map((s, i) => [String(i), (s.name || '測点') + ' (' + staText(al, s.sta, 3) + ')']), String(LandXmlDraw.sectAt), v => { keep(); LandXmlDraw.sectAt = Number(v); LandXmlDraw.build(); }, '測点'));
       bar.appendChild(btn('▶', '次の測点', () => go(1)));
     }
     bar.appendChild(btn('全体', '全体が入るように合わせる (0)', () => LandXmlDraw.fit()));
@@ -1362,10 +1392,24 @@ export const LandXmlDraw = {
       const pts = a.plan.map(W);
       el('polyline', { class: 'ld-align' + (ai === LandXmlDraw.alignAt ? ' on' : ''), points: pts.map(p => p[0].toFixed(3) + ',' + p[1].toFixed(3)).join(' ') }, g);
       // 測点の目盛り
+      // 【変更 0.3392】測点の付け替え (StaEquation) があれば、区間ごとに表示の測点のきりの良い所に置き、付け替えの所に「前 = 後」を出す
       const step = a.total / 20 <= 20 ? 20 : niceStep(a.total / 20);
-      const first = Math.ceil(a.staStart / step) * step;
+      const ticks: { s: number; lab: string; eq?: boolean }[] = [];
+      const bounds = [a.staStart, ...a.eqs.map(e => e.internal).filter(v => v > a.staStart && v < a.staStart + a.total), a.staStart + a.total];
+      for (let bi = 0; bi + 1 < bounds.length && ticks.length < 400; bi++) {
+        const lo = bounds[bi], hi = bounds[bi + 1], off = displaySta(a.eqs, lo) - lo;
+        for (let disp = Math.ceil((lo + off) / step) * step; disp - off <= hi + 1e-9 && ticks.length < 400; disp += step) {
+          if (disp - off >= hi - 1e-9 && bi + 2 < bounds.length) break;   // 付け替えの所は次の区間で
+          ticks.push({ s: disp - off, lab: step === 20 ? 'No.' + fmt(disp / 20, 2) : fmt(disp, 1) });
+        }
+      }
+      for (const e of a.eqs) if (e.internal >= a.staStart && e.internal <= a.staStart + a.total) {
+        for (let i = ticks.length - 1; i >= 0; i--) if (!ticks[i].eq && Math.abs(ticks[i].s - e.internal) < 1e-6) ticks.splice(i, 1);   // 同じ所の目盛りは付け替えの印にまとめる
+        ticks.push({ s: e.internal, lab: fmt(e.back, 3) + ' = ' + fmt(e.ahead, 3), eq: true });
+      }
+      ticks.sort((p, q) => p.s - q.s);
       let seg = 1;
-      for (let s = first, n = 0; s <= a.staStart + a.total && n < 400; s += step, n++) {
+      ticks.forEach(({ s, lab: labText, eq }, n) => {
         const d = s - a.staStart;
         while (seg < a.cum.length - 1 && a.cum[seg] < d) seg++;
         const c0 = a.cum[seg - 1], c1 = a.cum[seg];
@@ -1374,8 +1418,8 @@ export const LandXmlDraw = {
         const x = p0[0] + (p1[0] - p0[0]) * t, y = p0[1] + (p1[1] - p0[1]) * t;
         const L = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) || 1;
         const nx = -(p1[1] - p0[1]) / L, ny = (p1[0] - p0[0]) / L;
-        const tick = el('line', { class: 'ld-tick' }, g);
-        const lab = el('text', { class: 'ld-lab' }, g, step === 20 ? 'No.' + fmt(s / 20, 2) : fmt(s, 1)) as SVGTextElement;
+        const tick = el('line', { class: eq ? 'ld-tick ld-eq' : 'ld-tick' }, g);
+        const lab = el('text', { class: eq ? 'ld-lab ld-eq' : 'ld-lab' }, g, labText) as SVGTextElement;
         st.scaled.push(k => {
           const r = 5 / k;
           tick.setAttribute('x1', String(x - nx * r)); tick.setAttribute('y1', String(y - ny * r));
@@ -1383,9 +1427,9 @@ export const LandXmlDraw = {
           lab.setAttribute('x', String(x + nx * 8 / k)); lab.setAttribute('y', String(y + ny * 8 / k));
           lab.setAttribute('font-size', String(11 / k));
           const every = Math.max(1, Math.ceil(48 / (step * k)));
-          lab.style.display = n % every === 0 ? '' : 'none';
+          lab.style.display = eq || n % every === 0 ? '' : 'none';
         });
-      }
+      });
       const nm = el('text', { class: 'ld-lab ld-name' }, g, a.name);
       st.scaled.push(k => { nm.setAttribute('x', String(pts[0][0] + 6 / k)); nm.setAttribute('y', String(pts[0][1] - 16 / k)); nm.setAttribute('font-size', String(12 / k)); });
     });
@@ -1437,8 +1481,8 @@ export const LandXmlDraw = {
       el('polyline', { class: p.ground ? 'ld-ground' : 'ld-design', points: p.pts.map(q => q[0].toFixed(3) + ',' + (-q[1] * vex).toFixed(3)).join(' ') }, g);
     }
     LandXmlDraw.fitBox = { x0: b.x0, x1: b.x1, y0: -b.y1 * vex, y1: -b.y0 * vex };
-    st.axesFn = s => LandXmlDraw.grid(s, vex, x => fmt(x, 1), z => fmt(z, 2));
-    st.readout = (wx, wy) => '測点 ' + fmt(wx, 2) + ' m ・ 標高 ' + fmt(-wy / vex, 3) + ' m';
+    st.axesFn = s => LandXmlDraw.grid(s, vex, x => fmt(displaySta(a.eqs, x), 1), z => fmt(z, 2));   // 【変更 0.3392】付け替えた測点
+    st.readout = (wx, wy) => '測点 ' + staText(a, wx, 2) + ' ・ 標高 ' + fmt(-wy / vex, 3) + ' m';
     info.textContent = Array.from(new Set(a.profs.map(p => p.name))).join(' ・ ') + ' (縦 ×' + vex + ')';   // 【変更 0.796】同じ名前の点列は 1 つに
   },
   // ---- 横断 ----
@@ -1475,7 +1519,7 @@ export const LandXmlDraw = {
     LandXmlDraw.fitBox = b;
     st.axesFn = s => LandXmlDraw.grid(s, vx, x => fmt(x, 1), z => fmt(z, 2));
     st.readout = (wx, wy) => '中心から ' + fmt(wx, 2) + ' m ・ 標高 ' + fmt(-wy / vx, 3) + ' m';
-    info.textContent = (cur.name || '測点') + ' (' + fmt(cur.sta, 3) + ' m) ・ ' + (LandXmlDraw.sectAt + 1) + ' / ' + ss.length;
+    info.textContent = (cur.name || '測点') + ' (' + staText(a, cur.sta, 3) + ') ・ ' + (LandXmlDraw.sectAt + 1) + ' / ' + ss.length;
   },
   dispose() {
     LandXmlDraw.gen++;   // 読み込み中の大きなファイルは、ここで止める
