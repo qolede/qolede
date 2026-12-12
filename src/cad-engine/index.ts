@@ -27,3 +27,4 @@ export * from './sxf-check';            // 【追加 0.974】SXF の図面確認
 export { GeoDataReader } from './geodata';   // 【追加 0.1183】
 export { TransferShare, TransferPack } from './transfer-share';   // 【追加 0.2081】本体へ渡す前に同じ値の色・属性を 1 つに
 export * from './mtext';                // 【追加 0.2601】MTEXT の書式の読み取り
+export * from './dim-build';             // 【追加 0.2602】寸法のブロックの無い寸法の組み立て
