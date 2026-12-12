@@ -1,4 +1,4 @@
-// 音声の表示の煙試験 (0.740): 短い WAVE (2 秒の正弦波) をその場で作って開き、再生・キー・状態の欄の長さ・一覧のアイコン・
+// 音声の表示の煙試験 (0.740): 短い WAVE (2 秒の正弦波) をその場で作って開き、再生・キー・状態の欄の長さ・一覧の波形とアイコン (0.2241)・
 // 再生できない中身の案内・次のファイルへ移ったときに止まることを確かめる。見本のファイルは要らない。
 //   node tests/regress/audio-smoke.mjs <Qolede0NNN.html か dist/index.html> [画面を撮るフォルダ]
 import fs from 'node:fs';
@@ -89,10 +89,12 @@ try {
   await page.evaluate(() => window.EDelivViewer.jumpToFileName('PC'));
   await page.waitForTimeout(300);
   await page.locator('#tree-root, #file-tree [data-id="root"], #file-tree .tree-item').first().click({ timeout: 3000 }).catch(() => {});
-  await page.waitForFunction(() => document.querySelectorAll('#gallery-container .gallery-item .qi-audio').length >= 2, null, { timeout: 8000 }).catch(() => {});
-  const th = await page.evaluate(() => [...document.querySelectorAll('#gallery-container .gallery-item')].map(g => ({ t: g.textContent.trim().slice(0, 16), icon: !!g.querySelector('.qi-audio') })));
+  // 【変更 0.2241】WAVE は一覧に波形の縮小画像 (shell/thumb-extra)、読めない中身 (壊れた MP3) は今までどおり音声のアイコン
+  await page.waitForFunction(() => document.querySelectorAll('#gallery-container .gallery-item .qi-audio').length >= 1 &&
+    [...document.querySelectorAll('#gallery-container canvas')].some(c => c.__renderedPx || c.classList.contains('qd-thumb-frozen')), null, { timeout: 8000 }).catch(() => {});
+  const th = await page.evaluate(() => [...document.querySelectorAll('#gallery-container .gallery-item')].map(g => { const c = g.querySelector('canvas'); return { t: g.textContent.trim().slice(0, 16), icon: !!g.querySelector('.qi-audio'), wave: !!(c && (c.__renderedPx || c.classList.contains('qd-thumb-frozen'))) }; }));
   console.log('   一覧', JSON.stringify(th));
-  check('一覧に音声のアイコン', th.filter(x => x.icon).length === 2);
+  check('一覧の WAVE に波形・壊れた MP3 に音声のアイコン', th.some(x => /^a-/.test(x.t) && x.wave) && th.some(x => /^b-/.test(x.t) && x.icon));
   await shot('gallery');
 } finally {
   await browser.close();

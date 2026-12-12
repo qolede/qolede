@@ -40,7 +40,7 @@ function rampColor(t: number): [number, number, number] {
   return [l[1], l[2], l[3]];
 }
 /** 升の東西・南北の長さ (m)。経緯度は格子の真ん中の緯度で見積もる */
-function cellMeters(g: GridData): [number, number] {
+export function cellMeters(g: GridData): [number, number] {
   const ax = Math.hypot(g.aff.a, g.aff.d), ay = Math.hypot(g.aff.b, g.aff.e);
   if (g.crs.kind !== 'geo') return [ax, ay];
   const lat = (g.aff.f + g.aff.e * g.ny / 2) * Math.PI / 180;

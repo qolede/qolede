@@ -377,6 +377,19 @@ export const CAD_THUMB_PARALLEL = 3;                  // 【追加 0.2081】一�
 export const SCAN_OPEN_PARALLEL = 8;                  // 【追加 0.2161】成果品フォルダの読み込み: ファイルを開く (getFile) のを同時に待つ数 (順は保つ。PC の OneDrive で 1,247 件 0.3 → 0.07 秒)
 export const CAD_THUMB_AHEAD_BYTES = mb(24);         // 【追加 0.2081】同じく、同時に読み取る図面のファイルの大きさの合計の上限 (先に読むのは、これに収まる分だけ。大きな図面は 1 枚ずつ)
 export const THUMB_RELEASE_MARGIN_PX = 1200;          // 【追加 0.904】一覧の縮小画像: 表示範囲からこれより離れたタイルの画像を放す (画素)
+// 【追加 0.2241】縮小画像の無かった形式の縮小画像 (shell/thumb-extra)。一覧を遅くしないよう、読む大きさ・数を絞る
+export const GEOM_THUMB_MESH_BYTES = mb(64);         // 3D メッシュ (glTF・OBJ・STL・FBX・3DS) の縮小画像を作るファイルの大きさ (Worker で読んで描く)
+export const GEOM_THUMB_STEP_BYTES = mb(16);         // STEP・IGES・BREP の縮小画像を作るファイルの大きさ (OCCT の読み取りは重いので小さめ)
+export const GEOM_THUMB_MS = 20000;                  // 3D の形・点群・音声の縮小画像の時間の上限 (超えたら Worker を止めて絵の印)
+export const POINT_THUMB_POINTS = 60000;             // 点群の縮小画像に描く点の数
+export const POINT_THUMB_LAS_BLOCKS = 64;            // LAS の縮小画像: ファイルの中から点を拾う所の数 (全体を読まずに、散らばった所を少しずつ読む)
+export const POINT_THUMB_BYTES = mb(48);             // LAS 以外の点群 (全体を読む) の縮小画像を作るファイルの大きさ
+export const POINT_THUMB_LAZ_BYTES = mb(12);         // LAZ (展開が重い) の縮小画像を作るファイルの大きさ
+export const AUDIO_THUMB_BYTES = mb(24);             // 音声 (WAV 以外。全体を展開する) の波形を描くファイルの大きさ
+export const AUDIO_THUMB_WAV_BLOCKS = 512;           // WAV の波形: ファイルの中から読む所の数 (全体は読まない)
+export const ARCHIVE_THUMB_BYTES = mb(16);           // 目次に全体を読む書庫 (LZH・7z・tar.gz) の縮小画像を作るファイルの大きさ (ZIP・tar は大きさを問わない)
+export const GEO_THUMB_BYTES = mb(8);                // GeoJSON・TopoJSON・KML・KMZ・GML の図形の縮小画像を描くファイルの大きさ
+export const GRID_THUMB_BYTES = mb(8);               // グリッドデータ (ESRI ASCII・JPGIS の格子) の段彩の縮小画像を描くファイルの大きさ
 
 // ---- PDF ----
 export const COMPARE_OFFICE_BYTES = mb(32);         // 【追加 0.1046】納品の比べ合わせで、PDF・Word・Excel・CSV の中身の違いを見るときに読む大きさ (書庫の 1 つの中身も)

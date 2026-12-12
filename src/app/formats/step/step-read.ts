@@ -11,6 +11,7 @@ import MeshWorker from '../../../mesh/worker.ts?worker&inline';   // 【追加 0
 import { devLog } from '../../../common/ignore';
 import { STEP_HEAD_BYTES, STEP_HEAD_MAX_BYTES } from '../../../common/limits';
 import type { StepGeom } from '../../../occt/convert';
+import type { ThumbPixels } from '../../../common/geom-thumb';   // 【追加 0.2241】
 import { parseIfcArgs, ifcValueText } from '../ifc/ifc-read';
 import { unpackGzipBase64 } from '../../../common/base64';   // 【追加 0.1241】
 import { streamBytes } from '../../../common/reader-context';   // 【追加 0.1632】
@@ -143,25 +144,34 @@ export const MSG_ERROR = 'Worker からの結果を受け取れませんでし�
 export async function readStepGeometry(file: Blob, format: StepFormat, alive: () => boolean): Promise<StepGeom | null> {
   // 【追加 0.769】読み始める前にも、表示が替わっていないか見る (替わっていれば、ファイル全体を読まない)。部品の展開は次の表示でも使うので待つ
   // (0.758 のレビューの STEP 中断後読込継続)
+  const d = await runStepWorker(file, format, alive);
+  return d && d.geom ? d.geom : null;
+}
+/** 【追加 0.2241】STEP・IGES・BREP の Worker を動かす (readStepGeometry と縮小画像 readGeomThumb が使う。0.2240 までは readStepGeometry の中) */
+async function runStepWorker(file: Blob, format: StepFormat, alive: () => boolean, thumb?: number): Promise<{ geom?: StepGeom; thumb?: ThumbPixels | null } | null> {
   if (!alive()) return null;
   const bin = await wasmBytes();
   if (!alive()) return null;
   const buf = await readBlobAlive(file, alive);
   if (!buf || !alive()) return null;
   const wasm = bin.slice().buffer;
-  const w: Worker = new StepWorker();
-  return await new Promise<StepGeom | null>((resolve, reject) => {
+  return runWorker(new StepWorker(), alive, { wasm, buffer: buf, format, thumb }, [wasm, buf]);
+}
+/** 【追加 0.2241】読み取りの Worker に頼んで、答え ({ok: true, …}) を返す。alive が偽になったら Worker を止めて null。読めなかったら StepReadError。
+ *  0.2240 までは STEP と 3D メッシュに同じ 15 行の写しがあった */
+function runWorker<T>(w: Worker, alive: () => boolean, msg: object, transfer: Transferable[]): Promise<T | null> {
+  return new Promise<T | null>((resolve, reject) => {
     const timer = setInterval(() => { if (!alive()) { clearInterval(timer); w.terminate(); resolve(null); } }, 200);
     const end = () => { clearInterval(timer); w.terminate(); };
     w.onmessage = (e: MessageEvent) => {
       end();
-      const d = e.data as { ok: boolean; geom?: StepGeom; error?: string };
-      if (d.ok && d.geom) resolve(d.geom);
+      const d = e.data as { ok: boolean; error?: string };
+      if (d.ok) resolve(d as T);
       else reject(new StepReadError(d.error || ''));
     };
     w.onerror = (e: ErrorEvent) => { end(); e.preventDefault(); reject(new StepReadError(e.message || 'Worker の失敗')); };
     w.onmessageerror = () => { end(); reject(new StepReadError(MSG_ERROR)); };   // 【追加 0.1735】
-    w.postMessage({ wasm, buffer: buf, format }, [wasm, buf]);
+    w.postMessage(msg, transfer);
   });
 }
 
@@ -172,21 +182,22 @@ export interface MeshExtras { mtl?: string | null; externals?: Record<string, Ui
 
 /** 【追加 0.1168】3D メッシュを読む (Worker の中で)。alive が偽になったら Worker を止めて null を返す。読めなかったら StepReadError */
 export async function readMeshGeometry(file: Blob, alive: () => boolean, extras?: MeshExtras | null): Promise<MeshRead | null> {
+  const d = await runMeshWorker(file, alive, extras);
+  return d && d.geom ? { geom: d.geom, notes: d.notes || [], info: d.info || {} } : null;
+}
+async function runMeshWorker(file: Blob, alive: () => boolean, extras?: MeshExtras | null, thumb?: number) {
   if (!alive()) return null;
   const buf = await readBlobAlive(file, alive);
   if (!buf || !alive()) return null;
-  const w: Worker = new MeshWorker();
-  return await new Promise<MeshRead | null>((resolve, reject) => {
-    const timer = setInterval(() => { if (!alive()) { clearInterval(timer); w.terminate(); resolve(null); } }, 200);
-    const end = () => { clearInterval(timer); w.terminate(); };
-    w.onmessage = (e: MessageEvent) => {
-      end();
-      const d = e.data as { ok: boolean; geom?: StepGeom; notes?: string[]; info?: Record<string, string | number>; error?: string };
-      if (d.ok && d.geom) resolve({ geom: d.geom, notes: d.notes || [], info: d.info || {} });
-      else reject(new StepReadError(d.error || ''));
-    };
-    w.onerror = (e: ErrorEvent) => { end(); e.preventDefault(); reject(new StepReadError(e.message || 'Worker の失敗')); };
-    w.onmessageerror = () => { end(); reject(new StepReadError(MSG_ERROR)); };   // 【追加 0.1735】
-    w.postMessage({ buffer: buf, mtl: extras?.mtl ?? null, externals: extras?.externals ?? null }, [buf]);
-  });
+  return runWorker<{ geom?: StepGeom; notes?: string[]; info?: Record<string, string | number>; thumb?: ThumbPixels | null }>(new MeshWorker(), alive,
+    { buffer: buf, mtl: extras?.mtl ?? null, externals: extras?.externals ?? null, thumb }, [buf]);
+}
+
+/**
+ * 【追加 0.2241】一覧の縮小画像: STEP・IGES・BREP・3D メッシュを Worker で読み、Worker の中で size × size の画素に描いて受け取る
+ * (形は本体へ戻さない。common/geom-thumb)。形が無ければ null、やめたら null、読めなければ StepReadError
+ */
+export async function readGeomThumb(file: Blob, format: StepFormat, size: number, alive: () => boolean, extras?: MeshExtras | null): Promise<ThumbPixels | null> {
+  const d = isMeshFormat(format) ? await runMeshWorker(file, alive, extras, size) : await runStepWorker(file, format, alive, size);
+  return d && d.thumb ? d.thumb : null;
 }
