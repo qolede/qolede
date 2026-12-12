@@ -85,6 +85,16 @@ export function parseMtext(raw: string, decode: (s: string) => string = s => s, 
     !r || !isFinite(r.v) ? old : r.x ? old * Math.abs(r.v) : abs(Math.abs(r.v));
   while (i < s.length) {
     const c = s[i];
+    // %%% は % の字 (decode が戻す)。%%u・%%o・%%k は下線・上線・取り消し線の切り替え (0.2843 の飾りと同じ。MTEXT の中でも効く)
+    if (c === '%' && s[i + 1] === '%') {
+      if (s[i + 2] === '%') { word += '%%%'; i += 3; continue; }
+      const t = (s[i + 2] || '').toLowerCase();
+      if (t === 'u' || t === 'o' || t === 'k') {
+        i += 3;
+        setStyle(x => { if (t === 'u') x.ul = !x.ul; else if (t === 'o') x.ol = !x.ol; else x.st = !x.st; });
+        continue;
+      }
+    }
     if (c === '\\') {
       const d = s[i + 1];
       if (d === undefined) { word += c; i++; continue; }
