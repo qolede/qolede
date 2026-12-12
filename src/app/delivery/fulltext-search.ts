@@ -9,7 +9,7 @@
 import { findAll, normQuery, snippet } from '../../common/fulltext';
 import { ignored } from '../../common/ignore';
 import { FULLTEXT_CACHE_CHARS, FULLTEXT_FILE_BYTES, FULLTEXT_FILES, FULLTEXT_OFFICE_ENTRY_BYTES, FULLTEXT_PDF_PAGES, FULLTEXT_SHOW_FILES } from '../../common/limits';
-import { docxText, officeParts, pptxText, xlsxBook } from '../../common/office-text';   // 【変更 0.1871】書庫を開くのは common/office-text (比べ合わせと共通)
+import { docxExtras, docxText, officeParts, pptxSlides, xlsxBook } from '../../common/office-text';   // 【変更 0.1871】書庫を開くのは common/office-text (比べ合わせと共通)
 import { imeBusy, initModal, modalHide, modalShow, pageEl, showToast } from '../base/prelude';
 import { AppState } from '../base/app-state';
 import { isMissingScanFile } from '../base/file-rec';
@@ -19,6 +19,7 @@ import { EpubBook } from '../formats/ebook/epub-read';   // 【追加 0.1141】
 import { EpubView } from '../formats/ebook/epub-view';   // 【追加 0.1141】
 import { showPreview } from '../shell/show-preview';
 import { detectEncodingAndReadText } from './file-kinds';
+import { cellNumberText } from '../../office-core/xlsx';   // 【追加 0.3471】数値を表示形式どおりの文字で探す
 import { SpecCheck } from './spec-check-view';
 
 type Kind = 'pdf' | 'office' | 'text' | 'epub';
@@ -145,17 +146,20 @@ export const FullText = {
     }
     return out;
   },
+  // 【変更 0.3471】Word はヘッダー・フッター・脚注・コメントも、Excel は数値を表示形式どおりの文字 (日付など) と図形・コメントの文字も、
+  //   PowerPoint はスライドの並び (非表示のスライドに印) で探す (OOXML を OSS と比べた結果_20261212 の E1・I2・I3)
   async readOffice(file: File): Promise<Part[] | null> {
     const { read, names } = await officeParts(file, FULLTEXT_OFFICE_ENTRY_BYTES);
     if (/\.(docx|docm)$/i.test(file.name)) {
       const ps = await docxText(read);
-      return ps === null ? null : [{ label: '', page: -1, text: ps.join('\n') }];
+      if (ps === null) return null;
+      return [{ label: '', page: -1, text: ps.join('\n') }, ...(await docxExtras(read)).map(x => ({ label: x.label, page: -1, text: x.paras.join('\n') }))];
     }
     if (/\.(xlsx|xlsm)$/i.test(file.name)) {
-      const book = await xlsxBook(read);
-      return book === null ? null : book.map(s => ({ label: 'シート ' + s.name, page: -1, text: [...s.cells.values()].join('\n') }));
+      const book = await xlsxBook(read, cellNumberText);
+      return book === null ? null : book.map(s => ({ label: 'シート ' + s.name, page: -1, text: [...s.cells.values(), ...(s.extra || [])].join('\n') }));
     }
-    return (await pptxText(read, names)).map((text, i) => ({ label: 'スライド ' + (i + 1), page: -1, text }));
+    return (await pptxSlides(read, names)).map((s, i) => ({ label: 'スライド ' + (i + 1) + (s.hidden ? ' (非表示)' : ''), page: -1, text: s.text }));
   },
   /** 1 つのファイルの結果 (見出しと、見つけた所 5 件まで) */
   rowsOf(t: { path: string; kind: Kind }, hits: Hit[], query: string): HTMLElement {
