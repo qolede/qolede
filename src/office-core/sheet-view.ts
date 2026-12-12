@@ -1,5 +1,5 @@
 import { SHEET_BIG_MERGES, SHEET_COLS, SHEET_COVERED_CELLS, SHEET_MERGE_COLS, SHEET_MERGE_PULL_ROWS, SHEET_MERGE_ROWS, SHEET_MERGE_SET_CELLS, SHEET_PRINT_CELLS, SHEET_ROWS, SHEET_VIRTUAL_CELLS, SHEET_WINDOW_CELLS } from '../common/limits';   // 【変更 0.516】上限は台帳から
-import { EMU_PER_PX, fontStack, imagePlaceholder, ptToPx, safeUrl } from './prelude';
+import { EMU_PER_PX, diagonalLinesCss, fontStack, imagePlaceholder, ptToPx, safeUrl } from './prelude';
 import { htmlEl } from '../common/html';   // 【変更 0.1674】0.1673 までは office-core/prelude
 import type { OfficeMediaRef } from './prelude';
 import { colName, safeFormat } from './xlsx';
@@ -60,6 +60,22 @@ function borderCss(b: XlBorderSide) {
   const s = BORDER_CSS[b.style] || BORDER_CSS.thin;
   return s[0] + 'px ' + s[1] + ' ' + (b.color || '#000000');
 }
+/** 【追加 0.3163】Excel のセルの斜線 (up: 左下 → 右上、down: 左上 → 右下) の背景 (OOXML を OSS と比べた結果_20261212 の I5) */
+export function diagonalCss(up: XlBorderSide | null | undefined, down: XlBorderSide | null | undefined): string {
+  const px = (b: XlBorderSide | null | undefined) => b ? { w: (BORDER_CSS[b.style] || BORDER_CSS.thin)[0], color: b.color || '#000000' } : null;
+  return diagonalLinesCss(px(up), px(down));
+}
+let measureCtx: CanvasRenderingContext2D | null | undefined;
+/** 【追加 0.3163】文字の幅 (px)。縮小して全体を表示 (shrinkToFit) に使う。測れなければ null */
+function textWidthPx(txt: string, font: string): number | null {
+  if (measureCtx === undefined) { try { measureCtx = document.createElement('canvas').getContext('2d'); } catch (e) { measureCtx = null; } }
+  if (!measureCtx) return null;
+  measureCtx.font = font;
+  const w = measureCtx.measureText(txt).width;
+  return Number.isFinite(w) && w > 0 ? w : null;
+}
+/** 【追加 0.3163】ブックの中へのリンクを押したときに出す出来事の名前 (detail はリンクの場所 "シート!A1")。office-view が受けてシートを切り替える */
+export const SHEET_LINK_EVENT = 'oc-sheet-link';
 
 /** 【追加 0.874】昇順の並び a の中で、v 以上の最初の要素の添字 (無ければ a.length) */
 function lowerIdx(a: number[], v: number): number {
@@ -136,6 +152,16 @@ export class SheetView {
     this.printing = false;
     this.lastRow = 0;
     this._ro = null;
+  }
+  /** 【追加 0.3163】セル (行 r・列 c) が左上に見えるように動かす (ブックの中へのリンク)。固定した行・列の分は除く */
+  scrollToCell(r: number, c: number) {
+    if (this.dead || !this.rowTop || !this.colLeft) return;
+    const z = parseFloat(this.root?.style.zoom || '') || 1;
+    const fy = this.frozenR > 0 && this.rowTop[this.frozenR + 1] !== undefined ? this.rowTop[this.frozenR + 1] : this.hdrH;
+    const fx = this.frozenC > 0 && this.colLeft[this.frozenC + 1] !== undefined ? this.colLeft[this.frozenC + 1] : this.rhW;
+    const y = this.rowTop[Math.min(r, this.maxR + 1)], x = this.colLeft[Math.min(c, this.maxC + 1)];
+    if (r > this.frozenR && y !== undefined) this.scroller.scrollTop = Math.max(0, (y - fy) * z);
+    if (c > this.frozenC && x !== undefined) this.scroller.scrollLeft = Math.max(0, (x - fx) * z);
   }
   destroy() {
     this.dead = true;
@@ -580,6 +606,7 @@ export class SheetView {
       }
       if (b?.l && c === this.vc[0]) td.style.borderLeft = borderCss(b.l);
       if (b?.t && r === this.vr[0]) td.style.borderTop = borderCss(b.t);
+      if (b?.up || b?.down) td.style.backgroundImage = diagonalCss(b.up, b.down);   // 【追加 0.3163】斜線
       // 固定
       const fzr = r <= this.frozenR, fzc = c <= this.frozenC;
       if (fzr || fzc) {
@@ -622,8 +649,16 @@ export class SheetView {
     const span = htmlEl('span', wrap ? 'w' : null);
     // 【変更 0.781】セルごとのリンクが無ければ、広い範囲のリンク (linkRanges) から引く
     // 【変更 0.939】描く所でも safeUrl を通す (R-05。読み取りの側で通してあるが、Word の側と同じく二重に確かめる)
-    const link = safeUrl(sh.links.get(r + ',' + c) ?? (sh.linkRanges ? sh.linkRanges.find(g => r >= g.r1 && r <= g.r2 && c >= g.c1 && c <= g.c2)?.url : undefined)) || undefined;
-    const holder = link ? (() => { const a = htmlEl('a'); a.href = link; a.target = '_blank'; a.rel = 'noopener noreferrer'; span.appendChild(a); return a; })() : span;
+    // 【変更 0.3163】"#" で始まるものはブックの中へのリンク。押すとシートを切り替える出来事 (SHEET_LINK_EVENT) を出す (I4)
+    const rawLink = sh.links.get(r + ',' + c) ?? (sh.linkRanges ? sh.linkRanges.find(g => r >= g.r1 && r <= g.r2 && c >= g.c1 && c <= g.c2)?.url : undefined);
+    const inner = typeof rawLink === 'string' && rawLink.startsWith('#') ? rawLink.slice(1) : null;
+    const link = inner === null ? safeUrl(rawLink) || undefined : undefined;
+    const holder = link ? (() => { const a = htmlEl('a'); a.href = link; a.target = '_blank'; a.rel = 'noopener noreferrer'; span.appendChild(a); return a; })()
+      : inner ? (() => {
+        const a = htmlEl('a'); a.href = '#'; a.title = inner;
+        a.addEventListener('click', ev => { ev.preventDefault(); a.dispatchEvent(new CustomEvent(SHEET_LINK_EVENT, { bubbles: true, detail: inner })); });
+        span.appendChild(a); return a;
+      })() : span;
     if (cell.rich && cell.t === 's' && txt === String(cell.v)) {
       for (const run of cell.rich) {
         const rs = htmlEl('span', null, run.text);
@@ -645,6 +680,17 @@ export class SheetView {
     } else holder.appendChild(document.createTextNode(txt));
     if (color) span.style.color = color;
     if (wrap) span.style.textAlign = ha === 'justify' || ha === 'distributed' ? 'justify' : ha;
+    // 【追加 0.3163】均等割り付け (distributed) は最後の行も両端にそろえ、字の間も空ける (Excel と同じ。0.3162 までは
+    //   1 行の文字が左に寄った。OOXML を OSS と比べた結果_20261212 の E8)
+    if (ha === 'distributed') { span.style.textAlignLast = 'justify'; span.style.setProperty('text-justify', 'inter-character'); span.style.width = '100%'; }
+    // 【追加 0.3163】縮小して全体を表示 (shrinkToFit): 折り返さない 1 行の文字がセルの幅を超えれば、字を小さくする (E7)
+    if (al.shrink && !wrap && !(al.rot) && txt && !(cell.rich && cell.t === 's')) {
+      const f = xf.font, ptSz = f?.sz || this.wb.defaultFont?.sz || 11;
+      const fam = fontStack([f?.name || this.wb.defaultFont?.name || 'ＭＳ Ｐゴシック']);
+      const tw = textWidthPx(txt, (f?.i ? 'italic ' : '') + (f?.b ? 'bold ' : '') + ptSz + 'pt ' + fam);
+      const room = wPx - 4 - (al.indent ? Math.round(al.indent * this.mdw * 1.3) : 0);
+      if (tw && room > 0 && tw > room) span.style.fontSize = Math.max(1, Math.floor(ptSz * room / tw * 10) / 10) + 'pt';
+    }
     if (al.indent) {
       const ip = Math.round(al.indent * this.mdw * 1.3);
       if (ha === 'right') span.style.paddingRight = ip + 'px'; else span.style.paddingLeft = ip + 'px';
