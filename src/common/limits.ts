@@ -22,6 +22,10 @@ export const EPUB_CSS_IMPORT_DEPTH = 8;              // CSS の @import をた�
 export const EPUB_TOC_ENTRIES = 5000;                // 目次の項目の数
 export const EPUB_TOC_DEPTH = 32;                    // 目次の入れ子の深さ
 export const EPUB_VIEWPORT_PX = 100000;              // 固定レイアウトの本文の viewport の幅・高さ (これ以上は無いものとみなす)
+// 【追加 0.3501】Access (.mdb・.accdb。office-core/mdb)
+export const MDB_ATTACHMENT_BYTES = mb(64);         // 添付ファイル 1 つを展開した大きさ (名前と大きさを出すだけ)
+export const MDB_TABLE_CELLS = 3000000;              // 1 つのテーブルを表にするセルの数 (CSV と同じ)
+export const MDB_TABLES = 2000;                      // 一覧に並べるテーブルの数
 export const DOCX_LIB_MAIN_BYTES = mb(1);           // 表示用ライブラリに任せる docx の本文の大きさ
 export const JTDC_EXPANDED_BYTES = mb(256);         // 圧縮した一太郎文書を展開した大きさ
 export const CSV_CELLS = 3000000;                    // CSV・TSV を表にするセルの数

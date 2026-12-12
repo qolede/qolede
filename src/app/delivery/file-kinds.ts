@@ -69,7 +69,8 @@ export const FileTypeConfig = {
       'odp', 'otp', 'fodp', 'odg', 'otg', 'fodg', 'odi', 'oti', 'fodi',
       'odc', 'otc', 'fodc',   // 【追加 0.854】OpenDocument のグラフ
       'odf', 'fodf',
-      'odm', 'otm'],   // 【追加 0.856】OpenDocument のマスター文書   // 【追加 0.855】OpenDocument の数式 (テンプレートの .otf は書体の OpenType と同じ拡張子なので入れない)   // 【追加 0.824】OpenDocument のプレゼンテーション・図形描画・画像
+      'odm', 'otm',
+      'mdb', 'accdb', 'mde', 'accde', 'accdr'],   // 【追加 0.3501】Access のデータベース (テーブルを表で。office-core/mdb)   // 【追加 0.856】OpenDocument のマスター文書   // 【追加 0.855】OpenDocument の数式 (テンプレートの .otf は書体の OpenType と同じ拡張子なので入れない)   // 【追加 0.824】OpenDocument のプレゼンテーション・図形描画・画像
     icon: '📄'
   },
   // 【追加 0.503】3D 点群 (LAS・LAZ・PLY・PCD は固定の形式、xyz・pts は点の並びの文字)。csv・txt は文字のまま (表示の「点群」で見られる)
@@ -178,7 +179,7 @@ export const Icons = {
     if (FileTypeConfig.image.exts.includes(ext)) return 'photo';
     if (FileTypeConfig.cad.exts.includes(ext)) return 'cad';
     if (ext === 'pdf') return 'pdf';
-    if (/^(xls|xlsx|xlsm|xlt|xltx|xltm|csv|tsv|tab|ods|ots|fods|dbf)$/.test(ext)) return 'sheet';   // 【変更 0.947】dbf も   // 【変更 0.614】ods・ots・fods も
+    if (/^(xls|xlsx|xlsm|xlt|xltx|xltm|csv|tsv|tab|ods|ots|fods|dbf|mdb|accdb|mde|accde|accdr)$/.test(ext)) return 'sheet';   // 【変更 0.3501】Access も   // 【変更 0.947】dbf も   // 【変更 0.614】ods・ots・fods も
     if (/^(doc|docx|docm|dot|dotx|dotm|rtf|jtd|jtt|jttc|jtdc|odt|ott|fodt)$/.test(ext)) return 'doc';   // 【変更 0.684】odt・ott・fodt も   // 【変更 0.247】一太郎も (0.406 .jtdc も)
     if (/^(ppt|pptx|pptm|pps|ppsx|ppsm|pot|potx|potm|odp|otp|fodp|odg|otg|fodg)$/.test(ext)) return 'slide';
     if (/^(odi|oti|fodi)$/.test(ext)) return 'photo';

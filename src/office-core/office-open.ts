@@ -35,6 +35,7 @@ import type { XlAlign, XlCell, XlSheet, XlWorkbook, XlXf } from './xlsx';
 import type { JtdModel, JtdUrls } from './jtd-layout';
 import { mbText } from '../common/size-text';   // 【追加 0.2871】
 const FILE_LIMIT = OFFICE_FILE_MAX_BYTES;   // 【変更 0.2871】ここは読める上限だけを見る。300 MB を超える文書を「開く」を押してから読むかは画面の側 (formats/office/office-view・shell/big-file) が決める。縮小画像・本文で探す・比べ合わせは手前でもっと小さく絞っている
+import { isMdb, readMdb } from './mdb/mdb';   // 【追加 0.3501】Access
 // 中身の種類だけを見る (新しい形式 = ZIP なら、中の本体の場所から Excel / Word /
 // PowerPoint を見分け、文書のプロパティも読む)。外部ライブラリに渡す前に使う。
 //   返り値: { zip: true, kind: 'xlsx' | 'docx' | 'pptx' | null, info, sheets } / { zip: false }
@@ -79,6 +80,11 @@ export async function openOfficeFile(file: File, buf0?: ArrayBuffer | null) {
   // 読み終わった画像の URL を片付け済みの配列に足し、revoke されずに残った。
   const destroy = () => { urls.closed = true; for (const u of urls.splice(0)) URL.revokeObjectURL(u); if (urls.of) urls.of.clear(); };   // 【変更 0.257】urls.of: 一太郎の画像の URL の覚え
   try {
+    // 【追加 0.3501】Access のデータベース (.mdb・.accdb)。1 枚目に一覧、2 枚目からテーブルを 1 つずつ表で見せる (office-core/mdb)
+    if (isMdb(new Uint8Array(buf, 0, Math.min(32, buf.byteLength)))) {
+      const { wb, props, info } = readMdb(buf);
+      return Object.assign(sheetDoc('mdb', wb, props, destroy), { mdb: info });
+    }
     if (head[0] === 0x50 && head[1] === 0x4B) {
       const z = await openZip(buf);
       // 【追加 0.614】OpenDocument の表計算 (.ods・.ots)。【追加 0.684】文書 (.odt・.ott)。odp はまだ読まない
