@@ -522,12 +522,22 @@ async function readCopc(file: File, h: LasHeader, head: ArrayBuffer, info: { at:
 const LAZ_MAX_BYTES = LAZ_FILE_BYTES;
 /** 【追加 0.900】laz-perf (WASM) の中の C++ の例外は、Error ではなく文字列・数で投げられる。そのまま出すと「ビューワの不具合かもしれません
  * (… Exception catching is disabled …)」と出たので、形式の誤り (壊れたファイル) に替える。Error はそのまま通す (0.877 のレビュー R3) */
+// 【変更 0.3701】WASM の中の読み外し (WebAssembly.RuntimeError の memory access out of bounds) も同じ扱いにする。0.3691 までは Error として
+//   そのまま通し、「ビューワの不具合かもしれません」と出た (64 回目のレビュー、laspy・lazrs で作った LAZ と突き合わせて見つけた)
 export function lazFail(e: unknown): unknown {
-  return e instanceof Error ? e : new FormatError('LAZ の圧縮データが壊れているか、途中で切れています');
+  const wasmTrap = typeof WebAssembly !== 'undefined' && typeof WebAssembly.RuntimeError === 'function' && e instanceof WebAssembly.RuntimeError;
+  return e instanceof Error && !wasmTrap ? e : new FormatError('LAZ の圧縮データが壊れているか、途中で切れています');
+}
+/** 【追加 0.3701】laz-perf が展開できる点形式 (0〜3・6〜8)。波形 (ウェーブフォーム) の欄を持つ 4・5・9・10 は展開の途中で WASM の
+ *  メモリの外を読んで止まる (laspy (lazrs) で作った LAZ で確かめた)。展開を始める前に、分かる言葉で断る */
+export const LAZ_POINT_FORMATS: ReadonlySet<number> = new Set([0, 1, 2, 3, 6, 7, 8]);
+function lazFormatCheck(pdrf: number) {
+  if (!LAZ_POINT_FORMATS.has(pdrf)) throw new UserError('波形 (ウェーブフォーム) の欄を持つ点形式 ' + pdrf + ' の LAZ は展開できません (展開の部品 laz-perf が対応していません)。LAS に直すと表示できます');
 }
 async function readLaz(file: File, o: PointCtx): Promise<PointSet | null> {
   const { head, h } = await lasHeadOf(file);   // 【変更 0.689】X16
   if (!h.laszip) throw new FormatError('LAZ の圧縮の情報 (laszip の VLR) が見つかりません');
+  lazFormatCheck(h.pdrf);   // 【追加 0.3701】
   const copc = h.vlrs.find(v => v.user === 'copc' && v.id === 1 && v.len >= 56);
   if (copc) return readCopc(file, h, head, copc, o);
   if (file.size > LAZ_MAX_BYTES) throw new UserError('LAZ が大きすぎます (' + mbText(file.size) + '。展開できるのは約 1,500 MB まで)。LAS に直してください');
