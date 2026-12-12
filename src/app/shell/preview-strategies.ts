@@ -34,6 +34,7 @@ import { ArchiveView } from './archive-view';   // 【変更 0.1011】0.1010 ま
 import { CadEmpty } from '../formats/cad/cad-empty';   // 【変更 0.1011】0.1010 までは shell/unsupported
 import { CadTools } from '../formats/cad/cad-tools';   // 【追加 0.1064】
 import { BigCad } from '../formats/cad/cad-big';   // 【追加 0.1761】
+import { BigFile } from './big-file';   // 【追加 0.2521】
 import { CadLoading } from '../formats/cad/cad-loading';   // 【追加 0.1772】
 import { ImageHold } from './image-hold';
 import { PointView } from '../formats/points/point-view';   // 【追加 0.503】
@@ -59,7 +60,7 @@ import { Pdf3d } from '../formats/pdf/pdf-3d';   // 【追加 0.575】
 import { wrapTiffPage } from '../../tiff/tiff-pdf';
 import { tiffColorPaneLimit } from '../formats/image/tiff-queue';   // 【追加 0.870】   // 【追加 0.687】
 import { pageInfo } from '../../tiff/tiff-decoder';   // 【追加 0.687】
-import { TIFF_FILE_BYTES, TIFF_PANE_BLOCK_PIXELS, TIFF_PANE_COLOR_MIN_PIXELS, TIFF_PANE_COLOR_PIXELS, TIFF_PANE_PIXELS,
+import { TIFF_PANE_BLOCK_PIXELS, TIFF_PANE_COLOR_MIN_PIXELS, TIFF_PANE_COLOR_PIXELS, TIFF_PANE_PIXELS,
   TIFF_PANE_STRIPS, TIFF_PDF_PANE_BYTES, TIFF_PIXELS, TIFF_REDUCE_PIXELS } from '../../common/limits';   // 【追加 0.687・0.688】
 import { ReadLog } from '../base/read-log';   // 【追加 0.861】
 import { fileExt } from '../../common/file-ext';   // 【追加 0.2261】拡張子の式を 1 つに (47 回目のレビュー RF1)
@@ -141,6 +142,9 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
     // 判定 (見本を読ませる) は形式ごとに初めてのときだけ。ブラウザで展開できなかったファイルは、覚えて下の自前の道で出す。
     // 設定「画像は常に自前で表示する」がオンなら、判定もせずに自前の道 (下の今までの組み立て)
     const file0 = fileOf(fileData);
+    // 【追加 0.2521】100 MB (TIFF_FILE_BYTES) を超える TIFF は、案内と「開く」を出して、押されてから読む (shell/big-file。図面の 0.1761 と同じ作り)。
+    // 0.2520 までは「ファイルサイズが大きすぎます」と断っていた。判定 (ImageEntry.plan) もファイル全体を読むので、その前に止める
+    if ((ext === 'tif' || ext === 'tiff') && BigFile.needsAsk('tiff', fileData, file0.size)) { failHeld(''); BigFile.ask('tiff', fileData, file0.size); return; }
     const plan = await ImageEntry.plan(file0, fileData.name);
     if (isPreviewStale(token)) return;
     if (plan.fmt && plan.route === 'browser') {
@@ -558,7 +562,7 @@ const TiffPane = {
     keep: { scale: number; fitMode: string | null; tx: number; ty: number; rot: number } | null = null): Promise<boolean> {
     if (!window.pdfjsLib) return false;
     const file = fileOf(fileData);
-    if (file.size > TIFF_FILE_BYTES) return false;
+    if (file.size > BigFile.limitOf('tiff', file)) return false;   // 【変更 0.2521】「開く」を押したものは TIFF_FILE_MAX_BYTES まで
     const my = ++TiffPane.seq;   // 【追加 0.825】
     let buffer: ArrayBuffer;
     try { buffer = await file.arrayBuffer(); } catch (e) { return false; }

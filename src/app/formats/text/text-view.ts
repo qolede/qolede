@@ -1,7 +1,8 @@
 import { isGoneError } from '../../../common/errors';   // 【追加 0.901】
 import { showUnsupported } from '../../shell/unsupported';   // 【追加 0.902】
 import { devLog, ignored } from '../../../common/ignore';   // 【追加 0.562】
-import { CSV_CELLS, GEOJSON_SNIFF_BYTES, KMZ_IMAGE_BYTES, MARKDOWN_BYTES, TEXT_FILE_BYTES } from '../../../common/limits';   // 【変更 0.516】上限は台帳から
+import { CSV_CELLS, GEOJSON_SNIFF_BYTES, KMZ_IMAGE_BYTES, MARKDOWN_BYTES, TEXT_CHUNK_CHARS, TEXT_FILE_BYTES } from '../../../common/limits';   // 【変更 0.516】上限は台帳から
+import { mbText } from '../../../common/size-text';   // 【追加 0.2521】
 import { OfficeCore } from '../../../office-core/index';   // 【追加 0.299】0.298 までは window から名前で使っていた
 import { escapeHtml, pageEl, safeSanitizeMarkdown, showToast } from '../../base/prelude';
 import { AppState } from '../../base/app-state';   // 【追加 0.861】
@@ -43,7 +44,7 @@ import { fileExt } from '../../../common/file-ext';   // 【追加 0.2261】拡�
 // ・折り返しの有無と文字の大きさ (+ − 0・ツールバー) を変えられる。この 2 つは覚えておく。
 // ・CSV / TSV は、表 (Excel と同じ描き方) と文字のどちらでも見られる。
 // ・拡張子からは種類が分からないファイルも、中身が文字なら文字として表示する。
-// ・とても大きなファイルは先頭の 50 MB だけを表示する。
+// ・とても大きなファイルは先頭の 256 MB (TEXT_FILE_BYTES) だけを表示する (【変更 0.2521】0.2520 までは 50 MB)。
 // =================================================================================================
 /**
  * 【追加 0.769】行の数。CRLF を 1 つ、CR だけ・LF だけもそれぞれ 1 つの改行と数える。最後の改行の後ろは数えない。
@@ -108,6 +109,8 @@ export function sniffText(ext: string, u8: Uint8Array, treeFmt: unknown): TextSn
   return s;
 }
 
+// 【追加 0.2521】先頭だけを表示しているときの知らせ (0.2520 までは「50 MB」と文に書いていた)
+const CUT_NOTE = '大きなファイルのため、先頭の ' + mbText(TEXT_FILE_BYTES) + ' だけを表示しています';
 // 【追加 0.902】0 バイトのファイルの案内 (U9)
 export const EMPTY_FILE_TEXT = '空のファイルです (0 バイト)。';
 const TextView_ = {
@@ -142,6 +145,7 @@ const TextView_ = {
   enc: 'auto',
   detected: 'utf-8',
   lines: 0,
+  longSplit: false,      // 【追加 0.2521】改行の無い長い行を塊に分けて出したか (fill)
   cut: false,
   isCsv: false,
   mode: 'text',
@@ -387,20 +391,20 @@ const TextView_ = {
     const notes: string[] = [];
     if (TextView.loadNote) notes.push(TextView.loadNote);
     if (TextView.guessed) notes.push('拡張子からは種類が分からないため、中身を文字として表示しています');
-    if (TextView.cut) notes.push('大きなファイルのため、先頭の 50 MB だけを表示しています');
+    if (TextView.cut) notes.push(CUT_NOTE);
     const office = pageEl('view-office');
     const mdEl = TextView.mdEl;
     let mode = TextView.mode;
     // 【追加 0.482】大きな LandXML (木にできない大きさ) は、木ではなく図 (流し読み) で見る
     const bigLx = TextView.isLx && (TextView.cut || text.length > DataTree.LIMIT.xml);
     if (bigLx && mode === 'tree') { mode = 'draw'; TextView.mode = 'draw'; }
-    if (bigLx && mode === 'draw') {   // 図はファイル全体を読む (文字だけが先頭の 50 MB)
-      const k = notes.indexOf('大きなファイルのため、先頭の 50 MB だけを表示しています');
+    if (bigLx && mode === 'draw') {   // 図はファイル全体を読む (文字だけが先頭の TEXT_FILE_BYTES)
+      const k = notes.indexOf(CUT_NOTE);
       if (k >= 0) notes.splice(k, 1);
       notes.push('大きな LandXML のため、図はファイル全体を流し読みして描いています (木はありません)');
     }
-    if ((TextView.isIfc || TextView.step || TextView.gridKind) && mode === 'draw') {   // 【追加 0.543】【変更 0.756】STEP も形はファイル全体から階層はファイル全体を流し読みする (文字だけが先頭の 50 MB)
-      const k = notes.indexOf('大きなファイルのため、先頭の 50 MB だけを表示しています');
+    if ((TextView.isIfc || TextView.step || TextView.gridKind) && mode === 'draw') {   // 【追加 0.543】【変更 0.756】STEP も形はファイル全体から階層はファイル全体を流し読みする (文字だけが先頭の TEXT_FILE_BYTES)
+      const k = notes.indexOf(CUT_NOTE);
       if (k >= 0) notes.splice(k, 1);
     }
     if (mode === 'md' && text.length > TextView.MD_LIMIT) {
@@ -556,6 +560,7 @@ const TextView_ = {
       const pretty = fmt === 'json' && text.length > 200 && TextView.lines <= 2 ? DataTree.pretty(text, fmt) : null;
       if (pretty) notes.push('1 行に詰めた JSON のため、字下げして表示しています');
       TextView.fill(pretty || text);
+      if (TextView.longSplit) notes.push('改行の無い長い行は ' + TEXT_CHUNK_CHARS.toLocaleString('ja-JP') + ' 字ごとに区切って表示しています');   // 【追加 0.2521】
       TextView.el.style.display = 'block';
       TextView.el.scrollTop = 0;
     }
@@ -581,6 +586,7 @@ const TextView_ = {
   fill(text: string) {
     const el = TextView.el;
     el.textContent = '';
+    TextView.longSplit = false;
     if (text.length <= 256 * 1024) { el.textContent = text; return; }
     const frag = document.createDocumentFragment();
     const lh = TextView.size * 1.5;
@@ -591,6 +597,15 @@ const TextView_ = {
         if (k < 0) { end = text.length; n++; break; }
         end = k + 1;
         n++;
+      }
+      // 【追加 0.2521】改行の無い長い行 (1 行に詰めた大きな JSON・XML など) は TEXT_CHUNK_CHARS 字ごとに塊を分ける。0.2520 までは
+      // 1 行が 1 つの塊になり、66 MB の 1 行の JSON で画面が数分固まった。塊の境目で行が改まって見える (折り返しの無いときも)
+      if (end - start > TEXT_CHUNK_CHARS) {
+        end = start + TEXT_CHUNK_CHARS;
+        const c = text.charCodeAt(end - 1);
+        if (c >= 0xD800 && c <= 0xDBFF) end++;   // サロゲートの組は分けない
+        n = Math.ceil(TEXT_CHUNK_CHARS / 80);   // 高さの見込み (折り返して 1 行 80 字ほど)。1 行と見込むと、全部の塊が画面にかかるとみなされて描かれる
+        TextView.longSplit = true;
       }
       const d = document.createElement('div');
       d.className = 'tv-chunk';
@@ -640,7 +655,7 @@ const TextView_ = {
     const name = (TextView.ENCODINGS.find(x => x[0] === TextView.encoding()) || ['', TextView.encoding()])[1];
     let s = '<span class="sb-sep">│</span><span class="sb-k">文字コード</span> ' + escapeHtml(name) + (TextView.enc === 'auto' ? '' : ' (手動)') +
       '<span class="sb-sep">│</span><span class="sb-k">行</span> ' + TextView.lines.toLocaleString('ja-JP');
-    if (TextView.cut && TextView.mode !== 'draw' && TextView.mode !== 'points') s += '<span class="sb-sep">│</span><span class="sb-k sb-warn">先頭 50 MB のみ</span>';   // 【変更 0.482】図は全体を読む
+    if (TextView.cut && TextView.mode !== 'draw' && TextView.mode !== 'points') s += '<span class="sb-sep">│</span><span class="sb-k sb-warn">先頭 ' + mbText(TEXT_FILE_BYTES) + ' のみ</span>';   // 【変更 0.482】図は全体を読む
     return s;
   }
 };
