@@ -1,0 +1,149 @@
+// =================================================================================================
+// 【追加 0.3504】MS Project の計画を、表とガントチャートに出すための形 (PDoc) にする。
+// ・.mpp (Project 2010 以降の MPP14) は mppwriter (MIT) の readProject と、足りない値 (ID・マイルストーン・サマリー) は extras.ts。
+// ・Project の XML (MSPDI、Microsoft が書式を公開: https://learn.microsoft.com/office-project/xml-data-interchange/) は自前で読む。
+// 日時は、ファイルの中の「時計の時刻」(時差なし) を UTC の Date に入れて扱う (mppwriter と同じ)。
+// =================================================================================================
+import type { Project } from 'mppwriter';
+import { MPP_TASKS } from '../../common/limits';
+import type { TaskExtra } from './extras';
+
+export interface PTask {
+  id: number; uid: number; name: string; level: number; summary: boolean; milestone: boolean;
+  start: Date | null; finish: Date | null; duration: string; pct: number; preds: string; resources: string; manual: boolean;
+}
+export interface PLink { from: number; to: number; type: 'FS' | 'SS' | 'FF' | 'SF'; }
+export interface PResource { id: number; name: string; initials: string; maxUnits: number | null; }
+export interface PDoc { title: string; start: Date | null; finish: Date | null; tasks: PTask[]; links: PLink[]; resources: PResource[]; notes: string[]; }
+
+const UNIT_JA: Record<string, [number, string]> = {
+  m: [1 / 480, '分'], h: [1 / 8, '時間'], d: [1, '日'], w: [5, '週'], mo: [20, 'か月'],
+  em: [1 / 1440, '経過分'], eh: [1 / 24, '経過時間'], ed: [1, '経過日'], ew: [7, '経過週'], emo: [30, '経過月'],
+};
+/** 期間 (日数) を、入力の単位で「5 日」「2 週」の形に */
+export function durationText(days: number, unit: string | undefined, estimated: boolean) {
+  const [k, name] = UNIT_JA[unit || 'd'] || UNIT_JA.d;
+  const v = Math.round(days / k * 100) / 100;
+  return v + ' ' + name + (estimated ? '?' : '');
+}
+const lagText = (days: number) => (days ? (days > 0 ? '+' : '') + durationText(days, 'd', false).replace(' ', '') : '');
+
+/** 子の数でサマリーを決め、表の順 (ID の順) に並べる */
+function finish(tasks: PTask[], links: PLink[], notes: string[], title: string, pStart: Date | null, resources: PResource[]): PDoc {
+  tasks.sort((a, b) => a.id - b.id || a.uid - b.uid);
+  if (tasks.length > MPP_TASKS) { notes.push('作業が多いため、' + MPP_TASKS.toLocaleString('ja-JP') + ' 件までを表示しています。'); tasks.length = MPP_TASKS; }
+  const ix = new Map(tasks.map((t, i) => [t.uid, i] as const));
+  const ls = links.filter(l => ix.has(l.from) && ix.has(l.to)).map(l => ({ ...l, from: ix.get(l.from)!, to: ix.get(l.to)! }));
+  // 先行の列 (ID + 種類 + ずれ)
+  const byTo = new Map<number, string[]>();
+  for (const l of links) {
+    const ti = ix.get(l.to), fi = ix.get(l.from);
+    if (ti === undefined || fi === undefined) continue;
+    const s = tasks[fi].id + (l.type !== 'FS' || (l as { lag?: number }).lag ? l.type : '') + lagText((l as { lag?: number }).lag || 0);
+    (byTo.get(ti) || byTo.set(ti, []).get(ti)!).push(s);
+  }
+  byTo.forEach((v, i) => { tasks[i].preds = v.join(','); });
+  const times = tasks.flatMap(t => [t.start, t.finish]).filter((d): d is Date => !!d).map(d => d.getTime());
+  return {
+    title, tasks, links: ls, resources, notes,
+    start: pStart || (times.length ? new Date(Math.min(...times)) : null),
+    finish: times.length ? new Date(Math.max(...times)) : null,
+  };
+}
+
+/** mppwriter の Project から */
+export function fromMpp(p: Project, extras: Map<number, TaskExtra>): PDoc {
+  const notes: string[] = [];
+  const parents = new Set(p.tasks.map(t => t.parentUid || 0));
+  const resName = new Map((p.resources || []).map(r => [r.uid, r.name] as const));
+  const resOf = new Map<number, string[]>();
+  for (const a of p.assignments || []) {
+    const n = resName.get(a.resourceUid);
+    if (n) (resOf.get(a.taskUid) || resOf.set(a.taskUid, []).get(a.taskUid)!).push(n + (a.units !== undefined && a.units !== 1 ? '[' + Math.round(a.units * 100) + '%]' : ''));
+  }
+  const tasks: PTask[] = p.tasks.map((t, i) => {
+    const ex = extras.get(t.uid);
+    const days = t.durationDays ?? 0;
+    return {
+      id: ex?.id || i + 1, uid: t.uid, name: t.name || '', level: t.outlineLevel || 1,
+      summary: ex ? ex.summary || parents.has(t.uid) : parents.has(t.uid), milestone: ex ? ex.milestone : days === 0,
+      start: t.start || null, finish: t.finish || null, duration: durationText(days, t.durationUnits, !!t.estimated),
+      pct: t.percentComplete || 0, preds: '', resources: (resOf.get(t.uid) || []).join(','), manual: !!t.manual,
+    };
+  });
+  const links = (p.relations || []).map(r => ({ from: r.predUid, to: r.succUid, type: r.type || 'FS', lag: r.lagDays || 0 })) as PLink[];
+  const resources = (p.resources || []).map((r, i) => ({ id: i + 1, name: r.name, initials: r.initials || '', maxUnits: r.maxUnits ?? null }));
+  return finish(tasks, links, notes, p.title || '', p.start || null, resources);
+}
+
+// ---- MSPDI (Project の XML) --------------------------------------------------------------------
+const kid = (el: Element, name: string) => { for (const c of el.children) if (c.localName === name) return c; return null; };
+const kids = (el: Element | null, name: string) => (el ? [...el.children].filter(c => c.localName === name) : []);
+const txt = (el: Element, name: string) => kid(el, name)?.textContent?.trim() ?? '';
+const int = (el: Element, name: string, d = 0) => { const v = parseInt(txt(el, name), 10); return Number.isFinite(v) ? v : d; };
+/** 2026-12-12T08:00:00 (時差なし) → UTC の Date に同じ時刻 */
+function xmlDate(s: string): Date | null {
+  const m = /^(\d{4})-(\d\d)-(\d\d)(?:T(\d\d):(\d\d)(?::(\d\d))?)?/.exec(s);
+  if (!m) return null;
+  return new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0), +(m[6] || 0)));
+}
+/** PT8H0M0S → 時間 */
+function isoHours(s: string): number {
+  const m = /^-?P(?:(\d+(?:\.\d+)?)Y)?(?:(\d+(?:\.\d+)?)M)?(?:(\d+(?:\.\d+)?)D)?(?:T(?:(\d+(?:\.\d+)?)H)?(?:(\d+(?:\.\d+)?)M)?(?:(\d+(?:\.\d+)?)S)?)?$/.exec(s);
+  if (!m) return 0;
+  const n = (i: number) => (m[i] ? parseFloat(m[i]) : 0);
+  return (n(1) * 365 + n(2) * 30 + n(3)) * 24 + n(4) + n(5) / 60 + n(6) / 3600;
+}
+const DUR_FMT: Record<number, string> = { 3: 'm', 4: 'em', 5: 'h', 6: 'eh', 7: 'd', 8: 'ed', 9: 'w', 10: 'ew', 11: 'mo', 12: 'emo' };
+const LINK_T: Record<number, PLink['type']> = { 0: 'FF', 1: 'FS', 2: 'SF', 3: 'SS' };
+
+/** MSPDI の XML 文書から */
+export function fromMspdi(doc: Document): PDoc {
+  const root = doc.documentElement;
+  const notes: string[] = [];
+  const minPerDay = int(root, 'MinutesPerDay', 480) || 480;
+  const tasks: PTask[] = [];
+  const links: (PLink & { lag: number })[] = [];
+  let n = 0;
+  for (const t of kids(kid(root, 'Tasks'), 'Task')) {
+    const uid = int(t, 'UID', -1);
+    if (uid <= 0 && int(t, 'OutlineLevel', 1) === 0) continue;   // UID 0 はプロジェクトのサマリーの行
+    if (txt(t, 'IsNull') === '1') continue;
+    if (++n > MPP_TASKS + 1) break;
+    let df = int(t, 'DurationFormat', 7);
+    const dfEst = df >= 35;   // 35〜44 は「見積もり」(?) の付いた 3〜12
+    if (dfEst) df -= 32;
+    const fmt = DUR_FMT[df] || 'd';
+    const hours = isoHours(txt(t, 'Duration'));
+    const days = hours * 60 / minPerDay;
+    tasks.push({
+      id: int(t, 'ID', n), uid, name: txt(t, 'Name'), level: int(t, 'OutlineLevel', 1) || 1,
+      summary: txt(t, 'Summary') === '1', milestone: txt(t, 'Milestone') === '1',
+      start: xmlDate(txt(t, 'Start')), finish: xmlDate(txt(t, 'Finish')),
+      duration: durationText(days, fmt, dfEst || txt(t, 'Estimated') === '1'), pct: int(t, 'PercentComplete', 0),
+      preds: '', resources: '', manual: txt(t, 'Manual') === '1',
+    });
+    for (const p of kids(t, 'PredecessorLink')) {
+      const lagFmt = int(p, 'LagFormat', 7);
+      const lag = int(p, 'LinkLag', 0) / 10 / minPerDay;   // 0.1 分単位
+      links.push({ from: int(p, 'PredecessorUID', -1), to: uid, type: LINK_T[int(p, 'Type', 1)] || 'FS', lag: lagFmt === 19 || lagFmt === 20 ? 0 : lag });
+    }
+  }
+  const resources: PResource[] = [];
+  const resName = new Map<number, string>();
+  for (const r of kids(kid(root, 'Resources'), 'Resource')) {
+    const uid = int(r, 'UID', -1), name = txt(r, 'Name');
+    if (uid <= 0 && !name) continue;
+    resName.set(uid, name);
+    const mu = parseFloat(txt(r, 'MaxUnits'));
+    resources.push({ id: int(r, 'ID', resources.length + 1), name, initials: txt(r, 'Initials'), maxUnits: Number.isFinite(mu) ? mu : null });
+  }
+  const byUid = new Map(tasks.map(t => [t.uid, t] as const));
+  for (const a of kids(kid(root, 'Assignments'), 'Assignment')) {
+    const t = byUid.get(int(a, 'TaskUID', -1)), nm = resName.get(int(a, 'ResourceUID', -1));
+    if (!t || !nm) continue;
+    const u = parseFloat(txt(a, 'Units'));
+    t.resources += (t.resources ? ',' : '') + nm + (Number.isFinite(u) && u !== 1 ? '[' + Math.round(u * 100) + '%]' : '');
+  }
+  return finish(tasks, links, notes, txt(root, 'Title') || txt(root, 'Name'), xmlDate(txt(root, 'StartDate')), resources);
+}

@@ -60,6 +60,7 @@ This document lists the specifications, libraries, code and data that Qolédé u
 | @file-viewer/doc | MIT | [github.com/flyfish-dev/file-viewer](https://github.com/flyfish-dev/file-viewer) | 古い doc の 3 番目の予備の読み取り (0.1085 から) |
 | mdb-reader | MIT | [github.com/andipaetzold/mdb-reader](https://github.com/andipaetzold/mdb-reader) | Access のデータベース (.mdb・.accdb) の読み取り (0.3501 から。展開・暗号・文字コードの部品は自前の物に差し替え) |
 | buffer, base64-js | MIT | [github.com/feross/buffer](https://github.com/feross/buffer)、[github.com/beatgammit/base64-js](https://github.com/beatgammit/base64-js) | mdb-reader が使う Node の Buffer の代わり (0.3501 から) |
+| mppwriter | MIT | [github.com/kevinmcaleer/pymppwriter](https://github.com/kevinmcaleer/pymppwriter) | MS Project の計画 (.mpp、2010 以降の形式) の読み取り (0.3504 から) |
 | ieee754 (buffer の中) | BSD-3-Clause | [github.com/feross/ieee754](https://github.com/feross/ieee754) | 浮動小数点の読み書き (0.3501 から) |
 | @silurus/ooxml-opendocument | MIT | [github.com/yukiyokotani/office-open-xml-viewer](https://github.com/yukiyokotani/office-open-xml-viewer) | OpenDocument (odt・ods・odp) の読み取り |
 | MathJax, STIX Two Math (@silurus/ooxml の中) | Apache-2.0 | [github.com/mathjax/MathJax-src](https://github.com/mathjax/MathJax-src) | Office の数式 |

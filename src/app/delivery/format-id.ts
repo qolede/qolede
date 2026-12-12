@@ -49,7 +49,7 @@ const KINDS: Record<string, { label: string; ext: string; exts: string[]; cont?:
   wav: { label: 'WAVE', ext: 'wav', exts: ['wav', 'wave'] },
   mp4: { label: 'MPEG-4 (MP4)', ext: 'mp4', exts: ['mp4', 'm4v', 'm4a', 'mov', '3gp'], soft: true },
   mpeg2: { label: 'MPEG-2', ext: 'mpg', exts: ['mpg', 'mpeg', 'vob', 'm2v', 'mts', 'm2ts', 'ts'] },
-  'ole-office': { label: 'Office 97-2003 (OLE 複合ファイル)', ext: 'doc', exts: ['doc', 'dot', 'xls', 'xlt', 'ppt', 'pps', 'pot', 'msg', 'vsd', 'vss', 'vst'], cont: true },   // 【変更 0.3502】Visio 2003〜2010 も
+  'ole-office': { label: 'Office 97-2003 (OLE 複合ファイル)', ext: 'doc', exts: ['doc', 'dot', 'xls', 'xlt', 'ppt', 'pps', 'pot', 'msg', 'vsd', 'vss', 'vst', 'mpp', 'mpt'], cont: true },   // 【変更 0.3502】Visio 2003〜2010 も
   ole: { label: 'OLE 複合ファイル', ext: '', exts: [], cont: true },   // 【追加 0.873】DGN V8 など、Office の旧形式でない OLE
   jtd: { label: '一太郎文書', ext: 'jtd', exts: ['jtd', 'jtt', 'jtdc', 'jttc'] },
   // 【変更 0.873】ISO-10303-21 で始まるものは見出しで分ける。0.872 までは全部を「SXF P21」とし、SFC に食い違いの警告を出した (A1)
@@ -63,6 +63,7 @@ const KINDS: Record<string, { label: string; ext: string; exts: string[]; cont?:
   'flat-xlsx': { label: 'Excel ブック (フラット XML)', ext: 'xml', exts: ['xml'] },
   xmlss: { label: 'Excel XML スプレッドシート 2003', ext: 'xml', exts: ['xml'] },   // 【追加 0.1137】
   wordml: { label: 'Word 2003 XML 文書', ext: 'xml', exts: ['xml'] },   // 【追加 0.1138】
+  mspdi: { label: 'MS Project の XML (MSPDI)', ext: 'xml', exts: ['xml'] },   // 【追加 0.3504】
   shp: { label: 'ESRI Shapefile (図形)', ext: 'shp', exts: ['shp', 'shx'] },
   xdw: { label: 'DocuWorks 文書', ext: 'xdw', exts: ['xdw', 'xbd'] },   // 【追加 0.2662】先頭が 0x60 の要素で、中に世代の欄 0x82
   dcz: { label: 'DynaCAD 図面', ext: 'dcz', exts: ['dcz', 'bcz', 'pzd'] },   // 【追加 0.1342】先頭が「DynaCAD」と版の数字 (.bcz も同じ形)   // 【追加 0.947】ファイルコード 9994 (.shx も同じヘッダー)
@@ -145,7 +146,7 @@ export const FormatId = {
     // 【追加 0.1136】.xml の Word・PowerPoint・Excel のフラット XML (<pkg:package>)
     if (ext === 'xml') {
       const fk = OfficeCore.officeXmlKindOf(u8);   // 【変更 0.1137】XML スプレッドシート 2003 も
-      if (fk) return { key: fk === 'xmlss' || fk === 'wordml' ? fk : 'flat-' + fk };   // 【変更 0.1138】wordml
+      if (fk) return { key: fk === 'xmlss' || fk === 'wordml' || fk === 'mspdi' ? fk : 'flat-' + fk };   // 【変更 0.3504】mspdi   // 【変更 0.1138】wordml
     }
     if (a8 === '\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1') {
       if (/^(jtd|jtt)$/.test(ext)) return { key: 'jtd' };

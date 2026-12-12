@@ -60,7 +60,8 @@
     "markdown-it-task-lists": "2.1.1",
     "mdb-reader": "3.2.2",
     "mediabunny": "1.66.7",
-    "meshoptimizer": "1.3.0"
+    "meshoptimizer": "1.3.0",
+    "mppwriter": "0.4.3"
   },
   "overrides": {
     "@file-viewer/doc": {
