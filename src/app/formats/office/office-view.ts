@@ -1,6 +1,6 @@
 import { errorDetail, failText } from '../../../common/errors';   // 【追加 0.846】【変更 0.1971】errorDetail
 import { devLog, ignored } from '../../../common/ignore';   // 【追加 0.562】
-import { DOCX_LIB_MAIN_BYTES, OFFICE_FILE_BYTES } from '../../../common/limits';   // 【変更 0.516】上限は台帳から
+import { DOCX_LIB_MAIN_BYTES } from '../../../common/limits';   // 【変更 0.516】上限は台帳から
 import { OfficeCore } from '../../../office-core/index';   // 【追加 0.299】0.298 までは window から名前で使っていた
 import { escapeHtml, pageEl, showToast } from '../../base/prelude';
 import { AppState } from '../../base/app-state';
@@ -17,6 +17,7 @@ import { showUnsupported } from '../../shell/unsupported';   // 【変更 0.445�
 import { ReadLog } from '../../base/read-log';   // 【追加 0.861】
 import { Busy } from '../../base/busy';   // 【追加 0.864】
 import { InitialFit } from '../../base/view-prefs';   // 【追加 0.921】
+import { BigFile } from '../../shell/big-file';   // 【追加 0.2871】
 // 【変更 0.409】Office・一太郎の表示 (OfficeView) とシートの切り替えの供給側。0.408 までは 06-preview にあった。中身は変えていない
 // 【追加 0.341】型。Office 文書の概要 (属性パネル・ステータスバー向けに File ごとに控える。jtd* は一太郎のシート)
 export interface OfficeInfo {
@@ -108,7 +109,8 @@ const OfficeView_ = {
     let buf: ArrayBuffer, sn: { zip?: boolean; kind?: string | null; info?: any; sheets?: any; mainSize?: number; odf?: string };
     let flat = '';   // 【追加 0.1136】フラット XML なら flat-docx・flat-pptx・flat-xlsx (形式の名前に使う)
     try {
-      if (fileOf(fileData).size > OFFICE_FILE_BYTES) throw new OfficeCore.OfficeError('ファイルが大きすぎるため表示できません (300 MB まで)。');
+      // 【変更 0.2871】300 MB (OFFICE_FILE_BYTES) を超える文書は、案内と「開く」を出して、押されてから読む (shell/big-file。上限 1 GB)。0.2870 までは断っていた
+      { const size = fileOf(fileData).size; if (BigFile.needsAsk('office', fileData, size)) { OfficeView.dispose(); el.textContent = ''; el.style.display = 'none'; BigFile.ask('office', fileData, size); return; } }
       buf = await fileOf(fileData).arrayBuffer();
       // 【追加 0.1136】フラット XML の Word・PowerPoint・Excel (.xml) は、部品を ZIP に入れ直して docx・pptx・xlsx として開く
       if (/\.xml$/i.test(fileOf(fileData).name)) {

@@ -8,12 +8,13 @@ const MB = 1024 * 1024;
 function mb(n: number) { return n * MB; }
 
 // ---- Office・一太郎 ----
-export const OFFICE_FILE_BYTES = mb(300);           // 開くファイルの大きさ
+export const OFFICE_FILE_BYTES = mb(300);           // 開くファイルの大きさ。【変更 0.2871】これを超える文書は「開く」を押してから読む (shell/big-file)
+export const OFFICE_FILE_MAX_BYTES = mb(1024);      // 【追加 0.2871】「開く」を押したときに読む文書の大きさの上限 (写真 180 枚・620 MB の docx が約 3 秒、メモリー +2 GB)
 export const OFFICE_PART_BYTES = mb(256);           // ZIP の中の 1 部品を展開した大きさ
-export const OFFICE_MEDIA_TOTAL_BYTES = mb(512);    // 1 文書から取り出す画像の合計
+export const OFFICE_MEDIA_TOTAL_BYTES = mb(1024);   // 1 文書から取り出す画像の合計。【変更 0.2871】512 MB → 1 GB (文書の上限 OFFICE_FILE_MAX_BYTES と同じに。写真の多い大きな文書の後ろの写真が出なくなるため)
 export const OFFICE_THUMB_FILE_BYTES = mb(80);      // 縮小画像を作るファイルの大きさ
 // 【追加 0.1140】EPUB (formats/ebook)
-export const EPUB_FILE_BYTES = mb(500);             // 開く EPUB の大きさ (目次と使う部品だけを読むので、全体は読まない)
+export const EPUB_FILE_BYTES = mb(2048);            // 開く EPUB の大きさ (目次と使う部品だけを読むので、全体は読まない)。【変更 0.2871】500 MB → 2 GB (中身は章ごとに取り出すので、全体の大きさではメモリーが増えない)
 export const EPUB_PART_BYTES = mb(64);              // 中の 1 部品 (本文の XHTML・CSS・画像・書体) を展開した大きさ
 export const EPUB_CHAPTER_BYTES = mb(256);          // 1 つの章で取り出す部品 (本文・CSS・画像・書体) の合計
 export const EPUB_CHAPTER_PARTS = 2000;              // 1 つの章で取り出す部品 (画像・CSS・書体) の数
@@ -185,7 +186,8 @@ export const CAD_ACIS_SPLINE_KNOTS = 100000;          // 【追加 0.1089】ACIS
 export const CAD_ACIS_SPLINE_CTRL = 1000000;          // 【追加 0.1089】ACIS の B スプライン 1 本の制御点の数の上限
 
 // ---- TIFF ----
-export const TIFF_FILE_BYTES = mb(100);             // 開くファイルの大きさ
+export const TIFF_FILE_BYTES = mb(100);             // 開くファイルの大きさ。【変更 0.2871】これを超える TIFF は「開く」を押してから読む (shell/big-file。一覧の縮小画像は作らない)
+export const TIFF_FILE_MAX_BYTES = mb(1024);        // 【追加 0.2871】「開く」を押したときに読む TIFF の大きさの上限 (非圧縮カラー 725 MB が約 2 秒、メモリー +1.6 GB)
 export const TIFF_REDUCE_PIXELS = 1e9;                 // 間引いて縮めて出すときの、元の 1 ページの画素数 (0.871。PDFium で描けない大きなもの)
 export const TIFF_PIXELS = 120e6;                    // 1 ページの画素数
 export const TIFF_DECODE_BYTES = mb(500);           // 展開するデータの大きさ
@@ -200,7 +202,8 @@ export const TIFF_IFD_PAGES = 4096;                  // たどる IFD の数
 export const TIFF_LZW_CODES = 1 << 26;               // LZW の 1 ブロックで読む符号の数
 export const TIFF_PDF_MAIN_PIXELS = 30e6;            // PDFium で原寸に描く主表示の画素数 (これより大きいものは自前で展開する。0.685)
 export const TIFF_PDF_BLOCKS = 65536;                // PDF に包むストリップ・タイルの数 (これより多いものは自前で展開する)
-export const TIFF_PDF_PANE_BYTES = mb(100);         // 主表示を PDFium で窓だけ描く、包んだ PDF の大きさ (これより大きいものは今までの作り。0.687。0.688 で 64 MB から TIFF_FILE_BYTES と同じに)
+export const TIFF_PDF_PANE_BYTES = TIFF_FILE_MAX_BYTES + mb(64);   // 主表示を PDFium で窓だけ描く、包んだ PDF の大きさ (これより大きいものは今までの作り。0.687。0.688 で 64 MB から TIFF_FILE_BYTES と同じに)。
+                                                     // 【変更 0.2871】100 MB → 「開く」の上限 + 包む分の余裕 (大きな TIFF も窓で描く。原寸の絵を作るより軽い)
 export const TIFF_OVERVIEW_PIXELS = 8e6;             // TIFF を窓で描くときの全体像 (概観) の画素数
 export const TIFF_OVERVIEW_BAND_PIXELS = 4e6;        // 全体像 (概観) を描くときの帯 1 本の画素数 (一度に持つ大きさ)
 export const TIFF_OVERVIEW_WORK_PIXELS = 200e6;      // 全体像 (概観) のために細かく描く画素数の合計 (これを超えるときは細かくせずに描く)
@@ -212,12 +215,16 @@ export const TIFF_PANE_BLOCK_PIXELS = 16e6;          // カラーを窓で描く
 export const TIFF_PANE_PIXELS = 1e9;                 // 白黒の CCITT を窓で描く (原寸の絵を作らない) ときの 1 ページの画素数 (A0・600 dpi で約 5.6 億)
 
 // ---- テキスト・データ ----
-export const TEXT_FILE_BYTES = mb(50);              // テキストとして読む大きさ (超えたら先頭だけ)
+export const TEXT_FILE_BYTES = mb(256);             // テキストとして読む大きさ (超えたら先頭だけ)。【変更 0.2871】50 → 256 MB (200 MB のログが約 3 秒、メモリー +0.8 GB。
+                                                     // 文字にした大きさが Chrome の文字列の上限 (約 5 億字) を超えないように)
+export const TEXT_CHUNK_CHARS = 200_000;           // 【追加 0.2871】文字の表示で、改行の無い長い行を区切る字数 (1 つの塊が長すぎると画面が固まる)
 export const TEXT_SNIFF_BYTES = mb(4);               // 【追加 0.2501】文字コードを推し量るのに見る長さ (common/text-encoding。0.2500 までは TextView.detect の 4 MB の式)
 export const MARKDOWN_BYTES = mb(5);                // Markdown を整形する大きさ
 export const XML_META_BYTES = mb(16);               // 管理ファイルとして読む XML の大きさ
 export const MGMT_XML_BYTES = mb(64);               // 【追加 0.967】名前が管理ファイルの形 (INDEX_C.XML・PHOTO/PHOTO.XML など) の XML を管理ファイルとして読む大きさ (写真 3 万枚の PHOTO.XML は約 22 MB)
-export const DATA_TREE_BYTES = mb(20);              // JSON・NDJSON・XML を木にする大きさ
+export const DATA_TREE_BYTES = mb(20);              // JSON・NDJSON・XML を木にする大きさ。【変更 0.2871】JSON・NDJSON は下の DATA_TREE_JSON_BYTES (XML は DOM が重く、
+                                                     // 大きな LandXML を図の流し読みに回す境目でもあるので変えない)
+export const DATA_TREE_JSON_BYTES = mb(64);         // 【追加 0.2871】JSON・NDJSON を木にする大きさ (0.2870 までは 20 MB。53 MB・360 万行の JSON を木にできた)
 export const DATA_TREE_YAML_BYTES = mb(5);          // YAML を木にする大きさ
 export const DATA_TREE_OPEN_ALL_ROWS = 20000;        // 「すべて開く」で作る行の数
 export const DATA_TREE_OPEN_FIRST_ROWS = 2000;       // 最初に上の段の枝を開くときに作る行の数
@@ -248,7 +255,8 @@ export const JPX_FILE_BYTES = mb(256);               // 【追加 0.952】JPEG 2
 export const JPX_HEAD_BYTES = mb(1);                 // 【追加 0.952】画像の大きさの欄 (SIZ) を探す先頭の大きさ
 export const JPX_VIEW_PIXELS = 60e6;                 // JPEG 2000 を表示するときの画素数 (これより大きければ縮めて描く)
 // ---- JPEG XL・JPEG XR (0.736。src/app/formats/image/jxl-jxr.ts) ----
-export const JXL_JXR_FILE_BYTES = mb(100);          // 開くファイルの大きさ (TIFF_FILE_BYTES と同じ)
+export const JXL_JXR_FILE_BYTES = mb(256);          // 開くファイルの大きさ。【変更 0.2871】100 → 256 MB (0.2870 までは TIFF_FILE_BYTES と同じ。画素数の上限 JXL_PIXELS・JXR_PIXELS は
+                                                     // 先頭を読んで先に確かめるので、上限の内の画素で大きなファイル (可逆・16 ビットなど) も開けるように)
 export const JXL_JXR_HEAD_BYTES = 64 * 1024;         // 幅と高さを読むために先頭から読む長さ (JPEG XR の IFD)
 export const JXL_PIXELS = 60e6;                      // JPEG XL を復号する画素数 (部品が中で 1 画素あたり 30 バイトほど使うので、TIFF より小さい)
 export const JXL_WORK_BYTES = mb(3000);              // 【追加 0.1018】JPEG XL の部品 (jxl-oxide) が作業用の面に使ってよい大きさ。WASM の 4 GB より下に抑え、超えたら断る

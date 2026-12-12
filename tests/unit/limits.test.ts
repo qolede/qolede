@@ -10,7 +10,7 @@ describe('台帳の値', () => {
   test('主な上限は台帳に移す前の値のまま', () => {
     expect(L.OFFICE_FILE_BYTES).toBe(300 * MB);
     expect(L.OFFICE_PART_BYTES).toBe(256 * MB);
-    expect(L.OFFICE_MEDIA_TOTAL_BYTES).toBe(512 * MB);
+    expect(L.OFFICE_MEDIA_TOTAL_BYTES).toBe(1024 * MB);   // 【変更 0.2871】512 → 1024 MB
     expect(L.JTDC_EXPANDED_BYTES).toBe(256 * MB);
     expect(L.ZIP_UNKNOWN_SIZE_BYTES).toBe(512 * MB);
     expect(L.ZIP_EXPAND_BYTES).toBe(1024 * MB);
@@ -29,13 +29,13 @@ describe('台帳の値', () => {
     expect(L.SVGZ_EXPANDED_BYTES).toBe(200 * MB);
     expect(L.JPX_PIXELS).toBe(120000000);
     expect(L.JPX_VIEW_PIXELS).toBe(60000000);
-    expect(L.JXL_JXR_FILE_BYTES).toBe(100 * MB);   // 【追加 0.736】
+    expect(L.JXL_JXR_FILE_BYTES).toBe(256 * MB);   // 【追加 0.736】【変更 0.2871】100 → 256 MB
     expect(L.JXL_PIXELS).toBe(60000000);
     expect(L.JXR_PIXELS).toBe(120000000);
     expect(L.JXR_DECODE_BYTES).toBe(500 * MB);
     expect(L.JXL_JXR_THUMB_PIXELS).toBe(30000000);
     expect(L.PHOTO_AUTH_BYTES).toBe(200 * MB);
-    expect(L.TEXT_FILE_BYTES).toBe(50 * MB);
+    expect(L.TEXT_FILE_BYTES).toBe(256 * MB);   // 【変更 0.2871】50 → 256 MB
     expect(L.SHEET_ROWS).toBe(1048576);
     expect(L.SHEET_COLS).toBe(16384);
     expect(L.POINT_CLOUD_POINTS).toBe(5000000);
