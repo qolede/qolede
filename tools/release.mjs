@@ -1,5 +1,6 @@
 // Vite で組み立てて、版の HTML (../Qolede0NNN.html。0.944 までは ../Qolédé0NNN.html) を出す。既にあるファイルは上書きしない。
 //   node tools/release.mjs
+//   node tools/release.mjs --verify   (【追加 0.3541】先に npm run verify -- --quick (型の検査・import の向き・単体試験・組み立て) を走らせ、通らなければ出さない)
 // 版番号は src/scripts/landing.js の APP_VERSION から取る (先に node tools/bump.mjs で上げておく)。
 // 先頭の変更履歴の一番上の版が APP_VERSION と合っているかも確かめる。
 import fs from 'node:fs';
@@ -31,6 +32,15 @@ if ([dest, ...others].some(f => fs.existsSync(f))) { console.error('既にある
 // 記録と違うハッシュの HTML が残った
 if (manifestEntry(path.join(root, 'docs', 'releases.txt'), ver)) { console.error('docs/releases.txt に 0.' + ver + ' が既にある (版を上げてください)'); process.exit(1); }
 
+// 【追加 0.3541】--verify を付けると、出す前に型の検査・import の向き・単体試験などを通す (npm run verify -- --quick。0.418 のレビューの S1)。
+// 既定にしなかったのは、時間で決まる単体試験 (2 乗の時間にならないことを測るもの) が、全部を並べて走らせる重い時に時々落ち、
+// 通るはずの版まで出せなくなったため (0.3541 で試した)
+if (process.argv.includes('--verify')) {
+  const { spawnSync } = await import('node:child_process');
+  console.log('出す前の確かめ (npm run verify -- --quick) を走らせます');
+  const r = spawnSync(process.execPath, [path.join(root, 'tools', 'verify.mjs'), '--quick'], { cwd: root, stdio: 'inherit' });
+  if (r.status !== 0) { console.error('出す前の確かめが通らなかったので、版の HTML は出しません'); process.exit(1); }
+}
 await build({ root, logLevel: 'warn' });
 const out = fs.readFileSync(path.join(root, 'dist', 'index.html'));
 if (out.includes(13)) { console.error('CR が含まれている (改行は LF のはず)'); process.exit(1); }
@@ -51,6 +61,16 @@ if (out.includes(13)) { console.error('CR が含まれている (改行は LF �
       console.error(`${line} 行目からのスクリプトの中に「<!--」の後の「<script」がある。注釈の中の <script は script# などに書き換える`);
       process.exit(1);
     }
+  }
+}
+// 【追加 0.3541】JS の文字列や注釈の中の「</script」で、スクリプトが途中で閉じていないか (tools/script-close.mjs)
+{
+  const { scriptCloseProblems } = await import('./script-close.mjs');
+  const hits = scriptCloseProblems(out.toString('utf8'));
+  if (hits.length) {
+    console.error('スクリプトが途中の「</script」で閉じている所が ' + hits.length + ' か所ある。JS の中の </script は <\\/script と書く');
+    for (const h of hits.slice(0, 10)) console.error('  ' + h.line + ' 行目: ' + h.around);
+    process.exit(1);
   }
 }
 // 【追加 0.849】名前の無い上限の式 (「512 * MB;」など) が残っていれば止める (N2・F1。tools/unnamed-limits.mjs)

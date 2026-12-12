@@ -4,7 +4,9 @@ import { EpubView } from '../formats/ebook/epub-view';   // 【追加 0.1140】
 import { pageEl } from '../base/prelude';
 import { cancelCadParse } from '../formats/cad/cad-worker-pool';   // 【変更 0.1563】0.1562 までは cad-renderer の出し直しから
 import { AppState, revokePreviewUrl } from '../base/app-state';
-import { CadThumbAhead, ThumbProgress, bumpGalleryGeneration, releaseGalleryCanvases, thumbObserver } from './thumbnails';
+import { CadThumbAhead, ThumbProgress, bumpGalleryGeneration, forgetOfficeThumbs, releaseGalleryCanvases, thumbObserver } from './thumbnails';
+import { AuthList } from '../delivery/auth-list';   // 【追加 0.3541】
+import { TreeAuth } from '../delivery/tree-auth';   // 【追加 0.3541】
 import { PdfDisplay, PdfPane } from '../formats/pdf/pdf-view';
 import { OfficeView } from '../formats/office/office-view';
 import { TextView } from '../formats/text/text-view';
@@ -72,6 +74,13 @@ export function resetAppState() {
   (document.getElementById('view-doc') as HTMLIFrameElement).src = 'about:blank';
   pageEl('view-text').textContent = '';
   releaseGalleryCanvases();
+  // 【追加 0.3541】前の成果品の信憑性確認の一覧・ツリーの印と、Office の縮小画像の控えを捨てる。0.3540 までは、次に一覧を開く・調べ始めるまで
+  // 前の成果品の File を持ち続けた (0.954 から読み直さずに別の成果品を開ける。0.418 のレビューの U9・U14)
+  AuthList.rows = [];
+  AuthList.running++;
+  TreeAuth.idsOf = new Map();
+  TreeAuth.gen++;
+  forgetOfficeThumbs();
   AppState.files = [];
   AppState.currentIndex = -1;
   PdfDisplay.activeMode = null;

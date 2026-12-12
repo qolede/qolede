@@ -83,7 +83,7 @@ describe('R3 PDFium の Worker で返事を受け取れなかったとき', () =
     const miss: string[] = [];
     for (const f of walk(SRC)) {
       const s = fs.readFileSync(f, 'utf8');
-      if (/\.onmessage\s*=/.test(s) && /(new Worker|startBundledWorker|new \w*Worker)\(/.test(s) && !/messageerror/.test(s) && !/entry\/probe\.ts$/.test(f)) miss.push(path.relative(SRC, f));
+      if (/\.onmessage\s*=/.test(s) && /(new Worker|startBundledWorker|new \w*Worker)\(/.test(s) && !/messageerror/.test(s) && !/entry[\\/]probe\.ts$/.test(f)) miss.push   // 【変更 0.3541】Windows の区切り (\) でも除く(path.relative(SRC, f));
     }
     expect(miss).toEqual([]);
   });

@@ -214,7 +214,12 @@ export class SheetView {
         }
       }
     }
-    for (const m of sh.merges) { maxR = Math.max(maxR, m.r2); maxC = Math.max(maxC, m.c2); }
+    // 【変更 0.3541】下で捨てる大きすぎる結合 (A1:A1048576 など) では、表の大きさを広げない。0.3540 までは先に広げたので、空の行が 104 万行並んだ
+    // (0.418 のレビューの O6)
+    for (const m of sh.merges) {
+      if (m.r2 - m.r1 > SHEET_MERGE_ROWS || m.c2 - m.c1 > SHEET_MERGE_COLS) continue;
+      maxR = Math.max(maxR, m.r2); maxC = Math.max(maxC, m.c2);
+    }
     for (const d of sh.drawings) {
       const e = d.to || d.from;
       if (e) { maxR = Math.max(maxR, e.r + 1); maxC = Math.max(maxC, e.c + 1); }

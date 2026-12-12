@@ -34,6 +34,7 @@ import { unpackGzipBase64 } from '../common/base64';   // 【追加 0.1241】
 // 【追加 0.329】型。Worker に頼んだこと 1 件 (送り直せるよう、中身 args と PDF の目印 key も控える)
 interface PdfReq {
   resolve: (v: any) => void; reject: (e: any) => void; cmd: string; args: Record<string, any> | null; key: string | null;
+  box?: { id: number };   // 【追加 0.3541】今の送り番号 (起こし直しで送り直すと変わる。取り消しはこの番号へ送る)
 }
 /** 埋め込みから取り出した PDFium の部品 */
 interface PdfiumParts { script: string; wasm: Uint8Array; font: Uint8Array | null; serif: Uint8Array | null; }
@@ -169,8 +170,11 @@ interface PdfiumParts { script: string; wasm: Uint8Array; font: Uint8Array | nul
         if (d._closed) continue;
         const old = d._id;
         if (isHung(d._key, d._data)) { d._gen = -1; continue; }   // 止まった PDF は開き直さない
+        if (d._gen === -1) continue;   // 【追加 0.3541】前の起こし直しで開き直せなかった PDF は、もう開かない
         try {
-          const r: any = await call('open', { data: d._data, password: d._password });
+          // 【変更 0.3541】key を渡す。0.3540 までは渡さなかったので、開き直しの途中で止まると hang() がその PDF に印を付けられず、
+          // 起こし直すたびに同じ PDF を開き直して止まり、35 秒ごとに起こし直しを繰り返しえた (0.418 のレビューの P1)
+          const r: any = await call('open', { data: d._data, password: d._password }, null, d._key);
           if (!r.doc) { d._gen = -1; continue; }
           d._id = r.doc;
           d._gen = generation;
@@ -239,7 +243,7 @@ interface PdfiumParts { script: string; wasm: Uint8Array; font: Uint8Array | nul
     for (const d of Array.from(liveDocs)) {
       if (d._closed || d._gen !== generation) continue;
       try {
-        const r: any = await call('open', { data: d._data, password: d._password });
+        const r: any = await call('open', { data: d._data, password: d._password }, null, d._key);   // 【変更 0.3541】key も渡す (止まったら印を付ける)
         if (!r.doc) continue;
         if (d._closed || d._gen !== generation) { call('close', { doc: r.doc }).catch(() => {}); continue; }
         const old = d._id, g = generation;
@@ -289,20 +293,22 @@ interface PdfiumParts { script: string; wasm: Uint8Array; font: Uint8Array | nul
   }
   function send(cmd: string, args: Record<string, any>, transfer?: Transferable[] | null, key?: string | null) {
     const id = ++seq;
+    const box = { id };
     const promise = new Promise<any>((resolve, reject) => {
       if (!worker) { reject(new Error('PDF の描画エンジンが動いていません。')); return; }
       if (pending.size === 0) lastHeard = Date.now();   // 手が空いていた Worker に頼んだ時から数える
       // 送り直せるよう、中身も控えておく (0.200)。init は wasm を手放すので控えない。
-      pending.set(id, { resolve, reject, cmd, args: cmd === 'init' ? null : args, key: key || null });
+      pending.set(id, { resolve, reject, cmd, args: cmd === 'init' ? null : args, key: key || null, box });
       if (cmd !== 'mem') lastUse = Date.now();
       worker.postMessage(Object.assign({ id, cmd }, args), transfer || []);
       watch();
     });
-    return { id, promise };
+    return { id, promise, box };
   }
   function resend(q: PdfReq, args: Record<string, any>) {
     if (!worker) { q.reject(new Error('PDF の描画エンジンが動いていません。')); return; }
     const id = ++seq;
+    if (q.box) q.box.id = id;   // 【追加 0.3541】取り消しが新しい番号へ届くように
     if (pending.size === 0) lastHeard = Date.now();
     q.args = args;
     pending.set(id, q);
@@ -387,13 +393,15 @@ interface PdfiumParts { script: string; wasm: Uint8Array; font: Uint8Array | nul
     // 取り消し・描画が止まった文書・起動し直した後の扱いと、書き込みの失敗を待っている側へ返すこと (0.244) は 2 つで同じ
     _drawTo(ctx: CanvasRenderingContext2D, cmd: 'render' | 'region', args: Record<string, number>) {
       const doc = this._doc;
-      let id = 0, done = false, cancel: (() => void) | null = null;
+      let box: { id: number } | null = null, done = false, cancel: (() => void) | null = null;
       const promise = new Promise((resolve: any, reject) => {
-        cancel = () => { if (!done) { done = true; if (id && worker) worker.postMessage({ cmd: 'cancel', target: id }); reject(cancelled()); } };
+        // 【変更 0.3541】取り消しは今の送り番号へ送る。0.3540 までは最初の番号のままで、Worker を起こし直して送り直した後は取り消しが効かず、
+        // 捨てる描画が最後まで走った (0.418 のレビューの P1)
+        cancel = () => { if (!done) { done = true; if (box && box.id && worker) worker.postMessage({ cmd: 'cancel', target: box.id }); reject(cancelled()); } };
         if (doc._gen === -1) { done = true; reject(hungError('この PDF は描画が止まったので、PDFium では表示できません。')); return; }
         if (doc._gen !== generation || doc._closed) { done = true; reject(new Error('PDF の描画エンジンが起動し直されました。もう一度開いてください。')); return; }
         const req = send(cmd, { doc: doc._id, index: this._index, ...args });
-        id = req.id;
+        box = req.box;
         req.promise.then((r: any) => {
           if (done) return;
           done = true;

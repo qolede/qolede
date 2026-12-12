@@ -140,8 +140,12 @@ export function buildClassTreeData(nativeTreeData: TreeDataNode[]): TreeDataNode
       if (path.length === 0) { ungrouped.push(e.node); continue; }
       let cur = rootBucket;
       for (const p of path) {
-        let next = cur.children.get(p.value);
-        if (!next) cur.children.set(p.value, next = { children: new Map(), files: [], level: p.level, value: p.value });
+        // 【修正 0.3541】途中の階層が空のファイルは詰めて並ぶので、同じ値でも階層が違うことがある (工種が空で種別が「A」の写真と、工種「A」の写真)。
+        // 0.3540 までは値だけを鍵にしたので、別の階層の分類に混ざった (0.418 のレビューの U10)。階層の違う同じ値は別の鍵にする
+        let key = p.value;
+        let next = cur.children.get(key);
+        if (next && next.level !== p.level) { key = p.value + ' (' + p.level + ')'; next = cur.children.get(key); }
+        if (!next) cur.children.set(key, next = { children: new Map(), files: [], level: p.level, value: p.value });
         cur = next;
       }
       cur.files.push(e.node);
@@ -192,10 +196,10 @@ export function buildClassTreeData(nativeTreeData: TreeDataNode[]): TreeDataNode
         // 【追加 0.1041】2 段目から下で、子の分類が 1 つだけでファイルを直に持たない段は、子とまとめて 1 行にする
         //   (「平面図 › 道路土工 › 図面」が「平面図 › 道路土工」の 1 段に、「排水構造物工 › 側溝工 › プレキャストU型側溝」が 1 行に)。
         //   使う人の目で通しで使った確認_1011 の #13。いちばん上の段 (写真区分・図面種類など) はまとめない。id は最後の段のもの (今までと同じ)
-        const parts: { level: string; value: string }[] = [{ level: b.level || '', value: k }];
+        const parts: { level: string; value: string }[] = [{ level: b.level || '', value: b.value ?? k }];   // 【変更 0.3541】見せる値はバケツの値 (鍵に階層を足したものがある)
         while (depth >= 1 && b.files.length === 0 && b.children.size === 1) {
           const [ck, cb]: [string, Bucket] = [...b.children.entries()][0]!;
-          parts.push({ level: cb.level || '', value: ck });
+          parts.push({ level: cb.level || '', value: cb.value ?? ck });
           gid += GROUP_ID_SEP + ck;
           b = cb;
         }

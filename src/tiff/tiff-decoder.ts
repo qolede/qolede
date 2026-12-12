@@ -356,7 +356,10 @@ function listBigPages(buffer: ArrayBuffer, le: boolean): TiffPage[] {
     if (w > 0 && h > 0 && !(t1(r.tags, 254, 0) & 5) && t1(r.tags, 255, 1) !== 2) pages.push(page);   // 【変更 0.870】0.860 と同じく、縮小版 (bit0) と透明のマスク (bit2) はページに数えない
     off = r.next;
   }
-  return pages.length ? pages : all;
+  // 【修正 0.3541】全部が縮小版のときも、寸法 0 の IFD は除いて返す (残らなければ今までどおり全部)。0.3540 までは先頭が 0×0 だと、後ろに正しい
+  // 縮小版があっても「画像サイズが不正です」で開けなかった (0.418 のレビューの T5)
+  const sized = all.filter(p => p.width > 0 && p.height > 0);
+  return pages.length ? pages : (sized.length ? sized : all);
 }
 
 /** ページ(IFD)の一覧を返す。SubIFD(縮小版)は除外する。 */
@@ -387,7 +390,10 @@ function listPages(buffer: ArrayBuffer) {
     if (w > 0 && h > 0 && !(sub & 1) && !(sub & 4) && t1(r.tags, 255, 1) !== 2) pages.push(page);   // 【変更 0.860】透明のマスク (bit2) もページに数えない (0.680 のレビュー 680-052)
     off = r.next;
   }
-  return pages.length ? pages : all;
+  // 【修正 0.3541】全部が縮小版のときも、寸法 0 の IFD は除いて返す (残らなければ今までどおり全部)。0.3540 までは先頭が 0×0 だと、後ろに正しい
+  // 縮小版があっても「画像サイズが不正です」で開けなかった (0.418 のレビューの T5)
+  const sized = all.filter(p => p.width > 0 && p.height > 0);
+  return pages.length ? pages : (sized.length ? sized : all);
 }
 
 // ---- サンプル取り出し -------------------------------------------------------------

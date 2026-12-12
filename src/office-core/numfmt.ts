@@ -607,7 +607,9 @@ function fmtDate(v: number, sec: NfSection, date1904: boolean | undefined, width
   const T = sec.toks;
   const onlyEl = T.every(t => t.t === 'el' || t.t === 'lit') && T.filter(t => t.t === 'el').length === 1;
   if (onlyEl && v < 0) return '-' + fmtDate(-v, sec, date1904, width);
-  if (!onlyEl && (v < 0 || Math.floor(v) > 2958465)) {
+  // 【変更 0.3541】日付の上限 (9999/12/31) は基準で違う。1904 年基準では 2957003 (0.3540 までは 1900 年基準の 2958465 のままで、10000 年の日付を出した。
+  // 0.418 のレビューの O8)
+  if (!onlyEl && (v < 0 || Math.floor(v) > (date1904 ? 2957003 : 2958465))) {
     return '#'.repeat(Math.max(1, Math.min(60, Math.floor(width || 8))));
   }
   // 【修正 0.209】秒の小数を出さないときは、先に秒へ丸めてから日付に分ける。0.208 は日付を決めたあとで

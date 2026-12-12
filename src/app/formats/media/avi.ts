@@ -244,6 +244,7 @@ export function withHuffman(j: Uint8Array): Uint8Array {
   let p = 2;
   while (p + 4 <= j.length && j[p] === 0xFF) {
     const m = j[p + 1];
+    if (m === 0xFF) { p++; continue; }   // 【追加 0.3541】埋め草の FF (0.418 のレビューの U8)
     if (m === 0xC4) return j;
     if (m === 0xDA) {
       const out = new Uint8Array(j.length + STD_DHT.length);
