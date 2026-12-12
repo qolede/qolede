@@ -209,7 +209,7 @@ git commit -m "Qolédé 0.NNN: 何を変えたか"
 | office-core/ansi-codepage | Windows のコードページの番号から文字の読み方を決める。0.1083 から |
 | office-core/xls-crypt | .xls の暗号化 (XOR・RC4・RC4 CryptoAPI) を既定のパスワードで解く。0.1081 から |
 | office-core/flat-opc・office-core/wordml・office-core/xmlss | Office の XML 形式 (フラット XML・Word 2003 の XML 文書・XML スプレッドシート 2003) を読む。0.1136〜0.1138 から |
-| office-core/flat-odf | 1 つの XML の OpenDocument (.fodt・.fods・.fodp) を ZIP の OpenDocument に組み直して表示用ライブラリへ渡す。0.3181 から |
+| office-core/flat-odf | 1 つの XML の OpenDocument (.fodt・.fods・.fodp) を ZIP の OpenDocument に組み直して表示用ライブラリへ渡す。0.3181 から。odg・odm を odp・odt の形にするのは 0.3182 から |
 | office-core/omml | Word の数式 (OMML) を MathML にする。0.1120 から |
 | office-core/jtd-figure | 一太郎の図形を SVG にする。0.1023 から |
 | common/zip-crypto・common/inflate64 | 暗号化した ZIP (ZipCrypto・WinZip の AES) を解く所と、Deflate64 の展開。0.1118 から (0.1591・0.1593 から計算は rust/kernels) |
