@@ -1,5 +1,5 @@
 // 回帰試験: 見本を開いて画面を撮り、前の版と画素で比べる。
-//   node tests/regress/run.mjs <Qolede0NNN.html> <出力フォルダ> [--only 名前,名前]
+//   node tests/regress/run.mjs <Qolede0NNN.html> <出力フォルダ> [--only 名前,名前] [--recheck]
 //   node tests/regress/compare.mjs <基準の出力フォルダ> <比べる出力フォルダ>
 // ブラウザはこの PC の Edge (playwright-core の channel: 'msedge')。外への通信は止める。
 // フォルダ選択 (showDirectoryPicker) を差し替え、cases.json のファイルだけが入ったフォルダを開かせる。
@@ -12,21 +12,47 @@ import { chromium } from 'playwright-core';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const [htmlArg, outArg, ...rest] = process.argv.slice(2);
 if (!htmlArg || !outArg) { console.error('usage: node tests/regress/run.mjs <html> <outdir> [--only a,b]'); process.exit(1); }
-const only = rest[0] === '--only' ? new Set(rest[1].split(',')) : null;
+const oi = rest.indexOf('--only');
+const only = oi >= 0 ? new Set(rest[oi + 1].split(',')) : null;
+// 【追加 0.3083】--recheck: 撮った後 3 秒待ってもう 1 枚撮り、違えば「揺れ」として results.json と画面に出す (揺れる見本を見つけるため)
+const recheck = rest.includes('--recheck');
 const cfg = JSON.parse(fs.readFileSync(path.join(here, 'cases.json'), 'utf8'));
 const base = path.resolve(here, cfg.base);
 const html = path.resolve(htmlArg), out = path.resolve(outArg);
 fs.mkdirSync(out, { recursive: true });
 
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
-// 画面が落ち着くまで待つ (続けて撮った 2 枚が同じになるまで。最長 timeout)
+// 【追加 0.3083】撮る前に、描き終わりを待つ: 書体の読み込み・画像の復号 (影の木の中も)・知らせ (トースト) が消えること・2 回の描画の枠。
+// 0.2912 までは「続けて撮った 2 枚が同じ」だけを見ていて、tif・docx・rtf-big が回ごとに違った (改良案_0877 の F3)。
+// 書体や画像の復号・Worker での描画の途中に 0.7 秒止まると、描き終わる前の画面で「落ち着いた」とみなした。
+async function quiet(page) {
+  await page.evaluate(async () => {
+    const until = (p, ms) => Promise.race([p, new Promise(r => setTimeout(r, ms))]);
+    try { await until(document.fonts.ready, 10000); } catch (e) { /* 書体を待てなくても撮る */ }
+    const imgs = [];
+    const walk = (root) => {
+      for (const el of root.querySelectorAll('*')) {
+        if (el.localName === 'img' && !el.complete) imgs.push(el);
+        if (el.shadowRoot) walk(el.shadowRoot);
+      }
+    };
+    walk(document);
+    await until(Promise.all(imgs.map(i => i.decode().catch(() => null))), 10000);
+    // 知らせ (トースト) は数秒で消えるので、出ている間は撮らない (エラーは results.json の errors に残る)
+    const t0 = Date.now();
+    while (Date.now() - t0 < 15000 && document.querySelector('#toast-container > *')) await new Promise(r => setTimeout(r, 250));
+    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+  }).catch(() => null);
+}
+// 画面が落ち着くまで待つ (【変更 0.3083】続けて撮った 3 枚が同じになるまで。0.2912 までは 2 枚。最長 timeout)
 async function settle(page, timeout = 30000) {
   const t0 = Date.now();
-  let prev = null;
+  let prev = null, same = 0;
   await sleep(800);
   while (Date.now() - t0 < timeout) {
-    const shot = await page.screenshot({ timeout: 15000 });
-    if (prev && Buffer.compare(prev, shot) === 0) return shot;
+    await quiet(page);
+    const shot = await page.screenshot({ timeout: 15000, animations: 'disabled', caret: 'hide' });
+    if (prev && Buffer.compare(prev, shot) === 0) { if (++same >= 2) return shot; } else same = 0;
     prev = shot;
     await sleep(700);
   }
@@ -94,6 +120,11 @@ try {
       }
       const shot = await settle(page);
       fs.writeFileSync(path.join(out, c.name + '.png'), shot);
+      if (recheck) {
+        await sleep(3000);
+        const again = await settle(page);
+        if (Buffer.compare(shot, again) !== 0) { note = '揺れ (3 秒後に撮り直すと違った。' + c.name + '-again.png)'; fs.writeFileSync(path.join(out, c.name + '-again.png'), again); }
+      }
     } catch (e) { note = String(e && e.message || e).split('\n')[0]; }
     results[c.name] = { ms: Date.now() - t0, errors, note, version: await page.evaluate(() => document.getElementById('app-version')?.textContent).catch(() => null) };
     console.log(c.name.padEnd(16), (results[c.name].ms + 'ms').padStart(8), errors.length ? errors.length + ' errors' : '', note);
