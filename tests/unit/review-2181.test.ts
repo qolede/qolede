@@ -39,7 +39,7 @@ describe('R1 Worker から渡す線・ポリラインを数の並びにまとめ
     const t = dxfText();
     const docs = [await DxfReader.parse(enc(t), 'a.dxf'), await DxfReader.parse(enc(t), 'a.dxf')];
     const { n, ra, rb, b } = both(() => docs.shift());
-    expect(n).toBe(40 + 6 + 5);
+    expect(n).toBe(40 + 6 + 5 + 1);   // 【変更 0.3421】円 (CIRCLE) もまとめる
     expect(b._shapePack.props.length).toBeLessThan(10);   // ハンドルを除いた値が同じ属性は 1 つ
     expect(shape(rb)).toBe(shape(ra));
     expect(rb!.entities().length).toBe(ra!.entities().length);

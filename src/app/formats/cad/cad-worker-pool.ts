@@ -273,32 +273,78 @@ export function rehydrateEntity(e: any) {   // e: Worker から構造化複製�
   return new CadEntity(props);
 }
 // -------------------------------------------------------------------------------------------------
-/** 【追加 0.2181】Worker が数の並びにまとめて渡した図形 (cad-engine/transfer-share の TransferPack)。図形の並びの数 n が 0 以上なら
- *  n 本目の線、負なら -(n + 1) 本目のポリライン。属性の表 (props) はハンドルを除いた値が同じ図形で 1 つを分け合うので、
- *  属性は図形ごとに作り直し、ハンドルは図形ごとの lph・pph から入れる。番号が並びの外なら null (並びから外す) */
-function shapeFromPack(sp: any, n: number) {
-  if (n >= 0) {
-    const xy = sp.lxy, o = n * 4;
-    if (!(n < sp.lpi.length && o + 3 < xy.length)) return null;
-    const po = sp.props[sp.lpi[n]];
-    if (!po) return null;
-    const props = rehydrateProps(po);
-    props.handle = sp.lph[n];
-    return new CadLine(new Point2D(xy[o], xy[o + 1]), new Point2D(xy[o + 2], xy[o + 3]), props);
-  }
-  const j = -n - 1;
-  if (!(j < sp.ppi.length && j + 1 < sp.po.length)) return null;
-  const po = sp.props[sp.ppi[j]];
+/** 【追加 0.2181】Worker が数の並びにまとめて渡した図形 (cad-engine/transfer-share の TransferPack)。属性の表 (props) はハンドルを除いた値が
+ *  同じ図形で 1 つを分け合うので、属性は図形ごとに作り直し、ハンドルは図形ごとの表から入れる。番号が並びの外なら null (並びから外す)
+ *  【変更 0.3421】図形の並びの数は「番号 × 8 + 種類」(0 線・1 ポリライン・2 円・3 円弧・4 ソリッド・5 点・6 ハッチング)。0.2181 は線と
+ *  ポリラインだけで、線が 0 以上、ポリラインが負だった */
+function packProps(sp: any, pis: any, phs: any, n: number) {
+  if (!pis || !(n < pis.length)) return null;
+  const po = sp.props[pis[n]];
   if (!po) return null;
   const props = rehydrateProps(po);
-  props.handle = sp.pph[j];
-  const pv = sp.pv, a = sp.po[j], b = sp.po[j + 1];
-  if (!(a <= b && b * 3 <= pv.length)) return null;
-  const vs = new Array(b - a);
-  for (let i = a; i < b; i++) vs[i - a] = new CadPolyline.Vertex(new Point2D(pv[i * 3], pv[i * 3 + 1]), pv[i * 3 + 2]);
-  const pl = new CadPolyline(vs, (sp.pc[j] & 1) === 1, props);
-  if (sp.pc[j] & 2) pl.segDash = true;   // 【追加 0.2841】線種の模様を頂点ごとに始め直す
-  return pl;
+  props.handle = phs[n];
+  return props;
+}
+const P = (a: any, i: number) => new Point2D(a[i], a[i + 1]);
+function shapeFromPack(sp: any, slot: number) {
+  if (!(Number.isInteger(slot) && slot >= 0)) return null;
+  const kind = slot % 8, n = (slot - kind) / 8;
+  switch (kind) {
+    case 0: {
+      const xy = sp.lxy, o = n * 4, props = packProps(sp, sp.lpi, sp.lph, n);
+      if (!props || !(o + 3 < xy.length)) return null;
+      return new CadLine(P(xy, o), P(xy, o + 2), props);
+    }
+    case 1: {
+      const props = packProps(sp, sp.ppi, sp.pph, n);
+      if (!props || !(n + 1 < sp.po.length)) return null;
+      const pv = sp.pv, a = sp.po[n], b = sp.po[n + 1];
+      if (!(a <= b && b * 3 <= pv.length)) return null;
+      const vs = new Array(b - a);
+      for (let i = a; i < b; i++) vs[i - a] = new CadPolyline.Vertex(P(pv, i * 3), pv[i * 3 + 2]);
+      const pl = new CadPolyline(vs, (sp.pc[n] & 1) === 1, props);
+      if (sp.pc[n] & 2) pl.segDash = true;   // 【追加 0.2841】線種の模様を頂点ごとに始め直す
+      return pl;
+    }
+    case 2: {
+      const cv = sp.cv, o = n * 3, props = cv && packProps(sp, sp.cpi, sp.cph, n);
+      if (!props || !(o + 2 < cv.length)) return null;
+      return new CadCircle(P(cv, o), cv[o + 2], props);
+    }
+    case 3: {
+      const av = sp.av, o = n * 5, props = av && packProps(sp, sp.api, sp.aph, n);
+      if (!props || !(o + 4 < av.length)) return null;
+      return new CadArc(P(av, o), av[o + 2], av[o + 3], av[o + 4], props, sp.acw[n] === 1);
+    }
+    case 4: {
+      const sv = sp.sv, o = n * 8, props = sv && packProps(sp, sp.spi, sp.sph, n);
+      if (!props || !(o + 7 < sv.length)) return null;
+      return new CadSolid(P(sv, o), P(sv, o + 2), P(sv, o + 4), P(sv, o + 6), props);
+    }
+    case 5: {
+      const v = sp.ptv, o = n * 2, props = v && packProps(sp, sp.ptpi, sp.ptph, n);
+      if (!props || !(o + 1 < v.length)) return null;
+      return new CadPoint(P(v, o), props);
+    }
+    case 6: {
+      const props = sp.hv && packProps(sp, sp.hpi, sp.hph, n);
+      if (!props || !(n + 1 < sp.hho.length)) return null;
+      const hv = sp.hv, hlo = sp.hlo, la = sp.hho[n], lb = sp.hho[n + 1];
+      if (!(la <= lb && lb < hlo.length)) return null;
+      const loops = new Array(lb - la);
+      for (let l = la; l < lb; l++) {
+        const a = hlo[l], b = hlo[l + 1];
+        if (!(a <= b && b * 2 <= hv.length)) return null;
+        const pts = new Array(b - a);
+        for (let i = a; i < b; i++) pts[i - a] = P(hv, i * 2);
+        loops[l - la] = pts;
+      }
+      const h = new CadHatch(loops, sp.hm[n * 2], sp.hm[n * 2 + 1], sp.hs[n * 2], sp.hs[n * 2 + 1], props);
+      if (sp.ho[n] === 1) h.opaque = true;
+      return h;
+    }
+  }
+  return null;
 }
 export function rehydrateCadDocument(plain: any) {   // plain: Worker から届いた CadDocument (プロトタイプの無い入れ物)
   if (!plain) return null;

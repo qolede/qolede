@@ -6,7 +6,7 @@ import { fileOf } from '../../base/file-rec';
 import { isPreviewStale } from '../pdf/pdf-view';
 import { currentViewKind } from '../../shell/layer-page-bars';
 import type { FileRec } from '../../base/file-rec';
-import { Svgz } from './svgz';
+import { SvgParse, Svgz } from './svgz';
 import { xmlHeadEncoding } from '../../../common/text-encoding';   // 【追加 0.1321】
 import { xmlParserError } from '../../../common/xml-error';   // 【追加 0.1931】parsererror の見分けを 1 つに (36 回目のレビュー RF1)
 import { fileExt } from '../../../common/file-ext';   // 【追加 0.2261】拡張子の式を 1 つに (47 回目のレビュー RF1)
@@ -224,7 +224,7 @@ export const SvgLayers = {
       // UTF-8 を UTF-16 で読んでレイヤを読めず、cp932 の宣言は UTF-8 で読んだ (18 回目のレビューの R1)
       const text = new TextDecoder(xmlHeadEncoding(u8) || 'utf-8').decode(u8);
       u8 = null;
-      doc = new DOMParser().parseFromString(text, 'image/svg+xml');
+      doc = SvgParse.parse(file, text);   // 【変更 0.3421】信憑性確認と解析を分け合う (同じ文字なら写し)
     } catch (e) {
       console.debug('SVG の解析に失敗', e);
       return false;
