@@ -64,7 +64,7 @@ describe('STEP 物理ファイルの仲間 (A1)', () => {
 describe('入れ物 (OLE・ZIP) (A2)', () => {
   afterEach(() => { delete (globalThis as { QD_FORMATS?: unknown }).QD_FORMATS; });
   it('DGN V8 など Office でない OLE に食い違いを出さない', async () => {
-    for (const n of ['a.dgn', 'a.mpp', 'a.xlsx']) {
+    for (const n of ['a.dgn', 'a.xlsx']) {   // 【変更 0.2934】.mpp は MS Project の計画として Office の OLE で開くので外した
       const r = await detect(n, ole());
       expect(r!.key, n).toBe('ole');
       expect(r!.mismatch, n).toBe('');
@@ -72,6 +72,7 @@ describe('入れ物 (OLE・ZIP) (A2)', () => {
     expect((await detect('a.xls', ole()))!.key).toBe('ole-office');
     // 【変更 0.2932】Visio の .vsd は Office の OLE として表示するようになった
     expect((await detect('a.vsd', ole()))!.key).toBe('ole-office');
+    expect((await detect('a.mpp', ole()))!.key).toBe('ole-office');   // 【追加 0.2934】
     expect((await detect('a.jtd', ole()))!.key).toBe('jtd');
   });
   it('名前は、一覧に拡張子の行があればその行のもの (入れ物の名前にしない)', async () => {

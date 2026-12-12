@@ -1,0 +1,193 @@
+// =================================================================================================
+// 【追加 0.2934】MS Project の計画 (model.ts の PDoc) を、Project の「ガントチャート」の画面に似た形で描く。
+// 左に作業の表 (ID・作業名・期間・開始・終了・先行・リソース)、右に日付の目盛りと横棒。MPP_GANTT_ROWS 行ずつ 1 ページにする
+// (文書と同じ section.ofd-page を縦に並べるので、拡大・縮小・印刷・縮小画像・本文で探す はほかの文書と同じ)。
+// 横棒: 普通の作業は青 (進み具合の分は濃く)、サマリーは黒の帯と両端の三角、マイルストーンはひし形。先行の線は同じページの中だけ描く。
+// =================================================================================================
+import { htmlEl } from '../../common/html';
+import { MPP_GANTT_ROWS, MPP_LINKS } from '../../common/limits';
+import { svgEl } from '../prelude';
+import type { PDoc, PTask } from './model';
+
+const DAY = 86400000;
+const ROW = 22, HEAD = 40, FONT = '"Yu Gothic UI","Meiryo","MS PGothic",sans-serif';
+const COLS: { key: keyof PTask | 'idText'; title: string; w: number; align?: 'end' }[] = [
+  { key: 'idText', title: 'ID', w: 40, align: 'end' }, { key: 'name', title: '作業名', w: 280 }, { key: 'duration', title: '期間', w: 70, align: 'end' },
+  { key: 'start', title: '開始日', w: 86 }, { key: 'finish', title: '終了日', w: 86 }, { key: 'preds', title: '先行作業', w: 70 }, { key: 'resources', title: 'リソース名', w: 120 },
+];
+const TABLE_W = COLS.reduce((a, c) => a + c.w, 0);
+const p2 = (n: number) => String(n).padStart(2, '0');
+const ymd = (d: Date | null) => (d ? d.getUTCFullYear() + '/' + p2(d.getUTCMonth() + 1) + '/' + p2(d.getUTCDate()) : '');
+const WD = '日月火水木金土';
+
+/** 目盛りの決め方: 全体の日数から 1 日の幅 */
+export function ganttScale(doc: PDoc) {
+  const s = doc.start ? Date.UTC(doc.start.getUTCFullYear(), doc.start.getUTCMonth(), doc.start.getUTCDate()) : 0;
+  const f = doc.finish ? doc.finish.getTime() : s + DAY;
+  const days = Math.max(1, Math.ceil((f - s) / DAY) + 2);
+  const perDay = Math.max(0.25, Math.min(28, 900 / days));
+  return { t0: s - DAY, days: days + 1, perDay, width: Math.ceil((days + 1) * perDay) };
+}
+
+function text(svg: Element, x: number, y: number, s: string, o: { size?: number; anchor?: string; bold?: boolean; fill?: string; clip?: string } = {}) {
+  const t = svgEl('text', { x: x.toFixed(1), y: y.toFixed(1), 'font-size': String(o.size || 11), 'text-anchor': o.anchor || 'start', fill: o.fill || '#000', 'font-family': FONT });
+  if (o.bold) t.setAttribute('font-weight', 'bold');
+  if (o.clip) t.setAttribute('clip-path', 'url(#' + o.clip + ')');
+  t.textContent = s;
+  svg.appendChild(t);
+}
+
+/** 1 ページの SVG */
+function pageSvg(doc: PDoc, from: number, to: number, sc: ReturnType<typeof ganttScale>, pageNo: number) {
+  const n = to - from;
+  const W = TABLE_W + sc.width + 1, H = HEAD + n * ROW + 1;
+  const svg = svgEl('svg', { width: String(W), height: String(H), viewBox: '0 0 ' + W + ' ' + H });
+  const defs = svgEl('defs', {});
+  let cx = 0;
+  COLS.forEach((c, i) => {
+    const cp = svgEl('clipPath', { id: 'mpp' + pageNo + 'c' + i });
+    cp.appendChild(svgEl('rect', { x: String(cx + 2), y: '0', width: String(c.w - 4), height: String(H) }));
+    defs.appendChild(cp);
+    cx += c.w;
+  });
+  const ar = svgEl('marker', { id: 'mpp' + pageNo + 'a', viewBox: '0 0 6 6', refX: '6', refY: '3', markerWidth: '6', markerHeight: '6', orient: 'auto' });
+  ar.appendChild(svgEl('path', { d: 'M0 0L6 3L0 6Z', fill: '#4060A0' }));
+  defs.appendChild(ar);
+  svg.appendChild(defs);
+  svg.appendChild(svgEl('rect', { x: '0', y: '0', width: String(W), height: String(H), fill: '#FFF' }));
+  // 見出し
+  svg.appendChild(svgEl('rect', { x: '0', y: '0', width: String(W), height: String(HEAD), fill: '#F2F2F2' }));
+  cx = 0;
+  COLS.forEach(c => {
+    text(svg, c.align ? cx + c.w - 4 : cx + 4, HEAD - 8, c.title, { anchor: c.align ? 'end' : 'start', bold: true });
+    svg.appendChild(svgEl('line', { x1: String(cx + c.w + 0.5), y1: '0', x2: String(cx + c.w + 0.5), y2: String(H), stroke: '#C8C8C8' }));
+    cx += c.w;
+  });
+  // 日付の目盛り (上の段: 年月、下の段: 日 / 週 / 月)
+  const gx = TABLE_W + 1;
+  const xOf = (t: number) => gx + (t - sc.t0) / DAY * sc.perDay;
+  const end = sc.t0 + sc.days * DAY;
+  const top = new Date(sc.t0);
+  for (let m = Date.UTC(top.getUTCFullYear(), top.getUTCMonth(), 1); m < end; ) {
+    const d = new Date(m), next = Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1);
+    const x = Math.max(gx, xOf(m));
+    svg.appendChild(svgEl('line', { x1: x.toFixed(1), y1: '0', x2: x.toFixed(1), y2: String(HEAD / 2), stroke: '#B0B0B0' }));
+    if (xOf(next) - x > 40) text(svg, x + 3, 14, d.getUTCFullYear() + '年' + (d.getUTCMonth() + 1) + '月', { size: 10 });
+    m = next;
+  }
+  svg.appendChild(svgEl('line', { x1: String(gx), y1: String(HEAD / 2 + 0.5), x2: String(W), y2: String(HEAD / 2 + 0.5), stroke: '#C8C8C8' }));
+  const step = sc.perDay >= 14 ? 1 : sc.perDay >= 3 ? 7 : 0;
+  if (step) {
+    for (let t = sc.t0; t < end; t += DAY) {
+      const d = new Date(t);
+      if (step === 7 && d.getUTCDay() !== 1) continue;
+      const x = xOf(t);
+      // 土日を薄く塗る (1 日ずつのとき)
+      if (step === 1 && (d.getUTCDay() === 0 || d.getUTCDay() === 6)) svg.appendChild(svgEl('rect', { x: x.toFixed(1), y: String(HEAD), width: sc.perDay.toFixed(1), height: String(n * ROW), fill: '#F4F4F4' }));
+      svg.appendChild(svgEl('line', { x1: x.toFixed(1), y1: String(HEAD / 2), x2: x.toFixed(1), y2: String(HEAD), stroke: '#D0D0D0' }));
+      text(svg, x + 2, HEAD - 8, step === 1 ? d.getUTCDate() + WD[d.getUTCDay()] : (d.getUTCMonth() + 1) + '/' + d.getUTCDate(), { size: 9 });
+    }
+  } else {
+    for (let m = Date.UTC(top.getUTCFullYear(), top.getUTCMonth(), 1); m < end; ) {
+      const d = new Date(m);
+      const x = xOf(m);
+      if (x >= gx) { svg.appendChild(svgEl('line', { x1: x.toFixed(1), y1: String(HEAD / 2), x2: x.toFixed(1), y2: String(HEAD), stroke: '#D0D0D0' })); if (sc.perDay * 28 > 18) text(svg, x + 2, HEAD - 8, String(d.getUTCMonth() + 1), { size: 9 }); }
+      m = Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1);
+    }
+  }
+  svg.appendChild(svgEl('line', { x1: '0', y1: String(HEAD + 0.5), x2: String(W), y2: String(HEAD + 0.5), stroke: '#A0A0A0' }));
+  // 行
+  for (let i = from; i < to; i++) {
+    const t = doc.tasks[i], y = HEAD + (i - from) * ROW, base = y + ROW - 7;
+    svg.appendChild(svgEl('line', { x1: '0', y1: String(y + ROW + 0.5), x2: String(W), y2: String(y + ROW + 0.5), stroke: '#EBEBEB' }));
+    cx = 0;
+    COLS.forEach((c, ci) => {
+      let v = '';
+      if (c.key === 'idText') v = String(t.id);
+      else if (c.key === 'start' || c.key === 'finish') v = ymd(t[c.key]);
+      else v = String(t[c.key] ?? '');
+      const indent = c.key === 'name' ? Math.min(10, t.level - 1) * 14 : 0;
+      if (v) text(svg, c.align ? cx + c.w - 4 : cx + 4 + indent, base, v, { anchor: c.align ? 'end' : 'start', bold: c.key === 'name' && t.summary, clip: 'mpp' + pageNo + 'c' + ci });
+      cx += c.w;
+    });
+    if (!t.start || !t.finish) continue;
+    const x1 = xOf(t.start.getTime()), x2 = Math.max(x1, xOf(t.finish.getTime()));
+    const cy = y + ROW / 2;
+    if (t.milestone) {
+      svg.appendChild(svgEl('path', { d: 'M' + x1.toFixed(1) + ' ' + (cy - 6) + 'l6 6l-6 6l-6 -6Z', fill: '#222' }));
+      text(svg, x1 + 9, cy + 4, (t.start.getUTCMonth() + 1) + '/' + t.start.getUTCDate(), { size: 9 });
+    } else if (t.summary) {
+      svg.appendChild(svgEl('rect', { x: x1.toFixed(1), y: String(cy - 4), width: Math.max(1, x2 - x1).toFixed(1), height: '5', fill: '#222' }));
+      svg.appendChild(svgEl('path', { d: 'M' + x1.toFixed(1) + ' ' + (cy - 4) + 'l0 10l5 -5Z M' + x2.toFixed(1) + ' ' + (cy - 4) + 'l0 10l-5 -5Z', fill: '#222' }));
+    } else {
+      const w = Math.max(2, x2 - x1);
+      svg.appendChild(svgEl('rect', { x: x1.toFixed(1), y: String(cy - 5), width: w.toFixed(1), height: '10', fill: t.manual ? '#9EC3E6' : '#5B9BD5', stroke: '#2E75B6', 'stroke-width': '0.5' }));
+      if (t.pct > 0) svg.appendChild(svgEl('rect', { x: x1.toFixed(1), y: String(cy - 2), width: (w * Math.min(100, t.pct) / 100).toFixed(1), height: '4', fill: '#1F3864' }));
+      if (t.resources && sc.width - (x2 - gx) > 60) text(svg, x2 + 4, cy + 4, t.resources, { size: 9, fill: '#333' });
+    }
+  }
+  // 先行の線 (同じページの中だけ)
+  let nl = 0;
+  for (const l of doc.links) {
+    if (l.from < from || l.from >= to || l.to < from || l.to >= to) continue;
+    if (++nl > MPP_LINKS) break;
+    const a = doc.tasks[l.from], b = doc.tasks[l.to];
+    if (!a.start || !a.finish || !b.start || !b.finish) continue;
+    const ya = HEAD + (l.from - from) * ROW + ROW / 2, yb = HEAD + (l.to - from) * ROW + ROW / 2;
+    const xa = xOf((l.type === 'SS' || l.type === 'SF' ? a.start : a.finish).getTime());
+    const xbS = l.type === 'FF' || l.type === 'SF';
+    const xb = xOf((xbS ? b.finish : b.start).getTime());
+    const dir = yb > ya ? 1 : -1;
+    const d = l.type === 'FS'
+      ? 'M' + xa.toFixed(1) + ' ' + ya + 'H' + (Math.max(xa + 5, xb)).toFixed(1) + 'V' + (yb - dir * 6)
+      : 'M' + xa.toFixed(1) + ' ' + ya + 'H' + ((xbS ? Math.max(xa, xb) + 8 : Math.min(xa, xb) - 8)).toFixed(1) + 'V' + yb + 'H' + (xb + (xbS ? 1 : -1)).toFixed(1);
+    svg.appendChild(svgEl('path', { d, fill: 'none', stroke: '#4060A0', 'stroke-width': '0.8', 'marker-end': 'url(#mpp' + pageNo + 'a)' }));
+  }
+  return { svg, W, H };
+}
+
+/** 計画を描く (ガントチャートのページ、リソースがあればその表) */
+export async function renderProject(doc: PDoc, host: HTMLElement, notes: string[], stale?: () => boolean) {
+  const out: { el: HTMLElement }[] = [];
+  for (const n of [...doc.notes, ...notes]) host.appendChild(htmlEl('div', 'oc-note', n));
+  const sc = ganttScale(doc);
+  const pages = Math.max(1, Math.ceil(doc.tasks.length / MPP_GANTT_ROWS));
+  for (let p = 0; p < pages; p++) {
+    if (stale && stale()) break;
+    const pg = htmlEl('section', 'ofd-page');
+    const from = p * MPP_GANTT_ROWS, to = Math.min(doc.tasks.length, from + MPP_GANTT_ROWS);
+    const { svg, W, H } = pageSvg(doc, from, to, sc, p);
+    const headH = p === 0 ? 34 : 0;
+    pg.style.cssText = 'position:relative;overflow:hidden;padding:16px;box-sizing:content-box;background:#FFFFFF;width:' + W + 'px;min-height:' + (H + headH) + 'px';
+    pg.setAttribute('aria-label', 'ガントチャート ' + (p + 1) + ' / ' + pages);
+    if (p === 0) {
+      const h = htmlEl('div', '', (doc.title ? doc.title + '　' : '') + (doc.start ? ymd(doc.start) + ' 〜 ' + ymd(doc.finish) : '') + '　作業 ' + doc.tasks.length.toLocaleString('ja-JP') + ' 件');
+      h.style.cssText = 'font:bold 15px ' + FONT + ';margin:0 0 12px';
+      pg.appendChild(h);
+    }
+    svg.style.display = 'block';
+    pg.appendChild(svg);
+    if (!doc.tasks.length) pg.appendChild(htmlEl('div', 'oc-note', '作業がありません。'));
+    host.appendChild(pg);
+    out.push({ el: pg });
+    if (out.length % 4 === 0) await new Promise(r => setTimeout(r, 0));
+  }
+  if (doc.resources.length && !(stale && stale())) {
+    const pg = htmlEl('section', 'ofd-page');
+    pg.style.cssText = 'padding:16px;background:#FFFFFF';
+    pg.setAttribute('aria-label', 'リソース');
+    pg.appendChild(htmlEl('div', '', 'リソース')).setAttribute('style', 'font:bold 15px ' + FONT + ';margin:0 0 8px');
+    const tb = htmlEl('table', '');
+    tb.style.cssText = 'border-collapse:collapse;font:12px ' + FONT;
+    const tr0 = tb.appendChild(htmlEl('tr', ''));
+    for (const h of ['ID', 'リソース名', '略称', '最大単位']) { const th = tr0.appendChild(htmlEl('th', '', h)); th.style.cssText = 'border:1px solid #C8C8C8;background:#F2F2F2;padding:2px 8px'; }
+    for (const r of doc.resources) {
+      const tr = tb.appendChild(htmlEl('tr', ''));
+      for (const v of [String(r.id), r.name, r.initials, r.maxUnits === null ? '' : Math.round(r.maxUnits * 100) + '%']) { const td = tr.appendChild(htmlEl('td', '', v)); td.style.cssText = 'border:1px solid #DDD;padding:2px 8px'; }
+    }
+    pg.appendChild(tb);
+    host.appendChild(pg);
+    out.push({ el: pg });
+  }
+  return out;
+}
