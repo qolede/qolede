@@ -29,6 +29,7 @@ const fldHidden = (fld: WField[], d: number) => { (fld as WFieldStack).hidden = 
 interface WParaBuilder {
   p: HTMLElement; stack: HTMLElement[]; P: WPPr; geo: { indL: number }; hasContent: boolean;
   lastSpan: HTMLElement | null; lastCss: string | null; split: boolean; readonly cur: HTMLElement;
+  fitBox?: { id: string | null; el: HTMLElement } | null;   // 【追加 0.3165】幅を合わせる文字の箱 (w:fitText の同じ組の文字を入れる)
   push(e: HTMLElement): void; pop(): void; add(node: Node, content?: boolean): void; splitPage?: () => Promise<void>;
 }
 /** 描くときの手がかり (本文・表のセル・脚注・ヘッダーで作り直して渡す) */
@@ -379,7 +380,7 @@ const docxFlow = {
         }
         case 'oMath': case 'oMathPara': {
           // 【変更 0.1120】MathML にして描く (分数・上付き・根号・行列など)。0.1119 までは文字をつないで斜体で並べるだけだった
-          const ms = c.localName === 'oMathPara' ? ommlParaMaths(c) : [ommlToMath(c, false)];
+          const ms = c.localName === 'oMathPara' ? ommlParaMaths(c, this.mathLim) : [ommlToMath(c, false, this.mathLim)];   // 【変更 0.3165】上下の位置の既定
           for (const m of ms) {
             const el = mathDom(m);
             el.classList.add('ofd-math');
@@ -477,6 +478,9 @@ const docxFlow = {
   },
   text(pb: WParaBuilder, s: string, R: WRPr, ctx: WRenderCtx) {
     if (!s) return;
+    // 【追加 0.3165】hint="eastAsia" の文字 (英数字を含まないもの) は東アジアの書体を先にする (記号・かっこが和文の書体になる。I6)
+    if (R.hintEa && (R.fE || R.fET) && !/[A-Za-z0-9]/.test(s)) R = R._ea || (R._ea = Object.assign({}, R, { fA: R.fE, fAT: R.fET, fH: R.fE, fHT: R.fET, hintEa: false, _css: undefined, _ea: undefined }));
+    if (R.eaCombine != null || R.eaVert || R.fitW) { this.textEa(pb, s, R, ctx); return; }
     if (R._css === undefined) R._css = this.runCss(R, pb.P, ctx);
     const css = R._css;
     if (pb.lastSpan && pb.lastSpan.parentNode === pb.cur && pb.lastCss === css) {
@@ -488,6 +492,41 @@ const docxFlow = {
       pb.lastSpan = sp;
       pb.lastCss = css;
     }
+    pb.hasContent = true;
+  },
+  /** 【追加 0.3165】東アジアの組み方の文字 (OOXML を OSS と比べた結果_20261212 の I6。0.3164 までは普通の文字として並べた)。
+   *  割注 (eastAsianLayout の combine): 文字を 2 行に分けて 1 行の高さに入れ、かっこで囲む。
+   *  縦中横 (vert): 縦書きの中で横に並べる (text-combine-upright。横書きの段落では変えない)。
+   *  文字の幅を合わせる (fitText): 同じ組 (id) の文字を指定の幅の箱に入れ、両端にそろえる */
+  textEa(pb: WParaBuilder, s: string, R: WRPr, ctx: WRenderCtx) {
+    if (R._css === undefined) R._css = this.runCss(R, pb.P, ctx);
+    const sp = htmlEl('span');
+    sp.style.cssText = R._css;
+    if (R.eaCombine != null) {
+      const br = ({ round: '()', square: '[]', angle: '<>', curly: '{}' } as Record<string, string>)[R.eaCombine] || '';
+      const half = Math.ceil(Array.from(s).length / 2), chars = Array.from(s);
+      const two = htmlEl('span', 'ofd-warichu');
+      two.style.cssText = 'display:inline-flex;flex-direction:column;vertical-align:middle;font-size:50%;line-height:1.05;text-align:justify';
+      two.appendChild(htmlEl('span', null, chars.slice(0, half).join('')));
+      two.appendChild(htmlEl('span', null, chars.slice(half).join('')));
+      if (br) sp.appendChild(document.createTextNode(br[0]));
+      sp.appendChild(two);
+      if (br) sp.appendChild(document.createTextNode(br[1]));
+    } else sp.textContent = s;
+    if (R.eaVert) sp.style.textCombineUpright = 'all';
+    if (R.fitW) {
+      const box = pb.fitBox;
+      if (box && box.id === (R.fitId ?? null) && box.el.parentNode === pb.cur && pb.cur.lastChild === box.el) box.el.appendChild(sp);
+      else {
+        const el = htmlEl('span', 'ofd-fit');
+        el.style.cssText = 'display:inline-block;white-space:nowrap;text-align:justify;text-align-last:justify;text-justify:inter-character;width:' + (R.fitW / 20) + 'pt';
+        el.appendChild(sp);
+        pb.cur.appendChild(el);
+        pb.fitBox = { id: R.fitId ?? null, el };
+      }
+    } else pb.cur.appendChild(sp);
+    pb.lastSpan = null;
+    pb.lastCss = null;
     pb.hasContent = true;
   },
   // タブ: 位置の指定 (タブ位置) がある段落だけ、後で幅を測って合わせる
@@ -580,7 +619,8 @@ const docxFlow = {
     const tblPr = ooxmlChild(tbl, 'tblPr');
     const sid = ooxmlAttr(ooxmlChild(tblPr, 'tblStyle'), 'val') || this.defTableStyle;
     const T = this.styleT(sid) || { tblPr: [] as Element[], tcPr: [] as Element[], pPr: {}, rPr: {}, cond: new Map() };
-    const tp: { borders: Record<string, WBorder | null>; mar: Record<string, number>; jc: string | null; ind: number; w: { w: number; type: string | null } | null; layout: string | null } = { borders: {}, mar: { top: 0, bottom: 0, left: 108, right: 108 }, jc: null, ind: 0, w: null, layout: null };
+    // 【変更 0.3165】rowBand・colBand: 縞模様の行・列の数 (tblStyleRowBandSize・tblStyleColBandSize)
+    const tp: { borders: Record<string, WBorder | null>; mar: Record<string, number>; jc: string | null; ind: number; w: { w: number; type: string | null; pct?: number } | null; layout: string | null; rowBand: number; colBand: number } = { borders: {}, mar: { top: 0, bottom: 0, left: 108, right: 108 }, jc: null, ind: 0, w: null, layout: null, rowBand: 1, colBand: 1 };
     const side = (n: string) => (({ start: 'left', end: 'right' } as Record<string, string>)[n] || n);
     const readTblPr = (el: Element | null) => {
       if (!el) return;
@@ -588,7 +628,11 @@ const docxFlow = {
       for (const k of ooxmlChildren(ooxmlChild(el, 'tblCellMar'))) tp.mar[side(k.localName)] = ooxmlNum(ooxmlAttr(k, 'w'), 0);
       const j = ooxmlChild(el, 'jc'); if (j) tp.jc = ooxmlAttr(j, 'val');
       const ind = ooxmlChild(el, 'tblInd'); if (ind) tp.ind = ooxmlNum(ooxmlAttr(ind, 'w'), 0);
-      const tw = ooxmlChild(el, 'tblW'); if (tw) tp.w = { w: ooxmlNum(ooxmlAttr(tw, 'w'), 0), type: ooxmlAttr(tw, 'type') };
+      // 【変更 0.3165】割合の幅は "50%" とも書ける (ECMA-376 17.18.90 ST_MeasurementOrPercent)。今までは 0 と読んだ (I9)
+      const tw = ooxmlChild(el, 'tblW');
+      if (tw) { const raw = ooxmlAttr(tw, 'w') || ''; tp.w = /%\s*$/.test(raw) ? { w: 0, type: 'pct', pct: parseFloat(raw) || 0 } : { w: ooxmlNum(raw, 0), type: ooxmlAttr(tw, 'type') }; }
+      const rb = ooxmlChild(el, 'tblStyleRowBandSize'); if (rb) tp.rowBand = Math.max(1, ooxmlNum(ooxmlAttr(rb, 'val'), 1));
+      const cbs = ooxmlChild(el, 'tblStyleColBandSize'); if (cbs) tp.colBand = Math.max(1, ooxmlNum(ooxmlAttr(cbs, 'val'), 1));
       const lay = ooxmlChild(el, 'tblLayout'); if (lay) tp.layout = ooxmlAttr(lay, 'type');
     };
     T.tblPr.forEach(readTblPr);
@@ -607,6 +651,7 @@ const docxFlow = {
     flatRows(tbl);
     for (const tr of rowEls) {
       const trPr = ooxmlChild(tr, 'trPr');
+      if (ooxmlChild(trPr, 'del')) continue;   // 【追加 0.3165】変更履歴で削除した行は出さない (Word の最終版の表示と同じ。I9)
       const before = ooxmlNum(ooxmlAttr(ooxmlChild(trPr, 'gridBefore'), 'val'), 0), after = ooxmlNum(ooxmlAttr(ooxmlChild(trPr, 'gridAfter'), 'val'), 0);
       const cells: { tc: Element; tcPr: Element | null; g: number; span: number; vm: string | null; rs: number; hidden?: boolean }[] = [];
       let g = before;
@@ -639,7 +684,7 @@ const docxFlow = {
       const cg = htmlEl('colgroup');
       for (const w of grid) { const col = htmlEl('col'); col.style.width = twPx(w) + 'px'; cg.appendChild(col); }
       table.appendChild(cg);
-    } else if (tp.w && tp.w.type === 'pct') table.style.width = (tp.w.w / 50) + '%';
+    } else if (tp.w && tp.w.type === 'pct') table.style.width = (tp.w.pct ?? tp.w.w / 50) + '%';
     if (tp.jc === 'center') { table.style.marginLeft = 'auto'; table.style.marginRight = 'auto'; }
     else if (tp.jc === 'right' || tp.jc === 'end') table.style.marginLeft = 'auto';
     else if (tp.ind) table.style.marginLeft = twPx(tp.ind - tp.mar.left) + 'px';
@@ -666,12 +711,20 @@ const docxFlow = {
         const conds = ['wholeTable'];
         const lastRi = ri + cell.rs - 1;
         const bodyRi = ri - (look.firstRow ? 1 : 0);
-        if (!look.noV) conds.push(cell.g % 2 === (look.firstCol ? 1 : 0) ? 'band1Vert' : 'band2Vert');
-        if (!look.noH && bodyRi >= 0) conds.push(bodyRi % 2 === 0 ? 'band1Horz' : 'band2Horz');
-        if (look.firstCol && cell.g === 0) conds.push('firstCol');
-        if (look.lastCol && cell.g + cell.span >= gEnd) conds.push('lastCol');
-        if (look.firstRow && ri === 0) conds.push('firstRow');
-        if (look.lastRow && lastRi === nRows - 1) conds.push('lastRow');
+        // 【変更 0.3165】縞模様は tblStyleRowBandSize・tblStyleColBandSize の数ずつ。四隅のセル (nwCell など) の書式も重ねる (I9)
+        const bodyG = cell.g - (look.firstCol ? 1 : 0);
+        if (!look.noV && bodyG >= 0) conds.push(Math.floor(bodyG / tp.colBand) % 2 === 0 ? 'band1Vert' : 'band2Vert');
+        if (!look.noH && bodyRi >= 0) conds.push(Math.floor(bodyRi / tp.rowBand) % 2 === 0 ? 'band1Horz' : 'band2Horz');
+        const isFC = look.firstCol && cell.g === 0, isLC = look.lastCol && cell.g + cell.span >= gEnd;
+        const isFR = look.firstRow && ri === 0, isLR = look.lastRow && lastRi === nRows - 1;
+        if (isFC) conds.push('firstCol');
+        if (isLC) conds.push('lastCol');
+        if (isFR) conds.push('firstRow');
+        if (isLR) conds.push('lastRow');
+        if (isFR && isFC) conds.push('nwCell');
+        if (isFR && isLC) conds.push('neCell');
+        if (isLR && isFC) conds.push('swCell');
+        if (isLR && isLC) conds.push('seCell');
         let cP = Object.assign({}, T.pPr), cR = Object.assign({}, T.rPr);
         const tcPrs = T.tcPr.slice();
         const cb = Object.assign({}, tp.borders);
