@@ -270,6 +270,8 @@
         .ld-align { fill: none; stroke: var(--ld-a); stroke-width: 2; stroke-linejoin: round; opacity: 0.75; }
         .ld-align.on { stroke-width: 3; opacity: 1; }
         .ld-tick { stroke: var(--ld-a); stroke-width: 1.2; }
+        .ld-tick.ld-eq { stroke: #c2255c; stroke-width: 2.4; }   /* 【追加 0.2912】測点の付け替え (StaEquation) の所 */
+        .ld-lab.ld-eq { fill: #c2255c; font-weight: 600; }
         .ld-pt { fill: var(--ld-pt); stroke: var(--view-panel); stroke-width: 1.5; }
         .ld-pts { fill: none; stroke: var(--ld-pt); stroke-width: 6; stroke-linecap: round; vector-effect: non-scaling-stroke; }   /* 【追加 0.506】多い座標点 (1 本の path) */
         .ld-design { fill: none; stroke: var(--ld-d); stroke-width: 2.5; stroke-linejoin: round; }
