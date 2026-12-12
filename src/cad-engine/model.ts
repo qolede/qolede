@@ -1,3 +1,5 @@
+// 【追加 0.3071】MTEXT の書式の読み取り
+import { parseMtext, mtextParasToPlain, type MtPara, type MtStyle } from './mtext';
 
 // =================================================================================================
 // 【新設 0.109】読み飛ばしの記録
@@ -394,15 +396,21 @@ export function decodeCadTextCodes(s: string) {
     return r && !r.includes('\uFFFD') ? r : m;
   });
   // %%nnn は数値の文字コード
-  t = t.replace(/%%(\d{3})/g, (_m: string, n: string) => {
-    const c = parseInt(n, 10);
-    return (c >= 32 && c <= 255) ? String.fromCharCode(c) : '';
+  // 【変更 0.3071】%% の書式は左から 1 つずつ読む (AutoCAD と同じ)。0.2281 までは種類ごとに順に置き換えたので、「50%%%d」が
+  //   %%d を先に読んで「50%°」になった (正しくは %%% が % で「50%d」。dxf-oss-1212 の E9)
+  t = t.replace(/%%(\d{3}|[dDcCpPoOuUkK%])/g, (_m: string, k: string) => {
+    if (k.length === 3) {
+      const c = parseInt(k, 10);
+      return (c >= 32 && c <= 255) ? String.fromCharCode(c) : '';
+    }
+    switch (k.toLowerCase()) {
+      case 'd': return '\u00b0';
+      case 'c': return '\u2300';
+      case 'p': return '\u00b1';
+      case '%': return '%';
+      default: return '';
+    }
   });
-  t = t.replace(/%%[dD]/g, '\u00b0')
-    .replace(/%%[cC]/g, '\u2300')
-    .replace(/%%[pP]/g, '\u00b1')
-    .replace(/%%[oOuUkK]/g, '')
-    .replace(/%%%/g, '%');
   return t;
 }
 export class CadHeader { // mathacad/model/CadHeader.java
@@ -1175,6 +1183,11 @@ export class CadHatch extends CadEntity { // mathacad/model/entity/CadHatch.java
  * Group codes: 10,20=insertion point, 40=height, 1/3=text content,
  * 50=rotation angle, 71=attachment point, 44=line spacing factor.
  */
+// 【追加 0.3071】MTEXT の書式を外した字 (CadMtext・CadText の plainText)。改行しない空白 (\~) は空白に
+function mtextPlain(txt: string, h: number) {
+  return mtextParasToPlain(parseMtext(txt, decodeCadTextCodes, undefined, h)).replace(/\u00a0/g, ' ').trim();
+}
+const mtextParaCache = new WeakMap<object, { key: string; paras: MtPara[] }>();
 export class CadMtext extends CadEntity { // mathacad/model/entity/CadMtext.java
   // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)
   declare pos: Point2D;
@@ -1245,17 +1258,19 @@ export class CadMtext extends CadEntity { // mathacad/model/entity/CadMtext.java
     if (!this.txt) return "";
     // 【変更 0.1152】\\ (\ 1 字)・\{・\} (括弧の字) を先に印に替えてから書式を外し、最後に戻す (mtextEscapes)。0.1151 までは \\ を
     //   最後に戻したので、「C:\\Plan」の \P が改行に、「\\H…;」が書式として消え、\{ \} の括弧が消えて \ が残った
+    // 【変更 0.3071】書式の読み取りを cad-engine/mtext の parseMtext 1 つにした (描く側も同じものを使う)。0.2281 までの正規表現は
+    //   { } の中の積み上げ (\S) を消し、\N の後ろを ; まで消し、\X をそのまま出した (dxf-oss-1212 の E3〜E5)
     // 【変更 0.2843】marked のときは飾り (\L・\O・\K・%%u など) を印にして残す (decoLines が使う)
-    const esc = marked ? markCadDeco(mtextEscapes(this.txt)) : mtextEscapes(this.txt);
-    const out = esc
-      .replace(/\\P/g, "\n") // paragraph break
-      .replace(/\\[fFpAaCcQqHhWwTtNn][^;]*;/g, "") // other formatting codes
-      .replace(/\\[LlOoKk]/g, "") // toggle codes (no semicolon)
-      .replace(/\{\\[^;]*;/g, "") // brace-enclosed overrides ({\fArial;)
-      .replace(/[{}]/g, "") // remaining braces
-      .replace(/\\~/g, " ") // non-breaking space
-      .trim();
-    return mtextUnescape(decodeCadTextCodes(out));
+    return mtextPlain(marked ? markCadDeco(this.txt) : this.txt, this.h);
+  }
+  /** 【追加 0.3071】書式を段落と字の並びに分けたもの (描く側が使う。文字が変わらない限り作り直さない) */
+  paragraphs(base?: Partial<MtStyle>): MtPara[] {
+    const key = this.txt + '\u0000' + this.h + '\u0000' + (base ? JSON.stringify(base) : '');
+    const c = mtextParaCache.get(this);
+    if (c && c.key === key) return c.paras;
+    const paras = parseMtext(this.txt, decodeCadTextCodes, base, this.h);
+    mtextParaCache.set(this, { key, paras });
+    return paras;
   }
   /** 【追加 0.2843】行ごとの飾り (下線・上線・取り消し線) の範囲。飾りが無ければ null */
   decoLines(): CadDecoRange[][] | null {
@@ -1353,15 +1368,7 @@ export class CadText extends CadEntity {
     // 【変更 0.680】先頭・末尾の空白は残す (trim しない)。SXF・JWW の文字は空白で桁を揃えるもの (面積表の「　小  計 =」)
     // や全角空白の字下げ (「　敷地線を…」) が多く、0.653 までは先頭の空白が消えて桁がずれた。文字列長 (fitW) は空白も数えている
     if (this.literal) return decodeCadTextCodes(this.txt.replace(/[\r\n]+$/, ''));
-    const out = (marked ? markCadDeco(mtextEscapes(this.txt)) : mtextEscapes(this.txt))   // 【変更 0.2843】marked は飾りを印で残す。【変更 0.1152】\\・\{・\} は先に印に (CadMtext と同じ)
-      .replace(/\\P/g, "\n")
-      .replace(/\\[fFpAaCcQqHhWwTtNn][^;]*;/g, "")
-      .replace(/\\[LlOoKk]/g, "")
-      .replace(/\{\\(?!S)[^;]*;/g, "")
-      .replace(/[{}]/g, "")
-      .replace(/\\~/g, " ")
-      .trim();
-    return mtextUnescape(decodeCadTextCodes(out));
+    return mtextPlain(marked ? markCadDeco(this.txt) : this.txt, this.h);   // 【変更 0.3071】CadMtext と同じ parseMtext で (0.2843 の marked も)
   }
   /** 【追加 0.2843】行ごとの飾り (下線・上線・取り消し線) の範囲。飾りが無い・SXF や JWW の文字 (literal) は null */
   decoLines(): CadDecoRange[][] | null {
