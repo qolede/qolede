@@ -170,6 +170,7 @@ git commit -m "Qolédé 0.NNN: 何を変えたか"
 | formats/image/jpx | JPEG 2000 の表示 (Jpx。PDFium に包んで描く)。0.606 から |
 | formats/image/tiff-pager | TIFF の多ページのページ送り (TiffPager・TiffPageSource)。0.1007 で shell/layer-page-bars から移した |
 | formats/media/audio-view | 音声の再生 (AudioView)。0.740 から |
+| formats/media/wav-adpcm | ADPCM の WAV (IMA ADPCM・Microsoft ADPCM) を 16 ビットの PCM に直して再生する所。IMA ADPCM の 1 塊は AVI と共通。0.2971 から |
 | formats/pdf/pdf-facts | PDF の簡易な確かめ (PDF/A の申告・版・暗号化・フォントの埋め込み・外を参照する動作)。0.843 から |
 | formats/points/point-read・point-view・point-map | 3D 点群の読み取り (LAS・LAZ・XYZ・PLY・PCD)、WebGL2 の表示、国土地理院の地図への重ね。0.503・0.521 から |
 | formats/step/step-read・formats/step/step-view | STEP・IGES・BREP の読み取りの本体側 (形にするのは src/occt/worker.ts の occt-import-js) と、3D・部品の木 (StepView)。0.756 から。0.1168 から 3D メッシュ (glTF・OBJ・STL・FBX・3DS。読み取りは src/mesh、ezpzfile-cad の写し) も |

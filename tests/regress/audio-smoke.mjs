@@ -79,7 +79,7 @@ try {
   await page.keyboard.press('ArrowRight');
   await page.waitForFunction(() => getComputedStyle(document.getElementById('view-unsupported')).display !== 'none', null, { timeout: 8000 }).catch(() => {});
   s = await state();
-  check('Esc の後の → で次のファイルへ (再生できない中身は案内)', /再生できません/.test(s.msg) && /WAVE・MP3/.test(s.msg) && s.disp === 'none', s.msg.slice(0, 40));
+  check('Esc の後の → で次のファイルへ (再生できない中身は案内)', /再生できません/.test(s.msg) && /WAVE.*MP3/.test(s.msg) && s.disp === 'none', s.msg.slice(0, 40));
   await shot('broken-mp3');
   await open('a-打合せ.wav');
   await page.evaluate(() => document.getElementById('view-audio-player').play());

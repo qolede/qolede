@@ -41,6 +41,8 @@ import { PointView } from '../formats/points/point-view';   // 【追加 0.503�
 import { VideoView } from '../formats/media/video-view';   // 【追加 0.525】
 import { TS_VIDEO_EXT, remuxTs } from '../formats/media/ts-remux';   // 【追加 0.1117】
 import { isMjpeg, parseAvi, transcodeMjpegAvi } from '../formats/media/avi';   // 【追加 0.1121】
+import { adpcmWavHead, adpcmWavToPcm, wavCodecName } from '../formats/media/wav-adpcm';   // 【追加 0.2971】
+import type { WavHead } from '../formats/media/wav-adpcm';
 import { isMpeg1File, transcodeMpeg1 } from '../formats/media/mpeg1';   // 【追加 0.1713】
 import { JpegFallback, jpegKindLabel, needsCheck } from '../formats/image/jpeg-fallback';   // 【追加 0.1122】
 import type { JpegKind } from '../formats/image/jpeg-fallback';
@@ -98,7 +100,7 @@ function wireRecordTable(id: string) {
 // MPEG-TS (AVCHD。0.1117) で、待ちの表示・中止・失敗の知らせ・記録・作った MP4 の URL の入れ替えまで同じ 30 行をそれぞれ持っていた
 // (0.1565 まで)。違うのは文と作り直す関数だけ。作り直したら true (続けて AppState.previewUrl を再生する)。中止・失敗・古くなったら false
 async function playConverted(fileData: FileRec, token: number,
-  t: { intro: string; busy: string; canceled: string; failed: string; done: string },
+  t: { intro: string; busy: string; canceled: string; failed: string; done: string; what?: string; source?: string },
   convert: (o: { progress: (f: number) => void; stale: () => boolean }) => Promise<RemuxResult>): Promise<boolean> {
   showUnsupported(t.intro);
   const host = pageEl('view-unsupported');
@@ -113,8 +115,8 @@ async function playConverted(fileData: FileRec, token: number,
     if (canceled || (e && (e as Error).name === 'AbortError')) { showUnsupported(t.canceled, true); return false; }
     const gone = await goneErrorOf(fileOf(fileData));
     if (isPreviewStale(token)) return false;
-    showUnsupported(failText('この動画', gone || e, '再生'), !!gone);
-    ReadLog.put(String((fileData.file && fileData.file.customPath) || fileData.name), fileData.name, fileData.id, 'video', [t.failed + (failReason(gone || e) || '理由は分かりません')], true);
+    showUnsupported(failText(t.what || 'この動画', gone || e, '再生'), !!gone);   // 【変更 0.2971】音声 (ADPCM の WAV) も
+    ReadLog.put(String((fileData.file && fileData.file.customPath) || fileData.name), fileData.name, fileData.id, t.source || 'video', [t.failed + (failReason(gone || e) || '理由は分かりません')], true);
     return false;
   }
   busy.done();
@@ -124,7 +126,7 @@ async function playConverted(fileData: FileRec, token: number,
   AppState.previewUrl = createTrackedObjectURL(r.blob);
   if (old) revokePreviewUrl(old);
   for (const n of r.notes) showToast(n, 'warn');
-  ReadLog.put(String((fileData.file && fileData.file.customPath) || fileData.name), fileData.name, fileData.id, 'video', [t.done, ...r.notes], false);
+  ReadLog.put(String((fileData.file && fileData.file.customPath) || fileData.name), fileData.name, fileData.id, t.source || 'video', [t.done, ...r.notes], false);
   return true;
 }
 
@@ -504,6 +506,22 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
   },
   // 【追加 0.740】音声
   audio: async (fileData, _viewImageEl, token) => {
+    // 【追加 0.2971】IMA ADPCM・Microsoft ADPCM の WAV (IC レコーダー・古いデジカメの録音) は、ブラウザーが鳴らさないので、
+    // 16 ビットの PCM に直してから再生する (formats/media/wav-adpcm)。0.2970 までは「再生できません。WAVE は再生できます」と食い違う知らせを出していた
+    if (/^wave?$/.test(fileExt(fileData.name))) {
+      let head: WavHead | null = null;
+      try { head = await adpcmWavHead(fileOf(fileData)); } catch (e) { devLog('WAV の見出し', e); }
+      if (isPreviewStale(token)) return;
+      if (head) {
+        const h = head;
+        const ok = await playConverted(fileData, token, {
+          intro: '圧縮した録音 (' + wavCodecName(h.tag) + ' の WAV) は、ブラウザーが再生できないので、再生できる形 (PCM) に直してから再生します。',
+          busy: '音声を再生できる形に直しています', canceled: '音声を直すのを中止しました。',
+          failed: '再生できる形に直せなかった: ', done: wavCodecName(h.tag) + ' の WAV を PCM に直して再生', what: 'この音声', source: 'audio',
+        }, o => adpcmWavToPcm(fileOf(fileData), { head: h, ...o }));
+        if (!ok) return;
+      }
+    }
     await AudioView.load(fileOf(fileData), AppState.previewUrl as string, () => !isPreviewStale(token));
   },
   // 【追加 0.1140】EPUB

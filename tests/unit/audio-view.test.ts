@@ -54,7 +54,7 @@ describe('音声', () => {
     el.dispatchEvent(new Event('error'));
     expect(box.style.display).toBe('none');
     expect(unsupported).toHaveBeenCalledTimes(1);
-    expect(String(unsupported.mock.calls[0][0])).toContain('WAVE・MP3');
+    expect(String(unsupported.mock.calls[0][0])).toContain('WAVE (PCM・A-law・μ-law・IMA ADPCM・Microsoft ADPCM)・MP3');   // 【変更 0.2971】WAV は鳴る方式を挙げる
   });
 
   it('後片付けの後は前の音声の知らせを無視する', async () => {
