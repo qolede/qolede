@@ -387,7 +387,9 @@ function readXlsSheet(u8: Uint8Array, pos: number, sst: BiffSst[], fontObjAt: (i
           put(dv.getUint16(0, true), dv.getUint16(2, true), isErr ? (BIFF_ERR[v] || '#N/A') : !!v, isErr ? 'e' : 'b', dv.getUint16(4, true));
           break;
         }
-        case 0x0006: {                                              // FORMULA (計算済みの値だけ使う)
+        // 【変更 0.3483】Excel 4.0 の番号 (0x0406) の FORMULA も同じに読む。中身の並びは同じで、BIFF8 のブックでもこの番号で書く
+        // ソフトがある (LibreOffice・POI・xlrd も同じに読む)。0.3482 までは読み飛ばし、そのセルが空になっていた
+        case 0x0006: case 0x0406: {                                 // FORMULA (計算済みの値だけ使う)
           const r = dv.getUint16(0, true), c = dv.getUint16(2, true), s = dv.getUint16(4, true);
           if (dv.getUint16(12, true) === 0xFFFF) {
             const k = d[6];
