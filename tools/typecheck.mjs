@@ -16,7 +16,8 @@ fs.mkdirSync(outDir, { recursive: true });
 const units = [];
 let cur = null;
 for (const f of files) {
-  if (!f.startsWith('scripts/')) { cur = null; continue; }
+  // 【変更 0.3757】TS にした起動画面のスクリプト (scripts/*.ts) は tsconfig.json の検査 (strict) に入れたので、ここではつながない
+  if (!f.startsWith('scripts/') || f.endsWith('.ts')) { cur = null; continue; }
   const group = f.split('/')[1].replace(/\.js$/, '');
   if (!cur || cur.group !== group) { cur = { group, parts: [] }; units.push(cur); }
   cur.parts.push(f);
@@ -42,7 +43,7 @@ for (const u of units) {
 }
 fs.writeFileSync(path.join(outDir, 'tsconfig.json'), JSON.stringify({
   compilerOptions: { allowJs: true, checkJs: true, noEmit: true, target: 'es2024', lib: ['es2024', 'esnext.disposable', 'dom', 'dom.iterable', 'webworker.importscripts'], strict: false, skipLibCheck: true },
-  include: ['*.js', '../../types/globals.d.ts'],   // 【変更 0.363】app-version.d.ts は入れない (landing.js の const と重なる)
+  include: ['*.js', '../../types/globals.d.ts'],   // 【変更 0.363】app-version.d.ts は入れない (起動画面のスクリプトの const と重なる。0.3757 でファイルごと無くした)
 }, null, 2));
 
 // 【追加 0.860】tsc が動かなかった・ファイルに結び付かないエラー (error TS18003 など) を「0 件」と数えない (0.802 のレビューの D5)。

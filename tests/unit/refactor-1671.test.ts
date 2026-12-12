@@ -65,7 +65,8 @@ describe('0.1672・0.1673 長い振り分けを種類ごとの読み手・描き
 describe('0.1674 要素を作る小道具は common/html の htmlEl に 1 つ', () => {
   test('document.createElement(tag) を書くのは htmlEl と、文字と title を入れる別の小道具 2 つだけ', () => {
     const hits = srcFiles.filter(f => /document\.createElement\(tag\)/.test(fs.readFileSync(f, 'utf8'))).map(rel).sort();
-    expect(hits).toEqual(['app/formats/geo/grid-view.ts', 'app/formats/points/point-view.ts', 'common/html.ts']);
+    // 【変更 0.3757】起動画面のスクリプト (scripts/format-catalog.ts) は TS にしたので数えに入った。モジュールでなく import できないので自前の el のまま
+    expect(hits).toEqual(['app/formats/geo/grid-view.ts', 'app/formats/points/point-view.ts', 'common/html.ts', 'scripts/format-catalog.ts']);
   });
   test('htmlEl は class と文字を入れ、空なら入れない', () => {
     const b = htmlEl('button', 'x', '押す');

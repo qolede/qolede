@@ -10,7 +10,7 @@
       // 【変更 0.166】<title> は「Qolédé」のままにし、版番号は入れない。
       // 【変更 0.454】<title> を「Qolédé 0.NNN」にした。npm run bump がここと一緒に書き換える。
       // =================================================================================================
-      const APP_VERSION = '0.3756';
+      const APP_VERSION = '0.3757';
       // 【追加 0.164】起動画面の下端に出す更新日。版番号を上げるときに一緒に直す。
       const APP_UPDATED = '2026-12-12';
       (function () {
@@ -40,11 +40,11 @@
       // 【追加 0.214】起動画面のライセンスと謝辞は畳んであるので、印刷するときだけ開き、終わったら戻す
       // 【変更 0.494】対応形式の「拡張子と詳しい説明」(details.qd-fmt-more) も同じように開く
       (function () {
-        let opened = [];
+        let opened: HTMLDetailsElement[] = [];
         window.addEventListener('beforeprint', () => {
           const ss = document.getElementById('start-screen');
           if (!ss || ss.style.display === 'none') return;
-          opened = Array.from(ss.querySelectorAll('details.qd-fold:not([open]), details.qd-fmt-more:not([open])'));
+          opened = Array.from(ss.querySelectorAll<HTMLDetailsElement>('details.qd-fold:not([open]), details.qd-fmt-more:not([open])'));
           opened.forEach(d => { d.open = true; });
         });
         window.addEventListener('afterprint', () => { opened.forEach(d => { d.open = false; }); opened = []; });
@@ -71,7 +71,7 @@
       (function () {
         try {
           if (typeof window.showDirectoryPicker !== 'function' || !window.indexedDB || typeof window.FileSystemHandle !== 'function' ||
-            typeof /** @type {any} */ (window.FileSystemHandle).prototype.requestPermission !== 'function') return;
+            typeof (window.FileSystemHandle as any).prototype.requestPermission !== 'function') return;
           const list = JSON.parse(localStorage.getItem('edeliv-viewer-recent-shown') || '[]');
           const ss = document.getElementById('start-screen');
           const box = document.getElementById('qd-recent');
@@ -120,10 +120,10 @@
         } catch (e) { /* 読めなければ、本体が一覧を読んでから決める */ }
       })();
       (function () {
-        const main = /** @type {HTMLButtonElement | null} */ (document.getElementById('folder-btn'));
+        const main = document.getElementById('folder-btn') as HTMLButtonElement | null;
         const zip = document.getElementById('zip-btn');
         const status = document.getElementById('loading-status');
-        const early = { ready: false, pick: null, folderAt: 0, zipAt: 0, recent: null, drop: null };
+        const early: NonNullable<Window['QdEarlyFolder']> = { ready: false, pick: null, folderAt: 0, zipAt: 0, recent: null, drop: null };
         window.QdEarlyFolder = early;
         const wait = function () { if (!early.ready && status) status.textContent = '準備をしています…'; };
         if (main) main.addEventListener('click', function () {
@@ -147,7 +147,7 @@
         // 落とした物は drop の処理の中でしか取り出せないので、ここで取り出して window.QdEarlyFolder.drop に置き、
         // 本体が動き出したときに読む (src/app/shell/start.ts の dropOf・openDropped・takeEarlyClicks。形も dropOf と同じ)。
         // 本体が動き出した後は何もしない (本体の受け手が動く)
-        const hasFiles = function (e) { return !!e.dataTransfer && Array.prototype.indexOf.call(e.dataTransfer.types || [], 'Files') >= 0; };
+        const hasFiles = function (e: DragEvent) { return !!e.dataTransfer && Array.prototype.indexOf.call(e.dataTransfer.types || [], 'Files') >= 0; };
         window.addEventListener('dragover', function (e) {
           if (early.ready || !hasFiles(e)) return;
           e.preventDefault();   // 落とせる場所にする (しないとブラウザーがファイルを開いてしまう)

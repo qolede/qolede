@@ -1028,7 +1028,7 @@
         background: #fff;
       }
 
-      /* 【追加 0.840】対応形式の詳しい表 (scripts/format-catalog.js が作る) */
+      /* 【追加 0.840】対応形式の詳しい表 (scripts/format-catalog.ts が作る) */
       #start-screen {
         .qd-fmt-cat {
           margin-top: 10px;

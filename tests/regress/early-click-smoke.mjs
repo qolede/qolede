@@ -35,7 +35,7 @@ async function open(mode, early, what = 'folder') {
     };
     window.showOpenFilePicker = () => { T.zipPicker++; return Promise.reject(new DOMException('取り消し', 'AbortError')); };
     if (!early) return;
-    // 起動画面の小さな仕掛け (landing.js) が動いた直後、本体より前に押す
+    // 起動画面の小さな仕掛け (landing.ts) が動いた直後、本体より前に押す
     const mo = new MutationObserver(() => {
       if (!window.QdEarlyFolder || T.clickedBeforeReady !== null) return;
       T.clickedBeforeReady = !window.QdEarlyFolder.ready;
@@ -141,7 +141,7 @@ try {
     await ctx.close();
   }
   {
-    // 【0.1821】前に出した履歴の仮の行 (landing.js): 日が変わっていたら日付を出さない。本体の前に押しても例外にならず、
+    // 【0.1821】前に出した履歴の仮の行 (landing.ts): 日が変わっていたら日付を出さない。本体の前に押しても例外にならず、
     // 本体が一覧を読んだら (ここでは履歴が空なので) 押したことを捨てて知らせを消す。開く流れは単体試験 review-1821 (takeEarlyRecent)
     const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 }, reducedMotion: 'reduce', locale: 'ja-JP' });
     await ctx.route(/^https?:/, r => r.abort());

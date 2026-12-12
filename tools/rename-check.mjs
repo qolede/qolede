@@ -17,7 +17,7 @@ import { compareIdTokens, compareMovedModules, firstDiff, normalizeOutput, readR
 const args = process.argv.slice(2);
 const ref = args.find(a => !a.startsWith('--') && args[args.indexOf(a) - 1] !== '--ver');
 if (!ref) { console.error('usage: node tools/rename-check.mjs <前の版の git の参照> [--ver 0NNN] [--keep]'); process.exit(2); }
-const landingRel = 'src/scripts/landing.js', headRel = 'src/html/00-head-changelog.html';
+const landingRel = 'src/scripts/landing.ts', headRel = 'src/html/00-head-changelog.html';
 const landing = fs.readFileSync(path.join(root, landingRel), 'utf8');
 const curVer = /const APP_VERSION = '0\.(\d+)';/.exec(landing)[1];
 const verArg = args.indexOf('--ver');

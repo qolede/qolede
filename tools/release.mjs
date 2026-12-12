@@ -1,7 +1,7 @@
 // Vite で組み立てて、版の HTML (../Qolede0NNN.html。0.944 までは ../Qolédé0NNN.html) を出す。既にあるファイルは上書きしない。
 //   node tools/release.mjs
 //   node tools/release.mjs --verify   (【追加 0.3541】先に npm run verify -- --quick (型の検査・import の向き・単体試験・組み立て) を走らせ、通らなければ出さない)
-// 版番号は src/scripts/landing.js の APP_VERSION から取る (先に node tools/bump.mjs で上げておく)。
+// 版番号は src/scripts/landing.ts の APP_VERSION から取る (先に node tools/bump.mjs で上げておく)。
 // 先頭の変更履歴の一番上の版が APP_VERSION と合っているかも確かめる。
 import fs from 'node:fs';
 import path from 'node:path';
@@ -9,7 +9,7 @@ import { build } from 'vite';
 import { currentChangePath, releaseName, root, srcDir } from './assemble.mjs';
 import { addToManifest, hashLine, manifestEntry, manifestLine, sha256Of } from './release-hash.mjs';
 
-const js = fs.readFileSync(path.join(srcDir, 'scripts', 'landing.js'), 'utf8');
+const js = fs.readFileSync(path.join(srcDir, 'scripts', 'landing.ts'), 'utf8');
 const ver = /const APP_VERSION = '0\.(\d+)';/.exec(js)[1];
 const nnnn = ver.padStart(4, '0');
 const head = fs.readFileSync(path.join(srcDir, 'html', '00-head-changelog.html'), 'utf8');

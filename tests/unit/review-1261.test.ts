@@ -54,7 +54,7 @@ describe('R5 P21 (AP202) の後ろの番号を先に指すインスタンス', (
 
 describe('R4 古いブラウザーの知らせ', () => {
   test('起動画面のスクリプトが DisposableStack の有無を見て知らせを出す', () => {
-    const s = fs.readFileSync(path.join(ROOT, 'src/scripts/landing.js'), 'utf8');
+    const s = fs.readFileSync(path.join(ROOT, 'src/scripts/landing.ts'), 'utf8');
     expect(s).toMatch(/typeof DisposableStack === 'function'/);
     expect(s).toMatch(/134 以降/);
   });

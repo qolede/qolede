@@ -1,4 +1,4 @@
-// 版を上げる。src/scripts/landing.js の APP_VERSION・APP_UPDATED を書き換え、
+// 版を上げる。src/scripts/landing.ts の APP_VERSION・APP_UPDATED を書き換え、
 // docs/changes/0NNN.md に、その版の変更点を書く欄を作る (0.563 までは src/html/00-head-changelog.html の先頭)。
 // 【追加 0.454】同じファイルの <title> も「Qolédé 0.NNN」に書き換える (release が APP_VERSION と照らし合わせる)。
 //   node tools/bump.mjs          (両フォルダにある Qolede0NNN.html・Qolédé0NNN.html と今の版のうち、最も大きい版 + 1)
@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { root, srcDir } from './assemble.mjs';
 
-const landing = path.join(srcDir, 'scripts', 'landing.js');
+const landing = path.join(srcDir, 'scripts', 'landing.ts');
 const head = path.join(srcDir, 'html', '00-head-changelog.html');
 let js = fs.readFileSync(landing, 'utf8');
 const cur = Number(/const APP_VERSION = '0\.(\d+)';/.exec(js)[1]);

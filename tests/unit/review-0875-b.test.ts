@@ -259,7 +259,7 @@ describe('B7 LandXML: Property の label が Object から継いだ名前でも�
 
 describe('B8 対応形式の一覧 (docs/format-catalog.md と起動画面のデータ) は、実際に対応している拡張子と合う', () => {
   const root = path.resolve(__dirname, '../..');
-  const js = fs.readFileSync(path.join(root, 'src/scripts/format-catalog.js'), 'utf8');
+  const js = fs.readFileSync(path.join(root, 'src/scripts/format-catalog.ts'), 'utf8');
   const m = /const QD_FORMATS = (\[[\s\S]*?\]);\n/.exec(js)!;   // 【変更 0.912】後ろの QD_FORMAT_STD は無くした
   const groups = JSON.parse(m[1]) as { id: string; note: string; rows: { ext: string[] }[] }[];
   test('群ごとの拡張子が FileTypeConfig と同じ (0.874 までは odp・音声・JPEG XR・STEP などが無かった)', () => {
