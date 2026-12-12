@@ -14,7 +14,7 @@ function mpolygon(opts: { solid: boolean; fill?: string[]; ext?: number; pattern
     '2', opts.solid ? 'SOLID' : 'ANSI31', '71', opts.solid ? '1' : '0',
     '91', '1', '92', '3', '73', '1', '72', '0', '93', '4',
     '10', '0', '20', '0', '10', '10', '20', '0', '10', '10', '20', '10', '10', '0', '20', '10',
-    '76', '1', ...(opts.pattern || []), ...(opts.fill || []), '11', '1', '21', '0', '99', '0'];
+    '76', '1', ...(opts.pattern || []), ...(opts.fill || []), '11', '0', '21', '0', '99', '0'];   // 【変更 0.3077】11・21 はずらし (DXF Reference の HATCH「For MPolygon, offset vector」)。0.3076 までの試験は 1・0 だった
 }
 async function readDxf(body: string[]) {
   const doc: any = await DxfReader.parse(new TextEncoder().encode(dxfOf(body)).buffer, 'm.dxf');

@@ -246,6 +246,12 @@ export function readDwgMPolygon(r: DwgBitReader, sr: DwgBitReader | null, ver: n
     r.readBS();   // 模様の種類
     if (!solid) readPattern(r, pat);
     out.fill = readCmc(r, sr, ver);
+    // 【追加 0.3077】ずらし (DXF の 11・21) だけ境界と模様をずらす (DXF と同じ)
+    const off = pt2(r);
+    if (Number.isFinite(off.x) && Number.isFinite(off.y) && (off.x !== 0 || off.y !== 0)) {
+      for (let k = 0; k < loops.length; k++) loops[k] = loops[k].map(q => new Point2D(q.x + off.x, q.y + off.y));
+      for (const l of pat.lines) { l.x += off.x; l.y += off.y; }
+    }
   } catch { if (!(pat.sp > 0)) pat.sp = 5; }
   out.loops = loops;
   out.closed = closedList;
