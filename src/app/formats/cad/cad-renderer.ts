@@ -2477,6 +2477,39 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
       ctx.restore();
       return;
     }
+    // 【追加 0.3351】JWW の特殊文字 (jwwGlyphs、cad-engine/jww-special)。送る字は等幅組み (下と同じ升目・字間・終点までの縮め) で並べ、
+    //   上付き・下付き・中付きは小さくして升目の上・下・真ん中に、重ね文字は前の字の升目の真ん中に描く
+    if (ent.jwwGlyphs && ent.jwwGlyphs.length && !ent.isVert && lines.length <= 1) {
+      const gs = ent.jwwGlyphs;
+      const sp = (isFinite(ent.fitSp) ? ent.fitSp : 0) * this.view.scale;
+      const adv = gs.filter(g => g.adv);
+      let sum = 0;
+      adv.forEach((g, i) => { sum += g.w * fontSize + (i === adv.length - 1 ? 0 : (g.w < 1 ? sp / 2 : sp)); });
+      const totalPx = isFinite(ent.fitW) && ent.fitW > 0 ? Math.abs(ent.fitW * this.view.scale) : sum;
+      let k = (sum > 0.01 && totalPx > 0.01) ? totalPx / sum : 1;
+      if (!(k > 0.5 && k < 2)) k = 1;
+      let cursor = (ha === 1 || ha === 4) ? -sum * k / 2 : (ha === 2 ? -sum * k : 0);
+      ctx.textAlign = "center";
+      ctx.textBaseline = "alphabetic";
+      let prevCenter = cursor, n = 0;
+      for (const g of gs) {
+        let cx: number;
+        if (g.adv) {
+          const cell = g.w * fontSize * k;
+          cx = cursor + cell / 2;
+          prevCenter = cx;
+          cursor += cell + (++n < adv.length ? (g.w < 1 ? sp / 2 : sp) * k : 0);
+        } else cx = prevCenter;
+        if (!g.t.trim()) continue;
+        ctx.save();
+        ctx.translate(cx, -g.y * fontSize);
+        if (g.s !== 1) ctx.scale(g.s, g.s);
+        fillT(g.t, 0, 0);
+        ctx.restore();
+      }
+      ctx.restore();
+      return;
+    }
     if (isFinite(ent.fitW) && ent.fitW > 0 && !ent.isVert && lines.length <= 1 && (lines[0] || '').length) {
       const s = Array.from(lines[0]);
       // 1文字ぶんの送り = 全角なら文字高、半角なら文字高の半分。
