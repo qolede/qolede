@@ -40,6 +40,24 @@ type DocRenderPara = (para: DocPara, target: () => HTMLElement, allowPage: boole
 // -------------------------------------------------------------------------------------------------
 const DOC_ICO = [null, '#000000', '#0000FF', '#00FFFF', '#00FF00', '#FF00FF', '#FF0000', '#FFFF00', '#FFFFFF',
   '#000080', '#008080', '#008000', '#800080', '#800000', '#808000', '#808080', '#C0C0C0'];
+// 【追加 0.3532】網掛け (Shd・Shd80) を CSS の色に。模様 (ipat) 0 は背景の色、1 は前景の色 (塗りつぶし)、2〜13 は前景の濃さ (5〜90%) を背景に混ぜる
+const SHD_PCT = [0, 100, 5, 10, 20, 25, 30, 40, 50, 60, 70, 75, 80, 90];
+function shdMix(fore: number[] | null, back: number[] | null, ipat: number): string | null {
+  if (ipat === 0) return back ? toHex(back[0], back[1], back[2]) : null;
+  const pct = SHD_PCT[ipat];
+  if (pct === undefined) return null;
+  const f = fore || [0, 0, 0], b = back || [255, 255, 255];
+  const m = (k: number) => Math.round(b[k] + (f[k] - b[k]) * pct / 100);
+  return toHex(m(0), m(1), m(2));
+}
+function shdCss(cvFore: number, cvBack: number, ipat: number): string | null {
+  const rgb = (cv: number) => (cv >>> 24) === 0xFF ? null : [cv & 0xFF, (cv >> 8) & 0xFF, (cv >> 16) & 0xFF];
+  return shdMix(rgb(cvFore), rgb(cvBack), ipat);
+}
+function shd80Css(v: number): string | null {
+  const rgb = (ico: number) => { const c = DOC_ICO[ico]; return c ? [1, 3, 5].map(k => parseInt(c.slice(k, k + 2), 16)) : null; };
+  return shdMix(rgb(v & 0x1F), rgb((v >> 5) & 0x1F), (v >> 10) & 0x3F);
+}
 
 function* docSprms(u8: Uint8Array, p: number, end: number): Generator<DocSprm> {
   while (p + 2 <= end) {
@@ -442,6 +460,16 @@ export function readDoc(cfb: Cfb): DocModel {
         case 0x4A4F: R.fA = fonts[bdv.getUint16(o, true)] || R.fA; break;
         case 0x4A50: R.fE = fonts[bdv.getUint16(o, true)] || R.fE; break;
         case 0x4A30: R.istdC = bdv.getUint16(o, true); break;
+        // 【追加 0.3532】I6: 日本語の文書でよく使う文字の書式 (0.3531 までは読まず、傍点・囲み線・網掛け・割注などが消えた)
+        case 0x2A34: R.kcd = buf[o]; break;
+        case 0x4852: R.scale = bdv.getUint16(o, true); break;
+        case 0x8840: R.spc = bdv.getInt16(o, true); break;
+        case 0x2A53: R.dstrike = toggle(buf[o], !!R.dstrike); break;
+        case 0xCA72: if (x.len >= 8) R.cbrc = { w: buf[o + 4], type: buf[o + 5], ico: 0, color: buf[o + 3] === 0xFF ? null : toHex(buf[o], buf[o + 1], buf[o + 2]) }; break;
+        case 0x6865: R.cbrc = { w: buf[o], type: buf[o + 1], ico: buf[o + 2] }; break;
+        case 0xCA71: if (x.len >= 10) R.cshd = shdCss(bdv.getUint32(o, true), bdv.getUint32(o + 4, true), bdv.getUint16(o + 8, true)); break;
+        case 0x4866: { const v = bdv.getUint16(o, true); R.cshd = shd80Css(v); break; }
+        case 0xCA78: if (x.len >= 2) { const v = bdv.getUint16(o, true); R.tny = !!(v & 1); R.warichu = !!(v & 2); R.bracket = (v >> 8) & 7; } break;
         case 0x6A09: if (x.len >= 3) { R.symF = fonts[bdv.getUint16(o, true)] || null; R.sym = x.len >= 4 ? bdv.getUint16(o + 2, true) : buf[o + 2]; } break;
       }
     }
@@ -1070,10 +1098,19 @@ export async function renderDoc(model: DocModel, host: HTMLElement, urls: Office
     if (R.i) d.push('font-style:italic');
     const deco: string[] = [];
     if (R.u) deco.push('underline');
-    if (R.strike) deco.push('line-through');
-    if (deco.length) d.push('text-decoration-line:' + deco.join(' ') + (R.u === 3 ? ';text-decoration-style:double' : ''));
+    if (R.strike || R.dstrike) deco.push('line-through');
+    if (deco.length) d.push('text-decoration-line:' + deco.join(' ') + (R.u === 3 || (R.dstrike && !R.u) ? ';text-decoration-style:double' : ''));
     if (R.color) d.push('color:' + R.color);
+    if (R.cshd) d.push('background-color:' + R.cshd);   // 【追加 0.3532】網掛け (蛍光ペンが上)
     if (R.hl) d.push('background-color:' + R.hl);
+    // 【追加 0.3532】傍点・文字間隔・囲み線・縦中横
+    if (R.kcd && R.kcd <= 4) d.push('text-emphasis:' + ['', 'filled dot', 'filled sesame', 'open circle', 'filled dot'][R.kcd] + (R.kcd === 4 ? ';text-emphasis-position:under right' : ''));
+    if (R.spc) d.push('letter-spacing:' + (R.spc / TWIPS_PER_PT) + 'pt');
+    if (R.cbrc && R.cbrc.type !== 0 && R.cbrc.type !== 0xFF) {
+      const b = R.cbrc;
+      d.push('border:' + (b.type === 3 ? '2.25pt double ' : Math.max(0.5, b.w / 8) + 'pt solid ') + (b.color || DOC_ICO[b.ico] || '#000000'));
+    }
+    if (R.tny && sect.vertical) d.push('text-combine-upright:all');
     if (R.va) d.push('vertical-align:' + (R.va === 1 ? 'super' : 'sub'));
     d.push('line-height:' + lineH(sz, P).toFixed(2) + 'pt');
     return d.join(';');
@@ -1181,8 +1218,32 @@ export async function renderDoc(model: DocModel, host: HTMLElement, urls: Office
         any = true;
         continue;
       }
-      const s = htmlEl('span', null, it.ruby || it.encl ? null : it.text);
+      const wari = !it.ruby && !it.encl && it.R?.warichu && it.text && it.text.length > 1;
+      const s = htmlEl('span', null, it.ruby || it.encl || wari ? null : it.text);
       if (it.R) s.style.cssText = runCss(it.R, P);
+      // 【追加 0.3532】文字の幅の倍率 (sprmCCharScale): 横に縮め・伸ばし、空く・はみ出す幅を字数から見積もって詰める (全角 1 字、ほかは半分)
+      const sc = it.R?.scale;
+      if (sc && sc !== 100 && sc > 0 && sc <= 600 && it.text && !it.ruby && !it.encl && !wari) {
+        const em = [...it.text].reduce((w, c) => w + (c.charCodeAt(0) >= 0x2E80 ? 1 : 0.55), 0);
+        s.style.display = 'inline-block';
+        s.style.transform = 'scaleX(' + sc / 100 + ')';
+        s.style.transformOrigin = 'left';
+        s.style.marginRight = (em * (sc / 100 - 1)).toFixed(3) + 'em';
+      }
+      if (wari) {
+        // 【追加 0.3532】割注: 文字を 2 行に分けて半分の大きさで 1 行に収め、括弧で囲む
+        const t = it.text!;
+        const half = Math.ceil(t.length / 2);
+        const br = ['', '()', '[]', '<>', '{}'][it.R!.bracket || 0] || '';
+        if (br) s.appendChild(document.createTextNode(br[0]));
+        const box = htmlEl('span', 'ofd-warichu');
+        box.style.cssText = 'display:inline-block;font-size:50%;line-height:1.05;vertical-align:middle;text-align:justify';
+        box.appendChild(document.createTextNode(t.slice(0, half)));
+        box.appendChild(htmlEl('br'));
+        box.appendChild(document.createTextNode(t.slice(half)));
+        s.appendChild(box);
+        if (br) s.appendChild(document.createTextNode(br[1]));
+      }
       if (it.ruby) {
         // 【追加 0.3525】ルビ (EQ の \o\ad(\s\up(ルビ),語))
         const rb = htmlEl('ruby', null, it.text);

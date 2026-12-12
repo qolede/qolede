@@ -9,6 +9,10 @@ export interface DocChp {
   symF?: string | null; sym?: number;
   /** 【追加 0.3527】変更履歴で削除した文字 (sprmCFRMarkDel)。訂正後の本文を出すので描かない */
   del?: boolean;
+  /** 【追加 0.3532】傍点 (sprmCKcd。1 点・2 ゴマ・3 丸・4 下の点)、文字の幅の倍率 (%)、文字間隔 (twip)、二重取り消し線、囲み線、網掛けの色、
+   * 縦中横 (tny)・割注 (warichu。bracket は括弧の種類 1 () 2 [] 3 <> 4 {}) */
+  kcd?: number; scale?: number; spc?: number; dstrike?: boolean; cbrc?: DocBrc | null; cshd?: string | null;
+  tny?: boolean; warichu?: boolean; bracket?: number;
 }
 /** 段落の書式 (長さは twip。tdef・shd80・shd は行の書式の位置 [始め, 終わり]) */
 export interface DocPap {
