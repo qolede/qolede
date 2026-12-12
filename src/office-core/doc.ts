@@ -575,6 +575,40 @@ export function readDoc(cfb: Cfb): DocModel {
   let eqDepth = 0;   // 【追加 0.2465】EQ の欄の結果の中 (出さない)
   let instrDepth = 0;   // 【追加 0.900】fldStack の中の 'instr' の数 (R7)
   let fnNo = 0;
+  // 【追加 0.2474】I7: コメント (注釈)。本文の参照の印 (0x05) の位置は PlcfandRef (FIB の 4 番目の組。位置の後ろに ATRDPre10 30 バイトずつ:
+  // 頭文字 (長さ 2 + 9 字) と作者の番号)、本文は脚注・ヘッダーの後ろの注釈の文字 (ccpAtn) を PlcfandTxt (5 番目) で分ける。作者の名前は
+  // GrpXstAtnOwners (36 番目) の並び。0.2473 までは読まず、コメントが出なかった。Word 6.0 / 95 はまだ
+  const cmtAt = new Map<number, number>();
+  const comments: { author: string; initials: string; text: string }[] = [];
+  const andRef = pair(4), andTxt = pair(5);
+  if (!w6 && ccp(4) > 0 && andRef.lcb >= 4 + 30 && andTxt.lcb >= 8) {
+    try {
+      const owners: string[] = [];
+      const ow = pair(36);
+      for (let q = ow.fc, k = 0; q + 2 <= ow.fc + ow.lcb && k < 0x10000; k++) {
+        const n = tdv.getUint16(q, true);
+        owners.push(UTF16.decode(tbl.subarray(q + 2, q + 2 + n * 2)));
+        q += 2 + n * 2;
+      }
+      const n = Math.floor((andRef.lcb - 4) / 34);
+      const nt = Math.floor(andTxt.lcb / 4) - 1;
+      const base = Math.min(allText.length, ccp(0) + ccp(1) + ccp(2) + ccp(3));
+      for (let i = 0; i < n; i++) {
+        const cp = tdv.getUint32(andRef.fc + i * 4, true);
+        const o = andRef.fc + (n + 1) * 4 + i * 30;
+        const ini = UTF16.decode(tbl.subarray(o + 2, o + 2 + Math.min(9, tdv.getUint16(o, true)) * 2)).trim();
+        const author = (owners[tdv.getUint16(o + 20, true)] || '').trim();
+        let text = '';
+        if (i < nt) {
+          const a = tdv.getUint32(andTxt.fc + i * 4, true), b = tdv.getUint32(andTxt.fc + (i + 1) * 4, true);
+          text = allText.slice(base + a, Math.min(allText.length, base + b)).replace(/^\x05/, '');
+          text = text.replace(/[\x13][^\x14\x15]*[\x14]?/g, '').replace(/[\x00-\x08\x0E-\x1F\x15]/g, '').split(/[\r\x07]/).map(x => x.trim()).filter(Boolean).join('\n');
+        }
+        comments.push({ author, initials: ini, text });
+        cmtAt.set(cp, comments.length);
+      }
+    } catch (e) { console.warn('doc のコメント:', e); }
+  }
   // 【追加 0.2473】I5: 浮動する図・図形 (本文の錨 0x08 の位置 → 図形)。Word 6.0 / 95 は形が違うのでまだ
   let spaMap = new Map<number, DocShape[]>();
   if (!w6) try { spaMap = readDocShapes(tbl, wd, pair(40), pair(50)); } catch (e) { console.warn('doc の図形:', e); }
@@ -643,6 +677,7 @@ export function readDoc(cfb: Cfb): DocModel {
       if (R.vanish || R.del) continue;
       if (ch === 0x01 && R.pic !== null && R.spec) { items.push({ pic: R.pic }); lastKey = null; continue; }
       if (ch === 0x02 && R.spec) { items.push({ note: ++fnNo, R }); lastKey = null; continue; }
+      if (ch === 0x05 && R.spec) { const k = cmtAt.get(cp); if (k) { items.push({ cmt: k, R }); lastKey = null; } continue; }   // 【追加 0.2474】
       if (ch === 0x0C) { items.push({ page: true }); lastKey = null; continue; }
       if (ch === 0x08) { const sh = spaMap.get(cp); if (sh) { items.push({ shapes: sh }); lastKey = null; } continue; }
       if (ch === 0x0B || ch === 0x0E) { items.push({ br: true }); lastKey = null; continue; }
@@ -780,7 +815,7 @@ export function readDoc(cfb: Cfb): DocModel {
     txbx = txbx.map(t => decodeByteText(t, dec6));
   }
   alignGrid(blocks);   // 【追加 0.953】F-3
-  return { blocks, sects, notes, txbx, data, mainLen, word6: w6 };
+  return { blocks, sects, notes, txbx, data, mainLen, word6: w6, comments };
 }
 
 // 【追加 0.2465】EQ の欄 (数式。Word の「ルビ」「囲い文字」はこれで書く) の命令から、出す文字を作る。
@@ -1207,6 +1242,15 @@ export async function renderDoc(model: DocModel, host: HTMLElement, urls: Office
         any = true;
         continue;
       }
+      if (it.cmt) {   // 【追加 0.2474】コメントの参照 (頭文字と番号。本文は末尾の「コメント」)
+        const c = model.comments?.[it.cmt - 1];
+        const s = htmlEl('sup', 'ofd-cmtref', '[' + (c?.initials || 'コメント') + it.cmt + ']');
+        s.style.cssText = 'color:#b00;font-size:0.75em';
+        if (c) s.title = (c.author ? c.author + ': ' : '') + c.text;
+        el.appendChild(s);
+        any = true;
+        continue;
+      }
       if (it.note) {
         const s = htmlEl('sup', 'ofd-noteref', String(it.note));
         el.appendChild(s);
@@ -1353,6 +1397,7 @@ export async function renderDoc(model: DocModel, host: HTMLElement, urls: Office
   };
   tail(null, model.notes, true);
   tail('文書の中のテキストボックス・図形に入っている文字', model.txbx, false);
+  tail('コメント', (model.comments || []).map((c, i) => '[' + (c.initials || '') + (i + 1) + '] ' + (c.author ? c.author + ': ' : '') + c.text), false);   // 【追加 0.2474】
   // 【追加 0.2471】I4: ヘッダー・フッターを用紙の上下の余白に置く (縦書きの用紙はまだ)。セクションの先頭のページは、先頭を別にする印が
   // あれば先頭ページのものを使う。用紙は改ページ・セクションごとの 1 枚 (高さで割らない) なので、ページ番号はその数
   const sectNow = sect;

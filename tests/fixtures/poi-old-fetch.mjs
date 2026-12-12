@@ -13,6 +13,8 @@ const BASE = 'https://raw.githubusercontent.com/apache/poi/dfa08541f18c3d11c0202
 const FILES = {
   'spreadsheet/testEXCEL_95.xls': 'ac0ce3a2eff43e32e56d6b789df6aaa1645ae846d22fa3a2fe3057391d0f1cae',   // BIFF5 (流れ Book)
   'spreadsheet/BOOK_in_capitals.xls': '26f541119e88b4f97433b5c1581ba67ccd7d55f3ece1361c8ec14b8a62b6ea17',   // BIFF8 だが流れの名前が BOOK
+  'spreadsheet/SimpleWithComments.xls': 'e3f2cc5b39c78c27fc6ab9dcc7a68ab61c5d63e1f2d2bb7fa5bd41e466e34639',   // 【追加 0.2474】セルのメモ
+  'spreadsheet/comments.xls': '85353e137ed884d4789fd81dee28ca60ad86238bb3a0c0587012e4c904ad8c51',   // 【追加 0.2474】セルのメモ (本文に作者なし)
   'spreadsheet/60284.xls': '2f96ebb78c473cff7db826f4a3659368d3f874bf446af468b846f3f715360573',   // BIFF5 で暗号化
   'spreadsheet/WrongFormulaRecordType.xls': '3e6fb4bc9d5133a98645b6c728a0148ffc75fbd3a321329954bc2b5ecce9415a',   // 【追加 0.2463】BIFF8 だが FORMULA を 0x0406 で書いた
   'document/Word6.doc': '58ea3347378e85e7c8d19ad64e74ad533b2f51b30f047594b434f380712f8b50',
@@ -30,7 +32,7 @@ const FILES = {
   'document/Bug51944.doc': '9e9ba722afe708c936f20252525fea0817f6b1026c008ea9786a242f69a7ca19',   // 【追加 0.2470】アジア版の Word 95 (fExtChar の 2 バイトの文字)
   'document/DiffFirstPageHeadFoot.doc': '674285298712213a7e0141182a2efc9d7f3ad6ebf4f5520b8405774ec3e5def0',   // 【追加 0.2471】先頭ページだけ別のヘッダー・フッター
   'document/FancyFoot.doc': '709fe8b695a9b12be35c7e81d93beb95afc8dc36422dfc0cbd605a3057d4ddc2',   // 【追加 0.2471】フッターのページ番号
-  'document/FloatingPictures.doc': '41cc0cd8f2d7390266f844f5bddbcd29d08ac5338abc33832d9c9a6ed5d0f85d',   // 【追加 0.2472】文字間隔・二重取り消し線・囲み線 (0.2473 浮動する図)
+  'document/FloatingPictures.doc': '41cc0cd8f2d7390266f844f5bddbcd29d08ac5338abc33832d9c9a6ed5d0f85d',   // 【追加 0.2472】文字間隔・二重取り消し線・囲み線 (0.2473 浮動する図、0.2474 コメント)
   'document/WithArtShapes.doc': '7ea17063facd200d340f2d076727e819f557d307f506c640896e968d9bcab5c0',   // 【追加 0.2473】浮動する図形 (四角・楕円・グループ)
   'document/hyperlink.doc': '090c1e410cf91552c91e50585031900c48c659fbb9efe54bf12a35137b86b7e6',   // 【追加 0.1085】Word 97 (リンク入り。予備の読み取りの試験)
 };
