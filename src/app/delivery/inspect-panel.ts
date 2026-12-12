@@ -2,6 +2,7 @@
 //   ・ツールバー「検査の印」(I キー) で、右下に小さな欄を出す。今のファイルに「未・検査済・指摘あり」の印を付け、ひとことを書く。
 //     欄は裏の表示をふさがないので、→ で次のファイルへ送りながら印を付けていける (「次へ」のボタンもある)。
 //   ・「一覧…」で印を付けたファイルの一覧を出す。指摘ありだけに絞る・CSV で保存・CSV を読む (続きから検査)・印刷。行を押すとそのファイルを開く。
+//   ・【追加 0.2851】「ZIP に抜き出す」で、一覧のファイルを成果品のフォルダの形のまま ZIP にする (検査用の書類。delivery/extract-files)。
 //   ・ツリーの行の末尾に「済」「指摘」「✎」(ひとことだけ) を出し、フォルダ・分類には下の「指摘 n」を出す (delivery/inspect-store)。
 // 印はブラウザーの中に成果品ごとに残す (作者の決定 2026-12-05)。置き場が使えないとき (プライベートモードの容量など) は知らせる。
 import { downloadBlob } from '../../common/dispose';
@@ -15,6 +16,7 @@ import { PrintUi } from '../shell/print';
 import { InspectStore } from './inspect-store';
 import { htmlEl } from '../../common/html';   // 【変更 0.1674】要素を作る小道具は common/html の htmlEl に 1 つ (0.1673 まではこのファイルに写しがあった)
 import { localStamp } from '../../common/date-text';   // 【追加 0.1951】
+import { ExtractFiles } from './extract-files';   // 【追加 0.2851】
 
 export const InspectPanel = {
   pop: null as HTMLElement | null,
@@ -166,6 +168,23 @@ export const InspectPanel = {
     body.appendChild(frag);
     (pageEl('inspect-print') as HTMLButtonElement).disabled = !InspectStore.marks.size;
     (pageEl('inspect-csv') as HTMLButtonElement).disabled = !InspectStore.marks.size;
+    const z = document.getElementById('inspect-zip') as HTMLButtonElement | null;
+    if (z) z.disabled = !InspectPanel.rows().some(r => r.idx >= 0) || ExtractFiles.running;
+  },
+  /** 【追加 0.2851】一覧に出ているファイル (「指摘ありだけ」で絞っていればそれだけ) を、フォルダの形のまま ZIP に抜き出す。印の CSV も入れる */
+  async saveZip() {
+    const rows = InspectPanel.rows();
+    const items = rows.filter(r => r.idx >= 0).map(r => ({ path: r.m.path, file: AppState.files[r.idx]?.file as File | undefined }));
+    const what = '検査の印を付けたファイル' + (InspectPanel.issueOnly ? ' (指摘ありだけ)' : '');
+    const z = pageEl('inspect-zip') as HTMLButtonElement;
+    z.disabled = true;
+    try {
+      await ExtractFiles.run({
+        what, zipHead: InspectPanel.issueOnly ? '検査用_指摘あり' : '検査用', items,
+        extras: [{ name: '検査の印.csv', text: inspectCsv(rows.map(r => r.m), p => InspectPanel.titleOf(p)) }],
+        tell: s => { pageEl('inspect-summary').textContent = s; }
+      });
+    } finally { if (InspectPanel.listOpen()) InspectPanel.renderList(); else z.disabled = false; }
   },
   saveCsv() {
     const list = InspectPanel.rows(true).map(r => r.m);   // 「指摘ありだけ」で絞っていても全部 (読み戻しで続きから検査するため)
@@ -227,6 +246,7 @@ export const InspectPanel = {
     return true;
   },
   reset() {
+    ExtractFiles.stop();   // 【追加 0.2851】
     InspectPanel.flushNote();
     InspectPanel._notePath = '';
     if (InspectPanel.pop) InspectPanel.pop.hidden = true;
@@ -268,6 +288,7 @@ export const InspectPanel = {
     pageEl('inspect-load').addEventListener('click', () => fi.click());
     fi.addEventListener('change', () => { const f = fi.files && fi.files[0]; fi.value = ''; if (f) void InspectPanel.loadCsv(f); });
     pageEl('inspect-print').addEventListener('click', () => void PrintUi.run());
+    pageEl('inspect-zip').addEventListener('click', () => void InspectPanel.saveZip());   // 【追加 0.2851】
     PrintUi.inspect = { isOpen: () => InspectPanel.listOpen(), prepare: () => InspectPanel.preparePrint() };
     window.addEventListener('beforeunload', () => InspectPanel.flushNote());
   }
