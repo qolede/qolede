@@ -161,10 +161,10 @@ export function readXls(cfb: Cfb): XlWorkbook {
     const t = wbBytes.length >= 2 ? (wbBytes[0] | (wbBytes[1] << 8)) : 0;
     if (t === 0x0409 || t === 0x0209 || t === 0x0009) throw new OfficeError('Excel 4.0 以前の形式 (BIFF2〜4) のブックには対応していません。');
   }
-  if (b5 && findFilePass(wbBytes)) throw new OfficeError('パスワードで保護 (暗号化) されているため表示できません。');
   let str5: Biff5Str | null = b5 ? biff5Reader(codepageDecoder(1252)) : null;
   // 【追加 0.1081】暗号化されたブック (FILEPASS がある) は、既定のパスワード (VelvetSweatshop) で解いてみる。Excel はブックの構成の
   // 保護などで、利用者がパスワードを決めていなくてもこの値で暗号化して保存する。合わなければ (本当にパスワードがあるとき) これまでどおり断る
+  // 【変更 0.2461】Excel 5.0 / 95 (BIFF5) の XOR 難読化も同じように解く (0.2460 までは BIFF5 の暗号化は試さずに断っていた)
   let decrypted = false;
   if (findFilePass(wbBytes)) {
     const plain = decryptXlsWorkbook(wbBytes);
