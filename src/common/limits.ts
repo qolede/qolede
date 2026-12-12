@@ -265,6 +265,7 @@ export const PDF_FACTS_SCAN_BYTES = mb(32);         // 【追加 0.843】PDF/A �
 export const PDF_PAGE_HEAD_BYTES = mb(2);            // 【追加 0.921】標準PDFを全体で開くとき、1 ページ目の大きさ (/MediaBox) を探す先頭の大きさ
 export const PDF_PAGE_TAIL_BYTES = mb(1);            // 【追加 0.924】同じく、ページの木の根 (trailer の /Root・追記された /Pages) を探す末尾の大きさ
 export const FORMAT_SNIFF_BYTES = 64 * 1024;          // 【追加 0.842】形式を判定するときに読む先頭の大きさ (ZIP の中の名前も見る)
+export const FORMAT_HEAD_BYTES = 4 * 1024;            // 【追加 0.3621】形式の判定で先に読む大きさ。先頭の数バイトで決まる形式 (JPEG・PNG・PDF など) はここまでで済ませる
 export const EXIF_HEAD_BYTES = 256 * 1024;            // 【追加 0.948】属性の EXIF の欄・ステータスバーの撮影日で読む先頭の大きさ (0.946 までは 15-file-info・18-status-bar に直書き)
 export const EXIF_TIFF_WHOLE_BYTES = mb(32);         // 【追加 0.948】TIFF の先頭の IFD が先頭の外にあるとき、ファイル全部を読んで EXIF を探す大きさの上限
 export const FILE_ORDER_EXIF_HEAD_BYTES = 128 * 1024;  // ファイルの順序 (日付順) で撮影時刻を探す JPEG の先頭の大きさ (APP1 は 64 KB まで。0.768)

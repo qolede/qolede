@@ -5,7 +5,7 @@
 import { isXdwHead } from '../formats/xdw/xdw-read';   // 【追加 0.2662】
 import { isMpegPs, mpegVideoKind } from '../formats/media/mpeg-kind';   // 【追加 0.1713】
 import { ignored } from '../../common/ignore';
-import { FORMAT_SNIFF_BYTES } from '../../common/limits';
+import { FORMAT_HEAD_BYTES, FORMAT_SNIFF_BYTES } from '../../common/limits';
 import { ZipReader } from '../../common/zip';   // 【追加 0.873】
 import { fileOf } from '../base/file-rec';
 import { PdfFacts } from '../formats/pdf/pdf-facts';   // 【追加 0.843】
@@ -190,6 +190,8 @@ export const FormatId = {
     } catch (e) { ignored('起動画面のスクリプトが無い (試験など) ときは一覧なし', e); }
     return null;
   },
+  // 【追加 0.3621】先頭の 1,024 バイトまでで決まり、sniff でそれより前の判定も頭の数バイトしか見ない形式 (detect は頭の 4 KB で済ませる)
+  HEAD_KEYS: new Set(['pdf-old', 'pdf-1.7', 'pdf-2.0', 'xdw', 'jpeg', 'png', 'gif', 'tiff', 'jp2', 'webp', 'wav', 'bmp']),
   // 【追加 0.867】軽い判定 (light) の覚え。PDF/A の申告を見ていないので、開いたときの判定 (cache) とは分ける
   lightCache: new WeakMap<Blob, FormatResult | null>(),
   // light: 先頭と ZIP の目次だけを見る (PDF/A の申告は探さない)。フォルダの集計 (FormatSummary) が使う
@@ -201,8 +203,15 @@ export const FormatId = {
     const ext = fileExt(fd.name);
     let res: FormatResult | null = null;
     try {
-      const u8 = new Uint8Array(await file.slice(0, FORMAT_SNIFF_BYTES).arrayBuffer());
+      // 【変更 0.3621】先に頭の 4 KB だけを読み、先頭のバイトで決まる形式 (HEAD_KEYS) ならそれで済ませる。それ以外は今までどおり 64 KB を読み直す。
+      //   0.3611 までは全部のファイルで 64 KB を読み、写真 3,000 枚の成果品を開くと形式の集計だけで 190 MB を読んだ (57 回目のレビュー、速さ)。
+      //   HEAD_KEYS の形式は sniff の並びの初めの方で、前の判定もすべて頭の数バイトしか見ないので、64 KB で判定した結果と同じ
+      let u8 = new Uint8Array(await file.slice(0, Math.min(FORMAT_HEAD_BYTES, FORMAT_SNIFF_BYTES)).arrayBuffer());
       let s = FormatId.sniff(u8, ext);
+      if (!(s && FormatId.HEAD_KEYS.has(s.key)) && u8.length < Math.min(file.size, FORMAT_SNIFF_BYTES)) {
+        u8 = new Uint8Array(await file.slice(0, FORMAT_SNIFF_BYTES).arrayBuffer());
+        s = FormatId.sniff(u8, ext);
+      }
       // 【変更 0.873】ZIP は、目次 (中央ディレクトリ) の項目の名前を読んで決め直す (common/zip の listEntriesOfBlob。書庫の全体は読まない)。
       // 0.872 までは末尾 64 KB のバイトを足して文字列を探した。目次を読めないときは、最初の項目だけで決めたまま
       if (s && ascii(u8, 0, 4) === 'PK\x03\x04' && !/^(od[tsp]|epub)$/.test(s.key)) {
