@@ -34,6 +34,7 @@ import { showUnsupported } from './unsupported';   // 【変更 0.445】0.444 �
 import { ArchiveView } from './archive-view';   // 【変更 0.1011】0.1010 までは shell/unsupported
 import { CadEmpty } from '../formats/cad/cad-empty';   // 【変更 0.1011】0.1010 までは shell/unsupported
 import { CadTools } from '../formats/cad/cad-tools';   // 【追加 0.1064】
+import { CadDiffView } from '../formats/cad/cad-diff-view';   // 【追加 0.3345】
 import { BigCad } from '../formats/cad/cad-big';   // 【追加 0.1761】
 import { BigFile } from './big-file';   // 【追加 0.2871】
 import { CadLoading } from '../formats/cad/cad-loading';   // 【追加 0.1772】
@@ -432,6 +433,7 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
       // 要素が 1 つも無い (壊れたファイル・空の図面) ときは「3D 主体…」ではなく「図形が 1 つもありません」と出す
       CadEmpty.sync(renderer);
       CadTools.attach(renderer);   // 【追加 0.1064】測る・文字を探す
+      CadDiffView.attach(renderer);   // 【追加 0.3345】重ねて比べているときは、この図面と元を比べる
     } catch (e) {
       // 切り替え済みなら、古い図面の失敗で新しい表示を邪魔しない
       if (isPreviewStale(token)) return;
