@@ -35,7 +35,8 @@ const SOURCES: [string, string][] = [
   ['app/formats/image/jxl-jxr.ts', 'bundled(new TextDecoder().decode(g))'],   // 【追加 0.736】JPEG XR の接続部
   ['app/formats/image/jpx-reduce.ts', 'bundled(new TextDecoder().decode(g))'],
   ['mesh/draco.ts', 'bundled(new TextDecoder().decode(g))'],   // 【追加 0.1423】Draco の接続部 (末尾に export default を足しただけ)   // 【追加 0.1123】OpenJPEG の接続部 (末尾に export default を足しただけ)
-  ['app/formats/media/ts-remux.ts', 'bundled(code)'],   // 【追加 0.1125】@mediabunny/ac3 (mediabunny の import 3 か所だけを本体に向けた)
+  ['app/formats/media/ts-remux.ts', 'bundled(code)'],
+  ['app/formats/media/mediabunny.ts', 'bundled(code)'],   // 【追加 0.3362】mediabunny (npm の束ねた版を書き換えない)   // 【追加 0.1125】@mediabunny/ac3 (mediabunny の import 3 か所だけを本体に向けた)
   ['app/formats/office/ppt-fallback.ts', 'bundled(new TextDecoder().decode(g))'],   // 【追加 0.1082】@file-viewer/ppt
   ['app/formats/office/doc-fallback.ts', 'bundled(new TextDecoder().decode(g))'],   // 【追加 0.1085】@file-viewer/doc
   ['pdfium/loader.ts', 'bundled(p.script)'],
