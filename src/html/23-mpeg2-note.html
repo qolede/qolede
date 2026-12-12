@@ -1,0 +1,28 @@
+    <!-- =================================================================================================
+     【追加 0.3441】MPEG-2 の動画 (.mpg・.mpeg・.vob・.m2v) の復号部品。MPEG-2 の動画を開いたとき (src/app/formats/media/mpeg2.ts) に初めて組み立てる。起動時には読まない。
+     映像は libmpeg2 0.5.1 (mpeg2dec、GPL-2.0 以降。https://libmpeg2.sourceforge.io/) の中心の 8 本 (rust/mpeg2/c/libmpeg2。CPU ごとの速い版は入れない)、
+     音 (MP2) は pl_mpeg (MIT、rust/mpeg1/c/pl_mpeg.h。使用許諾は MPEG-1 の注釈を参照) の plm_audio を、rust/mpeg2 の接続部
+     (c/glue.c・src/lib.rs) と一緒に clang・Rust で WebAssembly にしたもの (mpeg2.wasm。作り方は npm run wasm -- --only mpeg2、大きさと SHA-256 は docs/wasm.txt)。
+     libmpeg2 のソースは書き換えていない (標準ライブラリの代わりの宣言 rust/mpeg2/c/shim と config.h を足しただけ)。
+     libmpeg2 のソースは https://libmpeg2.sourceforge.io/files/libmpeg2-0.5.1.tar.gz (SHA-256 dee22e89…71d4) と、このリポジトリの rust/mpeg2/c/libmpeg2 から入手できる。
+     使用許諾は次のとおり (全文は rust/mpeg2/LICENSE-libmpeg2.txt。Qolédé 全体は GPL-3.0 で配る)。
+
+ ---- libmpeg2 (各ファイルの頭の注記) ----
+
+ Copyright (C) 2000-2003 Michel Lespinasse
+ Copyright (C) 1999-2000 Aaron Holtzman
+ (ほかに AUTHORS にある貢献者)
+
+ This file is part of mpeg2dec, a free MPEG-2 video stream decoder.
+ See http://libmpeg2.sourceforge.net/ for updates.
+
+ mpeg2dec is free software; you can redistribute it and/or modify
+ it under the terms of the GNU General Public License as published by
+ the Free Software Foundation; either version 2 of the License, or
+ (at your option) any later version.
+
+ mpeg2dec is distributed in the hope that it will be useful,
+ but WITHOUT ANY WARRANTY; without even the implied warranty of
+ MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ GNU General Public License for more details.
+     ================================================================================================= -->

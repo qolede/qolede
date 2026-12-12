@@ -79,7 +79,7 @@ export const FileTypeConfig = {
   },
   // 【追加 0.525】動画。再生できるかは中身の符号化で決まるので、再生できない形式も種類には入れて案内を出す (VideoView)
   video: {
-    exts: ['mp4', 'm4v', 'mov', 'webm', 'ogv', 'mkv', '3gp', 'avi', 'wmv', 'asf', 'mpg', 'mpeg', 'mts', 'm2ts'],
+    exts: ['mp4', 'm4v', 'mov', 'webm', 'ogv', 'mkv', '3gp', 'avi', 'wmv', 'asf', 'mpg', 'mpeg', 'vob', 'm2v', 'mts', 'm2ts'],
     icon: '🎬'
   },
   // 【追加 0.740】音声 (AudioView)。動画と同じく、再生できるかは中身の符号化で決まるので、拡張子で断らずに試す

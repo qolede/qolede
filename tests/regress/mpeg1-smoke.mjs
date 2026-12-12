@@ -1,5 +1,5 @@
 // 【追加 0.1713】MPEG-1 の .mpg の煙試験: 組み立てた HTML で .mpg (MPEG-1 の映像と MP2 の音、B コマあり) を開き、MP4 に作り直して
-// video 要素で再生できる (大きさ・長さが合う) ことと、MPEG-2 の .mpg は作り直さずに案内を出すことを確かめる。
+// video 要素で再生できる (大きさ・長さが合う) ことを確かめる。【変更 0.3441】MPEG-2 の .mpg も (別の部品で) 作り直す。
 //   node tests/regress/mpeg1-smoke.mjs <Qolede0NNN.html> [画面を撮るフォルダ]
 // 見本は ffmpeg でその場で作る (ffmpeg が無ければ飛ばす)。ブラウザは Edge。QD_BROWSER に実行ファイルを指すと、それを使う。
 import fs from 'node:fs';
@@ -77,11 +77,11 @@ try {
   });
   check('コマが描かれている', lum > 30, lum.toFixed(1));
   if (shots) await page.screenshot({ path: path.join(shots, 'mpeg1.png') });
-  // MPEG-2: 作り直さない (案内か、ブラウザーの再生に任せる)
+  // 【変更 0.3441】MPEG-2 は MPEG-1 の部品ではなく、MPEG-2 の部品 (formats/media/mpeg2) で作り直す (くわしくは mpeg2-smoke.mjs)
   await page.evaluate(n => window.EDelivViewer.jumpToFileName(n), names[1]);
-  await page.waitForTimeout(3000);
-  const busy = await page.evaluate(() => /作り直しています/.test(document.getElementById('view-unsupported')?.textContent || ''));
-  check('MPEG-2 は作り直さない', !busy);
+  await page.waitForFunction(() => { const v = document.getElementById('view-video'); return v && v.videoWidth === 352 || /できません|作り直せなかった/.test(document.getElementById('view-unsupported')?.textContent || ''); }, null, { timeout: 60000 });
+  const v3 = await videoOf(page);
+  check('MPEG-2 も MP4 にして再生できる (352 × 240)', v3.w === 352 && v3.h === 240, v3.w + ' × ' + v3.h);
   // 【追加 0.1714】音を符号化できないとき: 音は読んで捨て、映像だけで最後まで作り直す (R2)
   const p2 = await openPage(true);
   await p2.evaluate(n => window.EDelivViewer.jumpToFileName(n), names[0]);
