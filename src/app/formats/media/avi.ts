@@ -162,14 +162,56 @@ export async function codecHint(f: Blob): Promise<string | null> {
   }
   if (h.length >= 4 && h[0] === 0 && h[1] === 0 && h[2] === 1 && h[3] === 0xBA) return '入れ物は MPEG プログラムストリーム (映像は MPEG-1 か MPEG-2)';
   if (h.length >= 8 && h[0] === 0x30 && h[1] === 0x26 && h[2] === 0xB2 && h[3] === 0x75 && h[4] === 0x8E && h[5] === 0x66 && h[6] === 0xCF && h[7] === 0x11) return '入れ物は ASF (Windows Media。映像は WMV のことが多い)';
+  // 【追加 0.2972】MP4・3GP は、見出し (moov) の標本の記述 (stsd) の 4 文字を自前で読む。mediabunny は H.263・AMR を知らず「映像は 不明」と出していた
+  let mp4: { brand: string; codes: string[] } | null = null;
+  try { mp4 = await mp4SampleCodes(f); } catch (e) { devLog('MP4 の標本の記述', e); }
+  const own = (kind: 'v' | 'a') => {
+    for (const c of mp4 ? mp4.codes : []) { const n = MP4_CODES[c]; if (n && n[0] === kind) return n[1]; }
+    return null;
+  };
+  const box = mp4 && /^3g/.test(mp4.brand) ? '3GP (携帯電話の動画)' : null;
   try {
     const mb = await import('mediabunny');
     const input = new mb.Input({ source: new mb.BlobSource(f), formats: mb.ALL_FORMATS });
     const v = await input.getPrimaryVideoTrack(), a = await input.getPrimaryAudioTrack();
-    const fmt = (await input.getFormat()).name;
-    const vn = v ? (await v.getCodecParameterString()) || v.codec || '不明' : 'なし';
-    return '入れ物は ' + fmt + '、映像は ' + vn + (a ? '、音は ' + ((await a.getCodecParameterString()) || a.codec || '不明') : '');
-  } catch (e) { devLog('動画の方式の名前 (mediabunny)', e); return null; }
+    const fmt = box || (await input.getFormat()).name;
+    const known = (s: string | null) => s && /^mp4a\.40\./.test(s) ? 'AAC' : s;
+    const vn = v ? known(await v.getCodecParameterString()) || v.codec || own('v') || '不明' : own('v') || 'なし';
+    const an = a ? known(await a.getCodecParameterString()) || a.codec || own('a') || '不明' : own('a');
+    return '入れ物は ' + fmt + '、映像は ' + vn + (an ? '、音は ' + an : '');
+  } catch (e) {
+    devLog('動画の方式の名前 (mediabunny)', e);
+    if (mp4 && (own('v') || own('a'))) return '入れ物は ' + (box || 'MP4') + '、映像は ' + (own('v') || '不明') + (own('a') ? '、音は ' + own('a') : '');
+    return null;
+  }
+}
+
+/** MP4・3GP の標本の記述 (stsd) の 4 文字の名前と、ファイルの種類 (ftyp の brand)。H.263・AMR など mediabunny が知らない方式の名前を出すのに使う */
+const MP4_CODES: Record<string, ['v' | 'a', string]> = {
+  s263: ['v', 'H.263'], h263: ['v', 'H.263'], H263: ['v', 'H.263'], mp4v: ['v', 'MPEG-4 Part 2'], avc1: ['v', 'H.264'], avc3: ['v', 'H.264'],
+  hvc1: ['v', 'H.265 (HEVC)'], hev1: ['v', 'H.265 (HEVC)'], jpeg: ['v', 'Motion JPEG'], mjpa: ['v', 'Motion JPEG'], av01: ['v', 'AV1'], vp09: ['v', 'VP9'],
+  samr: ['a', 'AMR'], sawb: ['a', 'AMR-WB'], sevc: ['a', 'EVRC'], sqcp: ['a', 'QCELP'], mp4a: ['a', 'AAC'], 'ac-3': ['a', 'AC-3'],
+};
+export async function mp4SampleCodes(f: Blob): Promise<{ brand: string; codes: string[] } | null> {
+  let brand = '', moov: Uint8Array | null = null;
+  // 一番上の箱をたどって ftyp と moov を探す (moov は終わりにあることがある)
+  for (let p = 0, n = 0; p + 8 <= f.size && n < 64; n++) {
+    const h = await readAt(f, p, 16);
+    let size = ((h[0] << 24) | (h[1] << 16) | (h[2] << 8) | h[3]) >>> 0, hl = 8;
+    const t = fourcc(h, 4);
+    if (size === 1 && h.length >= 16) { size = ((h[8] << 24) | (h[9] << 16) | (h[10] << 8) | h[11]) * 2 ** 32 + (((h[12] << 24) | (h[13] << 16) | (h[14] << 8) | h[15]) >>> 0); hl = 16; }
+    else if (size === 0) size = f.size - p;
+    if (size < hl) return null;
+    if (t === 'ftyp') brand = fourcc(h, 8);
+    else if (t === 'moov') { if (size > 64 * 2 ** 20) return null; moov = await readAt(f, p + hl, size - hl); break; }
+    p += size;
+  }
+  if (!moov) return null;
+  const codes: string[] = [];
+  for (let i = 0; i + 20 <= moov.length; i++) {
+    if (moov[i] === 0x73 && moov[i + 1] === 0x74 && moov[i + 2] === 0x73 && moov[i + 3] === 0x64) codes.push(fourcc(moov, i + 16).replace(/[^\x21-\x7e]/g, '_'));   // 'stsd' の最初の記述
+  }
+  return { brand, codes };
 }
 
 // ---- Motion JPEG のハフマン表 (JPEG の付録 K.3 の標準の表) ----
