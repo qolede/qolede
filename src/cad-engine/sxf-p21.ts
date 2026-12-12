@@ -1,5 +1,5 @@
 import { FormatError } from '../common/errors';   // 【追加 0.567】
-import { Bounds2D, CadArc, CadBlock, CadCircle, CadEllipse, CadEntity, CadColor, CadDocument, CadHatch, CadInsert, CadLayer, CadLine, CadPoint, CadPolyline, CadSolid, CadText, EntityProperties, PaperLayout, ParseWarn, Point2D } from './model';
+import { Bounds2D, CadArc, CadBlock, CadCircle, CadEllipse, CadEntity, CadColor, CadDocument, CadHatch, CadInsert, CadLayer, CadLine, CadPoint, CadPolyline, CadSolid, CadText, EntityProperties, PaperLayout, Point2D } from './model';
 import { DocumentPostProcessor } from './post-process';
 import { SxfFeatureParser } from './sxf-sfc';
 import { SxfConstants } from './sxf-constants';   // 【変更 0.446】0.445 までは 02-sxf から
@@ -58,7 +58,7 @@ export class P21Reader { // mathacad/reader/p21/P21Reader.java
       if (utf8Text.includes('ISO-10303-21') || utf8Text.includes('HEADER')) {
         return utf8Text;
       }
-    } catch (e) { ParseWarn.skip("P21Reader.decodeText", e); }
+    } catch { /* 【変更 0.2321】UTF-8 でない = Shift_JIS。0.2281 までは読み飛ばしと数え、Shift_JIS の P21 はいつも「読み飛ばし 1」と出ていた */ }
     return new TextDecoder('shift_jis').decode(buffer);
   }
   // -------------------------------------------------------------------------------------------------
