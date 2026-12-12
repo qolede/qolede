@@ -9,9 +9,8 @@
 //   ・MPEG-2 の映像 (DVD など。見出しの後ろに系列の拡張 00 00 01 B5 がある) は作り直せないので、今までどおり案内を出す。
 //   ・どこへも送らない (ファイルを読んで、手元で作り直すだけ)。
 // =================================================================================================
-import { AudioSample, AudioSampleSource, Mp4OutputFormat, Output, StreamTarget, VideoSample, VideoSampleSource, QUALITY_HIGH,
-  getFirstEncodableAudioCodec, getFirstEncodableVideoCodec } from 'mediabunny';
-import type { StreamTargetChunk } from 'mediabunny';
+import type { AudioSampleSource, Output, StreamTargetChunk } from 'mediabunny';
+import { mediabunny } from './mediabunny';   // 【変更 0.3312】使うときに読む (本体のスクリプトに束ねない)
 import { FormatError } from '../../../common/errors';
 import { devLog, ignored } from '../../../common/ignore';
 import { MPEG1_PROBE_BYTES, TS_REMUX_BYTES } from '../../../common/limits';
@@ -64,6 +63,8 @@ async function transcodeOne(file: Blob, opts: { progress?: (f: number) => void; 
   const abort = () => { const e = new Error('中止しました'); e.name = 'AbortError'; return e; };
   if (opts.stale && opts.stale()) throw abort();   // 【追加 0.1714】順番を待つ間に別のファイルへ移った
   const m = await mpeg1Mod();
+  const { AudioSample, AudioSampleSource, Mp4OutputFormat, Output, StreamTarget, VideoSample, VideoSampleSource, QUALITY_HIGH,
+    getFirstEncodableAudioCodec, getFirstEncodableVideoCodec } = await mediabunny();
   let pos = 0;
   /** ファイルの続きを部品に渡す。終わりなら end() を呼んで false */
   const feed = async () => {
