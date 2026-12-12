@@ -273,6 +273,7 @@ export function rehydrateEntity(e: any) {   // e: Worker から構造化複製�
   if (e._blockName !== undefined && e.pos !== undefined) {
     const ins = new CadInsert(e._blockName, new Point2D(e.pos.x, e.pos.y), e.sx, e.sy, e.rot, props);
     if (Array.isArray(e.clip)) ins.clip = e.clip.map((q: any) => new Point2D(q.x, q.y));   // 【追加 0.1185】ブロックの切り抜き
+    if (e.clipInv) ins.clipInv = true;   // 【追加 0.3436】反転
     return ins;
   }
   if (e.pos !== undefined) return new CadPoint(new Point2D(e.pos.x, e.pos.y), props);
