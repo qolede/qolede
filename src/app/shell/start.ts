@@ -2,7 +2,7 @@ import { ignored } from '../../common/ignore';
 import type { FileRec } from '../base/file-rec';   // 【追加 0.915】
 import { failReason } from '../../common/errors';   // 【追加 0.846】
 import { choiceOwnsKey, global, imeBusy, isTypingTarget, pageEl, pressable, safeSanitize, showToast, trapTab } from '../base/prelude';
-import { FitInsets, GalleryTip, ImgSelf, InitialFit, JwwColor, NativePdfBar, ToolbarSize, TreeTip, UiText, ViewTheme, WheelZoomDir } from '../base/view-prefs';
+import { FitInsets, GalleryTip, ImgSelf, InitialFit, JwwColor, JwwEmbed, NativePdfBar, ToolbarSize, TreeTip, UiText, ViewTheme, WheelZoomDir } from '../base/view-prefs';
 import { NativeImg } from '../formats/image/native-img';   // 【追加 0.802】
 import { ViewMode } from '../base/view-mode';   // 【追加 0.514】   // 【変更 0.444】0.443 までは 00-prelude から
 import { AppState } from '../base/app-state';
@@ -1143,6 +1143,7 @@ JwwColor.onChange = () => Gallery.rerenderThumbs(true);   // 【追加 0.758】
 JwwColor.init();
 ImgSelf.init();   // 【追加 0.802】
 TreeTip.init();   // 【追加 0.914】
+JwwEmbed.init();   // 【追加 0.3355】
 GalleryTip.init();   // 【追加 0.915】
 NativePdfBar.init();   // 【追加 0.918】
 InitialFit.init();   // 【追加 0.921】
