@@ -7,7 +7,7 @@ import { TWIPS_PER_PT, twPx } from './units';
 import { dibToBmp } from './dib';
 import { drawShape } from './rtf-shape';
 import { metafileSvg } from './metafile';
-import { mapSymbol } from './docx';   // 【追加 0.2464】記号の文字   // 【追加 0.2462】Word 6.0 / 95 の WMF の図
+import { fmtListNum, mapSymbol } from './docx';   // 【追加 0.2464】記号の文字 (0.2469 番号の書式)   // 【追加 0.2462】Word 6.0 / 95 の WMF の図
 import type { Cfb } from './cfb';
 import { charsetCodepage, codepageDecoder } from './ansi-codepage';   // 【追加 0.1084】Word 6.0 / 95 の文字
 import type { DocShape } from './rtf-shape';
@@ -324,6 +324,72 @@ export function readDoc(cfb: Cfb): DocModel {
       } catch (e) { styles.push(null); }
     }
   }
+  // ---- 【追加 0.2469】箇条書き・段落番号の表 (PlfLst・PlfLfo。[MS-DOC] 2.9.147・2.9.131) ----
+  // 0.2468 までは読まず、箇条書きの印・段落番号 (1. ・①・ア など) が出なかった
+  type DocLvl = { start: number; nfc: number; follow: number; xst: string; font: string | null; papx: [number, number] | null };
+  const lists = new Map<number, DocLvl[]>();   // lsid → 段ごとの書式
+  const lfoLsid: number[] = [];                 // LFO の番号 (0 から) → lsid
+  if (!w6) {
+    try {
+      const pl = pair(73), pf = pair(74);
+      if (pl.lcb >= 2 && pl.fc + pl.lcb <= tbl.length) {
+        const cLst = tdv.getUint16(pl.fc, true);
+        let q = pl.fc + 2 + cLst * 28;
+        const end = tbl.length;   // 段の書式 (LVL) は PlfLst の範囲の外、すぐ後ろに並ぶ
+        for (let i = 0; i < cLst && q < end && pl.fc + 2 + i * 28 + 28 <= end; i++) {
+          const o = pl.fc + 2 + i * 28;
+          const lsid = tdv.getInt32(o, true), simple = !!(tbl[o + 26] & 1);
+          const lvls: DocLvl[] = [];
+          for (let k = 0; k < (simple ? 1 : 9) && q + 28 <= end; k++) {
+            const start = tdv.getInt32(q, true), nfc = tbl[q + 4], follow = tbl[q + 15];
+            const cbChpx = tbl[q + 24], cbPapx = tbl[q + 25];
+            const papx: [number, number] = [q + 28, q + 28 + cbPapx];
+            const cs = q + 28 + cbPapx, ce = cs + cbChpx;
+            let font: string | null = null;
+            for (const x of sprms(tbl, cs, ce)) if (x.sprm === 0x4A4F || x.sprm === 0x4A51) font = fonts[tdv.getUint16(x.p, true)] || font;
+            const cch = tdv.getUint16(ce, true);
+            let xst = '';
+            for (let c = 0; c < cch && ce + 2 + c * 2 + 2 <= end; c++) xst += String.fromCharCode(tdv.getUint16(ce + 2 + c * 2, true));
+            lvls.push({ start, nfc, follow, xst, font, papx: cbPapx ? papx : null });
+            q = ce + 2 + cch * 2;
+          }
+          lists.set(lsid, lvls);
+        }
+      }
+      if (pf.lcb >= 4 && pf.fc + pf.lcb <= tbl.length) {
+        const n = Math.min(tdv.getUint32(pf.fc, true), Math.floor((pf.lcb - 4) / 16));
+        for (let i = 0; i < n; i++) lfoLsid.push(tdv.getInt32(pf.fc + 4 + i * 16, true));
+      }
+    } catch (e) { ignored('箇条書きの表が読めなければ番号を出さない', e); }
+  }
+  // 番号の数え: lsid ごとに 9 段
+  const listCount = new Map<number, number[]>();
+  const NFC = ['decimal', 'upperRoman', 'lowerRoman', 'upperLetter', 'lowerLetter', 'ordinal', 'decimal', 'decimal', 'decimal', 'decimal',
+    'ideographDigital', 'japaneseCounting', 'aiueo', 'iroha', 'decimalFullWidth', 'decimal', 'japaneseLegal', 'japaneseDigitalTenThousand',
+    'decimalEnclosedCircle', 'decimalFullWidth2', 'aiueoFullWidth', 'irohaFullWidth', 'decimalZero', 'bullet', 'decimal', 'decimal',
+    'decimalEnclosedFullstop', 'decimalEnclosedParen', 'decimalEnclosedCircleChinese', 'ideographEnclosedCircle', 'ideographTraditional',
+    'ideographZodiac', 'ideographZodiacTraditional'];
+  const listLabel = (P: DocPap): { text: string; lvl: DocLvl } | null => {
+    if (!P.ilfo || P.ilfo < 1 || P.ilfo > lfoLsid.length) return null;
+    const lsid = lfoLsid[P.ilfo - 1], lvls = lists.get(lsid);
+    if (!lvls || !lvls.length) return null;
+    const ilvl = Math.min(Math.max(0, P.ilvl || 0), lvls.length - 1);
+    const lvl = lvls[ilvl];
+    let cnt = listCount.get(lsid);
+    if (!cnt) listCount.set(lsid, cnt = lvls.map(l => l.start - 1));
+    cnt[ilvl]++;
+    for (let k = ilvl + 1; k < cnt.length; k++) cnt[k] = lvls[k].start - 1;
+    let text = '';
+    for (const ch of lvl.xst) {
+      const c = ch.charCodeAt(0);
+      if (c < 9) { const l = lvls[c] || lvl; text += l.nfc === 23 ? '' : fmtListNum(Math.max(0, cnt[c] ?? 0), NFC[l.nfc] || (l.nfc === 255 ? 'none' : 'decimal')); }
+      else if (c >= 0xF000 && c <= 0xF0FF) text += mapSymbol(lvl.font || 'Symbol', c);
+      else text += ch;
+    }
+    if (lvl.nfc === 23 && /^[\uF000-\uF0FF]?$/.test(lvl.xst) && !text) text = '•';
+    return { text, lvl };
+  };
+
   const chain = (istd: number) => {
     const out: DocStyle[] = [];
     for (let g = 0; g < 16 && istd !== 0x0FFF; g++) { const st = styles[istd]; if (!st) break; out.unshift(st); istd = st.base; }
@@ -393,6 +459,8 @@ export function readDoc(cfb: Cfb): DocModel {
         case 0xD62F: P.tsetbrc = [...(P.tsetbrc || []), [o, o + x.len, 8]]; break;
         case 0xD620: P.tsetbrc = [...(P.tsetbrc || []), [o, o + x.len, 4]]; break;
         case 0x5400: case 0x548A: P.tjc = bdv.getUint16(o, true); break;
+        case 0x460B: P.ilfo = bdv.getInt16(o, true); break;   // 【追加 0.2469】箇条書き
+        case 0x260A: P.ilvl = buf[o]; break;
       }
     }
   };
@@ -459,6 +527,17 @@ export function readDoc(cfb: Cfb): DocModel {
     const R0 = rOfStyle(P.istd || 0);
     const items: DocItem[] = [];
     let lastKey: DocChp | null = null;
+    // 【追加 0.2469】箇条書き・段落番号の印。段の字下げ (ぶら下げ) は段落に字下げが無ければ使う
+    const label = ce > cs || P.ilfo ? listLabel(P) : null;
+    if (label) {
+      if (label.lvl.papx && P.indL === undefined && P.indF === undefined) {
+        const Q = { istd: 0 } as DocPap;
+        applyPap(Q, label.lvl.papx[0], label.lvl.papx[1], tbl, tdv);
+        if (Q.indL !== undefined) P.indL = Q.indL;
+        if (Q.indF !== undefined) P.indF = Q.indF;
+      }
+      if (label.text) items.push({ text: label.text + (label.lvl.follow === 0 ? '\t' : label.lvl.follow === 1 ? ' ' : ''), R: R0 });
+    }
     const rCache = new Map<number, DocChp>();
     for (let cp = cs; cp < ce; cp++) {
       const ch = allText.charCodeAt(cp);
@@ -516,6 +595,9 @@ export function readDoc(cfb: Cfb): DocModel {
       // ([MS-DOC] 2.6.1)。Symbol・Wingdings の私用領域の文字は見た目の近い Unicode に直す (docx の w:sym と同じ mapSymbol)。0.2463 までは「(」を出していた
       else if (R.sym !== undefined && ch === 0x28) s = mapSymbol(R.symF || null, R.sym);
       else if (ch < 0x20) continue;
+      // 【追加 0.2469】Symbol・Wingdings の書体の文字 (記号を書体で選んだもの。本文の私用領域 F0xx も) は見た目の近い Unicode に直す
+      // (docx と同じ)。0.2468 までは「m」「ü」などがそのまま出た
+      else if ((ch >= 0xF000 && ch <= 0xF0FF) || (ch < 0x100 && R.fA && /^(symbol|wingdings)/i.test(R.fA))) s = mapSymbol(R.fA || 'Symbol', ch);
       else s = allText[cp];
       if (lastKey === R) items[items.length - 1].text += s;
       else { items.push({ text: s, R }); lastKey = R; }
