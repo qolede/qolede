@@ -13,13 +13,15 @@ const browser = await chromium.launch(process.env.QD_BROWSER ? { executablePath:
 const errors = [];
 const check = (label, ok, detail = '') => { console.log((ok ? 'ok ' : 'NG ') + label + (detail ? ' ' + detail : '')); if (!ok) errors.push(label); };
 
+// 【0.2961】落とし工事/memo1.txt・memo2.txt の入った ZIP
+const ZIP_B64 = 'UEsDBBQAAAgAAL0WjF0YG1GhBgAAAAYAAAAZAAAA6JC944Go44GX5bel5LqLL21lbW8xLnR4dOODoeODolBLAwQUAAAIAAC9FoxdQHcYCQcAAAAHAAAAGQAAAOiQveOBqOOBl+W3peS6iy9tZW1vMi50eHTjg6Hjg6IyUEsBAhQDFAAACAAAvRaMXRgbUaEGAAAABgAAABkAAAAAAAAAAAAAAIABAAAAAOiQveOBqOOBl+W3peS6iy9tZW1vMS50eHRQSwECFAMUAAAIAAC9FoxdQHcYCQcAAAAHAAAAGQAAAAAAAAAAAAAAgAE9AAAA6JC944Go44GX5bel5LqLL21lbW8yLnR4dFBLBQYAAAAAAgACAI4AAAB7AAAAAAA=';
 // mode: 'ok' は 2 件のフォルダを返す、'abort' は取り消し、'blocked' は止められている。early: 本体の前に押す。what: 'folder' か 'zip'
 async function open(mode, early, what = 'folder') {
   const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 }, reducedMotion: 'reduce', locale: 'ja-JP' });
   await ctx.route(/^https?:/, r => r.abort());
   const page = await ctx.newPage();
   page.on('pageerror', e => check('ページのエラー', false, e.message));
-  await page.addInitScript(([mode, early, what]) => {
+  await page.addInitScript(([mode, early, what, ZIP_B64]) => {
     const T = window.__qd = { picker: 0, zipPicker: 0, clickedBeforeReady: null };
     window.showDirectoryPicker = () => {
       T.picker++;
@@ -37,11 +39,21 @@ async function open(mode, early, what = 'folder') {
     const mo = new MutationObserver(() => {
       if (!window.QdEarlyFolder || T.clickedBeforeReady !== null) return;
       T.clickedBeforeReady = !window.QdEarlyFolder.ready;
-      document.getElementById(what === 'zip' ? 'zip-btn' : 'folder-btn').click();
+      if (what === 'drop' || what === 'drop2') {
+        // 【0.2961】本体より前に ZIP を起動画面へ落とす (what が drop2 なら 2 つ落とす)
+        const bin = atob(ZIP_B64), u = new Uint8Array(bin.length);
+        for (let k = 0; k < bin.length; k++) u[k] = bin.charCodeAt(k);
+        const dt = new DataTransfer();
+        dt.items.add(new File([u], '落とし工事.zip', { type: 'application/zip' }));
+        if (what === 'drop2') dt.items.add(new File([u], '二つ目.zip', { type: 'application/zip' }));
+        const ev = new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt });
+        document.getElementById('start-screen').dispatchEvent(ev);
+        T.dropPrevented = ev.defaultPrevented;
+      } else document.getElementById(what === 'zip' ? 'zip-btn' : 'folder-btn').click();
       mo.disconnect();
     });
     mo.observe(document, { childList: true, subtree: true });
-  }, [mode, early, what]);
+  }, [mode, early, what, ZIP_B64]);
   await page.goto(pathToFileURL(path.resolve(html)).href, { waitUntil: 'load' });
   await page.waitForFunction(() => window.QdEarlyFolder && window.QdEarlyFolder.ready, null, { timeout: 30000 });
   return { ctx, page };
@@ -100,6 +112,23 @@ try {
     const s = await state(page);
     check('ZIP の早押し: 本体が動き出してから ZIP を選ぶ画面を開く', s.clickedBeforeReady === true && s.zipPicker === 1, JSON.stringify(s));
     check('ZIP の早押し: フォルダの選ぶ画面は開かない', s.picker === 0);
+    await ctx.close();
+  }
+  {
+    const { ctx, page } = await open('ok', true, 'drop');
+    await page.waitForFunction(() => /落とし工事[\s\S]*\(2\)/.test(document.getElementById('file-tree')?.textContent || ''), null, { timeout: 15000 }).catch(() => {});
+    const s = await state(page);
+    const files = await page.evaluate(() => /落とし工事[\s\S]*\(2\)/.test(document.getElementById('file-tree')?.textContent || ''));
+    check('ZIP の早落とし: 本体の前に落とせた', s.clickedBeforeReady === true);
+    check('ZIP の早落とし: ブラウザーに開かせない', s.dropPrevented === true);
+    check('ZIP の早落とし: 本体が動き出してから中身を読む', !s.start && files, JSON.stringify({ start: s.start, msg: s.msg, files }));
+    await ctx.close();
+  }
+  {
+    const { ctx, page } = await open('ok', true, 'drop2');
+    await page.waitForTimeout(800);
+    const s = await state(page);
+    check('2 つの早落とし: 1 つだけにするよう知らせる', /1 つだけ/.test(s.msg) && s.start && s.btn === false, s.msg);
     await ctx.close();
   }
   {
