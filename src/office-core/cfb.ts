@@ -14,7 +14,10 @@ export interface Cfb {
   short?(): string[];
 }
 /** 文書の概要 (表題・作成者・日時など) */
-export interface DocProps { title?: string; subject?: string; creator?: string; lastModifiedBy?: string; created?: Date; modified?: Date; pages?: number; application?: string; }
+export interface DocProps { title?: string; subject?: string; creator?: string; lastModifiedBy?: string; created?: Date; modified?: Date; pages?: number; application?: string;
+  /** 【追加 0.3166】キーワード・説明 (コメント)・分類・改訂番号・最終印刷・会社・管理者・編集時間 (分)・ユーザー設定のプロパティ (OOXML を OSS と比べた結果_20261212 の I11) */
+  keywords?: string; description?: string; category?: string; revision?: string; lastPrinted?: Date; company?: string; manager?: string; totalTime?: number;
+  custom?: [string, string][]; }
 
 export function readCfb(buffer: ArrayBuffer): Cfb {
   const u8 = new Uint8Array(buffer);
@@ -240,25 +243,61 @@ export function readSummaryInfo(bytes: Uint8Array | null): DocProps {
   return out;
 }
 // docProps/core.xml・app.xml (OOXML の概要)
+// 【変更 0.3166】プロパティの部品は _rels/.rels のつながり (core-properties・extended-properties・custom-properties) から探す。
+//   0.3165 までは docProps/core.xml・app.xml の決まった名前だけを読み、別の名前で保存した文書のプロパティを出さなかった (E9)。
+//   件名・キーワード・説明・分類・改訂番号・最終印刷・会社・管理者・編集時間・ユーザー設定のプロパティも読む (I11)
 export async function readOoxmlProps(z: { xml(name: string): Promise<Document | null> }): Promise<DocProps> {
   const out: DocProps = {};
   try {
-    const core = await z.xml('docProps/core.xml');
+    const parts = new Map<string, string>();
+    const rels = await z.xml('_rels/.rels');
+    for (const r of rels ? ooxmlAll(rels, 'Relationship') : []) {
+      if ((r.getAttribute('TargetMode') || '') === 'External') continue;
+      const type = (r.getAttribute('Type') || '').replace(/.*\//, ''), t = (r.getAttribute('Target') || '').replace(/\\/g, '/').replace(/^\/+/, '');
+      if (t && !parts.has(type)) { let d = t; try { d = decodeURIComponent(t); } catch (e) { d = t; } parts.set(type, d); }
+    }
+    const text = (doc: Document, n: string) => { const e = ooxmlAll(doc, n)[0]; return e ? (e.textContent || '').trim() : ''; };
+    const core = await z.xml(parts.get('core-properties') || 'docProps/core.xml');
     if (core) {
-      const g = (n: string) => { const e: any = ooxmlAll(core, n)[0]; return e ? e.textContent.trim() : ''; };
+      const g = (n: string) => text(core, n);
       if (g('title')) out.title = g('title');
+      if (g('subject')) out.subject = g('subject');
       if (g('creator')) out.creator = g('creator');
       if (g('lastModifiedBy')) out.lastModifiedBy = g('lastModifiedBy');
+      if (g('keywords')) out.keywords = g('keywords');
+      if (g('description')) out.description = g('description');
+      if (g('category')) out.category = g('category');
+      if (g('revision')) out.revision = g('revision');
       // 【変更 0.2281】日付だけ・無い日は propDate で (0.2261 までは Date.parse で、日付だけを UTC の 0 時に読んだ。48 回目のレビュー R2)
-      const c = propDate(g('created')), m = propDate(g('modified'));
+      const c = propDate(g('created')), m = propDate(g('modified')), lp = propDate(g('lastPrinted'));
       if (c) out.created = c;
       if (m) out.modified = m;
+      if (lp) out.lastPrinted = lp;
     }
-    const app = await z.xml('docProps/app.xml');
+    const app = await z.xml(parts.get('extended-properties') || 'docProps/app.xml');
     if (app) {
-      const g = (n: string) => { const e: any = ooxmlAll(app, n)[0]; return e ? e.textContent.trim() : ''; };
+      const g = (n: string) => text(app, n);
       if (g('Application')) out.application = g('Application') + (g('AppVersion') ? ' ' + g('AppVersion') : '');
       if (g('Pages')) out.pages = Number(g('Pages'));
+      if (g('Company')) out.company = g('Company');
+      if (g('Manager')) out.manager = g('Manager');
+      const tt = Number(g('TotalTime'));
+      if (g('TotalTime') && Number.isFinite(tt) && tt > 0) out.totalTime = tt;
+    }
+    const cust = await z.xml(parts.get('custom-properties') || 'docProps/custom.xml');
+    if (cust) {
+      const list: [string, string][] = [];
+      for (const pr of ooxmlAll(cust, 'property')) {
+        const name = pr.getAttribute('name');
+        const v = pr.firstElementChild;
+        if (!name || !v) continue;
+        let val = (v.textContent || '').trim();
+        if (v.localName === 'bool') val = /^(1|true)$/i.test(val) ? 'はい' : 'いいえ';
+        else if (v.localName === 'filetime') { const d = propDate(val); if (d) val = d.toLocaleString('ja-JP'); }
+        list.push([name, val]);
+        if (list.length >= 64) break;
+      }
+      if (list.length) out.custom = list;
     }
   } catch (e) {}
   return out;
