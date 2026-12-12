@@ -4,6 +4,7 @@ import { OfficeError, IMG_MIME, TABLE_CELLS_MSG, mediaFromBytes, toHex } from '.
 import { dibToBmp } from './dib';
 import { alignGrid } from './doc';   // 【変更 0.953】.doc でも使うので doc へ移した
 import { Jtd } from './jtd';
+import { wmfWrap } from './metafile';   // 【追加 0.3482】
 import { shapesOf } from './rtf-shape';
 import type { OfficeUrls } from './prelude';
 import type { RtfShapeCtx } from './rtf-shape';
@@ -326,13 +327,7 @@ export function readRtf(u8: Uint8Array, urls: OfficeUrls): DocModel & { info: Do
       body = split.wmf;
       const ew = p.picw > 0 ? p.picw : Math.round(p.goalW * 2540 / 1440), eh = p.pich > 0 ? p.pich : Math.round(p.goalH * 2540 / 1440);
       if (!img.url && ew > 0 && eh > 0 && body.length >= 18) {
-        const wrap = new Uint8Array(48 + body.length);
-        wrap.set([0x4D, 0x45, 0x54, 0x41, 0x46, 0x49, 0x4C, 0x45]);
-        const dv = new DataView(wrap.buffer);
-        dv.setUint32(32, 8, true);   // 写像モード (MM_ANISOTROPIC)
-        dv.setUint32(36, ew, true);
-        dv.setUint32(40, eh, true);
-        wrap.set(body, 48);
+        const wrap = wmfWrap(body, ew, eh);
         const v = Jtd.wmfSvg(wrap);
         if (v) img.url = svgUrl(v.svg);
       }
@@ -738,4 +733,3 @@ function joinContinuous(blocks: DocModel['blocks'], sects: DocSect[], conts: boo
   });
   sects.splice(0, sects.length, ...out);
 }
-
