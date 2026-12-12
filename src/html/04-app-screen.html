@@ -35,6 +35,7 @@
         <button class="tb-btn" id="tb-fts" title="本文で探す (S): 成果品の PDF・Word・Excel・PowerPoint・文字のファイルの中の文字を探す">本文で探す</button><!-- 【追加 0.1069】 -->
         <button class="tb-btn" id="tb-dmap" title="成果品の地図: 境界座標の枠と、写真の撮影位置 (GPS) を国土地理院の地図に出す">成果品の地図</button><!-- 【追加 0.1066】 -->
         <button class="tb-btn" id="tb-compare" title="今の成果品と、別のフォルダ (訂正前・訂正後など) を比べる">比べる</button>
+        <button class="tb-btn" id="tb-side-pin" aria-pressed="false" title="今の表示 (図面・PDF・写真) を左に残し、ほかの書類・図面と並べて見る (Y)">左に残す</button><!-- 【追加 0.2644】 -->
         <button class="tb-btn" id="layer-toggle-btn" title="レイヤを表示 / 隠す (L)">レイヤ</button>
         <button class="tb-btn" id="tb-geo-map" aria-pressed="false" hidden title="写真地図・シェープファイル・SIMA・DM を国土地理院の地図に重ねる (G)">地図</button>
         <button class="tb-btn" id="tb-photo-pair" aria-pressed="false" hidden title="今の写真を左に残し、送った写真と 2 枚並べて比べる (W)">並べる</button><!-- 【追加 0.1065】 -->
@@ -278,6 +279,7 @@
           <span class="help-key">S</span><span>成果品の本文で探す (PDF・Word・Excel・PowerPoint・文字のファイルの中の文字。結果を押すとそのページへ送って印を付ける)</span>
           <span class="help-key">O</span><span>写真・PDF を別の窓に出す (2 台目の画面・プロジェクター用。「写真と PDF を追う」なら手元で選ぶたびに替わる。別の窓の ◀ ▶ は手元の前・次と同じ)</span>
           <span class="help-key">W</span><span>写真を 2 枚並べて比べる (今の写真を左に残し、← → で送った写真を右に出す。操作盤の「明るさ」で明るさ・コントラストも変えられる)</span>
+          <span class="help-key">Y</span><span>今の表示 (図面・PDF・写真) を左に残し、ほかの書類・図面と並べて見る (左はホイールで拡大・ドラッグで移動。もう一度 Y でやめる)</span>
           <span class="help-key">D</span><span>図面で測る (距離・折れ線・面積・座標) と、図面の中の文字を探す</span>
           <span class="help-key">I</span><span>検査の印 (検査済・指摘あり) とひとことを付ける欄。印はブラウザーの中に成果品ごとに残る (一覧から CSV・印刷・CSV の読み戻し)</span>
           <span class="help-key">ツリーの OK・NG</span><span>写真の信憑性確認・改ざん検知の結果。開いた写真と、K の一覧で調べた写真に付きます。青OK・赤 NG・黄「一部」(一部未照合)。対象外の写真には付かない。フォルダの「NG 3」はその下のNGの数</span>
