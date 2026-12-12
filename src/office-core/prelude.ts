@@ -275,7 +275,7 @@ export function safeUrl(u: unknown) {
 
 // ---- 画像 ----------------------------------------------------------------------------------------
 // 中身の先頭から画像の種類を見分ける (拡張子と中身が違うことがあるため)
-function sniffImage(u8: Uint8Array | null | undefined) {
+export function sniffImage(u8: Uint8Array | null | undefined) {
   if (!u8 || u8.length < 8) return null;
   if (u8[0] === 0x89 && u8[1] === 0x50 && u8[2] === 0x4E && u8[3] === 0x47) return 'png';
   if (u8[0] === 0xFF && u8[1] === 0xD8) return 'jpeg';
