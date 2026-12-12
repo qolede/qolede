@@ -207,6 +207,52 @@ function quatAxes(d: DataView, o: number): [number, number, number, number] {
   return [1 - 2 * (y * y + z * z), 2 * (x * y + z * w), 2 * (x * y - z * w), 1 - 2 * (x * x + z * z)];
 }
 
+/**
+ * 【追加 0.2682】寸法の文字。上 = 属性 0x56de の種類 5 の切れ端 (+70 から NUL まで) をつないだもの、
+ * 下 = 本体の末尾 (点と向きの表の後ろ、属性の前) の文字列。切れ端が無いときは本体の 1 つ目が上、2 つ目以降が下
+ */
+function dimTexts(o: V8Obj): { upper: string | null; lower: string[] | null } {
+  const b = o.bytes;
+  const runs: string[] = [];
+  eachLinkage(o, (type, p, size) => {
+    if (type === 0x56de && size > 71 && u32(b, p + 4) === 5) {
+      let q = p + 70;
+      if (b[q] === 0xff && b[q + 1] === 0xfd) { q += 2; while (q + 1 < p + size && (b[q] || b[q + 1])) q += 2; }   // UTF-16 (fffd の印)
+      else while (q < p + size && b[q] !== 0) q++;
+      runs.push(decodeDgn8Text(b.subarray(p + 70, q)).replace(/ $/, ''));
+    }
+    return false;
+  });
+  const tail: string[] = [];
+  const lo = 0x130 + b[0x87] * 0x30, end = Math.min(o.attr, b.length);
+  // 印 fffe 0100 の後ろの文字列 (いくつか)。無ければ、属性の直前で NUL で終わる印字できる文字の並び 1 つ
+  for (let p = lo; p + 4 <= end; p++) {
+    if (b[p] === 0xff && b[p + 1] === 0xfe && b[p + 2] === 1 && b[p + 3] === 0) {
+      let q = p + 4;
+      while (q < end && b[q] !== 0) q++;
+      tail.push(decodeDgn8Text(b.subarray(p + 4, q)));
+      p = q;
+    }
+  }
+  if (!tail.length) {
+    let e = end - 1;
+    while (e > lo && b[e] !== 0) e--;   // 末尾の NUL (後ろに 1 バイトの埋めがあることもある)
+    if (e > lo && end - e <= 2) {
+      let s0 = e;
+      while (s0 > lo && b[s0 - 1] >= 0x20 && b[s0 - 1] < 0x7f) s0--;
+      if (e - s0 >= 2) tail.push(decodeDgn8Text(b.subarray(s0, e)));
+    }
+  }
+  const joined = runs.join('').replace(/\s+/g, ' ').trim();
+  if (joined) return { upper: joined, lower: tail.length ? tail : null };
+  if (tail.length) return { upper: tail[0], lower: tail.length > 1 ? tail.slice(1) : null };
+  return { upper: null, lower: null };
+}
+/** 【追加 0.2682】測った長さ (マスター単位) を、小数 4 桁までで書く (末尾の 0 は落とす) */
+function fmtDimValue(v: number) {
+  return isFinite(v) ? String(Number(v.toFixed(4))) : '';
+}
+
 class ModelReader {
   out: CadEntity[] = [];
   skipped = { shared: 0, dim: 0, hidden: 0, tags: 0 };
@@ -229,6 +275,110 @@ class ModelReader {
   vec(x: number, y: number): Xy {
     const m = this.xf;
     return m ? [m.a * x + m.b * y, m.c * x + m.d * y] : [x, y];
+  }
+  /**
+   * 【追加 0.2682】寸法 (型 33)。公開の仕様は無く、作者の手元の見本 (V8 の 7 個、寸法 400 件) を解いて決めた。うち 5 個は同じ図面の
+   * DXF (DWG から書き出したもの) があり、寸法の 3 つの点・寸法線の位置・文字の位置・文字がすべて合った。
+   *   +0x85 寸法の種類 (1 = 長さの寸法、0x35 = 引出線つきの注記。見本はこの 2 つだけ)、+0x87 点の数。
+   *   +0x98 文字の高さ、+0xc0 補助線の離れ (点から)、+0xc8 補助線の延び (寸法線から先)、+0xd8 文字と寸法線のすき間、
+   *   +0xe8・+0xf0 矢印の長さ・幅 (どれも UOR)。
+   *   +0x110 寸法の向き (4 つの実数。四元数か 2 行 2 列の回転。下の注釈)。四元数は文字の要素 (quatAxes) とは行と列が入れ替わった
+   *   向きで、X が寸法線の向き。
+   *   +0x130 から点が 0x30 バイトずつ: x・y・z・値・値 2・印。1 つ目の点の値 = 寸法線の位置 (点から Y の向き)、
+   *   2 つ目の点の値・値 2 = 文字の中心 (1 つ目の点の寸法線上の位置から X・Y の向き)。
+   *   文字: 属性 0x56de の種類 5 (文字の切れ端。+70 から NUL まで、末尾の空白 1 つは区切り) をつないだものが寸法線の上、
+   *   要素の本体の末尾 (属性の前) の文字列が下 (切れ端が無ければ、本体の 1 つ目が上・2 つ目が下。fffe 0100 の印のあるものと無いものがある)。
+   *   どちらも無ければ測った長さ (マスター単位の数) を書く。
+   * 点はいつも x・y・z の 3 つ (属性の語 0x28 の 0x800 の印に関わらない)。描けないもの (ほかの種類・壊れた点) は false を返し、呼び手が「描いていない寸法」に数える
+   */
+  dimension(o: V8Obj, d: DataView): boolean {
+    const b = o.bytes, kind = b[0x85], n = b[0x87];
+    if ((kind !== 1 && kind !== 0x35) || n < 2 || n > 64 || 0x130 + n * 0x30 > o.attr) return false;
+    const pts: Xy[] = [], vals: number[][] = [];
+    for (let k = 0; k < n; k++) {
+      const q = 0x130 + k * 0x30, p = this.pt(d, q);
+      const v = [d.getFloat64(q + 0x18, true), d.getFloat64(q + 0x20, true)];
+      if (!isFinite(p[0]) || !isFinite(p[1]) || !v.every(isFinite)) return false;
+      pts.push(p); vals.push(v);
+    }
+    const props = this.props(o), u = (off: number) => { const v = d.getFloat64(off, true) * this.scale * this.xfScale(); return isFinite(v) && v > 0 ? v : 0; };
+    const arrowL = u(0xe8), arrowW = u(0xf0) || arrowL / 3;
+    if (kind === 0x35) {   // 引出線つきの注記: 点を結び、1 つ目の点に矢印 (文字は別の文字の要素)
+      this.poly(pts, false, props);
+      this.arrowHead(pts[0], pts[1], arrowL, arrowW, props);
+      return true;
+    }
+    // 長さの寸法 (点は 2 つずつ並ぶ。3 つ以上は同じ高さで続けて測る)
+    // 向きの 4 つの実数は、2 乗の和が 1 なら四元数 (w・x・y・z。DWG から変えた図面)、2 なら 2 行 2 列の回転 (m00・m01・m10・m11。
+    // MicroStation で描いた図面)。どちらでもなければ描かない
+    const w = d.getFloat64(0x110, true), x = d.getFloat64(0x118, true), y = d.getFloat64(0x120, true), z = d.getFloat64(0x128, true);
+    const sq = w * w + x * x + y * y + z * z;
+    let X: Xy, Y: Xy;
+    if (Math.abs(sq - 1) < 1e-6) X = this.vec(1 - 2 * (y * y + z * z), 2 * (x * y - z * w)), Y = this.vec(2 * (x * y + z * w), 1 - 2 * (x * x + z * z));
+    else if (Math.abs(sq - 2) < 1e-6) X = this.vec(w, y), Y = this.vec(x, z);
+    else return false;
+    const xl = Math.hypot(X[0], X[1]), yl = Math.hypot(Y[0], Y[1]);
+    if (!(xl > 1e-12) || !(yl > 1e-12)) return false;
+    X[0] /= xl; X[1] /= xl; Y[0] /= yl; Y[1] /= yl;
+    // X は 1 つ目の点から最後の点へ向ける。2 行 2 列の回転では逆向きのものがあり (見本の 3 割)、そのとき文字の位置 (値) は
+    // 点の並びの向きに測ってある (逆向きのまま使うと、文字が寸法の外に出る)。四元数の見本はすべて点の並びの向きだった
+    if ((pts[n - 1][0] - pts[0][0]) * X[0] + (pts[n - 1][1] - pts[0][1]) * X[1] < 0) { X[0] = -X[0]; X[1] = -X[1]; }
+    const s = this.scale * this.xfScale(), h = vals[0][0] * s;
+    const dot = (a: Xy, v: Xy) => a[0] * v[0] + a[1] * v[1];
+    const base: Xy = [pts[0][0] + Y[0] * h, pts[0][1] + Y[1] * h];   // 1 つ目の点の寸法線上の位置
+    const on = pts.map((p): Xy => { const t = dot([p[0] - base[0], p[1] - base[1]], X); return [base[0] + X[0] * t, base[1] + X[1] * t]; });
+    const extOff = u(0xc0), extExt = u(0xc8);
+    // 補助線 (点から寸法線へ。点のすぐ近くは extOff だけ空け、寸法線の先へ extExt だけ延ばす)
+    for (let k = 0; k < n; k++) {
+      const dy = dot([on[k][0] - pts[k][0], on[k][1] - pts[k][1]], Y), sg = dy >= 0 ? 1 : -1;
+      if (Math.abs(dy) <= extOff) continue;
+      this.out.push(new CadLine(new Point2D(pts[k][0] + Y[0] * sg * extOff, pts[k][1] + Y[1] * sg * extOff), new Point2D(on[k][0] + Y[0] * sg * extExt, on[k][1] + Y[1] * sg * extExt), props));
+    }
+    // 寸法線と両端の矢印 (区間ごと)
+    for (let k = 1; k < n; k++) {
+      const a = on[k - 1], c = on[k];
+      if (Math.hypot(c[0] - a[0], c[1] - a[1]) < 1e-12) continue;
+      this.out.push(new CadLine(new Point2D(a[0], a[1]), new Point2D(c[0], c[1]), props));
+      this.arrowHead(a, c, arrowL, arrowW, props);
+      this.arrowHead(c, a, arrowL, arrowW, props);
+    }
+    // 文字
+    const { upper, lower } = dimTexts(o);
+    const meas = Math.abs(dot([on[n - 1][0] - on[0][0], on[n - 1][1] - on[0][1]], X)) / (this.xfScale() || 1);
+    const top = upper ?? (lower === null ? fmtDimValue(meas) : '');
+    const th = u(0x98), gap = u(0xd8);
+    if (!(th > 0)) return true;
+    let ang = Math.atan2(X[1], X[0]);
+    let up: Xy = [Y[0], Y[1]];
+    if (ang > Math.PI / 2 + 1e-9 || ang <= -Math.PI / 2 + 1e-9) { ang += Math.PI; }   // 読める向き (右から左へ読まない)
+    const upN: Xy = [-Math.sin(ang), Math.cos(ang)];
+    if (dot(up, upN) < 0) up = [-up[0], -up[1]];
+    const cx = base[0] + X[0] * vals[1][0] * s + Y[0] * vals[1][1] * s, cy = base[1] + X[1] * vals[1][0] * s + Y[1] * vals[1][1] * s;
+    const put = (str: string, off: number) => {
+      const t = str.trim();
+      if (!t) return;
+      const p = new Point2D(cx + up[0] * off, cy + up[1] * off);
+      const e = new CadText(p, th, t, ang * 180 / Math.PI, 1, '', 1, 2, p, false, props);
+      e.literal = true;
+      this.out.push(e);
+    };
+    const lines = lower ?? [];
+    // 文字の中心が寸法線から離してあれば (値 2 が 0 でない)、上の文字はそこ、下の文字はその下に。
+    // 寸法線の上にあれば、上の文字は寸法線の上 (すき間 + 高さの半分)、下の文字は寸法線の下 (DXF の書き出しと同じ並び)
+    const lifted = vals[1][1] !== 0, first = lifted ? 0 : gap + th / 2, below = lifted ? -th * 1.5 : -(gap + th / 2);
+    put(top, first);
+    lines.forEach((l, i) => put(l, below - i * th * 1.5));
+    return true;
+  }
+  /** 共有セルの配置の拡大 (長さにかける。配置が無ければ 1) */
+  xfScale() { const m = this.xf; return m ? Math.hypot(m.a, m.c) : 1; }
+  /** 【追加 0.2682】塗った矢印 (先が tip、from の向きから来る) */
+  arrowHead(tip: Xy, from: Xy, len: number, wid: number, props: EntityProperties) {
+    const dx = tip[0] - from[0], dy = tip[1] - from[1], l = Math.hypot(dx, dy);
+    if (!(len > 0) || !(l > 0)) return;
+    const ux = dx / l, uy = dy / l, bx = tip[0] - ux * len, by = tip[1] - uy * len, hw = wid / 2;
+    const loop = [new Point2D(tip[0], tip[1]), new Point2D(bx - uy * hw, by + ux * hw), new Point2D(bx + uy * hw, by - ux * hw)];
+    this.out.push(new CadHatch([loop], CadHatch.HatchType.SOLID, 'SOLID', 0, 1, props));
   }
   /** 共有セルの配置: 定義の部品を、変換をかけて描く。入れ子もある */
   sharedCell(o: V8Obj) {
@@ -363,7 +513,8 @@ class ModelReader {
       }
       case 34: return;   // 定義の見出し (部品は定義の表から引く)
       case 35: this.sharedCell(o); return;
-      case 33: case 36: this.skipped.dim++; return;
+      case 33: if (!this.dimension(o, d)) this.skipped.dim++; return;   // 【変更 0.2682】長さの寸法と引出線を描く
+      case 36: this.skipped.dim++; return;
       case 37: this.tag(o, d, three); return;   // 【追加 0.1114】表示するタグの値
       case 105: this.mesh(o, objs, i); return;
       default: return;   // 見出し (セル 2・文字ノード 7・複合 12・14・B スプライン 27) は部品を描く。ほかは描くものが無い
