@@ -1,7 +1,8 @@
 import type { FileRec, ThumbTask } from './file-rec';
 // 【変更 0.408】型・後片付け (base/dataset-reset)・履歴のボタン (shell/history-nav)・ヘルプ (shell/toolbar) をほかへ出し、
 //   状態とその小さな道具だけにした。ここからは表示の部品を読まない。
-export const HIDDEN_EXTENSIONS = ['xml', 'dtd', 'xsl', 'xslt', 'xsd', 'html', 'htm', 'ini', 'db'];
+// 【変更 0.3391】.html・.htm は隠さない (TextView の「ページ」で安全に見る。formats/text/html-page)
+export const HIDDEN_EXTENSIONS = ['xml', 'dtd', 'xsl', 'xslt', 'xsd', 'ini', 'db'];
 export const AppState = {
   files: [] as FileRec[],
   fileIdMap: new Map<string, number>(), // 追加: ID -> Index の高速検索用

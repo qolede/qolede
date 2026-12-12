@@ -67,6 +67,7 @@
   {"ext":["md","markdown"],"name":"Markdown","desc":"プレーンテキストに簡単な記号で見出しや強調を付ける軽量マークアップ記法。README やドキュメントに広く使われる。","spec":"CommonMark 仕様が事実上の標準","url":"https://ja.wikipedia.org/wiki/Markdown"},
   {"ext":["eml"],"name":"メール（EML）","desc":"電子メール 1 通をそのまま保存したファイル。件名・差出人・宛先・日付・本文と添付ファイルを含む。打合せの記録として納めることがある。","spec":"RFC 5322・MIME (RFC 2045〜2047)","url":"https://ja.wikipedia.org/wiki/MIME"},
   {"ext":["mht","mhtml"],"name":"Web ページ（MHTML）","desc":"Web ページを画像ごと 1 つのファイルに保存したもの (ブラウザーの「名前を付けて保存」の「Web ページ、単一ファイル」)。","spec":"RFC 2557","url":"https://ja.wikipedia.org/wiki/MHTML"},
+  {"ext":["html","htm","xhtml","xht"],"name":"HTML（Web ページ）","desc":"Web ページの記述言語。古い成果品の報告書・閲覧用の目次のページなどに使われる。Qolédé では「ページ」でスクリプトを動かさずに表示し（成果品の中の画像・CSS だけを使い、外へは読みに行かない）、「文字」でソースを見る。フレームのページは中のページへのリンクの一覧にする。","spec":"WHATWG HTML Living Standard","url":"https://html.spec.whatwg.org/"},
   {"ext":["json"],"name":"JSON（JavaScript Object Notation）","desc":"名前と値の組と配列でデータを表すテキスト形式。Web API や設定ファイルの標準的なデータ交換形式。","spec":"RFC 8259、ECMA-404、ISO/IEC 21778","url":"https://en.wikipedia.org/wiki/JSON"},
   {"ext":["yaml","yml"],"name":"YAML","desc":"インデントで構造を表す、人間に読みやすいデータ記述形式。設定ファイルによく使われる。","spec":"YAML 1.2 仕様","url":"https://ja.wikipedia.org/wiki/YAML"},
   {"ext":["prj"],"name":"PRJ（座標系定義ファイル）","desc":"シェープファイル等に付随し、座標系・投影法を WKT（Well-Known Text）で記述したテキストファイル。","spec":"ESRI の WKT 表記（シェープファイル付随ファイル）","url":"https://en.wikipedia.org/wiki/Well-known_text_representation_of_coordinate_reference_systems"},

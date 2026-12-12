@@ -112,6 +112,7 @@ Qolédé での扱い: 文字コードは中身から判定。ワールドファ
 | md, markdown | Markdown | プレーンテキストに簡単な記号で見出しや強調を付ける軽量マークアップ記法。README やドキュメントに広く使われる。 | CommonMark 仕様が事実上の標準 | https://ja.wikipedia.org/wiki/Markdown |
 | eml | メール（EML） | 電子メール 1 通をそのまま保存したファイル。件名・差出人・宛先・日付・本文と添付ファイルを含む。打合せの記録として納めることがある。 | RFC 5322・MIME (RFC 2045〜2047) | https://ja.wikipedia.org/wiki/MIME |
 | mht, mhtml | Web ページ（MHTML） | Web ページを画像ごと 1 つのファイルに保存したもの (ブラウザーの「名前を付けて保存」の「Web ページ、単一ファイル」)。 | RFC 2557 | https://ja.wikipedia.org/wiki/MHTML |
+| html, htm, xhtml, xht | HTML（Web ページ） | Web ページの記述言語。古い成果品の報告書・閲覧用の目次のページなどに使われる。Qolédé では「ページ」でスクリプトを動かさずに表示し（成果品の中の画像・CSS だけを使い、外へは読みに行かない）、「文字」でソースを見る。フレームのページは中のページへのリンクの一覧にする。 | WHATWG HTML Living Standard | https://html.spec.whatwg.org/ |
 | json | JSON（JavaScript Object Notation） | 名前と値の組と配列でデータを表すテキスト形式。Web API や設定ファイルの標準的なデータ交換形式。 | RFC 8259、ECMA-404、ISO/IEC 21778 | https://en.wikipedia.org/wiki/JSON |
 | yaml, yml | YAML | インデントで構造を表す、人間に読みやすいデータ記述形式。設定ファイルによく使われる。 | YAML 1.2 仕様 | https://ja.wikipedia.org/wiki/YAML |
 | prj | PRJ（座標系定義ファイル） | シェープファイル等に付随し、座標系・投影法を WKT（Well-Known Text）で記述したテキストファイル。 | ESRI の WKT 表記（シェープファイル付随ファイル） | https://en.wikipedia.org/wiki/Well-known_text_representation_of_coordinate_reference_systems |

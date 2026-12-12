@@ -260,7 +260,9 @@ const EpubView_ = {
     }
     const src = decodeXmlBytes(await b.bytes(path, EPUB_PART_BYTES));
     total += src.length;
-    const doc = sp.type === 'image/svg+xml' ? EpubView.svgPage(src) : EpubBook.parseContent(src);
+    // 【変更 0.3391】HTML のページ (formats/text/html-page の HtmlBook) は、自分の読み方 (parse) と下ごしらえ (prepareBody) を持つ
+    const ext = b as EpubBook & { parse?(s: string): Document; prepareBody?(e: Element): void };
+    const doc = sp.type === 'image/svg+xml' ? EpubView.svgPage(src) : ext.parse ? ext.parse(src) : EpubBook.parseContent(src);
     if (sp.fixed) fixed = viewportOf(doc);
     // CSS: <link rel="stylesheet"> と <style> を書かれた順に
     const cssList: { text: string; base: string }[] = [];
@@ -291,6 +293,7 @@ const EpubView_ = {
       const st = from.getAttribute('style');
       if (st) to.setAttribute('data-epub-style', renameEpubProps(st));
     };
+    if (bodyEl && ext.prepareBody) ext.prepareBody(bodyEl);
     if (htmlEl) copyAttrs(htmlEl, root);
     copyAttrs(bodyEl, body);
     // 本文を inert な文書に移す (この間に画像は読まれず、スクリプトも動かない)
