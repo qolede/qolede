@@ -108,6 +108,7 @@ const OfficeView_ = {
     Busy.show(el, '文書を読み込んでいます').el.classList.add('oc-loading');   // 【変更 0.864】待ちの表示を共通の型に (外すのは el を空にしたとき)
     let buf: ArrayBuffer, sn: { zip?: boolean; kind?: string | null; info?: any; sheets?: any; mainSize?: number; odf?: string };
     let flat = '';   // 【追加 0.1136】フラット XML なら flat-docx・flat-pptx・flat-xlsx (形式の名前に使う)
+    let flatOdf: ArrayBuffer | null = null;   // 【追加 0.3381】1 つの XML の OpenDocument の元のバイト列 (ライブラリで開けなかったときは、これを内蔵の読み取りで開く)
     try {
       // 【変更 0.2871】300 MB (OFFICE_FILE_BYTES) を超える文書は、案内と「開く」を出して、押されてから読む (shell/big-file。上限 1 GB)。0.2870 までは断っていた
       { const size = fileOf(fileData).size; if (BigFile.needsAsk('office', fileData, size)) { OfficeView.dispose(); el.textContent = ''; el.style.display = 'none'; BigFile.ask('office', fileData, size); return; } }
@@ -127,6 +128,16 @@ const OfficeView_ = {
           flat = 'flat-' + fz.kind;
         }
       }
+      // 【追加 0.3381】1 つの XML の OpenDocument (.fodt・.fods・.fodp) は、部品を ZIP に入れ直して表示用ライブラリで開く。
+      // 0.3380 までは内蔵の読み取り (簡易表示) だけで、ヘッダー・フッター、注釈、章番号、条件付き書式などが出なかった
+      else if (OfficeCore.looksFlatOdfBytes(new Uint8Array(buf, 0, Math.min(1024, buf.byteLength)))) {
+        const fz = OfficeCore.flatOdfToZip(new Uint8Array(buf));
+        if (fz && OoxmlLib.odfLibKind(fz.kind)) {
+          flatOdf = buf;
+          buf = fz.zip.buffer as ArrayBuffer;
+          flat = 'f' + fz.kind;
+        }
+      }
       sn = await OfficeCore.sniff(buf);
     } catch (e) {
       if (!stale()) OfficeView.fail(e);
@@ -143,7 +154,7 @@ const OfficeView_ = {
     const libKind = sn.kind || (legacy ? ({ doc: 'docx', xls: 'xlsx', ppt: 'pptx' } as Record<string, string>)[legacy] : null) || OoxmlLib.odfLibKind(odf);
     if (libKind) {
       // 【修正 0.506】古い形式は、形式の名前と文書のプロパティを元の形式のものにする (0.485 〜 0.503 は .doc が「Word 文書 (Office Open XML)」と出て、表題・作成者も消えた)
-      OfficeView.infoCache.set(fileOf(fileData), { format: legacy || odf || flat || libKind, kind: libKind === 'xlsx' ? 'sheet' : (libKind === 'pptx' ? 'slides' : 'word'),
+      OfficeView.infoCache.set(fileOf(fileData), { format: legacy || flat || odf || libKind, kind: libKind === 'xlsx' ? 'sheet' : (libKind === 'pptx' ? 'slides' : 'word'),
         info: legacy ? OfficeCore.oleProps(buf) : sn.info, sheets: sn.sheets, pages: 0, lib: true });
       // 【変更 0.394】docx はライブラリを LIB_WAIT_MS だけ待ち、終わらなければ内蔵の表示 (簡易表示) にする。
       // ライブラリは 1 MB ほどの docx で 30〜45 秒かかり (この PC)、そのあいだ「読み込んでいます…」のままだった
@@ -158,7 +169,7 @@ const OfficeView_ = {
           if (libStale()) return;
           abandoned = true;
           OfficeView.dropLib();
-          void OfficeView.openCore(fileData, buf, OfficeView.LIMIT_NOTE, stale, flat);
+          void OfficeView.openCore(fileData, flatOdf || buf, OfficeView.LIMIT_NOTE, stale, flatOdf ? '' : flat);   // 【変更 0.3381】1 つの XML の OpenDocument は元のまま
           console.warn('ooxml library:', e);
         };
         const lib = OfficeView.loadLib(libKind, buf, libStale, legacy, onLimit, odf);
@@ -191,7 +202,7 @@ const OfficeView_ = {
           : '表示用ライブラリで開けなかったため、簡易表示で表示しています (' + (e && e.message ? errorDetail(e, 80) : '') + ')。';
       }
     }
-    await OfficeView.openCore(fileData, buf, note, stale, flat);
+    await OfficeView.openCore(fileData, flatOdf || buf, note, stale, flatOdf ? '' : flat);   // 【変更 0.3381】1 つの XML の OpenDocument は元のまま内蔵の読み取りへ
   },
   // 【追加 0.904】表示用ライブラリの「大きさの上限を超えた」の知らせか (0.877 のレビューの P5)。@silurus/ooxml は、1 枚のシートのセルが 25 万個を
   // 超える xlsx などで、読み込みは成功で返したうえで onError にこの例外を渡し、何も描かない。0.902 までは console に書くだけだったので、
