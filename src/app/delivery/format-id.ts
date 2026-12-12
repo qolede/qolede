@@ -32,6 +32,8 @@ const KINDS: Record<string, { label: string; ext: string; exts: string[]; cont?:
   docx: { label: 'Word 文書 (OOXML)', ext: 'docx', exts: ['docx', 'docm', 'dotx', 'dotm'] },
   xlsx: { label: 'Excel ブック (OOXML)', ext: 'xlsx', exts: ['xlsx', 'xlsm', 'xltx', 'xltm'] },
   pptx: { label: 'PowerPoint (OOXML)', ext: 'pptx', exts: ['pptx', 'pptm', 'potx', 'potm', 'ppsx', 'ppsm'] },
+  vsdx: { label: 'Visio 図面 (OOXML)', ext: 'vsdx', exts: ['vsdx', 'vsdm', 'vssx', 'vssm', 'vstx', 'vstm'] },   // 【追加 0.3502】
+  mdb: { label: 'Access データベース', ext: 'mdb', exts: ['mdb', 'accdb', 'mde', 'accde', 'accdr'] },   // 【追加 0.3502】先頭が 00 01 00 00 と Standard Jet DB / Standard ACE DB
   odt: { label: 'OpenDocument テキスト', ext: 'odt', exts: ['odt', 'ott'] },
   epub: { label: 'EPUB', ext: 'epub', exts: ['epub'] },   // 【追加 0.1140】
   ods: { label: 'OpenDocument スプレッドシート', ext: 'ods', exts: ['ods', 'ots'] },
@@ -47,7 +49,7 @@ const KINDS: Record<string, { label: string; ext: string; exts: string[]; cont?:
   wav: { label: 'WAVE', ext: 'wav', exts: ['wav', 'wave'] },
   mp4: { label: 'MPEG-4 (MP4)', ext: 'mp4', exts: ['mp4', 'm4v', 'm4a', 'mov', '3gp'], soft: true },
   mpeg2: { label: 'MPEG-2', ext: 'mpg', exts: ['mpg', 'mpeg', 'vob', 'm2v', 'mts', 'm2ts', 'ts'] },
-  'ole-office': { label: 'Office 97-2003 (OLE 複合ファイル)', ext: 'doc', exts: ['doc', 'dot', 'xls', 'xlt', 'ppt', 'pps', 'pot', 'msg'], cont: true },
+  'ole-office': { label: 'Office 97-2003 (OLE 複合ファイル)', ext: 'doc', exts: ['doc', 'dot', 'xls', 'xlt', 'ppt', 'pps', 'pot', 'msg', 'vsd', 'vss', 'vst'], cont: true },   // 【変更 0.3502】Visio 2003〜2010 も
   ole: { label: 'OLE 複合ファイル', ext: '', exts: [], cont: true },   // 【追加 0.873】DGN V8 など、Office の旧形式でない OLE
   jtd: { label: '一太郎文書', ext: 'jtd', exts: ['jtd', 'jtt', 'jtdc', 'jttc'] },
   // 【変更 0.873】ISO-10303-21 で始まるものは見出しで分ける。0.872 までは全部を「SXF P21」とし、SFC に食い違いの警告を出した (A1)
@@ -64,7 +66,7 @@ const KINDS: Record<string, { label: string; ext: string; exts: string[]; cont?:
   shp: { label: 'ESRI Shapefile (図形)', ext: 'shp', exts: ['shp', 'shx'] },
   xdw: { label: 'DocuWorks 文書', ext: 'xdw', exts: ['xdw', 'xbd'] },   // 【追加 0.2662】先頭が 0x60 の要素で、中に世代の欄 0x82
   dcz: { label: 'DynaCAD 図面', ext: 'dcz', exts: ['dcz', 'bcz', 'pzd'] },   // 【追加 0.1342】先頭が「DynaCAD」と版の数字 (.bcz も同じ形)   // 【追加 0.947】ファイルコード 9994 (.shx も同じヘッダー)
-  zip: { label: 'ZIP 書庫', ext: 'zip', exts: ['zip', 'sfz', 'p2z', 'kmz', 'dwfx', 'docx', 'xlsx', 'pptx', 'odt', 'ods', 'odp', 'ott', 'ots'], cont: true }
+  zip: { label: 'ZIP 書庫', ext: 'zip', exts: ['zip', 'sfz', 'p2z', 'kmz', 'dwfx', 'docx', 'xlsx', 'pptx', 'odt', 'ods', 'odp', 'ott', 'ots', 'vsdx'], cont: true }
 };
 
 const ascii = (u8: Uint8Array, from: number, len: number) => {
@@ -154,6 +156,7 @@ export const FormatId = {
     if (ascii(u8, 0, 12) === 'ISO-10303-21') return { key: FormatId.stepKind(u8, ext) };
     // 【追加 0.947】Shapefile: 先頭 4 バイトが 9994 (大きい方の端から)、28 バイト目が版 1000 (小さい方の端から)
     if (u8.length >= 100 && u8[0] === 0 && u8[1] === 0 && u8[2] === 0x27 && u8[3] === 0x0A && le32(u8, 28) === 1000) return { key: 'shp', label: ext === 'shx' ? 'ESRI Shapefile (索引 .shx)' : undefined };
+    if (u8.length >= 20 && le32(u8, 0) === 0x100 && /^Standard (Jet|ACE) DB$/.test(ascii(u8, 4, 15))) return { key: 'mdb' };   // 【追加 0.3502】
     if (ascii(u8, 0, 7) === 'DynaCAD' && u8[7] >= 0x30 && u8[7] <= 0x39) return { key: 'dcz' };   // 【追加 0.1342】
     if (a4 === 'PK\x03\x04') {
       const first = FormatId.zipFirst(u8);
@@ -166,7 +169,7 @@ export const FormatId = {
       // 項目の名前そのもので見る (名前が word/・xl/・ppt/ で始まる項目があるか)。目次が無ければ最初の項目だけ
       const all = (names?.length ? names : (first ? [first.name] : []));
       if (all.includes('[Content_Types].xml')) {
-        const found = (['docx', 'xlsx', 'pptx'] as const).filter(k => all.some(n => n.startsWith({ docx: 'word/', xlsx: 'xl/', pptx: 'ppt/' }[k])));
+        const found = (['docx', 'xlsx', 'pptx', 'vsdx'] as const).filter(k => all.some(n => n.startsWith({ docx: 'word/', xlsx: 'xl/', pptx: 'ppt/', vsdx: 'visio/' }[k])));   // 【変更 0.3502】Visio も
         const own = found.find(k => KINDS[k].exts.includes(ext));   // 2 つ以上あるとき (ふつうは無い) は、拡張子に合う方
         if (found.length) return { key: own || found[0] };
       }
