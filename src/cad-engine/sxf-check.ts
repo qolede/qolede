@@ -5,6 +5,7 @@
 import { CadArc, CadCircle, CadHatch, CadLine, CadPolyline, CadText } from './model';
 import type { CadEntity } from './model';
 import { SxfConstants } from './sxf-constants';
+import { p21DecodeStepString } from './p21-text';   // 【追加 0.2544】
 
 export interface SxfCheckNote { level: 'error' | 'warn' | 'info'; item: string; text: string }
 /** 読み取りのときに分かること (SxfFeatureParser.convert が集める) */
@@ -27,6 +28,21 @@ const aSize = (w: number, h: number) => { const a = JIS_A.find(j => Math.abs(Mat
 const TTL_RE = /^([SDCM]-)?TTL(-.*)?$/i;
 
 export const SxfCheck = {
+  /**
+   * 【追加 0.2544】属性付加機構の背景色 (作図グループの名前 $$ATRU$$番号$$背景色$$色$$R_G_B。作図した CAD の画面の地の色) を、図面確認の欄に知らせる。
+   *   Qolédé は図面の背景を設定 (白・黒) で決め、色は背景に合わせて見やすくするので、描き方には使わない (bdf は暗い地のときの地の色に使う)。
+   *   text はファイルの中身 (P21 の名前は \X2\…\X0\ のまま)。無ければ null
+   */
+  backgroundNote(text: string): SxfCheckNote | null {
+    const re = /\$\$ATRU\$\$\d+\$\$([^$'\n]{1,80})\$\$[^$'\n]{0,40}\$\$(\d{1,3})_(\d{1,3})_(\d{1,3})/g;
+    for (let m = re.exec(text), n = 0; m && n < 64; m = re.exec(text), n++) {
+      if (p21DecodeStepString(m[1]) !== '背景色') continue;
+      const [r, g, b] = [m[2], m[3], m[4]].map(Number);
+      const nm = r === 0 && g === 0 && b === 0 ? '黒' : r === 255 && g === 255 && b === 255 ? '白' : 'RGB';
+      return { level: 'info', item: '背景色', text: '作図した CAD の画面の背景色は ' + nm + ' (' + r + ', ' + g + ', ' + b + ') です (属性付加機構の「背景色」)。表示の背景は設定の白・黒で、図形の色は背景に合わせて見やすくしています' };
+    }
+    return null;
+  },
   /** 読み取りで分かる確認 (表 2 の 1・5・6・9・11・12・14・15・16) */
   atParse(f: SxfParseFacts): SxfCheckNote[] {
     const out: SxfCheckNote[] = [];

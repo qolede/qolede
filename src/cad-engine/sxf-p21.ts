@@ -42,7 +42,10 @@ export class P21Reader { // mathacad/reader/p21/P21Reader.java
       // SxfFeatureParser に委譲している。JS版は SxfFeatureParser と
       // P21FeatureParser の2実装に分裂しており、対応フィーチャーや
       // レイヤ名解決の挙動が形式ごとに食い違っていた。実装を1本化する。
-      return SxfFeatureParser.convert(instances, headerVars, SxfFeatureParser.headerVersion(text));   // 【変更 0.974】SXF の版 (図面確認)
+      const doc = SxfFeatureParser.convert(instances, headerVars, SxfFeatureParser.headerVersion(text));   // 【変更 0.974】SXF の版 (図面確認)
+      const bg = SxfCheck.backgroundNote(text);   // 【追加 0.2544】
+      if (bg && doc._sxfCheck) doc._sxfCheck.push(bg);
+      return doc;
     }
   }
   // -------------------------------------------------------------------------------------------------
@@ -339,6 +342,8 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
     const tt = this.readTitle(rawInstances);   // 【追加 0.578】
     if (tt.length) p21Doc._sxfTitle = tt;
     p21Doc._sxfCheck = this._ap202Check(text, rawInstances, layers, sheetWidth, sheetHeight, T);
+    const bg = SxfCheck.backgroundNote(text);   // 【追加 0.2544】
+    if (bg) p21Doc._sxfCheck.push(bg);
     return p21Doc;
   }
   /** 【追加 0.1694】P21 (AP202) の番号 → 点・様式・形などの表 (parse から分けた。中身は 0.1693 の parse の頭のまま) */
