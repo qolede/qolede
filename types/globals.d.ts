@@ -30,7 +30,9 @@ interface Window {
   /** フォルダを選ぶ (File System Access API。TypeScript の dom の型に無い) */
   showDirectoryPicker?: (options?: any) => Promise<any>;
   /** 【追加 0.1811】本体が動き出す前に押された「電子成果品フォルダを開く」「ZIP を開く」(src/scripts/landing.js が作り、src/app/shell/start.ts が受け取る) */
-  QdEarlyFolder?: { ready: boolean; pick: Promise<any> | null; folderAt: number; zipAt: number; recent?: { at: number; i: number; name: string } | null };   // 【変更 0.1821】recent = 押した仮の履歴の行
+  QdEarlyFolder?: { ready: boolean; pick: Promise<any> | null; folderAt: number; zipAt: number; recent?: { at: number; i: number; name: string } | null;
+    /** 【追加 0.2701】本体が動き出す前に起動画面へ落とした物 (drop の処理の中で取り出したもの) */
+    drop?: { count: number; entry: any; file: File | null; handle: Promise<any> | null } | null };   // 【変更 0.1821】recent = 押した仮の履歴の行
 }
 declare var pdfjsLib: any;
 

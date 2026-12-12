@@ -10,7 +10,7 @@
       // 【変更 0.166】<title> は「Qolédé」のままにし、版番号は入れない。
       // 【変更 0.454】<title> を「Qolédé 0.NNN」にした。npm run bump がここと一緒に書き換える。
       // =================================================================================================
-      const APP_VERSION = '0.2401';
+      const APP_VERSION = '0.2701';
       // 【追加 0.164】起動画面の下端に出す更新日。版番号を上げるときに一緒に直す。
       const APP_UPDATED = '2026-12-12';
       (function () {
@@ -123,7 +123,7 @@
         const main = /** @type {HTMLButtonElement | null} */ (document.getElementById('folder-btn'));
         const zip = document.getElementById('zip-btn');
         const status = document.getElementById('loading-status');
-        const early = { ready: false, pick: null, folderAt: 0, zipAt: 0, recent: null };
+        const early = { ready: false, pick: null, folderAt: 0, zipAt: 0, recent: null, drop: null };
         window.QdEarlyFolder = early;
         const wait = function () { if (!early.ready && status) status.textContent = '準備をしています…'; };
         if (main) main.addEventListener('click', function () {
@@ -140,6 +140,31 @@
         if (zip) zip.addEventListener('click', function () {
           if (early.ready) return;
           early.zipAt = performance.now();
+          wait();
+        });
+        // 【追加 0.2701】本体が動き出す前に落としたフォルダ・ZIP も受け止める。0.2401 までは、ドロップの受け手は本体が動き出してから
+        // 付いたので (作者の PC の Edge で起動から約 0.7〜0.9 秒)、それより前に落とすとブラウザーがそのファイルを開いて Qolédé の画面から離れた。
+        // 落とした物は drop の処理の中でしか取り出せないので、ここで取り出して window.QdEarlyFolder.drop に置き、
+        // 本体が動き出したときに読む (src/app/shell/start.ts の dropOf・openDropped・takeEarlyClicks。形も dropOf と同じ)。
+        // 本体が動き出した後は何もしない (本体の受け手が動く)
+        const hasFiles = function (e) { return !!e.dataTransfer && Array.prototype.indexOf.call(e.dataTransfer.types || [], 'Files') >= 0; };
+        window.addEventListener('dragover', function (e) {
+          if (early.ready || !hasFiles(e)) return;
+          e.preventDefault();   // 落とせる場所にする (しないとブラウザーがファイルを開いてしまう)
+          if (e.dataTransfer) e.dataTransfer.dropEffect = early.drop || early.pick ? 'none' : 'copy';
+        });
+        window.addEventListener('drop', function (e) {
+          if (early.ready || !hasFiles(e)) return;
+          e.preventDefault();
+          if (early.drop || early.pick || !e.dataTransfer) return;
+          const items = Array.prototype.filter.call(e.dataTransfer.items || [], function (it) { return it.kind === 'file'; });
+          const it = items.length === 1 ? items[0] : null;
+          early.drop = {
+            count: items.length,
+            entry: it && it.webkitGetAsEntry ? it.webkitGetAsEntry() : null,
+            file: it && it.getAsFile ? it.getAsFile() : null,
+            handle: it && it.getAsFileSystemHandle ? it.getAsFileSystemHandle().catch(function () { return null; }) : null,
+          };
           wait();
         });
       })();
