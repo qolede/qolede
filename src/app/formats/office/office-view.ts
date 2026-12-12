@@ -233,9 +233,12 @@ const OfficeView_ = {
           return;
         }
         // 【変更 0.1082】.ppt は予備の読み取り (@file-viewer/ppt) で開くので、その知らせを出す
-        note = legacy === 'ppt' ? OfficeView.PPT_FALLBACK_NOTE : legacy ? null : OfficeView.isLibLimit(e) ? OfficeView.LIMIT_NOTE   // 【追加 0.904】(P5)
+        // 【変更 0.3523】.doc・.xls を内蔵の読み取りで開くときも知らせる (0.3522 までは何も出さず、書式・図の一部が抜けても
+        // 表示用ライブラリで開いたときと見分けられなかった)。ライブラリの断りの文 (英語) は出さない
+        note = legacy === 'ppt' ? OfficeView.PPT_FALLBACK_NOTE : OfficeView.isLibLimit(e) ? OfficeView.LIMIT_NOTE   // 【追加 0.904】(P5)
           : e && (e.name === 'LibTimeout' || e.name === 'LibTooBig') ? '表示用ライブラリでは時間がかかるため、簡易表示で表示しています。'   // 【追加 0.394】
           : missing ? '表示用ライブラリを読み込めなかったため、簡易表示で表示しています。'   // 【変更 0.279】
+          : legacy ? OfficeView.LEGACY_CORE_NOTE
           : '表示用ライブラリで開けなかったため、簡易表示で表示しています (' + (e && e.message ? errorDetail(e, 80) : '') + ')。';
       }
     }
@@ -246,6 +249,8 @@ const OfficeView_ = {
   // 見出しと拡大率だけが出て中身は白紙のまま、知らせも無かった (13,000 行 × 20 列で起きる)。内蔵の読み取り (簡易表示) に切り替えて中身を出す
   // 【追加 0.1082】.ppt を予備の読み取りで開いたときの知らせ
   PPT_FALLBACK_NOTE: '表示用ライブラリで開けなかったため、予備の読み取りで表示しています。文字の位置や図の形が元と違うことがあります。',
+  // 【追加 0.3523】.doc・.xls を表示用ライブラリで開けず、内蔵の読み取りで開いたときの知らせ
+  LEGACY_CORE_NOTE: '表示用ライブラリで開けなかったため、内蔵の読み取り (簡易表示) で表示しています。書式や図の一部が元と違うことがあります。',
   LIMIT_NOTE: '大きな表のため、表示用ライブラリでは開けませんでした。簡易表示で表示しています。',
   // 【追加 0.1085】.doc の 3 番目の予備の読み取り。暗号化 (内蔵の読み取りが「パスワード」と断ったもの) と、.doc でないものは試さない
   DOC_FALLBACK_NOTE: '表示用ライブラリと内蔵の読み取りで開けなかったため、予備の読み取りで表示しています。',
