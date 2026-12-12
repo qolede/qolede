@@ -4,6 +4,7 @@ import { OfficeError, IMG_MIME, TABLE_CELLS_MSG, mediaFromBytes, toHex } from '.
 import { dibToBmp } from './dib';
 import { alignGrid } from './doc';   // 【変更 0.953】.doc でも使うので doc へ移した
 import { Jtd } from './jtd';
+import { splitWmfc, wmfWrap } from './metafile';   // 【追加 0.2482】
 import { shapesOf } from './rtf-shape';
 import type { OfficeUrls } from './prelude';
 import type { RtfShapeCtx } from './rtf-shape';
@@ -325,13 +326,7 @@ export function readRtf(u8: Uint8Array, urls: OfficeUrls): DocModel & { info: Do
       body = split.wmf;
       const ew = p.picw > 0 ? p.picw : Math.round(p.goalW * 2540 / 1440), eh = p.pich > 0 ? p.pich : Math.round(p.goalH * 2540 / 1440);
       if (!img.url && ew > 0 && eh > 0 && body.length >= 18) {
-        const wrap = new Uint8Array(48 + body.length);
-        wrap.set([0x4D, 0x45, 0x54, 0x41, 0x46, 0x49, 0x4C, 0x45]);
-        const dv = new DataView(wrap.buffer);
-        dv.setUint32(32, 8, true);   // 写像モード (MM_ANISOTROPIC)
-        dv.setUint32(36, ew, true);
-        dv.setUint32(40, eh, true);
-        wrap.set(body, 48);
+        const wrap = wmfWrap(body, ew, eh);
         const v = Jtd.wmfSvg(wrap);
         if (v) img.url = svgUrl(v.svg);
       }
@@ -738,37 +733,4 @@ function joinContinuous(blocks: DocModel['blocks'], sects: DocSect[], conts: boo
   sects.splice(0, sects.length, ...out);
 }
 
-// WMF (頭 18 バイト + 命令) から、EMF を包んだ注釈 (META_ESCAPE の MFCOMMENT、識別子 "WMFC"。MS-WMF 2.3.3.1) を取り出す。
-// 返り値: emf は注釈をつないだ EMF (無ければ null)、wmf は注釈を外した WMF (頭の大きさの欄も直す)
-function splitWmfc(b: Uint8Array): { emf: Uint8Array | null; wmf: Uint8Array } {
-  if (b.length < 18) return { emf: null, wmf: b };
-  const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
-  const chunks: Uint8Array[] = [], keep: Uint8Array[] = [b.subarray(0, 18)];
-  let total = 0, emfSize = 0, p = 18, dropped = false;
-  while (p + 6 <= b.length) {
-    const size = dv.getUint32(p, true) * 2, fn = dv.getUint16(p + 4, true);
-    if (size < 6 || p + size > b.length) { keep.push(b.subarray(p)); break; }
-    const isWmfc = fn === 0x626 && size >= 44 && dv.getUint16(p + 6, true) === 0x0F &&
-      b[p + 10] === 0x57 && b[p + 11] === 0x4D && b[p + 12] === 0x46 && b[p + 13] === 0x43 && dv.getUint32(p + 14, true) === 1;
-    if (isWmfc) {
-      const cur = dv.getUint32(p + 32, true);
-      emfSize = dv.getUint32(p + 40, true);
-      if (44 + cur <= size) { chunks.push(b.subarray(p + 44, p + 44 + cur)); total += cur; }
-      dropped = true;
-    } else keep.push(b.subarray(p, p + size));
-    p += size;
-  }
-  let emf: Uint8Array | null = null;
-  if (chunks.length && total === emfSize && total > 0) {
-    emf = new Uint8Array(total);
-    let o = 0;
-    for (const c of chunks) { emf.set(c, o); o += c.length; }
-  }
-  if (!dropped) return { emf, wmf: b };
-  const len = keep.reduce((n, x) => n + x.length, 0);
-  const wmf = new Uint8Array(len);
-  let o = 0;
-  for (const x of keep) { wmf.set(x, o); o += x.length; }
-  new DataView(wmf.buffer).setUint32(6, len / 2, true);   // 全体の大きさ (語の数)
-  return { emf, wmf };
-}
+// 【変更 0.2482】splitWmfc は office-core/metafile へ移した (Word・Excel・PowerPoint の簡易表示と共通)
