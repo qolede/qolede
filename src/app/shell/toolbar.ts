@@ -70,7 +70,7 @@ export function initToolbar() {
   let composing = false;
   const run = () => {
     if (composing) return;
-    sc.style.display = si.value.length > 0 ? 'block' : 'none';
+    sc.hidden = !si.value.length;   // 【変更 0.3755】hidden で出し入れ (K5)
     if (TreeView.rootEl) TreeView.filter(si.value);
   };
   // 【性能改善 0.120】TreeView.filter() はツリー全ノードを舐める処理で、
@@ -82,7 +82,7 @@ export function initToolbar() {
   let filterTimer: ReturnType<typeof setTimeout> | null = null;
   const runDebounced = () => {
     if (composing) return;
-    sc.style.display = si.value.length > 0 ? 'block' : 'none';
+    sc.hidden = !si.value.length;
     clearTimeout(filterTimer);
     // 【変更 0.786】実行の直前にも変換中でないかを見る (0.701 のレビューの検索欄 IME 変換中の予約処理)
     filterTimer = setTimeout(() => { if (!composing && TreeView.rootEl) TreeView.filter(si.value); }, 150);

@@ -196,7 +196,7 @@
 
       #custom-tooltip {
         position: absolute;
-        display: none;
+        display: block;   /* 【変更 0.3755】出し入れは hidden 属性 (0.3754 までは既定を none にして style で block にしていた) */
         background: rgba(0, 0, 0, 0.90);
         border-radius: 6px;
         color: #fff;

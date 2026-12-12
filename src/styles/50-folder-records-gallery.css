@@ -260,7 +260,7 @@
         width: 100%;
         height: 100%;
         z-index: 9999;
-        display: none;
+        display: block;   /* 【変更 0.3755】出し入れは hidden 属性 */
       }
 
       /* 【追加 0.981】分類の下の写真を見出し付きで並べる (UIUX改良案 4)。見出しは 1 行をまるごと使う */
