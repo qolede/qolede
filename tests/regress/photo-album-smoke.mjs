@@ -145,6 +145,25 @@ try {
     for (let k = 0; k < els.length; k++) await els[k].screenshot({ path: path.join(shots, 'album-page' + (k + 1) + '.png') });
     await view.close();
   }
+  // ---- 【追加 0.3052】台帳に載せる写真を 1 枚ずつ選ぶ ----
+  await page.selectOption('[data-album="albumPer"]', '3');
+  await page.selectOption('[data-album="albumRange"]', 'pick');
+  const sp0 = await page.evaluate(() => ({ sum: document.getElementById('pr-album-sum').textContent, go: document.getElementById('pr-go')?.disabled, open: document.getElementById('pr-album-pick')?.open, n: document.querySelectorAll('#pr-album-pick input[data-pick]').length }));
+  check('選ぶ前は「まだ選んでいません」で印刷は押せない', /まだ選んでいません/.test(sp0.sum) && sp0.go === true && sp0.open === true && sp0.n === 6, JSON.stringify(sp0));
+  await page.locator('#pr-album-pick input[data-pick="工事/PHOTO/PIC/P0000003.JPG"]').check();
+  await page.locator('#pr-album-pick input[data-pick-group]').first().check();   // 最初の分類 (着手前及び完成写真の 2 枚) を全部
+  const sp1 = await page.evaluate(() => ({ sum: document.getElementById('pr-album-sum').textContent, go: document.getElementById('pr-go')?.disabled,
+    opt: document.querySelector('[data-album="albumRange"] option[value="pick"]').textContent, focus: document.activeElement?.dataset?.pickGroup,
+    mixed: [...document.querySelectorAll('#pr-album-pick input[data-pick-group]')].map(x => x.indeterminate ? 'm' : x.checked ? 'c' : '-').join(''),
+    kept: localStorage.getItem([...Array(localStorage.length).keys()].map(k => localStorage.key(k)).find(k => k.startsWith('qolede-album-pick:')) || '') }));
+  check('3 枚選ぶと要約・範囲の数が変わる', /対象: 選んだ写真 \/ 写真 3 枚/.test(sp1.sum) && sp1.go === false && /選んだ写真だけ \(3 枚\)/.test(sp1.opt), JSON.stringify(sp1));
+  check('分類の印は全部・一部・なしを出す', sp1.mixed.startsWith('cm'), sp1.mixed);
+  check('選びはブラウザーに残る', /P0000003\.JPG/.test(sp1.kept || ''), String(sp1.kept));
+  await printOnce(page, 2);
+  const pk = await page.evaluate(() => { const d = document.createElement('div'); d.innerHTML = window.__prints[1].html; return { imgs: d.querySelectorAll('.pa-frame img, .pa-noimg').length, text: d.textContent }; });
+  check('選んだ 3 枚だけを台帳に', pk.imgs === 3 && /着手前 縦/.test(pk.text) && /掘削/.test(pk.text) && !/舗装/.test(pk.text), pk.imgs + '');
+  await page.click('#pr-album-pick [data-pick-all="0"]');
+  check('全部外す', /まだ選んでいません/.test(await page.textContent('#pr-album-sum')));
   await ctx.close();
 
   // ---- 201 枚 (部に分ける) ----
@@ -162,6 +181,16 @@ try {
   await printOnce(o2.page, 2);
   const p2 = await o2.page.evaluate(() => { const d = document.createElement('div'); d.innerHTML = window.__prints[1].html; const ps = [...d.querySelectorAll('.pa-page')]; return { n: ps.length, first: ps[0].textContent }; });
   check('第 2 部はページ番号が続く (52 / 68 から)', p2.n === 17 && /52 \/ 68/.test(p2.first) && /第 2 部 \/ 全 2 部/.test(p2.first), p2.n + ' ' + p2.first.slice(0, 60));
+  // 【追加 0.3052】201 枚から選ぶ (部の選びがあるときはパネルを作り直し、欄のスクロールを保つ)
+  await o2.page.selectOption('[data-album="albumRange"]', 'pick');
+  await o2.page.click('#pr-album-pick [data-pick-all="1"]');
+  const bp = await o2.page.evaluate(() => ({ sum: document.getElementById('pr-album-sum').textContent, parts: document.querySelectorAll('#pr-album-part option').length }));
+  check('201 枚を全部選ぶと部に分ける', /写真 201 枚/.test(bp.sum) && bp.parts === 2, JSON.stringify(bp));
+  await o2.page.evaluate(() => { document.querySelector('.pr-album-pick-list').scrollTop = 300; });
+  await o2.page.locator('#pr-album-pick input[data-pick="工事/PHOTO/PIC/P0000020.JPG"]').uncheck();
+  const bq = await o2.page.evaluate(() => ({ sum: document.getElementById('pr-album-sum').textContent, top: document.querySelector('.pr-album-pick-list').scrollTop, f: document.activeElement?.dataset?.pick }));
+  check('外すと 200 枚、スクロールとフォーカスを保つ', /写真 200 枚/.test(bq.sum) && bq.top > 0 && /P0000020/.test(bq.f || ''), JSON.stringify(bq));
+  if (shots) await o2.page.locator('#print-pop, .pr-pop, [popover]').filter({ has: o2.page.locator('#pr-album-sum') }).first().screenshot({ path: path.join(shots, 'album-pick.png') }).catch(() => {});
   await o2.ctx.close();
 } catch (e) {
   check('例外', false, e && e.stack || String(e));
