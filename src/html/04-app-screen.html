@@ -418,7 +418,8 @@
           <label><input type="checkbox" id="fts-k-text" checked> 文字</label>
           <label><input type="checkbox" id="fts-k-epub" checked> EPUB</label>
         </div>
-        <div id="fts-summary" class="fts-summary" aria-live="polite"></div>
+        <div class="fts-sumrow"><div id="fts-summary" class="fts-summary" aria-live="polite"></div>
+          <button class="tb-btn" id="fts-zip" hidden title="見つかったファイルを、成果品のフォルダの形のまま 1 つの ZIP にして保存します (検査用の書類の抜き出し)">当たったファイルを ZIP に</button></div>
         <div id="fts-list" class="auth-scroll fts-list"></div>
       </div>
     </dialog>
@@ -432,7 +433,8 @@
           <label><input type="checkbox" id="inspect-issueonly"> 指摘ありだけ表示</label>
           <button class="tb-btn" id="inspect-csv">CSV で保存</button>
           <button class="tb-btn" id="inspect-load">CSV を読む…</button><input type="file" id="inspect-file" accept=".csv,text/csv" hidden>
-          <button class="tb-btn" id="inspect-print" title="この一覧を印刷 (Ctrl+P)">印刷…</button></div>
+          <button class="tb-btn" id="inspect-print" title="この一覧を印刷 (Ctrl+P)">印刷…</button>
+          <button class="tb-btn" id="inspect-zip" title="一覧のファイルを、成果品のフォルダの形のまま 1 つの ZIP にして保存します (検査用の書類の抜き出し)">ZIP に抜き出す</button></div>
         <div class="auth-scroll"><table class="auth-table inspect-table">
           <thead><tr><th>No.</th><th>ファイル</th><th>印</th><th>ひとこと</th><th>更新日時</th></tr></thead>
           <tbody id="inspect-tbody"></tbody></table></div>
