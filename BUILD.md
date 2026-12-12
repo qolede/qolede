@@ -89,6 +89,7 @@ git commit -m "Qolédé 0.NNN: 何を変えたか"
 | formats/cad/cad-loading | 図面を読んでいる間の待ちの表示 (CadLoading。段階・割合・中止)。0.1762 から |
 | formats/office/ooxml-lib | Office の外部ライブラリの読み込み役 (OoxmlLib)。0.409 から |
 | formats/office/office-view | Office・一太郎の表示 (OfficeView)、シートの切り替え。0.409 から |
+| formats/text/html-page | HTML をページの形で安全に見る (HtmlPage。EPUB の本文の組み立てを使う)。0.2911 から |
 | formats/text/text-view | テキストの表示 (TextView)。0.409 から |
 | delivery/ref-strip | 関連の帯 (写真と参考図)。写真・参考図は RefStrip.open (shell/start が showPreview を渡す) で開く |
 | delivery/ref-index | 参考図の対応づけ (逆引きの索引・鍵・成果品の根)。0.1008 で shell/navigation から移した |

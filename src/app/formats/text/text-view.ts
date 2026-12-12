@@ -1,7 +1,7 @@
 import { isGoneError } from '../../../common/errors';   // 【追加 0.901】
 import { showUnsupported } from '../../shell/unsupported';   // 【追加 0.902】
 import { devLog, ignored } from '../../../common/ignore';   // 【追加 0.562】
-import { CSV_CELLS, GEOJSON_SNIFF_BYTES, KMZ_IMAGE_BYTES, MARKDOWN_BYTES, TEXT_FILE_BYTES } from '../../../common/limits';   // 【変更 0.516】上限は台帳から
+import { CSV_CELLS, GEOJSON_SNIFF_BYTES, HTML_PAGE_CHARS, KMZ_IMAGE_BYTES, MARKDOWN_BYTES, TEXT_FILE_BYTES } from '../../../common/limits';   // 【変更 0.516】上限は台帳から
 import { OfficeCore } from '../../../office-core/index';   // 【追加 0.299】0.298 までは window から名前で使っていた
 import { escapeHtml, pageEl, safeSanitizeMarkdown, showToast } from '../../base/prelude';
 import { AppState } from '../../base/app-state';   // 【追加 0.861】
@@ -30,7 +30,8 @@ import { ShpView } from '../geo/shapefile-view';   // 【追加 0.947】.dbf を
 import { GridRead } from '../geo/grid-read';   // 【追加 0.958】グリッドデータ
 import type { GridKind } from '../geo/grid-read';
 import { GridView } from '../geo/grid-view';
-import { fileExt } from '../../../common/file-ext';   // 【追加 0.2261】拡張子の式を 1 つに (47 回目のレビュー RF1)
+import { fileExt } from '../../../common/file-ext';
+import { HTML_EXTS, HtmlPage } from './html-page';   // 【追加 0.2911】HTML をページの形で   // 【追加 0.2261】拡張子の式を 1 つに (47 回目のレビュー RF1)
 // 【変更 0.409】0.408 までは 06-preview にあった。中身は変えていない
 // =================================================================================================
 // 【追加 0.179】テキストファイルの表示 (TextView)
@@ -120,6 +121,8 @@ const TextView_ = {
   csvMode: 'table',
   mdMode: 'md',          // 【追加 0.183】Markdown は整形 (md) か文字 (text) か
   isMd: false,
+  htmlMode: 'md',        // 【追加 0.2911】HTML はページ (md) か文字 (text) か
+  isHtml: false,
   treeMode: 'tree',      // 【追加 0.390】JSON・YAML・XML は木 (tree) か文字 (text) か
   treeFmt: null as ReturnType<typeof DataTree.formatOf>,
   isLx: false,           // 【追加 0.480】LandXML は「図」も (平面・縦断・横断)
@@ -164,6 +167,7 @@ const TextView_ = {
       if (typeof v.size === 'number' && v.size >= 8 && v.size <= 48) TextView.size = v.size;
       if (v.csvMode === 'text' || v.csvMode === 'table') TextView.csvMode = v.csvMode;
       if (v.mdMode === 'text' || v.mdMode === 'md') TextView.mdMode = v.mdMode;
+      if (v.htmlMode === 'text' || v.htmlMode === 'md') TextView.htmlMode = v.htmlMode;
       if (v.treeMode === 'text' || v.treeMode === 'tree' || v.treeMode === 'map' || v.treeMode === 'draw') TextView.treeMode = v.treeMode;
     } catch (e) { ignored('保存した設定を読めなければ既定のまま', e); }
     TextView.wrapChk.checked = TextView.wrap;
@@ -172,7 +176,7 @@ const TextView_ = {
       TextView.enc = TextView.encSel.value;
       TextView.render();
     });
-    pageEl('text-mode-table').addEventListener('click', () => TextView.setMode(TextView.isMd ? 'md' : (TextView.treeFmt ? 'tree' : 'table')));
+    pageEl('text-mode-table').addEventListener('click', () => TextView.setMode(TextView.isMd || TextView.isHtml ? 'md' : (TextView.treeFmt ? 'tree' : 'table')));
     pageEl('text-mode-text').addEventListener('click', () => TextView.setMode('text'));
     pageEl('text-mode-map').addEventListener('click', () => TextView.setMode('map'));   // 【追加 0.476】
     pageEl('text-mode-draw').addEventListener('click', () => TextView.setMode('draw'));   // 【追加 0.480】
@@ -180,7 +184,7 @@ const TextView_ = {
     TextView.applyStyle();
   },
   save() {
-    try { localStorage.setItem(TextView.KEY, JSON.stringify({ wrap: TextView.wrap, size: TextView.size, csvMode: TextView.csvMode, mdMode: TextView.mdMode, treeMode: TextView.treeMode })); } catch (e) { ignored('保存できない環境でも今のセッションは使える', e); }
+    try { localStorage.setItem(TextView.KEY, JSON.stringify({ wrap: TextView.wrap, size: TextView.size, csvMode: TextView.csvMode, mdMode: TextView.mdMode, htmlMode: TextView.htmlMode, treeMode: TextView.treeMode })); } catch (e) { ignored('保存できない環境でも今のセッションは使える', e); }
   },
   applyStyle() {
     const el = TextView.el;
@@ -198,7 +202,8 @@ const TextView_ = {
     TextView.guessed = false;
     if (TextView.bar) TextView.bar.hidden = true;
     if (TextView.el) TextView.el.textContent = '';
-    if (TextView.mdEl) TextView.mdEl.textContent = '';
+    if (TextView.mdEl) { TextView.mdEl.textContent = ''; TextView.mdEl.classList.remove('md-map'); }
+    HtmlPage.dispose();     // 【追加 0.2911】
     DataTree.dispose();     // 【追加 0.390】
     GeoMap.dispose();       // 【追加 0.476】
     LandXmlDraw.dispose();  // 【追加 0.480】
@@ -297,6 +302,7 @@ const TextView_ = {
     TextView.isCsv = ['csv', 'tsv', 'tab'].includes(ext);
     TextView.delimiter = ext === 'csv' ? ',' : (ext === 'tsv' || ext === 'tab' ? '\t' : null);
     TextView.isMd = ['md', 'markdown'].includes(ext);   // 【追加 0.183】
+    TextView.isHtml = HTML_EXTS.includes(ext);          // 【追加 0.2911】
     TextView.treeFmt = DataTree.formatOf(ext);          // 【追加 0.390】JSON・YAML・XML は木の形で見る
     TextView.ext = ext;
     // 【変更 0.851】中身を見る見分けは表 (TEXT_SNIFFS) の順に一度に行う (N7)。地図・LandXML・柱状図・土質試験・点群
@@ -305,7 +311,7 @@ const TextView_ = {
     TextView.isIfc = ext === 'ifc';   // 【追加 0.543】
     TextView.step = opts?.step || (Object.hasOwn(STEP_EXTS, ext) ? STEP_EXTS[ext] : null);   // 【修正 0.948】拡張子は表そのものの名前だけ (x.constructor を STEP にしない)
       // 【追加 0.756】.p21 でも中身が 3D の STEP なら (shell/preview-strategies の cad から)
-    TextView.mode = TextView.isIfc || TextView.step ? 'draw' : (TextView.isCsv ? TextView.csvMode : (TextView.isMd ? TextView.mdMode : (TextView.treeFmt ? TextView.treeMode : 'text')));
+    TextView.mode = TextView.isIfc || TextView.step ? 'draw' : (TextView.isCsv ? TextView.csvMode : (TextView.isMd ? TextView.mdMode : TextView.isHtml ? TextView.htmlMode : (TextView.treeFmt ? TextView.treeMode : 'text')));
     if (TextView.mode === 'map' && !TextView.isGeo) TextView.mode = 'tree';
     TextView.isLx = sniffed.isLx;
     TextView.isBed = sniffed.isBed;
@@ -328,9 +334,9 @@ const TextView_ = {
     mapBtn.hidden = !TextView.isGeo;
     mapBtn.title = (TextView.isGeo ? (ext === 'xml' ? 'GML' : DataTree.formatName(ext)) + ' を地図に描く' : '地図') + ' (インターネットに繋がっているときだけ。背景は国土地理院の地図)';
     const richBtn = pageEl('text-mode-table');
-    const what = TextView.isMd ? 'Markdown' : (TextView.treeFmt ? DataTree.formatName(ext) : 'CSV');
-    richBtn.textContent = TextView.isMd || TextView.treeFmt ? '整形' : '表';
-    richBtn.title = TextView.isMd ? 'Markdown を整形して見る' : (TextView.treeFmt ? what + ' を木の形で見る' : 'CSV を表で見る');
+    const what = TextView.isMd ? 'Markdown' : TextView.isHtml ? 'HTML' : (TextView.treeFmt ? DataTree.formatName(ext) : 'CSV');
+    richBtn.textContent = TextView.isHtml ? 'ページ' : TextView.isMd || TextView.treeFmt ? '整形' : '表';
+    richBtn.title = TextView.isHtml ? 'HTML をページの形で見る (スクリプトは動かさず、成果品の外のファイルは読みに行きません)' : TextView.isMd ? 'Markdown を整形して見る' : (TextView.treeFmt ? what + ' を木の形で見る' : 'CSV を表で見る');
     pageEl('text-mode-text').hidden = binMesh;
     pageEl('text-mode-text').title = (TextView.step ? STEP_FORMAT_NAME[TextView.step] : TextView.isIfc ? 'IFC' : what) + ' を文字のまま見る';
     TextView.mdEl.setAttribute('aria-label', TextView.treeFmt ? what + ' の木の表示領域' : 'Markdown の表示領域');
@@ -341,8 +347,8 @@ const TextView_ = {
     add('auto', '自動 (' + name(TextView.detected) + ')');
     for (const [v, label] of TextView.ENCODINGS) add(v, label);
     TextView.encSel.value = 'auto';
-    richBtn.hidden = !(TextView.isCsv || TextView.isMd || TextView.treeFmt);
-    TextView.modeBox.hidden = !(TextView.isCsv || TextView.isMd || TextView.treeFmt || TextView.isPts || TextView.isIfc || !!TextView.step || !!TextView.gridKind);
+    richBtn.hidden = !(TextView.isCsv || TextView.isMd || TextView.isHtml || TextView.treeFmt);
+    TextView.modeBox.hidden = !(TextView.isCsv || TextView.isMd || TextView.isHtml || TextView.treeFmt || TextView.isPts || TextView.isIfc || !!TextView.step || !!TextView.gridKind);
     TextView.bar.hidden = false;
     await TextView.render();
   },
@@ -403,8 +409,8 @@ const TextView_ = {
       const k = notes.indexOf('大きなファイルのため、先頭の 50 MB だけを表示しています');
       if (k >= 0) notes.splice(k, 1);
     }
-    if (mode === 'md' && text.length > TextView.MD_LIMIT) {
-      notes.push('大きな Markdown のため、整形せずに文字のまま表示しています');
+    if (mode === 'md' && text.length > (TextView.isHtml ? HTML_PAGE_CHARS : TextView.MD_LIMIT)) {
+      notes.push(TextView.isHtml ? '大きな HTML のため、ページにせずに文字のまま表示しています' : '大きな Markdown のため、整形せずに文字のまま表示しています');
       mode = 'text';
     }
     // 【追加 0.390】JSON・YAML・XML の木。読み取れなければ理由を出して文字のまま
@@ -439,6 +445,7 @@ const TextView_ = {
     if (mode !== 'draw') { LandXmlDraw.dispose(); BoringDraw.dispose(); IfcView.dispose(); StepView.dispose(); SoilTable.dispose(); GridView.dispose(); }   // 【変更 0.536】【変更 0.543】   // 【追加 0.480】
     if (mode !== 'points') PointView.dispose();   // 【追加 0.503】
     if (mode !== 'md' && mode !== 'tree' && mode !== 'map' && mode !== 'draw' && mode !== 'points') { mdEl.style.display = 'none'; mdEl.textContent = ''; DataTree.dispose(); }
+    if (mode !== 'md' || !TextView.isHtml) { HtmlPage.dispose(); if (mode !== 'map') mdEl.classList.remove('md-map'); }   // 【追加 0.2911】
     if (mode === 'points' && TextView.file) {   // 【追加 0.503】点の並びを 3D の点群で (ファイル全体を流し読みする)
       DataTree.dispose();
       OfficeView.dispose();
@@ -492,6 +499,26 @@ const TextView_ = {
       TextView.el.textContent = '';
       mdEl.style.display = 'block';
       mdEl.scrollTop = 0;
+    } else if (mode === 'md' && TextView.isHtml) {   // 【追加 0.2911】HTML をページの形で (formats/text/html-page)
+      OfficeView.dispose();
+      DataTree.dispose();
+      office.style.display = 'none';
+      TextView.el.style.display = 'none';
+      TextView.el.textContent = '';
+      mdEl.textContent = '';
+      mdEl.classList.add('md-map');
+      mdEl.style.display = 'flex';
+      const id = TextView.rec ? String(TextView.rec.id) : (TextView.file?.name || '');
+      void HtmlPage.show(mdEl, id, text, () => !isPreviewStale(token) && seq === TextView.seq && TextView.mode === 'md', id => goToId(id)).catch((e) => {
+        if (isPreviewStale(token) || seq !== TextView.seq) return;
+        devLog('HTML のページ', e);
+        TextView.note.textContent = 'ページにできなかったため、文字のまま表示しています';
+        TextView.note.hidden = false;
+        mdEl.classList.remove('md-map');
+        mdEl.style.display = 'none';
+        TextView.el.style.display = 'block';
+        TextView.fill(text);
+      });
     } else if (mode === 'md') {     // 【追加 0.183】Markdown の整形表示
       OfficeView.dispose();
       office.style.display = 'none';
@@ -606,6 +633,7 @@ const TextView_ = {
     TextView.mode = m;
     if (TextView.isCsv) { TextView.csvMode = m; TextView.save(); }
     if (TextView.isMd) { TextView.mdMode = m; TextView.save(); }
+    if (TextView.isHtml) { TextView.htmlMode = m; TextView.save(); }
     if (TextView.treeFmt) { TextView.treeMode = m; TextView.save(); }
     TextView.render();
   },
