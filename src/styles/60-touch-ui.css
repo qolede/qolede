@@ -245,6 +245,11 @@
         .pr-album-cover summary { cursor: pointer; font-weight: bold; }
         .pr-album-cv { display: flex; justify-content: space-between; gap: 8px; margin: 4px 0; }
         .pr-album-cv input { flex: 1; min-width: 0; max-width: 70%; font-size: 13px; }
+        .pr-album-edit { margin: 6px 0; padding-top: 4px; border-top: 1px solid #e0e6ea; }
+        .pr-album-edit summary { cursor: pointer; font-weight: bold; }
+        .pr-album-edit select { flex: 1; min-width: 0; max-width: 75%; }
+        .pr-album-edit-text { box-sizing: border-box; width: 100%; font: 13px/1.4 inherit; resize: vertical; }
+        .pr-album-edit-btns { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 4px; }
         .pr-album-checks { margin: 6px 0; padding: 4px 8px; border-inline-start: 3px solid #f9a825; background: #fff8e1; max-height: 150px; overflow: auto; }
         .pr-album-checks ul { margin: 2px 0 0; padding-inline-start: 1.4em; }
         .pr-album-busy { display: flex; align-items: center; gap: 8px; margin: 6px 0; font-weight: bold; }
@@ -271,6 +276,25 @@
       .pa-dv { flex: 1; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
       .pa-per2 .pa-dl { display: block; }
       .pa-per2 .pa-dk { display: block; width: auto; line-height: 1.3; }
+      /* 【追加 0.2743】第 2 段: 見開き (列を左右に)・写真の下に説明 (こま)・巻末の参考図と対応表 */
+      .pa-cols { display: flex; gap: 8mm; }
+      .pa-col { flex: none; }
+      .pa-grid { display: grid; column-gap: 4mm; row-gap: 4mm; align-content: start; }
+      .pa-cell { display: flex; flex-direction: column; min-width: 0; }
+      .pa-cell .pa-desc { margin-top: 1mm; }
+      .pa-hb { box-sizing: border-box; margin-bottom: 1mm; border-bottom: 0.3mm solid #333; font-size: 9pt; font-weight: bold; line-height: 4.4mm; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .pa-below .pa-desc { padding: 0.8mm 1.5mm; line-height: 1.25; }
+      .pa-below .pa-dl { padding: 0.2mm 0; }
+      .pa-below .pa-dk { width: auto; min-width: 4.8em; line-height: 1.4; }
+      .pa-dk:empty { display: none; }
+      .pa-ref-h { margin: 0 0 1.5mm; font-size: 13pt; font-weight: bold; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .pa-ref-no, .pa-ref-file { margin: 0 0 1mm; font-size: 9pt; line-height: 1.3; max-height: 7.5mm; overflow: hidden; overflow-wrap: anywhere; }
+      .pa-ref-frame { margin-top: 1mm; }
+      .pa-ref-tbl { width: 100%; border-collapse: collapse; font-size: 9pt; table-layout: fixed; }
+      .pa-ref-tbl th, .pa-ref-tbl td { border: 0.2mm solid #888; padding: 1mm 1.5mm; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+      .pa-ref-tbl th { background: #eee; font-weight: normal; }
+      .pa-ref-tbl th:first-child { width: 16mm; }
+      .pa-ref-tbl th:last-child { width: 32%; }
       .pa-cover { margin-top: 62mm; text-align: center; }
       .pa-cover h1 { margin: 0 0 22mm; font-size: 30pt; font-weight: bold; letter-spacing: 0.35em; }
       .pa-cover-tbl { margin: 0 auto; border-collapse: collapse; font-size: 13pt; text-align: left; }
