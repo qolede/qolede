@@ -1,0 +1,13 @@
+[package]
+name = "mpeg2"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+# 【追加 0.3441】MPEG-2 の動画 (.mpg・.mpeg・.vob・.m2v の映像 MPEG-2) の復号。映像は libmpeg2 0.5.1 (GPL-2.0 以降、c/libmpeg2。
+# 中心の 8 本だけで、CPU ごとの速い版 (MMX など) は入れない)、音 MP2 は pl_mpeg (MIT、../mpeg1/c/plm.c) の plm_audio。
+# build.rs が clang で wasm32 の .o にして繋ぐ (crate は使わない。clang が要る)。分け方 (プログラムストリーム) は TS (formats/media/mpeg-ps.ts)。
+# docs/wasm.txt の値は rustc 1.97.0・clang 18.1 で作ったもの。

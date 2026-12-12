@@ -155,7 +155,7 @@ Qolédé での扱い: 再生できるかは中身の符号化と WEBブラウ�
 | 3gp | 3GP | 第3世代携帯電話向けに策定された小型コンテナ形式。MP4 を簡略化し、低帯域・低性能端末向けに設計された。 | 3GPP TS 26.244 | https://en.wikipedia.org/wiki/3GP |
 | avi | AVI（Audio Video Interleave） | Microsoft の古典的コンテナ形式。RIFF ベースで映像と音声を交互に格納する。中の符号化は多種多様。 | Microsoft RIFF ベースの公開仕様 | https://ja.wikipedia.org/wiki/AVI |
 | wmv, asf | ASF / WMV | Microsoft のストリーミング向けコンテナ ASF と、その中の映像符号化 WMV。wmv ファイルの中身は通常 ASF コンテナ。 | Microsoft Advanced Systems Format 仕様 | https://ja.wikipedia.org/wiki/Advanced_Systems_Format |
-| mpg, mpeg | MPEG-1 / MPEG-2 プログラムストリーム | DVD などで使われた MPEG のファイル形。映像は MPEG-1 または MPEG-2（H.262）。デジタル放送のトランスポートストリーム（TS）とは別の形。 | MPEG-1（ISO/IEC 11172-1）、MPEG-2（ISO/IEC 13818-1、映像は ITU-T H.262） | https://en.wikipedia.org/wiki/MPEG_program_stream |
+| mpg, mpeg, vob, m2v | MPEG-1 / MPEG-2 プログラムストリーム | DVD などで使われた MPEG のファイル形 (vob は DVD ビデオの中のもの、m2v は映像だけのもの)。映像は MPEG-1 または MPEG-2（H.262）。デジタル放送のトランスポートストリーム（TS）とは別の形。Qolédé では 1 コマずつ復号して MP4 に作り直してから再生する。 | MPEG-1（ISO/IEC 11172-1）、MPEG-2（ISO/IEC 13818-1、映像は ITU-T H.262） | https://en.wikipedia.org/wiki/MPEG_program_stream |
 | mts, m2ts | MPEG-2 TS（AVCHD / BDAV） | ビデオカメラの AVCHD（mts）と Blu-ray の BDAV（m2ts）で使われるトランスポートストリーム。映像は主に H.264。 | MPEG-2 TS（ISO/IEC 13818-1 = ITU-T H.222.0）を AVCHD / BDAV で使うもの | https://en.wikipedia.org/wiki/MPEG_transport_stream |
 
 ## audio（音声）

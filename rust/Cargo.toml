@@ -3,7 +3,7 @@
 # 作り直すのは npm run wasm。できた .wasm は src/vendor/packs に置いてコミットするので、Rust が無くても npm run release は通る。
 [workspace]
 resolver = "2"
-members = ["jxl", "sevenz", "kernels", "mpeg1", "xdw"]   # 【追加 0.2662】xdw (DocuWorks、ezpzxdw-core を写して使う)。 【削除 0.1491】inflate (TypeScript にした)。【削除 0.1631】sha256 (kernels に入れた)
+members = ["jxl", "sevenz", "kernels", "mpeg1", "mpeg2", "xdw"]   # 【追加 0.2662】xdw (DocuWorks、ezpzxdw-core を写して使う)。 【削除 0.1491】inflate (TypeScript にした)。【削除 0.1631】sha256 (kernels に入れた)
 
 [profile.release]
 opt-level = 3

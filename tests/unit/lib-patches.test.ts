@@ -178,6 +178,7 @@ describe('台帳の外で書き換えない', () => {
       "jxl-jxr.ts from '../../../vendor/jxr/jxrlib.wasm.gz.b64.txt?pack'",
       "mediabunny.ts from '../../../vendor/mediabunny/mediabunny.mjs.gz.b64.txt?pack'",   // 【追加 0.3362】mediabunny (npm の束ねた版を書き換えない)
       "mpeg1.ts from '../../../vendor/mpeg1/mpeg1.wasm.gz.b64.txt?pack'",   // 【追加 0.1713】pl_mpeg (自前で組んだ wasm、書き換えない)
+      "mpeg2.ts from '../../../vendor/mpeg2/mpeg2.wasm.gz.b64.txt?pack'",   // 【追加 0.3441】libmpeg2・pl_mpeg (自前で組んだ wasm、書き換えない)
       "point-read.ts from '../../../vendor/lazperf/laz-perf.glue.gz.b64.txt?pack'",   // 【変更 0.1492】gzip + base64 にした
       "point-read.ts from '../../../vendor/lazperf/laz-perf.wasm.gz.b64.txt?pack'",
       "ppt-fallback.ts from '../../../vendor/pptjs/pptjs.mjs.gz.b64.txt?pack'",
