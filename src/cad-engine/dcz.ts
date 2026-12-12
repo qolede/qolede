@@ -365,6 +365,9 @@ export const DczReader = {
     // 【変更 0.1692】本体の行を読む小道具・表の読み取り・図形にする所を、この下の関数 (dczRows・readLayers・readLayerSections・
     //   readPartTable・findGroupTable・listRecords・reachGroups・assignParts・readImageNames・dczEmitter) に分けた
     //   (5 回目のリファクタリング。0.1691 までは 571 行の 1 つの関数。中身は字下げ以外そのまま)
+    // 【追加 0.2741】壊れた所の後ろを読み直す (dczRepair)
+    const fix = dczRepair(data);
+    if (fix.fixes) ParseWarn.skip('図形の本体', new Error('壊れた所を ' + fix.fixes + ' か所見つけ、その後ろを読み直した (' + fix.rows.map(r => r + ' 行目').join('・') + '。読めなかった ' + fix.dropped + ' 行は描かない)'));
     const rows = dczRows(data);
     const { nRows } = rows;
     const { layerNames, layerPens, layerLts, layerShown } = readLayers(rows);
@@ -451,6 +454,211 @@ export const DczReader = {
     return doc;
   }
 };
+
+// -------------------------------------------------------------------------------------------------
+// 【追加 0.2741】壊れた所の後ろを読み直す (DynaCAD の本体の 1 バイトの壊れで図面全体が描けなくなっていた。26 回目のレビューの「指摘にしなかったもの」)
+//   本体は「行ごとの XOR」で戻すので、どこかの行が 1 つ違うと、その列はその行から後ろの全部の行で同じ値 (δ) だけずれる。
+//   0 の省略の印 (4 バイト) が壊れたときは数十行で読む位置が自然に揃い直すが、揃うまでの間に読んだ行のずれが、後ろの全部の行に
+//   列ごとの一定の XOR として残る (見本 10 個で 1 バイトずつ 400 回壊して確かめた。揃い直すまで 0〜267 組)。
+//   そこで、ほとんど 0 の列 (見出しの 1・2・6・7 バイト目など) が、ある行から後ろずっと同じ 0 でない値になっている所を探し、
+//   その行から後ろの全部の列を、前の行々と値の分布が合う XOR で戻す。揃い直すまでの間の行 (でたらめ) は 0 にして読まない。
+//   壊れていない図面では何もしない (列が後ろずっと 0 でない一定の値になることは無い。見本 310 個で確かめた)
+// -------------------------------------------------------------------------------------------------
+const REPAIR_ZERO = [1, 2, 6, 7, 3, 5, 9, 10, 11, 13, 14, 15, 4, 8, 12];   // 0 の多い列 (見本で 6〜10 割が 0)
+const REPAIR_STRICT = [1, 2, 6, 7];   // ほとんど必ず 0 の列 (見本で 97〜100 %)
+const REPAIR_MAX = 8;
+const DCZ_REPAIR_TAIL = 256;   // 本体の終わりから、この行数の中は直さない
+const dczTypeOk = (t: number) => t === 0x10 || (t >= 0x80 && t <= 0xa5);
+// 図形の種類ごとの記録の行の数 (見本 10 個の 4 万件で決まっていたもの。0 は 4 行以上ならどれでも)
+const DCZ_TYPE_ROWS: Record<number, number[]> = { 0x81: [2, 3], 0x85: [6, 7], 0x8b: [7, 9], 0x8a: [4], 0x10: [7], 0x95: [5], 0x88: [6], 0x8c: [5], 0x96: [6], 0x97: [6], 0x8d: [8], 0x86: [5], 0x94: [7, 8], 0x82: [0], 0x83: [0], 0x8e: [0], 0x90: [0], 0x98: [0], 0x93: [0], 0x91: [0] };
+const dczTypeFits = (t: number, n: number) => { const a = DCZ_TYPE_ROWS[t]; return !!a && (a[0] === 0 ? n >= 4 : a.includes(n)); };
+/** 0/1 の並び on (その行が「後ろの形」か) から、前は 0・後ろは 1 にいちばん合う区切り k と、後ろの 1 の割合・前の 1 の割合 */
+function dczSplit(on: Uint8Array, w: Uint8Array | null, from: number, N: number) {
+  let best = -1, bestS = 0, s = 0;
+  // S(k) = Σ_{r≥k} (on ? 1 : -1) を後ろから足す (重み w が 0 の行は数えない)
+  for (let r = N - 1; r >= from; r--) {
+    if (w && !w[r]) continue;
+    s += on[r] ? 1 : -1;
+    if (s > bestS) { bestS = s; best = r; }
+  }
+  if (best < 0) return null;
+  let a = 0, an = 0, b = 0, bn = 0;
+  for (let r = from; r < N; r++) { if (w && !w[r]) continue; if (r < best) { bn++; b += on[r]; } else { an++; a += on[r]; } }
+  return { k: best, after: an ? a / an : 0, before: bn ? b / bn : 0, n: an };
+}
+/** 0 の多い列 c が、ある行から後ろずっと 0 でない同じ値 v になっているなら、その行と v */
+function dczZeroShift(data: Uint8Array, N: number, c: number, from: number): { k: number; v: number } | null {
+  // 先に後ろの 1/16 で 0 が多いか見る (壊れていなければここで終わる)
+  { const q = N - ((N - from) >> 4); let z = 0; for (let r = q; r < N; r++) if (!data[r * ROW + c]) z++; if (z * 2 > N - q) return null; }
+  const half = from + ((N - from) >> 1);
+  const cnt = new Uint32Array(256);
+  for (let r = half; r < N; r++) cnt[data[r * ROW + c]]++;
+  let v = 0, n = 0;
+  for (let x = 1; x < 256; x++) if (cnt[x] > n) { n = cnt[x]; v = x; }
+  if (!v || n <= cnt[0] || n < 16) return null;
+  const on = new Uint8Array(N), w = new Uint8Array(N);
+  for (let r = from; r < N; r++) { const x = data[r * ROW + c]; if (x === v || x === 0) { w[r] = 1; on[r] = x === v ? 1 : 0; } }
+  const sp = dczSplit(on, w, from, N);
+  // 後ろは 8 割以上が v、前は 2 割未満 (前が 16 行未満なら前は問わない)
+  if (!sp || sp.n < 16 || sp.after < 0.8 || sp.before > 0.2) return null;
+  return { k: sp.k, v };
+}
+/** 見出しの行の種類 (0 列目) が、ある行から後ろずっと図形の種類でなくなっているなら、その行 */
+function dczTypeShift(data: Uint8Array, N: number, from: number): number {
+  // 先に後ろの 1/4 だけを見る (壊れていなければここで終わる)
+  let h = 0, bad = 0;
+  for (let r = N - ((N - from) >> 2); r < N; r++) { const o = r * ROW; if (data[o + 3] & 0x80) { h++; if (!dczTypeOk(data[o])) bad++; } }
+  if (h < 16 || bad < h * 0.7) return -1;
+  const on = new Uint8Array(N), w = new Uint8Array(N);
+  for (let r = from; r < N; r++) {
+    const o = r * ROW;
+    if (!(data[o + 3] & 0x80)) continue;
+    w[r] = 1;
+    on[r] = dczTypeOk(data[o]) ? 0 : 1;
+  }
+  const sp = dczSplit(on, w, from, N);
+  return sp && sp.n >= 16 && sp.after >= 0.8 && sp.before < 0.2 ? sp.k : -1;
+}
+/** 座標 (base バイト目からの double) が、ある行から後ろずっと図形の大きさとしておかしな数になっているなら、その行 (指数の 1 バイトだけが壊れたとき) */
+function dczCoordShift(data: Uint8Array, N: number, base: number, from: number): number {
+  const dv = new DataView(data.buffer, data.byteOffset, data.byteLength);
+  const insane = (r: number) => { const x = dv.getFloat64(r * ROW + base, true); return x === 0 || (Number.isFinite(x) && Math.abs(x) < DCZ_SANE_COORD && Math.abs(x) > 1e-6) ? 0 : 1; };
+  // 先に後ろの 1/4 だけを見る (壊れていなければここで終わる)
+  let bad = 0;
+  const q0 = N - ((N - from) >> 2);
+  for (let r = q0; r < N; r++) bad += insane(r);
+  if (N - q0 < 32 || bad < (N - q0) * 0.6) return -1;
+  const on = new Uint8Array(N);
+  for (let r = from; r < N; r++) on[r] = insane(r);
+  const sp = dczSplit(on, null, from, N);
+  return sp && sp.n >= 32 && sp.after >= 0.7 && sp.after - sp.before >= 0.45 ? sp.k : -1;
+}
+/** 列 c の値の分布 (a〜b 行) */
+function dczHist(data: Uint8Array, c: number, a: number, b: number) {
+  const h = new Float64Array(256);
+  for (let r = a; r < b; r++) h[data[r * ROW + c]]++;
+  const n = Math.max(1, b - a);
+  for (let x = 0; x < 256; x++) h[x] /= n;
+  return h;
+}
+/** k 行目から後ろの読みやすさ: 図形の種類と行の数の決まった形に合う記録で覆われる行の割合 (q) と、その記録の行のうち座標がまともな数の割合 (c) */
+function dczQuality(data: Uint8Array, N: number, k: number, D: Uint8Array | null) {
+  const dv = new DataView(data.buffer, data.byteOffset, data.byteLength);
+  const tmp = new Uint8Array(8), tv = new DataView(tmp.buffer);
+  const b = (r: number, c: number) => data[r * ROW + c] ^ (D ? D[c] : 0);
+  const dbl = (r: number, base: number) => { if (!D) return dv.getFloat64(r * ROW + base, true); for (let i = 0; i < 8; i++) tmp[i] = b(r, base + i); return tv.getFloat64(0, true); };
+  const sane = (x: number) => x === 0 || (Number.isFinite(x) && Math.abs(x) < DCZ_SANE_COORD && Math.abs(x) > 1e-6);
+  const end = Math.min(N, k + 65536);
+  let cov = 0, rows = 0, good = 0;
+  for (let r = k; r < end;) {
+    const n = b(r, 4) | (b(r, 5) << 8) | (b(r, 6) << 16) | (b(r, 7) << 24);
+    if ((b(r, 3) & 0x80) && n > 0 && n < 4096 && r + n <= N && dczTypeFits(b(r, 0), n)) {
+      cov += n;
+      for (let q = r + 1; q < r + n && q < end; q++) { rows++; if (sane(dbl(q, 16)) && sane(dbl(q, 24))) good++; }
+      r += n;
+    } else r++;
+  }
+  return { q: cov / Math.max(1, end - k), c: rows ? good / rows : 0 };
+}
+/** 壊れた所を探して後ろを戻す。返すのは直した所の数・0 にした (読まない) 行の数・直した所の行 */
+export function dczRepair(data: Uint8Array): { fixes: number; dropped: number; rows: number[] } {
+  const N = Math.floor(data.length / ROW);
+  const out = { fixes: 0, dropped: 0, rows: [] as number[] };
+  if (N < 64) return out;
+  let from = 0;
+  for (let it = 0; it < REPAIR_MAX; it++) {
+    let k = -1;
+    const zs = new Map<number, { k: number; v: number }>();
+    for (const c of REPAIR_ZERO) { const f = dczZeroShift(data, N, c, from); if (f) { zs.set(c, f); if (k < 0 || f.k < k) k = f.k; } }
+    const kt = dczTypeShift(data, N, from);
+    if (kt >= 0 && (k < 0 || kt < k)) k = kt;
+    for (const base of [16, 24]) { const kc = dczCoordShift(data, N, base, from); if (kc >= 0 && (k < 0 || kc < k)) k = kc; }
+    // 本体の終わりの数百行は図形の記録でない表 (見本 570 個のうち 4 個で、ここを壊れた所と見誤った) なので、そこは直さない
+    if (k < 0 || N - k < Math.min(DCZ_REPAIR_TAIL, N >> 2)) break;
+    const D = new Uint8Array(ROW);
+    const b1 = Math.max(0, k - 32), b0 = from;
+    const a0 = Math.min(N, k + 320);   // 揃い直すまでのでたらめな行は分布に入れない
+    for (let c = 0; c < ROW; c++) {
+      const z = zs.get(c);
+      if (z && Math.abs(z.k - k) < 400) { D[c] = z.v; continue; }
+      const hb = b1 - b0 >= 64 ? dczHist(data, c, b0, b1) : null;
+      const ha = dczHist(data, c, a0 < N - 16 ? a0 : k, N);
+      const ov = (d: number) => { let s = 0; for (let x = 0; x < 256; x++) s += Math.min(hb ? hb[x] : (x === 0 ? 1 : 0), ha[x ^ d]); return s; };
+      let best = 0, bestOv = ov(0);
+      for (let d = 1; d < 256; d++) { const o = ov(d); if (o > bestOv) { bestOv = o; best = d; } }
+      if (best && bestOv >= ov(0) + 0.1) D[c] = best;
+    }
+    const lo = a0 < N - 16 ? a0 : k, hi = Math.min(N, lo + 8192);
+    const U = (r: number, c: number) => data[r * ROW + c] ^ D[c];
+    const isH = (r: number) => (U(r, 3) & 0x80) !== 0;
+    // 行の数の列 (4 バイト目): 見出しから行の数だけ進んだ所が次の見出しになる δ (記録の鎖がつながる)
+    if (D[4] || zs.has(4) || it === 0) {
+      const heads: number[] = [];
+      for (let r = lo; r < hi; r++) if (isH(r) && !U(r, 5) && !U(r, 6) && !U(r, 7)) heads.push(r);
+      const chain = (d: number) => { let n = 0; for (const r of heads) { const q = r + (data[r * ROW + 4] ^ d); if (q > r && q < N && isH(q)) n++; } return n; };
+      let best = D[4], bestN = chain(D[4]);
+      for (let d = 0; d < 256; d++) { const n = chain(d); if (n > bestN + heads.length * 0.05) { bestN = n; best = d; } }
+      D[4] = best;
+    }
+    // 種類の列: 見出しの行の種類と行の数の組が、図形の種類ごとの決まった形に合う δ (種類どうしの取り違えも分かる)
+    {
+      const heads: number[] = [];
+      for (let r = lo; r < hi; r++) if (isH(r) && !U(r, 5) && !U(r, 6) && !U(r, 7)) heads.push(r);
+      const fit = (d: number) => { let n = 0; for (const r of heads) if (dczTypeFits(data[r * ROW] ^ d, U(r, 4))) n++; return n; };
+      let best = D[0], bestN = fit(D[0]);
+      for (let d = 0; d < 256; d++) { const n = fit(d); if (n > bestN + heads.length * 0.02) { bestN = n; best = d; } }
+      D[0] = best;
+    }
+    // 座標 (16〜23・24〜31 バイト目の double) の上の 2 バイト: 図形の大きさとしてまともな数になり、壊れた所より前の図形の
+    //   広がりに入る δ を選び直す (符号の取り違えで図面が裏返らないように)
+    const dv = new DataView(data.buffer, data.byteOffset, data.byteLength);
+    for (const base of [16, 24]) {
+      const vals: number[] = [];
+      for (let r = Math.max(from, b1 - 8192); r < b1; r++) { const x = dv.getFloat64(r * ROW + base, true); if (x !== 0 && Number.isFinite(x) && Math.abs(x) < DCZ_SANE_COORD && Math.abs(x) > 1e-6) vals.push(x); }
+      vals.sort((p, q) => p - q);
+      const vlo = vals.length >= 32 ? vals[Math.floor(vals.length * 0.02)] : -Infinity, vhi = vals.length >= 32 ? vals[Math.floor(vals.length * 0.98)] : Infinity;
+      const pad = Number.isFinite(vlo) ? (vhi - vlo) * 0.5 + 1 : 0;
+      const tmp = new Uint8Array(8), tv = new DataView(tmp.buffer);
+      const score = (d22: number, d23: number) => {
+        let n = 0, inR = 0;
+        for (let r = lo; r < hi; r++) {
+          const o = r * ROW + base;
+          for (let i = 0; i < 6; i++) tmp[i] = data[o + i] ^ D[base + i];
+          tmp[6] = data[o + 6] ^ d22; tmp[7] = data[o + 7] ^ d23;
+          const x = tv.getFloat64(0, true);
+          if (x === 0 || (Number.isFinite(x) && Math.abs(x) < DCZ_SANE_COORD && Math.abs(x) > 1e-6)) { n++; if (x === 0 || (x >= vlo - pad && x <= vhi + pad)) inR++; }
+        }
+        return n + inR;
+      };
+      let b22 = D[base + 6], b23 = D[base + 7], bestN = score(b22, b23);
+      for (const x23 of [0, 0x40, 0x80, 0xc0, 0x3f, 0x7f, 0xbf, 0xff, 0x01, 0x81]) for (const x22 of [0, 0x10, 0x20, 0x30, 0x40, 0x80, 0xf0, 0x08]) {
+        const n = score(D[base + 6] ^ x22, D[base + 7] ^ x23);
+        if (n > bestN) { bestN = n; b22 = D[base + 6] ^ x22; b23 = D[base + 7] ^ x23; }
+      }
+      D[base + 6] = b22; D[base + 7] = b23;
+    }
+    if (D.every(x => x === 0)) break;
+    // 戻した方が記録として読める行が増えるときだけ戻す (壊れていない図面の後ろの表などを動かさない)
+    const q0 = dczQuality(data, N, k, null), q1 = dczQuality(data, N, k, D);
+    //   記録の形や座標に出ない列 (部品の番号・文字の位置など) だけが、ほとんど 0 の列としてはっきりずれているときも戻す
+    const onlyZero = D.every((d, c) => !d || (c !== 8 && c !== 12 && zs.has(c) && Math.abs(zs.get(c)!.k - k) < 400));   // 8・12 バイト目は図面の後ろの方で 0 でない値が続くことがある (見本 4 個)
+    const better = q1.q >= 0.5 && (q1.q >= q0.q + 0.15 || (q1.q >= q0.q - 0.02 && q1.c >= q0.c + 0.3));
+    const same = onlyZero && k - from >= 256 && q1.q >= q0.q - 0.02 && q1.c >= q0.c - 0.02;   // 前に 256 行以上あって 0 の多さが分かるとき (.pzd の頭の表で見誤った)
+    if (!better && !same) { from = k + Math.min(DCZ_REPAIR_TAIL, N >> 2); continue; }
+    for (let r = k; r < N; r++) { const o = r * ROW; for (let c = 0; c < ROW; c++) data[o + c] ^= D[c]; }
+    // 揃い直すまでの行 (戻した後も、ほとんど必ず 0 の列に 0 でない値が 2 つ以上ある行) を 0 にする
+    for (let r = Math.max(from, k - 64); r < Math.min(N, k + 320); r++) {
+      const o = r * ROW;
+      let bad = 0;
+      for (const c of REPAIR_STRICT) if (data[o + c]) bad++;
+      if (bad >= 2) { data.fill(0, o, o + ROW); out.dropped++; }
+    }
+    out.fixes++;
+    out.rows.push(k);
+    from = k + 1;
+  }
+  return out;
+}
 
 // -------------------------------------------------------------------------------------------------
 // 【追加 0.1692】DczReader.parse の中身を分けたもの (5 回目のリファクタリング。中身は 0.1691 の parse から字下げ以外そのまま)
