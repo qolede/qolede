@@ -376,7 +376,11 @@ function xfOf(set: OdsStyleSet, p: OdsProps, fmtCode: string | null): XlXf {
     t: c['border-top'] !== undefined ? odfBorder(c['border-top']) : all4,
     b: c['border-bottom'] !== undefined ? odfBorder(c['border-bottom']) : all4
   };
-  const hasBorder = !!(border.l || border.r || border.t || border.b);
+  // 【追加 0.3483】斜線 (style:diagonal-bl-tr・style:diagonal-tl-br)
+  const up = c['diagonal-bl-tr'] ? odfBorder(c['diagonal-bl-tr']) : null, down = c['diagonal-tl-br'] ? odfBorder(c['diagonal-tl-br']) : null;
+  if (up) border.up = up;
+  if (down) border.down = down;
+  const hasBorder = !!(border.l || border.r || border.t || border.b || border.up || border.down);
   const ta = p.para['text-align'];
   const fix = c['text-align-source'] !== 'value-type';
   const h = ta && fix ? (H_ALIGN[ta] || null) : null;

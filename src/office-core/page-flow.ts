@@ -1,4 +1,4 @@
-import { EMU_PER_PX, OfficeError, ooxmlAll, ooxmlAttr, fontStack, imagePlaceholder, ooxmlChild, ooxmlChildren, ooxmlNum, onOff, ooxmlPath, ptToPx, readRels, ooxmlRelId, safeUrl, svgEl, ooxmlText } from './prelude';
+import { EMU_PER_PX, OfficeError, diagonalLinesCss, ooxmlAll, ooxmlAttr, fontStack, imagePlaceholder, ooxmlChild, ooxmlChildren, ooxmlNum, onOff, ooxmlPath, ptToPx, readRels, ooxmlRelId, safeUrl, svgEl, ooxmlText } from './prelude';
 import { htmlEl } from '../common/html';   // 【変更 0.1674】0.1673 までは office-core/prelude
 import { ommlParaMaths, ommlToMath } from './omml';
 import { mathDom } from './odf-math';
@@ -704,6 +704,9 @@ const docxFlow = {
         td.style.borderLeft = edge('left', 'left', 'insideV', cell.g === 0);
         td.style.borderRight = edge('right', 'right', 'insideV', cell.g + cell.span >= gEnd);
         if (shd) td.style.backgroundColor = shd;
+        // 【追加 0.3483】セルの斜線 (tcBorders の tl2br・tr2bl。表の様式の斜線は Word も描かない)。0.3482 までは描かなかった (I5)
+        const dg = (b: WBorder | null | undefined) => b && !b.none ? { w: Math.max(0.5, (b.sz || 4) / 8) * 96 / 72, color: b.color || '#000000' } : null;
+        if (dg(tb.tl2br) || dg(tb.tr2bl)) td.style.backgroundImage = diagonalLinesCss(dg(tb.tr2bl), dg(tb.tl2br));
         if (va) td.style.verticalAlign = va === 'center' ? 'middle' : (va === 'bottom' ? 'bottom' : 'top');
         td.style.padding = twPx(mar.top) + 'px ' + twPx(mar.right) + 'px ' + twPx(mar.bottom) + 'px ' + twPx(mar.left) + 'px';
         let host: HTMLElement = td;
