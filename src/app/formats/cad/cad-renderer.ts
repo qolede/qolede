@@ -2273,6 +2273,35 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     ctx.fill();
   }
   /** 【変更 0.1673】1 行の文字を描く。0.1672 までは renderEntity の中にあった (中身は同じ) */
+  /**
+   * 【追加 0.2563】1 行の文字の飾り (下線・上線・取り消し線) を引く。今の座標系 (回転・幅の倍率・斜体を掛けた後) で、x・y は fillText に渡した位置、
+   * 揃え・基準線は ctx の textAlign・textBaseline のまま。太さは字の大きさの 1/16 (1 画素以上)、色は字と同じ (fillStyle)
+   */
+  _strokeDeco(line: string, ranges: { bits: number; s: number; e: number }[] | undefined, x: number, y: number, fontSize: number) {
+    if (!ranges || !ranges.length || !line) return;
+    const ctx = this.ctx;
+    const w = ctx.measureText(line).width;
+    const al = ctx.textAlign, bl = ctx.textBaseline;
+    const x0 = al === 'center' ? x - w / 2 : (al === 'right' || al === 'end') ? x - w : x;
+    // 字の上端・下端は書体の値 (無ければ大きさの 0.88・0.12 とみなす) で、基準線からの位置にする
+    const m = ctx.measureText('M');
+    const asc = Number.isFinite(m.fontBoundingBoxAscent) && m.fontBoundingBoxAscent > 0 ? m.fontBoundingBoxAscent : fontSize * 0.88;
+    const desc = Number.isFinite(m.fontBoundingBoxDescent) && m.fontBoundingBoxDescent >= 0 ? m.fontBoundingBoxDescent : fontSize * 0.12;
+    const base = bl === 'top' || bl === 'hanging' ? y + asc : bl === 'middle' ? y + (asc - desc) / 2 : bl === 'bottom' || bl === 'ideographic' ? y - desc : y;
+    ctx.save();
+    ctx.setLineDash([]);
+    ctx.strokeStyle = ctx.fillStyle;
+    ctx.lineWidth = Math.max(1, fontSize / 16);
+    ctx.beginPath();
+    for (const r of ranges) {
+      const a = x0 + (r.s > 0 ? ctx.measureText(line.slice(0, r.s)).width : 0), b = x0 + ctx.measureText(line.slice(0, r.e)).width;
+      if (r.bits & 1) { ctx.moveTo(a, base + desc * 0.6); ctx.lineTo(b, base + desc * 0.6); }
+      if (r.bits & 2) { ctx.moveTo(a, base - asc * 0.98); ctx.lineTo(b, base - asc * 0.98); }
+      if (r.bits & 4) { ctx.moveTo(a, base - asc * 0.35); ctx.lineTo(b, base - asc * 0.35); }
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
   _paintText(ent: CadText, effectiveScale: number) {
     const ctx = this.ctx;
     // 【追加 0.1232】JWW の文字の背景 (見出しの m_nMojiBG の一の位)。2 = 字の輪郭を背景色で縁取る、3 = 文字の範囲 (増寸法 pad mm 広げる) を背景色で塗る。
@@ -2318,6 +2347,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
         ctx.rotate(Math.atan2(b[1] - a[1], b[0] - a[0]));
         if (mw > 0.01) { const k = dist / mw; ctx.scale(k, ent.ha === 3 ? k : 1); }
         fillT(t1, 0, 0);
+        this._strokeDeco(t1, ent.decoLines()?.[0], 0, 0, fs);   // 【追加 0.2563】
         ctx.restore();
         return;
       }
@@ -2422,9 +2452,11 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
       ctx.restore();
       return;
     }
+    const deco = ent.decoLines();   // 【追加 0.2563】下線・上線・取り消し線 (SXF・JWW の文字と縦書き・字ごとに置く文字は飾らない)
     if (lines.length <= 1) {
       ctx.textBaseline = (va === 1) ? "bottom" : (va === 2 ? "middle" : (va === 3 ? "top" : "alphabetic"));
       fillT(lines[0] || "", 0, 0);
+      if (deco) this._strokeDeco(lines[0] || "", deco[0], 0, 0, fontSize);
     } else {
       ctx.textBaseline = "alphabetic";
       const lineH = fontSize * 1.2;
@@ -2433,6 +2465,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
       const startY = (va === 1) ? -totalH : (va === 2 ? -totalH / 2 : (va === 3 ? 0 : 0));
       for (let i = 0; i < lines.length; i++) {
         fillT(lines[i], 0, startY + i * lineH);
+        if (deco) this._strokeDeco(lines[i], deco[i], 0, startY + i * lineH, fontSize);
       }
     }
     ctx.restore();
@@ -2462,8 +2495,10 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     const step = fontSize * (ent.lineSpacing() || 1.2);
     const totalH = step * lines.length;
     let offsetY = vAp === 0 ? 0 : (vAp === 1 ? -totalH / 2 : -totalH);
+    const deco = ent.decoLines();   // 【追加 0.2563】下線・上線・取り消し線
     for (let i = 0; i < lines.length; i++) {
       ctx.fillText(lines[i], 0, offsetY + i * step);
+      if (deco) this._strokeDeco(lines[i], deco[i], 0, offsetY + i * step, fontSize);
     }
     ctx.restore();
   }
