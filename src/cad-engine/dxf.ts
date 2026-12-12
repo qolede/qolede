@@ -1158,7 +1158,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
   // -------------------------------------------------------------------------------------------------
   // 【追加 0.580】HATCH の境界を順に読む。91 (境界の数) の後に、92 (種類)・折れ線または辺の列が続く。
   // 0.579 は 10・20 の組を全部頂点として拾っていたので、円弧の辺の中心やスプラインの制御点まで線でつないでいた
-  static readHatchPaths(codes: DxfCode[]) {
+  static readHatchPaths(codes: DxfCode[], flags?: number[]) {
     const i91 = codes.findIndex(gc => gc.code === 91);
     if (i91 < 0) return null;
     const loops: Point2D[][] = [];
@@ -1226,7 +1226,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
           } else break;
         }
       }
-      if (loop.length) loops.push(loop);
+      if (loop.length) { loops.push(loop); flags?.push(flag); }
     }
     return loops;
   }
@@ -1908,8 +1908,12 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     if (cL.length) loops.push(cL);
     // 【変更 0.580】辺の種類どおりに読めれば、そちらを使う (読めなければ上の拾い方のまま)
     let paths: Point2D[][] | null = null;
-    try { paths = this.readHatchPaths(codes); } catch (e) { ParseWarn.skip("DxfReader.readHatchPaths", e); }
+    const pFlags: number[] = [];
+    try { paths = this.readHatchPaths(codes, pFlags); } catch (e) { ParseWarn.skip("DxfReader.readHatchPaths", e); }
     if (paths?.length) { loops.length = 0; for (const l of paths) loops.push(l); }
+    // 【追加 0.2605】文字の枠の境界 (92 の 8) は、どこにあっても塗らない (中の文字を見せる)。不透明に塗るようにしたので、穴の中の文字の枠が
+    //   1 つおきの規則で塗られて文字が隠れた (ezdxf の hatch_text_box_in_hole.dxf)
+    const tb = paths?.length === pFlags.length ? pFlags.flatMap((f, k) => (f & 8 ? [k] : [])) : [];
     // 【修正 0.209】塗りつぶし (70 の 1 ビット目、または模様の名前が SOLID) は塗りとして描く。0.208 は全部を線のハッチにしていた。
     // 線の向きと間隔は 1 本目の模様の線 (53 = 角度、45・46 = 次の線へのずれ) から取る。0.208 は 53 (角度) を間隔にしていた。
     const hPat = this.getStr(codes, 2, "SOLID");
@@ -1945,6 +1949,10 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     // (内側も塗る指定で穴が開いた)、模様は 1 本目の線の組だけを描いた (0.680 のレビューの DXF ハッチング方式・複数線ハッチング)
     const hs = this.getNum(codes, 75, 0);
     if (hs === 1 || hs === 2) hatch.style = hs;
+    // 【追加 0.2605】塗りつぶしは図面どおり不透明に塗り、境界の線は引かない (AutoCAD・ezdxf・dxf-viewer と同じ。透明度 440 は色に入る)。
+    //   0.2604 までは 30% の薄さで塗って境界を引き、凡例の色や黒い塗りが薄く、境界の図形を消した図面で無い線が出た (dxf-oss-1212 の I7)
+    if (hSolid) hatch.opaque = true;
+    if (tb.length && tb.length < loops.length) hatch.textBoxes = tb;
     if (!hSolid) { const pl = DxfReader.hatchPatLines(codes); if (pl.length) hatch.patLines = pl; }
     if (isMP && lineProps) return mpolygonParts(hatch, loops, lineProps).map(e => this.flipByCodes(e, codes));
     return hatch;

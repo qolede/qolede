@@ -2679,7 +2679,11 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     const ctx = this.ctx;
     // mathacad/renderer/svg/SvgRenderer.java の renderHatch()/renderHatchLines() 相当。
     // SOLIDは半透明フィル+輪郭線、LINE_PATTERN/PREDEFINEDは輪郭線+内部ハッチ線を描画する。
-    const loops = ent.boundaries().filter(loop => loop.length >= 3);
+    // 【変更 0.2605】文字の枠の境界は塗りから外し、あとで切り抜く
+    const tbSet = ent.textBoxes ? new Set(ent.textBoxes) : null;
+    const all = ent.boundaries();
+    const loops = all.filter((loop, k) => loop.length >= 3 && !tbSet?.has(k));
+    const tbLoops = tbSet ? all.filter((loop, k) => loop.length >= 3 && tbSet.has(k)) : [];
     if (loops.length > 0) {
       const boundaryPath = new Path2D();
       // 【追加 0.706】ハッチングの方式 (DXF の 75): 1 = いちばん外側の輪とその内の島まで、2 = いちばん外側の輪だけ (中も全部塗る)。
@@ -2701,6 +2705,20 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
         }
         boundaryPath.closePath();
       }
+      if (tbLoops.length) {
+        // 画面より広い四角と文字の枠を 1 つおきで切り抜くと、文字の枠の外だけが残る (座標は画面の上。変換は掛かっていない)
+        const cut = new Path2D();
+        const cw = ctx.canvas.width, chh = ctx.canvas.height, pad = Math.max(cw, chh) * 4;
+        cut.rect(-pad, -pad, cw + 2 * pad, chh + 2 * pad);
+        for (const loop of tbLoops) {
+          const p0 = this.toScreen(loop[0].x, loop[0].y, this._scratchPt1);
+          cut.moveTo(p0[0], p0[1]);
+          for (let i = 1; i < loop.length; i++) { const p = this.toScreen(loop[i].x, loop[i].y, this._scratchPt1); cut.lineTo(p[0], p[1]); }
+          cut.closePath();
+        }
+        ctx.save();
+        ctx.clip(cut, 'evenodd');
+      }
       if (ent.opaque) {
         ctx.fill(fillPath, 'evenodd');   // 【追加 0.605】JWW の円のソリッドは四角のソリッドと同じく、濃く塗るだけ
       } else if (ent.hType === CadHatch.HatchType.SOLID) {
@@ -2719,6 +2737,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
         if (ent.patLines && (ent.patLines.length > 1 || ent.patLines.some(l => l.dash.length > 0))) {
           this.drawHatchPatLines(ctx, ent.patLines, b);
           ctx.restore();
+          if (tbLoops.length) ctx.restore();
           return;
         }
         const angleRad = (ent.ang || 0) * Math.PI / 180;
@@ -2744,6 +2763,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
         }
         ctx.restore();
       }
+      if (tbLoops.length) ctx.restore();
     }
   }
   /** 【変更 0.1673】定義の見つからないブロックの挿入を描く。0.1672 までは renderEntity の中にあった (中身は同じ) */
