@@ -191,7 +191,7 @@ git commit -m "Qolédé 0.NNN: 何を変えたか"
 | formats/office/doc-fallback・formats/office/ppt-fallback | .doc の 3 番目の予備 (@file-viewer/doc) と .ppt の予備 (@file-viewer/ppt)。0.1082・0.1085 から |
 | formats/media/ts-remux・formats/media/avi | AVCHD (.mts・.m2ts) を MP4 に詰め替える所と、AVI (Motion JPEG) を MP4 に作り直す所 (mediabunny)、再生できない動画の中の方式の名前 (0.3112 から MP4・3GP の標本の記述も読む)。0.1117・0.1121 から |
 | formats/media/mpeg-kind・formats/media/mpeg1 | MPEG のプログラムストリームと MPEG-1・MPEG-2 の見分け、MPEG-1 (.mpg) を pl_mpeg (WebAssembly) で読んで MP4 に作り直す所。0.1713 から |
-| formats/media/mpeg-ps・formats/media/mpeg2 | MPEG のプログラムストリームを映像と音 (MP2・AC-3・LPCM) に分ける所、MPEG-2 (.mpg・.vob・.m2v) を libmpeg2 (WebAssembly) で読んで MP4 に作り直す所。0.3461 から |
+| formats/media/mpeg-ps・formats/media/mpeg2 | MPEG のプログラムストリームを映像と音 (MP2・AC-3・LPCM) に分ける所、MPEG-2 (.mpg・.vob・.m2v) を libmpeg2 (WebAssembly) で読んで MP4 に作り直す所。0.3461 から。0.3721 から映像が MPEG-2 の MPEG-TS (.mts・.m2ts。音は MP2・AC-3・AAC) と頭が切れたプログラムストリームも (TS の番組の表は mpeg-kind) |
 | formats/image/jpeg-fallback・formats/image/jpx-reduce | ブラウザが描けない JPEG の予備 (libjpeg-turbo の復号を写した jpeg-decode。0.1503 から TypeScript、0.1599 から rust/kernels の Rust) と、大きな JPEG 2000 を縮めて復号する所 (OpenJPEG)。0.1122・0.1123 から |
 | formats/image/photo-pair | 写真を 2 枚並べて比べる・明るさとコントラスト (PhotoPair)。0.1065 から |
 | shell/side-pin | 今の表示 (図面・PDF・写真) を左に残し、書類と図面を並べて見る (SidePin)。0.3344 から |
