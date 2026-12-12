@@ -574,5 +574,11 @@
   "match": "new DOMParser().parseFromString(src, 'image/svg+xml')",
   "method": "parse-only",
   "why": "読む順に入った SVG の中の image の参照を読むだけ。SVG そのものは DOM に入れない"
+ },
+ {
+  "file": "app/shell/side-pin.ts",
+  "match": "setHtml(el, html`<div class=\"sp-bar\">",
+  "method": "template",
+  "why": "左に残した表示の欄の枠とボタン (0.2644)。固定の文だけ"
  }
 ]
