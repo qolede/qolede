@@ -5,7 +5,8 @@ import { UTF16 } from './xls';
 import { TWIPS_PER_PT, twPx } from './units';
 import { dibToBmp } from './dib';
 import { drawShape } from './rtf-shape';
-import { metafileSvg } from './metafile';   // 【追加 0.2462】Word 6.0 / 95 の WMF の図
+import { metafileSvg } from './metafile';
+import { mapSymbol } from './docx';   // 【追加 0.2464】記号の文字   // 【追加 0.2462】Word 6.0 / 95 の WMF の図
 import type { Cfb } from './cfb';
 import { charsetCodepage, codepageDecoder } from './ansi-codepage';   // 【追加 0.1084】Word 6.0 / 95 の文字
 import type { DocShape } from './rtf-shape';
@@ -65,7 +66,7 @@ const W6_SPRM: Record<number, [number, number]> = {
   22: [2, 0xA414], 23: [-1, 0], 24: [1, 0x2416], 25: [1, 0x2417], 26: [2, 0], 27: [2, 0], 28: [2, 0], 29: [1, 0], 30: [2, 0], 31: [2, 0],
   32: [2, 0], 33: [2, 0], 34: [2, 0], 35: [2, 0], 36: [2, 0], 37: [1, 0], 38: [2, 0], 39: [2, 0], 40: [2, 0], 41: [2, 0], 42: [2, 0],
   43: [2, 0], 44: [1, 0], 45: [2, 0], 46: [2, 0], 47: [2, 0], 48: [2, 0], 49: [2, 0], 50: [1, 0], 51: [1, 0], 52: [-1, 0],
-  65: [1, 0], 66: [1, 0], 67: [1, 0], 68: [-1, 0x6A03], 69: [2, 0], 70: [4, 0], 71: [1, 0], 72: [2, 0], 73: [3, 0], 74: [-1, 0], 75: [1, 0],
+  65: [1, 0], 66: [1, 0], 67: [1, 0], 68: [-1, 0x6A03], 69: [2, 0], 70: [4, 0], 71: [1, 0], 72: [2, 0], 73: [3, 0], 74: [-1, 0x6A09], 75: [1, 0],
   80: [2, 0x4A30], 81: [-1, 0], 82: [-1, 0], 83: [0, 0], 85: [1, 0x0835], 86: [1, 0x0836], 87: [1, 0x0837], 88: [1, 0], 89: [1, 0],
   90: [1, 0], 91: [1, 0], 92: [1, 0x083C], 93: [2, 0x4A4F], 94: [1, 0x2A3E], 95: [3, 0], 96: [2, 0], 97: [2, 0], 98: [1, 0x2A42],
   99: [2, 0x4A43], 100: [1, 0], 101: [2, 0], 102: [1, 0], 103: [-1, 0], 104: [1, 0x2A48], 105: [-1, 0], 106: [-1, 0], 107: [2, 0],
@@ -349,6 +350,7 @@ export function readDoc(cfb: Cfb): DocModel {
         case 0x4A4F: R.fA = fonts[bdv.getUint16(o, true)] || R.fA; break;
         case 0x4A50: R.fE = fonts[bdv.getUint16(o, true)] || R.fE; break;
         case 0x4A30: R.istdC = bdv.getUint16(o, true); break;
+        case 0x6A09: if (x.len >= 3) { R.symF = fonts[bdv.getUint16(o, true)] || null; R.sym = x.len >= 4 ? bdv.getUint16(o + 2, true) : buf[o + 2]; } break;
       }
     }
   };
@@ -479,6 +481,9 @@ export function readDoc(cfb: Cfb): DocModel {
       else if (ch === 0x1E) s = '‑';
       else if (ch === 0x1F) s = '­';
       else if (ch === 0xA0 && !w6) s = ' ';
+      // 【追加 0.2464】記号 (挿入→記号と特殊文字。sprmCSymbol) は、本文には「(」(0x28) だけがあり、書体と文字は書式の側にある。
+      // ([MS-DOC] 2.6.1)。Symbol・Wingdings の私用領域の文字は見た目の近い Unicode に直す (docx の w:sym と同じ mapSymbol)。0.2463 までは「(」を出していた
+      else if (R.sym !== undefined && ch === 0x28) s = mapSymbol(R.symF || null, R.sym);
       else if (ch < 0x20) continue;
       else s = allText[cp];
       if (lastKey === R) items[items.length - 1].text += s;
