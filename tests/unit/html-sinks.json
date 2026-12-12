@@ -576,6 +576,18 @@
   "why": "読む順に入った SVG の中の image の参照を読むだけ。SVG そのものは DOM に入れない"
  },
  {
+  "file": "app/formats/cad/cad-diff-view.ts",
+  "match": "setHtml(bar.querySelector('.cdf-text')!, d",
+  "method": "template",
+  "why": "重ね比べの帯の文 (0.2645)。図面の名前は html テンプレートがエスケープし、色は safeCssColor を通す"
+ },
+ {
+  "file": "app/formats/cad/cad-diff-view.ts",
+  "match": "setHtml(bar, html`<div class=\"cdf-text\">",
+  "method": "template",
+  "why": "重ね比べの帯の枠とボタン (0.2645)。固定の文だけ"
+ },
+ {
   "file": "app/shell/side-pin.ts",
   "match": "setHtml(el, html`<div class=\"sp-bar\">",
   "method": "template",
