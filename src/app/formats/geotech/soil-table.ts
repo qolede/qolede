@@ -10,6 +10,7 @@
 // =================================================================================================
 import { htmlEl } from '../../../common/html';   // 【変更 0.1674】要素を作る小道具は common/html の htmlEl に 1 つ (0.1673 まではこのファイルに写しがあった)
 import { xmlParserError } from '../../../common/xml-error';   // 【追加 0.1931】parsererror の見分けを 1 つに (36 回目のレビュー RF1)
+import { geodeticName } from '../../../common/soil-test-codes';   // 【追加 0.3442】測地系のコードの名前
 const kids = (e: Element) => Array.from(e.children);
 const kid = (e: Element | null | undefined, name: string) => (e ? kids(e).find(c => c.localName === name) : undefined) || null;
 const val = (e: Element | null | undefined, name: string) => { const k = kid(e, name); return k ? (k.textContent || '').trim() : ''; };
@@ -55,7 +56,9 @@ export function readSoilList(root: Element): SoilList {
   for (const k of ['調査名', '整理年月日', '土質試験責任者', '整理担当者', '調査業者名', '発注機関名称', '試験機関名称']) add(k, val(title, k));
   add('地点名', val(pos, '地点名')); add('フォルダ名', val(pos, 'フォルダ名'));
   const dms = (n: string) => { const d = kid(pos, n); return d ? val(d, n + '_度') + '°' + val(d, n + '_分') + '′' + val(d, n + '_秒') + '″' : ''; };
-  add('経度', dms('経度')); add('緯度', dms('緯度')); add('標高', val(pos, '標高') ? val(pos, '標高') + ' m' : '');
+  add('経度', dms('経度')); add('緯度', dms('緯度'));
+  add('測地系', geodeticName(val(pos, '測地系')));   // 【追加 0.3442】
+  add('標高', val(pos, '標高') ? val(pos, '標高') + ' m (T.P.)' : '');   // 【変更 0.3442】標高の基準 (要領は T.P. で書く決まり)
   const local = kids(pos || root).filter(c => c.localName === 'ローカル座標').map(c => val(c, '座標定義') + '=' + val(c, '座標')).filter(s => s !== '=').join('、');
   add('ローカル座標', local);
 

@@ -10,6 +10,7 @@
 //   ・模様は土質名と記号から「礫・砂・シルト・粘土・有機質・岩・盛土」に大づかみに分けた略式で、JIS の記号そのままではない。
 // =================================================================================================
 import { BORING_DEPTH_M } from '../../../common/limits';   // 【追加 0.769】
+import { geodeticName } from '../../../common/soil-test-codes';   // 【追加 0.3442】測地系のコードの名前
 import { noticeBox } from '../../base/prelude';   // 【追加 0.1635】
 import { xmlParserError } from '../../../common/xml-error';   // 【追加 0.1931】parsererror の見分けを 1 つに (36 回目のレビュー RF1)
 const NS = 'http://www.w3.org/2000/svg';
@@ -111,7 +112,8 @@ export function readBoring(doc: Document): BoringModel | null {
   add('調査名', txt(info, '調査名'));
   add('事業・工事名', txt(info, '事業工事名'));
   add('ボーリング名', txt(info, 'ボーリング名'));
-  add('孔口標高', elev !== null ? elev + ' m' : '');
+  // 【変更 0.3442】標高の基準を添える (要領は T.P. (東京湾平均海面) で書く決まり。R8.2 の第 2 編・付属資料 5)
+  add('孔口標高', elev !== null ? elev + ' m (T.P.)' : '');
   add('総削孔長', totalLen ? totalLen + ' m' : '');
   // 【変更 0.1421】旧版の削孔の向きは 掘進角度・掘進方位 (BED0110)・掘進方向 (BED0210・BED0300)。0.1420 までは 角度・方位 (BED0400 から) だけを読み、旧版では出なかった
   const ang = txt(base, '角度') || txt(base, '掘進角度'), dir = txt(base, '方位') || txt(base, '掘進方位') || txt(base, '掘進方向');
@@ -121,6 +123,8 @@ export function readBoring(doc: Document): BoringModel | null {
     add('経度・緯度', '東経 ' + txt(ll, '経度_度') + '°' + txt(ll, '経度_分') + '′' + txt(ll, '経度_秒') + '″、北緯 ' +
       txt(ll, '緯度_度') + '°' + txt(ll, '緯度_分') + '′' + txt(ll, '緯度_秒') + '″');
   }
+  // 【追加 0.3442】測地系 (経度緯度情報の中。R8.2 から 00 日本測地系・01 JGD2000・02 JGD2011・03 JGD2024、それより前の版は 1 = 世界測地系)
+  add('測地系', geodeticName(txt(ll, '測地系') || txt(base, '測地系') || txt(t, '測地系')));
   const loc = t ? kids(t, 'ローカル座標').map(c => txt(c, '座標定義') + ' ' + txt(c, '座標')).filter(s => s.trim()) : [];
   add('ローカル座標', loc.join('、'));
   add('調査位置', txt(kid(t, '調査位置'), '調査位置住所'));
