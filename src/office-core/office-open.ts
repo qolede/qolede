@@ -5,7 +5,7 @@ import { OfficeError, ooxmlAll, ooxmlAttr, openZip, parseXml, readRels, relOfTyp
 import { htmlEl } from '../common/html';   // 【変更 0.1674】0.1673 までは office-core/prelude
 import { decodeXmlBytes } from '../common/text-encoding';   // 【変更 0.1563】0.1562 までは prelude の (BOM だけを見て宣言の encoding を見ない) もの
 import { looksFlatOdf, odfKindOfZip, odfUnsupported, readFlatOds, readOdsZip, readOdfMeta } from './ods';   // 【追加 0.614】
-import { flatOpcKindOf, flatOpcToZip, officeXmlKindOf } from './flat-opc';
+import { flatOpcKindOf, flatOpcToZip, isMspdi, officeXmlKindOf } from './flat-opc';
 import { odfLibFormat, odfLibNumFmtZip } from './odf-lib-numfmt';   // 【追加 0.3491】
 import { flatOdfToZip, looksFlatOdfBytes, odfStandInKind, odfStandInZip } from './flat-odf';   // 【追加 0.3381】【変更 0.3382】odfStandIn*   // 【追加 0.1136】【変更 0.1137】officeXmlKindOf
 import { isSpreadsheetMl, readSpreadsheetMl } from './xmlss';   // 【追加 0.1137】
@@ -37,6 +37,7 @@ import { mbText } from '../common/size-text';   // 【追加 0.2871】
 const FILE_LIMIT = OFFICE_FILE_MAX_BYTES;   // 【変更 0.2871】ここは読める上限だけを見る。300 MB を超える文書を「開く」を押してから読むかは画面の側 (formats/office/office-view・shell/big-file) が決める。縮小画像・本文で探す・比べ合わせは手前でもっと小さく絞っている
 import { isMdb, readMdb } from './mdb/mdb';   // 【追加 0.3501】Access
 import { openVsd, openVsdx } from './visio/index';   // 【追加 0.3502】Visio
+import { openMpp, openMspdi, oldProjectVersion } from './mpp/index';   // 【追加 0.3504】MS Project
 // 中身の種類だけを見る (新しい形式 = ZIP なら、中の本体の場所から Excel / Word /
 // PowerPoint を見分け、文書のプロパティも読む)。外部ライブラリに渡す前に使う。
 //   返り値: { zip: true, kind: 'xlsx' | 'docx' | 'pptx' | null, info, sheets } / { zip: false }
@@ -166,6 +167,9 @@ export async function openOfficeFile(file: File, buf0?: ArrayBuffer | null) {
         return wb.decrypted ? Object.assign(d, { note: 'このブックは Excel の既定のパスワードで暗号化されていたので、解いて表示しています。' }) : d;
       }
       // 【追加 0.3502】Visio 2000〜2010 の図面 (.vsd・.vss・.vst)。0.3503 から図形を描く (版 5 などは縮小画像)
+      // 【追加 0.3504】MS Project の計画 (.mpp・.mpt)。根の「   114」(2010 以降) を読み、古い版は版の名前を添えて断る
+      const has = (n: string) => cfb.has(n);
+      if (has('   114') || oldProjectVersion(has)) return openMpp(new Uint8Array(buf), has, props, destroy);
       if (cfb.has('VisioDocument')) return openVsd(cfb.stream('VisioDocument'), cfb.stream('\u0005SummaryInformation'), 'vsd', props, urls, destroy);
       if (cfb.has('PowerPoint Document')) throw new OfficeError('PowerPoint 97-2003 形式 (.ppt) のファイルには対応していません。');
       // 【追加 0.247】一太郎文書 (本文は DocumentText)
@@ -304,6 +308,8 @@ export async function openOfficeFile(file: File, buf0?: ArrayBuffer | null) {
       const d = sheetDoc('xmlss', wb, props, destroy);
       return notes.length ? Object.assign(d, { note: notes[0] }) : d;
     }
+    // 【追加 0.3504】MS Project の XML (MSPDI)
+    if (isMspdi(head8x)) return openMspdi(decodeXmlBytes(new Uint8Array(buf)), {}, destroy);
     if (/^\s*</.test(head1)) throw new OfficeError('このファイルの中身は HTML / XML 形式です (Office 2003 XML などで保存されたもの)。この形式の表示には対応していません。');
     throw new OfficeError('Excel / Word のファイルとして読めませんでした。');
   } catch (e) {
