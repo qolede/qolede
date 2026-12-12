@@ -21,6 +21,7 @@ const ALLOW: [string, string, string][] = [
   ['entry/tiff-main.ts', "worker.ts?worker&inline'", 'Vite が組み立てる TIFF の Worker。同上'],
   ['app/formats/step/step-read.ts', "worker.ts?worker&inline'", 'Vite が組み立てる STEP・IGES・BREP の Worker (occt-import-js)。同上。0.756 から'],
   ['app/formats/ifc/ifc-reserve.ts', "worker.ts?worker&inline'", 'Vite が組み立てる IfcOpenShell の Worker (形の取り直し)。同上。0.1128 から'],
+  ['app/formats/pdf/pdf-facts.ts', "worker.ts?worker&inline'", 'Vite が組み立てる PDF の簡易な確かめの Worker (ファイルを読んで文字を探す)。同上。0.3561 から'],
   ['entry/probe.ts', 'new Worker(', '下調べの部品。QD_PROBE=1 のときだけ組み込む (配る HTML には入らない)'],
   ['common/lib-patches.mjs', "'import(self.QdOoxmlUrl('", '埋め込みの部品の import の文字を書き換える台帳 (R2)。動かすのは OoxmlLib'],
   ['common/lib-patches.mjs', "id: 'ooxml-dynamic-import'", '台帳の宣言の文字'],

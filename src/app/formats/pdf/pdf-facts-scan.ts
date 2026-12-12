@@ -1,0 +1,106 @@
+// 【追加 0.3571】PDF の簡易な確かめ (pdf-facts) の、ファイルを読んで文字を探す所 (52 回目のレビュー、速さ)。画面の部品を import せず、
+//   本体と Worker (pdf-facts-worker) の両方から使う。0.3561 までは pdf-facts の中にあり、本体で PDF を全部読んで探していた
+//   (成果品を開くとき・簡易整合確認で 1 本 50〜100 ms 画面が止まった)。中身はそのまま移した
+import { PDF_FACTS_SCAN_BYTES } from '../../../common/limits';
+
+export interface PdfFactsData {
+  version: string;        // 見出しの版 (1.7 など)
+  pdfa: string;           // PDF/A の申告 (例 PDF/A-2B)。無ければ ''
+  encrypted: boolean;     // /Encrypt が見つかった
+  fontFiles: number;      // /FontFile・/FontFile2・/FontFile3 の数 (埋め込みの印)
+  fonts: number;          // /Type /Font の数
+  external: string[];     // 動作 (/S /Launch・/GoToR・/GoToE・/URI・/SubmitForm・/ImportData・/JavaScript・/RichMedia) で見つかったもの
+  auto: string[];         // 【追加 0.901】開いたとき・操作のときに自動で動く指定 (OpenAction・AA) で見つかったもの
+  embedded: boolean;      // 【追加 0.901】埋め込みファイル (/EmbeddedFile・/EmbeddedFiles) がある
+  whole: boolean;         // ファイル全体を読んだか (偽なら先頭と末尾だけ)
+  compressed: boolean;    // オブジェクトストリーム (/ObjStm) がある (中は読んでいない)
+  outlines: boolean;      // 【追加 0.1044】しおり (/Outlines) の指定が見つかった (簡易整合確認 #21)
+}
+
+// 【変更 0.873】TextDecoder で文字列にする。0.872 までは 32 KB ごとに配列にしてから String.fromCharCode に渡し、32 MB の PDF で
+// 画面が 1 秒ほど固まった (0.848 のレビュー A7)。latin1 の名前は windows-1252 として読まれ、0x80〜0x9F の字だけ違うが、探すのは ASCII の語だけ
+export const latin1Text = (u8: Uint8Array) => new TextDecoder('latin1').decode(u8);
+const count = (s: string, re: RegExp) => (s.match(re) || []).length;
+
+// 【追加 0.3421】動作の名前 (並びは「動作・スクリプト」に出す順)。RichMedia だけは後ろに語の切れ目を求めない (0.901 から同じ)
+const ACTIONS = ['Launch', 'GoToR', 'GoToE', 'URI', 'SubmitForm', 'ImportData', 'JavaScript', 'RichMedia'];
+const ACTION_RE = /\/S\s*\/(?:(Launch|GoToR|GoToE|URI|SubmitForm|ImportData|JavaScript)\b|(RichMedia))/g;
+// 名前に使えない字 (空白・区切り)。0.901 の式の [^\s/<>[\](){}%] と同じ字
+const NAME_STOP_RE = /[\s/<>[\](){}%]/;
+const NAME_STOP = new Uint8Array(128);   // ASCII の字の番号 → 区切りなら 1 (ほかの字は式で見る。\s は ASCII の外の空白も含む)
+for (let c = 0; c < 128; c++) if (NAME_STOP_RE.test(String.fromCharCode(c))) NAME_STOP[c] = 1;
+const isStop = (s: string, i: number) => { const c = s.charCodeAt(i); return c < 128 ? NAME_STOP[c] === 1 : NAME_STOP_RE.test(s[i]); };
+/** 【追加 0.3421】名前 (/ で始まる語) の中の # 書き (#55) を字に戻す。0.901〜0.3411 の名前の式 (上の NAME_STOP の字を含まない、# のある語) での
+ *  置き換えと同じ結果を、# の所だけを見て作る。名前は / の直後から区切りの字の前まで (/ も区切りなので、名前は次の / の前で終わる)。# の前に区切りの字が無く / まで戻れれば、その / から
+ *  区切りの前までが 1 つの名前で、その中の # をまとめて戻す (同じ名前の中の次の # は飛ばす) */
+export function unhashNames(s: string): string {
+  let i = s.indexOf('#');
+  if (i < 0) return s;
+  const parts: string[] = [];
+  let last = 0;
+  while (i >= 0) {
+    let j = i - 1;
+    while (j >= last && !isStop(s, j)) j--;
+    if (j >= last && s[j] === '/') {
+      let e = i + 1;
+      while (e < s.length && !isStop(s, e)) e++;
+      parts.push(s.slice(last, j), s.slice(j, e).replace(/#([0-9A-Fa-f]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16))));
+      last = e;
+      i = s.indexOf('#', e);
+    } else i = s.indexOf('#', i + 1);
+  }
+  if (!parts.length) return s;
+  parts.push(s.slice(last));
+  return parts.join('');
+}
+
+/** 文字列から事実を拾う (PdfFacts.scan) */
+export function scanPdfFacts(s0: string, whole: boolean): PdfFactsData {
+  // 【修正 0.901】名前の # 書き (/#55RI は /URI と同じ意味) を戻してから探す (0.877 のレビューの S4)。0.900 までは素通りした。
+  // 戻すのは名前 (/ で始まる語) の中だけ。文字列やストリームの中の # には触らない
+  // 【変更 0.3421】# のある名前を、# の所から前後に探して戻す (unhashNames。49 回目のレビュー、速さ)。0.3411 までは名前の式を文字全体に
+  //   当て、画像の多い 10 MB の PDF で 1 本 50 ms かかった (簡易整合確認は PDF を全部読むので、30 本で 1.5 秒画面が止まった)。結果の文字は同じ
+  const s = unhashNames(s0);
+  const v = /%PDF-(\d\.\d)/.exec(s.slice(0, 1024));
+  // XMP の pdfaid:part と pdfaid:conformance (属性の形と要素の形の両方)
+  const part = /pdfaid:part\s*=\s*["'](\d)["']|<pdfaid:part>\s*(\d)\s*</.exec(s);
+  const conf = /pdfaid:conformance\s*=\s*["']([A-Za-z])["']|<pdfaid:conformance>\s*([A-Za-z])\s*</.exec(s);
+  const p = part ? (part[1] || part[2]) : '';
+  const c = conf ? (conf[1] || conf[2]).toUpperCase() : '';
+  const external: string[] = [];
+  // 【変更 0.901】JavaScript・GoToE (埋め込みファイルへ移る)・RichMedia も拾う (S4)。JavaScript は /S /JavaScript のほか、スクリプトの本体 (/JS) と
+  // 名前の木 (/Names の /JavaScript) でも見つける。/JS は後ろに文字列・16 進・参照が続く形だけ (圧縮されていないバイト列の偶然の一致を避ける)
+  // 【変更 0.3421】8 つの動作を 1 回の式でまとめて探す (0.3411 までは動作ごとに文字全体を 8 回探し、10 MB の PDF で 1 本 70 ms)。並びは今までどおり
+  const acts = new Set<string>();
+  for (const m of s.matchAll(ACTION_RE)) acts.add(m[1] || m[2]);
+  for (const k of ACTIONS) if (acts.has(k)) external.push(k);
+  if (!external.includes('JavaScript') && /\/JS\s*(?:\(|<|\d+\s+\d+\s+R\b)|\/JavaScript\s*(?:<<|\d+\s+\d+\s+R\b)/.test(s)) external.push('JavaScript');
+  if (!external.includes('RichMedia') && /\/Subtype\s*\/RichMedia\b/.test(s)) external.push('RichMedia');
+  // 【追加 0.901】自動で動く指定 (S4)。OpenAction は、行き先 (配列。「1 ページ目を全体表示で開く」など、よくある害の無い指定) は数えず、
+  // 動作の辞書か参照のときだけ拾う。AA (追加の動作) も辞書か参照が続く形だけ
+  const auto: string[] = [];
+  if (/\/OpenAction\s*(?:<<|\d+\s+\d+\s+R\b)/.test(s)) auto.push('OpenAction');
+  if (/\/AA\s*(?:<<|\d+\s+\d+\s+R\b)/.test(s)) auto.push('AA');
+  return {
+    version: v ? v[1] : '',
+    pdfa: p ? 'PDF/A-' + p + c : '',
+    encrypted: /\/Encrypt\s+\d+\s+\d+\s+R|\/Encrypt\s*<</.test(s),
+    fontFiles: count(s, /\/FontFile[23]?\b/g),
+    fonts: count(s, /\/Type\s*\/Font\b/g),
+    external,
+    auto,
+    embedded: /\/EmbeddedFiles?\b/.test(s),
+    whole,
+    compressed: /\/Type\s*\/ObjStm\b/.test(s),
+    outlines: /\/Outlines\s*(?:\d+\s+\d+\s+R\b|<<)/.test(s)
+  };
+}
+
+/** 【追加 0.3571】ファイルを読んで事実を拾う (PdfFacts.inspect の中身。大きなファイルは先頭と末尾を半分ずつ)。PDF でなければ null */
+export async function readPdfFacts(file: Blob): Promise<PdfFactsData | null> {
+  const whole = file.size <= PDF_FACTS_SCAN_BYTES;
+  const half = Math.floor(PDF_FACTS_SCAN_BYTES / 2);
+  const s = whole ? latin1Text(new Uint8Array(await file.arrayBuffer()))
+    : latin1Text(new Uint8Array(await file.slice(0, half).arrayBuffer())) + '\n' + latin1Text(new Uint8Array(await file.slice(file.size - half).arrayBuffer()));
+  return /%PDF-/.test(s.slice(0, 1024)) ? scanPdfFacts(s, whole) : null;
+}

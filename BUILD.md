@@ -175,6 +175,8 @@ git commit -m "Qolédé 0.NNN: 何を変えたか"
 | formats/media/audio-view | 音声の再生 (AudioView)。0.740 から |
 | formats/media/wav-adpcm | ADPCM の WAV (IMA ADPCM・Microsoft ADPCM) を 16 ビットの PCM に直して再生する所。IMA ADPCM の 1 塊は AVI と共通。0.3111 から |
 | formats/pdf/pdf-facts | PDF の簡易な確かめ (PDF/A の申告・版・暗号化・フォントの埋め込み・外を参照する動作)。0.843 から |
+| formats/pdf/pdf-facts-scan | PDF の簡易な確かめの、ファイルを読んで文字を探す所 (画面の部品を使わない。本体と Worker の両方から)。0.3571 から |
+| formats/pdf/pdf-facts-worker | PDF の簡易な確かめを本体の外で行う Worker。0.3571 から |
 | formats/points/point-read・point-view・point-map | 3D 点群の読み取り (LAS・LAZ・XYZ・PLY・PCD)、WebGL2 の表示、国土地理院の地図への重ね。0.503・0.521 から |
 | formats/step/step-read・formats/step/step-view | STEP・IGES・BREP の読み取りの本体側 (形にするのは src/occt/worker.ts の occt-import-js) と、3D・部品の木 (StepView)。0.756 から。0.1168 から 3D メッシュ (glTF・OBJ・STL・FBX・3DS。読み取りは src/mesh、ezpzfile-cad の写し) も |
 | formats/step/mesh-side | 3D メッシュの関係ファイル (OBJ の .mtl・glTF の .bin) を同じフォルダから探して読む。0.1168 から。0.2062 から貼る画像も名前で探す (meshTextureFile) |
