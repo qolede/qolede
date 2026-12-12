@@ -1,5 +1,6 @@
 import { SHEET_COLS, SHEET_LINKS, SHEET_ROWS, XLSX_SHEET_PIECE_CHARS, XLSX_SHEET_SPLIT_BYTES } from '../common/limits';   // 【変更 0.516】上限は台帳から
-import { OfficeError, ooxmlAll, ooxmlAttr, hex6, ooxmlChild, ooxmlChildren, makeMedia, mixHex, ooxmlNum, onOff, parseTheme, parseXml, ooxmlPath, readRels, relOfType, ooxmlRelId, safeUrl, ooxmlText, unescapeX, xlColor } from './prelude';
+import { OfficeError, ooxmlAll, ooxmlAttr, hex6, ooxmlChild, ooxmlChildren, makeMedia, mixHex, ooxmlNum, onOff, parseTheme, parseXml, ooxmlPath, readRels, relOfType, ooxmlRelId, safeUrl, ooxmlText, xlColor } from './prelude';
+import { unescapeX } from '../common/ooxml-escape';   // 【変更 0.3161】prelude から移した
 import { NumFmt } from './numfmt';
 import type { OfficeMedia, OfficeMediaRef, OfficeTheme, OfficeUrls, OfficeZip } from './prelude';
 import type { DmlCtx } from './dml';
@@ -11,6 +12,11 @@ export function safeFormat(v: unknown, fmt: string, o?: { width?: number; date19
   try { return NumFmt.format(v, fmt, o); } catch (e) {
     try { return { text: typeof v === 'number' ? NumFmt.general(v, o?.width) : String(v), color: null }; } catch (x) { return { text: String(v), color: null }; }
   }
+}
+// 【追加 0.3161】本文で探す・比べ合わせ (common/office-text の xlsxBook) が、数値のセルを表示と同じ文字にするのに使う (OOXML を OSS と比べた結果_20261212 の I3)
+export function cellNumberText(v: number, numFmtId: number, custom: Map<number, string>, date1904: boolean): string | null {
+  const t = safeFormat(v, NumFmt.codeFor(numFmtId, custom), { date1904 }).text;
+  return t === '' ? null : t;
 }
 // -------------------------------------------------------------------------------------------------
 // Excel ブック (xlsx / xlsm / xltx) を読む

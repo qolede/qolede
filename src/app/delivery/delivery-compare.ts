@@ -11,7 +11,7 @@ import { COMPARE_CHUNK_BYTES, COMPARE_OFFICE_BYTES } from '../../common/limits';
 import { pairFiles, shortPath, xmlDiff } from '../../common/delivery-diff';
 import { isManagementXml } from '../../common/spec-check';   // 【変更 0.1012】0.1011 までは delivery-diff の中継から
 import { pdfDiff, seqDiff, xlsxDiff } from '../../common/office-diff';
-import { docxText, officeParts, xlsxBook } from '../../common/office-text';   // 【変更 0.1871】書庫を開くのは common/office-text (本文で探すと共通)
+import { docxExtras, docxText, officeParts, xlsxBook } from '../../common/office-text';   // 【変更 0.1871】書庫を開くのは common/office-text (本文で探すと共通)
 import type { PdfSummary } from '../../common/office-diff';
 import { PdfMetadata } from '../formats/pdf/pdf-meta';
 import { ignored } from '../../common/ignore';
@@ -19,6 +19,7 @@ import { initModal, modalHide, modalShow, pageEl, showToast, trapTab } from '../
 import { AppState } from '../base/app-state';
 import { showPreview } from '../shell/show-preview';
 import { detectEncodingAndReadText } from './file-kinds';
+import { cellNumberText } from '../../office-core/xlsx';   // 【追加 0.3161】
 import { SpecCheck } from './spec-check-view';
 import { DirPicker } from '../shell/dir-picker';   // 【追加 0.1014】
 
@@ -287,13 +288,19 @@ async function contentDiff(a: Blob, b: Blob, path: string): Promise<string[]> {
     return x && y ? pdfDiff(x, y) : ['PDF の中は、どちらかが開けない (パスワードなど) ので比べていません'];
   }
   if (/\.DOCX$/i.test(path)) {
-    const [x, y] = [await docxText(await partsOf(a)), await docxText(await partsOf(b))];
+    const [ra, rb] = [await partsOf(a), await partsOf(b)];
+    const [x, y] = [await docxText(ra), await docxText(rb)];
     if (x === null || y === null) return ['Word の中は、どちらかが読めないので比べていません'];
     const d = seqDiff(x, y, '段落');
-    return d.length ? d : ['段落の文字は同じです (書式・図・表の罫線などだけが違います)'];
+    // 【追加 0.3161】ヘッダー・フッター・脚注・文末脚注・コメントの段落も比べる (OOXML を OSS と比べた結果_20261212 の I2)
+    const [ea, eb] = [await docxExtras(ra), await docxExtras(rb)];
+    for (const label of [...new Set([...ea, ...eb].map(e => e.label))]) {
+      d.push(...seqDiff(ea.find(e => e.label === label)?.paras || [], eb.find(e => e.label === label)?.paras || [], label + 'の段落'));
+    }
+    return d.length ? d : ['段落の文字 (ヘッダー・フッター・脚注・コメントも) は同じです (書式・図・表の罫線などだけが違います)'];
   }
   if (/\.XLSX$/i.test(path)) {
-    const [x, y] = [await xlsxBook(await partsOf(a)), await xlsxBook(await partsOf(b))];
+    const [x, y] = [await xlsxBook(await partsOf(a), cellNumberText), await xlsxBook(await partsOf(b), cellNumberText)];   // 【変更 0.3161】数値は表示形式どおりの文字で比べる (I3)
     return x && y ? xlsxDiff(x, y) : ['Excel の中は、どちらかが読めないので比べていません'];
   }
   if (/\.(CSV|TXT|SIM|XYZ)$/i.test(path) && a.size <= OFFICE_ENTRY_MAX && b.size <= OFFICE_ENTRY_MAX) {
