@@ -66,7 +66,7 @@ const W6_SPRM: Record<number, [number, number]> = {
   22: [2, 0xA414], 23: [-1, 0], 24: [1, 0x2416], 25: [1, 0x2417], 26: [2, 0], 27: [2, 0], 28: [2, 0], 29: [1, 0], 30: [2, 0], 31: [2, 0],
   32: [2, 0], 33: [2, 0], 34: [2, 0], 35: [2, 0], 36: [2, 0], 37: [1, 0], 38: [2, 0], 39: [2, 0], 40: [2, 0], 41: [2, 0], 42: [2, 0],
   43: [2, 0], 44: [1, 0], 45: [2, 0], 46: [2, 0], 47: [2, 0], 48: [2, 0], 49: [2, 0], 50: [1, 0], 51: [1, 0], 52: [-1, 0],
-  65: [1, 0], 66: [1, 0], 67: [1, 0], 68: [-1, 0x6A03], 69: [2, 0], 70: [4, 0], 71: [1, 0], 72: [2, 0], 73: [3, 0], 74: [-1, 0x6A09], 75: [1, 0],
+  65: [1, 0x0800], 66: [1, 0], 67: [1, 0], 68: [-1, 0x6A03], 69: [2, 0], 70: [4, 0], 71: [1, 0], 72: [2, 0], 73: [3, 0], 74: [-1, 0x6A09], 75: [1, 0],
   80: [2, 0x4A30], 81: [-1, 0], 82: [-1, 0], 83: [0, 0], 85: [1, 0x0835], 86: [1, 0x0836], 87: [1, 0x0837], 88: [1, 0], 89: [1, 0],
   90: [1, 0], 91: [1, 0], 92: [1, 0x083C], 93: [2, 0x4A4F], 94: [1, 0x2A3E], 95: [3, 0], 96: [2, 0], 97: [2, 0], 98: [1, 0x2A42],
   99: [2, 0x4A43], 100: [1, 0], 101: [2, 0], 102: [1, 0], 103: [-1, 0], 104: [1, 0x2A48], 105: [-1, 0], 106: [-1, 0], 107: [2, 0],
@@ -339,6 +339,7 @@ export function readDoc(cfb: Cfb): DocModel {
         case 0x0836: R.i = toggle(buf[o], R.i); break;
         case 0x0837: R.strike = toggle(buf[o], R.strike); break;
         case 0x083C: R.vanish = toggle(buf[o], R.vanish); break;
+        case 0x0800: R.del = toggle(buf[o], !!R.del); break;   // 【追加 0.2467】変更履歴の削除
         case 0x2A3E: R.u = buf[o]; break;
         case 0x4A43: R.sz = bdv.getUint16(o, true); break;
         case 0x2A42: R.color = DOC_ICO[buf[o]] || null; break;
@@ -496,7 +497,9 @@ export function readDoc(cfb: Cfb): DocModel {
         continue;
       }
       if (eqDepth > 0) continue;
-      if (R.vanish) continue;
+      // 【変更 0.2467】変更履歴で削除した文字も出さない (訂正後の本文。docx の w:del・RTF の \deleted と同じ)。0.2466 までは
+      // 削除した文字と書き足した文字を続けて出した (「When」を「While」に直した所が「Whenile」)
+      if (R.vanish || R.del) continue;
       if (ch === 0x01 && R.pic !== null && R.spec) { items.push({ pic: R.pic }); lastKey = null; continue; }
       if (ch === 0x02 && R.spec) { items.push({ note: ++fnNo, R }); lastKey = null; continue; }
       if (ch === 0x0C) { items.push({ page: true }); lastKey = null; continue; }
