@@ -13,6 +13,22 @@ export function safeFormat(v: unknown, fmt: string, o?: { width?: number; date19
     try { return { text: typeof v === 'number' ? NumFmt.general(v, o?.width) : String(v), color: null }; } catch (x) { return { text: String(v), color: null }; }
   }
 }
+/** 【追加 0.3463】ブックの中へのリンクの場所 ("'シート 1'!B3"・"Sheet2!A1:C4"・"Sheet2") を、シートの名前とセル (行・列。無ければ null) にする */
+export function sheetLinkTarget(loc: string): { sheet: string | null; r: number; c: number } | null {
+  const t = loc.trim();
+  if (!t) return null;
+  const bang = t.lastIndexOf('!');
+  let sheet: string | null = null, cell = t;
+  if (bang >= 0) {
+    sheet = t.slice(0, bang); cell = t.slice(bang + 1);
+    if (/^'.*'$/.test(sheet)) sheet = sheet.slice(1, -1).replace(/''/g, "'");
+  }
+  const m = /^\$?([A-Za-z]{1,3})\$?(\d+)(?::|$)/.exec(cell);
+  if (!m) return bang >= 0 ? { sheet, r: 0, c: 0 } : { sheet: t.replace(/^'(.*)'$/, '$1').replace(/''/g, "'"), r: 0, c: 0 };   // シートの名前だけ (名前の付いた範囲もここ)
+  let c = 0;
+  for (const ch of m[1].toUpperCase()) c = c * 26 + ch.charCodeAt(0) - 64;
+  return { sheet, r: Number(m[2]), c };
+}
 // 【追加 0.3461】本文で探す・比べ合わせ (common/office-text の xlsxBook) が、数値のセルを表示と同じ文字にするのに使う (OOXML を OSS と比べた結果_20261212 の I3)
 export function cellNumberText(v: number, numFmtId: number, custom: Map<number, string>, date1904: boolean): string | null {
   const t = safeFormat(v, NumFmt.codeFor(numFmtId, custom), { date1904 }).text;
@@ -29,7 +45,8 @@ export function cellNumberText(v: number, numFmtId: number, custom: Map<number, 
 // 【追加 0.320】ブックの模型の型 (.xlsx・.xls・CSV のどれを読んでもこの形にそろえる。SheetView が描く)
 export interface XlFont { name: string | null; nameEa?: string | null; sz: number | null; b: boolean; i: boolean; u: string | null; strike: boolean; color: string | null; va: string | null; }
 export interface XlBorderSide { style: string; color: string; }
-export interface XlBorder { l: XlBorderSide | null; r: XlBorderSide | null; t: XlBorderSide | null; b: XlBorderSide | null; }
+/** 【変更 0.3463】up: 左下から右上への斜線、down: 左上から右下への斜線 (無ければ省く。OOXML を OSS と比べた結果_20261212 の I5) */
+export interface XlBorder { l: XlBorderSide | null; r: XlBorderSide | null; t: XlBorderSide | null; b: XlBorderSide | null; up?: XlBorderSide | null; down?: XlBorderSide | null; }
 export interface XlAlign { h: string | null; v: string | null; wrap: boolean; indent: number; rot: number; shrink: boolean; }
 /** セルの書式 (fill は塗りの色) */
 export interface XlXf { font: XlFont | null; fill: string | null; border: XlBorder | null; align: XlAlign | null; fmt: string; }
@@ -182,7 +199,8 @@ function readRichText(si: Element, theme: OfficeTheme | null, indexed: (string |
   return { text: whole, runs };
 }
 
-function readXlsxStyles(doc: Document | null, theme: OfficeTheme) {
+// 【変更 0.3463】試験のため export
+export function readXlsxStyles(doc: Document | null, theme: OfficeTheme) {
   const st: XlStyles = { xfs: [], defaultFont: { name: 'ＭＳ Ｐゴシック', sz: 11 }, indexed: null };
   if (!doc) { st.xfs.push(defaultXf()); return st; }
   const root = doc.documentElement;
@@ -218,7 +236,10 @@ function readXlsxStyles(doc: Document | null, theme: OfficeTheme) {
       if (!e || !s || s === 'none') return null;
       return { style: s, color: xlColor(ooxmlChild(e, 'color'), theme, st.indexed) || '#000000' };
     };
-    return { l: side('left') || side('start'), r: side('right') || side('end'), t: side('top'), b: side('bottom') };
+    // 【追加 0.3463】斜線 (diagonal の線を diagonalUp・diagonalDown の向きに引く)
+    const dg = side('diagonal'), on = (n: string) => xsdBool(ooxmlAttr(b, n), false);
+    return { l: side('left') || side('start'), r: side('right') || side('end'), t: side('top'), b: side('bottom'),
+      ...(dg && on('diagonalUp') ? { up: dg } : {}), ...(dg && on('diagonalDown') ? { down: dg } : {}) };
   });
   for (const xf of ooxmlChildren(ooxmlChild(root, 'cellXfs'), 'xf')) {
     const al = ooxmlChild(xf, 'alignment');
@@ -230,7 +251,7 @@ function readXlsxStyles(doc: Document | null, theme: OfficeTheme) {
       align: al ? {
         h: ooxmlAttr(al, 'horizontal'), v: ooxmlAttr(al, 'vertical'), wrap: ooxmlAttr(al, 'wrapText') === '1' || ooxmlAttr(al, 'wrapText') === 'true',
         indent: ooxmlNum(ooxmlAttr(al, 'indent'), 0), rot: ooxmlNum(ooxmlAttr(al, 'textRotation'), 0),
-        shrink: ooxmlAttr(al, 'shrinkToFit') === '1'
+        shrink: xsdBool(ooxmlAttr(al, 'shrinkToFit'), false)   // 【変更 0.3463】true も (E7)
       } : null,
       fmt: NumFmt.codeFor(id, fmts)
     });
@@ -395,7 +416,11 @@ export async function readXlsxSheet(z: OfficeZip, part: string, sst: XlRichText[
   for (const hl of ooxmlChildren(ooxmlChild(ws, 'hyperlinks'), 'hyperlink')) {
     const id = ooxmlRelId(hl), ref = ooxmlAttr(hl, 'ref');
     const rr = id ? rels.get(id) : null;
-    const url = rr?.external ? safeUrl(rr.target) : null;
+    // 【変更 0.3463】ブックの中へのリンク (location="シート!A1" だけ・関係 ID 無し) は "#" + 場所 として持ち、描く所でシートを切り替える。
+    //   外へのリンクに location があれば URL の # に付ける。0.3462 までは関係 ID の無いリンクを捨てた (OOXML を OSS と比べた結果_20261212 の I4)
+    const loc = ooxmlAttr(hl, 'location');
+    const ext = rr?.external ? safeUrl(rr.target) : null;
+    const url = ext ? (loc && !ext.includes('#') ? ext + '#' + loc : ext) : (!id && loc ? '#' + loc : null);
     if (!url || !ref) continue;   // 【修正 0.374】関係 ID・範囲の無いリンクは飛ばす
     const g = decodeRange(ref);
     if (sh.links.size > SHEET_LINKS) break;   // 【追加 0.185】リンクの数の上限 (広い範囲のリンクが何千もあると固まった)
