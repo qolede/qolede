@@ -176,6 +176,13 @@ function badAndWide(t: string): { bad: number; wide: number } {
   return { bad, wide };
 }
 
+/** 【追加 0.3551】EUC-JP として読むと必ず置換文字が出るバイト (0x80〜0x8D・0x90〜0xA0) があるか。cut のときは最後の 1 バイトを除いて見る
+ *  (detectTextEncoding の dec は、切った範囲の最後の 1 バイトを落としても読んでみるため) */
+function eucNever(s: Uint8Array, cut: boolean): boolean {
+  for (let i = 0, n = s.length - (cut ? 1 : 0); i < n; i++) { const b = s[i]; if (b >= 0x80 && b <= 0xA0 && b !== 0x8E && b !== 0x8F) return true; }
+  return false;
+}
+
 /** 日本語の字らしさ: かな・漢字・全角の数から、半角カナの数を引いたもの */
 function jaScore(t: string): number {
   let n = 0;
@@ -274,7 +281,11 @@ export function detectTextEncoding(u8: Uint8Array): TextEncodingGuess {
     }
     return best;
   };
-  const sj = dec('shift_jis'), eu = dec('euc-jp');
+  const sj = dec('shift_jis');
+  // 【追加 0.3551】Shift_JIS として壊れた字が無く、EUC-JP では必ず壊れる字 (0x80〜0x8D・0x90〜0xA0。EUC-JP の 1 バイト目にも 2・3 バイト目にも
+  // ならない) があれば、EUC-JP として読まずに Shift_JIS と決める (下の比べと同じ答え。大きな Shift_JIS の CSV で 4 MB の復号を 1 回減らす)
+  if (!sj.bad && eucNever(raw, cut)) return { enc: 'shift_jis', why: '推定' };
+  const eu = dec('euc-jp');
   if (!sj.bad && !eu.bad) return jaScore(eu.t) > jaScore(sj.t) ? { enc: 'euc-jp', why: '推定' } : { enc: 'shift_jis', why: '推定' };
   if (!sj.bad) return { enc: 'shift_jis', why: '推定' };
   if (!eu.bad) return { enc: 'euc-jp', why: '推定' };

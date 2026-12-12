@@ -146,7 +146,13 @@ export function readRtf(u8: Uint8Array, urls: OfficeUrls): DocModel & { info: Do
   // R は出した文字が指しているので、書き換えるときはいつも写す。P は段落の終わりで写すので、組が自分で持っていれば書き換えてよい
   let ownP = true;
   const ownStack: boolean[] = [];
-  const editR = () => { st.R = Object.assign({}, st.R); lastR = null; return st.R; };
+  // 【変更 0.3551】R も P と同じく、組が自分で持っているとき (出した文字・親の組が指していない) は写さずに書き換える。
+  // 0.3541 までは \b・\fs などのたびに写し、9 MB の RTF で読みの 2 割が写しだった
+  // 出した文字の指す R は sharedR に入れ、親の組に戻ってからも書き換えない
+  let ownR = true;
+  const ownRStack: boolean[] = [];
+  const sharedR = new WeakSet<DocChp>();
+  const editR = () => { if (!ownR || sharedR.has(st.R)) { st.R = Object.assign({}, st.R); ownR = true; } lastR = null; return st.R; };
   const editP = () => { if (!ownP) { st.P = Object.assign({}, st.P); ownP = true; } return st.P; };
 
   // ---- 文字を出す ----
@@ -194,6 +200,7 @@ export function readRtf(u8: Uint8Array, urls: OfficeUrls): DocModel & { info: Do
           if (R.fE === null) R.fE = fontName0(st.fE) || R.fA;
           items.push({ text: s, R });
           lastR = R;
+          sharedR.add(R);
         }
         return;
       }
@@ -279,12 +286,6 @@ export function readRtf(u8: Uint8Array, urls: OfficeUrls): DocModel & { info: Do
     const p = pict!;
     if (p.n >= p.bytes.length) { const nb = new Uint8Array(Math.max(1024, p.bytes.length * 2)); nb.set(p.bytes); p.bytes = nb; }
     p.bytes[p.n++] = b;
-  };
-  const pictHex = (c: number) => {
-    const v = c >= 0x30 && c <= 0x39 ? c - 0x30 : ((c | 0x20) >= 0x61 && (c | 0x20) <= 0x66 ? (c | 0x20) - 0x57 : -1);
-    if (v < 0) return;
-    const p = pict!;
-    if (p.hi < 0) p.hi = v; else { pictByte(p.hi * 16 + v); p.hi = -1; }
   };
   const svgUrl = (svg: string) => {
     if (urls.closed) return null;
@@ -516,7 +517,7 @@ export function readRtf(u8: Uint8Array, urls: OfficeUrls): DocModel & { info: Do
       // 2 段組の後半が同じ段の次の行に出た (0.680 のレビューの RTF 段区切り)
       case 'column': flush(); if (st.dest === 'body') { items.push(st.inTable ? { br: true } : { col: true }); lastR = null; } else put('\n'); return;
       case 'page': flush(); if (st.dest === 'body' && !st.inTable) { items.push({ page: true }); lastR = null; } return;
-      case 'chftn': flush(); if (st.dest === 'body') { items.push({ note: ++noteNo, R: st.R }); lastR = null; } return;
+      case 'chftn': flush(); if (st.dest === 'body') { items.push({ note: ++noteNo, R: st.R }); lastR = null; sharedR.add(st.R); } return;
       case 'uc': st.uc = Math.max(0, v); return;
       case 'u': flush(); put(String.fromCharCode(v < 0 ? v + 65536 : v)); skip = st.uc; return;
       default:
@@ -576,6 +577,24 @@ export function readRtf(u8: Uint8Array, urls: OfficeUrls): DocModel & { info: Do
   // ---- 読む ----
   if (!(u8[0] === 0x7B && u8[1] === 0x5C && u8[2] === 0x72 && u8[3] === 0x74 && u8[4] === 0x66)) throw new OfficeError('RTF の文書として読めませんでした。');
   let i = 0, groupHead = false, starred = false;
+  // 【追加 0.3551】制御語の文字は、同じ並びなら前に作った文字を使い回す (switch の比べが文字の中身でなく早く外れる・文字を作らない)。
+  // 鍵は並びの番号 (hw) と長さ。番号がぶつかったら並びを比べ、違えばその場で作る
+  const words = new Map<number, string>();
+  const wordOf = (a: number, b: number, hw: number) => {
+    const key = hw * 64 + (b - a);
+    const w = words.get(key);
+    if (w !== undefined) {
+      let same = true;
+      for (let k = a; k < b; k++) if (w.charCodeAt(k - a) !== u8[k]) { same = false; break; }
+      if (same) return w;
+    }
+    let t = '';
+    for (let k = a; k < b; k++) t += String.fromCharCode(u8[k]);
+    // 物の鍵にした文字は JS の処理系が 1 つにまとめる (同じ字の並びの文字は 1 つ)。switch の比べがその場で決まる
+    t = Object.keys({ [t]: 0 })[0];
+    if (w === undefined) words.set(key, t);
+    return t;
+  };
   while (i < n) {
     const c = u8[i];
     if (c === 0x7B) {   // {
@@ -585,8 +604,10 @@ export function readRtf(u8: Uint8Array, urls: OfficeUrls): DocModel & { info: Do
       skip = 0;
       stack.push(st);
       ownStack.push(ownP);
+      ownRStack.push(ownR);
       st = Object.assign({}, st);
       ownP = false;
+      ownR = false;
       lastR = null;
       groupHead = true; starred = false;
       i++;
@@ -596,7 +617,7 @@ export function readRtf(u8: Uint8Array, urls: OfficeUrls): DocModel & { info: Do
       flush();
       skip = 0;
       const was = st;
-      if (was.dest === 'pict' && pict && stack.length === pictOwner) { const p = pict; pict = null; pictOwner = -1; st = stack.pop()!; ownP = ownStack.pop()!; endPict(p); i++; continue; }
+      if (was.dest === 'pict' && pict && stack.length === pictOwner) { const p = pict; pict = null; pictOwner = -1; st = stack.pop()!; ownP = ownStack.pop()!; ownR = ownRStack.pop()!; endPict(p); i++; continue; }
       if (was.dest === 'note' && stack.length === noteStart) { notes.push(noteBuf.replace(/^\s+|\s+$/g, '')); noteBuf = ''; noteStart = -1; }
       if (was.dest === 'shptxt' && stack.length === boxStart) {
         const t = boxBuf.trim();
@@ -607,7 +628,7 @@ export function readRtf(u8: Uint8Array, urls: OfficeUrls): DocModel & { info: Do
       if (was.dest === 'sv' && stack.length === svStart && shapeStack.length) { shapeStack[shapeStack.length - 1].ctx.props[svName] = svBuf.trim(); svStart = -1; }
       const shapeEnd = shapeStack.length && stack.length === shapeStack[shapeStack.length - 1].depth ? shapeStack.pop()!.ctx : null;
       if (was.dest === 'fonttbl' && fontNo >= 0 && fontName.length) { fonts.set(fontNo, { name: decode(fontCp || ansiCp, fontName).replace(/;$/, '').trim(), cp: fontCp }); }
-      if (stack.length) { st = stack.pop()!; ownP = ownStack.pop()!; }
+      if (stack.length) { st = stack.pop()!; ownP = ownStack.pop()!; ownR = ownRStack.pop()!; }
       if (was.dest === 'fonttbl' && st.dest !== 'fonttbl') { fontNo = -1; fontName = []; }
       if (shapeEnd) {
         if (shapeStack.length) shapeStack[shapeStack.length - 1].ctx.children.push(shapeEnd);   // グループの中
@@ -627,9 +648,9 @@ export function readRtf(u8: Uint8Array, urls: OfficeUrls): DocModel & { info: Do
       if (d === undefined) break;
       const isAlpha = (x: number) => (x >= 0x61 && x <= 0x7A) || (x >= 0x41 && x <= 0x5A);
       if (isAlpha(d)) {
-        let j = i + 1;
-        while (j < n && isAlpha(u8[j]) && j - i < 34) j++;
-        const word = String.fromCharCode(...u8.subarray(i + 1, j));
+        let j = i + 1, hw = 0;
+        while (j < n && isAlpha(u8[j]) && j - i < 34) { hw = (Math.imul(hw, 31) + u8[j]) | 0; j++; }
+        const word = wordOf(i + 1, j, hw);
         let has = false, v = 0, neg = false;
         if (u8[j] === 0x2D && u8[j + 1] >= 0x30 && u8[j + 1] <= 0x39) { neg = true; j++; }
         while (j < n && u8[j] >= 0x30 && u8[j] <= 0x39) { v = v * 10 + (u8[j] - 0x30); has = true; j++; if (v > 1e10) v = 1e10; }
@@ -680,10 +701,40 @@ export function readRtf(u8: Uint8Array, urls: OfficeUrls): DocModel & { info: Do
     }
     if (c === 0x0D || c === 0x0A) { i++; continue; }
     groupHead = false;
-    if (st.dest === 'pict' && pict) { pictHex(c); i++; continue; }
+    if (st.dest === 'pict' && pict) {
+      // 【変更 0.3551】図の 16 進の並びは、次の \ { } まで続けて読む (1 字ずつ読みの輪を回らない)
+      let k = i;
+      while (k < n) { const x = u8[k]; if (x === 0x5C || x === 0x7B || x === 0x7D) break; k++; }
+      const p = (pict as RtfPict | null)!;   // 閉包の中で入れる値なので、型の絞り込みが null に寄る
+      // 入る分 (字の数の半分) を先に用意して、その場で 16 進を読む (0.3541 までの pictHex と同じ読み方。16 進でない字は飛ばす)
+      if (p.n + ((k - i) >> 1) + 1 > p.bytes.length) { const nb = new Uint8Array(Math.max(p.bytes.length * 2, p.n + ((k - i) >> 1) + 1024)); nb.set(p.bytes.subarray(0, p.n)); p.bytes = nb; }
+      const out = p.bytes;
+      let hi = p.hi, m = p.n;
+      for (let q = i; q < k; q++) {
+        const c1 = u8[q], c2 = c1 | 0x20;
+        const v = c1 >= 0x30 && c1 <= 0x39 ? c1 - 0x30 : (c2 >= 0x61 && c2 <= 0x66 ? c2 - 0x57 : -1);
+        if (v < 0) continue;
+        if (hi < 0) hi = v; else { out[m++] = hi * 16 + v; hi = -1; }
+      }
+      p.hi = hi; p.n = m;
+      i = k;
+      continue;
+    }
     if (skip > 0) { skip--; i++; continue; }
     if (c === 0x09) { flush(); put('\t'); i++; continue; }
     if (c < 0x20) { i++; continue; }   // 【追加 0.420】そのままの制御文字は本文の文字ではない (RTF の仕様)
+    // 【追加 0.3551】本文・脚注・テキストボックスの ASCII の字の並びは、次の \ { } 改行・制御文字・8 ビットの字の手前までまとめて出す
+    // (put に 1 字ずつ渡すと、9 MB の RTF で文字のつなぎ足しが数百万回になる)。2 バイト文字の 2 バイト目を待つ間は今までどおり 1 字ずつ
+    if (c < 0x80 && !trail && (st.dest === 'body' || st.dest === 'note' || st.dest === 'shptxt')) {
+      let k = i + 1;
+      while (k < n) { const x = u8[k]; if (x < 0x20 || x >= 0x80 || x === 0x5C || x === 0x7B || x === 0x7D) break; k++; }
+      flush();
+      let t = '';
+      for (let q = i; q < k; q += 4096) t += String.fromCharCode.apply(null, u8.subarray(q, Math.min(k, q + 4096)) as unknown as number[]);
+      put(t);
+      i = k;
+      continue;
+    }
     text(c);
     i++;
   }

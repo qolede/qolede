@@ -954,7 +954,7 @@ export const TextThumb = {
 // 呼ばれるのはサムネイルの列 (processThumbQueue) からで、1 件ずつ順番に作る。
 // 作った画像は File ごとに覚えておき、列数の変更で作り直さずに済むようにする。
 // =================================================================================================
-const OfficeThumb = {
+export const OfficeThumb = {   // 【変更 0.3551】試験から inFrame を呼ぶので出す
   MAX_BYTES: OFFICE_THUMB_FILE_BYTES,
   TIMEOUT_MS: 30000,
   XLSX_W: 640,               // Excel はこの大きさ (CSS px) で左上を描いてから縮める
@@ -1101,13 +1101,35 @@ const OfficeThumb = {
     'justify-content', 'align-items', 'gap', 'list-style-type', 'object-fit',
     'fill', 'stroke',   // 【追加 0.400】SVG の線の色 (一太郎の罫線は .jtd-rules の stroke を受け継ぐので、class を外すと線が見えなくなっていた)
     'isolation'],   // 【追加 0.423】用紙 (.ofd-page) の isolation。無いと RTF の「文字の背面」の図形 (z-index: -1) が用紙の白の下に潜って消えていた
+  /** 【追加 0.3551】src[i] (src[0] = el) か、その子孫のどれかが el の左上から w × h の枠にかかるか (1 = かかる)。
+   *  枠の上・左に出たものは残す (位置を負にした図形など)。大きさの無い要素は、左上が枠の中なら残す。枠は下と右に 32 px 広げて見る */
+  inFrame(el: Element, src: Element[], w: number, h: number): Uint8Array {
+    const keep = new Uint8Array(src.length);
+    const base = el.getBoundingClientRect();
+    // 字の上の出っ張り (行の高さより大きな字) が枠の中に描かれる分の余り 32 px
+    const maxY = base.top + h + 32, maxX = base.left + w + 32;
+    const index = new Map<Element, number>();
+    for (let i = 0; i < src.length; i++) index.set(src[i], i);
+    keep[0] = 1;
+    for (let i = src.length - 1; i > 0; i--) {
+      if (!keep[i]) { const r = src[i].getBoundingClientRect(); if (r.top < maxY && r.left < maxX) keep[i] = 1; }
+      if (keep[i]) { const p = src[i].parentElement; const k = p ? index.get(p) : undefined; if (k !== undefined) keep[k] = 1; }
+    }
+    return keep;
+  },
   async snapshot(el: HTMLElement, w: number, h: number, px: number) {
     const clone = el.cloneNode(true) as HTMLElement;
     const src: Element[] = [el, ...el.querySelectorAll('*')];
     const dst: Element[] = [clone, ...clone.querySelectorAll('*')];
     const imgs: [HTMLImageElement, Element][] = [];
+    // 【追加 0.3551】切り取る枠 (幅 w・高さ h) より下か右にしかない要素は写さない (見た目の指定を読まない)。
+    // 内蔵の描き方は改ページしきれず 1 枚が縦に長くなることがあり (22 MB の RTF で全文が 1 枚)、0.3541 までは枠の外の数万の要素も
+    // 1 つずつ getComputedStyle で 70 の値を読んでいた (縮小画像 1 枚に 1.5 秒)。要素の外枠か、その子孫のどれかが枠にかかれば残す。
+    // 消すのは枠の下か右にある要素だけなので、残る要素の位置は動かない (残る要素は位置・大きさを値で持つ)
+    const keep = OfficeThumb.inFrame(el, src, w, h);
     for (let i = 0; i < src.length && i < dst.length; i++) {
       const o = src[i], c = dst[i];
+      if (!keep[i]) { c.remove(); continue; }
       if (o.tagName === 'STYLE' || o.tagName === 'SCRIPT') { c.remove(); continue; }
       const cs = getComputedStyle(o);
       let t = '';
