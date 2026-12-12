@@ -359,6 +359,19 @@ export function imagePlaceholder(kind: string, wPx?: number, hPx?: number) {
   return d;
 }
 
+/** 【追加 0.3453】表のセルの斜線を背景の線にする (Excel・Word の表で共通)。角から角への線形の色の変わり目は、残りの 2 つの角を通る
+ *  (CSS の決まり) ので、up (左下 → 右上) は「to bottom right」の 50%、down (左上 → 右下) は「to top right」の 50% に線を引く。w は線の太さ (px) */
+export function diagonalLinesCss(up: { w: number; color: string } | null, down: { w: number; color: string } | null): string {
+  const line = (dir: string, b: { w: number; color: string }) => {
+    const h = Math.max(0.5, b.w) / 2 + 0.1;
+    return 'linear-gradient(' + dir + ', transparent calc(50% - ' + h + 'px), ' + b.color + ' calc(50% - ' + h + 'px), ' + b.color + ' calc(50% + ' + h + 'px), transparent calc(50% + ' + h + 'px))';
+  };
+  const out: string[] = [];
+  if (up) out.push(line('to bottom right', up));
+  if (down) out.push(line('to top right', down));
+  return out.join(', ');
+}
+
 // ---- 色 ------------------------------------------------------------------------------------------
 export function hex6(s: string | null | undefined) {
   if (typeof s !== 'string') return null;
