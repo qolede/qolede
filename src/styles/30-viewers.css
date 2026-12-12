@@ -624,6 +624,8 @@
       /* 【追加 0.964】固定したセルは、塗りが無くても白で塗る (下を流れる行が透けて字が重なった。0.963 のレビュー F-1)。
          セルの書式の塗り (.ocsN .xS) が勝つよう、詳しさの低い書き方にする */
       .ocs-fzc { background-color: #fff; }
+      /* 【追加 0.3494】セルのメモ (右上の赤い三角。上に置くと文字が出る) */
+      .ocs-grid td.ocs-note { background-image: linear-gradient(225deg, #d00 0 5px, transparent 5px); background-repeat: no-repeat; }
       .ocs-virtual { overflow-anchor: none; }   /* 【追加 0.962】行の仮想化 */
       .ocs-grid tr.ocs-spacer > td { border: 0; padding: 0; background: transparent; }
       .ocs-draw { position: absolute; inset-inline-start: 0; top: 0; width: 0; height: 0; z-index: 1; }

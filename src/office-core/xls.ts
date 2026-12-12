@@ -295,6 +295,8 @@ function readXlsSheet(u8: Uint8Array, pos: number, sst: BiffSst[], fontObjAt: (i
     if (c > SHEET_COLS) return;
     rowOf(r + 1).cells.set(c + 1, { v, t, s, rich: rich || null });
   };
+  let noteObj = -1, lastNote: { author: string; text: string } | null = null;   // 【追加 0.3494】
+  const noteText = new Map<number, string>();
   const richOf = (e: BiffSst | undefined) => {
     if (!e || !e.fr || !e.fr.length) return null;
     const runs: XlRun[] = [];
@@ -407,11 +409,46 @@ function readXlsSheet(u8: Uint8Array, pos: number, sst: BiffSst[], fontObjAt: (i
           }
           break;
         case 0x01B8: readBiffLink(d, sh); break;                   // HLINK
+        // 【追加 0.3494】I7: セルのメモ。BIFF8 は OBJ (ftCmo の種類 0x19) の後の TXO の続き (CONTINUE) に本文、NOTE がセルと作者と
+        // OBJ の番号を持つ。BIFF5 は NOTE が本文を持つ (2048 字ごとに行 0xFFFF の NOTE に続く)。0.3493 までは読まず、メモが出なかった
+        case 0x005D:                                                // OBJ
+          if (!str5 && d.length >= 8 && dv.getUint16(0, true) === 0x15 && dv.getUint16(4, true) === 0x19) noteObj = dv.getUint16(6, true);
+          else noteObj = -1;
+          break;
+        case 0x01B6:                                                // TXO
+          if (!str5 && noteObj >= 0 && d.length >= 12) noteText.set(noteObj, txoText(dv.getUint16(10, true), rec.conts));
+          noteObj = -1;
+          break;
+        case 0x001C: {                                              // NOTE
+          const r = dv.getUint16(0, true), c = dv.getUint16(2, true);
+          if (str5) {
+            const t = str5(d, 4, false);
+            if (r === 0xFFFF) { if (lastNote) lastNote.text += t; }
+            else (sh.notes ??= new Map()).set((r + 1) + ',' + (c + 1), lastNote = { author: '', text: t });
+          } else if (d.length >= 8) {
+            const id = dv.getUint16(6, true);
+            const author = d.length > 10 ? biffString(d, 8, false).s : '';
+            (sh.notes ??= new Map()).set((r + 1) + ',' + (c + 1), { author, text: noteText.get(id) ?? '' });
+          }
+          break;
+        }
       }
     } catch (e) { /* 壊れたレコードは読み飛ばす */ }
   }
   if (frozen && pane) sh.freeze = pane;
   return sh;
+}
+// 【追加 0.3494】TXO の本文: 続き (CONTINUE) ごとに頭の 1 バイトが文字の幅 (0 は 1 バイト、1 は UTF-16)。最後の続きは書式の並び
+function txoText(cch: number, conts: Uint8Array[]): string {
+  let out = '';
+  for (const seg of conts) {
+    if (out.length >= cch || !seg.length) break;
+    const wide = seg[0] & 1;
+    const n = Math.min(cch - out.length, Math.floor((seg.length - 1) / (wide ? 2 : 1)));
+    const b = seg.subarray(1, 1 + n * (wide ? 2 : 1));
+    out += wide ? UTF16.decode(b) : Array.from(b, x => String.fromCharCode(x)).join('');   // 1 バイトは UTF-16 の上位を省いたもの
+  }
+  return out.replace(/\r\n?/g, '\n');
 }
 // HLINK: URL の付いたリンクだけを拾う
 function readBiffLink(d: Uint8Array, sh: XlSheet) {
