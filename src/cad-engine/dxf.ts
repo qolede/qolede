@@ -1,6 +1,8 @@
 import { GeoDataReader } from './geodata';   // 【追加 0.1183】
 import { SortEnts } from './sortents';   // 【追加 0.1184】
 import { XClip } from './xclip';   // 【追加 0.1185】
+import { buildDimension } from './dim-build';   // 【追加 0.3072】
+import type { DimGeom, DimStyleVars } from './dim-build';
 import { CadArc, CadBlock, CadCircle, CadColor, CadDimension, CadDocument, CadEllipse, CadHatch, CadHeader, CadInsert, CadLayer, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadViewport, CadWipeout, CadXline, EntityProperties, PaperLayout, ParseWarn, Point2D } from './model';
 import type { HatchPatLine } from './model';   // 【追加 0.706】
 import { DocumentPostProcessor } from './post-process';
@@ -20,10 +22,22 @@ import { acisReveal, acisWireframe, parseAcis } from './acis';   // 【追加 0.
 export interface DxfCode { code: number; value: string; }
 /** 【追加 0.1089】バイトの 16 進 2 桁 (大文字) */
 const HEX2 = Array.from({ length: 256 }, (_, i) => (i | 0x100).toString(16).slice(1).toUpperCase());
+/** 【追加 0.3072】寸法スタイルの群コード → 変数 (DIMSTYLE の表と拡張データ ACAD の DSTYLE の上書きで同じ番号) */
+const DIM_VAR_CODES: Array<[keyof DimStyleVars, string, number]> = [
+  ['exo', 'DIMEXO', 42], ['exe', 'DIMEXE', 44], ['dle', 'DIMDLE', 46], ['tsz', 'DIMTSZ', 142], ['lfac', 'DIMLFAC', 144], ['rnd', 'DIMRND', 45],
+  ['dec', 'DIMDEC', 271], ['adec', 'DIMADEC', 179], ['zin', 'DIMZIN', 78], ['azin', 'DIMAZIN', 79], ['dsep', 'DIMDSEP', 278], ['post', 'DIMPOST', 3],
+  ['sah', 'DIMSAH', 173], ['blk', 'DIMBLK', 342], ['blk1', 'DIMBLK1', 343], ['blk2', 'DIMBLK2', 344],
+  ['clrd', 'DIMCLRD', 176], ['clre', 'DIMCLRE', 177], ['clrt', 'DIMCLRT', 178], ['se1', 'DIMSE1', 75], ['se2', 'DIMSE2', 76],
+  ['sd1', 'DIMSD1', 281], ['sd2', 'DIMSD2', 282], ['tad', 'DIMTAD', 77],
+];
+/** 【追加 0.3072】寸法のブロックが無いときに組み立てる材料 (読んだ DIMENSION → 点と寸法スタイル)。buildMissingDimBlocks が使って消す */
+const dimBuild = new WeakMap<CadDimension, { geom: DimGeom; vars: DimStyleVars }>();
+const DIM_CODE_KEY = new Map<number, keyof DimStyleVars>([...DIM_VAR_CODES.map(([k, , c]) => [c, k] as [number, keyof DimStyleVars]), [5, 'blk'], [6, 'blk1'], [7, 'blk2']]);
 /** VERTEX を種別つきで取り出したもの (メッシュの判定用) */
 interface DxfVertexRec { x: number; y: number; b: number; flags: number; idx: number[]; sw?: number; ew?: number; }
 /** 【追加 0.971】寸法スタイルの値 (DIMTXT 140・DIMSCALE 40・DIMGAP 147・DIMASZ 41・DIMLDRBLK 341 の矢印のブロックの名前) */
-interface DxfDimVars { txt: number; scale: number; gap: number; asz: number; ldrBlk: string | null; }
+// 【変更 0.3072】寸法のブロックの無い寸法を組み立てるために、延長線・矢印・色・値の書き方の変数も読む (cad-engine/dim-build の DimStyleVars)
+type DxfDimVars = DimStyleVars;
 /** OBJECTS の LAYOUT から拾った用紙の大きさ */
 interface DxfPaperSize { tab: number; w: number; h: number; rot: number; name: string; units: number; margins: number[]; bName: string | null; }
 // =================================================================================================
@@ -199,6 +213,12 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     this._acds = this.parseAcds(sections['ACDSDATA'] || []);   // 【追加 0.1089】
     const hv = (n: string, d: number) => { const v = parseFloat(header.variable(n) || ''); return Number.isFinite(v) ? v : d; };
     this._dimDefault = { txt: hv('$DIMTXT', 2.5), scale: hv('$DIMSCALE', 1), gap: hv('$DIMGAP', 0.625), asz: hv('$DIMASZ', 2.5), ldrBlk: null };
+    // 【追加 0.3072】寸法のブロックの無い寸法の組み立てに使うヘッダーの寸法の変数 (寸法スタイルに無い値の既定)
+    for (const [k, n] of DIM_VAR_CODES) {
+      const raw = header.variable('$' + n);
+      if (raw === undefined || raw === null || raw === '') continue;
+      DxfReader.setDimVar(this._dimDefault, k, String(raw));
+    }
     this._dimStyles = this.parseDimStyles(tables);
     const objs = sections['OBJECTS'] || [];
     this._wipeoutFrame = this.parseWipeoutFrame(objs);
@@ -222,6 +242,8 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     // 【追加 0.971】点の表示の形と大きさ ($PDMODE・$PDSIZE、仕様書のヘッダー変数)。0.970 までは見ずに、いつも小さな丸で描いた
     this.applyPointDisplay(header, modelEntities, entResult.paperEntities, blocks);
     const blockViewports = this.parsePaperSpaceViewports(sections['BLOCKS'] || []);
+    // 【追加 0.3072】寸法のブロック (*D…) の無い寸法は、寸法スタイルどおりに組み立てたブロックを作って指させる
+    try { this.buildMissingDimBlocks([modelEntities, entResult.paperEntities, ...Object.values(blocks).map(b => b.entities())], blocks); } catch (e) { ParseWarn.skip('DxfReader.dimBlocks', e); }
     DocumentPostProcessor.fillDimensionBlockText(modelEntities, blocks);
     const referenced = DocumentPostProcessor.collectReferencedBlockNames(modelEntities);
     const expanded = [...modelEntities];
@@ -490,10 +512,24 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
         else if (gc.code === 147 && Number.isFinite(f)) cur.gap = f;
         else if (gc.code === 41 && Number.isFinite(f)) cur.asz = f;
         else if (gc.code === 341) cur.ldrBlk = (this._blockRecHandles || {})[gc.value.trim().toUpperCase()] || null;
+        else { const k = DIM_CODE_KEY.get(gc.code); if (k) this.setDimVar(cur, k, gc.value); }   // 【追加 0.3072】
       }
     }
     done();
     return m;
+  }
+  /** 【追加 0.3072】寸法の変数 1 つを入れる。矢印のブロック (DIMBLK・DIMBLK1・DIMBLK2) はハンドル (R2000 以降の 342〜344) か名前 (R12 の 5〜7) */
+  static setDimVar(v: DxfDimVars, k: keyof DxfDimVars, raw: string) {
+    const t = raw.trim();
+    const o = v as unknown as Record<string, unknown>;
+    if (k === 'post') { o[k] = t; return; }
+    if (k === 'blk' || k === 'blk1' || k === 'blk2') {
+      const byHandle = (this._blockRecHandles || {})[t.toUpperCase()];
+      o[k] = byHandle || (/^[0-9A-F]+$/i.test(t) && t.length > 4 ? null : t) || null;
+      return;
+    }
+    const f = parseFloat(t);
+    if (Number.isFinite(f)) o[k] = f;
   }
   /** 【追加 0.971】図形の寸法スタイル (群コード dsCode の名前) と、拡張データの ACAD の DSTYLE の上書き (1070 の番号の後の値) */
   static dimVarsOf(codes: DxfCode[], dsCode: number): DxfDimVars {
@@ -509,10 +545,30 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
       else if (n === 147 && Number.isFinite(f)) v.gap = f;
       else if (n === 41 && Number.isFinite(f)) v.asz = f;
       else if (n === 341 && val.code === 1005) v.ldrBlk = (this._blockRecHandles || {})[val.value.trim().toUpperCase()] || null;
+      else { const key = DIM_CODE_KEY.get(n); if (key) this.setDimVar(v, key, val.value); }   // 【追加 0.3072】
       k++;
     }
     if (!(v.scale > 0)) v.scale = 1;   // DIMSCALE 0 は「用紙に合わせる」。1 として扱う
     return v;
+  }
+  /** 【追加 0.3072】寸法のブロックの無い寸法 (名前が無いか、その名前のブロックが無い) に、組み立てた図形のブロック「*QD_DIM番号」を作って
+   * 指させる。名前を *D で始めないのは、どこからも指されない *D のブロックを図面に足す expandOrphanedDimensionBlocks に拾わせないため */
+  static buildMissingDimBlocks(lists: CadEntity[][], blocks: Record<string, CadBlock>) {
+    const has = (n: string) => !!n && Object.hasOwn(blocks, n);
+    const hasCi = (n: string) => has(n) || Object.keys(blocks).some(k => k.toUpperCase() === n.toUpperCase());
+    let n = 0;
+    for (const list of lists) for (const e of list) {
+      if (!(e instanceof CadDimension)) continue;
+      const b = dimBuild.get(e);
+      dimBuild.delete(e);
+      if (!b || has(e.blockName())) continue;
+      const ents = buildDimension(b.geom, b.vars, e._props, hasCi);
+      if (!ents.length) continue;
+      let name = '*QD_DIM' + (++n);
+      while (has(name)) name = '*QD_DIM' + (++n);
+      blocks[name] = new CadBlock(name, new Point2D(0, 0), ents);
+      e.blkName = name;
+    }
   }
   /** 【追加 0.971】WIPEOUTVARIABLES の枠の表示 (70)。無ければ枠を出す (AutoCAD の既定) */
   static parseWipeoutFrame(codes: DxfCode[]) {
@@ -1421,7 +1477,17 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
         fp2X = this.getNum(codes, 14, NaN),
         fp2Y = this.getNum(codes, 24, NaN),
         rot = this.getNum(codes, 50, NaN);
-      return new CadDimension(this.getStr(codes, 2, ""), new Point2D(this.getNum(codes, 10, 0), this.getNum(codes, 20, 0)), new Point2D(this.getNum(codes, 11, this.getNum(codes, 10, 0)), this.getNum(codes, 21, this.getNum(codes, 20, 0))), isNaN(fp1X) ? null : new Point2D(fp1X, fp1Y), isNaN(fp2X) ? null : new Point2D(fp2X, fp2Y), this.getNum(codes, 70, 0), this.dimTextOf(codes), this.getNum(codes, 42, NaN), isNaN(rot) ? NaN : rot * Math.PI / 180, p);
+      const dim = new CadDimension(this.getStr(codes, 2, ""), new Point2D(this.getNum(codes, 10, 0), this.getNum(codes, 20, 0)), new Point2D(this.getNum(codes, 11, this.getNum(codes, 10, 0)), this.getNum(codes, 21, this.getNum(codes, 20, 0))), isNaN(fp1X) ? null : new Point2D(fp1X, fp1Y), isNaN(fp2X) ? null : new Point2D(fp2X, fp2Y), this.getNum(codes, 70, 0), this.dimTextOf(codes), this.getNum(codes, 42, NaN), isNaN(rot) ? NaN : rot * Math.PI / 180, p);
+      // 【追加 0.3072】寸法のブロックが無いときに組み立てる材料 (buildMissingDimBlocks が使い、消す)
+      const pt = (c: number) => { const x = this.getNum(codes, c, NaN), y = this.getNum(codes, c + 10, NaN); return Number.isFinite(x) && Number.isFinite(y) ? new Point2D(x, y) : null; };
+      const raw1 = codes.find(c => c.code === 1);
+      const geom: DimGeom = {
+        type: this.getNum(codes, 70, 0), p10: new Point2D(this.getNum(codes, 10, 0), this.getNum(codes, 20, 0)), p11: pt(11), p13: pt(13), p14: pt(14), p15: pt(15), p16: pt(16),
+        rot50: this.getNum(codes, 50, 0), rot53: this.getNum(codes, 53, 0), meas: this.getNum(codes, 42, NaN),
+        text: raw1 ? (raw1.value.replace(/[\r\n]+$/, '') === ' ' ? ' ' : raw1.value.trim()) : '',
+      };
+      dimBuild.set(dim, { geom, vars: this.dimVarsOf(codes, 3) });
+      return dim;
     }
     if (type === "SPLINE") return this.splineOf(codes, p);
     // 【追加 0.1171】MPOLYGON (AutoCAD Map などの多角形) も HATCH と同じ群コードで境界と模様を持つ。違いは 70 が版で塗りの印が 71、

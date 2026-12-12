@@ -1241,8 +1241,17 @@ export class CadMtext extends CadEntity { // mathacad/model/entity/CadMtext.java
     return 1.2 * (typeof f === 'number' && f >= 0.25 && f <= 4 ? f : 1);
   }
   bounds() {
-    const w = this.refW > 0 ? this.refW : this.h * this.txt.length * 0.6;
-    return new Bounds2D(this.pos.x, this.pos.y - this.h, this.pos.x + w, this.pos.y);
+    // 【変更 0.3072】付け位置 (71) と向き (50) を入れる。0.3071 までは付け位置をいつも左上として数え、真ん中・下揃えの文字
+    //   (寸法の文字など) が全体表示の範囲から外れた。幅は枠の幅 (41)、無ければ一番長い行の字数のおおよそ
+    const lines = this.plainText().split('\n');
+    const w = this.refW > 0 ? this.refW : this.h * Math.max(1, ...lines.map(l => l.length)) * 0.6;
+    const hh = this.h * (lines.length > 1 ? 1 + (lines.length - 1) * this.lineSpacing() : 1);
+    const ap = this.ap >= 1 && this.ap <= 9 ? this.ap : 1;
+    const x0 = -w * (((ap - 1) % 3) / 2), y1 = hh * (Math.floor((ap - 1) / 3) / 2);
+    const a = (this.rot || 0) * Math.PI / 180, c = Math.cos(a), sn = Math.sin(a);
+    const pts = [[x0, y1], [x0 + w, y1], [x0, y1 - hh], [x0 + w, y1 - hh]]
+      .map(([x, y]) => new Point2D(this.pos.x + x * c - y * sn, this.pos.y + x * sn + y * c));
+    return Bounds2D.ofPoints(pts);
   }
   /**
    * Strips MTEXT formatting codes to plain text.
@@ -1541,6 +1550,23 @@ export class CadDocument { // mathacad/model/CadDocument.java
   effectiveBounds() {
     let result = this.bounds();
     let baseArea = result.width() * result.height();
+    // 【追加 0.3072】寸法のブロック (図面の座標で描いてある) の線・文字も範囲に入れる。0.3071 までは寸法の定義点だけで、寸法の文字や
+    //   外に向けた矢印が全体表示の外に切れた (寸法だけの図面)。範囲が 10 倍の面積を超えて広がるものは入れない (下の挿入と同じ)
+    for (const entity of this._entities) {
+      if (!(entity instanceof CadDimension)) continue;
+      const block = ownEntry(this._blocks, entity.blockName());
+      if (!block) continue;
+      let db: Bounds2D | null = null;
+      for (const be of block.entities()) {
+        const b = be.bounds();
+        if (CadDocument.finiteBounds(b)) db = db ? db.expand(b) : b;
+      }
+      if (!db) continue;
+      const cand = result.expand(db);
+      if (baseArea > 0 && cand.width() * cand.height() > baseArea * 10) continue;
+      result = cand;
+    }
+    baseArea = result.width() * result.height();
     for (const entity of this._entities) {
       if (entity instanceof CadInsert) {
         const block = ownEntry(this._blocks, entity.blockName());   // 【変更 0.857】
