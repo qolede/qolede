@@ -28,8 +28,12 @@ export class SfcReader { // mathacad/reader/sfc/SfcReader.java
     if (u8arr.length >= 3 && u8arr[0] === 0xEF && u8arr[1] === 0xBB && u8arr[2] === 0xBF) {
       return new TextDecoder('utf-8').decode(u8arr.subarray(3));
     }
-    // 【修正】SfcReader.javaはP21Reader.javaと優先順が逆で、Shift_JISを先に試し、
-    // ISO-10303-21/HEADERマーカーが見つからない場合のみUTF-8にフォールバックする。
+    // 【変更 0.2321】BOM の無い UTF-8 も、UTF-8 として正しく読めて 0x80 以上のバイトがあれば UTF-8 にする (P21 と同じ順)。
+    //   0.2281 までは Shift_JIS を先に試し、「HEADER」が見つかれば必ず Shift_JIS としたので、UTF-8 の SFC の文字が化けた
+    //   (「寸法表」が「蟇ｸ豕戊｡ｨ」)。Shift_JIS の日本語を UTF-8 として正しく読めることはまず無い
+    if (u8arr.some(b => b >= 0x80)) {
+      try { return new TextDecoder('utf-8', { fatal: true }).decode(u8arr); } catch { /* UTF-8 でない = Shift_JIS (読み飛ばしではないので数えない) */ }
+    }
     const sjisText = new TextDecoder('shift_jis').decode(buffer);
     if (sjisText.includes('ISO-10303-21') || sjisText.includes('HEADER')) {
       return sjisText;
@@ -920,7 +924,7 @@ export class SxfFeatureParser { // mathacad/reader/sxf/SxfFeatureParser.java
    * Removes quotes and decodes STEP escape sequences.
    * Used for text content (not numeric parameters).
    */
-  static unquote(s: string) { return p21Unquote(s); }   // 【変更 0.1671】p21-text の p21Unquote (iso なし) と同じ
+  static unquote(s: string) { return p21Unquote(s, false, true); }   // 【変更 0.1671】p21-text の p21Unquote (iso なし)【変更 0.2321】\\ を \ に戻す (bs)
   // -------------------------------------------------------------------------------------------------
   /**
    * Decodes STEP (ISO 10303-21) string escape sequences:
