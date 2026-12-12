@@ -34,6 +34,9 @@ export interface WRPr {
   b?: boolean; i?: boolean; caps?: boolean; smallCaps?: boolean; strike?: boolean; dstrike?: boolean; vanish?: boolean;
   color?: string | null; sz?: number; hl?: string | null; u?: string | null; uColor?: string | null; shd?: string | null;
   va?: string | null; em?: string | null; spacing?: number; pos?: number; bdr?: WBorder | null; w?: number; _css?: string;
+  /** 【追加 0.3455】fitW・fitId: 文字の幅を合わせる (w:fitText。twip と組の番号)、eaVert: 縦中横、eaCombine: 割注 (かっこの種類か '')、
+   *  hintEa: 東アジアの書体を先に (rFonts の hint="eastAsia")。OOXML を OSS と比べた結果_20261212 の I6 */
+  fitW?: number; fitId?: string | null; eaVert?: boolean; eaCombine?: string | null; hintEa?: boolean; _ea?: WRPr;
 }
 /** スタイル 1 つ (cond は表の条件付き書式: 見出し行・縞模様など) */
 export interface WStyle {
@@ -231,6 +234,7 @@ export function wBorderCss(b: WBorder | null | undefined) {
   else if (b.val === 'thick') w = Math.max(w, 1.5);
   return w + 'pt ' + style + ' ' + (b.color || '#000000');
 }
+const xsdOn = (v: string | null) => v === '1' || v === 'true' || v === 'on';
 export function readRPr(el: Element | null, R0: WRPr): WRPr {
   if (!el) return R0;
   const R: WRPr = Object.assign({}, R0);
@@ -244,6 +248,15 @@ export function readRPr(el: Element | null, R0: WRPr): WRPr {
         if (g('asciiTheme')) R.fAT = g('asciiTheme');
         if (g('hAnsiTheme')) R.fHT = g('hAnsiTheme');
         if (g('eastAsiaTheme')) R.fET = g('eastAsiaTheme');
+        if (g('hint')) R.hintEa = g('hint') === 'eastAsia';   // 【追加 0.3455】
+        break;
+      }
+      // 【追加 0.3455】文字の幅を合わせる・縦中横・割注 (I6)
+      case 'fitText': { const v = ooxmlNum(ooxmlAttr(c, 'val'), 0); R.fitW = v > 0 ? v : 0; R.fitId = ooxmlAttr(c, 'id'); break; }
+      case 'eastAsianLayout': {
+        const on = (n: string) => xsdOn(ooxmlAttr(c, n));
+        R.eaVert = on('vert');
+        R.eaCombine = on('combine') ? (ooxmlAttr(c, 'combineBrackets') || 'none') : null;
         break;
       }
       case 'b': R.b = onOff(c); break;
@@ -281,6 +294,7 @@ export class DocxDoc {
   declare theme: OfficeTheme;
   declare defTab: number;
   declare evenOdd: boolean;
+  declare mathLim: { int: string; nary: string };   // 【追加 0.3455】数式の大型演算子の上下の位置の既定 (m:mathPr の intLim・naryLim)
   declare notes: { fn: Map<string, Element>; en: Map<string, Element>; fnRels: Map<string, OfficeRel> | null; enRels: Map<string, OfficeRel> | null; };
   declare media: OfficeMedia;
   declare defP: WPPr;
@@ -329,6 +343,10 @@ export class DocxDoc {
       if (dt) this.defTab = ooxmlNum(ooxmlAttr(dt, 'val'), 720) || 720;
       this.evenOdd = !!onOff(ooxmlAll(sd, 'evenAndOddHeaders')[0]);
     }
+    // 【追加 0.3455】数式の既定 (m:mathPr。積分は intLim、ほかの大型演算子は naryLim。無ければ積分は右肩、ほかは上下 (ECMA-376 22.1.2.48・70)
+    const mp = sd ? ooxmlAll(sd, 'mathPr')[0] : null;
+    const lim = (n: string, d: string) => ooxmlAttr(ooxmlChild(mp, n), 'val') || d;
+    this.mathLim = { int: lim('intLim', 'subSup'), nary: lim('naryLim', 'undOvr') };
     this.notes = { fn: new Map(), en: new Map(), fnRels: null, enRels: null };
     for (const [k, type] of [['fn', 'footnotes'], ['en', 'endnotes']] as ['fn' | 'en', string][]) {
       const r = rel(type);
@@ -509,7 +527,8 @@ export class DocxDoc {
         const v = cs[k] === null ? startOf(k) : cs[k];
         const ok = L.n.ov.get(k);
         const l = ok?.lvl || a.lvls.get(k) || lvl;
-        return fmtListNum(v, lvl.isLgl && k < ilvl ? 'decimal' : l.fmt);
+        // 【変更 0.3455】法令の番号 (isLgl) はその段の番号も算用数字にする (ECMA-376 17.9.4)。0.3454 までは上の段だけだった (E5)
+        return fmtListNum(v, lvl.isLgl && k <= ilvl ? 'decimal' : l.fmt);
       });
     }
     return { text, lvl };
