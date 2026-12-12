@@ -438,6 +438,8 @@ export function readDoc(cfb: Cfb): DocModel {
   };
   // 段落 → 書式付きの文字の並び
   const fldStack: string[] = [];
+  const fldInstr: string[] = [], fldR: (DocChp | null)[] = [];   // 【追加 0.3485】欄の命令の文字と、その書式
+  let eqDepth = 0;   // 【追加 0.3485】EQ の欄の結果の中 (出さない)
   let instrDepth = 0;   // 【追加 0.900】fldStack の中の 'instr' の数 (R7)
   let fnNo = 0;
   const buildPara = (cs: number, ce: number): DocPara => {
@@ -467,10 +469,27 @@ export function readDoc(cfb: Cfb): DocModel {
       }
       // 【修正 0.900】積んである 'instr' の数を数で持つ。0.887 までは 1 文字ごとに fldStack.includes('instr') で積んだ全部を見たので、
       // 0x13 0x14 の組を並べた文書で、組の数 × 後ろの文字の数の時間がかかった (460 KB で 46 秒。0.877 のレビュー R7)
-      if (ch === 0x13) { fldStack.push('instr'); instrDepth++; continue; }
-      if (ch === 0x14) { if (fldStack.length && fldStack[fldStack.length - 1] === 'instr') { fldStack[fldStack.length - 1] = 'result'; instrDepth--; } continue; }
-      if (ch === 0x15) { if (fldStack.pop() === 'instr') instrDepth--; continue; }
-      if (instrDepth > 0) continue;
+      // 【変更 0.3485】一番外の欄の命令の文字を集め、EQ (数式。ルビ・囲い文字) なら命令から文字を作って出す (結果の部分は出さない)。
+      // 0.3484 までは命令を読み飛ばしたので、ルビを振った語・囲い文字が消えていた
+      if (ch === 0x13) { fldStack.push('instr'); fldInstr.push(''); fldR.push(R); instrDepth++; continue; }
+      if (ch === 0x14 || ch === 0x15) {
+        const top = fldStack.length - 1;
+        const wasInstr = top >= 0 && fldStack[top] === 'instr';
+        if (wasInstr && top === 0) {
+          const eq = eqItems(fldInstr[top], fldR[top] || R);
+          if (eq) { items.push(...eq); lastKey = null; }
+          fldStack[top] = eq ? 'eq' : 'result';
+          if (eq) eqDepth++;
+        } else if (wasInstr) fldStack[top] = 'result';
+        if (wasInstr) instrDepth--;
+        if (ch === 0x15) { if (fldStack.pop() === 'eq') eqDepth--; fldInstr.pop(); fldR.pop(); }
+        continue;
+      }
+      if (instrDepth > 0) {
+        if (fldStack.length === 1 && ch >= 0x20) fldInstr[0] += allText[cp];
+        continue;
+      }
+      if (eqDepth > 0) continue;
       if (R.vanish) continue;
       if (ch === 0x01 && R.pic !== null && R.spec) { items.push({ pic: R.pic }); lastKey = null; continue; }
       if (ch === 0x02 && R.spec) { items.push({ note: ++fnNo, R }); lastKey = null; continue; }
@@ -562,6 +581,113 @@ export function readDoc(cfb: Cfb): DocModel {
   }
   alignGrid(blocks);   // 【追加 0.953】F-3
   return { blocks, sects, notes, txbx, data, mainLen, word6: w6 };
+}
+
+// 【追加 0.3485】EQ の欄 (数式。Word の「ルビ」「囲い文字」はこれで書く) の命令から、出す文字を作る。
+// 例: EQ \* jc2 \* "Font:ＭＳ 明朝" \* hps10 \o\ad(\s\up 9(かんじ),漢字)  →  漢字 (ルビ かんじ)
+//     EQ \o\ac(○,１)  →  １ を ○ で囲む。そのほか \f(分子,分母)・\r(根)・\b(括弧)・\x(枠)・\l(並び)・\a(配列)・\i(積分) は文字にする。
+// EQ でなければ null
+type EqNode = string | { fn: string; opts: string[]; args: EqNode[][] };
+const ENCLOSURES = /^[○◯〇□◇△▽☆◎]$/;
+export function eqItems(instr: string, R: DocChp): DocItem[] | null {
+  const m = /^\s*EQ\b/i.exec(instr);
+  if (!m) return null;
+  let src = instr.slice(m[0].length).replace(/\\\*\s*(?:"[^"]*"|\S+)/g, ' ');   // 書式の指定 (\* jc2・\* "Font:…"・\* hps10) は使わない
+  let p = 0;
+  // 並び (引数の中なら , か ) で終わる) を読む
+  const seq = (inArg: boolean): EqNode[] => {
+    const out: EqNode[] = [];
+    let text = '';
+    const flush = () => { if (text) { out.push(text); text = ''; } };
+    while (p < src.length) {
+      const c = src[p];
+      if (inArg && (c === ',' || c === ')')) break;
+      if (c === '\\') {
+        const n = src[p + 1] || '';
+        if (/[a-zA-Z]/.test(n)) { flush(); out.push(fn()); continue; }
+        text += n; p += 2; continue;   // \, \( \) \\ は文字
+      }
+      if (c === '(' ) { p++; const inner = seq(true); if (src[p] === ')') p++; flush(); out.push(...inner); continue; }
+      text += c; p++;
+    }
+    flush();
+    return out;
+  };
+  const fn = (): EqNode => {
+    p++;   // '\'
+    let name = '';
+    while (p < src.length && /[a-zA-Z]/.test(src[p]) && name.length < 1) name += src[p++];
+    name = name.toLowerCase();
+    const opts: string[] = [];
+    // 選び (\up 9・\ad・\lc\[ など) と、続く ( 引数 , 引数 … )
+    for (;;) {
+      while (src[p] === ' ') p++;
+      if (src[p] === '\\' && /[a-zA-Z]/.test(src[p + 1] || '')) {
+        let o = '';
+        p++;
+        while (p < src.length && /[a-zA-Z]/.test(src[p])) o += src[p++];
+        o = o.toLowerCase();
+        if ((o === 'lc' || o === 'rc' || o === 'bc') && src[p] === '\\') { o += src[p + 1] || ''; p += 2; }
+        else { const num = /^\s*-?\d+/.exec(src.slice(p)); if (num && /^(up|do|fo|ba|ai|di|co|vs|hs|li)$/.test(o)) { o += num[0].trim(); p += num[0].length; } }
+        opts.push(o);
+        continue;
+      }
+      break;
+    }
+    const args: EqNode[][] = [];
+    if (src[p] === '(') {
+      p++;
+      for (;;) {
+        args.push(seq(true));
+        if (src[p] === ',') { p++; continue; }
+        if (src[p] === ')') p++;
+        break;
+      }
+    }
+    return { fn: name, opts, args };
+  };
+  const nodes = seq(false);
+  const txt = (ns: EqNode[]): string => ns.map(n => (typeof n === 'string' ? n : flat(n))).join('');
+  const flat = (n: Exclude<EqNode, string>): string => {
+    const a = n.args.map(txt);
+    switch (n.fn) {
+      case 'f': return a.length >= 2 ? a[0] + '/' + a[1] : a.join('');
+      case 'r': return '√' + (a.length >= 2 ? a[1] : a[0] || '');
+      case 'b': {
+        const lc = n.opts.find(o => o.startsWith('lc') || o.startsWith('bc'))?.slice(2) || '(';
+        const rc = n.opts.find(o => o.startsWith('rc'))?.slice(2) || ({ '(': ')', '[': ']', '{': '}', '<': '>' } as Record<string, string>)[lc] || lc;
+        return lc + a.join('') + rc;
+      }
+      case 'i': return '∫' + a.join('');
+      case 'l': return a.join(',');
+      case 'a': return a.join(' ');
+      case 'd': return '';
+      default: return a.join('');
+    }
+  };
+  const items: DocItem[] = [];
+  const put = (text: string) => { if (text) items.push({ text, R }); };
+  for (const n of nodes) {
+    if (typeof n === 'string') { put(n.trim()); continue; }
+    if (n.fn === 'o' && n.args.length >= 2) {
+      // 囲い文字: 引数の 1 つが ○・□ などの 1 文字 (中の字は \s\up で上げてあることがある)。ルビ: 引数の 1 つが \s\up (上付き)
+      const ei = n.args.findIndex(a => ENCLOSURES.test(txt(a).trim()));
+      if (ei >= 0) {
+        const inner = n.args.filter((_, i) => i !== ei).map(txt).join('').trim();
+        if (inner) { items.push({ text: inner, encl: txt(n.args[ei]).trim(), R }); continue; }
+      }
+      const up = n.args.findIndex(a => a.length === 1 && typeof a[0] !== 'string' && a[0].fn === 's' && a[0].opts.some(o => o.startsWith('up')));
+      if (up >= 0) {
+        const base = n.args.filter((_, i) => i !== up).map(txt).join('');
+        const ruby = txt(n.args[up]);
+        if (base) items.push({ text: base, ruby, R });
+        continue;
+      }
+    }
+    if (n.fn === 'x') { const t = n.args.map(txt).join(''); if (t) items.push({ text: t, encl: '□', R }); continue; }
+    put(flat(n));
+  }
+  return items;
 }
 
 // 【追加 0.3482】Word 6.0 / 95 の罫線 (BRC 2 バイト): 太さ 3 ビット (0.75 pt 単位。6・7 は破線・点線の太さ 1)、種類 2 ビット、
@@ -807,8 +933,21 @@ export async function renderDoc(model: DocModel, host: HTMLElement, urls: Office
         any = true;
         continue;
       }
-      const s = htmlEl('span', null, it.text);
+      const s = htmlEl('span', null, it.ruby || it.encl ? null : it.text);
       if (it.R) s.style.cssText = runCss(it.R, P);
+      if (it.ruby) {
+        // 【追加 0.3485】ルビ (EQ の \o\ad(\s\up(ルビ),語))
+        const rb = htmlEl('ruby', null, it.text);
+        rb.appendChild(htmlEl('rt', null, it.ruby));
+        s.appendChild(rb);
+      } else if (it.encl) {
+        // 【追加 0.3485】囲い文字 (EQ の \o\ac(○,字)・\x(字))。○ 類は丸、ほかは四角の枠
+        const e = htmlEl('span', 'ofd-encl', it.text);
+        e.dataset.encl = it.encl;
+        e.style.cssText = 'display:inline-block;border:1px solid currentColor;padding:0 .1em;line-height:1.1;text-align:center;min-width:1.1em' +
+          (/[○◯〇◎]/.test(it.encl) ? ';border-radius:50%' : '');
+        s.appendChild(e);
+      }
       el.appendChild(s);
       any = true;
     }
