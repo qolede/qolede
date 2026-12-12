@@ -108,7 +108,8 @@ export function albumParts(heads: string[][], size: number): [number, number][] 
 // ---- ページの組み方 ----
 export type AlbumCls = 'head' | 'break' | 'none';
 interface AlbumSlot { i: number; head: string | null; }
-export interface AlbumPage { cover?: boolean; slots: AlbumSlot[]; }
+// 【変更 0.2743】巻末の参考図のページ (ref: 参考図の番号、refTable: 対応表の [始め, 終わり)) も同じ並びに入れる
+export interface AlbumPage { cover?: boolean; slots: AlbumSlot[]; ref?: number; refTable?: [number, number]; }
 /**
  * 1 部のページの並び (pagePlan)。items は写真ごとの分類の見出しの列。per は 1 ページの枚数。
  * cls: head = 分類が変わる所に見出し、break = 分類ごとに改ページ (見出しも付ける)、none = 見出しなし。
@@ -136,12 +137,135 @@ export function albumPlan(items: string[][], per: number, cls: AlbumCls, cover: 
 export const ALBUM_PAGE = { W: 210, H: 297, TOP: 14, BOTTOM: 12, LEFT: 15, RIGHT: 10, BODY_W: 185, BODY_H: 270.4, GAP: 4, HEAD: 6 };
 /** 1 ページの写真の枠の大きさ (mm)。見出しの行の数 heads だけ枠を小さくして、1 ページの枚数を保つ。説明欄の幅も返す */
 export function albumFrame(per: number, heads: number): { w: number; h: number; desc: number } {
+  const { w, h, desc } = albumFrameRight({ per, cols: 1, rows: per, desc: 'right', label: '' }, 'A4-port', heads);
+  return { w, h, desc };
+}
+
+// ---- 【追加 0.2743】第 2 段: 用紙 (A4 横・A3)・様式 (4・6・12 枚、説明は下)・巻末の参考図・説明の手直し ----
+// 仕様 reports/工事写真台帳印刷仕様_0246.md の 9 章の第 2 段。余白は A4 縦と同じ (上 14・下 12・左 15・右 10 mm)
+export const ALBUM_PAPERS: Record<string, { W: number; H: number; label: string }> = {
+  'A4-port': { W: 210, H: 297, label: 'A4 縦' }, 'A4-land': { W: 297, H: 210, label: 'A4 横' },
+  'A3-port': { W: 297, H: 420, label: 'A3 縦' }, 'A3-land': { W: 420, H: 297, label: 'A3 横' }
+};
+/** 様式: 1 ページの枚数・列・段・説明の置き場 (right = 写真の右、below = 写真の下) */
+export interface AlbumForm { per: number; cols: number; rows: number; desc: 'right' | 'below'; label: string; }
+/** 用紙ごとに選べる様式 (先頭が既定) */
+export function albumForms(paper: string): AlbumForm[] {
+  const F = (per: number, cols: number, rows: number, desc: 'right' | 'below', label: string): AlbumForm => ({ per, cols, rows, desc, label });
+  if (paper === 'A4-land') return [F(3, 3, 1, 'below', '1 ページ 3 枚 (横に 3 枚、説明は下)'), F(6, 3, 2, 'below', '1 ページ 6 枚 (3 列 × 2 段、説明は下)')];
+  if (paper === 'A3-land') return [F(6, 2, 3, 'right', '1 ページ 6 枚 (A4 縦の 3 枚を左右に 2 つ、見開き)'), F(4, 2, 2, 'right', '1 ページ 4 枚 (A4 縦の 2 枚を左右に 2 つ、見開き)'),
+    F(12, 4, 3, 'below', '1 ページ 12 枚 (4 列 × 3 段、説明は下)')];
+  return [F(3, 1, 3, 'right', '1 ページ 3 枚 (写真の右に説明)'), F(2, 1, 2, 'right', '1 ページ 2 枚 (写真の右に説明)'),
+    F(6, 2, 3, 'below', '1 ページ 6 枚 (2 列 × 3 段、説明は下)'), F(4, 2, 2, 'below', '1 ページ 4 枚 (2 列 × 2 段、説明は下)')];
+}
+/** 用紙と枚数から様式 (無ければその用紙の既定) */
+export function albumForm(paper: string, per: number): AlbumForm {
+  const fs = albumForms(paper);
+  return fs.find(f => f.per === per) || fs[0];
+}
+/** 用紙の大きさと本文の大きさ (mm)。ページの高さは 0.6 mm 低くする (改ページのはみ出しよけ、A4 縦の 296.4 mm と同じ) */
+export function albumPaper(paper: string) {
+  const p = ALBUM_PAPERS[paper] || ALBUM_PAPERS['A4-port'];
   const P = ALBUM_PAGE;
-  const maxH = per === 2 ? 102 : 84;
+  return { W: p.W, H: p.H, pageH: p.H - 0.6, BODY_W: p.W - P.LEFT - P.RIGHT, BODY_H: p.H - 0.6 - P.TOP - P.BOTTOM };
+}
+const COL_GAP = 8;   // 見開きの左右の間 (mm)
+/** 写真の右に説明を置く様式の枠。列の幅が A4 縦の本文 (185 mm) と違えば、枠の上限もその比で変える。heads は 1 列の中の見出しの数のいちばん多いもの */
+export function albumFrameRight(form: AlbumForm, paper: string, heads: number): { w: number; h: number; desc: number; colW: number } {
+  const P = ALBUM_PAGE, B = albumPaper(paper);
+  const colW = (B.BODY_W - (form.cols - 1) * COL_GAP) / form.cols;
+  const maxH = (form.rows === 2 ? 102 : 84) * colW / P.BODY_W;
   // 切り捨てて、丸めで本文の高さを超えないようにする
-  const h = Math.floor(Math.min(maxH, (P.BODY_H - (per - 1) * P.GAP - heads * P.HEAD) / per) * 100) / 100;
+  const h = Math.floor(Math.min(maxH, (B.BODY_H - (form.rows - 1) * P.GAP - heads * P.HEAD) / form.rows) * 100) / 100;
   const w = Math.round(h * 4 / 3 * 100) / 100;
-  return { w, h, desc: Math.round((P.BODY_W - w - P.GAP) * 100) / 100 };
+  return { w, h, desc: Math.round((colW - w - P.GAP) * 100) / 100, colW: Math.round(colW * 100) / 100 };
+}
+/** 写真の下に説明を置く様式の 1 つのこま: こまの幅 cw、写真の枠 w × h、説明の高さ descH、見出しの帯 band。
+ *  説明が 30 mm より低いときは短い説明 (No.・撮影年月日・工種・題・撮影箇所の 4 行、仕様 4-3) にする (short) */
+export function albumFrameBelow(form: AlbumForm, paper: string, withHead: boolean): { cw: number; w: number; h: number; descH: number; band: number; short: boolean } {
+  const P = ALBUM_PAGE, B = albumPaper(paper);
+  const cw = (B.BODY_W - (form.cols - 1) * P.GAP) / form.cols;
+  const rowH = (B.BODY_H - (form.rows - 1) * P.GAP) / form.rows;
+  const band = withHead ? P.HEAD : 0;
+  const MIN_DESC = 16;   // 4 行 (8 pt)
+  const h = Math.floor(Math.min(cw * 3 / 4, rowH - MIN_DESC - band - 1) * 100) / 100;
+  const w = Math.round(Math.min(cw, h * 4 / 3) * 100) / 100;
+  const descH = Math.floor((rowH - h - band - 1) * 100) / 100;
+  return { cw: Math.floor(cw * 100) / 100, w, h, descH, band, short: descH < 30 };
+}
+/** 短い説明 (下に置く様式): No. と撮影年月日を 1 行に、工種・写真タイトル・撮影箇所。参考図の番号は No. の行の後ろに */
+export function albumShortLines(lines: AlbumLine[], refLabels: string[] = []): AlbumLine[] {
+  const v = (k: string) => (lines.find(l => l.k === k) || { v: '' }).v;
+  const head = [v('No.') ? 'No.' + v('No.') : '', v('撮影年月日'), refLabels.length ? '参考図 ' + refLabels.join('・') : ''].filter(Boolean).join('　');
+  const out: AlbumLine[] = [{ k: '', v: head }];
+  for (const k of ['工種', '写真タイトル', '撮影箇所']) if (v(k)) out.push({ k, v: v(k) });
+  return out;
+}
+/** 写真の参考図 (PHOTO.XML の参考図情報: 参考図ファイル名・参考図タイトルの組) を並びのとおりに */
+export function albumRefPairs(fields: [string, string][] | null | undefined): { name: string; title: string }[] {
+  const out: { name: string; title: string }[] = [];
+  for (const [k, v0] of fields || []) {
+    const v = String(v0 == null ? '' : v0).trim();
+    const tag = k.replace(/\(\d+\)$/, '');
+    if (tag === '参考図ファイル名') { if (v) out.push({ name: v, title: '' }); }
+    else if (tag === '参考図タイトル' && v) {
+      const last = out[out.length - 1];
+      if (last && !last.title) last.title = v; else out.push({ name: '', title: v });
+    }
+  }
+  return out.filter(r => r.name);
+}
+export interface AlbumRef { id: string; label: string; name: string; title: string; photos: number[]; }
+/** 巻末の参考図の一覧: 同じ図 (id が同じ) は 1 回だけ、出てきた順に R-01・R-02… (100 枚以上は R-001…)。photos は関連写真の No. */
+export function albumRefList(items: { no: number; refs: { id: string; name: string; title: string }[] }[]): { refs: AlbumRef[]; byNo: Map<number, string[]> } {
+  const map = new Map<string, AlbumRef>();
+  const order: AlbumRef[] = [];
+  for (const it of items) for (const r of it.refs) {
+    let a = map.get(r.id);
+    if (!a) { a = { id: r.id, label: '', name: r.name, title: r.title, photos: [] }; map.set(r.id, a); order.push(a); }
+    if (!a.title && r.title) a.title = r.title;
+    if (a.photos[a.photos.length - 1] !== it.no) a.photos.push(it.no);
+  }
+  const width = order.length >= 100 ? 3 : 2;
+  order.forEach((a, k) => { a.label = 'R-' + String(k + 1).padStart(width, '0'); });
+  const byNo = new Map<number, string[]>();
+  for (const a of order) for (const no of a.photos) { const l = byNo.get(no) || []; if (!l.includes(a.label)) l.push(a.label); byNo.set(no, l); }
+  return { refs: order, byNo };
+}
+/** No. の並びを「1〜3、5、8〜9」の形に (並べ替えて、続く番号はまとめる) */
+export function albumNoRanges(nos: number[]): string {
+  const a = Array.from(new Set(nos)).sort((x, y) => x - y);
+  const out: string[] = [];
+  for (let i = 0; i < a.length;) {
+    let j = i;
+    while (j + 1 < a.length && a[j + 1] === a[j] + 1) j++;
+    out.push(j > i + 1 ? a[i] + '〜' + a[j] : j === i + 1 ? a[i] + '、' + a[j] : String(a[i]));
+    i = j + 1;
+  }
+  return out.join('、');
+}
+/** 巻末のページ: 先に対応表 (rowsPerPage 件ずつ)、続けて参考図を 1 枚ずつ */
+export function albumRefPages(nRefs: number, rowsPerPage: number): AlbumPage[] {
+  if (nRefs <= 0) return [];
+  const pages: AlbumPage[] = [];
+  const per = Math.max(1, rowsPerPage);
+  for (let s = 0; s < nRefs; s += per) pages.push({ slots: [], refTable: [s, Math.min(nRefs, s + per)] });
+  for (let k = 0; k < nRefs; k++) pages.push({ slots: [], ref: k });
+  return pages;
+}
+/** 説明の手直しの文字 (1 行に「項目: 値」) と行の行き来。No. の行は手直しの外 (いつも付ける) */
+export function albumEditText(lines: AlbumLine[]): string {
+  return lines.filter(l => l.k !== 'No.').map(l => (l.k ? l.k + ': ' : '') + l.v).join('\n');
+}
+export function albumEditLines(no: number, text: string): AlbumLine[] {
+  const out: AlbumLine[] = [{ k: 'No.', v: String(no) }];
+  for (const raw of String(text || '').split(/\r?\n/)) {
+    const t = raw.trim();
+    if (!t) continue;
+    const m = t.match(/^([^:：]{1,12})[:：]\s*(.*)$/);
+    out.push(m ? { k: m[1].trim(), v: m[2] } : { k: '', v: t });
+  }
+  return out;
 }
 /** 縮めた写真の幅・高さ (画素)。枠 (mm) に収まる大きさを dpi で。元より大きくはしない */
 export function albumPixels(iw: number, ih: number, frameW: number, frameH: number, dpi: number): { w: number; h: number } {
