@@ -5,6 +5,7 @@ import { defineConfig } from 'vite';
 import { viteSingleFile } from 'vite-plugin-singlefile';
 import { assemble, sourceFiles, srcDir } from './tools/assemble.mjs';
 import { qoledePacks } from './tools/pack-plugin.mjs';   // 【追加 0.1811】
+import { mdbShims } from './tools/mdb-shim-plugin.mjs';   // 【追加 0.2821】Access の読み取りの部品の差し替え
 
 function qoledeAssemble() {
   return {
@@ -57,7 +58,7 @@ const packs = qoledePacks();
 
 export default defineConfig({
   base: './',
-  plugins: [qoledeAssemble(), packs.load, viteSingleFile({ removeViteModuleLoader: true }), moveMainModule(), packs.inject],
+  plugins: [qoledeAssemble(), mdbShims(), packs.load, viteSingleFile({ removeViteModuleLoader: true }), moveMainModule(), packs.inject],
   worker: {
     format: 'iife',
   },
