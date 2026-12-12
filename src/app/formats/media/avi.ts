@@ -19,6 +19,7 @@ import { devLog } from '../../../common/ignore';
 import { AVI_FRAMES, AVI_HEADER_BYTES, TS_REMUX_BYTES } from '../../../common/limits';
 import { BlobSink } from './ts-remux';
 import type { RemuxResult } from './ts-remux';
+import { imaBlock } from './wav-adpcm';
 
 const fourcc = (b: Uint8Array, o: number) => String.fromCharCode(b[o], b[o + 1], b[o + 2], b[o + 3]);
 const u32 = (b: Uint8Array, o: number) => (b[o] | (b[o + 1] << 8) | (b[o + 2] << 16) | (b[o + 3] << 24)) >>> 0;
@@ -215,38 +216,7 @@ export function withHuffman(j: Uint8Array): Uint8Array {
 }
 
 // ---- 音 ----
-const IMA_STEP = [7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 19, 21, 23, 25, 28, 31, 34, 37, 41, 45, 50, 55, 60, 66, 73, 80, 88, 97, 107, 118, 130, 143,
-  157, 173, 190, 209, 230, 253, 279, 307, 337, 371, 408, 449, 494, 544, 598, 658, 724, 796, 876, 963, 1060, 1166, 1282, 1411, 1552, 1707, 1878,
-  2066, 2272, 2499, 2749, 3024, 3327, 3660, 4026, 4428, 4871, 5358, 5894, 6484, 7132, 7845, 8630, 9493, 10442, 11487, 12635, 13899, 15289, 16818,
-  18500, 20350, 22385, 24623, 27086, 29794, 32767];
-const IMA_IDX = [-1, -1, -1, -1, 2, 4, 6, 8];
-/** IMA ADPCM (Microsoft の WAVE の形) の 1 ブロックを 16 ビットに (チャンネルは交互) */
-export function imaBlock(b: Uint8Array, ch: number, spb: number): Int16Array {
-  const out = new Int16Array(spb * ch);
-  if (b.length < 4 * ch) return out.subarray(0, 0);
-  const pred: number[] = [], idx: number[] = [];
-  for (let c = 0; c < ch; c++) {
-    pred[c] = (u16(b, 4 * c) << 16) >> 16; idx[c] = Math.min(88, b[4 * c + 2]);
-    out[c] = pred[c];
-  }
-  let p = 4 * ch, n = 1;
-  // 4 バイト (8 標本) ずつチャンネルが交互に並ぶ
-  while (n < spb && p + 4 * ch <= b.length) {
-    for (let c = 0; c < ch; c++) {
-      for (let k = 0; k < 8; k++) {
-        const byte = b[p + c * 4 + (k >> 1)], nib = k & 1 ? byte >> 4 : byte & 15;
-        const step = IMA_STEP[idx[c]];
-        let diff = step >> 3;
-        if (nib & 4) diff += step; if (nib & 2) diff += step >> 1; if (nib & 1) diff += step >> 2;
-        pred[c] = Math.max(-32768, Math.min(32767, pred[c] + (nib & 8 ? -diff : diff)));
-        idx[c] = Math.max(0, Math.min(88, idx[c] + IMA_IDX[nib & 7]));
-        if (n + k < spb) out[(n + k) * ch + c] = pred[c];
-      }
-    }
-    p += 4 * ch; n += 8;
-  }
-  return out.subarray(0, Math.min(spb, n) * ch);
-}
+// 【移動 0.3111】IMA ADPCM の 1 塊 (imaBlock) は WAV と共通にし、formats/media/wav-adpcm に移した
 /** 音のチャンクを 16 ビットの標本に。読めない形式は null */
 function audioToS16(st: AviStream, d: Uint8Array): Int16Array | null {
   const ch = st.channels || 1;
