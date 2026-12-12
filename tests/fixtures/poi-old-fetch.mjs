@@ -27,6 +27,7 @@ const FILES = {
   'document/word_with_embeded.doc': '206acf1f7eb7b7d7d2075e04015d005ae9bb56f025560f2583ad3878257bc4c7',   // 【追加 0.3528】EMF の図
   'document/Bug50936_1.doc': '9169e7a5f5aa865579ceb803bd91bd840134e9292c8a56e81c35913b47e218c7',   // 【追加 0.3528】WMF の図
   'document/Lists.doc': '82b235ece31662a9b1b414f32a556d203261296e22689470a79007f0b29c37fa',   // 【追加 0.3529】箇条書き・段落番号 (多段)
+  'document/Bug51944.doc': '9e9ba722afe708c936f20252525fea0817f6b1026c008ea9786a242f69a7ca19',   // 【追加 0.3530】アジア版の Word 95 (fExtChar の 2 バイトの文字)
   'document/hyperlink.doc': '090c1e410cf91552c91e50585031900c48c659fbb9efe54bf12a35137b86b7e6',   // 【追加 0.1085】Word 97 (リンク入り。予備の読み取りの試験)
 };
 
