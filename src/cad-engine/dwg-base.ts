@@ -18,7 +18,7 @@ import type { DwgHeaderVars } from './dwg-helpers';   // 【追加 0.1212】
 import { readDwgAppInfo, readDwgSummaryInfo } from './dwg-info';   // 【追加 0.1215】
 import type { DwgFileInfo } from './dwg-info';
 import { SplineEvaluator } from './transform';   // 【追加 0.968】通過点だけのスプライン (C-1)
-import { readDwgCmc, readDwgDimStyleSizes, readDwgEmbeddedMtext, readDwgMLeader } from './dwg-annot';   // 【追加 0.973】
+import { readDwgCmc, readDwgDimStyleSizes, readDwgEmbeddedMtext, readDwgMLeader, skipDwgEmbeddedMtextTail } from './dwg-annot';   // 【追加 0.973】
 import type { DwgMLeader } from './dwg-annot';
 import { CadWipeout, CadXline } from './model';   // 【追加 0.973】
 import { annotArrow, buildMesh, buildMLeader, buildOleFrame, buildTolerance, buildUnderlay, mtextBackground, obliqueDeg } from './annot';   // 【追加 0.973】DXF (0.971) と共通の組み立て
@@ -1752,12 +1752,26 @@ export class BaseDwgParser {
       const mtType = v >= 32 ? r.readUnsignedByte() : 1;
       if (mtType > 1) {
         // 【追加 0.973】R2018 の複数行の属性 (種類 2 = ATTRIB・4 = ATTDEF)。仕様書 20.4.4: 埋め込みの MTEXT の欄が続く。
-        // 0.970 までは描かなかった。埋め込みの後ろ (注釈の欄・タグ・フラグ) は仕様書と参照の実装で並びが分かれるので読まない
-        // (隠す印は見ない)。属性の定義はブロックの外 (配置の空間) だけ、文字をそのまま出す
-        if (type === 3 && !this._isLayoutOwned(o)) return null;
-        let em = null;
+        // 【変更 0.2842】埋め込みの後ろ (注釈の欄) を読み飛ばしてタグ・印まで読み、1 行の属性と同じく隠す印 (1)・$ATTMODE・定数 (2) に従う。
+        //   0.2841 までは並びが決まっていなかったので後ろを読まず、隠した属性も $ATTMODE = 0 の図面でも出し、ブロックの中の定数の属性は
+        //   出さなかった。並びは LibreDWG 8a704bc (ODA に合わせた)。読めない・タグが妥当でないときは今までどおり (出す) にする
+        let em = null, tag: string | null = null, af = 0;
         try { em = readDwgEmbeddedMtext(r, T); } catch (e) { ParseWarn.skip("BaseDwgParser.attribMtext", e); }
-        const txt = em?.text ? em.text : textVal;
+        if (em) {
+          try {
+            skipDwgEmbeddedMtextTail(r, T, v);
+            const tg = T(); r.readBS(); const f = r.readUnsignedByte();
+            if (/^[^\s\x00-\x1f]{1,255}$/.test(tg)) { tag = tg; af = f; }
+          } catch (e) { ParseWarn.skip("BaseDwgParser.attribMtextTail", e); }
+        }
+        const layoutOwned = type === 3 && this._isLayoutOwned(o);
+        if (tag !== null) {
+          const am = this.headerVars && this.headerVars.attMode;
+          if (am === 0 || (am !== 2 && (af & 1))) return null;
+          if (type === 3 && !layoutOwned && !(af & 2)) return null;   // ブロックの中の定義は挿入の属性に置き換わる (定数は除く)
+        } else if (type === 3 && !layoutOwned) return null;
+        let txt = em?.text ? em.text : textVal;
+        if (layoutOwned && tag !== null) txt = tag;   // 配置の空間の属性の定義はタグを出す (1 行と同じ)
         const at = em && Number.isFinite(em.ins[0]) ? em.ins : [insertPt[0], insertPt[1], 0];
         const rot = em && (em.xdir[0] !== 0 || em.xdir[1] !== 0) ? Math.atan2(em.xdir[1], em.xdir[0]) * 180 / Math.PI : rotationAngle * 180 / Math.PI;
         const mt = new CadMtext(new Point2D(at[0], at[1]), em && em.height > 0 ? em.height : height, txt, rot, em ? em.width : 0, em && em.attachment >= 1 && em.attachment <= 9 ? em.attachment : 1, "", P0());
