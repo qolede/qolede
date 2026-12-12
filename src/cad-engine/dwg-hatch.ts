@@ -206,6 +206,7 @@ function makeHatch(loops: Point2D[][], solid: boolean, name: string, pat: DwgPat
   const isSolid = solid || /^solid$/i.test((name || '').trim());
   const hatch = new CadHatch(loops, isSolid ? CadHatch.HatchType.SOLID : CadHatch.HatchType.PREDEFINED, name || '', pat.ang, pat.sp, props);
   if (hStyle === 1 || hStyle === 2) hatch.style = hStyle;
+  if (isSolid) hatch.opaque = true;   // 【追加 0.3075】塗りつぶしは不透明に、境界は引かない (DXF と同じ)
   if (!isSolid && pat.lines.length) hatch.patLines = pat.lines;
   DwgHelpers.flipOcs(hatch, extrusion);
   return hatch;

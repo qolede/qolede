@@ -591,6 +591,7 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
           if (e.opaque) h.opaque = true;   // 【追加 0.605】
           if (e.style) h.style = e.style;   // 【追加 0.706】
           if (e.patPaper) h.patPaper = true;   // 【追加 0.974】
+          if (e.textBoxes) h.textBoxes = e.textBoxes;   // 【追加 0.3075】
           // 【追加 0.706】模様の線の組も置く先へ: 基準点は点として、向き・ずれ・破線の長さは線形の部分 (LA〜LD) で変える
           if (e.patLines) h.patLines = e.patLines.map(l => {
             const r = l.a * Math.PI / 180, ux = Math.cos(r), uy = Math.sin(r);
