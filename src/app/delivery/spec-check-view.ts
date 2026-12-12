@@ -2,6 +2,7 @@
 // DTD を読み、指摘をファイルごとに読み取り結果の記録 (ReadLog の 'spec') に書き、下の状態表示に「簡易整合確認: 誤り n・注意 n」を出す。
 // 押すと、読み取り結果の一覧を簡易整合確認だけの表示で開く。管理ファイル (INDEX_C.XML・INDEX_D.XML) の無いフォルダでは何もしない。
 // 公式の電子納品チェックシステムの代わりではない (一覧の説明にも書く)。
+import { errProp } from '../../common/errors';   // 【追加 0.3751】
 import { ignored } from '../../common/ignore';
 import { SPEC_PDF_BYTES, SPEC_PDF_FILES, SPEC_PHOTO_FILES, SPEC_PHOTO_HEAD, SPEC_XML_BYTES } from '../../common/limits';
 import { jpegFacts, photoPlan, photoSpecFindings } from '../../common/photo-check';
@@ -212,7 +213,7 @@ export const SpecCheck = {
       if (typeof doc.getOutlineQd === 'function') info.outline = (await doc.getOutlineQd()).items.length;
       return info;
     } catch (e) {
-      if (e && e.code === 4) return { needPassword: true };   // 【変更 0.1564】as any を外した
+      if (errProp(e, 'code') === 4) return { needPassword: true };   // 【変更 0.1564】as any を外した
       ignored('開けない PDF は、開いたときの読み取り結果で知らせる', e);
       return null;
     } finally {

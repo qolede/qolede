@@ -691,7 +691,7 @@ export class CadLine extends CadEntity { // mathacad/model/entity/CadLine.java
   end() {
     return this.endPt;
   }
-  bounds() {
+  override bounds() {
     return new Bounds2D(
       Math.min(this.startPt.x, this.endPt.x),
       Math.min(this.startPt.y, this.endPt.y),
@@ -716,7 +716,7 @@ export class CadCircle extends CadEntity { // mathacad/model/entity/CadCircle.ja
   radius() {
     return this.r;
   }
-  bounds() {
+  override bounds() {
     return new Bounds2D(
       this.centerPt.x - this.r,
       this.centerPt.y - this.r,
@@ -768,7 +768,7 @@ export class CadArc extends CadEntity { // mathacad/model/entity/CadArc.java
   /** 【変更 0.1362】円弧の通る範囲だけ (両端と、途中で通る 0°・90°・180°・270° の点)。
    *  0.1361 までは円全体 (中心 ± 半径) で、半径 8,400 の短い円弧 1 本で全体表示が 10 倍以上に広がった (DynaCAD の施工要領図)。
    *  開きの角度が 0 か 360° 以上なら円全体 */
-  bounds() {
+  override bounds() {
     const cx = this.centerPt.x, cy = this.centerPt.y, r = this.r;
     const a0 = this.isCw ? this.ea : this.sa, a1 = this.isCw ? this.sa : this.ea;   // 反時計回りに a0 → a1
     let sw = ((a1 - a0) % 360 + 360) % 360;
@@ -815,7 +815,7 @@ export class CadPolyline extends CadEntity { // mathacad/model/entity/CadPolylin
   closed() {
     return this.closedFlag;
   }
-  bounds() {
+  override bounds() {
     return Bounds2D.ofPoints(this.verticesArr.map(v => v.point || (v as unknown as Point2D)));   // 頂点ではなく点そのものが入っていることもある 【変更 0.1693】ofPoints
   }
 }
@@ -838,7 +838,7 @@ export class CadSolid extends CadEntity { // mathacad/model/entity/CadSolid.java
     this.p3 = p3;
     this.p4 = p4 || p3;
   }
-  bounds() {
+  override bounds() {
     let minX = Math.min(this.p1.x, this.p2.x, this.p3.x, this.p4.x);
     let minY = Math.min(this.p1.y, this.p2.y, this.p3.y, this.p4.y);
     let maxX = Math.max(this.p1.x, this.p2.x, this.p3.x, this.p4.x);
@@ -857,7 +857,7 @@ export class CadPoint extends CadEntity { // mathacad/model/entity/CadPoint.java
   position() {
     return this.pos;
   }
-  bounds() {
+  override bounds() {
     return new Bounds2D(this.pos.x, this.pos.y, this.pos.x, this.pos.y);
   }
 }
@@ -874,7 +874,7 @@ export class CadXline extends CadEntity {
     this.dir = dir;
     this.ray = ray;
   }
-  bounds() {
+  override bounds() {
     return new Bounds2D(this.base.x, this.base.y, this.base.x, this.base.y);
   }
 }
@@ -889,7 +889,7 @@ export class CadWipeout extends CadEntity {
     this.boundary = boundary;
     this.frame = frame;
   }
-  bounds() {
+  override bounds() {
     if (!this.boundary.length) return new Bounds2D(0, 0, 0, 0);
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     for (const p of this.boundary) { x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y); }
@@ -937,7 +937,7 @@ export class CadInsert extends CadEntity { // mathacad/model/entity/CadInsert.ja
   rotation() {
     return this.rot;
   }
-  bounds() {
+  override bounds() {
     // mathacad/model/entity/CadInsert.java: ブロックを展開せずには境界を決められないため、
     // 挿入点のみの0サイズ境界を返す。実際のINSERT境界は
     // CadDocument.effectiveBounds() がブロックを解決して計算する。
@@ -975,7 +975,7 @@ export class CadEllipse extends CadEntity { // mathacad/model/entity/CadEllipse.
   endParam() {
     return this.ep;
   }
-  bounds() {
+  override bounds() {
     // 【修正 v0.89】majorEnd は「中心からの相対ベクトル」であり中心座標ではない。
     // 以前は centerPt を減算していたため、原点から遠い位置にある楕円ほど
     // 半径が原点～中心の距離ぶん過大に評価され、effectiveBounds() が異常に
@@ -1033,7 +1033,7 @@ export class CadSpline extends CadEntity { // mathacad/model/entity/CadSpline.ja
   isPeriodic() {
     return (this.flagsVal & 2) !== 0;
   }
-  bounds() {
+  override bounds() {
     // mathacad/model/entity/CadSpline.java: 制御点があれば制御点、無ければフィットポイントを使う
     const points = this.cpts.length ? this.cpts : this.fitPts;
     if (!points.length) return new Bounds2D(0, 0, 0, 0);
@@ -1124,7 +1124,7 @@ export class CadDimension extends CadEntity { // mathacad/model/entity/CadDimens
   dimRotation() {
     return this.ang;
   }
-  bounds() {
+  override bounds() {
     return Bounds2D.ofPoints([this.defPt, this.txtPos, this.fp1, this.fp2].filter((p): p is Point2D => !!p));   // 【変更 0.1693】
   }
 }
@@ -1181,7 +1181,7 @@ export class CadHatch extends CadEntity { // mathacad/model/entity/CadHatch.java
   spacing() {
     return this.scl;
   }
-  bounds() {
+  override bounds() {
     return Bounds2D.ofPoints(this.boundariesArr.flat());   // 【変更 0.1693】
   }
 }
@@ -1258,7 +1258,7 @@ export class CadMtext extends CadEntity { // mathacad/model/entity/CadMtext.java
     const f = this.spacing;
     return 1.2 * (typeof f === 'number' && f >= 0.25 && f <= 4 ? f : 1);
   }
-  bounds() {
+  override bounds() {
     // 【変更 0.3432】付け位置 (71) と向き (50) を入れる。0.3431 までは付け位置をいつも左上として数え、真ん中・下揃えの文字
     //   (寸法の文字など) が全体表示の範囲から外れた。幅は枠の幅 (41)、無ければ一番長い行の字数のおおよそ
     const lines = this.plainText().split('\n');
@@ -1412,7 +1412,7 @@ export class CadText extends CadEntity {
   decoLines(): CadDecoRange[][] | null {
     return !this.literal && hasCadDeco(this.txt) ? cadDecoLines(this.plainText(true), this.plainText()) : null;
   }
-  bounds() {
+  override bounds() {
     // Approximate: use position and estimated text width
     // mathacad/model/entity/CadText.java: text.length() * height * widthFactor * 0.6
     const estimatedWidth = this.txt.length * this.h * this.wf * 0.6;

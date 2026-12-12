@@ -2,14 +2,14 @@
 // 2D だけ。3D の DWF は案内を出す。決まりは ezdwf (https://github.com/monozukuri-ai/ezdwf、MIT、(c) 2026 neka-nat) で確かめ、コードは写さずに書いた。
 import { FormatError, UserError } from '../common/errors';
 import { CAD_EXPAND_DOC_ENTITIES, DWF_IMAGE_TOTAL_BYTES, W2D_EXPANDED_BYTES } from '../common/limits';   // 【追加 0.825】【変更 0.948】W2D_EXPANDED_BYTES
-import { ZipReader, ZipEntry } from '../common/zip';
+import { ZipReader, type ZipEntry } from '../common/zip';
 import { decodeXmlBytes } from '../common/text-encoding';   // 【追加 0.1514】
 import { Bounds2D, CadColor, CadDocument, CadEntity, CadHatch, CadHeader, CadLayer, CadLine, CadPoint, CadPolyline, CadSolid, CadText, EntityProperties, ParseWarn, PaperLayout, Point2D } from './model';
 import type { SxfRaster } from './model';
 import { dwfImageBytes } from './dwf-image';   // 【追加 0.1091】
 import type { DwfImageOut } from './dwf-image';
 import { cadEllipseEntity } from './cad-curves';   // 【変更 0.1010】0.1009 までは dgn-v7
-import { decodeW2d, W2dShape, W2dStyle } from './dwf-w2d';
+import { decodeW2d, type W2dShape, type W2dStyle } from './dwf-w2d';
 
 const LINE_TYPES: Record<string, number[]> = { DWF_DASH: [4, -2], DWF_DOT: [0.5, -1.5], DWF_DASHDOT: [6, -1.5, 0.5, -1.5] };
 const TAU_DEG = 360, FULL_TURN = 0x10000;   // W2D の角度の 1 周
@@ -208,7 +208,8 @@ function readStream(u: Uint8Array, kind: string) {
 // ---- DWF 6 ---------------------------------------------------------------------------------------
 class Archive {
   map = new Map<string, ZipEntry>();
-  constructor(public buffer: ArrayBuffer) { for (const e of ZipReader.listEntries(buffer)) this.map.set(e.name.replace(/\\/g, '/').replace(/^\.?\//, '').toLowerCase(), e); }
+  buffer: ArrayBuffer;   // 【変更 0.3751】constructor の引数のプロパティをやめた (erasableSyntaxOnly、K6)
+  constructor(buffer: ArrayBuffer) { this.buffer = buffer; for (const e of ZipReader.listEntries(buffer)) this.map.set(e.name.replace(/\\/g, '/').replace(/^\.?\//, '').toLowerCase(), e); }
   has(name: string) { return this.map.has(name.replace(/\\/g, '/').replace(/^\.?\//, '').toLowerCase()); }
   async read(name: string) {
     const e = this.map.get(name.replace(/\\/g, '/').replace(/^\.?\//, '').toLowerCase());

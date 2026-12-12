@@ -52,7 +52,9 @@ export class TinIndex {
   x0: number; y0: number; cell: number; nx: number; ny: number;
   start: Uint32Array; items: Uint32Array;
   /** pts は (x, y, z) の 3 つ組、tri は三角形の点の番号の 3 つ組。x・y はこの面の座標 (呼ぶ側で東・北を入れ替えてよい) */
-  constructor(public pts: Float64Array, public tri: Uint32Array, maxCells = POINT_TIN_INDEX_CELLS) {
+  pts: Float64Array;
+  tri: Uint32Array;   // 【変更 0.3751】constructor の引数のプロパティをやめた (erasableSyntaxOnly、K6)
+  constructor(pts: Float64Array, tri: Uint32Array, maxCells = POINT_TIN_INDEX_CELLS) { this.pts = pts; this.tri = tri;
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     const nt = tri.length / 3;
     for (let k = 0; k < tri.length; k++) {
@@ -258,7 +260,8 @@ export class HeightGrid {
   i0 = 0; j0 = 0; nx = 0; ny = 0;
   sum: Float64Array; cnt: Uint32Array;
   /** cell は升の大きさ。升が多すぎるときは大きくする (cell を見て確かめる) */
-  constructor(pos: Float32Array, n: number, org: number[], public cell: number, shown?: ((i: number) => boolean) | null, maxCells = POINT_HEIGHT_GRID_CELLS) {
+  cell: number;   // 【変更 0.3751】constructor の引数のプロパティをやめた (erasableSyntaxOnly、K6)
+  constructor(pos: Float32Array, n: number, org: number[], cell: number, shown?: ((i: number) => boolean) | null, maxCells = POINT_HEIGHT_GRID_CELLS) { this.cell = cell;
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     for (let i = 0; i < n; i++) {
       if (shown && !shown(i)) continue;
@@ -392,7 +395,10 @@ export function volumeBetween(pos: Float32Array, n: number, org: number[], cell:
 export class NearIndex {
   i0 = 0; j0 = 0; nx = 0; ny = 0;
   start: Uint32Array; items: Uint32Array;
-  constructor(public pos: Float32Array, n: number, public org: number[], public cell: number, use?: ((i: number) => boolean) | null, maxCells = POINT_HEIGHT_GRID_CELLS) {
+  pos: Float32Array;
+  org: number[];
+  cell: number;   // 【変更 0.3751】constructor の引数のプロパティをやめた (erasableSyntaxOnly、K6)
+  constructor(pos: Float32Array, n: number, org: number[], cell: number, use?: ((i: number) => boolean) | null, maxCells = POINT_HEIGHT_GRID_CELLS) { this.pos = pos; this.org = org; this.cell = cell;
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     for (let i = 0; i < n; i++) {
       if (use && !use(i)) continue;

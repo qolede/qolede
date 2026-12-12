@@ -227,9 +227,9 @@ class AffineImage extends L.Layer {
     img.style.opacity = String(opacity);
     img.draggable = false;
   }
-  onAdd(map: L.Map) { (map.getPane('goPhoto') || map.getPane('overlayPane'))!.appendChild(this.img); this.reset(); return this; }
-  onRemove() { this.img.remove(); return this; }
-  getEvents() { return { zoom: this.reset, viewreset: this.reset, zoomanim: this.anim } as any; }
+  override onAdd(map: L.Map) { (map.getPane('goPhoto') || map.getPane('overlayPane'))!.appendChild(this.img); this.reset(); return this; }
+  override onRemove() { this.img.remove(); return this; }
+  override getEvents() { return { zoom: this.reset, viewreset: this.reset, zoomanim: this.anim } as any; }
   place(p: L.Point[]) {
     const [p0, p1, p2] = p;
     const a = (p1.x - p0.x) / this.w, b = (p1.y - p0.y) / this.w, c = (p2.x - p0.x) / this.h, d = (p2.y - p0.y) / this.h;

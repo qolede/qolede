@@ -1049,7 +1049,7 @@ function artWalk(data: Uint8Array, dv: DataView, s: number, e: number, depth: nu
           wHmm: Math.round(dv.getInt32(h + 20, true) / 360), hHmm: Math.round(dv.getInt32(h + 24, true) / 360) } };
       }
       if (type === 0xF01C) return { kind: 'wmf' };
-      const two = (<Record<number, number[]>>{ 0xF01D: [0x46B, 0x6E3], 0xF02A: [0x46B, 0x6E3], 0xF01E: [0x6E1], 0xF01F: [0x7A9], 0xF029: [0x6E5] })[type] || [];
+      const two = ({ 0xF01D: [0x46B, 0x6E3], 0xF02A: [0x46B, 0x6E3], 0xF01E: [0x6E1], 0xF01F: [0x7A9], 0xF029: [0x6E5] } as Record<number, number[]>)[type] || [];
       let q = body + 16 + (two.includes(inst) ? 16 : 0) + 1;
       let bytes: Uint8Array = data.slice(q, bend);
       if (type === 0xF01F) bytes = dibToBmp(bytes);

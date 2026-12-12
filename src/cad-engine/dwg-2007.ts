@@ -231,7 +231,7 @@ export class Dwg2007Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
   }
   // -------------------------------------------------------------------------------------------------
   // ---- R2007 File Header ----
-  readFileHeader() {
+  override readFileHeader() {
     // 【追加 0.970】0x18 の SecurityType の 1 は「データを暗号化した」(パスワードの保護。仕様書 5.2 は R2004 の 4.1 と同じ)
     if (this.data.length >= 0x1C && (this.fileBuffer.getUint32(0x18, true) & 1)) throw DwgHelpers.encryptedError();
     // Read 0x3D8 bytes at offset 0x80
@@ -379,7 +379,7 @@ export class Dwg2007Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
     return new DwgBitReader(this.objectsData, pos * 8, (pos + size) * 8);
   }
   // -------------------------------------------------------------------------------------------------
-  createObjCtx(offset: number) {
+  override createObjCtx(offset: number) {
     // 【重大バグ修正】offsetがundefined/NaNの場合、DataView.getUint16等が
     // 暗黙的に0へ変換してしまい、pos(=offset+2など)がNaNになっても
     // 同じ理由で常にオフセット0を読み続けるため、サイズ用の

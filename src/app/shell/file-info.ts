@@ -1,5 +1,6 @@
 // ファイルの属性の欄 (FileInfo)。【変更 0.450】0.449 まで同じファイルにあった Exif・Svgz・SvgLayers は、
 // formats/image/exif・formats/image/svgz・formats/image/svg-layers に分けた (中身は変えずに移した)。
+import { errMessage } from '../../common/errors';   // 【追加 0.3751】
 import { XdwPage, XdwPager } from '../formats/xdw/xdw-view';   // 【追加 0.2662】
 import { xdwInfo } from '../formats/xdw/xdw-read';   // 【追加 0.2662】
 import { devLog } from '../../common/ignore';   // 【追加 0.562】
@@ -231,7 +232,7 @@ export const FileInfo = {
             sxfBytes = null;
           }
         } catch (e) {
-          html += FileInfo.row('展開', '失敗: ' + (e && e.message ? e.message : e));
+          html += FileInfo.row('展開', '失敗: ' + (errMessage(e) || e));
           sxfBytes = null;
         }
       } else {
@@ -343,7 +344,7 @@ export const FileInfo = {
           html += FileInfo.row('画素数', jh.width + ' × ' + jh.height + ' px');
         }
       } catch (e) {
-        html += FileInfo.row('形式', JxlJxr.label(sniffJxlJxr(u8), fileData.name) + ' (' + (e && e.message ? e.message : String(e)) + ')');
+        html += FileInfo.row('形式', JxlJxr.label(sniffJxlJxr(u8), fileData.name) + ' (' + (errMessage(e) || String(e)) + ')');
       }
     } else if (ext === 'tif' || ext === 'tiff') {
       const le = u8[0] === 0x49 && u8[1] === 0x49;
@@ -380,7 +381,7 @@ export const FileInfo = {
           const svg = await Svgz.toSvg(file);
           html += FileInfo.row('展開後のサイズ', FileInfo.fmt(svg.size) + ' (' + svg.size.toLocaleString('ja-JP') + ' バイト)');
         } catch (e) {
-          html += FileInfo.row('展開', e && e.message ? e.message : String(e));
+          html += FileInfo.row('展開', errMessage(e) || String(e));
         }
       }
     } else if (ext === 'png') {

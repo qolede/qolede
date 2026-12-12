@@ -131,7 +131,7 @@ export const WheelZoomDir = {
 export const UiText = {
   current: 'mid',
   KEY: 'edeliv-viewer-ui-text',
-  SCALES: <Record<string, number>>{ small: 0.9, mid: 1, large: 1.15 },
+  SCALES: { small: 0.9, mid: 1, large: 1.15 } as Record<string, number>,
   scale() { return UiText.SCALES[UiText.current] || 1; },
   init() {
     let v = null;

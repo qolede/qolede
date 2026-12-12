@@ -8,7 +8,7 @@
 import { EXIF_HEAD_BYTES, EXIF_TIFF_WHOLE_BYTES } from '../../../common/limits';   // 【追加 0.948】
 import { decodeShortText } from '../../../common/text-encoding';   // 【追加 0.2501】
 export const Exif = {
-  TAGS: <Record<number, string>>{
+  TAGS: {
     0x010F: 'メーカー', 0x0110: '機種', 0x0112: '向き(Orientation)',
     0x011A: 'X解像度', 0x011B: 'Y解像度', 0x0128: '解像度単位',
     0x0131: 'ソフトウェア', 0x0132: '更新日時', 0x013B: '作成者',
@@ -23,12 +23,12 @@ export const Exif = {
     0x9010: '更新日時の時差', 0x9011: '撮影日時の時差', 0x9012: 'デジタル化日時の時差',
     0xA436: '表題', 0xA437: '撮影者', 0xA438: '編集者', 0xA439: 'カメラのファームウェア',
     0xA43A: 'RAW 現像ソフト', 0xA43B: '画像編集ソフト', 0xA43C: 'メタデータ編集ソフト'
-  },
-  GPS_TAGS: <Record<number, string>>{
+  } as Record<number, string>,
+  GPS_TAGS: {
     0x0001: 'GPS緯度(N/S)', 0x0002: 'GPS緯度', 0x0003: 'GPS経度(E/W)',
     0x0004: 'GPS経度', 0x0005: 'GPS高度基準', 0x0006: 'GPS高度',
     0x0012: 'GPS測地系', 0x001D: 'GPS日付'
-  },
+  } as Record<number, string>,
   fromJpeg(buf: ArrayBuffer): Record<string, any> | null {
     const dv = new DataView(buf);
     if (dv.byteLength < 4 || dv.getUint16(0) !== 0xFFD8) return null;   // 【修正 0.2661】2 バイトに満たない切れ端で RangeError になった

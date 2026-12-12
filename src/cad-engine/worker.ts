@@ -2,7 +2,7 @@
 // 読み取り部 (./index.js。0.293 からファイルごとのモジュール) を持つ。
 // 【変更 0.1481】0.1480 までは JWC の読み取りの接続部 (ezjww-glue.js、ezjww の WASM を動かすクラシックなスクリプト) も持ち、
 // blob: から importScripts で読んで JwcReader を取り出していた。JWC は TypeScript の読み取り (./jwc.ts) になった。
-import { errorKind } from '../common/errors';   // 【追加 0.846】
+import { errMessage, errorKind } from '../common/errors';   // 【追加 0.846】
 import { UserError } from '../common/errors';   // 【追加 0.567】
 import * as E from './index';
 import { ZipReader } from '../common/zip';   // 【追加 0.819】
@@ -65,7 +65,7 @@ self.onmessage = async function (e) {
     (self as unknown as Worker).postMessage({ job, success: true, doc, warn: E.ParseWarn.snapshot() }, moves);
   } catch (err) {
     // 【変更 0.3541】Error でない物 (文字・null) が投げられても知らせの文を作る (0.3540 までは空か、null で TypeError。0.418 のレビューの C9)
-    self.postMessage({ job, success: false, error: String((err && err.message) ?? err), kind: errorKind(err) });   // 【変更 0.846】クラスは渡らないので種類を一緒に渡す 【変更 0.852】job も返す
+    self.postMessage({ job, success: false, error: String(errMessage(err) ?? err), kind: errorKind(err) });   // 【変更 0.846】クラスは渡らないので種類を一緒に渡す 【変更 0.852】job も返す
   }
   E.ParseProgress.sink = null;
 };

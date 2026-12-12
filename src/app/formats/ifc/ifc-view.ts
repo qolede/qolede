@@ -7,8 +7,8 @@
 // =================================================================================================
 import { failText } from '../../../common/errors';   // 【追加 0.846】
 import { IFC_GEOM_AUTO_BYTES, IFC_GEOM_FILE_BYTES, IFC_SEARCH_HITS, IFC_TREE_PAGE } from '../../../common/limits';
-import { IfcModel, IfcRow, ifcTypeJp, ifcTypeName, readIfc, ifcValueText } from './ifc-read';
-import { addReserveElems, IfcElem, IfcGeomResult, mainBox, readIfcGeometry } from './ifc-geom';
+import { IfcModel, type IfcRow, ifcTypeJp, ifcTypeName, readIfc, ifcValueText } from './ifc-read';
+import { addReserveElems, type IfcElem, type IfcGeomResult, mainBox, readIfcGeometry } from './ifc-geom';
 import { retryWithIfcOpenShell } from './ifc-reserve';
 import { IfcGl } from './ifc-gl';
 import { Busy } from '../../base/busy';   // 【追加 0.864】

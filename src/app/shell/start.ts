@@ -1,6 +1,6 @@
 import { ignored } from '../../common/ignore';
 import type { FileRec } from '../base/file-rec';   // 【追加 0.915】
-import { failReason } from '../../common/errors';   // 【追加 0.846】
+import { errName, failReason } from '../../common/errors';   // 【追加 0.846】
 import { choiceOwnsKey, global, imeBusy, isTypingTarget, pageEl, pressable, safeSanitize, showToast, trapTab } from '../base/prelude';
 import { FitInsets, GalleryTip, ImgSelf, InitialFit, JwwColor, JwwEmbed, NativePdfBar, ToolbarSize, TreeTip, UiText, ViewTheme, WheelZoomDir } from '../base/view-prefs';
 import { NativeImg } from '../formats/image/native-img';   // 【追加 0.802】
@@ -305,7 +305,7 @@ async function openPickedFolder(pick: Promise<FileSystemDirectoryHandle>) {
     dirHandle = await pick;
   } catch (err) {
     // 取り消しは異常ではないので、そのまま選び直せるようにする
-    if (err.name === 'AbortError') { unlockFolderBtn(); return; }
+    if (errName(err) === 'AbortError') { unlockFolderBtn(); return; }
     console.error(err);
     loadingStatus.innerText = DirPicker.noteError(err) ? DirPicker.BLOCKED_MSG + DirPicker.DROP_HINT : 'フォルダへのアクセスに失敗しました。';
     unlockFolderBtn();
@@ -314,7 +314,7 @@ async function openPickedFolder(pick: Promise<FileSystemDirectoryHandle>) {
   try {
     await openDirHandle(dirHandle);   // 【変更 0.929】履歴から開くときと共通にした
   } catch (err) {
-    if (err.name === 'AbortError') { unlockFolderBtn(); return; }
+    if (errName(err) === 'AbortError') { unlockFolderBtn(); return; }
     if (LoadCancel.handled(err)) return;   // 【追加 0.960】
     console.error(err);
     loadingStatus.innerText = `フォルダへのアクセスに失敗しました。`;
@@ -457,8 +457,8 @@ function openDropped(d: Dropped) {
       else throw Object.assign(new Error('file'), { name: 'NotDir' });
     } catch (err) {
       if (LoadCancel.handled(err)) return;   // 【追加 0.960】
-      if (err && err.name !== 'NotDir') console.error(err);
-      loadingStatus.innerText = err && err.name === 'NotDir' ? 'ファイルではなく、電子成果品のフォルダをドラッグ＆ドロップしてください。' : 'フォルダへのアクセスに失敗しました。';
+      if (errName(err) !== 'NotDir') console.error(err);
+      loadingStatus.innerText = errName(err) === 'NotDir' ? 'ファイルではなく、電子成果品のフォルダをドラッグ＆ドロップしてください。' : 'フォルダへのアクセスに失敗しました。';
       unlockFolderBtn();
       return;
     }

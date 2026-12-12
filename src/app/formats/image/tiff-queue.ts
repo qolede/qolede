@@ -1,4 +1,4 @@
-import { UserError, errorWithKind } from '../../../common/errors';   // 【追加 0.744】
+import { UserError, errMessage, errorWithKind } from '../../../common/errors';   // 【追加 0.744】
 import { TIFF_MEMORY_BYTES_PER_GB, TIFF_PANE_COLOR_BYTES_PER_PX, TIFF_PANE_COLOR_PIXELS, TIFF_PANE_PIXELS, TIFF_PDF_MAIN_PIXELS, TIFF_PIXELS,
   TIFF_THUMB_MEMORY_BYTES, TIFF_THUMB_MEMORY_BYTES_PER_GB, TIFF_THUMB_MEMORY_MAX_BYTES } from '../../../common/limits';   // 【変更 0.516】上限は台帳から
 import { devLog } from '../../../common/ignore';   // 【追加 0.685】
@@ -109,7 +109,7 @@ async function decodeTiffPageNow(file: Blob, pageIndex: number, options: TiffDec
   try {
     buffer = await file.arrayBuffer();
   } catch (error) {
-    throw new Error('ファイルの読み込み中にエラーが発生しました: ' + error.message);
+    throw new Error('ファイルの読み込み中にエラーが発生しました: ' + errMessage(error));
   }
   // 【追加 0.685】包めて、PDFium に任せる範囲 (縮小画像・カラーの主表示) なら PDFium で描く。だめなら自前の Worker へ
   const viaPdf = await renderTiffViaPdfium(buffer, pageIndex, options);
@@ -163,7 +163,7 @@ async function decodeTiffPageNow(file: Blob, pageIndex: number, options: TiffDec
             }, 'image/png');
           } catch (canvasErr) {
             if (canvas) { canvas.width = 0; canvas.height = 0; }
-            reject(new Error('画像の描画処理でエラーが発生しました: ' + canvasErr.message));
+            reject(new Error('画像の描画処理でエラーが発生しました: ' + errMessage(canvasErr)));
           }
         } else {
           // 【変更 0.846】種類の分かる失敗 (利用者向け・壊れている) は文をそのまま、ほかは今までどおり頭に「TIFFデコードエラー」を付ける

@@ -8,7 +8,9 @@ export class BoxGrid {
   private stamp: Uint32Array;
   private gen = 0;
   /** bb は n 個の外接矩形 (minX, minY, maxX, maxY)。perCell は升 1 つに入れる数のめやす */
-  constructor(private bb: Float64Array, readonly n: number, perCell = 8, maxSide = 2048, bigCells = 64) {
+  private bb: Float64Array;
+  readonly n: number;   // 【変更 0.3751】constructor の引数のプロパティをやめた (erasableSyntaxOnly、K6)
+  constructor(bb: Float64Array, n: number, perCell = 8, maxSide = 2048, bigCells = 64) { this.bb = bb; this.n = n;
     let ex0 = Infinity, ey0 = Infinity, ex1 = -Infinity, ey1 = -Infinity;
     for (let i = 0; i < n; i++) {
       const o = i * 4;

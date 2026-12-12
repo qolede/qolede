@@ -43,7 +43,9 @@ class TexAcc {
   cap = 1 << 12; nV = 0; nI = 0;
   data = new ArrayBuffer(this.cap * STEP_VERTEX_BYTES); f = new Float32Array(this.data); u = new Uint8Array(this.data);
   uv = new Float32Array(this.cap * 2); idx = new Uint32Array(this.cap * 3);
-  constructor(public tex: number, private out: StepBatch[]) {}
+  tex: number;
+  private out: StepBatch[];   // 【変更 0.3751】constructor の引数のプロパティをやめた (erasableSyntaxOnly、K6)
+  constructor(tex: number, out: StepBatch[]) { this.tex = tex; this.out = out;}
   flush() {
     if (!this.nV) return;
     this.out.push({ data: this.data.slice(0, this.nV * STEP_VERTEX_BYTES), nV: this.nV, idx: this.idx.slice(0, this.nI), alpha: false,

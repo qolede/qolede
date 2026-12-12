@@ -22,7 +22,7 @@ const keyOf = (fd: FileRec) => fd.id + '\u0000' + (fd.file ? fd.file.size + '\u0
 
 export const BigFile = {
   /** 「開く」を押したファイル (keyOf)。種類ごと */
-  ok: <Record<BigKind, Set<string>>>{ cad: new Set(), tiff: new Set(), office: new Set() },
+  ok: { cad: new Set(), tiff: new Set(), office: new Set() } as Record<BigKind, Set<string>>,
   /** 「開く」を押したファイルの中身。FileRec の無い所 (TIFF の復号の入口など) で上限を引く */
   blobs: bigOpened,
   soft(kind: BigKind): number { return SPEC[kind].soft; },

@@ -53,7 +53,10 @@ function arbX(n: number[]) {
 /** 読み手 (リトルエンディアン。足りなければ null を返す) */
 class Rd {
   p: number;
-  constructor(readonly u: Uint8Array, readonly dv: DataView, start: number, readonly end: number) { this.p = start; }
+  readonly u: Uint8Array;
+  readonly dv: DataView;
+  readonly end: number;   // 【変更 0.3751】constructor の引数のプロパティをやめた (erasableSyntaxOnly、K6)
+  constructor(u: Uint8Array, dv: DataView, start: number, end: number) { this.u = u; this.dv = dv; this.end = end; this.p = start; }
   has(n: number) { return n >= 0 && this.p + n <= this.end; }
   rl() { if (!this.has(4)) throw new RangeError('代理図形が途中で切れている'); const v = this.dv.getInt32(this.p, true); this.p += 4; return v; }
   rd() { if (!this.has(8)) throw new RangeError('代理図形が途中で切れている'); const v = this.dv.getFloat64(this.p, true); this.p += 8; return v; }

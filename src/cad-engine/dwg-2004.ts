@@ -51,7 +51,7 @@ export class Dwg2004Parser extends DwgR2004Container { // mathacad/reader/dwg/Dw
   // -------------------------------------------------------------------------------------------------
   // ---- Container Format (Chapter 4) ----
   // 【変更 0.1512】ファイルの頭・ページの表・区画の表の読みは R2010 と共通 (DwgR2004Container)
-  readFileHeader() {
+  override readFileHeader() {
     // 4.1 R2004 File Header。文字コードは 0x13 の RS
     this.textCharset = DwgHelpers.getCharset(this.fileBuffer.getInt16(0x13, true));
     this.textDecoder = new TextDecoder(this.textCharset);
@@ -75,7 +75,7 @@ export class Dwg2004Parser extends DwgR2004Container { // mathacad/reader/dwg/Dw
     this.scanObjectTypes();
   }
   // -------------------------------------------------------------------------------------------------
-  createObjReader(offset: number) {
+  override createObjReader(offset: number) {
     // 【重大バグ修正】offsetがundefined/NaNの場合の無限ループを防止
     // (2007/2010版のcreateObjCtxと同じ原因)
     if (!Number.isInteger(offset) || offset < 0) {

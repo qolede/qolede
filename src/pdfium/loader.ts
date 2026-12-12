@@ -230,7 +230,7 @@ interface PdfiumParts { script: string; wasm: Uint8Array; font: Uint8Array | nul
       fontState[style] = 'ok';
     } catch (e) {
       fontState[style] = 'failed';
-      console.info('Qolédé: 書体 ' + style + ' を取ってこられなかったので、同梱の書体で描きます。', e && e.message || e);
+      console.info('Qolédé: 書体 ' + style + ' を取ってこられなかったので、同梱の書体で描きます。', (e as { message?: unknown } | null)?.message || e);
       return;
     } finally { clearTimeout(timer); }
     if (!worker) return;   // 次に起こすときの init で渡す

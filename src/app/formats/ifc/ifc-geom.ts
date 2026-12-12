@@ -122,7 +122,9 @@ class Writer {
   u = new Uint8Array(this.data);
   idx = new Uint32Array(this.cap * 3);
   nV = 0; nI = 0;
-  constructor(public alpha: boolean, private out: (b: IfcBatch) => void) {}
+  alpha: boolean;
+  private out: (b: IfcBatch) => void;   // 【変更 0.3751】constructor の引数のプロパティをやめた (erasableSyntaxOnly、K6)
+  constructor(alpha: boolean, out: (b: IfcBatch) => void) { this.alpha = alpha; this.out = out;}
   room(v: number, i: number) {
     if (this.nV && this.nV + v > IFC_GEOM_BATCH_VERTS) this.flush();
     if (this.nV + v > this.cap) {

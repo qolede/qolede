@@ -8,8 +8,8 @@
 //   ・【追加 0.2661】断面: X・Y・高さのどれかの向きの面で切り、片側を描かない (切った所の奥の面は断面の色で塗る)。
 //     上の操作の帯の欄で向き・位置・どちら側を残すかを選ぶ。クリックで物を選ぶときも、切って消した側の物は選ばない
 // =================================================================================================
-import { compileGlProgram, Gl3d, mat4LookAt, mat4MulF32, mat4Perspective, Scene } from '../landxml/landxml-gl';
-import { IFC_VERTEX_BYTES, IfcBatch } from './ifc-geom';
+import { compileGlProgram, Gl3d, mat4LookAt, mat4MulF32, mat4Perspective, type Scene } from '../landxml/landxml-gl';
+import { IFC_VERTEX_BYTES, type IfcBatch } from './ifc-geom';
 import { IFC_GLASS_SORT_PIECES } from '../../../common/limits';   // 【追加 0.787】
 
 const SEL_W = 4096;
@@ -379,7 +379,7 @@ export class IfcGl extends Gl3d {
     e.val.textContent = isFinite(d) ? ['X', 'Y', '高さ'][this.cut.axis] + ': ' + (this.cut.axis === 2 ? '下端' : '端') + 'から ' +
       d.toLocaleString('ja-JP', { maximumFractionDigits: 3 }) + (this.cut.flip ? ' より先を表示' : ' までを表示') : '';
   }
-  draw() {
+  override draw() {
     const gl = this.gl, prog = this.prog, progF = this.progF;
     if (!gl || !prog || !progF) return;
     const dpr = window.devicePixelRatio || 1;
@@ -485,7 +485,7 @@ export class IfcGl extends Gl3d {
     this.schedule();
     return (px[0] | px[1] << 8 | px[2] << 16) - 1;
   }
-  dispose() {
+  override dispose() {
     this.cutPanel?.remove();   // 【追加 0.2661】
     const gl = this.gl;
     if (gl) {

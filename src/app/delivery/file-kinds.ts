@@ -129,7 +129,7 @@ export const FileTypeConfig = {
 export const Icons = {
   PAGE: '<path d="M3.5 1.5h6l3 3v10h-9z" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/>' +
     '<path d="M9.5 1.5v3h3" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/>',
-  SHAPES: <Record<string, string>>{
+  SHAPES: {
     folder: '<path d="M1.5 4a1 1 0 0 1 1-1h3.7l1.5 1.6h5.8a1 1 0 0 1 1 1V12.5a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1z" fill="currentColor"/>' +
       '<path d="M1.5 6.2h13" stroke="rgba(0,0,0,.25)" stroke-width="1"/>',
     group: '<path d="M1.8 2.5h5.6l6.6 6.6-5 5-6.6-6.6z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/>' +
@@ -160,7 +160,7 @@ export const Icons = {
     gear: '<circle cx="8" cy="8" r="2.1" fill="none" stroke="currentColor" stroke-width="1.2"/>' +
       '<path d="M8 1.6v1.9M8 12.5v1.9M1.6 8h1.9M12.5 8h1.9M3.5 3.5l1.3 1.3M11.2 11.2l1.3 1.3M3.5 12.5l1.3-1.3M11.2 4.8l1.3-1.3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>' +
       '<circle cx="8" cy="8" r="4.6" fill="none" stroke="currentColor" stroke-width="1.2"/>'
-  },
+  } as Record<string, string>,
   // 【追加 0.213】表示の回転 (左へ・右へ)。kindOf() は返さないので、ファイルの種類とは混ざらない
   ROT: '<path d="M3.2 9.2a5 5 0 1 0 1.5-4.6" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>' +
     '<path d="M4.4 1.8v3.2h3.2" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>',

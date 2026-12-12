@@ -320,7 +320,9 @@ function colScaleOf(buf: ArrayBuffer, h: LasHeader): number {
   return m > 255 ? 8 : 0;   // 右へ寄せるビット数
 }
 class ColShift implements Sink {      // 16 ビットの色を 8 ビットにする窓
-  constructor(private s: Sink, public shift: number) {}
+  private s: Sink;
+  shift: number;   // 【変更 0.3751】constructor の引数のプロパティをやめた (erasableSyntaxOnly、K6)
+  constructor(s: Sink, shift: number) { this.s = s; this.shift = shift;}
   // 【変更 0.689】先頭の見本で 8 ビットとみた後に 255 を超える値が来たら、16 ビットとして 8 ビットへ縮める。
   // 0.680 までは 8 ビットの枠へそのまま入れて下の 8 ビットに丸まり、32768 が 0 になった (0.653 のレビューの X15。LAS の決まりでは色は 16 ビット)
   private f(v: number) { return this.shift ? v >> this.shift : v > 255 ? v >> 8 : v; }
@@ -1255,7 +1257,8 @@ export class E57Stream {
   //   (試験 point-e57-1502 が 0.1501 の取り出しと比べる)
   a0 = 0; a1 = 0; nb = 0; keep: number[] = [];
   vals: Float64Array = new Float64Array(0);
-  constructor(public f: E57Field) {}
+  f: E57Field;   // 【変更 0.3751】constructor の引数のプロパティをやめた (erasableSyntaxOnly、K6)
+  constructor(f: E57Field) { this.f = f;}
   private append(v: Float64Array) {
     if (!this.vals.length) { this.vals = v; return; }
     const c = new Float64Array(this.vals.length + v.length);

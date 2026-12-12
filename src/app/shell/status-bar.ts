@@ -32,7 +32,7 @@ export const StatusBar = {
   // 【追加 0.839】PDF の表示の経路 (formats/pdf/pdf-view の PdfDisplay.route)。読み合いが回り込まないよう shell/start が渡す
   pdfRoute: null as null | ((f: FileRec) => { label: string; warn: boolean; title: string; copy?: boolean } | null),   // 【変更 0.918】copy: 写しである旨を添える
   _seq: 0,
-  KIND: <Record<string, string>>{
+  KIND: {
     jpg: 'JPEG', jpeg: 'JPEG', jpe: 'JPEG', jfif: 'JPEG',
     png: 'PNG', gif: 'GIF', bmp: 'BMP', tif: 'TIFF', tiff: 'TIFF',
     svg: 'SVG', svgz: 'SVGZ (圧縮した SVG)',   // 【追加 0.250】
@@ -76,7 +76,7 @@ export const StatusBar = {
     vsd: 'Visio 図面 (2000〜2010)', vss: 'Visio ステンシル (2000〜2010)', vst: 'Visio テンプレート (2000〜2010)',   // 【追加 0.3502】   // 【追加 0.856】   // 【追加 0.824】
     mp4: '動画 (MP4)', m4v: '動画 (M4V)', mov: '動画 (MOV)', webm: '動画 (WebM)', ogv: '動画 (Ogg)', mkv: '動画 (MKV)', '3gp': '動画 (3GP)', avi: '動画 (AVI)', wmv: '動画 (WMV)', asf: '動画 (ASF)', mpg: '動画 (MPEG)', mpeg: '動画 (MPEG)', mts: '動画 (AVCHD)', m2ts: '動画 (AVCHD)',   // 【追加 0.525】
     wav: '音声 (WAVE)', wave: '音声 (WAVE)', mp3: '音声 (MP3)', m4a: '音声 (AAC・m4a)', aac: '音声 (AAC)', flac: '音声 (FLAC)', ogg: '音声 (Ogg)', oga: '音声 (Ogg)', opus: '音声 (Opus)', weba: '音声 (WebM)'   // 【追加 0.740】
-  },
+  } as Record<string, string>,
   update() {
     const f = AppState.files[AppState.currentIndex];
     StatusBar._count(f);

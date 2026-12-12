@@ -145,7 +145,9 @@ export function skipFolder(path: string, e: unknown) {
  */
 class OpenQueue {
   pending: { name: string; p: Promise<ScanFile | { failed: unknown }> }[] = [];
-  constructor(public path: string, public files: ScanFile[]) {}
+  path: string;
+  files: ScanFile[];   // 【変更 0.3751】constructor の引数のプロパティをやめた (erasableSyntaxOnly、K6)
+  constructor(path: string, files: ScanFile[]) { this.path = path; this.files = files;}
   push(name: string, open: () => Promise<ScanFile>) {
     let p: Promise<ScanFile | { failed: unknown }>;
     try { p = open().catch(e => ({ failed: e })); } catch (e) { p = Promise.resolve({ failed: e }); }

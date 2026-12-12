@@ -266,7 +266,12 @@ class ModelReader {
   cellSym: { style: number; weight: number; color: number } | null = null;
   depth = 0;
   count = 0;
-  constructor(public scale: number, public origin: number[], public levels: Map<number, Level>, public usedLayers: Set<string>, public defs: Map<string, V8Obj[]> = new Map()) {}
+  scale: number;
+  origin: number[];
+  levels: Map<number, Level>;
+  usedLayers: Set<string>;
+  defs: Map<string, V8Obj[]>;   // 【変更 0.3751】constructor の引数のプロパティをやめた (erasableSyntaxOnly、K6)
+  constructor(scale: number, origin: number[], levels: Map<number, Level>, usedLayers: Set<string>, defs: Map<string, V8Obj[]> = new Map()) { this.scale = scale; this.origin = origin; this.levels = levels; this.usedLayers = usedLayers; this.defs = defs;}
   pt(d: DataView, o: number): Xy {
     const x = d.getFloat64(o, true), y = d.getFloat64(o + 8, true), m = this.xf;
     if (m) return [m.ox + (m.a * x + m.b * y) * this.scale, m.oy + (m.c * x + m.d * y) * this.scale];

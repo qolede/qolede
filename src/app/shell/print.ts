@@ -1,4 +1,4 @@
-import { failText } from '../../common/errors';   // 【追加 0.846】
+import { errName, failText } from '../../common/errors';   // 【追加 0.846】
 import { NativePdfBar } from '../base/view-prefs';   // 【追加 0.918】
 import { devLog } from '../../common/ignore';   // 【追加 0.863】
 import { PPTX_PRINT_SLIDES, PRINT_IMAGE_PIXELS, PRINT_IMAGE_SIDE_PX } from '../../common/limits';   // 【変更 0.516】上限は台帳から
@@ -500,10 +500,10 @@ export const CadPrint = {
 const PrintUi_ = {
   KEY: 'edeliv-viewer-print',
   // 用紙 (短辺, 長辺) mm。B4 は JIS
-  PAPERS: <Record<string, number[]>>{ A4: [210, 297], A3: [297, 420], B4: [257, 364], A2: [420, 594], A1: [594, 841], A0: [841, 1189] },
-  prefs: <PrintPrefs>{ cadPaper: 'A3', cadOrient: 'auto', cadRange: 'fit', mono: true, lw: 'asis', footer: true,
+  PAPERS: { A4: [210, 297], A3: [297, 420], B4: [257, 364], A2: [420, 594], A1: [594, 841], A0: [841, 1189] } as Record<string, number[]>,
+  prefs: { cadPaper: 'A3', cadOrient: 'auto', cadRange: 'fit', mono: true, lw: 'asis', footer: true,
     imgPaper: 'A4', imgOrient: 'auto', docPaper: 'A4', docOrient: 'port', authPaper: 'A4-port', authCols: 'std', recPaper: 'A4-land',
-    albumRange: 'here', albumSort: 'class', albumPer: '3', albumCls: 'head', albumDetail: false, albumCover: true, albumHi: false, albumSplit: true, albumPaper: 'A4-port', albumRefs: true, slideRange: 'cur' },   // 【変更 0.241】authPaper 既定を A4 縦に、authCols を足した
+    albumRange: 'here', albumSort: 'class', albumPer: '3', albumCls: 'head', albumDetail: false, albumCover: true, albumHi: false, albumSplit: true, albumPaper: 'A4-port', albumRefs: true, slideRange: 'cur' } as PrintPrefs,   // 【変更 0.241】authPaper 既定を A4 縦に、authCols を足した
   busy: false,        // パネルから準備して印刷している最中
   prepared: false,    // 印刷の準備が済んで、後片付けを待っている
   marked: [] as Element[],
@@ -1588,8 +1588,8 @@ const PrintUi_ = {
       else ok = PrintUi.prepareLive(cur);
       if (ok) PrintUi.checkSame(cur);
     } catch (e) {
-      if (e && e.name === 'PrintMoved') { moved = true; showToast('準備中に表示が変わったため、印刷を中止しました', 'warn'); }
-      else if (e && e.name === 'PrintHolding') showToast(PrintUi.HOLD_MSG, 'warn');   // 【追加 0.604】
+      if (errName(e) === 'PrintMoved') { moved = true; showToast('準備中に表示が変わったため、印刷を中止しました', 'warn'); }
+      else if (errName(e) === 'PrintHolding') showToast(PrintUi.HOLD_MSG, 'warn');   // 【追加 0.604】
       else { console.error(e); showToast(failText('この内容', e, '印刷'), 'error'); }
       ok = false;
     }

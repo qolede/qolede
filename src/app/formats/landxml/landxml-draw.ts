@@ -571,7 +571,9 @@ class Chunks<T extends Float64Array | Uint32Array> {
   private cur: T;
   private at = 0;
   n = 0;
-  constructor(private make: (n: number) => T, private size: number) { this.cur = make(size); this.list.push(this.cur); }
+  private make: (n: number) => T;
+  private size: number;   // 【変更 0.3751】constructor の引数のプロパティをやめた (erasableSyntaxOnly、K6)
+  constructor(make: (n: number) => T, size: number) { this.make = make; this.size = size; this.cur = make(size); this.list.push(this.cur); }
   push(v: number) {
     if (this.at === this.size) { this.cur = this.make(this.size); this.list.push(this.cur); this.at = 0; }
     this.cur[this.at++] = v;

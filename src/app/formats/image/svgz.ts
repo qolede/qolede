@@ -1,4 +1,4 @@
-import { FormatError, UserError } from '../../../common/errors';   // 【追加 0.846】
+import { FormatError, UserError, errProp } from '../../../common/errors';   // 【追加 0.846】
 import { SVGZ_EXPANDED_BYTES } from '../../../common/limits';   // 【変更 0.516】上限は台帳から
 import { mbText } from '../../../common/size-text';   // 【追加 0.1991】
 // 【追加 0.450】SVGZ (gzip で圧縮した SVG) を展開する (Svgz)。
@@ -103,7 +103,7 @@ export const Svgz = {
         chunks.push(value);
       }
     } catch (e) {
-      if (e && e.svgzReason) throw e;
+      if (errProp(e, 'svgzReason')) throw e;
       throw new FormatError('gzip の展開に失敗しました。ファイルが壊れているか、途中で切れています。');
     }
     const blob = new Blob(chunks as Uint8Array<ArrayBuffer>[], opt);

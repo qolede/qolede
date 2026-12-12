@@ -10,7 +10,7 @@
 // =================================================================================================
 import { ownedUrl } from '../common/dispose';
 import { bundled, bundledBlobUrl, importBundled } from '../common/bundled-code';
-import { runIos, IosJob } from './run';
+import { runIos, type IosJob } from './run';
 
 const load = async (text: string) => {
   using tmp = ownedUrl(bundledBlobUrl(bundled(text)));   // 【変更 0.1249】抜けるときに手放す

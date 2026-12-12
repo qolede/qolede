@@ -1,5 +1,5 @@
 import { devLog, ignored } from '../../../common/ignore';   // 【追加 0.562】
-import { failText, goneErrorOf } from '../../../common/errors';   // 【追加 0.901】
+import { errMessage, errName, failText, goneErrorOf } from '../../../common/errors';   // 【追加 0.901】
 import { must, pageEl, showToast } from '../../base/prelude';
 import { FitInsets, InitialFit, NativePdfBar } from '../../base/view-prefs';   // 【追加 0.918】【変更 0.921】InitialFit【変更 0.978】FitInsets
 import { ViewMode } from '../../base/view-mode';   // 【追加 0.514】
@@ -634,9 +634,9 @@ export const PdfPane = {
         if (changedPage && LayerPanel.open && LayerPanel.outline()) LayerPanel.renderOutline();   // 【追加 0.1061】今のページの印を動かす
       } catch (err) {
         if (renderTask) { try { renderTask.cancel(); } catch (e) { ignored('止める描画が既に終わっていることがある', e); } }
-        if (stale() || err.name === 'RenderingCancelledException') {
+        if (stale() || errName(err) === 'RenderingCancelledException') {
           // 新しい描画に置き換わっただけ。何もしない。
-        } else if (!s.shown || err.name === 'PdfEngineHung') {
+        } else if (!s.shown || errName(err) === 'PdfEngineHung') {
           // 【変更 0.200】描画エンジンが止まって起こし直した PDF は、もう PDFium では描けないので、
           // 1 ページ目が出る前と同じく標準PDF表示へ切り替える。
           s.clearPageErrorOnSuccess = false;
@@ -661,7 +661,7 @@ export const PdfPane = {
           if (opts.keepError) s.autoFails = (s.autoFails || 0) + 1;   // 【追加 0.240】安全網
           PdfPane.applyTransform(s);
           s.pageError = (index + 1) + ' ページを表示できませんでした。' +
-            (err && err.message ? err.message : '') + ' 表示中は ' + (s.index + 1) + ' ページです。';
+            (errMessage(err) || '') + ' 表示中は ' + (s.index + 1) + ' ページです。';
           PdfPane.host.classList.add('pdf-notice');
           PdfPane.note.textContent = s.pageError;
           console.error('PDF page:', err);

@@ -55,5 +55,5 @@ export const DataTree = {
   set root(v) { DataTreeState.root = v; },
   get ents() { return DataTreeState.ents; },
   set ents(v) { DataTreeState.ents = v; },
-  LIMIT: <Record<DataFormat, number>>{ json: DATA_TREE_JSON_BYTES, ndjson: DATA_TREE_JSON_BYTES, xml: DATA_TREE_BYTES, yaml: DATA_TREE_YAML_BYTES },
+  LIMIT: { json: DATA_TREE_JSON_BYTES, ndjson: DATA_TREE_JSON_BYTES, xml: DATA_TREE_BYTES, yaml: DATA_TREE_YAML_BYTES } as Record<DataFormat, number>,
 };
