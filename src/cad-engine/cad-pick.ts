@@ -364,8 +364,10 @@ export function describeEntity(e: CadEntity, o: { layer: CadLayer | null; block:
     sw = ((sw % 360) + 360) % 360 || 360;
     out.push('半径 ' + L(e.radius()) + ' ・ 中心角 ' + deg(sw) + ' ・ 弧の長さ ' + L(e.radius() * sw * Math.PI / 180));
   } else if (e instanceof CadEllipse) {
-    const m = e.majorAxisEndpoint(), a = Math.hypot(m.x, m.y);
-    out.push('長半径 ' + L(a) + ' ・ 短半径 ' + L(a * e.minorRatio()));
+    // 【変更 0.3352】扁平率が 1 を超える楕円 (JWW の楕円で起きる。形は合っている) は、2 つの半径の長い方を長半径にする。
+    //   0.3351 までは「短半径」の方が長く出ていた
+    const m = e.majorAxisEndpoint(), a = Math.hypot(m.x, m.y), b = a * Math.abs(e.minorRatio());
+    out.push('長半径 ' + L(Math.max(a, b)) + ' ・ 短半径 ' + L(Math.min(a, b)));
   } else if (e instanceof CadText || e instanceof CadMtext) {
     const t = e instanceof CadMtext ? plainMtext(String(e.txt || '')) : String(e.txt || '');
     out.push('文字「' + clipText(t, 200) + '」');
