@@ -908,11 +908,19 @@ async function decode(buffer: ArrayBuffer, pageIndex: number, opts?: { maxOut?: 
       let oddVals = odd ? unpackOdd(data, bwPix * sppPerPlane, bhPix, bps, sfmt) : null;
       const rawAt = oddVals ? function (i: number) { return oddVals![i] || 0; } : numReader(data, bps, sfmt, dataLe);
       const get: (i: number, ch: number) => number = wide ? wideFrom(rawAt, lo, hi, !!fbuf) : sampleReader(data, bps, le);   // 【変更 0.766・0.975】
+      // 【追加 0.3591】8 ビットの画素を並べたまま (間引かず、平面に分けず、パレット・浮動小数点・広げる値でない) なら、行の続きを
+      //   まとめて写す (54 回目のレビュー、速さ)。0.3581 までは 1 値ずつ at() と get() を呼び、無圧縮の RGB の 1,000 万画素で 240 ms かかった。
+      //   データが行の終わりまで無いとき (壊れた・切れたファイル) は、今までどおり 1 値ずつ (無い値は 0)
+      const rowCopy = !oddVals && !wide && bps === 8 && !fbuf && !pidx && red === 1 && sppPerPlane === spp;
       for (let y2 = 0; y2 < bhPix; y2++) {
         const gy2 = by * blockH + y2;
         if (gy2 >= height) break;
         if (red > 1 && gy2 % red) continue;   // 【追加 0.871】間引く行は読まない
         const rowStartSample = oddVals ? y2 * bwPix * sppPerPlane : Math.floor(y2 * rowBytes * 8 / bps);
+        if (rowCopy) {
+          const gx0 = bx * blockW, cnt = Math.min(bwPix, width - gx0) * spp;
+          if (cnt > 0 && rowStartSample + cnt <= data.length) { samples.set(data.subarray(rowStartSample, rowStartSample + cnt), (gy2 * width + gx0) * spp); continue; }
+        }
         for (let x2 = 0; x2 < bwPix; x2++) {
           const gx2 = bx * blockW + x2;
           if (gx2 >= width) break;
