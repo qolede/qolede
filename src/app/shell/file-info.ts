@@ -2,9 +2,9 @@
 // formats/image/exif・formats/image/svgz・formats/image/svg-layers に分けた (中身は変えずに移した)。
 import { devLog } from '../../common/ignore';   // 【追加 0.562】
 import { ZipReader } from '../../common/zip';   // 【追加 0.704】
-import { bomEncoding } from '../../common/text-encoding';   // 【追加 0.850】
+import { bomEncoding, detectTextEncoding, encodingDisplayName, trimUtf8Tail, xmlDeclRawEncoding } from '../../common/text-encoding';   // 【追加 0.850】【変更 0.2501】推し量りの本体も
 import { SxfFeatureParser, SxfZipReader } from '../../cad-engine/index';
-import { escapeHtml, safeSanitize, trimUtf8Tail } from '../base/prelude';
+import { escapeHtml, safeSanitize } from '../base/prelude';
 import { fileOf } from '../base/file-rec';
 import { OfficeView } from '../formats/office/office-view';
 import { TextView } from '../formats/text/text-view';
@@ -30,7 +30,8 @@ import { Pdf3d } from '../formats/pdf/pdf-3d';   // 【追加 0.575】
 import { FormatId } from '../delivery/format-id';   // 【追加 0.842】
 import { PdfFacts } from '../formats/pdf/pdf-facts';   // 【追加 0.843】
 import { CAD_FOLDER, cadNameLabel } from '../../common/cad-name';   // 【追加 0.1190】
-import { bytesText } from '../../common/size-text';   // 【追加 0.2011】
+import { bytesText, mbText } from '../../common/size-text';   // 【追加 0.2011】【変更 0.2501】mbText も
+import { TEXT_SNIFF_BYTES } from '../../common/limits';   // 【追加 0.2501】
 import { fileExt } from '../../common/file-ext';   // 【追加 0.2261】拡張子の式を 1 つに (47 回目のレビュー RF1)
 export const FileInfo = {
   /** 【変更 0.2011】common/size-text の bytesText を使う (1 GB 以上は GB) */
@@ -118,23 +119,23 @@ export const FileInfo = {
     return null;
   },
   // ---- 文字コードの推定 ------------------------------------------------------------------
-  detectCharset(u8: Uint8Array) {
+  // 【変更 0.2501】読むときと同じ common/text-encoding の detectTextEncoding で見て、理由を添える (P1・E2)。0.2500 までは別の作りで、
+  // 宣言の外の「encoding="…"」も拾い (.NET の書いた Shift_JIS に「utf-16 (宣言)」と出た)、EUC-JP を Shift_JIS、JIS を ASCII と出した。
+  // whole はファイル全体の大きさ (u8 が先頭だけのとき、ASCII だけなら「先頭の n」と断る)
+  detectCharset(u8: Uint8Array, whole = u8.length) {
     const bom = bomEncoding(u8);   // 【変更 0.850】BOM の確かめは common/text-encoding に (N4)
     if (bom) return ({ 'utf-8': 'UTF-8 (BOM付き)', 'utf-16le': 'UTF-16LE (BOM付き)', 'utf-16be': 'UTF-16BE (BOM付き)' } as const)[bom];
-    // XML 宣言の encoding= を優先
-    const head = FileInfo.ascii(u8, 0, 200);
-    const m = /encoding\s*=\s*['"]([\w\-]+)['"]/i.exec(head);
-    if (m) return m[1] + ' (宣言)';
-    // UTF-8 として妥当かどうかで判定
-    try {
-      // 【修正 0.439】4096 バイト目が字の途中でも誤らないよう、末尾の書きかけの字を落としてから読む
-      new TextDecoder('utf-8', { fatal: true }).decode(trimUtf8Tail(u8.subarray(0, Math.min(u8.length, 4096))));
-      let hasMulti = false;
-      for (let i = 0; i < u8.length; i++) if (u8[i] >= 0x80) { hasMulti = true; break; }
-      return hasMulti ? 'UTF-8(推定)' : 'ASCII';
-    } catch (e) {
-      return 'Shift_JIS(推定)';
-    }
+    // 先頭だけのときは、最後の改行までで見る (切った所の字の欠けを「読めない所」と数えない)
+    const k = whole > u8.length ? u8.lastIndexOf(0x0A) : -1;
+    const g = detectTextEncoding(k > 0 ? u8.subarray(0, k + 1) : trimUtf8Tail(u8));
+    if (g.ascii) return 'ASCII' + (whole > u8.length ? ' (先頭 ' + mbText(u8.length) + ' に ASCII の外の字なし)' : '');
+    const name = encodingDisplayName(g.enc);
+    if (g.why === 'XML の宣言') return name + ' (宣言)';
+    if (g.why === 'BOM') return name + ' (BOM付き)';
+    // 宣言があるのに使わなかった (UTF-16 と書いた 1 バイトの字の宣言・知らない名前)
+    const decl = xmlDeclRawEncoding(FileInfo.ascii(u8, 0, 1024));
+    const note = decl ? '。宣言の ' + decl + ' は中身と合わないので使わない' : '';
+    return name + '(' + g.why + note + ')';
   },
   // ---- 形式ごとの情報 --------------------------------------------------------------------
   async describeFormat(fileData: FileRec) {
@@ -151,7 +152,7 @@ export const FileInfo = {
         const txt = new TextDecoder('shift_jis').decode(u8);
         const m = /\$ACADVER\s*[\r\n]+\s*1\s*[\r\n]+\s*(AC\d+)/.exec(txt);
         if (m) html += FileInfo.row('$ACADVER', m[1] + ' (' + FileInfo.acadVer(m[1]) + ')');
-        html += FileInfo.row('文字コード', FileInfo.detectCharset(u8));
+        html += FileInfo.row('文字コード', FileInfo.detectCharset(u8, file.size));   // 【変更 0.2501】先頭 4 KB だけと断る
       } else {
         const ver = FileInfo.binaryDxfAcadVer(u8);
         if (ver) html += FileInfo.row('$ACADVER', ver + ' (' + FileInfo.acadVer(ver) + ')');
@@ -287,7 +288,7 @@ export const FileInfo = {
         html += FileInfo.row('ORIGINATING_SYSTEM', stepStr(fn[6]));
       }
       // 【変更 0.142】sfz / p2z では展開後の中身から判定する
-      html += FileInfo.row('文字コード', FileInfo.detectCharset(sxfBytes));
+      html += FileInfo.row('文字コード', FileInfo.detectCharset(sxfBytes, sxfBytes.length >= 4096 ? sxfBytes.length + 1 : sxfBytes.length));   // 【変更 0.2501】先頭 4 KB だけと断る
     } else if (ext === 'jww' || ext === 'jwc' || ext === 'jws') {
       // 【バグ修正】バージョンは "JwwData."/"JwcData." というASCII
       // シグネチャ(8バイト)の直後に、文字列ではなく4バイトの
@@ -391,7 +392,8 @@ export const FileInfo = {
         html += FileInfo.row('木の深さ', st.depth.toLocaleString('ja-JP') + (st.cut ? ' 以上' : ''));
       }
     } else if (['xml', 'txt', 'csv', 'htm', 'html'].includes(ext) && !(ext === 'xml' && OfficeView.infoCache.has(file))) {   // 【変更 0.1136】Office のフラット XML は文書の概要を出す
-      html += FileInfo.row('文字コード', FileInfo.detectCharset(u8));
+      // 【変更 0.2501】文字コードは表示と同じ先頭 4 MB で見る (0.2500 までは 4 KB で、後ろに日本語のある文書を ASCII と出した。E2)
+      html += FileInfo.row('文字コード', FileInfo.detectCharset(await FileInfo.head(file, TEXT_SNIFF_BYTES), file.size));
     } else if (FileTypeConfig.video.exts.includes(ext)) {
       // 【追加 0.525】動画: 再生のために読んだ長さと大きさ
       html += FileInfo.row('形式', '動画 (' + ext.toUpperCase() + ')');

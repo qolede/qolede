@@ -1,3 +1,4 @@
+import { TEXT_SNIFF_BYTES } from './limits';   // 【追加 0.2501】
 // 【追加 0.850】文字コードの見分けの小さな部品 (リファクタリング提案 N4)。ほかの分野を import しない。
 // 本体の文字・XML の読みで、同じ確かめを別々に書いていた所をここに集めた。どこまで読むか (先頭の長さ) と、
 // 見分けられなかったときの推し量りは、使う側がそれぞれ決める (ここでは決めない)。
@@ -6,8 +7,11 @@
 //   xmlHeadEncoding   BOM → 宣言の encoding (0.1321)。formats/image/svg-layers・formats/landxml/landxml-draw・
 //                     formats/text/text-view・delivery/file-kinds (0.1891)
 //   decodeXmlBytes    XML のバイト列を文字に (BOM・宣言の encoding)。formats/ebook/epub-read・cad-engine/dwf (0.1514)
-//   sniffTextEncoding BOM とバイト列から UTF-8 か Shift_JIS か (0.1006 で delivery/file-kinds から移した)。delivery/file-kinds・
-//                     formats/geo/shapefile-view・formats/geo/geo-overlay・formats/cad/sxf-saf
+//   sniffTextEncoding BOM とバイト列から文字コードを推し量る (0.1006 で delivery/file-kinds から移した)。delivery/file-kinds・
+//                     formats/geo/shapefile-view・formats/geo/geo-overlay・formats/cad/sxf-saf・formats/step/mesh-side
+//   detectTextEncoding 【追加 0.2501】文字の推し量りの本体 (答えと理由)。formats/text/text-view の TextView.detect・sniffTextEncoding・
+//                     shell/file-info・mesh/common が使う。0.2500 までは 3 つの別々の作りがあり、同じファイルでも画面ごとに答えが違った
+//   decodeShortText   【追加 0.2501】短い文字列 (EXIF・書庫の中の名前・DGN・DWF の字) を UTF-8 か Shift_JIS で読む
 // まだ集めていない所 (読み方が違い、揃えると動きが変わるもの):
 //   【変更 0.1321】formats/image/svg-layers・formats/landxml/landxml-draw は xmlHeadEncoding を使うようにした (18 回目のレビューの R1)
 //   shell/file-info    情報の欄の表示用。宣言の中に限らず、先頭 200 バイトの「encoding="…"」を見る
@@ -29,12 +33,18 @@ export function bomEncoding(u8: Uint8Array): BomEncoding | null {
  * head は先頭を文字にしたもの (どれだけ読むかは使う側が決める)。
  */
 export function xmlDeclEncoding(head: string): string | null {
-  const m = /^\s*<\?xml\b[^?]*?\bencoding\s*=\s*['"]([^'"]+)['"]/i.exec(head);
+  const name = xmlDeclRawEncoding(head);
+  const m = name ? [name, name] : null;
   // 【修正 0.948】UTF-16・UTF-32 (UCS-2・UCS-4) の名前は使わない。宣言を 1 バイトの字として読めたなら、中身は UTF-16 ではない
   // (.NET の StringWriter で書くと、UTF-8 や Shift_JIS のファイルに encoding="utf-16" が残る)。0.946 までは UTF-16LE として読み、
   // 管理ファイルが全部化けて項目が取れなかった。使う側は推し量りに下がる
   if (m?.[1] && /^(?:utf-?(?:16|32)|ucs-?[24]|unicode)(?:[-_]?(?:le|be))?$/i.test(m[1].trim())) return null;
   return m?.[1] ? m[1] : null;
+}
+
+/** 【追加 0.2501】先頭の XML 宣言に書かれた encoding の名前そのまま (UTF-16 の名前も返す。情報の欄で「使わない」と断るため) */
+export function xmlDeclRawEncoding(head: string): string | null {
+  return /^\s*<\?xml\b[^?]*?\bencoding\s*=\s*['"]([^'"]+)['"]/i.exec(head)?.[1] || null;
 }
 
 /**
@@ -64,6 +74,10 @@ export function encodingLabel(name: string): string {
 export function xmlHeadEncoding(u8: Uint8Array): string | null {
   const bom = bomEncoding(u8);
   if (bom) return bom;
+  // 【追加 0.2501】BOM の無い UTF-16 の XML。XML 1.0 の付録 F のとおり、先頭の「<?」が 3C 00 3F 00 なら UTF-16LE、00 3C 00 3F なら UTF-16BE。
+  // 0.2500 までは宣言を 1 バイトの字として探して見つからず、管理ファイル・本文で探すなどで NUL の混じった字になった (P3)
+  const x = xmlUtf16NoBom(u8);
+  if (x) return x;
   let head = '';
   for (let i = 0, n = Math.min(u8.length, 1024); i < n; i++) head += String.fromCharCode(u8[i]);
   const d = xmlDeclEncoding(head);
@@ -82,30 +96,254 @@ export function decodeXmlBytes(u8: Uint8Array): string {
 }
 
 // -------------------------------------------------------------------------------------------------
-// 【移動 0.1006】delivery/file-kinds.ts から移した (中身は同じ)。
-// 【追加 0.131】BOM とバイト列から文字コードを推定する。
+// 【追加 0.2501】文字コードの推し量りを 1 つにした (文字コード判別の OSS との突き合わせ、2026-12-12 の P1〜P5)。
+// 0.2500 までは formats/text/text-view の TextView.detect (EUC-JP・JIS・BOM 無しの UTF-16 も見る)、ここの sniffTextEncoding
+// (UTF-8 と Shift_JIS だけ)、shell/file-info の detectCharset (先頭 4 KB・宣言の外の encoding= も見る) が別々にあり、
+// 文字の表示では読める EUC-JP・JIS の文書が「本文で探す」「成果品の比べ」などで化け、情報の欄にも違う名前が出た (E1・E2)。
 //
-// 判定の順序・条件は FileInfo.detectCharset() と揃えてある。
-//   ・BOM があればそれが答え
-//   ・非 ASCII を 1 バイトも含まないなら、どの推定でも復号結果は同じ
-//   ・ファイル「全体」が UTF-8 として妥当なときだけ UTF-8 とみなす。
-//     先頭だけで判定すると、頭が ASCII で後半が Shift_JIS のファイル
-//     (電子納品のテキストでは珍しくない) を UTF-8 と誤判定してしまう。
-//   ・それ以外は従来どおり Shift_JIS
-// 日本語を含む Shift_JIS の文書が丸ごと UTF-8 として妥当になることは
-// 事実上ないので、この向きの誤判定は起きない。
+// 順:
+//   1. BOM・XML の先頭 (xmlHeadEncoding。BOM → BOM 無し UTF-16 の XML → 宣言の encoding)
+//   2. 見る範囲: 先頭 4 MB。その中が ASCII だけで後ろがあれば、最初に ASCII でない字が出る行から 4 MB を見る
+//      (0.2500 までの TextView.detect は先頭 4 MB だけを見て、後ろだけに日本語のある大きな CSV を UTF-8 と見た。E4)
+//   3. ASCII だけ: JIS のエスケープがあれば ISO-2022-JP、なければ UTF-8 (P5。shift_or_euc・encoding-japanese と同じ並び)
+//   4. 0 のバイトの偏り (半角の多い UTF-16)
+//   5. UTF-8 として正しい。壊れた字が多バイトの字の 1% 未満も UTF-8 (P2。DXF の 0.580 と同じ値。uchardet・ICU も少しの誤りは許す)
+//   6. 日本語だけの BOM 無し UTF-16 (P4。UTF-16 として読むと、かなが 1 割以上で、ほかもかな・漢字・全角・ASCII の字)。charset_normalizer と同じ向き
+//   7. Shift_JIS と EUC-JP: 壊れた字の少ない方 (どちらも 1% 未満でなければ Shift_JIS)。同じなら、かな・漢字の多さから半角カナの数を
+//      引いた点の高い方 (P2。nkf の SCORE_KANA・SCORE_ERROR、shift_or_euc の「半角カナは他方の印」)
+//   8. どれでもなければ Shift_JIS (電子納品の既定)
+// -------------------------------------------------------------------------------------------------
+
+/** 【移動 0.2501】末尾の書きかけの UTF-8 の字を落とす (app/base/prelude から。prelude は名前を引き継いで出す) */
+export function trimUtf8Tail(s: Uint8Array): Uint8Array {
+  let i = s.length - 1, cont = 0;
+  while (i >= 0 && cont < 3 && (s[i] & 0xC0) === 0x80) { i--; cont++; }
+  if (i < 0) return s;
+  const b = s[i];
+  const need = b >= 0xF0 && b < 0xF8 ? 4 : b >= 0xE0 ? 3 : b >= 0xC0 ? 2 : 1;
+  return need > 1 && cont + 1 < need ? s.subarray(0, i) : s;
+}
+
+/** 【追加 0.2501】BOM の無い UTF-16 の XML (XML 1.0 の付録 F)。先頭が「<?」の UTF-16 でなければ null */
+export function xmlUtf16NoBom(u8: Uint8Array): 'utf-16le' | 'utf-16be' | null {
+  if (u8.length < 4) return null;
+  if (u8[0] === 0x3C && u8[1] === 0 && u8[2] === 0x3F && u8[3] === 0) return 'utf-16le';
+  if (u8[0] === 0 && u8[1] === 0x3C && u8[2] === 0 && u8[3] === 0x3F) return 'utf-16be';
+  return null;
+}
+
+
+export interface TextEncodingGuess {
+  /** TextDecoder に渡せる名前 (utf-8・shift_jis・euc-jp・iso-2022-jp・utf-16le・utf-16be ほか宣言の名前) */
+  enc: string;
+  /** どうしてそう見たか (情報の欄に出す) */
+  why: string;
+  /** ASCII の外の字が無かった (見た範囲の中で) */
+  ascii?: boolean;
+}
+
+/** JIS (ISO-2022-JP) のエスケープ。見つからなければ null、ブラウザーの読めない JIS X 0212・0213 の切り替えがあれば 'ext' */
+export function jisEscapes(s: Uint8Array): null | 'jis' | 'ext' {
+  let found: null | 'jis' | 'ext' = null;
+  for (let i = s.indexOf(0x1B); i >= 0 && i + 2 < s.length; i = s.indexOf(0x1B, i + 1)) {
+    const a = s[i + 1], b = s[i + 2];
+    // ESC $ @・ESC $ B (JIS X 0208)、ESC ( J (JIS X 0201 のローマ字)、ESC ( I (半角カナ)。ESC ( B (ASCII に戻す) だけでは決めない
+    if ((a === 0x24 && (b === 0x40 || b === 0x42)) || (a === 0x28 && (b === 0x4A || b === 0x49))) { if (!found) found = 'jis'; }
+    // ESC $ ( D (JIS X 0212)・ESC $ ( O / Q / P (JIS X 0213)。ブラウザーの ISO-2022-JP は読めない (読めない字は置換文字になる)
+    else if (a === 0x24 && b === 0x28 && i + 3 < s.length && [0x44, 0x4F, 0x50, 0x51].includes(s[i + 3])) found = 'ext';
+  }
+  return found;
+}
+
+/** 復号した文字の中の置換文字 (U+FFFD) の数と、ASCII でない字の数 */
+function badAndWide(t: string): { bad: number; wide: number } {
+  let bad = 0, wide = 0;
+  for (let i = 0; i < t.length; i++) { const c = t.charCodeAt(i); if (c >= 0x80) { wide++; if (c === 0xFFFD) bad++; } }
+  return { bad, wide };
+}
+
+/** 日本語の字らしさ: かな・漢字・全角の数から、半角カナの数を引いたもの */
+function jaScore(t: string): number {
+  let n = 0;
+  for (let i = 0; i < t.length; i++) {
+    const c = t.charCodeAt(i);
+    if ((c >= 0x3041 && c <= 0x30FF) || (c >= 0x4E00 && c <= 0x9FFF)) n++;
+    else if (c >= 0xFF61 && c <= 0xFF9F) n--;
+  }
+  return n;
+}
+
+/** 【追加 0.2501】BOM の無い UTF-16 か (P4。0 のバイトが少ない、日本語だけの文も)。違えば null */
+function utf16Plausible(s: Uint8Array): 'utf-16le' | 'utf-16be' | null {
+  const m = Math.min(s.length, 65536) & ~1;
+  if (m < 16) return null;
+  for (const enc of ['utf-16le', 'utf-16be'] as const) {
+    let t: string;
+    try { t = new TextDecoder(enc, { fatal: true }).decode(s.subarray(0, m)); } catch { continue; }
+    let kana = 0, ok = 0;
+    for (let i = 0; i < t.length; i++) {
+      const c = t.charCodeAt(i);
+      if (c >= 0x3041 && c <= 0x30FF) { kana++; ok++; }
+      else if ((c >= 0x20 && c < 0x7F) || c === 9 || c === 10 || c === 13 || (c >= 0x3000 && c <= 0x303F) || (c >= 0x4E00 && c <= 0x9FFF) ||
+        (c >= 0xFF01 && c <= 0xFF9F) || (c >= 0x2010 && c <= 0x266F)) ok++;
+    }
+    // ASCII の文・Shift_JIS・EUC-JP を UTF-16 として読むと、かな (U+3041〜U+30FF) はまず出ない (上のバイトが 0x30 =「0」の並びに限られる)
+    if (t.length >= 8 && kana * 10 >= t.length && ok * 100 >= t.length * 95) return enc;
+  }
+  return null;
+}
+
+/**
+ * 【追加 0.2501】文字コードを推し量る (上の順)。u8 はファイル全体か、使う側が読んだ先頭。答えは TextDecoder に渡せる名前と理由。
+ * 宣言の名前で TextDecoder が作れないものは、宣言を使わず推し量る。
+ */
+export function detectTextEncoding(u8: Uint8Array): TextEncodingGuess {
+  const bom = bomEncoding(u8);
+  if (bom) return { enc: bom, why: 'BOM' };
+  const x = xmlUtf16NoBom(u8);
+  if (x) return { enc: x, why: 'XML の先頭 (BOM 無し)' };
+  const head = xmlHeadEncoding(u8);
+  if (head) return { enc: head, why: 'XML の宣言' };
+  // 見る範囲
+  let s = u8.subarray(0, Math.min(u8.length, TEXT_SNIFF_BYTES));
+  let k = 0;
+  while (k < s.length && s[k] < 0x80) k++;
+  if (k >= s.length && s.length < u8.length) {
+    // 先頭 4 MB は ASCII だけ。後ろで最初に ASCII でない字の出る行から 4 MB を見る (E4)
+    let p = s.length;
+    while (p < u8.length && u8[p] < 0x80) p++;
+    if (p < u8.length) {
+      const from = u8.lastIndexOf(0x0A, p) + 1;
+      s = u8.subarray(from, Math.min(u8.length, from + TEXT_SNIFF_BYTES));
+    }
+  }
+  const cut = s.length < u8.length - (s.byteOffset - u8.byteOffset);   // 見る範囲の後ろにまだある
+  // 途中で切った分の文字の欠けで誤らないよう、最後の改行までで見る
+  if (cut) { const n = s.lastIndexOf(0x0A); if (n > 0) s = s.subarray(0, n + 1); }
+  const raw = s;
+  const s8 = trimUtf8Tail(s);
+  // 0 のバイトの偏り (半角の多い BOM 無し UTF-16。0.2500 までの TextView.detect と同じ)
+  let zEven = 0, zOdd = 0;
+  const m = Math.min(s8.length, 8192) & ~1;
+  for (let i = 0; i < m; i++) if (s8[i] === 0) { if (i & 1) zOdd++; else zEven++; }
+  if (m >= 16 && zEven + zOdd >= m * 0.02) {
+    const be = zEven > zOdd * 4, le = zOdd > zEven * 4;
+    const okU = (enc: string) => { try { new TextDecoder(enc, { fatal: true }).decode(s8.subarray(0, m)); return true; } catch { return false; } };
+    if (le && okU('utf-16le')) return { enc: 'utf-16le', why: '推定 (0 のバイトの並び)' };
+    if (be && okU('utf-16be')) return { enc: 'utf-16be', why: '推定 (0 のバイトの並び)' };
+  }
+  let high = false;
+  for (let i = 0; i < s8.length; i++) if (s8[i] >= 0x80) { high = true; break; }
+  if (!high) {
+    const j = jisEscapes(s8);
+    if (j === 'ext') return { enc: 'iso-2022-jp', why: '推定 (JIS のエスケープ。JIS X 0212・0213 の字は読めない)' };
+    if (j) return { enc: 'iso-2022-jp', why: '推定 (JIS のエスケープ)' };
+    return { enc: 'utf-8', why: '推定', ascii: true };
+  }
+  const u = new TextDecoder('utf-8').decode(s8);
+  const bu = badAndWide(u);
+  if (!bu.bad) return { enc: 'utf-8', why: '推定' };
+  // 壊れた字が少しだけの UTF-8 (P2・E6)。Shift_JIS・EUC-JP を UTF-8 として読むと、大半が置換文字になる
+  if (bu.bad * 100 < bu.wide - bu.bad) return { enc: 'utf-8', why: '推定 (UTF-8 として読めない所が ' + bu.bad + ' か所)' };
+  const u16 = utf16Plausible(s8);
+  if (u16) return { enc: u16, why: '推定 (BOM 無し、字の並び)' };
+  // Shift_JIS と EUC-JP。切った分の最後の字の欠けは 1 バイトまで許す (全体のときは欠けが無い)
+  const dec = (enc: string) => {
+    let best = { t: '', bad: Infinity, wide: 0 };
+    for (const t of cut ? [raw, raw.subarray(0, raw.length - 1)] : [raw]) {
+      const tx = new TextDecoder(enc).decode(t);
+      const c = badAndWide(tx);
+      if (c.bad < best.bad) best = { t: tx, bad: c.bad, wide: c.wide };
+      if (!c.bad) break;
+    }
+    return best;
+  };
+  const sj = dec('shift_jis'), eu = dec('euc-jp');
+  if (!sj.bad && !eu.bad) return jaScore(eu.t) > jaScore(sj.t) ? { enc: 'euc-jp', why: '推定' } : { enc: 'shift_jis', why: '推定' };
+  if (!sj.bad) return { enc: 'shift_jis', why: '推定' };
+  if (!eu.bad) return { enc: 'euc-jp', why: '推定' };
+  // どちらも壊れた字がある: 少ない方が 1% 未満ならそれ
+  const few = (c: { bad: number; wide: number }) => c.bad * 100 < c.wide - c.bad;
+  if (eu.bad < sj.bad && few(eu)) return { enc: 'euc-jp', why: '推定 (EUC-JP として読めない所が ' + eu.bad + ' か所)' };
+  if (few(sj)) return { enc: 'shift_jis', why: '推定 (Shift_JIS として読めない所が ' + sj.bad + ' か所)' };
+  return { enc: 'shift_jis', why: '推定できないので既定の Shift_JIS' };   // どれでも読み切れないときは、電子納品の既定の Shift_JIS
+}
+
+// -------------------------------------------------------------------------------------------------
+// 【移動 0.1006】delivery/file-kinds.ts から移した。
+// 【追加 0.131】BOM とバイト列から文字コードを推定する。
+// 【変更 0.2501】中身は detectTextEncoding (EUC-JP・JIS・BOM 無しの UTF-16・少し壊れた UTF-8 も見分ける)。Shift_JIS の名前は
+// 今までどおり 'Shift_JIS' で返す (TextDecoder は大文字・小文字を問わない)。0.2500 までは UTF-8 か Shift_JIS だけで、EUC-JP・JIS の
+// 文書が「本文で探す」「成果品の比べ」「縮小画像」「管理ファイル」「.dbf」で化けた (E1)。ファイル全体が UTF-8 として正しいかを見る
+// 決まり (頭が ASCII で後半が Shift_JIS のファイル) は、detectTextEncoding の見る範囲 (最初の ASCII でない字の行から) が受け継ぐ
 export function sniffTextEncoding(u8: Uint8Array) {
-  const bom = bomEncoding(u8);   // 【変更 0.850】BOM の確かめは common/text-encoding に (N4)
-  if (bom) return bom;
-  let hasNonAscii = false;
-  for (let i = 0; i < u8.length; i++) {
-    if (u8[i] >= 0x80) { hasNonAscii = true; break; }
+  const e = detectTextEncoding(u8).enc;
+  return e === 'shift_jis' ? 'Shift_JIS' : e;
+}
+
+/** 【追加 0.2501】情報の欄に出す文字コードの名前 */
+export function encodingDisplayName(enc: string): string {
+  const k = String(enc || '').toLowerCase();
+  return ({ 'utf-8': 'UTF-8', shift_jis: 'Shift_JIS', 'euc-jp': 'EUC-JP', 'iso-2022-jp': 'JIS (ISO-2022-JP)', 'utf-16le': 'UTF-16LE', 'utf-16be': 'UTF-16BE' } as Record<string, string>)[k] || enc;
+}
+
+// -------------------------------------------------------------------------------------------------
+// 【追加 0.2501】短い文字列を読む (P7)。EXIF の作成者・書庫の中の名前・DGN・DWF の字など、数バイト〜数十バイトのもの。
+// Shift_JIS の半角カナは、2 つ並ぶとたまたま正しい UTF-8 の欧文字になる (「ﾃｽ」C3 BD →「ý」)。短いと UTF-8 か見分けにくいので、
+// UTF-8 として読めても、出た字がすべて U+0080〜U+07FF (欧文字・ギリシャ文字・キリル文字など) で、そのどれも ASCII の英字と隣り合わず
+// (「café」の é は f と隣り合うので UTF-8 のまま)、Shift_JIS として私用領域の字なしに読めるときは Shift_JIS とする
+// (chardetng の「ラテン文字でない字は ASCII の英字と隣り合いにくい」の考え方)。
+// -------------------------------------------------------------------------------------------------
+const isAsciiLetter = (c: number) => (c >= 0x41 && c <= 0x5A) || (c >= 0x61 && c <= 0x7A);
+
+/** UTF-8 として読めた字が、Shift_JIS の半角カナの見間違いらしいか */
+export function utf8LooksLikeSjisKana(t: string): boolean {
+  let wide = 0;
+  for (let i = 0; i < t.length; i++) {
+    const c = t.charCodeAt(i);
+    if (c < 0x80) continue;
+    if (c > 0x7FF) return false;
+    wide++;
+    if (isAsciiLetter(t.charCodeAt(i - 1)) || isAsciiLetter(t.charCodeAt(i + 1))) return false;
   }
-  if (!hasNonAscii) return 'utf-8';   // ASCII のみ: Shift_JIS で読んでも同一
-  try {
-    new TextDecoder('utf-8', { fatal: true }).decode(u8);
-    return 'utf-8';
-  } catch (e) {
-    return 'Shift_JIS';
+  return wide > 0;
+}
+
+/** Shift_JIS として私用領域 (外字) なしに読めれば、その文字。読めなければ null */
+export function sjisStrict(b: Uint8Array): string | null {
+  let t: string;
+  try { t = new TextDecoder('shift_jis', { fatal: true }).decode(b); } catch { return null; }
+  for (let i = 0; i < t.length; i++) { const c = t.charCodeAt(i); if (c >= 0xE000 && c <= 0xF8FF) return null; }
+  return t;
+}
+
+/** 短い文字列を UTF-8 か Shift_JIS で読む。どちらでも読めなければ null (使う側が下がる先を決める) */
+export function decodeShortText(b: Uint8Array): string | null {
+  let ascii = true;
+  for (let i = 0; i < b.length; i++) if (b[i] >= 0x80) { ascii = false; break; }
+  if (ascii) { let s = ''; for (let i = 0; i < b.length; i++) s += String.fromCharCode(b[i]); return s; }
+  let u: string | null = null;
+  try { u = new TextDecoder('utf-8', { fatal: true }).decode(b); } catch { /* 次 */ }
+  if (u !== null && !utf8LooksLikeSjisKana(u)) return u;
+  const sj = sjisStrict(b);
+  if (sj !== null) return sj;
+  return u;
+}
+
+/**
+ * 【追加 0.2501】Shift_JIS として読むと日本語らしいか (P6。宣言が Windows-1252 の DXF の中身を確かめる)。置換文字・私用領域 (外字) が
+ * 無く、2 バイトの字 (かな・漢字・全角の記号) が 2 つ以上あり、ASCII でない字の半分以上がそれであること。欧文の Windows-1252
+ * (°・±・Ø など 1 つずつの字) は Shift_JIS では半角カナになるので、この確かめを通らない
+ */
+export function sjisLooksJapanese(u8: Uint8Array): boolean {
+  const t = new TextDecoder('shift_jis').decode(u8);
+  let wide = 0, ja = 0;
+  for (let i = 0; i < t.length; i++) {
+    const c = t.charCodeAt(i);
+    if (c < 0x80) continue;
+    if (c === 0xFFFD || (c >= 0xE000 && c <= 0xF8FF)) return false;
+    wide++;
+    if ((c >= 0x3000 && c <= 0x30FF) || (c >= 0x4E00 && c <= 0x9FFF) || (c >= 0xFF01 && c <= 0xFF5E)) ja++;
   }
+  return ja >= 2 && ja * 2 >= wide;
 }

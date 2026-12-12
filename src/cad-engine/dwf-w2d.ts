@@ -5,6 +5,7 @@ import { W2D_ASCII_DEPTH, W2D_EXPANDED_BYTES, W2D_NEST } from '../common/limits'
 import { ParseWarn } from './model';
 import { expandLz, expandZlib } from './inflate';
 import { w2dDefaultColors } from './w2d-dict';   // 【変更 0.1009】0.1008 までは inflate
+import { decodeShortText } from '../common/text-encoding';   // 【追加 0.2501】
 
 export interface W2dStyle { color: number[] | null; layer: string; weight: number; pattern: string; fontH: number; fontRot: number; fontWidth: number; }
 export type W2dShape =
@@ -65,8 +66,9 @@ function hexText(raw: number[]) {
   return out;
 }
 /** UTF-8 で読めなければ cp932 (日本語の古い DWF) */
+// 【変更 0.2501】common/text-encoding の decodeShortText (短い Shift_JIS の半角カナを UTF-8 の欧文字と読まない。P7)
 function decodeBytes(b: Uint8Array) {
-  try { return new TextDecoder('utf-8', { fatal: true }).decode(b); } catch (e) { return new TextDecoder('shift_jis').decode(b); }
+  return decodeShortText(b) ?? new TextDecoder('shift_jis').decode(b);
 }
 /** 拡張 ASCII の中の { 長さ … } は UTF-16 の文字列 (長さは文字数)。バイト数の書き手もある */
 function skipBrace(b: Uint8Array, p: number, end: number) {

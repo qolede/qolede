@@ -7,6 +7,7 @@ import { Bounds2D, CadColor, CadDocument, CadEntity, CadHatch, CadHeader, CadLay
 import { dgnDefaultColors, DGN_LW_BASE_MM, DGN_LW_PX_PER_MM, DgnV7Reader, dgnWeightMm, tightenDgnArcs } from './dgn-v7';
 import { cadCurvePoints, cadEllipseEntity } from './cad-curves';   // 【変更 0.1010】0.1009 までは dgn-v7
 import { inflateRaw } from './inflate-raw';   // 【変更 0.1491】TypeScript の展開
+import { decodeShortText } from '../common/text-encoding';   // 【追加 0.2501】
 
 type Xy = [number, number];
 const u32 = (b: Uint8Array, o: number) => (b[o] | (b[o + 1] << 8) | (b[o + 2] << 16) | (b[o + 3] << 24)) >>> 0;
@@ -129,9 +130,9 @@ export function decodeDgn8Text(raw: Uint8Array) {
   if (raw[0] === 0xff && raw[1] === 0xfe && raw[2] === 1 && raw[3] === 0) raw = raw.subarray(4);
   else if (raw[0] === 0xff && raw[1] === 0xfe) return clean(new TextDecoder('utf-16le').decode(raw.subarray(2)));
   else if (raw[0] === 0xfe && raw[1] === 0xff) return clean(new TextDecoder('utf-16be').decode(raw.subarray(2)));
-  for (const enc of ['utf-8', 'shift_jis']) {
-    try { return clean(new TextDecoder(enc, { fatal: true }).decode(raw)); } catch (e) { /* 次を試す */ }
-  }
+  // 【変更 0.2501】UTF-8・Shift_JIS は common/text-encoding の decodeShortText (短い Shift_JIS の半角カナを UTF-8 の欧文字と読まない。P7)
+  const t = decodeShortText(raw);
+  if (t !== null) return clean(t);
   return clean(new TextDecoder('windows-1252').decode(raw));
 }
 

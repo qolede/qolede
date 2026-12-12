@@ -213,6 +213,7 @@ export const TIFF_PANE_PIXELS = 1e9;                 // 白黒の CCITT を窓�
 
 // ---- テキスト・データ ----
 export const TEXT_FILE_BYTES = mb(50);              // テキストとして読む大きさ (超えたら先頭だけ)
+export const TEXT_SNIFF_BYTES = mb(4);               // 【追加 0.2501】文字コードを推し量るのに見る長さ (common/text-encoding。0.2500 までは TextView.detect の 4 MB の式)
 export const MARKDOWN_BYTES = mb(5);                // Markdown を整形する大きさ
 export const XML_META_BYTES = mb(16);               // 管理ファイルとして読む XML の大きさ
 export const MGMT_XML_BYTES = mb(64);               // 【追加 0.967】名前が管理ファイルの形 (INDEX_C.XML・PHOTO/PHOTO.XML など) の XML を管理ファイルとして読む大きさ (写真 3 万枚の PHOTO.XML は約 22 MB)

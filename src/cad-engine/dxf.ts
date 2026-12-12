@@ -5,6 +5,7 @@ import { CadArc, CadBlock, CadCircle, CadColor, CadDimension, CadDocument, CadEl
 import type { HatchPatLine } from './model';   // 【追加 0.706】
 import { DocumentPostProcessor } from './post-process';
 import { CAD_EXPAND_DOC_ENTITIES, DXF_LTYPE_DASHES } from '../common/limits';   // 【追加 0.760】【変更 0.857】
+import { sjisLooksJapanese } from '../common/text-encoding';   // 【追加 0.2501】宣言が Windows-1252 の Shift_JIS (P6)
 import { expandWidePolyline } from './wide-polyline';
 import type { WideVertex } from './wide-polyline';
 import { DwgHelpers } from './dwg-helpers';   // 【変更 0.1088】dwg.ts を通さない (dwg.ts が R12 の読み取りで dxf.ts を読むので、回り込みになる)
@@ -127,6 +128,10 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
         if (c >= 0x80) { nonAscii++; if (c === 0xFFFD) bad++; }
       }
       if (nonAscii > 0 && (isValidUtf8 || bad * 100 < nonAscii)) encoding = 'utf-8';
+      // 【追加 0.2501】宣言が Windows-1252 (ANSI_1252・ASCII) でも、中身が UTF-8 でなく Shift_JIS として日本語らしく読めるなら Shift_JIS。
+      // 日本のソフトが既定の ANSI_1252 のまま Shift_JIS で書き出したもの (.dbf の言語ドライバ ID の 0.972 と同じ考え)。0.2500 までは
+      // 「道路平面図」が「“¹˜H•½–Ê}」になった (文字コード判別の OSS との突き合わせの P6・E5)
+      if (encoding === 'windows-1252' && nonAscii > 0 && sjisLooksJapanese(new Uint8Array(buffer))) encoding = 'shift_jis';
       if (!encoding) {
         try {
           const sjisText = new TextDecoder('shift-jis', {
