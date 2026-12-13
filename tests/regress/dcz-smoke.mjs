@@ -9,7 +9,10 @@ import { chromium } from 'playwright-core';
 
 const html = process.argv[2], dir = process.argv[3], shots = process.argv[4];
 const names = fs.readdirSync(dir).filter(n => fs.statSync(path.join(dir, n)).isFile());
-const data = Object.fromEntries(names.map(n => [n, fs.readFileSync(path.join(dir, n)).toString('base64')]));
+// 【変更 0.4381】中身は開くときに 4 MB ずつ渡す。0.4361 までは始めに全部を base64 にして持ち、大きな見本 (172 MB の .dcz) では
+//   ブラウザーへ渡すところで止まった (「フォルダを開く」を押せないまま時間切れ)
+const sizeOf = n => fs.statSync(path.join(dir, n)).size;
+const readPart = (n, off, len) => { const fd = fs.openSync(path.join(dir, n), 'r'); try { const b = Buffer.alloc(len); fs.readSync(fd, b, 0, len, off); return b.toString('base64'); } finally { fs.closeSync(fd); } };
 const dczs = names.filter(n => /\.(dcz|bcz|pzd)$/i.test(n));   // 【変更 0.1677】.pzd も
 if (shots) fs.mkdirSync(shots, { recursive: true });
 const browser = await chromium.launch(process.env.QD_BROWSER ? { executablePath: process.env.QD_BROWSER, headless: true } : { channel: 'msedge', headless: true });
@@ -20,13 +23,22 @@ try {
   await ctx.route(/^https?:/, r => r.abort());
   const page = await ctx.newPage();
   page.on('pageerror', e => check('ページのエラー', false, e.message));
-  await page.exposeFunction('__qdRead', n => data[n]);
+  await page.exposeFunction('__qdSize', n => sizeOf(n));
+  await page.exposeFunction('__qdRead', (n, off, len) => readPart(n, off, len));
   await page.addInitScript(ns => {
+    const cache = new Map();
     window.showDirectoryPicker = async () => ({ kind: 'directory', name: 'DCZ', async *values() {
       for (const n of ns) yield { kind: 'file', name: n, getFile: async () => {
-        const b = atob(await window.__qdRead(n)), u = new Uint8Array(b.length);
-        for (let k = 0; k < b.length; k++) u[k] = b.charCodeAt(k);
-        return new File([u], n, { lastModified: 0 });
+        if (cache.has(n)) return cache.get(n);
+        const size = await window.__qdSize(n), parts = [];
+        for (let off = 0; off < size; off += 4 << 20) {
+          const len = Math.min(4 << 20, size - off), b = atob(await window.__qdRead(n, off, len)), u = new Uint8Array(len);
+          for (let k = 0; k < len; k++) u[k] = b.charCodeAt(k);
+          parts.push(u);
+        }
+        const f = new File(parts, n, { lastModified: 0 });
+        cache.set(n, f);
+        return f;
       } };
     } });
   }, names);
