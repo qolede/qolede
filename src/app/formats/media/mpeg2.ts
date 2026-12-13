@@ -18,8 +18,8 @@ import { MPEG1_PROBE_BYTES, TS_REMUX_BYTES } from '../../../common/limits';
 import { unpackGzipBase64 } from '../../../common/base64';
 import mpeg2WasmGz from '../../../vendor/mpeg2/mpeg2.wasm.gz.b64.txt?pack';
 import { BlobSink, fixAc3Mp4 } from './ts-remux';
-import { isMpegPs, mpegVideoKind } from './mpeg-kind';
-import { Ac3Framer, PsDemuxer, lpcmToF32 } from './mpeg-ps';
+import { isMpegPs, mpegPsStart, mpegVideoKind, tsIsMpegVideo, tsProbe } from './mpeg-kind';
+import { Ac3Framer, AdtsFramer, PsDemuxer, lpcmToF32 } from './mpeg-ps';
 import type { PsAudioKind, PsLpcm } from './mpeg-ps';
 import type { RemuxResult } from './ts-remux';
 
@@ -43,10 +43,16 @@ function mpeg2Mod(): Promise<Mpeg2Mod> {
 
 /** 生の映像 (.m2v。頭が系列の見出し 00 00 01 B3) か */
 const isRawVideo = (h: Uint8Array) => h.length >= 4 && h[0] === 0 && h[1] === 0 && h[2] === 1 && h[3] === 0xB3;
-/** ファイルの頭を読み、MPEG-2 の映像のプログラムストリーム (または生の映像) か */
+/**
+ * ファイルの頭を読み、MPEG-2 の映像のプログラムストリーム (または生の映像) か。
+ * 【変更 0.3931】映像が MPEG-1・MPEG-2 の MPEG-TS (HDV・テレビの録画の .m2ts・.mts など) と、頭が切れたプログラムストリーム
+ * (頭の 256 KB の中に包みの見出しがあるもの) も。0.3921 までは mediabunny に任せて「映像はなし」・「入れ物は MP3」と出していた
+ */
 export async function isMpeg2File(file: Blob): Promise<boolean> {
   const h = new Uint8Array(await file.slice(0, MPEG1_PROBE_BYTES).arrayBuffer());
-  return (isMpegPs(h) || isRawVideo(h)) && mpegVideoKind(h) === 'mpeg2';
+  const ts = tsProbe(h);
+  if (ts) return tsIsMpegVideo(ts);
+  return (isMpegPs(h) || isRawVideo(h) || mpegPsStart(h, h.length) >= 0) && mpegVideoKind(h) === 'mpeg2';
 }
 
 const SEQ_FLAG_PROGRESSIVE = 4, PIC_FLAG_PROGRESSIVE = 16;
@@ -69,7 +75,7 @@ export function transcodeMpeg2(file: Blob, opts: { progress?: (f: number) => voi
 }
 
 const abortErr = () => { const e = new Error('中止しました'); e.name = 'AbortError'; return e; };
-const AUDIO_NAME: Record<PsAudioKind, string> = { mpa: 'MPEG Audio', ac3: 'AC-3 (Dolby Digital)', lpcm: 'LPCM' };
+const AUDIO_NAME: Record<PsAudioKind, string> = { mpa: 'MPEG Audio', ac3: 'AC-3 (Dolby Digital)', lpcm: 'LPCM', aac: 'AAC' };
 
 async function transcodeOne(file: Blob, opts: { progress?: (f: number) => void; stale?: () => boolean }): Promise<RemuxResult> {
   if (opts.stale && opts.stale()) throw abortErr();
@@ -145,10 +151,14 @@ async function transcodeOne(file: Blob, opts: { progress?: (f: number) => void; 
     output = new Output({ format: new Mp4OutputFormat({ fastStart: false }), target: new StreamTarget(new WritableStream<StreamTargetChunk>({ write: c => sink.write(c) }), { chunked: true }) });
     const vsrc = new VideoSampleSource({ codec: vcodec, quality: QUALITY_HIGH, sizeChangeBehavior: 'contain' });
     output.addVideoTrack(vsrc, { frameRate: s0.fps });
-    let asrc: AudioSampleSource | null = null, ac3src: EncodedAudioPacketSource | null = null;
+    let asrc: AudioSampleSource | null = null, ac3src: EncodedAudioPacketSource | null = null, aacsrc: EncodedAudioPacketSource | null = null;
     if (akind === 'ac3') {
       ac3src = new EncodedAudioPacketSource('ac3');
       output.addAudioTrack(ac3src);
+    } else if (akind === 'aac') {
+      // 【追加 0.3931】デジタル放送の録画 (MPEG-TS) の AAC は、MP4 にそのまま入れる (ブラウザーが再生できる)
+      aacsrc = new EncodedAudioPacketSource('aac');
+      output.addAudioTrack(aacsrc);
     } else if (akind) {
       const acodec = await getFirstEncodableAudioCodec(['aac', 'opus'], { numberOfChannels: 2, sampleRate: 48000 });
       if (acodec) {
@@ -161,8 +171,9 @@ async function transcodeOne(file: Blob, opts: { progress?: (f: number) => void; 
     let aOffset = st.firstAPts !== null && st.firstVPts !== null ? st.firstAPts - st.firstVPts : 0;
     if (!(Math.abs(aOffset) < 0.5)) aOffset = 0;
     // ---- 音 ----
-    const framer = new Ac3Framer();
+    const framer = new Ac3Framer(), adts = new AdtsFramer();
     let ac3Time = aOffset, ac3First = true;
+    let aacConfig: Uint8Array | null = null, aacRate = 0, aacChannels = 0, aacTime = aOffset;
     let aParts: Float32Array[] = [], aLen = 0, aRate = 0, aTime = aOffset;
     const flushPcm = async () => {
       if (!aParts.length || !asrc) { aParts = []; aLen = 0; return; }
@@ -206,6 +217,19 @@ async function transcodeOne(file: Blob, opts: { progress?: (f: number) => void; 
               ac3First = false;
             }
             ac3Time += dur;
+          }
+        } else if (a.kind === 'aac' && aacsrc) {
+          for (const f of adts.push(a.bytes)) {
+            const dur = 1024 / f.rate;
+            // 番組の途中で音の形 (2 か国語・5.1 など) が変わったら、最初の形と違う所は省く (MP4 の 1 本の音は形を 1 つしか持てない)
+            if (aacConfig && (f.rate !== aacRate || f.channels !== aacChannels)) { aacTime += dur; continue; }
+            if (aacTime >= 0) {
+              const first = !aacConfig;
+              if (first) { aacConfig = f.config; aacRate = f.rate; aacChannels = f.channels; }
+              const pk = new EncodedPacket(f.bytes, 'key', aacTime, dur);
+              await aacsrc.add(pk, first ? { decoderConfig: { codec: 'mp4a.40.' + (f.config[0] >> 3), sampleRate: f.rate, numberOfChannels: f.channels, description: f.config } } : undefined);
+            }
+            aacTime += dur;
           }
         }
       }
@@ -264,6 +288,7 @@ async function transcodeOne(file: Blob, opts: { progress?: (f: number) => void; 
     if (demux.skipped > 0) devLog('MPEG-2 で読み飛ばしたバイト', demux.skipped);
     if (asrc) asrc.close();
     if (ac3src) ac3src.close();
+    if (aacsrc) aacsrc.close();
     vsrc.close();
     await output.finalize();
     output = null;
