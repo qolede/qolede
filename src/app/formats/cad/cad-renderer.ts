@@ -13,7 +13,7 @@ import { layoutMtext } from '../../../cad-engine/mtext-layout';   // 【追加 0
 import type { MtLayout } from '../../../cad-engine/mtext-layout';
 import type { MtStyle } from '../../../cad-engine/mtext';
 import { ttfFamily } from '../../../cad-engine/text-font';   // 【追加 0.4062】
-import { CAD_FIRST_SLICE_ENTS, CAD_FIRST_SLICE_MS, CAD_FRAME_ENTS, CAD_SNAP_POINTS, CAD_GRID_GAP_SCAN, CAD_GRID_MIN_ENTS, CAD_PROGRESSIVE_MS, CAD_SLICE_CHECK, CAD_SLICE_MS } from '../../../common/limits';   // 【追加 0.1169】
+import { CAD_FIRST_SLICE_ENTS, CAD_FIRST_SLICE_MS, CAD_VERTEX_WEIGHT, CAD_FRAME_ENTS, CAD_SNAP_POINTS, CAD_GRID_GAP_SCAN, CAD_GRID_MIN_ENTS, CAD_PROGRESSIVE_MS, CAD_SLICE_CHECK, CAD_SLICE_MS } from '../../../common/limits';   // 【追加 0.1169】
 import type { RasterImg } from './sxf-raster';
 import { FitInsets, JwwColor, JwwEmbed, ViewTheme, WheelZoomDir } from '../../base/view-prefs';   // 【変更 0.978】FitInsets
 import { ViewMode } from '../../base/view-mode';   // 【追加 0.514】   // 【変更 0.444】0.443 までは 00-prelude から
@@ -901,6 +901,25 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     for (const vpc of this._viewportClips || []) add(vpc.layerCache);
     return n;
   }
+  /** 【追加 0.4321】最初の絵を区切って描くほど重いか。図形の数 + 折れ線の頂点の数 ÷ CAD_VERTEX_WEIGHT が CAD_FIRST_SLICE_ENTS 以上なら重い。
+   *  0.4171 までは図形の数 (10 万) だけで決め、頂点の多い折れ線の図面 (DM の 1 万図形・48 万頂点) や数万図形の図面は最初の 1 回を
+   *  止めずに描き、0.1〜0.5 秒画面が止まった。重いと分かったらそこで数えるのをやめる */
+  _heavyFirst() {
+    const n = this._entityCount();
+    if (n >= CAD_FIRST_SLICE_ENTS) return true;
+    let w = n * CAD_VERTEX_WEIGHT;
+    const lim = CAD_FIRST_SLICE_ENTS * CAD_VERTEX_WEIGHT;
+    const add = (cache: LayerCache | null | undefined) => {
+      if (cache) for (const ln in cache) for (const e of cache[ln]) {
+        const v = (e as CadPolyline).verticesArr;
+        if (v) { w += v.length; if (w >= lim) return true; }
+      }
+      return false;
+    };
+    if (add(this._byLayerCache)) return true;
+    for (const vpc of this._viewportClips || []) if (add(vpc.layerCache)) return true;
+    return false;
+  }
   _drawSmart(first = false) {   // 【変更 0.2081】first = 開いて最初の絵 (描いた所までを見せる・1 コマを長めに)
     if (this.isThumbnail || (this as any)._printing || !(this._lastFullMs >= CAD_PROGRESSIVE_MS) || typeof document === 'undefined') { this.draw(); return; }
     const key = this._viewKey();
@@ -1047,11 +1066,11 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     if (!this.doc || !this.ctx) return;
     // 【追加 0.2121】縮小画像を区切って描くときは、手順 (_frameGen) を作るだけ。描くのは finishThumb
     if (this.isThumbnail && this.thumbSliced) { this._thumbGen = this._frameGen(false); return; }
-    // 【追加 0.2081】図形のとても多い図面 (CAD_FIRST_SLICE_ENTS 以上) は、開いて最初に描く絵から区切って描く (41 回目のレビュー、速さ)。
+    // 【追加 0.2081】図形のとても多い図面 (CAD_FIRST_SLICE_ENTS 以上。【変更 0.4321】頂点も数える _heavyFirst) は、開いて最初に描く絵から区切って描く (41 回目のレビュー、速さ)。
     //   0.2030 までは最初の 1 回は止めずに描き (かかった時間で重さを知るため)、40 万図形で 0.5〜1.8 秒、画面が止まった (待ちの表示も動かず、
     //   ほかのファイルを押しても受け付けない)。図形の数で重いと分かるので、最初から _drawSmart で 1 コマ CAD_FIRST_SLICE_MS ずつ描き、
     //   描いた所までを見せていく。描き終えた絵は 1 回で描いたものと画素まで同じ。縮小画像・印刷と、2 回目からの draw() は今までどおり
-    if (this._lastFullMs === 0 && !this._job && !this.isThumbnail && !(this as unknown as { _printing?: boolean })._printing && typeof document !== 'undefined' && this._entityCount() >= CAD_FIRST_SLICE_ENTS) {
+    if (this._lastFullMs === 0 && !this._job && !this.isThumbnail && !(this as unknown as { _printing?: boolean })._printing && typeof document !== 'undefined' && this._heavyFirst()) {   // 【変更 0.4321】頂点の数も見る
       this._lastFullMs = CAD_PROGRESSIVE_MS;   // 重い図面として扱う (動かす間も区切って描く)
       this._drawSmart(true);
       return;
