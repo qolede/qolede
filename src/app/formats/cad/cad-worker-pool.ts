@@ -429,5 +429,6 @@ export function rehydrateCadDocument(plain: any) {   // plain: Worker から届�
   if (plain._boundsSkipHidden) rdoc._boundsSkipHidden = true;   // 【追加 0.1362】
   if (plain._geo) rdoc._geo = plain._geo;   // 【追加 0.1183】地理的位置 (GEODATA)
   if (plain._drawOrder) rdoc._drawOrder = true;   // 【追加 0.1184】描く順 (SORTENTSTABLE) で並べ替えた
+  if (plain._textFonts) rdoc._textFonts = plain._textFonts;   // 【追加 0.4062】文字スタイルの TrueType の書体名
   return rdoc;
 }

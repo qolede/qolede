@@ -18,6 +18,7 @@ import type { DwgHeaderVars } from './dwg-helpers';   // 【追加 0.1212】
 import { readDwgAppInfo, readDwgSummaryInfo } from './dwg-info';   // 【追加 0.1215】
 import type { DwgFileInfo } from './dwg-info';
 import { SplineEvaluator } from './transform';   // 【追加 0.968】通過点だけのスプライン (C-1)
+import { ttfFamily } from './text-font';   // 【追加 0.4062】
 import { readDwgCmc, readDwgDimStyleSizes, readDwgEmbeddedMtext, readDwgMLeader, skipDwgEmbeddedMtextTail } from './dwg-annot';   // 【追加 0.973】
 import type { DwgMLeader } from './dwg-annot';
 import { CadWipeout, CadXline } from './model';   // 【追加 0.973】
@@ -95,6 +96,7 @@ export class BaseDwgParser {
   declare _layerNameCache: any;
   declare _lineTypeNameCache: any;
   declare _blockHeaderNameCache: any;
+  declare _textFonts: Record<string, string> | undefined;   // 【追加 0.4062】文字スタイルの名前 (大文字) → TrueType の書体名
   declare _textStyleCache: Map<bigint, { name: string; vertical: boolean }> | undefined;
   declare ver: number;   // 【追加 0.580】版の番号の下 2 桁 (AC1012 = 12、AC1014 = 14、AC1015 = 15、AC1018 = 18、AC1021 = 21、AC1024 = 24、AC1027 = 27、AC1032 = 32)
   declare classMap: Map<number, number> | undefined;
@@ -716,6 +718,12 @@ export class BaseDwgParser {
         r.readBit();   // 形 (シェイプ) の印
         const vertical = !!r.readBit();
         result = { name: name || "", vertical };
+        // 【追加 0.4062】書体のファイル名 (高さ・幅係数・斜体の角度 BD・文字の向き RC・前の高さ BD の後の T)。TrueType の書体なら覚え、図面に付ける
+        try {
+          r.readBD(); r.readBD(); r.readBD(); r.readUnsignedByte(); r.readBD();
+          const fam = ttfFamily(this.readNameString(r, info.stringReader));
+          if (fam && name) (this._textFonts ||= {})[name.toUpperCase()] = fam;
+        } catch (e) { ParseWarn.skip("BaseDwgParser.textFont", e); }
       }
     } catch (e) { ParseWarn.skip("BaseDwgParser.resolveTextStyle", e); }
     this._textStyleCache.set(handle, result);
@@ -1180,6 +1188,13 @@ export class BaseDwgParser {
       if (pend && pend.kind === 'mpolygon' && pend.fill && ent0.length) (ent0[0] as CadEntity).properties().color = pend.fill;
       return ent0 as CadEntity[];
     }
+    if (o.type === 44 && ent0 instanceof CadMtext) {
+      // 【追加 0.4062】複数行の文字の文字スタイル (ハンドルの先頭、LibreDWG の MTEXT の style)。TrueType の書体を描き分けるのに使う。0.4061 までは読まなかった
+      try {
+        const st = this.resolveTextStyle(DwgHelpers.resolveHandle(hr.readHandle(), selfH));
+        if (st.name) ent0.style = st.name;
+      } catch (e) { ParseWarn.skip("BaseDwgParser.mtextStyle", e); }
+    }
     if (pend && pend.kind === 'mtextbg' && pend.bg && ent0 instanceof CadMtext) {   // 【追加 0.1222】MTEXT の背景 (DXF と同じ組み立て)
       const mt = finish(ent) as CadMtext;
       return mtextBackground(mt, pend.bg.flags, pend.bg.scale, pend.bg.fill, mt.properties()) || mt;
@@ -1429,6 +1444,7 @@ export class BaseDwgParser {
   /** 【追加 0.1183】地理的位置 (GEODATA) を読んで図面に付ける。無い・読めなければ付けない */
   attachGeoData<T extends { _geo?: CadGeoData; _drawOrder?: boolean }>(doc: T, drawOrder = false): T {
     if (drawOrder) doc._drawOrder = true;   // 【追加 0.1184】
+    if (this._textFonts && Object.keys(this._textFonts).length) (doc as { _textFonts?: Record<string, string> })._textFonts = this._textFonts;   // 【追加 0.4062】
     const h = this.geoHandle;
     if (!h || !this.objectMap.has(h)) return doc;
     try {

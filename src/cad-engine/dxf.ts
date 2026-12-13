@@ -16,6 +16,7 @@ import type { CadEntity } from './model';
 import { SplineEvaluator } from './transform';   // 【追加 0.968】通過点だけのスプライン (C-1)
 import { annotRawColor, leaderArrow, buildArcText, buildMesh, buildMLeader, buildOleFrame, buildTolerance, buildUnderlay, mtextBackground, obliqueDeg } from './annot';   // 【追加 0.971】
 import type { MLeaderLine } from './annot';
+import { ttfFamily } from './text-font';   // 【追加 0.4062】
 import { proxyBytesFromDxf, proxyGraphicsEntities } from './proxy-graphics';   // 【追加 0.1086】代理図形
 import { acisReveal, acisWireframe, parseAcis } from './acis';   // 【追加 0.1089】3D のソリッド・リージョンの形 (ACIS)
 // 【追加 0.318】型。グループコードと値の組
@@ -266,6 +267,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     }
     const doc = new CadDocument(header, layers, blocks, expanded, paperLayouts, lineTypes);
     if (drawOrder) doc._drawOrder = true;   // 【追加 0.1184】
+    try { const tf = this.parseTextFonts(tables); if (Object.keys(tf).length) doc._textFonts = tf; } catch (e) { ParseWarn.skip('DxfReader.textFonts', e); }   // 【追加 0.4062】
     // 【追加 0.1183】地理的位置 (GEODATA)。地図に重ねるときに使う
     try { const g = GeoDataReader.fromDxf(objs); if (g) doc._geo = g; } catch (e) { ParseWarn.skip('DxfReader.geoData', e); }
     return doc;
@@ -662,6 +664,31 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
         if (gc.code === 2) name = gc.value.trim();
         else if (gc.code === 41 && f > 0 && f < 100) wf = f;
         else if (gc.code === 50 && Number.isFinite(f) && Math.abs(f) < 85) obl = f;
+      }
+    }
+    done();
+    return out;
+  }
+  /** 【追加 0.4062】文字スタイル (STYLE) の TrueType の書体名。名前 (大文字) → 書体名 (text-font の ttfFamily)。書体名は拡張データ ACAD の
+   * 1000 (TrueType の書体名、R2000 以降) を先に、無ければ書体のファイル名 (3)。SHX・日本語の書体のスタイルは入れない */
+  static parseTextFonts(codes: DxfCode[]) {
+    const out: Record<string, string> = {};
+    let inTable = false, inEntry = false, name = '', file = '', family = '', app = '';
+    const done = () => { if (inEntry && name) { const f = family ? ttfFamily(family, true) : ttfFamily(file); if (f) out[name.toUpperCase()] = f; } };
+    for (let i = 0; i < codes.length; i++) {
+      const gc = codes[i];
+      if (gc.code === 0) {
+        const v = gc.value.trim();
+        done();
+        inEntry = false;
+        if (v === 'TABLE') inTable = i + 1 < codes.length && codes[i + 1].code === 2 && codes[i + 1].value.trim() === 'STYLE';
+        else if (v === 'ENDTAB') inTable = false;
+        else if (inTable && v === 'STYLE') { inEntry = true; name = ''; file = ''; family = ''; app = ''; }
+      } else if (inEntry) {
+        if (gc.code === 2) name = gc.value.trim();
+        else if (gc.code === 3) file = gc.value.trim();
+        else if (gc.code === 1001) app = gc.value.trim().toUpperCase();
+        else if (gc.code === 1000 && app === 'ACAD' && !family) family = gc.value.trim();
       }
     }
     done();
