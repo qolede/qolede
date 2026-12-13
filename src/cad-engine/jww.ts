@@ -6,6 +6,7 @@ import { JWW_IMAGE_ENTRIES, JWW_PEN_WIDTH_MAX } from '../common/limits';   // �
 import { Bounds2D, CadArc, CadBlock, CadCircle, CadColor, CadDocument, CadEntity, CadEllipse, CadHatch, CadHeader, CadInsert, CadLayer, CadLine, CadPoint, CadPolyline, CadSolid, CadText, EntityProperties, PaperLayout, ParseWarn, Point2D } from './model';
 import type { SxfRaster } from './model';
 import { DocumentPostProcessor } from './post-process';
+import { SxfAnnot } from './sxf-annot';   // 【追加 0.4101】点の矢印・点マーカー
 import { SxfConstants } from './sxf-constants';   // 【追加 0.758】SXF の拡張線色の標準 16 色
 import { colorrefHex } from '../common/color';   // 【追加 0.1951】
 /** 【追加 0.1031】版 700 の同梱画像 1 つ (名前は書かれたまま。.gz で終わるものは圧縮した中身) */
@@ -1014,12 +1015,13 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
         // 後ろの 2 つ (基準点) は位置合わせのため読むだけで描かない
         for (let i = 0; i < 4; i++) {
           const t = JwwReader.parseCDataTen(reader, version);
-          if (i < 2 && t && t.properties().penAttr === 100) entities.push(t);   // 【変更 0.872】印つきの点だけ (実点を返すようにしたので、ここは今までと同じものに限る)
+          if (i < 2 && t && (Array.isArray(t) || t.properties().penAttr === 100)) { if (Array.isArray(t)) entities.push(...t); else entities.push(t); }   // 【変更 0.4101】矢印は形で   // 【変更 0.872】印つきの点だけ (実点を返すようにしたので、ここは今までと同じものに限る)
         }
       }
     } else {
       const e = JwwReader.parseEntity(reader, className, version);
-      if (e) entities.push(e);
+      if (Array.isArray(e)) entities.push(...e);   // 【追加 0.4101】点の矢印・点マーカー (形の図形がいくつか)
+      else if (e) entities.push(e);
     }
   }
   // -------------------------------------------------------------------------------------------------
@@ -1245,16 +1247,39 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
       if (mm && mm > 0) p.pointMm = mm;
     }
     if (p.penAttr === 100) {
-      reader.readDword(); // markerCode
-      reader.readDouble(); // rotation
-      reader.readDouble(); // scale
-      return new CadPoint(new Point2D(px, py), p);
+      const code = reader.readDword() | 0;   // 点コード (m_nCode)
+      const rad = reader.readDouble();       // 表示角 (m_radKaitenKaku、ラジアン)
+      const scale = reader.readDouble();     // 表示倍率 (m_dBairitsu)
+      if (kariten !== 0) return null;   // 【追加 0.4101】仮点は印つきでも描かない
+      return JwwReader.tenMarker(code, px, py, rad, scale, p);
     }
     // 【修正 0.872】仮点でない点 (実点) は描く。実点は印刷される図形で、寸法線の端・測点・基準点に使う。0.871 までは「通常の点は補助要素」として
     // 仮点かどうかを見ずに全部捨てていた (見本の 見本の平面例.jww で寸法線の端の 10 個。jw_cad が書いた同じ図面の SFC・DXF には点がある。0.848 のレビュー C10)。
     // 仮点 (印刷されない作図用の点) は今までどおり描かない
     if (kariten === 0) return new CadPoint(new Point2D(px, py), p);
     return null;
+  }
+  // -------------------------------------------------------------------------------------------------
+  /**
+   * 【追加 0.4101】点コードの付いた点 (矢印・点マーカー)。コードは SXF の矢印 (1〜11) と点マーカー (−1〜−7 = SXF の 1〜7) と同じ
+   * (外部変形の書き出しの pt の cod の表。AFsoft の解説による) ので、SXF と同じ形 (SxfAnnot) で描く。表示角は矢印の先の向き・
+   * マーカーの回転、表示倍率は大きさの倍率 (0 は 1)。0.4062 までは、どれも点として描いていた (SXF 形式の寸法の矢印も)。
+   * 知らないコード・0 は今までどおり点
+   */
+  static tenMarker(code: number, x: number, y: number, rad: number, scale: number, p: EntityProperties): CadEntity | CadEntity[] {
+    const a = isFinite(rad) ? rad : 0;
+    let out: CadEntity[] = [];
+    if (code >= 1 && code <= 11) out = SxfAnnot.arrow(code, x, y, Math.cos(a), Math.sin(a), scale, p);
+    else if (code <= -1 && code >= -7) out = SxfAnnot.marker(-code, x, y, a * 180 / Math.PI, scale, p);
+    if (!out.length) return new CadPoint(new Point2D(x, y), p);
+    // 形の属性は SXF の記号の属性 (実線・置き場所つき) なので、JWW の線色の番号と画面の色を写す (設定の「Jw_cad の画面の色」で描くため)
+    for (const e of out) {
+      const q = e.properties();
+      if (q === p) continue;
+      q.penNumber = p.penNumber;
+      if (p.jwwScreenColor) q.jwwScreenColor = p.jwwScreenColor;
+    }
+    return out;
   }
   // -------------------------------------------------------------------------------------------------
   static parseCDataSolid(reader: JwwBinaryReader, version: number) {

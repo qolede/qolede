@@ -70,7 +70,9 @@ describe('R1 JWW の線種 (BYTE 線種・WORD 線色)', () => {
     expect(JwwReader.parseCDataSen(rd([line(0, 0, 10, 0, 1, 8)]), 700).properties().penNumber).toBe(8);
   });
   test('線種の BYTE が 100 の点は印つき。文字の BYTE (基点の位置) は線種にしない', () => {
-    expect(JwwReader.parseCDataTen(rd([ten(true)]), 700)).toBeInstanceOf(CadPoint);
+    // 【変更 0.4101】点コード 1 (白抜きの矢印) は矢印の形 (下を隠す三角) で描く。0.4062 までは点
+    const mk = JwwReader.parseCDataTen(rd([ten(true)]), 700) as any;
+    expect(Array.isArray(mk) && mk[0].constructor.name).toBe('CadWipeout');
     // 【変更 0.872】仮点でない点 (実点) は描く。描かないのは仮点だけ (0.848 のレビュー C10)
     expect(JwwReader.parseCDataTen(rd([ten(false)]), 700)).toBeInstanceOf(CadPoint);
     expect(JwwReader.parseCDataTen(rd([ten(false, 1)]), 700)).toBeNull();
@@ -85,7 +87,7 @@ describe('R2 JWW の寸法の矢印', () => {
     const r = rd([base(), line(0, 0, 100, 0), moji(), w(1), line(0, 0, 0, 10), line(100, 0, 100, 10), ten(true), ten(true), ten(true), ten(true), line(1, 2, 3, 4)]);
     const out: any[] = [];
     JwwReader.parseEntityInto(r, 'CDataSunpou', 700, out);
-    expect(out.filter(e => e instanceof CadPoint).length).toBe(2);
+    expect(out.filter(e => e.constructor.name === 'CadWipeout').length).toBe(2);   // 【変更 0.4101】矢印の形 (点コード 1)
     expect(JwwReader.parseCDataSen(r, 700).end().x).toBe(3);
     expect(r.remaining()).toBe(0);
   });

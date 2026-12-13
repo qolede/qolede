@@ -2430,6 +2430,25 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     return { css, k };
   }
   static DEFAULT_FACE = { css: "'MS Gothic', sans-serif", k: 1 };
+  /**
+   * 【追加 0.4101】JWW・JWC の文字の書体 (図面の書体名)。大きさは字の枠 (em) なので k は 1。ＭＳ ゴシック・名前が無いものは今までどおり。
+   * 0.4062 までは書体名を見ずに、どの文字も ＭＳ ゴシックで描いていた (ＭＳ 明朝の文字も)。無い PC では、明朝は serif、ほかは ＭＳ ゴシックになる
+   */
+  static jwwFace(name: string | null | undefined): { css: string; k: number } {
+    const n = (name || '').trim().replace(/^@/, '');
+    if (!n || /^(ＭＳ|MS) ?ゴシック$/.test(n)) return CadRenderer.DEFAULT_FACE;
+    const hit = CadRenderer._jwwFaces.get(n);
+    if (hit) return hit;
+    const known: Record<string, string> = { 'ＭＳ 明朝': 'MS Mincho', 'ＭＳ Ｐ明朝': 'MS PMincho', 'ＭＳ Ｐゴシック': 'MS PGothic', 'ＭＳ UI Gothic': 'MS UI Gothic' };
+    const q = (f: string) => `'${f.replace(/'/g, '')}'`;
+    const serif = /明朝|Mincho|Serif|セリフ/i.test(n);
+    const list = [...new Set([known[n], n, serif ? 'MS Mincho' : 'MS Gothic'].filter((f): f is string => !!f))].map(q);
+    const css = list.join(', ') + (serif ? ', serif' : ', sans-serif');
+    const face = { css, k: 1 };
+    if (CadRenderer._jwwFaces.size < 64) CadRenderer._jwwFaces.set(n, face);
+    return face;
+  }
+  static _jwwFaces = new Map<string, { css: string; k: number }>();
   /** 【追加 0.4062】よく使う TrueType の書体の大文字の高さ (em に対する比。各書体の OS/2 の sCapHeight ÷ unitsPerEm) */
   static CAP_HEIGHT: Record<string, number> = {
     'Arial': 0.716, 'Arial Narrow': 0.716, 'Arial Black': 0.716, 'Times New Roman': 0.662, 'Courier New': 0.571, 'Verdana': 0.727, 'Tahoma': 0.727,
@@ -2481,7 +2500,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
       const a = this.toScreen(ent.pos.x, ent.pos.y), b = this.toScreen(ent.alignPt.x, ent.alignPt.y);
       const dist = Math.hypot(b[0] - a[0], b[1] - a[1]);
       if (t1 && dist > 0.01) {
-        const face = CadRenderer.cadFace(this._styleFamily(ent.style));   // 【追加 0.4062】
+        const face = ent.jwwCell ? CadRenderer.jwwFace(ent.style) : CadRenderer.cadFace(this._styleFamily(ent.style));   // 【追加 0.4062】【変更 0.4101】JWW は書体名
         const fs = Math.max(this._minFontPx(4), Math.abs(ent.height() * this.view.scale) * face.k);
         ctx.font = `${ent.bold ? 'bold ' : ''}${fs}px ${face.css}`;
         const mw = ctx.measureText(t1).width;
@@ -2502,7 +2521,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     const pos = ent.effectivePosition();
     const [sx, sy] = this.toScreen(pos.x, pos.y);
     // 【変更 0.4062】TrueType の文字スタイルは、その書体で大文字の高さを文字の高さに (cadFace)
-    const face = CadRenderer.cadFace(this._styleFamily(ent.style));
+    const face = ent.jwwCell ? CadRenderer.jwwFace(ent.style) : CadRenderer.cadFace(this._styleFamily(ent.style));   // 【変更 0.4101】JWW・JWC は図面の書体名
     const fontSize = Math.max(this._minFontPx(4), Math.abs(ent.height() * this.view.scale) * face.k);
     ctx.font = `${ent.bold ? 'bold ' : ''}${fontSize}px ${face.css}`;
     // SvgRendererに準拠したテキストのアライメント処理
