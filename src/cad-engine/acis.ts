@@ -399,5 +399,65 @@ export function acisWireframe(doc: AcisDoc, props: EntityProperties): CadEntity[
     if (sp && sp.length >= 2) poly(cutBetween(sp.map(p => xfPt(xf, p)), a, b, closed));
     else if (!closed) out.push(new CadLine(P(a), P(b), props));
   }
+  // 【追加 0.4141】辺の無い面 (輪 (loop) を持たない球・トーラス) は、AutoCAD の 2D ワイヤーフレーム (ISOLINES 4) のように輪郭の線を描く。
+  // 0.4081 までは辺だけを描いたので、球やトーラスだけの立体は線が 0 本になり、何も出なかった (LibreDWG の 2007/ATMOS-DC22S.dwg)
+  for (const [, f] of recs) {
+    if (out.length >= CAD_ACIS_EDGES) break;
+    if (base(f.type) !== 'face' || ptrTo(f, 'loop') >= 0) continue;
+    const sf = get(ptrTo(f, 'surface'));
+    if (!sf) continue;
+    let xf: Xf | null = xfs[0] || null;
+    if (!single) {
+      let r: AcisRec | undefined = f;
+      for (const kind of ['shell', 'lump', 'body']) { const q = ptrTo(r, kind); if (q < 0) { r = undefined; break; } if (kind === 'body') { xf = xfOfBody.get(q) || null; break; } r = get(q); }
+    }
+    const sn = tailNums(sf);
+    for (const ring of surfaceIsolines(sf, sn)) poly(ring.map(p => xfPt(xf, p)));
+    if (sf.type.endsWith('sphere-surface') && sn.length >= 4 && Math.abs(sn[3]) > 0) {   // 球を上から見た外形 (どの向きでも円)
+      const c = xfPt(xf, [sn[0], sn[1], sn[2]]), k = len(xfDir(xf, [1, 0, 0]));
+      out.push(new CadCircle(new Point2D(c[0], c[1]), Math.abs(sn[3]) * (k > 0 ? k : 1), props));
+    }
+  }
+  return out;
+}
+
+/** 【追加 0.4141】球・トーラスの輪郭の線 (3D の輪の列)。球: 中心・半径・経度の向き・極の向き。トーラス: 中心・軸・大きい半径・小さい半径・向き */
+function surfaceIsolines(sf: AcisRec, n: number[]): V3[][] {
+  const unit = (v: V3): V3 | null => { const l = len(v); return l > 0 ? [v[0] / l, v[1] / l, v[2] / l] : null; };
+  const ring = (c: V3, u: V3, v: V3, r: number): V3[] => {
+    const pts: V3[] = [];
+    for (let k = 0; k <= 72; k++) { const t = k * Math.PI / 36, a = Math.cos(t) * r, b = Math.sin(t) * r; pts.push([c[0] + u[0] * a + v[0] * b, c[1] + u[1] * a + v[1] * b, c[2] + u[2] * a + v[2] * b]); }
+    return pts;
+  };
+  // 軸 w に直交する 2 つの向き (向き d があればそれを使う)
+  const frame = (w: V3, d: V3 | null): [V3, V3] => {
+    let u = d ? unit(sub(d, [w[0] * dot(d, w), w[1] * dot(d, w), w[2] * dot(d, w)])) : null;
+    if (!u) u = unit(Math.abs(w[2]) < 0.9 ? cross(w, [0, 0, 1]) : cross(w, [1, 0, 0]))!;
+    return [u, cross(w, u)];
+  };
+  const t = sf.type;
+  const out: V3[][] = [];
+  if (t.endsWith('sphere-surface') && n.length >= 4) {
+    const c: V3 = [n[0], n[1], n[2]], r = Math.abs(n[3]);
+    if (!(r > 0)) return out;
+    const w = (n.length >= 10 && unit([n[7], n[8], n[9]])) || [0, 0, 1] as V3;
+    const [u, v] = frame(w, n.length >= 7 ? [n[4], n[5], n[6]] : null);
+    out.push(ring(c, u, v, r));                 // 赤道
+    out.push(ring(c, u, w, r), ring(c, v, w, r));   // 経線 4 本 (2 つの大円)
+    return out;   // 上から見た外形の円は、変換の後に呼ぶ側が足す
+  }
+  if (t.endsWith('torus-surface') && n.length >= 8) {
+    const c: V3 = [n[0], n[1], n[2]], R = n[6], r = Math.abs(n[7]);
+    const w = unit([n[3], n[4], n[5]]);
+    if (!w || !(r > 0) || !Number.isFinite(R)) return out;
+    const [u, v] = frame(w, n.length >= 11 ? [n[8], n[9], n[10]] : null);
+    const off = (k: number): V3 => [c[0] + w[0] * k, c[1] + w[1] * k, c[2] + w[2] * k];
+    for (const rr of [Math.abs(R) + r, Math.abs(R) - r]) if (rr > 0) out.push(ring(c, u, v, rr));   // 外と内の赤道
+    if (R !== 0) out.push(ring(off(r), u, v, Math.abs(R)), ring(off(-r), u, v, Math.abs(R)));     // 上と下
+    for (let k = 0; k < 4; k++) {                 // 管の切り口 4 つ
+      const a = k * Math.PI / 2, d: V3 = [u[0] * Math.cos(a) + v[0] * Math.sin(a), u[1] * Math.cos(a) + v[1] * Math.sin(a), u[2] * Math.cos(a) + v[2] * Math.sin(a)];
+      out.push(ring([c[0] + d[0] * R, c[1] + d[1] * R, c[2] + d[2] * R], d, w, r));
+    }
+  }
   return out;
 }
