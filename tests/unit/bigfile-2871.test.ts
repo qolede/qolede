@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // 【追加 0.2871】もっと大きなファイルまで表示 (shell/big-file の「開く」を TIFF・Office にも・文字 256 MB・JSON の木 64 MB・改行の無い長い行)
 import { readFileSync } from 'node:fs';
-import { describe, expect, test } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { BigFile } from '../../src/app/shell/big-file';
 import { BigCad } from '../../src/app/formats/cad/cad-big';
 import * as L from '../../src/common/limits';
@@ -43,6 +43,9 @@ describe('上限の値', () => {
 });
 
 describe('BigFile (「開く」を押してから読む)', () => {
+  // 【変更 0.3961】「開く」を出すのはメモリーの少ない PC だけになった (ほかは押さずに読む。tests/unit/bigauto-3961.test.ts)。ここはその PC として確かめる
+  beforeEach(() => { Object.defineProperty(navigator, 'deviceMemory', { value: 2, configurable: true }); });
+  afterEach(() => { delete (navigator as any).deviceMemory; });
   test('TIFF: 100 MB を超えると確かめ、押すと 1 GB まで。中身 (Blob) でも上限が引ける', () => {
     host();
     const a = rec('root/DRAWING/big.tif', 700 * MB);
@@ -75,7 +78,7 @@ describe('BigFile (「開く」を押してから読む)', () => {
     const a = rec('root/DRAWING/a.dcz', 300 * MB, 'a.dcz');
     expect(BigCad.ok).toBe(BigFile.ok.cad);
     BigCad.ask(a, a.file!.size);
-    expect(document.getElementById('unsupported-main')!.textContent).toBe('大きな図面です (300 MB)。読むのに時間がかかり、パソコンのメモリーを多く使います (目安: 300 MB の図面で 10 秒ほど、メモリー 1〜2 GB)。「開く」を押すと読みます。');
+    expect(document.getElementById('unsupported-main')!.textContent).toBe('大きな図面です (300 MB)。読むのに時間がかかり、パソコンのメモリーを多く使います (目安: 300 MB の図面で 10 秒ほど、メモリー 1〜2 GB)。このパソコンのメモリーは約 2 GB で、読んでいる途中でブラウザーのタブが落ちることがあります。「開く」を押すと読みます。');
     document.querySelector<HTMLButtonElement>('#view-unsupported button')!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     expect(BigCad.maxBytes(a)).toBe(L.CAD_FILE_MAX_BYTES);
   });
@@ -88,7 +91,7 @@ describe('入口が「開く」を見る', () => {
     expect(ps).toContain("if (file.size > BigFile.limitOf('tiff', file)) return false;");
     expect(readFileSync('src/app/formats/image/image-entry.ts', 'utf8')).toContain("bigLimitOf('tiff', file)");
     expect(readFileSync('src/app/formats/image/tiff-queue.ts', 'utf8')).toContain("const MAX_FILE_SIZE = bigLimitOf('tiff', file);");
-    expect(readFileSync('src/app/formats/office/office-view.ts', 'utf8')).toContain("BigFile.needsAsk('office', fileData, size)");
+    expect(readFileSync('src/app/formats/office/office-view.ts', 'utf8')).toContain("BigFile.needsAsk('office', fileData, fileSize)");
     expect(readFileSync('src/office-core/office-open.ts', 'utf8')).toContain('const FILE_LIMIT = OFFICE_FILE_MAX_BYTES;');
   });
 });

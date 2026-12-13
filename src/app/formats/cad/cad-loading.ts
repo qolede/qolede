@@ -5,6 +5,7 @@
 import { Busy, type BusyHandle } from '../../base/busy';
 import { pageEl } from '../../base/prelude';
 import type { CadProgress } from './cad-worker-pool';
+import { mbText } from '../../../common/size-text';
 
 const SHOW_AFTER_MS = 400;
 /** 全体の割合: ファイルを読む所 0〜0.3、図形を読み取る所 0.3〜1 */
@@ -17,18 +18,20 @@ export interface CadLoadingHandle {
 }
 
 export const CadLoading = {
-  start(cancel: () => void): CadLoadingHandle {
+  /** 【変更 0.3961】bigBytes: ふだんの上限を超える大きなファイルの大きさ (見出しに添え、「中止」を初めから出す。「開く」を押さずに読むので)。
+   *  what: 図面でないもの (大きな TIFF の '画像') にも同じ待ちの表示を使う。段階を知らせないので、動く帯と経過の秒だけ */
+  start(cancel: () => void, bigBytes = 0, what = '図面'): CadLoadingHandle {
     let busy: BusyHandle | null = null, ended = false;
-    let state: { f: number | null; detail: string } = { f: 0, detail: 'ファイルを読んでいます' };
+    let state: { f: number | null; detail: string } = what === '図面' ? { f: 0, detail: 'ファイルを読んでいます' } : { f: null, detail: '' };
     const host = pageEl('view-unsupported');
-    const apply = () => { if (busy) busy.set(state.f, '(' + state.detail + (state.f !== null ? ' ' + Math.round(state.f * 100) + '%' : '') + ')'); };
+    const apply = () => { if (busy) busy.set(state.f, state.detail ? '(' + state.detail + (state.f !== null ? ' ' + Math.round(state.f * 100) + '%' : '') + ')' : ''); };
     const timer = setTimeout(() => {
       if (ended) return;
       pageEl('unsupported-main').textContent = '';
       for (const b of host.querySelectorAll('.qd-reopen, .qd-zip-in, .qd-busy')) b.remove();
       host.classList.add('vu-over', 'vu-busy');
       host.style.display = 'flex';
-      busy = Busy.show(host, '図面を読み込んでいます', { cancel, cancelText: 'この図面の読み込みをやめます' });
+      busy = Busy.show(host, (bigBytes ? '大きな' + what + ' (' + mbText(bigBytes) + ') ' : what) + 'を読み込んでいます', { cancel, cancelText: 'この' + what + 'の読み込みをやめます', cancelNow: bigBytes > 0 });
       apply();
     }, SHOW_AFTER_MS);
     return {
@@ -43,9 +46,12 @@ export const CadLoading = {
         ended = true;
         clearTimeout(timer);
         if (!busy) return;
+        // 【変更 0.3961】自分の表示がまだ出ているときだけ場所を片付ける。大きな TIFF は「中止」の後も復号が続いて遅れて done が来るので、
+        //   その間に開いた別のファイルの待ちの表示 (同じ場所) を消さない
+        const mine = busy.el.isConnected;
         busy.done();
         // vu-busy が付いたままなら、まだこの待ちの表示の場所 (ほかの案内 = showUnsupported が入れ替えていたら外れている)
-        if (host.classList.contains('vu-busy')) { host.classList.remove('vu-over', 'vu-busy'); host.style.display = 'none'; }
+        if (mine && host.classList.contains('vu-busy')) { host.classList.remove('vu-over', 'vu-busy'); host.style.display = 'none'; }
       },
     };
   },

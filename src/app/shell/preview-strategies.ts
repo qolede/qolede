@@ -136,6 +136,25 @@ async function playConverted(fileData: FileRec, token: number,
 
 export const PreviewStrategies: Record<string, PreviewStrategy> = {
   image: async (fileData, viewImageEl, token) => {
+    // 【追加 0.3961】ふだんの上限 (100 MB) を超える TIFF は「開く」を押させずに読むので、図面と同じ待ちの表示 (大きさ・動く帯・経過の秒・「中止」) を
+    // 図の所に重ねる。読み終わる (表示・失敗・別のファイルへ移る) と外す。「中止」はこの表示を古いものにして (別のファイルへ移ったのと同じ)、「読み直す」を出す
+    const size0 = fileData.file ? fileOf(fileData).size : 0;
+    if (/\.tiff?$/i.test(fileData.name) && BigFile.isBig('tiff', size0) && !BigFile.needsAsk('tiff', fileData, size0)) {
+      const loading = CadLoading.start(() => {
+        if (isPreviewStale(token)) return;
+        ++AppState.previewToken;
+        ImageHold.endHold();
+        viewImageEl.removeAttribute('src');
+        viewImageEl.style.display = 'none';
+        showUnsupported('画像の読み込みを中止しました。', true);   // 図面の中止 (0.1791) と同じ文と「読み直す」
+      }, size0, '画像');
+      try { await PreviewStrategies.imageMain(fileData, viewImageEl, token); } finally { loading.done(); }
+      return;
+    }
+    await PreviewStrategies.imageMain(fileData, viewImageEl, token);
+  },
+  /** 画像の主表示 (0.3960 までの image)。【変更 0.3961】大きな TIFF の待ちの表示で包むため名前を分けた */
+  imageMain: async (fileData, viewImageEl, token) => {
     const ext = fileExt(fileData.name);
     // 【移動 0.760】failHeld を先頭へ (0.697 は JPEG 2000・SVGZ だけで使っていた)。JPEG XL・XR の失敗でも、残していた前の写真と「読み込み中」の札を片付けてから理由を出す
     const failHeld = (msg: string) => {
@@ -353,7 +372,9 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
       if (head && isStep3dSchema(head.schema)) { await TextView.load(fileData, token, { step: 'step' }); return; }
     }
     // 【追加 0.1761】50 MB を超える図面は、案内と「開く」を出して、押されてから読む (formats/cad/cad-big)
-    { const size = fileOf(fileData).size; if (BigCad.needsAsk(fileData, size)) { BigCad.ask(fileData, size); return; } }
+    // 【変更 0.3961】確かめるのは読める上限を超えるものとメモリーの少ない PC だけ。ほかは「開く」を押さずに、進み具合を出しながら読む
+    const cadSize = fileOf(fileData).size;
+    if (BigCad.needsAsk(fileData, cadSize)) { BigCad.ask(fileData, cadSize); return; }
     const canvas = document.getElementById('view-cad-drawing') as HTMLCanvasElement;
     canvas.style.display = 'block';
     // 【変更 0.110】自分が作った Renderer をローカルに持つ。
@@ -365,7 +386,7 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
     window.currentCadRenderer = renderer;
     try {
       // 【追加 0.1772】読んでいる間は図面の所に待ちの表示 (段階と割合・中止)
-      const loading = CadLoading.start(() => cancelCadParse('preview'));
+      const loading = CadLoading.start(() => cancelCadParse('preview'), BigFile.isBig('cad', cadSize) ? cadSize : 0);   // 【変更 0.3961】大きな図面は大きさを添え「中止」を初めから
       let doc: any;
       try { doc = await parseCadInWorker(fileOf(fileData), 30000, 'preview', /\.shp$/i.test(fileData.name) ? ShpView.findSibling(fileData, 'shx')?.file || null : null, BigCad.maxBytes(fileData), loading.progress); }
       finally { loading.done(); }   // 【変更 0.972】.shp には索引 (.shx) も渡す。【変更 0.1761】大きな図面は「開く」の後 1 GB まで

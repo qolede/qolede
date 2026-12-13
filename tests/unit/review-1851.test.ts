@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // 【追加 0.1851】32 回目のコード全体レビューの直し (R1 隠した見出しの中のリンク・R2 大きな図面の「開く」の覚え方・R3 狭い画面の特徴の列・RF1 一覧・窓のキー)
 import { readFileSync } from 'node:fs';
-import { describe, expect, test } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { BigCad } from '../../src/app/formats/cad/cad-big';
 import { CAD_FILE_BYTES, CAD_FILE_MAX_BYTES } from '../../src/common/limits';
 import type { FileRec } from '../../src/app/base/file-rec';
@@ -23,6 +23,9 @@ describe('R1 対応形式の見出し (画面から隠したもの) の中のリ
 });
 
 describe('R2 大きな図面の「開く」は、同じ位置・同じ名前でも別のファイルには引き継がない', () => {
+  // 【変更 0.3961】「開く」を出すのはメモリーの少ない PC だけになった。その PC として確かめる
+  beforeEach(() => { Object.defineProperty(navigator, 'deviceMemory', { value: 2, configurable: true }); });
+  afterEach(() => { delete (navigator as any).deviceMemory; });
   const rec = (id: string, size: number, lastModified: number): FileRec => ({ id, name: 'a.dcz', type: 'cad', file: { size, lastModified, name: 'a.dcz' } as any, attrHtml: '', tooltip: '' } as FileRec);
   const big = CAD_FILE_BYTES + 1;
   test('押したファイルはすぐ読む (上限 1 GB)', () => {

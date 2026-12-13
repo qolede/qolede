@@ -15,7 +15,7 @@ export interface BusyHandle {
 
 export const Busy = {
   /** host の中に待ちの表示を出す。cancel を渡すと、長くかかったときに「中止」を出す */
-  show(host: HTMLElement, what: string, opts: { cancel?: () => void; cancelText?: string } = {}): BusyHandle {
+  show(host: HTMLElement, what: string, opts: { cancel?: () => void; cancelText?: string; cancelNow?: boolean } = {}): BusyHandle {   // 【変更 0.3961】cancelNow: 「中止」を初めから出す (長くかかると分かっている大きなファイル)
     const el = document.createElement('div');
     el.className = 'qd-busy';
     el.setAttribute('role', 'status');
@@ -42,7 +42,7 @@ export const Busy = {
       stop.className = 'qd-busy-stop';
       stop.textContent = '中止';
       stop.title = opts.cancelText || 'この読み込みをやめます (ほかのファイルを開いてもやめます)';
-      stop.hidden = true;
+      stop.hidden = !opts.cancelNow;
       stop.addEventListener('click', () => {
         handle.done();
         if (opts.cancel) opts.cancel();
