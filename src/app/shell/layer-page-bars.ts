@@ -166,6 +166,13 @@ export const LayerPanel = {
     }</div>`);
     if (restore) restore();
   },
+  /** 【追加 0.4421】図面を開いた・シートを替えたときの描き直し。欄を閉じているときは作らずに空にする (開くときに toggle が作る)。
+   *  0.4420 までは閉じていても毎回全部の行を作り、閉じた欄も visibility: hidden で配置は計算されるので、レイヤが数千ある図面
+   *  (AutoCAD.DXF の見本で行の要素 1 万 7 千) では開くたびに配置だけで 0.1 秒ほど止まった */
+  refresh() {
+    if (LayerPanel.open) { LayerPanel.render(); return; }
+    if (LayerPanel.el && LayerPanel.el.firstChild) LayerPanel.el.textContent = '';
+  },
   /** 【追加 0.1061】しおりの欄を描く。今のページの印へスクロールする (欄が開いたとき・ページが変わったとき) */
   renderOutline() {
     const st = PdfOutline.current;
@@ -469,7 +476,7 @@ export const CadSheetSource = {
     if (CadTools.r === R) CadTools.attach(R);   // 【追加 0.1170】図枠をシートごとに探し直す (測る・探すの欄も今のシートの図形で)
     // シートが変わると図形数・レイヤ数も変わる
     try { StatusBar.update(); } catch (e) { devLog('StatusBar.update', e); }
-    try { LayerPanel.render(); } catch (e) { devLog('LayerPanel.render', e); }
+    try { LayerPanel.refresh(); } catch (e) { devLog('LayerPanel.render', e); }   // 【変更 0.4421】閉じていれば作らない
   }
 };
 
