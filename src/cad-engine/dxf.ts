@@ -6,7 +6,7 @@ import type { DimGeom, DimStyleVars } from './dim-build';
 import { CadArc, CadBlock, CadCircle, CadColor, CadDimension, CadDocument, CadEllipse, CadHatch, CadHeader, CadInsert, CadLayer, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadViewport, CadWipeout, CadXline, EntityProperties, PaperLayout, ParseProgress, ParseWarn, Point2D } from './model';
 import type { HatchPatLine } from './model';   // 【追加 0.706】
 import { DocumentPostProcessor } from './post-process';
-import { CAD_EXPAND_DOC_ENTITIES, DXF_LTYPE_DASHES } from '../common/limits';   // 【追加 0.760】【変更 0.857】
+import { CAD_EXPAND_DOC_ENTITIES, DWG_ITEM_COUNT, DXF_LTYPE_DASHES } from '../common/limits';   // 【追加 0.760】【変更 0.857】【変更 0.4161】DWG_ITEM_COUNT
 import { sjisLooksJapanese } from '../common/text-encoding';   // 【追加 0.2501】宣言が Windows-1252 の Shift_JIS (P6)
 import { expandWidePolyline } from './wide-polyline';
 import type { WideVertex } from './wide-polyline';
@@ -19,6 +19,8 @@ import type { MLeaderLine } from './annot';
 import { ttfFamily } from './text-font';   // 【追加 0.4062】
 import { proxyBytesFromDxf, proxyGraphicsEntities } from './proxy-graphics';   // 【追加 0.1086】代理図形
 import { acisReveal, acisWireframe, parseAcis } from './acis';   // 【追加 0.1089】3D のソリッド・リージョンの形 (ACIS)
+import { buildMline } from './mline';   // 【追加 0.4161】多重線スタイル
+import type { MlineElement, MlineStyle, MlineVertex } from './mline';
 // 【追加 0.318】型。グループコードと値の組
 export interface DxfCode { code: number; value: string; }
 /** 【追加 0.1089】バイトの 16 進 2 桁 (大文字) */
@@ -66,6 +68,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
   declare static _inBlock: boolean;   // 【追加 0.971】ブロックの定義を読んでいる最中 (ATTDEF の扱いが変わる)
   declare static _wipeoutFrame: boolean;   // 【追加 0.971】WIPEOUTVARIABLES の 70 (枠を出す)
   declare static _underlayFiles: Map<string, string>;   // 【追加 0.971】下敷き (PDF など) の定義のハンドル → ファイル名
+  declare static _mlineStyles: Map<string, MlineStyle>;   // 【追加 0.4161】多重線スタイル ('#' + ハンドル・名前 → スタイル)
   /** 【追加 0.971】点を WCS で持つ図形 (仕様書の OCS の表: line・point・3dface・3D の折れ線とメッシュ。各図形の表: LEADER・MLINE・SPLINE・ELLIPSE・MTEXT・TOLERANCE)。
    * 3D の折れ線とメッシュは POLYLINE の読み方の中で分けている */
   static WCS_TYPES = new Set(['LINE', 'POINT', '3DFACE', 'LEADER', 'MLINE', 'SPLINE', 'ELLIPSE', 'MTEXT', 'TOLERANCE']);
@@ -232,6 +235,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     const objs = sections['OBJECTS'] || [];
     this._wipeoutFrame = this.parseWipeoutFrame(objs);
     this._underlayFiles = this.parseUnderlayDefs(objs);
+    this._mlineStyles = this.parseMlineStyles(objs);   // 【追加 0.4161】
     this._inBlock = false;
     const blocks = this.parseBlocks(sections['BLOCKS'] || []);
     const entResult = this.parseEntitiesSplit(sections['ENTITIES'] || []);
@@ -1714,25 +1718,55 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
   /** 【変更 0.1672】多重線 (MLINE)。0.1671 までは handleEntity0 の中にあった (中身は同じ) */
   static mlineOf(codes: DxfCode[], p: EntityProperties): CadEntity | CadEntity[] | null {
     // 【修正 0.760】要素数 (73) は 0〜64 に切る (DWG 側と同じ)。20 億と書いた MLINE で空の配列を 20 億個作ろうとした
-    const nl = Math.max(0, Math.min(64, Math.floor(this.getNum(codes, 73, 0) || 0))), closed = (this.getNum(codes, 71, 0) & 2) !== 0;
-    const lines: InstanceType<typeof CadPolyline.Vertex>[][] = [];
-    for (let j = 0; j < nl; j++) lines.push([]);
-    let vx = 0, vy = 0, mx = 0, my = 0, li = -1, first = true, x = 0;
+    // 【変更 0.4161】頂点ごとに 11 位置・12 線の向き・13 留め継ぎの向き、要素ごとに 74 の数の 41・75 の数の 42 を読み、
+    // 多重線スタイル (340 のハンドル、無ければ 2 の名前) どおりに組み立てる (mline.ts)。0.4160 までは 41 の 1 つ目だけを読み、図形の色の実線にした
+    const nl = Math.max(0, Math.min(64, Math.floor(this.getNum(codes, 73, 0) || 0)));
+    const verts: MlineVertex[] = [];
+    let cur: MlineVertex | null = null, x = 0, el = -1, left = 0, mode = 0;
     for (const gc of codes) {
-      if (gc.code === 11) x = parseFloat(gc.value);
-      else if (gc.code === 21) { vx = x; vy = parseFloat(gc.value); li = -1; }
-      else if (gc.code === 13) x = parseFloat(gc.value);
-      else if (gc.code === 23) { mx = x; my = parseFloat(gc.value); }
-      else if (gc.code === 74) { li++; first = true; }
-      else if (gc.code === 41 && first && li >= 0 && li < nl) {
-        const d = parseFloat(gc.value);
-        lines[li].push(new CadPolyline.Vertex(new Point2D(vx + mx * d, vy + my * d), 0));
-        first = false;
-      }
+      const c = gc.code;
+      if (c === 11 || c === 12 || c === 13) x = parseFloat(gc.value);
+      else if (c === 21) { cur = { pos: new Point2D(x, parseFloat(gc.value)), dir: new Point2D(1, 0), miter: new Point2D(0, 1), params: [] }; verts.push(cur); el = -1; left = 0; mode = 0; if (verts.length > DWG_ITEM_COUNT) break; }
+      else if (c === 22 && cur) cur.dir = new Point2D(x, parseFloat(gc.value));
+      else if (c === 23 && cur) cur.miter = new Point2D(x, parseFloat(gc.value));
+      else if (c === 74 && cur) { el++; left = Math.max(0, Math.min(1024, parseInt(gc.value) || 0)); mode = 41; if (el < nl) cur.params[el] = []; }
+      else if (c === 41 && cur && mode === 41 && left > 0) { left--; if (el >= 0 && el < nl) cur.params[el].push(parseFloat(gc.value)); }
+      else if (c === 75) mode = 0;
     }
-    return lines.filter(l => l.length >= 2).map(l => new CadPolyline(l, closed, p));
+    const sh = this.getStr(codes, 340, '').toUpperCase(), sn = this.getStr(codes, 2, '').toUpperCase();
+    const st = (sh && this._mlineStyles?.get('#' + sh)) || (sn && this._mlineStyles?.get(sn)) || null;
+    const out = buildMline(verts, nl, this.getNum(codes, 71, 0), st, p);
+    return out.length ? out : null;
   }
-  /** 【変更 0.1672】貼った画像 (IMAGE) の枠。0.1671 までは handleEntity0 の中にあった (中身は同じ) */
+  /** 【追加 0.4161】多重線スタイル (MLINESTYLE) を読む。ハンドルは '#' を付けて、名前は大文字で引く */
+  static parseMlineStyles(codes: DxfCode[]) {
+    const m = new Map<string, MlineStyle>();
+    let cur: MlineStyle | null = null, h = '', fillC = 256, fillRgb = -1, el: MlineElement | null = null, elC = 256, elRgb = -1;
+    const color = (aci: number, rgb: number) => rgb >= 0 ? new CadColor(CadColor.RGB, (rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255) : aci > 0 && aci < 256 ? CadColor.byIndex(aci) : null;
+    const endEl = () => { if (el) { el.color = color(elC, elRgb); el.byBlock = elC === 0 && elRgb < 0; } el = null; };
+    const done = () => {
+      endEl();
+      if (!cur) return;
+      cur.fill = color(fillC, fillRgb); cur.fillByBlock = fillC === 0 && fillRgb < 0;
+      if (h) m.set('#' + h.toUpperCase(), cur);
+      if (cur.name && !m.has(cur.name.toUpperCase())) m.set(cur.name.toUpperCase(), cur);
+      cur = null;
+    };
+    for (const gc of codes) {
+      const c = gc.code, v = gc.value.trim();
+      if (c === 0) { done(); if (v === 'MLINESTYLE') { cur = { name: '', flags: 0, fill: null, fillByBlock: false, elements: [] }; h = ''; fillC = 256; fillRgb = -1; } continue; }
+      if (!cur) continue;
+      if (c === 5) h = v;
+      else if (c === 2) cur.name = v;
+      else if (c === 70) cur.flags = parseInt(v) || 0;
+      else if (c === 49) { endEl(); if (cur.elements.length < 64) { el = { offset: parseFloat(v) || 0, color: null, byBlock: false, ltype: '' }; cur.elements.push(el); elC = 256; elRgb = -1; } }
+      else if (c === 62) { if (el) elC = parseInt(v); else fillC = parseInt(v); }
+      else if (c === 420) { if (el) elRgb = parseInt(v); else fillRgb = parseInt(v); }
+      else if (c === 6 && el) el.ltype = v;
+    }
+    done();
+    return m;
+  }
   static imageOf(codes: DxfCode[], p: EntityProperties): CadEntity | CadEntity[] | null {
     const P = (c: number) => new Point2D(this.getNum(codes, c, 0), this.getNum(codes, c + 10, 0));
     const ins = P(10), u = P(11), v = P(12), size = P(13);
