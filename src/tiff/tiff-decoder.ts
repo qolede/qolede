@@ -1,4 +1,4 @@
-import { FormatError, UserError } from '../common/errors';   // 【追加 0.567】
+import { FormatError, UserError, errName } from '../common/errors';   // 【追加 0.567】
 import { TIFF_DECODE_BYTES, TIFF_IFD_PAGES, TIFF_LZW_CODES, TIFF_PIXELS, TIFF_REDUCE_PIXELS, TIFF_TAG_VALUES, TIFF_TAG_VALUE_BUDGET } from '../common/limits';   // 【変更 0.516】上限は台帳から
 import { takeResult, withKernels } from '../common/kernels';   // 【追加 0.1598】CCITT・LZW の展開
 
@@ -1146,7 +1146,10 @@ async function decodeJpegBlocks(u8all: Uint8Array, tags: TiffTags, width: number
     }
     // 【修正 0.506】壊れたブロックは飛ばして残りを描く。全部だめなときだけ失敗にする
     let px;
-    try { px = await blobToRgbaRaw(new Blob([jbytes as BlobPart], { type: mime })); } catch (e) { jErr = e; continue; }
+    // 【変更 0.3861】ブラウザーが JPEG を解けなかったとき (DOMException: The source image could not be decoded) は壊れとして伝える。
+    //   0.3851 までは全部のブロックがそれで失敗すると「ビューワの不具合かもしれません (TIFFデコードエラー: …)」と出た (59 回目のレビュー)
+    try { px = await blobToRgbaRaw(new Blob([jbytes as BlobPart], { type: mime })); }
+    catch (e) { jErr = !(errName(e) === 'InvalidStateError' || errName(e) === 'EncodingError') ? e : new FormatError('JPEG 圧縮の画素を展開できませんでした。'); continue; }
     if (!px) continue;
     jDone++;
     if (jPlanar) {
