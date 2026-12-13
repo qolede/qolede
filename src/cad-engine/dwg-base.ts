@@ -22,7 +22,7 @@ import { ttfFamily } from './text-font';   // 【追加 0.4062】
 import { readDwgCmc, readDwgDimStyleSizes, readDwgEmbeddedMtext, readDwgMLeader, skipDwgEmbeddedMtextTail } from './dwg-annot';   // 【追加 0.973】
 import type { DwgMLeader } from './dwg-annot';
 import { CadWipeout, CadXline } from './model';   // 【追加 0.973】
-import { buildArcText, buildMesh, leaderArrow, buildMLeader, buildOleFrame, buildTolerance, buildUnderlay, mtextBackground, obliqueDeg } from './annot';   // 【追加 0.973】DXF (0.971) と共通の組み立て
+import { buildArcText, buildShapeMark, buildMesh, leaderArrow, buildMLeader, buildOleFrame, buildTolerance, buildUnderlay, mtextBackground, obliqueDeg } from './annot';   // 【追加 0.973】DXF (0.971) と共通の組み立て
 import { proxyGraphicsEntities } from './proxy-graphics';   // 【追加 0.1086】代理図形
 import { acisWireframe, parseAcis, parseSab } from './acis';   // 【追加 0.1089】3D のソリッドの形 (ACIS)
 // 【追加 0.319】型。ハンドルの参照 (readHandle の結果)
@@ -994,7 +994,7 @@ export class BaseDwgParser {
   }
   static SOLID_CLASS = /SURFACE$|^MESH$|^3DSOLID$|^REGION$|^BODY$/;
   // 【変更 0.973】3 ATTDEF・40 RAY・41 XLINE・46 TOLERANCE・1003 ARC_DIMENSION・1004 MULTILEADER・1005 ACAD_TABLE を足した
-  static DRAWN = new Set([1, 2, 3, 7, 8, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 34, 35, 36, 40, 41, 44, 45, 46, 47, 77, 78, 1001, 1002, 1003, 1004, 1005, 1006, 74, 1011, 1012, 1007, 1008, 1009, 1013, 1014]);   // 【変更 0.1214】74 OLE2FRAME・1011 MESH・1012 HELIX。【変更 0.1225】1007〜1009 下敷き
+  static DRAWN = new Set([1, 2, 3, 7, 8, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 34, 35, 36, 40, 41, 44, 45, 46, 47, 77, 78, 1001, 1002, 1003, 1004, 1005, 1006, 74, 1011, 1012, 1007, 1008, 1009, 1013, 1014, 33]);   // 【変更 0.4144】33 SHAPE (印だけ)   // 【変更 0.1214】74 OLE2FRAME・1011 MESH・1012 HELIX。【変更 0.1225】1007〜1009 下敷き
   // -------------------------------------------------------------------------------------------------
   // 【追加 0.580】図形の配列も 1 つも、列へ足す
   static collectEntity(ents: CadEntity[], e: CadEntity | CadEntity[] | null) {
@@ -1581,7 +1581,8 @@ export class BaseDwgParser {
     if (type === 1001 || type === 1002) return this._entImageFrame(o);   // 【追加 0.580】IMAGE・WIPEOUT。画像の本体は DWG の中に無いので枠だけを描く
     if (type === 1011) return this._entMesh(o);
     if (type === 74) return this._entOleFrame(o);
-    if (type === 1014) return this._entArcText(o);   // 【追加 0.4143】円弧に沿う文字 (ARCALIGNEDTEXT)
+    if (type === 1014) return this._entArcText(o);
+    if (type === 33) return this._entShape(o);   // 【追加 0.4144】形 (SHAPE) の印   // 【追加 0.4143】円弧に沿う文字 (ARCALIGNEDTEXT)
     return null;
   }
   /** 【追加 0.1634】文字列を読む: R2007 以降は文字列のストリーム (0.1633 までは parseEntityBody の中の T) */
@@ -2326,6 +2327,15 @@ export class BaseDwgParser {
       reverse: reverse !== 0, direction, align, position, style,
     }, entityP0());
     return t.length ? t : null;
+  }
+  /** 【追加 0.4144】形 (SHAPE、仕様書 20.4.32): 挿入点 3BD・大きさ BD・向き BD (弧度)・幅 BD・斜め BD・厚さ BD・形の番号 BS・押し出し 3BD。
+   * 形の絵は図面の外の .shx にあるので、四角の印だけを描き、数を読み取りの記録に出す。0.4143 までは何も出さず、数も出さなかった */
+  _entShape(o: DwgEntityHead): DwgEntityBody {
+    const r = o.r;
+    const p = r.read3BD(), size = r.readBD(), rot = r.readBD();
+    const out = buildShapeMark(new Point2D(p[0], p[1]), size, rot * 180 / Math.PI, entityP0());
+    if (out) ParseWarn.shapes++;
+    return out;
   }
   _entOleFrame(o: DwgEntityHead): DwgEntityBody {
     const r = o.r, v = this.ver, P0 = entityP0;
