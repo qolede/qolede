@@ -1,12 +1,12 @@
 // @vitest-environment happy-dom
-// 【追加 0.4221】65 回目のコード全体レビュー (誤り・安定 1/2) で直した所の試験。R1 古い snapshot・R2 終わらない繰り返し・R3 クロソイド
+// 【追加 0.4221】65 回目のコード全体レビュー (誤り・安定 1/2) で直した所の試験。R1 ハッチング・R3 点群の凡例 (終わらない繰り返し)・R2 クロソイド・R4 古い snapshot
 import { describe, expect, test } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { resetStaleSnapshots, snapshotAppVersion } from '../fixtures-setup';
 
-describe('R1 前の版で書いた snapshot を消して書き直させる', () => {
+describe('R4 前の版で書いた snapshot を消して書き直させる', () => {
   test('版を landing.ts から読む', () => {
     expect(snapshotAppVersion()).toMatch(/^0\.\d+$/);
   });
@@ -30,7 +30,7 @@ describe('R1 前の版で書いた snapshot を消して書き直させる', () 
   });
 });
 
-describe('R2 終わらない繰り返し (値がとても大きい)', () => {
+describe('R1・R3 終わらない繰り返し (値がとても大きい)', () => {
   test('ハッチングの模様の基準点が 1e308・無限大でも描き終える (線は引かない)', async () => {
     const { CadRenderer } = await import('../../src/app/formats/cad/cad-renderer');
     const { Bounds2D } = await import('../../src/cad-engine/index');
@@ -58,7 +58,7 @@ describe('R2 終わらない繰り返し (値がとても大きい)', () => {
   });
 });
 
-describe('R3 SXF のクロソイドの A がとても小さい・大きい', () => {
+describe('R2 SXF のクロソイドの A がとても小さい・大きい', () => {
   test('A² が 0・無限になる A は描かず (null)、すぐ終わる。ふつうの A は今までどおり描く', async () => {
     const { SxfAnnot } = await import('../../src/cad-engine/sxf-annot');
     const { EntityProperties } = await import('../../src/cad-engine/index');

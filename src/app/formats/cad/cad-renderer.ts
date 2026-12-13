@@ -2439,6 +2439,9 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     const css = `'${family.replace(/'/g, '')}', 'MS Gothic', sans-serif`;
     let k = CadRenderer._faceK.get(css);
     if (k === undefined && CadRenderer.CAP_HEIGHT[family]) k = 1 / CadRenderer.CAP_HEIGHT[family];   // よく使う書体は書体の値 (無い PC で代わりの書体になっても大きさは同じ)
+    // 【修正 0.4241】測って覚える書体は 256 まで。0.4221 までは図面の文字スタイルの書体名ごとに canvas を作って測り、いくらでも覚えた
+    //   (書体名の違うスタイルが何万もある図面で、覚えが増え続ける)。超えた書体は測らず Arial の値にする
+    if (k === undefined && CadRenderer._faceK.size >= 256) return { css, k: 1 / 0.716 };
     if (k === undefined) {
       k = 1 / 0.716;   // 測れない所 (試験) は Arial の大文字の高さ (em の 0.716)
       try {
