@@ -8,6 +8,27 @@ import { type ThumbSeg, dilate, rasterize, thumbMask } from './dcz-paper';
 import { DocumentPostProcessor } from './post-process';
 import { PIECE_ARC, PIECE_STRIDE, PieceSet, addEntityPieces } from './cad-pick';
 
+/** 範囲 win (縦横とも 2 倍に広げた枠) で線分を切る。rasterize は画素で 10 万を超える線分を捨てるので、構築線や、範囲の外まで長い線が
+ *  拡大した画面で消えないように (Liang–Barsky) */
+function clipSegs(S: ThumbSeg[], win: Bounds2D): ThumbSeg[] {
+  const cx = (win.minX + win.maxX) / 2, cy = (win.minY + win.maxY) / 2, hw = win.width() || 1, hh = win.height() || 1;
+  const x0 = cx - hw, x1 = cx + hw, y0 = cy - hh, y1 = cy + hh, out: ThumbSeg[] = [];
+  for (const g of S) {
+    const [ax, ay, bx, by] = g;
+    if (ax >= x0 && ax <= x1 && bx >= x0 && bx <= x1 && ay >= y0 && ay <= y1 && by >= y0 && by <= y1) { out.push(g); continue; }
+    const dx = bx - ax, dy = by - ay;
+    let t0 = 0, t1 = 1, ok = true;
+    for (const [p, q] of [[-dx, ax - x0], [dx, x1 - ax], [-dy, ay - y0], [dy, y1 - ay]]) {
+      if (p === 0) { if (q < 0) { ok = false; break; } continue; }
+      const t = q / p;
+      if (p < 0) { if (t > t1) { ok = false; break; } if (t > t0) t0 = t; }
+      else { if (t < t0) { ok = false; break; } if (t < t1) t1 = t; }
+    }
+    if (ok) out.push([ax + dx * t0, ay + dy * t0, ax + dx * t1, ay + dy * t1]);
+  }
+  return out;
+}
+
 /** 図形を線分に。ブロックの挿入は展開し、線・折れ線 (ふくらみ)・円・円弧・楕円・スプライン・塗りの境界・文字の枠・寸法のブロックを
  *  押して調べる所 (cad-pick の addEntityPieces) と同じ形にする。円弧は 10° ずつ。文字の枠の対角線 (押すためだけの形) は入れない */
 function qolSegments(doc: CadDocument, ents: CadEntity[], max = 400000, reach = 1e6): ThumbSeg[] {
@@ -120,7 +141,7 @@ export function compareWithThumb(thumb: { width: number; height: number; rgba: A
   let mn = 0;
   for (let i = 0; i < thin.length; i++) mn += thin[i];
   const score = (S: ThumbSeg[], win: Bounds2D) => {
-    const r = rasterize(S, W, H, win), rd = dilate(r, W, H);
+    const r = rasterize(clipSegs(S, win), W, H, win), rd = dilate(r, W, H);
     let rn = 0, rIn = 0, mIn = 0;
     for (let i = 0; i < mask.length; i++) {
       if (r[i]) { rn++; if (md[i]) rIn++; }
