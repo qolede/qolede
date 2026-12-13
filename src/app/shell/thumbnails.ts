@@ -30,7 +30,7 @@ import { ThumbExtra } from './thumb-extra';   // 【追加 0.2241】縮小画像
 import { fileExt } from '../../common/file-ext';   // 【追加 0.2261】拡張子の式を 1 つに (47 回目のレビュー RF1)
 // 【追加 0.340】型。一覧のタイルの canvas・img (__renderedPx: 描いた大きさ、__fileIndex: どのファイルか、
 // __tiff*: TIFF の読み込みの控え)
-export type ThumbCanvas = HTMLCanvasElement & { __renderedPx?: number; __fileIndex?: number; __cadRuns?: number; __frozenUrl?: string | null; __freezeSeq?: number };   // 【追加 0.1774】__frozenUrl・__freezeSeq: ThumbFreeze   // 【追加 0.1761】__cadRuns: 図面の縮小画像を作り始めた回数 (先に出す DynaCAD の縮小画像が、後から上書きしないため)
+export type ThumbCanvas = HTMLCanvasElement & { __renderedPx?: number; __fileIndex?: number; __cadRuns?: number; __frozenUrl?: string | null; __freezeSeq?: number; __making?: { px: number } };   // 【追加 0.1774】__frozenUrl・__freezeSeq: ThumbFreeze   // 【追加 0.1761】__cadRuns: 図面の縮小画像を作り始めた回数 (先に出す DynaCAD の縮小画像が、後から上書きしないため)
 export type ThumbImg = HTMLImageElement & { __renderedPx?: number; __fileIndex?: number; __requestedPx?: number; __tiffRequest?: number; __tiffUrl?: string | null; __srcUrl?: string | null };   // 【追加 0.904】__srcUrl: 元の写真を入れたときの URL
 /** 文字の縮小画像に描く 1 行 */
 interface MdLine { t: string; size?: number; bold?: boolean; color?: string; font?: string; indent?: number; gap?: number; rule?: boolean; }
@@ -240,8 +240,13 @@ export async function processThumbQueue() {
 async function runThumbTask(task: ThumbTask) {
   ThumbProgress.update(true);
   task.canvas.classList.add('qd-thumb-making');   // 【追加 0.1772】作っている最中のタイル
+  // 【追加 0.4001】作っている大きさを canvas に控える。列の数の作り直し (Gallery.rerenderThumbs) は、作り終えた大きさ (__renderedPx) と同じく
+  //   これも見て、同じ大きさのものを二重に予約しない。0.3981 までは作っている途中のタイルは __renderedPx が 0 なので、一覧を開いた直後に
+  //   ファイルを開いて列の数が変わると、同じ大きさの縮小画像をもう 1 回作った (図面 14 MB で 1 枚 0.8 秒、前の分は途中で捨てる)
+  const making = { px: task.px || Gallery.thumbPx() };
+  (task.canvas as ThumbCanvas).__making = making;
   try {
-    const px = task.px || Gallery.thumbPx();
+    const px = making.px;
     // 【追加 0.109】解析が終わって描き込む直前にもう一度確かめる。
     // CAD の解析は 1 枚あたり数百ミリ秒かかることがあり、その間に
     // 利用者がフォルダを移ると、0.108 では「着手済みの 1 枚」だけが
@@ -277,6 +282,7 @@ async function runThumbTask(task: ThumbTask) {
     // 【修正】どんなエラーが起きても確実にBlob URLを解放する
     if (task.url) revokePreviewUrl(task.url);
     task.canvas.classList.remove('qd-thumb-making');
+    if ((task.canvas as ThumbCanvas).__making === making) (task.canvas as ThumbCanvas).__making = undefined;
     // 【追加 0.1791】描けずに絵の印 (アイコン) に替えた (一覧から外れた) タイルは、前に置いた背景の画像の URL を放す。0.1774〜0.1790 は、
     //   描いてあったタイルを列の数・色の切り替えで描き直して失敗すると、その URL が閲覧の終わりまで残った (30 回目のレビュー R5)
     if (!task.canvas.isConnected) ThumbFreeze.drop(task.canvas);
