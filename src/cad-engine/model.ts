@@ -6,6 +6,7 @@ export interface JwwDispOnly { layers: string[]; screenGray: string; printGray: 
 // 【追加 0.3431】MTEXT の書式の読み取り
 import { parseMtext, mtextParasToPlain, type MtPara, type MtStyle } from './mtext';
 import { estimateMeasure, layoutMtext } from './mtext-layout';   // 【追加 0.3434】
+import { ELLIPSE_PARAM_MAX } from '../common/limits';   // 【追加 0.4461】
 
 // =================================================================================================
 // 【新設 0.109】読み飛ばしの記録
@@ -965,6 +966,16 @@ export class CadEllipse extends CadEntity { // mathacad/model/entity/CadEllipse.
     this.centerPt = center;
     this.majorEnd = majorAxisEnd;
     this.ratioVal = ratio;
+    // 【追加 0.4461】壊れた媒介変数を直す (69 回目のコード全体レビュー R1)。JWW の楕円弧は「始めの角 + 円弧角」で、壊れたファイルの
+    //   円弧角が 1e12 などだと、点の列にする所 (立体の線・地図に重ねる) が 1e13 個の点を作ろうとして止まった。また始めの値が
+    //   1e18 を超えると、四分点を数える q++ が値を変えず終わらなかった。普通の値 (|値| ≤ 1e6、幅 ≤ 4π) はそのまま
+    const TAU = Math.PI * 2;
+    if (!Number.isFinite(startParam) || !Number.isFinite(endParam)) { startParam = 0; endParam = TAU; }
+    else if (Math.abs(startParam) > ELLIPSE_PARAM_MAX || Math.abs(endParam) > ELLIPSE_PARAM_MAX || Math.abs(endParam - startParam) > 2 * TAU) {
+      const span = endParam - startParam;
+      startParam %= TAU;
+      endParam = startParam + (Math.abs(span) > TAU ? TAU : span);   // 1 周を超える幅は 1 周 (全体の楕円)
+    }
     this.sp = startParam;
     this.ep = endParam;
   }

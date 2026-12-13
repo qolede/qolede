@@ -51,7 +51,16 @@ export async function readDwgThumb(read: ReadRange, fileSize: number): Promise<C
   return { kind: 'dib', bytes };
 }
 
-function isPng(b: Uint8Array) { return b.length > 24 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4E && b[3] === 0x47; }
+/** 画像の幅・高さの上限 (DIB と同じ) */
+const THUMB_MAX_SIDE = 4096;
+/** PNG で、幅・高さ (頭の IHDR) が 1〜THUMB_MAX_SIDE のもの。【変更 0.4461】大きさも見る (69 回目のレビュー R2): 壊れた・細工した図面の
+ *  8 MB までの PNG が 3 万 × 3 万などと書いていると、ブラウザーが画素にするとき数 GB を取ろうとしてタブごと落ちうる */
+function isPng(b: Uint8Array) {
+  if (b.length <= 24 || b[0] !== 0x89 || b[1] !== 0x50 || b[2] !== 0x4E || b[3] !== 0x47) return false;
+  if (b[12] !== 0x49 || b[13] !== 0x48 || b[14] !== 0x44 || b[15] !== 0x52) return false;   // IHDR
+  const dv = new DataView(b.buffer, b.byteOffset, b.byteLength), w = dv.getUint32(16), h = dv.getUint32(20);
+  return w >= 1 && w <= THUMB_MAX_SIDE && h >= 1 && h <= THUMB_MAX_SIDE;
+}
 
 /** 2 進の DXF の印 */
 const BIN_DXF = 'AutoCAD Binary DXF\r\n\x1a\0';
@@ -101,6 +110,7 @@ export function dxfThumbFromTail(tail: Uint8Array, binary: boolean): CadThumbRaw
   }
   if (out.length < 40) return null;
   if (isPng(out)) return { kind: 'png', bytes: out };
+  if (out[0] === 0x89 && out[1] === 0x50) return null;   // 【追加 0.4461】大きすぎる・頭の壊れた PNG (DIB として読まない)
   return { kind: 'dib', bytes: out[0] === 0x42 && out[1] === 0x4D ? out.subarray(14) : out };   // BMP の頭 (BM) があれば外す
 }
 
@@ -115,17 +125,27 @@ export async function readDxfThumb(read: ReadRange, fileSize: number): Promise<C
   return dxfThumbFromTail(tail, binary);
 }
 
-/** DIB (BITMAPINFOHEADER 以降、ファイルの頭なし) を上から下の RGBA に。1・4・8・24・32 ビットの無圧縮だけ。読めなければ null */
+/** DIB (BITMAPINFOHEADER 以降、ファイルの頭なし) を上から下の RGBA に。1・4・8・24・32 ビットの無圧縮と、32 ビットの BI_BITFIELDS だけ。読めなければ null */
 export function dibToRgba(b: Uint8Array): ThumbRgba | null {
   if (b.length < 40) return null;
   const dv = new DataView(b.buffer, b.byteOffset, b.byteLength), hs = dv.getUint32(0, true);
   if (hs < 40 || hs > 256 || hs > b.length) return null;
   const w = dv.getInt32(4, true), h0 = dv.getInt32(8, true), bpp = dv.getUint16(14, true), comp = dv.getUint32(16, true), h = Math.abs(h0);
-  if (w < 1 || w > 4096 || h < 1 || h > 4096 || (comp !== 0 && !(comp === 3 && bpp === 32))) return null;
+  if (w < 1 || w > THUMB_MAX_SIDE || h < 1 || h > THUMB_MAX_SIDE || (comp !== 0 && !(comp === 3 && bpp === 32))) return null;
   if (![1, 4, 8, 24, 32].includes(bpp)) return null;
-  const used = dv.getUint32(32, true), nCol = bpp <= 8 ? (used > 0 && used <= 1 << bpp ? used : 1 << bpp) : 0;
-  const pal = hs + (comp === 3 ? 12 : 0), pix = pal + nCol * 4, stride = ((w * bpp + 31) >> 5) * 4;
+  // 【変更 0.4461】(69 回目のレビュー R3) 色の表と画素の位置を BMP の決まりどおりに:
+  //   ・BI_BITFIELDS の 3 つの色の印は、頭が 40 バイトならその直後 (12 バイト)、V4・V5 (108・124 バイト) なら頭の中。0.4460 までは
+  //     どちらも頭の後ろに 12 バイトあるとみなし、V4・V5 では画素が 3 画素ずれた (または読めなかった)。
+  //   ・24・32 ビットでも biClrUsed が 0 でなければ、その数の色の表が画素の前にある (0.4460 までは無いとみなした)。
+  //   ・BI_BITFIELDS は印どおりに色を取り出す (0.4460 までは B・G・R の順とみなした)
+  const used = dv.getUint32(32, true);
+  const nCol = bpp <= 8 ? (used > 0 && used <= 1 << bpp ? used : 1 << bpp) : (used <= 256 ? used : 0);
+  const bf = comp === 3, pal = hs + (bf && hs === 40 ? 12 : 0), pix = pal + nCol * 4, stride = ((w * bpp + 31) >> 5) * 4;
   if (pix + stride * h > b.length) return null;
+  const mask = (m: number) => { const s = m ? 31 - Math.clz32(m & -m) : 0, n = m ? 32 - Math.clz32(m >>> s) : 0; return { m: m >>> 0, s, max: n ? 2 ** n - 1 : 0 }; };
+  const [mr, mg, mb] = bf ? [mask(dv.getUint32(40, true)), mask(dv.getUint32(44, true)), mask(dv.getUint32(48, true))] : [mask(0), mask(0), mask(0)];
+  const bgra = !bf || (mr.m === 0xFF0000 && mg.m === 0xFF00 && mb.m === 0xFF);
+  const ch = (v: number, k: { m: number; s: number; max: number }) => k.max ? Math.round((((v & k.m) >>> 0) >>> k.s) * 255 / k.max) : 0;
   const rgba = new Uint8ClampedArray(w * h * 4);
   for (let y = 0; y < h; y++) {
     const row = pix + (h0 > 0 ? h - 1 - y : y) * stride;
@@ -134,9 +154,12 @@ export function dibToRgba(b: Uint8Array): ThumbRgba | null {
       if (bpp <= 8) {
         const bit = x * bpp, v = (b[row + (bit >> 3)] >> (8 - bpp - (bit & 7))) & ((1 << bpp) - 1), c = pal + Math.min(v, nCol - 1) * 4;
         rgba[o] = b[c + 2]; rgba[o + 1] = b[c + 1]; rgba[o + 2] = b[c];
-      } else {
+      } else if (bgra) {
         const p = row + x * (bpp >> 3);
         rgba[o] = b[p + 2]; rgba[o + 1] = b[p + 1]; rgba[o + 2] = b[p];
+      } else {
+        const v = dv.getUint32(row + x * 4, true);
+        rgba[o] = ch(v, mr); rgba[o + 1] = ch(v, mg); rgba[o + 2] = ch(v, mb);
       }
       rgba[o + 3] = 255;
     }
