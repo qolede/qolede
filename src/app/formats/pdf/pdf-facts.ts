@@ -227,7 +227,8 @@ export const PdfFacts = {
       ['PDF の版', f.version ? f.version : '見出しから読めない'],
       ['PDF/A の申告', f.pdfa ? f.pdfa + ' を申告 (XMP の pdfaid。適合かどうかは調べていない)' : '見つからない' + notes(true)],
       ['暗号化', f.encrypted ? 'あり (/Encrypt)' : 'なし' + notes(false)],
-      ['フォントの埋め込み', (f.fontFiles ? '埋め込みの印あり (/FontFile ' + f.fontFiles + ' 個、フォント ' + f.fonts + ' 個)'
+      // 【変更 0.3951】埋め込みの印があっても、埋め込まれていないフォントが混ざっていればその数を添える
+      ['フォントの埋め込み', (f.fontFiles ? '埋め込みの印あり (/FontFile ' + f.fontFiles + ' 個、フォント ' + f.fonts + ' 個)' + (f.fontsMissing ? '。埋め込まれていないフォント ' + f.fontsMissing + ' 個' : '')
         : f.fonts ? '埋め込みの印が見つからない (フォント ' + f.fonts + ' 個)' : '見つからない') + notes(true)],
       // 【変更 0.901】見出しを「外を参照する動作」から広げ、スクリプト・自動で動く指定・埋め込みファイルも並べる (S4)。
       // 0.900 までは JavaScript や自動実行のある PDF でも「見つからない」と出て、安全の目安に読む人には弱かった

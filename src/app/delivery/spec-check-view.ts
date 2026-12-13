@@ -233,7 +233,7 @@ export const SpecCheck = {
     for (const r of recs.filter(r => /\.PDF$/i.test(r.path)).slice(0, SpecCheck.PDF_MAX)) {
       if (!await tick()) return out;
       const pf = await PdfFacts.inspect(r.file);
-      if (pf) pdfs.push({ path: r.path, encrypted: pf.encrypted, fonts: pf.fonts, fontFiles: pf.fontFiles, outlines: pf.outlines, compressed: pf.compressed || !pf.whole });
+      if (pf) pdfs.push({ path: r.path, encrypted: pf.encrypted, fonts: pf.fonts, fontFiles: pf.fontFiles, fontsMissing: pf.fontsMissing, outlines: pf.outlines, compressed: pf.compressed || !pf.whole });
     }
     out.push(...pdfFindings(pdfs));
     return out;
