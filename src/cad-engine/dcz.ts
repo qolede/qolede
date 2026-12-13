@@ -27,6 +27,8 @@
 //              0x20・0x21・0x90 (寸法を分解した線・文字)・0x94 (ハッチングの境界と模様の線分) が 3 行目で指すものだけ描く。
 //              中身の 9 バイト目が 1 の記録は、色・線種・レイヤを指した記録から受け継ぐ。0x94 の種類 11 は塗りつぶし、0x86 は曲線。
 //              署名の後が 1A 00 02 のものは部品のファイル (.pzd) で、部品の中身をその場に描く。
+//     部分図   【追加 0.4501】版 7 では部品の表に名前付きの部分図 (「基本図」「D0PL001Z_部分図」など) も並び、名前の行の後のレイヤの区分の表
+//              (区分 2 つ以上) が中身。その中身は図面の本体・まとまりに描かれた写しの元で、DynaCAD は描かない (dczMarkSubViews)。
 //     描かないもの: 0x90・0x20〜0x22 そのもの (参照)、0x98 のうちまとまりの外のもの (書体の字形らしい)、0x22 (表示の枠。001 の地図は
 //              まとまりの中身として描ける。枠での切り取りはしない)、0x91 (境界。0x94 が使う)。
 //   座標は用紙の上の mm で、用紙の中心がほぼ原点。
@@ -75,6 +77,7 @@ export interface DczMeta {
   groups: number;      // 【追加 0.1677】まとまりの表の件数 (0 = 表が無い)
   groupsDrawn: number; // 【追加 0.1677】参照から辿れて描いたまとまりの数
   partFile: boolean;   // 【追加 0.1677】部品のファイル (.pzd。署名の後が 1A 00 02)
+  subViews: number;    // 【追加 0.4501】描かなかった版 7 の部分図の中身の数 (dczMarkSubViews)
   /** 【追加 0.1781】用紙の大きさ (mm)・縮小画像との重なり (原点を中心にした用紙と図形全体の F 値)・用紙の範囲で開いたか */
   paper?: { width: number; height: number; score: DczPaperScore | null; used: 'paper' | 'corner' | null };
 }
@@ -426,11 +429,12 @@ export const DczReader = {
     const { defs, defsEnd } = readPartTable(rows);
 
     // ---- 図形を並べる ----
-    const meta: DczMeta = { version: head.version, title: head.title, start: best, rows: nRows, declared, settings: DczReader.settingsAt(u8, bodyEnd + 10), truncated, counts: {}, ignored: {}, layers: layerNames, parts: defs.length, inserts: 0, insertsDrawn: 0, images: 0, hidden: 0, extraRows: 0, layerRows: secRows, hiddenLayers: 0, groups: 0, groupsDrawn: 0, partFile: DczReader.isPartFile(u8), background: pal ? '#' + pal.background.map(v => v.toString(16).padStart(2, '0')).join('') : '' };
+    const meta: DczMeta = { version: head.version, title: head.title, start: best, rows: nRows, declared, settings: DczReader.settingsAt(u8, bodyEnd + 10), truncated, counts: {}, ignored: {}, layers: layerNames, parts: defs.length, inserts: 0, insertsDrawn: 0, images: 0, hidden: 0, extraRows: 0, layerRows: secRows, hiddenLayers: 0, groups: 0, groupsDrawn: 0, partFile: DczReader.isPartFile(u8), subViews: 0, background: pal ? '#' + pal.background.map(v => v.toString(16).padStart(2, '0')).join('') : '' };
     const grp = findGroupTable(rows);
     if (grp) meta.groups = grp.starts.length;
     const groupOf = groupIndex(grp);
     const recs = listRecords(rows, grp, meta);
+    meta.subViews = dczMarkSubViews(rows, recs, defs, head.version);   // 【追加 0.4501】
     const { reached, owner, members } = reachGroups(rows, grp, groupOf, recs, meta);
     assignParts(rows, recs, defs, defsEnd, meta.partFile);
     const imgNames = readImageNames(rows, recs);
@@ -443,7 +447,7 @@ export const DczReader = {
     for (const rec of recs) {
       if ((++recNo & 0xfff) === 0) ParseProgress.report(0.6 + 0.4 * recNo / recs.length);   // 【追加 0.1772】図形にする所を残りの 4 割
       if (left() <= 0) { ParseWarn.skip('図形', new Error('図形の数が上限 (' + CAD_EXPAND_DOC_ENTITIES.toLocaleString('ja-JP') + ') を超えたので読むのをやめた')); break; }
-      if (rec.part) continue;
+      if (rec.part || rec.sub) continue;   // 【変更 0.4501】版 7 の部分図の中身 (sub) も描かない
       if (rec.hidden) { meta.hidden++; continue; }
       { const g = groupOf(rec.r); if (g && !reached.has(g)) continue; }   // 【追加 0.1677】どこからも指されないまとまり
       try {
@@ -692,7 +696,7 @@ export function dczRepair(data: Uint8Array): { fixes: number; dropped: number; r
 // 【追加 0.1692】DczReader.parse の中身を分けたもの (5 回目のリファクタリング。中身は 0.1691 の parse から字下げ以外そのまま)
 // -------------------------------------------------------------------------------------------------
 /** 1 つの記録 (見出しの行の位置 r・行の数 n・部品の中身か・表示しないか) */
-interface DczRec { t: number; r: number; n: number; part: boolean; hidden: boolean }
+interface DczRec { t: number; r: number; n: number; part: boolean; hidden: boolean; sub?: boolean }   // 【追加 0.4501】sub = 版 7 の部分図の中身 (dczMarkSubViews)
 /** まとまり (グループ) の表: 表の行 q、中身の並びの頭 base、中身の行の合計 tot、まとまりごとの始まり */
 interface DczGroups { q: number; base: number; tot: number; starts: number[] }
 /** 戻した本体 (32 バイトの行の並び) を読む小道具 */
@@ -903,7 +907,7 @@ function reachGroups({ U32 }: DczRows, grp: DczGroups | null, groupOf: (r: numbe
     const refer = (rec: { t: number; r: number; n: number; hidden: boolean }) => {
       for (const g of refsOf(rec)) { stack.push([g, rec.r]); if (rec.t === 0x94) hatchGroups.add(g); }
     };
-    for (const rec of recs) if (!groupOf(rec.r)) refer(rec);
+    for (const rec of recs) if (!groupOf(rec.r) && !rec.sub) refer(rec);   // 【変更 0.4501】部分図の中身からは辿らない (写しのまとまりは本体から辿れる)
     stack.reverse();
     while (stack.length) {
       const [g, from] = stack.pop()!;
@@ -915,6 +919,40 @@ function reachGroups({ U32 }: DczRows, grp: DczGroups | null, groupOf: (r: numbe
     meta.groupsDrawn = reached.size;
   }
   return { reached, owner, members };
+}
+
+/** 【追加 0.4501】版 7 の部分図の中身に印 (sub) を付け、描かないようにする。返すのは印を付けた部分図の数。
+ *  版 7 は部品の表 (縮尺の文字で終わる 7 行) に、部品のほかに名前付きの部分図 (「基本図」「D0PL001Z_部分図」など) も並び、名前の行
+ *  (u32 1) の後にレイヤの区分の表 (区分 2 つ以上、4 つ目がレイヤの番号) と中身が続く。中身は図面の本体 (レイヤの表の直後の区分の表) と
+ *  まとまりに描かれた絵の元で、座標の原点・色が違うことがある (平面図（Ｈ１９）は用紙の左下が原点・ペン 6 の赤紫、本体は用紙の中心が原点・
+ *  ペン 1 の黒)。DynaCAD ビューアと図面に入っている縮小画像は本体だけを描く。0.4500 までは部分図の中身も本体として描いたので、
+ *  平面図・一般図（Ｈ１９）は用紙の左下と外に同じ図が、全パターン一覧図は中央に縮尺の違う写しが出ていた (作者の知らせ)。
+ *  部品の中身 (2 バイト目 0x20) は除く (002 の COIL1 は区分 2 つの部品で、配置して描く)。中身は部品の中身にも入れる。
+ *  図面に見える配置 (0x10) が 1 つでもあれば印を付けない: 工法図 (-完成) は部品の表に無い番号 2 の配置で部分図「展開図」を置き、
+ *  縮小画像にも出ている (置く位置の決まりは未解明なので、0.4500 までどおり中身をその場に描く)。版 9 以降の部分図 (p3-12 の「SGW1-SGW3_部分図」、Viewport-1 など) は
+ *  中身が図面そのもの (本体はほぼ空) なので今までどおり描く */
+export function dczMarkSubViews({ U32, B }: DczRows, recs: DczRec[], defs: Def[], version: string): number {
+  if (version !== '7') return 0;
+  if (recs.some(rec => rec.t === 0x10 && !rec.part && !rec.hidden)) return 0;
+  let marked = 0;
+  for (const d of defs) {
+    const nameRow = d.row + 1, q = d.row + 2;
+    if (U32(nameRow, 0) !== 0 || U32(nameRow, 4) !== 1 || B(nameRow, 8) === 0) continue;
+    const m = U32(q, 4), tot = U32(q, 8);
+    if (U32(q, 0) !== 0 || m < 3 || tot < 1 || (B(q, 3) & 0x80) || !runTable({ U32 }, q, m, tot) || !layerColumn({ U32 }, q, m)) continue;
+    const from = q + m, to = from + tot;
+    let lo = 0, hi = recs.length;
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (recs[mid].r < from) lo = mid + 1; else hi = mid; }
+    let any = false;
+    for (let i = lo; i < recs.length && recs[i].r < to; i++) {
+      const rec = recs[i];
+      if (rec.part) continue;
+      rec.sub = true; any = true;
+      if (!rec.hidden) d.ents.push({ t: rec.t, rows: rec.r, n: rec.n });
+    }
+    if (any) marked++;
+  }
+  return marked;
 }
 
 function assignParts({ nRows, U32, B, pt }: DczRows, recs: DczRec[], defs: Def[], defsEnd: number, partFile: boolean) {

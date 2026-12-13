@@ -112,7 +112,7 @@ function nearBox(a: Bounds2D, b: Bounds2D): boolean {
 /** 開く範囲。'paper' = 原点を中心にした用紙、'corner' = 左下を原点に置いた用紙、null = 図形全体 (0.1780 まで)。
  *  用紙の F 値が 0.1 以上で、全体の範囲より 0.05 以上劣らなければ用紙。PC の見本 516 個 (用紙の記録のあるもの) で、全体になるのは
  *  地図を描いていない 01　位置図 など。左下を原点に置いた用紙は、原点を中心にした用紙と全体の
- *  両方より 0.05 以上よいとき (見本では 平面図（Ｈ１９）だけ) と、図形全体が左下の用紙にほぼ重なるとき (外ケーブル①②、0.3351)。縮小画像が無ければ、図形がほぼ原点を中心にした用紙に収まるときだけ */
+ *  両方より 0.05 以上よいとき (0.4500 までの 平面図（Ｈ１９）だけ。これは部分図の写しを描いていたためで、0.4501 からは原点を中心にした用紙。今は見本に無い) と、図形全体が左下の用紙にほぼ重なるとき (外ケーブル①②、0.3351)。縮小画像が無ければ、図形がほぼ原点を中心にした用紙に収まるときだけ */
 export function dczPickPaper(score: DczPaperScore | null, paper: Bounds2D, extents: Bounds2D): 'paper' | 'corner' | null {
   if (score) {
     if (score.corner >= 0.1 && score.corner >= score.paper + 0.05 && score.corner >= score.extents + 0.05) return 'corner';
