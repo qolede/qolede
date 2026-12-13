@@ -23,6 +23,11 @@ export const JwwInfo = {
       const sc = (v: number) => '1/' + (Math.round(v * 1000) / 1000).toLocaleString('ja-JP');
       out += row('縮尺', j.groups.map(x => x.g.toString(16).toUpperCase() + (x.name ? ' ' + x.name : '') + ' ' + sc(x.scale)).join('、'));
     }
+    // 【追加 0.4302】同じ位置に重なった違う文字 (消し忘れかもしれない所。どちらが正しいかは図面を見て確かめてもらう)
+    if (j?.overlaps?.count) {
+      const ex = j.overlaps.samples.map(s => s.map(t => '「' + (t.length > 20 ? t.slice(0, 20) + '…' : t) + '」').join('と')).join('、');
+      out += row('重なった文字', j.overlaps.count.toLocaleString('ja-JP') + ' か所 (同じ位置に違う文字があります。消し忘れかもしれません): ' + ex + (j.overlaps.count > j.overlaps.samples.length ? ' など' : ''));
+    }
     if (h.variable('$JWWTEXTENC') === 'UTF-8') out += row('文字コード', 'UTF-8 (Wine などで動かした Jw_cad の保存。書体名などは Shift_JIS のまま)');
     return out;
   }

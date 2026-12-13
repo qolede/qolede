@@ -419,6 +419,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     const body = JwwReader.readBody(reader, version, entityCount, hidden, true);
     let entities = body.entities;
     const { blocks, rasters, layers } = body;
+    const overlaps = JwwReader.overlappingTexts(entities, hidden);   // 【追加 0.4302】用紙に並べる前に数える
     const paper = JwwReader.paperSize(paperSizeCode);
     const paperW = paper ? paper.w : 0,
       paperH = paper ? paper.h : 0;
@@ -465,6 +466,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
       const marks = JwwReader.viewMarks(hdr.views, paper.w, paper.h);
       if (marks.length) doc._jww.marks = marks;
     }   // 【追加 0.1232】文字の背景   // 【追加 0.1231】描く順 (描く側の cad-renderer が使う。変えるときだけ)
+    if (overlaps.count) doc._jww.overlaps = overlaps;
     if (rasters.length) doc._sxfRasters = rasters;   // 【追加 0.1031】SXF のラスタと同じ経路で描く (app の formats/cad/sxf-raster)
     return { doc, ev: reader.ev };
   }
@@ -774,6 +776,35 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
       if (!layers[ln]) layers[ln] = new CadLayer(ln, CadColor.byIndex(7), !hidden.has(ln), true);
     }
     return { entities, blocks, rasters, layers };
+  }
+  // -------------------------------------------------------------------------------------------------
+  /**
+   * 【追加 0.4302】同じ位置に置かれた違う文字 (消し忘れの文字の上に新しい文字を書いた所。soul の jww-reader の罠 6)。
+   * Jw_cad の画面では後から書いた文字が上に重なり、人には見分けにくい。どちらが正しいかは決められないので、属性の欄で知らせるだけにする。
+   * 同じレイヤで、位置 (始点、用紙の mm) と角度が同じで、中身 (前後の空白を除く) が違う文字の組を数える。隠すレイヤの文字・空の文字は数えない。
+   * 中身まで同じ二重書き (他の CAD から写した図面に多い) は見た目が変わらないので数えない。
+   * 違うレイヤの同じ位置は数えない (レイヤを切り替えて見せる図面がある。ezjww の見本 Test5.jww はレイヤごとに違う文字を同じ位置に置く)
+   */
+  static overlappingTexts(entities: CadEntity[], hidden: Set<string>): { count: number; samples: string[][] } {
+    const at = new Map<string, Set<string>>();
+    for (const e of entities) {
+      if (!(e instanceof CadText) || hidden.has(e._props.layerName)) continue;
+      const t = e.text().trim();
+      if (!t) continue;
+      const p = e.position();
+      const key = e._props.layerName + '|' + Math.round(p.x * 1000) + ',' + Math.round(p.y * 1000) + ',' + Math.round((e.rotation() || 0) * 1000);
+      let set = at.get(key);
+      if (!set) at.set(key, set = new Set());
+      set.add(t);
+    }
+    const samples: string[][] = [];
+    let count = 0;
+    for (const set of at.values()) {
+      if (set.size < 2) continue;
+      count++;
+      if (samples.length < 5) samples.push([...set].slice(0, 3));
+    }
+    return { count, samples };
   }
   // -------------------------------------------------------------------------------------------------
   /**
