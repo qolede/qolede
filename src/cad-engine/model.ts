@@ -1470,6 +1470,8 @@ export function ownEntry<T>(table: Record<string, T> | null | undefined, name: s
  *  type: 0 不明・1 現場の格子・2 投影の格子 (平面直角など)・3 経緯度。design は図面の座標、ref は座標系での位置 (経緯度なら x = 経度・y = 緯度)。
  *  hScale は図面の 1 単位の m、north は図面の上での北の向き (単位ベクトル)。cs は座標系の定義 (CS-MAP の XML か名前)、rss は GeoRSS の地点 */
 export interface CadGeoData { ver: number; type: number; design: [number, number]; ref: [number, number]; hScale: number; hUnits: number; north: [number, number]; cs: string; rss: string }
+/** 【追加 0.4181】CadDocument.effectiveBounds の覚え (図面ごと) */
+const EFF_BOUNDS = new WeakMap<object, { key: string; blocks: unknown; ents: unknown; b: Bounds2D }>();
 export class CadDocument { // mathacad/model/CadDocument.java
   // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)
   declare _sxfRasters?: SxfRaster[];
@@ -1605,6 +1607,18 @@ export class CadDocument { // mathacad/model/CadDocument.java
    * INSERT entities with extreme scale factors that would make content invisible.
    */
   effectiveBounds() {
+    // 【追加 0.4181】同じ図面で何度も呼ばれる (開くときに合わせる・図枠を探す・はみ出しの確かめ・大きさが変わるたびの合わせ直しで 3〜5 回)。
+    //   図形の数・ブロックの表・(表示しないレイヤを除く図面は) レイヤの表示が同じなら前の答えの写しを返す。0.4171 までは毎回すべての図形と
+    //   頂点を見直し、DM の 48 万頂点の図面で 1 回 15〜20 ms かかった
+    const key = this._entities.length + '|' + (this._boundsSkipHidden ? Object.keys(this._layers).filter(n => this._layers[n]?.visible === false).join('\u0000') : '');
+    //   覚えは図面の外の表に置く (Worker から送る図面の中身を変えない)
+    const c = EFF_BOUNDS.get(this);
+    if (c && c.key === key && c.blocks === this._blocks && c.ents === this._entities) return new Bounds2D(c.b.minX, c.b.minY, c.b.maxX, c.b.maxY);
+    const b = this._effectiveBoundsNow();
+    EFF_BOUNDS.set(this, { key, blocks: this._blocks, ents: this._entities, b });
+    return new Bounds2D(b.minX, b.minY, b.maxX, b.maxY);
+  }
+  _effectiveBoundsNow() {
     let result = this.bounds();
     let baseArea = result.width() * result.height();
     // 【追加 0.3432】寸法のブロック (図面の座標で描いてある) の線・文字も範囲に入れる。0.3431 までは寸法の定義点だけで、寸法の文字や
