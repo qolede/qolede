@@ -130,6 +130,9 @@ try {
     for (const n of names.slice(2)) {
       await open(n);
       await redraw();
+      // 【追加 0.4221】見本の一覧も IfcOpenShell の取り直しが終わってから書く (0.4201 までは取り直しの途中の「取り直しています…」と、
+      //   取り直す前の知らせ・物の数を書くことがあり、同じ版でも回ごとに一覧が違った)。待ちきれなければその時の様子を書く
+      await page.waitForFunction(() => !/取り直しています/.test(document.querySelector('#view-md .ifc-gl-info')?.textContent || ''), null, { timeout: 120000 }).catch(() => {});
       const r = await page.evaluate(() => {
         const t = document.querySelector('#view-md .ifc-gl-info').textContent;
         return { info: t.split(' ・ ドラッグ')[0], note: document.getElementById('text-note').textContent };
