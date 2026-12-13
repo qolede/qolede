@@ -874,7 +874,9 @@ function listRecords({ nRows, U32, B, X, Y, isHead }: DczRows, grp: DczGroups | 
       //   【ヒント】と 1〜7 の文字を、動かす前の位置 (3 mm 下) にも描いて二重にしていた (作者の知らせ。DynaCAD ビューアは 1 組だけ)
       recs.push({ t: B(r, 0), r, n, part: (B(r, 2) & 0x20) !== 0, hidden: (B(r, 3) & 0x40) === 0 });
       r += U32(r, 4);
-    } else if (isIndex(r) && !(grp && r === grp.q)) { end = r; meta.extraRows = nRows - r; break; }
+    // 【変更 0.4081】まとまりの表の行 (「種類 (0・0x200・4)、始まり、行数」) の途中にも、種類 0 の行の後に 0x200 の行が 3 つ続く所がある。
+    //   0.4080 までは表の始まりの行だけを除いていたので、p1-9 (PU3) では表の途中を後ろの索引と見て、そこから先 (寸法・ハッチングなど) を描いていなかった
+    } else if (isIndex(r) && !(grp && r >= grp.q && r < grp.base)) { end = r; meta.extraRows = nRows - r; break; }
     else r++;
   }
   return recs;

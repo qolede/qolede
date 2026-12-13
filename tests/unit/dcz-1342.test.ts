@@ -429,6 +429,25 @@ describe('DczReader 0.1677', () => {
     expect(doc._dcz?.extraRows).toBe(0);
   });
 
+  // 【追加 0.4081】表の途中の「種類 0 の行の後に 0x200 の行が 3 つ」を後ろの索引と見て、そこから先を描いていなかった (p1-9 PU3)
+  test('まとまりの表の途中の種類 0 の行を、後ろの索引と見ない', () => {
+    nextId = 1;
+    ParseWarn.reset();
+    const gs = [0, 1, 2, 3, 4, 5, 6].map(k => line([0, 10 * k], [50, 10 * k]));
+    const table = groupTable(gs);
+    table[3] = u32(table[3], 0, 0);   // 3 つ目のまとまりの種類を 0 に (後ろに 0x200 の行が 3 つ続く)
+    const rows = [
+      ...layers(['テスト']),
+      ...ref(0x90, 1), ...ref(0x90, 7),
+      ...table,
+      ...line([0, 99], [50, 99]),
+    ];
+    const doc = DczReader.parse(build(rows));
+    const ls = doc._entities.filter(e => e instanceof CadLine) as CadLine[];
+    expect(ls.map(l => l.start().y).sort((a, b) => a - b)).toEqual([0, 60, 99]);
+    expect(doc._dcz?.extraRows).toBe(0);
+  });
+
   test('ハッチング (0x94): 種類 11 は境界 (0x91) を塗り、模様はまとまりの中の線分 (0x98) を描く', () => {
     nextId = 1;
     ParseWarn.reset();
