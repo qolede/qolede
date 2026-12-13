@@ -191,6 +191,15 @@ export const JwcReader = {
     return out;
   },
   // -------------------------------------------------------------------------------------------------
+  /**
+   * 【追加 0.4301】拡張子が jww・jws のファイルを図面にする。中身が DOS 版の JWC (先頭 jw_cad(c)data) なら JWC として読み、
+   * それ以外は JwwReader (JWW・JWS) に渡す。拡張子が .jww で中身が JWC のファイルがある (soul の jww-reader の実装メモ 6)
+   */
+  async parseJww(buffer: ArrayBuffer, fileName: string | null = null): Promise<CadDocument> {
+    const head = new Uint8Array(buffer, 0, Math.min(buffer.byteLength, FAMILY.length));
+    return JwcReader.isJwc(head) ? JwcReader.parse(buffer, fileName) : JwwReader.parse(buffer, fileName);
+  },
+  // -------------------------------------------------------------------------------------------------
   /** JWC を図面にする。中身が JWW (先頭 JwwData.) なら JWW として読む (拡張子が jwc の JWW) */
   async parse(buffer: ArrayBuffer, fileName: string | null = null): Promise<CadDocument> {
     const u8 = new Uint8Array(buffer);
