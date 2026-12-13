@@ -12,7 +12,7 @@
 // 重いもの (3D の形・点群の LAS 以外・音声の WAV 以外) は、図面・文書の縮小画像の列を待たせないよう、別の列 (thumbnails の ThumbSideLane) で 1 つずつ作る。
 // どれも作れなければ false を返し、呼んだ側が今までどおりの縮小画像 (文字) か絵の印にする。
 // =================================================================================================
-import { AUDIO_THUMB_BYTES, AUDIO_THUMB_RATE, AUDIO_THUMB_WAV_BLOCKS, ARCHIVE_THUMB_BYTES, GEO_THUMB_BYTES, GEOM_THUMB_MESH_BYTES, GEOM_THUMB_MS, GEOM_THUMB_STEP_BYTES, GML_SNIFF_BYTES, GRID_THUMB_BYTES,
+import { AUDIO_THUMB_BYTES, AUDIO_THUMB_RATE, AUDIO_THUMB_WAV_BLOCKS, AUDIO_THUMB_WAV_WHOLE_BYTES, ARCHIVE_THUMB_BYTES, GEO_THUMB_BYTES, GEOM_THUMB_MESH_BYTES, GEOM_THUMB_MS, GEOM_THUMB_STEP_BYTES, GML_SNIFF_BYTES, GRID_THUMB_BYTES,
   POINT_THUMB_BYTES, POINT_THUMB_LAS_BLOCKS, POINT_THUMB_LAZ_BYTES, POINT_THUMB_POINTS } from '../../common/limits';
 import type { ThumbPixels } from '../../common/geom-thumb';
 import { renderPointsThumb } from '../../common/geom-thumb';
@@ -323,12 +323,14 @@ export async function wavPeaks(file: File, cols: number): Promise<Wave | null> {
     : bytes === 3 ? ((d.getUint8(o) | (d.getUint8(o + 1) << 8) | (d.getInt8(o + 2) << 16)) / 8388608) : d.getInt32(o, true) / 2147483648;
   const lo = new Float32Array(cols), hi = new Float32Array(cols);
   const per = Math.max(1, Math.min(Math.floor(frames / cols), 2048));   // 1 か所で読む数
+  // 【追加 0.4561】音のデータが小さければ 1 回で読む (512 か所を 1 つずつ待って読むと、2.8 MB の WAV で 66 ms、1 回なら 3 ms。拾う所は同じ)
+  const whole = frames * align <= AUDIO_THUMB_WAV_WHOLE_BYTES ? await file.slice(dataAt, dataAt + frames * align).arrayBuffer() : null;
   for (let c = 0; c < cols; c++) {
     const f0 = Math.floor(c * frames / cols);
-    const buf = await file.slice(dataAt + f0 * align, dataAt + Math.min(frames, f0 + per) * align).arrayBuffer();
-    const d = new DataView(buf);
+    const a = f0 * align, b = Math.min(frames, f0 + per) * align;
+    const d = whole ? new DataView(whole, a, b - a) : new DataView(await file.slice(dataAt + a, dataAt + b).arrayBuffer());
     let mn = 0, mx = 0;
-    for (let o = 0; o + bytes <= buf.byteLength; o += align) { const v = sample(d, o); if (v < mn) mn = v; if (v > mx) mx = v; }
+    for (let o = 0; o + bytes <= d.byteLength; o += align) { const v = sample(d, o); if (v < mn) mn = v; if (v > mx) mx = v; }
     lo[c] = mn; hi[c] = mx;
   }
   return { lo, hi, seconds: frames / rate };
@@ -338,9 +340,11 @@ async function adpcmPeaks(file: File, h: WavHead, cols: number): Promise<Wave | 
   if (!blocks) return null;
   const lo = new Float32Array(cols), hi = new Float32Array(cols);
   let samples = 0;
+  // 【追加 0.4561】小さければ 1 回で読む (wavPeaks と同じ)
+  const whole = h.dataLen <= AUDIO_THUMB_WAV_WHOLE_BYTES ? new Uint8Array(await file.slice(h.dataAt, h.dataAt + h.dataLen).arrayBuffer()) : null;
   for (let c = 0; c < cols; c++) {
-    const k = Math.floor(c * blocks / cols), off = h.dataAt + k * h.blockAlign;
-    const s = adpcmBlock(h, new Uint8Array(await file.slice(off, Math.min(h.dataAt + h.dataLen, off + h.blockAlign)).arrayBuffer()));
+    const k = Math.floor(c * blocks / cols), rel = k * h.blockAlign, end = Math.min(h.dataLen, rel + h.blockAlign);
+    const s = adpcmBlock(h, whole ? whole.subarray(rel, end) : new Uint8Array(await file.slice(h.dataAt + rel, h.dataAt + end).arrayBuffer()));
     let mn = 0, mx = 0;
     for (let i = 0; i < s.length; i += h.channels) { const v = s[i] / 32768; if (v < mn) mn = v; if (v > mx) mx = v; }
     lo[c] = mn; hi[c] = mx;
