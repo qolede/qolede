@@ -14,7 +14,7 @@ import { DwgHelpers } from './dwg-helpers';   // 【変更 0.1088】dwg.ts を�
 import { appendEdge, arcEdgePoints, bulgePathPoints, ellipseEdgePoints, mpolygonParts, splineEdgePoints } from './dwg-hatch';
 import type { CadEntity } from './model';
 import { SplineEvaluator } from './transform';   // 【追加 0.968】通過点だけのスプライン (C-1)
-import { annotArrow, annotRawColor, buildArcText, buildMesh, buildMLeader, buildOleFrame, buildTolerance, buildUnderlay, mtextBackground, obliqueDeg } from './annot';   // 【追加 0.971】
+import { annotRawColor, leaderArrow, buildArcText, buildMesh, buildMLeader, buildOleFrame, buildTolerance, buildUnderlay, mtextBackground, obliqueDeg } from './annot';   // 【追加 0.971】
 import type { MLeaderLine } from './annot';
 import { proxyBytesFromDxf, proxyGraphicsEntities } from './proxy-graphics';   // 【追加 0.1086】代理図形
 import { acisReveal, acisWireframe, parseAcis } from './acis';   // 【追加 0.1089】3D のソリッド・リージョンの形 (ACIS)
@@ -1674,9 +1674,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     // (無ければ塗りつぶした閉じた矢印)。拡張データの DSTYLE の上書きも見る。0.970 までは矢印を描かなかった
     if (this.getNum(codes, 71, 1) === 1) {
       const dv = this.dimVarsOf(codes, 3);
-      let k = 1;
-      while (k < verts.length - 1 && verts[k].point.x === verts[0].point.x && verts[k].point.y === verts[0].point.y) k++;
-      const arrow = annotArrow(verts[0].point, verts[k].point, dv.asz * dv.scale, dv.ldrBlk, p);
+      const arrow = leaderArrow(verts.map(v => v.point), dv.asz * dv.scale, dv.ldrBlk, p);   // 【変更 0.4061】短い線には描かない
       if (arrow.length) return [line, ...arrow];
     }
     return line;

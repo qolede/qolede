@@ -21,7 +21,7 @@ import { SplineEvaluator } from './transform';   // 【追加 0.968】通過点�
 import { readDwgCmc, readDwgDimStyleSizes, readDwgEmbeddedMtext, readDwgMLeader, skipDwgEmbeddedMtextTail } from './dwg-annot';   // 【追加 0.973】
 import type { DwgMLeader } from './dwg-annot';
 import { CadWipeout, CadXline } from './model';   // 【追加 0.973】
-import { annotArrow, buildMesh, buildMLeader, buildOleFrame, buildTolerance, buildUnderlay, mtextBackground, obliqueDeg } from './annot';   // 【追加 0.973】DXF (0.971) と共通の組み立て
+import { buildMesh, leaderArrow, buildMLeader, buildOleFrame, buildTolerance, buildUnderlay, mtextBackground, obliqueDeg } from './annot';   // 【追加 0.973】DXF (0.971) と共通の組み立て
 import { proxyGraphicsEntities } from './proxy-graphics';   // 【追加 0.1086】代理図形
 import { acisWireframe, parseAcis, parseSab } from './acis';   // 【追加 0.1089】3D のソリッドの形 (ACIS)
 // 【追加 0.319】型。ハンドルの参照 (readHandle の結果)
@@ -1156,9 +1156,7 @@ export class BaseDwgParser {
       const hv = this.headerVars;
       const scale = ds && ds.scale > 0 ? ds.scale : hv?.dimScale && hv.dimScale > 0 ? hv.dimScale : 1;
       const asz = L.asz > 0 ? L.asz : ds && ds.asz > 0 ? ds.asz : hv?.dimAsz && hv.dimAsz > 0 ? hv.dimAsz : 2.5;
-      let k = 1;
-      while (k < L.pts.length - 1 && L.pts[k].x === L.pts[0].x && L.pts[k].y === L.pts[0].y) k++;
-      const arrow = annotArrow(L.pts[0], L.pts[k], asz * scale, ds ? ds.ldrBlk : null, props);
+      const arrow = leaderArrow(L.pts, asz * scale, ds ? ds.ldrBlk : null, props);   // 【変更 0.4061】短い線には描かない
       return arrow.length ? [line, ...arrow] : line;
     }
     if (pend && pend.kind === 'underlay' && pend.ul) {   // 【追加 0.1225】下敷きの枠と名前 (DXF と同じ組み立て)
