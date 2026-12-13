@@ -69,6 +69,7 @@ describe.skipIf(!has)('occt-import-js', () => {
     expect(convertOcct(await read('brep', 'cax-if-brep/as1_pe_203.brep')).parts.length).toBe(18);
   }, 60000);
   test('壊れたファイルは success が偽 (例外にしない)', async () => {
+    if (!occt) await read('step', 'cube-10x10mm/Cube 10x10.stp');   // 【追加 0.4601】部品を読み込む (0.4581 までは前の試験が読み込んだ部品を使い、この試験だけを回すと null で落ちた)
     const r = occt!.ReadFile('step', new TextEncoder().encode('ISO-10303-21;\nHEADER;\nENDSEC;\nDATA;\n#1=FOO();\nENDSEC;\nEND-ISO-10303-21;\n'), {});
     expect(r.success).toBe(false);
   }, 60000);

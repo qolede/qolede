@@ -29,6 +29,7 @@ describe('R2 大きな図面の「開く」は、同じ位置・同じ名前で�
   const rec = (id: string, size: number, lastModified: number): FileRec => ({ id, name: 'a.dcz', type: 'cad', file: { size, lastModified, name: 'a.dcz' } as any, attrHtml: '', tooltip: '' } as FileRec);
   const big = CAD_FILE_BYTES + 1;
   test('押したファイルはすぐ読む (上限 1 GB)', () => {
+    BigCad.ok.clear();   // 【追加 0.4601】覚えは空から (0.4581 までは次の試験が先に回ると、その試験で押した「開く」の覚えが残って落ちた)
     const a = rec('root/DRAWING/a.dcz', big, 1000);
     expect(BigCad.needsAsk(a, big)).toBe(true);
     expect(BigCad.maxBytes(a)).toBe(CAD_FILE_BYTES);

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // 【追加 0.768】ファイルの順序を変えたときの状態 (左ツリーソート_実装仕様書 6 節・7 節の T09・T10・T12)。
 // TreeMode.reorder が、選択・開いているフォルダ・検索語を保ち、索引 (childIds) と前後の移動 (treeNeighborIndex・NavScope) を新しい順にするか。
-import { beforeAll, describe, expect, test } from 'vitest';
+import { beforeEach, describe, expect, test } from 'vitest';
 import { AppState } from '../../src/app/base/app-state';
 import { TreeMode } from '../../src/app/delivery/class-tree';
 import { NavScope, treeNeighborIndex } from '../../src/app/shell/navigation';
@@ -17,7 +17,8 @@ const folderTree = [d('root', [d('root/F1', [f('root/F1/c.jpg'), f('root/F1/a.jp
 const groupTree = [d('root', [d('root::g::G1', [f('root/F2/y.jpg'), f('root/F1/c.jpg'), f('root/F1/a.jpg')], true), d('root::g::G2', [f('root/F2/x.jpg'), f('root/F1/b.jpg')], true)])];
 const fileIds = ['root/F1/c.jpg', 'root/F1/a.jpg', 'root/F1/b.jpg', 'root/F2/y.jpg', 'root/F2/x.jpg'];
 
-beforeAll(() => {
+// 【変更 0.4601】試験ごとに作り直す (0.4581 までは beforeAll で、前の試験の並べ方 (ファイル名順) が残ると、試験の順で T09・T10 が落ちた)
+beforeEach(() => {
   document.body.innerHTML = '<div id="start-screen"></div><div id="workspace"></div><div id="toolbar"></div><div id="statusbar"></div>' +
     '<div id="zone-left"></div><div id="zone-right"></div><div id="sidebar"><div id="file-tree" tabindex="0"></div></div><input id="tb-search">';
   document.getElementById('sidebar')!.prepend(FileOrder.buildUi());
