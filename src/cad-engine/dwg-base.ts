@@ -72,7 +72,7 @@ interface DwgPending {
 // 【追加 0.1171】MPOLYGON 1006 (AutoCAD Map などの多角形。0.1170 までは描かなかった)
 // 【追加 0.1214】MESH 1011・HELIX 1012
 // 【追加 0.1225】PDFUNDERLAY 1007・DWFUNDERLAY 1008・DGNUNDERLAY 1009 (下敷き)
-const CLASS_TYPE: Record<string, number> = { LWPOLYLINE: 77, LWPLINE: 77, HATCH: 78, LAYOUT: 82, IMAGE: 1001, WIPEOUT: 1002, ARC_DIMENSION: 1003, MULTILEADER: 1004, ACAD_TABLE: 1005, MPOLYGON: 1006, PDFUNDERLAY: 1007, DWFUNDERLAY: 1008, DGNUNDERLAY: 1009, MESH: 1011, HELIX: 1012, LARGE_RADIAL_DIMENSION: 1013, ARCALIGNEDTEXT: 1014 };   // 【追加 0.4143】1014 円弧に沿う文字   // 【追加 0.4142】1013 折り曲げ半径寸法
+const CLASS_TYPE: Record<string, number> = { LWPOLYLINE: 77, LWPLINE: 77, HATCH: 78, LAYOUT: 82, IMAGE: 1001, WIPEOUT: 1002, ARC_DIMENSION: 1003, MULTILEADER: 1004, ACAD_TABLE: 1005, MPOLYGON: 1006, PDFUNDERLAY: 1007, DWFUNDERLAY: 1008, DGNUNDERLAY: 1009, MESH: 1011, HELIX: 1012, LARGE_RADIAL_DIMENSION: 1013, ARCALIGNEDTEXT: 1014, POSITIONMARKER: 1015 };   // 【追加 0.4146】1015 地理位置の印   // 【追加 0.4143】1014 円弧に沿う文字   // 【追加 0.4142】1013 折り曲げ半径寸法
 /** LAYOUT から読んだシートの名前・タブ順・用紙 */
 export interface DwgLayoutInfo { name: string; tab: number; paperW: number; paperH: number; plotRot: number; units: number; margins: number[]; }
 // =================================================================================================
@@ -994,7 +994,7 @@ export class BaseDwgParser {
   }
   static SOLID_CLASS = /SURFACE$|^MESH$|^3DSOLID$|^REGION$|^BODY$/;
   // 【変更 0.973】3 ATTDEF・40 RAY・41 XLINE・46 TOLERANCE・1003 ARC_DIMENSION・1004 MULTILEADER・1005 ACAD_TABLE を足した
-  static DRAWN = new Set([1, 2, 3, 7, 8, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 34, 35, 36, 40, 41, 44, 45, 46, 47, 77, 78, 1001, 1002, 1003, 1004, 1005, 1006, 74, 1011, 1012, 1007, 1008, 1009, 1013, 1014, 33, 43]);   // 【変更 0.4144】33 SHAPE (印だけ)。【変更 0.4145】43 OLEFRAME (R13・R14 の OLE、枠だけ)   // 【変更 0.1214】74 OLE2FRAME・1011 MESH・1012 HELIX。【変更 0.1225】1007〜1009 下敷き
+  static DRAWN = new Set([1, 2, 3, 7, 8, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 34, 35, 36, 40, 41, 44, 45, 46, 47, 77, 78, 1001, 1002, 1003, 1004, 1005, 1006, 74, 1011, 1012, 1007, 1008, 1009, 1013, 1014, 33, 43, 1015]);   // 【変更 0.4144】33 SHAPE (印だけ)。【変更 0.4145】43 OLEFRAME (R13・R14 の OLE、枠だけ)   // 【変更 0.1214】74 OLE2FRAME・1011 MESH・1012 HELIX。【変更 0.1225】1007〜1009 下敷き
   // -------------------------------------------------------------------------------------------------
   // 【追加 0.580】図形の配列も 1 つも、列へ足す
   static collectEntity(ents: CadEntity[], e: CadEntity | CadEntity[] | null) {
@@ -1582,8 +1582,9 @@ export class BaseDwgParser {
     if (type === 1011) return this._entMesh(o);
     if (type === 74) return this._entOleFrame(o);
     if (type === 43) return this._entOleFrameR13(o);   // 【追加 0.4145】R13・R14 の OLE (OLEFRAME)
-    if (type === 1014) return this._entArcText(o);
-    if (type === 33) return this._entShape(o);   // 【追加 0.4144】形 (SHAPE) の印   // 【追加 0.4143】円弧に沿う文字 (ARCALIGNEDTEXT)
+    if (type === 1015) return this._entPositionMarker(o);   // 【追加 0.4146】地理位置の印 (GEOPOSITIONMARKER、クラスの名前は POSITIONMARKER)
+    if (type === 1014) return this._entArcText(o);   // 【追加 0.4143】円弧に沿う文字 (ARCALIGNEDTEXT)
+    if (type === 33) return this._entShape(o);   // 【追加 0.4144】形 (SHAPE) の印
     return null;
   }
   /** 【追加 0.1634】文字列を読む: R2007 以降は文字列のストリーム (0.1633 までは parseEntityBody の中の T) */
@@ -2336,6 +2337,37 @@ export class BaseDwgParser {
     const p = r.read3BD(), size = r.readBD(), rot = r.readBD();
     const out = buildShapeMark(new Point2D(p[0], p[1]), size, rot * 180 / Math.PI, entityP0());
     if (out) ParseWarn.shapes++;
+    return out;
+  }
+  /**
+   * 【追加 0.4146】地理位置の印 (GEOPOSITIONMARKER、R2014 から。クラスの DXF 名は POSITIONMARKER)。0.4145 までは何も出さなかった。
+   * 並びは LibreDWG (GPL-3.0) の dwg2.spec: 版 BL・位置 3BD・半径 BD・メモ T・引出しの隙間 BD・文字を見せる B・揃え RC・枠の文字 B
+   * (立てば埋め込みの MTEXT。R2018 の複数行の属性と同じ欄)。LibreDWG でも見本で確かめていない (debugging の扱い) ので、値が壊れていれば
+   * 描かない。描くのは 位置の円 (半径)・文字 (埋め込みの MTEXT か、無ければメモ)・位置から文字への線
+   */
+  _entPositionMarker(o: DwgEntityHead): DwgEntityBody {
+    const r = o.r, T = () => this._entT(o);
+    r.readBL();
+    const p = r.read3BD(), rad = r.readBD();
+    const notes = T();
+    r.readBD();
+    const visible = r.readBit();
+    r.readUnsignedByte();
+    const framed = r.readBit();
+    let em: ReturnType<typeof readDwgEmbeddedMtext> | null = null;
+    if (framed) { try { em = readDwgEmbeddedMtext(r, T); } catch (e) { ParseWarn.skip('BaseDwgParser.positionMarker', e); } }
+    if (!p.every(x => Number.isFinite(x) && Math.abs(x) < 1e12) || !(rad >= 0 && rad < 1e12)) return null;
+    const P0 = entityP0, at = new Point2D(p[0], p[1]);
+    const out: CadEntity[] = [new CadPoint(at, P0())];
+    if (rad > 0) out.push(new CadCircle(at, rad, P0()));
+    const text = (em && em.text) || notes;
+    if (visible && text) {
+      const ok = em && em.ins.every(x => Number.isFinite(x));
+      const tp = ok ? new Point2D(em!.ins[0], em!.ins[1]) : new Point2D(p[0] + (rad || 1), p[1] + (rad || 1));
+      const h = em && em.height > 0 ? em.height : (rad > 0 ? rad : 2.5);
+      if (tp.x !== at.x || tp.y !== at.y) out.push(new CadLine(at, tp, P0()));
+      out.push(new CadMtext(tp, h, text, 0, em ? em.width : 0, em && em.attachment >= 1 && em.attachment <= 9 ? em.attachment : 7, "", P0()));
+    }
     return out;
   }
   /**
