@@ -72,7 +72,7 @@ interface DwgPending {
 // 【追加 0.1171】MPOLYGON 1006 (AutoCAD Map などの多角形。0.1170 までは描かなかった)
 // 【追加 0.1214】MESH 1011・HELIX 1012
 // 【追加 0.1225】PDFUNDERLAY 1007・DWFUNDERLAY 1008・DGNUNDERLAY 1009 (下敷き)
-const CLASS_TYPE: Record<string, number> = { LWPOLYLINE: 77, LWPLINE: 77, HATCH: 78, LAYOUT: 82, IMAGE: 1001, WIPEOUT: 1002, ARC_DIMENSION: 1003, MULTILEADER: 1004, ACAD_TABLE: 1005, MPOLYGON: 1006, PDFUNDERLAY: 1007, DWFUNDERLAY: 1008, DGNUNDERLAY: 1009, MESH: 1011, HELIX: 1012 };
+const CLASS_TYPE: Record<string, number> = { LWPOLYLINE: 77, LWPLINE: 77, HATCH: 78, LAYOUT: 82, IMAGE: 1001, WIPEOUT: 1002, ARC_DIMENSION: 1003, MULTILEADER: 1004, ACAD_TABLE: 1005, MPOLYGON: 1006, PDFUNDERLAY: 1007, DWFUNDERLAY: 1008, DGNUNDERLAY: 1009, MESH: 1011, HELIX: 1012, LARGE_RADIAL_DIMENSION: 1013 };   // 【追加 0.4142】1013 折り曲げ半径寸法
 /** LAYOUT から読んだシートの名前・タブ順・用紙 */
 export interface DwgLayoutInfo { name: string; tab: number; paperW: number; paperH: number; plotRot: number; units: number; margins: number[]; }
 // =================================================================================================
@@ -994,7 +994,7 @@ export class BaseDwgParser {
   }
   static SOLID_CLASS = /SURFACE$|^MESH$|^3DSOLID$|^REGION$|^BODY$/;
   // 【変更 0.973】3 ATTDEF・40 RAY・41 XLINE・46 TOLERANCE・1003 ARC_DIMENSION・1004 MULTILEADER・1005 ACAD_TABLE を足した
-  static DRAWN = new Set([1, 2, 3, 7, 8, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 34, 35, 36, 40, 41, 44, 45, 46, 47, 77, 78, 1001, 1002, 1003, 1004, 1005, 1006, 74, 1011, 1012, 1007, 1008, 1009]);   // 【変更 0.1214】74 OLE2FRAME・1011 MESH・1012 HELIX。【変更 0.1225】1007〜1009 下敷き
+  static DRAWN = new Set([1, 2, 3, 7, 8, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 34, 35, 36, 40, 41, 44, 45, 46, 47, 77, 78, 1001, 1002, 1003, 1004, 1005, 1006, 74, 1011, 1012, 1007, 1008, 1009, 1013]);   // 【変更 0.1214】74 OLE2FRAME・1011 MESH・1012 HELIX。【変更 0.1225】1007〜1009 下敷き
   // -------------------------------------------------------------------------------------------------
   // 【追加 0.580】図形の配列も 1 つも、列へ足す
   static collectEntity(ents: CadEntity[], e: CadEntity | CadEntity[] | null) {
@@ -1032,7 +1032,7 @@ export class BaseDwgParser {
     const selfH = o.selfH;
     const ent = ent0 as CadEntity | CadViewport;   // 【追加 0.1561】図形として使う所 (属性だけが来るのは _pend を置いたときで、下で別に扱う)
     const finish = (e: CadEntity | CadViewport) => DwgHelpers.setEntityProps(e, selfH, layerName, o.col, lineTypeName, o.lw, o.rgb, o.ltScale, o.tr);
-    if ((o.type >= 20 && o.type <= 26) || o.type === 1003) {   // 【変更 0.973】弧の長さの寸法 (1003) も同じ並び (DIMSTYLE・ブロック)
+    if ((o.type >= 20 && o.type <= 26) || o.type === 1003 || o.type === 1013) {   // 【変更 0.4142】折り曲げ半径寸法 (1013) も。【変更 0.973】弧の長さの寸法 (1003) も同じ並び (DIMSTYLE・ブロック)
       const d = ent0 as CadDimension;
       hr.readHandle();   // DIMSTYLE
       const blockName = this.readBlockHeaderName(DwgHelpers.resolveHandle(hr.readHandle(), selfH));
@@ -1565,7 +1565,7 @@ export class BaseDwgParser {
     if (type === 31 || type === 32) return this._entSolid(o);   // CadSolid (20.4.30 SOLID)・TRACE (【追加 0.580】同じ並び)
     if (type === 35) return this._entEllipse(o);   // CadEllipse (20.4.36 ELLIPSE)
     if (type === 36 || type === 1012) return this._entSpline(o);   // CadSpline (20.4.37 SPLINE)。【追加 0.1214】つる巻き (HELIX) も前半は SPLINE と同じ並び (LibreDWG の dwg2.spec)。軸などの後半は使わない (DXF も同じ)
-    if ((type >= 20 && type <= 26) || type === 1003) return this._entDimension(o);   // CadDimension各種(ORDINATE/LINEAR/ALIGNED/ANG3PT/ANG2LN/RADIUS/DIAMETER)・【追加 0.973】ARC_DIMENSION
+    if ((type >= 20 && type <= 26) || type === 1003 || type === 1013) return this._entDimension(o);   // CadDimension各種(ORDINATE/LINEAR/ALIGNED/ANG3PT/ANG2LN/RADIUS/DIAMETER)・【追加 0.973】ARC_DIMENSION
     if (type === 15 || type === 16) return this._entPolyline(o);   // 【追加 0.580】POLYLINE_2D・3D
     if (type === 29) return this._entPolyFaceMesh(o);   // 【追加 0.580】POLYLINE_PFACE
     if (type === 30) return this._entPolygonMesh(o);   // 【追加 0.580】POLYLINE_MESH
@@ -2029,7 +2029,8 @@ export class BaseDwgParser {
       23: 5,
       24: 2,
       25: 4,
-      26: 3
+      26: 3,
+      1013: 4   // 【追加 0.4142】折り曲げ半径寸法は半径として扱う (絵は寸法のブロック)
     };
     const dimType = dimTypeMap[type] !== undefined ? dimTypeMap[type] : 0;
     // 【追加 0.580】種類ごとの尾部。寸法のブロックが無い図面でも、定義点から寸法線を引ける
@@ -2037,7 +2038,11 @@ export class BaseDwgParser {
     const P3 = () => r.read3BD();
     const toP = (a: number[]) => new Point2D(a[0], a[1]);
     try {
-      if (type === 1003) {               // 【追加 0.973】弧の長さ (仕様書 20.4.19): 寸法線の弧の点・延長線 1・2・中心・部分か・始め・終わりの角度・引出線
+      if (type === 1013) {               // 【追加 0.4142】折り曲げ半径寸法 (LARGE_RADIAL_DIMENSION): 定義点・弦の点・折り曲げの角度・仮の中心・折り曲げの点 (LibreDWG の dwg.spec)
+        const a = P3();
+        P3(); r.readBD(); P3(); P3();
+        def = a;
+      } else if (type === 1003) {               // 【追加 0.973】弧の長さ (仕様書 20.4.19): 寸法線の弧の点・延長線 1・2・中心・部分か・始め・終わりの角度・引出線
         const c = P3(), a = P3(), b = P3();
         P3();
         r.readBit(); r.readBD(); r.readBD(); r.readBit(); P3(); P3();
