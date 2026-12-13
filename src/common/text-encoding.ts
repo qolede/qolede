@@ -237,6 +237,20 @@ function utf16Plausible(s: Uint8Array): 'utf-16le' | 'utf-16be' | null {
  * 【追加 0.2501】文字コードを推し量る (上の順)。u8 はファイル全体か、使う側が読んだ先頭。答えは TextDecoder に渡せる名前と理由。
  * 宣言の名前で TextDecoder が作れないものは、宣言を使わず推し量る。
  */
+/** 【追加 0.4321】from から後ろで最初に 0x80 以上のバイトの位置 (無ければ長さ)。並びの揃った所は 4 バイトずつ見る */
+export function firstHigh(u: Uint8Array, from: number) {
+  const n = u.length;
+  let p = from;
+  while (p < n && ((u.byteOffset + p) & 3)) { if (u[p] >= 0x80) return p; p++; }
+  if (p + 4 <= n) {
+    const w = new Uint32Array(u.buffer, u.byteOffset + p, (n - p) >> 2);
+    let i = 0;
+    while (i < w.length && !(w[i] & 0x80808080)) i++;
+    p += i * 4;
+  }
+  while (p < n && u[p] < 0x80) p++;
+  return p;
+}
 export function detectTextEncoding(u8: Uint8Array): TextEncodingGuess {
   const bom = bomEncoding(u8);
   if (bom) return { enc: bom, why: 'BOM' };
@@ -248,12 +262,10 @@ export function detectTextEncoding(u8: Uint8Array): TextEncodingGuess {
   if (meta) return { enc: meta, why: 'HTML の meta charset' };
   // 見る範囲
   let s = u8.subarray(0, Math.min(u8.length, TEXT_SNIFF_BYTES));
-  let k = 0;
-  while (k < s.length && s[k] < 0x80) k++;
+  const k = firstHigh(s, 0);   // 【変更 0.4321】4 バイトずつ見る (0.4303 までは 1 バイトずつ。ASCII だけの 29 MB の IFC で 33 → 10 ms)
   if (k >= s.length && s.length < u8.length) {
     // 先頭 4 MB は ASCII だけ。後ろで最初に ASCII でない字の出る行から 4 MB を見る (E4)
-    let p = s.length;
-    while (p < u8.length && u8[p] < 0x80) p++;
+    const p = firstHigh(u8, s.length);
     if (p < u8.length) {
       const from = u8.lastIndexOf(0x0A, p) + 1;
       s = u8.subarray(from, Math.min(u8.length, from + TEXT_SNIFF_BYTES));
@@ -274,8 +286,7 @@ export function detectTextEncoding(u8: Uint8Array): TextEncodingGuess {
     if (le && okU('utf-16le')) return { enc: 'utf-16le', why: '推定 (0 のバイトの並び)' };
     if (be && okU('utf-16be')) return { enc: 'utf-16be', why: '推定 (0 のバイトの並び)' };
   }
-  let high = false;
-  for (let i = 0; i < s8.length; i++) if (s8[i] >= 0x80) { high = true; break; }
+  const high = firstHigh(s8, 0) < s8.length;
   if (!high) {
     const j = jisEscapes(s8);
     if (j === 'ext') return { enc: 'iso-2022-jp', why: '推定 (JIS のエスケープ。JIS X 0212・0213 の字は読めない)' };

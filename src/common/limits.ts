@@ -362,7 +362,9 @@ export const CAD_GRID_GAP_SCAN = 64;                 // 飛ばした図形に描
 export const CAD_SLICE_CHECK = 255;                  // 区切って描くとき、時刻を見る間隔 (図形の数 - 1。2 のべき - 1)
 export const CAD_SLICE_MS = 12;                      // 区切って描くとき、1 コマに描く時間
 export const CAD_PROGRESSIVE_MS = 60;                // 描くのにこれより長くかかった図面は、動かす間は前の絵をずらして見せ、裏で区切って描く
-export const CAD_FIRST_SLICE_ENTS = 100000;          // 【追加 0.2081】描く図形がこれより多い図面は、開いて最初の絵から区切って描く (画面を止めない)
+export const CAD_FIRST_SLICE_ENTS = 30000;           // 【追加 0.2081】描く図形がこれより多い図面は、開いて最初の絵から区切って描く (画面を止めない)。
+                                                     // 【変更 0.4321】10 万 → 3 万 (約 0.1 秒かかる重さ)。折れ線の頂点も CAD_VERTEX_WEIGHT 個で 1 つと数える
+export const CAD_VERTEX_WEIGHT = 16;                // 【追加 0.4321】折れ線の頂点いくつで図形 1 つ分の重さとみるか
 export const CAD_FIRST_SLICE_MS = 40;                // 【追加 0.2081】そのとき 1 コマに描く時間 (動かす間の CAD_SLICE_MS より長め。描き終えるまでの時間をほとんど延ばさない)
 // 【追加 0.1170】図枠を見つける (formats/cad/cad-frames。ezpzfile-cad の src/cad/frames.ts)
 export const CAD_FRAME_PAIRS = 4_000_000;            // 横線の組を調べる数 (横線の数の 2 乗)。超えたら別々の 4 本の四角は探さない
