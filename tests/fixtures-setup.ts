@@ -15,7 +15,27 @@ const MAKERS: [string, string][] = [
   ['fmt-make.mjs', 'fmt'],
 ];
 
+// 【追加 0.4361】snapshot (tests/unit/__snapshots__。.gitignore で各自の手元にだけある) は、書いた時の版を .version に控え、版が変わっていたら
+//   消して書き直させる。0.4341 までは、ずっと前に書いた snapshot が手元に残った作業場所で、その後に版で意図して変えた所 (IFC を読む間隔の
+//   0.3981 など) のために data-tree-net・reader-trace・html-migrate が落ち、新しく作った作業場所では通るという食い違いが出ていた。
+//   同じ版の間 (直している途中) の変化は今までどおり見つかる
+const SNAPS = path.resolve(__dirname, 'unit', '__snapshots__');
+export function snapshotAppVersion(): string {
+  const m = /APP_VERSION = '([\d.]+)'/.exec(fs.readFileSync(path.resolve(__dirname, '..', 'src', 'scripts', 'landing.ts'), 'utf8'));
+  return m ? m[1] : '';
+}
+export function resetStaleSnapshots(dir = SNAPS, ver = snapshotAppVersion()) {
+  if (!ver || !fs.existsSync(dir)) return false;
+  const stamp = path.join(dir, '.version');
+  const old = fs.existsSync(stamp) ? fs.readFileSync(stamp, 'utf8').trim() : '';
+  if (old === ver) return false;
+  for (const f of fs.readdirSync(dir)) if (f.endsWith('.snap')) fs.rmSync(path.join(dir, f));
+  fs.writeFileSync(stamp, ver + '\n');
+  return true;
+}
+
 export default function setup() {
+  resetStaleSnapshots();
   for (const [script, out] of MAKERS) {
     if (fs.existsSync(path.join(FX, out))) continue;
     execFileSync(process.execPath, [path.join(FX, script)], { stdio: 'ignore' });
