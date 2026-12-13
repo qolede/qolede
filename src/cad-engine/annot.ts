@@ -172,6 +172,15 @@ export function buildOleFrame(a: Point2D, b: Point2D, name: string, p: EntityPro
     new CadText(new Point2D(Math.min(a.x, b.x) + h * 0.5, Math.max(a.y, b.y) - h * 1.5), h, "[OLE] " + (name || "OLE").replace(/[\x00-\x1f]/g, ""), 0, 1, "", 0, 0, null, p)];
 }
 
+/** 【追加 0.4144】形 (SHAPE) の印。形の絵は図面の外の形のファイル (.shx) にあるので描けない。挿入点から大きさ size の四角を、向き rotDeg で置く。
+ * 「描けていない図形がここにある」ことを見せるだけの印 (読み取りの記録にも数を出す)。値が壊れていれば null */
+export function buildShapeMark(ins: Point2D, size: number, rotDeg: number, p: EntityProperties): CadEntity[] | null {
+  if (!(Number.isFinite(ins.x) && Number.isFinite(ins.y) && size > 0 && Number.isFinite(size))) return null;
+  const a = (Number.isFinite(rotDeg) ? rotDeg : 0) * Math.PI / 180, c = Math.cos(a) * size, s = Math.sin(a) * size;
+  const V = CadPolyline.Vertex, at = (u: number, v: number) => new Point2D(ins.x + u * c - v * s, ins.y + u * s + v * c);
+  return [new CadPolyline([new V(at(0, 0), 0), new V(at(1, 0), 0), new V(at(1, 1), 0), new V(at(0, 1), 0)], true, p)];
+}
+
 /** 【追加 0.1222】MTEXT の背景 (DXF の 90・45・63・421、DWG の背景の印・倍率・色)。0.971 の DXF の塗りを DWG と分け合う形にした。
  * 印: 1 = 背景の色で塗る、2 = 図面の背景の色 (3 = 1 と 2。ezdxf の canvas・AutoCAD の「図面の背景色を使用」)、16 = 文字の枠 (R2018)。
  * 2 が立っていれば背景の色で隠す (CadWipeout)、1 だけなら fill の色で塗る (fill が無ければ 7)。0.1221 までは DXF の 3 を色 7 で塗った。

@@ -442,6 +442,8 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
         if (pw && pw.solids > 0) t.push('描けない 3D のソリッド・サーフェス・メッシュが ' + pw.solids.toLocaleString('ja-JP') + ' 個');
         // 【追加 0.1086】独自の図形 (Civil 3D の AECC_* など) を、図面に入っていた代理図形 (作ったソフトが描いた結果の線と文字) で描いたこと
         if (pw && pw.proxies > 0) t.push('独自の図形 ' + pw.proxies.toLocaleString('ja-JP') + ' 個を、図面に入っていた代理図形で描いた');
+        // 【追加 0.4144】形 (SHAPE) は形のファイル (.shx) が図面の外なので描けない。位置に四角の印だけを出したことを知らせる
+        if (pw && pw.shapes > 0) t.push('形 (SHAPE) ' + pw.shapes.toLocaleString('ja-JP') + ' 個は形のファイル (.shx) が無いので描けず、位置に四角の印を出した');
         // 【追加 0.1087】外部参照 (別のファイルの図面を重ねる) は中身がこの図面に無いので描けない。どのファイルかを知らせる
         if (pw && pw.xrefs && pw.xrefs.length) t.push('外部参照 (別のファイルの図面) ' + pw.xrefs.length + ' 個は描いていない: ' + pw.xrefs.join('、'));
         if (renderer.drawableCount() === 0) t.push('表示できる図形が無い');
