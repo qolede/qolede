@@ -581,13 +581,17 @@ export const CadEarlyThumb = {
    *  持ちすぎないよう 64 件まで (古いものから捨てる) */
   _read: new Map<Blob, Promise<ThumbRgba | null>>(),
   READ_KEEP: 64,
+  KEEP_BYTES: 4 << 20,   // 【追加 0.4481】覚える画素の大きさの上限 (1,024 × 1,024)
   read(file: Blob): Promise<ThumbRgba | null> {
     const m = CadEarlyThumb._read;
     let p = m.get(file);
     if (!p) {
-      p = readEmbeddedCadThumb(file as Blob & { name: string }, decodeThumbPng, CadEarlyThumb.HEAD);
-      m.set(file, p);
-      p.catch(() => { if (m.get(file) === p) m.delete(file); });   // 読めなかったものは覚えない (次は読み直す)
+      const q: Promise<ThumbRgba | null> = readEmbeddedCadThumb(file as Blob & { name: string }, decodeThumbPng, CadEarlyThumb.HEAD);
+      p = q;
+      m.set(file, q);
+      // 読めなかったものは覚えない (次は読み直す)。【追加 0.4481】大きな画素 (KEEP_BYTES 超) も覚えない (70 回目のレビュー R1:
+      // 縮小画像は 4,096 × 4,096 (64 MB) まであり、64 件覚えると数 GB になりうる。見本の最大は 852 × 448 の 1.5 MB)
+      q.then(t => { if (t && t.rgba.byteLength > CadEarlyThumb.KEEP_BYTES && m.get(file) === q) m.delete(file); }, () => { if (m.get(file) === q) m.delete(file); });
       if (m.size > CadEarlyThumb.READ_KEEP) m.delete(m.keys().next().value!);
     }
     return p;
