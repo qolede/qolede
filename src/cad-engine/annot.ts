@@ -35,6 +35,17 @@ export function annotArrow(tip: Point2D, from: Point2D, size: number, block: str
   const bx = tip.x - ux * size, by = tip.y - uy * size, w = size / 6;
   return [new CadSolid(tip, new Point2D(bx - uy * w, by + ux * w), new Point2D(bx + uy * w, by - ux * w), null, props)];
 }
+/** 【追加 0.4061】引出線 (LEADER) の矢印。先端は pts[0]、向きは pts[0] と違う最初の頂点から。最初の線分が矢印の大きさの 2 倍より短いときは、
+ * AutoCAD と同じく矢印を描かない (QCAD の作者の説明「矢印の大きさが最初の線分の半分より大きいと矢印は消える」、DXF・DWG の決まり)。
+ * 0.4060 までは長さ 1.8 の線に長さ 36 の矢印 (模型空間の寸法スタイルを用紙空間で使った引出線) を描き、landscape_plan の右に黒い大きな三角が出て、
+ * その三角まで図枠に入れたので用紙もずれた */
+export function leaderArrow(pts: Point2D[], size: number, block: string | null | undefined, props: EntityProperties): CadEntity[] {
+  if (pts.length < 2) return [];
+  let k = 1;
+  while (k < pts.length - 1 && pts[k].x === pts[0].x && pts[k].y === pts[0].y) k++;
+  if (Math.hypot(pts[k].x - pts[0].x, pts[k].y - pts[0].y) < 2 * size) return [];
+  return annotArrow(pts[0], pts[k], size, block, props);
+}
 
 // GDT の字 (AutoCAD の gdt 書体の文字の割り当て) を Unicode の記号へ
 const GDT: Record<string, string> = {
