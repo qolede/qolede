@@ -7,14 +7,16 @@
 import type { XdwDisplay, XdwPageData } from './xdw-read';
 import { ignored } from '../../../common/ignore';
 import { XDW_MEASURE_CACHE } from '../../../common/limits';
+import { LoopPath } from '../../../common/loop-path';   // 【追加 0.4441】
 
 const SANS = '"MS Gothic","MS PGothic","Hiragino Kaku Gothic ProN","Hiragino Sans","Yu Gothic","Noto Sans JP","Noto Sans CJK JP",sans-serif';
 const SERIF = '"MS Mincho","MS PMincho","Hiragino Mincho ProN","Yu Mincho","Noto Serif JP","Noto Serif CJK JP",serif';
 const hex = (n: number) => '#' + ((n >>> 0) & 0xffffff).toString(16).padStart(6, '0');
 
 /** 道の数の並び (0 x y = 移る、1 x y = 線、2 x1 y1 x2 y2 x y = 曲線、3 = 閉じる) を Path2D に */
+// 【変更 0.4441】閉じる輪の多い道 (文字を輪郭にした図など) は LoopPath で足す (Path2D の closePath は Chrome では輪の数の二乗で遅い)
 export function xdwPath(a: number[]): Path2D {
-  const p = new Path2D();
+  const p = new LoopPath();
   for (let i = 0; i < a.length;) {
     const c = a[i++];
     if (c === 0) { p.moveTo(a[i], a[i + 1]); i += 2; }
@@ -22,7 +24,7 @@ export function xdwPath(a: number[]): Path2D {
     else if (c === 2) { p.bezierCurveTo(a[i], a[i + 1], a[i + 2], a[i + 3], a[i + 4], a[i + 5]); i += 6; }
     else p.closePath();
   }
-  return p;
+  return p.done()!;
 }
 
 /** 文字の書体 (CSS の font) */
