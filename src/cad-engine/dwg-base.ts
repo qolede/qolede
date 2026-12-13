@@ -8,7 +8,7 @@ import { FormatError } from '../common/errors';   // 【追加 0.995】
 import { expandWidePolyline, hasWidth } from './wide-polyline';
 import type { WideVertex } from './wide-polyline';
 import { CAD_ACIS_BYTES, CAD_EXPAND_DOC_ENTITIES, CAD_PROXY_GFX_BYTES, DWG_ITEM_COUNT, DWG_LAYER_ENTRIES, DWG_POLY_POINTS } from '../common/limits';   // 【変更 0.516】上限は台帳から
-import { CadArc, CadBlock, CadCircle, CadColor, CadDimension, CadEllipse, CadInsert, CadLayer, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadViewport, EntityProperties, ParseWarn, Point2D } from './model';
+import { CadArc, CadBlock, CadCircle, CadColor, CadDimension, CadEllipse, CadInsert, CadLayer, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadViewport, EntityProperties, ParseProgress, ParseWarn, Point2D } from './model';
 import type { CadEntity } from './model';
 import { DwgBitReader } from './dwg-bits';
 import { mpolygonParts, readDwgHatch, readDwgMPolygon } from './dwg-hatch';
@@ -134,8 +134,11 @@ export class BaseDwgParser {
   // R2004 からの区画なので、R2000 までは infoSections が無く何もしない (0.1560 までの R2000 は呼んでいなかった。結果は同じ)
   parse() {
     this.readFileHeader();
+    ParseProgress.report(0.1);   // 【追加 0.3961】大きな DWG の待ちの表示に、おおまかな段階の割合を出す (区画を戻す・部分図・図形)
     const blocks = this.parseBlocks();
+    ParseProgress.report(0.4);
     const entities = this.parseModelSpaceEntities();
+    ParseProgress.report(0.9);
     const drawOrder = this.applySortents(entities, blocks);   // 【追加 0.1184】描く順
     this.applyXclips(entities, blocks);   // 【追加 0.1185】ブロックの切り抜き
     this.applyWipeoutFrame(entities, blocks);   // 【追加 0.1341】WIPEOUT の枠 (WIPEOUTVARIABLES)

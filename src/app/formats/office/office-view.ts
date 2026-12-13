@@ -17,6 +17,8 @@ import { OoxmlLib } from './ooxml-lib';
 import { PptFallback } from './ppt-fallback';   // 【追加 0.1082】
 import { DocFallback } from './doc-fallback';   // 【追加 0.1085】
 import { showUnsupported } from '../../shell/unsupported';   // 【変更 0.445】0.444 までは 06-preview から
+import { readWhole } from '../../../common/reader-context';   // 【追加 0.3961】
+import { mbText } from '../../../common/size-text';   // 【追加 0.3961】
 import { ReadLog } from '../../base/read-log';   // 【追加 0.861】
 import { Busy } from '../../base/busy';   // 【追加 0.864】
 import { InitialFit } from '../../base/view-prefs';   // 【追加 0.921】
@@ -125,15 +127,28 @@ const OfficeView_ = {
     // 【追加 0.3491】描き手の書式の計算の口 (src/common/lib-patches.mjs の ooxml-numfmt-hook)。[DBNum1]〜[DBNum3]・午前/午後・ODS の印の書式を本体の計算で出す
     (self as any).QdNumFmt ??= OfficeCore.odfLibFormat;
     el.style.display = 'block';
-    Busy.show(el, '文書を読み込んでいます').el.classList.add('oc-loading');   // 【変更 0.864】待ちの表示を共通の型に (外すのは el を空にしたとき)
+    // 【変更 0.3961】ふだんの上限 (300 MB) を超える文書は「開く」を押させずに読むので、大きさを添え、読んだ割合と「中止」を初めから出す
+    const fileSize = fileOf(fileData).size, big = BigFile.isBig('office', fileSize);
+    const busy = Busy.show(el, big ? '大きな文書 (' + mbText(fileSize) + ') を読み込んでいます' : '文書を読み込んでいます', big ? {
+      cancelNow: true, cancelText: 'この文書の読み込みをやめます',
+      cancel: () => { if (stale()) return; OfficeView.dispose(); el.style.display = 'none'; showUnsupported('文書の読み込みを中止しました。', true); },   // 図面の中止 (0.1791) と同じ文と「読み直す」
+    } : {});
+    busy.el.classList.add('oc-loading');   // 【変更 0.864】待ちの表示を共通の型に (外すのは el を空にしたとき)
     let buf: ArrayBuffer, sn: { zip?: boolean; kind?: string | null; info?: any; sheets?: any; mainSize?: number; odf?: string };
     let flat = '';   // 【追加 0.1136】フラット XML なら flat-docx・flat-pptx・flat-xlsx (形式の名前に使う)
     let flatOdf: ArrayBuffer | null = null;   // 【追加 0.3381】1 つの XML の OpenDocument の元のバイト列 (ライブラリで開けなかったときは、これを内蔵の読み取りで開く)。【変更 0.3382】odg・odm を組み直したときも
     let standIn = '';   // 【追加 0.3382】odp・odt の形に組み直した odg・odm の元の種類 (形式の名前に使う)
     try {
       // 【変更 0.2871】300 MB (OFFICE_FILE_BYTES) を超える文書は、案内と「開く」を出して、押されてから読む (shell/big-file。上限 1 GB)。0.2870 までは断っていた
-      { const size = fileOf(fileData).size; if (BigFile.needsAsk('office', fileData, size)) { OfficeView.dispose(); el.textContent = ''; el.style.display = 'none'; BigFile.ask('office', fileData, size); return; } }
-      buf = await fileOf(fileData).arrayBuffer();
+      if (BigFile.needsAsk('office', fileData, fileSize)) { OfficeView.dispose(); el.textContent = ''; el.style.display = 'none'; BigFile.ask('office', fileData, fileSize); return; }
+      if (big) {   // 【追加 0.3961】少しずつ読んで割合を出す。中止・別のファイルへ移ったら読むのをやめる
+        let last = 0;
+        const u8 = await readWhole(fileOf(fileData), at => { const now = performance.now(); if (now - last > 100) { last = now; busy.set(at / fileSize, '(ファイルを読んでいます ' + Math.round(at / fileSize * 100) + '%)'); } }, stale);
+        if (!u8 || stale()) return;
+        if (u8.length !== fileSize) throw new Error('ファイルを最後まで読めませんでした');
+        buf = u8.buffer as ArrayBuffer;
+        busy.set(null, '(中身を読み取っています)');
+      } else buf = await fileOf(fileData).arrayBuffer();
       // 【追加 0.1136】フラット XML の Word・PowerPoint・Excel (.xml) は、部品を ZIP に入れ直して docx・pptx・xlsx として開く
       if (/\.xml$/i.test(fileOf(fileData).name)) {
         // 【変更 0.1137】XML スプレッドシート 2003 は、そのまま内蔵の読み取りへ

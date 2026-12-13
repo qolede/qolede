@@ -3,7 +3,7 @@ import { SortEnts } from './sortents';   // 【追加 0.1184】
 import { XClip } from './xclip';   // 【追加 0.1185】
 import { buildDimension } from './dim-build';   // 【追加 0.3432】
 import type { DimGeom, DimStyleVars } from './dim-build';
-import { CadArc, CadBlock, CadCircle, CadColor, CadDimension, CadDocument, CadEllipse, CadHatch, CadHeader, CadInsert, CadLayer, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadViewport, CadWipeout, CadXline, EntityProperties, PaperLayout, ParseWarn, Point2D } from './model';
+import { CadArc, CadBlock, CadCircle, CadColor, CadDimension, CadDocument, CadEllipse, CadHatch, CadHeader, CadInsert, CadLayer, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadViewport, CadWipeout, CadXline, EntityProperties, PaperLayout, ParseProgress, ParseWarn, Point2D } from './model';
 import type { HatchPatLine } from './model';   // 【追加 0.706】
 import { DocumentPostProcessor } from './post-process';
 import { CAD_EXPAND_DOC_ENTITIES, DXF_LTYPE_DASHES } from '../common/limits';   // 【追加 0.760】【変更 0.857】
@@ -185,8 +185,10 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
           value
         });
         if (code === 0 && value.toUpperCase() === "EOF") break;
+        if ((codes.length & 0xffff) === 0) ParseProgress.report(0.7 * at / text.length);   // 【追加 0.3961】行を切り出す所を 7 割とみる (大きな DXF の待ちの表示に割合を出す)
       }
     }
+    ParseProgress.report(0.7);
     return this.parseCodes(codes);
   }
   // -------------------------------------------------------------------------------------------------
