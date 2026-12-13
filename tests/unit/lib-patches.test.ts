@@ -158,9 +158,9 @@ describe('台帳の外で書き換えない', () => {
       "doc-fallback.ts from '../../../vendor/docjs/docjs.mjs.gz.b64.txt?pack'",   // 【追加 0.1085】@file-viewer/doc (書き換えない)
       "draco.ts from '../vendor/draco/draco.glue.gz.b64.txt?raw'",   // 【追加 0.1423】Draco (末尾に export default を足すだけ)
       "draco.ts from '../vendor/draco/draco.wasm.gz.b64.txt?raw'",
-      "ifc-geom.ts from '../../../vendor/webifc/web-ifc.geokernel.gz.b64.txt?pack'",   // 【追加 0.1112】予備の形の計算部品
-      "ifc-geom.ts from '../../../vendor/webifc/web-ifc.glue.gz.b64.txt?pack'",   // 【変更 0.999】置き場が app/formats/<形式>/ になった
-      "ifc-geom.ts from '../../../vendor/webifc/web-ifc.wasm.gz.b64.txt?pack'",
+      "ifc-geom-run.ts from '../../../vendor/webifc/web-ifc.geokernel.gz.b64.txt?pack'",   // 【追加 0.1112】予備の形の計算部品。【変更 0.3981】ifc-geom から ifc-geom-run へ (Worker で回すため)
+      "ifc-geom-run.ts from '../../../vendor/webifc/web-ifc.glue.gz.b64.txt?pack'",   // 【変更 0.999】置き場が app/formats/<形式>/ になった
+      "ifc-geom-run.ts from '../../../vendor/webifc/web-ifc.wasm.gz.b64.txt?pack'",
       "ifc-reserve.ts from '../../../vendor/ios/ios.api.gz.b64.txt?pack'",   // 【追加 0.1128】IfcOpenShell (書き換えない。接続部の new Function だけ読み込むときに iosGlueSource で置き換える)
       "ifc-reserve.ts from '../../../vendor/ios/ios.glue.gz.b64.txt?pack'",
       "ifc-reserve.ts from '../../../vendor/ios/ios.kernel-manifold.gz.b64.txt?pack'",

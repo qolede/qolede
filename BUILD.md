@@ -127,6 +127,7 @@ git commit -m "Qolédé 0.NNN: 何を変えたか"
 | delivery/zip-open | ZIP の納品物を開く (ZipOpen)。目次を読んで 1 件ずつ展開し、フォルダと同じ形で読み込みへ渡す。0.537 から |
 | formats/ifc/ifc-read・formats/ifc/ifc-view | IFC の読み取り (流し読み。形状の行は持たない) と、階層の木・属性・3D の並び (IfcView。TextView の「3D・階層」)。0.543 から |
 | formats/ifc/ifc-geom・formats/ifc/ifc-gl | IFC の形状の取り出し (web-ifc の wasm。IFC を開いたときに初めて起こす) と、その 3D (IfcGl。Gl3d を継ぐ。選択の光り・クリックで選ぶ)。同梱の作り方は `tools/webifc-pack.mjs`。煙試験は `tests/regress/ifc-geom-smoke.mjs`。0.590 から |
+| formats/ifc/ifc-geom-run・formats/ifc/ifc-geom-worker | IFC の形状の取り出しを Worker で回す本体側 (同梱の部品の展開・Worker との受け渡し・使えないときは本体で) と、その Worker。0.3981 から |
 | formats/geotech/soil-table | 土質試験結果一覧表データ (SOILTESTLIST)・データシート交換用データの表 (SoilTable。TextView の「表」)。0.543 から |
 | formats/geotech/boring-draw | ボーリング交換用データ (BEDnnnn.XML) の柱状図 (BoringDraw。TextView の「柱状図」)。深度を縦軸に地層・N値・観察記事などを SVG で描く。0.526 から |
 | formats/landxml/landxml-draw | LandXML の図 (LandXmlDraw。TextView の「図」)。平面・縦断・横断を SVG で描く。ネットに繋がず部品も増やさない。数百 MB の LandXML は流し読みして WebGL2 で面を描く (0.482)。0.480 から |

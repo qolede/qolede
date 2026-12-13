@@ -8,7 +8,8 @@
 import { failText } from '../../../common/errors';   // 【追加 0.846】
 import { IFC_GEOM_AUTO_BYTES, IFC_GEOM_FILE_BYTES, IFC_SEARCH_HITS, IFC_TREE_PAGE } from '../../../common/limits';
 import { IfcModel, type IfcRow, ifcTypeJp, ifcTypeName, readIfc, ifcValueText } from './ifc-read';
-import { addReserveElems, type IfcElem, type IfcGeomResult, mainBox, readIfcGeometry } from './ifc-geom';
+import { addReserveElems, type IfcElem, type IfcGeomResult, mainBox } from './ifc-geom';
+import { readIfcGeometryOffMain } from './ifc-geom-run';   // 【追加 0.3981】
 import { retryWithIfcOpenShell } from './ifc-reserve';
 import { IfcGl } from './ifc-gl';
 import { Busy } from '../../base/busy';   // 【追加 0.864】
@@ -17,6 +18,7 @@ import { normQuery } from '../../../common/fulltext';   // 【追加 0.1321】
 import { GlNote } from '../../shell/gl-note';   // 【追加 0.1017】WebGL2 が使えない・止まったときの知らせ
 import { htmlEl } from '../../../common/html';   // 【変更 0.1674】要素を作る小道具は common/html の htmlEl に 1 つ (0.1673 まではこのファイルに写しがあった)
 import { mbText } from '../../../common/size-text';   // 【追加 0.1991】
+import { yieldToMain } from '../../../common/yield-main';   // 【追加 0.3981】
 
 const LOOSE = -1;   // 「階層に入っていない物」の見出しの番号
 
@@ -103,7 +105,7 @@ export const IfcView = {
     if (m.over) notes.push('物が多いため、途中までを表示しています');
     if (!m.roots.length) notes.push('IfcProject がありません。階層に入っていない物だけを一覧にしています');
     if (notes.length) note(notes);
-    IfcView.startGeom();
+    void IfcView.startGeom();
   },
   layout() {
     const m = IfcView.model, wrap = IfcView.wrap;
@@ -315,14 +317,19 @@ export const IfcView = {
     gl.touched = true;
   },
   // 【追加 0.590】形状を読み始める。大きなファイルはボタンを押してから (wasm の中の解析は途中で手を離せない)
-  startGeom() {
+  // 【変更 0.3981】形を取り出す相手 (products) を拾う前に画面へ手を離す (59 回目のレビュー、速さ)。0.3961 までは木を作るのと同じ 1 回の処理で
+  //   拾ったので、50 MB の IFC でその処理が 0.45 秒続いた (拾うだけで 0.18 秒)
+  async startGeom() {
+    const seq = IfcView.seq;
+    await yieldToMain();
     const m = IfcView.model, file = IfcView.file, info = IfcView.glInfo;
-    if (!m || !file || !info) return;
+    if (!m || !file || !info || seq !== IfcView.seq) return;
     const ids = m.products();
     if (!ids.length) { info.textContent = '形状を持つ物がありません'; return; }
     if (file.size > IFC_GEOM_FILE_BYTES) { info.textContent = 'ファイルが大きすぎるので形状は読みません (' + mbText(IFC_GEOM_FILE_BYTES) + ' まで)。階層と属性は見られます'; return; }
     if (file.size <= IFC_GEOM_AUTO_BYTES) { void IfcView.loadGeom(ids); return; }
-    info.textContent = '大きなファイル (' + mbText(file.size) + ') なので、形状はまだ読んでいません。読んでいる間、画面が止まることがあります';
+    // 【変更 0.3981】形状は Worker で読むので、画面は止まらない。0.3961 までは「読んでいる間、画面が止まることがあります」
+    info.textContent = '大きなファイル (' + mbText(file.size) + ') なので、形状はまだ読んでいません。読むとメモリーを多く使い、時間がかかります';
     const b = htmlEl('button', 'ifc-gl-load', '形状を読む') as HTMLButtonElement;
     b.type = 'button';
     b.addEventListener('click', () => { b.remove(); void IfcView.loadGeom(ids); });
@@ -348,11 +355,9 @@ export const IfcView = {
     if (!alive()) return;
     let res: IfcGeomResult | null = null;
     let lastFit = 0;
-    let bytes: Uint8Array | null = null;
     try {
-      bytes = new Uint8Array(await file.arrayBuffer());
-      if (!alive()) return;
-      res = await readIfcGeometry(bytes, ids, m.counts.has('IFCALIGNMENT'), {
+      // 【変更 0.3981】Worker で取り出す (ファイルは File のまま渡す)。0.3961 までは本体で回し、画面が止まった
+      res = await readIfcGeometryOffMain(file, ids, m.counts.has('IFCALIGNMENT'), {
         alive,
         batch: b => gl.addBatch(b),
         element: e => {
@@ -386,10 +391,12 @@ export const IfcView = {
     info.textContent = infoText('');
     // 【追加 0.1128】web-ifc で形が取れなかった物を IfcOpenShell で取り直す (Worker。画面は止まらない)。知らせは取り直した後に出す
     const retry = res.stopped || !res.coord ? [] : [...IfcView.shapeless(res), ...res.failed];
-    if (retry.length && bytes) {
+    if (retry.length) {
       info.textContent = infoText(' ・ 形の取れなかった ' + retry.length.toLocaleString('ja-JP') + ' 件を IfcOpenShell で取り直しています…');
       const got = new Set<number>();
       try {
+        const bytes = new Uint8Array(await file.arrayBuffer());   // 【変更 0.3981】取り直すときだけ読む
+        if (!alive()) return;
         const rr = await retryWithIfcOpenShell(bytes, retry, res.coord as number[], alive, e => {
           const add = addReserveElems([e], r.elems, {
             alive, batch: b => gl.addBatch(b), progress: () => {},

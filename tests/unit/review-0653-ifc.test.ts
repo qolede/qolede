@@ -25,7 +25,8 @@ vi.mock('../../src/common/bundled-code', async (orig) => {
   return { ...real, importBundled: async () => ({ default: async () => mod }) };
 });
 
-import { IFC_VERTEX_BYTES, readIfcGeometry } from '../../src/app/formats/ifc/ifc-geom';
+import { IFC_VERTEX_BYTES } from '../../src/app/formats/ifc/ifc-geom';
+import { readIfcGeometry } from '../../src/app/formats/ifc/ifc-geom-run';
 import type { IfcBatch, IfcElem } from '../../src/app/formats/ifc/ifc-geom';
 
 describe('X14 物の途中の失敗', () => {

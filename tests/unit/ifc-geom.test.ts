@@ -2,7 +2,8 @@
 import { readFileSync } from 'node:fs';
 import { afterAll, beforeEach, describe, expect, test, vi } from 'vitest';
 import { IfcModel, IfcScanner } from '../../src/app/formats/ifc/ifc-read';
-import { IFC_VERTEX_BYTES, IfcBatch, IfcElem, ifcNormalMatrix, mainBox, readIfcGeometry } from '../../src/app/formats/ifc/ifc-geom';
+import { IFC_VERTEX_BYTES, IfcBatch, IfcElem, ifcNormalMatrix, mainBox } from '../../src/app/formats/ifc/ifc-geom';
+import { readIfcGeometry } from '../../src/app/formats/ifc/ifc-geom-run';
 // @ts-ignore 試験用の見本を作る道具 (.mjs)
 import { IFC_GEOM_TEXT } from '../fixtures/ifc-geom-make.mjs';
 

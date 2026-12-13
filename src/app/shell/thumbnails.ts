@@ -958,6 +958,7 @@ export const OfficeThumb = {   // 【変更 0.3761】試験から inFrame を呼
   MAX_BYTES: OFFICE_THUMB_FILE_BYTES,
   TIMEOUT_MS: 30000,
   XLSX_W: 640,               // Excel はこの大きさ (CSS px) で左上を描いてから縮める
+  TALL_SLACK: 64,            // 【追加 0.3981】横書きの 1 ページ目を A4 の比で切る高さを、これだけ超えて描いたら描くのを止める (CSS px)
   XLSX_H: 480,
   // 【変更 0.212】控えは新しい順に CACHE_MAX 件まで (コードレビュー_0209 の M6)。0.211 までは WeakMap で、
   // 鍵の File をデータセットが持ち続けるので、Office 文書の数だけ canvas が残っていた。
@@ -1060,7 +1061,17 @@ export const OfficeThumb = {   // 【変更 0.3761】試験から inFrame を呼
         box.className = 'ofd-doc';
         host.appendChild(box);
         // 2 ページ目を描き始めたら止める (1 ページ目だけ要る)
-        const enough = () => stale() || box.querySelectorAll('.ofd-page').length > 1;
+        // 【追加 0.3981】横書きの 1 ページ目が用紙の比 (A4 縦) で切る高さを超えたら、そこで止める (59 回目のレビュー、速さ)。DOC・RTF・ODT の
+        //   内蔵の描き方は高さでは改ページしないので、改ページの無い長い文書 (法令の RTF 9 MB で高さ 43 万 px) は全文を描いて配置してから
+        //   1 ページ分だけ写していた (縮小画像 1 枚に 0.75 秒)。高さは 20 段落ごとに測る (毎回測ると配置をやり直すので)
+        let calls = 0;
+        const tall = () => {
+          if (++calls % 20) return false;
+          const pg = box.querySelector<HTMLElement>('.ofd-page');
+          if (!pg || pg.classList.contains('ofd-vert')) return false;
+          return pg.offsetHeight > pg.offsetWidth * 297 / 210 + OfficeThumb.TALL_SLACK;
+        };
+        const enough = () => stale() || box.querySelectorAll('.ofd-page').length > 1 || tall();
         try { await doc.render(box, { stale: enough }); } catch (e) { if (!box.querySelector('.ofd-page')) throw e; }
         if (stale()) return null;
         target = box.querySelector<HTMLElement>('.ofd-page');
