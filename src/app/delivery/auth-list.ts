@@ -117,7 +117,8 @@ export const AuthList = {
     });
     // 【変更 0.243】分類の並び: 写真区分 (基準に順のあるもの) はツリーと同じ基準の順、それより下の工種・種別・
     // 細別などは、その分類の最初の写真 (ファイル名の順) の順。PHOTO.XML の並びと同じになる (PhotoManager と同じ読み方)
-    const cmpPath = (x: string, y: string) => String(x).localeCompare(String(y), 'ja', { numeric: true });
+    const coll = new Intl.Collator('ja', { numeric: true });   // 【変更 0.4541】localeCompare に言語と numeric を渡すと呼ぶたびに照合の表を作り直す (同じ並び)
+    const cmpPath = (x: string, y: string) => coll.compare(String(x), String(y));
     const norm = (v: string) => String(v).replace(/および/g, '及び');
     const FIXED = new Set(((GROUP_SPECS.photo.order || {})['写真区分'] || []).map(norm));
     const SEP = '\u0001';

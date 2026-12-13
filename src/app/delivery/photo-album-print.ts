@@ -102,7 +102,7 @@ export const PhotoAlbum = {
   },
   sorted(items: AlbumItem[], sort: string) {
     if (sort === 'class') return items;
-    const cmp = (a: string, b: string) => a.localeCompare(b, 'ja', { numeric: true });
+    const cmp = new Intl.Collator('ja', { numeric: true }).compare;   // 【変更 0.4541】localeCompare に言語と numeric を渡すと呼ぶたびに照合の表を作り直す (同じ並び)
     const key = (t: AlbumItem) => { const p = parseYmd(t.date); return p ? p.y * 10000 + p.m * 100 + p.d : 99999999; };
     const pos = new Map(items.map((t, k) => [t, k]));
     // 【追加 0.990】撮影日順・ファイル名順でも、写真区分「着手前及び完成写真」を先頭に置く (検査でまず見る写真なので。分類順では元から先頭)
