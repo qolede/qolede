@@ -2,22 +2,21 @@
 // 【追加 0.590】IFC の形状の取り出し (web-ifc の wasm。IFC を開いたときに初めて展開する)。描くのは formats/ifc/ifc-gl
 //
 //   ・web-ifc の全スキーマの JS (約 5.6 MB) は読まない。接続部と wasm だけを同梱し、wasm の関数を直に呼ぶ。作り方は tools/webifc-pack.mjs。
-//   ・物ごとに GetFlatMesh を呼び、IFC_GEOM_SLICE_MS ごとに画面へ手を離す。StreamAllMeshes は同じ処理を一度に回すだけで、
+//   ・物ごとに GetFlatMesh を呼び、IFC_GEOM_SLICE_MS ごとに進み具合を知らせる。StreamAllMeshes は同じ処理を一度に回すだけで、
 //     途中で手を離せない (物の一覧は formats/ifc/ifc-read の products で、開口と空間を除くところも同じにしてある)。
-//     wasm の中の 1 回の呼び出し (OpenModel と、大きな 1 物) の間は固まる。接続部が Worker を受け付けない組み立てなので、ここは避けられない。
+//   ・【変更 0.3981】画面では Worker (formats/ifc/ifc-geom-worker) の中で回す (formats/ifc/ifc-geom-run)。0.3961 までは本体で回し、
+//     wasm の 1 回の呼び出し (OpenModel と、大きな 1 物) の間は画面が止まった (30〜50 MB の IFC で合計 2.3 秒、1 回最長 0.7 秒)。
+//     web-ifc 0.0.81 の接続部は Worker も受け付ける (globalThis.WorkerGlobalScope を見る)。
+//   ・同梱の部品 (?pack) は本体でしか読めないので、ここは展開した文字とバイト (IfcGeomParts) を受け取る。展開は formats/ifc/ifc-geom-run。
 //   ・物 1 つの失敗は数えて次へ進む。wasm 自体が止まったら、そこまでの形を残して知らせる。
 //   ・ファイルごとに wasm を起こし直す。wasm のメモリは縮まないので、大きな IFC の後で持ち続けないように。
 // 座標: web-ifc は高さが y の座標で返す。Gl3d に合わせて高さを z にする (x, y, z) → (x, -z, y)。
-// 画面の部品を読まない (試験から直に呼ぶ)。
+// 画面の部品を読まない (試験と Worker から直に呼ぶ)。
 // =================================================================================================
-import glueGz from '../../../vendor/webifc/web-ifc.glue.gz.b64.txt?pack';
-import wasmGz from '../../../vendor/webifc/web-ifc.wasm.gz.b64.txt?pack';
-import geokernelGz from '../../../vendor/webifc/web-ifc.geokernel.gz.b64.txt?pack';
 import { bundled, bundledDataUrl, importBundled } from '../../../common/bundled-code';
 import { webIfcGeokernelModule, webIfcGlueModule } from '../../../common/lib-patches.mjs';
 import { IFC_GEOM_BATCH_VERTS, IFC_GEOM_SLICE_MS, IFC_GEOM_TRIS } from '../../../common/limits';
 import type { IosElem } from '../../../ios/convert';
-import { unpackGzipBase64 } from '../../../common/base64';   // 【追加 0.1241】
 import { yieldToMain } from '../../../common/yield-main';   // 【追加 0.3756】K9
 
 type Vec<T> = { size(): number; get(i: number): T };
@@ -36,7 +35,6 @@ interface WebIfcMod {
   GetWorldTransformMatrix(id: number, placement: number): number[];
 }
 
-const unpack = unpackGzipBase64;   // 【変更 0.1562】common/base64 の 1 つを使う (0.1561 まではここに同じ 1 行を持っていた)
 // 【追加 0.1112】予備の形の計算部品 geokernel (web-ifc 0.0.79 から同梱。MPL-2.0)。web-ifc は引き算 (開口・切り取り) と足し算の
 //   ひと続きを自分で計算した後、結果に開いた縁 (穴) が残ったときだけ、globalThis.__morphBool の関数でやり直し、開いた縁の
 //   少ない方を採る (同じならweb-ifc の方)。IfcAPI.Init はこの関数を既定で置くが、Qolédé は IfcAPI を通らずに wasm を直に呼ぶので、
@@ -45,10 +43,13 @@ const unpack = unpackGzipBase64;   // 【変更 0.1562】common/base64 の 1 つ
 type MorphBool = (op: string, a: object, b: object, o: object) => object;
 type ReserveStats = { chainsChecked?: number; chainsOpen?: number; chainsRedone?: number; chainsKeptGeokernel?: number; chainsKeptWebifc?: number; geokernelFails?: number };
 const G = globalThis as unknown as { __morphBool?: MorphBool; __morphBoolStats?: ReserveStats & Record<string, unknown>; __morphBoolPrev?: unknown; __morphBoolLast?: unknown };
-let partsPromise: Promise<{ factory: (o: object) => Promise<WebIfcMod>; bin: Uint8Array; morph: MorphBool | null }> | null = null;
-async function loadGeokernel(): Promise<MorphBool | null> {
+/** 【追加 0.3981】展開した同梱の部品 (接続部の文字・wasm・geokernel の文字。geokernel が展開できなければ null)。本体が作って Worker へ渡す */
+export interface IfcGeomParts { glue: string; wasm: Uint8Array<ArrayBuffer>; geokernel: string | null }
+type Loaded = { factory: (o: object) => Promise<WebIfcMod>; bin: Uint8Array; morph: MorphBool | null };
+const loaded = new WeakMap<IfcGeomParts, Promise<Loaded>>();
+async function loadGeokernel(src: string | null): Promise<MorphBool | null> {
+  if (src === null) return null;
   try {
-    const src = new TextDecoder().decode(await unpack(await geokernelGz()));
     const gk = (await importBundled(bundledDataUrl(bundled(webIfcGeokernelModule(src))))).default as { webifcBool?: MorphBool };
     const f = gk?.webifcBool;
     return typeof f === 'function' ? (op, a, b, o) => f(op, a, b, o) : null;
@@ -57,23 +58,26 @@ async function loadGeokernel(): Promise<MorphBool | null> {
     return null;
   }
 }
-function loadParts() {
-  if (!partsPromise) {
-    partsPromise = (async () => {
-      const [g, bin, morph] = await Promise.all([unpack(await glueGz()), unpack(await wasmGz()), loadGeokernel()]);
-      const m = await importBundled(bundledDataUrl(bundled(webIfcGlueModule(new TextDecoder().decode(g)))));
-      return { factory: m.default, bin, morph };
+function loadParts(parts: IfcGeomParts) {
+  let p = loaded.get(parts);
+  if (!p) {
+    p = (async () => {
+      const [m, morph] = await Promise.all([importBundled(bundledDataUrl(bundled(webIfcGlueModule(parts.glue)))), loadGeokernel(parts.geokernel)]);
+      return { factory: m.default, bin: parts.wasm, morph };
     })();
-    partsPromise.catch(() => { partsPromise = null; });
+    loaded.set(parts, p);
+    p.catch(() => loaded.delete(parts));
   }
-  return partsPromise;
+  return p;
 }
 /** 予備の形の計算部品を使うか (試験で使わないときと比べる)。既定は使う */
 let useReserve = true;
 export function setIfcBooleanReserve(on: boolean) { useReserve = on; }
+/** 【追加 0.3981】予備を使うか (Worker へ同じ設定を渡す) */
+export function ifcBooleanReserve() { return useReserve; }
 /** wasm を起こす (試験からも呼ぶ) */
-async function startWebIfc(): Promise<WebIfcMod> {
-  const { factory, bin, morph } = await loadParts();
+async function startWebIfc(parts: IfcGeomParts): Promise<WebIfcMod> {
+  const { factory, bin, morph } = await loadParts(parts);
   G.__morphBool = useReserve && morph ? morph : undefined;
   G.__morphBoolStats = undefined; G.__morphBoolPrev = undefined; G.__morphBoolLast = undefined;
   const mod = await factory({ noInitialRun: true, wasmBinary: bin });
@@ -147,9 +151,10 @@ class Writer {
   }
 }
 
-/** 形状を取り出す。ids は formats/ifc/ifc-read の products。読み止めたら (alive が偽) null */
-export async function readIfcGeometry(bytes: Uint8Array, ids: number[], hasAlignment: boolean, sink: IfcGeomSink): Promise<IfcGeomResult | null> {
-  const mod = await startWebIfc();
+/** 形状を取り出す。ids は formats/ifc/ifc-read の products。読み止めたら (alive が偽) null。
+ *  【変更 0.3981】部品 (parts) を受け取る (Worker でも動かすため)。本体で部品の展開から行うのは formats/ifc/ifc-geom-run の readIfcGeometry */
+export async function readIfcGeometryWith(parts: IfcGeomParts, bytes: Uint8Array, ids: number[], hasAlignment: boolean, sink: IfcGeomSink): Promise<IfcGeomResult | null> {
+  const mod = await startWebIfc(parts);
   if (!sink.alive()) return null;
   sink.progress(0, ids.length);
   await yieldNow();

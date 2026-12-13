@@ -64,7 +64,8 @@ try {
   check('文字のファイルで wasm を読まない', await page.evaluate(() => window.__wasmN === 0));
 
   await open('geom.ifc');
-  check('IFC を開いて wasm を読む', await page.evaluate(() => window.__wasmN === 1));
+  // 【変更 0.3981】形の取り出しは Worker で回すので、本体では wasm を起こさない (0.3961 までは 1)
+  check('IFC を開いても本体では wasm を起こさない (Worker で)', await page.evaluate(() => window.__wasmN === 0));
   const i1 = await info();
   check('2 物を描いた', /^2 物/.test(i1), i1);
   await redraw();
