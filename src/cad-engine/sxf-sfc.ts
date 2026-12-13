@@ -45,6 +45,11 @@ export class SfcReader { // mathacad/reader/sfc/SfcReader.java
   }
   // -------------------------------------------------------------------------------------------------
   static SXF_COMMENT_SUFFIXES = ['SXF3.1*/', 'SXF3*/', 'SXF*/'];
+  static FEATURE_ALIASES: Record<string, string> = {
+    composite_curve_feature: 'composite_curve_org_feature',
+    symbol_externally_defined_feature: 'externally_defined_symbol_feature',
+    fill_area_style_tiles_hatching_feature: 'fill_area_style_tiles_feature'
+  };
   static extractFeatures(text: string): SxfFeature[] {
     const features: SxfFeature[] = [];
     const dataStart = text.indexOf('DATA;');
@@ -92,7 +97,9 @@ export class SfcReader { // mathacad/reader/sfc/SfcReader.java
       const m = sxfFeatureMatch(commentBody);
       if (m) {
         const id = parseInt(m[1]);
-        const name = m[2];
+        // 【追加 0.4171】SFC 編の一覧の表 (1-1) にある別の名前は、本文の名前に直して読む (ezsxf はこの名前で書く。zumen・ezsxf は両方を読む)。
+        //   0.4170 までは「読まなかった記述」として描かなかった
+        const name = SfcReader.FEATURE_ALIASES[m[2]] || m[2];
         const paramsStr = m[3].trim();
         const params = SfcReader.parseParams(paramsStr);
         features.push({
@@ -699,10 +706,12 @@ export class SxfFeatureParser {
     const ok = (p: Point2D) => isFinite(p.x) && isFinite(p.y);
     const props = () => SxfConstants.propsForEntity(I(0), I(1), I(2), I(3), layerNames, userColors);
     // 文字要素は後ろの 10 個。その前がフォント、さらに前が文字の有無
-    const tail = (out: CadEntity[]) => {
-      const i = ps.length - 10;
-      if (i < 2 || I(i - 2) === 0) return;
-      const t = SxfFeatureParser.textAt(ps, i, I(0), I(1), I(i - 1), layerNames, userColors);
+    // 【変更 0.4171】寸法値の有無 (flg) の位置 kf をフィーチャごとに決めて読む。0.4170 までは後ろから数えていたので、仕様に無い「文字の引数を省いた」記述
+    //   (zumen の試験の図面の直径寸法・引出線) で矢印の数を文字と読み、「1」などが出た。文字はその後ろのフォント・文字列・… の 11 個
+    const tail = (out: CadEntity[], kf: number) => {
+      const i = kf + 2;
+      if (ps.length < kf + 12 || I(kf) === 0) return;
+      const t = SxfFeatureParser.textAt(ps, i, I(0), I(1), I(kf + 1), layerNames, userColors);
       if (t) out.push(t);
     };
     // 矢印 (種類, 内外, x, y, 倍率) を k 番目から。内外が 0 (または種類が 0) は矢印なし。
@@ -770,7 +779,7 @@ export class SxfFeatureParser {
       const out: CadEntity[] = [new CadLine(a, b, props())];
       extLine(out, 8); extLine(out, 15);
       arrowLine(out, 22, a, b, 27); arrowLine(out, 27, a, b, 22);
-      tail(out);
+      tail(out, 32);
       return out;
     }
     if ((n === 'angular_dim_feature' || n === 'curve_dim_feature') && ps.length >= 33) {
@@ -779,7 +788,7 @@ export class SxfFeatureParser {
       const out: CadEntity[] = [SxfAnnot.arc(cx, cy, r, a0, a1, props())];
       extLine(out, 9); extLine(out, 16);
       arrowArc(out, 23, cx, cy, r, a0, a1, 28); arrowArc(out, 28, cx, cy, r, a0, a1, 23);
-      tail(out);
+      tail(out, 33);
       return out;
     }
     if (n === 'radius_dim_feature' && ps.length >= 13) {
@@ -787,7 +796,7 @@ export class SxfFeatureParser {
       if (!ok(a) || !ok(b)) return null;
       const out: CadEntity[] = [new CadLine(a, b, props())];
       arrowLine(out, 8, a, b);
-      tail(out);
+      tail(out, 13);
       return out;
     }
     if (n === 'diameter_dim_feature' && ps.length >= 18) {
@@ -795,7 +804,7 @@ export class SxfFeatureParser {
       if (!ok(a) || !ok(b)) return null;
       const out: CadEntity[] = [new CadLine(a, b, props())];
       arrowLine(out, 8, a, b, 13); arrowLine(out, 13, a, b, 8);
-      tail(out);
+      tail(out, 18);
       return out;
     }
     if ((n === 'label_feature' || n === 'balloon_feature') && ps.length >= 9) {
@@ -811,7 +820,7 @@ export class SxfFeatureParser {
       // 矢印は始点 (1 つ目の頂点) に、2 つ目の頂点から見て外向き
       const code = I(ka);
       if (v.length >= 2 && code > 0) for (const x of SxfAnnot.arrow(code, v[0].x, v[0].y, v[0].x - v[1].x, v[0].y - v[1].y, D(ka + 1), props())) out.push(x);
-      tail(out);
+      tail(out, balloon ? 12 : 9);
       return out.length ? out : null;
     }
     if (n === 'point_marker_feature' && ps.length >= 4) {
@@ -829,15 +838,44 @@ export class SxfFeatureParser {
       const x = D(4), y = D(5);
       if (!isFinite(x) || !isFinite(y)) return null;
       const color = I(1) === 1 ? I(2) : 1;
-      const nm = SxfFeatureParser.unquote(ps[3]) || '?';
-      const t = new CadText(new Point2D(x, y), SXF_SYMBOL_TEXT_MM, nm, 0, 1.0, '', 1, 2, new Point2D(x, y), false,
-        // 【変更 0.977】用紙の上の大きさ (1 mm) で置く (矢印と同じ fixAt)。0.976 はモデルの 1 で、1/100 の部分図では 0.01 mm になって見えず、
-        // 図面確認でファイルにない「小さすぎる文字」として数えた
-        sxfFixedProps(SxfConstants.propsForEntity(I(0), color, 1, 1, layerNames, userColors), x, y));
-      t.literal = true;
-      return [t];
+      return [SxfFeatureParser.symbolNameText(SxfFeatureParser.unquote(ps[3]), x, y, SxfConstants.propsForEntity(I(0), color, 1, 1, layerNames, userColors))];
     }
     return null;
+  }
+  // 【追加 0.4171】つながった 3 次ベジェ曲線 (制御点 3n+1 個) を B スプライン (両端 4 重・つなぎ目 3 重のノット) にする。3n+1 個でないものは制御点を結ぶ。
+  //   SFC の spline_feature と P21 の BEZIER_CURVE・B_SPLINE_CURVE (SXF のレベル 1・2 はベジェだけ。AP202 サブセット編 1-3) で使う
+  static bezierSpline(ctrlPts: Point2D[], props: EntityProperties) {
+    const m = (ctrlPts.length - 1) / 3;
+    const knots: number[] = [];
+    if (ctrlPts.length >= 4 && Number.isInteger(m)) {
+      knots.push(0, 0, 0, 0);
+      for (let k = 1; k < m; k++) knots.push(k, k, k);
+      knots.push(m, m, m, m);
+    }
+    return new CadSpline(3, 0, knots, ctrlPts, [], props);
+  }
+  /** 【追加 0.4171】同じ曲線を折れ線の点に (P21 の複合曲線・塗りの外形のため)。区間ごとに 16 に分ける */
+  static bezierPoints(c: Point2D[]): Point2D[] {
+    const m = (c.length - 1) / 3;
+    if (c.length < 4 || !Number.isInteger(m)) return c.slice();
+    const out: Point2D[] = [c[0]];
+    for (let k = 0; k < m; k++) {
+      const [p0, p1, p2, p3] = c.slice(3 * k, 3 * k + 4);
+      for (let i = 1; i <= 16; i++) {
+        const t = i / 16, u = 1 - t, a = u * u * u, b = 3 * u * u * t, d = 3 * u * t * t, e = t * t * t;
+        out.push(new Point2D(a * p0.x + b * p1.x + d * p2.x + e * p3.x, a * p0.y + b * p1.y + d * p2.y + e * p3.y));
+      }
+    }
+    return out;
+  }
+  // 【変更 0.4171】形の分からない既定義シンボル (外部定義) は、名前を中央に小さな文字で置く (実装規約 1-10 (1))。SFC と P21 (EXTERNALLY_DEFINED_SYMBOL) で使う
+  static symbolNameText(name: string, x: number, y: number, props: EntityProperties) {
+    const t = new CadText(new Point2D(x, y), SXF_SYMBOL_TEXT_MM, name || '?', 0, 1.0, '', 1, 2, new Point2D(x, y), false,
+      // 【変更 0.977】用紙の上の大きさ (1 mm) で置く (矢印と同じ fixAt)。0.976 はモデルの 1 で、1/100 の部分図では 0.01 mm になって見えず、
+      // 図面確認でファイルにない「小さすぎる文字」として数えた
+      sxfFixedProps(props, x, y));
+    t.literal = true;
+    return t;
   }
   static parseGeometricFeature(name: string, ps: string[], layerNames: SxfLookup, userColors: SxfLookup) {
     const n = name.toLowerCase();
@@ -905,15 +943,7 @@ export class SxfFeatureParser {
         // 【変更 0.816】制御点が 3n+1 個なら、つながった 3 次ベジェ曲線 (SXF Ver.3.1 フィーチャ仕様編の spline_feature) として、
         // 同じ形の B スプラインのノット (両端は 4 重、つなぎ目は 3 重) を付ける。0.766 までは空のノットで、制御点を結ぶ折線になり、
         // 曲線に乗らない制御点を線が通った (0.740 のレビューの SXF ベジェ曲線の折線化)。3n+1 個でないものは今までどおり制御点を結ぶ
-        const m = (ctrlPts.length - 1) / 3;
-        const knots: number[] = [];
-        if (ctrlPts.length >= 4 && Number.isInteger(m)) {
-          knots.push(0, 0, 0, 0);
-          for (let k = 1; k < m; k++) knots.push(k, k, k);
-          knots.push(m, m, m, m);
-        }
-        return new CadSpline(3, 0, knots, ctrlPts, [],
-          props());
+        return SxfFeatureParser.bezierSpline(ctrlPts, props());   // 【変更 0.4171】P21 の BEZIER_CURVE と同じ部品
       }
     }
     // 【欠落補完 v0.89】以下 ellipse / ellipse_arc / radius / diameter / angular /
