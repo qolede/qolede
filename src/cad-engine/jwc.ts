@@ -36,7 +36,7 @@ import { JwwReader } from './jww';
 const FAMILY = 'jw_cad(c)data';
 
 /** 署名の 22 バイト目で決まる見出しの作り (ezjww の JwcHeaderProfile) */
-export type JwcProfile = 'fixed2421_csv32_v1' | 'fixed2389_u16scale_v1';
+export type JwcProfile = 'fixed2421_csv32_v1' | 'fixed2389_u16scale_v1' | 'jwk_sym_v1';   // 【変更 0.4521】jwk_sym_v1 = DOS 版の図形のファイル (JWK、jwk.ts)
 export interface JwcLayerState { editable: boolean; visible: boolean; protected: boolean }
 interface JwcGroup { state: JwcLayerState; scale: number; writeLayer: number; name: string; layers: Array<{ state: JwcLayerState; name: string }> }
 interface JwcPreset { color: number; width: number; height: number; spacing: number }   // 幅・高さ・間隔は 0.1 mm
@@ -160,14 +160,7 @@ export const JwcReader = {
       if (r.kind === 'line') {
         out.push({ kind: 'line', group: r.stroke.group, layer: r.stroke.layer, color: r.stroke.color, style: jwcStyle(r.stroke.style), x1: px(r.x1), y1: py(r.y1), x2: px(r.x2), y2: py(r.y2) });
       } else if (r.kind === 'arc') {
-        // 扁平率が 1 を超えるなら、記録の半径は短い方の軸。90° 回した枠で長い軸を半径にする (同じ楕円。角度は -90°)
-        let { r: rad, flatness, start, end, tilt } = r;
-        const m360 = (v: number) => ((v % 360) + 360) % 360;
-        if (flatness > 1) { rad *= flatness; flatness = 1 / flatness; start = m360(start - 90); end = m360(end - 90); tilt = m360(tilt + 90); }
-        // 始まり・終わりの角度は傾けた枠の中で測る。円弧は傾きを始まりに足して傾き 0 にする (ezjww が実物の端点のつながりで確かめた)
-        let s = start, t = tilt;
-        if (flatness === 1) { s = m360(start + tilt); t = 0; }
-        out.push({ kind: 'arc', group: r.stroke.group, layer: r.stroke.layer, color: r.stroke.color, style: jwcStyle(r.stroke.style), cx: px(r.cx), cy: py(r.cy), r: rad * k, flatness, start: s, sweep: r.full ? 360 : m360(end - start), tilt: t, full: r.full });
+        out.push(JwcReader.arcShape(r, px, py, k));
       } else if (r.kind === 'point' || r.kind === 'temp') {
         out.push({ kind: r.kind, group: r.layer.group, layer: r.layer.layer, color: r.kind === 'point' ? r.color : 2, style: 1, x: px(r.x), y: py(r.y) });
       } else {
@@ -190,6 +183,24 @@ export const JwcReader = {
     }
     return out;
   },
+  // -------------------------------------------------------------------------------------------------
+  /**
+   * 円・円弧の記録を描く形にする。px・py は座標の直し方、k は長さの倍率。
+   * 【変更 0.4521】normalize の中から出した (DOS 版の図形のファイル JWK、jwk.ts も同じ記録の形なので使う)
+   */
+  arcShape(r: Extract<JwcRecord, { kind: 'arc' }>, px: (x: number) => number, py: (y: number) => number, k: number): JwcShape {
+    // 扁平率が 1 を超えるなら、記録の半径は短い方の軸。90° 回した枠で長い軸を半径にする (同じ楕円。角度は -90°)
+    let { r: rad, flatness, start, end, tilt } = r;
+    const m360 = (v: number) => ((v % 360) + 360) % 360;
+    if (flatness > 1) { rad *= flatness; flatness = 1 / flatness; start = m360(start - 90); end = m360(end - 90); tilt = m360(tilt + 90); }
+    // 始まり・終わりの角度は傾けた枠の中で測る。円弧は傾きを始まりに足して傾き 0 にする (ezjww が実物の端点のつながりで確かめた)
+    let s = start, t = tilt;
+    if (flatness === 1) { s = m360(start + tilt); t = 0; }
+    return { kind: 'arc', group: r.stroke.group, layer: r.stroke.layer, color: r.stroke.color, style: jwcStyle(r.stroke.style), cx: px(r.cx), cy: py(r.cy), r: rad * k, flatness, start: s, sweep: r.full ? 360 : m360(end - start), tilt: t, full: r.full };
+  },
+  // -------------------------------------------------------------------------------------------------
+  /** 【追加 0.4521】線の記録の線種のバイトを描く線種の番号にする (jwcStyle。JWK も同じ) */
+  style(b: number) { return jwcStyle(b); },
   // -------------------------------------------------------------------------------------------------
   /**
    * 【追加 0.4301】拡張子が jww・jws のファイルを図面にする。中身が DOS 版の JWC (先頭 jw_cad(c)data) なら JWC として読み、
