@@ -5,11 +5,11 @@
 //   「左下を原点に置いた用紙」・「図形全体」の 3 つの範囲で図形を縮小画像の大きさに描き、縮小画像の線とどれだけ重なるか (F 値) を比べて、用紙が負けなければ用紙にする
 import { CadArc, CadCircle, CadEntity, CadLine, CadPolyline, Bounds2D } from './model';
 
-type Seg = [number, number, number, number];
+export type ThumbSeg = [number, number, number, number];   // 【変更 0.4402】下の 4 つの関数も export (thumb-compare が DWG・DXF の縮小画像との見比べに使う)
 
 /** 図形を線分の並びにする (見比べるだけなので粗くてよい。円・円弧は 12 分割、そのほかは範囲の枠) */
-function segments(ents: CadEntity[]): Seg[] {
-  const out: Seg[] = [];
+export function segments(ents: CadEntity[]): ThumbSeg[] {
+  const out: ThumbSeg[] = [];
   const arc = (cx: number, cy: number, r: number, a0: number, sw: number) => {
     const n = Math.max(2, Math.ceil(Math.abs(sw) / (Math.PI / 6)));   // 【修正 0.1791】30° ずつ (sw はラジアン)。0.1781 は sw を度と見て 30 で割り、円をいつも 2 分割 (直径を往復する線) にしていた
     let px = cx + r * Math.cos(a0), py = cy + r * Math.sin(a0);
@@ -41,7 +41,7 @@ function segments(ents: CadEntity[]): Seg[] {
 }
 
 /** 縮小画像の線の画素 (地の色 = いちばん多い色から離れた画素) */
-function thumbMask(t: { width: number; height: number; rgba: ArrayLike<number> }): Uint8Array {
+export function thumbMask(t: { width: number; height: number; rgba: ArrayLike<number> }): Uint8Array {
   const n = t.width * t.height, count = new Map<number, number>();
   for (let i = 0; i < n; i++) { const c = (t.rgba[i * 4] << 16) | (t.rgba[i * 4 + 1] << 8) | t.rgba[i * 4 + 2]; count.set(c, (count.get(c) || 0) + 1); }
   let bg = 0, most = -1;
@@ -52,7 +52,7 @@ function thumbMask(t: { width: number; height: number; rgba: ArrayLike<number> }
 }
 
 /** 範囲 win を縮小画像の大きさ (縦横比を保って中央) に描いた画素 */
-function rasterize(S: Seg[], W: number, H: number, win: Bounds2D): Uint8Array {
+export function rasterize(S: ThumbSeg[], W: number, H: number, win: Bounds2D): Uint8Array {
   const out = new Uint8Array(W * H), ww = win.width(), wh = win.height();
   if (!(ww > 0 && wh > 0)) return out;
   const s = Math.min(W / ww, H / wh), x0 = (win.minX + win.maxX) / 2 - W / 2 / s, y0 = (win.minY + win.maxY) / 2 - H / 2 / s;
@@ -70,7 +70,7 @@ function rasterize(S: Seg[], W: number, H: number, win: Bounds2D): Uint8Array {
 }
 
 /** 3×3 に太らせる */
-function dilate(m: Uint8Array, W: number, H: number): Uint8Array {
+export function dilate(m: Uint8Array, W: number, H: number): Uint8Array {
   const o = new Uint8Array(m.length);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     if (!m[y * W + x]) continue;
