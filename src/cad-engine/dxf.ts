@@ -399,7 +399,9 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     };
     for (let i = 0; i < codes.length; i++) {
       const gc = codes[i];
-      if (gc.code === 0 && gc.value.trim() === "SECTION") {
+      // 【変更 0.4163】節の中の「0 SECTION」の次が「2」でなければ、断面の図形 (SECTION、AcDbSection) で節の始まりではない。
+      // 0.4162 までは節の始まりとみなし、断面の図形より後ろの図形を読まず「途中で切れています」と知らせた
+      if (gc.code === 0 && gc.value.trim() === "SECTION" && !(currentSection && codes[i + 1] && codes[i + 1].code !== 2)) {
         cut(i, false);
         expectingName = true;
         currentSection = null;
@@ -1459,6 +1461,46 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     const edges = ints(94, 2);
     return buildMesh(pts, faces.list, edges.list, p);   // 【変更 0.1214】DWG と共通
   }
+  /** 【追加 0.4144】形 (SHAPE): 10・20 = 挿入点、40 = 大きさ、50 = 向き (度)。形のファイル (.shx) は図面の外なので四角の印だけ。
+   * 【変更 0.4163】印に形の名前 (2) を添える (DXF のみ) */
+  static shapeOf(codes: DxfCode[], P: (c: number) => Point2D, p: EntityProperties): CadEntity[] | null {
+    const out = buildShapeMark(P(10), this.getNum(codes, 40, 1), this.getNum(codes, 50, 0), p);
+    if (out) {
+      ParseWarn.shapes++;
+      // 【追加 0.4163】印に形の名前 (2) を添える。高さは大きさ (40) の半分、幅の倍率は 41
+      const nm = this.getStr(codes, 2, ""), h = this.getNum(codes, 40, 1);
+      if (nm && h > 0) out.push(new CadText(P(10), h * 0.5, nm, this.getNum(codes, 50, 0), this.getNum(codes, 41, 1) || 1, "", 0, 0, P(10), p));
+    }
+    return out;
+  }
+  /** 【追加 0.4163】位置の印 (AcDbGeoPositionMarker): 10 位置・40 半径・1 メモ。印は半径の円、文字は埋め込みの MTEXT (101 の後) を描く */
+  static geoMarkerOf(codes: DxfCode[], P: (c: number) => Point2D, p: EntityProperties): CadEntity[] | null {
+    const out: CadEntity[] = [];
+    const r = this.getNum(codes, 40, 0);
+    if (r > 0) out.push(new CadCircle(P(10), r, p));
+    const mt = this.embeddedMtextOf(codes);
+    if (mt) out.push(...(Array.isArray(mt) ? mt : [mt]));
+    return out.length ? out : null;
+  }
+  /** 【追加 0.4163】断面の図形 (SECTION、AcDbSection)。92 の数の 11 (断面の線の頂点) を線で、93 の数の 12 (奥の線) があればそれと両端を
+   *  つないだ線で描く (DXF Reference の SECTION。点は WCS) */
+  static sectionOf(codes: DxfCode[], p: EntityProperties): CadEntity | CadEntity[] | null {
+    const a: Point2D[] = [], b: Point2D[] = [];
+    let x = NaN;
+    for (const gc of codes) {
+      if (gc.code === 11 || gc.code === 12) x = parseFloat(gc.value);
+      else if (gc.code === 21 && a.length < DWG_ITEM_COUNT) a.push(new Point2D(x, parseFloat(gc.value)));
+      else if (gc.code === 22 && b.length < DWG_ITEM_COUNT) b.push(new Point2D(x, parseFloat(gc.value)));
+    }
+    const ok = (l: Point2D[]) => l.filter(q => Number.isFinite(q.x) && Number.isFinite(q.y));
+    const A = ok(a), B = ok(b), V = CadPolyline.Vertex, out: CadEntity[] = [];
+    if (A.length >= 2) out.push(new CadPolyline(A.map(q => new V(q, 0)), false, p));
+    if (A.length >= 2 && B.length >= 2) {
+      out.push(new CadPolyline(B.map(q => new V(q, 0)), false, p));
+      out.push(new CadLine(A[0], B[0], p), new CadLine(A[A.length - 1], B[B.length - 1], p));
+    }
+    return out.length ? out : null;
+  }
   /** 【追加 0.971】下敷き (PDF・DWF・DGN)。中身は別のファイルなので、切り抜きの輪 (11・21、OCS。2 点なら長方形) を
    * 挿入点 (10)・尺度 (41・42)・角度 (50) で置いて枠にし、ファイル名を添える。輪が無ければファイル名だけ */
   static underlayOf(type: string, codes: DxfCode[], p: EntityProperties) {
@@ -1488,12 +1530,20 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     }
     // 【追加 0.1089】3D のソリッド・リージョン・ボディ・サーフェスは、形 (ACIS) の辺を上から見た線で描く (WCS なので裏返さない)
     if (!e && DxfReader.MODELER_TYPES.test(type)) return this.modelerEntities(codes);
+    // 【追加 0.4163】描き方を知らず、代理図形も無かった図形は、種類と数を読み取りの一覧に知らせる (0.4162 までは黙って消えた)
+    if (!e && !DxfReader.KNOWN_TYPES.has(type)) ParseWarn.kind(type);
     // 【変更 0.971】点が WCS (図面の座標) で書かれる図形は、押し出し方向で裏返さない (仕様書「Object Coordinate Systems (OCS)」の表と
     // 各図形の群コードの「in WCS」)。0.970 までは LEADER も裏返し、押し出しが (0,0,-1) の引出線が左右反対の位置に出た
     if (e && !Array.isArray(e) && !DxfReader.WCS_TYPES.has(type)) e = this.flipByCodes(e, codes);
     return e;
   }
   // -------------------------------------------------------------------------------------------------
+  /** 【追加 0.4163】描き方を知っている (または描かないのが正しい) 図形の種類。ほかは描かなかった種類として知らせる。
+   *  LIGHT (照明) は AutoCAD でも印刷しない印、VIEWPORT はモデル空間では描かない、SEQEND・VERTEX・ENDBLK は区切り */
+  static KNOWN_TYPES = new Set(['SOLID', 'TRACE', '3DFACE', 'ATTRIB', 'ATTDEF', 'ACAD_TABLE', 'INSERT', 'LEADER', 'MLINE', 'IMAGE', 'XLINE', 'RAY',
+    'ARC_DIMENSION', 'LARGE_RADIAL_DIMENSION', 'HELIX', 'WIPEOUT', 'TOLERANCE', 'MULTILEADER', 'MLEADER', 'MESH', 'OLE2FRAME', 'PDFUNDERLAY',
+    'DWFUNDERLAY', 'DGNUNDERLAY', 'ARCALIGNEDTEXT', 'LINE', 'CIRCLE', 'ARC', 'POINT', 'TEXT', 'MTEXT', 'LWPOLYLINE', 'ELLIPSE', 'DIMENSION',
+    'SPLINE', 'HATCH', 'MPOLYGON', 'SHAPE', 'SECTION', 'GEOPOSITIONMARKER', 'POLYLINE', 'VERTEX', 'SEQEND', 'ENDBLK', 'BLOCK', 'VIEWPORT', 'LIGHT']);
   /** 【追加 0.1089】形 (ACIS) を持つ図形の名前 */
   static MODELER_TYPES = /^(3DSOLID|REGION|BODY|SURFACE|[A-Z]+SURFACE)$/;
   /** 【追加 0.1089】3D のソリッドなどの形を読み、辺を描く。形は 1・3 の SAT (R2010 まで) か、ACDSDATA の SAB (R2013 から、ハンドルで引く)。
@@ -1630,11 +1680,10 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
       }, p);
       return t.length ? t : null;
     }
-    if (type === "SHAPE") {   // 【追加 0.4144】形: 10・20 = 挿入点、40 = 大きさ、50 = 向き (度)。形のファイル (.shx) は図面の外なので四角の印だけ
-      const out = buildShapeMark(P(10), this.getNum(codes, 40, 1), this.getNum(codes, 50, 0), p);
-      if (out) ParseWarn.shapes++;
-      return out;
-    }
+    // ---- 【追加 0.4163】0.4162 まで描かなかった図形 ----
+    if (type === "SHAPE") return this.shapeOf(codes, P, p);   // 【追加 0.4144】形の印 (【変更 0.4163】名前を添える)
+    if (type === "SECTION") return this.sectionOf(codes, p);
+    if (type === "GEOPOSITIONMARKER") return this.geoMarkerOf(codes, P, p);
     if (type === "LINE") return new CadLine(new Point2D(this.getNum(codes, 10, 0), this.getNum(codes, 20, 0)), new Point2D(this.getNum(codes, 11, 0), this.getNum(codes, 21, 0)), p);
     if (type === "CIRCLE") return new CadCircle(new Point2D(this.getNum(codes, 10, 0), this.getNum(codes, 20, 0)), this.getNum(codes, 40, 1), p);
     if (type === "ARC") return new CadArc(new Point2D(this.getNum(codes, 10, 0), this.getNum(codes, 20, 0)), this.getNum(codes, 40, 1), this.getNum(codes, 50, 0), this.getNum(codes, 51, 360), p);

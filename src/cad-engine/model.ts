@@ -29,12 +29,18 @@ export const ParseWarn = {
   xrefs: [] as string[],   // 【追加 0.1087】外部参照 (別のファイルの図面を重ねるブロック) の「名前 (ファイル)」。中身は図面に無いので描けない
   shapes: 0,   // 【追加 0.4144】形 (SHAPE) の数。形のファイル (.shx) が図面の外なので、位置に四角の印だけを描いた
   truncated: false,   // 【追加 0.3433】ファイルが途中で切れていた (読めた所までを図面にした)
-  reset() { ParseWarn.count = 0; ParseWarn.samples = []; ParseWarn.solids = 0; ParseWarn.proxies = 0; ParseWarn.shapes = 0; ParseWarn.xrefs = []; ParseWarn.truncated = false; },
+  kinds: {} as Record<string, number>,   // 【追加 0.4163】描き方を知らず、代理図形も無かった図形の種類と数 (DXF)
+  reset() { ParseWarn.count = 0; ParseWarn.samples = []; ParseWarn.solids = 0; ParseWarn.proxies = 0; ParseWarn.shapes = 0; ParseWarn.xrefs = []; ParseWarn.truncated = false; ParseWarn.kinds = {}; },
   /** 外部参照のブロックを控える (同じものは 1 つ、20 個まで) */
   xref(name: string, file: string) {
     const base = (file || '').split(/[\\/]/).pop() || '';   // 作った PC のフォルダーは役に立たないので、ファイル名だけ
     const s = (name || '?') + (base && base !== name ? ' (' + base + ')' : '');
     if (ParseWarn.xrefs.length < 20 && !ParseWarn.xrefs.includes(s)) ParseWarn.xrefs.push(s);
+  },
+  /** 【追加 0.4163】描かなかった図形の種類を数える (種類は 40 まで) */
+  kind(type: string) {
+    if (Object.hasOwn(ParseWarn.kinds, type)) ParseWarn.kinds[type]++;
+    else if (Object.keys(ParseWarn.kinds).length < 40) ParseWarn.kinds[type] = 1;
   },
   skip(where: string, err: unknown) {
     ParseWarn.count++;
@@ -42,7 +48,7 @@ export const ParseWarn = {
       ParseWarn.samples.push(where + ': ' + ((err && (err as Error).message) || err || '不明'));
     }
   },
-  snapshot() { return { count: ParseWarn.count, samples: ParseWarn.samples.slice(), solids: ParseWarn.solids, proxies: ParseWarn.proxies, shapes: ParseWarn.shapes, xrefs: ParseWarn.xrefs.slice(), truncated: ParseWarn.truncated }; }
+  snapshot() { return { count: ParseWarn.count, samples: ParseWarn.samples.slice(), solids: ParseWarn.solids, proxies: ParseWarn.proxies, shapes: ParseWarn.shapes, xrefs: ParseWarn.xrefs.slice(), truncated: ParseWarn.truncated, kinds: { ...ParseWarn.kinds } }; }
 };
 // 【追加 0.1772】読み取りの進み具合 (0〜1)。Worker が sink に本体へ送る口を入れる (cad-engine/worker)。読み取り部は区切りのよい所で
 //   report を呼ぶ (今は DynaCAD の本体を戻す所と図形にする所)。呼ばない形式は「進み具合は分からない」(待ちの帯は行き来する) のまま。

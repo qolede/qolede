@@ -446,6 +446,8 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
         if (pw && pw.shapes > 0) t.push('形 (SHAPE) ' + pw.shapes.toLocaleString('ja-JP') + ' 個は形のファイル (.shx) が無いので描けず、位置に四角の印を出した');
         // 【追加 0.1087】外部参照 (別のファイルの図面を重ねる) は中身がこの図面に無いので描けない。どのファイルかを知らせる
         if (pw && pw.xrefs && pw.xrefs.length) t.push('外部参照 (別のファイルの図面) ' + pw.xrefs.length + ' 個は描いていない: ' + pw.xrefs.join('、'));
+        // 【追加 0.4163】描き方を知らず代理図形も無かった図形の種類と数 (DXF)
+        if (pw && pw.kinds && Object.keys(pw.kinds).length) t.push('描かなかった図形: ' + Object.entries(pw.kinds as Record<string, number>).map(([k, n]) => k + ' ' + n.toLocaleString('ja-JP') + ' 個').join('、'));
         if (renderer.drawableCount() === 0) t.push('表示できる図形が無い');
         ReadLog.put(path, fileData.name, fileData.id, 'cad', t, true);
       }
