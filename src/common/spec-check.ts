@@ -738,13 +738,16 @@ export function specMismatch(dtdName: string, spec: string, dtdVersion: string):
 
 // ---- 【削除 0.1062】0.1044 の写真の中身の簡易整合確認 (photoFindings・photoDates・workPeriod) は common/photo-check の photoSpecFindings にまとめた
 // ---- 【追加 0.1044】PDF の簡易整合確認 (#21)。保護・フォントの埋め込み・しおり (報告書) を、PdfFacts の拾った事実から ---------------
-export interface PdfFact { path: string; encrypted: boolean; fonts: number; fontFiles: number; outlines: boolean; compressed: boolean; }
+export interface PdfFact { path: string; encrypted: boolean; fonts: number; fontFiles: number; outlines: boolean; compressed: boolean; fontsMissing?: number; }
 export function pdfFindings(pdfs: PdfFact[]): SpecFinding[] {
   const out: SpecFinding[] = [];
   for (const p of pdfs) {
     // 【変更 0.1061】保護 (暗号化・パスワード・権限) と報告書のしおりは、PDFium で開いて確かめる (pdfSpecFindings) ので、ここではフォントの埋め込みだけを見る
     // 圧縮された部分 (オブジェクトストリーム) があると、そこにある印は見えないので、埋め込みは言わない
-    if (!p.compressed && p.fonts > 0 && p.fontFiles === 0) out.push({ path: p.path, level: 'warn', msg: 'PDF のフォントが埋め込まれていません (' + p.fonts + ' 個)' });
+    // 【変更 0.3951】数は埋め込まれていないフォントの数 (fontsMissing) で。0.3941 までは /Type /Font の数で、Type0 と中の CID フォントを 2 つと数えていた
+    if (!p.compressed && p.fonts > 0 && p.fontFiles === 0) out.push({ path: p.path, level: 'warn', msg: 'PDF のフォントが埋め込まれていません (' + (p.fontsMissing || p.fonts) + ' 個)' });
+    // 【追加 0.3951】埋め込んだフォントと埋め込んでいないフォントが混ざったもの (0.3941 までは /FontFile が 1 つあれば言わなかった)
+    else if (!p.compressed && p.fontFiles > 0 && (p.fontsMissing ?? 0) > 0) out.push({ path: p.path, level: 'warn', msg: 'PDF のフォントが埋め込まれていません (' + p.fontsMissing + ' 個。ほかは埋め込み済み)' });
   }
   for (const f of out) f.fix = fixFor(f.msg);
   return out;
