@@ -45,6 +45,7 @@ export interface OfficeInfo {
 // ここは右ペインへの出し入れ・シートの切り替え (内蔵の表示のみ。ライブラリの Excel は
 // 自前のシート見出しを持つ)・拡大縮小を受け持つ。
 // =================================================================================================
+const A4_RATIO = 297 / 210;   // 【追加 0.4021】A4 の縦横の比 (長い 1 ページを全体・高さに合わせるときの高さ)
 const OfficeView_ = {
   // 【変更 0.386】表示の部品は使うときに引く (無ければどの部品が無いかを出す)
   get el() { return pageEl('view-office'); },
@@ -540,7 +541,13 @@ const OfficeView_ = {
     // Word は 1 枚目の用紙の大きさ、Excel は表全体の大きさに合わせる
     let fw = w, fh = hh;
     const page = c.querySelector && c.querySelector<HTMLElement>('.ofd-page');
-    if (page) { fw = page.offsetWidth + 32; fh = page.offsetHeight + 32; }
+    if (page) {
+      fw = page.offsetWidth + 32; fh = page.offsetHeight + 32;
+      // 【追加 0.4021】内蔵の描き方は高さでは改ページしないので、改ページの無い長い文書 (法令の RTF など) は 1 ページが何十万 px になる。
+      //   全体・高さに合わせると下限の 25 % になり、細い帯が出るだけで 1 ページは収まらなかった。横書きの用紙が A4 の比の 2 倍より長いときは、
+      //   A4 の比の高さ (縮小画像で 1 ページ目を切るのと同じ) に合わせる
+      if (!page.classList.contains('ofd-vert') && page.offsetHeight > page.offsetWidth * A4_RATIO * 2) fh = page.offsetWidth * A4_RATIO + 32;
+    }
     const zw = (el.clientWidth - 4) / fw, zh = (el.clientHeight - 4) / fh;
     let z = mode === 'width' ? zw : (mode === 'height' ? zh : Math.min(zw, zh));
     if (!page && mode !== 'height') z = Math.min(z, Math.max(1, z0));

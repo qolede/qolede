@@ -71,6 +71,8 @@ try {
   await redraw();
   const p1 = await painted();
   check('3D に絵が出る', p1.share > 0.01 && p1.red > 50, JSON.stringify(p1));
+  // 【変更 0.4021】知らせは IfcOpenShell で取り直した後に出る (0.1128 から)。0.1127 までの形のまま、取り直しの途中で見ていたので NG だった
+  await page.waitForFunction(() => !/取り直しています/.test(document.querySelector('#view-md .ifc-gl-info')?.textContent || ''), null, { timeout: 120000 });
   const note = await page.evaluate(() => document.getElementById('text-note').textContent);
   check('面にならない物を知らせる', /面にできなかった物が 1 件/.test(note) && /IfcColumn/.test(note), note);
   check('開口の注記', /開口の切り抜き/.test(note));
