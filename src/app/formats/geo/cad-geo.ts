@@ -152,6 +152,7 @@ export const CadGeo = {
         let t0 = e.startParam(), t1 = e.endParam();
         if (!Number.isFinite(t0) || !Number.isFinite(t1)) { t0 = 0; t1 = 2 * Math.PI; }
         if (t1 <= t0) t1 += 2 * Math.PI;
+        if (t1 - t0 > 2 * Math.PI) t1 = t0 + 2 * Math.PI;   // 【追加 0.4461】1 周まで (壊れた幅で点を何兆も作って止まった。cad-pick と同じ)
         const n = Math.max(8, Math.ceil((t1 - t0) / (Math.PI / 36)));
         for (let q = 0; q <= n; q++) { const t = t0 + (t1 - t0) * q / n, a = Math.cos(t), b = Math.sin(t) * k; v.push({ x: c.x + m.x * a - m.y * b, y: c.y + m.y * a + m.x * b }); }
         push(ly, v);

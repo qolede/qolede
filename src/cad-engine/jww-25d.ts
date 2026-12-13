@@ -54,6 +54,12 @@ function curvePoints(e: CadCircle | CadArc | CadEllipse): { pts: [number, number
       full = false;
     } else { t0 = 0; t1 = Math.PI * 2; full = true; }
   }
+  // 【追加 0.4461】壊れた角度でも点の数・四分点の数が限られるように、始めを 0〜2π に寄せ、幅を 1 周までにする (69 回目のレビュー R1。
+  //   幅 1e12 の楕円弧で 1e13 個の点を作ろうとして止まり、始めが 1e18 では q++ が値を変えず終わらなかった)
+  if (!Number.isFinite(t0) || !Number.isFinite(t1)) { t0 = 0; t1 = Math.PI * 2; full = true; }
+  const k = Math.floor(t0 / (Math.PI * 2)) * Math.PI * 2;
+  t0 -= k; t1 -= k;
+  if (t1 - t0 > Math.PI * 2) t1 = t0 + Math.PI * 2;
   const n = Math.max(2, Math.ceil((t1 - t0) / ARC_STEP));
   const pts: [number, number][] = [], marks: number[] = [];
   const bx = -ay * ratio, by = ax * ratio;   // 短い軸

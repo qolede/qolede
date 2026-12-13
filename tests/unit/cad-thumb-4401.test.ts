@@ -53,7 +53,8 @@ test('DWG: R12 以前・印の違うもの・範囲の外は読まない', async
 });
 
 test('DWG: PNG (種類 6) は PNG のまま返す', async () => {
-  const png = new Uint8Array(40); png.set([0x89, 0x50, 0x4E, 0x47, 13, 10, 26, 10]);
+  // 【変更 0.4461】頭の IHDR (幅・高さ 1) も入れる (幅・高さを見るようになった)
+  const png = new Uint8Array(40); png.set([0x89, 0x50, 0x4E, 0x47, 13, 10, 26, 10, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52, 0, 0, 0, 1, 0, 0, 0, 1]);
   const u8 = dwg('AC1032', png, 6);
   const raw = (await readDwgThumb(reader(u8), u8.length))!;
   expect(raw.kind).toBe('png');
