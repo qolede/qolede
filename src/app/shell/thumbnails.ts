@@ -2,7 +2,7 @@ import { ignored } from '../../common/ignore';
 import { XdwPage } from '../formats/xdw/xdw-view';   // 【追加 0.2662】
 import { XDW_THUMB_FILE_BYTES } from '../../common/limits';   // 【追加 0.2662】
 import { blobUrl } from '../../common/dispose';
-import { dczThumbnail } from '../../cad-engine/dcz-thumb';   // 【追加 0.1761】
+import { hasEmbeddedThumb, readEmbeddedCadThumb, type ThumbRgba } from '../../cad-engine/cad-thumb';   // 【変更 0.4401】DWG・DXF も (0.1761〜0.4400 は DynaCAD の dczThumbnail だけ)
 import type { CadDocument } from '../../cad-engine/index';   // 【追加 0.2081】
 import { CAD_FILE_BYTES, CAD_THUMB_AHEAD_BYTES, CAD_THUMB_PARALLEL, EPUB_FILE_BYTES, LANDXML_THUMB_BYTES, OFFICE_THUMB_FILE_BYTES, RTF_THUMB_BYTES, THUMB_RELEASE_MARGIN_PX, THUMB_RENDER_MARGIN_PX } from '../../common/limits';   // 【変更 0.516】上限は台帳から
 import { errMessage, failReason } from '../../common/errors';   // 【追加 0.848】
@@ -400,7 +400,7 @@ export const thumbObserver = new IntersectionObserver((entries, observer) => {
         try { (el as HTMLCanvasElement).getContext('2d', { willReadFrequently: true }); } catch (e) { void e; }
         watchThumbRelease(el);   // 【追加 0.904】遠く離れたら画素を放す (P2)
         watchThumbLoss(el);   // 【追加 0.1772】GPU のやり直しで中身が消えたら作り直す
-        if (fileData.type === 'cad' && fileData.file && DczEarlyThumb.is(fileData.file)) void DczEarlyThumb.draw(fileData.file, el, Gallery.thumbPx());   // 【追加 0.1761】先に DynaCAD の縮小画像
+        if (fileData.type === 'cad' && fileData.file && CadEarlyThumb.is(fileData.file)) void CadEarlyThumb.draw(fileData.file, el, Gallery.thumbPx());   // 【追加 0.1761】先に DynaCAD の縮小画像 (【変更 0.4401】DWG・DXF に入っている縮小画像も)
         AppState.thumbQueue.push({
           url: url,
           canvas: el,
@@ -558,9 +558,25 @@ function selfThumb(el: ThumbImg, fileData: FileRec, index: string, showBrokenIco
 // -------------------------------------------------------------------------------------------------
 // 【追加 0.1761】DynaCAD の図面のファイルの先頭にある縮小画像 (DynaCAD が保存のときに作った幅 192 画素ほどの絵) を一覧のタイルに描く。
 //   タイルが見えたらすぐ (予約の順番を待たずに) 先頭の 256 KB だけ読んで描き、図面を読んで作った縮小画像ができたら描き替える
-export const DczEarlyThumb = {
+// 【変更 0.4401】DWG・DXF に保存したアプリが入れた縮小画像 (cad-engine/cad-thumb) も同じように先に出す。名前を DczEarlyThumb から変えた。
+//   DWG は先頭の数十 KB、DXF は最後の 4 MB までを読む。地が暗い絵 (AutoCAD 2013 以降) は白い地・黒い線に直す。50 MB を超える図面はこの絵のまま
+/** PNG の縮小画像 (R2013 以降の DWG) を画素に */
+async function decodeThumbPng(png: Uint8Array): Promise<ThumbRgba | null> {
+  const bmp = await createImageBitmap(new Blob([png.slice()], { type: 'image/png' }));
+  try {
+    const cv = document.createElement('canvas');
+    cv.width = bmp.width; cv.height = bmp.height;
+    const g = cv.getContext('2d', { willReadFrequently: true });
+    if (!g) return null;
+    g.drawImage(bmp, 0, 0);
+    const d = g.getImageData(0, 0, bmp.width, bmp.height);
+    cv.width = cv.height = 0;
+    return { width: d.width, height: d.height, rgba: d.data };
+  } finally { bmp.close(); }
+}
+export const CadEarlyThumb = {
   HEAD: 1 << 18,
-  is(file: { name: string }) { return /\.(dcz|pzd|bcz)$/i.test(file.name); },
+  is(file: { name: string }) { return hasEmbeddedThumb(file.name); },
   /** 縮小画像を size × size の白い四角の真ん中に、縦横の比を保って置いた画素 (双線形で拡げる・縮める) */
   fit(t: { width: number; height: number; rgba: Uint8ClampedArray }, size: number): ImageData {
     const out = new ImageData(size, size), d = out.data;
@@ -590,12 +606,12 @@ export const DczEarlyThumb = {
   /** 描けたら true。描く前に、図面からの縮小画像を作り始めていたら (__cadRuns が変わった) 描かない */
   async draw(file: Blob, canvas: ThumbCanvas, size: number, stale?: () => boolean, runs = canvas.__cadRuns || 0): Promise<boolean> {
     let t;
-    try { t = dczThumbnail(new Uint8Array(await file.slice(0, DczEarlyThumb.HEAD).arrayBuffer())); } catch (e) { return false; }
+    try { t = await readEmbeddedCadThumb(file as Blob & { name: string }, decodeThumbPng, CadEarlyThumb.HEAD); } catch (e) { return false; }   // 【変更 0.4401】DWG・DXF も
     if (!t || (canvas.__cadRuns || 0) !== runs || !canvas.isConnected || (stale && stale())) return false;
     // 【変更 0.1772】大きさを合わせるのは JS で行い、タイルの canvas に putImageData で 1 回置くだけにする。0.1761 は小さな canvas を
     //   タイルごとに作って drawImage で拡げていた (GPU で描く canvas を一覧の数だけ作り、GPU のやり直しで画面が白くなる元になりうる。
     //   作者の知らせ「中の縮小画像が出た後、画面全体が白くなって縮小画像が消えた」)
-    const img = DczEarlyThumb.fit(t, size);
+    const img = CadEarlyThumb.fit(t, size);
     const g = canvas.getContext('2d', { willReadFrequently: true })!;   // 0.1738 のとおり CPU で描く canvas (作りは最初の getContext で決まる)
     canvas.width = size; canvas.height = size;
     g.putImageData(img, 0, 0);
@@ -610,7 +626,7 @@ async function renderCadThumbnail(file: File, canvas: ThumbCanvas, px: number, s
     //   50 MB を超える図面は一覧では本体を読まない (開くときは「開く」を押してから) ので、DynaCAD の縮小画像のまま。ほかの形式は絵の印
     canvas.__cadRuns = (canvas.__cadRuns || 0) + 1;
     //   描いたことのあるタイル (列の数・色の切り替えで描き直す) は、DynaCAD の縮小画像に一度戻さない (大きな図面を除く)
-    const early = DczEarlyThumb.is(file) && (!canvas.__renderedPx || file.size > CAD_FILE_BYTES) && await DczEarlyThumb.draw(file, canvas, size, stale);
+    const early = CadEarlyThumb.is(file) && (!canvas.__renderedPx || file.size > CAD_FILE_BYTES) && await CadEarlyThumb.draw(file, canvas, size, stale);
     if (file.size > CAD_FILE_BYTES) {
       if (early) { canvas.__renderedPx = size; return; }
       throw new Error('大きな図面なので縮小画像を作らない');
