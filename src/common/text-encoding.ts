@@ -183,13 +183,32 @@ function eucNever(s: Uint8Array, cut: boolean): boolean {
   return false;
 }
 
-/** 日本語の字らしさ: かな・漢字・全角の数から、半角カナの数を引いたもの */
-function jaScore(t: string): number {
+// 【追加 0.3901】Shift_JIS の 0x8E 0xA1〜0xDF の漢字 63 字 (施・写・者・受など)。EUC-JP の半角カナ (0x8E + 0xA1〜0xDF) を
+// Shift_JIS として読むと、この字ばかりになる
+let sjis8eKanji: Set<number> | null = null;
+function sjis8e(): Set<number> {
+  if (!sjis8eKanji) {
+    const b: number[] = [];
+    for (let t = 0xA1; t <= 0xDF; t++) b.push(0x8E, t);
+    const s = new TextDecoder('shift_jis').decode(new Uint8Array(b));
+    sjis8eKanji = new Set(Array.from(s, ch => ch.charCodeAt(0)));
+  }
+  return sjis8eKanji;
+}
+/**
+ * 日本語の字らしさ: かな・漢字・全角の数から、半角カナの数を引いたもの。
+ * 【変更 0.3901】EUC-JP として読んだ字 (enc 'euc') の半角カナは引かない。Shift_JIS として読んだ字 (enc 'sjis') の 0x8E 0xA1〜0xDF の漢字は半角カナと同じに引く。
+ * EUC-JP の半角カナは 0x8E を前に付けた 2 バイトで、Shift_JIS として読むとこの 63 字の漢字になり、半角カナの多い EUC-JP の文書を
+ * Shift_JIS と見誤って化けた (半角カナ 6 割・200 字で 12 件中 3 件、半角カナと英数字だけの文書は長さによらず全部)。
+ * Shift_JIS の文書を EUC-JP として読んで半角カナになるのは、この 63 字の漢字だけ (かな・ほかの漢字は 0x80〜0xA0 のバイトを含み、eucNever で先に決まる)
+ */
+function jaScore(t: string, enc: 'euc' | 'sjis'): number {
   let n = 0;
+  const k8e = enc === 'sjis' ? sjis8e() : null;
   for (let i = 0; i < t.length; i++) {
     const c = t.charCodeAt(i);
-    if ((c >= 0x3041 && c <= 0x30FF) || (c >= 0x4E00 && c <= 0x9FFF)) n++;
-    else if (c >= 0xFF61 && c <= 0xFF9F) n--;
+    if ((c >= 0x3041 && c <= 0x30FF) || (c >= 0x4E00 && c <= 0x9FFF)) n += k8e?.has(c) ? -1 : 1;
+    else if (c >= 0xFF61 && c <= 0xFF9F) { if (enc === 'sjis') n--; }
   }
   return n;
 }
@@ -286,7 +305,7 @@ export function detectTextEncoding(u8: Uint8Array): TextEncodingGuess {
   // ならない) があれば、EUC-JP として読まずに Shift_JIS と決める (下の比べと同じ答え。大きな Shift_JIS の CSV で 4 MB の復号を 1 回減らす)
   if (!sj.bad && eucNever(raw, cut)) return { enc: 'shift_jis', why: '推定' };
   const eu = dec('euc-jp');
-  if (!sj.bad && !eu.bad) return jaScore(eu.t) > jaScore(sj.t) ? { enc: 'euc-jp', why: '推定' } : { enc: 'shift_jis', why: '推定' };
+  if (!sj.bad && !eu.bad) return jaScore(eu.t, 'euc') > jaScore(sj.t, 'sjis') ? { enc: 'euc-jp', why: '推定' } : { enc: 'shift_jis', why: '推定' };
   if (!sj.bad) return { enc: 'shift_jis', why: '推定' };
   if (!eu.bad) return { enc: 'euc-jp', why: '推定' };
   // どちらも壊れた字がある: 少ない方が 1% 未満ならそれ
