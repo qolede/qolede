@@ -301,6 +301,7 @@ export const LANDXML_LARGE_PENDING_CHARS = mb(16);  // 大きな LandXML の面�
 export const LANDXML_GRID_LINES = 300;               // 目盛りの線の数
 export const LANDXML_MAP_POINTS = 20000;             // 地図に載せる座標点の数
 export const LANDXML_THUMB_BYTES = mb(8);           // 一覧の縮小画像に図を描くファイルの大きさ (0.681。これより大きいものは文字の縮小画像)
+export const RTF_THUMB_BYTES = mb(2);                // 【追加 0.4201】RTF の縮小画像はこれより後ろを読まない (1 ページ目には足りる。頭に図 (\pict) があるときは全部読む)
 export const LANDXML_THUMB_FACES = 60000;            // 縮小画像に描く面の三角形の数 (0.681。超えた面は点だけ)
 export const LANDXML_THUMB_POINTS = 60000;           // 縮小画像に描く面の点・座標点の数 (0.681。超えた分は間引く)
 

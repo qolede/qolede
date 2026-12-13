@@ -4,7 +4,7 @@ import { XDW_THUMB_FILE_BYTES } from '../../common/limits';   // 【追加 0.266
 import { blobUrl } from '../../common/dispose';
 import { dczThumbnail } from '../../cad-engine/dcz-thumb';   // 【追加 0.1761】
 import type { CadDocument } from '../../cad-engine/index';   // 【追加 0.2081】
-import { CAD_FILE_BYTES, CAD_THUMB_AHEAD_BYTES, CAD_THUMB_PARALLEL, EPUB_FILE_BYTES, LANDXML_THUMB_BYTES, OFFICE_THUMB_FILE_BYTES, THUMB_RELEASE_MARGIN_PX, THUMB_RENDER_MARGIN_PX } from '../../common/limits';   // 【変更 0.516】上限は台帳から
+import { CAD_FILE_BYTES, CAD_THUMB_AHEAD_BYTES, CAD_THUMB_PARALLEL, EPUB_FILE_BYTES, LANDXML_THUMB_BYTES, OFFICE_THUMB_FILE_BYTES, RTF_THUMB_BYTES, THUMB_RELEASE_MARGIN_PX, THUMB_RENDER_MARGIN_PX } from '../../common/limits';   // 【変更 0.516】上限は台帳から
 import { errMessage, failReason } from '../../common/errors';   // 【追加 0.848】
 import { must } from '../base/prelude';
 import { OfficeCore } from '../../office-core/index';   // 【追加 0.299】0.298 までは window から名前で使っていた
@@ -1025,6 +1025,19 @@ export const OfficeThumb = {   // 【変更 0.3761】試験から inFrame を呼
   },
   // 【追加 0.182】内蔵の読み取り (OfficeCore) で画面の外に描き、画像 (キャンバス) にする。
   // Word は 1 ページ目、Excel は最初の (選ばれていた) シートの左上。
+  /**
+   * 【追加 0.4201】RTF の縮小画像に読む分。RTF_THUMB_BYTES より大きな RTF は、頭の RTF_THUMB_BYTES (最後の改行か } まで) だけを読む
+   * (書体・色・書式の表は頭にあり、1 ページ目に要るのも頭だけ)。0.4181 までは全部を読み、法令の RTF 22 MB で縮小画像 1 枚に読みだけ 0.5 秒
+   * かかった (2 ページ目に入ったら描くのはやめていた)。頭に図 (\pict・\object) があるときは、図の途中で切らないよう今までどおり全部読む
+   */
+  rtfHead(buf: ArrayBuffer): ArrayBuffer {
+    if (buf.byteLength <= RTF_THUMB_BYTES) return buf;
+    const head = new Uint8Array(buf, 0, RTF_THUMB_BYTES);
+    const t = new TextDecoder('latin1').decode(head);
+    if (!/^\{\\rtf/.test(t) || /\\(?:pict|object|shppict)/.test(t)) return buf;
+    const cut = Math.max(t.lastIndexOf('\n'), t.lastIndexOf('}'));
+    return cut > 0 ? buf.slice(0, cut + 1) : buf;
+  },
   async builtin(file: File, buf: ArrayBuffer, px: number, stale: () => boolean) {
     const host = document.createElement('div');
     host.className = 'oc-thumb-host';
@@ -1035,7 +1048,7 @@ export const OfficeThumb = {   // 【変更 0.3761】試験から inFrame を呼
     document.body.appendChild(host);
     let doc: any = null, view: any = null;   // doc: OfficeCore.open の結果 (kind でシートか Word かを分ける)
     try {
-      doc = await OfficeCore.open(file, buf);
+      doc = await OfficeCore.open(file, OfficeThumb.rtfHead(buf));   // 【変更 0.4201】大きな RTF は頭だけ
       if (stale()) return null;
       let target: HTMLElement | null, w: number, h: number;
       if (doc.kind === 'sheet') {
