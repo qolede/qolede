@@ -4,7 +4,7 @@ import { XClip } from './xclip';   // 【追加 0.1185】
 import { buildDimension } from './dim-build';   // 【追加 0.3432】
 import type { DimGeom, DimStyleVars } from './dim-build';
 import { CadArc, CadBlock, CadCircle, CadColor, CadDimension, CadDocument, CadEllipse, CadHatch, CadHeader, CadInsert, CadLayer, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadViewport, CadWipeout, CadXline, EntityProperties, PaperLayout, ParseProgress, ParseWarn, Point2D } from './model';
-import type { HatchPatLine } from './model';   // 【追加 0.706】
+import type { HatchPatLine, SxfRaster } from './model';   // 【追加 0.706】
 import { DocumentPostProcessor } from './post-process';
 import { CAD_EXPAND_DOC_ENTITIES, DWG_ITEM_COUNT, DXF_LTYPE_DASHES } from '../common/limits';   // 【追加 0.760】【変更 0.857】【変更 0.4161】DWG_ITEM_COUNT
 import { sjisLooksJapanese } from '../common/text-encoding';   // 【追加 0.2501】宣言が Windows-1252 の Shift_JIS (P6)
@@ -69,6 +69,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
   declare static _wipeoutFrame: boolean;   // 【追加 0.971】WIPEOUTVARIABLES の 70 (枠を出す)
   declare static _underlayFiles: Map<string, string>;   // 【追加 0.971】下敷き (PDF など) の定義のハンドル → ファイル名
   declare static _mlineStyles: Map<string, MlineStyle>;   // 【追加 0.4161】多重線スタイル ('#' + ハンドル・名前 → スタイル)
+  declare static _rasters: SxfRaster[] | null;   // 【追加 0.4162】画像 (IMAGE) の本体を探す一覧 (doc._sxfRasters)
   /** 【追加 0.971】点を WCS で持つ図形 (仕様書の OCS の表: line・point・3dface・3D の折れ線とメッシュ。各図形の表: LEADER・MLINE・SPLINE・ELLIPSE・MTEXT・TOLERANCE)。
    * 3D の折れ線とメッシュは POLYLINE の読み方の中で分けている */
   static WCS_TYPES = new Set(['LINE', 'POINT', '3DFACE', 'LEADER', 'MLINE', 'SPLINE', 'ELLIPSE', 'MTEXT', 'TOLERANCE']);
@@ -236,6 +237,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     this._wipeoutFrame = this.parseWipeoutFrame(objs);
     this._underlayFiles = this.parseUnderlayDefs(objs);
     this._mlineStyles = this.parseMlineStyles(objs);   // 【追加 0.4161】
+    this._rasters = [];   // 【追加 0.4162】
     this._inBlock = false;
     const blocks = this.parseBlocks(sections['BLOCKS'] || []);
     const entResult = this.parseEntitiesSplit(sections['ENTITIES'] || []);
@@ -270,6 +272,8 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
       if (fallback) paperLayouts.push(fallback);
     }
     const doc = new CadDocument(header, layers, blocks, expanded, paperLayouts, lineTypes);
+    if (this._rasters?.length) doc._sxfRasters = this._rasters;   // 【追加 0.4162】画像の本体を SXF・JWW のラスタと同じ経路で描く
+    this._rasters = null;
     if (drawOrder) doc._drawOrder = true;   // 【追加 0.1184】
     try { const tf = this.parseTextFonts(tables); if (Object.keys(tf).length) doc._textFonts = tf; } catch (e) { ParseWarn.skip('DxfReader.textFonts', e); }   // 【追加 0.4062】
     // 【追加 0.1183】地理的位置 (GEODATA)。地図に重ねるときに使う
@@ -1771,14 +1775,28 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     const P = (c: number) => new Point2D(this.getNum(codes, c, 0), this.getNum(codes, c + 10, 0));
     const ins = P(10), u = P(11), v = P(12), size = P(13);
     const name = (this._imageDefs?.get(this.getStr(codes, 340, "").toUpperCase())) || "";
-    const out = DwgHelpers.imageOutline([ins.x, ins.y], [u.x, u.y], [v.x, v.y], [size.x, size.y], name, p);
-    // 【追加 0.971】切り抜いた画像 (70 の 4 と 280 = 1) は、枠を切り抜きの輪にする (仕様書の IMAGE の 14・71・91)。0.970 までは画像の全体の枠だった
-    if ((this.getNum(codes, 70, 0) & 4) && this.getNum(codes, 280, 0) === 1 && codes.some(gc => gc.code === 14)) {
+    const fl = this.getNum(codes, 70, 1);
+    // 【追加 0.971】切り抜いた画像 (70 の 4 と 280 = 1) の切り抜きの輪 (仕様書の IMAGE の 14・71・91)
+    const clipped = (fl & 4) && this.getNum(codes, 280, 0) === 1 && codes.some(gc => gc.code === 14);
+    let clipPx: number[][] | null = null;
+    if (clipped) {
+      clipPx = [];
+      let x = NaN;
+      for (const gc of codes) {
+        if (gc.code === 14) x = parseFloat(gc.value);
+        else if (gc.code === 24 && Number.isFinite(x)) clipPx.push([x, parseFloat(gc.value)]);
+      }
+    }
+    // 【変更 0.4162】画像の本体を図面と同じフォルダー・ZIP から探して描く (DwgHelpers.imageEntities)。70 の 1 が無ければ画像を隠す (枠だけ)
+    const out = DwgHelpers.imageEntities([ins.x, ins.y], [u.x, u.y], [v.x, v.y], [size.x, size.y], name, clipPx, (fl & 1) !== 0, p, this._rasters || null);
+    // 四角でない切り抜きは、今までどおり枠を切り抜きの輪にする (0.970 までは画像の全体の枠だった)
+    if (clipped && out[0] instanceof CadPolyline && out[0].properties().rasterIdx === undefined) {
       const clip = this.imageClipPath(codes);
-      if (clip.length >= 3 && out[0] instanceof CadPolyline) out[0] = new CadPolyline(clip.map(q => new CadPolyline.Vertex(q, 0)), true, p);
+      if (clip.length >= 3) out[0] = new CadPolyline(clip.map(q => new CadPolyline.Vertex(q, 0)), true, p);
     }
     return out;
   }
+
   /** 【変更 0.1672】属性の定義 (ATTDEF)。0.1671 までは handleEntity0 の中にあった (中身は同じ) */
   static attdefOf(codes: DxfCode[]): CadEntity | CadEntity[] | null {
     // ブロックの定義の中では、定数の属性 (70 の 2) だけが挿入した所に出る (値は 1 の既定値)。ブロックの外 (図面に直に置いた属性の定義) は名札 (2) を出す
