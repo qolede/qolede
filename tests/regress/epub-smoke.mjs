@@ -177,8 +177,19 @@ try {
   // ---- 0.1141 一覧の表紙の縮小画像 ----
   await page.click('#tb-root');
   await page.waitForTimeout(2500);
-  const tiles = await page.evaluate(() => {
+  // 【変更 0.4581】描き終えた縮小画像は 1 × 1 の canvas と背景の画像 (qd-thumb-frozen、0.2913〜) になるので、背景の画像の真ん中の色を見る。
+  //   0.4561 までの試験は canvas の幅だけを見て「空」と NG にしていた
+  const tiles = await page.evaluate(async () => {
     const files = window.EDelivViewer.state.files;
+    const mid = async (c) => {
+      const m = /url\("?([^")]+)"?\)/.exec(c.style.backgroundImage || '');
+      if (!c.classList.contains('qd-thumb-frozen') || !m) return null;
+      const bmp = await createImageBitmap(await (await fetch(m[1])).blob());
+      const o = new OffscreenCanvas(bmp.width, bmp.height), g = o.getContext('2d');
+      g.drawImage(bmp, 0, 0);
+      const d = g.getImageData(bmp.width >> 1, bmp.height >> 1, 1, 1).data;
+      return d[0] + ',' + d[1] + ',' + d[2];
+    };
     const out = {};
     for (const n of ['a-縦書き.epub', 'b-two.epub', 'd-固定.epub']) {
       const i = files.findIndex(f => f && f.name === n);
@@ -186,6 +197,8 @@ try {
       if (!item) { out[n] = '無し'; continue; }
       const c = item.querySelector('canvas');
       if (!c) { out[n] = item.querySelector('.gallery-icon svg, .gallery-thumb svg') ? 'アイコン' : 'その他'; continue; }
+      const fz = await mid(c);
+      if (fz) { out[n] = fz; continue; }
       if (!c.width || c.width < 2) { out[n] = '空'; continue; }
       const d = c.getContext('2d').getImageData(c.width >> 1, c.height >> 1, 1, 1).data;
       out[n] = d[0] + ',' + d[1] + ',' + d[2];
