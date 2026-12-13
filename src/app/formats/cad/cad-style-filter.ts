@@ -17,6 +17,8 @@ type LayerCache = Record<string, CadEntity[]>;
 
 const ACI_NAME: Record<number, string> = { 1: '赤', 2: '黄', 3: '緑', 4: '水色', 5: '青', 6: '紫', 7: '白/黒' };
 const SOLID = ['', 'continuous', 'byblock', 'bylayer'];
+/** 【追加 0.4541】名前の並べ方 (localeCompare に言語と numeric を渡すと呼ぶたびに照合の表を作り直して遅い) */
+const BY_NAME = new Intl.Collator('ja', { numeric: true });
 
 /** 図形の色の鍵と、一覧に出す名前・見本の色 (ファイルの色。背景に合わせる前) */
 export function colorKeyOf(ent: CadEntity, layerColor: CadColor | null | undefined): { key: string; name: string; hex: string } {
@@ -75,7 +77,7 @@ export class CadStyleFilter {
       }
     }
     const rank = (k: string) => { const m = /^(?:aci|pen):(\d+)$/.exec(k); return m ? Number(m[1]) : k === 'lt:' ? -1 : Infinity; };
-    return Array.from(map.values()).sort((a, b) => (rank(a.key) === rank(b.key) ? 0 : rank(a.key) - rank(b.key)) || a.name.localeCompare(b.name, 'ja', { numeric: true }));
+    return Array.from(map.values()).sort((a, b) => (rank(a.key) === rank(b.key) ? 0 : rank(a.key) - rank(b.key)) || BY_NAME.compare(a.name, b.name));   // 【変更 0.4541】localeCompare をやめた (同じ並び)
   }
   setVisible(kind: StyleKind, key: string, on: boolean) { if (on) this.hidden[kind].delete(key); else this.hidden[kind].add(key); }
   setAll(kind: StyleKind, infos: StyleInfo[], on: boolean, onlyKey?: string) {

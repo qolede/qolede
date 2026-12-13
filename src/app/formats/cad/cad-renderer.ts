@@ -19,6 +19,10 @@ import { FitInsets, JwwColor, JwwEmbed, ViewTheme, WheelZoomDir } from '../../ba
 import { ViewMode } from '../../base/view-mode';   // 【追加 0.514】   // 【変更 0.444】0.443 までは 00-prelude から
 import { yieldToMain } from '../../../common/yield-main';   // 【追加 0.3756】K9
 import { LoopPath } from '../../../common/loop-path';   // 【追加 0.4441】
+/** 【追加 0.4541】実線のポリラインで、前に引いた点から縦横ともこれ未満 (canvas の画素) しか動かない頂点は引かない (_paintPolyline) */
+const POLY_SKIP_PX = 0.4;
+/** 【追加 0.4541】レイヤの一覧を名前で並べる比べ方。localeCompare に言語と numeric を渡すと、呼ぶたびに照合の表を作り直して 15 倍ほど遅い */
+const LAYER_ORDER = new Intl.Collator('ja', { numeric: true });
 // 【追加 0.342】型。レイヤ名 → そのレイヤの図形 (描く前に仕分けたもの)
 export type LayerCache = Record<string, CadEntity[]>;
 // =================================================================================================
@@ -666,8 +670,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
       const l = this.doc.layer(ln);
       map.set(ln, { name: ln, count: n, color: l.color, visible: l.visible !== false && l.plottable !== false, plottable: l.plottable !== false, owner: true });
     }
-    return Array.from(map.values()).sort((a, b) =>
-      a.name.localeCompare(b.name, 'ja', { numeric: true }));
+    return Array.from(map.values()).sort((a, b) => LAYER_ORDER.compare(a.name, b.name));   // 【変更 0.4541】localeCompare をやめた (同じ並び)
   }
   // -------------------------------------------------------------------------------------------------
   // 【追加 0.131】実際に描く対象として仕分けられた図形の数。
@@ -2297,6 +2300,12 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     //   辺ごとに別の小道 (moveTo) にすると、canvas も印刷の SVG も破線を小道の頭から始める。0.2281 までは全体を通して続けたので、
     //   短い辺の多いポリライン (等高線など) が AutoCAD ではほぼ実線なのに破線になり、角が空きになることもあった
     const restart = ent.segDash === true && !!this._lastDashKey;
+    // 【追加 0.4541】実線のときは、前に引いた点から縦横とも POLY_SKIP_PX 未満しか動かない頂点を引かずに次へ送る (画素の中の頂点を間引く)。
+    //   日本の海岸線の Shapefile (54 万頂点) を全体で見ると、ほとんどの頂点が同じ画素に重なり、canvas の塗り (ラスタ化) に 1 回 0.3 秒ほどかかっていた。
+    //   送った点は円弧の前と最後に必ず引くので、端と円弧のつなぎは今までと同じ。破線 (位相が長さで決まる)・頂点ごとに始め直す破線・印刷 (SVG に
+    //   そのまま書く) では間引かない
+    const thin = !restart && !this._lastDashKey && !(this as unknown as { _printing?: boolean })._printing;
+    let lx = p0[0], ly = p0[1], held = false, hx = 0, hy = 0;
     for (let i = 0; i < verts.length; i++) {
       const v1 = verts[i];
       const nextIdx = (i + 1 < verts.length) ? i + 1 : (ent.closed() ? 0 : -1);
@@ -2304,6 +2313,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
       const v2 = verts[nextIdx];
       if (restart && i > 0) { const q = this.toScreen(v1.point.x, v1.point.y, this._scratchPt1); ctx.moveTo(q[0], q[1]); }
       if (v1.hasBulge()) {
+        if (held) { ctx.lineTo(hx, hy); held = false; }
         const b = v1.bulge;
         const dx = v2.point.x - v1.point.x;
         const dy = v2.point.y - v1.point.y;
@@ -2327,8 +2337,11 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
       }
       // バルジがない（直線）、または距離が近すぎる場合
       const p = this.toScreen(v2.point.x, v2.point.y, this._scratchPt1);
+      if (thin && Math.abs(p[0] - lx) < POLY_SKIP_PX && Math.abs(p[1] - ly) < POLY_SKIP_PX) { held = true; hx = p[0]; hy = p[1]; continue; }
       ctx.lineTo(p[0], p[1]);
+      lx = p[0]; ly = p[1]; held = false;
     }
+    if (held) ctx.lineTo(hx, hy);
     if (ent.closed() && !restart) ctx.closePath();   // 【変更 0.2841】始め直すときは閉じる辺も上で 1 本の小道として引いた
     ctx.stroke();
   }
