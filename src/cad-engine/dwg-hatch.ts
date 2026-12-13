@@ -4,7 +4,8 @@
 //   ・R2010 以降のスプラインの辺は、フィットポイントの後に始点終点の接線の組を持つが、
 //     フィットポイントが 0 個のときは接線の組が無いことがある (AutoCAD 2018 の図面)
 import { DWG_ITEM_COUNT } from '../common/limits';
-import { CadColor, CadHatch, CadPolyline, EntityProperties, Point2D } from './model';
+import { CadColor, CadHatch, CadPolyline, EntityProperties, hatchGradient, Point2D } from './model';
+import type { CadHatchGradient } from './model';   // 【追加 0.4164】
 import type { CadEntity } from './model';
 import type { HatchPatLine } from './model';
 import type { DwgBitReader } from './dwg-bits';
@@ -114,12 +115,7 @@ function checkCount(n: number, what: string) {
 /** HATCH の本体を読む。ver は 15 (R2000)・18 (R2004)・21 (R2007)・24 以降 */
 export function readDwgHatch(r: DwgBitReader, sr: DwgBitReader | null, ver: number, props: EntityProperties): CadHatch {
   const T = () => (ver >= 21 ? (sr ? sr.readTU() : '') : r.readText());
-  if (ver >= 18) {   // グラデーション
-    r.readBL(); r.readBL(); r.readBD(); r.readBD(); r.readBL(); r.readBD();
-    const nc = checkCount(r.readBL(), 'グラデーションの色');
-    for (let i = 0; i < nc; i++) { r.readBD(); r.readBS(); r.readBL(); r.readUnsignedByte(); }
-    T();
-  }
+  const grad = ver >= 18 ? readGradient(r, sr, ver, T) : null;   // 【変更 0.4164】グラデーションを読んで使う (0.4163 までは読み飛ばした)
   r.readBD();    // 高さ
   const extrusion = r.read3BD();
   const name = T();
@@ -184,7 +180,7 @@ export function readDwgHatch(r: DwgBitReader, sr: DwgBitReader | null, ver: numb
     hStyle = r.readBS(); r.readBS();
     if (!solid) readPattern(r, pat);
   } catch { if (!(pat.sp > 0)) pat.sp = 5; pat.lines.length = 0; }
-  return makeHatch(loops, solid, name, pat, hStyle, props, extrusion);
+  return makeHatch(loops, solid, name, pat, hStyle, props, extrusion, grad);
 }
 /** 【追加 0.1171】模様の定義 (角度・尺度・二重の印・線の組)。HATCH と MPOLYGON で共通 */
 interface DwgPattern { ang: number; sp: number; lines: HatchPatLine[]; }
@@ -202,11 +198,12 @@ function readPattern(r: DwgBitReader, pat: DwgPattern) {
   }
   if (!(pat.sp > 0)) { pat.sp = 3.175 * (scale || 1); pat.ang = pa * 180 / Math.PI; }
 }
-function makeHatch(loops: Point2D[][], solid: boolean, name: string, pat: DwgPattern, hStyle: number, props: EntityProperties, extrusion: number[]) {
+function makeHatch(loops: Point2D[][], solid: boolean, name: string, pat: DwgPattern, hStyle: number, props: EntityProperties, extrusion: number[], grad: CadHatchGradient | null = null) {
   const isSolid = solid || /^solid$/i.test((name || '').trim());
   const hatch = new CadHatch(loops, isSolid ? CadHatch.HatchType.SOLID : CadHatch.HatchType.PREDEFINED, name || '', pat.ang, pat.sp, props);
   if (hStyle === 1 || hStyle === 2) hatch.style = hStyle;
   if (isSolid) hatch.opaque = true;   // 【追加 0.3435】塗りつぶしは不透明に、境界は引かない (DXF と同じ)
+  if (grad && isSolid) hatch.grad = grad;   // 【追加 0.4164】
   if (!isSolid && pat.lines.length) hatch.patLines = pat.lines;
   DwgHelpers.flipOcs(hatch, extrusion);
   return hatch;
@@ -220,12 +217,7 @@ function makeHatch(loops: Point2D[][], solid: boolean, name: string, pat: DwgPat
 export function readDwgMPolygon(r: DwgBitReader, sr: DwgBitReader | null, ver: number, props: EntityProperties, out: MPolygonTail): CadHatch {
   const T = () => (ver >= 21 ? (sr ? sr.readTU() : '') : r.readText());
   r.readBS();   // 版 (DXF の 70)
-  if (ver >= 18) {   // グラデーション (HATCH と同じ)
-    r.readBL(); r.readBL(); r.readBD(); r.readBD(); r.readBL(); r.readBD();
-    const nc = checkCount(r.readBL(), 'グラデーションの色');
-    for (let i = 0; i < nc; i++) { r.readBD(); readCmc(r, sr, ver); }
-    T();
-  }
+  if (ver >= 18) readGradient(r, sr, ver, T);   // グラデーション (HATCH と同じ。MPOLYGON は塗りの色で塗る)
   r.readBD();    // 高さ
   const extrusion = r.read3BD();
   const name = T();
@@ -262,6 +254,17 @@ export function readDwgMPolygon(r: DwgBitReader, sr: DwgBitReader | null, ver: n
 export interface MPolygonTail { fill?: CadColor | null; loops?: Point2D[][]; closed?: boolean[]; extrusion?: number[]; }
 /** 【追加 0.1171】色 (CMC)。R2004 からは番号 BS・値 BL (上の 1 バイトが種類: C2 = RGB・C3 = 番号・C1 = 画層)・印 RC と
  *  (印の 1・2 があれば) 色の名前・色見本の名前。それより前は番号の BS だけ。番号が 0 (ByBlock)・256 (ByLayer) なら null */
+/** 【追加 0.4164】グラデーション (R2004 から): 印 BL・予約 BL・向き BD (rad)・ずれ BD・1 色 BL・色合い BD・色の数 BL、色ごとに 値 BD・色 CMC、名前 T。
+ *  グラデーションでなければ null (読み進めるだけ) */
+function readGradient(r: DwgBitReader, sr: DwgBitReader | null, ver: number, T: () => string): CadHatchGradient | null {
+  const on = r.readBL(); r.readBL();
+  const ang = r.readBD(), shift = r.readBD(), one = r.readBL() !== 0, tint = r.readBD();
+  const nc = checkCount(r.readBL(), 'グラデーションの色');
+  const cols: CadColor[] = [];
+  for (let i = 0; i < nc; i++) { r.readBD(); const c = readCmc(r, sr, ver); if (c) cols.push(c); }
+  const name = T();
+  return on ? hatchGradient(name, ang, shift, one, tint, cols) : null;
+}
 function readCmc(r: DwgBitReader, sr: DwgBitReader | null, ver: number): CadColor | null {
   if (ver < 18) {
     const n = r.readBS();

@@ -292,6 +292,7 @@ export class DwgHelpers {
   static hatchPatLinear(e: CadHatch, a: number, b: number, c: number, d: number, tp: (q: Point2D) => Point2D) {
     const dirDeg = (deg: number) => { const r = deg * Math.PI / 180; return Math.atan2(c * Math.cos(r) + d * Math.sin(r), a * Math.cos(r) + b * Math.sin(r)) * 180 / Math.PI; };
     if (Number.isFinite(e.ang)) e.ang = dirDeg(e.ang);
+    if (e.grad) e.grad = { ...e.grad, ang: dirDeg(e.grad.ang) };   // 【追加 0.4164】グラデーションの向き
     if (e.patLines) e.patLines = e.patLines.map(l => {
       const r = l.a * Math.PI / 180, ux = Math.cos(r), uy = Math.sin(r);
       const Ux = a * ux + b * uy, Uy = c * ux + d * uy, k = Math.hypot(Ux, Uy) || 1;

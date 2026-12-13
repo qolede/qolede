@@ -2953,6 +2953,48 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     }
   }
   /** 【変更 0.1673】ハッチングを描く。0.1672 までは renderEntity の中にあった (中身は同じ) */
+  /** 【追加 0.4164】ハッチングのグラデーションの塗り。輪を向き (ang) の軸で測った範囲に、名前ごとの形で 2 色を置く
+   *  (LINEAR = 1→2、CYLINDER = 1→2→1、SPHERICAL = 中心が 2 の円、HEMISPHERICAL = 下の辺の中ほどが 2 の円、CURVED = 下が 2 の曲がった帯。
+   *  INV… は 2 色を入れ替える)。shift が 0 でなければ中心を左上へずらす (AutoCAD の「中央」を外したとき)。座標は画面の上で作る */
+  _hatchGradient(gr: NonNullable<CadHatch['grad']>, loops: Point2D[][]): CanvasGradient | null {
+    const ctx = this.ctx;
+    if (typeof ctx.createLinearGradient !== 'function') return null;
+    const r = gr.ang * Math.PI / 180, ux = Math.cos(r), uy = Math.sin(r);
+    let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
+    for (const l of loops) for (const q of l) {
+      const u = q.x * ux + q.y * uy, v = -q.x * uy + q.y * ux;
+      if (u < u0) u0 = u; if (u > u1) u1 = u; if (v < v0) v0 = v; if (v > v1) v1 = v;
+    }
+    if (!(u1 > u0) && !(v1 > v0)) return null;
+    const W = (u: number, v: number) => { const p = this.toScreen(u * ux - v * uy, u * uy + v * ux); return [p[0], p[1]]; };   // 写す (toScreen は同じ配列を返すことがある)
+    const inv = /^INV/.test(gr.name), kind = gr.name.replace(/^INV/, '');
+    const a = inv ? gr.c2 : gr.c1, b = inv ? gr.c1 : gr.c2;
+    // ずれ (461・GFSHIFT) は 0 = 中央、0 でない = 左上へずらす (BricsCAD の説明では Off・On の 2 つ)。ずらす量は範囲の 4 分の 1 とした
+    const on = Number.isFinite(gr.shift) && gr.shift !== 0, sh = on ? 0.25 * (u1 - u0) : 0;
+    const um = (u0 + u1) / 2 - sh, vm = (v0 + v1) / 2 + (on ? 0.25 * (v1 - v0) : 0);
+    const dist = (p: number[], q: number[]) => Math.hypot(p[0] - q[0], p[1] - q[1]);
+    let g: CanvasGradient;
+    if (kind === 'SPHERICAL' || kind === 'HEMISPHERICAL') {
+      const c = kind === 'SPHERICAL' ? W(um, vm) : W(um, v0);
+      const rad = kind === 'SPHERICAL' ? Math.hypot(u1 - u0, v1 - v0) / 2 : Math.max(v1 - v0, (u1 - u0) / 2);
+      const e = W(um + rad, kind === 'SPHERICAL' ? vm : v0);
+      g = ctx.createRadialGradient(c[0], c[1], 0, c[0], c[1], Math.max(1e-6, dist(c, e)));
+      g.addColorStop(0, b); g.addColorStop(1, a);
+    } else if (kind === 'CURVED') {
+      const p0 = W(um, v0), p1 = W(um, v1);
+      g = ctx.createLinearGradient(p0[0], p0[1], p1[0], p1[1]);
+      g.addColorStop(0, b); g.addColorStop(0.35, a); g.addColorStop(1, a);
+    } else if (kind === 'CYLINDER') {
+      const p0 = W(u0 - sh, vm), p1 = W(u1 - sh, vm);
+      g = ctx.createLinearGradient(p0[0], p0[1], p1[0], p1[1]);
+      g.addColorStop(0, a); g.addColorStop(0.5, b); g.addColorStop(1, a);
+    } else {
+      const p0 = W(u0 - sh, vm), p1 = W(u1 - sh, vm);
+      g = ctx.createLinearGradient(p0[0], p0[1], p1[0], p1[1]);
+      g.addColorStop(0, a); g.addColorStop(1, b);
+    }
+    return g;
+  }
   _paintHatch(ent: CadHatch) {
     const ctx = this.ctx;
     // mathacad/renderer/svg/SvgRenderer.java の renderHatch()/renderHatchLines() 相当。
@@ -2997,7 +3039,12 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
         ctx.save();
         ctx.clip(cut, 'evenodd');
       }
-      if (ent.opaque) {
+      if (ent.opaque && ent.grad && !ctx.mono) {
+        // 【追加 0.4164】グラデーション (0.4163 までは 1 つ目の色で塗った)。白黒の印刷は今までどおり 1 色
+        const g = this._hatchGradient(ent.grad, fillLoops);
+        if (g) { ctx.save(); ctx.fillStyle = g; ctx.fill(fillPath, 'evenodd'); ctx.restore(); }
+        else ctx.fill(fillPath, 'evenodd');
+      } else if (ent.opaque) {
         ctx.fill(fillPath, 'evenodd');   // 【追加 0.605】JWW の円のソリッドは四角のソリッドと同じく、濃く塗るだけ
       } else if (ent.hType === CadHatch.HatchType.SOLID) {
         ctx.save();
