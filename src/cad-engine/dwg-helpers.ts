@@ -352,6 +352,9 @@ export class DwgHelpers {
     // 四角の切り抜き → 画素の範囲 (0..w・0..h、y は上から)
     let L = 0, T = 0, R = w, B = h;
     if (clipPx && clipPx.length >= 2) {
+      // 【修正 0.4581】四角になるのは 2 点か 4 点だけ。0.4580 までは点の数を見ずに Math.min(...並び) に広げたので、点が十数万の切り抜き
+      //   (壊れた図面) では呼び出しの上限の RangeError で画像の図形ごと落ち、枠も描かなかった
+      if (clipPx.length !== 2 && clipPx.length !== 4) return out;
       const xs = clipPx.map(q => q[0] + 0.5), ys = clipPx.map(q => q[1] + 0.5);
       const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
       const rect = clipPx.length === 2 || (clipPx.length === 4 && xs.every(x => Math.abs(x - minX) < 1e-6 || Math.abs(x - maxX) < 1e-6) && ys.every(y => Math.abs(y - minY) < 1e-6 || Math.abs(y - maxY) < 1e-6));

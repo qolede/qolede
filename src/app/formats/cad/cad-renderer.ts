@@ -2332,6 +2332,8 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
           // ctx.arc は現在のパス（直前の点）から円弧の開始点まで自動的に直線を引くため、そのまま繋がる
           // 【変更 0.2161】save・scale(1, -1)・restore をやめ、角度の符号と回る向きを返す (_paintArc と同じ)
           ctx.arc(sc[0], sc[1], rModel * this.view.scale, -sa, -ea, !isCw);
+          // 【修正 0.4581】円弧の終わり (次の頂点) を間引きの比べる点にする。0.4541 は円弧の前の点のままで、円弧の後の頂点を円弧の前の点と比べていた
+          if (thin) { const q = this.toScreen(v2.point.x, v2.point.y, this._scratchPt1); lx = q[0]; ly = q[1]; }
           continue;
         }
       }
