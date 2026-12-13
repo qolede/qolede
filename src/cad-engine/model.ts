@@ -1462,6 +1462,7 @@ export class CadDocument { // mathacad/model/CadDocument.java
   declare _dm?: import('./dm').DmMeta;   // 【追加 0.957】数値地形図データ (DM) の図郭・要素の属性 (DmReader)
   declare _dcz?: import('./dcz').DczMeta;   // 【追加 0.1342】DynaCAD の図面 (.dcz) の版・題名・描いた図形の数 (DczReader)
   declare _geo?: CadGeoData;   // 【追加 0.1183】地理的位置 (GEODATA)
+  declare _textFonts?: Record<string, string>;   // 【追加 0.4062】DXF・DWG の文字スタイルの名前 (大文字) → TrueType の書体名 (SHX・日本語の書体は無し)
   declare _drawOrder?: boolean;   // 【追加 0.1184】描く順 (SORTENTSTABLE) で並べ替えた。画層ごとでなく図形の列の順に描く
   declare _header: CadHeader | Record<string, any>;   // 読み取り部は素のオブジェクト (変数の表) を渡す。本体が Worker から受け取るときに CadHeader にする
   declare _layers: Record<string, CadLayer>;

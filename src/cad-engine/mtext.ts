@@ -139,7 +139,7 @@ export function parseMtext(raw: string, decode: (s: string) => string = s => s, 
           const parts = expr().split('|');
           if (parts[0]) {
             setStyle(x => {
-              x.font = parts[0];
+              x.font = d === 'F' && !/\.[a-z0-9]{2,4}$/i.test(parts[0]) ? parts[0] + '.shx' : parts[0];   // 【変更 0.4062】\F は SHX のファイル (書体名と見分ける)
               x.bold = parts.slice(1).some(p => p.startsWith('b1'));
               x.italic = parts.slice(1).some(p => p.startsWith('i1'));
             });

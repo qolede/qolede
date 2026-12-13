@@ -12,6 +12,7 @@ import type { FrameBox } from './cad-frames';
 import { layoutMtext } from '../../../cad-engine/mtext-layout';   // 【追加 0.3434】MTEXT の組み版
 import type { MtLayout } from '../../../cad-engine/mtext-layout';
 import type { MtStyle } from '../../../cad-engine/mtext';
+import { ttfFamily } from '../../../cad-engine/text-font';   // 【追加 0.4062】
 import { CAD_FIRST_SLICE_ENTS, CAD_FIRST_SLICE_MS, CAD_FRAME_ENTS, CAD_SNAP_POINTS, CAD_GRID_GAP_SCAN, CAD_GRID_MIN_ENTS, CAD_PROGRESSIVE_MS, CAD_SLICE_CHECK, CAD_SLICE_MS } from '../../../common/limits';   // 【追加 0.1169】
 import type { RasterImg } from './sxf-raster';
 import { FitInsets, JwwColor, JwwEmbed, ViewTheme, WheelZoomDir } from '../../base/view-prefs';   // 【変更 0.978】FitInsets
@@ -2406,6 +2407,40 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     ctx.stroke();
     ctx.restore();
   }
+  /** 【追加 0.4062】字の書体と、文字の高さから字の大きさ (px) への倍率。TrueType の書体 (DXF・DWG の文字スタイルの Arial など) は
+   *  その書体で、大文字の高さが文字の高さになる大きさ (AutoCAD と同じ) にする。書体が無い・SHX・日本語の書体は今までどおり MS ゴシックで、
+   *  字の枠 (em) の高さを文字の高さにする (倍率 1) */
+  static cadFace(family: string | null | undefined): { css: string; k: number } {
+    if (!family) return CadRenderer.DEFAULT_FACE;
+    const css = `'${family.replace(/'/g, '')}', 'MS Gothic', sans-serif`;
+    let k = CadRenderer._faceK.get(css);
+    if (k === undefined && CadRenderer.CAP_HEIGHT[family]) k = 1 / CadRenderer.CAP_HEIGHT[family];   // よく使う書体は書体の値 (無い PC で代わりの書体になっても大きさは同じ)
+    if (k === undefined) {
+      k = 1 / 0.716;   // 測れない所 (試験) は Arial の大文字の高さ (em の 0.716)
+      try {
+        const m = (typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(8, 8) : document.createElement('canvas')).getContext('2d') as CanvasRenderingContext2D | null;
+        if (m && typeof m.measureText === 'function') {
+          m.font = `100px ${css}`;
+          const asc = m.measureText('H').actualBoundingBoxAscent;
+          if (asc > 40 && asc < 100) k = 100 / asc;
+        }
+      } catch { /* 既定の倍率のまま */ }
+      CadRenderer._faceK.set(css, k);
+    }
+    return { css, k };
+  }
+  static DEFAULT_FACE = { css: "'MS Gothic', sans-serif", k: 1 };
+  /** 【追加 0.4062】よく使う TrueType の書体の大文字の高さ (em に対する比。各書体の OS/2 の sCapHeight ÷ unitsPerEm) */
+  static CAP_HEIGHT: Record<string, number> = {
+    'Arial': 0.716, 'Arial Narrow': 0.716, 'Arial Black': 0.716, 'Times New Roman': 0.662, 'Courier New': 0.571, 'Verdana': 0.727, 'Tahoma': 0.727,
+    'Calibri': 0.644, 'Cambria': 0.667, 'Segoe UI': 0.700, 'Georgia': 0.692, 'Trebuchet MS': 0.715, 'Century Gothic': 0.718, 'Consolas': 0.638,
+  };
+  static _faceK = new Map<string, number>();
+  /** 【追加 0.4062】文字スタイルの名前から TrueType の書体名 (図面の _textFonts。DXF・DWG だけが持つ) */
+  _styleFamily(style: string | null | undefined): string | null {
+    const tf = this.doc && this.doc._textFonts;
+    return tf && style ? tf[String(style).toUpperCase()] || null : null;
+  }
   _paintText(ent: CadText, effectiveScale: number) {
     const ctx = this.ctx;
     // 【追加 0.3405】JWW の埋め込み文字 (ファイル名・日付・縮尺など)。設定でオンにしたときだけ置き換える (Jw_cad の既定と同じに、既定は書いたまま)。
@@ -2446,8 +2481,9 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
       const a = this.toScreen(ent.pos.x, ent.pos.y), b = this.toScreen(ent.alignPt.x, ent.alignPt.y);
       const dist = Math.hypot(b[0] - a[0], b[1] - a[1]);
       if (t1 && dist > 0.01) {
-        const fs = Math.max(this._minFontPx(4), Math.abs(ent.height() * this.view.scale));
-        ctx.font = `${ent.bold ? 'bold ' : ''}${fs}px 'MS Gothic', sans-serif`;
+        const face = CadRenderer.cadFace(this._styleFamily(ent.style));   // 【追加 0.4062】
+        const fs = Math.max(this._minFontPx(4), Math.abs(ent.height() * this.view.scale) * face.k);
+        ctx.font = `${ent.bold ? 'bold ' : ''}${fs}px ${face.css}`;
         const mw = ctx.measureText(t1).width;
         ctx.save();
         ctx.textAlign = 'left';
@@ -2465,8 +2501,10 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     }
     const pos = ent.effectivePosition();
     const [sx, sy] = this.toScreen(pos.x, pos.y);
-    const fontSize = Math.max(this._minFontPx(4), Math.abs(ent.height() * this.view.scale));
-    ctx.font = `${ent.bold ? 'bold ' : ''}${fontSize}px 'MS Gothic', sans-serif`;
+    // 【変更 0.4062】TrueType の文字スタイルは、その書体で大文字の高さを文字の高さに (cadFace)
+    const face = CadRenderer.cadFace(this._styleFamily(ent.style));
+    const fontSize = Math.max(this._minFontPx(4), Math.abs(ent.height() * this.view.scale) * face.k);
+    ctx.font = `${ent.bold ? 'bold ' : ''}${fontSize}px ${face.css}`;
     // SvgRendererに準拠したテキストのアライメント処理
     const ha = ent.ha || 0;
     const va = (ha === 4) ? 2 : (ent.va || 0);
@@ -2648,7 +2686,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
    *  太字・斜体・下線・上線・取り消し線)・積み上げを描く。0.3433 までは書式を外した字を改行だけで同じ大きさで描いた (dxf-oss-1212 の I1〜I6) */
   _paintMtext(ent: CadMtext, layerColor?: CadColor) {
     const ctx = this.ctx;
-    const lay = CadRenderer.mtextLayout(ent);
+    const lay = CadRenderer.mtextLayout(ent, this._styleFamily(ent.style));   // 【変更 0.4062】文字スタイルの TrueType の書体
     if (!lay.items.length) return;
     const pos = ent.position();
     const [sx, sy] = this.toScreen(pos.x, pos.y);
@@ -2676,19 +2714,24 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     for (const p of lay.items) {
       const it = p.it, st = it.st;
       const hAbs = ent.h * st.h;
-      const fs = Math.max(minPx, Math.abs(hAbs * k));
+      const face = CadRenderer.cadFace(ttfFamily(st.font, true));   // 【追加 0.4062】TrueType は大文字の高さを字の高さに、ベースラインを行の上から字の高さの所に
+      const fs = Math.max(minPx, Math.abs(hAbs * k) * face.k);
       const x = (ox + p.x) * k, yTop = (oy + p.y - hAbs) * k;
       const col = colorOf(st);
       ctx.fillStyle = col;
       ctx.strokeStyle = col;
-      const font = (k2: number) => `${st.italic ? 'italic ' : ''}${st.bold ? 'bold ' : ''}${fs * k2}px 'MS Gothic', sans-serif`;
+      const font = (k2: number) => `${st.italic ? 'italic ' : ''}${st.bold ? 'bold ' : ''}${fs * k2}px ${face.css}`;
       ctx.save();
       ctx.translate(x, yTop);
+      // 【追加 0.4062】TrueType の字 (face.k が 1 でない) は、行の上から字の高さの所をベースラインにして描く (大文字の上の端が行の上に来る)
+      const ttfText = face.k !== 1 && it.k === 'text', hPx = Math.abs(hAbs * k);
+      if (ttfText) { ctx.textBaseline = 'alphabetic'; ctx.translate(0, hPx); }
       // 小さく縮めたとき字は最小の大きさ (minPx) で描くので、組み版の幅をはみ出さないよう横だけ縮める
-      const squeeze = fs > 0 ? Math.min(1, Math.abs(hAbs * k) / fs) : 1;
+      const squeeze = fs > 0 ? Math.min(1, hPx * face.k / fs) : 1;
       const sxw = (st.wf > 0 ? st.wf : 1) * squeeze;
       if (Math.abs(sxw - 1) > 0.001) ctx.scale(sxw, 1);
-      if (st.obl) { ctx.translate(0, fs); ctx.transform(1, 0, -Math.tan(st.obl * Math.PI / 180), 1, 0, 0); ctx.translate(0, -fs); }
+      const oy0 = ttfText ? 0 : fs;   // 斜体の軸 (ベースライン)
+      if (st.obl) { ctx.translate(0, oy0); ctx.transform(1, 0, -Math.tan(st.obl * Math.PI / 180), 1, 0, 0); ctx.translate(0, -oy0); }
       if (it.k === 'text') {
         ctx.font = font(1);
         if (st.trk !== 1 && it.s.length > 1) {
@@ -2702,9 +2745,15 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
         const lw = Math.max(1, fs * 0.06);
         const wpx = p.w * k / sxw;
         const hline = (yy: number) => { ctx.beginPath(); ctx.lineWidth = lw; ctx.moveTo(0, yy); ctx.lineTo(wpx, yy); ctx.stroke(); };
-        if (st.ul) hline(fs * 1.08);
-        if (st.ol) hline(-fs * 0.08);
-        if (st.st) hline(fs * 0.5);
+        if (ttfText) {   // 【追加 0.4062】ベースラインからの位置
+          if (st.ul) hline(hPx * 0.15);
+          if (st.ol) hline(-hPx * 1.15);
+          if (st.st) hline(-hPx * 0.5);
+        } else {
+          if (st.ul) hline(fs * 1.08);
+          if (st.ol) hline(-fs * 0.08);
+          if (st.st) hline(fs * 0.5);
+        }
       } else if (it.k === 'stack') {
         // 積み上げ: / は上下に横線、^ は上下 (線なし、公差)、# は斜めに
         ctx.font = font(0.7);
@@ -2734,9 +2783,10 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   /** 【追加 0.3434】MTEXT の組み版 (文字・高さ・幅などが変わらない限り作り直さない) */
   static _mtLayouts = new WeakMap<CadMtext, { key: string; lay: MtLayout }>();
   static _mtMeasure: CanvasRenderingContext2D | null = null;
-  static mtextLayout(ent: CadMtext): MtLayout {
-    const base: Partial<MtStyle> | undefined = ent.styleWf || ent.styleObl ? { wf: ent.styleWf || 1, obl: ent.styleObl || 0 } : undefined;
-    const key = [ent.txt, ent.h, ent.refW, ent.spacing, ent.ap, ent.defH, JSON.stringify(ent.cols || null), ent.styleWf, ent.styleObl].join('\u0000');
+  static mtextLayout(ent: CadMtext, family: string | null = null): MtLayout {
+    // 【変更 0.4062】family は文字スタイルの TrueType の書体名 (字の書体の始まりにし、\f で替えた所はその書体)
+    const base: Partial<MtStyle> | undefined = ent.styleWf || ent.styleObl || family ? { wf: ent.styleWf || 1, obl: ent.styleObl || 0, ...(family ? { font: family } : {}) } : undefined;
+    const key = [ent.txt, ent.h, ent.refW, ent.spacing, ent.ap, ent.defH, JSON.stringify(ent.cols || null), ent.styleWf, ent.styleObl, family || ''].join('\u0000');
     const c = CadRenderer._mtLayouts.get(ent);
     if (c && c.key === key) return c.lay;
     const ap = ent.ap >= 1 && ent.ap <= 9 ? ent.ap : 1;
@@ -2756,8 +2806,9 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     }
     let w: number;
     if (m && typeof m.measureText === 'function') {
-      m.font = `${st.italic ? 'italic ' : ''}${st.bold ? 'bold ' : ''}100px 'MS Gothic', sans-serif`;
-      w = (m.measureText(s).width || 0) / 100;
+      const face = CadRenderer.cadFace(ttfFamily(st.font, true));   // 【追加 0.4062】
+      m.font = `${st.italic ? 'italic ' : ''}${st.bold ? 'bold ' : ''}100px ${face.css}`;
+      w = (m.measureText(s).width || 0) / 100 * face.k;
       if (!(w > 0) && s) w = CadRenderer.mtextEstimate(s);
     } else w = CadRenderer.mtextEstimate(s);
     return w * hAbs * (st.wf > 0 ? st.wf : 1) * (st.trk > 0 ? st.trk : 1);
