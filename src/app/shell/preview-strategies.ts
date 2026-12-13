@@ -457,7 +457,7 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
       try { StatusBar.update(); } catch (e) {
         console.debug('StatusBar 更新に失敗', e);
       }
-      LayerPanel.render();
+      LayerPanel.refresh();   // 【変更 0.4421】閉じていれば行を作らない (0.4420 までは render)
       // 【追加 0.132】シートが 2 枚以上あるならページ送りの帯を出す。
       // TIFF のページ送りと同じ帯・同じ操作 (|◀ ◀ ドロップダウン ▶ ▶| と
       // PageUp/PageDown) をそのまま使う。

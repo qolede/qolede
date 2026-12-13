@@ -576,6 +576,23 @@ async function decodeThumbPng(png: Uint8Array): Promise<ThumbRgba | null> {
 }
 export const CadEarlyThumb = {
   HEAD: 1 << 18,
+  /** 【追加 0.4421】読みかけ・読んだ縮小画像 (ファイルごと)。タイルが見えたときの draw と、予約の順番が来た renderCadThumbnail の draw が
+   *  同じファイルを 2 回読んで画素にしていた (DXF は最後の 4 MB を 2 回)。図面からの縮小画像を描き終えたら forget で捨てる。
+   *  持ちすぎないよう 64 件まで (古いものから捨てる) */
+  _read: new Map<Blob, Promise<ThumbRgba | null>>(),
+  READ_KEEP: 64,
+  read(file: Blob): Promise<ThumbRgba | null> {
+    const m = CadEarlyThumb._read;
+    let p = m.get(file);
+    if (!p) {
+      p = readEmbeddedCadThumb(file as Blob & { name: string }, decodeThumbPng, CadEarlyThumb.HEAD);
+      m.set(file, p);
+      p.catch(() => { if (m.get(file) === p) m.delete(file); });   // 読めなかったものは覚えない (次は読み直す)
+      if (m.size > CadEarlyThumb.READ_KEEP) m.delete(m.keys().next().value!);
+    }
+    return p;
+  },
+  forget(file: Blob) { CadEarlyThumb._read.delete(file); },
   is(file: { name: string }) { return hasEmbeddedThumb(file.name); },
   /** 縮小画像を size × size の白い四角の真ん中に、縦横の比を保って置いた画素 (双線形で拡げる・縮める) */
   fit(t: { width: number; height: number; rgba: Uint8ClampedArray }, size: number): ImageData {
@@ -606,7 +623,7 @@ export const CadEarlyThumb = {
   /** 描けたら true。描く前に、図面からの縮小画像を作り始めていたら (__cadRuns が変わった) 描かない */
   async draw(file: Blob, canvas: ThumbCanvas, size: number, stale?: () => boolean, runs = canvas.__cadRuns || 0): Promise<boolean> {
     let t;
-    try { t = await readEmbeddedCadThumb(file as Blob & { name: string }, decodeThumbPng, CadEarlyThumb.HEAD); } catch (e) { return false; }   // 【変更 0.4401】DWG・DXF も
+    try { t = await CadEarlyThumb.read(file); } catch (e) { return false; }   // 【変更 0.4401】DWG・DXF も (【変更 0.4421】読んだものを使い回す)
     if (!t || (canvas.__cadRuns || 0) !== runs || !canvas.isConnected || (stale && stale())) return false;
     // 【変更 0.1772】大きさを合わせるのは JS で行い、タイルの canvas に putImageData で 1 回置くだけにする。0.1761 は小さな canvas を
     //   タイルごとに作って drawImage で拡げていた (GPU で描く canvas を一覧の数だけ作り、GPU のやり直しで画面が白くなる元になりうる。
@@ -627,6 +644,7 @@ async function renderCadThumbnail(file: File, canvas: ThumbCanvas, px: number, s
     canvas.__cadRuns = (canvas.__cadRuns || 0) + 1;
     //   描いたことのあるタイル (列の数・色の切り替えで描き直す) は、DynaCAD の縮小画像に一度戻さない (大きな図面を除く)
     const early = CadEarlyThumb.is(file) && (!canvas.__renderedPx || file.size > CAD_FILE_BYTES) && await CadEarlyThumb.draw(file, canvas, size, stale);
+    CadEarlyThumb.forget(file);   // 【追加 0.4421】タイルが見えたときに読んだものはここで使い終わる
     if (file.size > CAD_FILE_BYTES) {
       if (early) { canvas.__renderedPx = size; return; }
       throw new Error('大きな図面なので縮小画像を作らない');
