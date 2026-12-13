@@ -872,6 +872,8 @@ const TouchUi_ = {
     if (cfb) cad.appendChild(cfb);
     const cmb = document.getElementById('tb-cadmarks');   // 【追加 0.1233】JWW のマークジャンプ (記録があるときだけ出す。出す・隠すは CadTools.syncMarks)
     if (cmb) cad.appendChild(cmb);
+    const j25 = document.getElementById('tb-jww25d');   // 【追加 0.4303】Jw_cad の 2.5D の立体 (出す・隠すは Jww25dView)
+    if (j25) cad.appendChild(j25);
     const cdb = document.getElementById('tb-caddiff');   // 【追加 0.3345】図面の新旧を重ねて比べる (図面のときいつも出す)
     if (cdb) { cdb.hidden = false; cad.appendChild(cdb); }
     const s3 = document.getElementById('tb-shp-3d');   // 【追加 0.972】Z 付きの Shapefile の 3D (出す・隠すは ShpView)

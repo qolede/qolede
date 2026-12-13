@@ -58,6 +58,7 @@ import { EpubView } from '../formats/ebook/epub-view';   // 【追加 0.1140】
 import { SxfSaf } from '../formats/cad/sxf-saf';   // 【追加 0.575】
 import { SxfRasterView } from '../formats/cad/sxf-raster';   // 【追加 0.576】
 import { JwwInfo } from '../formats/cad/jww-info';   // 【追加 0.1032】
+import { Jww25dView } from '../formats/cad/jww-25d-view';   // 【追加 0.4303】Jw_cad の 2.5D の立体
 import { DwgInfo } from '../formats/cad/dwg-info';   // 【追加 0.1215】
 import { ShpView } from '../formats/geo/shapefile-view';   // 【追加 0.947】
 import { SimaView } from '../formats/geo/sima-view';   // 【追加 0.956】
@@ -410,6 +411,7 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
       // 【追加 0.575】同じ名前の SAF を読み、属性の欄の行を作る。ATRF のラスタの枠はここで青くなる
       renderer.sxfRows = await SxfSaf.prepare(fileData, doc);
       renderer.sxfRows += JwwInfo.rows(doc);   // 【追加 0.1032】JWW の文字コードなど
+      Jww25dView.offer(doc);   // 【追加 0.4303】2.5D の線があれば「立体」を出す
       if (/\.dwg$/i.test(fileData.name)) renderer.sxfRows += DwgInfo.rows(doc);   // 【追加 0.1215】DWG の図面のプロパティ・保存したアプリ・単位
       // 【追加 0.947】Shapefile は同じ名前の .dbf・.prj・.cpg を読み、属性の欄の行を作る。図形を押すと地物の属性を出す
       ShpView.dispose3d();   // 【追加 0.972】前の Shapefile の「3D」ボタン・3D の表示を片付ける
