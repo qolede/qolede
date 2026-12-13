@@ -1932,7 +1932,12 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
       const dash = l.dash.length ? l.dash.map(d => Math.max(Math.abs(d) * k, d === 0 ? 0.5 : 0.01)) : [];
       const period = l.dash.reduce((s, d) => s + Math.abs(d), 0);
       ctx.setLineDash(dash.length >= 2 ? dash : []);
-      for (let i = Math.floor(c0 - half); i <= Math.ceil(c0 + half); i++) {
+      // 【修正 0.4221】線の番号の始まりがとても大きい (模様の基準点が 1e300 など。壊れた・おかしな値の図面) と、i++ で値が変わらず
+      //   (2^53 を超えた数は 1 足しても同じ)、無限大では i <= 終わりがいつまでも成り立ち、描くのが終わらず画面が止まった。
+      //   始まりが有限で 2^52 以内のときだけ引き、本数も (2 × half + 2 で) 数えて止める
+      const i0 = Math.floor(c0 - half), i1 = Math.ceil(c0 + half);
+      if (!(Math.abs(i0) <= 2 ** 52) || !(Math.abs(i1) <= 2 ** 52)) continue;
+      for (let i = i0; i <= i1; i++) {
         const ox = l.x + l.dx * i, oy = l.y + l.dy * i;   // この線の基準点 (破線の始まり)
         const t0 = (cx - ox) * ux + (cy - oy) * uy;   // 図の真ん中に近い所
         const s0 = period > 0 ? t0 - diag - ((t0 - diag) % period + period) % period : t0 - diag;   // 破線の周期の頭にそろえる

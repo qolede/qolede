@@ -116,7 +116,9 @@ export const SxfAnnot = {
    * 開始曲線長から終了曲線長までを描く (終了が短ければ逆向き)。A² = R・L
    */
   clothoid(bx: number, by: number, A: number, dir: number, angDeg: number, l0: number, l1: number, props: EntityProperties): CadPolyline | null {
-    if (!(A > 0) || !isFinite(A) || !isFinite(l0) || !isFinite(l1) || l0 === l1) return null;
+    // 【修正 0.4221】A² が 0 に潰れる・無限になる A (1e-308 など。壊れた・おかしな値) は描かない。0.4201 までは A² が 0 になって刻みが 0、
+    //   足し合わせの回数が無限になり、読み取りが終わらなかった。1 区間の足し合わせも 65536 回までにする
+    if (!(A > 0) || !(A * A > 0) || !isFinite(A * A) || !isFinite(l0) || !isFinite(l1) || l0 === l1) return null;
     const lo = Math.min(l0, l1), hi = Math.max(l0, l1);
     const n = Math.max(8, Math.min(512, Math.ceil((hi - lo) / A * 64)));
     const t = (isFinite(angDeg) ? angDeg : 0) * Math.PI / 180, ct = Math.cos(t), st = Math.sin(t), sg = dir === 1 ? -1 : 1;
@@ -126,7 +128,7 @@ export const SxfAnnot = {
     const seg = (a: number, b: number): [number, number] => {
       const rate = Math.max(Math.abs(a), Math.abs(b)) / (A * A);   // 向きの変わる速さ (1/長さ)
       const step = Math.min(A / 64, rate > 0 ? 0.1 / rate : Infinity);
-      const m = Math.max(2, Math.ceil(Math.abs(b - a) / step / 2) * 2), h = (b - a) / m;
+      const m = Math.min(65536, Math.max(2, Math.ceil(Math.abs(b - a) / step / 2) * 2)), h = (b - a) / m;
       let sx = 0, sy = 0;
       for (let i = 0; i <= m; i++) {
         const q = a + i * h, ph = q * q / (2 * A * A), w = i === 0 || i === m ? 1 : (i % 2 ? 4 : 2);

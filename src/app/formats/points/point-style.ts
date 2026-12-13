@@ -106,7 +106,9 @@ export function drawLegend(cv: HTMLCanvasElement, lo: number, hi: number, color:
   const span = hi - lo;
   if (!(span > 0)) { c.fillText(fmt(lo), x0 + bw + 5, y0 + bh / 2); return; }
   const step = niceTick(span);
-  for (let v = Math.ceil(lo / step) * step; v <= hi + step * 1e-9; v += step) {
+  // 【修正 0.4221】目盛りは 100 本まで。値がとても大きく幅がとても小さい (GPS 時刻 1e9 秒で幅 1e-7 秒など) と、step が値の刻み (1 ulp) より
+  //   小さくなり、v += step で v が変わらず、凡例を描くのが終わらなかった
+  for (let v = Math.ceil(lo / step) * step, n = 0; v <= hi + step * 1e-9 && n < 100; v += step, n++) {
     const y = y0 + (1 - (v - lo) / span) * (bh - 1);
     c.fillRect(x0 + bw, Math.round(y), 4, 1);
     c.fillText(fmt(Math.abs(v) < step * 1e-9 ? 0 : v), x0 + bw + 6, y);
