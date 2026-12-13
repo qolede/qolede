@@ -3,7 +3,7 @@ import { GeoDataReader } from './geodata';   // 【追加 0.1183】
 import { SortEnts } from './sortents';   // 【追加 0.1184】
 import { XClip, xclipPolygon } from './xclip';   // 【追加 0.1185】
 import type { SortTable } from './sortents';
-import type { CadGeoData } from './model';
+import type { CadActiveView, CadGeoData } from './model';
 import { FormatError } from '../common/errors';   // 【追加 0.995】
 import { expandWidePolyline, hasWidth } from './wide-polyline';
 import type { WideVertex } from './wide-polyline';
@@ -116,6 +116,7 @@ export class BaseDwgParser {
   declare _dimStyleCache: Map<bigint, { scale: number; txt: number; gap: number; asz: number; ldrBlk: string | null } | null> | undefined;   // 【追加 0.973】
   declare ltypeHandles: bigint[];    // 【追加 0.580】scanObjectTypes が集める
   declare layoutHandles: bigint[];   // 【追加 0.580】
+  declare vportHandles: bigint[];   // 【追加 0.4402】ビューポートの表 (VPORT、型 65) の項目
   declare blockCtrl: bigint;
   /** 【追加 0.1512】読み飛ばしの記録に出す名前 (Dwg2004Parser など)。R2004・R2007・R2010 で共通にした parseBlocks・parseModelSpaceEntities が使う */
   declare parserName: string;
@@ -1510,11 +1511,35 @@ export class BaseDwgParser {
     }
     return changed;
   }
+  /** 【追加 0.4402】保存したときのモデルの画面 (ビューポートの表の *ACTIVE の中心と高さ・幅)。縮小画像 (保存したアプリが描いた絵) は
+   *  この範囲を描いたもの。見比べる道具 (thumb-compare) が使う。並び: 名前・64 のビット・[R2004 まで xref の BS]・依存のビット、
+   *  高さ BD・幅 BD・中心 2RD・目標点 3BD・視点の向き 3BD (ODA の仕様書 5.4.1 の VPORT、LibreDWG の dwg.spec)。無い・読めなければ null */
+  activeView(): CadActiveView | null {
+    for (const h of this.vportHandles || []) {
+      try {
+        const info = this.getObjectReaderAndType(this.objectMap.get(h));
+        if (info.type !== 65) continue;
+        const r = info.reader;
+        this._objHead(info);
+        if (!/^\*active$/i.test(this.readNameString(r, info.stringReader) || '')) continue;
+        r.readBit();
+        if (!info.dsAlreadyConsumed) r.readBS();
+        r.readBit();
+        const height = r.readBD(), width = r.readBD(), cx = r.readRD(), cy = r.readRD();
+        r.read3BD();   // 目標点
+        const dir = r.read3BD() as [number, number, number];   // 視点の向き
+        if ([height, width, cx, cy].every(Number.isFinite) && height > 0 && width > 0) return { cx, cy, width, height, dir };
+      } catch (e) { ParseWarn.skip('BaseDwgParser.activeView', e); }
+    }
+    return null;
+  }
   /** 【追加 0.1183】地理的位置 (GEODATA) を読んで図面に付ける。無い・読めなければ付けない */
   attachGeoData<T extends { _geo?: CadGeoData; _drawOrder?: boolean }>(doc: T, drawOrder = false): T {
     if (drawOrder) doc._drawOrder = true;   // 【追加 0.1184】
     if (this._rasters?.length) (doc as { _sxfRasters?: SxfRaster[] })._sxfRasters = this._rasters;   // 【追加 0.4162】画像の本体 (SXF・JWW のラスタと同じ経路)
     if (this._textFonts && Object.keys(this._textFonts).length) (doc as { _textFonts?: Record<string, string> })._textFonts = this._textFonts;   // 【追加 0.4062】
+    const view = this.activeView();   // 【追加 0.4402】
+    if (view) (doc as { _activeView?: CadActiveView })._activeView = view;
     const h = this.geoHandle;
     if (!h || !this.objectMap.has(h)) return doc;
     try {
@@ -1532,6 +1557,7 @@ export class BaseDwgParser {
     if (!this.objectsData) throw new FormatError('DWG のオブジェクトの区画 (AcDb:AcDbObjects) が見つかりません');
     this.ltypeHandles = [];
     this.layoutHandles = [];
+    this.vportHandles = [];
     this.sortHandles = [];
     this.xclipHandles = [];
     this.wipeoutVarsHandle = undefined;
@@ -1543,6 +1569,7 @@ export class BaseDwgParser {
       else if (t === 50) this.layerCtrl = h;
       else if (t === 57) this.ltypeHandles.push(h);
       else if (t === 82) this.layoutHandles.push(h);
+      else if (t === 65) this.vportHandles.push(h);   // 【追加 0.4402】
       else if (t >= 500 && !this.geoHandle && this.classNames && this.classNames.get(t) === 'GEODATA') this.geoHandle = h;   // 【追加 0.1183】
       else if (t >= 500 && this.classNames && this.classNames.get(t) === 'SORTENTSTABLE') this.sortHandles.push(h);   // 【追加 0.1184】
       else if (t >= 500 && this.classNames && this.classNames.get(t) === 'SPATIAL_FILTER') this.xclipHandles.push(h);   // 【追加 0.1185】
