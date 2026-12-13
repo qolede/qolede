@@ -425,6 +425,7 @@ export const POINT_THUMB_BYTES = mb(48);             // LAS 以外の点群 (全
 export const POINT_THUMB_LAZ_BYTES = mb(12);         // LAZ (展開が重い) の縮小画像を作るファイルの大きさ
 export const AUDIO_THUMB_BYTES = mb(24);             // 音声 (WAV 以外。全体を展開する) の波形を描くファイルの大きさ
 export const AUDIO_THUMB_WAV_BLOCKS = 512;           // WAV の波形: ファイルの中から読む所の数 (全体は読まない)
+export const AUDIO_THUMB_WAV_WHOLE_BYTES = mb(16);   // 【追加 0.4561】WAV の波形: 音のデータがこれ以下なら 512 か所を別々に読まず、1 回で読んで拾う
 export const AUDIO_THUMB_RATE = 8000;               // 【追加 0.2261】音声 (WAV 以外) の波形を描くとき展開するサンプリング周波数 (Hz。展開した音は全部をこの速さでメモリーに置く)
 export const ARCHIVE_THUMB_BYTES = mb(16);           // 目次に全体を読む書庫 (LZH・7z・tar.gz) の縮小画像を作るファイルの大きさ (ZIP・tar は大きさを問わない)
 export const GEO_THUMB_BYTES = mb(8);                // GeoJSON・TopoJSON・KML・KMZ・GML の図形の縮小画像を描くファイルの大きさ
