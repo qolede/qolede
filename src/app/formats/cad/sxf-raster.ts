@@ -50,6 +50,14 @@ export const SxfRasterView = {
       const c = AppState.files[i];
       if (c?.file && c.id.slice(0, c.id.lastIndexOf('/') + 1) === dir) return c;
     }
+    // 【追加 0.4162】DXF・DWG の画像の相対の道 (.\img\a.jpg) は、図面のフォルダーの下のフォルダー
+    if (r.dir) {
+      const want = (dir + r.dir).toLowerCase();
+      for (const i of AppState.fileNameAll.get(SxfRasterView.baseName(r.file).toLowerCase()) || []) {
+        const c = AppState.files[i];
+        if (c?.file && c.id.slice(0, c.id.lastIndexOf('/') + 1).toLowerCase() === want) return c;
+      }
+    }
     return null;
   },
   // RGBA の明るさから透明度を作る (黒い図形 → 不透明、白い地 → 透明)。縮めたときの灰色は半透明になる

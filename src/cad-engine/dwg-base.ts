@@ -9,7 +9,7 @@ import { expandWidePolyline, hasWidth } from './wide-polyline';
 import type { WideVertex } from './wide-polyline';
 import { CAD_ACIS_BYTES, CAD_EXPAND_DOC_ENTITIES, CAD_PROXY_GFX_BYTES, DWG_ITEM_COUNT, DWG_LAYER_ENTRIES, DWG_POLY_POINTS } from '../common/limits';   // 【変更 0.516】上限は台帳から
 import { CadArc, CadBlock, CadCircle, CadColor, CadDimension, CadEllipse, CadInsert, CadLayer, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadViewport, EntityProperties, ParseProgress, ParseWarn, Point2D } from './model';
-import type { CadEntity } from './model';
+import type { CadEntity, SxfRaster } from './model';
 import { DwgBitReader } from './dwg-bits';
 import { mpolygonParts, readDwgHatch, readDwgMPolygon } from './dwg-hatch';
 import type { MPolygonTail } from './dwg-hatch';
@@ -56,6 +56,7 @@ interface DwgPending {
   fill?: CadColor | null;   // 【追加 0.1171】MPOLYGON の塗りの色 (null なら図形の色)
   frozenCount?: number; vpStatus?: number;   // 【追加 0.1179】VIEWPORT: このビューポートで凍結した画層の数・状態のフラグ
   clip?: number[][];   // 【追加 0.1180】IMAGE: 切り抜きの輪 (図面の座標)
+  clipPx?: number[][]; show?: boolean;   // 【追加 0.4162】IMAGE: 切り抜きの輪 (画素の座標)・画像を見せる印
   leader?: { pts: Point2D[]; spline: boolean; arrow: boolean; asz: number };   // 【追加 0.1211】LEADER (矢印の大きさは寸法スタイルから。R13・R14 は図形が持つ)
   mline?: { verts: MlineVertex[]; n: number; flags: number };   // 【追加 0.4161】MLINE (スタイルはハンドル部)
   ul?: { type: string; ins: number[]; sx: number; sy: number; rot: number; clip: number[][] };   // 【追加 0.1225】下敷き
@@ -111,6 +112,7 @@ export class BaseDwgParser {
   _attribDepth = 0;   // 【追加 0.760】属性 (ATTRIB) を読んでいる最中の入れ子の深さ
   declare _next: bigint;   // 【追加 0.580】R13〜2000 で、直前に読んだ図形の次の図形
   declare _pend: DwgPending | null;
+  declare _rasters: SxfRaster[] | undefined;   // 【追加 0.4162】画像 (IMAGE) の本体を探す一覧
   declare _dimStyleCache: Map<bigint, { scale: number; txt: number; gap: number; asz: number; ldrBlk: string | null } | null> | undefined;   // 【追加 0.973】
   declare ltypeHandles: bigint[];    // 【追加 0.580】scanObjectTypes が集める
   declare layoutHandles: bigint[];   // 【追加 0.580】
@@ -1188,8 +1190,9 @@ export class BaseDwgParser {
       let name = '';
       try { name = this._imageDefName(DwgHelpers.resolveHandle(hr.readHandle(), selfH)); } catch (e) { ParseWarn.skip("BaseDwgParser.image", e); }
       const props = this._propsOf(o, layerName, lineTypeName);   // 【変更 0.1561】
-      const out = DwgHelpers.imageOutline(pend.ins!, pend.uPx!, pend.vPx!, pend.size!, name, props);
-      if (pend.clip && out[0] instanceof CadPolyline) out[0] = new CadPolyline(pend.clip.map(q => new CadPolyline.Vertex(new Point2D(q[0], q[1]), 0)), true, props);   // 【追加 0.1180】
+      // 【変更 0.4162】画像の本体を図面と同じフォルダー・ZIP から探して描く (DXF と同じ DwgHelpers.imageEntities)
+      const out = DwgHelpers.imageEntities(pend.ins!, pend.uPx!, pend.vPx!, pend.size!, name, pend.clipPx || null, pend.show !== false, props, (this._rasters ||= []));
+      if (pend.clip && out[0] instanceof CadPolyline && out[0].properties().rasterIdx === undefined) out[0] = new CadPolyline(pend.clip.map(q => new CadPolyline.Vertex(new Point2D(q[0], q[1]), 0)), true, props);   // 【追加 0.1180】
       return out;
     }
     if (Array.isArray(ent0)) {
@@ -1510,6 +1513,7 @@ export class BaseDwgParser {
   /** 【追加 0.1183】地理的位置 (GEODATA) を読んで図面に付ける。無い・読めなければ付けない */
   attachGeoData<T extends { _geo?: CadGeoData; _drawOrder?: boolean }>(doc: T, drawOrder = false): T {
     if (drawOrder) doc._drawOrder = true;   // 【追加 0.1184】
+    if (this._rasters?.length) (doc as { _sxfRasters?: SxfRaster[] })._sxfRasters = this._rasters;   // 【追加 0.4162】画像の本体 (SXF・JWW のラスタと同じ経路)
     if (this._textFonts && Object.keys(this._textFonts).length) (doc as { _textFonts?: Record<string, string> })._textFonts = this._textFonts;   // 【追加 0.4062】
     const h = this.geoHandle;
     if (!h || !this.objectMap.has(h)) return doc;
@@ -2331,9 +2335,10 @@ export class BaseDwgParser {
       return new CadWipeout(pts, (dp & 2) !== 0, P0());
     }
     // 【追加 0.1180】切り抜いた画像は、枠を切り抜きの輪にする (WIPEOUT と同じ並び。DXF は 0.971 から)。読めなければ今までどおり全体の枠
-    let clip: number[][] | undefined;
+    let clip: number[][] | undefined, clipPx: number[][] | undefined, show = true;
     try {
       const dp = r.readBS();
+      show = (dp & 1) !== 0;   // 【追加 0.4162】画像を見せる印 (DXF の 70 の 1)
       const clipping = r.readBit();
       r.readUnsignedByte(); r.readUnsignedByte(); r.readUnsignedByte();   // 明るさ・コントラスト・淡色
       if (v >= 24) r.readBit();   // 切り抜きの内外
@@ -2342,6 +2347,7 @@ export class BaseDwgParser {
       if (ct === 1) { const a = r.read2RD(), b = r.read2RD(); raw.push(a, [b[0], a[1]], b, [a[0], b[1]]); }
       else { const n = r.readBL(); if (n >= 3 && n <= DWG_POLY_POINTS) for (let i = 0; i < n; i++) raw.push(r.read2RD()); }
       if ((dp & 4) && clipping && raw.length >= 3) {
+        clipPx = raw.map(q => [q[0], q[1]]);   // 【追加 0.4162】画素の座標のまま (四角なら画像のその部分を描く)
         const sy = size[1] > 0 ? size[1] : 1;
         clip = raw.map(q => [ins[0] + u[0] * (q[0] + 0.5) + vv[0] * (sy - 0.5 - q[1]), ins[1] + u[1] * (q[0] + 0.5) + vv[1] * (sy - 0.5 - q[1])]);
         const f = clip[0], l = clip[clip.length - 1];
@@ -2349,7 +2355,7 @@ export class BaseDwgParser {
         if (!clip.every(q => Number.isFinite(q[0]) && Number.isFinite(q[1]))) clip = undefined;
       }
     } catch (e) { ParseWarn.skip('BaseDwgParser.image', e); }
-    this._pend = { kind: 'image', ins, uPx: u, vPx: vv, size, clip };
+    this._pend = { kind: 'image', ins, uPx: u, vPx: vv, size, clip, clipPx, show };
     return P0();   // 後で _entityTail が _pend から組み立てる (属性だけを返す)
   }
   _entMesh(o: DwgEntityHead): DwgEntityBody {

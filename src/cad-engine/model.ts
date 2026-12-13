@@ -1427,6 +1427,7 @@ export class CadText extends CadEntity {
 // 属性ファイル (SAF) に書く $$ATRF$$図形識別番号。後者の file は SAF を読むまで null。
 export interface SxfRaster {
   figId: string; name: string; file: string | null;
+  dir?: string;   // 【追加 0.4162】DXF・DWG の画像の相対の道の下のフォルダー (「img/」。図面のフォルダーから探す)
   // 【追加 0.1031】JWW の画像 (^@BM)。embedded = 図面に同梱 (%temp%)、data = 同梱の中身 (無ければ同梱の一覧に無い)、packed = 圧縮してある (.gz)
   embedded?: boolean; data?: Uint8Array; packed?: boolean;
   // 【追加 0.3404】JWW の画像のトリミング (^@BM の 4〜6 番目の値)。left・bottom・width は画像の幅に対する割合、aspect は置く範囲の高さ ÷ 幅

@@ -1,7 +1,7 @@
 // 【追加 0.379】06-dwg.ts から分けた (中身は 0.378 のまま)。
 import { AciColorTable, CadArc, CadBlock, CadCircle, CadColor, CadDocument, CadHatch, CadInsert, CadLayer, CadPolyline, CadSolid, CadText, CadViewport, EntityProperties, PaperLayout, Point2D } from './model';
 import { DocumentPostProcessor } from './post-process';
-import type { Bounds2D, CadEntity } from './model';
+import type { Bounds2D, CadEntity, SxfRaster } from './model';
 import type { DwgHandleRef, DwgLayoutInfo } from './dwg-base';
 import { DwgBitReader, DwgDecompressor } from './dwg-bits';   // 【追加 0.970】
 import { ParseWarn } from './model';   // 【追加 0.1212】
@@ -336,6 +336,44 @@ export class DwgHelpers {
       if (ch > 0) out.push(new CadText(P(w * 0.02, h * 0.04), ch, '[画像] ' + base, Math.atan2(u[1], u[0]) * 180 / Math.PI, 1, "", 0, 0, P(w * 0.02, h * 0.04), props));
     }
     return out;
+  }
+  // -------------------------------------------------------------------------------------------------
+  /** 【追加 0.4162】外部の画像 (IMAGE) を、SXF・JWW のラスタと同じ経路 (app の formats/cad/sxf-raster) で描けるようにする。
+   *  枠 (左下・左上・右上・右下) と名札に rasterIdx を付け、rasters に足す。描けたら枠と名札は描かれず画像になり、見つからない・読めない
+   *  ときは今までどおり枠と名前 (imageOutline) が残る。clipPx は切り抜きの輪 (画素の座標、DXF の 14・24。画素 (0,0) の中心が原点、y は下向き)。
+   *  四角の切り抜きは画像のその部分を枠に描く (JWW のトリミングと同じ crop)。四角でない切り抜き・画像を隠す印 (show = false) は枠だけ。
+   *  ファイルは図面と同じフォルダー (ZIP の中も) から名前で探す。相対の道 (.\img\a.jpg) は図面のフォルダーからの下のフォルダーも見る (dir)。
+   *  0.4161 までは枠とファイル名だけだった */
+  static imageEntities(ins: number[], u: number[], v: number[], size: number[], name: string, clipPx: number[][] | null, show: boolean, props: EntityProperties, rasters: SxfRaster[] | null): CadEntity[] {
+    const out = DwgHelpers.imageOutline(ins, u, v, size, name, props);
+    const w = size[0], h = size[1];
+    if (!rasters || !show || !name || !(w > 0) || !(h > 0)) return out;
+    // 四角の切り抜き → 画素の範囲 (0..w・0..h、y は上から)
+    let L = 0, T = 0, R = w, B = h;
+    if (clipPx && clipPx.length >= 2) {
+      const xs = clipPx.map(q => q[0] + 0.5), ys = clipPx.map(q => q[1] + 0.5);
+      const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
+      const rect = clipPx.length === 2 || (clipPx.length === 4 && xs.every(x => Math.abs(x - minX) < 1e-6 || Math.abs(x - maxX) < 1e-6) && ys.every(y => Math.abs(y - minY) < 1e-6 || Math.abs(y - maxY) < 1e-6));
+      if (!rect) return out;
+      L = Math.max(0, minX); R = Math.min(w, maxX); T = Math.max(0, minY); B = Math.min(h, maxY);
+      if (!(R > L) || !(B > T)) return out;
+    }
+    const P = (px: number, py: number) => new Point2D(ins[0] + u[0] * px + v[0] * (h - py), ins[1] + u[1] * px + v[1] * (h - py));
+    const pr = EntityProperties.of(props.handle, props.layerName, props.color, props.lineTypeName, props.lineWeightMm);
+    pr.rasterIdx = rasters.length;
+    const V = CadPolyline.Vertex;
+    const frame = new CadPolyline([new V(P(L, B), 0), new V(P(L, T), 0), new V(P(R, T), 0), new V(P(R, B), 0)], true, pr);
+    const raw = name.replace(/\\/g, '/');
+    const file = raw.split('/').pop() || null;
+    // 相対の道なら、図面のフォルダーから下のフォルダー (「./」「../」は除き、上へは辿らない)
+    const rel = !/^([a-zA-Z]:|\/)/.test(raw) && raw.includes('/') ? raw.split('/').slice(0, -1).filter(x => x && x !== '.').join('/') : '';
+    const r: SxfRaster = { figId: '', name, file };
+    if (rel && !rel.split('/').includes('..')) r.dir = rel + '/';
+    if (L > 0 || T > 0 || R < w || B < h) r.crop = { left: L / w, bottom: (h - B) / w, width: (R - L) / w, aspect: (B - T) / (R - L) };
+    rasters.push(r);
+    // 枠の代わりに描けるよう、外の枠も名札も同じ番号にする (描けたら描かない)
+    const lab = out.slice(1).map(e => { const q = e.properties(); const c = EntityProperties.of(q.handle, q.layerName, q.color, q.lineTypeName, q.lineWeightMm); c.rasterIdx = pr.rasterIdx; e._props = c; return e; });
+    return [frame, ...lab];
   }
   // -------------------------------------------------------------------------------------------------
   // 【追加 0.580】3D メッシュを面や格子の輪郭に展開する (0.106 で DxfReader に足したものをここへ移し、DWG も使う)。
