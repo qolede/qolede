@@ -28,6 +28,7 @@ import { archiveKind, listArchive } from '../../common/archive';
 import { ShpView } from '../formats/geo/shapefile-view';
 import { GeoMap } from '../formats/geo/geo-map';
 import { GridRead } from '../formats/geo/grid-read';
+import { LoopPath, type PathSink } from '../../common/loop-path';   // 【追加 0.4441】
 import { cellMeters, gridShade } from '../formats/geo/grid-view';
 import { fileExt } from '../../common/file-ext';   // 【追加 0.2261】拡張子の式を 1 つに (47 回目のレビュー RF1)
 import { adpcmBlock, isAdpcmHead, readWavHead } from '../formats/media/wav-adpcm';   // 【追加 0.3111】
@@ -413,17 +414,19 @@ export function drawFeatures(ctx: CanvasRenderingContext2D, size: number, feats:
   const k = size * 0.88 / span;
   const ox = size / 2 - (x0 + x1) / 2 * cos * k, oy = size / 2 + (y0 + y1) / 2 * k;
   const X = (p: Pos) => ox + +p[0] * cos * k, Y = (p: Pos) => oy - +p[1] * k;
-  const path = (r: Pos[]) => { let first = true; for (const p of r) { if (!Array.isArray(p)) continue; const x = X(p), y = Y(p); if (!isFinite(x) || !isFinite(y)) continue; if (first) { ctx.moveTo(x, y); first = false; } else ctx.lineTo(x, y); } };
+  const path = (r: Pos[], to: PathSink = ctx) => { let first = true; for (const p of r) { if (!Array.isArray(p)) continue; const x = X(p), y = Y(p); if (!isFinite(x) || !isFinite(y)) continue; if (first) { to.moveTo(x, y); first = false; } else to.lineTo(x, y); } };
   const lw = Math.max(1.5, size / 70);
   ctx.lineJoin = 'round';
   ctx.lineWidth = lw;
   if (polys.length) {
+    // 【変更 0.4441】輪は LoopPath で足す (ctx.closePath を何千回も呼ぶと Chrome では数の二乗で遅く、多角形 2 万個で数秒止まった)
     ctx.beginPath();
-    for (const pl of polys) for (const r of pl) if (Array.isArray(r)) { path(r); ctx.closePath(); }
+    const lp = new LoopPath(ctx);
+    for (const pl of polys) for (const r of pl) if (Array.isArray(r)) { path(r, lp); lp.closePath(); }
     ctx.fillStyle = 'rgba(70,130,200,0.28)';
-    ctx.fill('evenodd');
+    lp.fill(ctx, 'evenodd');
     ctx.strokeStyle = '#2d64a8';
-    ctx.stroke();
+    lp.stroke(ctx);
   }
   if (lines.length) {
     ctx.beginPath();

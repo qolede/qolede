@@ -70,6 +70,8 @@ class SvgPrintPath {
   rect(x: number, y: number, w: number, h: number) { this.ops.push(['rect', x, y, w, h]); }
   arc(x: number, y: number, r: number, a0: number, a1: number, ccw?: boolean) { this.ops.push(['arc', x, y, r, a0, a1, ccw]); }
   ellipse(x: number, y: number, rx: number, ry: number, rot: number, a0: number, a1: number, ccw?: boolean) { this.ops.push(['ellipse', x, y, rx, ry, rot, a0, a1, ccw]); }
+  // 【追加 0.4441】ハッチングの輪は LoopPath (common/loop-path) が小さな道を addPath で足す
+  addPath(p: unknown) { if (p instanceof SvgPrintPath) for (const op of p.ops) this.ops.push(op); }
 }
 export class SvgPrintContext {
   // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)

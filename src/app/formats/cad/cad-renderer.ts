@@ -18,6 +18,7 @@ import type { RasterImg } from './sxf-raster';
 import { FitInsets, JwwColor, JwwEmbed, ViewTheme, WheelZoomDir } from '../../base/view-prefs';   // 【変更 0.978】FitInsets
 import { ViewMode } from '../../base/view-mode';   // 【追加 0.514】   // 【変更 0.444】0.443 までは 00-prelude から
 import { yieldToMain } from '../../../common/yield-main';   // 【追加 0.3756】K9
+import { LoopPath } from '../../../common/loop-path';   // 【追加 0.4441】
 // 【追加 0.342】型。レイヤ名 → そのレイヤの図形 (描く前に仕分けたもの)
 export type LayerCache = Record<string, CadEntity[]>;
 // =================================================================================================
@@ -3032,26 +3033,28 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     const loops = all.filter((loop, k) => loop.length >= 3 && !tbSet?.has(k));
     const tbLoops = tbSet ? all.filter((loop, k) => loop.length >= 3 && tbSet.has(k)) : [];
     if (loops.length > 0) {
-      const boundaryPath = new Path2D();
+      // 【変更 0.4441】輪は LoopPath で足す (Path2D の closePath を輪の数だけ呼ぶと Chrome では輪の数の二乗で遅い。島の多いハッチング)
+      const boundaryLp = new LoopPath();
       // 【追加 0.706】ハッチングの方式 (DXF の 75): 1 = いちばん外側の輪とその内の島まで、2 = いちばん外側の輪だけ (中も全部塗る)。
       // 塗りと模様に使う輪をここで選ぶ (輪郭は全部引く)。0.701 までは方式を見ずにいつも 1 つおきだった (0.680 のレビューの DXF ハッチング方式)
       const fillLoops = ent.style ? CadRenderer.hatchLoopsForStyle(ent, loops) : loops;
-      const fillPath = fillLoops === loops ? boundaryPath : new Path2D();
-      if (fillPath !== boundaryPath) for (const loop of fillLoops) {
+      const fillLp = fillLoops === loops ? boundaryLp : new LoopPath();
+      if (fillLp !== boundaryLp) for (const loop of fillLoops) {
         const p0 = this.toScreen(loop[0].x, loop[0].y, this._scratchPt1);
-        fillPath.moveTo(p0[0], p0[1]);
-        for (let i = 1; i < loop.length; i++) { const p = this.toScreen(loop[i].x, loop[i].y, this._scratchPt1); fillPath.lineTo(p[0], p[1]); }
-        fillPath.closePath();
+        fillLp.moveTo(p0[0], p0[1]);
+        for (let i = 1; i < loop.length; i++) { const p = this.toScreen(loop[i].x, loop[i].y, this._scratchPt1); fillLp.lineTo(p[0], p[1]); }
+        fillLp.closePath();
       }
       for (const loop of loops) {
         const p0 = this.toScreen(loop[0].x, loop[0].y, this._scratchPt1);
-        boundaryPath.moveTo(p0[0], p0[1]);
+        boundaryLp.moveTo(p0[0], p0[1]);
         for (let i = 1; i < loop.length; i++) {
           const p = this.toScreen(loop[i].x, loop[i].y, this._scratchPt1);
-          boundaryPath.lineTo(p[0], p[1]);
+          boundaryLp.lineTo(p[0], p[1]);
         }
-        boundaryPath.closePath();
+        boundaryLp.closePath();
       }
+      const boundaryPath = boundaryLp.done()!, fillPath = fillLp.done()!;
       if (tbLoops.length) {
         // 画面より広い四角と文字の枠を 1 つおきで切り抜くと、文字の枠の外だけが残る (座標は画面の上。変換は掛かっていない)
         const cut = new Path2D();

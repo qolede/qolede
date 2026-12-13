@@ -14,6 +14,7 @@
 import { failReason } from '../../../common/errors';   // 【追加 0.846】
 import { readerContext, streamBytes } from '../../../common/reader-context';   // 【追加 0.571】
 import { xmlHeadEncoding } from '../../../common/text-encoding';   // 【追加 0.1321】
+import { LoopPath } from '../../../common/loop-path';   // 【追加 0.4441】
 import { LANDXML_GRID_LINES, LANDXML_LARGE_PENDING_CHARS, LANDXML_LARGE_REST_CHARS, LANDXML_TIN_EDGES, LANDXML_TIN_EDGE_POINTS, LANDXML_THUMB_FACES, LANDXML_THUMB_POINTS } from '../../../common/limits';   // 【変更 0.516】上限は台帳から
 import { LandXml } from './landxml-summary';   // 【変更 0.1012】0.1011 までは data-tree の中継から
 import { Gl3d, MapOverlay, TinGl } from './landxml-gl';
@@ -966,13 +967,15 @@ const Thumb = {
     ctx.lineJoin = 'round';
     ctx.lineCap = 'round';
     if (m.tris.length) {
+      // 【変更 0.4441】三角形の輪は LoopPath で足す (ctx.closePath を何千回も呼ぶと Chrome では数の二乗で遅い。7,506 個で 0.16 秒 → 0.01 秒)
       ctx.beginPath();
-      for (const t of m.tris) { ctx.moveTo(X(t[0]), Y(t[0])); ctx.lineTo(X(t[1]), Y(t[1])); ctx.lineTo(X(t[2]), Y(t[2])); ctx.closePath(); }
+      const tin = new LoopPath(ctx);
+      for (const t of m.tris) { tin.moveTo(X(t[0]), Y(t[0])); tin.lineTo(X(t[1]), Y(t[1])); tin.lineTo(X(t[2]), Y(t[2])); tin.closePath(); }
       ctx.fillStyle = '#e6efe0';
-      ctx.fill();
+      tin.fill(ctx);
       ctx.strokeStyle = 'rgba(110, 150, 100, 0.45)';
       ctx.lineWidth = 0.4 * u;
-      ctx.stroke();
+      tin.stroke(ctx);
     }
     if (m.dots.length) {
       ctx.fillStyle = 'rgba(90, 130, 80, 0.55)';
