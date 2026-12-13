@@ -3,7 +3,7 @@ import { SortEnts } from './sortents';   // 【追加 0.1184】
 import { XClip } from './xclip';   // 【追加 0.1185】
 import { buildDimension } from './dim-build';   // 【追加 0.3432】
 import type { DimGeom, DimStyleVars } from './dim-build';
-import { CadArc, CadBlock, CadCircle, CadColor, CadDimension, CadDocument, CadEllipse, CadHatch, CadHeader, CadInsert, CadLayer, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadViewport, CadWipeout, CadXline, EntityProperties, PaperLayout, ParseProgress, ParseWarn, Point2D } from './model';
+import { hatchGradient, CadArc, CadBlock, CadCircle, CadColor, CadDimension, CadDocument, CadEllipse, CadHatch, CadHeader, CadInsert, CadLayer, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadViewport, CadWipeout, CadXline, EntityProperties, PaperLayout, ParseProgress, ParseWarn, Point2D } from './model';
 import type { HatchPatLine, SxfRaster } from './model';   // 【追加 0.706】
 import { DocumentPostProcessor } from './post-process';
 import { CAD_EXPAND_DOC_ENTITIES, DWG_ITEM_COUNT, DXF_LTYPE_DASHES } from '../common/limits';   // 【追加 0.760】【変更 0.857】【変更 0.4161】DWG_ITEM_COUNT
@@ -2099,7 +2099,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
       if (d > 0) { hSp = d; hAng = pa; }
     }
     if (!(hSp > 0)) hSp = 3.175 * (this.getNum(codes, 41, 1) || 1);
-    // 【追加 0.971】グラデーション (450 = 1) は 1 つ目の色で塗る (仕様書の HATCH 450〜470。色は 453 の後の 63・421)。0.970 までは図形の色で塗った
+    // 【追加 0.971】グラデーション (450 = 1) は 1 つ目の色で塗る (【変更 0.4164】グラデーションが描けないとき・白黒の印刷の色) (仕様書の HATCH 450〜470。色は 453 の後の 63・421)。0.970 までは図形の色で塗った
     if (this.getNum(codes, 450, 0) === 1) {
       const i453 = codes.findIndex(gc => gc.code === 453);
       for (let k = i453 + 1; i453 >= 0 && k < codes.length; k++) {
@@ -2110,6 +2110,26 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
       }
     }
     const hatch = new CadHatch(loops, hSolid ? CadHatch.HatchType.SOLID : CadHatch.HatchType.PREDEFINED, hPat, hAng, hSp, p);
+    // 【追加 0.4164】グラデーション (450 = 1): 452 1 色・453 色の数 (の後に 463・63・421)・460 向き (rad)・461 ずれ・462 色合い・470 名前。
+    //   0.4163 までは 1 つ目の色だけで塗った
+    if (this.getNum(codes, 450, 0) === 1) {
+      const i450 = codes.findIndex(gc => gc.code === 450), cols: CadColor[] = [];
+      let cur: CadColor | null = null, ang = 0, shift = 0, tint = 0.5, one = false, name = '';
+      for (let k = i450 + 1; k < codes.length; k++) {
+        const c = codes[k].code, v = codes[k].value;
+        if (c === 452) one = parseInt(v) === 1;
+        else if (c === 463) { if (cur) cols.push(cur); cur = null; }
+        else if (c === 63) { const n = parseInt(v); cur = n > 0 && n < 256 ? CadColor.byIndex(n) : cur; }
+        else if (c === 421) { const n = parseInt(v); cur = new CadColor(CadColor.RGB, (n >> 16) & 255, (n >> 8) & 255, n & 255); }
+        else if (c === 460) ang = parseFloat(v);
+        else if (c === 461) shift = parseFloat(v);
+        else if (c === 462) tint = parseFloat(v);
+        else if (c === 470) { name = v; break; }
+      }
+      if (cur) cols.push(cur);
+      const g = hatchGradient(name, ang, shift, one, tint, cols);
+      if (g) hatch.grad = g;
+    }
     // 【追加 0.706】ハッチングの方式 (75) と、模様の線の組すべて (78 の後)。0.701 までは方式を読まずにいつも 1 つおきに塗り
     // (内側も塗る指定で穴が開いた)、模様は 1 本目の線の組だけを描いた (0.680 のレビューの DXF ハッチング方式・複数線ハッチング)
     const hs = this.getNum(codes, 75, 0);

@@ -268,6 +268,7 @@ export function rehydrateEntity(e: any) {   // e: Worker から構造化複製�
     if (Array.isArray(e.patLines)) h.patLines = e.patLines;
     if (e.patPaper) h.patPaper = true;   // 【追加 0.974】
     if (Array.isArray(e.textBoxes)) h.textBoxes = e.textBoxes;   // 【追加 0.3435】
+    if (e.grad && typeof e.grad.c1 === 'string') h.grad = e.grad;   // 【追加 0.4164】
     return h;
   }
   if (e._blockName !== undefined && e.pos !== undefined) {

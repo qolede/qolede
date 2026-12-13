@@ -1146,6 +1146,22 @@ export class CadDimension extends CadEntity { // mathacad/model/entity/CadDimens
  *   <li>Predefined hatching: standard SXF/DXF hatch patterns</li>
  * </ul>
  */
+/** 【追加 0.4164】ハッチングのグラデーション。name は DXF の 470 (LINEAR・CYLINDER・SPHERICAL・HEMISPHERICAL・CURVED と INV…)、
+ *  ang は向き (度)、shift は DXF の 461 (0 = 中央、0 でなければ左上へずらす。AutoCAD の GFSHIFT)、c1・c2 は 2 色 (#rrggbb。1 色のときの 2 色目は
+ *  白か黒を混ぜた色)。Worker を通るので素の値だけ */
+export interface CadHatchGradient { name: string; ang: number; shift: number; c1: string; c2: string }
+/** 【追加 0.4164】DXF・DWG の読んだ値からグラデーションを作る。1 色 (one) は 2 色目を色合い (tint、0 = 黒・0.5 = そのまま・1 = 白) で作る */
+export function hatchGradient(name: string, angRad: number, shift: number, one: boolean, tint: number, colors: CadColor[]): CadHatchGradient | null {
+  if (!colors.length) return null;
+  const c1 = colors[0];
+  let c2 = colors[1];
+  if (one || !c2) {
+    const t = Number.isFinite(tint) ? Math.min(1, Math.max(0, tint)) : 0.5;
+    const to = t >= 0.5 ? 255 : 0, k = Math.abs(t - 0.5) * 2;
+    c2 = new CadColor(CadColor.RGB, Math.round(c1.r + (to - c1.r) * k), Math.round(c1.g + (to - c1.g) * k), Math.round(c1.b + (to - c1.b) * k));
+  }
+  return { name: (name || 'LINEAR').trim().toUpperCase(), ang: Number.isFinite(angRad) ? angRad * 180 / Math.PI : 0, shift: Number.isFinite(shift) ? shift : 0, c1: c1.toHex(), c2: c2.toHex() };
+}
 export class CadHatch extends CadEntity { // mathacad/model/entity/CadHatch.java
   // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)
   declare boundariesArr: Point2D[][];
@@ -1156,6 +1172,7 @@ export class CadHatch extends CadEntity { // mathacad/model/entity/CadHatch.java
   declare opaque?: boolean;   // 【追加 0.605】JWW の円のソリッド。四角のソリッド (CadSolid) と同じく、濃く塗って輪郭線を引かない
   declare style?: number;   // 【追加 0.706】DXF の HATCH の 75 (0 = 1 つおき、1 = いちばん外側だけ、2 = 内側も全部)
   declare patLines?: HatchPatLine[];   // 【追加 0.706】模様の線の組 (DXF の 78 の後の 53・43・44・45・46・79・49)
+  declare grad?: CadHatchGradient;   // 【追加 0.4164】グラデーションの塗り (無ければ単色)
   declare textBoxes?: number[];   // 【追加 0.3435】文字の枠の境界の番号 (boundariesArr の何番目か。塗らない)
   declare patPaper?: boolean;   // 【追加 0.974】patLines の破線の長さが用紙の上の mm (SXF のハッチング線の線種)。部分図の倍率を掛けない
   // mathacad/model/entity/CadHatch.java の HatchType enum と値を一致させる
