@@ -52,7 +52,7 @@ export const FileTypeConfig = {
   },
   cad: {
     // 【追加 0.142】sfz = SFC の ZIP 圧縮、p2z = P21 の ZIP 圧縮
-    exts: ['p21', 'sfc', 'sxf', 'sfz', 'p2z', 'dxf', 'dwg', 'jww', 'jwc', 'jws', 'dgn', 'dwf', 'dwfx', 'w2d',   // 【変更 0.1035】jws (Jw_cad の図形登録)
+    exts: ['p21', 'sfc', 'sxf', 'sfz', 'p2z', 'dxf', 'dwg', 'jww', 'jwc', 'jws', 'jwk', 'dgn', 'dwf', 'dwfx', 'w2d',   // 【変更 0.1035】jws (Jw_cad の図形登録)   // 【変更 0.4521】jwk (DOS 版 Jw_cad の図形)
       'shp',   // 【追加 0.947】ESRI Shapefile の図形 (属性の .dbf・座標系の .prj は同じフォルダから読む。formats/geo/shapefile-view)
       'sim', 'sima',
       'dm',
@@ -641,7 +641,7 @@ export function extractSmartLabel(recordNode: ParentNode | null, actualFileName:
       'webp', 'gif', 'png', 'apng', 'svg', 'svgz', 'bmp', 'ico', 'cur', 'jxl',
       'heic', 'heif', 'heifs', 'heics', 'avci', 'avcs', 'hif', 'avif', 'jp2', 'j2k', 'j2c', 'jpx', 'jpf', 'jpc',   // 【変更 0.606】
       'jxr', 'hdp', 'wdp',   // 【追加 0.736】
-      '.pdf', '.sfc', '.sxf', '.p21', '.dxf', '.dwg', '.jww', 'jwc', '.jws', '.dgn', '.dwf', '.dwfx'
+      '.pdf', '.sfc', '.sxf', '.p21', '.dxf', '.dwg', '.jww', 'jwc', '.jws', '.jwk', '.dgn', '.dwf', '.dwfx'
     ];
     if (exts.some(ext => lowerVal.endsWith(ext))) continue;
     if (!foundType && typeTags.some(t => nName.includes(t))) {

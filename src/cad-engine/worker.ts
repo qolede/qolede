@@ -36,6 +36,12 @@ self.onmessage = async function (e) {
       doc = await E.DxfReader.parse(buffer, fileName);
     } else if (ext === 'dwg') {
       doc = await E.DwgReader.parse(buffer, fileName);
+    } else if ((ext === 'jwk' || ext === 'jww' || ext === 'jws' || ext === 'jwc') && E.JwkReader.isJwk(new Uint8Array(buffer, 0, Math.min(buffer.byteLength, 16)))) {
+      // 【追加 0.4521】DOS 版 Jw_cad の図形 (部品) のファイル JWK (先頭 jw_cad(c)sym)。拡張子が jww・jws・jwc でも中身で見分ける
+      doc = await E.JwkReader.parse(buffer, fileName);
+    } else if (ext === 'jwk') {
+      // 【追加 0.4521】拡張子が jwk で中身が Windows 版の JWS・JWW・DOS 版の JWC のもの (中身の先頭で見分ける)
+      doc = await E.JwcReader.parseJww(buffer, fileName);
     } else if (ext === 'jww' || ext === 'jws') {   // 【変更 0.1035】jws = Jw_cad の図形登録のファイル (中身の先頭で見分ける)
       // 【追加 0.4301】拡張子が jww でも中身が DOS 版の JWC (先頭 jw_cad(c)data) なら JWC として読む (soul の jww-reader の実装メモ 6。
       //   0.4300 までは「JWW ファイルではありません」で開けなかった。拡張子が jwc で中身が JWW の逆向きは JwcReader.parse が受ける)
