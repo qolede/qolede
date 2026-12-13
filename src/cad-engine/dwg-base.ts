@@ -994,7 +994,7 @@ export class BaseDwgParser {
   }
   static SOLID_CLASS = /SURFACE$|^MESH$|^3DSOLID$|^REGION$|^BODY$/;
   // 【変更 0.973】3 ATTDEF・40 RAY・41 XLINE・46 TOLERANCE・1003 ARC_DIMENSION・1004 MULTILEADER・1005 ACAD_TABLE を足した
-  static DRAWN = new Set([1, 2, 3, 7, 8, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 34, 35, 36, 40, 41, 44, 45, 46, 47, 77, 78, 1001, 1002, 1003, 1004, 1005, 1006, 74, 1011, 1012, 1007, 1008, 1009, 1013, 1014, 33]);   // 【変更 0.4144】33 SHAPE (印だけ)   // 【変更 0.1214】74 OLE2FRAME・1011 MESH・1012 HELIX。【変更 0.1225】1007〜1009 下敷き
+  static DRAWN = new Set([1, 2, 3, 7, 8, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 34, 35, 36, 40, 41, 44, 45, 46, 47, 77, 78, 1001, 1002, 1003, 1004, 1005, 1006, 74, 1011, 1012, 1007, 1008, 1009, 1013, 1014, 33, 43]);   // 【変更 0.4144】33 SHAPE (印だけ)。【変更 0.4145】43 OLEFRAME (R13・R14 の OLE、枠だけ)   // 【変更 0.1214】74 OLE2FRAME・1011 MESH・1012 HELIX。【変更 0.1225】1007〜1009 下敷き
   // -------------------------------------------------------------------------------------------------
   // 【追加 0.580】図形の配列も 1 つも、列へ足す
   static collectEntity(ents: CadEntity[], e: CadEntity | CadEntity[] | null) {
@@ -1581,6 +1581,7 @@ export class BaseDwgParser {
     if (type === 1001 || type === 1002) return this._entImageFrame(o);   // 【追加 0.580】IMAGE・WIPEOUT。画像の本体は DWG の中に無いので枠だけを描く
     if (type === 1011) return this._entMesh(o);
     if (type === 74) return this._entOleFrame(o);
+    if (type === 43) return this._entOleFrameR13(o);   // 【追加 0.4145】R13・R14 の OLE (OLEFRAME)
     if (type === 1014) return this._entArcText(o);
     if (type === 33) return this._entShape(o);   // 【追加 0.4144】形 (SHAPE) の印   // 【追加 0.4143】円弧に沿う文字 (ARCALIGNEDTEXT)
     return null;
@@ -2336,6 +2337,27 @@ export class BaseDwgParser {
     const out = buildShapeMark(new Point2D(p[0], p[1]), size, rot * 180 / Math.PI, entityP0());
     if (out) ParseWarn.shapes++;
     return out;
+  }
+  /**
+   * 【追加 0.4145】R13・R14 の OLE (OLEFRAME, 型 43)。並びは 印 BS・(R2000 から 空間 BS)・データの長さ BL・データ (LibreDWG の dwg.spec)。
+   * データの中は仕様書に書かれていないので、OLE2FRAME と同じ頭 (RS・左上・右上・右下・左下の 3RD) とみなし、4 つの角が軸に沿った
+   * 長方形をなすときだけ枠を描く (違う形のデータなら何も出さない)。0.4144 までは何も出さなかった。見本が無く、実物では確かめていない
+   */
+  _entOleFrameR13(o: DwgEntityHead): DwgEntityBody {
+    const r = o.r;
+    r.readBS();
+    if (this.ver >= 15) r.readBS();
+    const size = r.readBL();
+    if (!(size >= 128)) return null;
+    r.readRS();
+    const c: number[][] = [];
+    for (let i = 0; i < 4; i++) c.push([r.readRD(), r.readRD(), r.readRD()]);
+    const [ul, ur, lr, ll] = c;
+    const ok = c.every(q => q.every(x => Number.isFinite(x) && Math.abs(x) < 1e12));
+    const tol = 1e-9 * Math.max(1, ...c.flat().map(Math.abs));
+    const eq = (a: number, b: number) => Math.abs(a - b) <= tol;
+    if (!ok || !eq(ul[1], ur[1]) || !eq(ll[1], lr[1]) || !eq(ul[0], ll[0]) || !eq(ur[0], lr[0])) return null;
+    return buildOleFrame(new Point2D(ul[0], ul[1]), new Point2D(lr[0], lr[1]), "OLE", entityP0());
   }
   _entOleFrame(o: DwgEntityHead): DwgEntityBody {
     const r = o.r, v = this.ver, P0 = entityP0;
