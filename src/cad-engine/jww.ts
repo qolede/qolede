@@ -9,6 +9,7 @@ import { DocumentPostProcessor } from './post-process';
 import { SxfAnnot } from './sxf-annot';   // 【追加 0.4101】点の矢印・点マーカー
 import { SxfConstants } from './sxf-constants';   // 【追加 0.758】SXF の拡張線色の標準 16 色
 import { colorrefHex } from '../common/color';   // 【追加 0.1951】
+import { Jww25dBuilder, type Jww25dLabel } from './jww-25d';   // 【追加 0.4303】2.5D の立体の線
 /** 【追加 0.1031】版 700 の同梱画像 1 つ (名前は書かれたまま。.gz で終わるものは圧縮した中身) */
 export interface JwwImage { name: string; data: Uint8Array }
 // =================================================================================================
@@ -76,6 +77,7 @@ export interface JwwHeaderInfo {
   // 【追加 0.3402】印刷の設定 (見出しの 11 個の値の 6・10・11 番目): カラー印刷、表示のみレイヤのグレー出力、表示のみレイヤを出力しない。
   //   printColors はプリンタ出力色 (0 背景・1〜8 線色・9 グレー)、screenGray は画面のグレー (表示のみレイヤ)。並びが合って読めたときだけ
   print?: { color: boolean; gray: boolean; noDispOnly: boolean; printColors: string[] };
+  d25mm?: boolean;   // 【追加 0.4303】2.5D の計算単位が mm (0 以外)。false は m
 }
 /** 【追加 0.1231】Jw_cad の描く順の設定。first: 0 先に描かない・1 画像とソリッドを先に・2 ソリッドだけ先に。solidOrder: その中の順 (見出しの十位)。textLast: 文字を最後に */
 interface JwwDrawOrder { first: number; solidOrder: number; textLast: boolean }
@@ -92,6 +94,7 @@ export class JwwBinaryReader { // mathacad/reader/jww/JwwBinaryReader.java
   declare layerGroupOf: Map<string, number>;   // 【追加 0.1033】レイヤの名前 → グループの番号
   declare hdr?: JwwHeaderInfo;      // 【追加 0.1034】見出しから読んだもの (線色の線幅・線種)
   declare lastFlag?: number;        // 【追加 0.1263】直前に読んだ図形の属性のフラグ (CData の m_sFlg。文字の 0x20 は縦字)
+  declare d25?: Jww25dLabel[];      // 【追加 0.4303】2.5D の文字 (フラグ 0x8000) の始点と中身 (図形の一覧の分だけ。JwwReader.readBody)
   // -------------------------------------------------------------------------------------------------
   constructor(buffer: ArrayBuffer, enc: 'cp932' | 'utf-8' = 'cp932') {
     this.view = new DataView(buffer);
@@ -420,6 +423,9 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     let entities = body.entities;
     const { blocks, rasters, layers } = body;
     const overlaps = JwwReader.overlappingTexts(entities, hidden);   // 【追加 0.4302】用紙に並べる前に数える
+    // 【追加 0.4303】2.5D の高さ・奥行の文字から立体の線を作る (用紙に並べる前の位置で)
+    let d25 = null;
+    try { d25 = Jww25dBuilder.build(entities, body.d25, reader.layerGroupOf, groupScales, hdr.d25mm ? 1 : 1000); } catch (e) { ParseWarn.skip('Jww25dBuilder.build', e); }
     const paper = JwwReader.paperSize(paperSizeCode);
     const paperW = paper ? paper.w : 0,
       paperH = paper ? paper.h : 0;
@@ -467,6 +473,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
       if (marks.length) doc._jww.marks = marks;
     }   // 【追加 0.1232】文字の背景   // 【追加 0.1231】描く順 (描く側の cad-renderer が使う。変えるときだけ)
     if (overlaps.count) doc._jww.overlaps = overlaps;
+    if (d25) doc._jww.d25 = d25;   // 【追加 0.4303】
     if (rasters.length) doc._sxfRasters = rasters;   // 【追加 0.1031】SXF のラスタと同じ経路で描く (app の formats/cad/sxf-raster)
     return { doc, ev: reader.ev };
   }
@@ -718,6 +725,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     let entities: CadEntity[] = [];
     const blocks: Record<string, CadBlock> = {};
     let listDone = true;   // 【追加 0.1031】図形の一覧を終わりまで読めたか (読めなければ後ろの部分図・画像の場所が分からない)
+    reader.d25 = undefined;
     for (let i = 0; i < entityCount; i++) {
       // 【修正 0.185】途中で切れたファイルでは、ここで例外になり全部の図形を失っていた。読めた分で止める。
       let className;
@@ -731,6 +739,9 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
         break;
       }
     }
+    // 【追加 0.4303】2.5D の文字は図形の一覧の分だけ (部分図の中の文字は部分図の中の位置なので使わない)
+    const d25 = reader.d25 || [];
+    reader.d25 = undefined;
     // 【重大バグ修正】jw_cadは印刷設定等のアプリケーション内部設定を、
     // CDataMoji(テキスト)エンティティとしてy=-1000という固定の特殊座標に
     // 埋め込んで保存することがある(実データで確認: 「Printer_Orientation = 0」
@@ -775,7 +786,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
       const ln = e._props.layerName;
       if (!layers[ln]) layers[ln] = new CadLayer(ln, CadColor.byIndex(7), !hidden.has(ln), true);
     }
-    return { entities, blocks, rasters, layers };
+    return { entities, blocks, rasters, layers, d25 };
   }
   // -------------------------------------------------------------------------------------------------
   /**
@@ -864,7 +875,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
       // 名前と文字コードの証拠は、続く画面表示色が色として読めたとき (並びが合っていたとき) だけ使う。見出しの短い図面で図形の所を名前と読まない
       r.readDouble(); r.readDouble(); r.readDword(); r.readDouble();   // 日影計算の条件
       if (ver >= 300) { r.readDouble(); r.readDouble(); }   // 天空図の条件
-      r.readDword();                                    // 2.5D の計算単位
+      info.d25mm = r.readDword() !== 0;                 // 2.5D の計算単位 (0 以外は mm)。【変更 0.4303】立体の線 (jww-25d) に使う
       // 【変更 0.1233】保存時の画面倍率と原点、範囲記憶倍率と基準点、マークジャンプ (倍率・原点 X Y・版 3.00 からレイヤグループ) を覚える
       const views: Array<{ scale: number; x: number; y: number; g?: number }> = [];
       for (let i = 0; i < 2; i++) views.push({ scale: r.readDouble(), x: r.readDouble(), y: r.readDouble() });
@@ -1103,6 +1114,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     t.jwwCell = true;   // 【追加 0.3403】始点は字の枠の下の端
     if (jwwHasEmbed(text)) t.jwwEmbed = 1;   // 【追加 0.3405】埋め込み文字 (縮尺は読み終えてからレイヤグループの縮尺にする)
     if (mirror) t.mirror = mirror;
+    if (flag & 0x8000) (reader.d25 ||= []).push({ layer: p.layerName, x: sx, y: sy, text });   // 【追加 0.4303】2.5D の高さ・奥行の文字
     // 【追加 0.1232】斜体・太字 (jwdatafmt.txt の CDataMoji::Serialize の例のとおり、斜体 +10000・太字 +20000。説明の文は逆に書いてあるが、
     //   例のコードの方に合わせた。0.1231 までは描き分けなかった)。斜体は 15° 傾ける
     const style = Math.floor((kind >>> 0) / 10000);

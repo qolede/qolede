@@ -9,6 +9,7 @@ import { Gallery } from './gallery';
 import { ViewCmd, goRoot, goUp } from './history-nav';
 import { GeoOverlay } from '../formats/geo/geo-overlay';   // 【追加 0.955】
 import { ShpView } from '../formats/geo/shapefile-view';   // 【追加 0.972】
+import { Jww25dView } from '../formats/cad/jww-25d-view';   // 【追加 0.4303】Jw_cad の 2.5D の立体
 import { keepOwnKeys } from '../../common/html';   // 【追加 0.2281】Enter・Space を画面の共通キーに渡さない (48 回目のレビュー RF1)
 // =================================================================================================
 // ツールパレットの配線
@@ -59,6 +60,7 @@ export function initToolbar() {
   pageEl('layer-toggle-btn').addEventListener('click', () => LayerPanel.toggle());
   document.getElementById('tb-geo-map')?.addEventListener('click', () => GeoOverlay.toggle());   // 【追加 0.955】(試験の簡単なページには無い)
   document.getElementById('tb-shp-3d')?.addEventListener('click', () => ShpView.toggle3d());   // 【追加 0.972】Z 付きの Shapefile の 3D
+  document.getElementById('tb-jww25d')?.addEventListener('click', () => Jww25dView.toggle());   // 【追加 0.4303】Jw_cad の 2.5D の立体
   pageEl('fullscreen-btn').addEventListener('click', () => {
     if (!document.fullscreenElement) document.body.requestFullscreen().catch(err => console.error(err));
     else document.exitFullscreen();

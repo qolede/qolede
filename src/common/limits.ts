@@ -186,6 +186,7 @@ export const W2D_ASCII_DEPTH = 256;                  // 【追加 0.604】W2D �
 export const DWF_IMAGE_BYTES = mb(64);              // 【追加 0.1091】DWF の中の画像 1 枚を描く形 (PNG・TIFF) にした後の大きさの上限
 export const DWF_IMAGE_TOTAL_BYTES = mb(256);       // 【追加 0.1091】DWF 1 つの中の画像の合計の大きさの上限 (超えた分は描かずに数える)
 export const JWW_PEN_WIDTH_MAX = 10000;              // 【追加 0.1034】JWW の見出しの線色の線幅 (1/100mm かドット) として受け取る上限 (これを超える値は並びのずれとみなし、既定の太さにする)
+export const JWW_25D_MAX_MM = 1e6;                   // 【追加 0.4303】JWW の 2.5D の高さ・奥行の上限 (mm。1000 m 以上は特別な書き方らしいので描かない)
 export const JWW_IMAGE_ENTRIES = 10000;              // 【追加 0.1031】JWW (版 700) の同梱画像の個数 (これを超える個数は壊れているとみなす)
 export const JWC_RECORDS = 4_000_000;                // 【追加 0.1481】DOS 版 Jw_cad の JWC の図形の件数の合計 (仮点を含む。ezjww 0.7.14 の JWC_MAX_ENTITIES と同じ。実物は 10 万件台まで)
 export const JWC_TEXT_POOL_BYTES = mb(16);           // 【追加 0.1481】JWC の文字列の置き場の大きさ (ezjww の JWC_MAX_TEXT_POOL_BYTES と同じ。実物は 88 KB まで)
