@@ -1467,6 +1467,8 @@ export interface SxfAttrName { kind: 'ATRF' | 'ATRU' | 'ATRS'; figId: string; na
 export function ownEntry<T>(table: Record<string, T> | null | undefined, name: string): T | undefined {
   return table && Object.hasOwn(table, name) ? table[name] : undefined;
 }
+/** 【追加 0.4312】保存したときのモデルの画面 (中心・幅・高さ、図面の座標) */
+export interface CadActiveView { cx: number; cy: number; width: number; height: number; /** 視点の向き (真上から見ると 0,0,1) */ dir?: [number, number, number] }
 /** 【追加 0.1183】図面の地理的位置 (GEODATA)。DXF の OBJECTS・DWG のオブジェクトから読んだ値をそのまま持つ (座標系の解釈は本体の geo-overlay)。
  *  type: 0 不明・1 現場の格子・2 投影の格子 (平面直角など)・3 経緯度。design は図面の座標、ref は座標系での位置 (経緯度なら x = 経度・y = 緯度)。
  *  hScale は図面の 1 単位の m、north は図面の上での北の向き (単位ベクトル)。cs は座標系の定義 (CS-MAP の XML か名前)、rss は GeoRSS の地点 */
@@ -1488,6 +1490,7 @@ export class CadDocument { // mathacad/model/CadDocument.java
   declare _dm?: import('./dm').DmMeta;   // 【追加 0.957】数値地形図データ (DM) の図郭・要素の属性 (DmReader)
   declare _dcz?: import('./dcz').DczMeta;   // 【追加 0.1342】DynaCAD の図面 (.dcz) の版・題名・描いた図形の数 (DczReader)
   declare _geo?: CadGeoData;   // 【追加 0.1183】地理的位置 (GEODATA)
+  declare _activeView?: CadActiveView;   // 【追加 0.4312】保存したときのモデルの画面 (DWG のビューポートの表の *ACTIVE。縮小画像との見比べに使う)
   declare _textFonts?: Record<string, string>;   // 【追加 0.4062】DXF・DWG の文字スタイルの名前 (大文字) → TrueType の書体名 (SHX・日本語の書体は無し)
   declare _drawOrder?: boolean;   // 【追加 0.1184】描く順 (SORTENTSTABLE) で並べ替えた。画層ごとでなく図形の列の順に描く
   declare _header: CadHeader | Record<string, any>;   // 読み取り部は素のオブジェクト (変数の表) を渡す。本体が Worker から受け取るときに CadHeader にする
