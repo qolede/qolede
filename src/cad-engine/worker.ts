@@ -37,7 +37,9 @@ self.onmessage = async function (e) {
     } else if (ext === 'dwg') {
       doc = await E.DwgReader.parse(buffer, fileName);
     } else if (ext === 'jww' || ext === 'jws') {   // 【変更 0.1035】jws = Jw_cad の図形登録のファイル (中身の先頭で見分ける)
-      doc = await E.JwwReader.parse(buffer, fileName);
+      // 【追加 0.4301】拡張子が jww でも中身が DOS 版の JWC (先頭 jw_cad(c)data) なら JWC として読む (soul の jww-reader の実装メモ 6。
+      //   0.4300 までは「JWW ファイルではありません」で開けなかった。拡張子が jwc で中身が JWW の逆向きは JwcReader.parse が受ける)
+      doc = await E.JwcReader.parseJww(buffer, fileName);
     } else if (ext === 'dwf' || ext === 'dwfx' || ext === 'w2d') {
       doc = await E.DwfReader.parse(buffer, fileName);   // 【追加 0.586】
     } else if (ext === 'dgn') {
