@@ -23,6 +23,8 @@ import { readDwgCmc, readDwgDimStyleSizes, readDwgEmbeddedMtext, readDwgMLeader,
 import type { DwgMLeader } from './dwg-annot';
 import { CadWipeout, CadXline } from './model';   // 【追加 0.973】
 import { buildArcText, buildShapeMark, buildMesh, leaderArrow, buildMLeader, buildOleFrame, buildTolerance, buildUnderlay, mtextBackground, obliqueDeg } from './annot';   // 【追加 0.973】DXF (0.971) と共通の組み立て
+import { buildMline, mlineFlagsFromDwg } from './mline';   // 【追加 0.4161】多重線スタイル
+import type { MlineElement, MlineStyle, MlineVertex } from './mline';
 import { proxyGraphicsEntities } from './proxy-graphics';   // 【追加 0.1086】代理図形
 import { acisWireframe, parseAcis, parseSab } from './acis';   // 【追加 0.1089】3D のソリッドの形 (ACIS)
 // 【追加 0.319】型。ハンドルの参照 (readHandle の結果)
@@ -50,11 +52,12 @@ export interface DwgEntityHead {
 }
 /** 【追加 0.580】図形の本体を読むときに、ハンドル部で要るものを控える */
 interface DwgPending {
-  kind: 'insert' | 'minsert' | 'poly2d' | 'poly3d' | 'pface' | 'mesh' | 'image' | 'wide' | 'tolerance' | 'mleader' | 'mpolygon' | 'viewport' | 'leader' | 'mtextbg' | 'underlay';
+  kind: 'insert' | 'minsert' | 'poly2d' | 'poly3d' | 'pface' | 'mesh' | 'image' | 'wide' | 'tolerance' | 'mleader' | 'mpolygon' | 'viewport' | 'leader' | 'mtextbg' | 'underlay' | 'mline';
   fill?: CadColor | null;   // 【追加 0.1171】MPOLYGON の塗りの色 (null なら図形の色)
   frozenCount?: number; vpStatus?: number;   // 【追加 0.1179】VIEWPORT: このビューポートで凍結した画層の数・状態のフラグ
   clip?: number[][];   // 【追加 0.1180】IMAGE: 切り抜きの輪 (図面の座標)
   leader?: { pts: Point2D[]; spline: boolean; arrow: boolean; asz: number };   // 【追加 0.1211】LEADER (矢印の大きさは寸法スタイルから。R13・R14 は図形が持つ)
+  mline?: { verts: MlineVertex[]; n: number; flags: number };   // 【追加 0.4161】MLINE (スタイルはハンドル部)
   ul?: { type: string; ins: number[]; sx: number; sy: number; rot: number; clip: number[][] };   // 【追加 0.1225】下敷き
   bg?: { flags: number; scale: number; fill: CadColor | null };   // 【追加 0.1222】MTEXT の背景
   tol?: { text: string; ins: number[]; xdir: number[]; height: number; gap: number };   // 【追加 0.973】TOLERANCE
@@ -1167,6 +1170,13 @@ export class BaseDwgParser {
       const arrow = leaderArrow(L.pts, asz * scale, ds ? ds.ldrBlk : null, props);   // 【変更 0.4061】短い線には描かない
       return arrow.length ? [line, ...arrow] : line;
     }
+    if (pend && pend.kind === 'mline' && pend.mline) {   // 【追加 0.4161】多重線スタイル (ハンドル部の共通の後)
+      let st: MlineStyle | null = null;
+      try { st = this._mlineStyle(DwgHelpers.resolveHandle(hr.readHandle(), selfH)); } catch (e) { ParseWarn.skip("BaseDwgParser.mline", e); }
+      const props = this._propsOf(o, layerName, lineTypeName, ent0 as EntityProperties);
+      const out = buildMline(pend.mline.verts, pend.mline.n, pend.mline.flags, st, props);
+      return out.length ? out : null;
+    }
     if (pend && pend.kind === 'underlay' && pend.ul) {   // 【追加 0.1225】下敷きの枠と名前 (DXF と同じ組み立て)
       let name = '';
       try { name = this._underlayDefName(DwgHelpers.resolveHandle(hr.readHandle(), selfH)); } catch (e) { ParseWarn.skip("BaseDwgParser.underlay", e); }
@@ -1314,6 +1324,62 @@ export class BaseDwgParser {
     return out;
   }
   // 【追加 0.1225】下敷きの定義 (PDFDEFINITION など) のファイル名。並びは名前の後に ファイル名 T・シート名 T
+  /** 【追加 0.4161】多重線スタイル (MLINESTYLE、型 73)。ODA の仕様書・LibreDWG の dwg.spec の並び: 名前 T・説明 T・印 BS・塗りの色 CMC・
+   *  始め・終わりの角度 BD・線の数 RC、線ごとに 離れ BD・色 CMC・線種 (R2018 からハンドル部、それより前は線種の番号 BS)。
+   *  印は DWG の並び (mlineFlagsFromDwg で DXF の並びに)。同じハンドルは 1 度だけ読む */
+  declare _mlineStyles: Map<bigint, MlineStyle | null> | undefined;
+  _mlineStyle(h: bigint): MlineStyle | null {
+    if (!h || !this.objectMap.has(h)) return null;
+    const cache = (this._mlineStyles ||= new Map());
+    if (cache.has(h)) return cache.get(h)!;
+    let st: MlineStyle | null = null;
+    try {
+      const info = this.getObjectReaderAndType(this.objectMap.get(h));
+      if (info.type === 73) {
+        const { numReactors, xDicMissing } = this._objHead(info);
+        const r = info.reader, sr = info.stringReader, v = this.ver;
+        const T = () => (sr ? sr.readTU() : r.readText());
+        const name = this.readNameString(r, sr);
+        T();   // 説明
+        const flags = mlineFlagsFromDwg(r.readBS());
+        const cmc = () => { const c = readDwgCmc(r, T, v), raw = c.raw ?? 0, kind = raw >>> 24;
+          const byBlock = v >= 18 ? kind === 0xC1 : c.index === 0, byLayer = v >= 18 ? kind === 0xC0 : c.index === 256;
+          const color = c.rgb !== null ? new CadColor(CadColor.RGB, (c.rgb >> 16) & 255, (c.rgb >> 8) & 255, c.rgb & 255) : !byBlock && !byLayer && c.index > 0 && c.index < 256 ? CadColor.byIndex(c.index) : null;
+          return { color, byBlock };
+        };
+        const fill = cmc();
+        r.readBD(); r.readBD();
+        const nl = r.readUnsignedByte();
+        const elements: MlineElement[] = [], ltIdx: number[] = [];
+        for (let i = 0; i < nl; i++) {
+          const offset = r.readBD(), c = cmc();
+          elements.push({ offset, color: c.color, byBlock: c.byBlock, ltype: 'BYLAYER' });
+          if (v < 32) ltIdx.push(r.readBS());
+        }
+        if (v >= 32) {
+          // ハンドル部: 親・リアクタ・拡張辞書の後に線ごとの線種
+          const hr = this.handleSectionReader(info);
+          hr.readHandle();
+          for (let i = 0; i < numReactors; i++) hr.readHandle();
+          if (!xDicMissing) hr.readHandle();
+          for (const el of elements) {
+            const lh = DwgHelpers.resolveHandle(hr.readHandle(), h);
+            el.ltype = this.resolveLineTypeName(lh) || 'BYLAYER';
+          }
+        } else {
+          // 番号: 32767 = ByLayer、32766 = ByBlock、ほかは線種の表の並び (0 は CONTINUOUS)
+          const list = this.ltypeHandles || [];
+          elements.forEach((el, i) => {
+            const k = ltIdx[i];
+            el.ltype = k === 32766 ? 'BYBLOCK' : k === 32767 || k < 0 ? 'BYLAYER' : (list[k] !== undefined ? this.resolveLineTypeName(list[k]) : '') || 'CONTINUOUS';
+          });
+        }
+        st = { name, flags, fill: fill.color, fillByBlock: fill.byBlock, elements };
+      }
+    } catch (e) { ParseWarn.skip("BaseDwgParser.mlineStyle", e); }
+    cache.set(h, st);
+    return st;
+  }
   _underlayDefName(h: bigint) {
     if (!h || !this.objectMap.has(h)) return '';
     const info = this.getObjectReaderAndType(this.objectMap.get(h));
@@ -2158,31 +2224,34 @@ export class BaseDwgParser {
     } catch (e) { ParseWarn.skip("BaseDwgParser.leader", e); }
     return ent;
   }
-  _entMline(o: DwgEntityHead): DwgEntityBody {   // 【追加 0.580】MLINE。線ごとの折れ線にする
+  _entMline(o: DwgEntityHead): DwgEntityBody {   // 【追加 0.580】MLINE。【変更 0.4161】多重線スタイルどおりに組み立てる (mline.ts)
     const r = o.r, P0 = entityP0;
-    r.readBD();
-    r.readUnsignedByte();
-    r.read3BD(); r.read3BD();
+    r.readBD();   // 尺度
+    r.readUnsignedByte();   // 揃え
+    r.read3BD(); r.read3BD();   // 基点・押し出し
     const oc = r.readBS(), ls = r.readUnsignedByte(), nv = r.readBS();
     if (!(ls <= 64 && nv <= DWG_ITEM_COUNT)) return null;
-    const lines: InstanceType<typeof CadPolyline.Vertex>[][] = [];
-    for (let j = 0; j < ls; j++) lines.push([]);
+    const verts: MlineVertex[] = [];
     for (let i = 0; i < nv; i++) {
-      const q = r.read3BD();
-      r.read3BD();
-      const mi = r.read3BD();
+      const q = r.read3BD(), dv = r.read3BD(), mi = r.read3BD();
+      const params: number[][] = [];
       for (let j = 0; j < ls; j++) {
         const ns = r.readBS();
-        let d = 0;
-        for (let k = 0; k < ns; k++) { const t = r.readBD(); if (k === 0) d = t; }
+        if (ns > 1024) return null;
+        const list: number[] = [];
+        for (let k = 0; k < ns; k++) list.push(r.readBD());
+        params.push(list);
         const na = r.readBS();
+        if (na > 1024) return null;
         for (let k = 0; k < na; k++) r.readBD();
-        lines[j].push(new CadPolyline.Vertex(new Point2D(q[0] + mi[0] * d, q[1] + mi[1] * d), 0));
       }
+      verts.push({ pos: new Point2D(q[0], q[1]), dir: new Point2D(dv[0], dv[1]), miter: new Point2D(mi[0], mi[1]), params });
     }
-    const closed = (oc & 3) === 3;
-    return lines.filter(l => l.length >= 2).map(l => new CadPolyline(l, closed, P0()));
+    // DWG の 71 の印: 1 頂点あり・2 閉じる (DXF と同じ)。0.4160 までは 3 のときだけ閉じた
+    this._pend = { kind: 'mline', mline: { verts, n: ls, flags: oc } };
+    return P0();
   }
+
   _entHatch(o: DwgEntityHead): DwgEntityBody {   // 【追加 0.580】HATCH
     const r = o.r, stringReader = o.sr, v = this.ver, P0 = entityP0;
     let ent = null;
