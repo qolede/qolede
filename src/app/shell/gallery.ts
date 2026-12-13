@@ -323,7 +323,7 @@ export const Gallery = {
       // 前の予約の大きさのまま作り、列の数を続けて変えると、表示に合わない解像度の縮小画像が残った (0.680 のレビューのギャラリー縮小画像)
       const waiting = AppState.thumbQueue.find(t => t.canvas === cv);
       if (waiting) { if (!force || waiting.fileData.type === 'cad') waiting.px = px; return; }
-      const prev = cv.__renderedPx || 0;
+      const prev = cv.__renderedPx || cv.__making?.px || 0;   // 【変更 0.4001】作っている途中の大きさも (同じ大きさを二重に作らない)
       if (!force && prev > 0 && Math.max(px, prev) / Math.min(px, prev) < 1.25) return;
       const fileData = AppState.files[idx];
       if (!fileData || !fileData.file) return;

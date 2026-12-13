@@ -387,11 +387,17 @@ export function xmlLeafNamesFile(tag: string, value: string, fileNameMap: Map<st
 const SCAN_SLICE_MS = 100;   // 【追加 0.2141】管理ファイルの葉を続けて見る長さ (これを超えたら手を離す)
 export const XML_META_MAX = XML_META_BYTES;   // 【追加 0.280】管理ファイルとして読む XML の大きさの上限
 export const MGMT_XML_MAX = MGMT_XML_BYTES;   // 【追加 0.967】名前が管理ファイルの形 (isManagementXml) の XML の上限
+const LANDXML_HEAD = /<(?:[\w.-]+:)?LandXML[\s>/]/;   // 【追加 0.4001】先頭 4 KB にこの形があれば LandXML (headIsLandXml と同じ)
+/** 【追加 0.4001】根の要素が LandXML か (前の XML 宣言・注釈・処理命令・DOCTYPE・空白は飛ばす。先頭 4 KB の中で決まらなければ違うとする) */
+export function rootIsLandXml(text: string): boolean {
+  const head = text.slice(0, 4096).replace(/^\uFEFF/, '').replace(/^(?:\s+|<\?[\s\S]*?\?>|<!--[\s\S]*?-->|<!DOCTYPE[^>\[]*(?:\[[\s\S]*?\])?\s*>)*/i, '');
+  return /^<(?:[\w.-]+:)?LandXML[\s>/]/.test(head);
+}
 /** 【追加 0.967】先頭が LandXML か (名前が管理ファイルの形でも、大きな LandXML は管理ファイルとして読まない) */
 async function headIsLandXml(f: Blob): Promise<boolean> {
   try {
     const head = new TextDecoder('latin1').decode(new Uint8Array(await f.slice(0, 4096).arrayBuffer()));
-    return /<(?:[\w.-]+:)?LandXML[\s>/]/.test(head);
+    return LANDXML_HEAD.test(head);
   } catch (e) { return false; }
 }
 /** 【追加 0.967】管理ファイルとして読むには大きすぎるか。名前が管理ファイルの形 (INDEX_C.XML・PHOTO/PHOTO.XML・フォルダと同じ名前の XML など) のものは
@@ -444,6 +450,10 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
     }
     try {
       const text = await detectEncodingAndReadText(xmlFile);
+      // 【追加 0.4001】LandXML (3 次元設計データ・線形・TIN) は管理ファイルでないので、大きさによらず DOM にしない。0.3981 までは 16 MB までの
+      //   LandXML を全部 DOM にし、成果品のいちばん上の段にあれば全体情報の元 (座標の葉が何千行も並ぶ) に、フォルダで最初の XML ならフォルダ情報の元にした
+      //   (6 MB で解析 0.5 秒 + 葉の取り出し 0.2 秒、本体が 1 秒止まった)。根の名前はツリーに出すかの見分けに使うので付けておく
+      if (rootIsLandXml(text)) { xmlFile.xmlRoot = 'LandXML'; continue; }
       // 【修正 0.185】消すのは既定の名前空間 (xmlns="…") だけにする。xmlns:xsi="…" まで消すと、
       // xsi:noNamespaceSchemaLocation のような接頭辞付きの属性が宙に浮いて構文エラーになり、
       // その XML の項目がすべて読めなくなっていた。

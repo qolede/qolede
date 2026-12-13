@@ -40,6 +40,7 @@ export async function chunkedRead(file: Blob, ctx: ReaderContext, start: number,
   return true;
 }
 
+const READ_WHOLE_SLICE_MS = 50;   // 【追加 0.4001】readWhole が続けて読む長さ (これを超えたら手を離す)
 /**
  * 【追加 0.1791】ファイルを丸ごと、片ずつ流して読む (読んだバイト数を onRead に知らせる。丸ごとの arrayBuffer は進み具合が分からない)。
  * stopped が真になったら読むのをやめて null を返す (確保した領域はここを出て捨てられる)。読んでいる間に大きくなったら例外、
@@ -49,11 +50,15 @@ export async function chunkedRead(file: Blob, ctx: ReaderContext, start: number,
 export async function readWhole(file: Blob, onRead: (done: number) => void, stopped: () => boolean = () => false): Promise<Uint8Array | null> {
   const out = new Uint8Array(file.size);
   let at = 0;
-  const ok = await streamBytes(file, value => {
+  let since = performance.now();
+  const ok = await streamBytes(file, async value => {
     if (at + value.length > out.length) throw new Error('読んだ大きさが合いません (読んでいる間にファイルの大きさが変わりました)');
     out.set(value, at);
     at += value.length;
     onRead(at);
+    // 【追加 0.4001】READ_WHOLE_SLICE_MS ごとに画面へ手を離す。ディスクから続けて届く片は、手を離さずに次の片へ進むので、0.3981 までは
+    //   172 MB の図面で 0.27 秒止まり、その間は進み具合の表示も描かれなかった
+    if (performance.now() - since > READ_WHOLE_SLICE_MS) { await yieldToMain(); since = performance.now(); }
   }, { after: () => !stopped() });
   if (!ok) return null;
   return at === out.length ? out : out.subarray(0, at);
