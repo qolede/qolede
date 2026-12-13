@@ -22,7 +22,7 @@ import { ttfFamily } from './text-font';   // 【追加 0.4062】
 import { readDwgCmc, readDwgDimStyleSizes, readDwgEmbeddedMtext, readDwgMLeader, skipDwgEmbeddedMtextTail } from './dwg-annot';   // 【追加 0.973】
 import type { DwgMLeader } from './dwg-annot';
 import { CadWipeout, CadXline } from './model';   // 【追加 0.973】
-import { buildMesh, leaderArrow, buildMLeader, buildOleFrame, buildTolerance, buildUnderlay, mtextBackground, obliqueDeg } from './annot';   // 【追加 0.973】DXF (0.971) と共通の組み立て
+import { buildArcText, buildMesh, leaderArrow, buildMLeader, buildOleFrame, buildTolerance, buildUnderlay, mtextBackground, obliqueDeg } from './annot';   // 【追加 0.973】DXF (0.971) と共通の組み立て
 import { proxyGraphicsEntities } from './proxy-graphics';   // 【追加 0.1086】代理図形
 import { acisWireframe, parseAcis, parseSab } from './acis';   // 【追加 0.1089】3D のソリッドの形 (ACIS)
 // 【追加 0.319】型。ハンドルの参照 (readHandle の結果)
@@ -72,7 +72,7 @@ interface DwgPending {
 // 【追加 0.1171】MPOLYGON 1006 (AutoCAD Map などの多角形。0.1170 までは描かなかった)
 // 【追加 0.1214】MESH 1011・HELIX 1012
 // 【追加 0.1225】PDFUNDERLAY 1007・DWFUNDERLAY 1008・DGNUNDERLAY 1009 (下敷き)
-const CLASS_TYPE: Record<string, number> = { LWPOLYLINE: 77, LWPLINE: 77, HATCH: 78, LAYOUT: 82, IMAGE: 1001, WIPEOUT: 1002, ARC_DIMENSION: 1003, MULTILEADER: 1004, ACAD_TABLE: 1005, MPOLYGON: 1006, PDFUNDERLAY: 1007, DWFUNDERLAY: 1008, DGNUNDERLAY: 1009, MESH: 1011, HELIX: 1012, LARGE_RADIAL_DIMENSION: 1013 };   // 【追加 0.4142】1013 折り曲げ半径寸法
+const CLASS_TYPE: Record<string, number> = { LWPOLYLINE: 77, LWPLINE: 77, HATCH: 78, LAYOUT: 82, IMAGE: 1001, WIPEOUT: 1002, ARC_DIMENSION: 1003, MULTILEADER: 1004, ACAD_TABLE: 1005, MPOLYGON: 1006, PDFUNDERLAY: 1007, DWFUNDERLAY: 1008, DGNUNDERLAY: 1009, MESH: 1011, HELIX: 1012, LARGE_RADIAL_DIMENSION: 1013, ARCALIGNEDTEXT: 1014 };   // 【追加 0.4143】1014 円弧に沿う文字   // 【追加 0.4142】1013 折り曲げ半径寸法
 /** LAYOUT から読んだシートの名前・タブ順・用紙 */
 export interface DwgLayoutInfo { name: string; tab: number; paperW: number; paperH: number; plotRot: number; units: number; margins: number[]; }
 // =================================================================================================
@@ -994,7 +994,7 @@ export class BaseDwgParser {
   }
   static SOLID_CLASS = /SURFACE$|^MESH$|^3DSOLID$|^REGION$|^BODY$/;
   // 【変更 0.973】3 ATTDEF・40 RAY・41 XLINE・46 TOLERANCE・1003 ARC_DIMENSION・1004 MULTILEADER・1005 ACAD_TABLE を足した
-  static DRAWN = new Set([1, 2, 3, 7, 8, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 34, 35, 36, 40, 41, 44, 45, 46, 47, 77, 78, 1001, 1002, 1003, 1004, 1005, 1006, 74, 1011, 1012, 1007, 1008, 1009, 1013]);   // 【変更 0.1214】74 OLE2FRAME・1011 MESH・1012 HELIX。【変更 0.1225】1007〜1009 下敷き
+  static DRAWN = new Set([1, 2, 3, 7, 8, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 34, 35, 36, 40, 41, 44, 45, 46, 47, 77, 78, 1001, 1002, 1003, 1004, 1005, 1006, 74, 1011, 1012, 1007, 1008, 1009, 1013, 1014]);   // 【変更 0.1214】74 OLE2FRAME・1011 MESH・1012 HELIX。【変更 0.1225】1007〜1009 下敷き
   // -------------------------------------------------------------------------------------------------
   // 【追加 0.580】図形の配列も 1 つも、列へ足す
   static collectEntity(ents: CadEntity[], e: CadEntity | CadEntity[] | null) {
@@ -1581,6 +1581,7 @@ export class BaseDwgParser {
     if (type === 1001 || type === 1002) return this._entImageFrame(o);   // 【追加 0.580】IMAGE・WIPEOUT。画像の本体は DWG の中に無いので枠だけを描く
     if (type === 1011) return this._entMesh(o);
     if (type === 74) return this._entOleFrame(o);
+    if (type === 1014) return this._entArcText(o);   // 【追加 0.4143】円弧に沿う文字 (ARCALIGNEDTEXT)
     return null;
   }
   /** 【追加 0.1634】文字列を読む: R2007 以降は文字列のストリーム (0.1633 までは parseEntityBody の中の T) */
@@ -2297,6 +2298,34 @@ export class BaseDwgParser {
     const edges: number[] = [];
     for (let i = 0; i < ne; i++) { edges.push(r.readBL()); edges.push(r.readBL()); }
     return buildMesh(pts, faces, edges, P0());
+  }
+  /**
+   * 【追加 0.4143】円弧に沿う文字 (ARCALIGNEDTEXT、Express Tools の ARCTEXT)。0.4142 までは代理図形が頼りで、代理図形の無い図面では
+   * 何も出なかった (DXF は 0.1224 から描く)。並びは LibreDWG (GPL-3.0) の dwg2.spec: 高さ・幅の倍率・字間 (数を文字で)・スタイル・書体・
+   * 大きな書体・文字・円弧からの離れ・右と左の空き (数を文字で)・中心 3BD・半径 BD・始めと終わりの角度 BD (弧度)・押し出し 3BD・円弧の色 BL・
+   * 文字の集合・ピッチ・SHX・太字・斜体・下線・揃え・逆・ウィザード・位置・向き (BS)。描くのは DXF と同じ buildArcText
+   */
+  _entArcText(o: DwgEntityHead): DwgEntityBody {
+    const r = o.r, T = () => this._entT(o);
+    const num = (s: string) => { const x = parseFloat(s); return Number.isFinite(x) ? x : NaN; };
+    const height = num(T()), wf = num(T()), charSp = num(T());
+    const style = T(); T(); T();
+    const text = T();
+    const offArc = num(T()), offRight = num(T()), offLeft = num(T());
+    const c = r.read3BD(), radius = r.readBD(), sa = r.readBD(), ea = r.readBD();
+    r.read3BD(); r.readBL();
+    for (let i = 0; i < 6; i++) r.readBS();   // 文字の集合・ピッチ・SHX・太字・斜体・下線
+    const align = r.readBS(), reverse = r.readBS();
+    r.readBS();
+    const position = r.readBS(), direction = r.readBS();
+    const D = 180 / Math.PI;
+    const t = buildArcText({
+      text, center: new Point2D(c[0], c[1]), radius, startDeg: sa * D, endDeg: ea * D,
+      height: height > 0 ? height : 2.5, wf: wf > 0 ? wf : 1, charSp: Number.isFinite(charSp) ? charSp : 0,
+      offArc: offArc || 0, offRight: offRight || 0, offLeft: offLeft || 0,
+      reverse: reverse !== 0, direction, align, position, style,
+    }, entityP0());
+    return t.length ? t : null;
   }
   _entOleFrame(o: DwgEntityHead): DwgEntityBody {
     const r = o.r, v = this.ver, P0 = entityP0;
