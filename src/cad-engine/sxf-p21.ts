@@ -391,12 +391,15 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
     const fillColours = new Map<number, string>();      // 【追加 0.872】FILL_AREA_STYLE_COLOUR・FILL_AREA_STYLE: 番号 → 色
     const fillHatches = new Map<number, Array<{ color: string; lineType: string; widthMm: number; x: number; y: number; gap: number; ang: number }>>();   // 【追加 0.974】ハッチングの線の組 (空 = Area_control で描かない)
     // 【追加 0.977】既定義ハッチング (Area_control 以外の名前) とタイルの塗りの様式。塗りつぶしにはしない (名前 = 既定義の線、空 = 外形だけ)
-    const fillOther = new Map<number, { predef: string }>();
+    const fillOther = new Map<number, { predef: string; tile?: P21Tile }>();
     const invisible = new Set<number>();                // 【追加 0.872】INVISIBILITY に並ぶ番号 (レイヤの割り当て)
     // 【追加 0.112】部分図の写像 (MAPPED_ITEM) を組み立てるための入れ物
     const symbolRepMaps = new Map();     // SYMBOL_REPRESENTATION_MAP: id -> {originRef, repRef}
     const subfigReps = new Map();        // DRAUGHTING_SUBFIGURE_REPRESENTATION: id -> [item refs]
-    return { points, axes, axisDetails, colors, curveFonts, widths, curveStyles, styleAssignments, lineGeoms, circleGeoms, ellipseGeoms, polylineGeoms, trimmedCurves, compositeSegments, compositeCurves, arrowGeoms, symbolTargets, symbolTargetScales, symbolTypeNames, textGeoms, planarExtents, textStyleColors, fillAreaBoundaries, fontPatterns, fillColours, fillHatches, fillOther, invisible, symbolRepMaps, subfigReps };
+    // 【追加 0.4171】クロソイド (CLOTHOID: 配置・パラメータ・向き) と、パターンのハッチングの模様に使う記号の置き場 (単独では描かない)
+    const clothoidGeoms = new Map<number, { axis: number; A: number; dir: number }>();
+    const tileOccs = new Set<number>();
+    return { clothoidGeoms, tileOccs, points, axes, axisDetails, colors, curveFonts, widths, curveStyles, styleAssignments, lineGeoms, circleGeoms, ellipseGeoms, polylineGeoms, trimmedCurves, compositeSegments, compositeCurves, arrowGeoms, symbolTargets, symbolTargetScales, symbolTypeNames, textGeoms, planarExtents, textStyleColors, fillAreaBoundaries, fontPatterns, fillColours, fillHatches, fillOther, invisible, symbolRepMaps, subfigReps };
   }
   /** 【追加 0.1694】1 回目の読み: 点・置き方・色・線種・線幅・見えない番号・用紙の大きさと、ユーザ定義線種 */
   static _ap202Basics(rawInstances: Map<any, any>, T: Ap202Tables) {
@@ -490,7 +493,7 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
   }
   /** 【追加 0.1694】2 回目の読み: 線と塗りの様式、線・円・楕円・折れ線・複合曲線・記号・文字の様式・塗りの境界 */
   static _ap202StylesAndCurves(rawInstances: Map<any, any>, T: Ap202Tables) {
-    const { points, axes, axisDetails, colors, curveFonts, widths, curveStyles, styleAssignments, lineGeoms, circleGeoms, ellipseGeoms, polylineGeoms, trimmedCurves, compositeSegments, compositeCurves, symbolTargets, symbolTargetScales, symbolTypeNames, planarExtents, textStyleColors, fillAreaBoundaries, fillColours, fillHatches, fillOther, symbolRepMaps, subfigReps } = T;
+    const { points, axes, axisDetails, colors, curveFonts, widths, curveStyles, styleAssignments, lineGeoms, circleGeoms, ellipseGeoms, polylineGeoms, trimmedCurves, compositeSegments, compositeCurves, symbolTargets, symbolTargetScales, symbolTypeNames, planarExtents, textStyleColors, fillAreaBoundaries, fillColours, fillHatches, fillOther, symbolRepMaps, subfigReps, clothoidGeoms, tileOccs } = T;
     // 【追加 0.2542】記号の色 (SYMBOL_COLOUR(色) と SYMBOL_STYLE(名前, 記号の色))。寸法・引出線の端末記号と点マーカの色
     const symbolColours = new Map<number, string>();
     for (const inst of rawInstances.values()) {
@@ -529,8 +532,12 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
         // 【追加 0.977】ほかの名前 (旧版の sxf_hatch_style_1 など) は SFC と同じく既定義の線で示す。0.974〜0.976 は黒の塗りつぶしになった
         else fillOther.set(inst.id, { predef: p21StripQuotes(String(inst.params[0])).trim() });
       } else if (inst.name === "FILL_AREA_STYLE_TILES") {
-        // 【追加 0.977】タイル (パターン) の塗り。形は読まず、SFC の知らないシンボルと同じく外形だけを示す。0.974〜0.976 は黒の塗りつぶしになった
-        fillOther.set(inst.id, { predef: '' });
+        // 【追加 0.977】タイル (パターン) の塗り。0.974〜0.976 は黒の塗りつぶしになった
+        // 【変更 0.4171】模様 (既定義シンボルの名前・置き場・繰り返しのベクトル・尺度・向き・色) を読み、SFC の fill_area_style_tiles_feature と同じく描く
+        //   (AP202 サブセット編 2-1-33)。0.4170 までは形を読まず外形だけで、知らないシンボルは今もそう
+        const tile = this.tileOf(inst, rawInstances, T);
+        if (tile?.occ !== undefined) tileOccs.add(tile.occ);
+        fillOther.set(inst.id, { predef: '', tile: tile || undefined });
       } else if (inst.name === "FILL_AREA_STYLE" && inst.params.length >= 2) {
         for (const ref of this.parseRefList(inst.params[1])) if (fillColours.has(ref)) { fillColours.set(inst.id, fillColours.get(ref)!); break; }
         // 【追加 0.974】ハッチング線の組 (1〜4 本)。0.973 までは色の無い塗りの様式を黒の塗りつぶしにしていて、ハッチングと Area_control の領域が真っ黒になった
@@ -602,6 +609,15 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
       } else if (inst.name === "POLYLINE" && inst.params.length >= 2) {
         const pts = this.parseRefList(inst.params[1]).map(ref => points.get(ref)).filter(p => p);
         if (pts.length >= 2) polylineGeoms.set(inst.id, pts);
+      } else if ((inst.name === "BEZIER_CURVE" || inst.name === "B_SPLINE_CURVE") && inst.params.length >= 3) {
+        // 【追加 0.4171】スプライン (AP202 サブセット編 2-1-18: BEZIER_CURVE(' ',3,(制御点…),…))。SXF のレベル 1・2 の B スプラインはベジェだけなので同じに読む。
+        //   0.4170 までは読まず、SFC の spline_feature にあたる曲線が P21 では消えていた (bdf の shapes.p21・zumen の features.p21)
+        const pts = this.parseRefList(inst.params[2]).map(ref => points.get(ref)).filter(p => p);
+        if (pts.length >= 2) trimmedCurves.set(inst.id, { spl: pts });
+      } else if (inst.name === "CLOTHOID" && inst.params.length >= 3) {
+        // 【追加 0.4171】クロソイド (2-1-19: CLOTHOID(名前,配置,パラメータ) を TRIMMED_CURVE で切る)。向き (0 反時計廻り・1 時計廻り) は名前に書く出力が多い (bdf・zumen)
+        const nm = P21Reader.unquote(inst.params[0]).trim();
+        clothoidGeoms.set(inst.id, { axis: this.parseRef(inst.params[1]), A: parseFloat(inst.params[2]), dir: nm === '1' ? 1 : nm === '0' ? 0 : -1 });
       } else if (inst.name === "COMPOSITE_CURVE_SEGMENT" && inst.params.length >= 3) {
         // 【変更 0.475】向き (same_sense) も持つ。.F. の区間は、元の曲線を逆にたどる
         compositeSegments.set(inst.id, { ref: this.parseRef(inst.params[2]), same: String(inst.params[1]).trim().toUpperCase() !== '.F.' });
@@ -625,6 +641,11 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
           kind: "terminator",
           name: P21Reader.unquote(inst.params[0])
         });
+      } else if (inst.name === "EXTERNALLY_DEFINED_SYMBOL" && inst.params.length > 0) {
+        // 【追加 0.4171】既定義シンボル (2-1-22: DEFINED_SYMBOL の定義が EXTERNALLY_DEFINED_SYMBOL(IDENTIFIER('名前'),…))。SFC と同じく名前を小さな文字で置く。
+        //   0.4170 までは知らない記号として点マーカの印にした
+        const q = /'((?:[^']|'')*)'/.exec(String(inst.params[0]));
+        symbolTypeNames.set(inst.id, { kind: "external", name: q ? P21Reader.unquote("'" + q[1] + "'").trim() : '' });
       } else if (inst.name === "PRE_DEFINED_POINT_MARKER_SYMBOL" && inst.params.length > 0) {
         // 【追加 0.113】点マーカー ('dot' など)。
         // 端末記号とは別物で、矢印として描いてはいけない。
@@ -648,7 +669,7 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
   }
   /** 【追加 0.1694】3 回目の読み: 切った曲線 (円弧・楕円弧・線分)・記号の置き場所・文字 */
   static _ap202Placed(rawInstances: Map<any, any>, T: Ap202Tables) {
-    const { points, axes, axisDetails, lineGeoms, circleGeoms, ellipseGeoms, trimmedCurves, arrowGeoms, symbolTargets, symbolTargetScales, symbolTypeNames, textGeoms } = T;
+    const { points, axes, axisDetails, lineGeoms, circleGeoms, ellipseGeoms, trimmedCurves, arrowGeoms, symbolTargets, symbolTargetScales, symbolTypeNames, textGeoms, clothoidGeoms } = T;
     for (const inst of rawInstances.values()) {
       if (inst.name === "TRIMMED_CURVE" && inst.params.length >= 6) {
         const basisRef = this.parseRef(inst.params[1]);
@@ -680,6 +701,13 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
             const arc = P21Ap202Parser.ellipseArc(eg.c, eg.deg, eg.a, eg.b, rev ? ea : sa, rev ? sa : ea, rev);
             if (arc) trimmedCurves.set(inst.id, arc);
           }
+        } else if (clothoidGeoms.has(basisRef)) {
+          // 【追加 0.4171】クロソイド。切る所は曲線長 (名前 '始め,終わり' か PARAMETER_VALUE)。向きは名前 (無ければ sense_agreement: .T. 反時計廻り)
+          const cl = clothoidGeoms.get(basisRef)!, at = axes.get(cl.axis) || points.get(cl.axis);
+          const nm = /^\s*([-+0-9.eE]+)\s*,\s*([-+0-9.eE]+)\s*$/.exec(P21Reader.unquote(inst.params[0]));
+          const l0 = nm ? parseFloat(nm[1]) : this.extractParamValue(inst.params[2]), l1 = nm ? parseFloat(nm[2]) : this.extractParamValue(inst.params[3]);
+          const dir = cl.dir >= 0 ? cl.dir : (inst.params.length > 4 && inst.params[4].trim() === '.F.' ? 1 : 0);
+          if (at && isFinite(l0) && isFinite(l1)) trimmedCurves.set(inst.id, { clo: [at.x, at.y, cl.A, dir, axisDetails.get(cl.axis)?.angleDeg || 0, l0, l1] });
         } else if (circleGeoms.has(basisRef)) {
           const cg = circleGeoms.get(basisRef);
           const sa = this.extractParamValue(inst.params[2]),
@@ -761,7 +789,7 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
   }
   /** 【追加 0.1694】表記要素 (STYLED_ITEM) から図形を作り、レイヤを割り当てる */
   static _ap202Entities(rawInstances: Map<any, any>, complexMeta: Map<any, any>, layers: Record<string, CadLayer>, T: Ap202Tables) {
-    const { styleAssignments, circleGeoms, polylineGeoms, trimmedCurves, compositeSegments, compositeCurves, arrowGeoms, textGeoms, planarExtents, textStyleColors, fillAreaBoundaries, invisible } = T;
+    const { styleAssignments, circleGeoms, polylineGeoms, trimmedCurves, compositeSegments, compositeCurves, arrowGeoms, textGeoms, planarExtents, textStyleColors, fillAreaBoundaries, invisible, tileOccs } = T;
     const entities = [],
       entityToInstanceId = new Map(),
       instanceIdToLayer = new Map();
@@ -773,13 +801,14 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
         // 【追加 0.974】INVISIBILITY に並ぶ表記要素 (SFC の composite_curve_org_feature の表示 = 0 にあたる、塗り・ハッチングの外形) は描かない。
         // 0.973 まではレイヤの割り当てにだけ使い、隠した外形の線が出た (見本 20 図面で 120 本)
         if (invisible.has(inst.id)) continue;
+        if (tileOccs.has(inst.id)) continue;   // 【追加 0.4171】パターンのハッチングの模様の記号 (ハッチングの中で描く)
         const geomRef = this.parseRef(inst.params[inst.params.length - 1]),
           styleRefs = this.parseRefList(inst.params[inst.params.length - 2]);
         let color = "#000000",
           lineTypeName = "CONTINUOUS",
           lineWidth = 0.25,
           hatchLines: Array<{ color: string; lineType: string; widthMm: number; x: number; y: number; gap: number; ang: number }> | undefined;
-        let fillOtherStyle: { predef: string } | undefined;
+        let fillOtherStyle: { predef: string; tile?: P21Tile } | undefined;
         for (const ref of styleRefs) {
           if (styleAssignments.has(ref)) {
             const sa = styleAssignments.get(ref);
@@ -832,9 +861,13 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
           if (!got.length) got = null;
         } else if (fillOtherStyle && got instanceof CadHatch) {
           // 【追加 0.977】既定義ハッチングは SFC と同じく既定義の線、タイルは外形だけ
-          const b = got.boundariesArr, nm = fillOtherStyle.predef;
+          const b = got.boundariesArr, nm = fillOtherStyle.predef, tl = fillOtherStyle.tile;
+          const tp = tl?.color ? EntityProperties.of(props.layerName, tl.color, 'CONTINUOUS', props.lineWeightMm) : props;
+          const segs = tl ? SxfHatchParser.tileSegments(tl.name, tl.ox, tl.oy, tl.v1, tl.a1, tl.v2, tl.a2, tl.sx, tl.sy, tl.ang, b) : null;
           got = nm ? new CadHatch(b, CadHatch.HatchType.PREDEFINED, nm, SxfHatchParser.resolvePredefHatchAngle(nm), 5.0, props)
+            : segs ? segs.map(([p, q]) => new CadLine(p, q, tp))   // 【追加 0.4171】パターンの模様
             : b.map(l => new CadPolyline(l.map(q => new CadPolyline.Vertex(q)), true, props));
+          if (Array.isArray(got) && !got.length) got = null;
         }
         const entity = Array.isArray(got) ? got[0] : got;
         if (entity) {
@@ -1253,6 +1286,9 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
           textSpacing: spm ? parseFloat(spm[1]) : NaN,
           textSlant: slm ? parseFloat(slm[1]) : NaN
         });
+        // 【追加 0.4171】繰り返しのベクトル (ONE_DIRECTION_REPEAT_FACTOR(#1つ目) TWO_DIRECTION_REPEAT_FACTOR(#2つ目) の複合) を 1 つの形で持つ
+        const r1 = /ONE_DIRECTION_REPEAT_FACTOR\s*\(\s*(#\d+)/.exec(body), r2 = /TWO_DIRECTION_REPEAT_FACTOR\s*\(\s*(#\d+)/.exec(body);
+        if (r1 && r2) instances.set(id, { id, name: "TWO_DIRECTION_REPEAT_FACTOR", params: ["' '", r1[1], r2[1]] });
         const styledIdx = body.indexOf("STYLED_ITEM");
         if (styledIdx >= 0) {
           const pStart = body.indexOf('(', styledIdx),
@@ -1321,6 +1357,46 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
     return r.startsWith('#') ? parseInt(r.substring(1)) : -1;
   }
   // -------------------------------------------------------------------------------------------------
+  /**
+   * 【追加 0.4171】FILL_AREA_STYLE_TILES(' ', 繰り返し, (FILL_AREA_STYLE_TILE_SYMBOL_WITH_STYLE), 尺度) の模様を読む (AP202 サブセット編 2-1-33)。
+   *   繰り返し = TWO_DIRECTION_REPEAT_FACTOR(' ', VECTOR(向き, 大きさ), VECTOR) → ベクトル 1・2 の大きさと角度
+   *   記号 = 既定義シンボルと同じ形 (STYLED_ITEM → DEFINED_SYMBOL(' ', EXTERNALLY_DEFINED_SYMBOL(名前), SYMBOL_TARGET(置き場, X 尺度, Y 尺度)))。
+   *   置き場の位置が配置位置、向きがパターンの向き。色は SYMBOL_STYLE → SYMBOL_COLOUR
+   */
+  static tileOf(inst: P21Instance, raw: Map<number, P21Instance>, T: Ap202Tables): P21Tile | null {
+    const get = (ref: number, name: string) => { const i = raw.get(ref); return i && i.name === name ? i : undefined; };
+    const dirDeg = (ref: number) => {
+      const d = get(ref, 'DIRECTION');
+      const v = d && d.params.length >= 2 ? String(d.params[1]).replace(/[()]/g, '').split(',').map(Number) : [];
+      return v.length >= 2 && v.every(isFinite) ? Math.atan2(v[1], v[0]) * 180 / Math.PI : 0;
+    };
+    const vec = (ref: number) => { const v = get(ref, 'VECTOR'); return v && v.params.length >= 3 ? { mag: parseFloat(v.params[2]), ang: dirDeg(this.parseRef(v.params[1])) } : null; };
+    if (inst.params.length < 3) return null;
+    const rep = get(this.parseRef(inst.params[1]), 'TWO_DIRECTION_REPEAT_FACTOR');
+    const v1 = rep && rep.params.length >= 3 ? vec(this.parseRef(rep.params[1])) : null, v2 = rep && rep.params.length >= 3 ? vec(this.parseRef(rep.params[2])) : null;
+    const sw = this.parseRefList(inst.params[2]).map(r => get(r, 'FILL_AREA_STYLE_TILE_SYMBOL_WITH_STYLE')).find(x => x);
+    const occ = sw && sw.params.length >= 2 ? this.parseRef(sw.params[1]) : -1;
+    const si = raw.get(occ);
+    if (!v1 || !v2 || !si || !si.name.includes('STYLED_ITEM') || si.params.length < 2) return null;
+    const ds = get(this.parseRef(si.params[si.params.length - 1]), 'DEFINED_SYMBOL');
+    const ext = ds && ds.params.length >= 3 ? get(this.parseRef(ds.params[1]), 'EXTERNALLY_DEFINED_SYMBOL') : undefined;
+    const tg = ds && ds.params.length >= 3 ? get(this.parseRef(ds.params[2]), 'SYMBOL_TARGET') : undefined;
+    if (!ext || !tg || tg.params.length < 4) return null;
+    const q = /'((?:[^']|'')*)'/.exec(String(ext.params[0]));
+    const axisRef = this.parseRef(tg.params[1]), at = T.axes.get(axisRef) || T.points.get(axisRef);
+    if (!at) return null;
+    let color = '';
+    for (const pr of this.parseRefList(si.params[si.params.length - 2])) {
+      const psa = get(pr, 'PRESENTATION_STYLE_ASSIGNMENT');
+      for (const sr of psa ? this.parseRefList(psa.params[0]) : []) {
+        const ss = get(sr, 'SYMBOL_STYLE'), sc = ss && ss.params.length >= 2 ? get(this.parseRef(ss.params[1]), 'SYMBOL_COLOUR') : undefined;
+        const c = sc ? T.colors.get(this.parseRef(sc.params[0])) : undefined;
+        if (c) color = c;
+      }
+    }
+    return { name: q ? P21Reader.unquote("'" + q[1] + "'").trim() : '', ox: at.x, oy: at.y, v1: v1.mag, a1: v1.ang, v2: v2.mag, a2: v2.ang,
+      sx: parseFloat(tg.params[2]), sy: parseFloat(tg.params[3]), ang: T.axisDetails.get(axisRef)?.angleDeg || 0, color, occ };
+  }
   static extractParamValue(s: string) {
     const m = s.match(/PARAMETER_VALUE\s*\(([^)]+)\)/i);
     return m ? parseFloat(m[1]) : NaN;
@@ -1454,6 +1530,8 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
       const tc = trimmedCurves.get(seg.ref);
       if (pl) pts = pl.slice();
       else if (tc && tc.ell) pts = P21Ap202Parser.ellipsePoints(tc);   // 【追加 0.705】
+      else if (tc && tc.spl) pts = SxfFeatureParser.bezierPoints(tc.spl);   // 【追加 0.4171】
+      else if (tc && tc.clo) pts = SxfAnnot.clothoid(...(tc.clo as [number, number, number, number, number, number, number]), EntityProperties.defaults())?.vertices().map(v => v.point) || null;
       else if (tc && tc.length === 2) pts = [tc[0], tc[1]];
       else if (tc && tc.length === 5) {
         const [cx, cy, r, sa, ea] = tc as number[];
@@ -1490,6 +1568,8 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
       if (tc.ell) return new CadEllipse(new Point2D(tc.cx, tc.cy), new Point2D(tc.mx, tc.my), tc.ratio, tc.sp, tc.ep, props);
       if (tc.length === 2) return new CadLine(tc[0], tc[1], props);
       if (tc.length === 5) return new CadArc(new Point2D(tc[0], tc[1]), tc[2], tc[3], tc[4], props);
+      if (tc.spl) return SxfFeatureParser.bezierSpline(tc.spl, props);   // 【追加 0.4171】
+      if (tc.clo) return SxfAnnot.clothoid(...(tc.clo as [number, number, number, number, number, number, number]), props);   // 【追加 0.4171】
     }
     if (circleGeoms.has(geomRef)) return new CadCircle(circleGeoms.get(geomRef).center, circleGeoms.get(geomRef).radius, props);
     const pg = polylineGeoms.get(geomRef);
@@ -1517,6 +1597,7 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
       // SFC と同じ形と大きさで描く (共通既定義要素編 図 6・図 19。大きさは SYMBOL_TARGET の倍率 × 7.5 などで、用紙に固定)。
       // 0.973 までは、端末記号を長さ = 倍率 (0.27 mm ほど) の 15° の山形に、点マーカを半径 = 倍率の半分の八角形にしていた。
       // 見本 20 図面の端末記号は 'open arrow' で、SFC の linear_dim_feature の矢印 (種類 9・倍率 0.27) と同じもの
+      if (arrow.kind === "external") return SxfFeatureParser.symbolNameText(arrow.symName, arrow.tip.x, arrow.tip.y, props);   // 【追加 0.4171】
       const nm = String(arrow.symName || '').trim().toLowerCase();
       const out = arrow.kind === "terminator"
         ? SxfAnnot.arrow(P21Ap202Parser.TERMINATORS[nm] || 9, arrow.tip.x, arrow.tip.y, arrow.direction.x, arrow.direction.y, Math.abs(arrow.scaleX), props)
@@ -1544,5 +1625,7 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
     return null;
   }
 }
+/** 【追加 0.4171】パターンのハッチングの模様 (SFC の fill_area_style_tiles_feature の並び) */
+type P21Tile = { name: string; ox: number; oy: number; v1: number; a1: number; v2: number; a2: number; sx: number; sy: number; ang: number; color: string; occ?: number };
 /** 【追加 0.1694】P21Ap202Parser._ap202Tables の表 */
 type Ap202Tables = ReturnType<typeof P21Ap202Parser._ap202Tables>;
