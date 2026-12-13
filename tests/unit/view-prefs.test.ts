@@ -96,8 +96,10 @@ test('clearSavedPrefs は edeliv- で始まるキーだけを消し、消した�
 
 // 【追加 0.918】標準PDFのツールバー (既定は隠す。隠すときは URL の末尾に #toolbar=0)
 test('NativePdfBar は既定で隠し、#toolbar=0 を付ける。出すにすると付けず、保存した選択を使う', async () => {
-  const { NativePdfBar, clearSavedPrefs } = await import('../../src/app/base/view-prefs');
+  const { NativePdfBar, clearSavedPrefs, InitialFit } = await import('../../src/app/base/view-prefs');
   localStorage.removeItem(NativePdfBar.KEY);
+  localStorage.removeItem(InitialFit.KEY);   // 【追加 0.4601】開き方は既定 (種類で選ぶ) から。0.4581 までは前の試験の選択 (高さなど) が残ると、試験の順で FitV になった
+  InitialFit.init();
   NativePdfBar.init();
   expect(NativePdfBar.current).toBe(false);
   expect(NativePdfBar.KEY.startsWith('edeliv-')).toBe(true);   // 「すべて初期値に戻す」の対象
