@@ -4,7 +4,7 @@ import { XDW_THUMB_FILE_BYTES } from '../../common/limits';   // 【追加 0.266
 import { blobUrl } from '../../common/dispose';
 import { hasEmbeddedThumb, readEmbeddedCadThumb, type ThumbRgba } from '../../cad-engine/cad-thumb';   // 【変更 0.4401】DWG・DXF も (0.1761〜0.4400 は DynaCAD の dczThumbnail だけ)
 import type { CadDocument } from '../../cad-engine/index';   // 【追加 0.2081】
-import { CAD_FILE_BYTES, CAD_THUMB_AHEAD_BYTES, CAD_THUMB_PARALLEL, EPUB_FILE_BYTES, LANDXML_THUMB_BYTES, OFFICE_THUMB_FILE_BYTES, RTF_THUMB_BYTES, THUMB_RELEASE_MARGIN_PX, THUMB_RENDER_MARGIN_PX } from '../../common/limits';   // 【変更 0.516】上限は台帳から
+import { CAD_FILE_BYTES, CAD_FILE_MAX_BYTES, CAD_THUMB_AHEAD_BYTES, CAD_THUMB_PARALLEL, EPUB_FILE_BYTES, LANDXML_THUMB_BYTES, OFFICE_THUMB_FILE_BYTES, RTF_THUMB_BYTES, THUMB_RELEASE_MARGIN_PX, THUMB_RENDER_MARGIN_PX } from '../../common/limits';   // 【変更 0.516】上限は台帳から
 import { errMessage, failReason } from '../../common/errors';   // 【追加 0.848】
 import { must } from '../base/prelude';
 import { OfficeCore } from '../../office-core/index';   // 【追加 0.299】0.298 までは window から名前で使っていた
@@ -28,6 +28,7 @@ import { LandXmlDraw } from '../formats/landxml/landxml-draw';   // 【追加 0.
 import type { FileRec, ThumbTask } from '../base/file-rec';
 import { ThumbExtra } from './thumb-extra';   // 【追加 0.2241】縮小画像の無かった形式
 import { fileExt } from '../../common/file-ext';   // 【追加 0.2261】拡張子の式を 1 つに (47 回目のレビュー RF1)
+import { deviceMemoryGb, LOW_MEMORY_GB } from './big-file';   // 【追加 0.4721】
 // 【追加 0.340】型。一覧のタイルの canvas・img (__renderedPx: 描いた大きさ、__fileIndex: どのファイルか、
 // __tiff*: TIFF の読み込みの控え)
 export type ThumbCanvas = HTMLCanvasElement & { __renderedPx?: number; __fileIndex?: number; __cadRuns?: number; __frozenUrl?: string | null; __freezeSeq?: number; __making?: { px: number } };   // 【追加 0.1774】__frozenUrl・__freezeSeq: ThumbFreeze   // 【追加 0.1761】__cadRuns: 図面の縮小画像を作り始めた回数 (先に出す DynaCAD の縮小画像が、後から上書きしないため)
@@ -146,6 +147,7 @@ export function forgetOfficeThumbs() {
 }
 export function releaseGalleryCanvases() {
   bumpGalleryGeneration();
+  CadBigThumb.dropAll();   // 【追加 0.4721】前の一覧の大きな図面の縮小画像は作らない (読みかけも止める)
   thumbObserver.disconnect();
   thumbReleaseObserver.disconnect();   // 【追加 0.904】
   const c = document.getElementById('gallery-container');
@@ -178,7 +180,7 @@ export const ThumbProgress = {
     const b = document.getElementById('sb-thumbs');
     if (!b) return;
     if (ThumbProgress.gen !== AppState.galleryGeneration) { ThumbProgress.gen = AppState.galleryGeneration; ThumbProgress.done = 0; }
-    const wait = AppState.isThumbPaused ? 0 : AppState.thumbQueue.length + (AppState.isThumbProcessing ? 1 : 0) + ThumbSideLane.queue.length + (ThumbSideLane.running ? 1 : 0);   // 止めている間は出さない (【変更 0.2241】別の列の分も)
+    const wait = AppState.isThumbPaused ? 0 : AppState.thumbQueue.length + (AppState.isThumbProcessing ? 1 : 0) + ThumbSideLane.queue.length + (ThumbSideLane.running ? 1 : 0) + CadBigThumb.waiting();   // 【変更 0.4721】大きな図面の分も   // 止めている間は出さない (【変更 0.2241】別の列の分も)
     if (!wait) { b.hidden = true; ThumbProgress.done = 0; return; }
     const now = performance.now();
     if (!force && now - ThumbProgress.last < 200) return;
@@ -234,6 +236,7 @@ export async function processThumbQueue() {
     AppState.isThumbProcessing = false;
     ThumbProgress.update(true);   // 【追加 0.1772】待ちが無ければ消す
     if (AppState.thumbQueue.length && !AppState.isThumbPaused) processThumbQueue();
+    else void CadBigThumb.pump();   // 【追加 0.4721】大きな図面の縮小画像は、ほかを作り終えてから
   }
 }
 // 【追加 0.2241】予約 1 つの縮小画像を作る (0.2240 までは processThumbQueue の繰り返しの中。別の列 ThumbSideLane からも呼ぶ)
@@ -281,7 +284,7 @@ async function runThumbTask(task: ThumbTask) {
   } finally {
     // 【修正】どんなエラーが起きても確実にBlob URLを解放する
     if (task.url) revokePreviewUrl(task.url);
-    task.canvas.classList.remove('qd-thumb-making');
+    if (CadBigThumb.running?.canvas !== task.canvas) task.canvas.classList.remove('qd-thumb-making');   // 【変更 0.4721】大きな図面の分を作っている間は残す
     if ((task.canvas as ThumbCanvas).__making === making) (task.canvas as ThumbCanvas).__making = undefined;
     // 【追加 0.1791】描けずに絵の印 (アイコン) に替えた (一覧から外れた) タイルは、前に置いた背景の画像の URL を放す。0.1774〜0.1790 は、
     //   描いてあったタイルを列の数・色の切り替えで描き直して失敗すると、その URL が閲覧の終わりまで残った (30 回目のレビュー R5)
@@ -311,6 +314,7 @@ export const ThumbSideLane = {
     } finally {
       ThumbSideLane.running = false;
       ThumbProgress.update(true);
+      void CadBigThumb.pump();   // 【追加 0.4721】
     }
   },
 };
@@ -645,12 +649,18 @@ async function renderCadThumbnail(file: File, canvas: ThumbCanvas, px: number, s
     const size = px || 150;
     // 【追加 0.1761】DynaCAD の図面 (dcz・pzd) は、作り終わるまでの間、ファイルの先頭にある DynaCAD の縮小画像を出しておく (作者の求め)。
     //   50 MB を超える図面は一覧では本体を読まない (開くときは「開く」を押してから) ので、DynaCAD の縮小画像のまま。ほかの形式は絵の印
+    // 【変更 0.4721】50 MB を超える図面も、1 GB まで (メモリーの少ない PC を除く) 図面を読んで縮小画像を作る (CadBigThumb)。
+    //   中の縮小画像を出しておき、ほかの縮小画像をすべて作り終えてから 1 枚ずつ作って描き替える。開いた図面で作ったものがあればそれを描く
     canvas.__cadRuns = (canvas.__cadRuns || 0) + 1;
+    const big = file.size > CAD_FILE_BYTES;
+    if (big && CadBigThumb.drawMade(file, canvas, size)) { CadEarlyThumb.forget(file); return; }   // 【追加 0.4721】作ってあるもの
     //   描いたことのあるタイル (列の数・色の切り替えで描き直す) は、DynaCAD の縮小画像に一度戻さない (大きな図面を除く)
-    const early = CadEarlyThumb.is(file) && (!canvas.__renderedPx || file.size > CAD_FILE_BYTES) && await CadEarlyThumb.draw(file, canvas, size, stale);
+    const early = CadEarlyThumb.is(file) && (!canvas.__renderedPx || big) && await CadEarlyThumb.draw(file, canvas, size, stale);
     CadEarlyThumb.forget(file);   // 【追加 0.4421】タイルが見えたときに読んだものはここで使い終わる
-    if (file.size > CAD_FILE_BYTES) {
-      if (early) { canvas.__renderedPx = size; return; }
+    if (big) {
+      if (early) canvas.__renderedPx = size;
+      if (CadBigThumb.eligible(file)) { CadBigThumb.push(file, canvas, size, stale); return; }   // 【追加 0.4721】後で作る
+      if (early) return;
       throw new Error('大きな図面なので縮小画像を作らない');
     }
     let doc;
@@ -659,39 +669,185 @@ async function renderCadThumbnail(file: File, canvas: ThumbCanvas, px: number, s
     // 【追加 0.109】解析中にフォルダを移られていたら、ここで捨てる。
     // 描いても誰も見ないうえ、作り直された一覧を汚す可能性がある。
     if (typeof stale === 'function' && stale()) return;
-    // 【変更 0.105】size は Gallery.thumbPx() = タイル実寸 × dpr × 2 なので、
-    // 描画側にも同じ倍率を伝えて論理サイズをタイル実寸に合わせる。
-    // 【変更 0.1738】縮小画像は CPU で描く canvas (willReadFrequently) に描く。CadRenderer は縮小画像を 1 回で全部描くので、
-    //   GPU で描く canvas だと、図形の多い図面 (dcz の 10〜40 MB のものなど) では描く命令が一度に GPU に渡り、GPU の処理が
-    //   長くかかって止められ (GPU のやり直し)、画面全体が一瞬白くなって、それまでに描いた縮小画像が全部消えていた (作者の知らせ、
-    //   samples\dcz の一覧が 1.位置図 の辺りで白くなる)。canvas の作りは最初の getContext で決まるので、CadRenderer より先に呼ぶ
-    // 【変更 0.2121】見えない canvas に区切って描き (CadRenderer.finishThumb)、描き終えたら一覧のタイルに写す。0.2120 までは
-    //   タイルに 1 回で描いたので、図形の多い図面では 1 枚に 1〜2 秒、画面が止まった (43 回目のレビュー)。描いている間はタイルに
-    //   前の絵 (DynaCAD の縮小画像など) が残り、描きかけは見えない。描く途中で同じタイルをまた描き始めた・一覧が古くなったらやめる
-    const off = document.createElement('canvas');
-    off.getContext('2d', { willReadFrequently: true });
-    const renderer = new CadRenderer(off, true, Gallery.OVERSAMPLE);
-    renderer.thumbSliced = true;
-    off.width = size;
-    off.height = size;
     const run = canvas.__cadRuns;
-    let ok = false;
-    try {
-      renderer.render(doc);
-      ok = await renderer.finishThumb(() => canvas.__cadRuns === run && !(typeof stale === 'function' && stale()));
-    } finally { renderer.doc = null; }
-    if (!ok) { off.width = off.height = 0; return; }
-    canvas.getContext('2d', { willReadFrequently: true });
-    canvas.width = size;
-    canvas.height = size;
-    canvas.getContext('2d')!.drawImage(off, 0, 0);
-    off.width = off.height = 0;
-    canvas.__renderedPx = size;
+    const off = await drawCadDocOff(doc, size, () => canvas.__cadRuns === run && !(typeof stale === 'function' && stale()));
+    if (!off) return;
+    copyOffToTile(off, canvas, size);
   } catch (err) {
     console.error("CADサムネイル生成エラー:", file.name, err);
     thumbIcon(canvas, { text: '📐' });
   }
 }
+// 【追加 0.4721】読み取った図面を、見えない canvas (size × size) に縮小画像として描く (0.4612 までは renderCadThumbnail の中。大きな図面の
+//   CadBigThumb も使う)。alive が偽になったら (同じタイルをまた描き始めた・一覧が古くなった) やめて null
+// 【変更 0.105】size は Gallery.thumbPx() = タイル実寸 × dpr × 2 なので、
+// 描画側にも同じ倍率を伝えて論理サイズをタイル実寸に合わせる。
+// 【変更 0.1738】縮小画像は CPU で描く canvas (willReadFrequently) に描く。CadRenderer は縮小画像を 1 回で全部描くので、
+//   GPU で描く canvas だと、図形の多い図面 (dcz の 10〜40 MB のものなど) では描く命令が一度に GPU に渡り、GPU の処理が
+//   長くかかって止められ (GPU のやり直し)、画面全体が一瞬白くなって、それまでに描いた縮小画像が全部消えていた (作者の知らせ、
+//   samples\dcz の一覧が 1.位置図 の辺りで白くなる)。canvas の作りは最初の getContext で決まるので、CadRenderer より先に呼ぶ
+// 【変更 0.2121】見えない canvas に区切って描き (CadRenderer.finishThumb)、描き終えたら一覧のタイルに写す。0.2120 までは
+//   タイルに 1 回で描いたので、図形の多い図面では 1 枚に 1〜2 秒、画面が止まった (43 回目のレビュー)。描いている間はタイルに
+//   前の絵 (DynaCAD の縮小画像など) が残り、描きかけは見えない。描く途中で同じタイルをまた描き始めた・一覧が古くなったらやめる
+async function drawCadDocOff(doc: CadDocument, size: number, alive: () => boolean): Promise<HTMLCanvasElement | null> {
+  const off = document.createElement('canvas');
+  off.getContext('2d', { willReadFrequently: true });
+  const renderer = new CadRenderer(off, true, Gallery.OVERSAMPLE);
+  renderer.thumbSliced = true;
+  off.width = size;
+  off.height = size;
+  let ok = false;
+  try {
+    renderer.render(doc);
+    ok = await renderer.finishThumb(alive);
+  } finally { renderer.doc = null; }
+  if (!ok) { off.width = off.height = 0; return null; }
+  return off;
+}
+/** 【追加 0.4721】見えない canvas に描いた縮小画像を一覧のタイルに写し、見えない canvas を放す */
+function copyOffToTile(off: HTMLCanvasElement, canvas: ThumbCanvas, size: number) {
+  canvas.getContext('2d', { willReadFrequently: true });
+  canvas.width = size;
+  canvas.height = size;
+  canvas.getContext('2d')!.drawImage(off, 0, 0);
+  off.width = off.height = 0;
+  canvas.__renderedPx = size;
+}
+// 【追加 0.4721】50 MB (CAD_FILE_BYTES) を超える図面の一覧の縮小画像 (作者の知らせ「（８）河川概要図.dcz (66 MB) がファイル内部の縮小画像のまま、
+//   ファイルを読んで作るサムネイルに置き換わらない」、作者の選択「開いたら描き替え+一覧でも作る」)。0.1761〜0.4612 は、50 MB を超える図面は
+//   一覧では本体を読まず、中に入っている縮小画像 (dcz・DWG・DXF) のまま、無ければ絵の印のままだった。形式によらず同じ (DWG・DXF・SFC・JWW も)。
+//   ・一覧: 読める上限 (CAD_FILE_MAX_BYTES = 1 GB) までの図面は、中の縮小画像を出しておき、ほかの縮小画像 (本体の列・別の列) をすべて作り終えてから、
+//     1 枚ずつ読んで作り、描き替える。右の表示の図面を読んでいる間は待ち、読み始めたら今の 1 枚を止めて後でやり直す (大きな図面を 2 つ同時に
+//     読まない)。メモリーの少ない PC (shell/big-file の LOW_MEMORY_GB 以下) では今までどおり作らない。
+//   ・開いたとき: 右の表示で読んだ図面 (fromDoc) から縮小画像を作り、一覧のタイルを描き替える (読み直さない)。
+//   ・作った縮小画像は MADE_KEEP 件まで画素で覚え、列の数を変えた・タイルが離れてまた見えたときは読み直さずにそれを描く。色を替えたら捨てる
+type BigThumbJob = { file: File; canvas: ThumbCanvas; px: number; stale: () => boolean; runs: number; yielded?: boolean };
+export const CadBigThumb = {
+  queue: [] as BigThumbJob[],
+  running: null as BigThumbJob | null,
+  made: new Map<Blob, ThumbRgba>(),
+  MADE_KEEP: 8,
+  SLOT: 'thumb-big',
+  _retry: 0 as ReturnType<typeof setTimeout> | 0,
+  /** 一覧で作る大きな図面か (50 MB を超え 1 GB まで、メモリーの少ない PC でない) */
+  eligible(file: Blob): boolean {
+    if (file.size <= CAD_FILE_BYTES || file.size > CAD_FILE_MAX_BYTES) return false;
+    const gb = deviceMemoryGb();
+    return !(gb !== null && gb <= LOW_MEMORY_GB);
+  },
+  /** 作ってある縮小画像を描く。無ければ false */
+  drawMade(file: Blob, canvas: ThumbCanvas, size: number): boolean {
+    const t = CadBigThumb.made.get(file);
+    if (!t || !canvas.isConnected) return false;
+    const img = t.width === size && t.height === size ? new ImageData(new Uint8ClampedArray(t.rgba), size, size) : CadEarlyThumb.fit(t, size);
+    const g = canvas.getContext('2d', { willReadFrequently: true })!;
+    canvas.width = size; canvas.height = size;
+    g.putImageData(img, 0, 0);
+    canvas.__renderedPx = size;
+    return true;
+  },
+  remember(file: Blob, off: HTMLCanvasElement) {
+    const g = off.getContext('2d', { willReadFrequently: true });
+    if (!g || !off.width) return;
+    const d = g.getImageData(0, 0, off.width, off.height);
+    CadBigThumb.made.delete(file);
+    CadBigThumb.made.set(file, { width: d.width, height: d.height, rgba: d.data });
+    while (CadBigThumb.made.size > CadBigThumb.MADE_KEEP) CadBigThumb.made.delete(CadBigThumb.made.keys().next().value!);
+  },
+  /** 色・JWW の線の色を替えたとき (作った縮小画像は前の色) */
+  forgetMade() { CadBigThumb.made.clear(); },
+  push(file: File, canvas: ThumbCanvas, px: number, stale: () => boolean) {
+    const r = CadBigThumb.running, runs = canvas.__cadRuns || 0;
+    // 同じタイルの同じ図面を作っている最中 (列の数を変えた・見張りに戻ってまた見えた): 読み直さず、作る大きさだけ今のものに
+    if (r && r.canvas === canvas && r.file === file && !stale()) { r.px = px; r.runs = runs; r.stale = stale; return; }
+    const q = CadBigThumb.queue, same = q.findIndex(j => j.canvas === canvas);
+    if (same >= 0) q.splice(same, 1);
+    q.push({ file, canvas, px, stale, runs });
+    // 作っているのが前の一覧のタイル (一覧を作り直した・外れた)・描き直しを始めたタイルなら止める
+    if (r && (r.stale() || !r.canvas.isConnected || r.canvas === canvas) && cadParseSlots.has(CadBigThumb.SLOT)) cancelCadParse(CadBigThumb.SLOT);
+    void CadBigThumb.pump();
+  },
+  /** 一覧を作り直す: 待ちを捨て、作っている読み取りを止める (前の一覧のタイルは誰も見ない) */
+  dropAll() {
+    CadBigThumb.queue = [];
+    if (CadBigThumb.running && cadParseSlots.has(CadBigThumb.SLOT)) cancelCadParse(CadBigThumb.SLOT);
+  },
+  /** 待ちの数 (進み具合の表示) */
+  waiting(): number { return CadBigThumb.queue.length + (CadBigThumb.running ? 1 : 0); },
+  /** ほかの縮小画像の予約が無く、右の表示の図面を読んでいなければ、1 枚ずつ作る。本体の列・別の列が終わったときにも呼ばれる */
+  async pump() {
+    if (CadBigThumb.running) return;
+    while (CadBigThumb.queue.length) {
+      if (AppState.isThumbPaused || AppState.isThumbProcessing || AppState.thumbQueue.length || ThumbSideLane.running || ThumbSideLane.queue.length) return;
+      if (cadParseSlots.has('preview')) {   // 右の表示の図面を読んでいる: 少し待って見直す
+        if (!CadBigThumb._retry) CadBigThumb._retry = setTimeout(() => { CadBigThumb._retry = 0; void CadBigThumb.pump(); }, 500);
+        return;
+      }
+      const job = CadBigThumb.queue.shift()!;
+      if (job.stale() || !job.canvas.isConnected || (job.canvas.__cadRuns || 0) !== job.runs) continue;
+      if (CadBigThumb.drawMade(job.file, job.canvas, job.px)) { ThumbFreeze.freeze(job.canvas); continue; }   // 開いて作ってあった
+      if (!isThumbNear(job.canvas)) { requeueThumbLater(job.canvas); continue; }
+      await CadBigThumb.run(job);
+      await new Promise(resolve => setTimeout(resolve, 10));
+    }
+  },
+  async run(job: BigThumbJob) {
+    CadBigThumb.running = job;
+    const cv = job.canvas, alive = () => !job.stale() && cv.isConnected && (cv.__cadRuns || 0) === job.runs;
+    cv.classList.add('qd-thumb-making');
+    ThumbProgress.update(true);
+    try {
+      const doc = await parseCadInWorker(job.file, 8000, CadBigThumb.SLOT, null, CAD_FILE_MAX_BYTES);
+      if (!alive()) return;
+      const off = await drawCadDocOff(doc, job.px, alive);
+      if (!off) return;
+      CadBigThumb.remember(job.file, off);
+      copyOffToTile(off, cv, job.px);
+      ThumbFreeze.freeze(cv);
+    } catch (e: any) {
+      if (job.yielded) { job.yielded = false; CadBigThumb.queue.unshift(job); return; }   // 右の表示に譲った: 後でやり直す
+      if (e && e.name === 'AbortError') return;
+      console.warn('大きな図面の縮小画像を作れませんでした (中の縮小画像のまま):', job.file.name, e);
+      if (alive() && !cv.__renderedPx) thumbIcon(cv, { text: '📐' });
+    } finally {
+      cv.classList.remove('qd-thumb-making');
+      CadBigThumb.running = null;
+      ThumbProgress.done++;
+      ThumbProgress.update(true);
+    }
+  },
+  /** 右の表示で図面を読み始める: 作っている大きな図面の読み取りを止め、後でやり直す (大きな図面を 2 つ同時に読まない) */
+  yieldToPreview() {
+    const j = CadBigThumb.running;
+    if (!j || !cadParseSlots.has(CadBigThumb.SLOT)) return;
+    j.yielded = true;
+    cancelCadParse(CadBigThumb.SLOT);
+  },
+  /** 右の表示で読んだ大きな図面から縮小画像を作り、一覧のタイルを描き替える (読み直さない) */
+  fromDoc(file: File, doc: CadDocument) {
+    if (!CadBigThumb.eligible(file) || CadBigThumb.made.has(file)) return;
+    const px = Gallery.thumbPx();
+    void (async () => {
+      await new Promise(resolve => setTimeout(resolve, 300));   // 右の表示を先に出す
+      let off: HTMLCanvasElement | null = null;
+      try { off = await drawCadDocOff(doc, px, () => true); } catch (e) { console.warn('開いた図面から縮小画像を作れませんでした:', file.name, e); }
+      if (!off) return;
+      CadBigThumb.remember(file, off);
+      off.width = off.height = 0;
+      // 待っている・作っている同じ図面の分は、作ったもので済ませる
+      if (CadBigThumb.running && CadBigThumb.running.file === file) cancelCadParse(CadBigThumb.SLOT);
+      const mine = CadBigThumb.queue.filter(j => j.file === file);
+      CadBigThumb.queue = CadBigThumb.queue.filter(j => j.file !== file);
+      for (const j of mine) if (!j.stale() && CadBigThumb.drawMade(file, j.canvas, j.px)) ThumbFreeze.freeze(j.canvas);
+      document.getElementById('gallery-container')?.querySelectorAll('canvas').forEach((c: Element) => {
+        const cv = c as ThumbCanvas, f = cv.__fileIndex === undefined ? null : AppState.files[cv.__fileIndex];
+        if (!f || !f.file || fileOf(f) !== file || cv.__making) return;
+        cv.__cadRuns = (cv.__cadRuns || 0) + 1;   // 先に出す中の縮小画像が後から上書きしない
+        if (CadBigThumb.drawMade(file, cv, cv.__renderedPx || px)) ThumbFreeze.freeze(cv);
+      });
+    })();
+  },
+};
 // -------------------------------------------------------------------------------------------------
 // =================================================================================================
 // 【追加 0.183】文字ファイルの縮小画像 (ギャラリー)
