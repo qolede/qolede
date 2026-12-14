@@ -72,7 +72,8 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   declare _sxfOwners: WeakMap<CadEntity, string[]> | null;   // 【追加 0.974】SXF: 部分図・作図部品の配置のレイヤ (隠すと中身も隠す)
   declare _ownerCount: Map<string, number> | null;   // 【追加 0.977】SXF: 配置のレイヤごとの、展開した中身の数 (レイヤの一覧に出す)
   declare _viewportClips: any[] | null;
-  declare _gapBefore?: WeakSet<CadEntity>;   // 【追加 0.4641】ビューポートの窓で省いた図形の後の図形 (破線の続きをここで切る)
+  declare _gapBefore?: WeakSet<CadEntity>;
+  declare _culledWeight?: number;   // 【追加 0.4661】ビューポートの窓の外で写さなかった図形の重さ (_heavyFirst)   // 【追加 0.4641】ビューポートの窓で省いた図形の後の図形 (破線の続きをここで切る)
   declare _inClip: boolean;   // 【追加 0.1185】切り抜きの中で描いている
   declare _layerAlpha: number | undefined;   // 【追加 0.1182】いま描いている画層の不透明度
   declare _viewBounds: any;
@@ -422,6 +423,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     this._byLayerCache = Object.create(null);   // 【修正 0.185】"constructor" などの名前のレイヤーでも壊れないように
     this._viewportClips = [];
     this._gapBefore = undefined;
+    this._culledWeight = 0;
     this._viewBounds = null;
     this._sheetRect = null; // 【追加 0.135】用紙の外形 (分かる場合)
     // 【追加 0.104】カリング用に控えた図面全体の外接矩形を捨てる
@@ -521,6 +523,8 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
         const kept: CadEntity[] = [], order: string[] = [], gapProps = new Map<object, string[]>();
         if (flags.includes(false)) {
           const layersOf = CadRenderer.layerWalker(doc.blocks()), seenLn = new Set<string>();
+          const weigh = CadRenderer.drawWeigher(doc.blocks());
+          for (let i = 0; i < all.length; i++) if (!flags[i]) this._culledWeight = (this._culledWeight || 0) + weigh(all[i]);
           let pend: string[] | null = null;
           all.forEach((e, i) => {
             const ls = layersOf(e);
@@ -950,7 +954,10 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
    *  0.4171 までは図形の数 (10 万) だけで決め、頂点の多い折れ線の図面 (DM の 1 万図形・48 万頂点) や数万図形の図面は最初の 1 回を
    *  止めずに描き、0.1〜0.5 秒画面が止まった。重いと分かったらそこで数えるのをやめる */
   _heavyFirst() {
-    const n = this._entityCount();
+    // 【変更 0.4661】ビューポートの窓の外で写さなかった図形 (0.4641 の R1) も数える (R2)。省くと数が減って区切らずに描くようになり、
+    //   building.dwg (4.3 万 → 1.6 万図形、文字とハッチングが多い) は区切って描いていた最初の絵 (止まりの最長 0.12〜0.16 秒) を 1 回で
+    //   描き、0.28〜0.36 秒止まった。数えるのは 0.4612 までと同じ形 (写していた数) にそろえる
+    const n = this._entityCount() + Math.round(this._culledWeight || 0);
     if (n >= CAD_FIRST_SLICE_ENTS) return true;
     let w = n * CAD_VERTEX_WEIGHT;
     const lim = CAD_FIRST_SLICE_ENTS * CAD_VERTEX_WEIGHT;
@@ -1973,6 +1980,26 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   }
   /** 【追加 0.4641】ビューポートの用紙の枠 (pb) をモデルの座標へ戻した窓 (composeModelEntities の逆。用紙 = (モデル + offset) × scale)。
    *  線の太さ・点の印・丸めの分として、窓の大きさの 2 % を外へ広げる。写せない値なら null (窓で省かない) */
+  /** 【追加 0.4661】図形を写したときの重さ (_heavyFirst と同じ数え方: 図形 1 つ = 1、折れ線の頂点 CAD_VERTEX_WEIGHT 個 = 1)。
+   *  ブロックは中身を入れ子までたどって足す (名前ごとに 1 度だけ。自分を参照するブロック・深すぎる入れ子は 0) */
+  static drawWeigher(blocks: Record<string, CadBlock>): (e: CadEntity) => number {
+    const memo = new Map<string, number>();
+    const own = (n: string) => Object.prototype.hasOwnProperty.call(blocks, n) ? blocks[n] : undefined;
+    const one = (e: CadEntity, depth: number): number => {
+      if (!(e instanceof CadInsert)) { const v = (e as CadPolyline).verticesArr; return 1 + (v ? v.length / CAD_VERTEX_WEIGHT : 0); }
+      const bn = e.blockName(), blk = own(bn);
+      if (!blk) return 1;
+      let w = memo.get(bn);
+      if (w === undefined) {
+        memo.set(bn, 0);
+        w = 0;
+        if (depth <= CAD_EXPAND_DEPTH) for (const c of blk.entities()) w += one(c, depth + 1);
+        memo.set(bn, w);
+      }
+      return w;
+    };
+    return e => one(e, 1);
+  }
   static viewportWindow(pb: Bounds2D | null, xf: CoordinateTransform): Bounds2D | null {
     if (!pb || !(Math.abs(xf.scale) > 0) || !isFinite(xf.scale)) return null;
     const x0 = pb.minX / xf.scale - xf.offsetX, x1 = pb.maxX / xf.scale - xf.offsetX;
@@ -2074,30 +2101,54 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     const cx = (b.minX + b.maxX) / 2, cy = (b.minY + b.maxY) / 2;
     const diag = Math.hypot(b.maxX - b.minX, b.maxY - b.minY);
     const k = Math.abs(this.view.scale);
+    // 【変更 0.4661】線は、引く範囲 (ハッチングの囲みと画面の近く _cullRect の重なり) の 4 隅に掛かる本だけを、4 隅の間の長さだけ引く (R1)。
+    //   0.4641 までは、囲みの対角線の長さ (diag) を半径にした円に入る本を、真ん中から前後に diag ずつ (囲みの 2 倍以上の長さ) 引いた。
+    //   破線は長さに比例して刻むので、縮めて細かい破線になったハッチングや、拡大して画面より大きいハッチングで描くのに時間がかかった。
+    //   引く所は塗りの形で切ってある (呼ぶ側の clip) ので、見える線と破線の位相 (周期の頭を基準点からの距離でそろえる) は同じ
+    const R = this._hatchSpanRect(b);
+    if (!R) return;
+    const pad = k > 0 ? 2 / k : 0;   // 端の 2 画素 (線の端を切り口の外に置く)
+    const range = (px: number, py: number, vx: number, vy: number) => CadRenderer.projRange(R, px, py, vx, vy);
     for (const l of lines) {
       const r = l.a * Math.PI / 180, ux = Math.cos(r), uy = Math.sin(r), nx = -uy, ny = ux;
       const sp = l.dx * nx + l.dy * ny, along = l.dx * ux + l.dy * uy;   // 次の線までの間隔と、線の向きへのずれ
       if (!(Math.abs(sp) > diag / 2000)) continue;
-      const c0 = ((cx - l.x) * nx + (cy - l.y) * ny) / sp, half = Math.abs(diag / 2 / sp) + 1;
       const dash = l.dash.length ? l.dash.map(d => Math.max(Math.abs(d) * k, d === 0 ? 0.5 : 0.01)) : [];
       const period = l.dash.reduce((s, d) => s + Math.abs(d), 0);
       ctx.setLineDash(dash.length >= 2 ? dash : []);
+      const scrP = dash.length >= 2 && k > 0 ? dash.reduce((a, d) => a + d, 0) / k : 0;   // 画面の破線の周期 (モデルの長さ)
       // 【修正 0.4361】線の番号の始まりがとても大きい (模様の基準点が 1e300 など。壊れた・おかしな値の図面) と、i++ で値が変わらず
       //   (2^53 を超えた数は 1 足しても同じ)、無限大では i <= 終わりがいつまでも成り立ち、描くのが終わらず画面が止まった。
-      //   始まりが有限で 2^52 以内のときだけ引き、本数も (2 × half + 2 で) 数えて止める
-      const i0 = Math.floor(c0 - half), i1 = Math.ceil(c0 + half);
+      //   始まりが有限で 2^52 以内のときだけ引く (本数は上の間隔の下限で 2,000 本ほどまで)
+      const [n0, n1] = range(l.x, l.y, nx, ny);
+      const i0 = Math.floor(Math.min(n0 / sp, n1 / sp)), i1 = Math.ceil(Math.max(n0 / sp, n1 / sp));
       if (!(Math.abs(i0) <= 2 ** 52) || !(Math.abs(i1) <= 2 ** 52)) continue;
       for (let i = i0; i <= i1; i++) {
         const ox = l.x + l.dx * i, oy = l.y + l.dy * i;   // この線の基準点 (破線の始まり)
-        const t0 = (cx - ox) * ux + (cy - oy) * uy;   // 図の真ん中に近い所
-        const s0 = period > 0 ? t0 - diag - ((t0 - diag) % period + period) % period : t0 - diag;   // 破線の周期の頭にそろえる
+        const [ta, tb] = range(ox, oy, ux, uy);
+        // 始まりは 0.4641 までと同じ点 (図の真ん中に近い所から diag 戻って破線の周期の頭にそろえた所) から、画面の破線の周期
+        //   (点は 0.5 画素などに広げるので、模様の周期 × 倍率とは違う) の整数倍だけ進めた所。破線の位置が画素まで同じになる
+        const t0 = (cx - ox) * ux + (cy - oy) * uy;
+        const so = period > 0 ? t0 - diag - ((t0 - diag) % period + period) % period : t0 - diag;
+        const s0 = scrP > 0 ? so + Math.max(0, Math.floor((ta - pad - so) / scrP)) * scrP : Math.max(so, ta - pad);
         const w1 = this.toScreen(ox + ux * s0, oy + uy * s0, this._scratchPt1);
-        const w2 = this.toScreen(ox + ux * (t0 + diag), oy + uy * (t0 + diag), this._scratchPt2);
+        const w2 = this.toScreen(ox + ux * (tb + pad), oy + uy * (tb + pad), this._scratchPt2);
         ctx.beginPath(); ctx.moveTo(w1[0], w1[1]); ctx.lineTo(w2[0], w2[1]); ctx.stroke();
       }
       void along;
     }
     ctx.setLineDash([]);
+  }
+  /** 【追加 0.4661】ハッチングの線を引く範囲: 囲み b と、画面の近く (_cullRect、図面が画面に収まるときは無い) の重なり。重ならなければ null */
+  _hatchSpanRect(b: Bounds2D): { minX: number; minY: number; maxX: number; maxY: number } | null {
+    const cr = this._cullRect;
+    const r = cr ? { minX: Math.max(b.minX, cr.minX), minY: Math.max(b.minY, cr.minY), maxX: Math.min(b.maxX, cr.maxX), maxY: Math.min(b.maxY, cr.maxY) } : b;
+    return r.minX <= r.maxX && r.minY <= r.maxY ? r : null;
+  }
+  /** 【追加 0.4661】矩形 R の 4 隅を、点 (px,py) からの向き (vx,vy) へ写した値の [最小, 最大] */
+  static projRange(R: { minX: number; minY: number; maxX: number; maxY: number }, px: number, py: number, vx: number, vy: number): [number, number] {
+    const a = (R.minX - px) * vx, c = (R.maxX - px) * vx, d = (R.minY - py) * vy, e = (R.maxY - py) * vy;
+    return [Math.min(a, c) + Math.min(d, e), Math.max(a, c) + Math.max(d, e)];
   }
   // 【追加 0.706】モデルの図形を点 c のまわりに deg 度回す (部分図の展開と同じ変換を使う。文字・円弧の向きも合う)
   static twistEntities(doc: CadDocument, deg: number, c: Point2D) {
@@ -3266,12 +3317,18 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
         // 引こうとして、一覧のサムネイルを含めて画面が固まった)
         const spacing = Math.max(ent.scl > 0 ? ent.scl : 5.0, diag / 2000);
         const count = Math.floor(diag / spacing) + 1;
-        for (let i = -count; i <= count; i++) {
+        // 【変更 0.4661】引く範囲 (囲みと画面の近くの重なり) に掛かる本だけを、その間の長さだけ引く (R1。0.4641 までは真ん中から前後に
+        //   diag ずつ、囲みの外まで全部引いた)。線の位置 (真ん中からの間隔の倍数) は同じなので、塗りの形で切った絵は変わらない
+        const R = this._hatchSpanRect(b), k = Math.abs(this.view.scale), pad = k > 0 ? 2 / k : 0;
+        const [n0, n1] = R ? CadRenderer.projRange(R, cx, cy, -sin, cos) : [0, 0];
+        const iA = Math.max(-count, Math.floor(n0 / spacing)), iB = R ? Math.min(count, Math.ceil(n1 / spacing)) : iA - 1;
+        for (let i = iA; i <= iB; i++) {
           const offset = i * spacing;
           const px = cx + offset * (-sin);
           const py = cy + offset * cos;
-          const w1 = this.toScreen(px - diag * cos, py - diag * sin, this._scratchPt1);
-          const w2 = this.toScreen(px + diag * cos, py + diag * sin, this._scratchPt2);
+          const [ta, tb] = CadRenderer.projRange(R!, px, py, cos, sin);
+          const w1 = this.toScreen(px + (ta - pad) * cos, py + (ta - pad) * sin, this._scratchPt1);
+          const w2 = this.toScreen(px + (tb + pad) * cos, py + (tb + pad) * sin, this._scratchPt2);
           ctx.beginPath();
           ctx.moveTo(w1[0], w1[1]);
           ctx.lineTo(w2[0], w2[1]);
