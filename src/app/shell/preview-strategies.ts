@@ -412,7 +412,7 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
       renderer.sxfRows = await SxfSaf.prepare(fileData, doc);
       renderer.sxfRows += JwwInfo.rows(doc);   // 【追加 0.1032】JWW の文字コードなど
       Jww25dView.offer(doc);   // 【追加 0.4303】2.5D の線があれば「立体」を出す
-      if (/\.dwg$/i.test(fileData.name)) renderer.sxfRows += DwgInfo.rows(doc);   // 【追加 0.1215】DWG の図面のプロパティ・保存したアプリ・単位
+      if (/\.(dwg|dxf)$/i.test(fileData.name)) renderer.sxfRows += DwgInfo.rows(doc);   // 【追加 0.1215】DWG の図面のプロパティ・保存したアプリ・単位 【変更 0.4611】DXF も (作者の依頼)
       // 【追加 0.947】Shapefile は同じ名前の .dbf・.prj・.cpg を読み、属性の欄の行を作る。図形を押すと地物の属性を出す
       ShpView.dispose3d();   // 【追加 0.972】前の Shapefile の「3D」ボタン・3D の表示を片付ける
       if (doc._shp) renderer.sxfRows = await ShpView.prepare(fileData, doc, renderer, () => !isPreviewStale(token));   // 【変更 0.1153】移った後は「3D」を出さない (R1)

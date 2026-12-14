@@ -11,7 +11,7 @@ import { chromium } from 'playwright-core';
 const html = process.argv[2], dir = process.argv[3], shots = process.argv[4];
 const names = fs.readdirSync(dir).filter(n => fs.statSync(path.join(dir, n)).isFile());
 const data = Object.fromEntries(names.map(n => [n, fs.readFileSync(path.join(dir, n)).toString('base64')]));
-const cads = names.filter(n => /\.dwg$/i.test(n));   // 【変更 0.4581】DWG だけ (ファイルの情報は DWG だけに出す。0.4561 までは DXF も数え、DXF のあるフォルダーで「R2000 は作成日時」が NG になった)
+const cads = names.filter(n => /\.(dwg|dxf)$/i.test(n));   // 【変更 0.4611】DXF も (0.4611 から DXF にもファイルの情報を出す。0.4581〜0.4601 は DWG だけを数えた)
 if (shots) fs.mkdirSync(shots, { recursive: true });
 const browser = await chromium.launch(process.env.QD_BROWSER ? { executablePath: process.env.QD_BROWSER, headless: true } : { channel: 'msedge', headless: true });
 const errors = [];
