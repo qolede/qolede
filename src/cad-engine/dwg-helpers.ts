@@ -1,7 +1,7 @@
 // 【追加 0.379】06-dwg.ts から分けた (中身は 0.378 のまま)。
-import { AciColorTable, CadArc, CadBlock, CadCircle, CadColor, CadDocument, CadHatch, CadInsert, CadLayer, CadPolyline, CadSolid, CadText, CadViewport, EntityProperties, PaperLayout, Point2D } from './model';
+import { AciColorTable, CadArc, CadBlock, CadCircle, CadColor, CadDocument, CadEntity, CadHatch, CadInsert, CadLayer, CadPolyline, CadSolid, CadText, CadViewport, EntityProperties, PaperLayout, Point2D } from './model';
 import { DocumentPostProcessor } from './post-process';
-import type { Bounds2D, CadEntity, SxfRaster } from './model';
+import type { Bounds2D, SxfRaster } from './model';
 import type { DwgHandleRef, DwgLayoutInfo } from './dwg-base';
 import { DwgBitReader, DwgDecompressor } from './dwg-bits';   // 【追加 0.970】
 import { ParseWarn } from './model';   // 【追加 0.1212】
@@ -862,6 +862,9 @@ export class DwgHelpers {
   }
   // -------------------------------------------------------------------------------------------------
   static finishDocument(entities: CadEntity[], blocks: Record<string, CadBlock>, layoutInfos: Map<string, DwgLayoutInfo>, layers: Record<string, CadLayer>, lineTypes: Record<string, number[]> = {}, hv: DwgHeaderVars | null = null) {
+    // 【追加 0.4681】モデルの図形の並びに図形でないもの (持ち主の壊れた VIEWPORT など。CadViewport は CadEntity でない) を入れない (R1)。
+    //   0.4661 までは、壊れた DWG で用紙のビューポートがモデルの図形として並び、描く所 (properties()) で止まって図面がまるごと出なかった
+    if (entities.some(e => !(e instanceof CadEntity))) entities = entities.filter(e => e instanceof CadEntity);
     DocumentPostProcessor.fillDimensionBlockText(entities, blocks);
     const referenced = DocumentPostProcessor.collectReferencedBlockNames(entities);
     const expanded = [...entities];

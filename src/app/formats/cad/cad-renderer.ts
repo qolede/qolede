@@ -1956,6 +1956,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     const lay = (e: CadEntity, inh: string) => { const l = String(e.properties()?.layerName ?? ''); return l === '0' && inh && inh !== '0' ? inh : l; };
     const walk = (list: CadEntity[], inh: string, dimHost: boolean, depth: number, path: Set<string>, sink: (ln: string) => void) => {
       for (const e0 of list) {
+        if (!(e0 instanceof CadEntity)) continue;   // 【追加 0.4681】用紙のブロックの CadViewport など (写さない。transformInsertEntities と同じ)
         const bn = e0 instanceof CadInsert ? e0.blockName() : (!dimHost && e0 instanceof CadDimension && e0.blockName() && own(e0.blockName()) ? e0.blockName() : null);
         const blk = bn ? own(bn) : undefined;
         if (!blk || !bn) { if (!(e0 instanceof CadInsert)) sink(lay(e0, inh)); continue; }

@@ -462,6 +462,9 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
         const tp = (pt: Point2D) => CadDocument.transformPt(pt, block.basePoint().x, block.basePoint().y, insert.xScale(), insert.yScale(), cos, sin, insert.position().x, insert.position().y);
     // 【変更 0.706】図形 1 つを置く先へ変える (0.701 まではループの中にあった。入れ子の展開の後にも使う)
     const emit = (e: CadEntity) => {
+        // 【追加 0.4681】図形でないもの (用紙のブロックに入っている CadViewport など) は写さない。壊れた DWG でモデルからそのブロックを
+        //   挿入していると、描く所 (pushEntity の properties()) で止まり、図面がまるごと出なかった (R1)
+        if (!(e instanceof CadEntity)) return;
         // 【追加 0.974】SXF の矢印・点マーカ (属性に置き場所 fixAt がある図形) は、置き場所を移し、回転 (と鏡像) だけを掛ける。
         // 部分図の縮尺・作図部品の倍率は掛けない (実装規約 1-4・1-6: 用紙の上の大きさで描く)。0.973 までは矢印を描かず、点マーカは点だけだった
         const fa = e._props?.fixAt;

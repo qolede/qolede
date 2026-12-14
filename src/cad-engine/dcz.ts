@@ -518,22 +518,32 @@ function dczSplit(on: Uint8Array, w: Uint8Array | null, from: number, N: number)
   for (let r = from; r < N; r++) { if (w && !w[r]) continue; if (r < best) { bn++; b += on[r]; } else { an++; a += on[r]; } }
   return { k: best, after: an ? a / an : 0, before: bn ? b / bn : 0, n: an };
 }
-/** 0 の多い列 c が、ある行から後ろずっと 0 でない同じ値 v になっているなら、その行と v */
-function dczZeroShift(data: Uint8Array, N: number, c: number, from: number): { k: number; v: number } | null {
-  // 先に後ろの 1/16 で 0 が多いか見る (壊れていなければここで終わる)
-  { const q = N - ((N - from) >> 4); let z = 0; for (let r = q; r < N; r++) if (!data[r * ROW + c]) z++; if (z * 2 > N - q) return null; }
-  const half = from + ((N - from) >> 1);
-  const cnt = new Uint32Array(256);
-  for (let r = half; r < N; r++) cnt[data[r * ROW + c]]++;
-  let v = 0, n = 0;
-  for (let x = 1; x < 256; x++) if (cnt[x] > n) { n = cnt[x]; v = x; }
-  if (!v || n <= cnt[0] || n < 16) return null;
-  const on = new Uint8Array(N), w = new Uint8Array(N);
-  for (let r = from; r < N; r++) { const x = data[r * ROW + c]; if (x === v || x === 0) { w[r] = 1; on[r] = x === v ? 1 : 0; } }
-  const sp = dczSplit(on, w, from, N);
-  // 後ろは 8 割以上が v、前は 2 割未満 (前が 16 行未満なら前は問わない)
-  if (!sp || sp.n < 16 || sp.after < 0.8 || sp.before > 0.2) return null;
-  return { k: sp.k, v };
+/** 0 の多い列 c が、ある行から後ろずっと 0 でない同じ値 v になっているなら、その行と v (列 c → { k, v })。
+ *  【変更 0.4681】列 cols を 1 度に調べる (0.4661 までは列ごとの dczZeroShift で、列の数だけ全部の行をなめ直した。結果は同じ) */
+function dczZeroShifts(data: Uint8Array, N: number, cols: number[], from: number): Map<number, { k: number; v: number }> {
+  const out = new Map<number, { k: number; v: number }>();
+  const q = N - ((N - from) >> 4), half = from + ((N - from) >> 1);
+  const z = new Uint32Array(ROW);
+  for (let r = q; r < N; r++) { const o = r * ROW; for (const c of cols) if (!data[o + c]) z[c]++; }
+  const live = cols.filter(c => !(z[c] * 2 > N - q));
+  if (!live.length) return out;
+  const cnt = new Uint32Array(ROW * 256);
+  for (let r = half; r < N; r++) { const o = r * ROW; for (const c of live) cnt[c * 256 + data[o + c]]++; }
+  const pick: [number, number][] = [];
+  for (const c of live) {
+    let v = 0, n = 0;
+    for (let x = 1; x < 256; x++) if (cnt[c * 256 + x] > n) { n = cnt[c * 256 + x]; v = x; }
+    if (!v || n <= cnt[c * 256] || n < 16) continue;
+    pick.push([c, v]);
+  }
+  for (const [c, v] of pick) {
+    const on = new Uint8Array(N), w = new Uint8Array(N);
+    for (let r = from, o = from * ROW + c; r < N; r++, o += ROW) { const x = data[o]; if (x === v || x === 0) { w[r] = 1; on[r] = x === v ? 1 : 0; } }
+    const sp = dczSplit(on, w, from, N);
+    if (!sp || sp.n < 16 || sp.after < 0.8 || sp.before > 0.2) continue;
+    out.set(c, { k: sp.k, v });
+  }
+  return out;
 }
 /** 見出しの行の種類 (0 列目) が、ある行から後ろずっと図形の種類でなくなっているなら、その行 */
 function dczTypeShift(data: Uint8Array, N: number, from: number): number {
@@ -565,12 +575,12 @@ function dczCoordShift(data: Uint8Array, N: number, base: number, from: number):
   const sp = dczSplit(on, null, from, N);
   return sp && sp.n >= 32 && sp.after >= 0.7 && sp.after - sp.before >= 0.45 ? sp.k : -1;
 }
-/** 列 c の値の分布 (a〜b 行) */
-function dczHist(data: Uint8Array, c: number, a: number, b: number) {
-  const h = new Float64Array(256);
-  for (let r = a; r < b; r++) h[data[r * ROW + c]]++;
-  const n = Math.max(1, b - a);
-  for (let x = 0; x < 256; x++) h[x] /= n;
+/** 列ごとの値の分布 (a〜b 行)。列 c の値 x の割合が [c × 256 + x] 【変更 0.4681】0.4661 までは 1 列ずつ数える dczHist */
+function dczHistAll(data: Uint8Array, a: number, b: number) {
+  const cnt = new Uint32Array(ROW * 256);
+  for (let o = a * ROW, end = b * ROW; o < end; o += ROW) for (let c = 0; c < ROW; c++) cnt[c * 256 + data[o + c]]++;
+  const h = new Float64Array(ROW * 256), n = Math.max(1, b - a);
+  for (let i = 0; i < h.length; i++) h[i] = cnt[i] / n;
   return h;
 }
 /** k 行目から後ろの読みやすさ: 図形の種類と行の数の決まった形に合う記録で覆われる行の割合 (q) と、その記録の行のうち座標がまともな数の割合 (c) */
@@ -600,8 +610,9 @@ export function dczRepair(data: Uint8Array): { fixes: number; dropped: number; r
   let from = 0;
   for (let it = 0; it < REPAIR_MAX; it++) {
     let k = -1;
-    const zs = new Map<number, { k: number; v: number }>();
-    for (const c of REPAIR_ZERO) { const f = dczZeroShift(data, N, c, from); if (f) { zs.set(c, f); if (k < 0 || f.k < k) k = f.k; } }
+    // 【変更 0.4681】15 列を 1 度に調べる (dczZeroShifts。0.4661 までは列ごとに全部の行をなめ直した)
+    const zs = dczZeroShifts(data, N, REPAIR_ZERO, from);
+    for (const c of REPAIR_ZERO) { const f = zs.get(c); if (f && (k < 0 || f.k < k)) k = f.k; }
     const kt = dczTypeShift(data, N, from);
     if (kt >= 0 && (k < 0 || kt < k)) k = kt;
     for (const base of [16, 24]) { const kc = dczCoordShift(data, N, base, from); if (kc >= 0 && (k < 0 || kc < k)) k = kc; }
@@ -610,11 +621,15 @@ export function dczRepair(data: Uint8Array): { fixes: number; dropped: number; r
     const D = new Uint8Array(ROW);
     const b1 = Math.max(0, k - 32), b0 = from;
     const a0 = Math.min(N, k + 320);   // 揃い直すまでのでたらめな行は分布に入れない
+    // 【変更 0.4681】列ごとの値の分布は、前と後ろの範囲を 1 回ずつなめて 32 列まとめて数える (R2。数える行と結果は同じ)。0.4661 までは列ごとに
+    //   行を 32 バイトおきに拾って数え、43 MB の図面 (180 万行) の壊れで 32 列 × 2 × 直す回数 (8 回まで) だけ全部の行をなめ、読むのに 10〜13 秒かかった
+    const hbAll = b1 - b0 >= 64 ? dczHistAll(data, b0, b1) : null;
+    const haAll = dczHistAll(data, a0 < N - 16 ? a0 : k, N);
     for (let c = 0; c < ROW; c++) {
       const z = zs.get(c);
       if (z && Math.abs(z.k - k) < 400) { D[c] = z.v; continue; }
-      const hb = b1 - b0 >= 64 ? dczHist(data, c, b0, b1) : null;
-      const ha = dczHist(data, c, a0 < N - 16 ? a0 : k, N);
+      const hb = hbAll ? hbAll.subarray(c * 256, c * 256 + 256) : null;
+      const ha = haAll.subarray(c * 256, c * 256 + 256);
       const ov = (d: number) => { let s = 0; for (let x = 0; x < 256; x++) s += Math.min(hb ? hb[x] : (x === 0 ? 1 : 0), ha[x ^ d]); return s; };
       let best = 0, bestOv = ov(0);
       for (let d = 1; d < 256; d++) { const o = ov(d); if (o > bestOv) { bestOv = o; best = d; } }
