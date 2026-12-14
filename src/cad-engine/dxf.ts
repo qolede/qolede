@@ -3,7 +3,7 @@ import { SortEnts } from './sortents';   // 【追加 0.1184】
 import { XClip } from './xclip';   // 【追加 0.1185】
 import { buildDimension } from './dim-build';   // 【追加 0.3432】
 import type { DimGeom, DimStyleVars } from './dim-build';
-import { hatchGradient, CadArc, CadBlock, CadCircle, CadColor, CadDimension, CadDocument, CadEllipse, CadHatch, CadHeader, CadInsert, CadLayer, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadViewport, CadWipeout, CadXline, EntityProperties, PaperLayout, ParseProgress, ParseWarn, Point2D } from './model';
+import { hatchGradient, CadArc, CadBlock, CadCircle, CadColor, CadDimension, CadDocument, CadEllipse, CadHatch, CadHeader, CadInsert, CadLayer, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadViewport, CadWipeout, CadXline, decodeCadTextCodes, EntityProperties, PaperLayout, ParseProgress, ParseWarn, Point2D } from './model';
 import type { HatchPatLine, SxfRaster } from './model';   // 【追加 0.706】
 import { DocumentPostProcessor } from './post-process';
 import { CAD_EXPAND_DOC_ENTITIES, DWG_ITEM_COUNT, DXF_LTYPE_DASHES } from '../common/limits';   // 【追加 0.760】【変更 0.857】【変更 0.4161】DWG_ITEM_COUNT
@@ -21,6 +21,7 @@ import { proxyBytesFromDxf, proxyGraphicsEntities } from './proxy-graphics';   /
 import { acisReveal, acisWireframe, parseAcis } from './acis';   // 【追加 0.1089】3D のソリッド・リージョンの形 (ACIS)
 import { buildMline } from './mline';   // 【追加 0.4161】多重線スタイル
 import type { MlineElement, MlineStyle, MlineVertex } from './mline';
+import type { DwgFileInfo } from './dwg-info';   // 【追加 0.4611】DXF のファイルの情報も同じ形
 // 【追加 0.318】型。グループコードと値の組
 export interface DxfCode { code: number; value: string; }
 /** 【追加 0.1089】バイトの 16 進 2 桁 (大文字) */
@@ -278,7 +279,48 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     try { const tf = this.parseTextFonts(tables); if (Object.keys(tf).length) doc._textFonts = tf; } catch (e) { ParseWarn.skip('DxfReader.textFonts', e); }   // 【追加 0.4062】
     // 【追加 0.1183】地理的位置 (GEODATA)。地図に重ねるときに使う
     try { const g = GeoDataReader.fromDxf(objs); if (g) doc._geo = g; } catch (e) { ParseWarn.skip('DxfReader.geoData', e); }
+    // 【追加 0.4611】図面のプロパティ (DWGPROPS) とヘッダーの最終保存者・編集時間を、DWG と同じ形 (doc._dwgInfo) にする (作者の依頼)
+    try { const info = this.parseFileInfo(objs, header); if (info) doc._dwgInfo = info; } catch (e) { ParseWarn.skip('DxfReader.fileInfo', e); }
     return doc;
+  }
+  /**
+   * 【追加 0.4611】DXF のファイルの情報 (属性の欄の「表題」「最終保存者」「編集時間」など。DWG の 0.1215 と同じ欄)。
+   *   ・図面のプロパティ: OBJECTS の XRECORD で、最初の 1 が "DWGPROPS COOKIE" のもの (AutoCAD の DWGPROPS が書く)。
+   *     2 表題・3 件名・4 作成者・6 コメント・7 キーワード・8 最終保存者・9 改訂番号・300〜309 カスタム (「名前=値」)・
+   *     40 編集時間 (日)・41 作成日時・42 更新日時 (ユリウス日、その PC の時刻。ありえない日は DwgInfo の julianText が出さない)
+   *   ・無ければヘッダーの $LASTSAVEDBY・$TDINDWG・$HYPERLINKBASE (作成・更新日時はヘッダーの $TDUCREATE などを DwgInfo が読む)
+   *   文字は \U+XXXX・\M+ を戻す。何も無ければ null
+   */
+  static parseFileInfo(objs: DxfCode[], header: CadHeader): DwgFileInfo | null {
+    const info: DwgFileInfo = {};
+    const txt = (v: string) => decodeCadTextCodes(v).trim();
+    for (let i = 0; i < objs.length; i++) {
+      if (objs[i].code !== 0 || objs[i].value.trim() !== 'XRECORD') continue;
+      let j = i + 1;
+      while (j < objs.length && objs[j].code !== 0 && objs[j].code !== 1) j++;
+      if (j >= objs.length || objs[j].code !== 1 || objs[j].value.trim() !== 'DWGPROPS COOKIE') continue;
+      const keys: Record<number, keyof DwgFileInfo> = { 2: 'title', 3: 'subject', 4: 'author', 6: 'comments', 7: 'keywords', 8: 'lastSavedBy', 9: 'revision' };
+      for (j++; j < objs.length && objs[j].code !== 0; j++) {
+        const { code, value } = objs[j];
+        const k = keys[code];
+        if (k) { const v = txt(value); if (v) (info as Record<string, unknown>)[k] = v; }
+        else if (code >= 300 && code <= 309) {
+          const v = txt(value), eq = v.indexOf('=');
+          if (eq > 0 && v.slice(eq + 1).trim()) (info.custom ||= []).push([v.slice(0, eq).trim(), v.slice(eq + 1).trim()]);
+        } else if (code === 40 || code === 41 || code === 42) {
+          const n = parseFloat(value);
+          if (!Number.isFinite(n)) continue;
+          if (code === 40) { if (n > 0) info.editDays = n; }
+          else if (n > 0) { if (code === 41) info.created = n; else info.updated = n; }
+        }
+      }
+      break;
+    }
+    const hv = (k: string) => { const v = header.variable(k); return typeof v === 'string' ? txt(v) : ''; };
+    if (!info.lastSavedBy && hv('$LASTSAVEDBY')) info.lastSavedBy = hv('$LASTSAVEDBY');
+    if (info.editDays === undefined) { const n = parseFloat(hv('$TDINDWG')); if (n > 0) info.editDays = n; }
+    if (!info.hyperlinkBase && hv('$HYPERLINKBASE')) info.hyperlinkBase = hv('$HYPERLINKBASE');
+    return Object.keys(info).length ? info : null;
   }
   // -------------------------------------------------------------------------------------------------
   /** 【追加 0.971】「^ と文字」を元の文字に戻す。^ + 空白 → ^、^@〜^_ → 制御文字 (0〜31)。字下げの ^I はタブ、^J は改行にし、
