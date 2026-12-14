@@ -11,7 +11,7 @@ import { AppState, createTrackedObjectURL, revokePreviewUrl } from '../base/app-
 import { fileOf } from '../base/file-rec';
 import { PdfFacts } from '../formats/pdf/pdf-facts';   // 【追加 0.921】
 import type { FileRec } from '../base/file-rec';
-import { releaseGalleryCanvases, thumbObserver } from './thumbnails';
+import { CadBigThumb, releaseGalleryCanvases, thumbObserver } from './thumbnails';   // 【変更 0.4621】CadBigThumb
 import { buildGalleryHtmlForFolder, buildRecordTableHtml, recordSortClick } from '../delivery/record-table';
 import { PdfDisplay, PdfPane, isPreviewStale } from '../formats/pdf/pdf-view';
 import { showPreview } from './show-preview';
@@ -389,6 +389,7 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
       // 【追加 0.1772】読んでいる間は図面の所に待ちの表示 (段階と割合・中止)
       const loading = CadLoading.start(() => cancelCadParse('preview'), BigFile.isBig('cad', cadSize) ? cadSize : 0);   // 【変更 0.3961】大きな図面は大きさを添え「中止」を初めから
       let doc: any;
+      CadBigThumb.yieldToPreview();   // 【追加 0.4621】一覧で大きな図面の縮小画像を作っていれば止める (大きな図面を 2 つ同時に読まない)
       try { doc = await parseCadInWorker(fileOf(fileData), 30000, 'preview', /\.shp$/i.test(fileData.name) ? ShpView.findSibling(fileData, 'shx')?.file || null : null, BigCad.maxBytes(fileData), loading.progress); }
       finally { loading.done(); }   // 【変更 0.972】.shp には索引 (.shx) も渡す。【変更 0.1761】大きな図面は「開く」の後 1 GB まで
       // 【追加 0.110 / 整理 0.111】解析中に別の図面へ移られていたら捨てる。
@@ -429,6 +430,7 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
         return;
       }
       renderer.render(doc);
+      CadBigThumb.fromDoc(fileOf(fileData), doc);   // 【追加 0.4621】50 MB を超える図面は、読んだ図面で一覧の縮小画像を描き替える
       if (doc._sxfCheck) renderer.sxfRows = (renderer.sxfRows || '') + SxfSaf.checkRows(doc, renderer._sxfSeq);   // 【追加 0.974】図面確認
       // 【修正 0.904】背景の色が作ったときと違うときだけ直す (0.877 のレビューの P3)。0.902 までは必ず setTheme を呼んだので、render が描いた
       // すぐ後の次のコマで、同じ絵をもう 1 回全部描いた (30 万図形で 1.0 秒 + 0.8 秒)。色は Renderer を作るときに今の設定を入れてある
