@@ -37,6 +37,7 @@ import { DeliveryMap } from '../delivery/delivery-map';   // 【追加 0.1066】
 import { TreeAuth } from '../delivery/tree-auth';   // 【変更 0.450】0.449 までは 14-pdf-meta-auth から
 import { LayerPanel, PageBar, currentViewKind } from './layer-page-bars';
 import { Gallery, ImageView } from './gallery';
+import { CadBigThumb } from './thumbnails';   // 【追加 0.4721】
 import { TouchUi } from './touch-ui';
 import { PrintUi, SvgPrintContext } from './print';
 import { folderAttrContainer, handleDynamicClicks, overlayAttr } from './dynamic-clicks';
@@ -1150,12 +1151,12 @@ document.addEventListener('mouseup', () => {
 
 // ---- shell/touch-ui.js から ------------------------------------------------------------------------
 // 【追加 0.444】表示の色が変わったら、一覧に出ている CAD サムネイルも描き直す (0.443 までは ViewTheme.apply の中で直に呼んでいた)
-ViewTheme.onThemeChange = () => Gallery.rerenderThumbs(true);
+ViewTheme.onThemeChange = () => { CadBigThumb.forgetMade(); Gallery.rerenderThumbs(true); };   // 【変更 0.4721】作ってある大きな図面の縮小画像は前の色
 ViewTheme.init();
 WheelZoomDir.init();
 ToolbarSize.init();   // 【追加 0.172】
 UiText.init();   // 【追加 0.549】
-JwwColor.onChange = () => Gallery.rerenderThumbs(true);   // 【追加 0.758】
+JwwColor.onChange = () => { CadBigThumb.forgetMade(); Gallery.rerenderThumbs(true); };   // 【追加 0.758】【変更 0.4721】
 JwwColor.init();
 ImgSelf.init();   // 【追加 0.802】
 TreeTip.init();   // 【追加 0.914】
