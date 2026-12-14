@@ -99,6 +99,7 @@ const ALLOW: [string, string | null, string][] = [
   ['office-core/jtd.ts', 'Math.abs(n) < 1e6', '座標の値の確かめ'],
   ['office-core/jtd.ts', 'Math.abs(n)>1e7', '座標の値の確かめ'],
   ['cad-engine/dwg-helpers.ts', 'd < 1e7', 'ヘッダーの日時 (ユリウス日) の確かめ'],
+  ['cad-engine/dwg-r12.ts', 'd < 1e7', 'R12 の頭の日時 (ユリウス日) の確かめ (0.4612)'],
   ['app/formats/cad/dwg-info.ts', 'jd < 3e6', 'ユリウス日の範囲 (日付が書かれているか)'],
   ['cad-engine/dwg-info.ts', 'edit < 1e6', '編集時間 (日) の範囲'],
   ['cad-engine/dwg-info.ts', 'cre < 3e6', 'ユリウス日の範囲 (日付が書かれているか)'],
