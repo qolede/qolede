@@ -41,6 +41,8 @@ const HEADER_VARS: [string, number, number[], 'd' | 's'][] = [
   ['$TEXTSIZE', 0x13a, [40], 'd'], ['$ATTMODE', 0x192, [70], 's'], ['$DIMSCALE', 0x1a3, [40], 'd'], ['$DIMASZ', 0x1ab, [40], 'd'],
   ['$DIMTXT', 0x1db, [40], 'd'], ['$PDMODE', 0x35d, [70], 's'], ['$PDSIZE', 0x35f, [40], 'd']
 ];
+/** 【追加 0.4612】頭の日時の変数: [名前, 位置, 長さ (編集時間) か]。R10 から */
+const TIME_VARS: [string, number, boolean][] = [['$TDCREATE', 0x31f, false], ['$TDUPDATE', 0x327, false], ['$TDINDWG', 0x32f, true]];
 /** 【追加 0.1167】R10 より前の DWG で読む頭の変数 (ezpzfile-cad の old.ts で位置が確かめてあるもの) */
 const OLD_HEADER_VARS = new Set(['$LIMMIN', '$LIMMAX', '$LTSCALE', '$TEXTSIZE']);
 const SEC_MAIN = 0, SEC_BLOCK = 1, SEC_EXTRA = 2;
@@ -172,6 +174,18 @@ export class DwgR12Reader {
       if ((name === '$EXTMIN' || name === '$EXTMAX') && !extOk) continue;
       put(9, name);
       cs.forEach((c, k) => put(c, ty === 'd' ? this.dv.getFloat64(at + 8 * k, true) : this.dv.getInt16(at, true)));
+    }
+    // 【追加 0.4612】作った・更新した日時 (その PC の時刻) と編集時間。日数 RL・1 日のうちのミリ秒 RL。位置は LibreDWG (GPLv3 以降、
+    // Copyright (C) Free Software Foundation, Inc.) の header_variables_r11.spec の並び (PDMODE 0x35d から戻る) で、R11 の見本の DXF と値を確かめた
+    if (this.gen >= 6) {
+      for (const [name, at, span] of TIME_VARS) {
+        if (at + 8 > headEnd) continue;
+        const d = this.dv.getInt32(at, true), ms = this.dv.getInt32(at + 4, true);
+        if (!(ms >= 0 && ms < 864e5 && (span ? d >= 0 : d > 0) && d < 1e7)) continue;
+        const v = d + ms / 864e5;
+        if (span && !(v > 0)) continue;
+        put(9, name); put(40, v);
+      }
     }
     put(0, 'ENDSEC');
     put(0, 'SECTION'); put(2, 'TABLES');

@@ -27,7 +27,7 @@ export function julianText(jd: number, local: boolean): string {
 export function editText(days: number): string {
   const min = Math.round(days * 1440);
   if (!(min >= 0)) return '';
-  return min >= 60 ? Math.floor(min / 60) + ' 時間 ' + (min % 60) + ' 分' : min + ' 分';
+  return min >= 60 ? Math.floor(min / 60) + ' 時間 ' + (min % 60) + ' 分' : min > 0 ? min + ' 分' : '1 分未満';   // 【変更 0.4612】30 秒未満は「0 分」と出していた
 }
 
 export const DwgInfo = {

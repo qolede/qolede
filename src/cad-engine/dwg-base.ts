@@ -116,6 +116,7 @@ export class BaseDwgParser {
   declare _dimStyleCache: Map<bigint, { scale: number; txt: number; gap: number; asz: number; ldrBlk: string | null } | null> | undefined;   // 【追加 0.973】
   declare ltypeHandles: bigint[];    // 【追加 0.580】scanObjectTypes が集める
   declare layoutHandles: bigint[];   // 【追加 0.580】
+  declare xrecordHandles: bigint[];   // 【追加 0.4612】XRECORD (型 79)。図面のプロパティ (DWGPROPS COOKIE) を探す
   declare vportHandles: bigint[];   // 【追加 0.4402】ビューポートの表 (VPORT、型 65) の項目
   declare blockCtrl: bigint;
   /** 【追加 0.1512】読み飛ばしの記録に出す名前 (Dwg2004Parser など)。R2004・R2007・R2010 で共通にした parseBlocks・parseModelSpaceEntities が使う */
@@ -692,16 +693,88 @@ export class BaseDwgParser {
   // -------------------------------------------------------------------------------------------------
   // 【追加 0.1215】図面のプロパティ (AcDb:SummaryInfo) と保存したアプリ (AcDb:AppInfo) を読み、図面に付ける (属性の欄に出す)。
   // 読めなくても図面はそのまま
+  // 【変更 0.4612】R2000 までは区画が無いので、DXF (0.4611) と同じく XRECORD「DWGPROPS COOKIE」とヘッダー (編集時間・ハイパーリンクの基準) から出す。
+  // R2004 からも区画に無い値だけ足す
   withFileInfo<T extends object>(doc: T): T {
     const s = this.infoSections;
-    if (!s) return doc;
     try {
       const info: DwgFileInfo = {};
-      if (s.summary) readDwgSummaryInfo(s.summary, this.ver, this.textDecoder || null, info);
-      if (s.app) readDwgAppInfo(s.app, this.ver, this.textDecoder || null, info);
+      if (s?.summary) readDwgSummaryInfo(s.summary, this.ver, this.textDecoder || null, info);
+      if (s?.app) readDwgAppInfo(s.app, this.ver, this.textDecoder || null, info);
+      try { this._readDwgProps(info); } catch (e) { ParseWarn.skip("BaseDwgParser.dwgProps", e); }
+      const hv = this.headerVars;
+      if (info.editDays === undefined && hv?.tdInDwg) info.editDays = hv.tdInDwg;
+      if (!info.hyperlinkBase && hv?.hyperlinkBase) info.hyperlinkBase = hv.hyperlinkBase;
       if (Object.keys(info).length) (doc as { _dwgInfo?: DwgFileInfo })._dwgInfo = info;
     } catch (e) { ParseWarn.skip("BaseDwgParser.fileInfo", e); }
     return doc;
+  }
+  // -------------------------------------------------------------------------------------------------
+  /**
+   * 【追加 0.4612】XRECORD「DWGPROPS COOKIE」(R14〜R2000 の図面のプロパティ。DXF と同じ 2〜9・300〜309・40〜42) を読み、info に無い値だけ足す。
+   * 並びは LibreDWG (GPLv3 以降、Copyright (C) Free Software Foundation, Inc.) の dwg.spec の XRECORD と dwg_decode_xdata:
+   * 共通の見出しの後に 中身のバイト数 BL、そのあと 番号 RS と値の繰り返し。文字は R2004 まで 長さ RS・文字コード RC・バイト列、
+   * R2007 から 長さ RS・UTF-16LE。知らない番号に出会ったらそこでやめる
+   */
+  _readDwgProps(info: DwgFileInfo) {
+    const hs = this.xrecordHandles;
+    if (!hs || !hs.length || !this.objectsData) return;
+    const uni = this.ver >= 21;
+    const dec = this.textDecoder || new TextDecoder('windows-1252');
+    for (const h of hs) {
+      const off = this.objectMap.get(h);
+      if (off === undefined || off < 0 || off >= this.objectsData.length) continue;
+      const got: [number, string | number][] = [];
+      try {
+        const oi = this.getObjectReaderAndType(off);
+        if (oi.type !== 79 && !(oi.type >= 500 && this.classNames?.get(oi.type) === 'XRECORD')) continue;
+        this._objHead(oi);
+        const r = oi.reader;
+        const n = r.readBL();
+        if (!(n > 0)) continue;
+        const end = r.position() + n * 8;
+        for (let k = 0; r.position() + 16 <= end; k++) {
+          if (k === 1 && !(got.length === 1 && got[0][0] === 1 && String(got[0][1]).trim() === 'DWGPROPS COOKIE')) break;   // ほかの XRECORD は 1 つ目で見切る
+          const code = r.readRS();
+          if ((code >= 0 && code <= 9) || (code >= 300 && code <= 309) || code === 999 || (code >= 1000 && code <= 1009)) {
+            const len = r.readUnsignedRS();
+            let v: string;
+            if (uni) v = new TextDecoder('utf-16le').decode(r.readByteRun(len * 2));
+            else { r.readUnsignedByte(); v = dec.decode(r.readByteRun(len)); }
+            got.push([code, v.replace(/\0+$/, '')]);
+          } else if (code >= 10 && code <= 18) { r.readRD(); r.readRD(); r.readRD(); }
+          else if (code >= 40 && code <= 59) got.push([code, r.readRD()]);
+          else if ((code >= 60 && code <= 79) || (code >= 170 && code <= 179)) r.readRS();
+          else if (code >= 90 && code <= 99) r.readRL();
+          else if (code >= 280 && code <= 299) r.readUnsignedByte();
+          else break;
+        }
+      } catch (e) {
+        if (!got.length) continue;   // 途中で読めなくなっても、読めた所までは使う
+      }
+      if (!got.length || got[0][0] !== 1 || String(got[0][1]).trim() !== 'DWGPROPS COOKIE') continue;
+      BaseDwgParser.applyDwgProps(got.slice(1), info);
+      return;
+    }
+  }
+  /** 【追加 0.4612】DWGPROPS COOKIE の番号と値を info に入れる (info に有る値はそのまま) */
+  static applyDwgProps(items: [number, string | number][], info: DwgFileInfo) {
+    const keys: Record<number, keyof DwgFileInfo> = { 2: 'title', 3: 'subject', 4: 'author', 6: 'comments', 7: 'keywords', 8: 'lastSavedBy', 9: 'revision' };
+    const rec = info as Record<string, unknown>;
+    let custom: [string, string][] | undefined;
+    for (const [code, value] of items) {
+      const k = keys[code];
+      if (k && typeof value === 'string') { const v = value.trim(); if (v && rec[k] === undefined) rec[k] = v; }
+      else if (code >= 300 && code <= 309 && typeof value === 'string') {
+        const eq = value.indexOf('=');
+        if (eq > 0 && value.slice(eq + 1).trim()) (custom ||= []).push([value.slice(0, eq).trim(), value.slice(eq + 1).trim()]);
+      } else if (typeof value === 'number' && Number.isFinite(value) && value > 0) {
+        if (code === 40 && info.editDays === undefined) info.editDays = value;
+        else if (code === 41 && info.created === undefined) info.created = value;
+        else if (code === 42 && info.updated === undefined) info.updated = value;
+      }
+    }
+    if (custom && !info.custom) info.custom = custom;
   }
   // -------------------------------------------------------------------------------------------------
   // 【追加 0.1213】文字スタイル (STYLE、型 53) の名前と縦書きの印。DXF は 0.971 から 70 の 4 で縦書きにしている。
@@ -1558,6 +1631,7 @@ export class BaseDwgParser {
     this.ltypeHandles = [];
     this.layoutHandles = [];
     this.vportHandles = [];
+    this.xrecordHandles = [];
     this.sortHandles = [];
     this.xclipHandles = [];
     this.wipeoutVarsHandle = undefined;
@@ -1570,6 +1644,7 @@ export class BaseDwgParser {
       else if (t === 57) this.ltypeHandles.push(h);
       else if (t === 82) this.layoutHandles.push(h);
       else if (t === 65) this.vportHandles.push(h);   // 【追加 0.4402】
+      else if (t === 79 || (t >= 500 && this.classNames && this.classNames.get(t) === 'XRECORD')) this.xrecordHandles.push(h);   // 【追加 0.4612】R13・R14 はクラス番号のこともある
       else if (t >= 500 && !this.geoHandle && this.classNames && this.classNames.get(t) === 'GEODATA') this.geoHandle = h;   // 【追加 0.1183】
       else if (t >= 500 && this.classNames && this.classNames.get(t) === 'SORTENTSTABLE') this.sortHandles.push(h);   // 【追加 0.1184】
       else if (t >= 500 && this.classNames && this.classNames.get(t) === 'SPATIAL_FILTER') this.xclipHandles.push(h);   // 【追加 0.1185】

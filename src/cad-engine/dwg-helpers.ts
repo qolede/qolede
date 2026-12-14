@@ -18,6 +18,8 @@ export interface DwgHeaderVars {
   extMin?: number[]; extMax?: number[];
   dimScale?: number; dimAsz?: number; dimTxt?: number; dimGap?: number;
   insUnits?: number; lwDisplay?: boolean;
+  tdInDwg?: number;   // 【追加 0.4612】編集時間 (日。DXF の $TDINDWG)
+  hyperlinkBase?: string;   // 【追加 0.4612】ハイパーリンクの基準 (R2000 まで。R2004 からは図面のプロパティにある)
 }
 export class DwgHelpers {
   // -------------------------------------------------------------------------------------------------
@@ -654,6 +656,8 @@ export class DwgHelpers {
     put('$INSUNITS', hv.insUnits);
     put(hv.tdUtc ? '$TDUCREATE' : '$TDCREATE', hv.tdCreate); put(hv.tdUtc ? '$TDUUPDATE' : '$TDUPDATE', hv.tdUpdate);
     if (hv.lwDisplay !== undefined) h['$LWDISPLAY'] = hv.lwDisplay ? '1' : '0';
+    put('$TDINDWG', hv.tdInDwg);   // 【追加 0.4612】
+    if (hv.hyperlinkBase) h['$HYPERLINKBASE'] = hv.hyperlinkBase;
     return h;
   }
   // -------------------------------------------------------------------------------------------------
@@ -686,7 +690,10 @@ export class DwgHelpers {
     if (upd !== null) out.tdUpdate = upd;
     out.tdUtc = ver >= 15;   // 見本の DXF と比べて確かめた (R2000 からは $TDUCREATE と同じ値、R14 は $TDCREATE)
     if (ver >= 18) { r.readBL(); r.readBL(); r.readBL(); }
-    time(); time();   // TDINDWG・TDUSRTIMER
+    // 【変更 0.4612】編集時間 (TDINDWG) を残す (0.4611 までは読み捨てた)。日数は 0 もある
+    const ind = (() => { const d = r.readBL(), ms = r.readBL(); return d >= 0 && d < 1e7 && ms >= 0 && ms < 864e5 ? d + ms / 864e5 : null; })();
+    if (ind !== null && ind > 0) out.tdInDwg = ind;
+    time();   // TDUSRTIMER
     CMC();     // CECOLOR
     r.readHandle();   // HANDSEED (いつも本体)
     H(); H(); H();    // CLAYER・TEXTSTYLE・CELTYPE
@@ -735,7 +742,7 @@ export class DwgHelpers {
     if (ver <= 15) H();   // VX_CONTROL (R2000 まで)
     H(); H(); H();   // 辞書 (グループ・複線スタイル・名前付き)
     r.readBS(); r.readBS();   // TSTACKALIGN・TSTACKSIZE
-    if (ver < 21) { TV(); TV(); }   // HYPERLINKBASE・STYLESHEET
+    if (ver < 21) { const hb = r.readText().trim(); if (hb) out.hyperlinkBase = hb; TV(); }   // HYPERLINKBASE (【変更 0.4612】残す)・STYLESHEET
     H(); H(); H();   // 辞書 (レイアウト・印刷設定・印刷スタイル名)
     if (ver >= 18) { H(); H(); }
     if (ver >= 21) H();
