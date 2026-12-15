@@ -243,7 +243,12 @@ export const TEXT_FILE_BYTES = mb(256);             // テキストとして読�
                                                      // 文字にした大きさが Chrome の文字列の上限 (約 5 億字) を超えないように)
 export const TEXT_CHUNK_CHARS = 200_000;           // 【追加 0.2871】文字の表示で、改行の無い長い行を区切る字数 (1 つの塊が長すぎると画面が固まる)
 export const TEXT_SNIFF_BYTES = mb(4);               // 【追加 0.2501】文字コードを推し量るのに見る長さ (common/text-encoding。0.2500 までは TextView.detect の 4 MB の式)
-export const MARKDOWN_BYTES = mb(5);                // Markdown を整形する大きさ
+export const MARKDOWN_BYTES = mb(5);                // Markdown を整形する大きさ (文字の数。これより大きいものは「整形」を押しても文字のまま)
+// 【追加 0.4921】開いたときに自動で整形する Markdown の大きさ (文字の数・行の数)。これを超えると文字のまま出し、「整形」を押したときだけ整形する。
+//   整形の時間は作る要素の数でほぼ決まり、0.4901 までは 5 MB まで自動で整形したので、20 万行の箇条書き (450 万字) で 10.6 秒、
+//   10 万行の表 (160 万字) で 5.7 秒、1 行 190 字の段落 2 万 5 千 (490 万字) で 5.6 秒固まった (86 回目のコード全体レビュー、誤り・安定 2/2)
+export const MARKDOWN_AUTO_CHARS = 1_000_000;
+export const MARKDOWN_AUTO_LINES = 20_000;
 export const HTML_PAGE_CHARS = mb(16);              // 【追加 0.3391】HTML をページの形にする大きさ (文字の数。formats/text/html-page。大きいものは文字のまま)
 export const XML_META_BYTES = mb(16);               // 管理ファイルとして読む XML の大きさ
 export const MGMT_XML_BYTES = mb(64);               // 【追加 0.967】名前が管理ファイルの形 (INDEX_C.XML・PHOTO/PHOTO.XML など) の XML を管理ファイルとして読む大きさ (写真 3 万枚の PHOTO.XML は約 22 MB)

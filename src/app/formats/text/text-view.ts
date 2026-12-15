@@ -1,7 +1,7 @@
 import { isGoneError } from '../../../common/errors';   // 【追加 0.901】
 import { showUnsupported } from '../../shell/unsupported';   // 【追加 0.902】
 import { devLog, ignored } from '../../../common/ignore';   // 【追加 0.562】
-import { CSV_CELLS, GEOJSON_SNIFF_BYTES, HTML_PAGE_CHARS, KMZ_IMAGE_BYTES, MARKDOWN_BYTES, TEXT_CHUNK_CHARS, TEXT_FILE_BYTES } from '../../../common/limits';   // 【変更 0.516】上限は台帳から
+import { CSV_CELLS, GEOJSON_SNIFF_BYTES, HTML_PAGE_CHARS, KMZ_IMAGE_BYTES, MARKDOWN_AUTO_CHARS, MARKDOWN_AUTO_LINES, MARKDOWN_BYTES, TEXT_CHUNK_CHARS, TEXT_FILE_BYTES } from '../../../common/limits';   // 【変更 0.516】上限は台帳から
 import { mbText } from '../../../common/size-text';   // 【追加 0.2871】
 import { OfficeCore } from '../../../office-core/index';   // 【追加 0.299】0.298 までは window から名前で使っていた
 import { escapeHtml, pageEl, safeSanitizeMarkdown, showToast } from '../../base/prelude';
@@ -145,6 +145,8 @@ const TextView_ = {
   kmzKml: null as string | null,   // 【追加 0.1116】KMZ を見ているとき、中の KML の名前 (地図の画像の場所を決める)
   loadNote: '',          // 【追加 0.575】読み込みのときに分かった知らせ (読めなかった KMZ)
   MD_LIMIT: MARKDOWN_BYTES,
+  mdForce: false,        // 【追加 0.4921】大きな Markdown (MARKDOWN_AUTO_CHARS・MARKDOWN_AUTO_LINES を超える) で「整形」を押した
+  shownMode: '',         // 【追加 0.4921】実際に出している形 (選んだ形 mode と違うことがある)
   active: false,
   file: null as File | null,
   bytes: null as Uint8Array | null,
@@ -310,6 +312,7 @@ const TextView_ = {
     TextView.isCsv = ['csv', 'tsv', 'tab'].includes(ext);
     TextView.delimiter = ext === 'csv' ? ',' : (ext === 'tsv' || ext === 'tab' ? '\t' : null);
     TextView.isMd = ['md', 'markdown'].includes(ext);   // 【追加 0.183】
+    TextView.mdForce = false;
     TextView.isMail = ['eml', 'mht', 'mhtml'].includes(ext);   // 【追加 0.2951】
     TextView.isHtml = HTML_EXTS.includes(ext);          // 【追加 0.3391】
     TextView.treeFmt = DataTree.formatOf(ext);          // 【追加 0.390】JSON・YAML・XML は木の形で見る
@@ -424,6 +427,9 @@ const TextView_ = {
     }
     if (mode === 'md' && text.length > (TextView.isHtml ? HTML_PAGE_CHARS : TextView.MD_LIMIT)) {
       notes.push(TextView.isHtml ? '大きな HTML のため、ページにせずに文字のまま表示しています' : '大きな Markdown のため、整形せずに文字のまま表示しています');
+      mode = 'text';
+    } else if (mode === 'md' && TextView.isMd && !TextView.mdForce && (text.length > MARKDOWN_AUTO_CHARS || TextView.lines > MARKDOWN_AUTO_LINES)) {
+      notes.push('大きな Markdown のため、文字のまま表示しています (「整形」を押すと整形します。数秒かかります)');
       mode = 'text';
     }
     // 【追加 0.390】JSON・YAML・XML の木。読み取れなければ理由を出して文字のまま
@@ -619,6 +625,7 @@ const TextView_ = {
       TextView.el.scrollTop = 0;
     }
     if (isPreviewStale(token) || seq !== TextView.seq) return;
+    TextView.shownMode = mode;
     TextView.note.textContent = notes.join('。');
     TextView.note.hidden = !notes.length;
     ReadLogNote.text(notes);   // 【追加 0.861】読み取り結果の一覧にも残す
@@ -671,7 +678,13 @@ const TextView_ = {
     el.appendChild(frag);
   },
   setMode(m: string) {
-    if (!TextView.active || TextView.mode === m) return;
+    if (!TextView.active) return;
+    // 【追加 0.4921】Markdown で「整形」を押したら、大きくても (MARKDOWN_AUTO_CHARS を超えても) 整形する。大きいため文字のまま出していたときも
+    if (m === 'md' && TextView.isMd) {
+      TextView.mdForce = true;
+      if (TextView.mode === m && TextView.shownMode === 'text') { TextView.render(); return; }
+    }
+    if (TextView.mode === m) return;
     TextView.mode = m;
     if (TextView.isCsv) { TextView.csvMode = m; TextView.save(); }
     if (TextView.isMd) { TextView.mdMode = m; TextView.save(); }
