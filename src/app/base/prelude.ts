@@ -236,6 +236,7 @@ if (typeof window !== 'undefined') {
     if (e.key === 'Escape' && document.querySelector('dialog.qd-modal[open]')) e.preventDefault();
   });
 }
+const TOAST_MAX = 5;   // 【追加 0.5021】一度に並べる知らせの数 (R3)
 // エラーや警告をユーザーに通知するトースト関数
 export function showToast(message: string, type = 'error') {
   // コンテナがなければ作成
@@ -262,8 +263,18 @@ export function showToast(message: string, type = 'error') {
     const r = tb?.getClientRects().length ? tb.getBoundingClientRect() : null;
     container.style.top = (r && r.bottom > 0 ? Math.round(r.bottom) + 8 : 20) + 'px';
   }
+  // 【追加 0.5021】同じ知らせが出ている間は重ねない。並べるのは TOAST_MAX 個までにし、超えたら古いものから消す (91 回目のレビュー R3)。
+  //   0.5001 までは呼ばれた数だけ重ね、続けて何千も呼ばれると画面の上を埋め、1 つ足すたびに上の位置の計算で配置を計算し直した
+  for (const t of Array.from(container.children) as HTMLElement[]) {
+    if (t.textContent === message && t.dataset.type === type && !t.dataset.gone) return;
+  }
+  {
+    const live = (Array.from(container.children) as HTMLElement[]).filter(t => !t.dataset.gone);
+    for (let k = 0; k <= live.length - TOAST_MAX; k++) { live[k].dataset.gone = '1'; live[k].remove(); }
+  }
   // トースト要素の作成
   const toast = document.createElement('div');
+  toast.dataset.type = type;
   // エラーは赤、警告はオレンジ。【変更 0.1971】警告の橙を濃く (白い字との差 5.5:1。0.1970 までの #f57c00 は 2.7:1)
   const bgColor = type === 'error' ? '#d32f2f' : '#b34700';
   toast.style.cssText = `background: ${bgColor}; color: white; padding: 10px 20px; border-radius: 6px; box-shadow: 0 4px 10px rgba(0,0,0,0.3); font-size: 14px; font-weight: bold; opacity: 0; transition: opacity 0.3s;`;
@@ -277,6 +288,7 @@ export function showToast(message: string, type = 'error') {
   // 4秒後にフェードアウトして削除
   setTimeout(() => {
     toast.style.opacity = '0';
+    toast.dataset.gone = '1';
     setTimeout(() => toast.remove(), 300);
   }, 4000);
 }

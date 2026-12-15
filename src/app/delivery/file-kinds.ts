@@ -20,7 +20,10 @@ import { FOLDER_INFO_ROWS } from '../../common/limits';   // 【追加 0.3851】
 // BOM は宣言より優先する。UTF-16 の XML では、宣言を UTF-8 として
 // 読もうとすると値に NUL が混ざり、TextDecoder が知らない名前になるため。
 export async function detectEncodingAndReadText(file: Blob) {
-  const u8 = new Uint8Array(await file.arrayBuffer());
+  return decodeMetaXmlBytes(new Uint8Array(await file.arrayBuffer()));
+}
+/** 【追加 0.5021】読んだバイト列を XML の文字にする (detectEncodingAndReadText の後半。先読みしたバイト列にも使う。91 回目のレビュー R4) */
+export function decodeMetaXmlBytes(u8: Uint8Array): string {
   // 【変更 0.693】文字コードは先頭の XML 宣言 (<?xml … ?>) の中の encoding だけから読む。0.653 までは先頭 1 KB のどこかの
   // encoding="…" (普通の属性) を宣言とみなし、UTF-8 の管理ファイルを Shift_JIS で読んで項目が取れなかった (0.653 のレビューの X39)
   // 【変更 0.1891】BOM → 宣言の encoding (先頭 1 KB。cp932・EUC_JP などの名前の言い換え・UTF-16 と書いた 1 バイトの字の宣言は使わない) は
