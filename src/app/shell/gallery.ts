@@ -264,7 +264,19 @@ export const Gallery = {
    * 3% ほど小さい値になり、サムネイルが等倍を下回って拡大表示され、
    * わずかにぼけていた。描画済みのタイルがあれば実測を使う。
    */
+  /** 【追加 0.4741】同じ処理の続きの間 (同期の 1 回分) は測った幅を覚えておく (列の数が変われば測り直す)。0.4721 までは縮小画像の見張り
+   *  (thumbObserver) が見えてきたタイルごとに測り、その間にタイルを書き換えるので、1 回ごとに一覧全体の配置をやり直した
+   *  (6,000 個の一覧を速く巻くと 1 回の知らせで 0.7 秒止まった) */
+  _tileMemo: null as null | { cols: number; w: number },
   tileCssPx() {
+    const m = Gallery._tileMemo;
+    if (m && m.cols === Gallery.cols) return m.w;
+    const w = Gallery.measureTileCssPx();
+    Gallery._tileMemo = { cols: Gallery.cols, w };
+    queueMicrotask(() => { Gallery._tileMemo = null; });
+    return w;
+  },
+  measureTileCssPx() {
     const el = document.querySelector('#gallery-container .gallery-thumb');
     if (el) {
       const r = el.getBoundingClientRect();
