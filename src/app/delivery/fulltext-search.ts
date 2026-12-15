@@ -8,7 +8,7 @@
 //   ・【追加 0.3471】「当たったファイルを ZIP に」で、見つかったファイルを成果品のフォルダの形のまま ZIP にする (検査用の書類。delivery/extract-files)。
 //     結果の一覧 (ファイル・場所・前後の文字) の CSV も入れる。
 //   ・読まないもの: 古い形式 (doc・xls・ppt・一太郎)・CAD・画像の中の文字 (OCR はしない)・パスワードのある PDF・大きすぎるファイル。
-import { findAll, normQuery, snippet } from '../../common/fulltext';
+import { findAllSteps, normQuery, snippet } from '../../common/fulltext';
 import { ignored } from '../../common/ignore';
 import { FULLTEXT_CACHE_CHARS, FULLTEXT_FILE_BYTES, FULLTEXT_FILES, FULLTEXT_OFFICE_ENTRY_BYTES, FULLTEXT_PDF_PAGES, FULLTEXT_SHOW_FILES } from '../../common/limits';
 import { docxExtras, docxText, officeParts, pptxSlides, xlsxBook } from '../../common/office-text';   // 【変更 0.1871】書庫を開くのは common/office-text (比べ合わせと共通)
@@ -103,7 +103,17 @@ export const FullText = {
       if (!parts) unread++;
       else {
         const hits: Hit[] = [];
-        for (const p of parts) findAll(p.text, query, 200).forEach(([start, len], n) => hits.push({ part: p, start, len, n }));
+        // 【変更 0.4881】大きな本文 (文字のファイル 44 MB など) は塊ごとに区切って調べ、120 ms ごとに手を離す (0.4861 までは 1 つの本文を
+        //   一息に調べ、当たりの無い 44 MB の文字で 1.3 秒、当たりがあると 5 秒ほど止まった)
+        for (const p of parts) {
+          const it = findAllSteps(p.text, query, 200);
+          let r = it.next();
+          while (!r.done) {
+            if (performance.now() - last > 120) { tell(); await yieldToMain(); last = performance.now(); if (g !== FullText.gen) return; }
+            r = it.next();
+          }
+          r.value.forEach(([start, len], n) => hits.push({ part: p, start, len, n }));
+        }
         if (hits.length) {
           nFiles++; nHits += hits.length;
           FullText.found.push({ path: t.path, file: t.file, hits });
