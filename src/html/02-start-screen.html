@@ -41,7 +41,7 @@
           <button class="qd-btn" id="folder-btn"><span class="qd-emoji">📁</span><span>電子成果品フォルダを開く</span></button>
           <p class="qd-drop-hint">フォルダをここへ<a href="https://ja.wikipedia.org/wiki/%E3%83%89%E3%83%A9%E3%83%83%E3%82%B0%E3%83%BB%E3%82%A2%E3%83%B3%E3%83%89%E3%83%BB%E3%83%89%E3%83%AD%E3%83%83%E3%83%97" target="_blank" rel="noopener noreferrer">ドラッグ＆ドロップ</a>してもO.K.</p>
           <!-- 【追加 0.537】ZIP のまま納品された成果品 (オンライン電子納品の PRODUCT フォルダを圧縮したもの) -->
-          <p class="qd-drop-hint qd-zip-hint">ZIP のまま納品された成果品は、<button type="button" id="zip-btn" class="qd-linkbtn">ZIP を開く</button>か、ZIP ファイルをドラッグ＆ドロップ。</p>   <!-- 【変更 0.2721】体言止めに (作者の選択) -->
+          <p class="qd-drop-hint qd-zip-hint">ZIP・7z・LZH などに圧縮した成果品は、<button type="button" id="zip-btn" class="qd-linkbtn">圧縮ファイルを開く</button>か、圧縮ファイルをドラッグ＆ドロップ。</p>   <!-- 【変更 0.2721】体言止めに (作者の選択) 【変更 0.4841】ZIP 以外の書庫 (7z・LZH・tar・tar.gz) も開けるので「ZIP」を「圧縮ファイル」に -->
           <!-- 【変更 0.919】「ZIP ファイルをここへ落としてください」を「ドラッグ＆ドロップしてください」にした (作者の依頼) -->
           <!-- 【追加 0.929】最近開いた成果品 (Edge・Chrome のみ。中身は shell/recent-open が入れる。履歴が無いとき・Firefox などでは出さない) -->
           <section id="qd-recent" class="qd-recent" aria-labelledby="qd-recent-h" hidden>
@@ -307,7 +307,7 @@
           <button class="qd-btn" type="button" data-open-folder><span class="qd-emoji">📁</span><span>電子成果品フォルダを開く</span></button>
           <p class="qd-drop-hint">フォルダをここへ<a href="https://ja.wikipedia.org/wiki/%E3%83%89%E3%83%A9%E3%83%83%E3%82%B0%E3%83%BB%E3%82%A2%E3%83%B3%E3%83%89%E3%83%BB%E3%83%89%E3%83%AD%E3%83%83%E3%83%97" target="_blank" rel="noopener noreferrer">ドラッグ＆ドロップ</a>してもO.K.</p>
           <!-- 【追加 0.931】上と同じ ZIP の案内を、ページ下の「開く」の下にも置いた (作者の依頼)。「ZIP を開く」は上の #zip-btn を押したのと同じ (landing.ts の data-open-zip) -->
-          <p class="qd-drop-hint qd-zip-hint">ZIP のまま納品された成果品は、<button type="button" class="qd-linkbtn" data-open-zip>ZIP を開く</button>か、ZIP ファイルをドラッグ＆ドロップ。</p>   <!-- 【変更 0.2721】体言止めに (作者の選択) -->
+          <p class="qd-drop-hint qd-zip-hint">ZIP・7z・LZH などに圧縮した成果品は、<button type="button" class="qd-linkbtn" data-open-zip>圧縮ファイルを開く</button>か、圧縮ファイルをドラッグ＆ドロップ。</p>   <!-- 【変更 0.2721】体言止めに (作者の選択) 【変更 0.4841】上と同じ -->
         </section>
       </main>
 

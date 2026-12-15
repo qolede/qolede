@@ -22,9 +22,9 @@ export function cleanEntryPath(name: string): string | null {
   return parts.join('/');
 }
 
-/** ZIP の名前 (拡張子なし) をフォルダの名前にする */
+/** ZIP の名前 (拡張子なし) をフォルダの名前にする。【変更 0.4841】ZIP 以外の書庫 (.lzh・.lha・.7z・.tar・.tgz・.tar.gz・.gz) の拡張子も外す */
 export function zipRootName(fileName: string): string {
-  const n = fileName.replace(/\.zip$/i, '').replace(/[\\/]/g, '_').trim();
+  const n = fileName.replace(/\.(zip|lzh|lha|7z|tar|tgz|tar\.gz|gz)$/i, '').replace(/[\\/]/g, '_').trim();
   return n || '電子成果品';
 }
 
@@ -45,6 +45,37 @@ export function wrapperOf(paths: string[]): string {
   // 【追加 0.938】PRODUCT を入れたフォルダごと圧縮したもの (X/PRODUCT/INDEX_C.XML と X/chkres.pdf など) は、X/PRODUCT/ を外す (Fable レビュー B7)
   const inner = paths.find(p => p.slice(0, top.length + 1).toLowerCase() === pre && /^PRODUCT\/INDEX_[A-Z]+\.XML$/i.test(p.slice(top.length + 1)));
   return inner ? inner.slice(0, top.length + 1 + 'PRODUCT/'.length) : '';
+}
+
+/**
+ * 【追加 0.4841】成果品の根として外す段 (wrapperOf) を、取り出す前の並び (path を持つもの) から外す。ZIP (ZipDelivery.read) と、
+ * ZIP 以外の書庫 (LZH・7z・tar・tar.gz。common/archive の readDeliveryArchive) で分け合う。0.4821 までは ZipDelivery.read の中にあった。
+ * kept は残すもの (path は外した後)、dup は外した後に同じパスになって捨てた数
+ */
+export function stripWrapper<T extends { path: string }>(work: T[]): { kept: T[]; dup: number } {
+  const wrapper = wrapperOf(work.map(w => w.path));
+  if (!wrapper) return { kept: work, dup: 0 };
+  const inner = new Set<T>();
+  const wl = wrapper.toLowerCase();
+  for (const w of work) if (w.path.slice(0, wrapper.length).toLowerCase() === wl) { w.path = w.path.slice(wrapper.length); inner.add(w); }
+  // 【追加 0.938】X/PRODUCT/ を外したときは、PRODUCT の外の X/chkres.pdf なども X/ を外す (PRODUCT が直下にあるときと同じ並びにする)
+  const outer = wrapper.split('/').length > 2 ? wrapper.slice(0, wrapper.indexOf('/') + 1) : '';
+  if (outer) for (const w of work) if (!inner.has(w) && w.path.slice(0, outer.length).toLowerCase() === outer.toLowerCase()) w.path = w.path.slice(outer.length);
+  // 【追加 0.604】PRODUCT/ を外した後にもう一度重複を調べる。PRODUCT の内と外に同じパスがあると、同じ ID のファイルが 2 つできていた
+  // (コードレビュー_0602 の R4)。PRODUCT の中のものを残し、外のものは重複の件数に数える
+  const innerPaths = new Set<string>();
+  for (const w of inner) innerPaths.add(w.path.toLowerCase());
+  // 【修正 0.939】外のものどうしも確かめる (Fable レビュー C4)。X/ を外した X/chkres.pdf と、もともと直下にあった chkres.pdf が
+  // 同じパスになり、同じ ID のファイルが 2 つできていた。先に出てきた方を残す
+  const outerPaths = new Set<string>();
+  const kept = work.filter(w => {
+    if (inner.has(w)) return true;
+    const k = w.path.toLowerCase();
+    if (innerPaths.has(k) || outerPaths.has(k)) return false;
+    outerPaths.add(k);
+    return true;
+  });
+  return { kept, dup: work.length - kept.length };
 }
 
 export const ZipDelivery = {
@@ -77,31 +108,7 @@ export const ZipDelivery = {
     // 【追加 0.920】PRODUCT でなくても、直下にフォルダが 1 つだけあり、その中に管理ファイルがあるとき (成果品のフォルダごと圧縮したもの。
     // Windows の「送る → 圧縮 (zip 形式) フォルダー」など) は、同じようにその段を外す (作者の依頼)。0.919 までは包んだフォルダが
     // 要領に無い名前の 1 段 (要領外) として残った。直下に管理ファイルがあるときは外さない
-    const wrapper = opts.base !== undefined ? '' : wrapperOf(work.map(w => w.path));
-    if (wrapper) {
-      const inner = new Set<typeof work[number]>();
-      const wl = wrapper.toLowerCase();
-      for (const w of work) if (w.path.slice(0, wrapper.length).toLowerCase() === wl) { w.path = w.path.slice(wrapper.length); inner.add(w); }
-      // 【追加 0.938】X/PRODUCT/ を外したときは、PRODUCT の外の X/chkres.pdf なども X/ を外す (PRODUCT が直下にあるときと同じ並びにする)
-      const outer = wrapper.split('/').length > 2 ? wrapper.slice(0, wrapper.indexOf('/') + 1) : '';
-      if (outer) for (const w of work) if (!inner.has(w) && w.path.slice(0, outer.length).toLowerCase() === outer.toLowerCase()) w.path = w.path.slice(outer.length);
-      // 【追加 0.604】PRODUCT/ を外した後にもう一度重複を調べる。PRODUCT の内と外に同じパスがあると、同じ ID のファイルが 2 つできていた
-      // (コードレビュー_0602 の R4)。PRODUCT の中のものを残し、外のものは重複の件数に数える
-      const innerPaths = new Set<string>();
-      for (const w of inner) innerPaths.add(w.path.toLowerCase());
-      // 【修正 0.939】外のものどうしも確かめる (Fable レビュー C4)。X/ を外した X/chkres.pdf と、もともと直下にあった chkres.pdf が
-      // 同じパスになり、同じ ID のファイルが 2 つできていた。先に出てきた方を残す
-      const outerPaths = new Set<string>();
-      const kept = work.filter(w => {
-        if (inner.has(w)) return true;
-        const k = w.path.toLowerCase();
-        if (innerPaths.has(k) || outerPaths.has(k)) return false;
-        outerPaths.add(k);
-        return true;
-      });
-      dup += work.length - kept.length;
-      work = kept;
-    }
+    if (opts.base === undefined) { const r = stripWrapper(work); work = r.kept; dup += r.dup; }   // 【変更 0.4841】書庫の種類によらず使えるよう stripWrapper に分けた
     let total = 0, enc = 0, bad = 0, capped = 0, big = 0, wrongPw = 0;
     const lastModified = (zip as File).lastModified || 0;
     const win: ZipWindow = { start: 0, buf: null };   // 【追加 0.2101】書庫の続きをまとめて読んだ範囲 (ZipReader.extractOfBlobWindow)

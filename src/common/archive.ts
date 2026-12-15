@@ -19,7 +19,7 @@ import { decodeShortText, sjisStrict, utf8LooksLikeSjisKana } from './text-encod
 import { FormatError, UserError } from './errors';
 import { ignored } from './ignore';
 import { ARCHIVE_READ_BYTES, LZH_L3_HEADER_BYTES, ZIP_DELIVERY_BYTES, ZIP_ENTRIES, ZIP_EXPAND_BYTES, ZIP_PATH_DEPTH } from './limits';
-import { ZipDelivery, cleanEntryPath } from './zip-delivery';
+import { ZipDelivery, cleanEntryPath, stripWrapper, zipRootName } from './zip-delivery';
 import type { ZipFile, ZipOpened } from './zip-delivery';
 import { crc16, lh1Decode, lh5Decode } from './lh5';
 import { sevenzExtract, sevenzList } from './sevenz';   // 【追加 0.1193】
@@ -39,6 +39,7 @@ interface ArchiveEntry {
   dir?: boolean;
   bad?: string;          // 取り出せない理由 (未対応の方式など)
   data?: () => Promise<Uint8Array>;
+  part?: () => Blob;     // 【追加 0.4841】中身が書庫のファイルの一続きの範囲 (無圧縮の tar) なら、その範囲。取り出しで読まず、写さずに File にする
 }
 export type ArchiveList = ArchiveEntry[] & { omitted?: number; broken?: number };
 
@@ -223,7 +224,7 @@ const tarNum = (h: Uint8Array, at: number, len: number) => {
 };
 const cstr = (h: Uint8Array, at: number, len: number) => { const b = h.subarray(at, at + len); const z = b.indexOf(0); return z < 0 ? b : b.subarray(0, z); };
 /** tar の目次。read(off, len) は書庫の off から len バイトを返す */
-async function tarEntries(total: number, read: (off: number, len: number) => Promise<Uint8Array>): Promise<ArchiveList> {
+async function tarEntries(total: number, read: (off: number, len: number) => Promise<Uint8Array>, sliceOf?: (off: number, len: number) => Blob): Promise<ArchiveList> {
   const out: ArchiveList = [];
   let p = 0, longName: Uint8Array | null = null, paxPath: string | null = null, broken = 0;
   const raws: Uint8Array[] = [], namers: ((text: (b: Uint8Array) => string) => void)[] = [];   // 【追加 0.2501】名前は書庫ごとに決めた文字コードで後で読む (P7)
@@ -264,7 +265,7 @@ async function tarEntries(total: number, read: (off: number, len: number) => Pro
     const lastB = longB || nameB;
     const isDir = type === '5' || (pax ? /[\\/]$/.test(pax) : lastB[lastB.length - 1] === 0x2F);   // 中身を読むかの見分け (名前の文字コードに依らない)
     if (!isDir) {
-      if (type === '0' || type === '7' || h[156] === 0) e.data = () => read(data, size);
+      if (type === '0' || type === '7' || h[156] === 0) { e.data = () => read(data, size); if (sliceOf) e.part = () => sliceOf(data, size); }
       else e.bad = type === '1' || type === '2' ? 'リンク' : '未対応の種類 ' + type;
     }
     out.push(e);
@@ -383,7 +384,7 @@ export async function listArchive(blob: Blob & { name?: string }, kind: Exclude<
 async function listArchiveNow(blob: Blob & { name?: string }, kind: Exclude<ArchiveKind, 'zip'>): Promise<ArchiveList> {
   if (kind === 'lzh') return lzhEntries(await readAll(blob, 'LZH 書庫'));
   if (kind === '7z') return sevenzEntries(await readAll(blob, '7z 書庫'));
-  if (kind === 'tar') return tarEntries(blob.size, async (o, l) => new Uint8Array(await blob.slice(o, o + l).arrayBuffer()));
+  if (kind === 'tar') return tarEntries(blob.size, async (o, l) => new Uint8Array(await blob.slice(o, o + l).arrayBuffer()), (o, l) => blob.slice(o, o + l));
   if (kind === 'tgz') {
     const u = await gunzip(blob);
     return tarEntries(u.length, async (o, l) => u.subarray(o, o + l));
@@ -426,10 +427,48 @@ export async function readArchive(blob: Blob & { name?: string }, base: string,
   onProgress: (done: number, total: number, path: string) => void = () => {}, password: string | null = null): Promise<ZipOpened> {   // 【変更 0.1118】password (ZIP だけ)
   const kind = archiveKind(blob.name || '');
   if (kind === 'zip' || kind === null) return ZipDelivery.read(blob, onProgress, { base, password });
+  return readOther(blob, kind, base, onProgress, false);
+}
+
+/**
+ * 【追加 0.4841】成果品として開ける書庫の種類 (起動画面の「圧縮ファイルを開く」・ドラッグ＆ドロップ・履歴)。ZIP・LZH・7z・tar・tar.gz。
+ * .gz は中身が tar のときだけ開ける (tar.gz を .gz と名付けたもの。開くときに確かめる)。ifcZIP は IFC の形の書庫なので成果品にしない。
+ * 書庫でないもの・開けない書庫 (RAR など) は null
+ */
+export function deliveryKind(name: string): ArchiveKind | null {
+  if (/\.ifczip$/i.test(name)) return null;
+  return archiveKind(name);
+}
+/** 【追加 0.4841】書庫の種類の呼び名 (画面の知らせに出す) */
+export function archiveLabel(k: ArchiveKind | null): string {
+  return k === 'lzh' ? 'LZH' : k === 'tar' ? 'tar' : k === 'gz' ? 'gz' : k === 'tgz' ? 'tar.gz' : k === '7z' ? '7z' : 'ZIP';
+}
+
+/**
+ * 【追加 0.4841】ZIP 以外の書庫 (LZH・7z・tar・tar.gz) を、納品 ZIP (ZipDelivery.read) と同じように成果品として開くための並びにする。
+ * 作者の依頼「ZIP 形式に圧縮した成果品を読み込めるように、他の形式で圧縮した場合にも読み込めるように」(2026-12-15)。
+ * 0.4821 までは、起動画面で開ける書庫は ZIP だけで、LZH・7z・tar はフォルダの中にあるときに目次を出して広げるだけだった
+ * (管理ファイルの属性・分類が付かない)。根の名前は書庫の名前 (拡張子なし)、包みの段 (PRODUCT/・成果品のフォルダごと圧縮した 1 段) は
+ * ZIP と同じ決まり (zip-delivery の wrapperOf・stripWrapper) で外す。ZIP は ZipDelivery.read に回す (password は ZIP だけ)。
+ */
+export async function readDeliveryArchive(blob: Blob & { name?: string },
+  onProgress: (done: number, total: number, path: string) => void = () => {}, password: string | null = null): Promise<ZipOpened> {
+  const kind = deliveryKind(blob.name || '');
+  if (kind === 'zip' || kind === null) return ZipDelivery.read(blob, onProgress, { password });
+  // .gz は中身が tar の成果品 (名前が .tar.gz でないもの) として読む。tar でなければ知らせる
+  return readOther(blob, kind === 'gz' ? 'tgz' : kind, zipRootName(blob.name || ''), onProgress, true);
+}
+
+async function readOther(blob: Blob & { name?: string }, kind: Exclude<ArchiveKind, 'zip'>, base: string,
+  onProgress: (done: number, total: number, path: string) => void, delivery: boolean): Promise<ZipOpened> {
   const entries = await listArchive(blob, kind);
+  if (delivery && kind === 'tgz' && !entries.length && entries.broken) {
+    forgetArchiveList();
+    throw new FormatError('gzip の中身が tar 書庫ではないため、成果品として開けません (中身が 1 つのファイルの .gz は、成果品のフォルダの中に置くと開けます)。');
+  }
   const notes: string[] = [], files: ZipFile[] = [];
   const seen = new Set<string>();
-  const work: { e: ArchiveEntry; path: string }[] = [];
+  let work: { e: ArchiveEntry; path: string }[] = [];
   let unsafe = 0, dup = 0, deep = 0, bad = 0, capped = 0, big = 0, total = 0;
   const reasons = new Set<string>();
   for (const e of entries) {
@@ -437,16 +476,27 @@ export async function readArchive(blob: Blob & { name?: string }, base: string,
     const path = cleanEntryPath(e.name);
     if (path === null) { unsafe++; continue; }
     if (path.split('/').length > ZIP_PATH_DEPTH) { deep++; continue; }
+    if (delivery && /^__MACOSX\//.test(path)) continue;   // 成果品として開くときは ZIP と同じく Mac の付け足しを除く
     if (seen.has(path.toLowerCase())) { dup++; continue; }
     seen.add(path.toLowerCase());
     work.push({ e, path });
   }
+  if (delivery) { const r = stripWrapper(work); work = r.kept; dup += r.dup; }
   for (let i = 0; i < work.length; i++) {
     const { e, path } = work[i];
     onProgress(i, work.length, path);
     if (e.bad || !e.data) { bad++; if (e.bad) reasons.add(e.bad); continue; }
     if (e.uSize > ZIP_EXPAND_BYTES) { big++; continue; }
     if (total + e.uSize > ZIP_DELIVERY_BYTES) { capped++; continue; }
+    // 【追加 0.4841】無圧縮の tar の中身は、書庫のその範囲をそのまま File にする (読まず、写さない。ZIP の無圧縮の中身と同じ。0.2101)
+    const part = e.part ? e.part() : null;
+    if (part) {
+      total += part.size;
+      const f = new File([part], path.split('/').pop() as string, { lastModified: e.mtime ?? ((blob as File).lastModified || 0) }) as ZipFile;
+      f.customPath = base + '/' + path;
+      files.push(f);
+      continue;
+    }
     let bytes: Uint8Array;
     try { bytes = await e.data(); }
     catch (err: any) {

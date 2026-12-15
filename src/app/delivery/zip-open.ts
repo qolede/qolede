@@ -9,39 +9,51 @@
 //   ・暗号化された中身・未対応の圧縮方式・危ないパス (.. や絶対パス) は飛ばして、開いたあとに知らせる。
 //   ・ZIP の中の ZIP は開かない (1 段だけ)。
 // 入口は起動画面の「ZIP を開く」・ZIP を落とす・フォルダの中の ZIP ではなく利用者が選んだ ZIP 1 つ。
+// 【変更 0.4841】ZIP 以外の書庫 (LZH (.lzh・.lha)・7z・tar・tar.gz (.tgz・中身が tar の .gz)) も同じように成果品として開く (作者の依頼)。
+//   読みは common/archive の readDeliveryArchive (包みの段の外し方は ZIP と同じ)。合言葉 (暗号化) は ZIP だけ。RAR は開かない
+//   (RAR の展開の部品 unrar は使用許諾に「RAR の圧縮を作り直すのに使わない」という条件があり、GPL と両立しない)。
 // =================================================================================================
 import { failReason } from '../../common/errors';   // 【追加 0.848】
 import { showToast } from '../base/prelude';
 import { resetAppState } from '../shell/dataset-reset';
 import { LoadCancel, folderBtn, folderPicking, loadingStatus, lockFolderBtn, startBuild, unlockFolderBtn } from './folder-scan';
-import { ZipDelivery as ZipRead } from '../../common/zip-delivery';
+import { archiveLabel, deliveryKind, readDeliveryArchive } from '../../common/archive';   // 【変更 0.4841】ZIP 以外の書庫も
 import { ZipReader } from '../../common/zip';   // 【追加 0.1118】
 import { askZipPassword } from './zip-password';
 import { RecentOpen } from '../shell/recent-open';   // 【追加 0.929】
 
+// 【追加 0.4841】選ぶ画面に出す書庫の種類 (拡張子と MIME)。.tar.gz は .gz で選べる
+const PICK_ACCEPT: Record<string, string[]> = {
+  'application/zip': ['.zip'], 'application/x-7z-compressed': ['.7z'], 'application/x-lzh-compressed': ['.lzh', '.lha'],
+  'application/x-tar': ['.tar'], 'application/gzip': ['.tgz', '.gz'],
+};
+const INPUT_ACCEPT = '.zip,.7z,.lzh,.lha,.tar,.tgz,.gz,application/zip';
+
 export const ZipOpen = {
-  isZipName: ZipRead.isZipName,
+  /** 【変更 0.4841】成果品として開ける書庫の名前か (ZIP・LZH・7z・tar・tar.gz・.gz)。0.4821 までは isZipName (.zip だけ) */
+  isArchiveName: (name: string) => deliveryKind(name) !== null,
   // 起動画面から開く (フォルダを選んだときと同じ流れ: ボタンを止める → 読む → startBuild)
   // 【変更 0.929】handle は ZIP の扱い口 (選ぶ画面・ドラッグ＆ドロップ・履歴から)。組み上がったら「最近開いた成果品」に残す。無ければ null
   async open(zip: File, handle: any = null) {
     lockFolderBtn();
     folderBtn.hidden = true;
     resetAppState();
-    loadingStatus.innerText = 'ZIP の目次を読んでいます...';
+    const label = archiveLabel(deliveryKind(zip.name));   // 【追加 0.4841】知らせに出す書庫の種類
+    loadingStatus.innerText = label + ' の目次を読んでいます...';
     LoadCancel.begin();   // 【追加 0.960】展開の 1 件ごとに中止を確かめる
     let t0 = performance.now(), last = 0;
     try {
       // 【追加 0.1118】暗号化した中身があれば、展開の前に合言葉を聞く (delivery/zip-password)
-      const password = await askZipPassword(zip, await ZipReader.listEntriesOfBlob(zip), zip.name);
-      const r = await ZipRead.read(zip, (i, n, p) => {
+      const password = deliveryKind(zip.name) === 'zip' ? await askZipPassword(zip, await ZipReader.listEntriesOfBlob(zip), zip.name) : null;
+      const r = await readDeliveryArchive(zip, (i, n, p) => {
         LoadCancel.check();
         const now = performance.now();
         if (now - last < 150) return;
         last = now;
-        loadingStatus.innerText = 'ZIP を展開中: ' + i.toLocaleString('ja-JP') + ' / ' + n.toLocaleString('ja-JP') + ' 件 (' + Math.floor((now - t0) / 1000) + ' 秒)' + (p ? '\n' + p : '');
-      }, { password });
+        loadingStatus.innerText = label + ' を展開中: ' + i.toLocaleString('ja-JP') + ' / ' + n.toLocaleString('ja-JP') + ' 件 (' + Math.floor((now - t0) / 1000) + ' 秒)' + (p ? '\n' + p : '');
+      }, password);
       if (!r.files.length) {
-        loadingStatus.innerText = 'ZIP の中に開けるファイルがありませんでした。' + (r.notes.length ? '\n' + r.notes.join('。') : '');
+        loadingStatus.innerText = label + ' の中に開けるファイルがありませんでした。' + (r.notes.length ? '\n' + r.notes.join('。') : '');
         unlockFolderBtn();
         return;
       }
@@ -49,16 +61,16 @@ export const ZipOpen = {
       setTimeout(() => {
         RecentOpen.expect(handle);   // 【追加 0.929】
         startBuild(r.files);
-        if (r.notes.length) showToast('ZIP: ' + r.notes.join('。'), 'warning');
+        if (r.notes.length) showToast(label + ': ' + r.notes.join('。'), 'warning');
       }, 50);
     } catch (err: any) {
       if (LoadCancel.handled(err)) return;   // 【追加 0.960】
       console.error(err);
-      loadingStatus.innerText = 'ZIP を開けませんでした。\n' + failReason(err);   // 【変更 0.848】理由の言い回しは種類で揃える (N5)
+      loadingStatus.innerText = label + ' を開けませんでした。\n' + failReason(err);   // 【変更 0.848】理由の言い回しは種類で揃える (N5)
       unlockFolderBtn();
     }
   },
-  // 「ZIP を開く」: ファイルを選ぶ画面を出す
+  // 「ZIP を開く」: ファイルを選ぶ画面を出す。【変更 0.4841】ZIP 以外の書庫 (LZH・7z・tar・tar.gz) も選べる
   // 【変更 0.704】選ぶ画面を出す前から読み込みの鍵 (lockFolderBtn) を取り、取り消し・失敗では外す。0.701 までは選ぶ画面と getFile() を
   // 待つ間は鍵を取らず、その間に別のフォルダや ZIP を開き始めると、後から届いた古い選択も初期化と読み込みを始めた (0.680 のレビューの ZIP 選択の競合)
   async pick() {
@@ -68,11 +80,11 @@ export const ZipOpen = {
       let file: File;
       let handle: any = null;
       try {
-        const [h] = await w.showOpenFilePicker({ multiple: false, types: [{ description: 'ZIP の電子納品物', accept: { 'application/zip': ['.zip'] } }] });
+        const [h] = await w.showOpenFilePicker({ multiple: false, types: [{ description: '圧縮した電子納品物 (ZIP・7z・LZH・tar・tar.gz)', accept: PICK_ACCEPT }] });
         file = await h.getFile();
         handle = h;   // 【追加 0.929】
       } catch (err: any) {
-        if (!err || err.name !== 'AbortError') { console.error(err); loadingStatus.innerText = 'ZIP を開けませんでした。'; }
+        if (!err || err.name !== 'AbortError') { console.error(err); loadingStatus.innerText = '圧縮ファイルを開けませんでした。'; }
         unlockFolderBtn();
         return;
       }
@@ -85,7 +97,7 @@ export const ZipOpen = {
     lockFolderBtn();
     const input = document.createElement('input');
     input.type = 'file';
-    input.accept = '.zip,application/zip';
+    input.accept = INPUT_ACCEPT;
     let settled = false;   // 選ばれたか、取り消されたか (鍵を外すのは 1 回だけ)
     const release = () => { if (!settled) { settled = true; unlockFolderBtn(); } };
     input.addEventListener('cancel', release);
