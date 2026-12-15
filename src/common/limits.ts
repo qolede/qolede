@@ -252,6 +252,9 @@ export const DATA_TREE_BYTES = mb(20);              // JSON・NDJSON・XML を�
 export const DATA_TREE_JSON_BYTES = mb(64);         // 【追加 0.2871】JSON・NDJSON を木にする大きさ (0.2870 までは 20 MB。53 MB・360 万行の JSON を木にできた)
 export const DATA_TREE_YAML_BYTES = mb(5);          // YAML を木にする大きさ
 export const DATA_TREE_OPEN_ALL_ROWS = 20000;        // 「すべて開く」で作る行の数
+// 【追加 0.4901】木の枝を開く深さの上限 (段の数)。1 段で要素が 2 つ入れ子になるので、Chrome は 800 段ほど (要素の入れ子 1,600) を描くと
+//   タブごと落ちた (「すべて開く」で 850 段の JSON。85 回目のコード全体レビュー、誤り・安定 1/2)。ふつうの JSON・XML・YAML は数十段まで
+export const DATA_TREE_OPEN_DEPTH = 256;
 export const DATA_TREE_OPEN_FIRST_ROWS = 2000;       // 最初に上の段の枝を開くときに作る行の数
 export const DATA_TREE_WALK_NODES = 300000;          // 検索で辿る節の数
 export const DATA_TREE_HITS = 5000;                  // 検索で拾う件数
