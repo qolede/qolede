@@ -19,7 +19,7 @@
 import { decodeShortText, sjisStrict, utf8LooksLikeSjisKana } from './text-encoding';   // 【追加 0.2501】書庫の名前の文字コード (P7)
 import { FormatError, UserError } from './errors';
 import { ignored } from './ignore';
-import { ARCHIVE_READ_BYTES, LZH_L3_HEADER_BYTES, ZIP_DELIVERY_BYTES, ZIP_ENTRIES, ZIP_EXPAND_BYTES, ZIP_PATH_DEPTH } from './limits';
+import { ARCHIVE_COPY_BYTES, ARCHIVE_COPY_CHUNK, ARCHIVE_COPY_TOTAL, ARCHIVE_READ_BYTES, LZH_L3_HEADER_BYTES, ZIP_DELIVERY_BYTES, ZIP_ENTRIES, ZIP_EXPAND_BYTES, ZIP_PATH_DEPTH } from './limits';
 import { ZipDelivery, cleanEntryPath, stripWrapper, zipRootName } from './zip-delivery';
 import type { ZipFile, ZipOpened } from './zip-delivery';
 import { crc16, lh1Decode, lh5Decode } from './lh5';
@@ -29,7 +29,7 @@ import { crc32 } from './crc32';   // 【追加 0.1301】
 import type { SevenzOut } from './sevenz';
 import { rarExtract, rarList } from './rar';   // 【追加 0.4842】
 import type { RarOut } from './rar';
-import { discList } from './disc-image';   // 【追加 0.4843】
+import { discList, discReader } from './disc-image';   // 【追加 0.4843】 【変更 0.4941】discReader (小さな読みを塊でまとめる) を tar の目次にも
 import { mbText } from './size-text';   // 【追加 0.1991】
 
 export type ArchiveKind = 'zip' | 'lzh' | 'tar' | 'gz' | 'tgz' | '7z' | 'rar' | 'iso';   // 【変更 0.1193】7z 【変更 0.4842】rar 【変更 0.4843】iso (CD・DVD・BD のイメージ)
@@ -44,6 +44,7 @@ interface ArchiveEntry {
   bad?: string;          // 取り出せない理由 (未対応の方式など)
   data?: () => Promise<Uint8Array>;
   part?: () => Blob;     // 【追加 0.4841】中身が書庫のファイルの一続きの範囲 (無圧縮の tar) なら、その範囲。取り出しで読まず、写さずに File にする
+  range?: [number, number];   // 【追加 0.4941】part が書庫の 1 つの範囲そのものなら、その [位置, 長さ] (小さなものはまとめて読んで写す。ARCHIVE_COPY_BYTES)
 }
 export type ArchiveList = ArchiveEntry[] & { omitted?: number; broken?: number };
 
@@ -271,7 +272,7 @@ async function tarEntries(total: number, read: (off: number, len: number) => Pro
     const lastB = longB || nameB;
     const isDir = type === '5' || (pax ? /[\\/]$/.test(pax) : lastB[lastB.length - 1] === 0x2F);   // 中身を読むかの見分け (名前の文字コードに依らない)
     if (!isDir) {
-      if (type === '0' || type === '7' || h[156] === 0) { e.data = () => read(data, size); if (sliceOf) e.part = () => sliceOf(data, size); }
+      if (type === '0' || type === '7' || h[156] === 0) { e.data = () => read(data, size); if (sliceOf) { e.part = () => sliceOf(data, size); e.range = [data, size]; } }
       else e.bad = type === '1' || type === '2' ? 'リンク' : '未対応の種類 ' + type;
     }
     out.push(e);
@@ -392,7 +393,9 @@ async function listArchiveNow(blob: Blob & { name?: string }, kind: Exclude<Arch
   if (kind === '7z') return sevenzEntries(await readAll(blob, '7z 書庫'));
   if (kind === 'rar') return rarEntries(await readAll(blob, 'RAR 書庫'));   // 【追加 0.4842】
   if (kind === 'iso') return discEntries(blob);   // 【追加 0.4843】丸ごとは読まない
-  if (kind === 'tar') return tarEntries(blob.size, async (o, l) => new Uint8Array(await blob.slice(o, o + l).arrayBuffer()), (o, l) => blob.slice(o, o + l));
+  // 【変更 0.4941】tar の頭 (512 バイト) は 64 KB の塊でまとめて読む (common/disc-image の discReader)。0.4940 までは 1 件ずつ blob.slice で読み、
+  // 小さなファイルが 2 万件の tar を成果品として開くと Chrome で目次だけで 11.8 秒かかった (速さのレビュー 8 巡目 1 回目の R2)
+  if (kind === 'tar') return tarEntries(blob.size, discReader(blob), (o, l) => blob.slice(o, o + l));
   if (kind === 'tgz') {
     const u = await gunzip(blob);
     return tarEntries(u.length, async (o, l) => u.subarray(o, o + l));
@@ -444,8 +447,12 @@ async function discEntries(blob: Blob): Promise<ArchiveList> {
       if (it.bad) e.bad = it.bad;
       else {
         const inline = it.inline, ext = it.extents || [];
-        const part = () => inline ? new Blob([inline as BlobPart]) : new Blob(ext.map(x => x.zero ? new Blob([new Uint8Array(x.len)]) : blob.slice(x.off, x.off + x.len)));
+        // 【変更 0.4941】範囲が 1 つ (ほとんどのファイル) なら切り出しをそのまま渡す (包みの Blob を作らない。Blob は作るたびにブラウザーの
+        // 台帳に載るので、2 万件のイメージでは数が効く)
+        const part = () => inline ? new Blob([inline as BlobPart]) : ext.length === 1 && !ext[0].zero ? blob.slice(ext[0].off, ext[0].off + ext[0].len)
+          : new Blob(ext.map(x => x.zero ? new Blob([new Uint8Array(x.len)]) : blob.slice(x.off, x.off + x.len)));
         e.part = part;
+        if (!inline && ext.length === 1 && !ext[0].zero) e.range = [ext[0].off, ext[0].len];
         e.data = async () => {
           if (it.size > ZIP_EXPAND_BYTES) throw Object.assign(new UserError('大きさの上限を超えました。'), { tooLarge: true });
           return new Uint8Array(await part().arrayBuffer());
@@ -532,6 +539,7 @@ async function readOther(blob: Blob & { name?: string }, kind: Exclude<ArchiveKi
   const seen = new Set<string>();
   let work: { e: ArchiveEntry; path: string }[] = [];
   let unsafe = 0, dup = 0, deep = 0, bad = 0, capped = 0, big = 0, total = 0;
+  let copied = 0, bulk: ((off: number, len: number) => Promise<Uint8Array>) | null = null;   // 【追加 0.4941】写した合計と、まとめて読む読み手
   const reasons = new Set<string>();
   for (const e of entries) {
     if (e.dir) continue;
@@ -550,6 +558,20 @@ async function readOther(blob: Blob & { name?: string }, kind: Exclude<ArchiveKi
     if (e.bad || !e.data) { bad++; if (e.bad) reasons.add(e.bad); continue; }
     // 【追加 0.4841】無圧縮の tar の中身は、書庫のその範囲をそのまま File にする (読まず、写さない。ZIP の無圧縮の中身と同じ。0.2101)
     // 【変更 0.4843】CD・DVD・BD のイメージの中身も同じ。メモリーを使わないので、展開の上限 (1 件・合計) に数えない (DVD の動画・BD の大きな図面も開く)
+    // 【変更 0.4941】小さなもの (ARCHIVE_COPY_BYTES 以下、合計 ARCHIVE_COPY_TOTAL まで) は、書庫を 1 MB の塊でまとめて読んで写す
+    // (切り出しの File は Chrome で 1 つ 0.4 ms かかる。速さのレビュー 8 巡目 1 回目の R3)
+    if (e.range && e.range[1] <= ARCHIVE_COPY_BYTES && copied + e.range[1] <= ARCHIVE_COPY_TOTAL) {
+      let bytes: Uint8Array | null = null;
+      try { bytes = await (bulk ??= discReader(blob, ARCHIVE_COPY_CHUNK, 4))(e.range[0], e.range[1]); }
+      catch (err) { ignored('まとめて読めなければ切り出しにする', err); }
+      if (bytes) {
+        copied += bytes.length;
+        const f = new File([bytes as BlobPart], path.split('/').pop() as string, { lastModified: e.mtime ?? ((blob as File).lastModified || 0) }) as ZipFile;
+        f.customPath = base + '/' + path;
+        files.push(f);
+        continue;
+      }
+    }
     const part = e.part ? e.part() : null;
     if (part) {
       const f = new File([part], path.split('/').pop() as string, { lastModified: e.mtime ?? ((blob as File).lastModified || 0) }) as ZipFile;

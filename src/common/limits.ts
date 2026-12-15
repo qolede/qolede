@@ -152,6 +152,14 @@ export const LZH_L3_HEADER_BYTES = mb(1);           // 【追加 0.1427】LZH �
 export const ARCHIVE_READ_BYTES = mb(1024);         // 【追加 0.959】フォルダの中の LZH・tar・gz を開くとき、書庫を丸ごと読む・gz を展開する大きさの上限
 export const DISC_DIR_BYTES = mb(64);              // 【追加 0.4843】CD・DVD・BD のイメージの 1 つのフォルダの目次 (・UDF の VAT) を読む大きさの上限 (壊れたイメージの大きな数で読み過ぎない)
 export const DISC_SUSP_BYTES = 65536;                // 【追加 0.4843】Rock Ridge の続き (CE) の 1 か所の大きさの上限
+export const DISC_READ_CHUNK = 65536;                // 【追加 0.4941】CD・DVD・BD のイメージの目次を読むとき、小さな読みをまとめる塊の大きさ
+export const DISC_READ_CHUNKS = 128;                 // 【追加 0.4941】覚えておく塊の数 (64 KB × 128 = 8 MB)
+// 【追加 0.4941】書庫・イメージを成果品として開くとき、中身が書庫の一続きの範囲 (無圧縮) でも、小さなものは切り出し (Blob.slice) にせずバイト列を写して File にする。
+// 利用者のファイルの切り出しから作った File は、Chrome では 1 つ 0.4 ms ほどブラウザー側の台帳に載せる手間がかかり (2 万件で 8 秒、最初の読みがその後ろで待つ)、
+// バイト列からの File は 2 万件で 0.2 秒 (速さのレビュー 8 巡目 1 回目の R3)。写真のような大きなものは今までどおり切り出す (メモリーに抱えない)
+export const ARCHIVE_COPY_BYTES = 262144;             // 写す 1 件の大きさの上限 (256 KB)
+export const ARCHIVE_COPY_TOTAL = mb(256);           // 写す合計の上限
+export const ARCHIVE_COPY_CHUNK = mb(1);             // 写すために書庫をまとめて読む塊の大きさ
 export const ZIP_PATH_DEPTH = 128;                   // 【追加 0.704】納品 ZIP で開くパスの階層の数 (ツリーを作る再帰の深さ。Windows のパスの長さ 260 文字では 130 階層に届かない)
 
 // ---- CAD ----
