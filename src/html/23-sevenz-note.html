@@ -4,7 +4,7 @@
 
      ・zesven 3.2.0 (MIT OR Apache-2.0。Andrey Akinshin、https://github.com/AndreyAkinshin/zesven) と、その中の LZMA・LZMA2 (lzma-rust2、Apache-2.0)・
        PPMd (ppmd-rust、MIT-0)・BZip2 (libbz2-rs-sys、bzip2-1.0.6)・Deflate (flate2 + zlib-rs、MIT・Zlib) を、rust/sevenz の接続部と一緒に Rust で
-       WebAssembly にしたもの (sevenz.wasm、495,019 バイト、SHA-256 30e4fe2eefcc3f13dab72bd5c0bdf8ef831b3cfa0adb9d94b6ce175913126b35。使う crate の版は rust/Cargo.lock)。
+       WebAssembly にしたもの (sevenz.wasm、500,556 バイト、SHA-256 53593db63379fe69705a0d46def002745435a12a76a4b12a7ed86c31b7042fea。使う crate の版は rust/Cargo.lock)。
        並列 (rayon)・AES (暗号化)・wasm-bindgen の部分は使っていない。二つ以上から選べる許諾は、GPL-3.0 と両立する MIT などを選んだ。
 
      使用許諾の全文 (同じ文のものはまとめた):
@@ -324,7 +324,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
----- lzma-rust2 0.15.8 (Apache-2.0) ----
+---- lzma-rust2 0.15.8 (Apache-2.0。rust/patches/lzma-rust2 で直したもの (README_qolede.txt)) ----
 
 Apache License
                            Version 2.0, January 2004
