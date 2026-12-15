@@ -160,6 +160,7 @@ export const DISC_READ_CHUNKS = 128;                 // 【追加 0.4941】覚�
 export const ARCHIVE_COPY_BYTES = 262144;             // 写す 1 件の大きさの上限 (256 KB)
 export const ARCHIVE_COPY_TOTAL = mb(256);           // 写す合計の上限
 export const ARCHIVE_COPY_CHUNK = mb(1);             // 写すために書庫をまとめて読む塊の大きさ
+export const ARCHIVE_YIELD_MS = 50;                  // 【追加 0.4961】書庫を成果品として開くとき、画面へ手を離す間隔 (ミリ秒)
 export const ZIP_PATH_DEPTH = 128;                   // 【追加 0.704】納品 ZIP で開くパスの階層の数 (ツリーを作る再帰の深さ。Windows のパスの長さ 260 文字では 130 階層に届かない)
 
 // ---- CAD ----

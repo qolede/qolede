@@ -5,7 +5,8 @@
 //   ・暗号化された中身・未対応の圧縮方式・危ないパス (.. や絶対パス) は飛ばして、知らせの文を返す。ZIP の中の ZIP は開かない。
 // 画面の部分 (起動画面のボタン・落とす・読み込みへの引き渡し) は src/app/delivery/zip-open.ts。ほかの分野を import しない。
 // =================================================================================================
-import { ARCHIVE_COPY_BYTES, ZIP_DELIVERY_BYTES, ZIP_ENTRIES, ZIP_EXPAND_BYTES, ZIP_PATH_DEPTH } from './limits';
+import { ARCHIVE_COPY_BYTES, ARCHIVE_YIELD_MS, ZIP_DELIVERY_BYTES, ZIP_ENTRIES, ZIP_EXPAND_BYTES, ZIP_PATH_DEPTH } from './limits';
+import { yieldToMain } from './yield-main';   // 【追加 0.4961】
 import { ZipReader } from './zip';
 import type { ZipEntry, ZipWindow } from './zip';
 import { mbText } from './size-text';   // 【追加 0.1991】
@@ -112,9 +113,12 @@ export const ZipDelivery = {
     let total = 0, enc = 0, bad = 0, capped = 0, big = 0, wrongPw = 0;
     const lastModified = (zip as File).lastModified || 0;
     const win: ZipWindow = { start: 0, buf: null };   // 【追加 0.2101】書庫の続きをまとめて読んだ範囲 (ZipReader.extractOfBlobWindow)
+    let lastYield = performance.now();
     for (let i = 0; i < work.length; i++) {
       const { path } = work[i];
       let e = work[i].e;
+      // 【追加 0.4961】50 ms ごとに画面へ手を離す (無圧縮の中身の CRC の確かめはまとめて読んだ範囲の中で続けて回り、2 万件の ZIP で 0.2 秒止まった)
+      if (performance.now() - lastYield > ARCHIVE_YIELD_MS) { await yieldToMain(); lastYield = performance.now(); }
       onProgress(i, work.length, path);
       if (e.encrypted) { if (!opts.password) { enc++; continue; } e = { ...e, password: opts.password }; }   // 【変更 0.1118】合言葉があれば解く
       // 【変更 0.704】展開の残りの量を渡し、大きさの記録が 0 (分からない) のものも合計の上限で止める。0.701 までは記録の大きさだけで

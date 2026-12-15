@@ -19,7 +19,7 @@
 import { decodeShortText, sjisStrict, utf8LooksLikeSjisKana } from './text-encoding';   // 【追加 0.2501】書庫の名前の文字コード (P7)
 import { FormatError, UserError } from './errors';
 import { ignored } from './ignore';
-import { ARCHIVE_COPY_BYTES, ARCHIVE_COPY_CHUNK, ARCHIVE_COPY_TOTAL, ARCHIVE_READ_BYTES, LZH_L3_HEADER_BYTES, ZIP_DELIVERY_BYTES, ZIP_ENTRIES, ZIP_EXPAND_BYTES, ZIP_PATH_DEPTH } from './limits';
+import { ARCHIVE_COPY_BYTES, ARCHIVE_COPY_CHUNK, ARCHIVE_COPY_TOTAL, ARCHIVE_READ_BYTES, ARCHIVE_YIELD_MS, LZH_L3_HEADER_BYTES, ZIP_DELIVERY_BYTES, ZIP_ENTRIES, ZIP_EXPAND_BYTES, ZIP_PATH_DEPTH } from './limits';
 import { ZipDelivery, cleanEntryPath, stripWrapper, zipRootName } from './zip-delivery';
 import type { ZipFile, ZipOpened } from './zip-delivery';
 import { crc16, lh1Decode, lh5Decode } from './lh5';
@@ -31,6 +31,7 @@ import { rarExtract, rarList } from './rar';   // 【追加 0.4842】
 import type { RarOut } from './rar';
 import { discList, discReader } from './disc-image';   // 【追加 0.4843】 【変更 0.4941】discReader (小さな読みを塊でまとめる) を tar の目次にも
 import { mbText } from './size-text';   // 【追加 0.1991】
+import { yieldToMain } from './yield-main';   // 【追加 0.4961】
 
 export type ArchiveKind = 'zip' | 'lzh' | 'tar' | 'gz' | 'tgz' | '7z' | 'rar' | 'iso';   // 【変更 0.1193】7z 【変更 0.4842】rar 【変更 0.4843】iso (CD・DVD・BD のイメージ)
 
@@ -84,7 +85,7 @@ function archiveNameMode(names: Uint8Array[]): (b: Uint8Array) => string {
   const u8s = legacy.map(b => { try { return new TextDecoder('utf-8', { fatal: true }).decode(b); } catch { return null; } });
   const sjs = legacy.map(sjisStrict);
   const allU = u8s.every(t => t !== null), allS = sjs.every(t => t !== null);
-  if (allU && !(allS && u8s.every(t => utf8LooksLikeSjisKana(t as string)))) return b => new TextDecoder('utf-8').decode(b);
+  if (allU && !(allS && u8s.every(t => utf8LooksLikeSjisKana(t as string)))) { const u8 = new TextDecoder('utf-8'); return b => u8.decode(b); }   // 【変更 0.4961】読み手は 1 つ
   if (allS) return b => (sjis || (sjis = new TextDecoder('shift_jis'))).decode(b);
   return nameText;
 }
@@ -552,8 +553,12 @@ async function readOther(blob: Blob & { name?: string }, kind: Exclude<ArchiveKi
     work.push({ e, path });
   }
   if (delivery) { const r = stripWrapper(work); work = r.kept; dup += r.dup; }
+  let lastYield = performance.now();
   for (let i = 0; i < work.length; i++) {
     const { e, path } = work[i];
+    // 【追加 0.4961】50 ms ごとに画面へ手を離す (進み具合の表示・「中止」・Esc を通す)。LZH の展開 (lh5Decode) や写しは同期の処理で、
+    // 0.4960 までは 80 MB の LZH を成果品として開くと 1.1 秒、上限の 1 GB では十数秒、画面が止まって中止も効かなかった (速さのレビュー 8 巡目 2 回目の R1)
+    if (performance.now() - lastYield > ARCHIVE_YIELD_MS) { await yieldToMain(); lastYield = performance.now(); }
     onProgress(i, work.length, path);
     if (e.bad || !e.data) { bad++; if (e.bad) reasons.add(e.bad); continue; }
     // 【追加 0.4841】無圧縮の tar の中身は、書庫のその範囲をそのまま File にする (読まず、写さない。ZIP の無圧縮の中身と同じ。0.2101)

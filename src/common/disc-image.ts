@@ -110,7 +110,9 @@ function isoDate(b: Uint8Array, o: number): number | undefined {
   const ms = Date.UTC(y, mo - 1, d, b[o + 3], b[o + 4], b[o + 5]) - tz * 15 * 60000;
   return Number.isFinite(ms) ? ms : undefined;
 }
-const ucs2 = (b: Uint8Array) => new TextDecoder('utf-16be').decode(b.subarray(0, b.length & ~1));
+// 【変更 0.4961】読み手は 1 つを使い回す (名前ごとに作っていた。2 万件で 30 ms ほど。速さのレビュー 8 巡目 2 回目の R2)
+let utf16be: TextDecoder | null = null, latin1: TextDecoder | null = null;
+const ucs2 = (b: Uint8Array) => (utf16be ??= new TextDecoder('utf-16be')).decode(b.subarray(0, b.length & ~1));
 const stripVersion = (s: string) => s.replace(/;\d*$/, '').replace(/\.$/, '');
 /** 基本の名前 (バイト列) から版 (;1) と末尾の . を外す */
 function stripVersionBytes(b: Uint8Array): Uint8Array {
@@ -278,7 +280,7 @@ function ostaName(b: Uint8Array): string {
   if (!b.length) return '';
   const c = b[0], s = b.subarray(1);
   if (c === 16 || c === 255) return ucs2(s);
-  return new TextDecoder('latin1').decode(s);
+  return (latin1 ??= new TextDecoder('latin1')).decode(s);
 }
 
 interface Part { start: number; len: number }
