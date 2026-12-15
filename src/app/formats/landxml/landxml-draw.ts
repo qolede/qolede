@@ -72,7 +72,21 @@ const CG_DOTS = 5000;              // 【追加 0.506】座標点がこれより
 const GRID_MAX = LANDXML_GRID_LINES;              // 【追加 0.506】目盛りの線の数の上限
 const kids = (el: Element, name: string) => Array.from(el.children).filter(c => c.localName === name);
 const kid = (el: Element, name: string) => kids(el, name)[0] || null;
-const all = (el: Element | Document, name: string) => Array.from(el.getElementsByTagName('*')).filter(c => c.localName === name);
+// 【変更 0.4761】文書の全体から引くときは、要素を名前ごとに分けた表を文書ごとに 1 度だけ作って使い回す。
+//   0.4741 までは呼ぶたびに全部の要素を配列に写して名前で選んでいた (1 つの図で 10 回ほど。5.8 MB の LandXML の縮小画像で 0.08 秒)。
+//   選ばれる要素と順は同じ (localName が等しいもの・文書の順)。読み込んだ文書は書き換えない
+const byName = new WeakMap<Document, Map<string, Element[]>>();
+const all = (el: Element | Document, name: string): Element[] => {
+  if (el.nodeType !== 9) return Array.from(el.getElementsByTagName('*')).filter(c => c.localName === name);
+  const doc = el as Document;
+  let m = byName.get(doc);
+  if (!m) {
+    m = new Map();
+    for (const c of Array.from(doc.getElementsByTagName('*'))) { const l = m.get(c.localName); if (l) l.push(c); else m.set(c.localName, [c]); }
+    byName.set(doc, m);
+  }
+  return (m.get(name) || []).slice();
+};
 const nums = (t: string | null | undefined) => (t || '').trim().split(/[\s,]+/).filter(Boolean).map(Number);
 const fin = (n: number) => typeof n === 'number' && isFinite(n);
 // 「北 東」の並びの座標を [東, 北] にする

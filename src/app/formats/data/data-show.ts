@@ -217,15 +217,27 @@ export const DataShow = {
     let n = 0, depth = 0, cut = false;
     // 【修正 0.875】子は番号で 1 つずつ読み、上限に届いたら次の子を読む前に止める。0.874 までは枝の子を全部積んでから上限を見たので、
     // 1,000 件を超える配列の「読まれた番号の子だけを作る」(0.785) が効かず、属性の欄を出すだけで全部の子を作った (0.848 のレビュー B5)
-    const st: { ks: DataNode[]; i: number; d: number }[] = [{ ks: p.top, i: 0, d: 1 }];
+    // 【変更 0.4761】XML の節で、まだ子の欄 (DataNode) を作っていない所は DOM の子をそのまま数える。
+    //   0.4741 までは数えるだけのために全部の節の欄 (道筋の文字・同じ名前の数の表) を作っていた (LandXML 5.8 MB で 0.16 秒)。
+    //   数える節・順・深さは同じ (子は Xml.kids、枝は isBranch と同じ「葉の文字が無い要素か文書」)
+    type Frame = { ks: DataNode[]; i: number; d: number; dom: false } | { ks: Node[]; i: number; d: number; dom: true };
+    const domKids = (v: Node) => { const ks = Xml.kids(v); return (v.nodeType === 9 || (v.nodeType === 1 && !(ks.length === 0 || (ks.length === 1 && (ks[0].nodeType === 3 || ks[0].nodeType === 4))))) ? ks : null; };
+    const st: Frame[] = [{ ks: p.top, i: 0, d: 1, dom: false }];
     while (st.length) {
       const f = st[st.length - 1];
       if (f.i >= f.ks.length) { st.pop(); continue; }
       if (n >= DataTreeState.WALK_MAX) { n++; cut = true; break; }
-      const e = f.ks[f.i++];
       n++;
       if (f.d > depth) depth = f.d;
-      if (DataRead.isBranch(e)) st.push({ ks: DataRead.kids(e), i: 0, d: f.d + 1 });
+      if (f.dom) {
+        const ks = domKids(f.ks[f.i++]);
+        if (ks) st.push({ ks, i: 0, d: f.d + 1, dom: true });
+        continue;
+      }
+      const e = f.ks[f.i++];
+      if (!DataRead.isBranch(e)) continue;
+      if (!e.kc && e.v instanceof Node) st.push({ ks: Xml.kids(e.v), i: 0, d: f.d + 1, dom: true });
+      else st.push({ ks: DataRead.kids(e), i: 0, d: f.d + 1, dom: false });
     }
     return { fmt: p.landxml ? 'LandXML (3 次元設計データの XML)' : FMT_NAME[p.fmt], nodes: n, depth, cut };   // 【変更 0.479】LandXML
   }
