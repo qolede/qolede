@@ -227,7 +227,12 @@ async function isoList(read: Reader, pvd: Uint8Array, joliet: Uint8Array | null,
         u.set(pre); if (pre.length) u[pre.length] = 0x2F; u.set(me, pre.length + (pre.length ? 1 : 0));
         path = u;
       }
-      if (out.items.length >= limit) { out.omitted++; continue; }
+      if (out.items.length >= limit) {
+        out.omitted++;
+        // 【修正 0.4981】複数の範囲に分けたファイルの続きのレコードは、別のファイルに数えない (S2)
+        while (!isDir && recs[i].flags & 0x80 && i + 1 < recs.length) i++;
+        continue;
+      }
       const item: DiscItem = typeof path === 'string' ? { name: path, dir: isDir, size: 0, mtime: rec.date } : { raw: path, dir: isDir, size: 0, mtime: rec.date };
       if (isDir) {
         out.items.push(item);
@@ -463,7 +468,12 @@ async function udfList(read: Reader, size: number, limit: number): Promise<DiscL
       else if (c.fileType !== 5 && c.fileType !== 0) item.bad = '未対応の種類 ' + c.fileType;
       else if (c.inline) item.inline = c.inline.slice(0, c.size);
       else {
-        try { item.extents = fileExtents(u, c); } catch (e) { item.bad = '範囲が読めない'; console.warn('UDF のファイルの範囲が読めません:', path, e); }
+        try {
+          item.extents = fileExtents(u, c);
+          // 【追加 0.4981】記録されていない (0 で埋める) 所がイメージより大きいものは壊れている (File Entry の大きさが壊れたもの。S1)
+          const zero = item.extents.reduce((a, x) => a + (x.zero ? x.len : 0), 0);
+          if (zero > size) { item.bad = '大きさが壊れている'; item.extents = undefined; }
+        } catch (e) { item.bad = '範囲が読めない'; console.warn('UDF のファイルの範囲が読めません:', path, e); }
       }
       out.items.push(item);
     }

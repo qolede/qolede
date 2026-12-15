@@ -434,6 +434,19 @@ async function sevenzEntries(u8: Uint8Array): Promise<ArchiveList> {
   return out;
 }
 
+/** 【追加 0.4981】len バイトの 0 の Blob。1 MB の 0 の塊を並べて作る (大きな配列を取らない)。0.4980 までは new Uint8Array(len) で、
+ *  記録されていない所 (UDF の割り付けたが書いていない範囲) の大きなファイルや、大きさの壊れたイメージで、数 GB の配列を取ろうとして
+ *  タブのメモリーが尽きた (誤り・安定性のレビュー 8 巡目 1 回目の S1。壊したイメージで見つけた) */
+let zeroChunk: Blob | null = null;
+function zeroBlob(len: number): Blob {
+  const C = 1 << 20;
+  if (len <= C) return new Blob([new Uint8Array(len)]);
+  const z = (zeroChunk ??= new Blob([new Uint8Array(C)]));
+  const parts: Blob[] = new Array(Math.floor(len / C)).fill(z);
+  if (len % C) parts.push(z.slice(0, len % C));
+  return new Blob(parts);
+}
+
 /** 【追加 0.4843】CD・DVD・BD のイメージ (ISO 9660・Joliet・Rock Ridge・UDF) の目次 (common/disc-image)。中身はイメージのその範囲を
  *  そのまま File にする (読まず、写さない。無圧縮の tar と同じ)。名前が Unicode でないもの (ISO 9660 の基本の名前・Rock Ridge) は、
  *  イメージごとに文字コード (UTF-8・Shift_JIS) を決めて読む */
@@ -451,7 +464,7 @@ async function discEntries(blob: Blob): Promise<ArchiveList> {
         // 【変更 0.4941】範囲が 1 つ (ほとんどのファイル) なら切り出しをそのまま渡す (包みの Blob を作らない。Blob は作るたびにブラウザーの
         // 台帳に載るので、2 万件のイメージでは数が効く)
         const part = () => inline ? new Blob([inline as BlobPart]) : ext.length === 1 && !ext[0].zero ? blob.slice(ext[0].off, ext[0].off + ext[0].len)
-          : new Blob(ext.map(x => x.zero ? new Blob([new Uint8Array(x.len)]) : blob.slice(x.off, x.off + x.len)));
+          : new Blob(ext.map(x => x.zero ? zeroBlob(x.len) : blob.slice(x.off, x.off + x.len)));
         e.part = part;
         if (!inline && ext.length === 1 && !ext[0].zero) e.range = [ext[0].off, ext[0].len];
         e.data = async () => {

@@ -8,6 +8,7 @@
 // =================================================================================================
 import { errorDetail, FormatError, UserError } from './errors';   // 【変更 0.1971】errorDetail
 import { ignored } from './ignore';
+import { ARCHIVE_WASM_KEEP_BYTES } from './limits';   // 【追加 0.4981】
 import sevenzWasmGz from '../vendor/sevenz/sevenz.wasm.gz.b64.txt?pack';
 import { unpackGzipBase64 } from './base64';   // 【追加 0.1241】
 
@@ -27,9 +28,15 @@ export interface SevenzOut { index: number; data: Uint8Array; why: number }
 
 const unpack = unpackGzipBase64;   // 【変更 0.1562】common/base64 の 1 つを使う (0.1561 まではここに同じ 1 行を持っていた)
 let modPromise: Promise<SevenzMod> | null = null;
+// 【追加 0.4981】部品のメモリー (WebAssembly.Memory) は縮まないので、大きな書庫の後は部品ごと放す (次は起こし直す)。0.4980 までは
+// 一度大きな書庫を開くと、書庫と取り出した中身の分 (数百 MB〜数 GB) をページを閉じるまで抱えた (誤り・安定性のレビュー 8 巡目 1 回目の S3)
+let held: SevenzMod | null = null;
+function releaseIfBig() {
+  if (held && held.memory.buffer.byteLength > ARCHIVE_WASM_KEEP_BYTES) { held = null; modPromise = null; }
+}
 function sevenzMod(): Promise<SevenzMod> {
   if (!modPromise) {
-    modPromise = (async () => (await WebAssembly.instantiate(await unpack(await sevenzWasmGz()))).instance.exports as unknown as SevenzMod)();
+    modPromise = (async () => (held = (await WebAssembly.instantiate(await unpack(await sevenzWasmGz()))).instance.exports as unknown as SevenzMod))();
     modPromise.catch(() => { modPromise = null; });
   }
   return modPromise;
@@ -37,7 +44,7 @@ function sevenzMod(): Promise<SevenzMod> {
 // 部品は 1 つなので、同時に 2 つの書庫を扱わない (順番待ち)
 let queue: Promise<unknown> = Promise.resolve();
 function serial<T>(f: () => Promise<T>): Promise<T> {
-  const p = queue.then(f, f);
+  const p = queue.then(f, f).finally(releaseIfBig);   // 【変更 0.4981】終わるたびに大きくなった部品を放す
   queue = p.catch(e => ignored('前の書庫の失敗は、次の順番に持ち越さない (失敗は呼んだ側が受ける)', e));
   return p;
 }
