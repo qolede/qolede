@@ -12,7 +12,7 @@
 // =================================================================================================
 import { FormatError, UserError } from './errors';
 import { ignored } from './ignore';
-import { DISC_DIR_BYTES, DISC_SUSP_BYTES } from './limits';
+import { DISC_DIR_BYTES, DISC_READ_CHUNK, DISC_READ_CHUNKS, DISC_SUSP_BYTES } from './limits';
 
 /** 目次の 1 件。name は名前が Unicode で書かれたもの (Joliet・UDF)、raw は文字コードの分からないバイト列 (ISO 9660 の基本の名前・Rock Ridge。区切りは /) */
 export interface DiscItem {
@@ -31,11 +31,38 @@ export interface DiscList { kind: 'udf' | 'joliet' | 'rockridge' | 'iso9660'; it
 const SECTOR = 2048;
 const MAX_DEPTH = 64;
 
-type Reader = (off: number, len: number) => Promise<Uint8Array>;
+export type Reader = (off: number, len: number) => Promise<Uint8Array>;
 const le16 = (b: Uint8Array, o: number) => b[o] | (b[o + 1] << 8);
 const le32 = (b: Uint8Array, o: number) => (b[o] | (b[o + 1] << 8) | (b[o + 2] << 16) | (b[o + 3] << 24)) >>> 0;
 const le64 = (b: Uint8Array, o: number) => le32(b, o) + le32(b, o + 4) * 0x100000000;
 const ascii = (b: Uint8Array, o: number, n: number) => String.fromCharCode(...b.subarray(o, o + n));
+
+/** 【追加 0.4941】小さな読み (ICB・フォルダの目次・Rock Ridge の続き) を 64 KB の塊でまとめて読み、最近の塊 (DISC_READ_CHUNKS 個) を覚える読み手。
+ *  0.4843 は 1 回ずつ blob.slice().arrayBuffer() で読んだので、UDF のイメージでファイルごとの File Entry (2 KB) を 1 つずつ読み、
+ *  Chrome では 1 回 0.5 ms ほどかかって 2 万件のイメージの目次に 10 秒かかった (速さのレビュー 8 巡目 1 回目の R1)。書き手は ICB を
+ *  並べて書くので、塊で読めば読む回数が数十分の一になる。返すのは塊の一部の見え (写さない)。呼ぶ側は書き換えない */
+export function discReader(blob: Blob, size = DISC_READ_CHUNK, keep = DISC_READ_CHUNKS): Reader {   // 【追加 0.4941】size・keep は塊の大きさと数 (archive の写しは 1 MB を 4 つ)
+  const chunks = new Map<number, Promise<Uint8Array>>();
+  const chunkOf = (c: number): Promise<Uint8Array> => {
+    let p = chunks.get(c);
+    if (p) { chunks.delete(c); chunks.set(c, p); return p; }   // 最近使った順に並べ直す
+    const at = c * size;
+    p = blob.slice(at, Math.min(blob.size, at + size)).arrayBuffer().then(b => new Uint8Array(b));
+    p.catch(() => chunks.delete(c));
+    chunks.set(c, p);
+    if (chunks.size > keep) chunks.delete(chunks.keys().next().value as number);
+    return p;
+  };
+  return async (off, len) => {
+    if (off < 0 || len < 0 || off + len > blob.size) throw new FormatError('イメージの範囲の外を指しています (壊れているか、途中で切れています)。');
+    const c = Math.floor(off / size);
+    if (len <= size && Math.floor((off + len - 1) / size) === c) {
+      const at = off - c * size;
+      return (await chunkOf(c)).subarray(at, at + len);
+    }
+    return new Uint8Array(await blob.slice(off, off + len).arrayBuffer());
+  };
+}
 
 /** 見出しから、ISO 9660 か UDF のイメージかを見る (先頭 64 KB 以降の区画 16〜) */
 export function isDiscImageHead(h: Uint8Array): boolean {
@@ -48,10 +75,7 @@ export function isDiscImageHead(h: Uint8Array): boolean {
 
 /** イメージの目次を読む。limit は件数の上限 (超えた分は omitted に数える) */
 export async function discList(blob: Blob, limit: number): Promise<DiscList> {
-  const read: Reader = async (off, len) => {
-    if (off < 0 || len < 0 || off + len > blob.size) throw new FormatError('イメージの範囲の外を指しています (壊れているか、途中で切れています)。');
-    return new Uint8Array(await blob.slice(off, off + len).arrayBuffer());
-  };
+  const read = discReader(blob);
   if (blob.size < 17 * SECTOR) throw new FormatError('CD・DVD・BD のイメージとして短すぎます。');
   // 区画 16 からの見出し (ISO 9660 のボリューム記述子と、UDF のボリューム認識列)
   const head = await read(16 * SECTOR, Math.min(32 * SECTOR, blob.size - 16 * SECTOR));

@@ -5,7 +5,7 @@
 //   ・暗号化された中身・未対応の圧縮方式・危ないパス (.. や絶対パス) は飛ばして、知らせの文を返す。ZIP の中の ZIP は開かない。
 // 画面の部分 (起動画面のボタン・落とす・読み込みへの引き渡し) は src/app/delivery/zip-open.ts。ほかの分野を import しない。
 // =================================================================================================
-import { ZIP_DELIVERY_BYTES, ZIP_ENTRIES, ZIP_EXPAND_BYTES, ZIP_PATH_DEPTH } from './limits';
+import { ARCHIVE_COPY_BYTES, ZIP_DELIVERY_BYTES, ZIP_ENTRIES, ZIP_EXPAND_BYTES, ZIP_PATH_DEPTH } from './limits';
 import { ZipReader } from './zip';
 import type { ZipEntry, ZipWindow } from './zip';
 import { mbText } from './size-text';   // 【追加 0.1991】
@@ -136,7 +136,8 @@ export const ZipDelivery = {
       // 【変更 0.692】中身ごとの更新日時を付ける (読めなければ書庫の日時)。0.653 までは書庫の日時をすべてに付けていた (0.653 のレビューの X49)
       // 【変更 0.2101】無圧縮 (暗号化なし) の中身は、確かめ (大きさ・CRC) の済んだ書庫の一部をそのまま File にする (写さない。42 回目のレビュー R4)。
       //   0.2091 までは取り出したバイト列を File に写して持ち、無圧縮の写真の ZIP では書庫と同じ大きさをメモリーに抱えた
-      const body: BlobPart = e.method === 0 && !e.encrypted && at.data >= 0 ? zip.slice(at.data, at.data + bytes.length) : bytes as BlobPart;
+      // 【変更 0.4941】小さなもの (ARCHIVE_COPY_BYTES 以下) は写す。切り出しの File は Chrome で 1 つ 0.4 ms かかる (速さのレビュー 8 巡目 1 回目の R3)
+      const body: BlobPart = e.method === 0 && !e.encrypted && at.data >= 0 && bytes.length > ARCHIVE_COPY_BYTES ? zip.slice(at.data, at.data + bytes.length) : bytes as BlobPart;
       const f = new File([body], path.split('/').pop() as string, { lastModified: e.mtime ?? lastModified }) as ZipFile;
       f.customPath = rootName + '/' + path;
       files.push(f);
