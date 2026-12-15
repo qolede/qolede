@@ -72,12 +72,20 @@ describe('R1 XML の概要の数は欄を作らずに数えても今までどお
     host.remove();
   });
   test('上限で切れる所も同じ', () => {
-    const N = DataTreeState.WALK_MAX + 50;
-    const s = '<r>' + '<a/>'.repeat(N) + '</r>';
-    const { host } = show(s);
-    expect(DataShow.stats()).toMatchObject({ nodes: DataTreeState.WALK_MAX + 1, cut: true });
-    host.remove();
-  });
+    // 【変更 0.4801】上限を小さくして試す (本当の上限 30 万個の XML は happy-dom で読むのに 40 秒を超え、全試験の中で時間切れになった)
+    const keep = DataTreeState.WALK_MAX;
+    (DataTreeState as { WALK_MAX: number }).WALK_MAX = 500;
+    try {
+      for (const s of ['<r>' + '<a/>'.repeat(550) + '</r>', '<r>' + '<a><b>1</b><c><d/></c></a>'.repeat(200) + '</r>']) {
+        const { p, host } = show(s);
+        const got = DataShow.stats();
+        expect(got).toMatchObject({ nodes: 501, cut: true });
+        expect(got).toMatchObject(oldStats(DataRead.parse(s, 'xml').top));
+        host.remove();
+        void p;
+      }
+    } finally { (DataTreeState as { WALK_MAX: number }).WALK_MAX = keep; }
+  });   // 【変更 0.4801】節の多い XML を happy-dom で読むので、全試験を並べて回すと 5 秒を超えることがある
   test('Xml.kids は空白だけの文字を除く', () => {
     const d = new DOMParser().parseFromString('<a> <b/> x </a>', 'application/xml');
     expect(Xml.kids(d.documentElement).length).toBe(2);

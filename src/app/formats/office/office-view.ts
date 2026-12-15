@@ -118,7 +118,9 @@ const OfficeView_ = {
     el.textContent = '';
     el.style.display = 'none';
     if (!(e instanceof OfficeCore.OfficeError)) console.error(e);
-    showUnsupported(failText('この文書', e));   // 【変更 0.846】文の言い回しは種類で揃える (OfficeError は利用者向け)
+    // 【変更 0.4801】読めなかったとき (ファイルが移動・削除・変更された NotReadableError など) は「読み直す」も出す (図面・EPUB・画像などと同じ)。
+    //   0.4781 までは Office の文書だけ出さず、ほかのファイルへ移って戻るしか読み直せなかった。壊れている・形式が違うと分かったもの (OfficeError など) には出さない
+    showUnsupported(failText('この文書', e), errorKind(e) !== 'format' && errorKind(e) !== 'user');   // 【変更 0.846】文の言い回しは種類で揃える (OfficeError は利用者向け)
   },
   async load(fileData: FileRec, token: number) {
     OfficeView.dispose();
