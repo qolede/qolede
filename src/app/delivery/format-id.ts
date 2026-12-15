@@ -184,9 +184,19 @@ export const FormatId = {
     return null;
   },
   // 一覧 (QD_FORMATS) から拡張子で行を引く
+  // 【変更 0.5041】拡張子 → 行の表を 1 度だけ作って引く (92 回目のレビュー R3)。0.5021 までは 1 回ごとに一覧を先頭から探し、形式の集計 (2 万 3 千件、
+  //   1 件 3 回) で合わせて 0.12 秒ほど。同じ拡張子が 2 つの行にあれば、今までどおり先の行
+  _rows: null as Map<string, (typeof QD_FORMATS)[number]['rows'][number]> | null,
+  _rowsOf: null as unknown,   // 表を作った元の一覧 (一覧が替われば作り直す)
   row(ext: string) {
     try {
-      for (const g of QD_FORMATS) for (const r of g.rows) if (r.ext.includes(ext)) return r;
+      if (!FormatId._rows || FormatId._rowsOf !== QD_FORMATS) {
+        const m = new Map<string, (typeof QD_FORMATS)[number]['rows'][number]>();
+        for (const g of QD_FORMATS) for (const r of g.rows) for (const e of r.ext) if (!m.has(e)) m.set(e, r);
+        FormatId._rows = m;
+        FormatId._rowsOf = QD_FORMATS;
+      }
+      return FormatId._rows.get(ext) ?? null;
     } catch (e) { ignored('起動画面のスクリプトが無い (試験など) ときは一覧なし', e); }
     return null;
   },

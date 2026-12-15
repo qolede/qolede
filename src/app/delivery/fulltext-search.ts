@@ -10,7 +10,7 @@
 //   ・読まないもの: 古い形式 (doc・xls・ppt・一太郎)・CAD・画像の中の文字 (OCR はしない)・パスワードのある PDF・大きすぎるファイル。
 import { findAllSteps, normQuery, snippet } from '../../common/fulltext';
 import { ignored } from '../../common/ignore';
-import { FULLTEXT_CACHE_CHARS, FULLTEXT_FILE_BYTES, FULLTEXT_FILES, FULLTEXT_OFFICE_ENTRY_BYTES, FULLTEXT_PDF_PAGES, FULLTEXT_SHOW_FILES } from '../../common/limits';
+import { FULLTEXT_CACHE_CHARS, FULLTEXT_FILE_BYTES, FULLTEXT_FILES, FULLTEXT_OFFICE_ENTRY_BYTES, FULLTEXT_PDF_PAGES, FULLTEXT_READ_AHEAD, FULLTEXT_READ_AHEAD_BYTES, FULLTEXT_SHOW_FILES } from '../../common/limits';
 import { docxExtras, docxText, officeParts, pptxSlides, xlsxBook } from '../../common/office-text';   // 【変更 0.1871】書庫を開くのは common/office-text (比べ合わせと共通)
 import { imeBusy, initModal, modalHide, modalShow, pageEl, showToast } from '../base/prelude';
 import { AppState } from '../base/app-state';
@@ -20,7 +20,7 @@ import { PdfPane } from '../formats/pdf/pdf-view';
 import { EpubBook } from '../formats/ebook/epub-read';   // 【追加 0.1141】
 import { EpubView } from '../formats/ebook/epub-view';   // 【追加 0.1141】
 import { showPreview } from '../shell/show-preview';
-import { detectEncodingAndReadText } from './file-kinds';
+import { decodeMetaXmlBytes, detectEncodingAndReadText } from './file-kinds';
 import { cellNumberText } from '../../office-core/xlsx';   // 【追加 0.3481】数値を表示形式どおりの文字で探す
 import { SpecCheck } from './spec-check-view';
 import { ExtractFiles } from './extract-files';   // 【追加 0.3471】
@@ -95,9 +95,25 @@ export const FullText = {
     tell();
     if (!files.length) { FullText.running = false; FullText.syncBtn(); sum.textContent = (pageEl('fts-scope') as HTMLSelectElement).value === 'here' ? '今のファイルは本文を探せる種類ではありません (PDF・Word・Excel・PowerPoint・文字・EPUB)' : '本文を探せるファイルがありません'; return; }
     let last = performance.now();
-    for (const t of files) {
+    // 【追加 0.5041】小さな文字のファイルは FULLTEXT_READ_AHEAD 件先まで読み始めておく (92 回目のレビュー R1)。0.5021 までは 1 件読み終えてから
+    //   次を読み、読む待ち (1 件 1 ミリ秒ほど) が数だけ積み重なった (小さな文字のファイル 5,000 件で 6.7 秒)。覚えている本文は読まない
+    const ahead = new Map<number, Promise<ArrayBuffer>>();
+    const readAhead = (from: number) => {
+      for (let k = from; k < Math.min(files.length, from + FULLTEXT_READ_AHEAD); k++) {
+        const t = files[k];
+        if (ahead.has(k) || t.kind !== 'text' || FullText.cache.has(t.path) || !(t.file.size <= FULLTEXT_READ_AHEAD_BYTES)) continue;
+        const p = t.file.arrayBuffer();
+        p.catch(e => ignored('順番が来たときに「読めなかった」と数える', e));
+        ahead.set(k, p);
+      }
+    };
+    for (let i = 0; i < files.length; i++) {
+      const t = files[i];
       if (g !== FullText.gen) return;
-      const parts = await FullText.read(t);
+      const pre = ahead.get(i);
+      ahead.delete(i);
+      readAhead(i + 1);
+      const parts = await FullText.read(t, pre);
       if (g !== FullText.gen) return;
       done++;
       if (!parts) unread++;
@@ -140,7 +156,10 @@ export const FullText = {
   async saveZip() {
     const found = FullText.found.slice(), query = FullText.foundQuery;
     if (!found.length) return;
-    const title = (path: string) => { const fd = AppState.files.find(f => f?.file && String(f.file.customPath || f.name) === path); return fd?.title ? String(fd.title) : ''; };
+    // 【変更 0.5041】表題は道筋の表から引く (R2)。0.5021 までは見つかったファイルごとに全ファイルを先頭から探した (5,000 件 × 2 万件)
+    const titles = new Map<string, string>();
+    for (const f of AppState.files) if (f?.file) { const k = String(f.file.customPath || f.name); if (!titles.has(k)) titles.set(k, f.title ? String(f.title) : ''); }
+    const title = (path: string) => titles.get(path) ?? '';
     const rows: { path: string; place: string; text: string; title: string }[] = [];
     for (const f of found) {
       const tt = title(f.path);
@@ -158,11 +177,12 @@ export const FullText = {
     } finally { FullText.syncZip(); }
   },
   /** 1 つのファイルの本文 (覚えていればそれ) */
-  async read(t: { path: string; file: File; kind: Kind }): Promise<Part[] | null> {
+  // 【変更 0.5041】pre: 先に読み始めたバイト列 (文字のファイルだけ。R1)
+  async read(t: { path: string; file: File; kind: Kind }, pre?: Promise<ArrayBuffer>): Promise<Part[] | null> {
     if (FullText.cache.has(t.path)) return FullText.cache.get(t.path)!;
     let parts: Part[] | null = null;
     if (t.file.size <= FULLTEXT_FILE_BYTES) {
-      try { parts = t.kind === 'pdf' ? await FullText.readPdf(t.file) : t.kind === 'office' ? await FullText.readOffice(t.file) : t.kind === 'epub' ? await FullText.readEpub(t.file) : [{ label: '', page: -1, text: await detectEncodingAndReadText(t.file) }]; }
+      try { parts = t.kind === 'pdf' ? await FullText.readPdf(t.file) : t.kind === 'office' ? await FullText.readOffice(t.file) : t.kind === 'epub' ? await FullText.readEpub(t.file) : [{ label: '', page: -1, text: pre ? decodeMetaXmlBytes(new Uint8Array(await pre)) : await detectEncodingAndReadText(t.file) }]; }
       catch (e) { ignored('読めないファイルは数だけ出す', e); parts = null; }
     }
     const n = parts ? parts.reduce((a, p) => a + p.text.length, 0) : 0;
