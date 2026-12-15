@@ -11,6 +11,7 @@
 //   ・Firefox・Safari (扱い口を残せない) では、一覧も ⚙ の行も出さない。
 // 残すのは「画面が組み上がったとき」だけ。取り消し・失敗・0 件のときは残さない。
 // =================================================================================================
+import { archiveLabel, deliveryKind } from '../../common/archive';   // 【追加 0.4841】
 import { ignored } from '../../common/ignore';
 import { RecentStore, recentSupported, recentWhen, type RecentEntry } from '../../common/recent-store';
 import { RecentPref } from '../base/view-prefs';
@@ -105,7 +106,7 @@ export const RecentOpen = {
   },
   /** 【追加 0.1811】行に出す文字。row と、起動の最初に仮の行を並べる landing.ts (RECENT_SHOWN_KEY) が使う */
   text(e: RecentEntry): { dir: boolean; name: string; sub: string; when: string; gone: boolean } {
-    const kindText = e.kind === 'directory' ? 'フォルダ' : 'ZIP';
+    const kindText = e.kind === 'directory' ? 'フォルダ' : archiveLabel(deliveryKind(e.name));   // 【変更 0.4841】ZIP 以外の書庫も
     return {
       dir: e.kind === 'directory', name: e.name, gone: !!e.gone, when: recentWhen(e.time),
       sub: e.gone ? '見つかりません。移動・削除されたか、USB メモリなどが外されています。' : (e.title || kindText),
@@ -118,7 +119,7 @@ export const RecentOpen = {
     const open = document.createElement('button');
     open.type = 'button';
     open.className = 'qd-recent-open';
-    const kindText = e.kind === 'directory' ? 'フォルダ' : 'ZIP';
+    const kindText = e.kind === 'directory' ? 'フォルダ' : archiveLabel(deliveryKind(e.name));   // 【変更 0.4841】ZIP 以外の書庫も
     open.title = e.gone ? '見つかりません。押すと、もう一度探します' : kindText + '「' + e.name + '」を開きます (ブラウザーが閲覧の許可を確かめます)';
     const ic = document.createElement('span');
     ic.className = 'qd-recent-ic';

@@ -269,7 +269,7 @@ RecentOpen.opener = async (e) => {
   // 待ち、その後で知らせを書いたので、待っている間に別のフォルダを開くと、その結果の表示を古い知らせが上書きした。
   // 履歴への記録に失敗しても、次の操作は妨げない
   const gone = async () => {
-    loadingStatus.innerText = '「' + e.name + '」が見つかりません。移動・削除されたか、USB メモリなどが外されています。\n「電子成果品フォルダを開く」か「ZIP を開く」で選び直してください。';
+    loadingStatus.innerText = '「' + e.name + '」が見つかりません。移動・削除されたか、USB メモリなどが外されています。\n「電子成果品フォルダを開く」か「圧縮ファイルを開く」で選び直してください。';
     unlockFolderBtn();
     try { await RecentStore.markGone(e.id); } catch (err) { ignored('記録できなくても、知らせは出ている', err); }
     void RecentOpen.render();
@@ -278,7 +278,7 @@ RecentOpen.opener = async (e) => {
     let f: File;
     try { f = await h.getFile(); } catch (err) {
       if (isGoneError(err)) { await gone(); return; }
-      console.error(err); unlockFolderBtn(); loadingStatus.innerText = 'ZIP を開けませんでした。'; return;
+      console.error(err); unlockFolderBtn(); loadingStatus.innerText = '圧縮ファイルを開けませんでした。'; return;
     }
     await ZipOpen.open(f, h);   // 鍵はそのまま引き継ぐ (open が取り直し、終われば外す)
     return;
@@ -424,21 +424,26 @@ function dropOf(e: DragEvent): Dropped {
 // 落とした物を開く。鍵 (lockFolderBtn) はここで取る
 function openDropped(d: Dropped) {
   if (d.count !== 1) {
-    loadingStatus.innerText = d.count > 1 ? 'フォルダは 1 つだけドラッグ＆ドロップしてください。' : 'フォルダか ZIP をドラッグ＆ドロップしてください。';   // 【変更 0.920】「落として」を「ドラッグ＆ドロップして」に (作者の依頼。以下 2 か所も)
+    loadingStatus.innerText = d.count > 1 ? 'フォルダは 1 つだけドラッグ＆ドロップしてください。' : 'フォルダか圧縮ファイル (ZIP・7z・LZH など) をドラッグ＆ドロップしてください。';   // 【変更 0.920】「落として」を「ドラッグ＆ドロップして」に (作者の依頼。以下 2 か所も)
     return;
   }
   const entry = d.entry;
   // 【追加 0.537】ZIP ファイル 1 つを落としたときは、その中身を成果品として開く
   // (webkitGetAsEntry が無いブラウザでも、名前が .zip のファイルなら開く。「.zip」という名前のフォルダは entry で除く)
   const zf = d.file;
-  if (zf && ZipOpen.isZipName(zf.name) && !(entry && entry.isDirectory)) {
+  if (zf && ZipOpen.isArchiveName(zf.name) && !(entry && entry.isDirectory)) {   // 【変更 0.4841】ZIP 以外の書庫 (7z・LZH・tar・tar.gz) も
     const zp = d.handle || Promise.resolve(null);
     lockFolderBtn();   // 【修正 0.938】扱い口を待つ間も鍵を取っておく (936-01 と同じ。待つ間にほかの読み込みを始めさせない)
     void zp.then(h => ZipOpen.open(zf, h && h.kind === 'file' ? h : null));
     return;
   }
+  // 【追加 0.4841】RAR は開けない理由を出す (展開の部品 unrar の使用許諾が GPL と両立しない)
+  if (zf && /\.rar$/i.test(zf.name) && !(entry && entry.isDirectory)) {
+    loadingStatus.innerText = 'RAR に圧縮したものは開けません (RAR を展開する部品の使用許諾の都合)。ZIP・7z などに圧縮し直すか、展開したフォルダをドラッグ＆ドロップしてください。';
+    return;
+  }
   if (entry && !entry.isDirectory) {
-    loadingStatus.innerText = 'ファイルではなく、電子成果品のフォルダ (か ZIP) をドラッグ＆ドロップしてください。';
+    loadingStatus.innerText = 'ファイルではなく、電子成果品のフォルダ (か圧縮ファイル) をドラッグ＆ドロップしてください。';
     return;
   }
   const handleP = d.handle || Promise.resolve(null);

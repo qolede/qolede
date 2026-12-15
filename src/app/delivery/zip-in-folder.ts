@@ -16,13 +16,14 @@
 // 画面に触らない部分 (記録とツリーの行を作る zipChildren・目次の数の zipSummary) は delivery/zip-children。試験 tests/unit/zip-in-folder-0954.test.ts。
 // 【変更 0.959】LZH (.lzh・.lha)・tar・gz・tar.gz (.tgz)・ifcZIP (.ifczip) も同じように目次を出して広げる (読みは common/archive)。
 //   「電子成果品として開き直す」は ZIP だけ (納品 ZIP の部品が ZIP しか読まないため)。試験 tests/unit/archive-0959.test.ts。
+// 【変更 0.4841】「電子成果品として開き直す」を LZH・7z・tar・tar.gz にも出す (common/archive の readDeliveryArchive。作者の依頼)。
 // =================================================================================================
 import { failReason } from '../../common/errors';
 import { escapeHtml } from '../../common/html';
 import { ZipReader } from '../../common/zip';
 import type { ZipEntryList } from '../../common/zip';
-import { archiveKind, listArchive, readArchive } from '../../common/archive';
-import type { ArchiveKind, ArchiveList } from '../../common/archive';
+import { archiveKind, archiveLabel, deliveryKind, listArchive, readArchive } from '../../common/archive';
+import type { ArchiveList } from '../../common/archive';
 import { showToast } from '../base/prelude';
 import { Busy } from '../base/busy';   // 【追加 0.960】
 import { AppState, HIDDEN_EXTENSIONS } from '../base/app-state';
@@ -43,8 +44,7 @@ import type { ZipChildren } from './zip-children';
 // 【変更 0.1563】zip-children を出し直すのをやめた (使う所は zip-children から直に読んでいた)
 
 const fmtBytes = (n: number) => FileInfo.fmt(n);
-/** 【追加 0.959】書庫の種類の呼び名 */
-const archiveLabel = (k: ArchiveKind | null) => (k === 'lzh' ? 'LZH' : k === 'tar' ? 'tar' : k === 'gz' ? 'gz' : k === 'tgz' ? 'tar.gz' : k === '7z' ? '7z' : 'ZIP');   // 【変更 0.1193】7z
+// 【変更 0.4841】書庫の種類の呼び名 (archiveLabel) は common/archive に移した (起動画面から開く書庫の知らせと分け合う)
 
 const ZipInFolder = {
   busy: false,
@@ -84,11 +84,11 @@ const ZipInFolder = {
     if (run && run.fd !== fd) open.title = 'ほかの書庫 (' + run.fd.name + ') を展開しています。終わってから広げられます';
     open.addEventListener('click', () => { void ZipInFolder.expand(fd); });
     bar.appendChild(open);
-    if (s.delivery && kind === 'zip') {
+    if (s.delivery && deliveryKind(fd.name) && kind !== 'gz') {   // 【変更 0.4841】ZIP だけでなく LZH・7z・tar・tar.gz も
       const again = document.createElement('button');
       again.type = 'button';
       again.textContent = '電子成果品として開き直す';
-      again.title = '中に管理ファイル (INDEX_*.XML) があります。今のフォルダを閉じて、この ZIP を電子成果品として開きます (属性・分類も付きます)';
+      again.title = '中に管理ファイル (INDEX_*.XML) があります。今のフォルダを閉じて、この ' + label + ' を電子成果品として開きます (属性・分類も付きます)';
       again.addEventListener('click', () => {
         if (!fd.file || ZipInFolder.busy) return;
         // 【変更 0.964】起動画面に戻してから読む (進み具合・中止・失敗の知らせが見えるように。前の木からは組み直さない。0.963 のレビュー A-1)
@@ -100,8 +100,7 @@ const ZipInFolder = {
     }
     box.appendChild(bar);
     const notes: string[] = [];
-    if (s.delivery) notes.push('中に電子成果品の管理ファイルがあります。ツリーに広げたときは管理ファイルの属性は付きません。' +
-      (kind === 'zip' ? '' : '(電子成果品として開き直せるのは ZIP だけです。)'));
+    if (s.delivery) notes.push('中に電子成果品の管理ファイルがあります。ツリーに広げたときは管理ファイルの属性は付きません。');   // 【変更 0.4841】ZIP 以外も開き直せる
     if (s.bad) notes.push('取り出せない ' + s.bad.toLocaleString('ja-JP') + ' 件があります (古い圧縮方式・リンクなど)。');
     if (s.encrypted) notes.push('暗号化された ' + s.encrypted.toLocaleString('ja-JP') + ' 件があります。広げるときに合言葉 (パスワード) を聞きます。');   // 【変更 0.1118】
     if (entries.omitted) notes.push('目次の件数の上限を超えるため、' + entries.omitted.toLocaleString('ja-JP') + ' 件は数えていません。');
