@@ -5,7 +5,6 @@ import { SXF_CURVE_MEMBERS } from '../common/limits';   // 【追加 0.858】
 import { SxfConstants } from './sxf-constants';   // 【変更 0.446】0.445 まではこのファイルの中にあった
 import { SxfAnnot, sxfFixedProps } from './sxf-annot';   // 【追加 0.974】
 import { SxfCheck } from './sxf-check';   // 【追加 0.974】
-import { SxfGeodetic } from './sxf-geodetic';   // 【追加 0.1098】
 import { p21DecodeStepString, p21ParamList, p21StripQuotes, p21Unquote, sxfFeatureMatch } from './p21-text';   // 【追加 0.475】【変更 0.948】sxfFeatureMatch【変更 0.1671】p21ParamList・p21StripQuotes・p21Unquote
 import type { SxfAttrName, SxfRaster } from './model';   // 【追加 0.575】
 import type { SxfFeature, SxfLookup } from './sxf-hatch';
@@ -525,10 +524,9 @@ export class SxfFeatureParser {
         }
       } catch (e) { ParseWarn.skip("SxfFeatureParser.convert", e); }
     }
-    // 【追加 0.1098】測地座標系の部分図 (種別 2) の中は X と Y を入れ替える (sxf-geodetic.ts)
-    const sfigKinds = new Map<string, number>();
-    for (const org of sfigOrgs) if (org.params.length === 2) sfigKinds.set(SxfFeatureParser.unquote(org.params[0]), SxfFeatureParser.parseInt(org.params[1]));
-    SxfGeodetic.apply(blocks, sfigKinds);
+    // 【削除 0.4821】0.1098 から測地座標系の部分図 (種別 2) の中の X と Y を入れ替えていたが、誤りだったのでやめた。
+    // SXF_LIB330 (国の共通ライブラリ) も ezsxf も座標を入れ替えず、種別は P21 の名前の接頭語 ($$SXF_FM_・$$SXF_FG_) を選ぶだけ。
+    // 実物 (A-NOTE の SFC、種別 2 の部分図) も数学座標系と同じ並びで書かれており、入れ替えると図が用紙の外へ出て消えた
     return blockMembers;
   }
   // 【変更 0.1731】図面の直下に置く図形の一覧 (複合図形・複合曲線の構成要素を除く)

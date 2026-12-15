@@ -6,7 +6,6 @@ import { SxfConstants } from './sxf-constants';   // 【変更 0.446】0.445 ま
 import { p21DecodeStepString, p21ParamList, p21RefList, p21StripQuotes, p21Unquote, sxfFeatureMatch } from './p21-text';   // 【変更 0.1671】p21ParamList
 import { SxfAnnot } from './sxf-annot';
 import { SxfCheck } from './sxf-check';   // 【追加 0.1096】
-import { SxfGeodetic } from './sxf-geodetic';   // 【追加 0.1098】
 import { SxfHatchParser } from './sxf-hatch';   // 【追加 0.977】既定義ハッチングの角度   // 【追加 0.974】矢印・点マーカの形
 /** 【追加 0.3771】正規表現の \s と同じ空白の文字か (ほとんどの文字は 33〜159 なので先に「空白でない」と決める) */
 const isSpaceCode = (c: number) => c > 32 && c < 0xa0 ? false : c === 32 || (c >= 9 && c <= 13) || c === 0xa0 || c === 0x1680 || (c >= 0x2000 && c <= 0x200a) ||
@@ -1030,7 +1029,6 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
     // =============================================================================================
     // 【追加 0.1098】部分図・作図グループの名前 ('$$SXF_G_' などを除いたもの) → ブロック。属性付加機構 ($$ATRF$$・$$ATRU$$) のラスタと SAF の名前を探すのに使う
     const namedBlocks: Record<string, CadBlock> = {};
-    const sfigKinds = new Map<string, number>();   // 【追加 0.1098】ブロック名 → 種別
     {
       // 【性能改善 0.120】以前は MAPPED_ITEM 1 件ごとに entities 全体を
       // 走査して inBlock/rest へ振り分け、そのたびに entities を作り直して
@@ -1081,9 +1079,6 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
         mapInfos.push(info);
         if (first) continue;
         infoBySrm.set(meta.mappedItem[0], info);
-        // 【追加 0.1098】種別 (接頭語 $$SXF_FM_ 部分図 (数学)・$$SXF_FG_ 部分図 (測地)・$$SXF_G_ 作図グループ・$$SXF_P_ 作図部品。無ければグループ)
-        const pre = /^\$\$SXF_(FM|FG|G|P)_/.exec(rawName);
-        sfigKinds.set(info.blockName, pre ? ({ FM: 1, FG: 2, G: 3, P: 4 } as Record<string, number>)[pre[1]] : 3);
         for (const ref of itemRefs) if (!refToMapInfo.has(ref)) refToMapInfo.set(ref, info);
       }
       for (const [curve, styled] of curveStyled) {
@@ -1132,7 +1127,7 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
           blocks[info.blockName] = new CadBlock(info.blockName, new Point2D(info.mPt.x, info.mPt.y), info.inBlock);
           if (info.subName && !namedBlocks[info.subName]) namedBlocks[info.subName] = blocks[info.blockName];
         }
-        SxfGeodetic.apply(blocks, sfigKinds);   // 【追加 0.1098】測地座標系の部分図の中は X と Y を入れ替える
+        // 【削除 0.4821】測地座標系の部分図の X と Y の入れ替えをやめた (sxf-sfc.ts の _sfcBlocks の終わりを参照)
         for (const e of top) if (blocks[(e as CadInsert).blockName()]) entities.push(e);
       }
     }
