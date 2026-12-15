@@ -76,7 +76,7 @@ export const SPEC_PHOTO_FILES = 30000;               // 【追加 0.1062】簡�
 export const SPEC_PHOTO_HEAD = 131072;               // 【追加 0.1062】写真の頭を読む長さ (Exif と SOF がここに無ければ 1 MB まで読み直す)
 // 【追加 0.962】大きな表の行の仮想化 (0.877 のレビューの P7)
 export const SHEET_VIRTUAL_CELLS = 60000;            // 見える行 × 列がこれより多い表は、見ている所の行だけを作る (少ない表は今までどおり、下へ足していく)
-export const SHEET_WINDOW_CELLS = 30000;             // 仮想化した表で一度に作るセルの数のめやす (見ている所の上下の余白を含む)
+export const SHEET_WINDOW_CELLS = 6000;              // 仮想化した表で一度に作るセルの数のめやす (見ている所の上下の余白を含む)。【変更 0.4861】30000 → 6000 (作り直すたびに 30 万行の CSV で 1.1〜1.3 秒止まった。6000 で 0.2 秒ほど)
 export const SHEET_MERGE_PULL_ROWS = 300;            // 作る範囲の上端にかかる結合は、ここまでなら結合の始まりの行から作る (それより高い結合は上端で切る)
 export const SHEET_PRINT_CELLS = 300000;             // 仮想化した表を印刷するときに作るセルの数の上限 (先頭から)
 export const SHEET_LINKS = 200000;                   // シートのリンクの数
