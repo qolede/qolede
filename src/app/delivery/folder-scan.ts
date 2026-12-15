@@ -1,4 +1,4 @@
-import { MGMT_XML_BYTES, RECORD_BIG, RECORD_WORK, SCAN_OPEN_PARALLEL, XML_META_BYTES } from '../../common/limits';   // 【変更 0.516】上限は台帳から
+import { MGMT_XML_BYTES, RECORD_BIG, RECORD_WORK, SCAN_OPEN_PARALLEL, XML_META_BYTES, XML_READ_AHEAD, XML_READ_AHEAD_BYTES } from '../../common/limits';   // 【変更 0.516】上限は台帳から
 import { ignored } from '../../common/ignore';   // 【追加 0.2161】
 import { isManagementXml } from '../../common/spec-check';   // 【追加 0.967】管理ファイルの形の名前 (大きさの上限を分ける)
 import { escapeHtml, pageEl, showToast } from '../base/prelude';
@@ -6,7 +6,7 @@ import { RecentOpen } from '../shell/recent-open';   // 【追加 0.929】
 import { AppState, HIDDEN_EXTENSIONS } from '../base/app-state';
 import { showPreview } from '../shell/show-preview';
 import { TreeMode, buildClassTreeData, isSpecFolder } from './class-tree';
-import { detectEncodingAndReadText, extractFolderItems, scopedFolderKey, sizeSummaryHtml, extractGroupPath, extractRecordItems, extractSmartLabel, findRecordNode, namesDeliveredFile, folderItemsHtml, getFileCategory, recordFieldsOf, recordItemsHtml, recordLeaves } from './file-kinds';
+import { decodeMetaXmlBytes, detectEncodingAndReadText, extractFolderItems, scopedFolderKey, sizeSummaryHtml, extractGroupPath, extractRecordItems, extractSmartLabel, findRecordNode, namesDeliveredFile, folderItemsHtml, getFileCategory, recordFieldsOf, recordItemsHtml, recordLeaves } from './file-kinds';
 import type { RecordItem } from './file-kinds';
 import { buildRefIndex, deliveryOfPath, treeRefMark } from './ref-index';
 import { TreeAuth } from './tree-auth';   // 【変更 0.450】0.449 までは 14-pdf-meta-auth から
@@ -23,6 +23,7 @@ import { FormatSummary } from './format-summary';   // 【追加 0.867】
 import { SpecCheck } from './spec-check-view';   // 【追加 0.963】
 import { xmlErrorText, xmlParserError } from '../../common/xml-error';   // 【追加 0.1931】parsererror の見分けを 1 つに (36 回目のレビュー RF1)
 import { fileExt } from '../../common/file-ext';   // 【追加 0.2261】拡張子の式を 1 つに (47 回目のレビュー RF1)
+import { yieldToMain } from '../../common/yield-main';   // 【追加 0.5021】
 // 【追加 0.339】型。フォルダ・ファイルの並びを作るときの行 (parent が親の id。'#' は根の上)
 interface JsTreeNode { id: string; parent: string; text: string; label?: string; icon: string; state?: { opened: boolean }; customOrder: number; missing?: boolean; }
 /** 管理 XML から拾ったファイル 1 つの情報 */
@@ -409,7 +410,24 @@ export async function metaXmlTooLarge(f: ScanFile): Promise<boolean> {
   if (!isManagementXml(String(f.customPath || f.name)) || f.size > MGMT_XML_MAX) return true;
   return headIsLandXml(f);
 }
+/** 【追加 0.5021】ファイルの大きさを先に読む (91 回目のレビュー R2)。フォルダの <input> で選んだ File (Firefox・Safari、選ぶ画面が止められた Edge・Chrome) は、
+ *  Chromium で大きさを初めて読むたびにファイルを 1 つずつ調べる (2 万 3 千件で 3.9 秒)。0.5001 までは管理ファイルの大きさの確かめと合計の大きさの所で
+ *  まとめて調べ、その間の 6 秒ほどは画面も「中止」も止まった。ここで SCAN_SLICE_MS ごとに手を離して進み具合を出す。
+ *  選ぶ画面 (getFile) ・ドラッグ＆ドロップ・書庫から来た File は大きさを持っているので、すぐ終わる */
+export async function touchFileSizes(files: { size: number }[], onSlice?: (done: number) => void): Promise<void> {
+  let t0 = performance.now();
+  for (let i = 0; i < files.length; i++) {
+    void files[i].size;
+    if ((i & 63) === 63 && performance.now() - t0 > SCAN_SLICE_MS) {
+      onSlice?.(i + 1);
+      await yieldToMain();
+      LoadCancel.check();
+      t0 = performance.now();
+    }
+  }
+}
 export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
+  await touchFileSizes(filesArray, done => { loadingStatus.innerText = `ファイルの大きさを確かめています... (${done.toLocaleString('ja-JP')} / ${filesArray.length.toLocaleString('ja-JP')})`; });
   const fileNameMap = new Map<string, ScanFile[]>();
   filesArray.forEach(f => {
     let nameLower = f.name.toLowerCase();
@@ -432,11 +450,27 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
   const xmlSeenFolders = new Set<string>();   // 【追加 0.904】もう XML を読めたフォルダー (P10)
   let folderOrderMap: Record<string, { order: number; jpName: string }> = {};
   let folderOrderCounter = 1;
+  // 【変更 0.5021】手を離すのは SCAN_SLICE_MS ごとに (91 回目のレビュー R1)。0.5001 までは 5 件ごとに setTimeout で待ち、入れ子の最短 4 ミリ秒が
+  //   積み重なった (小さな XML 2,000 個で 1.6 秒)。下の「ファイル情報を構築中」も同じ
+  const xmlParseFailed: string[] = [];   // 【追加 0.5021】読めなかった XML の名前 (知らせは最後に 1 つにまとめる。R3)
+  let xmlSliceT0 = -Infinity;
+  // 【追加 0.5021】小さな XML は XML_READ_AHEAD 個先まで読み始めておく (91 回目のレビュー R4)。0.5001 までは 1 つ読み終えてから次を読み始め、
+  //   読む待ち (1 つ 1 ミリ秒ほど) が数だけ積み重なった。読めない (消えたなど) ものは、順番が来たときに今までどおり「解析に失敗」になる
+  const ahead = new Map<number, Promise<ArrayBuffer>>();
+  const readAhead = (from: number) => {
+    for (let k = from; k < Math.min(xmlFiles.length, from + XML_READ_AHEAD); k++) {
+      if (ahead.has(k) || !(xmlFiles[k].size <= XML_READ_AHEAD_BYTES)) continue;
+      const p = xmlFiles[k].arrayBuffer();
+      p.catch(e => ignored('順番が来たときに知らせる', e));
+      ahead.set(k, p);
+    }
+  };
   for (let i = 0; i < xmlFiles.length; i++) {
-    if (i % 5 === 0) {
+    if (performance.now() - xmlSliceT0 > SCAN_SLICE_MS) {
       loadingStatus.innerText = `XMLデータを解析中... (${i + 1} / ${xmlFiles.length})`;
-      await new Promise(resolve => setTimeout(resolve, 0));
+      await yieldToMain();
       LoadCancel.check();   // 【追加 0.960】
+      xmlSliceT0 = performance.now();
     }
     const xmlFile = xmlFiles[i];
     // 【追加 0.280】大きな XML (3 次元設計データの LandXML など) は管理ファイルとして読まない (コードレビュー_0279 の C5)。
@@ -448,8 +482,11 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
       xmlFile.xmlRoot = '#large';   // 【追加 0.938】管理ファイルとして隠さない (923-01)
       continue;
     }
+    const pre = ahead.get(i);
+    ahead.delete(i);
+    readAhead(i + 1);
     try {
-      const text = await detectEncodingAndReadText(xmlFile);
+      const text = pre ? decodeMetaXmlBytes(new Uint8Array(await pre)) : await detectEncodingAndReadText(xmlFile);
       // 【追加 0.4001】LandXML (3 次元設計データ・線形・TIN) は管理ファイルでないので、大きさによらず DOM にしない。0.3981 までは 16 MB までの
       //   LandXML を全部 DOM にし、成果品のいちばん上の段にあれば全体情報の元 (座標の葉が何千行も並ぶ) に、フォルダで最初の XML ならフォルダ情報の元にした
       //   (6 MB で解析 0.5 秒 + 葉の取り出し 0.2 秒、本体が 1 秒止まった)。根の名前はツリーに出すかの見分けに使うので付けておく
@@ -530,8 +567,14 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
       if (!usedLater) delete xmlFile.parsedDoc;
     } catch (e) {
       console.warn("XML Parse Exception on ", xmlFile.name, e);
-      showToast(`XMLファイルの解析に失敗しました: ${xmlFile.name}`, 'warning');
+      xmlParseFailed.push(xmlFile.name);   // 【変更 0.5021】1 件ずつ知らせを出さない (R3)
     }
+  }
+  // 【変更 0.5021】読めなかった XML の知らせを 1 つにまとめる (91 回目のレビュー R3)。0.5001 までは 1 件ごとに知らせを出し、壊れた XML が 2,000 個の
+  //   成果品では知らせを 2,000 個重ね (1 つ出すたびに画面の配置を計算し直すので、開くのが 16 秒遅れた)、画面の上を埋めた
+  if (xmlParseFailed.length) {
+    const names = xmlParseFailed.slice(0, 3).join('、');
+    showToast(`XMLファイルの解析に失敗しました: ${names}` + (xmlParseFailed.length > 3 ? ` ほか ${(xmlParseFailed.length - 3).toLocaleString('ja-JP')} 件` : ''), 'warning');
   }
   AppState.fileMissing = [];   // 【追加 0.557】
   let metadataMap: Record<string, FileMeta> = {};
@@ -548,11 +591,13 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
   // ツリー・一覧からは黙って消え、検査員が欠けに気付けなかった。記録の属性・分類を作り、ツリーと一覧に「ファイルなし」の行で残す
   const missingRecs: { xmlKey: string; xmlDir: string; rel: string; meta: FileMeta; leaf: Element; profile: ReturnType<typeof detectXmlProfile>; xmlDirLower: string }[] = [];
   const xmlFileDirs = new Map<string, Map<string, number>>();   // 管理ファイル → 書かれたファイルが見つかったフォルダ (元の大文字・小文字) と数
+  let infoSliceT0 = -Infinity;
   for (let i = 0; i < xmlFiles.length; i++) {
-    if (i % 5 === 0) {
+    if (performance.now() - infoSliceT0 > SCAN_SLICE_MS) {   // 【変更 0.5021】SCAN_SLICE_MS ごとに (R1)
       loadingStatus.innerText = `ファイル情報を構築中... (${i + 1} / ${xmlFiles.length})`;
-      await new Promise(resolve => setTimeout(resolve, 0));
+      await yieldToMain();
       LoadCancel.check();   // 【追加 0.960】
+      infoSliceT0 = performance.now();
     }
     const xmlFile = xmlFiles[i];
     if (!xmlFile.parsedDoc) continue;
@@ -603,7 +648,7 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
       // 【追加 0.2141】大きな管理ファイル (写真 3 万枚の PHOTO.XML で約 1 秒) の途中でも、SCAN_SLICE_MS ごとに手を離す (進み具合の表示と「中止」が効くように)
       if ((++leafN & 1023) === 0 && performance.now() - sliceT0 > SCAN_SLICE_MS) {
         loadingStatus.innerText = `ファイル情報を構築中... (${i + 1} / ${xmlFiles.length}・${xmlFile.name} ${Math.floor(leafN * 100 / leaves.length)}%)`;
-        await new Promise(resolve => setTimeout(resolve, 0));
+        await yieldToMain();   // 【変更 0.5021】
         LoadCancel.check();
         sliceT0 = performance.now();
       }
