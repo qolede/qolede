@@ -178,7 +178,7 @@ Qolédé での扱い: 再生できるかは中身の符号化と WEBブラウ�
 
 ## archive（書庫）
 
-Qolédé での扱い: 成果品のフォルダの中の ZIP・LZH・tar・gz・tar.gz・7z・RAR・ifcZIP は、選ぶと目次（中のファイルの名前と大きさ）を出し、「中のファイルをツリーに広げる」でその下に中のフォルダ・ファイルを並べて、ほかのファイルと同じように開ける。中の管理ファイルの属性は付かない。中身が電子成果品の書庫なら「電子成果品として開き直す」で開き直せる。ZIP・LZH・tar・tar.gz・7z・RAR に圧縮した成果品そのものは、起動画面の「圧縮ファイルを開く」かドラッグ＆ドロップで開く（包んだフォルダの 1 段・PRODUCT の段は外す）。
+Qolédé での扱い: 成果品のフォルダの中の ZIP・LZH・tar・gz・tar.gz・7z・RAR・ifcZIP と CD・DVD・BD のイメージ（ISO・UDF）は、選ぶと目次（中のファイルの名前と大きさ）を出し、「中のファイルをツリーに広げる」でその下に中のフォルダ・ファイルを並べて、ほかのファイルと同じように開ける。中の管理ファイルの属性は付かない。中身が電子成果品の書庫なら「電子成果品として開き直す」で開き直せる。ZIP・LZH・tar・tar.gz・7z・RAR に圧縮した成果品と、成果品を書いたディスクのイメージは、起動画面の「圧縮ファイルを開く」かドラッグ＆ドロップで開く（包んだフォルダの 1 段・PRODUCT の段は外す）。
 
 | 拡張子 | 形式名 | 簡単な説明 | 規格・仕様 | 参考URL |
 |---|---|---|---|---|
@@ -190,6 +190,7 @@ Qolédé での扱い: 成果品のフォルダの中の ZIP・LZH・tar・gz・
 | tgz | tar.gz | tar の書庫を gzip で圧縮したもの（拡張子 .tar.gz・.tgz）。 | POSIX.1（tar）＋RFC 1952（gzip） | https://ja.wikipedia.org/wiki/Tar_(ファイルフォーマット) |
 | 7z | 7z（7-Zip） | 7-Zip の書庫の形式。圧縮率が高く、ソリッド（複数のファイルをまとめて圧縮）にできる。LZMA・LZMA2・PPMd・BZip2・Deflate と BCJ・BCJ2 などの前処理を展開する（暗号化したものは取り出せない）。 | 7-Zip の 7zFormat.txt（Igor Pavlov、公開） | https://ja.wikipedia.org/wiki/7z |
 | rar | RAR | RARLAB の WinRAR の書庫の形式。RAR 1.5〜4.x と RAR 5.0 を展開する（ソリッド書庫も。暗号化したもの・分割した書庫の 2 つ目以降は取り出せない）。展開は libarchive（BSD-2-Clause）の読み取りで、RARLAB の unrar は使わない。 | RARLAB の RAR 5.0 archive format（公開）、RAR 4.x は公開の technote | https://ja.wikipedia.org/wiki/RAR |
+| iso, udf | CD・DVD・BD のイメージ | 光ディスクの中身を 1 つのファイルに写したもの。電子納品の媒体の形式の ISO 9660（レベル 1）・Joliet（CD-R）、UDF Bridge（DVD-R）、UDF 2.6（BD-R）と Rock Ridge を読む（UDF 1.02〜2.60。追記のディスクの VAT・スペアリング・メタデータパーティションも）。中身はイメージのその範囲をそのまま使うので、展開せず、大きさの上限が無い。zisofs の圧縮・リンクは取り出せない。 | ECMA-119（ISO 9660）、Joliet Specification、IEEE P1282（Rock Ridge）、ECMA-167・OSTA UDF 2.60 | https://ja.wikipedia.org/wiki/ISOイメージ |
 
 ---
 

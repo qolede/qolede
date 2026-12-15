@@ -557,7 +557,7 @@ export function indexTypos(files: string[]): { path: string; msg: string }[] {
 //   ・書庫 (ZIP・LZH など) のまま納められている
 // を注意として出す。形式は拡張子で見る (中身の照合は「形式の照合」が別に見る)
 const OWN_XML = new Set(['MEET', 'PLAN', 'PHOTO', 'DRAWING', 'DRAWINGF', 'OTHRS', 'REPORT', 'BORING', 'SURVEY', 'REGISTER', 'OPENREP']);   // 【変更 0.991】REGISTER・OPENREP (R8.2)
-const ARCHIVE_EXT = /\.(ZIP|LZH|LHA|7Z|RAR|GZ|TGZ|TAR|CAB)$/;
+const ARCHIVE_EXT = /\.(ZIP|LZH|LHA|7Z|RAR|GZ|TGZ|TAR|CAB|ISO|UDF)$/;   // 【変更 0.4843】ISO・UDF (ディスクのイメージ)
 function folderContents(root: string, files: string[], add: (p: string, l: SpecLevel, m: string) => void, ed: SpecEdition | null = null, known: Set<string> = new Set()) {
   const rel = files.map(p => ({ p, r: up(p.slice(root.length)) }));
   const tops = new Set(rel.map(x => x.r.split('/')).filter(a => a.length > 1).map(a => a[0]));

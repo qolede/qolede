@@ -12,6 +12,7 @@
 // 【変更 0.4841】ZIP 以外の書庫 (LZH (.lzh・.lha)・7z・tar・tar.gz (.tgz・中身が tar の .gz)) も同じように成果品として開く (作者の依頼)。
 //   読みは common/archive の readDeliveryArchive (包みの段の外し方は ZIP と同じ)。合言葉 (暗号化) は ZIP だけ。
 // 【変更 0.4842】RAR も開く (作者の決定。libarchive の読み取りを WebAssembly にしたもの、common/rar)。
+// 【変更 0.4843】CD・DVD・BD のイメージ (.iso・.udf) も開く (作者の依頼。common/disc-image、中の管理ファイルを見つけて成果品として開く)。
 // =================================================================================================
 import { failReason } from '../../common/errors';   // 【追加 0.848】
 import { showToast } from '../base/prelude';
@@ -26,11 +27,12 @@ import { RecentOpen } from '../shell/recent-open';   // 【追加 0.929】
 const PICK_ACCEPT: Record<string, string[]> = {
   'application/zip': ['.zip'], 'application/x-7z-compressed': ['.7z'], 'application/x-lzh-compressed': ['.lzh', '.lha'],
   'application/x-tar': ['.tar'], 'application/gzip': ['.tgz', '.gz'], 'application/vnd.rar': ['.rar'],   // 【変更 0.4842】rar
+  'application/x-iso9660-image': ['.iso'], 'application/octet-stream': ['.udf'],   // 【追加 0.4843】
 };
-const INPUT_ACCEPT = '.zip,.7z,.lzh,.lha,.rar,.tar,.tgz,.gz,application/zip';
+const INPUT_ACCEPT = '.zip,.7z,.lzh,.lha,.rar,.iso,.udf,.tar,.tgz,.gz,application/zip';   // 【変更 0.4843】iso・udf
 
 export const ZipOpen = {
-  /** 【変更 0.4841】成果品として開ける書庫の名前か (ZIP・LZH・7z・tar・tar.gz・.gz。【変更 0.4842】RAR も)。0.4821 までは isZipName (.zip だけ) */
+  /** 【変更 0.4841】成果品として開ける書庫の名前か (ZIP・LZH・7z・tar・tar.gz・.gz。【変更 0.4842】RAR も 【変更 0.4843】.iso・.udf も)。0.4821 までは isZipName (.zip だけ) */
   isArchiveName: (name: string) => deliveryKind(name) !== null,
   // 起動画面から開く (フォルダを選んだときと同じ流れ: ボタンを止める → 読む → startBuild)
   // 【変更 0.929】handle は ZIP の扱い口 (選ぶ画面・ドラッグ＆ドロップ・履歴から)。組み上がったら「最近開いた成果品」に残す。無ければ null
@@ -80,7 +82,7 @@ export const ZipOpen = {
       let file: File;
       let handle: any = null;
       try {
-        const [h] = await w.showOpenFilePicker({ multiple: false, types: [{ description: '圧縮した電子納品物 (ZIP・7z・LZH・RAR・tar・tar.gz)', accept: PICK_ACCEPT }] });
+        const [h] = await w.showOpenFilePicker({ multiple: false, types: [{ description: '圧縮した電子納品物・ディスクのイメージ (ZIP・7z・LZH・RAR・tar・tar.gz・ISO)', accept: PICK_ACCEPT }] });
         file = await h.getFile();
         handle = h;   // 【追加 0.929】
       } catch (err: any) {

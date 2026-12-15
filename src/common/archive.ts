@@ -29,9 +29,10 @@ import { crc32 } from './crc32';   // 【追加 0.1301】
 import type { SevenzOut } from './sevenz';
 import { rarExtract, rarList } from './rar';   // 【追加 0.4842】
 import type { RarOut } from './rar';
+import { discList } from './disc-image';   // 【追加 0.4843】
 import { mbText } from './size-text';   // 【追加 0.1991】
 
-export type ArchiveKind = 'zip' | 'lzh' | 'tar' | 'gz' | 'tgz' | '7z' | 'rar';   // 【変更 0.1193】7z 【変更 0.4842】rar
+export type ArchiveKind = 'zip' | 'lzh' | 'tar' | 'gz' | 'tgz' | '7z' | 'rar' | 'iso';   // 【変更 0.1193】7z 【変更 0.4842】rar 【変更 0.4843】iso (CD・DVD・BD のイメージ)
 
 /** 書庫の 1 件 (目次)。data は中身を取り出す関数 (呼ぶまで展開しない) */
 interface ArchiveEntry {
@@ -46,13 +47,14 @@ interface ArchiveEntry {
 }
 export type ArchiveList = ArchiveEntry[] & { omitted?: number; broken?: number };
 
-/** 拡張子から書庫の種類を決める。書庫でないものは null (【変更 0.4842】RAR も開く) */
+/** 拡張子から書庫の種類を決める。書庫でないものは null (【変更 0.4842】RAR も開く 【変更 0.4843】CD・DVD・BD のイメージ .iso・.udf も) */
 export function archiveKind(name: string): ArchiveKind | null {
   const n = name.toLowerCase();
   if (/\.(zip|ifczip)$/.test(n)) return 'zip';
   if (/\.(lzh|lha)$/.test(n)) return 'lzh';
   if (/\.7z$/.test(n)) return '7z';
   if (/\.rar$/.test(n)) return 'rar';   // 【追加 0.4842】
+  if (/\.(iso|udf)$/.test(n)) return 'iso';   // 【追加 0.4843】CD・DVD・BD のイメージ (ISO 9660・Joliet・Rock Ridge・UDF)
   if (/\.(tgz|tar\.gz)$/.test(n)) return 'tgz';
   if (/\.tar$/.test(n)) return 'tar';
   if (/\.gz$/.test(n)) return 'gz';
@@ -378,7 +380,7 @@ async function expandLimited(blob: Blob, fmt: 'gzip' | 'deflate', limit: number,
 let lastList: { blob: Blob; kind: string; p: Promise<ArchiveList> } | null = null;
 export function forgetArchiveList() { lastList = null; }
 export async function listArchive(blob: Blob & { name?: string }, kind: Exclude<ArchiveKind, 'zip'>): Promise<ArchiveList> {
-  if (kind !== 'tgz' && kind !== 'lzh' && kind !== '7z' && kind !== 'rar') return listArchiveNow(blob, kind);
+  if (kind !== 'tgz' && kind !== 'lzh' && kind !== '7z' && kind !== 'rar' && kind !== 'iso') return listArchiveNow(blob, kind);
   if (lastList && lastList.blob === blob && lastList.kind === kind) return lastList.p;
   const ent = { blob, kind, p: listArchiveNow(blob, kind) };
   lastList = ent;
@@ -389,6 +391,7 @@ async function listArchiveNow(blob: Blob & { name?: string }, kind: Exclude<Arch
   if (kind === 'lzh') return lzhEntries(await readAll(blob, 'LZH 書庫'));
   if (kind === '7z') return sevenzEntries(await readAll(blob, '7z 書庫'));
   if (kind === 'rar') return rarEntries(await readAll(blob, 'RAR 書庫'));   // 【追加 0.4842】
+  if (kind === 'iso') return discEntries(blob);   // 【追加 0.4843】丸ごとは読まない
   if (kind === 'tar') return tarEntries(blob.size, async (o, l) => new Uint8Array(await blob.slice(o, o + l).arrayBuffer()), (o, l) => blob.slice(o, o + l));
   if (kind === 'tgz') {
     const u = await gunzip(blob);
@@ -427,6 +430,35 @@ async function sevenzEntries(u8: Uint8Array): Promise<ArchiveList> {
   return out;
 }
 
+/** 【追加 0.4843】CD・DVD・BD のイメージ (ISO 9660・Joliet・Rock Ridge・UDF) の目次 (common/disc-image)。中身はイメージのその範囲を
+ *  そのまま File にする (読まず、写さない。無圧縮の tar と同じ)。名前が Unicode でないもの (ISO 9660 の基本の名前・Rock Ridge) は、
+ *  イメージごとに文字コード (UTF-8・Shift_JIS) を決めて読む */
+async function discEntries(blob: Blob): Promise<ArchiveList> {
+  const r = await discList(blob, ZIP_ENTRIES);
+  const text = archiveNameMode(r.items.filter(it => it.raw).map(it => it.raw as Uint8Array));
+  const out: ArchiveList = [];
+  for (const it of r.items) {
+    const name = it.name ?? text(it.raw as Uint8Array);
+    const e: ArchiveEntry = { name: it.dir ? name + '/' : name, uSize: it.size, encrypted: false, mtime: it.mtime, dir: it.dir };
+    if (!it.dir) {
+      if (it.bad) e.bad = it.bad;
+      else {
+        const inline = it.inline, ext = it.extents || [];
+        const part = () => inline ? new Blob([inline as BlobPart]) : new Blob(ext.map(x => x.zero ? new Blob([new Uint8Array(x.len)]) : blob.slice(x.off, x.off + x.len)));
+        e.part = part;
+        e.data = async () => {
+          if (it.size > ZIP_EXPAND_BYTES) throw Object.assign(new UserError('大きさの上限を超えました。'), { tooLarge: true });
+          return new Uint8Array(await part().arrayBuffer());
+        };
+      }
+    }
+    out.push(e);
+  }
+  if (r.omitted) out.omitted = r.omitted;
+  if (r.broken) out.broken = r.broken;
+  return out;
+}
+
 /** 【追加 0.4842】RAR の目次。中身は初めて data() を呼んだときに全部まとめて取り出す (ソリッド書庫を 1 度だけ展開するため。7z と同じ)。
  *  名前は UTF-8 に直せたもの (RAR5・RAR 4 の Unicode の名前) はそのまま、直せないもの (古い RAR の Shift_JIS など) は書庫ごとに文字コードを決める */
 async function rarEntries(u8: Uint8Array): Promise<ArchiveList> {
@@ -461,7 +493,7 @@ export async function readArchive(blob: Blob & { name?: string }, base: string,
 }
 
 /**
- * 【追加 0.4841】成果品として開ける書庫の種類 (起動画面の「圧縮ファイルを開く」・ドラッグ＆ドロップ・履歴)。ZIP・LZH・7z・tar・tar.gz (【変更 0.4842】と RAR)。
+ * 【追加 0.4841】成果品として開ける書庫の種類 (起動画面の「圧縮ファイルを開く」・ドラッグ＆ドロップ・履歴)。ZIP・LZH・7z・tar・tar.gz (【変更 0.4842】と RAR、【変更 0.4843】と CD・DVD・BD のイメージ)。
  * .gz は中身が tar のときだけ開ける (tar.gz を .gz と名付けたもの。開くときに確かめる)。ifcZIP は IFC の形の書庫なので成果品にしない。
  * 書庫でないものは null
  */
@@ -471,7 +503,7 @@ export function deliveryKind(name: string): ArchiveKind | null {
 }
 /** 【追加 0.4841】書庫の種類の呼び名 (画面の知らせに出す) */
 export function archiveLabel(k: ArchiveKind | null): string {
-  return k === 'lzh' ? 'LZH' : k === 'tar' ? 'tar' : k === 'gz' ? 'gz' : k === 'tgz' ? 'tar.gz' : k === '7z' ? '7z' : k === 'rar' ? 'RAR' : 'ZIP';
+  return k === 'lzh' ? 'LZH' : k === 'tar' ? 'tar' : k === 'gz' ? 'gz' : k === 'tgz' ? 'tar.gz' : k === '7z' ? '7z' : k === 'rar' ? 'RAR' : k === 'iso' ? 'ディスクイメージ' : 'ZIP';
 }
 
 /**
@@ -516,17 +548,17 @@ async function readOther(blob: Blob & { name?: string }, kind: Exclude<ArchiveKi
     const { e, path } = work[i];
     onProgress(i, work.length, path);
     if (e.bad || !e.data) { bad++; if (e.bad) reasons.add(e.bad); continue; }
-    if (e.uSize > ZIP_EXPAND_BYTES) { big++; continue; }
-    if (total + e.uSize > ZIP_DELIVERY_BYTES) { capped++; continue; }
     // 【追加 0.4841】無圧縮の tar の中身は、書庫のその範囲をそのまま File にする (読まず、写さない。ZIP の無圧縮の中身と同じ。0.2101)
+    // 【変更 0.4843】CD・DVD・BD のイメージの中身も同じ。メモリーを使わないので、展開の上限 (1 件・合計) に数えない (DVD の動画・BD の大きな図面も開く)
     const part = e.part ? e.part() : null;
     if (part) {
-      total += part.size;
       const f = new File([part], path.split('/').pop() as string, { lastModified: e.mtime ?? ((blob as File).lastModified || 0) }) as ZipFile;
       f.customPath = base + '/' + path;
       files.push(f);
       continue;
     }
+    if (e.uSize > ZIP_EXPAND_BYTES) { big++; continue; }
+    if (total + e.uSize > ZIP_DELIVERY_BYTES) { capped++; continue; }
     let bytes: Uint8Array;
     try { bytes = await e.data(); }
     catch (err: any) {
