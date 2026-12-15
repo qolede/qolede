@@ -100,7 +100,7 @@ export const DataSearch = {
       if (h) { h.classList.add('dt-cur'); h.scrollIntoView({ block: 'center' }); }
       DataOpen.select(e);
     }
-    DataTreeState.note((DataTreeState.hitAt + 1).toLocaleString('ja-JP') + ' / ' + n.toLocaleString('ja-JP') + (DataTreeState.hitCut ? ' 以上' : '') + ' 件');
+    DataTreeState.note((DataTreeState.hitAt + 1).toLocaleString('ja-JP') + ' / ' + n.toLocaleString('ja-JP') + (DataTreeState.hitCut ? ' 以上' : '') + ' 件' + (e.el ? '' : ' (深い所のため開けません)'));
   },
   // 【追加 0.875】子の並びの中の位置。配列の子は自分の番号を持つので、それで引く。indexOf は頭から 1 つずつ読むので、
   // 1,000 件を超える配列では、当たりより前の子を全部作っていた (0.848 のレビュー B5)
@@ -118,7 +118,7 @@ export const DataSearch = {
     }
     for (let i = 0; i < chain.length - 1; i++) {
       const e = chain[i], next = chain[i + 1];
-      DataOpen.setOpen(e, true);
+      if (!DataOpen.setOpen(e, true)) break;   // 【変更 0.4901】深すぎる枝 (DATA_TREE_OPEN_DEPTH) は開かず、その下の行も作らない
       if (!next.el) {
         const box = DataRows.kidsBox(e);
         const at = DataSearch.at(DataRead.kids(e), next);

@@ -538,7 +538,9 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
             }
             kept.push(e);
           });
-        } else kept.push(...all);
+        } else for (const e of all) kept.push(e);
+        // 【修正 0.4901】push(...all) に広げない。モデルの図形が約 12 万を超えると呼び出しの上限 (RangeError: Maximum call stack size exceeded) で
+        //   用紙の図面も縮小画像も出なかった (0.4641 から。85 回目のコード全体レビュー、誤り・安定 1/2)
         const transformed = CadRenderer.composeModelEntities(kept, xf, doc.blocks());
         for (const ln of order) if (!frz || !frz.has(ln.toUpperCase())) vpCache[ln] = [];
         const cutNext = new Set<string>();

@@ -3,11 +3,14 @@ import { DataRead } from './data-read';
 import type { DataNode } from './data-read';
 import { DataRows } from './data-rows';
 import { DataTreeState } from './data-state';
+import { DATA_TREE_OPEN_DEPTH } from '../../../common/limits';
 
 export const DataOpen = {
-  setOpen(e: DataNode, open: boolean) {
+  /** 枝を開く・閉じる。DATA_TREE_OPEN_DEPTH 段より深い枝は開かず、偽を返す (【変更 0.4901】) */
+  setOpen(e: DataNode, open: boolean): boolean {
     const n = e.el;
-    if (!n || !DataRead.isBranch(e)) return;
+    if (!n || !DataRead.isBranch(e)) return false;
+    if (open && e.d >= DATA_TREE_OPEN_DEPTH) { DataTreeState.note(DATA_TREE_OPEN_DEPTH + ' 段より深い枝は開きません'); return false; }
     const box = open ? DataRows.kidsBox(e) : n.querySelector(':scope > .dt-k') as HTMLElement | null;
     if (box) box.hidden = !open;
     n.setAttribute('aria-expanded', String(open));
@@ -15,6 +18,7 @@ export const DataOpen = {
     if (tg) tg.textContent = open ? '▾' : '▸';
     n.classList.toggle('dt-open', open);
     if (DataTreeState.sel === e) DataOpen.guide(e);
+    return true;
   },
   // 選んだ行の入っている枝の縦の線を濃くする (開いた枝を選んだときは、その枝の線)
   guide(e: DataNode | null) {
@@ -45,7 +49,7 @@ export const DataOpen = {
   },
   openAll() {
     if (!DataTreeState.cur) return;
-    let budget = DataTreeState.OPEN_ALL_MAX;
+    let budget = DataTreeState.OPEN_ALL_MAX, deep = false;
     // 【修正 0.875】行が出ている子の数は、頭から番号で数える (行は頭から順に出る)。0.874 までは並びの写し・filter で全部の子を読み、
     // 1,000 件を超える配列の子を全部作った (0.848 のレビュー B5)
     const lead = (ks: DataNode[]) => { let n = 0; while (n < ks.length && ks[n].el) n++; return n; };
@@ -54,7 +58,7 @@ export const DataOpen = {
     while (st.length && budget > 0) {
       const e = st.pop() as DataNode;
       if (!DataRead.isBranch(e) || !e.el) continue;
-      DataOpen.setOpen(e, true);
+      if (!DataOpen.setOpen(e, true)) { deep = true; continue; }   // 【変更 0.4901】深すぎる枝 (DATA_TREE_OPEN_DEPTH)
       const ks = DataRead.kids(e);
       // 【変更 0.694】「続きを」で出した行 (1001 件目から) も開く。0.680 までは先頭の CHUNK 件しか見ず、出した後の枝を開かなかった (0.653 のレビューの X18)
       const shown = Math.max(Math.min(ks.length, DataTreeState.CHUNK), lead(ks));
@@ -62,6 +66,7 @@ export const DataOpen = {
       for (let i = shown - 1; i >= 0; i--) st.push(ks[i]);
     }
     if (budget <= 0) DataTreeState.note('大きいため、途中まで開きました');
+    else if (deep) DataTreeState.note('深いため、' + DATA_TREE_OPEN_DEPTH + ' 段までを開きました');
   },
   closeAll() {
     if (!DataTreeState.body) return;
