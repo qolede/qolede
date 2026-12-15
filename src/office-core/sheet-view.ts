@@ -130,7 +130,7 @@ export class SheetView {
   // 【追加 0.962】行の仮想化 (見える行 × 列が SHEET_VIRTUAL_CELLS を超える表)。win は今作ってある行の範囲 (vr の添字、a 以上 b 未満)。
   // clipAt は、作る範囲の上端で切った結合 (左上のセルの番号 → 上端から始まる結合)
   declare virtual: boolean;
-  declare win: { a: number; b: number } | null;
+  declare win: { a: number; b: number; f?: number } | null;   // 【変更 0.4881】f: 作ったときの固定した行の数
   declare clipAt: Map<number, SvMerge>;
   declare printing: boolean;
   declare lastRow: number;   // 仮想化した表で作った最後の行 (これを越える結合は、ここで切る。0 は切らない)
@@ -468,10 +468,14 @@ export class SheetView {
     return pullTo;
   }
   _renderRange(f: number, a: number, b: number) {
+    // 【追加 0.4881】結合の無い表で、前に作った範囲と重なるときは、重なる行をそのまま残し、外れた行を外して足りない行だけを作る
+    //   (84 回目のコード全体レビュー、速さ 2/2)。0.4861 までは毎回すべての行を作り直し、列の多い表 (40 列) を続けて巻くと
+    //   作り直すたびに 0.2 秒止まった。結合があると、範囲の端で結合を切る・始まりの行から作る (_pullForMerges・lastRow) ので今までどおり
+    if (this.win && this.win.f === f && !this.mergeAt.size && !this.clipAt.size && a < this.win.b && b > this.win.a) { this._shiftRange(f, a, b); return; }
     const frag = document.createDocumentFragment();
     this.lastRow = b < this.vr.length ? this.vr[b - 1] : 0;   // 下端で切る結合 (_row)
     for (let i = 0; i < f; i++) frag.appendChild(this._row(this.vr[i]));
-    const above = a > f ? this.rowTop[this.vr[a]] - (f > 0 ? this.rowTop[this.vr[f - 1]] + this.rowPx(this.vr[f - 1]) : this.hdrH) : 0;
+    const above = this._aboveH(f, a);
     if (above > 0) {
       const sp = htmlEl('tr', 'ocs-spacer');
       sp.style.height = above + 'px';
@@ -483,12 +487,55 @@ export class SheetView {
     for (let i = a; i < b; i++) frag.appendChild(this._row(this.vr[i]));
     this.tbody.textContent = '';
     this.tbody.appendChild(frag);
-    this.win = { a, b };
+    this.win = { a, b, f };
     this.next = b;
+    this._flushRules();
+  }
+  /** 【追加 0.4881】上の空けた所の高さ (固定した行の下から、作る範囲の最初の行の上端まで) */
+  _aboveH(f: number, a: number) {
+    return a > f ? this.rowTop[this.vr[a]] - (f > 0 ? this.rowTop[this.vr[f - 1]] + this.rowPx(this.vr[f - 1]) : this.hdrH) : 0;
+  }
+  _flushRules() {
     if (this.rules.length) {
       this.styleEl.textContent += this.rules.join('\n') + '\n';
       this.rules = [];
     }
+  }
+  /** 【追加 0.4881】作ってある範囲 win から [a, b) へ: 外れた行を外し、上と下に足りない行を作って足す (結合の無い表だけ。_renderRange) */
+  _shiftRange(f: number, a: number, b: number) {
+    const tb = this.tbody, old = this.win!;
+    let sp = tb.children[f] as HTMLElement | undefined;
+    if (sp && !sp.classList.contains('ocs-spacer')) sp = undefined;
+    const first = f + (sp ? 1 : 0);   // 作ってある範囲の最初の行の、tbody の中の位置
+    // 下の外れた行・上の外れた行を外す (後ろから)
+    for (let i = old.b - 1; i >= old.a; i--) if (i >= b || i < a) tb.children[first + (i - old.a)].remove();
+    // 上に足りない行
+    if (a < old.a) {
+      const frag = document.createDocumentFragment();
+      for (let i = a; i < old.a; i++) frag.appendChild(this._row(this.vr[i]));
+      tb.insertBefore(frag, tb.children[first] || null);
+    }
+    // 下に足りない行
+    if (b > old.b) {
+      const frag = document.createDocumentFragment();
+      for (let i = old.b; i < b; i++) frag.appendChild(this._row(this.vr[i]));
+      tb.appendChild(frag);
+    }
+    // 上の空けた所
+    const above = this._aboveH(f, a);
+    if (above > 0) {
+      if (!sp) {
+        sp = htmlEl('tr', 'ocs-spacer');
+        const td = htmlEl('td');
+        td.colSpan = this.vc.length + 1;
+        sp.appendChild(td);
+        tb.insertBefore(sp, tb.children[f] || null);
+      }
+      sp.style.height = above + 'px';
+    } else if (sp) sp.remove();
+    this.win = { a, b, f };
+    this.next = b;
+    this._flushRules();
   }
   /** 印刷のために、先頭から SHEET_PRINT_CELLS までの行を作る。返り値は作った行の数。end() で見ている所の行に戻す */
   printRows(cells = SHEET_PRINT_CELLS): { rows: number; total: number; end: () => void } {

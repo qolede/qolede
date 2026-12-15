@@ -22,6 +22,9 @@ function normChar(ch: string): string {
   }
   return n;
 }
+/** 【追加 0.4881】NFKC・小文字にしても変わらない、よく出る文字 (ひらがな・カタカナ・CJK 統合漢字の基本の範囲)。表を引かずにそのまま足す。
+ *  U+309B・U+309C (濁点・半濁点の文字) と U+3000 (全角の空白) は変わるので入れない */
+const isPlainCjk = (c: number) => (c >= 0x4E00 && c <= 0x9FFF) || (c >= 0x3041 && c <= 0x3096) || (c >= 0x30A1 && c <= 0x30FA) || c === 0x30FC;
 /** i から始まる 1 文字の長さ (サロゲートの組・後ろに続く濁点を含む) */
 function unitLen(src: string, i: number): number {
   const L = src.length, c = src.charCodeAt(i);
@@ -29,12 +32,11 @@ function unitLen(src: string, i: number): number {
   while (i + len < L && isSoundMark(src.charCodeAt(i + len))) len++;
   return len;
 }
-/** 比べるための形にした本文と、その 1 文字ずつが元の本文の何文字目か */
-export function normWithMap(text: string): { s: string; map: number[]; end: number[] } {
+/** 【追加 0.4881】src の i 文字目から、limit 文字目を越えるまでの 1 文字ずつを比べる形にして足す (s は呼ぶ側でつなぐ)。返り値は次に読む位置。
+ *  normWithMap と findAll の塊ごとの読みが分け合う */
+function normRangeMapped(src: string, i: number, limit: number, map: number[], end: number[]): { s: string; next: number } {
   let s = '';
-  const map: number[] = [], end: number[] = [];   // end: その文字の元の終わり (次の文字の始まり)
-  const src = String(text || '');
-  for (let i = 0; i < src.length; i++) {
+  for (; i < limit; i++) {
     const c = src.charCodeAt(i);
     const len = unitLen(src, i);
     if (len === 1 && c < 0x80) {   // ASCII: NFKC は変えない。空白 (\t\n\v\f\r と空白) は除き、大文字は小文字に
@@ -43,10 +45,19 @@ export function normWithMap(text: string): { s: string; map: number[]; end: numb
       map.push(i); end.push(i + 1);
       continue;
     }
+    if (len === 1 && isPlainCjk(c)) { s += src[i]; map.push(i); end.push(i + 1); continue; }   // 【追加 0.4881】
     const n = normChar(len === 1 ? src[i] : src.slice(i, i + len));
-    for (let k = 0; k < n.length; k++) { s += n[k]; map.push(i); end.push(i + len); }   // s の 1 単位 (UTF-16) ごとに 1 つ
+    for (let k = 0; k < n.length; k++) { map.push(i); end.push(i + len); }   // s の 1 単位 (UTF-16) ごとに 1 つ
+    s += n;
     i += len - 1;
   }
+  return { s, next: i };
+}
+/** 比べるための形にした本文と、その 1 文字ずつが元の本文の何文字目か */
+export function normWithMap(text: string): { s: string; map: number[]; end: number[] } {
+  const src = String(text || '');
+  const map: number[] = [], end: number[] = [];   // end: その文字の元の終わり (次の文字の始まり)
+  const { s } = normRangeMapped(src, 0, src.length, map, end);
   return { s, map, end };
 }
 /** 【追加 0.2101】normWithMap の s だけ (位置の表を作らない) */
@@ -61,6 +72,7 @@ export function normText(text: string): string {
       s += c >= 65 && c <= 90 ? String.fromCharCode(c + 32) : src[i];
       continue;
     }
+    if (len === 1 && isPlainCjk(c)) { s += src[i]; continue; }   // 【追加 0.4881】
     s += normChar(len === 1 ? src[i] : src.slice(i, i + len));
     i += len - 1;
   }
@@ -68,18 +80,44 @@ export function normText(text: string): string {
 }
 export function normQuery(q: string): string { return String(q || '').normalize('NFKC').toLowerCase().replace(/\s+/g, ''); }
 
-/** 本文の中の、探す文字の場所 (元の本文の [始まり, 長さ])。max 件まで */
+/** 【追加 0.4881】findAll が一度に比べる形にする元の文字の数 */
+const FIND_CHUNK = 1 << 16;
+/** 本文の中の、探す文字の場所 (元の本文の [始まり, 長さ])。max 件まで
+ *  【変更 0.4881】本文を FIND_CHUNK 字ずつの塊に分けて直し、max 件見つけたらやめる (84 回目のコード全体レビュー、速さ 2/2)。
+ *  0.4861 までは当たりがあると本文の全体を直して位置の表 (1 字に 2 つの数) を作っていた。本文で探す (S) で 44 MB の文字のファイルに
+ *  当たると、表を作る片付けで 5〜6 秒止まった。結果は同じ: 塊の境をまたぐ当たりのため、前の塊の終わりの (探す文字の長さ - 1) 字を
+ *  次の塊の頭に残して探し、探し始める位置 (前の当たりの終わり) は直した文字の通し番号で持つ */
 export function findAll(text: string, query: string, max = 1000): [number, number][] {
+  const it = findAllSteps(text, query, max);
+  for (;;) { const r = it.next(); if (r.done) return r.value; }
+}
+/** 【追加 0.4881】findAll を塊ごとに区切って進める形。塊を 1 つ調べるたびに止まる (呼ぶ側が手を離せる)。終わると見つけた所を返す */
+export function* findAllSteps(text: string, query: string, max = 1000): Generator<void, [number, number][], void> {
   const q = normQuery(query);
-  if (!q) return [];
-  if (!normText(text).includes(q)) return [];   // 【追加 0.2101】当たりが無ければ位置の表を作らない
-  const { s, map, end } = normWithMap(text);
+  if (!q || max <= 0) return [];
+  const src = String(text || '');
+  if (src.length <= FIND_CHUNK && !normText(src).includes(q)) return [];   // 【追加 0.2101】当たりが無ければ位置の表を作らない (短い本文)
   const out: [number, number][] = [];
-  let at = s.indexOf(q);
-  while (at >= 0 && out.length < max) {
-    const a = map[at], b = end[at + q.length - 1];
-    out.push([a, b - a]);
-    at = s.indexOf(q, at + q.length);
+  const keep = q.length - 1;
+  let s = '', map: number[] = [], end: number[] = [];
+  let base = 0;      // s の頭の、直した文字の通し番号
+  let from = 0;      // 次に探し始める通し番号 (前の当たりの終わり)
+  let i = 0;
+  while (i < src.length && out.length < max) {
+    const r = normRangeMapped(src, i, Math.min(src.length, i + FIND_CHUNK), map, end);
+    i = r.next;
+    s += r.s;
+    let at = s.indexOf(q, Math.max(0, from - base));
+    while (at >= 0 && out.length < max) {
+      const a = map[at], b = end[at + q.length - 1];
+      out.push([a, b - a]);
+      from = base + at + q.length;
+      at = s.indexOf(q, at + q.length);
+    }
+    // 塊の終わりの (探す文字の長さ - 1) 字だけを残す (それより前で始まる当たりは、この塊の中で探し終えている)
+    const cut = Math.max(0, s.length - keep);
+    if (cut > 0) { s = s.slice(cut); map = map.slice(cut); end = end.slice(cut); base += cut; }
+    if (i < src.length && out.length < max) yield;
   }
   return out;
 }
