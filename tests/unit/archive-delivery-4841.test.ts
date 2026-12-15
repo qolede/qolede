@@ -34,7 +34,7 @@ describe('成果品として開ける書庫の種類', () => {
     expect(deliveryKind('R7_工事.tgz')).toBe('tgz');
     expect(deliveryKind('R7_工事.gz')).toBe('gz');
     expect(deliveryKind('model.ifczip')).toBe(null);   // IFC の形の書庫は成果品にしない
-    expect(deliveryKind('R7_工事.rar')).toBe(null);
+    expect(deliveryKind('R7_工事.rar')).toBe('rar');   // 【変更 0.4842】
     expect(deliveryKind('R7_工事')).toBe(null);
     expect(archiveLabel('lzh')).toBe('LZH');
     expect(archiveLabel('tgz')).toBe('tar.gz');

@@ -178,7 +178,7 @@ Qolédé での扱い: 再生できるかは中身の符号化と WEBブラウ�
 
 ## archive（書庫）
 
-Qolédé での扱い: 成果品のフォルダの中の ZIP・LZH・tar・gz・tar.gz・7z・ifcZIP は、選ぶと目次（中のファイルの名前と大きさ）を出し、「中のファイルをツリーに広げる」でその下に中のフォルダ・ファイルを並べて、ほかのファイルと同じように開ける。中の管理ファイルの属性は付かない。中身が電子成果品の書庫なら「電子成果品として開き直す」で開き直せる。ZIP・LZH・tar・tar.gz・7z に圧縮した成果品そのものは、起動画面の「圧縮ファイルを開く」かドラッグ＆ドロップで開く（包んだフォルダの 1 段・PRODUCT の段は外す）。RAR は開けない（展開の部品の使用許諾が GPL と両立しないため）。
+Qolédé での扱い: 成果品のフォルダの中の ZIP・LZH・tar・gz・tar.gz・7z・RAR・ifcZIP は、選ぶと目次（中のファイルの名前と大きさ）を出し、「中のファイルをツリーに広げる」でその下に中のフォルダ・ファイルを並べて、ほかのファイルと同じように開ける。中の管理ファイルの属性は付かない。中身が電子成果品の書庫なら「電子成果品として開き直す」で開き直せる。ZIP・LZH・tar・tar.gz・7z・RAR に圧縮した成果品そのものは、起動画面の「圧縮ファイルを開く」かドラッグ＆ドロップで開く（包んだフォルダの 1 段・PRODUCT の段は外す）。
 
 | 拡張子 | 形式名 | 簡単な説明 | 規格・仕様 | 参考URL |
 |---|---|---|---|---|
@@ -189,6 +189,7 @@ Qolédé での扱い: 成果品のフォルダの中の ZIP・LZH・tar・gz・
 | gz | gzip | 1 つのファイルを圧縮する形式。中のファイルを 1 つ取り出す。 | RFC 1952（IETF） | https://ja.wikipedia.org/wiki/Gzip |
 | tgz | tar.gz | tar の書庫を gzip で圧縮したもの（拡張子 .tar.gz・.tgz）。 | POSIX.1（tar）＋RFC 1952（gzip） | https://ja.wikipedia.org/wiki/Tar_(ファイルフォーマット) |
 | 7z | 7z（7-Zip） | 7-Zip の書庫の形式。圧縮率が高く、ソリッド（複数のファイルをまとめて圧縮）にできる。LZMA・LZMA2・PPMd・BZip2・Deflate と BCJ・BCJ2 などの前処理を展開する（暗号化したものは取り出せない）。 | 7-Zip の 7zFormat.txt（Igor Pavlov、公開） | https://ja.wikipedia.org/wiki/7z |
+| rar | RAR | RARLAB の WinRAR の書庫の形式。RAR 1.5〜4.x と RAR 5.0 を展開する（ソリッド書庫も。暗号化したもの・分割した書庫の 2 つ目以降は取り出せない）。展開は libarchive（BSD-2-Clause）の読み取りで、RARLAB の unrar は使わない。 | RARLAB の RAR 5.0 archive format（公開）、RAR 4.x は公開の technote | https://ja.wikipedia.org/wiki/RAR |
 
 ---
 

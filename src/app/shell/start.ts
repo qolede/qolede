@@ -437,11 +437,6 @@ function openDropped(d: Dropped) {
     void zp.then(h => ZipOpen.open(zf, h && h.kind === 'file' ? h : null));
     return;
   }
-  // 【追加 0.4841】RAR は開けない理由を出す (展開の部品 unrar の使用許諾が GPL と両立しない)
-  if (zf && /\.rar$/i.test(zf.name) && !(entry && entry.isDirectory)) {
-    loadingStatus.innerText = 'RAR に圧縮したものは開けません (RAR を展開する部品の使用許諾の都合)。ZIP・7z などに圧縮し直すか、展開したフォルダをドラッグ＆ドロップしてください。';
-    return;
-  }
   if (entry && !entry.isDirectory) {
     loadingStatus.innerText = 'ファイルではなく、電子成果品のフォルダ (か圧縮ファイル) をドラッグ＆ドロップしてください。';
     return;
