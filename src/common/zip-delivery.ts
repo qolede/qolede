@@ -24,7 +24,7 @@ export function cleanEntryPath(name: string): string | null {
 
 /** ZIP の名前 (拡張子なし) をフォルダの名前にする。【変更 0.4841】ZIP 以外の書庫 (.lzh・.lha・.7z・.tar・.tgz・.tar.gz・.gz) の拡張子も外す */
 export function zipRootName(fileName: string): string {
-  const n = fileName.replace(/\.(zip|lzh|lha|7z|rar|tar|tgz|tar\.gz|gz)$/i, '').replace(/[\\/]/g, '_').trim();
+  const n = fileName.replace(/\.(zip|lzh|lha|7z|rar|iso|udf|tar|tgz|tar\.gz|gz)$/i, '').replace(/[\\/]/g, '_').trim();
   return n || '電子成果品';
 }
 

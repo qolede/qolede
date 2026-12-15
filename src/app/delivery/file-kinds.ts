@@ -100,7 +100,7 @@ export const FileTypeConfig = {
   // 表示は PreviewStrategies に専用のものが無いので unsupported に回り、そこで ArchiveView が受ける
   // 【変更 0.959】LZH・tar・gz・tar.gz・ifcZIP も (common/archive)
   archive: {
-    exts: ['zip', 'ifczip', 'lzh', 'lha', 'tar', 'gz', 'tgz', '7z', 'rar'],   // 【変更 0.1193】7z 【変更 0.4842】rar
+    exts: ['zip', 'ifczip', 'lzh', 'lha', 'tar', 'gz', 'tgz', '7z', 'rar', 'iso', 'udf'],   // 【変更 0.1193】7z 【変更 0.4842】rar 【変更 0.4843】CD・DVD・BD のイメージ
     icon: '🗜'
   },
   // 【追加 0.179】テキスト (文字コードは中身から判定する)。ワールドファイル (tfw など)・
@@ -190,7 +190,7 @@ export const Icons = {
     if (ext === 'epub') return 'doc';   // 【追加 0.1140】
     if (/^(odf|fodf|odm|otm)$/.test(ext)) return 'doc';   // 【追加 0.855】OpenDocument の数式。【追加 0.856】マスター文書   // 【追加 0.824】OpenDocument の画像文書   // 【変更 0.824】odp・otp・fodp も
     if (/^(xml|dtd|xsl|xslt|xsd|kml|kmz|gml|saf)$/.test(ext)) return 'xml';   // 【変更 0.390】xslt・kml・gml も 【変更 0.575】kmz・saf も
-    if (/^(zip|ifczip|lzh|lha|7z|rar|gz|tgz|tar)$/.test(ext)) return 'archive';   // 【変更 0.959】ifczip・lha・tgz も
+    if (/^(zip|ifczip|lzh|lha|7z|rar|iso|udf|gz|tgz|tar)$/.test(ext)) return 'archive';   // 【変更 0.959】ifczip・lha・tgz も 【変更 0.4843】iso・udf
     if (FileTypeConfig.points.exts.includes(ext)) return 'points';   // 【追加 0.503】
     if (FileTypeConfig.video.exts.includes(ext)) return 'video';   // 【追加 0.525】
     if (FileTypeConfig.audio.exts.includes(ext)) return 'audio';   // 【追加 0.740】

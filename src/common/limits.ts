@@ -150,6 +150,8 @@ export const ZIP_READ_WINDOW_BYTES = mb(8);       // 【追加 0.2101】納品 Z
 export const ZIP_CENTRAL_BYTES = mb(64);            // 【追加 0.537】ファイルから目次 (中央ディレクトリ) を読むときの大きさの上限
 export const LZH_L3_HEADER_BYTES = mb(1);           // 【追加 0.1427】LZH のレベル 3 の頭 (拡張ヘッダーを含む) の大きさの上限 (lhasa の LEVEL_3_MAX_HEADER_LEN と同じ)
 export const ARCHIVE_READ_BYTES = mb(1024);         // 【追加 0.959】フォルダの中の LZH・tar・gz を開くとき、書庫を丸ごと読む・gz を展開する大きさの上限
+export const DISC_DIR_BYTES = mb(64);              // 【追加 0.4843】CD・DVD・BD のイメージの 1 つのフォルダの目次 (・UDF の VAT) を読む大きさの上限 (壊れたイメージの大きな数で読み過ぎない)
+export const DISC_SUSP_BYTES = 65536;                // 【追加 0.4843】Rock Ridge の続き (CE) の 1 か所の大きさの上限
 export const ZIP_PATH_DEPTH = 128;                   // 【追加 0.704】納品 ZIP で開くパスの階層の数 (ツリーを作る再帰の深さ。Windows のパスの長さ 260 文字では 130 階層に届かない)
 
 // ---- CAD ----

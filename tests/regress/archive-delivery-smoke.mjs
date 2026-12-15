@@ -1,5 +1,6 @@
 // 【追加 0.4841】ZIP 以外の書庫に圧縮した成果品の煙試験: LZH・7z・tar.gz の成果品を作り、起動画面の「圧縮ファイルを開く」と
 // ドラッグ＆ドロップで開けること・中身がツリーに出ること・包みの段 (成果品のフォルダ・PRODUCT) を外すこと・RAR は理由を出して断ることを確かめる。
+// 【変更 0.4843】CD・DVD・BD のイメージ (UDF だけの .iso) も開くことを確かめる。
 // 【変更 0.4842】RAR (古い WinRAR の Shift_JIS の名前で工事フォルダごと圧縮した形) も開くこと、壊れた RAR は理由を出すことを確かめる。
 // 見本のファイルは要らない。本体が動き出してから押す (動き出す前の早押しは early-click-smoke が確かめる)。
 //   node tests/regress/archive-delivery-smoke.mjs <Qolede0NNN.html か dist/index.html> [画面を撮るフォルダ]
@@ -12,6 +13,7 @@ import { pathToFileURL } from 'node:url';
 import { chromium } from 'playwright-core';
 import { buildLzh, buildTar } from '../fixtures/lzh-make.mjs';
 import { buildRar4 } from '../fixtures/rar-make.mjs';   // 【追加 0.4842】
+import { PY_UDFONLY } from '../fixtures/disc-images.mjs';   // 【追加 0.4843】UDF だけのイメージ (BD-R の形): PRODUCT/INDEX_C.XML・PRODUCT/写真/測点1.jpg
 
 const html = process.argv[2], shots = process.argv[3];
 if (shots) fs.mkdirSync(shots, { recursive: true });
@@ -116,6 +118,17 @@ try {
     await page.waitForTimeout(600);
     check('rar: 中のファイルが開ける', /RAR の試験です/.test(await page.evaluate(() => document.getElementById('view-text').textContent)));
     if (shots) await page.screenshot({ path: path.join(shots, 'archive-rar.png') });
+    await ctx.close();
+  }
+  // 【追加 0.4843】ディスクのイメージ (UDF だけ。PRODUCT の段を外す)
+  {
+    const { ctx, page } = await start();
+    await drop(page, 'R7_BD.iso', zlib.gunzipSync(Buffer.from(PY_UDFONLY, 'base64')));
+    await opened(page);
+    const t = await tree(page);
+    console.log('   iso', JSON.stringify(t));
+    check('iso: PRODUCT の段を外し、写真のフォルダが出る', !/PRODUCT/.test(t) && /写真/.test(t) && /R7_BD|イメージの試験工事/.test(t));
+    if (shots) await page.screenshot({ path: path.join(shots, 'archive-iso.png') });
     await ctx.close();
   }
   // 壊れた RAR は理由を出して断る

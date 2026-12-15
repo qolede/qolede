@@ -41,7 +41,7 @@
           <button class="qd-btn" id="folder-btn"><span class="qd-emoji">📁</span><span>電子成果品フォルダを開く</span></button>
           <p class="qd-drop-hint">フォルダをここへ<a href="https://ja.wikipedia.org/wiki/%E3%83%89%E3%83%A9%E3%83%83%E3%82%B0%E3%83%BB%E3%82%A2%E3%83%B3%E3%83%89%E3%83%BB%E3%83%89%E3%83%AD%E3%83%83%E3%83%97" target="_blank" rel="noopener noreferrer">ドラッグ＆ドロップ</a>してもO.K.</p>
           <!-- 【追加 0.537】ZIP のまま納品された成果品 (オンライン電子納品の PRODUCT フォルダを圧縮したもの) -->
-          <p class="qd-drop-hint qd-zip-hint">ZIP・7z・LZH などに圧縮した成果品は、<button type="button" id="zip-btn" class="qd-linkbtn">圧縮ファイルを開く</button>か、圧縮ファイルをドラッグ＆ドロップ。</p>   <!-- 【変更 0.2721】体言止めに (作者の選択) 【変更 0.4841】ZIP 以外の書庫 (7z・LZH・tar・tar.gz) も開けるので「ZIP」を「圧縮ファイル」に -->
+          <p class="qd-drop-hint qd-zip-hint">ZIP・7z・LZH などに圧縮した成果品や CD・DVD・BD のイメージ (ISO) は、<button type="button" id="zip-btn" class="qd-linkbtn">圧縮ファイルを開く</button>か、ファイルをドラッグ＆ドロップ。</p>   <!-- 【変更 0.2721】体言止めに (作者の選択) 【変更 0.4841】ZIP 以外の書庫 (7z・LZH・tar・tar.gz) も開けるので「ZIP」を「圧縮ファイル」に 【変更 0.4843】ディスクのイメージも -->
           <!-- 【変更 0.919】「ZIP ファイルをここへ落としてください」を「ドラッグ＆ドロップしてください」にした (作者の依頼) -->
           <!-- 【追加 0.929】最近開いた成果品 (Edge・Chrome のみ。中身は shell/recent-open が入れる。履歴が無いとき・Firefox などでは出さない) -->
           <section id="qd-recent" class="qd-recent" aria-labelledby="qd-recent-h" hidden>
@@ -223,7 +223,7 @@
                   <p>土質試験結果一覧表データ・データシート交換用データ (XML) は表でも閲覧可能。IFC は形状 (3D) と空間の階層・属性を閲覧可能。</p>   <!-- 【追加 0.543】【変更 0.590】 -->
                   <p>GeoJSON・KML・GML は、インターネットにつながっているときだけ<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener noreferrer">国土地理院の地図</a>の上に描いて閲覧可能。<a href="https://ja.wikipedia.org/wiki/%E3%83%AF%E3%83%BC%E3%83%AB%E3%83%89%E3%83%95%E3%82%A1%E3%82%A4%E3%83%AB" target="_blank" rel="noopener noreferrer">ワールドファイル</a> (tfw・jgw など) は、写真・画像を国土地理院の地図に重ねるのにも使う (GeoTIFF も)。中身はテキストとしても閲覧可能。</p>   <!-- 【変更 0.2721】0.955 から地図に重ねるのにも使う -->
                   <p>XYZ・PTS・PTX などテキストの点群は、3D で回転して閲覧可能 (CAD図面の欄の点群と同じ)。</p>   <!-- 【変更 0.2721】要点の「点群データなど」に合わせた -->
-                  <p>成果品のフォルダの中の書庫 (ZIP・LZH・tar・gz・7z・RAR・ifcZIP) は、目次を出し、中のファイルをツリーに広げて閲覧可能。</p>   <!-- 【変更 0.2721】0.954・0.959・0.1193 から読めていたが起動画面に書いていなかった -->
+                  <p>成果品のフォルダの中の書庫 (ZIP・LZH・tar・gz・7z・RAR・ifcZIP) とディスクのイメージ (ISO) は、目次を出し、中のファイルをツリーに広げて閲覧可能。</p>   <!-- 【変更 0.2721】0.954・0.959・0.1193 から読めていたが起動画面に書いていなかった -->
                 </details>
               </li>
               <li class="qd-card">
@@ -307,7 +307,7 @@
           <button class="qd-btn" type="button" data-open-folder><span class="qd-emoji">📁</span><span>電子成果品フォルダを開く</span></button>
           <p class="qd-drop-hint">フォルダをここへ<a href="https://ja.wikipedia.org/wiki/%E3%83%89%E3%83%A9%E3%83%83%E3%82%B0%E3%83%BB%E3%82%A2%E3%83%B3%E3%83%89%E3%83%BB%E3%83%89%E3%83%AD%E3%83%83%E3%83%97" target="_blank" rel="noopener noreferrer">ドラッグ＆ドロップ</a>してもO.K.</p>
           <!-- 【追加 0.931】上と同じ ZIP の案内を、ページ下の「開く」の下にも置いた (作者の依頼)。「ZIP を開く」は上の #zip-btn を押したのと同じ (landing.ts の data-open-zip) -->
-          <p class="qd-drop-hint qd-zip-hint">ZIP・7z・LZH などに圧縮した成果品は、<button type="button" class="qd-linkbtn" data-open-zip>圧縮ファイルを開く</button>か、圧縮ファイルをドラッグ＆ドロップ。</p>   <!-- 【変更 0.2721】体言止めに (作者の選択) 【変更 0.4841】上と同じ -->
+          <p class="qd-drop-hint qd-zip-hint">ZIP・7z・LZH などに圧縮した成果品や CD・DVD・BD のイメージ (ISO) は、<button type="button" class="qd-linkbtn" data-open-zip>圧縮ファイルを開く</button>か、ファイルをドラッグ＆ドロップ。</p>   <!-- 【変更 0.2721】体言止めに (作者の選択) 【変更 0.4841】上と同じ 【変更 0.4843】上と同じ -->
         </section>
       </main>
 

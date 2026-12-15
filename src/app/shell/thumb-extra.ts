@@ -203,7 +203,7 @@ export const ThumbExtra = {
     names = names.filter(e => !/^__MACOSX\//.test(e.name));
     if (!names.length) return false;
     const files = names.filter(e => !e.dir).length;
-    const label = ({ zip: 'ZIP', lzh: 'LZH', '7z': '7z', rar: 'RAR', tar: 'tar', gz: 'gzip', tgz: 'tar.gz' } as Record<string, string>)[kind] || kind;
+    const label = ({ zip: 'ZIP', lzh: 'LZH', '7z': '7z', rar: 'RAR', iso: 'ISO', tar: 'tar', gz: 'gzip', tgz: 'tar.gz' } as Record<string, string>)[kind] || kind;
     // 一覧の小さなタイルでも読めるよう、文字の縮小画像 (紙に印刷した大きさ) よりずっと大きな字で、上に種類と数、下に名前を先頭から 7 個ほど
     const ctx = square(canvas, size);
     const band = size * 0.2, fs = size * 0.095, lh = fs * 1.42, m = size * 0.07;
