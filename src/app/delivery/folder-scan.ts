@@ -13,7 +13,7 @@ import { TreeAuth } from './tree-auth';   // 【変更 0.450】0.449 までは 1
 import { InspectStore } from './inspect-store';   // 【追加 0.1063】
 import { XmlInTree } from './xml-in-tree';   // 【変更 0.1012】0.1011 までは formats/data/data-tree の中継から
 import { FileOrder } from '../shell/file-order';   // 【追加 0.768】ファイルの順序
-import { createXmlOrderCollector, detectXmlProfile } from '../shell/tree-sort';
+import { compareFileName, createXmlOrderCollector, detectXmlProfile } from '../shell/tree-sort';
 import type { SortMeta } from '../shell/tree-sort';
 import type { ScanFile } from '../base/file-rec';
 import { isMissingScanFile, missingScanFile } from '../base/file-rec';
@@ -24,8 +24,9 @@ import { SpecCheck } from './spec-check-view';   // 【追加 0.963】
 import { xmlErrorText, xmlParserError } from '../../common/xml-error';   // 【追加 0.1931】parsererror の見分けを 1 つに (36 回目のレビュー RF1)
 import { fileExt } from '../../common/file-ext';   // 【追加 0.2261】拡張子の式を 1 つに (47 回目のレビュー RF1)
 import { yieldToMain } from '../../common/yield-main';   // 【追加 0.5021】
+import { errMessage } from '../../common/errors';   // 【追加 0.5061】
 // 【追加 0.339】型。フォルダ・ファイルの並びを作るときの行 (parent が親の id。'#' は根の上)
-interface JsTreeNode { id: string; parent: string; text: string; label?: string; icon: string; state?: { opened: boolean }; customOrder: number; missing?: boolean; }
+interface JsTreeNode { id: string; parent: string; text: string; label?: string; icon: string; state?: { opened: boolean }; customOrder: number; missing?: boolean; undeclared?: boolean; }
 /** 管理 XML から拾ったファイル 1 つの情報 */
 interface FileMeta {
   html: string; treeExtra: string; hasRef: boolean; refFiles: string[];
@@ -135,6 +136,16 @@ document.addEventListener('keydown', e => {
 // (0.877 のレビューの R1)。0.900 までは例外が一番上まで抜け、読めたファイルも全部捨てて「フォルダへのアクセスに失敗しました。」と
 // だけ出た。飛ばしたフォルダは ScanProgress.failed に「…/」の形で入れ、件数と読み取り結果の一覧で知らせる。途中まで読めた分は残す。
 // 一番上のフォルダ (top) そのものが読めないときだけ、今までどおり呼んだ側へ投げる。
+/** 【追加 0.5061】ツリーの同じ親の子の並び (93 回目のレビュー S1)。customOrder の順 (XML のフォルダ → XML に無いフォルダ → ファイル)。
+ *  XML に無いフォルダどうしは名前 (エクスプローラーと同じ比べ方) で並べる */
+export function byTreeOrder(a: { customOrder: number; label?: string; undeclared?: boolean }, b: { customOrder: number; label?: string; undeclared?: boolean }) {
+  if (a.undeclared && b.undeclared) {
+    const x = a.label || '', y = b.label || '';
+    // 比べ方で同じになる名前 (ORG2 と org002 など) も、文字の符号で決める (読んだ順に戻らない)
+    return compareFileName(x, y) || (x < y ? -1 : x > y ? 1 : 0) || a.customOrder - b.customOrder;
+  }
+  return a.customOrder - b.customOrder;
+}
 export function skipFolder(path: string, e: unknown) {
   console.warn('読めないフォルダを飛ばしました:', path, e);
   ScanProgress.failed.push(path);
@@ -426,6 +437,8 @@ export async function touchFileSizes(files: { size: number }[], onSlice?: (done:
     }
   }
 }
+/** 【追加 0.5061】管理ファイルとして読めなかった XML (組み立ての最後に読み取り結果へ載せる。S2) */
+let xmlFailedLog: { path: string; name: string; why: string }[] = [];
 export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
   await touchFileSizes(filesArray, done => { loadingStatus.innerText = `ファイルの大きさを確かめています... (${done.toLocaleString('ja-JP')} / ${filesArray.length.toLocaleString('ja-JP')})`; });
   const fileNameMap = new Map<string, ScanFile[]>();
@@ -453,6 +466,7 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
   // 【変更 0.5021】手を離すのは SCAN_SLICE_MS ごとに (91 回目のレビュー R1)。0.5001 までは 5 件ごとに setTimeout で待ち、入れ子の最短 4 ミリ秒が
   //   積み重なった (小さな XML 2,000 個で 1.6 秒)。下の「ファイル情報を構築中」も同じ
   const xmlParseFailed: string[] = [];   // 【追加 0.5021】読めなかった XML の名前 (知らせは最後に 1 つにまとめる。R3)
+  xmlFailedLog = [];   // 【追加 0.5061】同じく、道筋と理由 (読み取り結果に載せる。S2)
   let xmlSliceT0 = -Infinity;
   // 【追加 0.5021】小さな XML は XML_READ_AHEAD 個先まで読み始めておく (91 回目のレビュー R4)。0.5001 までは 1 つ読み終えてから次を読み始め、
   //   読む待ち (1 つ 1 ミリ秒ほど) が数だけ積み重なった。読めない (消えたなど) ものは、順番が来たときに今までどおり「解析に失敗」になる
@@ -568,6 +582,7 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
     } catch (e) {
       console.warn("XML Parse Exception on ", xmlFile.name, e);
       xmlParseFailed.push(xmlFile.name);   // 【変更 0.5021】1 件ずつ知らせを出さない (R3)
+      xmlFailedLog.push({ path: String(xmlFile.customPath || xmlFile.name), name: xmlFile.name, why: errMessage(e) || String(e) });   // 【追加 0.5061】S2
     }
   }
   // 【変更 0.5021】読めなかった XML の知らせを 1 つにまとめる (91 回目のレビュー R3)。0.5001 までは 1 件ごとに知らせを出し、壊れた XML が 2,000 個の
@@ -967,7 +982,8 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
             state: {
               opened: openedState
             },
-            customOrder: cOrder
+            customOrder: cOrder,
+            undeclared: !fMeta || undefined   // 【追加 0.5061】管理ファイルに無いフォルダ (S1)
           });
           createdFolders.add(nodeId);
           let folderMetadata = folderMetadataMap[nodeId];
@@ -990,13 +1006,15 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
     }
   });
   // -------------------------------------------------------------------------------------------------
+  // 【変更 0.5061】管理ファイルに無いフォルダどうしは名前で並べる (93 回目のレビュー S1)。0.5001 までは読み込んだ順 (OS・書庫が返す順) のままで、
+  //   ZIP・フォルダの選び方・PC によって同じ成果品でもフォルダの並びが変わった。管理ファイルにあるフォルダ (XML の順) の後、ファイルの前は変えない
   let childrenMap: Record<string, JsTreeNode[]> = {};
   treeData.forEach(node => {
     if (!childrenMap[node.parent]) childrenMap[node.parent] = [];
     childrenMap[node.parent].push(node);
   });
   for (let parentId in childrenMap) {
-    childrenMap[parentId].sort((a, b) => a.customOrder - b.customOrder);
+    childrenMap[parentId].sort(byTreeOrder);
   }
   // 【性能改善 0.104】id → ノード の索引。
   // buildNativeTreeData() はノード1件ごとに treeData.find() で
@@ -1147,6 +1165,14 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
       if (p.endsWith('/')) ReadLog.put(p, p.slice(0, -1).split('/').pop() + '/', null, 'scan', ['フォルダの中身を読めなかった (読む権限が無い・途中で消えたなど)。この下のファイルは一覧に出ていない'], true);
       else ReadLog.put(p, p.split('/').pop() || p, null, 'scan', ['フォルダの読み込みで読めなかった (使用中・途中で消えたなど)'], true);
     }           // 【追加 0.219】ツリーの検証の印
+    // 【追加 0.5061】管理ファイルとして読めなかった XML も、読み取り結果の一覧に名前と理由で載せる (93 回目のレビュー S2)。0.5021 で知らせを 1 つに
+    //   まとめ (名前は 3 つまで)、0.5001 までも知らせは 4 秒で消えたので、どの XML が読めなかったかを後から確かめる所が無かった
+    if (xmlFailedLog.length) {
+      const idOf = new Map<string, string>();
+      for (const f of AppState.files) if (f?.file) idOf.set(String(f.file.customPath || f.name), f.id);
+      for (const x of xmlFailedLog) ReadLog.put(x.path, x.name, idOf.get(x.path) || null, 'xml', ['管理ファイル (XML) として読めなかった: ' + x.why], true);
+      xmlFailedLog = [];
+    }
     if (AppState.files.length > 0) showPreview(0);
     // 【追加 0.152】参考図の欠落を 1 度だけ知らせる。件数が多いと名前で
     // 埋まるので、先頭 3 件だけ挙げて残りは件数にする。
