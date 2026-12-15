@@ -182,6 +182,7 @@ describe('台帳の外で書き換えない', () => {
       "point-read.ts from '../../../vendor/lazperf/laz-perf.glue.gz.b64.txt?pack'",   // 【変更 0.1492】gzip + base64 にした
       "point-read.ts from '../../../vendor/lazperf/laz-perf.wasm.gz.b64.txt?pack'",
       "ppt-fallback.ts from '../../../vendor/pptjs/pptjs.mjs.gz.b64.txt?pack'",
+      "rar.ts from '../vendor/rar/rar.wasm.gz.b64.txt?pack'",   // 【追加 0.4842】libarchive の RAR・RAR5 の読み取り (自前で組んだ wasm、書き換えない)
       "sevenz.ts from '../vendor/sevenz/sevenz.wasm.gz.b64.txt?pack'",   // 【追加 0.1193】rust/sevenz (zesven) の wasm   // 【追加 0.1082】@file-viewer/ppt (書き換えない)
       "step-read.ts from '../../../vendor/occt/occt-import-js.wasm.gz.b64.txt?pack'",
       "ts-remux.ts from '../../../vendor/ac3/ac3.mjs.gz.b64.txt?pack'",   // 【追加 0.1125】@mediabunny/ac3 (mediabunny の import だけ本体に向ける)

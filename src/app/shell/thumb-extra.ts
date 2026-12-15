@@ -196,14 +196,14 @@ export const ThumbExtra = {
     let names: { name: string; dir: boolean }[];
     if (kind === 'zip') names = [...await ZipReader.listEntriesOfBlob(file)].map(e => ({ name: e.name, dir: e.name.endsWith('/') }));
     else {
-      if ((kind === 'lzh' || kind === '7z' || kind === 'tgz') && file.size > ARCHIVE_THUMB_BYTES) return false;
+      if ((kind === 'lzh' || kind === '7z' || kind === 'tgz' || kind === 'rar') && file.size > ARCHIVE_THUMB_BYTES) return false;   // 【変更 0.4842】rar
       names = [...await listArchive(file, kind)].map(e => ({ name: e.name, dir: !!e.dir || e.name.endsWith('/') }));
     }
     if (stale()) return false;
     names = names.filter(e => !/^__MACOSX\//.test(e.name));
     if (!names.length) return false;
     const files = names.filter(e => !e.dir).length;
-    const label = ({ zip: 'ZIP', lzh: 'LZH', '7z': '7z', tar: 'tar', gz: 'gzip', tgz: 'tar.gz' } as Record<string, string>)[kind] || kind;
+    const label = ({ zip: 'ZIP', lzh: 'LZH', '7z': '7z', rar: 'RAR', tar: 'tar', gz: 'gzip', tgz: 'tar.gz' } as Record<string, string>)[kind] || kind;
     // 一覧の小さなタイルでも読めるよう、文字の縮小画像 (紙に印刷した大きさ) よりずっと大きな字で、上に種類と数、下に名前を先頭から 7 個ほど
     const ctx = square(canvas, size);
     const band = size * 0.2, fs = size * 0.095, lh = fs * 1.42, m = size * 0.07;
