@@ -524,6 +524,8 @@ dependencies = [
 name = "sevenz"
 version = "0.0.0"
 dependencies = [
+ "crc32fast",
+ "lzma-rust2",
  "zesven",
 ]
 
