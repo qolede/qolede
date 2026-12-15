@@ -5,10 +5,10 @@
 //   extract_all(each_limit, total_limit) は中身を順に取り出し、つないだバイト列を out_ptr・out_len に、
 //   区切り (目次の番号, 位置, 長さ, 理由の番号) を u32 の並びで idx_ptr・idx_len に置く。理由: 0 = 取れた、1 = 壊れている・未対応、
 //   2 = 1 件の上限を超えた、3 = 合計の上限を超えた。ソリッド書庫でも塊を 1 度だけ展開する (順に読む)。順に読めない作り (BCJ2) と
-//   順に読んで失敗したものは、1 件ずつ取り出し直す (zesven::Archive)。
+//   順に読んで失敗したものは、1 件ずつ取り出し直す (zesven::Archive)。BCJ2 の塊は 1 度だけ展開して切り分ける (【追加 0.5081】bcj2_folder)。
 //   失敗したときは err_ptr・err_len に理由の英文が入る。
 // panic は abort (trap) になる。JS 側はそのとき部品を起こし直す。
-use std::io::{Cursor, Write};
+use std::io::{Cursor, Read, Write};
 use zesven::streaming::{SolidEntryLocator, StreamingArchive, StreamingConfig};
 
 const OK: i32 = 0;
@@ -101,6 +101,78 @@ impl Write for Capped<'_> {
     fn flush(&mut self) -> std::io::Result<()> { Ok(()) }
 }
 
+
+// 【追加 0.5081】BCJ2 の塊 (流れが 4 本) を 1 度だけ展開する (誤り・安定のレビュー 9 巡目 2 回目、94 回目の S1)。
+// zesven 3.2.0 の Archive::extract_entry_to_vec_by_index は、BCJ2 の塊では 1 件ごとに 4 本の流れを頭から全部展開し直すので、
+// 時間が件数 × 塊の大きさになった (小さな exe・dll 2,000 個 1.4 MB の書庫で 66 秒、その間ページが固まった)。
+// ここでは 7-Zip の作る形 (BCJ2 の 4 本の入力が、詰めた流れそのものか、詰めた流れ 1 本を LZMA・LZMA2・無圧縮で戻したもの) だけを扱い、
+// ほかの形・大きすぎる塊は None (今までどおり 1 件ずつ) にする。塊の CRC があれば確かめる。
+fn bcj2_folder(d: &[u8], h: &zesven::format::parser::ArchiveHeader, fi: usize, cap: u64) -> Option<Result<Vec<u8>, String>> {
+    let folders = &h.unpack_info.as_ref()?.folders;
+    let f = folders.get(fi)?;
+    if !f.uses_bcj2() { return None; }
+    let pi = h.pack_info.as_ref()?;
+    let base: usize = folders[..fi].iter().map(|x| x.packed_streams.len()).sum();
+    let mut at = 32u64.checked_add(pi.pack_pos)?;
+    for k in 0..base { at = at.checked_add(*pi.pack_sizes.get(k)?)?; }
+    let mut packs: Vec<&[u8]> = Vec::new();
+    for k in 0..f.packed_streams.len() {
+        let len = *pi.pack_sizes.get(base + k)?;
+        let end = at.checked_add(len)?;
+        if end > d.len() as u64 { return Some(Err("pack stream out of range".into())); }
+        packs.push(&d[at as usize..end as usize]);
+        at = end;
+    }
+    let offs = f.coder_stream_offsets();
+    let b = f.coders.iter().position(|c| c.method_id.as_slice() == zesven::codec::method::BCJ2)?;
+    if f.coders[b].num_in_streams != 4 || f.coders[b].num_out_streams != 1 { return None; }
+    let total = *f.unpack_sizes.get(offs[b].1)?;
+    if total > cap { return None; }
+    let mut ins: Vec<Vec<u8>> = Vec::new();
+    for i in 0..4u64 {
+        let in_idx = offs[b].0 as u64 + i;
+        if let Some(p) = f.find_packed_stream_index(in_idx) { ins.push(packs.get(p)?.to_vec()); continue; }
+        let out_idx = f.find_bind_pair_for_in_stream(in_idx)?.out_index as usize;
+        let c = (0..f.coders.len()).find(|&c| offs[c].1 <= out_idx && out_idx < offs[c].1 + f.coders[c].num_out_streams as usize)?;
+        let cd = &f.coders[c];
+        if cd.num_in_streams != 1 || cd.num_out_streams != 1 { return None; }
+        let src = *packs.get(f.find_packed_stream_index(offs[c].0 as u64)?)?;
+        let size = *f.unpack_sizes.get(out_idx)?;
+        if size > cap { return None; }
+        let props = cd.properties.as_deref().unwrap_or(&[]);
+        let mut v = Vec::new();
+        let r = match cd.method_id.as_slice() {
+            [0x00] => { v.extend_from_slice(src); Ok(v.len()) }
+            [0x03, 0x01, 0x01] if props.len() >= 5 => {
+                let dict = u32::from_le_bytes([props[1], props[2], props[3], props[4]]);
+                match lzma_rust2::LzmaReader::new_with_props(src, size, props[0], dict, None) {
+                    Ok(rd) => rd.take(size).read_to_end(&mut v), Err(e) => return Some(Err(e.to_string())),
+                }
+            }
+            [0x21] if !props.is_empty() => {
+                let p = props[0] as u32;
+                if p > 40 { return Some(Err("bad LZMA2 dictionary".into())); }
+                let dict = if p == 40 { u32::MAX } else { (2 | (p & 1)) << (p / 2 + 11) };
+                lzma_rust2::Lzma2Reader::new(src, dict, None).take(size).read_to_end(&mut v)
+            }
+            _ => return None,
+        };
+        if let Err(e) = r { return Some(Err(e.to_string())); }
+        if v.len() as u64 != size { return Some(Err("unexpected end of BCJ2 input stream".into())); }
+        ins.push(v);
+    }
+    let range = ins.pop()?; let jump = ins.pop()?; let call = ins.pop()?; let main = ins.pop()?;
+    let dec = match zesven::codec::Bcj2Decoder::new(Cursor::new(main), Cursor::new(call), Cursor::new(jump), Cursor::new(range)) {
+        Ok(x) => x, Err(e) => return Some(Err(e.to_string())),
+    };
+    let mut v = Vec::new();
+    if let Err(e) = dec.take(total).read_to_end(&mut v) { return Some(Err(e.to_string())); }
+    if v.len() as u64 != total { return Some(Err("unexpected end of BCJ2 stream".into())); }
+    // 塊の CRC は BCJ2 の出口 (塊の最後の出力) について書かれる
+    if let Some(crc) = f.unpack_crc { if crc32fast::hash(&v) != crc { return Some(Err("BCJ2 block CRC mismatch".into())); } }
+    Some(Ok(v))
+}
+
 #[no_mangle]
 pub extern "C" fn extract_all(each_limit: f64, total_limit: f64) -> i32 {
     let d = data();
@@ -151,11 +223,31 @@ pub extern "C" fn extract_all(each_limit: f64, total_limit: f64) -> i32 {
     let locator = SolidEntryLocator::from_header(ar.header());
     let mut bad_folders: Vec<usize> = Vec::new();
     let mut ra = match zesven::Archive::open(Cursor::new(&d[..])) { Ok(a) => a, Err(e) => return fail(classify(&e), e.to_string()) };
+    // 【追加 0.5081】BCJ2 の塊を 1 度だけ展開したもの (塊の番号, 中身。None は 1 件ずつに戻す)
+    let mut bcj2: Option<(usize, Option<Vec<u8>>)> = None;
     for i in rest {
         let size = ra.entries()[i].size;
         let start = o.len();
-        let folder = locator.get(i).map(|l| l.folder_index);
-        let why = if size as f64 > each_limit { 2 } else if (total + size) as f64 > total_limit { 3 } else if folder.is_some_and(|f| bad_folders.contains(&f)) { 1 } else {
+        let loc = locator.get(i);
+        let folder = loc.map(|l| l.folder_index);
+        let why = if size as f64 > each_limit { 2 } else if (total + size) as f64 > total_limit { 3 } else if folder.is_some_and(|f| bad_folders.contains(&f)) { 1 } else if let Some(r) = loc.and_then(|l| {
+            if bcj2.as_ref().map(|x| x.0) != Some(l.folder_index) {
+                let v = match bcj2_folder(d, ar.header(), l.folder_index, total_limit as u64) {
+                    None => None,
+                    Some(Ok(v)) => Some(v),
+                    Some(Err(e)) => { let _ = fail(BROKEN, e); bad_folders.push(l.folder_index); Some(Vec::new()) }
+                };
+                bcj2 = Some((l.folder_index, v));
+            }
+            let v = bcj2.as_ref()?.1.as_ref()?;
+            if bad_folders.contains(&l.folder_index) { return Some(1); }
+            let (a, n) = (l.offset as usize, l.size as usize);
+            let Some(part) = v.get(a..a.checked_add(n)?) else { let _ = fail(BROKEN, "entry outside BCJ2 block".into()); return Some(1) };
+            if ra.entries()[i].crc32.is_some_and(|c| crc32fast::hash(part) != c) { let _ = fail(BROKEN, "CRC mismatch".into()); return Some(1); }
+            if o.try_reserve(n).is_err() { return Some(2); }
+            o.extend_from_slice(part);
+            Some(0)
+        }) { r } else {
             match ra.extract_entry_to_vec_by_index(i) {
                 Ok(v) => { if o.try_reserve(v.len()).is_err() { 2 } else { o.extend_from_slice(&v); 0 } }
                 Err(e) => { let _ = fail(BROKEN, e.to_string()); if let Some(f) = folder { bad_folders.push(f); } 1 }

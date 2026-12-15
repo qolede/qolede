@@ -11,3 +11,6 @@ crate-type = ["cdylib"]
 # flate2 (zlib-rs) など)。並列 (rayon)・sysinfo・AES・wasm-bindgen は使わない。版は Cargo.lock で固定する。
 [dependencies]
 zesven = { version = "=3.2.0", default-features = false, features = ["lzma", "lzma2", "deflate", "bzip2", "ppmd"] }
+# 【追加 0.5081】BCJ2 の塊を 1 度だけ展開するのに使う (どちらも zesven の依存で、版は Cargo.lock のもの。lzma-rust2 は patches の写し)
+lzma-rust2 = { version = "0.15", default-features = false, features = ["std"] }
+crc32fast = "1"
