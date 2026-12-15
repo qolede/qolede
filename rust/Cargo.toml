@@ -18,3 +18,8 @@ strip = true
 opt-level = "s"
 [profile.release.package."*"]
 opt-level = "s"
+
+# 【追加 0.5001】lzma-rust2 0.15.8 (Apache-2.0、zesven の依存) に、展開が進まないとき止める直しを入れたもの (patches/lzma-rust2/README_qolede.txt)。
+# 壊れた 7z で展開が同じ所を回り続け、ページが固まった (誤り・安定性のレビュー 8 巡目 2 回目)。0.26.1 (最新) も同じ作り
+[patch.crates-io]
+lzma-rust2 = { path = "patches/lzma-rust2" }

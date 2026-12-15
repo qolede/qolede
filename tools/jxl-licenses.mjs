@@ -44,7 +44,9 @@ for (const p of pkgs) {
   const multi = / OR |\//.test(lic);
   const chosen = /MIT-0/.test(path.basename(f)) ? 'MIT-0' : /^LICENSE-MIT/.test(path.basename(f)) || !/BSD/.test(lic) ? 'MIT' : 'BSD-3-Clause';
   const authors = (p.authors || []).map(a => a.replace(/\s*<[^>]*>/, '')).join(', ');
-  const label = `${p.name} ${p.version} (${lic}${authors ? '。作者: ' + authors : ''}${multi ? '。' + chosen + ' を選ぶ' : ''})`;
+  // 【追加 0.5001】rust/patches に写して直した crate (rust/Cargo.toml の [patch.crates-io]) は、直したことを書く (Apache-2.0 の 4 条 b)
+  const patched = p.source == null && /[\\/]patches[\\/]/.test(p.manifest_path) ? '。rust/patches/' + p.name + ' で直したもの (README_qolede.txt)' : '';
+  const label = `${p.name} ${p.version} (${lic}${authors ? '。作者: ' + authors : ''}${multi ? '。' + chosen + ' を選ぶ' : ''}${patched})`;
   if (!groups.has(text)) groups.set(text, []);
   groups.get(text).push(label);
   // 【追加 0.2662】encoding_rs は文字コードの表が WHATWG の Encoding Standard (BSD-3-Clause) から来ていて、その文も要る
