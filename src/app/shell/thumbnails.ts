@@ -775,8 +775,15 @@ export const CadBigThumb = {
   /** 待ちの数 (進み具合の表示) */
   waiting(): number { return CadBigThumb.queue.length + (CadBigThumb.running ? 1 : 0); },
   /** ほかの縮小画像の予約が無く、右の表示の図面を読んでいなければ、1 枚ずつ作る。本体の列・別の列が終わったときにも呼ばれる */
+  // 【修正 0.4781】回すのは 1 つだけ。0.4761 までは 1 枚を作り終えて次までの 10 ms の間 (running が空) に呼ばれると (タイルの予約・別の列の終わり)、
+  //   2 つ目の回しが始まり、同じ読み取りの枠 (SLOT) で 2 枚を読み始めて先の 1 枚が止められ、その図面は中の縮小画像のまま残った
+  _pumping: false,
   async pump() {
-    if (CadBigThumb.running) return;
+    if (CadBigThumb.running || CadBigThumb._pumping) return;
+    CadBigThumb._pumping = true;
+    try { await CadBigThumb._pumpLoop(); } finally { CadBigThumb._pumping = false; }
+  },
+  async _pumpLoop() {
     while (CadBigThumb.queue.length) {
       if (AppState.isThumbPaused || AppState.isThumbProcessing || AppState.thumbQueue.length || ThumbSideLane.running || ThumbSideLane.queue.length) return;
       if (cadParseSlots.has('preview')) {   // 右の表示の図面を読んでいる: 少し待って見直す
@@ -1170,11 +1177,21 @@ export const OfficeThumb = {   // 【変更 0.3761】試験から inFrame を呼
     const e = (file?.name ? (file.name.split('.').pop() || '') : '').toLowerCase();
     return /^x|^f?od?s$|^ots$|^f?odc$|^otc$/.test(e) ? '📗' : (/^p|^f?od[pg]$|^ot[pg]$/.test(e) ? '📙' : '📘');   // 【変更 0.824】odp・odg も橙   // 【変更 0.614】ods・ots・fods も緑
   },
+  // 【追加 0.4781】縮小画像の側で打ち切った知らせ (時間切れ・前の文書が残っている)。ライブラリが断ったのとは分ける
+  ownError(msg: string) { const x = new Error(msg); (x as Error & { thumbOwn?: boolean }).thumbOwn = true; return x; },
+  isOwnError(e: unknown) { return !!(e && typeof e === 'object' && (e as { thumbOwn?: boolean }).thumbOwn); },
+  // 【追加 0.4781】表示用ライブラリで作れなかったとき、内蔵の読み取りで作り直すか。PowerPoint (内蔵の読み取りが無い)・時間切れ・
+  //   大きさの上限 (大きな表を丸ごと読むので一覧が止まる) は作り直さない。ライブラリが無いときは作り直す (今までどおり)
+  builtinAfter(kind: string, e: unknown) {
+    if (kind === 'pptx') return false;
+    if (/見つかりません/.test(String(errMessage(e)))) return true;
+    return !OfficeThumb.isOwnError(e) && !OoxmlLib.isLimit(e);
+  },
   // 文書を開いて 1 ページ目を ImageBitmap にする。返す前に文書は必ず閉じる。
   async bitmap(kind: string, buf: ArrayBuffer, px: number, stale: () => boolean, legacy: string | null = null) {
     // 【追加 0.244】前の文書が時間切れのまま裏で動いているあいだは作らない (コードレビュー_0241 の R2、案 A)。
     // 同時に残る文書を、時間切れの 1 件と今の 1 件までに抑える。呼び出し元はアイコンにして理由を説明に出す
-    if (OfficeThumb.lingering > 0) throw new Error('前の文書の縮小画像を作り終えていないため、アイコンで表示しています。');
+    if (OfficeThumb.lingering > 0) throw OfficeThumb.ownError('前の文書の縮小画像を作り終えていないため、アイコンで表示しています。');
     const m = await OoxmlLib.module(kind);
     if (stale()) return null;
     const opts = Object.assign(await OoxmlLib.baseOptions(), legacy ? await OoxmlLib.legacy(legacy) : {});   // 【変更 0.1106】数式・新しいグラフなどの部品と地域の書式を、表示と同じに渡す   // 【追加 0.485】legacy: 古い形式の読み
@@ -1204,7 +1221,7 @@ export const OfficeThumb = {   // 【変更 0.3761】試験から inFrame を呼
     })();
     try {
       return await Promise.race([work, new Promise((_, reject) => {
-        timer = setTimeout(() => { timedOut = true; reject(new Error('縮小画像の作成が 30 秒以内に終わりませんでした。')); }, OfficeThumb.TIMEOUT_MS);
+        timer = setTimeout(() => { timedOut = true; reject(OfficeThumb.ownError('縮小画像の作成が 30 秒以内に終わりませんでした。')); }, OfficeThumb.TIMEOUT_MS);
       })]);
     } finally {
       clearTimeout(timer);
@@ -1457,8 +1474,13 @@ async function renderOfficeThumbnail(fileData: FileRec, canvas: ThumbCanvas, px:
       try {
         bmp = await OfficeThumb.bitmap(sn.kind, buf.slice(0), size, stale);
       } catch (e) {
-        if (!/見つかりません/.test(String(errMessage(e))) || sn.kind === 'pptx') throw e;
-        OfficeThumb.libMissing = true;
+        const missing = /見つかりません/.test(String(errMessage(e)));
+        // 【変更 0.4781】Word・Excel はライブラリが断ったら (英語の RangeError など)、開いたときと同じく内蔵の読み取りで作る。
+        //   0.4761 までは「縮小画像を作れませんでした」のアイコンだった (開くと簡易表示で出る文書でも)。時間切れ・大きさの上限は今までどおりアイコン
+        if (!OfficeThumb.builtinAfter(sn.kind, e)) throw e;
+        if (missing) OfficeThumb.libMissing = true;
+        else console.warn('Office の縮小画像 (表示用ライブラリで作れず、内蔵の読み取りで作ります):', file.name, e);
+        if (stale()) return;
         bmp = await OfficeThumb.builtin(file, buf, size, stale);
       }
     }

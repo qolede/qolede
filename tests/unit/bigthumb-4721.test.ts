@@ -33,6 +33,7 @@ beforeEach(() => {
 afterEach(() => {
   CadBigThumb.queue = [];
   CadBigThumb.running = null;
+  CadBigThumb._pumping = false;   // 【追加 0.4781】前の試験の読み取りが終わらないまま残した回し
   CadBigThumb.made.clear();
   cadParseSlots.clear();
   setMem(undefined);
