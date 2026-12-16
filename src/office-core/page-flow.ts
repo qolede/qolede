@@ -9,6 +9,7 @@ import type { OfficeRel } from './prelude';
 import type { DmlCtx } from './dml';
 import type { WBorder, WFlow, WPPr, WRPr } from './docx';
 import { yieldToMain } from '../common/yield-main';   // 【追加 0.3756】K9
+import { WORD_NEST_DEPTH } from '../common/limits';   // 【追加 0.5381】
 // 【追加 0.325】型。セクション (用紙の大きさ・余白・段組み・文書グリッド・ヘッダーとフッターの関係 ID。長さは twip)
 interface WSect {
   pgW: number; pgH: number; mT: number; mB: number; mL: number; mR: number; hdr: number; ftr: number; cols: number; colSp: number;
@@ -40,6 +41,8 @@ interface WRenderCtx {
   pb?: WParaBuilder; pageNum?: number; numPages?: number; noteNum?: string | number;
   tblP?: WPPr | null; tblR?: WRPr | null; inTable?: boolean; inShape?: boolean;
   dgDepth?: number;   // 【追加 0.948】SmartArt の入れ子の深さ (テキストボックスの中の図へ引き継ぐ)
+  tblDepth?: number;  // 【追加 0.5381】表の中の表の深さ (WORD_NEST_DEPTH まで描く)
+  deepCut?: boolean;  // 【追加 0.5381】省いた知らせを出した (表のセルごとに 1 度)
 }
 /** 浮動する図の置き方 (rH・rV は基準、off は基準からのずれ px、al は寄せ方) */
 interface WFloatSpec {
@@ -134,13 +137,39 @@ const docxFlow = {
     return s;
   },
   // 内容コントロール (sdt) などの入れ物をほどいて、段落と表の並びにする
+  // 【変更 0.5381】入れ物の入れ子を、呼び出しを重ねずに (自前の積み上げで) ほどく。順は今までと同じ。0.5361 までは入れ物ごとに自分を呼び、
+  //   5,000 段の sdt・ins で呼び出しが深すぎて (RangeError) 文書ごと「不具合かもしれません」になった
   flatten(el: Element | null, out: Element[]) {
-    for (const c of ooxmlChildren(el)) {
+    const st: { ks: Element[]; i: number }[] = [{ ks: ooxmlChildren(el), i: 0 }];
+    while (st.length) {
+      const f = st[st.length - 1];
+      if (f.i >= f.ks.length) { st.pop(); continue; }
+      const c = f.ks[f.i++];
       switch (c.localName) {
         case 'p': case 'tbl': out.push(c); break;
-        case 'sdt': this.flatten(ooxmlChild(c, 'sdtContent'), out); break;
-        case 'customXml': case 'ins': case 'moveTo': this.flatten(c, out); break;
-        case 'AlternateContent': this.flatten(ooxmlChild(c, 'Choice') || ooxmlChild(c, 'Fallback'), out); break;
+        case 'sdt': st.push({ ks: ooxmlChildren(ooxmlChild(c, 'sdtContent')), i: 0 }); break;
+        case 'customXml': case 'ins': case 'moveTo': st.push({ ks: ooxmlChildren(c), i: 0 }); break;
+        case 'AlternateContent': st.push({ ks: ooxmlChildren(ooxmlChild(c, 'Choice') || ooxmlChild(c, 'Fallback')), i: 0 }); break;
+      }
+    }
+    return out;
+  },
+  /**
+   * 【追加 0.5381】段落の中の子を、意味を持たない入れ物 (ins・moveTo・smartTag・customXml・dir・bdo・sdt の sdtContent・AlternateContent の
+   * Choice か Fallback) をほどいて並べる (renderInline が入れ物ごとに自分を呼んでいたのと同じ順)。5,000 段の ins で RangeError だった
+   */
+  inlineKids(parent: Element | null): Element[] {
+    const out: Element[] = [];
+    const st: { ks: Element[]; i: number }[] = [{ ks: ooxmlChildren(parent), i: 0 }];
+    while (st.length) {
+      const f = st[st.length - 1];
+      if (f.i >= f.ks.length) { st.pop(); continue; }
+      const c = f.ks[f.i++];
+      switch (c.localName) {
+        case 'ins': case 'moveTo': case 'smartTag': case 'customXml': case 'dir': case 'bdo': st.push({ ks: ooxmlChildren(c), i: 0 }); break;
+        case 'sdt': st.push({ ks: ooxmlChildren(ooxmlChild(c, 'sdtContent')), i: 0 }); break;
+        case 'AlternateContent': st.push({ ks: ooxmlChildren(ooxmlChild(c, 'Choice') || ooxmlChild(c, 'Fallback')), i: 0 }); break;
+        default: out.push(c);
       }
     }
     return out;
@@ -207,6 +236,8 @@ const docxFlow = {
     }
     for (const b of blocks) {
       if (b.localName === 'p') await this.renderPara(b, ctx, ctx.flow);
+      // 【追加 0.5381】表の中の表は WORD_NEST_DEPTH 段まで。それより内側は省いて知らせる (0.5361 までは 1,000 段の入れ子で RangeError になり、文書ごと開けなかった)
+      else if ((ctx.tblDepth || 0) >= WORD_NEST_DEPTH) { if (!ctx.deepCut) { ctx.deepCut = true; ctx.flow.append(htmlEl('div', 'oc-note', '表の入れ子が深いため、' + WORD_NEST_DEPTH + ' 段より内側の表は省きました。'), true); } }
       else ctx.flow.append(await this.renderTable(b, ctx), true);
     }
   },
@@ -341,8 +372,10 @@ const docxFlow = {
     const rs = ooxmlAttr(ooxmlChild(rPr, 'rStyle'), 'val');
     return rs ? Object.assign({}, R0, this.styleR(rs)) : R0;
   },
-  async renderInline(parent: Element | null, pb: WParaBuilder, ctx: WRenderCtx, R0: WRPr) {
-    for (const c of ooxmlChildren(parent)) {
+  // 【変更 0.5381】depth: ハイパーリンク・フィールド (fldSimple) の入れ子の深さ。WORD_NEST_DEPTH より内側は読まない (ほかの入れ物は inlineKids がほどく)
+  async renderInline(parent: Element | null, pb: WParaBuilder, ctx: WRenderCtx, R0: WRPr, depth = 0) {
+    if (depth > WORD_NEST_DEPTH) return;
+    for (const c of this.inlineKids(parent)) {
       switch (c.localName) {
         case 'r': await this.renderRun(c, pb, ctx, R0); break;
         case 'hyperlink': {
@@ -350,11 +383,11 @@ const docxFlow = {
           const rel = r ? ctx.rels.get(r) : null;
           const url = rel?.external ? safeUrl(rel.target) : null;
           const anchor = ooxmlAttr(c, 'anchor');
-          if (!url && !anchor) { await this.renderInline(c, pb, ctx, R0); break; }
+          if (!url && !anchor) { await this.renderInline(c, pb, ctx, R0, depth + 1); break; }
           const a = htmlEl('a', 'ofd-a');
           if (url) { a.href = url; a.target = '_blank'; a.rel = 'noopener noreferrer'; } else { a.href = '#'; a.dataset.anchor = anchor || ''; }
           pb.push(a);
-          await this.renderInline(c, pb, ctx, R0);
+          await this.renderInline(c, pb, ctx, R0, depth + 1);
           pb.pop();
           break;
         }
@@ -367,13 +400,10 @@ const docxFlow = {
             this.text(pb, this.fieldValue(kind, ctx), readRPr(rPr, this.runBase(R0, rPr)), ctx);
             break;
           }
-          await this.renderInline(c, pb, ctx, R0);
+          await this.renderInline(c, pb, ctx, R0, depth + 1);
           break;
         }
-        case 'ins': case 'moveTo': case 'smartTag': case 'customXml': case 'dir': case 'bdo':
-          await this.renderInline(c, pb, ctx, R0); break;
-        case 'sdt': await this.renderInline(ooxmlChild(c, 'sdtContent'), pb, ctx, R0); break;
-        case 'AlternateContent': await this.renderInline(ooxmlChild(c, 'Choice') || ooxmlChild(c, 'Fallback'), pb, ctx, R0); break;
+        // 【変更 0.5381】ins・moveTo・smartTag・customXml・dir・bdo・sdt・AlternateContent は inlineKids がほどいた
         case 'bookmarkStart': {
           const nm = ooxmlAttr(c, 'name');
           if (nm && nm !== '_GoBack') { const s = htmlEl('span', 'ofd-bm'); s.dataset.bm = nm; pb.add(s, false); }
@@ -770,7 +800,7 @@ const docxFlow = {
           host = htmlEl('div', 'ofd-btlr');
           td.appendChild(host);
         }
-        const sub = Object.assign({}, ctx, { tblP: cP, tblR: cR, allowBreaks: false, inTable: true, flow: simpleFlow(host), prev: null });
+        const sub = Object.assign({}, ctx, { tblP: cP, tblR: cR, allowBreaks: false, inTable: true, flow: simpleFlow(host), prev: null, tblDepth: (ctx.tblDepth || 0) + 1 });
         await this.renderBlocks(ooxmlChildren(cell.tc), sub);
         tr.appendChild(td);
       }
