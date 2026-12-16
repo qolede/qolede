@@ -70,20 +70,30 @@ const YAML_SCHEMA = CORE_SCHEMA.withTags({
 void NOT_RESOLVED;
 // 【追加 0.785】JSON の同じ名前のキー (JSON.parse は後の値だけを残す) を数える。最初のものの道筋も返す (0.701 のレビューの JSON の重複キー)
 export function jsonDupKeys(src: string): { n: number; first: string } | null {
-  const stack: { keys: Set<string> | null; path: string; key: string | null; idx: number }[] = [];
+  // 【変更 0.5101】入れ物の道筋 (a.b[3].c) は、重なった名前が初めて見つかったときにだけ組み立てる (上の入れ物とその時の名前・番号を覚えておく)。
+  //   名前は \ を含むときだけ JSON.parse で読む。0.5081 までは入れ物ごとに道筋の文字を作り、名前ごとに JSON.parse したので、
+  //   19 MB の JSON (30 万の入れ物) で 0.19 秒かかった。結果は同じ (試験 review-5101)
+  type Frame = { keys: Set<string> | null; key: string | null; idx: number; up: Frame | null; upKey: string | null; upIdx: number };
+  const pathOf = (f: Frame): string => {
+    if (!f.up) return '';
+    const pp = pathOf(f.up);
+    return f.up.keys ? (pp ? pp + '.' : '') + (f.upKey ?? '') : pp + '[' + f.upIdx + ']';
+  };
+  const stack: Frame[] = [];
   let n = 0, first = '';
   let i = 0, expectKey = false;
   const L = src.length;
   while (i < L) {
     const c = src.charCodeAt(i);
     if (c === 34) {   // "
-      let j = i + 1;
-      while (j < L && src.charCodeAt(j) !== 34) j += src.charCodeAt(j) === 92 ? 2 : 1;
+      let j = i + 1, esc = false;
+      while (j < L && src.charCodeAt(j) !== 34) { if (src.charCodeAt(j) === 92) { esc = true; j += 2; } else j++; }
       const top = stack[stack.length - 1];
       if (top?.keys && expectKey) {
         let k: string;
-        try { k = JSON.parse(src.slice(i, j + 1)); } catch (e) { k = src.slice(i + 1, j); }
-        if (top.keys.has(k)) { n++; if (!first) first = (top.path ? top.path + '.' : '') + k; }
+        if (!esc) k = src.slice(i + 1, j);
+        else try { k = JSON.parse(src.slice(i, j + 1)); } catch (e) { k = src.slice(i + 1, j); }
+        if (top.keys.has(k)) { n++; if (!first) { const tp = pathOf(top); first = (tp ? tp + '.' : '') + k; } }
         else top.keys.add(k);
         top.key = k;
         expectKey = false;
@@ -91,9 +101,8 @@ export function jsonDupKeys(src: string): { n: number; first: string } | null {
       i = j + 1; continue;
     }
     if (c === 123 || c === 91) {   // { [
-      const top = stack[stack.length - 1];
-      const path = top ? (top.keys ? (top.path ? top.path + '.' : '') + (top.key ?? '') : top.path + '[' + top.idx + ']') : '';
-      stack.push({ keys: c === 123 ? new Set() : null, path, key: null, idx: 0 });
+      const top = stack[stack.length - 1] ?? null;
+      stack.push({ keys: c === 123 ? new Set() : null, key: null, idx: 0, up: top, upKey: top ? top.key : null, upIdx: top ? top.idx : 0 });
       expectKey = c === 123;
     } else if (c === 125 || c === 93) { stack.pop(); expectKey = false; }
     else if (c === 44) { const top = stack[stack.length - 1]; if (top) { if (top.keys) expectKey = true; else top.idx++; } }
@@ -356,42 +365,57 @@ export const DataRead = {
   },
   /** 正しい JSON (JSON.parse を通ったもの) を 2 字下げにする。文字列・数・true などの字面は変えない。空の {} [] はそのまま */
   reindentJson(src: string): string | null {
-    const out: string[] = [];
-    let depth = 0, i = 0, size = 0;
-    // 【追加 0.769】字下げで増える量に上限を置く (元の大きさの JSON_PRETTY_GROWTH 倍まで)。超えたら字下げをやめて null (元の文字のまま出す)。
-    // 0.766 までは深い入れ子で、数 KB の JSON が数 MB 以上になった (0.680 のレビューの JSON 自動字下げ)
-    const budget = src.length * JSON_PRETTY_GROWTH + JSON_PRETTY_EXTRA_BYTES;
-    const nl = () => { size += 1 + depth * 2; return '\n' + '  '.repeat(depth); };
-    const ws = (c: number) => c === 0x20 || c === 9 || c === 10 || c === 13;
-    const nextNonWs = (k: number) => { while (k < src.length && ws(src.charCodeAt(k))) k++; return k; };
-    while (i < src.length) {
-      const c = src[i];
-      if (ws(src.charCodeAt(i))) { i++; continue; }
-      if (c === '"') {
+    // 【変更 0.5101】字を 1 つずつ写さず、区切り (改行・字下げ・「: 」) を入れる所までの字をまとめて写す (src.slice)。
+    //   0.5081 までは 1 字ごとに src[i] (1 字の文字列) を作り、名前・値・記号を 1 つずつ並べに積んだので、1 行の 100 MB の GeoJSON で
+    //   字下げだけに Chrome で 2.2 秒 (片付け (GC) を合わせ 8 秒近く) 止まった。字下げの文字は深さごとに 1 度だけ作る。結果は同じ (試験 review-5101)
+    const n = src.length;
+    const budget = n * JSON_PRETTY_GROWTH + JSON_PRETTY_EXTRA_BYTES;
+    const pads: string[] = ['\n'];
+    const pad = (d: number) => { while (pads.length <= d) pads.push('\n' + '  '.repeat(pads.length)); return pads[d]; };
+    const isWs = (c: number) => c === 0x20 || c === 9 || c === 10 || c === 13;
+    const parts: string[] = [];
+    let depth = 0, i = 0, size = 0, run = 0;   // run: まだ写していない字の始まり
+    const flush = (to: number) => { if (to > run) parts.push(src.slice(run, to)); };
+    while (i < n) {
+      const c = src.charCodeAt(i);
+      if (c === 0x22) {   // " 文字列は閉じの " まで飛ばす (前の \ の数が偶数の " が閉じ)
         let j = i + 1;
-        while (j < src.length && src[j] !== '"') j += src[j] === '\\' ? 2 : 1;
-        out.push(src.slice(i, j + 1));
+        for (;;) {
+          const q = src.indexOf('"', j);
+          if (q < 0) { j = n; break; }
+          let b = q - 1, bs = 0;
+          while (src.charCodeAt(b) === 0x5c) { b--; bs++; }
+          if (bs % 2 === 0) { j = q; break; }
+          j = q + 1;
+        }
         i = j + 1;
-      } else if (c === '{' || c === '[') {
-        const k = nextNonWs(i + 1);
-        if (src[k] === (c === '{' ? '}' : ']')) { out.push(c + src[k]); i = k + 1; continue; }
+      } else if (isWs(c)) {   // 空白は写さない
+        flush(i);
+        i++;
+        while (i < n && isWs(src.charCodeAt(i))) i++;
+        run = i;
+      } else if (c === 0x7b || c === 0x5b) {   // { [ 。空の {} [] はそのまま
+        let k = i + 1;
+        while (k < n && isWs(src.charCodeAt(k))) k++;
+        if (src.charCodeAt(k) === c + 2) { flush(i + 1); parts.push(src[k]); i = run = k + 1; continue; }
         depth++;
-        out.push(c + nl());
-        i++;
+        flush(i + 1); parts.push(pad(depth)); size += 1 + depth * 2;
+        i = run = i + 1;
         if (size > budget) return null;
-      } else if (c === '}' || c === ']') {
+      } else if (c === 0x7d || c === 0x5d) {   // } ]
         depth--;
-        out.push(nl() + c);
-        i++;
-      } else if (c === ',') { out.push(',' + nl()); i++; if (size > budget) return null; }
-      else if (c === ':') { out.push(': '); i++; }
-      else {
-        let j = i;
-        while (j < src.length && !ws(src.charCodeAt(j)) && !',:]}'.includes(src[j])) j++;
-        out.push(src.slice(i, j));
-        i = j;
-      }
+        flush(i); parts.push(pad(Math.max(0, depth))); size += 1 + depth * 2;
+        run = i; i++;
+      } else if (c === 0x2c) {   // ,
+        flush(i + 1); parts.push(pad(depth)); size += 1 + depth * 2;
+        i = run = i + 1;
+        if (size > budget) return null;
+      } else if (c === 0x3a) {   // :
+        flush(i + 1); parts.push(' ');
+        i = run = i + 1;
+      } else i++;
     }
-    return out.join('');
+    flush(n);
+    return parts.join('');
   },
 };
