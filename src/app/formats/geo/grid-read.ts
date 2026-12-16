@@ -38,12 +38,18 @@ export interface GridData {
 export type GridKind = 'jpgis' | 'asc' | 'xyz';
 
 const NODATA_JPGIS = -9999;
+const XYZ_NODATA = -9999;   // 【追加 0.5561】X・Y・Z の格子の値なしの印 (ESRI ASCII グリッドの既定と同じ)
 const isNumTok = (s: string) => /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/.test(s);
 
-/** 値の範囲と数を数える */
+/** 値の範囲と数を数える。【修正 0.5561】32 ビットに収まらず無限大になった値 (1e39 など) は値なしにする。0.5551 までは値と数え、
+ *  高さの範囲が無限大になって段彩が一色・3D の面が描けなかった */
 function stats(z: Float32Array): { zmin: number; zmax: number; valid: number } {
   let lo = Infinity, hi = -Infinity, n = 0;
-  for (let i = 0; i < z.length; i++) { const v = z[i]; if (v === v) { n++; if (v < lo) lo = v; if (v > hi) hi = v; } }
+  for (let i = 0; i < z.length; i++) {
+    const v = z[i];
+    if (v === Infinity || v === -Infinity) { z[i] = NaN; continue; }
+    if (v === v) { n++; if (v < lo) lo = v; if (v > hi) hi = v; }
+  }
   return n ? { zmin: lo, zmax: hi, valid: n } : { zmin: NaN, zmax: NaN, valid: 0 };
 }
 function checkSize(nx: number, ny: number) {
@@ -304,9 +310,12 @@ export const GridRead = {
     for (;;) {
       const e = text.indexOf('\n', p);
       const line = text.slice(p, e < 0 ? text.length : e).trim();
-      const m = /^([A-Za-z_]+)\s+([-+0-9.eE]+)$/.exec(line);
+      // 【修正 0.5561】値の nan・inf も見出しとして読む (GDAL は値なしが NaN の格子を「NODATA_value nan」と書く)。0.5551 までは
+      // この行を値の始まりと読み、「NODATA_value」「nan」の 2 つを値として数えたので、全部の値が 2 升ずれた
+      const m = /^([A-Za-z_]+)\s+([-+0-9.eE]+|[-+]?(?:nan|inf(?:inity)?))$/i.exec(line);
       if (!m) break;
-      head[m[1].toLowerCase()] = Number(m[2]);
+      const t = m[2];
+      head[m[1].toLowerCase()] = /^[-+]?nan$/i.test(t) ? NaN : /^[-+]?inf/i.test(t) ? (t[0] === '-' ? -Infinity : Infinity) : Number(t);
       p = e < 0 ? text.length : e + 1;
     }
     const nx = head.ncols, ny = head.nrows;
@@ -317,7 +326,10 @@ export const GridRead = {
     const x0 = (center ? head.xllcenter - dx / 2 : head.xllcorner), y0 = (center ? head.yllcenter - dy / 2 : head.yllcorner);
     if (!Number.isFinite(x0) || !Number.isFinite(y0)) throw new FormatError('ESRI ASCII グリッドの左下の座標 (xllcorner・yllcorner) を読めません');
     // 【修正 0.964】NODATA_value の行は省けて、省いたときは -9999 (0.963 のレビュー G-12)
-    const nod = head.nodata_value ?? -9999;
+    // 【修正 0.5561】値なしの印は、値をしまう 32 ビットの浮動小数に丸めて比べる。0.5551 までは書かれた桁のまま比べたので、
+    // 見出しが「-3.402823466e+38」で値が「-3.4028234663852886e+38」(どちらも 32 ビットの最小) のように桁数が違うと値なしにならず、
+    // 高さの範囲が -3.4×10^38 m からになって段彩・3D が潰れた
+    const nod = Math.fround(head.nodata_value ?? -9999);
     const z = new Float32Array(nx * ny).fill(NaN);
     let k = 0;
     const len = text.length;
@@ -328,7 +340,7 @@ export const GridRead = {
       let q = p;
       while (q < len && (c = text.charCodeAt(q)) > 32 && c !== 44) q++;
       const v = numberAt(text, p, q);   // 【変更 0.986】部分文字列を作らずに読む (値は Number(text.slice(p, q)) と同じ。common/num-text)
-      z[k++] = Number.isFinite(v) && v !== nod ? v : NaN;
+      z[k++] = Number.isFinite(v) && Math.fround(v) !== nod ? v : NaN;
       p = q;
     }
     const notes: string[] = [];
@@ -472,19 +484,24 @@ export class XyzGrid {
     if (nx * ny > GRID_CELLS) { this.why = '格子が大きすぎます (' + nx.toLocaleString('ja-JP') + ' 列 × ' + ny.toLocaleString('ja-JP') + ' 行。等間隔に並んでいない点かもしれません)'; return null; }
     if (n < nx * ny * 0.2) { this.why = '格子の升のうち点のあるものが少なすぎます (' + Math.round(n / (nx * ny) * 100) + ' %)。等間隔に並んでいない点かもしれません'; return null; }
     const z = new Float32Array(nx * ny).fill(NaN);
-    let off = 0, dup = 0;
+    let off = 0, dup = 0, nod = 0;
     for (let k = 0; k < n; k++) {
       const fi = (X[k] - sx.lo) / sx.d, fj = (sy.hi - Y[k]) / sy.d;
       const i = Math.round(fi), j = Math.round(fj);
       if (Math.abs(fi - i) > 0.05 || Math.abs(fj - j) > 0.05) { off++; continue; }
       const at = j * nx + i;
       if (z[at] === z[at]) dup++;
-      z[at] = this.zs[k];
+      // 【追加 0.5561】値なしの印 (-9999 と、32 ビットの浮動小数の最小 -3.4×10^38 ほど) は値なしにする。GDAL などで書き出した
+      // X・Y・Z の格子は値なしの升もこの値で並ぶ。0.5551 までは高さと読み、高さの範囲が -9999 m からになって段彩が潰れた
+      const v = this.zs[k];
+      if (v === XYZ_NODATA || v < -1e38) { nod++; z[at] = NaN; continue; }
+      z[at] = v;
     }
     if (off > n * 0.02) { this.why = '格子の点に乗らない点が ' + Math.round(off / n * 100) + ' % あります。等間隔に並んでいない点かもしれません'; return null; }
     const notes: string[] = [];
     if (off) notes.push('格子の点に乗らない点 ' + off.toLocaleString('ja-JP') + ' 点は使いませんでした');
     if (dup) notes.push('同じ升の点が ' + dup.toLocaleString('ja-JP') + ' 点あり、後の値を使いました');
+    if (nod) notes.push('値なしの印 (-9999 など) の点 ' + nod.toLocaleString('ja-JP') + ' 点は値なしにしました');
     if (this.skipped) notes.push('読めない行 ' + this.skipped.toLocaleString('ja-JP') + ' 行は飛ばしました');
     if (this.n >= GRID_TEXT_POINTS) notes.push('点が多いため、先頭の ' + GRID_TEXT_POINTS.toLocaleString('ja-JP') + ' 点だけを読みました');
     const x0 = sx.lo - sx.d / 2, y1 = sy.hi + sy.d / 2;
