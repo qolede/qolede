@@ -3,13 +3,16 @@ import { Bounds2D, CadArc, CadBlock, CadCircle, CadEllipse, CadEntity, CadColor,
 import { DocumentPostProcessor } from './post-process';
 import { SxfFeatureParser } from './sxf-sfc';
 import { SxfConstants } from './sxf-constants';   // 【変更 0.446】0.445 までは 02-sxf から
-import { p21DecodeStepString, p21ParamList, p21RefList, p21StripQuotes, p21Unquote, sxfFeatureMatch } from './p21-text';   // 【変更 0.1671】p21ParamList
+import { p21DecodeStepString, p21ParamList, p21RefList, p21StatementEnd, p21StripQuotes, p21Unquote, sxfFeatureMatch } from './p21-text';   // 【変更 0.1671】p21ParamList
 import { SxfAnnot } from './sxf-annot';
 import { SxfCheck } from './sxf-check';   // 【追加 0.1096】
 import { SxfHatchParser } from './sxf-hatch';   // 【追加 0.977】既定義ハッチングの角度   // 【追加 0.974】矢印・点マーカの形
 /** 【追加 0.3771】正規表現の \s と同じ空白の文字か (ほとんどの文字は 33〜159 なので先に「空白でない」と決める) */
 const isSpaceCode = (c: number) => c > 32 && c < 0xa0 ? false : c === 32 || (c >= 9 && c <= 13) || c === 0xa0 || c === 0x1680 || (c >= 0x2000 && c <= 0x200a) ||
   c === 0x2028 || c === 0x2029 || c === 0x202f || c === 0x205f || c === 0x3000 || c === 0xfeff;
+/** 【追加 0.5441】/[A-Za-z_]/ と /[A-Za-z0-9_]/ の 1 字 (型の名前の頭と続き) */
+const isNameHead = (c: number) => (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c === 95;
+const isNameChar = (c: number) => isNameHead(c) || (c >= 48 && c <= 57);
 /** 【追加 0.3771】文字 p の中の #数字 の数を out に足す (/#(\d+)/g と同じ。数字は 0〜9 のみ) */
 function hashRefs(p: string, out: number[]) {
   const n = p.length;
@@ -185,23 +188,9 @@ export class P21Reader { // mathacad/reader/p21/P21Reader.java
         pos = (close < 0) ? len : close + 2;
         continue;
       }
-      // 素の STEP インスタンス。引用符の中の ';' では切らない。
-      let i = nextH,
-        inStr = false;
-      while (i < len) {
-        const ch = dataSection[i];
-        if (ch === "'") {
-          // '' は文字列中のアポストロフィ
-          if (inStr && dataSection[i + 1] === "'") {
-            i += 2;
-            continue;
-          }
-          inStr = !inStr;
-        } else if (!inStr && ch === ';') {
-          break;
-        }
-        i++;
-      }
+      // 素の STEP インスタンス。引用符の中の ';' では切らない ('' は内外を 2 度切り替えるのと同じ)。
+      // 【変更 0.5441】1 字ずつ見ず p21StatementEnd で ' と ; を indexOf で探して飛ぶ
+      const i = p21StatementEnd(dataSection, nextH);
       if (i >= len) break;
       const line = dataSection.substring(nextH, i + 1).replace(/\s+/g, " ");
       const m2 = line.match(/#\s*(\d+)\s*=\s*(\w+)\s*\((.*)\)\s*;/s);
@@ -1233,10 +1222,11 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
         let scanPos = 0;
         while (scanPos < body.length) {
           let nameStart = scanPos;
-          while (nameStart < body.length && !/[A-Za-z_]/.test(body[nameStart])) nameStart++;
+          // 【変更 0.5441】1 字ごとに正規表現を試さず符号で見る (同じ文字の組)
+          while (nameStart < body.length && !isNameHead(body.charCodeAt(nameStart))) nameStart++;
           if (nameStart >= body.length) break;
           let nameEnd = nameStart;
-          while (nameEnd < body.length && /[A-Za-z0-9_]/.test(body[nameEnd])) nameEnd++;
+          while (nameEnd < body.length && isNameChar(body.charCodeAt(nameEnd))) nameEnd++;
           const typeName = body.substring(nameStart, nameEnd);
           let parenStart = nameEnd;
           while (parenStart < body.length && /\s/.test(body[parenStart])) parenStart++;
@@ -1311,14 +1301,7 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
       } else {
         // 【修正 0.209】引用符の中の ; では切らない ('A;B' のような文字で、その後ろの #nn を別の実体と読み違えていた)
         // 【変更 0.3771】字を取り出さず符号で比べる (39 = '、59 = ;)
-        let semi = afterEq, inQ = false;
-        const dl = dataSection.length;
-        while (semi < dl) {
-          const ch = dataSection.charCodeAt(semi);
-          if (ch === 39) inQ = !inQ;
-          else if (ch === 59 && !inQ) break;
-          semi++;
-        }
+        const semi = p21StatementEnd(dataSection, afterEq);   // 【変更 0.5441】次の ' と ; を indexOf で探して飛ぶ (p21-text)
         const line = dataSection.substring(afterEq, semi).trim();
         pos = semi + 1;
         const pStart = line.indexOf('('),
