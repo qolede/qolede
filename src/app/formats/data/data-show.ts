@@ -221,7 +221,16 @@ export const DataShow = {
     //   0.4741 までは数えるだけのために全部の節の欄 (道筋の文字・同じ名前の数の表) を作っていた (LandXML 5.8 MB で 0.16 秒)。
     //   数える節・順・深さは同じ (子は Xml.kids、枝は isBranch と同じ「葉の文字が無い要素か文書」)
     type Frame = { ks: DataNode[]; i: number; d: number; dom: false } | { ks: Node[]; i: number; d: number; dom: true };
-    const domKids = (v: Node) => { const ks = Xml.kids(v); return (v.nodeType === 9 || (v.nodeType === 1 && !(ks.length === 0 || (ks.length === 1 && (ks[0].nodeType === 3 || ks[0].nodeType === 4))))) ? ks : null; };
+    // 【変更 0.5341】子が無いか、文字 (CDATA) 1 つだけの要素は、子の配列を作らずに葉と分かる (結果は同じ)。0.5321 までは葉ごとに配列を作り、
+    //   空白の文字を正規表現で調べていた (面の点 9 万・三角形 18 万の LandXML 8.6 MB で 0.23 秒)
+    const domKids = (v: Node) => {
+      if (v.nodeType !== 9) {
+        if (v.nodeType !== 1) return null;
+        const c = v.firstChild;
+        if (!c || (c === v.lastChild && (c.nodeType === 3 || c.nodeType === 4))) return null;
+      }
+      const ks = Xml.kids(v); return (v.nodeType === 9 || (v.nodeType === 1 && !(ks.length === 0 || (ks.length === 1 && (ks[0].nodeType === 3 || ks[0].nodeType === 4))))) ? ks : null;
+    };
     const st: Frame[] = [{ ks: p.top, i: 0, d: 1, dom: false }];
     while (st.length) {
       const f = st[st.length - 1];
