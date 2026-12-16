@@ -382,7 +382,9 @@ const Read = {
       const pn = kid(def, 'Pnts');
       for (const p of pn ? kids(pn, 'P') : []) {
         const a = nums(p.textContent);
-        if (a.length >= 2 && fin(a[0]) && fin(a[1])) ps.push({ id: p.getAttribute('id') || String(ps.length + 1), p: [a[1], a[0]], z: fin(a[2]) ? a[2] : 0 });
+        // 【変更 0.5591】高さの無い点は NaN (下で最低の高さにする。大きなファイルの流し読み Large.toGl と同じ)。0.5581 までは高さ 0 m にしたので、
+        //   標高 100 m の面に高さの無い点が 1 つあると、3D でそこだけ 0 m まで落ちた尖りができ、高さの色も全部が同じ色になった (誤り・安定のレビュー 13 巡目の 8 回目 S1)
+        if (a.length >= 2 && fin(a[0]) && fin(a[1])) ps.push({ id: p.getAttribute('id') || String(ps.length + 1), p: [a[1], a[0]], z: a.length > 2 && fin(a[2]) ? a[2] : NaN });
       }
       const fs: string[][] = [];
       const fc = kid(def, 'Faces');
@@ -435,14 +437,15 @@ const Read = {
     let zBase = 0, glZ: [number, number] = [0, 1];
     if (hasTin) {
       let zmin = Infinity, zmax = -Infinity;
-      for (const ps of surfPts) for (const q of ps) { if (q.z < zmin) zmin = q.z; if (q.z > zmax) zmax = q.z; }
+      for (const ps of surfPts) for (const q of ps) { if (q.z < zmin) zmin = q.z; if (q.z > zmax) zmax = q.z; }   // NaN は比べて外れる
+      if (!isFinite(zmin)) { zmin = 0; zmax = 0; }   // 高さの無い面 (2 次元の TIN)
       zBase = zmin;
       glZ = [0, Math.max(zmax - zmin, 1e-6)];
       surfPts.forEach((ps, si) => {
         if (ps.length < 3 || !faces[si].length) return;
         const index = new Map<string, number>();
         const pos = new Float32Array(ps.length * 3);
-        ps.forEach((q, i) => { index.set(q.id, i); pos[i * 3] = q.p[0] - org[0]; pos[i * 3 + 1] = -(q.p[1] - org[1]); pos[i * 3 + 2] = q.z - zmin; });
+        ps.forEach((q, i) => { index.set(q.id, i); pos[i * 3] = q.p[0] - org[0]; pos[i * 3 + 1] = -(q.p[1] - org[1]); pos[i * 3 + 2] = q.z === q.z ? q.z - zmin : 0; });
         const idx: number[] = [];
         for (const f of faces[si]) {
           const a = index.get(f[0]), b = index.get(f[1]), c = index.get(f[2]);
