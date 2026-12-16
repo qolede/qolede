@@ -81,7 +81,9 @@ export function xlsxSharedStrings(xml: string): string[] {
   const rph = new RegExp('<(' + PX + ')rPh\\b[\\s\\S]*?</\\1rPh>', 'g');
   const siRe = new RegExp('<(' + PX + ')si(?:\\s[^>]*?)?(?:/>|>([\\s\\S]*?)</\\1si>)', 'g');
   // 【変更 0.3481】_x000D_ のような逃がし表記を戻す (表示の office-core/xlsx と同じ。E3)
-  return [...xml.matchAll(siRe)].map(m => unescapeX([...(m[2] || '').replace(rph, '').matchAll(tagRe('t', '(?:\\s[^>]*)?>([^<]*)'))].map(x => decodeXmlEntities(x[2])).join('')));
+  // 【変更 0.5471】<t> の正規表現は 1 度だけ作る (0.5461 までは文字列 1 つごとに作り直していた。matchAll は写しで探すので使い回せる)
+  const tRe = tagRe('t', '(?:\\s[^>]*)?>([^<]*)');
+  return [...xml.matchAll(siRe)].map(m => unescapeX([...(m[2] || '').replace(rph, '').matchAll(tRe)].map(x => decodeXmlEntities(x[2])).join('')));
 }
 /** xl/workbook.xml と xl/_rels/workbook.xml.rels から、シートの名前と中身の場所 (xl/ からの道筋) */
 // 【変更 0.3481】Target はブックの部品 (base) から解く (../ や xl 以外の置き場も。0.2480 までは xl/ の下とみなした)
@@ -110,6 +112,7 @@ export function xlsxCells(xml: string, shared: string[], fmt?: XlsxCellFormat | 
   const cRe = new RegExp('<(' + PX + ')c\\b([^>]*?)(?:/>|>([\\s\\S]*?)</\\1c>)', 'g');
   const vRe = new RegExp('<(' + PX + ')v>([^<]*)</\\1v>');
   const tRe = tagRe('t', '(?:\\s[^>]*)?>([^<]*)');
+  const rphRe = new RegExp('<(' + PX + ')rPh\\b[\\s\\S]*?</\\1rPh>', 'g');   // 【変更 0.5471】セルごとに作り直さない (replace は g の正規表現の lastIndex を 0 に戻して使う)
   let row = 0;
   for (const rm of xml.matchAll(rowRe)) {
     const rr = /\br="(\d+)"/.exec(rm[2]);
@@ -124,7 +127,7 @@ export function xlsxCells(xml: string, shared: string[], fmt?: XlsxCellFormat | 
       let v: string;
       // 【変更 0.3481】inlineStr・str の _x000D_ を戻す (E3)。inlineStr のふりがな (rPh) は入れない。
       //   数値 (t 無し・n) は、書式の口があれば表示の文字にする (日付が 45383 でなく 2024/4/1 で探せる。OOXML を OSS と比べた結果_20261212 の I3)
-      if (t === 'inlineStr') v = unescapeX([...m[3].replace(new RegExp('<(' + PX + ')rPh\\b[\\s\\S]*?</\\1rPh>', 'g'), '').matchAll(tRe)].map(x => decodeXmlEntities(x[2])).join(''));
+      if (t === 'inlineStr') v = unescapeX([...m[3].replace(rphRe, '').matchAll(tRe)].map(x => decodeXmlEntities(x[2])).join(''));
       else {
         const vv = vRe.exec(m[3]);
         if (!vv) continue;
