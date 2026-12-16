@@ -553,7 +553,7 @@ function sortBy(list: VShape[], ord: Map<number, number>) {
 function isAncestor(a: VShape, b: VShape): boolean {
   const st = [...a.children];
   let n = 0;
-  while (st.length && n++ <= VISIO_SHAPES) { const x = st.pop()!; if (x === b) return true; st.push(...x.children); }
+  while (st.length && n++ <= VISIO_SHAPES) { const x = st.pop()!; if (x === b) return true; for (const c of x.children) st.push(c); }   // 【修正 0.5361】push(...children) は子が 12 万を超えるグループで RangeError
   return false;
 }
 

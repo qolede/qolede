@@ -1635,7 +1635,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     for (let i = 1; i < clusters.length; i++) {
       const cur = clusters[i],
         prev = merged[merged.length - 1];
-      if (cur[0] - prev[prev.length - 1] < paperW * 0.25) prev.push(...cur);
+      if (cur[0] - prev[prev.length - 1] < paperW * 0.25) { for (const x of cur) prev.push(x); }   // 【修正 0.5361】push(...cur) は縦線が 12 万本を超えるまとまりで RangeError (図面ごと開けなかった)
       else merged.push([...cur]);
     }
     if (merged.length < 3) return null;

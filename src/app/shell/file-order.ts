@@ -101,7 +101,8 @@ export const FileOrder = {
       mtimeDays.add(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
     });
     const ids: string[] = [];
-    byDay.forEach((l, day) => { if (l.length > 1 || mtimeDays.has(day)) ids.push(...l); else FileOrder.meta.get(l[0])!.exifTime = null; });
+    // 【修正 0.5361】ids へ広げて足す書き方 (push と ...l) は同じ日の写真が 12 万枚を超えると RangeError (並べ替えの EXIF 読みが止まった) なので 1 つずつ
+    byDay.forEach((l, day) => { if (l.length > 1 || mtimeDays.has(day)) { for (const id of l) ids.push(id); } else FileOrder.meta.get(l[0])!.exifTime = null; });
     if (!ids.length) { FileOrder.exifState = 'done'; return; }
     FileOrder.exifState = 'reading';
     FileOrder.syncUi();
