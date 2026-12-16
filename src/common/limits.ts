@@ -266,6 +266,7 @@ export const MARKDOWN_AUTO_LINES = 20_000;
 export const HTML_PAGE_CHARS = mb(16);              // 【追加 0.3391】HTML をページの形にする大きさ (文字の数。formats/text/html-page。大きいものは文字のまま)
 export const XML_META_BYTES = mb(16);               // 管理ファイルとして読む XML の大きさ
 export const MGMT_XML_BYTES = mb(64);               // 【追加 0.967】名前が管理ファイルの形 (INDEX_C.XML・PHOTO/PHOTO.XML など) の XML を管理ファイルとして読む大きさ (写真 3 万枚の PHOTO.XML は約 22 MB)
+export const XML_META_SKIM_CHARS = 262_144;          // 【追加 0.5491】これより長い管理ファイルでない XML は、後で使わないと文字だけで分かれば DOM にしない (delivery/folder-scan の xmlSkimUnused)
 export const DATA_TREE_BYTES = mb(20);              // JSON・NDJSON・XML を木にする大きさ。【変更 0.2871】JSON・NDJSON は下の DATA_TREE_JSON_BYTES (XML は DOM が重く、
                                                      // 大きな LandXML を図の流し読みに回す境目でもあるので変えない)
 export const DATA_TREE_JSON_BYTES = mb(64);         // 【追加 0.2871】JSON・NDJSON を木にする大きさ (0.2870 までは 20 MB。53 MB・360 万行の JSON を木にできた)

@@ -1,4 +1,4 @@
-import { MGMT_XML_BYTES, RECORD_BIG, RECORD_WORK, SCAN_OPEN_PARALLEL, XML_META_BYTES, XML_READ_AHEAD, XML_READ_AHEAD_BYTES } from '../../common/limits';   // 【変更 0.516】上限は台帳から
+import { MGMT_XML_BYTES, RECORD_BIG, RECORD_WORK, SCAN_OPEN_PARALLEL, XML_META_BYTES, XML_META_SKIM_CHARS, XML_READ_AHEAD, XML_READ_AHEAD_BYTES } from '../../common/limits';   // 【変更 0.516】上限は台帳から
 import { ignored } from '../../common/ignore';   // 【追加 0.2161】
 import { isManagementXml } from '../../common/spec-check';   // 【追加 0.967】管理ファイルの形の名前 (大きさの上限を分ける)
 import { escapeHtml, pageEl, showToast } from '../base/prelude';
@@ -383,13 +383,56 @@ export function pickIndexXml(xmlFiles: ScanFile[]) {
 //   (3) 葉の値が、成果品の中のファイルの名前に当たる (属性・表題・分類を付ける) か、ファイル名の項目である (実体の無いファイルを数える)
 // ここは (1)(2)。seenFolders は、もう XML を読めたフォルダーの控え (呼ぶ側が持ち、ここで足す。読めなかった XML では呼ばない)
 export function xmlKeptByPlace(f: ScanFile, seenFolders: Set<string>): boolean {
-  const parts = (f.customPath || f.name).split('/').filter(p => p !== '');
+  const kept = xmlPlaceKept(f, seenFolders);
+  if (!/^INDEX_/i.test(f.name)) seenFolders.add(xmlFolderOf(f));
+  return kept;
+}
+function xmlFolderOf(f: ScanFile): string {
+  return (f.customPath || f.name).split('/').filter(p => p !== '').slice(0, -1).join('/');
+}
+/** 【追加 0.5491】xmlKeptByPlace と同じ答え。ただし seenFolders に足さない (DOM にする前に見るため) */
+export function xmlPlaceKept(f: ScanFile, seenFolders: Set<string>): boolean {
   if (/^INDEX_/i.test(f.name)) return true;
-  const dir = parts.slice(0, -1).join('/');
+  const parts = (f.customPath || f.name).split('/').filter(p => p !== '');
   const folderName = parts.length > 1 ? parts[parts.length - 2] : 'root';
-  const first = !seenFolders.has(dir);
-  seenFolders.add(dir);
-  return first || parts.length === 2 || f.name.toUpperCase() === folderName.toUpperCase() + '.XML';
+  return !seenFolders.has(parts.slice(0, -1).join('/')) || parts.length === 2 || f.name.toUpperCase() === folderName.toUpperCase() + '.XML';
+}
+/**
+ * 【追加 0.5491】DOM にしなくても、後で使わない (xmlKeptByPlace でも xmlLeafNamesFile でも残らず、フォルダ名の項目も無い) と文字だけで
+ * 言える XML なら、根の要素の名前 (localName) を返す。言えなければ null (今までどおり DOM にする)。速さ 8 回目。
+ * 0.5481 までは、管理ファイルでないデータの XML (施工履歴・測量のデータなど、16 MB まで) も 1 つずつ DOM にして葉を全部見てから捨て、
+ * 1.5 MB の XML 40 個のフォルダを開くときの止まりが合計 12.8〜14.5 秒あった (→ 1.8〜2.3 秒)。
+ * 確かめ方: 葉の値の最後の「/」「\」より後ろは、文字では閉じタグ「</」の直前から「/」「\」「>」まで。そこがファイルの名前に当たるかを見る。
+ *   「>」が値の中にあると短く切れるが、名前に「<」「>」を含むファイルが無ければ、当たらない答えは同じ (当たれば DOM にするだけ)。
+ *   見分けられない形 (注釈・CDATA・DOCTYPE・処理命令・実体参照の & を含む値) と、項目の名前に「フォルダ名」「ディレクトリ名」「ファイル名」
+ *   「DIR_NAME」がある XML は DOM にする。壊れた XML の知らせは、DOM にした XML だけに出る (使わないデータの XML は開くときに知らせる)
+ */
+export function xmlSkimUnused(text: string, fileNameMap: Map<string, unknown[]>): string | null {
+  if (text.includes('<!') || text.includes('フォルダ名') || text.includes('ディレクトリ名') || text.includes('ファイル名') || /dir_name/i.test(text)) return null;
+  let s = text.charCodeAt(0) === 0xfeff ? 1 : 0;
+  const skipWs = () => { while (s < text.length && /\s/.test(text[s])) s++; };
+  skipWs();
+  if (text.startsWith('<?', s)) { const e = text.indexOf('?>', s + 2); if (e < 0) return null; s = e + 2; skipWs(); }
+  if (text.indexOf('<?', s) >= 0 || text.charCodeAt(s) !== 60) return null;
+  const m = /^<([^\s/>]+)/.exec(text.slice(s, s + 512));
+  if (!m) return null;
+  for (let p = text.indexOf('</', s); p >= 0; p = text.indexOf('</', p + 2)) {
+    let q = p;
+    while (q > s) { const c = text.charCodeAt(q - 1); if (c === 62 || c === 60 || c === 47 || c === 92) break; q--; }
+    if (q === p) continue;
+    const raw = text.slice(q, p);
+    if (raw.includes('&')) return null;
+    const c = text.charCodeAt(q - 1);
+    const v = (c === 47 || c === 92 ? raw.trimEnd() : raw.trim()).replace(/\u00a0/g, ' ');
+    if (v && fileNameMap.get(v.toLowerCase())?.length) return null;
+  }
+  const colon = m[1].indexOf(':');
+  return colon >= 0 ? m[1].slice(colon + 1) : m[1];
+}
+/** 【追加 0.5491】xmlSkimUnused を使ってよいか (ファイルの名前に「<」「>」が無い。ふつうの成果品はいつも当たる) */
+export function fileNamesSkimSafe(fileNameMap: Map<string, unknown[]>): boolean {
+  for (const k of fileNameMap.keys()) if (k.includes('<') || k.includes('>')) return false;
+  return true;
 }
 // 【追加 0.904】(3) 葉の値 (「.」を含むもの) が、後の走査で使われるか。後の走査と同じ読み方 (最後の / ・\ より後ろを、小文字にして名前で引く)
 export function xmlLeafNamesFile(tag: string, value: string, fileNameMap: Map<string, unknown[]>): boolean {
@@ -460,6 +503,7 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
     .map(f => ['root'].concat((f.customPath || f.name).split('/').filter(p => p !== '').slice(1, -1)).join('/') + '/')));
   AppState.deliveryCache = new Map();
   loadingStatus.innerText = `XMLメタデータを抽出中...`;
+  const skimSafe = fileNamesSkimSafe(fileNameMap);   // 【追加 0.5491】
   const xmlSeenFolders = new Set<string>();   // 【追加 0.904】もう XML を読めたフォルダー (P10)
   let folderOrderMap: Record<string, { order: number; jpName: string }> = {};
   let folderOrderCounter = 1;
@@ -505,6 +549,11 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
       //   LandXML を全部 DOM にし、成果品のいちばん上の段にあれば全体情報の元 (座標の葉が何千行も並ぶ) に、フォルダで最初の XML ならフォルダ情報の元にした
       //   (6 MB で解析 0.5 秒 + 葉の取り出し 0.2 秒、本体が 1 秒止まった)。根の名前はツリーに出すかの見分けに使うので付けておく
       if (rootIsLandXml(text)) { xmlFile.xmlRoot = 'LandXML'; continue; }
+      // 【追加 0.5491】後で使わないと文字だけで分かる大きめの XML は DOM にしない (xmlSkimUnused)
+      if (skimSafe && text.length >= XML_META_SKIM_CHARS && !xmlPlaceKept(xmlFile, xmlSeenFolders)) {
+        const root = xmlSkimUnused(text, fileNameMap);
+        if (root !== null) { xmlFile.xmlRoot = root; continue; }
+      }
       // 【修正 0.185】消すのは既定の名前空間 (xmlns="…") だけにする。xmlns:xsi="…" まで消すと、
       // xsi:noNamespaceSchemaLocation のような接頭辞付きの属性が宙に浮いて構文エラーになり、
       // その XML の項目がすべて読めなくなっていた。

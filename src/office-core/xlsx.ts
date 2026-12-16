@@ -295,7 +295,7 @@ export function defaultXf(): XlXf {
 // 元のルート要素の開始タグ (名前空間の宣言ごと) と <sheetData> で包むので、1 つずつ XML として解析できる。
 // 文字として安全に切れる形だけを扱う。次のときは null (呼ぶ側が丸ごと解析する):
 //   ルート要素・sheetData に接頭辞が付いている、sheetData が無い・空、行の並びの中に CDATA・コメント・処理命令がある (切る位置が中に入るおそれ)
-export function splitSheetData(text: string, pieceChars: number): { shell: string; count: number; piece(k: number): string; body(k: number): string } | null {
+export function splitSheetData(text: string, pieceChars: number): { shell: string; count: number; piece(k: number): string; body(k: number): string; rest(k: number): string } | null {
   const rootM = /^\uFEFF?\s*(?:<\?[^>]*\?>\s*)?<([A-Za-z_][\w.-]*)((?:\s+[\w:.-]+\s*=\s*(?:"[^"<]*"|'[^'<]*'))*)\s*>/.exec(text.slice(0, 65536));
   if (!rootM) return null;
   const open = /<sheetData\s*>/.exec(text);
@@ -317,7 +317,8 @@ export function splitSheetData(text: string, pieceChars: number): { shell: strin
     shell: text.slice(0, open.index) + '<sheetData/>' + text.slice(bodyEnd + 12),
     count: cuts.length - 1,
     piece: (k: number) => head + body.slice(cuts[k], cuts[k + 1]) + tail,
-    body: (k: number) => body.slice(cuts[k], cuts[k + 1])   // 【追加 0.5181】包まない行の並び (scanSheetRows に渡す)
+    body: (k: number) => body.slice(cuts[k], cuts[k + 1]),   // 【追加 0.5181】包まない行の並び (scanSheetRows に渡す)
+    rest: (k: number) => head + body.slice(cuts[k]) + tail   // 【追加 0.5491】k 番目の塊から終わりまで (壊れた塊からの読み直しに使う)
   };
 }
 // 【追加 0.5181】行の塊を DOMParser を通さずに読む (速さのレビュー 11 巡目)。80 万セルの xlsx (シートの XML 46 MB、表示用ライブラリの上限を超えて
@@ -588,7 +589,7 @@ export async function readXlsxSheet(z: OfficeZip, part: string, sst: XlRichText[
       sh.rows.set(r, rec);
     }
   };
-  let pieceOk = !!split;
+  let pieceOk = !!split, failedAt = -1;
   if (split) {
     for (let k = 0; k < split.count; k++) {
       // 【追加 0.5181】決まった形の塊は DOMParser を通さずに読む (scanSheetRows)。読めない形のときは今までどおり
@@ -597,12 +598,18 @@ export async function readXlsxSheet(z: OfficeZip, part: string, sst: XlRichText[
       let pd: Document | null = null;
       try { pd = parseXml(split.piece(k), part); } catch (e) { pd = null; }
       const data = pd && !xmlParserError(pd) ? ooxmlChild(pd.documentElement, 'sheetData') : null;
-      if (!data) { pieceOk = false; break; }
+      if (!data) { pieceOk = false; failedAt = k; break; }
       readRows(data);
       await yieldToMain();   // 塊の間で画面に手を離す
     }
   }
-  if (!pieceOk) {
+  if (!pieceOk && split && failedAt >= 0) {
+    // 【変更 0.5491】塊が XML として読めなかったときは、その塊から終わりまでを 1 回で解析し、前の塊で読んだ行はそのまま使う (速さ 8 回目)。
+    //   塊の切れ目は </row> の後ろ (注釈・CDATA・処理命令の無い本文だけ分ける) なので、塊が読めないのは中身が壊れているときだけで、
+    //   丸ごと解析しても同じ所で止まり、前の塊の行は同じに読める。0.5481 までは行を捨ててシートの XML を丸ごと解析し直したので、
+    //   78 万セルの真ん中が壊れた xlsx で 1 回 5.6 秒固まった (0.904 からの見送り)
+    readRows(ooxmlChild(parseXml(split.rest(failedAt), part).documentElement, 'sheetData'));
+  } else if (!pieceOk) {
     // 丸ごと解析する (小さなシート・分けられなかったシート)。分けて読みかけた行は捨てて、読み直す
     if (split) { sh.rows.clear(); rAuto = 0; }
     readRows(ooxmlChild(split && xmlText !== null ? parseXml(xmlText, part).documentElement : ws, 'sheetData'));
