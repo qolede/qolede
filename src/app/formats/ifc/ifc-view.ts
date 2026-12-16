@@ -41,6 +41,20 @@ export function treeSetOpen(rows: Map<number, HTMLElement>, id: number, open: bo
   if (box) box.hidden = !open;
 }
 /** 【追加 0.2281】属性の表 (名前・値 + 単位。注があれば値の title に)。IfcView と StepView が分け合う (48 回目のレビュー RF2) */
+/** 【追加 0.5141】大きな 3D のファイルの「形状を読む」ボタンを、知らせの文 (info) のすぐ下に置く (IFC・STEP・3D メッシュで使う)。
+ *  0.5121 までは文の上から 2.2em の決まった位置に置いたので、欄が狭く文が 2 行以上に折り返すと、2 行目の上にボタンが重なって文が読めなかった
+ *  (100 MB の STL で「読むのに時間 [形状を読む] ます」)。文の高さが変わる (欄の幅を変える) たびに置き直す。押したらボタンを外して onLoad */
+export function addGeomLoadButton(info: HTMLElement, onLoad: () => void): HTMLButtonElement {
+  const b = htmlEl('button', 'ifc-gl-load', '形状を読む') as HTMLButtonElement;
+  b.type = 'button';
+  const place = () => { if (b.isConnected) b.style.top = (info.offsetTop + info.offsetHeight + 4) + 'px'; };
+  const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => { if (!b.isConnected) { ro?.disconnect(); return; } place(); }) : null;
+  b.addEventListener('click', () => { ro?.disconnect(); b.remove(); onLoad(); });
+  (info.parentElement as HTMLElement).appendChild(b);
+  place();
+  ro?.observe(info);
+  return b;
+}
 export function propTable(rows: IfcRow[]): HTMLTableElement {
   const t = htmlEl('table', 'ifc-t');
   const body = htmlEl('tbody');
@@ -330,10 +344,7 @@ export const IfcView = {
     if (file.size <= IFC_GEOM_AUTO_BYTES) { void IfcView.loadGeom(ids); return; }
     // 【変更 0.3981】形状は Worker で読むので、画面は止まらない。0.3961 までは「読んでいる間、画面が止まることがあります」
     info.textContent = '大きなファイル (' + mbText(file.size) + ') なので、形状はまだ読んでいません。読むとメモリーを多く使い、時間がかかります';
-    const b = htmlEl('button', 'ifc-gl-load', '形状を読む') as HTMLButtonElement;
-    b.type = 'button';
-    b.addEventListener('click', () => { b.remove(); void IfcView.loadGeom(ids); });
-    (info.parentElement as HTMLElement).appendChild(b);
+    addGeomLoadButton(info, () => void IfcView.loadGeom(ids));
   },
   async loadGeom(ids: number[]) {
     const m = IfcView.model, file = IfcView.file, info = IfcView.glInfo;

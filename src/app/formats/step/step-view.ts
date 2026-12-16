@@ -8,7 +8,7 @@ import { STEP_AUTO_BYTES, STEP_FILE_BYTES, IFC_TREE_PAGE } from '../../../common
 import type { StepGeom, StepNode } from '../../../occt/convert';
 import type { IfcRow } from '../ifc/ifc-read';
 import { IfcGl } from '../ifc/ifc-gl';
-import { propTable, treeSetOpen } from '../ifc/ifc-view';   // 【追加 0.2281】木の開け閉めと属性の表 (48 回目のレビュー RF2)
+import { addGeomLoadButton, propTable, treeSetOpen } from '../ifc/ifc-view';   // 【追加 0.2281】木の開け閉めと属性の表 (48 回目のレビュー RF2)
 import { isIfcSchema, isMeshFormat, isSxfSchema, readMeshGeometry, readStepGeometry, readStepHeadOf, type StepFormat, STEP_FORMAT_NAME, type StepHead, StepReadError } from './step-read';
 import type { MeshExtras } from './step-read';
 import { GlNote } from '../../shell/gl-note';   // 【追加 0.1017】WebGL2 が使えない・止まったときの知らせ
@@ -93,10 +93,7 @@ export const StepView = {
     }
     if (file.size <= STEP_AUTO_BYTES) { void StepView.load(ok, note); return; }
     StepView.say('大きなファイル (' + mbText(file.size) + ') なので、形状はまだ読んでいません。読むのに時間とメモリを使います');
-    const b = htmlEl('button', 'ifc-gl-load', '形状を読む') as HTMLButtonElement;
-    b.type = 'button';
-    b.addEventListener('click', () => { b.remove(); void StepView.load(ok, note); });
-    StepView.info?.parentElement?.appendChild(b);
+    if (StepView.info?.parentElement) addGeomLoadButton(StepView.info, () => void StepView.load(ok, note));   // 【変更 0.5141】文の下に置く
   },
   say(t: string) { if (StepView.info) StepView.info.textContent = t; },
   layout() {

@@ -74,10 +74,13 @@ export function jsonDupKeys(src: string): { n: number; first: string } | null {
   //   名前は \ を含むときだけ JSON.parse で読む。0.5081 までは入れ物ごとに道筋の文字を作り、名前ごとに JSON.parse したので、
   //   19 MB の JSON (30 万の入れ物) で 0.19 秒かかった。結果は同じ (試験 review-5101)
   type Frame = { keys: Set<string> | null; key: string | null; idx: number; up: Frame | null; upKey: string | null; upIdx: number };
+  // 【修正 0.5141】上へたどるのは繰り返しで (0.5101 は自分を呼び直したので、10 万段の入れ子の奥で名前が重なると積みが溢れた)
   const pathOf = (f: Frame): string => {
-    if (!f.up) return '';
-    const pp = pathOf(f.up);
-    return f.up.keys ? (pp ? pp + '.' : '') + (f.upKey ?? '') : pp + '[' + f.upIdx + ']';
+    const chain: Frame[] = [];
+    for (let g: Frame | null = f; g?.up; g = g.up) chain.push(g);
+    let pp = '';
+    for (let k = chain.length - 1; k >= 0; k--) { const g = chain[k], up = g.up as Frame; pp = up.keys ? (pp ? pp + '.' : '') + (g.upKey ?? '') : pp + '[' + g.upIdx + ']'; }
+    return pp;
   };
   const stack: Frame[] = [];
   let n = 0, first = '';
@@ -229,7 +232,16 @@ export const DataRead = {
         }
       }
       if (c === '"') {
-        for (i++; i < text.length && text[i] !== '"'; i++) { if (text[i] === '\\') i++; else if (text[i] < ' ') fail(); }
+        // 【修正 0.5141】\ の後ろの字も確かめる (" \ / b f n r t と u + 16 進 4 桁だけ)。0.5121 までは何でも通したので、\q・\u42 などの
+        //   崩れでは場所を見つけられず、JSON.parse の英語の知らせ (Bad escaped character in JSON at position 630) がそのまま出た
+        for (i++; i < text.length && text[i] !== '"'; i++) {
+          if (text[i] === '\\') {
+            i++;
+            const n = text[i];
+            if (n === 'u') { if (!/^[0-9a-fA-F]{4}$/.test(text.slice(i + 1, i + 5))) fail(); i += 4; }
+            else if (n === undefined || '"\\/bfnrt'.indexOf(n) < 0) fail();
+          } else if (text[i] < ' ') fail();
+        }
         if (i >= text.length) fail();
         i++;
         return;
@@ -238,8 +250,12 @@ export const DataRead = {
       if (!m) fail();
       else i += m[0].length;
     };
-    try { value(); ws(); if (i < text.length) fail(); } catch (at) {
-      if (typeof at !== 'number') return e.message;
+    // 【修正 0.5141】辿る途中で積みが溢れた (何万段もの入れ子) ときは、JSON.parse の知らせの位置 (position N) から行と桁を出す。
+    //   0.5121 までは英語の知らせのまま出た
+    const posOf = (): number | null => { const m = /position (\d+)/.exec(e.message); return m ? Math.min(text.length, Number(m[1])) : null; };
+    try { value(); ws(); if (i < text.length) fail(); } catch (at0) {
+      const at = typeof at0 === 'number' ? at0 : posOf();
+      if (at === null) return e.message;
       const before = text.slice(0, at);
       const line = before.split('\n').length, col = at - before.lastIndexOf('\n');
       const ch = at < text.length ? '「' + text[at] + '」' : 'ファイルの終わり';
