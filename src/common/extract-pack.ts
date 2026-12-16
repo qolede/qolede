@@ -5,23 +5,32 @@
 import { csvCell } from './csv';
 
 const BAD = /[<>:"|?*\u0000-\u001f]/g;
+// 【追加 0.5581】Windows の機器の名前 (CON・PRN・AUX・NUL・COM1〜9・LPT1〜9。拡張子が付いても同じ) はファイル・フォルダの名前にできない
+//   (エクスプローラーの展開が「ファイル名が無効です」で止まる)。名前の後ろに _ を付ける (誤り・安定のレビュー 13 巡目の 7 回目 S1)
+const DEVICE = /^(CON|PRN|AUX|NUL|COM[1-9¹²³]|LPT[1-9¹²³])(?=\.|$)/i;
 
 /** 格納パスを ZIP の中の名前に (区切りは /、「.」「..」と空の段は捨て、Windows で使えない字は _、段の末尾の空白と . も削る) */
 export function extractEntryName(path: string): string {
   const segs = String(path || '').normalize('NFC').replace(/\\/g, '/').split('/')
     .map(s => s.replace(BAD, '_').replace(/[ .]+$/, ''))
-    .filter(s => s && s !== '.' && s !== '..');
+    .filter(s => s && s !== '.' && s !== '..')
+    .map(s => s.replace(DEVICE, '$1_'));
   return segs.join('/') || 'file';
 }
 
 /** 同じ名前 (大文字・小文字の違いも同じと見る) に「 (2)」「 (3)」… を付けて分ける。taken: 先に使った名前 (付けた CSV など) */
+// 【変更 0.5581】フォルダの名前とも重ねない。0.5571 までは「A」(ファイル) と「a/b.txt」(フォルダ a の中) をそのまま入れ、Windows で
+//   展開すると 2 つ目が「同じ名前のファイルがある」で入らなかった (誤り・安定のレビュー 13 巡目の 7 回目 S2)
 export function uniqueEntryNames(names: string[], taken: string[] = []): string[] {
   const used = new Set(taken.map(n => n.toLowerCase()));
+  const dirs = new Set<string>();
+  for (const n of [...taken, ...names]) for (let i = n.indexOf('/'); i > 0; i = n.indexOf('/', i + 1)) dirs.add(n.slice(0, i).toLowerCase());
+  const busy = (k: string) => used.has(k) || dirs.has(k);
   return names.map(n => {
     let name = n;
-    if (used.has(name.toLowerCase())) {
+    if (busy(name.toLowerCase())) {
       const m = /^(.*?)(\.[^./]*)?$/.exec(n)!;
-      for (let k = 2; used.has(name.toLowerCase()); k++) name = m[1] + ' (' + k + ')' + (m[2] || '');
+      for (let k = 2; busy(name.toLowerCase()); k++) name = m[1] + ' (' + k + ')' + (m[2] || '');
     }
     used.add(name.toLowerCase());
     return name;
