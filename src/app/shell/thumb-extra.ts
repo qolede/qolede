@@ -391,8 +391,10 @@ type Pos = number[];
 /** GeoJSON の図形 (経度・緯度) を描く。緯度の cos で東西を縮める。何も描けなければ false */
 export function drawFeatures(ctx: CanvasRenderingContext2D, size: number, feats: { geometry: unknown }[]): boolean {
   const polys: Pos[][][] = [], lines: Pos[][] = [], pts: Pos[] = [];
-  const walk = (g: any) => {
-    if (!g || typeof g !== 'object') return;
+  // 【変更 0.5611】図形の集まり (GeometryCollection) の入れ子は 32 段まで (地図の表示 geo-map の GC_DEPTH と同じ)。0.5601 までは限りなく
+  //   たどり、5 千段ほどの入れ子で積みが溢れて縮小画像が出なかった (誤り・安定のレビュー 13 巡目の 10 回目 S1)
+  const walk = (g: any, depth = 0) => {
+    if (!g || typeof g !== 'object' || depth > 32) return;
     const c = g.coordinates;
     switch (g.type) {
       case 'Point': if (Array.isArray(c)) pts.push(c); break;
@@ -403,7 +405,7 @@ export function drawFeatures(ctx: CanvasRenderingContext2D, size: number, feats:
       case 'MultiLineString': if (Array.isArray(c)) for (const l of c) lines.push(l); break;
       case 'Polygon': if (Array.isArray(c)) polys.push(c); break;
       case 'MultiPolygon': if (Array.isArray(c)) for (const pl of c) polys.push(pl); break;
-      case 'GeometryCollection': if (Array.isArray(g.geometries)) g.geometries.forEach(walk); break;
+      case 'GeometryCollection': if (Array.isArray(g.geometries)) for (const x of g.geometries) walk(x, depth + 1); break;
     }
   };
   for (const f of feats) walk(f.geometry);

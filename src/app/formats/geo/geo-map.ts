@@ -85,15 +85,17 @@ export function geoJsonCrsName(c: unknown): string {
 // 【追加 0.2061】GeoJSON の図形の座標 (数の配列) のどれかが条件に合うか・座標を置き換えた図形 (null を返した点は落とす)
 type GeoPt = number[];
 const isPt = (x: unknown): x is GeoPt => Array.isArray(x) && x.length >= 2 && typeof x[0] === 'number' && typeof x[1] === 'number';
+// 【追加 0.5611】図形の集まり (GeometryCollection・KML の MultiGeometry) の入れ子をたどる深さ。someCoord・mapCoords の 32 と同じ
+const GC_DEPTH = 32;
 function someCoord(g: unknown, f: (a: GeoPt) => boolean, depth = 0): boolean {
-  if (!g || typeof g !== 'object' || depth > 32) return false;
+  if (!g || typeof g !== 'object' || depth > GC_DEPTH) return false;
   const o = g as { type?: unknown; coordinates?: unknown; geometries?: unknown };
   if (o.type === 'GeometryCollection') return Array.isArray(o.geometries) && o.geometries.some(x => someCoord(x, f, depth + 1));
   const walk = (x: unknown, d: number): boolean => isPt(x) ? f(x) : Array.isArray(x) && d < 4 && x.some(y => walk(y, d + 1));
   return walk(o.coordinates, 0);
 }
 function mapCoords(g: Geom | null, f: (a: GeoPt) => GeoPt | null, depth = 0): Geom | null {
-  if (!g || typeof g !== 'object' || depth > 32) return g;
+  if (!g || typeof g !== 'object' || depth > GC_DEPTH) return g;
   const o = g as unknown as { type?: unknown; coordinates?: unknown; geometries?: unknown };
   if (o.type === 'GeometryCollection') return Array.isArray(o.geometries) ? { ...(g as object), geometries: o.geometries.map(x => mapCoords(x as Geom, f, depth + 1)) } as unknown as Geom : g;
   const walk = (x: unknown, d: number): unknown => {
@@ -324,8 +326,11 @@ export const GeoMap = {
       }
       return out;
     };
-    const geom = (g: any): Geom | null => {
+    // 【変更 0.5611】集まりの入れ子は GC_DEPTH 段まで。0.5601 までは限りなくたどり、5 千段ほどで RangeError (英語の理由) になり地図が出なかった
+    let deep = 0;
+    const geom = (g: any, depth = 0): Geom | null => {
       if (!g || typeof g !== 'object') return null;
+      if (depth > GC_DEPTH) { deep++; return null; }
       switch (g.type) {
         case 'Point': { const p = pt(g.coordinates); return p ? { type: 'Point', coordinates: p } : null; }
         case 'MultiPoint': return ({ type: 'MultiPoint', coordinates: Array.isArray(g.coordinates) ? g.coordinates.map(pt).filter(Boolean) : [] } as unknown as Geom);
@@ -333,7 +338,7 @@ export const GeoMap = {
         case 'MultiLineString': return ({ type: 'MultiLineString', coordinates: Array.isArray(g.arcs) ? g.arcs.map(line) : [] } as unknown as Geom);
         case 'Polygon': return { type: 'Polygon', coordinates: Array.isArray(g.arcs) ? g.arcs.map(line) : [] };
         case 'MultiPolygon': return ({ type: 'MultiPolygon', coordinates: Array.isArray(g.arcs) ? g.arcs.map((p: unknown) => Array.isArray(p) ? p.map(line) : []) : [] } as unknown as Geom);
-        case 'GeometryCollection': return { type: 'GeometryCollection', geometries: Array.isArray(g.geometries) ? g.geometries.map(geom).filter((x: Geom | null): x is Geom => !!x) : [] };
+        case 'GeometryCollection': return { type: 'GeometryCollection', geometries: Array.isArray(g.geometries) ? g.geometries.map((x: unknown) => geom(x, depth + 1)).filter((x: Geom | null): x is Geom => !!x) : [] };
         default: return null;   // 型の無いもの (null 図形) は描かない
       }
     };
@@ -349,6 +354,7 @@ export const GeoMap = {
       }
     }
     if (badArc) notes.push('読めない弧の番号・点 ' + badArc.toLocaleString('ja-JP') + ' 個は省いています');
+    if (deep) notes.push('図形の集まりの入れ子が ' + GC_DEPTH + ' 段より深い所の図形 ' + deep.toLocaleString('ja-JP') + ' 個は描いていません');
     if (!objs.length) notes.push('TopoJSON の objects がありません');
     return { features, notes };
   },
@@ -361,12 +367,14 @@ export const GeoMap = {
   fromKml(text: string): Conv {
     const doc = GeoMap.xml(text);
     let tracks = 0;   // 【追加 0.814】
+    let deep = 0;   // 【追加 0.5611】入れ子が深すぎて描かない図形
     let badOverlay = 0;   // 【追加 0.1116】
     // 【修正 0.825】コンマの前後の空白 (手書きの「135.1, 35.1, 0」) は詰めてから区切る。0.824 までは空白で 3 つに割れ、「135.1,」の
     // 空の緯度が Number('') = 0 になって、緯度 0° (アフリカの沖) に点が出た。空の成分は 0 にせず、その組を捨てる
     const coords = (el: Element | null): Pos[] => textOf(el).replace(/\s*,\s*/g, ',').split(/\s+/).filter(Boolean)
       .map(t => t.split(',')).filter(a => a.length >= 2 && a[0] !== '' && a[1] !== '').map(a => [Number(a[0]), Number(a[1])] as Pos);
-    const geom = (g: Element): Geom | null => {
+    const geom = (g: Element, depth = 0): Geom | null => {
+      if (depth > GC_DEPTH) { deep++; return null; }   // 【追加 0.5611】
       switch (localOf(g)) {
         case 'Point': { const c = coords(firstDeep(g, 'coordinates'))[0]; return c ? { type: 'Point', coordinates: c } : null; }
         case 'LineString': case 'LinearRing': return { type: 'LineString', coordinates: coords(firstDeep(g, 'coordinates')) };
@@ -374,7 +382,7 @@ export const GeoMap = {
           const rings = [...kidsByName(g, 'outerBoundaryIs'), ...kidsByName(g, 'innerBoundaryIs')].map(b => coords(firstDeep(b, 'coordinates')));
           return { type: 'Polygon', coordinates: rings };
         }
-        case 'MultiGeometry': return { type: 'GeometryCollection', geometries: Array.from(g.children).map(geom).filter((x): x is Geom => !!x) };
+        case 'MultiGeometry': return { type: 'GeometryCollection', geometries: Array.from(g.children).map(c => geom(c, depth + 1)).filter((x): x is Geom => !!x) };
         // 【追加 0.814】Google の拡張の軌跡 (gx:Track・gx:MultiTrack)。gx:coord の「経度 緯度 高さ」(空白区切り) を線にする (時刻は使わない)。
         // 0.766 までは知らない図形として黙って省き、地点と混ざると全部を描いたように見えた (0.701 のレビューの KML 軌跡省略)
         case 'Track': {
@@ -385,7 +393,7 @@ export const GeoMap = {
         }
         case 'MultiTrack':
           if (g.namespaceURI !== GX_NS) return null;
-          return { type: 'GeometryCollection', geometries: Array.from(g.children).map(geom).filter((x): x is Geom => !!x) };
+          return { type: 'GeometryCollection', geometries: Array.from(g.children).map(c => geom(c, depth + 1)).filter((x): x is Geom => !!x) };
         default: return null;
       }
     };
@@ -462,7 +470,7 @@ export const GeoMap = {
       if (ds) props['説明'] = textOf(ds);
       for (const d of byLocal(pm, 'Data')) props[d.getAttribute('name') || '?'] = textOf(firstDeep(d, 'value'));
       for (const d of byLocal(pm, 'SimpleData')) props[d.getAttribute('name') || '?'] = textOf(d);
-      const g = Array.from(pm.children).map(geom).find(x => x);
+      const g = Array.from(pm.children).map(c => geom(c)).find(x => x);
       features.push({ type: 'Feature', properties: props, geometry: g || null, style: featStyle(pm) });
     }
     // 【追加 0.1116】GroundOverlay (地図に貼る画像)。LatLonBox (北・南・東・西と、中心まわりの反時計回りの回転) か gx:LatLonQuad (4 隅) の位置に貼る。
@@ -496,6 +504,7 @@ export const GeoMap = {
     const notes = hiddenN ? ['表示しない指定 (visibility) の地物 ' + hiddenN.toLocaleString('ja-JP') + ' 件は描いていません'] : [];
     if (badOverlay) notes.push('位置か画像の指定が読めない地図の画像 (GroundOverlay) ' + badOverlay.toLocaleString('ja-JP') + ' 枚は貼っていません');
     if (tracks) notes.push('軌跡 (gx:Track) ' + tracks.toLocaleString('ja-JP') + ' 本は、時刻を使わずに線で描いています');   // 【追加 0.814】
+    if (deep) notes.push('図形の集まり (MultiGeometry) の入れ子が ' + GC_DEPTH + ' 段より深い所の図形 ' + deep.toLocaleString('ja-JP') + ' 個は描いていません');   // 【追加 0.5611】
     return { features, notes, overlays };
   },
   // GML: 図形 (Point・LineString・Curve・Polygon・Surface・LinearRing) を探し、その持ち主の要素を地物とする。
@@ -645,8 +654,12 @@ export const GeoMap = {
   // 経緯度でない点を落とす。描ける地物の数を返す
   clean(c: Conv) {
     let bad = 0;
-    const fix = (g: Geom | null): Geom | null => {
+    // 【変更 0.5611】集まりの入れ子は GC_DEPTH 段まで (深い所は描かずに数えて知らせる)。0.5601 までは限りなくたどり、GeoJSON の
+    //   GeometryCollection を 5 千段ほど入れ子にすると RangeError (英語の理由) で地図が出なかった (誤り・安定のレビュー 13 巡目の 10 回目 S1)
+    let deep = 0;
+    const fix = (g: Geom | null, depth = 0): Geom | null => {
       if (!g) return null;
+      if (depth > GC_DEPTH) { deep++; return null; }
       // 【修正 0.506】座標の無い図形 (GeoJSON の書き誤り) を飛ばす。0.503 までは例外になり、地図も理由も出なかった
       if ((g.type === 'Point' || g.type === 'LineString' || g.type === 'Polygon') && !Array.isArray(g.coordinates)) { bad++; return null; }
       if (g.type === 'GeometryCollection' && !Array.isArray(g.geometries)) return null;
@@ -664,11 +677,12 @@ export const GeoMap = {
         const k = m.type === 'MultiPoint' ? line(m.coordinates) : m.type === 'MultiLineString' ? m.coordinates.map(line).filter(x => x.length) : m.coordinates.map(rings).filter(x => x.length);
         return k.length ? ({ type: m.type, coordinates: k } as unknown as Geom) : null;
       }
-      if (g.type === 'GeometryCollection') { const k = g.geometries.map(fix).filter((x): x is Geom => !!x); return k.length ? { type: 'GeometryCollection', geometries: k } : null; }
+      if (g.type === 'GeometryCollection') { const k = g.geometries.map(x => fix(x, depth + 1)).filter((x): x is Geom => !!x); return k.length ? { type: 'GeometryCollection', geometries: k } : null; }
       return g;   // GeoJSON の Multi… などは Leaflet に任せる
     };
     const out = c.features.map(f => ({ ...f, properties: f.properties || {}, geometry: fix(f.geometry) })).filter(f => f.geometry);
     if (bad) c.notes.push('経緯度の範囲に入らない座標 ' + bad.toLocaleString('ja-JP') + ' 点は描いていません');
+    if (deep) c.notes.push('図形の集まりの入れ子が ' + GC_DEPTH + ' 段より深い所の図形 ' + deep.toLocaleString('ja-JP') + ' 個は描いていません');   // 【追加 0.5611】
     return out;
   },
   // ---- 画面 ----
