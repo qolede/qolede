@@ -26,6 +26,20 @@ const LAYER_ORDER = new Intl.Collator('ja', { numeric: true });
 // 【追加 0.342】型。レイヤ名 → そのレイヤの図形 (描く前に仕分けたもの)
 export type LayerCache = Record<string, CadEntity[]>;
 // =================================================================================================
+/** 【追加 0.5501】色の物 (CadColor・構造化複製の後の素の物) ごとの覚え。値 (aciIndex・r・g・b) が変わっていれば使わない */
+const COLOR_FACTS = new WeakMap<object, { a: unknown; r: unknown; g: unknown; b: unknown; byLayer: boolean; hex: string }>();
+/** 【追加 0.5501】CadColor.of(v) の isByLayer() と toHex() (物の色は覚えて使う) */
+export function colorFacts(v: unknown): { byLayer: boolean; hex: string } {
+  const obj = v !== null && typeof v === 'object' ? v as { aciIndex?: unknown; r?: unknown; g?: unknown; b?: unknown } : null;
+  if (obj) {
+    const m = COLOR_FACTS.get(obj);
+    if (m && m.a === obj.aciIndex && m.r === obj.r && m.g === obj.g && m.b === obj.b) return m;
+  }
+  const c = CadColor.of(v as CadColor);
+  const f = { byLayer: c.isByLayer(), hex: c.toHex() };
+  if (obj) COLOR_FACTS.set(obj, { a: obj.aciIndex, r: obj.r, g: obj.g, b: obj.b, ...f });
+  return f;
+}
 export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   // 【追加 0.924】拡大縮小できる範囲 (全体に合わせた倍率に対する割合)。zoomAt・前の図面の倍率の引き継ぎ・1:1 で同じものを使う
   static ZOOM_MIN_REL = 0.02;
@@ -1766,10 +1780,12 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     return CadRenderer.resolveColor(jwwScreen ? pr.jwwScreenColor : pr.color, layerColor, theme);
   }
   // -------------------------------------------------------------------------------------------------
+  // 【変更 0.5501】色の物ごとに、ByLayer かと 16 進の字を覚えて使う (速さ 9 回目)。Worker から来た図形の色は素の物で、0.5491 までは
+  //   描くたびに図形ごとに CadColor.of が CadColor を作り直し、toHex が字を組み立てた (52 MB の DXF の拡大・移動で描く時間の約 1 割)。
+  //   答えは CadColor.of(…).isByLayer()・toHex() と同じ (覚えた後に色の値が変わっていれば作り直す)
   static resolveColor(entityColor: CadColor | number | string | null | undefined, layerColor: CadColor | null | undefined, theme: string) {
-    const ec = CadColor.of(entityColor);
-    const color = (ec.isByLayer() && layerColor) ? CadColor.of(layerColor) : ec;
-    return CadRenderer.resolveDisplayColor(color.toHex(), theme);
+    const ec = colorFacts(entityColor);
+    return CadRenderer.resolveDisplayColor(ec.byLayer && layerColor ? colorFacts(layerColor).hex : ec.hex, theme);
   }
   // -------------------------------------------------------------------------------------------------
   // 背景テーマに応じて視認性を確保する。
