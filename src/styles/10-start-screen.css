@@ -838,6 +838,14 @@
           font-size: 14px;
         }
 
+        /* 【追加 0.5301】対応ファイル形式の下の「表示について」の箇条 */
+        .qd-display-note {
+          margin-top: 6px;
+          padding-inline-start: 1.4em;
+        }
+
+        .qd-display-note li + li { margin-top: 2px; }
+
         /* ---- 最後の「これで、見る。」 --------------------------------------- */
         .qd-cta {
           border-top: 1px solid var(--qd-line);

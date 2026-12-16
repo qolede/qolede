@@ -43,7 +43,7 @@ try {
         const b = pg.getBoundingClientRect(), z = b.width / pg.offsetWidth;   // 表示の倍率を戻す
         return [...pg.querySelectorAll('.jtd-tbox')].map(d => { const a = d.getBoundingClientRect(); return [(a.left - b.left) / z / mm, (a.top - b.top) / z / mm, a.width / z / mm, a.height / z / mm].map(v => Math.round(v * 10) / 10).join(',') + ' ' + d.textContent.trim().slice(0, 12); });
       });
-      const list = pgs.filter(pg => pg.textContent.includes('枠の中の文字 (配置は再現していません)')).length;
+      const list = pgs.filter(pg => [...pg.querySelectorAll('.jtd-sec')].some(e => e.textContent.trim() === '枠の中の文字')).length;   // 【変更 0.5301】見出しから「(配置は再現していません)」を外した
       const rest = [...document.querySelectorAll('.jtd-page .jtd-box')].map(e => e.textContent.trim()).filter(t => /^枠 /.test(t)).length;
       // 【追加 0.1021】セルの網掛け・均等割付・色付きの罫線の数 (用紙ごと)
       const cells = pgs.map(pg => [pg.querySelectorAll('td[style*="background"]').length, pg.querySelectorAll('.jtd-fit, .jtd-dist').length, [...pg.querySelectorAll('.jtd-rules path[stroke]')].filter(e => !/^#888/.test(e.getAttribute('stroke'))).length]);

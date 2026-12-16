@@ -94,27 +94,10 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
   const hasNotes = !!fm?.footnotes?.length;   // 【追加 0.1025】
   const fontNames = (fm && fm.fonts) || new Map();   // 【追加 0.261】書体の番号 → 書体名
   const maxH = ps ? Math.max(200, paperH - padT - padB - 175) : JTD_MAX_H;
-  const note = htmlEl('div', 'oc-note jtd-note', fm ?
-    '一太郎文書は、用紙・余白・行数・段組・縦書き、文字の書体・大きさ・太字・斜体・下線・色、段落の揃え・字下げ・行送り、表の列の位置と罫線 (線の種類も)、ルビ・改ページ、' +   // 【追加 0.260】(0.261 書体・行送り・罫線、0.273 段組)
-    '埋め込まれた画像 (JPEG・PNG・GIF) と文字枠・図形の位置を、読み取れた範囲で再現しています。端末に無い書体は近い書体で表示します。' +
-    '表のある文書の縦書き、' +   // 【変更 0.1024】柱 (0.1019) と回り込み (0.1022) は描くようになったので外した (0.1025 脚注も)。【変更 0.1205】セルの結合も外した (横は前から、縦は 0.1026)
-    (fm.blocks?.lineMark && !ps?.vertical ?   // 【変更 0.389】0.351 から LineMark の文書は一太郎の行で改行する
-      '原本のページ割りは再現していません (改行の位置は、一太郎が折り返した行のとおりです)。' :
-      '原本の改行位置とページ割りは再現していません。') +
-    '画像・図形の位置は本文の目印の行からの位置で、少しずれることがあります。' +
-    '位置の分からない画像と枠の中の文字、文字枠・図形は本文の後ろにまとめています (文字枠・図形の字体と描き方は近似です)。' +
-    '文書によっては、ふりがながルビではなく普通の文字として本文に入っていることがあり、その場合は本文の中に混ざって見えます。' +
-    (sheetNote ? ' ' + sheetNote : '') +
-    (model.warnings.length ? ' ' + model.warnings.join(' ') : '') :
-    '一太郎文書は、本文の文字・ルビ・改ページ・表のセルの区切りと、枠の中の文字、埋め込まれた画像 (JPEG・PNG・GIF)、文字枠・図形だけを表示しています。' +   // 【変更 0.255】
-    '文字の大きさ・書体などの書式、表の罫線の位置・セルの幅・セルの結合、枠と文字枠・図形の位置 (画像への重ね合わせ)、画像の回り込みと' +
-    'ページの中の位置、ヘッダー・フッター・脚注、原本の行送りとページ割りは再現していません (用紙は A4 縦で仮に組み、表のセルは細い線で' +
-    '区切って示しています。本文との対応が確かな画像は本文の参照位置に原本の幅で入れ、それ以外の画像と枠の中の文字、文字枠・図形は' +
-    '本文の後ろにまとめています。文字枠・図形の字体と描き方は近似です)。' +
-    '文書によっては、ふりがながルビではなく普通の文字として本文に入っていることがあり、その場合は本文の中に混ざって見えます。' +
-    (sheetNote ? ' ' + sheetNote : '') +   // 【追加 0.253】
-    (model.warnings.length ? ' ' + model.warnings.join(' ') : ''));
-  host.appendChild(note);
+  // 【変更 0.5301】文書の上の注意書き (再現の範囲・改行位置・ページ割り・近似など) はやめ、起動画面の「表示について」にまとめた (作者の決定)。
+  // シートの案内と、読み取れなかった物の知らせ (model.warnings) だけを出す
+  const noteText = [sheetNote, ...model.warnings].filter(Boolean).join(' ');
+  if (noteText) host.appendChild(htmlEl('div', 'oc-note jtd-note', noteText));
   // 【変更 0.3411】最初の newPage で入れる。それまでの仮の値 (使われない) を入れ、! (非 null 断言) を外した (コードレビュー 0.2905 の N-1)
   let page: JtdPage = { el: host, body: host, cols: null, ci: 0, h0: 0, n: 0 };
   let pageCols = vert ? vCols : nCols;   // 【追加 0.273】これから作る用紙の段数 (【変更 0.1201】縦書きの段組も)
@@ -1137,8 +1120,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
   const restBoxes = placedTexts.size ? model.boxes.filter(bx => !placedTexts.has(squash(oldText(bx.blocks)))) : model.boxes;
   if (restBoxes.length) {
     toSingle();   // 【追加 0.273】
-    place(paraEl({ items: [{ text: '枠の中の文字 (配置は再現していません)' }] }, 'jtd-sec'), true);
-    place(paraEl({ items: [{ text: '本文と同じ文字が入っていることがあります。枠を文書の中に入っている順に並べています。' + (boxesBack ? '文字枠の位置が本文の組み方と合わず重なり合うため、用紙には置いていません。' : '') }] }, 'jtd-sec-note'), true);
+    place(paraEl({ items: [{ text: '枠の中の文字' }] }, 'jtd-sec'), true);   // 【変更 0.5301】注意書きは起動画面にまとめた
     // 【変更 0.251】番号は文字のある枠だけで 1 から付ける。0.250 までは空の枠も数えた通し番号で、
     // 「枠 5」の次が「枠 32」のように飛んでいた (コードレビュー_0250 の R7)
     for (const [k, bx] of restBoxes.entries()) {
@@ -1157,7 +1139,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
   if (model.snapTexts?.length) {
     if (stale && stale()) return pages;
     toSingle();   // 【追加 0.273】
-    place(paraEl({ items: [{ text: '図の中の文字 (図そのものと文字の位置は再現していません)' }] }, 'jtd-sec'), true);
+    place(paraEl({ items: [{ text: '図の中の文字' }] }, 'jtd-sec'), true);   // 【変更 0.5301】注意書きは起動画面にまとめた
     for (const [k, st] of model.snapTexts.entries()) {
       place(paraEl({ items: [{ text: '図 ' + (k + 1) }] }, 'jtd-box'), true);
       for (const t of st.texts) {   // 【変更 0.269】行ごとの書体 (端末に無い書体は名前から明朝系・ゴシック系の近い書体)
@@ -1175,8 +1157,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
   if (vecs.length) {
     if (stale && stale()) return pages;
     toSingle();   // 【追加 0.273】
-    place(paraEl({ items: [{ text: '文書の中の文字枠・図形 (位置は再現していません)' }] }, 'jtd-sec'), true);
-    place(paraEl({ items: [{ text: '地図などの画像への重ね合わせの位置はまだ分からないため、図形を 1 つずつ並べています。字体と描き方は近似です。' }] }, 'jtd-sec-note'), true);
+    place(paraEl({ items: [{ text: '文書の中の文字枠・図形' }] }, 'jtd-sec'), true);   // 【変更 0.5301】注意書きは起動画面にまとめた
     for (const [k, v] of vecs.entries()) {
       if (stale && stale()) return pages;
       if (urls?.closed) return pages;
@@ -1200,8 +1181,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
   if (rest.length) {
     if (stale && stale()) return pages;
     toSingle();   // 【追加 0.273】
-    place(paraEl({ items: [{ text: '文書の中の画像 (本文の中の位置は再現していません)' }] }, 'jtd-sec'), true);
-    place(paraEl({ items: [{ text: '本文との対応が分からない画像を、文書に埋め込まれている順に並べています。大きさは原本と違うことがあります。' }] }, 'jtd-sec-note'), true);
+    place(paraEl({ items: [{ text: '文書の中の画像' }] }, 'jtd-sec'), true);   // 【変更 0.5301】注意書きは起動画面にまとめた
     for (const [k, im] of rest.entries()) {
       if (stale && stale()) return pages;
       if (urls?.closed) return pages;
