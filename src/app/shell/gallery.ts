@@ -225,6 +225,11 @@ export const Gallery = {
    * 今の列数が上限を超えていれば詰める。
    */
   reflow() {
+    // 【変更 0.5451】一覧が隠れている間 (ファイルを開いている間) は列数を変えない。0.5441 までは隠れると既定幅 900px の上限 (7 列ほど) に詰め、
+    // 一覧に戻ると広げていた。--gallery-cols は文書の根に書くので、変わるたびに開いているファイルの表示まで書式を計算し直し、
+    // 1 万行の表の Word では開いた直後に 0.2〜0.4 秒止まった。一覧が出れば ResizeObserver がまた呼ぶ
+    const host = document.getElementById('view-folder');
+    if (host && host.clientWidth <= 80) return;
     const before = Gallery.cols;
     Gallery.apply();
     if (Gallery.cols !== before) Gallery.scheduleRerender();
