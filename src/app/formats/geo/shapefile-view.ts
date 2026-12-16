@@ -27,7 +27,24 @@ import { htmlButton } from '../../../common/html';   // 【追加 0.1733】
 import { mbText } from '../../../common/size-text';   // 【追加 0.1991】
 
 const row = (tag: string, val: string, cls = '') => '<div class="attr-row' + (cls ? ' ' + cls : '') + '"><span class="attr-tag">' + escapeHtml(tag) + '</span> ' + escapeHtml(val) + '</div>';
-const latin1 = (u8: Uint8Array) => { let s = ''; for (let i = 0; i < u8.length; i++) s += String.fromCharCode(u8[i]); return s; };
+// 【変更 0.5181】値は 254 バイトまでなので 1 度に作る (1 字ずつつないでいた)
+const latin1 = (u8: Uint8Array) => u8.length <= 4096 ? String.fromCharCode.apply(null, u8 as unknown as number[]) : Array.from(u8, c => String.fromCharCode(c)).join('');
+/**
+ * 【追加 0.5181】文字の項目の値を文字にする。ASCII (0x80 未満、ESC を除く) だけの値は TextDecoder を通さずに作る
+ * (1 値ごとの decode の呼び出しが、30 万行の .dbf を表にする時間の半分だった)。ASCII と同じ字になる文字コード (Shift_JIS・UTF-8・
+ * EUC-JP・1 バイトの文字コードなど) のときだけ。UTF-16・ISO-2022-JP (ESC で字が変わる) はいつも decode。後ろの NUL・空白は除く
+ */
+const ASCII_SAME = (enc: string) => !/^(utf-16|iso-2022-jp|replacement)/i.test(enc);
+function fieldText(b: Uint8Array, dec: TextDecoder, ascii: boolean): string {
+  if (ascii) {
+    let e = b.length;
+    while (e > 0 && (b[e - 1] === 0 || b[e - 1] === 0x20)) e--;
+    let i = 0;
+    while (i < e && b[i] < 0x80 && b[i] !== 0x1B) i++;
+    if (i === e) return e ? String.fromCharCode.apply(null, b.subarray(0, e) as unknown as number[]).replace(/[\0 ]+$/, '') : '';
+  }
+  return dec.decode(b).replace(/[\0 ]+$/, '');
+}
 
 // -------------------------------------------------------------------------------------------------
 // 文字コード
@@ -178,6 +195,7 @@ export const Dbf = {
   // 【変更 0.1711】memo: メモのファイルの読み手 (Dbf.memoReader)。あればメモの項目に中身を出す (無ければ今までどおり番号)
   values(h: DbfHead, rec: Uint8Array, dec: TextDecoder, memo?: DbfMemo | null): { deleted: boolean; vals: string[] } {
     const vals: string[] = [];
+    const ascii = ASCII_SAME(dec.encoding);   // 【追加 0.5181】
     const nf = h.nulls, flag = (k: number | undefined) => nf != null && k !== undefined && (k >> 3) < nf.len && ((rec[nf.off + (k >> 3)] ?? 0) >> (k & 7) & 1) === 1;
     for (const f of h.fields) {
       // 【追加 0.1714】VFP の値なし (NULL) は空。短い V・Q は最後のバイトが値の長さ (27 回目のレビューの R4)
@@ -199,7 +217,7 @@ export const Dbf = {
         vals.push(!m ? '' : f.type === 'M' ? dec.decode(m).replace(/[\0\x1a]+$/, '') : '(' + (f.type === 'P' ? '画像' : f.type === 'G' ? 'OLE の物' : '2 進') + ' ' + m.length.toLocaleString('ja-JP') + ' バイト)');
         continue;
       }
-      if (f.type === 'C' || f.type === 'V') v = dec.decode(b).replace(/[\0 ]+$/, '');
+      if (f.type === 'C' || f.type === 'V') v = fieldText(b, dec, ascii);   // 【変更 0.5181】ASCII だけなら decode を通さない
       // 【変更 0.969】日付の「値なし」(00000000) は空にする (0000-00-00 と出した)
       else if (f.type === 'D') { const t = latin1(b).replace(/\0/g, '').trim(); v = /^0{8}$/.test(t) ? '' : /^\d{8}$/.test(t) ? t.slice(0, 4) + '-' + t.slice(4, 6) + '-' + t.slice(6) : t; }
       else if (f.type === 'L') { const t = latin1(b).trim().toUpperCase(); v = /^[TY]$/.test(t) ? '真' : /^[FN]$/.test(t) ? '偽' : ''; }
@@ -208,7 +226,7 @@ export const Dbf = {
       else if (f.type === 'O' && b.length === 8) v = String(new DataView(b.buffer, b.byteOffset, 8).getFloat64(0, true));
       // 【変更 0.1711】VFP のメモの番号は 4 バイトの整数 (文字として読んで化けた)。P (画像) も
       else if (f.type === 'M' || f.type === 'G' || f.type === 'B' || f.type === 'P') { const t = b.length === 4 ? String(dv().getUint32(0, true)) : latin1(b).replace(/\0/g, '').trim(); v = t && t !== '0' ? '(メモ ' + t + ')' : ''; }
-      else v = dec.decode(b).replace(/[\0 ]+$/, '').trim();
+      else v = fieldText(b, dec, ascii).trim();   // 【変更 0.5181】
       vals.push(v);
     }
     return { deleted: rec[0] === 0x2A, vals };
@@ -266,7 +284,7 @@ export const Dbf = {
     const h = Dbf.head(u8);
     const dec = new TextDecoder(enc);
     Dbf.decodeNames(h, dec);
-    const q = (s: string) => /[",\r\n]/.test(s) || /^\s|\s$/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+    const q = (s: string) => /[",\r\n]|^\s|\s$/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;   // 【変更 0.5181】正規表現を 1 つに
     const lines = [h.fields.map(f => q(f.name)).join(',')];
     let deleted = 0;
     for (let i = 0; i < h.records; i++) {

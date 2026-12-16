@@ -270,7 +270,7 @@ export function defaultXf(): XlXf {
 // 元のルート要素の開始タグ (名前空間の宣言ごと) と <sheetData> で包むので、1 つずつ XML として解析できる。
 // 文字として安全に切れる形だけを扱う。次のときは null (呼ぶ側が丸ごと解析する):
 //   ルート要素・sheetData に接頭辞が付いている、sheetData が無い・空、行の並びの中に CDATA・コメント・処理命令がある (切る位置が中に入るおそれ)
-export function splitSheetData(text: string, pieceChars: number): { shell: string; count: number; piece(k: number): string } | null {
+export function splitSheetData(text: string, pieceChars: number): { shell: string; count: number; piece(k: number): string; body(k: number): string } | null {
   const rootM = /^\uFEFF?\s*(?:<\?[^>]*\?>\s*)?<([A-Za-z_][\w.-]*)((?:\s+[\w:.-]+\s*=\s*(?:"[^"<]*"|'[^'<]*'))*)\s*>/.exec(text.slice(0, 65536));
   if (!rootM) return null;
   const open = /<sheetData\s*>/.exec(text);
@@ -291,8 +291,124 @@ export function splitSheetData(text: string, pieceChars: number): { shell: strin
   return {
     shell: text.slice(0, open.index) + '<sheetData/>' + text.slice(bodyEnd + 12),
     count: cuts.length - 1,
-    piece: (k: number) => head + body.slice(cuts[k], cuts[k + 1]) + tail
+    piece: (k: number) => head + body.slice(cuts[k], cuts[k + 1]) + tail,
+    body: (k: number) => body.slice(cuts[k], cuts[k + 1])   // 【追加 0.5181】包まない行の並び (scanSheetRows に渡す)
   };
+}
+// 【追加 0.5181】行の塊を DOMParser を通さずに読む (速さのレビュー 11 巡目)。80 万セルの xlsx (シートの XML 46 MB、表示用ライブラリの上限を超えて
+//   内蔵の読み取りに来るもの) で、塊ごとの DOMParser が 5.6 秒、読み取り全体で止まりが合計 7〜9 秒あった。行・セル・値の形はほぼ決まっているので、
+//   決まった形 (<row>・<c>・<f>・<v>・<is><t> だけ、接頭辞・名前空間の宣言・CDATA なし、実体参照は XML の 5 つと文字参照だけ) のときだけ
+//   文字のまま読み、それ以外の形が 1 つでもあれば null を返す (呼ぶ側が今までどおり DOMParser で読む)。
+//   XML の決まりどおり、本文の改行 (\r\n・\r) は \n に、属性の値の改行・タブは空白にしてから参照を戻す
+export interface XlScanCell { a: [string, string][]; v: string | null; is: string | null }
+export interface XlScanRow { a: [string, string][]; cells: XlScanCell[] }
+const XML_ENT: Record<string, string> = { lt: '<', gt: '>', amp: '&', quot: '"', apos: "'" };
+function xmlUnescape(raw: string): string | null {
+  let t = raw.indexOf('\r') >= 0 ? raw.replace(/\r\n?/g, '\n') : raw;
+  if (t.indexOf('&') < 0) return t;
+  let bad = false;
+  t = t.replace(/&(#x[0-9A-Fa-f]+|#[0-9]+|[A-Za-z]+);|&/g, (m, e: string | undefined) => {
+    if (!e) { bad = true; return m; }
+    if (e[0] !== '#') { const c = XML_ENT[e]; if (c === undefined) bad = true; return c ?? m; }
+    const n = e[1] === 'x' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
+    // XML 1.0 の文字だけ (\t・\n・\r・0x20 以上、サロゲート・FFFE・FFFF を除く)。それ以外は DOMParser が誤りにする
+    if (!(n === 9 || n === 10 || n === 13 || (n >= 0x20 && n <= 0xD7FF) || (n >= 0xE000 && n <= 0xFFFD) || (n >= 0x10000 && n <= 0x10FFFF))) { bad = true; return m; }
+    return String.fromCodePoint(n);
+  });
+  return bad ? null : t;
+}
+const SCAN_TAG = /<(\/?)([A-Za-z_][\w.-]*)((?:\s+[A-Za-z_][\w.:-]*\s*=\s*(?:"[^"<]*"|'[^'<]*'))*)\s*(\/?)>/y;
+const SCAN_ATTR = /([A-Za-z_][\w.:-]*)\s*=\s*(?:"([^"<]*)"|'([^'<]*)')/g;
+const SCAN_WS = /^[ \t\r\n]*$/;
+/** 試験で DOMParser の読み方と比べるための切り替え (いつもは true) */
+export const XlsxScan = { on: true };
+export function scanSheetRows(body: string): XlScanRow[] | null {
+  const rows: XlScanRow[] = [];
+  let pos = 0, depth = 0;   // 0: 行の外、1: 行、2: セル、3: <is>
+  let row: XlScanRow | null = null, cell: XlScanCell | null = null, tSeen = false;
+  const attrs = (src: string): [string, string][] | null => {
+    const out: [string, string][] = [];
+    if (!src) return out;
+    SCAN_ATTR.lastIndex = 0;
+    for (let m; (m = SCAN_ATTR.exec(src));) {
+      if (m[1].startsWith('xmlns')) return null;   // 名前空間を宣言し直すものは DOMParser に任せる
+      const raw = m[2] ?? m[3] ?? '';
+      const v = xmlUnescape(/[\t\n\r]/.test(raw) ? raw.replace(/\r\n?/g, '\n').replace(/[\t\n]/g, ' ') : raw);
+      if (v === null) return null;
+      out.push([m[1], v]);
+    }
+    return out;
+  };
+  // 次のタグまでの文字 (行・セルの間は空白だけ)
+  const textTo = (): string | null => {
+    const lt = body.indexOf('<', pos);
+    const raw = body.slice(pos, lt < 0 ? body.length : lt);
+    pos = lt < 0 ? body.length : lt;
+    return raw;
+  };
+  while (pos < body.length) {
+    const raw = textTo();
+    if (raw === null) return null;
+    if (raw && !SCAN_WS.test(raw)) return null;
+    if (pos >= body.length) break;
+    SCAN_TAG.lastIndex = pos;
+    const m = SCAN_TAG.exec(body);
+    if (!m) return null;
+    pos = SCAN_TAG.lastIndex;
+    const close = m[1] === '/', name = m[2], empty = m[4] === '/';
+    if (close && (m[3] || empty)) return null;
+    if (depth === 0) {
+      if (name !== 'row' || close) return null;
+      const a = attrs(m[3]);
+      if (!a) return null;
+      row = { a, cells: [] };
+      rows.push(row);
+      if (!empty) depth = 1;
+    } else if (depth === 1) {
+      if (close) { if (name !== 'row') return null; depth = 0; row = null; continue; }
+      if (name !== 'c') return null;
+      const a = attrs(m[3]);
+      if (!a) return null;
+      cell = { a, v: null, is: null };
+      row!.cells.push(cell);
+      if (!empty) depth = 2;
+    } else if (depth === 2) {
+      if (close) { if (name !== 'c') return null; depth = 1; cell = null; continue; }
+      if (name === 'is') { if (cell!.is !== null || m[3]) return null; cell!.is = ''; tSeen = false; if (!empty) depth = 3; continue; }
+      if (name !== 'v' && name !== 'f') return null;
+      if (name === 'v' && (cell!.v !== null || m[3])) return null;   // <v> が 2 つ・属性つきは珍しいので DOMParser に任せる
+      let text = '';
+      if (!empty) {
+        const t = textTo();
+        SCAN_TAG.lastIndex = pos;
+        const e = SCAN_TAG.exec(body);
+        if (t === null || !e || e[1] !== '/' || e[2] !== name || e[3] || e[4]) return null;
+        pos = SCAN_TAG.lastIndex;
+        const u = xmlUnescape(t);
+        if (u === null) return null;
+        text = u;
+      } else if (m[3] && !attrs(m[3])) return null;
+      if (name === 'v') cell!.v = text;
+    } else {
+      // <is> の中は <t> 1 つだけ (書式の付いた <r>・ふりがなの <rPh> などは DOMParser に任せる)
+      if (close) { if (name !== 'is') return null; depth = 2; continue; }
+      if (name !== 't' || tSeen || (m[3] && !attrs(m[3]))) return null;
+      tSeen = true;
+      let text = '';
+      if (!empty) {
+        const t = textTo();
+        SCAN_TAG.lastIndex = pos;
+        const e = SCAN_TAG.exec(body);
+        if (t === null || !e || e[1] !== '/' || e[2] !== 't' || e[3] || e[4]) return null;
+        pos = SCAN_TAG.lastIndex;
+        const u = xmlUnescape(t);
+        if (u === null) return null;
+        text = u;
+      }
+      cell!.is = text;
+    }
+  }
+  return depth === 0 ? rows : null;
 }
 export async function readXlsxSheet(z: OfficeZip, part: string, sst: XlRichText[], theme: OfficeTheme, styles: XlStyles, media: OfficeMedia, date1904: boolean): Promise<XlSheet> {
   // 【変更 0.904】大きなシートは、行の並び (sheetData) を塊に分けて解析する (0.877 のレビューの P6)。0.902 まではシートの XML を丸ごと 1 回で
@@ -342,6 +458,36 @@ export async function readXlsxSheet(z: OfficeZip, part: string, sst: XlRichText[
     });
   }
   let rAuto = 0;
+  // 【変更 0.5181】セル 1 つの値を決める所を分けた (DOMParser で読んだ行と、文字のまま読んだ行 (scanSheetRows) で同じものを使う。中身は変えていない)。
+  //   vText: <v> の文字 (<v> が無ければ null)、inline: <is> の読み方 (無ければ null)
+  const putCell = (rec: XlRow, col: number, t: string, s: number, vText: string | null, inline: (() => XlRichText) | null) => {
+      let v = null, rich = null, kind = t;
+      if (t === 's') {
+        const e = sst[ooxmlNum(vText, -1)];
+        if (e) { v = e.text; rich = e.runs || null; }
+        kind = 's';
+      } else if (t === 'inlineStr') {
+        if (inline) { const e = inline(); v = e.text; rich = e.runs || null; }
+        kind = 's';
+      } else if (t === 'str') { v = vText !== null ? unescapeX(vText) : ''; kind = 's'; }
+      else if (t === 'b') { v = vText !== null ? vText.trim() === '1' : null; }
+      else if (t === 'e') { v = vText; }
+      else if (t === 'd') {
+        // ISO 形式の日付 → 通し番号
+        const ms = vText !== null ? Date.parse(vText.trim() + (/(?:[zZ]|[+-]\d\d:?\d\d)$/.test(vText.trim()) || !/T/.test(vText) ? '' : 'Z')) : NaN;
+        // 【変更 0.200】ブックの日付の基準 (1900 年 / 1904 年) に合わせる (コードレビュー_0184・0193・0199)。
+        // 0.199 までは常に 1900 年基準で数えていたので、1904 年基準のブックでは表示が 1462 日先にずれた。
+        // 1900 年基準の 1900-03-01 より前は、表示側 parts() の 1900-02-29 (Excel にだけある日) の扱いに合わせる。
+        v = !isFinite(ms) ? null : date1904 ? (ms - Date.UTC(1904, 0, 1)) / 86400000
+          : (ms - (ms < Date.UTC(1900, 2, 1) ? Date.UTC(1899, 11, 31) : Date.UTC(1899, 11, 30))) / 86400000;
+        kind = 'n';
+      } else {
+        v = vText !== null ? ooxmlNum(vText, null) : null;
+        kind = 'n';
+      }
+      if (v === null && !s) return;
+      rec.cells.set(col, { v, t: kind, s, rich });
+  };
   // 【変更 0.904】行を読む所を関数にした (塊ごとに呼ぶ。中身は変えていない)
   const readRows = (data: Element | null) => {
   for (const row of ooxmlChildren(data, 'row')) {
@@ -359,43 +505,45 @@ export async function readXlsxSheet(z: OfficeZip, part: string, sst: XlRichText[
       const ref = ce.getAttribute('r');
       const col = ref ? decodeRef(ref).c : cAuto + 1;
       cAuto = col;
-      const t = ce.getAttribute('t') || 'n';
-      const s = ooxmlNum(ce.getAttribute('s'), 0);
-      let v = null, rich = null, kind = t;
-      const ve = ooxmlChild(ce, 'v');
-      if (t === 's') {
-        const e = sst[ooxmlNum(ve ? ve.textContent : null, -1)];
-        if (e) { v = e.text; rich = e.runs || null; }
-        kind = 's';
-      } else if (t === 'inlineStr') {
-        const is = ooxmlChild(ce, 'is');
-        if (is) { const e = readRichText(is, theme, styles.indexed); v = e.text; rich = e.runs || null; }
-        kind = 's';
-      } else if (t === 'str') { v = ve ? unescapeX(ve.textContent) : ''; kind = 's'; }
-      else if (t === 'b') { v = ve ? ve.textContent.trim() === '1' : null; }
-      else if (t === 'e') { v = ve ? ve.textContent : null; }
-      else if (t === 'd') {
-        // ISO 形式の日付 → 通し番号
-        const ms = ve ? Date.parse(ve.textContent.trim() + (/(?:[zZ]|[+-]\d\d:?\d\d)$/.test(ve.textContent.trim()) || !/T/.test(ve.textContent) ? '' : 'Z')) : NaN;
-        // 【変更 0.200】ブックの日付の基準 (1900 年 / 1904 年) に合わせる (コードレビュー_0184・0193・0199)。
-        // 0.199 までは常に 1900 年基準で数えていたので、1904 年基準のブックでは表示が 1462 日先にずれた。
-        // 1900 年基準の 1900-03-01 より前は、表示側 parts() の 1900-02-29 (Excel にだけある日) の扱いに合わせる。
-        v = !isFinite(ms) ? null : date1904 ? (ms - Date.UTC(1904, 0, 1)) / 86400000
-          : (ms - (ms < Date.UTC(1900, 2, 1) ? Date.UTC(1899, 11, 31) : Date.UTC(1899, 11, 30))) / 86400000;
-        kind = 'n';
-      } else {
-        v = ve ? ooxmlNum(ve.textContent, null) : null;
-        kind = 'n';
-      }
-      if (v === null && !s) continue;
-      rec.cells.set(col, { v, t: kind, s, rich });
+      const ve = ooxmlChild(ce, 'v'), is = ooxmlChild(ce, 'is');
+      putCell(rec, col, ce.getAttribute('t') || 'n', ooxmlNum(ce.getAttribute('s'), 0), ve ? ve.textContent : null,
+        is ? () => readRichText(is, theme, styles.indexed) : null);
     }
     sh.rows.set(r, rec);
   }
   };
+  // 【追加 0.5181】文字のまま読んだ行 (scanSheetRows) を読む。属性の引き方は上と同じ (行は名前の後ろ側・セルは名前そのもの)
+  const attrOf = (a: [string, string][], name: string, local: boolean) => {
+    for (const [k, v] of a) if (k === name || (local && k.endsWith(':' + name))) return v;
+    return null;
+  };
+  const readScanned = (rows: XlScanRow[]) => {
+    for (const row of rows) {
+      const r = ooxmlNum(attrOf(row.a, 'r', true), rAuto + 1);
+      rAuto = r;
+      const rec: XlRow = {
+        ht: ooxmlNum(attrOf(row.a, 'ht', true), null),
+        hidden: xsdBool(attrOf(row.a, 'hidden', true), false),
+        s: xsdBool(attrOf(row.a, 'customFormat', true), false) ? ooxmlNum(attrOf(row.a, 's', true), 0) : null,
+        cells: new Map()
+      };
+      let cAuto = 0;
+      for (const c of row.cells) {
+        const ref = attrOf(c.a, 'r', false);
+        const col = ref ? decodeRef(ref).c : cAuto + 1;
+        cAuto = col;
+        const is = c.is;
+        putCell(rec, col, attrOf(c.a, 't', false) || 'n', ooxmlNum(attrOf(c.a, 's', false), 0), c.v, is !== null ? () => ({ text: unescapeX(is) }) : null);
+      }
+      sh.rows.set(r, rec);
+    }
+  };
   let pieceOk = !!split;
   if (split) {
     for (let k = 0; k < split.count; k++) {
+      // 【追加 0.5181】決まった形の塊は DOMParser を通さずに読む (scanSheetRows)。読めない形のときは今までどおり
+      const scanned = XlsxScan.on ? scanSheetRows(split.body(k)) : null;
+      if (scanned) { readScanned(scanned); await yieldToMain(); continue; }
       let pd: Document | null = null;
       try { pd = parseXml(split.piece(k), part); } catch (e) { pd = null; }
       const data = pd && !xmlParserError(pd) ? ooxmlChild(pd.documentElement, 'sheetData') : null;

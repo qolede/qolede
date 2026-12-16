@@ -141,6 +141,15 @@ export const SvgLayers = {
     // 上に重なるものから並べる
     return out.reverse();
   },
+  /** 【追加 0.5181】成果品の中のファイルを指す <image> があるか (inlineExternal が書き換えうるか。data:・blob:・#・URL・絶対パスは除く) */
+  linksOut(doc: Document) {
+    const XL = 'http://www.w3.org/1999/xlink';
+    for (const im of Array.from(doc.getElementsByTagNameNS('http://www.w3.org/2000/svg', 'image'))) {
+      const href = (im.getAttribute('href') || im.getAttributeNS(XL, 'href') || '').replace(/\\/g, '/');
+      if (href && !/^(data:|blob:|#)/i.test(href) && !/^[a-z][a-z0-9+.-]*:\/\//i.test(href) && href[0] !== '/' && !/^[a-z]:\//i.test(href)) return true;
+    }
+    return false;
+  },
   // <image> が隣のファイルを指していたら data: URL に埋め込む
   // 【変更 0.200】参照先は SVG の場所から相対パスをたどって探す (コードレビュー_0199 の 3)。
   // 0.199 まではファイル名だけで探し、同じフォルダ、無ければ成果品のどこかの同じ名前の
@@ -224,14 +233,17 @@ export const SvgLayers = {
       // UTF-8 を UTF-16 で読んでレイヤを読めず、cp932 の宣言は UTF-8 で読んだ (18 回目のレビューの R1)
       const text = new TextDecoder(xmlHeadEncoding(u8) || 'utf-8').decode(u8);
       u8 = null;
-      doc = SvgParse.parse(file, text);   // 【変更 0.3421】信憑性確認と解析を分け合う (同じ文字なら写し)
+      doc = SvgParse.parse(file, text);   // 【変更 0.3421】信憑性確認と解析を分け合う (【変更 0.5181】読むだけの共有の文書)
     } catch (e) {
       console.debug('SVG の解析に失敗', e);
       return false;
     }
     if (stale() || !doc) return false;
+    if (!doc.documentElement || doc.documentElement.localName !== 'svg' || xmlParserError(doc)) return false;
+    // 【追加 0.5181】レイヤが 1 つ以下で外の画像も指していなければ、書き換えないので写さずに終える。書き換えるときだけ写す (SvgParse は共有)
+    if (SvgLayers.findLayers(doc.documentElement).length < 2 && !SvgLayers.linksOut(doc)) return false;
+    doc = doc.cloneNode(true) as Document;
     const root = doc.documentElement;
-    if (!root || root.localName !== 'svg' || xmlParserError(doc)) return false;
     const layers = SvgLayers.findLayers(root);
     let inlined = 0;
     try { inlined = await SvgLayers.inlineExternal(doc, fileData, stale); } catch (e) { console.debug(e); }

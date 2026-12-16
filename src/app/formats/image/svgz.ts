@@ -119,13 +119,17 @@ export const Svgz = {
 //   直前に解析したファイルと文字 (読んだ文字コードも含めて同じ文字) が同じなら、解析した文書の写し (cloneNode) を返す。写しは 1 ms 未満〜9 ms。
 //   レイヤの欄は受け取った文書を書き換える (表示・外の画像の埋め込み) ので、控えには書き換える前の写しを置き、渡すのはいつも別の写しか解析したもの。
 //   控えは最後の 1 つだけ (成果品を開き直すときに放す)。
+// 【変更 0.5181】渡す文書は読むだけの共有の 1 つにした (控えに写しを作らない)。書き換える側 (レイヤの欄) が、書き換えると決めたときに自分で写す。
+//   0.5161 までは解析のたびに控えの写しを作り、2 つ目の読み手にも写しを渡していた (10 万本の線の 4 MB の SVG で写しが 2 回 0.2 秒ずつ)。
+//   信憑性確認 (PhotoAuth.checkSvg) は読むだけ。レイヤの欄はレイヤが 2 つ以上か外の画像を埋め込むときだけ写して書き換える
 export const SvgParse = {
   last: null as { file: Blob; text: string; doc: Document } | null,
+  /** 読むだけの文書を返す (書き換えない。書き換えるときは cloneNode で写してから) */
   parse(file: Blob | null, text: string): Document {
     const l = SvgParse.last;
-    if (file && l && l.file === file && l.text === text) return l.doc.cloneNode(true) as Document;
+    if (file && l && l.file === file && l.text === text) return l.doc;
     const doc = new DOMParser().parseFromString(text, 'image/svg+xml');
-    if (file) SvgParse.last = { file, text, doc: doc.cloneNode(true) as Document };
+    if (file) SvgParse.last = { file, text, doc };
     return doc;
   },
   clear() { SvgParse.last = null; },
