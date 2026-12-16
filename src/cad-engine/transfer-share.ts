@@ -180,13 +180,17 @@ export const TransferPack = {
     if (!d || typeof d !== 'object') return 0;
     const cnt = [0, 0, 0, 0, 0, 0, 0];
     let nv = 0, nhv = 0, nhl = 0;
-    const lists: unknown[][] = [], listed = new Set<unknown>();
+    // 【変更 0.5461】種類は 1 度だけ見て覚えておく (kinds)。0.5461 より前は数える時と詰める時の 2 度 kindOf を呼び、ポリラインの頂点・ハッチングの境界の点を 2 度見ていた
+    const lists: unknown[][] = [], kinds: Int8Array[] = [], listed = new Set<unknown>();
     const add = (a: unknown) => {
       if (!Array.isArray(a) || listed.has(a)) return;
       listed.add(a);
       lists.push(a);
-      for (const e of a) {
-        const k = kindOf(e);
+      const ks = new Int8Array(a.length);
+      kinds.push(ks);
+      for (let i = 0; i < a.length; i++) {
+        const e = a[i];
+        const k = ks[i] = kindOf(e);
         if (k < 0) continue;
         cnt[k]++;
         if (k === 1) nv += ((e as Plain).verticesArr as unknown[]).length;
@@ -219,10 +223,11 @@ export const TransferPack = {
     const hv = new Float64Array(nhv * 2), hlo = new Uint32Array(nhl + 1), hho = new Uint32Array(nh + 1), hs = new Float64Array(nh * 2), hm: unknown[] = new Array(nh * 2), ho = new Uint8Array(nh), hpi = new Uint32Array(nh), hph: unknown[] = new Array(nh);
     const ix = [0, 0, 0, 0, 0, 0, 0];
     let v = 0, hvi = 0, hli = 0;
-    for (const a of lists) {
+    for (let li = 0; li < lists.length; li++) {
+      const a = lists[li], ks = kinds[li];
       for (let i = 0; i < a.length; i++) {
         const e = a[i] as Plain;
-        const kind = kindOf(e);
+        const kind = ks[i];
         if (kind < 0) continue;
         const p = e._props as Plain, pi = propIndex(p), h = p.handle, n = ix[kind]++;
         switch (kind) {
