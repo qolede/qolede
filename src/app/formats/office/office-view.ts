@@ -319,7 +319,8 @@ const OfficeView_ = {
     OfficeView.doc = doc;
     OfficeView.infoCache.set(fileOf(fileData), { format: flat || doc.format, kind: doc.kind, info: doc.info, lite: !!note, note: note || '', stats: doc.stats || null, visio: doc.visio || null, project: doc.project || null,   // 【変更 0.3504】project   // 【変更 0.249】stats (一太郎)   // 【変更 0.3502】visio
       sheets: doc.kind === 'sheet' ? doc.sheets.map((s: { name: string; state: string; kind: string }) => ({ name: s.name, state: s.state, kind: s.kind })) : null, pages: 0 });
-    if (note) showToast(note, 'warn');
+    // 【変更 0.5301】簡易表示・予備の読み取りに切り替えた知らせ (note) は札に出さない。表示の注意は起動画面の「表示について」にまとめた (作者の決定)。
+    // 知らせは読み取りの記録と、属性の欄の「表示の方法」に残す
     // 【追加 0.900】読み取りが付けた知らせ (途中で切れた fods・fodt など。R6) も札と読み取りの記録に出す
     const docNote: string | null = typeof doc.note === 'string' && doc.note ? doc.note : null;
     if (docNote) showToast(docNote, 'warn');

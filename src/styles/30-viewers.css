@@ -668,7 +668,6 @@
       .jtd-page .jtd-tbl .ofd-p { line-height: 1.6; }
       .jtd-page .ofd-p { tab-size: 4; }
       .jtd-page .jtd-sec { margin-top: 18pt; padding-top: 6pt; border-top: 1px solid #000; font-family: sans-serif; font-weight: bold; }
-      .jtd-page .jtd-sec-note { font-family: sans-serif; font-size: 9pt; color: #555; }
       .jtd-page .jtd-box { margin-top: 8pt; font-family: sans-serif; font-size: 9pt; color: #555; }
       .jtd-page .jtd-fig { line-height: 0; }   /* 【追加 0.252】埋め込みの画像 */
       .jtd-page .jtd-vec { border-style: dashed; background: #fff; }   /* 【追加 0.255】文字枠・図形 */
