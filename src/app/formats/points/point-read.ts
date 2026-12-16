@@ -23,6 +23,7 @@ import { takeResult, withKernels } from '../../../common/kernels';   // 【追�
 import { xmlParserError } from '../../../common/xml-error';   // 【追加 0.1931】parsererror の見分けを 1 つに (36 回目のレビュー RF1)
 import { mbText } from '../../../common/size-text';   // 【追加 0.1991】
 import { fileExt } from '../../../common/file-ext';   // 【追加 0.2261】拡張子の式を 1 つに (47 回目のレビュー RF1)
+import { WsFields } from '../../../common/num-text';   // 【追加 0.5431】
 
 export interface PointSet {
   n: number;                        // 取った点の数
@@ -49,6 +50,10 @@ interface Sink { add(x: number, y: number, z: number, r: number, g: number, b: n
 
 const POINT_CAP = POINT_CLOUD_POINTS;
 // 【変更 0.769】tsv・tab もテキストの点群 (文字の画面が「点群」を出す拡張子とそろえる。0.680 のレビューの区切りテキスト点群)
+// 【追加 0.5431】文字の PLY・PCD・OBJ の行の欄を読む入れ物と、PCD の rgb (float の並びのまま) を整数に読み替える入れ物 (行ごとに作らない。
+//   使うのは 1 行の中だけで、間に await は無い)
+const wsf = new WsFields();
+const f32 = new Float32Array(1), u32 = new Uint32Array(f32.buffer);
 const EXT_FMT: Record<string, Fmt> = { las: 'las', laz: 'laz', ply: 'ply', pcd: 'pcd', ptx: 'ptx', obj: 'obj', e57: 'e57', xyz: 'text', pts: 'text', csv: 'text', txt: 'text', asc: 'text', pts3: 'text', tsv: 'text', tab: 'text' };
 const fin = (n: number) => typeof n === 'number' && isFinite(n);
 
@@ -820,8 +825,8 @@ async function readPly(file: File, o: PointCtx): Promise<PointSet | null> {
     const plyLine = (line: string) => {
       if (skipped < skipRows) { skipped++; return; }   // 頂点より前の要素の行 (1 つの要素が 1 行)
       if (row % k === 0) {
-        const t = line.trim().split(/\s+/);
-        sink.add(Number(t[ix]), Number(t[iy]), Number(t[iz]), hasCol ? cr(Number(t[ir])) : 0, hasCol ? cg(Number(t[ig])) : 0, hasCol ? cb(Number(t[ib])) : 0, ii >= 0 ? Number(t[ii]) : 0, 0);
+        const t = wsf.set(line);   // 【変更 0.5431】split と Number をやめた (値は同じ)
+        sink.add(t.num(ix), t.num(iy), t.num(iz), hasCol ? cr(t.num(ir)) : 0, hasCol ? cg(t.num(ig)) : 0, hasCol ? cb(t.num(ib)) : 0, ii >= 0 ? t.num(ii) : 0, 0);
       }
       row++;
     };
@@ -966,12 +971,12 @@ async function readPcd(file: File, o: PointCtx): Promise<PointSet | null> {
     const pcdLine = (line: string) => {
       if (line.trim() === '') return;
       if (row % k === 0) {
-        const t = line.trim().split(/\s+/);
-        if (t.length < ncols) short++;   // 値の数が足りない行は、ずれた値を座標にしないよう飛ばす
+        const t = wsf.set(line);   // 【変更 0.5431】split と Number をやめた (値は同じ)
+        if (t.count < ncols) short++;   // 値の数が足りない行は、ずれた値を座標にしないよう飛ばす
         else {
           let packed: number | null = null;
-          if (irgb >= 0) { const v = Number(t[colAt[irgb]]); packed = types[irgb] === 'F' ? new Uint32Array(new Float32Array([v]).buffer)[0] : v; }
-          put(Number(t[colAt[ix]]), Number(t[colAt[iy]]), Number(t[colAt[iz]]), packed, iint >= 0 ? Number(t[colAt[iint]]) : 0);
+          if (irgb >= 0) { const v = t.num(colAt[irgb]); packed = types[irgb] === 'F' ? (f32[0] = v, u32[0]) : v; }   // 【変更 0.5431】行ごとに配列を作らない
+          put(t.num(colAt[ix]), t.num(colAt[iy]), t.num(colAt[iz]), packed, iint >= 0 ? t.num(colAt[iint]) : 0);
         }
       }
       row++;
@@ -1081,11 +1086,11 @@ async function readObj(file: File, o: PointCtx): Promise<PointSet | null> {
     if (OBJ_F.test(line)) { faces++; return; }   // f
     if (!OBJ_V.test(line)) return;               // v だけ (vn・vt は除く)。【変更 0.653】タブも
     if (k > 1 && idx++ % k !== 0) return;
-    const t = line.trim().split(/\s+/);
-    const x = Number(t[1]), y = Number(t[2]), z = Number(t[3]);
+    const t = wsf.set(line);   // 【変更 0.5431】split と Number をやめた (値は同じ)
+    const x = t.num(1), y = t.num(2), z = t.num(3);
     if (!(fin(x) && fin(y) && fin(z))) { bad++; return; }
-    const hasC = t.length >= 7;
-    const cv = (q: number) => (hasC ? Math.min(255, Math.round(Number(t[q]) * csc)) : 0);
+    const hasC = t.count >= 7;
+    const cv = (q: number) => (hasC ? Math.min(255, Math.round(t.num(q) * csc)) : 0);
     const r = cv(4), g = cv(5), b = cv(6);
     if (r > colMax) colMax = r;
     if (g > colMax) colMax = g;
@@ -1115,18 +1120,18 @@ async function readPtx(file: File, o: PointCtx): Promise<PointSet | null> {
     if (left > 0) {
       left--;
       if (k > 1 && idx++ % k !== 0) return;
-      const a = t.split(/\s+/);
-      const x0 = Number(a[0]), y0 = Number(a[1]), z0 = Number(a[2]);
+      const a = wsf.set(t);   // 【変更 0.5431】split と Number をやめた (値は同じ)
+      const x0 = a.num(0), y0 = a.num(1), z0 = a.num(2);
       if (!(fin(x0) && fin(y0) && fin(z0)) || (x0 === 0 && y0 === 0 && z0 === 0)) return;   // 0 0 0 は計測できなかった点
       const x = x0 * m[0] + y0 * m[4] + z0 * m[8] + m[12];
       const y = x0 * m[1] + y0 * m[5] + z0 * m[9] + m[13];
       const z = x0 * m[2] + y0 * m[6] + z0 * m[10] + m[14];
-      const r = a.length >= 7 ? Number(a[4]) : 0, g = a.length >= 7 ? Number(a[5]) : 0, b = a.length >= 7 ? Number(a[6]) : 0;
+      const r = a.count >= 7 ? a.num(4) : 0, g = a.count >= 7 ? a.num(5) : 0, b = a.count >= 7 ? a.num(6) : 0;
       // 【変更 0.653】色の有無は赤・緑・青のどれかで見る。0.648 までは赤だけを見て、赤が全点 0 の緑・青の点群の色を捨てていた (W04)
       if (r > colMax) colMax = r;
       if (g > colMax) colMax = g;
       if (b > colMax) colMax = b;
-      sp.add(x, y, z, r, g, b, Number(a[3]) || 0, 0);
+      sp.add(x, y, z, r, g, b, a.num(3) || 0, 0);
       return;
     }
     // 見出し: 1 列数・2 行数・3〜6 走査の位置と軸・7〜10 行列

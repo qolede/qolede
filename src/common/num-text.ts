@@ -65,3 +65,42 @@ export function numberAt(s: string, st: number, en: number): number {
 
 // 【変更 0.1597】バイト列の版 (fastDecimalBytes・numberAtBytes) は、文字の点群の速い道ごと rust/kernels の text_points に移した
 // (0.1596 までの TypeScript は tests/unit/ref/num-text-ts.ts)
+
+/** 【追加 0.5431】JavaScript の空白 (String.prototype.trim・正規表現の \s と同じ文字) か */
+function isJsSpace(c: number): boolean {
+  if (c < 128) return c === 32 || (c >= 9 && c <= 13);
+  return c === 0xa0 || c === 0x1680 || (c >= 0x2000 && c <= 0x200a) || c === 0x2028 || c === 0x2029 || c === 0x202f || c === 0x205f || c === 0x3000 || c === 0xfeff;
+}
+/**
+ * 【追加 0.5431】1 行を空白で区切った欄を、部分文字列と配列を作らずに数として読む (速さ 2 回目。文字の PLY・PCD・OBJ の点群で、
+ * 行ごとの line.trim().split(/\s+/) と Number が読みの大半だった)。
+ * set(line) の後の num(i) は Number(line.trim().split(/\s+/)[i]) と同じ値、count は split の並びの長さと同じ (空の行は [''] なので 1)。
+ */
+export class WsFields {
+  private st = new Int32Array(16);
+  private en = new Int32Array(16);
+  private n = 0;
+  private s = '';
+  set(line: string): this {
+    this.s = line;
+    let n = 0, i = 0;
+    const len = line.length;
+    for (;;) {
+      while (i < len && isJsSpace(line.charCodeAt(i))) i++;
+      if (i >= len) break;
+      const a = i;
+      for (; i < len; i++) { const c = line.charCodeAt(i); if ((c <= 32 || c >= 0xa0) && isJsSpace(c)) break; }   // 33〜159 は空白でない
+      if (n === this.st.length) { const s2 = new Int32Array(n * 2), e2 = new Int32Array(n * 2); s2.set(this.st); e2.set(this.en); this.st = s2; this.en = e2; }
+      this.st[n] = a; this.en[n] = i; n++;
+    }
+    this.n = n;
+    return this;
+  }
+  /** split の並びの長さ (空の行は 1) */
+  get count(): number { return this.n || 1; }
+  /** Number(split の i 番目)。無い欄は NaN (Number(undefined))、空の行の 0 番目は 0 (Number('')) */
+  num(i: number): number {
+    if (i >= this.n || i < 0) return this.n === 0 && i === 0 ? 0 : NaN;
+    return numberAt(this.s, this.st[i], this.en[i]);
+  }
+}
