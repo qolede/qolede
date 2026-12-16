@@ -66,7 +66,7 @@ export async function docxExtras(read: OfficePartText): Promise<{ label: string;
       if (!types.includes(r.type) || seen.has(r.target)) continue;
       seen.add(r.target);
       const x = await read(r.target);
-      if (x) paras.push(...docxParagraphs(x));
+      if (x) for (const t of docxParagraphs(x)) paras.push(t);   // 【修正 0.5521】push(...並び) は段落が十数万で RangeError (脚注・コメントの多い文書)
     }
     if (paras.length) out.push({ label, paras });
   }
@@ -95,8 +95,10 @@ export async function xlsxBook(read: OfficePartText, fmt?: XlsxNumberText | null
   for (const { name, path } of xlsxSheets(wb, relsXml, main)) {
     const extra: string[] = [];
     for (const r of await partRels(read, path)) {
-      if (r.type === 'comments' || r.type === 'threadedComment') extra.push(...xlsxCommentTexts((await read(r.target)) || ''));
-      else if (r.type === 'drawing') extra.push(...xmlParagraphs((await read(r.target)) || '', 'a', false));
+      // 【修正 0.5521】push(...並び) をやめた (コメント・図の段落が十数万で RangeError)
+      const got = r.type === 'comments' || r.type === 'threadedComment' ? xlsxCommentTexts((await read(r.target)) || '')
+        : r.type === 'drawing' ? xmlParagraphs((await read(r.target)) || '', 'a', false) : [];
+      for (const t of got) extra.push(t);
     }
     out.push({ name, cells: xlsxCells((await read(path)) || '', shared, cellFmt), ...(extra.length ? { extra } : {}) });
   }
