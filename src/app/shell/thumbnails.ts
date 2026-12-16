@@ -1019,6 +1019,13 @@ export const TextThumb = {
     }
     return out;
   },
+  /** 【追加 0.5241】ATX 見出しの # と空白の後ろの文字から、前後の空白と終わりの # の並びを除く (/\s*(.*?)\s*#*\s*$/ と同じ結果) */
+  headingText(rest: string) {
+    const s = rest.trim();
+    let e = s.length;
+    while (e > 0 && s.charCodeAt(e - 1) === 35) e--;   // #
+    return e === s.length ? s : s.slice(0, e).trimEnd();
+  },
   // Markdown の行を、描くための { t: 文字, size, bold, color, font, indent } に直す
   mdLines(text: string) {
     const out: MdLine[] = [];
@@ -1036,9 +1043,11 @@ export const TextThumb = {
       if (TextThumb.fenceStep(fst, l)) continue;
       if (fst.fence) { out.push({ t: l, font: TextThumb.MONO, color: '#555', size: 9 }); continue; }
       let m;
-      if ((m = l.match(/^ {0,3}(#{1,6})\s+(.*?)\s*#*\s*$/))) {
+      // 【変更 0.5241】見出しの終わりの空白・# は正規表現でなく手で除く。0.5221 までの /^ {0,3}(#{1,6})\s+(.*?)\s*#*\s*$/ は、
+      //   途中に長い空白の並びがある見出し (「# a」+ 空白 2,000 字 + 「b」) で 1 秒、1 万字では数分かかり、一覧の縮小画像を作る間に画面が止まった
+      if ((m = /^ {0,3}(#{1,6})\s(.*)$/.exec(l))) {
         const n = m[1].length;
-        out.push({ t: plain(m[2]), bold: true, size: Math.max(11, 20 - n * 2.5), gap: n <= 2 ? 6 : 3, rule: n <= 2 });
+        out.push({ t: plain(TextThumb.headingText(m[2])), bold: true, size: Math.max(11, 20 - n * 2.5), gap: n <= 2 ? 6 : 3, rule: n <= 2 });
         continue;
       }
       if (/^ {0,3}(=+|-+)\s*$/.test(l) && out.length && lines[i - 1] && lines[i - 1].trim()) {

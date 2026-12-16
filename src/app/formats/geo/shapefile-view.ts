@@ -25,6 +25,7 @@ import type { CadDocument, CadEntity } from '../../../cad-engine/index';
 import { GlNote } from '../../shell/gl-note';   // 【追加 0.1017】WebGL2 が使えない・止まったときの知らせ
 import { htmlButton } from '../../../common/html';   // 【追加 0.1733】
 import { mbText } from '../../../common/size-text';   // 【追加 0.1991】
+import { trimEndChars } from '../../../common/text-clip';
 
 const row = (tag: string, val: string, cls = '') => '<div class="attr-row' + (cls ? ' ' + cls : '') + '"><span class="attr-tag">' + escapeHtml(tag) + '</span> ' + escapeHtml(val) + '</div>';
 // 【変更 0.5181】値は 254 バイトまでなので 1 度に作る (1 字ずつつないでいた)
@@ -41,9 +42,9 @@ function fieldText(b: Uint8Array, dec: TextDecoder, ascii: boolean): string {
     while (e > 0 && (b[e - 1] === 0 || b[e - 1] === 0x20)) e--;
     let i = 0;
     while (i < e && b[i] < 0x80 && b[i] !== 0x1B) i++;
-    if (i === e) return e ? String.fromCharCode.apply(null, b.subarray(0, e) as unknown as number[]).replace(/[\0 ]+$/, '') : '';
+    if (i === e) return e ? String.fromCharCode.apply(null, b.subarray(0, e) as unknown as number[]) : '';   // 【変更 0.5241】終わりの 0・空白はバイトで除いた
   }
-  return dec.decode(b).replace(/[\0 ]+$/, '');
+  return trimEndChars(dec.decode(b), '\0 ');   // 【変更 0.5241】/[\0 ]+$/ は途中の長い空白の並びで字数の 2 乗になった
 }
 
 // -------------------------------------------------------------------------------------------------
@@ -214,7 +215,7 @@ export const Dbf = {
         const t = latin1(b).replace(/\0/g, '').trim();
         const n = b.length === 4 ? dv().getUint32(0, true) : /^\d+$/.test(t) ? Number(t) : 0;
         const m = n > 0 ? memo(n) : null;
-        vals.push(!m ? '' : f.type === 'M' ? dec.decode(m).replace(/[\0\x1a]+$/, '') : '(' + (f.type === 'P' ? '画像' : f.type === 'G' ? 'OLE の物' : '2 進') + ' ' + m.length.toLocaleString('ja-JP') + ' バイト)');
+        vals.push(!m ? '' : f.type === 'M' ? trimEndChars(dec.decode(m), '\0\x1a') : '(' + (f.type === 'P' ? '画像' : f.type === 'G' ? 'OLE の物' : '2 進') + ' ' + m.length.toLocaleString('ja-JP') + ' バイト)');
         continue;
       }
       if (f.type === 'C' || f.type === 'V') v = fieldText(b, dec, ascii);   // 【変更 0.5181】ASCII だけなら decode を通さない

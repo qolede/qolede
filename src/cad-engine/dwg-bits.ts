@@ -2,6 +2,7 @@
 import { FormatError } from '../common/errors';   // 【追加 0.567】
 import { DWG_SECTION_BYTES } from '../common/limits';   // 【追加 0.760】
 import { ParseWarn } from './model';
+import { trimEndChars } from '../common/text-clip';
 // =================================================================================================
 /** 【追加 0.3771】readRD・readDD のスクラッチ領域 (すべての DwgBitReader で使い回す) */
 const SCRATCH8 = new DataView(new ArrayBuffer(8));
@@ -380,7 +381,7 @@ export class DwgBitReader { // mathacad/reader/dwg/DwgBitReader.java
     // 仕様通りだが、名前として使う際に紛れ込む末尾NUL文字は常に無意味な
     // 終端記号なので除去する。
     if (!this.textDecoder) this.textDecoder = new TextDecoder('windows-1252');
-    return this.textDecoder.decode(bytes).replace(/\0+$/, '');
+    return trimEndChars(this.textDecoder.decode(bytes), '\0');   // 【変更 0.5241】/\0+$/ は途中の長い 0 の並びで字数の 2 乗になった
   }
   // -------------------------------------------------------------------------------------------------
   /** TU: Unicode text (R2007+) - bitshort length + UTF-16LE characters. */
