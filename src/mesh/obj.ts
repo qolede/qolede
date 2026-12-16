@@ -5,7 +5,7 @@
 // A single .obj cannot bring its .mtl, so materials are grey buckets named after `usemtl`.
 // OBJ is unitless and most exporters write Y-up: we convert Y-up to Z-up and guess the units.
 
-import { GeomBuilder, MeshError, Y_UP_TO_Z_UP, decodeText, guessUnits, DEFAULT_GREY, type MeshResult, type Progress } from './common';
+import { GeomBuilder, GrowF64, MeshError, Y_UP_TO_Z_UP, decodeText, guessUnits, DEFAULT_GREY, type MeshResult, type Progress } from './common';
 import type { MeshTexture } from './types';
 
 export function sniffObj(bytes: Uint8Array): boolean {
@@ -28,7 +28,7 @@ export function sniffObj(bytes: Uint8Array): boolean {
 interface Chunk {
   bucket: number;
   pos: number[]; nrm: number[]; idx: number[]; map: Map<number, number>;
-  flatPos: number[]; // faces without normals, already triangulated, flat
+  flatPos: GrowF64; // faces without normals, already triangulated, flat 【変更 0.5421】数の配列 (number[]) でなく倍精度の伸びる配列
   uvXf: number[] | null;                       // 【追加 0.2062】貼る画像のある材質: テクスチャーの座標の変換 (無ければ null で座標を持たない)
   uv: number[]; flatUv: number[]; smap: Map<string, number>;
 }
@@ -121,7 +121,7 @@ export async function readObj(bytes: Uint8Array, onProgress?: Progress, mtlText?
   const flush = () => {
     for (const c of chunks.values()) {
       if (c.idx.length) gb.addMesh(el, c.bucket, c.pos, c.nrm, c.idx, Y_UP_TO_Z_UP, c.uvXf ? c.uv : null);
-      if (c.flatPos.length) gb.addMesh(el, c.bucket, c.flatPos, null, null, Y_UP_TO_Z_UP, c.uvXf ? c.flatUv : null);
+      if (c.flatPos.n) gb.addMesh(el, c.bucket, c.flatPos.view(), null, null, Y_UP_TO_Z_UP, c.uvXf ? c.flatUv : null);
     }
     chunks = new Map();
   };
@@ -131,7 +131,7 @@ export async function readObj(bytes: Uint8Array, onProgress?: Progress, mtlText?
     if (!c) {
       const mm = mats ? mats.get(mtl) : undefined;   // 【追加 0.1168】材質のファイルの色
       const bucket = gb.bucket(key, { name: col ? `${mtl} ${colKey}` : mtl, color: col ?? (mm ? mm.color : DEFAULT_GREY), ...(mm && mm.opacity !== undefined && mm.opacity < 1 ? { opacity: mm.opacity } : {}), ...(mm?.map ? { texture: mm.map.tex, textureName: mm.map.tex.name } : {}), schema: 'OBJ usemtl' });
-      c = { bucket, pos: [], nrm: [], idx: [], map: new Map(), flatPos: [], uvXf: mm?.map ? mm.map.uvXf : null, uv: [], flatUv: [], smap: new Map() };
+      c = { bucket, pos: [], nrm: [], idx: [], map: new Map(), flatPos: new GrowF64(), uvXf: mm?.map ? mm.map.uvXf : null, uv: [], flatUv: [], smap: new Map() };
       chunks.set(key, c);
     }
     return c;
@@ -227,7 +227,7 @@ export async function readObj(bytes: Uint8Array, onProgress?: Progress, mtlText?
           }
           for (let i = 1; i + 1 < ids.length; i++) ch.idx.push(ids[0], ids[i], ids[i + 1]);
         } else {
-          for (let i = 1; i + 1 < cv.length; i++) for (const k of [0, i, i + 1]) { const vi = cv[k]; ch.flatPos.push(V[vi * 3], V[vi * 3 + 1], V[vi * 3 + 2]); uvAt(k, ch.flatUv); }
+          for (let i = 1; i + 1 < cv.length; i++) for (const k of [0, i, i + 1]) { const vi = cv[k]; ch.flatPos.push3(V[vi * 3], V[vi * 3 + 1], V[vi * 3 + 2]); uvAt(k, ch.flatUv); }
         }
       } else if (allN) {
         const ids: number[] = [];
@@ -243,7 +243,9 @@ export async function readObj(bytes: Uint8Array, onProgress?: Progress, mtlText?
         }
         for (let i = 1; i + 1 < ids.length; i++) ch.idx.push(ids[0], ids[i], ids[i + 1]);
       } else {
-        for (let i = 1; i + 1 < cv.length; i++) for (const vi of [cv[0], cv[i], cv[i + 1]]) ch.flatPos.push(V[vi * 3], V[vi * 3 + 1], V[vi * 3 + 2]);
+        // 【変更 0.5421】三角形ごとに番号の並びを作らない
+        const fp = ch.flatPos, v0 = cv[0] * 3;
+        for (let i = 1; i + 1 < cv.length; i++) { const v1 = cv[i] * 3, v2 = cv[i + 1] * 3; fp.push3(V[v0], V[v0 + 1], V[v0 + 2]); fp.push3(V[v1], V[v1 + 1], V[v1 + 2]); fp.push3(V[v2], V[v2 + 1], V[v2 + 2]); }
       }
       if ((faces & 0xffff) === 0 && onProgress) onProgress('faces', p / len);
       continue;

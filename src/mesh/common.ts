@@ -36,6 +36,17 @@ export class GrowF32 {
   push(v: number) { this.reserve(1); this.a[this.n++] = v; }
   take(): Float32Array { return this.a.slice(0, this.n); }
 }
+/** 【追加 0.5421】倍精度の数を足していく配列 (値は number[] と同じ。OBJ の面の頂点を number[] に伸ばす手間が 100 万面で 0.5 秒あった) */
+export class GrowF64 {
+  a: Float64Array; n = 0;
+  constructor(cap = 4096) { this.a = new Float64Array(cap); }
+  push3(x: number, y: number, z: number) {
+    if (this.n + 3 > this.a.length) { const b = new Float64Array(this.a.length * 2); b.set(this.a); this.a = b; }
+    const a = this.a, n = this.n; a[n] = x; a[n + 1] = y; a[n + 2] = z; this.n = n + 3;
+  }
+  /** 書いた所まで (写さない) */
+  view(): Float64Array { return this.a.subarray(0, this.n); }
+}
 class GrowU32 {
   a: Uint32Array; n = 0;
   constructor(cap = 1024) { this.a = new Uint32Array(cap); }

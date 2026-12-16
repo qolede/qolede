@@ -21,39 +21,52 @@ export function meshToStepGeom(g: RvtGeometry): StepGeom {
   });
   const meshes: OcctMesh[] = [];
   const kids: OcctNode[] = [];
+  // 【変更 0.5421】入れ物の頂点の番号 → 部品の頂点の番号の対応を Map でなく番号の表 (stamp が今の範囲の印) で引き、位置・法線・
+  //   テクスチャーの座標を数の配列 (number[]) に 1 つずつ足さずに Float64Array に書く (速さ 1 回目)。三角形 98 万の OBJ で 0.7 秒かかっていた。
+  //   値は同じ (どちらも倍精度の数。法線の || 0 も同じ)
+  let maxV = 0;
+  for (const bk of g.buckets) maxV = Math.max(maxV, Math.floor(bk.positions.length / 3));
+  const stamp = new Int32Array(maxV), slot = new Int32Array(maxV);
+  let gen = 0;
   for (const el of g.elements) {
     const rs = byEl.get(el.id);
     if (!rs) continue;
     let nv = 0, ni = 0;
     for (const r of rs) ni += r.count;
-    const pos: number[] = [], nor: number[] = [], index = new Uint32Array(ni);
+    // 頂点は多くても番号の数まで。書いた所までを subarray で渡す
+    const posA = new Float64Array(ni * 3), norA = new Float64Array(ni * 3), index = new Uint32Array(ni);
     const faces: { first: number; last: number; color: number[] | null; tex?: number }[] = [];
     // 【追加 0.2062】貼る画像のある入れ物があれば、頂点ごとのテクスチャーの座標 (無い入れ物の頂点は 0, 0) と、面ごとの画像の番号を渡す
     const textured = rs.some(r => g.buckets[r.b].uvs);
-    const uv: number[] = [];
+    const uvA = textured ? new Float64Array(ni * 2) : null;
     let k = 0;
     for (const r of rs) {
       const bk = g.buckets[r.b];
-      const map = new Map<number, number>();
+      const P = bk.positions, N = bk.normals, U = bk.uvs, bnv = Math.floor(P.length / 3);
+      if (++gen === 0x7fffffff) { stamp.fill(0); gen = 1; }
+      const outside = new Map<number, number>();   // 範囲の外の番号 (今の読み手は作らないが、前と同じく 1 つの頂点にまとめる)
       const first = k / 3;
       for (let i = r.start; i < r.start + r.count; i++) {
         const v = bk.indices[i];
-        let w = map.get(v);
-        if (w === undefined) {
+        let w: number;
+        const known = v < bnv ? (stamp[v] === gen ? slot[v] : -1) : outside.get(v) ?? -1;
+        if (known >= 0) w = known;
+        else {
           w = nv++;
-          map.set(v, w);
-          pos.push(bk.positions[v * 3] * 1000, bk.positions[v * 3 + 1] * 1000, bk.positions[v * 3 + 2] * 1000);
-          nor.push(bk.normals[v * 3] || 0, bk.normals[v * 3 + 1] || 0, bk.normals[v * 3 + 2] || 0);
-          if (textured) uv.push(bk.uvs ? bk.uvs[v * 2] : 0, bk.uvs ? bk.uvs[v * 2 + 1] : 0);
+          if (v < bnv) { stamp[v] = gen; slot[v] = w; } else outside.set(v, w);
+          posA[w * 3] = P[v * 3] * 1000; posA[w * 3 + 1] = P[v * 3 + 1] * 1000; posA[w * 3 + 2] = P[v * 3 + 2] * 1000;
+          norA[w * 3] = N[v * 3] || 0; norA[w * 3 + 1] = N[v * 3 + 1] || 0; norA[w * 3 + 2] = N[v * 3 + 2] || 0;
+          if (uvA) { uvA[w * 2] = U ? U[v * 2] : 0; uvA[w * 2 + 1] = U ? U[v * 2 + 1] : 0; }
         }
         index[k++] = w;
       }
       faces.push({ first, last: k / 3 - 1, color: [...bk.color], ...(bk.uvs && bk.texture !== undefined ? { tex: bk.texture } : {}) });
     }
+    const pos = posA.subarray(0, nv * 3), nor = norA.subarray(0, nv * 3), uv = uvA ? uvA.subarray(0, nv * 2) : null;
     const name = el.name || el.typeName || el.categoryName || '';
     meshes.push({
       name, color: faces.length === 1 ? faces[0].color : null, brep_faces: faces.length > 1 || textured ? faces : undefined,
-      attributes: { position: { array: pos }, normal: { array: nor }, ...(textured ? { uv: { array: uv } } : {}) }, index: { array: index },
+      attributes: { position: { array: pos }, normal: { array: nor }, ...(uv ? { uv: { array: uv } } : {}) }, index: { array: index },
     });
     kids.push({ name, meshes: [meshes.length - 1] });
   }
