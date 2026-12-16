@@ -408,7 +408,10 @@ export function drawFeatures(ctx: CanvasRenderingContext2D, size: number, feats:
   };
   for (const f of feats) walk(f.geometry);
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-  const see = (p: Pos) => { const x = +p[0], y = +p[1]; if (!isFinite(x) || !isFinite(y)) return; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; };
+  // 【修正 0.5161】座標の値は数 (と数の文字) だけを読む。0.5141 までは +p[0] としたので、座標の所に入れ子の配列 (5,000 段の [[[…]]]) があると
+  //   数に直す途中で積みが溢れ (Maximum call stack size exceeded)、null の座標では TypeError で、どちらも縮小画像が出なかった
+  const cv = (p: unknown, i: number) => { const v = Array.isArray(p) ? p[i] : undefined; return typeof v === 'number' ? v : typeof v === 'string' ? Number(v) : NaN; };
+  const see = (p: Pos) => { const x = cv(p, 0), y = cv(p, 1); if (!isFinite(x) || !isFinite(y)) return; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; };
   polys.forEach(pl => pl.forEach(r => Array.isArray(r) && r.forEach(see)));
   lines.forEach(l => Array.isArray(l) && l.forEach(see));
   pts.forEach(see);
@@ -417,7 +420,7 @@ export function drawFeatures(ctx: CanvasRenderingContext2D, size: number, feats:
   const span = Math.max((x1 - x0) * cos, y1 - y0) || 1e-6;
   const k = size * 0.88 / span;
   const ox = size / 2 - (x0 + x1) / 2 * cos * k, oy = size / 2 + (y0 + y1) / 2 * k;
-  const X = (p: Pos) => ox + +p[0] * cos * k, Y = (p: Pos) => oy - +p[1] * k;
+  const X = (p: Pos) => ox + cv(p, 0) * cos * k, Y = (p: Pos) => oy - cv(p, 1) * k;
   const path = (r: Pos[], to: PathSink = ctx) => { let first = true; for (const p of r) { if (!Array.isArray(p)) continue; const x = X(p), y = Y(p); if (!isFinite(x) || !isFinite(y)) continue; if (first) { to.moveTo(x, y); first = false; } else to.lineTo(x, y); } };
   const lw = Math.max(1.5, size / 70);
   ctx.lineJoin = 'round';
