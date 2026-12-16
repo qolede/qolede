@@ -87,17 +87,19 @@ try {
       await page.locator('.pv-tools button', { hasText: '測定' }).click();
     });
     await step('断面 (薄い板)', async () => {
-      await page.locator('.pv-tools select').nth(2).selectOption('2');
+      // 【変更 0.5161】選ぶ欄は中身で探す (測定の種類の欄が増えて nth(2) が測定の欄になり、選べずに時間切れになっていた)
+      const cut = page.locator('.pv-tools select', { has: page.locator('option[value="-1"]') });
+      await cut.selectOption('2');
       await page.locator('.pv-tools input[type=range]').fill('300');
       await page.waitForTimeout(500);
       const t = await page.locator('.pv-info').textContent();
       if (!/断面 高さ/.test(t)) throw new Error('断面の知らせが出ない: ' + t);
       await shot('section');
-      await page.locator('.pv-tools select').nth(2).selectOption('-1');
+      await cut.selectOption('-1');
     });
     await step('地図 (第 IX 系で重ねる)', async () => {
       await page.locator('.pv-tools button', { hasText: '地図' }).click();
-      await page.locator('.pv-tools select').nth(4).selectOption('9');   // 系を選ぶ
+      await page.locator('.pv-tools select', { has: page.locator('option', { hasText: '系を選ぶ' }) }).selectOption('9');   // 系を選ぶ (【変更 0.5161】中身で探す)
       await page.waitForSelector('#view-points .pv-map-pts', { timeout: 10000 });
       await page.waitForTimeout(800);
       const t = await page.locator('.pv-info').textContent();
