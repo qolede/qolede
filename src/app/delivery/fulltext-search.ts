@@ -84,6 +84,7 @@ export const FullText = {
     const query = (pageEl('fts-q') as HTMLInputElement).value;
     const sum = pageEl('fts-summary'), list = pageEl('fts-list');
     list.textContent = '';
+    FullText.pathIndex = null;   // 【追加 0.5471】成果品を開き直していれば作り直す
     FullText.found = []; FullText.foundQuery = query; FullText.syncZip();
     if (!normQuery(query)) { PdfFind.clear(); sum.textContent = '探す文字を入れてください'; return; }
     const g = ++FullText.gen;
@@ -230,11 +231,26 @@ export const FullText = {
     }
     return (await pptxSlides(read, names)).map((s, i) => ({ label: 'スライド ' + (i + 1) + (s.hidden ? ' (非表示)' : ''), page: -1, text: s.text }));
   },
+  /** 【追加 0.5471】道筋 → ツリーのファイル。1 回探すごとに 1 度だけ作る (0.5461 までは結果のファイルごとに全ファイルを find でなめ、
+   *  2 万 3 千件の成果品で 300 件の結果を出すと 0.1 秒余り)。同じ道筋が 2 つあるときは前の方 (find と同じ) */
+  pathIndex: null as Map<string, (typeof AppState.files)[number]> | null,
+  fileByPath(path: string) {
+    let m = FullText.pathIndex;
+    if (!m) {
+      m = FullText.pathIndex = new Map();
+      for (const f of AppState.files) {
+        if (!f?.file) continue;
+        const k = String(f.file.customPath || f.name);
+        if (!m.has(k)) m.set(k, f);
+      }
+    }
+    return m.get(path);
+  },
   /** 1 つのファイルの結果 (見出しと、見つけた所 5 件まで) */
   rowsOf(t: { path: string; kind: Kind }, hits: Hit[], query: string): HTMLElement {
     const box = document.createElement('div');
     box.className = 'fts-file';
-    const fd = AppState.files.find(f => f?.file && String(f.file.customPath || f.name) === t.path);
+    const fd = FullText.fileByPath(t.path);
     const head = document.createElement('button');
     head.type = 'button'; head.className = 'fts-head';
     head.textContent = (fd?.title ? fd.title + ' ' : '') + t.path.split('/').slice(1).join('/') + ' (' + hits.length + ')';
