@@ -23,6 +23,10 @@ export type Progress = (stage: string, ratio: number) => void;
 type Info = Record<string, string | number>;
 export interface MeshResult { kind: '3d'; geometry: RvtGeometry; info: Info }
 
+/** 【追加 0.5531】3 つの座標が単精度 (Float32Array) に無限大にならずに入るか (|v| ≦ 3.4028234663852886e38。丸めで最大値になる少し上も入るが、ここでは厳しめに見る) */
+const F32_MAX = 3.4028234663852886e38;
+function f32Fits(p: ArrayLike<number>): boolean { return Math.abs(p[0]) <= F32_MAX && Math.abs(p[1]) <= F32_MAX && Math.abs(p[2]) <= F32_MAX; }
+
 // ------------------------------------------------------------------ growable typed arrays
 export class GrowF32 {
   a: Float32Array; n = 0;
@@ -216,13 +220,18 @@ export class GeomBuilder {
 
   /** line segments (x0,y0,z0,x1,y1,z1 ...) already in output space, e.g. glTF LINES primitives */
   addLines(seg: ArrayLike<number>, m: Mat4 | null) {
-    for (let i = 0; i + 5 < seg.length; i += 3) {
-      if ((i / 3) % 2 === 1) continue;
-      for (let k = 0; k < 6; k += 3) {
-        const x = seg[i + k], y = seg[i + k + 1], z = seg[i + k + 2];
-        if (m) this.lines.push3(m[0] * x + m[4] * y + m[8] * z + m[12], m[1] * x + m[5] * y + m[9] * z + m[13], m[2] * x + m[6] * y + m[10] * z + m[14]);
-        else this.lines.push3(x, y, z);
-      }
+    // 【変更 0.5531】端が数でない (NaN・無限大・単精度に入らない) 線分は入れない。0.5521 までは OBJ の l で -1e309 の頂点を結ぶ線も入れ、
+    //   無限大の座標の線を渡していた (三角形の方は描かない)
+    const A = [0, 0, 0], B = [0, 0, 0];
+    const at = (j: number, out: number[]) => {
+      const x = seg[j], y = seg[j + 1], z = seg[j + 2];
+      if (m) { out[0] = m[0] * x + m[4] * y + m[8] * z + m[12]; out[1] = m[1] * x + m[5] * y + m[9] * z + m[13]; out[2] = m[2] * x + m[6] * y + m[10] * z + m[14]; }
+      else { out[0] = x; out[1] = y; out[2] = z; }
+    };
+    for (let i = 0; i + 5 < seg.length; i += 6) {
+      at(i, A); at(i + 3, B);
+      if (!isFinite(A[0] + A[1] + A[2] + B[0] + B[1] + B[2]) || !f32Fits(A) || !f32Fits(B)) continue;
+      this.lines.push3(A[0], A[1], A[2]); this.lines.push3(B[0], B[1], B[2]);
     }
   }
 
@@ -267,21 +276,26 @@ export class GeomBuilder {
     if (nrm && nrm.length >= nv * 3) {
       const base = b.pos.n / 3;
       b.pos.reserve(nv * 3); b.nrm.reserve(nv * 3);
+      // 【変更 0.5531】数でない位置 (NaN・無限大。倍精度で読んだ 1e39 なども単精度の入れ物で無限大になる) の頂点は、その頂点を使う三角形ごと描かない
+      //   (下の flat の道と同じ)。0.5521 までは位置を 0, 0, 0 に置き換えて描いたので、壊れた頂点から原点へ伸びる三角形が出た (範囲には入れないので画面の外へも)
+      let badV: Uint8Array | null = null;
       for (let i = 0; i < nv; i++) {
         tp(i, P);
-        if (!isFinite(P[0]) || !isFinite(P[1]) || !isFinite(P[2])) { P[0] = P[1] = P[2] = 0; }
+        if (!isFinite(P[0]) || !isFinite(P[1]) || !isFinite(P[2]) || !f32Fits(P)) { P[0] = P[1] = P[2] = 0; (badV ??= new Uint8Array(nv))[i] = 1; }
         else growBox();
         b.pos.push3(P[0], P[1], P[2]);
         let nx = nrm[i * 3], ny = nrm[i * 3 + 1], nz = nrm[i * 3 + 2];
         if (nm) { const a = nm[0] * nx + nm[4] * ny + nm[8] * nz, bb = nm[1] * nx + nm[5] * ny + nm[9] * nz, c = nm[2] * nx + nm[6] * ny + nm[10] * nz; nx = a; ny = bb; nz = c; }
-        const l = Math.hypot(nx, ny, nz) || 1;
-        b.nrm.push3(nx / l, ny / l, nz / l);
+        // 【変更 0.5531】長さが数でない・0 の向き (ファイルの vn 0 0 1e309 など) は上向きにする。0.5521 までは NaN の向きのまま渡し、その面の明るさが崩れた
+        const l = Math.hypot(nx, ny, nz);
+        if (l > 0 && l < Infinity) b.nrm.push3(nx / l, ny / l, nz / l); else b.nrm.push3(0, 0, 1);
         pushUv(i);
       }
       b.idx.reserve(ntri * 3);
       for (let t = 0; t < ntri; t++) {
         let i0 = idx ? idx[t * 3] : t * 3, i1 = idx ? idx[t * 3 + 1] : t * 3 + 1, i2 = idx ? idx[t * 3 + 2] : t * 3 + 2;
         if (i0 >= nv || i1 >= nv || i2 >= nv || i0 < 0 || i1 < 0 || i2 < 0 || i0 === i1 || i1 === i2 || i0 === i2) { this.skippedFaces++; continue; }
+        if (badV && (badV[i0] || badV[i1] || badV[i2])) { this.skippedFaces++; continue; }
         if (flip) { const s = i1; i1 = i2; i2 = s; }
         b.idx.push3(base + i0, base + i1, base + i2);
         added++;
@@ -295,7 +309,8 @@ export class GeomBuilder {
         if (i0 >= nv || i1 >= nv || i2 >= nv || i0 < 0 || i1 < 0 || i2 < 0 || i0 === i1 || i1 === i2 || i0 === i2) { this.skippedFaces++; continue; }
         if (flip) { const s = i1; i1 = i2; i2 = s; }
         tp(i0, A); tp(i1, B); tp(i2, C);
-        if (!isFinite(A[0] + A[1] + A[2] + B[0] + B[1] + B[2] + C[0] + C[1] + C[2])) { this.skippedFaces++; continue; }
+        // 【変更 0.5531】単精度の入れ物に入らない大きさ (無限大になる) も描かない
+        if (!isFinite(A[0] + A[1] + A[2] + B[0] + B[1] + B[2] + C[0] + C[1] + C[2]) || !f32Fits(A) || !f32Fits(B) || !f32Fits(C)) { this.skippedFaces++; continue; }
         const ux = B[0] - A[0], uy = B[1] - A[1], uz = B[2] - A[2], vx = C[0] - A[0], vy = C[1] - A[1], vz = C[2] - A[2];
         let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
         const l = Math.hypot(nx, ny, nz);
