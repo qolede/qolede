@@ -13,6 +13,7 @@ export const OFFICE_FILE_MAX_BYTES = mb(1024);      // 【追加 0.2871】「開
 export const OFFICE_PART_BYTES = mb(256);           // ZIP の中の 1 部品を展開した大きさ
 export const OFFICE_MEDIA_TOTAL_BYTES = mb(1024);   // 1 文書から取り出す画像の合計。【変更 0.2871】512 MB → 1 GB (文書の上限 OFFICE_FILE_MAX_BYTES と同じに。写真の多い大きな文書の後ろの写真が出なくなるため)
 export const OFFICE_THUMB_FILE_BYTES = mb(80);      // 縮小画像を作るファイルの大きさ
+export const OFFICE_THUMB_XML_BYTES = mb(8);        // 【追加 0.5321】内蔵の読み取りで縮小画像を作る OpenDocument の本文 (content.xml を展開した大きさ・1 つの XML の .fods など)。これを超えるとアイコンにする (丸ごと DOMParser に渡すので、45 MB の ods で一覧が 5 秒止まった)
 // 【追加 0.1140】EPUB (formats/ebook)
 export const EPUB_FILE_BYTES = mb(2048);            // 開く EPUB の大きさ (目次と使う部品だけを読むので、全体は読まない)。【変更 0.2871】500 MB → 2 GB (中身は章ごとに取り出すので、全体の大きさではメモリーが増えない)
 export const EPUB_PART_BYTES = mb(64);              // 中の 1 部品 (本文の XHTML・CSS・画像・書体) を展開した大きさ

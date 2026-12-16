@@ -4,7 +4,7 @@ import { XDW_THUMB_FILE_BYTES } from '../../common/limits';   // 【追加 0.266
 import { blobUrl } from '../../common/dispose';
 import { hasEmbeddedThumb, readEmbeddedCadThumb, type ThumbRgba } from '../../cad-engine/cad-thumb';   // 【変更 0.4401】DWG・DXF も (0.1761〜0.4400 は DynaCAD の dczThumbnail だけ)
 import type { CadDocument } from '../../cad-engine/index';   // 【追加 0.2081】
-import { CAD_FILE_BYTES, CAD_FILE_MAX_BYTES, CAD_THUMB_AHEAD_BYTES, CAD_THUMB_PARALLEL, EPUB_FILE_BYTES, LANDXML_THUMB_BYTES, OFFICE_THUMB_FILE_BYTES, RTF_THUMB_BYTES, THUMB_RELEASE_MARGIN_PX, THUMB_RENDER_MARGIN_PX } from '../../common/limits';   // 【変更 0.516】上限は台帳から
+import { CAD_FILE_BYTES, CAD_FILE_MAX_BYTES, CAD_THUMB_AHEAD_BYTES, CAD_THUMB_PARALLEL, EPUB_FILE_BYTES, LANDXML_THUMB_BYTES, OFFICE_THUMB_FILE_BYTES, OFFICE_THUMB_XML_BYTES, RTF_THUMB_BYTES, THUMB_RELEASE_MARGIN_PX, THUMB_RENDER_MARGIN_PX } from '../../common/limits';   // 【変更 0.516】上限は台帳から
 import { errMessage, failReason } from '../../common/errors';   // 【追加 0.848】
 import { must } from '../base/prelude';
 import { OfficeCore } from '../../office-core/index';   // 【追加 0.299】0.298 までは window から名前で使っていた
@@ -1181,6 +1181,11 @@ export const OfficeThumb = {   // 【変更 0.3761】試験から inFrame を呼
   cache: new Map<Blob, { px: number; canvas: HTMLCanvasElement }>(),          // File → { px, canvas } (古いものから捨てる)
   CACHE_MAX: 200,
   libMissing: false,         // ライブラリのフォルダが無かった (以後は試さない)
+  /** 【追加 0.5321】内蔵の読み取りで丸ごと読むと一覧が止まる大きさの OpenDocument か (ZIP は content.xml を展開した大きさ、1 つの XML の形はファイルの大きさ) */
+  bigOdf(file: File, sn: { zip?: boolean; odf?: string; odfContent?: number } | null) {
+    if (sn?.odf) return (sn.odfContent || 0) > OFFICE_THUMB_XML_BYTES;
+    return !sn?.zip && /\.fod[tsgp]$/i.test(file.name) && file.size > OFFICE_THUMB_XML_BYTES;
+  },
   lingering: 0,              // 【追加 0.244】時間切れにしたが、裏でまだ終わっていない処理の数 (R2)
   icon(file: File | null) {
     const e = (file?.name ? (file.name.split('.').pop() || '') : '').toLowerCase();
@@ -1461,6 +1466,10 @@ async function renderOfficeThumbnail(fileData: FileRec, canvas: ThumbCanvas, px:
     const buf = await file.arrayBuffer();
     if (stale()) return;
     const sn: any = await OfficeCore.sniff(buf);
+    // 【追加 0.5321】本文の XML が大きな OpenDocument (ZIP の content.xml・1 つの XML の .fods など) は、縮小画像を作らずアイコンにする。
+    //   内蔵の読み取りは本文を丸ごと DOMParser に渡すので、30 万セル (content.xml 45 MB) の ods でフォルダを開いた直後に一覧が 5 秒止まった
+    //   (開いたときにもう一度読む)。大きな xlsx を表示用ライブラリが断ったとき (0.904) と同じ扱い
+    if (OfficeThumb.bigOdf(file, sn)) { toIcon('大きなファイルのため、縮小画像を省略しました。クリックして表示を試せます。'); return; }
     const isNew = sn && ['docx', 'xlsx', 'pptx'].includes(sn.kind);
     // 【追加 0.485】古い形式 (doc・xls・ppt) は旧形式の読みで試し、断られたら内蔵の読み取りに戻る (ppt は断られたらアイコン)
     const legacy = sn && !sn.zip && !OfficeThumb.libMissing ? OoxmlLib.legacyKind(file.name, buf) : null;

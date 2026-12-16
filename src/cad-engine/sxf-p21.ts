@@ -288,6 +288,17 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
       }
       return out;
     };
+    // 【追加 0.5321】先に、どの参照も前に書いてある (または自分を指す) かを見る。そうなら深さ優先で並べても順は変わらないので並べ直さない。
+    //   今の SXF の P21 はこの形で、20 万図形 (80 万インスタンス) の P21 で並べ直しに 0.6 秒かかっていた (スタックの枠と状態の表を作る分)
+    const seen = new Set<number>();
+    let forward = false;
+    for (const inst of map.values()) {
+      for (const r of refsOf(inst)) if (r !== inst.id && !seen.has(r) && map.has(r)) { forward = true; break; }
+      if (forward) break;
+      seen.add(inst.id);
+    }
+    seen.clear();
+    if (!forward) return;
     const order: P21Instance[] = [];
     const state = new Map<number, number>();   // 1 = 調べている、2 = 出した
     for (const root of map.values()) {
