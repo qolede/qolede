@@ -16,13 +16,22 @@ const GIB = 1024 ** 3;
  *  【変更 0.2011】1 GB 以上は GB で (0.2010 までは 2 GB でも「2048.00 MB」。39 回目のレビューで見送っていたもの) */
 export function bytesText(bytes: number): string {
   if (bytes < 1024) return bytes + ' B';
-  if (bytes < MIB) return (bytes / 1024).toFixed(1) + ' KB';
-  if (bytes < GIB) return (bytes / MIB).toFixed(2) + ' MB';
+  // 【変更 0.5541】丸めると次の単位の 1 つ分になる大きさ (1,048,525 バイト以上の KB・1,068,708,659 バイト以上の MB) は次の単位で出す。
+  //   0.5531 までは「1024.0 KB」「1024.00 MB」と出た
+  const kb = (bytes / 1024).toFixed(1);
+  if (bytes < MIB && kb !== '1024.0') return kb + ' KB';
+  const mb = (bytes / MIB).toFixed(2);
+  if (bytes < GIB && mb !== '1024.00') return mb + ' MB';
   return (bytes / GIB).toFixed(2) + ' GB';
 }
 
 /** 成果品の合計の大きさ (目録の印刷・属性): 1,023 バイト・1.5 KB・4.4 GB (小数 1 桁まで、3 桁ごとに区切る) */
 export function sizeText(b: number): string {
-  for (const [n, v] of [['GB', GIB], ['MB', MIB], ['KB', 1024]] as [string, number][]) if (b >= v) return (b / v).toLocaleString('ja-JP', { maximumFractionDigits: 1 }) + ' ' + n;
-  return b.toLocaleString('ja-JP') + ' バイト';
+  // 【変更 0.5541】小数 1 桁に丸めると 1,024 になる大きさは次の単位で (0.5531 までは「1,024 KB」「1,024 MB」と出た)
+  const units: [string, number][] = [['KB', 1024], ['MB', MIB], ['GB', GIB]];
+  let k = -1;
+  for (let i = 0; i < units.length; i++) if (b >= units[i][1]) k = i;
+  if (k < 0) return b.toLocaleString('ja-JP') + ' バイト';
+  if (k < units.length - 1 && Math.round(b / units[k][1] * 10) / 10 * units[k][1] >= units[k + 1][1]) k++;   // 丸めた値が次の単位の 1 つ分に届く
+  return (b / units[k][1]).toLocaleString('ja-JP', { maximumFractionDigits: 1 }) + ' ' + units[k][0];
 }

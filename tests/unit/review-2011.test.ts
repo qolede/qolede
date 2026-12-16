@@ -95,7 +95,7 @@ describe('RF1 大きさの文字を common/size-text に (属性の「サイズ�
     expect(bytesText(1023)).toBe('1023 B');
     expect(bytesText(1536)).toBe('1.5 KB');
     expect(bytesText(16_500_000)).toBe('15.74 MB');
-    expect(bytesText(1024 ** 3 - 1)).toBe('1024.00 MB');
+    expect(bytesText(1024 ** 3 - 1)).toBe('1.00 GB');   // 【変更 0.5541】0.5531 までは '1024.00 MB' (丸めて次の単位になるものは次の単位で)
     expect(bytesText(1024 ** 3)).toBe('1.00 GB');
     expect(bytesText(2.5 * 1024 ** 3)).toBe('2.50 GB');
   });

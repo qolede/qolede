@@ -289,7 +289,7 @@ export async function read3ds(bytes: Uint8Array, onProgress?: Progress): Promise
   if (!objs.length) gb.warn('形 (メッシュ) が見つかりません');
   const ext = gb.extents();
   const u = guessUnits(ext, null);
-  gb.warn(`3DS は単位を持たないので、${u.why}`);
+  if (u.why) gb.warn(`3DS は単位を持たないので、${u.why}`);   // 【変更 0.5541】形が無ければ出さない
   const geometry = gb.finish({ postScale: u.scale });
   geometry.stats.ms = Date.now() - t0;
   const info: Record<string, string | number> = {

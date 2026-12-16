@@ -402,7 +402,8 @@ export const StepView = {
     }
     side.appendChild(StepView.table(rows));
     side.appendChild(htmlEl('div', 'ifc-none', isMeshFormat(StepView.format)
-      ? '形は ezpzfile-cad (MIT) の読み取りを写したもので三角形にしています。テクスチャ (画像の貼り付け) は描かず、材質の色で塗っています。'
+      // 【変更 0.5541】テクスチャーは 0.2062 から貼っている (同じフォルダに画像があれば)。0.5531 まではこの説明が「描かず、材質の色で塗っています」のままだった
+      ? '形は ezpzfile-cad (MIT) の読み取りを写したもので三角形にしています。貼る画像 (テクスチャー) は、同じフォルダにあれば貼り、無ければ材質の色で塗っています。'
       : '形は occt-import-js (Open CASCADE Technology) で三角形にしています。曲面は細かな三角形で近似しています。'));
   },
   table(rows: IfcRow[]) { return propTable(rows); },   // 【変更 0.2281】IfcView と分け合う (48 回目のレビュー RF2)

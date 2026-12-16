@@ -492,7 +492,9 @@ export function guessUnits(ext: BBox3 | null, hint?: 'mm' | 'm' | 'cm' | 'in' | 
     const s = { mm: 0.001, m: 1, cm: 0.01, in: 0.0254 }[hint];
     return { scale: s, unit: hint, why: `単位は見出しの指定 (${hint}) に従いました` };
   }
-  if (!ext) return { scale: 1, unit: 'm', why: '形が無いので、m とみなしました' };
+  // 【変更 0.5541】形が無いとき why は空 (呼ぶ側は単位の知らせを出さない)。0.5531 までは「形が無いので、m とみなしました」を返し、
+  //   OBJ・3DS・STL の知らせが「OBJ は単位を持たないので、形が無いので、m とみなしました」と崩れた (形の無いことは表示の側が別に知らせる)
+  if (!ext) return { scale: 1, unit: 'm', why: '' };
   const size = Math.max(ext.max[0] - ext.min[0], ext.max[1] - ext.min[1], ext.max[2] - ext.min[2]);
   if (size > mmAbove) return { scale: 0.001, unit: 'mm', why: `一番長い辺が ${fmt(size)} なので mm とみなしました` };
   return { scale: 1, unit: 'm', why: `一番長い辺が ${fmt(size)} なので m とみなしました` };

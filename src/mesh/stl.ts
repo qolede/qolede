@@ -62,11 +62,11 @@ export async function readStl(bytes: Uint8Array, onProgress?: Progress): Promise
   info.units = u.unit;
   info.unitAssumption = u.why;
   info.upAxis = 'Z (assumed; STL has no axis information)';
-  if (!unitHint) gb.warn(`STL は単位を持たないので、${u.why}`);
+  if (!unitHint && u.why) gb.warn(`STL は単位を持たないので、${u.why}`);   // 【変更 0.5541】形が無ければ出さない
   const geometry = gb.finish({ postScale: u.scale });
   geometry.stats.ms = Date.now() - t0;
   info.triangles = geometry.stats.triangles;
-  if (geometry.stats.triangles === 0) geometry.warnings.push('No triangles found');
+  // 【削除 0.5541】三角形が無いときの英語の知らせ 'No triangles found'。表示の側が「面にできる形がありませんでした」と出していて、英語の文が並んで出た
   return { kind: '3d', geometry, info };
 }
 
