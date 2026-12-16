@@ -268,7 +268,7 @@ export async function readObj(bytes: Uint8Array, onProgress?: Progress, mtlText?
 
   const ext = gb.extents();
   const u = guessUnits(ext, null);
-  gb.warn(`OBJ は単位を持たないので、${u.why} (上は Y とみなしました)`);
+  if (u.why) gb.warn(`OBJ は単位を持たないので、${u.why} (上は Y とみなしました)`);   // 【変更 0.5541】形が無ければ出さない
   if (mtllibs.length && !mats) gb.warn(`材質のファイル (${mtllibs.join(', ')}) が同じフォルダに無いので、灰色で描きました`);
   if (badRefs) gb.warn(`頂点の番号が正しくない面 ${badRefs} 個を描いていません`);
   if (curves) gb.warn(`自由曲線・自由曲面 ${curves} 個は描いていません`);
