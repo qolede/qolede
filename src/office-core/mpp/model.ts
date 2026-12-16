@@ -43,11 +43,14 @@ function finish(tasks: PTask[], links: PLink[], notes: string[], title: string, 
     (byTo.get(ti) || byTo.set(ti, []).get(ti)!).push(s);
   }
   byTo.forEach((v, i) => { tasks[i].preds = v.join(','); });
-  const times = tasks.flatMap(t => [t.start, t.finish]).filter((d): d is Date => !!d).map(d => d.getTime());
+  // 【修正 0.5521】いちばん早い・遅い日時は 1 つずつ比べて取る。0.5511 までは Math.min(...並び) で、作業 5 万件 (MPP_TASKS) では並びが 10 万になり、
+  //   呼び出しの深さによっては引数の数の上限 (V8 で 12 万〜15 万、Worker や深い呼び出しではもっと少ない) を超えて RangeError になった
+  let t0 = Infinity, t1 = -Infinity;
+  for (const t of tasks) for (const d of [t.start, t.finish]) if (d) { const v = d.getTime(); if (v < t0) t0 = v; if (v > t1) t1 = v; }
   return {
     title, tasks, links: ls, resources, notes,
-    start: pStart || (times.length ? new Date(Math.min(...times)) : null),
-    finish: times.length ? new Date(Math.max(...times)) : null,
+    start: pStart || (t0 !== Infinity ? new Date(t0) : null),
+    finish: t1 !== -Infinity ? new Date(t1) : null,
   };
 }
 
