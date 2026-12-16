@@ -44,13 +44,14 @@ import { openMpp, openMspdi, oldProjectVersion } from './mpp/index';   // 【追
 export async function sniffOfficeFile(buf: ArrayBuffer) {
   const head = new Uint8Array(buf, 0, Math.min(4, buf.byteLength));
   if (!(head[0] === 0x50 && head[1] === 0x4B)) return { zip: false };
-  const out: { zip: boolean; kind: string | null; info: DocProps; sheets: { name: string; state: string; kind: string }[] | null; mainSize: number; odf?: string; firstSheetValues?: number } = { zip: true, kind: null, info: {}, sheets: null, mainSize: 0 };   // 【変更 0.394】mainSize: 本文の部品の大きさ。【変更 0.614】odf: OpenDocument の種類 (ods・odt・odp …)
+  const out: { zip: boolean; kind: string | null; info: DocProps; sheets: { name: string; state: string; kind: string }[] | null; mainSize: number; odf?: string; odfContent?: number; firstSheetValues?: number } = { zip: true, kind: null, info: {}, sheets: null, mainSize: 0 };   // 【変更 0.394】mainSize: 本文の部品の大きさ。【変更 0.614】odf: OpenDocument の種類 (ods・odt・odp …)
   try {
     const z = await openZip(buf);
     // 【追加 0.614】OpenDocument (ods など)。kind は null のまま (表示用ライブラリには渡さず、内蔵の読み取りで開く)
     const odf = await odfKindOfZip(z);
     if (odf) {
       out.odf = odf;
+      out.odfContent = z.size('content.xml');   // 【追加 0.5321】本文の XML を展開した大きさ (縮小画像を内蔵の読み取りで作るかを決める)
       if (odf === 'odt') out.mainSize = z.size('content.xml');   // 【追加 0.1115】odt も表示用ライブラリで描くので、大きな本文は docx と同じく初めから内蔵の読み取りに
       try { out.info = readOdfMeta(await z.xml('meta.xml')); } catch (e) { out.info = {}; }
       return out;
