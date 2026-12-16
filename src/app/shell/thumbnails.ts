@@ -1283,6 +1283,7 @@ export const OfficeThumb = {   // 【変更 0.3761】試験から inFrame を呼
         view = await doc.sheet(si, host);
         if (!view || stale()) return null;
         host.appendChild(view.root);
+        if (view.view) view.view.thumbPx = OfficeThumb.XLSX_H * 2;   // 【追加 0.5511】枠の外の行を作らない (SheetView._thumbEnd)
         await view.start();
         target = host; w = OfficeThumb.XLSX_W; h = OfficeThumb.XLSX_H;
       } else {
@@ -1382,9 +1383,23 @@ export const OfficeThumb = {   // 【変更 0.3761】試験から inFrame を呼
     // 1 つずつ getComputedStyle で 70 の値を読んでいた (縮小画像 1 枚に 1.5 秒)。要素の外枠か、その子孫のどれかが枠にかかれば残す。
     // 消すのは枠の下か右にある要素だけなので、残る要素の位置は動かない (残る要素は位置・大きさを値で持つ)
     const keep = OfficeThumb.inFrame(el, src, w, h);
+    const srcIndex = new Map<Element, number>();
+    for (let i = 0; i < src.length; i++) if (src[i].tagName === 'TBODY' || src[i].tagName === 'TABLE' || src[i].tagName === 'THEAD' || src[i].tagName === 'TFOOT') srcIndex.set(src[i], i);
     for (let i = 0; i < src.length && i < dst.length; i++) {
       const o = src[i], c = dst[i];
-      if (!keep[i]) { c.remove(); continue; }
+      if (!keep[i]) {
+        // 【修正 0.5511】枠の外の表の行は、中身を消して高さだけの行にする (残っている親の表の中のとき)。0.5501 までは行ごと消したので、
+        //   表の高さ (写した値) と結合したセル (rowspan) の高さを残った行で分け合い、枠より長い Excel のシート・Word の表の縮小画像で
+        //   行が 2〜20 倍の高さに引き伸ばされていた
+        const pi = o.tagName === 'TR' && o.parentElement ? srcIndex.get(o.parentElement) : undefined;
+        if (pi !== undefined && keep[pi]) {
+          c.replaceChildren();
+          c.removeAttribute('class');
+          c.setAttribute('style', 'height:' + o.getBoundingClientRect().height + 'px');
+          continue;
+        }
+        c.remove(); continue;
+      }
       if (o.tagName === 'STYLE' || o.tagName === 'SCRIPT') { c.remove(); continue; }
       const cs = getComputedStyle(o);
       let t = '';

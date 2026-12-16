@@ -135,6 +135,7 @@ export class SheetView {
   declare printing: boolean;
   declare lastRow: number;   // 仮想化した表で作った最後の行 (これを越える結合は、ここで切る。0 は切らない)
   declare _ro: ResizeObserver | null;
+  declare thumbPx: number;   // 【追加 0.5511】縮小画像を作るときの、作る行の高さの目安 (0 はふつうの表示)
   constructor(wb: XlWorkbook, sh: XlSheet, scroller: HTMLElement) {
     this.wb = wb;
     this.sh = sh;
@@ -152,6 +153,7 @@ export class SheetView {
     this.printing = false;
     this.lastRow = 0;
     this._ro = null;
+    this.thumbPx = 0;
   }
   /** 【追加 0.3483】セル (行 r・列 c) が左上に見えるように動かす (ブックの中へのリンク)。固定した行・列の分は除く */
   scrollToCell(r: number, c: number) {
@@ -356,7 +358,7 @@ export class SheetView {
     this._renderChunk(true);
     this.scroller.addEventListener('scroll', this._onScroll, { passive: true });
     await this._placeDrawings();
-    this._maybeMore();
+    if (!this.thumbPx) this._maybeMore();   // 【変更 0.5511】縮小画像は続きの行を足さない
   }
   _maybeMore() {
     if (this.dead || this.busy || this.next >= this.vr.length) return;
@@ -553,7 +555,8 @@ export class SheetView {
     const perRow = Math.max(1, vc.length);
     let n = Math.max(firstChunk ? 40 : 60, Math.floor(budget / perRow));
     const frag = document.createDocumentFragment();
-    const end = Math.min(this.vr.length, this.next + n);
+    let end = Math.min(this.vr.length, this.next + n);
+    if (firstChunk && this.thumbPx > 0) end = this._thumbEnd(end);
     for (let i = this.next; i < end; i++) frag.appendChild(this._row(this.vr[i]));
     this.next = end;
     this.tbody.appendChild(frag);
@@ -561,6 +564,23 @@ export class SheetView {
       this.styleEl.textContent += this.rules.join('\n') + '\n';
       this.rules = [];
     }
+  }
+  /**
+   * 【追加 0.5511】縮小画像では、上から thumbPx までにかかる行だけを作る (速さ 10 回目)。0.5501 までは最初の塊 (6,000 セルほど) を全部作り、
+   * 縮小画像の枠 (640 × 480) の外の行の要素も写しの前に 1 つずつ大きさを測った (400 行 × 6 列の xlsx 30 個の一覧で 1 つ 0.2 秒ほど)。
+   * 作った行にかかる結合は、その終わりの行まで作る (結合を途中で切ると、結合したセルの中の文字の位置が変わるため)。end (ふつうの最初の塊) は越えない
+   */
+  _thumbEnd(end: number): number {
+    const vr = this.vr;
+    let e = Math.min(end, Math.max(1, lowerIdx(vr.map(r => this.rowTop[r]), this.thumbPx)));
+    for (let guard = 0; e < end && guard < 64; guard++) {
+      const last = vr[e - 1];
+      let need = last;
+      for (const m of this.sh.merges) if (m.r1 <= last && m.r2 > need) need = m.r2;
+      if (need === last) break;
+      e = Math.min(end, lowerIdx(vr, need + 1));
+    }
+    return e;
   }
   // 書式番号ごとの CSS (書体・色・塗り) は 1 回だけ作る
   _cls(s: number) {
