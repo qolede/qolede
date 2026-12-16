@@ -106,6 +106,12 @@ export const SimaReader = {
       const b = name ? byName.get(name) : undefined;
       return b === undefined ? -1 : b;
     };
+    // 【追加 0.5601】終わり (D99・F99) の無いまま次の画地・路線 (D00・F00) が来たら、それまでの画地・路線を読めた所まで使う
+    //   (ファイルの終わりで閉じていないときと同じ)。0.5591 までは黙って捨て、画地が図・一覧・面積から消えた (誤り・安定のレビュー 13 巡目の 9 回目 S1)
+    const closeOpen = () => {
+      if (parcel) { ParseWarn.skip(parcel.line + ' 行目の画地', new Error('終わり (D99) がない')); meta.parcels.push(parcel); parcel = null; }
+      if (route) { ParseWarn.skip(route.line + ' 行目の路線', new Error('終わり (F99) がない')); meta.routes.push(route); route = null; }
+    };
     for (let i = 0; i < lines.length; i++) {
       const raw = lines[i];
       if (!raw.trim()) continue;
@@ -126,11 +132,11 @@ export const SimaReader = {
             if (p.name && !byName.has(p.name)) byName.set(p.name, k);
             break;
           }
-          case 'D00': parcel = { name: s(2), kind: s(3), refs: [], missing: [], area: 0, perim: 0, line: i + 1, declared: num(f[1]) ?? -1 }; route = null; break;
+          case 'D00': closeOpen(); parcel = { name: s(2), kind: s(3), refs: [], missing: [], area: 0, perim: 0, line: i + 1, declared: num(f[1]) ?? -1 }; break;
           case 'D99':
             if (parcel) { meta.parcels.push(parcel); parcel = null; }
             break;
-          case 'F00': route = { name: s(2) || s(1), refs: [], missing: [], line: i + 1, curves: 0 }; parcel = null; break;
+          case 'F00': closeOpen(); route = { name: s(2) || s(1), refs: [], missing: [], line: i + 1, curves: 0 }; break;
           case 'F99':
             if (route) { meta.routes.push(route); route = null; }
             break;
@@ -171,8 +177,7 @@ export const SimaReader = {
       }
     }
     // 閉じていない画地・路線も読めた所まで使う
-    if (parcel) { ParseWarn.skip(parcel.line + ' 行目の画地', new Error('終わり (D99) がない')); meta.parcels.push(parcel); }
-    if (route) { ParseWarn.skip(route.line + ' 行目の路線', new Error('終わり (F99) がない')); meta.routes.push(route); }
+    closeOpen();
     for (const pc of meta.parcels) {
       const r = simaArea(pc.refs.map(k => meta.points[k]));
       pc.area = r.area; pc.perim = r.perim;
