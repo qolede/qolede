@@ -48,8 +48,9 @@ export function pairFiles<T>(a: { path: string; item: T }[], b: { path: string; 
 // 【削除 0.1012】isManagementXml の中継の export (使う側は common/spec-check から読む。0.1012 のレビュー R2)
 
 // ---- 管理ファイルの項目の違い --------------------------------------------------------------------
-/** 葉の要素を「親の名前[何番目]/…/名前」の道筋と値に (同じ名前の兄弟は 1 から数える)。読めなければ null */
-export function xmlLeaves(text: string): Map<string, string> | null {
+/** 葉の要素を「親の名前[何番目]/…/名前」の道筋と値に (同じ名前の兄弟は 1 から数える)。読めなければ null。
+ *  allIdx が真なら、兄弟が 1 つだけの要素にも [1] を付ける (xmlDiff が 2 つの文書の道筋をそろえるのに使う) */
+export function xmlLeaves(text: string, allIdx = false): Map<string, string> | null {
   const clean = bareXml(text, true);   // 【変更 0.1911】common/xml-prolog (RF1)
   const doc = new DOMParser().parseFromString(clean, 'text/xml');
   if (xmlParserError(doc) || !doc.documentElement) return null;
@@ -63,7 +64,7 @@ export function xmlLeaves(text: string): Map<string, string> | null {
       const n = c.localName || c.nodeName;
       const i = (seen.get(n) || 0) + 1;
       seen.set(n, i);
-      walk(c, path + '/' + n + ((total.get(n) || 0) > 1 ? '[' + i + ']' : ''));
+      walk(c, path + '/' + n + (allIdx || (total.get(n) || 0) > 1 ? '[' + i + ']' : ''));
     }
   };
   walk(doc.documentElement, doc.documentElement.localName || doc.documentElement.nodeName);
@@ -72,11 +73,17 @@ export function xmlLeaves(text: string): Map<string, string> | null {
 export interface XmlDiffLine { path: string; a: string | null; b: string | null; }
 /** 2 つの管理ファイルの項目の違い (a: 今の値、b: 相手の値、無ければ null)。max 件まで。読めなければ null */
 export function xmlDiff(textA: string, textB: string, max = 50): { lines: XmlDiffLine[]; more: number } | null {
-  const a = xmlLeaves(textA), b = xmlLeaves(textB);
+  // 【修正 0.5571】道筋はどちらの文書でも [何番目] を付けてそろえ、見せるときにどちらにも 2 つ目の無い要素の [1] を外す。0.5561 までは
+  // 文書ごとに「兄弟が 2 つ以上なら [何番目]」としたので、片方で 1 つ・相手で 2 つの要素 (図面情報を 1 枚足した訂正など) は、
+  // 1 つ目の中身が同じでも道筋が違い、全部の項目が「無い」と「足された」の両方に並んだ
+  const a = xmlLeaves(textA, true), b = xmlLeaves(textB, true);
   if (!a || !b) return null;
+  const multi = new Set<string>();
+  for (const m of [a, b]) for (const k of m.keys()) for (let r = /\[(\d+)\]/g, x; (x = r.exec(k));) if (x[1] !== '1') multi.add(k.slice(0, x.index));
+  const show = (k: string) => k.replace(/\[1\]/g, (all, at: number) => multi.has(k.slice(0, at)) ? all : '');
   const lines: XmlDiffLine[] = [];
   let more = 0;
-  const push = (l: XmlDiffLine) => { if (lines.length < max) lines.push(l); else more++; };
+  const push = (l: XmlDiffLine) => { if (lines.length < max) lines.push({ ...l, path: show(l.path) }); else more++; };
   for (const [k, v] of a) { const w = b.get(k); if (w === undefined) push({ path: k, a: v, b: null }); else if (w !== v) push({ path: k, a: v, b: w }); }
   for (const [k, w] of b) if (!a.has(k)) push({ path: k, a: null, b: w });
   return { lines, more };
