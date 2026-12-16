@@ -328,7 +328,11 @@ export function splitSheetData(text: string, pieceChars: number): { shell: strin
 export interface XlScanCell { a: [string, string][]; v: string | null; is: string | null }
 export interface XlScanRow { a: [string, string][]; cells: XlScanCell[] }
 const XML_ENT: Record<string, string> = { lt: '<', gt: '>', amp: '&', quot: '"', apos: "'" };
+// 【追加 0.5221】XML に書けない字 (制御文字・FFFE・FFFF) がそのまま入っていれば DOMParser が誤りにするので、文字のまま読まない
+// (0.5181・0.5201 は読んで値にした。対になっていないサロゲートは TextDecoder で読んだ文字には現れないので見ない)
+const XML_BAD_CHAR = /[\x00-\x08\x0B\x0C\x0E-\x1F\uFFFE\uFFFF]/;
 function xmlUnescape(raw: string): string | null {
+  if (XML_BAD_CHAR.test(raw)) return null;
   const t = raw.indexOf('\r') >= 0 ? raw.replace(/\r\n?/g, '\n') : raw;
   let amp = t.indexOf('&');
   if (amp < 0) return t;
@@ -379,6 +383,8 @@ export function scanSheetRows(body: string): XlScanRow[] | null {
       i = end + 1;
       const v = xmlUnescape(raw.indexOf('\t') >= 0 || raw.indexOf('\n') >= 0 || raw.indexOf('\r') >= 0 ? raw.replace(/\r\n?/g, '\n').replace(/[\t\n]/g, ' ') : raw);
       if (v === null) return null;
+      // 【追加 0.5221】同じ名前の属性が 2 つあれば DOMParser は誤りにする (0.5181・0.5201 は先の値で読んだ)
+      for (const o of out) if (o[0] === name) return null;
       out.push([name, v]);
     }
     return out;
@@ -428,7 +434,7 @@ export function scanSheetRows(body: string): XlScanRow[] | null {
         const e = SCAN_TAG.exec(body);
         if (t === null || !e || e[1] !== '/' || e[2] !== name || e[3] || e[4]) return null;
         pos = SCAN_TAG.lastIndex;
-        const u = xmlUnescape(t);
+        const u = t.indexOf(']]>') >= 0 ? null : xmlUnescape(t);   // 【追加 0.5221】本文の ]]> は XML の誤り
         if (u === null) return null;
         text = u;
       } else if (m[3] && !attrs(m[3])) return null;
@@ -445,7 +451,7 @@ export function scanSheetRows(body: string): XlScanRow[] | null {
         const e = SCAN_TAG.exec(body);
         if (t === null || !e || e[1] !== '/' || e[2] !== 't' || e[3] || e[4]) return null;
         pos = SCAN_TAG.lastIndex;
-        const u = xmlUnescape(t);
+        const u = t.indexOf(']]>') >= 0 ? null : xmlUnescape(t);   // 【追加 0.5221】本文の ]]> は XML の誤り
         if (u === null) return null;
         text = u;
       }
