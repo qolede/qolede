@@ -16,7 +16,7 @@
 // 名前空間の接頭辞は書き手で変わりうるので、要素も属性も局所名で見る。試験用の DOM (happy-dom) は属性の
 // localName に接頭辞を付けたまま返すので、属性は接頭辞を落として比べる (odfAttr)。
 // =================================================================================================
-import { ODS_CELLS, ODS_FRAMES, ODS_MATERIAL_REPEAT, SHEET_COLS, SHEET_LINKS, SHEET_MERGE_COLS, SHEET_MERGE_ROWS, SHEET_ROWS } from '../common/limits';
+import { ODS_CELLS, ODS_FRAMES, ODS_MATERIAL_REPEAT, SHEET_COLS, SHEET_LINKS, SHEET_ROWS } from '../common/limits';
 import { ignored } from '../common/ignore';
 import { base64ToBytes } from '../common/base64';   // 【追加 0.1821】
 import { EMU_PER_PX, OfficeError, cleanFont, hex6, makeMedia, mediaFromBytes, ooxmlNum, parseXml, propDate, safeUrl } from './prelude';
@@ -673,7 +673,8 @@ function readOdsTable(t: Element, set: OdsStyleSet, X: XfTable, mdw: number, cfg
         if (formula) cell.f = odfFormulaText(formula);
         built.set(col, cell);
         if (any) hasContent = true;
-        if (spanC > 1 || spanR > 1) rowMerges.push({ c: col, sr: Math.min(spanR, SHEET_MERGE_ROWS), sc: Math.min(spanC, SHEET_MERGE_COLS) });
+        // 【修正 0.5551】結合の範囲はシートの端で抑えるだけにする (大きすぎる結合は xlsx と同じく表 sheet-view が使わない。XML スプレッドシートと同じ直し)
+        if (spanC > 1 || spanR > 1) rowMerges.push({ c: col, sr: Math.min(spanR, SHEET_ROWS), sc: Math.min(spanC, SHEET_COLS) });
         if (ct.link) rowLinks.push([col, ct.link]);
         for (const fr of frames) anchors.push({ el: fr, r, c: col });
       }

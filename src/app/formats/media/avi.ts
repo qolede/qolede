@@ -67,7 +67,9 @@ function readHdrl(b: Uint8Array, info: AviInfo) {
   const walk = (s: number, e: number, cur: AviStream | null) => {
     for (let p = s; p + 8 <= e;) {
       const id = fourcc(b, p), size = u32(b, p + 4), d = p + 8;
-      if (id === 'LIST' && fourcc(b, d) === 'strl') {
+      // 【修正 0.5551】strl は hdrl の直下にだけ置く (strl の中の strl はたどらない)。0.5541 までは入れ子をそのまま呼び返してたどり、
+      // strl を何十万段も重ねた見出しで「Maximum call stack size exceeded」になった (再生できない動画の方式の名前が出なかった)
+      if (id === 'LIST' && fourcc(b, d) === 'strl' && !cur) {
         const st: AviStream = { type: '', handler: '', compression: '', scale: 1, rate: 0 };
         walk(d + 4, Math.min(e, d + size), st);
         if (st.type) info.streams.push(st);
