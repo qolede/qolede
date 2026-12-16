@@ -279,14 +279,24 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
     };
     // 【追加 0.5321】先に、どの参照も前に書いてある (または自分を指す) かを見る。そうなら深さ優先で並べても順は変わらないので並べ直さない。
     //   今の SXF の P21 はこの形で、20 万図形 (80 万インスタンス) の P21 で並べ直しに 0.6 秒かかっていた (スタックの枠と状態の表を作る分)
-    const seen = new Set<number>();
+    // 【変更 0.5481】番号が書いた順に増えている (今の SXF の P21 はそう) なら、前に書いてあるのは「自分より小さい番号」と同じなので、
+    //   見た番号の表 (Set、80 万個) を作らずに比べる。増えていなければ今までどおり表で見る
+    let up = true, last = -Infinity;
+    for (const id of map.keys()) { if (!(id > last)) { up = false; break; } last = id; }
     let forward = false;
-    for (const inst of map.values()) {
-      for (const r of refsOf(inst)) if (r !== inst.id && !seen.has(r) && map.has(r)) { forward = true; break; }
-      if (forward) break;
-      seen.add(inst.id);
+    if (up) {
+      for (const inst of map.values()) {
+        for (const r of refsOf(inst)) if (r > inst.id && map.has(r)) { forward = true; break; }
+        if (forward) break;
+      }
+    } else {
+      const seen = new Set<number>();
+      for (const inst of map.values()) {
+        for (const r of refsOf(inst)) if (r !== inst.id && !seen.has(r) && map.has(r)) { forward = true; break; }
+        if (forward) break;
+        seen.add(inst.id);
+      }
     }
-    seen.clear();
     if (!forward) return;
     const order: P21Instance[] = [];
     const state = new Map<number, number>();   // 1 = 調べている、2 = 出した
@@ -1333,7 +1343,16 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
   // -------------------------------------------------------------------------------------------------
   static resolveCartesianPoint(ps: string[]) {
     if (ps.length < 2) return null;
-    const pts = ps[1].replace(/[()]/g, '').split(',');
+    // 【変更 0.5481】ふつうの形 ((x,y) か (x,y,z)。括弧は両端の 1 組だけ) は、括弧を消した写しと split の配列を作らずに読む (20 万図形の P21 で 40 万回)。
+    //   値は下の書き方と同じ (split の欄を parseFloat するのと、カンマの間を parseFloat するのは同じ)
+    const s = ps[1], e = s.length - 1;
+    if (s.charCodeAt(0) === 40 && s.charCodeAt(e) === 41 && s.indexOf('(', 1) < 0 && s.indexOf(')') === e) {
+      const c1 = s.indexOf(',');
+      if (c1 < 0) return null;
+      const c2 = s.indexOf(',', c1 + 1);
+      return new Point2D(parseFloat(s.slice(1, c1)), parseFloat(s.slice(c1 + 1, c2 < 0 ? e : c2)));
+    }
+    const pts = s.replace(/[()]/g, '').split(',');
     return pts.length >= 2 ? new Point2D(parseFloat(pts[0]), parseFloat(pts[1])) : null;
   }
   // -------------------------------------------------------------------------------------------------
