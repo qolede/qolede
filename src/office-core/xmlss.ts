@@ -9,7 +9,7 @@
 // 画像・グラフ・条件付き書式・コメントはこの形式に入らない (グラフは保存のときに落ちる)。
 // 0.1136 までは、ただの XML として木で出していた (内蔵の読み取りは「対応していません」と断った)。
 // =================================================================================================
-import { SHEET_COLS, SHEET_LINKS, SHEET_MERGE_COLS, SHEET_MERGE_ROWS, SHEET_ROWS, XMLSS_CELLS } from '../common/limits';
+import { ODS_MATERIAL_REPEAT, SHEET_COLS, SHEET_LINKS, SHEET_ROWS, XMLSS_CELLS } from '../common/limits';
 import { OfficeError, cleanFont, hex6, ooxmlNum, parseXml, propDate, safeUrl } from './prelude';
 import { maxDigitWidth } from './sheet-view';
 import type { DocProps } from './cfb';
@@ -343,12 +343,21 @@ function readTable(ws: Element, opt: Element | null, xfFor: (id: string | null) 
         built.set(c, cell);
         cells++;
       }
-      if (across || down) sh.merges.push({ r1: r, c1: c, r2: r + Math.min(down, SHEET_MERGE_ROWS), c2: c + Math.min(across, SHEET_MERGE_COLS) });
+      // 【修正 0.5551】結合の範囲はシートの端で抑えるだけにする (大きすぎる結合は xlsx と同じく表 sheet-view が使わない)。0.5541 までは
+      // 10 万行・2,000 列に縮めて残したので、列全体を結合した (ss:MergeDown="1048575") シートに空の行が 10 万行並んだ
+      if (across || down) sh.merges.push({ r1: r, c1: c, r2: Math.min(SHEET_ROWS, r + down), c2: Math.min(SHEET_COLS, c + across) });
       const href = safeUrl(sa(ce, 'HRef'));
       if (href && sh.links.size < SHEET_LINKS) sh.links.set(r + ',' + c, href);
     }
+    // 【修正 0.5551】セルの無い行の繰り返し (ss:Span) は ODS と同じく 1,024 行まで並べ、残りは 1 つの続いた行 (rowRuns) にする。
+    // 0.5541 までは高さだけの行を Span の数だけ 1 行ずつ作り、ss:Span="1048575" の 1 行で 100 万行・数百 MB になった
+    const custom = ht !== null || hidden;
     for (let i = 0; i <= span; i++) {
-      if (built.size || ht !== null || hidden) sh.rows.set(r + i, { ht, hidden, s: rowStyle ? xfFor(rowStyle) : null, cells: i === 0 ? built : new Map(built) } as XlRow);
+      if (built.size || (custom && i < ODS_MATERIAL_REPEAT)) sh.rows.set(r + i, { ht, hidden, s: rowStyle ? xfFor(rowStyle) : null, cells: i === 0 ? built : new Map(built) } as XlRow);
+      else {
+        if (custom) (sh.rowRuns || (sh.rowRuns = [])).push({ r1: r + i, r2: r + span, ht, hidden });
+        break;
+      }
       if (i > 0) cells += built.size;
       if (cells > XMLSS_CELLS) break;
     }

@@ -249,8 +249,9 @@ describe('細工した表 (N1)', () => {
     if (!load) throw new Error('シートが読めない');
     const sh: any = await load();
     expect(Date.now() - t0).toBeLessThan(10000);
-    expect(sh.merges[0].c2 - sh.merges[0].c1 + 1).toBeLessThanOrEqual(2000);
-    expect(sh.merges[0].r2 - sh.merges[0].r1 + 1).toBeLessThanOrEqual(100000);
+    // 【変更 0.5551】結合はシートの端 (16,384 列・1,048,576 行) で抑える。大きすぎる結合は表 (sheet-view) が使わない (xlsx と同じ)
+    expect(sh.merges[0].c2 - sh.merges[0].c1 + 1).toBeLessThanOrEqual(16384);
+    expect(sh.merges[0].r2 - sh.merges[0].r1 + 1).toBeLessThanOrEqual(1048576);
     // 中身のある行の繰り返しは、シートのセルの数の上限 (ODS_CELLS) まで並べる (0.820 から。それまでは 1,024 回)
     expect(sh.rows.size * 1024).toBeLessThanOrEqual(ODS_CELLS + 2 * 1024);
     expect(sh.rows.get(2).cells.size).toBeLessThanOrEqual(1024);
