@@ -147,16 +147,14 @@ describe('R2 PDF の文字から事実を拾う所を速く (PdfFacts.scan)', ()
 // ---------------------------------------------------------------------------------------------------------------
 describe('R3 SVG の解析をレイヤの欄と信憑性確認で分け合う (SvgParse)', () => {
   const text = '<svg xmlns="http://www.w3.org/2000/svg"><g id="a" style="display:none"><rect width="1" height="1"/></g></svg>';
-  test('同じファイル・同じ文字なら、解析した文書の写しを返す (書き換えても次に渡すものに及ばない)', () => {
+  // 【変更 0.5181】同じ文書をそのまま返す (読むだけの共有。書き換える側が自分で写す。0.5161 までは毎回写しを返した)
+  test('同じファイル・同じ文字なら、解析した文書をそのまま返す (読むだけの共有)', () => {
     SvgParse.clear();
     const f = new Blob([text]);
     const d1 = SvgParse.parse(f, text);
-    d1.querySelector('#a')!.setAttribute('style', 'display:inline');
     const d2 = SvgParse.parse(f, text);
-    expect(d2).not.toBe(d1);
-    expect(d2.querySelector('#a')!.getAttribute('style')).toBe('display:none');
-    const d3 = SvgParse.parse(f, text);
-    expect(new XMLSerializer().serializeToString(d3)).toBe(new XMLSerializer().serializeToString(new DOMParser().parseFromString(text, 'image/svg+xml')));
+    expect(d2).toBe(d1);
+    expect(new XMLSerializer().serializeToString(d2)).toBe(new XMLSerializer().serializeToString(new DOMParser().parseFromString(text, 'image/svg+xml')));
   });
   test('別のファイル・別の文字 (読んだ文字コードが違うなど)・ファイル無しは解析し直す', () => {
     SvgParse.clear();
