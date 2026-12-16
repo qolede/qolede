@@ -1,6 +1,6 @@
 import { bundled, bundledBlobUrl, bundledDataUrl, bundledWasmUrl, importBundled } from '../../../common/bundled-code';   // 【追加 0.566】
 import type { BundledSource, BundledUrl } from '../../../common/bundled-code';
-import { OOXML_LIB_IMPORT_DEPTH } from '../../../common/limits';   // 【変更 0.516】上限は台帳から
+import { OOXML_LIB_IMPORT_DEPTH, OOXML_LIB_SHEET_CELLS } from '../../../common/limits';   // 【変更 0.516】上限は台帳から
 import { pageEl } from '../../base/prelude';
 import { whenParsed } from '../../../common/dom-parsed';
 import { bytesToBase64, unpackGzipBase64 } from '../../../common/base64';   // 【追加 0.1241】
@@ -35,6 +35,16 @@ export const OoxmlLib = {
   isLimit(e: unknown) {
     const x = e as { name?: unknown; message?: unknown } | null;
     return !!x && (x.name === 'OoxmlResourceLimitError' || /resource limit exceeded/i.test(String(x.message || '')));
+  },
+  /**
+   * 【追加 0.5181】ライブラリに渡す前に、上限を超えると分かっている xlsx か (最初に出すシートの値のあるセルの数、OfficeCore.sniff の
+   * firstSheetValues)。超えるなら、ライブラリが断ったときと同じ形の例外を返す (isLimit が真)。開くときと縮小画像で使う
+   */
+  limitBefore(sn: { kind?: string | null; firstSheetValues?: number } | null | undefined): Error | null {
+    if (!sn || sn.kind !== 'xlsx' || !((sn.firstSheetValues || 0) > OOXML_LIB_SHEET_CELLS)) return null;
+    const x = new Error('resource limit exceeded (値のあるセル ' + sn.firstSheetValues + ' 個)');
+    x.name = 'OoxmlResourceLimitError';
+    return x;
   },
   // 【追加 0.184】HTML に埋め込んだライブラリ (id="qd-ooxml-pack") を展開して QdOoxmlFiles にする。
   // 中身: [見出しの長さ 4 バイト][見出し JSON {名前: {t, o, n}}][部品の本文をつなげたもの] を gzip → base64。

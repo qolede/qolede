@@ -1,4 +1,4 @@
-import { SHEET_COLS, SHEET_LINKS, SHEET_ROWS, XLSX_SHEET_PIECE_CHARS, XLSX_SHEET_SPLIT_BYTES } from '../common/limits';   // 【変更 0.516】上限は台帳から
+import { OOXML_LIB_PRECOUNT_BYTES, SHEET_COLS, SHEET_LINKS, SHEET_ROWS, XLSX_SHEET_PIECE_CHARS, XLSX_SHEET_SPLIT_BYTES } from '../common/limits';   // 【変更 0.516】上限は台帳から
 import { OfficeError, ooxmlAll, ooxmlAttr, hex6, ooxmlChild, ooxmlChildren, makeMedia, mixHex, ooxmlNum, onOff, parseTheme, parseXml, ooxmlPath, readRels, relOfType, ooxmlRelId, safeUrl, ooxmlText, xlColor } from './prelude';
 import { unescapeX } from '../common/ooxml-escape';   // 【変更 0.3481】prelude から移した
 import { NumFmt } from './numfmt';
@@ -181,6 +181,31 @@ export async function readXlsx(z: OfficeZip, info: { urls: OfficeUrls }): Promis
   return { format: 'xlsx', date1904, sheets, active, xfs: styles.xfs, defaultFont: styles.defaultFont, theme };
 }
 
+/**
+ * 【追加 0.5181】開いて最初に出すシート (readXlsx と同じ選び方: activeTab、見えていなければ最初の見えるシート) の、値のあるセル
+ * (<v> と <is>) の数。シートの XML が OOXML_LIB_PRECOUNT_BYTES より小さければ数えずに 0。表示用ライブラリの上限を超えるかを、ライブラリに
+ * 渡す前に見るため (超える xlsx はライブラリが 80 万セルで 4 秒ほど読んでから断っていた)。値のあるセルの数は、ライブラリが数えるセルの数より
+ * 多くならない (下から見積もる) ので、これが上限を超えればライブラリは必ず断る
+ */
+export async function xlsxFirstSheetValues(z: OfficeZip, wbPart: string, wbDoc: Document): Promise<number> {
+  const rels = await readRels(z, wbPart);
+  const list = ooxmlAll(wbDoc, 'sheet').map(sh => { const id = ooxmlRelId(sh); return { state: ooxmlAttr(sh, 'state') || 'visible', rel: id ? rels.get(id) : undefined }; });
+  let active = ooxmlNum(ooxmlAttr(ooxmlAll(wbDoc, 'workbookView')[0], 'activeTab'), 0);
+  if (!list[active] || list[active].state !== 'visible') active = Math.max(0, list.findIndex(s => s.state === 'visible'));
+  const r = list[active]?.rel;
+  if (!r || r.external || r.type !== 'worksheet' || z.size(r.target) < OOXML_LIB_PRECOUNT_BYTES) return 0;
+  const u8 = await z.bytes(r.target);
+  return u8 ? countValueCells(u8) : 0;
+}
+/** 【追加 0.5181】シートの XML (バイト列) の '<v>' と '<is>' の数 (値のあるセルの数) */
+export function countValueCells(u8: Uint8Array): number {
+  let n = 0;
+  for (let i = u8.indexOf(0x3C); i >= 0 && i + 3 < u8.length; i = u8.indexOf(0x3C, i + 1)) {
+    const a = u8[i + 1], b = u8[i + 2];
+    if ((a === 0x76 && b === 0x3E) || (a === 0x69 && b === 0x73 && u8[i + 3] === 0x3E)) n++;
+  }
+  return n;
+}
 // 文字列 (si / is)。書式付きなら runs に分けて持つ。ふりがな (rPh) は本文に入れない。
 function readRichText(si: Element, theme: OfficeTheme | null, indexed: (string | null)[] | null): XlRichText {
   const rs = ooxmlChildren(si, 'r');
@@ -304,21 +329,31 @@ export interface XlScanCell { a: [string, string][]; v: string | null; is: strin
 export interface XlScanRow { a: [string, string][]; cells: XlScanCell[] }
 const XML_ENT: Record<string, string> = { lt: '<', gt: '>', amp: '&', quot: '"', apos: "'" };
 function xmlUnescape(raw: string): string | null {
-  let t = raw.indexOf('\r') >= 0 ? raw.replace(/\r\n?/g, '\n') : raw;
-  if (t.indexOf('&') < 0) return t;
-  let bad = false;
-  t = t.replace(/&(#x[0-9A-Fa-f]+|#[0-9]+|[A-Za-z]+);|&/g, (m, e: string | undefined) => {
-    if (!e) { bad = true; return m; }
-    if (e[0] !== '#') { const c = XML_ENT[e]; if (c === undefined) bad = true; return c ?? m; }
-    const n = e[1] === 'x' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
-    // XML 1.0 の文字だけ (\t・\n・\r・0x20 以上、サロゲート・FFFE・FFFF を除く)。それ以外は DOMParser が誤りにする
-    if (!(n === 9 || n === 10 || n === 13 || (n >= 0x20 && n <= 0xD7FF) || (n >= 0xE000 && n <= 0xFFFD) || (n >= 0x10000 && n <= 0x10FFFF))) { bad = true; return m; }
-    return String.fromCodePoint(n);
-  });
-  return bad ? null : t;
+  const t = raw.indexOf('\r') >= 0 ? raw.replace(/\r\n?/g, '\n') : raw;
+  let amp = t.indexOf('&');
+  if (amp < 0) return t;
+  let out = '', last = 0;
+  for (; amp >= 0; amp = t.indexOf('&', last)) {
+    const semi = t.indexOf(';', amp + 1);
+    if (semi < 0) return null;
+    const e = t.slice(amp + 1, semi);
+    let c: string | undefined;
+    if (e.charCodeAt(0) === 35) {   // #
+      const hex = e.charCodeAt(1) === 120;   // x
+      const digits = e.slice(hex ? 2 : 1);
+      if (!digits || !(hex ? /^[0-9A-Fa-f]+$/ : /^[0-9]+$/).test(digits)) return null;
+      const n = parseInt(digits, hex ? 16 : 10);
+      // XML 1.0 の文字だけ (\t・\n・\r・0x20 以上、サロゲート・FFFE・FFFF を除く)。それ以外は DOMParser が誤りにする
+      if (!(n === 9 || n === 10 || n === 13 || (n >= 0x20 && n <= 0xD7FF) || (n >= 0xE000 && n <= 0xFFFD) || (n >= 0x10000 && n <= 0x10FFFF))) return null;
+      c = String.fromCodePoint(n);
+    } else c = XML_ENT[e];
+    if (c === undefined) return null;
+    out += t.slice(last, amp) + c;
+    last = semi + 1;
+  }
+  return out + t.slice(last);
 }
 const SCAN_TAG = /<(\/?)([A-Za-z_][\w.-]*)((?:\s+[A-Za-z_][\w.:-]*\s*=\s*(?:"[^"<]*"|'[^'<]*'))*)\s*(\/?)>/y;
-const SCAN_ATTR = /([A-Za-z_][\w.:-]*)\s*=\s*(?:"([^"<]*)"|'([^'<]*)')/g;
 const SCAN_WS = /^[ \t\r\n]*$/;
 /** 試験で DOMParser の読み方と比べるための切り替え (いつもは true) */
 export const XlsxScan = { on: true };
@@ -326,16 +361,25 @@ export function scanSheetRows(body: string): XlScanRow[] | null {
   const rows: XlScanRow[] = [];
   let pos = 0, depth = 0;   // 0: 行の外、1: 行、2: セル、3: <is>
   let row: XlScanRow | null = null, cell: XlScanCell | null = null, tSeen = false;
+  // 属性の並び (SCAN_TAG が形を確かめた後の文字。名前 = "値" か '値' が空白で並ぶ)
   const attrs = (src: string): [string, string][] | null => {
     const out: [string, string][] = [];
-    if (!src) return out;
-    SCAN_ATTR.lastIndex = 0;
-    for (let m; (m = SCAN_ATTR.exec(src));) {
-      if (m[1].startsWith('xmlns')) return null;   // 名前空間を宣言し直すものは DOMParser に任せる
-      const raw = m[2] ?? m[3] ?? '';
-      const v = xmlUnescape(/[\t\n\r]/.test(raw) ? raw.replace(/\r\n?/g, '\n').replace(/[\t\n]/g, ' ') : raw);
+    for (let i = 0, n = src.length; i < n;) {
+      let c = src.charCodeAt(i);
+      if (c === 32 || c === 9 || c === 10 || c === 13) { i++; continue; }
+      const eq = src.indexOf('=', i);
+      if (eq < 0) return null;
+      const name = src.slice(i, eq).trimEnd();
+      if (name.startsWith('xmlns')) return null;   // 名前空間を宣言し直すものは DOMParser に任せる
+      i = eq + 1;
+      while ((c = src.charCodeAt(i)) === 32 || c === 9 || c === 10 || c === 13) i++;
+      const end = src.indexOf(c === 34 ? '"' : "'", i + 1);
+      if ((c !== 34 && c !== 39) || end < 0) return null;
+      const raw = src.slice(i + 1, end);
+      i = end + 1;
+      const v = xmlUnescape(raw.indexOf('\t') >= 0 || raw.indexOf('\n') >= 0 || raw.indexOf('\r') >= 0 ? raw.replace(/\r\n?/g, '\n').replace(/[\t\n]/g, ' ') : raw);
       if (v === null) return null;
-      out.push([m[1], v]);
+      out.push([name, v]);
     }
     return out;
   };

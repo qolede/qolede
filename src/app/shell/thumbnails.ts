@@ -1472,6 +1472,8 @@ async function renderOfficeThumbnail(fileData: FileRec, canvas: ThumbCanvas, px:
       bmp = await OfficeThumb.builtin(file, buf, size, stale);
     } else if (!bmp) {
       try {
+        const over = OoxmlLib.limitBefore(sn);   // 【追加 0.5181】上限を超えると分かっている xlsx はライブラリに渡さない (断られたときと同じく省く)
+        if (over) throw over;
         bmp = await OfficeThumb.bitmap(sn.kind, buf.slice(0), size, stale);
       } catch (e) {
         const missing = /見つかりません/.test(String(errMessage(e)));
