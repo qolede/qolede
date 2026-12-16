@@ -46,6 +46,11 @@ const open = async (how) => {
       document.getElementById('start-screen').dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
     }, zip.toString('base64'));
   }
+  // 【変更 0.5221】0.1118 から暗号化した中身があると合言葉を聞く画面が出る。「合言葉なしで続ける」を押す (0.5201 まではここで待ち続けて時間切れ)
+  const skip = page.locator('dialog.qd-pw-dialog button[value="skip"]');
+  await skip.waitFor({ timeout: 30000 });
+  check(how + ': 合言葉を聞く', true);
+  await skip.click();
   await page.waitForFunction(() => getComputedStyle(document.getElementById('start-screen')).display === 'none', null, { timeout: 30000 });
   await page.waitForTimeout(800);
   return { ctx, page };
@@ -55,7 +60,8 @@ try {
     const { ctx, page } = await open(how);
     const names = await page.evaluate(() => [(document.getElementById('file-tree') || document.body).textContent]);
     console.log('   ' + how, JSON.stringify(names));
-    check(how + ': ツリーに中身が出る', ['INDEX_C.XML', 'OTHRS', 'ORG001', 'PHOTO', 'chkres.txt'].every(n => names[0].includes(n)));
+    // 【変更 0.5221】管理ファイルの XML は既定でツリーに出さない (設定「管理ファイルもツリーと一覧に出す」) ので INDEX_C.XML は見ない
+    check(how + ': ツリーに中身が出る', ['OTHRS', 'ORG001', 'PHOTO', 'chkres.txt'].every(n => names[0].includes(n)));
     check(how + ': 根の名前 (管理ファイルの工事件名か ZIP の名前)', /試験工事|納品物_試験/.test(names[0]));
     await page.evaluate(() => window.EDelivViewer.jumpToFileName('memo.txt'));
     await page.waitForTimeout(600);

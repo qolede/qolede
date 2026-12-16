@@ -192,7 +192,10 @@ export function mtextBackground(mt: CadMtext, flags: number, scale: number, fill
   const lines = mt.plainText().split('\n');
   // 【変更 0.3434】行の数は折り返し (幅 41) を入れて数える (描く側と同じ組み版。字の幅は見積もり)
   const n = mt.refW > 0 ? Math.max(lines.length, layoutMtext(mt.paragraphs(), { h: mt.h, width: mt.refW, spacing: 1, hAlign: 1, measure: estimateMeasure }).lines) : lines.length;
-  const h = mt.h, W = mt.refW > 0 ? mt.refW : Math.max(...lines.map(l => Array.from(l).length)) * h * 0.8;
+  // 【変更 0.5221】いちばん長い行は 1 つずつ比べて取る。Math.max(...並び) は行が十数万を超えると RangeError になり、図面の読み込みが止まった
+  let longest = 0;
+  if (!(mt.refW > 0)) for (const l of lines) { let n = 0; for (const _ of l) n++; if (n > longest) longest = n; }
+  const h = mt.h, W = mt.refW > 0 ? mt.refW : longest * h * 0.8;
   const H = h + (n - 1) * h * 5 / 3 * (mt.spacing || 1);
   const ap = mt.ap >= 1 && mt.ap <= 9 ? mt.ap : 1, col = (ap - 1) % 3, row = Math.floor((ap - 1) / 3);
   const a = (mt.rot || 0) * Math.PI / 180, c = Math.cos(a), s = Math.sin(a), o = mt.pos;
