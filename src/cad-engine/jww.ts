@@ -10,6 +10,7 @@ import { SxfAnnot } from './sxf-annot';   // 【追加 0.4101】点の矢印・�
 import { SxfConstants } from './sxf-constants';   // 【追加 0.758】SXF の拡張線色の標準 16 色
 import { colorrefHex } from '../common/color';   // 【追加 0.1951】
 import { Jww25dBuilder, type Jww25dLabel } from './jww-25d';   // 【追加 0.4303】2.5D の立体の線
+import { trimEndChars } from '../common/text-clip';
 /** 【追加 0.1031】版 700 の同梱画像 1 つ (名前は書かれたまま。.gz で終わるものは圧縮した中身) */
 export interface JwwImage { name: string; data: Uint8Array }
 // =================================================================================================
@@ -63,7 +64,7 @@ function observeText(ev: JwwTextEvidence, b: Uint8Array, cp932: string) {
 export function prefersUtf8(ev: JwwTextEvidence) {
   return ev.nonAscii > 0 && ev.utf8Valid === ev.nonAscii && (ev.seq >= 3 || ev.anomalies > 0);
 }
-const trimNul = (s: string) => s.replace(/\0+$/, '');
+const trimNul = (s: string) => trimEndChars(s, '\0');   // 【変更 0.5241】/\0+$/ は途中の長い 0 の並びで字数の 2 乗になった (common/text-clip)
 /** 【追加 0.1033】見出しから読んだもの (JwwReader.readHeader) */
 export interface JwwHeaderInfo {
   colors: JwwColors | null; layerNames: string[]; groupNames: string[]; end: number; ev: JwwTextEvidence;

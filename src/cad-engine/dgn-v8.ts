@@ -8,6 +8,7 @@ import { dgnDefaultColors, DGN_LW_BASE_MM, DGN_LW_PX_PER_MM, DgnV7Reader, dgnWei
 import { cadCurvePoints, cadEllipseEntity } from './cad-curves';   // 【変更 0.1010】0.1009 までは dgn-v7
 import { inflateRaw } from './inflate-raw';   // 【変更 0.1491】TypeScript の展開
 import { decodeShortText } from '../common/text-encoding';   // 【追加 0.2501】
+import { trimEndChars } from '../common/text-clip';
 
 type Xy = [number, number];
 const u32 = (b: Uint8Array, o: number) => (b[o] | (b[o + 1] << 8) | (b[o + 2] << 16) | (b[o + 3] << 24)) >>> 0;
@@ -125,7 +126,7 @@ const zlib = (b: Uint8Array, off: number) => {
 
 /** 8 ビットの文字は UTF-8 → cp932 → Windows-1252 の順に試す。日本語の図面を優先する */
 export function decodeDgn8Text(raw: Uint8Array) {
-  const clean = (s: string) => s.replace(/\0+$/, '');
+  const clean = (s: string) => trimEndChars(s, '\0');   // 【変更 0.5241】正規表現は途中の長い 0 の並びで字数の 2 乗
   if (raw[0] === 0xff && raw[1] === 0xfd) return clean(new TextDecoder('utf-16le').decode(raw.subarray(2)));
   if (raw[0] === 0xff && raw[1] === 0xfe && raw[2] === 1 && raw[3] === 0) raw = raw.subarray(4);
   else if (raw[0] === 0xff && raw[1] === 0xfe) return clean(new TextDecoder('utf-16le').decode(raw.subarray(2)));

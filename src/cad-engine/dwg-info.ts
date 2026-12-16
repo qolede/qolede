@@ -11,6 +11,8 @@
 
 import { DWG_INFO_CHARS, DWG_INFO_PROPS } from '../common/limits';
 
+const DWG_VERSION_TEXT_MAX = 256;   // 【追加 0.5241】AppInfo の版の字として形を見る長さの上限
+
 export interface DwgFileInfo {
   title?: string; subject?: string; author?: string; keywords?: string; comments?: string;
   lastSavedBy?: string; revision?: string; hyperlinkBase?: string;
@@ -84,7 +86,9 @@ export function readDwgAppInfo(u8: Uint8Array, ver: number, dec: TextDecoder | n
         r.skip(16);
         const t = r.t16();
         if (/<ProductInformation\b/i.test(t)) product = t;
-        else if (!version && /^[\w®() .-]*\d+(\.\w+)+[\w() .-]*$/.test(t)) version = t;
+        // 【変更 0.5241】版の字は短い (「AutoCAD 2018」などの数十字) ので 256 字までだけ形を見る。この形は「1.1.1…」「1.a1.a1…」のような
+        //   字で調べる手間が字数の 3 乗で増え、上限の 4,096 字 (DWG_INFO_CHARS) では 1 つで約 3 秒、8 つで 20 秒を超えて図面の読み込みが止まった
+        else if (!version && t.length <= DWG_VERSION_TEXT_MAX && /^[\w®() .-]*\d+(\.\w+)+[\w() .-]*$/.test(t)) version = t;
       }
     } else {
       const r = new InfoReader(u8, ver, dec);

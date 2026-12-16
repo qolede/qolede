@@ -13,3 +13,14 @@ export function clipText(s: string, max: number, mark = '…'): string {
   if (e > 0) { const c = s.charCodeAt(e - 1); if (c >= 0xd800 && c <= 0xdbff) e--; }
   return s.slice(0, e) + mark;
 }
+
+/**
+ * 【追加 0.5241】終わりに続く chars の字 (例 '\0'、'\0 ') を除く。s.replace(/\0+$/, '') と同じ結果で、手間は字数に比例する。
+ * 正規表現の /X+$/ は、終わりでない所に X の長い並びがあると、並びの 1 字ごとに終わりまで調べ直すので字数の 2 乗になる
+ * (途中に 0 が 10 万字並ぶと 3 秒)。壊れた図面・.dbf で 0 で埋まった所を長い文字として読むと止まるおそれがあった
+ */
+export function trimEndChars(s: string, chars: string): string {
+  let e = s.length;
+  while (e > 0 && chars.indexOf(s[e - 1]) >= 0) e--;
+  return e === s.length ? s : s.slice(0, e);
+}
