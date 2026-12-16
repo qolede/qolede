@@ -45,7 +45,18 @@ export interface OfficeInfo {
 // ここは右ペインへの出し入れ・シートの切り替え (内蔵の表示のみ。ライブラリの Excel は
 // 自前のシート見出しを持つ)・拡大縮小を受け持つ。
 // =================================================================================================
-const A4_RATIO = 297 / 210;   // 【追加 0.4021】A4 の縦横の比 (長い 1 ページを全体・高さに合わせるときの高さ)
+const A4_RATIO = 297 / 210;
+/** 【追加 0.5451】縦のスクロールバーの幅 (重ねて出す画面では 0)。1 度だけ測る */
+let sbWidth = -1;
+function scrollbarWidth(): number {
+  if (sbWidth >= 0) return sbWidth;
+  const d = document.createElement('div');
+  d.style.cssText = 'position:absolute;top:-9999px;width:100px;height:100px;overflow:scroll;visibility:hidden';
+  document.body.appendChild(d);
+  sbWidth = Math.max(0, d.offsetWidth - d.clientWidth);
+  d.remove();
+  return sbWidth;
+}   // 【追加 0.4021】A4 の縦横の比 (長い 1 ページを全体・高さに合わせるときの高さ)
 const OfficeView_ = {
   // 【変更 0.386】表示の部品は使うときに引く (無ければどの部品が無いかを出す)
   get el() { return pageEl('view-office'); },
@@ -338,6 +349,7 @@ const OfficeView_ = {
         box.className = 'ofd-doc';
         el.appendChild(box);
         OfficeView.content = box;
+        const paneW = el.clientWidth - scrollbarWidth(), paneH = el.clientHeight;   // 【追加 0.5451】中身を入れる前の欄の大きさ (prefit で使う。入れた後に測ると文書全体を並べる)。長い文書は縦のスクロールバーの分が減る
         await doc.render(box, { stale });
         if (stale()) return;
         const c = OfficeView.infoCache.get(fileOf(fileData));
@@ -353,7 +365,7 @@ const OfficeView_ = {
         const pk = InitialFit.pick('office'), fit = pk.mode;
         const paged = !!box.querySelector('.ofd-page');
         if (paged && (fit === '1' || fit === 'scale')) { OfficeView.setZoom(fit === 'scale' ? pk.scale : 1); OfficeView.fitMode = null; }
-        else if (paged && fit !== 'auto') OfficeView.fit(fit);
+        else if (paged && fit !== 'auto') { OfficeView.prefit(fit, paneW, paneH); OfficeView.fit(fit); }
         else {
           const w = box.scrollWidth, avail = el.clientWidth;
           if (w > avail && avail > 100) OfficeView.setZoom(Math.max(0.25, (avail - 4) / w));
@@ -536,6 +548,23 @@ const OfficeView_ = {
     }
     OfficeView.setZoom(OfficeView.zoom * f);
   },
+  /**
+   * 【追加 0.5451】並べる前に、合わせる倍率を用紙の幅 (style の width) から見込んで先に付けておく。fit は文書を並べて測り、倍率を変えると
+   * 書式の計算と並べをもう一度する。1 万行の表の Word で、開くときの止まり 5.8 秒のうち約 1 秒がこの 2 度目だった。
+   * 見込みは「長い文書 (縦のスクロールバーが出て、高さは A4 の比で切る)」のとき (paneW はスクロールバーの幅を引いたもの)。外れたら fit が今までどおり付け直す
+   */
+  prefit(mode: string, paneW: number, paneH: number) {
+    const c = OfficeView.content;
+    const page = c?.querySelector<HTMLElement>('.ofd-page');
+    if (!c || !page || page.classList.contains('ofd-vert') || !/px$/.test(page.style.width)) return;
+    const W = Math.round(parseFloat(page.style.width));
+    if (!(W > 0) || !(paneW > 0) || !(paneH > 0)) return;
+    const zw = (paneW - 4) / (W + 32), zh = (paneH - 4) / (W * A4_RATIO + 32);
+    const z = Math.max(0.25, Math.min(4, mode === 'width' ? zw : (mode === 'height' ? zh : Math.min(zw, zh))));
+    if (!Number.isFinite(z)) return;
+    OfficeView.zoom = z;
+    c.style.zoom = z === 1 ? '' : String(z);
+  },
   fit(mode: string) {
     const lib = OfficeView.lib;
     OfficeView.fitMode = mode === 'width' || mode === 'height' ? mode : 'both';   // 【追加 0.921】最後に合わせた方 (前のファイルを引き継ぐときに使う)
@@ -558,7 +587,8 @@ const OfficeView_ = {
     const zw = (el.clientWidth - 4) / fw, zh = (el.clientHeight - 4) / fh;
     let z = mode === 'width' ? zw : (mode === 'height' ? zh : Math.min(zw, zh));
     if (!page && mode !== 'height') z = Math.min(z, Math.max(1, z0));
-    OfficeView.setZoom(z);
+    // 【変更 0.5451】今の倍率と同じなら付け直さない (prefit の見込みが当たったとき。付け直すと文書全体の書式の計算と並べが走る)
+    if (Math.abs(Math.max(0.25, Math.min(4, z)) - z0) > 1e-9) OfficeView.setZoom(z);
     if (mode !== 'width') el.scrollTop = 0;
   },
   // ライブラリの表示を合わせる。ページ全体のときは、ページの端が切れないよう少し小さくする
