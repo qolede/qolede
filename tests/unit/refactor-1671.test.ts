@@ -42,7 +42,8 @@ describe('0.1671 SXF の引数の並びは p21-text の p21ParamList に 1 つ',
     expect(p21ParamList("1,/* c,d */2")).toEqual(['1', '2']);
   });
   test('括弧の深さで分ける繰り返しを書くのは p21-text だけ', () => {
-    const hits = srcFiles.filter(f => /c === ',' && depth === 0/.test(fs.readFileSync(f, 'utf8'))).map(rel).sort();
+    // 【変更 0.5441】p21-text は字の符号で比べる (c === 44 /* , */) ようになった。どちらの書き方も探す
+    const hits = srcFiles.filter(f => /c === (?:','|44 \/\* , \*\/) && depth === 0/.test(fs.readFileSync(f, 'utf8'))).map(rel).sort();
     expect(hits).toEqual(['cad-engine/p21-text.ts']);
   });
   test('SFC の stripQuotes・unquote は p21-text と同じ結果', () => {

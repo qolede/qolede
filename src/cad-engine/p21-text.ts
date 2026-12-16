@@ -67,70 +67,66 @@ export function p21DecodeStepString(s: string, iso = false, bs = false) {
 // sxfQuoting は SXF の \'…\' で囲む文字 (SFC のフィーチャコメントと P21 の SXF 構造化の注釈)。
 // 0.1670 までは P21Reader.parseParamList と SfcReader.parseParams に同じ処理が 1 つずつあった (中身は変えずに 1 つにした)
 export function p21ParamList(s: string, sxfQuoting = false): string[] {
+  // 【変更 0.5441】1 文字ずつ current += c で足さず、そのまま写す区間 [seg, i) を覚えて、書き換えの要る所 (注釈・閉じの \'・文字の中の '') と
+  //   区切りの「,」でだけ切り出す (速さ 3 回目。20 万図形の SFC で、引数の並びを分ける所が読みの 2 割だった)。分け方・返す値は同じ
   const result: string[] = [];
+  const n = s.length;
   let depth = 0,
     current = '',
+    seg = 0,
     inString = false,
-    sxfStr = false;
-  for (let i = 0; i < s.length; i++) {
-    const c = s[i];
-    if (!inString && c === '/' && i + 1 < s.length && s[i + 1] === '*') {
+    sxfStr = false,
+    i = 0;
+  for (; i < n; i++) {
+    const c = s.charCodeAt(i);
+    if (c === 47 /* / */ && !inString && i + 1 < n && s.charCodeAt(i + 1) === 42 /* * */) {
       const end = s.indexOf('*/', i + 2);
       if (end >= 0) {
+        current += s.slice(seg, i);
         i = end + 1;
+        seg = i + 1;
         continue;
       }
     }
-    if (sxfQuoting && c === '\\' && i + 1 < s.length && s[i + 1] === "'") {
+    if (c === 92 /* \ */ && sxfQuoting && i + 1 < n && s.charCodeAt(i + 1) === 39) {
       // 【変更 0.2321】\' で始めた文字は、\' の後に空白と「,」か「)」(または終わり) が続くときだけ閉じる (zumen と同じ)。
       //   0.2281 までは中の \' をすべて閉じとみなし、さらに素の ' でも閉じていたので、角度の寸法 \'33°41'24"\' などで
       //   残りの引数がずれた (国交省の見本 D2VP001Z・D0PF002Z)
       if (inString && sxfStr) {
         let j = i + 2;
-        while (j < s.length && (s[j] === ' ' || s[j] === '\t' || s[j] === '\r' || s[j] === '\n')) j++;
-        if (j < s.length && s[j] !== ',' && s[j] !== ')') {
-          current += "\\'";
-          i++;
+        while (j < n) { const d = s.charCodeAt(j); if (d !== 32 && d !== 9 && d !== 13 && d !== 10) break; j++; }
+        if (j < n && s.charCodeAt(j) !== 44 && s.charCodeAt(j) !== 41) {
+          i++;   // \' のまま写す
           continue;
         }
       }
       inString = !inString;
       sxfStr = inString;
-      current += "'";
+      current += s.slice(seg, i) + "'";   // \' を ' に
       i++;
+      seg = i + 1;
       continue;
     }
-    if (sxfStr && c === "'") {   // 【追加 0.2321】\'…\' の中の素の ' は文字 (分・フィートの印など)
-      current += c;
+    if (c === 39 /* ' */) {
+      if (sxfStr) continue;   // 【追加 0.2321】\'…\' の中の素の ' は文字 (分・フィートの印など)
+      if (i + 1 < n && s.charCodeAt(i + 1) === 39) {
+        if (inString) { current += s.slice(seg, i) + "'"; seg = i + 2; }   // 文字の中の '' は ' に (外の '' はそのまま)
+        i++;
+        continue;
+      }
+      inString = !inString;
       continue;
     }
-    if (c === "'" && i + 1 < s.length && s[i + 1] === "'") {
-      current += inString ? "'" : "''";
-      i++;
-      continue;
-    }
-    if (c === "'" && !inString) {
-      inString = true;
-      current += c;
-    } else if (c === "'" && inString) {
-      inString = false;
-      current += c;
-    } else if (inString) {
-      current += c;
-    } else if (c === '(') {
-      depth++;
-      current += c;
-    } else if (c === ')') {
-      depth--;
-      if (depth < 0) break;
-      current += c;
-    } else if (c === ',' && depth === 0) {
-      result.push(current.trim());
+    if (inString) continue;
+    if (c === 40 /* ( */) depth++;
+    else if (c === 41 /* ) */) { depth--; if (depth < 0) break; }
+    else if (c === 44 /* , */ && depth === 0) {
+      result.push((current + s.slice(seg, i)).trim());
       current = '';
-    } else {
-      current += c;
+      seg = i + 1;
     }
   }
+  current += s.slice(seg, Math.min(i, n));
   if (current.trim() !== '') result.push(current.trim());
   return result;
 }
@@ -152,4 +148,21 @@ export function sxfFeatureMatch(s: string): RegExpExecArray | null {
     if (m) return m;
   }
   return null;
+}
+
+/**
+ * 【追加 0.5441】from から見て、引用符 ('…') の外にある最初の ; の位置 (無ければ s.length)。
+ * 0.5431 までは 1 字ずつ ' で内外を切り替えて探していた。次の ' と ; を indexOf で探して飛ぶ (見つけた位置は追い越すまで使い、同じ所を 2 度探さない)
+ */
+export function p21StatementEnd(s: string, from: number): number {
+  const n = s.length;
+  let at = from, sc = -2, q = -2;
+  for (;;) {
+    if (sc !== -1 && sc < at) sc = s.indexOf(';', at);
+    if (q !== -1 && q < at) q = s.indexOf("'", at);
+    if (q < 0 || (sc >= 0 && sc < q)) return sc < 0 ? n : sc;
+    const q2 = s.indexOf("'", q + 1);   // 引用符の中は閉じる ' まで飛ばす
+    if (q2 < 0) return n;
+    at = q2 + 1;
+  }
 }
