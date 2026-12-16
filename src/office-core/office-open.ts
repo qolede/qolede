@@ -19,7 +19,7 @@ import { cleanMath, findMath, mathDoc } from './odf-math';   // 【追加 0.855�
 import type { OdtDoc } from './odt';
 import { readCfb, readOoxmlProps, readSummaryInfo } from './cfb';
 import { NumFmt } from './numfmt';
-import { readXlsx } from './xlsx';
+import { readXlsx, xlsxFirstSheetValues } from './xlsx';
 import { readXls } from './xls';
 import { SheetView } from './sheet-view';
 import { DocxDoc } from './docx';
@@ -44,7 +44,7 @@ import { openMpp, openMspdi, oldProjectVersion } from './mpp/index';   // 【追
 export async function sniffOfficeFile(buf: ArrayBuffer) {
   const head = new Uint8Array(buf, 0, Math.min(4, buf.byteLength));
   if (!(head[0] === 0x50 && head[1] === 0x4B)) return { zip: false };
-  const out: { zip: boolean; kind: string | null; info: DocProps; sheets: { name: string; state: string; kind: string }[] | null; mainSize: number; odf?: string } = { zip: true, kind: null, info: {}, sheets: null, mainSize: 0 };   // 【変更 0.394】mainSize: 本文の部品の大きさ。【変更 0.614】odf: OpenDocument の種類 (ods・odt・odp …)
+  const out: { zip: boolean; kind: string | null; info: DocProps; sheets: { name: string; state: string; kind: string }[] | null; mainSize: number; odf?: string; firstSheetValues?: number } = { zip: true, kind: null, info: {}, sheets: null, mainSize: 0 };   // 【変更 0.394】mainSize: 本文の部品の大きさ。【変更 0.614】odf: OpenDocument の種類 (ods・odt・odp …)
   try {
     const z = await openZip(buf);
     // 【追加 0.614】OpenDocument (ods など)。kind は null のまま (表示用ライブラリには渡さず、内蔵の読み取りで開く)
@@ -62,6 +62,8 @@ export async function sniffOfficeFile(buf: ArrayBuffer) {
       out.kind = 'xlsx';
       const wb = await z.xml(main || 'xl/workbook.xml');
       if (wb) out.sheets = ooxmlAll(wb, 'sheet').map(s => ({ name: ooxmlAttr(s, 'name') || '', state: ooxmlAttr(s, 'state') || 'visible', kind: 'sheet' }));
+      // 【追加 0.5181】最初に出すシートの値のあるセルの数 (大きなシートだけ数える。表示用ライブラリの上限を超えるか)
+      if (wb) { try { out.firstSheetValues = await xlsxFirstSheetValues(z, main || 'xl/workbook.xml', wb); } catch (e) { ignored('数えられなければライブラリに任せる', e); } }
     } else if (/^word\//.test(main) || (!main && z.has('word/document.xml'))) { out.kind = 'docx'; out.mainSize = z.size(main || 'word/document.xml'); }
     else if (/^ppt\//.test(main) || (!main && z.has('ppt/presentation.xml'))) out.kind = 'pptx';
   } catch (e) { /* 種類が分からなければ内蔵の読み取りに任せる */ }

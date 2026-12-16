@@ -137,7 +137,7 @@ const OfficeView_ = {
       cancel: () => { if (stale()) return; OfficeView.dispose(); el.style.display = 'none'; showUnsupported('文書の読み込みを中止しました。', true); },   // 図面の中止 (0.1791) と同じ文と「読み直す」
     } : {});
     busy.el.classList.add('oc-loading');   // 【変更 0.864】待ちの表示を共通の型に (外すのは el を空にしたとき)
-    let buf: ArrayBuffer, sn: { zip?: boolean; kind?: string | null; info?: any; sheets?: any; mainSize?: number; odf?: string };
+    let buf: ArrayBuffer, sn: { zip?: boolean; kind?: string | null; info?: any; sheets?: any; mainSize?: number; odf?: string; firstSheetValues?: number };
     let flat = '';   // 【追加 0.1136】フラット XML なら flat-docx・flat-pptx・flat-xlsx (形式の名前に使う)
     let flatOdf: ArrayBuffer | null = null;   // 【追加 0.3381】1 つの XML の OpenDocument の元のバイト列 (ライブラリで開けなかったときは、これを内蔵の読み取りで開く)。【変更 0.3382】odg・odm を組み直したときも
     let standIn = '';   // 【追加 0.3382】odp・odt の形に組み直した odg・odm の元の種類 (形式の名前に使う)
@@ -220,6 +220,10 @@ const OfficeView_ = {
         // 本文の大きな docx は、ライブラリを使わずに内蔵の表示にする (1 MB を超えると 30 秒を超えた)
         const max = OfficeView.LIB_MAX_MAIN[libKind];
         if (max && (sn.mainSize || 0) > max) { const x = new Error('大きな文書のため'); x.name = 'LibTooBig'; throw x; }
+        // 【追加 0.5181】最初に出すシートの値のあるセルがライブラリの上限を超える xlsx は、初めから内蔵の読み取りにする (ライブラリが読み終えて
+        //   断るのを待たない。80 万セルで約 4 秒)。知らせはライブラリが断ったときと同じ (LIMIT_NOTE)
+        const over = !legacy && !odf ? OoxmlLib.limitBefore(sn) : null;
+        if (over) throw over;
         // 【追加 0.904】読み込みが済んだ後で届いた「上限を超えた」の知らせ (別のシートへ切り替えたときなど) でも、内蔵の読み取りに切り替える (P5)
         const onLimit = (e: unknown) => {
           if (libStale()) return;
