@@ -46,6 +46,7 @@ export interface JtdxPageSetup {
   colGapRawMm?: number;   // 【追加 0.1201】1002 の 3 つ目のマスクのビット 6 の段の間 (mm。無ければ 0)。縦書きの段組で使う
   // 【変更 0.1019】0.267〜0.1018 の pageNumber (下の中央のページ番号だけ) を、柱 (ヘッダー・フッター) の一覧 headers と開始ページ番号 pageStart に替えた
   headers: JtdxHeader[]; pageStart: number;
+  defaultFont?: number;   // 【追加 0.7372】文書の既定の書体 (1006 のビット 1 の書体の番号。/Font の番号)。書体を指していない字はこの書体で書く
 }
 /** 【追加 0.1019】柱 (ヘッダー・フッター) 1 つ。place: 場所 1〜9 (2・3 は上、ほかは下。2 と 3・6 と 7 がそろうと奇数ページと偶数ページ)、
  *  align: 0 左・1 中央・2 右、distMm: 用紙の端から文字の端まで (mm)、blocks: /Header の place − 1 番の中身 (headerTexts が入れる。"?" がページ番号) */
@@ -776,7 +777,7 @@ function pageSetup(b: Uint8Array | null): JtdxPageSetup | null {
     }
     return { f, next: i };
   };
-  const s: { paper: number[]; margins: number[]; halfChars: number; lines: number; font: number; vertical: boolean; colGap?: number; colGap3?: number; pageStart?: number; columns?: number } =
+  const s: { paper: number[]; margins: number[]; halfChars: number; lines: number; font: number; vertical: boolean; defaultFont?: number; colGap?: number; colGap3?: number; pageStart?: number; columns?: number } =
     { paper: [21000, 29700], margins: [3000, 3000, 3000, 3000], halfChars: 80, lines: 40, font: 370, vertical: false };
   const headers: JtdxHeader[] = [], headerAlign = new Map<number, number>();   // 【追加 0.1019】
   for (const [tag, p] of recs) {
@@ -817,9 +818,12 @@ function pageSetup(b: Uint8Array | null): JtdxPageSetup | null {
         const v = be16(p, p[0] & 1 ? 2 : 1);
         if (v !== null && v > 0) s.lines = v;
       }
-    } else if (tag === 0x1006 && p.length && p[0] & 1) {
-      const v = be32(p, 1);
-      if (v !== null && v > 0) s.font = v;
+    } else if (tag === 0x1006 && p.length) {
+      if (p[0] & 1) { const v = be32(p, 1); if (v !== null && v > 0) s.font = v; }
+      // 【追加 0.7372】ビット 1・2 は u16 の書体の番号 2 つ (ibisOffice の観察。コードは写していない)。1 つ目を文書の既定の書体にする。
+      //   作者の手元の見本で、一太郎から印刷した PDF のある 569 文書のうち、既定が ＭＳ 明朝 以外の文書 (HG教科書体・ＭＳ ゴシック・
+      //   ＭＳ Ｐ明朝・HG創英角ﾎﾟｯﾌﾟ体 など 39) は、書体を指していない字がすべてその書体で印刷されていた (ｼｽﾃﾑ明朝 は ＭＳ 明朝 で印刷)
+      if (p[0] & 2) { const v = be16(p, p[0] & 1 ? 5 : 1); if (v !== null) s.defaultFont = v; }
     } else if ((tag & 0xf0ff) === 0x3006 && (tag >> 8 & 15) >= 1 && (tag >> 8 & 15) <= 9 && p.length >= 3 && p[0] === 3) {
       // 【変更 0.1019】柱 (ヘッダー・フッター) の場所 k (1〜9) の 3k06。03・マスク (中身なし)・マスク: bit0 u8 = 出す (1)、bit1 u8、
       // bit2 が立つものは出さない、bit3 u16 = 用紙の端からの距離 1/100 mm。ezpzfile-jtd 0.5.11 (page.rs) の読み方。0.267〜0.1018 は
@@ -867,7 +871,8 @@ function pageSetup(b: Uint8Array | null): JtdxPageSetup | null {
     columns, colGapMm,   // 【追加 0.273】
     colGapRawMm: s.colGap3 != null ? Math.min(s.colGap3, 10000) / 100 : 0,
     vertical: s.vertical,
-    headers: headers.sort((a, b) => a.place - b.place), pageStart   // 【変更 0.1019】0.267〜0.1018 は pageNumber
+    headers: headers.sort((a, b) => a.place - b.place), pageStart,   // 【変更 0.1019】0.267〜0.1018 は pageNumber
+    ...(s.defaultFont !== undefined ? { defaultFont: s.defaultFont } : {})   // 【追加 0.7372】
   };
 }
 // 【変更 0.1019】/Header → 柱の中身。本文と同じブロック格納庫で、サブの番号 k − 1 が場所 k の柱 (ezpzfile-jtd 0.5.11)。

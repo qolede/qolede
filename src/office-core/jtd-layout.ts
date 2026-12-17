@@ -98,6 +98,10 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
   };
   const hasNotes = !!fm?.footnotes?.length;   // 【追加 0.1025】
   const fontNames = (fm && fm.fonts) || new Map();   // 【追加 0.261】書体の番号 → 書体名
+  // 【追加 0.7372】文書の既定の書体 (1006)。書体を指していない字に効くよう用紙に付ける。ｼｽﾃﾑ明朝 などの一太郎の仮の名前は、
+  //   一太郎も ＭＳ 明朝 などで印刷するので付けない (今までどおり明朝)
+  const docFace: string | undefined = ps?.defaultFont !== undefined ? fontNames.get(ps.defaultFont) : undefined;
+  const docFont = docFace && !/^ｼｽﾃﾑ/.test(docFace) ? fontStack([docFace]) : '';
   const maxH = ps ? Math.max(200, paperH - padT - padB - 175) : JTD_MAX_H;
   // 【変更 0.5301】文書の上の注意書き (再現の範囲・改行位置・ページ割り・近似など) はやめ、起動画面の「表示について」にまとめた (作者の決定)。
   // シートの案内と、読み取れなかった物の知らせ (model.warnings) だけを出す
@@ -125,6 +129,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
     pg.style.padding = padT + 'px ' + padR + 'px ' + padB + 'px ' + padL + 'px';
     if (ps) {
       pg.style.fontSize = ps.fontPt + 'pt';
+      if (docFont) pg.style.fontFamily = docFont;   // 【追加 0.7372】
       // 1 行の高さ = (用紙の高さ − 上下の余白) ÷ 行数。枠の y はこの行送りに乗っている (jtdviewer.html と同じ)
       pg.style.setProperty('--jtd-lh', pitchMm.toFixed(2) + 'mm');   // 【変更 0.275】縦書きは (用紙の幅 − 左右の余白) ÷ 行数
       // 字送り = (用紙の幅 − 左右の余白) ÷ 1 行の字数。文字の大きさとの差を字間にして、1 行に入る字数を一太郎に近づける。
