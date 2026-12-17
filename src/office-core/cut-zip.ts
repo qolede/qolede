@@ -32,3 +32,34 @@ export function cutZipNote(kept: number): string {
   return 'ファイルの後ろが欠けています (コピーやダウンロードが途中で切れたなど)。頭から読めた ' + kept.toLocaleString('ja-JP') +
     ' 個の部品だけで表示しているため、図・後ろのページやシートなどが抜けていることがあります。';
 }
+
+/** 【追加 0.8471】中身の部品のうち展開できない (CRC が合わない・圧縮が壊れた) ものを除いて、圧縮しない ZIP に組み直す。
+ *  壊れた部品が無い・全部壊れている・暗号化した部品がある・全体が大きすぎる (OFFICE_PART_BYTES) ときは null。
+ *  0.8461 までは、画像 1 つが壊れただけの docx・pptx・xlsx も「ZIP 書庫の中身の大きさが記録と合いません」で全体が開けなかった */
+export async function repairBrokenZip(buf: ArrayBuffer): Promise<{ zip: Uint8Array; kept: number; dropped: string[] } | null> {
+  let list;
+  try { list = ZipReader.listEntries(buf); } catch (e) { ignored('目次が読めなければ組み直さない', e); return null; }
+  if (!list.length || list.some(e => e.encrypted)) return null;
+  const files: { name: string; data: Uint8Array; mtime?: number }[] = [], dropped: string[] = [];
+  let total = 0;
+  for (const e of list) {
+    if (e.uSize > OFFICE_PART_BYTES) return null;
+    try {
+      const data = await ZipReader.extract(buf, e, 0, OFFICE_PART_BYTES);
+      total += data.length;
+      if (total > OFFICE_PART_BYTES) return null;
+      files.push({ name: e.name, data, mtime: e.mtime });
+    } catch (err) {
+      if ((err as { tooLarge?: boolean } | null)?.tooLarge) return null;
+      ignored('展開できない部品は除く (名前を知らせる)', err);
+      dropped.push(e.name);
+    }
+  }
+  if (!dropped.length || !files.length) return null;
+  return { zip: zipStored(files), kept: files.length, dropped };
+}
+/** 壊れた部品を除いたときの知らせ */
+export function brokenZipNote(dropped: string[]): string {
+  return '文書の中の部品のうち壊れている ' + dropped.length.toLocaleString('ja-JP') + ' 個 (' + dropped.slice(0, 3).join('・') + (dropped.length > 3 ? ' ほか' : '') +
+    ') を除いて表示しています。図や一部のページ・シートが抜けていることがあります。';
+}
