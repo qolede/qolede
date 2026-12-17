@@ -101,8 +101,8 @@ const W6_SPRM: Record<number, [number, number]> = {
   99: [2, 0x4A43], 100: [1, 0], 101: [2, 0], 102: [1, 0], 103: [-1, 0], 104: [1, 0x2A48], 105: [-1, 0], 106: [-1, 0], 107: [2, 0],
   108: [-1, 0], 109: [2, 0], 110: [2, 0], 117: [1, 0x0855], 118: [1, 0], 119: [1, 0], 120: [12, 0], 121: [2, 0], 122: [2, 0], 123: [2, 0],
   124: [2, 0], 131: [1, 0], 132: [1, 0], 133: [-1, 0], 136: [3, 0], 137: [3, 0], 138: [1, 0], 139: [1, 0], 140: [2, 0], 141: [2, 0],
-  142: [1, 0], 143: [1, 0], 144: [2, 0x500B], 145: [2, 0], 146: [1, 0], 147: [1, 0], 148: [2, 0], 149: [2, 0], 150: [1, 0], 151: [1, 0],
-  152: [1, 0], 153: [1, 0], 154: [2, 0], 155: [2, 0], 156: [2, 0], 157: [2, 0], 158: [1, 0], 159: [1, 0], 160: [2, 0], 161: [2, 0],
+  142: [1, 0], 143: [1, 0x300A], 144: [2, 0x500B], 145: [2, 0], 146: [1, 0], 147: [1, 0], 148: [2, 0], 149: [2, 0], 150: [1, 0], 151: [1, 0],
+  152: [1, 0], 153: [1, 0x3014], 154: [2, 0], 155: [2, 0], 156: [2, 0xB017], 157: [2, 0xB018], 158: [1, 0], 159: [1, 0], 160: [2, 0], 161: [2, 0],
   162: [1, 0], 164: [2, 0xB01F], 165: [2, 0xB020], 166: [2, 0xB021], 167: [2, 0xB022], 168: [2, 0x9023], 169: [2, 0x9024], 170: [2, 0],
   171: [2, 0], 182: [2, 0], 183: [2, 0], 184: [2, 0], 185: [1, 0], 186: [1, 0], 187: [12, 0], 188: [-2, 0], 189: [2, 0x9407], 190: [-2, 0xD608],
   191: [-1, 0xD609], 192: [4, 0], 193: [5, 0], 194: [4, 0], 195: [2, 0], 196: [4, 0], 197: [2, 0], 198: [2, 0], 199: [5, 0], 200: [4, 0],
@@ -546,6 +546,7 @@ export function readDoc(cfb0: Cfb, password?: string): DocModel {   // 【変更
 
   // ---- セクション (用紙) ----
   const sects: DocSect[] = [];
+  const ihdt6: number[] = [];
   const sed = pair(6);
   if (sed.lcb >= 16) {
     const n = Math.floor((sed.lcb - 4) / 16);
@@ -573,6 +574,8 @@ export function readDoc(cfb0: Cfb, password?: string): DocModel {   // 【変更
             case 0x300A: s.titlePg = wd[o] !== 0; break;
             case 0xB017: s.hdrTop = dv.getUint16(o, true); break;
             case 0xB018: s.ftrBottom = dv.getUint16(o, true); break;
+            // 【追加 0.7933】Word 6.0 / 95 のセクションが持つヘッダー・フッターの印 (sprmSGprfIhdt。Word 97 では使わない)
+            case 0x3014: if (w6) ihdt6[i] = wd[o]; break;
           }
         }
         if (s.pitchRaw && s.clm && s.clm !== 0) s.pitch = s.pitchRaw / 20;
@@ -601,23 +604,28 @@ export function readDoc(cfb0: Cfb, password?: string): DocModel {   // 【変更
   const cmtAt = new Map<number, number>();
   const comments: { author: string; initials: string; text: string }[] = [];
   const andRef = pair(4), andTxt = pair(5);
-  if (!w6 && ccp(4) > 0 && andRef.lcb >= 4 + 30 && andTxt.lcb >= 8) {
+  // 【追加 0.7933】Word 6.0 / 95 も読む: 記録は 20 バイト (頭文字は長さ 1 バイト + 9 バイト、作者の番号は 10 バイト目)、作者の名前は
+  // 長さ 1 バイトの文字列の並び (どちらも文書のコードページ)。litchi (Apache-2.0) の Word 6 の読み方を参考に自前で書いた
+  const atrd = w6 ? 20 : 30;
+  if (ccp(4) > 0 && andRef.lcb >= 4 + atrd && andTxt.lcb >= 8) {
     try {
       const owners: string[] = [];
       const ow = pair(36);
-      for (let q = ow.fc, k = 0; q + 2 <= ow.fc + ow.lcb && k < 0x10000; k++) {
+      for (let q = ow.fc, k = 0; q + (w6 ? 1 : 2) <= ow.fc + ow.lcb && k < 0x10000; k++) {
+        if (w6) { const n = tbl[q]; owners.push(cp6!.decode(tbl.subarray(q + 1, Math.min(ow.fc + ow.lcb, q + 1 + n)))); q += 1 + n; continue; }
         const n = tdv.getUint16(q, true);
         owners.push(UTF16.decode(tbl.subarray(q + 2, q + 2 + n * 2)));
         q += 2 + n * 2;
       }
-      const n = Math.floor((andRef.lcb - 4) / 34);
+      const n = Math.floor((andRef.lcb - 4) / (atrd + 4));
       const nt = Math.floor(andTxt.lcb / 4) - 1;
       const base = Math.min(allText.length, ccp(0) + ccp(1) + ccp(2) + ccp(3));
       for (let i = 0; i < n; i++) {
         const cp = tdv.getUint32(andRef.fc + i * 4, true);
-        const o = andRef.fc + (n + 1) * 4 + i * 30;
-        const ini = UTF16.decode(tbl.subarray(o + 2, o + 2 + Math.min(9, tdv.getUint16(o, true)) * 2)).trim();
-        const author = (owners[tdv.getUint16(o + 20, true)] || '').trim();
+        const o = andRef.fc + (n + 1) * 4 + i * atrd;
+        const ini = (w6 ? cp6!.decode(tbl.subarray(o + 1, o + 1 + Math.min(9, tbl[o])))
+          : UTF16.decode(tbl.subarray(o + 2, o + 2 + Math.min(9, tdv.getUint16(o, true)) * 2))).trim();
+        const author = (owners[tdv.getUint16(o + (w6 ? 10 : 20), true)] || '').trim();
         let text = '';
         if (i < nt) {
           const a = tdv.getUint32(andTxt.fc + i * 4, true), b = tdv.getUint32(andTxt.fc + (i + 1) * 4, true);
@@ -696,10 +704,11 @@ export function readDoc(cfb0: Cfb, password?: string): DocModel {   // 【変更
       if (eqDepth > 0) continue;
       // 【変更 0.3527】変更履歴で削除した文字も出さない (訂正後の本文。docx の w:del・RTF の \deleted と同じ)。0.3526 までは
       // 削除した文字と書き足した文字を続けて出した (「When」を「While」に直した所が「Whenile」)
+      // 【変更 0.7933】コメントの参照の印は隠し文字でも出す (Word 6.0 / 95 は「コメント参照」のスタイルが隠し文字。LibreOffice も出す)
+      if (ch === 0x05 && R.spec && !R.del) { const k = cmtAt.get(cp); if (k) { items.push({ cmt: k, R: R.vanish ? { ...R, vanish: false } : R }); lastKey = null; } continue; }   // 【追加 0.3534】
       if (R.vanish || R.del) continue;
       if (ch === 0x01 && R.pic !== null && R.spec) { items.push({ pic: R.pic }); lastKey = null; continue; }
       if (ch === 0x02 && R.spec) { items.push({ note: ++fnNo, R }); lastKey = null; continue; }
-      if (ch === 0x05 && R.spec) { const k = cmtAt.get(cp); if (k) { items.push({ cmt: k, R }); lastKey = null; } continue; }   // 【追加 0.3534】
       if (ch === 0x0C) { items.push({ page: true }); lastKey = null; continue; }
       if (ch === 0x08) { const sh = spaMap.get(cp); if (sh) { items.push({ shapes: sh }); lastKey = null; } continue; }
       if (ch === 0x0B || ch === 0x0E) { items.push({ br: true }); lastKey = null; continue; }
@@ -784,12 +793,15 @@ export function readDoc(cfb0: Cfb, password?: string): DocModel {   // 【変更
   // 脚注の区切り線など、その後ろはセクションごとに 6 つ (偶数ページのヘッダー・奇数ページのヘッダー・偶数のフッター・奇数のフッター・
   // 先頭ページのヘッダー・先頭のフッター)。空のものは前のセクションのものを引き継ぐ ([MS-DOC] 2.8.11、POI の HeaderStories)。
   // 0.3530 までは読まず、ページ番号・文書名などが出なかった。Word 6.0 / 95 は並びが違う (sprmSGprfIhdt で有るものだけ) のでまだ
+  // 【追加 0.7933】Word 6.0 / 95 の表は、文書 (DOP の 2 バイト目: 区切り線など) とセクション (sprmSGprfIhdt) の印が立つものだけを並べる。
+  // 印の順に当てはめて Word 97 と同じ並び (6 + セクションごとに 6) に広げる (litchi (Apache-2.0) の Word 6 の読み方を参考に自前で書いた)
   const hdd = pair(11);
-  if (!w6 && ccp(2) > 0 && hdd.lcb >= 8 + 6 * 4) {
+  if (ccp(2) > 0 && hdd.lcb >= (w6 ? 8 : 8 + 6 * 4)) {
     try {
-      const n = Math.floor(hdd.lcb / 4);
-      const cps: number[] = [];
-      for (let i = 0; i < n; i++) cps.push(tdv.getUint32(hdd.fc + i * 4, true));
+      let cps: number[] = [];
+      for (let i = 0; i < Math.floor(hdd.lcb / 4); i++) cps.push(tdv.getUint32(hdd.fc + i * 4, true));
+      if (w6) cps = expandHdd6(cps, ccp(2), pair(31).lcb >= 2 ? wd[pair(31).fc + 1] : 0, sects.map((_, i) => ihdt6[i] || 0));
+      const n = cps.length;
       const base = mainLen + ccp(1), end = Math.min(allText.length, base + ccp(2));
       const story = (k: number): DocPara[] | null => {
         if (k + 1 >= n) return null;
@@ -821,6 +833,12 @@ export function readDoc(cfb0: Cfb, password?: string): DocModel {   // 【変更
   if (ccp(6) > 0) txbx = plain(allText.slice(tbStart, tbStart + ccp(6))).map(s => s.trim()).filter(Boolean);
   // 【追加 0.1084】Word 6.0 / 95: バイトのままの文字を、コードページで読む
   // 【追加 0.3530】fExtChar の文書の 1 バイトの文字は、文字ごとの書体の文字セットで読む (分からなければ 1252)
+  // 【追加 0.7933】ヘッダー・フッターの段落 (前のセクションのものを引き継ぐと同じ段落が並ぶので 1 度ずつ)
+  const hdrParas = () => {
+    const set = new Set<DocPara>();
+    for (const s of sects) for (const ps of [s.hdr, s.ftr, s.hdrFirst, s.ftrFirst]) if (ps) for (const pa of ps) set.add(pa);
+    return set;
+  };
   const fontCp = new Map<string, TextDecoder>();
   if (ext6) for (const f of ffn6) { const cp = charsetCodepage(f.chs); if (cp && cp !== 1252) fontCp.set(cp6!.decode(f.name), codepageDecoder(cp)); }
   const decWest = new TextDecoder('windows-1252');
@@ -829,6 +847,8 @@ export function readDoc(cfb0: Cfb, password?: string): DocModel {   // 【変更
     // (分からなければ Windows-1252) で読み直す
     const fix = (pa: DocPara) => { for (const it of pa.items) if (it.text) it.text = decodeByteText(it.text, fontCp.get(it.R?.fA ?? '') ?? decWest); };
     for (const b of blocks) { if (b.para) fix(b.para); if (b.cells) for (const c of b.cells) for (const pa of c) fix(pa); }
+    for (const pa of hdrParas()) fix(pa);   // 【追加 0.7933】
+    for (const c of comments) c.text = decodeByteText(c.text, decWest);
     for (let i = 0; i < notes.length; i++) notes[i] = decodeByteText(notes[i], decWest);
     txbx = txbx.map(t => decodeByteText(t, decWest));
   }
@@ -836,6 +856,8 @@ export function readDoc(cfb0: Cfb, password?: string): DocModel {   // 【変更
     // Word 6.0 / 95 で本文が 1 バイトの文字の文書: 文書のコードページ (dec6) で読み直す
     const fix = (pa: DocPara) => { for (const it of pa.items) if (it.text) it.text = decodeByteText(it.text, dec6); };
     for (const b of blocks) { if (b.para) fix(b.para); if (b.cells) for (const c of b.cells) for (const pa of c) fix(pa); }
+    for (const pa of hdrParas()) fix(pa);   // 【追加 0.7933】
+    for (const c of comments) c.text = decodeByteText(c.text, dec6);
     for (let i = 0; i < notes.length; i++) notes[i] = decodeByteText(notes[i], dec6);
     txbx = txbx.map(t => decodeByteText(t, dec6));
   }
@@ -1582,4 +1604,22 @@ function renderDocTable(rows: DocBlock[], renderPara: DocRenderPara) {
   });
   table.appendChild(tbody);
   return table;
+}
+
+/** 【追加 0.7933】Word 6.0 / 95 のヘッダーの表 (印の立つ物語の始まりだけ) を、Word 97 の並び (区切り線 6 + セクションごとに 6、最後に 2 つ) に広げる。
+ * 印の無い所は前の物語の終わり (長さ 0) にする */
+export function expandHdd6(cps: number[], total: number, sepFlags: number, sectFlags: number[]): number[] {
+  const c = cps.map(x => Math.min(x >>> 0, Math.max(0, total - 1)));
+  const out: number[] = [];
+  let k = 0, cursor = 0;
+  for (const f of [sepFlags, ...sectFlags]) {
+    for (let bit = 0; bit < 6; bit++) {
+      if (!(f & (1 << bit)) || k + 1 >= c.length || c[k] < cursor || c[k + 1] < c[k]) { out.push(cursor); continue; }
+      out.push(c[k]);
+      cursor = c[k + 1];
+      k++;
+    }
+  }
+  out.push(Math.max(0, total - 1), total);
+  return out;
 }
