@@ -1,6 +1,7 @@
 import { FormatError, UserError, errName } from '../common/errors';   // 【追加 0.567】
 import { TIFF_DECODE_BYTES, TIFF_IFD_PAGES, TIFF_LZW_CODES, TIFF_PIXELS, TIFF_REDUCE_PIXELS, TIFF_TAG_VALUES, TIFF_TAG_VALUE_BUDGET } from '../common/limits';   // 【変更 0.516】上限は台帳から
 import { takeResult, withKernels } from '../common/kernels';   // 【追加 0.1598】CCITT・LZW の展開
+import type { KernelsExports, Placed } from '../common/kernels';   // 【追加 0.6185】色の変換
 
 /* =====================================================================================
  TiffDecoder — 電子成果品ビューワ内蔵 TIFF デコーダ (外部ライブラリ不要)
@@ -1343,31 +1344,34 @@ function colorToRgba(S: SampleSet, rgbaOut: Uint8Array, n: number) {
   // 【追加 0.977】YCbCr の既定の組 (Cb・Cr の黒が中央) が RGB に写し残されたものは見ない (YCbCr から RGB に直す道具が 532 を写すことがある。
   // そのまま使うと緑・青の下半分が 0 になる。libtiff は RGB で 532 を見ない)
   if (rbw && rbw[0] < rbw[2] && Math.abs(rbw[2] - 128) < 1 && Math.abs(rbw[4] - 128) < 1) rbw = null;
-  const expand = (v: number, k: number) => { if (!rbw || !(rbw[2 * k + 1] > rbw[2 * k])) return v; const t = Math.round((v - rbw[2 * k]) * 255 / (rbw[2 * k + 1] - rbw[2 * k])); return t < 0 ? 0 : t > 255 ? 255 : t; };
-  for (let i3 = 0; i3 < n; i3++) {
-    let r3 = expand(samples[i3 * spp], 0), g3 = expand(samples[i3 * spp + 1], 1), b3 = expand(samples[i3 * spp + 2], 2), a3 = hasAlpha ? samples[i3 * spp + 3] : 255;
-    if (premul && a3 > 0 && a3 < 255) { r3 = Math.min(255, Math.round(r3 * 255 / a3)); g3 = Math.min(255, Math.round(g3 * 255 / a3)); b3 = Math.min(255, Math.round(b3 * 255 / a3)); }
-    rgbaOut[i3 * 4] = r3;
-    rgbaOut[i3 * 4 + 1] = g3;
-    rgbaOut[i3 * 4 + 2] = b3;
-    rgbaOut[i3 * 4 + 3] = a3;
-  }
+  // 広げ方: 黒と白の値 (lo・hi) が hi > lo なら round((v − lo) × 255 / (hi − lo)) を 0〜255 に。そうでなければそのまま (rust/kernels の tiff_color)
+  // 【変更 0.6185】画素ごとの変換は rust/kernels (WebAssembly) の tiff_color (0.6184 までの TypeScript の繰り返しをそのまま写した。結果は 1 バイトも同じ)
+  const flags = (hasAlpha ? 1 : 0) | (premul ? 2 : 0) | (rbw ? 4 : 0);
+  const rb = new Float64Array(6);
+  if (rbw) rb.set(rbw.slice(0, 6));
+  byPixelRanges(samples, spp, rgbaOut, n, (k, put, d, count) => k.tiff_color(d, count, spp, flags, put(new Uint8Array(rb.buffer)).ptr));
 }
 // 灰色 (0 が白か黒か) を RGBA にする
 function grayToRgba(S: SampleSet, rgbaOut: Uint8Array, n: number) {
   const { samples, spp, extraSamples, photometric } = S;
-  const invert = (photometric === 0);
-  for (let i1 = 0; i1 < n; i1++) {
-    let g = samples[i1 * spp];
-    if (invert) g = 255 - g;
-    if (spp >= 2 && extraSamples[0] === 1) { const a1 = samples[i1 * spp + 1]; if (a1 > 0 && a1 < 255) g = Math.min(255, Math.round(g * 255 / a1)); }   // 【追加 0.953】M-4
-    rgbaOut[i1 * 4] = g;
-    rgbaOut[i1 * 4 + 1] = g;
-    rgbaOut[i1 * 4 + 2] = g;
-    // 【修正 0.860】グレーの 2 番目の標本を透明度にするのは、ExtraSamples が 1 (掛けた透明度) か 2 (掛けていない透明度) のときだけ。
-    //   0.859 までは値を見ず、0 (意味を決めていない補助の標本) でも透明度にしたので、補助の標本が 0 の絵は丸ごと透明になった (0.418 のレビュー T6)。
-    //   RGB の 4 番目は、libtiff と同じく 0 でも透明度として扱う (今までどおり)。
-    rgbaOut[i1 * 4 + 3] = (spp >= 2 && (extraSamples[0] === 1 || extraSamples[0] === 2)) ? samples[i1 * spp + 1] : 255;
+  // 【変更 0.6185】画素ごとの変換は rust/kernels (WebAssembly) の tiff_gray (0.6184 までの TypeScript の繰り返しをそのまま写した。結果は 1 バイトも同じ)。
+  //   2 番目の標本を透明度にするのは ExtraSamples が 1 (掛けた透明度) か 2 (掛けていない透明度) のときだけ (【修正 0.860】0.418 のレビュー T6)。掛けてあれば色を戻す (【追加 0.953】M-4)
+  const flags = (photometric === 0 ? 1 : 0) | (extraSamples[0] === 1 ? 2 : 0) | (extraSamples[0] === 1 || extraSamples[0] === 2 ? 4 : 0);
+  byPixelRanges(samples, spp, rgbaOut, n, (k, _put, d, count) => k.tiff_gray(d, count, spp, flags));
+}
+// 【追加 0.6185】画素の範囲を区切って計算の芯に渡し、RGBA を rgbaOut に写す。大きな絵 (数億画素) も、部品のメモリーには 1 回に
+//   標本 8 MB ほどと RGBA だけを置く (withKernels は部品が 32 MB を超えると使い捨てにするので、その内に収める)
+function byPixelRanges(samples: Uint8Array, spp: number, rgbaOut: Uint8Array, n: number,
+  call: (k: KernelsExports, put: (b: Uint8Array) => Placed, data: number, count: number) => void) {
+  const step = Math.max(1, Math.floor((8 << 20) / Math.max(spp, 4)));
+  for (let i = 0; i < n; i += step) {
+    const count = Math.min(step, n - i);
+    withKernels((k, put) => {
+      const d = put(samples.subarray(i * spp, (i + count) * spp));
+      call(k, put, d.ptr, count);
+      rgbaOut.set(new Uint8Array(k.memory.buffer, k.result_ptr() >>> 0, k.result_len() >>> 0), i * 4);
+      k.result_clear();
+    });
   }
 }
 
@@ -1616,7 +1620,7 @@ export const TiffDecoder = {
   decode: decode,
   pageCount: (buffer: ArrayBuffer) => listPages(buffer).length,
   // テスト用に内部関数も公開する
-  _internal: { decodeCCITT: decodeCCITT, decodeLZW: decodeLZW, decodePackBits: decodePackBits, inflate: inflate, jpegSize: jpegSize, decodeThunder: decodeThunder, decodeNext: decodeNext, jpegFrame: jpegFrame, jpegWithAdobe: jpegWithAdobe, ojpegHeader: ojpegHeader, applyPredictor: applyPredictor }   // 【変更 0.975】試験のため (applyPredictor は 0.6182)
+  _internal: { decodeCCITT: decodeCCITT, decodeLZW: decodeLZW, decodePackBits: decodePackBits, inflate: inflate, jpegSize: jpegSize, decodeThunder: decodeThunder, decodeNext: decodeNext, jpegFrame: jpegFrame, jpegWithAdobe: jpegWithAdobe, ojpegHeader: ojpegHeader, applyPredictor: applyPredictor, colorToRgba: colorToRgba, grayToRgba: grayToRgba }   // 【変更 0.975】試験のため (applyPredictor は 0.6182、colorToRgba・grayToRgba は 0.6185)
 };
 // 【追加 0.685】PDFium で描く経路 (tiff-pdf.ts・本体の formats/image/tiff-queue) が、ページの一覧と諸元をこのデコーダーと同じものにするために使う
 export { listPages, pageInfo };
