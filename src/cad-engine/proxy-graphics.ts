@@ -372,11 +372,25 @@ export function proxyGraphicsEntities(u: Uint8Array, base: EntityProperties, opt
 }
 
 /** DXF の群 (92 の大きさの後ろの 310 の 16 進の行) から代理図形のバイト列を取り出す。無ければ null */
-export function proxyBytesFromDxf(codes: { code: number; value: string }[]): Uint8Array | null {
+export function proxyBytesFromDxf(codes: { code: number; value: string; bin?: Uint8Array }[]): Uint8Array | null {
   let i = codes.findIndex(c => c.code === 92);
   if (i < 0) return null;
   const n = parseInt(codes[i].value, 10);
   if (!(n >= 8 && n <= 0x7FFFFFFF)) return null;
+  // 【追加 0.8311】バイナリ DXF の 310 はバイトのまま持つ (DxfBinCode)。16 進の文字を経ずにつなぐ (結果は下の文字の道と同じ)
+  if (codes[i + 1]?.bin) {
+    const bins: Uint8Array[] = [];
+    let got = 0;
+    for (let k = i + 1; k < codes.length && got < n; k++) {
+      const b = codes[k].bin;
+      if (codes[k].code !== 310 || !b) break;
+      bins.push(b); got += b.length;
+    }
+    if (got < 8) return null;
+    const u = new Uint8Array(Math.min(n, got));
+    for (let o = 0, k = 0; o < u.length; k++) { const b = bins[k].subarray(0, u.length - o); u.set(b, o); o += b.length; }
+    return looksLikeProxyGraphics(u) ? u : null;
+  }
   const parts: string[] = [];
   let have = 0;
   for (i++; i < codes.length && have < n * 2; i++) {

@@ -24,7 +24,22 @@ import { buildMline } from './mline';   // 【追加 0.4161】多重線スタイ
 import type { MlineElement, MlineStyle, MlineVertex } from './mline';
 import type { DwgFileInfo } from './dwg-info';   // 【追加 0.4611】DXF のファイルの情報も同じ形
 // 【追加 0.318】型。グループコードと値の組
-export interface DxfCode { code: number; value: string; }
+export interface DxfCode { code: number; value: string; bin?: Uint8Array; }
+/**
+ * 【追加 0.8311】バイナリ DXF の長さつきのバイト列 (代理図形・ACIS の 310) の組。値の 16 進の文字は読まれたときに作る (value)。
+ *   読む所 (parseAcds・proxyBytesFromDxf) は bin のバイトをそのまま使う。0.8310 までは 1 組ごとに 16 進の文字を作り、使う所で
+ *   バイトに戻していた。3D Gas station.dxf (14 MB) では 7.8 万組・990 万バイトで、字句の読み 0.2 秒の 4 分の 3 がこの文字づくりだった
+ */
+export class DxfBinCode implements DxfCode {
+  declare code: number;
+  declare bin: Uint8Array;
+  constructor(code: number, bin: Uint8Array) { this.code = code; this.bin = bin; }
+  get value(): string {
+    const h: string[] = new Array(this.bin.length);
+    for (let i = 0; i < h.length; i++) h[i] = HEX2[this.bin[i]];
+    return h.join('');
+  }
+}
 /** 【追加 0.1089】バイトの 16 進 2 桁 (大文字) */
 const DXF_CHUNK_BYTES = 4 << 20;   // 【追加 0.6346】テキストの DXF を WebAssembly に 1 度に渡すバイト数 (4 MB)
 // 【追加 0.6346】1 度に返す組の数 (26 万組 = 8 MB)。部品のメモリーが 32 MB を超えると withKernels が毎回部品を起こし直し、
@@ -157,8 +172,11 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
       // 【変更 0.580】宣言が何であっても同じ。ANSI_932 や ANSI_1250 と宣言した UTF-8 の DXF がある (R2007 以降の書き出し)。
       // Shift_JIS の日本語が UTF-8 として正しい並びになることは、まず無い
       // 途中が欠けて少しだけ正しくない UTF-8 も同じに扱う。本当の Shift_JIS を UTF-8 として読むと、大半が置換文字になる
+      // 【変更 0.8311】正しい UTF-8 なら置換文字は無い (bad = 0) ので、ASCII でない字が 1 つでもあるかだけを正規表現で見る (数は使わない)。
+      //   0.8310 までは正しい UTF-8 でも全部の字を 1 字ずつ数え、14 MB の DXF で約 35 ms かかった。正しくない UTF-8 は今までどおり数える
       let nonAscii = 0, bad = 0;
-      for (let i = 0; i < text.length; i++) {
+      if (isValidUtf8) nonAscii = /[^\0-\x7f]/.test(text) ? 1 : 0;
+      else for (let i = 0; i < text.length; i++) {
         const c = text.charCodeAt(i);
         if (c >= 0x80) { nonAscii++; if (c === 0xFFFD) bad++; }
       }
@@ -456,11 +474,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
             if (kind === 0) valStr = decoder.decode(u8.subarray(a, a + b));
             else if (kind === 1) valStr = String(a);
             else if (kind === 2) valStr = String(view.getBigInt64(a, true));
-            else if (kind === 4) {
-              const h: string[] = new Array(b);
-              for (let i = 0; i < b; i++) h[i] = HEX2[u8[a + i]];
-              valStr = h.join('');
-            }
+            else if (kind === 4) { codes.push(new DxfBinCode(code, u8.subarray(a, a + b))); continue; }   // 【変更 0.8311】16 進の文字は作らない (DxfBinCode)
             codes.push({ code, value: valStr });
             if (code === 0 && valStr.trim().toUpperCase() === "EOF") return codes;
             if (headerOnly && code === 0 && valStr.trim() === "ENDSEC") return codes;
@@ -527,10 +541,12 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
         const n = view.getUint8(offset);
         // 【変更 0.1089】94 の後の 310 (R2013 以降の ACDSDATA の ACIS) も残す
         if (code === 310 && (gfxRun || prevCode === 92 || prevCode === 94) && offset + 1 + n <= view.byteLength) {
-          const h: string[] = new Array(n);
-          for (let i = 0; i < n; i++) h[i] = HEX2[view.getUint8(offset + 1 + i)];
-          valStr = h.join('');
+          // 【変更 0.8311】16 進の文字は作らずにバイトを持つ (DxfBinCode。部品の版と同じ形)
+          codes.push(new DxfBinCode(code, new Uint8Array(buffer, offset + 1, n)));
           gfxRun = true;
+          prevCode = code;
+          offset += 1 + n;
+          continue;
         }
         offset += 1 + n;
       } else {
@@ -1626,8 +1642,18 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     if (!codes.length) return null;
     const map = new Map<string, Uint8Array>();
     let handle = '', inAsm = false, size = 0, hex: string[] = [];
+    let bins: Uint8Array[] = [];   // 【追加 0.8311】バイナリ DXF の 310 (DxfBinCode) のバイト
     const flush = () => {
-      if (handle && hex.length) {
+      if (handle && bins.length && !hex.length) {
+        // 【追加 0.8311】バイナリ DXF はバイトをつなぐだけ (16 進の文字を経ない)
+        let total = 0;
+        for (const b of bins) total += b.length;
+        const n = Math.min(size || total, total), u = new Uint8Array(n);
+        for (let o = 0, k = 0; k < bins.length && o < n; k++) { const b = bins[k].subarray(0, n - o); u.set(b, o); o += b.length; }
+        map.set(handle, u);
+      } else if (handle && (hex.length || bins.length)) {
+        for (const b of bins) hex.push(new DxfBinCode(310, b).value);   // 混ざったとき (ふつうは無い) は文字にして今までどおり
+        bins = [];
         const h = hex.join(''), n = Math.min(size || h.length / 2, h.length >> 1);
         const u = new Uint8Array(n);
         // 【変更 0.3771】2 字とも 16 進の数字なら表で引く (0.3761 までは 1 バイトごとに substr と parseInt。3D Gas station.dxf で読みの 4 割)。
@@ -1639,14 +1665,14 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
         }
         map.set(handle, u);
       }
-      inAsm = false; hex = []; size = 0;
+      inAsm = false; hex = []; bins = []; size = 0;
     };
     for (const gc of codes) {
       if (gc.code === 0) { flush(); handle = ''; continue; }
       if (gc.code === 320) handle = gc.value.trim().toUpperCase();
       else if (gc.code === 2) { if (inAsm) flush(); inAsm = gc.value.trim() === 'ASM_Data'; }
       else if (inAsm && gc.code === 94) size = parseInt(gc.value, 10) || 0;
-      else if (inAsm && gc.code === 310) hex.push(gc.value.trim());
+      else if (inAsm && gc.code === 310) { if (gc.bin) bins.push(gc.bin); else hex.push(gc.value.trim()); }
     }
     flush();
     return map.size ? map : null;
