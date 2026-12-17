@@ -10,7 +10,7 @@
 //   リンク (http・https・mailto) は新しいタブで開く (アプリの画面を置き換えない)。
 // =================================================================================================
 import { safeSanitizeEpub } from '../../base/prelude';
-import { headerText, parseMime, partText, walkParts } from '../../../common/mime';
+import { headerText, ownParts, parseMime, partText } from '../../../common/mime';
 import type { MimePart } from '../../../common/mime';
 import { bytesText } from '../../../common/size-text';
 
@@ -34,7 +34,9 @@ export const MailView = {
     const root = parseMime(bytes);
     const body = document.createElement('div');
     body.className = 'md-body mail-body';
-    const all = Array.from(walkParts(root));
+    // 【修正 0.8491】包んだメール (転送など) の中の部分は外のメールの本文・添付・画像に数えない (ownParts)。0.8481 までは木を全部たどったので、
+    //   HTML だけのメールに転送したメールを付けると転送したほうの文字の本文を本文に出し、その添付も外の添付として二重に並べた
+    const all = Array.from(ownParts(root));
     if (!mht) body.appendChild(MailView.headerTable(root));
     // 本文の部分を選ぶ
     const leaves = all.filter(p => !p.children.length && !p.type.startsWith('multipart/'));

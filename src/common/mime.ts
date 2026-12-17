@@ -202,6 +202,10 @@ export function parseParams(raw: string): { value: string; params: Map<string, s
 
 /** 見出しと本文の境 (空行) を探す。[見出しの終わり, 本文の始まり] */
 function splitHead(u8: Uint8Array, from: number, to: number): [number, number] {
+  // 【修正 0.8491】見出しの無い部分 (境界の行のすぐ後ろが空行。RFC 2046 の 5.1.1 で text/plain とみなす) は、頭の空行が境。
+  //   0.8481 までは次の空行を探したので、本文の 1 段落目を見出しとみなして捨てた (「名前: 値」でない行は見出しにもならず消えた)
+  if (from < to && u8[from] === 10) return [from, from + 1];
+  if (from + 1 < to && u8[from] === 13 && u8[from + 1] === 10) return [from, from + 2];
   for (let i = from; i < to; i++) {
     if (u8[i] !== 10) continue;
     if (u8[i + 1] === 10) return [i, i + 2];
@@ -337,5 +341,14 @@ export function decodeFlowed(str: string, delSp: boolean): string {
 }
 /** 木を順にたどる */
 export function* walkParts(p: MimePart): Generator<MimePart> { yield p; for (const c of p.children) yield* walkParts(c); }
+/**
+ * 【追加 0.8491】木を順にたどるが、包んだメール (message/rfc822) の中には入らない (根がそれなら根の中は読む)。
+ * 転送したメールの本文・添付を、外のメールの本文・添付と取り違えないため
+ */
+export function* ownParts(p: MimePart, top = true): Generator<MimePart> {
+  yield p;
+  if (!top && p.type === 'message/rfc822') return;
+  for (const c of p.children) yield* ownParts(c, false);
+}
 /** 見出しの値 (1 つめ) を戻した文字で */
 export function headerText(p: MimePart, name: string): string { return decodeHeader((p.headers.get(name) || [])[0] || ''); }
