@@ -153,11 +153,9 @@ fn skip_eol(br: &mut Br) -> bool {   // 行の終わりの印 EOL (000000000001)
 
 /// CCITT を展開し、行ごとの変化点を返す。result は i32 の並び: 行ごとに [変化点の数, 変化点…]。返すのは行の数。
 /// mode: 2 = MH、3 = G3、4 = G4
-#[no_mangle]
-pub unsafe extern "C" fn ccitt(data: *const u8, len: usize, width: i32, height: i32, mode: i32, t4options: i32, byte_align: i32) -> i32 {
+pub(crate) fn ccitt_rows(d: &[u8], width: i32, height: i32, mode: i32, t4options: i32, byte_align: i32) -> (Vec<i32>, i32) {   // 【変更 0.6581】中身は前の ccitt。tiff_page (ブロックを絵にする) からも呼ぶ
     let wt = build(&[&WHITE_TERM, &WHITE_MAKEUP, &EXT_MAKEUP]);
     let bt = build(&[&BLACK_TERM, &BLACK_MAKEUP, &EXT_MAKEUP]);
-    let d = bytes(data, len);
     let mut br = Br { d, pos: 0, len: d.len() as i64 * 8 };
     let width = width as i64;
     let mut rf: Vec<i64> = vec![width, width];   // 前の行の変化点 (初めの行は全部白なので、幅だけ)
@@ -184,6 +182,12 @@ pub unsafe extern "C" fn ccitt(data: *const u8, len: usize, width: i32, height: 
         ch.push(width); ch.push(width);   // 次の行の 2 次元で b1・b2 を探すため、終わりに幅を 2 つ足して前の行にする
         rf = ch;
     }
+    (out, rows)
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn ccitt(data: *const u8, len: usize, width: i32, height: i32, mode: i32, t4options: i32, byte_align: i32) -> i32 {
+    let (out, rows) = ccitt_rows(bytes(data, len), width, height, mode, t4options, byte_align);
     let mut v: Vec<u8> = Vec::with_capacity(out.len() * 4);
     for x in out { v.extend_from_slice(&x.to_le_bytes()); }
     set_result(v);
@@ -192,8 +196,8 @@ pub unsafe extern "C" fn ccitt(data: *const u8, len: usize, width: i32, height: 
 
 /// TIFF の LZW を expected バイトまで展開する (足りなければ 0 のまま)。compat は古い形。guard は読む符号の数の上限
 #[no_mangle]
-pub unsafe extern "C" fn lzw(data: *const u8, len: usize, expected: usize, compat: i32, guard: u32) {
-    let u8s = bytes(data, len);
+pub unsafe extern "C" fn lzw(data: *const u8, len: usize, expected: usize, compat: i32, guard: u32) { set_result(lzw_vec(bytes(data, len), expected, compat, guard)); }
+pub(crate) fn lzw_vec(u8s: &[u8], expected: usize, compat: i32, guard: u32) -> Vec<u8> {   // 【変更 0.6581】中身は前の lzw (tiff_page からも呼ぶ)
     let mut out = vec![0u8; expected];
     let mut o = 0usize;
     let mut prefix = [0i32; 4096]; let mut suffix = [0u8; 4096]; let mut first = [0u8; 4096]; let mut length = [0i32; 4096];   // 辞書: prefix = 前の項目 (-1 は 1 文字)、suffix = 最後の文字、first = 最初の文字、length = 長さ。0〜255 は 1 文字、256 = 消去、257 = 終わり
@@ -237,14 +241,15 @@ pub unsafe extern "C" fn lzw(data: *const u8, len: usize, expected: usize, compa
         else if dict_len + early >= 2048 && bit_len == 11 { bit_len = 12; }
         if o >= expected { break; }
     }
-    set_result(out);
+    out
 }
 
 // 【追加 0.6342】PackBits (32773) と横の差分 (Predictor 2) を戻す。src/tiff/tiff-decoder.ts の decodePackBits・applyPredictor
 // (0.6341 まで。tests/unit/ref/tiff-more-ts.ts に凍結) をそのまま写した。TS の配列の外の読み (undefined) は 0 として書かれる。
 #[no_mangle]
-pub unsafe extern "C" fn packbits(data: *const u8, len: usize, expected: usize) -> u32 {
-    let s = bytes(data, len);
+pub unsafe extern "C" fn packbits(data: *const u8, len: usize, expected: usize) -> u32 { set_result(packbits_vec(bytes(data, len), expected)); 0 }
+pub(crate) fn packbits_vec(s: &[u8], expected: usize) -> Vec<u8> {   // 【変更 0.6581】中身は前の packbits (tiff_page からも呼ぶ)
+    let len = s.len();
     let mut out = vec![0u8; expected];
     let (mut o, mut i) = (0usize, 0usize);
     while i < len && o < expected {
@@ -261,15 +266,17 @@ pub unsafe extern "C" fn packbits(data: *const u8, len: usize, expected: usize) 
             o = e;
         }   // 128 は何もしない
     }
-    set_result(out);
-    0
+    out
 }
 
 /// 横の差分を戻す (その場で書き換える)。bps は 8・16・32・64 (ほかは何もしない)。le = 1 なら小さい桁が先
 #[no_mangle]
 pub unsafe extern "C" fn predictor2(data: *mut u8, len: usize, width: usize, spp: usize, bps: u32, le: u32) {
     if len == 0 { return; }
-    let b = std::slice::from_raw_parts_mut(data, len);
+    predictor2_slice(std::slice::from_raw_parts_mut(data, len), width, spp, bps, le);
+}
+pub(crate) fn predictor2_slice(b: &mut [u8], width: usize, spp: usize, bps: u32, le: u32) {   // 【変更 0.6581】中身は前の predictor2 (tiff_page からも呼ぶ)
+    if b.is_empty() { return; }
     let nb = (bps / 8) as usize;
     if !(bps == 8 || bps == 16 || bps == 32 || bps == 64) { return; }
     let row_samples = width * spp;
@@ -311,13 +318,13 @@ pub unsafe extern "C" fn predictor2(data: *mut u8, len: usize, width: usize, spp
 
 /// JS の Math.round と同じ丸め (半分は +∞ の向き。NaN は NaN のまま)
 #[inline]
-fn js_round(x: f64) -> f64 {
+pub(crate) fn js_round(x: f64) -> f64 {
     let f = x.floor();
     if x - f >= 0.5 { f + 1.0 } else { f }
 }
 /// JS で Uint8Array に数を書いたときと同じ (ここでは 0〜255 の整数か NaN だけが来る。NaN は 0)
 #[inline]
-fn to_u8(x: f64) -> u8 { if x.is_nan() { 0 } else { x as u8 } }
+pub(crate) fn to_u8(x: f64) -> u8 { if x.is_nan() { 0 } else { x as u8 } }
 
 /// RGB・YCbCr (変換後) を RGBA にする。flags: 1 = 透明度あり (4 番目の標本)、2 = 透明度を掛けてある、4 = rbw (黒と白の値 6 つ) を使う
 #[no_mangle]
