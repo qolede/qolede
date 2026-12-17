@@ -1048,7 +1048,9 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
       }
     };
     let in102 = false;
-    for (const gc of codes) {
+    // 【変更 0.8401】添え字でたどる。この関数は大きく最適化されないので、for…of の繰り返しの結果 ({ value, done }) を組ごとに作り、10 MB の DXF で約 30 MB のごみになっていた
+    for (let gi = 0; gi < codes.length; gi++) {
+      const gc = codes[gi];
       if (gc.code === 0) {
         in102 = false;
         const nt = gc.value.trim();
