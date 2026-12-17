@@ -631,7 +631,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
   // 【追加 0.3145】右寄せの枠 (/Frame の語 9 が 2)。横の位置は段の右端から測り、枠の右端を段の右端から横の位置 (語 11〜12) だけ左に置く。
   //   見本で 2 つだけ (第１～３種電気主任技術者免状 の 7 枚目の割印の絵、一太郎の PDF では本文の右に置かれ、文字は左を流れる。
   //   0.3144 までは左端から測って本文の左に置いていた)。語 9 が 1 の枠 (3 つ) は中央寄せの見込みだが、PDF で確かめられないので今のまま
-  const wraps: { pg: JtdPage; y1: number; y2: number }[] = [];
+  const wraps: { pg: JtdPage; y1: number; y2: number; sp?: HTMLElement }[] = [];
   // 回り込む枠: 目印の前に枠の大きさの空の浮き (float) を置き、本文をその横へ回す。置いた浮きを返し、
   // 回り込めない (表・文字枠の中、書式なし、ほかの浮きと重なる、用紙からあふれる) ときは null
   const wrapAround = (a: HTMLElement, lineTop: number, x: number, y: number, w: number, hh: number, box: boolean): HTMLElement | null => {
@@ -663,7 +663,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
     sp.style.marginTop = (y1 - lineTop).toFixed(1) + 'px';
     a.before(sp);
     if (over()) { sp.remove(); return null; }
-    wraps.push({ pg: page, y1, y2 });
+    wraps.push({ pg: page, y1, y2, sp });
     return sp;
   };
   const placedBoxes: { tb: JtdxTextBox; el: HTMLElement; pg: JtdPage; r: number[]; sp?: HTMLElement | null; figs: [object, HTMLElement][] }[] = [];   // 置いた文字枠と用紙の上の位置 (mm)
@@ -898,9 +898,24 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
       for (const [k, v] of next) open.set(k, v);
     });
   };
+  // 【追加 0.6904】表は回り込みの浮きをよけない。一太郎は、回り込む枠 (図・画像) の下に続く表の行を枠の下へ送らず、枠と重ねて
+  //   そのまま組む (500 件の見本の運転操作要領: 表の空の行の上に別図を重ねる)。0.6903 までは表が浮きの下まで送られ、
+  //   その分だけ後ろの用紙の区切りがずれた。表を置く前に、この用紙の浮きを今の本文の下端で止める
+  const endWraps = (table: HTMLElement) => {
+    const prev = table.previousElementSibling as HTMLElement | null;
+    if (!prev) return;
+    let y = prev.offsetHeight;
+    for (let e: HTMLElement | null = prev; e && e !== page.el; e = e.offsetParent as HTMLElement | null) y += e.offsetTop;
+    for (const o of wraps) {
+      if (o.pg !== page || !o.sp || !o.sp.isConnected || o.y2 <= y) continue;
+      o.sp.style.height = Math.max(0, y - o.y1).toFixed(1) + 'px';
+      o.y2 = Math.max(o.y1, y);
+    }
+  };
   const fPlaceTable = (ft: ReturnType<typeof fTable>) => {
     let table = ft.make();
     page.body.appendChild(table);
+    if (!pageVert) endWraps(table);
     let rows = 0;
     for (const tr of ft.rows) {
       table.appendChild(tr);
