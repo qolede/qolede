@@ -1315,60 +1315,8 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
   }
   // 【追加 0.971】任意軸のアルゴリズム。N が Z 軸に近い (|Nx| と |Ny| が 1/64 未満) ときは Ax = Wy × N、それ以外は Ax = Wz × N。Ay = N × Ax。
   // 返すのは OCS の (x, y) を WCS の XY へ写す線形の部分 (a b; c d) = (Ax.x Ay.x; Ax.y Ay.y)
-  static ocsMatrix(nx: number, ny: number, nz: number) {
-    let ax: number, ay: number, az: number;
-    if (Math.abs(nx) < 1 / 64 && Math.abs(ny) < 1 / 64) { ax = nz; ay = 0; az = -nx; }
-    else { ax = -ny; ay = nx; az = 0; }
-    const la = Math.hypot(ax, ay, az); ax /= la; ay /= la; az /= la;
-    let bx = ny * az - nz * ay, by = nz * ax - nx * az;
-    const bz = nx * ay - ny * ax, lb = Math.hypot(bx, by, bz); bx /= lb; by /= lb;
-    return { a: ax, b: bx, c: ay, d: by };
-  }
-  // 【追加 0.971】OCS の図形に (a b; c d) と平行移動 (tx, ty) を掛ける。文字・ブロックは向きと尺度を近似で合わせる (せん断は持たない)
-  static ocsApply(e: CadEntity, a: number, b: number, c: number, d: number, tx: number, ty: number): CadEntity {
-    const tp = (q: Point2D) => new Point2D(a * q.x + b * q.y + tx, c * q.x + d * q.y + ty);
-    const det = a * d - b * c;
-    const axis = (deg: number) => {
-      const t = deg * Math.PI / 180, ux = a * Math.cos(t) + b * Math.sin(t), uy = c * Math.cos(t) + d * Math.sin(t);
-      const k = Math.hypot(ux, uy) || 1;
-      return { rot: Math.atan2(uy, ux) * 180 / Math.PI, kx: k, ky: det / k };
-    };
-    const props = e._props;
-    if (e instanceof CadArc) {
-      const a0 = (e.isCw ? e.ea : e.sa) * Math.PI / 180, a1 = (e.isCw ? e.sa : e.ea) * Math.PI / 180;
-      const q = DocumentPostProcessor.linearEllipse(e.r, 0, 0, e.r, a0, a1 > a0 ? a1 : a1 + 2 * Math.PI, a, b, c, d);
-      return new CadEllipse(tp(e.centerPt), new Point2D(q.mx, q.my), q.ratio, q.sp, q.ep, props);
-    }
-    if (e instanceof CadCircle) {
-      const q = DocumentPostProcessor.linearEllipse(e.r, 0, 0, e.r, 0, 2 * Math.PI, a, b, c, d);
-      return new CadEllipse(tp(e.centerPt), new Point2D(q.mx, q.my), q.ratio, q.sp, q.ep, props);
-    }
-    if (e instanceof CadPolyline) {
-      const pts = e.verticesArr.some(v => v.bulge) ? DocumentPostProcessor.bulgePoints(e.verticesArr, e.closedFlag) : e.verticesArr.map(v => v.point);
-      const out = new CadPolyline(pts.map(q => new CadPolyline.Vertex(tp(q), 0)), e.closedFlag, props);
-      if (e.segDash && !e.verticesArr.some(v => v.bulge)) out.segDash = true;   // 【追加 0.2841】ふくらみを点に分けたときは写さない
-      return out;
-    }
-    if (e instanceof CadSolid) { e.p1 = tp(e.p1); e.p2 = tp(e.p2); e.p3 = tp(e.p3); e.p4 = tp(e.p4); return e; }
-    if (e instanceof CadInsert) {
-      const r = axis(e.rot || 0);
-      e.pos = tp(e.pos); e.rot = r.rot; e.sx = e.sx * r.kx; e.sy = e.sy * r.ky;
-      return e;
-    }
-    if (e instanceof CadText) {
-      const r = axis(e.rot || 0);
-      e.pos = tp(e.pos);
-      if (e.alignPt) e.alignPt = tp(e.alignPt);
-      e.rot = r.rot;
-      const ky = Math.abs(r.ky);
-      if (ky > 1e-9) { e.h = e.h * ky; e.wf = (e.wf || 1) * r.kx / ky; }
-      if (det < 0) e.mirror = ((e.mirror || 0) ^ 4) || undefined;
-      return e;
-    }
-    if (e instanceof CadHatch) { e.boundariesArr = e.boundariesArr.map(l => l.map(tp)); DwgHelpers.hatchPatLinear(e, a, b, c, d, tp); return e; }   // 【変更 0.977】模様の線も
-    if (e instanceof CadLine) { e.startPt = tp(e.startPt); e.endPt = tp(e.endPt); return e; }
-    return e;
-  }
+  static ocsMatrix(nx: number, ny: number, nz: number) { return DwgHelpers.ocsMatrix(nx, ny, nz); }   // 【変更 0.8202】DwgHelpers に移した (DWG の傾いた押し出しでも使う)
+  static ocsApply(e: CadEntity, a: number, b: number, c: number, d: number, tx: number, ty: number): CadEntity { return DwgHelpers.ocsApply(e, a, b, c, d, tx, ty); }
   // -------------------------------------------------------------------------------------------------
   // 【追加 0.580】OBJECTS の IMAGEDEF のファイル名
   static parseImageDefs(codes: DxfCode[]) {
