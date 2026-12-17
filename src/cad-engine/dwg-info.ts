@@ -26,6 +26,7 @@ export interface DwgFileInfo {
 }
 
 
+// 図面の情報の区画を頭から順に読む小さな読み手 (位置 p を進める。足りなければ RangeError)
 class InfoReader {
   p = 0;
   dv: DataView;
@@ -37,6 +38,7 @@ class InfoReader {
   rs() { this.need(2); const v = this.dv.getUint16(this.p, true); this.p += 2; return v; }
   rl() { this.need(4); const v = this.dv.getUint32(this.p, true); this.p += 4; return v; }
   skip(n: number) { this.need(n); this.p += n; }
+  // 長さ RS の文字 (R2004 は図面の文字コードのバイト、R2007 からは UTF-16LE)
   t16() {
     const n = this.rs();
     if (n > DWG_INFO_CHARS) throw new RangeError('DWG の情報の文字が長すぎます');

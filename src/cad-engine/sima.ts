@@ -192,6 +192,7 @@ export const SimaReader = {
     return meta;
   },
 
+  // SIMA の文字を読み、座標の点 (A01)・区画の線 (D00〜)・路線などを図形と画層にする
   parse(buffer: ArrayBuffer, _fileName?: string): CadDocument {
     const { text, encoding } = simaDecode(new Uint8Array(buffer));
     if (!looksLikeSima(text)) throw new FormatError('SIMA の記録 (G00・A01 など) で始まっていません');

@@ -251,6 +251,7 @@ export const DczReader = {
     }
     return false;
   },
+  // 本体の後ろに埋め込んだ OLE の部品 (複合文書の印 D0 CF 11 E0 で始まる) を探し、番号 → 中の画像のバイト列の表にする
   oleImages(u8: Uint8Array, from: number): Map<number, Uint8Array> {
     const rd = (k: number) => (u8[k] | (u8[k + 1] << 8) | (u8[k + 2] << 16) | (u8[k + 3] << 24)) >>> 0;
     const heads: { at: number }[] = [];
@@ -369,6 +370,7 @@ export const DczReader = {
     return { names, patterns };
   },
 
+  // DynaCAD の図面を読む: 見出し → 本体 (圧縮と行ごとの XOR) を戻す → 行の表を読む (レイヤ・部品・まとまり・画像) → 図形にする → 開く範囲を用紙に合わせる
   parse(buffer: ArrayBuffer, _fileName?: string): CadDocument {
     const u8 = new Uint8Array(buffer);
     if (!DczReader.isDcz(u8)) throw new FormatError('DynaCAD の図面 (先頭が「DynaCAD」) ではありません');
@@ -728,6 +730,7 @@ interface DczRows {
   isHead(r: number): boolean;
 }
 
+// 本体の行 (1 行 ROW バイト) を読む小道具をまとめて作る (u32・バイト・座標・文字・見出しの行か)
 function dczRows(data: Uint8Array): DczRows {
   const dv = new DataView(data.buffer, data.byteOffset, data.byteLength);
   const nRows = data.length / ROW;
@@ -901,6 +904,7 @@ function listRecords({ nRows, U32, B, X, Y, isHead }: DczRows, grp: DczGroups | 
   return recs;
 }
 
+// まとまり (グループ) のうち、どのまとまりにも属さない記録の参照 (0x20・0x21・0x90・0x94) から辿れるものを集める。辿れないまとまりは描かない。owner はまとまりを最初に指した記録の行
 function reachGroups({ U32 }: DczRows, grp: DczGroups | null, groupOf: (r: number) => number, recs: DczRec[], meta: DczMeta) {
   // 【追加 0.1677】参照から辿れるまとまり
   const reached = new Set<number>();

@@ -28,6 +28,7 @@ export interface ProxyGfxOptions {
 /** 3 行 4 列の変換 (行の順。p' = M · [x y z 1]) */
 type Mat = number[];
 const IDENT: Mat = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0];
+// 3 × 4 の変換の行列 (回転・倍率と移動) を掛け合わせる (a の後に b ではなく、a・b の順の行列の積)
 const mul = (a: Mat, b: Mat): Mat => {
   const o: Mat = new Array(12);
   for (let i = 0; i < 3; i++) {

@@ -17,6 +17,7 @@ export function w2dDefaultColors(): number[] {
   for (const c of [[240, 251, 255], [164, 160, 160], [128, 128, 128], [0, 0, 255], [0, 255, 0], [0, 255, 255], [255, 0, 0], [255, 0, 255], [255, 255, 0], [255, 255, 255]]) add(c[0], c[1], c[2]);
   return out;
 }
+// 0〜9 の数の 4 つの並びのすべてを 1 度ずつ含む最短の列 (de Bruijn 列)。古い W2D の LZ の辞書の一部
 function deBruijn() {
   const st = new Array(6).fill(0), seq: number[] = [];
   const gen = (t: number, per: number) => {
@@ -28,6 +29,7 @@ function deBruijn() {
   return seq.concat(seq.slice(0, 3)).map(d => 48 + d);
 }
 let dictCache: Uint8Array | null = null;
+// W2D の zlib の展開に使う、形式で決まった辞書 (よく出る命令の名前・既定の色表など)。作ったものは使い回す
 export function w2dZlibDictionary() {
   if (dictCache) return dictCache;
   const texts = ['(NamedView ', '(Author ', '(Background ', '(Bezier ', '(Bounds ', '(Clip ', '(Color ', '(ColorMap ', '(Comment ', '(Created ', '(Creator ', '(Description ', '(DrawingInfo ',
@@ -39,6 +41,7 @@ export function w2dZlibDictionary() {
   d.push(...deBruijn(), ...head, 0xff);
   return (dictCache = Uint8Array.from(d));
 }
+// 古い W2D の色番号の表 (白い背景向け・黒い背景向け)。LZ の辞書の一部
 function legacyAci(white: boolean) {
   const first = white
     ? [[255, 255, 255], [0, 0, 255], [0, 255, 255], [0, 255, 0], [255, 255, 0], [255, 0, 0], [255, 0, 255], [0, 0, 0], [128, 128, 128], [192, 192, 192]]

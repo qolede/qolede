@@ -829,6 +829,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     }
     if (Number.isFinite(defH) && defH > 0) mt.defH = defH;
   }
+  // 文字スタイルの表から縦書きの印 (70 の 4) の立ったスタイルの名前を集める (形のファイルのスタイル 70 の 1 は除く)
   static parseVerticalStyles(codes: DxfCode[]) {
     const out = new Set<string>();
     let inTable = false, inEntry = false, name = '', flags = 0;
@@ -1868,6 +1869,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     done();
     return m;
   }
+  // 画像 (IMAGE) を、四隅の座標と画像の定義のファイル名・切り抜きの輪を持つラスタの枠にする
   static imageOf(codes: DxfCode[], p: EntityProperties): CadEntity | CadEntity[] | null {
     const P = (c: number) => new Point2D(this.getNum(codes, c, 0), this.getNum(codes, c + 10, 0));
     const ins = P(10), u = P(11), v = P(12), size = P(13);

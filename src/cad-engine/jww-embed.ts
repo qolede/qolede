@@ -71,6 +71,7 @@ function pad(prefix: string, v: number) {
   return v + ' ';
 }
 
+// ファイル名の埋め込み文字 (&F・&f・%f・&F1 など) を、図面のファイルの道筋・名前・拡張子なしの名前・上のフォルダーの名前に置き換える
 function fileToken(tok: string, path: string): string {
   const parts = path.split(/[\\/]/).filter(Boolean);
   const name = parts.length ? parts[parts.length - 1] : path;
@@ -82,6 +83,7 @@ function fileToken(tok: string, path: string): string {
   return cutBytes(name, parseInt(tok[2], 16));   // %f1〜%ff
 }
 
+// 日付・時刻の埋め込み文字 (年・月・日・和暦など) を、日時 d の字にする
 function dateToken(prefix: string, code: string, d: Date): string {
   const era = jwwEra(d);
   const y = d.getFullYear(), m = d.getMonth() + 1, day = d.getDate(), H = d.getHours(), M = d.getMinutes(), S = d.getSeconds();
@@ -114,6 +116,7 @@ function dateToken(prefix: string, code: string, d: Date): string {
   return prefix + code;
 }
 
+// 縮尺の埋め込み文字 (%SS など) を、レイヤグループの縮尺の字 (1/100、倍尺は 10/1) にする
 function scaleToken(tok: string, scale: number): string {
   if (!(scale > 0) || !isFinite(scale)) return tok;
   const num = (v: number) => String(Math.round(v * 1000) / 1000);

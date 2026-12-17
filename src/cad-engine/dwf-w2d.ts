@@ -58,6 +58,7 @@ function charsOf(raw: ArrayLike<number>, from = 0, to = raw.length) {
   for (let i = from; i < to; i += 8192) s += String.fromCharCode.apply(null, Array.prototype.slice.call(raw, i, Math.min(to, i + 8192)) as number[]);
   return s;
 }
+// 4 字ずつの 16 進 (UTF-16 の符号) で書いた文字なら元の文字に戻す。そうでなければ 1 バイト 1 字のまま返す
 function hexText(raw: number[]) {
   const s = charsOf(raw);
   if (raw.length % 4 || /[^0-9a-fA-F]/.test(s)) return s;
@@ -99,6 +100,7 @@ function flatNums(nodes: Node[]): number[] {
 }
 const PATTERN_DOTS = new Set([3, 17, 23]), PATTERN_DASHDOT = new Set([4, 14, 15, 16, 20, 21, 22, 26, 27, 28]);
 function patternOf(i: number) { return i <= 1 ? '' : PATTERN_DOTS.has(i) ? 'DWF_DOT' : PATTERN_DASHDOT.has(i) ? 'DWF_DASHDOT' : 'DWF_DASH'; }
+// 線の模様の名前 (solid・dash・dot など) を、描く側の線種 (DWF_DASH・DWF_DOT・DWF_DASHDOT、実線は '') に寄せる
 function patternName(n: string) {
   const s = n.toLowerCase();
   if (!s || s === 'solid' || s === 'null') return '';
@@ -111,6 +113,7 @@ const W2D_IMAGE_FORMATS: Record<number, string> = { 2: 'bitonal_mapped', 3: 'gro
 /** images は描けない画像の数 (【変更 0.1091】0.1090 までは画像の数) */
 export interface W2dResult { shapes: W2dShape[]; version: string; images: number; complete: boolean; }
 
+// W2D (DWF の 2D の描画の流れ) を頭から読み、形 (線・折れ線・塗り・楕円・文字・画像) の並びにする。色・画層・太さ・線の模様は読んだ時点の状態を形に持たせる
 export function decodeW2d(input: Uint8Array): W2dResult {
   let b = input, p = 0;
   const shapes: W2dShape[] = [];

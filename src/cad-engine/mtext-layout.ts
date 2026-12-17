@@ -35,6 +35,7 @@ const isCjk = (c: number) => (c >= 0x2e80 && c <= 0x9fff) || (c >= 0xac00 && c <
 /** 折り返しの単位: 英数字の語・空白・日本語の 1 字・タブ・積み上げ */
 interface Unit { kind: 'text' | 'space' | 'tab' | 'stack'; s: string; it: MtItem; w: number; hAbs: number; glue: boolean; }   // glue: 前の単位と離さない (禁則)
 
+// 段落の字の並びを、折り返しの単位 (語・空白・タブ・積み上げ文字) に分け、それぞれの幅を量る
 function unitsOf(items: MtItem[], o: MtLayoutOpts): Unit[] {
   const out: Unit[] = [];
   for (const it of items) {
@@ -86,6 +87,7 @@ function splitLong(u: Unit, room: number, o: MtLayoutOpts): [Unit, Unit] | null 
   return [{ ...u, s: a, w: o.measure(a, u.it.st, u.hAbs) }, { ...u, s: b, w: o.measure(b, u.it.st, u.hAbs), glue: false }];
 }
 
+// MTEXT の段落を折り返して並べ、字の塊ごとの位置 (段組みなら段も) と全体の幅・高さ・行の数を求める
 export function layoutMtext(paras: MtPara[], o: MtLayoutOpts): MtLayout {
   const h = o.h > 0 ? o.h : 1;
   const col = o.columns && o.columns.type > 0 && o.columns.width > 0 ? o.columns : null;

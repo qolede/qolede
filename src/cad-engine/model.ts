@@ -44,6 +44,7 @@ export const ParseWarn = {
     if (Object.hasOwn(ParseWarn.kinds, type)) ParseWarn.kinds[type]++;
     else if (Object.keys(ParseWarn.kinds).length < 40) ParseWarn.kinds[type] = 1;
   },
+  // 読み飛ばした要素を数え、最初の MAX_SAMPLES 件だけ「どこで・なぜ」を控える
   skip(where: string, err: unknown) {
     ParseWarn.count++;
     if (ParseWarn.samples.length < ParseWarn.MAX_SAMPLES) {
@@ -67,6 +68,7 @@ export const ParseProgress = {
   },
 };
 // =================================================================================================
+// 平面の点 (図面の座標)。値は変えず、動かすと新しい点を返す
 export class Point2D { // mathacad/model/Point2D.java
   // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)
   declare x: number;
@@ -83,6 +85,7 @@ export class Point2D { // mathacad/model/Point2D.java
   }
 }
 // =================================================================================================
+// 軸に沿った四角の範囲 (最小・最大の x・y)。図形の範囲・用紙の範囲に使う
 export class Bounds2D { // mathacad/model/Bounds2D.java
   // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)
   declare minX: number;
@@ -101,6 +104,7 @@ export class Bounds2D { // mathacad/model/Bounds2D.java
   height() {
     return this.maxY - this.minY;
   }
+  // 2 つの範囲を両方含む範囲を返す (自分は変えない)
   expand(b: Bounds2D) {
     return new Bounds2D(
       Math.min(this.minX, b.minX),
@@ -121,6 +125,7 @@ export class Bounds2D { // mathacad/model/Bounds2D.java
     }
     return new Bounds2D(minX, minY, maxX, maxY);
   }
+  // 2 つの角の点から範囲を作る (どちらが小さくてもよい)
   static of (x1: number, y1: number, x2: number, y2: number) {
     return new Bounds2D(
       Math.min(x1, x2),
@@ -187,10 +192,12 @@ export class AciColorTable { // mathacad/model/property/AciColorTable.java
     // 250-255: greys
     "#333333", "#5b5b5b", "#848484", "#adadad", "#d6d6d6", "#ffffff"
   ];
+  // 色番号 (ACI) を #rrggbb にする。256 (ByLayer) は白の仮の色、表に無い番号は黒
   static hex(index: number) {
     if (index === 256) return "#ffffff";       // BYLAYER のプレースホルダ
     return AciColorTable.TABLE[index] || "#000000";
   }
+  // 色番号 (ACI) を [赤, 緑, 青] (0〜255) にする
   static rgb(index: number) {
     const h = AciColorTable.hex(index);
     return [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
@@ -226,6 +233,7 @@ export class CadColor { // mathacad/model/property/CadColor.java
     this.g = g;
     this.b = b;
   }
+  // 色番号 (ACI) の色を作る。0〜256 の外の番号は 7 (白/黒) にする
   static byIndex(aci: number) {
     if (!(aci >= 0 && aci <= 256)) aci = 7;
     const c = AciColorTable.rgb(aci);
@@ -233,6 +241,7 @@ export class CadColor { // mathacad/model/property/CadColor.java
   }
   static byLayer() { return CadColor.byIndex(CadColor.BY_LAYER); }
   static byBlock() { return CadColor.byIndex(CadColor.BY_BLOCK); }
+  // #rgb・#rrggbb の文字から色を作る。読めなければ黒。aciIndex は既定で -1 (色番号に対応しない RGB の色)
   static fromHex(hex: string, aciIndex = CadColor.RGB) {
     let h = String(hex || '').trim();
     if (h.length === 4 && h[0] === '#') h = '#' + h[1] + h[1] + h[2] + h[2] + h[3] + h[3];
@@ -260,6 +269,7 @@ export class CadColor { // mathacad/model/property/CadColor.java
   }
 }
 // =================================================================================================
+// 画層 (レイヤー): 名前・色・表示するか・印刷するか・線種・線の太さ (mm、-1 は既定)
 export class CadLayer { // mathacad/model/CadLayer.java
   // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)
   declare name: string;
@@ -277,11 +287,13 @@ export class CadLayer { // mathacad/model/CadLayer.java
     this.lineTypeName = lineTypeName;
     this.lineWeightMm = lineWeightMm;
   }
+  // 名前 "0"・色 7 の既定の画層
   static defaultLayer() {
     return new CadLayer("0", CadColor.byIndex(7), true, true, "", -1.0);
   }
 }
 // =================================================================================================
+// ブロック (名前・基点・中の図形)。挿入 (CadInsert) が基点を挿入点に合わせて描く
 export class CadBlock { // mathacad/model/CadBlock.java
   // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)
   declare _name: string;
@@ -312,7 +324,7 @@ export class CadBlock { // mathacad/model/CadBlock.java
 // MTEXT の積み上げ文字 \S分子^分母; も未処理で、"70\S0.01^ 0.02;" が
 // そのまま表示されていた。
 //   %%d → °   %%c → ⌀   %%p → ±   %%% → %
-//   %%o %%u   → 上線・下線の切り替え。表示できないので取り除く
+//   %%o %%u %%k → 上線・下線・取り消し線の切り替え。ここでは取り除く (【0.2843 から】飾りは markCadDeco が先に印にして描く)
 //   %%nnn     → 文字コード指定
 //   \S a^b;   → a/b   (^ の他に / と # も区切りに使われる)
 // =================================================================================================
@@ -343,6 +355,7 @@ const DECO0 = 0xFDD8;
 const DECO_RE = /[\uFDD8-\uFDDF]/g;
 /** 飾りの符号を含むか (含まなければ印を作らない) */
 export function hasCadDeco(s: string) { return !!s && /%%[uUoOkK]|\\[LlOoKk]/.test(s); }
+// %%u・%%o・%%k (切り替え) と \L・\O・\K (入・切) を「この後の飾りの状態」の印に替える。{ } の中で変えた飾りは閉じ括弧で元に戻す
 export function markCadDeco(s: string): string {
   let out = '', st = 0;
   const stack: number[] = [], mark = () => String.fromCharCode(DECO0 + st);
@@ -428,6 +441,7 @@ export function decodeCadTextCodes(s: string) {
   });
   return t;
 }
+// 図面の頭の変数 (DXF の HEADER・DWG のヘッダー。$INSUNITS など) を名前で引く表
 export class CadHeader { // mathacad/model/CadHeader.java
   // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)
   declare variables: Record<string, any>;
@@ -442,6 +456,8 @@ export class CadHeader { // mathacad/model/CadHeader.java
   }
 }
 // =================================================================================================
+/** 【追加 0.706】ハッチの模様の線の組 1 つ: 角度 (度)・基準点・次の線へのずれ・破線の並び (正は線、負は空き、0 は点。図形の単位) */
+export interface HatchPatLine { a: number; x: number; y: number; dx: number; dy: number; dash: number[] }
 /**
  * Represents a VIEWPORT entity in paper space.
  * Defines a "window" into model space at a specific position and scale on the paper.
@@ -453,8 +469,6 @@ export class CadHeader { // mathacad/model/CadHeader.java
  * @param modelCenter  view center in model space (DXF groups 12, 22)
  * @param modelHeight  view height in model space (DXF group 45)
  */
-/** 【追加 0.706】ハッチの模様の線の組 1 つ: 角度 (度)・基準点・次の線へのずれ・破線の並び (正は線、負は空き、0 は点。図形の単位) */
-export interface HatchPatLine { a: number; x: number; y: number; dx: number; dy: number; dash: number[] }
 export class CadViewport { // mathacad/model/CadViewport.java
   // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)
   declare id: number;
@@ -520,7 +534,7 @@ export class CadViewport { // mathacad/model/CadViewport.java
  * @param viewports      viewport definitions mapping model space into paper space regions
  * @param paperWidthMm   actual paper media width in mm (0 if unknown)
  * @param paperHeightMm  actual paper media height in mm (0 if unknown)
- * @param plotRotation   plot rotation from AcDbPlotSettings (0=none, 1=90属, 2=180属, 3=270属)
+ * @param plotRotation   plot rotation from AcDbPlotSettings (0=none, 1=90°, 2=180°, 3=270°)
  * @param plotInfo       {units, margins:[left,bottom,right,top]} from AcDbPlotSettings (0.135)
  */
 export class PaperLayout { // mathacad/model/PaperLayout.java
@@ -614,6 +628,7 @@ export class PaperLayout { // mathacad/model/PaperLayout.java
   }
 }
 // =================================================================================================
+// 図形の共通の属性: ハンドル・画層・色・線種・線の太さ (mm。負の値は下の LW_*)、形式ごとの追加の印
 export class EntityProperties { // mathacad/model/entity/EntityProperties.java
   // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)
   declare penNumber: number;
@@ -671,6 +686,7 @@ export class EntityProperties { // mathacad/model/entity/EntityProperties.java
   }
 }
 // =================================================================================================
+// 図形の元。bounds は図形の範囲 (この元は 0,0 の点)
 export class CadEntity { // mathacad/model/entity/CadEntity.java
   // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)
   declare _props: EntityProperties;
@@ -685,6 +701,7 @@ export class CadEntity { // mathacad/model/entity/CadEntity.java
   }
 }
 // =================================================================================================
+// 線分 (始点・終点)
 export class CadLine extends CadEntity { // mathacad/model/entity/CadLine.java
   // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)
   declare startPt: Point2D;
@@ -710,6 +727,7 @@ export class CadLine extends CadEntity { // mathacad/model/entity/CadLine.java
   }
 }
 // =================================================================================================
+// 円 (中心・半径)
 export class CadCircle extends CadEntity { // mathacad/model/entity/CadCircle.java
   // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)
   declare centerPt: Point2D;
@@ -735,6 +753,7 @@ export class CadCircle extends CadEntity { // mathacad/model/entity/CadCircle.ja
   }
 }
 // =================================================================================================
+// 円弧 (中心・半径・始めと終わりの角。角は度で、0° は +X。isClockwise なら時計回りに始め → 終わり)
 export class CadArc extends CadEntity { // mathacad/model/entity/CadArc.java
   // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)
   declare centerPt: Point2D;
@@ -794,6 +813,7 @@ export class CadArc extends CadEntity { // mathacad/model/entity/CadArc.java
   }
 }
 // =================================================================================================
+// 折れ線 (頂点の並び。頂点ごとのふくらみ bulge は次の頂点までの円弧: tan(中心角 / 4)、正は反時計回り)
 export class CadPolyline extends CadEntity { // mathacad/model/entity/CadPolyline.java
   // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)
   declare verticesArr: InstanceType<typeof CadPolyline.Vertex>[];
@@ -834,6 +854,7 @@ export class CadPolyline extends CadEntity { // mathacad/model/entity/CadPolylin
  * Points p1,p2,p3,p4 define the corners (p4 may equal p3 for a triangle).
  * Note: DXF SOLID corner ordering is p1, p2, p4, p3 (not sequential).
  */
+// 塗りつぶした 3・4 角形 (DXF の SOLID・TRACE と同じ並び: 4 点目が無ければ 3 点目と同じ)
 export class CadSolid extends CadEntity { // mathacad/model/entity/CadSolid.java
   // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)
   declare p1: Point2D;
@@ -856,6 +877,7 @@ export class CadSolid extends CadEntity { // mathacad/model/entity/CadSolid.java
   }
 }
 // =================================================================================================
+// 点
 export class CadPoint extends CadEntity { // mathacad/model/entity/CadPoint.java
   // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)
   declare pos: Point2D;
@@ -873,6 +895,7 @@ export class CadPoint extends CadEntity { // mathacad/model/entity/CadPoint.java
 // =================================================================================================
 /** 【追加 0.971】限りの無い線 (DXF・DWG の XLINE) と半直線 (RAY)。base を通り dir の向き (長さは問わない)。
  * ray が true なら base から dir の向きだけ。描くときに画面の端まで伸ばす。bounds() は base の 1 点 (全体表示を広げない) */
+// 無限の構築線 (ray なら基点から片側だけの放射線)。描くときに画面の端まで伸ばす
 export class CadXline extends CadEntity {
   declare base: Point2D;
   declare dir: Point2D;
@@ -906,6 +929,7 @@ export class CadWipeout extends CadEntity {
   }
 }
 // =================================================================================================
+// ブロックの挿入 (ブロック名・挿入点・X と Y の倍率・回転の角 (度))
 export class CadInsert extends CadEntity { // mathacad/model/entity/CadInsert.java
   // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)
   declare _blockName: string;
@@ -956,6 +980,7 @@ export class CadInsert extends CadEntity { // mathacad/model/entity/CadInsert.ja
   }
 }
 // =================================================================================================
+// 楕円・楕円弧 (中心・長軸の端の点 (中心からの向き)・短軸の比・媒介変数の始めと終わり (ラジアン、0 と 2π なら全周))
 export class CadEllipse extends CadEntity { // mathacad/model/entity/CadEllipse.java
   // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)
   declare centerPt: Point2D;
@@ -1014,6 +1039,7 @@ export class CadEllipse extends CadEntity { // mathacad/model/entity/CadEllipse.
   }
 }
 // =================================================================================================
+// スプライン (次数・旗・ノット・制御点・通過点)。描く点の列は描く側 (SplineEvaluator) が求める
 export class CadSpline extends CadEntity { // mathacad/model/entity/CadSpline.java
   // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)
   declare deg: number;
@@ -1150,16 +1176,6 @@ export class CadDimension extends CadEntity { // mathacad/model/entity/CadDimens
   }
 }
 // =================================================================================================
-/**
- * Represents a hatched/filled area defined by one or more boundary loops.
- * <p>
- * Supports:
- * <ul>
- *   <li>Solid fill: single color fills the boundary area</li>
- *   <li>Line-pattern hatching: parallel lines at a given angle and spacing</li>
- *   <li>Predefined hatching: standard SXF/DXF hatch patterns</li>
- * </ul>
- */
 /** 【追加 0.4164】ハッチングのグラデーション。name は DXF の 470 (LINEAR・CYLINDER・SPHERICAL・HEMISPHERICAL・CURVED と INV…)、
  *  ang は向き (度)、shift は DXF の 461 (0 = 中央、0 でなければ左上へずらす。AutoCAD の GFSHIFT)、c1・c2 は 2 色 (#rrggbb。1 色のときの 2 色目は
  *  白か黒を混ぜた色)。Worker を通るので素の値だけ */
@@ -1176,6 +1192,17 @@ export function hatchGradient(name: string, angRad: number, shift: number, one: 
   }
   return { name: (name || 'LINEAR').trim().toUpperCase(), ang: Number.isFinite(angRad) ? angRad * 180 / Math.PI : 0, shift: Number.isFinite(shift) ? shift : 0, c1: c1.toHex(), c2: c2.toHex() };
 }
+// ハッチング (境界の閉じた輪の並び・塗りの種類・模様の名前・角度・尺度)
+/**
+ * Represents a hatched/filled area defined by one or more boundary loops.
+ * <p>
+ * Supports:
+ * <ul>
+ *   <li>Solid fill: single color fills the boundary area</li>
+ *   <li>Line-pattern hatching: parallel lines at a given angle and spacing</li>
+ *   <li>Predefined hatching: standard SXF/DXF hatch patterns</li>
+ * </ul>
+ */
 export class CadHatch extends CadEntity { // mathacad/model/entity/CadHatch.java
   // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)
   declare boundariesArr: Point2D[][];
@@ -1224,17 +1251,19 @@ export class CadHatch extends CadEntity { // mathacad/model/entity/CadHatch.java
   }
 }
 // =================================================================================================
-/**
- * DXF MTEXT entity: multiline text.
- * Group codes: 10,20=insertion point, 40=height, 1/3=text content,
- * 50=rotation angle, 71=attachment point, 44=line spacing factor.
- */
 // 【追加 0.3431】MTEXT の書式を外した字 (CadMtext・CadText の plainText)。改行しない空白 (\~) は空白に
+// MTEXT の書式を外した字 (下の CadMtext・CadText の plainText が使う)
 function mtextPlain(txt: string, h: number) {
   return mtextParasToPlain(parseMtext(txt, decodeCadTextCodes, undefined, h)).replace(/\u00a0/g, ' ').trim();
 }
 const mtextParaCache = new WeakMap<object, { key: string; paras: MtPara[] }>();
 const mtextLineCache = new WeakMap<object, { key: string; n: number }>();   // 【追加 0.3434】範囲に使う折り返しの行の数
+// 複数行の文字 (MTEXT)。txt は書式の符号を含んだまま持ち、書式を外した字・折り返しの行は覚えておいて使い回す
+/**
+ * DXF MTEXT entity: multiline text.
+ * Group codes: 10,20=insertion point, 40=height, 1/3=text content,
+ * 50=rotation angle, 71=attachment point, 44=line spacing factor.
+ */
 export class CadMtext extends CadEntity { // mathacad/model/entity/CadMtext.java
   // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)
   declare pos: Point2D;
@@ -1351,6 +1380,7 @@ export class CadMtext extends CadEntity { // mathacad/model/entity/CadMtext.java
   }
 }
 // =================================================================================================
+// 1 行の文字 (DXF の TEXT・ATTRIB、SXF・JWW などの文字)。ha・va は横・縦の揃え (DXF の 72・73)、alignPt は揃えの点
 export class CadText extends CadEntity {
   // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)
   declare fitW: number;
@@ -1488,6 +1518,7 @@ export interface CadActiveView { cx: number; cy: number; width: number; height: 
 export interface CadGeoData { ver: number; type: number; design: [number, number]; ref: [number, number]; hScale: number; hUnits: number; north: [number, number]; cs: string; rss: string }
 /** 【追加 0.4321】CadDocument.effectiveBounds の覚え (図面ごと) */
 const EFF_BOUNDS = new WeakMap<object, { key: string; blocks: unknown; ents: unknown; b: Bounds2D }>();
+// 読み取った図面 1 つ: 図形・画層・ブロック・用紙空間のレイアウト・線種と、形式ごとの追加の情報 (_ で始まる値)
 export class CadDocument { // mathacad/model/CadDocument.java
   // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)
   declare _sxfRasters?: SxfRaster[];
@@ -1607,6 +1638,7 @@ export class CadDocument { // mathacad/model/CadDocument.java
   static finiteBounds(b: Bounds2D | null | undefined): b is Bounds2D {
     return !!b && Number.isFinite(b.minX) && Number.isFinite(b.minY) && Number.isFinite(b.maxX) && Number.isFinite(b.maxY);
   }
+  // 図面のすべての図形の範囲 (数でない範囲の図形は除く。_boundsSkipHidden なら表示しない画層の図形も除く)。何も無ければ 0,0 の点
   bounds() {
     let result = null;
     const skip = this._boundsSkipHidden;
@@ -1635,6 +1667,7 @@ export class CadDocument { // mathacad/model/CadDocument.java
     EFF_BOUNDS.set(this, { key, blocks: this._blocks, ents: this._entities, b });
     return new Bounds2D(b.minX, b.minY, b.maxX, b.maxY);
   }
+  // effectiveBounds の本体: 図形の範囲に、寸法のブロックと挿入したブロックの中身の範囲を足す (広がりすぎるものは除く)
   _effectiveBoundsNow() {
     let result = this.bounds();
     let baseArea = result.width() * result.height();

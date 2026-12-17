@@ -21,6 +21,7 @@ export interface DwgHeaderVars {
   tdInDwg?: number;   // 【追加 0.4612】編集時間 (日。DXF の $TDINDWG)
   hyperlinkBase?: string;   // 【追加 0.4612】ハイパーリンクの基準 (R2000 まで。R2004 からは図面のプロパティにある)
 }
+// DWG の版ごとの読み取りが共有する小道具 (名前・文字コード・色・押し出しの向きの直しなど) の集まり
 export class DwgHelpers {
   // -------------------------------------------------------------------------------------------------
   // 【機能追加】DWG形式の既知の仕様として、無名ブロック("*U"等のアスタリスク
@@ -276,6 +277,7 @@ export class DwgHelpers {
     while (a < 0) { a += TAU; b += TAU; }
     return [a, b];
   }
+  // 押し出しの向きが (0, 0, -1) の図形 (裏から見て描いた図形) を、左右を返して表から見た形にする
   static flipOcs(e: CadEntity, ex: number[] | null | undefined) {
     if (!ex || !(ex[2] < 0) || Math.abs(ex[0]) > 1e-6 || Math.abs(ex[1]) > 1e-6) return;
     const fx = (p: Point2D) => new Point2D(-p.x, p.y);

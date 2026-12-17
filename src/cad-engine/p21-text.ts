@@ -15,6 +15,7 @@ export function p21StripQuotes(s: string) {
 export function p21Unquote(s: string, iso = false, bs = false) {
   return p21DecodeStepString(p21StripQuotes(s), iso, bs);
 }
+// STEP (P21) の文字の符号 (\X\・\X2\・\X4\・\S\・'' など) を元の文字に戻す。iso・bs は SXF の古い書き方 (ISO 8859・\ の字) を受けるか
 export function p21DecodeStepString(s: string, iso = false, bs = false) {
   if (!s || (s.indexOf('\\') < 0 && s.indexOf("''") < 0)) return s;
   let sb = '';

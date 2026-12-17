@@ -1,8 +1,6 @@
 import { Bounds2D, CadSpline, CadViewport, Point2D } from './model';
 // =================================================================================================
-/**
- * Evaluates B-spline curves using De Boor's algorithm.
- */
+// 図形の座標から出力 (SVG・PDF・用紙) の座標への変換。範囲と余白から作るか、ずらしの値と倍率から作る。y() は上下を返す (上が原点)
 export class CoordinateTransform { // mathacad/transform/CoordinateTransform.java
   // 【変更 0.309】型を書いた (0.294 では any)
   declare offsetX: number;
@@ -84,6 +82,9 @@ export class CoordinateTransform { // mathacad/transform/CoordinateTransform.jav
   }
 }
 // =================================================================================================
+/**
+ * Evaluates B-spline curves using De Boor's algorithm.
+ */
 export class SplineEvaluator { // mathacad/transform/SplineEvaluator.java
   // -------------------------------------------------------------------------------------------------
   /**

@@ -89,6 +89,7 @@ const entityP0 = () => EntityProperties.of("0", "#000", "CONTINUOUS", 0.25);
 /** 【追加 0.3771】図形の中の SAT (版 1) の隠し方を戻す表 (0x21〜0x7E は 0x9F から引く、タブは空白、ほかはそのまま) */
 const SAT_UNHIDE = Uint8Array.from({ length: 256 }, (_, c) => c > 0x20 && c < 0x7f ? 0x9f - c : c === 9 ? 32 : c);
 
+// DWG の版ごとの読み取りが共有する元: オブジェクトの位置の表から図形・画層・ブロック・スタイルなどのオブジェクトを読み、図形のモデル (model) にする
 export class BaseDwgParser {
   // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)
   declare objectMap: any;
@@ -954,6 +955,7 @@ export class BaseDwgParser {
   // 2 つ目からのハンドルは読まずに数え、読み込みの記録に 1 度だけ出す。同じハンドルを読み直すのは今までどおり (鎖と頂点など)
   _offOwner: Map<number, bigint> | null = null;
   _sameOffSkipped = 0;
+  // オブジェクトの位置を最初に読んだハンドルを控え、別のハンドルが同じ位置を指していたら読まない (false。上の注釈)
   _claimOffset(h: bigint): boolean {
     const off = this.objectMap.get(h);
     if (!this._offOwner) this._offOwner = new Map();
@@ -1486,6 +1488,7 @@ export class BaseDwgParser {
     this._objHead(info);
     return this.readNameString(info.reader, info.stringReader);
   }
+  // 画像の定義 (IMAGEDEF) のファイル名を読む
   _imageDefName(h: bigint) {
     if (!h || !this.objectMap.has(h)) return '';
     const info = this.getObjectReaderAndType(this.objectMap.get(h));

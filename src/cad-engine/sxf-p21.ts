@@ -1429,6 +1429,7 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
     }
     return { spacing: NaN, slantDeg: NaN };
   }
+  // 文字の表示の指定 (PRESENTATION_STYLE_ASSIGNMENT) から、文字のスタイルの色を引く。無ければ null
   static textColourOf(psaRef: number, raw: Map<number, P21Instance>, complexMeta: Map<number, any>, textStyleColors: Map<number, string>): string | null {
     const psa = raw.get(psaRef);
     if (!psa || psa.name !== "PRESENTATION_STYLE_ASSIGNMENT" || !psa.params.length) return null;
@@ -1528,6 +1529,7 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
     if (tc.rev) pts.reverse();
     return pts;
   }
+  // 複合曲線の区間 (折線・切り取った曲線) の点を順につなぎ、1 本の点の並びにする
   static compositePoints(segRefs: number[], compositeSegments: Map<number, any>, polylineGeoms: Map<number, Point2D[]>, trimmedCurves: Map<number, any>): Point2D[] {
     const out: Point2D[] = [];
     for (const segRef of segRefs) {
