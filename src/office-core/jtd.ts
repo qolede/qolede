@@ -665,7 +665,8 @@ function linkAnchors(info: Uint8Array | null, frame: Uint8Array | null, images: 
     if (fv.getUint16(r, false) !== 0x102 || fv.getUint16(r + 2, false) !== 56) return;
     frameRecords.push({ r, ref: fv.getUint16(r + 6, false) });
   }
-  const links: { index: number; frameRef: number; x: number; y: number; width: number; height: number; vector: boolean }[] = [];
+  const links: { index: number; frameRef: number; x: number; y: number; width: number; height: number; vector: boolean | null }[] = [];
+  const near = (a: number, b: number) => Math.abs(a - b) <= Math.max(10, Math.max(a, b) * 0.15);
   let p = 16;
   for (let i = 0; i < count; i++) {
     if (p + 46 > info.length) return;
@@ -676,26 +677,33 @@ function linkAnchors(info: Uint8Array | null, frame: Uint8Array | null, images: 
     const cands = frameRecords.filter(f => f.ref === ref);
     // 【変更 0.270】花子の図 (HANAKO.Document.N) も図形として結ぶ (中身は JSSnapShot32。文書E.jtd の図 1・図 7)
     const hanako = /^HANAKO\.Document/.test(name);
-    if ((name === 'JS.PictureCtrl.1' || n === 0 || hanako) && cands.length === 1) {   // 枠番号 0 も有効 (除くと最初の写真が消える)
+    // 【変更 0.6903】ほかのアプリケーションの埋め込み (Excel.Sheet.8・Paint.Picture など。中身は表示用の図) も結ぶ。
+    // 図形として読めたか画像として読めたかは埋め込みの中身で決まるので、どちらとも結べるようにしておく (vector: null)
+    const pic = name === 'JS.PictureCtrl.1';
+    if (cands.length === 1) {   // 枠番号 0 も有効 (除くと最初の写真が消える)
       const r = cands[0].r;
       // 【変更 0.260】Frame の座標: +26 i32 x、+30 i32 y、+34 u32 幅、+38 u32 高さ (0.01mm。jtd.js の更新に合わせた)。
       // x が負の枠がある (文書C) ので符号付きで読む。幅・高さは Frame と EmbeddingInfo で 0.01〜0.04mm ずれる文書が
       // ある (文書C、文書B) ので、0.1mm までは同じとみなす。0.259 は 16 ビットで読み、ぴったり同じものだけを結んでいた
+      // 【変更 0.6903】枠が中身より少し大きい (小さい) 文書が多い (500 件の見本の 26 件。0.9mm〜12mm、大きさの 15% 以内) ので、
+      // 枠の番号で 1 対 1 に決まるときは 15% まで同じとみなす。描く大きさは枠の寸法
       const width = fv.getUint32(r + 34, false), height = fv.getUint32(r + 38, false);
       if (fv.getUint16(r, false) === 0x102 && fv.getUint16(r + 2, false) === 56 && fv.getUint16(r + 6, false) === ref &&
-        width > 0 && height > 0 && Math.abs(width - iv.getUint32(tail + 4, true)) <= 10 && Math.abs(height - iv.getUint32(tail + 8, true)) <= 10)
-        links.push({ index, frameRef: ref, x: fv.getInt32(r + 26, false), y: fv.getInt32(r + 30, false), width, height, vector: n === 0 || hanako });
+        width > 0 && height > 0 && near(width, iv.getUint32(tail + 4, true)) && near(height, iv.getUint32(tail + 8, true)))
+        links.push({ index, frameRef: ref, x: fv.getInt32(r + 26, false), y: fv.getInt32(r + 30, false), width, height, vector: pic ? false : n === 0 || hanako ? true : null });
     }
     p = end;
   }
   if (p !== info.length) return;
   const objs: [JtdImage | JtdVector, boolean][] = (images.map(im => [im, false]) as [JtdImage | JtdVector, boolean][]).concat((vectors || []).map(v => [v, true] as [JtdVector, boolean]));
+  const used = new Set<object>();
   for (const [im, vec] of objs) {
-    const m = links.filter(l => l.index === im.n && l.vector === vec);
-    if (m.length !== 1) continue;
+    const m = links.filter(l => l.index === im.n && (l.vector === vec || l.vector === null));
+    if (m.length !== 1 || used.has(m[0])) continue;   // 【変更 0.6903】同じ埋め込みから画像と図形の両方が読めたときは、先の 1 つだけ (二重に描かない)
     const link = m[0], anchors = tokens.filter(t => t.kind === 'imageAnchor' && t.frameRef === link.frameRef);
     if (anchors.length !== 1 || links.filter(l => l.frameRef === link.frameRef).length !== 1) continue;
-    const g = { ...link, anchorByte: anchors[0].byteStart };   // 寸法の単位は 0.01mm
+    const g = { ...link, vector: vec, anchorByte: anchors[0].byteStart };   // 寸法の単位は 0.01mm
+    used.add(link);
     if (vec) (im as JtdVector).geometry = g;   // 図形は寸法の控えだけ (重ね合わせの位置はまだ分からない)
     else (im as JtdImage).placement = g;
   }
