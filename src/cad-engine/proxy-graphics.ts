@@ -166,7 +166,11 @@ export function proxyGraphicsEntities(u: Uint8Array, base: EntityProperties, opt
   const arc3 = (a: number[], b: number[], c: number[], kind: number, full: boolean) => {
     const A = xp(m, a), B = xp(m, b), Cc = xp(m, c);
     const d = 2 * (A[0] * (B[1] - Cc[1]) + B[0] * (Cc[1] - A[1]) + Cc[0] * (A[1] - B[1]));
-    if (!(Math.abs(d) > 1e-12)) { pushXY([A, B, Cc], false); return; }
+    // 【変更 0.8351】ほぼ一直線の 3 点 (A から見た B・C の向きの差が 1e-9 ラジアン以下) は折れ線にする。0.8341 までは d の大きさ (絶対値 1e-12) だけで見分けたので、
+    //   座標が 100 ほどのほぼ一直線の 3 点から半径 4e16 の円弧を作った。円弧の範囲は開きが 1e-9° 未満なので円全体 (±4e16) になり、用紙のビューポートで
+    //   窓の外のブロックを省けず (3D Gas station.dwg のバルブ、ビューポートごとに 5 万 5 千図形)、canvas にも桁外れの半径を渡していた
+    const abx = B[0] - A[0], aby = B[1] - A[1], acx = Cc[0] - A[0], acy = Cc[1] - A[1];
+    if (!(Math.abs(d) > 1e-12) || !(Math.abs(abx * acy - aby * acx) > 1e-9 * Math.hypot(abx, aby) * Math.hypot(acx, acy))) { pushXY([A, B, Cc], false); return; }
     const s1 = A[0] * A[0] + A[1] * A[1], s2 = B[0] * B[0] + B[1] * B[1], s3 = Cc[0] * Cc[0] + Cc[1] * Cc[1];
     const ux = (s1 * (B[1] - Cc[1]) + s2 * (Cc[1] - A[1]) + s3 * (A[1] - B[1])) / d;
     const uy = (s1 * (Cc[0] - B[0]) + s2 * (A[0] - Cc[0]) + s3 * (B[0] - A[0])) / d;
