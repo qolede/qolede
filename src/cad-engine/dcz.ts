@@ -34,6 +34,7 @@
 //   座標は用紙の上の mm で、用紙の中心がほぼ原点。
 // =================================================================================================
 import { FormatError } from '../common/errors';
+import { withKernels } from '../common/kernels';   // 【追加 0.6344】
 import { splitWmfc } from '../common/wmfc';   // 【追加 0.3351】
 import { dczPaper, dczThumbnail } from './dcz-thumb';   // 【追加 0.1761】【変更 0.1781】用紙
 import { dczPaperScore, dczPickPaper } from './dcz-paper';   // 【追加 0.1781】
@@ -43,6 +44,7 @@ import type { CadEntity, SxfRaster } from './model';
 import type { DczPaperScore } from './dcz-paper';   // 【追加 0.1781】
 
 const ROW = 32;
+const DCZ_CHUNK_ROWS = 1 << 18;   // 【追加 0.6344】本体を戻すとき WebAssembly に 1 度に渡す行の数 (8 MB。入力と合わせて部品のメモリーが 32 MB を超えないように)
 const SIG = 'DynaCAD';
 /** 【追加 0.1343】版ごとの、本体を戻した後の大きさが書いてある位置 (初期行から何バイト前か) */
 const DCZ_SIZE_BACK: Record<string, number> = { '7': 152, '9': 152, '12': 152, '16': 154, '21': 162 };
@@ -132,35 +134,40 @@ export const DczReader = {
     return out;
   },
   /** 0 の省略を戻し、行ごとの XOR を戻す。maxBytes で打ち切る */
+  // 【変更 0.6344】戻すのは rust/kernels (WebAssembly) の dcz_rows (0.6343 までの TypeScript をそのまま写した。結果は 1 バイトも同じ)。
+  //   戻した本体は 2 GB 近くになり WebAssembly のメモリーに丸ごとは置けないので、8 MB (26 万行) ずつ区切って渡す。
+  //   入力も区切りごとに要る分 (1 行 36 バイトまで) だけ写す。前の行 (XOR の相手) は 32 バイトで受け渡す (reports/WASM化の再検討3_6341.md)
   unpack(u8: Uint8Array, pos: number, maxBytes: number): { data: Uint8Array; truncated: boolean; end: number } {
     const n = u8.length;
+    const maxRows = Math.max(0, Math.floor(maxBytes / ROW));
     let out = new Uint8Array(Math.min(maxBytes, Math.max(ROW * 64, (n - pos) * 4)));
-    let o = 0, truncated = false;
-    // 【変更 0.2121】印のビットの立った所だけを回る (m &= m - 1)。0.2120 までは 32 ビットを 1 つずつ調べていた。
-    //   ファイルの終わりを越える組 (最後の 1 組だけ) は今までどおり 1 バイトずつ確かめる (越えた分は 0)
-    let nextReport = 0;
-    while (pos + 4 <= n) {
-      if (o + 32 > out.length) {
-        if (out.length >= maxBytes) { truncated = true; break; }
-        const bigger = new Uint8Array(Math.min(maxBytes, out.length * 2));
-        bigger.set(out);
-        out = bigger;
-        if (o + 32 > out.length) { truncated = true; break; }
-      }
+    let o = 0, rows = 0, nextReport = 0;
+    const prev = new Uint8Array(ROW);
+    while (pos + 4 <= n && rows < maxRows) {
       if (o >= nextReport) { ParseProgress.report(0.6 * pos / n); nextReport = o + 0x1000000; }   // 【追加 0.1772】戻した 16 MB ごとに進み具合 (本体を戻す所を 6 割とみる)
-      let m = (u8[pos] | (u8[pos + 1] << 8) | (u8[pos + 2] << 16) | (u8[pos + 3] << 24)) >>> 0;
-      pos += 4;
-      if (pos + 32 <= n) {
-        while (m) { out[o + 31 - Math.clz32(m & -m)] = u8[pos++]; m &= m - 1; }
-      } else {
-        while (m) { const b = 31 - Math.clz32(m & -m); if (pos < n) out[o + b] = u8[pos++]; m &= m - 1; }
-      }
-      o += 32;
+      const want = Math.min(maxRows - rows, DCZ_CHUNK_ROWS);
+      const inLen = Math.min(n - pos, want * (ROW + 4));
+      const got = withKernels((k, put) => {
+        const d = put(u8.subarray(pos, pos + inLen)), pv = put(prev);
+        k.dcz_rows(d.ptr, d.len, want, pv.ptr);
+        prev.set(new Uint8Array(k.memory.buffer, pv.ptr, ROW));
+        const used = k.consumed() >>> 0, rp = k.result_ptr() >>> 0, rn = k.result_len() >>> 0;
+        if (o + rn > out.length) {   // 前と同じく倍々に広げる (maxBytes まで)
+          let len = out.length;
+          while (o + rn > len) len = Math.min(maxBytes, Math.max(len * 2, ROW * 64));
+          const bigger = new Uint8Array(len);
+          bigger.set(out.subarray(0, o));
+          out = bigger;
+        }
+        out.set(new Uint8Array(k.memory.buffer, rp, rn), o);
+        k.result_clear();
+        return { used, rn };
+      });
+      pos += got.used; o += got.rn; rows += got.rn / ROW;
+      if (!got.rn) break;
     }
-    o -= o % ROW;
-    // 行ごとの XOR を 4 バイトずつ (out は新しく作った ArrayBuffer の頭からなので 4 の倍数にそろう)
-    const w = new Int32Array(out.buffer, 0, o >> 2);
-    for (let i = ROW >> 2; i < w.length; i++) w[i] ^= w[i - (ROW >> 2)];
+    // 行が入りきらずに入力が残ったときは打ち切り (前の版の「広げられないので止めた」と同じ)
+    const truncated = pos + 4 <= n && rows >= maxRows;
     return { data: out.subarray(0, o), truncated, end: pos };   // 【追加 0.1343】end = 読み終えた次のファイルの位置
   },
   /** 【追加 0.1343】本体を戻した後の大きさ (バイト)。初期行 (候補 + 4) の決まった数だけ前に u32 で書いてある

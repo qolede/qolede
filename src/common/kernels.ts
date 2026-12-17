@@ -57,6 +57,7 @@ export interface KernelsExports {
   packbits(data: number, len: number, expected: number): number;   // 【追加 0.6342】
   predictor2(data: number, len: number, width: number, spp: number, bps: number, le: number): void;
   adpcm(data: number, len: number, align: number, kind: number, ch: number, spb: number, coefs: number, ncoef: number): number;   // 【追加 0.6343】
+  dcz_rows(data: number, len: number, rows: number, prev: number): number;   // 【追加 0.6344】
 }
 
 let mod: WebAssembly.Module | null = null;
