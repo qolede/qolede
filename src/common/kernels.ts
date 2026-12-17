@@ -58,6 +58,8 @@ export interface KernelsExports {
   predictor2(data: number, len: number, width: number, spp: number, bps: number, le: number): void;
   adpcm(data: number, len: number, align: number, kind: number, ch: number, spb: number, coefs: number, ncoef: number): number;   // 【追加 0.6043】
   dcz_rows(data: number, len: number, rows: number, prev: number): number;   // 【追加 0.6044】
+  tiff_color(data: number, n: number, spp: number, flags: number, rbw: number): number;   // 【追加 0.6045】
+  tiff_gray(data: number, n: number, spp: number, flags: number): number;
 }
 
 let mod: WebAssembly.Module | null = null;
