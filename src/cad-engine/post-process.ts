@@ -2,9 +2,9 @@ import { CAD_EXPAND_CALLS, CAD_EXPAND_DEPTH, CAD_EXPAND_DOC_ENTITIES, CAD_EXPAND
 import { CadArc, CadBlock, CadEntity, CadCircle, CadDimension, CadDocument, CadEllipse, CadHatch, CadInsert, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadViewport, CadWipeout, CadXline, EntityProperties, ownEntry, PaperLayout, Point2D } from './model';
 // =================================================================================================
 /**
- * Post-processing logic shared between DxfReader and DwgReader.
- * Operates on parsed CadEntities to deduplicate dimension texts,
- * resolve vertical text styles, detect paper layouts, and expand blocks.
+ * DxfReader と DwgReader (ほかの CAD の読み取りも) が共に使う後始末。
+ * 読み取った図形について、寸法の文字の重なりを消し、縦書きの文字のスタイルを当て、
+ * 用紙のレイアウトを見つけ、ブロックを展開する。
  */
 /** ブロック名 → ブロック (【追加 0.310】型) */
 export type CadBlocks = Record<string, CadBlock>;
@@ -29,10 +29,10 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
   declare static _expandCut: boolean;   // 【追加 0.952】1 回の展開で上限 (呼び出し・図形の数・深さ) に当たった
   // -------------------------------------------------------------------------------------------------
   /**
-   * Removes near-duplicate CadText entities that have the same text value
-   * and are within a proximity threshold. Common with orphaned dimension blocks
-   * that contain redundant measurements.
-   * Uses a height-relative threshold so larger text gets a wider dedup radius.
+   * どこからも参照されない寸法ブロックを展開して足した文字のうち、前にある文字と同じ文で
+   * 近くにあるもの (または差が 1% 未満の数) を消す (同じ測った値が二重に出るのを防ぐ)。
+   * 近さの閾値は文字の高さの 5 倍 (大きな文字ほど広く見る)。
+   * 対象と比べ方の詳しいことは下の【修正 0.872】・【性能改善 0.185】を見る。
    */
   // 【修正 0.872】消すのは「どこからも参照されない寸法ブロックを展開して足した文字」(entities の addedFrom 番目から後ろ) だけにした (0.848 のレビュー C3)。
   // 0.871 までは図面の直下の文字の全部 (JWW は全部の文字) が対象で、高さの 5 倍より近くにある同じ文字と、差が 1% 未満の数を消していた。
@@ -114,8 +114,8 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
   }
   // -------------------------------------------------------------------------------------------------
   /**
-   * Checks if two text strings represent the same numeric dimension value
-   * within a small tolerance (1% relative difference).
+   * 2 つの文字が、差が 1% 未満の同じ寸法の数を表しているかどうか。
+   * 文字の全体が数のときだけ比べる (括弧・桁区切りのカンマは除く)。
    */
   static areNumericNearDuplicates(textA: string, textB: string): boolean {
     const a = textA.replace(/[()（）]/g, "").trim(),
@@ -132,13 +132,13 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
   }
   // -------------------------------------------------------------------------------------------------
   /**
-   * Fills in dimension text in *D blocks.
-   * DWG files often store empty MTEXT in dimension blocks, with the actual
-   * measurement value only computable from the definition points.
-   * This method:
-   * 1. Computes dimension measurement from definition points (CadPoint on "Defpoints" layer)
-   * 2. Replaces empty MTEXT text with the computed measurement
-   * 3. Adds MTEXT to blocks that have no text entity
+   * 下の fillDimensionBlockText の説明: *D ブロックに寸法の文字を入れる (次の 2 つの関数はその手伝い)。
+   * DWG の寸法ブロックは MTEXT が空のことが多く、測った値は定義点からしか分からない。
+   * そこで次のことをする。
+   * 1. ブロックの中の点 (CadPoint) の初めの 2 つの距離を測る (画層は見ない)。
+   * 2. 空の MTEXT を、測った値 (寸法の文に <> があればそこへ入れた文) に替える。
+   * 3. 文字の無いブロックには、文字の位置があれば MTEXT を足す。
+   * (値が求まらない寸法と、空白 1 つの寸法は何もしない)
    */
   // mathacad/reader/DocumentPostProcessor.java: formatMeasurement()
   static formatMeasurement(value: number): string {
@@ -216,7 +216,7 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
   }
   // -------------------------------------------------------------------------------------------------
   /**
-   * Collects block names that are referenced by entities (DIMENSION or INSERT).
+   * 図形 (DIMENSION・INSERT) が参照しているブロックの名前を集める。
    */
   static collectReferencedBlockNames(entities: CadEntity[]): Set<string> {   // 【変更 0.1633】使っていなかった第 2 引数 (blocks) を外した
     const referenced = new Set<string>();
@@ -231,8 +231,8 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
   }
   // -------------------------------------------------------------------------------------------------
   /**
-   * Expands orphaned dimension blocks (*D##) that aren't referenced by DIMENSION entities
-   * into the entity list. Also recursively resolves nested INSERTs.
+   * DIMENSION から参照されない寸法ブロック (*D##) を、原点に置いたものとして図形の並びへ展開する。
+   * 中の入れ子の INSERT も展開する。ブロックの中の寸法が指す *D は参照されているとみなす。
    */
   static expandOrphanedDimensionBlocks(entities: CadEntity[], blocks: CadBlocks, referencedBlocks: Set<string>): void {
     const expand = this.expandBudget();   // 【変更 0.439】
@@ -245,8 +245,8 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
   }
   // -------------------------------------------------------------------------------------------------
   /**
-   * Sets the verticalStyle flag on CadText entities whose styleName
-   * is in the given set of vertical text styles.
+   * 文字のスタイルの名前が、縦書きのスタイルの組に入っている CadText に
+   * 縦書きの印を付ける。
    * mathacad/reader/DocumentPostProcessor.java: resolveVerticalStyles()
    */
   static resolveVerticalStyles(entities: CadEntity[], verticalStyles: Set<string> | null | undefined): void {

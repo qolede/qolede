@@ -1,10 +1,10 @@
 // 【追加 0.1168】ezpzfile-cad 0.1.0 (MIT、Copyright (c) 2026 EZPZ File、https://github.com/ezpzfile/ezpzfile-cad) の src/cad/mesh/fbx.ts を写した。
-// Qolede で変えた所: 知らせ・誤りの文を日本語に、import の .ts を外した。【変更 0.1168】の印の所 (OBJ の材質のファイル・glTF の別のファイル)。
-// FBX reader (binary 7.x incl. 7500+ 64-bit offsets, ASCII 7.x, best effort for ASCII/binary 6.x).
-// Clean-room: no official specification of the file layout exists. The layout was worked out by analysing the
-// sample files byte by byte (see NOTEBOOK.md). The meaning of object properties (Lcl Translation, PreRotation,
-// RotationOrder, UnitScaleFactor, UpAxis ...) follows Autodesk's public FBX SDK API reference documentation
-// (class FbxNode / FbxAxisSystem / FbxSystemUnit pages). No third-party code was used.
+// Qolede で変えた所: 知らせ・誤りの文を日本語に、import の .ts を外した。コメントを日本語に (0.6171)。【変更 0.1168】の印の所 (OBJ の材質のファイル・glTF の別のファイル)。
+// (元のファイルの説明) FBX の読み手 (2 進の 7.x、7500 からの 64 ビットの位置を含む。文字の 7.x。文字・2 進の 6.x はできる範囲で)。
+// 一から書いた: ファイルの並びの公式の仕様書は無い。並びは見本のファイルをバイトごとに
+// 調べて分かったもの (元のリポジトリの NOTEBOOK.md)。物の属性 (Lcl Translation・PreRotation・
+// RotationOrder・UnitScaleFactor・UpAxis など) の意味は、Autodesk の公開の FBX SDK の API の参考資料
+// (FbxNode・FbxAxisSystem・FbxSystemUnit の頁) に従う。ほかの人のコードは使っていない。
 import { ignored } from '../common/ignore';   // 【追加 0.1281】
 import { MESH_FBX_ARRAY_BYTES, MESH_FBX_DEPTH, MESH_FBX_NODES } from '../common/limits';   // 【変更 0.1281】ARRAY_BYTES・DEPTH
 
@@ -15,7 +15,7 @@ import {
 import { base64ToBytes } from '../common/base64';   // 【追加 0.2063】文字の FBX の埋め込み画像
 import type { MeshTexture } from './types';
 
-// ------------------------------------------------------------------ generic node tree
+// ------------------------------------------------------------------ 節の木
 interface ArrRef { arr: true; type: string; count: number; enc: number; data: Uint8Array }
 type PV = number | bigint | string | boolean | ArrRef | number[] | Uint8Array;
 export interface FNode { name: string; props: PV[]; kids: FNode[] }
@@ -32,7 +32,7 @@ export function sniffFbx(bytes: Uint8Array): boolean {
 // 配列の値 (圧縮されていることがあり、使うときに開く) の参照か
 function isArr(v: PV | undefined): v is ArrRef { return typeof v === 'object' && v !== null && (v as ArrRef).arr === true; }
 
-// ------------------------------------------------------------------ binary parser
+// ------------------------------------------------------------------ 2 進の読み
 function parseBinary(b: Uint8Array, warn: (m: string) => void): { root: FNode; version: number } {
   const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
   const version = dv.getUint32(23, true);
@@ -97,7 +97,7 @@ function parseBinary(b: Uint8Array, warn: (m: string) => void): { root: FNode; v
   return { root, version };
 }
 
-// ------------------------------------------------------------------ ASCII parser
+// ------------------------------------------------------------------ 文字の読み
 function parseAscii(text: string): FNode {
   let i = 0;
   const n = text.length;
@@ -110,13 +110,13 @@ function parseAscii(text: string): FNode {
       break;
     }
   };
-  // read one bare token (identifier, number, *N)
+  // 飾りの無い字句 (名前・数・*N) を 1 つ読む
   const bare = (): string => {
     const s = i;
     while (i < n) { const c = text.charCodeAt(i); if (c === 44 || c === 123 || c === 125 || c === 58 || c === 32 || c === 9 || c === 10 || c === 13 || c === 34 || c === 59) break; i++; }
     return text.slice(s, i);
   };
-  let cur: FNode | null = null; // node collecting values
+  let cur: FNode | null = null; // 値を集める節
   while (i < n) {
     skipWs();
     if (i >= n) break;
@@ -140,7 +140,7 @@ function parseAscii(text: string): FNode {
       stack[stack.length - 1].kids.push(nd);
       cur = nd;
       if (tok === 'a' || /^(Vertices|PolygonVertexIndex|Normals|NormalsIndex|Materials|UV|UVIndex|Edges|Smoothing|KeyTime|KeyValueFloat|Colors|ColorIndex|Indexes|Weights|Transform|TransformLink|Matrix)$/.test(tok)) {
-        // fast path for long numeric lists
+        // 長い数の並びの速い道
         const arr: number[] = [];
         for (;;) {
           skipWs();
@@ -170,7 +170,7 @@ function parseAscii(text: string): FNode {
   function skipWsInline() { while (i < n) { const c = text.charCodeAt(i); if (c === 32 || c === 9) i++; else break; } }
 }
 
-// ------------------------------------------------------------------ helpers
+// ------------------------------------------------------------------ 道具
 const kid = (nd: FNode | undefined, name: string) => nd?.kids.find((k) => k.name === name);
 const kids = (nd: FNode | undefined, name: string) => nd?.kids.filter((k) => k.name === name) ?? [];
 const idOf = (v: PV | undefined): string => (typeof v === 'bigint' ? v.toString() : String(v));
@@ -197,13 +197,13 @@ async function inflate(data: Uint8Array, need: number): Promise<Uint8Array> {
   }
   return n < need ? out.subarray(0, n) : out;
 }
-/** decode an array property (binary ArrRef or ASCII number list) into numbers */
+/** 配列の属性 (2 進の ArrRef か、文字の数の並び) を数の並びにする */
 export async function numArr(nd: FNode | undefined): Promise<Float64Array | Int32Array | null> {   // 【変更 0.1281】試験のため export
   if (!nd) return null;
   let v = nd.props.find((p) => isArr(p) || Array.isArray(p));
   if (v === undefined) { const a = kid(nd, 'a'); v = a?.props.find((p) => Array.isArray(p)); }
   if (v === undefined) {
-    // FBX 6 ASCII style plain lists end up as several numeric props
+    // FBX 6 の文字の形のただの並びは、数の属性がいくつも並んだ形になる
     const nums = nd.props.filter((p) => typeof p === 'number') as number[];
     return nums.length ? Float64Array.from(nums) : null;
   }
@@ -230,7 +230,7 @@ export async function numArr(nd: FNode | undefined): Promise<Float64Array | Int3
   return out;
 }
 
-/** properties: Properties70 (P: name, type, label, flags, values...) and Properties60 (Property: name, type, flags, values...) */
+/** 属性: Properties70 (P: 名前, 種類, 表示名, 旗, 値…) と Properties60 (Property: 名前, 種類, 旗, 値…) */
 type Props = Map<string, PV[]>;
 function readProps(nd: FNode | undefined, base?: Props): Props {
   const m: Props = new Map(base ?? []);
@@ -251,18 +251,18 @@ const num = (m: Props, k: string, d: number): number => { const v = m.get(k); co
 
 function eulerMatrix(r: [number, number, number], order: number): Mat4 {
   const X = rotX(r[0]), Y = rotY(r[1]), Z = rotZ(r[2]);
-  // order eEulerXYZ means X applied first: M = Z * Y * X (column vectors)
+  // eEulerXYZ は X を先に回す: M = Z * Y * X (列ベクトル)
   switch (order) {
     case 1: return mat4Mul(Y, mat4Mul(Z, X));   // XZY
     case 2: return mat4Mul(X, mat4Mul(Z, Y));   // YZX
     case 3: return mat4Mul(Z, mat4Mul(X, Y));   // YXZ
     case 4: return mat4Mul(Y, mat4Mul(X, Z));   // ZXY
     case 5: return mat4Mul(X, mat4Mul(Y, Z));   // ZYX
-    default: return mat4Mul(Z, mat4Mul(Y, X));  // XYZ (also spheric)
+    default: return mat4Mul(Z, mat4Mul(Y, X));  // XYZ (spheric も同じ)
   }
 }
 
-/** local transform following the FbxNode transform chain:
+/** FbxNode の変換の連なりに従う局所の変換:
  *  T * Roff * Rp * Rpre * R * Rpost^-1 * Rp^-1 * Soff * Sp * S * Sp^-1 */
 function localMatrix(p: Props): Mat4 {
   const T = vec3(p, 'Lcl Translation', [0, 0, 0]), R = vec3(p, 'Lcl Rotation', [0, 0, 0]), S = vec3(p, 'Lcl Scaling', [1, 1, 1]);
@@ -294,7 +294,7 @@ const splitName = (s: string, binary: boolean): string => {
   const k = s.indexOf('::'); return k >= 0 ? s.slice(k + 2) : s;
 };
 
-// ------------------------------------------------------------------ reader
+// ------------------------------------------------------------------ 読み手
 export async function readFbx(bytes: Uint8Array, onProgress?: Progress): Promise<MeshResult> {
   const t0 = Date.now();
   if (!sniffFbx(bytes)) throw new MeshError('not-format', 'FBX のファイルではありません');
@@ -318,11 +318,11 @@ export async function readFbx(bytes: Uint8Array, onProgress?: Progress): Promise
   if (legacy) gb.warn(`FBX ${(version / 1000).toFixed(1)} (2011 年より前の作り) は、読めた所まで描いています`);
   if (version > 7700) gb.warn(`FBX の版 ${version} は確かめた版 (7300〜7700) より新しいものです`);
 
-  // ---- global settings
+  // ---- 全体の設定
   const gs = readProps(kid(root, 'GlobalSettings'));
   const upAxis = num(gs, 'UpAxis', 1), upSign = num(gs, 'UpAxisSign', 1);
   const coordAxis = num(gs, 'CoordAxis', 0), coordSign = num(gs, 'CoordAxisSign', 1);
-  const unit = num(gs, 'UnitScaleFactor', 1); // centimetres per file unit
+  const unit = num(gs, 'UnitScaleFactor', 1); // ファイルの 1 単位が何 cm か
   const ex = [0, 0, 0], ez = [0, 0, 0];
   ex[coordAxis] = coordSign < 0 ? -1 : 1; ez[upAxis] = upSign < 0 ? -1 : 1;
   if (coordAxis === upAxis) { ex[0] = 1; ex[1] = 0; ex[2] = 0; ez[0] = 0; ez[1] = 1; ez[2] = 0; gb.warn('軸の向きの設定が正しくないので、Y を上とみなしました'); }
@@ -332,14 +332,14 @@ export async function readFbx(bytes: Uint8Array, onProgress?: Progress): Promise
   axis[15] = 1;
   const rootM = mat4Mul(scaling(unit / 100, unit / 100, unit / 100), axis);
 
-  // ---- property templates
+  // ---- 属性の雛形
   const templates = new Map<string, Props>();
   for (const ot of kids(kid(root, 'Definitions'), 'ObjectType')) {
     const pt = kid(ot, 'PropertyTemplate');
     if (pt && typeof ot.props[0] === 'string') templates.set(ot.props[0], readProps(pt));
   }
 
-  // ---- objects
+  // ---- 物
   interface Obj { id: string; cls: string; name: string; sub: string; node: FNode }
   const objs = new Map<string, Obj>();
   const objectsNode = kid(root, 'Objects');
@@ -350,7 +350,7 @@ export async function readFbx(bytes: Uint8Array, onProgress?: Progress): Promise
     else { id = idOf(nd.props[0]); rawName = String(nd.props[1] ?? ''); sub = String(nd.props[2] ?? ''); }
     objs.set(id, { id, cls: nd.name, name: splitName(rawName, binary && !legacy), sub, node: nd });
   }
-  // ---- connections: child -> parent(s), parent -> children (in file order)
+  // ---- つながり: 子 → 親 (いくつか)、親 → 子 (ファイルの順)
   const parentsOf = new Map<string, string[]>();
   const childrenOf = new Map<string, Array<{ id: string; prop: string | null }>>();
   for (const c of kid(root, 'Connections')?.kids ?? []) {
@@ -362,7 +362,7 @@ export async function readFbx(bytes: Uint8Array, onProgress?: Progress): Promise
     if (type === 'OO') (parentsOf.get(child) ?? parentsOf.set(child, []).get(child)!).push(parent);
   }
 
-  // ---- materials
+  // ---- 材質
   const matInfo = (o: Obj) => {
     const p = readProps(o.node, templates.get('Material'));
     let col = vec3(p, 'DiffuseColor', vec3(p, 'Diffuse', [0.8, 0.8, 0.8]));
@@ -472,7 +472,7 @@ export async function readFbx(bytes: Uint8Array, onProgress?: Progress): Promise
     return b;
   };
 
-  // ---- model world transforms
+  // ---- モデルの世界の変換
   const modelTemplate = templates.get('Model');
   const worldCache = new Map<string, Mat4>();
   const modelProps = new Map<string, Props>();
@@ -498,7 +498,7 @@ export async function readFbx(bytes: Uint8Array, onProgress?: Progress): Promise
     return out;
   };
 
-  // ---- geometries
+  // ---- 形
   const models = objs.values().filter((o) => o.cls === 'Model').toArray();
   let meshModels = 0, hidden = 0, nonMesh = 0, polys = 0, ngons = 0;
   const geoStats = { shapes: 0, lines: 0, nurbs: 0 };
@@ -506,7 +506,7 @@ export async function readFbx(bytes: Uint8Array, onProgress?: Progress): Promise
   for (const mo of models) {
     done++;
     if (onProgress && done % 8 === 0) onProgress('models', 0.3 + 0.65 * (done / models.length));
-    // geometry: connected Geometry object (7.x) or the model node itself (6.x)
+    // 形: つながった Geometry の物 (7.x)、またはモデルの節そのもの (6.x)
     let geoNode: FNode | null = null, geoName: string | null = null;
     const ch = childrenOf.get(mo.id) ?? [];
     for (const c of ch) {
@@ -543,7 +543,7 @@ export async function readFbx(bytes: Uint8Array, onProgress?: Progress): Promise
     const PVI = await numArr(kid(g, 'PolygonVertexIndex'));
     if (!V || !PVI) return { polys: 0, ngons: 0 };
     const nv = Math.floor(V.length / 3);
-    // normals layer 0
+    // 法線の層 0
     const ln = kid(g, 'LayerElementNormal');
     let N: Float64Array | Int32Array | null = null, NI: Float64Array | Int32Array | null = null, nMap = '', nRef = '';
     if (ln) {
@@ -569,11 +569,11 @@ export async function readFbx(bytes: Uint8Array, onProgress?: Progress): Promise
       return true;
     };
     const ub = [0, 0];
-    // material layer 0
+    // 材質の層 0
     const lm = kid(g, 'LayerElementMaterial');
     let MI: Float64Array | Int32Array | null = null, mMap = 'AllSame';
     if (lm) { MI = await numArr(kid(lm, 'Materials')); mMap = str(lm, 'MappingInformationType') ?? 'AllSame'; }
-    // per material accumulators
+    // 材質ごとの溜め
     const acc = new Map<number, { pos: number[]; nrm: number[] | null; idx: number[]; uv: number[] | null }>();
     const accFor = (mi: number) => {
       let a = acc.get(mi);
@@ -599,7 +599,7 @@ export async function readFbx(bytes: Uint8Array, onProgress?: Progress): Promise
     for (let k = 0; k < PVI.length; k++) {
       const raw = PVI[k];
       if (raw >= 0 && k !== PVI.length - 1) continue;
-      // polygon from polyStart..k (last index is stored as -(i+1))
+      // polyStart〜k の多角形 (最後の添字は -(i+1) で持つ)
       const cnt = k - polyStart + 1;
       const mi = !MI || MI.length === 0 ? 0 : mMap === 'AllSame' ? MI[0] : (MI[poly] ?? 0);
       if (cnt >= 3) {

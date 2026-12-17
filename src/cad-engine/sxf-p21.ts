@@ -26,17 +26,17 @@ function hashRefs(p: string, out: number[]) {
 // =================================================================================================
 // ====== P21 (STEP) 解析エンジン (SFCとは完全に独立) ======
 /**
- * Reader for P21 (ISO 10303-21 / STEP) files with SXF profile.
+ * SXF の決まりで書いた P21 (ISO 10303-21 / STEP) のファイルを読む。
  * <p>
- * P21 is the STEP physical file format used by SXF for CAD data exchange.
- * Features are encoded as STEP entity instances in the DATA section, optionally
- * wrapped in SXF comment blocks (same as SFC) or as bare STEP instances.
+ * P21 は、SXF が CAD のデータのやり取りに使う STEP の物理ファイルの形式。
+ * 図形は DATA の節の STEP のインスタンスとして書き、SXF のコメントの組で
+ * 包む (SFC と同じ) か、STEP のインスタンスのまま置く (AP202 の形)。
  * <p>
- * The SXF profile defines entity types like DRAWING_SHEET_FEATURE, LINE_FEATURE, etc.
- * that map to CadEntity types. Entity references (#NNN) are resolved from a
- * global instance map.
+ * SXF の決まりは DRAWING_SHEET_FEATURE・LINE_FEATURE などの種類を決めていて、
+ * それぞれを CadEntity の種類に当てる。参照 (#NNN) は、全部のインスタンスの
+ * 表から引く。
  * <p>
- * Reference: ISO 10303-21 (STEP Physical File Format), SXF Ver.3.1 Specification
+ * 参照: ISO 10303-21 (STEP の物理ファイルの形式)、SXF Ver.3.1 の仕様書
  */
 /** STEP (P21) のインスタンス 1 つ (#id = NAME(params);)。【追加 0.316】型 */
 export interface P21Instance { id: number; name: string; params: string[]; }
@@ -45,10 +45,10 @@ export class P21Reader { // mathacad/reader/p21/P21Reader.java
   // -------------------------------------------------------------------------------------------------
   static async parse(buffer: ArrayBuffer, _fileName: string | null) {
     const text = this.decodeText(buffer);
-    // Extract HEADER metadata
+    // HEADER の値を取り出す
     const headerVars = this.extractHeaderMetadata(text);
     // Java版 P21Reader.java に準拠したモード判定
-    // Detect AP202 mode vs feature mode
+    // AP202 の形か、フィーチャの形かを見分ける
     if (text.includes("AP202_mode")) {
       return P21Ap202Parser.parse(text, headerVars);
     } else {
@@ -253,7 +253,7 @@ export class P21Reader { // mathacad/reader/p21/P21Reader.java
 }
 // =================================================================================================
 // P21 AP202モード専用パーサー
-// ---- AP202 STEP parsing ----
+// ---- AP202 の STEP を読む ----
 export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
   // 【追加 0.974】記号の名前 → SXF の矢印・マーカの番号 (共通既定義要素編 図 6・図 19)
   static TERMINATORS: Record<string, number> = { 'blanked arrow': 1, 'blanked box': 2, 'blanked dot': 3, 'dimension origin': 4, 'filled box': 5, 'filled arrow': 6, 'filled dot': 7, 'integral symbol': 8, 'open arrow': 9, 'slash': 10, 'unfilled arrow': 11 };
@@ -1188,9 +1188,9 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
   }
   // -------------------------------------------------------------------------------------------------
   /**
-   * Parse AP202 instances, handling complex multi-type entities.
-   * Complex entities: #id=(\nTYPE1()\nTYPE2()\n...\nSTYLED_ITEM(params)\n);
-   * Also populates complexMeta with type tags and DRAUGHTING_CALLOUT refs for complex entities.
+   * AP202 のインスタンスを読む。複数の種類を 1 つにまとめたインスタンス (複合) も扱う。
+   * 複合の形: #id=(\nTYPE1()\nTYPE2()\n...\nSTYLED_ITEM(params)\n);
+   * 複合のインスタンスについては、種類の印と DRAUGHTING_CALLOUT の参照を complexMeta に入れる。
    */
   static parseAp202Instances(dataSection: string, instances: Map<number, any>, complexMeta: Map<number, any>) {
     let pos = 0;

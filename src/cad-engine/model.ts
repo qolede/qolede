@@ -148,16 +148,16 @@ export class Bounds2D { // mathacad/model/Bounds2D.java
 //   暗い背景に合わせて明るくした暗い青系の色。gohtx.com・TU Graz の表 (8 = 65,65,65 など) とは別の系統で、どちらも出回っている (0.875 のレビューの継続事項)
 export class AciColorTable { // mathacad/model/property/AciColorTable.java
   static TABLE = [
-    "#000000", // 0: BYBLOCK (black placeholder)
-    "#ff0000", // 1 red
-    "#ffff00", // 2 yellow
-    "#00ff00", // 3 green
-    "#00ffff", // 4 cyan
-    "#0000ff", // 5 blue
-    "#ff00ff", // 6 magenta
-    "#ffffff", // 7 white/black
-    "#808080", // 8 dark grey
-    "#c0c0c0", // 9 light grey
+    "#000000", // 0: BYBLOCK (仮の黒)
+    "#ff0000", // 1 赤
+    "#ffff00", // 2 黄
+    "#00ff00", // 3 緑
+    "#00ffff", // 4 水色
+    "#0000ff", // 5 青
+    "#ff00ff", // 6 赤紫
+    "#ffffff", // 7 白 (背景が白なら黒)
+    "#808080", // 8 濃い灰
+    "#c0c0c0", // 9 薄い灰
     "#ff0000", "#ff7f7f", "#a50000", "#a55252", "#7f0000", "#7f3f3f",
     "#4c0000", "#4c2626", "#260000", "#261313", "#ff3f00", "#ff9f7f", "#a52900", "#a56752",
     "#7f1f00", "#7f4f3f", "#4c1300", "#4c2f26", "#260900", "#261713", "#ff7f00", "#ffbf7f",
@@ -189,7 +189,7 @@ export class AciColorTable { // mathacad/model/property/AciColorTable.java
     "#a50052", "#a5527c", "#7f003f", "#7f3f5f", "#4c0026", "#4c2639", "#260013", "#26131c",
     "#ff003f", "#ff7f9f", "#a50029", "#a55267", "#7f001f", "#7f3f4f", "#4c0013", "#4c262f",
     "#260009", "#261317",
-    // 250-255: greys
+    // 250〜255: 灰色
     "#333333", "#5b5b5b", "#848484", "#adadad", "#d6d6d6", "#ffffff"
   ];
   // 色番号 (ACI) を #rrggbb にする。256 (ByLayer) は白の仮の色、表に無い番号は黒
@@ -460,15 +460,15 @@ export class CadHeader { // mathacad/model/CadHeader.java
 /** 【追加 0.706】ハッチの模様の線の組 1 つ: 角度 (度)・基準点・次の線へのずれ・破線の並び (正は線、負は空き、0 は点。図形の単位) */
 export interface HatchPatLine { a: number; x: number; y: number; dx: number; dy: number; dash: number[] }
 /**
- * Represents a VIEWPORT entity in paper space.
- * Defines a "window" into model space at a specific position and scale on the paper.
+ * 用紙空間の VIEWPORT (ビューポート) の図形。
+ * 用紙の決まった位置・倍率で、モデル空間をのぞく「窓」を決める。
  *
- * @param id           viewport ID (DXF group 69)
- * @param paperCenter  center position in paper space (DXF groups 10, 20)
- * @param paperWidth   width in paper space units (DXF group 41)
- * @param paperHeight  height in paper space units (DXF group 40)
- * @param modelCenter  view center in model space (DXF groups 12, 22)
- * @param modelHeight  view height in model space (DXF group 45)
+ * @param id           ビューポートの番号 (DXF の 69)
+ * @param paperCenter  用紙空間での中心 (DXF の 10・20)
+ * @param paperWidth   用紙空間での幅 (DXF の 41)
+ * @param paperHeight  用紙空間での高さ (DXF の 40)
+ * @param modelCenter  モデル空間でのビューの中心 (DXF の 12・22)
+ * @param modelHeight  モデル空間でのビューの高さ (DXF の 45)
  */
 export class CadViewport { // mathacad/model/CadViewport.java
   // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)
@@ -525,18 +525,18 @@ export class CadViewport { // mathacad/model/CadViewport.java
 }
 // =================================================================================================
 /**
- * Represents a Paper Space layout with title block entities and viewport definitions.
- * Used for composed rendering where model space content is viewed through viewports
- * placed on a paper sheet with title blocks and annotations.
+ * 図枠の図形とビューポートの定義を持つ、用紙空間のレイアウト 1 つ。
+ * モデル空間の中身を、図枠や注記とともに用紙に置いたビューポートからのぞいて描く
+ * (組み合わせて描く) ときに使う。
  *
- * @param entities       non-viewport entities in paper space (title block, text, lines)
- * @param frameBounds    overall paper bounds (computed from entities)
- * @param drawingArea    optional single drawing area (for legacy title-block-only detection)
- * @param viewports      viewport definitions mapping model space into paper space regions
- * @param paperWidthMm   actual paper media width in mm (0 if unknown)
- * @param paperHeightMm  actual paper media height in mm (0 if unknown)
- * @param plotRotation   plot rotation from AcDbPlotSettings (0=none, 1=90°, 2=180°, 3=270°)
- * @param plotInfo       {units, margins:[left,bottom,right,top]} from AcDbPlotSettings (0.135)
+ * @param entities       ビューポート以外の用紙空間の図形 (図枠・文字・線)
+ * @param frameBounds    用紙全体の範囲 (図形から計算)
+ * @param drawingArea    図を描く範囲が 1 つだけのとき、その範囲 (図枠だけで見分けていた頃の名残)
+ * @param viewports      モデル空間を用紙の範囲に写すビューポートの定義
+ * @param paperWidthMm   用紙の本当の幅 (mm、分からなければ 0)
+ * @param paperHeightMm  用紙の本当の高さ (mm、分からなければ 0)
+ * @param plotRotation   AcDbPlotSettings の印刷の回転 (0 = なし、1 = 90°、2 = 180°、3 = 270°)
+ * @param plotInfo       AcDbPlotSettings の {units, margins: [左, 下, 右, 上]} (0.135)
  */
 export class PaperLayout { // mathacad/model/PaperLayout.java
   // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)
@@ -647,11 +647,11 @@ export class EntityProperties { // mathacad/model/entity/EntityProperties.java
   declare alpha?: number;   // 【追加 0.1182】不透明度 (0〜1。DXF の 440・DWG の色の透明度)。無ければ画層の値 (ByLayer)、-1 は挿入したブロックの値 (ByBlock)
   declare fixAt?: Point2D;   // 【追加 0.974】SXF の矢印・点マーカ: 用紙の上の大きさが決まっている記号の置き場所。部分図・作図部品に置いても、回転と移動だけを受け、倍率を受けない (実装規約 1-4・1-6)
   declare rasterIdx?: number;   // 【追加 0.575】SXF のラスタの存在範囲を示す折線のとき、CadDocument._sxfRasters の番号
-  // Line weight value meaning "use layer's line weight".
+  // 線の太さの値「レイヤの太さを使う」
   static LW_BY_LAYER = -1.0;
-  // Line weight value meaning "use block's line weight".
+  // 線の太さの値「ブロックの太さを使う」
   static LW_BY_BLOCK = -2.0;
-  // Line weight value meaning "use default line weight".
+  // 線の太さの値「既定の太さを使う」
   static LW_DEFAULT = -3.0;
   constructor(handle: string, layerName: string, color: CadColor, lineTypeName: string, lineWeightMm: number) {
     this.handle = handle;
@@ -678,10 +678,10 @@ export class EntityProperties { // mathacad/model/entity/EntityProperties.java
   isColorByBlock() { return this.color.isByBlock(); }
   static of (...args: any[]) {   // (handle, layer, color, lineType, lineWeight) か (layer, color, lineType, lineWeight)
     if (args.length === 5) {
-      // (handle, layerName, color, lineTypeName, lineWeightMm)
+      // (ハンドル, レイヤ名, 色, 線種名, 線の太さ mm)
       return new EntityProperties(args[0], args[1], args[2], args[3], args[4]);
     } else {
-      // (layerName, color, lineTypeName, lineWeightMm)
+      // (レイヤ名, 色, 線種名, 線の太さ mm)。ハンドルは空
       return new EntityProperties("", args[0], args[1], args[2], args[3]);
     }
   }
@@ -851,9 +851,9 @@ export class CadPolyline extends CadEntity { // mathacad/model/entity/CadPolylin
 }
 // =================================================================================================
 /**
- * DXF SOLID entity: a filled 2D triangle or quadrilateral.
- * Points p1,p2,p3,p4 define the corners (p4 may equal p3 for a triangle).
- * Note: DXF SOLID corner ordering is p1, p2, p4, p3 (not sequential).
+ * DXF の SOLID: 塗った 2 次元の三角形か四角形。
+ * p1〜p4 が角 (三角形は p4 が p3 と同じ)。
+ * DXF の SOLID の角の順は p1, p2, p4, p3 (並びのとおりではない) に注意。
  */
 // 塗りつぶした 3・4 角形 (DXF の SOLID・TRACE と同じ並び: 4 点目が無ければ 3 点目と同じ)
 export class CadSolid extends CadEntity { // mathacad/model/entity/CadSolid.java
@@ -1090,21 +1090,21 @@ export class CadSpline extends CadEntity { // mathacad/model/entity/CadSpline.ja
 }
 // =================================================================================================
 /**
- * DXF DIMENSION entity.
- * Dimensions reference an anonymous block (group code 2, typically *D##)
- * that contains the visual representation (lines, arrowheads, text).
- * The renderer expands the referenced block, or computes geometry from
- * definition points if no block is available.
+ * DXF の DIMENSION (寸法)。
+ * 寸法は名前の無いブロック (群コード 2、ふつうは *D##) を参照し、
+ * そのブロックが見た目 (線・矢印・文字) を持つ。
+ * 描き手は参照したブロックを展開し、ブロックが無ければ
+ * 定義点から形を計算する。
  *
- * @param blockName   name of the anonymous block (e.g. "*D1"), empty if unresolved
- * @param definitionPoint  definition point on the dimension line (DXF 10,20)
- * @param textMidpoint     middle point of dimension text (DXF 11,21)
- * @param featurePoint1    first feature/extension line point (DXF 13,23), may be null
- * @param featurePoint2    second feature/extension line point (DXF 14,24), may be null
- * @param dimensionType    dimension type flags (DXF 70)
- * @param dimensionText    user-supplied dimension text (DXF 1)
- * @param actualMeasurement measured value (DXF 42), NaN if unknown
- * @param dimRotation      dimension line rotation angle in radians, NaN if unset
+ * @param blockName   名前の無いブロックの名前 ("*D1" など)。解けなければ空
+ * @param definitionPoint  寸法線の上の定義点 (DXF の 10・20)
+ * @param textMidpoint     寸法の文字の中点 (DXF の 11・21)
+ * @param featurePoint1    1 本目の補助線の点 (DXF の 13・23)。無ければ null
+ * @param featurePoint2    2 本目の補助線の点 (DXF の 14・24)。無ければ null
+ * @param dimensionType    寸法の種類の旗 (DXF の 70)
+ * @param dimensionText    使う人が書いた寸法の文字 (DXF の 1)
+ * @param actualMeasurement 測った値 (DXF の 42)。分からなければ NaN
+ * @param dimRotation      寸法線の回転 (ラジアン)。指定が無ければ NaN
  */
 export class CadDimension extends CadEntity { // mathacad/model/entity/CadDimension.java
   // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)
@@ -1195,13 +1195,13 @@ export function hatchGradient(name: string, angRad: number, shift: number, one: 
 }
 // ハッチング (境界の閉じた輪の並び・塗りの種類・模様の名前・角度・尺度)
 /**
- * Represents a hatched/filled area defined by one or more boundary loops.
+ * 1 つ以上の境界の輪で囲んだ、ハッチング・塗りの範囲。
  * <p>
- * Supports:
+ * 扱えるもの:
  * <ul>
- *   <li>Solid fill: single color fills the boundary area</li>
- *   <li>Line-pattern hatching: parallel lines at a given angle and spacing</li>
- *   <li>Predefined hatching: standard SXF/DXF hatch patterns</li>
+ * <li>塗りつぶし: 境界の中を 1 色で塗る</li>
+ * <li>線の模様のハッチング: 決まった角度と間隔の平行線</li>
+ * <li>決まった模様のハッチング: SXF・DXF の標準の模様</li>
  * </ul>
  */
 export class CadHatch extends CadEntity { // mathacad/model/entity/CadHatch.java
@@ -1261,9 +1261,9 @@ const mtextParaCache = new WeakMap<object, { key: string; paras: MtPara[] }>();
 const mtextLineCache = new WeakMap<object, { key: string; n: number }>();   // 【追加 0.3434】範囲に使う折り返しの行の数
 // 複数行の文字 (MTEXT)。txt は書式の符号を含んだまま持ち、書式を外した字・折り返しの行は覚えておいて使い回す
 /**
- * DXF MTEXT entity: multiline text.
- * Group codes: 10,20=insertion point, 40=height, 1/3=text content,
- * 50=rotation angle, 71=attachment point, 44=line spacing factor.
+ * DXF の MTEXT: 複数行の文字。
+ * 群コード: 10・20 = 挿入点、40 = 高さ、1・3 = 文字の中身、
+ * 50 = 回転、71 = 揃えの位置、44 = 行の間隔の係数。
  */
 export class CadMtext extends CadEntity { // mathacad/model/entity/CadMtext.java
   // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)
@@ -1348,14 +1348,14 @@ export class CadMtext extends CadEntity { // mathacad/model/entity/CadMtext.java
     return Bounds2D.ofPoints(pts);
   }
   /**
-   * Strips MTEXT formatting codes to plain text.
-   * AutoCAD MTEXT formatting includes:
-   *   \P = paragraph break, \f...; = TrueType font, \F...; = SHX font,
-   *   \p...; = paragraph settings, \H...; = height, \W...; = width factor,
-   *   \A...; = alignment, \C...; = color, \T...; = tracking,
-   *   \Q...; = oblique angle, \L/\l = underline, \O/\o = overline,
-   *   \K/\k = strikethrough, \N = column break, \~ = non-breaking space,
-   *   {...} = grouping with overrides like {\fArial;text}
+   * MTEXT の書式の印を外して、ただの文字にする。
+   * AutoCAD の MTEXT の書式の印:
+   * \P = 段落の区切り、\f...; = TrueType の書体、\F...; = SHX の書体、
+   * \p...; = 段落の設定、\H...; = 高さ、\W...; = 幅の係数、
+   * \A...; = 揃え、\C...; = 色、\T...; = 字の間隔、
+   * \Q...; = 斜体の角度、\L・\l = 下線、\O・\o = 上線、
+   * \K・\k = 取り消し線、\N = 段の区切り、\~ = 改行しない空白、
+   *   {...} = 中だけ書式を変える組 ({\fArial;text} など)
    */
   plainText(marked = false) {
     if (!this.txt) return "";
@@ -1482,8 +1482,8 @@ export class CadText extends CadEntity {
     return !this.literal && hasCadDeco(this.txt) ? cadDecoLines(this.plainText(true), this.plainText()) : null;
   }
   override bounds() {
-    // Approximate: use position and estimated text width
-    // mathacad/model/entity/CadText.java: text.length() * height * widthFactor * 0.6
+    // おおよそ: 位置と、見込みの文字の幅から
+    // 元の Java の CadText と同じ見込み: 文字数 × 高さ × 幅の係数 × 0.6
     const estimatedWidth = this.txt.length * this.h * this.wf * 0.6;
     return new Bounds2D(this.pos.x, this.pos.y, this.pos.x + estimatedWidth, this.pos.y + this.h);
   }
@@ -1653,8 +1653,8 @@ export class CadDocument { // mathacad/model/CadDocument.java
   }
   // -------------------------------------------------------------------------------------------------
   /**
-   * Returns bounds expanded by resolving INSERT block contents, with a guard against
-   * INSERT entities with extreme scale factors that would make content invisible.
+   * INSERT のブロックの中身を解いて広げた範囲を返す。極端な倍率の INSERT で範囲が 10 倍を超えて広がり、
+   * 図面が豆粒のように小さく見えるときは、その INSERT を範囲に入れない
    */
   effectiveBounds() {
     // 【追加 0.4321】同じ図面で何度も呼ばれる (開くときに合わせる・図枠を探す・はみ出しの確かめ・大きさが変わるたびの合わせ直しで 3〜5 回)。

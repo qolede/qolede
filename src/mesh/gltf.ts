@@ -1,9 +1,9 @@
 // 【追加 0.1168】ezpzfile-cad 0.1.0 (MIT、Copyright (c) 2026 EZPZ File、https://github.com/ezpzfile/ezpzfile-cad) の src/cad/mesh/gltf.ts を写した。
-// Qolede で変えた所: 知らせ・誤りの文を日本語に、import の .ts を外した。【変更 0.1168】の印の所 (OBJ の材質のファイル・glTF の別のファイル)。
-// glTF 2.0 reader (.gltf JSON with embedded data URIs, and .glb). Clean-room, written from the
-// Khronos glTF 2.0 specification (https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html) and the
-// extension specifications in https://github.com/KhronosGroup/glTF/tree/main/extensions (text only).
-// glTF is Y-up, metres: converted to Z-up.
+// Qolede で変えた所: 知らせ・誤りの文を日本語に、import の .ts を外した。コメントを日本語に (0.6171)。【変更 0.1168】の印の所 (OBJ の材質のファイル・glTF の別のファイル)。
+// glTF 2.0 の読み取り (データ URI を埋めた .gltf の JSON と .glb)。ほかのコードを見ずに、
+// Khronos の glTF 2.0 の仕様書 (https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html) と
+// 拡張の仕様書 https://github.com/KhronosGroup/glTF/tree/main/extensions (文だけ) から書いた。
+// glTF は Y が上でメートル。Z が上に直す。
 
 import { MESH_TRIS, MESH_MESHOPT_BYTES } from '../common/limits';   // 【追加 0.1281】【変更 0.1422】
 import { base64ToBytes } from '../common/base64';   // 【追加 0.1821】
@@ -20,7 +20,7 @@ type J = any;
 
 export function sniffGltf(bytes: Uint8Array): boolean {
   if (bytes.length >= 12 && bytes[0] === 0x67 && bytes[1] === 0x6c && bytes[2] === 0x54 && bytes[3] === 0x46) return true; // 'glTF'
-  // JSON: starts with { and mentions "asset" with a version
+  // JSON: { で始まり、"asset" と版 (version) がある
   let i = 0;
   if (bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) i = 3;
   while (i < bytes.length && (bytes[i] === 32 || bytes[i] === 9 || bytes[i] === 10 || bytes[i] === 13)) i++;
@@ -86,7 +86,7 @@ export async function readGltf(bytes: Uint8Array, onProgress?: Progress, externa
   const SUPPORTED = new Set(['KHR_mesh_quantization', 'KHR_materials_unlit', 'KHR_materials_emissive_strength', 'KHR_texture_transform', 'KHR_materials_pbrSpecularGlossiness', 'KHR_materials_transmission', 'KHR_materials_volume', 'KHR_materials_ior', 'KHR_materials_specular', 'KHR_materials_clearcoat', 'KHR_materials_sheen', 'KHR_materials_iridescence', 'KHR_materials_anisotropy', 'KHR_materials_dispersion', 'KHR_materials_diffuse_transmission', 'KHR_materials_variants', 'KHR_lights_punctual', 'KHR_texture_basisu', 'EXT_texture_webp', 'EXT_texture_avif', 'EXT_mesh_gpu_instancing', 'KHR_xmp_json_ld', 'KHR_animation_pointer', 'KHR_node_visibility']);
   for (const r of required) if (!SUPPORTED.has(r) && !/draco|meshopt/i.test(r)) gb.warn(`必須の拡張 ${r} に対応していないので、形が違って見えるかもしれません`);
 
-  // ---- buffers
+  // ---- バッファー
   const buffers: Array<Uint8Array | null> = [];
   const bufWhy: string[] = [];
   (json.buffers ?? []).forEach((b: J, i: number) => {
@@ -153,7 +153,7 @@ export async function readGltf(bytes: Uint8Array, onProgress?: Progress, externa
     return { data: b.subarray(off, off + len), stride: byteNum(v.byteStride, 'byteStride') };
   };
   const accCache = new Map<number, Float32Array | Uint32Array>();
-  /** read an accessor as floats (or uint32 for indices) honouring normalized and sparse */
+  /** accessor を小数 (番号なら uint32) で読む。normalized と sparse も当てる */
   const readAcc = (ai: number, asIndex = false): Float32Array | Uint32Array => {
     const key = asIndex ? -1 - ai : ai;
     const c = accCache.get(key); if (c) return c;
@@ -208,7 +208,7 @@ export async function readGltf(bytes: Uint8Array, onProgress?: Progress, externa
     return out;
   };
 
-  // ---- materials
+  // ---- 材質
   const images: J[] = json.images ?? [], textures: J[] = json.textures ?? [];
   const texName = (ti: J): string | undefined => {
     if (!ti) return undefined;
@@ -299,7 +299,7 @@ export async function readGltf(bytes: Uint8Array, onProgress?: Progress, externa
     return gb.bucket(`m${mi}`, s);
   };
 
-  // ---- nodes
+  // ---- ノード
   const nodes: J[] = json.nodes ?? [];
   const meshes: J[] = json.meshes ?? [];
   const nodeMatrix = (n: J): Mat4 => {
