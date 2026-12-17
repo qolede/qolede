@@ -98,6 +98,16 @@ export interface KernelsExports {
   thumb_dilate(m: number, w: number, h: number): number;
   thumb_rasterize(segs: number, ns: number, w: number, h: number, win: number): number;
   dcz_paper_score(rgba: number, w: number, h: number, segs: number, ns: number, wins: number): number;
+  // 【追加 0.6951】SXF (P21・SFC) の文字の切り分け (rust/kernels/src/sxf_text.rs)
+  sxf_text(len: number): number;
+  sxf_text_grow(len: number): number;
+  sxf_cut_begin(mode: number, len: number): void;
+  sxf_cut_step(limit: number): number;
+  sxf_out_ptr(): number;
+  sxf_out_len(): number;
+  sxf_str_ptr(): number;
+  sxf_str_len(): number;
+  sxf_cut_free(): void;
 }
 
 let mod: WebAssembly.Module | null = null;

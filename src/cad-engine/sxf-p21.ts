@@ -3,13 +3,10 @@ import { Bounds2D, CadArc, CadBlock, CadCircle, CadEllipse, CadEntity, CadColor,
 import { DocumentPostProcessor } from './post-process';
 import { SxfFeatureParser } from './sxf-sfc';
 import { SxfConstants } from './sxf-constants';   // 【変更 0.446】0.445 までは 02-sxf から
-import { p21DecodeStepString, p21ParamList, p21RefList, p21StatementEnd, p21StripQuotes, p21Unquote, sxfFeatureMatch } from './p21-text';   // 【変更 0.1671】p21ParamList
+import { p21DecodeStepString, p21ParamList, p21RefList, p21StripQuotes, p21Unquote, sxfCut } from './p21-text';   // 【変更 0.1671】p21ParamList
 import { SxfAnnot } from './sxf-annot';
 import { SxfCheck } from './sxf-check';   // 【追加 0.1096】
 import { SxfHatchParser } from './sxf-hatch';   // 【追加 0.977】既定義ハッチングの角度   // 【追加 0.974】矢印・点マーカの形
-/** 【追加 0.3771】正規表現の \s と同じ空白の文字か (ほとんどの文字は 33〜159 なので先に「空白でない」と決める) */
-const isSpaceCode = (c: number) => c > 32 && c < 0xa0 ? false : c === 32 || (c >= 9 && c <= 13) || c === 0xa0 || c === 0x1680 || (c >= 0x2000 && c <= 0x200a) ||
-  c === 0x2028 || c === 0x2029 || c === 0x202f || c === 0x205f || c === 0x3000 || c === 0xfeff;
 /** 【追加 0.5441】/[A-Za-z_]/ と /[A-Za-z0-9_]/ の 1 字 (型の名前の頭と続き) */
 const isNameHead = (c: number) => (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c === 95;
 const isNameChar = (c: number) => isNameHead(c) || (c >= 48 && c <= 57);
@@ -133,7 +130,6 @@ export class P21Reader { // mathacad/reader/p21/P21Reader.java
     const dataStart = text.indexOf("DATA;");
     if (dataStart < 0) throw new FormatError("P21 ファイルに DATA の部 (DATA;) がありません");   // 【変更 0.1301】0.1282 までは英語
     const dataSection = text.substring(dataStart + 5);
-    const len = dataSection.length;
     // 【重大な性能バグ修正 0.106】P21 が全く表示されない原因。
     //
     // 以前はこの関数が 2 周していた。
@@ -159,53 +155,16 @@ export class P21Reader { // mathacad/reader/p21/P21Reader.java
     //    引用符の内外を見ながら終端を探すようにした。
     //  ・元の実装の優先順位 (コメント側のフィーチャが素のインスタンスに
     //    優先する) はそのまま保つ。
+    // 【変更 0.6951】下の 1 回の前進走査 (注釈のフィーチャと素のインスタンスを拾う) は rust/kernels の sxf_text (p21-text の sxfCut) に移した。
+    //   中身は 0.6950 のまま (tests/unit/ref/sxf-cut-ts.ts と突き合わせる)。素のインスタンスは先に出た番号を残し、注釈のフィーチャは後のもので上書き
     const fromComment = new Map();
     const plain = new Map();
-    let pos = 0;
-    let nextC = dataSection.indexOf('/*', 0);
-    let nextH = dataSection.indexOf('#', 0);
-    while (pos < len) {
-      if (nextC >= 0 && nextC < pos) nextC = dataSection.indexOf('/*', pos);
-      if (nextH >= 0 && nextH < pos) nextH = dataSection.indexOf('#', pos);
-      if (nextC < 0 && nextH < 0) break;
-      const isComment = (nextC >= 0 && (nextH < 0 || nextC < nextH));
-      if (isComment) {
-        const close = dataSection.indexOf('*/', nextC + 2);
-        const end = (close < 0) ? len : close;
-        // コメントの中身。SXF フィーチャコメントなら
-        //   SXF\n#10 = line_feature(...)\n SXF
-        // のような形なので、位置を決め打ちせず正規表現で拾う。
-        const inner = dataSection.substring(nextC + 2, end);
-        const m = sxfFeatureMatch(inner);
-        if (m) {
-          const id = parseInt(m[1], 10);
-          fromComment.set(id, {
-            id: id,
-            name: m[2],
-            params: this.parseParamList(m[3].trim(), true)
-          });
-        }
-        pos = (close < 0) ? len : close + 2;
-        continue;
-      }
-      // 素の STEP インスタンス。引用符の中の ';' では切らない ('' は内外を 2 度切り替えるのと同じ)。
-      // 【変更 0.5441】1 字ずつ見ず p21StatementEnd で ' と ; を indexOf で探して飛ぶ
-      const i = p21StatementEnd(dataSection, nextH);
-      if (i >= len) break;
-      const line = dataSection.substring(nextH, i + 1).replace(/\s+/g, " ");
-      const m2 = line.match(/#\s*(\d+)\s*=\s*(\w+)\s*\((.*)\)\s*;/s);
-      if (m2) {
-        const id = parseInt(m2[1], 10);
-        if (!plain.has(id)) {
-          plain.set(id, {
-            id: id,
-            name: m2[2],
-            params: this.parseParamList(m2[3].trim())
-          });
-        }
-      }
-      pos = i + 1;
-    }
+    sxfCut(dataSection, 1, {
+      inst: (id, name, params, comment) => {
+        if (comment) fromComment.set(id, { id: id, name: name, params: params });
+        else if (!plain.has(id)) plain.set(id, { id: id, name: name, params: params });
+      },
+    });
     for (const [id, v] of plain) instances.set(id, v);
     for (const [id, v] of fromComment) instances.set(id, v);
     return Array.from(instances.values());
@@ -1192,138 +1151,102 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
    * 複合の形: #id=(\nTYPE1()\nTYPE2()\n...\nSTYLED_ITEM(params)\n);
    * 複合のインスタンスについては、種類の印と DRAUGHTING_CALLOUT の参照を complexMeta に入れる。
    */
+  // 【変更 0.6951】切り分け (空白・注釈を飛ばし、#番号 = 型(引数); を番号・型の名前・引数の並びにする) は rust/kernels の sxf_text
+  //   (p21-text の sxfCut) に移した (処理全般の WASM 化 5 の第 1 段)。0.6950 までの TypeScript は tests/unit/ref/sxf-cut-ts.ts に凍結し、
+  //   結果が同じことを wasm-kernels-6951 で確かめる。複合インスタンス #n=(A(…)B(…)) の中身 (数が少ない) はここ (_ap202Complex) で読む
   static parseAp202Instances(dataSection: string, instances: Map<number, any>, complexMeta: Map<number, any>) {
-    let pos = 0;
-    while (pos < dataSection.length) {
-      while (pos < dataSection.length && isSpaceCode(dataSection.charCodeAt(pos))) pos++;   // 【変更 0.3771】正規表現の \s を 1 字ずつ試さない (同じ文字)
-      if (pos >= dataSection.length || dataSection.startsWith("ENDSEC", pos)) break;
-      if (dataSection.startsWith("/*", pos)) {
-        // 【バグ修正 0.131】閉じていないコメントで無限ループしていた。
-        // 以前は indexOf("*/") の戻り値に 2 を足していたため、'*/' が
-        // 見つからないと -1 + 2 = 1、つまり pos がデータ部の先頭付近まで
-        // 巻き戻っていた。そこから 1 文字ずつ前進走査して同じ '/*' に
-        // 戻り、また 1 へ落ちる、を延々繰り返す。
-        // ワーカーのタイムアウト(主表示 30 秒・サムネイル 8 秒)で最後は
-        // 打ち切られるが、その間 CPU を 1 コア占有したうえ、利用者には
-        // 「複雑すぎるか破損しています」という実態とずれた説明が出る。
-        // 閉じていない以上そこから先は全てコメントの中なので、読むものは
-        // 残っていない。ここで打ち切る (フィーチャモード側の
-        // P21Reader.parseInstances は元から同じ扱いになっている)。
-        const commentEnd = dataSection.indexOf("*/", pos + 2);
-        if (commentEnd < 0) break;
-        pos = commentEnd + 2;
-        continue;
-      }
-      if (dataSection[pos] !== '#') {
-        pos++;
-        continue;
-      }
-      const eqIdx = dataSection.indexOf('=', pos);
-      if (eqIdx < 0) break;
-      const id = parseInt(dataSection.substring(pos + 1, eqIdx).trim());
-      let afterEq = eqIdx + 1;
-      while (afterEq < dataSection.length && isSpaceCode(dataSection.charCodeAt(afterEq))) afterEq++;
-      if (dataSection[afterEq] === '(') {
-        const closeParen = P21Reader.findMatchingParen(dataSection, afterEq);
-        if (closeParen < 0) break;
-        const body = dataSection.substring(afterEq + 1, closeParen).trim();
-        const types = new Set(),
-          calloutRefs = [];
-        let scanPos = 0;
-        while (scanPos < body.length) {
-          let nameStart = scanPos;
-          // 【変更 0.5441】1 字ごとに正規表現を試さず符号で見る (同じ文字の組)
-          while (nameStart < body.length && !isNameHead(body.charCodeAt(nameStart))) nameStart++;
-          if (nameStart >= body.length) break;
-          let nameEnd = nameStart;
-          while (nameEnd < body.length && isNameChar(body.charCodeAt(nameEnd))) nameEnd++;
-          const typeName = body.substring(nameStart, nameEnd);
-          let parenStart = nameEnd;
-          while (parenStart < body.length && /\s/.test(body[parenStart])) parenStart++;
-          if (parenStart < body.length && body[parenStart] === '(') {
-            types.add(typeName);
-            if (typeName === "DRAUGHTING_CALLOUT") {
-              const pe = P21Reader.findMatchingParen(body, parenStart);
-              if (pe >= 0) for (const cr of this.parseRefList(body.substring(parenStart + 1, pe))) calloutRefs.push(cr);   // 【修正 0.760】push(...) は約 10 万個で RangeError
-            }
-            const pe = P21Reader.findMatchingParen(body, parenStart);
-            scanPos = pe >= 0 ? pe + 1 : body.length;
-          } else {
-            scanPos = nameEnd;
-          }
+    sxfCut(dataSection, 0, {
+      inst: (id, name, params) => { instances.set(id, { id, name, params }); },
+      // 複合インスタンスの中身も部品で読む (型の名前・吹き出しの参照・写像・文字の様式・字間・斜体・端末記号・繰り返し・STYLED_ITEM の引数)。
+      //   16 進や 16 桁以上の参照など、部品が読みきれない形のときだけ下の _ap202Complex (0.6950 のまま) が読む
+      complexRead: (id, c) => {
+        if (c.types.length > 0) complexMeta.set(id, { termOf: c.termOf, types: new Set(c.types), calloutRefs: c.calloutRefs, mappedItem: c.mappedItem, textStyle: c.textStyle, textSpacing: c.textSpacing, textSlant: c.textSlant });
+        if (c.repeat) instances.set(id, { id, name: "TWO_DIRECTION_REPEAT_FACTOR", params: ["' '", c.repeat[0], c.repeat[1]] });
+        if (c.styled) instances.set(id, { id, name: "STYLED_ITEM", params: c.styled });
+      },
+      complex: (id, afterEq, closeParen) => this._ap202Complex(dataSection, id, afterEq, closeParen, instances, complexMeta),
+    });
+  }
+  /** 【追加 0.6951】複合インスタンス #id=(…) の中身 (afterEq は ( の位置、closeParen は対の ) の位置)。中身は 0.6950 の parseAp202Instances のまま */
+  static _ap202Complex(dataSection: string, id: number, afterEq: number, closeParen: number, instances: Map<number, any>, complexMeta: Map<number, any>) {
+    const body = dataSection.substring(afterEq + 1, closeParen).trim();
+    const types = new Set(),
+      calloutRefs = [];
+    let scanPos = 0;
+    while (scanPos < body.length) {
+      let nameStart = scanPos;
+      // 【変更 0.5441】1 字ごとに正規表現を試さず符号で見る (同じ文字の組)
+      while (nameStart < body.length && !isNameHead(body.charCodeAt(nameStart))) nameStart++;
+      if (nameStart >= body.length) break;
+      let nameEnd = nameStart;
+      while (nameEnd < body.length && isNameChar(body.charCodeAt(nameEnd))) nameEnd++;
+      const typeName = body.substring(nameStart, nameEnd);
+      let parenStart = nameEnd;
+      while (parenStart < body.length && /\s/.test(body[parenStart])) parenStart++;
+      if (parenStart < body.length && body[parenStart] === '(') {
+        types.add(typeName);
+        if (typeName === "DRAUGHTING_CALLOUT") {
+          const pe = P21Reader.findMatchingParen(body, parenStart);
+          if (pe >= 0) for (const cr of this.parseRefList(body.substring(parenStart + 1, pe))) calloutRefs.push(cr);   // 【修正 0.760】push(...) は約 10 万個で RangeError
         }
-        // 【追加 0.112】MAPPED_ITEM(写像, 配置先) の引数を拾っておく。
-        // SXF の AP202 モードでは、図面全体がこの複合インスタンスで
-        // 包まれており、ここに縮尺と配置位置が入っている。
-        // 0.111 まで、複合インスタンスは STYLED_ITEM を含むものしか
-        // instances に登録しておらず、MAPPED_ITEM だけのものは
-        // types に名前が残るだけで引数が捨てられていた。
-        let mappedItem = null;
-        const mapIdx = body.indexOf("MAPPED_ITEM");
-        if (mapIdx >= 0) {
-          const mpS = body.indexOf('(', mapIdx),
-            mpE = P21Reader.findMatchingParen(body, mpS);
-          if (mpS >= 0 && mpE >= 0) {
-            const mp = P21Reader.parseParamList(body.substring(mpS + 1, mpE));
-            if (mp.length >= 2) mappedItem = [this.parseRef(mp[0]), this.parseRef(mp[1])];
-          }
-        }
-        // 【追加 0.872】文字の様式 TEXT_STYLE(' ',#文字の体裁) の 2 つ目 (色をたどるのに使う)
-        let textStyle = -1;
-        const tsm = /(?:^|[^A-Za-z0-9_])TEXT_STYLE\s*\(/.exec(body);
-        if (tsm) {
-          const tsS = body.indexOf('(', tsm.index), tsE = P21Reader.findMatchingParen(body, tsS);
-          if (tsS >= 0 && tsE >= 0) {
-            const tp = P21Reader.parseParamList(body.substring(tsS + 1, tsE));
-            if (tp.length >= 2) textStyle = this.parseRef(tp[1]);
-          }
-        }
-        // 【追加 0.1099】文字の字間 TEXT_STYLE_WITH_SPACING(LENGTH_MEASURE(字間)) と斜体 BOX_SLANT_ANGLE(弧度)
-        const spm = /TEXT_STYLE_WITH_SPACING\s*\(\s*LENGTH_MEASURE\s*\(\s*([-+0-9.eE]+)/.exec(body);
-        const slm = /BOX_SLANT_ANGLE\s*\(\s*([-+0-9.eE]+)/.exec(body);
-        // 【追加 0.2542】端末記号が付く曲線 TERMINATOR_SYMBOL(#寸法線・引出線)。端末記号の線の太さに使う
-        const tsy = /(?:^|[^A-Za-z0-9_])TERMINATOR_SYMBOL\s*\(\s*#(\d+)/.exec(body);
-        if (types.size > 0) complexMeta.set(id, {
-          termOf: tsy ? parseInt(tsy[1], 10) : -1,
-          types,
-          calloutRefs,
-          mappedItem,
-          textStyle,
-          textSpacing: spm ? parseFloat(spm[1]) : NaN,
-          textSlant: slm ? parseFloat(slm[1]) : NaN
-        });
-        // 【追加 0.4171】繰り返しのベクトル (ONE_DIRECTION_REPEAT_FACTOR(#1つ目) TWO_DIRECTION_REPEAT_FACTOR(#2つ目) の複合) を 1 つの形で持つ
-        const r1 = /ONE_DIRECTION_REPEAT_FACTOR\s*\(\s*(#\d+)/.exec(body), r2 = /TWO_DIRECTION_REPEAT_FACTOR\s*\(\s*(#\d+)/.exec(body);
-        if (r1 && r2) instances.set(id, { id, name: "TWO_DIRECTION_REPEAT_FACTOR", params: ["' '", r1[1], r2[1]] });
-        const styledIdx = body.indexOf("STYLED_ITEM");
-        if (styledIdx >= 0) {
-          const pStart = body.indexOf('(', styledIdx),
-            pEnd = P21Reader.findMatchingParen(body, pStart);
-          if (pStart >= 0 && pEnd >= 0) instances.set(id, {
-            id,
-            name: "STYLED_ITEM",
-            params: P21Reader.parseParamList(body.substring(pStart + 1, pEnd))
-          });
-        }
-        const nextSemi = dataSection.indexOf(';', closeParen);
-        if (nextSemi < 0) break;
-        pos = nextSemi + 1;
+        const pe = P21Reader.findMatchingParen(body, parenStart);
+        scanPos = pe >= 0 ? pe + 1 : body.length;
       } else {
-        // 【修正 0.209】引用符の中の ; では切らない ('A;B' のような文字で、その後ろの #nn を別の実体と読み違えていた)
-        // 【変更 0.3771】字を取り出さず符号で比べる (39 = '、59 = ;)
-        const semi = p21StatementEnd(dataSection, afterEq);   // 【変更 0.5441】次の ' と ; を indexOf で探して飛ぶ (p21-text)
-        const line = dataSection.substring(afterEq, semi).trim();
-        pos = semi + 1;
-        const pStart = line.indexOf('('),
-          pEnd = line.lastIndexOf(')');
-        if (pStart >= 0 && pEnd > pStart) {
-          instances.set(id, {
-            id,
-            name: line.substring(0, pStart).trim(),
-            params: P21Reader.parseParamList(line.substring(pStart + 1, pEnd))
-          });
-        }
+        scanPos = nameEnd;
       }
+    }
+    // 【追加 0.112】MAPPED_ITEM(写像, 配置先) の引数を拾っておく。
+    // SXF の AP202 モードでは、図面全体がこの複合インスタンスで
+    // 包まれており、ここに縮尺と配置位置が入っている。
+    // 0.111 まで、複合インスタンスは STYLED_ITEM を含むものしか
+    // instances に登録しておらず、MAPPED_ITEM だけのものは
+    // types に名前が残るだけで引数が捨てられていた。
+    let mappedItem = null;
+    const mapIdx = body.indexOf("MAPPED_ITEM");
+    if (mapIdx >= 0) {
+      const mpS = body.indexOf('(', mapIdx),
+        mpE = P21Reader.findMatchingParen(body, mpS);
+      if (mpS >= 0 && mpE >= 0) {
+        const mp = P21Reader.parseParamList(body.substring(mpS + 1, mpE));
+        if (mp.length >= 2) mappedItem = [this.parseRef(mp[0]), this.parseRef(mp[1])];
+      }
+    }
+    // 【追加 0.872】文字の様式 TEXT_STYLE(' ',#文字の体裁) の 2 つ目 (色をたどるのに使う)
+    let textStyle = -1;
+    const tsm = /(?:^|[^A-Za-z0-9_])TEXT_STYLE\s*\(/.exec(body);
+    if (tsm) {
+      const tsS = body.indexOf('(', tsm.index), tsE = P21Reader.findMatchingParen(body, tsS);
+      if (tsS >= 0 && tsE >= 0) {
+        const tp = P21Reader.parseParamList(body.substring(tsS + 1, tsE));
+        if (tp.length >= 2) textStyle = this.parseRef(tp[1]);
+      }
+    }
+    // 【追加 0.1099】文字の字間 TEXT_STYLE_WITH_SPACING(LENGTH_MEASURE(字間)) と斜体 BOX_SLANT_ANGLE(弧度)
+    const spm = /TEXT_STYLE_WITH_SPACING\s*\(\s*LENGTH_MEASURE\s*\(\s*([-+0-9.eE]+)/.exec(body);
+    const slm = /BOX_SLANT_ANGLE\s*\(\s*([-+0-9.eE]+)/.exec(body);
+    // 【追加 0.2542】端末記号が付く曲線 TERMINATOR_SYMBOL(#寸法線・引出線)。端末記号の線の太さに使う
+    const tsy = /(?:^|[^A-Za-z0-9_])TERMINATOR_SYMBOL\s*\(\s*#(\d+)/.exec(body);
+    if (types.size > 0) complexMeta.set(id, {
+      termOf: tsy ? parseInt(tsy[1], 10) : -1,
+      types,
+      calloutRefs,
+      mappedItem,
+      textStyle,
+      textSpacing: spm ? parseFloat(spm[1]) : NaN,
+      textSlant: slm ? parseFloat(slm[1]) : NaN
+    });
+    // 【追加 0.4171】繰り返しのベクトル (ONE_DIRECTION_REPEAT_FACTOR(#1つ目) TWO_DIRECTION_REPEAT_FACTOR(#2つ目) の複合) を 1 つの形で持つ
+    const r1 = /ONE_DIRECTION_REPEAT_FACTOR\s*\(\s*(#\d+)/.exec(body), r2 = /TWO_DIRECTION_REPEAT_FACTOR\s*\(\s*(#\d+)/.exec(body);
+    if (r1 && r2) instances.set(id, { id, name: "TWO_DIRECTION_REPEAT_FACTOR", params: ["' '", r1[1], r2[1]] });
+    const styledIdx = body.indexOf("STYLED_ITEM");
+    if (styledIdx >= 0) {
+      const pStart = body.indexOf('(', styledIdx),
+        pEnd = P21Reader.findMatchingParen(body, pStart);
+      if (pStart >= 0 && pEnd >= 0) instances.set(id, {
+        id,
+        name: "STYLED_ITEM",
+        params: P21Reader.parseParamList(body.substring(pStart + 1, pEnd))
+      });
     }
   }
   // -------------------------------------------------------------------------------------------------

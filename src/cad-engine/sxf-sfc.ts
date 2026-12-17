@@ -5,7 +5,7 @@ import { SXF_CURVE_MEMBERS } from '../common/limits';   // 【追加 0.858】
 import { SxfConstants } from './sxf-constants';   // 【変更 0.446】0.445 まではこのファイルの中にあった
 import { SxfAnnot, sxfFixedProps } from './sxf-annot';   // 【追加 0.974】
 import { SxfCheck } from './sxf-check';   // 【追加 0.974】
-import { p21DecodeStepString, p21ParamList, p21StripQuotes, p21Unquote, sxfFeatureMatch } from './p21-text';   // 【追加 0.475】【変更 0.948】sxfFeatureMatch【変更 0.1671】p21ParamList・p21StripQuotes・p21Unquote
+import { p21DecodeStepString, p21ParamList, p21StripQuotes, p21Unquote, sxfCut } from './p21-text';   // 【追加 0.475】【変更 0.948】sxfFeatureMatch (0.6951 から sxfCut)【変更 0.1671】p21ParamList・p21StripQuotes・p21Unquote
 import type { SxfAttrName, SxfRaster } from './model';   // 【追加 0.575】
 import type { SxfFeature, SxfLookup } from './sxf-hatch';
 /** 複合曲線を折れ線にするときの頂点 (【追加 0.317】型) */
@@ -55,70 +55,17 @@ export class SfcReader { // mathacad/reader/sfc/SfcReader.java
     const dataStart = text.indexOf('DATA;');
     if (dataStart < 0) return features;
     const dataSection = text.substring(dataStart);
-    let pos = 0;
-    while (true) {
-      const commentStart = dataSection.indexOf('/*SXF', pos);
-      if (commentStart < 0) break;
-      const lineEnd = dataSection.indexOf('\n', commentStart);
-      if (lineEnd < 0) break;
-      // 【重大な性能バグ修正 0.103】以前はコメント1件ごとに 'SXF*/' 'SXF3*/'
-      // 'SXF3.1*/' の3つを dataSection 全体に対して indexOf していた。
-      // ファイル中に 'SXF3*/' や 'SXF3.1*/' が1つも出てこない場合、その2回は
-      // 毎回7MBの文字列を末尾まで走査することになり、フィーチャ5万件で
-      // 実質 O(n²)。7MBのSFCで解析に3分以上かかり、30秒のワーカー
-      // タイムアウトに達して「表示されない」ファイルが生じていた
-      // (実データ: C0LC0010.SFC / C0PL0270.SFC)。
-      // 終端子はいずれも '*/' で終わるので、直近の '*/' を1回だけ探し、
-      // その直前が3つのいずれかであるかを後ろ向きに照合する。走査は線形。
-      let commentEnd = -1;
-      let scanFrom = lineEnd;
-      while (true) {
-        const ci = dataSection.indexOf('*/', scanFrom);
-        if (ci < 0) break;
-        let matched = -1;
-        for (const suffix of SfcReader.SXF_COMMENT_SUFFIXES) {
-          const st = ci + 2 - suffix.length;
-          if (st >= lineEnd && dataSection.startsWith(suffix, st)) {
-            matched = st;
-            break;
-          }
-        }
-        if (matched >= 0) {
-          commentEnd = matched;
-          break;
-        }
-        scanFrom = ci + 2;
-      }
-      if (commentEnd < 0) break;
-      const commentBody = dataSection.substring(lineEnd + 1, commentEnd).trim();
-      // 【重要修正】mathacadはPattern.DOTALLでこの正規表現をコンパイルしている。
-      // sフラグが無いと「.」が改行に一致せず、パラメータが複数行に渡る図形
-      // (点数の多いポリライン・ハッチ境界・スプライン等)が無言で欠落していた。
-      const m = sxfFeatureMatch(commentBody);
-      if (m) {
-        const id = parseInt(m[1]);
-        // 【追加 0.4171】SFC 編の一覧の表 (1-1) にある別の名前は、本文の名前に直して読む (ezsxf はこの名前で書く。zumen・ezsxf は両方を読む)。
-        //   0.4170 までは「読まなかった記述」として描かなかった
-        const name = SfcReader.FEATURE_ALIASES[m[2]] || m[2];
-        const paramsStr = m[3].trim();
-        const params = SfcReader.parseParams(paramsStr);
-        features.push({
-          id,
-          name,
-          params
-        });
-      } else {
-        // 【追加 0.109】ここは「一致しなかったフィーチャを黙って捨てる」
-        // 経路で、例外が出ないため 0.108 までは何の痕跡も残らなかった。
-        // 実際、図形フィーチャを壊した SFC ではレイヤが 1 つ消えるのに
-        // 件数は 0 のままだった。
-        // 手持ちの実データ 12 件・のべ 236,649 コメントでは不一致 0 件
-        // なので、ここが増えること自体が「読めていない」の信号になる。
-        ParseWarn.skip('SfcReader.extractFeatures', '未対応のフィーチャ記述');
-      }
-      const closingSlash = dataSection.indexOf('*/', commentEnd);
-      pos = closingSlash >= 0 ? closingSlash + 2 : commentEnd + 5;
-    }
+    // 【変更 0.6951】注釈 (/*SXF … SXF*/) を探してフィーチャ (番号・名前・引数の並び) にする所は rust/kernels の sxf_text (p21-text の sxfCut) に
+    //   移した (処理全般の WASM 化 5 の第 1 段)。0.6950 までの TypeScript は tests/unit/ref/sxf-cut-ts.ts に凍結し、結果が同じことを確かめる。
+    //   【重大な性能バグ修正 0.103】(終わりの印は直近の '*/' の手前を後ろ向きに照合)・【重要修正】(引数が複数行) も同じ読み方で写した
+    sxfCut(dataSection, 2, {
+      inst: (id, name, params) => {
+        // 【追加 0.4171】SFC 編の一覧の表 (1-1) にある別の名前は、本文の名前に直して読む (ezsxf はこの名前で書く。zumen・ezsxf は両方を読む)
+        features.push({ id, name: SfcReader.FEATURE_ALIASES[name] || name, params });
+      },
+      // 【追加 0.109】一致しなかったフィーチャ記述 (手持ちの実データ 12 件・のべ 236,649 コメントでは 0 件。増えれば「読めていない」の信号)
+      skip: () => ParseWarn.skip('SfcReader.extractFeatures', '未対応のフィーチャ記述'),
+    });
     return features;
   }
   // -------------------------------------------------------------------------------------------------
