@@ -77,6 +77,8 @@ const OfficeView_ = {
   zoom: 1,
   fitMode: null as string | null,   // 【追加 0.921】最後に合わせた方 ('both' | 'width' | 'height')。手で拡大縮小したら null
   seq: 0,
+  /** 【追加 0.8471】壊れた部品を除いて組み直した文書 (元のファイル → 組み直した ZIP と知らせ)。同じファイルを開き直すときも使う */
+  patched: new WeakMap<object, { buf: ArrayBuffer; note: string }>(),
   // 属性パネル・ステータスバー向けに、読み取った概要を File ごとに控える
   infoCache: new WeakMap<Blob, OfficeInfo>(),
   // シートの中へのリンク (シート名!A1) を押したら、そのシートへ移ってセルを見せる受け口をつなぐ
@@ -152,6 +154,18 @@ const OfficeView_ = {
       cancel: () => { if (stale()) return; OfficeView.dispose(); el.style.display = 'none'; showUnsupported('文書の読み込みを中止しました。', true); },   // 図面の中止 (0.1791) と同じ文と「読み直す」
     } : {});
     busy.el.classList.add('oc-loading');   // 【変更 0.864】待ちの表示を共通の型に (外すのは el を空にしたとき)
+    // 【追加 0.8471】zipBuf: 組み直しの元にする ZIP (読んだまま、または後ろが欠けたものを組み直した後)。retryBroken: 中身の部品が壊れていて
+    // 開けなかったとき、壊れた部品を除いて組み直し、はじめから開き直す (1 度だけ)。0.8461 までは画像 1 つが壊れただけでも文書全体が開けなかった
+    let zipBuf: ArrayBuffer | null = null;
+    const retryBroken = async (e: unknown): Promise<boolean> => {
+      const f = fileOf(fileData), z = zipBuf;
+      if (!z || OfficeView.patched.has(f) || errorKind(e) !== 'format' || z.byteLength < 4 || new DataView(z).getUint32(0, true) !== 0x04034b50) return false;
+      const r = await OfficeCore.repairBrokenZip(z);
+      if (stale() || !r) return false;
+      OfficeView.patched.set(f, { buf: r.zip.buffer as ArrayBuffer, note: OfficeCore.brokenZipNote(r.dropped) });
+      void OfficeView.load(fileData, token);
+      return true;
+    };
     let buf: ArrayBuffer, sn: { zip?: boolean; kind?: string | null; info?: any; sheets?: any; mainSize?: number; odf?: string; firstSheetValues?: number };
     let flat = '';   // 【追加 0.1136】フラット XML なら flat-docx・flat-pptx・flat-xlsx (形式の名前に使う)
     let flatOdf: ArrayBuffer | null = null;   // 【追加 0.3381】1 つの XML の OpenDocument の元のバイト列 (ライブラリで開けなかったときは、これを内蔵の読み取りで開く)。【変更 0.3382】odg・odm を組み直したときも
@@ -167,12 +181,20 @@ const OfficeView_ = {
         buf = u8.buffer as ArrayBuffer;
         busy.set(null, '(中身を読み取っています)');
       } else buf = await fileOf(fileData).arrayBuffer();
+      const fixed = OfficeView.patched.get(fileOf(fileData));   // 【追加 0.8471】壊れた部品を除いて組み直したもの (下の retryBroken)
+      if (fixed) {
+        buf = fixed.buf;
+        showToast(fixed.note, 'warn');
+        ReadLog.put(String(fileOf(fileData).customPath || fileData.name), fileData.name, fileData.id, 'office-cut', [fixed.note], true);
+      }
       // 【追加 0.8441】後ろが欠けた ZIP (終端レコードが無い) は、頭から拾えた部品だけで組み直して開き、欠けていることを知らせる (office-core/cut-zip)。
       // 0.8431 までは「ZIP 書庫として読めませんでした」(pptx は表示用ライブラリの英語の断り) で、読める本文も出せなかった
-      const cut = await OfficeCore.repairCutZip(buf);
+      const cut = fixed ? null : await OfficeCore.repairCutZip(buf);
+      zipBuf = buf;
       if (stale()) return;
       if (cut) {
         buf = cut.zip.buffer as ArrayBuffer;
+        zipBuf = buf;
         const msg = OfficeCore.cutZipNote(cut.kept);
         showToast(msg, 'warn');
         ReadLog.put(String(fileOf(fileData).customPath || fileData.name), fileData.name, fileData.id, 'office-cut', [msg], true);   // 出どころを分ける (後で 'office' の記録を書き直しても消えないように)
@@ -232,6 +254,7 @@ const OfficeView_ = {
         if (nf) { flatOdf ??= buf; buf = nf.buffer as ArrayBuffer; }
       }
     } catch (e) {
+      if (!stale() && await retryBroken(e)) return;   // 【追加 0.8471】
       if (!stale()) OfficeView.fail(e);
       return;
     }
@@ -290,6 +313,7 @@ const OfficeView_ = {
           //   0.3851 までは中身の壊れた pptx が「ビューワの不具合かもしれません (Image effect preparation or evaluation failed)」と出た (59 回目のレビュー)
           const broken = !missing && errorKind(e) === 'internal' ? await zipBrokenError(buf) : null;
           if (stale()) return;
+          if (!missing && await retryBroken(broken || e)) return;   // 【追加 0.8471】
           OfficeView.fail(new OfficeCore.OfficeError(missing
             ? 'PowerPoint の表示用ライブラリを読み込めませんでした。'   // 【変更 0.279】ライブラリは HTML の中にある (R5)
             : failText('この PowerPoint のファイル', broken || e)));   // 【変更 0.848】文の言い回しは種類で揃える (N5)
@@ -305,7 +329,7 @@ const OfficeView_ = {
           : '表示用ライブラリで開けなかったため、簡易表示で表示しています (' + (errMessage(e) ? errorDetail(e, 80) : '') + ')。';
       }
     }
-    await OfficeView.openCore(fileData, flatOdf || buf, note, stale, flatOdf ? '' : flat);   // 【変更 0.3381】1 つの XML の OpenDocument は元のまま内蔵の読み取りへ
+    await OfficeView.openCore(fileData, flatOdf || buf, note, stale, flatOdf ? '' : flat, retryBroken);   // 【変更 0.3381】1 つの XML の OpenDocument は元のまま内蔵の読み取りへ。【変更 0.8471】retryBroken
   },
   // 【追加 0.7551】合言葉つきの OpenDocument で、入れて合った合言葉 (この画面を開いている間だけ覚える。保存はしない)。
   // 同じファイルへ戻ったとき聞き直さない
@@ -356,7 +380,7 @@ const OfficeView_ = {
     OfficeView.el.classList.remove('oc-libview');
   },
   // 【変更 0.904】内蔵の読み取りで開く所を load から分けた (ライブラリが後から上限を知らせたときにも使う。中身は変えていない)
-  async openCore(fileData: FileRec, buf: ArrayBuffer, note: string | null, stale: () => boolean, flat = '') {   // 【変更 0.1136】flat: フラット XML の形式の名前
+  async openCore(fileData: FileRec, buf: ArrayBuffer, note: string | null, stale: () => boolean, flat = '', onBroken?: (e: unknown) => Promise<boolean>) {   // 【変更 0.1136】flat: フラット XML の形式の名前。【変更 0.8471】onBroken: 壊れた部品を除いて開き直す (開き直したら true)
     const el = OfficeView.el;
     // 内蔵の読み取り (xls・doc、またはライブラリが使えない xlsx・docx)
     el.textContent = '';
@@ -367,6 +391,7 @@ const OfficeView_ = {
       const legacy = OfficeView.isLegacyPpt(fileData, buf);
       doc = legacy ? await PptFallback.open(buf, OfficeCore.oleProps(buf)) : await OfficeCore.open(fileOf(fileData), buf);
     } catch (e) {
+      if (!stale() && onBroken && await onBroken(e)) return;   // 【追加 0.8471】
       // 【追加 0.1085】.doc は、内蔵の読み取りも開けなければ 3 番目の予備の読み取り (DocFallback) で開いてみる。それも開けなければ、内蔵の読み取りの理由を出す
       doc = stale() ? null : await OfficeView.tryDocFallback(fileData, buf, e);
       if (!doc) { if (!stale()) OfficeView.fail(e); return; }
