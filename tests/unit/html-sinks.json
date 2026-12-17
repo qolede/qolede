@@ -138,6 +138,12 @@
   "why": "【変更 0.3421】レイヤの欄 (svg-layers) と信憑性確認 (photo-auth) が分け合う解析 (SvgParse)。解析するだけで DOM には入れない。レイヤの欄は属性を変え、書き出して img に入れる (img の SVG はスクリプトが動かない)。信憑性確認は属性・文字の値を読むだけ"
  },
  {
+  "file": "app/formats/image/svgz.ts",
+  "match": "new DOMParser().parseFromString(s, 'image/svg+xml')",
+  "method": "parse-only",
+  "why": "【追加 0.8021】下見の文書 (SvgParse.skim)。長い値を空にした文字を解析するだけで DOM には入れない。レイヤの欄と信憑性確認がレイヤ・写真レイヤの有無を見るだけに使い、書き出さない"
+ },
+ {
   "file": "app/shell/layer-page-bars.ts",
   "match": "LayerPanel.el.innerHTML = ''",
   "method": "fixed",
