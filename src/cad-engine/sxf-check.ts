@@ -27,7 +27,38 @@ const aSize = (w: number, h: number) => { const a = JIS_A.find(j => Math.abs(Mat
 /** 輪郭線を探すレイヤ: 図面オブジェクトが TTL (要件書 5-2 (7)(8) の「TTL レイヤ」) */
 const TTL_RE = /^([SDCM]-)?TTL(-.*)?$/i;
 
+/** 【追加 0.7472】長さ寸法 1 つ: 測る 2 点の寸法線の向きの間隔 (部分図の中の座標) と、書かれた数字 */
+export interface SxfDimFact { len: number; text: string }
+/** 寸法の数字として読む形: 前に R・φ・□ が付いてもよい数 (3 桁の区切りの , を許す) */
+const DIM_NUM = /^(?:[Rrφ∅ØΦ□]\s*)?(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d+))?$/;
+/** 数字に掛けて図形の長さに合わせる倍率 (mm で描いた図に m・cm で書いた数字、m で描いた図に mm で書いた数字) */
+const DIM_UNITS = [1, 1000, 10, 0.001];
+
 export const SxfCheck = {
+  /**
+   * 【追加 0.7472】長さ寸法の数字と、図形の上で測った長さが合うか (document-svg の SXF_FIDELITY.md にある考え。図面確認の欄に「参考」で出す)。
+   *   合うとみなすのは、数字 × (1・1000・10・0.001) と測った長さの差が、数字の最後の桁の 1 つ分 (× 倍率) までのもの。
+   *   数字で読めない寸法 (「L」「2@1500=3000」など) は比べない。縮尺どおりに描いていない図 (ノンスケール) は合わないので、誤りとは限らない
+   */
+  dimNote(dims: SxfDimFact[]): SxfCheckNote | null {
+    let checked = 0;
+    const bad: string[] = [];
+    let nBad = 0;
+    for (const d of dims) {
+      const m = DIM_NUM.exec(String(d.text || '').normalize('NFKC').replace(/\s+/g, ''));
+      if (!m || !Number.isFinite(d.len)) continue;
+      const v = Number(m[1].replace(/,/g, '') + (m[2] ? '.' + m[2] : ''));
+      if (!(v > 0)) continue;
+      checked++;
+      const unit = m[2] ? 10 ** -m[2].length : 1;
+      if (DIM_UNITS.some(k => Math.abs(v * k - d.len) <= unit * k + 1e-6 * Math.max(1, d.len))) continue;
+      nBad++;
+      if (bad.length < 6) bad.push('「' + d.text + '」は ' + (Math.round(d.len * 1000) / 1000).toLocaleString('ja-JP'));
+    }
+    if (!nBad) return null;
+    return { level: 'info', item: '寸法の値', text: '長さ寸法 ' + checked.toLocaleString('ja-JP') + ' 個のうち ' + nBad.toLocaleString('ja-JP') + ' 個は、数字と図形の上の長さ (補助線の間) が合いません。例: ' +
+      bad.join('、') + (nBad > bad.length ? ' ほか' : '') + '。縮尺どおりに描いていない図 (ノンスケール) では合わないことがあります' };
+  },
   /**
    * 【追加 0.2544】属性付加機構の背景色 (作図グループの名前 $$ATRU$$番号$$背景色$$色$$R_G_B。作図した CAD の画面の地の色) を、図面確認の欄に知らせる。
    *   Qolédé は図面の背景を設定 (白・黒) で決め、色は背景に合わせて見やすくするので、描き方には使わない (bdf は暗い地のときの地の色に使う)。
