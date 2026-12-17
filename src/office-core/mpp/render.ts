@@ -5,7 +5,7 @@
 // 横棒: 普通の作業は青 (進み具合の分は濃く)、サマリーは黒の帯と両端の三角、マイルストーンはひし形。先行の線は同じページの中だけ描く。
 // =================================================================================================
 import { htmlEl } from '../../common/html';
-import { MPP_GANTT_ROWS, MPP_LINKS } from '../../common/limits';
+import { MPP_GANTT_PX, MPP_GANTT_ROWS, MPP_LINKS } from '../../common/limits';
 import { svgEl } from '../prelude';
 import type { PDoc, PTask } from './model';
 import { yieldToMain } from '../../common/yield-main';   // 【追加 0.3756】K9
@@ -18,7 +18,7 @@ const COLS: { key: keyof PTask | 'idText'; title: string; w: number; align?: 'en
 ];
 const TABLE_W = COLS.reduce((a, c) => a + c.w, 0);
 const p2 = (n: number) => String(n).padStart(2, '0');
-const ymd = (d: Date | null) => (d ? d.getUTCFullYear() + '/' + p2(d.getUTCMonth() + 1) + '/' + p2(d.getUTCDate()) : '');
+const ymd = (d: Date | null) => (d ? String(d.getUTCFullYear()).padStart(4, '0') + '/' + p2(d.getUTCMonth() + 1) + '/' + p2(d.getUTCDate()) : '');
 const WD = '日月火水木金土';
 
 /** 目盛りの決め方: 全体の日数から 1 日の幅 */
@@ -26,7 +26,9 @@ export function ganttScale(doc: PDoc) {
   const s = doc.start ? Date.UTC(doc.start.getUTCFullYear(), doc.start.getUTCMonth(), doc.start.getUTCDate()) : 0;
   const f = doc.finish ? doc.finish.getTime() : s + DAY;
   const days = Math.max(1, Math.ceil((f - s) / DAY) + 2);
-  const perDay = Math.max(0.25, Math.min(28, 900 / days));
+  // 【変更 0.8451】幅の下限 0.25 px/日 は、日付の欄が MPP_GANTT_PX を超えない所まで。0.8441 までは 0001 年や 9999 年の日付の入った計画で
+  // 欄が 90 万 px になり、月ごとの目盛り (12 万本) をページごとに描いて 17 秒止まった
+  const perDay = Math.min(28, Math.max(900 / days, Math.min(0.25, MPP_GANTT_PX / days)));
   return { t0: s - DAY, days: days + 1, perDay, width: Math.ceil((days + 1) * perDay) };
 }
 
@@ -70,12 +72,14 @@ function pageSvg(doc: PDoc, from: number, to: number, sc: ReturnType<typeof gant
   const xOf = (t: number) => gx + (t - sc.t0) / DAY * sc.perDay;
   const end = sc.t0 + sc.days * DAY;
   const top = new Date(sc.t0);
-  for (let m = Date.UTC(top.getUTCFullYear(), top.getUTCMonth(), 1); m < end; ) {
-    const d = new Date(m), next = Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1);
+  // 【変更 0.8451】上の段の区切りは、40 px 以上空くよう kMon か月ごと (1 か月が狭ければ四半期・半年・年・10 年…)。0.8441 までは期間によらず毎月
+  const kMon = [1, 3, 6, 12, 24, 60, 120, 240, 600, 1200, 2400, 6000, 12000].find(k => k * 30.44 * sc.perDay >= 40) ?? 12000;
+  const mAt = (ym: number) => { const d = new Date(0); d.setUTCFullYear(Math.floor(ym / 12), ym % 12, 1); return d.getTime(); };   // 0〜99 年も (Date.UTC は 1900 年代にする)
+  for (let ym = Math.floor((top.getUTCFullYear() * 12 + top.getUTCMonth()) / kMon) * kMon; mAt(ym) < end; ym += kMon) {
+    const m = mAt(ym), next = mAt(ym + kMon), d = new Date(m);
     const x = Math.max(gx, xOf(m));
     svg.appendChild(svgEl('line', { x1: x.toFixed(1), y1: '0', x2: x.toFixed(1), y2: String(HEAD / 2), stroke: '#B0B0B0' }));
-    if (xOf(next) - x > 40) text(svg, x + 3, 14, d.getUTCFullYear() + '年' + (d.getUTCMonth() + 1) + '月', { size: 10 });
-    m = next;
+    if (xOf(next) - x > 40) text(svg, x + 3, 14, d.getUTCFullYear() + '年' + (kMon < 12 ? (d.getUTCMonth() + 1) + '月' : ''), { size: 10 });
   }
   svg.appendChild(svgEl('line', { x1: String(gx), y1: String(HEAD / 2 + 0.5), x2: String(W), y2: String(HEAD / 2 + 0.5), stroke: '#C8C8C8' }));
   const step = sc.perDay >= 14 ? 1 : sc.perDay >= 3 ? 7 : 0;
@@ -89,7 +93,7 @@ function pageSvg(doc: PDoc, from: number, to: number, sc: ReturnType<typeof gant
       svg.appendChild(svgEl('line', { x1: x.toFixed(1), y1: String(HEAD / 2), x2: x.toFixed(1), y2: String(HEAD), stroke: '#D0D0D0' }));
       text(svg, x + 2, HEAD - 8, step === 1 ? d.getUTCDate() + WD[d.getUTCDay()] : (d.getUTCMonth() + 1) + '/' + d.getUTCDate(), { size: 9 });
     }
-  } else {
+  } else if (30.44 * sc.perDay >= 6) {   // 【変更 0.8451】下の段の月の区切りは、1 か月が 6 px 以上のときだけ (狭ければ上の段の区切りだけ)
     for (let m = Date.UTC(top.getUTCFullYear(), top.getUTCMonth(), 1); m < end; ) {
       const d = new Date(m);
       const x = xOf(m);

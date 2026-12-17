@@ -40,6 +40,7 @@ export const VISIO_VSD_CHUNKS = 2000000;            // 【追加 0.3503】.vsd �
 export const VISIO_VSD_POINTS = 200000;            // 【追加 0.3503】.vsd の折れ線・NURBS の式 1 つの点の数
 export const MPP_TASKS = 50000;                    // 【追加 0.3504】MS Project の計画で表に出す作業の数
 export const MPP_GANTT_ROWS = 40;                   // 【追加 0.3504】ガントチャートの 1 ページの行の数
+export const MPP_GANTT_PX = 16000;                 // 【追加 0.8451】ガントチャートの日付の欄の幅の上限 (期間が 175 年を超える計画は 1 日の幅を詰める)
 export const MPP_LINKS = 20000;                    // 【追加 0.3504】ガントチャートに描く先行の線の数
 export const WORD_NEST_DEPTH = 64;                  // 【追加 0.5381】内蔵の表示で Word の表の中の表・ハイパーリンクとフィールドの入れ子を描く深さ。これより内側の表は省いて知らせる (1,000 段の表の入れ子で呼び出しが深すぎて開けなかった)。sdt・ins などの入れ物は深さによらずほどく
 export const DOCX_LIB_MAIN_BYTES = mb(1);           // 表示用ライブラリに任せる docx の本文の大きさ
