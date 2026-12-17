@@ -207,6 +207,14 @@ fn read_header(u8: &[u8], text_pool_max: usize, records_max: usize, text_bytes: 
 
 fn wrap(v: f64) -> f64 { let w = ((v % 360.0) + 360.0) % 360.0; if w >= 360.0 { 0.0 } else { w } }   // 角度を 0 以上 360 未満にする
 
+/// 【追加 0.6211】線色 (at の 1 バイト) が 1〜9 の外なら、飛ばした印 [5, 位置, 色] を書いて true
+fn skip_bad_color(b: &B, at: usize, out: &mut Vec<f64>) -> R<bool> {
+    let v = b.u8at(at, "entity.pen_color")?;
+    if (1..=9).contains(&v) { return Ok(false); }
+    out.extend_from_slice(&[5.0, at as f64, v as f64]);
+    Ok(true)
+}
+
 fn read_records(u8: &[u8], h: &Header, text_bytes: usize, out: &mut Vec<f64>) -> R<()> {   // 図形の記録を読み、種類の番号 (1 = 線、2 = 円弧、3 = 文字、4 = 点) のあとに種類ごとの値を足す
     let b = B { u8 };
     let _ = (h.u16_scales, h.header_size, h.paper, h.extent, h.write, h.names_at);
@@ -223,6 +231,8 @@ fn read_records(u8: &[u8], h: &Header, text_bytes: usize, out: &mut Vec<f64>) ->
     let angle = |at: usize| -> R<f64> { Ok((b.u32(at, "arc.angle")? as i32) as f64 / 65536.0) };   // 円弧の角度は 16.16 の固定小数点 (符号つき、度)
     for i in 0..h.counts[0] {
         let at = h.lines_at + i * 22;
+        // 【追加 0.6211】線色が 1〜9 の外の記録は、座標もでたらめな壊れた記録 (作者の見本の 2 つで確かめた)。図面全体は止めず、その記録だけ飛ばす
+        if skip_bad_color(&b, at + 17, out)? { continue; }
         let x1 = b.f32(at, "line.start")?; let y1 = b.f32(at + 4, "line.start")?;
         let x2 = b.f32(at + 8, "line.end")?; let y2 = b.f32(at + 12, "line.end")?;
         out.extend_from_slice(&[1.0, x1, y1, x2, y2]);
@@ -230,6 +240,7 @@ fn read_records(u8: &[u8], h: &Header, text_bytes: usize, out: &mut Vec<f64>) ->
     }
     for i in 0..h.counts[1] {
         let at = h.arcs_at + i * 32;
+        if skip_bad_color(&b, at + 27, out)? { continue; }   // 【追加 0.6211】
         let cx = b.f32(at, "arc.center")?; let cy = b.f32(at + 4, "arc.center")?;
         let r = b.f32(at + 8, "arc.radius")?;
         if !(r > 0.0) { return Err(invalid(at + 8, "arc.radius", "半径が正でない")); }
@@ -254,13 +265,14 @@ fn read_records(u8: &[u8], h: &Header, text_bytes: usize, out: &mut Vec<f64>) ->
         let lim = (s_at + (h.pool_len - rel).min(text_bytes + 1)).min(u8.len());
         let n = match u8[s_at.min(lim)..lim].iter().position(|&x| x == 0) { Some(n) => n, None => return Err(invalid(s_at, "text.content", "終わりの NUL が無い")) };
         let zero = x1 == x2 && y1 == y2;
-        if zero && n > 0 { return Err(unsupported(at, "text.baseline", "長さ 0 の基線に文字がある")); }
+        // 【変更 0.6211】長さ 0 の基線に文字があるものも読む (大きさの表を使う文字。作者の見本の 4 つにあり、1 字の文字だった)。0.6171 までは図面全体が読めなかった
         if !zero && n == 0 { return Err(unsupported(s_at, "text.content", "空の文字に基線がある")); }
         let lay = b.u8at(at + 21, "text.layer")?;
         out.extend_from_slice(&[3.0, x1, y1, x2, y2, (lay >> 4) as f64, (lay & 15) as f64, preset as f64, s_at as f64, n as f64]);
     }
     for i in 0..h.counts[3] {
         let at = h.points_at + i * 12;
+        if skip_bad_color(&b, at + 9, out)? { continue; }   // 【追加 0.6211】
         let x = b.f32(at, "point.position")?; let y = b.f32(at + 4, "point.position")?;
         b.need(at + 8, 4, "point.attributes")?;
         color(u8[at + 9] as u32, at + 9)?;

@@ -8,7 +8,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { describe, expect, test } from 'vitest';
 import { JwcReader } from '../../src/cad-engine/jwc';
-import { CadArc, CadCircle, CadEllipse, CadLine, CadPoint, CadText } from '../../src/cad-engine/model';
+import { CadArc, CadCircle, CadEllipse, CadLine, CadPoint, CadText, ParseWarn } from '../../src/cad-engine/model';
 import { makeJwc } from './jwc-make';   // 【変更 0.1600】組み立ては jwc-make.ts に移した
 
 const ez = createRequire(import.meta.url)('ezjww');
@@ -97,10 +97,11 @@ describe('ezjww と同じに読む (組み立てた JWC)', () => {
     expect(h.profile).toBe('fixed2389_u16scale_v1');
     expect(h.groups[0].scale).toBe(50);
   });
-  test('作りの違うものは ezjww と同じく読めない (後ろに余分なバイト・知らない線色・空の文字に基線)', () => {
+  // 【変更 0.6211】知らない線色の記録は 1 つ 2 つなら飛ばして読むようにしたので (下の「ezjww と違う所」)、ここは多いときだけ
+  test('作りの違うものは ezjww と同じく読めない (後ろに余分なバイト・知らない線色が多い・空の文字に基線)', () => {
     const good = makeJwc({ lines: [[1, 2, 3, 4, 1, 1, 0]] });
     const tail = new Uint8Array(good.length + 1); tail.set(good);
-    const badColor = makeJwc({ lines: [[1, 2, 3, 4, 1, 10, 0]] });
+    const badColor = makeJwc({ lines: Array.from({ length: 9 }, (_, i) => [1, 2 + i, 3, 4, 1, 10, 0] as [number, number, number, number, number, number, number]) });
     const emptyText = makeJwc({ texts: [{ s: [1, 1], e: [5, 1], preset: 1, layer: 0, bytes: [] }] });
     for (const u8 of [tail, badColor, emptyText]) {
       const r = compare(u8);
@@ -108,6 +109,28 @@ describe('ezjww と同じに読む (組み立てた JWC)', () => {
       expect(r.ours).not.toBeNull();
       expect(r.diffs).toEqual([]);
     }
+  });
+});
+
+// 【追加 0.6211】作者の見本で読めなかった 2 つの作り (見本は入れず、同じ形をここで組み立てる)
+describe('ezjww と違う所: 壊れた記録と長さ 0 の基線の文字', () => {
+  test('線色が 1〜9 の外の記録は、少しなら飛ばして注意にし、ほかの図形は描く', async () => {
+    const u8 = makeJwc({ lines: [[0, 0, 10, 0, 1, 1, 0], [-5e31, 0, 0, 0, 11, 0x8f, 0xac], [0, 5, 10, 5, 1, 2, 0]], arcs: [{ c: [50, 50], r: 10, fl: 10000, s: 0, e: 0, t: 0, color: 0x7f }], points: [[5, 6, 0x01, 200]] });
+    ParseWarn.reset();
+    const doc: any = await JwcReader.parse(u8.buffer);
+    const ents = doc._paperLayouts[0].entitiesArr;
+    expect(ents.filter((e: any) => e instanceof CadLine).length).toBe(2);
+    expect(ents.some((e: any) => e instanceof CadCircle || e instanceof CadPoint)).toBe(false);
+    const w = ParseWarn.snapshot();
+    expect(w.count).toBe(3);
+    expect(w.samples.join('\n')).toMatch(/線色の番号が 143 の壊れた記録/);
+  });
+  test('長さ 0 の基線の文字は、大きさの表の大きさで水平に描く (表 0 は 2.0 mm)', async () => {
+    const u8 = makeJwc({ texts: [{ s: [100, 100], e: [100, 100], preset: 1, layer: 0, bytes: [0x41] }, { s: [120, 100], e: [120, 100], preset: 0, layer: 0, bytes: [0x42] }] });
+    const doc: any = await JwcReader.parse(u8.buffer);
+    const t = doc._paperLayouts[0].entitiesArr.filter((e: any) => e instanceof CadText);
+    expect(t.map((e: any) => e.text())).toEqual(['A', 'B']);
+    for (const e of t) { expect(e.rot).toBe(0); expect(e.h).toBeGreaterThan(0); expect(Number.isFinite(e.fitW ?? 0)).toBe(true); }
   });
 });
 
