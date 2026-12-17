@@ -2,6 +2,7 @@ import { FormatError, UserError, errName } from '../common/errors';   // 【追�
 import { TIFF_DECODE_BYTES, TIFF_IFD_PAGES, TIFF_LZW_CODES, TIFF_PIXELS, TIFF_REDUCE_PIXELS, TIFF_TAG_VALUES, TIFF_TAG_VALUE_BUDGET } from '../common/limits';   // 【変更 0.516】上限は台帳から
 import { takeResult, withKernels } from '../common/kernels';   // 【追加 0.1598】CCITT・LZW の展開
 import type { KernelsExports, Placed } from '../common/kernels';   // 【追加 0.6345】色の変換
+import { decodeJpeg } from '../common/jpeg-decode';   // 【追加 0.7592】ブラウザーが読めない JPEG (12 ビット・可逆・算術符号・印の無い CMYK)
 
 /* =====================================================================================
  TiffDecoder — 電子成果品ビューワ内蔵 TIFF デコーダ (外部ライブラリ不要)
@@ -604,9 +605,13 @@ async function decodeIfd(buffer: ArrayBuffer, pg: TiffPage, pageCount: number, p
   // 【変更 0.975】旧方式の JPEG (6) は、TIFF のタグ (513〜521) から JPEG の見出しを組み立てて読む (0.974 までは 7 と同じに扱い、ほとんど開けなかった)。
   // 面順次 (PlanarConfiguration 2) の JPEG も読む (Technical Note 2: 面ごとに 1 成分の JPEG)。WebP (50001、libtiff の対応表) も読む
   if (comp === 7 || comp === 6 || comp === 50001) {
-    if (red > 1) throw new UserError((comp === 50001 ? 'WebP' : 'JPEG') + ' 圧縮の大きな TIFF (' + width + '×' + height + ') は、縮めて表示できません。');   // 【追加 0.871】
-    const out = await decodeJpegBlocks(u8all, tags, width, height, comp, photometric, spp, planar, extraSamples);   // 【変更 0.1731】
-    return orientResult({ width: width, height: height, rgba: out, pageCount: pageCount, pageIndex: pageIndex, info: pageInfo(tags, comp, photometric, bps, spp) }, tags);   // 【変更 0.766】向き
+    // 【変更 0.7592】大きなものも間引いて出す (ブロックごとに展開し、k 画素ごとに 1 画素を拾う。ほかの圧縮の間引きと同じ)。
+    //   0.7591 までは「縮めて表示できません」と断っていた。面順次は今までどおり断る
+    if (red > 1 && planar === 2 && spp > 1 && comp !== 50001) throw new UserError((comp === 50001 ? 'WebP' : 'JPEG') + ' 圧縮の大きな面順次の TIFF (' + width + '×' + height + ') は、縮めて表示できません。');   // 【追加 0.871】
+    const out = await decodeJpegBlocks(u8all, tags, width, height, comp, photometric, spp, planar, extraSamples, red);   // 【変更 0.1731】
+    const jinfo: any = pageInfo(tags, comp, photometric, bps, spp);
+    if (red > 1) { const sw = t1(tags, 274, 1) >= 5; jinfo.fullWidth = sw ? height : width; jinfo.fullHeight = sw ? width : height; jinfo.reducedBy = red; }
+    return orientResult({ width: outW, height: outH, rgba: out, pageCount: pageCount, pageIndex: pageIndex, info: jinfo }, tags);   // 【変更 0.766】向き
   }
 
   // --- ストリップ / タイル ---------------------------------------------------------
@@ -775,7 +780,8 @@ async function decodeIfd(buffer: ArrayBuffer, pg: TiffPage, pageCount: number, p
 
 // 【変更 0.1731】JPEG (7)・旧方式の JPEG (6)・WebP (50001) で圧縮した TIFF を、原寸の RGBA (向きを付ける前) にする。
 //   0.1714 までは decode の中にあった (中身はそのまま。間引けないものを断るのと向きを付けるのは decode に残した)
-async function decodeJpegBlocks(u8all: Uint8Array, tags: TiffTags, width: number, height: number, comp: number, photometric: number, spp: number, planar: number, extraSamples: number[]): Promise<Uint8Array<ArrayBuffer>> {
+// 【変更 0.7592】red > 1 のときは、ブロックごとに展開してから k 画素ごとに 1 画素を拾い、縮めた絵 (幅 ⌈width / red⌉) を返す
+async function decodeJpegBlocks(u8all: Uint8Array, tags: TiffTags, width: number, height: number, comp: number, photometric: number, spp: number, planar: number, extraSamples: number[], red = 1): Promise<Uint8Array<ArrayBuffer>> {
   if (comp === 6 && t1(tags, 512, 1) === 14) throw new UserError('旧方式の JPEG の可逆圧縮 (JPEGProc 14) の TIFF には対応していません。');
   const jOffs = tags[324] || tags[273] || [];
   const jCnts = tags[325] || tags[279] || [];
@@ -798,7 +804,8 @@ async function decodeJpegBlocks(u8all: Uint8Array, tags: TiffTags, width: number
   // 【追加 0.977】面の大きさの合計を確保の前に確かめる (SamplesPerPixel 32 の面順次で数 GB を確保しかけた)
   if (jPlanar && width * height * spp > MAX_DECODE_BYTES) throw new UserError('画像データが大きすぎます (' + width + '×' + height + ' × ' + spp + ' 面)。');
   if (jPlanar) for (let jp = 0; jp < spp; jp++) jPlanes.push(new Uint8Array(jPlaneW(jp) * jPlaneH(jp)));
-  const out = new Uint8Array(width * height * 4);
+  const outW = Math.ceil(width / red), outH = Math.ceil(height / red);   // 【追加 0.7592】
+  const out = new Uint8Array(outW * outH * 4);
   // 展開する単位: bytes (JPEG・WebP のストリーム)、x0・y0 (面の中の位置)、plane
   const jobs: { bytes: Uint8Array; x0: number; y0: number; plane: number }[] = [];
   const blockOf = (jb: number) => {
@@ -867,19 +874,20 @@ async function decodeJpegBlocks(u8all: Uint8Array, tags: TiffTags, width: number
   for (let ji = 0; ji < jobs.length; ji++) {
     const job = jobs[ji];
     let jbytes = job.bytes;
-    let mime = 'image/jpeg', jRaw = false;
+    let mime = 'image/jpeg', jRaw = false, useKernel = false;
     if (comp === 50001) mime = 'image/webp';
     else {
-      // 【追加 0.975】ブラウザで読めない JPEG (12 ビット・可逆) は、はっきり断る
+      // 【変更 0.7592】ブラウザで読めない JPEG (12 ビット・可逆) は、rust/kernels の JPEG の復号 (libjpeg-turbo 3.1 を写したもの) で読む
+      // (libtiff の 12 ビットの JPEG・JPEGProc 14 と同じく読める。0.7591 までは断っていた)
       const jInfo = jpegFrame(jbytes);
-      if (jInfo?.lossless) throw new UserError('可逆圧縮 (Lossless) の JPEG で圧縮した TIFF には対応していません。');
-      if (jInfo && jInfo.precision !== 8) throw new UserError(jInfo.precision + ' ビットの JPEG で圧縮した TIFF には対応していません。');
+      if (jInfo && (jInfo.lossless || jInfo.precision !== 8)) useKernel = true;
       // 【追加 0.975】RGB のまま圧縮した JPEG (Photometric 2) は、色を変換しないよう Adobe の印 (変換 0) を足す。
       // 印が無いと、ブラウザは 3 成分の JPEG を YCbCr とみなして色を変えてしまう (Technical Note 2: Photometric は JPEG の中の色の形式)
       if (photometric === 2 && !jPlanar && jInfo && jInfo.comps === 3 && !jInfo.adobe) jbytes = jpegWithAdobe(jbytes, 0);
       // 【追加 0.975】Adobe の印の無い CMYK の JPEG (libtiff などが書くもの。インクの量をそのまま持つ) は、ブラウザーが反転した CMYK とみなして
       // 真っ黒に描くので断る (包めるものは PDFium で描く)。0.974 までは黒い絵を正常なものとして出した
-      if (photometric === 5 && jInfo && jInfo.comps === 4 && !jInfo.adobe) throw new UserError('この CMYK の JPEG 圧縮の TIFF (Adobe の印なし) は、この表示方法では描けません。');
+      // 【変更 0.7592】これも rust/kernels で読む (libjpeg と同じく、印の無い 4 成分はインクの量のままの CMYK。0.7591 までは断っていた)
+      if (photometric === 5 && jInfo && jInfo.comps === 4 && !jInfo.adobe) useKernel = true;
       // 【追加 0.975】旧方式の JPEG の YCbCr は、変換せずに Y・Cb・Cr のまま受け取り、TIFF の YCbCrCoefficients (529)・ReferenceBlackWhite (532) で
       // RGB にする (TIFF 6.0 の 20〜22 章。libtiff も同じ。0.974 までは範囲 16〜235 の絵が白っぽく出た)
       if (comp === 6 && photometric === 6 && jInfo && jInfo.comps === 3 && !jInfo.adobe) { jbytes = jpegWithAdobe(jbytes, 0); jRaw = true; }
@@ -892,8 +900,18 @@ async function decodeJpegBlocks(u8all: Uint8Array, tags: TiffTags, width: number
     let px;
     // 【変更 0.3861】ブラウザーが JPEG を解けなかったとき (DOMException: The source image could not be decoded) は壊れとして伝える。
     //   0.3851 までは全部のブロックがそれで失敗すると「ビューワの不具合かもしれません (TIFFデコードエラー: …)」と出た (59 回目のレビュー)
-    try { px = await blobToRgbaRaw(new Blob([jbytes as BlobPart], { type: mime })); }
-    catch (e) { jErr = !(errName(e) === 'InvalidStateError' || errName(e) === 'EncodingError') ? e : new FormatError('JPEG 圧縮の画素を展開できませんでした。'); continue; }
+    // 【追加 0.7592】ブラウザーが読めない JPEG (算術符号など) も、rust/kernels で読み直す
+    if (!useKernel) {
+      try { px = await blobToRgbaRaw(new Blob([jbytes as BlobPart], { type: mime })); }
+      catch (e) {
+        if (mime === 'image/jpeg' && (errName(e) === 'InvalidStateError' || errName(e) === 'EncodingError')) useKernel = true;
+        else { jErr = e; continue; }
+      }
+    }
+    if (useKernel) {
+      try { px = kernelJpegRgba(jbytes, photometric, Math.max(width * height, jBlockW * jBlockH) * 4); }
+      catch (e) { jErr = e instanceof FormatError || e instanceof UserError ? new FormatError('JPEG 圧縮の画素を展開できませんでした。') : e; continue; }
+    }
     if (!px) continue;
     jDone++;
     if (jPlanar) {
@@ -907,10 +925,12 @@ async function decodeJpegBlocks(u8all: Uint8Array, tags: TiffTags, width: number
     for (let yy = 0; yy < px.height; yy++) {
       const gy = job.y0 + yy;
       if (gy >= height) break;
+      if (gy % red) continue;   // 【追加 0.7592】間引くときは k 行ごとに 1 行
       for (let xx = 0; xx < px.width; xx++) {
         const gx = job.x0 + xx;
         if (gx >= width) break;
-        let si = (yy * px.width + xx) * 4, di = (gy * width + gx) * 4;
+        if (gx % red) continue;
+        let si = (yy * px.width + xx) * 4, di = ((gy / red) * outW + gx / red) * 4;
         if (jRaw) { jRawYcc(px.data[si], px.data[si + 1], px.data[si + 2], out, di); out[di + 3] = 255; continue; }
         out[di] = px.data[si]; out[di + 1] = px.data[si + 1];
         out[di + 2] = px.data[si + 2]; out[di + 3] = px.data[si + 3];
@@ -946,6 +966,26 @@ async function decodeJpegBlocks(u8all: Uint8Array, tags: TiffTags, width: number
   // 【追加 0.975】WhiteIsZero (0) の JPEG は白黒を返す (JPEG の中は値をそのまま持つ)
   if (photometric === 0) for (let q0 = 0; q0 < out.length; q0 += 4) { out[q0] = 255 - out[q0]; out[q0 + 1] = 255 - out[q0 + 1]; out[q0 + 2] = 255 - out[q0 + 2]; }
   return out;
+}
+
+// 【追加 0.7592】ブラウザーが読めない JPEG (12 ビット・可逆・算術符号・印の無い CMYK) を rust/kernels の jpeg_decode で読み、
+// blobToRgbaRaw と同じ形 (RGBA 8 ビット) にする。8 ビットより上は最大値で 0〜255 に縮める。CMYK はインクの量のままとみなし、
+// 自前の CMYK と同じ掛け算の式 (R = (255 − C) × (255 − K) / 255。libtiff の RGBA の読み取りと同じ) で RGB にする
+function kernelJpegRgba(jbytes: Uint8Array, photometric: number, maxPixels: number) {
+  const im = decodeJpeg(jbytes, maxPixels);
+  const n = im.width * im.height, nc = im.components, d = im.data;
+  const rgba = new Uint8Array(n * 4);
+  const sc = im.maxval > 0 && im.maxval !== 255 ? 255 / im.maxval : 1;
+  const v = (i: number) => { const x = sc === 1 ? d[i] : Math.round(d[i] * sc); return x > 255 ? 255 : x; };
+  for (let i = 0, o = 0; i < n; i++, o += 4) {
+    if (nc === 1) { rgba[o] = rgba[o + 1] = rgba[o + 2] = v(i); }
+    else if (nc === 4 && (im.colorSpace === 'cmyk' || photometric === 5)) {
+      const k = 255 - v(i * 4 + 3);
+      rgba[o] = Math.round((255 - v(i * 4)) * k / 255); rgba[o + 1] = Math.round((255 - v(i * 4 + 1)) * k / 255); rgba[o + 2] = Math.round((255 - v(i * 4 + 2)) * k / 255);
+    } else { rgba[o] = v(i * nc); rgba[o + 1] = v(i * nc + 1); rgba[o + 2] = v(i * nc + 2); }
+    rgba[o + 3] = 255;
+  }
+  return { width: im.width, height: im.height, data: rgba };
 }
 
 // 【変更 0.1731】ストリップ・タイルの並び (ブロックの位置と大きさ・横と縦の数)。0.1714 までは decode の中にあった (中身はそのまま)

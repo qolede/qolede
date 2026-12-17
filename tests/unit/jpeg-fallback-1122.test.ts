@@ -3,7 +3,7 @@
 // 取れないとき (ネットに繋がらない PC) は、その試験を飛ばす。PNG にする所 (OffscreenCanvas) は画面で確かめる。
 // 【変更 0.1503】復号は TypeScript (jpeg-decode.ts) になった。libjpeg-turbo と同じ画素になることは jpeg-decode-1503.test.ts で見る。
 import { describe, expect, test } from 'vitest';
-import { decodeJpeg } from '../../src/app/formats/image/jpeg-decode';   // 【変更 0.1503】WASM の部品の代わり
+import { decodeJpeg } from '../../src/common/jpeg-decode';   // 【変更 0.1503】WASM の部品の代わり
 import { jpegKindOf, jpegKindLabel, needsCheck, jpegToRgba } from '../../src/app/formats/image/jpeg-fallback';
 
 const seg = (m: number, body: number[]) => [0xFF, m, (body.length + 2) >> 8, (body.length + 2) & 0xff, ...body];

@@ -33,7 +33,7 @@ for (const n of fs.readdirSync(dir).filter(n => /(^|-)make\.mjs$/.test(n)).sort(
 }
 const py = ['python3', 'python', 'py'].find(c => spawnSync(c, ['--version'], { encoding: 'utf8' }).status === 0);
 // Python で見本を作る台本 (numpy・Pillow・tifffile・imagecodecs が要る)
-const PY_SCRIPTS = ['tiff-pdf-make.py', 'jxl-jxr-make.py'];
+const PY_SCRIPTS = ['tiff-pdf-make.py', 'jxl-jxr-make.py', 'tiff-jpeg-make.py'];   // 【変更 0.7592】tiff-jpeg-make.py
 // 【変更 0.1821】Python や部品が無いときも、glTF の圧縮の見本 (OPTIONAL) と同じく「飛ばした」にする (失敗にしない)。
 //   0.1820 までは 1 で終わり、取り出したばかりの作業ツリーでは、ほかの見本を全部作れても失敗に見えた (31 回目のレビュー T1)
 if (!py) skipped.push(PY_SCRIPTS.join('・') + ': Python が見つからない (TIFF・JPEG XL/XR の見本は作らない。試験は飛ぶ)');

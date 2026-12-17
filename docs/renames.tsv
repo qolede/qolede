@@ -247,3 +247,4 @@
 1563	id	fmtLen	fmtPointLen	src/app/formats/points/point-measure.ts
 1563	id	mat4Mul	mat4MulF32	src/app/formats/landxml/landxml-gl.ts
 1563	id	MeshFormat	MeshFileFormat	src/app/formats/step/step-read.ts
+7592	file	src/app/formats/image/jpeg-decode.ts	src/common/jpeg-decode.ts	TIFF の復号 (src/tiff) も使うので土台へ (TIFF は画面を読まない決まり)
