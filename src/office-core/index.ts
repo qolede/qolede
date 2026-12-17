@@ -24,3 +24,4 @@ export * from './odp';          // 【追加 0.824】OpenDocument のプレゼ�
 export * from './flat-opc';   // 【追加 0.1136】フラット XML の Office 文書
 export * from './xmlss';   // 【追加 0.1137】
 export * from './wordml';   // 【追加 0.1138】
+export * from './cut-zip';   // 【追加 0.8441】後ろが欠けた ZIP の組み直し

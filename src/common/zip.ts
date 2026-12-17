@@ -31,7 +31,8 @@ export function cp437(b: Uint8Array) {
 }
 /** 【追加 0.650】目次の一覧。omitted は、件数の上限 (ZIP_ENTRIES) を超えて読まなかった件数 (0.640 までは黙って捨てていた。X03) */
 // 【追加 0.704】broken は、目次が途中で壊れていて (識別子が違う・途中で切れている) 読めなかった件数 (終端の件数との差)
-export type ZipEntryList = ZipEntry[] & { omitted?: number; broken?: number };
+// 【追加 0.8441】cut は、終端レコードが無い (後ろが欠けた) 書庫を頭からたどって拾った一覧であること (ZipReader._salvageLocal)
+export type ZipEntryList = ZipEntry[] & { omitted?: number; broken?: number; cut?: boolean };
 /** 【追加 0.2101】extractOfBlobWindow が持つ、書庫の読んだ範囲 (start から buf の長さ分) */
 export interface ZipWindow { start: number; buf: ArrayBuffer | null }
 // 【追加 0.650】CRC-32。全体を取り出したときに中身が壊れていないかを確かめる (X01)。【変更 0.1514】計算は common/crc32
@@ -107,6 +108,67 @@ export class ZipReader {
     // 1 つでも読めなければ CP437 (ZIP の決まりの既定)。Info-ZIP の Unicode Path (名前の CRC が合うもの) があればそれを使う
     // 【変更 0.948】印が無くても、どれも UTF-8 として正しく読めれば UTF-8 とみなす (macOS の「圧縮」は印を付けずに UTF-8 で書く)。
     // 0.946 までは Shift_JIS として読み、写真 が 蜀咏悄 のように化けた。Shift_JIS の日本語の名前が UTF-8 として全部正しく読めることは、まず無い
+    ZipReader._nameAll(raws, out);
+    // 【追加 0.650】上限まで読んで、まだ目次が続いていれば、読まなかった件数を返す (X03)
+    if (out.length >= ZIP_ENTRIES && p + 4 <= u8.length && dv.getUint32(p, true) === 0x02014b50) out.omitted = count > out.length ? count - out.length : 1;
+    // 【追加 0.704】上限より前に、終端の件数に届かずに目次が終わったら (途中の識別子が違う・固定長の頭が切れている)、足りない件数を返す。
+    // 0.701 までは読めた分だけを黙って返し、後ろのファイルが欠けた成果品を知らせずに開いた (0.701 のレビューの ZIP 目次の途中破損)
+    else if (!out.omitted && count > out.length && out.length < ZIP_ENTRIES) out.broken = count - out.length;
+    return out;
+  }
+  // 【追加 0.8441】後ろが欠けて終端レコード・目次の無い書庫を、頭からローカルヘッダーの順にたどって一覧にする (手元に全体があるときだけ)。
+  // 0.8431 までは「読めませんでした」で止まり、コピーやダウンロードの途中で切れた Word・PowerPoint の本文も出せなかった。
+  // 大きさの記録がある中身はその長さで、データ記述子のもの (フラグのビット 3) は記述子の印 0x08074b50 の後の圧縮後の大きさが
+  // ちょうど中身の長さに合う所で区切る。中身が最後まで無いもの・ZIP64 の大きさのもの・印の無い記述子は追わず、そこで止める。
+  // 拾えた一覧には cut を付ける (使う側が「後ろが欠けている」と知らせる)
+  // 終端レコードのある書庫・頭がローカルヘッダーでないものは空の一覧を返す。拾うのは、使う側が頼んだときだけ (Office の文書の組み直し、
+  // office-core/cut-zip)。listEntries は今までどおり断る (成果品の書庫・SFZ などを、欠けたまま黙って開かないため)
+  static salvageEntries(buffer: ArrayBuffer): ZipEntryList {
+    const u8 = new Uint8Array(buffer);
+    if (ZipReader._findEocd(u8) >= 0) return [];
+    return ZipReader._salvageLocal(u8, new DataView(buffer));
+  }
+  static _salvageLocal(u8: Uint8Array, dv: DataView): ZipEntryList {
+    const out: ZipEntryList = [];
+    const raws: { bytes: Uint8Array; utf8: boolean; uni: string | null }[] = [];
+    let p = 0;
+    while (out.length < ZIP_ENTRIES && p + 30 <= u8.length && dv.getUint32(p, true) === 0x04034b50) {
+      const flags = dv.getUint16(p + 6, true), method = dv.getUint16(p + 8, true);
+      let crc = dv.getUint32(p + 14, true), cSize = dv.getUint32(p + 18, true), uSize = dv.getUint32(p + 22, true);
+      const nameLen = dv.getUint16(p + 26, true), extraLen = dv.getUint16(p + 28, true);
+      const data = p + 30 + nameLen + extraLen;
+      if (data > u8.length) break;
+      let next: number;
+      if (flags & 0x8) {
+        let q = data, hit = -1;
+        while (q + 16 <= u8.length) {
+          q = u8.indexOf(0x50, q);
+          if (q < 0 || q + 16 > u8.length) break;
+          if (u8[q + 1] === 0x4B && u8[q + 2] === 0x07 && u8[q + 3] === 0x08 && dv.getUint32(q + 8, true) === q - data) { hit = q; break; }
+          q++;
+        }
+        if (hit < 0) break;
+        cSize = hit - data; crc = dv.getUint32(hit + 4, true); uSize = dv.getUint32(hit + 12, true); next = hit + 16;
+      } else {
+        if (cSize === 0xFFFFFFFF || uSize === 0xFFFFFFFF) break;
+        next = data + cSize;
+        if (next > u8.length) break;
+      }
+      const nameBytes = u8.subarray(p + 30, p + 30 + nameLen);
+      const extra = { at: p + 30 + nameLen, len: extraLen };
+      raws.push({ bytes: nameBytes, utf8: (flags & 0x800) !== 0, uni: ZipReader._unicodePath(u8, dv, extra.at, extra.len, nameBytes) });
+      const mtime = ZipReader._mtime(dv, dv.getUint16(p + 10, true), dv.getUint16(p + 12, true), extra.at, extra.len);
+      const encrypted = (flags & 0x1) !== 0;
+      const aes = encrypted && method === 99 ? aesInfoOf(u8.subarray(extra.at, extra.at + extra.len)) : null;
+      out.push({ name: '', method, cSize, uSize, lho: p, encrypted, crc, mtime, ...(aes ? { aes } : {}) });
+      p = next;
+    }
+    ZipReader._nameAll(raws, out);
+    if (out.length) out.cut = true;
+    return out;
+  }
+  // 【変更 0.8441】名前の文字コードの決め方を、目次から読むときと頭からたどるときで共有する (中身は 0.8431 までの _readCentral のまま)
+  static _nameAll(raws: { bytes: Uint8Array; utf8: boolean; uni: string | null }[], out: ZipEntry[]) {
     const legacy = raws.filter(r => !r.utf8 && !r.uni && r.bytes.some(b => b >= 0x80));
     const allOk = (label: string) => legacy.every(r => { try { textDecoder(label, true).decode(r.bytes); return true; } catch { return false; } });   // 【変更 0.5631】読み手は使い回す
     // 【変更 0.2501】どれも UTF-8 として読めても、どれも Shift_JIS の半角カナの見間違いらしい (「ﾃｽ」C3 BD →「ý」、common/text-encoding の
@@ -116,12 +178,6 @@ export class ZipReader {
     const utf8 = legacy.length > 0 && allOk('utf-8') && !kanaLike;
     const sjis = !utf8 && allOk('shift_jis');
     raws.forEach((r, i) => { out[i].name = r.uni ?? (r.utf8 || utf8 ? ZipReader._decodeName(r.bytes, true) : sjis ? ZipReader._decodeName(r.bytes, false) : cp437(r.bytes)); });
-    // 【追加 0.650】上限まで読んで、まだ目次が続いていれば、読まなかった件数を返す (X03)
-    if (out.length >= ZIP_ENTRIES && p + 4 <= u8.length && dv.getUint32(p, true) === 0x02014b50) out.omitted = count > out.length ? count - out.length : 1;
-    // 【追加 0.704】上限より前に、終端の件数に届かずに目次が終わったら (途中の識別子が違う・固定長の頭が切れている)、足りない件数を返す。
-    // 0.701 までは読めた分だけを黙って返し、後ろのファイルが欠けた成果品を知らせずに開いた (0.701 のレビューの ZIP 目次の途中破損)
-    else if (!out.omitted && count > out.length && out.length < ZIP_ENTRIES) out.broken = count - out.length;
-    return out;
   }
   // -------------------------------------------------------------------------------------------------
   // 【追加 0.537】書庫のファイル (Blob) を丸ごと読まずに、末尾と目次だけ読んで一覧を返す (納品 ZIP は数百 MB〜数 GB になる)。
