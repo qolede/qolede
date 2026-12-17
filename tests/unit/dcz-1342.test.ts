@@ -836,3 +836,39 @@ test('DczReader: 本文の行の種類が 0 の文字も書体名の次の行を
   const ts = doc._entities.filter(e => e instanceof CadText) as CadText[];
   expect(ts.map(e => e.text())).toEqual(['図']);
 });
+
+// 【追加 0.6733】配置される部品の中の、印の無いまとまりへの参照 (0x20) は、部品を置いた所に描く (元の位置には描かない)
+describe('DczReader 0.6733', () => {
+  const table = (min: [number, number], max: [number, number], start: number, nRows: number, refs: number): Row[] => [
+    f64(u32(u32(row(), 4, start), 8, nRows), min[0], min[1]), f64(u32(row(), 4, refs), max[0], max[1]), f64(row(), 0, 0),
+    f64(row(), 0, 90), f64(row(), 1, 1), f64(row(), 1, 1), bytes(row(), 8, sj('1:1'))
+  ];
+  const insert = (k: number, at: [number, number]) => [...head(0x10, 7, 1, 1, [at[0] - 5, at[1] - 5], [at[0] + 5, at[1] + 5]), bytes(u32(P(0x10, at[0], at[1]), 4, k), 0, [0x10]), P(0x10, 1, 1), P(0x10, 0, 0), P(0x10, 1, 0), P(0x10, 0, 1)];
+  const block = (content: Row[]): Row[] => [bytes(u32(row(), 4, 1), 8, sj('P')), u32(u32(row(), 4, 2), 8, content.length), u32(u32(row(), 8, content.length), 12, 1), ...content];
+  const groupTable = (groups: Row[][]) => {
+    const tot = groups.reduce((a, g) => a + g.length, 0);
+    const rs: Row[] = [u32(u32(row(), 4, groups.length + 1), 8, tot)];
+    let st = 0;
+    for (const g of groups) { rs.push(u32(u32(u32(row(), 0, 0x200), 4, st), 8, g.length)); st += g.length; }
+    return [...rs, ...groups.flat()];
+  };
+  const ref = (t: number, g: number) => [...head(t, 3, 0, 1, [0, 0], [1, 1]), u32(bytes(row(), 0, [t]), 4, g)];
+
+  test('部品の中のまとまりへの参照を、部品を置いた所に描く', () => {
+    nextId = 1;
+    ParseWarn.reset();
+    const content = ref(0x20, 1), other = line([2, 2], [3, 2], 1, 1, true);
+    const rows: Row[] = [
+      ...layers(['テスト']), ...line([0, 50], [1, 50]),
+      ...insert(1, [100, 0]),
+      ...table([0, 0], [10, 10], 0, 3 + content.length, 1), ...table([0, 0], [10, 10], 3 + content.length, 3 + other.length, 0),
+      ...block(content), ...block(other),   // 部品 2 (置かれない) の中身には印がある
+      ...groupTable([line([1, 1], [5, 1]), line([1, 3], [5, 3])]),   // まとまり 2 はどこからも指されない
+    ];
+    const doc = DczReader.parse(build(rows));
+    expect(ParseWarn.snapshot().samples).toEqual([]);
+    expect(doc._dcz?.insertsDrawn).toBe(1);
+    const xs = (doc._entities as CadLine[]).filter(e => e instanceof CadLine).map(l => [l.start().x, l.start().y]);
+    expect(xs.sort((a, b) => a[0] - b[0])).toEqual([[0, 50], [101, 1]]);
+  });
+});

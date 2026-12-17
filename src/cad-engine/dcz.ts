@@ -88,7 +88,7 @@ export interface DczMeta {
   paper?: { width: number; height: number; score: DczPaperScore | null; used: 'paper' | 'corner' | null };
 }
 
-interface Def { base: Point2D; min: Point2D; max: Point2D; ents: { t: number; rows: number; n: number }[]; flagged: boolean; row: number; prefixed?: boolean }
+interface Def { base: Point2D; min: Point2D; max: Point2D; ents: { t: number; rows: number; n: number; viaInsert?: boolean }[]; flagged: boolean; row: number; prefixed?: boolean }
 
 export const DczReader = {
   isDcz(u8: Uint8Array): boolean {
@@ -450,8 +450,9 @@ export const DczReader = {
     const groupOf = groupIndex(grp);
     const recs = listRecords(rows, grp, meta);
     meta.subViews = dczMarkSubViews(rows, recs, defs, head.version);   // 【追加 0.4501】
-    const { reached, owner, members } = reachGroups(rows, grp, groupOf, recs, meta);
+    // 【変更 0.6733】部品の中身を先に決める (部品の中のまとまりへの参照は、その場ではなく部品を置いた所に描く)
     assignParts(rows, recs, defs, defsEnd, meta.partFile, defAt, rowsAll);
+    const { reached, owner, members } = reachGroups(rows, grp, groupOf, recs, meta);
     const imgNames = readImageNames(rows, recs);
     const imgData = recs.some(rec => rec.t === 0x97 && !rec.hidden) ? DczReader.images(u8, bodyEnd + 10) : [];
     const oleData = recs.some(rec => rec.t === 0x96 && !rec.hidden) ? DczReader.oleImages(u8, bodyEnd + 10) : new Map<number, Uint8Array>();
@@ -730,7 +731,7 @@ export function dczRepair(data: Uint8Array): { fixes: number; dropped: number; r
 // 【追加 0.1692】DczReader.parse の中身を分けたもの (5 回目のリファクタリング。中身は 0.1691 の parse から字下げ以外そのまま)
 // -------------------------------------------------------------------------------------------------
 /** 1 つの記録 (見出しの行の位置 r・行の数 n・部品の中身か・表示しないか) */
-interface DczRec { t: number; r: number; n: number; part: boolean; hidden: boolean; sub?: boolean }   // 【追加 0.4501】sub = 版 7 の部分図の中身 (dczMarkSubViews)
+interface DczRec { t: number; r: number; n: number; part: boolean; hidden: boolean; sub?: boolean; viaInsert?: boolean }   // 【追加 0.6733】viaInsert = 印の無い、配置される部品の中のまとまりへの参照 (0x20)   // 【追加 0.4501】sub = 版 7 の部分図の中身 (dczMarkSubViews)
 /** まとまり (グループ) の表: 表の行 q、中身の並びの頭 base、中身の行の合計 tot、まとまりごとの始まり */
 interface DczGroups { q: number; base: number; tot: number; starts: number[] }
 /** 戻した本体 (32 バイトの行の並び) を読む小道具 */
@@ -950,15 +951,23 @@ function reachGroups({ U32 }: DczRows, grp: DczGroups | null, groupOf: (r: numbe
     const refer = (rec: { t: number; r: number; n: number; hidden: boolean }) => {
       for (const g of refsOf(rec)) { stack.push([g, rec.r]); if (rec.t === 0x94) hatchGroups.add(g); }
     };
-    for (const rec of recs) if (!groupOf(rec.r) && !rec.sub) refer(rec);   // 【変更 0.4501】部分図の中身からは辿らない (写しのまとまりは本体から辿れる)
-    stack.reverse();
-    while (stack.length) {
-      const [g, from] = stack.pop()!;
-      if (g < 1 || g > grp.starts.length || reached.has(g)) continue;
-      reached.add(g);
-      owner.set(g, from);
-      if (!hatchGroups.has(g)) for (const rec of members.get(g) || []) refer(rec);
-    }
+    // 【変更 0.6733】印の無い、配置される部品の中のまとまりへの参照 (viaInsert) は、その場には描かない (部品を置いた所に drawInsert が描く)。
+    //   色を受け継ぐ元 (owner) だけ覚える。0.6732 までは部品の元の位置に描き、作者の見本の 1 つで、置かれた車の代わりに用紙の別の所へ
+    //   車を 1 台描いていた。印の付いた部品の中身からの参照は今までどおりその場に描く (縮小画像にも出ている。作者の見本の 2 つ)
+    const walk = (seed: boolean, into: Set<number>) => {
+      stack.reverse();
+      while (stack.length) {
+        const [g, from] = stack.pop()!;
+        if (g < 1 || g > grp.starts.length || into.has(g) || (!seed && reached.has(g))) continue;
+        into.add(g);
+        if (!owner.has(g)) owner.set(g, from);
+        if (!hatchGroups.has(g)) for (const rec of members.get(g) || []) refer(rec);
+      }
+    };
+    for (const rec of recs) if (!groupOf(rec.r) && !rec.sub && !rec.viaInsert) refer(rec);   // 【変更 0.4501】部分図の中身からは辿らない (写しのまとまりは本体から辿れる)
+    walk(true, reached);
+    for (const rec of recs) if (!groupOf(rec.r) && !rec.sub && rec.viaInsert) refer(rec);
+    walk(false, new Set<number>());
     meta.groupsDrawn = reached.size;
   }
   return { reached, owner, members };
@@ -1063,9 +1072,10 @@ function assignParts({ nRows, U32, B, pt }: DczRows, recs: DczRec[], defs: Def[]
         while (lo < hi) { const mid = (lo + hi) >> 1; if (recs[mid].r < from) lo = mid + 1; else hi = mid; }
         for (let i = lo; i < recs.length && recs[i].r < to; i++) {
           const rec = recs[i];
-          if (rec.part || rec.t === 0x98 || (rec.t >= 0x20 && rec.t <= 0x22)) continue;
+          if (rec.part || rec.t === 0x98 || rec.t === 0x21 || rec.t === 0x22) continue;   // 【変更 0.6733】0x20 (まとまりへの参照) は部品を置いた所に描く
           rec.part = true; d.flagged = true;
-          if (!rec.hidden) d.ents.push({ t: rec.t, rows: rec.r, n: rec.n });
+          if (rec.t === 0x20) rec.viaInsert = true;
+          if (!rec.hidden) d.ents.push({ t: rec.t, rows: rec.r, n: rec.n, viaInsert: rec.viaInsert });
         }
       });
     }
@@ -1494,8 +1504,19 @@ function dczEmitter(c: {
     };
     const sx = Math.sqrt(Math.abs(a * e - b * c)) || 1;
     const rotDeg = Math.atan2(c, a) * 180 / Math.PI;
+    // 【追加 0.6733】部品の中のまとまりへの参照 (0x20) は、まとまりの中身を部品と同じ写し方で描く (入れ子は 8 段まで)
+    const drawGroup = (g: number, depth: number, seen: Set<number>) => {
+      if (depth > 8 || seen.has(g)) return;
+      seen.add(g);
+      for (const m of members.get(g) || []) {
+        if (m.hidden) continue;
+        if (m.t === 0x20) { if (m.n >= 3) drawGroup(U32(m.r + 2, 4), depth + 1, seen); continue; }
+        try { emit(m.t, m.r, m.n, xf, sx, rotDeg); } catch (err) { ParseWarn.skip(m.r + ' 行目 (部品の中のまとまり)', err); }
+      }
+    };
     for (const de of d.ents) {
       const q = de.rows;
+      if (de.t === 0x20 && de.viaInsert) { if (de.n >= 3) drawGroup(U32(q + 2, 4), 1, new Set()); continue; }
       try { emit(de.t, q, de.n, xf, sx, rotDeg); } catch (err) { ParseWarn.skip(q + ' 行目 (部品の中)', err); }
     }
     meta.insertsDrawn++;
