@@ -168,6 +168,7 @@ export interface XmlOrderRec {
   serial: number | null; serialTag: string; day: number | null; dateTag: string; dateRaw: string;
   dup?: boolean;
 }
+// XML (管理ファイル) に書かれた順と表題を、ファイルの道筋ごとに集める
 export function createXmlOrderCollector() {
   const info = new Map<string, XmlOrderRec>();   // 実ファイルのパス (小文字) → 記載
   const recPos = new Map<Element, number>();
@@ -294,6 +295,7 @@ function xmlThenTail(a: Entry, b: Entry) {
   if (xa && xb) { const r = (a.m!.xml!.rec - b.m!.xml!.rec) || (a.m!.xml!.child - b.m!.xml!.child); if (r) return r; }
   return tail(a, b);
 }
+// 並べ方 (表題・名前・XML の順・日時・大きさ・種類) の比べ方を返す
 function comparatorFor(mode: FileOrderMode): (a: Entry, b: Entry) => number {
   switch (mode) {
     case 'title': return byShownName;   // 【追加 0.951】見えている名前 (表題・図面名) → 実ファイル名

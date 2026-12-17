@@ -8,6 +8,7 @@
 import { GeomBuilder, GrowF64, MeshError, Y_UP_TO_Z_UP, decodeText, guessUnits, DEFAULT_GREY, type MeshResult, type Progress } from './common';
 import type { MeshTexture } from './types';
 
+// 中身が OBJ の文字か (2 進の字が無く、頂点と面などの行がある)
 export function sniffObj(bytes: Uint8Array): boolean {
   const n = Math.min(bytes.length, 65536);
   for (let i = 0; i < Math.min(n, 4096); i++) { const c = bytes[i]; if (c === 0 || (c < 9) || (c > 13 && c < 32 && c !== 27)) return false; }

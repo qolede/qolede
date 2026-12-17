@@ -87,6 +87,7 @@ function decodeLZW(u8: Uint8Array, expected: number, compat = false) {
   return withKernels((k, put) => { const d = put(u8); k.lzw(d.ptr, d.len, expected, compat ? 1 : 0, TIFF_LZW_CODES); return takeResult(k); });
 }
 
+// ThunderScan 圧縮 (4 ビット) を解く
 function decodeThunder(u8: Uint8Array, w: number, h: number, bps: number) {
   if (bps !== 4) throw new UserError('ThunderScan 圧縮の TIFF は 4 ビットのものだけ読めます (' + bps + ' ビット)。');
   let rowBytes = Math.ceil(w / 2), out = new Uint8Array(rowBytes * h), p = 0;
@@ -290,6 +291,7 @@ function u64(dv: DataView, p: number, le: boolean) {
   const lo = dv.getUint32(p + (le ? 0 : 4), le), hi = dv.getUint32(p + (le ? 4 : 0), le);
   return hi * 4294967296 + lo;   // 2^53 を超える位置はファイルの外なので、下で弾かれる
 }
+// BigTIFF の IFD (8 バイトの数と位置) を読む
 function readBigIfd(dv: DataView, off: number, le: boolean, budget: { left: number }) {
   const tags: TiffTags = {};
   if (off + 8 > dv.byteLength) return { tags, next: 0 };
@@ -341,6 +343,7 @@ function readBigIfd(dv: DataView, off: number, le: boolean, budget: { left: numb
   const np = off + 8 + count * 20;
   return { tags, next: np + 8 <= dv.byteLength ? u64(dv, np, le) : 0 };
 }
+// BigTIFF のページの一覧を作る (同じ IFD を 2 度たどらない)
 function listBigPages(buffer: ArrayBuffer, le: boolean): TiffPage[] {
   const dv = new DataView(buffer);
   if (dv.byteLength < 16 || dv.getUint16(4, le) !== 8) return [];
@@ -1265,6 +1268,7 @@ interface SampleSet {
   pidx: Uint16Array | null; tags: TiffTags; bps: number; yccPlanar: boolean; cbcr: Uint8Array[] | null;
   ycc2rgb: ReturnType<typeof yccConverter> | null; yh: number; yv: number; cW: number;
 }
+// 読んだ標本を画面に出す RGBA にする (写真の解釈ごとの変換に渡す)
 function samplesToRgba(S: SampleSet): Uint8Array<ArrayBuffer> {
   const { spp, outW, outH, photometric, palette, yccPlanar, cbcr, ycc2rgb } = S;
   const rgbaOut = new Uint8Array(outW * outH * 4);   // 【変更 0.871】返す絵の大きさ
@@ -1291,6 +1295,7 @@ function mergePlanarYcc(S: SampleSet, cbcr: Uint8Array[], ycc2rgb: NonNullable<S
     samples[o3 * spp] = pixP[0]; samples[o3 * spp + 1] = pixP[1]; samples[o3 * spp + 2] = pixP[2];
   }
 }
+// 色の表 (パレット) の番号を RGBA にする
 function paletteToRgba(S: SampleSet, palette: number[], rgbaOut: Uint8Array, n: number) {
   const { samples, spp, extraSamples, pidx } = S;
   const entries = palette.length / 3;
@@ -1305,6 +1310,7 @@ function paletteToRgba(S: SampleSet, palette: number[], rgbaOut: Uint8Array, n: 
     rgbaOut[i * 4 + 3] = pa >= 0 ? samples[i * spp + pa] : 255;
   }
 }
+// 印刷のインク (CMYK・特色) の量を RGBA にする
 function inkToRgba(S: SampleSet, rgbaOut: Uint8Array, n: number) {
   const { samples, spp, extraSamples, tags, bps } = S;
   // 【追加 0.975】インクの数 (NumberOfInks 334。既定は 4) と DotRange (336。0% と 100% の網点に当たる値、既定は 0 と 2^bps - 1) を見る
@@ -1336,6 +1342,7 @@ function inkToRgba(S: SampleSet, rgbaOut: Uint8Array, n: number) {
     rgbaOut[i5 * 4 + 3] = A5;
   }
 }
+// CIELab・ICCLab を RGBA にする
 function labSamplesToRgba(S: SampleSet, rgbaOut: Uint8Array, n: number) {
   const { samples, spp, extraSamples, photometric } = S;
   // a・b は、CIELab (8) では符号つき 8 ビット (規格・libtiff・Pillow と同じ)、ICCLab (9) では 128 を 0 とする符号なし
@@ -1349,6 +1356,7 @@ function labSamplesToRgba(S: SampleSet, rgbaOut: Uint8Array, n: number) {
     rgbaOut[i8 * 4 + 3] = spp >= 4 && extraSamples.length ? samples[i8 * spp + 3] : 255;
   }
 }
+// RGB・YCbCr (変換後) を RGBA にする (透明度を掛けてあれば戻す)
 function colorToRgba(S: SampleSet, rgbaOut: Uint8Array, n: number) {
   const { samples, spp, extraSamples, photometric, tags, bps } = S;
   const hasAlpha = spp >= 4 && extraSamples.length > 0;
@@ -1372,6 +1380,7 @@ function colorToRgba(S: SampleSet, rgbaOut: Uint8Array, n: number) {
     rgbaOut[i3 * 4 + 3] = a3;
   }
 }
+// 灰色 (0 が白か黒か) を RGBA にする
 function grayToRgba(S: SampleSet, rgbaOut: Uint8Array, n: number) {
   const { samples, spp, extraSamples, photometric } = S;
   const invert = (photometric === 0);

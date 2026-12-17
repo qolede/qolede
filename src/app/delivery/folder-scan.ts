@@ -264,6 +264,7 @@ export function unlockFolderBtn() {
 function afterBuild(ok: boolean) {
   try { void RecentOpen.built(ok); } catch (e) { console.warn(e); }
 }
+// フォルダの読み込みの入口 (中止の受け付けを始め、組み立てが済んだら最初の表示へ)
 export async function startBuild(filesArray: ScanFile[]) {
   LoadCancel.begin();   // 【追加 0.960】フォルダの <input> (まとめて渡される) と試験の入口はここから
   try {
@@ -482,6 +483,7 @@ export async function touchFileSizes(files: { size: number }[], onSlice?: (done:
 }
 /** 【追加 0.5061】管理ファイルとして読めなかった XML (組み立ての最後に読み取り結果へ載せる。S2) */
 let xmlFailedLog: { path: string; name: string; why: string }[] = [];
+// 渡されたファイルから、ツリー・管理ファイルの記録・名前の引き表・参照を組み立てる
 export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
   await touchFileSizes(filesArray, done => { loadingStatus.innerText = `ファイルの大きさを確かめています... (${done.toLocaleString('ja-JP')} / ${filesArray.length.toLocaleString('ja-JP')})`; });
   const fileNameMap = new Map<string, ScanFile[]>();

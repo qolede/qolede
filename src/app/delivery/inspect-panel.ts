@@ -147,6 +147,7 @@ export const InspectPanel = {
     if (!at) return '';
     return localStamp(at);   // 【変更 0.1951】common/date-text の 1 つを使う
   },
+  // 検査の印の一覧 (数と表) を書き直す
   renderList() {
     const c = InspectStore.counts();
     pageEl('inspect-summary').textContent = InspectStore.marks.size
@@ -192,6 +193,7 @@ export const InspectPanel = {
     const pi = (AppState as any).projectInfo || {};
     downloadBlob(blob, '検査の印_' + String(pi.folder || '成果品').replace(/[\\/:*?"<>|]/g, '_') + '.csv');   // 【変更 0.1249】共通の downloadBlob に
   },
+  // 書き出した検査の印の CSV を読み込む (UTF-8 で読めなければ Shift_JIS)
   async loadCsv(file: File) {
     let text = '';
     try {
@@ -255,6 +257,7 @@ export const InspectPanel = {
     InspectStore.key = '';
     InspectStore.marks = new Map();
   },
+  // 検査の印の欄と一覧の窓のボタンをつなぐ
   init() {
     InspectPanel.pop = document.getElementById('inspect-pop');
     InspectPanel.list = document.getElementById('overlay-inspect');

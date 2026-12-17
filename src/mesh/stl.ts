@@ -26,6 +26,7 @@ export function sniffStl(bytes: Uint8Array): boolean {
   return false;
 }
 
+// STL を読む (文字か 2 進かを見分ける)
 export async function readStl(bytes: Uint8Array, onProgress?: Progress): Promise<MeshResult> {
   const t0 = Date.now();
   const gb = new GeomBuilder();
@@ -70,6 +71,7 @@ export async function readStl(bytes: Uint8Array, onProgress?: Progress): Promise
   return { kind: '3d', geometry, info };
 }
 
+// 2 進の STL を読む (色は SolidView と Materialise の 2 つの書き方)
 function readBinary(bytes: Uint8Array, dv: DataView, n: number, header: string, gb: GeomBuilder, onProgress?: Progress) {
   // colours: SolidView style (bit 15 set = colour valid, 5:5:5 BGR) or Materialise style (header COLOR=, bit 15 clear = valid, RGB)
   // 【追加 0.1424】Materialise の見出しの「COLOR=」に続く 4 バイト (赤・緑・青・不透明度) は、自分の色を持たない面の色 (three.js の STLLoader (MIT) と同じ)。
@@ -120,6 +122,7 @@ function readBinary(bytes: Uint8Array, dv: DataView, n: number, header: string, 
   }
 }
 
+// 文字の STL を読む (solid・facet・vertex の行)
 function readAscii(bytes: Uint8Array, gb: GeomBuilder, onProgress: Progress | undefined, info: Record<string, string | number>) {
   const text = decodeText(bytes);
   const bi = gb.bucket('default', { name: 'STL', color: DEFAULT_GREY, schema: 'STL' });

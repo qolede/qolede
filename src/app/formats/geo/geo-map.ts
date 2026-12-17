@@ -256,6 +256,7 @@ export const GeoMap = {
     if (ext === 'gml' || ext === 'xml') return GeoMap.fromGml(text, opts);
     return GeoMap.fromGeoJson(text, opts);
   },
+  // GeoJSON (TopoJSON も) を地図に置く形にする。座標系が平面直角座標なら緯度経度にする
   fromGeoJson(text: string, opts: PlaneOpts = {}): Conv {
     const v = JSON.parse(text);
     if (v && v.type === 'Topology') return GeoMap.fromTopoJson(v);   // 【追加 0.1116】
@@ -836,6 +837,7 @@ export const GeoMap = {
     lb.append(ck, ' X↔Y');
     return [sel, lb];
   },
+  // 地図の下絵 (地理院の標準・写真など) を替える。読めないタイルが多ければ知らせる
   setBase(k: keyof typeof TILES) {
     const map = GeoMap.map;
     if (!map) return;

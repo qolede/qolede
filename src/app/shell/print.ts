@@ -73,6 +73,7 @@ class SvgPrintPath {
   // 【追加 0.4441】ハッチングの輪は LoopPath (common/loop-path) が小さな道を addPath で足す
   addPath(p: unknown) { if (p instanceof SvgPrintPath) for (const op of p.ops) this.ops.push(op); }
 }
+// canvas の 2D と同じ呼び方を受けて SVG の要素にする描き先 (図面を印刷・PDF に描くため。白黒にもできる)
 export class SvgPrintContext {
   // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)
   declare mono: boolean;
@@ -220,6 +221,7 @@ export class SvgPrintContext {
     this.out.push('<path' + p.attrs + ' d="' + p.d.join('') + '"/>');
     this.pending = null;
   }
+  // 今の道筋を線で描く (太さは変換の倍率を掛ける)
   stroke(path?: unknown) {
     const d = this._pathD(path);
     if (!d) return;
@@ -273,6 +275,7 @@ export class SvgPrintContext {
     const family = m ? m[2] : 'sans-serif';
     return { size, family, weight: /\bbold\b/.test(f) ? 'bold' : '', italic: /\bitalic\b/.test(f) };
   }
+  // 文字を書く (書体・揃え・変換を SVG の text に)
   fillText(text: unknown, x: number, y: number) {
     if (text === null || text === undefined || text === '') return;
     this._flush();
@@ -510,6 +513,7 @@ const PrintUi_ = {
   prepared: false,    // 印刷の準備が済んで、後片付けを待っている
   marked: [] as Element[],
   undo: [] as (() => void)[],
+  // 覚えた印刷の設定を読み、印刷のボタンと欄の受け口をつなぐ
   init() {
     try {
       const v = JSON.parse(localStorage.getItem(PrintUi.KEY) || '{}');
@@ -621,6 +625,7 @@ const PrintUi_ = {
   },
   // ---- パネル ----
   backFocus: null as HTMLElement | null,   // 【追加 0.903】開く前にフォーカスのあった所 (閉じたら戻す。K8)
+  // 印刷の欄を開く (今の表示の種類に合わせた項目を出す)
   open() {
     const cur = PrintUi.current();
     PrintUi.cur = cur;
@@ -863,6 +868,7 @@ const PrintUi_ = {
         ' (' + o.paper + (p.PW > p.PH ? ' 横' : ' 縦') + ')' + (o.range === 'sheet' && !cur.renderer._sheetRect ? '。図面の用紙が分からないので、図面全体を合わせます' : '');
     } catch (e) { el.textContent = ''; }
   },
+  // 印刷の欄を閉じる (フォーカスを開く前の所へ戻し、写真台帳の準備を止める)
   close() {
     if (!PrintUi.pop) return;
     // 【追加 0.903】フォーカスがパネルの中にあれば、閉じた後に、開く前の所 (「印刷」のボタン・ツリーなど。見えなくなっていたら

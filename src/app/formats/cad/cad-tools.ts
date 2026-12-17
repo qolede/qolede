@@ -204,6 +204,7 @@ export const CadTools = {
     for (const n in ls) { const l = ls[n]; k += l && l.visible !== false && l.plottable !== false ? '1' : '0'; }
     return k;
   },
+  // 測る・探すための点と線の一覧を、今見えている図形から集め直す
   build() {
     const r = CadTools.r;   // 【変更 0.1564】as any を外した
     if (!r) return;
@@ -257,6 +258,7 @@ export const CadTools = {
     const l = scaleLabel(f, mm);
     return { f, label: l && l !== '1:1' ? l + ' (部分図・ビューの縮尺)' : '' };
   },
+  // 測った結果 (距離・角度・面積・座標) を縮尺に合わせて欄に書く
   renderResult() {
     const out = document.getElementById('ct-result');
     if (!out) return;
@@ -347,6 +349,7 @@ export const CadTools = {
     return { x, y, snap: null };
   },
   _onDown(e: PointerEvent) { if (CadTools.isOpen() && e.button === 0) CadTools._down = { x: e.clientX, y: e.clientY }; },
+  // 図面を押して離したとき (動かしていなければ)、今の動き (測る・属性・交点など) に合わせて点を足すか図形を選ぶ
   _onUp(e: PointerEvent) {
     const d = CadTools._down;
     CadTools._down = null;
@@ -501,6 +504,7 @@ export const CadTools = {
     }
     ctx.restore();
   },
+  // 図面の道具の欄のボタンとキーの受け口をつなぐ
   init() {
     CadTools.el = document.getElementById('cad-tools');
     const b = document.getElementById('tb-cadtools');

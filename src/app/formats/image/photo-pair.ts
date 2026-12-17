@@ -113,6 +113,7 @@ export const PhotoPair = {
     st.x = cx - (cx - st.x) * g; st.y = cy - (cy - st.y) * g; st.s = ns;
     PhotoPair.apply(k);
   },
+  // 片側の枠のホイール・ドラッグで拡大と移動をし、もう片側にも同じ動きを渡す
   bindPane(k: 'L' | 'R') {
     const p = PhotoPair.paneOf(k), other: 'L' | 'R' = k === 'L' ? 'R' : 'L';
     p.addEventListener('wheel', e => {
@@ -169,6 +170,7 @@ export const PhotoPair = {
     if (PhotoPair.tone) PhotoPair.tone.hidden = true;
     if (document.getElementById('pt-bright')) PhotoPair.resetTone();
   },
+  // 写真の並べ比べと明るさの調整のボタン・枠をつなぐ
   init() {
     PhotoPair.el = document.getElementById('photo-pair');
     PhotoPair.tone = document.getElementById('photo-tone');

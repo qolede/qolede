@@ -154,6 +154,7 @@ export const SecondWindow = {
     SecondWindow.view = { s, x: (W - im.naturalWidth * s) / 2, y: (H - im.naturalHeight * s) / 2 };
     SecondWindow.apply();
   },
+  // 別の窓の画像をホイールで拡大縮小し、ドラッグで動かす
   bindPan(w: Window, body: HTMLElement) {
     let drag: { x: number; y: number; vx: number; vy: number } | null = null;
     body.addEventListener('wheel', e => {

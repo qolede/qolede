@@ -162,6 +162,7 @@ const TextView_ = {
   guessed: false,
   seq: 0,
   token: 0,
+  // 文字の表示の要素と道具 (文字コード・折り返し・字の大きさ・整形) をつなぐ
   init() {
     TextView.el = pageEl('view-text');
     TextView.bar = pageEl('text-tools');
@@ -201,6 +202,7 @@ const TextView_ = {
     el.classList.toggle('tv-nowrap', !TextView.wrap);
     if (TextView.mdEl) TextView.mdEl.style.fontSize = TextView.size + 'px';
   },
+  // 今の文字の表示を片付ける
   dispose() {
     ++TextView.seq;
     TextView.active = false;
@@ -273,6 +275,7 @@ const TextView_ = {
     await TextView.load(fileData, token, { guessed: true });
     return true;
   },
+  // 文字のファイルを開く (空・大きすぎ・2 進のものを見分け、文字コードを当てて出す)
   async load(fileData: FileRec, token: number, opts?: { guessed?: boolean; step?: StepFormat }) {
     TextView.dispose();
     const seq = TextView.seq;
@@ -401,6 +404,7 @@ const TextView_ = {
     try { dec = new TextDecoder(TextView.encoding()); } catch (e) { dec = new TextDecoder('shift_jis'); }
     return dec.decode(TextView.bytes || new Uint8Array(0));
   },
+  // 文字を今の形 (そのまま・整形した XML や JSON・Markdown・表) で出す
   async render() {
     if (!TextView.active || !TextView.bytes) return;
     const seq = TextView.seq, token = TextView.token;
@@ -677,6 +681,7 @@ const TextView_ = {
     }
     el.appendChild(frag);
   },
+  // 表示の形 (そのまま・整形・Markdown) を切り替える
   setMode(m: string) {
     if (!TextView.active) return;
     // 【追加 0.4921】Markdown で「整形」を押したら、大きくても (MARKDOWN_AUTO_CHARS を超えても) 整形する。大きいため文字のまま出していたときも

@@ -77,6 +77,7 @@ export function transcodeMpeg2(file: Blob, opts: { progress?: (f: number) => voi
 const abortErr = () => { const e = new Error('中止しました'); e.name = 'AbortError'; return e; };
 const AUDIO_NAME: Record<PsAudioKind, string> = { mpa: 'MPEG Audio', ac3: 'AC-3 (Dolby Digital)', lpcm: 'LPCM', aac: 'AAC' };
 
+// MPEG-2 の動画 (PS・TS・.m2v) を、ブラウザで再生できる MP4 (映像は作り直し、音声は詰め替えか作り直し) にする
 async function transcodeOne(file: Blob, opts: { progress?: (f: number) => void; stale?: () => boolean }): Promise<RemuxResult> {
   if (opts.stale && opts.stale()) throw abortErr();
   const m = await mpeg2Mod();

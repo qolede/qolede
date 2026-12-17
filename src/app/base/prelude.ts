@@ -137,6 +137,7 @@ export function trapTab(e: KeyboardEvent, box: HTMLElement) {
 // それでもはみ出すなら窓の真ん中) と高さは 60-touch-ui.css の末尾。0.3752 までは位置と幅を測って style に書き、窓の大きさが変わるたびに
 // 測り直していた。窓が狭くなってボタンが隠れたときだけ、CSS の既定の位置に戻す (結んだボタンが見えないと、アンカー配置は効かないため)
 const anchoredPops = new Map<HTMLElement, HTMLElement>();
+// 開いた欄を、押したボタンの下に CSS の anchor で結ぶ (ボタンが見えなければ既定の位置)
 export function anchorPop(pop: HTMLElement, btn: HTMLElement | null) {
   const old = anchoredPops.get(pop);
   if (old && old !== btn) old.style.removeProperty('anchor-name');

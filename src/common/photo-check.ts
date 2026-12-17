@@ -134,6 +134,7 @@ export function jpegFacts(u8: Uint8Array): { exifDate: string | null; w?: number
   }
   return { exifDate, more: true };
 }
+// Exif (APP1) の撮影日時 (DateTimeOriginal) を読む
 function exifDateOf(seg: Uint8Array): string | null {
   if (seg.length < 14 || String.fromCharCode(seg[0], seg[1], seg[2], seg[3]) !== 'Exif') return null;
   const t = seg.subarray(6);

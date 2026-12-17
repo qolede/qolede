@@ -86,6 +86,7 @@ export const ReadLogView = {
     b.classList.toggle('sb-readlog-bad', c.problems > 0);
     b.title = '読み取りのときに分かったこと (表示の欄の注記・読み飛ばし・読めなかったファイル) を、ファイルごとに一覧で見ます。開いたファイルとフォルダの読み込みの分だけ';
   },
+  // 読み取り結果の窓 (絞り込み・表・書き出し) を作る
   build() {
     const el = document.createElement('dialog');   // 【変更 0.1245】<dialog> (0.1244 までは div)
     el.id = 'overlay-readlog';
@@ -232,6 +233,7 @@ export const ReadLogView = {
     picked.sort((a, b) => coll.compare(a.e.path, b.e.path));
     return { picked, groups };
   },
+  // 読み取り結果の表の行を書く (問題のあるものを先に、上限まで)
   renderRows(tb: HTMLTableSectionElement, picked: Picked, groups: Map<string, { n: number; error: boolean }>) {
     let shown = 0, shownProblems = 0;
     for (const { e, items, problem } of picked) {

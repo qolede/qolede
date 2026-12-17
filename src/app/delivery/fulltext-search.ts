@@ -79,6 +79,7 @@ export const FullText = {
     }
     return out;
   },
+  // 本文で探す (もう一度押したら止める)。ファイルを順に読んで当たりを一覧に足す
   async run() {
     if (FullText.running) { FullText.gen++; FullText.running = false; FullText.syncBtn(); return; }
     const query = (pageEl('fts-q') as HTMLInputElement).value;

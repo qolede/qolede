@@ -133,6 +133,7 @@ const radiusOf = (v: string | null) => {
   const r = Number(v);
   return fin(r) && r !== 0 ? Math.abs(r) : NaN;
 };
+// 緩和曲線 (クロソイド) の点の並びを作る (始まり・終わりの半径と長さから)。クロソイドでなければ null
 export function clothoidPoints(spiral: Element, s: P2, pi: P2, e: P2): P2[] | null {
   const type = (spiral.getAttribute('spiType') || 'clothoid').toLowerCase();
   if (type !== 'clothoid') return null;
@@ -324,6 +325,7 @@ const Read = {
     }
     return out;
   },
+  // LandXML から描くもの (線形の平面・縦断・横断、地形の TIN、構造物、点) を集める
   model(doc: Document, extra?: Box | null): Model {
     const notes: string[] = [];
     const aligns: Align[] = [];
@@ -485,6 +487,7 @@ class Stage {
   down = new Map<number, [number, number]>();
   lastPinch = 0;
   moved = false;
+  // LandXML の平面図を SVG で出す (動かす・拡大縮小・押した所の情報)
   constructor(host: HTMLElement, info: HTMLElement) {
     this.info = info;
     this.svg = document.createElementNS(NS, 'svg');
@@ -877,6 +880,7 @@ const PALETTE = ['#e8590c', '#1c7ed6', '#2f9e44', '#ae3ec9', '#d6336c', '#0c8599
 // 描けるものが 1 つも無いときは false を返す (呼ぶ側が文字の縮小画像に戻す)。
 interface ThumbAlign { pts: P2[]; cum: number[]; sects: { d: number; lo: number; hi: number }[] }
 const Thumb = {
+  // 縮小画像に描く線形と横断の位置を集める
   collect(doc: Document) {
     const aligns: ThumbAlign[] = [];
     for (const al of all(doc, 'Alignment')) {
@@ -952,6 +956,7 @@ const Thumb = {
     const t = Math.min(1, Math.max(0, (d - cum[i - 1]) / L));
     return { p: [p0[0] + (p1[0] - p0[0]) * t, p0[1] + (p1[1] - p0[1]) * t], n: [(p1[1] - p0[1]) / L, -(p1[0] - p0[0]) / L] };
   },
+  // 縮小画像を描く (線形の線と横断の短い線、無ければ TIN の範囲)
   draw(doc: Document, canvas: HTMLCanvasElement, size: number): boolean {
     const m = Thumb.collect(doc);
     const secs: [P2, P2][] = [];

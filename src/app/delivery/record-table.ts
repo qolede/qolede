@@ -56,6 +56,7 @@ export function recordSortClick(col: string) {
   else if (RecordSort.dir === 1) RecordSort.dir = -1;
   else RecordSort.col = '';
 }
+// フォルダの下のファイルと、管理ファイルの項目の列を集める (選んだ列で並べる)
 export function recordTableData(nodeId: string) {
   const rows = collectDescendantFiles(nodeId, []);
   const withFields = rows.filter(r => r.f.fields && r.f.fields.length);
@@ -119,6 +120,7 @@ export function recordCountText(d: ReturnType<typeof recordTableData>, shown?: n
     (d.rows.length !== d.withFields.length ? '　※XMLに項目の無いファイル ' + (d.rows.length - d.withFields.length) + ' 件は除く' : '');
 }
 
+// フォルダの下のファイルの記録を表 (HTML) にする
 export function buildRecordTableHtml(nodeId: string): SafeHtml {
   const d = recordTableData(nodeId);
   const { rows, withFields, cols } = d;
@@ -155,6 +157,7 @@ function galleryCaptionTooltip(file: FileRec | null | undefined) {
   return file.name;
 }
 
+// 右の一覧に、今のツリーの直下の子を縮小画像の並びで出す (HTML)
 export function buildGalleryHtmlForFolder(folderId: string): SafeHtml {
   // 【v0.97】右ペインの一覧は「いま表示しているツリーの直下の子」だけを出す。
   //
@@ -232,6 +235,7 @@ export function photoGroupsOf(folderId: string, kids: FileRec[]): { label: strin
   return groups;
 }
 
+// 一覧の 1 枚 (縮小画像か印と名前) を作る
 function galleryTile(file: FileRec, i: number, icon: (kind: string) => SafeHtml): SafeHtml {
     let content: SafeHtml;
     if (file.type === 'folder') {

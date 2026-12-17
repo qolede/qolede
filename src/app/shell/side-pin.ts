@@ -79,6 +79,7 @@ export const SidePin = {
     }
     return '左に残せるのは、図面・PDF (PDFium の表示)・写真・TIFF です';
   },
+  // 今の表示を写し取って左に残す
   async pin() {
     let c: HTMLCanvasElement | string;
     try { c = await SidePin.capture(); }

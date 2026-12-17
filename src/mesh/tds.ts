@@ -28,6 +28,7 @@ interface Obj {
   uv: Float32Array | null;   // 【追加 0.2063】テクスチャーの座標 (0x4140)
 }
 
+// 3D Studio (.3ds) を読む。チャンクをたどって物 (頂点・面・材料) と位置を取る
 export async function read3ds(bytes: Uint8Array, onProgress?: Progress): Promise<MeshResult> {
   const t0 = Date.now();
   if (!sniff3ds(bytes)) throw new MeshError('not-format', '3D Studio (.3ds) のファイルではありません');

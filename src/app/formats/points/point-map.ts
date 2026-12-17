@@ -24,6 +24,7 @@ const rampRgb = (t: number): number[] => {
   return [0, 1, 2].map(k => RAMP[i][k] + (RAMP[i + 1][k] - RAMP[i][k]) * f);
 };
 
+// 点群を地図 (Leaflet) の上に canvas で重ねる (平面直角座標を緯度経度にして)
 export class PointMap {
   map: L.Map | null = null;
   tile: L.TileLayer | null = null;
@@ -118,6 +119,7 @@ export class PointMap {
     if (this.raf || !this.map) return;
     this.raf = requestAnimationFrame(() => { this.raf = 0; this.draw(); });
   }
+  // 地図の今の範囲に合わせて点を canvas に描く
   draw() {
     const map = this.map, cv = this.cv;
     if (!map || !cv) return;

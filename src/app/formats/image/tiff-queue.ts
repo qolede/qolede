@@ -100,6 +100,7 @@ export function decodeTiffPage(file: Blob, pageIndex = 0, options: TiffDecodeOpt
     TiffQueue.pump();
   });
 }
+// TIFF の 1 ページを自前のデコーダーで読む (大きさ・画素数の上限を見て、縮小画像なら縮めて読む)
 async function decodeTiffPageNow(file: Blob, pageIndex: number, options: TiffDecodeOpts): Promise<TiffPageResult> {
   const MAX_FILE_SIZE = bigLimitOf('tiff', file);   // 【変更 0.2871】「開く」を押した大きな TIFF は TIFF_FILE_MAX_BYTES まで (shell/big-file)
   if (file.size > MAX_FILE_SIZE) {
@@ -219,6 +220,7 @@ function tiffPdfiumWanted(w: TiffPdf, small: boolean) {
   if (w.width * w.height > TIFF_PDF_MAIN_PIXELS) return false;
   return w.comp === 5 || w.comp === 8 || w.comp === 32946 || w.comp === 32773 || w.tiled || w.rowsPerStrip === 1;
 }
+// 白黒の CCITT などの TIFF を PDF に包んで PDFium に描かせる (自前で読むより速い形のとき)
 async function renderTiffViaPdfium(buffer: ArrayBuffer, pageIndex: number, options: TiffDecodeOpts): Promise<TiffPageResult | null> {
   if (!window.pdfjsLib) return null;
   const px = options.thumbPx || options.holdPx || 0;

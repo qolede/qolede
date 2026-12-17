@@ -194,6 +194,7 @@ function helpKindsOf(name: string): string[] {
   if (/^(jtd|jtt|jtdc|jttc)$/.test(ext)) return ['jtd'];
   return [];
 }
+// 使い方の窓を開く・閉じる (閉じたらフォーカスを戻す)
 export function toggleHelp() {
   const el = pageEl('overlay-help');
   const open = el.style.display !== 'flex';

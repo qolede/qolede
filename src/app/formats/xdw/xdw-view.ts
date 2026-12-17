@@ -67,6 +67,7 @@ export const XdwPager = {
   ui: null as XdwUi | null,
   /** 拡大の状態を当て直し、ページに合わせ直す (shell/gallery の ImageView が入れる。ここから gallery を読むと読み合いになるため) */
   refit: null as (() => void) | null,
+  // DocuWorks の 1 ページを画像にして出す (読み途中に次を頼まれたら前の結果は捨てる)
   async load(fileData: FileRec, pageIndex: number, ui: XdwUi, token = AppState.previewToken): Promise<boolean> {
     XdwPager.ui = ui;
     const viewImageEl = ui.img;

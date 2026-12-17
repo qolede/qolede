@@ -67,6 +67,7 @@ export function hasNextFile() {
 }
 
 CadEmpty.onChange = () => updateNavState();   // 【追加 0.902】シートを替えて案内が出た・消えたときに、操作盤を合わせ直す
+// 今のファイルに合わせて、上へ・根へ・前・次などのボタンを使える・使えないにする
 export function updateNavState() {
   const f = AppState.files[AppState.currentIndex];
   const up = document.getElementById('tb-up') as HTMLButtonElement;
@@ -192,6 +193,7 @@ export const ViewCmd = {
     const t = geoMap() || PdfPane.session ? null : turnTarget();
     if (t !== ViewTurn.el) ViewTurn.apply(t);
   },
+  // 等倍 (実寸) で出す。表示の種類ごとの等倍に渡す
   actual() {
     if (geoMap()) return;
     if (PdfPane.session) { PdfPane.actual(); return; }

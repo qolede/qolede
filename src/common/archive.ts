@@ -403,6 +403,7 @@ export async function inflateZlib(blob: Blob, limit: number): Promise<Uint8Array
   if (typeof DecompressionStream !== 'function') throw new UserError('このブラウザーは zlib の展開に対応していないため、開けません。');
   return expandLimited(blob, 'deflate', limit, 'zlib');
 }
+// gzip・zlib を展開する。limit を超えたら止める (書庫の爆弾を避ける)
 async function expandLimited(blob: Blob, fmt: 'gzip' | 'deflate', limit: number, label: string): Promise<Uint8Array> {
   const reader = blob.stream().pipeThrough(new DecompressionStream(fmt)).getReader();
   const parts: Uint8Array[] = [];
@@ -439,6 +440,7 @@ export async function listArchive(blob: Blob & { name?: string }, kind: Exclude<
   ent.p.catch(() => { if (lastList === ent) lastList = null; });
   return ent.p;
 }
+// ZIP 以外の書庫 (LZH・7z・RAR・ISO・tar・tgz) の中身の一覧を作る
 async function listArchiveNow(blob: Blob & { name?: string }, kind: Exclude<ArchiveKind, 'zip'>): Promise<ArchiveList> {
   if (kind === 'lzh') return lzhEntries(await readAll(blob, 'LZH 書庫'));
   if (kind === '7z') return sevenzEntries(await readAll(blob, '7z 書庫'));
@@ -601,6 +603,7 @@ export async function readDeliveryArchive(blob: Blob & { name?: string },
   return readOther(blob, kind === 'gz' ? 'tgz' : kind, zipRootName(blob.name || ''), onProgress, true);
 }
 
+// ZIP 以外の書庫を展開して、成果品のファイルの並び (道筋は base の下) にする
 async function readOther(blob: Blob & { name?: string }, kind: Exclude<ArchiveKind, 'zip'>, base: string,
   onProgress: (done: number, total: number, path: string) => void, delivery: boolean): Promise<ZipOpened> {
   const entries = await listArchive(blob, kind);

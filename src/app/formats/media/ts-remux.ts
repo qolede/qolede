@@ -91,6 +91,7 @@ export async function remuxTs(file: Blob, opts: { progress?: (f: number) => void
 export function fixAc3Mp4(file: Blob, opts: { progress?: (f: number) => void; stale?: () => boolean } = {}): Promise<RemuxResult> {
   return remuxVia(file, 'mp4', opts);
 }
+// MPEG-TS・MP4 を中身を作り直さずに MP4 へ詰め替える (再生できる方式のとき)
 async function remuxVia(file: Blob, from: 'ts' | 'mp4', opts: { progress?: (f: number) => void; stale?: () => boolean }): Promise<RemuxResult> {
   const { BlobSource, Conversion, Input, MP4, MPEG_TS, Mp4OutputFormat, Output, StreamTarget } = await mediabunny();
   const input = new Input({ source: new BlobSource(file), formats: [from === 'ts' ? MPEG_TS : MP4] });

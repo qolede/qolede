@@ -294,6 +294,7 @@ function packProps(sp: any, pis: any, phs: any, n: number) {
   return props;
 }
 const P = (a: any, i: number) => new Point2D(a[i], a[i + 1]);
+// Worker が数の並びにまとめた線・ポリラインなど (slot の下 3 ビットが種類、残りが番号) を図形に戻す
 function shapeFromPack(sp: any, slot: number) {
   if (!(Number.isInteger(slot) && slot >= 0)) return null;
   const kind = slot % 8, n = (slot - kind) / 8;

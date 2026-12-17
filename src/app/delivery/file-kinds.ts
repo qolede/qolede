@@ -607,6 +607,7 @@ function ownLeaves(recordNode: ParentNode, actualFileName: string) {
   const others = Array.from(own.parentNode.children).filter(c => c !== own && c.nodeName === own.nodeName);
   return others.length ? leaves.filter(l => !others.some(o => o.contains(l))) : leaves;
 }
+// 管理ファイルの記録から、ツリーに出す名前 (表題・図面名など日本語の名前) を選ぶ
 export function extractSmartLabel(recordNode: ParentNode | null, actualFileName: string) {
   if (!recordNode) return null;
   let leaves = ownLeaves(recordNode, actualFileName);

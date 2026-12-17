@@ -37,6 +37,7 @@ export const DmView = {
   installed: false,
   /** 要素の分類コードの説明 (「3001 普通建物」) */
   codeLabel(code: number) { const n = dmCodeName(code); return String(code).padStart(4, '0') + (n ? ' ' + n : ' (分類コード表にない)'); },
+  // DM の情報 (要素の数・種類・計画機関名・作業名など) を情報の欄の行 (HTML) にする
   summary(m: DmMeta): string {
     let h = '';
     const kinds = ['E1', 'E2', 'E3', 'E4', 'E5', 'E6', 'E7', 'E8'].filter(k => m.counts[k]).map(k => DM_TYPE_NAMES[k] + ' ' + m.counts[k].toLocaleString('ja-JP'));
@@ -169,6 +170,7 @@ export const DmView = {
     out.push(['行', el.line.toLocaleString('ja-JP') + ' 行目']);
     return out;
   },
+  // 押した要素の属性 (分類コード・図形の種類・座標の数など) を欄に出す
   show(r: any, st: DmState) {
     const el = st.sel >= 0 ? st.meta.elems[st.sel] : null;
     let h = '';

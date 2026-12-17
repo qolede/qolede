@@ -78,6 +78,7 @@ interface Plan {
   colorSpace: string; decode: string; tiled: boolean; bw: number; bh: number; across: number; down: number;
   offsets: number[]; counts: number[];
 }
+// TIFF の 1 ページを PDF に包めるか調べ、包むときの区切り (圧縮・位置・長さ) を決める
 function plan(pg: TiffPage, fileLen: number, ccittPixels: number, colorPixels: number): Plan | null {
   const tags = pg.tags, W = pg.width, H = pg.height;
   const comp = first(tags, 259, 1);

@@ -85,6 +85,7 @@ export function jxlSize(cs: Uint8Array): { width: number; height: number } {
 // 番号が 0 から 1 つずつ増えているかを確かめ、間に別の箱 (Exif など) があっても飛ばして、JXL_CS_HEAD バイトに届くまでつなぐ。
 // ファイル全体は写さない (読むのは箱の頭と、つなぐ分だけ)。
 const JXL_CS_HEAD = 64;   // 大きさの欄 (SizeHeader) は印の 2 バイト + 最大 9 バイト。余裕をみて 64 バイト
+// JPEG XL の大きさの欄を読むための、符号の頭の数十バイトを取る (箱に入っていれば jxlc・jxlp の箱をつなぐ)
 async function jxlCodestreamHead(file: Blob): Promise<{ cs: Uint8Array; container: boolean }> {
   const first = new Uint8Array(await file.slice(0, JXL_CS_HEAD).arrayBuffer());
   if (first[0] === 0xFF && first[1] === 0x0A) return { cs: first, container: false };
@@ -138,6 +139,7 @@ const JXR_PIXFMT_NAMES: Record<number, string> = {
   0x1E: '128bppRGBAFixedPoint', 0x19: '128bppRGBAFloat', 0x1A: '128bppPRGBAFloat', 0x09: '16bppRGB555', 0x0A: '16bppRGB565', 0x14: '32bppRGB101010', 0x3D: '32bppRGBE',
   0x1C: '32bppCMYK', 0x2C: '40bppCMYKAlpha', 0x1F: '64bppCMYK', 0x2F: '80bppCMYKAlpha',
 };
+// JPEG XR (TIFF に似た形) の IFD から幅・高さ・画素の形式・画像の位置を読む
 export function jxrHead(u8: Uint8Array): { width: number; height: number; format: string; imageOffset: number } {
   if (u8.length < 8) throw new FormatError('JPEG XR の先頭の欄が短すぎます。');
   const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
@@ -386,6 +388,7 @@ export const JxlWorkerRun = {
     JxlWorkerRun.worker = null; JxlWorkerRun.sent = false;
     if (w) { w.onmessage = null; w.onerror = null; w.onmessageerror = null; w.terminate(); }
   },
+  // JPEG XL を Worker 1 つで読む (WebAssembly は初めの 1 回だけ渡す)
   async _one(W: new () => Worker, u8: Uint8Array): Promise<JxImage> {
     const module = JxlWorkerRun.sent ? null : await jxlCompiled();
     if (!JxlWorkerRun.worker) JxlWorkerRun.worker = new W();
@@ -407,6 +410,7 @@ export const JxlWorkerRun = {
     });
   },
 };
+// JPEG XR を WebAssembly で読み、画素の形式から 8 ビットの RGBA にする
 async function decodeJxr(u8: Uint8Array): Promise<JxImage> {
   const m = await jxrMod();
   let inPtr = 0, infoPtr = 0, pxPtr = 0;
@@ -439,6 +443,7 @@ async function decodeJxr(u8: Uint8Array): Promise<JxImage> {
 
 // ---- 画面に渡す (BMP か PNG) ----
 const abort = () => Object.assign(new Error('取り消しました。'), { name: 'AbortError' });
+// RGBA を PNG にする (maxSide より大きければ縮める)
 async function rgbaToPng(img: JxImage, maxSide: number): Promise<Blob> {
   const src = document.createElement('canvas');
   src.width = img.width; src.height = img.height;

@@ -10,6 +10,7 @@ import { XdwPager } from '../formats/xdw/xdw-view';   // 【追加 0.2662】
 // =================================================================================================
 export const ImageView = {
   get el() { return pageEl<HTMLImageElement>('view-image'); },   // 【変更 0.388】使うときに引く
+  // 画像の表示の受け口 (読み終えたとき・失敗・大きさの変化で合わせ直す) をつなぐ
   init() {
     // 【追加 0.215】合わせ方 (imgState.fit) が立っていれば、表示領域の大きさが変わったとき・
     // 画像を読み直したとき (TIFF のページ送り・レイヤの切替) に倍率を計算し直す
@@ -234,6 +235,7 @@ export const Gallery = {
     Gallery.apply();
     if (Gallery.cols !== before) Gallery.scheduleRerender();
   },
+  // 選んだ縮小画像の列数を、今の幅で並べられる数に詰めて当てる
   apply() {
     const mx = Gallery.maxCols();
     // 【変更 0.939】選んだ列数を今の幅の上限で詰める。幅が戻れば、選んだ列数に戻る

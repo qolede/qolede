@@ -121,6 +121,7 @@ export function pointUnit(cs: string): string {
   if (/UNIT\s*[[(]\s*"(?:US survey foot|foot|feet|ft|international foot|foot_us|us_survey_foot)/i.test(cs) || /LENGTHUNIT\s*[[(]\s*"[^"]*f(?:oo|ee)t/i.test(cs)) return 'ft';
   return 'm';
 }
+// WKT の一番外の座標系の EPSG の番号を取る (中の座標系の番号は見ない)
 export function wktRootEpsg(wkt: string): string {
   let depth = 0, inStr = false, found = '';
   const re = /(?:AUTHORITY|ID)\s*[[(]\s*"EPSG"\s*,\s*"?(\d{4,5})"?/iy;
@@ -315,6 +316,7 @@ export const PointView = {
       tools.appendChild(b);
     })();
   },
+  // 点群の表示 (3D の canvas・道具の帯・欄) を作る
   build(wrap: HTMLElement, ps: PointSet) {
     PointView.ps = ps;
     const P = PointView;
@@ -777,6 +779,7 @@ export const PointView = {
     P.schedule();
   },
 
+  // 3D を回す・動かす・拡大縮小する・点を押す受け口をつなぐ
   bind(canvas: HTMLCanvasElement) {
     const P = PointView;
     const host = P.host as HTMLElement;
@@ -898,6 +901,7 @@ export const PointView = {
     if (PointView.raf || !PointView.gl) return;
     PointView.raf = requestAnimationFrame(() => { PointView.raf = 0; PointView.draw(); });
   },
+  // 点群を WebGL で 1 枚描く
   draw() {
     const P = PointView, gl = P.gl, canvas = P.canvas, ps = P.ps;
     if (!gl || !canvas || !P.prog || !ps || !P.vao) return;
@@ -1011,6 +1015,7 @@ export const PointView = {
     if (inf.datum === 'tokyo') { PointView.tokyo = true; return null; }
     return inf.zone;
   },
+  // 地図の上に点群を重ねるかを切り替える
   setMap(on: boolean) {
     const P = PointView, ps = P.ps;
     if (!ps || !P.mapBox) return;
@@ -1154,6 +1159,7 @@ export const PointView = {
     wrap.appendChild(box);
     P.resBox = box; P.resList = list;
   },
+  // 測った結果の一覧を書き直す
   renderResults() {
     const P = PointView, box = P.resBox, list = P.resList;
     if (!box || !list) return;
@@ -1203,6 +1209,7 @@ export const PointView = {
     if (w <= 0) return null;
     return [((vp[0] * x + vp[4] * y + vp[8] * z + vp[12]) / w * 0.5 + 0.5) * W, (0.5 - (vp[1] * x + vp[5] * y + vp[9] * z + vp[13]) / w * 0.5) * H];
   },
+  // 3D の上に重ねる印 (測った点と線・断面の線・切り出しの枠) を描く
   drawOverlay() {
     const P = PointView, ov = P.ov, cv = P.canvas, vp = P.vp;
     if (!ov || !cv || !vp) return;
@@ -1380,6 +1387,7 @@ export const PointView = {
     if (P.cropInfo) { P.cropInfo.hidden = !P.keep; P.cropInfo.textContent = '切り出し: ' + t; }
     for (const b of P.cropApply) b.disabled = !P.cropClosed;
   },
+  // 切り出し・書き出しの欄を作る
   buildCrop(wrap: HTMLElement, ps: PointSet) {
     const P = PointView;
     const box = htmlEl('div', 'pv-panel pv-crop');
@@ -1451,6 +1459,7 @@ export const PointView = {
     P.layoutSide();
     if (!on) P.focus();
   },
+  // E57 の写真の欄を作る
   buildPhotos(wrap: HTMLElement, ps: PointSet) {
     const P = PointView;
     const box = htmlEl('div', 'pv-panel pv-photos');
@@ -1507,6 +1516,7 @@ export const PointView = {
     const z = P.zone || ez?.zone;
     return z ? { kind: 'plane', zone: z, label: '平面直角座標 第 ' + z + ' 系 (点群の座標系)' } : { kind: 'unknown', label: '点群の座標のまま (座標系は分かりません)' };
   },
+  // 点群から格子 (DEM) を作る欄を作る
   buildGrid(wrap: HTMLElement, ps: PointSet) {
     const P = PointView;
     const box = htmlEl('div', 'pv-panel pv-grid');
@@ -1593,6 +1603,7 @@ export const PointView = {
     if (P.mode === 'inten') { const g = Math.round((Math.max(0, Math.min(1, ((ps.inten ? ps.inten[i] : 0.5) - lo) / span)) * 0.9 + 0.1) * 255); return [g, g, g]; }
     return rampRgb((ps.pos[i * 3 + 2] + ps.org[2] - lo) / span);
   },
+  // 2 点の間の断面の図を開く
   openProfile() {
     const P = PointView, ps = P.ps, wrap = P.mapBox;
     if (!ps || !wrap || !P.profA || !P.profB) return;
@@ -1740,6 +1751,7 @@ export const PointView = {
     P.schedule();
   },
 
+  // 点群の表示を片付ける (描く予約・付けた受け口・GPU の入れ物・地図)
   dispose() {
     const P = PointView;
     P.gen++;

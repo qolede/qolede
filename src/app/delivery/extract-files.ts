@@ -31,6 +31,7 @@ export const ExtractFiles = {
   gen: 0,
   /** 止める (成果品の切り替え・窓を閉じたとき) */
   stop() { if (ExtractFiles.running) { ExtractFiles.gen++; ExtractFiles.running = false; } },
+  // 選んだファイルを ZIP にまとめて保存する (重ねて出さず、見つからないものは一覧に書く)
   async run(job: ExtractJob): Promise<boolean> {
     if (ExtractFiles.running) { showToast('前の抜き出しがまだ終わっていません', 'warning'); return false; }
     const seen = new Set<string>();

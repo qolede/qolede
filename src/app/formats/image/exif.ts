@@ -29,6 +29,7 @@ export const Exif = {
     0x0004: 'GPS経度', 0x0005: 'GPS高度基準', 0x0006: 'GPS高度',
     0x0012: 'GPS測地系', 0x001D: 'GPS日付'
   } as Record<number, string>,
+  // JPEG の APP1 から Exif の項目 (撮影日時・機種・GPS など) を読む
   fromJpeg(buf: ArrayBuffer): Record<string, any> | null {
     const dv = new DataView(buf);
     if (dv.byteLength < 4 || dv.getUint16(0) !== 0xFFD8) return null;   // 【修正 0.2661】2 バイトに満たない切れ端で RangeError になった
@@ -69,6 +70,7 @@ export const Exif = {
     const ifd0 = dv.getUint32(4, b0 === 0x49);
     return ifd0 + 2 + 12 * 64 <= HEAD ? buf : file.arrayBuffer();
   },
+  // TIFF の形 (II・MM の印、IFD0・Exif・GPS の IFD) の項目を読む
   _readTiff(dv: DataView, base: number): Record<string, any> | null {
     if (base + 8 > dv.byteLength) return null;
     const b0 = dv.getUint8(base), b1 = dv.getUint8(base + 1);
@@ -113,6 +115,7 @@ export const Exif = {
     }
     return links;
   },
+  // IFD の 1 項目の値を型 (BYTE・ASCII・SHORT・LONG・RATIONAL・UTF-8 など) と数で読む
   _value(dv: DataView, base: number, entry: number, type: number, num: number, le: boolean) {
     // 【変更 0.1108】129 は Exif 3.0 の UTF-8 の型 (文字の欄を ASCII (2) でなく UTF-8 で書ける)。0.1107 までは知らない型として捨て、
     // Exif 3.0 で書いた作成者・著作権・表題などが出なかった
@@ -187,6 +190,7 @@ export const Exif = {
     if (typeof v === 'number') return Math.round(v * 10000) / 10000;
     return v;
   },
+  // GPS の緯度・経度・高度・方角を、度と向き (N/S・E/W) の読める文字にする
   _formatGps(g: Record<string, any>, out: Record<string, any>) {
     const dms = (a: any) => Array.isArray(a) ? (a[0] + a[1] / 60 + a[2] / 3600) : a;
     if (g['GPS緯度'] !== undefined) {

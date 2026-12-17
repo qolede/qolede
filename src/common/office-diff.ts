@@ -16,6 +16,7 @@ const q = (s: string | null) => (s === null ? '(無い)' : '「' + clip(s) + '�
 // ---- PDF -----------------------------------------------------------------------------------------------
 export interface PdfSummary { pages: number; papers: string[]; info: Record<string, string>; }
 const PDF_INFO: [string, string][] = [['Title', '表題'], ['Author', '作成者'], ['Creator', '作成ソフト'], ['Producer', 'PDF 変換'], ['CreationDate', '作成日時'], ['ModDate', '更新日時']];
+// 2 つの PDF のページ数・用紙・文書の情報の違いを文にする
 export function pdfDiff(a: PdfSummary, b: PdfSummary): string[] {
   const out: string[] = [];
   if (a.pages !== b.pages) out.push('ページ数: こちら ' + a.pages + '・相手 ' + b.pages);
@@ -105,6 +106,7 @@ export function xlsxSheets(workbook: string, rels: string, base = 'xl/workbook.x
  * 0.1150 までは r の無いセルを飛ばし、本文で探す・成果品の比べ合わせでその文字を拾わなかった */
 /** 【追加 0.3481】数値のセルを表示の文字にする口 (書式の番号 s → 文字。null なら保存した値のまま)。表示形式は office-core/numfmt なので、呼ぶ側 (app) が渡す */
 export type XlsxCellFormat = (v: number, s: number) => string | null;
+// シートの XML からセルの番地 → 表示の文字の表を作る (共有文字列を引き、数は書式を当てる)
 export function xlsxCells(xml: string, shared: string[], fmt?: XlsxCellFormat | null): Map<string, string> {
   const out = new Map<string, string>();
   const colName = (c: number) => { let s = ''; for (; c > 0; c = Math.floor((c - 1) / 26)) s = String.fromCharCode(65 + (c - 1) % 26) + s; return s; };
@@ -169,6 +171,7 @@ export function xlsxCommentTexts(xml: string): string[] {
 const colNum = (ref: string) => { const m = /^([A-Z]+)(\d+)$/.exec(ref)!; let c = 0; for (const ch of m[1]) c = c * 26 + ch.charCodeAt(0) - 64; return [Number(m[2]), c]; };
 /** 【変更 0.3481】extra: シートの図形の文字・コメント (あれば、出てくる順に比べる。I2) */
 export interface XlsxSheetText { name: string; cells: Map<string, string>; extra?: string[]; }
+// 2 つのブックのシートとセルの違いを文にする (多ければ数だけ)
 export function xlsxDiff(a: XlsxSheetText[], b: XlsxSheetText[]): string[] {
   const out: string[] = [];
   const bn = new Map(b.map(s => [s.name, s])), an = new Set(a.map(s => s.name));

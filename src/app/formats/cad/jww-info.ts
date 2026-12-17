@@ -10,6 +10,7 @@ import { escapeHtml } from '../../base/prelude';
 const row = (tag: string, val: string) => '<div class="attr-row"><span class="attr-tag">' + escapeHtml(tag) + '</span> ' + escapeHtml(val) + '</div>';
 
 export const JwwInfo = {
+  // JWW・JWC の情報 (用紙・縮尺・版など) を情報の欄の行 (HTML) にする
   rows(doc: CadDocument): string {
     const h = doc.header();
     if (!h || (h.variable('$JWWVERSION') === undefined && h.variable('$JWCPROFILE') === undefined)) return '';   // 【変更 0.1481】DOS 版の JWC (cad-engine/jwc) も

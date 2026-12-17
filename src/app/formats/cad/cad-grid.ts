@@ -9,6 +9,7 @@ import { CAD_GRID_BIG_CELLS, CAD_GRID_MAX_SIDE, CAD_GRID_PER_CELL } from '../../
 
 export interface Box4 { minX: number; minY: number; maxX: number; maxY: number }
 
+// 図形の外接矩形を升目に分けて持ち、見えている範囲にかかる図形だけを速く選ぶ (描く図形の多い図面のため)
 export class CadGrid {
   readonly n: number;
   private bb: Float64Array;       // 図形ごとの x0・y0・x1・y1 (外接矩形が無ければ NaN)

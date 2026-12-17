@@ -20,6 +20,7 @@ import { MESH_TEXTURE_BYTES, MESH_TEXTURE_PIXELS, MESH_TEXTURE_SIDE, MESH_TEXTUR
 export function tgaPixels(b: Uint8Array): number {
   return b.length < 18 ? 0 : (b[12] | b[13] << 8) * (b[14] | b[15] << 8);
 }
+// TGA を RGBA にする (色の表・RLE・上下の向きに対応)。読めなければ null
 export function decodeTga(b: Uint8Array): { width: number; height: number; data: Uint8ClampedArray } | null {
   if (b.length < 18) return null;
   const idLen = b[0], cmType = b[1], type = b[2];

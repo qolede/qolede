@@ -141,6 +141,7 @@ interface PdfiumParts { script: string; wasm: Uint8Array; font: Uint8Array | nul
     q.reject(new Error('PDF の描画の結果を受け取れませんでした (メモリーが足りないときなど)。'));
     if (q.cmd !== 'mem') touch();
   }
+  // Worker が返事をしなくなったとき、頼んでいたものを失敗にして起こし直す (起動が止まったなら諦める)
   function hang() {
     const list = Array.from(pending.values());   // 送った順
     const first = list[0];
@@ -162,6 +163,7 @@ interface PdfiumParts { script: string; wasm: Uint8Array; font: Uint8Array | nul
     window.dispatchEvent(new CustomEvent('qd-pdfium-restart'));
     restart(list.slice(1), err);
   }
+  // Worker を起こし直し、開いていた文書を開き直してから残りの頼みを送り直す
   async function restart(rest: PdfReq[], err: Error) {
     try {
       await start();
@@ -213,6 +215,7 @@ interface PdfiumParts { script: string; wasm: Uint8Array; font: Uint8Array | nul
   const FONT_TIMEOUT_MS = 120000;
   const netFonts: Record<string, ArrayBuffer> = {};      // 種類 → ArrayBuffer (取れた書体)
   const fontState: Record<string, string> = {};     // 種類 → 'loading' | 'ok' | 'failed'
+  // 太字などの足りない日本語の書体を、版を固定した CDN から取る (integrity で確かめる)
   async function fetchFont(style: string) {
     const src = FONT_CDN[style];
     if (!src || fontState[style]) return;
@@ -291,6 +294,7 @@ interface PdfiumParts { script: string; wasm: Uint8Array; font: Uint8Array | nul
     for (const [, q] of pending) q.reject(error);
     pending.clear();
   }
+  // Worker に頼みを送り、返事の Promise を返す (返事が来るまで見張る)
   function send(cmd: string, args: Record<string, any>, transfer?: Transferable[] | null, key?: string | null) {
     const id = ++seq;
     const box = { id };
@@ -316,6 +320,7 @@ interface PdfiumParts { script: string; wasm: Uint8Array; font: Uint8Array | nul
     watch();
   }
   function call(cmd: string, args: Record<string, any>, transfer?: Transferable[] | null, key?: string | null) { return send(cmd, args, transfer, key).promise; }
+  // PDFium の Worker を一度だけ起こす (埋め込みを解いて Worker を作り、書体を渡す)
   function start() {
     if (ready) return ready;
     ready = (async () => {
@@ -361,6 +366,7 @@ interface PdfiumParts { script: string; wasm: Uint8Array; font: Uint8Array | nul
     return ready;
   }
 
+  // PDF の 1 ページ (pdf.js と同じ形の窓口: getViewport・render・getTextContent など)
   class PdfiumPage {
     // 【追加 0.307】TypeScript のための値の宣言
     declare _doc: PdfiumDocument;
@@ -419,6 +425,7 @@ interface PdfiumParts { script: string; wasm: Uint8Array; font: Uint8Array | nul
   interface PdfOutlineItem { title: string; page: number; items: PdfOutlineItem[] }   // 【追加 0.1061】
   /** 【追加 0.3341】添付ファイルの目次の 1 件。size は分からなければ -1。mod は /ModDate の文字のまま (無ければ空) */
   interface PdfAttachmentItem { index: number; name: string; size: number; mod: string }
+  // 開いた PDF の文書 (pdf.js と同じ形の窓口: numPages・getPage・getMetadata・destroy など)
   class PdfiumDocument {
     // 【追加 0.307】TypeScript のための値の宣言
     declare _closed: boolean;
@@ -500,6 +507,7 @@ interface PdfiumParts { script: string; wasm: Uint8Array; font: Uint8Array | nul
       if (worker) touch();
     }
   }
+  // PDF を開く (pdf.js の getDocument と同じ形。パスワードは onPassword で尋ねる)
   function getDocument(opts: { data?: ArrayBuffer | ArrayBufferView | null; url?: string; password?: string | null }) {
     const task: any = { onPassword: null, destroyed: false, _doc: null, _stopWait: null };
     opening++;

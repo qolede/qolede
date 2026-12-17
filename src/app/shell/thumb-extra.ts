@@ -342,6 +342,7 @@ export async function wavPeaks(file: File, cols: number): Promise<Wave | null> {
   }
   return { lo, hi, seconds: frames / rate };
 }
+// ADPCM の WAV の波形の高低を列ごとに集める
 async function adpcmPeaks(file: File, h: WavHead, cols: number): Promise<Wave | null> {
   const blocks = Math.floor((h.dataLen + h.blockAlign - 1) / h.blockAlign);
   if (!blocks) return null;
@@ -360,6 +361,7 @@ async function adpcmPeaks(file: File, h: WavHead, cols: number): Promise<Wave | 
   // 長さは 1 塊の標本の数 × 塊の数 (最後の塊は短いことがあるが、波形の長さの表示には足りる)
   return { lo, hi, seconds: samples * blocks / h.rate };
 }
+// 波形を縮小画像に描く (列は描く幅に合わせて減らす)
 function drawWave(ctx: CanvasRenderingContext2D, size: number, w0: Wave) {
   // 列を描く幅に合わせて減らす (1 列 1 画素ほど)
   const n = Math.max(16, Math.min(w0.lo.length, Math.round(size * 0.84))), m = size * 0.08, mid = size * 0.47, amp = size * 0.3;

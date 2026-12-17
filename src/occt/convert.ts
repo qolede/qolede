@@ -74,6 +74,7 @@ const rgbOf = (c: number[] | null | undefined): [number, number, number] | null 
 // 真っ黒 (多くの CAD の既定の書き出し) は背景や陰と見分けられないので、暗い灰色まで持ち上げる
 const lift = (v: number) => Math.round(Math.max(0.16, Math.min(1, v)) * 255);
 
+// OCCT (STEP・IGES など) の三角形を STEP の表示の形 (部品・バッチ) にする
 export function convertOcct(res: OcctResult): StepGeom {
   const meshes = res.meshes || [];
   const parts: StepPart[] = [];

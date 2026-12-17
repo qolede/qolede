@@ -148,6 +148,7 @@ async function readXyz(file: Blob, swap: boolean, alive: () => boolean, progress
   if (!g) throw new FormatError(c.why || '点が等間隔の格子に並んでいません');
   return g;
 }
+// 格子のファイルを読む (同じファイル・同じ読み方は 1 度だけ。読み途中のものは待つ)
 export async function readGridFile(file: File, kind: GridKind, opts: { swap?: boolean; alive?: () => boolean; progress?: (f: number) => void } = {}): Promise<GridData> {
   const key = kind + (opts.swap ? ':swap' : '');
   let m = cache.get(file);
@@ -263,6 +264,7 @@ export const GridView = {
     GridView.build(wrap, g);
   },
 
+  // 格子の表示 (段彩の図・凡例・道具の帯・3D の場所) を作る
   build(wrap: HTMLElement, g: GridData) {
     const G = GridView;
     G.g = g;
@@ -355,6 +357,7 @@ export const GridView = {
     G.renderLegend(step);
     G.schedule();
   },
+  // 凡例 (色の帯と高さの数、等高線の間隔) を書き直す
   renderLegend(step: number) {
     const G = GridView, g = G.g, el = G.legend;
     if (!g || !el) return;
@@ -374,6 +377,7 @@ export const GridView = {
     el.appendChild(row);
     if (step > 0) { const s = document.createElement('div'); s.textContent = '等高線 ' + step + ' m ごと'; el.appendChild(s); }
   },
+  // 2D と 3D を切り替える
   setMode(m: '2d' | '3d') {
     const G = GridView;
     G.mode = m;
@@ -391,6 +395,7 @@ export const GridView = {
     if (m === '3d' && !G.gl) G.build3d();
     if (m === '2d') { if (!G.moved) G.fit(); else G.schedule(); } else if (G.gl) { G.gl.measure(); G.gl.schedule(); }
   },
+  // 格子から三角形の網を作り 3D で出す (格子が多ければ間引く)
   build3d() {
     const G = GridView, g = G.g, view = G.view3;
     if (!g || !view) return;
@@ -443,6 +448,7 @@ export const GridView = {
     if (G.raf) return;
     G.raf = requestAnimationFrame(() => { G.raf = 0; G.draw(); });
   },
+  // 段彩の図を、今の倍率と位置で canvas に描く
   draw() {
     const G = GridView, c = G.canvas, im = G.img;
     if (!c || !im || G.mode !== '2d') return;
@@ -478,6 +484,7 @@ export const GridView = {
     el.textContent = pos + ' ・ 高さ ' + (val === val ? fmt(val) + ' m' : '値なし') + ' (列 ' + (u + 1) + '・行 ' + (v + 1) + ')';
     el.hidden = false;
   },
+  // 図を動かす・拡大縮小する (マウス・ホイール・2 本指) の受け口をつなぐ
   bind(c: HTMLCanvasElement) {
     const G = GridView;
     const down = new Map<number, [number, number]>();

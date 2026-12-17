@@ -96,6 +96,7 @@ class Sampler implements Sink {
     if (this.cls) this.cls = g(this.cls, 1);
     this.room = m;
   }
+  // 点を 1 つ足す (数でない座標と、原点からの差が Float32 に収まらない点は捨てる)。範囲も広げる
   add(x: number, y: number, z: number, r: number, g: number, b: number, i: number, c: number) {
     if (!(fin(x) && fin(y) && fin(z))) return;
     // 【修正 0.1151】原点からの差を Float32 で持つので、差が Float32 に収まらない点 (壊れたファイルの 1e300 など) は捨てる。
@@ -236,6 +237,7 @@ const ascii = (dv: DataView, at: number, len: number) => {
   for (let i = 0; i < len; i++) { const c = dv.getUint8(at + i); if (!c) break; s += String.fromCharCode(c); }
   return s;
 };
+// LAS の見出し (版・点の形式・数・倍率と原点・VLR) を読む
 function lasHeader(buf: ArrayBuffer, fileSize: number): LasHeader {
   const dv = new DataView(buf);
   if (buf.byteLength < 227 || ascii(dv, 0, 4) !== 'LASF') throw new FormatError('LAS ファイルではありません (先頭が LASF ではない)');
@@ -290,6 +292,7 @@ export function gpsLeapSeconds(gpsMs: number): number {
   for (const [s, from] of GPS_LEAPS) if (gpsMs >= from) return s;
   return 0;   // 1980-01-06 (GPS 時刻の始まり) から 1981 年 6 月までは UTC と同じ
 }
+// LAS 1.5 の見出しにある注意 (時刻の種類など) を文にする
 export function lasNotes(head: ArrayBuffer): string[] {
   const out: string[] = [];
   if (head.byteLength < 227) return out;
@@ -370,6 +373,7 @@ function lasPointRaw(dv: DataView, o: number, h: LasHeader, sink: Sink) {
   sink.add(x, y, z, r, g, b, dv.getUint16(o + 12, true), cls);
 }
 
+// LAS を読む (LAZ で圧縮されていれば readLaz に回す)。点が多ければ間引く
 async function readLas(file: File, o: PointCtx): Promise<PointSet | null> {
   const { head, h } = await lasHeadOf(file);   // 【変更 0.689】X16
   // 【追加 0.2261】拡張子は .las でも点が LAZ (laszip) で圧縮されているもの (laszip の VLR がある) は LAZ として読む。
@@ -431,6 +435,7 @@ type LazPerfMod = {
   LASZip: new () => { open(p: number, n: number): void; getPoint(dest: number): void; getCount(): number; getPointLength(): number; getPointFormat(): number; delete(): void };
 };
 let lazPromise: Promise<LazPerfMod> | null = null;
+// LAZ を解く WebAssembly (laz-perf) を一度だけ起こす
 function loadLazPerf(): Promise<LazPerfMod> {
   if (!lazPromise) {
     lazPromise = (async () => {
@@ -459,6 +464,7 @@ function lasBlockBytes(n: number, recLen: number): number {
 // ---- COPC (八分木の LAZ): 階層 (どの節にどれだけ点があるか) を読み、浅い節から上限まで取り出す ----
 // 節ごとに圧縮した塊なので、ファイル全体を WASM のメモリに置かずに済む (1.5 GB を超える COPC も読める)。
 interface CopcNode { d: number; x: number; y: number; z: number; off: number; size: number; n: number }
+// COPC (節ごとに圧縮した LAZ) を、節の頁をたどって読む。同じ頁・節は 1 度だけ
 async function readCopc(file: File, h: LasHeader, head: ArrayBuffer, info: { at: number; len: number }, o: PointCtx): Promise<PointSet | null> {
   const dv = new DataView(head);
   const rootOff = Number(dv.getBigUint64(info.at + 40, true)), rootSize = Number(dv.getBigUint64(info.at + 48, true));
@@ -541,6 +547,7 @@ export const LAZ_POINT_FORMATS: ReadonlySet<number> = new Set([0, 1, 2, 3, 6, 7,
 function lazFormatCheck(pdrf: number) {
   if (!LAZ_POINT_FORMATS.has(pdrf)) throw new UserError('波形 (ウェーブフォーム) の欄を持つ点形式 ' + pdrf + ' の LAZ は展開できません (展開の部品 laz-perf が対応していません)。LAS に直すと表示できます');
 }
+// LAZ を読む (COPC なら readCopc)。点の形式を確かめ、塊ごとに解く
 async function readLaz(file: File, o: PointCtx): Promise<PointSet | null> {
   const { head, h } = await lasHeadOf(file);   // 【変更 0.689】X16
   if (!h.laszip) throw new FormatError('LAZ の圧縮の情報 (laszip の VLR) が見つかりません');
@@ -769,6 +776,7 @@ const PLY_TYPES: Record<string, [number, string]> = {
   int: [4, 'getInt32'], int32: [4, 'getInt32'], uint: [4, 'getUint32'], uint32: [4, 'getUint32'],
   float: [4, 'getFloat32'], float32: [4, 'getFloat32'], double: [8, 'getFloat64'], float64: [8, 'getFloat64']
 };
+// PLY を読む (文字・2 進のどちらも。頂点の x y z と色)
 async function readPly(file: File, o: PointCtx): Promise<PointSet | null> {
   const head = new Uint8Array(await file.slice(0, 1 << 16).arrayBuffer());
   const txt = new TextDecoder('latin1').decode(head);
@@ -873,6 +881,7 @@ async function readPly(file: File, o: PointCtx): Promise<PointSet | null> {
 
 // 【追加 0.1424】2 進の PLY で、頂点より前の要素を飛ばした後の位置を返す。リストの項目があれば 1 件ずつ数を読んで進む。足りなければ null
 type PlyElem = { name: string; n: number; props: { name: string; type: string; list?: [string, string] }[] };
+// 2 進の PLY で、頂点より前の要素を飛ばした後の位置を返す
 async function plySkipBinary(file: File, at: number, elems: PlyElem[], little: boolean): Promise<number | null> {
   for (const el of elems) {
     for (const p of el.props) { if (!PLY_TYPES[p.type] || (p.list && !PLY_TYPES[p.list[0]])) throw new UserError('PLY の型 ' + (p.list ? p.list[0] + '/' : '') + p.type + ' には対応していません'); }
@@ -903,6 +912,7 @@ async function plySkipBinary(file: File, at: number, elems: PlyElem[], little: b
 // 【追加 0.515】展開後の大きさはファイルの値なので、確保の前に確かめる。LZF は 3 バイトの指示で最大 264 バイトにしかならない (88 倍)
 const PCD_UNPACKED_MAX_BYTES = PCD_UNPACKED_BYTES;
 const LZF_MAX_RATIO = PCD_LZF_RATIO;
+// PCD の LZF の圧縮を解く (大きさと比を確かめる)
 function lzfDecompress(src: Uint8Array, outLen: number): Uint8Array {
   if (outLen > PCD_UNPACKED_MAX_BYTES) throw new UserError('圧縮された PCD が大きすぎます (展開後 ' + mbText(outLen) + ')');
   if (outLen > src.length * LZF_MAX_RATIO) throw new FormatError('PCD の圧縮が壊れています');
@@ -928,6 +938,7 @@ function lzfDecompress(src: Uint8Array, outLen: number): Uint8Array {
   if (o !== outLen) throw new FormatError('PCD の圧縮が壊れています');
   return out;
 }
+// PCD を読む (ascii・binary・binary_compressed。x y z と色・強さ)
 async function readPcd(file: File, o: PointCtx): Promise<PointSet | null> {
   const head = new Uint8Array(await file.slice(0, 1 << 14).arrayBuffer());
   const txt = new TextDecoder('latin1').decode(head);
@@ -1067,6 +1078,7 @@ async function estimateLines(file: File): Promise<number> {
 // 【追加 0.653】行の先頭の言葉が v・f か。言葉の後ろは空白でもタブでもよく、行の頭の字下げも許す。
 // 0.648 までは「v」と半角空白しか見ず、v の後ろがタブの頂点を知らせずに捨てていた (0.630 の広範囲詳細レビューの W05)
 const OBJ_V = /^[ \t]*v[ \t]/, OBJ_F = /^[ \t]*f[ \t]/;
+// OBJ の頂点 (v x y z と色) を点として読む
 async function readObj(file: File, o: PointCtx): Promise<PointSet | null> {
   const est = await estimateLines(file);
   const sp = new Sampler(o.cap, est, true, false, false);
@@ -1160,6 +1172,7 @@ async function readPtx(file: File, o: PointCtx): Promise<PointSet | null> {
 // 複数の走査 (data3D) は全部読んで全体の座標に移す。CRC の検査はしない。
 const E57_PAGE = 1024, E57_PAY = 1020;
 const e57Logical = (phys: number) => Math.floor(phys / E57_PAGE) * E57_PAY + (phys % E57_PAGE);
+// E57 の論理の位置 a から len バイトを読む (1,024 バイトの頁ごとの検査の 4 バイトを除いてつなぐ)
 async function e57Read(file: File, a: number, len: number): Promise<Uint8Array> {
   const p0 = Math.floor(a / E57_PAY), p1 = Math.floor((a + len - 1) / E57_PAY);
   const raw = new Uint8Array(await file.slice(p0 * E57_PAGE, (p1 + 1) * E57_PAGE).arrayBuffer());
@@ -1212,6 +1225,7 @@ function e57Doc(xml: string): Document {
   if (xmlParserError(doc)) throw new FormatError('E57 の XML を読めません: ' + xml.slice(0, 60));
   return doc;
 }
+// E57 の XML から走査 (data3D) ごとの点の数・項目・変換を読む
 function e57Scans(doc: Document): E57Scan[] {
   const kid = (e: Element, n: string) => Array.from(e.children).find(c => c.localName === n) || null;
   const d3 = kid(doc.documentElement, 'data3D');
@@ -1282,6 +1296,7 @@ export class E57Stream {
   }
   /** 値の並びを少なくとも n 個にする (足りない分は 0。全部同じ値の項目は中身が無い) */
   padTo(n: number) { if (this.vals.length < n) { const c = new Float64Array(n); c.set(this.vals); this.vals = c; } }
+  // 圧縮した値の塊を受けて値を取り出す (小数はそのまま、整数はビットを詰めた並び)
   feed(b: Uint8Array) {
     const f = this.f;
     if (f.kind !== 'int') {
@@ -1306,6 +1321,7 @@ export class E57Stream {
   }
   value(raw: number) { const f = this.f; return f.kind === 'int' ? (f.scaled ? (raw + f.min) * f.scale + f.offset : raw + f.min) : raw; }
 }
+// E57 を読む (見出し・XML・走査ごとの点。変換を当てて 1 つの点群にする)
 async function readE57(file: File, o: PointCtx): Promise<PointSet | null> {
   const hd = new DataView(await file.slice(0, 48).arrayBuffer());
   if (hd.byteLength < 48 || String.fromCharCode(...new Uint8Array(hd.buffer, 0, 8)) !== 'ASTM-E57') throw new FormatError('E57 ファイルではありません (先頭が ASTM-E57 ではない)');

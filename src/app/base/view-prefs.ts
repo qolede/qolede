@@ -37,6 +37,7 @@ export const ViewTheme = {
       else if (mq.addListener) mq.addListener(onChange);
     }
   },
+  // 画面の色 (黒・白・システムに合わせる) を当てる (silent でなければ覚える)
   apply(choice: string, silent?: boolean) {
     ViewTheme.pref = choice;
     const theme = choice === 'system' ? ViewTheme.systemTheme() : choice;
@@ -88,6 +89,7 @@ export const WheelZoomDir = {
     try { v = localStorage.getItem(WheelZoomDir.KEY); } catch (e) { ignored('保存した設定を読めなければ既定のまま', e); }
     WheelZoomDir.apply(v === 'reversed' ? 'reversed' : 'normal', true);
   },
+  // ホイールで拡大縮小する向きを当てる (silent でなければ覚える)
   apply(dir: string, silent?: boolean) {
     WheelZoomDir.current = dir;
     if (!silent) {
@@ -226,6 +228,7 @@ export type TipPref = {
   onOff: (() => void) | null;   // 出さないにしたとき、いま出ている吹き出しを消す (shell/start が渡す)
   init(): void; apply(on: boolean): void;
 };
+// オン・オフの設定 1 つ (覚える鍵・設定の欄の箱) を作る
 function tipPref(KEY: string, boxId: string, def: boolean): TipPref {
   const p: TipPref = {
     current: def,
@@ -482,6 +485,7 @@ export const FitInsets = {
 // 分類／フォルダ・ファイルの順序・PDF の表示方式など)。それを全部消す。ほかのキーには触らない。消したキーの数を返す。
 // 画面への反映は、呼んだ側が開き直して行う (各部品の init が、保存の無い状態の初期値を使う)
 const PREFS_PREFIX = 'edeliv-';
+// 覚えた設定 (edeliv- で始まるもの) を全部消し、消した数を返す
 export function clearSavedPrefs(store: Storage | null = null): number {
   let st: Storage | null = store;
   try { if (!st) st = window.localStorage; } catch (e) { ignored('保存先を開けなければ消すものも無い', e); }

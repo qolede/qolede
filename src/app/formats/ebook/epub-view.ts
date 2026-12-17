@@ -103,6 +103,7 @@ const EpubView_ = {
     return sh;
   },
 
+  // EPUB を読み込んで最初の章を出す (前のものは片付ける)
   async load(fileData: FileRec, isLive: () => boolean) {
     const gen = ++EpubView.gen;
     EpubView.clear();
@@ -418,6 +419,7 @@ const EpubView_ = {
       } catch (e) { ignored('直せない規則は捨てる', e); try { del(i); } catch (e2) { ignored('捨てられない規則は残る (検査は済み)', e2); } }
     }
   },
+  // 章の CSS の値のうち、外を読むもの (var・image-set・expression など) を消し、url() は書庫の中の画像に替える
   async cleanStyle(st: CSSStyleDeclaration, base: string, res: (p: string) => Promise<Res>) {
     const names: string[] = [];
     for (let i = 0; i < st.length; i++) names.push(st.item(i));

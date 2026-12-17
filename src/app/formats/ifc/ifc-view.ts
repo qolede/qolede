@@ -91,6 +91,7 @@ export const IfcView = {
   noShape: new Set<number>(),        // 取り出しを試して形が無かった物
   file: null as Blob | null,
   note: null as ((m: string[]) => void) | null,
+  // IFC を読んで木と表を出す。形状は後で別に読む
   async show(host: HTMLElement, file: Blob, enc: string, alive: () => boolean, note: (m: string[]) => void) {
     IfcView.dispose();
     const seq = IfcView.seq;
@@ -121,6 +122,7 @@ export const IfcView = {
     if (notes.length) note(notes);
     void IfcView.startGeom();
   },
+  // 帯 (探す・開く・閉じる)・木・属性の欄を並べる
   layout() {
     const m = IfcView.model, wrap = IfcView.wrap;
     if (!m || !wrap) return;
@@ -189,6 +191,7 @@ export const IfcView = {
     if (!m) return [];
     return id === LOOSE ? m.loose : m.kids(id);
   },
+  // 木の 1 行 (開く印・種類・名前) を作る
   row(id: number) {
     const m = IfcView.model as IfcModel;
     const n = htmlEl('div', 'ifc-n');
@@ -265,6 +268,7 @@ export const IfcView = {
     const nx = vis[j];
     if (nx) IfcView.select(Number(nx.dataset.id));
   },
+  // 木で選んだ物の属性 (プロパティ・数量・型) を欄に出し、3D でも色を付ける
   select(id: number | null) {
     const m = IfcView.model, side = IfcView.side;
     if (!m || !side) return;
@@ -346,6 +350,7 @@ export const IfcView = {
     info.textContent = '大きなファイル (' + mbText(file.size) + ') なので、形状はまだ読んでいません。読むとメモリーを多く使い、時間がかかります';
     addGeomLoadButton(info, () => void IfcView.loadGeom(ids));
   },
+  // 形状を Worker で三角形にして 3D に出す (少しずつ届いたものから足す)
   async loadGeom(ids: number[]) {
     const m = IfcView.model, file = IfcView.file, info = IfcView.glInfo;
     if (!m || !file || !info) return;
@@ -515,6 +520,7 @@ export const IfcView = {
     t.appendChild(body);
     side.appendChild(t);
   },
+  // 木の名前を探して次・前の当たりへ動く (全角半角・大文字小文字・空白を見ない)
   search(q: string, dir: number) {
     const m = IfcView.model;
     if (!m) return;

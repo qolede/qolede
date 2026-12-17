@@ -54,6 +54,7 @@ export const Svgz = {
     // (xmlns:p = "…") を SVG と認めなかった (0.802 のレビューの A4)
     return !!m && new RegExp('xmlns:' + m[1].replace(/[.]/g, '\\.') + '\\s*=\\s*["\']http://www\\.w3\\.org/2000/svg["\']').test(t);
   },
+  // SVGZ (gzip の SVG) を展開した SVG のファイルを返す。結果は少しの数だけ覚えておく
   toSvg(file: File, remember = true): Promise<File> {
     let p = Svgz.cache.get(file);
     if (p) {
@@ -79,6 +80,7 @@ export const Svgz = {
     Svgz.thumbTail = p.then(() => {}, () => {});
     return p;
   },
+  // gzip なら展開して SVG のファイルにする (gzip でなく中身が SVG ならそのまま)
   async _toSvg(file: File): Promise<File> {
     const name = String(file.name || 'image.svgz').replace(/z$/i, '') || 'image.svg';
     const opt = { type: 'image/svg+xml', lastModified: file.lastModified || Date.now() };

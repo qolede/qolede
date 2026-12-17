@@ -559,6 +559,7 @@ const TreeView_ = {
     }
     return '';
   },
+  // ツリーを検索の文字と種類で絞る (当たったものの親も出す)
   filter(q: string, { scroll = 'top' }: { scroll?: string } = {}) {
     const v = TreeView.searchKey((q || '').trim());
     TreeView.filterText = v;

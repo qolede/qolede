@@ -26,6 +26,7 @@ export const DataRows = {
     if (isObj(v)) return [S('dt-punc', '{ }')];
     return [S('dt-str', String(v))];
   },
+  // 木の 1 行の見出し (名前・型・値) の span を作る (XML の要素・属性・文字、JSON の値)
   headSpans(e: DataNode, cur: Parsed | null): HTMLElement[] {
     const S = DataRows.span;
     const v = e.v;
@@ -69,6 +70,7 @@ export const DataRows = {
     else out.push(S('dt-punc dt-ob', Array.isArray(v) ? '[' : '{'));   // 開いているときだけ見える
     return out;
   },
+  // 木の 1 行 (開く印・見出し・子の入れ物) を作る
   row(e: DataNode) {
     const n = document.createElement('div');
     n.className = 'dt-n';
