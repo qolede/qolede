@@ -167,6 +167,16 @@ const OfficeView_ = {
         buf = u8.buffer as ArrayBuffer;
         busy.set(null, '(中身を読み取っています)');
       } else buf = await fileOf(fileData).arrayBuffer();
+      // 【追加 0.8441】後ろが欠けた ZIP (終端レコードが無い) は、頭から拾えた部品だけで組み直して開き、欠けていることを知らせる (office-core/cut-zip)。
+      // 0.8431 までは「ZIP 書庫として読めませんでした」(pptx は表示用ライブラリの英語の断り) で、読める本文も出せなかった
+      const cut = await OfficeCore.repairCutZip(buf);
+      if (stale()) return;
+      if (cut) {
+        buf = cut.zip.buffer as ArrayBuffer;
+        const msg = OfficeCore.cutZipNote(cut.kept);
+        showToast(msg, 'warn');
+        ReadLog.put(String(fileOf(fileData).customPath || fileData.name), fileData.name, fileData.id, 'office-cut', [msg], true);   // 出どころを分ける (後で 'office' の記録を書き直しても消えないように)
+      }
       // 【追加 0.7551】合言葉 (パスワード) つきの OpenDocument は、合言葉を聞いて暗号を解いた ZIP にしてから、ふつうに開く (office-core/odf-crypt)。
       // 0.7550 までは「content.xml を読めませんでした (XML として壊れています)」と出ていた
       const crypt = await OfficeCore.odfEncryptionOf(buf);
