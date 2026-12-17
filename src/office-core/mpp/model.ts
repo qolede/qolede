@@ -89,7 +89,10 @@ const int = (el: Element, name: string, d = 0) => { const v = parseInt(txt(el, n
 function xmlDate(s: string): Date | null {
   const m = /^(\d{4})-(\d\d)-(\d\d)(?:T(\d\d):(\d\d)(?::(\d\d))?)?/.exec(s);
   if (!m) return null;
-  return new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0), +(m[6] || 0)));
+  // 【修正 0.8451】0〜99 年は setUTCFullYear で入れる (Date.UTC は 1900〜1999 年にし、0001-01-01 が 1901/01/01 と出た)
+  const d = new Date(Date.UTC(2000, +m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0), +(m[6] || 0)));
+  d.setUTCFullYear(+m[1], +m[2] - 1, +m[3]);
+  return d;
 }
 /** PT8H0M0S → 時間 */
 function isoHours(s: string): number {
