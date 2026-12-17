@@ -60,6 +60,8 @@ export interface KernelsExports {
   dcz_rows(data: number, len: number, rows: number, prev: number): number;   // 【追加 0.6344】
   tiff_color(data: number, n: number, spp: number, flags: number, rbw: number): number;   // 【追加 0.6345】
   tiff_gray(data: number, n: number, spp: number, flags: number): number;
+  dxf_lines(data: number, len: number, last: number, mode: number, maxPairs: number, skipBom: number): number;   // 【追加 0.6346】
+  dxf_sjis_units(data: number, len: number, last: number): number;
 }
 
 let mod: WebAssembly.Module | null = null;
