@@ -13,8 +13,12 @@ import { CadArc, CadCircle, CadEntity, CadLine, CadPolyline, EntityProperties, P
 
 /** 記録の値: p = 指す番号、n = 数、i = 名前 (forward・I・{ など)、s = 文字 */
 type AcisTok = { k: 'p'; v: number } | { k: 'n'; v: number } | { k: 'i'; v: string } | { k: 's'; v: string };
-interface AcisRec { type: string; toks: AcisTok[] }
-export interface AcisDoc { version: number; recs: Map<number, AcisRec>; binary: boolean }
+/** 【変更 0.8321】b は型の名前の最後の部分 (base)。指す先を探すたびに文字を切り出さないよう、作るときに 1 度だけ求める */
+interface AcisRec { type: string; toks: AcisTok[]; b: string; no: number }
+/** 型の名前の最後の部分 (straight-curve → curve、tedge-edge → edge) */
+const base = (t: string) => t.slice(t.lastIndexOf('-') + 1);
+/** 【変更 0.8321】recs は並びの順の記録 (no が番号)、at は番号から記録を引く。SAB は番号が 0 からの連番なので、Map でなく配列の添字で引く */
+export interface AcisDoc { version: number; recs: AcisRec[]; at: (p: number) => AcisRec | undefined; binary: boolean }
 
 /** SAT の隠した文字を戻す (DXF の 1・3、DWG の版 1 の塊) */
 export function acisReveal(s: string) {
@@ -73,7 +77,7 @@ export function parseSat(text: string): AcisDoc | null {
     const c = s.charCodeAt(i);
     if (isWs(c)) { i++; continue; }
     if (c === 35) {   // '#'
-      if (cur) { recs.set(pendingIndex !== null ? pendingIndex : idx, cur); idx = (pendingIndex !== null ? pendingIndex : idx) + 1; }
+      if (cur) { cur.no = pendingIndex !== null ? pendingIndex : idx; recs.set(cur.no, cur); idx = cur.no + 1; }
       cur = null; pendingIndex = null; i++;
       if (recs.size > CAD_ACIS_RECORDS) throw new RangeError('ACIS の記録が多すぎる');
       continue;
@@ -99,13 +103,13 @@ export function parseSat(text: string): AcisDoc | null {
     if (!cur) {
       if (/^-\d+$/.test(w)) { pendingIndex = -parseInt(w, 10); continue; }
       if (/^End-of-(ACIS|ASM)-data/.test(w)) break;
-      cur = { type: w, toks: [] };
+      cur = { type: w, toks: [], b: base(w), no: -1 };
       continue;
     }
     if (/^[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?$/.test(w)) cur.toks.push({ k: 'n', v: parseFloat(w) });
     else cur.toks.push({ k: 'i', v: w });
   }
-  return { version, recs, binary: false };
+  return { version, recs: [...recs.values()], at: p => recs.get(p), binary: false };
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -119,7 +123,22 @@ export function parseSab(u: Uint8Array): AcisDoc | null {
   const version = u32();
   u32(); u32(); u32();   // 記録の数・体の数・履歴の旗
   /** 値を 1 つ読む。記録の終わりは null */
-  const str = (len: number) => { need(len); const v = ascii(u, pos, len); pos += len; return v; };
+  // 【変更 0.8321】短い文字 (型の名前・forward などの名前) は同じものが何千回も出るので、バイトの並びから前に作った文字を引いて使い回す
+  const pool = new Map<number, string>();
+  const str = (len: number) => {
+    need(len);
+    let v: string | undefined;
+    if (len <= 48) {
+      let h = len;
+      for (let i = 0; i < len; i++) h = (Math.imul(h, 31) + u[pos + i]) | 0;
+      v = pool.get(h);
+      if (v !== undefined && v.length === len) { for (let i = 0; i < len; i++) if (v.charCodeAt(i) !== u[pos + i]) { v = undefined; break; } }
+      else v = undefined;
+      if (v === undefined) { v = ascii(u, pos, len); if (pool.size < 4096) pool.set(h, v); }
+    } else v = ascii(u, pos, len);
+    pos += len;
+    return v;
+  };
   const tok = (out: AcisTok[]): boolean => {
     need(1);
     const t = u[pos++];
@@ -149,8 +168,7 @@ export function parseSab(u: Uint8Array): AcisDoc | null {
   const head: AcisTok[] = [];
   for (let k = 0; k < 3; k++) tok(head);
   while (pos < u.length && u[pos] === 0x06) tok(head);
-  const recs = new Map<number, AcisRec>();
-  let idx = 0;
+  const recs: AcisRec[] = [];
   while (pos < u.length) {
     // 型の名前: 0x0E の前置き (straight- など) が続き、0x0D で終わる
     const parts: string[] = [];
@@ -165,20 +183,18 @@ export function parseSab(u: Uint8Array): AcisDoc | null {
       if (t === 0x0d) break;
     }
     if (!parts.length) break;   // 記録の頭でない (終わりの印など)
-    const type = parts.join('-');
-    if (/^End(-of)?(-ACIS|-ASM)?/.test(type) && /End/.test(parts[0])) break;
-    const rec: AcisRec = { type, toks: [] };
+    const type = parts.length === 1 ? parts[0] : parts.join('-');
+    if (type.startsWith('End') && /^End(-of)?(-ACIS|-ASM)?/.test(type)) break;   // 【変更 0.8321】先に頭の字を見る (正規表現は終わりの記録だけ)
+    const rec: AcisRec = { type, toks: [], b: base(type), no: recs.length };
     while (tok(rec.toks)) { /* 記録の終わりまで */ }
-    recs.set(idx++, rec);
-    if (recs.size > CAD_ACIS_RECORDS) throw new RangeError('ACIS の記録が多すぎる');
+    recs.push(rec);
+    if (recs.length > CAD_ACIS_RECORDS) throw new RangeError('ACIS の記録が多すぎる');
   }
-  return { version, recs, binary: true };
+  return { version, recs, at: p => (p >= 0 ? recs[p] : undefined), binary: true };
 }
 
 // ---------------------------------------------------------------------------------------------------------------
 type V3 = [number, number, number];
-/** 型の名前の最後の部分 (straight-curve → curve、tedge-edge → edge) */
-const base = (t: string) => t.slice(t.lastIndexOf('-') + 1);
 /** 最後の指す番号より後ろの数 (point・ellipse-curve などの形の値。v7 からの履歴の -1 はその前にある) */
 function tailNums(r: AcisRec) {
   let last = -1;
@@ -276,7 +292,12 @@ function intcurvePoints(r: AcisRec): V3[] | null {
 /** 点の列から、a に近い所から b に近い所までを切り出す (曲線の向きによらない) */
 function cutBetween(pts: V3[], a: V3, b: V3, closed: boolean): V3[] {
   if (closed) return pts;
-  const near = (p: V3) => { let bi = 0, bd = Infinity; pts.forEach((q, i) => { const d = len(sub(q, p)); if (d < bd) { bd = d; bi = i; } }); return bi; };
+  // 【変更 0.8321】距離の 2 乗で比べる (Math.hypot と差の配列を点ごとに作らない。いちばん近い点は同じ)
+  const near = (p: V3) => {
+    let bi = 0, bd = Infinity;
+    for (let i = 0; i < pts.length; i++) { const q = pts[i], dx = q[0] - p[0], dy = q[1] - p[1], dz = q[2] - p[2], d = dx * dx + dy * dy + dz * dz; if (d < bd) { bd = d; bi = i; } }
+    return bi;
+  };
   const i0 = near(a), i1 = near(b);
   const part = i0 <= i1 ? pts.slice(i0, i1 + 1) : pts.slice(i1, i0 + 1).reverse();
   part[0] = a; part[part.length - 1] = b;
@@ -285,11 +306,10 @@ function cutBetween(pts: V3[], a: V3, b: V3, closed: boolean): V3[] {
 
 /** ACIS の辺を上から見た図形にする。props は元の図形 (色・画層) のもの。辺の無い立体 (球など) は空の配列 */
 export function acisWireframe(doc: AcisDoc, props: EntityProperties): CadEntity[] {
-  const recs = doc.recs;
-  const get = (p: number) => (p >= 0 ? recs.get(p) : undefined);
+  const recs = doc.recs, get = doc.at;
   const ptrTo = (r: AcisRec | undefined, kind: string, from = 0): number => {
     if (!r) return -1;
-    for (let i = from; i < r.toks.length; i++) { const t = r.toks[i]; if (t.k === 'p') { const q = get(t.v); if (q && base(q.type) === kind) return t.v; } }
+    for (let i = from; i < r.toks.length; i++) { const t = r.toks[i]; if (t.k === 'p') { const q = get(t.v); if (q && q.b === kind) return t.v; } }
     return -1;
   };
   const pointOf = (vp: number): V3 | null => {
@@ -300,8 +320,8 @@ export function acisWireframe(doc: AcisDoc, props: EntityProperties): CadEntity[
   };
   // 立体ごとの変換。辺から coedge → loop → face → shell → lump → body とたどる (変換が 1 つだけなら、たどらない)
   const xfOfBody = new Map<number, Xf | null>();
-  for (const [k, r] of recs) {
-    if (base(r.type) !== 'body') continue;
+  for (const r of recs) {
+    if (r.b !== 'body') continue;
     const tr = get(ptrTo(r, 'transform'));
     let xf: Xf | null = null;
     if (tr) {
@@ -310,7 +330,7 @@ export function acisWireframe(doc: AcisDoc, props: EntityProperties): CadEntity[
       const named = tr.toks.some(t => t.k === 'i');
       if (n.length >= 13) { const m = named ? n.slice(n.length - 13) : n.slice(0, 13); xf = { a: m.slice(0, 9), t: [m[9], m[10], m[11]], s: m[12] || 1 }; }
     }
-    xfOfBody.set(k, xf);
+    xfOfBody.set(r.no, xf);
   }
   const xfs = [...xfOfBody.values()];
   const single = xfs.length <= 1 || xfs.every(x => JSON.stringify(x) === JSON.stringify(xfs[0]));
@@ -333,9 +353,9 @@ export function acisWireframe(doc: AcisDoc, props: EntityProperties): CadEntity[
     const v = pts.map(p => new CadPolyline.Vertex(P(p), 0));
     if (v.length >= 2) out.push(new CadPolyline(v, false, props));
   };
-  for (const [, r] of recs) {
+  for (const r of recs) {
     if (out.length >= CAD_ACIS_EDGES) break;
-    if (base(r.type) !== 'edge' || r.type.endsWith('coedge')) continue;
+    if (r.b !== 'edge' || r.type.endsWith('coedge')) continue;
     // 両端の頂点と曲線。頂点は同じ番号が 2 度のこと (閉じた辺) がある
     let sv = -1, ev = -1, cv = -1, ci = -1;
     for (let i = 0; i < r.toks.length; i++) {
@@ -343,7 +363,7 @@ export function acisWireframe(doc: AcisDoc, props: EntityProperties): CadEntity[
       if (t.k !== 'p') continue;
       const q = get(t.v);
       if (!q) continue;
-      const b = base(q.type);
+      const b = q.b;
       if (b === 'vertex') { if (sv < 0) sv = t.v; else if (ev < 0) ev = t.v; }
       else if (b === 'curve' && cv < 0) { cv = t.v; ci = i; }
     }
@@ -403,9 +423,9 @@ export function acisWireframe(doc: AcisDoc, props: EntityProperties): CadEntity[
   }
   // 【追加 0.4141】辺の無い面 (輪 (loop) を持たない球・トーラス) は、AutoCAD の 2D ワイヤーフレーム (ISOLINES 4) のように輪郭の線を描く。
   // 0.4081 までは辺だけを描いたので、球やトーラスだけの立体は線が 0 本になり、何も出なかった (LibreDWG の 2007/ATMOS-DC22S.dwg)
-  for (const [, f] of recs) {
+  for (const f of recs) {
     if (out.length >= CAD_ACIS_EDGES) break;
-    if (base(f.type) !== 'face' || ptrTo(f, 'loop') >= 0) continue;
+    if (f.b !== 'face' || ptrTo(f, 'loop') >= 0) continue;
     const sf = get(ptrTo(f, 'surface'));
     if (!sf) continue;
     let xf: Xf | null = xfs[0] || null;
