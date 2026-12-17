@@ -32,7 +32,7 @@ export class PieceSet {
   // 形 1 つ (kind と数 a〜ee、近さの倍率 f、印 flag) を並びに足す。上限を超えたら truncated を立てて捨て、数でない値を含む形は捨てる
   private push(e: CadEntity, kind: number, a: number, b: number, c: number, dd: number, ee: number, f: number, flag: number) {
     if (this.n >= this.max) { this.truncated = true; return; }
-    if (!(isFinite(a) && isFinite(b) && isFinite(c) && isFinite(dd) && isFinite(ee))) return;
+    if (!(Number.isFinite(a) && Number.isFinite(b) && Number.isFinite(c) && Number.isFinite(dd) && Number.isFinite(ee))) return;
     if ((this.n + 1) * PIECE_STRIDE > this.d.length) { const nd = new Float64Array(this.d.length * 2); nd.set(this.d); this.d = nd; }
     const o = this.n * PIECE_STRIDE, d = this.d;
     d[o] = kind; d[o + 1] = a; d[o + 2] = b; d[o + 3] = c; d[o + 4] = dd; d[o + 5] = ee; d[o + 6] = f; d[o + 7] = flag;
@@ -315,7 +315,7 @@ function lineTypeText(name: string, layer: CadLayer | null): string {
   return n;
 }
 function weightText(w: number, layer: CadLayer | null): string {
-  if (w === EntityProperties.LW_BY_LAYER || !isFinite(w)) return '画層の線幅 (ByLayer)' + (layer && layer.lineWeightMm >= 0 ? ' = ' + layer.lineWeightMm.toFixed(2) + ' mm' : '');
+  if (w === EntityProperties.LW_BY_LAYER || !Number.isFinite(w)) return '画層の線幅 (ByLayer)' + (layer && layer.lineWeightMm >= 0 ? ' = ' + layer.lineWeightMm.toFixed(2) + ' mm' : '');
   if (w === EntityProperties.LW_BY_BLOCK) return 'ブロックの線幅 (ByBlock)';
   if (w === EntityProperties.LW_DEFAULT || w < 0) return '既定の線幅';
   return w.toFixed(2) + ' mm';
@@ -379,7 +379,7 @@ export function describeEntity(e: CadEntity, o: { layer: CadLayer | null; block:
   } else if (e instanceof CadDimension) {
     const t = String(e.txt || '').replace(/\\P/g, ' ');
     const t7 = (e.dimType || 0) & 7;   // 2・5 は角度の寸法 (測った値はラジアン)
-    const v = !isFinite(e.meas) ? '' : t7 === 2 || t7 === 5 ? deg(e.meas * 180 / Math.PI) : L(e.meas);
+    const v = !Number.isFinite(e.meas) ? '' : t7 === 2 || t7 === 5 ? deg(e.meas * 180 / Math.PI) : L(e.meas);
     out.push('寸法' + (t && t !== '<>' ? ' 文字「' + t + '」' : '') + (v ? ' ・ 測った値 ' + v : ''));
   } else if (e instanceof CadHatch) {
     out.push(e.hatchType() === CadHatch.HatchType.SOLID ? '塗り' : '模様 ' + (e.patternName() || '—'));

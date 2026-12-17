@@ -101,7 +101,7 @@ function decodeRef(ref: string) {
     i++;
   }
   const r = parseInt(s.slice(i).replace(/\$/g, ''), 10);
-  return { r: isFinite(r) ? r : 0, c };
+  return { r: Number.isFinite(r) ? r : 0, c };
 }
 // 【追加 0.651】XML Schema の boolean ("1"・"true" が真、"0"・"false" が偽、前後の空白は外す)。無い・ほかの値は既定の値 (0.630 の広範囲詳細レビューの W03)
 export function xsdBool(v: string | null | undefined, def: boolean): boolean {
@@ -305,7 +305,7 @@ export function splitSheetData(text: string, pieceChars: number): { shell: strin
   if (!open) return null;
   const bodyStart = open.index + open[0].length;
   const bodyEnd = text.indexOf('</sheetData>', bodyStart);
-  if (bodyEnd < 0 || text.indexOf('<sheetData', bodyStart) >= 0) return null;
+  if (bodyEnd < 0 || text.includes('<sheetData', bodyStart)) return null;
   const body = text.slice(bodyStart, bodyEnd);
   if (body.includes('<!') || body.includes('<?')) return null;
   const head = '<' + rootM[1] + rootM[2] + '><sheetData>', tail = '</sheetData></' + rootM[1] + '>';
@@ -338,7 +338,7 @@ const XML_BAD_CHAR = /[\x00-\x08\x0B\x0C\x0E-\x1F\uFFFE\uFFFF]/;
 // XML の文字の逃がし表記 (&amp; など・&#…;) を戻す。XML に使えない字があれば null
 function xmlUnescape(raw: string): string | null {
   if (XML_BAD_CHAR.test(raw)) return null;
-  const t = raw.indexOf('\r') >= 0 ? raw.replace(/\r\n?/g, '\n') : raw;
+  const t = raw.includes('\r') ? raw.replace(/\r\n?/g, '\n') : raw;
   let amp = t.indexOf('&');
   if (amp < 0) return t;
   let out = '', last = 0;
@@ -387,7 +387,7 @@ export function scanSheetRows(body: string): XlScanRow[] | null {
       if ((c !== 34 && c !== 39) || end < 0) return null;
       const raw = src.slice(i + 1, end);
       i = end + 1;
-      const v = xmlUnescape(raw.indexOf('\t') >= 0 || raw.indexOf('\n') >= 0 || raw.indexOf('\r') >= 0 ? raw.replace(/\r\n?/g, '\n').replace(/[\t\n]/g, ' ') : raw);
+      const v = xmlUnescape(raw.includes('\t') || raw.includes('\n') || raw.includes('\r') ? raw.replace(/\r\n?/g, '\n').replace(/[\t\n]/g, ' ') : raw);
       if (v === null) return null;
       // 【追加 0.5221】同じ名前の属性が 2 つあれば DOMParser は誤りにする (0.5181・0.5201 は先の値で読んだ)
       for (const o of out) if (o[0] === name) return null;
@@ -440,7 +440,7 @@ export function scanSheetRows(body: string): XlScanRow[] | null {
         const e = SCAN_TAG.exec(body);
         if (t === null || !e || e[1] !== '/' || e[2] !== name || e[3] || e[4]) return null;
         pos = SCAN_TAG.lastIndex;
-        const u = t.indexOf(']]>') >= 0 ? null : xmlUnescape(t);   // 【追加 0.5221】本文の ]]> は XML の誤り
+        const u = t.includes(']]>') ? null : xmlUnescape(t);   // 【追加 0.5221】本文の ]]> は XML の誤り
         if (u === null) return null;
         text = u;
       } else if (m[3] && !attrs(m[3])) return null;
@@ -457,7 +457,7 @@ export function scanSheetRows(body: string): XlScanRow[] | null {
         const e = SCAN_TAG.exec(body);
         if (t === null || !e || e[1] !== '/' || e[2] !== 't' || e[3] || e[4]) return null;
         pos = SCAN_TAG.lastIndex;
-        const u = t.indexOf(']]>') >= 0 ? null : xmlUnescape(t);   // 【追加 0.5221】本文の ]]> は XML の誤り
+        const u = t.includes(']]>') ? null : xmlUnescape(t);   // 【追加 0.5221】本文の ]]> は XML の誤り
         if (u === null) return null;
         text = u;
       }
@@ -535,7 +535,7 @@ export async function readXlsxSheet(z: OfficeZip, part: string, sst: XlRichText[
         // 【変更 0.200】ブックの日付の基準 (1900 年 / 1904 年) に合わせる (コードレビュー_0184・0193・0199)。
         // 0.199 までは常に 1900 年基準で数えていたので、1904 年基準のブックでは表示が 1462 日先にずれた。
         // 1900 年基準の 1900-03-01 より前は、表示側 parts() の 1900-02-29 (Excel にだけある日) の扱いに合わせる。
-        v = !isFinite(ms) ? null : date1904 ? (ms - Date.UTC(1904, 0, 1)) / 86400000
+        v = !Number.isFinite(ms) ? null : date1904 ? (ms - Date.UTC(1904, 0, 1)) / 86400000
           : (ms - (ms < Date.UTC(1900, 2, 1) ? Date.UTC(1899, 11, 31) : Date.UTC(1899, 11, 30))) / 86400000;
         kind = 'n';
       } else {

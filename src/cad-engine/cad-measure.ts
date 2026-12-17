@@ -20,7 +20,7 @@ export const SNAP_LABEL: Record<SnapKind, string> = { end: '端点', mid: '中�
 /** 吸い付く点を集める。f は図形ごとの実寸の倍率。max を超えたら止める (truncated) */
 export function collectSnaps(groups: { ents: Iterable<CadEntity>; f: (e: CadEntity) => number; hidden?: (e: CadEntity) => boolean }[], max: number): { pts: SnapPt[]; truncated: boolean } {
   const pts: SnapPt[] = [];
-  const add = (x: number, y: number, k: SnapKind, f: number) => { if (isFinite(x) && isFinite(y)) pts.push({ x, y, k, f }); };
+  const add = (x: number, y: number, k: SnapKind, f: number) => { if (Number.isFinite(x) && Number.isFinite(y)) pts.push({ x, y, k, f }); };
   for (const g of groups) {
     for (const e of g.ents) {
       if (pts.length >= max) return { pts, truncated: true };
@@ -154,8 +154,8 @@ export function textFrame(e: CadText | CadMtext): { x: number; y: number }[] | n
     u0 = hAp === 2 ? -w / 2 : hAp === 3 ? -w : 0; u1 = u0 + w;
     v1 = vAp === 0 ? 0 : vAp === 1 ? tot / 2 : tot; v0 = v1 - tot;
   } else {
-    const t = e as CadText, ha = t.ha || 0, va = ha === 4 ? 2 : (t.va || 0), wf = t.wf > 0 && isFinite(t.wf) ? t.wf : 1;
-    const fit = isFinite(t.fitW) && t.fitW > 0 ? Math.abs(t.fitW) : 0;
+    const t = e as CadText, ha = t.ha || 0, va = ha === 4 ? 2 : (t.va || 0), wf = t.wf > 0 && Number.isFinite(t.wf) ? t.wf : 1;
+    const fit = Number.isFinite(t.fitW) && t.fitW > 0 ? Math.abs(t.fitW) : 0;
     if ((ha === 3 || ha === 5) && t.alignPt && !t.isVert) {
       // 両端揃え・フィット: 点 10 から点 11 まで
       const dx = t.alignPt.x - t.pos.x, dy = t.alignPt.y - t.pos.y, L = Math.hypot(dx, dy);
@@ -208,14 +208,14 @@ export function polyArea(p: { x: number; y: number }[]): number {
 }
 /** 実寸の長さ (mm) を読みやすく: 1 m 以上は m (小数 3 桁)、それ未満は mm (小数 1 桁) */
 export function fmtLen(mm: number): string {
-  if (!isFinite(mm)) return '—';
+  if (!Number.isFinite(mm)) return '—';
   return Math.abs(mm) >= 1000 ? (mm / 1000).toLocaleString('ja-JP', { minimumFractionDigits: 3, maximumFractionDigits: 3 }) + ' m'
     : mm.toLocaleString('ja-JP', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' mm';
 }
 /** 実寸の面積 (mm²) を読みやすく: 0.01 m² 以上は m² (小数 3 桁)、それ未満は mm² */
 // 【変更 0.1233】m² のときは坪を添える (「12.340 m² (3.73 坪)」。1 坪 = 400/121 m²。作者の決定 2026-12-06、jww-cad-specs-jp の換算と同じ)
 export function fmtArea(mm2: number): string {
-  if (!isFinite(mm2)) return '—';
+  if (!Number.isFinite(mm2)) return '—';
   if (mm2 < MM2_PER_M2 / 100) return mm2.toLocaleString('ja-JP', { maximumFractionDigits: 1 }) + ' mm²';
   const m2 = mm2 / MM2_PER_M2;
   return m2.toLocaleString('ja-JP', { minimumFractionDigits: 3, maximumFractionDigits: 3 }) + ' m² ('
@@ -224,7 +224,7 @@ export function fmtArea(mm2: number): string {
 /** 縮尺の倍率 f (実寸 mm / 図面の 1 単位) を「1:200」の形に (単位が mm で倍率が整数のときだけ。ほかは空) */
 export function scaleLabel(f: number, mmPerUnit: number): string {
   const n = f / (mmPerUnit || 1);
-  if (!(n > 0) || !isFinite(n)) return '';
+  if (!(n > 0) || !Number.isFinite(n)) return '';
   if (Math.abs(n - 1) < 1e-6) return '1:1';
   const r = Math.round(n);
   return Math.abs(n - r) < 1e-6 * n ? '1:' + r : '1:' + Number(n.toPrecision(4));
@@ -232,7 +232,7 @@ export function scaleLabel(f: number, mmPerUnit: number): string {
 
 /** 【追加 0.1353】向きのついた長さ (正は「+」を付ける。dxf-viewer の ΔX・ΔY に倣う) */
 export function fmtSigned(mm: number): string {
-  if (!isFinite(mm)) return '—';
+  if (!Number.isFinite(mm)) return '—';
   return (mm > 0 ? '+' : mm < 0 ? '−' : '') + fmtLen(Math.abs(mm));
 }
 /** 【追加 0.1353】X 軸から反時計回りの角度 (度、0〜360 未満、小数 3 桁まで) */

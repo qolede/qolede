@@ -8,7 +8,7 @@ export function handleDynamicClicks(e: MouseEvent & { target: HTMLElement }) {
     e.stopPropagation();
     const indexStr = galleryItem.getAttribute('data-preview-index');
     const index = parseInt(indexStr || '', 10);
-    if (!isNaN(index)) {
+    if (!Number.isNaN(index)) {
       showPreview(index);
     }
     return;

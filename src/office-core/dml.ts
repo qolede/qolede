@@ -237,7 +237,7 @@ function customPath(geom: Element, w: number, h: number): DmlPath {
     const sx = w / pw, sy = h / ph;
     const val = (v: string | null, isX: boolean) => {
       const n = Number(v);
-      if (isFinite(n)) return n * (isX ? sx : sy);
+      if (Number.isFinite(n)) return n * (isX ? sx : sy);
       const k = ({ l: 0, t: 0, r: w, b: h, w, h, wd2: w / 2, hd2: h / 2, hc: w / 2, vc: h / 2 } as Record<string, number>)[v!];
       return k !== undefined ? k : 0;
     };

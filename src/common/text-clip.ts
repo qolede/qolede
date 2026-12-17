@@ -21,6 +21,6 @@ export function clipText(s: string, max: number, mark = '…'): string {
  */
 export function trimEndChars(s: string, chars: string): string {
   let e = s.length;
-  while (e > 0 && chars.indexOf(s[e - 1]) >= 0) e--;
+  while (e > 0 && chars.includes(s[e - 1])) e--;
   return e === s.length ? s : s.slice(0, e);
 }

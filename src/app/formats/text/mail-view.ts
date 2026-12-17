@@ -75,7 +75,7 @@ export const MailView = {
     for (const [label, k] of rows) {
       let v = headerText(root, k);
       if (!v) continue;
-      if (k === 'date') { const d = new Date(v); if (!isNaN(d.getTime())) v = d.toLocaleString('ja-JP', { dateStyle: 'medium', timeStyle: 'short' }) + ' (' + v + ')'; }
+      if (k === 'date') { const d = new Date(v); if (!Number.isNaN(d.getTime())) v = d.toLocaleString('ja-JP', { dateStyle: 'medium', timeStyle: 'short' }) + ' (' + v + ')'; }
       const tr = t.insertRow();
       const th = document.createElement('th'); th.textContent = label; tr.appendChild(th);
       const td = tr.insertCell(); td.textContent = v;

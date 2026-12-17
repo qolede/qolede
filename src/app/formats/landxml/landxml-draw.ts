@@ -88,7 +88,7 @@ const all = (el: Element | Document, name: string): Element[] => {
   return (m.get(name) || []).slice();
 };
 const nums = (t: string | null | undefined) => (t || '').trim().split(/[\s,]+/).filter(Boolean).map(Number);
-const fin = (n: number) => typeof n === 'number' && isFinite(n);
+const fin = (n: number) => typeof n === 'number' && Number.isFinite(n);
 // 「北 東」の並びの座標を [東, 北] にする
 const pEN = (el: Element | null): P2 | null => {
   if (!el) return null;
@@ -440,7 +440,7 @@ const Read = {
     if (hasTin) {
       let zmin = Infinity, zmax = -Infinity;
       for (const ps of surfPts) for (const q of ps) { if (q.z < zmin) zmin = q.z; if (q.z > zmax) zmax = q.z; }   // NaN は比べて外れる
-      if (!isFinite(zmin)) { zmin = 0; zmax = 0; }   // 高さの無い面 (2 次元の TIN)
+      if (!Number.isFinite(zmin)) { zmin = 0; zmax = 0; }   // 高さの無い面 (2 次元の TIN)
       zBase = zmin;
       glZ = [0, Math.max(zmax - zmin, 1e-6)];
       surfPts.forEach((ps, si) => {
@@ -460,7 +460,7 @@ const Read = {
       let lo = Infinity;
       for (const c of cg) if (c.z !== null && c.z < lo) lo = c.z;
       for (const a of aligns) for (const pf of a.profs) if (!pf.ground) for (const q of pf.pts) if (q[1] < lo) lo = q[1];
-      if (isFinite(lo)) zBase = lo;
+      if (Number.isFinite(lo)) zBase = lo;
     }
     const cse = all(doc, 'CoordinateSystem')[0];
     const cs = PlaneCoords.info({
@@ -696,10 +696,10 @@ const Large = {
     const ENT: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
     // 【修正 0.952】Unicode の範囲の外の番号 (&#99999999; など) は、そのままの文字にする (RangeError で面の全部が読めなかった。DWF の 0.602 と同じ)
     const cp = (n: number, raw: string) => n >= 0 && n <= 0x10FFFF ? String.fromCodePoint(n) : raw;
-    const unent = (v: string) => v.indexOf('&') < 0 ? v : v.replace(/&(#x[0-9a-fA-F]+|#\d+|amp|lt|gt|quot|apos);/g, (m, e: string) =>
+    const unent = (v: string) => !v.includes('&') ? v : v.replace(/&(#x[0-9a-fA-F]+|#\d+|amp|lt|gt|quot|apos);/g, (m, e: string) =>
       e[0] === '#' ? cp(e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10), m) : ENT[e]);
     // 【追加 0.796】注釈 (<!-- -->) の中の点・面は読まない。0.762 までは注釈の中の <P> も点として読んだ (0.680 のレビューの XML の注釈)
-    const noComment = (part: string) => part.indexOf('<!--') < 0 ? part : part.replace(/<!--[\s\S]*?-->/g, '');
+    const noComment = (part: string) => !part.includes('<!--') ? part : part.replace(/<!--[\s\S]*?-->/g, '');
     let closeTag = '';
     const mk = (): RawTin => ({ pts: new Chunks(n => new Float64Array(n), 1 << 21), faces: new Chunks(n => new Uint32Array(n), 1 << 21), ids: null, n: 0, skipped: 0 });
     const takePoints = (t: RawTin, part0: string) => {
@@ -825,7 +825,7 @@ const Large = {
     addRest(buf);
     if (over) return { over };
     // 【修正 0.506】高さの無い面 (2 次元の TIN) では zmin が Infinity のままで、頂点の高さも色も無限大になり何も描けなかった
-    if (!isFinite(zmin)) { zmin = 0; zmax = 0; }
+    if (!Number.isFinite(zmin)) { zmin = 0; zmax = 0; }
     return { rest, tins, box, zmin, zmax };
   },
   // 原点 org を引いた Float32 の頂点 (東, -北, 高さ-最低) と三角形の番号にする
@@ -1324,7 +1324,7 @@ export const LandXmlDraw = {
       lines.push({ name: a.name, en: a.plan, z });
     }
     for (const c of m.cg) if (c.z !== null) { z0 = Math.min(z0, c.z - m.zBase); z1 = Math.max(z1, c.z - m.zBase); }
-    if (!isFinite(z0) || !isFinite(z1)) { z0 = 0; z1 = 1; }
+    if (!Number.isFinite(z0) || !Number.isFinite(z1)) { z0 = 0; z1 = 1; }
     return {
       org: m.org, zBase: m.zBase, tins: m.gl, zr: m.gl.length ? m.glZ : [z0, z1], box: { w, h, z0, z1 },
       lines, cg: m.cg.map(c => ({ name: c.name, code: c.code, e: c.p[0], n: c.p[1], z: c.z })),

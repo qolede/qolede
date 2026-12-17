@@ -84,7 +84,7 @@ function cacheOf(ref: Element | null): { vals: (string | null)[]; code: string |
   }
   return { vals, code: (ooxmlChild(cache, 'formatCode') || { textContent: null }).textContent };
 }
-const toNum = (s: string | null) => s === null || s.trim() === '' || !isFinite(Number(s)) ? null : Number(s);
+const toNum = (s: string | null) => s === null || s.trim() === '' || !Number.isFinite(Number(s)) ? null : Number(s);
 /** 項目の名前: 数値の控えは表示形式 (日付など) で文字にする */
 function categoryText(ref: Element | null, date1904: boolean): string[] {
   const { vals, code } = cacheOf(ref);
@@ -229,7 +229,7 @@ export function readDmlChart(doc: Document | Element | null, theme: OfficeTheme 
     legend: leg && !flag(leg, 'delete', false) ? ({ l: 'start', r: 'end', tr: 'end', t: 'top', b: 'bottom' } as Record<string, string>)[lp] || 'end' : null,
     categories, series, w: 0, h: 0,
     ...(seriesAll > series.length ? { seriesAll } : {}),
-    ...(!pie && isFinite(yMin) ? { yMin } : {}), ...(!pie && isFinite(yMax) ? { yMax } : {}),
+    ...(!pie && Number.isFinite(yMin) ? { yMin } : {}), ...(!pie && Number.isFinite(yMax) ? { yMax } : {}),
     ...(!pie && /^(gap|zero|span)$/.test(blanks) ? { blanks } : {}),
     ...(y2Ax && axTitle(y2Ax) ? { y2Title: axTitle(y2Ax) } : {})
   };

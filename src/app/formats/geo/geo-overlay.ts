@@ -177,7 +177,7 @@ export const GeoCrs = {
   },
   fromPrj(wkt: string): Crs {
     const d = Prj.describe(wkt);
-    if (d.label.indexOf('(旧)') >= 0) {
+    if (d.label.includes('(旧)')) {
       return { kind: 'no', label: d.label, why: '旧日本測地系 (Tokyo Datum) は数百 m ずれるので重ねません' };
     }
     if (d.zone) return { kind: 'plane', zone: d.zone, label: d.label };

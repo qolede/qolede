@@ -62,10 +62,10 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
       px[i] = p.x; py[i] = p.y; hh[i] = Math.max(t.height(), 0.001); str[i] = t.text();
     }
     const hs: number[] = [];
-    for (let i = 0; i < n; i++) if (isFinite(hh[i])) hs.push(hh[i]);
+    for (let i = 0; i < n; i++) if (Number.isFinite(hh[i])) hs.push(hh[i]);
     hs.sort((a, b) => a - b);
     const C = hs.length ? hs[Math.floor((hs.length - 1) * 0.95)] * 5 : NaN;
-    const isBig = (i: number) => !(hh[i] * 5 <= C) || !isFinite(px[i]) || !isFinite(py[i]) || !isFinite(px[i] / C) || !isFinite(py[i] / C);
+    const isBig = (i: number) => !(hh[i] * 5 <= C) || !Number.isFinite(px[i]) || !Number.isFinite(py[i]) || !Number.isFinite(px[i] / C) || !Number.isFinite(py[i] / C);
     const big: number[] = [], cells = new Map<string, number[]>();
     const cellOf = (i: number) => Math.floor(px[i] / C) + ',' + Math.floor(py[i] / C);
     for (let i = 0; i < n; i++) {
@@ -127,7 +127,7 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
     if (!NUM.test(ca) || !NUM.test(cb)) return false;
     const valA = parseFloat(ca),
       valB = parseFloat(cb);
-    if (isNaN(valA) || isNaN(valB)) return false;
+    if (Number.isNaN(valA) || Number.isNaN(valB)) return false;
     return valA === 0 && valB === 0 ? true : Math.abs(valA - valB) / Math.max(Math.abs(valA), Math.abs(valB)) < 0.01;
   }
   // -------------------------------------------------------------------------------------------------
@@ -142,7 +142,7 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
    */
   // mathacad/reader/DocumentPostProcessor.java: formatMeasurement()
   static formatMeasurement(value: number): string {
-    if (value === Math.floor(value) && isFinite(value)) {
+    if (value === Math.floor(value) && Number.isFinite(value)) {
       return String(Math.trunc(value));
     }
     let s = value.toFixed(4);
@@ -261,8 +261,8 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
         // 現状このメソッドは呼び出し元が常に空集合を渡すため到達しないが、
         // 将来 DXF/DWG の縦書きスタイルを拾うようにしたときに、
         // 0.117 と同じ落とし穴に嵌まらないようにしておく。
-        if (isFinite(t.fitW) && t.fitW > 0) nt.fitW = t.fitW;
-        if (isFinite(t.fitSp) && t.fitSp !== 0) nt.fitSp = t.fitSp;
+        if (Number.isFinite(t.fitW) && t.fitW > 0) nt.fitW = t.fitW;
+        if (Number.isFinite(t.fitSp) && t.fitSp !== 0) nt.fitSp = t.fitSp;
         if (t.literal) nt.literal = true;   // 【追加 0.475】
         if (t.halfSp) nt.halfSp = true;   // 【追加 0.616】
         if (t.jwwGlyphs) nt.jwwGlyphs = t.jwwGlyphs;   // 【追加 0.3401】
@@ -546,8 +546,8 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
             const nt = new CadText(tp(e.pos), aff ? e.h * aff.hk : e.h * Math.abs(insert.yScale()), e.txt, rot, aff ? e.wf * aff.wk : e.wf, e.style, e.ha, e.va, e.alignPt ? tp(e.alignPt) : null, e.isVert, resolveByBlock(e._props));
             // 【修正 0.103】文字列長も部分図の縮尺を受ける。
             const xk = aff ? aff.uk : Math.abs(insert.xScale());   // 【変更 0.2847】縦横の尺度が違うときは基線の方向の伸び
-            if (isFinite(e.fitW) && e.fitW > 0) nt.fitW = e.fitW * xk;
-            if (isFinite(e.fitSp) && e.fitSp !== 0) nt.fitSp = e.fitSp * xk;
+            if (Number.isFinite(e.fitW) && e.fitW > 0) nt.fitW = e.fitW * xk;
+            if (Number.isFinite(e.fitSp) && e.fitSp !== 0) nt.fitSp = e.fitSp * xk;
             if (e.literal) nt.literal = true;   // 【追加 0.475】
             if (e.halfSp) nt.halfSp = true;   // 【追加 0.616】
             if (e.jwwGlyphs) nt.jwwGlyphs = e.jwwGlyphs;   // 【追加 0.3401】特殊文字の字の並び
@@ -626,8 +626,8 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
           result.push(new CadDimension(e.blkName, e.defPt ? tp(e.defPt) : null, e.txtPos ? tp(e.txtPos) : null, e.fp1 ? tp(e.fp1) : null, e.fp2 ? tp(e.fp2) : null, e.dimType, e.txt, newMeas, newAngle, resolveByBlock(e._props),
             // 【修正 0.103】部分図(sfig)の縮尺を寸法文字高にも適用する。
             // これを忘れると 1/100 の部分図の中の寸法値だけが100倍で描かれる。
-            isFinite(e.txtH) ? e.txtH * Math.abs(insert.yScale()) : NaN,
-            isFinite(e.txtRot) ? e.txtRot + Math.atan2(sin, cos) * 180 / Math.PI : NaN));
+            Number.isFinite(e.txtH) ? e.txtH * Math.abs(insert.yScale()) : NaN,
+            Number.isFinite(e.txtRot) ? e.txtRot + Math.atan2(sin, cos) * 180 / Math.PI : NaN));
         } else {
           result.push(e);
         }

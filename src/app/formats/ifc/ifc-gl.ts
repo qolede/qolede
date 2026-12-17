@@ -377,8 +377,8 @@ export class IfcGl extends Gl3d {
     e.flip.setAttribute('aria-pressed', String(this.cut.flip));
     const v = this.cutValue();
     // 位置はモデルの端からの距離で出す (読み込みで原点を寄せることがあり、座標そのものは図面の値と合わないため)
-    const d = on && isFinite(v) ? v - this.bounds[this.cut.axis] : NaN;
-    e.val.textContent = isFinite(d) ? ['X', 'Y', '高さ'][this.cut.axis] + ': ' + (this.cut.axis === 2 ? '下端' : '端') + 'から ' +
+    const d = on && Number.isFinite(v) ? v - this.bounds[this.cut.axis] : NaN;
+    e.val.textContent = Number.isFinite(d) ? ['X', 'Y', '高さ'][this.cut.axis] + ': ' + (this.cut.axis === 2 ? '下端' : '端') + 'から ' +
       d.toLocaleString('ja-JP', { maximumFractionDigits: 3 }) + (this.cut.flip ? ' より先を表示' : ' までを表示') : '';
   }
   override draw() {

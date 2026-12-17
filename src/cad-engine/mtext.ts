@@ -82,7 +82,7 @@ export function parseMtext(raw: string, decode: (s: string) => string = s => s, 
     return r;
   };
   const relOrAbs = (old: number, r: { v: number; x: boolean } | null, abs: (v: number) => number) =>
-    !r || !isFinite(r.v) ? old : r.x ? old * Math.abs(r.v) : abs(Math.abs(r.v));
+    !r || !Number.isFinite(r.v) ? old : r.x ? old * Math.abs(r.v) : abs(Math.abs(r.v));
   while (i < s.length) {
     const c = s[i];
     // %%% は % の字 (decode が戻す)。%%u・%%o・%%k は下線・上線・取り消し線の切り替え (0.2843 の飾りと同じ。MTEXT の中でも効く)
@@ -120,15 +120,15 @@ export function parseMtext(raw: string, decode: (s: string) => string = s => s, 
         case 'H': { const r = num(true); setStyle(x => { x.h = relOrAbs(x.h, r, v => (height > 0 ? v / height : 1)); }); break; }
         case 'W': { const r = num(true); setStyle(x => { x.wf = relOrAbs(x.wf, r, v => v); }); break; }
         case 'T': { const r = num(true); setStyle(x => { x.trk = relOrAbs(x.trk, r, v => v); }); break; }
-        case 'Q': { const r = num(false); if (r && isFinite(r.v)) setStyle(x => { x.obl = r.v; }); break; }
+        case 'Q': { const r = num(false); if (r && Number.isFinite(r.v)) setStyle(x => { x.obl = r.v; }); break; }
         case 'C': {
           const r = num(false);
-          if (r && isFinite(r.v) && r.v >= 0 && r.v < 257) setStyle(x => { x.aci = Math.trunc(r.v); x.rgb = null; });
+          if (r && Number.isFinite(r.v) && r.v >= 0 && r.v < 257) setStyle(x => { x.aci = Math.trunc(r.v); x.rgb = null; });
           break;
         }
         case 'c': {
           const r = num(false);
-          if (r && isFinite(r.v)) {
+          if (r && Number.isFinite(r.v)) {
             const v = Math.trunc(r.v) & 0xffffff;   // 値は B・G・R の順
             setStyle(x => { x.rgb = ((v & 0xff) << 16) | (v & 0xff00) | ((v >> 16) & 0xff); x.aci = null; });
           }

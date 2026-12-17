@@ -493,7 +493,7 @@ function floatRoughness(bytes: Uint8Array, bps: number, strict?: boolean) {
     // 逆の並びの方が「なめらか」と出て、正しい絵を壊して出した (0.952 のレビュー M-1)
     // 値なしの印によく使う ±3.4028235e38 (32 ビットの最大) も同じく外す。逆の並びを試すとき (strict) は、比べられる値が
     // 4 分の 1 に満たなければ「荒れている」とする (値なしばかりに見える並びを選ばない)
-    if (isNaN(v) || !isFinite(v) || Math.abs(v) === 3.4028234663852886e38) continue;
+    if (Number.isNaN(v) || !Number.isFinite(v) || Math.abs(v) === 3.4028234663852886e38) continue;
     const bad = Math.abs(v) >= 1e30 || (v !== 0 && Math.abs(v) < 1e-30);
     if (seen) { sum += bad || prevBad ? 1 : Math.abs(v - prev) / (Math.abs(v) + Math.abs(prev) + 1e-30); cnt++; }
     prev = v; prevBad = bad; seen = true;
@@ -1250,13 +1250,13 @@ function floatToSamples(fbuf: Float32Array, samples: Uint8Array, tags: TiffTags)
 if (fbuf) {
   const nodata = parseFloat(String(t1(tags, 42113, null as any)));
   let fmin = Infinity, fmax = -Infinity;
-  for (let fi = 0; fi < fbuf.length; fi++) { const fv = fbuf[fi]; if (fv === fv && isFinite(fv) && fv !== nodata) { if (fv < fmin) fmin = fv; if (fv > fmax) fmax = fv; } }
+  for (let fi = 0; fi < fbuf.length; fi++) { const fv = fbuf[fi]; if (fv === fv && Number.isFinite(fv) && fv !== nodata) { if (fv < fmin) fmin = fv; if (fv > fmax) fmax = fv; } }
   if (!(fmin <= fmax)) { fmin = 0; fmax = 1; }
   else if (fmin >= 0 && fmax <= 1) { fmin = 0; fmax = 1; }
   const fspan = fmax > fmin ? fmax - fmin : 1;
   for (let fj = 0; fj < fbuf.length; fj++) {
     const fw = fbuf[fj];
-    if (!(fw === fw) || !isFinite(fw) || fw === nodata) { samples[fj] = 0; continue; }
+    if (!(fw === fw) || !Number.isFinite(fw) || fw === nodata) { samples[fj] = 0; continue; }
     const ft = (fw - fmin) / fspan;
     samples[fj] = ft <= 0 ? 0 : ft >= 1 ? 255 : Math.round(ft * 255);
   }

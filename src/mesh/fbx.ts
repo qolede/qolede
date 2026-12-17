@@ -158,7 +158,7 @@ function parseAscii(text: string): FNode {
     if (!cur) continue;
     if (tok[0] === '*') { cur.props.push('*' + tok.slice(1)); continue; }
     const num = Number(tok);
-    if (tok !== '' && !isNaN(num)) {
+    if (tok !== '' && !Number.isNaN(num)) {
       if (/^-?\d{16,}$/.test(tok)) cur.props.push(BigInt(tok)); else cur.props.push(num);
     } else cur.props.push(tok);
   }
@@ -244,7 +244,7 @@ const vec3 = (m: Props, k: string, d: [number, number, number]): [number, number
   const a = v.slice(0, 3).map(Number);
   return a.every(isFinite) ? (a as [number, number, number]) : d;
 };
-const num = (m: Props, k: string, d: number): number => { const v = m.get(k); const x = v ? Number(v[0]) : NaN; return isFinite(x) ? x : d; };
+const num = (m: Props, k: string, d: number): number => { const v = m.get(k); const x = v ? Number(v[0]) : NaN; return Number.isFinite(x) ? x : d; };
 
 function eulerMatrix(r: [number, number, number], order: number): Mat4 {
   const X = rotX(r[0]), Y = rotY(r[1]), Z = rotZ(r[2]);
@@ -445,7 +445,7 @@ export async function readFbx(bytes: Uint8Array, onProgress?: Progress): Promise
       const own = readProps(t.node);
       const pair = (name: string): [number, number] | null => {
         const v = kid(t.node, name)?.props ?? [];
-        return v.length >= 2 && v.slice(0, 2).every((x) => typeof x === 'number' && isFinite(x)) ? [v[0] as number, v[1] as number] : null;
+        return v.length >= 2 && v.slice(0, 2).every((x) => typeof x === 'number' && Number.isFinite(x)) ? [v[0] as number, v[1] as number] : null;
       };
       const ms = own.has('Scaling') ? null : pair('ModelUVScaling'), mt = own.has('Translation') ? null : pair('ModelUVTranslation');
       if (ms) sc = [ms[0], ms[1], 1];

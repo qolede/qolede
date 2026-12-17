@@ -342,7 +342,7 @@ function cadMbcsDecoder(n: string) {
 //   書式の外し方 (\P・\H…; など) と decodeCadTextCodes (\S・\U+ など) が、字としての \ の後ろを書式と読み違えないように
 const MT_BS = '\uFDD0', MT_LB = '\uFDD1', MT_RB = '\uFDD2';
 export function mtextEscapes(s: string) {
-  return s.indexOf('\\') < 0 ? s : s.replace(/\\([\\{}])/g, (_m: string, c: string) => (c === '\\' ? MT_BS : c === '{' ? MT_LB : MT_RB));
+  return !s.includes('\\') ? s : s.replace(/\\([\\{}])/g, (_m: string, c: string) => (c === '\\' ? MT_BS : c === '{' ? MT_LB : MT_RB));
 }
 export function mtextUnescape(s: string) {
   return /[\uFDD0-\uFDD2]/.test(s) ? s.replace(/[\uFDD0-\uFDD2]/g, (c: string) => (c === MT_BS ? '\\' : c === MT_LB ? '{' : '}')) : s;
@@ -580,7 +580,7 @@ export class PaperLayout { // mathacad/model/PaperLayout.java
     if (!this.hasPaperSize()) return null;
     const w = this.effectiveWidthMm(),
       h = this.effectiveHeightMm();
-    if (!(w > 0 && h > 0) || !isFinite(w) || !isFinite(h)) return null;
+    if (!(w > 0 && h > 0) || !Number.isFinite(w) || !Number.isFinite(h)) return null;
     // 用紙幅・高さ (mm) を用紙空間の単位へ直す係数。
     // 【修正 0.139】0=inch とそれ以外、の 2 分岐にしていたため、
     // 2=pixel が mm の側に紛れ込んでいた。pixel は 1 単位が何 mm かが
@@ -1135,8 +1135,8 @@ export class CadDimension extends CadEntity { // mathacad/model/entity/CadDimens
     // という推定値を使っていたため、寸法線から離れた位置に文字を置く図面
     // (C0DF016Z.SFC の「遠心ボックス-D600 L=19.5m」等)で文字が10倍規模に
     // 巨大化していた。実測値を保持して描画側で使う。
-    this.txtH = (typeof textHeight === 'number' && isFinite(textHeight) && textHeight > 0) ? textHeight : NaN;
-    this.txtRot = (typeof textRotDeg === 'number' && isFinite(textRotDeg)) ? textRotDeg : NaN;
+    this.txtH = (typeof textHeight === 'number' && Number.isFinite(textHeight) && textHeight > 0) ? textHeight : NaN;
+    this.txtRot = (typeof textRotDeg === 'number' && Number.isFinite(textRotDeg)) ? textRotDeg : NaN;
   }
   textHeight() {
     return this.txtH;

@@ -69,7 +69,7 @@ export const SxfAttrPick = {
           if (!g) continue;
           g.ents.push(x);
           const eb = x.bounds();
-          if (isFinite(eb.minX) && isFinite(eb.maxX)) g.box = g.box ? g.box.expand(eb) : eb;
+          if (Number.isFinite(eb.minX) && Number.isFinite(eb.maxX)) g.box = g.box ? g.box.expand(eb) : eb;
         }
       }
     } finally { DocumentPostProcessor.placements = prev; }
@@ -91,7 +91,7 @@ export const SxfAttrPick = {
       return m;
     }
     const b = e.bounds();
-    if (!isFinite(b.minX)) return Infinity;
+    if (!Number.isFinite(b.minX)) return Infinity;
     return Math.hypot(Math.max(b.minX - x, 0, x - b.maxX), Math.max(b.minY - y, 0, y - b.maxY));
   },
   /** 押した点から tol (図面の単位) までの図形を持つグループのうち、いちばん近いもの (同じ近さなら小さいグループ)。無ければ null */

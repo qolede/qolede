@@ -35,7 +35,7 @@ function readClr(el: Element | null): ThemeFill & { scheme: string | null } {
   else if (c.localName === 'schemeClr') { const v = ooxmlAttr(c, 'val') || ''; if (v === 'phClr') out.ph = true; else out.scheme = v; }
   for (let m = c.firstElementChild; m; m = m.nextElementSibling) {
     const v = Number(ooxmlAttr(m, 'val')) / 100000;
-    if (!isFinite(v)) continue;
+    if (!Number.isFinite(v)) continue;
     if (m.localName === 'tint') out.tint = v;
     else if (m.localName === 'shade') out.shade = v;
   }

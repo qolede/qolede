@@ -73,7 +73,7 @@ export function pathLength(p: V3[], closed = false): { len3: number; lenH: numbe
 }
 
 /** 数を 3 桁 (mm) までの文字にする */
-export const fmtPointLen = (v: number, digits = 3) => isFinite(v) ? v.toLocaleString('ja-JP', { maximumFractionDigits: digits, minimumFractionDigits: 0 }) : '—';
+export const fmtPointLen = (v: number, digits = 3) => Number.isFinite(v) ? v.toLocaleString('ja-JP', { maximumFractionDigits: digits, minimumFractionDigits: 0 }) : '—';
 
 export interface MeasureResult { kind: MeasureKind; pts: number[][]; values: [string, string][]; }
 

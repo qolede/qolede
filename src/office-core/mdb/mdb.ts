@@ -59,7 +59,7 @@ function withBuffer<T>(f: () => T): T {
 const pad = (n: number, w = 2) => String(n).padStart(w, '0');
 /** 日付は mdb-reader が UTC の時刻として返す (Access の日付は時差を持たない) ので、UTC の値をそのまま書く */
 export function mdbDateText(d: Date): string {
-  if (isNaN(d.getTime())) return '';
+  if (Number.isNaN(d.getTime())) return '';
   const day = d.getUTCFullYear() + '/' + pad(d.getUTCMonth() + 1) + '/' + pad(d.getUTCDate());
   const h = d.getUTCHours(), m = d.getUTCMinutes(), s = d.getUTCSeconds();
   return h || m || s ? day + ' ' + pad(h) + ':' + pad(m) + ':' + pad(s) : day;

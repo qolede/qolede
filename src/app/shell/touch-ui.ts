@@ -1200,7 +1200,7 @@ const TouchUi_ = {
             b.hidden = text ? !tv : (tv || (cad && v === '1'));
             if (v === 'rl' || v === 'rr') b.hidden = !(dock.classList.contains('rot-in-menu') && ViewCmd.rotation() !== null);
             b.disabled = !!(o && o.disabled);
-            if (!tv && !isNaN(Number(v)) && v !== '1') b.textContent = (cad ? '全体の ' : '') + Math.round(Number(v) * 100) + '%';
+            if (!tv && !Number.isNaN(Number(v)) && v !== '1') b.textContent = (cad ? '全体の ' : '') + Math.round(Number(v) * 100) + '%';
           });
           // 区切りは、前後に見える項目があるときだけ
           menu.querySelectorAll('.zm-sep').forEach((sp: any) => {

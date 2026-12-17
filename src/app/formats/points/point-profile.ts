@@ -176,7 +176,7 @@ export class ProfileView {
     const b = this.band, W = this.cv.clientWidth || 1, H = this.cv.clientHeight || 1;
     let lo = Infinity, hi = -Infinity;
     if (b) for (let k = 0; k < b.n; k++) { const z = b.z[k]; if (z < lo) lo = z; if (z > hi) hi = z; }
-    if (!isFinite(lo)) { lo = 0; hi = 1; }
+    if (!Number.isFinite(lo)) { lo = 0; hi = 1; }
     // 飛び点 (空中のノイズなど) で図が潰れないよう、上と下の 0.5% を除いた高さに合わせる
     if (b && b.n > 200) { const r = percentileRange(b.z, b.n, 1, 0, lo, hi, 0.005, 0.005); if (r) { const m = (r[1] - r[0]) * 0.08; lo = Math.max(lo, r[0] - m); hi = Math.min(hi, r[1] + m); } }
     const zr = Math.max(hi - lo, 1e-3), tr = Math.max(this.L, 1e-3);
@@ -277,7 +277,7 @@ export class ProfileView {
         const [t] = this.toWorld(x, 0);
         if (t < 0 || t > this.L) { pen = false; continue; }
         const z = sf(t);
-        if (!isFinite(z)) { pen = false; continue; }
+        if (!Number.isFinite(z)) { pen = false; continue; }
         const [, y] = this.toScreen(t, z);
         if (pen) c.lineTo(x, y); else c.moveTo(x, y);
         pen = true;

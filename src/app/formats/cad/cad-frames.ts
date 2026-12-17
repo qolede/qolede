@@ -20,7 +20,7 @@ interface Seg { a: number; b: number; c: number }           // 横: x は a〜b�
 export function findFrames(ents: Iterable<CadEntity>, ext: FrameBox): FrameBox[] {
   const W = ext[2] - ext[0], H = ext[3] - ext[1];
   const big = Math.max(W, H);
-  if (!(big > 0) || !isFinite(big)) return [];
+  if (!(big > 0) || !Number.isFinite(big)) return [];
   const minSide = big * 0.015, tol = big * 0.0006;
   const near = (a: number, b: number) => Math.abs(a - b) <= tol;
   const rects: FrameBox[] = [], hs: Seg[] = [], vs: Seg[] = [], centers: number[] = [];

@@ -204,7 +204,7 @@ const LINE_TYPES: Record<string, number[]> = {
 function quatAxes(d: DataView, o: number): [number, number, number, number] {
   let w = d.getFloat64(o, true), x = d.getFloat64(o + 8, true), y = d.getFloat64(o + 16, true), z = d.getFloat64(o + 24, true);
   const n = Math.hypot(w, x, y, z);
-  if (!(n > 1e-9) || !isFinite(n)) return [1, 0, 0, 1];
+  if (!(n > 1e-9) || !Number.isFinite(n)) return [1, 0, 0, 1];
   w /= n; x /= n; y /= n; z /= n;
   return [1 - 2 * (y * y + z * z), 2 * (x * y + z * w), 2 * (x * y - z * w), 1 - 2 * (x * x + z * z)];
 }
@@ -252,7 +252,7 @@ function dimTexts(o: V8Obj): { upper: string | null; lower: string[] | null } {
 }
 /** 【追加 0.3232】測った長さ (マスター単位) を、小数 4 桁までで書く (末尾の 0 は落とす) */
 function fmtDimValue(v: number) {
-  return isFinite(v) ? String(Number(v.toFixed(4))) : '';
+  return Number.isFinite(v) ? String(Number(v.toFixed(4))) : '';
 }
 
 // DGN V8 のモデル 1 つの要素を図形にする (要素の型ごとの関数。共有セル・塗りの穴・隠した要素の扱いを持つ)
@@ -306,10 +306,10 @@ class ModelReader {
     for (let k = 0; k < n; k++) {
       const q = 0x130 + k * 0x30, p = this.pt(d, q);
       const v = [d.getFloat64(q + 0x18, true), d.getFloat64(q + 0x20, true)];
-      if (!isFinite(p[0]) || !isFinite(p[1]) || !v.every(isFinite)) return false;
+      if (!Number.isFinite(p[0]) || !Number.isFinite(p[1]) || !v.every(isFinite)) return false;
       pts.push(p); vals.push(v);
     }
-    const props = this.props(o), u = (off: number) => { const v = d.getFloat64(off, true) * this.scale * this.xfScale(); return isFinite(v) && v > 0 ? v : 0; };
+    const props = this.props(o), u = (off: number) => { const v = d.getFloat64(off, true) * this.scale * this.xfScale(); return Number.isFinite(v) && v > 0 ? v : 0; };
     const arrowL = u(0xe8), arrowW = u(0xf0) || arrowL / 3;
     if (kind === 0x35) {   // 引出線つきの注記: 点を結び、1 つ目の点に矢印 (文字は別の文字の要素)
       this.poly(pts, false, props);
@@ -439,7 +439,7 @@ class ModelReader {
   }
   /** 【追加 0.1114】閉じた形の塗り。穴の印があれば、同じセルの塗った形に輪として足す (塗った形が無ければ、塗りの属性があるときだけ塗る) */
   fillLoop(o: V8Obj, pts: Xy[], inCell: boolean) {
-    const loop = pts.filter(p => isFinite(p[0]) && isFinite(p[1])).map(p => new Point2D(p[0], p[1]));
+    const loop = pts.filter(p => Number.isFinite(p[0]) && Number.isFinite(p[1])).map(p => new Point2D(p[0], p[1]));
     if (loop.length < 3) return;
     const hole = (u32(o.bytes, 0x28) & PROP_HOLE) !== 0;
     if (hole && inCell && this.fillTarget) { this.fillTarget.boundariesArr.push(loop); return; }
@@ -450,7 +450,7 @@ class ModelReader {
     if (inCell && !hole) this.fillTarget = h;
   }
   poly(pts: Xy[], closed: boolean, props: EntityProperties) {
-    const c = pts.filter(p => isFinite(p[0]) && isFinite(p[1]));
+    const c = pts.filter(p => Number.isFinite(p[0]) && Number.isFinite(p[1]));
     if (c.length >= 2) this.out.push(new CadPolyline(c.map(p => new CadPolyline.Vertex(new Point2D(p[0], p[1]))), closed, props));
   }
   vertices(d: DataView, three: boolean, byteLen: number) {
@@ -558,11 +558,11 @@ class ModelReader {
     let str = '';
     if (type === 1) str = decodeDgn8Text(raw);
     else if (type === 3 && len >= 4) str = String(d.getInt32(0x140, true));
-    else if (type === 4 && len >= 8) { const v = d.getFloat64(0x140, true); str = isFinite(v) ? String(Number(v.toPrecision(12))) : ''; }   // 実数の端数の誤差 (0.30000000000000004 など) を落とす
+    else if (type === 4 && len >= 8) { const v = d.getFloat64(0x140, true); str = Number.isFinite(v) ? String(Number(v.toPrecision(12))) : ''; }   // 実数の端数の誤差 (0.30000000000000004 など) を落とす
     if (!str.trim()) return;
     const hm = d.getFloat64(0xf8, true), wm = d.getFloat64(0xf0, true), m = this.xf;
     const h = hm * 6 / 1000 * this.scale * (m ? Math.hypot(m.b, m.d) : 1);
-    if (!(h > 0) || !isFinite(h)) { this.skipped.tags++; return; }
+    if (!(h > 0) || !Number.isFinite(h)) { this.skipped.tags++; return; }
     const org = this.pt(d, 0xa0), off = this.vec(d.getFloat64(0xb8, true) * this.scale, d.getFloat64(0xc0, true) * this.scale);
     const p: Xy = [org[0] + off[0], org[1] + off[1]];
     let rot: number;
@@ -574,7 +574,7 @@ class ModelReader {
     const j = u32(b, 0x130);
     let ha = 0, va = 0, at: Point2D | null = null;
     if (j <= 14 && j % 6 <= 2) { ha = Math.floor(j / 6); va = 3 - j % 6; at = new Point2D(p[0], p[1]); }
-    if (!isFinite(p[0]) || !isFinite(p[1]) || !isFinite(rot)) { this.skipped.tags++; return; }
+    if (!Number.isFinite(p[0]) || !Number.isFinite(p[1]) || !Number.isFinite(rot)) { this.skipped.tags++; return; }
     const t = new CadText(new Point2D(p[0], p[1]), h, str, rot * 180 / Math.PI, hm > 0 && wm > 0 ? wm / hm : 1, '', ha, va, at, false, this.props(o));
     t.literal = true;
     this.out.push(t);
@@ -673,7 +673,7 @@ class DgnV8Reader {
         const dv = new DataView(h.buffer, h.byteOffset, h.byteLength);
         const uor = off + 0xe8 <= h.length ? dv.getFloat64(off + 0xe0, true) : 1;
         const origin = off + 0xe0 <= h.length ? [dv.getFloat64(off + 0xc8, true), dv.getFloat64(off + 0xd0, true)] : [0, 0];
-        const scale = uor > 0 && isFinite(uor) ? 1 / uor : 1;
+        const scale = uor > 0 && Number.isFinite(uor) ? 1 / uor : 1;
         const is2d = (u32(h, off) & 0x00800000) !== 0;
         if (!dim || !is2d) dim = is2d ? 'V8 2D' : 'V8 3D (XY へ投影)';
         const m = new ModelReader(scale, origin.every(isFinite) ? origin : [0, 0], levels, used, defs);
@@ -717,7 +717,7 @@ class DgnV8Reader {
     const doc = new CadDocument(new CadHeader({}), layers, {}, entities, layouts, LINE_TYPES);
     let span = 0;
     for (const s of sheets) { const b = new CadDocument({}, {}, {}, s.ents, [], {}).bounds(); span = Math.max(span, b.width(), b.height()); }
-    (doc.header() as CadHeader).variables = { $DGNVERSION: dim, $MMPERUNIT: span > 0 && isFinite(span) ? 841 / span : 1, $LWPXPERMM: DGN_LW_PX_PER_MM, $LWPXBASEMM: DGN_LW_BASE_MM };
+    (doc.header() as CadHeader).variables = { $DGNVERSION: dim, $MMPERUNIT: span > 0 && Number.isFinite(span) ? 841 / span : 1, $LWPXPERMM: DGN_LW_PX_PER_MM, $LWPXBASEMM: DGN_LW_BASE_MM };
     return doc;
   }
 }

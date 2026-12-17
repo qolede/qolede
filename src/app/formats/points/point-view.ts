@@ -645,7 +645,7 @@ export const PointView = {
     const fromInputs = () => {
       const k = P.mode === 'inten' ? 100 : 1;
       const a = parseFloat(lo.value) / k, b = parseFloat(hi.value) / k;
-      if (!isFinite(a) || !isFinite(b)) return;
+      if (!Number.isFinite(a) || !Number.isFinite(b)) return;
       setRange(a <= b ? [a, b] : [b, a]);
     };
     lo.addEventListener('change', fromInputs); hi.addEventListener('change', fromInputs);

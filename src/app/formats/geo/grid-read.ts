@@ -271,7 +271,7 @@ export const GridRead = {
     // 大きな値の並びでも配列を作り過ぎないよう、区切りを順に探す
     const len = body.length;
     let p = 0;
-    const isSep = ts ? (c: string) => ts.indexOf(c) >= 0 || c <= ' ' : (c: string) => c <= ' ';
+    const isSep = ts ? (c: string) => ts.includes(c) || c <= ' ' : (c: string) => c <= ' ';
     while (p < len) {
       while (p < len && isSep(body[p])) p++;
       if (p >= len) break;
@@ -365,7 +365,7 @@ function xyzOfLine(line: string, idCol: boolean | null): number[] | null {
   let lead = 0;
   for (const s of tok) { if (isNumTok(s)) n.push(Number(s)); else if (!n.length) lead++; else break; }
   if (n.length < 3) return null;
-  const skip = idCol === null ? (n.length === 4 && lead === 0 && /^\d+$/.test(tok[0]) && tok.slice(1, 4).some(x => x.indexOf('.') >= 0)) : idCol;
+  const skip = idCol === null ? (n.length === 4 && lead === 0 && /^\d+$/.test(tok[0]) && tok.slice(1, 4).some(x => x.includes('.'))) : idCol;
   return skip && n.length >= 4 ? [n[1], n[2], n[3]] : [n[0], n[1], n[2]];
 }
 
@@ -450,7 +450,7 @@ export class XyzGrid {
     if (this.idCol === null) {
       // 先頭が小数点の無い整数で、残り 3 つのどれかに小数点があれば、先頭は通し番号の列
       const t = l.trim().split(/[\s,;]+/).filter(isNumTok);
-      if (t.length >= 4) this.idCol = t.length === 4 && /^\d+$/.test(t[0]) && t.slice(1).some(x => x.indexOf('.') >= 0);
+      if (t.length >= 4) this.idCol = t.length === 4 && /^\d+$/.test(t[0]) && t.slice(1).some(x => x.includes('.'));
       else if (t.length === 3) this.idCol = false;
     }
     const skip = this.idCol === null ? false : this.idCol;

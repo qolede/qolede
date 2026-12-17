@@ -258,8 +258,8 @@ export class SxfFeatureParser {
           case 'width_feature':
             if (f.params.length >= 1) {
               const w = SxfFeatureParser.parseDouble(f.params[0]);
-              if (w > 0 && isFinite(w)) usedWidths.push(w);
-              if (w > 0 && isFinite(w) && !SxfConstants.LINE_WIDTHS.some(v => Math.abs(v - w) < 1e-6)) SxfConstants.userWidths[++userWidthNo] = w;
+              if (w > 0 && Number.isFinite(w)) usedWidths.push(w);
+              if (w > 0 && Number.isFinite(w) && !SxfConstants.LINE_WIDTHS.some(v => Math.abs(v - w) < 1e-6)) SxfConstants.userWidths[++userWidthNo] = w;
             }
             break;
           case 'drawing_sheet_feature':
@@ -297,7 +297,7 @@ export class SxfFeatureParser {
               let name, layerIdx;
               let shown = true;
               const parsedIdx = parseInt(p0, 10);
-              if (!isNaN(parsedIdx) && String(parsedIdx) === p0.trim()) {
+              if (!Number.isNaN(parsedIdx) && String(parsedIdx) === p0.trim()) {
                 layerIdx = parsedIdx;
                 name = p1;
               } else {
@@ -605,7 +605,7 @@ export class SxfFeatureParser {
         let b = null;
         for (const e of ents) {
           const eb = e.bounds();
-          if (!isFinite(eb.minX) || !isFinite(eb.minY)) continue;
+          if (!Number.isFinite(eb.minX) || !Number.isFinite(eb.minY)) continue;
           b = b ? b.expand(eb) : eb;
         }
         if (b && (b.minX < -marginX || b.minY < -marginY ||
@@ -626,7 +626,7 @@ export class SxfFeatureParser {
     const JIS: Record<number, [number, number]> = { 0: [841, 1189], 1: [594, 841], 2: [420, 594], 3: [297, 420], 4: [210, 297] };
     const a = JIS[type];
     if (a) return orient === 0 ? [a[0], a[1]] : [a[1], a[0]];
-    return [w > 0 && isFinite(w) ? w : 0, h > 0 && isFinite(h) ? h : 0];
+    return [w > 0 && Number.isFinite(w) ? w : 0, h > 0 && Number.isFinite(h) ? h : 0];
   }
   // 【変更 0.974】文字要素 (文字列・X・Y・高さ・幅・間隔・回転角・スラント角・配置基点・書出し方向の 10 個) を i 番目から読む。
   // 文字フィーチャ (text_string_feature の 3 番目から) と、寸法・引出線・バルーンの文字 (後ろの 10 個) で同じものを使う。
@@ -638,7 +638,7 @@ export class SxfFeatureParser {
       if (!str) return null;
       const x = SxfFeatureParser.parseDouble(ps[i + 1]);
       const y = SxfFeatureParser.parseDouble(ps[i + 2]);
-      if (!isFinite(x) || !isFinite(y)) return null;
+      if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
       const angleDeg = ps.length > i + 6 ? SxfFeatureParser.parseDouble(ps[i + 6]) || 0 : 0;
       // 【修正 0.103】text_string_feature のパラメータは
       //   [0]レイヤ [1]色 [2]フォント [3]文字列 [4]X [5]Y [6]文字高
@@ -669,14 +669,14 @@ export class SxfFeatureParser {
       const t = new CadText(new Point2D(x, y), h, str, angleDeg, 1.0, '', ha, va, new Point2D(x, y), isVert,
         SxfConstants.propsForEntity(layer, color, 1, 1, layerNames, userColors));
       // 文字列長(図面上で占めるべき長さ[mm])を保持し、描画側で等幅組版に使う。
-      if (isFinite(fitLen) && fitLen > 0) t.fitW = fitLen;
+      if (Number.isFinite(fitLen) && fitLen > 0) t.fitW = fitLen;
       t.literal = true;   // 【追加 0.475】書式の除去をしない (SXF・JWW の文字)
       // 文字間隔([8])。「元設計図」のように字間を空けた表題文字で必要。
       const fitSp = ps.length > i + 5 ? SxfFeatureParser.parseDouble(ps[i + 5]) : 0;
-      if (isFinite(fitSp) && fitSp !== 0) t.fitSp = fitSp;
+      if (Number.isFinite(fitSp) && fitSp !== 0) t.fitSp = fitSp;
       // 【追加 0.974】スラント角 (度。0 が垂直で、反時計回りが負 = 右へ傾くのが正)。0.973 までは読まず、斜体の文字がまっすぐ出た
       const slant = ps.length > i + 7 ? SxfFeatureParser.parseDouble(ps[i + 7]) : 0;
-      if (isFinite(slant) && Math.abs(slant) > 1e-9 && Math.abs(slant) < 90) t.oblique = slant;
+      if (Number.isFinite(slant) && Math.abs(slant) > 1e-9 && Math.abs(slant) < 90) t.oblique = slant;
       // 【追加 0.974】文字フォント (text_font_feature の定義の順に 1 から)。名前を持たせる (描くときは今までどおり MS ゴシック。実装規約 1-3 (1))
       const fn = SxfFeatureParser.fontNames[font - 1];
       if (fn) t.style = fn;
@@ -703,7 +703,7 @@ export class SxfFeatureParser {
     const I = (k: number) => SxfFeatureParser.parseInt(ps[k]);
     const D = (k: number) => SxfFeatureParser.parseDouble(ps[k]);
     const P = (k: number) => new Point2D(D(k), D(k + 1));
-    const ok = (p: Point2D) => isFinite(p.x) && isFinite(p.y);
+    const ok = (p: Point2D) => Number.isFinite(p.x) && Number.isFinite(p.y);
     const props = () => SxfConstants.propsForEntity(I(0), I(1), I(2), I(3), layerNames, userColors);
     // 文字要素は後ろの 10 個。その前がフォント、さらに前が文字の有無
     // 【変更 0.4171】寸法値の有無 (flg) の位置 kf をフィーチャごとに決めて読む。0.4170 までは後ろから数えていたので、仕様に無い「文字の引数を省いた」記述
@@ -836,7 +836,7 @@ export class SxfFeatureParser {
     if (n === 'externally_defined_symbol_feature' && ps.length >= 8) {
       // layer, color_flag, color, name, x, y, angle, scale。形を持たないので、名前を中央に小さな文字で置く (実装規約 1-10 (1))
       const x = D(4), y = D(5);
-      if (!isFinite(x) || !isFinite(y)) return null;
+      if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
       const color = I(1) === 1 ? I(2) : 1;
       return [SxfFeatureParser.symbolNameText(SxfFeatureParser.unquote(ps[3]), x, y, SxfConstants.propsForEntity(I(0), color, 1, 1, layerNames, userColors))];
     }
@@ -1013,7 +1013,7 @@ export class SxfFeatureParser {
     s = SxfFeatureParser.stripQuotes(s.trim());
     if (s.startsWith('(')) s = s.slice(1);
     if (s.endsWith(')')) s = s.slice(0, -1);
-    return s.split(',').map(p => parseFloat(p.trim())).filter(v => !isNaN(v));
+    return s.split(',').map(p => parseFloat(p.trim())).filter(v => !Number.isNaN(v));
   }
   // -------------------------------------------------------------------------------------------------
   static parseIntList(s: string) {
@@ -1033,7 +1033,7 @@ export class SxfFeatureParser {
   // -------------------------------------------------------------------------------------------------
   static resolveLayerCode(layerStr: string, layerNames: Record<string, string>) {
     const n = parseInt(layerStr);
-    if (!isNaN(n)) return n;
+    if (!Number.isNaN(n)) return n;
     for (const code in layerNames) {
       if (layerNames[code] === layerStr) return parseInt(code);
     }

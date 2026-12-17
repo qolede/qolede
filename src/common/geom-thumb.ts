@@ -37,7 +37,7 @@ export function renderGeomThumb(batches: GeomBatchLike[], size: number): ThumbPi
     for (let i = 0; i < b.nV; i++) {
       const p = i * (VB / 4);
       const x = f[p], y = f[p + 1], z = f[p + 2];
-      if (!(isFinite(x) && isFinite(y) && isFinite(z))) { v[i * 3] = NaN; continue; }
+      if (!(Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(z))) { v[i * 3] = NaN; continue; }
       view(x, y, z, v, i * 3);
       const a = v[i * 3], c = v[i * 3 + 1];
       if (a < lo0) lo0 = a; if (a > hi0) hi0 = a;
@@ -150,7 +150,7 @@ export function renderPointsThumb(pos: Float32Array, n: number, col: Uint8Array 
   let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity, m = 0;
   for (let i = 0; i < n; i++) {
     const x = pos[i * 3], y = pos[i * 3 + 1], z = pos[i * 3 + 2];
-    if (!(isFinite(x) && isFinite(y) && isFinite(z))) continue;
+    if (!(Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(z))) continue;
     if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; if (z < z0) z0 = z; if (z > z1) z1 = z;
     m++;
   }
@@ -165,7 +165,7 @@ export function renderPointsThumb(pos: Float32Array, n: number, col: Uint8Array 
   const dot = Math.max(1, Math.min(6, Math.round(S / Math.sqrt(m) * 0.5)));   // 点が少ないほど大きく (格子に並んだ点が粒にならないよう)
   for (let i = 0; i < n; i++) {
     const x = pos[i * 3], y = pos[i * 3 + 1], z = pos[i * 3 + 2];
-    if (!(isFinite(x) && isFinite(y) && isFinite(z))) continue;
+    if (!(Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(z))) continue;
     const px = Math.floor(ox + x * k), py = Math.floor(oy - y * k);
     let r: number, g: number, b: number;
     if (col) { r = col[i * 3]; g = col[i * 3 + 1]; b = col[i * 3 + 2]; }

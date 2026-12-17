@@ -18,7 +18,7 @@ const isWhite = (c: number[] | null) => !!c && c[0] >= 250 && c[1] >= 250 && c[2
 // ---- 小さな XML の読み手 (Worker には DOMParser が無い) --------------------------------------------
 export interface XmlTag { name: string; attrs: Record<string, string>; open: boolean; close: boolean; }
 // 【変更 0.604】0x10FFFF を超える数値参照 (&#99999999;) は元の文字のまま残す。fromCodePoint が投げて XML 全体を読めなかった (コードレビュー_0602 の X1)
-const unescapeXml = (s: string) => s.indexOf('&') < 0 ? s : s.replace(/&(#x[0-9a-fA-F]+|#\d+|amp|lt|gt|quot|apos);/g, (whole: string, e: string) =>
+const unescapeXml = (s: string) => !s.includes('&') ? s : s.replace(/&(#x[0-9a-fA-F]+|#\d+|amp|lt|gt|quot|apos);/g, (whole: string, e: string) =>
   e === 'amp' ? '&' : e === 'lt' ? '<' : e === 'gt' ? '>' : e === 'quot' ? '"' : e === 'apos' ? "'" :
     xmlCodePoint(e, whole));
 function xmlCodePoint(e: string, whole: string) {
@@ -72,7 +72,7 @@ export class Builder {   // 【変更 0.812】試験から使うので export
   }
   poly(xy: number[], closed: boolean, props: EntityProperties) {
     const v = [];
-    for (let i = 0; i + 1 < xy.length; i += 2) if (isFinite(xy[i]) && isFinite(xy[i + 1])) v.push(new CadPolyline.Vertex(new Point2D(xy[i], xy[i + 1])));
+    for (let i = 0; i + 1 < xy.length; i += 2) if (Number.isFinite(xy[i]) && Number.isFinite(xy[i + 1])) v.push(new CadPolyline.Vertex(new Point2D(xy[i], xy[i + 1])));
     if (v.length >= 2) this.entities.push(new CadPolyline(v, closed, props));
   }
   fill(loops: number[][], props: EntityProperties) {
@@ -253,7 +253,7 @@ async function readPackage(buffer: ArrayBuffer, version: string) {
         const res: Res[] = [];
         for (const t of xmlTags(decodeXmlBytes(await ar.read(desc.href)))) {
           if (!t.open) continue;
-          if (t.name === 'Page') { if (isFinite(Number(t.attrs.plotOrder)) && t.attrs.plotOrder) sh.order = Number(t.attrs.plotOrder); if (t.attrs.name) sh.name = t.attrs.name; }
+          if (t.name === 'Page') { if (Number.isFinite(Number(t.attrs.plotOrder)) && t.attrs.plotOrder) sh.order = Number(t.attrs.plotOrder); if (t.attrs.name) sh.name = t.attrs.name; }
           else if (t.name === 'Paper') { sh.w = Number(t.attrs.width) || 0; sh.h = Number(t.attrs.height) || 0; sh.unit = (t.attrs.units || 'mm').toLowerCase(); }
           else if (t.name.endsWith('Resource') && t.attrs.href) res.push(resOf(t.attrs));
         }

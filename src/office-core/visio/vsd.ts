@@ -435,7 +435,7 @@ function fieldText(f: FieldRaw, base: FieldRaw | undefined): string {
   }
   if (isDate) {   // 1899-12-30 からの日数
     const d = new Date(Math.round((v - 25569) * 86400000));
-    if (isNaN(d.getTime())) return '';
+    if (Number.isNaN(d.getTime())) return '';
     const p2 = (n: number) => String(n).padStart(2, '0');
     const day = d.getUTCFullYear() + '/' + p2(d.getUTCMonth() + 1) + '/' + p2(d.getUTCDate());
     return isTime ? day + ' ' + p2(d.getUTCHours()) + ':' + p2(d.getUTCMinutes()) : day;

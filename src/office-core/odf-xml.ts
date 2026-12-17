@@ -51,7 +51,7 @@ export function odfLenPx(s: string | null | undefined): number | null {
   const m = /^\s*(-?[\d.]+(?:[eE][-+]?\d+)?)\s*(in|cm|mm|pt|pc|px)?\s*$/.exec(s);
   if (!m) return null;
   const v = Number(m[1]);
-  if (!isFinite(v)) return null;
+  if (!Number.isFinite(v)) return null;
   switch (m[2] || 'pt') {
     case 'in': return v * 96;
     case 'cm': return v * 96 / 2.54;

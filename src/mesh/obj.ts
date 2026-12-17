@@ -54,8 +54,8 @@ export function parseMapArgs(rest: string): { name: string; s: number[]; o: numb
     i++;
     while (args.length < hi && i < tk.length - 1 && (args.length < lo || /^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(tk[i]))) args.push(tk[i++]);
     const nums = args.map(Number);
-    if (opt === '-s') r.s = [isFinite(nums[0]) ? nums[0] : 1, isFinite(nums[1]) ? nums[1] : 1];
-    else if (opt === '-o') r.o = [isFinite(nums[0]) ? nums[0] : 0, isFinite(nums[1]) ? nums[1] : 0];
+    if (opt === '-s') r.s = [Number.isFinite(nums[0]) ? nums[0] : 1, Number.isFinite(nums[1]) ? nums[1] : 1];
+    else if (opt === '-o') r.o = [Number.isFinite(nums[0]) ? nums[0] : 0, Number.isFinite(nums[1]) ? nums[1] : 0];
     else if (opt === '-clamp') r.clamp = /^on$/i.test(args[0] || '');
   }
   r.name = tk.slice(i).join(' ');
@@ -80,9 +80,9 @@ function parseMtl(text: string): Map<string, MtlMat> {
       if (!tex) { tex = { name: a.name, ...(a.clamp ? { wrap: [33071, 33071] as [number, number] } : {}) }; texByName.set(key, tex); }
       cur.map = { tex, uvXf: [a.s[0], a.o[0], a.s[1], a.o[1]] };
     }
-    else if (k === 'Kd' && t.length >= 4) { const c = [+t[1], +t[2], +t[3]]; if (c.every(v => isFinite(v))) cur.color = c.map(v => Math.min(1, Math.max(0, v))) as [number, number, number]; }
-    else if (k === 'd' && isFinite(+t[1])) cur.opacity = Math.min(1, Math.max(0, +t[1]));
-    else if (k === 'Tr' && isFinite(+t[1]) && cur.opacity === undefined) cur.opacity = Math.min(1, Math.max(0, 1 - +t[1]));
+    else if (k === 'Kd' && t.length >= 4) { const c = [+t[1], +t[2], +t[3]]; if (c.every(v => Number.isFinite(v))) cur.color = c.map(v => Math.min(1, Math.max(0, v))) as [number, number, number]; }
+    else if (k === 'd' && Number.isFinite(+t[1])) cur.opacity = Math.min(1, Math.max(0, +t[1]));
+    else if (k === 'Tr' && Number.isFinite(+t[1]) && cur.opacity === undefined) cur.opacity = Math.min(1, Math.max(0, 1 - +t[1]));
   }
   return out;
 }
@@ -165,7 +165,7 @@ export async function readObj(bytes: Uint8Array, onProgress?: Progress, mtlText?
           if (!colorVaries && C.length > 3 && (r !== C[0] || g !== C[1] || b !== C[2])) colorVaries = true;
         } else if (hasColors) C.push(1, 1, 1);
       } else if (c1 === 110 /* n */) { const t = line.trim().split(/\s+/); N.push(+t[1] || 0, +t[2] || 0, +t[3] || 0); }
-      else if (c1 === 116 /* t */) { vtCount++; const t = line.trim().split(/\s+/); const u0 = +t[1], v0 = +t[2]; VT.push(isFinite(u0) ? u0 : 0, isFinite(v0) ? v0 : 0); }
+      else if (c1 === 116 /* t */) { vtCount++; const t = line.trim().split(/\s+/); const u0 = +t[1], v0 = +t[2]; VT.push(Number.isFinite(u0) ? u0 : 0, Number.isFinite(v0) ? v0 : 0); }
       continue;
     }
     if (c0 === 102 /* f */ && (line.charCodeAt(1) === 32 || line.charCodeAt(1) === 9)) {
@@ -184,9 +184,9 @@ export async function readObj(bytes: Uint8Array, onProgress?: Progress, mtlText?
           const s2 = tok.indexOf('/', s1 + 1);
           if (s2 >= 0 && s2 + 1 < tok.length) { ni = parseInt(tok.slice(s2 + 1), 10); ni = ni < 0 ? nN + ni : ni - 1; }
           const tt = tok.slice(s1 + 1, s2 >= 0 ? s2 : undefined);
-          if (tt) { ti = parseInt(tt, 10); ti = !isFinite(ti) ? -1 : ti < 0 ? nT + ti : ti - 1; if (ti >= nT || ti < 0) ti = -1; }
+          if (tt) { ti = parseInt(tt, 10); ti = !Number.isFinite(ti) ? -1 : ti < 0 ? nT + ti : ti - 1; if (ti >= nT || ti < 0) ti = -1; }
         }
-        if (!isFinite(vi)) { ok = false; break; }
+        if (!Number.isFinite(vi)) { ok = false; break; }
         vi = vi < 0 ? nV + vi : vi - 1;
         if (vi < 0 || vi >= nV) { ok = false; break; }
         if (ni >= nN || ni < -1) ni = -1;

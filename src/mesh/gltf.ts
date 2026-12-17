@@ -258,7 +258,7 @@ export async function readGltf(bytes: Uint8Array, onProgress?: Progress, externa
     if (!tt) return null;
     const ox = +(tt.offset?.[0] ?? 0) || 0, oy = +(tt.offset?.[1] ?? 0) || 0, r = +(tt.rotation ?? 0) || 0;
     const sx = +(tt.scale?.[0] ?? 1), sy = +(tt.scale?.[1] ?? 1);
-    const c = Math.cos(r), s = Math.sin(r), kx = isFinite(sx) ? sx : 1, ky = isFinite(sy) ? sy : 1;
+    const c = Math.cos(r), s = Math.sin(r), kx = Number.isFinite(sx) ? sx : 1, ky = Number.isFinite(sy) ? sy : 1;
     // 拡張の決まり: T(offset) · R(rotation) · S(scale)。R は [cos sin; -sin cos]
     return [c * kx, s * ky, ox, -s * kx, c * ky, oy];
   };

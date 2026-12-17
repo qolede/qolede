@@ -94,7 +94,7 @@ function flatNums(nodes: Node[]): number[] {
     const top = stack[stack.length - 1];
     if (top.i >= top.list.length) { stack.pop(); continue; }
     const n = top.list[top.i++];
-    if (typeof n === 'string') { const v = Number(n); if (n !== '' && isFinite(v)) out.push(v); } else stack.push({ list: n, i: 0 });
+    if (typeof n === 'string') { const v = Number(n); if (n !== '' && Number.isFinite(v)) out.push(v); } else stack.push({ list: n, i: 0 });
   }
   return out;
 }

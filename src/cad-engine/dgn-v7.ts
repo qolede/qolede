@@ -79,7 +79,7 @@ export function tightenDgnArcs(ents: CadEntity[]) {
     return o;
   };
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-  const add = (x: number, y: number) => { if (isFinite(x) && isFinite(y)) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); } };
+  const add = (x: number, y: number) => { if (Number.isFinite(x) && Number.isFinite(y)) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); } };
   for (const e of ents) {
     if (e instanceof CadArc) for (const p of pts(e)) add(p[0], p[1]);
     else { const b = e.bounds(); add(b.minX, b.minY); add(b.maxX, b.maxY); }
@@ -193,7 +193,7 @@ export class DgnV7Reader {
     (doc.header() as CadHeader).variables = {
       $DGNVERSION: this.three ? 'V7 3D (XY へ投影)' : 'V7 2D',
       $DGNMASTERUNIT: unit,
-      $MMPERUNIT: span > 0 && isFinite(span) ? 841 / span : 1,
+      $MMPERUNIT: span > 0 && Number.isFinite(span) ? 841 / span : 1,
       $LWPXPERMM: DGN_LW_PX_PER_MM,
       $LWPXBASEMM: DGN_LW_BASE_MM
     };
@@ -254,7 +254,7 @@ export class DgnV7Reader {
     if (!parts) throw new Error('定義が無い: ' + DgnV7Reader.sharedCellName(r.bytes));
     const dv = new DataView(r.bytes.buffer, r.bytes.byteOffset, r.bytes.byteLength);
     const m = [76, 84, 92, 100].map(o => dgnReadVax(r.bytes, o));
-    if (m.some(v => !isFinite(v) || Math.abs(v) > 1e12)) throw new Error('変換の行列が壊れている');
+    if (m.some(v => !Number.isFinite(v) || Math.abs(v) > 1e12)) throw new Error('変換の行列が壊れている');
     const o = this.master(dv.getInt32(148, true), dv.getInt32(152, true), null);
     const xf: DgnXf = { ox: o[0], oy: o[1], a: m[0], b: m[1], c: m[2], d: m[3] };
     for (let i = 0; i < parts.length; i++) {
@@ -349,7 +349,7 @@ export class DgnV7Reader {
 
   // ---- 図形 --------------------------------------------------------------------------------------
   polyline(pts: Xy[], closed: boolean, props: EntityProperties) {
-    const clean = pts.filter(p => isFinite(p[0]) && isFinite(p[1]));
+    const clean = pts.filter(p => Number.isFinite(p[0]) && Number.isFinite(p[1]));
     if (clean.length < 2) return;
     this.out.push(new CadPolyline(clean.map(p => new CadPolyline.Vertex(new Point2D(p[0], p[1]))), closed, props));
   }

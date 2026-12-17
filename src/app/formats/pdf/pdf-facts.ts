@@ -129,7 +129,7 @@ export const PdfFacts = {
       }
       if (!r) return null;
       const w = r[2] - r[0], h = r[3] - r[1];
-      return w > 0 && h > 0 && isFinite(w) && isFinite(h) ? { w, h } : null;
+      return w > 0 && h > 0 && Number.isFinite(w) && Number.isFinite(h) ? { w, h } : null;
     };
     const own = (o: string) => o.replace(/\/Kids\s*\[[^\]]*\]/, '');   // 子の /Kids の配列を除いた、自分の辞書の値
     const rotOf = (t: string) => { const r = /\/Rotate\s+(-?\d+)/.exec(t); return r ? ((+r[1] % 360) + 360) % 360 : null; };

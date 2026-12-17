@@ -244,7 +244,7 @@ export const DataRead = {
   // JSON の誤りの場所 (行・桁) を探す。JSON.parse の知らせには場所が無いことがあるため、自前で頭から辿る
   jsonError(text: string, e: Error) {
     let i = 0;
-    const ws = () => { while (i < text.length && ' \t\r\n'.indexOf(text[i]) >= 0) i++; };
+    const ws = () => { while (i < text.length && ' \t\r\n'.includes(text[i])) i++; };
     const fail = (): never => { throw i; };
     const value = (): void => {
       ws();
@@ -269,7 +269,7 @@ export const DataRead = {
             i++;
             const n = text[i];
             if (n === 'u') { if (!/^[0-9a-fA-F]{4}$/.test(text.slice(i + 1, i + 5))) fail(); i += 4; }
-            else if (n === undefined || '"\\/bfnrt'.indexOf(n) < 0) fail();
+            else if (n === undefined || !'"\\/bfnrt'.includes(n)) fail();
           } else if (text[i] < ' ') fail();
         }
         if (i >= text.length) fail();

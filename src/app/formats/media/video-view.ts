@@ -20,7 +20,7 @@ const THUMB_WAIT_MS = 8000;  // 縮小画像: 読めない動画で一覧を止�
 
 /** 秒を 1:23・1:02:03 の形にする */
 export function formatDuration(sec: number) {
-  if (!isFinite(sec) || sec < 0) return '';
+  if (!Number.isFinite(sec) || sec < 0) return '';
   const s = Math.round(sec), h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, ss = String(s % 60).padStart(2, '0');
   return h ? h + ':' + String(m).padStart(2, '0') + ':' + ss : m + ':' + ss;
 }
@@ -141,7 +141,7 @@ export function drawVideoThumbnail(url: string, canvas: HTMLCanvasElement, px: n
     v.onerror = () => finish(false);
     v.onloadedmetadata = () => {
       if (stale() || !v.videoWidth) { finish(false); return; }
-      v.currentTime = isFinite(v.duration) ? Math.min(1, v.duration / 2) : 0;
+      v.currentTime = Number.isFinite(v.duration) ? Math.min(1, v.duration / 2) : 0;
     };
     v.onseeked = () => {
       if (stale()) { finish(false); return; }

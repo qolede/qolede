@@ -152,8 +152,8 @@
         const at = child.attributes[a];
         const nm = at.name.toLowerCase();
         const val = at.value == null ? '' : String(at.value);
-        let ok = (mdMode ? MD_ATTR : ALLOWED_ATTR).has(nm) || nm.indexOf(ALLOWED_DATA_PREFIX) === 0;
-        if (ok && nm.indexOf('on') === 0) ok = false;
+        let ok = (mdMode ? MD_ATTR : ALLOWED_ATTR).has(nm) || nm.startsWith(ALLOWED_DATA_PREFIX);
+        if (ok && nm.startsWith('on')) ok = false;
         if (ok && (nm === 'href' || nm === 'src')) ok = mdMode ? nm === 'href' && MD_URL_OK(val) : URL_OK(val.trim());
         if (ok && nm === 'style') ok = MD_STYLE_OK(val);
         if (!ok) child.removeAttribute(at.name);

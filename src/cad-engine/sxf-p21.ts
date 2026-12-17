@@ -270,8 +270,8 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
       const out: number[] = [];
       for (const p of inst.params) {
         // 【変更 0.3771】# の無い引数は飛ばし、引用符の無い引数は 1 字ずつ数字を拾う (正規表現は引用符のあるときだけ。同じ結果)
-        if (p.indexOf('#') < 0) continue;
-        if (p.indexOf("'") < 0) { hashRefs(p, out); continue; }
+        if (!p.includes('#')) continue;
+        if (!p.includes("'")) { hashRefs(p, out); continue; }
         const t = p.replace(/'(?:[^']|'')*'/g, '');
         for (const m of t.matchAll(/#(\d+)/g)) out.push(Number(m[1]));
       }
@@ -534,7 +534,7 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
         const gap = vec && vec.name === "VECTOR" && vec.params.length >= 3 ? Math.abs(parseFloat(vec.params[2])) : NaN;
         const at = points.get(this.parseRef(inst.params[3]));
         const ang = parseFloat(inst.params[5]) * 180 / Math.PI;
-        if (gap > 0 && at && isFinite(ang)) fillHatches.set(inst.id, [{ color: cs ? cs.color : "#000000", lineType: cs ? cs.lineType : "CONTINUOUS", widthMm: cs ? cs.widthMm : 0.25, x: at.x, y: at.y, gap, ang }]);
+        if (gap > 0 && at && Number.isFinite(ang)) fillHatches.set(inst.id, [{ color: cs ? cs.color : "#000000", lineType: cs ? cs.lineType : "CONTINUOUS", widthMm: cs ? cs.widthMm : 0.25, x: at.x, y: at.y, gap, ang }]);
       } else if (inst.name === "EXTERNALLY_DEFINED_HATCH_STYLE" && inst.params.length >= 1) {
         // 【追加 0.974】既定義ハッチングは Area_control (形の無い空白の領域。共通既定義要素編 1-6) だけ。描かない
         if (/area_control/i.test(String(inst.params[0]))) fillHatches.set(inst.id, []);
@@ -692,8 +692,8 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
           } else {
             let p1 = this.extractParamValue(inst.params[2]),
               p2 = this.extractParamValue(inst.params[3]);
-            if (isNaN(p1)) p1 = 0;
-            if (isNaN(p2)) p2 = lg.length;
+            if (Number.isNaN(p1)) p1 = 0;
+            if (Number.isNaN(p2)) p2 = lg.length;
             trimmedCurves.set(inst.id, [new Point2D(lg.start.x + lg.direction.x * p1, lg.start.y + lg.direction.y * p1), new Point2D(lg.start.x + lg.direction.x * p2, lg.start.y + lg.direction.y * p2)]);
           }
         } else if (ellipseGeoms.has(basisRef)) {
@@ -701,12 +701,12 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
           const eg = ellipseGeoms.get(basisRef);
           const at = (k: number) => {
             const v = this.extractParamValue(inst.params[k]);
-            if (!isNaN(v)) return v;
+            if (!Number.isNaN(v)) return v;
             const pt = points.get(this.extractRefFromTrim(inst.params[k]));
             return pt ? P21Ap202Parser.ellipseParamOf(eg, pt) : NaN;
           };
           const sa = at(2), ea = at(3), rev = (inst.params.length > 4 ? inst.params[4].trim() : '.T.') === '.F.';
-          if (!isNaN(sa) && !isNaN(ea)) {
+          if (!Number.isNaN(sa) && !Number.isNaN(ea)) {
             const arc = P21Ap202Parser.ellipseArc(eg.c, eg.deg, eg.a, eg.b, rev ? ea : sa, rev ? sa : ea, rev);
             if (arc) trimmedCurves.set(inst.id, arc);
           }
@@ -716,7 +716,7 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
           const nm = /^\s*([-+0-9.eE]+)\s*,\s*([-+0-9.eE]+)\s*$/.exec(P21Reader.unquote(inst.params[0]));
           const l0 = nm ? parseFloat(nm[1]) : this.extractParamValue(inst.params[2]), l1 = nm ? parseFloat(nm[2]) : this.extractParamValue(inst.params[3]);
           const dir = cl.dir >= 0 ? cl.dir : (inst.params.length > 4 && inst.params[4].trim() === '.F.' ? 1 : 0);
-          if (at && isFinite(l0) && isFinite(l1)) trimmedCurves.set(inst.id, { clo: [at.x, at.y, cl.A, dir, axisDetails.get(cl.axis)?.angleDeg || 0, l0, l1] });
+          if (at && Number.isFinite(l0) && Number.isFinite(l1)) trimmedCurves.set(inst.id, { clo: [at.x, at.y, cl.A, dir, axisDetails.get(cl.axis)?.angleDeg || 0, l0, l1] });
         } else if (circleGeoms.has(basisRef)) {
           const cg = circleGeoms.get(basisRef);
           const sa = this.extractParamValue(inst.params[2]),
@@ -725,7 +725,7 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
           // .F.(逆方向)の円ベースTRIMMED_CURVEが常に本来と逆の掃引方向(補角側)で
           // 描画されていた。実データで.F.のケースを確認し、開始・終了角をスワップする。
           const senseAgreement = inst.params.length > 4 ? inst.params[4].trim() : '.T.';
-          if (!isNaN(sa) && !isNaN(ea)) {
+          if (!Number.isNaN(sa) && !Number.isNaN(ea)) {
             // 【変更 0.680】円の置き方の向きの角度を足す
             const rot = Number.isFinite(cg.angleDeg) ? cg.angleDeg : 0;
             let saDeg = sa * 180 / Math.PI + rot,
@@ -935,7 +935,7 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
           //   SFC 版より文字の高さだけ下にずれた (見本 20 図面で 2,700 個余り)。名前 '$$SXF_<行> <列>' から SFC の配置基点を読み、
           //   書き手のずらし (文字の上の向きへ 行 baseline +1/2・middleline −1/2・topline −1 × 高さ) を戻す。見本 20 図面で SFC 版と同じ所になる
           let tx = textGeom.position.x, ty = textGeom.position.y, tha = 0, tva = 0;
-          if (!isVert && isFinite(th) && th > 0) {
+          if (!isVert && Number.isFinite(th) && th > 0) {
             const tr = (textGeom.rotationDeg || 0) * Math.PI / 180;
             const pl = textGeom.place;
             const row = pl ? pl.row : 'baseline';
@@ -947,12 +947,12 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
           }
           const textEntity = new CadText(new Point2D(tx, ty), th, textGeom.text, textGeom.rotationDeg, 1.0, textGeom.font || "", tha, tva, new Point2D(tx, ty), isVert, EntityProperties.of("0", textColor, "CONTINUOUS", 0.25));
           // 文字列長を渡しておくと、描画側が SFC と同じ等幅組版を行う。
-          if (isFinite(fitLen) && fitLen > 0) textEntity.fitW = fitLen;
+          if (Number.isFinite(fitLen) && fitLen > 0) textEntity.fitW = fitLen;
           // 【追加 0.1099】字間と斜体 (SFC の text_string_feature の [8] 文字間隔・[10] スラント角と同じもの)。0.1098 までは読まず、
           //   字間を空けた表題・斜体の文字が P21 では詰まって・まっすぐに出た
           const ts = this.textSpacingSlant(styleRefs, rawInstances, complexMeta);
-          if (isFinite(ts.spacing) && ts.spacing !== 0) textEntity.fitSp = ts.spacing;
-          if (isFinite(ts.slantDeg) && Math.abs(ts.slantDeg) > 1e-9 && Math.abs(ts.slantDeg) < 90) textEntity.oblique = ts.slantDeg;
+          if (Number.isFinite(ts.spacing) && ts.spacing !== 0) textEntity.fitSp = ts.spacing;
+          if (Number.isFinite(ts.slantDeg) && Math.abs(ts.slantDeg) > 1e-9 && Math.abs(ts.slantDeg) < 90) textEntity.oblique = ts.slantDeg;
           textEntity.literal = true;   // 【追加 0.475】書式の除去をしない (SXF・JWW の文字)
           entities.push(textEntity);
           entityToInstanceId.set(textEntity, inst.id);
@@ -1346,7 +1346,7 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
     // 【変更 0.5481】ふつうの形 ((x,y) か (x,y,z)。括弧は両端の 1 組だけ) は、括弧を消した写しと split の配列を作らずに読む (20 万図形の P21 で 40 万回)。
     //   値は下の書き方と同じ (split の欄を parseFloat するのと、カンマの間を parseFloat するのは同じ)
     const s = ps[1], e = s.length - 1;
-    if (s.charCodeAt(0) === 40 && s.charCodeAt(e) === 41 && s.indexOf('(', 1) < 0 && s.indexOf(')') === e) {
+    if (s.charCodeAt(0) === 40 && s.charCodeAt(e) === 41 && !s.includes('(', 1) && s.indexOf(')') === e) {
       const c1 = s.indexOf(',');
       if (c1 < 0) return null;
       const c2 = s.indexOf(',', c1 + 1);
@@ -1466,8 +1466,8 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
     // 縦書きが横へ流れる状態になっていた (実測 縦書き 3 件 → 0 件)。
     else if (old instanceof CadText) {
       const nt = new CadText(old.pos, old.h, old.txt, old.rot, old.wf, old.style, old.ha, old.va, old.alignPt, !!old.isVert, newProps);
-      if (isFinite(old.fitW) && old.fitW > 0) nt.fitW = old.fitW;
-      if (isFinite(old.fitSp) && old.fitSp !== 0) nt.fitSp = old.fitSp;
+      if (Number.isFinite(old.fitW) && old.fitW > 0) nt.fitW = old.fitW;
+      if (Number.isFinite(old.fitSp) && old.fitSp !== 0) nt.fitSp = old.fitSp;
       if (old.literal) nt.literal = true;   // 【追加 0.475】
       if (old.oblique) nt.oblique = old.oblique;   // 【追加 0.974】
       entities[idx] = nt;

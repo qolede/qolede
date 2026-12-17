@@ -995,7 +995,7 @@ export const TextThumb = {
   fenceStep(st: { fence: { ch: string; n: number } | null }, l: string) {
     const m = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(l);
     if (!st.fence) {
-      if (!m || (m[1][0] === '`' && m[2].indexOf('`') >= 0)) return false;
+      if (!m || (m[1][0] === '`' && m[2].includes('`'))) return false;
       st.fence = { ch: m[1][0], n: m[1].length };
       return true;
     }
@@ -1008,7 +1008,7 @@ export const TextThumb = {
     const st: { fence: { ch: string; n: number } | null } = { fence: null };
     let inC = false;
     for (const l of lines) {
-      if (!inC && (TextThumb.fenceStep(st, l) || st.fence || /^( {4}|\t)/.test(l) || l.indexOf('<!--') < 0)) { out.push(l); continue; }
+      if (!inC && (TextThumb.fenceStep(st, l) || st.fence || /^( {4}|\t)/.test(l) || !l.includes('<!--'))) { out.push(l); continue; }
       let r = '', i = 0;
       while (i < l.length) {
         if (inC) { const e = l.indexOf('-->', i); if (e < 0) { i = l.length; break; } inC = false; i = e + 3; continue; }

@@ -43,7 +43,7 @@ export function odfDateSerial(s: string | null | undefined): number | null {
   dt.setUTCFullYear(+m[1], +m[2] - 1, +m[3]);
   dt.setUTCHours(m[4] ? +m[4] : 0, m[5] ? +m[5] : 0, Math.floor(sec), Math.round((sec % 1) * 1000));
   const ms = dt.getTime();
-  if (!isFinite(ms)) return null;
+  if (!Number.isFinite(ms)) return null;
   // xlsx の t="d" と同じ (1900-03-01 より前は、Excel にだけある 1900-02-29 の分を合わせる)
   return (ms - (ms < Date.UTC(1900, 2, 1) ? Date.UTC(1899, 11, 31) : Date.UTC(1899, 11, 30))) / 86400000;
 }

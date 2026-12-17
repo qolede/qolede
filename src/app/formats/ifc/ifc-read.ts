@@ -92,7 +92,7 @@ export class IfcScanner {
     let t = eq + 1;
     while (t < s.length && s.charCodeAt(t) <= 0x20) t++;
     const par = s.indexOf('(', t);
-    if (par < 0 || !isFinite(id)) return;
+    if (par < 0 || !Number.isFinite(id)) return;
     const word = s.slice(t, par);
     let type = this.typeOf.get(word);
     if (type === undefined) {
@@ -203,7 +203,7 @@ export function parseIfcArgs(raw: string): IfcVal[] {
     }
     if (!w) { i++; return null; }
     const v = Number(w);
-    return isFinite(v) ? v : w;
+    return Number.isFinite(v) ? v : w;
   };
   return list('\u0000');
 }

@@ -414,7 +414,7 @@ export function xmlSkimUnused(text: string, fileNameMap: Map<string, unknown[]>)
   const skipWs = () => { while (s < text.length && /\s/.test(text[s])) s++; };
   skipWs();
   if (text.startsWith('<?', s)) { const e = text.indexOf('?>', s + 2); if (e < 0) return null; s = e + 2; skipWs(); }
-  if (text.indexOf('<?', s) >= 0 || text.charCodeAt(s) !== 60) return null;
+  if (text.includes('<?', s) || text.charCodeAt(s) !== 60) return null;
   const m = /^<([^\s/>]+)/.exec(text.slice(s, s + 512));
   if (!m) return null;
   for (let p = text.indexOf('</', s); p >= 0; p = text.indexOf('</', p + 2)) {

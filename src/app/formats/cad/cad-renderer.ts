@@ -316,7 +316,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     this._lastVsize = cur;
     if (wasFit && cur.w > 0 && cur.h > 0) { this.fitToScreen(this.fitMode); return; }   // 【変更 0.921】合わせていた方 (幅・高さ) で合わせ直す
     const f = this._fitFor(cur);
-    if (f && isFinite(f.both) && f.both > 0) this.fitScale = f.both;
+    if (f && Number.isFinite(f.both) && f.both > 0) this.fitScale = f.both;
     this._queueDraw();
   }
   // 【追加 0.902】枠の大きさ size (仮の画面) に全体を合わせるときの倍率と中心。図面が無ければ null
@@ -353,12 +353,12 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   _isFitted(size: { w: number; h: number }, insIn?: { top: number; bottom: number }) {
     const ins = insIn || this._lastIns || this._fitInsets();   // 【追加 0.978】最後に合わせたときの高さで比べる
     const f = this._fitFor({ w: size.w, h: size.h - ins.top - ins.bottom });
-    if (!f || !(size.w > 0) || !(size.h > 0) || !isFinite(f.both) || f.both <= 0) return false;
+    if (!f || !(size.w > 0) || !(size.h > 0) || !Number.isFinite(f.both) || f.both <= 0) return false;
     // 【変更 0.921】最後に合わせた方 (fitMode) の倍率と比べる。回しているときは幅と高さが入れ替わる (fitToScreen と同じ)
     let m = this.fitMode;
     if (this.rot % 180) m = (m === 'width') ? 'height' : (m === 'height') ? 'width' : m;
     const want = m === 'width' ? f.sx : m === 'height' ? f.sy : f.both;
-    if (!isFinite(want) || want <= 0 || Math.abs(this.view.scale / want - 1) >= 0.01) return false;
+    if (!Number.isFinite(want) || want <= 0 || Math.abs(this.view.scale / want - 1) >= 0.01) return false;
     return Math.abs(this.view.tx - (size.w / 2 - f.cx * this.view.scale)) <= 1.5 && Math.abs(this.view.ty - (ins.top + (size.h - ins.top - ins.bottom) / 2 + f.cy * this.view.scale)) <= 1.5;
   }
   // -------------------------------------------------------------------------------------------------
@@ -642,7 +642,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     // 【追加 0.921】前の図面の倍率を引き継ぐときは、全体から同じ割合だけ拡大縮小する (中心は図面の中央)。1 回だけ (シートを替えたら全体)
     // 【修正 0.924】割合は zoomAt と同じ範囲 (ZOOM_MIN_REL〜ZOOM_MAX_REL) に収めてから掛ける。0.923 までは 0.01〜10000 に収めたので、
     // 全体の 4000 倍を超える倍率 (大きな座標の図面の 100% など) を引き継ぐと zoomAt に断られ、全体のままだった (921-04)
-    if (this.initialRel && this.initialRel !== 1 && isFinite(this.initialRel)) { const k = this._clampRel(this.initialRel); this.initialRel = 1; this.zoomBy(k); }
+    if (this.initialRel && this.initialRel !== 1 && Number.isFinite(this.initialRel)) { const k = this._clampRel(this.initialRel); this.initialRel = 1; this.zoomBy(k); }
   }
   // -------------------------------------------------------------------------------------------------
   // 【追加 0.133】いま組み上げたキャッシュに、実際に見える図形があるか。
@@ -842,7 +842,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     if (mode === 'width') sc = sx;
     else if (mode === 'height') sc = sy;
     else sc = Math.min(sx, sy);
-    if (!isFinite(sc) || sc <= 0) sc = 1;
+    if (!Number.isFinite(sc) || sc <= 0) sc = 1;
     this.view.scale = sc;
     // 縦横フィット時のスケールを線幅の基準として覚えておく
     this.fitScale = Math.min(sx, sy);
@@ -876,7 +876,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     const ins = this._fitInsets();
     const bw = Math.max(1e-9, b[2] - b[0]), bh = Math.max(1e-9, b[3] - b[1]);
     const sc = Math.min(w * 0.96 / bw, (h - ins.top - ins.bottom) * 0.96 / bh);
-    if (!isFinite(sc) || sc <= 0) return;
+    if (!Number.isFinite(sc) || sc <= 0) return;
     this.view.scale = sc;
     this.view.tx = w / 2 - (b[0] + b[2]) / 2 * sc;
     this.view.ty = ins.top + (h - ins.top - ins.bottom) / 2 + (b[1] + b[3]) / 2 * sc;
@@ -915,7 +915,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     const [wx, wy] = this._screenToWorld(w / 2, h / 2);
     // 【修正 0.924】1:1 が拡大縮小できる範囲 (全体の 0.02〜4000 倍) の外なら、範囲の端にする。0.923 までは範囲の外にも出られ、
     // その倍率を次の図面へ引き継ぐと断られた (921-04)。全体の倍率が分からないときは今までどおり 1
-    this.view.scale = this.fitScale > 0 && isFinite(this.fitScale) ? this.fitScale * this._clampRel(1 / this.fitScale) : 1;
+    this.view.scale = this.fitScale > 0 && Number.isFinite(this.fitScale) ? this.fitScale * this._clampRel(1 / this.fitScale) : 1;
     this.view.tx = w / 2 - wx;
     this.view.ty = h / 2 + wy;
     this._queueDraw();
@@ -1269,7 +1269,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
         maxX = Math.max(a[0], b[0]);
       const minY = Math.min(a[1], b[1]),
         maxY = Math.max(a[1], b[1]);
-      if (!isFinite(minX) || !isFinite(maxX) || !isFinite(minY) || !isFinite(maxY)) return null;
+      if (!Number.isFinite(minX) || !Number.isFinite(maxX) || !Number.isFinite(minY) || !Number.isFinite(maxY)) return null;
       const px = (maxX - minX) * 0.5,
         py = (maxY - minY) * 0.5;
       return { minX: minX - px, minY: minY - py, maxX: maxX + px, maxY: maxY + py };
@@ -1302,7 +1302,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
       } catch (e) {
         b = null;
       }
-      if (b && (!isFinite(b.minX) || !isFinite(b.minY) || !isFinite(b.maxX) || !isFinite(b.maxY))) b = null;
+      if (b && (!Number.isFinite(b.minX) || !Number.isFinite(b.minY) || !Number.isFinite(b.maxX) || !Number.isFinite(b.maxY))) b = null;
       ent.__bb = b;
     }
     return b;
@@ -1327,12 +1327,12 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
           r = Math.max(ent.refW > 0 ? ent.refW : 0, n * h) + (paras + wrapped) * h * ent.lineSpacing();
         } else {
           r = n * h * Math.max(Math.abs(ent.wf) || 1, 1) + 2 * h;
-          if (isFinite(ent.fitW) && ent.fitW > 0) r = Math.max(r, ent.fitW + 2 * h);
+          if (Number.isFinite(ent.fitW) && ent.fitW > 0) r = Math.max(r, ent.fitW + 2 * h);
           if (ent.alignPt) pts.push(ent.alignPt);
         }
         let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
         for (const q of pts) { x0 = Math.min(x0, q.x - r); y0 = Math.min(y0, q.y - r); x1 = Math.max(x1, q.x + r); y1 = Math.max(y1, q.y + r); }
-        if (isFinite(x0) && isFinite(y0) && isFinite(x1) && isFinite(y1)) b = new Bounds2D(x0, y0, x1, y1);
+        if (Number.isFinite(x0) && Number.isFinite(y0) && Number.isFinite(x1) && Number.isFinite(y1)) b = new Bounds2D(x0, y0, x1, y1);
       } catch (e) { b = null; }
       keep.__cb = b;
     }
@@ -1586,7 +1586,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     const dimY = defPt.y;
     const dimRotation = dim.dimRotation();
     let dl1x, dl1y, dl2x, dl2y;
-    if (!isNaN(dimRotation) && Math.abs(dimRotation) > 0.001) {
+    if (!Number.isNaN(dimRotation) && Math.abs(dimRotation) > 0.001) {
       const cos = Math.cos(dimRotation),
         sin = Math.sin(dimRotation);
       const dx1 = fp1.x - defPt.x,
@@ -1933,10 +1933,10 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
       if (mm > 0) mmPerUnit = mm;
       // 【追加 0.585】単位を宣言しない形式 (DGN) は、読み取り部が図面の広がりから決めた値を渡す
       const given = Number(get('$MMPERUNIT'));
-      if (given > 0 && isFinite(given)) mmPerUnit = given;
+      if (given > 0 && Number.isFinite(given)) mmPerUnit = given;
       // 【追加 0.596】DGN の太さは段階 (0〜31) で、画面では拡大しても変わらない画素の太さ。図面の大きさや用紙から求めない
       const px = Number(get('$LWPXPERMM'));
-      if (px > 0 && isFinite(px)) { pxPerMm = px; pxBaseMm = Number(get('$LWPXBASEMM')) || 0; }   // 【変更 0.599】基準の太さが 1 画素
+      if (px > 0 && Number.isFinite(px)) { pxPerMm = px; pxBaseMm = Number(get('$LWPXBASEMM')) || 0; }   // 【変更 0.599】基準の太さが 1 画素
     } catch (e) {}
     this._lwPol = { show: show, mmPerUnit: mmPerUnit, pxPerMm, pxBaseMm };
     return this._lwPol;
@@ -2024,7 +2024,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     return e => one(e, 1);
   }
   static viewportWindow(pb: Bounds2D | null, xf: CoordinateTransform): Bounds2D | null {
-    if (!pb || !(Math.abs(xf.scale) > 0) || !isFinite(xf.scale)) return null;
+    if (!pb || !(Math.abs(xf.scale) > 0) || !Number.isFinite(xf.scale)) return null;
     const x0 = pb.minX / xf.scale - xf.offsetX, x1 = pb.maxX / xf.scale - xf.offsetX;
     const y0 = pb.minY / xf.scale - xf.offsetY, y1 = pb.maxY / xf.scale - xf.offsetY;
     if (![x0, x1, y0, y1].every(Number.isFinite)) return null;
@@ -2828,7 +2828,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     // 横一列に並んでいた。
     if (ent.isVert && lines.length <= 1 && (lines[0] || '').length) {
       const s = Array.from(lines[0]);
-      const sp = (isFinite(ent.fitSp) ? ent.fitSp : 0) * this.view.scale;
+      const sp = (Number.isFinite(ent.fitSp) ? ent.fitSp : 0) * this.view.scale;
       // 【追加 0.1263】JWW の縦字 (halfSp) は、半角の字を半分の送り・半分の字間にして寝かせて描く (Jw_cad の画面と同じ)。
       //   それ以外 (SXF・DXF・DWG の縦書き) は今までどおり、どの字も同じ送り
       const half = (ch: string) => !!ent.halfSp && !CadRenderer.isFullWidthChar(ch);
@@ -2836,7 +2836,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
       const gaps = s.map((ch, i) => i === s.length - 1 ? 0 : (half(ch) ? sp / 2 : sp));
       const unitSum = units.reduce((a, u) => a + u, 0), gapSum = gaps.reduce((a, g) => a + g, 0);
       let cell = fontSize;
-      if (isFinite(ent.fitW) && ent.fitW > 0 && unitSum > 0) {
+      if (Number.isFinite(ent.fitW) && ent.fitW > 0 && unitSum > 0) {
         const c = (Math.abs(ent.fitW * this.view.scale) - gapSum) / unitSum;
         if (c > fontSize * 0.5 && c < fontSize * 2) cell = c;
       }
@@ -2866,11 +2866,11 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     //   上付き・下付き・中付きは小さくして升目の上・下・真ん中に、重ね文字は前の字の升目の真ん中に描く
     if (ent.jwwGlyphs && ent.jwwGlyphs.length && !ent.isVert && lines.length <= 1) {
       const gs = ent.jwwGlyphs;
-      const sp = (isFinite(ent.fitSp) ? ent.fitSp : 0) * this.view.scale;
+      const sp = (Number.isFinite(ent.fitSp) ? ent.fitSp : 0) * this.view.scale;
       const adv = gs.filter(g => g.adv);
       let sum = 0;
       adv.forEach((g, i) => { sum += g.w * fontSize + (i === adv.length - 1 ? 0 : (g.w < 1 ? sp / 2 : sp)); });
-      const totalPx = isFinite(ent.fitW) && ent.fitW > 0 ? Math.abs(ent.fitW * this.view.scale) : sum;
+      const totalPx = Number.isFinite(ent.fitW) && ent.fitW > 0 ? Math.abs(ent.fitW * this.view.scale) : sum;
       let k = (sum > 0.01 && totalPx > 0.01) ? totalPx / sum : 1;
       if (!(k > 0.5 && k < 2)) k = 1;
       let cursor = (ha === 1 || ha === 4) ? -sum * k / 2 : (ha === 2 ? -sum * k : 0);
@@ -2920,11 +2920,11 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
       ctx.restore();
       return;
     }
-    if (isFinite(ent.fitW) && ent.fitW > 0 && !ent.isVert && lines.length <= 1 && (lines[0] || '').length) {
+    if (Number.isFinite(ent.fitW) && ent.fitW > 0 && !ent.isVert && lines.length <= 1 && (lines[0] || '').length) {
       const s = Array.from(lines[0]);
       // 1文字ぶんの送り = 全角なら文字高、半角なら文字高の半分。
       // 字間(fitSp)は文字と文字のあいだにのみ入る。
-      const sp = (isFinite(ent.fitSp) ? ent.fitSp : 0) * this.view.scale;
+      const sp = (Number.isFinite(ent.fitSp) ? ent.fitSp : 0) * this.view.scale;
       const cellPx = s.map(ch => (CadRenderer.isFullWidthChar(ch) ? 1 : 0.5) * fontSize);
       // 【追加 0.616】JWW (halfSp) は半角の文字のあとの字間が半分
       const gapPx = s.map((ch, i) => i === s.length - 1 ? 0 : (ent.halfSp && !CadRenderer.isFullWidthChar(ch) ? sp / 2 : sp));
@@ -3192,7 +3192,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
         // (C0DF016Z.SFC で 3.25mm の寸法値が 27mm で描かれていた)。
         // 文字高を持たない形式(DXF/DWG)のみ従来の推定にフォールバックする。
         let fs;
-        if (isFinite(ent.txtH) && ent.txtH > 0) {
+        if (Number.isFinite(ent.txtH) && ent.txtH > 0) {
           fs = Math.max(this._minFontPx(1), ent.txtH * this.view.scale);
         } else {
           const dp = ent.definitionPoint();
@@ -3205,7 +3205,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
         ctx.textBaseline = "middle";
         ctx.setLineDash([]);
         // 【修正 0.103】文字回転角(末尾10パラメータの7番目)を反映する。
-        const rotDeg = isFinite(ent.txtRot) ? ((ent.txtRot % 360) + 360) % 360 : 0;
+        const rotDeg = Number.isFinite(ent.txtRot) ? ((ent.txtRot % 360) + 360) % 360 : 0;
         const nrm = rotDeg > 180 ? rotDeg - 360 : rotDeg;
         if (Math.abs(nrm) > 0.5) {
           ctx.translate(b[0], b[1]);

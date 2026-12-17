@@ -324,12 +324,12 @@ export function* specCheckSteps(inp: SpecInput): Generator<void, SpecResult, voi
       // 【変更 0.1321】分けて納めた成果品 (メディア総枚数が 2 以上) では、2 枚目からのメディアの番号は前のメディアの続き (501〜 など) から
       // 始まるので、いちばん小さい番号から数える。0.1301 までは 1 から数え、2 枚目の PHOTO.XML に「抜けがあります (1・2・3・4・5 ほか)」と
       // 出た (0.964 の D-8 の見直し。18 回目のレビューの R3)。1 枚で納めたものは今までどおり 1 から数える
-      const from = split && isFinite(min) ? Math.max(1, min) : 1;
+      const from = split && Number.isFinite(min) ? Math.max(1, min) : 1;
       const lack: number[] = [];
       for (let i = from; i <= max && lack.length < 6; i++) if (!seen.has(i)) lack.push(i);
       if (lack.length && max - from + 1 <= a.length * 2 + 10) note('warn:serial', '<' + pk + '> のシリアル番号に抜けがあります (' + lack.slice(0, 5).join('・') + (lack.length > 5 ? ' ほか' : '') + ')');
     }
-    if (isFinite(media) && isFinite(mediaAll) && media > mediaAll) note('warn:media', 'メディア番号 ' + media + ' がメディア総枚数 ' + mediaAll + ' を超えています');
+    if (Number.isFinite(media) && Number.isFinite(mediaAll) && media > mediaAll) note('warn:media', 'メディア番号 ' + media + ' がメディア総枚数 ' + mediaAll + ' を超えています');
     flush(x.path, kinds, add);
     yield;
   }

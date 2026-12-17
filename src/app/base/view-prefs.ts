@@ -171,7 +171,7 @@ export const ToolbarSize = {
   // 外れたものは 100%。
   nearest(v: string | number | null) {
     const n = (v === null || v === '') ? NaN : Number(v);
-    if (!isFinite(n) || n < 50 || n > 300) return 100;
+    if (!Number.isFinite(n) || n < 50 || n > 300) return 100;
     return ToolbarSize.STEPS.reduce((a, b) => Math.abs(b - n) < Math.abs(a - n) ? b : a);
   },
   // 【追加 0.549】ボタンの大きさ × 文字の大きさ
@@ -375,7 +375,7 @@ export const InitialFit = {
     if (!InitialFit.snapshot) return;
     let z = null;
     try { z = InitialFit.snapshot(); } catch (e) { devLog('InitialFit.snapshot', e); }
-    if (z && isFinite(z.scale) && z.scale > 0) InitialFit.last = z;
+    if (z && Number.isFinite(z.scale) && z.scale > 0) InitialFit.last = z;
   },
   // 【追加 0.938】写真・画像の欄で描くファイルの、引き継ぎの種類。TIFF は同梱の部品 (PDFium) で描くときと同じ 'tiff' にする (923-04)。
   // どちらの描き方も倍率は「画像の 1 画素あたりの画面の画素」(TIFF を包んだ PDF は 1 画素 = 1 pt) なので、そのまま引き継げる

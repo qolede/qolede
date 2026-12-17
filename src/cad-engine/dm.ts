@@ -85,7 +85,7 @@ const ni = (r: Uint8Array, a: number, b: number, d = 0) => { const v = nf(r, a, 
 export function dmRecords(u8: Uint8Array): Uint8Array[] {
   const out: Uint8Array[] = [];
   const pad = (s: Uint8Array) => { if (s.length >= DM_REC) return s; const p = new Uint8Array(DM_REC).fill(0x20); p.set(s); return p; };
-  if (u8.indexOf(0x0A) >= 0 && u8.indexOf(0x0A) <= DM_REC + 2) {
+  if (u8.includes(0x0A) && u8.indexOf(0x0A) <= DM_REC + 2) {
     let a = 0;
     while (a < u8.length) {
       let e = u8.indexOf(0x0A, a);

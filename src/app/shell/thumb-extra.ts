@@ -422,7 +422,7 @@ export function drawFeatures(ctx: CanvasRenderingContext2D, size: number, feats:
   // 【修正 0.5161】座標の値は数 (と数の文字) だけを読む。0.5141 までは +p[0] としたので、座標の所に入れ子の配列 (5,000 段の [[[…]]]) があると
   //   数に直す途中で積みが溢れ (Maximum call stack size exceeded)、null の座標では TypeError で、どちらも縮小画像が出なかった
   const cv = (p: unknown, i: number) => { const v = Array.isArray(p) ? p[i] : undefined; return typeof v === 'number' ? v : typeof v === 'string' ? Number(v) : NaN; };
-  const see = (p: Pos) => { const x = cv(p, 0), y = cv(p, 1); if (!isFinite(x) || !isFinite(y)) return; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; };
+  const see = (p: Pos) => { const x = cv(p, 0), y = cv(p, 1); if (!Number.isFinite(x) || !Number.isFinite(y)) return; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; };
   polys.forEach(pl => pl.forEach(r => Array.isArray(r) && r.forEach(see)));
   lines.forEach(l => Array.isArray(l) && l.forEach(see));
   pts.forEach(see);
@@ -432,7 +432,7 @@ export function drawFeatures(ctx: CanvasRenderingContext2D, size: number, feats:
   const k = size * 0.88 / span;
   const ox = size / 2 - (x0 + x1) / 2 * cos * k, oy = size / 2 + (y0 + y1) / 2 * k;
   const X = (p: Pos) => ox + cv(p, 0) * cos * k, Y = (p: Pos) => oy - cv(p, 1) * k;
-  const path = (r: Pos[], to: PathSink = ctx) => { let first = true; for (const p of r) { if (!Array.isArray(p)) continue; const x = X(p), y = Y(p); if (!isFinite(x) || !isFinite(y)) continue; if (first) { to.moveTo(x, y); first = false; } else to.lineTo(x, y); } };
+  const path = (r: Pos[], to: PathSink = ctx) => { let first = true; for (const p of r) { if (!Array.isArray(p)) continue; const x = X(p), y = Y(p); if (!Number.isFinite(x) || !Number.isFinite(y)) continue; if (first) { to.moveTo(x, y); first = false; } else to.lineTo(x, y); } };
   const lw = Math.max(1.5, size / 70);
   ctx.lineJoin = 'round';
   ctx.lineWidth = lw;
@@ -456,7 +456,7 @@ export function drawFeatures(ctx: CanvasRenderingContext2D, size: number, feats:
   if (pts.length) {
     ctx.fillStyle = '#d35400';
     const r = Math.max(1.2, size / (pts.length > 2000 ? 300 : pts.length > 50 ? 120 : 45));   // 点だけの少ない図 (基準点など) は大きな印で
-    for (const p of pts.slice(0, 50000)) { const x = X(p), y = Y(p); if (isFinite(x) && isFinite(y)) ctx.fillRect(x - r, y - r, r * 2, r * 2); }
+    for (const p of pts.slice(0, 50000)) { const x = X(p), y = Y(p); if (Number.isFinite(x) && Number.isFinite(y)) ctx.fillRect(x - r, y - r, r * 2, r * 2); }
   }
   return true;
 }

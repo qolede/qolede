@@ -153,7 +153,7 @@ export const ImageView = {
     const next = st.scale * factor;
     // 【修正 0.943】範囲 (0.05〜80 倍) の外へさらに出る操作だけを断る (939-02)。0.942 までは操作の後の倍率が範囲の外なら断ったので、
     // 横長の画像を「高さに合わせる」で 100 倍を超えたとき、縮小 (0.8 倍) しても 80 倍を超えたままで、何度押しても縮まなかった
-    if (!isFinite(next) || (next < 0.05 && factor < 1) || (next > 80 && factor > 1)) return;
+    if (!Number.isFinite(next) || (next < 0.05 && factor < 1) || (next > 80 && factor > 1)) return;
     const rect = (ImageView.el.parentElement || ImageView.el).getBoundingClientRect();
     const cx = rect.width / 2 + st.tx;
     const cy = rect.height / 2 + st.ty;
@@ -218,7 +218,7 @@ export const Gallery = {
   init() {
     let v = NaN;
     try { v = parseInt(localStorage.getItem(Gallery.KEY) || '', 10); } catch (e) {}
-    if (!isNaN(v) && v >= Gallery.MIN && v <= Gallery.HARD_MAX) Gallery.want = v;
+    if (!Number.isNaN(v) && v >= Gallery.MIN && v <= Gallery.HARD_MAX) Gallery.want = v;
     Gallery.apply();
   },
   /**

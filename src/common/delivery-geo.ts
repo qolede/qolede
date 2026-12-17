@@ -48,7 +48,7 @@ export function gpsOf(exif: Record<string, any> | null | undefined): { lat: numb
     return m[1] === neg ? -x : x;
   };
   const lat = num(exif['GPS緯度'], 'S'), lon = num(exif['GPS経度'], 'W');
-  if (!isFinite(lat) || !isFinite(lon) || (lat === 0 && lon === 0) || Math.abs(lat) > 90 || Math.abs(lon) > 180) return null;
+  if (!Number.isFinite(lat) || !Number.isFinite(lon) || (lat === 0 && lon === 0) || Math.abs(lat) > 90 || Math.abs(lon) > 180) return null;
   return { lat, lon, datum: String(exif['GPS測地系'] || '') };
 }
 
