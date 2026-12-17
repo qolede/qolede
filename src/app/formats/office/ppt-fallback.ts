@@ -19,9 +19,10 @@
 import { bundled, bundledDataUrl, importBundled } from '../../../common/bundled-code';
 import { ignored } from '../../../common/ignore';
 import { OfficeCore } from '../../../office-core/index';
-import { metafileSvgSized as metafileSvg, wmfExtent } from '../../../office-core/metafile';   // 【追加 0.3528】WMF・EMF の図
+import { metafileSvgSized as metafileSvg, metafileSvg as metafileSvgPlain, wmfExtent } from '../../../office-core/metafile';   // 【追加 0.3528】WMF・EMF の図。【変更 0.7931】metafileSvgPlain (置ける形の WMF の頭を読む)
 import type { DocProps } from '../../../office-core/cfb';
 import pptGz from '../../../vendor/pptjs/pptjs.mjs.gz.b64.txt?pack';
+import webPptGz from '../../../vendor/webppt/webppt.mjs.gz.b64.txt?pack';   // 【追加 0.7931】2 番目の予備 (@web-ppt/core)
 import { unpackGzipBase64 } from '../../../common/base64';   // 【追加 0.1241】
 
 /** 部品の文書 (必要な所だけ) */
@@ -38,6 +39,7 @@ interface PptJs {
   VERSION?: string;
 }
 
+const WEBPPT_NAME = '@web-ppt/core';
 const unpack = unpackGzipBase64;   // 【変更 0.1562】common/base64 の 1 つを使う (0.1561 まではここに同じ 1 行を持っていた)
 let modPromise: Promise<PptJs> | null = null;
 async function startPptJs(): Promise<PptJs> {
@@ -45,6 +47,61 @@ async function startPptJs(): Promise<PptJs> {
   return await importBundled(bundledDataUrl(bundled(new TextDecoder().decode(g)))) as PptJs;
 }
 function pptJs() { if (!modPromise) { modPromise = startPptJs(); modPromise.catch(() => { modPromise = null; }); } return modPromise; }
+
+// 【追加 0.7931】2 番目の予備の読み取り @web-ppt/core (MIT、TypeScript だけの実装。src/html/23-webppt-note.html)。
+// 1 番目の予備 (@file-viewer/ppt) が「記録の長さが流れを超える」「持続オブジェクトが無い」「UserEdit の鎖が輪になる」などで
+// 断った .ppt も、この部品は読み飛ばして開けることが多い。Apache POI と LibreOffice の試験の .ppt 210 件では、表示用ライブラリと
+// 1 番目の予備の両方が断ったもの 61 件のうち 31 件がこれで開けた (POI の 10 件は壊れていない普通の文書)。
+// 見比べると、両方が開ける文書では 1 番目の予備の方が図 (WMF・画像の塗り) をよく描くので、順番は 1 番目の後にする。
+/** @web-ppt/core のスライド (中身は部品の型。ここでは数えて渡すだけ) */
+export interface WebPptPres { width: number; height: number; slides: unknown[]; dispose?: () => void }
+interface WebPpt {
+  parse(b: Uint8Array, o?: object): Promise<WebPptPres>;
+  slideToSvgFile(p: WebPptPres, s: unknown): Promise<string>;
+  setMetafileDecoder(fn: (b: Uint8Array) => string | null): void;
+}
+let webPromise: Promise<WebPpt> | null = null;
+async function startWebPpt(): Promise<WebPpt> {
+  const g = await unpack(await webPptGz());
+  const m = await importBundled(bundledDataUrl(bundled(new TextDecoder().decode(g)))) as WebPpt;
+  // WMF・EMF は Qolédé の描き手で SVG にする (部品は描き手を持たず、差し込まないと枠だけになる)
+  m.setMetafileDecoder((b) => {
+    try {
+      const kind = b.length >= 4 && b[0] === 1 && b[1] === 0 && b[2] === 0 && b[3] === 0 ? 'emf' : 'wmf';
+      let svg = metafileSvgPlain(b, kind);
+      if (!svg && kind === 'wmf') { const ext = wmfExtent(b); svg = ext ? metafileSvg(kind, b, ext[0], ext[1]) : null; }
+      return svg ? 'data:image/svg+xml;base64,' + base64Of(new TextEncoder().encode(svg)) : null;
+    } catch (e) { ignored('描けない図は枠だけにする', e); return null; }
+  });
+  return m;
+}
+function webPpt() { if (!webPromise) { webPromise = startWebPpt(); webPromise.catch(() => { webPromise = null; }); } return webPromise; }
+
+/** 部品が描けない要素に付ける札 (中国語) を日本語にする。札は描いた SVG の中に枠と文字で出る */
+export function webPptLabelJa(label: string): string {
+  let m = /^不支持的旧版形状（MSOSPT (\d+)）$/.exec(label);
+  if (m) return '描けない図形 (MSOSPT ' + m[1] + ')';
+  if (/OLE/.test(label)) return '埋め込みオブジェクト (OLE)';
+  if (/媒体对象|音频|视频/.test(label)) return '動画・音声';
+  m = /^(.*)（格式不支持）$/.exec(label);
+  if (m) return (/[\u4e00-\u9fff]/.test(m[1]) ? '図' : m[1]) + ' (表示できない形式)';
+  return /[\u4e00-\u9fff]/.test(label) ? '描けない要素' : label;
+}
+/** スライドの木をたどり、描けない要素 (kind 'unsupported') の札を日本語にする */
+export function webPptLocalize(o: unknown, depth = 0) {
+  if (!o || typeof o !== 'object' || depth > 64) return;
+  const r = o as { kind?: unknown; label?: unknown };
+  if (r.kind === 'unsupported' && typeof r.label === 'string') r.label = webPptLabelJa(r.label);
+  for (const v of Object.values(o as Record<string, unknown>)) if (v && typeof v === 'object') webPptLocalize(v, depth + 1);
+}
+/** 2 番目の予備の例外を、利用者に見せる文にする */
+export function webPptErrorText(e: unknown): string {
+  const name = String((e as { name?: string } | null)?.name || ''), msg = String((e as { message?: string } | null)?.message || '');
+  if (/Password/.test(name) || /加密|密码/.test(msg)) return 'パスワードで保護 (暗号化) されているため表示できません。';
+  if (/未找到幻灯片/.test(msg)) return 'この PowerPoint のファイルにはスライドが見つかりませんでした (PowerPoint 95 以前の形式かもしれません)。';
+  if (/PowerPoint Document/.test(msg)) return 'PowerPoint 97-2003 形式のファイルとして読めませんでした (PowerPoint 4.0 以前の形式かもしれません)。';
+  return 'この PowerPoint のファイルは、予備の読み取りでも開けませんでした。';
+}
 
 // 画像のバイト列を data: URL に (SVG の <image> に入れる)
 // 【変更 0.3528】部品が「対応しない」とした WMF (と EMF) は、Qolédé の描き手 (RTF・.doc と同じ metafileSvg) で SVG にして出す。
@@ -95,7 +152,11 @@ export const PptFallback = {
     const m = await pptJs();
     let d: PptDoc;
     try { d = m.parsePpt(new Uint8Array(buf.slice(0))); }
-    catch (e) { throw new OfficeCore.OfficeError(pptErrorText(e)); }
+    catch (e) {
+      // 【変更 0.7931】暗号化のほかは、2 番目の予備 (@web-ppt/core) で開いてみる。0.7510 までは ここで断っていた
+      if (/ENCRYPT/i.test(String((e as { code?: string } | null)?.code || ''))) throw new OfficeCore.OfficeError(pptErrorText(e));
+      return await PptFallback.openWeb(buf, info, e);
+    }
     if (!d.slides.length) throw new OfficeCore.OfficeError('この PowerPoint のファイルにはスライドがありません。');
     const assetUrls = new Map<string, string | undefined>();
     // 画像の data: の URL (同じ画像は 1 度だけ作る)
@@ -110,7 +171,7 @@ export const PptFallback = {
     if (!props.creator && d.metadata.author) props.creator = d.metadata.author;
     return {
       kind: 'word', format: 'ppt', info: props, pages: d.slides.length,
-      lib: m.VERSION || '',
+      lib: m.VERSION || '', spare: '@file-viewer/ppt',   // 【追加 0.7931】spare: ステータスバーの「予備の読み取り」の部品の名前
       async render(box: HTMLElement, opt?: { stale?: () => boolean }) {
         const slides: { sec: HTMLElement; img: HTMLImageElement; done: boolean }[] = [];
         const draw = (k: number) => {
@@ -167,6 +228,88 @@ export const PptFallback = {
         for (const u of urls) URL.revokeObjectURL(u);
         urls.length = 0;
         assetUrls.clear();
+      },
+    };
+  },
+
+  /** 【追加 0.7931】2 番目の予備の読み取り (@web-ppt/core)。first は 1 番目の予備の例外 (読み取りの記録に残す) */
+  async openWeb(buf: ArrayBuffer, info: DocProps | null, first?: unknown) {
+    if (first !== undefined) ignored('1 番目の予備 (@file-viewer/ppt) が断った', first);
+    const m = await webPpt();
+    let p: WebPptPres;
+    try { p = await m.parse(new Uint8Array(buf.slice(0))); }
+    catch (e) {
+      ignored('2 番目の予備も開けない', e);
+      throw new OfficeCore.OfficeError(webPptErrorText(e));
+    }
+    if (!p.slides.length) { p.dispose?.(); throw new OfficeCore.OfficeError('この PowerPoint のファイルにはスライドがありません。'); }
+    webPptLocalize(p.slides);
+    const urls: string[] = [];
+    let io: IntersectionObserver | null = null;
+    let alive = true;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const W = Math.max(1, Math.round(p.width || 960)), H = Math.max(1, Math.round(p.height || 720));
+    return {
+      kind: 'word', format: 'ppt', info: { ...info }, pages: p.slides.length,
+      lib: WEBPPT_NAME, spare: WEBPPT_NAME,
+      async render(box: HTMLElement, opt?: { stale?: () => boolean }) {
+        const slides: { sec: HTMLElement; img: HTMLImageElement; done: boolean }[] = [];
+        const fail = (k: number, e: unknown) => {
+          ignored('描けないスライドは知らせの文だけにする', e);
+          const s = slides[k];
+          s.img.remove();
+          const q = document.createElement('p');
+          q.className = 'oc-ppt-fail';
+          q.textContent = 'スライド ' + (k + 1) + ' を描けませんでした。';
+          s.sec.appendChild(q);
+        };
+        const draw = (k: number) => {
+          const s = slides[k];
+          if (!alive || !s || s.done) return;
+          s.done = true;
+          // 部品は画像を data: URL にして SVG に入れる (<img> の SVG の中からは blob: を読めない)
+          m.slideToSvgFile(p, p.slides[k]).then(svg => {
+            if (!alive) return;
+            const u = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
+            urls.push(u);
+            s.img.src = u;
+          }, e => { if (alive) fail(k, e); });
+        };
+        for (let k = 0; k < p.slides.length; k++) {
+          const sec = document.createElement('section');
+          sec.className = 'ofd-page oc-ppt-slide';
+          sec.style.width = W + 'px';
+          sec.style.height = H + 'px';
+          sec.dataset.slide = String(k);
+          const img = document.createElement('img');
+          img.alt = 'スライド ' + (k + 1);
+          img.decoding = 'async';
+          img.draggable = false;
+          sec.appendChild(img);
+          box.appendChild(sec);
+          slides.push({ sec, img, done: false });
+        }
+        io = new IntersectionObserver(es => { for (const e of es) if (e.isIntersecting) draw(Number((e.target as HTMLElement).dataset.slide)); }, { rootMargin: '600px 0px' });
+        for (const s of slides) io.observe(s.sec);
+        draw(0);
+        let next = 0;
+        const rest = () => {
+          timer = null;
+          if (!alive || (opt?.stale && opt.stale())) return;
+          while (next < slides.length && slides[next].done) next++;
+          if (next >= slides.length) return;
+          draw(next);
+          timer = setTimeout(rest, 60);
+        };
+        timer = setTimeout(rest, 300);
+      },
+      destroy() {
+        alive = false;
+        if (timer) clearTimeout(timer);
+        if (io) io.disconnect();
+        for (const u of urls) URL.revokeObjectURL(u);
+        urls.length = 0;
+        try { p.dispose?.(); } catch (e) { ignored('部品の片付けの失敗は無視する', e); }
       },
     };
   },

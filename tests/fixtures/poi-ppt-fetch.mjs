@@ -16,12 +16,18 @@ const FILES = {
   'backgrounds.ppt': '24698a3a6043b5e6a894a74908033c796d37997a3fdb5a26bcb94061f9030ac0',
   'bug55902-mixedFontChineseCharacters.ppt': '759589fca3060cf1b4237682f2707f6a6e037de6f25c4e3a2e7d0ee9efdb475d',
 };
+// 【追加 0.7931】@file-viewer/ppt も断り、2 番目の予備 (@web-ppt/core) なら読めるもの (POI のコミット e0d0cfb)
+const BASE2 = 'https://raw.githubusercontent.com/apache/poi/e0d0cfbf6d2a169b2fe2f00647b43b9c4bc0a4cd/test-data/slideshow/';
+const FILES2 = {
+  '41246-2.ppt': '6204faae7bcaf1f1a30263e71f19b2a169dd3dd424cc62e85ae6cd45152ce8ec',
+  '53446.ppt': 'a324c8db7fd6244b6f7fc5034bc3a870584406caddfac22b4d7b74b67fb0d95f',
+};
 
 export async function fetchPoiPpt() {
-  for (const [name, sum] of Object.entries(FILES)) {
+  for (const [base, name, sum] of [...Object.entries(FILES).map(([n, h]) => [BASE, n, h]), ...Object.entries(FILES2).map(([n, h]) => [BASE2, n, h])]) {
     const to = path.join(OUT, name);
     if (fs.existsSync(to)) continue;
-    const res = await fetch(BASE + name, { signal: AbortSignal.timeout(20000) });
+    const res = await fetch(base + name, { signal: AbortSignal.timeout(20000) });
     if (!res.ok) throw new Error('HTTP ' + res.status + ' ' + name);
     const buf = Buffer.from(await res.arrayBuffer());
     const got = crypto.createHash('sha256').update(buf).digest('hex');
