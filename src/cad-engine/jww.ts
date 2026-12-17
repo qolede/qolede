@@ -22,7 +22,7 @@ export interface JwwImage { name: string; data: Uint8Array }
  */
 /** 【追加 0.758】JWW の見出しにある色の表 (#rrggbb)。screen は画面表示色 0〜9、ext は SXF の拡張線色 0〜256 (Ver4.20 以降)。
  *  width100 は「線幅を 1/100mm 単位とする」の設定 (線描画の最大幅が負の値)。このとき図形ごとの線幅は 1/100 mm */
-export interface JwwColors { screen: string[]; ext: string[] | null; width100?: boolean; }
+export interface JwwColors { screen: string[]; ext: string[] | null; width100?: boolean; widthDiv?: number; }
 /** 【追加 0.1032】ANSI の文字列が UTF-8 らしいかの証拠 (ezjww の EncodingEvidence と同じ数え方) */
 export interface JwwTextEvidence {
   nonAscii: number;    // 0x80 以上のバイトを含む文字列
@@ -964,7 +964,12 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
       r.readDword(); r.readDword();                     // 図面サイズ、書込レイヤグループ
       r.setPosition(r.position() + 16 * 148);           // レイヤグループ・レイヤ状態
       for (let i = 0; i < 14 + 5 + 1; i++) r.readDword();   // ダミー 14、寸法関係の設定 5、ダミー 1
-      const width100 = r.readDword() < 0;              // 線描画の最大幅 (負の値は「線幅を 1/100mm 単位とする」)
+      const maxDraw = r.readDword();                     // 線描画の最大幅 (負の値は線幅の単位が mm の分数)
+      const width100 = maxDraw < 0;
+      // 【追加 0.7432】線幅の単位。-1〜-100 は「1/N mm」(N = 値の大きさ。Jw_cad の設定の欄「線幅の単位 (1/Nmm:-1〜-100)」に
+      // 入れた値がそのまま書かれる)、ほかの負の値 (「線幅を 1/100mm 単位とする」で書かれる -201〜-300・-401〜-500 など) は 1/100 mm。
+      // 0.7431 までは負ならすべて 1/100 mm にしていた (jwwkit の Jw_cad 10.03.6 で確かめた見本: -13 の図面は線幅を 1/13 mm で持つ)
+      const widthDiv = maxDraw < 0 ? (maxDraw >= -100 ? -maxDraw : 100) : 0;
       r.readDouble(); r.readDouble(); r.readDouble();   // プリンタ出力範囲の原点、倍率
       r.readDword(); r.readDword();                     // プリンタ 90° 回転など、目盛設定モード
       for (let i = 0; i < 5; i++) r.readDouble();       // 目盛の最小間隔・間隔 X Y・基準点 X Y
@@ -992,7 +997,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
         screen.push(hex(c));
       }
       let ext: string[] | null = null;
-      info.colors = { screen, ext, width100 };
+      info.colors = { screen, ext, width100, widthDiv };
       info.layerNames = names.slice(0, 256);
       info.groupNames = names.slice(256);
       info.ev = r.ev;
@@ -1051,7 +1056,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
       }
       // 【追加 0.1034】線色ごとのプリンタ出力の線幅 (mm)。1/100mm 単位の図面はそのまま、ドットの図面は記録した dpi で換算する。
       //   dpi の分からない図面 (版 6.00 より前) は、今までの線色ごとの既定の太さのまま (ezjww の printer_width_mm と同じ)
-      const toMm = (w: number) => (w > 0 && w <= JWW_PEN_WIDTH_MAX ? (width100 ? w / 100 : dpi ? w * 25.4 / dpi : 0) : 0);
+      const toMm = (w: number) => (w > 0 && w <= JWW_PEN_WIDTH_MAX ? (width100 ? w / widthDiv : dpi ? w * 25.4 / dpi : 0) : 0);
       if (pens) info.penMm = pens.map(toMm);
       if (ver >= 420 && ext) {
         const skip = (n: number) => { if (n > r.remaining()) throw new FormatError('JWW の記録がファイルの終わりを越えています (途中で切れています)'); r.setPosition(r.position() + n); };
@@ -1110,7 +1115,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     if (hp && hp > 0) lwMm = hp;
     // 【追加 0.758】図形ごとの線幅 (線色幅 WORD)。見出しが「線幅を 1/100mm 単位とする」の図面で 0 でないときだけ、値 ÷ 100 mm を使う
     // (0 は線色ごとの幅)。1/100mm 単位でない図面での値の意味は仕様から読み取れないので使わない。文字ではこの WORD は寸法値設定の印
-    if (!isText && width > 0 && reader.colors && reader.colors.width100) lwMm = width / 100;
+    if (!isText && width > 0 && reader.colors && reader.colors.width100) lwMm = width / (reader.colors.widthDiv || 100);   // 【変更 0.7432】1/N mm
     const lineType = JwwReader.lineTypeName(lineStyle, reader.hdr?.lineTypes);   // 【変更 0.1034】SXF 対応線種 30〜62 も (見出しに形があるもの)
     // 【変更 0.758】線色 0〜9 は今までどおり印刷向けの色 (1〜7 は黒、8 は灰、9 は薄灰) にし、jw_cad の画面の色を jwwScreenColor に持つ
     // (設定で切り替える)。線色 100 以上の SXF の拡張線色は、見出しの拡張線色の表 (無ければ SXF の標準 16 色) から引く。
