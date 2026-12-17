@@ -133,6 +133,8 @@ This document lists the specifications, libraries, code and data that Qolédé u
 | [ezdgn](https://github.com/monozukuri-ai/ezdgn) | MIT | MicroStation DGN の形式の決まり | 文書とソースで確かめて自前で書いた (コードは同梱していない) |
 | [ezdwf](https://github.com/monozukuri-ai/ezdwf) | MIT | DWF・DWFx の形式の決まり | ソースで確かめて自前で書いた (コードは同梱していない) |
 | [ezsxf](https://github.com/monozukuri-ai/ezsxf) | MIT | SXF の表題欄の属性・注記の項目の並び | 文書とソースで確かめて自前で書いた (コードは転載していない) |
+| [morivis](https://github.com/forestacdev/morivis) | CC BY-NC-SA 4.0 | SXF の座標を平面直角座標として地図に置く考え方 | 考え方だけを参考にした (0.7471、`src/app/formats/geo/cad-geo.ts` の SxfGeo。コードは写していない) |
+| 北九州市 道路台帳数値基図 (BODIK オープンデータ) | CC BY 4.0 | 測地座標系の部分図を持つ実物の SFC | X・Y の並びと平面直角座標の系を確かめた (0.7471。データは同梱していない) |
 | [OpenDocument-Engine-Suite](https://github.com/Spuds0588/OpenDocument-Engine-Suite) | MIT | ods・odt・odp の読み取り | 参考にして自前で書いた (コードは写していない) |
 | [odf-kit](https://github.com/GitHubNewbie0/odf-kit) | Apache-2.0 | ods・odt の読み取り | 参考にして自前で書いた (コードは写していない) |
 | [ezdxf](https://github.com/mozman/ezdxf) | MIT | ビューポートの変換、画像の置き方の式、既定の色の表 | 式・表を照合し、読み取りの答え合わせに使った (コードは写していない) |
