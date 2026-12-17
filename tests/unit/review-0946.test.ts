@@ -10,7 +10,8 @@ const row = (ext: string) => groups.flatMap(g => g.rows).find(r => r.ext.include
 
 describe('0.946 参考 URL を複数書ける', () => {
   test('2 つ書いた行は、空白 1 つで区切った 1 つの文字列になる (消えない)', () => {
-    expect(row('p21').url).toBe('https://ja.wikipedia.org/wiki/SXF https://en.wikipedia.org/wiki/STEP-file');
+    // 【変更 0.5711】仕様書の公式の所を後ろに足したので 4 つ (解説 2 つ・SXF の仕様書・ISO 10303-21)
+    expect(row('p21').url).toBe('https://ja.wikipedia.org/wiki/SXF https://en.wikipedia.org/wiki/STEP-file https://www.cals-ed.go.jp/sxf_ver3-1_specification_draft/ https://www.iso.org/standard/63141.html');
     expect(row('jww').url.split(' ')).toHaveLength(2);
   });
   test('どの行の URL も http(s) だけ', () => {
