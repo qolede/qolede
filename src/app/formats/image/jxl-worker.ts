@@ -5,7 +5,7 @@
 //   ・部品は 1 度起こして使い回す。中で止まったら (trap) 捨て、次の受け取りで起こし直す (本体の jxlPromise = null と同じ)
 // =================================================================================================
 import { FormatError, UserError, errorDetail } from '../../../common/errors';
-import { jxlDecodeWith, JxlTrap, type JxlMod } from './jxl-core';
+import { jxlDecodeWith, JxlTrap, type JxlMod } from '../../../common/jxl-core';
 
 let mod: WebAssembly.Module | null = null;
 let inst: JxlMod | null = null;

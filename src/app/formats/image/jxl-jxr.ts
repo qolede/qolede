@@ -27,7 +27,7 @@ import jxrGlueGz from '../../../vendor/jxr/jxrlib.glue.gz.b64.txt?pack';
 import jxrWasmGz from '../../../vendor/jxr/jxrlib.wasm.gz.b64.txt?pack';
 import { unpackGzipBase64 } from '../../../common/base64';   // 【追加 0.1241】
 import { mbText } from '../../../common/size-text';   // 【追加 0.1991】
-import { jxlDecodeWith, JxlTrap, type JxImage, type JxlMod } from './jxl-core';   // 【追加 0.2161】
+import { jxlDecodeWith, JxlTrap, type JxImage, type JxlMod } from '../../../common/jxl-core';   // 【追加 0.2161】
 
 export type JxKind = 'jxl' | 'jxr';
 const NAME_RE = /\.(jxl|jxr|hdp|wdp)$/i;
@@ -220,7 +220,7 @@ async function startJxl(): Promise<JxlMod> {
 }
 // 【追加 0.2161】組み立てた部品 (WebAssembly.Module)。本体で使うときも Worker に渡すときも、展開と組み立ては 1 回
 let jxlModPromise: Promise<WebAssembly.Module> | null = null;
-function jxlCompiled() {
+export function jxlCompiled() {   // 【変更 0.8521】TIFF の JPEG XL 圧縮 (formats/image/tiff-queue) も使う
   if (!jxlModPromise) { jxlModPromise = (async () => WebAssembly.compile(await unpack(await jxlWasmGz())))(); jxlModPromise.catch(() => { jxlModPromise = null; }); }
   return jxlModPromise;
 }

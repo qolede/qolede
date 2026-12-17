@@ -4,14 +4,15 @@
 // PC の Edge の本体の CPU 11.5 秒のうち 9.3 秒が復号で、画面が最長 2.4 秒止まった)。中身 (知らせの文・上限・灰色と透明の見分け) は同じ。
 // DOM・同梱の部品の読み込みを使わない (Worker の中でも動く)。
 // =================================================================================================
-import { errorDetail, FormatError, UserError } from '../../../common/errors';
-import { JXL_WORK_BYTES } from '../../../common/limits';
+import { errorDetail, FormatError, UserError } from './errors';
+import { JXL_WORK_BYTES } from './limits';
 
 /** rust/jxl/src/lib.rs の関数 (wasm-bindgen は使わない)。【変更 0.1018】 */
 export interface JxlMod {
   memory: WebAssembly.Memory;
   alloc(n: number): number;
   decode(ptr: number, n: number, limit: number): number;
+  decode_raw?(ptr: number, n: number, limit: number): number;   // 【追加 0.8521】色を変えずに読む (TIFF の JPEG XL 圧縮)
   release(): void;
   out_ptr(): number; out_len(): number; out_width(): number; out_height(): number;
   err_ptr(): number; err_len(): number;
@@ -28,13 +29,14 @@ export interface JxImage {
 export class JxlTrap extends FormatError {}
 
 // JPEG XL の WebAssembly で画素を読み、RGBA と大きさを返す (落ちたら JxlTrap)
-export function jxlDecodeWith(m: JxlMod, u8: Uint8Array): JxImage {
+// 【変更 0.8521】raw = true は sRGB に直さず元の色空間のまま 8 ビットにする (TIFF の JPEG XL 圧縮。値はデータの値で、GDAL (libjxl) も直さない)
+export function jxlDecodeWith(m: JxlMod, u8: Uint8Array, raw = false): JxImage {
   let st: number;
   try {
     const p = m.alloc(u8.length) >>> 0;
     if (!p) throw new UserError('JPEG XL を読むメモリーが足りません。');
     new Uint8Array(m.memory.buffer).set(u8, p);
-    st = m.decode(p, u8.length, JXL_WORK_BYTES);   // 入力の置き場は decode が手放す
+    st = raw && m.decode_raw ? m.decode_raw(p, u8.length, JXL_WORK_BYTES) : m.decode(p, u8.length, JXL_WORK_BYTES);   // 入力の置き場は decode が手放す
   } catch (e: any) {
     if (e instanceof UserError) throw e;
     throw new JxlTrap('JPEG XL を復号できません (' + errorDetail(e, 120) + ')。');

@@ -50,10 +50,11 @@ TIFF は仕様書が公開されている形式です (TIFF Revision 6.0、Techn
 | JPEG (7) の色 | Photometric は JPEG の中の色。**RGB の JPEG** (Adobe の印・成分番号 R・G・B が無いもの) をブラウザーに渡すと YCbCr とみなされて色が変わるので、Adobe の印 (変換なし) を足してから渡す | 確か |
 | JPEG の面ごと | PlanarConfiguration 2 は面ごとに 1 成分の JPEG (YCbCr なら Cb・Cr は間引いた大きさ) | 確か |
 | CMYK の JPEG | インクの量をそのまま持つ (Adobe の印なし) JPEG を、Chrome は反転した CMYK とみなして真っ黒にする。1 ストリップのものは PDF に /DeviceCMYK で包んで PDFium で描き、ほかは理由つきで断る | 確か (ブラウザーの癖) |
-| 12 ビット・可逆 (SOF3) の JPEG | ブラウザーに展開器が無い。理由つきで断る | — |
+| 12 ビット・可逆 (SOF3) の JPEG | ブラウザーに展開器が無いので、rust/kernels の JPEG の復号 (libjpeg-turbo を写したもの) で読む (0.7972 から。それまでは断っていた)。Adobe の印の無い CMYK の JPEG も同じ (インクの量のまま) | 確か (tifffile と差 1 まで) |
 | ThunderScan (32809)・NeXT (32766) | libtiff の読み方と同じ | ほぼ確か |
 | WebP (50001) | ブラウザーで展開する (タイルも) | 確か |
-| 読まないもの | LogLuv・LogL16 (34676・34677)、Pixar (32909)、JPEG XL (50002)、LERC (34887) | — |
+| JPEG XL (50002・52546) | 50002 は GDAL 3.6 から・imagecodecs、52546 は DNG 1.7 の番号。どちらもストリップ・タイルごとに 1 つの JPEG XL の符号 (箱の無い形)。同梱の rust/jxl (jxl-oxide) で読む。**色は sRGB に直さない** (値はデータの値。GDAL も libjxl で元の色空間のまま読む。直すと、線形として印の付いた 16 ビットの灰色が明るくずれる)。16 ビット・浮動小数点は 0〜1 を 0〜255 にする (浮動小数点の最小・最大による伸ばしはしない)。面順次は断る (0.8521 から) | 確か (可逆は元の値と一致) |
+| 読まないもの | LogLuv・LogL16 (34676・34677)、Pixar (32909)、LERC (34887)、ZSTD (50000)、LZMA (34925) | — |
 
 ## 4. 色
 
