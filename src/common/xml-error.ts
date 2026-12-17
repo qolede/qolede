@@ -14,7 +14,7 @@ let errNs: string | null | undefined;
 export function xmlErrorNs(): string | null {
   if (errNs === undefined) {
     try { const pe = new DOMParser().parseFromString('<', 'application/xml').getElementsByTagName('parsererror')[0]; errNs = pe ? pe.namespaceURI : null; }
-    catch (e) { errNs = null; }
+    catch { errNs = null; }
   }
   return errNs ?? null;
 }

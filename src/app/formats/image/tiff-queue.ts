@@ -41,7 +41,7 @@ export const TiffRoute = {
 // 【追加 0.870】PC のメモリー量 (navigator.deviceMemory。GB)。分からなければ 8 GB とみなす
 function tiffDeviceGb() {
   let gb = 0;
-  try { gb = Number((navigator as any).deviceMemory) || 0; } catch (e) { gb = 0; }
+  try { gb = Number((navigator as any).deviceMemory) || 0; } catch { gb = 0; }
   return gb > 0 ? gb : 8;
 }
 // 【変更 0.870】カラーを PDFium で描く画素数の上限 (0.688 の shell/preview-strategies の TiffPane.colorLimit をここへ移した。縮小画像も使う)。
@@ -58,7 +58,7 @@ function tiffThumbLimit() {
 }
 function tiffMainLimit() {
   let gb = 0;
-  try { gb = Number((navigator as any).deviceMemory) || 0; } catch (e) {}
+  try { gb = Number((navigator as any).deviceMemory) || 0; } catch {}
   return gb > 0 && gb < 8 ? gb * TIFF_MEMORY_BYTES_PER_GB : 0;
 }
 // -------------------------------------------------------------------------------------------------
@@ -235,7 +235,7 @@ async function renderTiffViaPdfium(buffer: ArrayBuffer, pageIndex: number, optio
   // 【変更 0.870】縮小画像は PDFium が縮めて描くだけで、原寸の絵を作らない。PDFium のメモリーは包むときの上限
   // (白黒は TIFF_PANE_PIXELS、カラーは tiffColorPaneLimit) で決まるので、自前の概算メモリの判定 (384 MB) をしない。
   // 0.869 までは、2400 万画素ほどを超えるカラーの縮小画像が、この判定で「省略」になっていた
-  if (!px && !huge) { try { checkTiffMemory(buffer.byteLength, w.width, w.height, options.thumbPx, tiffMainLimit()); } catch (e) { return null; } }
+  if (!px && !huge) { try { checkTiffMemory(buffer.byteLength, w.width, w.height, options.thumbPx, tiffMainLimit()); } catch { return null; } }
   if (options.stale && options.stale()) throw Object.assign(new Error('表示が切り替わりました。'), { name: 'AbortError' });
   const scale = px ? Math.min(1, px / w.width, px / w.height) : 1;
   const cw = Math.max(1, Math.round(w.width * scale)), ch = Math.max(1, Math.round(w.height * scale));

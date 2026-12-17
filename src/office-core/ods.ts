@@ -462,7 +462,7 @@ export async function readOds(src: OdsSources): Promise<XlWorkbook> {
     if (hit !== undefined) return hit;
     const p = cellProps(set, styleName || 'Default');
     let code: string | null = null;
-    if (p.data) { try { code = odfFormatCode(p.data, set.data); } catch (e) { code = null; } }
+    if (p.data) { try { code = odfFormatCode(p.data, set.data); } catch { code = null; } }
     const xf = xfOf(set, p, code);
     if (forceRight) xf.align = Object.assign({ v: null, wrap: false, indent: 0, rot: 0, shrink: false }, xf.align || {}, { h: (xf.align && xf.align.h) || 'right' });
     xfs.push(xf);
@@ -749,7 +749,7 @@ async function frameImage(img: Element, src: OdsSources): Promise<OfficeMediaRef
   if (bin?.textContent) {
     try {
       return mediaFromBytes(base64ToBytes(bin.textContent), src.urls, null);   // 【変更 0.1821】common/base64 (F1)
-    } catch (e) { return { url: null, kind: 'unknown' }; }
+    } catch { return { url: null, kind: 'unknown' }; }
   }
   return { url: null, kind: 'unknown' };
 }
@@ -795,13 +795,13 @@ async function placeFrames(sh: XlSheet, t: Element, anchors: { el: Element; r: n
 /** ZIP の mimetype (無ければ manifest) から OpenDocument の種類を見る。ods・odt・odp・odg・odf・odc か null */
 export async function odfKindOfZip(z: OfficeZip): Promise<string | null> {
   let mt: string | null = null;
-  try { if (z.has('mimetype')) mt = ((await z.text('mimetype')) || '').trim(); } catch (e) { mt = null; }
+  try { if (z.has('mimetype')) mt = ((await z.text('mimetype')) || '').trim(); } catch { mt = null; }
   if (!mt && z.has('content.xml') && z.has('META-INF/manifest.xml')) {
     try {
       const m = await z.text('META-INF/manifest.xml');
       const x = m ? /full-path="\/"[^>]*media-type="([^"]+)"|media-type="([^"]+)"[^>]*full-path="\/"/.exec(m) : null;
       mt = x ? (x[1] || x[2]) : null;
-    } catch (e) { mt = null; }
+    } catch { mt = null; }
   }
   return odfKindOfMime(mt);
 }

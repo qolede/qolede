@@ -937,7 +937,7 @@ function wmfSvg(input: Uint8Array | ArrayBuffer): JtdVector | null {
     const cs = st.font ? st.font.cs : 1;
     if (cs === 128 || cs === 1) return true;
     if (cs !== 0 || !a || !a.some(x => x >= 0x80)) return false;
-    try { sjisFatal.decode(a); return true; } catch (e) { return false; }
+    try { sjisFatal.decode(a); return true; } catch { return false; }
   };
   const decode = (a: Uint8Array) => (isSjis(a) ? sjis : latin).decode(a);
   let leadSjis = false;   // drawText の中で、その文字列を Shift_JIS で読んだか

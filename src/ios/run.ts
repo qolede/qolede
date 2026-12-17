@@ -43,7 +43,7 @@ export async function runIos(d: IosJob, load: (text: string) => Promise<any>, po
           });
           const el = iosElem(sh.id(), g.verts(), g.faces(), g.materialIds(), mats, d.coord);
           if (el.tris) post({ kind: 'elem', elem: el }, el.parts.flatMap(p => [p.pos.buffer, p.nrm.buffer, p.rgba.buffer] as ArrayBuffer[]));
-        } catch (err) { /* 物 1 つの失敗は飛ばす */ }
+        } catch { /* 物 1 つの失敗は飛ばす */ }
       } while (it.next());
     }
     post({ kind: 'done', tried: d.ids.length });

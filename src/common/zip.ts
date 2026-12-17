@@ -108,7 +108,7 @@ export class ZipReader {
     // 【変更 0.948】印が無くても、どれも UTF-8 として正しく読めれば UTF-8 とみなす (macOS の「圧縮」は印を付けずに UTF-8 で書く)。
     // 0.946 までは Shift_JIS として読み、写真 が 蜀咏悄 のように化けた。Shift_JIS の日本語の名前が UTF-8 として全部正しく読めることは、まず無い
     const legacy = raws.filter(r => !r.utf8 && !r.uni && r.bytes.some(b => b >= 0x80));
-    const allOk = (label: string) => legacy.every(r => { try { textDecoder(label, true).decode(r.bytes); return true; } catch (e) { return false; } });   // 【変更 0.5631】読み手は使い回す
+    const allOk = (label: string) => legacy.every(r => { try { textDecoder(label, true).decode(r.bytes); return true; } catch { return false; } });   // 【変更 0.5631】読み手は使い回す
     // 【変更 0.2501】どれも UTF-8 として読めても、どれも Shift_JIS の半角カナの見間違いらしい (「ﾃｽ」C3 BD →「ý」、common/text-encoding の
     // utf8LooksLikeSjisKana) ときは Shift_JIS (文字コード判別の OSS との突き合わせの P7)
     const sjisAll = legacy.length > 0 && legacy.every(r => sjisStrict(r.bytes) !== null);
@@ -301,7 +301,7 @@ export class ZipReader {
       // 【変更 0.217】基準は確かめた実際の圧縮データの量 (raw.length) にし、さらに 64 MB を上限にする
       // (外部のコードレビュー_0216 の R1)。大きな中身は、足りなくなったところで断片を集める方式に移る。
       const first = Math.min(cap, raw.length * 1032 + 1024, ZIP_FIRST_ALLOC_BYTES);
-      try { out = new Uint8Array(first); } catch (e) { out = null; }
+      try { out = new Uint8Array(first); } catch { out = null; }
     }
     for (;;) {
       // 【修正 0.948】圧縮データが壊れている・途中で切れているときの展開の失敗 (TypeError) は、ファイルが壊れている知らせにする。
@@ -317,7 +317,7 @@ export class ZipReader {
       if (out && len + k > out.length) { chunks.push(out.subarray(0, len)); out = null; }   // 【追加 0.216】
       if (out) out.set(part, len); else chunks.push(part);
       len += k;
-      if (len >= cap) { try { await r.cancel(); } catch (e) {} break; }
+      if (len >= cap) { try { await r.cancel(); } catch {} break; }
     }
     if (maxBytes > 0 && whole && len > maxBytes) throw ZipReader._tooLarge(entry);   // 【追加 0.439】
     if (whole && len > limit) {
@@ -399,7 +399,7 @@ export class ZipReader {
     for (let q = off; q + 4 <= off + len;) {
       const id = dv.getUint16(q, true), size = dv.getUint16(q + 2, true);
       if (id === 0x7075 && size >= 5 && q + 4 + size <= off + len && u8[q + 4] === 1 && dv.getUint32(q + 5, true) === crc32(raw)) {
-        try { return new TextDecoder('utf-8', { fatal: true }).decode(u8.subarray(q + 9, q + 4 + size)); } catch (e) { return null; }
+        try { return new TextDecoder('utf-8', { fatal: true }).decode(u8.subarray(q + 9, q + 4 + size)); } catch { return null; }
       }
       q += 4 + size;
     }
@@ -448,7 +448,7 @@ export class ZipReader {
   static _decodeName(bytes: Uint8Array, isUtf8: boolean) {
     try {
       return textDecoder(isUtf8 ? 'utf-8' : 'shift_jis').decode(bytes);   // 【変更 0.5631】名前ごとに作らない
-    } catch (e) {
+    } catch {
       let s = '';
       for (let i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
       return s;

@@ -116,7 +116,7 @@ export async function readGltf(bytes: Uint8Array, onProgress?: Progress, externa
   // three.js の GLTFLoader (MIT) と同じく、拡張の buffer・byteOffset・byteLength の中身を count × byteStride に戻し、mode と filter を渡す
   const usesMeshopt = [...used, ...required].some(e => /^(EXT|KHR)_meshopt_compression$/.test(e));
   if (usesMeshopt) {
-    try { await MeshoptDecoder.ready; } catch (e) { gb.warn('meshopt の復号の部品を用意できませんでした'); }
+    try { await MeshoptDecoder.ready; } catch { gb.warn('meshopt の復号の部品を用意できませんでした'); }
   }
   const meshoptCache = new Map<number, Uint8Array>();
   const meshoptView = (vi: number, ext: J): Uint8Array => {
@@ -130,9 +130,9 @@ export async function readGltf(bytes: Uint8Array, onProgress?: Progress, externa
     const mode = ext.mode, filter = ext.filter ?? 'NONE';
     if (mode !== 'ATTRIBUTES' && mode !== 'TRIANGLES' && mode !== 'INDICES') throw new Unreadable(`meshopt mode ${String(mode)}`);
     let out: Uint8Array;
-    try { out = new Uint8Array(count * stride); } catch (e) { throw new Unreadable('meshopt data too large to decode'); }   // 【追加 0.1461】確保できなければ英語の RangeError でなく知らせ
+    try { out = new Uint8Array(count * stride); } catch { throw new Unreadable('meshopt data too large to decode'); }   // 【追加 0.1461】確保できなければ英語の RangeError でなく知らせ
     try { MeshoptDecoder.decodeGltfBuffer(out, count, stride, src.subarray(off, off + len), mode, filter); }
-    catch (e) { throw new Unreadable('meshopt data could not be decoded'); }
+    catch { throw new Unreadable('meshopt data could not be decoded'); }
     meshoptCache.set(vi, out);
     return out;
   };

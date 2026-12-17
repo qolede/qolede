@@ -552,7 +552,7 @@ async function diagramBox(relIds: Element | null, ctx: DmlCtx) {   // 【変更 
       }
       return g;
     }
-  } catch (e) {}
+  } catch {}
   return htmlEl('div', 'oc-ph', 'SmartArt (表示できません)');
 }
 

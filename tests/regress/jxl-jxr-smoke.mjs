@@ -43,7 +43,7 @@ try {
   await page.exposeFunction('__qdRead', i => files[i][1].toString('base64'));
   // 【追加 0.1018】Chrome 155 から JPEG XL をブラウザが出すので、自前の部品を確かめるために「画像は常に自前で表示する」をオンにする
   await page.addInitScript(names => {
-    try { localStorage.setItem('edeliv-viewer-img-self', '1'); } catch (e) { /* 保存できない所では、ブラウザの道のまま */ }
+    try { localStorage.setItem('edeliv-viewer-img-self', '1'); } catch { /* 保存できない所では、ブラウザの道のまま */ }
     window.__wasm = [];
     const inst = WebAssembly.instantiate;
     WebAssembly.instantiate = function (b, i) { if (b && (b.byteLength || b.length)) window.__wasm.push(b.byteLength || b.length); return inst.apply(this, arguments); };

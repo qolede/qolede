@@ -44,7 +44,7 @@ describe('X42 読めなかった写真を対象外と分けて数える', () => 
     const keep = AuthList.rows;
     AuthList.rows = [row('none', 'Exif がありません'), row('error', 'JPEGとして読めません')];
     try {
-      try { AuthList.render(); } catch (e) { /* 表の本体の描画はこの試験では見ない */ }
+      try { AuthList.render(); } catch { /* 表の本体の描画はこの試験では見ない */ }
       expect(document.getElementById('auth-summary')?.textContent).toContain('全 2 件 ・ OK 0 ・ NG 0 ・ 対象外 1 ・ 読めません 1');
     } finally { AuthList.rows = keep; }
   });

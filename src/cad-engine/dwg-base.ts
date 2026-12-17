@@ -365,7 +365,7 @@ export class BaseDwgParser {
       let info;
       try {
         info = this.getObjectReaderAndType(off);
-      } catch (e) { continue; }
+      } catch { continue; }
       if (!info || info.type !== 82) continue; // LAYOUT 以外は見ない
       try {
         const r = info.reader,
@@ -436,7 +436,7 @@ export class BaseDwgParser {
         let key: string | null = null;
         for (let i = 0; i < 6 && key === null; i++) {
           let bh;
-          try { bh = DwgHelpers.resolveHandle(hr.readHandle(), h); } catch (e) { break; }
+          try { bh = DwgHelpers.resolveHandle(hr.readHandle(), h); } catch { break; }
           const k = bh ? psBlockKeyByHandle.get(bh) : undefined;
           if (k !== undefined) key = k;
         }
@@ -668,7 +668,7 @@ export class BaseDwgParser {
       } catch (e) { ParseWarn.skip("BaseDwgParser.parseLayerObject", e); }
       return new CadLayer(entryName, layerColor || CadColor.byIndex(colorIndex),
         on && !frozen, plottable, layerLineType, lwMm);
-    } catch (e) {
+    } catch {
       return null;
     }
   }
@@ -751,7 +751,7 @@ export class BaseDwgParser {
           else if (code >= 280 && code <= 299) r.readUnsignedByte();
           else break;
         }
-      } catch (e) {
+      } catch {
         if (!got.length) continue;   // 途中で読めなくなっても、読めた所までは使う
       }
       if (!got.length || got[0][0] !== 1 || String(got[0][1]).trim() !== 'DWGPROPS COOKIE') continue;
@@ -1001,7 +1001,7 @@ export class BaseDwgParser {
       const out = this._entityTail(o, ent as CadEntity | CadViewport | EntityProperties, pend, hr, layerName, lineTypeName);
       this._next = next;
       return out;
-    } catch (e) {
+    } catch {
       // 【追加 0.1086】描き方を知っている図形でも、読めなかったときは代理図形があればそれで描く (MULTILEADER・表などは AutoCAD が代理図形も書く)
       if (o?.gfx) { try { return this._proxyEntity(o); } catch (e2) { ParseWarn.skip('BaseDwgParser.proxy', e2); } }
       return null;
@@ -1374,7 +1374,7 @@ export class BaseDwgParser {
         // R2010 以降は接線の前に頂点の番号がある。接線は読まないので、ここでは読み進めない
       }
       return { x: p[0], y: p[1], b, flags: o.type === 13 ? (flags | 64 | 128) : flags, idx: [] as number[], sw: vsw, ew: vew };
-    } catch (e) {
+    } catch {
       return null;
     }
   }
@@ -1541,7 +1541,7 @@ export class BaseDwgParser {
       const info = this.getObjectReaderAndType(this.objectMap.get(h));
       this._objHead(info);
       return DwgHelpers.resolveHandle(this.handleSectionReader(info).readHandle(), h);
-    } catch (e) { return 0n; }
+    } catch { return 0n; }
   }
   /** 【追加 0.1185】ブロックの切り抜き (SPATIAL_FILTER) を読み、挿入に境界を付ける (acad-ts の _readSpatialFilter と同じ並び) */
   applyXclips(modelEnts: CadEntity[], blocks: Record<string, { entities(): CadEntity[] }>): number {
@@ -1664,7 +1664,7 @@ export class BaseDwgParser {
     for (const [h, off] of this.objectMap.entries()) {
       if (off < 0 || off >= this.objectsData.length) continue;
       let t;
-      try { t = this.getObjectReaderAndType(off).type; } catch (e) { continue; }
+      try { t = this.getObjectReaderAndType(off).type; } catch { continue; }
       if (t === 48) this.blockCtrl = h;
       else if (t === 50) this.layerCtrl = h;
       else if (t === 57) this.ltypeHandles.push(h);

@@ -31,14 +31,14 @@ beforeAll(() => {
   TreeMode.trees = { folder: folderTree, group: groupTree };
   TreeMode.hasGroups = true;
   const meta = new Map<string, SortMeta>(fileIds.map((id, i) => [id, { name: id.split('/').pop()!, scanOrder: i }]));
-  try { localStorage.removeItem(FileOrder.KEY); } catch (e) { /* 無くてよい */ }
+  try { localStorage.removeItem(FileOrder.KEY); } catch { /* 無くてよい */ }
   FileOrder.setData(meta);
   FileOrder.mode = 'scan';   // 【変更 0.950】開いたときはファイル名順になったので、読み込み順から始める試験はここで戻す
   TreeMode.apply('folder', true);
 });
 
 const idx = (id: string) => AppState.fileIdMap.get(id)!;
-const search = (q: string) => { try { TreeView.filter(q); } catch (e) { /* 画面の更新はここでは見ない */ } };
+const search = (q: string) => { try { TreeView.filter(q); } catch { /* 画面の更新はここでは見ない */ } };
 
 describe('937-09 表示中のファイルが検索で外れても「同じフォルダ」の範囲で送る', () => {
   test('実フォルダ: 前だけ・後ろだけ・前後・0 件', () => {

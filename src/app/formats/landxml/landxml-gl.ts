@@ -569,7 +569,7 @@ export class MapOverlay {
     if (this.raf) cancelAnimationFrame(this.raf);
     if (this.ro) { this.ro.disconnect(); this.ro = null; }
     if (this.tin) { this.tin.dispose(); this.tin = null; }
-    if (this.map) { try { this.map.remove(); } catch (e) { /* 片付けの失敗は無視 */ } this.map = null; }
+    if (this.map) { try { this.map.remove(); } catch { /* 片付けの失敗は無視 */ } this.map = null; }
     this.view.querySelectorAll('.ld-map').forEach(e => e.remove());
   }
 }

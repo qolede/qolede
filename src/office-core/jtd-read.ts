@@ -74,7 +74,7 @@ export function readJtd(bytes: Uint8Array | null, isFragments: boolean, boxBytes
   let unsupported = 0;
   for (const em of (embeds || []).toSorted((a, b) => a.n - b.n)) {
     let im: any = null;
-    try { im = Jtd.embeddedImage(em.bytes); } catch (e) { im = null; }
+    try { im = Jtd.embeddedImage(em.bytes); } catch { im = null; }
     if (im) { im.n = em.n; im.placement = null; images.push(im); } else unsupported++;
   }
   if (unsupported) warnings.push('埋め込みのうち ' + unsupported + ' 個は対応していない形式 (JPEG・PNG・GIF 以外の画像・図・OLE オブジェクトなど) のため表示していません。');
@@ -84,25 +84,25 @@ export function readJtd(bytes: Uint8Array | null, isFragments: boolean, boxBytes
   let badVectors = 0;
   for (const pr of (presses || []).toSorted((a, b) => a.n - b.n)) {
     let v: any = null;
-    try { v = Jtd.parseEmbeddedPress(pr.bytes); } catch (e) { v = null; }
+    try { v = Jtd.parseEmbeddedPress(pr.bytes); } catch { v = null; }
     if (v) { v.n = pr.n; v.geometry = null; vectors.push(v); continue; }
     // 【追加 0.275】WMF の描画命令がそのまま入っている図
     try { v = Jtd.wmfSvg(pr.bytes); } catch (e) { console.warn('一太郎の図 (WMF):', e); v = null; }
     if (v) { v.n = pr.n; v.geometry = null; vectors.push(v); continue; }
     // 【追加 0.262】図形ではなくビットマップ (DIB) が入っているもの。本文の位置は未確認なので、画像の一覧 (本文の後ろ) に出す
     let dib: any = null;
-    try { dib = Jtd.embeddedDib(pr.bytes); } catch (e) { dib = null; }
+    try { dib = Jtd.embeddedDib(pr.bytes); } catch { dib = null; }
     if (dib) { dib.n = pr.n; dib.placement = null; images.push(dib); continue; }
     // 【追加 0.268】JSSnapShot32 (GCI) の画像と文字。線・図形はまだ描かないので、文字は本文の後ろに一覧で出す
     let snap: any = null;
-    try { snap = Jtd.snapshot32(pr.bytes); } catch (e) { snap = null; }
+    try { snap = Jtd.snapshot32(pr.bytes); } catch { snap = null; }
     if (snap) {
       // 同じ埋め込みの Contents から画像を取り出せたときは、スナップショットの画像は同じ絵の描き直しなので出さない (二重になる)
       if (!images.some(im => im.n === pr.n)) for (const im of snap.images) { im.n = pr.n; im.placement = null; images.push(im); }
       // 【追加 0.270】線・図形・文字を SVG にできたら、ほかの図形 (EMF) と同じ扱いで出す (本文の位置に結べればそこへ、
       // 結べなければ本文の後ろの「文字枠・図形」の一覧)。そのときは「図の中の文字」の一覧には出さない (二重になる)
       let g: any = null;
-      try { g = Jtd.gciSvg(pr.bytes); } catch (e) { g = null; }
+      try { g = Jtd.gciSvg(pr.bytes); } catch { g = null; }
       if (g) { g.n = pr.n; g.geometry = null; vectors.push(g); continue; }
       if (snap.texts.length) snapTexts.push({ n: pr.n, texts: snap.texts });
       if (!snap.images.length && !snap.texts.length) badVectors++;
@@ -116,7 +116,7 @@ export function readJtd(bytes: Uint8Array | null, isFragments: boolean, boxBytes
   if (link?.frame && link.figs && link.figs.length) {
     try {
       const frames = JtdX.frames(link.frame);
-      if (!allBoxes.length && boxBytes) { try { allBoxes = JtdX.textBoxes(boxBytes, link.box, link.frame); } catch (e) { allBoxes = []; } }
+      if (!allBoxes.length && boxBytes) { try { allBoxes = JtdX.textBoxes(boxBytes, link.box, link.frame); } catch { allBoxes = []; } }
       const boxAnchors: [number, number[]][] = allBoxes.flatMap(b => (b.anchors?.length ? [[b.layout, b.anchors] as [number, number[]]] : []));   // 【変更 0.3411】! (非 null 断言) を外した (コードレビュー 0.2905 の N-1)
       const inBox = new Set(boxAnchors.flatMap(([, ids]) => ids));
       const byFrame = new Map<number, any>();
@@ -233,7 +233,7 @@ function sheetsByInfo(cfb: Cfb): { sheets: JtdSheet[]; active: number } | null {
 // 一太郎の文書の中のシート (複数の文書) を並べる。シートの情報があればそれから、無ければ DOCS_ の格納庫の名前の順で。1 枚なら null
 export function readJtdSheets(cfb: Cfb): { sheets: JtdSheet[]; active: number } | null {
   let byInfo: { sheets: JtdSheet[]; active: number } | null = null;
-  try { byInfo = sheetsByInfo(cfb); } catch (e) { byInfo = null; }
+  try { byInfo = sheetsByInfo(cfb); } catch { byInfo = null; }
   if (byInfo) return byInfo.sheets.length > 1 ? byInfo : null;
   // 【変更 0.3143】格納庫の名前は DOCS_ + 16 進 4 桁 (sheetsByInfo と同じ)。0.3142 までは 10 進の 4 桁だけを拾い、DOCS_000A ほかを落としていた
   const docId = (n: string) => parseInt(n.slice(5), 16);

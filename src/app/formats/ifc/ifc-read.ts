@@ -593,7 +593,7 @@ function latLong(v: unknown) {
 export async function readIfc(file: Blob, enc: string, alive: () => boolean, progress?: (frac: number, info: string) => void): Promise<IfcModel | null> {
   const sc = new IfcScanner();
   let dec: TextDecoder;
-  try { dec = new TextDecoder(enc); } catch (e) { dec = new TextDecoder('utf-8'); }
+  try { dec = new TextDecoder(enc); } catch { dec = new TextDecoder('utf-8'); }
   // 【変更 0.571】流し読みと進み具合は共通の土台で。量ごとに必ず譲るので、譲る間隔は 0
   const ctx = readerContext(alive, progress, 0);
   let done = 0, last = 0;

@@ -252,8 +252,8 @@
         const DP = getPurifier();
         if (DP) return String(DP.sanitize(html, PURIFY_CFG));
         return sanitizeBuiltin(html);
-      } catch (e) {
-        try { return sanitizeBuiltin(html); } catch (e2) { return escapeAll(html); }
+      } catch {
+        try { return sanitizeBuiltin(html); } catch { return escapeAll(html); }
       }
     },
     // 【追加 0.542】markdown-it の出力を入れる前に通す。許可の一覧だけが sanitize と違う
@@ -265,8 +265,8 @@
         const DP = getPurifier();
         if (DP) return String(DP.sanitize(html, MD_PURIFY_CFG));
         return sanitizeBuiltin(html);
-      } catch (e) {
-        try { return sanitizeBuiltin(html); } catch (e2) { return escapeAll(html); }
+      } catch {
+        try { return sanitizeBuiltin(html); } catch { return escapeAll(html); }
       } finally { mdMode = false; }
     },
     // 【追加 0.1140】EPUB の本文 (要素の木) をその場で消毒する。DOMPurify が使えないときは、文字だけを残す (タグを全部外す)
@@ -277,7 +277,7 @@
         const DP = getPurifier();
         if (!DP) { root.textContent = root.textContent || ''; return; }
         DP.sanitize(root, EPUB_PURIFY_CFG);
-      } catch (e) {
+      } catch {
         root.textContent = root.textContent || '';
       } finally { epubMode = false; }
     },

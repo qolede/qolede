@@ -206,7 +206,7 @@ function orientMatrix(o: number, W: number, H: number): number[] | null {
  */
 export function wrapTiffPage(buffer: ArrayBuffer, pageIndex: number, opts?: TiffPdfOpts): TiffPdf | null {
   let pages: TiffPage[], big: boolean;
-  try { ({ pages, big } = tiffPages(buffer)); } catch (e) { return null; }
+  try { ({ pages, big } = tiffPages(buffer)); } catch { return null; }
   if (!pages.length) return null;
   const index = Math.max(0, Math.min(pages.length - 1, pageIndex | 0));
   const pg = pages[index];

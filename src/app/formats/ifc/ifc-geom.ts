@@ -192,7 +192,7 @@ export async function readIfcGeometryWith(parts: IfcGeomParts, bytes: Uint8Array
     try { res.lines = readAlignments(mod, model); } catch (e) { console.warn('IFC の線形:', e); }
   }
   if (!res.stopped) {
-    try { res.coord = Array.from(mod.GetCoordinationMatrix(model)); } catch (e) { /* 寄せた分が取れなければ予備の取り直しはしない */ }
+    try { res.coord = Array.from(mod.GetCoordinationMatrix(model)); } catch { /* 寄せた分が取れなければ予備の取り直しはしない */ }
   }
   sink.progress(ids.length, ids.length);
   closeModel(mod, model);
@@ -201,7 +201,7 @@ export async function readIfcGeometryWith(parts: IfcGeomParts, bytes: Uint8Array
   G.__morphBoolPrev = undefined; G.__morphBoolLast = undefined;   // 大きな形を持ち続けない
   return res;
 }
-const closeModel = (mod: WebIfcMod, model: number) => { try { mod.CloseModel(model); } catch (e) { /* 止まった wasm は閉じられない。捨てるので構わない */ } };
+const closeModel = (mod: WebIfcMod, model: number) => { try { mod.CloseModel(model); } catch { /* 止まった wasm は閉じられない。捨てるので構わない */ } };
 
 // 【追加 0.699】法線に掛ける 3×3 (置き方の行列 t の線の部分 A の逆転置 A^-T。列の順に 9 個)。位置と同じ A を掛けると、
 // 非一様な拡大 (IfcCartesianTransformationOperator3DnonUniform) のときに法線が面に垂直でなくなる (0.653 のレビューの X13)。

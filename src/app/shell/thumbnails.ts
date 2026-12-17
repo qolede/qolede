@@ -143,7 +143,7 @@ export const CadThumbAhead = {
 // 【追加 0.3541】別の成果品を開くとき、Office・一太郎の縮小画像の控え (最大 200 件・1 件は長辺 768 px の canvas) を捨てる。0.3540 までは
 // 成果品を替えても前の控えを持ち続けた (0.954 から読み直さずに別の成果品を開けるので、開き直すたびに積み上がりえた。0.418 のレビューの U14)
 export function forgetOfficeThumbs() {
-  for (const v of OfficeThumb.cache.values()) { try { v.canvas.width = 0; v.canvas.height = 0; } catch (e) { /* 手放すだけ */ } }
+  for (const v of OfficeThumb.cache.values()) { try { v.canvas.width = 0; v.canvas.height = 0; } catch { /* 手放すだけ */ } }
   OfficeThumb.cache.clear();
 }
 // 一覧の縮小画像を全部手放す (見張りを外し、作り途中のものも止める)
@@ -160,7 +160,7 @@ export function releaseGalleryCanvases() {
       cv.width = 0;
       cv.height = 0;
       cv.__renderedPx = 0;
-    } catch (e) {}
+    } catch {}
   });
 }
 // 積んであるサムネイル生成の予約を、1 件ずつ順番に片付ける。
@@ -636,7 +636,7 @@ export const CadEarlyThumb = {
   /** 描けたら true。描く前に、図面からの縮小画像を作り始めていたら (__cadRuns が変わった) 描かない */
   async draw(file: Blob, canvas: ThumbCanvas, size: number, stale?: () => boolean, runs = canvas.__cadRuns || 0): Promise<boolean> {
     let t;
-    try { t = await CadEarlyThumb.read(file); } catch (e) { return false; }   // 【変更 0.4401】DWG・DXF も (【変更 0.4421】読んだものを使い回す)
+    try { t = await CadEarlyThumb.read(file); } catch { return false; }   // 【変更 0.4401】DWG・DXF も (【変更 0.4421】読んだものを使い回す)
     if (!t || (canvas.__cadRuns || 0) !== runs || !canvas.isConnected || (stale && stale())) return false;
     // 【変更 0.1772】大きさを合わせるのは JS で行い、タイルの canvas に putImageData で 1 回置くだけにする。0.1761 は小さな canvas を
     //   タイルごとに作って drawImage で拡げていた (GPU で描く canvas を一覧の数だけ作り、GPU のやり直しで画面が白くなる元になりうる。
@@ -877,7 +877,7 @@ export const TextThumb = {
   async read(file: Blob) {
     const u8 = new Uint8Array(await file.slice(0, TextThumb.HEAD).arrayBuffer());
     let text;
-    try { text = new TextDecoder(TextView.detect(u8)).decode(u8); } catch (e) { text = new TextDecoder('shift_jis').decode(u8); }
+    try { text = new TextDecoder(TextView.detect(u8)).decode(u8); } catch { text = new TextDecoder('shift_jis').decode(u8); }
     if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1);
     return { text, cut: file.size > u8.length };
   },
@@ -926,7 +926,7 @@ export const TextThumb = {
       const u8 = new Uint8Array(await file.arrayBuffer());
       if (stale()) return false;
       let text;
-      try { text = new TextDecoder(TextView.detect(u8.subarray(0, TextThumb.HEAD))).decode(u8); } catch (e) { text = new TextDecoder('utf-8').decode(u8); }
+      try { text = new TextDecoder(TextView.detect(u8.subarray(0, TextThumb.HEAD))).decode(u8); } catch { text = new TextDecoder('utf-8').decode(u8); }
       if (!LandXmlDraw.thumb(text, canvas, size)) return false;
       canvas.__renderedPx = size;
       return true;
@@ -1265,7 +1265,7 @@ export const OfficeThumb = {   // 【変更 0.3761】試験から inFrame を呼
     } finally {
       clearTimeout(timer);
       // 打ち切ったときも、描き終わるのを待ってから閉じる (描画中に壊さない)
-      const close = () => { if (doc) { try { doc.destroy(); } catch (e) {} doc = null; } };
+      const close = () => { if (doc) { try { doc.destroy(); } catch {} doc = null; } };
       if (timedOut) {
         OfficeThumb.lingering++;   // 【追加 0.244】終わるまで数えておく (R2)
         work.then(b => { if (b && b.close) b.close(); close(); }, close)
@@ -1362,8 +1362,8 @@ export const OfficeThumb = {   // 【変更 0.3761】試験から inFrame を呼
       if (!w || !h) throw new Error('大きさが 0 です。');
       return await OfficeThumb.snapshot(target, w, h, px);
     } finally {
-      if (view) { try { view.destroy(); } catch (e) {} }
-      if (doc) { try { doc.destroy(); } catch (e) {} }
+      if (view) { try { view.destroy(); } catch {} }
+      if (doc) { try { doc.destroy(); } catch {} }
       host.remove();
     }
   },
@@ -1444,7 +1444,7 @@ export const OfficeThumb = {   // 【変更 0.3761】試験から inFrame を呼
         cv.height = Math.max(1, Math.round(cv.width * (o.naturalHeight || 1) / (o.naturalWidth || 1)));
         must(cv.getContext('2d'), '描画の canvas').drawImage(o, 0, 0, cv.width, cv.height);
         c.setAttribute('src', cv.toDataURL('image/png'));
-      } catch (e) { c.removeAttribute('src'); }
+      } catch { c.removeAttribute('src'); }
     }
     clone.style.position = 'absolute';
     clone.style.left = '0px';
@@ -1607,7 +1607,7 @@ async function renderPdfThumbnail(url: string, canvas: ThumbCanvas, px: number, 
   let pdfWorker: any = null;
   // 【v0.90】描く部品は必要になった時だけ用意する。【0.186 から】中身は PDFium (src/pdfium/loader.ts) で、
   //   ensurePdfJs はすぐに終わる (pdf.js と同じ形の窓口だけ残している)。
-  if (typeof window.ensurePdfJs === 'function') { try { await window.ensurePdfJs(); } catch (e) {} }
+  if (typeof window.ensurePdfJs === 'function') { try { await window.ensurePdfJs(); } catch {} }
   if (typeof pdfjsLib === 'undefined' || !pdfjsLib.getDocument) {
     thumbIcon(canvas, { text: '📄' });
     return;
@@ -1649,7 +1649,7 @@ async function renderPdfThumbnail(url: string, canvas: ThumbCanvas, px: number, 
       viewport: viewport
     }).promise;
     canvas.__renderedPx = size;
-  } catch (err) {
+  } catch {
     thumbIcon(canvas, { text: '📄' });
   } finally {
     // 【変更 0.140】予約とワーカーを必ず片付ける。
@@ -1658,11 +1658,11 @@ async function renderPdfThumbnail(url: string, canvas: ThumbCanvas, px: number, 
     if (loadingTask) {
       try {
         await loadingTask.destroy();
-      } catch (e) {}
+      } catch {}
     } else if (pdf) {
       try {
         await pdf.destroy();
-      } catch (e) {}
+      } catch {}
     }
     if (pdfWorker && typeof window.disposePdfWorker === 'function') {
       window.disposePdfWorker(pdfWorker);

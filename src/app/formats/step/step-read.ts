@@ -70,7 +70,7 @@ export function readStepHead(text: string): StepHead | null {
     const m = /^(FILE_DESCRIPTION|FILE_NAME|FILE_SCHEMA)\s*\(([\s\S]*)\)$/i.exec(s);
     if (!m) continue;
     let args: unknown[];
-    try { args = parseIfcArgs(m[2]); } catch (e) { continue; }
+    try { args = parseIfcArgs(m[2]); } catch { continue; }
     const flat = (v: unknown): string[] => Array.isArray(v) ? v.flatMap(flat) : [ifcValueText(v)];
     const k = m[1].toUpperCase();
     if (k === 'FILE_SCHEMA') head.schema = flat(args[0]).filter(Boolean).join(', ');

@@ -35,7 +35,7 @@ function oldDup(src: string): { n: number; first: string } | null {
       const top = stack[stack.length - 1];
       if (top?.keys && expectKey) {
         let k: string;
-        try { k = JSON.parse(src.slice(i, j + 1)); } catch (e) { k = src.slice(i + 1, j); }
+        try { k = JSON.parse(src.slice(i, j + 1)); } catch { k = src.slice(i + 1, j); }
         if (top.keys.has(k)) { n++; if (!first) first = (top.path ? top.path + '.' : '') + k; } else top.keys.add(k);
         top.key = k; expectKey = false;
       }

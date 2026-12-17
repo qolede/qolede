@@ -61,12 +61,12 @@ export const ShpEncoding = {
     if (/^(UTF-?16(LE)?|1200)$/.test(t)) return 'utf-16le';
     // 【追加 0.969】ISO 8859 の書き方 (88591・8859-1・8859_1・ISO-8859-1)
     const iso = /^(?:ISO[-_ ]?)?8859[-_ ]?(\d{1,2})$/.exec(t);
-    if (iso) { try { return new TextDecoder('iso-8859-' + iso[1]).encoding; } catch (e) { return null; } }
+    if (iso) { try { return new TextDecoder('iso-8859-' + iso[1]).encoding; } catch { return null; } }
     const n = /^(?:CP|WINDOWS-?)?(\d{3,5})$/.exec(t);
     // 【追加 0.952】中国語・韓国語・タイ語のコードページは、ブラウザーの知る名前にする (ibm936 などは断られ、Shift_JIS で読んで化けた)
     const CJK: Record<string, string> = { '936': 'gbk', '949': 'euc-kr', '950': 'big5', '874': 'windows-874' };
     const name = n ? (Object.hasOwn(CJK, n[1]) ? CJK[n[1]] : n[1] === '1252' || n[1].length === 4 && n[1].startsWith('125') ? 'windows-' + n[1] : (n[1] === '28591' ? 'iso-8859-1' : 'ibm' + n[1])) : t.toLowerCase();
-    try { return new TextDecoder(name).encoding; } catch (e) { return null; }
+    try { return new TextDecoder(name).encoding; } catch { return null; }
   },
   /** .dbf の言語ドライバ ID。日本語 (コードページ 932) だけを見る。0x57 (その PC の ANSI) などは分からないとして null */
   fromLdid(b: number): string | null {
@@ -81,7 +81,7 @@ export const ShpEncoding = {
   fromLdidOther(b: number): string | null {
     const n = ShpEncoding.LDID_OTHER[b];
     if (!n) return null;
-    try { return new TextDecoder(n).encoding; } catch (e) { return null; }
+    try { return new TextDecoder(n).encoding; } catch { return null; }
   },
   label(enc: string) {
     return ({ 'utf-8': 'UTF-8', shift_jis: 'Shift_JIS', 'euc-jp': 'EUC-JP', 'iso-2022-jp': 'ISO-2022-JP', 'utf-16le': 'UTF-16' } as Record<string, string>)[enc] || enc;
@@ -109,7 +109,7 @@ export const ShpEncoding = {
     if (o && s !== 'utf-8' && !/^windows-125[0247]$/.test(o)) return { enc: o, why: '.dbf の言語ドライバ ID ' + hex + ' による' + cpgNote };
     if (o && s !== 'utf-8') {
       let sj = true;
-      try { new TextDecoder('shift_jis', { fatal: true }).decode(sample); } catch (e) { sj = false; }
+      try { new TextDecoder('shift_jis', { fatal: true }).decode(sample); } catch { sj = false; }
       if (!sj) return { enc: o, why: '.dbf の言語ドライバ ID ' + hex + ' による' + cpgNote };
       return { enc: 'shift_jis', why: '中身から推定 (言語ドライバ ID ' + hex + ' は ' + ShpEncoding.label(o) + ' だが、Shift_JIS として読める)' + cpgNote };
     }
@@ -447,7 +447,7 @@ export const ShpView = {
         if (d.zone) prjNote = 'X は東西 (測量の Y)、Y は南北 (測量の X)';
         if (d.geographic) prjNote = 'X は経度、Y は緯度 (度)。図は縦横の縮尺をそろえて描くので、東西に伸びて見えます';
       } else h += row('座標系', '定義のファイル (.prj) がありません');
-    } catch (e) { h += row('座標系', (prj ? prj.name : '.prj') + ' を読めませんでした'); }
+    } catch { h += row('座標系', (prj ? prj.name : '.prj') + ' を読めませんでした'); }
     if (prjNote) h += row('座標の向き', prjNote);
     // 【追加 0.972】索引 (.shx)
     if (m.index === 'shx') h += row('索引 (.shx)', '記録の位置を索引から読みました');
@@ -752,7 +752,7 @@ export const ShpView = {
     for (const [el, d] of s3.hidden) el.style.display = d;
     s3.hidden = [];
     const r: any = window.currentCadRenderer;
-    if (r && typeof r._queueDraw === 'function') { try { r.resize?.(); } catch (e) { /* 大きさの合わせ直しは無くてもよい */ } r._queueDraw(); }
+    if (r && typeof r._queueDraw === 'function') { try { r.resize?.(); } catch { /* 大きさの合わせ直しは無くてもよい */ } r._queueDraw(); }
     ShpView.sync3dButton();
   },
   /** 別のファイルを開くとき (shell/show-preview の先頭・shell/preview-strategies)。3D を閉じてボタンを隠す (前のファイルの表示は呼ぶ側が隠す) */

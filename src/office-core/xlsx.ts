@@ -10,8 +10,8 @@ import { xmlParserError } from '../common/xml-error';   // 【追加 0.1931】pa
 import { yieldToMain } from '../common/yield-main';   // 【追加 0.3756】K9
 // 【追加 0.185】書式の処理で例外が出ても、そのセルを書式なしで出して表の描画を続ける
 export function safeFormat(v: unknown, fmt: string, o?: { width?: number; date1904?: boolean }) {
-  try { return NumFmt.format(v, fmt, o); } catch (e) {
-    try { return { text: typeof v === 'number' ? NumFmt.general(v, o?.width) : String(v), color: null }; } catch (x) { return { text: String(v), color: null }; }
+  try { return NumFmt.format(v, fmt, o); } catch {
+    try { return { text: typeof v === 'number' ? NumFmt.general(v, o?.width) : String(v), color: null }; } catch { return { text: String(v), color: null }; }
   }
 }
 /** 【追加 0.3483】ブックの中へのリンクの場所 ("'シート 1'!B3"・"Sheet2!A1:C4"・"Sheet2") を、シートの名前とセル (行・列。無ければ null) にする */
@@ -602,7 +602,7 @@ export async function readXlsxSheet(z: OfficeZip, part: string, sst: XlRichText[
       const scanned = XlsxScan.on ? scanSheetRows(split.body(k)) : null;
       if (scanned) { readScanned(scanned); await yieldToMain(); continue; }
       let pd: Document | null = null;
-      try { pd = parseXml(split.piece(k), part); } catch (e) { pd = null; }
+      try { pd = parseXml(split.piece(k), part); } catch { pd = null; }
       const data = pd && !xmlParserError(pd) ? ooxmlChild(pd.documentElement, 'sheetData') : null;
       if (!data) { pieceOk = false; failedAt = k; break; }
       readRows(data);

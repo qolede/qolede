@@ -74,8 +74,8 @@ export function resolvePath(base: string, rel: string): { path: string; frag: st
   if (h >= 0) { frag = r.slice(h + 1); r = r.slice(0, h); }
   const q = r.indexOf('?');
   if (q >= 0) r = r.slice(0, q);
-  try { frag = decodeURIComponent(frag); } catch (e) { /* 壊れた %xx はそのまま */ }
-  const dec = (s: string) => { try { return decodeURIComponent(s); } catch (e) { return s; } };
+  try { frag = decodeURIComponent(frag); } catch { /* 壊れた %xx はそのまま */ }
+  const dec = (s: string) => { try { return decodeURIComponent(s); } catch { return s; } };
   if (!r) return { path: base, frag };   // "#id" だけ: 同じファイルの中
   const parts = r.startsWith('/') ? [] : base.split('/').slice(0, -1);
   for (const seg of r.replaceAll('\\', '/').split('/')) {

@@ -224,7 +224,7 @@ export const Jpx = {
       if (e instanceof UserError || e instanceof FormatError) throw e;   // 【変更 0.846】種類の分かるものは包まない (文が二重になっていた)
     throw new Error('この JPEG 2000 は表示できません。' + (e && e.message ? e.message : ''));
     } finally {
-      try { await task.destroy(); } catch (e) { /* 片付けの失敗は表示に影響しない */ }
+      try { await task.destroy(); } catch { /* 片付けの失敗は表示に影響しない */ }
     }
   },
 

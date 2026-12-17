@@ -103,7 +103,7 @@ const pr = await page.evaluate(async () => {
     const img = await P.prepareImage(cur);
     return { kind: cur.kind, w: img.naturalWidth, h: img.naturalHeight };
   } catch (e) { return { kind: cur.kind, err: String(e && e.message || e) }; }
-  finally { try { P.cleanup(); } catch (e) {} }
+  finally { try { P.cleanup(); } catch {} }
 });
 row('印刷の絵 (回した向き)', pr.err ? pr.err : pr.kind + ' ' + pr.w + '×' + pr.h, pr.kind === 'image' && pr.w === 400 && pr.h === 600);
 

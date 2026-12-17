@@ -238,7 +238,7 @@ function relsPathFor(part: string) {
 // 関係 (rels) の Target を、元の部品の場所から見た書庫の中の名前にする (../ と / 始まりを解く)
 function resolvePart(base: string, target: string) {
   let t = target;
-  try { t = decodeURIComponent(t); } catch (e) {}
+  try { t = decodeURIComponent(t); } catch {}
   t = t.replaceAll('\\', '/');
   if (t.startsWith('/')) return t.slice(1);
   const parts = base.split('/');
@@ -319,7 +319,7 @@ export function makeMedia(z: OfficeZip, urls: OfficeUrls): OfficeMedia {
           total += b.length; r = mediaFromBytes(b, urls, part);
           if (r.kind === 'tiff' && !r.url) r = await tiffMedia(b, urls) || r;   // 【追加 0.3482】
         }
-      } catch (e) { r = null; }
+      } catch { r = null; }
       cache.set(key, r);
       return r;
     }
@@ -353,7 +353,7 @@ export async function tiffMedia(b: Uint8Array, urls: OfficeUrls): Promise<Office
     const url = URL.createObjectURL(new Blob([rgbaToBmp(pg.rgba, pg.width, pg.height, 24)], { type: IMG_MIME.bmp }));
     urls.push(url);
     return { url, kind: 'tiff' };
-  } catch (e) { return null; }
+  } catch { return null; }
 }
 // 表示できない画像 (EMF・WMF など) の代わりに置く枠
 export function imagePlaceholder(kind: string, wPx?: number, hPx?: number) {

@@ -67,7 +67,7 @@ export function simaDecode(u8: Uint8Array): { text: string; encoding: string } {
   if (u8[0] === 0xEF && u8[1] === 0xBB && u8[2] === 0xBF) start = 3;
   const body = u8.subarray(start);
   try { return { text: new TextDecoder('utf-8', { fatal: true }).decode(body), encoding: 'utf-8' }; }
-  catch (e) { return { text: new TextDecoder('shift_jis').decode(body), encoding: 'shift_jis' }; }
+  catch { return { text: new TextDecoder('shift_jis').decode(body), encoding: 'shift_jis' }; }
 }
 
 /** 先頭の数行が SIMA らしいか (G00・A00・A01・D00・H00・I00・Z00 のどれかで始まる行が、空でない最初の 5 行にある) */

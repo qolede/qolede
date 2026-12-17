@@ -12,7 +12,7 @@ export const XmlInTree = {
   show: false,   // 【変更 0.916】既定は出さない (0.390〜0.915 は出す)
   // 管理ファイルの XML をツリーに出すかの設定の行を作る
   init() {
-    try { const v = localStorage.getItem(XmlInTree.KEY); if (v === '0' || v === '1') XmlInTree.show = v === '1'; } catch (e) {}
+    try { const v = localStorage.getItem(XmlInTree.KEY); if (v === '0' || v === '1') XmlInTree.show = v === '1'; } catch {}
     const pop = document.getElementById('settings-pop');
     if (!pop) return;
     const r = document.createElement('div');
@@ -26,7 +26,7 @@ export const XmlInTree = {
     c.checked = XmlInTree.show;
     c.addEventListener('change', () => {
       XmlInTree.show = c.checked;
-      try { localStorage.setItem(XmlInTree.KEY, c.checked ? '1' : '0'); } catch (e) {}
+      try { localStorage.setItem(XmlInTree.KEY, c.checked ? '1' : '0'); } catch {}
     });
   },
   // ツリーに出さないファイルか。path はフォルダの道筋つきの名前 (customPath。無ければ名前だけ)

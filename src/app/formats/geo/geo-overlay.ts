@@ -326,11 +326,11 @@ export const GeoOverlay = {
       return GeoOverlay.cadDoc ? r : null;
     }
     // 【追加 0.958】グリッドデータ (頭を読んで見分ける)
-    try { if (await sniffGridFile(r.file, r.name)) return r; } catch (x) { /* 読めなければ候補にしない */ }
+    try { if (await sniffGridFile(r.file, r.name)) return r; } catch { /* 読めなければ候補にしない */ }
     if (WORLD_EXT.includes(e)) return GeoOverlay.imageOfWorld(r);
     if (!PHOTO_EXT.includes(e)) return null;
     if (GeoOverlay.worldOf(r)) return r;
-    if (e === 'tif' || e === 'tiff') { try { return (await GeoTiff.read(r.file)) ? r : null; } catch (x) { return null; } }
+    if (e === 'tif' || e === 'tiff') { try { return (await GeoTiff.read(r.file)) ? r : null; } catch { return null; } }
     return null;
   },
   /** ファイルを開いた後に呼ぶ (shell/show-preview)。地図を開けるなら操作盤に「地図」を出す */
@@ -369,14 +369,14 @@ export const GeoOverlay = {
       // 【追加 0.958】グリッドデータ。asc・xml・gml は頭を読んで探す (数の上限は GeoTIFF と共通)。X Y Z の文字は開いたものだけ
       if (r === subject || (GRID_SCAN_EXT.includes(e) && scanned++ < GEO_OVERLAY_TIFF_SCAN)) {
         let gk: GridKind | null = null;
-        try { gk = await sniffGridFile(r.file, r.name); } catch (x) { /* 読めないものは候補にしない */ }
+        try { gk = await sniffGridFile(r.file, r.name); } catch { /* 読めないものは候補にしない */ }
         if (gk) { const it = mk(r, 'grid', null); it.gridKind = gk; out.push(it); continue; }
       }
       if (!PHOTO_EXT.includes(e)) continue;
       const w = GeoOverlay.worldOf(r);
       if (w) { out.push(mk(r, 'photo', w)); continue; }
       if ((e === 'tif' || e === 'tiff') && (r === subject || scanned++ < GEO_OVERLAY_TIFF_SCAN)) {
-        try { const t = await GeoTiff.read(r.file); if (t) { const it = mk(r, 'photo', null); it.tiff = t; out.push(it); } } catch (x) { /* 読めない TIFF は候補にしない */ }
+        try { const t = await GeoTiff.read(r.file); if (t) { const it = mk(r, 'photo', null); it.tiff = t; out.push(it); } } catch { /* 読めない TIFF は候補にしない */ }
       }
     }
     // 開いたものを先頭に。写真が多すぎなければ全部重ね、多ければ開いたものと .shp だけ
@@ -429,7 +429,7 @@ export const GeoOverlay = {
     for (const [el, d] of GeoOverlay.hidden) el.style.display = d;
     GeoOverlay.hidden = [];
     const r: any = window.currentCadRenderer;
-    if (r && typeof r._queueDraw === 'function') { try { r.resize?.(); } catch (e) { /* 大きさの合わせ直しは無くてもよい */ } r._queueDraw(); }
+    if (r && typeof r._queueDraw === 'function') { try { r.resize?.(); } catch { /* 大きさの合わせ直しは無くてもよい */ } r._queueDraw(); }
     GeoOverlay.syncButton();
     if (GeoOverlay.onChange) GeoOverlay.onChange();
   },
@@ -451,7 +451,7 @@ export const GeoOverlay = {
     GeoOverlay.openSeq++;
     GeoOverlay.pending = null;
     if (GeoOverlay.ro) { GeoOverlay.ro.disconnect(); GeoOverlay.ro = null; }
-    if (GeoOverlay.map) { try { GeoOverlay.map.remove(); } catch (e) { /* 片付けの失敗は無視 */ } GeoOverlay.map = null; }
+    if (GeoOverlay.map) { try { GeoOverlay.map.remove(); } catch { /* 片付けの失敗は無視 */ } GeoOverlay.map = null; }
     for (const i of GeoOverlay.items) { if (i.url) revokePreviewUrl(i.url); i.url = null; i.layer = null; }
     GeoOverlay.items = [];
   },
@@ -701,7 +701,7 @@ export const GeoOverlay = {
     // 読まず、「座標系の定義なし」で描かなかった (0.963 のレビュー G-6)
     const ext0 = extOf(i.rec.name);
     if (i.world && !i.tiff && !i.prj && (ext0 === 'tif' || ext0 === 'tiff')) {
-      try { i.tiff = await GeoTiff.read(file); } catch (x) { /* タグの読めない TIFF は、値の大きさから系を推し量る */ }
+      try { i.tiff = await GeoTiff.read(file); } catch { /* タグの読めない TIFF は、値の大きさから系を推し量る */ }
     }
     // 画像を縮めて読む。TIFF は TIFF の部品で (原寸の大きさも返る)、ほかはブラウザーで
     const e = extOf(i.rec.name);

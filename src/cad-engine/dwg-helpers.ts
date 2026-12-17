@@ -640,7 +640,7 @@ export class DwgHelpers {
         // 【追加 0.1212】LTSCALE より後ろも読む (読めた所まで使う)
         try { DwgHelpers._readHeaderRest(r, ver, out); } catch (e) { ParseWarn.skip('DwgHelpers.readHeaderVars', e); }
         return out;
-      } catch (e) {
+      } catch {
         continue;
       }
     }

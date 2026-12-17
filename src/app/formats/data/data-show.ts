@@ -199,13 +199,13 @@ export const DataShow = {
     let ok = true;
     try {
       await navigator.clipboard.writeText(t);
-    } catch (err) {
+    } catch {
       const ta = document.createElement('textarea');
       ta.value = t;
       ta.style.position = 'fixed'; ta.style.opacity = '0';
       document.body.appendChild(ta);
       ta.select();
-      try { ok = document.execCommand('copy') === true; } catch (err2) { ok = false; }
+      try { ok = document.execCommand('copy') === true; } catch { ok = false; }
       ta.remove();
     }
     DataTreeState.note(!ok ? 'コピーできませんでした (ブラウザーがクリップボードを使わせませんでした)' : what === 'path' ? '道筋をコピーしました' : '値をコピーしました');

@@ -151,7 +151,7 @@ export async function loadMeshTextures(list: MeshTexture[], sink: TextureSink, f
       budget -= bmp.width * bmp.height;
       sink.setTexture(i, bmp, t.wrap || [10497, 10497], !!t.cut);
       rep.shown++;
-    } catch (e) {
+    } catch {
       rep.unreadable.push(label(t, i));
     } finally {
       bmp?.close();

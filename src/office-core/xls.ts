@@ -439,7 +439,7 @@ function readXlsSheet(u8: Uint8Array, pos: number, sst: BiffSst[], fontObjAt: (i
           break;
         }
       }
-    } catch (e) { /* 壊れたレコードは読み飛ばす */ }
+    } catch { /* 壊れたレコードは読み飛ばす */ }
   }
   if (frozen && pane) sh.freeze = pane;
   return sh;

@@ -46,7 +46,7 @@ export function openMpp(bytes: Uint8Array, has: (n: string) => boolean, props: D
   }
   let extras = new Map();
   const notes: string[] = [];
-  try { extras = readTaskExtras(bytes); } catch (e) { notes.push('作業の ID・マイルストーンの印を読めなかったため、並びはファイルの順、マイルストーンは期間 0 のものにしています。'); }
+  try { extras = readTaskExtras(bytes); } catch { notes.push('作業の ID・マイルストーンの印を読めなかったため、並びはファイルの順、マイルストーンは期間 0 のものにしています。'); }
   return projectDoc('mpp', app, fromMpp(p, extras), notes, destroy);
 }
 /** Project の XML (MSPDI) */

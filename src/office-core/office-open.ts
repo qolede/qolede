@@ -53,7 +53,7 @@ export async function sniffOfficeFile(buf: ArrayBuffer) {
       out.odf = odf;
       out.odfContent = z.size('content.xml');   // 【追加 0.5321】本文の XML を展開した大きさ (縮小画像を内蔵の読み取りで作るかを決める)
       if (odf === 'odt') out.mainSize = z.size('content.xml');   // 【追加 0.1115】odt も表示用ライブラリで描くので、大きな本文は docx と同じく初めから内蔵の読み取りに
-      try { out.info = readOdfMeta(await z.xml('meta.xml')); } catch (e) { out.info = {}; }
+      try { out.info = readOdfMeta(await z.xml('meta.xml')); } catch { out.info = {}; }
       return out;
     }
     out.info = await readOoxmlProps(z);
@@ -67,12 +67,12 @@ export async function sniffOfficeFile(buf: ArrayBuffer) {
       if (wb) { try { out.firstSheetValues = await xlsxFirstSheetValues(z, main || 'xl/workbook.xml', wb); } catch (e) { ignored('数えられなければライブラリに任せる', e); } }
     } else if (/^word\//.test(main) || (!main && z.has('word/document.xml'))) { out.kind = 'docx'; out.mainSize = z.size(main || 'word/document.xml'); }
     else if (/^ppt\//.test(main) || (!main && z.has('ppt/presentation.xml'))) out.kind = 'pptx';
-  } catch (e) { /* 種類が分からなければ内蔵の読み取りに任せる */ }
+  } catch { /* 種類が分からなければ内蔵の読み取りに任せる */ }
   return out;
 }
 // 【追加 0.506】OLE の複合文書 (doc・xls・ppt) の文書のプロパティ。表示用ライブラリの旧形式の読みで開くときの属性の欄に使う。読めなければ null
 function oleProps(buf: ArrayBuffer): DocProps | null {
-  try { return readSummaryInfo(readCfb(buf).stream('\u0005SummaryInformation')); } catch (e) { return null; }
+  try { return readSummaryInfo(readCfb(buf).stream('\u0005SummaryInformation')); } catch { return null; }
 }
 // Office 系のファイルを開く入口。頭の印 (ZIP・CFB・RTF など) と拡張子で形式を見分け、
 // それぞれの読み取りに渡して、表示に使う共通の形 (word・sheet・slides など) で返す

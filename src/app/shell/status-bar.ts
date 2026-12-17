@@ -243,7 +243,7 @@ export const StatusBar = {
       // EXIF は "2023:09:13 15:14:53" 形式。日付だけを出す。
       const m = /^(\d{4})[:\-](\d{2})[:\-](\d{2})/.exec(String(v));
       return { date: m ? m[1] + '-' + m[2] + '-' + m[3] : String(v), edit: !shot };
-    } catch (e) {
+    } catch {
       return null;
     }
   }

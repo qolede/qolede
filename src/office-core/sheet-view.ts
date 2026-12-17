@@ -68,7 +68,7 @@ export function diagonalCss(up: XlBorderSide | null | undefined, down: XlBorderS
 let measureCtx: CanvasRenderingContext2D | null | undefined;
 /** 【追加 0.3483】文字の幅 (px)。縮小して全体を表示 (shrinkToFit) に使う。測れなければ null */
 function textWidthPx(txt: string, font: string): number | null {
-  if (measureCtx === undefined) { try { measureCtx = document.createElement('canvas').getContext('2d'); } catch (e) { measureCtx = null; } }
+  if (measureCtx === undefined) { try { measureCtx = document.createElement('canvas').getContext('2d'); } catch { measureCtx = null; } }
   if (!measureCtx) return null;
   measureCtx.font = font;
   const w = measureCtx.measureText(txt).width;
@@ -868,7 +868,7 @@ export class SheetView {
       try {
         const el = await Dml.render(d.node, box, Object.assign({ defaultSz: 11, defaultFont: df.name }, d.ctx));
         if (el && !this.dead) this.draw.appendChild(el);
-      } catch (e) { /* 1 つの図が壊れていても他は描く */ }
+      } catch { /* 1 つの図が壊れていても他は描く */ }
     }
   }
 }

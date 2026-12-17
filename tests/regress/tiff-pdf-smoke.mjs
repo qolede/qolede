@@ -95,7 +95,7 @@ for (const name of names) {
   const r = await page.evaluate(async (b64) => {
     const T = window.QdTiffPdfTest, buf = Uint8Array.from(atob(b64), c => c.charCodeAt(0)).buffer;
     let o;
-    try { o = await T.TiffDecoder.decode(buf, 0); } catch (e) { return { skip: '自前で展開できない' }; }
+    try { o = await T.TiffDecoder.decode(buf, 0); } catch { return { skip: '自前で展開できない' }; }
     const bits = T.bmpBitsFor(o.info);
     if (!bits) return { skip: 'PNG のまま' };
     const url = URL.createObjectURL(new Blob([T.rgbaToBmp(o.rgba, o.width, o.height, bits)], { type: 'image/bmp' }));

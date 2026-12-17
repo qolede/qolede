@@ -33,7 +33,7 @@ export const MdRender = {
   // 相対リンク rel を、リンクを書いたファイルの id (成果品の中のパス) から解いて、成果品の中のパスにする。外へ出るなら null
   resolveRel(fromId: string, rel: string): string | null {
     let r = String(rel || '').split('#')[0].split('?')[0];
-    try { r = decodeURIComponent(r); } catch (e) { /* そのまま */ }
+    try { r = decodeURIComponent(r); } catch { /* そのまま */ }
     r = r.replaceAll('\\', '/');
     const base = r.startsWith('/') ? [] : String(fromId || '').split('/').slice(0, -1);
     for (const part of r.split('/')) {

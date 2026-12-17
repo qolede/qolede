@@ -52,7 +52,7 @@ export function metafileSvg(b: Uint8Array, kind: string): string | null {
       ew = Math.round(ext.w * 2540 / 1440); eh = Math.round(ext.h * 2540 / 1440);
     }
     return body.length >= 18 && ew > 0 && eh > 0 ? Jtd.wmfSvg(wmfWrap(body, ew, eh))?.svg ?? null : null;
-  } catch (e) { return null; }   // 壊れた図は今までどおり枠にする
+  } catch { return null; }   // 壊れた図は今までどおり枠にする
 }
 
 /**

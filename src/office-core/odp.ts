@@ -265,7 +265,7 @@ export async function readOdp(src: OdpSrc): Promise<Omit<OdpModel, 'info'>> {
     if (href && src.media && !/^[a-z][a-z0-9+.-]*:/i.test(href)) {
       const rel = href.replace(/^(?:\.\/)+/, '');
       let m = await src.media.get(rel);
-      if (!m) { let dec = rel; try { dec = decodeURIComponent(rel); } catch (e) { dec = rel; } if (dec !== rel) m = await src.media.get(dec); }
+      if (!m) { let dec = rel; try { dec = decodeURIComponent(rel); } catch { dec = rel; } if (dec !== rel) m = await src.media.get(dec); }
       return m;
     }
     const hit = embedded.get(img);

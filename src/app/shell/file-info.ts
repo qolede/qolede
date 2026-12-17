@@ -259,7 +259,7 @@ export const FileInfo = {
         if (v == null) return v;
         try {
           return SxfFeatureParser.decodeStepString(v);
-        } catch (e) {}
+        } catch {}
         return v;   // 読めないときは素のまま (【変更 0.1511】解析部は import しているので、居るかどうかは確かめない)
       };
       // 【変更 0.705】STEP の文字列の中の引用符は '' と書く (ISO 10303-21)。0.701 までは ' を見たところで文字列が終わるとしたので、
@@ -526,7 +526,7 @@ export const FileInfo = {
     let r: { w: number; h: number } | null = null;
     try {
       r = await FileInfo._readPixelSize(fileData);
-    } catch (e) {
+    } catch {
       r = null;
     }
     if (r) FileInfo._pxCache.set(key, r);
@@ -612,7 +612,7 @@ export const FileInfo = {
       let html = '<div class="attr-row attr-header">EXIF情報</div>';
       for (const [k, v] of Object.entries(tags)) html += FileInfo.row(k, v);
       return html;
-    } catch (e) {
+    } catch {
       return '';
     }
   },

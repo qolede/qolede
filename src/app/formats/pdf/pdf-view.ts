@@ -148,7 +148,7 @@ export const PdfAsync = {
       };
       const timer = setTimeout(finish, PdfAsync.CLEANUP_MS);
       try { Promise.resolve(task && task.destroy()).then(finish, finish); }
-      catch (e) { finish(); }
+      catch { finish(); }
     });
   }
 };
@@ -257,7 +257,7 @@ export const PdfPane = {
     };
     PdfPane.watchDpr();
     try { v.ro = new ResizeObserver(onSize); v.ro.observe(c, { box: 'device-pixel-content-box' }); }
-    catch (e) { v.ro = new ResizeObserver(onSize); v.ro.observe(c); }   // devicePixelContentBox の無いブラウザ
+    catch { v.ro = new ResizeObserver(onSize); v.ro.observe(c); }   // devicePixelContentBox の無いブラウザ
     PdfPane.syncView();
     return v.ready;
   },
@@ -269,7 +269,7 @@ export const PdfPane = {
     PdfPane.dprWatched = true;
     const arm = () => {
       let mq;
-      try { mq = window.matchMedia('(resolution: ' + (window.devicePixelRatio || 1) + 'dppx)'); } catch (e) { return; }
+      try { mq = window.matchMedia('(resolution: ' + (window.devicePixelRatio || 1) + 'dppx)'); } catch { return; }
       const on = () => {
         arm();
         const s = PdfPane.session;
@@ -971,7 +971,7 @@ export const PdfDisplay = {
       const b = new Uint8Array(await file.slice(0, 1024).arrayBuffer());
       for (let i = 0; i + 5 <= b.length; i++) if (b[i] === 0x25 && b[i + 1] === 0x50 && b[i + 2] === 0x44 && b[i + 3] === 0x46 && b[i + 4] === 0x2D) return true;
       return false;
-    } catch (e) { return true; }
+    } catch { return true; }
   },
   nativeAvailable() { return navigator.pdfViewerEnabled !== false; },
   init() {

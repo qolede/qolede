@@ -64,7 +64,7 @@ export const ImageEntry = {
     const pre = new Image();
     pre.src = url;
     let ok = false;
-    try { await pre.decode(); ok = pre.naturalWidth > 0 && pre.naturalHeight > 0; } catch (e) { ok = false; }
+    try { await pre.decode(); ok = pre.naturalWidth > 0 && pre.naturalHeight > 0; } catch { ok = false; }
     if (stale()) { pre.removeAttribute('src'); return true; }
     if (!ok) { NativeImg.markFailed(file); pre.removeAttribute('src'); return false; }
     el.src = url;

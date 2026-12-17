@@ -98,7 +98,7 @@
   const SANS_FACE = /gothic|ゴシック|kaku|maru|丸|meiryo|メイリオ|sans|midashi.?go|jun|osaka|ud ?(角|kaku)/i;
   const SERIF_FACE = /mincho|明朝|ming|heiseimin|serif|ryumin|教科書|kyokasho|song|midashi.?mi|batang/i;
   let sjis: TextDecoder | null = null;
-  try { sjis = new TextDecoder('shift_jis'); } catch (e) {}
+  try { sjis = new TextDecoder('shift_jis'); } catch {}
   // 書体名は UTF-8 のことも Shift_JIS のバイト列 (ＭＳ 明朝 など) のこともあるので、両方で読む
   function faceNames(ptr: number) {
     if (!ptr) return '';
@@ -107,7 +107,7 @@
     while (h[e]) e++;
     const bytes = h.subarray(ptr, e);
     let t = new TextDecoder('utf-8').decode(bytes);
-    if (sjis) { try { t += '\n' + sjis.decode(bytes); } catch (err) {} }
+    if (sjis) { try { t += '\n' + sjis.decode(bytes); } catch {} }
     return t;
   }
   function styleOf(face: string, weight: number, pitch: number) {
@@ -202,7 +202,7 @@
         try { if (M.FPDFAnnot_GetSubtype(a) === 20) M.EPDFAnnot_GenerateFormFieldAP(a); }   // 20 = FPDF_ANNOT_WIDGET
         finally { M.FPDFPage_CloseAnnot(a); }
       }
-    } catch (e) { /* 作り直せなければ、元の外観のまま描く */ }
+    } catch { /* 作り直せなければ、元の外観のまま描く */ }
   }
   // 【追加 0.1111】フォーム (AcroForm) の欄を描く仕組みを用意する。FPDF_RenderPageBitmap は、外観 (/AP) の無い欄や、
   //   NeedAppearances で「見る側が外観を作る」とした欄の値を描かない。Acrobat などは値を描くので、受注者が入れた値が
@@ -223,16 +223,16 @@
       if (!form) { free(info); return null; }
       M.FPDF_RemoveFormFieldHighlight(form);
       let needAP = false;   // 【追加 0.1130】/NeedAppearances (欄の一覧 (model) から聞く。文書を渡すと常に true が返る)
-      try { const mdl = M.EPDFForm_LoadModel(handle); if (mdl) { needAP = !!M.EPDFForm_GetNeedAppearances(mdl); M.EPDFForm_CloseModel(mdl); } } catch (e) { /* 分からなければ作り直さない */ }
+      try { const mdl = M.EPDFForm_LoadModel(handle); if (mdl) { needAP = !!M.EPDFForm_GetNeedAppearances(mdl); M.EPDFForm_CloseModel(mdl); } } catch { /* 分からなければ作り直さない */ }
       return { form, info, needAP };
-    } catch (e) {
+    } catch {
       if (info) free(info);
       return null;
     }
   }
   function closeForm(d: Doc) {
     if (!d.form) return;
-    try { M.FPDFDOC_ExitFormFillEnvironment(d.form); free(d.formInfo); } catch (e) { /* 片付けの失敗は無視する */ }
+    try { M.FPDFDOC_ExitFormFillEnvironment(d.form); free(d.formInfo); } catch { /* 片付けの失敗は無視する */ }
     d.form = 0;
   }
   function metaText(handle: number, tag: string) {

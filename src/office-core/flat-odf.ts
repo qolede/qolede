@@ -63,7 +63,7 @@ export async function odfStandInZip(buf: ArrayBuffer, from: string): Promise<Odf
       if (b) files.push({ name, data: b });
     }
     return { kind: to.kind, from, zip: storedZip(files) };
-  } catch (e) {
+  } catch {
     return null;   // 読めないものは内蔵の読み取りに任せる (知らせはそちらが出す)
   }
 }
@@ -161,7 +161,7 @@ export function flatOdfToZip(u8: Uint8Array): FlatOdfZip | null {
       { name: 'META-INF/manifest.xml', data: enc.encode(manifest) }
     ]);
     return { kind, zip, from };
-  } catch (e) {
+  } catch {
     return null;   // 切れた XML などは内蔵の読み取りに任せる (知らせはそちらが出す)
   }
 }
@@ -183,7 +183,7 @@ function flatOdfToZipParts(text: string, pre0: string, nsAttrs0?: string, xlink0
   const binRe = new RegExp('<([A-Za-z_][\\w.-]*:[\\w.-]+)((?:\\s[^>]*?)?)>\\s*<' + pre + 'binary-data>([\\s\\S]*?)</' + pre + 'binary-data>', 'g');
   const fix = (s: string) => s.replace(binRe, (m, el: string, attrs: string, b64: string) => {
     let bytes: Uint8Array;
-    try { bytes = base64ToBytes(b64.replace(/[^A-Za-z0-9+/=]/g, '')); } catch (e) { return m; }
+    try { bytes = base64ToBytes(b64.replace(/[^A-Za-z0-9+/=]/g, '')); } catch { return m; }
     const mt = (attr(attrs, 'mime-type') || '').toLowerCase();
     const ext = MIME_EXT[mt] || sniffExt(bytes);
     const name = (/object-ole$/.test(el) ? 'Object ' : 'Pictures/') + 'qd' + (++n) + (/object-ole$/.test(el) ? '' : '.' + ext);

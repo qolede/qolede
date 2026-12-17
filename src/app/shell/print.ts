@@ -317,7 +317,7 @@ export class SvgPrintContext {
       cv.width = Math.max(1, Math.round(sw)); cv.height = Math.max(1, Math.round(sh));
       must(cv.getContext('2d'), '画像を写す canvas').drawImage(img, sx, sy, sw, sh, 0, 0, cv.width, cv.height);
       url = cv.toDataURL('image/png');
-    } catch (err) { return; }
+    } catch { return; }
     this._flush();
     this.out.push('<image transform="matrix(' + this.st.m.map(SvgPrintContext.n).join(' ') + ')" x="' + SvgPrintContext.n(dx) + '" y="' + SvgPrintContext.n(dy) +
       '" width="' + SvgPrintContext.n(dw) + '" height="' + SvgPrintContext.n(dh) + '" preserveAspectRatio="none"' + (this.st.smooth === false ? ' style="image-rendering:pixelated"' : '') + ' href="' + url + '"/>');
@@ -355,7 +355,7 @@ export const CadPrint = {
   // A3 に合わせる倍率を「約 1167%」(実際は約 46%) と出した (0.701 のレビューの CAD のインチの用紙の印刷縮尺)
   mmPerUnitOf(src: CadRenderer) {
     let mm = 1;
-    try { mm = src._lwPolicy().mmPerUnit || 1; } catch (e) {}
+    try { mm = src._lwPolicy().mmPerUnit || 1; } catch {}
     return mm === 1 ? (src._paperMmPerUnit || 1) : mm;
   },
   // 図面の用紙の名前 (A1 など)。用紙の外形が分かり、mm 単位のときだけ
@@ -444,7 +444,7 @@ export const CadPrint = {
     const baseRender = CadRenderer.prototype.renderEntitiesByLayer;
     r.renderEntitiesByLayer = function (cache: LayerCache, cs = 1.0) {
       let mpu = 1;
-      try { mpu = this._lwPolicy().mmPerUnit || 1; } catch (e) {}
+      try { mpu = this._lwPolicy().mmPerUnit || 1; } catch {}
       // 【変更 0.953】「縮小に合わせて」は、図面の 1 単位の mm を印刷の計画と同じ値 (単位の分からない図面でインチの用紙なら 25.4) で割る。
       // 0.952 までは線の太さの方だけ 1 のままで、インチの用紙のシートで線が 25.4 倍の太さになった (0.952 のレビュー V-4)
       this.fitScale = (o.lw === 'scaled' ? U * p.scale * mpu / (p.mmPerUnit || mpu) : U * mpu) / (cs || 1);
@@ -520,7 +520,7 @@ const PrintUi_ = {
       for (const k of Object.keys(PrintUi.prefs)) if (v[k] !== undefined && typeof v[k] === typeof PrintUi.prefs[k]) PrintUi.prefs[k] = v[k];
       // 【追加 0.241】0.240 までに覚えた信憑性確認・改ざん検知の用紙 (既定の A4 横) は、標準の列に合わせて一度だけ A4 縦に戻す
       if (v.authCols === undefined) PrintUi.prefs.authPaper = 'A4-port';
-    } catch (e) {}
+    } catch {}
     // ⚙ の左にボタンを置く
     const set = document.getElementById('tb-settings');
     const btn = document.createElement('button');
@@ -584,7 +584,7 @@ const PrintUi_ = {
     });
     window.addEventListener('afterprint', () => PrintUi.cleanup());
   },
-  save() { try { localStorage.setItem(PrintUi.KEY, JSON.stringify(PrintUi.prefs)); } catch (e) {} },
+  save() { try { localStorage.setItem(PrintUi.KEY, JSON.stringify(PrintUi.prefs)); } catch {} },
   today() {
     return localDate(Date.now());   // 【変更 0.1951】common/date-text の 1 つを使う
   },
@@ -866,7 +866,7 @@ const PrintUi_ = {
       const sn = CadPrint.sheetName(cur.renderer);
       el.textContent = (sn ? '図面の ' + CadPrint.ratioLabel(p.ratio) + ' で印刷します' : '用紙に合わせて縮小します') +
         ' (' + o.paper + (p.PW > p.PH ? ' 横' : ' 縦') + ')' + (o.range === 'sheet' && !cur.renderer._sheetRect ? '。図面の用紙が分からないので、図面全体を合わせます' : '');
-    } catch (e) { el.textContent = ''; }
+    } catch { el.textContent = ''; }
   },
   // 印刷の欄を閉じる (フォーカスを開く前の所へ戻し、写真台帳の準備を止める)
   close() {
@@ -918,7 +918,7 @@ const PrintUi_ = {
   },
   cleanup() {
     PrintUi.unmark();
-    for (const f of PrintUi.undo.splice(0)) { try { f(); } catch (e) {} }
+    for (const f of PrintUi.undo.splice(0)) { try { f(); } catch {} }
     if (PrintUi.root) PrintUi.root.textContent = '';
     const st = document.getElementById('print-page-style');
     if (st) st.textContent = '';
@@ -1137,7 +1137,7 @@ const PrintUi_ = {
       // 写真 (JPEG) は JPEG、ほかは PNG にする (TIFF の白黒の図面を JPEG にすると線がにじむ)
       const jpeg = /\.(jpe?g)$/i.test(String(name || ''));
       const blob: any = await new Promise(res => {
-        try { if (jpeg) c.toBlob(res, 'image/jpeg', 0.95); else c.toBlob(res, 'image/png'); } catch (e) { res(null); }
+        try { if (jpeg) c.toBlob(res, 'image/jpeg', 0.95); else c.toBlob(res, 'image/png'); } catch { res(null); }
       });
       if (!blob || !blob.size) throw new Error('回した画像を作れませんでした。');
       return { src: URL.createObjectURL(blob), w: c.width, h: c.height };
@@ -1196,7 +1196,7 @@ const PrintUi_ = {
     }
     if (!best) return false;
     let url;
-    try { url = best.toDataURL('image/png'); } catch (e) { return false; }
+    try { url = best.toDataURL('image/png'); } catch { return false; }
     const p = PrintUi.prefs;
     PrintUi.imagePage(url, best.width, best.height, p.imgPaper, 'auto', p.footer ? must(cur.fd, '印刷するファイル').name + '  ' + PrintUi.today() : '');
     PrintUi.markTarget(PrintUi.root);
@@ -1276,12 +1276,12 @@ const PrintUi_ = {
       } else {
         img = PrintUi.imagePage(url, bmp.width, bmp.height, 'A4', 'auto', PrintUi.prefs.footer ? must(cur.fd, '印刷するファイル').name + '  ' + (idx + 1) + ' 枚目  ' + PrintUi.today() : '', 8);
       }
-      try { await img.decode(); } catch (e) {}
+      try { await img.decode(); } catch {}
       PrintUi.markTarget(PrintUi.root);
       return true;
     } finally {
-      if (bmp && bmp.close) { try { bmp.close(); } catch (e) {} }
-      if (doc) { try { doc.destroy(); } catch (e) {} }
+      if (bmp && bmp.close) { try { bmp.close(); } catch {} }
+      if (doc) { try { doc.destroy(); } catch {} }
     }
   },
   /** 描いた絵 (ImageBitmap) を白地の PNG にして Blob URL を返す (後片付けで手放す)。canvas はすぐ捨てる。【変更 0.3342】prepareOoxml から切り出した */
@@ -1612,7 +1612,7 @@ const PrintUi_ = {
     PrintUi.prepared = true;
     // 描画が反映されてから印刷画面を開く
     await new Promise(r => requestAnimationFrame(() => setTimeout(r, 0)));
-    try { PrintUi.checkSame(cur); } catch (e) {
+    try { PrintUi.checkSame(cur); } catch {
       PrintUi.cleanup();
       showToast('準備中に表示が変わったため、印刷を中止しました', 'warn');
       return;
