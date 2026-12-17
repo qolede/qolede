@@ -480,6 +480,7 @@ async function decode(buffer: ArrayBuffer, pageIndex: number, opts?: { maxOut?: 
   const full = pages[pageIndex];
   const ov = pickOverview(full, opts?.fitPx || 0, opts?.maxOut || 0);
   const r = await decodeIfd(buffer, ov || full, pages.length, pageIndex, opts?.maxOut ? { maxOut: opts.maxOut } : undefined);
+  await applyMask(buffer, full, ov || full, r, opts?.maxOut || 0);   // 【追加 0.7973】
   if (ov && r.info) {
     const sw = t1(full.tags, 274, 1) >= 5;
     r.info.fullWidth = sw ? full.height : full.width; r.info.fullHeight = sw ? full.width : full.height;
@@ -487,6 +488,29 @@ async function decode(buffer: ArrayBuffer, pageIndex: number, opts?: { maxOut?: 
     r.info.overview = true;
   }
   return r;
+}
+
+/**
+ * 【追加 0.7973】読んだ絵 (ページか縮小版) と同じ大きさの透明のマスク (GDAL の内部マスク。NewSubfileType 4・5、PhotometricInterpretation 4。
+ * GDAL_TIFF_INTERNAL_MASK で書く。値 1 が見える所) があれば、それを読んで RGBA の透明度にする (GDAL・QGIS と同じく、写真の無い所を透かす)。
+ * 航空写真・オルソ画像の JPEG は、写真の無い所が真っ黒にならず (JPEG の 0 はにじむ)、マスクで透かす作りが多い。読めないマスクは使わない
+ */
+export function maskFor(full: TiffPage, img: TiffPage): TiffPage | null {
+  const m = full.masks?.find(k => k.width === img.width && k.height === img.height && t1(k.tags, 277, 1) === 1 && (t1(k.tags, 258, 1) === 1 || t1(k.tags, 258, 1) === 8));
+  if (!m) return null;
+  // 1 ビット・8 ビットの灰色 (BlackIsZero) として読む。向きは本体の値を写す
+  const tags: TiffTags = { ...m.tags, 262: [1] };
+  if (img.tags[274]) tags[274] = img.tags[274];
+  return { ...m, tags };
+}
+async function applyMask(buffer: ArrayBuffer, full: TiffPage, img: TiffPage, r: { width: number; height: number; rgba: Uint8Array }, maxOut: number) {
+  const m = maskFor(full, img);
+  if (!m) return;
+  let mr;
+  try { mr = await decodeIfd(buffer, m, 1, 0, maxOut ? { maxOut } : undefined); } catch { return; }
+  if (mr.width !== r.width || mr.height !== r.height) return;
+  const a = r.rgba, b = mr.rgba;
+  for (let i = 3; i < a.length; i += 4) if (b[i - 3] < a[i]) a[i] = b[i - 3];
 }
 
 /**
