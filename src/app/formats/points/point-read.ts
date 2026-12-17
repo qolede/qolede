@@ -884,6 +884,22 @@ async function readPly(file: File, o: PointCtx): Promise<PointSet | null> {
     nRead < v.n ? ['見出しの頂点の数 ' + v.n.toLocaleString('ja-JP') + ' に対し、ファイルには ' + nRead.toLocaleString('ja-JP') + ' 点分しかありません (途中で切れています)'] : []);
 }
 
+/**
+ * 【追加 0.6073】PLY の見出し (頭の 64 KB) から面 (face の要素で、vertex_indices か vertex_index のリストを持つもの) の数。面が無ければ 0。
+ * 面のある PLY は、点群の画面に「面 (3D)」を出す (formats/points/point-view。読むのは src/mesh/ply)
+ */
+export function plyFaceCount(head: Uint8Array): number {
+  const txt = new TextDecoder('latin1').decode(head);
+  const em = /(^|\n)end_header[ \t]*(\r?\n|$)/.exec(txt);
+  if (!txt.startsWith('ply') || !em) return 0;
+  let n = 0, inFace = false, ok = false;
+  for (const l of txt.slice(0, em.index).split(/\r?\n/)) {
+    const t = l.trim().split(/\s+/);
+    if (t[0] === 'element') { if (inFace && ok) break; inFace = t[1] === 'face'; n = inFace ? Number(t[2]) : 0; ok = false; }
+    else if (inFace && t[0] === 'property' && t[1] === 'list' && (t[4] === 'vertex_indices' || t[4] === 'vertex_index')) ok = true;
+  }
+  return inFace && ok && Number.isSafeInteger(n) && n > 0 ? n : 0;
+}
 // 【追加 0.1424】2 進の PLY で、頂点より前の要素を飛ばした後の位置を返す。リストの項目があれば 1 件ずつ数を読んで進む。足りなければ null
 type PlyElem = { name: string; n: number; props: { name: string; type: string; list?: [string, string] }[] };
 // 2 進の PLY で、頂点より前の要素を飛ばした後の位置を返す

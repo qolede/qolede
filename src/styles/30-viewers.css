@@ -261,6 +261,12 @@
           .ifc-tree { flex: 1 1 25%; border-inline-end: 0; border-bottom: 1px solid var(--c-gray-line); }
           .ifc-side { flex: 1 1 30%; }
         }
+        #view-points {   /* 【追加 0.6073】面のある PLY を点群の画面で 3D メッシュにしたとき (下の #view-points の IFC と同じ) */
+          .ifc-body { flex-direction: column; }
+          .ifc-gl { flex: 0 0 45%; border-inline-end: 0; border-bottom: 1px solid var(--c-gray-line); }
+          .ifc-tree { flex: 1 1 25%; border-inline-end: 0; border-bottom: 1px solid var(--c-gray-line); }
+          .ifc-side { flex: 1 1 30%; }
+        }
       }
       #view-md {
         .gm-bar { flex: 0 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 8px 12px;
@@ -970,6 +976,49 @@
       /* 【追加 0.503】3D 点群の表示 (PointView。#view-points の中、または #view-md の中に出す) */
       #view-points { position: relative; overflow: hidden; background: var(--view-panel); outline: none; }
       #view-points:focus-visible { outline: 2px solid #68aaff; outline-offset: -2px; }
+      /* 【追加 0.6073】面のある PLY を点群の画面の中で 3D メッシュ (StepView) に替えたとき。#view-md の中の IFC・3D メッシュと同じ形
+         (CSS の入れ子は外側を #id 1 つにする決まり (0.1250) なので、#view-md の分を写した) */
+      #view-points {
+        &.md-map { padding: 0; overflow: hidden; flex-direction: column; }
+        .ifc-wrap { flex: 1; min-height: 0; background: var(--view-panel); display: flex; flex-direction: column; padding: 0; }
+        .ifc-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 6px 10px; border-bottom: 1px solid var(--c-gray-line); }
+        .ifc-bar button, .ifc-more { font-size: 12px; padding: 2px 10px; cursor: pointer; color: inherit; background: transparent; border: 1px solid var(--c-gray-strong); border-radius: 4px; }
+        .ifc-bar button:hover, .ifc-more:hover { background: rgba(128, 128, 128, 0.18); }
+        .ifc-find { font: inherit; width: 18em; max-width: 100%; padding: 2px 6px; color: inherit; background: transparent; border: 1px solid var(--c-gray-strong); border-radius: 4px; }
+        .ifc-count { opacity: 0.8; }
+        .ifc-body { flex: 1; min-height: 0; display: flex; }
+        .ifc-gl { flex: 1 1 46%; min-width: 0; position: relative; overflow: hidden; border-inline-end: 1px solid var(--c-gray-line); }
+        .ifc-gl-info { position: absolute; inset-inline-start: 8px; top: 6px; inset-inline-end: 8px; z-index: 1; font-size: 0.86em; opacity: 0.85; pointer-events: none; text-shadow: 0 0 3px var(--view-panel); }
+        .ifc-cut { position: absolute; inset-inline-start: 8px; bottom: 6px; z-index: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; font-size: 12px; padding: 3px 6px; background: var(--view-panel); border: 1px solid rgba(128, 128, 128, 0.45); border-radius: 4px; opacity: 0.92; max-width: calc(100% - 16px); }
+        .ifc-cut select, .ifc-cut button { font-size: 12px; color: inherit; background: transparent; border: 1px solid var(--c-gray-strong); border-radius: 3px; padding: 1px 6px; }
+        .ifc-cut button[aria-pressed="true"] { background: rgba(192, 64, 64, 0.25); }
+        .ifc-cut input[type=range] { width: 9em; }
+        .ifc-cut-val { opacity: 0.85; white-space: nowrap; }
+        .ifc-bar .ifc-cut { position: static; padding: 0; background: transparent; border: 0; opacity: 1; max-width: none; margin-inline-start: auto; }
+        @media print { .ifc-cut { display: none; } }
+        .ifc-gl-load { position: absolute; inset-inline-start: 8px; top: 2.2em; z-index: 1; font-size: 12px; padding: 2px 10px; cursor: pointer; color: inherit; background: var(--view-panel); border: 1px solid var(--c-gray-strong); border-radius: 4px; }
+        .ifc-tree { flex: 0 1 26%; min-width: 0; overflow: auto; padding: 6px 8px 120px; border-inline-end: 1px solid var(--c-gray-line); outline-offset: -2px; }
+        .ifc-side { flex: 0 1 28%; min-width: 0; overflow: auto; padding: 8px 14px 120px; outline-offset: -2px; }
+        .ifc-h { display: flex; gap: 6px; align-items: baseline; padding: 1px 4px; border-radius: 3px; cursor: pointer; white-space: nowrap; }
+        .ifc-h:hover { background: rgba(128, 128, 128, 0.12); }
+        .ifc-sel > .ifc-h { background: rgba(100, 160, 255, 0.25); }
+        .ifc-tg { flex: none; width: 1em; opacity: 0.7; text-align: center; }
+        .ifc-ty { flex: none; font-size: 0.82em; opacity: 0.65; }
+        .ifc-cnt { flex: none; font-size: 0.82em; opacity: 0.55; }
+        .ifc-k { margin-inline-start: 0.55em; padding-inline-start: 0.6em; border-inline-start: 1px solid rgba(128, 128, 128, 0.3); }
+        .ifc-k[hidden] { display: none; }
+        .ifc-more { margin: 2px 0 4px 1.2em; }
+        .ifc-title { margin: 0 0 4px; font-size: 1.15em; font-weight: 600; }
+        .ifc-path { margin: 0 0 8px; font-size: 0.86em; opacity: 0.7; overflow-wrap: anywhere; }
+        .ifc-sec { margin: 12px 0 4px; font-size: 1em; font-weight: 600; }
+        .ifc-none { margin: 6px 0; opacity: 0.75; }
+        .ifc-msg { padding: 12px; }
+        table.ifc-t { border-collapse: collapse; font-size: 1em; width: auto; margin: 0; }
+        .ifc-t th, .ifc-t td { padding: 2px 8px; border: 1px solid var(--c-gray-line); vertical-align: top; }
+        .ifc-t th { font-weight: 400; text-align: left; white-space: nowrap; background: rgba(128, 128, 128, 0.12); }
+        .ifc-t td { overflow-wrap: anywhere; }
+        .ifc-num { text-align: right; font-variant-numeric: tabular-nums; }
+      }
       .pv-host { position: relative; }
       .pv-wrap { position: absolute; inset-inline-start: 0; top: 0; inset-inline-end: 0; bottom: 0; color: var(--view-fg); }
       .pv-canvas { position: absolute; inset-inline-start: 0; top: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }

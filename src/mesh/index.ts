@@ -13,15 +13,17 @@ import { readObj, sniffObj } from './obj';
 import { readStl, sniffStl } from './stl';
 import { read3ds, sniff3ds } from './tds';
 import { readFbx, sniffFbx } from './fbx';
+import { readPly, sniffPly } from './ply';   // 【追加 0.6073】
 import { MeshError, type MeshResult, type Progress } from './common';
 
-export type MeshFormat = 'gltf' | 'fbx' | '3ds' | 'stl' | 'obj';
+export type MeshFormat = 'gltf' | 'fbx' | '3ds' | 'stl' | 'obj' | 'ply';   // 【変更 0.6073】ply
 
 /** recognise the format from the bytes (order matters: binary signatures first, the loose OBJ test last) */
 export function sniffMesh(bytes: Uint8Array): MeshFormat | null {
   if (sniffGltf(bytes)) return 'gltf';
   if (sniffFbx(bytes)) return 'fbx';
   if (sniff3ds(bytes)) return '3ds';
+  if (sniffPly(bytes)) return 'ply';   // 【追加 0.6073】頭が「ply」の行
   if (sniffStl(bytes)) return 'stl';
   if (sniffObj(bytes)) return 'obj';
   return null;
@@ -35,6 +37,7 @@ export async function readMesh(bytes: Uint8Array, onProgress?: Progress, extra?:
     case '3ds': return read3ds(bytes, onProgress);
     case 'stl': return readStl(bytes, onProgress);
     case 'obj': return readObj(bytes, onProgress, extra?.mtl);
-    default: throw new MeshError('not-format', '3D の形のファイル (glTF・GLB・FBX・3DS・STL・OBJ) として見分けられません');
+    case 'ply': return readPly(bytes, onProgress);
+    default: throw new MeshError('not-format', '3D の形のファイル (glTF・GLB・FBX・3DS・STL・OBJ・PLY) として見分けられません');
   }
 }
