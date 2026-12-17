@@ -23,6 +23,7 @@ import { ReadLog } from '../../base/read-log';   // 【追加 0.861】
 import { Busy } from '../../base/busy';   // 【追加 0.864】
 import { InitialFit } from '../../base/view-prefs';   // 【追加 0.921】
 import { BigFile } from '../../shell/big-file';   // 【追加 0.2871】
+import { promptPassword } from '../../shell/password-prompt';   // 【追加 0.7551】合言葉つきの OpenDocument
 // 【変更 0.409】Office・一太郎の表示 (OfficeView) とシートの切り替えの供給側。0.408 までは 06-preview にあった。中身は変えていない
 // 【追加 0.341】型。Office 文書の概要 (属性パネル・ステータスバー向けに File ごとに控える。jtd* は一太郎のシート)
 export interface OfficeInfo {
@@ -166,6 +167,17 @@ const OfficeView_ = {
         buf = u8.buffer as ArrayBuffer;
         busy.set(null, '(中身を読み取っています)');
       } else buf = await fileOf(fileData).arrayBuffer();
+      // 【追加 0.7551】合言葉 (パスワード) つきの OpenDocument は、合言葉を聞いて暗号を解いた ZIP にしてから、ふつうに開く (office-core/odf-crypt)。
+      // 0.7550 までは「content.xml を読めませんでした (XML として壊れています)」と出ていた
+      const crypt = await OfficeCore.odfEncryptionOf(buf);
+      if (crypt) {
+        busy.set(null, '(合言葉を待っています)');
+        const plain = await OfficeView.unlockOdf(fileOf(fileData), buf, crypt, stale);
+        if (stale()) return;
+        if (!plain) { OfficeView.fail(new OfficeCore.OfficeError(OfficeCore.ODF_LOCKED_MSG + ' 合言葉が分かれば、もう一度このファイルを選んで入れてください。')); return; }
+        buf = plain.buffer as ArrayBuffer;
+        busy.set(null, '(中身を読み取っています)');
+      }
       // 【追加 0.1136】フラット XML の Word・PowerPoint・Excel (.xml) は、部品を ZIP に入れ直して docx・pptx・xlsx として開く
       if (/\.xml$/i.test(fileOf(fileData).name)) {
         // 【変更 0.1137】XML スプレッドシート 2003 は、そのまま内蔵の読み取りへ
@@ -284,6 +296,27 @@ const OfficeView_ = {
       }
     }
     await OfficeView.openCore(fileData, flatOdf || buf, note, stale, flatOdf ? '' : flat);   // 【変更 0.3381】1 つの XML の OpenDocument は元のまま内蔵の読み取りへ
+  },
+  // 【追加 0.7551】合言葉つきの OpenDocument で、入れて合った合言葉 (この画面を開いている間だけ覚える。保存はしない)。
+  // 同じファイルへ戻ったとき聞き直さない
+  unlocked: new WeakMap<Blob, string>(),
+  /** 合言葉を聞いて暗号を解く (3 回まで)。やめた・3 回とも違ったときは null。扱えない暗号の形は OfficeError */
+  async unlockOdf(file: Blob, buf: ArrayBuffer, crypt: NonNullable<Awaited<ReturnType<typeof OfficeCore.odfEncryptionOf>>>, stale: () => boolean): Promise<Uint8Array | null> {
+    const known = OfficeView.unlocked.get(file);
+    if (known !== undefined) {
+      const z = await OfficeCore.odfDecryptZip(buf, crypt, known);
+      if (z) return z;
+    }
+    const name = (file as File).name || 'この文書';
+    let msg = '「' + name + '」は合言葉 (パスワード) で保護されています。合言葉を入れると開けます。';
+    for (let i = 0; i < 3; i++) {
+      const pw = await promptPassword('合言葉つきの文書', msg, { text: 'やめる', title: 'この文書を開かずに閉じます' });
+      if (pw === null || stale()) return null;
+      const z = pw ? await OfficeCore.odfDecryptZip(buf, crypt, pw) : null;
+      if (z) { OfficeView.unlocked.set(file, pw); return z; }
+      msg = '合言葉が違います。もう一度入れてください (' + (2 - i) + ' 回まで)。';
+    }
+    return null;
   },
   // 【追加 0.904】表示用ライブラリの「大きさの上限を超えた」の知らせか (0.877 のレビューの P5)。@silurus/ooxml は、1 枚のシートのセルが 25 万個を
   // 超える xlsx などで、読み込みは成功で返したうえで onError にこの例外を渡し、何も描かない。0.902 までは console に書くだけだったので、

@@ -31,6 +31,7 @@ This document lists the specifications, libraries, code and data that Qolédé u
 | ASPRS LAS Specification、[COPC](https://copc.io/)、[E57 (ASTM E2807)](http://www.libe57.org/)、[PCD](https://pointclouds.org/documentation/tutorials/pcd_file_format.html) | 点群の読み取り | LAZ の展開は laz-perf |
 | [ECMA-376 (Office Open XML)](https://ecma-international.org/publications-and-standards/standards/ecma-376/)、[Microsoft Office File Formats ([MS-DOC] など)](https://learn.microsoft.com/en-us/openspecs/office_file_formats/) | Word・Excel・PowerPoint の表示の補い | 表示の本体は @silurus/ooxml |
 | [OpenDocument 1.3 (OASIS)](https://docs.oasis-open.org/office/OpenDocument/v1.3/) | ods・odt・odp の読み取り | |
+| [RFC 9106 Argon2](https://www.rfc-editor.org/rfc/rfc9106)・[RFC 7693 BLAKE2](https://www.rfc-editor.org/rfc/rfc7693)・[XML Encryption 1.1 (W3C)](https://www.w3.org/TR/xmlenc-core1/) | 合言葉つきの OpenDocument の暗号を解く (Argon2id の鍵・AES-256-GCM・AES-256-CBC の W3C の詰め物) | RFC 9106 の試験値と照合。0.7551 から |
 | [WHATWG Encoding Standard](https://encoding.spec.whatwg.org/) | 文字コードの変換 | |
 | 総務省 [全国地方公共団体コード](https://www.soumu.go.jp/denshijiti/code.html) (令和 6 年 1 月 1 日現在、政令指定都市の区を含む) | 管理ファイルの住所コードを市区町村名に引く (src/common/lg-codes.ts) | 加工して同梱。政府標準利用規約 (第 2.0 版) に従う |
 
@@ -135,6 +136,7 @@ This document lists the specifications, libraries, code and data that Qolédé u
 | [ezsxf](https://github.com/monozukuri-ai/ezsxf) | MIT | SXF の表題欄の属性・注記の項目の並び | 文書とソースで確かめて自前で書いた (コードは転載していない) |
 | [OpenDocument-Engine-Suite](https://github.com/Spuds0588/OpenDocument-Engine-Suite) | MIT | ods・odt・odp の読み取り | 参考にして自前で書いた (コードは写していない) |
 | [odf-kit](https://github.com/GitHubNewbie0/odf-kit) | Apache-2.0 | ods・odt の読み取り | 参考にして自前で書いた (コードは写していない) |
+| [OpenDocument.core](https://github.com/opendocument-app/OpenDocument.core) | MPL-2.0 | 合言葉つきの OpenDocument の 3 つの暗号の形 (部品ごとの AES-256-CBC・Blowfish CFB、丸ごとの AES-256-GCM + Argon2id) と manifest の読み方 | 読み方だけを参考にして自前で書いた (`src/office-core/odf-crypt.ts`・`src/common/blowfish.ts`・`rust/kernels/src/argon2.rs`。コードは写していない。0.7551 から) |
 | [ezdxf](https://github.com/mozman/ezdxf) | MIT | ビューポートの変換、画像の置き方の式、既定の色の表 | 式・表を照合し、読み取りの答え合わせに使った (コードは写していない) |
 | [cadkit](https://github.com/TNYCL/cadkit) の docs/dgn/FORMAT_NOTES.md | MIT OR Apache-2.0 | DGN V8 の隠した要素・穴・レベルの表示の印、塗りの属性、タグ (型 37) の並び | 文書で確かめて自前で書いた (`src/cad-engine/dgn-v8.ts`、コードは写していない) |
 | [lhasa](https://github.com/fragglet/lhasa) | ISC | LZH の -lh1- (LHarc 1.x) の符号の表と辞書の初めの中身 | 説明で確かめて自前で書いた (`src/common/lh5.ts`、コードは写していない)。試験用の実物の書庫で答え合わせ (リポジトリには入れていない) |

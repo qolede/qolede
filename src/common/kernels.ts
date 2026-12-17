@@ -135,6 +135,8 @@ export interface KernelsExports {
   // 【追加 0.6991】バイナリ DXF の読み分け (dxf.rs) と DWG のオブジェクトの表 (dwg.rs)
   dxf_binary(data: number, len: number, start: number, oneByte: number, maxPairs: number, prevCode: number, gfxRun: number): number;
   dwg_handles(data: number, len: number): number;
+  // 【追加 0.7551】Argon2id (argon2.rs。合言葉つきの OpenDocument の鍵)
+  argon2id(pw: number, pwLen: number, salt: number, saltLen: number, secret: number, secretLen: number, ad: number, adLen: number, t: number, mKib: number, lanes: number, tagLen: number): number;
 }
 
 let mod: WebAssembly.Module | null = null;
