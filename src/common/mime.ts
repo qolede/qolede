@@ -26,12 +26,31 @@ export interface MimePart {
 const latin1 = (u8: Uint8Array) => { let s = ''; for (let i = 0; i < u8.length; i += 8192) s += String.fromCharCode(...u8.subarray(i, i + 8192)); return s; };
 const bytesOf = (s: string) => { const u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i) & 0xff; return u; };
 
+// 【追加 0.6071】ブラウザーの TextDecoder (WHATWG) が知らない文字コードの名前の読み替え。postal-mime 4.2.1 (MIT) の charsetAliases・
+//   codePageAliases に倣った (日本語に関わるものだけ)。名前は頭の x-・x-ms-・cs と区切り (- _ . 空白) を除いて引く。
+//   0.6070 までは cp932・ms932・windows-31j・x-sjis・sjis と ISO-2022-JP の 3 つだけを読み替え、x-euc-jp 以外の EUC-JP の書き方 (euc_jp・
+//   eucJP-ms・cp51932)・cp50220〜cp50222 (Outlook など Windows の ISO-2022-JP)・windows-932・iso-2022-jp-3 は推し量りに回した
+//   (推し量りは ISO-2022-JP → UTF-8 → Shift_JIS の順なので、EUC-JP の本文は Shift_JIS と読んで化けた)
+const CHARSET_ALIASES: Record<string, string> = {
+  shiftjis: 'shift_jis', windows31j: 'shift_jis', mskanji: 'shift_jis', sjis: 'shift_jis',
+  eucjp: 'euc-jp', eucjpms: 'euc-jp', eucjpopen: 'euc-jp',
+  iso2022jp: 'iso-2022-jp', iso2022jp1: 'iso-2022-jp', iso2022jp2: 'iso-2022-jp', iso2022jp3: 'iso-2022-jp', iso2022jpms: 'iso-2022-jp', junet: 'iso-2022-jp',
+};
+const CODE_PAGES: Record<string, string> = { 932: 'shift_jis', 51932: 'euc-jp', 50220: 'iso-2022-jp', 50221: 'iso-2022-jp', 50222: 'iso-2022-jp', 936: 'gbk', 949: 'euc-kr', 950: 'big5', 874: 'windows-874' };
+/** 【追加 0.6071】TextDecoder に渡す名前 (読み替えの無い名前はそのまま) */
+export function charsetLabel(cs: string): string {
+  const key = cs.replace(/^(?:x-ms-|x-|cs)/, '').replace(/[\s._-]+/g, '');
+  const m = /^(?:cp|windows|ms|ibm)(\d+)$/.exec(key);
+  return CHARSET_ALIASES[key] || (m && CODE_PAGES[m[1]!]) || cs;
+}
 /** 文字コードの名前で文字にする。知らない名前・失敗は推し量りに回す */
 export function decodeCharset(u8: Uint8Array, charset: string): string {
   const cs = String(charset || '').trim().toLowerCase().replace(/^["']|["']$/g, '');
   if (cs && cs !== 'us-ascii' && cs !== 'unknown-8bit' && cs !== 'x-unknown') {
-    const label = cs === 'cp932' || cs === 'ms932' || cs === 'windows-31j' || cs === 'x-sjis' || cs === 'sjis' ? 'shift_jis' : cs === 'iso-2022-jp-ms' || cs === 'iso-2022-jp-1' || cs === 'iso-2022-jp-2' ? 'iso-2022-jp' : cs;
-    try { return new TextDecoder(label).decode(u8); } catch { /* 知らない名前は推し量る */ }
+    // 【変更 0.6071】ブラウザーの知る名前はそのまま、知らない名前は読み替えてから (charsetLabel)
+    for (const label of [cs, charsetLabel(cs)]) {
+      try { return new TextDecoder(label).decode(u8); } catch { /* 次の名前・推し量りへ */ }
+    }
   }
   return guessDecode(u8);
 }
@@ -279,8 +298,43 @@ function splitMultipart(u8: Uint8Array, from: number, to: number, boundary: stri
   return out;
 }
 
-/** 部分の本文を文字にする (charset の引数、無ければ推し量る) */
-export function partText(p: MimePart): string { return decodeCharset(p.body, p.params.get('charset') || ''); }
+/** 部分の本文を文字にする (charset の引数、無ければ推し量る)。【変更 0.6071】format=flowed の text/plain は折り返しを戻す */
+export function partText(p: MimePart): string {
+  const s = decodeCharset(p.body, p.params.get('charset') || '');
+  if (p.type !== 'text/plain' || !/^flowed$/i.test(p.params.get('format') || '')) return s;
+  return decodeFlowed(s.replace(/\r\n/g, '\n'), /^yes$/i.test(p.params.get('delsp') || ''));
+}
+/**
+ * 【追加 0.6071】format=flowed (RFC 3676) の本文の折り返しを戻す。postal-mime 4.2.1 (MIT) の decodeFlowedText と同じ読み方:
+ * 行は「引用の > の並び・詰めの空白 1 つ・中身」で、中身が空白で終わる行は、次の同じ引用の深さの行へ続く (段落の途中で折り返した)。
+ * 段落は空白で終わらない行・引用の深さの変わる所・署名の区切り (「-- 」) で終わる。delsp=yes なら、続きの前の空白 (折り返しのために足したもの) を捨てる。
+ * 段落の 1 行目の引用の印と詰めは書かれたまま残す (引用の無い行の詰めの空白は捨てる)。
+ * 0.6070 までは Thunderbird などが送る format=flowed のメールを、送った側の画面の幅 (72 字ほど) で折り返したまま出し、行の終わりに空白が残った
+ */
+export function decodeFlowed(str: string, delSp: boolean): string {
+  const parts: string[] = [];
+  let flowed = false, depth = 0;
+  for (let at = 0; at <= str.length;) {
+    let end = str.indexOf('\n', at);
+    if (end < 0) end = str.length;
+    const line = str.slice(at, end);
+    let q = 0;
+    while (line.charCodeAt(q) === 0x3e) q++;
+    const content = line.slice(line.charCodeAt(q) === 0x20 ? q + 1 : q);
+    const sig = content === '-- ';
+    if (flowed && q === depth && !sig) {
+      if (delSp) parts[parts.length - 1] = parts[parts.length - 1]!.slice(0, -1);
+      parts.push(content);
+    } else {
+      if (at) parts.push('\n');
+      parts.push(q ? line : content);
+    }
+    flowed = !sig && content.endsWith(' ');
+    depth = q;
+    at = end + 1;
+  }
+  return parts.join('');
+}
 /** 木を順にたどる */
 export function* walkParts(p: MimePart): Generator<MimePart> { yield p; for (const c of p.children) yield* walkParts(c); }
 /** 見出しの値 (1 つめ) を戻した文字で */
