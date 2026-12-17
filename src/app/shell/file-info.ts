@@ -14,6 +14,7 @@ import { OfficeView } from '../formats/office/office-view';
 import { TextView } from '../formats/text/text-view';
 import { VideoView, formatDuration } from '../formats/media/video-view';   // 【追加 0.525】
 import { AudioView } from '../formats/media/audio-view';   // 【追加 0.740】
+import { AudioTags } from '../formats/media/audio-tags';   // 【追加 0.6072】
 import { EpubView } from '../formats/ebook/epub-view';   // 【追加 0.1140】
 import { FileTypeConfig } from '../delivery/file-kinds';
 import { PdfMetadata } from '../formats/pdf/pdf-meta';
@@ -429,6 +430,9 @@ export const FileInfo = {
       html += FileInfo.row('形式', StatusBar.KIND[ext] || '音声 (' + ext.toUpperCase() + ')');
       const inf = AudioView.file === file ? AudioView.info : null;
       if (inf && formatDuration(inf.duration)) html += FileInfo.row('長さ', formatDuration(inf.duration));
+      // 【追加 0.6072】方式 (周波数・チャンネル・ビット) と、中に書かれた題名・録音の日時など (WAV の LIST INFO・bext、MP3 の ID3、FLAC の Vorbis コメント)
+      const tg = await AudioTags.read(file, fileData.name);
+      if (tg) for (const [k, v] of tg.rows) html += FileInfo.row(k, v);
     } else if (ext === 'epub') {
       // 【追加 0.1140】EPUB: 表示のときに読んだ目録 (表題・著者・言語・出版者・日付) と、章の数・目次・向き
       html += FileInfo.row('形式', 'EPUB' + (EpubView.infoCache.get(file)?.version ? ' ' + EpubView.infoCache.get(file)?.version : '') + ' (電子書籍)');
