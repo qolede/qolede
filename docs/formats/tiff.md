@@ -1,0 +1,83 @@
+# TIFF (.tif・.tiff) と GeoTIFF
+
+TIFF は仕様書が公開されている形式です (TIFF Revision 6.0、Technical Note 1・2、BigTIFF、libtiff の「TIFF File Format Specification」と対応表)。この文書は仕様書を写すものではなく、Qolédé の自前のデコーダー (`src/tiff/tiff-decoder.ts`) と PDF に包んで PDFium で描く経路 (`src/tiff/tiff-pdf.ts`) を作るときに分かった、**仕様書だけでは決まらない所・libtiff など実物の扱いに合わせた所・ブラウザーの癖**をまとめたものです (0.6171 時点)。
+
+- TIFF 6.0: https://www.itu.int/itudoc/itu-t/com16/tiff-fx/docs/tiff6.pdf
+- libtiff の仕様と対応表: https://libtiff.gitlab.io/libtiff/ (BigTIFF は https://libtiff.gitlab.io/libtiff/specification/bigtiff.html)
+- GeoTIFF: OGC GeoTIFF 1.1 (https://www.ogc.org/standard/geotiff/)
+
+## 確かさと出典
+
+| 確かさ | 意味 |
+|---|---|
+| **確か** | 仕様書にあり、見本の画素が libtiff (Pillow)・tifffile と一致した |
+| **ほぼ確か** | 仕様書に無く、libtiff の扱いに合わせ、見本で一致した |
+| **推測** | 見本が無い |
+
+見本は libtiff・Pillow・tifffile などの試験用の TIFF、作者の手元の見本 (約 110 件。公開していない)、作った JPEG・WebP の見本、計 約 120 件 (0.975)。
+
+---
+
+## 1. ファイルの形・IFD
+
+| 項目 | 読み方 | 確かさ |
+|---|---|---|
+| 型 13 (IFD) | 4 バイト。SubIFDs などで使う (1 バイトと数えると IFD の値を読み違える) | 確か |
+| BigTIFF の型 16・17・18 | 17 は符号つき 64 ビット | 確か |
+| 縮小版 | NewSubfileType (254) のビット 0 と、**古い SubfileType (255) の 2** は縮小版。ページに数えない | 確か |
+| 透明マスク (NewSubfileType のビット 2) | ページにしない。重ね合わせはしない | — |
+| IFD の輪 | 輪になった IFD がある。止まらないよう、見た IFD を覚える | Qolédé の扱い |
+| タグの値の上限 | 細工したファイルで止まらないよう、値の数に上限 (20 万) を置く | Qolédé の扱い |
+
+## 2. 画素の並び
+
+| 項目 | 読み方 | 確かさ |
+|---|---|---|
+| BitsPerSample | 仕様書は上限を決めていない。libtiff は 1〜32 と 64。Qolédé も全部読み、半端なビット数 (6・10・12・14・24 ビット) は行ごとに広げる | ほぼ確か |
+| SampleFormat 4 (未定) | 1 (符号なし) として扱う | 確か |
+| 浮動小数点 | 32・64 ビットのほか、16 ビット (IEEE 754 半精度) と 24 ビット (libtiff の形) | ほぼ確か |
+| 差分 (Predictor 2) | 8 ビット以外でも「サンプルごと」(14 章の 4 ビットの例)。半端なビット数でも戻す | 確か |
+| 16 ビットのパレット | ColorMap は 3 × 2^BitsPerSample 個。色の番号をそのままの値で引く。17 ビット以上は断る | 確か |
+| ExtraSamples | パレット + 透明度もある | 確か |
+
+## 3. 圧縮
+
+| 項目 | 読み方 | 確かさ |
+|---|---|---|
+| CCITT (2・3・4) の非圧縮モード | T4Options・T6Options の bit 1。1 次元の入口 `000000001111`、2 次元の入口 `0000001111`、抜ける符号 `0000001t`〜`00000000001t` | 確か (仕様書 11 章) |
+| 古い形の LZW (TIFF 5.0 より前) | 下位ビットから詰め、符号の幅は辞書が達してから広げる。libtiff と同じ見分け方で読む | ほぼ確か |
+| 旧方式の JPEG (6) | Technical Note 2 で廃止されたが実物がある。(1) JPEGInterchangeFormat が絵全体の JPEG を指すならそのまま、(2) そこが表だけならその表、(3) 無ければ JPEGQTables・JPEGDCTables・JPEGACTables から DQT・DHT を作り SOF・SOS を足して組み立てる。**ストリップの切れ目は再開の区切り (RST)** とみなす。YCbCr は変換せずに受け、YCbCrCoefficients・ReferenceBlackWhite で RGB にする (libtiff と一致) | ほぼ確か |
+| JPEG (7) の色 | Photometric は JPEG の中の色。**RGB の JPEG** (Adobe の印・成分番号 R・G・B が無いもの) をブラウザーに渡すと YCbCr とみなされて色が変わるので、Adobe の印 (変換なし) を足してから渡す | 確か |
+| JPEG の面ごと | PlanarConfiguration 2 は面ごとに 1 成分の JPEG (YCbCr なら Cb・Cr は間引いた大きさ) | 確か |
+| CMYK の JPEG | インクの量をそのまま持つ (Adobe の印なし) JPEG を、Chrome は反転した CMYK とみなして真っ黒にする。1 ストリップのものは PDF に /DeviceCMYK で包んで PDFium で描き、ほかは理由つきで断る | 確か (ブラウザーの癖) |
+| 12 ビット・可逆 (SOF3) の JPEG | ブラウザーに展開器が無い。理由つきで断る | — |
+| ThunderScan (32809)・NeXT (32766) | libtiff の読み方と同じ | ほぼ確か |
+| WebP (50001) | ブラウザーで展開する (タイルも) | 確か |
+| 読まないもの | LogLuv・LogL16 (34676・34677)、Pixar (32909)、JPEG XL (50002)、LERC (34887) | — |
+
+## 4. 色
+
+| 項目 | 読み方 | 確かさ |
+|---|---|---|
+| RGB の ReferenceBlackWhite | RGB でも幅を広げる (仕様書 20 章) | 確か |
+| Separated (CMYK) | NumberOfInks・DotRange を見る。インクが 4 つ未満は 1 つ目のインクの濃さで灰色に | ほぼ確か |
+| YCbCr の面順次 | Technical Note 2 の直しのとおり、Cb・Cr は間引いた大きさ | 確か |
+| YCbCrPositioning | 隣の画素に写す (libtiff と同じ) | ほぼ確か |
+| CIELab・ICCLab の 16 ビット | 上位のバイトを使う (libtiff と同じ) | ほぼ確か |
+| 埋め込みの ICC | CMYK・RGB の TIFF を、その ICC どおりの色で描く (0.1124) | 確か |
+
+## 5. PDFium の経路
+
+白黒の大きな図面などは、TIFF を PDF に包んで PDFium で描くと速くきれいに縮められます。包むときは次に注意します (0.975 で自前のデコーダーとそろえた)。
+
+- 符号つき・浮動小数点の 8・16 ビット、SMinSampleValue・SMaxSampleValue、既定でない ReferenceBlackWhite・DotRange・NumberOfInks があるものは包まずに自前で描く (PDF にはこれらを表す方法が無い)。
+- RGB の JPEG は /ColorTransform 0 を付けて包む (YCbCr とみなされないように)。
+
+## 6. GeoTIFF とワールドファイル
+
+- 写真地図 (オルソ画像) は GeoTIFF のタグ (ModelTiepoint・ModelPixelScale・ModelTransformation、GeoKey の EPSG) か、同じ名前のワールドファイル (.tfw・.jgw など) で位置が決まる。EPSG から座標系を決め、平面直角座標系は緯度経度に直して国土地理院の地図に重ねる (0.955)。
+- JGD2011 と JGD2024 は EPSG の番号で見分ける。
+
+## 7. 確かめ方
+
+- 0.975: 仕様書の 1 項目ずつとコードを読み比べ、見本約 120 件の画素を libtiff (Pillow)・tifffile と照らした。JPEG・WebP は Chrome で展開して照らした。単体試験 tests/unit/tiff-0975.test.ts。
