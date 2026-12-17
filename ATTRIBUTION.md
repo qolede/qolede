@@ -134,6 +134,7 @@ This document lists the specifications, libraries, code and data that Qolédé u
 | [ezdgn](https://github.com/monozukuri-ai/ezdgn) | MIT | MicroStation DGN の形式の決まり | 文書とソースで確かめて自前で書いた (コードは同梱していない) |
 | [ezdwf](https://github.com/monozukuri-ai/ezdwf) | MIT | DWF・DWFx の形式の決まり | ソースで確かめて自前で書いた (コードは同梱していない) |
 | [ezsxf](https://github.com/monozukuri-ai/ezsxf) | MIT | SXF の表題欄の属性・注記の項目の並び | 文書とソースで確かめて自前で書いた (コードは転載していない) |
+| [document-svg](https://github.com/ryusui-hiro/document-svg) の SXF_FIDELITY.md | MIT OR Apache-2.0 | 寸法の数字と描いた長さを照らす考え | 考え方だけを参考に自前で書いた (0.7902、`src/cad-engine/sxf-check.ts` の dimNote。コードは写していない) |
 | [morivis](https://github.com/forestacdev/morivis) | CC BY-NC-SA 4.0 | SXF の座標を平面直角座標として地図に置く考え方 | 考え方だけを参考にした (0.7901、`src/app/formats/geo/cad-geo.ts` の SxfGeo。コードは写していない) |
 | 北九州市 道路台帳数値基図 (BODIK オープンデータ) | CC BY 4.0 | 測地座標系の部分図を持つ実物の SFC | X・Y の並びと平面直角座標の系を確かめた (0.7901。データは同梱していない) |
 | [OpenDocument-Engine-Suite](https://github.com/Spuds0588/OpenDocument-Engine-Suite) | MIT | ods・odt・odp の読み取り | 参考にして自前で書いた (コードは写していない) |
