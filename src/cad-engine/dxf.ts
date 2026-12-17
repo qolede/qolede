@@ -30,6 +30,10 @@ const DXF_CHUNK_BYTES = 4 << 20;   // 【追加 0.6346】テキストの DXF を
 // 【追加 0.6346】1 度に返す組の数 (26 万組 = 8 MB)。部品のメモリーが 32 MB を超えると withKernels が毎回部品を起こし直し、
 //   大きな図面 (群コードの物が数百万) ではその度に全体のごみ集めが走って何倍も遅くなった (試作で測った)
 const DXF_CHUNK_PAIRS = 1 << 18;
+/** 【追加 0.6991】バイナリ DXF を部品 (dxf_binary) で 1 度に読む組の数 (結果は 1 組 32 バイト) */
+const DXF_BINARY_PAIRS = 1 << 18;
+/** 【追加 0.6991】部品を使うか (試験で切り替える)。last は最後のバイナリ DXF の読みで部品を使ったか ('kernel'・'ts') */
+export const dxfKernelTuning = { kernel: true, last: '' };
 const HEX2 = Array.from({ length: 256 }, (_, i) => (i | 0x100).toString(16).slice(1).toUpperCase());
 /** 【追加 0.3771】文字の符号 (0〜127) → 16 進の数字の値。数字でなければ -1 */
 const HEXVAL = Int8Array.from({ length: 128 }, (_, c) => c >= 48 && c <= 57 ? c - 48 : c >= 65 && c <= 70 ? c - 55 : c >= 97 && c <= 102 ? c - 87 : -1);
@@ -412,8 +416,63 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     return m ? m[1] : null;
   }
   // -------------------------------------------------------------------------------------------------
+  /**
+   * 【変更 0.6991】バイナリ DXF を群コードと値の組に分ける。バイトを読む所 (群コードの幅・値の型・長さつきのバイト列・途中で切れた所) は
+   * rust/kernels (WebAssembly) の dxf_binary で、値の文字列 (TextDecoder・String・16 進) を作るのはここ。結果は TypeScript の版
+   * (tokenizeBinaryTs、0.6990 まで) と同じ。部品が使えなければ TypeScript の版で読む
+   */
+  static tokenizeBinary(buffer: ArrayBuffer, encoding: string, headerOnly = false): DxfCode[] {
+    if (dxfKernelTuning.kernel) {
+      try {
+        const codes = this.tokenizeBinaryKernels(buffer, encoding, headerOnly);
+        dxfKernelTuning.last = 'kernel';
+        return codes;
+      } catch (e) {
+        ParseWarn.skip('DxfReader.tokenizeBinaryKernels', e);
+      }
+    }
+    dxfKernelTuning.last = 'ts';
+    return this.tokenizeBinaryTs(buffer, encoding, headerOnly);
+  }
+  /** 【追加 0.6991】tokenizeBinary の部品の版。ファイルは部品に 1 度だけ置き、DXF_BINARY_PAIRS 組ずつ読む (大きなファイルで部品が膨らめば withKernels が捨てる) */
+  static tokenizeBinaryKernels(buffer: ArrayBuffer, encoding: string, headerOnly: boolean, pairs = DXF_BINARY_PAIRS): DxfCode[] {   // pairs は試験のため
+    const view = new DataView(buffer), u8 = new Uint8Array(buffer);
+    const decoder = new TextDecoder(encoding);
+    const codes: DxfCode[] = [];
+    const oneByte = view.byteLength > 23 && view.getUint8(22) === 0 && view.getUint8(23) !== 0;
+    return withKernels((k, put) => {
+      const ptr = put(u8).ptr;
+      let offset = 22, prev = -1, gfx = 0;
+      try {
+        for (;;) {
+          const done = k.dxf_binary(ptr, u8.length, offset, oneByte ? 1 : 0, pairs, prev, gfx);
+          const v = new Float64Array(k.memory.buffer, k.f64_ptr() >>> 0, k.f64_len() >>> 0);   // 写さずに読む (この後は部品を呼ばないのでメモリーは動かない)
+          const m = v.length - 2;
+          prev = v[m]; gfx = v[m + 1];
+          offset = k.consumed() >>> 0;
+          for (let j = 0; j < m; j += 4) {
+            const code = v[j], kind = v[j + 1], a = v[j + 2], b = v[j + 3];
+            let valStr = '';
+            if (kind === 0) valStr = decoder.decode(u8.subarray(a, a + b));
+            else if (kind === 1) valStr = String(a);
+            else if (kind === 2) valStr = String(view.getBigInt64(a, true));
+            else if (kind === 4) {
+              const h: string[] = new Array(b);
+              for (let i = 0; i < b; i++) h[i] = HEX2[u8[a + i]];
+              valStr = h.join('');
+            }
+            codes.push({ code, value: valStr });
+            if (code === 0 && valStr.trim().toUpperCase() === "EOF") return codes;
+            if (headerOnly && code === 0 && valStr.trim() === "ENDSEC") return codes;
+          }
+          if (done) return codes;
+        }
+      } finally { k.f64_free(); }
+    });
+  }
   // 【変更 0.598】headerOnly: 最初の節の終わりで止める (文字コードを探すとき)
-  static tokenizeBinary(buffer: ArrayBuffer, encoding: string, headerOnly = false) {
+  /** 【変更 0.6991】TypeScript の版 (0.6990 までの tokenizeBinary。中身はそのまま) */
+  static tokenizeBinaryTs(buffer: ArrayBuffer, encoding: string, headerOnly = false) {
     const view = new DataView(buffer);
     const decoder = new TextDecoder(encoding);
     const codes: DxfCode[] = [];

@@ -31,6 +31,15 @@ pub(crate) static mut RESULT: Vec<u8> = Vec::new();   // 計算の結果を JS �
 pub(crate) static mut CONSUMED: usize = 0;   // 展開で使った入力のバイト数 (inflate_raw などが置き、consumed() で読む)
 
 pub(crate) fn set_result(v: Vec<u8>) { unsafe { RESULT = v; } }   // 結果を置き場に入れる (前の結果は放す)
+/// 【追加 0.6991】f64 の結果の置き場。JS は写さずに f64_ptr・f64_len から Float64Array で読む (RESULT は u8 で 8 バイトの区切りに並ばない)。
+/// 続けて呼ぶ間は器を使い回し、終わったら f64_free で放す
+pub(crate) static mut OUT_F64: Vec<f64> = Vec::new();
+#[no_mangle]
+pub unsafe extern "C" fn f64_ptr() -> *const f64 { (*std::ptr::addr_of!(OUT_F64)).as_ptr() }
+#[no_mangle]
+pub unsafe extern "C" fn f64_len() -> usize { (*std::ptr::addr_of!(OUT_F64)).len() }
+#[no_mangle]
+pub unsafe extern "C" fn f64_free() { OUT_F64 = Vec::new(); }
 
 /// n バイトの受け皿 (JS が書き込む)
 #[no_mangle]
