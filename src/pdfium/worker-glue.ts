@@ -66,7 +66,7 @@
     QdPdfiumInit(o: { wasmBinary: ArrayBuffer }): Promise<Wrapped>;
   };
 
-  let M: Wrapped = null!;  // 包んだ関数群 (QdPdfiumInit の戻り値。【変更 0.1130】@embedpdf/engine-runtime-wasm32 3.6.0)。init の後に使う
+  let M: Wrapped = null!;  // 包んだ関数群 (QdPdfiumInit の戻り値。【変更 0.1130】@embedpdf/engine-runtime-wasm32 3.8.0)。init の後に使う
   let P: Emscripten | null = null;   // emscripten の Module
   let fontBytes: Uint8Array | null = null;
   let serifBytes: Uint8Array | null = null;          // 同梱の明朝 (0.192)
