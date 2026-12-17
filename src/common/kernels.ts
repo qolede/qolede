@@ -129,6 +129,12 @@ export interface KernelsExports {
   jww_vals_ptr(): number;
   jww_tape_len(): number;
   jww_tape_free(): void;
+  f64_ptr(): number;   // 【追加 0.6991】f64 の結果の置き場 (写さずに Float64Array で読む)
+  f64_len(): number;
+  f64_free(): void;
+  // 【追加 0.6991】バイナリ DXF の読み分け (dxf.rs) と DWG のオブジェクトの表 (dwg.rs)
+  dxf_binary(data: number, len: number, start: number, oneByte: number, maxPairs: number, prevCode: number, gfxRun: number): number;
+  dwg_handles(data: number, len: number): number;
 }
 
 let mod: WebAssembly.Module | null = null;

@@ -9,6 +9,10 @@ import type { DwgMLeader } from './dwg-annot';   // 【追加 0.973】
 import { annotRawColor } from './annot';   // 【追加 0.973】
 import { FormatError, UserError } from '../common/errors';   // 【追加 0.970】
 import { DWG_SECTION_BYTES } from '../common/limits';   // 【追加 0.970】
+import { withKernels } from '../common/kernels';   // 【追加 0.6991】
+
+/** 【追加 0.6991】部品を使うか (試験で切り替える)。last は最後のオブジェクトの表の読みで部品を使ったか ('kernel'・'ts') */
+export const dwgKernelTuning = { kernel: true, last: '' };
 // =================================================================================================
 /** 【追加 0.1212】DWG のヘッダーの変数のうち、描くときに使うもの (読めなかったものは無い) */
 export interface DwgHeaderVars {
@@ -799,7 +803,39 @@ export class DwgHelpers {
     };
   }
   // -------------------------------------------------------------------------------------------------
+  /**
+   * 【変更 0.6991】AcDb:Handles を読んで objMap を埋める。可変長の差分を積み上げる所は rust/kernels (WebAssembly) の dwg_handles で、
+   * ハンドル (BigInt) を作って表に入れるのはここ。結果は TypeScript の版 (parseHandlesSectionTs、0.6990 まで) と同じ。部品が使えなければ TypeScript の版
+   */
   static parseHandlesSection(data: Uint8Array, objMap: Map<bigint, number>) {
+    if (dwgKernelTuning.kernel) {
+      let done = false;
+      try {
+        done = withKernels((k, put) => {
+          const d = put(data);
+          k.dwg_handles(d.ptr, d.len);
+          const v = new Float64Array(k.memory.buffer, k.f64_ptr() >>> 0, k.f64_len() >>> 0);   // 写さずに読む
+          for (let j = 0; j < v.length; j += 3) {
+            const lo = v[j], hi = v[j + 1];
+            objMap.set(hi === 0 ? BigInt(lo) : (BigInt(hi) << 48n) | BigInt(lo), v[j + 2]);
+          }
+          k.f64_free();
+          return true;
+        });
+      } catch (e) {
+        ParseWarn.skip('DwgHelpers.parseHandlesSection', e);
+        // 途中まで入れた分は TypeScript の版の結果の頭と同じなので、読み直せば同じ表になる
+      }
+      if (done) {
+        dwgKernelTuning.last = 'kernel';
+        return;
+      }
+    }
+    dwgKernelTuning.last = 'ts';
+    DwgHelpers.parseHandlesSectionTs(data, objMap);
+  }
+  /** 【変更 0.6991】TypeScript の版 (0.6990 までの parseHandlesSection。中身はそのまま) */
+  static parseHandlesSectionTs(data: Uint8Array, objMap: Map<bigint, number>) {
     const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
     let pos = 0;
     while (pos < data.length) {

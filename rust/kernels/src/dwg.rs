@@ -228,3 +228,53 @@ pub unsafe extern "C" fn dwg_r2007(data: *const u8, len: usize, dst_size: usize)
     set_result(r2007(bytes(data, len), dst_size));
     0
 }
+
+/// 【追加 0.6991】DWG の AcDb:Handles (オブジェクトの表。ハンドルと位置の差分を 7 ビットずつの可変長で積み上げた塊の列) を読む
+/// (src/cad-engine/dwg-helpers.ts の DwgHelpers.parseHandlesSection。0.6990 までの TypeScript は同じファイルの parseHandlesSectionTs に残した)。
+/// 打ち切りの条件・位置の計算 (JS の数と同じ f64、データの外は 0) は同じ。結果は f64 の置き場 (f64_ptr・f64_len) に 1 件 3 つ: ハンドルの下 48 ビット、その上 (1 つの塊は 2^85 未満なので f64 で正確)、位置。
+/// 同じハンドルが 2 度出ればそのまま 2 件 (JS の Map が後の値で上書きする)
+#[no_mangle]
+pub unsafe extern "C" fn dwg_handles(data: *const u8, len: usize) -> u32 {
+    let d = bytes(data, len);
+    let at = |p: usize| -> u32 { if p < len { d[p] as u32 } else { 0 } };   // データの外は JS の undefined と同じに 0
+    let out = &mut *std::ptr::addr_of_mut!(crate::OUT_F64);
+    out.clear();
+    out.reserve(len * 3 / 2 + 3);   // 1 件は少なくとも 2 バイト
+    let mut pos = 0usize;
+    while pos < len {
+        if pos + 2 > len { break; }
+        let sec = u16::from_be_bytes([d[pos], d[pos + 1]]) as usize;
+        pos += 2;
+        if sec == 2 { break; }
+        let end = (pos - 2 + sec).min(len);
+        let mut last_h: u128 = 0;
+        let mut last_loc: f64 = 0.0;
+        while pos < end {
+            let (mut r, mut mul, mut nb, mut bad) = (0u128, 1u128, 0, false);
+            loop {
+                let b = at(pos); pos += 1;
+                nb += 1;
+                if nb > 10 || pos > end + 1 { bad = true; break; }
+                r += ((b & 0x7F) as u128) * mul;
+                mul *= 128;
+                if b & 0x80 == 0 { break; }
+            }
+            if bad { break; }
+            last_h = last_h.wrapping_add(r);
+            let (mut rl, mut ml) = (0f64, 1f64);
+            let mut b;
+            loop {
+                b = at(pos); pos += 1;
+                rl += ((b & 0x7F) as f64) * ml;
+                ml *= 128.0;
+                if b & 0x80 == 0 { break; }
+            }
+            if b & 0x40 != 0 { rl = -(rl - ml / 2.0); }
+            last_loc += rl;
+            if !(last_loc >= 0.0 && last_loc <= 9007199254740991.0) { break; }
+            out.extend_from_slice(&[(last_h & 0xFFFF_FFFF_FFFF) as f64, (last_h >> 48) as f64, last_loc]);
+        }
+        pos = end + 2;
+    }
+    0
+}
