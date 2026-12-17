@@ -17,6 +17,7 @@ mod tiff;
 mod jpeg;
 mod jwc;
 mod sha256;   // 【追加 0.1631】0.1630 までは別の部品 rust/sha256
+mod dwg;   // 【追加 0.5891】DWG の区画のページの展開
 
 pub(crate) static mut RESULT: Vec<u8> = Vec::new();
 pub(crate) static mut CONSUMED: usize = 0;

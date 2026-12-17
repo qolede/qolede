@@ -3,6 +3,7 @@ import { FormatError } from '../common/errors';   // 【追加 0.567】
 import { DWG_SECTION_BYTES } from '../common/limits';   // 【追加 0.760】
 import { ParseWarn } from './model';
 import { trimEndChars } from '../common/text-clip';
+import { takeResult, withKernels } from '../common/kernels';   // 【追加 0.5891】
 // =================================================================================================
 /** 【追加 0.3771】readRD・readDD のスクラッチ領域 (すべての DwgBitReader で使い回す) */
 const SCRATCH8 = new DataView(new ArrayBuffer(8));
@@ -462,101 +463,17 @@ export class DwgDecompressor { // mathacad/reader/dwg/DwgDecompressor.java
     // 【追加 0.760】展開後の大きさの記録を確かめる。0.755 までは記録のまま確保し、数十 KB の細工した DWG が 1 ページで 2 GB 近くを確保した。
     // この方式の 1 バイトは長くても約 255 倍にしかならないので、圧縮データの 1024 倍 + 64 KB を超える記録は偽り
     if (!(decSize >= 0) || decSize > DWG_SECTION_BYTES || decSize > comp.length * 1024 + 65536) throw new FormatError('DWG の展開後の大きさの記録が正しくありません');
-    const out = new Uint8Array(decSize);
-    let inPos = 0,
-      outPos = 0;
-    // 【バグ修正】comp は Uint8Array なので、範囲外を comp[inPos] で読むと
-    // 例外にならず undefined を返す。undefined はどの比較(!==0x11 等)も
-    // true 側に転び、算術に混ざれば NaN になって < 0x10 も false になるため、
-    // 壊れた/末尾を切り詰めた圧縮データでは inPos が際限なく進み続けて
-    // ループが終わらなくなる(ワーカーがハングする)。1バイトずつこの
-    // nextByte() 経由で読み、バッファ終端に達したら例外にして呼び出し元の
-    // try/catch (ParseWarn.skip 等)に処理を委ねる。
-    const nextByte = () => {
-      if (inPos >= comp.length) throw new FormatError("DwgDecompressor: 圧縮データが途中で終わっています");
-      return comp[inPos++];
-    };
-    // Read initial literal run
-    /**
-     * Reads a literal length value. Peeks at the next byte first;
-     * if it's an opcode (> 0x0F), returns 0 without consuming.
-     */
-    const getLitLen = () => {
-      let op = comp[inPos];
-      if (op === undefined) throw new FormatError("DwgDecompressor: 圧縮データが途中で終わっています");
-      if (op > 0x0F) return 0;
-      inPos++;
-      let run = 0;
-      if (op === 0x00) {
-        run += 0x0F;
-        while ((op = nextByte()) === 0x00) run += 0xFF;
-      }
-      return run + op + 3;
-    };
-    const initLit = getLitLen();
-    // 【変更 0.857】出力がいっぱいになったら止める (下の 2 つの輪も)。0.802 までは長さの符号 (0x00 が 1 つ続くごとに 255) のぶんだけ回り続け、
-    // 出力 16 バイトの指定でも、0 が 4 MB 続く入力で 5 秒かかった (0.802 のレビューの C8)
-    const cap = out.length;
-    for (let i = 0; i < initLit && outPos < cap; i++) out[outPos++] = nextByte();
-    let op1;
-    // 【追加 0.1223】入力が命令の区切りでちょうど終わったら、終わりの印 (0x11) が無くても終わりとする。LibreCAD (libdxfrw 2.0) の
-    // R2004 以降の書き出しは、ページを 1 つの写すだけの並びにして 0x11 を付けない。0.1222 までは「途中で終わっています」で開けなかった
-    // (LibreDWG は読める)。命令の途中で終わるものは今までどおり誤り
-    while (inPos < comp.length && (op1 = nextByte()) !== 0x11) {
-      if (op1 < 0x10) break;
-      let compBytes, compOff, litCount;
-      if (op1 === 0x10) {
-        let run = 0,
-          op;
-        while ((op = nextByte()) === 0x00) run += 0xFF;
-        compBytes = run + op + 9;
-        const b1 = nextByte(),
-          b2 = nextByte();
-        compOff = ((b1 >> 2) | (b2 << 6)) + 0x3FFF;
-        litCount = b1 & 3;
-        if (litCount === 0) litCount = getLitLen();
-      } else if (op1 <= 0x1F) {
-        compBytes = (op1 & 0x0F) + 2;
-        const b1 = nextByte(),
-          b2 = nextByte();
-        compOff = ((b1 >> 2) | (b2 << 6)) + 0x3FFF;
-        litCount = b1 & 3;
-        if (litCount === 0) litCount = getLitLen();
-      } else if (op1 === 0x20) {
-        let run = 0,
-          op;
-        while ((op = nextByte()) === 0x00) run += 0xFF;
-        compBytes = run + op + 0x21;
-        const b1 = nextByte(),
-          b2 = nextByte();
-        compOff = (b1 >> 2) | (b2 << 6);
-        litCount = b1 & 3;
-        if (litCount === 0) litCount = getLitLen();
-      } else if (op1 <= 0x3F) {
-        compBytes = op1 - 0x1E;
-        const b1 = nextByte(),
-          b2 = nextByte();
-        compOff = (b1 >> 2) | (b2 << 6);
-        litCount = b1 & 3;
-        if (litCount === 0) litCount = getLitLen();
-      } else {
-        compBytes = ((op1 & 0xF0) >> 4) - 1;
-        const op2 = nextByte();
-        compOff = (op2 << 2) | ((op1 & 0x0C) >> 2);
-        litCount = op1 & 3;
-        if (litCount === 0) litCount = getLitLen();
-      }
-      // Copy duplicated bytes from previous output
-      // Note: length can exceed offset (overlapping copy is intentional in LZ77)
-      let dupFrom = outPos - compOff - 1;
-      // 【追加 0.944】壊れたデータで、写す元が出力の先頭より前を指すとき (Q42-04)。今までどおり 0 で埋めて読み進めるが、読めなかった所として数える
-      // (0.943 までは範囲の外を読んだ undefined が黙って 0 になっていた)
-      if (dupFrom < 0 && compBytes > 0) ParseWarn.skip("DwgDecompressor.decompress", new FormatError("DWG の圧縮の写す元が展開済みより前を指しています"));   // 【変更 0.1301】0.1282 までは英語
-      for (let i = 0; i < compBytes && outPos < cap; i++) { out[outPos++] = dupFrom >= 0 ? out[dupFrom] : 0; dupFrom++; }
-      // Copy literal bytes from input
-      for (let i = 0; i < litCount && outPos < cap; i++) out[outPos++] = nextByte();
-      if (outPos >= cap) break;   // 【追加 0.857】
-    }
+    // 【変更 0.5891】展開は rust/kernels (WebAssembly) の dwg_lz77 で行う (0.5890 までの TypeScript をそのまま写した。途中で終わったときの
+    //   誤り・写す元が先頭より前を指した所の数え方 (1 回ごとに ParseWarn.skip) も同じ)。TS より約 2 倍速い (reports/WASM化の再検討3_5891.md)
+    let warns = 0;
+    const out = withKernels((k, put) => {
+      const d = put(comp);
+      const st = k.dwg_lz77(d.ptr, d.len, decSize);
+      warns = k.consumed() >>> 0;
+      return st === 0 ? takeResult(k) : null;
+    });
+    for (let i = 0; i < warns; i++) ParseWarn.skip("DwgDecompressor.decompress", new FormatError("DWG の圧縮の写す元が展開済みより前を指しています"));
+    if (!out) throw new FormatError("DwgDecompressor: 圧縮データが途中で終わっています");
     return out;
   }
 }
