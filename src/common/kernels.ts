@@ -56,6 +56,7 @@ export interface KernelsExports {
   dwg_r2007(data: number, len: number, dstSize: number): number;
   packbits(data: number, len: number, expected: number): number;   // 【追加 0.6042】
   predictor2(data: number, len: number, width: number, spp: number, bps: number, le: number): void;
+  adpcm(data: number, len: number, align: number, kind: number, ch: number, spb: number, coefs: number, ncoef: number): number;   // 【追加 0.6043】
 }
 
 let mod: WebAssembly.Module | null = null;

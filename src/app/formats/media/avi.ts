@@ -18,7 +18,7 @@ import { devLog } from '../../../common/ignore';
 import { AVI_FRAMES, AVI_HEADER_BYTES, TS_REMUX_BYTES } from '../../../common/limits';
 import { BlobSink } from './ts-remux';
 import type { RemuxResult } from './ts-remux';
-import { imaBlock } from './wav-adpcm';
+import { adpcmBlocks, WAVE_IMA_ADPCM } from './wav-adpcm';   // 【変更 0.6043】imaBlock から
 
 const fourcc = (b: Uint8Array, o: number) => String.fromCharCode(b[o], b[o + 1], b[o + 2], b[o + 3]);
 const u32 = (b: Uint8Array, o: number) => (b[o] | (b[o + 1] << 8) | (b[o + 2] << 16) | (b[o + 3] << 24)) >>> 0;
@@ -274,11 +274,8 @@ function audioToS16(st: AviStream, d: Uint8Array): Int16Array | null {
   if (st.formatTag === 1 && st.bits === 8) { const o = new Int16Array(d.length); for (let i = 0; i < d.length; i++) o[i] = (d[i] - 128) << 8; return o; }
   if (st.formatTag === 0x11 && st.bits === 4 && st.blockAlign) {
     const spb = st.samplesPerBlock || ((st.blockAlign - 4 * ch) * 8) / (4 * ch) + 1;
-    const parts: Int16Array[] = [];
-    for (let p = 0; p + 4 * ch <= d.length; p += st.blockAlign) parts.push(imaBlock(d.subarray(p, Math.min(d.length, p + st.blockAlign)), ch, spb));
-    const o = new Int16Array(parts.reduce((s, x) => s + x.length, 0));
-    let k = 0; for (const x of parts) { o.set(x, k); k += x.length; }
-    return o;
+    // 【変更 0.6043】塊を 1 つずつ渡さず、チャンクの塊の並びを 1 度に WebAssembly に渡す (4 × ch バイトに満たない終わりの塊は、前と同じく何も出さない)
+    return adpcmBlocks(d, st.blockAlign, WAVE_IMA_ADPCM, ch, spb);
   }
   return null;
 }
