@@ -141,6 +141,7 @@ This document lists the specifications, libraries, code and data that Qolédé u
 | [odf-kit](https://github.com/GitHubNewbie0/odf-kit) | Apache-2.0 | ods・odt の読み取り | 参考にして自前で書いた (コードは写していない) |
 | [OpenDocument.core](https://github.com/opendocument-app/OpenDocument.core) | MPL-2.0 | 合言葉つきの OpenDocument の 3 つの暗号の形 (部品ごとの AES-256-CBC・Blowfish CFB、丸ごとの AES-256-GCM + Argon2id) と manifest の読み方 | 読み方だけを参考にして自前で書いた (`src/office-core/odf-crypt.ts`・`src/common/blowfish.ts`・`rust/kernels/src/argon2.rs`。コードは写していない。0.7551 から) |
 | [ezdxf](https://github.com/mozman/ezdxf) | MIT | ビューポートの変換、画像の置き方の式、既定の色の表 | 式・表を照合し、読み取りの答え合わせに使った (コードは写していない) |
+| [acadrust](https://github.com/hakanaktt/acadrust) | MPL-2.0 | DWG の LEADER の引っかけ線を付ける決まり (derived_hookline_enabled)、R2018 の MTEXT の段組みの並び (read_mtext) | 情報だけ使って自前で書いた (0.8204・0.8205、`src/cad-engine/dwg-base.ts`。コードは写していない) |
 | [cadkit](https://github.com/TNYCL/cadkit) の docs/dgn/FORMAT_NOTES.md | MIT OR Apache-2.0 | DGN V8 の隠した要素・穴・レベルの表示の印、塗りの属性、タグ (型 37) の並び | 文書で確かめて自前で書いた (`src/cad-engine/dgn-v8.ts`、コードは写していない) |
 | [lhasa](https://github.com/fragglet/lhasa) | ISC | LZH の -lh1- (LHarc 1.x) の符号の表と辞書の初めの中身 | 説明で確かめて自前で書いた (`src/common/lh5.ts`、コードは写していない)。試験用の実物の書庫で答え合わせ (リポジトリには入れていない) |
 
