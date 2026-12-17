@@ -54,6 +54,8 @@ export interface KernelsExports {
   dwg_lz77(data: number, len: number, dec: number): number;   // 【追加 0.5891】
   dwg_rs(data: number, len: number, blocks: number, size: number): number;
   dwg_r2007(data: number, len: number, dstSize: number): number;
+  packbits(data: number, len: number, expected: number): number;   // 【追加 0.5892】
+  predictor2(data: number, len: number, width: number, spp: number, bps: number, le: number): void;
 }
 
 let mod: WebAssembly.Module | null = null;
