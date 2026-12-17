@@ -40,6 +40,7 @@ const SOURCES: [string, string][] = [
   ['app/formats/media/ts-remux.ts', 'bundled(code)'],
   ['app/formats/media/mediabunny.ts', 'bundled(code)'],   // 【追加 0.3362】mediabunny (npm の束ねた版を書き換えない)   // 【追加 0.1125】@mediabunny/ac3 (mediabunny の import 3 か所だけを本体に向けた)
   ['app/formats/office/ppt-fallback.ts', 'bundled(new TextDecoder().decode(g))'],   // 【追加 0.1082】@file-viewer/ppt
+  ['app/formats/office/ppt-fallback.ts', 'bundled(new TextDecoder().decode(g))'],   // 【追加 0.7931】@web-ppt/core (2 番目の予備)
   ['app/formats/office/doc-fallback.ts', 'bundled(new TextDecoder().decode(g))'],   // 【追加 0.1085】@file-viewer/doc
   ['pdfium/loader.ts', 'bundled(p.script)'],
   ['app/formats/office/ooxml-lib.ts', 'bundled(f.s)'],   // wasm
