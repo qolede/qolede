@@ -14,8 +14,8 @@
 //   ・プログレッシブで係数が最後まで来ていないときの「ぼかし」(block smoothing) はしない (正しく終わる画像では libjpeg と同じ)。
 // 壊れた入力では例外 (FormatError) か、途中までの絵を返す。データが足りないときは libjpeg と同じく 0 を補って読み進める。
 // =================================================================================================
-import { FormatError } from '../../../common/errors';
-import { takeResult, withKernels } from '../../../common/kernels';
+import { FormatError } from './errors';
+import { takeResult, withKernels } from './kernels';
 
 /** 復号した絵。data は width × height × components の並び (8 ビット以下は Uint8Array、それより上は Uint16Array) */
 export interface JpegImage {

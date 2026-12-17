@@ -246,13 +246,15 @@ describe('JPEG (Technical Note 2) と旧方式の JPEG (TIFF 6.0 の 22 章)', (
     expect(jpegFrame(Uint8Array.of(0xFF, 0xD8, ...sof(12, 0xC1, 1), 0xFF, 0xDA, 0, 2))).toMatchObject({ precision: 12, comps: 1 });
     expect(jpegFrame(Uint8Array.of(0xFF, 0xD8, ...sof(8, 0xC3, 1), 0xFF, 0xDA, 0, 2))!.lossless).toBe(true);
   });
-  test('12 ビット・可逆の JPEG ははっきり断る', async () => {
+  // 【変更 0.7972】12 ビット・可逆の JPEG は rust/kernels の JPEG の復号で読むようになった (画素は tiff-jpeg-7972 の試験)。
+  //   ここの JPEG は表も画素も無い形だけのものなので、断る理由は「展開できない」になる (0.7971 までは「12 ビットの JPEG」「可逆圧縮」と断っていた)
+  test('12 ビット・可逆の JPEG は rust/kernels で読む (形だけの JPEG は展開できないと断る)', async () => {
     const j12 = Uint8Array.of(0xFF, 0xD8, ...sof(12, 0xC1, 1), 0xFF, 0xDA, 0, 2, 0xFF, 0xD9);
     const b12 = makeTiff([{ tags: base(8, 8, [12], 1, [], 7), data: [j12] }]);
-    await expect(TiffDecoder.decode(b12, 0)).rejects.toThrow('12 ビットの JPEG');
+    await expect(TiffDecoder.decode(b12, 0)).rejects.toThrow('JPEG 圧縮の画素を展開できませんでした');
     const jl = Uint8Array.of(0xFF, 0xD8, ...sof(8, 0xC3, 1), 0xFF, 0xDA, 0, 2, 0xFF, 0xD9);
     const bl = makeTiff([{ tags: base(8, 8, [8], 1, [], 7), data: [jl] }]);
-    await expect(TiffDecoder.decode(bl, 0)).rejects.toThrow('可逆圧縮');
+    await expect(TiffDecoder.decode(bl, 0)).rejects.toThrow('JPEG 圧縮の画素を展開できませんでした');
   });
   test('旧方式: 519〜521 の表から SOI・DQT・DHT・SOF・SOS を組み立てる', () => {
     // ファイルの中の表: 量子化表 64 バイト × 2、DC 表・AC 表 (数 16 バイト + 値)

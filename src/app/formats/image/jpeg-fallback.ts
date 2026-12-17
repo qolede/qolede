@@ -11,8 +11,8 @@
 //   ・描いた画素は PNG にして、今までの写真の表示に渡す (拡大・印刷・比べるなどはそのまま)。EXIF の向きは PNG に入らないので、ここで回す。
 //   ・どこへも送らない。
 // =================================================================================================
-import { decodeJpeg } from './jpeg-decode';
-import type { JpegImage } from './jpeg-decode';
+import { decodeJpeg } from '../../../common/jpeg-decode';
+import type { JpegImage } from '../../../common/jpeg-decode';
 import { FormatError } from '../../../common/errors';
 import { ignored } from '../../../common/ignore';
 import { JPEG_FALLBACK_PIXELS, JPEG_SNIFF_BYTES } from '../../../common/limits';
