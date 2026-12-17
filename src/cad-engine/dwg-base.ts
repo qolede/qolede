@@ -80,7 +80,7 @@ const CLASS_TYPE: Record<string, number> = { LWPOLYLINE: 77, LWPLINE: 77, HATCH:
 /** LAYOUT から読んだシートの名前・タブ順・用紙 */
 export interface DwgLayoutInfo { name: string; tab: number; paperW: number; paperH: number; plotRot: number; units: number; margins: number[]; }
 // =================================================================================================
-// ====== DWG Shared Utilities ======
+// ====== DWG の版に共通の処理 ======
 // =================================================================================================
 /** 【追加 0.1634】図形の本体の読み手 (BaseDwgParser._ent…) の戻り値。_pend を置いたときは属性 (EntityProperties) */
 type DwgEntityBody = CadEntity | CadViewport | CadEntity[] | EntityProperties | null;
@@ -375,7 +375,7 @@ export class BaseDwgParser {
         const T = () => {
           if (!S) r.readText();
         };
-        // --- AcDbPlotSettings ---
+        // --- AcDbPlotSettings (印刷の設定) ---
         T(); // ページ設定名 (1)
         T(); // プリンタ / 構成ファイル (2)
         r.readBS(); // プロット設定フラグ (70)
@@ -410,7 +410,7 @@ export class BaseDwgParser {
           r.readBS();
           r.readBS(); // シェード出力 (76,77,78)
         }
-        // --- AcDbLayout ---
+        // --- AcDbLayout (レイアウト) ---
         let name;
         if (S) {
           // 文字列ストリームの 5 個目がシート名
@@ -598,7 +598,7 @@ export class BaseDwgParser {
   // -------------------------------------------------------------------------------------------------
   // 【v0.91】LAYER(オブジェクト型 51)を 1 件解析して CadLayer を返す。
   // ビットフィールド flag0 の並び(ODA 仕様):
-  //   bit0=frozen / bit1=off / bit2=frozen_in_new / bit3=locked
+  //   bit0 = 凍結 / bit1 = 非表示 / bit2 = 新しいビューポートで凍結 / bit3 = ロック
   //   bit4=plotflag / bit5-9=線幅インデックス
   parseLayerObject(handle: bigint) {
     if (!handle || !this.objectMap.has(handle)) return null;
@@ -612,7 +612,7 @@ export class BaseDwgParser {
       r.readBit(); // 64bit フラグ
       // R2004 以前のみ xrefindex_plus1(BS)が存在する。R2007 以降は無い。
       if (!info.dsAlreadyConsumed) r.readBS();
-      r.readBit(); // xDep
+      r.readBit(); // xDep (外部参照から来た)
       // 【追加 0.580】R13・R14 は 4 つのビットで持ち、線幅と印刷の有無が無い
       let frozen, on, plotflag = true, linewt = 29;
       if (this.ver <= 14) {
@@ -1898,9 +1898,9 @@ export class BaseDwgParser {
     if (v >= 21) r.readBD(); // rect_height (R2007+のみ)
     const textHeight = r.readBD();
     const attachment = r.readBS();
-    r.readBS(); // drawingDir
-    r.readBD(); // extents height
-    r.readBD(); // extents width
+    r.readBS(); // drawingDir (書く向き)
+    r.readBD(); // 枠の高さ (extents height)
+    r.readBD(); // 枠の幅 (extents width)
     const textVal = T();
     let rotation = 0;
     if (xDir[0] !== 0 || xDir[1] !== 0) rotation = Math.atan2(xDir[1], xDir[0]) * 180 / Math.PI;
@@ -1957,8 +1957,8 @@ export class BaseDwgParser {
       if ((dataFlags & 0x01) === 0) r.readRD();
       insertPt = r.read2RD();
       if ((dataFlags & 0x02) === 0) alignPt = r.read2DD(insertPt[0], insertPt[1]);
-      ex = r.readBE(); // extrusion
-      r.readBT(); // thickness
+      ex = r.readBE(); // 押し出しの向き (extrusion)
+      r.readBT(); // 厚さ (thickness)
       if ((dataFlags & 0x04) === 0) oblique = r.readRD();   // 斜体の角度 (【変更 0.971】0.970 までは読み捨てた)
       if ((dataFlags & 0x08) === 0) rotationAngle = r.readRD();
       height = r.readRD();
@@ -2073,10 +2073,10 @@ export class BaseDwgParser {
       h = r.readBD();
     if (pre) return null;   // R13・R14 のビューポートは見る範囲を拡張データに持つ (読まない)
     const viewTarget = r.read3BD();
-    r.read3BD(); // view direction
+    r.read3BD(); // 視線の向き (view direction)
     const twistRad = r.readBD(); // twist (ラジアン)
     const viewHeight = r.readBD();
-    r.readBD(); r.readBD(); r.readBD(); r.readBD(); // lens, front, back, snap angle
+    r.readBD(); r.readBD(); r.readBD(); r.readBD(); // レンズの長さ・前と後ろのクリップ・スナップの角度
     const viewCenter = r.read2RD();
     const modelCenterX = viewCenter[0] + viewTarget[0];
     const modelCenterY = viewCenter[1] + viewTarget[1];
@@ -2085,9 +2085,9 @@ export class BaseDwgParser {
     // 0.1178 までは見る範囲の後ろを読み捨て、用紙空間でビューポートごとに隠した画層も全部出し、多角形のビューポートも四角で切った (DXF は 0.971 から)
     // 本体がここで切れている壊れた図面でも、見る範囲までで今までどおり描く (凍結・切り抜きは無し)
     try {
-      r.read2RD(); r.read2RD(); r.read2RD();   // snap base・snap spacing・grid spacing
-      r.readBS();   // circle zoom
-      if (v >= 21) r.readBS();   // grid major
+      r.read2RD(); r.read2RD(); r.read2RD();   // スナップの基点・スナップの間隔・グリッドの間隔
+      r.readBS();   // 円のズーム (circle zoom)
+      if (v >= 21) r.readBS();   // グリッドの主線 (grid major)
       const frozenCount = r.readBL();
       const vpStatus = r.readBL();
       this._pend = { kind: 'viewport', frozenCount, vpStatus };
@@ -2111,13 +2111,13 @@ export class BaseDwgParser {
   _entSolid(o: DwgEntityHead): DwgEntityBody {   // CadSolid (20.4.30 SOLID)・TRACE (【追加 0.580】同じ並び)
     const r = o.r, P0 = entityP0;
     let ent = null;
-    r.readBT(); // thickness
-    r.readBD(); // elevation
+    r.readBT(); // 厚さ (thickness)
+    r.readBD(); // 高さ (elevation)
     const c1 = r.read2RD(),
       c2 = r.read2RD(),
       c3 = r.read2RD(),
       c4 = r.read2RD();
-    const ex = r.readBE(); // extrusion
+    const ex = r.readBE(); // 押し出しの向き (extrusion)
     ent = new CadSolid(new Point2D(c1[0], c1[1]), new Point2D(c2[0], c2[1]), new Point2D(c3[0], c3[1]), new Point2D(c4[0], c4[1]), P0());
     DwgHelpers.flipOcs(ent, ex);
     return ent;
@@ -2130,8 +2130,8 @@ export class BaseDwgParser {
     r.readBD(); // cz
     const smX = r.readBD(),
       smY = r.readBD();
-    r.readBD(); // smAxisZ
-    const eEx = r.read3BD(); // extrusion
+    r.readBD(); // 短軸の Z (smAxisZ)
+    const eEx = r.read3BD(); // 押し出しの向き (extrusion)
     const axisRatio = r.readBD(),
       eSa0 = r.readBD(),
       eEa0 = r.readBD();
@@ -2159,7 +2159,7 @@ export class BaseDwgParser {
     let flags = 0;
     let tan0: Point2D | null = null, tan1: Point2D | null = null;
     if (scenario === 2) {
-      r.readBD(); // fit tolerance
+      r.readBD(); // フィットの許容差
       const bt = r.read3BD(), et = r.read3BD();   // 【変更 0.968】両端の接線 (通過点を通る曲線を作るのに使う。C-1)
       tan0 = new Point2D(bt[0], bt[1]); tan1 = new Point2D(et[0], et[1]);
       const numFitPts = r.readBL();
@@ -2170,12 +2170,12 @@ export class BaseDwgParser {
         r.readBD(); // fz
         fitPoints.push(new Point2D(fx, fy));
       }
-    } else { // scenario 1
+    } else { // 場合 1 (scenario 1)
       const rational = r.readBit(),
         closed = r.readBit(),
         periodic = r.readBit();
-      r.readBD(); // knot tolerance
-      r.readBD(); // control tolerance
+      r.readBD(); // ノットの許容差
+      r.readBD(); // 制御点の許容差
       const numKnots = r.readBL(),
         numCtrlPts = r.readBL(),
         weightPresent = r.readBit();
@@ -2209,16 +2209,16 @@ export class BaseDwgParser {
     // LibreDWG dwg.spec COMMON_ENTITY_DIMENSION に基づく。
     // 【バグ修正 0.131】R2010 以降は先頭に class_version (RC) が 1 バイト増える。
     // R2007 以前には無いフィールドなので、付けると逆に壊れる (実測: house_plan.dwg / AC1021)。
-    if (v >= 24) r.readUnsignedByte(); // class_version (280) R2010+
-    r.read3BD(); // extrusion (210)
-    const textMid = r.read2RD(); // text midpoint (11 x,y)
-    r.readBD(); // elevation (31)
+    if (v >= 24) r.readUnsignedByte(); // class_version (280)。R2010 から
+    r.read3BD(); // 押し出しの向き (210)
+    const textMid = r.read2RD(); // 文字の中点 (11 の x,y)
+    r.readBD(); // 高さ (31)
     r.readUnsignedByte(); // flag1 (RC)
     const userText = T(); // user text (1)。【バグ修正 0.580】R2007 以降は文字列のストリームにある。0.579 はデータのビットから読み、値が壊れていた
-    r.readBD(); // text rotation (53)
-    r.readBD(); // horizontal direction (51)
-    r.readBD(); r.readBD(); r.readBD(); // ins_scale
-    r.readBD(); // ins_rotation
+    r.readBD(); // 文字の回転 (53)
+    r.readBD(); // 水平の向き (51)
+    r.readBD(); r.readBD(); r.readBD(); // 挿入の倍率 (ins_scale)
+    r.readBD(); // 挿入の回転 (ins_rotation)
     let actual = NaN;
     if (v >= 15) {
       r.readBS(); r.readBS(); r.readBD();

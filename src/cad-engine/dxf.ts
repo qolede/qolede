@@ -50,8 +50,8 @@ type DxfDimVars = DimStyleVars;
 interface DxfPaperSize { tab: number; w: number; h: number; rot: number; name: string; units: number; margins: number[]; bName: string | null; }
 // =================================================================================================
 /**
- * Reads DXF ASCII files and produces a CadDocument.
- * Supports Japanese encodings (Shift_JIS, EUC-JP) via $DWGCODEPAGE detection.
+ * DXF (テキストとバイナリ) を読んで CadDocument を作る。
+ * 文字コードは $DWGCODEPAGE などで決める (Shift_JIS・EUC-JP など。R2007 以降は UTF-8)。
  */
 export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
   declare static _imageDefs: Map<string, string>;   // 【追加 0.580】IMAGEDEF のハンドル → ファイル名
@@ -346,7 +346,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     const view = new DataView(buffer);
     const decoder = new TextDecoder(encoding);
     const codes: DxfCode[] = [];
-    let offset = 22; // skip sentinel
+    let offset = 22; // 頭の印 (22 バイト) を読み飛ばす
     // 【追加 0.971】R14 より前 (R10〜R13) のバイナリ DXF は群コードが 1 バイト。拡張データ (1000 以上) は 255 の後に 2 バイトの本当の群コードが続く
     // (R12 の仕様書「Binary DXF Files」、2012 の仕様書「1 byte in DXF files prior to AutoCAD Release 14」)。0.970 までは
     // いつも 2 バイトとして読み、R12 のバイナリ DXF は 1 つも図形が出なかった。最初の組は 0 SECTION なので、2 バイト目が 0 かどうかで見分ける
