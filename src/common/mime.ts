@@ -135,10 +135,13 @@ export function decodeHeader(raw: string): string {
 /** 見出しの値を「値」と引数に分ける (Content-Type・Content-Disposition)。RFC 2231 の name*・name*0*= も */
 export function parseParams(raw: string): { value: string; params: Map<string, string> } {
   const parts: string[] = [];
+  // 【修正 0.5841】引用の中の \ は次の 1 字を写すだけ (0.5831 までは前の字が \ かだけを見たので、"C:\\" のように \\ で終わる値で
+  //   引用が閉じないとみなし、後ろの引数 (name・charset など) を値に呑み込んだ)
   let cur = '', q = false;
   for (let i = 0; i < raw.length; i++) {
     const c = raw[i]!;
-    if (c === '"' && raw[i - 1] !== '\\') q = !q;
+    if (q && c === '\\' && i + 1 < raw.length) { cur += c + raw[i + 1]; i++; continue; }
+    if (c === '"') q = !q;
     if (c === ';' && !q) { parts.push(cur); cur = ''; } else cur += c;
   }
   parts.push(cur);
