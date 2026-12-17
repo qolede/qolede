@@ -336,7 +336,7 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
       this._ap202Placed(rawInstances, T);
     }
     const { entities, entityToInstanceId, curveStyled, curveUser } = this._ap202Entities(rawInstances, complexMeta, layers, T);
-    const { namedBlocks } = this._ap202Mapped(rawInstances, complexMeta, blocks, entities, entityToInstanceId, curveStyled, curveUser, T);
+    const { namedBlocks, geoBlocks } = this._ap202Mapped(rawInstances, complexMeta, blocks, entities, entityToInstanceId, curveStyled, curveUser, T);
     DocumentPostProcessor.fillDimensionBlockText(entities, blocks);
     const referenced = DocumentPostProcessor.collectReferencedBlockNames(entities);
     const expanded = [...entities];
@@ -352,6 +352,7 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
     //   0.1097 までは AP202 の P21 では探さず、ラスタも SAF の画像も出なかった (見本 20 図面の P21 で 3 図面)
     const p21Rasters = SxfFeatureParser.tagRasters(namedBlocks);
     if (p21Rasters.length) p21Doc._sxfRasters = p21Rasters;
+    if (geoBlocks.length) p21Doc._sxfGeo = { blocks: geoBlocks.filter(n => blocks[n]) };   // 【追加 0.7471】
     for (const bn of Object.keys(namedBlocks)) {
       const a = SxfFeatureParser.parseAttrName(bn);
       if (a && a.kind !== 'ATRS') (p21Doc._sxfGroupNames = p21Doc._sxfGroupNames || {})[namedBlocks[bn].name()] = bn;   // 【追加 0.1100】
@@ -1180,6 +1181,7 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
     // =============================================================================================
     // 【追加 0.1098】部分図・作図グループの名前 ('$$SXF_G_' などを除いたもの) → ブロック。属性付加機構 ($$ATRF$$・$$ATRU$$) のラスタと SAF の名前を探すのに使う
     const namedBlocks: Record<string, CadBlock> = {};
+    const geoBlocks: string[] = [];   // 【追加 0.7471】測地座標系の部分図 ($$SXF_FG_) のブロック。中の座標は平面直角座標 (mm)
     {
       // 【性能改善 0.120】以前は MAPPED_ITEM 1 件ごとに entities 全体を
       // 走査して inBlock/rest へ振り分け、そのたびに entities を作り直して
@@ -1224,9 +1226,10 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
         const repInst = rawInstances.get(srm.repRef);
         const rawName = repInst && repInst.params.length ? (P21Reader.unquote(repInst.params[0]) || '') : '';
         const subName = rawName.replace(/^\$\$SXF_[A-Z]+_/, '');
+        const geo = /^\$\$SXF_FG_/.test(rawName);   // 【追加 0.7471】測地座標系の部分図
         const info = first
-          ? { blockName: first.blockName, mPt: first.mPt, tPt, sx, sy, rotDeg, inBlock: first.inBlock as CadEntity[], owners, subName }
-          : { blockName: '*SXF_MAP' + (++mapSeq), mPt, tPt, sx, sy, rotDeg, inBlock: [] as CadEntity[], owners, subName };
+          ? { blockName: first.blockName, mPt: first.mPt, tPt, sx, sy, rotDeg, inBlock: first.inBlock as CadEntity[], owners, subName, geo }
+          : { blockName: '*SXF_MAP' + (++mapSeq), mPt, tPt, sx, sy, rotDeg, inBlock: [] as CadEntity[], owners, subName, geo };
         mapInfos.push(info);
         if (first) continue;
         infoBySrm.set(meta.mappedItem[0], info);
@@ -1277,12 +1280,13 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
           // STEP の写像の定義とそのまま一致する。
           blocks[info.blockName] = new CadBlock(info.blockName, new Point2D(info.mPt.x, info.mPt.y), info.inBlock);
           if (info.subName && !namedBlocks[info.subName]) namedBlocks[info.subName] = blocks[info.blockName];
+          if (info.geo && !geoBlocks.includes(info.blockName)) geoBlocks.push(info.blockName);   // 【追加 0.7471】
         }
         // 【削除 0.4821】測地座標系の部分図の X と Y の入れ替えをやめた (sxf-sfc.ts の _sfcBlocks の終わりを参照)
         for (const e of top) if (blocks[(e as CadInsert).blockName()]) entities.push(e);
       }
     }
-    return { namedBlocks };
+    return { namedBlocks, geoBlocks };
   }
   /** 【追加 0.1694】図面確認 (要件書 表 2) の材料 */
   static _ap202Check(text: string, rawInstances: Map<any, any>, layers: Record<string, CadLayer>, sheetWidth: number, sheetHeight: number, T: Ap202Tables) {

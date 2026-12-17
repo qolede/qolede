@@ -6,7 +6,7 @@
 //   ・背景の地図の画像だけをインターネットから読む (formats/geo/geo-map と同じ)。座標・写真はどこへも送らない。
 //   ・ボーリングの位置・施設の位置は、まだ出さない (管理ファイルの版ごとに項目が違い、見本が無いため)。
 import * as L from 'leaflet';
-import { boxesFromIndex, gpsOf, insideAny } from '../../common/delivery-geo';
+import { IndexBoxes, boxesFromIndex, gpsOf, insideAny } from '../../common/delivery-geo';   // 【変更 0.7471】IndexBoxes
 import type { GeoBox } from '../../common/delivery-geo';
 import { DMAP_PHOTOS } from '../../common/limits';
 import { ignored } from '../../common/ignore';
@@ -158,3 +158,4 @@ export const DeliveryMap = {
     initModal(DeliveryMap.el, () => DeliveryMap.isOpen(), () => DeliveryMap.close());   // 【追加 0.1245】<dialog>
   }
 };
+IndexBoxes.provider = () => DeliveryMap.boxes();   // 【追加 0.7471】SXF の測地座標系の部分図の系を決めるのに使う (geo-overlay)
