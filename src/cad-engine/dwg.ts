@@ -9,18 +9,18 @@ import { DWG_OLD_GEN, DwgR12Reader } from './dwg-r12';
 import { DxfReader } from './dxf';   // 【追加 0.1212】点の表示の形 (DXF と共通)
 import { CadHeader, ParseWarn } from './model';
 // =================================================================================================
-// ====== DWG Parser (Entry Point) ======
+// ====== DWG の読み取り (入口) ======
 /**
- * Reads DWG files and produces a CadDocument.
+ * DWG のファイルを読んで CadDocument を作る。
  * <p>
- * Supports AutoCAD 2004-2006 (AC1018) via {@link Dwg2004Parser},
- * AutoCAD 2007-2009 (AC1021) via {@link Dwg2007Parser}, and
- * AutoCAD 2010-2025 (AC1024/AC1027/AC1032) via {@link Dwg2010Parser}.
+ * AutoCAD 2004〜2006 (AC1018) は {@link Dwg2004Parser}、
+ * AutoCAD 2007〜2009 (AC1021) は {@link Dwg2007Parser}、
+ * AutoCAD 2010〜2025 (AC1024・AC1027・AC1032) は {@link Dwg2010Parser} で読む。
  * <p>
- * R13 (AC1012), R14 (AC1014) and AutoCAD 2000-2002 (AC1015) via {@link Dwg2000Parser} (0.580).
+ * R13 (AC1012)・R14 (AC1014)・AutoCAD 2000〜2002 (AC1015) は {@link Dwg2000Parser} (0.580)、R12 以前 (AC1009 まで) は DwgR12Reader で読む。
  * <p>
- * Supported entity types: LINE, CIRCLE, ARC, LWPOLYLINE, TEXT, MTEXT,
- * INSERT, POINT, SOLID, DIMENSION, ELLIPSE, SPLINE.
+ * 読む図形の種類は、BaseDwgParser.parseEntityBody の振り分けのとおり (線・円・弧・ポリライン・文字・挿入・寸法・ハッチング・
+ * 引出線・表など。以前の LINE〜SPLINE の 12 種より多い)。
  */
 export class DwgReader { //mathacad/reader/dwg/DwgReader.java
   // -------------------------------------------------------------------------------------------------

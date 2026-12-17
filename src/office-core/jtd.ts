@@ -817,7 +817,7 @@ function emfSvg(b: Uint8Array,start: number,length: number,maxRecords: number,mo
     }else if(type===84){
       if(!need(76))return null;const n=U(p+44),offset=U(p+48),flags=U(p+52),dx=U(p+72);
       if(n>EMF_POLY_ITEMS||offset<76||offset+n*2>size || (dx && (dx<76||dx+n*4>size)))return null;
-      // Glyph indices are not Unicode. Do not manufacture readable text from them.
+      // 字形の番号 (glyph index) は Unicode ではない。読める文字を作り出さない。
       if(flags&16){unsupported.add(type);p+=size;continue;}
       const text=new TextDecoder('utf-16le').decode(b.subarray(start+p+offset,start+p+offset+n*2));texts.push(text);
       if(flags!==0 || state.align!==24 || !state.font || U(p+24)!==2){unsupported.add(type);p+=size;continue;}
@@ -825,7 +825,7 @@ function emfSvg(b: Uint8Array,start: number,length: number,maxRecords: number,mo
       const font=state.font;if(font.height<=0||font.height>EMF_FONT_HEIGHT)return null;
       parts.push(`<text ${transform()} x="${dx?xs.join(' '):I(p+36)}" y="${I(p+40)}" font-family="${esc(font.name)}, sans-serif" font-size="${font.height}" font-weight="${Math.max(100,Math.min(900,font.weight))}" font-style="${font.italic?'italic':'normal'}" fill="${state.textColor}" xml:space="preserve">${esc(text)}</text>`);
     }else if(type===76){
-      // DSTCOPY touches no pixels; EMF+ fallback uses it for its bounds.
+      // DSTCOPY は画素に触らない。EMF+ の予備の描画が範囲を示すのに使う。
       if(!need(100))return null;if(U(p+40)!==0x00aa0029)unsupported.add(type);
     }else if(type===10 || type===12){if(!need(16))return null;if(I(p+8)!==0||I(p+12)!==0)unsupported.add(type);}
     else if(type===18){if(!need(12))return null;if(U(p+8)!==1)unsupported.add(type);}

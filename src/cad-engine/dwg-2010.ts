@@ -6,19 +6,19 @@ import { DwgBitReader } from './dwg-bits';
 import { DwgHelpers } from './dwg-helpers';
 import { readAcDsSolids } from './dwg-acds';   // 【追加 0.1090】
 // =================================================================================================
-// ====== DWG R2010 Parser ======
+// ====== DWG R2010 以降の読み取り ======
 /**
- * Parser for DWG R2010+ (AC1024/AC1027/AC1032) file format.
+ * DWG R2010 以降 (AC1024・AC1027・AC1032) の形式を読む。
  * <p>
- * The R2010+ format shares the same container format as R2004 (encrypted file header,
- * section pages, LZ77 compression), but differs in object-level encoding:
- * <ul>
- *   <li>Object data split into 3 streams: data, string, handle</li>
- *   <li>Strings are TU (UTF-16LE), not T (codepage-encoded)</li>
- *   <li>Handle stream position computed from object end (not from RL data size)</li>
- *   <li>Object type uses OT encoding (2-bit prefix + 1/2 bytes), not BS</li>
- *   <li>Additional fields: materialFlags, shadowFlags, visualStyle handles</li>
- * </ul>
+ * 入れ物の形は R2004 と同じ (暗号化したファイルの頭、節のページ、LZ77 の圧縮)。
+ * 図形・オブジェクトの書き方が次のとおり違う:
+ * (箇条書き)
+ * ・データを 3 つの流れ (データ・文字列・ハンドル) に分ける
+ * ・文字列は TU (UTF-16LE)。T (コードページの文字) ではない
+ * ・ハンドルの流れの位置は、オブジェクトの大きさからハンドルの流れの大きさ (MC) を引いて求める (RL のデータの大きさは使わない)
+ * ・種類は OT (2 ビットの印 + 1・2 バイト) で持つ。BS ではない
+ * ・materialFlags・shadowFlags・表示スタイルのハンドルなどが増えた
+ * (ここまで)
  */
 export class Dwg2010Parser extends DwgR2004Container { // mathacad/reader/dwg/Dwg2010Parser.java
   // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)
@@ -46,7 +46,7 @@ export class Dwg2010Parser extends DwgR2004Container { // mathacad/reader/dwg/Dw
   // -------------------------------------------------------------------------------------------------
   // 【変更 0.1561】parse() は BaseDwgParser に 1 つにした (R13〜R2000・R2004・R2007・R2010 で同じだった)
   // -------------------------------------------------------------------------------------------------
-  // ---- Container Format (Chapter 4, same as R2004) ----
+  // ---- 入れ物の形 (仕様書の 4 章。R2004 と同じ) ----
   // 【変更 0.1512】ファイルの頭・ページの表・区画の表の読みは R2004 と共通 (DwgR2004Container)
   override readFileHeader() {
     const vStr = String.fromCharCode(...this.data.subarray(0, 6));

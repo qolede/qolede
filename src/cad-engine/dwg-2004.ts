@@ -4,21 +4,21 @@ import { DwgR2004Container } from './dwg-container';   // 【変更 0.1512】入
 import { DwgBitReader } from './dwg-bits';
 import { DwgHelpers } from './dwg-helpers';
 // =================================================================================================
-// ====== DWG R2004 Parser ======
+// ====== DWG R2004 の読み取り ======
 /**
- * Parser for DWG R2004 (AC1018) file format.
+ * DWG R2004 (AC1018) の形式を読む。
  * <p>
- * Implements the container format from Chapter 4 of the ODA DWG specification,
- * with R2004-specific object data encoding (Chapter 20).
+ * 入れ物の形は ODA の DWG の仕様書の 4 章のとおり。図形・オブジェクトの
+ * 書き方は R2004 の形 (20 章) で読む。
  * <p>
- * The R2004 format uses the same container format as R2010+ (encrypted file header,
- * section pages, LZ77 compression), but differs in object-level encoding:
- * <ul>
- *   <li>Object type encoded as BS (bitshort), not OT</li>
- *   <li>Object data includes RL (size in bits before handles)</li>
- *   <li>Strings are T (codepage-encoded), not TU (Unicode)</li>
- *   <li>No separate string/handle streams within objects</li>
- * </ul>
+ * R2004 の入れ物の形は R2010 以降と同じ (暗号化したファイルの頭、節のページ、LZ77 の圧縮)。
+ * 図形・オブジェクトの書き方が次のとおり違う:
+ * (箇条書き)
+ * ・種類は BS (bitshort) で持つ (OT ではない)
+ * ・データの中に RL (ハンドルの前までのビット数) がある
+ * ・文字列は T (コードページの文字)。TU (Unicode) ではない
+ * ・オブジェクトの中で文字列・ハンドルの流れを分けない
+ * (ここまで)
  */
 export class Dwg2004Parser extends DwgR2004Container { // mathacad/reader/dwg/Dwg2004Parser.java
   // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)
@@ -49,7 +49,7 @@ export class Dwg2004Parser extends DwgR2004Container { // mathacad/reader/dwg/Dw
   // -------------------------------------------------------------------------------------------------
   // 【変更 0.1561】parse() は BaseDwgParser に 1 つにした (R13〜R2000・R2004・R2007・R2010 で同じだった)
   // -------------------------------------------------------------------------------------------------
-  // ---- Container Format (Chapter 4) ----
+  // ---- 入れ物の形 (仕様書の 4 章) ----
   // 【変更 0.1512】ファイルの頭・ページの表・区画の表の読みは R2010 と共通 (DwgR2004Container)
   override readFileHeader() {
     // 4.1 R2004 File Header。文字コードは 0x13 の RS

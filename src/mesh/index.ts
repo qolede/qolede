@@ -1,6 +1,6 @@
 // 【追加 0.1168】ezpzfile-cad 0.1.0 (MIT、Copyright (c) 2026 EZPZ File、https://github.com/ezpzfile/ezpzfile-cad) の src/cad/mesh/index.ts を写した。
-// Qolede で変えた所: 知らせ・誤りの文を日本語に、import の .ts を外した。【変更 0.1168】の印の所 (OBJ の材質のファイル・glTF の別のファイル)。
-// Mesh formats entry point: sniff by bytes and dispatch.
+// Qolede で変えた所: 知らせ・誤りの文を日本語に、import の .ts を外した。コメントを日本語に (0.6171)。【変更 0.1168】の印の所 (OBJ の材質のファイル・glTF の別のファイル)。
+// メッシュの形式の入口: バイトで形式を見分けて、それぞれの読み取りへ回す。
 export { readGltf, sniffGltf } from './gltf';
 export { readObj, sniffObj } from './obj';
 export { readStl, sniffStl } from './stl';
@@ -18,7 +18,7 @@ import { MeshError, type MeshResult, type Progress } from './common';
 
 export type MeshFormat = 'gltf' | 'fbx' | '3ds' | 'stl' | 'obj' | 'ply';   // 【変更 0.6073】ply
 
-/** recognise the format from the bytes (order matters: binary signatures first, the loose OBJ test last) */
+/** バイトから形式を見分ける (順番が大事: 先にバイナリの印を見て、ゆるい OBJ の見分けは最後) */
 export function sniffMesh(bytes: Uint8Array): MeshFormat | null {
   if (sniffGltf(bytes)) return 'gltf';
   if (sniffFbx(bytes)) return 'fbx';

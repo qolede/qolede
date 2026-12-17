@@ -1,8 +1,8 @@
 // 【追加 0.1168】ezpzfile-cad 0.1.0 (MIT、Copyright (c) 2026 EZPZ File、https://github.com/ezpzfile/ezpzfile-cad) の src/cad/mesh/common.ts を写した。
-// Qolede で変えた所: 知らせ・誤りの文を日本語に、import の .ts を外した。【変更 0.1168】の印の所 (OBJ の材質のファイル・glTF の別のファイル)。
-// Shared helpers for the mesh engines (glTF, OBJ, STL, 3DS, FBX).
-// Clean-room code written for ezpzfile.com. Output contract: RvtGeometry (types.ts, copied verbatim from the site).
-// Runs in a Web Worker: no DOM, no Node APIs.
+// Qolede で変えた所: 知らせ・誤りの文を日本語に、import の .ts を外した。コメントを日本語に (0.6171)。【変更 0.1168】の印の所 (OBJ の材質のファイル・glTF の別のファイル)。
+// (元のファイルの説明) 3D メッシュの読み手 (glTF・OBJ・STL・3DS・FBX) が分け合う道具。
+// ezpzfile.com のために一から書いたもの。出力の形は RvtGeometry (types.ts。元はサイトのものをそのまま写した)。
+// Web Worker の中で動く (DOM も Node の API も使わない)。
 import { MESH_DEDUP_TRIS, MESH_TRIS } from '../common/limits';
 import { detectTextEncoding } from '../common/text-encoding';   // 【追加 0.2501】
 
@@ -27,7 +27,7 @@ export interface MeshResult { kind: '3d'; geometry: RvtGeometry; info: Info }
 const F32_MAX = 3.4028234663852886e38;
 function f32Fits(p: ArrayLike<number>): boolean { return Math.abs(p[0]) <= F32_MAX && Math.abs(p[1]) <= F32_MAX && Math.abs(p[2]) <= F32_MAX; }
 
-// ------------------------------------------------------------------ growable typed arrays
+// ------------------------------------------------------------------ 伸ばせる型付き配列
 export class GrowF32 {
   a: Float32Array; n = 0;
   constructor(cap = 1024) { this.a = new Float32Array(cap); }
@@ -64,7 +64,7 @@ class GrowU32 {
   take(): Uint32Array { return this.a.slice(0, this.n); }
 }
 
-// ------------------------------------------------------------------ 4x4 matrices, column-major (glTF style)
+// ------------------------------------------------------------------ 4×4 の行列 (列優先、glTF と同じ)
 export type Mat4 = Float64Array;
 export function identity(): Mat4 { const m = new Float64Array(16); m[0] = m[5] = m[10] = m[15] = 1; return m; }
 export function mat4Mul(a: Mat4, b: Mat4): Mat4 {
@@ -115,10 +115,10 @@ export function invert(m: Mat4): Mat4 {
 function det3(m: Mat4): number {
   return m[0] * (m[5] * m[10] - m[9] * m[6]) - m[4] * (m[1] * m[10] - m[9] * m[2]) + m[8] * (m[1] * m[6] - m[5] * m[2]);
 }
-/** Y-up (glTF, OBJ, FBX default) to Z-up: (x, y, z) -> (x, -z, y) */
+/** Y が上 (glTF・OBJ・FBX の既定) から Z が上へ: (x, y, z) → (x, -z, y) */
 export const Y_UP_TO_Z_UP: Mat4 = (() => { const m = new Float64Array(16); m[0] = 1; m[6] = 1; m[9] = -1; m[15] = 1; return m; })();
 
-// ------------------------------------------------------------------ colours
+// ------------------------------------------------------------------ 色
 export function linearToSrgb(c: number): number {
   c = Math.min(1, Math.max(0, c));
   return c <= 0.0031308 ? c * 12.92 : 1.055 * c ** (1 / 2.4) - 0.055;
@@ -134,14 +134,14 @@ export function uvFromBottom(u: number, v: number, xf: ArrayLike<number> | null)
   return [Number.isFinite(a) ? a : 0, Number.isFinite(b) ? 1 - b : 0];
 }
 
-// ------------------------------------------------------------------ text helpers
+// ------------------------------------------------------------------ 文字の道具
 export function latin1(bytes: Uint8Array, start = 0, end = bytes.length): string {
   let s = '';
   for (let i = start; i < end; i += 8192) s += String.fromCharCode.apply(null, Array.from(bytes.subarray(i, Math.min(end, i + 8192))));
   return s;
 }
 export function utf8(bytes: Uint8Array): string { return new TextDecoder('utf-8', { fatal: false }).decode(bytes); }
-/** decode text: UTF-8 when valid, else the guessed encoding (Shift_JIS, EUC-JP ...) */
+/** 文字を読む: UTF-8 として正しければ UTF-8、そうでなければ推し量った文字コード (Shift_JIS・EUC-JP など) */
 // 【変更 0.2501】UTF-8 でなければ common/text-encoding の推し量り (Shift_JIS・EUC-JP ほか) で読む。0.2500 までは Latin-1 で読み、
 // OBJ・STL の Shift_JIS のグループ・材料・solid の名前が化けた (「擁壁」→「•Ç」。同じ OBJ の .mtl は Shift_JIS で読んでいた。E3)
 export function decodeText(bytes: Uint8Array): string {
@@ -149,14 +149,14 @@ export function decodeText(bytes: Uint8Array): string {
   try { return new TextDecoder(detectTextEncoding(bytes).enc).decode(bytes); } catch { return new TextDecoder('latin1').decode(bytes); }
 }
 
-// ------------------------------------------------------------------ geometry builder
+// ------------------------------------------------------------------ 形の組み立て
 export interface MatSpec {
   name: string;
-  color: [number, number, number];   // display colour 0..1 (sRGB)
+  color: [number, number, number];   // 表示の色 0〜1 (sRGB)
   opacity?: number;
   textureName?: string;
   texture?: MeshTexture;             // 【追加 0.2062】貼る画像。あれば入れ物は頂点ごとのテクスチャーの座標 (uv) も持つ
-  schema?: string;                   // e.g. 'glTF pbrMetallicRoughness', 'OBJ usemtl', 'FBX Lambert'
+  schema?: string;                   // 例 'glTF pbrMetallicRoughness'・'OBJ usemtl'・'FBX Lambert'
   roughness?: number;
   metallic?: boolean;
 }
@@ -191,7 +191,7 @@ export class GeomBuilder {
 
   constructor(maxTriangles = MESH_TRIS) { this.maxTriangles = maxTriangles; }
 
-  /** add a warning; repeated warnings with the same key are collapsed into one line with a count */
+  /** 知らせを足す。同じ鍵の知らせは 1 行にまとめて数を付ける */
   warn(msg: string, key?: string) {
     const k = key ?? msg;
     const n = this.warnCounts.get(k) ?? 0;
@@ -220,7 +220,7 @@ export class GeomBuilder {
     return id;
   }
 
-  /** line segments (x0,y0,z0,x1,y1,z1 ...) already in output space, e.g. glTF LINES primitives */
+  /** 線分 (x0,y0,z0,x1,y1,z1 …)。すでに出力の座標 (例: glTF の LINES の部品) */
   addLines(seg: ArrayLike<number>, m: Mat4 | null) {
     // 【変更 0.5531】端が数でない (NaN・無限大・単精度に入らない) 線分は入れない。0.5521 までは OBJ の l で -1e309 の頂点を結ぶ線も入れ、
     //   無限大の座標の線を渡していた (三角形の方は描かない)
@@ -238,10 +238,10 @@ export class GeomBuilder {
   }
 
   /**
-   * Add one indexed triangle mesh.
-   * pos: xyz in the mesh's local space, m: local to output (metres, Z-up) transform or null.
-   * nrm: per-vertex normals (local space) or null: then flat normals are computed (vertices get de-indexed).
-   * idx: triangle indices or null (sequential).
+   * 添字付きの三角形のメッシュを 1 つ足す。
+   * pos: メッシュの局所座標の xyz。m: 局所から出力 (メートル、Z が上) への行列、または null。
+   * nrm: 頂点ごとの法線 (局所座標)、または null (null なら面ごとの法線を計算し、頂点を添字なしに並べ直す)。
+   * idx: 三角形の添字、または null (順の並び)。
    * 【追加 0.2062】uv: 頂点ごとのテクスチャーの座標 (u・v) か null。入れ物に貼る画像があるときだけ使う (無ければ 0, 0)
    */
   addMesh(elementId: number, bucketIdx: number, pos: ArrayLike<number>, nrm: ArrayLike<number> | null, idx: ArrayLike<number> | null, m: Mat4 | null, uv: ArrayLike<number> | null = null) {
@@ -256,7 +256,7 @@ export class GeomBuilder {
     }
     const b = this.buckets[bucketIdx];
     const flip = m ? det3(m) < 0 : false;
-    // normal matrix (inverse transpose of the upper 3x3)
+    // 法線の行列 (左上の 3×3 の逆行列の転置)
     let nm: Mat4 | null = null;
     if (m) { const inv = invert(m); nm = new Float64Array(16); for (let c = 0; c < 3; c++) for (let r = 0; r < 3; r++) nm[c * 4 + r] = inv[r * 4 + c]; }
     let box = this.elBox.get(elementId);
@@ -304,7 +304,7 @@ export class GeomBuilder {
         added++;
       }
     } else {
-      // flat shading: de-index
+      // 面ごとの法線 (平らな陰): 添字を外して並べ直す
       const A = [0, 0, 0], B = [0, 0, 0], C = [0, 0, 0];
       b.pos.reserve(ntri * 9); b.nrm.reserve(ntri * 9); b.idx.reserve(ntri * 3);
       for (let t = 0; t < ntri; t++) {
@@ -332,7 +332,7 @@ export class GeomBuilder {
     else b.ranges.push({ elementId, start, count: added * 3 });
   }
 
-  /** current bbox of everything added so far (output space before postScale) */
+  /** ここまでに足したすべての範囲 (postScale の前の出力の座標) */
   extents(): BBox3 | null {
     const bb: BBox3 = { min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity] };
     for (const b of this.elBox.values()) for (let k = 0; k < 3; k++) { bb.min[k] = Math.min(bb.min[k], b.min[k]); bb.max[k] = Math.max(bb.max[k], b.max[k]); }
@@ -407,20 +407,20 @@ export class GeomBuilder {
   }
 }
 
-// ------------------------------------------------------------------ feature edges
-/** Weld by position, then keep boundary edges and edges whose dihedral angle is sharper than the limit. */
+// ------------------------------------------------------------------ 目立つ辺
+/** 位置で頂点をまとめ、境界の辺と、面どうしの角度が限りより鋭い辺を残す。 */
 function featureEdges(pos: Float32Array, idx: Uint32Array, cosLim: number): Float32Array {
   const nv = pos.length / 3;
   if (nv === 0) return new Float32Array(0);
-  // bbox based quantisation
+  // 範囲をもとに座標を整数に丸める
   let mnx = Infinity, mny = Infinity, mnz = Infinity, mxx = -Infinity, mxy = -Infinity, mxz = -Infinity;
   for (let i = 0; i < pos.length; i += 3) {
     const x = pos[i], y = pos[i + 1], z = pos[i + 2];
     if (x < mnx) mnx = x; if (y < mny) mny = y; if (z < mnz) mnz = z; if (x > mxx) mxx = x; if (y > mxy) mxy = y; if (z > mxz) mxz = z;
   }
   const size = Math.max(mxx - mnx, mxy - mny, mxz - mnz) || 1;
-  const q = 1e6 / size; // about 1 ppm of the bucket size
-  // open addressing hash table for welding
+  const q = 1e6 / size; // 升の大きさのおよそ 100 万分の 1
+  // 頂点をまとめるための、開番地法のハッシュ表
   let cap = 1; while (cap < nv * 2) cap <<= 1;
   const keys = new Int32Array(cap * 3), slot = new Int32Array(cap).fill(-1);
   const weld = new Uint32Array(nv);
@@ -449,7 +449,7 @@ function featureEdges(pos: Float32Array, idx: Uint32Array, cosLim: number): Floa
   //   Map と同じく見つけた順に出すので、出す線の並びは今までと同じ
   let ecap = 1024; while (ecap < ntri * 3) ecap <<= 1;   // 埋まりが半分を超えたら倍にする
   let eslot = new Int32Array(ecap).fill(-1);
-  let eLo = new Int32Array(ecap >> 1), eHi = new Int32Array(ecap >> 1), eFace = new Int32Array(ecap >> 1);   // first face, or -2 when sharp / non-manifold already decided
+  let eLo = new Int32Array(ecap >> 1), eHi = new Int32Array(ecap >> 1), eFace = new Int32Array(ecap >> 1);   // 最初の面。鋭い・3 面以上が接すると決まったら -2
   let ne = 0;
   const ehash = (lo: number, hi: number) => { let h = Math.imul(lo, 0x9E3779B1) ^ Math.imul(hi + 0x7F4A7C15, 0x85EBCA77); h ^= h >>> 15; return h; };
   const egrow = () => {
@@ -489,8 +489,8 @@ function featureEdges(pos: Float32Array, idx: Uint32Array, cosLim: number): Floa
   return out.take();
 }
 
-// ------------------------------------------------------------------ unit heuristic for unitless formats (OBJ, STL)
-/** returns scale to metres and the assumption text */
+// ------------------------------------------------------------------ 単位の無い形式 (OBJ・STL) の単位の見当
+/** メートルへの倍率と、見当の説明の文を返す */
 export function guessUnits(ext: BBox3 | null, hint?: 'mm' | 'm' | 'cm' | 'in' | null, mmAbove = 200): { scale: number; unit: string; why: string } {
   if (hint) {
     const s = { mm: 0.001, m: 1, cm: 0.01, in: 0.0254 }[hint];

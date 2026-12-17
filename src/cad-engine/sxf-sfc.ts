@@ -127,10 +127,10 @@ export class SfcReader { // mathacad/reader/sfc/SfcReader.java
 }
 // =================================================================================================
 /**
- * Shared SXF feature parser for SFC and P21 readers.
+ * SFC と P21 の読み取りが共に使う SXF のフィーチャの解析。
  * <p>
- * Converts parsed SXF feature instances into CadEntity objects.
- * Handles all geometric feature types defined in SXF Ver.3.1.
+ * 読み取った SXF のフィーチャのインスタンスを CadEntity にする。
+ * SXF Ver.3.1 が決める形の図形の種類を全部扱う。
  */
 // 【追加 0.575】実装規約 1-9 (2) の既定義色の青
 export function markRasterBlue(props: EntityProperties) { if (!props.rasterColor) props.rasterColor = props.color; props.color = CadColor.of('#0000FF'); }
@@ -620,7 +620,7 @@ export class SxfFeatureParser {
   }
   // -------------------------------------------------------------------------------------------------
   /**
-   * Parses a geometric feature into a CadEntity, or returns null for non-geometric features.
+   * 形の図形のフィーチャを CadEntity にする。形でないフィーチャなら null を返す。
    */
   // 【追加 0.974】用紙の大きさ (フィーチャ仕様編 drawing_sheet_feature)。種類 0〜4 は A0〜A4 で、縦横 (0 縦・1 横) から幅と高さが決まる。
   // 幅・高さの値が意味を持つのは種類 9 (自由) のときだけ。0.973 までは種類を見ずに幅・高さの値を使い、A 判で値が 0 のファイルは用紙が無いことになった
@@ -826,7 +826,7 @@ export class SxfFeatureParser {
       return out.length ? out : null;
     }
     if (n === 'point_marker_feature' && ps.length >= 4) {
-      // layer, color, x, y, marker_code, rotate_angle, scale
+      // レイヤ・色・x・y・記号の番号・回転の角度・倍率
       const pr = SxfConstants.propsForEntity(I(0), I(1), 1, 1, layerNames, userColors);
       const out = SxfAnnot.marker(ps.length > 4 ? I(4) : 3, D(2), D(3), ps.length > 5 ? D(5) : 0, ps.length > 6 ? D(6) : 1, pr);
       return out.length ? out : null;
@@ -996,16 +996,16 @@ export class SxfFeatureParser {
   }
   // -------------------------------------------------------------------------------------------------
   /**
-   * Removes quotes and decodes STEP escape sequences.
-   * Used for text content (not numeric parameters).
+   * 引用符を外し、STEP のエスケープを戻す。
+   * 文字の中身に使う (数の引数には使わない)。
    */
   static unquote(s: string) { return p21Unquote(s, false, true); }   // 【変更 0.1671】p21-text の p21Unquote (iso なし)【変更 0.2321】\\ を \ に戻す (bs)
   // -------------------------------------------------------------------------------------------------
   /**
-   * Decodes STEP (ISO 10303-21) string escape sequences:
-   * - \X2\XXXX\X0\ → UTF-16 hex (each 4 hex digits = one code unit)
-   * - \X\XX → ISO 8859-1 single byte
-   * - '' → ' (STEP quote escaping)
+   * STEP (ISO 10303-21) の文字列のエスケープを戻す:
+   * - \X2\XXXX\X0\ → UTF-16 の 16 進 (4 桁で 1 単位)
+   * - \X\XX → ISO 8859-1 の 1 バイト
+   * - '' → ' (STEP の引用符の重ね)
    */
   // 【変更 0.475】中身は P21 と同じもの (03-p21-text の p21DecodeStepString) を使う。0.474 までは別に持っていて、0.185 で
   // P21 側だけ直した不具合 (\X2\ の中が 16 進でないと例外になり、その文字が丸ごと消える) が SFC 側に残っていた
@@ -1080,7 +1080,7 @@ export class SxfFeatureParser {
     });
     return out;
   }
-  // ---- Composite curve vertex helpers ----
+  // ---- 複合曲線の頂点を足す手伝い ----
   // -------------------------------------------------------------------------------------------------
   static appendVertex(allVertices: SxfVertex[], pt: Point2D) {
     if (allVertices.length === 0) {

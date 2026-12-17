@@ -83,12 +83,12 @@ export class CoordinateTransform { // mathacad/transform/CoordinateTransform.jav
 }
 // =================================================================================================
 /**
- * Evaluates B-spline curves using De Boor's algorithm.
+ * B スプラインの曲線を De Boor の方法で求める。
  */
 export class SplineEvaluator { // mathacad/transform/SplineEvaluator.java
   // -------------------------------------------------------------------------------------------------
   /**
-   * Evaluates a B-spline at sample points, returning an approximation as a polyline.
+   * B スプラインを決めた点で求め、近似の折れ線として返す。
    */
   // 【性能改善 0.120】制御点・ノット・次数はエンティティごとに不変なので、
   // De Boor 法によるサンプリング結果は毎フレーム(パン・ズームのたび)
@@ -242,7 +242,7 @@ export class SplineEvaluator { // mathacad/transform/SplineEvaluator.java
     const a = this.deBoor(degree, knots, hp, t), b = this.deBoor(degree, knots, wp, t);
     return b.x !== 0 ? new Point2D(a.x / b.x, a.y / b.x) : a;
   }
-  // De Boor's Algorithm
+  // De Boor の方法
   static deBoor(degree: number, knots: number[], controlPoints: Point2D[], t: number) {
     const n = controlPoints.length;
     let k = degree;
