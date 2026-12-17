@@ -454,6 +454,24 @@ describe('DczReader 0.1371', () => {
     expect(doc._dcz?.insertsDrawn).toBe(1);
     expect(xs(doc).sort((a, b) => a[0] - b[0] || a[1] - b[1])).toEqual([[0, 50], [0, 60], [0, 70], [201, 2]]);
   });
+
+  // 【追加 0.6732】縮尺の後ろに角度の付いた表の行 (「測1:3000 -60.5」) は部品ではないが、部品の番号は数える
+  test('角度の付いた表の行も部品の番号に数え、その中身は図面の本体として描く', () => {
+    nextId = 1;
+    ParseWarn.reset();
+    const angled = (start: number, nRows: number): Row[] => { const t = table([0, 0], [100, 100], [0, 0], start, nRows, 0); t[6] = bytes(row(), 8, sj('測1:3000 -60.5')); return t; };
+    const rows: Row[] = [
+      ...layers(['テスト']), ...line([0, 50], [1, 50]),
+      ...insert(2, [200, 0]),
+      ...angled(0, 7), ...table([-1, -1], [1, 1], [0, 0], 7, 5, 1),
+      ...block([...line([0, 60], [5, 60]), ...line([0, 70], [5, 70])]),   // 角度の付いた行の中身 (図面の本体)
+      ...block(line([0, 0], [1, 0])),   // 部品 2 の中身 (印なし)
+    ];
+    const doc = DczReader.parse(build(rows));
+    expect(ParseWarn.snapshot().samples).toEqual([]);
+    expect(doc._dcz?.insertsDrawn).toBe(1);
+    expect(xs(doc).sort((a, b) => a[0] - b[0] || a[1] - b[1])).toEqual([[0, 50], [0, 60], [0, 70], [200, 0]]);
+  });
 });
 
 // 【追加 0.1677】まとまり (グループ) の表と、寸法・ハッチングからの参照。部品のファイル (.pzd)
