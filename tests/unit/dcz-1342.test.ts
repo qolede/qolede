@@ -806,3 +806,15 @@ test('DczReader: 短い引出線付きの文字 (0xa5) も引出線を描く', (
   expect(pl.vertices().length).toBe(3);
   expect(doc._entities.some(e => e instanceof CadText)).toBe(false);
 });
+
+// 【追加 0.6491】本文の行の種類が 0 の文字 (書体名の行と同じ 0。1 字の文字に多い)
+test('DczReader: 本文の行の種類が 0 の文字も書体名の次の行を本文として描く', () => {
+  nextId = 1;
+  ParseWarn.reset();
+  const t = text('図', 10, 20, 3, 3);
+  t[t.length - 1][0] = 0;
+  const doc = DczReader.parse(build([...layers(['テスト']), ...line([0, 0], [100, 0]), ...t]));
+  expect(ParseWarn.snapshot().samples).toEqual([]);
+  const ts = doc._entities.filter(e => e instanceof CadText) as CadText[];
+  expect(ts.map(e => e.text())).toEqual(['図']);
+});
