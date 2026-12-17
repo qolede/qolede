@@ -4,7 +4,7 @@ import { XDW_THUMB_FILE_BYTES } from '../../common/limits';   // 【追加 0.266
 import { blobUrl } from '../../common/dispose';
 import { hasEmbeddedThumb, readEmbeddedCadThumb, type ThumbRgba } from '../../cad-engine/cad-thumb';   // 【変更 0.4401】DWG・DXF も (0.1761〜0.4400 は DynaCAD の dczThumbnail だけ)
 import type { CadDocument } from '../../cad-engine/index';   // 【追加 0.2081】
-import { CAD_FILE_BYTES, CAD_FILE_MAX_BYTES, CAD_THUMB_AHEAD_BYTES, CAD_THUMB_PARALLEL, EPUB_FILE_BYTES, LANDXML_THUMB_BYTES, OFFICE_THUMB_FILE_BYTES, OFFICE_THUMB_XML_BYTES, RTF_THUMB_BYTES, THUMB_RELEASE_MARGIN_PX, THUMB_RENDER_MARGIN_PX } from '../../common/limits';   // 【変更 0.516】上限は台帳から
+import { CAD_FILE_BYTES, CAD_FILE_MAX_BYTES, CAD_THUMB_AHEAD_BYTES, CAD_THUMB_PARALLEL, DOCX_THUMB_LIB_MAIN_BYTES, EPUB_FILE_BYTES, LANDXML_THUMB_BYTES, OFFICE_THUMB_FILE_BYTES, OFFICE_THUMB_XML_BYTES, RTF_THUMB_BYTES, THUMB_RELEASE_MARGIN_PX, THUMB_RENDER_MARGIN_PX } from '../../common/limits';   // 【変更 0.516】上限は台帳から
 import { errMessage, failReason } from '../../common/errors';   // 【追加 0.848】
 import { must } from '../base/prelude';
 import { OfficeCore } from '../../office-core/index';   // 【追加 0.299】0.298 までは window から名前で使っていた
@@ -1186,6 +1186,20 @@ export const OfficeThumb = {   // 【変更 0.3761】試験から inFrame を呼
     if (sn?.odf) return (sn.odfContent || 0) > OFFICE_THUMB_XML_BYTES;
     return !sn?.zip && /\.fod[tsgp]$/i.test(file.name) && file.size > OFFICE_THUMB_XML_BYTES;
   },
+  /**
+   * 【追加 0.5641】本文 (word/document.xml を展開した大きさ) が DOCX_THUMB_LIB_MAIN_BYTES (128 KB) を超える docx は、表示用ライブラリを使わず
+   * 内蔵の読み取りで作る (速さのレビュー 2/2 の R1)。ライブラリは 1 ページ目だけを描くときも文書を丸ごと組み版し、その間 画面が止まる
+   * (止まっている間は 30 秒の打ち切りの時計も進まない)。本文 1 KB あたり約 5 ms で、見出しと段落・表の docx を測ると 230 KB で 1.3 秒、
+   * 860 KB で 4.3 秒、2.2 MB で 11 秒 (開くと簡易表示になる 1 MB 超の文書も、0.5631 までは縮小画像だけライブラリに渡していた)。
+   * 内蔵の読み取りの 1 ページ目は 150 px ほどの縮小画像ではほとんど見分けが付かない。開いたときの表示は今までどおり (1 MB までライブラリ)
+   */
+  libTooBig(sn: { kind?: string | null; mainSize?: number } | null) {
+    return !!sn && sn.kind === 'docx' && (sn.mainSize || 0) > DOCX_THUMB_LIB_MAIN_BYTES;
+  },
+  /** 【追加 0.5641】本文が OFFICE_THUMB_XML_BYTES (8 MB) を超える docx は、内蔵の読み取りでも本文を丸ごと DOMParser に渡すので作らない (bigOdf と同じ) */
+  bigDocx(sn: { kind?: string | null; mainSize?: number } | null) {
+    return !!sn && sn.kind === 'docx' && (sn.mainSize || 0) > OFFICE_THUMB_XML_BYTES;
+  },
   lingering: 0,              // 【追加 0.244】時間切れにしたが、裏でまだ終わっていない処理の数 (R2)
   icon(file: File | null) {
     const e = (file?.name ? (file.name.split('.').pop() || '') : '').toLowerCase();
@@ -1484,7 +1498,7 @@ async function renderOfficeThumbnail(fileData: FileRec, canvas: ThumbCanvas, px:
     // 【追加 0.5321】本文の XML が大きな OpenDocument (ZIP の content.xml・1 つの XML の .fods など) は、縮小画像を作らずアイコンにする。
     //   内蔵の読み取りは本文を丸ごと DOMParser に渡すので、30 万セル (content.xml 45 MB) の ods でフォルダを開いた直後に一覧が 5 秒止まった
     //   (開いたときにもう一度読む)。大きな xlsx を表示用ライブラリが断ったとき (0.904) と同じ扱い
-    if (OfficeThumb.bigOdf(file, sn)) { toIcon('大きなファイルのため、縮小画像を省略しました。クリックして表示を試せます。'); return; }
+    if (OfficeThumb.bigOdf(file, sn) || OfficeThumb.bigDocx(sn)) { toIcon('大きなファイルのため、縮小画像を省略しました。クリックして表示を試せます。'); return; }
     const isNew = sn && ['docx', 'xlsx', 'pptx'].includes(sn.kind);
     // 【追加 0.485】古い形式 (doc・xls・ppt) は旧形式の読みで試し、断られたら内蔵の読み取りに戻る (ppt は断られたらアイコン)
     const legacy = sn && !sn.zip && !OfficeThumb.libMissing ? OoxmlLib.legacyKind(file.name, buf) : null;
@@ -1502,6 +1516,8 @@ async function renderOfficeThumbnail(fileData: FileRec, canvas: ThumbCanvas, px:
     // 【追加 0.182】古い形式 (xls・doc) と、ライブラリが無いときの xlsx・docx は内蔵の読み取りで
     if (!bmp && (!isNew || OfficeThumb.libMissing)) {
       if (sn && sn.kind === 'pptx') { toIcon(); return; }
+      bmp = await OfficeThumb.builtin(file, buf, size, stale);
+    } else if (!bmp && OfficeThumb.libTooBig(sn)) {
       bmp = await OfficeThumb.builtin(file, buf, size, stale);
     } else if (!bmp) {
       try {
