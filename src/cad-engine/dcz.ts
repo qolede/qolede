@@ -12,7 +12,7 @@
 //              「0、始まり、行数、レイヤの番号 (1 から)」の行) でどの行がどのレイヤかが分かる (0.1362)。
 //     図形     見出しの行: 0 バイト目が種類、3 バイト目の最上位ビットが 1、4 バイト目の u32 が記録の行数、
 //              8 バイト目 = ペンの色 (1〜16、0 はレイヤの色)、10 = 線種 (255 はレイヤのとおり)、11 = 線幅、16・24 = 倍精度の数。
-//              レイヤは図形の行には無く、レイヤの区分の表 (readLayerSections) から引く。【変更 0.3233】0.1362 から表で引いているのに、
+//              レイヤは図形の行には無く、レイヤの区分の表 (readLayerSections。【変更 0.6611】rust/kernels の dcz_tables) から引く。【変更 0.3233】0.1362 から表で引いているのに、
 //              ここだけ「12 = レイヤの番号」のままだった (12 バイト目は見本 22 個で表のレイヤと 1 つも合わない)。
 //              2 バイト目の 0x20 は部品 (ブロック) の中身 (図面そのものには描かない)。
 //              0x81 線、0x82・0x83 折れ線 (2 行目から頂点、0x83 は閉じる)、0x88 長方形 (2 行目から 4 点)、0x8a 円 (2 行目 = 中心、
@@ -34,7 +34,7 @@
 //   座標は用紙の上の mm で、用紙の中心がほぼ原点。
 // =================================================================================================
 import { FormatError } from '../common/errors';
-import { withKernels } from '../common/kernels';   // 【追加 0.6344】
+import { openKernels, takeResult, withKernels, type KernelsExports } from '../common/kernels';   // 【追加 0.6344】【変更 0.6611】図面ごとに起こす部品 (openKernels)
 import { splitWmfc } from '../common/wmfc';   // 【追加 0.3351】
 import { dczPaper, dczThumbnail } from './dcz-thumb';   // 【追加 0.1761】【変更 0.1781】用紙
 import { dczPaperScore, dczPickPaper } from './dcz-paper';   // 【追加 0.1781】
@@ -45,6 +45,7 @@ import type { DczPaperScore } from './dcz-paper';   // 【追加 0.1781】
 
 const ROW = 32;
 const DCZ_CHUNK_ROWS = 1 << 18;   // 【追加 0.6344】本体を戻すとき WebAssembly に 1 度に渡す行の数 (8 MB。入力と合わせて部品のメモリーが 32 MB を超えないように)
+const DCZ_STEP_ROWS = 1 << 19;   // 【追加 0.6611】本体を戻すとき 1 度に進める行の数 (16 MB ごとに進み具合を知らせる)
 const SIG = 'DynaCAD';
 /** 【追加 0.1343】版ごとの、本体を戻した後の大きさが書いてある位置 (初期行から何バイト前か) */
 const DCZ_SIZE_BACK: Record<string, number> = { '7': 152, '9': 152, '12': 152, '16': 154, '21': 162 };
@@ -117,21 +118,8 @@ export const DczReader = {
   /** 本体の始まりの候補 (FF × 32 + 00000000 03000000 の位置 + 28) */
   candidates(u8: Uint8Array): number[] {
     // 【変更 0.2121】0xFF の並びの外は indexOf (ブラウザーの速い探し) で次の 0xFF まで飛ぶ。0.2120 までは全部のバイトを 1 つずつ見ていた
-    //   (300 MB の図面で 0.4 秒ほど)。見つける位置は同じ
-    const out: number[] = [];
-    const n = u8.length;
-    let i = u8.indexOf(0xff);
-    while (i >= 0 && i + 8 <= n) {
-      let j = i;
-      while (j < n && u8[j] === 0xff) j++;
-      if (j + 8 > n) break;
-      if (j - i >= 32 && u8[j] === 0 && u8[j + 1] === 0 && u8[j + 2] === 0 && u8[j + 3] === 0 && u8[j + 4] === 3 && u8[j + 5] === 0 && u8[j + 6] === 0 && u8[j + 7] === 0) {
-        out.push(j - 4);
-        if (out.length >= 16) break;
-      }
-      i = u8.indexOf(0xff, j + 1);
-    }
-    return out;
+    // 【変更 0.6611】探すのは rust/kernels (dcz_doc.rs の dcz_candidates。0.6610 までの TypeScript をそのまま写した)
+    return onBytes(u8, (k, p, n) => u32Result(k, k.dcz_candidates(p, n)));
   },
   /** 0 の省略を戻し、行ごとの XOR を戻す。maxBytes で打ち切る */
   // 【変更 0.6344】戻すのは rust/kernels (WebAssembly) の dcz_rows (0.6343 までの TypeScript をそのまま写した。結果は 1 バイトも同じ)。
@@ -175,56 +163,18 @@ export const DczReader = {
    *  本体の後ろには「画面設定1」…の名前が並ぶ (読み終えた位置 + 10)。版が表に無いときは 3 つの位置を試し、この名前で確かめる。
    *  分からなければ 0 */
   declaredSize(u8: Uint8Array, cand: number, version: string): number {
-    const S = cand + 4;
-    const read = (back: number) => {
-      if (S - back < 0 || S - back + 4 > u8.length) return 0;
-      const L = (u8[S - back] | (u8[S - back + 1] << 8) | (u8[S - back + 2] << 16) | (u8[S - back + 3] << 24)) >>> 0;
-      // 差分の 1 組は 4〜36 バイトなので、残りの組の数 n に対して 4n バイト以上がファイルに残っていなければならない
-      return L >= ROW && L % ROW === 0 && L <= DCZ_DECLARED_BYTES && (L / ROW - 1) * 4 <= u8.length - S - ROW ? L : 0;
-    };
-    const known = DCZ_SIZE_BACK[version];
-    if (known) return read(known);
-    for (const back of [152, 154, 162]) {
-      const L = read(back);
-      if (!L) continue;
-      const { end } = DczReader.unpack(u8, cand, Math.min(L, DCZ_EXPANDED_BYTES));
-      if (DczReader.settingsAt(u8, end + 10)) return L;
-    }
-    return 0;
+    // 【変更 0.6611】読むのは rust/kernels (dcz_declared)。版が表に無いときに本体を戻して終わりの位置を見る所は、戻さずに読み進めるだけにした (結果は同じ)
+    return onBytes(u8, (k, p, n) => k.dcz_declared(p, n, cand, DCZ_SIZE_BACK[version] || 0, DCZ_DECLARED_BYTES, DCZ_EXPANDED_BYTES) >>> 0);
   },
   /** 【追加 0.1361】本体の後ろ (表示の設定の後) に入っている画像 (JPEG)。番号の順 (1 から) に返す。
    *  見本 03・04 は 1 枚で、EOI (FF D9) の後は 0 が並んでファイルが終わる。2 枚以上の区切りは見本が無く、
    *  EOI の後に 0 が 4 バイト以上続く所 (またはファイルの終わり) を 1 枚の終わりと見る (推測) */
   images(u8: Uint8Array, from: number): Uint8Array[] {
-    const found: { at: number; data: Uint8Array }[] = [];
-    let i = Math.max(0, from);
-    while (found.length < DCZ_IMAGES) {
-      let s = -1;
-      for (let k = i; k + 3 <= u8.length; k++) if (u8[k] === 0xff && u8[k + 1] === 0xd8 && u8[k + 2] === 0xff) { s = k; break; }
-      if (s < 0) break;
-      let e = u8.length;
-      for (let k = s + 3; k + 2 <= u8.length; k++) {
-        if (u8[k] !== 0xff || u8[k + 1] !== 0xd9) continue;
-        let z = k + 2;
-        while (z < u8.length && z < k + 6 && u8[z] === 0) z++;
-        if (z === u8.length || z === k + 6) { e = k + 2; break; }
-      }
-      found.push({ at: s, data: u8.slice(s, e) });
-      i = e;
-    }
     // 【追加 0.1362】貼り付けた表など (OLE) の見た目の WMF。「u32 0、u32 8、幅、高さ (0.01 mm)、4 バイト」の後に
     //   WMF (01 00 09 00 00 03、7 バイト目から u32 の大きさ (2 バイト単位)) が続く (見本 p1-7・9・11。DynaCAD に読み込んだ Excel の表)。
     //   描く側 (app の sxf-raster) が読めるよう、一太郎・RTF と同じ「METAFILE」の 48 バイトの頭を付ける (32 = 写像の種類 8、36・40 = 幅・高さ)
-    const rd = (k: number) => (u8[k] | (u8[k + 1] << 8) | (u8[k + 2] << 16) | (u8[k + 3] << 24)) >>> 0;
-    for (let k = Math.max(0, from) + 20; k + 18 <= u8.length && found.length < DCZ_IMAGES; k++) {
-      if (u8[k] !== 1 || u8[k + 1] !== 0 || u8[k + 2] !== 9 || u8[k + 3] !== 0 || u8[k + 4] !== 0 || u8[k + 5] !== 3) continue;
-      if (rd(k - 20) !== 0 || rd(k - 16) !== 8) continue;
-      const w = rd(k - 12), h = rd(k - 8), size = rd(k + 6) * 2;
-      if (!(w > 0 && h > 0) || size < 18 || k + size > u8.length) continue;
-      found.push({ at: k, data: DczReader.wrapWmf(u8.subarray(k, k + size), w, h) });
-      k += size - 1;
-    }
-    return found.sort((a, b) => a.at - b.at).slice(0, DCZ_IMAGES).map(f => f.data);
+    // 【変更 0.6611】探すのは rust/kernels (dcz_images)。見つけた位置からバイト列を切り出す所 (imagesAt) だけ JS
+    return onBytes(u8, (k, p, n) => imagesAt(u8, u32Result(k, k.dcz_images(p, n, from, DCZ_IMAGES))));
   },
 
   /** 【追加 0.1362】WMF に一太郎・RTF と同じ「METAFILE」の 48 バイトの頭を付ける (32 = 写像の種類 8 (MM_ANISOTROPIC)、36・40 = 幅・高さ (0.01 mm)) */
@@ -241,51 +191,18 @@ export const DczReader = {
     wrap.set(body, 48);
     return wrap;
   },
+  /** 【追加 0.3351】end の直前が MFC の CArchive の新しい型の印「FF FF、u16 版、u16 長さ、型の名前 (英数字)」か。【変更 0.6611】見るのは rust/kernels */
+  isOleClassName(u8: Uint8Array, end: number): boolean {
+    return onBytes(u8, (k, p, n) => k.dcz_is_ole_class(p, n, end) === 1);
+  },
   /** 【追加 0.1362】貼り付けた OLE の物 (Excel の表など) の見た目。本体の後ろに「01 80 00 01、u16 0、u16 番号」の頭と OLE の複合文書
    *  (D0 CF 11 E0 …) が番号の順に並び、その後ろに「u32 2、u32 0、幅、高さ (0.01 mm)、4 バイト」+ WMF の見た目が続く (見本 p1-11)。
    *  番号 → METAFILE の頭を付けた WMF */
-  /** 【追加 0.3351】end の直前が MFC の CArchive の新しい型の印「FF FF、u16 版、u16 長さ、型の名前 (英数字)」か */
-  isOleClassName(u8: Uint8Array, end: number): boolean {
-    for (let len = 1; len <= 64; len++) {
-      const s = end - len;
-      if (s < 6) return false;
-      const c = u8[s + len - 1];
-      if (!((c >= 0x30 && c <= 0x39) || (c >= 0x41 && c <= 0x5a) || (c >= 0x61 && c <= 0x7a) || c === 0x5f)) return false;
-      if ((u8[s - 2] | (u8[s - 1] << 8)) === len && u8[s - 6] === 0xff && u8[s - 5] === 0xff) {
-        for (let i = s; i < end; i++) { const b = u8[i]; if (!((b >= 0x30 && b <= 0x39) || (b >= 0x41 && b <= 0x5a) || (b >= 0x61 && b <= 0x7a) || b === 0x5f)) return false; }
-        return true;
-      }
-    }
-    return false;
-  },
-  // 本体の後ろに埋め込んだ OLE の部品 (複合文書の印 D0 CF 11 E0 で始まる) を探し、番号 → 中の画像のバイト列の表にする
   oleImages(u8: Uint8Array, from: number): Map<number, Uint8Array> {
-    const rd = (k: number) => (u8[k] | (u8[k + 1] << 8) | (u8[k + 2] << 16) | (u8[k + 3] << 24)) >>> 0;
-    const heads: { at: number }[] = [];
-    for (let k = Math.max(0, from) + 24; k + 8 <= u8.length && heads.length < DCZ_IMAGES * 4; k++) {
-      if (u8[k] !== 0xd0 || u8[k + 1] !== 0xcf || u8[k + 2] !== 0x11 || u8[k + 3] !== 0xe0) continue;
-      // 【変更 0.3351】頭の 2 バイトは MFC の CArchive の型の印。2 つ目からは「01 80」(1 番目の型の参照) だが、最初の物は
-      //   その 2 バイトの代わりに「FF FF、u16 0、u16 16、CDynaCADCntrItem」(型の名前そのもの) が入る (見本 p7-50)。
-      //   これまでは最初の物を見落としていた
-      if (u8[k - 22] !== 0x00 || u8[k - 21] !== 0x01) continue;
-      if (!(u8[k - 24] === 0x01 && u8[k - 23] === 0x80) && !DczReader.isOleClassName(u8, k - 22)) continue;
-      heads.push({ at: k });
-    }
     // 【変更 0.3351】0x96 の番号は物の並びの順 (1 から)。頭の u16 (頭の 18 バイト前) は消した物の番号を詰めない通し番号で、
     //   消した物があるとずれる (p1-11 は 15、p7-50 は 12・13 が無い。DynaCAD ビューアの表と比べて確かめた)。これまではその u16 で引いていた
-    const out = new Map<number, Uint8Array>();
-    heads.forEach((hd, j) => {
-      const until = j + 1 < heads.length ? heads[j + 1].at : u8.length;
-      for (let k = hd.at + 20; k + 18 <= until; k++) {
-        if (u8[k] !== 1 || u8[k + 1] !== 0 || u8[k + 2] !== 9 || u8[k + 3] !== 0 || u8[k + 4] !== 0 || u8[k + 5] !== 3) continue;
-        if (rd(k - 20) !== 2 || rd(k - 16) !== 0) continue;
-        const w = rd(k - 12), h = rd(k - 8), size = rd(k + 6) * 2;
-        if (!(w > 0 && h > 0) || size < 18 || k + size > u8.length) continue;
-        if (!out.has(j + 1) && out.size < DCZ_IMAGES) out.set(j + 1, DczReader.wrapWmf(u8.subarray(k, k + size), w, h));
-        break;
-      }
-    });
-    return out;
+    // 【変更 0.6611】探すのは rust/kernels (dcz_ole_images と、型の名前を見る isOleClassName も)
+    return onBytes(u8, (k, p, n) => oleImagesAt(u8, u32Result(k, k.dcz_ole_images(p, n, from, DCZ_IMAGES))));
   },
 
   /** 本体の後ろの「画面設定」(Shift_JIS) があるか */
@@ -297,14 +214,8 @@ export const DczReader = {
   },
   /** 座標のまともな図形の見出しの数 (始まりの候補を選ぶ) */
   score(dv: DataView, rows: number): number {
-    let s = 0;
-    for (let r = 0; r < rows && r < 4000; r++) {
-      const o = r * ROW;
-      if (!(dv.getUint8(o + 3) & 0x80) || dv.getUint8(o + 5) || dv.getUint8(o + 6) || dv.getUint8(o + 7)) continue;
-      const x = dv.getFloat64(o + 16, true), y = dv.getFloat64(o + 24, true);
-      if (Math.abs(x) < DCZ_SANE_COORD && Math.abs(y) < DCZ_SANE_COORD) s++;
-    }
-    return s;
+    // 【変更 0.6611】数えるのは rust/kernels (dcz_score)
+    return onBytes(new Uint8Array(dv.buffer, dv.byteOffset, dv.byteLength), (k, p, n) => k.dcz_score(p, n, rows, DCZ_SANE_COORD));
   },
   /** 【追加 0.1676】色の表 (256 色) と背景の色。DynaCAD ビューアで見本 13 個を開いて色を突き合わせて分かった形:
    *    「77 BB BB 00」の後に R G B 0 で 256 色、続けて「66 BB CC 00、FF 55 88 00、背景、?、77 BB BB 00」。
@@ -313,31 +224,14 @@ export const DczReader = {
    *  (1 = 赤、2 = 黄、3 = 緑、4 = 水色、5 = 青、6 = 赤紫、7 = 白か黒) で、Kikai の青い線はペン 5 だった。
    *  背景は図面ごとに違い (黒・白・薄い黄色 FFFFEE)、DynaCAD ビューアの画面の地の色と合う。見本 199 個すべてにこの形がある */
   palette(u8: Uint8Array, end: number): { colors: number[][]; background: number[] } | null {
-    const lim = Math.min(end, u8.length) - (4 + 1024 + 20);
-    for (let i = 0x400; i <= lim; i++) {
-      if (u8[i] !== 0x77 || u8[i + 1] !== 0xbb || u8[i + 2] !== 0xbb || u8[i + 3] !== 0) continue;
-      const t = i + 4 + 1024;
-      if (u8[t] !== 0x66 || u8[t + 1] !== 0xbb || u8[t + 2] !== 0xcc || u8[t + 3] !== 0 || u8[t + 4] !== 0xff || u8[t + 5] !== 0x55 || u8[t + 6] !== 0x88 || u8[t + 7] !== 0) continue;
-      const colors: number[][] = [];
-      for (let k = 0; k < 256; k++) colors.push([u8[i + 4 + k * 4], u8[i + 5 + k * 4], u8[i + 6 + k * 4]]);
-      return { colors, background: [u8[t + 8], u8[t + 9], u8[t + 10]] };
-    }
-    return null;
+    // 【変更 0.6611】探すのは rust/kernels (dcz_find)
+    return paletteAt(u8, onBytes(u8, (k, p, n) => k.dcz_find(p, n, 0, end)));
   },
   /** ペンの色 16 色 (黒・赤・緑・青の並びを探す。見つからなければ既定)。【変更 0.1676】色の表 (palette) が無いときだけ使う。
    *  0.1675 までは常にこれで、版 7・9 の AutoCAD の並びの表を読めず既定の並びにしていた (Kikai の青が黄に、04-A-1 の黒が水色に)。
    *  また 016 では表より前の別の所に同じ並びがあり、そこを表として読んで全体が青くなっていた */
   pens(u8: Uint8Array, end: number): number[][] {
-    const key = [0, 0, 0, 0, 0, 0xff, 0, 0, 0, 0, 0xff, 0, 0, 0, 0, 0xff];
-    for (let i = 0x400; i + 64 <= end; i++) {
-      let ok = true;
-      for (let k = 0; k < key.length && ok; k++) if (u8[i + k] !== key[k]) ok = false;
-      if (!ok) continue;
-      const pens: number[][] = [];
-      for (let k = 0; k < 16; k++) pens.push([u8[i + k * 4 + 1], u8[i + k * 4 + 2], u8[i + k * 4 + 3]]);
-      return pens;
-    }
-    return DEFAULT_PENS;
+    return pensAt(u8, onBytes(u8, (k, p, n) => k.dcz_find(p, n, 1, end)));   // 【変更 0.6611】探すのは rust/kernels
   },
 
   /** 【追加 0.1343】線種の表。1 件 0x157 バイトで、名前の 0x58 バイト前に u32 (最初の件は件数)、0x54 バイト前から
@@ -345,36 +239,7 @@ export const DczReader = {
    *  最初の名前 (「破線」で始まる) を手がかりに探す。番号は 1 = 実線、2 = 表の 1 件目 … (255 = レイヤのとおり)。
    *  戻り値は線種の名前 (DCZ_<番号>) → DXF と同じ形の長さ (mm、空きは負) */
   lineTypes(u8: Uint8Array, end: number): { names: Record<number, string>; patterns: Record<string, number[]> } {
-    const names: Record<number, string> = {}, patterns: Record<string, number[]> = {};
-    const key = [0x94, 0x6a, 0x90, 0xfc];   // 「破線」(Shift_JIS)
-    let e0 = -1;
-    for (let i = 0x400 + 0x58; i + 4 <= end && e0 < 0; i++) {
-      if (u8[i] === key[0] && u8[i + 1] === key[1] && u8[i + 2] === key[2] && u8[i + 3] === key[3]) e0 = i;
-    }
-    if (e0 < 0) return { names, patterns };
-    const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
-    const count = dv.getUint32(e0 - 0x58, true);
-    if (!(count >= 1 && count <= DCZ_LINE_TYPES)) return { names, patterns };
-    const sjis = new TextDecoder('shift_jis');
-    for (let k = 0; k < count; k++) {
-      const e = e0 + k * 0x157;
-      if (e + 32 > end) break;
-      let z = e;
-      while (z < e + 32 && u8[z] !== 0) z++;
-      const name = sjis.decode(u8.subarray(e, z)).trim();
-      const segs: number[] = [];
-      for (let j = 0; j < 10; j++) {
-        const v = dv.getFloat64(e - 0x54 + j * 8, true);
-        if (!(v > 0 && v < DCZ_SANE_COORD)) break;
-        segs.push((j % 2 ? -v : v) / 10);
-      }
-      if (!name || segs.length < 2) continue;
-      if (segs.length % 2) segs.push(segs[1]);   // 奇数個なら最後の空きを 1 つ目の空きと同じにする
-      const id = 'DCZ_' + (k + 2);
-      names[k + 2] = name;
-      patterns[id] = segs;
-    }
-    return { names, patterns };
+    return lineTypesAt(u8, onBytes(u8, (k, p, n) => k.dcz_find(p, n, 2, end)), end);   // 【変更 0.6611】「破線」を探すのは rust/kernels
   },
 
   // DynaCAD の図面を読む: 見出し → 本体 (圧縮と行ごとの XOR) を戻す → 行の表を読む (レイヤ・部品・まとまり・画像) → 図形にする → 開く範囲を用紙に合わせる
@@ -382,39 +247,50 @@ export const DczReader = {
     const u8 = new Uint8Array(buffer);
     if (!DczReader.isDcz(u8)) throw new FormatError('DynaCAD の図面 (先頭が「DynaCAD」) ではありません');
     const head = DczReader.header(u8);
-    const cands = DczReader.candidates(u8);
+    // 【変更 0.6611】バイトと行をなめる所 (候補・本体を戻す・壊れの直し・表・画像探し) は rust/kernels (dcz_doc.rs) で行う。
+    //   図面ごとに部品を起こし (openKernels)、ファイルを 1 度写して、戻した本体もその部品のメモリーに置いたまま表を読み、
+    //   最後に JS が本体を写さずに読んで図形にする (DczBody。0.6610 までは本体を JS に戻して全部 TypeScript で読んだ。結果は同じ)
+    const K = new DczBody(u8);
+    const { k } = K;
+    const cands = u32Result(k, k.dcz_candidates(0, 0));
     if (!cands.length) throw new FormatError('DynaCAD の図面の本体 (図形の並び) が見つかりません');
     // 【変更 0.1343】戻した後の大きさが書いてある候補を選ぶ (それが 1 つならそれ)。無ければ 0.1342 のとおり、
     //   候補ごとに先頭だけ戻して比べ、よい方を最後まで戻す
-    const sizes = cands.map(c => DczReader.declaredSize(u8, c, head.version));
-    const withSize = cands.filter((_, k) => sizes[k] > 0);
+    const sizes = cands.map(c => k.dcz_declared(0, 0, c, DCZ_SIZE_BACK[head.version] || 0, DCZ_DECLARED_BYTES, DCZ_EXPANDED_BYTES) >>> 0);
+    const withSize = cands.filter((_, i) => sizes[i] > 0);
     const pool = withSize.length ? withSize : cands;
     let best = pool[0], bestScore = -1;
     if (pool.length > 1) {
       for (const c of pool) {
-        const t = DczReader.unpack(u8.subarray(0, Math.min(u8.length, c + 4000 * ROW)), c, 4000 * ROW).data;
-        const sc = DczReader.score(new DataView(t.buffer, t.byteOffset, t.byteLength), t.length / ROW);
+        const sc = k.dcz_cand_score(c, DCZ_SANE_COORD);
         if (sc > bestScore) { bestScore = sc; best = c; }
       }
     }
     const declared = sizes[cands.indexOf(best)];
-    const { data, truncated, end: bodyEnd } = DczReader.unpack(u8, best, declared ? Math.min(declared, DCZ_EXPANDED_BYTES) : DCZ_EXPANDED_BYTES);
+    const { truncated, end: bodyEnd, bytes: bodyBytes } = K.unpack(best, declared ? Math.min(declared, DCZ_EXPANDED_BYTES) : DCZ_EXPANDED_BYTES, declared);
     // 書いてある大きさで止めたとき (後ろに設定や画像が続く) は打ち切りではない
-    if (declared > DCZ_EXPANDED_BYTES || (truncated && !(declared && data.length === declared))) ParseWarn.skip('図形の本体', new Error('戻した大きさが上限を超えたので途中まで読んだ'));
-    else if (declared && data.length < declared) ParseWarn.skip('図形の本体', new Error('ファイルが途中で切れている (書いてある大きさ ' + declared + '、戻せたのは ' + data.length + ')'));
+    if (declared > DCZ_EXPANDED_BYTES || (truncated && !(declared && bodyBytes === declared))) ParseWarn.skip('図形の本体', new Error('戻した大きさが上限を超えたので途中まで読んだ'));
+    else if (declared && bodyBytes < declared) ParseWarn.skip('図形の本体', new Error('ファイルが途中で切れている (書いてある大きさ ' + declared + '、戻せたのは ' + bodyBytes + ')'));
+    // 【変更 0.1676】色は 256 色の表から (palette)。無いときは 0.1675 までの 16 色
+    const pal = paletteAt(u8, k.dcz_find(0, 0, 0, best));
+    const pens = pal ? pal.colors : pensAt(u8, k.dcz_find(0, 0, 1, best));
+    const lt = lineTypesAt(u8, k.dcz_find(0, 0, 2, best), best);
+    // 本体の後ろの画像 (使うのは画像の枠 0x96・0x97 の記録があるときだけ。探すのは先に済ませ、ファイルの写しを放す)
+    const imgFound = u32Result(k, k.dcz_images(0, 0, bodyEnd + 10, DCZ_IMAGES));
+    const oleFound = u32Result(k, k.dcz_ole_images(0, 0, bodyEnd + 10, DCZ_IMAGES));
+    k.dcz_file_free();
     // 【変更 0.1692】本体の行を読む小道具・表の読み取り・図形にする所を、この下の関数 (dczRows・readLayers・readLayerSections・
     //   readPartTable・findGroupTable・listRecords・reachGroups・assignParts・readImageNames・dczEmitter) に分けた
-    //   (5 回目のリファクタリング。0.1691 までは 571 行の 1 つの関数。中身は字下げ以外そのまま)
-    // 【追加 0.3441】壊れた所の後ろを読み直す (dczRepair)
-    const fix = dczRepair(data);
+    //   (5 回目のリファクタリング。0.1691 までは 571 行の 1 つの関数。中身は字下げ以外そのまま)。
+    //   【変更 0.6611】readLayerSections・findGroupTable・listRecords と readPartTable の行選びは rust/kernels の dcz_tables に移した
+    // 【追加 0.3441】壊れた所の後ろを読み直す (dczRepair)。【変更 0.6611】rust/kernels の dcz_repair
+    const fix = repairResult(k, k.dcz_repair(DCZ_SANE_COORD));
     if (fix.fixes) ParseWarn.skip('図形の本体', new Error('壊れた所を ' + fix.fixes + ' か所見つけ、その後ろを読み直した (' + fix.rows.map(r => r + ' 行目').join('・') + '。読めなかった ' + fix.dropped + ' 行は描かない)'));
-    const rows = dczRows(data);
+    // 【変更 0.6611】レイヤの区分の表・まとまりの表・部品の表の候補・記録の並びは rust/kernels の dcz_tables。ここから後は部品を呼ばない (本体を写さずに読むため)
+    const tab = K.tables();
+    const rows = dczRows(tab.data);
     const { nRows } = rows;
     const { layerNames, layerPens, layerLts, layerShown } = readLayers(rows);
-    // 【変更 0.1676】色は 256 色の表から (palette)。無いときは 0.1675 までの 16 色
-    const pal = DczReader.palette(u8, best);
-    const pens = pal ? pal.colors : DczReader.pens(u8, best);
-    const lt = DczReader.lineTypes(u8, best);
     /** 線種の番号 → 名前 (実線・レイヤのとおり・表に無い番号は '') */
     const ltName = (n: number) => (lt.names[n] ? 'DCZ_' + n : '');
     const color = (pen: number) => {
@@ -433,22 +309,22 @@ export const DczReader = {
       }
       return name;
     };
-    layerNames.forEach((_, k) => layerOf(k + 1));
-    const { secLayer, secRows } = readLayerSections(rows);
-    const { defs, defsEnd } = readPartTable(rows);
+    layerNames.forEach((_, i) => layerOf(i + 1));
+    const { secLayer, secRows } = tab;
+    const { defs, defsEnd } = readPartTable(rows, tab.partRows);
 
     // ---- 図形を並べる ----
     const meta: DczMeta = { version: head.version, title: head.title, start: best, rows: nRows, declared, settings: DczReader.settingsAt(u8, bodyEnd + 10), truncated, counts: {}, ignored: {}, layers: layerNames, parts: defs.length, inserts: 0, insertsDrawn: 0, images: 0, hidden: 0, extraRows: 0, layerRows: secRows, hiddenLayers: 0, groups: 0, groupsDrawn: 0, partFile: DczReader.isPartFile(u8), subViews: 0, background: pal ? '#' + pal.background.map(v => v.toString(16).padStart(2, '0')).join('') : '' };
-    const grp = findGroupTable(rows);
+    const { grp, recs } = tab;
     if (grp) meta.groups = grp.starts.length;
+    meta.extraRows = tab.extraRows;
     const groupOf = groupIndex(grp);
-    const recs = listRecords(rows, grp, meta);
     meta.subViews = dczMarkSubViews(rows, recs, defs, head.version);   // 【追加 0.4501】
     const { reached, owner, members } = reachGroups(rows, grp, groupOf, recs, meta);
     assignParts(rows, recs, defs, defsEnd, meta.partFile);
     const imgNames = readImageNames(rows, recs);
-    const imgData = recs.some(rec => rec.t === 0x97 && !rec.hidden) ? DczReader.images(u8, bodyEnd + 10) : [];
-    const oleData = recs.some(rec => rec.t === 0x96 && !rec.hidden) ? DczReader.oleImages(u8, bodyEnd + 10) : new Map<number, Uint8Array>();
+    const imgData = recs.some(rec => rec.t === 0x97 && !rec.hidden) ? imagesAt(u8, imgFound) : [];
+    const oleData = recs.some(rec => rec.t === 0x96 && !rec.hidden) ? oleImagesAt(u8, oleFound) : new Map<number, Uint8Array>();
     const rasters: SxfRaster[] = [];
 
     const { ents, under, left, emit, drawInsert } = dczEmitter({ rows, meta, layers, layerOf, color, ltName, secLayer, groupOf, owner, members, imgNames, imgData, oleData, rasters, defs });
@@ -508,216 +384,136 @@ export const DczReader = {
 //   その行から後ろの全部の列を、前の行々と値の分布が合う XOR で戻す。揃い直すまでの間の行 (でたらめ) は 0 にして読まない。
 //   壊れていない図面では何もしない (列が後ろずっと 0 でない一定の値になることは無い。見本 310 個で確かめた)
 // -------------------------------------------------------------------------------------------------
-const REPAIR_ZERO = [1, 2, 6, 7, 3, 5, 9, 10, 11, 13, 14, 15, 4, 8, 12];   // 0 の多い列 (見本で 6〜10 割が 0)
-const REPAIR_STRICT = [1, 2, 6, 7];   // ほとんど必ず 0 の列 (見本で 97〜100 %)
-const REPAIR_MAX = 8;
-const DCZ_REPAIR_TAIL = 256;   // 本体の終わりから、この行数の中は直さない
-const dczTypeOk = (t: number) => t === 0x10 || (t >= 0x80 && t <= 0xa5);
-// 図形の種類ごとの記録の行の数 (見本 10 個の 4 万件で決まっていたもの。0 は 4 行以上ならどれでも)
-const DCZ_TYPE_ROWS: Record<number, number[]> = { 0x81: [2, 3], 0x85: [6, 7], 0x8b: [7, 9], 0x8a: [4], 0x10: [7], 0x95: [5], 0x88: [6], 0x8c: [5], 0x96: [6], 0x97: [6], 0x8d: [8], 0x86: [5], 0x94: [7, 8], 0x82: [0], 0x83: [0], 0x8e: [0], 0x90: [0], 0x98: [0], 0x93: [0], 0x91: [0] };
-const dczTypeFits = (t: number, n: number) => { const a = DCZ_TYPE_ROWS[t]; return !!a && (a[0] === 0 ? n >= 4 : a.includes(n)); };
-/** 0/1 の並び on (その行が「後ろの形」か) から、前は 0・後ろは 1 にいちばん合う区切り k と、後ろの 1 の割合・前の 1 の割合 */
-function dczSplit(on: Uint8Array, w: Uint8Array | null, from: number, N: number) {
-  let best = -1, bestS = 0, s = 0;
-  // S(k) = Σ_{r≥k} (on ? 1 : -1) を後ろから足す (重み w が 0 の行は数えない)
-  for (let r = N - 1; r >= from; r--) {
-    if (w && !w[r]) continue;
-    s += on[r] ? 1 : -1;
-    if (s > bestS) { bestS = s; best = r; }
-  }
-  if (best < 0) return null;
-  let a = 0, an = 0, b = 0, bn = 0;
-  for (let r = from; r < N; r++) { if (w && !w[r]) continue; if (r < best) { bn++; b += on[r]; } else { an++; a += on[r]; } }
-  return { k: best, after: an ? a / an : 0, before: bn ? b / bn : 0, n: an };
-}
-/** 0 の多い列 c が、ある行から後ろずっと 0 でない同じ値 v になっているなら、その行と v (列 c → { k, v })。
- *  【変更 0.4681】列 cols を 1 度に調べる (0.4661 までは列ごとの dczZeroShift で、列の数だけ全部の行をなめ直した。結果は同じ) */
-function dczZeroShifts(data: Uint8Array, N: number, cols: number[], from: number): Map<number, { k: number; v: number }> {
-  const out = new Map<number, { k: number; v: number }>();
-  const q = N - ((N - from) >> 4), half = from + ((N - from) >> 1);
-  const z = new Uint32Array(ROW);
-  for (let r = q; r < N; r++) { const o = r * ROW; for (const c of cols) if (!data[o + c]) z[c]++; }
-  const live = cols.filter(c => !(z[c] * 2 > N - q));
-  if (!live.length) return out;
-  const cnt = new Uint32Array(ROW * 256);
-  for (let r = half; r < N; r++) { const o = r * ROW; for (const c of live) cnt[c * 256 + data[o + c]]++; }
-  const pick: [number, number][] = [];
-  for (const c of live) {
-    let v = 0, n = 0;
-    for (let x = 1; x < 256; x++) if (cnt[c * 256 + x] > n) { n = cnt[c * 256 + x]; v = x; }
-    if (!v || n <= cnt[c * 256] || n < 16) continue;
-    pick.push([c, v]);
-  }
-  for (const [c, v] of pick) {
-    const on = new Uint8Array(N), w = new Uint8Array(N);
-    for (let r = from, o = from * ROW + c; r < N; r++, o += ROW) { const x = data[o]; if (x === v || x === 0) { w[r] = 1; on[r] = x === v ? 1 : 0; } }
-    const sp = dczSplit(on, w, from, N);
-    if (!sp || sp.n < 16 || sp.after < 0.8 || sp.before > 0.2) continue;
-    out.set(c, { k: sp.k, v });
-  }
-  return out;
-}
-/** 見出しの行の種類 (0 列目) が、ある行から後ろずっと図形の種類でなくなっているなら、その行 */
-function dczTypeShift(data: Uint8Array, N: number, from: number): number {
-  // 先に後ろの 1/4 だけを見る (壊れていなければここで終わる)
-  let h = 0, bad = 0;
-  for (let r = N - ((N - from) >> 2); r < N; r++) { const o = r * ROW; if (data[o + 3] & 0x80) { h++; if (!dczTypeOk(data[o])) bad++; } }
-  if (h < 16 || bad < h * 0.7) return -1;
-  const on = new Uint8Array(N), w = new Uint8Array(N);
-  for (let r = from; r < N; r++) {
-    const o = r * ROW;
-    if (!(data[o + 3] & 0x80)) continue;
-    w[r] = 1;
-    on[r] = dczTypeOk(data[o]) ? 0 : 1;
-  }
-  const sp = dczSplit(on, w, from, N);
-  return sp && sp.n >= 16 && sp.after >= 0.8 && sp.before < 0.2 ? sp.k : -1;
-}
-/** 座標 (base バイト目からの double) が、ある行から後ろずっと図形の大きさとしておかしな数になっているなら、その行 (指数の 1 バイトだけが壊れたとき) */
-function dczCoordShift(data: Uint8Array, N: number, base: number, from: number): number {
-  const dv = new DataView(data.buffer, data.byteOffset, data.byteLength);
-  // 行 r の座標がおかしな数か (0 と、有限で大きさの範囲に入る数はおかしくない)
-  const insane = (r: number) => { const x = dv.getFloat64(r * ROW + base, true); return x === 0 || (Number.isFinite(x) && Math.abs(x) < DCZ_SANE_COORD && Math.abs(x) > 1e-6) ? 0 : 1; };
-  // 先に後ろの 1/4 だけを見る (壊れていなければここで終わる)
-  let bad = 0;
-  const q0 = N - ((N - from) >> 2);
-  for (let r = q0; r < N; r++) bad += insane(r);
-  if (N - q0 < 32 || bad < (N - q0) * 0.6) return -1;
-  const on = new Uint8Array(N);
-  for (let r = from; r < N; r++) on[r] = insane(r);
-  const sp = dczSplit(on, null, from, N);
-  return sp && sp.n >= 32 && sp.after >= 0.7 && sp.after - sp.before >= 0.45 ? sp.k : -1;
-}
-/** 列ごとの値の分布 (a〜b 行)。列 c の値 x の割合が [c × 256 + x] 【変更 0.4681】0.4661 までは 1 列ずつ数える dczHist */
-function dczHistAll(data: Uint8Array, a: number, b: number) {
-  const cnt = new Uint32Array(ROW * 256);
-  for (let o = a * ROW, end = b * ROW; o < end; o += ROW) for (let c = 0; c < ROW; c++) cnt[c * 256 + data[o + c]]++;
-  const h = new Float64Array(ROW * 256), n = Math.max(1, b - a);
-  for (let i = 0; i < h.length; i++) h[i] = cnt[i] / n;
-  return h;
-}
-/** k 行目から後ろの読みやすさ: 図形の種類と行の数の決まった形に合う記録で覆われる行の割合 (q) と、その記録の行のうち座標がまともな数の割合 (c) */
-function dczQuality(data: Uint8Array, N: number, k: number, D: Uint8Array | null) {
-  const dv = new DataView(data.buffer, data.byteOffset, data.byteLength);
-  const tmp = new Uint8Array(8), tv = new DataView(tmp.buffer);
-  const b = (r: number, c: number) => data[r * ROW + c] ^ (D ? D[c] : 0);
-  const dbl = (r: number, base: number) => { if (!D) return dv.getFloat64(r * ROW + base, true); for (let i = 0; i < 8; i++) tmp[i] = b(r, base + i); return tv.getFloat64(0, true); };
-  const sane = (x: number) => x === 0 || (Number.isFinite(x) && Math.abs(x) < DCZ_SANE_COORD && Math.abs(x) > 1e-6);
-  const end = Math.min(N, k + 65536);
-  let cov = 0, rows = 0, good = 0;
-  for (let r = k; r < end;) {
-    const n = b(r, 4) | (b(r, 5) << 8) | (b(r, 6) << 16) | (b(r, 7) << 24);
-    if ((b(r, 3) & 0x80) && n > 0 && n < 4096 && r + n <= N && dczTypeFits(b(r, 0), n)) {
-      cov += n;
-      for (let q = r + 1; q < r + n && q < end; q++) { rows++; if (sane(dbl(q, 16)) && sane(dbl(q, 24))) good++; }
-      r += n;
-    } else r++;
-  }
-  return { q: cov / Math.max(1, end - k), c: rows ? good / rows : 0 };
-}
-/** 壊れた所を探して後ろを戻す。返すのは直した所の数・0 にした (読まない) 行の数・直した所の行 */
+// 【変更 0.6611】中身は rust/kernels の dcz_repair (dcz_doc.rs。0.6610 までの TypeScript の dczRepair・dczZeroShifts・dczTypeShift・
+//   dczCoordShift・dczHistAll・dczQuality・dczSplit をそのまま写した)。ここは試験から本体だけを渡して直すための入口
+/** 壊れた所を探して後ろを戻す (data をその場で書き換える)。返すのは直した所の数・0 にした (読まない) 行の数・直した所の行 */
 export function dczRepair(data: Uint8Array): { fixes: number; dropped: number; rows: number[] } {
-  const N = Math.floor(data.length / ROW);
-  const out = { fixes: 0, dropped: 0, rows: [] as number[] };
-  if (N < 64) return out;
-  let from = 0;
-  for (let it = 0; it < REPAIR_MAX; it++) {
-    let k = -1;
-    // 【変更 0.4681】15 列を 1 度に調べる (dczZeroShifts。0.4661 までは列ごとに全部の行をなめ直した)
-    const zs = dczZeroShifts(data, N, REPAIR_ZERO, from);
-    for (const c of REPAIR_ZERO) { const f = zs.get(c); if (f && (k < 0 || f.k < k)) k = f.k; }
-    const kt = dczTypeShift(data, N, from);
-    if (kt >= 0 && (k < 0 || kt < k)) k = kt;
-    for (const base of [16, 24]) { const kc = dczCoordShift(data, N, base, from); if (kc >= 0 && (k < 0 || kc < k)) k = kc; }
-    // 本体の終わりの数百行は図形の記録でない表 (見本 570 個のうち 4 個で、ここを壊れた所と見誤った) なので、そこは直さない
-    if (k < 0 || N - k < Math.min(DCZ_REPAIR_TAIL, N >> 2)) break;
-    const D = new Uint8Array(ROW);
-    const b1 = Math.max(0, k - 32), b0 = from;
-    const a0 = Math.min(N, k + 320);   // 揃い直すまでのでたらめな行は分布に入れない
-    // 【変更 0.4681】列ごとの値の分布は、前と後ろの範囲を 1 回ずつなめて 32 列まとめて数える (R2。数える行と結果は同じ)。0.4661 までは列ごとに
-    //   行を 32 バイトおきに拾って数え、43 MB の図面 (180 万行) の壊れで 32 列 × 2 × 直す回数 (8 回まで) だけ全部の行をなめ、読むのに 10〜13 秒かかった
-    const hbAll = b1 - b0 >= 64 ? dczHistAll(data, b0, b1) : null;
-    const haAll = dczHistAll(data, a0 < N - 16 ? a0 : k, N);
-    for (let c = 0; c < ROW; c++) {
-      const z = zs.get(c);
-      if (z && Math.abs(z.k - k) < 400) { D[c] = z.v; continue; }
-      const hb = hbAll ? hbAll.subarray(c * 256, c * 256 + 256) : null;
-      const ha = haAll.subarray(c * 256, c * 256 + 256);
-      const ov = (d: number) => { let s = 0; for (let x = 0; x < 256; x++) s += Math.min(hb ? hb[x] : (x === 0 ? 1 : 0), ha[x ^ d]); return s; };
-      let best = 0, bestOv = ov(0);
-      for (let d = 1; d < 256; d++) { const o = ov(d); if (o > bestOv) { bestOv = o; best = d; } }
-      if (best && bestOv >= ov(0) + 0.1) D[c] = best;
-    }
-    const lo = a0 < N - 16 ? a0 : k, hi = Math.min(N, lo + 8192);
-    const U = (r: number, c: number) => data[r * ROW + c] ^ D[c];
-    const isH = (r: number) => (U(r, 3) & 0x80) !== 0;
-    // 行の数の列 (4 バイト目): 見出しから行の数だけ進んだ所が次の見出しになる δ (記録の鎖がつながる)
-    if (D[4] || zs.has(4) || it === 0) {
-      const heads: number[] = [];
-      for (let r = lo; r < hi; r++) if (isH(r) && !U(r, 5) && !U(r, 6) && !U(r, 7)) heads.push(r);
-      const chain = (d: number) => { let n = 0; for (const r of heads) { const q = r + (data[r * ROW + 4] ^ d); if (q > r && q < N && isH(q)) n++; } return n; };
-      let best = D[4], bestN = chain(D[4]);
-      for (let d = 0; d < 256; d++) { const n = chain(d); if (n > bestN + heads.length * 0.05) { bestN = n; best = d; } }
-      D[4] = best;
-    }
-    // 種類の列: 見出しの行の種類と行の数の組が、図形の種類ごとの決まった形に合う δ (種類どうしの取り違えも分かる)
-    {
-      const heads: number[] = [];
-      for (let r = lo; r < hi; r++) if (isH(r) && !U(r, 5) && !U(r, 6) && !U(r, 7)) heads.push(r);
-      const fit = (d: number) => { let n = 0; for (const r of heads) if (dczTypeFits(data[r * ROW] ^ d, U(r, 4))) n++; return n; };
-      let best = D[0], bestN = fit(D[0]);
-      for (let d = 0; d < 256; d++) { const n = fit(d); if (n > bestN + heads.length * 0.02) { bestN = n; best = d; } }
-      D[0] = best;
-    }
-    // 座標 (16〜23・24〜31 バイト目の double) の上の 2 バイト: 図形の大きさとしてまともな数になり、壊れた所より前の図形の
-    //   広がりに入る δ を選び直す (符号の取り違えで図面が裏返らないように)
-    const dv = new DataView(data.buffer, data.byteOffset, data.byteLength);
-    for (const base of [16, 24]) {
-      const vals: number[] = [];
-      for (let r = Math.max(from, b1 - 8192); r < b1; r++) { const x = dv.getFloat64(r * ROW + base, true); if (x !== 0 && Number.isFinite(x) && Math.abs(x) < DCZ_SANE_COORD && Math.abs(x) > 1e-6) vals.push(x); }
-      vals.sort((p, q) => p - q);
-      const vlo = vals.length >= 32 ? vals[Math.floor(vals.length * 0.02)] : -Infinity, vhi = vals.length >= 32 ? vals[Math.floor(vals.length * 0.98)] : Infinity;
-      const pad = Number.isFinite(vlo) ? (vhi - vlo) * 0.5 + 1 : 0;
-      const tmp = new Uint8Array(8), tv = new DataView(tmp.buffer);
-      const score = (d22: number, d23: number) => {
-        let n = 0, inR = 0;
-        for (let r = lo; r < hi; r++) {
-          const o = r * ROW + base;
-          for (let i = 0; i < 6; i++) tmp[i] = data[o + i] ^ D[base + i];
-          tmp[6] = data[o + 6] ^ d22; tmp[7] = data[o + 7] ^ d23;
-          const x = tv.getFloat64(0, true);
-          if (x === 0 || (Number.isFinite(x) && Math.abs(x) < DCZ_SANE_COORD && Math.abs(x) > 1e-6)) { n++; if (x === 0 || (x >= vlo - pad && x <= vhi + pad)) inR++; }
-        }
-        return n + inR;
-      };
-      let b22 = D[base + 6], b23 = D[base + 7], bestN = score(b22, b23);
-      for (const x23 of [0, 0x40, 0x80, 0xc0, 0x3f, 0x7f, 0xbf, 0xff, 0x01, 0x81]) for (const x22 of [0, 0x10, 0x20, 0x30, 0x40, 0x80, 0xf0, 0x08]) {
-        const n = score(D[base + 6] ^ x22, D[base + 7] ^ x23);
-        if (n > bestN) { bestN = n; b22 = D[base + 6] ^ x22; b23 = D[base + 7] ^ x23; }
-      }
-      D[base + 6] = b22; D[base + 7] = b23;
-    }
-    if (D.every(x => x === 0)) break;
-    // 戻した方が記録として読める行が増えるときだけ戻す (壊れていない図面の後ろの表などを動かさない)
-    const q0 = dczQuality(data, N, k, null), q1 = dczQuality(data, N, k, D);
-    //   記録の形や座標に出ない列 (部品の番号・文字の位置など) だけが、ほとんど 0 の列としてはっきりずれているときも戻す
-    const onlyZero = D.every((d, c) => !d || (c !== 8 && c !== 12 && zs.has(c) && Math.abs(zs.get(c)!.k - k) < 400));   // 8・12 バイト目は図面の後ろの方で 0 でない値が続くことがある (見本 4 個)
-    const better = q1.q >= 0.5 && (q1.q >= q0.q + 0.15 || (q1.q >= q0.q - 0.02 && q1.c >= q0.c + 0.3));
-    const same = onlyZero && k - from >= 256 && q1.q >= q0.q - 0.02 && q1.c >= q0.c - 0.02;   // 前に 256 行以上あって 0 の多さが分かるとき (.pzd の頭の表で見誤った)
-    if (!better && !same) { from = k + Math.min(DCZ_REPAIR_TAIL, N >> 2); continue; }
-    for (let r = k; r < N; r++) { const o = r * ROW; for (let c = 0; c < ROW; c++) data[o + c] ^= D[c]; }
-    // 揃い直すまでの行 (戻した後も、ほとんど必ず 0 の列に 0 でない値が 2 つ以上ある行) を 0 にする
-    for (let r = Math.max(from, k - 64); r < Math.min(N, k + 320); r++) {
-      const o = r * ROW;
-      let bad = 0;
-      for (const c of REPAIR_STRICT) if (data[o + c]) bad++;
-      if (bad >= 2) { data.fill(0, o, o + ROW); out.dropped++; }
-    }
-    out.fixes++;
-    out.rows.push(k);
-    from = k + 1;
-  }
+  const k = openKernels();
+  const p = k.dcz_body_set(data.length) >>> 0;
+  new Uint8Array(k.memory.buffer, p, data.length).set(data);
+  const out = repairResult(k, k.dcz_repair(DCZ_SANE_COORD));
+  data.set(new Uint8Array(k.memory.buffer, k.dcz_body_ptr() >>> 0, data.length));
   return out;
+}
+
+// -------------------------------------------------------------------------------------------------
+// 【追加 0.6611】rust/kernels (dcz_doc.rs) との受け渡し
+// -------------------------------------------------------------------------------------------------
+/** 部品を借りて、u8 を受け皿に置いて f を呼ぶ (DczReader の 1 つずつの関数を図面の読み取りの外から呼ぶとき) */
+function onBytes<T>(u8: Uint8Array, f: (k: KernelsExports, ptr: number, len: number) => T): T {
+  return withKernels((k, put) => { const d = put(u8); return f(k, d.ptr, d.len); });
+}
+/** 結果 (u32 の並び) を数の配列にする。_call は結果を置いた呼び出し (先に評価される) */
+function u32Result(k: KernelsExports, _call: number): number[] {
+  const b = takeResult(k);
+  return Array.from(new Uint32Array(b.buffer, b.byteOffset, b.byteLength >> 2));
+}
+/** 結果を u32 の並びのまま見る (大きな結果。写すのは takeResult の 1 回だけ) */
+function u32View(k: KernelsExports, _call: number): Uint32Array {
+  const b = takeResult(k);
+  return new Uint32Array(b.buffer, b.byteOffset, b.byteLength >> 2);
+}
+function repairResult(k: KernelsExports, call: number) {
+  const r = u32Result(k, call);
+  return { fixes: r[0], dropped: r[1], rows: r.slice(2) };
+}
+/** 色の表の位置 (dcz_find の 0) から、256 色と背景の色 */
+function paletteAt(u8: Uint8Array, i: number): { colors: number[][]; background: number[] } | null {
+  if (i < 0) return null;
+  const t = i + 4 + 1024;
+  const colors: number[][] = [];
+  for (let k = 0; k < 256; k++) colors.push([u8[i + 4 + k * 4], u8[i + 5 + k * 4], u8[i + 6 + k * 4]]);
+  return { colors, background: [u8[t + 8], u8[t + 9], u8[t + 10]] };
+}
+/** ペンの色の表の位置 (dcz_find の 1) から 16 色 (見つからなければ既定) */
+function pensAt(u8: Uint8Array, i: number): number[][] {
+  if (i < 0) return DEFAULT_PENS;
+  const pens: number[][] = [];
+  for (let k = 0; k < 16; k++) pens.push([u8[i + k * 4 + 1], u8[i + k * 4 + 2], u8[i + k * 4 + 3]]);
+  return pens;
+}
+/** 線種の最初の名前の位置 e0 (dcz_find の 2) から線種の表 (DczReader.lineTypes の説明のとおり) */
+function lineTypesAt(u8: Uint8Array, e0: number, end: number): { names: Record<number, string>; patterns: Record<string, number[]> } {
+  const names: Record<number, string> = {}, patterns: Record<string, number[]> = {};
+  if (e0 < 0) return { names, patterns };
+  const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+  const count = dv.getUint32(e0 - 0x58, true);
+  if (!(count >= 1 && count <= DCZ_LINE_TYPES)) return { names, patterns };
+  const sjis = new TextDecoder('shift_jis');
+  for (let k = 0; k < count; k++) {
+    const e = e0 + k * 0x157;
+    if (e + 32 > end) break;
+    let z = e;
+    while (z < e + 32 && u8[z] !== 0) z++;
+    const name = sjis.decode(u8.subarray(e, z)).trim();
+    const segs: number[] = [];
+    for (let j = 0; j < 10; j++) {
+      const v = dv.getFloat64(e - 0x54 + j * 8, true);
+      if (!(v > 0 && v < DCZ_SANE_COORD)) break;
+      segs.push((j % 2 ? -v : v) / 10);
+    }
+    if (!name || segs.length < 2) continue;
+    if (segs.length % 2) segs.push(segs[1]);   // 奇数個なら最後の空きを 1 つ目の空きと同じにする
+    const id = 'DCZ_' + (k + 2);
+    names[k + 2] = name;
+    patterns[id] = segs;
+  }
+  return { names, patterns };
+}
+/** dcz_images の結果 (1 件 5 つ: 種類 0 = JPEG・1 = WMF、始まり、長さ、幅、高さ) から画像のバイト列 */
+function imagesAt(u8: Uint8Array, r: number[]): Uint8Array[] {
+  const out: Uint8Array[] = [];
+  for (let i = 0; i + 5 <= r.length; i += 5) out.push(r[i] === 0 ? u8.slice(r[i + 1], r[i + 1] + r[i + 2]) : DczReader.wrapWmf(u8.subarray(r[i + 1], r[i + 1] + r[i + 2]), r[i + 3], r[i + 4]));
+  return out;
+}
+/** dcz_ole_images の結果 (1 件 5 つ: 番号、始まり、長さ、幅、高さ) から番号 → METAFILE の頭を付けた WMF */
+function oleImagesAt(u8: Uint8Array, r: number[]): Map<number, Uint8Array> {
+  const out = new Map<number, Uint8Array>();
+  for (let i = 0; i + 5 <= r.length; i += 5) out.set(r[i], DczReader.wrapWmf(u8.subarray(r[i + 1], r[i + 1] + r[i + 2]), r[i + 3], r[i + 4]));
+  return out;
+}
+
+/** 図面 1 つの読み取りに起こした部品。ファイルの写し・戻した本体・レイヤの区分をその中に置く */
+class DczBody {
+  readonly k = openKernels();
+  private readonly n: number;
+  constructor(u8: Uint8Array) {
+    this.n = u8.length;
+    const p = this.k.dcz_file(u8.length) >>> 0;
+    new Uint8Array(this.k.memory.buffer, p, u8.length).set(u8);
+  }
+  /** 本体を戻す (DczReader.unpack と同じ結果を部品の中に)。受け皿は書いてある大きさ、無ければ行の数を数えてちょうどに取る */
+  unpack(pos: number, maxBytes: number, declared: number): { truncated: boolean; end: number; bytes: number } {
+    const { k, n } = this;
+    const maxRows = Math.max(0, Math.floor(maxBytes / ROW));
+    const cap = declared ? maxRows : k.dcz_walk(pos, maxRows, n) >>> 0;
+    k.dcz_unpack_begin(pos, cap, maxRows);
+    for (let at = pos; ;) {
+      ParseProgress.report(0.6 * at / n);   // 【追加 0.1772】戻した 16 MB ごとに進み具合 (本体を戻す所を 6 割とみる)
+      const st = k.dcz_unpack_step(DCZ_STEP_ROWS);
+      at = k.consumed() >>> 0;
+      if (st !== 1) break;
+    }
+    const end = k.consumed() >>> 0, bytes = k.dcz_body_len() >>> 0;
+    // 行が入りきらずに入力が残ったときは打ち切り (前の版の「広げられないので止めた」と同じ)
+    return { truncated: end + 4 <= n && bytes / ROW >= maxRows, end, bytes };
+  }
+  /** 表を読み (dcz_tables)、本体とレイヤの区分を写さずに見る。この後は部品を呼ばない (メモリーが広がると見る所が外れる) */
+  tables(): { data: Uint8Array; secLayer: Int32Array; secRows: number; grp: DczGroups | null; partRows: number[]; recs: DczRec[]; extraRows: number } {
+    const { k } = this;
+    const r = u32View(k, k.dcz_tables(DCZ_LAYERS, DCZ_RECORD_ROWS));
+    const [secRows, gq, gb, gt, ns, np, nr, extraRows] = r;
+    let o = 8;
+    const starts = Array.from(r.subarray(o, o += ns));
+    const partRows = Array.from(r.subarray(o, o += np));
+    const recs: DczRec[] = new Array(nr);
+    for (let i = 0; i < nr; i++, o += 3) { const tf = r[o]; recs[i] = { t: tf & 0xff, r: r[o + 1], n: r[o + 2], part: (tf & 0x100) !== 0, hidden: (tf & 0x200) !== 0 }; }
+    const grp = gq === 0xffffffff ? null : { q: gq, base: gb, tot: gt, starts };
+    const len = k.dcz_body_len() >>> 0;
+    const data = new Uint8Array(k.memory.buffer, k.dcz_body_ptr() >>> 0, len);
+    const secLayer = new Int32Array(k.memory.buffer, k.dcz_sec_ptr() >>> 0, len / ROW);
+    return { data, secLayer, secRows, grp, partRows, recs, extraRows };
+  }
 }
 
 // -------------------------------------------------------------------------------------------------
@@ -785,27 +581,6 @@ function readLayers({ nRows, U32, B, str }: DczRows) {
   return { layerNames, layerPens, layerLts, layerShown };
 }
 
-function readLayerSections({ nRows, U32, B }: DczRows) {
-  // 【追加 0.1362】レイヤの区分の表。図形はレイヤの順に並び、その前に「u32 0、行数 n、図形の行の合計」の行と
-  //   n − 1 行の「0、始まり、行数、レイヤの番号 (1 から)」が置かれる (始まりは表の次の行から数え、前の行の始まり + 行数)。
-  //   0.1361 までは図形の 12 バイト目をレイヤとしていたが、見本 22 個で表のレイヤと 1 つも合わない (レイヤではない)。
-  //   表に無い行の図形は「レイヤ無し」にする
-  const secLayer = new Int32Array(nRows);
-  let secRows = 0;
-  for (let q = 0; q + 1 < nRows; q++) {
-    const n = U32(q, 4), tot = U32(q, 8);
-    if (U32(q, 0) !== 0 || n < 2 || n > DCZ_LAYERS + 1 || tot < 1 || q + n + tot > nRows || (B(q, 3) & 0x80)) continue;
-    if (!runTable({ U32 }, q, n, tot) || !layerColumn({ U32 }, q, n)) continue;
-    for (let k = 1; k < n; k++) {
-      const from = q + n + U32(q + k, 4), cnt = U32(q + k, 8);
-      secLayer.fill(U32(q + k, 12), from, from + cnt);
-    }
-    secRows += tot;
-    q += n + tot - 1;
-  }
-  return { secLayer, secRows };
-}
-
 /** 【追加 0.1771】「u32 0、行数 n、合計 tot」の頭の行 (q 行目) に続く n − 1 行が「種類、始まり、行数」の並び (始まりは 0 から前の行の
  *  始まり + 行数、行数の合計 = tot、種類は kinds のビットだけ) なら、始まりの並びを返す。レイヤの区分の表・まとまりの表・部品の中身の前の表が
  *  この形 (0.1770 までは 3 か所にそれぞれ書いていた) */
@@ -833,42 +608,19 @@ function layerColumn({ U32 }: Pick<DczRows, 'U32'>, q: number, n: number): boole
   return true;
 }
 
-function readPartTable({ nRows, U32, B, pt, str }: DczRows) {
+// 【変更 0.6611】数の条件 (u32 0・0、8 バイト目が 0 でない、前の 5 行が u32 0) で行を選ぶのは rust/kernels の dcz_tables (partRows)。縮尺の文字を見るのはここ
+function readPartTable({ nRows, pt, str }: DczRows, partRows: number[]) {
   // ---- 部品の表 (縮尺の文字で終わる 7 行: 範囲の最小・最大、基点、…、倍率 2 行、縮尺) ----
   const defs: Def[] = [];
   let defsEnd = nRows;   // 部品の表の最後の行
-  for (let r = 6; r < nRows; r++) {
-    if (U32(r, 0) !== 0 || U32(r, 4) !== 0 || B(r, 8) === 0) continue;
+  for (const r of partRows) {
     const lab = str(r);
     if (!SCALE_LABEL.test(lab)) continue;
-    let all = true;
-    for (let k = 1; k <= 5; k++) if (U32(r - k, 0) !== 0) all = false;
-    if (!all) continue;
     const mn = pt(r - 6), mx = pt(r - 5), base = pt(r - 4);
     defs.push({ base: base || new Point2D(0, 0), min: mn || new Point2D(Infinity, Infinity), max: mx || new Point2D(-Infinity, -Infinity), ents: [], flagged: false, row: r, prefixed: !/^\d/.test(lab) });
     defsEnd = r;
   }
   return { defs, defsEnd };
-}
-
-/** まとまりの表 (無ければ null) */
-function findGroupTable({ nRows, U32, B }: DczRows): DczGroups | null {
-  // 【追加 0.1677】まとまり (グループ) の表: 「u32 0、件数 + 1、中身の行の合計」の行の後に、件数だけ「種類 (0・0x200・4)、始まり、行数」の行
-  //   (始まりは前の行の始まり + 行数、合計は 3 つ目の数)。その後に中身が並ぶ。まとまりの中身は、その場には描かない。
-  //   見える記録の参照 (0x20・0x21・0x90 寸法・0x94 ハッチングの 2 行目) から辿れるものだけ描く。0x90 の 2 行目の 4 バイト目は
-  //   寸法を分解した線・点の印・文字のまとまりの番号。0.1676 までは、0x200 の種類で始まる表を「後ろの索引」としてそこで読み終えて
-  //   いたので、版 9・16 の寸法 (p9-10 など) と、版 21 の 001 の大部分を描いていなかった。また、表示しない寸法 (区分 0x88) や
-  //   雛形に残った使われないまとまりまで描くと二重になる (04-A-1。0.1343 でそこで読み終えた理由)。
-  //   レイヤの区分の表 (6.1.1) も同じ形だが、4 つ目の数がレイヤの番号なので見分けられる (layerColumn)。いちばん件数の多い表を使う
-  let grp: DczGroups | null = null;
-  for (let q = 0; q + 3 < nRows; q++) {
-    const n = U32(q, 4), tot = U32(q, 8);
-    if (U32(q, 0) !== 0 || n < 3 || tot < 1 || (B(q, 3) & 0x80) || q + n + tot > nRows || U32(q + 1, 4) !== 0 || (grp && n - 1 <= grp.starts.length)) continue;
-    const starts = runTable({ U32 }, q, n, tot, 0x206);
-    // 【変更 0.1771】レイヤの区分の表かどうかは readLayerSections と同じ layerColumn で決める (0.1677〜0.1739 は別々の条件だった)
-    if (starts && !layerColumn({ U32 }, q, n)) grp = { q, base: q + n, tot, starts };
-  }
-  return grp;
 }
 
 /** r 行目が入っているまとまりの番号 (1 から。まとまりの中身でなければ 0) を返す関数 */
@@ -880,39 +632,6 @@ function groupIndex(grp: DczGroups | null) {
     while (lo < hi) { const m = (lo + hi + 1) >> 1; if (st[m] <= off) lo = m; else hi = m - 1; }
     return lo + 1;
   };
-}
-
-/** 見出しの行から記録を並べる (後ろの索引から先は読まない) */
-function listRecords({ nRows, U32, B, X, Y, isHead }: DczRows, grp: DczGroups | null, meta: DczMeta) {
-  const recs: DczRec[] = [];
-  // 【追加 0.1343】図面の後ろの索引: u32 0 の行の後に「00 02 00 00、始まり、行数」の行が 3 つ以上続く。
-  // そこから先は図面に描かれない別の塊 (縮小画像にも出ない) なので読まない
-  const isIndex = (q: number) => q + 3 < nRows && U32(q, 0) === 0 && U32(q, 4) > 0
-    && [1, 2, 3].every(k => U32(q + k, 0) === 0x200);
-  let end = nRows;
-  let r = 0;
-  while (r < nRows && !(isHead(r) && B(r, 0) >= 0x80 && B(r, 0) <= 0xa5)) r++;
-  for (; r < end;) {
-    if (isHead(r)) {
-      let n = U32(r, 4);
-      // 【追加 0.1343】2 バイト目 = 1 の記録は最後の行が終わりの印 (種類だけで残りは 0)
-      // 【変更 0.1736】終わりの印は「種類、0 か 0x80、0、0」で始まり座標が 0, 0 の行。4〜15 バイト目は 0 とは限らない。0.1735 までは
-      //   1 バイト目 0・4 バイト目の u32 0 のものしか印と見なかったので、版 16・21 の折れ線 (0x82・0x83) で印の行を座標 0, 0 の頂点として読み、
-      //   用紙の枠や長方形から用紙の中心 (原点) へ向かう線を描いていた (作者の知らせ、15・16_標準横断図)
-      const e = r + n - 1;
-      if (B(r, 2) === 1 && n > 1 && B(e, 0) === B(r, 0) && (B(e, 1) & 0x7f) === 0 && B(e, 2) === 0 && B(e, 3) === 0 && X(e) === 0 && Y(e) === 0) n--;
-      // 【追加 0.1343】3 バイト目 = 0x88 は消した図形・前の版の写しで、DynaCAD でも縮小画像でも見えない
-      // 【変更 0.1739】見える記録は 3 バイト目に 0x40 がある (0xc0・0xe0・0xc4・0xe4・0xe5・0xc1)。0x40 の無い 0x90 も見えない
-      //   (見本のほとんどに 1 つずつある、直前の操作の前の写し)。0.1738 までは 0x88 だけを見えないとしていたので、1_基本操作 の
-      //   【ヒント】と 1〜7 の文字を、動かす前の位置 (3 mm 下) にも描いて二重にしていた (作者の知らせ。DynaCAD ビューアは 1 組だけ)
-      recs.push({ t: B(r, 0), r, n, part: (B(r, 2) & 0x20) !== 0, hidden: (B(r, 3) & 0x40) === 0 });
-      r += U32(r, 4);
-    // 【変更 0.4081】まとまりの表の行 (「種類 (0・0x200・4)、始まり、行数」) の途中にも、種類 0 の行の後に 0x200 の行が 3 つ続く所がある。
-    //   0.4080 までは表の始まりの行だけを除いていたので、p1-9 (PU3) では表の途中を後ろの索引と見て、そこから先 (寸法・ハッチングなど) を描いていなかった
-    } else if (isIndex(r) && !(grp && r >= grp.q && r < grp.base)) { end = r; meta.extraRows = nRows - r; break; }
-    else r++;
-  }
-  return recs;
 }
 
 // まとまり (グループ) のうち、どのまとまりにも属さない記録の参照 (0x20・0x21・0x90・0x94) から辿れるものを集める。辿れないまとまりは描かない。owner はまとまりを最初に指した記録の行

@@ -1,23 +1,21 @@
 // 【追加 0.1761】DynaCAD の図面 (.dcz・.pzd) の先頭近くにある縮小画像 (8 ビットの DIB) を取り出す。
 //   50 MB を超える図面は一覧で本体を読まない (shell/thumbnails) ので、その縮小画像にこれを使う。DynaCAD が保存のときに作った絵で、
 //   手元の見本 189 個すべてで見つかった (幅 192 画素ほど)。DczReader を読まずに使えるよう、ほかに何も読まない小さなファイルにした
+//   (【変更 0.6611】探す所と RGBA にする所は rust/kernels。common/kernels だけを読む)
+import { takeResult, withKernels } from '../common/kernels';
 /** 【追加 0.1781】先頭近くの縮小画像 (8 ビットの DIB) の位置。BITMAPINFOHEADER 40 バイト・色の表 nCol 色・画素 (行は 4 バイトに揃える) の並び。
  *  end は DIB の直後 (用紙の大きさの記録が続く)。見つからなければ null */
+// 【変更 0.6611】探すのは rust/kernels (dcz_doc.rs の dcz_dib。0.6610 までの TypeScript をそのまま写した)
 function findDib(u8: Uint8Array): { at: number; w: number; h0: number; nCol: number; pix: number; stride: number; end: number } | null {
-  const lim = Math.min(u8.length, 1 << 18);
-  const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
-  for (let i = 16; i + 40 <= lim; i++) {
-    if (u8[i] !== 40 || u8[i + 1] || u8[i + 2] || u8[i + 3]) continue;
-    const w = dv.getInt32(i + 4, true), h0 = dv.getInt32(i + 8, true);
-    if (dv.getUint16(i + 12, true) !== 1 || dv.getUint16(i + 14, true) !== 8 || dv.getUint32(i + 16, true) !== 0) continue;
-    const h = Math.abs(h0);
-    if (w < 1 || w > 2048 || h < 1 || h > 2048) continue;
-    const used = dv.getUint32(i + 32, true), nCol = used > 0 && used <= 256 ? used : 256;
-    const pix = i + 40 + nCol * 4, stride = (w + 3) & ~3;
-    if (pix + stride * h > u8.length) continue;
-    return { at: i, w, h0, nCol, pix, stride, end: pix + stride * h };
-  }
-  return null;
+  const head = u8.subarray(0, Math.min(u8.length, 1 << 18));
+  // 画素の並びは先頭の 256 KB を越えることがあるので、画素が収まるか (pix + stride × h ≦ ファイルの長さ) には全体の長さを使う
+  const r = withKernels((k, put) => {
+    const d = put(head);
+    const found = k.dcz_dib(d.ptr, d.len, u8.length);
+    const b = takeResult(k);
+    return found ? new Uint32Array(b.buffer, b.byteOffset, 7) : null;
+  });
+  return r ? { at: r[0], w: r[1], h0: r[2] | 0, nCol: r[3], pix: r[4], stride: r[5], end: r[6] } : null;
 }
 
 /** 先頭近くの縮小画像 (8 ビットの DIB。BITMAPINFOHEADER 40 バイト・色の表・下から上の行) を RGBA にする。
@@ -26,15 +24,14 @@ export function dczThumbnail(u8: Uint8Array): { width: number; height: number; r
   // 【変更 0.1781】DIB を探す所を findDib に分けた (用紙の大きさの記録が DIB の直後にあるので dczPaper も使う)
   const d = findDib(u8);
   if (!d) return null;
-  const { w, h0, nCol, pix, stride } = d, pal = d.at + 40, h = Math.abs(h0);
-  const rgba = new Uint8ClampedArray(w * h * 4);
-  for (let y = 0; y < h; y++) {
-    const src = pix + (h0 > 0 ? h - 1 - y : y) * stride;
-    for (let x = 0; x < w; x++) {
-      const c = Math.min(u8[src + x], nCol - 1), p = pal + c * 4, o = (y * w + x) * 4;
-      rgba[o] = u8[p + 2]; rgba[o + 1] = u8[p + 1]; rgba[o + 2] = u8[p]; rgba[o + 3] = 255;
-    }
-  }
+  // 【変更 0.6611】色の表を引いて RGBA にするのは rust/kernels (dcz_thumb)
+  const { w, h0, nCol, pix, stride } = d, h = Math.abs(h0);
+  const rgba = withKernels((k, put) => {
+    const src = put(u8.subarray(0, d.end));
+    k.dcz_thumb(src.ptr, src.len, d.at, w, h0, nCol, pix, stride);
+    const b = takeResult(k);
+    return new Uint8ClampedArray(b.buffer as ArrayBuffer, b.byteOffset, b.byteLength);
+  });
   return { width: w, height: h, rgba };
 }
 

@@ -4,26 +4,33 @@
 //   ただし用紙を原点から離して置いた図面 (外ケーブル①② など) もあり、その位置の記録はまだ分からない。そこで「原点を中心にした用紙」・
 //   「左下を原点に置いた用紙」・「図形全体」の 3 つの範囲で図形を縮小画像の大きさに描き、縮小画像の線とどれだけ重なるか (F 値) を比べて、用紙が負けなければ用紙にする
 import { CadArc, CadCircle, CadEntity, CadLine, CadPolyline, Bounds2D } from './model';
+import { takeResult, withKernels } from '../common/kernels';   // 【追加 0.6611】
 
 export type ThumbSeg = [number, number, number, number];   // 【変更 0.4402】下の 4 つの関数も export (thumb-compare が DWG・DXF の縮小画像との見比べに使う)
 
 /** 図形を線分の並びにする (見比べるだけなので粗くてよい。円・円弧は 12 分割、そのほかは範囲の枠) */
 export function segments(ents: CadEntity[]): ThumbSeg[] {
-  const out: ThumbSeg[] = [];
+  const f = segFlat(ents), out: ThumbSeg[] = [];
+  for (let i = 0; i < f.length; i += 4) out.push([f[i], f[i + 1], f[i + 2], f[i + 3]]);
+  return out;
+}
+/** 【変更 0.6611】segments の中身。線分を 4 つずつの数の並びにする (部品に渡すのに組を作らない。0.6610 までは組の並び) */
+function segFlat(ents: CadEntity[]): number[] {
+  const out: number[] = [];
   const arc = (cx: number, cy: number, r: number, a0: number, sw: number) => {
     const n = Math.max(2, Math.ceil(Math.abs(sw) / (Math.PI / 6)));   // 【修正 0.1791】30° ずつ (sw はラジアン)。0.1781 は sw を度と見て 30 で割り、円をいつも 2 分割 (直径を往復する線) にしていた
     let px = cx + r * Math.cos(a0), py = cy + r * Math.sin(a0);
     for (let k = 1; k <= n; k++) {
       const a = a0 + sw * k / n, x = cx + r * Math.cos(a), y = cy + r * Math.sin(a);
-      out.push([px, py, x, y]); px = x; py = y;
+      out.push(px, py, x, y); px = x; py = y;
     }
   };
   for (const e of ents) {
-    if (e instanceof CadLine) out.push([e.startPt.x, e.startPt.y, e.endPt.x, e.endPt.y]);
+    if (e instanceof CadLine) out.push(e.startPt.x, e.startPt.y, e.endPt.x, e.endPt.y);
     else if (e instanceof CadPolyline) {
       const v = e.verticesArr;
-      for (let k = 1; k < v.length; k++) out.push([v[k - 1].point.x, v[k - 1].point.y, v[k].point.x, v[k].point.y]);
-      if (e.closedFlag && v.length > 2) out.push([v[v.length - 1].point.x, v[v.length - 1].point.y, v[0].point.x, v[0].point.y]);
+      for (let k = 1; k < v.length; k++) out.push(v[k - 1].point.x, v[k - 1].point.y, v[k].point.x, v[k].point.y);
+      if (e.closedFlag && v.length > 2) out.push(v[v.length - 1].point.x, v[v.length - 1].point.y, v[0].point.x, v[0].point.y);
     } else if (e instanceof CadArc) {
       const a0 = (e.isCw ? e.ea : e.sa) * Math.PI / 180, a1 = (e.isCw ? e.sa : e.ea) * Math.PI / 180;
       let sw = ((a1 - a0) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI);
@@ -34,74 +41,58 @@ export function segments(ents: CadEntity[]): ThumbSeg[] {
       let b: Bounds2D | null = null;
       try { b = e.bounds(); } catch { b = null; }
       if (!b || !Number.isFinite(b.minX) || !Number.isFinite(b.maxX) || !Number.isFinite(b.minY) || !Number.isFinite(b.maxY)) continue;
-      out.push([b.minX, b.minY, b.maxX, b.minY], [b.maxX, b.minY, b.maxX, b.maxY], [b.maxX, b.maxY, b.minX, b.maxY], [b.minX, b.maxY, b.minX, b.minY]);
+      out.push(b.minX, b.minY, b.maxX, b.minY, b.maxX, b.minY, b.maxX, b.maxY, b.maxX, b.maxY, b.minX, b.maxY, b.minX, b.maxY, b.minX, b.minY);
     }
   }
   return out;
 }
 
+// 【変更 0.6611】画素を数える・描く・太らせる・重なりを数える所は rust/kernels (dcz_doc.rs の thumb_mask・thumb_rasterize・thumb_dilate・
+//   dcz_paper_score。0.6610 までの TypeScript をそのまま写した。tests/unit/ref/dcz-paper-ts.ts)。図形を線分にする所 (segments) は JS
+/** 縮小画像の RGBA をバイトの並びにする (部品に渡す) */
+function rgbaBytes(t: { width: number; height: number; rgba: ArrayLike<number> }): Uint8Array {
+  const n = t.width * t.height * 4, a = t.rgba;
+  return a instanceof Uint8Array || a instanceof Uint8ClampedArray ? new Uint8Array(a.buffer, a.byteOffset, n) : Uint8Array.from({ length: n }, (_, i) => a[i]);
+}
+/** 線分の並びを f64 のバイト列にする */
+function segBytes(S: ThumbSeg[]): Uint8Array {
+  const f = new Float64Array(S.length * 4);
+  S.forEach((g, i) => f.set(g, i * 4));
+  return new Uint8Array(f.buffer);
+}
 /** 縮小画像の線の画素 (地の色 = いちばん多い色から離れた画素) */
 export function thumbMask(t: { width: number; height: number; rgba: ArrayLike<number> }): Uint8Array {
-  const n = t.width * t.height, count = new Map<number, number>();
-  for (let i = 0; i < n; i++) { const c = (t.rgba[i * 4] << 16) | (t.rgba[i * 4 + 1] << 8) | t.rgba[i * 4 + 2]; count.set(c, (count.get(c) || 0) + 1); }
-  let bg = 0, most = -1;
-  for (const [c, k] of count) if (k > most) { most = k; bg = c; }
-  const br = bg >> 16, bgG = (bg >> 8) & 255, bb = bg & 255, m = new Uint8Array(n);
-  for (let i = 0; i < n; i++) m[i] = Math.abs(t.rgba[i * 4] - br) + Math.abs(t.rgba[i * 4 + 1] - bgG) + Math.abs(t.rgba[i * 4 + 2] - bb) > 40 ? 1 : 0;
-  return m;
+  return withKernels((k, put) => { const d = put(rgbaBytes(t)); k.thumb_mask(d.ptr, t.width * t.height); return takeResult(k); });
 }
 
 /** 範囲 win を縮小画像の大きさ (縦横比を保って中央) に描いた画素 */
 export function rasterize(S: ThumbSeg[], W: number, H: number, win: Bounds2D): Uint8Array {
-  const out = new Uint8Array(W * H), ww = win.width(), wh = win.height();
-  if (!(ww > 0 && wh > 0)) return out;
-  const s = Math.min(W / ww, H / wh), x0 = (win.minX + win.maxX) / 2 - W / 2 / s, y0 = (win.minY + win.maxY) / 2 - H / 2 / s;
-  for (const [ax, ay, bx, by] of S) {
-    const X0 = (ax - x0) * s, Y0 = H - (ay - y0) * s, X1 = (bx - x0) * s, Y1 = H - (by - y0) * s;
-    if (Math.max(X0, X1) < 0 || Math.min(X0, X1) > W || Math.max(Y0, Y1) < 0 || Math.min(Y0, Y1) > H) continue;
-    if (!(Math.abs(X0) < 1e5 && Math.abs(X1) < 1e5 && Math.abs(Y0) < 1e5 && Math.abs(Y1) < 1e5)) continue;
-    const n = Math.max(1, Math.ceil(Math.max(Math.abs(X1 - X0), Math.abs(Y1 - Y0))));
-    for (let k = 0; k <= n; k++) {
-      const x = Math.floor(X0 + (X1 - X0) * k / n), y = Math.floor(Y0 + (Y1 - Y0) * k / n);
-      if (x >= 0 && x < W && y >= 0 && y < H) out[y * W + x] = 1;
-    }
-  }
-  return out;
+  return withKernels((k, put) => {
+    const sg = put(segBytes(S)), w = put(new Uint8Array(new Float64Array([win.minX, win.minY, win.maxX, win.maxY]).buffer));
+    k.thumb_rasterize(sg.ptr, S.length, W, H, w.ptr);
+    return takeResult(k);
+  });
 }
 
 /** 3×3 に太らせる */
 export function dilate(m: Uint8Array, W: number, H: number): Uint8Array {
-  const o = new Uint8Array(m.length);
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-    if (!m[y * W + x]) continue;
-    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
-      const X = x + dx, Y = y + dy;
-      if (X >= 0 && X < W && Y >= 0 && Y < H) o[Y * W + X] = 1;
-    }
-  }
-  return o;
-}
-
-/** 縮小画像の線と描いた線の重なりの F 値 (0〜1) */
-function fScore(m: Uint8Array, md: Uint8Array, r: Uint8Array, W: number, H: number): number {
-  const rd = dilate(r, W, H);
-  let rn = 0, rIn = 0, mn = 0, mIn = 0;
-  for (let i = 0; i < m.length; i++) {
-    if (r[i]) { rn++; if (md[i]) rIn++; }
-    if (m[i]) { mn++; if (rd[i]) mIn++; }
-  }
-  const p = rIn / Math.max(1, rn), q = mIn / Math.max(1, mn);
-  return p + q > 0 ? 2 * p * q / (p + q) : 0;
+  return withKernels((k, put) => { const d = put(m.subarray(0, W * H)); k.thumb_dilate(d.ptr, W, H); return takeResult(k); });
 }
 
 /** 縮小画像との重なりの F 値。paper = 原点を中心にした用紙、corner = 左下を原点に置いた用紙、extents = 図形全体 */
 export interface DczPaperScore { paper: number; corner: number; extents: number }
 // 図形を縮小画像の大きさに描き、縮小画像の線との重なり (F 値) を 3 つの置き方で測る
 export function dczPaperScore(thumb: { width: number; height: number; rgba: ArrayLike<number> }, ents: CadEntity[], paper: Bounds2D, extents: Bounds2D): DczPaperScore {
-  const W = thumb.width, H = thumb.height, m = thumbMask(thumb), md = dilate(m, W, H), S = segments(ents);
+  const W = thumb.width, H = thumb.height, S = new Float64Array(segFlat(ents));
   const corner = new Bounds2D(0, 0, paper.width(), paper.height());
-  const f = (win: Bounds2D) => fScore(m, md, rasterize(S, W, H, win), W, H);
-  return { paper: f(paper), corner: f(corner), extents: f(extents) };
+  const wins = new Float64Array([paper, corner, extents].flatMap(b => [b.minX, b.minY, b.maxX, b.maxY]));
+  const f = withKernels((k, put) => {
+    const px = put(rgbaBytes(thumb)), sg = put(new Uint8Array(S.buffer)), wn = put(new Uint8Array(wins.buffer));
+    k.dcz_paper_score(px.ptr, W, H, sg.ptr, S.length / 4, wn.ptr);
+    const b = takeResult(k);
+    return new Float64Array(b.buffer, b.byteOffset, 3);
+  });
+  return { paper: f[0], corner: f[1], extents: f[2] };
 }
 
 /** 【追加 0.3351】a が b とほぼ同じ (各辺が b の長い辺の 2% 以内) */
