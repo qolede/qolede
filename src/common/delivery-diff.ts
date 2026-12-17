@@ -55,16 +55,27 @@ export function xmlLeaves(text: string, allIdx = false): Map<string, string> | n
   const doc = new DOMParser().parseFromString(clean, 'text/xml');
   if (xmlParserError(doc) || !doc.documentElement) return null;
   const out = new Map<string, string>();
+  // 【変更 0.5681】子は兄弟でたどり、同じ名前の数 (total) は [何番目] をいつも付けない (allIdx でない) ときだけ数える。名前ごとの番号は、
+  //   子が 1 つなら Map を作らない。0.5671 までは要素ごとに子を配列に写して Map を 2 つ作ったので、写真 3,000 枚の PHOTO.XML 2 つの比べで 0.27 秒かかった。道筋は同じ
   const walk = (el: Element, path: string) => {
-    const kids = Array.from(el.children);
-    if (!kids.length) { out.set(path, (el.textContent || '').trim()); return; }
-    const seen = new Map<string, number>(), total = new Map<string, number>();
-    for (const c of kids) { const n = c.localName || c.nodeName; total.set(n, (total.get(n) || 0) + 1); }
-    for (const c of kids) {
+    const first = el.firstElementChild;
+    if (!first) { out.set(path, (el.textContent || '').trim()); return; }
+    if (!first.nextElementSibling) {   // 子が 1 つ
+      const n = first.localName || first.nodeName;
+      walk(first, path + '/' + n + (allIdx ? '[1]' : ''));
+      return;
+    }
+    let total: Map<string, number> | null = null;
+    if (!allIdx) {
+      total = new Map<string, number>();
+      for (let c: Element | null = first; c; c = c.nextElementSibling) { const n = c.localName || c.nodeName; total.set(n, (total.get(n) || 0) + 1); }
+    }
+    const seen = new Map<string, number>();
+    for (let c: Element | null = first; c; c = c.nextElementSibling) {
       const n = c.localName || c.nodeName;
       const i = (seen.get(n) || 0) + 1;
       seen.set(n, i);
-      walk(c, path + '/' + n + (allIdx || (total.get(n) || 0) > 1 ? '[' + i + ']' : ''));
+      walk(c, path + '/' + n + (allIdx || (total!.get(n) || 0) > 1 ? '[' + i + ']' : ''));
     }
   };
   walk(doc.documentElement, doc.documentElement.localName || doc.documentElement.nodeName);
