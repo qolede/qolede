@@ -330,6 +330,7 @@ export const LANDXML_TIN_EDGE_POINTS = 300000;       // 面の三角形の辺を
 export const LANDXML_TIN_EDGES = 120000;             // 面の三角形の辺を描く本数
 export const LANDXML_LARGE_REST_CHARS = mb(128);     // 大きな LandXML の、面 (Pnts・Faces) 以外の部分の文字数 (これを DOM にする。0.857)
 export const LANDXML_LARGE_PENDING_CHARS = mb(16);  // 大きな LandXML の面の中で、区切りが来ないままためる文字数 (0.857)
+export const LANDXML_COORD_ABS = 1e8;                // 【追加 0.8501】LandXML の座標・高さとして読む値の大きさの上限 (m・ft。地球の大きさを十分に超える。これより大きい値の点は読めない点とする)
 export const LANDXML_GRID_LINES = 300;               // 目盛りの線の数
 export const LANDXML_MAP_POINTS = 20000;             // 地図に載せる座標点の数
 export const LANDXML_THUMB_BYTES = mb(8);           // 一覧の縮小画像に図を描くファイルの大きさ (0.681。これより大きいものは文字の縮小画像)

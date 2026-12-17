@@ -15,7 +15,7 @@ import { failReason } from '../../../common/errors';   // 【追加 0.846】
 import { readerContext, streamBytes } from '../../../common/reader-context';   // 【追加 0.571】
 import { xmlHeadEncoding } from '../../../common/text-encoding';   // 【追加 0.1321】
 import { LoopPath } from '../../../common/loop-path';   // 【追加 0.4441】
-import { LANDXML_GRID_LINES, LANDXML_LARGE_PENDING_CHARS, LANDXML_LARGE_REST_CHARS, LANDXML_TIN_EDGES, LANDXML_TIN_EDGE_POINTS, LANDXML_THUMB_FACES, LANDXML_THUMB_POINTS } from '../../../common/limits';   // 【変更 0.516】上限は台帳から
+import { LANDXML_COORD_ABS, LANDXML_GRID_LINES, LANDXML_LARGE_PENDING_CHARS, LANDXML_LARGE_REST_CHARS, LANDXML_TIN_EDGES, LANDXML_TIN_EDGE_POINTS, LANDXML_THUMB_FACES, LANDXML_THUMB_POINTS } from '../../../common/limits';   // 【変更 0.516】上限は台帳から
 import { LandXml } from './landxml-summary';   // 【変更 0.1012】0.1011 までは data-tree の中継から
 import { Gl3d, MapOverlay, TinGl } from './landxml-gl';
 import type { GlTin, Scene, SceneLine } from './landxml-gl';
@@ -89,11 +89,16 @@ const all = (el: Element | Document, name: string): Element[] => {
 };
 const nums = (t: string | null | undefined) => (t || '').trim().split(/[\s,]+/).filter(Boolean).map(Number);
 const fin = (n: number) => typeof n === 'number' && Number.isFinite(n);
+/**
+ * 【追加 0.8501】座標・高さとして読める値か (有限で、大きさが LANDXML_COORD_ABS まで)。0.8491 までは 9e12 のような壊れた値の点 1 つで
+ *   平面の範囲がその点まで伸びて図が白くなり、1e15 の高さ 1 つで面の色分けが 1 色になった。そうした点は読めない点 (NaN) と同じに扱う
+ */
+const crd = (n: number) => fin(n) && Math.abs(n) <= LANDXML_COORD_ABS;
 // 「北 東」の並びの座標を [東, 北] にする
 const pEN = (el: Element | null): P2 | null => {
   if (!el) return null;
   const a = nums(el.textContent);
-  return a.length >= 2 && fin(a[0]) && fin(a[1]) ? [a[1], a[0]] : null;
+  return a.length >= 2 && crd(a[0]) && crd(a[1]) ? [a[1], a[0]] : null;
 };
 const niceStep = (raw: number) => {
   if (!(raw > 0)) return 1;
@@ -224,7 +229,7 @@ const Read = {
             if (s) push(s);
             for (const l of kids(c, 'PntList2D')) {
               const a = nums(l.textContent);
-              for (let i = 0; i + 1 < a.length; i += 2) if (fin(a[i]) && fin(a[i + 1])) push([a[i + 1], a[i]]);
+              for (let i = 0; i + 1 < a.length; i += 2) if (crd(a[i]) && crd(a[i + 1])) push([a[i + 1], a[i]]);
             }
             if (e) push(e);
             break;
@@ -246,7 +251,7 @@ const Read = {
         // 【変更 0.506】UnsymParaCurve (前後で長さの違う放物線) も読む。0.503 までは読み飛ばし、その変化点が線から消えて折れ方が変わった
         if (c.localName !== 'PVI' && c.localName !== 'ParaCurve' && c.localName !== 'CircCurve' && c.localName !== 'UnsymParaCurve') continue;
         const a = nums(c.textContent);
-        if (a.length < 2 || !fin(a[0]) || !fin(a[1])) continue;
+        if (a.length < 2 || !crd(a[0]) || !crd(a[1])) continue;
         const len = Number(c.getAttribute('length')) || 0;
         vs.push({ kind: c.localName, sta: a[0], z: a[1],
           lenIn: c.localName === 'UnsymParaCurve' ? Number(c.getAttribute('lengthIn')) || 0 : len / 2,
@@ -272,7 +277,7 @@ const Read = {
       for (const l of kids(ps, 'PntList2D')) {
         const pts: P2[] = [];
         const a = nums(l.textContent);
-        for (let i = 0; i + 1 < a.length; i += 2) if (fin(a[i]) && fin(a[i + 1])) pts.push([a[i], a[i + 1]]);
+        for (let i = 0; i + 1 < a.length; i += 2) if (crd(a[i]) && crd(a[i + 1])) pts.push([a[i], a[i + 1]]);
         if (pts.length) out.push({ name: ps.getAttribute('name') || '地盤線', pts, ground: true });
       }
     }
@@ -302,14 +307,14 @@ const Read = {
         const pts: P2[] = [];
         for (const p of kids(f, 'CrossSectPnt')) {
           const a = nums(p.textContent);
-          if (a.length >= 2 && fin(a[0]) && fin(a[1])) pts.push([a[0], a[1] + off]);
+          if (a.length >= 2 && crd(a[0]) && crd(a[1])) pts.push([a[0], a[1] + off]);
         }
         if (pts.length) surfs.push({ ...base, pts });
         // 【追加 0.796】現況地形の点列 (CrossSectSurf の PntList2D: 中心からの離れと標高の組)。点列ごとに別の線にする。0.762 までは CrossSectPnt
         // だけを読み、現況地盤が横断図から消えた (0.720 のレビューの LandXML の横断の地形線。J-LandXML Ver.1.7 の 4-3-43)
         else for (const l of kids(f, 'PntList2D')) {
           const a = nums(l.textContent), lp: P2[] = [];
-          for (let i = 0; i + 1 < a.length; i += 2) if (fin(a[i]) && fin(a[i + 1])) lp.push([a[i], a[i + 1] + off]);
+          for (let i = 0; i + 1 < a.length; i += 2) if (crd(a[i]) && crd(a[i + 1])) lp.push([a[i], a[i + 1] + off]);
           if (lp.length) surfs.push({ ...base, pts: lp });
         }
       }
@@ -372,7 +377,7 @@ const Read = {
     for (const g of all(doc, 'CgPoint')) {
       const ref = g.getAttribute('pntRef');
       const a = (ref && !(g.textContent || '').trim() && byName.get(ref)) || nums(g.textContent);
-      if (a.length >= 2 && fin(a[0]) && fin(a[1])) cg.push({ name: g.getAttribute('name') || '', code: g.getAttribute('code') || '', p: [a[1], a[0]], z: a.length > 2 && fin(a[2]) ? a[2] : null });
+      if (a.length >= 2 && crd(a[0]) && crd(a[1])) cg.push({ name: g.getAttribute('name') || '', code: g.getAttribute('code') || '', p: [a[1], a[0]], z: a.length > 2 && crd(a[2]) ? a[2] : null });
     }
     // 面 (TIN): 点の数が多すぎるものは、SVG の辺だけを描かない (WebGL の面は描く)
     const surfPts: { id: string; p: P2; z: number }[][] = [];
@@ -387,7 +392,7 @@ const Read = {
         const a = nums(p.textContent);
         // 【変更 0.5591】高さの無い点は NaN (下で最低の高さにする。大きなファイルの流し読み Large.toGl と同じ)。0.5581 までは高さ 0 m にしたので、
         //   標高 100 m の面に高さの無い点が 1 つあると、3D でそこだけ 0 m まで落ちた尖りができ、高さの色も全部が同じ色になった (誤り・安定のレビュー 13 巡目の 8 回目 S1)
-        if (a.length >= 2 && fin(a[0]) && fin(a[1])) ps.push({ id: p.getAttribute('id') || String(ps.length + 1), p: [a[1], a[0]], z: a.length > 2 && fin(a[2]) ? a[2] : NaN });
+        if (a.length >= 2 && crd(a[0]) && crd(a[1])) ps.push({ id: p.getAttribute('id') || String(ps.length + 1), p: [a[1], a[0]], z: a.length > 2 && crd(a[2]) ? a[2] : NaN });
       }
       const fs: string[][] = [];
       const fc = kid(def, 'Faces');
@@ -712,7 +717,7 @@ const Large = {
         const north = k > 0 ? parseFloat(s.slice(tok[0], tok[1])) : NaN;
         const east = k > 1 ? parseFloat(s.slice(tok[2], tok[3])) : NaN;
         const z = k > 2 ? parseFloat(s.slice(tok[4], tok[5])) : NaN;
-        if (!fin(north) || !fin(east)) continue;
+        if (!crd(north) || !crd(east)) continue;
         // 【変更 0.506】単一引用符の属性と、uuid="…" のように id で終わる別の属性を見分ける
         // 【変更 0.897】属性が無いときは番号の文字を作らない (id は必ず t.n + 1 なので、表を作るかの判定も要らない)
         const im = attr1 > attr0 ? /(?:^|\s)id\s*=\s*(?:"([^"]*)"|'([^']*)')/.exec(s.slice(attr0, attr1)) : null;
@@ -722,10 +727,10 @@ const Large = {
           for (let i = 1; i <= t.n; i++) t.ids.set(String(i), i - 1);
         }
         if (t.ids) t.ids.set(im ? id : String(t.n + 1), t.n);
-        t.pts.push(east); t.pts.push(north); t.pts.push(fin(z) ? z : NaN);   // 【変更 0.506】高さの無い点は NaN (toGl で最低の高さにする)
+        t.pts.push(east); t.pts.push(north); t.pts.push(crd(z) ? z : NaN);   // 【変更 0.506】高さの無い点は NaN (toGl で最低の高さにする)
         t.n++;
         box = grow(box, east, north);
-        if (fin(z)) { if (z < zmin) zmin = z; if (z > zmax) zmax = z; }
+        if (crd(z)) { if (z < zmin) zmin = z; if (z > zmax) zmax = z; }
       }
     };
     const takeFaces = (t: RawTin, part0: string) => {
@@ -914,7 +919,7 @@ const Thumb = {
     const cg: P2[] = [];
     for (const g of all(doc, 'CgPoint')) {
       const a = nums(g.textContent);
-      if (a.length >= 2 && fin(a[0]) && fin(a[1])) cg.push([a[1], a[0]]);
+      if (a.length >= 2 && crd(a[0]) && crd(a[1])) cg.push([a[1], a[0]]);
       if (cg.length >= LANDXML_THUMB_POINTS) break;
     }
     // 面: 点 (id → [東, 北]) と三角形。三角形が多い面は点だけ (間引く)
@@ -927,7 +932,7 @@ const Thumb = {
       const idx = new Map<string, P2>();
       for (const p of kids(pn, 'P')) {
         const a = nums(p.textContent);
-        if (a.length >= 2 && fin(a[0]) && fin(a[1])) idx.set(p.getAttribute('id') || String(idx.size + 1), [a[1], a[0]]);
+        if (a.length >= 2 && crd(a[0]) && crd(a[1])) idx.set(p.getAttribute('id') || String(idx.size + 1), [a[1], a[0]]);
       }
       const fc = kid(def, 'Faces');
       const fs = fc ? kids(fc, 'F') : [];
