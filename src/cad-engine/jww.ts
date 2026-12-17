@@ -11,6 +11,7 @@ import { SxfConstants } from './sxf-constants';   // 【追加 0.758】SXF の�
 import { colorrefHex } from '../common/color';   // 【追加 0.1951】
 import { Jww25dBuilder, type Jww25dLabel } from './jww-25d';   // 【追加 0.4303】2.5D の立体の線
 import { trimEndChars } from '../common/text-clip';
+import { withKernels } from '../common/kernels';   // 【追加 0.6961】
 /** 【追加 0.1031】版 700 の同梱画像 1 つ (名前は書かれたまま。.gz で終わるものは圧縮した中身) */
 export interface JwwImage { name: string; data: Uint8Array }
 // =================================================================================================
@@ -84,6 +85,51 @@ export interface JwwHeaderInfo {
 interface JwwDrawOrder { first: number; solidOrder: number; textLast: boolean }
 /** 【追加 0.1034】見出しの線種 1 つ (ビットの形・単位のドット数・画面のピッチ・プリンタのピッチ) */
 export interface JwwLinePattern { pattern: number; unit: number; pitch: number; printerPitch: number }
+/** 【追加 0.6961】部品が先に読んだ所の鍵 (位置 × 8 + 種類。1 BYTE・2 WORD・3 DWORD・4 実数) と値 */
+interface JwwTape { keys: Uint32Array; vals: Float64Array }
+const EMPTY_VALS = new Float64Array(0);
+/** 【追加 0.6961】部品を使うか (試験で切り替える)。last は最後の読みで部品を使ったか ('kernel'・'ts')、missed はテープの途中で読みが食い違った回数 (試験で見る) */
+export const jwwKernelTuning = { kernel: true, last: '', missed: 0 };
+/**
+ * 【追加 0.6961】部品 (rust/kernels/src/jww.rs) に JWW を読み進めさせ、読んだ値のテープを返す (mode 0 = 見出し、1 = start から図形 count 個・部分図・画像)。
+ * 部品が使えなければ null (TypeScript がファイルから読む)
+ */
+function jwwTape(buffer: ArrayBuffer, mode: number, start: number, version: number, count: number): JwwTape | null {
+  if (!jwwKernelTuning.kernel || start < 0 || start > buffer.byteLength) { jwwKernelTuning.last = 'ts'; return null; }
+  try {
+    const out = withKernels((k, put) => {
+      const d = put(new Uint8Array(buffer));
+      const first = k.jww_tape(d.ptr, d.len, mode, start, version | 0, count >>> 0);
+      if (mode === 0) jwwFirstOf.set(buffer, first);
+      const n = k.jww_tape_len() >>> 0;
+      const keys = new Uint32Array(k.memory.buffer, k.jww_keys_ptr() >>> 0, n).slice();
+      const vals = new Float64Array(k.memory.buffer, k.jww_vals_ptr() >>> 0, n).slice();
+      k.jww_tape_free();
+      return { keys, vals };
+    });
+    jwwKernelTuning.last = 'kernel';
+    return out;
+  } catch (e) {
+    ParseWarn.skip('jwwTape', e);
+    jwwKernelTuning.last = 'ts';
+    return null;
+  }
+}
+/** 【追加 0.6961】見出しのテープを作ったときに部品が探した、図形のクラスの印の位置 (ファイルを部品に 2 度置かない) */
+const jwwFirstOf = new WeakMap<ArrayBuffer, number>();
+/** 【追加 0.6961】図形のクラスの印の一番前の位置 (無ければ -1)。部品が使えなければ null */
+function jwwFirstClass(buffer: ArrayBuffer): number | null {
+  if (!jwwKernelTuning.kernel) return null;
+  const known = jwwFirstOf.get(buffer);
+  if (known !== undefined) return known;
+  try {
+    return withKernels((k, put) => { const d = put(new Uint8Array(buffer)); return k.jww_first_class(d.ptr, d.len); });
+  } catch (e) {
+    ParseWarn.skip('jwwFirstClass', e);
+    return null;
+  }
+}
+// =================================================================================================
 export class JwwBinaryReader { // mathacad/reader/jww/JwwBinaryReader.java
   // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)
   declare view: DataView<any>;
@@ -96,6 +142,9 @@ export class JwwBinaryReader { // mathacad/reader/jww/JwwBinaryReader.java
   declare hdr?: JwwHeaderInfo;      // 【追加 0.1034】見出しから読んだもの (線色の線幅・線種)
   declare lastFlag?: number;        // 【追加 0.1263】直前に読んだ図形の属性のフラグ (CData の m_sFlg。文字の 0x20 は縦字)
   declare d25?: Jww25dLabel[];      // 【追加 0.4303】2.5D の文字 (フラグ 0x8000) の始点と中身 (図形の一覧の分だけ。JwwReader.readBody)
+  declare tape: Uint32Array | null;   // 【追加 0.6961】rust/kernels (jww.rs) が先に読んだ所の鍵 (位置 × 8 + 種類) の並び。合わなくなったら null (以後はファイルから読む)
+  declare tapeVals: Float64Array;      // 【追加 0.6961】その値
+  declare ti: number;                  // 【追加 0.6961】テープの次の組の番号
   // -------------------------------------------------------------------------------------------------
   constructor(buffer: ArrayBuffer, enc: 'cp932' | 'utf-8' = 'cp932') {
     this.view = new DataView(buffer);
@@ -104,6 +153,20 @@ export class JwwBinaryReader { // mathacad/reader/jww/JwwBinaryReader.java
     this.ev = { nonAscii: 0, utf8Valid: 0, seq: 0, anomalies: 0 };
     this.layerKeys = [];
     this.layerGroupOf = new Map();
+    this.tape = null;
+    this.tapeVals = EMPTY_VALS;
+    this.ti = 0;
+  }
+  /** 【追加 0.6961】部品 (rust/kernels の jww_tape) が先に読んだ値を使う。null ならファイルから読む */
+  useTape(t: JwwTape | null) {
+    this.tape = t ? t.keys : null;
+    this.tapeVals = t ? t.vals : EMPTY_VALS;
+    this.ti = 0;
+  }
+  /** 【追加 0.6961】テープが今の読みに合わない (i が終わりより前なら食い違い。部品の読みと TypeScript の読みが違う所) */
+  dropTape(i: number) {
+    if (this.tape && i < this.tape.length) jwwKernelTuning.missed++;
+    this.tape = null;
   }
   /** 【追加 0.1033】図形のレイヤの名前。見出しの名前が無ければ 16 進の番号だけ (0.1032 までは G0-L1 の形) */
   layerKey(g: number, l: number) {
@@ -131,25 +194,51 @@ export class JwwBinaryReader { // mathacad/reader/jww/JwwBinaryReader.java
     return v;
   }
   // -------------------------------------------------------------------------------------------------
+  // 【変更 0.6961】テープの次の組が今の位置と種類 (1 BYTE・2 WORD・3 DWORD・4 実数) に合えばその値を使う (部品が同じ所を同じに読んだ値)。
+  //   合わなければテープをやめてファイルから読む (どこで食い違っても値は同じ。ファイルの終わりの例外もこれまでどおり)
   readUByte() {
+    const t = this.tape;
+    if (t) {
+      const i = this.ti;
+      if (t[i] === this.pos * 8 + 1) { this.ti = i + 1; this.pos += 1; return this.tapeVals[i]; }
+      this.dropTape(i);
+    }
     const v = this.view.getUint8(this.pos);
     this.pos += 1;
     return v;
   }
   // -------------------------------------------------------------------------------------------------
   readWord() {
+    const t = this.tape;
+    if (t) {
+      const i = this.ti;
+      if (t[i] === this.pos * 8 + 2) { this.ti = i + 1; this.pos += 2; return this.tapeVals[i]; }
+      this.dropTape(i);
+    }
     const v = this.view.getUint16(this.pos, true);
     this.pos += 2;
     return v;
   }
   // -------------------------------------------------------------------------------------------------
   readDword() {
+    const t = this.tape;
+    if (t) {
+      const i = this.ti;
+      if (t[i] === this.pos * 8 + 3) { this.ti = i + 1; this.pos += 4; return this.tapeVals[i]; }
+      this.dropTape(i);
+    }
     const v = this.view.getInt32(this.pos, true);
     this.pos += 4;
     return v;
   }
   // -------------------------------------------------------------------------------------------------
   readDouble() {
+    const t = this.tape;
+    if (t) {
+      const i = this.ti;
+      if (t[i] === this.pos * 8 + 4) { this.ti = i + 1; this.pos += 8; return this.tapeVals[i]; }
+      this.dropTape(i);
+    }
     const v = this.view.getFloat64(this.pos, true);
     this.pos += 8;
     return v;
@@ -393,11 +482,15 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
       }
     }
     reader.setPosition(basePos + 16 * 148);
-    let entityStart = -1;
-    for (const cn of ["CDataSen", "CDataMoji", "CDataEnko", "CDataTen", "CDataBlock", "CDataSolid", "CDataSunpou"]) {
-      reader.setPosition(0);
-      const pos = reader.findMfcClassTag(cn);
-      if (pos > 0 && (entityStart === -1 || pos < entityStart)) entityStart = pos;
+    // 【変更 0.6961】図形のクラスの印を探すのは部品 (rust/kernels の jww_first_class)。使えなければこれまでの TypeScript
+    let entityStart = jwwFirstClass(buffer);
+    if (entityStart === null) {
+      entityStart = -1;
+      for (const cn of ["CDataSen", "CDataMoji", "CDataEnko", "CDataTen", "CDataBlock", "CDataSolid", "CDataSunpou"]) {
+        reader.setPosition(0);
+        const pos = reader.findMfcClassTag(cn);
+        if (pos > 0 && (entityStart === -1 || pos < entityStart)) entityStart = pos;
+      }
     }
     // 【追加 0.1033】版 700 で見出しを終わりまで読めたら、そこが図形の一覧 (ezjww と同じ)。件数のあとが新しいクラスの印 (FF FF) か、
     //   件数が 0 のときだけ使う。図形の無い図面はクラスの印を探しても見つからないか、部分図の中の印を見つけてしまう。
@@ -724,6 +817,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
    */
   static readBody(reader: JwwBinaryReader, version: number, entityCount: number, hidden: Set<string>, withImages: boolean) {
     const mfc = new MfcClassTracker();
+    reader.useTape(jwwTape(reader.view.buffer as ArrayBuffer, 1, reader.position(), version, entityCount));   // 【追加 0.6961】図形・部分図・画像の一覧は部品が先に読む
     let entities: CadEntity[] = [];
     const blocks: Record<string, CadBlock> = {};
     let listDone = true;   // 【追加 0.1031】図形の一覧を終わりまで読めたか (読めなければ後ろの部分図・画像の場所が分からない)
@@ -757,6 +851,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     const blocksDone = JwwReader.parseBlockDefinitions(reader, mfc, blocks, version);
     // 【追加 0.1031】画像。版 700 からは部分図の後ろに同梱の画像ファイルが続く。画像を置く「^@BM」の文字は枠に替え、本体は表示のときに描く
     const images = version >= 700 && listDone && blocksDone && withImages ? JwwReader.readImageList(reader) : [];
+    reader.useTape(null);
     const rasters = JwwReader.placeImages(entities, blocks, images);
     JwwReader.applyTextHeightCorrection(entities, blocks);
     const expanded = [];
@@ -862,6 +957,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     const info: JwwHeaderInfo = { colors: null, layerNames: [], groupNames: [], end: -1, ev: { nonAscii: 0, utf8Valid: 0, seq: 0, anomalies: 0 }, lineTypes: {}, lineTypeNames: {} };
     try {
       const r = new JwwBinaryReader(buffer, enc);
+      r.useTape(jwwTape(buffer, 0, 0, 0, 0));   // 【追加 0.6961】
       r.setPosition(8);
       const ver = r.readDword();
       r.readCString(true);                              // ファイルメモ (図形の一覧の側で読み、証拠に数える)
@@ -1679,6 +1775,8 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     // 【追加 0.475】升目が多すぎるとき (遠く離れた図形が 1 つあるなど) は割り付けない (呼び出し側がモデル空間に残す)。
     // 0.474 までは升目の数 (離れた距離の 2 乗) × 図形の数だけ調べ、(1e6, 1e6) の線 1 本で 1 分を超えた
     if (!((iMax - iMin + 1) * (jMax - jMin + 1) <= 400)) return [];
+    // 【追加 0.6961】升目の番号が 2^53 を超える遠い図形 (座標が 1e18 mm を超える壊れた値) では i++ で番号が変わらず止まっていた。番号は安全な整数 (2^53 未満) だけ
+    if (![iMin, iMax, jMin, jMax].every(Number.isSafeInteger)) return [];
     for (let j = jMax; j >= jMin; j--) {
       for (let i = iMin; i <= iMax; i++) {
         const pMinX = i * paperW - paperW / 2,
