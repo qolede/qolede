@@ -562,7 +562,7 @@ export class MapOverlay {
     const s = map.getSize();
     const c = map.getCenter();
     const cx = mercX(c.lng) - this.m0[0], cy = mercY(c.lat) - this.m0[1];
-    const k = 256 * Math.pow(2, map.getZoom()) / (2 * Math.PI * R_MERC);
+    const k = 256 * 2 ** map.getZoom() / (2 * Math.PI * R_MERC);
     tg.render(cx, cy, k, s.x, s.y, this.alpha);
   }
   dispose() {

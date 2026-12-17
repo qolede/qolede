@@ -332,7 +332,7 @@ export function sortFolderFileChildren(nodes: TreeDataNode[], mode: FileOrderMod
   if (mode === 'scan') return nodes;
   const cmp = comparatorFor(mode);
   const sortList = (list: TreeDataNode[]): TreeDataNode[] => {
-    const out = list.map(n => (n.children?.length) ? Object.assign({}, n, { children: sortList(n.children) }) : n);
+    const out = list.map(n => (n.children?.length) ? { ...n, children: sortList(n.children) } : n);
     const slots: number[] = [];
     const files: Entry[] = [];
     out.forEach((n, i) => { if (isFileNode(n)) { slots.push(i); files.push({ n, i, m: metaOf(n.id) }); } });

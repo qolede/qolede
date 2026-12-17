@@ -97,7 +97,7 @@ const pEN = (el: Element | null): P2 | null => {
 };
 const niceStep = (raw: number) => {
   if (!(raw > 0)) return 1;
-  const e = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / e;
+  const e = 10 ** Math.floor(Math.log10(raw)), f = raw / e;
   return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * e;
 };
 /** 【追加 0.3392】測点の文字。付け替えがあり値が変わるときは内部の測点も添える */
@@ -105,7 +105,7 @@ const staText = (a: { eqs: StaEq[] }, s: number, d: number) => {
   const v = displaySta(a.eqs, s);
   return Math.abs(v - s) > 1e-9 ? fmt(v, d) + ' m (内部 ' + fmt(s, d) + ' m)' : fmt(s, d) + ' m';
 };
-const fmt = (n: number, d = 3) => (Math.abs(n) < Math.pow(10, -d) / 2 ? 0 : n).toLocaleString('ja-JP', { maximumFractionDigits: d, minimumFractionDigits: 0 });   // -0 は 0 と出す
+const fmt = (n: number, d = 3) => (Math.abs(n) < 10 ** (-d) / 2 ? 0 : n).toLocaleString('ja-JP', { maximumFractionDigits: d, minimumFractionDigits: 0 });   // -0 は 0 と出す
 const el = (tag: string, attrs: Record<string, string | number>, parent?: Element, text?: string) => {
   const e = document.createElementNS(NS, tag);
   for (const k of Object.keys(attrs)) e.setAttribute(k, String(attrs[k]));

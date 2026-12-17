@@ -353,7 +353,7 @@ function fmtNumber(v: number, sec: NfNumSection, abs: boolean, width?: number) {
     for (const t of T) if (t.t === 'lit') out += t.s; else if (t.t === 'gen') out += general(abs ? Math.abs(v) : v, width);
     return (v < 0 && !abs ? '-' : '') + out;
   }
-  let x = v * Math.pow(100, sec.pct) / Math.pow(1000, sec.scale);
+  let x = v * 100 ** sec.pct / 1000 ** sec.scale;
   const neg = x < 0 && !abs;
   x = Math.abs(x);
   if (sec.frac) { const fr = fmtFraction(x, sec); return (neg && !fr.zero ? '-' : '') + fr.text; }
@@ -362,13 +362,13 @@ function fmtNumber(v: number, sec: NfNumSection, abs: boolean, width?: number) {
     const intPh = T.slice(0, sec.dotAt >= 0 ? sec.dotAt : sec.expAt).filter(t => t.t === 'd').length || 1;
     let e = x === 0 ? 0 : Math.floor(Math.log10(x));
     if (intPh > 1) e = Math.floor(e / intPh) * intPh; else e = e - (intPh - 1);
-    let m = x === 0 ? 0 : x / Math.pow(10, e);
+    let m = x === 0 ? 0 : x / 10 ** e;
     // 丸めで 10 になったら繰り上げる
     // 【修正 0.952】工学表記 (##0.0E+0) では指数を intPh ずつ動かす。0.951 までは 1 つだけ動かし、999960 が 100.0E+4 になった (Excel は 1.0E+6)
     // 【変更 0.1391】繰り上がりは、後で数字にするときと同じ 15 桁の十進の丸めで見る (0.95 を 0E+0 で「10E-1」と出していた。Excel は 1E+0)
     const rd = (n: number, k: number) => { const [a1, b1 = '0'] = String(Number(n.toPrecision(15))).split('e'); const sh = Math.round(Number(a1 + 'e' + (Number(b1) + k))); return Number(sh + 'e' + -k); };
-    if (rd(m, Math.min(20, sec.dec)) >= Math.pow(10, intPh)) {
-      if (intPh > 1) { m /= Math.pow(10, intPh); e += intPh; } else { m /= 10; e += 1; }
+    if (rd(m, Math.min(20, sec.dec)) >= 10 ** intPh) {
+      if (intPh > 1) { m /= 10 ** intPh; e += intPh; } else { m /= 10; e += 1; }
     }
     x = m;
     expPart = e;
@@ -532,7 +532,7 @@ function fmtFraction(x: number, sec: NfSection) {
   if (fixedDen) { den = fixedDen; nmr = Math.round(Number((Number(f.toPrecision(15)) * den).toPrecision(15))); }
   else {
     // 【修正 0.185】分母の桁は 4 桁までにする (それより多いと 1 つのセルに何秒もかかった)
-    const maxDen = Math.pow(10, Math.min(4, Math.max(1, denToks.length))) - 1;
+    const maxDen = 10 ** Math.min(4, Math.max(1, denToks.length)) - 1;
     [nmr, den] = bestFrac(f, maxDen);
   }
   // 【変更 0.700】分子と分母が同じになったときの繰り上げは、整数部の置き場があるときだけ。無ければ 1/1・8/8 のまま (仮分数)。
@@ -625,7 +625,7 @@ function fmtDate(v: number, sec: NfSection, date1904: boolean | undefined, width
   // 【修正 0.506】秒の小数を出すときも、出す桁へ先に丸める (mm:ss.0 が切り捨てになっていた)。経過時間 ([h] など) も丸めた後の値から作る
   // (1:59:59.6 を [h]:mm:ss にすると、時は切り捨て・分と秒は繰り上がりで 1:00:00 になっていた)
   const fsT = T.find(t => t.t === 'fs');
-  const rk = Math.pow(10, fsT ? Math.min(3, fsT.n || 1) : 0);
+  const rk = 10 ** (fsT ? Math.min(3, fsT.n || 1) : 0);
   const vr = Math.round(v * 86400 * rk) / rk / 86400;
   const p = parts(vr, date1904);
   const ampm = sec.hasAmpm;
@@ -687,7 +687,7 @@ function fmtDate(v: number, sec: NfSection, date1904: boolean | undefined, width
         out += db(String(Math.floor((total + 1e-6) / k)).padStart(t.n || 1, '0'));
         break;
       }
-      case 'fs': { const fn = t.n || 1; out += '.' + db(String(Math.floor(p.ms / Math.pow(10, 3 - fn))).padStart(fn, '0'), false); break; }
+      case 'fs': { const fn = t.n || 1; out += '.' + db(String(Math.floor(p.ms / 10 ** (3 - fn))).padStart(fn, '0'), false); break; }
       case 'ampm':
         out += t.f === 3 ? (H < 12 ? '午前' : '午後') : t.f === 2 ? (H < 12 ? 'AM' : 'PM') : (H < 12 ? 'A' : 'P');
         break;

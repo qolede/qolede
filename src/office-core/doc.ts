@@ -124,8 +124,7 @@ export function* docSprms6(u8: Uint8Array, p: number, end: number, table: Record
 }
 // 【追加 0.3530】日本語・韓国語・中国語の Word 95 (識別子 0xA697〜0xA699) は、111〜113 が書体の番号 (2 バイト: 欧文・和文・その他) で、
 // 114〜116 も 2 バイト (LibreOffice の Word 95 の CJK の読み方と同じ。POI の見本 Bug51944.doc の本文が LibreOffice と同じになる)
-const W6_SPRM_CJK: Record<number, [number, number]> = Object.assign({}, W6_SPRM,
-  { 111: [2, 0x4A4F], 112: [2, 0x4A50], 113: [2, 0], 114: [2, 0], 115: [2, 0], 116: [2, 0] } as Record<number, [number, number]>);
+const W6_SPRM_CJK: Record<number, [number, number]> = { ...W6_SPRM, 111: [2, 0x4A4F], 112: [2, 0x4A50], 113: [2, 0], 114: [2, 0], 115: [2, 0], 116: [2, 0] };
 export function* docSprms6Cjk(u8: Uint8Array, p: number, end: number): Generator<DocSprm> { yield* docSprms6(u8, p, end, W6_SPRM_CJK); }
 /** 【追加 0.1084】バイト列を、1 バイトを 1 文字 (0〜255) にした文字列にする (コードページで読む前の形) */
 export function byteText(u8: Uint8Array): string {
@@ -481,8 +480,8 @@ export function readDoc(cfb: Cfb): DocModel {
   };
   const styleR = new Map<number, DocChp>();
   const rOfStyle = (istd: number) => {
-    if (styleR.has(istd)) return styleR.get(istd);
-    const R = Object.assign({}, baseR);
+    if (styleR.has(istd)) return styleR.get(istd)!;
+    const R = { ...baseR };
     for (const s of chain(istd)) if (s.chp) applyChp(R, s.chp[0], s.chp[1], tbl, tdv);
     styleR.set(istd, R);
     return R;
@@ -521,7 +520,7 @@ export function readDoc(cfb: Cfb): DocModel {
   };
   const styleP = new Map<number, DocPap>();
   const pOfStyle = (istd: number) => {
-    if (styleP.has(istd)) return styleP.get(istd);
+    if (styleP.has(istd)) return styleP.get(istd)!;
     const P: DocPap = { istd };
     for (const s of chain(istd)) if (s.pap) applyPap(P, s.pap[0], s.pap[1], tbl, tdv);
     styleP.set(istd, P);
@@ -618,7 +617,7 @@ export function readDoc(cfb: Cfb): DocModel {
   if (!w6) try { spaMap = readDocShapes(tbl, wd, pair(40), pair(50)); } catch (e) { console.warn('doc の図形:', e); }
   const buildPara = (cs: number, ce: number): DocPara => {
     const mark = props(ce);
-    const P = Object.assign({}, pOfStyle(mark ? mark.istd : 0));
+    const P = { ...pOfStyle(mark ? mark.istd : 0) };
     if (mark && mark.e > mark.s) applyPap(P, mark.s, mark.e, wd, dv);
     const R0 = rOfStyle(P.istd || 0);
     const items: DocItem[] = [];
@@ -642,10 +641,10 @@ export function readDoc(cfb: Cfb): DocModel {
       const key = cr ? cr.s : 0;
       let R = rCache.get(key);
       if (!R) {
-        R = Object.assign({}, R0);
+        R = { ...R0 };
         if (cr && cr.e > cr.s) {
           // 文字スタイル (sprmCIstd) があれば、その書式を先に当ててから直接の書式を重ねる
-          const tmp = Object.assign({}, R0);
+          const tmp = { ...R0 };
           applyChp(tmp, cr.s, cr.e, wd, dv);
           if (tmp.istdC && styles[tmp.istdC]) for (const s of chain(tmp.istdC)) if (s.chp) applyChp(R, s.chp[0], s.chp[1], tbl, tdv);
           applyChp(R, cr.s, cr.e, wd, dv);
@@ -1461,7 +1460,7 @@ export function alignGrid(blocks: DocModel['blocks']) {
         if (!cut.length) { cells.push(c); paras.push((r.cells || [])[i] || []); x = x1; return; }
         let a = x;
         [...cut, x1].forEach((b, k) => {
-          cells.push(Object.assign({}, c, { w: b - a, first: k === 0 && !c.merged, merged: k === 0 ? c.merged : true }));
+          cells.push({ ...c, w: b - a, first: k === 0 && !c.merged, merged: k === 0 ? c.merged : true });
           paras.push(k === 0 ? (r.cells || [])[i] || [] : []);
           a = b;
         });

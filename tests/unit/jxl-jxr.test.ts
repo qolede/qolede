@@ -94,7 +94,7 @@ describe.skipIf(!HAVE_FX)('JPEG XL の復号', () => {
   test('16 ビットの灰色 (箱の形) は 8 ビットの灰色の値になる', async () => {
     const img = await decodeJxlJxr(blob(bytes('gray16.jxl')));
     // imagecodecs は 16 ビットの灰色を線形 (ガンマ 1) として書く。libjxl はそれを sRGB に直して返す
-    const srgb = (v: number) => (v <= 0.0031308 ? v * 12.92 : 1.055 * Math.pow(v, 1 / 2.4) - 0.055);
+    const srgb = (v: number) => (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055);
     expect(maxDiff(img, (x, y) => { const v = Math.round(srgb((x * 1800 + y * 3) / 65535) * 255); return [v, v, v]; })).toBeLessThanOrEqual(1);
   });
 });

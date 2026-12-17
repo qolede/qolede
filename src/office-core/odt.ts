@@ -417,7 +417,7 @@ export async function readOdt(src: OdtSrc): Promise<DocModel & { stats: Record<s
   /** 段落 1 つ (text:p・text:h) を DocPara にする。label は箇条書きの記号・番号 */
   const paragraph = async (el: Element, label: string | null, lv: ListLevel | null): Promise<DocPara> => {
     const ps = paraStyle(odfAttr(el, 'style-name'));
-    const P: DocPap = Object.assign({}, ps.P);
+    const P: DocPap = { ...ps.P };
     if (lv) {
       // 箇条書きの字下げ (段落のスタイルに字下げが書いてあっても、リストの字下げが優先される)
       if (lv.indL !== null) P.indL = lv.indL;
@@ -446,7 +446,7 @@ export async function readOdt(src: OdtSrc): Promise<DocModel & { stats: Record<s
           case 'span': {
             const sn = odfAttr(c, 'style-name');
             let R2 = R;
-            if (sn) { R2 = Object.assign({}, R); applyText(st, R2, textProps(sn)); }
+            if (sn) { R2 = { ...R }; applyText(st, R2, textProps(sn)); }
             await walk(c, R2, depth + 1);
             break;
           }
@@ -537,7 +537,7 @@ export async function readOdt(src: OdtSrc): Promise<DocModel & { stats: Record<s
         lv = listLevel(st, list.style || ownList, list.level);
         // 【追加 0.953】項目の 2 つ目からの段落は、記号も番号も付けず、リストの左の字下げだけにする (番号も進めない)。0.952 までは
         // リストの字下げごと外れ、項目の外 (左端) に出た (0.952 のレビュー F-7)
-        if (list.cont) lv = lv ? Object.assign({}, lv, { indF: lv.indF !== null ? 0 : null }) : null;
+        if (list.cont) lv = lv ? { ...lv, indF: lv.indF !== null ? 0 : null } : null;
         else if (lv && lv.kind === 'bullet') label = lv.bullet;
         else if (lv && lv.kind === 'number') label = numberLabel(list.style || ownList || '', list.level, lv);
       } else if (k === 'h' && odfAttr(el, 'is-list-header') !== 'true' && !paraStyle(odfAttr(el, 'style-name')).list) {
@@ -552,7 +552,7 @@ export async function readOdt(src: OdtSrc): Promise<DocModel & { stats: Record<s
             counters.set(OUTLINE_STYLE, c);
           }
           label = numberLabel(OUTLINE_STYLE, level, olv);
-          lv = Object.assign({}, olv, { indL: null, indF: null });   // 字下げは見出しのスタイルのまま
+          lv = { ...olv, indL: null, indF: null };   // 字下げは見出しのスタイルのまま
         } else if (olv) countOnly(OUTLINE_STYLE, level);
       }
       pushPara(await paragraph(el, label, lv));

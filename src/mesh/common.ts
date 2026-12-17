@@ -120,7 +120,7 @@ export const Y_UP_TO_Z_UP: Mat4 = (() => { const m = new Float64Array(16); m[0] 
 // ------------------------------------------------------------------ colours
 export function linearToSrgb(c: number): number {
   c = Math.min(1, Math.max(0, c));
-  return c <= 0.0031308 ? c * 12.92 : 1.055 * Math.pow(c, 1 / 2.4) - 0.055;
+  return c <= 0.0031308 ? c * 12.92 : 1.055 * c ** (1 / 2.4) - 0.055;
 }
 export const DEFAULT_GREY: [number, number, number] = [0.72, 0.72, 0.72];
 

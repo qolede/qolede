@@ -114,7 +114,7 @@ export function buildClassTreeData(nativeTreeData: TreeDataNode[]): TreeDataNode
         // フォルダ表示には出る 🗺️ (参考図あり) が分類表示では消えており、
         // 0.152 で足した 📷 n (この図を参照している写真の枚数) も同じだった。
         // 印だけ付け直す。ここは buildRefIndex の後に走るので枚数が分かる。
-        node = Object.assign({}, fn, { text: meta.title + treeRefMark(meta) });
+        node = { ...fn, text: meta.title + treeRefMark(meta) };
       }
       entries.push({ node: node, values: g ? g.values.slice() : null });
     }
@@ -283,11 +283,11 @@ export function buildClassTreeData(nativeTreeData: TreeDataNode[]): TreeDataNode
       });
       if (withGroup.length > 0) {
         produced = true;
-        return Object.assign({}, n, { state: { collapsed: false }, children: buildGroups(files, hit.spec, n.id) });
+        return { ...n, state: { collapsed: false }, children: buildGroups(files, hit.spec, n.id) };
       }
     }
     if (n.children?.length) {
-      return Object.assign({}, n, { children: transform(n.children) });
+      return { ...n, children: transform(n.children) };
     }
     return n;
   });

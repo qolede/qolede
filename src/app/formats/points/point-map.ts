@@ -131,7 +131,7 @@ export class PointMap {
     const c = cv.getContext('2d');
     if (!c) return;
     const img = c.createImageData(W, H), d = img.data;
-    const scale = 256 * Math.pow(2, map.getZoom()), E = Math.PI * R;
+    const scale = 256 * 2 ** map.getZoom(), E = Math.PI * R;
     const o = map.getPixelBounds().min;
     if (!o) return;
     const r = this.size, mx = this.mx, my = this.my, rgb = this.rgb;

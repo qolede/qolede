@@ -79,7 +79,7 @@ export function rampRgb(t: number): [number, number, number] {
 /** 目盛りに使う切りのよい間隔 (範囲を 4〜8 に分ける) */
 export function niceTick(range: number): number {
   if (!(range > 0)) return 1;
-  const raw = range / 5, p = Math.pow(10, Math.floor(Math.log10(raw))), m = raw / p;
+  const raw = range / 5, p = 10 ** Math.floor(Math.log10(raw)), m = raw / p;
   return (m < 1.5 ? 1 : m < 3.5 ? 2 : m < 7.5 ? 5 : 10) * p;
 }
 

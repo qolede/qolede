@@ -348,7 +348,7 @@ export const GeoMap = {
     for (const [name, o] of objs) {
       const list = o && o.type === 'GeometryCollection' && Array.isArray(o.geometries) ? o.geometries : [o];
       for (const g of list) {
-        const props: Record<string, unknown> = Object.assign({}, g && g.properties && typeof g.properties === 'object' ? g.properties : {});
+        const props: Record<string, unknown> = { ...(g && g.properties && typeof g.properties === 'object' ? g.properties : {}) };
         if (g && g.id !== undefined) props.id = g.id;
         if (objs.length > 1) props['オブジェクト'] = name;
         features.push({ type: 'Feature', properties: props, geometry: geom(g) });

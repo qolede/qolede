@@ -253,7 +253,7 @@ const docxFlow = {
     const sid = ooxmlAttr(ooxmlChild(pPr, 'pStyle'), 'val') || this.defParaStyle;
     const isDef = sid === this.defParaStyle;
     // 表のスタイルは「標準」段落スタイルより強く、他の段落スタイルより弱い (Word と同じ)
-    let P = isDef ? Object.assign({}, this.defP, this.styleP(sid), ctx.tblP || {}) : Object.assign({}, this.defP, ctx.tblP || {}, this.styleP(sid));
+    let P = isDef ? { ...this.defP, ...this.styleP(sid), ...ctx.tblP } : { ...this.defP, ...ctx.tblP, ...this.styleP(sid) };
     const dir = readPPr(pPr, {});
     const numId = dir.numId !== undefined ? dir.numId : P.numId;
     const ilvl = dir.ilvl !== undefined ? dir.ilvl : (P.ilvl || 0);
@@ -266,11 +266,11 @@ const docxFlow = {
       }
     }
     P = readPPr(pPr, P);
-    const baseR = isDef ? Object.assign({}, this.defR, this.styleR(sid), ctx.tblR || {}) : Object.assign({}, this.defR, ctx.tblR || {}, this.styleR(sid));
+    const baseR = isDef ? { ...this.defR, ...this.styleR(sid), ...ctx.tblR } : { ...this.defR, ...ctx.tblR, ...this.styleR(sid) };
     return { sid, P, baseR, numInfo };
   },
   charPt() {
-    if (this._charPt === undefined) this._charPt = this.szOf(Object.assign({}, this.defR, this.styleR(this.defParaStyle)));
+    if (this._charPt === undefined) this._charPt = this.szOf({ ...this.defR, ...this.styleR(this.defParaStyle) });
     return this._charPt;
   },
   // 段落の書式 (書体・大きさ・行の高さ・字下げ・揃え・前後の空き・枠線・網かけ) を要素の CSS に入れる
@@ -353,7 +353,7 @@ const docxFlow = {
     if (numInfo) {
       const nt = this.nextNumber(numInfo.numId, numInfo.ilvl);
       if (nt?.text) {
-        const nr = readRPr(nt.lvl.rPr, Object.assign({}, markR, { u: null, hl: null, shd: null }));
+        const nr = readRPr(nt.lvl.rPr, { ...markR, u: null, hl: null, shd: null });
         const s = htmlEl('span', 'ofd-num', nt.text);
         s.style.cssText = this.runCss(nr, P, ctx);
         const indF = P.indFC ? P.indFC / 100 * this.charPt() : (P.indF || 0) / TWIPS_PER_PT;
@@ -378,7 +378,7 @@ const docxFlow = {
   },
   runBase(R0: WRPr, rPr: Element | null) {
     const rs = ooxmlAttr(ooxmlChild(rPr, 'rStyle'), 'val');
-    return rs ? Object.assign({}, R0, this.styleR(rs)) : R0;
+    return rs ? { ...R0, ...this.styleR(rs) } : R0;
   },
   // 【変更 0.5381】depth: ハイパーリンク・フィールド (fldSimple) の入れ子の深さ。WORD_NEST_DEPTH より内側は読まない (ほかの入れ物は inlineKids がほどく)
   async renderInline(parent: Element | null, pb: WParaBuilder, ctx: WRenderCtx, R0: WRPr, depth = 0) {
@@ -509,7 +509,7 @@ const docxFlow = {
         }
         case 'footnoteReference': case 'endnoteReference': this.noteRef(c, pb, ctx, R, n === 'footnoteReference' ? 'fn' : 'en'); break;
         case 'footnoteRef': case 'endnoteRef':
-          if (ctx.noteNum) this.text(pb, String(ctx.noteNum), Object.assign({}, R, { va: 'superscript' }), ctx);
+          if (ctx.noteNum) this.text(pb, String(ctx.noteNum), { ...R, va: 'superscript' }, ctx);
           break;
         case 'ruby': this.ruby(c, pb, ctx, R0); break;
         case 'pgNum': if (ctx.pageNum !== undefined) this.text(pb, String(ctx.pageNum), R, ctx); break;
@@ -521,7 +521,7 @@ const docxFlow = {
   text(pb: WParaBuilder, s: string, R: WRPr, ctx: WRenderCtx) {
     if (!s) return;
     // 【追加 0.3485】hint="eastAsia" の文字 (英数字を含まないもの) は東アジアの書体を先にする (記号・かっこが和文の書体になる。I6)
-    if (R.hintEa && (R.fE || R.fET) && !/[A-Za-z0-9]/.test(s)) R = R._ea || (R._ea = Object.assign({}, R, { fA: R.fE, fAT: R.fET, fH: R.fE, fHT: R.fET, hintEa: false, _css: undefined, _ea: undefined }));
+    if (R.hintEa && (R.fE || R.fET) && !/[A-Za-z0-9]/.test(s)) R = R._ea || (R._ea = { ...R, fA: R.fE, fAT: R.fET, fH: R.fE, fHT: R.fET, hintEa: false, _css: undefined, _ea: undefined });
     if (R.eaCombine != null || R.eaVert || R.fitW) { this.textEa(pb, s, R, ctx); return; }
     if (R._css === undefined) R._css = this.runCss(R, pb.P, ctx);
     const css = R._css;
@@ -769,9 +769,9 @@ const docxFlow = {
         if (isFR && isLC) conds.push('neCell');
         if (isLR && isFC) conds.push('swCell');
         if (isLR && isLC) conds.push('seCell');
-        let cP = Object.assign({}, T.pPr), cR = Object.assign({}, T.rPr);
+        let cP = { ...T.pPr }, cR = { ...T.rPr };
         const tcPrs = T.tcPr.slice();
-        const cb = Object.assign({}, tp.borders);
+        const cb = { ...tp.borders };
         for (const k of conds) {
           const cd = T.cond.get(k);
           if (!cd) continue;
@@ -783,7 +783,7 @@ const docxFlow = {
         if (cell.tcPr) tcPrs.push(cell.tcPr);
         // セルの設定 (塗り・罫線・余白・縦位置・文字の向き)
         const tb: Record<string, WBorder | null> = {};
-        let shd = null, va = null, dirV = null, mar = Object.assign({}, tp.mar);
+        let shd = null, va = null, dirV = null, mar = { ...tp.mar };
         for (const e of tcPrs) {
           for (const b of ooxmlChildren(ooxmlChild(e, 'tcBorders'))) tb[side(b.localName)] = readBorder(b);
           const s = ooxmlChild(e, 'shd');
@@ -813,7 +813,7 @@ const docxFlow = {
           host = htmlEl('div', 'ofd-btlr');
           td.appendChild(host);
         }
-        const sub = Object.assign({}, ctx, { tblP: cP, tblR: cR, allowBreaks: false, inTable: true, flow: simpleFlow(host), prev: null, tblDepth: (ctx.tblDepth || 0) + 1 });
+        const sub = { ...ctx, tblP: cP, tblR: cR, allowBreaks: false, inTable: true, flow: simpleFlow(host), prev: null, tblDepth: (ctx.tblDepth || 0) + 1 };
         await this.renderBlocks(ooxmlChildren(cell.tc), sub);
         tr.appendChild(td);
       }
@@ -828,14 +828,14 @@ const docxFlow = {
   dctx(ctx: WRenderCtx): DmlCtx {
     return { theme: this.theme, rels: ctx.rels, media: this.media, z: this.z, defaultSz: 10.5, dgDepth: ctx.dgDepth || 0,
       defaultFont: this.theme.fonts.minorEa,
-      renderTxbx: (host: HTMLElement, content: Element | null, dgDepth?: number) => this.renderTxbx(host, content, dgDepth === undefined ? ctx : Object.assign({}, ctx, { dgDepth })) };
+      renderTxbx: (host: HTMLElement, content: Element | null, dgDepth?: number) => this.renderTxbx(host, content, dgDepth === undefined ? ctx : { ...ctx, dgDepth }) };
   },
   // テキストボックスの中身を描く。フィールドの山と流し込み先は本文と分ける
   async renderTxbx(host: HTMLElement, content: Element | null, ctx: WRenderCtx) {
     if (!content) return;
     // 【修正 0.439】フィールドの山 (fld) は本文と分ける。テキストボックスは本文と並んで描くので、共有すると
     // 中の PAGE などのフィールドの途中で、本文側が「隠れたフィールドの中」と見て後ろの字を飛ばした。
-    const sub = Object.assign({}, ctx, { allowBreaks: false, inShape: true, flow: simpleFlow(host), prev: null, tblP: null, tblR: null, fld: [] });
+    const sub = { ...ctx, allowBreaks: false, inShape: true, flow: simpleFlow(host), prev: null, tblP: null, tblR: null, fld: [] };
     await this.renderBlocks(ooxmlChildren(content), sub);
   },
   // 図 (w:drawing) を描く。行の中 (inline) か浮かせた図 (anchor) かで置き方を変え、画像・図形・グラフ・テキストボックスを出す
@@ -1020,7 +1020,7 @@ const docxFlow = {
         if (!['shape', 'rect', 'roundrect', 'oval', 'line', 'image', 'group', 'polyline'].includes(c.localName)) continue;
         const cst = vmlStyle(ooxmlAttr(c, 'style'));
         const cw = (Number(parseFloat(cst.width)) || 0) * sx, ch = (Number(parseFloat(cst.height)) || 0) * sy;
-        const sub = Object.assign({}, cst, { width: cw + 'px', height: ch + 'px' });
+        const sub = { ...cst, width: cw + 'px', height: ch + 'px' };
         const ce = await this.vmlShape(c, ctx, sub);
         if (!ce) continue;
         ce.style.left = ((Number(parseFloat(cst.left)) || 0) - (co[0] || 0)) * sx + 'px';

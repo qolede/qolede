@@ -191,7 +191,7 @@ interface PdfiumParts { script: string; wasm: Uint8Array; font: Uint8Array | nul
       for (const q of rest) {
         if (q.cmd === 'close' || q.cmd === 'cancel') { q.resolve({}); continue; }
         if (q.key && q.args && isHung(q.key, q.args.data)) { q.reject(hungError('この PDF は前に描画が止まったので、PDFium では開きません。')); continue; }
-        const args = Object.assign({}, q.args);
+        const args = { ...q.args };
         if (args.doc !== undefined) {
           if (!map.has(args.doc)) { q.reject(err); continue; }
           args.doc = map.get(args.doc);
@@ -454,7 +454,7 @@ interface PdfiumParts { script: string; wasm: Uint8Array; font: Uint8Array | nul
     async getMetadata(): Promise<{ info: Record<string, any>; metadata: object | null }> {   // metadata は pdf.js の XMP (PDFium では無し)
       this._check();
       const r: any = await call('meta', { doc: this._id });
-      const info = Object.assign({}, r.info);
+      const info = { ...r.info };
       if (r.version) info.PDFFormatVersion = r.version;
       return { info, metadata: null };
     }
@@ -563,7 +563,7 @@ interface PdfiumParts { script: string; wasm: Uint8Array; font: Uint8Array | nul
     return task;
   }
 
-  window.QdPdfium = { start, info: () => ({ running: !!worker, generation, hung: hungKeys.size, fonts: Object.assign({}, fontState) }) };
+  window.QdPdfium = { start, info: () => ({ running: !!worker, generation, hung: hungKeys.size, fonts: { ...fontState } }) };
   window.pdfjsLib = { getDocument, PDFWorker: () => {} };
   window.ensurePdfJs = () => Promise.resolve(window.pdfjsLib);
   // pdf.js ではサムネイル 1 枚ごとにワーカーを作っていた。PDFium は Worker 1 本を共用するので、

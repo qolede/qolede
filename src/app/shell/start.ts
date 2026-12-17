@@ -170,7 +170,7 @@ PdfPane.stage.addEventListener('wheel', e => {
   }
   const delta = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? r.height : 1);
   const step = Math.min(4, Math.max(1, Math.abs(delta) / 100));
-  const factor = Math.pow(WheelZoomDir.isZoomIn(delta) ? 1.16 : 1 / 1.16, step);
+  const factor = (WheelZoomDir.isZoomIn(delta) ? 1.16 : 1 / 1.16) ** step;
   PdfPane.zoom(factor, e.clientX - r.left - r.width / 2, e.clientY - r.top - r.height / 2);
 }, { passive: false });
 pdfResizeObserver.observe(PdfPane.stage);
@@ -918,7 +918,7 @@ pageEl('content-pane').addEventListener('wheel', (e) => {
   if (t.closest('#view-office') || t.closest('#view-text') || t.closest('#view-md')) {
     e.preventDefault();
     const step = Math.min(4, Math.max(1, Math.abs(e.deltaY) / 100));
-    ViewCmd.zoom(Math.pow(WheelZoomDir.isZoomIn(e.deltaY) ? 1.1 : 1 / 1.1, step));
+    ViewCmd.zoom((WheelZoomDir.isZoomIn(e.deltaY) ? 1.1 : 1 / 1.1) ** step);
   }
 }, { passive: false });   // Excel (ライブラリ) は自分で受けて止めるので、その後に回る (defaultPrevented で飛ばす)
 pageEl('content-pane').addEventListener('wheel', (e) => {
@@ -951,7 +951,7 @@ pageEl('content-pane').addEventListener('wheel', (e) => {
     if (!e.deltaY) return;   // 【追加 0.952】横だけの動き (トラックパッドの横の払い・チルトホイール・Windows の Shift + ホイール) では拡大縮小しない (いつも縮んだ)
     const step = Math.min(4, Math.max(1, Math.abs(e.deltaY) / 100));
     // 【変更 0.123】向きは WheelZoomDir (ツールバーで反転可能) に従う。CAD 側と揃える。
-    const factor = WheelZoomDir.isZoomIn(e.deltaY) ? Math.pow(1.16, step) : Math.pow(1 / 1.16, step);
+    const factor = WheelZoomDir.isZoomIn(e.deltaY) ? 1.16 ** step : (1 / 1.16) ** step;
     ImageView.zoomAt(e.clientX - rect.left, e.clientY - rect.top, factor);
   }
 }, { passive: false });
