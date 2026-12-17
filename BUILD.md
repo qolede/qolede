@@ -175,6 +175,7 @@ git commit -m "Qolédé 0.NNN: 何を変えたか"
 | formats/image/jpx | JPEG 2000 の表示 (Jpx。PDFium に包んで描く)。0.606 から |
 | formats/image/tiff-pager | TIFF の多ページのページ送り (TiffPager・TiffPageSource)。0.1007 で shell/layer-page-bars から移した |
 | formats/media/audio-view | 音声の再生 (AudioView)。0.740 から |
+| formats/media/audio-tags | 音声の方式 (周波数・チャンネル・ビット) と中に書かれた題名・録音の日時など (WAV の LIST INFO・bext、MP3 の ID3v2・ID3v1、FLAC の Vorbis コメント) を読む所 (AudioTags。「ファイルの情報」に出す)。0.6072 から |
 | formats/media/wav-adpcm | ADPCM の WAV (IMA ADPCM・Microsoft ADPCM) を 16 ビットの PCM に直して再生する所。IMA ADPCM の 1 塊は AVI と共通。0.3111 から |
 | formats/pdf/pdf-facts | PDF の簡易な確かめ (PDF/A の申告・版・暗号化・フォントの埋め込み・外を参照する動作)。0.843 から |
 | formats/pdf/pdf-facts-scan | PDF の簡易な確かめの、ファイルを読んで文字を探す所 (画面の部品を使わない。本体と Worker の両方から)。0.3781 から |
