@@ -27,6 +27,9 @@ interface JtdCellEl extends HTMLTableCellElement { _jtdCell?: JtdxCell; }   // �
 const JTD_MAX_H = 760;
 // 【追加 0.260】書式付きで読めたのに /DocumentViewStyles が無い・読めないときの用紙 (一太郎の既定値。jtd_ezpz.js と同じ)
 const JTD_PAGE = { paperMm: [210, 297], marginsMm: [30, 30, 30, 30], charsPerLine: 40, linesPerPage: 40, fontPt: 10.5 };
+// 【追加 0.6901】字送りを詰める割合。0.6550 までは 1% 詰めていた (端数の丸めで、1 行の字数ちょうどの行が折り返さないため) が、一太郎ビューアの
+// PDF と 40 文書で比べると、Qolédé の字送りが 31 文書で狭く (中央値 1.4%)、行の終わりで 1〜5 mm ずれていた。丸めの分だけ (0.1%) 詰める
+const FIT_PITCH = 0.999;
 export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() => boolean) | null | undefined, urls: JtdUrls | null | undefined, sheetNote: string) {   // 【変更 0.252】urls: 画像の URL (0.253 sheetNote: シートの説明)
   const pages: JtdPage[] = [];
   // 【追加 0.260】書式付きで読めた文書 (model.formatted) は、用紙・余白・文字の大きさ・行数を文書の設定に合わせ、
@@ -124,7 +127,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
       pg.style.setProperty('--jtd-lh', pitchMm.toFixed(2) + 'mm');   // 【変更 0.275】縦書きは (用紙の幅 − 左右の余白) ÷ 行数
       // 字送り = (用紙の幅 − 左右の余白) ÷ 1 行の字数。文字の大きさとの差を字間にして、1 行に入る字数を一太郎に近づける。
       // ぴったりにすると、端数の丸めで 1 行の字数ちょうどの行 (右寄せの日付など) が折り返すので、字送りを 1% 詰める
-      const ls = (vCharMm !== null ? vCharMm : textWMm / ps.charsPerLine) * 0.99 - ps.fontPt * 25.4 / 72;   // 【変更 0.273】段組のときは 1 段の幅 (【変更 0.1201】縦書きの段組は vCharMm)
+      const ls = (vCharMm !== null ? vCharMm : textWMm / ps.charsPerLine) * FIT_PITCH - ps.fontPt * 25.4 / 72;   // 【変更 0.273】段組のときは 1 段の幅 (【変更 0.1201】縦書きの段組は vCharMm)
       if (Math.abs(ls) < 3) pg.style.setProperty('--jtd-ls', (ls / (ps.fontPt * 25.4 / 72)).toFixed(4) + 'em');   // 【変更 0.282】文字の大きさに比例 (em)   // 半角の文字はこの半分 (CSS の .jtd-h)
       // 【追加 0.262】タブの間隔。文書にタブ位置の一覧があればその間隔、無ければ標準の文字の大きさの 4 字分
       const tab = fmTabMm > 0 ? fmTabMm : ps.fontPt * 25.4 / 72 * 4;
@@ -324,7 +327,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
   // 字下げの単位は半角の桁 (0.5em) か 1/100 mm。1 行目の位置は余白から測る
   // 【追加 0.263】タブの桁。tabPitch = 1 字の字送り (mm。--jtd-ls と同じく 1% 詰め)、tabCols = タブ位置の間隔 (半角の桁)。
   // 文書にタブ位置の一覧 (0x2A) があればその間隔を桁に直し、無ければ 4 字 (8 桁)
-  const tabPitch = ps ? textWMm / ps.charsPerLine * 0.99 : null;   // 【変更 0.273】段組のときは 1 段の幅
+  const tabPitch = ps ? textWMm / ps.charsPerLine * FIT_PITCH : null;   // 【変更 0.273】段組のときは 1 段の幅
   const tabCols = tabPitch && fmTabMm > 0 ? Math.max(1, Math.round(fmTabMm / (tabPitch / 2))) : 8;
   // 【追加 0.351】LineMark の行で改行するか。縦書きの文書では使わない (N_A4TT3_23_28_10.JTD は縦書きの 3 段組で、一太郎の 1 行は
   // 23 字。Qolédé は縦書きの段組を組まないので、23 字で改行すると 1 段に長さの 1/3 しか入らず、3 枚が 7 枚になった)
@@ -359,6 +362,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
     const el: JtdRuledEl = htmlEl('p', 'ofd-p jtd-fp');
     if (p.align === 'center' || p.align === 'right') el.style.textAlign = p.align;
     else if (p.align === 'distribute') el.classList.add('jtd-dist');   // 【追加 0.1021】均等割付 (行ヘッダの 0x24 = 3)
+    else if (wrapLines.has(p)) { el.style.textAlign = 'justify'; el.style.textAlignLast = 'justify'; }   // 【追加 0.6901】折り返した行は両端揃え
     const ind: JtdxIndent | null | undefined = p.indent;
     if (ind) {
       const u = (v: number) => ind.mm ? v / 100 + 'mm' : v / 2 + 'em';
@@ -980,6 +984,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
   // 【追加 0.351】LineMark の行で改行する段落 (lineBreak の印がある段落) は、1 行ずつの段落に分けて置く。一太郎と同じく段落の途中で
   // 次の用紙・段へ送れるようにするため (1 つの段落のままだと、用紙に入りきらない長い段落が丸ごと次の用紙へ送られる)。
   // 2 行目からは 1 行目の字下げを使わず、改ページ・罫線は 1 行目にだけ付ける
+  const wrapLines = new WeakSet<JtdxPara>();   // 【追加 0.6901】一太郎が折り返した行 (両端揃えにする)
   const lineParts = (b: JtdxPara): JtdxPara[] => {
     if (!useLineMark || !b.runs.some(r => r.lineBreak)) return [b];
     const parts: JtdxPara[] = [], ind = b.indent;
@@ -994,6 +999,9 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
     };
     for (const r of b.runs) { if (r.lineBreak) { parts.push(mk(cur, false)); cur = []; } else cur.push(r); }
     parts.push(mk(cur, true));
+    // 【追加 0.6901】最後の行でない行 (一太郎が折り返した行) は両端揃えにする。一太郎ビューアの PDF では、左揃えの段落の折り返した行の
+    // 終わりが本文の右端 (右の字下げ) にそろっていた (H23検査結果: 42〜43 字の行が 190.0 mm で終わり、Qolédé は 186.7〜187.8 mm)
+    for (let k = 0; k < parts.length - 1; k++) wrapLines.add(parts[k]);
     return parts;
   };
   // 【追加 0.393】改ページ (000C)。段組の用紙では次の段へ送る (一太郎の改段と同じ。最後の段なら次の用紙)。続けて 2 つあれば 2 段送る。
