@@ -358,7 +358,7 @@ function pickLevelValue(leaves: Element[], tags: string[]) {
     const up = t.toUpperCase();
     for (let i = 0; i < leaves.length; i++) {
       if (names[i] === up) {
-        const v = leaves[i].textContent.trim().replace(/ /g, ' ');
+        const v = leaves[i].textContent.trim().replaceAll(' ', ' ');
         if (v) return v;
       }
     }
@@ -370,7 +370,7 @@ function pickLevelValue(leaves: Element[], tags: string[]) {
     for (let i = 0; i < leaves.length; i++) {
       const nn = names[i];
       if (nn !== up && nn.includes(up)) {
-        const v = leaves[i].textContent.trim().replace(/ /g, ' ');
+        const v = leaves[i].textContent.trim().replaceAll(' ', ' ');
         if (v && (!best || nn.length < best.len)) best = { val: v, len: nn.length };
       }
     }
@@ -415,7 +415,7 @@ export interface RecordItem { tag: string; value: string; isRef: boolean; group?
 export function extractRecordItems(recordNode: ParentNode | null, actualFileName: string): RecordItem[] {
   const out: RecordItem[] = [];
   for (const leaf of recordLeaves(recordNode)) {
-    const val = (leaf.textContent || '').trim().replace(/ /g, ' ');
+    const val = (leaf.textContent || '').trim().replaceAll(' ', ' ');
     if (!val) continue;
     const upperNodeName = leaf.nodeName.toUpperCase();
     const pName = leaf.parentNode ? leaf.parentNode.nodeName.toUpperCase() : "";
@@ -529,7 +529,7 @@ export function extractFolderItems(xmlDoc: Document, deep = false): RecordItem[]
   };
   const out: RecordItem[] = [];
   for (let leaf of leaves) {
-    let val = (leaf.textContent || '').trim().replace(/ /g, ' ');
+    let val = (leaf.textContent || '').trim().replaceAll(' ', ' ');
     if (!val) continue;
     const it: RecordItem = { tag: leaf.nodeName, value: val, isRef: false };
     if (deep) {
@@ -632,13 +632,13 @@ export function extractSmartLabel(recordNode: ParentNode | null, actualFileName:
   if (ownBlock && ownBlock !== recordNode) {
     for (const leaf of leaves) {
       if (leaf.parentNode !== ownBlock) continue;
-      const v = (leaf.textContent || '').trim().replace(/ /g, ' ');
+      const v = (leaf.textContent || '').trim().replaceAll(' ', ' ');
       if (v && v !== actualFileName && leaf.nodeName.includes('日本語名') && !leaf.nodeName.includes('参考')) { foundJpnName = v; break; }
     }
   }
   for (let leaf of leaves) {
     let nName = leaf.nodeName.toUpperCase();
-    let val = leaf.textContent.trim().replace(/ /g, ' ');
+    let val = leaf.textContent.trim().replaceAll(' ', ' ');
     if (!val || val === actualFileName) continue;
     let lowerVal = val.toLowerCase();
     const exts = ['tif', 'tiff', 'jpg', 'jpeg', 'jpe', 'jfif', 'jif', 'pjpeg', 'pjp',

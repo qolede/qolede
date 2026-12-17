@@ -77,7 +77,7 @@ export function slideSvgDocument(html: string, css: string): string {
   const s = html.trim();
   const end = s.startsWith('<svg') ? s.indexOf('>') : -1;
   if (end < 0) throw new OfficeCore.OfficeError('スライドを描けませんでした (SVG になりませんでした)。');
-  const style = css ? '<style>' + css.replace(/<\//g, '<\\/').replace(/]]>/g, ']] >') + '</style>' : '';
+  const style = css ? '<style>' + css.replaceAll('</', '<\\/').replace(/]]>/g, ']] >') + '</style>' : '';
   return '<?xml version="1.0" encoding="UTF-8"?>\n' + s.slice(0, end + 1) + style + s.slice(end + 1);
 }
 

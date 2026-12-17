@@ -17,7 +17,7 @@ export interface ZipOpened { rootName: string; files: ZipFile[]; notes: string[]
 
 /** ZIP 内のパスを「/ 区切り・先頭の / なし」にそろえる。危ないもの (.. の段・ドライブ名) は null */
 export function cleanEntryPath(name: string): string | null {
-  const parts = name.replace(/\\/g, '/').split('/').filter(p => p !== '' && p !== '.');
+  const parts = name.replaceAll('\\', '/').split('/').filter(p => p !== '' && p !== '.');
   if (!parts.length) return null;
   if (parts.some(p => p === '..') || /^[A-Za-z]:$/.test(parts[0])) return null;
   return parts.join('/');

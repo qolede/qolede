@@ -24,7 +24,7 @@ const res = await page.evaluate(async () => {
     '| 左 | 中 | 右 |', '|:---|:--:|--:|', '| a | b | c |', '', '3. 三', '4. 四', '',
     '```js', 'const a = 1;', '```', '', '> 引用 **太** *斜* ~~消~~ `符`', '', '---'].join('\n');
   const dom = (h) => { const d = document.createElement('div'); d.innerHTML = h; return d; };
-  const before = dom(md.render(rich).replace(/<a href="http/g, '<a target="_blank" rel="noopener noreferrer" href="http'));
+  const before = dom(md.render(rich).replaceAll('<a href="http', '<a target="_blank" rel="noopener noreferrer" href="http'));
   const after = dom(S.sanitizeMarkdown(before.innerHTML));
   out.same = after.innerHTML === before.innerHTML;
   if (!out.same) { out.before = before.innerHTML; out.after = after.innerHTML; }

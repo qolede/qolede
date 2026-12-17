@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { root } from './assemble.mjs';
 
-const md = fs.readFileSync(path.join(root, 'docs', 'format-catalog.md'), 'utf8').replace(/\r\n/g, '\n');
+const md = fs.readFileSync(path.join(root, 'docs', 'format-catalog.md'), 'utf8').replaceAll('\r\n', '\n');
 const groups = [];
 let g = null;
 for (const line of md.split('\n')) {
@@ -24,7 +24,7 @@ for (const line of md.split('\n')) {
   g.rows.push({ ext: c[0].split(/,\s*/).filter(Boolean), name: c[1], desc: c[2], spec: c[3], url });
 }
 const fmts = groups;   // 【変更 0.912】形式の区分の表 (standard) は無くした
-const data = JSON.stringify(fmts, null, 0).replace(/\},\{"ext"/g, '},\n  {"ext"').replace(/\]\},\{"id"/g, ']},\n {"id"');
+const data = JSON.stringify(fmts, null, 0).replaceAll('},{"ext"', '},\n  {"ext"').replaceAll(']},{"id"', ']},\n {"id"');
 const file = path.join(root, 'src', 'scripts', 'format-catalog.ts');
 const src = fs.readFileSync(file, 'utf8');
 const A = '      // ==== データ (tools/format-catalog.mjs が作る。ここは直接直さない) ====\n', B = '      // ==== データここまで ====\n';

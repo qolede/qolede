@@ -39,7 +39,7 @@ for (const p of pkgs) {
   if (p.name === 'alloc-stdlib' && pkgs.some(q => q.name === 'alloc-no-stdlib')) dir = path.dirname(pkgs.find(q => q.name === 'alloc-no-stdlib').manifest_path);
   const f = FILES.map(n => path.join(dir, n)).find(x => fs.existsSync(x));
   if (!f) { console.error(p.name + ' の許諾の文が見つかりません'); process.exit(1); }
-  const text = fs.readFileSync(f, 'utf8').replace(/\r\n/g, '\n').trim() + '\n';
+  const text = fs.readFileSync(f, 'utf8').replaceAll('\r\n', '\n').trim() + '\n';
   const lic = p.license || '';
   const multi = / OR |\//.test(lic);
   const chosen = /MIT-0/.test(path.basename(f)) ? 'MIT-0' : /^LICENSE-MIT/.test(path.basename(f)) || !/BSD/.test(lic) ? 'MIT' : 'BSD-3-Clause';
@@ -52,13 +52,13 @@ for (const p of pkgs) {
   // 【追加 0.2662】encoding_rs は文字コードの表が WHATWG の Encoding Standard (BSD-3-Clause) から来ていて、その文も要る
   const wg = path.join(dir, 'LICENSE-WHATWG');
   if (fs.existsSync(wg)) {
-    const t = fs.readFileSync(wg, 'utf8').replace(/\r\n/g, '\n').trim() + '\n';
+    const t = fs.readFileSync(wg, 'utf8').replaceAll('\r\n', '\n').trim() + '\n';
     if (!groups.has(t)) groups.set(t, []);
     groups.get(t).push(p.name + ' ' + p.version + ' の中の WHATWG Encoding Standard の表 (BSD-3-Clause)');
   }
 }
 const sysroot = run('rustc', ['--print', 'sysroot']).trim();
-const stdMit = fs.readFileSync(path.join(sysroot, 'share', 'doc', 'rust', 'licenses', 'MIT.txt'), 'utf8').replace(/\r\n/g, '\n').trim() + '\n';
+const stdMit = fs.readFileSync(path.join(sysroot, 'share', 'doc', 'rust', 'licenses', 'MIT.txt'), 'utf8').replaceAll('\r\n', '\n').trim() + '\n';
 if (!groups.has(stdMit)) groups.set(stdMit, []);
 groups.get(stdMit).push('Rust の標準ライブラリ (core・alloc・std と、その中のメモリーの割り当て dlmalloc。MIT OR Apache-2.0。MIT を選ぶ。The Rust Project Contributors)');
 
@@ -75,7 +75,7 @@ if (NAME === 'sevenz') {
   if (!rec) { console.error('docs/wasm.txt に sevenz の行がありません (npm run wasm -- --only sevenz を先に)'); process.exit(1); }
   const [, bytes, , sha] = rec.split(' ');
   const zv = pkgs.find(p => p.name === 'zesven');
-  const safe = (s) => s.replace(/-->/g, '-- >').replace(/<!--/g, '< !--');
+  const safe = (s) => s.replaceAll('-->', '-- >').replaceAll('<!--', '< !--');
   const body = safe(out.slice(3).join('\n').trim()) + '\n';
   fs.writeFileSync(path.join(root, 'src', 'html', '23-sevenz-note.html'), `    <!-- =================================================================================================
      【追加 0.1193】7z 書庫 (.7z) の展開部品。フォルダの中の 7z の目次を出すとき (src/common/sevenz.ts) に初めて展開する。起動時には読まない。
@@ -98,7 +98,7 @@ if (NAME === 'xdw') {
   if (!rec) { console.error('docs/wasm.txt に xdw の行がありません (npm run wasm -- --only xdw を先に)'); process.exit(1); }
   const [, bytes, , sha] = rec.split(' ');
   const core = pkgs.find(p => p.name === 'ezpzxdw-core');
-  const safe = (s) => s.replace(/-->/g, '-- >').replace(/<!--/g, '< !--');
+  const safe = (s) => s.replaceAll('-->', '-- >').replaceAll('<!--', '< !--');
   const body = safe(out.slice(3).join('\n').trim()) + '\n';
   fs.writeFileSync(path.join(root, 'src', 'html', '23-xdw-note.html'), `    <!-- =================================================================================================
      【追加 0.2662】DocuWorks の文書 (.xdw)・バインダー (.xbd) の読み取り部品。DocuWorks のファイルを開くとき (src/app/formats/xdw/xdw-read.ts) に

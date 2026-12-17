@@ -12,7 +12,7 @@ import { MEDIABUNNY_AC3 } from '../src/common/lib-patches.mjs';
 const pkg = path.join(root, 'node_modules', '@mediabunny', 'ac3');
 const ver = JSON.parse(fs.readFileSync(path.join(pkg, 'package.json'), 'utf8')).version;
 if (ver !== MEDIABUNNY_AC3.version) throw new Error(MEDIABUNNY_AC3.name + ' の版が台帳と違います: ' + ver + ' と ' + MEDIABUNNY_AC3.version);
-const text = (p) => fs.readFileSync(p, 'utf8').replace(/\r\n/g, '\n');
+const text = (p) => fs.readFileSync(p, 'utf8').replaceAll('\r\n', '\n');
 const src = text(path.join(pkg, 'dist', 'bundles', 'mediabunny-ac3.min.mjs'));
 if (/new Function|\beval\(/.test(src)) throw new Error('拡張が eval・new Function を使っています (CSP で動かない)');
 if (/<script|<!--/i.test(src)) throw new Error('拡張に HTML の読み方を変える文字があります');
@@ -28,7 +28,7 @@ const gz = zlib.gzipSync(Buffer.from(code), { level: 9 });
 fs.writeFileSync(path.join(out, 'ac3.mjs.gz.b64.txt'), gz.toString('base64') + '\n');
 console.log('ac3/ac3.mjs.gz.b64.txt: ' + code.length.toLocaleString() + ' → gzip ' + gz.length.toLocaleString() + ' バイト');
 
-const safe = (s) => s.replace(/-->/g, '-- >').replace(/<!--/g, '< !--').trim() + '\n';
+const safe = (s) => s.replaceAll('-->', '-- >').replaceAll('<!--', '< !--').trim() + '\n';
 fs.writeFileSync(path.join(srcDir, 'html', '23-mediabunny-ac3-note.html'), `    <!-- =================================================================================================
      【追加 0.1125】AVCHD の .mts・.m2ts の音 (AC-3・E-AC-3、Dolby Digital) を読む mediabunny の拡張。その動画を開いたとき
      (src/app/formats/media/ts-remux.ts) に初めて展開する。起動時には読まない。作り方は tools/ac3-pack.mjs。

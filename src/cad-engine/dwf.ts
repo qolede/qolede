@@ -30,14 +30,11 @@ function xmlCodePoint(e: string, whole: string) {
 export function* xmlTags(s: string): Generator<XmlTag> {
   const re = /<!--[\s\S]*?-->|<\?[\s\S]*?\?>|<!\[CDATA\[[\s\S]*?\]\]>|<!DOCTYPE[^>]*>|<(\/?)([^\s/<>]+)((?:\s+[^\s=]+\s*=\s*(?:"[^"]*"|'[^']*'))*)\s*(\/?)>/g;
   const attrRe = /([^\s=]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g;
-  let m: RegExpExecArray | null;
-  while ((m = re.exec(s))) {
+  for (const m of s.matchAll(re)) {
     if (!m[2]) continue;
     const attrs: Record<string, string> = {};
     if (m[3]) {
-      attrRe.lastIndex = 0;
-      let a;
-      while ((a = attrRe.exec(m[3]))) {
+      for (const a of m[3].matchAll(attrRe)) {
         const v = unescapeXml(a[2] ?? a[3]);
         attrs[a[1]] = v;   // x:Key はこの形で引く
         // 実物の manifest は dwf:role・dwf:href と接頭辞を付ける。接頭辞なしでも引けるようにする
@@ -214,10 +211,10 @@ function readStream(u: Uint8Array, kind: string) {
 class Archive {
   map = new Map<string, ZipEntry>();
   buffer: ArrayBuffer;   // 【変更 0.3751】constructor の引数のプロパティをやめた (erasableSyntaxOnly、K6)
-  constructor(buffer: ArrayBuffer) { this.buffer = buffer; for (const e of ZipReader.listEntries(buffer)) this.map.set(e.name.replace(/\\/g, '/').replace(/^\.?\//, '').toLowerCase(), e); }
-  has(name: string) { return this.map.has(name.replace(/\\/g, '/').replace(/^\.?\//, '').toLowerCase()); }
+  constructor(buffer: ArrayBuffer) { this.buffer = buffer; for (const e of ZipReader.listEntries(buffer)) this.map.set(e.name.replaceAll('\\', '/').replace(/^\.?\//, '').toLowerCase(), e); }
+  has(name: string) { return this.map.has(name.replaceAll('\\', '/').replace(/^\.?\//, '').toLowerCase()); }
   async read(name: string) {
-    const e = this.map.get(name.replace(/\\/g, '/').replace(/^\.?\//, '').toLowerCase());
+    const e = this.map.get(name.replaceAll('\\', '/').replace(/^\.?\//, '').toLowerCase());
     if (!e) throw new FormatError('書庫の中にありません: ' + name);
     // 【修正 0.948】書庫の中の 1 件は W2D の展開と同じ上限まで (0.946 までは ZIP の 1 GB だけだった)
     return ZipReader.extract(this.buffer, e, 0, W2D_EXPANDED_BYTES);
@@ -329,7 +326,7 @@ export function xpsColor(s: string | undefined): number[] | null {
   if (!s) return null;
   const m = /^#([0-9a-fA-F]{6,8})$/.exec(s.trim());
   if (m) {
-    const h = m[1], has = h.length === 8, n = (i: number) => parseInt(h.substr(i, 2), 16);
+    const h = m[1], has = h.length === 8, n = (i: number) => parseInt(h.slice(i, i + 2), 16);
     return has ? [n(2), n(4), n(6), n(0)] : [n(0), n(2), n(4), 255];
   }
   const sc = /^sc#\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:[,\s]+([\d.]+))?/.exec(s.trim());

@@ -14,7 +14,7 @@ import { DRACO } from '../src/common/lib-patches.mjs';
 const pkg = path.join(root, 'node_modules', 'draco3dgltf');
 const ver = JSON.parse(fs.readFileSync(path.join(pkg, 'package.json'), 'utf8')).version;
 if (ver !== DRACO.version) throw new Error(DRACO.name + ' の版が台帳と違います: ' + ver + ' と ' + DRACO.version);
-const text = (p) => fs.readFileSync(p, 'utf8').replace(/\r\n/g, '\n');
+const text = (p) => fs.readFileSync(p, 'utf8').replaceAll('\r\n', '\n');
 const glue0 = text(path.join(pkg, 'draco_decoder_gltf_nodejs.js'));
 const wasm = fs.readFileSync(path.join(pkg, 'draco_decoder_gltf.wasm'));
 if (!/var DracoDecoderModule=/.test(glue0) || !/typeof exports==="object"&&typeof module==="object"\?\(module\.exports=DracoDecoderModule/.test(glue0)) throw new Error('接続の JS の形が想定と違います');
@@ -33,7 +33,7 @@ const pack = (name, buf) => {
 pack('draco.glue.gz.b64.txt', Buffer.from(glue));
 pack('draco.wasm.gz.b64.txt', wasm);
 
-const safe = (s) => s.replace(/-->/g, '-- >').replace(/<!--/g, '< !--').trim() + '\n';
+const safe = (s) => s.replaceAll('-->', '-- >').replaceAll('<!--', '< !--').trim() + '\n';
 const lic = safe(text(path.join(root, 'tools', 'licenses', 'draco-LICENSE')));
 fs.writeFileSync(path.join(srcDir, 'html', '23-draco-note.html'), `    <!-- =================================================================================================
      【追加 0.1423】glTF の Draco 圧縮 (KHR_draco_mesh_compression) を戻す部品。その glTF を開いたとき (src/mesh/draco.ts、3D メッシュの Worker の中)

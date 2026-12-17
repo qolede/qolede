@@ -5,7 +5,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { root } from './assemble.mjs';
 
-const target = process.argv[2].replace(/\\/g, '/');
+const target = process.argv[2].replaceAll('\\', '/');
 let out = '';
 try { execFileSync(process.execPath, [path.join(root, 'node_modules/typescript/bin/tsc'), '-p', path.join(root, 'tsconfig.json'), '--pretty', 'false', '--strictNullChecks'], { encoding: 'utf8', maxBuffer: 1 << 27 }); }
 catch (e) { out = (e.stdout || '') + (e.stderr || ''); }

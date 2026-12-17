@@ -455,7 +455,7 @@ async function udfList(read: Reader, size: number, limit: number): Promise<DiscL
       const nameB = data.subarray(p + 38 + liu, p + 38 + liu + lfi);
       p += (38 + liu + lfi + 3) & ~3;
       if (ch & 0x0C) continue;   // 消したもの (4)・親 (8)
-      const name = ostaName(nameB).replace(/\//g, '_');
+      const name = ostaName(nameB).replaceAll('/', '_');
       if (!name) continue;
       const path = prefix ? prefix + '/' + name : name;
       if (out.items.length >= limit) { out.omitted++; continue; }

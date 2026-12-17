@@ -54,11 +54,11 @@ export function p21DecodeStepString(s: string, iso = false, bs = false) {
     } else if (s.startsWith("\\X\\", i) && i + 5 <= s.length && /^[0-9A-Fa-f]{2}$/.test(s.substring(i + 3, i + 5))) {
       sb += String.fromCharCode(parseInt(s.substring(i + 3, i + 5), 16));
       i += 5;
-    } else if (s.charAt(i) === "'" && i + 1 < s.length && s.charAt(i + 1) === "'") {
+    } else if (s[i] === "'" && i + 1 < s.length && s[i + 1] === "'") {
       sb += "'";
       i += 2;
     } else {
-      sb += s.charAt(i);
+      sb += s[i];
       i++;
     }
   }

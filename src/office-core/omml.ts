@@ -43,8 +43,7 @@ function runText(text: string, sty: string | null, nor: boolean): MNode[] {
   const variant = sty === 'b' ? 'bold' : sty === 'bi' ? 'bold-italic' : null;
   // 数 (小数点を含む)・文字の並び・それ以外 1 字ずつ
   const re = /(\d+(?:\.\d+)?)|(\p{L}+)|(\s+)|([\s\S])/gu;
-  let m: RegExpExecArray | null;
-  while ((m = re.exec(text))) {
+  for (const m of text.matchAll(re)) {
     if (m[1]) out.push(node('mn', [m[1]], variant ? [['mathvariant', variant]] : []));
     else if (m[2]) {
       // 斜体の文字は 1 字ずつ (MathML の 1 字の mi は斜体)。立体 (sty=p) は sin などの名前としてまとめる

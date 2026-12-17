@@ -206,7 +206,7 @@ describe('0.1224 DXF の円弧に沿う文字 (ARCALIGNEDTEXT)', () => {
   test.skipIf(!fs.existsSync(f))('libdxfrw の dwg2dxf の書き出しは ODA の代理図形と同じく 0° から反時計回り', async () => {
     const b = fs.readFileSync(f);
     const e = (await DxfReader.parse(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer, 'a.dxf')).entities().filter(x => x instanceof CadText) as CadText[];
-    expect(e.map(t => t.txt).join('')).toBe('ARC-TEXT-TEST'.replace(/ /g, ''));
+    expect(e.map(t => t.txt).join('')).toBe('ARC-TEXT-TEST'.replaceAll(' ', ''));
     expect(ang(e[0])).toBeLessThan(4);
     // ODA の代理図形の最後の T は 51.8° (文字の幅は見積もりなので ±8°)
     expect(Math.abs(ang(e[e.length - 1]) - 53)).toBeLessThan(8);

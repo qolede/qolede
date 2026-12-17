@@ -389,6 +389,6 @@ export function proxyBytesFromDxf(codes: { code: number; value: string }[]): Uin
   const hex = parts.join('').slice(0, n * 2);
   if (!/^[0-9A-Fa-f]*$/.test(hex)) return null;
   const u = new Uint8Array(hex.length >> 1);
-  for (let k = 0; k < u.length; k++) u[k] = parseInt(hex.substr(k * 2, 2), 16);
+  for (let k = 0; k < u.length; k++) u[k] = parseInt(hex.slice(k * 2, k * 2 + 2), 16);
   return looksLikeProxyGraphics(u) ? u : null;
 }

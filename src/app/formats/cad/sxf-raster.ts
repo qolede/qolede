@@ -150,7 +150,7 @@ export const SxfRasterView = {
   },
   // 属性の欄の「ラスタ」の行だけを書き換える
   setRow(renderer: any, text: string) {
-    renderer.sxfRows = typeof renderer.sxfRows === 'string' ? renderer.sxfRows.replace(/(<span class="attr-tag">ラスタ<\/span> )[^<]*/, (_: string, h: string) => h + text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')) : renderer.sxfRows;
+    renderer.sxfRows = typeof renderer.sxfRows === 'string' ? renderer.sxfRows.replace(/(<span class="attr-tag">ラスタ<\/span> )[^<]*/, (_: string, h: string) => h + text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')) : renderer.sxfRows;
     const el = document.getElementById('overlay-attr');
     if (!el) return;
     for (const r of Array.from(el.children)) {

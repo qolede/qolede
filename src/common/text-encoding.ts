@@ -55,7 +55,7 @@ export function xmlDeclRawEncoding(head: string): string | null {
 export function encodingLabel(name: string): string {
   const n = String(name || '').trim();
   try { new TextDecoder(n); return n; } catch { /* 下の言い換えを試す */ }
-  const k = n.toLowerCase().replace(/_/g, '-');
+  const k = n.toLowerCase().replaceAll('_', '-');
   const alias: Record<string, string> = {
     'cp932': 'shift_jis', 'windows-932': 'shift_jis', 'x-ms-cp932': 'shift_jis', 'ms-932': 'shift_jis', 'ibm-943': 'shift_jis', 'sjis-open': 'shift_jis', 'sjis-win': 'shift_jis',
     'eucjp': 'euc-jp', 'ujis': 'euc-jp', 'x-eucjp': 'euc-jp', 'eucjp-ms': 'euc-jp', 'eucjp-win': 'euc-jp', 'cp51932': 'euc-jp', 'euc-jp-ms': 'euc-jp',

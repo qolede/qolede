@@ -10,7 +10,7 @@ import { buildZip } from './zip-make.mjs';
 const B = (s) => Buffer.from(s, 'utf8');
 export function mathXml(body, starmath = '') {
   return '<?xml version="1.0" encoding="UTF-8"?><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics>' + body +
-    '<annotation encoding="StarMath 5.0">' + starmath.replace(/&/g, '&amp;').replace(/</g, '&lt;') + '</annotation></semantics></math>';
+    '<annotation encoding="StarMath 5.0">' + starmath.replaceAll('&', '&amp;').replaceAll('<', '&lt;') + '</annotation></semantics></math>';
 }
 export const FORMULAS = [
   { name: '解の公式', star: 'x = {-b +- sqrt{b^2 - 4ac}} over {2a}',

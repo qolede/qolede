@@ -75,13 +75,13 @@ function readHdrl(b: Uint8Array, info: AviInfo) {
         walk(d + 4, Math.min(e, d + size), st);
         if (st.type) info.streams.push(st);
       } else if (id === 'strh' && cur && size >= 28) {
-        cur.type = fourcc(b, d); cur.handler = fourcc(b, d + 4).replace(/\0/g, '');
+        cur.type = fourcc(b, d); cur.handler = fourcc(b, d + 4).replaceAll('\0', '');
         cur.scale = u32(b, d + 20) || 1; cur.rate = u32(b, d + 24);
       } else if (id === 'strf' && cur) {
         if (cur.type === 'vids' && size >= 20) {
           cur.width = Math.abs(u32(b, d + 4) | 0); cur.height = Math.abs(u32(b, d + 8) | 0);
           const comp = u32(b, d + 16);
-          cur.compression = comp === 0 ? 'DIB' : fourcc(b, d + 16).replace(/\0/g, '');
+          cur.compression = comp === 0 ? 'DIB' : fourcc(b, d + 16).replaceAll('\0', '');
         } else if (cur.type === 'auds' && size >= 14) {
           cur.formatTag = u16(b, d); cur.channels = u16(b, d + 2); cur.sampleRate = u32(b, d + 4);
           cur.blockAlign = u16(b, d + 12); cur.bits = size >= 16 ? u16(b, d + 14) : 8;

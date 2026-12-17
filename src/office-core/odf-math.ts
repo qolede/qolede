@@ -73,8 +73,8 @@ export function cleanMath(root: Element): MNode | null {
   };
   return walk(root, 0);
 }
-const escText = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-const escAttr = (s: string) => escText(s).replace(/"/g, '&quot;');
+const escText = (s: string) => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+const escAttr = (s: string) => escText(s).replaceAll('"', '&quot;');
 export function mathString(m: MNode): string {
   const attrs = m.attrs.map(([k, v]) => ' ' + k + '="' + escAttr(v) + '"').join('') + (m.tag === 'math' ? ' xmlns="' + MATHML_NS + '"' : '');
   return '<' + m.tag + attrs + '>' + m.kids.map(k => typeof k === 'string' ? escText(k) : mathString(k)).join('') + '</' + m.tag + '>';

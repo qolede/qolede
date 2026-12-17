@@ -146,7 +146,7 @@ export const SvgLayers = {
   linksOut(doc: Document) {
     const XL = 'http://www.w3.org/1999/xlink';
     for (const im of Array.from(doc.getElementsByTagNameNS('http://www.w3.org/2000/svg', 'image'))) {
-      const href = (im.getAttribute('href') || im.getAttributeNS(XL, 'href') || '').replace(/\\/g, '/');
+      const href = (im.getAttribute('href') || im.getAttributeNS(XL, 'href') || '').replaceAll('\\', '/');
       if (href && !/^(data:|blob:|#)/i.test(href) && !/^[a-z][a-z0-9+.-]*:\/\//i.test(href) && href[0] !== '/' && !/^[a-z]:\//i.test(href)) return true;
     }
     return false;
@@ -171,7 +171,7 @@ export const SvgLayers = {
       if (!href || /^(data:|blob:|#)/i.test(href) || /^[a-z][a-z0-9+.-]*:\/\//i.test(href)) continue;
       let rel = href.split(/[?#]/)[0];
       try { rel = decodeURIComponent(rel); } catch (e) {}
-      rel = rel.replace(/\\/g, '/');
+      rel = rel.replaceAll('\\', '/');
       if (!rel || rel[0] === '/' || /^[a-z]:\//i.test(rel)) continue;   // 絶対パスは成果品の中を指せない
       let parts: string[] | null = base.slice();
       for (const seg of rel.split('/')) {

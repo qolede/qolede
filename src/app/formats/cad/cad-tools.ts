@@ -61,7 +61,7 @@ export const CadTools = {
   scaleOf(fd: FileRec | null | undefined): number {
     const v = fd?.fields ? (fd.fields.find(([t]) => /縮尺/.test(t)) || [])[1] : '';
     const m = /1\s*[:/：／]\s*([\d,]+)/.exec(String(v || ''));
-    const n = m ? Number(m[1].replace(/,/g, '')) : 0;
+    const n = m ? Number(m[1].replaceAll(',', '')) : 0;
     return n > 0 && Number.isSafeInteger(n) ? n : 0;
   },
   isSxf(r: CadRenderer | null): r is CadRenderer { return !!(r && r.fileData && /\.(p21|sfc|p2z|sfz)$/i.test(r.fileData.name)); },   // 【変更 0.1564】型を書いた (0.1563 までは any)

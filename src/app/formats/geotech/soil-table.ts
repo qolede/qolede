@@ -232,7 +232,7 @@ export const SoilTable = {
         r1.appendChild(cur);
         prev = c.group;
       } else if (cur) cur.colSpan++;
-      const th = htmlEl('th', '', c.label.replace(/_/g, ' ')) as HTMLTableCellElement;
+      const th = htmlEl('th', '', c.label.replaceAll('_', ' ')) as HTMLTableCellElement;
       th.scope = 'col';
       if (c.unit) { th.appendChild(htmlEl('br')); th.appendChild(htmlEl('span', 'sl-u', c.unit)); }
       r2.appendChild(th);
@@ -255,7 +255,7 @@ export const SoilTable = {
   // 試験のデータシート (標題・位置・各ブロック) を表にする。グラフは表にしない
   sheet(wrap: HTMLElement, root: Element): string[] {
     const title = kid(root, '標題情報');
-    const name = val(title, '試験名称') || root.localName.replace(/データシート情報$/, '').replace(/_/g, '・');
+    const name = val(title, '試験名称') || root.localName.replace(/データシート情報$/, '').replaceAll('_', '・');
     wrap.appendChild(htmlEl('h3', 'sl-title', name));
     if (title) {
       const pos = kid(title, '位置情報');
@@ -274,13 +274,13 @@ export const SoilTable = {
   },
   // データシートの 1 ブロック (見出し・名前と値・表・中のブロック) を書く
   block(parent: HTMLElement, b: SheetBlock, depth: number) {
-    if (b.title) parent.appendChild(htmlEl('h4', 'sl-sec sl-d' + Math.min(depth, 3), b.title.replace(/_/g, ' ')));
+    if (b.title) parent.appendChild(htmlEl('h4', 'sl-sec sl-d' + Math.min(depth, 3), b.title.replaceAll('_', ' ')));
     if (b.kv.length) {
       const t = htmlEl('table', 'sl-t sl-kv');
       const tb = htmlEl('tbody');
       for (const [k, v] of b.kv) {
         const tr = htmlEl('tr');
-        const th = htmlEl('th', '', k.replace(/_/g, ' ')) as HTMLTableCellElement;
+        const th = htmlEl('th', '', k.replaceAll('_', ' ')) as HTMLTableCellElement;
         th.scope = 'row';
         tr.append(th, htmlEl('td', '', v));
         tb.appendChild(tr);
@@ -292,7 +292,7 @@ export const SoilTable = {
       const t = htmlEl('table', 'sl-t');
       const thead = htmlEl('thead');
       const hr = htmlEl('tr');
-      for (const c of b.table.cols) { const th = htmlEl('th', '', c.replace(/_/g, ' ')) as HTMLTableCellElement; th.scope = 'col'; hr.appendChild(th); }
+      for (const c of b.table.cols) { const th = htmlEl('th', '', c.replaceAll('_', ' ')) as HTMLTableCellElement; th.scope = 'col'; hr.appendChild(th); }
       thead.appendChild(hr);
       const tb = htmlEl('tbody');
       for (const row of b.table.rows) {

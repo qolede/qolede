@@ -26,7 +26,7 @@ export function qoledePacks({ inline = false } = {}) {
       if (!source.endsWith('?pack')) return null;
       const file = path.resolve(path.dirname(importer || '.'), source.slice(0, -'?pack'.length));
       // id には組み立てたフォルダーからの相対の名前を使う (出力の注釈に残るので、組み立てた PC のパスを入れない)
-      return PREFIX + path.relative(process.cwd(), file).replace(/\\/g, '/') + '.js';   // 名前が .txt で終わると、文字のモジュールとして読まれる (rolldown の moduleTypes)
+      return PREFIX + path.relative(process.cwd(), file).replaceAll('\\', '/') + '.js';   // 名前が .txt で終わると、文字のモジュールとして読まれる (rolldown の moduleTypes)
     },
     load(id) {
       if (!id.startsWith(PREFIX)) return null;
@@ -38,7 +38,7 @@ export function qoledePacks({ inline = false } = {}) {
       if (inline || !build) {
         return { code: 'const s = ' + JSON.stringify(fs.readFileSync(file, 'utf8')) + ';\nexport default () => Promise.resolve(s);\n', moduleType: 'js' };
       }
-      const helper = path.resolve(import.meta.dirname, '../src/common/packs.ts').replace(/\\/g, '/');
+      const helper = path.resolve(import.meta.dirname, '../src/common/packs.ts').replaceAll('\\', '/');
       return { code: 'import { packText } from ' + JSON.stringify(helper) + ';\nexport default () => packText(' + JSON.stringify(name) + ');\n', moduleType: 'js' };
     },
   };
@@ -81,7 +81,7 @@ export function moveWorkerCode(script) {
     const id = 'qd-worker-' + (n++);
     const code = vm.runInNewContext(lit);
     if (typeof code !== 'string') throw new Error('qolede-packs: Worker の中身が文字でない: ' + js);
-    blocks += '<script type="application/octet-stream" id="' + id + '">' + JSON.stringify(code).replace(/</g, '\\u003c') + '</script>\n    ';
+    blocks += '<script type="application/octet-stream" id="' + id + '">' + JSON.stringify(code).replaceAll('<', '\\u003c') + '</script>\n    ';
     return '\nvar ' + js + ', ' + blob + ';\nfunction ' + wrapper + '(options) {\n\tif (' + js + ' === undefined) { ' + js + ' = qdWorkerCode(' + JSON.stringify(id) + '); ' + blob + ' = ' + blobExpr + '; }\n';
   });
   if (!n) return { script, blocks: '' };

@@ -22,10 +22,10 @@ export function sheetLinkTarget(loc: string): { sheet: string | null; r: number;
   let sheet: string | null = null, cell = t;
   if (bang >= 0) {
     sheet = t.slice(0, bang); cell = t.slice(bang + 1);
-    if (/^'.*'$/.test(sheet)) sheet = sheet.slice(1, -1).replace(/''/g, "'");
+    if (/^'.*'$/.test(sheet)) sheet = sheet.slice(1, -1).replaceAll('\'\'', "'");
   }
   const m = /^\$?([A-Za-z]{1,3})\$?(\d+)(?::|$)/.exec(cell);
-  if (!m) return bang >= 0 ? { sheet, r: 0, c: 0 } : { sheet: t.replace(/^'(.*)'$/, '$1').replace(/''/g, "'"), r: 0, c: 0 };   // シートの名前だけ (名前の付いた範囲もここ)
+  if (!m) return bang >= 0 ? { sheet, r: 0, c: 0 } : { sheet: t.replace(/^'(.*)'$/, '$1').replaceAll('\'\'', "'"), r: 0, c: 0 };   // シートの名前だけ (名前の付いた範囲もここ)
   let c = 0;
   for (const ch of m[1].toUpperCase()) c = c * 26 + ch.charCodeAt(0) - 64;
   return { sheet, r: Number(m[2]), c };
@@ -100,7 +100,7 @@ function decodeRef(ref: string) {
     c = c * 26 + (ch - 64);
     i++;
   }
-  const r = parseInt(s.slice(i).replace(/\$/g, ''), 10);
+  const r = parseInt(s.slice(i).replaceAll('$', ''), 10);
   return { r: Number.isFinite(r) ? r : 0, c };
 }
 // 【追加 0.651】XML Schema の boolean ("1"・"true" が真、"0"・"false" が偽、前後の空白は外す)。無い・ほかの値は既定の値 (0.630 の広範囲詳細レビューの W03)

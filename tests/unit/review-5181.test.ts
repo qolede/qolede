@@ -18,7 +18,7 @@ describe('R1 .dbf の文字の項目', () => {
   const oldCsv = (u8: Uint8Array, enc: string) => {
     const h = Dbf.head(u8), dec = new TextDecoder(enc);
     Dbf.decodeNames(h, dec);
-    const q = (s: string) => /[",\r\n]/.test(s) || /^\s|\s$/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+    const q = (s: string) => /[",\r\n]/.test(s) || /^\s|\s$/.test(s) ? '"' + s.replaceAll('"', '""') + '"' : s;
     const lines = [h.fields.map(f => q(f.name)).join(',')];
     for (let i = 0; i < h.records; i++) {
       const rec = u8.subarray(h.headerLen + i * h.recordLen, h.headerLen + (i + 1) * h.recordLen);
@@ -27,7 +27,7 @@ describe('R1 .dbf の文字の項目', () => {
         const b = rec.subarray(f.off, f.off + f.len);
         if (f.type === 'C') return q(dec.decode(b).replace(/[\0 ]+$/, ''));
         if (f.type === 'X') return q(dec.decode(b).replace(/[\0 ]+$/, '').trim());
-        return q(Array.from(b, c => String.fromCharCode(c)).join('').replace(/\0/g, '').trim());
+        return q(Array.from(b, c => String.fromCharCode(c)).join('').replaceAll('\0', '').trim());
       }).join(','));
     }
     return lines.join('\r\n') + '\r\n';
@@ -73,7 +73,7 @@ describe('R1 .dbf の文字の項目', () => {
 
 describe('R2 xlsx のシートの行を DOMParser を通さずに読む', () => {
   const NS = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
-  const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const esc = (s: string) => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
   const texts = ['測点', 'A&B', '<tag>', ' 前後 ', 'a_x000D_b', '"q"', "it's", '&#9731;', '改\n行', 'x\r\ny', '1.5', '', '  '];
   const cell = (r: () => number, ref: string | null) => {
     const k = Math.floor(r() * 10), s = r() < 0.3 ? ' s="' + Math.floor(r() * 3) + '"' : '';
@@ -83,7 +83,7 @@ describe('R2 xlsx のシートの行を DOMParser を通さずに読む', () => 
     switch (k) {
       case 0: return '<c' + at + s + ' t="s"><v>' + Math.floor(r() * 4) + '</v></c>';
       case 1: return '<c' + at + s + ' t="inlineStr"><is><t' + (r() < 0.5 ? ' xml:space="preserve"' : '') + '>' + esc(t) + '</t></is></c>';
-      case 2: return '<c' + at + s + ' t="str">' + f + '<v>' + esc(t).replace(/\r/g, r() < 0.5 ? '&#13;' : '\r') + '</v></c>';
+      case 2: return '<c' + at + s + ' t="str">' + f + '<v>' + esc(t).replaceAll('\r', r() < 0.5 ? '&#13;' : '\r') + '</v></c>';
       case 3: return '<c' + at + s + ' t="b"><v>' + (r() < 0.5 ? '1' : ' 0 ') + '</v></c>';
       case 4: return '<c' + at + s + ' t="e"><v>#N/A</v></c>';
       case 5: return '<c' + at + s + ' t="d"><v>2026-12-1' + Math.floor(r() * 10) + (r() < 0.5 ? 'T10:00:00' : '') + '</v></c>';

@@ -10,7 +10,7 @@ import ts from 'ts5';
 import { root } from './assemble.mjs';
 
 const withArgs = process.argv.includes('--args');
-const targets = new Set(process.argv.slice(2).filter(a => a !== '--args').map(f => path.resolve(root, f).replace(/\\/g, '/')));
+const targets = new Set(process.argv.slice(2).filter(a => a !== '--args').map(f => path.resolve(root, f).replaceAll('\\', '/')));
 const cfg = ts.parseJsonConfigFileContent(ts.readConfigFile(path.join(root, 'tsconfig.json'), ts.sys.readFile).config, ts.sys, root);
 const program = ts.createProgram(cfg.fileNames, { ...cfg.options, strictNullChecks: true, noEmit: true });
 const checker = program.getTypeChecker();
@@ -43,7 +43,7 @@ const lookupDecl = (n) => {
 const found = [];
 const uses = new Map();   // 宣言 → 言われた数
 for (const d of ts.getPreEmitDiagnostics(program)) {
-  if (!d.file || !targets.has(d.file.fileName.replace(/\\/g, '/'))) continue;
+  if (!d.file || !targets.has(d.file.fileName.replaceAll('\\', '/'))) continue;
   if (!CODES.has(d.code) && !(withArgs && d.code === 2345)) continue;
   const n = nodeAt(d.file, d.start, d.start + d.length);
   if (!n) { console.log('見つからない', d.file.fileName, d.start); continue; }

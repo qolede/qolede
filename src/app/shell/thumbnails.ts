@@ -1092,7 +1092,7 @@ export const TextThumb = {
       const lh = Math.round(size * 1.45);
       const x0 = M + (ln.indent || 0);
       if (ln.gap && y > M) y += ln.gap;
-      const t = String(ln.t || '').replace(/\t/g, '    ');
+      const t = String(ln.t || '').replaceAll('\t', '    ');
       if (!t) {
         if (ln.rule) { ctx.fillStyle = '#c8ccd2'; ctx.fillRect(M, y + 4, maxW, 1); y += 10; } else y += lh * 0.6;
         continue;

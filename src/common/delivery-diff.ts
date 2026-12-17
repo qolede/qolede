@@ -91,7 +91,7 @@ export function xmlDiff(textA: string, textB: string, max = 50): { lines: XmlDif
   if (!a || !b) return null;
   const multi = new Set<string>();
   for (const m of [a, b]) for (const k of m.keys()) for (let r = /\[(\d+)\]/g, x; (x = r.exec(k));) if (x[1] !== '1') multi.add(k.slice(0, x.index));
-  const show = (k: string) => k.replace(/\[1\]/g, (all, at: number) => multi.has(k.slice(0, at)) ? all : '');
+  const show = (k: string) => k.replaceAll('[1]', (all, at: number) => multi.has(k.slice(0, at)) ? all : '');
   const lines: XmlDiffLine[] = [];
   let more = 0;
   const push = (l: XmlDiffLine) => { if (lines.length < max) lines.push({ ...l, path: show(l.path) }); else more++; };

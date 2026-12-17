@@ -83,7 +83,7 @@ describe('中身の同じ写真 (photoSpecFindings)', () => {
 });
 
 describe('HTML のエスケープ (escapeHtml)', () => {
-  const old = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  const old = (s: string) => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll('\'', '&#39;');
   test('乱数の文字で前の 5 回の置き換えと同じ', () => {
     const pool = 'ab&<>"\'写真 ;#x\n　';
     for (let t = 0; t < 2000; t++) {

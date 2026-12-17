@@ -46,7 +46,7 @@ function xyz() {
   for (let j = 0; j < 80; j++) for (let i = 0; i < 100; i++) out.push((Y0 + 300 + i * 0.5).toFixed(3) + ',' + (X0 + 100 + j * 0.5).toFixed(3) + ',' + (25 + Math.hypot(i - 50, j - 40) * 0.1).toFixed(3));
   return out.join('\r\n') + '\r\n';
 }
-const files = { 'FG-GML-5338-16-17-DEM5A-20161001.xml': fgDem(), 'GRID_1M.asc': asc(), 'GRID_1M.prj': PRJ9, 'GRID_05M.txt': xyz(), 'GRID_05M.xyz': xyz().replace(/,/g, ' ') };
+const files = { 'FG-GML-5338-16-17-DEM5A-20161001.xml': fgDem(), 'GRID_1M.asc': asc(), 'GRID_1M.prj': PRJ9, 'GRID_05M.txt': xyz(), 'GRID_05M.xyz': xyz().replaceAll(',', ' ') };
 const data = Object.fromEntries(Object.entries(files).map(([n, t]) => [n, Buffer.from(t, 'utf8').toString('base64')]));
 const names = Object.keys(files);
 

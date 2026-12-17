@@ -49,7 +49,7 @@ export async function odfStandInZip(buf: ArrayBuffer, from: string): Promise<Odf
     if (!root) return null;
     const files: { name: string; data: Uint8Array }[] = [{ name: 'mimetype', data: enc.encode(to.mime) }];
     // 名前は元の大きさの文字のまま (z.names() は小文字にそろえたもの。本文の xlink:href は大文字・小文字を分ける)
-    for (const name of ZipReader.listEntries(buf).map(e => e.name.replace(/\\/g, '/').replace(/^\/+/, ''))) {
+    for (const name of ZipReader.listEntries(buf).map(e => e.name.replaceAll('\\', '/').replace(/^\/+/, ''))) {
       if (/^mimetype$/i.test(name) || name.endsWith('/')) continue;
       if (/^content\.xml$/i.test(name)) { files.push({ name, data: enc.encode(standInBody(content, from, root.pre)) }); continue; }
       if (/^META-INF\/manifest\.xml$/i.test(name)) {
@@ -153,7 +153,7 @@ export function flatOdfToZip(u8: Uint8Array): FlatOdfZip | null {
     if (!parts) return null;
     const manifest = '<?xml version="1.0" encoding="UTF-8"?>\n<manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0" manifest:version="1.3">' +
       '<manifest:file-entry manifest:full-path="/" manifest:media-type="' + mime.replace(/[<&"]/g, '') + '"/>' +
-      [...parts.parts, ...files].map(f => '<manifest:file-entry manifest:full-path="' + f.name.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;') + '" manifest:media-type="' + f.type.replace(/[<&"]/g, '') + '"/>').join('') +
+      [...parts.parts, ...files].map(f => '<manifest:file-entry manifest:full-path="' + f.name.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;') + '" manifest:media-type="' + f.type.replace(/[<&"]/g, '') + '"/>').join('') +
       '</manifest:manifest>';
     const zip = storedZip([
       { name: 'mimetype', data: enc.encode(mime) },

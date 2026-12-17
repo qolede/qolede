@@ -125,7 +125,7 @@ describe('R3 SXF の図面確認 (用紙に並べた後) の鍵の作り方を�
     }
     return { outside, small, big, shortV, dup };
   }
-  const num = (notes: { item: string; text: string }[], item: string) => { const n = notes.find(x => x.item === item); return n ? Number((/([\d,]+) 個/.exec(n.text) || ['', '0'])[1].replace(/,/g, '')) : 0; };
+  const num = (notes: { item: string; text: string }[], item: string) => { const n = notes.find(x => x.item === item); return n ? Number((/([\d,]+) 個/.exec(n.text) || ['', '0'])[1].replaceAll(',', '')) : 0; };
   test('線の端の向き・同じ所・0.01 mm 未満・NaN・レイヤ名の無い属性・円弧・円・折れ線を混ぜた 3,000 図形', () => {
     let seed = 11;
     const rnd = () => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };

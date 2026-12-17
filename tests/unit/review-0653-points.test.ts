@@ -115,7 +115,7 @@ describe('X50 PLY の見出しの終わりは end_header の行だけ', () => {
   test('コメントの中の end_header で見出しを終えない', async () => {
     const ply = 'ply\nformat ascii 1.0\nelement vertex 2\nproperty float x\nproperty float y\nproperty float z\ncomment end_header in comment\nend_header\n1 2 3\n4 5 6\n';
     expect(pts(await PointRead.read(file(ply, 'a.ply')))).toEqual([[1, 2, 3], [4, 5, 6]]);
-    const crlf = ply.replace(/\n/g, '\r\n');
+    const crlf = ply.replaceAll('\n', '\r\n');
     expect(pts(await PointRead.read(file(crlf, 'a.ply')))).toEqual([[1, 2, 3], [4, 5, 6]]);
   });
 });

@@ -13,7 +13,7 @@ import type { MeshExtras, StepFormat } from './step-read';
 
 /** フォルダの中の相対の名前 rel (a/b.bin など) を、fileData と同じフォルダから探す。無ければ null */
 function meshSibling(fileData: FileRec, rel: string): FileRec | null {
-  let name = rel.replace(/\\/g, '/');
+  let name = rel.replaceAll('\\', '/');
   try { name = decodeURIComponent(name); } catch (e) { /* % が壊れていればそのまま */ }
   name = name.replace(/^\.\//, '');
   if (!name || name.startsWith('/') || /^[a-z][a-z0-9+.-]*:/i.test(name) || name.split('/').includes('..')) return null;
@@ -35,7 +35,7 @@ function meshSibling(fileData: FileRec, rel: string): FileRec | null {
 export function meshTextureFile(fileData: FileRec, name: string): Blob | null {
   const r = meshSibling(fileData, name);
   if (r?.file) return r.file;
-  let n = name.replace(/\\/g, '/');
+  let n = name.replaceAll('\\', '/');
   try { n = decodeURIComponent(n); } catch (e) { /* % が壊れていればそのまま */ }
   const base = n.slice(n.lastIndexOf('/') + 1).trim();
   if (!base || base === n.trim() || base === '..' || base === '.') return null;

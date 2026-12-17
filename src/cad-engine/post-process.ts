@@ -123,7 +123,7 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
     // 【修正 0.209】文字列の全体が数のときだけ比べる。0.208 は parseFloat で先頭の数だけを見ていたので、
     // 近くにある「1,500」と「1,800」、「2-D13」と「2-D16」、「1:100」と「1:50」を同じ文字とみなして片方を消していた。
     const NUM = /^[-+]?(\d+(\.\d*)?|\.\d+)$/;
-    const ca = a.replace(/,/g, ''), cb = b.replace(/,/g, '');
+    const ca = a.replaceAll(',', ''), cb = b.replaceAll(',', '');
     if (!NUM.test(ca) || !NUM.test(cb)) return false;
     const valA = parseFloat(ca),
       valB = parseFloat(cb);

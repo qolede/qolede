@@ -106,7 +106,7 @@ export function dxfThumbFromTail(tail: Uint8Array, binary: boolean): CadThumbRaw
     }
     if (!hex || hex.length % 2 || /[^0-9A-Fa-f]/.test(hex)) return null;
     out = new Uint8Array(hex.length / 2);
-    for (let k = 0; k < out.length; k++) out[k] = parseInt(hex.substr(2 * k, 2), 16);
+    for (let k = 0; k < out.length; k++) out[k] = parseInt(hex.slice(2 * k, 2 * k + 2), 16);
   }
   if (out.length < 40) return null;
   if (isPng(out)) return { kind: 'png', bytes: out };

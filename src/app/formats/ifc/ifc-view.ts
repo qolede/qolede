@@ -530,7 +530,7 @@ export const IfcView = {
       const seen = new Set<number>(), hits: number[] = [];
       let over = false;
       const walk = (start: number[]) => {
-        const st = start.slice().reverse();
+        const st = start.toReversed();
         while (st.length) {
           const id = st.pop() as number;
           if (seen.has(id)) continue;

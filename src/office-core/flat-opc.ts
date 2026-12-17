@@ -33,7 +33,7 @@ export interface FlatPart { name: string; type: string; data: Uint8Array }
 
 const attrOf = (tag: string, name: string) => {
   const m = new RegExp('\\s(?:[\\w.-]+:)?' + name + '="([^"]*)"').exec(tag);
-  return m ? m[1].replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&') : '';
+  return m ? m[1].replaceAll('&quot;', '"').replaceAll('&apos;', "'").replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&') : '';
 };
 // 【変更 0.1821】base64 は common/base64 で解く (0.1820 までは atob の写し。31 回目のレビュー F1)。base64 でない字は今までどおり先に除く
 const b64 = (s: string) => base64ToBytes(s.replace(/[^A-Za-z0-9+/=]/g, ''));
@@ -74,7 +74,7 @@ export function flatOpcParts(text: string): FlatPart[] {
 /** 部品を、圧縮しない ZIP (Office Open XML の包み) にする。[Content_Types].xml は部品の種類から作る */
 export function partsToZip(parts: FlatPart[]): Uint8Array {
   const enc = new TextEncoder();
-  const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+  const esc = (s: string) => s.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;');
   const ct = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\r\n<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
     '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>' +
     parts.filter(p => p.type).map(p => '<Override PartName="/' + esc(p.name) + '" ContentType="' + esc(p.type) + '"/>').join('') + '</Types>';

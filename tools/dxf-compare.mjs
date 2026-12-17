@@ -14,7 +14,7 @@ if (!base || !dirs.length) { console.error('使い方: node tools/dxf-compare.mj
 async function bundle(repo, name) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'qd-dxf-' + name + '-'));
   const entry = path.join(dir, 'entry.ts');
-  fs.writeFileSync(entry, `export * from ${JSON.stringify(path.resolve(repo, 'src/cad-engine/index.ts').replace(/\\/g, '/'))};\n`);
+  fs.writeFileSync(entry, `export * from ${JSON.stringify(path.resolve(repo, 'src/cad-engine/index.ts').replaceAll('\\', '/'))};\n`);
   await build({ configFile: false, root: dir, logLevel: 'error', build: { outDir: path.join(dir, 'out'), minify: false, target: 'esnext', ssr: entry, rollupOptions: { output: { entryFileNames: 'cad.mjs' } } } });
   return import(pathToFileURL(path.join(dir, 'out', 'cad.mjs')).href);
 }

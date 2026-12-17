@@ -90,9 +90,9 @@ describe('ACIS (0.1089)', () => {
     check(acisWireframe(parseAcis(u)!, props()));
   });
   test('古い SAT (R14 の 106): 変換の後ろの 0・1 の数を倍率と取り違えない', () => {
-    const old = SAT.replace(/^700 0 1 0\n@7.*\n/, '106 0 1 0\n').replace(/\$-1 -1 /g, '$-1 ')
+    const old = SAT.replace(/^700 0 1 0\n@7.*\n/, '106 0 1 0\n').replaceAll('$-1 -1 ', '$-1 ')
       .replace('transform $-1 1 0 0 0 1 0 0 0 1 10 20 0 1 no_rotate no_reflect no_shear #', 'transform $-1 1 0 0 0 1 0 0 0 1 10 20 0 1 0 0 0 #')
-      .replace(/ forward @7 unknown #/g, ' 0 #');
+      .replaceAll(' forward @7 unknown #', ' 0 #');
     check(acisWireframe(parseSat(old)!, props()));
   });
   test('DXF: 3DSOLID の 1 の行 (隠した SAT) を描き、描けない立体には数えない', async () => {

@@ -46,7 +46,7 @@ const EL_NAME: Record<string, string> = { vmerge: 'vMerge', hmerge: 'hMerge', ls
 const AT_NAME: Record<string, string> = { fareast: 'eastAsia', listDefId: 'abstractNumId', ilfo: 'numId' };
 
 const KNOWN_NS: Record<string, string> = { w: W03, wx: WX, aml: AML, v: 'urn:schemas-microsoft-com:vml', o: 'urn:schemas-microsoft-com:office:office', w10: 'urn:schemas-microsoft-com:office:word', xml: 'http://www.w3.org/XML/1998/namespace' };
-const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const esc = (s: string) => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
 const camel = (s: string) => s.replace(/-([a-z])/g, (_m, c: string) => c.toUpperCase());
 
 interface Ctx {

@@ -14,7 +14,7 @@ import { OPENJPEG } from '../src/common/lib-patches.mjs';
 const pkg = path.join(root, 'node_modules', '@cornerstonejs', 'codec-openjpeg');
 const ver = JSON.parse(fs.readFileSync(path.join(pkg, 'package.json'), 'utf8')).version;
 if (ver !== OPENJPEG.version) throw new Error(OPENJPEG.name + ' の版が台帳と違います: ' + ver + ' と ' + OPENJPEG.version);
-const text = (p) => fs.readFileSync(p, 'utf8').replace(/\r\n/g, '\n');
+const text = (p) => fs.readFileSync(p, 'utf8').replaceAll('\r\n', '\n');
 const glue0 = text(path.join(pkg, 'dist', 'openjpegwasm_decode.js'));
 const wasm = fs.readFileSync(path.join(pkg, 'dist', 'openjpegwasm_decode.wasm'));
 if (!/^\s*var OpenJPEGWASM = \(\(\) => \{/.test(glue0)) throw new Error('接続の JS の頭が想定と違います');
@@ -33,7 +33,7 @@ const pack = (name, buf) => {
 pack('oj.glue.gz.b64.txt', Buffer.from(glue));
 pack('oj.wasm.gz.b64.txt', wasm);
 
-const safe = (s) => s.replace(/-->/g, '-- >').replace(/<!--/g, '< !--').trim() + '\n';
+const safe = (s) => s.replaceAll('-->', '-- >').replaceAll('<!--', '< !--').trim() + '\n';
 const lic = (n) => safe(text(path.join(root, 'tools', 'licenses', n)));
 fs.writeFileSync(path.join(srcDir, 'html', '23-openjpeg-note.html'), `    <!-- =================================================================================================
      【追加 0.1123】大きな JPEG 2000 (オルソ画像など) を、縮めた解像度で直接復号する部品。そのファイルを開いたとき

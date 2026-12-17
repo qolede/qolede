@@ -38,7 +38,7 @@ function makeJwk(o: { lines?: number[][]; arcs?: number[][]; points?: number[][]
   return new Uint8Array([...head, ...L.flat(), ...A.flat(), ...P.flat(), ...recs, ...pool, ...(o.trailing || [])]);
 }
 const sj = (s: string) => [...Buffer.from(s, 'latin1')];
-const cp932 = (hex: string) => [...Buffer.from(hex.replace(/ /g, ''), 'hex')];
+const cp932 = (hex: string) => [...Buffer.from(hex.replaceAll(' ', ''), 'hex')];
 const ents = (doc: any) => doc.entities() as any[];
 
 describe('JWK (DOS 版 Jw_cad の図形)', () => {

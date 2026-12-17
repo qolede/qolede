@@ -119,7 +119,7 @@ export const AuthList = {
     // 細別などは、その分類の最初の写真 (ファイル名の順) の順。PHOTO.XML の並びと同じになる (PhotoManager と同じ読み方)
     const coll = new Intl.Collator('ja', { numeric: true });   // 【変更 0.4541】localeCompare に言語と numeric を渡すと呼ぶたびに照合の表を作り直す (同じ並び)
     const cmpPath = (x: string, y: string) => coll.compare(String(x), String(y));
-    const norm = (v: string) => String(v).replace(/および/g, '及び');
+    const norm = (v: string) => String(v).replaceAll('および', '及び');
     const FIXED = new Set(((GROUP_SPECS.photo.order || {})['写真区分'] || []).map(norm));
     const SEP = '\u0001';
     const firstPath = new Map<string, string>(), firstSeq = new Map<string, number>();
@@ -296,7 +296,7 @@ export const AuthList = {
   cells(x: AuthRow, i: number) {
     const st = x.r ? x.r.status : '';
     const ynd = (v: boolean | null | undefined) => v === true ? '一致' : v === false ? '不一致' : '';
-    return [String(i + 1), x.path.replace(/\//g, '/\u200B'), x.r ? PhotoAuth.LABEL[st] : '…',
+    return [String(i + 1), x.path.replaceAll('/', '/\u200B'), x.r ? PhotoAuth.LABEL[st] : '…',
       x.r ? ynd(x.r.imgOk) : '', x.r ? ynd(x.r.dateOk) : '', x.r ? (x.r.shotAt || '') : '',
       x.r ? (st === 'partial' ? [[x.r.vendor, x.r.svgSoftware].filter(Boolean).join(' ') || x.r.software, x.r.note].filter(Boolean).join(' ・ ')
         : ([x.r.vendor, x.r.svgSoftware].filter(Boolean).join(' ') || x.r.software || x.r.note || '')) : ''];

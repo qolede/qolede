@@ -186,7 +186,7 @@ function lzhEntry(h: ReturnType<typeof lzhHead>, raws: (Uint8Array | null)[], na
     const nm = nb ? text(nb) : '';
     const dr = db ? text(db) : '';
     const path = (dr ? dr.replace(/\/*$/, '/') : '') + nm;
-    e.name = (path.replace(/\\/g, '/')) + (isDir && !/\/$/.test(path) ? '/' : '');
+    e.name = (path.replaceAll('\\', '/')) + (isDir && !/\/$/.test(path) ? '/' : '');
   });
   return e;
 }
@@ -316,7 +316,7 @@ async function tarEntries(total: number, read: (off: number, len: number) => Pro
     namers.push(text => {
       // pax の path は UTF-8 (決まり)。ほかは書庫ごとに決めた文字コード
       let name = pax || (longB ? text(longB) : (prefixB ? text(prefixB) + '/' : '') + text(nameB));
-      name = name.replace(/\\/g, '/');
+      name = name.replaceAll('\\', '/');
       e.dir = type === '5' || /\/$/.test(name);
       e.name = e.dir && !/\/$/.test(name) ? name + '/' : name;
     });
@@ -344,7 +344,7 @@ export function gzName(h: Uint8Array): string | null {
   if (!(flg & 8)) return null;
   const z = h.indexOf(0, p);
   if (z < 0) return null;
-  const n = nameText(h.subarray(p, z)).replace(/\\/g, '/');
+  const n = nameText(h.subarray(p, z)).replaceAll('\\', '/');
   return n.split('/').pop() || null;
 }
 /** gzip を展開する (上限つき)。DecompressionStream が無いブラウザーでは開けない */
@@ -470,7 +470,7 @@ async function sevenzEntries(u8: Uint8Array): Promise<ArchiveList> {
   const out: ArchiveList = [];
   for (let i = 0; i < items.length && out.length < ZIP_ENTRIES; i++) {
     const it = items[i];
-    const name = it.name.replace(/\\/g, '/');
+    const name = it.name.replaceAll('\\', '/');
     // フォルダは名前の末尾に / を付ける (目次の数で、tar・ZIP と同じくファイルに数えない)
     const e: ArchiveEntry = { name: it.dir && !name.endsWith('/') ? name + '/' : name, uSize: it.size, encrypted: false, mtime: it.mtime, dir: it.dir };
     if (it.encrypted) e.bad = '暗号化 (7z の合言葉は未対応)';
@@ -492,7 +492,7 @@ export async function sevenzHeads(blob: Blob, small: number): Promise<{ name: st
   const head = await sevenzHeadOnly(blob, ARCHIVE_HEAD_BYTES);
   if (!head && blob.size > small) return null;
   const items = await sevenzList(head || new Uint8Array(await blob.arrayBuffer()));
-  return items.map(it => { const n = it.name.replace(/\\/g, '/'); return { name: it.dir && !n.endsWith('/') ? n + '/' : n, dir: it.dir }; });
+  return items.map(it => { const n = it.name.replaceAll('\\', '/'); return { name: it.dir && !n.endsWith('/') ? n + '/' : n, dir: it.dir }; });
 }
 
 /** 【追加 0.4981】len バイトの 0 の Blob。1 MB の 0 の塊を並べて作る (大きな配列を取らない)。0.4980 までは new Uint8Array(len) で、
@@ -551,7 +551,7 @@ async function rarEntries(u8: Uint8Array): Promise<ArchiveList> {
   const out: ArchiveList = [];
   for (let i = 0; i < items.length && out.length < ZIP_ENTRIES; i++) {
     const it = items[i];
-    const name = (it.utf8 ? new TextDecoder().decode(it.raw) : legacy(it.raw)).replace(/\\/g, '/');
+    const name = (it.utf8 ? new TextDecoder().decode(it.raw) : legacy(it.raw)).replaceAll('\\', '/');
     const e: ArchiveEntry = { name: it.dir && !name.endsWith('/') ? name + '/' : name, uSize: it.size, encrypted: false, mtime: it.mtime, dir: it.dir };
     if (it.encrypted) e.bad = '暗号化 (RAR の合言葉は未対応)';
     else if (!it.dir) e.data = async () => {

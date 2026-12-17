@@ -81,13 +81,13 @@ try {
   check('Shift で続けて測る', /距離 140\.0 mm ・ ΔX 0\.0 mm ・ ΔY −140\.0 mm ・ 角度 270°/.test(t), t);
   await mode('info');
   t = await click(25, 25, 3, -3);
-  check('調べる: 線の画層・色', /種類 線/.test(t) && /画層 外形/.test(t) && /色 画層の色 \(ByLayer\) = 色番号 1 #ff0000/.test(t) && /ハンドル 10/.test(t), t.replace(/\n/g, ' / '));
+  check('調べる: 線の画層・色', /種類 線/.test(t) && /画層 外形/.test(t) && /色 画層の色 \(ByLayer\) = 色番号 1 #ff0000/.test(t) && /ハンドル 10/.test(t), t.replaceAll('\n', ' / '));
   t = await click(203, 102);
-  check('調べる: 文字の枠の中', /文字「測点」/.test(t) && /画層 文字/.test(t), t.replace(/\n/g, ' / '));
+  check('調べる: 文字の枠の中', /文字「測点」/.test(t) && /画層 文字/.test(t), t.replaceAll('\n', ' / '));
   t = await click(260, 5, 0, 3);
-  check('調べる: ブロックの中の線', /ブロック BLK/.test(t), t.replace(/\n/g, ' / '));
+  check('調べる: ブロックの中の線', /ブロック BLK/.test(t), t.replaceAll('\n', ' / '));
   t = await click(150, 30, 0, 2);
-  check('調べる: 円の半径', /半径 30\.0 mm ・ 直径 60\.0 mm/.test(t), t.replace(/\n/g, ' / '));
+  check('調べる: 円の半径', /半径 30\.0 mm ・ 直径 60\.0 mm/.test(t), t.replaceAll('\n', ' / '));
   if (shotFile) {
     await page.screenshot({ path: shotFile });
     await mode('coord');

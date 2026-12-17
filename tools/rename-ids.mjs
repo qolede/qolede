@@ -89,7 +89,7 @@ for (const f of touched) fs.writeFileSync(f, text.get(f));
 // 古い名前が単語として残っている所 (同じ名前の別のもの・注釈・文字列)。履歴の注釈の行は数えない
 const scan = walk(path.join(root, 'src')).concat(walk(path.join(root, 'tests')), [path.join(root, 'BUILD.md')]).filter(f => /\.(ts|js|mjs|md|html)$/.test(f) && !f.includes(`${path.sep}vendor${path.sep}`));
 for (const r of rows) {
-  const re = new RegExp('(?<![A-Za-z0-9_$])' + r.from.replace(/\$/g, '\\$') + '(?![A-Za-z0-9_$])');
+  const re = new RegExp('(?<![A-Za-z0-9_$])' + r.from.replaceAll('$', '\\$') + '(?![A-Za-z0-9_$])');
   const left = [];
   for (const f of scan) {
     const lines = fs.readFileSync(f, 'utf8').split('\n');

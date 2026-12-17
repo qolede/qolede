@@ -40,7 +40,7 @@ export const ASSIMP_MESH_FILES = {
   '3DS/test1.3ds': '9b74f3bdc7b0232a71122171a87f8651287dded70d8f6a3650403b7a2c332c7f',
 };
 /** 置き場での名前 (embedded_ascii/box.FBX と box.fbx がぶつからないように、フォルダの名前を前に付ける) */
-export const assimpLocalName = (name) => name.replace(/\//g, '_');
+export const assimpLocalName = (name) => name.replaceAll('/', '_');
 
 export async function fetchAssimpMesh() {
   for (const [name, sum] of Object.entries(ASSIMP_MESH_FILES)) {

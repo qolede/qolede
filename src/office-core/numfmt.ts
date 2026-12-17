@@ -113,9 +113,9 @@ function dbNumberText(sec: NfSection, make: (s: NfSection) => string) {
   const raw = make({ ...sec, toks });
   // 位取り: 最初の数字の並び (桁区切りを除く) を整数部として位取りにし、残りは 1 字ずつ
   const k = sec.lo && sec.dbnum === 2 ? 4 : sec.dbnum!;   // 【追加 0.3384】LibreOffice の大字は 0 を「零」と書く
-  let out = sec.place ? dbDigits(raw.replace(/\d[\d,]*/, x => dbPlace(x.replace(/,/g, ''), sec.dbnum!, true)), k)   // 【変更 0.3384】LibreOffice の書き方
-    : sec.man ? dbDigits(raw.replace(/\d[\d,]*/, x => dbMan(x.replace(/,/g, ''), sec.dbnum!)), k) : dbDigits(raw, k);
-  if (k === 4) out = out.replace(/〇/g, '零');
+  let out = sec.place ? dbDigits(raw.replace(/\d[\d,]*/, x => dbPlace(x.replaceAll(',', ''), sec.dbnum!, true)), k)   // 【変更 0.3384】LibreOffice の書き方
+    : sec.man ? dbDigits(raw.replace(/\d[\d,]*/, x => dbMan(x.replaceAll(',', ''), sec.dbnum!)), k) : dbDigits(raw, k);
+  if (k === 4) out = out.replaceAll('〇', '零');
   return out.replace(/[\uE000-\uF8FF]/g, c => lits[c.charCodeAt(0) - 0xE000] ?? c);
 }
 
@@ -453,7 +453,7 @@ function fillInt(toks: NfTok[], digits: string, thousands: boolean) {
     // 桁区切りがある書式は、数字を区切ってから先頭の置き場へまとめて置く
     const minDigits = (() => {
       let n = 0;
-      for (const t of ph.slice().reverse()) { if (t.c === '#') break; n++; }
+      for (const t of ph.toReversed()) { if (t.c === '#') break; n++; }
       return n;
     })();
     let d = digits.padStart(minDigits, '0');

@@ -17,7 +17,7 @@ const verOf = (p) => JSON.parse(fs.readFileSync(path.join(p, 'package.json'), 'u
 if (verOf(jxrPkg) !== JXRLIB_WASM.version) throw new Error('@kreijstal/jxrlib-wasm の版が台帳と違います: ' + verOf(jxrPkg) + ' と ' + JXRLIB_WASM.version);
 
 const read = (p) => fs.readFileSync(p);
-const text = (p) => fs.readFileSync(p, 'utf8').replace(/\r\n/g, '\n');
+const text = (p) => fs.readFileSync(p, 'utf8').replaceAll('\r\n', '\n');
 const jxrGlue = text(path.join(jxrPkg, 'jxrlib.mjs'));
 const jxrWasm = read(path.join(jxrPkg, 'jxrlib.wasm'));
 if (!/export default createJxrlib\s*;?\s*$/.test(jxrGlue)) throw new Error('jxrlib.mjs の末尾に export default createJxrlib がありません');
@@ -41,13 +41,13 @@ const pack = (dir, name, buf) => {
 pack('jxr', 'jxrlib.glue.gz.b64.txt', Buffer.from(jxrGlue));
 pack('jxr', 'jxrlib.wasm.gz.b64.txt', jxrWasm);
 
-const safe = (s) => s.replace(/-->/g, '-- >').replace(/<!--/g, '< !--');
+const safe = (s) => s.replaceAll('-->', '-- >').replaceAll('<!--', '< !--');
 // JPEG XL: rust/jxl の記録 (docs/wasm.txt の jxl の行) と、crate の使用許諾 (tools/jxl-licenses.mjs が書いたもの)
 const jxlRec = text(path.join(root, 'docs', 'wasm.txt')).split('\n').find(l => l.startsWith('jxl '));
 if (!jxlRec) throw new Error('docs/wasm.txt に jxl の行がありません (npm run wasm -- --only jxl を先に)');
 const [, jxlBytes, , jxlSha] = jxlRec.split(' ');
 const lockText = text(path.join(root, 'rust', 'Cargo.lock'));
-if (!new RegExp('name = "jxl-oxide"\nversion = "' + JXL_OXIDE.version.replace(/\./g, '\\.') + '"').test(lockText)) throw new Error('rust/Cargo.lock の jxl-oxide の版が台帳と違います');
+if (!new RegExp('name = "jxl-oxide"\nversion = "' + JXL_OXIDE.version.replaceAll('.', '\\.') + '"').test(lockText)) throw new Error('rust/Cargo.lock の jxl-oxide の版が台帳と違います');
 const jxlLicenses = safe(text(path.join(root, 'rust', 'jxl', 'LICENSES.txt')).replace(/^#.*\n/gm, '').trim()) + '\n';
 const jxrLicense = safe(text(path.join(jxrPkg, 'LICENSES', 'jxrlib-LICENSE')));
 

@@ -58,9 +58,9 @@ function emit(items: Item[]): string {
     void own;
     let first = true;
     for (const x of it.body) {
-      if (typeof x === 'string') { if (!first) o += x.replace(/\n  /g, '\n'); continue; }
+      if (typeof x === 'string') { if (!first) o += x.replaceAll('\n  ', '\n'); continue; }
       first = false;
-      o += '\n' + lead.replace(/^\n+/, '') + join(parent, x.pre.trim()) + ' {' + emit(x.body).replace(/\n  /g, '\n') + '}';
+      o += '\n' + lead.replace(/^\n+/, '') + join(parent, x.pre.trim()) + ' {' + emit(x.body).replaceAll('\n  ', '\n') + '}';
     }
   }
   return o;

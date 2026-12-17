@@ -58,7 +58,7 @@ export function odfTimeFraction(s: string | null | undefined): number | null {
 
 // ---- 表示形式 (number:*-style → Excel の書式記号) -----------------------------------------------
 const digits = (v: number) => (Number.isFinite(v) ? Math.max(0, Math.min(30, Math.floor(v))) : 0);   // 【追加 0.760】桁数 (0〜30)
-const quoteLit = (s: string) => s ? '"' + s.replace(/"/g, '') + '"' : '';
+const quoteLit = (s: string) => s ? '"' + s.replaceAll('"', '') + '"' : '';
 const FMT_COLORS: Record<string, string> = { '#FF0000': '[Red]', '#0000FF': '[Blue]', '#00FF00': '[Green]', '#000000': '[Black]', '#FFFFFF': '[White]', '#FFFF00': '[Yellow]', '#FF00FF': '[Magenta]', '#00FFFF': '[Cyan]' };
 /** 表示形式 1 つ (map を含まない) の書式記号。直せない要素があれば null */
 function dataStyleCode(st: Element): string | null {
@@ -584,7 +584,7 @@ export function odfFormulaText(f: string) {
     const k = p.lastIndexOf('.');
     const sheet = k > 0 ? p.slice(0, k).replace(/^\$/, '').replace(/^'(.*)'$/, '$1') : '';
     return (sheet ? sheet + '!' : '') + p.slice(k + 1);
-  }).join(':')).replace(/;/g, ',')).join('');
+  }).join(':')).replaceAll(';', ',')).join('');
 }
 // 表 1 枚を、Excel と同じ形のシート (行・列の幅・結合・リンク・図・固定した行と列) にする
 function readOdsTable(t: Element, set: OdsStyleSet, X: XfTable, mdw: number, cfg: Record<string, string>, showGrid: boolean | null, src: OdsSources): Promise<XlSheet> {

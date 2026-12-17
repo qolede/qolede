@@ -1254,7 +1254,7 @@ export class CadHatch extends CadEntity { // mathacad/model/entity/CadHatch.java
 // 【追加 0.3431】MTEXT の書式を外した字 (CadMtext・CadText の plainText)。改行しない空白 (\~) は空白に
 // MTEXT の書式を外した字 (下の CadMtext・CadText の plainText が使う)
 function mtextPlain(txt: string, h: number) {
-  return mtextParasToPlain(parseMtext(txt, decodeCadTextCodes, undefined, h)).replace(/\u00a0/g, ' ').trim();
+  return mtextParasToPlain(parseMtext(txt, decodeCadTextCodes, undefined, h)).replaceAll('\u00a0', ' ').trim();
 }
 const mtextParaCache = new WeakMap<object, { key: string; paras: MtPara[] }>();
 const mtextLineCache = new WeakMap<object, { key: string; n: number }>();   // 【追加 0.3434】範囲に使う折り返しの行の数

@@ -56,7 +56,7 @@ export const GeoDataReader = {
         case 93: i = codes.length; break;   // 格子の点 (13/23・14/24) は読まない
       }
     }
-    g.cs = (cs + last).replace(/\^J/g, '\n').replace(/\^I/g, '\t').replace(/\^ /g, '^');
+    g.cs = (cs + last).replaceAll('^J', '\n').replaceAll('^I', '\t').replaceAll('^ ', '^');
     return GeoDataReader.norm(g);
   },
   /** DWG の GEODATA の本体 (共通の見出しの後)。T は文字を読む (R2007 以降は文字の流れ)。ハンドル (所有のブロック) は読まない */

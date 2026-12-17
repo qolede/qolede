@@ -107,7 +107,7 @@ export function measureValues(kind: MeasureKind, pts: number[][], org: number[],
 
 /** 結果の一覧を CSV (BOM つきの UTF-8 で開ける文字) にする。1 行に 1 つの結果、点の座標も並べる */
 export function measureCsv(list: MeasureResult[], org: number[], unit: string): string {
-  const q = (s: string) => /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  const q = (s: string) => /[",\n\r]/.test(s) ? '"' + s.replaceAll('"', '""') + '"' : s;
   const rows = ['番号,種類,値,点 (x y z、' + unit + ')'];
   list.forEach((r, i) => {
     const v = r.values.map(([k, x]) => k + ' ' + x).join(' / ');

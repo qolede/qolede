@@ -104,7 +104,7 @@ export function isRar(h: Uint8Array): boolean {
   return false;
 }
 
-const hexBytes = (s: string) => { const u = new Uint8Array(s.length >> 1); for (let i = 0; i < u.length; i++) u[i] = parseInt(s.substr(i * 2, 2), 16); return u; };
+const hexBytes = (s: string) => { const u = new Uint8Array(s.length >> 1); for (let i = 0; i < u.length; i++) u[i] = parseInt(s.slice(i * 2, i * 2 + 2), 16); return u; };
 
 /** 目次を読む */
 export function rarList(u8: Uint8Array): Promise<RarItem[]> {

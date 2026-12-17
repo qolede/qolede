@@ -286,7 +286,7 @@ export class Dwg2007Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
       // リストの終端ではなくスキップ対象。実データ(building.dwg)で、この空エントリの
       // 直後にAcDb:Header等の本来のセクションが続くケースを確認した。
       const nameBytes = new Uint8Array(secMapData.buffer, secMapData.byteOffset + p, Number(nLen));
-      const sName = new TextDecoder('utf-16le').decode(nameBytes).replace(/\0/g, '');
+      const sName = new TextDecoder('utf-16le').decode(nameBytes).replaceAll('\0', '');
       p += Number(nLen);
       const pages = [];
       for (let k = 0; k < Number(pCnt); k++) {

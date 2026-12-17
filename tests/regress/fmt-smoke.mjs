@@ -24,7 +24,7 @@ page.on('pageerror', e => check('ページのエラー', false, e.message));
 const names = fs.readdirSync(dir), data = names.map(n => fs.readFileSync(path.join(dir, n)).toString('base64'));
 // 【追加 0.576】JPEG のラスタの見本は、その場でブラウザーに作らせる
 const jpg = await (async () => { const p = await ctx.newPage(); const u = await p.evaluate(() => { const c = document.createElement('canvas'); c.width = 80; c.height = 60; const g = c.getContext('2d'); g.fillStyle = '#c03020'; g.fillRect(0, 0, 80, 60); return c.toDataURL('image/jpeg'); }); await p.close(); return u.split(',')[1]; })();
-const jp21 = fs.readFileSync(path.join(dir, 'raster.p21'), 'latin1').replace(/R0001\.TIF/g, 'P0001.JPG');
+const jp21 = fs.readFileSync(path.join(dir, 'raster.p21'), 'latin1').replaceAll('R0001.TIF', 'P0001.JPG');
 names.push('P0001.JPG', 'photo.p21'); data.push(jpg, Buffer.from(jp21, 'latin1').toString('base64'));
 await page.exposeFunction('__qdRead', i => data[i]);
 await page.addInitScript((names) => {

@@ -136,8 +136,8 @@ export const PdfFacts = {
     // 番号 n・世代 g のオブジェクトの中身 (obj から endobj まで)。追記で同じ番号が何度も出るときは、後ろ (新しい方) を使う
     const objOf = (n: string, g: string) => {
       const re = new RegExp('(?:^|[^0-9])' + n + '\\s+' + g + '\\s+obj\\b', 'g');
-      let m: RegExpExecArray | null, at = -1;
-      while ((m = re.exec(s))) at = m.index;
+      let at = -1;
+      for (const m of s.matchAll(re)) at = m.index;
       if (at < 0) return null;
       const end = s.indexOf('endobj', at);
       return s.slice(at, end >= 0 ? end : at + 65536);
@@ -152,7 +152,7 @@ export const PdfFacts = {
       !size ? null : rot === 90 || rot === 270 ? { w: size.h, h: size.w } : size;
     // ページの木の根 (/Pages) を探す: 末尾の /Root (trailer か xref ストリームの辞書) の /Pages、無ければ /Type /Catalog の /Pages
     let rootRef: [string, string] | null = null;
-    { const re = /\/Root\s+(\d+)\s+(\d+)\s+R/g; let m: RegExpExecArray | null; while ((m = re.exec(s))) rootRef = [m[1], m[2]]; }
+    { const re = /\/Root\s+(\d+)\s+(\d+)\s+R/g; for (const m of s.matchAll(re)) rootRef = [m[1], m[2]]; }
     let catalog = rootRef ? objOf(rootRef[0], rootRef[1]) : null;
     if (!catalog) { const c = /\/Type\s*\/Catalog(?![a-zA-Z])/.exec(s); if (c) { const st = s.lastIndexOf('obj', c.index); const en = s.indexOf('endobj', c.index); catalog = s.slice(st >= 0 ? st : c.index, en >= 0 ? en : c.index + 4096); } }
     const pagesRef = catalog ? refOf(catalog, 'Pages') : null;

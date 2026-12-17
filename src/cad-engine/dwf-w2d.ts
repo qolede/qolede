@@ -265,7 +265,7 @@ export function decodeW2d(input: Uint8Array): W2dResult {
           else if (/^\d+$/.test(String(n[0]))) {
             const hex = n.slice(1).filter(x => typeof x === 'string').join('').replace(/[^0-9a-fA-F]/g, '');
             const size = Number(n[0]);
-            if (hex.length === size * 2) { data = new Uint8Array(size); for (let i = 0; i < size; i++) data[i] = parseInt(hex.substr(i * 2, 2), 16); }
+            if (hex.length === size * 2) { data = new Uint8Array(size); for (let i = 0; i < size; i++) data[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16); }
           }
         }
         if (data && v.length === 4 && v.every(isFinite)) emit({ k: 'image', p: v, format: String(rest[0]), cols, rows: rowsN, map, data, s: st });

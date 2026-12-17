@@ -78,7 +78,7 @@
     // 【追加 0.209】ブラウザは URL のタブ・改行を取り除いてから読むので、先に同じようにする ("/\t/evil" を弾く)
     v = String(v).replace(/[\u0000-\u001F]/g, '');
     if (/^#/.test(v)) return true;
-    if (/^\/\//.test(v.replace(/\\/g, '/'))) return false;
+    if (/^\/\//.test(v.replaceAll('\\', '/'))) return false;
     if (/^\.{0,2}\//.test(v)) return true;
     return /^[A-Za-z0-9_\-.%]+$/.test(v);
   };
@@ -239,8 +239,8 @@
   }
   // 最後の砦: 全部を文字として出す (タグとして解釈させない)
   function escapeAll(html: unknown) {
-    return String(html).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    return String(html).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+      .replaceAll('"', '&quot;').replaceAll('\'', '&#39;');
   }
 
   window.EDelivViewer = window.EDelivViewer || {};
