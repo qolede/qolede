@@ -1519,7 +1519,7 @@ const TouchUi_ = {
       else if (z.rel) t = z.mode === 'both' ? '全体' : name ? name + ' · 全体の ' + pct : '全体の ' + pct;   // 【追加 0.211】図面 【変更 0.921】幅・高さ
       else t = name ? name + ' · ' + pct : pct;
     }
-    rb.hidden = !t;
+    if (rb.hidden !== !t) rb.hidden = !t;   // 【変更 0.8421】同じ値を入れ直さない (隠れたままの間も 0.25 秒ごとに属性を書き、変わりを見る側を起こしていた)
     if (t) t += ' ▾';
     if (rb.textContent !== t) rb.textContent = t;
   },

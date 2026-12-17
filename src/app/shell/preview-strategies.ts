@@ -29,7 +29,7 @@ import { StatusBar } from './status-bar';
 import { PrintUi } from './print';
 import { OfficeView } from '../formats/office/office-view';
 import { OfficeCore } from '../../office-core/index';   // 【追加 0.1136】フラット XML の見分け
-import { TextView } from '../formats/text/text-view';
+import { EMPTY_FILE_TEXT, TextView } from '../formats/text/text-view';   // 【変更 0.8421】EMPTY_FILE_TEXT
 import { docuworksHelp, showUnsupported } from './unsupported';   // 【変更 0.445】0.444 まではこのファイルの中にあった。【変更 0.2662】docuworksHelp
 import { XdwPage, XdwPager, XdwPageSource } from '../formats/xdw/xdw-view';   // 【追加 0.2662】
 import { ArchiveView } from './archive-view';   // 【変更 0.1011】0.1010 までは shell/unsupported
@@ -292,6 +292,14 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
       if (isPreviewStale(token)) return;
       // 【変更 0.461】展開し終えてから入れる (前の写真はそれまで残す)
       if (!await ImageHold.show(AppState.previewUrl || '', () => isPreviewStale(token))) return;
+      // 【追加 0.8421】ブラウザーが画像として読めなかった (0 バイト・途中で切れた・中身が違う) ときは、壊れた画像の印だけでなく理由を出す。
+      //   0.8411 までは左上に小さな壊れた画像の印とファイル名が出るだけで、何が起きたのか分からなかった (HEIC・AVIF・JPEG 2000 などは理由を出していた)
+      if (ImageHold.decodeFailed && !await ImageHold.loaded(viewImageEl)) {
+        if (isPreviewStale(token)) return;
+        failHeld(file0.size === 0 ? EMPTY_FILE_TEXT : failText('この画像', new FormatError('ブラウザーが画像として読めませんでした')));
+        return;
+      }
+      if (isPreviewStale(token)) return;
       // 【追加 0.195】レイヤー化工事写真 (SVG) なら、レイヤを切り替えられるようにする
       if (SvgLayers.isSvgFile(fileData)) await SvgLayers.load(fileData, viewImageEl, token);
     }

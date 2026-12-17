@@ -35,14 +35,28 @@ export const ImageHold = {
     if (b) b.hidden = true;
   },
   isHolding() { return ImageHold.holding !== 0; },
+  /** 【追加 0.8421】直前の show で、見えない Image の展開 (decode) が失敗したか。呼ぶ側 (preview-strategies の imageMain) が <img> でも読めないかを確かめて理由を出す */
+  decodeFailed: false,
   async show(url: string, stale: () => boolean) {
     const pre = new Image();
     pre.src = url;
-    try { await pre.decode(); } catch {}   // 読めない画像も、今までどおり <img> に入れて壊れた印を出す
+    ImageHold.decodeFailed = false;
+    try { await pre.decode(); } catch { ImageHold.decodeFailed = true; }   // 読めない画像も <img> に入れる (理由は呼ぶ側が出す)
     if (stale()) { pre.src = ''; return false; }
     ImageHold.el.src = url;
     ImageHold.el.style.display = 'block';
     ImageHold.endHold();
     return true;
-  }
+  },
+  /** 【追加 0.8421】<img> が画像を読めたか (読み終わるまで待つ)。読めた・まだ何も入れていないなら true */
+  loaded(el: HTMLImageElement): Promise<boolean> {
+    if (!el.getAttribute('src')) return Promise.resolve(true);
+    if (el.complete) return Promise.resolve(el.naturalWidth > 0);
+    return new Promise(r => {
+      const done = (ok: boolean) => { el.removeEventListener('load', onLoad); el.removeEventListener('error', onErr); r(ok); };
+      const onLoad = () => done(true), onErr = () => done(false);
+      el.addEventListener('load', onLoad);
+      el.addEventListener('error', onErr);
+    });
+  },
 };
