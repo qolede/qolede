@@ -1,5 +1,6 @@
 // 【追加 0.379】06-dwg.ts から分けた (中身は 0.378 のまま)。
 import { FormatError } from '../common/errors';   // 【追加 0.567】
+import { takeResult, withKernels } from '../common/kernels';   // 【追加 0.6041】
 import { DWG_SECTION_BYTES } from '../common/limits';   // 【追加 0.760】
 import { ParseWarn } from './model';
 import { BaseDwgParser } from './dwg-base';
@@ -68,15 +69,8 @@ export class Dwg2007Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
   static decodeRs(src: Uint8Array, blocks: number, size: number) {
     // 【追加 0.760】節の大きさの記録を信じて 2 GB 近くを確保・並べ替えしない
     if (!(blocks >= 0 && size > 0 && blocks * size <= DWG_SECTION_BYTES)) throw new FormatError('DWG の節の大きさの記録が正しくありません');
-    const dst = new Uint8Array(blocks * size);
-    for (let i = 0; i < blocks; i++) {
-      let b = i;
-      for (let j = 0; j < size; j++) {
-        if (b < src.length) dst[i * size + j] = src[b];
-        b += blocks;
-      }
-    }
-    return dst;
+    // 【変更 0.6041】並べ替えは rust/kernels (WebAssembly) の dwg_rs で行う (0.6040 までの TypeScript をそのまま写した)
+    return withKernels((k, put) => { const d = put(src); k.dwg_rs(d.ptr, d.len, blocks, size); return takeResult(k); });
   }
   // -------------------------------------------------------------------------------------------------
   // ---- R2007 Decompression (translated from LibreDWG decode_r2007.c) ----
@@ -88,146 +82,9 @@ export class Dwg2007Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
    */
   static decompressR2007(src: Uint8Array, dstSize: number) {
     if (!(dstSize >= 0) || dstSize > DWG_SECTION_BYTES || dstSize > src.length * 1024 + 65536) throw new FormatError('DWG の展開後の大きさの記録が正しくありません');   // 【追加 0.760】
-    const dst = new Uint8Array(dstSize);
-    let si = 0,
-      di = 0;
-    if (src.length < 2 || dstSize === 0) return dst;
-    let op = src[si++];
-    let len = 0;
-    if ((op & 0xF0) === 0x20) {
-      // 【重大バグ修正】Java版は length を読む前に2バイトスキップしている
-      // (si += 2)。この処理が欠落していたため、最初から2バイトずれた
-      // 位置を読んでおり、R2007形式のファイルヘッダー解凍が常に破綻していた。
-      si += 2;
-      len = src[si++] & 7;
-      if (len === 0) return dst;
-    }
-    const readLit = () => {
-      let l = op + 8;
-      if (l === 0x17) {
-        if (si >= src.length) return l;
-        let n = src[si++];
-        l += n;
-        if (n === 0xFF) {
-          do {
-            if (si + 1 >= src.length) break;
-            n = src[si++] | (src[si++] << 8);
-            l += n;
-          } while (n === 0xFFFF);
-        }
-      }
-      return l;
-    };
-    const copyMap = [
-      [],
-      [0],
-      [1, 0],
-      [2, 1, 0],
-      [0, 1, 2, 3],
-      [4, 0, 1, 2, 3],
-      [5, 1, 2, 3, 4, 0],
-      [6, 5, 1, 2, 3, 4, 0],
-      [0, 1, 2, 3, 4, 5, 6, 7],
-      [8, 0, 1, 2, 3, 4, 5, 6, 7],
-      [9, 1, 2, 3, 4, 5, 6, 7, 8, 0],
-      [10, 9, 1, 2, 3, 4, 5, 6, 7, 8, 0],
-      [8, 9, 10, 11, 0, 1, 2, 3, 4, 5, 6, 7],
-      [12, 8, 9, 10, 11, 0, 1, 2, 3, 4, 5, 6, 7],
-      [13, 9, 10, 11, 12, 1, 2, 3, 4, 5, 6, 7, 8, 0],
-      [14, 13, 9, 10, 11, 12, 1, 2, 3, 4, 5, 6, 7, 8, 0],
-      [8, 9, 10, 11, 12, 13, 14, 15, 0, 1, 2, 3, 4, 5, 6, 7],
-      [9, 10, 11, 12, 13, 14, 15, 16, 8, 0, 1, 2, 3, 4, 5, 6, 7],
-      [17, 9, 10, 11, 12, 13, 14, 15, 16, 1, 2, 3, 4, 5, 6, 7, 8, 0],
-      [18, 17, 16, 8, 9, 10, 11, 12, 13, 14, 15, 0, 1, 2, 3, 4, 5, 6, 7],
-      [16, 17, 18, 19, 8, 9, 10, 11, 12, 13, 14, 15, 0, 1, 2, 3, 4, 5, 6, 7],
-      [20, 16, 17, 18, 19, 8, 9, 10, 11, 12, 13, 14, 15, 0, 1, 2, 3, 4, 5, 6, 7],
-      [21, 20, 16, 17, 18, 19, 8, 9, 10, 11, 12, 13, 14, 15, 0, 1, 2, 3, 4, 5, 6, 7],
-      [22, 21, 20, 16, 17, 18, 19, 8, 9, 10, 11, 12, 13, 14, 15, 0, 1, 2, 3, 4, 5, 6, 7],
-      [16, 17, 18, 19, 20, 21, 22, 23, 8, 9, 10, 11, 12, 13, 14, 15, 0, 1, 2, 3, 4, 5, 6, 7],
-      [17, 18, 19, 20, 21, 22, 23, 24, 16, 8, 9, 10, 11, 12, 13, 14, 15, 0, 1, 2, 3, 4, 5, 6, 7],
-      [25, 17, 18, 19, 20, 21, 22, 23, 24, 16, 8, 9, 10, 11, 12, 13, 14, 15, 0, 1, 2, 3, 4, 5, 6, 7],
-      [26, 25, 17, 18, 19, 20, 21, 22, 23, 24, 16, 8, 9, 10, 11, 12, 13, 14, 15, 0, 1, 2, 3, 4, 5, 6, 7],
-      [24, 25, 26, 27, 16, 17, 18, 19, 20, 21, 22, 23, 8, 9, 10, 11, 12, 13, 14, 15, 0, 1, 2, 3, 4, 5, 6, 7],
-      [28, 24, 25, 26, 27, 16, 17, 18, 19, 20, 21, 22, 23, 8, 9, 10, 11, 12, 13, 14, 15, 0, 1, 2, 3, 4, 5, 6, 7],
-      [29, 28, 24, 25, 26, 27, 16, 17, 18, 19, 20, 21, 22, 23, 8, 9, 10, 11, 12, 13, 14, 15, 0, 1, 2, 3, 4, 5, 6, 7],
-      [30, 26, 27, 28, 29, 18, 19, 20, 21, 22, 23, 24, 25, 10, 11, 12, 13, 14, 15, 16, 17, 2, 3, 4, 5, 6, 7, 8, 9, 1, 0]
-    ];
-    while (si < src.length) {
-      if (len === 0) len = readLit();
-      if (di + len > dstSize || si + len > src.length) len = Math.min(dstSize - di, src.length - si);
-      if (len <= 0) break;
-      while (len >= 32) {
-        dst.set(src.subarray(si + 24, si + 32), di);
-        dst.set(src.subarray(si + 16, si + 24), di + 8);
-        dst.set(src.subarray(si + 8, si + 16), di + 16);
-        dst.set(src.subarray(si, si + 8), di + 24);
-        si += 32;
-        di += 32;
-        len -= 32;
-      }
-      if (len > 0) {
-        const m = copyMap[len];
-        for (let k = 0; k < len; k++) dst[di + k] = src[si + m[k]];
-        si += len;
-        di += len;
-        len = 0;
-      }
-      if (si >= src.length) break;
-      op = src[si++];
-      let off = 0,
-        iLen = 0;
-      const rI = () => {
-        switch (op >> 4) {
-          case 0:
-            iLen = (op & 0xF) + 0x13;
-            off = src[si++];
-            op = src[si++];
-            iLen += ((op >> 3) & 0x10);
-            off += ((op & 0x78) << 5) + 1;
-            break;
-          case 1:
-            iLen = (op & 0xF) + 3;
-            off = src[si++];
-            op = src[si++];
-            off += ((op & 0xF8) << 5) + 1;
-            break;
-          case 2:
-            off = src[si++] | (src[si++] << 8);
-            iLen = op & 7;
-            if ((op & 8) === 0) {
-              op = src[si++];
-              iLen += (op & 0xF8);
-            } else {
-              off++;
-              iLen += (src[si++] << 3);
-              op = src[si++];
-              iLen += ((op & 0xF8) << 8) + 0x100;
-            }
-            break;
-          default:
-            iLen = op >> 4;
-            off = op & 0xF;
-            op = src[si++];
-            off += ((op & 0xF8) << 1) + 1;
-            break;
-        }
-      };
-      rI();
-      while (true) {
-        if (di + iLen > dstSize) iLen = dstSize - di;
-        if (iLen <= 0 || off > di) break;
-        let ref = di - off;
-        for (let k = 0; k < iLen; k++) dst[di + k] = dst[ref + k];
-        di += iLen;
-        len = op & 7;
-        if (len !== 0 || si >= src.length) break;
-        op = src[si++];
-        if ((op >> 4) === 0) break;
-        if ((op >> 4) === 0xF) op &= 0xF;
-        rI();
-      }
-    }
-    return dst;
+    // 【変更 0.6041】展開は rust/kernels (WebAssembly) の dwg_r2007 で行う (0.6040 までの TypeScript をそのまま写した。範囲の外を読んだときの
+    //   振る舞い (ビット演算では 0、写す元の位置は NaN で 0 を書く) も同じ)。TS より約 2 倍速い (reports/WASM化の再検討3_6041.md)
+    return withKernels((k, put) => { const d = put(src); k.dwg_r2007(d.ptr, d.len, dstSize); return takeResult(k); });
   }
   // -------------------------------------------------------------------------------------------------
   // ---- R2007 File Header ----
