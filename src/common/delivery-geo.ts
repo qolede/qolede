@@ -10,6 +10,10 @@ import { xmlParserError } from './xml-error';   // 【追加 0.1931】parsererro
 
 export interface GeoBox { west: number; east: number; south: number; north: number; label: string; }
 
+// 【追加 0.7901】開いている成果品の管理ファイルの境界座標の枠を返す関数 (app/delivery/delivery-map が入れる)。
+//   地図に重ねる側 (geo-overlay の SXF) が delivery-map を import すると回り込みになるので、ここを通す
+export const IndexBoxes = { provider: null as null | (() => Promise<GeoBox[]>) };
+
 const dms7 = (v: string): number | null => {
   const s = String(v || '').normalize('NFKC').trim();
   if (!/^\d{7}$/.test(s) || /^9+$/.test(s)) return null;

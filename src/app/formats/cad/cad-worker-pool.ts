@@ -433,6 +433,7 @@ export function rehydrateCadDocument(plain: any) {   // plain: Worker から届�
   if (plain._dcz) rdoc._dcz = plain._dcz;   // 【追加 0.1342】DynaCAD の図面の版・題名・描いた図形の数
   if (plain._boundsSkipHidden) rdoc._boundsSkipHidden = true;   // 【追加 0.1362】
   if (plain._geo) rdoc._geo = plain._geo;   // 【追加 0.1183】地理的位置 (GEODATA)
+  if (plain._sxfGeo) rdoc._sxfGeo = plain._sxfGeo;   // 【追加 0.7901】SXF の測地座標系の部分図
   if (plain._drawOrder) rdoc._drawOrder = true;   // 【追加 0.1184】描く順 (SORTENTSTABLE) で並べ替えた
   if (plain._textFonts) rdoc._textFonts = plain._textFonts;   // 【追加 0.4062】文字スタイルの TrueType の書体名
   return rdoc;
