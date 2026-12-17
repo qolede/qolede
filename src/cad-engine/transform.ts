@@ -254,6 +254,8 @@ export class SplineEvaluator { // mathacad/transform/SplineEvaluator.java
     return b.x !== 0 ? new Point2D(a.x / b.x, a.y / b.x) : a;
   }
   // De Boor の方法
+  static _dx = new Float64Array(16);
+  static _dy = new Float64Array(16);
   static deBoor(degree: number, knots: number[], controlPoints: Point2D[], t: number) {
     const n = controlPoints.length;
     let k = degree;
@@ -266,13 +268,14 @@ export class SplineEvaluator { // mathacad/transform/SplineEvaluator.java
         if (t < knots[lo + 1]) k = lo;
       }
     }
-    const d = Array.from({
-      length: degree + 1
-    }, () => [0, 0]);
+    // 【変更 0.8371】途中の点は使い回す 2 本の数の並び (dx・dy) に置く。0.8361 までは標本 1 点ごとに [x, y] の配列を次数 + 1 個作った
+    //   (図面を開いて最初に描くときの本体の止まりの一部。計算の順は同じなので結果は同じ)
+    let dx = SplineEvaluator._dx, dy = SplineEvaluator._dy;
+    if (dx.length < degree + 1) { dx = SplineEvaluator._dx = new Float64Array(degree + 1); dy = SplineEvaluator._dy = new Float64Array(degree + 1); }
     for (let j = 0; j <= degree; j++) {
       const idx = Math.max(0, Math.min(n - 1, k - degree + j));
-      d[j][0] = controlPoints[idx].x;
-      d[j][1] = controlPoints[idx].y;
+      dx[j] = controlPoints[idx].x;
+      dy[j] = controlPoints[idx].y;
     }
     for (let r = 1; r <= degree; r++) {
       for (let j = degree; j >= r; j--) {
@@ -280,11 +283,11 @@ export class SplineEvaluator { // mathacad/transform/SplineEvaluator.java
         const denom = knots[idx + degree - r + 1] - knots[idx];
         if (Math.abs(denom) < 1e-12) continue;
         const alpha = (t - knots[idx]) / denom;
-        d[j][0] = (1 - alpha) * d[j - 1][0] + alpha * d[j][0];
-        d[j][1] = (1 - alpha) * d[j - 1][1] + alpha * d[j][1];
+        dx[j] = (1 - alpha) * dx[j - 1] + alpha * dx[j];
+        dy[j] = (1 - alpha) * dy[j - 1] + alpha * dy[j];
       }
     }
-    return new Point2D(d[degree][0], d[degree][1]);
+    return new Point2D(dx[degree], dy[degree]);
   }
 }
 // =================================================================================================
