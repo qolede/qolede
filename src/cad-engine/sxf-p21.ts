@@ -213,6 +213,26 @@ export class P21Reader { // mathacad/reader/p21/P21Reader.java
 // =================================================================================================
 // P21 AP202モード専用パーサー
 // ---- AP202 の STEP を読む ----
+/** 【追加 0.6702】SXF の P21 (AP202) の読み方の切り替え (試験用)。kernel = 部品の道 (第 2 段) を使う、strict = 部品の道の例外を前の道で隠さない、last = 直前の読み方 */
+export const sxfAp202Tuning = { kernel: true, strict: false, last: '' as '' | 'kernel' | 'fallback' | 'ts' };
+/**
+ * 【追加 0.6702】部品の道の rawInstances。JS が回す種類 (keep したもの) だけを並びの順に持ち、ほかの番号は引いたときに部品から作る
+ * (作ったものは覚えておき、同じ番号には同じ物を返す。values() には出さない)
+ */
+class SxfLazyRaw extends Map<any, any> {
+  private readonly extra = new Map<number, P21Instance | null>();
+  private readonly fetch: (id: number) => P21Instance | null;
+  constructor(fetch: (id: number) => P21Instance | null) { super(); this.fetch = fetch; }
+  keep(inst: P21Instance) { super.set(inst.id, inst); }
+  override get(id: any): any {
+    const v = super.get(id);
+    if (v !== undefined || typeof id !== 'number') return v;
+    let e = this.extra.get(id);
+    if (e === undefined) { e = this.fetch(id); this.extra.set(id, e); }
+    return e ?? undefined;
+  }
+  override has(id: any): boolean { return this.get(id) !== undefined; }
+}
 export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
   // 【追加 0.974】記号の名前 → SXF の矢印・マーカの番号 (共通既定義要素編 図 6・図 19)
   static TERMINATORS: Record<string, number> = { 'blanked arrow': 1, 'blanked box': 2, 'blanked dot': 3, 'dimension origin': 4, 'filled box': 5, 'filled arrow': 6, 'filled dot': 7, 'integral symbol': 8, 'open arrow': 9, 'slash': 10, 'unfilled arrow': 11 };
@@ -281,13 +301,10 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
   }
   // -------------------------------------------------------------------------------------------------
   static parse(text: string, headerVars: Record<string, any>) {
-    const rawInstances = new Map();
+    let rawInstances: Map<any, any> = new Map();
     const complexMeta = new Map();
     const dataStart = text.indexOf("DATA;");
     if (dataStart < 0) throw new FormatError("P21 ファイルに DATA の部 (DATA;) がありません");   // 【変更 0.1301】0.1282 までは英語
-    this.parseAp202Instances(text.substring(dataStart + 5), rawInstances, complexMeta);
-    P21Ap202Parser.referencedFirst(rawInstances);   // 【追加 0.1261】後ろの番号を先に指す P21 も読む (0.1261 のレビューの R5)
-    SxfConstants.resetUserTables();   // 【追加 0.872】この図面のユーザ定義線種
     const layers: Record<string, CadLayer> = {
       "0": CadLayer.defaultLayer()
     };
@@ -295,10 +312,29 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
     // 【変更 0.1694】表を作る 3 回の読み (_ap202Basics・_ap202StylesAndCurves・_ap202Placed)・図形を作る所 (_ap202Entities)・
     //   部分図の写像 (_ap202Mapped)・図面確認 (_ap202Check) を、下の関数に分けた (5 回目のリファクタリング。0.1693 までは 704 行の
     //   1 つの関数。中身はそのまま)。表 (番号 → 点・様式・形など) は _ap202Tables がまとめて作り、T で渡す
-    const T = this._ap202Tables();
-    const { sheetWidth, sheetHeight } = this._ap202Basics(rawInstances, T);
-    this._ap202StylesAndCurves(rawInstances, T);
-    this._ap202Placed(rawInstances, T);
+    // 【変更 0.6702】切り分け・並べ直し・表を作る 3 回の読みは rust/kernels (sxf_ap202) で行い、表だけを受け取る (処理全般の WASM 化 5 の第 2 段)。
+    //   部品が読みきれない形 (16 進の長い番号など) のときと、部品の道が例外になったときは、0.6701 の道 (下の else) で読み直す
+    const data = text.substring(dataStart + 5);
+    let fast: ReturnType<typeof P21Ap202Parser._ap202FromKernels> = null;
+    if (sxfAp202Tuning.kernel) {
+      SxfConstants.resetUserTables();
+      try { fast = this._ap202FromKernels(data, complexMeta); } catch (e) { if (sxfAp202Tuning.strict) throw e; fast = null; }
+    }
+    let T: Ap202Tables, sheetWidth: number, sheetHeight: number;
+    if (fast) {
+      ({ raw: rawInstances, T, sheetWidth, sheetHeight } = fast);
+      sxfAp202Tuning.last = 'kernel';
+    } else {
+      sxfAp202Tuning.last = sxfAp202Tuning.kernel ? 'fallback' : 'ts';
+      complexMeta.clear();
+      this.parseAp202Instances(data, rawInstances, complexMeta);
+      P21Ap202Parser.referencedFirst(rawInstances);   // 【追加 0.1261】後ろの番号を先に指す P21 も読む (0.1261 のレビューの R5)
+      SxfConstants.resetUserTables();   // 【追加 0.872】この図面のユーザ定義線種
+      T = this._ap202Tables();
+      ({ sheetWidth, sheetHeight } = this._ap202Basics(rawInstances, T));
+      this._ap202StylesAndCurves(rawInstances, T);
+      this._ap202Placed(rawInstances, T);
+    }
     const { entities, entityToInstanceId, curveStyled, curveUser } = this._ap202Entities(rawInstances, complexMeta, layers, T);
     const { namedBlocks } = this._ap202Mapped(rawInstances, complexMeta, blocks, entities, entityToInstanceId, curveStyled, curveUser, T);
     DocumentPostProcessor.fillDimensionBlockText(entities, blocks);
@@ -329,6 +365,137 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
     const bg = SxfCheck.backgroundNote(text);   // 【追加 0.2544】
     if (bg) p21Doc._sxfCheck.push(bg);
     return p21Doc;
+  }
+  /**
+   * 【追加 0.6702】部品 (rust/kernels の sxf_ap202) でインスタンスを蓄え、並べ直して表を作る (処理全般の WASM 化 5 の第 2 段)。0.6701 までの
+   * parseAp202Instances・referencedFirst・_ap202Basics・_ap202StylesAndCurves・_ap202Placed と同じ表を作る。文字の値 (色・線種・記号・文字) は
+   * 部品がインスタンスの番号で渡し、ここで前と同じ式 (_colourOf・_symbolName・_textGeom など) で作る。点は同じ番号なら同じ物にする。
+   * rawInstances は、JS が回す種類 (STYLED_ITEM・レイヤ・表題など) だけを持ち、ほかは番号で引いたときに部品から作る (SxfLazyRaw)。
+   * 部品が読みきれない形のときは null (前の道で読む)
+   */
+  static _ap202FromKernels(data: string, complexMeta: Map<number, any>) {
+    const { k, names } = sxfCut(data, 3, {
+      inst: () => {},
+      complexRead: (id, c) => { if (c.types.length > 0) complexMeta.set(id, { termOf: c.termOf, types: new Set(c.types), calloutRefs: c.calloutRefs, mappedItem: c.mappedItem, textStyle: c.textStyle, textSpacing: c.textSpacing, textSlant: c.textSlant }); },
+      complex: () => {},
+    });
+    if (k.sxf_store_failed() || k.sxf_ap202_finish() !== 0) return null;
+    const tab = new Float64Array(k.memory.buffer, k.sxf_tab_ptr() >>> 0, k.sxf_tab_len() >>> 0).slice();
+    const ownLen = k.sxf_own_len() >>> 0;
+    const own = ownLen ? new TextDecoder().decode(new Uint8Array(k.memory.buffer, k.sxf_own_ptr() >>> 0, ownLen)) : '';
+    // 番号は小さな整数なら整数のまま (Map の鍵を速く。-0 はそのまま)
+    const smi = (v: number) => (v | 0) === v && (v !== 0 || 1 / v > 0) ? v | 0 : v;
+    const w = new Uint32Array(2), f = new Float64Array(w.buffer);
+    const readInst = (o: Uint32Array, i: number): [P21Instance, number] => {
+      w[0] = o[i]; w[1] = o[i + 1];
+      const id = smi(f[0]), name = names[o[i + 2]], np = o[i + 3];
+      const params: string[] = [];
+      let j = i + 4;
+      for (let q = 0; q < np; q++, j += 2) { const a = o[j]; params.push(a & 0x80000000 ? own.substring(a & 0x7fffffff, o[j + 1]) : data.substring(a, o[j + 1])); }
+      return [{ id, name, params }, j];
+    };
+    const raw = new SxfLazyRaw((id) => {
+      const n = k.sxf_inst_get(id) >>> 0;
+      return n ? readInst(new Uint32Array(k.memory.buffer, k.sxf_rec_ptr() >>> 0, n), 0)[0] : null;
+    });
+    {
+      const n = k.sxf_kept() >>> 0, o = new Uint32Array(k.memory.buffer, k.sxf_rec_ptr() >>> 0, n);
+      for (let i = 0; i < n;) { const [inst, j] = readInst(o, i); raw.keep(inst); i = j; }
+    }
+    const T = this._ap202Tables();
+    let j = 0;
+    const num = () => tab[j++];
+    const id = () => smi(tab[j++]);
+    const sheetWidth = num(), sheetHeight = num();
+    // 点 (使うときに Point2D を作る。同じ点は同じ物)
+    const np = num(), ptBase = j;
+    j += np * 3;
+    const ptObjs: Point2D[] = new Array(np);
+    const pt = (i: number) => ptObjs[i] ??= new Point2D(tab[ptBase + 3 * i + 1], tab[ptBase + 3 * i + 2]);
+    // 色・線種の値 (番号のインスタンスから前と同じ式で作る)
+    const colCache = new Map<number, string>();
+    const col = (h: number) => { let c = colCache.get(h); if (c === undefined) { c = this._colourOf(raw.get(h)); colCache.set(h, c); } return c; };
+    const userFontName = new Map<number, string>();
+    for (let n = num(); n > 0; n--) {
+      const fid = id(), code = num(), pitches: number[] = [];
+      for (let q = num(); q > 0; q--) pitches.push(num());
+      SxfConstants.userFonts[code] = { name: 'SXF_USER_' + code, pattern: SxfConstants.userFontPattern(pitches)! };
+      userFontName.set(fid, 'SXF_USER_' + code);
+    }
+    const fontName = (h: number) => userFontName.get(h) ?? P21Reader.unquote(raw.get(h).params[0]);
+    const css: Array<{ color: string; lineType: string; widthMm: number }> = [];
+    for (let n = num(); n > 0; n--) {
+      const c = num(), fo = num(), wd = num();
+      css.push({ color: Number.isNaN(c) ? "#000000" : col(smi(c)), lineType: Number.isNaN(fo) ? "CONTINUOUS" : fontName(smi(fo)), widthMm: wd });
+    }
+    for (let n = num(); n > 0; n--) { const i = id(); T.curveStyles.set(i, css[num()]); }
+    const hls: Array<{ color: string; lineType: string; widthMm: number; x: number; y: number; gap: number; ang: number }> = [];
+    for (let n = num(); n > 0; n--) {
+      const c = num(), x = num(), y = num(), gap = num(), ang = num(), cs = c >= 0 ? css[c] : undefined;
+      hls.push({ color: cs ? cs.color : "#000000", lineType: cs ? cs.lineType : "CONTINUOUS", widthMm: cs ? cs.widthMm : 0.25, x, y, gap, ang });
+    }
+    const fhs: Array<typeof hls> = [];
+    for (let n = num(); n > 0; n--) { const a: typeof hls = []; for (let q = num(); q > 0; q--) a.push(hls[num()]); fhs.push(a); }
+    const tiles: P21Tile[] = [];
+    for (let n = num(); n > 0; n--) {
+      const nm = id(), ox = num(), oy = num(), v1 = num(), a1 = num(), v2 = num(), a2 = num(), sx = num(), sy = num(), ang = num(), c = num(), occ = id();
+      tiles.push({ name: this._symbolName(raw.get(nm)), ox, oy, v1, a1, v2, a2, sx, sy, ang, color: Number.isNaN(c) ? '' : col(smi(c)), occ });
+    }
+    const fos: Array<{ predef: string; tile?: P21Tile }> = [];
+    for (let n = num(); n > 0; n--) {
+      const kd = num(), v = num();
+      fos.push(kd === 0 ? { predef: p21StripQuotes(String(raw.get(smi(v)).params[0])).trim() } : { predef: '', tile: v >= 0 ? tiles[v] : undefined });
+    }
+    for (let n = num(); n > 0; n--) T.tileOccs.add(id());
+    for (let n = num(); n > 0; n--) {
+      const i = id(), kd = num(), v = num();
+      T.styleAssignments.set(i, kd === 0 ? css[v]
+        : kd === 1 ? { color: col(smi(v)), lineType: "continuous", widthMm: 0.25 }
+        : kd === 2 ? { color: "#000000", lineType: "continuous", widthMm: 0.25, hatch: fhs[v] }
+        : kd === 3 ? { color: "#000000", lineType: "continuous", widthMm: 0.25, other: fos[v] }
+        : { color: col(smi(v)), lineType: "continuous", widthMm: 0.25, symbol: true });
+    }
+    for (let n = num(); n > 0; n--) { const i = id(), c = num(), r = num(), a = num(); T.circleGeoms.set(i, { center: pt(c), radius: r, angleDeg: a }); }
+    for (let n = num(); n > 0; n--) { const i = id(), a: Point2D[] = []; for (let q = num(); q > 0; q--) a.push(pt(num())); T.polylineGeoms.set(i, a); }
+    const ells: any[] = [];
+    for (let n = num(); n > 0; n--) {
+      const c = num(), deg = num(), a = num(), b = num(), rev = num() !== 0, cx = num(), cy = num(), mx = num(), my = num(), ratio = num(), sp = num(), ep = num();
+      ells.push({ ell: true as const, cx, cy, c: pt(c), deg, a, b, rev, mx, my, ratio, sp, ep });
+    }
+    const ptRef = () => { const kd = num(), a = num(), b = num(); return kd === 0 ? pt(a) : new Point2D(a, b); };
+    for (let n = num(); n > 0; n--) {
+      const i = id(), kd = num();
+      if (kd === 0) { const a = ptRef(), b = ptRef(); T.trimmedCurves.set(i, [a, b]); }
+      else if (kd === 1) T.trimmedCurves.set(i, ells[num()]);
+      else if (kd === 2) { const a: Point2D[] = []; for (let q = num(); q > 0; q--) a.push(pt(num())); T.trimmedCurves.set(i, { spl: a }); }
+      else if (kd === 3) { const c = [num(), num(), num(), num(), num(), num(), num()]; T.trimmedCurves.set(i, { clo: c }); }
+      else { const c = [num(), num(), num(), num(), num()]; T.trimmedCurves.set(i, Object.assign(c, { rev: num() !== 0 })); }
+    }
+    for (let n = num(); n > 0; n--) { const i = id(), r = id(), same = num() !== 0; T.compositeSegments.set(i, { ref: r, same }); }
+    const ids = () => { const a: number[] = []; for (let q = num(); q > 0; q--) a.push(id()); return a; };
+    for (let n = num(); n > 0; n--) { const i = id(); T.compositeCurves.set(i, ids()); }
+    for (let n = num(); n > 0; n--) { const i = id(); T.symbolTargets.set(i, [id()]); }
+    for (let n = num(); n > 0; n--) { const i = id(), a = num(), b = num(); T.symbolTargetScales.set(i, [a, b]); }
+    for (let n = num(); n > 0; n--) { const i = id(), a = id(), b = id(); T.symbolRepMaps.set(i, { originRef: a, repRef: b }); }
+    for (let n = num(); n > 0; n--) { const i = id(); T.subfigReps.set(i, ids()); }
+    for (let n = num(); n > 0; n--) { const i = id(), a = num(), b = num(); T.planarExtents.set(i, { w: a, h: b }); }
+    for (let n = num(); n > 0; n--) { const i = id(); T.textStyleColors.set(i, col(id())); }
+    for (let n = num(); n > 0; n--) { const i = id(); T.fillAreaBoundaries.set(i, ids()); }
+    for (let n = num(); n > 0; n--) T.invisible.add(id());
+    const KINDS = ["terminator", "external", "marker", "marker"];
+    for (let n = num(); n > 0; n--) {
+      const i = id(), tip = num(), dx = num(), dy = num(), sx = num(), sy = num(), kd = num(), nm = num();
+      T.arrowGeoms.set(i, { tip: pt(tip), direction: new Point2D(dx, dy), scaleX: sx, scaleY: sy, kind: KINDS[kd], symName: kd === 3 ? "" : this._symbolName(raw.get(smi(nm))) });
+    }
+    for (let n = num(); n > 0; n--) {
+      const i = id(), at = num(), rot = num(), inst = raw.get(i);
+      T.textGeoms.set(i, this._textGeom(inst, raw, P21Reader.unquote(inst.params[1]), pt(at), rot));
+    }
+    if (j !== tab.length) throw new Error('SXF の表の長さが合いません (' + j + ' / ' + tab.length + ')');
+    // 部分図の写像 (_ap202Mapped) が番号で引く点・置き方
+    const lazy = { points: { get: (r: number) => { const i = k.sxf_point_of(r); return i >= 0 ? pt(i) : undefined; } } as Ap202Tables['points'],
+      axisDetails: { get: (r: number) => { const i = k.sxf_axis_of(r); return i >= 0 ? { center: pt(i), angleDeg: k.sxf_axis_angle() } : undefined; } } as Ap202Tables['axisDetails'] };
+    return { raw, T: { ...T, ...lazy }, sheetWidth, sheetHeight };
   }
   /** 【追加 0.1694】P21 (AP202) の番号 → 点・様式・形などの表 (parse から分けた。中身は 0.1693 の parse の頭のまま) */
   static _ap202Tables() {
@@ -369,6 +536,62 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
     const tileOccs = new Set<number>();
     return { clothoidGeoms, tileOccs, points, axes, axisDetails, colors, curveFonts, widths, curveStyles, styleAssignments, lineGeoms, circleGeoms, ellipseGeoms, polylineGeoms, trimmedCurves, compositeSegments, compositeCurves, arrowGeoms, symbolTargets, symbolTargetScales, symbolTypeNames, textGeoms, planarExtents, textStyleColors, fillAreaBoundaries, fontPatterns, fillColours, fillHatches, fillOther, invisible, symbolRepMaps, subfigReps };
   }
+  /** 【追加 0.6702】色のインスタンス (DRAUGHTING_PRE_DEFINED_COLOUR・COLOUR_RGB) の色 (_ap202Basics から分けた。中身は 0.6701 のまま) */
+  static _colourOf(inst: P21Instance): string {
+    if (inst.name === "DRAUGHTING_PRE_DEFINED_COLOUR") {
+      const cname = P21Reader.unquote(inst.params[0]).toLowerCase();
+      const cmap: Record<string, string> = {
+        "red": "#ff0000",
+        "green": "#00ff00",
+        "blue": "#0000ff",
+        "yellow": "#ffff00",
+        "cyan": "#00ffff",
+        "magenta": "#ff00ff",
+        "white": "#ffffff",
+        "black": "#000000"
+      };
+      return cmap[cname] || "#00ffff";
+    }
+    const r = Math.round(parseFloat(inst.params[1]) * 255);
+    const g = Math.round(parseFloat(inst.params[2]) * 255);
+    const b = Math.round(parseFloat(inst.params[3]) * 255);
+    return SxfConstants.rgbToHex(r, g, b);   // 【修正 0.209】rgb() の形は色として読めず黒になっていた
+  }
+  /** 【追加 0.6702】記号の名前 (端末記号・既定義シンボル・点マーカ。_ap202StylesAndCurves から分けた。中身は 0.6701 のまま) */
+  static _symbolName(inst: P21Instance): string {
+    if (inst.name === "EXTERNALLY_DEFINED_SYMBOL") {
+      const q = /'((?:[^']|'')*)'/.exec(String(inst.params[0]));
+      return q ? P21Reader.unquote("'" + q[1] + "'").trim() : '';
+    }
+    return P21Reader.unquote(inst.params[0]);
+  }
+  /** 【追加 0.6702】文字 (TEXT_LITERAL_WITH_EXTENT) の表の値 (_ap202Placed から分けた。中身は 0.6701 のまま) */
+  static _textGeom(inst: P21Instance, rawInstances: Map<any, any>, txt: string, pt: Point2D, rotationDeg: number) {
+    // 【追加 0.117】書出し方向 (STEP の text_path)。
+    //   .RIGHT. / .LEFT. = 横書き、 .DOWN. / .UP. = 縦書き。
+    // 縦書きだと PLANAR_EXTENT の幅と高さの意味が入れ替わるので、
+    // ここで拾っておく必要がある (下の extent の扱いを参照)。
+    const pathEnum = inst.params.length >= 5 ? String(inst.params[4]).trim().toUpperCase() : '';
+    // 【追加 0.1096】名前 '$$SXF_<行> <列>' に SFC の配置基点 (行 baseline/middleline/topline・列 left/centre/right) がある
+    const place = /^\$\$SXF_(baseline|middleline|topline)\s+(left|centre|center|right)/i.exec(P21Reader.unquote(inst.params[0]) || '');
+    // 【追加 0.2545】文字のフォント (6 つ目: EXTERNALLY_DEFINED_TEXT_FONT(IDENTIFIER('ＭＳ ゴシック'), …) など)。0.2544 までは読まず、P21 の文字にだけ
+    //   フォントの名前が無かった (SFC の text_font_feature と同じく名前を持たせる。描くのは今までどおり MS ゴシック。zumen も読む)
+    let font = '';
+    const fi = inst.params.length >= 6 ? rawInstances.get(this.parseRef(inst.params[5])) : undefined;
+    if (fi && /TEXT_FONT$/.test(fi.name) && fi.params.length) {
+      const q = /'((?:[^']|'')*)'/.exec(String(fi.params[0]));
+      if (q) font = P21Reader.unquote("'" + q[1] + "'").trim();
+    }
+    return {
+      font,
+      text: txt,
+      position: pt,
+      place: place ? { row: place[1].toLowerCase(), col: place[2].toLowerCase() } : null,
+      extentRef: inst.params.length >= 7 ? this.parseRef(inst.params[6]) : -1,
+      rotationDeg,
+      vertical: pathEnum === '.DOWN.' || pathEnum === '.UP.'
+    };
+  }
   /** 【追加 0.1694】1 回目の読み: 点・置き方・色・線種・線幅・見えない番号・用紙の大きさと、ユーザ定義線種 */
   static _ap202Basics(rawInstances: Map<any, any>, T: Ap202Tables) {
     const { points, axes, axisDetails, colors, curveFonts, widths, fontPatterns, invisible } = T;
@@ -399,27 +622,9 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
           }
         }
       } else if (inst.name === "DRAUGHTING_PRE_DEFINED_COLOUR") {
-        if (inst.params.length > 0) {
-          const cname = P21Reader.unquote(inst.params[0]).toLowerCase();
-          const cmap: Record<string, string> = {
-            "red": "#ff0000",
-            "green": "#00ff00",
-            "blue": "#0000ff",
-            "yellow": "#ffff00",
-            "cyan": "#00ffff",
-            "magenta": "#ff00ff",
-            "white": "#ffffff",
-            "black": "#000000"
-          };
-          colors.set(inst.id, cmap[cname] || "#00ffff");
-        }
+        if (inst.params.length > 0) colors.set(inst.id, this._colourOf(inst));   // 【変更 0.6702】色の値は _colourOf に分けた (部品の道と同じ式)
       } else if (inst.name === "COLOUR_RGB") {
-        if (inst.params.length >= 4) {
-          const r = Math.round(parseFloat(inst.params[1]) * 255);
-          const g = Math.round(parseFloat(inst.params[2]) * 255);
-          const b = Math.round(parseFloat(inst.params[3]) * 255);
-          colors.set(inst.id, SxfConstants.rgbToHex(r, g, b));   // 【修正 0.209】rgb() の形は色として読めず黒になっていた
-        }
+        if (inst.params.length >= 4) colors.set(inst.id, this._colourOf(inst));
       } else if (inst.name === "DRAUGHTING_PRE_DEFINED_CURVE_FONT") {
         if (inst.params.length > 0) curveFonts.set(inst.id, P21Reader.unquote(inst.params[0]));
       } else if (inst.name === "CURVE_STYLE_FONT_PATTERN" && inst.params.length >= 2) {
@@ -607,19 +812,18 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
         // 寸法線の端末記号 (矢印・斜線など)
         symbolTypeNames.set(inst.id, {
           kind: "terminator",
-          name: P21Reader.unquote(inst.params[0])
+          name: this._symbolName(inst)
         });
       } else if (inst.name === "EXTERNALLY_DEFINED_SYMBOL" && inst.params.length > 0) {
         // 【追加 0.4171】既定義シンボル (2-1-22: DEFINED_SYMBOL の定義が EXTERNALLY_DEFINED_SYMBOL(IDENTIFIER('名前'),…))。SFC と同じく名前を小さな文字で置く。
         //   0.4170 までは知らない記号として点マーカの印にした
-        const q = /'((?:[^']|'')*)'/.exec(String(inst.params[0]));
-        symbolTypeNames.set(inst.id, { kind: "external", name: q ? P21Reader.unquote("'" + q[1] + "'").trim() : '' });
+        symbolTypeNames.set(inst.id, { kind: "external", name: this._symbolName(inst) });
       } else if (inst.name === "PRE_DEFINED_POINT_MARKER_SYMBOL" && inst.params.length > 0) {
         // 【追加 0.113】点マーカー ('dot' など)。
         // 端末記号とは別物で、矢印として描いてはいけない。
         symbolTypeNames.set(inst.id, {
           kind: "marker",
-          name: P21Reader.unquote(inst.params[0])
+          name: this._symbolName(inst)
         });
       } else if (inst.name === "PLANAR_EXTENT" && inst.params.length >= 3) {
         planarExtents.set(inst.id, {
@@ -728,30 +932,8 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
           ptRef = this.parseRef(inst.params[2]);
         const pt = points.get(ptRef) || axes.get(ptRef),
           ap = axisDetails.get(ptRef);
-        // 【追加 0.117】書出し方向 (STEP の text_path)。
-        //   .RIGHT. / .LEFT. = 横書き、 .DOWN. / .UP. = 縦書き。
-        // 縦書きだと PLANAR_EXTENT の幅と高さの意味が入れ替わるので、
-        // ここで拾っておく必要がある (下の extent の扱いを参照)。
-        const pathEnum = inst.params.length >= 5 ? String(inst.params[4]).trim().toUpperCase() : '';
-        // 【追加 0.1096】名前 '$$SXF_<行> <列>' に SFC の配置基点 (行 baseline/middleline/topline・列 left/centre/right) がある
-        const place = /^\$\$SXF_(baseline|middleline|topline)\s+(left|centre|center|right)/i.exec(P21Reader.unquote(inst.params[0]) || '');
-        // 【追加 0.2545】文字のフォント (6 つ目: EXTERNALLY_DEFINED_TEXT_FONT(IDENTIFIER('ＭＳ ゴシック'), …) など)。0.2544 までは読まず、P21 の文字にだけ
-        //   フォントの名前が無かった (SFC の text_font_feature と同じく名前を持たせる。描くのは今までどおり MS ゴシック。zumen も読む)
-        let font = '';
-        const fi = inst.params.length >= 6 ? rawInstances.get(this.parseRef(inst.params[5])) : undefined;
-        if (fi && /TEXT_FONT$/.test(fi.name) && fi.params.length) {
-          const q = /'((?:[^']|'')*)'/.exec(String(fi.params[0]));
-          if (q) font = P21Reader.unquote("'" + q[1] + "'").trim();
-        }
-        if (pt && txt) textGeoms.set(inst.id, {
-          font,
-          text: txt,
-          position: pt,
-          place: place ? { row: place[1].toLowerCase(), col: place[2].toLowerCase() } : null,
-          extentRef: inst.params.length >= 7 ? this.parseRef(inst.params[6]) : -1,
-          rotationDeg: ap ? ap.angleDeg : 0,
-          vertical: pathEnum === '.DOWN.' || pathEnum === '.UP.'
-        });
+        const tg = this._textGeom(inst, rawInstances, txt, pt, ap ? ap.angleDeg : 0);   // 【変更 0.6702】値は _textGeom に分けた (部品の道と同じ式)
+        if (pt && txt) textGeoms.set(inst.id, tg);
       }
     }
   }
@@ -1313,7 +1495,6 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
     const ext = ds && ds.params.length >= 3 ? get(this.parseRef(ds.params[1]), 'EXTERNALLY_DEFINED_SYMBOL') : undefined;
     const tg = ds && ds.params.length >= 3 ? get(this.parseRef(ds.params[2]), 'SYMBOL_TARGET') : undefined;
     if (!ext || !tg || tg.params.length < 4) return null;
-    const q = /'((?:[^']|'')*)'/.exec(String(ext.params[0]));
     const axisRef = this.parseRef(tg.params[1]), at = T.axes.get(axisRef) || T.points.get(axisRef);
     if (!at) return null;
     let color = '';
@@ -1325,7 +1506,7 @@ export class P21Ap202Parser { // mathacad/reader/p21/P21Reader.java
         if (c) color = c;
       }
     }
-    return { name: q ? P21Reader.unquote("'" + q[1] + "'").trim() : '', ox: at.x, oy: at.y, v1: v1.mag, a1: v1.ang, v2: v2.mag, a2: v2.ang,
+    return { name: this._symbolName(ext), ox: at.x, oy: at.y, v1: v1.mag, a1: v1.ang, v2: v2.mag, a2: v2.ang,
       sx: parseFloat(tg.params[2]), sy: parseFloat(tg.params[3]), ang: T.axisDetails.get(axisRef)?.angleDeg || 0, color, occ };
   }
   static extractParamValue(s: string) {

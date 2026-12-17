@@ -1,4 +1,4 @@
-import { openKernels } from '../common/kernels';   // 【追加 0.6701】
+import { openKernels, type KernelsExports } from '../common/kernels';   // 【追加 0.6701】【変更 0.6702】KernelsExports
 // 【追加 0.446】P21 (STEP) の値の文字の読み方: 引用符を外す・\X2\ などの符号を戻す・参照の並び (#1,#2) を数にする。
 // P21 の読み取り (03-p21) と SXF のハッチ (04-sxf-hatch) が使う。0.445 までは P21Reader・P21Ap202Parser の中にあり、
 // ハッチはこのために P21 の読み取りを丸ごと読んでいた。中身は変えずに移した (P21Reader などには渡す口を残した)。
@@ -194,8 +194,15 @@ export const sxfCutTuning = { step: 1 << 16 };
  * rust/kernels/src/sxf_text.rs にそのまま写した。引数の文字は text の部分 (substring) か、書き換えた文字 (注釈を除いた・'' を ' にした・
  * 空白を詰めた) で、前の版と同じ文字になる
  */
-export function sxfCut(text: string, mode: 0 | 1 | 2, h: SxfCutHandlers) {
+export function sxfCut(text: string, mode: 0 | 1 | 2, h: SxfCutHandlers): void;
+/**
+ * 【追加 0.6702】mode 3 = AP202 の形を部品に蓄える (第 2 段)。ふつうのインスタンスは h.inst に渡さず部品に置き、複合は complexMeta の印だけ渡す。
+ * 部品は放さずに返す (sxf_ap202_finish で表を作り、番号でインスタンスを引く。使い終われば捨てる)。names は型の名前の表
+ */
+export function sxfCut(text: string, mode: 3, h: SxfCutHandlers): { k: KernelsExports; names: string[] };
+export function sxfCut(text: string, mode: 0 | 1 | 2 | 3, h: SxfCutHandlers): { k: KernelsExports; names: string[] } | void {
   const k = openKernels();   // 文字ごと置くので専用の部品 (使い終われば捨てる)
+  if (mode === 3) k.sxf_store_clear();
   // UTF-8 にして置く (ほとんど ASCII なので文字の数 + 少しで取り、入りきらなければ広げて続ける)
   let cap = text.length + 4096;
   let p = k.sxf_text(cap) >>> 0;
@@ -225,7 +232,8 @@ export function sxfCut(text: string, mode: 0 | 1 | 2, h: SxfCutHandlers) {
       if (tag === 4) { h.skip?.(); i++; continue; }
       const fl = o[i + 1];
       let id: number;
-      if (fl & 1) id = parseInt(str.substring(o[i + 2], o[i + 3]));
+      if (fl & 2) id = o[i + 2];   // 小さな整数 (Map の鍵を小さな整数のままにする。f64 から読むと浮動小数の鍵になり遅い)
+      else if (fl & 1) id = parseInt(str.substring(o[i + 2], o[i + 3]));
       else { w[0] = o[i + 2]; w[1] = o[i + 3]; id = f[0]; }
       if (tag === 2) { h.complex?.(id, o[i + 4], o[i + 5]); i += 6; continue; }
       if (tag === 5) {
@@ -260,5 +268,6 @@ export function sxfCut(text: string, mode: 0 | 1 | 2, h: SxfCutHandlers) {
     }
     if (!more) break;
   }
+  if (mode === 3) return { k, names };
   k.sxf_cut_free();
 }
