@@ -22,7 +22,7 @@ import { ttfFamily } from './text-font';   // 【追加 0.4062】
 import { readDwgCmc, readDwgDimStyleSizes, readDwgEmbeddedMtext, readDwgMLeader, skipDwgEmbeddedMtextTail } from './dwg-annot';   // 【追加 0.973】
 import type { DwgMLeader } from './dwg-annot';
 import { CadWipeout, CadXline } from './model';   // 【追加 0.973】
-import { buildArcText, buildShapeMark, buildMesh, leaderArrow, buildMLeader, buildOleFrame, buildTolerance, buildUnderlay, mtextBackground, obliqueDeg } from './annot';   // 【追加 0.973】DXF (0.971) と共通の組み立て
+import { buildArcText, buildShapeMark, buildMesh, leaderArrow, buildMLeader, buildOleFrame, buildTolerance, buildUnderlay, mtextBackground, mtextColumnsOf, obliqueDeg } from './annot';   // 【追加 0.973】DXF (0.971) と共通の組み立て
 import { buildMline, mlineFlagsFromDwg } from './mline';   // 【追加 0.4161】多重線スタイル
 import type { MlineElement, MlineStyle, MlineVertex } from './mline';
 import { proxyGraphicsEntities } from './proxy-graphics';   // 【追加 0.1086】代理図形
@@ -34,10 +34,12 @@ export interface DwgHandleRef { code: number; offset: bigint; }
 export interface DwgObjCtx {
   reader: DwgBitReader; stringReader: DwgBitReader | null; handleReader?: DwgBitReader; type: number;
   start?: number; ds?: number; selfH?: bigint;
+  eed?: { code: number; value: string }[] | null;   // 【追加 0.8205】R2010 からの読み手が控えた拡張データ (MTEXT だけ)
 }
 export interface DwgObjInfo {
   reader: DwgBitReader; type: number; dsAlreadyConsumed: boolean; selfHandleAndEedConsumed: boolean;
   stringReader: DwgBitReader | null; handleReader: DwgBitReader | null; start: number; ds: number; selfH?: bigint;
+  eed?: { code: number; value: string }[] | null;   // 【追加 0.8205】
 }
 /** 【追加 0.580】図形の共通の見出しを読んだ結果 (版の違いは _openEntity の中で吸収する) */
 export interface DwgEntityHead {
@@ -102,7 +104,8 @@ export class BaseDwgParser {
   declare _lineTypeNameCache: any;
   declare _blockHeaderNameCache: any;
   declare _textFonts: Record<string, string> | undefined;   // 【追加 0.4062】文字スタイルの名前 (大文字) → TrueType の書体名
-  declare _textStyleCache: Map<bigint, { name: string; vertical: boolean }> | undefined;
+  declare _mtextLinks: Map<string, { width: number; defH: number }> | undefined;   // 【追加 0.8205】続きの段の MTEXT のハンドル → 段の幅・高さ
+  declare _textStyleCache: Map<bigint, { name: string; vertical: boolean; wf?: number; obl?: number }> | undefined;   // 【変更 0.8205】幅係数・斜体の角度 (度) も
   declare ver: number;   // 【追加 0.580】版の番号の下 2 桁 (AC1012 = 12、AC1014 = 14、AC1015 = 15、AC1018 = 18、AC1021 = 21、AC1024 = 24、AC1027 = 27、AC1032 = 32)
   declare classMap: Map<number, number> | undefined;
   declare xclipHandles: bigint[];   // 【追加 0.1185】ブロックの切り抜き (SPATIAL_FILTER) のハンドル
@@ -204,7 +207,8 @@ export class BaseDwgParser {
       handleReader: ctx.handleReader || null,
       start: ctx.start as number,   // R2010 の createObjCtx は返さない (undefined のまま。0.1560 までと同じ)
       ds: ctx.ds as number,
-      selfH: ctx.selfH
+      selfH: ctx.selfH,
+      eed: ctx.eed
     };
   }
   // -------------------------------------------------------------------------------------------------
@@ -783,7 +787,7 @@ export class BaseDwgParser {
   // 並びは LibreDWG の dwg.spec (GPLv3+、Copyright (C) Free Software Foundation, Inc.) の STYLE と COMMON_TABLE_FLAGS:
   // 名前、R2004 までは 64 の印 B・外部参照の番号 BS・外部参照に依る B (R2007 からは BS だけ)、そのあと 形 B・縦書き B
   resolveTextStyle(handle: bigint) {
-    const none = { name: "", vertical: false };
+    const none: { name: string; vertical: boolean; wf?: number; obl?: number } = { name: "", vertical: false };
     if (!handle || !this.objectMap.has(handle)) return none;
     this._textStyleCache = this._textStyleCache || new Map();
     const hit = this._textStyleCache.get(handle);
@@ -800,8 +804,13 @@ export class BaseDwgParser {
         const vertical = !!r.readBit();
         result = { name: name || "", vertical };
         // 【追加 0.4062】書体のファイル名 (高さ・幅係数・斜体の角度 BD・文字の向き RC・前の高さ BD の後の T)。TrueType の書体なら覚え、図面に付ける
+        // 【追加 0.8205】幅係数と斜体の角度 (ラジアン) も覚え、MTEXT に使う (DXF の 0.3434 と同じ)
         try {
-          r.readBD(); r.readBD(); r.readBD(); r.readUnsignedByte(); r.readBD();
+          r.readBD();
+          const wf = r.readBD(), obl = r.readBD() * 180 / Math.PI;
+          if (wf > 0 && wf < 100) result.wf = wf;
+          if (Number.isFinite(obl) && Math.abs(obl) < 85) result.obl = obl;
+          r.readUnsignedByte(); r.readBD();
           const fam = ttfFamily(this.readNameString(r, info.stringReader));
           if (fam && name) (this._textFonts ||= {})[name.toUpperCase()] = fam;
         } catch (e) { ParseWarn.skip("BaseDwgParser.textFont", e); }
@@ -864,12 +873,7 @@ export class BaseDwgParser {
     if (info.selfHandleAndEedConsumed) selfH = info.selfH as bigint;
     else {
       selfH = DwgHelpers.resolveHandle(r.readHandle(), 0n);
-      let eed = r.readBS();
-      while (eed > 0) {
-        r.readHandle();
-        r.skip(eed * 8);
-        eed = r.readBS();
-      }
+      info.eed = DwgHelpers.readEed(r, v, info.type === 44);   // 【変更 0.8205】MTEXT の拡張データ (段組み) は控える
     }
     // 【バグ修正 0.580】R2010 以降の代理図形の大きさは BLL (0.579 は RL で読み、代理図形を持つ図形が落ちていた)
     // 【変更 0.1086】代理図形を読み捨てずに控える (上限より大きいもの・ファイルに残りが足りないものは今までどおり飛ばす)
@@ -1316,6 +1320,9 @@ export class BaseDwgParser {
       try {
         const st = this.resolveTextStyle(DwgHelpers.resolveHandle(hr.readHandle(), selfH));
         if (st.name) ent0.style = st.name;
+        // 【追加 0.8205】文字スタイルの幅係数・斜体 (DXF の 0.3434 と同じ。0.8204 までは DWG の MTEXT は幅 1・斜体 0 で描いた)
+        if (st.wf && st.wf !== 1) ent0.styleWf = st.wf;
+        if (st.obl) ent0.styleObl = st.obl;
       } catch (e) { ParseWarn.skip("BaseDwgParser.mtextStyle", e); }
     }
     if (pend && pend.kind === 'mtextbg' && pend.bg && ent0 instanceof CadMtext) {   // 【追加 0.1222】MTEXT の背景 (DXF と同じ組み立て)
@@ -1902,7 +1909,7 @@ export class BaseDwgParser {
     const xDir = r.read3BD();
     const rectWidth = r.readBD();
     // rect_heightはR2007以降のみ存在する追加フィールド
-    if (v >= 21) r.readBD(); // rect_height (R2007+のみ)
+    const rectH = v >= 21 ? r.readBD() : 0; // rect_height (R2007+のみ)。【変更 0.8205】DXF の 46 (決めた高さ) として使う
     const textHeight = r.readBD();
     const attachment = r.readBS();
     r.readBS(); // drawingDir (書く向き)
@@ -1913,6 +1920,7 @@ export class BaseDwgParser {
     if (xDir[0] !== 0 || xDir[1] !== 0) rotation = Math.atan2(xDir[1], xDir[0]) * 180 / Math.PI;
     ent = new CadMtext(new Point2D(insertPt[0], insertPt[1]), textHeight, textVal, rotation, rectWidth, attachment, "", P0());
     if (Math.abs(mtEx[0]) < 1e-6 && Math.abs(mtEx[1]) < 1e-6 && mtEx[2] < 0) (ent as CadMtext).back = true;
+    if (rectH > 0 && Number.isFinite(rectH)) (ent as CadMtext).defH = rectH;
     // 【追加 0.953】行送りの倍率 (R2000 以降。文字の後ろに 行送りの方式 BS・倍率 BD の順。DXF の 44 は 0.706 から)。0.952 までは DWG では
     // 読まず、行送り 2 倍の複数行の文字が 1 倍で詰まって出た (0.952 のレビュー G-7)。ここが読めなくても文字は出す
     if (v >= 15) {
@@ -1934,10 +1942,44 @@ export class BaseDwgParser {
             else if (cm.index > 0 && cm.index < 256) fill = CadColor.byIndex(cm.index);
           }
           if (bf & 19) this._pend = { kind: 'mtextbg', bg: { flags: bf, scale: sc, fill } };
+          if (v >= 32) this._mtextColumns(r, ent as CadMtext);
         } catch (e) { ParseWarn.skip("BaseDwgParser.mtextBackground", e); }
       }
     }
+    // 【追加 0.8205】R2013 までの段組みと決めた高さは拡張データ ACAD の ACAD_MTEXT_COLUMN_INFO・DEFINED_HEIGHT (DXF の R2000〜R2013 と同じ
+    //   並び。読み方は DXF と共通の mtextColumnsOf)。続きの段を別の MTEXT に分けた固定の段組みは、続きのハンドルへ段の幅を渡す。
+    //   0.8204 までは拡張データを読み捨て、R2013 までの DWG の段組みの MTEXT は 1 段の長い文字になった
+    const eed = o.info?.eed;
+    if (v < 32 && eed && eed.length) {
+      try { mtextColumnsOf(eed, ent as CadMtext, this._mtextLinks ||= new Map(), o.selfH.toString(16).toUpperCase(), (ent as CadMtext).defH ?? NaN); }
+      catch (e) { ParseWarn.skip("BaseDwgParser.mtextColumns", e); }
+    }
     return ent;
+  }
+  // 【追加 0.8205】R2018 の MTEXT の段組み (背景の後: 注釈尺度でない印 B、その印があれば 版 BS・既定の印 B・(アプリのハンドルはハンドル部)・
+  //   揃え BL・X の向き 3BD・挿入点 3BD・幅 BD・高さ BD・枠の幅 BD・枠の高さ BD・段の種類 BS、種類が 0 でなければ 段の数 BL・段の幅 BD・
+  //   間 BD・高さ自動 B・逆向き B、動的 (2) で高さ自動でなければ段ごとの高さ BD × 段の数。acadrust (MPL-2.0) の read_mtext・LibreDWG の
+  //   dwg.spec の情報)。DXF の 0.3434 (101 の埋め込みの物) と同じ値にする。0.8204 までは読まず、DWG の段組みの MTEXT は 1 段で出た
+  _mtextColumns(r: DwgBitReader, mt: CadMtext) {
+    try {
+      if (!r.readBit()) return;   // 注釈尺度の MTEXT はここに無い
+      r.readBS(); r.readBit(); r.readBL(); r.read3BD(); r.read3BD(); r.readBD();
+      const defH = r.readBD();
+      r.readBD(); r.readBD();
+      const type = r.readBS();
+      if (type > 0 && type <= 2) {
+        const count = r.readBL(), width = r.readBD(), gutter = r.readBD(), auto = r.readBit(), reversed = r.readBit();
+        if (!(count >= 0 && count <= 1000)) return;
+        const heights: number[] = [];
+        // 段の高さが負 (文字の範囲の高さを引いた値) のものは、AutoCAD の DXF と同じく 0 とする
+        if (!auto && type === 2) for (let i = 0; i < count; i++) { const h = r.readBD(); heights.push(h > 0 ? h : 0); }
+        if (width > 0 && Number.isFinite(width) && Number.isFinite(gutter)) {
+          const c = { type, count: type === 2 && !(count > 0) ? Math.max(1, heights.length) : count, width, gutter, heights, auto: type === 1 ? true : auto, reversed };
+          mt.cols = c;
+        }
+      }
+      if (defH > 0 && Number.isFinite(defH)) mt.defH = defH;
+    } catch (e) { ParseWarn.skip("BaseDwgParser.mtextColumns", e); }
   }
   _entText(o: DwgEntityHead): DwgEntityBody {   // CadText と ATTRIB (【追加 0.580】ATTRIB は文字の値を持つ)・【追加 0.973】ATTDEF
     const r = o.r, type = o.type, v = this.ver, pre = this.ver <= 14, T = () => this._entT(o), P0 = entityP0;
