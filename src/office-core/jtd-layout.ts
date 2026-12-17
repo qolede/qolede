@@ -1191,7 +1191,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
     for (const [k, im] of rest.entries()) {
       if (stale && stale()) return pages;
       if (urls?.closed) return pages;
-      place(paraEl({ items: [{ text: '画像 ' + (k + 1) + ' (' + im.width + ' × ' + im.height + ' 画素、' + (im.mime || 'image/jpeg').replace('image/', '').toUpperCase() + ')' }] }, 'jtd-box'), true);
+      place(paraEl({ items: [{ text: '画像 ' + (k + 1) + ' (' + im.width + ' × ' + im.height + ' 画素、' + (im.svg !== undefined ? 'EMF' : (im.mime || 'image/jpeg').replace('image/', '').toUpperCase()) + ')' }] }, 'jtd-box'), true);   // 【変更 0.6521】EMF の絵は「EMF」
       const url = imageUrl(im);
       const img = htmlEl('img', 'jtd-img');
       img.alt = '文書の中の画像 ' + (k + 1);
