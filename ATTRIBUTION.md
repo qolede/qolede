@@ -160,6 +160,7 @@ This document lists the specifications, libraries, code and data that Qolédé u
 | pngjs | MIT | [github.com/pngjs/pngjs](https://github.com/pngjs/pngjs) | 画面の比較 |
 | PostCSS | MIT | [github.com/postcss/postcss](https://github.com/postcss/postcss) | CSS の確かめ |
 | cad-geometry-test-suite | MIT | [github.com/Coreyk888/cad-geometry-test-suite](https://github.com/Coreyk888/cad-geometry-test-suite) | CAD の試験の見本集。試験のときに取ってくる (同梱しない、`tests/fixtures/cgts-fetch.mjs`) |
+| omd-test-drawings | CC0-1.0 | [github.com/005SNN/omd-test-drawings](https://github.com/005SNN/omd-test-drawings) | AutoCAD LT 2027 で作った DWG と DXF の対・印刷した PDF の見本集。DWG と DXF の読み取りを比べる試験に使う (同梱しない、`QD_OMD_SAMPLES`。0.8201〜) |
 | @cornerstonejs/codec-libjpeg-turbo-8bit | MIT・ISC (libjpeg-turbo は IJG・BSD-3-Clause・zlib) | [github.com/cornerstonejs/codecs](https://github.com/cornerstonejs/codecs) | JPEG の予備の復号 (0.1503〜0.1598 は TypeScript、0.1599 から Rust) の答え合わせ (`tests/unit/jpeg-decode-1503.test.ts`)。0.1502 までは同梱していた |
 | tifffile・Pillow・NumPy・imagecodecs・laspy・lazrs (Python) | BSD-3-Clause・BSD-2-Clause・MIT-CMU・Apache-2.0 ほか | [pypi.org](https://pypi.org/) | 試験の見本の作成と答え合わせ (`tests/fixtures/*.py`) |
 

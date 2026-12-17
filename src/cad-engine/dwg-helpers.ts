@@ -101,11 +101,11 @@ export class DwgHelpers {
   // 検出する。このビューポートはmodelCenter/modelHeightがpaperCenter/
   // paperHeightとほぼ一致するという特徴的なパターンを持つ(単位系の違いを
   // 吸収するため、用紙サイズの20%を閾値とする相対判定を使う)。
-  static isOverallPageViewport(vp: CadViewport) {
+  static isOverallPageViewport(vp: CadViewport, ratio = 0.2) {
     const dx = Math.abs(vp.modelCenter().x - vp.paperCenter().x);
     const dy = Math.abs(vp.modelCenter().y - vp.paperCenter().y);
     const dh = Math.abs(vp.modelHeight() - vp.paperHeight());
-    const threshold = Math.max(1.0, Math.max(vp.paperWidth(), vp.paperHeight()) * 0.2);
+    const threshold = ratio < 0.2 ? Math.max(vp.paperWidth(), vp.paperHeight()) * ratio : Math.max(1.0, Math.max(vp.paperWidth(), vp.paperHeight()) * ratio);
     return dx < threshold && dy < threshold && dh < threshold;
   }
   // -------------------------------------------------------------------------------------------------
@@ -952,6 +952,7 @@ export class DwgHelpers {
       if (!bName.toUpperCase().startsWith("*PAPER_SPACE")) continue;
       const psEnts = [];
       const viewports = [];
+      let sawVp = false;
       // エンティティとビューポートを振り分け
       for (const e of blk.entities()) {
         if (e instanceof CadViewport) {
@@ -976,7 +977,13 @@ export class DwgHelpers {
           // ビューポートと重なって深刻な視覚的破損を引き起こす。
           const hasZeroPaperCenter = e.paperCenter().x === 0 && e.paperCenter().y === 0 &&
             Math.abs(e.paperHeight() - e.modelHeight()) < 0.001;
-          if (!DwgHelpers.isOverallPageViewport(e) && !hasZeroPaperCenter) {
+          // 【変更 0.8201】用紙全体のビューポートは各レイアウトの最初のビューポート (AutoCAD が先に書く)。大まかな見分け (2 割の差まで) は
+          // 最初の 1 つにだけ使い、2 つ目からは用紙とモデルがほぼ同じ (千分の 1 まで) ときだけ除く。0.8200 までは全部に 2 割の見分けを使い、
+          // 用紙の中心の近くを 1:1 で見るビューポート (omd-test-drawings の annovis など) を用紙全体と取り違えて描かなかった
+          const first = !sawVp;
+          sawVp = true;
+          const overall = first ? DwgHelpers.isOverallPageViewport(e) : DwgHelpers.isOverallPageViewport(e, 0.001);
+          if (!overall && !hasZeroPaperCenter) {
             viewports.push(e);
           }
         } else {

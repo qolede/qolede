@@ -1176,8 +1176,11 @@ export class BaseDwgParser {
       const blockName = this.readBlockHeaderName(DwgHelpers.resolveHandle(hr.readHandle(), selfH));
       if (blockName) ins._blockName = blockName;
       const out: CadEntity[] = [];
-      if (pend.kind === 'minsert' && (pend.cols! > 1 || pend.rows! > 1)) {
-        const n = Math.min(pend.cols!, 1024), m = Math.min(pend.rows!, 1024), a = ins.rot * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
+      // 【変更 0.8201】列・行の数 0 は 1 とみなす (AutoCAD は行 0 の MINSERT を DXF では 71 を書かずに 1 として出し、1 列に描く)。
+      // 0.8200 までは列が 2 つ以上で行が 0 のとき何も描かなかった
+      const cols = Math.max(1, pend.cols || 0), rows = Math.max(1, pend.rows || 0);
+      if (pend.kind === 'minsert' && (cols > 1 || rows > 1)) {
+        const n = Math.min(cols, 1024), m = Math.min(rows, 1024), a = ins.rot * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
         for (let j = 0; j < m; j++) {
           for (let i = 0; i < n; i++) {
             const dx = i * pend.dx!, dy = j * pend.dy!;

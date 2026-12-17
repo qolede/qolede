@@ -1819,7 +1819,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
       const bn = this.getStr(codes, 2, "");
       return bn ? new CadInsert(bn, P(10), 1, 1, 0, p) : null;
     }
-    if (type === "INSERT" && this.getNum(codes, 70, 1) * this.getNum(codes, 71, 1) > 1) return this.insertArrayOf(codes, p);
+    if (type === "INSERT" && Math.max(1, this.getNum(codes, 70, 1)) * Math.max(1, this.getNum(codes, 71, 1)) > 1) return this.insertArrayOf(codes, p);
     if (type === "LEADER") return this.leaderOf(codes, p);
     if (type === "MLINE") return this.mlineOf(codes, p);
     if (type === "IMAGE") return this.imageOf(codes, p);
@@ -1906,7 +1906,8 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
   /** 【変更 0.1672】列・行に並べる挿入 (INSERT の 70・71 が 2 つ以上)。0.1671 までは handleEntity0 の中にあった (中身は同じ) */
   static insertArrayOf(codes: DxfCode[], p: EntityProperties): CadEntity | CadEntity[] | null {
     const P = (c: number) => new Point2D(this.getNum(codes, c, 0), this.getNum(codes, c + 10, 0));
-    const n0 = this.getNum(codes, 70, 1), m0 = this.getNum(codes, 71, 1);
+    // 【変更 0.8201】列・行の数 0 は 1 とみなす (DWG と同じ。0.8200 までは 0 を書いた配列は何も描かなかった)
+    const n0 = Math.max(1, this.getNum(codes, 70, 1)), m0 = Math.max(1, this.getNum(codes, 71, 1));
     const n = Math.min(n0, 1024), m = Math.min(m0, 1024);
     // 【追加 0.706】1,024 を超える列・行は描かないので、描かなかった数を読み飛ばしとして知らせる。0.701 までは黙って途中まで描いた
     // (0.680 のレビューの DXF 配列挿入の上限)
@@ -2368,8 +2369,10 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
             if (vp) {
               res[cBlk!] = res[cBlk!] || [];
               res[cBlk!].push(vp);
-              seenVp = true;
             }
+            // 【変更 0.8201】最初の VIEWPORT (用紙全体、捨てる) を読んだら、その後は描かなかったときも 2 つ目以降とする。
+            // 0.8200 までは捨てたときに印を立てず、まだ開いたことの無いレイアウトの 69 = 0 のビューポートをみな「用紙全体」として捨てた
+            seenVp = true;
           }
           if (gc.value.trim() === "ENDBLK") {
             cBlk = null;
@@ -2453,7 +2456,9 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     }
     // 【追加 0.971】消してあるビューポート (68 = 0、または 90 の 0x20000「Turns the viewport off」) は描かない (仕様書の VIEWPORT)。
     // 0.970 までは見ずに、消したビューポートの中身も用紙に出した
-    if (st === 0 || (sf & 0x20000)) return null;
+    // 【変更 0.8201】一度も開いていないレイアウトのビューポートは 69 (番号) も 68 も 0 のまま書かれるが、AutoCAD は描く (omd-test-drawings の
+    // tc-sheets・l2-vp-order の印刷)。番号が 0 のときは 68 を見ず、90 の 0x20000 だけで消してあるかを決める。0.8200 までは描かなかった
+    if ((st === 0 && id !== 0) || (sf & 0x20000)) return null;
     if (id === 1 || (id === 0 && !isSub) || mh <= 0 || h <= 0 || w <= 0) return null;
     const vp = new CadViewport(id, new Point2D(cx, cy), w, h, new Point2D(dcx + tx, dcy + ty), mh);
     // 【追加 0.706】ビューの傾き。0.701 までは読まず、傾けたビューポートも傾けずに描いた (0.701 のレビューの DXF ビューの傾斜角)
