@@ -49,12 +49,20 @@ export default function setup() {
     try { execFileSync(process.execPath, [path.join(FX, 'offcrypto-fetch.mjs')], { stdio: 'ignore', timeout: 60000 }); } catch { /* 飛ばす */ }
   }
   // 【追加 0.1082】.ppt の見本 (Apache POI、Apache-2.0) も取ってくる。つながらなければ使う試験を飛ばす
-  if (!fs.existsSync(path.join(FX, 'poi-ppt', 'backgrounds.ppt'))) {
+  // 【変更 0.8513】0.8511 で足した見本 (53446.ppt) が無いときも取ってくる (有るものは取り直さない)
+  if (!fs.existsSync(path.join(FX, 'poi-ppt', '53446.ppt'))) {
     try { execFileSync(process.execPath, [path.join(FX, 'poi-ppt-fetch.mjs')], { stdio: 'ignore', timeout: 60000 }); } catch { /* 飛ばす */ }
   }
   // 【追加 0.1083】Excel 5.0 / 95・Word 6.0 / 95 の見本 (Apache POI、Apache-2.0)
   if (!fs.existsSync(path.join(FX, 'poi-old', 'hyperlink.doc'))) {
     try { execFileSync(process.execPath, [path.join(FX, 'poi-old-fetch.mjs')], { stdio: 'ignore', timeout: 60000 }); } catch { /* 飛ばす */ }
+  }
+  // 【追加 0.8513】パスワードで暗号化した .doc・.xls・.ppt (0.8512) と Word 6.0 / 95 のコメントの見本 (0.8513)
+  if (!fs.existsSync(path.join(FX, 'poi-crypt', 'cryptoapi-proc2356.ppt'))) {
+    try { execFileSync(process.execPath, [path.join(FX, 'poi-crypt-fetch.mjs')], { stdio: 'ignore', timeout: 60000 }); } catch { /* 飛ばす */ }
+  }
+  if (!fs.existsSync(path.join(FX, 'word6', '381233.doc'))) {
+    try { execFileSync(process.execPath, [path.join(FX, 'word6-fetch.mjs')], { stdio: 'ignore', timeout: 60000 }); } catch { /* 飛ばす */ }
   }
   // 【追加 0.3231】FBX・3DS の見本 (assimp の test/models、BSD-3-Clause)
   if (!fs.existsSync(path.join(FX, 'assimp-mesh', '3DS_test1.3ds'))) {
