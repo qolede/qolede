@@ -18,6 +18,8 @@ const kids = (el: Element, name: string) => Array.from(el.children).filter(c => 
 const kid = (el: Element | null | undefined, name: string) => (el ? kids(el, name)[0] : undefined) || null;
 const txt = (el: Element | null | undefined, name: string) => { const k = kid(el, name); return k ? (k.textContent || '').trim() : ''; };
 const num = (s: string) => { const v = parseFloat(s); return Number.isFinite(v) ? v : null; };
+/** 【追加 0.8491】柱状図に描ける深さか (地表の上も同じ幅まで) */
+const inDepth = (d: number) => Math.abs(d) <= BORING_DEPTH_M;
 
 interface BoringBand { top: number; bottom: number; text: string; extra?: string }
 interface BoringLayer extends BoringBand { sym: string; kind: string }
@@ -169,7 +171,9 @@ export function readBoring(doc: Document): BoringModel | null {
   for (const e of kids(core, '観察記事')) {
     const top = num(txt(e, '観察記事_上端深度')), bottom = num(txt(e, '観察記事_下端深度'));
     const text = txt(e, '観察記事_記事').replace(/[¥\\]n/g, '\n');
-    if (top !== null && bottom !== null && text) notes.push({ top, bottom, text });
+    // 【修正 0.8491】深さが柱状図に描ける範囲 (±BORING_DEPTH_M) の外の記事は描かない。0.8481 までは 99999 のような値 (空の代わりの値) で
+    //   図の高さが何百万 px に伸び、白い図が長く続いた (総削孔長の確かめは地層・N値だけを見ていた)
+    if (top !== null && bottom !== null && text && inDepth(top) && inDepth(bottom)) notes.push({ top, bottom, text });
   }
   // 相対密度・相対稠度は、状態の文字があればそれを、無ければコードを出す (コードの意味の表は要領の別の表。ここでは持たない)
   const dens = bands(core, '相対密度稠度', e => {
@@ -203,7 +207,9 @@ export function readBoring(doc: Document): BoringModel | null {
   }
   const water: BoringWater[] = [];
   for (const e of kids(core, '孔内水位')) {
-    water.push({ date: ymd(e, '孔内水位_測定'), depth: num(txt(e, '孔内水位_孔内水位')), memo: txt(e, '孔内水位_水位種別備考') });
+    // 【修正 0.8491】範囲の外の水位 (-9999 など) は読めない値とみる。0.8481 までは地表の上にその分の場所を取り、図の頭が何十万 px 空いた
+    const d = num(txt(e, '孔内水位_孔内水位'));
+    water.push({ date: ymd(e, '孔内水位_測定'), depth: d !== null && inDepth(d) ? d : null, memo: txt(e, '孔内水位_水位種別備考') });
   }
   // 岩盤の欄 (あるものだけ)
   const rock: RockCol[] = [];
