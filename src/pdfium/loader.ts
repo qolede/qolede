@@ -38,7 +38,7 @@ interface PdfReq {
 }
 /** 埋め込みから取り出した PDFium の部品 */
 interface PdfiumParts { script: string; wasm: Uint8Array; font: Uint8Array | null; serif: Uint8Array | null; }
-(function () {
+(() => {
   'use strict';
   let worker: Worker | null = null, ready: Promise<number> | null = null, generation = 0, seq = 0, parts: PdfiumParts | null = null;
   const pending = new Map<number, PdfReq>();
@@ -564,7 +564,7 @@ interface PdfiumParts { script: string; wasm: Uint8Array; font: Uint8Array | nul
   }
 
   window.QdPdfium = { start, info: () => ({ running: !!worker, generation, hung: hungKeys.size, fonts: Object.assign({}, fontState) }) };
-  window.pdfjsLib = { getDocument, PDFWorker: function () {} };
+  window.pdfjsLib = { getDocument, PDFWorker: () => {} };
   window.ensurePdfJs = () => Promise.resolve(window.pdfjsLib);
   // pdf.js ではサムネイル 1 枚ごとにワーカーを作っていた。PDFium は Worker 1 本を共用するので、
   // 呼び出し側の作り・後片付けは形だけ残す。

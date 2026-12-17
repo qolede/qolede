@@ -10,10 +10,10 @@
       // 【変更 0.166】<title> は「Qolédé」のままにし、版番号は入れない。
       // 【変更 0.454】<title> を「Qolédé 0.NNN」にした。npm run bump がここと一緒に書き換える。
       // =================================================================================================
-      const APP_VERSION = '0.5851';
+      const APP_VERSION = '0.5921';
       // 【追加 0.164】起動画面の下端に出す更新日。版番号を上げるときに一緒に直す。
       const APP_UPDATED = '2026-12-17';
-      (function () {
+      (() => {
         // 【変更 0.166】タブの題名 (document.title) は書き換えない (0.164 までは「電子成果品ビューワ0.164」にしていた)。
         // 【変更 0.454】題名の版番号は HTML の <title> に初めから書いてある (bump が入れる)。
         // 版番号は、起動画面の右上の札 (#app-version) と下端 (#qd-footer-ver) に入れる。
@@ -26,7 +26,7 @@
       // 【追加 0.1261】古いブラウザーの知らせ (0.1261 のレビューの R4)。本体は Edge・Chrome 134 から使える書き方 (using など) を使うので、
       // それより前のブラウザーでは本体のスクリプトが読めず、起動画面のボタンを押しても何も起きなかった。using と同じ版で入った
       // DisposableStack が無ければ、起動画面の上に知らせを出す (この部分は古いブラウザーでも動く書き方にしておく)
-      (function () {
+      (() => {
         if (typeof DisposableStack === 'function') return;
         const ss = document.getElementById('start-screen');
         if (!ss) return;
@@ -39,7 +39,7 @@
       })();
       // 【追加 0.214】起動画面のライセンスと謝辞は畳んであるので、印刷するときだけ開き、終わったら戻す
       // 【変更 0.494】対応形式の「拡張子と詳しい説明」(details.qd-fmt-more) も同じように開く
-      (function () {
+      (() => {
         let opened: HTMLDetailsElement[] = [];
         window.addEventListener('beforeprint', () => {
           const ss = document.getElementById('start-screen');
@@ -68,7 +68,7 @@
       // 【追加 0.1821】仮の行を押したら、押したことを覚える (window.QdEarlyFolder.recent)。本体が一覧を読み終えたとき、押してから 4 秒までで
       //   同じ行ならその成果品を開く (src/app/shell/recent-open.ts の takeEarlyRecent)。0.1811 は押しても何も起きず、押したことが捨てられた (R1)。
       // 【追加 0.1821】日付の言い方 (「今日 14:30」など) は覚えた日のものなので、日が変わっていたら仮の行には出さない (R2)
-      (function () {
+      (() => {
         try {
           if (typeof window.showDirectoryPicker !== 'function' || !window.indexedDB || typeof window.FileSystemHandle !== 'function' ||
             typeof (window.FileSystemHandle as any).prototype.requestPermission !== 'function') return;
@@ -80,7 +80,7 @@
           ss.classList.add('qd-has-recent');
           const now = new Date();
           const today = now.getFullYear() + '-' + (now.getMonth() + 1) + '-' + now.getDate();
-          list.slice(0, 5).forEach(function (t, i) {
+          list.slice(0, 5).forEach((t, i) => {
             const li = document.createElement('li');
             if (t.gone) li.className = 'qd-recent-gone';
             const open = document.createElement('button');
@@ -101,7 +101,7 @@
             dt.className = 'qd-recent-dt';
             dt.textContent = t.day === today ? String(t.when) : '';
             open.append(ic, nm, dt);
-            open.addEventListener('click', function () {
+            open.addEventListener('click', () => {
               const early = window.QdEarlyFolder;
               if (!early) return;
               early.recent = { at: performance.now(), i: i, name: String(t.name) };
@@ -119,14 +119,14 @@
           box.hidden = false;
         } catch (e) { /* 読めなければ、本体が一覧を読んでから決める */ }
       })();
-      (function () {
+      (() => {
         const main = document.getElementById('folder-btn') as HTMLButtonElement | null;
         const zip = document.getElementById('zip-btn');
         const status = document.getElementById('loading-status');
         const early: NonNullable<Window['QdEarlyFolder']> = { ready: false, pick: null, folderAt: 0, zipAt: 0, recent: null, drop: null };
         window.QdEarlyFolder = early;
-        const wait = function () { if (!early.ready && status) status.textContent = '準備をしています…'; };
-        if (main) main.addEventListener('click', function () {
+        const wait = () => { if (!early.ready && status) status.textContent = '準備をしています…'; };
+        if (main) main.addEventListener('click', () => {
           if (early.ready || early.pick || main.disabled) return;
           if (typeof window.showDirectoryPicker !== 'function') { early.folderAt = performance.now(); wait(); return; }
           main.disabled = true;
@@ -135,9 +135,9 @@
           if (ss) ss.classList.add('qd-still');
           early.pick = window.showDirectoryPicker();
           // 選び終えても本体がまだなら、待っていることを出す (取り消しは本体が受け取って戻す)
-          early.pick.then(wait, function () {});
+          early.pick.then(wait, () => {});
         });
-        if (zip) zip.addEventListener('click', function () {
+        if (zip) zip.addEventListener('click', () => {
           if (early.ready) return;
           early.zipAt = performance.now();
           wait();
@@ -147,29 +147,29 @@
         // 落とした物は drop の処理の中でしか取り出せないので、ここで取り出して window.QdEarlyFolder.drop に置き、
         // 本体が動き出したときに読む (src/app/shell/start.ts の dropOf・openDropped・takeEarlyClicks。形も dropOf と同じ)。
         // 本体が動き出した後は何もしない (本体の受け手が動く)
-        const hasFiles = function (e: DragEvent) { return !!e.dataTransfer && Array.prototype.indexOf.call(e.dataTransfer.types || [], 'Files') >= 0; };
-        window.addEventListener('dragover', function (e) {
+        const hasFiles = (e: DragEvent) => !!e.dataTransfer && Array.prototype.indexOf.call(e.dataTransfer.types || [], 'Files') >= 0;
+        window.addEventListener('dragover', (e) => {
           if (early.ready || !hasFiles(e)) return;
           e.preventDefault();   // 落とせる場所にする (しないとブラウザーがファイルを開いてしまう)
           if (e.dataTransfer) e.dataTransfer.dropEffect = early.drop || early.pick ? 'none' : 'copy';
         });
-        window.addEventListener('drop', function (e) {
+        window.addEventListener('drop', (e) => {
           if (early.ready || !hasFiles(e)) return;
           e.preventDefault();
           if (early.drop || early.pick || !e.dataTransfer) return;
-          const items = Array.prototype.filter.call(e.dataTransfer.items || [], function (it) { return it.kind === 'file'; });
+          const items = Array.prototype.filter.call(e.dataTransfer.items || [], (it) => it.kind === 'file');
           const it = items.length === 1 ? items[0] : null;
           early.drop = {
             count: items.length,
             entry: it && it.webkitGetAsEntry ? it.webkitGetAsEntry() : null,
             file: it && it.getAsFile ? it.getAsFile() : null,
-            handle: it && it.getAsFileSystemHandle ? it.getAsFileSystemHandle().catch(function () { return null; }) : null,
+            handle: it && it.getAsFileSystemHandle ? it.getAsFileSystemHandle().catch(() => null) : null,
           };
           wait();
         });
       })();
       // 【追加 0.164】起動画面 (ランディングページ) の小さな仕掛け 2 つ。
-      (function () {
+      (() => {
         const ss = document.getElementById('start-screen');
         const main = document.getElementById('folder-btn');
         if (!ss || !main) return;
@@ -181,16 +181,16 @@
         //   click() は利用者のクリックの中で呼ぶので、フォルダ選択の
         //   ダイアログを開くのに要る「利用者の操作」もそのまま引き継がれる。
         const reduce = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
-        document.querySelectorAll('[data-open-folder]').forEach(function (b) {
-          b.addEventListener('click', function () {
+        document.querySelectorAll('[data-open-folder]').forEach((b) => {
+          b.addEventListener('click', () => {
             main.click();
             ss.scrollTo({ top: 0, behavior: reduce ? 'auto' : 'smooth' });
           });
         });
         // 【追加 0.931】ページ下の「ZIP を開く」も、上の「ZIP を開く」(#zip-btn) を押したのと同じにする
         const zipMain = document.getElementById('zip-btn');
-        document.querySelectorAll('[data-open-zip]').forEach(function (b) {
-          b.addEventListener('click', function () {
+        document.querySelectorAll('[data-open-zip]').forEach((b) => {
+          b.addEventListener('click', () => {
             if (zipMain) zipMain.click();
             ss.scrollTo({ top: 0, behavior: reduce ? 'auto' : 'smooth' });
           });

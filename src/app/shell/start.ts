@@ -103,7 +103,7 @@ ZipReader.onCrcZero = (name: string) => showToast(ZipReader.crcZeroText(name), '
 
 // ---- base/app-state.js から ------------------------------------------------------------------------
 // -------------------------------------------------------------------------------------------------
-window.addEventListener('beforeunload', function(e) {
+window.addEventListener('beforeunload', (e) => {
   // 【削除 0.299】CAD・TIFF の Worker の URL の後始末。0.288・0.289 から Worker は Vite が作り、この URL は作らなくなった。
   // ファイル読み込み後に誤ってタブやウィンドウを閉じてしまうのを防ぐ
   // 【変更 0.209】「開く」で確かめたあとの読み込み直しでは聞かない (二重に聞いていた)
@@ -519,7 +519,7 @@ FileOrder.exifReader = (u8: Uint8Array) => {
   return r?.dto ? new TextDecoder('latin1').decode(r.dto).replace(/\0+$/, '') : null;
 };
 // -------------------------------------------------------------------------------------------------
-window.jumpToFileName = function(fileName) {
+window.jumpToFileName = (fileName) => {
   // 【修正 0.148】参考図ファイル名はフォルダ付きで書かれていることが
   // あるので、ファイル名だけに正規化してから索引を引く。
   // これまでは PHOTO/REF/位置図.JPG のような値がそのまま鍵にされ、
@@ -900,7 +900,7 @@ window.addEventListener('mouseup', (e) => {
 // RTF・doc・テキスト・Markdown の上ではビューワが受けず、ブラウザが画面全体 (ツールバーごと) を拡大した。
 // 一覧ではサムネイルの大きさを変える (エクスプローラーの Ctrl + ホイールでアイコンの大きさが変わるのに倣う)。
 let galleryWheel = 0;
-pageEl('content-pane').addEventListener('wheel', function(e) {
+pageEl('content-pane').addEventListener('wheel', (e) => {
   if (e.defaultPrevented || !e.deltaY) return;
   const t = e.target as HTMLElement;
   // 【追加 0.514】図面モードの文書・表・文字は、Ctrl なしのホイールでも拡大縮小する
@@ -921,7 +921,7 @@ pageEl('content-pane').addEventListener('wheel', function(e) {
     ViewCmd.zoom(Math.pow(WheelZoomDir.isZoomIn(e.deltaY) ? 1.1 : 1 / 1.1, step));
   }
 }, { passive: false });   // Excel (ライブラリ) は自分で受けて止めるので、その後に回る (defaultPrevented で飛ばす)
-pageEl('content-pane').addEventListener('wheel', function(e) {
+pageEl('content-pane').addEventListener('wheel', (e) => {
   // 【修正 0.151】#ref-strip を加えた。0.150 で上端に帯を足したとき、
   // ここへ入れ忘れていたため、帯の上でホイールを回すと、下にある写真が
   // 拡大縮小されていた。横送りそのものは帯側の wheel で行う
@@ -1037,7 +1037,7 @@ document.addEventListener('mouseup', () => {
     tooltip.style.top = Math.max(15, top) + 'px';
     tooltip.style.left = Math.max(15, left) + 'px';
   };
-  treeEl.addEventListener('mousemove', function(e) {
+  treeEl.addEventListener('mousemove', (e) => {
     const titleEl = (e.target as HTMLElement).closest('.title');
     if (titleEl) {
       const nodeId = titleEl.getAttribute('data-id') || '';
@@ -1063,7 +1063,7 @@ document.addEventListener('mouseup', () => {
   // data-tip-title に移して止める。オフのときは title を戻す (0.914 までと同じく、ブラウザーの吹き出しが出る)
   const folderEl = document.getElementById('view-folder');
   if (folderEl) {
-    folderEl.addEventListener('mousemove', function(e) {
+    folderEl.addEventListener('mousemove', (e) => {
       const item = (e.target as HTMLElement).closest('.gallery-item');
       if (item) {
         const idx = parseInt(item.getAttribute('data-preview-index') || '', 10);

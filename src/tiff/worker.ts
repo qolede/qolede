@@ -8,7 +8,7 @@ import { TIFF_PDF_MAIN_PIXELS, TIFF_PIXELS, TIFF_REDUCE_PIXELS } from '../common
 import { bmpBitsFor, rgbaToBmp } from './bmp';   // 【追加 0.686】
 import { provideKernels } from '../common/kernels';   // 【追加 0.1601】
 
-self.onmessage = async function(e) {
+self.onmessage = async (e) => {
   try {
     if (e.data.kernels) provideKernels(e.data.kernels);   // 【追加 0.1601】本体が組み立てた計算の部品 (CCITT・LZW の展開)
     const buffer = e.data.buffer;

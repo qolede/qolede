@@ -126,7 +126,7 @@
   {"ext":["rar"],"name":"RAR","desc":"RARLAB の WinRAR の書庫の形式。RAR 1.5〜4.x と RAR 5.0 を展開する（ソリッド書庫も。暗号化したもの・分割した書庫の 2 つ目以降は取り出せない）。展開は libarchive（BSD-2-Clause）の読み取りで、RARLAB の unrar は使わない。","spec":"RARLAB の RAR 5.0 archive format（公開）、RAR 4.x は公開の technote","url":"https://ja.wikipedia.org/wiki/RAR https://www.rarlab.com/technote.htm https://github.com/libarchive/libarchive"},
   {"ext":["iso","udf"],"name":"CD・DVD・BD のイメージ","desc":"光ディスクの中身を 1 つのファイルに写したもの。電子納品の媒体の形式の ISO 9660（レベル 1）・Joliet（CD-R）、UDF Bridge（DVD-R）、UDF 2.6（BD-R）と Rock Ridge を読む（UDF 1.02〜2.60。追記のディスクの VAT・スペアリング・メタデータパーティションも）。中身はイメージのその範囲をそのまま使うので、展開せず、大きさの上限が無い。zisofs の圧縮・リンクは取り出せない。","spec":"ECMA-119（ISO 9660）、Joliet Specification、IEEE P1282（Rock Ridge）、ECMA-167・OSTA UDF 2.60","url":"https://ja.wikipedia.org/wiki/ISOイメージ https://ecma-international.org/publications-and-standards/standards/ecma-119/ https://ecma-international.org/publications-and-standards/standards/ecma-167/"}]}];
       // ==== データここまで ====
-      (function () {
+      (() => {
         // カード → 一覧の群 (と拡張子の絞り込み)。【変更 0.1841】管理ファイルの欄 (mgmt) はテキストなどの欄にまとめた。saf は CAD の群 (0.922)
         const PICK: Record<string, (g: string, ext: string[]) => boolean> = {
           doc: (g) => g === 'doc' || g === 'office' || g === 'ebook',   // 【変更 0.1140】EPUB も

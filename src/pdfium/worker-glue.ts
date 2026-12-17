@@ -19,7 +19,7 @@
 //   JS に直して (型を消して) 埋め込みに入れる。PDFium の関数の名前 (FnName) は pdfium-pack.mjs の SIG と同じか、pack の --check が確かめる。
 //   import・export は書かない (Worker の中で、PDFium の接続部の後ろにつないで動かすクラシックなスクリプトのため)。型は関数の中に置く。
 // ================================================================================================
-(function () {
+(() => {
   'use strict';
   /** PDFium の関数 (pdfium-pack.mjs の SIG の名前。cwrap で包んだもの) */
   type FnName =
