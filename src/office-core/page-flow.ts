@@ -58,6 +58,7 @@ class PageFlow {
   declare pages: WPage[];
   declare cur: WPage;
   constructor(host: HTMLElement) { this.host = host; this.pages = []; this.cur = null!; }   // cur は newPage で入れる
+  // 新しいページ (用紙・余白・段組) を作って文書の末尾に足し、今のページにする
   newPage(sect: WSect, firstOfSect: boolean) {
     const pg = htmlEl('section', 'ofd-page');
     const body = htmlEl('div', 'ofd-body');
@@ -69,6 +70,7 @@ class PageFlow {
     this.cur = page;
     return page;
   }
+  // ページの大きさ・余白・縦書き・行の格子をセクションの設定から入れる
   style(page: WPage, sect: WSect) {
     const pg = page.el;
     const W = twPx(sect.pgW), H = twPx(sect.pgH);
@@ -84,6 +86,7 @@ class PageFlow {
     page.sect = sect;
     this.columns(page, sect);
   }
+  // 段組が 2 段以上なら段の入れ物を作り、そこへ流し込むようにする
   columns(page: WPage, sect: WSect) {
     if (sect.cols > 1) {
       const c = htmlEl('div', 'ofd-cols');
@@ -109,6 +112,7 @@ class PageFlow {
 
 // 【変更 0.353】DocxDoc の prototype に足すもの。this を DocxDoc として型を検査する (noImplicitThis)
 const docxFlow = {
+  // セクションの設定 (sectPr: 用紙・余白・ヘッダーとフッターの位置・段組・縦書き・行の格子・始まりのページ番号) を読む
   parseSect(sp: Element | null): WSect {
     const s: WSect = { pgW: 11906, pgH: 16838, mT: 1985, mB: 1701, mL: 1701, mR: 1701, hdr: 851, ftr: 992, cols: 1, colSp: 425,
       type: 'nextPage', titlePg: false, vertical: false, grid: null, headers: {}, footers: {}, pgStart: null };
@@ -175,6 +179,7 @@ const docxFlow = {
     return out;
   },
 
+  // 文書を描く入口。本文をセクションごとに分けてページに流し込み、脚注・文末脚注・ヘッダーとフッターを付ける
   async render(host: HTMLElement, opts: { lrpb?: boolean; stale?: () => boolean }) {
     this.tabItems = [];
     this.noteCount = { fn: 0, en: 0 };
@@ -224,6 +229,7 @@ const docxFlow = {
     this.layoutTabs();
   },
 
+  // 段落と表を順に描く。sdt・customXml・AlternateContent・挿入の印の中は開いて並べる
   async renderBlocks(nodes: Element[], ctx: WRenderCtx) {
     const blocks: Element[] = [];
     for (const n of nodes) {
@@ -267,6 +273,7 @@ const docxFlow = {
     if (this._charPt === undefined) this._charPt = this.szOf(Object.assign({}, this.defR, this.styleR(this.defParaStyle)));
     return this._charPt;
   },
+  // 段落の書式 (書体・大きさ・行の高さ・字下げ・揃え・前後の空き・枠線・網かけ) を要素の CSS に入れる
   applyP(el: HTMLElement, P: WPPr, markR: WRPr, ctx: WRenderCtx) {
     const st = el.style;
     const sz = this.szOf(markR);
@@ -306,6 +313,7 @@ const docxFlow = {
     st.tabSize = (this.defTab / TWIPS_PER_PT) + 'pt';
     return { indL };
   },
+  // 段落 1 つを描く。番号・タブ・フィールド・脚注の印・図を含めて行を組み、ページの区切りも見る
   async renderPara(p: Element, ctx: WRenderCtx, flow: WFlow) {
     const pPr = ooxmlChild(p, 'pPr');
     const { sid, P, baseR, numInfo } = this.paraProps(pPr, ctx);
@@ -429,6 +437,7 @@ const docxFlow = {
   inHiddenField(ctx: WRenderCtx) {
     return ((ctx.fld as WFieldStack).hidden || 0) > 0;   // 【変更 0.948】数えておいた数で見る
   },
+  // フィールドの結果の始まり。PAGE・NUMPAGES はその場の値を書いて、元の結果は飛ばす
   fieldStart(top: WField, pb: WParaBuilder, ctx: WRenderCtx) {
     // 【変更 0.948】数えておいた数で見る。呼ばれるときの top は 'result' で skip でもない (数に入っていない)
     if (((ctx.fld as WFieldStack).hidden || 0) > 0) return;
@@ -448,6 +457,7 @@ const docxFlow = {
       }
     }
   },
+  // ラン (w:r) の中身 (文字・タブ・改行・図・脚注の印・フィールドの印など) を順に段落へ足す
   async renderRun(r: Element, pb: WParaBuilder, ctx: WRenderCtx, R0: WRPr) {
     const rPr = ooxmlChild(r, 'rPr');
     const R = readRPr(rPr, this.runBase(R0, rPr));
@@ -507,6 +517,7 @@ const docxFlow = {
       }
     }
   },
+  // 文字を段落に足す。縦中横・割注・均等割り付けは textEa に回し、ほかは書式の CSS を付けた span にする
   text(pb: WParaBuilder, s: string, R: WRPr, ctx: WRenderCtx) {
     if (!s) return;
     // 【追加 0.3485】hint="eastAsia" の文字 (英数字を含まないもの) は東アジアの書体を先にする (記号・かっこが和文の書体になる。I6)
@@ -569,6 +580,7 @@ const docxFlow = {
       this.tabItems.push({ span: t, P: pb.P });
     } else this.text(pb, '\t', R, ctx);
   },
+  // ルビ (w:ruby) を ruby 要素にする。ルビの字の大きさは rt の書式から
   ruby(c: Element, pb: WParaBuilder, ctx: WRenderCtx, R0: WRPr) {
     const base = ooxmlChild(c, 'rubyBase'), rt = ooxmlChild(c, 'rt');
     const r1 = ooxmlAll(base, 'r')[0];
@@ -581,6 +593,7 @@ const docxFlow = {
     rb.appendChild(rtE);
     pb.add(rb);
   },
+  // 脚注・文末脚注の印 (上付きの番号) を足し、後で本文を出す一覧に入れる
   noteRef(c: Element, pb: WParaBuilder, ctx: WRenderCtx, R: WRPr, kind: 'fn' | 'en') {
     const id = ooxmlAttr(c, 'id');
     const n = ++this.noteCount[kind];
@@ -817,6 +830,7 @@ const docxFlow = {
       defaultFont: this.theme.fonts.minorEa,
       renderTxbx: (host: HTMLElement, content: Element | null, dgDepth?: number) => this.renderTxbx(host, content, dgDepth === undefined ? ctx : Object.assign({}, ctx, { dgDepth })) };
   },
+  // テキストボックスの中身を描く。フィールドの山と流し込み先は本文と分ける
   async renderTxbx(host: HTMLElement, content: Element | null, ctx: WRenderCtx) {
     if (!content) return;
     // 【修正 0.439】フィールドの山 (fld) は本文と分ける。テキストボックスは本文と並んで描くので、共有すると
@@ -824,6 +838,7 @@ const docxFlow = {
     const sub = Object.assign({}, ctx, { allowBreaks: false, inShape: true, flow: simpleFlow(host), prev: null, tblP: null, tblR: null, fld: [] });
     await this.renderBlocks(ooxmlChildren(content), sub);
   },
+  // 図 (w:drawing) を描く。行の中 (inline) か浮かせた図 (anchor) かで置き方を変え、画像・図形・グラフ・テキストボックスを出す
   async drawing(dr: Element, pb: WParaBuilder, ctx: WRenderCtx) {
     const inl = ooxmlChild(dr, 'inline'), anc = ooxmlChild(dr, 'anchor');
     const el = inl || anc;
@@ -977,6 +992,7 @@ const docxFlow = {
       }
     }
   },
+  // VML の図形 (線・四角・円・角丸・折れ線・画像・テキストボックス) を 1 つ描く。scale はグループの中の縮み
   async vmlShape(s: Element, ctx: WRenderCtx, st: Record<string, string>, scale?: { x: number; y: number }): Promise<HTMLElement> {
     const ln = s.localName;
     let w = vmlLen(st.width) || 0, hh = vmlLen(st.height) || 0;

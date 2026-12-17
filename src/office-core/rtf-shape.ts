@@ -182,6 +182,7 @@ export function drawShape(s: DocShape, para: HTMLElement, page: HTMLElement, mar
 }
 const isLineType = (t: number) => t === 20 || (t >= 32 && t <= 40);
 
+// RTF の図形 (\shp) の線と塗りを SVG にする (四角・円・線・折れ線など)。線も塗りも無ければ描かない
 function shapeSvg(s: DocShape, W: number, H: number): SVGSVGElement | null {
   if (!s.line && !s.fill) return null;
   // 【変更 0.860】式を、していることのとおりに書き直した (動きは同じ)。0.859 までの「s.type === 75 || s.type === 202 && !s.line && !s.fill」は、&& が先に結び付き、

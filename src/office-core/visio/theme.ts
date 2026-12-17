@@ -41,6 +41,7 @@ function readClr(el: Element | null): ThemeFill & { scheme: string | null } {
   }
   return out;
 }
+// テーマ (theme1.xml) の色の組・書体・線と塗りの既定を読む
 export function readTheme(doc: Document | null): VTheme | null {
   if (!doc) return null;
   const cs = first(doc, 'clrScheme');
@@ -85,6 +86,7 @@ export function readTheme(doc: Document | null): VTheme | null {
   }
   return theme;
 }
+// 色に明るく (tint)・暗く (shade) を当てる
 function adjust(hex: string, tint: number, shade: number): string {
   if (tint === 1 && shade === 1) return hex;
   const n = parseInt(hex.slice(1), 16);

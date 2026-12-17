@@ -69,6 +69,7 @@ function toUnits(b: Uint8Array) {
   for (let i = 0; i < n; i++) u[i] = (b[2 * i] << 8) | b[2 * i + 1];
   return u;
 }
+// バイト列の並びを 1 つにつなぐ
 function concat(parts: Uint8Array[]) {
   let n = 0;
   for (const p of parts) n += p.length;
@@ -148,6 +149,7 @@ function pieces(b: Uint8Array): { units: Uint16Array; style: Uint8Array }[] | nu
   }
   return null;
 }
+// 本文の字の並び (UTF-16 の単位) を、本文の断片の表の順につないで取り出す
 function documentUnits(b: Uint8Array) {
   const ps = pieces(b);
   if (!ps) return null;
@@ -176,6 +178,7 @@ function normalize(b: Uint8Array): Uint8Array {
 }
 // ---- 2. 文字の書式。書式イベント列 (00 n = n 字そのまま、FE (id len 値)* FF 00 = 1 字分の変更) → [{ start, len, raw }]
 const ATTR_ON = 0x80000000, ATTR_UNDERLINE = 0x10, ATTR_BASELINE = 0x1000;
+// 書式の変化の並び (00 n = n 字そのまま、FE … FF 00 = 1 字分の変更) を読み、書式の同じ範囲 (始まり・長さ・書式) の並びにする
 function styleSpans(b: Uint8Array, unitCount: number, offset: number) {
   const spans: { start: number; len: number; raw: JtdxRawStyle }[] = [];
   let state: JtdxRawStyle = new Map(), pos = 0;
@@ -215,6 +218,7 @@ function styleSpans(b: Uint8Array, unitCount: number, offset: number) {
   if (pos < unitCount) push(unitCount - pos);
   return spans;
 }
+// 字の位置からその字の書式を引く関数を返す (範囲の並びを二分探索する)
 function styleMap(spans: { start: number; len: number; raw: JtdxRawStyle }[]) {
   return function at(unit: number): JtdxRawStyle | null {
     let lo = 0, hi = spans.length;
@@ -286,6 +290,7 @@ function utf16(u: Uint16Array, a: number, b: number) {
   for (let i = a; i < b; i += 4096) s += String.fromCharCode.apply(null, u.subarray(i, Math.min(b, i + 4096)) as unknown as number[]);
   return s;
 }
+// 本文の字の並びを、制御コード (レコード・段落・改ページ・行の終わり) と字の区切りの並びにする
 function tokenize(u: Uint16Array): JtdxToken[] {
   const out: JtdxToken[] = [];
   let i = 0;
@@ -468,6 +473,7 @@ function mergeCells(t: JtdxTable): void {
 //   返り値の end は、行の始まりを使える本文の範囲の終わり (本文のコード単位の番号)。
 //   一太郎文書ファイル解析フォルダの analysis_result/z_drive/claude_repro/解析知見.md の 3
 const LINEMARK_HEADERS: Record<number, number> = { 0x0802: 10, 0x0900: 14, 0x0901: 14, 0x0902: 14, 0x0903: 14, 0x0905: 18, 0x0906: 18, 0x0908: 18, 0x0909: 18, 0x090b: 18, 0x090d: 18, 0x090e: 18, 0x0912: 18, 0x0913: 18 };
+// 行の始まりの位置の表 (行の印の見出しの後の 4 バイトの並び) を読む。形が合わなければ null
 function lineStarts(b: Uint8Array | null | undefined, bodyUnits: number): { starts: number[]; end: number } | null {
   if (!b || b.length < 2) return null;
   const tag = be16(b, 0);
@@ -507,6 +513,7 @@ function buildBlocks(units: Uint16Array, at: (unit: number) => JtdxRawStyle | nu
   // 文書の中で最初に見つかった一覧の 1 つ目の位置を間隔として使う (一太郎文書ファイル解析フォルダの 解析_タブ位置.md)
   let tabMm: number | null = null;
   const styleAt = (i: number) => charStyle(at(i));
+  // 字の並びを、書式ごとの区切りを付けて今の段落に足す (改行・改ページの予約も出す)
   function pushText(start: number, s: string) {
     let k = 0;
     for (const ch of s) {
@@ -529,6 +536,7 @@ function buildBlocks(units: Uint16Array, at: (unit: number) => JtdxRawStyle | nu
     pageBreak = 0;
     return t;
   };
+  // 読み終えた表を文書に足す。1 列だけの表は段落に戻し、空の表は改ページだけ
   function pushTable(t: JtdxTable) {
     if (!t.rows.length) { if (t.pageBreakBefore) pageBreak += t.pageBreaks || 1; return; }   // 【追加 0.280】空の表なら改ページを次へ
     // 1 列だけの「表」は罫線の枠の中の普通の行。段落に戻す
@@ -547,6 +555,7 @@ function buildBlocks(units: Uint16Array, at: (unit: number) => JtdxRawStyle | nu
     mergeCells(t);
     blocks.push(t);
   }
+  // 読み途中の行と表を閉じて文書に足す
   function closeTable() {
     if (row) {
       if (row.cells.length) (table = table || newTable()).rows.push(row);
@@ -555,6 +564,7 @@ function buildBlocks(units: Uint16Array, at: (unit: number) => JtdxRawStyle | nu
     if (table) pushTable(table);
     table = null;
   }
+  // 読み途中の段落を閉じて文書に足す (揃え・字下げ・行の印の外の段落の印を付ける)。force でなければ空の段落は足さない
   function flushPara(force: boolean) {
     breakPending = false;   // 【追加 0.351】段落の始まりは行の始まり
     if (!force && !para.runs.length) return;
@@ -576,6 +586,7 @@ function buildBlocks(units: Uint16Array, at: (unit: number) => JtdxRawStyle | nu
     pageBreak = 0;
     blocks.push(p);
   }
+  // 表の行を閉じる (今の段落を閉じてから、行を表に足す)
   function closeRow() {
     flushPara(false);
     if (row) {
@@ -945,6 +956,7 @@ interface BoxStyle { pad: number[]; padBits: (number | null)[]; vertical: boolea
   textColor: string | null; end6009: number | null; lineU8: boolean; kind: number; shape: [number, number, string, number, number, string] | null; tail: Uint8Array | null;
   fillType: number; fillColor: string; stops: [number, string][]; angle: number; }
 const colorOf = rgbOf;
+// 枠のスタイルの並び (タグ 0201 で始まる 1 つずつ。線・塗り・余白・縦書きなど、上の表のタグ) を読む
 function boxStyles(b: Uint8Array): BoxStyle[] {
   const out: BoxStyle[] = [];
   let o = 8;
@@ -1015,6 +1027,7 @@ function boxStyles(b: Uint8Array): BoxStyle[] {
   return out;
 }
 const clamp = (v: number, a: number, z: number) => Math.max(a, Math.min(z, v));
+// 枠のスタイルから、枠の線と塗り (色・太さ・角の丸み・点線・二重線・影・グラデーション) を決める。線も塗りも無ければ null
 function boxBorder(s: BoxStyle): JtdxBoxBorder | null {
   const fill: [number, string][] = s.fillType === 1 ? [[0, s.fillColor]] : s.fillType === 2 && s.stops.length ? s.stops.slice() : [];
   if (!s.shape) return null;

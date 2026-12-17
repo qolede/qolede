@@ -92,6 +92,7 @@ function outline(b: Uint8Array, q: number, end: number, out: Out): [string, stri
   return [d, gaps ? e : null];
 }
 
+// 一太郎の図の記録 1 つ (線・四角・円・折れ線・組など) を SVG の部品にして out に足す。組は子の記録を深さの上限まで読む
 function figureRec(b: Uint8Array, o: number, depth: number, out: Out) {
   if (depth > JTD_FIGURE_DEPTH || full(out)) return;
   // 【追加 0.3411】読んだ記録も描画の数に数える。組 (0x600b) の子は同じ記録を何度も指せ、何も描かない子は数が増えないので、
@@ -175,6 +176,7 @@ function figureRec(b: Uint8Array, o: number, depth: number, out: Out) {
 }
 
 type Box = [number, number, number, number];
+// 図の記録の外枠 (左・上・右・下) を、記録の種類ごとの位置から読む。読めなければ null
 function figureBox(b: Uint8Array, o: number): Box | null {
   const ty = le16(b, o + 2);
   if (ty === null) return null;

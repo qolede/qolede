@@ -39,6 +39,7 @@ export interface OdtStyles {
   fonts: Map<string, string>;                     // style:font-face の名前 → 書体名
   firstMaster: string | null;
 }
+// styles.xml・content.xml のスタイル (書体・段落・文字・表・リスト・ページの割り付け) を集めて st に入れる
 export function collectOdtStyles(st: OdtStyles, root: Element | null | undefined) {
   if (!root) return;
   for (const sec of odfChildren(root)) {
@@ -74,9 +75,10 @@ export function collectOdtStyles(st: OdtStyles, root: Element | null | undefined
     }
   }
 }
-/** スタイルの継承をたどって、性質を既定 → 親 → 子の順に重ねる */
+// スタイルの性質を種類ごと (段落・文字・セル・表・列・行・図形・スタイル自身) に分けて持つ
 export interface OdtProps { para: Record<string, string>; text: Record<string, string>; cell: Record<string, string>; table: Record<string, string>; col: Record<string, string>; row: Record<string, string>; graphic: Record<string, string>; style: Record<string, string>; }
 export function newProps(): OdtProps { return { para: {}, text: {}, cell: {}, table: {}, col: {}, row: {}, graphic: {}, style: {} }; }
+/** スタイルの継承をたどって、性質を既定 → 親 → 子の順に重ねる */
 function propsOf(st: OdtStyles, family: string, name: string | null, withDefault = true): OdtProps {
   const p = newProps();
   const fam = st.byFamily.get(family);
@@ -97,6 +99,7 @@ function propsOf(st: OdtStyles, family: string, name: string | null, withDefault
   if (own) attrsOf(own, p.style);
   return p;
 }
+// スタイル要素の各性質 (段落・文字・セル・表・列・行・図形) を p に重ねる
 export function addProps(p: OdtProps, s: Element) {
   attrsOf(odfChild(s, 'paragraph-properties'), p.para);
   attrsOf(odfChild(s, 'text-properties'), p.text);
@@ -112,6 +115,7 @@ const fontName = (st: OdtStyles, ref: string | undefined, fam: string | undefine
   const n = ref ? (st.fonts.get(ref) || ref) : (fam ? fam.replace(/^['"]|['"]$/g, '') : null);
   return cleanFont(n);
 };
+// 長さ (cm・mm・in・pt・px) か割合 (%) を pt にする。割合は base に対する割合
 const ptOf = (s: string | undefined, base: number): number | null => {
   if (!s) return null;
   const pc = /^\s*([\d.]+)%\s*$/.exec(s);
@@ -149,6 +153,7 @@ export const baseOdtRun = (): DocChp => ({ b: false, i: false, u: 0, strike: fal
 
 // ---- 段落の書式 ----------------------------------------------------------------------------------
 const JC: Record<string, number> = { start: 0, left: 0, center: 1, end: 2, right: 2, justify: 3 };
+// 段落の性質 (揃え・字下げ・前後の空き・行の高さ・枠線) を Word と同じ形 (DocPap) にする
 export function papOf(p: Record<string, string>): DocPap {
   const P: DocPap = { istd: 0 };
   if (p['text-align'] && JC[p['text-align']] !== undefined) P.jc = JC[p['text-align']];
@@ -173,6 +178,7 @@ export function papOf(p: Record<string, string>): DocPap {
 /** 【追加 0.3383】章番号のスタイルを lists に入れるときの名前 (文書のリストのスタイルの名前と重ならないもの) */
 export const OUTLINE_STYLE = '\u0000outline';
 export interface ListLevel { kind: 'bullet' | 'number' | 'none'; bullet: string; fmt: string; prefix: string; suffix: string; start: number; indL: number | null; indF: number | null; display: number; }
+// リストのスタイルの、その段の見出しの形 (記号・番号の書き方・前後の字・始まりの数・字下げ) を返す
 export function listLevel(st: OdtStyles, styleName: string | null, level: number): ListLevel | null {
   const ls = styleName ? st.lists.get(styleName) : undefined;
   if (!ls) return null;
@@ -311,6 +317,7 @@ function sectOf(st: OdtStyles, masterName: string | null): DocSect {
 
 // ---- 本文 ---------------------------------------------------------------------------------------
 interface OdtSrc { content: Document; styles: Document | null; media: OfficeMedia | null; urls: OfficeUrls; z?: OfficeZip | null; }   // 【変更 0.854】z: 埋め込みのグラフを読む器
+// OpenDocument の文書 (odt・fodt) を読み、Word と同じ形の文書 (DocModel) にする。本文の段落・表・図・脚注・ヘッダーとフッター
 export async function readOdt(src: OdtSrc): Promise<DocModel & { stats: Record<string, number> }> {
   const st: OdtStyles = { byFamily: new Map(), defaults: new Map(), lists: new Map(), layouts: new Map(), masters: new Map(), fonts: new Map(), firstMaster: null };
   const sroot = src.styles ? src.styles.documentElement : null, croot = src.content.documentElement;
@@ -763,6 +770,7 @@ export function docBorder(s: string | undefined): DocBrc {
 
 // ---- 入口 ---------------------------------------------------------------------------------------
 export type OdtDoc = DocModel & { stats: Record<string, number>; info: DocProps };
+// odt の書庫を開いて content.xml・styles.xml・meta.xml を読み、文書と文書の情報を返す
 export async function readOdtZip(z: OfficeZip, urls: OfficeUrls): Promise<OdtDoc> {
   const content = await z.xml('content.xml');
   if (!content) throw new OfficeError('OpenDocument の文書として読めませんでした (content.xml がありません)。');

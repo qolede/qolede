@@ -1211,6 +1211,7 @@ export function jtdDoc(model: JtdModel, props: any, destroy: () => void, urls?: 
     active: list ? active ?? 0 : 0,
     current: list ? active ?? 0 : 0,
     get stats() { return list ? list[this.current].model.stats : model.stats; },
+    // いま選んでいるシートの文書を host に描く (シートが複数なら、何枚目かの説明を添える)
     async render(host: HTMLElement, o?: { stale?: () => boolean }) {
       const k = this.current;
       const m = list ? list[k].model : model;

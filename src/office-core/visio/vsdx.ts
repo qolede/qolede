@@ -63,6 +63,7 @@ function readText(el: Element): VTextRun[] {
 }
 
 interface ReadCtx { z: OfficeZip; rels: Map<string, { target: string }>; count: { n: number }; notes: string[]; }
+// vsdx の Shape 要素 1 つを読む (セル・セクション・文字・中のグループ・貼った画像)。数が VISIO_SHAPES を超えたら止める
 async function readShape(el: Element, ctx: ReadCtx, depth: number): Promise<VShape | null> {
   if (++ctx.count.n > VISIO_SHAPES) return null;
   const s: VShape = {

@@ -265,6 +265,7 @@ function newStyleSet(): OdsStyleSet {
   return { cell: new Map(), text: new Map(), table: new Map(), col: new Map(), row: new Map(), data: new Map(), defaults: new Map(), fonts: new Map() };
 }
 const DATA_STYLES = /^(number|currency|percentage|date|time|boolean|text)-style$/;
+// 書式の要素 (書体の宣言・セルの書式・数の表示形式) を集める
 function collectStyles(set: OdsStyleSet, root: Element | null | undefined) {
   if (!root) return;
   for (const sec of odfChildren(root)) {
@@ -292,6 +293,7 @@ function collectStyles(set: OdsStyleSet, root: Element | null | undefined) {
     }
   }
 }
+// 要素の属性を、名前空間を外した名前 → 値で into に重ねる
 export function attrsOf(el: Element | null, into: Record<string, string>) {
   if (!el || !el.attributes) return;
   for (let i = 0; i < el.attributes.length; i++) {
@@ -326,6 +328,7 @@ function cellProps(set: OdsStyleSet, name: string | null): OdsProps {
   }
   return p;
 }
+// 書式の文字の値から書体 (名前・日本語の書体・大きさ・太字・斜体・下線・色) を作る
 function fontOf(set: OdsStyleSet, t: Record<string, string>): XlFont {
   const nm = t['font-name'] ? (set.fonts.get(t['font-name']) || t['font-name']) : (t['font-family'] || null);
   // 【追加 0.3384】日本語の書体 (font-name-asian)。0.3383 までは見ず、日本語の文字も欧文の書体の名前 (Liberation Sans など) で描いた (突き合わせ E7)
@@ -365,6 +368,7 @@ export function odfBorder(s: string | null | undefined): XlBorderSide | null {
 }
 const H_ALIGN: Record<string, string> = { start: 'left', left: 'left', end: 'right', right: 'right', center: 'center', justify: 'justify' };
 const V_ALIGN: Record<string, string> = { top: 'top', middle: 'center', bottom: 'bottom' };
+// セルの書式 (背景・罫線・揃え・折り返し・表示形式) を、Excel と同じ形 (XlXf) にする
 function xfOf(set: OdsStyleSet, p: OdsProps, fmtCode: string | null): XlXf {
   const c = p.cell;
   const bg = c['background-color'];
@@ -406,6 +410,7 @@ interface OdsSources {
   z?: OfficeZip | null;          // 【追加 0.854】埋め込みのグラフ (Object N/content.xml) を読むための器
 }
 interface OdsSettings { active: string | null; tables: Map<string, Record<string, string>>; showGrid: boolean | null; }
+// settings.xml の表示の設定 (開くシート、シートごとの設定、枠線を出すか) を読む
 function readSettings(doc: Document | null): OdsSettings {
   const out: OdsSettings = { active: null, tables: new Map(), showGrid: null };
   if (!doc) return out;
@@ -432,6 +437,7 @@ function readSettings(doc: Document | null): OdsSettings {
   }
   return out;
 }
+// OpenDocument の表計算 (ods・fods) を読み、Excel と同じ形の帳簿 (XlWorkbook) にする
 export async function readOds(src: OdsSources): Promise<XlWorkbook> {
   const set = newStyleSet();
   const sroot = src.styles ? src.styles.documentElement : null;
@@ -487,6 +493,7 @@ export async function readOds(src: OdsSources): Promise<XlWorkbook> {
 
 // ---- セルの文字 ----------------------------------------------------------------------------------
 interface CellText { text: string; runs: XlRun[] | null; link: string | null; }
+// セルの文字を読む (段落・書式付きの区切り・リンク。非表示の書式の文字は出さない)
 function cellText(cell: Element, set: OdsStyleSet): CellText {
   const runs: XlRun[] = [];
   let link: string | null = null, styled = false;
@@ -579,6 +586,7 @@ export function odfFormulaText(f: string) {
     return (sheet ? sheet + '!' : '') + p.slice(k + 1);
   }).join(':')).replace(/;/g, ',')).join('');
 }
+// 表 1 枚を、Excel と同じ形のシート (行・列の幅・結合・リンク・図・固定した行と列) にする
 function readOdsTable(t: Element, set: OdsStyleSet, X: XfTable, mdw: number, cfg: Record<string, string>, showGrid: boolean | null, src: OdsSources): Promise<XlSheet> {
   const sh: XlSheet = {
     rows: new Map(), cols: [], merges: [], links: new Map(), drawings: [], freeze: null,
@@ -733,6 +741,7 @@ async function frameMedia(fr: Element, src: OdsSources): Promise<OfficeMediaRef 
   }
   return last;
 }
+// 画像の枠 (draw:image) の中身を引く: 包みの中のファイルか、埋め込んだ base64 か
 async function frameImage(img: Element, src: OdsSources): Promise<OfficeMediaRef | null> {
   const href = odfAttr(img, 'href');
   if (href && src.media && !/^[a-z][a-z0-9+.-]*:/i.test(href)) return src.media.get(href.replace(/^\.\//, ''));
@@ -753,6 +762,7 @@ export function odfCellAddress(s: string | null | undefined): { r: number; c: nu
   for (const ch of m[1].toUpperCase()) c = c * 26 + (ch.charCodeAt(0) - 64);
   return { r: +m[2], c };
 }
+// 図・グラフの枠 (draw:frame) を、つないだセルの位置からシートの図 (XlDrawing) にする
 async function placeFrames(sh: XlSheet, t: Element, anchors: { el: Element; r: number; c: number }[], src: OdsSources): Promise<XlSheet> {
   const emu = (px: number | null) => Math.round((px || 0) * EMU_PER_PX);
   const theme = { colors: {}, fonts: { majorLatin: null, majorEa: null, minorLatin: null, minorEa: null }, lineW: [EMU_PER_PX] };

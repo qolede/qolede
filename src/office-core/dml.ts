@@ -40,6 +40,7 @@ interface DmlPath { d: string; open?: boolean; evenodd?: boolean; }
 let gradSeq = 0;
 const f = (n: number) => Math.round(n * 100) / 100;
 
+// 図形の調整値 (avLst の gd の「val 数」) を名前 → 数の表にする
 function adjOf(geom: Element | null) {
   const av: Record<string, number> = {};
   for (const gd of ooxmlChildren(ooxmlChild(geom, 'avLst'), 'gd')) {
@@ -58,6 +59,7 @@ function ell(cx: number, cy: number, rx: number, ry: number) {
 function poly(pts: number[][], close = true) {
   return 'M' + pts.map(p => f(p[0]) + ',' + f(p[1])).join(' L') + (close ? ' Z' : '');
 }
+// n 個の頂点の星形の頂点の並び (幅 w・高さ h の箱に内接。inner は内側の頂点の半径の比)
 function star(n: number, w: number, h: number, inner: number) {
   const pts: number[][] = [];
   for (let i = 0; i < n * 2; i++) {
@@ -328,6 +330,7 @@ export function dashArray(d: string | null, w: number, cust?: number[] | null) {
   const k = cust && cust.length ? cust : d ? DASHES[d] : null;
   return k ? k.map(x => f(x * w)).join(' ') : null;
 }
+// 線の端の形 (矢印・菱形・円など) を SVG の marker にして defs に足す。大きさは sm・med・lg、start なら始点の向きに返す
 function marker(svg: SVGElement, id: string, end: DmlLineEnd, color: string, start: boolean) {
   const defs = svg.querySelector('defs') || svg.insertBefore(svgEl('defs'), svg.firstChild);
   const sz: Record<string, number> = { sm: 2, med: 3, lg: 5 };
@@ -345,6 +348,7 @@ function marker(svg: SVGElement, id: string, end: DmlLineEnd, color: string, sta
   return 'url(#' + id + ')';
 }
 
+// 図形の置き場 (xfrm: 位置・大きさ・回転・反転、グループなら子の座標の空間) を読む
 function xfrmOf(spPr: Element | null): DmlXfrm | null {
   const x = ooxmlChild(spPr, 'xfrm');
   if (!x) return null;
@@ -356,6 +360,7 @@ function xfrmOf(spPr: Element | null): DmlXfrm | null {
     rot: ooxmlNum(ooxmlAttr(x, 'rot'), 0) / 60000, flipH: ooxmlAttr(x, 'flipH') === '1', flipV: ooxmlAttr(x, 'flipV') === '1'
   };
 }
+// 図形の箱を、要素の位置と大きさ (px) にする。回転があれば CSS の rotate
 function place(el: HTMLElement, box: DmlBox, xf: DmlXfrm | null) {
   el.style.left = f(box.x) + 'px';
   el.style.top = f(box.y) + 'px';
@@ -390,6 +395,7 @@ async function render(node0: Element | null, box: DmlBox, ctx: DmlCtx): Promise<
   return null;
 }
 
+// グループの図形: 箱を置き、子の座標の空間 (chOff・chExt) を箱の中の px に写して子を描く
 async function renderGroup(node: Element, box: DmlBox, ctx: DmlCtx) {
   const g = htmlEl('div', 'oc-shape oc-grp');
   const gp = ooxmlChild(node, 'grpSpPr');
@@ -419,6 +425,7 @@ async function renderGroup(node: Element, box: DmlBox, ctx: DmlCtx) {
   return g;
 }
 
+// 画像の図形: 箱を置き、塗り (blipFill) の画像を入れる
 async function renderPic(node: Element, box: DmlBox, ctx: DmlCtx) {
   const wrap = htmlEl('div', 'oc-shape oc-pic');
   const spPr = ooxmlChild(node, 'spPr');
@@ -472,6 +479,7 @@ async function fillImage(wrap: HTMLElement, bf: Element | null, ctx: DmlCtx, xf:
   wrap.appendChild(img);
 }
 
+// グラフィックの枠 (graphicFrame): 中身の種類 (画像・表・グラフなど) を見て描く
 async function renderFrame(node: Element, box: DmlBox, ctx: DmlCtx) {
   const gd = ooxmlPath(node, 'graphic', 'graphicData');
   const uri = ooxmlAttr(gd, 'uri') || '';
@@ -675,6 +683,7 @@ function dmlText(host: HTMLElement, tb: Element, style: Element | null, ctx: Dml
     host.appendChild(pe);
   }
 }
+// 文字の書式 (rPr: 大きさ・太字・斜体・下線・取り消し線・色・書体) を span の CSS にする。指定の無い色は defColor、書体はテーマから引く
 function runStyle(s: HTMLElement, rPr: Element | null, defColor: DmlColor | null, major: boolean | null, ctx: DmlCtx) {
   const th = ctx.theme;
   const sz = ooxmlNum(ooxmlAttr(rPr, 'sz'), null);

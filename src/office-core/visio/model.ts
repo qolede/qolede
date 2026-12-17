@@ -377,6 +377,7 @@ function xformOf(get: (n: string) => string | null): Matrix2D {
   m = mul(m, [1, 0, 0, 1, px, py]);
   return m;
 }
+// 図形 1 つを描く部品 (線・塗り・文字・画像) にする。グループの中は親の位置を掛けてたどる (深さ 32 まで)
 function shapeItems(ctx: Ctx, s: VShape, parent: Matrix2D, masterOf: number | null, depth: number) {
   if (depth > 32) return;
   if (ctx.items.length >= ctx.opts.maxItems) { ctx.cut = true; return; }
@@ -410,6 +411,7 @@ function shapeItems(ctx: Ctx, s: VShape, parent: Matrix2D, masterOf: number | nu
 }
 /** ページの px (Y 下向き) へ */
 const toPx = (ctx: Ctx, m: Matrix2D, p: Pt): Pt => { const q = apply(m, p[0], p[1]); return [q[0] * ctx.scale * PX, (ctx.H - q[1] * ctx.scale) * PX]; };
+// 図形の形 (Geometry の区切り: 線・弧・楕円・NURBS・スプライン) を path にし、線と塗りを付ける
 function geomItems(ctx: Ctx, chain: VShape[], get: (n: string) => string | null, m: Matrix2D) {
   const geoms = ctx.res.geometry(chain);
   if (!geoms.length) return;
@@ -525,6 +527,7 @@ function geomItems(ctx: Ctx, chain: VShape[], get: (n: string) => string | null,
     ctx.items.push({ kind: 'path', d: lineD.join(''), fill: null, fillOpacity: 1, stroke, strokeOpacity: 1 - lineTrans, width: Math.max(0.5, lineW), dash: dashOf(pattern, lineW), arrows });
   }
 }
+// 図形の文字 (書式付きの並び・フィールドの値) を枠と揃えを付けて描く部品にする
 function textItems(ctx: Ctx, chain: VShape[], get: (n: string) => string | null, m: Matrix2D) {
   let runs = chain.find(c => c.text && c.text.length)?.text;
   if (!runs || num(get('HideText'), 0)) return;

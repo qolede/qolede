@@ -30,6 +30,7 @@ export function ganttScale(doc: PDoc) {
   return { t0: s - DAY, days: days + 1, perDay, width: Math.ceil((days + 1) * perDay) };
 }
 
+// SVG に文字を 1 つ置く (大きさ・揃え・太字・色・切り抜きの指定つき)
 function text(svg: Element, x: number, y: number, s: string, o: { size?: number; anchor?: string; bold?: boolean; fill?: string; clip?: string } = {}) {
   const t = svgEl('text', { x: x.toFixed(1), y: y.toFixed(1), 'font-size': String(o.size || 11), 'text-anchor': o.anchor || 'start', fill: o.fill || '#000', 'font-family': FONT });
   if (o.bold) t.setAttribute('font-weight', 'bold');

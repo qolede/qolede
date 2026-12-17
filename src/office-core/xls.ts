@@ -27,6 +27,7 @@ const BIFF_H = [null, 'left', 'center', 'right', 'fill', 'justify', 'centerConti
 const BIFF_V = ['top', 'center', 'bottom', 'justify', 'distributed'];
 const BIFF_ERR: Record<number, string> = { 0: '#NULL!', 7: '#DIV/0!', 15: '#VALUE!', 23: '#REF!', 29: '#NAME?', 36: '#NUM!', 42: '#N/A', 43: '#GETTING_DATA' };
 
+// BIFF のレコード (種類・長さ・中身) を順に出す。続き (CONTINUE) は後ろに付けて返す
 function* biffRecords(u8: Uint8Array, start: number): Generator<BiffRecord> {
   let p = start;
   while (p + 4 <= u8.length) {
@@ -69,6 +70,7 @@ class SegReader {
       n -= k;
     }
   }
+  // 文字を cch 文字読む (high が 1 なら 1 文字 2 バイト)。CONTINUE のレコードにまたがるときは、次の塊の頭の印で 1 バイトか 2 バイトかを読み直す
   chars(cch: number, high: number) {
     const parts: string[] = [];
     while (cch > 0) {
@@ -109,6 +111,7 @@ function biffString(data: Uint8Array, off: number, shortLen: boolean, conts?: Ui
   const s = r.chars(cch, flags & 1);
   return { s, nRun, ext, r };
 }
+// RK の値 (詰めた数) を数にする。2 のビットで整数か浮動小数点か、1 のビットで 100 で割るか
 function decodeRk(v: number) {
   let x;
   if (v & 2) x = (v | 0) >> 2;
@@ -151,6 +154,8 @@ export function biff5Xf(d: Uint8Array): Uint8Array {
   return x;
 }
 
+// Excel 97〜2003 (BIFF8) と 5.0/95 (BIFF5) のブック (xls) を読む。書体・書式・共有文字列・シートの位置を集め、
+// シートごとに readXlsSheet で読む
 export function readXls(cfb: Cfb): XlWorkbook {
   // 【変更 0.1083】Excel 5.0 / 95 (BIFF5) のブックも読む。流れの名前は "Book" (BIFF8 でも "Book" のものがある)。0.1082 までは断っていた
   let wbBytes = cfb.stream('Workbook') || cfb.stream('Book');
@@ -281,6 +286,7 @@ export function readXls(cfb: Cfb): XlWorkbook {
   return { format: 'xls', decrypted, biff5: b5, date1904, sheets, active, xfs, defaultFont: df ? { name: df.name, sz: df.sz } : { name: 'ＭＳ Ｐゴシック', sz: 11 } };
 }
 
+// シート 1 枚のレコード (セル・行・列の幅・結合・リンク・固定・図) を読む
 function readXlsSheet(u8: Uint8Array, pos: number, sst: BiffSst[], fontObjAt: (i: number) => XlFont, str5: Biff5Str | null = null): XlSheet {
   const sh: XlSheet = {
     rows: new Map(), cols: [], merges: [], links: new Map(), drawings: [], freeze: null,

@@ -230,6 +230,7 @@ function sheetsByInfo(cfb: Cfb): { sheets: JtdSheet[]; active: number } | null {
   if (roots !== 1) return null;
   return { sheets, active: sel < n ? sel : sheets.findIndex(s => s.root) };
 }
+// 一太郎の文書の中のシート (複数の文書) を並べる。シートの情報があればそれから、無ければ DOCS_ の格納庫の名前の順で。1 枚なら null
 export function readJtdSheets(cfb: Cfb): { sheets: JtdSheet[]; active: number } | null {
   let byInfo: { sheets: JtdSheet[]; active: number } | null = null;
   try { byInfo = sheetsByInfo(cfb); } catch (e) { byInfo = null; }

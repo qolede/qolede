@@ -36,6 +36,7 @@ export function vsdInflate(src: Uint8Array, limit: number): Uint8Array {
   return out.subarray(0, n);
 }
 
+// vsd のチャンクの中身を頭から読む (リトルエンディアン。終わりを超えると RangeError)
 export class VsdReader {
   readonly dv: DataView;
   readonly u8: Uint8Array;

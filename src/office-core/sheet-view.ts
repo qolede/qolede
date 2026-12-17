@@ -83,6 +83,8 @@ function lowerIdx(a: number[], v: number): number {
   while (lo < hi) { const mid = (lo + hi) >> 1; if (a[mid] < v) lo = mid + 1; else hi = mid; }
   return lo;
 }
+// Excel 形式のシート 1 枚を表 (table) で出す。行は見えている辺りだけ作り (仮想化)、
+// 固定した行と列・結合・条件付き書式・図・グラフ・印刷を受け持つ
 export class SheetView {
   // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)
   declare wb: XlWorkbook;
@@ -360,6 +362,7 @@ export class SheetView {
     await this._placeDrawings();
     if (!this.thumbPx) this._maybeMore();   // 【変更 0.5511】縮小画像は続きの行を足さない
   }
+  // 下の端が近づいたら続きの行を足す (縮小画像のときは足さない)
   _maybeMore() {
     if (this.dead || this.busy || this.next >= this.vr.length) return;
     const last = this.tbody.lastElementChild;
@@ -412,6 +415,7 @@ export class SheetView {
   }
   /** 固定した行の数 (vr の先頭から) */
   _frozenCount() { let f = 0; while (f < this.vr.length && this.vr[f] <= this.frozenR) f++; return f; }
+  // 見えている範囲の前後に余裕を持たせた行を作り、範囲の外の行は外す
   _window(force = false) {
     if (this.dead || !this.vr.length) return;
     const { y0, y1 } = this._viewRange();
@@ -549,6 +553,7 @@ export class SheetView {
     this._renderRange(0, 0, n);
     return { rows: n, total, end: () => { this.printing = false; if (!this.dead) this._window(true); } };
   }
+  // 続きの行をひとまとまり (セルの数でおよそ 6,000〜12,000) 作って足す
   _renderChunk(firstChunk: boolean) {
     const vc = this.vc;
     const budget = firstChunk ? 6000 : 12000;
@@ -615,6 +620,7 @@ export class SheetView {
     const row = this.sh.rows.get(r);
     return row ? row.cells.get(c) : undefined;
   }
+  // セルの書式の番号。セルに無ければ行の書式、それも無ければ列の書式
   _xfIndex(r: number, c: number) {
     const cell = this._cell(r, c);
     if (cell) return cell.s;
@@ -630,6 +636,7 @@ export class SheetView {
     const cell = this._cell(r, c);
     return !cell || cell.v === null || cell.v === '';
   }
+  // 行 1 つ (tr) を作る。行の見出し・固定・結合・はみ出す文字・空のセルを扱う
   _row(r: number) {
     const tr = htmlEl('tr');
     const rh = this.rowPx(r);
@@ -701,6 +708,7 @@ export class SheetView {
     }
     return tr;
   }
+  // セル 1 つの中身を書く。表示形式・揃え・折り返し・縮小・回転・字下げ・データバーとアイコン・リンクを当てる
   _content(td: HTMLElement, cell: XlCell, xf: XlXf, r: number, c: number, hPx: number, wPx: number, merge: SvMerge | undefined, sh: XlSheet) {
     const al: Partial<XlAlign> = xf.align || {};
     let txt = '', color = null;
@@ -828,6 +836,7 @@ export class SheetView {
     div.appendChild(span);
     td.appendChild(div);
   }
+  // シートの図・グラフ・図形を、つないだセルの位置から px にして重ねる
   async _placeDrawings() {
     const sh = this.sh;
     if (!sh.drawings.length) return;

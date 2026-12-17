@@ -22,6 +22,7 @@ const MD5_S = [7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 5, 9,
   4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23, 6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15, 21];
 const MD5_K = Array.from({ length: 64 }, (_, i) => Math.floor(Math.abs(Math.sin(i + 1)) * 2 ** 32) >>> 0);
 
+// MD5・SHA-1 のための詰め物 (0x80、0 の並び、末尾にビット数) をして 64 バイトの倍にする
 function padBlocks(msg: Uint8Array, bigEndian: boolean): Uint8Array {
   const n = ((msg.length + 8) >> 6) + 1;
   const out = new Uint8Array(n * 64);
@@ -34,6 +35,7 @@ function padBlocks(msg: Uint8Array, bigEndian: boolean): Uint8Array {
   return out;
 }
 
+// MD5 (RC4 の暗号の鍵を作るのに使う)
 export function md5Digest(msg: Uint8Array): Uint8Array {
   const m = padBlocks(msg, false);
   const dv = new DataView(m.buffer);
