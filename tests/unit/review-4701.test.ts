@@ -48,7 +48,10 @@ describe('壊れた図面でも窓の外の省きが止まらない', () => {
     const blocks: Record<string, CadBlock> = { F: new CadBlock('F', new Point2D(0, 0), [line(0, 0, 1, 1)]) };
     const keep = CadRenderer.viewportKeep(W, blocks);
     expect(keep(ins('F', NaN, 100))).toBe(true);
-    expect(keep(new CadInsert('F', new Point2D(100, 100), Infinity, 1, 0, P()))).toBe(true);
+    // 【変更 0.5651】作るときの数でない倍率は 1 になる (CadInsert)。後の写し (座標系の変換など) で無限大になったものを、ここでも残す
+    const inf = new CadInsert('F', new Point2D(100, 100), 1, 1, 0, P());
+    inf.sx = Infinity;
+    expect(keep(inf)).toBe(true);
     expect(keep(line(NaN, 0, 100, 100))).toBe(true);
     const pl = new CadPolyline([{ point: new Point2D(100, 100), bulge: 5 }, { point: new Point2D(101, 100), bulge: 0 }] as never, false, P());
     expect(keep(pl)).toBe(true);

@@ -114,6 +114,13 @@ export class SplineEvaluator { // mathacad/transform/SplineEvaluator.java
       // ノットベクトルが不足している場合は制御点を直接結ぶ
       return controlPoints;
     }
+    // 【追加 0.5651】ノット・制御点に数でない値 (NaN・無限大) があれば、ノットが足りないときと同じく制御点を結ぶ (数の制御点だけ)。
+    //   0.5641 までは de Boor の計算がすべて NaN になり、曲線が丸ごと描かれなかった (壊した DXF の SPLINE・HELIX で見つけた。
+    //   ノット 1 つ・制御点 1 つが読めないだけで消えた。誤り・安定のレビュー 14 巡目 1 回目)
+    let finite = true;
+    for (let i = 0; i < n + degree + 1 && finite; i++) finite = Number.isFinite(knots[i]);
+    for (let i = 0; i < n && finite; i++) finite = Number.isFinite(controlPoints[i].x) && Number.isFinite(controlPoints[i].y);
+    if (!finite) return controlPoints.filter(p => Number.isFinite(p.x) && Number.isFinite(p.y));
     const tMin = knots[degree];
     const tMax = knots[n];
     const samples = Math.min(Math.max(n * 8, 64), 20000);

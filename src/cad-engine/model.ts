@@ -921,9 +921,11 @@ export class CadInsert extends CadEntity { // mathacad/model/entity/CadInsert.ja
     // _blockNameとする(CadEntity._propsなど本ファイル内の既存の命名規則に合わせる)。
     this._blockName = blockName;
     this.pos = position;
-    this.sx = scaleX;
-    this.sy = scaleY;
-    this.rot = rotation;
+    // 【変更 0.5651】倍率・角度が数でない (NaN・無限大。壊れた DXF の空の値・DWG の壊れた倍精度) ときは、倍率 1・角度 0 にする。
+    //   0.5641 までは そのまま持ち、ブロックの中の図形がすべて数でない座標になって挿入ごと消えた (誤り・安定のレビュー 14 巡目 1 回目)
+    this.sx = Number.isFinite(scaleX) ? scaleX : 1;
+    this.sy = Number.isFinite(scaleY) ? scaleY : 1;
+    this.rot = Number.isFinite(rotation) ? rotation : 0;
   }
   blockName() {
     return this._blockName;
