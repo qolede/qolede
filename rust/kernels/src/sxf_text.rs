@@ -9,7 +9,7 @@
 // 書き換えの要る引数 (注釈を除いた・'' を ' にした・空白を詰めた) と、型の名前・長い番号の文字は STR (UTF-8) に書き、JS が 1 回で文字にする。
 //
 // 記録: 1 = インスタンス [1, 印, w1, w2, 名前の番号, 引数の数, (a, b) × 引数の数]。印の bit0 = 番号を JS が parseInt する (w1・w2 は STR の位置)、
-//   でなければ w1・w2 は番号の f64 の下と上。印の bit8 = P21 のフィーチャの形で注釈から拾った (でなければ素のインスタンス)。
+//   bit1 = 番号は w1 (0 以上 2^30 未満の整数)、どちらでもなければ w1・w2 は番号の f64 の下と上。印の bit8 = P21 のフィーチャの形で注釈から拾った (でなければ素のインスタンス)。
 //   引数の a の bit31 = STR の位置 (でなければ元の文字の位置)。
 // 2 = 複合インスタンス (AP202 の #n=(A(..)B(..)) の形) [2, 印, w1, w2, = の後の ( の位置, 対の ) の位置]。中身は JS が読む (数が少ない)。
 // 5 = 複合インスタンスを読んだもの (P21Ap202Parser._ap202Complex と同じ中身。並びは complex() の説明)。読みきれないときだけ 2 にする。
@@ -22,7 +22,7 @@ static mut STR: Vec<u8> = Vec::new();
 static mut ST: State = State { mode: 0, pos: 0, done: true, cb: 0, cu: 0, su: 0, nc: None, nh: None, names: Vec::new(), slots: Vec::new() };
 
 struct State {
-    mode: u32,     // 0 = P21 の AP202、1 = P21 のフィーチャの形、2 = SFC
+    mode: u32,     // 0 = P21 の AP202、1 = P21 のフィーチャの形、2 = SFC、3 = P21 の AP202 を部品に蓄える (sxf_ap202)
     pos: usize,    // 次に読む位置 (バイト)
     done: bool,
     cb: usize,     // 元の文字の位置の数え直し: バイトの位置 cb は UTF-16 の cu
@@ -35,13 +35,16 @@ struct State {
 }
 
 #[inline]
-fn t() -> &'static [u8] { unsafe { &*std::ptr::addr_of!(TEXT) } }
+pub(crate) fn t() -> &'static [u8] { unsafe { &*std::ptr::addr_of!(TEXT) } }
 #[inline]
 fn st() -> &'static mut State { unsafe { &mut *std::ptr::addr_of_mut!(ST) } }
 #[inline]
 fn out() -> &'static mut Vec<u32> { unsafe { &mut *std::ptr::addr_of_mut!(OUT) } }
 #[inline]
 fn sbuf() -> &'static mut Vec<u8> { unsafe { &mut *std::ptr::addr_of_mut!(STR) } }
+
+/// 型の名前の表 (sxf_ap202 が名前を見分けるのに使う)
+pub(crate) fn names() -> &'static Vec<Vec<u8>> { &st().names }
 
 /// 文字 (UTF-8) を置く受け皿。中身は JS が書く
 #[no_mangle]
@@ -84,7 +87,7 @@ pub extern "C" fn sxf_cut_step(limit: usize) -> u32 {
     sbuf().clear();
     st().su = 0;
     if st().done { return 0; }
-    let more = match st().mode { 0 => ap202(limit), 1 => feature_p21(limit), _ => sfc(limit) };
+    let more = match st().mode { 0 | 3 => ap202(limit), 1 => feature_p21(limit), _ => sfc(limit) };
     if !more { st().done = true; }
     more as u32
 }
@@ -112,7 +115,7 @@ pub extern "C" fn sxf_cut_free() {
 
 // ---- 文字を探す小物 ----
 #[inline]
-fn find(s: &[u8], from: usize, c: u8) -> Option<usize> {
+pub(crate) fn find(s: &[u8], from: usize, c: u8) -> Option<usize> {
     if from >= s.len() { return None; }
     let n = s.len();
     let mut i = from;
@@ -128,7 +131,7 @@ fn find(s: &[u8], from: usize, c: u8) -> Option<usize> {
 }
 /// a b の 2 字の並びを探す (indexOf)
 #[inline]
-fn find2(s: &[u8], from: usize, a: u8, b: u8) -> Option<usize> {
+pub(crate) fn find2(s: &[u8], from: usize, a: u8, b: u8) -> Option<usize> {
     let mut i = from;
     loop {
         let p = find(s, i, a)?;
@@ -136,7 +139,7 @@ fn find2(s: &[u8], from: usize, a: u8, b: u8) -> Option<usize> {
         i = p + 1;
     }
 }
-fn find_str(s: &[u8], from: usize, pat: &[u8]) -> Option<usize> {
+pub(crate) fn find_str(s: &[u8], from: usize, pat: &[u8]) -> Option<usize> {
     let mut i = from;
     loop {
         let p = find(s, i, pat[0])?;
@@ -145,10 +148,10 @@ fn find_str(s: &[u8], from: usize, pat: &[u8]) -> Option<usize> {
     }
 }
 #[inline]
-fn starts(s: &[u8], at: usize, pat: &[u8]) -> bool { at <= s.len() && s.len() - at >= pat.len() && &s[at..at + pat.len()] == pat }
+pub(crate) fn starts(s: &[u8], at: usize, pat: &[u8]) -> bool { at <= s.len() && s.len() - at >= pat.len() && &s[at..at + pat.len()] == pat }
 /// 正規表現の \s・trim() の空白なら、その文字のバイト数 (でなければ 0)
 #[inline]
-fn space_len(s: &[u8], i: usize) -> usize {
+pub(crate) fn space_len(s: &[u8], i: usize) -> usize {
     let b = s[i];
     if b < 0x80 { return (b == 32 || (9..=13).contains(&b)) as usize; }
     let n = s.len();
@@ -170,7 +173,7 @@ fn space_len(s: &[u8], i: usize) -> usize {
 }
 /// e の手前の 1 字が空白なら、そのバイト数 (lo より前は見ない)
 #[inline]
-fn space_before(s: &[u8], lo: usize, e: usize) -> usize {
+pub(crate) fn space_before(s: &[u8], lo: usize, e: usize) -> usize {
     let b = s[e - 1];
     if b < 0x80 { return (b == 32 || (9..=13).contains(&b)) as usize; }
     if e - lo >= 2 && s[e - 2] == 0xC2 && b == 0xA0 { return 2; }
@@ -178,20 +181,20 @@ fn space_before(s: &[u8], lo: usize, e: usize) -> usize {
     0
 }
 #[inline]
-fn trim(s: &[u8], mut a: usize, mut b: usize) -> (usize, usize) {
+pub(crate) fn trim(s: &[u8], mut a: usize, mut b: usize) -> (usize, usize) {
     while a < b { let k = space_len(s, a); if k == 0 { break; } a += k; }
     while b > a { let k = space_before(s, a, b); if k == 0 { break; } b -= k; }
     (a, b)
 }
 #[inline]
-fn skip_space(s: &[u8], mut i: usize) -> usize {
+pub(crate) fn skip_space(s: &[u8], mut i: usize) -> usize {
     while i < s.len() { let k = space_len(s, i); if k == 0 { break; } i += k; }
     i
 }
 #[inline]
-fn utf8_len(b: u8) -> usize { if b < 0x80 { 1 } else if b < 0xE0 { 2 } else if b < 0xF0 { 3 } else { 4 } }
+pub(crate) fn utf8_len(b: u8) -> usize { if b < 0x80 { 1 } else if b < 0xE0 { 2 } else if b < 0xF0 { 3 } else { 4 } }
 /// UTF-8 の並びの UTF-16 の単位の数
-fn units(s: &[u8]) -> u32 {
+pub(crate) fn units(s: &[u8]) -> u32 {
     let mut u = 0u32;
     let mut i = 0;
     while i + 8 <= s.len() {
@@ -205,14 +208,14 @@ fn units(s: &[u8]) -> u32 {
 }
 /// 元の文字のバイトの位置 p を UTF-16 の位置に (前から順に数える。戻るときは頭から数え直す)
 #[inline]
-fn conv(p: usize) -> u32 {
+pub(crate) fn conv(p: usize) -> u32 {
     let s = st();
     if p < s.cb { s.cb = 0; s.cu = 0; }
     if p > s.cb { s.cu += units(&t()[s.cb..p]); s.cb = p; }
     s.cu
 }
 /// STR に書いて、その UTF-16 の位置 (始め, 終わり) を返す
-fn put_str(b: &[u8]) -> (u32, u32) {
+pub(crate) fn put_str(b: &[u8]) -> (u32, u32) {
     let s = st();
     sbuf().extend_from_slice(b);
     let a = s.su;
@@ -220,7 +223,7 @@ fn put_str(b: &[u8]) -> (u32, u32) {
     (a, s.su)
 }
 /// 型の名前の番号 (新しい名前なら記録 3 を出す)
-fn name_id(nm: &[u8]) -> u32 {
+pub(crate) fn name_id(nm: &[u8]) -> u32 {
     let s = st();
     let mut h: u32 = 0x811c9dc5;
     for &b in nm { h = (h ^ b as u32).wrapping_mul(0x01000193); }
@@ -253,34 +256,29 @@ fn name_id(nm: &[u8]) -> u32 {
 }
 
 /// インスタンスの番号: 数にできたか、JS が parseInt する文字か
-enum Id { Num(f64), Text(u32, u32) }
-/// parseInt(文字) (前後の空白は落としてある)。符号・10 進の 15 桁までは数にし、16 進 (0x) や長い数字は JS に任せる
+pub(crate) enum Id { Num(f64), Text(u32, u32) }
+/// parseInt(文字) (前後の空白は落としてある)。js_int で読めないもの (16 進の長いもの) は JS に任せる
 fn parse_id(b: &[u8]) -> Id {
-    let n = b.len();
-    let mut i = 0;
-    let mut neg = false;
-    if i < n && (b[0] == b'-' || b[0] == b'+') { neg = b[0] == b'-'; i = 1; }
-    if i + 1 < n && b[i] == b'0' && (b[i + 1] | 0x20) == b'x' { let (a, e) = put_str(b); return Id::Text(a, e); }
-    let s = i;
-    let mut v = 0f64;
-    while i < n && b[i].is_ascii_digit() { v = v * 10.0 + (b[i] - b'0') as f64; i += 1; }
-    if i == s { return Id::Num(f64::NAN); }
-    if i - s > 15 { let (a, e) = put_str(b); return Id::Text(a, e); }
-    Id::Num(if neg { -v } else { v })
+    match js_int(b) {
+        Some(v) => Id::Num(v),
+        None => { if st().mode == 3 { crate::sxf_ap202::fail(); } let (a, e) = put_str(b); Id::Text(a, e) }
+    }
 }
 fn push_id(flags: u32, id: &Id) {
     let o = out();
     match *id {
+        // 0 以上 2^30 未満の整数 (ほとんどの番号) は印の bit1 を立てて u32 で渡す (JS で小さな整数のまま Map の鍵にする。-0 は除く)
+        Id::Num(v) if v >= 0.0 && v < 1073741824.0 && v.fract() == 0.0 && !(v == 0.0 && v.is_sign_negative()) => o.extend_from_slice(&[flags | 2, v as u32, 0]),
         Id::Num(v) => { let w = v.to_bits(); o.extend_from_slice(&[flags, w as u32, (w >> 32) as u32]); }
         Id::Text(a, b) => o.extend_from_slice(&[flags | 1, a, b]),
     }
 }
 
 /// 引数 1 つ: 切り分けた文字の中の区間か、書き換えた文字 (作業の受け皿の区間)
-enum P { Slice(usize, usize), Owned(usize, usize) }
+pub(crate) enum P { Slice(usize, usize), Owned(usize, usize) }
 
 /// p21ParamList (p21-text.ts) と同じ: s[lo..hi] を括弧の深さ 0 の「,」で分ける (/* */ の注釈は飛ばす)。sxf は SXF の \'…\' の囲み
-fn param_list(s: &[u8], lo: usize, hi: usize, sxf: bool, ps: &mut Vec<P>, own: &mut Vec<u8>) {
+pub(crate) fn param_list(s: &[u8], lo: usize, hi: usize, sxf: bool, ps: &mut Vec<P>, own: &mut Vec<u8>) {
     let n = hi;
     let mut depth: i64 = 0;
     let mut cur: Vec<u8> = Vec::new();   // JS の current (空なら書き換え無し)
@@ -384,7 +382,7 @@ fn emit_inst(flags: u32, id: &Id, name: &[u8], ps: &[P], buf: &[u8], src: bool, 
 }
 
 /// P21Reader.findMatchingParen と同じ (open から、文字の外の注釈を飛ばし、'' は 2 字で飛ばす)
-fn matching_paren(s: &[u8], open: usize) -> Option<usize> {
+pub(crate) fn matching_paren(s: &[u8], open: usize) -> Option<usize> {
     let n = s.len();
     let mut depth: i64 = 0;
     let mut ins = false;
@@ -420,7 +418,7 @@ fn stmt_end(s: &[u8], from: usize) -> usize {
     n
 }
 #[inline]
-fn is_name_char(c: u8) -> bool { c.is_ascii_alphanumeric() || c == b'_' }
+pub(crate) fn is_name_char(c: u8) -> bool { c.is_ascii_alphanumeric() || c == b'_' }
 
 /// sxfFeatureMatch と同じ: s[lo..hi] で、先頭から 16 個までの # の位置で /#\s*(\d+)\s*=\s*(\w+)\s*\((.*)\)/s を試す。
 /// 合えば (数字の区間, 名前の区間, 引数の区間)
@@ -486,6 +484,7 @@ fn ap202(limit: usize) -> bool {
         if ae < n && s[ae] == b'(' {
             let cp = match matching_paren(s, ae) { None => return false, Some(c) => c };
             if !complex(s, &id, ae, cp) {
+                if st().mode == 3 { crate::sxf_ap202::fail(); }
                 // 読みきれない形 (16 進や長い番号の参照など) は JS が読む
                 let o = out();
                 o.push(2);
@@ -505,7 +504,8 @@ fn ap202(limit: usize) -> bool {
                     ps.clear();
                     own.clear();
                     param_list(s, la + p0 + 1, la + p1, false, &mut ps, &mut own);
-                    emit_inst(0, &id, &s[na..nb], &ps, s, true, &own);
+                    if st().mode == 3 { let nid = name_id(&s[na..nb]); crate::sxf_ap202::store(&id, nid, &ps, &own); }
+                    else { emit_inst(0, &id, &s[na..nb], &ps, s, true, &own); }
                 }
             }
         }
@@ -666,18 +666,27 @@ fn sfc(limit: usize) -> bool {
 // ---- 複合インスタンス #id=(A(…)B(…)) の中身 (P21Ap202Parser._ap202Complex) ----
 #[inline]
 fn is_name_head(c: u8) -> bool { c.is_ascii_alphabetic() || c == b'_' }
-/// parseInt(文字) と同じ (前の空白を飛ばし、符号、10 進)。16 進 (0x) と 16 桁以上は None (JS に任せる)。数字が無ければ NaN
-fn js_int(t: &[u8]) -> Option<f64> {
+/// parseInt(文字) と同じ (前の空白を飛ばし、符号、0x なら 16 進、ほかは 10 進)。数字が無ければ NaN。
+/// 16 進の 14 桁以上は None (JS に任せる)。10 進の 16 桁以上は桁の文字を f64 に直す (JS と同じく正しく丸める)
+pub(crate) fn js_int(t: &[u8]) -> Option<f64> {
     let n = t.len();
     let mut i = skip_space(t, 0);
     let mut neg = false;
     if i < n && (t[i] == b'-' || t[i] == b'+') { neg = t[i] == b'-'; i += 1; }
-    if i + 1 < n && t[i] == b'0' && (t[i + 1] | 0x20) == b'x' { return None; }
+    if i + 1 < n && t[i] == b'0' && (t[i + 1] | 0x20) == b'x' {
+        i += 2;
+        let s0 = i;
+        let mut v = 0f64;
+        while i < n && t[i].is_ascii_hexdigit() { v = v * 16.0 + (t[i] as char).to_digit(16).unwrap() as f64; i += 1; }
+        if i == s0 { return Some(f64::NAN); }
+        if i - s0 > 13 { return None; }
+        return Some(if neg { -v } else { v });
+    }
     let s0 = i;
     let mut v = 0f64;
     while i < n && t[i].is_ascii_digit() { v = v * 10.0 + (t[i] - b'0') as f64; i += 1; }
     if i == s0 { return Some(f64::NAN); }
-    if i - s0 > 15 { return None; }
+    if i - s0 > 15 { v = std::str::from_utf8(&t[s0..i]).unwrap().parse::<f64>().unwrap(); }
     Some(if neg { -v } else { v })
 }
 /// parseFloat (文字は [-+0-9.eE] だけ)。最も長い 10 進の数の頭を読む
@@ -708,7 +717,7 @@ fn js_float(t: &[u8]) -> f64 {
     num.parse::<f64>().unwrap_or(f64::NAN)
 }
 /// p21RefList と同じ (None = JS に任せる)
-fn ref_list(s: &[u8]) -> Option<Vec<f64>> {
+pub(crate) fn ref_list(s: &[u8]) -> Option<Vec<f64>> {
     let (a, b) = trim(s, 0, s.len());
     let mut t = &s[a..b];
     if t.first() == Some(&b'(') {
@@ -728,7 +737,7 @@ fn ref_list(s: &[u8]) -> Option<Vec<f64>> {
     Some(r)
 }
 /// P21Ap202Parser.parseRef と同じ (None = JS に任せる)
-fn parse_ref(s: &[u8]) -> Option<f64> {
+pub(crate) fn parse_ref(s: &[u8]) -> Option<f64> {
     let (a, b) = trim(s, 0, s.len());
     let t = &s[a..b];
     if t == b"$" || t == b"*" { return Some(-1.0); }
@@ -901,6 +910,21 @@ fn complex(s: &[u8], id: &Id, ae: usize, cp: usize) -> bool {
     push_f64(spacing);
     push_f64(slant);
     push_f64(term);
+    if st().mode == 3 {
+        // 蓄える: 繰り返しのベクトルと STYLED_ITEM はインスタンスとして部品に置き、JS には中身の印 (complexMeta) だけ渡す
+        out().extend_from_slice(&[0, 0, 0, 0, 0, 0, 0]);
+        if let (Some(a), Some(c)) = (r1, r2) {
+            let mut o2: Vec<u8> = Vec::new();
+            o2.extend_from_slice(b"' '");
+            o2.extend_from_slice(&b[a.0..a.1]);
+            o2.extend_from_slice(&b[c.0..c.1]);
+            let l1 = a.1 - a.0;
+            let rp = [P::Owned(0, 3), P::Owned(3, 3 + l1), P::Owned(3 + l1, o2.len())];
+            crate::sxf_ap202::store(id, name_id(b"TWO_DIRECTION_REPEAT_FACTOR"), &rp, &o2);
+        }
+        if styled { crate::sxf_ap202::store(id, name_id(b"STYLED_ITEM"), &ps, &own); }
+        return true;
+    }
     match (r1, r2) {
         (Some(a), Some(c)) => { let (x0, x1) = put_str(&b[a.0..a.1]); let (y0, y1) = put_str(&b[c.0..c.1]); out().extend_from_slice(&[1, x0, x1, y0, y1]); }
         _ => out().extend_from_slice(&[0, 0, 0, 0, 0]),
