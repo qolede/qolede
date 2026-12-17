@@ -71,13 +71,12 @@ export function readJtd(bytes: Uint8Array | null, isFragments: boolean, boxBytes
   }
   // 【追加 0.252】埋め込みの画像 (番号順。0.254 で PNG・GIF も)。合わないものは数だけ数えて注意書きに出す
   const images: any[] = [];
-  let unsupported = 0;
+  const unread: number[] = [];   // 【変更 0.6521】Contents を読めなかった埋め込みの番号 (数は図 (\x03EmbeddedPress) を見てから決める)
   for (const em of (embeds || []).toSorted((a, b) => a.n - b.n)) {
     let im: any = null;
     try { im = Jtd.embeddedImage(em.bytes); } catch { im = null; }
-    if (im) { im.n = em.n; im.placement = null; images.push(im); } else unsupported++;
+    if (im) { im.n = em.n; im.placement = null; images.push(im); } else unread.push(em.n);
   }
-  if (unsupported) warnings.push('埋め込みのうち ' + unsupported + ' 個は対応していない形式 (JPEG・PNG・GIF 以外の画像・図・OLE オブジェクトなど) のため表示していません。');
   // 【追加 0.255】文字枠・図形 (番号順)。読めないものは数だけ数える
   const vectors: any[] = [];
   const snapTexts: { n: number; texts: any[] }[] = [];   // 【追加 0.268】図 (JSSnapShot32) の中の文字 [{ n, texts }]
@@ -110,6 +109,11 @@ export function readJtd(bytes: Uint8Array | null, isFragments: boolean, boxBytes
     }
     badVectors++;
   }
+  // 【変更 0.6521】Contents が画像でなくても、同じ埋め込みの図 (\x03EmbeddedPress) を描けたものは数えない (OLE の図・花子の図などは
+  // Contents が元のアプリの形で、見た目は図の方にある)。0.6520 までは図を描けていても「対応していない形式」に数えていた
+  const drawn = new Set<number>([...vectors.map(v => v.n), ...images.map(im => im.n), ...snapTexts.map(t => t.n)]);
+  const unsupported = unread.filter(n => !drawn.has(n)).length;
+  if (unsupported) warnings.push('埋め込みのうち ' + unsupported + ' 個は対応していない形式 (JPEG・PNG・GIF・EMF 以外の画像・図・OLE オブジェクトなど) のため表示していません。');
   if (badVectors) warnings.push('文字枠・図形のうち ' + badVectors + ' 個は対応していない形か壊れているため表示していません。');
   // 【追加 0.1023】図形 (/Frame の種類 4 の枠と /FigureData の FDMVector)。本文に目印が 1 つだけある枠は本文の位置に (geometry)、
   // 文字枠の文字に目印のある枠はその文字枠の中に (formatted.figures、枠の番号 → 図形) 置く。どちらでもないものは末尾の一覧に出る

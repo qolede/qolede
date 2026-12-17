@@ -1,6 +1,7 @@
 import { EMF_FONT_HEIGHT, EMF_POLY_ITEMS, EMF_POLY_POINTS, EMF_RECORDS_JTD, JTD_DRAW_SIDE, JTD_FRAMES, JTD_IMAGE_PIXELS, JTD_LAYOUT_BOXES, JTD_SNAPSHOT_RECORDS, PARA_HEAD_SCAN, METAFILE_EMF_WRAP_BYTES, METAFILE_WMF_WRAP_BYTES, WMF_DIB_BYTES, WMF_EXTENT, WMF_RECORDS, WMF_SVG_PARTS } from '../common/limits';   // 【変更 0.516】上限は台帳から
 import { crc32 } from '../common/crc32';   // 【追加 0.1514】PNG のチャンクの確かめ
 import { colorrefHex } from '../common/color';   // 【追加 0.1951】
+import { splitWmfc } from '../common/wmfc';   // 【追加 0.6521】分けて入っている EMF をつなぐ
 // -------------------------------------------------------------------------------------------------
 // 入口: ファイルの中身 (拡張子ではなく先頭のバイト) で形式を見分けて開く
 // -------------------------------------------------------------------------------------------------
@@ -30,7 +31,7 @@ export interface JtdBlock { items?: JtdItem[]; page?: boolean; rows?: JtdBlock[]
 /** 枠 (LayoutBoxText) の 1 つ */
 export interface JtdBox { index: number; truncated: boolean; blocks: JtdBlock[]; }
 /** 埋め込みの画像。n は埋め込みの番号、placement は本文の位置に結べたときの控え */
-export interface JtdImage { width: number; height: number; data: Uint8Array; mime?: string; n?: number; placement?: any; }
+export interface JtdImage { width: number; height: number; data: Uint8Array; mime?: string; n?: number; placement?: any; svg?: string; }   // 【変更 0.6521】svg: EMF の絵を SVG にしたもの
 /** 図形を SVG にしたもの (EMF・WMF・GCI)。geometry は寸法の控え */
 export interface JtdVector { format: string; width: number; height: number; svg: string; texts: string[]; unsupportedRecords: (number | string)[];
   approximate: boolean; n?: number; geometry?: any; frame?: number[]; byteStart?: number; byteEnd?: number; truncated?: boolean; frameId?: number; }   // 【変更 0.1023】frameId: 図形の枠の番号
@@ -295,13 +296,25 @@ function textOf(blocks: JtdBlock[]): string {
 // 【追加 0.252】埋め込み (/EmbedItems/Embedding N/Contents) の JPEG。解析メモ (analysis_result/images/解析メモ.md) で
 // 観察した形: 先頭 4 バイトが 09 00 01 00、16 バイト目 = 元の画像の場所 (パス) のバイト数 L、JPEG は 42+L から、
 // その直前 4 バイト (リトルエンディアン) が JPEG の長さ。元の場所は読みに行かない。合わなければ null
+// 【追加 0.6521】画像の中身の始まり。先頭は xx 00 01 00 (xx は見本で 04・07・08・09。0.6520 までは 09 だけで、04・07・08 の
+// 写真は「対応していない形式」になっていた)。元の場所 (パス) の後ろの u32 (パスの終わりの 0 の 2 バイト後ろ) が 0 でないときは、
+// 中身の前に 24 バイトの欄がその数だけ多く入る (見本は 2 = 48 バイト。PNG・EMF の写真で、0.6520 までは読めていなかった)
+// 見本 19,450 文書の埋め込み 3,400 個ほどで確かめた。合わなければ -1
+function pictureStart(b: Uint8Array): number {
+  if (!b || b.length < 42 || b[0] < 4 || b[0] > 9 || b[1] !== 0 || b[2] !== 1 || b[3] !== 0) return -1;
+  const n = b.length >= 23 + b[16] ? new DataView(b.buffer, b.byteOffset + 19 + b[16], 4).getUint32(0, true) : 0;
+  if (n > 4) return -1;
+  const start = 42 + b[16] + 24 * n;
+  return start > b.length ? -1 : start;
+}
 function embeddedJpeg(b: Uint8Array): JtdImage | null {
-  if (!b || b.length < 42 || b[0] !== 9 || b[1] !== 0 || b[2] !== 1 || b[3] !== 0) return null;
-  const start = 42 + b[16];
-  if (start > b.length) return null;
+  const start = pictureStart(b);
+  if (start < 0) return null;
   const length = new DataView(b.buffer, b.byteOffset + start - 4, 4).getUint32(0, true);
   const end = start + length;
-  if (length < 4 || end > b.length || b[start] !== 255 || b[start + 1] !== 216 || b[end - 2] !== 255 || b[end - 1] !== 217) return null;
+  // 【変更 0.6521】終わりの印 (FF D9) が最後に無い JPEG も読む (カメラの写真の後ろに余りがある・印が無いもの。ブラウザーは描ける。
+  // 0.6520 までは「対応していない形式」にしていた)。始まりの印と、走査の前までの形は今までどおり確かめる
+  if (length < 4 || end > b.length || b[start] !== 255 || b[start + 1] !== 216) return null;
   let width = 0, height = 0, p = start + 2, sawScan = false;
   while (p < end - 2) {
     if (b[p++] !== 255) return null;
@@ -573,14 +586,19 @@ function embeddedDib(b: Uint8Array): JtdImage | null {
 function embeddedImage(b: Uint8Array): JtdImage | null {
   const jpeg = embeddedJpeg(b);
   if (jpeg) return Object.assign(jpeg, { mime: 'image/jpeg' });
-  if (!b || b.length < 42 || !equal(b, 0, [9, 0, 1, 0])) return null;
-  let start = 42 + b[16];
-  if (start > b.length) return null;
+  let start = pictureStart(b);   // 【変更 0.6521】頭の形は pictureStart で (0.6520 までは 09 00 01 00 で 42 + L からだけ)
+  if (start < 0) return null;
   const v = new DataView(b.buffer, b.byteOffset, b.length);
   let length = v.getUint32(start - 4, true);
   if (length === 0) { if (start + 4 > b.length) return null; length = v.getUint32(start, true); start += 4; }
   const end = start + length;
   if (length < 13 || end > b.length) return null;
+  // 【追加 0.6521】EMF の絵 (元のファイルが .emf)。SVG にして画像と同じ所に置く (0.6520 までは「対応していない形式」)
+  if (length >= 108 && v.getUint32(start, true) === 1 && match(b, start + 40, ' EMF')) {
+    const e = emfSvg(b, start, length, EMF_RECORDS_JTD, true);
+    if (!e || e.width <= 0 || e.height <= 0) return null;
+    return { width: Math.round(e.width), height: Math.round(e.height), mime: 'image/svg+xml', data: new Uint8Array(0), svg: e.svg };
+  }
   let width = 0, height = 0, mime: string;
   if (equal(b, start, [137, 80, 78, 71, 13, 10, 26, 10])) {
     let p = start + 8, head = false, pixels = false, ended = false;
@@ -689,11 +707,20 @@ function linkAnchors(info: Uint8Array | null, frame: Uint8Array | null, images: 
 const bytes = (x: Uint8Array | ArrayBuffer) => x instanceof Uint8Array ? x : new Uint8Array(x);
 // 一太郎の文書に埋め込んだ「METAFILE」の包みの中の WMF を取り出し、図にする。形が合わなければ null
 function parseEmbeddedPress(input: Uint8Array | ArrayBuffer): JtdVector | null {
-  const b=bytes(input);if(b.length<218 || b.length>METAFILE_EMF_WRAP_BYTES || !match(b,0,'METAFILE'))return null;
+  const b=bytes(input);
+  // 【追加 0.6521】"ENHMETA" の包み (32 バイト) の後ろに EMF がそのまま入っている図。0.6520 までは「対応していない形か壊れている」
+  if(b.length>=140 && b.length<=METAFILE_EMF_WRAP_BYTES && match(b,0,'ENHMETA\0') && match(b,72,' EMF'))return emfSvg(b,32,b.length-32,EMF_RECORDS_JTD,true);
+  if(b.length<218 || b.length>METAFILE_EMF_WRAP_BYTES || !match(b,0,'METAFILE'))return null;
   const v=new DataView(b.buffer,b.byteOffset,b.length),u=(p: number)=>v.getUint32(p,true);
   if(v.getUint16(48,true)!==1 || v.getUint16(50,true)!==9 || v.getUint16(70,true)!==0x626 ||
-     v.getUint16(72,true)!==15 || !match(b,76,'WMFC') || u(80)!==1 || u(84)!==0x10000 ||
-     u(94)!==1 || u(102)!==0)return null;
+     v.getUint16(72,true)!==15 || !match(b,76,'WMFC') || u(80)!==1 || u(84)!==0x10000)return null;
+  // 【追加 0.6521】EMF が 2 つ以上の注釈 (WMFC) に分けて入っているもの (+94 = 注釈の数、+102 = 残りのバイト数)。注釈をつないで描く。
+  // 見本では大きめの図 (8 KB を超える EMF) がこの形で、0.6520 までは「対応していない形か壊れている」として出していなかった
+  if(u(94)!==1 || u(102)!==0){
+    if(u(94)<2)return null;
+    const split=splitWmfc(b.subarray(48));
+    return split.emf && split.emf.length===u(106) ? emfSvg(split.emf,0,split.emf.length,EMF_RECORDS_JTD,true) : null;
+  }
   const start=110,length=u(106),end=start+length;
   if(length<108 || end>b.length || u(98)!==length || 66+u(66)*2!==end)return null;
   return emfSvg(b,start,length,EMF_RECORDS_JTD,false);
@@ -710,7 +737,9 @@ function emfSvg(b: Uint8Array,start: number,length: number,maxRecords: number,mo
   const headerSize=U(4),recordCount=U(52);
   if(headerSize<88 || headerSize>length || recordCount<2 || recordCount>maxRecords)return null;
   const bounds=[I(8),I(12),I(16),I(20)],width=bounds[2]-bounds[0]+1,height=bounds[3]-bounds[1]+1;
-  if(width<=0 || height<=0 || width*height>JTD_IMAGE_PIXELS)return null;
+  // 【変更 0.6521】大きさは図の幅・高さの上限で見る (絵ではなく SVG にするので画素の上限は当てない。印刷機の解像度の座標で
+  // 8,000 × 8,000 を超える EMF が見本にあり、0.6520 までは画素数の上限 (4,000 万) で描けなかった)
+  if(width<=0 || height<=0 || width>JTD_DRAW_SIDE || height>JTD_DRAW_SIDE)return null;
   const frame=[I(24),I(28),I(32),I(36)],objects=new Map<number, any>(),stack: any[]=[],parts: string[]=[],texts: string[]=[],unsupported=new Set<number>();
   const identity=()=>[1,0,0,1,0,0];
   const mul=(a: number[],c: number[])=>[a[0]*c[0]+a[2]*c[1],a[1]*c[0]+a[3]*c[1],a[0]*c[2]+a[2]*c[3],a[1]*c[2]+a[3]*c[3],a[0]*c[4]+a[2]*c[5]+a[4],a[1]*c[4]+a[3]*c[5]+a[5]];
@@ -744,6 +773,11 @@ function emfSvg(b: Uint8Array,start: number,length: number,maxRecords: number,mo
       if(!need(52))return null;
       if((U(p+28)&15)!==0 || U(p+36)!==0)unsupported.add(type);
       objects.set(U(p+8),{kind:'pen',color:color(U(p+40)),width:U(p+32)});
+    }else if(type===93 || type===94){
+      // 【追加 0.6521】模様のブラシ (CreateMonoBrush・CreateDIBPatternBrushPt)。模様は描かず灰色で塗る (WMF の模様のブラシと同じ近似)。
+      // 0.6520 までは作らなかったので、このブラシを選ぶ命令で図全体を「対応していない形か壊れている」にしていた
+      if(!need(12))return null;unsupported.add(type);
+      objects.set(U(p+8),{kind:'brush',color:'#999999'});
     }else if(type===82){
       if(!need(104))return null;
       const name=new TextDecoder('utf-16le').decode(b.subarray(start+p+40,start+p+104)).split('\0')[0];

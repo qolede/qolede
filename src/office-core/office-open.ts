@@ -74,6 +74,17 @@ export async function sniffOfficeFile(buf: ArrayBuffer) {
 function oleProps(buf: ArrayBuffer): DocProps | null {
   try { return readSummaryInfo(readCfb(buf).stream('\u0005SummaryInformation')); } catch { return null; }
 }
+// 【追加 0.6521】中身が一様に散らばったバイトの並びか (先頭 1 MB のバイトの値のばらつき = エントロピーが 1 バイトあたり 7.9 ビットを超える)。
+// 圧縮・暗号化したデータや壊れて上書きされた中身はほぼ 8 になり、一太郎・Office の文書 (文字・0 の多い表) はずっと小さい
+function looksScrambled(b: Uint8Array): boolean {
+  const n = Math.min(b.length, 1 << 20);
+  if (n < 4096) return false;
+  const count = new Uint32Array(256);
+  for (let i = 0; i < n; i++) count[b[i]]++;
+  let h = 0;
+  for (const c of count) if (c) h -= c / n * Math.log2(c / n);
+  return h > 7.9;
+}
 // Office 系のファイルを開く入口。頭の印 (ZIP・CFB・RTF など) と拡張子で形式を見分け、
 // それぞれの読み取りに渡して、表示に使う共通の形 (word・sheet・slides など) で返す
 export async function openOfficeFile(file: File, buf0?: ArrayBuffer | null) {
@@ -262,12 +273,28 @@ export async function openOfficeFile(file: File, buf0?: ArrayBuffer | null) {
         return docModelDoc('doc', model, props, {}, urls, destroy);   // 【変更 0.1693】
       }
       if (cfb.short?.().includes('(目次)')) throw new FormatError('ファイルが途中で切れているため、読めませんでした (中身の目次が欠けています)。');   // 【追加 0.3143】
+      // 【追加 0.6521】本文 (/DocumentText) もシートも無い一太郎文書 (何も書かずに保存した文書。表示・編集の設定の流れだけがある)。
+      // 空の 1 ページとして開く。0.6520 までは「Excel / Word のファイルとして読めませんでした」と、一太郎でないかのように断っていた
+      if (cfb.has('DocumentViewStyles') && cfb.has('DocumentEditStyles')) {
+        const blank: JtdModel = { blocks: [], boxes: [], images: [], vectors: [], formatted: null, anchors: [], warnings: ['この一太郎の文書には本文がありません (何も書かれていない文書です)。'], stats: { chars: 0, ruby: 0, tables: 0, pageBreaks: 0, boxes: 0, images: 0, unsupported: 0 } };
+        return jtdDoc(blank, props, destroy, urls);
+      }
       throw new OfficeError('Excel / Word のファイルとして読めませんでした (OLE 複合文書の中にブックや文書がありません)。');
     }
     // 【追加 0.247】OLE 複合文書でない一太郎文書は、本文の断片を拾い集める
     // 【変更 0.251】.jttc も (断片が無ければ一太郎の文言で断る。コードレビュー_0250 の R11)
-    if (/\.(jtd|jtt|jttc|jtdc)$/i.test(file.name || ''))   // 【変更 0.406】.jtdc も
-      return jtdDoc(readJtd(new Uint8Array(buf), true), {}, destroy);
+    // 【変更 0.6521】中身が RTF なら、拡張子が一太郎でも RTF として読む (一太郎で RTF 形式で保存し、名前は .jtd のままのもの。
+    // 見本に 3 つ。0.6520 までは一太郎の断片として読もうとして「本文が見つかりません」と断っていた)
+    const isRtf = head.length >= 5 && head[0] === 0x7B && head[1] === 0x5C && head[2] === 0x72 && head[3] === 0x74 && head[4] === 0x66;   // {\rtf
+    // 【追加 0.6521】文書を開いている間に作られる「所有者ファイル」(名前が ~$ で始まる 162 バイトのもの。開いている人の名前だけが入る)
+    if (/^~\$/.test(file.name || '') && buf.byteLength <= 512 && /\.(jtd|jtt|jttc|jtdc|docx?|xlsx?|pptx?)$/i.test(file.name || ''))
+      throw new OfficeError('文書を開いている間に作られる一時ファイル (名前が ~$ で始まる所有者ファイル) です。開いている人の名前だけが入っていて、文書の中身はありません。');
+    if (!isRtf && /\.(jtd|jtt|jttc|jtdc)$/i.test(file.name || '')) {   // 【変更 0.406】.jtdc も
+      // 【追加 0.6521】断片も拾えず、中身が全体に一様に散らばったバイトの並び (形式の印も文字も無い) なら、壊れているか暗号化されて
+      // いると伝える。0.6520 までは「一太郎 8 より前の形式・圧縮形式などには対応していません」と、形式の違いのように伝えていた
+      try { return jtdDoc(readJtd(new Uint8Array(buf), true), {}, destroy); }
+      catch (e) { if (looksScrambled(new Uint8Array(buf))) throw new FormatError('一太郎の文書の形をしていません。中身に形式の印も文字も無く、全体が一様に散らばったバイトの並びなので、ファイルが壊れているか、暗号化されている見込みです。', { cause: e }); throw e; }
+    }
     const t = new TextDecoder('latin1').decode(new Uint8Array(buf, 0, Math.min(1024, buf.byteLength)));
     // 【変更 0.405】RTF を読む (0.404 までは「対応していません」と断っていた)。描くのは .doc と同じ renderDoc
     if (/^\{\\rtf/.test(t)) {
