@@ -1,5 +1,5 @@
 import { TIFF_DECODE_BYTES, TIFF_ICC_BYTES, TIFF_PDF_BLOCKS, TIFF_PIXELS } from '../common/limits';
-import { ICC_TAG, jpegFrame, jpegSize, jpegWithTables, listPages, pickOverview, type TiffPage, type TiffTags } from './tiff-decoder';
+import { ICC_TAG, jpegFrame, jpegSize, jpegWithTables, listPages, maskFor, pickOverview, type TiffPage, type TiffTags } from './tiff-decoder';
 // =================================================================================================
 // 【追加 0.685】TIFF を、圧縮したままのデータで 1 ページの PDF に包む (TiffPdf)
 //
@@ -31,6 +31,7 @@ export interface TiffPdf {
   blockW: number; blockH: number;          // ストリップ・タイル 1 つの大きさ (画素)
   // 【追加 0.7591】縮小版 (概観) を包んだときの原寸 (向きを付けた後)。縮小版でなければ width・height と同じ
   fullWidth: number; fullHeight: number; overview: boolean;
+  mask: boolean;                           // 【追加 0.7593】透明のマスクを /SMask にした
 }
 export interface TiffPdfOpts {
   orient?: boolean;
@@ -171,6 +172,23 @@ function plan(pg: TiffPage, fileLen: number, ccittPixels: number, colorPixels: n
   return { comp, photometric, bps, spp, predictor, colorSpace, decode, tiled, bw, bh, across, down, offsets, counts };
 }
 
+// 【追加 0.7593】透明のマスク (GDAL の内部マスク) を、画像のストリップ・タイルごとの /SMask にできるか調べる。
+// ストリップ・タイルの区切りが画像と同じで、1 ビット・8 ビットの灰色を無圧縮・LZW・Deflate・PackBits で持つものだけ (GDAL は Deflate の 1 ビット)
+interface MaskPlan { comp: number; bps: number; offsets: number[]; counts: number[]; }
+function maskPlan(m: TiffPage, pl: Plan, fileLen: number): MaskPlan | null {
+  const t = m.tags;
+  const comp = first(t, 259, 1), bps = first(t, 258, 1);
+  if (![1, 5, 8, 32946, 32773].includes(comp) || (bps !== 1 && bps !== 8) || first(t, 277, 1) !== 1) return null;
+  if (first(t, 317, 1) !== 1 || first(t, 266, 1) !== 1 || first(t, 284, 1) !== 1) return null;
+  const tw = first(t, 322, 0), th = first(t, 323, 0);
+  if (pl.tiled ? (tw !== pl.bw || th !== pl.bh) : (tw > 0 || Math.min(first(t, 278, m.height) || m.height, m.height) !== pl.bh)) return null;
+  const offsets: number[] = (pl.tiled ? t[324] || t[273] : t[273]) || [], counts: number[] = (pl.tiled ? t[325] || t[279] : t[279]) || [];
+  const blocks = pl.across * pl.down;
+  if (offsets.length < blocks || counts.length < blocks) return null;
+  for (let i = 0; i < blocks; i++) if (!(offsets[i] >= 0 && counts[i] > 0 && offsets[i] + counts[i] <= fileLen)) return null;
+  return { comp, bps, offsets, counts };
+}
+
 // PackBits の 0x80 (TIFF では何もしない印、PDF の RunLengthDecode では終わりの印) を抜く。無ければそのまま
 function packBitsForPdf(d: Uint8Array): Uint8Array {
   let p = 0, has = false;
@@ -256,6 +274,13 @@ export function wrapTiffPage(buffer: ArrayBuffer, pageIndex: number, opts?: Tiff
       jpegs.push({ data, w: sz.w, h: sz.h });
     }
   }
+  // 【追加 0.7593】透明のマスクがあり、区切りが同じなら、ブロックごとに /SMask を付ける (マスクの無い所は PDFium が透かす)。
+  // JPEG のブロックの大きさ (SOF) がマスクのブロックと違うときは付けない
+  const mrec = maskFor(full, pg);
+  let mk = mrec ? maskPlan(mrec, pl, u8.length) : null;
+  const blockRows = (i: number) => pl.tiled ? pl.bh : Math.min(pl.bh, H - ((i / pl.across) | 0) * pl.bh);
+  if (mk && jpegs.length && jpegs.some((j, i) => j.w !== pl.bw || j.h !== blockRows(i))) mk = null;
+  const maskObj = firstImg + blocks + (icc ? 1 : 0);
   if (o) content += 'q ' + o.join(' ') + ' cm\n';
   for (let i = 0; i < blocks; i++) {
     const x0 = (i % pl.across) * pl.bw, y0 = ((i / pl.across) | 0) * pl.bh;
@@ -305,12 +330,26 @@ export function wrapTiffPage(buffer: ArrayBuffer, pageIndex: number, opts?: Tiff
         data = copy;
       }
     }
-    obj(firstImg + i, '<< /Type /XObject /Subtype /Image /Width ' + (jpegs.length ? jpegs[i].w : pl.bw) + ' /Height ' + h + ' /ColorSpace ' + colorSpace +
+    obj(firstImg + i, '<< /Type /XObject /Subtype /Image /Width ' + (jpegs.length ? jpegs[i].w : pl.bw) + ' /Height ' + h + (mk ? ' /SMask ' + (maskObj + i) + ' 0 R' : '') + ' /ColorSpace ' + colorSpace +
       ' /BitsPerComponent ' + pl.bps + pl.decode + (filter ? ' /Filter ' + filter : '') + (parms ? ' /DecodeParms ' + parms : '') +
       ' /Length ' + data.length + ' >>\nstream\n', data, '\nendstream');
   }
   if (icc) obj(iccObj, '<< /N ' + pl.spp + ' /Alternate ' + pl.colorSpace + ' /Length ' + icc.length + ' >>\nstream\n', icc, '\nendstream');
-  const size = firstImg + blocks + (icc ? 1 : 0);
+  if (mk) for (let i = 0; i < blocks; i++) {   // 【追加 0.7593】マスク (1 = 見える所。/SMask の白)
+    const h = blockRows(i);
+    let data: Uint8Array = u8.subarray(mk.offsets[i], mk.offsets[i] + mk.counts[i]);
+    let filter = '';
+    if (mk.comp === 5) { if (data.length > 1 && data[0] === 0 && (data[1] & 1)) return null; filter = '/LZWDecode'; }
+    else if (mk.comp === 8 || mk.comp === 32946) filter = '/FlateDecode';
+    else if (mk.comp === 32773) { filter = '/RunLengthDecode'; data = packBitsForPdf(data); }
+    else {
+      const need = Math.ceil(pl.bw * mk.bps / 8) * h;
+      if (data.length < need) { const c = new Uint8Array(need); c.set(data); data = c; }
+    }
+    obj(maskObj + i, '<< /Type /XObject /Subtype /Image /Width ' + pl.bw + ' /Height ' + h + ' /ColorSpace /DeviceGray /BitsPerComponent ' + mk.bps +
+      (filter ? ' /Filter ' + filter : '') + ' /Length ' + data.length + ' >>\nstream\n', data, '\nendstream');
+  }
+  const size = firstImg + blocks + (icc ? 1 : 0) + (mk ? blocks : 0);
   const xrefAt = off;
   let tbl = 'xref\n0 ' + size + '\n0000000000 65535 f \n';
   for (let n = 1; n < size; n++) tbl += String(xref[n]).padStart(10, '0') + ' 00000 n \n';
@@ -323,7 +362,7 @@ export function wrapTiffPage(buffer: ArrayBuffer, pageIndex: number, opts?: Tiff
     pdf, width: outW, height: outH, pageCount: pages.length, pageIndex: index, tags, big, icc: !!icc,
     comp: pl.comp, photometric: pl.photometric, bps: pl.bps, spp: pl.spp, ccitt,
     tiled: pl.tiled, blocks, rowsPerStrip: pl.tiled ? 0 : pl.bh, blockW: pl.bw, blockH: pl.bh,
-    fullWidth: swap ? full.height : full.width, fullHeight: swap ? full.width : full.height, overview: pg !== full,
+    fullWidth: swap ? full.height : full.width, fullHeight: swap ? full.width : full.height, overview: pg !== full, mask: !!mk,
   };
 }
 
