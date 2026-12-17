@@ -1,8 +1,8 @@
 // 【追加 0.1168】ezpzfile-cad 0.1.0 (MIT、Copyright (c) 2026 EZPZ File、https://github.com/ezpzfile/ezpzfile-cad) の src/cad/mesh/stl.ts を写した。
-// Qolede で変えた所: 知らせ・誤りの文を日本語に、import の .ts を外した。【変更 0.1168】の印の所 (OBJ の材質のファイル・glTF の別のファイル)。
-// STL reader (ASCII and binary). Clean-room, written from the public description of the format
-// (3D Systems "StereoLithography Interface Specification", 1989/1995, widely published) and sample analysis.
-// STL has no units and no up axis: Z-up is assumed (3D printing convention) and units are guessed (see guessUnits).
+// Qolede で変えた所: 知らせ・誤りの文を日本語に、import の .ts を外した。コメントを日本語に (0.6013)。【変更 0.1168】の印の所 (OBJ の材質のファイル・glTF の別のファイル)。
+// STL の読み取り (ASCII とバイナリ)。ほかのコードを見ずに、公開されている形式の説明
+// (3D Systems の「StereoLithography Interface Specification」1989/1995、広く出回っている) と見本の調べから書いた。
+// STL には単位も上の向きも無い: Z が上とみなし (3D 印刷の慣習)、単位は推し量る (guessUnits を見る)。
 
 import { GeomBuilder, MeshError, decodeText, guessUnits, latin1, DEFAULT_GREY, type MeshResult, type Progress } from './common';
 
@@ -14,8 +14,8 @@ function isBinaryShape(b: Uint8Array): boolean {
 function looksAscii(b: Uint8Array): boolean {
   const head = latin1(b, 0, Math.min(b.length, 2048));
   if (!/^\s*solid/i.test(head)) return false;
-  // the "solid" header trap: binary files from some exporters also start with "solid".
-  // An ASCII file has the keyword facet (or is an empty solid) and no control bytes in its first kilobytes.
+  // 「solid」の頭の落とし穴: バイナリでも「solid」で始まる書き出しがある。
+  // ASCII なら facet (または空の solid の endsolid) の語があり、初めの 2 KB に制御文字が無い。
   for (let i = 0; i < Math.min(b.length, 2048); i++) { const c = b[i]; if (c < 9 || (c > 13 && c < 32)) return false; }
   return /facet|endsolid/i.test(head);
 }
@@ -73,7 +73,7 @@ export async function readStl(bytes: Uint8Array, onProgress?: Progress): Promise
 
 // 2 進の STL を読む (色は SolidView と Materialise の 2 つの書き方)
 function readBinary(bytes: Uint8Array, dv: DataView, n: number, header: string, gb: GeomBuilder, onProgress?: Progress) {
-  // colours: SolidView style (bit 15 set = colour valid, 5:5:5 BGR) or Materialise style (header COLOR=, bit 15 clear = valid, RGB)
+  // 色: SolidView の形 (bit 15 が立てば色あり、5:5:5 の BGR) または Materialise の形 (頭に COLOR=、bit 15 が 0 なら色あり、RGB)
   // 【追加 0.1424】Materialise の見出しの「COLOR=」に続く 4 バイト (赤・緑・青・不透明度) は、自分の色を持たない面の色 (three.js の STLLoader (MIT) と同じ)。
   // 0.1423 までは使わず灰色にした。見出しの文字は \0 で切ってあり、COLOR= が \0 の後ろにあると見落とすので、80 バイトの並びから探す
   let defColor: [number, number, number] | null = null;
@@ -141,7 +141,7 @@ function readAscii(bytes: Uint8Array, gb: GeomBuilder, onProgress: Progress | un
       if (p.length < 3 || !p.slice(0, 3).every(isFinite)) { bad++; continue; }
       loop.push(p[0], p[1], p[2]);
     } else if (kw === 'endloop') {
-      // a loop should hold 3 vertices; fan polygons with more
+      // 1 つの loop は 3 頂点のはず。それより多ければ扇形に三角形に分ける
       const nv = loop.length / 3;
       if (nv >= 3) for (let i = 1; i + 1 < nv; i++) pos.push(loop[0], loop[1], loop[2], loop[i * 3], loop[i * 3 + 1], loop[i * 3 + 2], loop[i * 3 + 3], loop[i * 3 + 4], loop[i * 3 + 5]);
       else if (nv > 0) bad++;

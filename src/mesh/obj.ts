@@ -1,9 +1,9 @@
 // 【追加 0.1168】ezpzfile-cad 0.1.0 (MIT、Copyright (c) 2026 EZPZ File、https://github.com/ezpzfile/ezpzfile-cad) の src/cad/mesh/obj.ts を写した。
-// Qolede で変えた所: 知らせ・誤りの文を日本語に、import の .ts を外した。【変更 0.1168】の印の所 (OBJ の材質のファイル・glTF の別のファイル)。
-// Wavefront OBJ reader. Clean-room, written from the public OBJ format description
-// (Wavefront "Advanced Visualizer" manual, Appendix B1 "Object Files (.obj)") and sample analysis.
-// A single .obj cannot bring its .mtl, so materials are grey buckets named after `usemtl`.
-// OBJ is unitless and most exporters write Y-up: we convert Y-up to Z-up and guess the units.
+// Qolede で変えた所: 知らせ・誤りの文を日本語に、import の .ts を外した。コメントを日本語に (0.6013)。【変更 0.1168】の印の所 (OBJ の材質のファイル・glTF の別のファイル)。
+// Wavefront OBJ の読み取り。ほかのコードを見ずに、公開されている OBJ の形式の説明
+// (Wavefront の「Advanced Visualizer」の説明書の付録 B1「Object Files (.obj)」) と見本の調べから書いた。
+// .obj 1 つだけでは .mtl を持って来られないので、材質は `usemtl` の名前の灰色の組にする (【変更 0.1168】で .mtl があれば読む)。
+// OBJ は単位が無く、たいていの書き出しは Y が上: Y が上を Z が上に直し、単位は推し量る。
 
 import { GeomBuilder, GrowF64, MeshError, Y_UP_TO_Z_UP, decodeText, guessUnits, DEFAULT_GREY, type MeshResult, type Progress } from './common';
 import type { MeshTexture } from './types';
@@ -13,7 +13,7 @@ export function sniffObj(bytes: Uint8Array): boolean {
   const n = Math.min(bytes.length, 65536);
   for (let i = 0; i < Math.min(n, 4096); i++) { const c = bytes[i]; if (c === 0 || (c < 9) || (c > 13 && c < 32 && c !== 27)) return false; }
   const s = new TextDecoder('latin1').decode(bytes.subarray(0, n));
-  // need vertex lines and (face or line or point) lines, all non-comment lines starting with OBJ keywords
+  // 頂点の行と (面・線・点の) 行があり、コメントでない行がどれも OBJ の言葉で始まること
   let v = 0, f = 0, other = 0;
   for (const raw of s.split(/\r?\n/).slice(0, 400)) {
     const l = raw.trim();
@@ -94,8 +94,8 @@ export async function readObj(bytes: Uint8Array, onProgress?: Progress, mtlText?
   if (!sniffObj(bytes)) throw new MeshError('not-format', 'Wavefront OBJ (文字) のファイルではありません');
   const gb = new GeomBuilder();
   const text = decodeText(bytes);
-  const V: number[] = [];     // positions
-  const C: number[] = [];     // vertex colours (r g b after xyz), parallel to V when present
+  const V: number[] = [];     // 位置
+  const C: number[] = [];     // 頂点の色 (xyz の後の r g b)。あるときは V と並ぶ
   let hasColors = false, colorVaries = false;
   const N: number[] = [];
   let vtCount = 0;
@@ -148,7 +148,7 @@ export async function readObj(bytes: Uint8Array, onProgress?: Progress, mtlText?
     let line = text.slice(p, e);
     p = e + 1;
     lineNo++;
-    // line continuation with a backslash
+    // 行末の \ で次の行へ続ける
     while (line.endsWith('\\') && p < len) { let e2 = text.indexOf('\n', p); if (e2 < 0) e2 = len; line = line.slice(0, -1) + ' ' + text.slice(p, e2); p = e2 + 1; }
     const c0 = line.charCodeAt(0);
     if (c0 === 35 /* # */ || line.length < 2) continue;

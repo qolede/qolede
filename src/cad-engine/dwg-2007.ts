@@ -6,27 +6,27 @@ import { BaseDwgParser } from './dwg-base';
 import { DwgBitReader } from './dwg-bits';
 import { DwgHelpers } from './dwg-helpers';
 // =================================================================================================
-// ====== DWG R2007 Parser ======
+// ====== DWG R2007 の読み取り ======
 /**
- * Parser for DWG R2007 (AC1021) file format.
+ * DWG R2007 (AC1021) の形式を読む。
  * <p>
- * Implements the R2007-specific container format based on LibreDWG's decode_r2007.c:
- * <ul>
- *   <li>Reed-Solomon de-interleaving (not XOR magic) for the file header at 0x80</li>
- *   <li>R2007-specific LZ77 decompression with byte reordering</li>
- *   <li>Pages start at offset 0x480</li>
- *   <li>System pages use RS(255,239), data pages use RS(255,251)</li>
- *   <li>Section names are UTF-16LE</li>
- * </ul>
+ * R2007 だけの入れ物の形を、LibreDWG の decode_r2007.c をもとに実装した:
+ * (箇条書き)
+ * ・0x80 のファイルの頭は Reed-Solomon の並べ替えで戻す (XOR の値ではない)
+ * ・R2007 だけの LZ77 の展開 (バイトの並べ替えつき)
+ * ・ページは 0x480 から始まる
+ * ・システムのページは RS(255,239)、データのページは RS(255,251)
+ * ・節の名前は UTF-16LE
+ * (ここまで)
  * <p>
- * Object-level encoding (Chapter 20):
- * <ul>
- *   <li>Object type encoded as BS (bitshort), not OT</li>
- *   <li>Object data includes RL (size in bits before handles)</li>
- *   <li>Strings are TU (UTF-16LE Unicode), not T (codepage-encoded)</li>
- *   <li>No separate string/handle streams within objects</li>
- *   <li>Entity common data includes materialFlags (BB) and shadowFlags (RC)</li>
- * </ul>
+ * 図形・オブジェクトの書き方 (仕様書の 20 章):
+ * (箇条書き)
+ * ・種類は BS (bitshort) で持つ (OT ではない)
+ * ・データの中に RL (ハンドルの前までのビット数) がある
+ * ・文字列は TU (UTF-16LE)。T (コードページの文字) ではない
+ * ・文字列はデータの終わりの側の別の流れ (文字列の流れ) に入れる (下の readObject で読む)
+ * ・図形の共通部分に materialFlags (BB) と shadowFlags (RC) がある
+ * (ここまで)
  */
 export class Dwg2007Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg2007Parser.java
   // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)
@@ -59,11 +59,11 @@ export class Dwg2007Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
   // -------------------------------------------------------------------------------------------------
   // 【変更 0.1561】parse() は BaseDwgParser に 1 つにした (R13〜R2000・R2004・R2007・R2010 で同じだった)
   // -------------------------------------------------------------------------------------------------
-  // ==== R2007 Container Format ====
-  // ---- RS de-interleaving ----
+  // ==== R2007 の入れ物の形 ====
+  // ---- RS の並べ替えを戻す ----
   /**
-   * Reed-Solomon de-interleaving (NOT real error correction -- just byte reordering).
-   * dst[i * dataSize + j] = src[i + j * blockCount]
+   * Reed-Solomon の並べ替えを戻す (誤りの訂正はしない。バイトを並べ替えるだけ)。
+   * dst[i × size + j] = src[i + j × blocks]
    */
   static decodeRs(src: Uint8Array, blocks: number, size: number) {
     // 【追加 0.760】節の大きさの記録を信じて 2 GB 近くを確保・並べ替えしない
@@ -79,12 +79,12 @@ export class Dwg2007Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
     return dst;
   }
   // -------------------------------------------------------------------------------------------------
-  // ---- R2007 Decompression (translated from LibreDWG decode_r2007.c) ----
+  // ---- R2007 の展開 (LibreDWG の decode_r2007.c から移した) ----
   /**
-   * R2007-specific LZ77 decompression with byte reordering.
-   * Faithfully translated from LibreDWG's decompress_r2007() in decode_r2007.c.
+   * R2007 だけの LZ77 の展開 (バイトの並べ替えつき)。
+   * LibreDWG の decode_r2007.c の decompress_r2007() をそのまま移した。
    * <p>
-   * Uses mutable int arrays for src/dst positions to simulate C pointer arithmetic.
+   * 読む位置 (si) と書く位置 (di) は数の変数で持ち、C のポインターの進め方をまねる。
    */
   static decompressR2007(src: Uint8Array, dstSize: number) {
     if (!(dstSize >= 0) || dstSize > DWG_SECTION_BYTES || dstSize > src.length * 1024 + 65536) throw new FormatError('DWG の展開後の大きさの記録が正しくありません');   // 【追加 0.760】
@@ -230,15 +230,15 @@ export class Dwg2007Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
     return dst;
   }
   // -------------------------------------------------------------------------------------------------
-  // ---- R2007 File Header ----
+  // ---- R2007 のファイルの頭 ----
   override readFileHeader() {
     // 【追加 0.970】0x18 の SecurityType の 1 は「データを暗号化した」(パスワードの保護。仕様書 5.2 は R2004 の 4.1 と同じ)
     if (this.data.length >= 0x1C && (this.fileBuffer.getUint32(0x18, true) & 1)) throw DwgHelpers.encryptedError();
-    // Read 0x3D8 bytes at offset 0x80
-    // RS de-interleave with blockCount=3, dataSize=239 -> 717 bytes
+    // 0x80 から 0x3D8 バイトを読む
+    // RS の並べ替えを戻す (blocks = 3、size = 239 で 717 バイト)
     const rsDec = Dwg2007Parser.decodeRs(this.data.subarray(0x80, 0x80 + 0x3D8), 3, 239);
-    // First 32 bytes of decoded data:
-    // seqCrc(8), seqKey(8), comprCrc(8), comprLen(4), len2(4)
+    // 戻したデータの初めの 32 バイト:
+    // seqCrc (8)・seqKey (8)・comprCrc (8)・comprLen (4)・len2 (4)
     const hdr = new DataView(rsDec.buffer, rsDec.byteOffset, rsDec.byteLength);
     const compL = hdr.getInt32(24, true);
     const fhData = compL > 0 ? Dwg2007Parser.decompressR2007(rsDec.subarray(32, 32 + compL), 272) : rsDec.subarray(32, 304);

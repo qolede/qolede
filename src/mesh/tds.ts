@@ -1,8 +1,8 @@
 // 【追加 0.1168】ezpzfile-cad 0.1.0 (MIT、Copyright (c) 2026 EZPZ File、https://github.com/ezpzfile/ezpzfile-cad) の src/cad/mesh/tds.ts を写した。
-// Qolede で変えた所: 知らせ・誤りの文を日本語に、import の .ts を外した。【変更 0.1168】の印の所 (OBJ の材質のファイル・glTF の別のファイル)。
-// Autodesk 3D Studio (.3ds) reader. Clean-room: written from publicly circulated descriptions of the chunk
-// layout (no official specification was published) and from analysis of the sample files (see NOTEBOOK.md).
-// 3DS is Z-up; it has no reliable unit, so units are guessed like OBJ/STL.
+// Qolede で変えた所: 知らせ・誤りの文を日本語に、import の .ts を外した。コメントを日本語に (0.6013)。【変更 0.1168】の印の所 (OBJ の材質のファイル・glTF の別のファイル)。
+// Autodesk 3D Studio (.3ds) の読み取り。ほかのコードを見ずに、出回っている塊 (chunk) の並びの説明
+// (公式の仕様書は出ていない) と見本のファイルの調べ (元のリポジトリの NOTEBOOK.md) から書いた。
+// 3DS は Z が上。当てになる単位が無いので、OBJ・STL と同じく単位は推し量る。
 
 import { GeomBuilder, MeshError, guessUnits, DEFAULT_GREY, GrowF32, uvFromBottom, type MeshResult, type Progress } from './common';
 import type { MeshTexture } from './types';
@@ -21,7 +21,7 @@ interface Mat { name: string; color: [number, number, number] | null; opacity: n
 interface Obj {
   name: string;
   verts: Float32Array | null;
-  faces: Uint16Array | null; // a b c flags
+  faces: Uint16Array | null; // a b c 印 (面ごと)
   groups: Array<{ mat: string; faces: Uint16Array }>;
   smooth: Uint32Array | null;
   matrix: number[] | null;
@@ -116,7 +116,7 @@ export async function read3ds(bytes: Uint8Array, onProgress?: Progress): Promise
         const f = new Uint16Array(n * 4);
         for (let i = 0; i < n * 4; i++) f[i] = dv.getUint16(b + 2 + i * 2, true);
         obj.faces = f;
-        // sub chunks after the face list
+        // 面の並びの後ろの子の塊
         let q = b + 2 + n * 8;
         while (q + 6 <= e) {
           const sid = dv.getUint16(q, true), sl = dv.getUint32(q + 2, true);
@@ -205,7 +205,7 @@ export async function read3ds(bytes: Uint8Array, onProgress?: Progress): Promise
   }
   if (badChunks) gb.warn(`壊れた塊 ${badChunks} 個を読み飛ばしました`);
 
-  // keyframer hierarchy: parent names for grouping
+  // キーフレームの親子: まとめるための親の名前
   const parentOf = new Map<string, string>();
   const byId = new Map<number, string>(); hier.forEach((h) => byId.set(h.id, h.name));
   hier.forEach((h) => { if (h.parent >= 0 && byId.has(h.parent) && h.name !== '$$$DUMMY') parentOf.set(h.name, byId.get(h.parent)!); });
@@ -234,9 +234,9 @@ export async function read3ds(bytes: Uint8Array, onProgress?: Progress): Promise
       const det = m[0] * (m[4] * m[8] - m[5] * m[7]) - m[1] * (m[3] * m[8] - m[5] * m[6]) + m[2] * (m[3] * m[7] - m[4] * m[6]);
       if (det < 0) mirrored++;
     }
-    // vertices are stored in world space already; MESH_MATRIX only describes the object's local axes.
+    // 頂点はもともと全体の座標で入っている。MESH_MATRIX は物の局所の軸を表すだけ。
     const V = obj.verts;
-    // per face normals
+    // 面ごとの法線
     const fnrm = new Float32Array(nf * 3);
     for (let f = 0; f < nf; f++) {
       const a = obj.faces[f * 4], b = obj.faces[f * 4 + 1], c = obj.faces[f * 4 + 2];
@@ -247,7 +247,7 @@ export async function read3ds(bytes: Uint8Array, onProgress?: Progress): Promise
       const l = Math.hypot(nx, ny, nz) || 1;
       fnrm[f * 3] = nx / l; fnrm[f * 3 + 1] = ny / l; fnrm[f * 3 + 2] = nz / l;
     }
-    // vertex -> faces adjacency (for smoothing groups)
+    // 頂点 -> 面の隣り合い (スムージンググループのため)
     const sg = obj.smooth;
     let adjStart: Uint32Array | null = null, adj: Uint32Array | null = null;
     if (sg) {

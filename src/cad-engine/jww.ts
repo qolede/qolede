@@ -15,9 +15,9 @@ import { trimEndChars } from '../common/text-clip';
 export interface JwwImage { name: string; data: Uint8Array }
 // =================================================================================================
 /**
- * Low-level binary reader for JWW (Jw_cad) files.
- * JWW uses little-endian byte order and MFC CArchive serialization.
- * Strings are encoded in Shift_JIS (with UTF-8 fallback validation).
+ * JWW (Jw_cad) のファイルを読む低い段の読み手。
+ * JWW はリトルエンディアンで、MFC の CArchive の書き方で並ぶ。
+ * 文字は Shift_JIS (先に UTF-8 として正しいかを見る)。
  */
 /** 【追加 0.758】JWW の見出しにある色の表 (#rrggbb)。screen は画面表示色 0〜9、ext は SXF の拡張線色 0〜256 (Ver4.20 以降)。
  *  width100 は「線幅を 1/100mm 単位とする」の設定 (線描画の最大幅が負の値)。このとき図形ごとの線幅は 1/100 mm */
@@ -156,7 +156,7 @@ export class JwwBinaryReader { // mathacad/reader/jww/JwwBinaryReader.java
   }
   // -------------------------------------------------------------------------------------------------
   /**
-   * Reads a double at an absolute position without changing the current position.
+   * 位置を動かさずに、決まった位置の実数を読む
    */
   peekDouble(position: number) {
     return this.view.getFloat64(position, true);
@@ -171,7 +171,7 @@ export class JwwBinaryReader { // mathacad/reader/jww/JwwBinaryReader.java
   }
   // -------------------------------------------------------------------------------------------------
   /**
-   * Reads raw bytes.
+   * そのままのバイトを読む
    */
   readBytes(len: number) {
     if (len < 0 || this.pos + len > this.view.byteLength) throw new FormatError("JWW の記録がファイルの終わりを越えています (途中で切れています)");   // 【変更 0.1301】0.1282 までは英語の「EOF」
@@ -181,8 +181,8 @@ export class JwwBinaryReader { // mathacad/reader/jww/JwwBinaryReader.java
   }
   // -------------------------------------------------------------------------------------------------
   /**
-   * Reads an MFC CString: byte-length prefix, or 0xFF marker + WORD length.
-   * Decoded from Shift_JIS (validated UTF-8 first to handle misidentified files).
+   * MFC の CString を読む: 頭が長さのバイト、または 0xFF の印と WORD の長さ。
+   * Shift_JIS で読む (取り違えたファイルのために、先に UTF-8 として正しいかを見る)
    */
   readCString(system = false) {
     // 【変更 0.759】長さは MFC の AfxReadStringLength の規則で読む: BYTE (0xFF 未満ならそれが長さ)、0xFF なら WORD、
@@ -222,8 +222,8 @@ export class JwwBinaryReader { // mathacad/reader/jww/JwwBinaryReader.java
   }
   // -------------------------------------------------------------------------------------------------
   /**
-   * Searches forward for the byte pattern 0xFF 0xFF followed by a valid class name.
-   * Returns the position of the 0xFF 0xFF marker, or -1 if not found.
+   * 0xFF 0xFF の後に正しいクラス名が続く所を前へ探す。
+   * 0xFF 0xFF の印の位置を返す。見つからなければ -1
    */
   findMfcClassTag(className: string) {
     const nameBytes = new TextEncoder().encode(className);
@@ -273,17 +273,17 @@ export class MfcClassTracker {
 }
 // =================================================================================================
 /**
- * Reader for JWW (Jw_cad) binary file format.
+ * JWW (Jw_cad) の 2 進のファイルの読み手。
  * <p>
- * JWW files use MFC CArchive serialization with a heterogeneous CObArray
- * for the main entity list. Entity types are identified by MFC class tags
- * where class references use the shared map index (not a sequential counter).
+ * JWW は MFC の CArchive の書き方で、図形の並びは種類の混ざった CObArray。
+ * 図形の種類は MFC のクラスの印で見分け、すでに出たクラスの参照は
+ * 共通の表の番号 (順に数える数ではない) で指す。
  * <p>
- * Supported entity types: CDataSen (line), CDataEnko (arc/circle/ellipse),
- * CDataTen (point), CDataMoji (text), CDataSolid (filled shape),
- * CDataBlock (block reference), CDataSunpou (dimension → line + text).
+ * 読む図形: CDataSen (線)、CDataEnko (円弧・円・楕円)、
+ * CDataTen (点)、CDataMoji (文字)、CDataSolid (塗り)、
+ * CDataBlock (ブロックの参照)、CDataSunpou (寸法 → 線と文字)。
  * <p>
- * Reference: <a href="https://www.jwcad.net/jwdatafmt.txt">JWW Data Format</a>
+ * 参考: <a href="https://www.jwcad.net/jwdatafmt.txt">JWW のデータの形</a>
  */
 export class JwwReader { // mathacad/reader/jww/JwwReader.java
   // -------------------------------------------------------------------------------------------------
@@ -435,7 +435,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
       paperLayouts = JwwReader.createPageLayouts(entities, paperW, paperH);
       // 【修正 0.475】用紙が 1 枚もできなかったときは、図形をモデル空間に残す。0.474 までは用紙 0 枚・図形 0 件になり、
       // 何も描かれなかった (中身が用紙の 1.1 倍を超え、仕切り線が無く、どの升目も用紙の 1 割に届かないとき)
-      if (paperLayouts.length) entities = []; // All entities mapped to pages
+      if (paperLayouts.length) entities = []; // 図形はすべて用紙に振り分けた
     }
     const header = new CadHeader({
       "$JWWVERSION": String(version),
@@ -614,8 +614,8 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
   }
   // -------------------------------------------------------------------------------------------------
   /**
-   * Reads an MFC class tag and returns the class name.
-   * Handles both new class registrations (0xFFFF) and existing class references (0x8xxx).
+   * MFC のクラスの印を読み、クラス名を返す。
+   * 新しいクラスの登録 (0xFFFF) と、すでに出たクラスの参照 (0x8xxx) の両方を扱う
    */
   static readMfcClassTag(reader: JwwBinaryReader, mfc: MfcClassTracker): string {
     // 【変更 0.1030】戻り値は 3 通り: クラスの名前、空の文字列 (空のオブジェクト。MFC の wNullTag = 0、他の CAD が書く 0x8000)、
@@ -1096,14 +1096,14 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     const sizeX = reader.readDouble(),
       sizeY = reader.readDouble();
     const spacing = reader.readDouble();   // 文字間隔
-    const rot = reader.readDouble(); // degrees (unlike CDataEnko/CDataBlock which use radians)
+    const rot = reader.readDouble(); // 度 (CDataEnko・CDataBlock はラジアン)
     let fontName = reader.readCString(true);   // 【変更 0.1032】書体名は Jw_cad の表から写す文字列 (Wine でも CP932)
     const text = reader.readCString();
     // 【追加 0.1263】縦字 (属性のフラグの 0x20。書体名の頭の「@」も縦字として扱う)。0.1262 までは縦字も横書きで描いていた
     const vert = (flag & 0x20) !== 0 || fontName.startsWith('@');
     if (fontName.startsWith('@')) fontName = fontName.slice(1);
-    // JWW CDataMoji stores character size as (sizeX, sizeY) = (width, height).
-    // Use sizeY directly as the character height, matching LibreCAD behavior.
+    // JWW の CDataMoji は文字の大きさを (sizeX, sizeY) = (幅, 高さ) で持つ。
+    // 高さは sizeY をそのまま使う (LibreCAD と同じ)。
     // 【変更 0.1030】Jw_cad 10.03 から、文字の大きさにマイナスを入れられる (横がマイナスなら左右、縦がマイナスなら上下に裏返した文字)。
     //   大きさは絶対値で組み、裏返しは DXF の文字と同じ印 (mirror: 2 左右・4 上下。始点を軸に裏返す) で描く。
     //   0.1029 までは、縦がマイナスだと横の絶対値を高さにし、横がマイナスだと幅の比を 1 にして、裏返さずに描いていた。
@@ -1215,26 +1215,26 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     const cx = reader.readDouble(),
       cy = reader.readDouble(),
       r = reader.readDouble();
-    const sa = reader.readDouble(), // radians (not scaled)
-      arc = reader.readDouble(), // sweep in radians (not scaled)
-      rot = reader.readDouble(), // rotation in radians (not scaled)
-      ecc = reader.readDouble(); // ratio (not scaled)
+    const sa = reader.readDouble(), // ラジアン (倍率は掛けない)
+      arc = reader.readDouble(), // 開きの角度 (ラジアン、倍率は掛けない)
+      rot = reader.readDouble(), // 傾き (ラジアン、倍率は掛けない)
+      ecc = reader.readDouble(); // 扁平率 (倍率は掛けない)
     const full = reader.readDword();
     return JwwReader.enkoOutline(cx, cy, r, sa, arc, rot, ecc, full !== 0, p);
   }
   // -------------------------------------------------------------------------------------------------
   // 【変更 0.605】円・円弧・楕円の外形。円弧データと、外形だけで描く円のソリッドで使う (角度は弧度)
   static enkoOutline(cx: number, cy: number, r: number, sa: number, arc: number, rot: number, ecc: number, isFull: boolean, p: EntityProperties) {
-    // Full circle or ellipse
+    // 円か楕円の全周
     if (isFull) {
       if (Math.abs(ecc - 1.0) < 1e-6) {
         return new CadCircle(new Point2D(cx, cy), r, p);
       } else {
-        // Ellipse: major axis along rotation angle
+        // 楕円: 長軸は傾きの向き
         return new CadEllipse(new Point2D(cx, cy), new Point2D(r * Math.cos(rot), r * Math.sin(rot)), ecc, 0, 2 * Math.PI, p);
       }
     } else {
-      // Arc or elliptical arc
+      // 円弧か楕円の弧
       if (Math.abs(ecc - 1.0) < 1e-6) {
         // mathacad同様、負の角度になり得るケースに備えて剰余を二重に取る
         const norm = (deg: number) => (((deg % 360) + 360) % 360);
@@ -1269,8 +1269,8 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     const rx = reader.readDouble(),
       ry = reader.readDouble(); // block insertion point (基点)
     const sx = reader.readDouble(),
-      sy = reader.readDouble(); // block scale factors (not coordinates)
-    const rot = reader.readDouble(); // radians
+      sy = reader.readDouble(); // ブロックの倍率 (座標ではない)
+    const rot = reader.readDouble(); // ラジアン
     const blockIndex = reader.readDword();
     return new CadInsert("BLOCK_" + blockIndex, new Point2D(rx, ry), sx, sy, rot * 180 / Math.PI, p);
   }
@@ -1424,7 +1424,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     return Object.assign(new CadHatch(loops, CadHatch.HatchType.SOLID, 'SOLID', 0, 1, p), { opaque: true });
   }
   // -------------------------------------------------------------------------------------------------
-  // ---- Block definitions (CDataList) ----
+  // ---- ブロックの定義 (CDataList) ----
   /** 【変更 0.1031】終わりまで読めたら true を返す (後ろに続く同梱画像を読むかどうか) */
   static parseBlockDefinitions(reader: JwwBinaryReader, mfc: MfcClassTracker, blocks: Record<string, CadBlock>, version: number): boolean {
     if (reader.remaining() < 2) return false;
@@ -1481,20 +1481,20 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
   }
   // -------------------------------------------------------------------------------------------------
   /**
-   * Detects and corrects text heights for JWW files that store text at
-   * block-definition scale (half the paper-mm height).
+   * 文字をブロックの定義の縮尺 (用紙の mm の高さの半分など) で持つ JWW の、
+   * 文字の高さを見分けて直す。
    * <p>
-   * Some JWW files define all entities (including direct text) at a reduced
-   * scale, with CadInsert entities using a uniform scale factor to bring
-   * block content to paper size. Direct text entities lack this INSERT
-   * expansion, so they need the same factor applied explicitly.
+   * JWW には、すべての図形 (じかに置いた文字も) を縮めた縮尺で持ち、
+   * CadInsert をそろった倍率で置いてブロックの中身を用紙の大きさに
+   * 戻すものがある。じかに置いた文字はこの INSERT で広がらないので、
+   * 同じ倍率をじかに掛ける。
    * <p>
-   * Detection: if all non-dimension CadInsert entities in the entity list
-   * share the same yScale value (>1), that factor is applied to all CadText
-   * heights in both the entity list and all block definitions.
+   * 見分け方: 図形の並びの寸法でない CadInsert がすべて同じ yScale (>1) なら、
+   * その倍率を図形の並びの CadText の高さに掛ける。
+   * (下のとおり、ブロックの中の文字には掛けない)
    */
   static applyTextHeightCorrection(entities: CadEntity[], blocks: Record<string, CadBlock>) {
-    // Collect yScale values from non-dimension INSERTs
+    // 寸法でない INSERT の yScale を集める
     let unanScale = 0,
       unan = true,
       count = 0,
@@ -1510,18 +1510,18 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
             unan = false;
             break;
           }
-          // Check if any scaled INSERT references a block with text
+          // 倍率のある INSERT が、文字を含むブロックを参照しているか
           if (Math.abs(ys - 1.0) > 0.001 && !hasText)
             if (b.entities().some((be: CadEntity) => be instanceof CadText)) hasText = true;
         }
       }
     }
-    // Apply correction only if there's a unanimous scale > 1 across
-    // a meaningful number of non-dim INSERTs
+    // 寸法でない INSERT がいくつか (2 つ以上) あり、
+    // そろって 1 より大きい倍率のときだけ直す
     if (!unan || count < 2 || unanScale <= 1.001) return;
-    // Scale direct text heights UP by unanimousScale (they are at reduced scale).
-    // Block text is NOT scaled here because it will be multiplied by the INSERT
-    // yScale during rendering, which naturally produces the correct paper-mm size.
+    // じかに置いた文字の高さをその倍率だけ大きくする (縮めた縮尺で持っているので)。
+    // ブロックの中の文字はここでは掛けない。描くときに INSERT の
+    // yScale が掛かり、自然に用紙の mm の大きさになる。
     for (let i = 0; i < entities.length; i++) {
       if (entities[i] instanceof CadText) {
         const t = entities[i] as CadText;
@@ -1558,10 +1558,10 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     return hT && hL && !hC;
   }
   // -------------------------------------------------------------------------------------------------
-  // ---- Page layout creation ----
+  // ---- 用紙のレイアウトを作る ----
   /**
-   * Creates paper layouts by detecting vertical separator lines to determine
-   * page boundaries. Falls back to a fixed grid if no separators are detected.
+   * 縦の仕切り線を見つけて用紙の境目を決め、用紙のレイアウトを作る。
+   * 仕切り線が無ければ決まった升目に分ける。
    */
   static createPageLayouts(entities: CadEntity[], paperW: number, paperH: number) {
     let minX = Infinity,
@@ -1575,7 +1575,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
       if (b.minY < minY) minY = b.minY;
       if (b.maxY > maxY) maxY = b.maxY;
     }
-    // If content fits in a single page, return single centered layout
+    // 中身が 1 枚の用紙に収まれば、中央に置いた 1 枚のレイアウトを返す
     if (maxX - minX <= paperW * 1.1 && maxY - minY <= paperH * 1.1) {
       const cx = (minX + maxX) / 2,
         cy = (minY + maxY) / 2;
@@ -1588,9 +1588,9 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
   }
   // -------------------------------------------------------------------------------------------------
   /**
-   * Detects vertical separator lines that define page boundaries.
-   * Returns split positions (outer edges + interior separator midpoints)
-   * and the Y extent of the frame lines, or null if not enough separators found.
+   * 用紙の境目を決める縦の仕切り線を探す。
+   * 分ける位置 (外の端と、内側の仕切り線の中点) と、枠線の Y の範囲を返す。
+   * 仕切り線が足りなければ null
    */
   static detectPageSeparators(entities: CadEntity[], paperW: number) {
     let maxVSpan = 0;
@@ -1668,7 +1668,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
   }
   // -------------------------------------------------------------------------------------------------
   /**
-   * Fallback: fixed grid page tiling with area coverage filtering.
+   * 予備: 決まった升目に用紙を並べ、中身が十分に入った升目だけ使う
    */
   static createPagesWithFixedGrid(entities: CadEntity[], paperW: number, paperH: number, minX: number, maxX: number, minY: number, maxY: number) {
     const iMin = Math.floor((minX + paperW / 2) / paperW),
