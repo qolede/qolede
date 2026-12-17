@@ -38,7 +38,9 @@ export function readCompound(u: Uint8Array) {
     di = u32(u, o + n * 4);
   }
   const perFat = ss / 4, fat = new Uint32Array(fatSecs.length * perFat).fill(0xffffffff);
-  fatSecs.forEach((s, i) => { const o = sector(s); if (o + ss <= u.length) for (let k = 0; k < perFat; k++) fat[i * perFat + k] = u32(u, o + k * 4); });
+  // 【追加 0.8461】cut: FAT・目次の区画がファイルの外にある (後ろが欠けている)。DGN V8 らしい流れが無いときの理由に使う
+  let cut = false;
+  fatSecs.forEach((s, i) => { const o = sector(s); if (o + ss <= u.length) for (let k = 0; k < perFat; k++) fat[i * perFat + k] = u32(u, o + k * 4); else cut = true; });
   const chain = (start: number, table: Uint32Array) => {
     const out: number[] = [], lim = table.length + 1;
     for (let s = start; s < 0xfffffffc; s = table[s]) {
@@ -64,7 +66,7 @@ export function readCompound(u: Uint8Array) {
   };
   // 目次
   const dirSecs = chain(u32(u, 48), fat), dir = new Uint8Array(dirSecs.length * ss);
-  dirSecs.forEach((s, i) => { const o = sector(s); if (o + ss <= u.length) dir.set(u.subarray(o, o + ss), i * ss); });
+  dirSecs.forEach((s, i) => { const o = sector(s); if (o + ss <= u.length) dir.set(u.subarray(o, o + ss), i * ss); else cut = true; });
   const count = dir.length >> 7;
   const entry = (i: number) => {
     const o = i * 128, nameLen = u16(dir, o + 64);
@@ -115,7 +117,7 @@ export function readCompound(u: Uint8Array) {
     }
     return out;
   };
-  return { files, read };
+  return { files, read, cut };
 }
 
 const zlib = (b: Uint8Array, off: number) => {
@@ -627,7 +629,11 @@ class DgnV8Reader {
   static parse(buffer: ArrayBuffer) {
     const cf = readCompound(new Uint8Array(buffer));
     const names = Array.from(cf.files.keys());
-    if (!cf.files.has('/Dgn~H') || !names.some(n => n.startsWith('/Dgn-Md/'))) throw new UserError('この複合文書は DGN V8 ではありません。');
+    // 【変更 0.8461】後ろが欠けて目次が読めないものは、「DGN V8 ではありません」でなく切れていると知らせる
+    if (!cf.files.has('/Dgn~H') || !names.some(n => n.startsWith('/Dgn-Md/'))) {
+      if (cf.cut) throw new FormatError('DGN V8 の複合文書が読めません: ファイルが途中で切れていて、目次 (FAT・ディレクトリ) の後ろが欠けています。');
+      throw new UserError('この複合文書は DGN V8 ではありません。');
+    }
     // レベルの表と、共有セルの定義 (型 34 の見出しに部品が続く。どちらも名前の頁にある)
     const levels = new Map<number, Level>(), defs = new Map<string, V8Obj[]>();
     for (const n of sortedPages(names.filter(x => x.startsWith('/Dgn^Nm/')))) {

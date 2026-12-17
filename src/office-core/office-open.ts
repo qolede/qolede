@@ -184,10 +184,17 @@ export async function openOfficeFile(file: File, buf0?: ArrayBuffer | null) {
       if (cfb.has('EncryptedPackage')) throw new OfficeError('パスワードで保護 (暗号化) されているため表示できません。');
       const props = outerProps || readSummaryInfo(cfb.stream('\u0005SummaryInformation'));
       if (cfb.has('Workbook') || cfb.has('Book')) {
-        const wb = readXls(cfb);
+        // 【変更 0.8461】ファイルが途中で切れていて流れを一部しか読めなかったら (cfb.short)、読めないときはその理由を、読めたときは知らせを添える。
+        // 0.8451 までは黙って読めた所までを出し、後ろが欠けたブックが「このシートには何も入っていません」「シートが 1 枚もありません」と出た
+        const cut = () => { const c = (cfb.short?.() || []).map(n => n.replace(/^\((.*)\)$/, '$1')); return c.length ? 'ファイルが途中で切れているため、一部しか表示していません (' + c.slice(0, 3).join('・') + (c.length > 3 ? ' ほか' : '') + ')。' : ''; };
+        let wb: XlWorkbook;
+        try { wb = readXls(cfb); }
+        catch (e) { if (cut()) throw new FormatError('ファイルが途中で切れているため、Excel のブックとして読めませんでした (' + (errMessage(e) || e) + ')。', { cause: e }); throw e; }
+        if (cut() && !wb.sheets.length) throw new FormatError('ファイルが途中で切れているため、Excel のブックとして読めませんでした (シートがありません)。');
         const d = sheetDoc('xls', wb, props, destroy);
         // 【追加 0.1081】既定のパスワードで暗号化を解いたブックは、そのことを知らせる (中身は変えていない)
-        return wb.decrypted ? Object.assign(d, { note: 'このブックは Excel の既定のパスワードで暗号化されていたので、解いて表示しています。' }) : d;
+        const note = [wb.decrypted ? 'このブックは Excel の既定のパスワードで暗号化されていたので、解いて表示しています。' : '', cut()].filter(Boolean).join(' ');
+        return note ? Object.assign(d, { note }) : d;
       }
       // 【追加 0.3502】Visio 2000〜2010 の図面 (.vsd・.vss・.vst)。0.3503 から図形を描く (版 5 などは縮小画像)
       // 【追加 0.3504】MS Project の計画 (.mpp・.mpt)。根の「   114」(2010 以降) を読み、古い版は版の名前を添えて断る

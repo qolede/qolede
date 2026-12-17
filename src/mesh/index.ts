@@ -30,8 +30,13 @@ export function sniffMesh(bytes: Uint8Array): MeshFormat | null {
 }
 
 /** 【変更 0.1168】extra: OBJ の材質のファイルの中身 (mtl)、glTF の別のファイルのデータ (externals) */
-export async function readMesh(bytes: Uint8Array, onProgress?: Progress, extra?: { mtl?: string | null; externals?: Record<string, Uint8Array> | null }): Promise<MeshResult> {
-  switch (sniffMesh(bytes)) {
+// 【変更 0.8461】hint: 拡張子から決めた形式。中身で見分けられず hint が stl なら、バイナリの STL として読む (readStl が三角形の数と大きさの食い違いを
+//   知らせ、ある分だけ読む)。0.8451 までは、途中で切れたバイナリの STL (見出しの三角形の数がファイルの大きさと合わない) は「見分けられません」で、
+//   readStl の切れたものを読む道に届かなかった
+export async function readMesh(bytes: Uint8Array, onProgress?: Progress, extra?: { mtl?: string | null; externals?: Record<string, Uint8Array> | null; hint?: string | null }): Promise<MeshResult> {
+  const sniffed = sniffMesh(bytes);
+  if (!sniffed && extra?.hint === 'stl' && bytes.length >= 84) return readStl(bytes, onProgress);
+  switch (sniffed) {
     case 'gltf': return readGltf(bytes, onProgress, extra?.externals);
     case 'fbx': return readFbx(bytes, onProgress);
     case '3ds': return read3ds(bytes, onProgress);

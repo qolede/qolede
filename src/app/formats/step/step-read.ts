@@ -182,16 +182,17 @@ export interface MeshRead { geom: StepGeom; notes: string[]; info: Record<string
 export interface MeshExtras { mtl?: string | null; externals?: Record<string, Uint8Array> | null }
 
 /** 【追加 0.1168】3D メッシュを読む (Worker の中で)。alive が偽になったら Worker を止めて null を返す。読めなかったら StepReadError */
-export async function readMeshGeometry(file: Blob, alive: () => boolean, extras?: MeshExtras | null): Promise<MeshRead | null> {
-  const d = await runMeshWorker(file, alive, extras);
+// 【変更 0.8461】format: 拡張子から決めた形式 (中身で見分けられないときの手がかり。途中で切れたバイナリの STL)
+export async function readMeshGeometry(file: Blob, alive: () => boolean, extras?: MeshExtras | null, format?: StepFormat | null): Promise<MeshRead | null> {
+  const d = await runMeshWorker(file, alive, extras, 0, format);
   return d && d.geom ? { geom: d.geom, notes: d.notes || [], info: d.info || {} } : null;
 }
-async function runMeshWorker(file: Blob, alive: () => boolean, extras?: MeshExtras | null, thumb?: number) {
+async function runMeshWorker(file: Blob, alive: () => boolean, extras?: MeshExtras | null, thumb?: number, hint?: StepFormat | null) {
   if (!alive()) return null;
   const buf = await readBlobAlive(file, alive);
   if (!buf || !alive()) return null;
   return runWorker<{ geom?: StepGeom; notes?: string[]; info?: Record<string, string | number>; thumb?: ThumbPixels | null }>(new MeshWorker(), alive,
-    { buffer: buf, mtl: extras?.mtl ?? null, externals: extras?.externals ?? null, thumb }, [buf]);
+    { buffer: buf, mtl: extras?.mtl ?? null, externals: extras?.externals ?? null, thumb, hint: hint ?? null }, [buf]);
 }
 
 /**
@@ -199,6 +200,6 @@ async function runMeshWorker(file: Blob, alive: () => boolean, extras?: MeshExtr
  * (形は本体へ戻さない。common/geom-thumb)。形が無ければ null、やめたら null、読めなければ StepReadError
  */
 export async function readGeomThumb(file: Blob, format: StepFormat, size: number, alive: () => boolean, extras?: MeshExtras | null): Promise<ThumbPixels | null> {
-  const d = isMeshFormat(format) ? await runMeshWorker(file, alive, extras, size) : await runStepWorker(file, format, alive, size);
+  const d = isMeshFormat(format) ? await runMeshWorker(file, alive, extras, size, format) : await runStepWorker(file, format, alive, size);
   return d && d.thumb ? d.thumb : null;
 }

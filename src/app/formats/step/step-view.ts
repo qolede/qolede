@@ -160,7 +160,7 @@ export const StepView = {
         let ex: MeshExtras | null = null;
         try { ex = StepView.extras ? await StepView.extras() : null; } catch (e) { console.warn('関係ファイルの読み取り:', e); }
         if (!ok()) { clearInterval(tick); return; }
-        const r = await readMeshGeometry(file, ok, ex);
+        const r = await readMeshGeometry(file, ok, ex, StepView.format);   // 【変更 0.8461】形式の手がかり
         if (r) { geom = r.geom; meshNotes.push(...r.notes); StepView.meshInfo = r.info; }
       } else geom = await readStepGeometry(file, StepView.format, ok);
     } catch (e) {
