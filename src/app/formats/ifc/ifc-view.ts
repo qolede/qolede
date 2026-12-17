@@ -5,7 +5,7 @@
 // 何も選んでいないときの右は、ファイルの概要と種類ごとの件数。中身はすべて textContent で入れる (HTML として読まない)。
 // 【追加 0.590】真ん中に形状の 3D (formats/ifc/ifc-gl)。木で選んだ物が光り、3D でクリックした物を木で選ぶ。形状の取り出しは formats/ifc/ifc-geom。
 // =================================================================================================
-import { failText } from '../../../common/errors';   // 【追加 0.846】
+import { FormatError, failText } from '../../../common/errors';   // 【追加 0.846】
 import { IFC_GEOM_AUTO_BYTES, IFC_GEOM_FILE_BYTES, IFC_SEARCH_HITS, IFC_TREE_PAGE } from '../../../common/limits';
 import { IfcModel, type IfcRow, ifcTypeJp, ifcTypeName, readIfc, ifcValueText } from './ifc-read';
 import { addReserveElems, type IfcElem, type IfcGeomResult, mainBox } from './ifc-geom';
@@ -112,6 +112,9 @@ export const IfcView = {
       return;
     }
     if (!m || seq !== IfcView.seq) return;
+    // 【追加 0.8431】記述 (#番号=…) が 1 つも無いもの (IFC でない・壊れた・頭だけ) は、空の概要でなく理由を出す。0.8421 までは「形状を持つ物がありません」
+    //   「行の数 0」の概要が出て、ファイルが壊れているのか中身の無いモデルなのか分からなかった
+    if (!m.total) { wrap.textContent = ''; wrap.appendChild(htmlEl('div', 'ifc-msg', failText('この IFC', new FormatError('IFC の記述 (#番号=…) が 1 つもありません')) + '「文字」で中身を見られます。')); return; }
     IfcView.model = m;
     IfcView.file = file;
     IfcView.note = note;
