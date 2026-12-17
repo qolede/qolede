@@ -52,6 +52,9 @@ This document lists the specifications, libraries, code and data that Qolédé u
 | zlib (PDFium の中) | zlib License | [zlib.net](https://zlib.net/) | PDF の中の圧縮 |
 | libjpeg-turbo (PDFium の中、0.1130 から) | IJG, BSD-3-Clause, zlib | [libjpeg-turbo.org](https://libjpeg-turbo.org/) | PDF の中の JPEG |
 | Abseil (PDFium の中、0.1130 から) | Apache-2.0 | [abseil.io](https://abseil.io/) | PDFium の部品 |
+| ICU (PDFium の中、0.1130 から) | Unicode License v3 | [icu.unicode.org](https://icu.unicode.org/) | 文字の正規化・左右の向き (双方向) の判定 |
+| HarfBuzz (PDFium の中、0.1130 から) | Old MIT | [github.com/harfbuzz/harfbuzz](https://github.com/harfbuzz/harfbuzz) | 文字の並べ方 (シェーピング) |
+| Skia の一部 (PDFium の中、0.1130 から) | BSD-3-Clause | [skia.org](https://skia.org/) | 図形の重なりの計算 (path ops) |
 | BIZ UDゴシック (一部の文字) | SIL OFL 1.1 | [github.com/googlefonts/morisawa-biz-ud-gothic](https://github.com/googlefonts/morisawa-biz-ud-gothic) | PDF の日本語 (埋め込まれていないゴシック) の表示を補う書体 (0.1129 から。0.1128 までは Noto Sans JP、Apache-2.0) |
 | BIZ UD明朝 (一部の文字) | SIL OFL 1.1 | [github.com/googlefonts/morisawa-biz-ud-mincho](https://github.com/googlefonts/morisawa-biz-ud-mincho) | PDF の日本語 (埋め込まれていない明朝) の表示を補う書体 (0.1126 から。0.1125 までは Noto Serif JP) |
 | @silurus/ooxml (Office Open XML Viewer) | MIT | [github.com/yukiyokotani/office-open-xml-viewer](https://github.com/yukiyokotani/office-open-xml-viewer) | Word・Excel・PowerPoint の表示 |

@@ -39,7 +39,7 @@ const replaced = {};   // 部品の名前 → 新しい中身 (--runtime)
 
 // 【追加 0.1130】@embedpdf/engine-runtime-wasm32 (Apache-2.0) の Emscripten の glue を、Worker の古い書き方 (ES モジュールでない) に
 // 直して前に置く。import.meta.url は blob: の Worker では基準にならないので self.location に、wasm の場所は名前だけに
-// (wasmBinary で渡すので取りには行かない)。関数は Qolédé が使うものだけを cwrap で包む (型は @embedpdf/engine-runtime 3.6.0 の表から)。
+// (wasmBinary で渡すので取りには行かない)。関数は Qolédé が使うものだけを cwrap で包む (型は @embedpdf/engine-runtime 3.8.0 の表から。3.6.0 から使う関数の型は変わらない)。
 const RT = 'node_modules/@embedpdf/engine-runtime-wasm32';
 const SIG = {
   EPDFAnnot_GenerateFormFieldAP: [["number"], "boolean"],

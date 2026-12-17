@@ -8,7 +8,7 @@ import { unpackGzipBase64 } from '../common/base64';   // 【追加 0.1241】
 //
 // 0.183 まで同梱していた pdf.js 3.11.174 (本体・ワーカー・CMap) と、同梱分が使えないときに
 // CDN から pdf.js を取りに行く予備の経路は外した。PDFium は WebAssembly にした
-// @embedpdf/engine-runtime-wasm32 3.6.0 (Apache-2.0。【変更 0.1130】0.1129 までは @embedpdf/pdfium 2.15.1、MIT) を、この HTML の id="qd-pdfium-pack" に埋め込んである。
+// @embedpdf/engine-runtime-wasm32 3.8.0 (Apache-2.0。【変更 0.1130】0.1129 までは @embedpdf/pdfium 2.15.1、MIT) を、この HTML の id="qd-pdfium-pack" に埋め込んである。
 //   ・PDFium は専用の Worker 1 本で動かす (画面が固まらないように)。最初に PDF を描くときに
 //     埋め込みを展開して起こし、以後は使い回す。止まったら次の要求で起こし直す。
 //   ・書体を埋め込んでいない日本語 (MS 明朝・MS ゴシックの指定だけ、など) は、同梱の
