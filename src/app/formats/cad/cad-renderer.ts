@@ -675,6 +675,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     }
     ctx.clip();
   }
+  // 描く図形が 1 つでもあるか (レイヤの図形・ビューポートの中身)
   _hasVisibleContent() {
     for (const ln in this._byLayerCache)
       if (this._byLayerCache[ln].length > 0) return true;
@@ -1174,6 +1175,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
       try { this.toolOverlay(this.ctx, this); } catch (e) { console.debug('測る・探すの印を描けない', e); }
     }
   }
+  // 1 枚描く手順 (背景・変換・ビューポート・図形・選んだ印)。sync が false なら区切りごとに止まり、続きは次の暇に描く
   *_frameGen(sync: boolean): Generator<void, void, void> {
     if (!this.doc || !this.ctx) return;
     const dpr = window.devicePixelRatio || 1;
@@ -1395,6 +1397,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     }
     return false;
   }
+  // レイヤごとの図形を順に描く。見えている範囲の外は飛ばし、一定の数ごとに止まる
   *_renderGen(layerCache: LayerCache, compositionScale = 1.0): Generator<void, void, void> {
     const cull = this._cullRect;
     // 【性能改善 0.120】この呼び出しの外(背景・枠線など)で ctx の状態が
@@ -1812,6 +1815,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     }
     return v;
   }
+  // 図形の色を背景 (黒・白) に合わせた見える色にする (背景と同じ色は反対の色に)
   static _resolveDisplayColor(hex: string | null | undefined, theme: string) {
     theme = theme || 'black';
     const fallback = (theme === 'white') ? '#000000' : '#ffffff';
@@ -2209,6 +2213,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     out.push(pts[pts.length - 1]);
     return out;
   }
+  // 全角 (字の幅が 2) の文字か
   static isFullWidthChar(ch: string) {
     const c = ch.codePointAt(0) ?? 0;
     if (c < 0x1100) return false;
@@ -2243,6 +2248,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     const pad = Math.max(w, h) * 64;
     return [-pad, -pad, w + 2 * pad, h + 2 * pad];
   }
+  // 図形 1 つを描く入口。隠した色・線種は飛ばし、切り抜き (XCLIP) を当て、種類ごとの描き方に渡す
   renderEntity(ent: CadEntity, layerColor: CadColor, compositionScale = 1.0) {
     if (this.styleFilter?.hides(ent, layerColor)) return;   // 【追加 0.3343】色・線種で隠したもの
     const ctx = this.ctx;
@@ -2719,6 +2725,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     const tf = this.doc && this.doc._textFonts;
     return tf && style ? tf[String(style).toUpperCase()] || null : null;
   }
+  // 文字 (TEXT・MTEXT・ATTRIB) を描く。書体・幅の比・傾き・揃え・縦書き・下線と上線・JWW の埋め込み文字を扱う
   _paintText(ent: CadText, effectiveScale: number) {
     const ctx = this.ctx;
     // 【追加 0.3405】JWW の埋め込み文字 (ファイル名・日付・縮尺など)。設定でオンにしたときだけ置き換える (Jw_cad の既定と同じに、既定は書いたまま)。
@@ -3254,6 +3261,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     }
     return g;
   }
+  // ハッチングを描く。塗り (SOLID) は塗って輪郭、模様は輪郭と中の線。文字の枠の所は抜く
   _paintHatch(ent: CadHatch) {
     const ctx = this.ctx;
     // mathacad/renderer/svg/SvgRenderer.java の renderHatch()/renderHatchLines() 相当。

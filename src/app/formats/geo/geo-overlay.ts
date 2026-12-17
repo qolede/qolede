@@ -389,6 +389,7 @@ export const GeoOverlay = {
 
   // ---- 開く・閉じる ----
   toggle() { if (GeoOverlay.isOpen) GeoOverlay.close(); else void GeoOverlay.open(); },
+  // 地図の重ね表示を開く。成果品の中から位置の分かるもの (写真・図面・SHP) を集めて地図に重ねる
   async open() {
     const subject = GeoOverlay.subject;
     const host = document.getElementById('view-geo');
@@ -460,6 +461,7 @@ export const GeoOverlay = {
   list: null as HTMLElement | null,
   info: null as HTMLElement | null,
   zoneSel: null as HTMLSelectElement | null,
+  // 重ね表示の帯 (下絵・系の番号・一覧) を作る
   build(host: HTMLElement) {
     ensureLeafletCss();
     const bar = document.createElement('div');
@@ -524,6 +526,7 @@ export const GeoOverlay = {
   pending: null as { redo: boolean } | null,
   openSeq: 0,
   zoneKey(): string { return (GeoOverlay.zone || '') + '|' + (GeoOverlay.autoZone() || ''); },
+  // 重ねるものを描き直す (系を替えたときなど)。描いている間に呼ばれたら、終わった後にもう一度
   async refresh(redo = false) {
     if (GeoOverlay.pending) { GeoOverlay.pending.redo = GeoOverlay.pending.redo || redo; return; }
     const map = GeoOverlay.map;
@@ -574,6 +577,7 @@ export const GeoOverlay = {
     i.tried = undefined;
     if (i.url) { revokePreviewUrl(i.url); i.url = null; }
   },
+  // 重ねたものの一覧 (出す・隠す・合わせる) を書き直す
   renderList() {
     const list = GeoOverlay.list;
     if (!list) return;
@@ -682,6 +686,7 @@ export const GeoOverlay = {
     else if (i.kind === 'cad') GeoOverlay.drawCad(i);   // 【追加 0.1183】
     else await GeoOverlay.drawShp(i);
   },
+  // 写真 (ワールドファイルか撮った位置) を地図に重ねる
   async drawPhoto(i: GeoItem) {
     const map = GeoOverlay.map;
     const file = i.rec.file;
@@ -736,6 +741,7 @@ export const GeoOverlay = {
     i.bounds = layer.bounds();
     i.state = '';
   },
+  // Shapefile を地図に重ねる (大きすぎれば重ねない)
   async drawShp(i: GeoItem) {
     const map = GeoOverlay.map;
     const file = i.rec.file;
@@ -1037,6 +1043,7 @@ export const GeoOverlay = {
   },
   /** 地物の .dbf の行を吹き出しに出す */
   dbfCache: new WeakMap<Blob, Promise<Awaited<ReturnType<typeof ShpView.openDbf>> | null>>(),
+  // 押した地物の .dbf の行 (属性) を吹き出しの表に入れる
   async fillRow(i: GeoItem, k: number, box: HTMLElement) {
     const dbfRec = ShpView.findSibling(i.rec, 'dbf');
     const { t, add } = popTable();   // 【変更 0.1931】RF2

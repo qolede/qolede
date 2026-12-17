@@ -77,6 +77,7 @@ export const SvgLayers = {
     const st = el.getAttribute('style') || '';
     return /(^|;)\s*display\s*:\s*none/i.test(st) || /(^|;)\s*visibility\s*:\s*hidden/i.test(st);
   },
+  // SVG の図層 (Inkscape のレイヤ、id や title の付いたグループ) を探す
   findLayers(root: Element) {
     const SVG = 'http://www.w3.org/2000/svg';
     const SKIP = new Set(['defs', 'title', 'desc', 'metadata', 'style', 'script', 'symbol', 'clipPath', 'mask',
@@ -214,6 +215,7 @@ export const SvgLayers = {
     }
     return n;
   },
+  // SVG を読んで図層を探し、出す・隠すの欄を作る (大きすぎるものは見ない)
   async load(fileData: FileRec, img: HTMLImageElement, token: number) {
     SvgLayers.dispose();
     const seq = SvgLayers.seq;
@@ -255,6 +257,7 @@ export const SvgLayers = {
     if (inlined) SvgLayers.render();
     return true;
   },
+  // 図層を出す・隠すを SVG の要素に当てる (元の display・visibility は覚えておく)
   _apply(L: SvgLayer) {
     L.el.forEach((x, i) => {
       const strip = (s: string | null) => String(s || '').replace(/(^|;)\s*display\s*:\s*none\s*(!important)?\s*(?=;|$)/gi, '$1')

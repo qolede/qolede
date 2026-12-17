@@ -686,6 +686,7 @@ export const ShpView = {
     return { org: [0, 0], zBase: z0, tins, zr: [0, zr], box: { w: Math.max((x1 - x0) * kx, 1e-6), h: Math.max((y1 - y0) * ky, 1e-6), z0: 0, z1: zr, x0: 0, y0: 0 },
       lines, cg, zone: null, datum: '', csText: '' };
   },
+  // Shapefile の 3D を開く (読み込み中に閉じて開き直しても、前の分は捨てる)
   async open3d() {
     const s3 = ShpView.s3, host = document.getElementById('view-shp3d');
     if (!s3 || s3.open || !host || !s3.st.shp) return;

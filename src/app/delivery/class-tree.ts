@@ -334,6 +334,7 @@ export const TreeMode = {
   // ステータスバーの「下位合計」に使う。表示のたびに数え直すと
   // ノード数×深さの走査になるので、ツリーを作るときに1回で求める。
   leafCounts: new Map<string, number>(),
+  // 分類の木の親子の引き表と、ノードごとの配下のファイルの数を 1 回の走査で作る
   _indexChildren(nodes: TreeDataNode[]) {
     // 戻り値 = そのリスト配下の葉の総数(後順走査で1回だけ数える)
     const walk = (list: TreeDataNode[], parentId: string | undefined): number => {
@@ -360,6 +361,7 @@ export const TreeMode = {
     TreeMode.leafCounts = new Map();
     walk(nodes || [], undefined);
   },
+  // ツリーの形 (フォルダ・分類) を切り替えて木を作り直す (分類が無ければフォルダ)
   apply(mode: string, silent?: boolean) {
     if (!TreeMode.trees) return;
     if (mode === 'group' && !TreeMode.hasGroups) mode = 'folder';
@@ -455,6 +457,7 @@ export const TreeMode = {
     }
     return null;
   },
+  // フォルダ・分類のボタンの押した印を今の形に合わせる
   _syncButtons() {
     const bf = document.getElementById('tb-mode-folder');
     const bg = document.getElementById('tb-mode-group') as HTMLButtonElement;

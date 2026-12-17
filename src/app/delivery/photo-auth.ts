@@ -162,6 +162,7 @@ export const PhotoAuth = {
     }
     return null;
   },
+  // JPEG の中の改ざん検知値 (APPn) と Exif の値から、信憑性を確かめる
   async checkJpeg(u8: Uint8Array): Promise<AuthResult> {
     const j = PhotoAuth.scanJpeg(u8);
     if (!j) return { status: 'error', note: 'JPEGとして読めません' };
@@ -357,6 +358,7 @@ export const PhotoAuth = {
     PhotoAuth.pending.set(file, p);
     try { return await p; } finally { PhotoAuth.pending.delete(file); }
   },
+  // 写真 1 枚を調べる (大きすぎるもの・形式の違うものは理由を付けて返す)
   async _check(file: File) {
     let r: AuthResult;
     try {
@@ -383,6 +385,7 @@ export const PhotoAuth = {
     return FileInfo.row('信憑性確認・改ざん検知', PhotoAuth.icon(r) + (PhotoAuth.LABEL[r.status] || r.status) + (more ? ' (詳しくは下の「信憑性確認・改ざん検知」の段)' : ''));
   },
   mark(ok: boolean | null | undefined) { return ok === true ? '✅ 一致' : ok === false ? '❌ 不一致 (改ざんの疑い)' : '—'; },
+  // 信憑性確認の結果を属性の欄の行 (HTML) にする
   async html(fileData: FileRec) {
     if (!fileData || !fileData.file || !PhotoAuth.isTarget(fileData.name)) return '';
     const r = await PhotoAuth.check(fileData.file);

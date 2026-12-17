@@ -340,6 +340,7 @@ export const PhotoAlbum = {
       x.indeterminate = on > 0 && !!g && on < g.items.length;
     });
   },
+  // 写真台帳に入れる分類の選び欄をつなぐ
   bindPick(pop: HTMLElement) {
     const box = pop.querySelector('#pr-album-pick');
     if (!box) return;
@@ -360,6 +361,7 @@ export const PhotoAlbum = {
       PhotoAlbum.pickChanged(pop);
     }));
   },
+  // 写真台帳の設定の欄をつなぐ (変えたら覚えて見本を作り直す)
   bindPanel(pop: HTMLElement) {
     PhotoAlbum.bindPick(pop);   // 【追加 0.3472】
     pop.querySelectorAll('[data-album]').forEach((x: Element) => x.addEventListener('change', () => {

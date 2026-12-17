@@ -82,6 +82,7 @@ export const MailView = {
     }
     return t;
   },
+  // HTML のメールの本文を出す (同じファイルの中の画像は Content-Location と cid: で引き、外は読まない)
   htmlBox(main: MimePart, all: MimePart[], used: Set<MimePart>): HTMLElement {
     const box = document.createElement('div');
     box.className = 'mail-html';
@@ -130,6 +131,7 @@ export const MailView = {
     box.appendChild(inner);
     return box;
   },
+  // 添付ファイルの一覧 (名前・大きさ・保存のボタン) を作る
   attachList(att: MimePart[]): HTMLElement {
     const sec = document.createElement('div');
     sec.className = 'mail-att';

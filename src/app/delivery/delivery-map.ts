@@ -77,6 +77,7 @@ export const DeliveryMap = {
     }
     return out;
   },
+  // 成果品の位置の分かるもの (管理ファイルの境界座標の枠・JPEG の撮影位置) を地図に置く
   async load() {
     const g = ++DeliveryMap.gen;
     const layer = DeliveryMap.layer!;

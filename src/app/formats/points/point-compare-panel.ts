@@ -41,6 +41,7 @@ export interface CompareHost {
 const TOLS = [0.01, 0.02, 0.03, 0.05, 0.1, 0.2, 0.5];
 const CELLS = [0, 0.5, 1, 2, 5, 10];
 
+// 点群を設計面 (LandXML) や別の点群と比べる欄 (規格値・色分け・升の大きさ・ヒストグラム・土量)
 export class ComparePanel {
   el: HTMLElement;
   tol = 0.05;
@@ -171,6 +172,7 @@ export class ComparePanel {
     this.syncSrc();
     if (select) this.src.value = String(k);
   }
+  // 比べる相手の選び欄を、今ある候補で作り直す
   private syncSrc() {
     const cur = this.src.value;
     this.src.textContent = '';
@@ -281,6 +283,7 @@ export class ComparePanel {
 
   // ---- 【追加 0.1075】相手が点群 ----
   private hiddenKey() { return Array.from(this.host.hidden()).sort((a, b) => a - b).join(','); }
+  // 比べる相手の点群を読む (読み途中に替えたら前のものは捨てる)
   async loadCloud(f: File) {
     const my = ++this.gen;
     const alive = () => my === this.gen;
@@ -377,6 +380,7 @@ export class ComparePanel {
     for (const l of lines) if (l) { const e = document.createElement('div'); e.textContent = l; this.statsEl.appendChild(e); }
     this.drawHist(st);
   }
+  // 差のヒストグラムを描く
   private drawHist(st: DiffStats) {
     const cv = this.hist, dpr = window.devicePixelRatio || 1, W = 272, H = 74;
     cv.width = W * dpr; cv.height = H * dpr; cv.style.width = W + 'px'; cv.style.height = H + 'px';

@@ -79,6 +79,7 @@ export const RefStrip = {
   cards: [] as RefCard[],      // { key, index (同梱なしは -1), raw, photos }
   photos: [] as number[],     // 基準の写真の添字
   cardsEl: null as HTMLElement | null, navEl: null as HTMLElement | null, photosEl: null as HTMLElement | null, menuEl: null as HTMLElement | null,
+  // 参照の帯 (関連する図面・写真の札) の要素と受け口をつなぐ
   init() {
     RefStrip.el = document.getElementById('ref-strip');
     if (!RefStrip.el) return;
@@ -253,6 +254,7 @@ export const RefStrip = {
     const f = AppState.files[AppState.currentIndex];
     if (f) renderRefButtons(AppState.currentIndex, f);
   },
+  // 帯の中身の入れ物 (札・送り・写真) を作り直す
   skeleton() {
     const body = RefStrip.body;
     if (!body) return;
@@ -290,6 +292,7 @@ export const RefStrip = {
     if (n >= 4) return true;
     return w > 0 && n >= 2 && n * 92 > w * 0.4;
   },
+  // 関連するファイルの札を並べる
   buildCards() {
     const c = RefStrip.cardsEl;
     if (!c) return;
@@ -419,6 +422,7 @@ export const RefStrip = {
     if (j < 0 || j >= list.length) return;
     RefStrip.openPhoto(list[j]);
   },
+  // 写真の送りの位置 (何枚目か) と前・次のボタンを今の写真に合わせる
   updateNav(index: number) {
     const nav = RefStrip.navEl;
     if (!nav) return;
@@ -439,6 +443,7 @@ export const RefStrip = {
     if (RefStrip.menuEl && !RefStrip.menuEl.hidden) RefStrip.closeMenu(true);
     else RefStrip.openMenu();
   },
+  // 札が並び切らないときのメニュー (基準にする図面の一覧と写真の枚数) を開く
   openMenu() {
     const strip = RefStrip.el;
     if (!strip) return;
@@ -504,6 +509,7 @@ export const RefStrip = {
     p.scrollLeft = 0;
     RefStrip.observe();
   },
+  // 写真の小さな札 1 枚を作る
   tile(i: number) {
     const f = AppState.files[i];
     const b = document.createElement('button');
@@ -553,6 +559,7 @@ export const RefStrip = {
     }
     RefStrip.loadThumbSelf(el);
   },
+  // 札の縮小画像を作る (TIFF は自前で、ほかはブラウザで読む)
   loadThumbSelf(el: HTMLImageElement) {
     const f = AppState.files[Number(el.dataset.i)];
     if (!f || !f.file) return;

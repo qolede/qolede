@@ -63,6 +63,7 @@ export async function parseAvi(f: Blob): Promise<AviInfo> {
   if (!info.streams.length) throw new FormatError('AVI の見出し (hdrl) がありません。');
   return info;
 }
+// AVI の見出し (hdrl) を読み、映像・音声の流れの方式 (fourcc) と大きさを取る
 function readHdrl(b: Uint8Array, info: AviInfo) {
   const walk = (s: number, e: number, cur: AviStream | null) => {
     for (let p = s; p + 8 <= e;) {
@@ -193,6 +194,7 @@ const MP4_CODES: Record<string, ['v' | 'a', string]> = {
   hvc1: ['v', 'H.265 (HEVC)'], hev1: ['v', 'H.265 (HEVC)'], jpeg: ['v', 'Motion JPEG'], mjpa: ['v', 'Motion JPEG'], av01: ['v', 'AV1'], vp09: ['v', 'VP9'],
   samr: ['a', 'AMR'], sawb: ['a', 'AMR-WB'], sevc: ['a', 'EVRC'], sqcp: ['a', 'QCELP'], mp4a: ['a', 'AAC'], 'ac-3': ['a', 'AC-3'],
 };
+// MP4・MOV の ftyp の銘柄と、moov の中の映像・音声の方式の名前を読む (再生できないときの説明に使う)
 export async function mp4SampleCodes(f: Blob): Promise<{ brand: string; codes: string[] } | null> {
   let brand = '', moov: Uint8Array | null = null;
   // 一番上の箱をたどって ftyp と moov を探す (moov は終わりにあることがある)

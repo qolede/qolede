@@ -98,6 +98,7 @@ export function isPreviewStale(token: number) {
 // destroy()だけでは未解決のPromiseが残るため、待機自体も明示的に解除する。
 export const PdfAsync = {
   OPEN_MS: 30000, RENDER_MS: 30000, INFO_MS: 12000, CLEANUP_MS: 1500,
+  // 時間を切った操作を作る (止める・休む・期限で失敗にする)
   operation(ms: number, message: string): PdfOperation {
     let reason: Error | null = null, timer: ReturnType<typeof setTimeout> | null = null;
     let remaining = ms, deadline = 0, paused = false, finished = false;
@@ -133,6 +134,7 @@ export const PdfAsync = {
       finish() { finished = true; clearTimeout(timer); }
     };
   },
+  // 文書を片付けてから Worker を閉じる。片付けが止まっても期限で閉じる
   release(task: any, worker: any) {
     // 通常は文書の破棄後にWorkerを閉じる。破棄が停止しても期限で終了する。
     return new Promise<void>((resolve) => {
@@ -190,6 +192,7 @@ export const PdfPane = {
     s.loadingTask = s.worker = s.pdf = null;
     return PdfAsync.release(task, worker);
   },
+  // 今の PDF の表示を片付ける (しおり・添付・ドラッグも)
   dispose() {
     const s = PdfPane.session;
     PdfPane.session = null;
@@ -260,6 +263,7 @@ export const PdfPane = {
   },
   // 画面の拡大率 (devicePixelRatio) の変化を見張る。ResizeObserver が知らせないブラウザのための予備
   dprWatched: false,
+  // 画面の拡大率 (devicePixelRatio) が変わったら描き直す
   watchDpr() {
     if (PdfPane.dprWatched || !window.matchMedia) return;
     PdfPane.dprWatched = true;
@@ -407,6 +411,7 @@ export const PdfPane = {
       if (PdfPane.current(s) && s.pdf) PdfPane.render(s, s.requestedIndex, { keepError: true });
     }, 120);
   },
+  // PDF を描けなかったとき、ブラウザの表示に替えるか (TIFF は呼んだ側の <img> で出し直す)
   fail(s: PdfSession, error: any) {
     if (!PdfPane.current(s)) return;
     // 【追加 0.687】TIFF は標準PDFへ切り替えず、呼んだ側に今までの作り (<img>) で出し直してもらう
@@ -463,6 +468,7 @@ export const PdfPane = {
       if (!window.pdfjsLib) throw new Error('PDF描画ライブラリを読み込めませんでした。');
       s.worker = window.createPdfWorker();
       if (!s.worker) throw new Error('PDFの処理を開始できませんでした。');
+      // isEvalSupported・cMapPacked・CMapReaderFactory は pdf.js (0.183 まで) の名残。PDFium の窓口 (src/pdfium/loader.ts) は読まない
       s.loadingTask = window.pdfjsLib.getDocument(tiff ? { data: tiff.data } : {
         url, worker: s.worker, isEvalSupported: false,
         cMapPacked: true, CMapReaderFactory: window.PdfCMapReaderFactory
@@ -748,6 +754,7 @@ export const PdfPane = {
   // 【追加 0.514】文書モードのホイール: ページの中を上下 (Shift で左右) に動かす。ページの端まで来て、さらに同じ向きに
   // 回したら (1 ノッチほど)、次 / 前のページの上端 / 下端から出す。ファイルの端は越えない (次のファイルへは移らない)
   over: 0, overAt: 0,
+  // ページを動かす。端まで来て続けて回したら、次・前のページへ移る
   scrollBy(dx: number, dy: number) {
     const s = PdfPane.session;
     if (!s || !s.pdf || !s.base || !PdfPane.current(s)) return;
@@ -783,6 +790,7 @@ export const PdfPane = {
     PdfPane.stage.classList.remove('is-dragging');
     if (drag && PdfPane.stage.hasPointerCapture(drag.id)) PdfPane.stage.releasePointerCapture(drag.id);
   },
+  // 拡大縮小 (0.05〜8 倍)。x・y を中心にする
   zoom(factor: number, x = 0, y = 0) {
     const s = PdfPane.session;
     if (!s || !s.pdf || !PdfPane.current(s)) return;

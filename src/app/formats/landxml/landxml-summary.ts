@@ -97,6 +97,7 @@ export const LandXml = {
     if (cnt.get('P') || cnt.get('F')) out.push(['面の点と三角形', '点 ' + n('P') + ' ・ 三角形 ' + n('F')]);
     return out.filter(r => r[1].trim());
   },
+  // LandXML の概要 (名前・座標系・線形の数など) を表の箱にする
   box(rows: [string, string][]) {
     const d = document.createElement('div');
     d.className = 'dt-lx';

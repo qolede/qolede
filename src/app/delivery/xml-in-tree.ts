@@ -10,6 +10,7 @@
 export const XmlInTree = {
   KEY: 'edeliv-viewer-xml-in-tree',
   show: false,   // 【変更 0.916】既定は出さない (0.390〜0.915 は出す)
+  // 管理ファイルの XML をツリーに出すかの設定の行を作る
   init() {
     try { const v = localStorage.getItem(XmlInTree.KEY); if (v === '0' || v === '1') XmlInTree.show = v === '1'; } catch (e) {}
     const pop = document.getElementById('settings-pop');

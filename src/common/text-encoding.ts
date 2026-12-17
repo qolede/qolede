@@ -251,6 +251,7 @@ export function firstHigh(u: Uint8Array, from: number) {
   while (p < n && u[p] < 0x80) p++;
   return p;
 }
+// 文字コードを当てる (BOM → BOM 無しの UTF-16 の XML → XML の宣言 → HTML の meta → 先頭の数 MB の中身で UTF-8・Shift_JIS・EUC-JP などを見分ける)
 export function detectTextEncoding(u8: Uint8Array): TextEncodingGuess {
   const bom = bomEncoding(u8);
   if (bom) return { enc: bom, why: 'BOM' };

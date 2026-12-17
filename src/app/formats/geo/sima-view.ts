@@ -40,6 +40,7 @@ export const SimaView = {
     if (m.parcels.length > max) h += row('…', 'ほか ' + (m.parcels.length - max).toLocaleString('ja-JP') + ' 画地');
     return h;
   },
+  // SIMA の情報 (座標・画地・路線・縦断・横断の数、表題など) を情報の欄の行 (HTML) にする
   summary(m: SimaMeta): string {
     let h = '';
     const kinds = [m.points.length ? '座標 ' + m.points.length.toLocaleString('ja-JP') + ' 点' : '', m.parcels.length ? '画地 ' + m.parcels.length.toLocaleString('ja-JP') : '',

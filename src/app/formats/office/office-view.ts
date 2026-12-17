@@ -78,6 +78,7 @@ const OfficeView_ = {
   seq: 0,
   // 属性パネル・ステータスバー向けに、読み取った概要を File ごとに控える
   infoCache: new WeakMap<Blob, OfficeInfo>(),
+  // シートの中へのリンク (シート名!A1) を押したら、そのシートへ移ってセルを見せる受け口をつなぐ
   init() {
     // 【追加 0.3483】Excel (内蔵の表示) のブックの中へのリンク ("シート!A1") は、そのシートへ切り替えてセルの所まで動かす
     //   (OOXML を OSS と比べた結果_20261212 の I4)
@@ -102,6 +103,7 @@ const OfficeView_ = {
       if (t) t.scrollIntoView({ block: 'start' });
     });
   },
+  // 今の文書・シート・部品の表示を片付ける
   dispose() {
     ++OfficeView.seq;
     if (OfficeView.sheet) { try { OfficeView.sheet.destroy(); } catch (e) { ignored('片付けの失敗は次の表示に影響しない', e); } }
@@ -133,6 +135,7 @@ const OfficeView_ = {
     //   0.4781 までは Office の文書だけ出さず、ほかのファイルへ移って戻るしか読み直せなかった。壊れている・形式が違うと分かったもの (OfficeError など) には出さない
     showUnsupported(failText('この文書', e), errorKind(e) !== 'format' && errorKind(e) !== 'user');   // 【変更 0.846】文の言い回しは種類で揃える (OfficeError は利用者向け)
   },
+  // Office 系の文書を開いて出す。形式ごとに内蔵の読み取りか同梱の部品を選び、読めなければ予備の読み方に回す
   async load(fileData: FileRec, token: number) {
     OfficeView.dispose();
     const seq = OfficeView.seq;
@@ -443,6 +446,7 @@ const OfficeView_ = {
     OfficeView.doc = doc;
     await OfficeView.showSheet(0, stale);
   },
+  // i 番目のシートを出す (新しいシートが出来てから前のものを片付ける)
   async showSheet(i: number, stale?: () => boolean) {
     const doc = OfficeView.doc;
     const el = OfficeView.el;
@@ -501,6 +505,7 @@ const OfficeView_ = {
     try { StatusBar.update(); } catch (e) { devLog('StatusBar.update', e); }
     if (c) { try { FileInfo.replaceJtdRows(c); } catch (e) { devLog('FileInfo.replaceJtdRows', e); } }   // 【追加 0.257】属性もいまのシートに (Claude C2)
   },
+  // シートを切り替える (切り替え途中に押された次・前は頼まれたシートから数える)
   async goSheet(i: number) {
     const doc = OfficeView.doc;
     // 【変更 0.463】切り替えの途中に押された次・前も、頼まれたシートから数える (UI改善提案_Qolede0455 の 4.3)。0.462 までは
@@ -522,6 +527,7 @@ const OfficeView_ = {
     if (OfficeView.sheetTarget === i && go === OfficeView.goReq) OfficeView.sheetTarget = -1;
     PageBar.update();
   },
+  // 文書の拡大率を変える (0.25〜4 倍)
   setZoom(z: number) {
     const lib = OfficeView.lib;
     if (lib) { try { lib.viewer.setScale(z); } catch (e) { ignored('拡大できなければ今の倍率のまま', e); } return; }
@@ -565,6 +571,7 @@ const OfficeView_ = {
     OfficeView.zoom = z;
     c.style.zoom = z === 1 ? '' : String(z);
   },
+  // 文書を枠の幅・高さ・両方に合わせる
   fit(mode: string) {
     const lib = OfficeView.lib;
     OfficeView.fitMode = mode === 'width' || mode === 'height' ? mode : 'both';   // 【追加 0.921】最後に合わせた方 (前のファイルを引き継ぐときに使う)

@@ -193,6 +193,7 @@ export class ProfileView {
     const W = this.cv.clientWidth, H = this.cv.clientHeight;
     return [this.cx + (x - (W + 30) / 2) / this.k, this.cz - (y - (H - 4) / 2) / (this.k * this.vex)];
   }
+  // 断面の図で押した所に近い点を選ぶ (近くに無ければ同じ縦の筋で高さの近い点)
   pickAt(x: number, y: number) {
     const b = this.band;
     if (!b || !b.n) return;
@@ -225,6 +226,7 @@ export class ProfileView {
     if (this.raf) return;
     this.raf = requestAnimationFrame(() => { this.raf = 0; this.draw(); });
   }
+  // 断面の図 (帯の中の点・目盛り・選んだ点) を描く
   draw() {
     const cv = this.cv, dpr = window.devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
     if (!W || !H) return;

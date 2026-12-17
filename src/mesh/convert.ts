@@ -10,6 +10,7 @@
 import { convertOcct, type OcctMesh, type OcctNode, type StepGeom } from '../occt/convert';
 import type { RvtGeometry } from './types';
 
+// メッシュの形 (RvtGeometry) を STEP の表示と同じ形 (部品・バッチ) にする
 export function meshToStepGeom(g: RvtGeometry): StepGeom {
   const byEl = new Map<number, { b: number; start: number; count: number }[]>();
   g.buckets.forEach((bk, b) => {

@@ -28,6 +28,7 @@ const row = (tag: string, val: string) => '<div class="attr-row"><span class="at
 export const SxfSaf = {
   /** 【追加 0.1100】図面ごとに読んだ SAF */
   byDoc: new WeakMap<CadDocument, SafInfo>(),
+  // SAF (SXF の属性の XML) を読み、図形ごとの属性の表にする
   parse(text: string): SafInfo {
     if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1);
     const doc = new DOMParser().parseFromString(text, 'application/xml');

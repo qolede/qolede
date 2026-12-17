@@ -173,6 +173,7 @@ export const Jpx = {
     return run;
   },
 
+  // JPEG 2000 を PNG にする (画素数は先頭で確かめ、上限の内のときだけ全部読む。大きければ縮めて読む)
   async _toPng(file: Blob, maxSide: number, stale?: () => boolean): Promise<Blob> {
     if (stale && stale()) throw Object.assign(new Error('取り消しました。'), { name: 'AbortError' });
     // 【0.952】画素数は先頭だけで確かめ、全部は上限の内のときだけ読む (数百 MB のオルソ画像を一覧で通っただけで全部読んでいた)

@@ -43,6 +43,7 @@ interface MdLine { t: string; size?: number; bold?: boolean; color?: string; fon
 //   0.1738 の CPU で描く canvas (willReadFrequently) は描く所を CPU にしただけで、画面に出すための面は残っていた。
 //   背景の画像は、ページのほかの部分と同じく見えている所の分だけ GPU に置かれる
 export const ThumbFreeze = {
+  // 縮小画像の canvas を画像 (img) に替えて GPU のメモリーを空ける (画像にできない canvas はそのまま)
   freeze(cv: ThumbCanvas) {
     if (!cv.isConnected || cv.width <= 1 || cv.height <= 1 || typeof cv.toBlob !== 'function') return;
     const seq = cv.__freezeSeq = (cv.__freezeSeq || 0) + 1;
@@ -145,6 +146,7 @@ export function forgetOfficeThumbs() {
   for (const v of OfficeThumb.cache.values()) { try { v.canvas.width = 0; v.canvas.height = 0; } catch (e) { /* 手放すだけ */ } }
   OfficeThumb.cache.clear();
 }
+// 一覧の縮小画像を全部手放す (見張りを外し、作り途中のものも止める)
 export function releaseGalleryCanvases() {
   bumpGalleryGeneration();
   CadBigThumb.dropAll();   // 【追加 0.4721】前の一覧の大きな図面の縮小画像は作らない (読みかけも止める)
@@ -176,6 +178,7 @@ export const ThumbProgress = {
   done: 0,
   gen: -1,
   last: 0,
+  // 縮小画像の作り途中の数をステータスバーに出す
   update(force = false) {
     const b = document.getElementById('sb-thumbs');
     if (!b) return;
@@ -194,6 +197,7 @@ export const ThumbProgress = {
     bar.style.width = Math.round(100 * ThumbProgress.done / total) + '%';
   },
 };
+// 縮小画像の列を 1 つずつ作る (主表示を優先している間は休む)
 export async function processThumbQueue() {
   if (!AppState.isThumbPaused) void ThumbSideLane.pump();   // 【追加 0.2241】休んでいた別の列も
   if (AppState.isThumbProcessing || AppState.isThumbPaused) return;
@@ -300,6 +304,7 @@ export const ThumbSideLane = {
   queue: [] as ThumbTask[],
   running: false,
   push(task: ThumbTask) { ThumbSideLane.queue.push(task); void ThumbSideLane.pump(); },
+  // 別の列 (重いもの) の縮小画像を 1 つずつ作る
   async pump() {
     if (ThumbSideLane.running) return;
     ThumbSideLane.running = true;
@@ -798,6 +803,7 @@ export const CadBigThumb = {
       await new Promise(resolve => setTimeout(resolve, 10));
     }
   },
+  // 大きな図面の縮小画像を作る (作り途中で一覧から外れたら止める)
   async run(job: BigThumbJob) {
     CadBigThumb.running = job;
     const cv = job.canvas, alive = () => !job.stale() && cv.isConnected && (cv.__cadRuns || 0) === job.runs;
@@ -875,6 +881,7 @@ export const TextThumb = {
     if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1);
     return { text, cut: file.size > u8.length };
   },
+  // 文字のファイルの縮小画像を描く (Markdown・データ・表・ただの文字で描き分ける)
   async render(fileData: FileRec, canvas: ThumbCanvas, px: number, stale: () => boolean) {
     const size = px || 150;
     const file = fileOf(fileData);
@@ -930,6 +937,7 @@ export const TextThumb = {
   },
   // 【追加 0.390】JSON・YAML・XML: 1 行に詰めたものは字下げして並べ直し、名前・値・記号で色を分ける (行ごとに 1 色)
   DATA: /^(json|geojson|jsonld|topojson|ndjson|jsonl|yaml|yml|xml|xsl|xslt|xsd|kml|gml|saf)$/,
+  // JSON・YAML・XML の行を、名前・値・記号で色を分けた行にする (1 行に詰めたものは字下げし直す)
   dataLines(text: string, ext: string): MdLine[] {
     const KEY = '#0b57b0', VAL = '#1b6e20', PUNC = '#8a8f96';
     let lines = text.split(/\r\n|\n|\r/);
@@ -994,6 +1002,7 @@ export const TextThumb = {
     if (m && m[1][0] === st.fence.ch && m[1].length >= st.fence.n && !m[2].trim()) { st.fence = null; return true; }
     return false;
   },
+  // Markdown の HTML の注釈 (<!-- -->) の行を除く (コードの塊の中は残す)
   dropComments(lines: string[]) {
     const out: string[] = [];
     const st: { fence: { ch: string; n: number } | null } = { fence: null };
@@ -1068,6 +1077,7 @@ export const TextThumb = {
     }
     return out;
   },
+  // 色を分けた行を縮小画像に描く (長い行は切る)
   drawLines(ctx: CanvasRenderingContext2D, lines: MdLine[], UW: number, UH: number) {
     const M = 18, maxW = UW - M * 2;
     let y = M;
@@ -1107,6 +1117,7 @@ export const TextThumb = {
       if (ln.rule) { ctx.fillStyle = '#c8ccd2'; ctx.fillRect(M, y, maxW, 1); y += 4; }
     }
   },
+  // CSV・TSV を表の形で縮小画像に描く
   drawTable(ctx: CanvasRenderingContext2D, text: string, cut: boolean, delim: string, UW: number, UH: number) {
     const M = 10, RH = 15, FS = 9;
     let { rows } = OfficeCore.parseDelimited(text, delim, 4000);
@@ -1277,6 +1288,7 @@ export const OfficeThumb = {   // 【変更 0.3761】試験から inFrame を呼
     const cut = Math.max(t.lastIndexOf('\n'), t.lastIndexOf('}'));
     return cut > 0 ? buf.slice(0, cut + 1) : buf;
   },
+  // 内蔵の Office の読み取りで画面の外に描き、その 1 ページ目 (シートは左上) を縮小画像にする
   async builtin(file: File, buf: ArrayBuffer, px: number, stale: () => boolean) {
     const host = document.createElement('div');
     host.className = 'oc-thumb-host';
@@ -1387,6 +1399,7 @@ export const OfficeThumb = {   // 【変更 0.3761】試験から inFrame を呼
     }
     return keep;
   },
+  // 要素を写し取り (見た目の指定も写す)、SVG の foreignObject を通して canvas に描く
   async snapshot(el: HTMLElement, w: number, h: number, px: number) {
     const clone = el.cloneNode(true) as HTMLElement;
     const src: Element[] = [el, ...el.querySelectorAll('*')];
@@ -1479,6 +1492,7 @@ export const OfficeThumb = {   // 【変更 0.3761】試験から inFrame を呼
     return true;
   }
 };
+// Office 系の縮小画像を作る (中の縮小画像があればそれを、無ければ内蔵の読み取りで描く)
 async function renderOfficeThumbnail(fileData: FileRec, canvas: ThumbCanvas, px: number, stale: () => boolean) {
   const size = px || 150;
   const file = fileOf(fileData);
@@ -1581,6 +1595,7 @@ async function renderEpubThumbnail(fileData: FileRec, canvas: ThumbCanvas, px: n
     if (bmp) bmp.close();
   }
 }
+// PDF の 1 ページ目を縮小画像に描く (描くのは PDFium、窓口は pdf.js と同じ形)
 async function renderPdfThumbnail(url: string, canvas: ThumbCanvas, px: number, stale: () => boolean) {
   const size = px || 150;
   let pdf: any = null;   // pdf.js と同じ形の窓口のもの
@@ -1590,30 +1605,20 @@ async function renderPdfThumbnail(url: string, canvas: ThumbCanvas, px: number, 
   // 抜けたときに、予約が持っているワーカーが残ったままだった。
   let loadingTask: any = null;
   let pdfWorker: any = null;
-  // 【v0.90】pdf.js は必要になった時だけ遅延ロードする(オフラインなら諦める)。
+  // 【v0.90】描く部品は必要になった時だけ用意する。【0.186 から】中身は PDFium (src/pdfium/loader.ts) で、
+  //   ensurePdfJs はすぐに終わる (pdf.js と同じ形の窓口だけ残している)。
   if (typeof window.ensurePdfJs === 'function') { try { await window.ensurePdfJs(); } catch (e) {} }
   if (typeof pdfjsLib === 'undefined' || !pdfjsLib.getDocument) {
     thumbIcon(canvas, { text: '📄' });
     return;
   }
   try {
-    // 【修正 0.105】同梱の CMap を pdf.js に渡す。これが無いと、フォントを
-    // 埋め込まず /Encoding に UniJIS-UCS2-H 等の定義済み CMap を指定した
-    // 日本語 PDF (電子納品では珍しくない) で文字が 1 文字も描かれず、
-    // 罫線だけのサムネイルになっていた。
-    // CMapReaderFactory を渡すと useWorkerFetch が自動的に false になり、
-    // ワーカーからの取得ではなくこのファクトリが使われる。
-    //
-    // 【追加 0.108】isEvalSupported: false
-    // 同梱している pdf.js は 3.11.174 で、CVE-2024-4367 (フォント処理の経路から
-    // 任意スクリプトが動きうる) の修正が入った 4.2.67 より前の版である。
-    // この環境からは npm も CDN も 403 で新しい版を取得できないため版上げはできないが、
-    // 本家が示している回避策がこのオプションで、内部の Function() 生成を止める。
-    // 実測では電子納品の PDF (日本語 CID フォントを含む) の描画結果は変わらなかった。
-    //
-    // 【追加 0.140】ワーカーは自分で作って渡す (createPdfWorker)。
-    // pdf.js に任せると file:// では importScripts の包み経由になる。
-    // 渡せなかったときは従来どおり pdf.js に任せる。
+    // 【0.105〜0.183】cMapPacked・CMapReaderFactory は同梱の CMap を pdf.js に渡すため、
+    //   【0.108〜0.183】isEvalSupported: false は pdf.js 3.11.174 の CVE-2024-4367 を避けるためのものだった。
+    //   【0.186 から】描くのは PDFium で、PdfCMapReaderFactory は null、isEvalSupported は使わない
+    //   (窓口の getDocument が読むのは url・data・password だけ)。日本語の書体は PDFium の側で同梱の書体を使う。
+    // 【追加 0.140】ワーカーは自分で作って渡す (createPdfWorker)。【0.186 から】PDFium は Worker 1 本を共用するので、
+    //   createPdfWorker は形だけの値を返し、disposePdfWorker は何もしない。
     const opts: any = {
       url: url,
       cMapPacked: true,
@@ -1648,10 +1653,8 @@ async function renderPdfThumbnail(url: string, canvas: ThumbCanvas, px: number, 
     thumbIcon(canvas, { text: '📄' });
   } finally {
     // 【変更 0.140】予約とワーカーを必ず片付ける。
-    // loadingTask.destroy() は中で _transport.destroy() (= pdf.destroy()
-    // と同じ後始末) を呼ぶので、pdf 側を別に壊す必要はない。
-    // 自前で渡したワーカーは loadingTask._worker に入らないため
-    // pdf.js は終了させてくれない。こちらで必ず終了させる。
+    // loadingTask.destroy() は中で読んだ文書も片付ける (【0.186 から】PDFium の窓口も同じ) ので、pdf 側を別に壊す必要はない。
+    // 渡したワーカーの片付け (disposePdfWorker) は、【0.186 から】PDFium では何もしない (Worker は共用)。
     if (loadingTask) {
       try {
         await loadingTask.destroy();

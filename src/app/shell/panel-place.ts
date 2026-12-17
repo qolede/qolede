@@ -146,6 +146,7 @@ export const PanelPlace = {
     const el = d.el();
     if (el) PanelPlace.attach(d.name, el);
   },
+  // 欄 (要素) に名前を付けて、覚えた置き場所と大きさを当てる
   attach(name: string, el: HTMLElement) {
     const d = PanelPlace.defs.get(name);
     if (!d) return;
@@ -315,6 +316,7 @@ export const PanelPlace = {
     if (typeof requestAnimationFrame === 'function') PanelPlace._frame = requestAnimationFrame(run) as unknown as number;
     else run();
   },
+  // 置いた欄の位置を、表示の枠の端に沿って重ならないように並べ直す
   layoutNow() {
     const pane = document.getElementById('content-pane');
     if (!pane) return;
@@ -516,6 +518,7 @@ export const PanelPlace = {
     try { if (on) localStorage.setItem(PanelPlace.FOLD_KEY, '1'); else localStorage.removeItem(PanelPlace.FOLD_KEY); } catch (e) { ignored('保存できない環境でも今の閲覧では効く', e); }
     PanelPlace.applyFold();
   },
+  // 下の操作盤を畳むかを当てる
   applyFold() {
     const dock = document.getElementById('view-dock');
     const on = PanelPlace.folded();

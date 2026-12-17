@@ -42,6 +42,7 @@ export class IfcScanner {
   private prev = 0;
   private inStr = false;
   private inNote = false;
+  // 文字の断片を受け、文 (; で終わる) に切って stmt に渡す。文字列と注釈の中の ; は区切りにしない
   feed(chunk: string) {
     let start = 0;
     const n = chunk.length;
@@ -71,6 +72,7 @@ export class IfcScanner {
   }
   // 【追加 0.899】種類名 (s.slice(t, par).trim().toUpperCase()) の表。同じ種類は何十万回も出るので、切り離した 1 つを使い回す
   private typeOf = new Map<string, string>();
+  // 文 1 つ (#番号 = 種類(引数…)) を読んで表に入れる
   private stmt(s: string) {
     let a = 0;
     for (;;) {   // 文の前の空白と注釈を飛ばす
@@ -256,6 +258,7 @@ export class IfcModel {
   private mats = new Map<number, number[]>();
   private cls = new Map<number, number[]>();
   private units = new Map<string, string>();
+  // 読んだ物から、空間の木 (敷地・建物・階…)・型・プロパティ・単位の引き表を作る
   constructor(s: IfcScanner) {
     this.ents = s.ents; this.counts = s.counts; this.head = s.head; this.total = s.total; this.over = s.over; this.shapes = s.shapes;
     const link = (p: unknown, list: unknown) => {
@@ -459,6 +462,7 @@ export class IfcModel {
     if (cls.length) sections.push({ title: '分類', rows: cls });
     return { id, type, title: this.label(id), base, sections };
   }
+  // 物に付いた定義 (プロパティセット・数量) を表の区切りにして足す
   private addDefinition(id: number, out: IfcSection[], tail: string) {
     const ty = this.type(id), a = this.args(id);
     if (ty === 'IFCPROPERTYSET') {
@@ -491,6 +495,7 @@ export class IfcModel {
     }
     rows.push({ name: nm, value: ifcValueText(q[3]), unit: this.namedUnit(q[2]) || this.unitOf(QTY_UNIT[qt] || ''), note: ifcValueText(q[1]) });
   }
+  // プロパティ 1 つを表の行にする (複合プロパティは中を下げて、行の数は上限まで)
   private propertyRows(id: number, rows: IfcRow[], d: number) {
     // 【修正 0.760】1 回の表示で作る行数の上限 (5000)。複合プロパティが自分や互いを指すと、深さ 8 の止めがあっても各段の子の数ぶん掛け算で、
     // 6 個並べて 200 万行・10 個並べれば 1 億行になった

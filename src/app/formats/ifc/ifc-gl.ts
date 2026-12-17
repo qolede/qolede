@@ -120,6 +120,7 @@ export function sortGlass<T extends { c: [number, number, number] }>(pieces: T[]
   return pieces.map(p => [d(p), p] as [number, T]).sort((a, b) => b[0] - a[0]).map(x => x[1]);
 }
 
+// IFC の形状を WebGL で出す 3D (半透明の面は奥から、選んだ物の色付け、切断面)
 export class IfcGl extends Gl3d {
   prog: WebGLProgram | null = null;
   progP: WebGLProgram | null = null;
@@ -191,6 +192,7 @@ export class IfcGl extends Gl3d {
     this.selData = x;
     this.allocSel();
   }
+  // Worker から届いた三角形のまとまりを GPU に送る
   addBatch(b: IfcBatch) {
     const gl = this.gl;
     if (!gl || !this.ready) return;

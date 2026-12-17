@@ -60,6 +60,7 @@ export const StepView = {
   sel: null as number | null,
   fontSize: 13,
   seq: 0,
+  // STEP・IGES など (OCCT で形状にするもの) を開いて木と 3D を出す
   async show(host: HTMLElement, file: Blob, format: StepFormat, alive: () => boolean, note: (m: string[]) => void, extras?: () => Promise<MeshExtras | null>, textureFile?: (name: string) => Blob | null) {
     StepView.dispose();
     StepView.extras = extras || null;
@@ -96,6 +97,7 @@ export const StepView = {
     if (StepView.info?.parentElement) addGeomLoadButton(StepView.info, () => void StepView.load(ok, note));   // 【変更 0.5141】文の下に置く
   },
   say(t: string) { if (StepView.info) StepView.info.textContent = t; },
+  // 帯・木・属性の欄を並べる
   layout() {
     const wrap = StepView.wrap;
     if (!wrap) return;
@@ -124,6 +126,7 @@ export const StepView = {
     StepView.side = side;
     StepView.select(null);
   },
+  // 形状を Worker で三角形にして 3D に出し、部品の木を作る
   async load(ok: () => boolean, note: (m: string[]) => void) {
     const file = StepView.file, info = StepView.info;
     if (!file || !info) return;
@@ -271,6 +274,7 @@ export const StepView = {
     if (n.hasAttribute('aria-expanded') && StepView.sel === id) StepView.setOpen(id, n.getAttribute('aria-expanded') !== 'true');
     StepView.select(id);
   },
+  // 木を矢印のキーで動く (上下で行、左右で閉じる・開く)
   onKey(ev: KeyboardEvent) {
     if (!['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(ev.key)) return;
     ev.preventDefault();
@@ -312,6 +316,7 @@ export const StepView = {
     while (st.length) { const n = st.pop() as StepNode; for (const m of n.meshes) out.add(m); for (const c of n.children) st.push(c); }
     return out;
   },
+  // 選んだ部品の行が出るまで、上から親を開く
   reveal(id: number) {
     const path: number[] = [];
     for (let p = StepView.nodes[id].parent; p >= 0; p = StepView.nodes[p].parent) path.unshift(p);
@@ -329,6 +334,7 @@ export const StepView = {
     }
     return StepView.rows.get(id) || null;
   },
+  // 選んだ部品の情報を欄に出し、3D でも色を付ける (null なら概要)
   select(id: number | null) {
     const side = StepView.side;
     if (!side) return;
@@ -379,6 +385,7 @@ export const StepView = {
     gl.focus(b);
     gl.touched = true;
   },
+  // 文書の概要 (見出しの情報・部品の数・三角形の数・範囲) を欄に出す
   overview(side: HTMLElement) {
     const what = STEP_FORMAT_NAME[StepView.format], head = StepView.head, g = StepView.geom, file = StepView.file;
     side.appendChild(htmlEl('h3', 'ifc-title', what + ' の概要'));

@@ -47,6 +47,7 @@ function pesHeader(p: Uint8Array): { k: number; pts: number | null } | null {
   return { k, pts };
 }
 
+// MPEG-PS・MPEG-TS・生の映像 (.m2v) を少しずつ受け、映像と音声 (MPEG 音声・AC-3・LPCM・AAC) の中身に分ける
 export class PsDemuxer {
   private rest: Uint8Array = new Uint8Array(0);
   private raw: boolean | null = null;   // 生の映像 (.m2v) か。最初の push で決める
@@ -236,6 +237,7 @@ export function ac3Header(b: Uint8Array, i: number): { size: number; rate: numbe
 /** AC-3 の基本ストリームを区切りに分ける (途中で切れた所は次まで残す) */
 export class Ac3Framer {
   private rest = new Uint8Array(0);
+  // AC-3 の流れを枠 (同期の印 0x0B77 から) に切る
   push(chunk: Uint8Array): Ac3Frame[] {
     let b = chunk;
     if (this.rest.length) { b = new Uint8Array(this.rest.length + chunk.length); b.set(this.rest); b.set(chunk, this.rest.length); }
@@ -271,6 +273,7 @@ export function adtsHeader(b: Uint8Array, i: number): { size: number; head: numb
 /** ADTS の AAC を区切りに分ける (途中で切れた所は次まで残す) */
 export class AdtsFramer {
   private rest = new Uint8Array(0);
+  // AAC (ADTS) の流れを枠に切る
   push(chunk: Uint8Array): AacFrame[] {
     let b = chunk;
     if (this.rest.length) { b = new Uint8Array(this.rest.length + chunk.length); b.set(this.rest); b.set(chunk, this.rest.length); }

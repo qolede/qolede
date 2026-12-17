@@ -28,6 +28,7 @@ export const TreeAuth = {
   mode: 'lazy',   // 既定は調べない (作者の指示)
   gen: 0,
   idsOf: new Map<Blob, string[]>(),   // File → その写真のノード id (同じ File を持つ行が複数あることもある)
+  // ツリーで写真の信憑性を調べるか (自動・開いたとき) の設定の行を作る
   init() {
     try { const v = localStorage.getItem(TreeAuth.KEY); if (v === 'auto' || v === 'lazy') TreeAuth.mode = v; } catch (e) {}
     const pop = document.getElementById('settings-pop');
@@ -81,6 +82,7 @@ export const TreeAuth = {
     }
     return s;
   },
+  // ステータスバーの信憑性の数を書き直す (1 こまに 1 回)
   updateSummary() {
     if (TreeAuth._sumFrame) return;
     TreeAuth._sumFrame = requestAnimationFrame(() => {
@@ -161,6 +163,7 @@ export const TreeAuth = {
     if (r.status === 'partial') return '<span class="tree-auth part" title="信憑性確認・改ざん検知: 一部未照合">一部</span>';
     return '';
   },
+  // 写真 1 枚の結果が出たら、その写真のツリーの行に印を付ける
   onResult(file: Blob, r: AuthResult) {
     TreeAuth.updateSummary();   // 【追加 0.683】
     const ids = TreeAuth.idsOf.get(file);

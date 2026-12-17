@@ -349,6 +349,7 @@ export const DataRead = {
     if (Array.isArray(v)) return v.length > 0;
     return isObj(v) && Object.keys(v).length > 0;
   },
+  // 閉じた枝の後ろに出す中身の数 (「… 3 要素」「… 5 件」)
   summary(e: DataNode) {
     const v = e.v;
     if (v instanceof Node) {

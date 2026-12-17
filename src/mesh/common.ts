@@ -173,6 +173,7 @@ interface BucketAcc {
   ranges: Array<{ elementId: number; start: number; count: number }>;
 }
 
+// メッシュを材料ごとの入れ物 (bucket) に溜め、要素の範囲・警告・範囲の箱を持つ
 export class GeomBuilder {
   warnings: string[] = [];
   private warnCounts = new Map<string, number>();
@@ -336,6 +337,7 @@ export class GeomBuilder {
     return isFinite(bb.min[0]) ? bb : null;
   }
 
+  // 溜めた三角形を表示の形 (入れ物・材料・テクスチャー・範囲・稜線) にまとめる
   finish(opts: { postScale?: number; edges?: boolean; edgeAngleDeg?: number } = {}): RvtGeometry {
     const s = opts.postScale ?? 1;
     const buckets: GeomBucket[] = [];

@@ -75,6 +75,7 @@ const TouchUi_ = {
   SIDE_MIN: 1400,
   PHONE_W: 560,   // 【追加 0.983】スマホとして扱う内容の幅の上限 (操作盤を 1 段にし、引き出しのツリーを始めは閉じる)   // 【追加 0.980】属性を右の列に並べられる、作業域 (左欄 + 内容) の幅の下限
   lastIndex: -1,
+  // 画面の作りを整える入口 (操作盤の並べ替え・追加のボタン・回転・幅の調整など)
   init() {
     TouchUi.arrangeToolbar();
     TouchUi.initExtras();   // 【追加 0.202】
@@ -103,6 +104,7 @@ const TouchUi_ = {
   CAPS: [['tb-settings', '設定'], ['tb-help', 'ヘルプ'], ['tb-more', 'その他'],
     ['dock-prev', '前'], ['dock-next', '次'], ['dock-rotl', '左回転'], ['dock-rotr', '右回転'],
     ['tb-zoom-out', '縮小'], ['tb-zoom-in', '拡大']] as [string, string][],
+  // 小さな画面でボタンの下に出す短い名前を付ける
   initCaps() {
     for (const [id, text] of TouchUi.CAPS) {
       const b = document.getElementById(id);
@@ -160,6 +162,7 @@ const TouchUi_ = {
     if (!k) return;
     ViewMode.set(ViewMode.of(k) === 'draw' ? 'doc' : 'draw');
   },
+  // 表示の形 (図面・文書) の切り替えのボタンを作る
   initMode() {
     const dock = pageEl('view-dock');
     const g = document.createElement('div');
@@ -213,6 +216,7 @@ const TouchUi_ = {
     const b = pageEl('dock-text-btn');
     if (b.textContent !== label) b.textContent = label;
   },
+  // 表示の形の切り替えのボタンを、今のファイルに合わせて出す・隠す
   updateMode() {
     const g = document.getElementById('dock-mode');
     if (!g) return;
@@ -329,6 +333,7 @@ const TouchUi_ = {
       g.classList.toggle('tb-folded-group', kids.length > 0 && kids.every(k => k.classList.contains('tb-folded')));
     });
   },
+  // 開いたメニューの中を矢印のキーで動き、Esc・Tab で閉じる
   bindMenuKeys(pop: HTMLElement, trigger: HTMLElement, close: () => void) {
     pop.addEventListener('keydown', e => {
       if (e.ctrlKey || e.altKey || e.metaKey) return;
@@ -354,6 +359,7 @@ const TouchUi_ = {
     else if (document.body.classList.contains('tree-hidden')) TouchUi.toggleTree();
     pageEl('tb-search').focus();
   },
+  // 表示の枠・棚・引き出しのツリーなど、画面の組み立てを作り直す
   initPhase3() {
     const pane = pageEl('content-pane');
     const workspace = pageEl('workspace');
@@ -581,6 +587,7 @@ const TouchUi_ = {
     controls.classList.add('tc-compact');
   },
   syncOrderBtn: null as null | (() => void),
+  // 絞り込みの状態 (検索の文字・種類・並べ方) を見出しに出す
   updateSearchState() {
     const state = pageEl('search-state');
     TouchUi.syncOrderBtn?.();
@@ -706,6 +713,7 @@ const TouchUi_ = {
       n.append(head, rest, ' ', more);
     });
   },
+  // 設定の欄の項目を、まとまりごとに名前の順に並べる
   sortSettings() {
     const pop = pageEl('settings-pop');
     const name = (r: Element) => {
@@ -837,6 +845,7 @@ const TouchUi_ = {
       list.appendChild(line);
     }
   },
+  // 操作盤 (拡大縮小・合わせ方・PDF の表示方式・レイヤなど) のボタンを置き場に並べる
   arrangeToolbar() {
     const dock = pageEl('view-dock');
     const pop = pageEl('settings-pop');
@@ -1490,6 +1499,7 @@ const TouchUi_ = {
     }
     return null;
   },
+  // 拡大率の表示を今の倍率にする
   updateReadout() {
     const rb = document.getElementById('zoom-readout');
     if (!rb) return;
@@ -1528,6 +1538,7 @@ const TouchUi_ = {
     pageEl('dock-rotr').addEventListener('click', () => ViewCmd.rotate(90));
   },
   relayoutDock: null as null | (() => void),
+  // 回転のボタンを、今の表示で回せるときだけ出す
   updateRot() {
     const g = document.getElementById('dock-rot');
     if (!g) return;
@@ -1574,6 +1585,7 @@ const TouchUi_ = {
       if (over() && TouchUi.visibleControl(document.getElementById('zoom-readout'))) dock.classList.add('rot-in-menu');
     }
   },
+  // フォルダ (分類) の中で何件目かの表示を書く
   updateFilePos() {
     const g = document.getElementById('dock-file');
     if (!g) return false;
@@ -1738,6 +1750,7 @@ const TouchUi_ = {
       if (id) goToId(id);
     });
   },
+  // 今のファイルまでのフォルダの道筋 (パンくず) を書く
   updateCrumbs() {
     const host = document.getElementById('crumbs');
     if (!host) return;
@@ -1772,6 +1785,7 @@ const TouchUi_ = {
     const w = pageEl('sidebar').offsetWidth;
     if (w >= 160) { try { localStorage.setItem(TouchUi.WIDTH_KEY, String(w)); } catch (e) { ignored('保存できない環境でも今のセッションは使える', e); } }
   },
+  // ツリーと表示の間の境をドラッグして幅を変える (幅は覚える。ダブルクリックでツリーを畳む)
   initResizer() {
     const rz = pageEl('resizer-h');
     const side = pageEl('sidebar');

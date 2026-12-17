@@ -83,6 +83,7 @@ export const isXdwHead = (h: Uint8Array) => h.length >= 4 && h[0] === 0x60 && (h
 /** 拡張子が DocuWorks か */
 export const isXdwName = (name: string) => /\.(xdw|xbd)$/i.test(name);
 
+// DocuWorks の文書を WebAssembly で開く (同じファイルは開いたものを使い回す)
 async function ensureOpen(m: XdwMod, file: Blob): Promise<XdwInfo> {
   if (openFile === file && openInfo) return openInfo;
   openFile = null; openInfo = null;

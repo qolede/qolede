@@ -47,6 +47,7 @@ export const DataOpen = {
     }
     return n;
   },
+  // 「すべて開く」。開く数の上限 (OPEN_ALL_MAX) までの子を開く
   openAll() {
     if (!DataTreeState.cur) return;
     let budget = DataTreeState.OPEN_ALL_MAX, deep = false;

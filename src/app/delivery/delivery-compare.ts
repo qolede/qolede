@@ -93,6 +93,7 @@ export const DeliveryCompare = {
     });
     input.click();
   },
+  // 今の成果品と選んだ成果品のファイルを道筋で組にし、有無・大きさ・中身の違いを調べる
   async run(other: CFile[], g: number) {
     const alive = () => g === DeliveryCompare.gen && !!DeliveryCompare.el && !DeliveryCompare.el.hidden;
     const ids = new Map<string, string>();
@@ -141,6 +142,7 @@ export const DeliveryCompare = {
       (pairs.outA || pairs.outB ? '。根の外のファイル (こちら ' + pairs.outA + '・相手 ' + pairs.outB + ' 個) は比べていません' : ''));
     DeliveryCompare.render();
   },
+  // 比べ合わせの窓 (表・絞り込み・CSV) を作る
   build() {
     const el = document.createElement('dialog');   // 【変更 0.1245】<dialog> (0.1244 までは div)
     el.id = 'overlay-compare';
@@ -222,6 +224,7 @@ export const DeliveryCompare = {
   },
   status(text: string) { const s = document.getElementById('compare-summary'); if (s) s.textContent = text; },
   ROWS_MAX: 2000,
+  // 比べ合わせの表を書き直す (上限 ROWS_MAX 行まで)
   render() {
     const tb = document.getElementById('compare-tbody') as HTMLTableSectionElement | null;
     if (!tb) return;
@@ -265,6 +268,7 @@ export const DeliveryCompare = {
 // ---- 【追加 0.1046】PDF・Word・Excel の中身の違い (#9) ---------------------------------------------------
 const OFFICE_ENTRY_MAX = COMPARE_OFFICE_BYTES;   // 書庫の 1 つの中身はここまで展開する
 const partsOf = async (blob: Blob) => (await officeParts(blob, OFFICE_ENTRY_MAX)).read;   // 【変更 0.1871】common/office-text
+// PDF のページ数・ページごとの文字を読む (パスワードのあるものは開かない)
 async function pdfOf(blob: Blob): Promise<PdfSummary | null> {
   const w = window as any;
   if (typeof w.ensurePdfJs === 'function') await w.ensurePdfJs();
@@ -282,6 +286,7 @@ async function pdfOf(blob: Blob): Promise<PdfSummary | null> {
     return { pages: doc.numPages, papers, info };
   } finally { try { if (doc) await doc.destroy(); else await task.destroy(); } catch (e) { ignored('閉じ損ねても続ける', e); } }
 }
+// 2 つのファイルの中身の違いを文にする (PDF・Word・Excel・文字で比べ方を変える)
 async function contentDiff(a: Blob, b: Blob, path: string): Promise<string[]> {
   if (/\.PDF$/i.test(path)) {
     const [x, y] = [await pdfOf(a), await pdfOf(b)];

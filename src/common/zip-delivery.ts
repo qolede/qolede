@@ -34,6 +34,7 @@ export function zipRootName(fileName: string): string {
 //   ・ZIP の直下に管理ファイルが無く、直下のフォルダが 1 つだけで、その直下に管理ファイルがある (直下のファイル、たとえば chkres.pdf はあってもよい)
 //   ・【追加 0.938】直下のフォルダが 1 つだけで、その中の PRODUCT/ の直下に管理ファイルがある (その 2 段を外す)
 const INDEX_NAME = /^INDEX_[A-Z]+\.XML$/i;
+// ZIP の中で成果品の根になるフォルダ (PRODUCT/ か、直下の 1 つのフォルダ) を返す
 export function wrapperOf(paths: string[]): string {
   if (paths.some(p => /^PRODUCT\/INDEX_[A-Z]+\.XML$/i.test(p))) return 'PRODUCT/';
   if (paths.some(p => INDEX_NAME.test(p))) return '';

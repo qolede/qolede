@@ -31,6 +31,7 @@ export function editText(days: number): string {
 }
 
 export const DwgInfo = {
+  // DWG の情報 (版・作ったソフト・単位・保存した日時など) を情報の欄の行 (HTML) にする
   rows(doc: CadDocument): string {
     const info = doc._dwgInfo;
     const h: any = doc.header();

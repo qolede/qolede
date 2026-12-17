@@ -79,6 +79,7 @@ export const CadDiffView = {
     bar.hidden = false;
     CadDiffView.syncButton();
   },
+  // 比べている間の帯 (どれと比べているか・増えた数・消えた数・やめる) を一度だけ作る
   ensureBar(): HTMLElement {
     if (CadDiffView.bar) return CadDiffView.bar;
     const bar = document.createElement('div');

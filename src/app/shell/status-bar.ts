@@ -86,6 +86,7 @@ export const StatusBar = {
     const n = TreeView.nodeAt ? TreeView.nodeAt(id) : null;
     return n?.text ? n.text : null;
   },
+  // 左の欄 (名前と、フォルダの中で何件目か) を書く
   _count(f: FileRec) {
     const el = document.getElementById('sb-count');
     if (!el) return;
@@ -107,6 +108,7 @@ export const StatusBar = {
       pname ? html`<span class="sb-sep">│</span>${pname}` : ''}${
       pid && i >= 0 ? html`<span class="sb-sep">│</span>${sibs.length} 件中 ${i + 1} 件目` : ''}`);   // 【変更 0.210】
   },
+  // 右の欄 (種類・大きさ・撮影日など) を書く。読み終える前に別のファイルへ移ったら書かない
   _detail(f: FileRec) {
     const el = document.getElementById('sb-detail');
     if (!el) return;
@@ -149,6 +151,7 @@ export const StatusBar = {
     if (t) el.title = t; else el.removeAttribute('title');
   },
   _live(f: FileRec, base: string) { return StatusBar.warnFirst(StatusBar._liveRaw(f, base)); },
+  // 表示中の情報 (表示の経路・ページ・倍率など) を足す
   _liveRaw(f: FileRec, base: string) {
     const tr = StatusBar.tiffRoute && /\.tiff?$/i.test(f.name) ? StatusBar.tiffRoute(f) : null;
     if (tr) base += '<span class="sb-sep">│</span><span class="sb-k sb-route" title="' + escapeHtml(tr.title) + '">表示 ' + escapeHtml(tr.label) + '</span>';
@@ -203,6 +206,7 @@ export const StatusBar = {
     }
     return base;
   },
+  // 種類・大きさ・更新日時の欄を作る (種類は中身から見分けたものを先に)
   async _build(f: FileRec) {
     const ext = fileExt(f.name);
     const parts: string[] = [];
@@ -224,6 +228,7 @@ export const StatusBar = {
     }
     return parts.join('<span class="sb-sep">│</span>');
   },
+  // JPEG・TIFF の撮影日時を Exif から読む
   async _shotDate(f: FileRec, ext: string) {
     const isJpeg = ['jpg', 'jpeg', 'jpe', 'jfif'].includes(ext);
     const isTiff = ['tif', 'tiff'].includes(ext);

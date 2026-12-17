@@ -19,6 +19,7 @@ export type DiffState = 'same' | 'add' | 'del';
 export function entityKey(ent: CadEntity): string {
   return (ent.constructor?.name || 'E') + ':' + sig(ent, 0);
 }
+// 値を比べるための文字にする (数は 0.001 に丸め、物は _ で始まる名前と _props を除いて中まで 4 段)
 function sig(v: unknown, depth: number): string {
   if (typeof v === 'number') { const r = Math.round(v * 1000) / 1000; return Object.is(r, -0) ? '0' : String(r); }
   if (typeof v === 'string') return JSON.stringify(v);

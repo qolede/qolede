@@ -212,6 +212,7 @@ export const LayerPanel = {
       if (t) t.focus({ preventScroll: true });
     };
   },
+  // レイヤ・しおりの欄を押したとき (閉じる・しおりのページへ送る・レイヤを出す・隠す・全部)
   _onClick(e: MouseEvent) {
     // 【追加 0.936】見出しの「閉じる」(作者の依頼。属性の「閉じる」と同じ)。操作盤の「レイヤ」のボタンも押していない状態に戻る
     // 【変更 0.1061】しおりの欄でも使うので、レイヤの供給側が無くても先に見る
@@ -319,6 +320,7 @@ export const PageBar = {
   get sel() { return pageEl<HTMLSelectElement>('page-select'); },   // 【変更 0.388】使うときに引く
   src: null as PageSource | null,
   _built: null as string | null,
+  // ページの帯 (先頭・前・番号・次・最後) のボタンと入力をつなぐ
   init() {
     PageBar.el = document.getElementById('page-bar');
     const jump = (pick: (s: PageSource) => number) => () => {

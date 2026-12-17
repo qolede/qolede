@@ -48,6 +48,7 @@ const IZON = /[①-⓿Ⅰ-ⅿ㈠-㉟㊀-㏿]/;
 // 上の IZON は範囲で見るので、NEC 特殊文字の残り (№・℡・∑・∮・∟・⊿・〝・〟)、IBM 拡張文字 (髙・﨑・德 など)、外字、Shift_JIS で
 // 書けない文字 (UTF-8 の管理ファイルの 𠮷・✓ など) を見落としていた。ASCII と半角カナ (HANKANA で別に見る) のほかで、この集まりに無い字を機種依存文字とする
 let jisSet: Set<number> | null = null;
+// JIS X 0208 で書ける文字の集まりを作る (Shift_JIS の 2 バイト文字を全部解いて)
 function jisX0208(): Set<number> {
   if (jisSet) return jisSet;
   const set = new Set<number>();
@@ -110,6 +111,7 @@ export function specRoots(files: string[]): string[] {
 
 // ---- DTD (要素の宣言から、必須の子と葉を読む) ------------------------------------------------------
 interface DtdElem { required: string[]; pcdata: boolean; }
+// DTD の要素の宣言から、必須の子要素と文字を持つか (#PCDATA) を読む
 export function parseDtd(text: string): Map<string, DtdElem> {
   const out = new Map<string, DtdElem>();
   const src = text.replace(/<!--[\s\S]*?-->/g, '');
@@ -471,6 +473,7 @@ export function validDate(v: string): boolean {
 //   ・住所コード 5 桁、発注者コード 8 桁 (版で変わりうるので注意)
 //   ・発注年度が工期開始日の会計年度 (4 月始まり) と違う (繰越などで正しくても違うことがあるので注意)
 const JP_LON = [122, 154], JP_LAT = [20, 46];
+// 管理ファイルの値 (工期・座標の範囲・年度など) が筋の通ったものかを確かめる
 function indexValues(rootEl: Element, note: (kind: string, msg: string) => void) {
   const v = (name: string) => leafText(rootEl, name);
   for (const [a, b, what] of [['工期開始日', '工期終了日', '工期'], ['履行期間-着手', '履行期間-完了', '履行期間']]) {
@@ -558,6 +561,7 @@ export function indexTypos(files: string[]): { path: string; msg: string }[] {
 // を注意として出す。形式は拡張子で見る (中身の照合は「形式の照合」が別に見る)
 const OWN_XML = new Set(['MEET', 'PLAN', 'PHOTO', 'DRAWING', 'DRAWINGF', 'OTHRS', 'REPORT', 'BORING', 'SURVEY', 'REGISTER', 'OPENREP']);   // 【変更 0.991】REGISTER・OPENREP (R8.2)
 const ARCHIVE_EXT = /\.(ZIP|LZH|LHA|7Z|RAR|GZ|TGZ|TAR|CAB|ISO|UDF)$/;   // 【変更 0.4843】ISO・UDF (ディスクのイメージ)
+// フォルダの構成 (決まったフォルダ・ファイル名・書庫の有無・版の違い) を確かめる
 function folderContents(root: string, files: string[], add: (p: string, l: SpecLevel, m: string) => void, ed: SpecEdition | null = null, known: Set<string> = new Set()) {
   const rel = files.map(p => ({ p, r: up(p.slice(root.length)) }));
   const tops = new Set(rel.map(x => x.r.split('/')).filter(a => a.length > 1).map(a => a[0]));
@@ -739,6 +743,7 @@ export function specMismatch(dtdName: string, spec: string, dtdVersion: string):
 // ---- 【削除 0.1062】0.1044 の写真の中身の簡易整合確認 (photoFindings・photoDates・workPeriod) は common/photo-check の photoSpecFindings にまとめた
 // ---- 【追加 0.1044】PDF の簡易整合確認 (#21)。保護・フォントの埋め込み・しおり (報告書) を、PdfFacts の拾った事実から ---------------
 export interface PdfFact { path: string; encrypted: boolean; fonts: number; fontFiles: number; outlines: boolean; compressed: boolean; fontsMissing?: number; }
+// PDF の保護・書体の埋め込み・しおりの確かめの結果を所見にする
 export function pdfFindings(pdfs: PdfFact[]): SpecFinding[] {
   const out: SpecFinding[] = [];
   for (const p of pdfs) {
@@ -761,6 +766,7 @@ export function pdfFindings(pdfs: PdfFact[]): SpecFinding[] {
 export interface SpecPdfInfo { needPassword?: boolean; revision?: number; perms?: number; outline?: number; pages?: number }
 const PDF_PERMS: [number, string][] = [[0x4, '印刷'], [0x8, '変更'], [0x10, '内容の写し (コピー)'], [0x20, '注釈の追加'], [0x100, 'フォームの入力'],
   [0x200, '読み上げなどのための内容の取り出し'], [0x400, 'ページの組み立て'], [0x800, '高い品質での印刷']];
+// PDFium で開いた PDF の情報 (パスワード・権限・しおり) から所見を作る
 export function pdfSpecFindings(path: string, info: SpecPdfInfo): SpecFinding[] {
   const out: SpecFinding[] = [];
   if (info.needPassword) {

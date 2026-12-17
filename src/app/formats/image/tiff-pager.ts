@@ -29,6 +29,7 @@ export const TiffPager = {
   // 0.462 までは、1 回目の「次」の展開中に押した 2 回目の「次」も表示済みのページから数えたので、次・次が 2 ページ目で止まり、
   // 次・前は範囲外 (-1) になって捨てられた
   loading: -1,
+  // TIFF の 1 ページを読んで出す (読み途中に次を頼まれたら、前の結果は捨てる)
   async load(fileData: FileRec, pageIndex: number, viewImageEl: HTMLImageElement, token = AppState.previewToken) {
     const request = ++TiffPager.request;
     const stale = () => isPreviewStale(token) || request !== TiffPager.request;
@@ -85,6 +86,7 @@ export const TiffPager = {
       }
     }
   },
+  // 指定のページへ移る。読み途中なら頼まれたページを覚えて後で移る
   async go(i: number) {
     if (!TiffPager.fileData || i < 0 || i >= TiffPager.count) return;
     if (TiffPager.busy) { TiffPager.want = i; PageBar.update(); return; }   // 【変更 0.461】捨てずに覚える

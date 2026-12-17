@@ -59,6 +59,7 @@ export function transcodeMpeg1(file: Blob, opts: { progress?: (f: number) => voi
   if (file.size > TS_REMUX_BYTES) return Promise.reject(new FormatError('動画が大きすぎるため、再生できる形に直せません (' + Math.round(TS_REMUX_BYTES / 2 ** 30) + ' GB まで)。'));
   return serial(() => transcodeOne(file, opts));
 }
+// MPEG-1・2 の動画を、ブラウザで再生できる形 (映像は作り直し、音声は詰め替え) にする
 async function transcodeOne(file: Blob, opts: { progress?: (f: number) => void; stale?: () => boolean }): Promise<RemuxResult> {
   const abort = () => { const e = new Error('中止しました'); e.name = 'AbortError'; return e; };
   if (opts.stale && opts.stale()) throw abort();   // 【追加 0.1714】順番を待つ間に別のファイルへ移った

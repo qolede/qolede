@@ -97,6 +97,7 @@ export function refIndexOf(key: string, from: number) {
   const inDra = cands.filter(i => idOf(i).startsWith(dra));
   return inDra.length === 1 ? inDra[0] : -1;
 }
+// 管理ファイルに書かれたファイル名から、参照の引き表と、見つからないファイルの一覧を作る
 export function buildRefIndex() {
   AppState.refByMap.clear();
   AppState.refMissing = [];

@@ -533,6 +533,7 @@ export async function readFbx(bytes: Uint8Array, onProgress?: Progress): Promise
     }
   }
 
+  // FBX の Geometry (頂点・多角形・法線・UV・材料) を三角形にして足す
   async function addGeometry(g: FNode, M: Mat4, el: number, mats: string[]) {
     const V = await numArr(kid(g, 'Vertices'));
     const PVI = await numArr(kid(g, 'PolygonVertexIndex'));

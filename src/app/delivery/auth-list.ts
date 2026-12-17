@@ -150,6 +150,7 @@ export const AuthList = {
     out.sort((a, b) => a.sec - b.sec || (a.sec === 0 ? cmpClass(a, b) : cmpPath(a.path, b.path)));
     return out;
   },
+  // 対象の写真を全部調べて一覧を書き直す (調べ終えた分から順に)
   async run() {
     const my = ++AuthList.running;
     const list = AuthList.targets();
@@ -243,6 +244,7 @@ export const AuthList = {
     });
     body.appendChild(frag);
   },
+  // 調べた結果の数 (一致・不一致・一部・対象外・読めない・待ち) を見出しに書く
   renderSummary() {
     const rows = AuthList.rows;
     // 【変更 0.697】読めなかった写真 (error) は対象外と分けて「読めません」と数える。0.680 までは対象外に含め、
@@ -313,6 +315,7 @@ export const AuthList = {
     const blob = new Blob(['\uFEFF' + lines.join('\r\n') + '\r\n'], { type: 'text/csv' });
     downloadBlob(blob, '信憑性確認・改ざん検知結果.csv');   // 【変更 0.1249】共通の downloadBlob に
   },
+  // 信憑性確認の一覧の窓のボタン (開く・閉じる・不一致だけ・CSV) をつなぐ
   init() {
     const b = document.getElementById('tb-auth');
     if (b) b.addEventListener('click', () => AuthList.toggle());

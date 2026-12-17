@@ -144,6 +144,7 @@ export const MdRender = {
     MdRender.md = md;
     return md;
   },
+  // Markdown を HTML にする (先頭の --- の設定はコードの塊として出す)
   render(text: string) {
     let src = String(text).replace(/^﻿/, '').replace(/\r\n?/g, '\n');   // コメントは engine() の規則で消す (0.200)
     let head = '';

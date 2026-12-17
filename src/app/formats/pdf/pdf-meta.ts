@@ -43,6 +43,7 @@ export const NativePdf = {
       return 'unknown';
     } catch (e) { return 'unknown'; }
   },
+  // ブラウザの標準 PDF 表示で開いた後、空のままでないかを見張る (空のままなら PDFium の表示に替える)
   watch(token: number) {
     NativePdf.stop();
     let waited = 0, confirmed = false;
@@ -123,6 +124,7 @@ export const PdfMetadata = {
     } else if (m[4]) result += '（タイムゾーン不明）';
     return result;
   },
+  // PDF の情報 (版・ページ数・作成者・作成日時など) を情報の欄の行 (HTML) にする。結果はファイルごとに覚える
   async html(fileData: FileRec) {
     const cached = PdfMetadata.cache.get(fileOf(fileData));
     if (cached) return cached;
@@ -145,6 +147,7 @@ export const PdfMetadata = {
         worker = window.createPdfWorker();
         if (!worker || !window.pdfjsLib) throw new Error('PDF情報を取得できません。');
         url = URL.createObjectURL(fileOf(fileData));
+        // isEvalSupported・cMapPacked・CMapReaderFactory は pdf.js (0.183 まで) の名残。PDFium の窓口 (src/pdfium/loader.ts) は読まない
         task = window.pdfjsLib.getDocument({ url, worker, isEvalSupported: false,
           cMapPacked: true, CMapReaderFactory: window.PdfCMapReaderFactory });
         task.onPassword = (updatePassword: (pw: string | null) => void) => {

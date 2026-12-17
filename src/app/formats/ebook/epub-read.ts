@@ -224,6 +224,7 @@ export class EpubBook {
   notes: string[] = [];   // 開けたが気づいたこと (属性の欄に出す)
   constructor(file: Blob) { this.file = file; }
 
+  // EPUB を開く。container.xml から OPF を引き、目次・本の並び (spine)・本の情報を読む
   static async open(file: Blob): Promise<EpubBook> {
     const b = new EpubBook(file);
     const list = await ZipReader.listEntriesOfBlob(file);

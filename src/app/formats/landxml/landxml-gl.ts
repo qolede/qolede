@@ -26,6 +26,7 @@ export interface Scene {
   lines: SceneLine[]; cg: SceneCg[]; zone: number | null; datum: string; csText: string;
 }
 
+// WebGL のシェーダを作ってつなぐ (失敗したら理由の文字で投げる)
 export const compileGlProgram = (gl: WebGL2RenderingContext, vs: string, fs: string) => {
   const sh = (type: number, src: string) => {
     const s = gl.createShader(type);
@@ -123,6 +124,7 @@ export class TinGl {
     if (this.raf) return;
     this.raf = requestAnimationFrame(() => { this.raf = 0; f(); });
   }
+  // 地図の上に重ねる TIN を、地図の中心・倍率に合わせて描く
   render(cx: number, cy: number, k: number, W: number, H: number, alpha = 1) {
     const gl = this.gl, prog = this.prog;
     if (!gl || !prog) return;
@@ -219,6 +221,7 @@ uniform vec4 uCol;
 out vec4 o;
 void main() { o = uCol; }`;
 
+// TIN・線を WebGL で出す 3D (回す・動かす・拡大縮小・高さの強調)
 export class Gl3d {
   canvas: HTMLCanvasElement;
   gl: WebGL2RenderingContext | null;
@@ -330,6 +333,7 @@ export class Gl3d {
     for (let i = 0; i < 3; i++) this.target[i] += (-r[i] * dx + u[i] * dy) * s;
     this.schedule();
   }
+  // 3D をマウス・ホイール・2 本指で回す・動かす・拡大縮小する受け口をつなぐ
   bind() {
     const c = this.canvas;
     c.addEventListener('contextmenu', e => e.preventDefault());
@@ -364,6 +368,7 @@ export class Gl3d {
     const bg = /^#([0-9a-f]{6})$/i.exec(dark);
     return bg ? [parseInt(bg[1].slice(0, 2), 16), parseInt(bg[1].slice(2, 4), 16), parseInt(bg[1].slice(4, 6), 16)].map(v => v / 255) : [0.12, 0.12, 0.12];
   }
+  // 3D を 1 枚描く (面と線)
   draw() {
     const gl = this.gl, progT = this.progT, progF = this.progF;
     if (!gl || !progT || !progF) return;
@@ -425,6 +430,7 @@ const MAP_CG_MAX = LANDXML_MAP_POINTS;   // 【追加 0.506】地図に載せる
 const mercX = (lon: number) => R_MERC * lon * Math.PI / 180;
 const mercY = (lat: number) => R_MERC * Math.log(Math.tan(Math.PI / 4 + lat * Math.PI / 360));
 
+// TIN を地図 (Leaflet) の上に半透明で重ねる
 export class MapOverlay {
   map: L.Map | null = null;
   tin: TinGl | null = null;
@@ -526,6 +532,7 @@ export class MapOverlay {
     this.ro.observe(el);
     this.schedule();
   }
+  // 地図の下絵を替える (読めないタイルが多ければ知らせる)
   setBase(k: keyof typeof TILES) {
     const map = this.map;
     if (!map) return;

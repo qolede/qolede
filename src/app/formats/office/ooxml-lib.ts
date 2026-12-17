@@ -49,6 +49,7 @@ export const OoxmlLib = {
   // 【追加 0.184】HTML に埋め込んだライブラリ (id="qd-ooxml-pack") を展開して QdOoxmlFiles にする。
   // 中身: [見出しの長さ 4 バイト][見出し JSON {名前: {t, o, n}}][部品の本文をつなげたもの] を gzip → base64。
   packed: null as Promise<void> | null,
+  // 埋め込んだ ooxml の部品 (gzip → base64) を一度だけ解いて、部品ごとの本文を取り出す
   unpack() {
     if (!OoxmlLib.packed) {
       OoxmlLib.packed = (async () => {
@@ -77,6 +78,7 @@ export const OoxmlLib = {
     }
     return OoxmlLib.packed;
   },
+  // 部品のスクリプトを読み込む (埋め込みがあれば解いた中から)
   loadScript(part: string): Promise<unknown> {
     // 【追加 0.380】HTML を読んでいる途中なら、埋め込みがあるかどうかを読み終えてから決める
     if (document.readyState === 'loading') return whenParsed().then(() => OoxmlLib.loadScript(part));
@@ -98,6 +100,7 @@ export const OoxmlLib = {
     }
     return loading;
   },
+  // 部品の名前から、読み込む URL (中の import も替えた Blob の URL) を作る
   url(name: string, depth = 0): BundledUrl {
     const hit = OoxmlLib.urls.get(name);
     if (hit) return hit;
@@ -183,6 +186,7 @@ export const OoxmlLib = {
   //   threeD: 3-D のグラフ。regionMap: 地図のグラフ (Natural Earth の境界)。tiff: 文書に貼った TIFF の画像。
   // どれも読むだけでは何も取りに行かない。1 つが読めなくても、ほかの部品と文書の表示は続ける (その部分だけ今までどおり描かない)
   extrasP: null as Promise<Record<string, unknown>> | null,
+  // 数式・ChartEx などの追加の部品をまとめて読み込む (読めないものは飛ばす)
   extras(): Promise<Record<string, unknown>> {
     if (!OoxmlLib.extrasP) {
       OoxmlLib.extrasP = (async () => {

@@ -131,6 +131,7 @@ export const FileHash = {
     } catch (e: any) { if (e && e.name === 'AbortError') return; if (alive() && row.isConnected) v.textContent = '計算できませんでした (' + (e && e.message ? e.message : String(e)) + ')'; }
     })();
   },
+  // ハッシュ値の欄 (値・写すボタン・同じ中身のファイル) を書く
   fill(v: HTMLElement, hex: string, same: string[]) {
     v.textContent = '';
     const code = document.createElement('code');

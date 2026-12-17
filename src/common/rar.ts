@@ -50,6 +50,7 @@ let held: RarMod | null = null;
 function releaseIfBig() {
   if (held && held.memory.buffer.byteLength > ARCHIVE_WASM_KEEP_BYTES) { held = null; modPromise = null; }
 }
+// RAR を展開する WebAssembly を一度だけ起こす
 function rarMod(): Promise<RarMod> {
   if (!modPromise) {
     modPromise = (async () => {

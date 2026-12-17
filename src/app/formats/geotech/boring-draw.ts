@@ -94,6 +94,7 @@ function ymd(el: Element | null, pre: string): string {
   return y ? [y, m, d].filter(Boolean).join('-') : '';
 }
 
+// ボーリング交換用データ (BED) の XML から柱状図に要る値 (標題・孔口標高・地層・N 値・試料・孔内水位など) を読む
 export function readBoring(doc: Document): BoringModel | null {
   const root = doc.documentElement;
   if (!root || root.localName !== 'ボーリング情報') return null;
@@ -253,6 +254,7 @@ function wrap(s: string, cols: number): string[] {
   return out;
 }
 
+// 土質の模様 (礫・砂・粘土などの塗り) の SVG の pattern を作る
 function defs(): SVGElement {
   const d = el('defs');
   const mk = (id: string, fill: string, body: (p: SVGElement) => void, size = 10) => {
@@ -273,6 +275,7 @@ function defs(): SVGElement {
   return d;
 }
 
+// 柱状図を SVG で描く (標高・深度・地層・土質名・色調・相対密度・N 値・観察記事・試料の列)。ppm は 1 m あたりの px
 export function buildSvg(m: BoringModel, ppm: number): SVGSVGElement {
   const cols: { key: string; label: string; w: number }[] = [
     { key: 'elev', label: '標高 (m)', w: 56 }, { key: 'depth', label: '深度 (m)', w: 52 }, { key: 'sym', label: '地層', w: 64 },
@@ -425,6 +428,7 @@ export const BoringDraw = {
   // BED かの判定 (先頭の一部を見る。DOCTYPE の BEDnnnn.DTD か、ボーリング情報の根)
   isBed(head: string) { return /SYSTEM\s+"BED\d+\.DTD"/i.test(head) || /<ボーリング情報[\s>][^]*<標題情報/.test(head); },
   read(doc: Document) { return readBoring(doc); },
+  // BED の XML を読んで柱状図を出す。読めない所の知らせを返す
   show(host: HTMLElement, text: string): string[] {
     BoringDraw.dispose();
     host.textContent = '';

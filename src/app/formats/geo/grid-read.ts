@@ -169,6 +169,7 @@ export const GridRead = {
     return g;
   },
 
+  // JPGIS (GML) の格子 (基盤地図情報の数値標高モデルなど) を読む。範囲・格子の数・始まりの位置・値の並びを取る
   parseJpgis(text: string): GridData {
     const covRe = /<(?:[\w.-]+:)?(GridCoverage|RectifiedGridCoverage|coverage)[\s>]/g;
     // 格子の要素 (gml:Grid・gml:RectifiedGrid) の位置から読む。覆い (coverage) は基盤地図情報では接頭辞なしの coverage
@@ -303,6 +304,7 @@ export const GridRead = {
     return normalize(g);
   },
 
+  // ESRI の ASCII グリッド (.asc) を読む。見出し (ncols・nrows・xllcorner・cellsize・NODATA_value) の後に値が並ぶ
   parseAsc(text: string): GridData {
     const head: Record<string, number> = {};
     let p = 0;
@@ -416,6 +418,7 @@ function xyzFast(l: string, skip: boolean, out: Float64Array): number {
   return 1;
 }
 
+// 点の並び (X Y Z の文字) を少しずつ読んで溜め、後で格子にする
 export class XyzGrid {
   private xs: Float64Array = new Float64Array(1 << 16);
   private ys: Float64Array = new Float64Array(1 << 16);
@@ -441,6 +444,7 @@ export class XyzGrid {
     this.rest = s.slice(p);
     if (last && this.rest) { this.line(this.rest); this.rest = ''; }
   }
+  // 1 行を読んで点を足す。最初の行で、先頭が通し番号の列かを決める
   private line(l: string) {
     this.lines++;
     if (this.idCol === null) {

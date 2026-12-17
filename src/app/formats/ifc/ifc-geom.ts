@@ -120,6 +120,7 @@ export interface IfcGeomResult {
 
 const yieldNow = yieldToMain;   // 【変更 0.3756】K9
 
+// 頂点 (位置・法線・色) と三角形の番号を溜める入れ物。足りなくなれば倍に広げる
 class Writer {
   cap = 1 << 14;
   data = new ArrayBuffer(this.cap * IFC_VERTEX_BYTES);
@@ -218,6 +219,7 @@ export function ifcNormalMatrix(t: ArrayLike<number>): number[] {
 // 2 つ目の形状の取り出しで例外になると、1 つ目の三角形が Writer に残り、次の物の通し番号 (ord) を持って描かれ、選択もいっしょに光った。
 // 三角形の数もバッチと集計で食い違った (0.653 のレビューの X14)。形状と flat mesh は失敗しても必ず手放す
 interface IfcPart { w: Writer; nv: number; ni: number; verts: ArrayBuffer; idx: Uint32Array }
+// IFC の物 1 つの形を三角形にして、不透明か半透明かで分けて溜める
 function addElement(mod: WebIfcMod, model: number, id: number, res: IfcGeomResult, opaque: Writer, trans: Writer, sink: IfcGeomSink) {
   const fm = mod.GetFlatMesh(model, id, true);
   const box: IfcElem['box'] = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];

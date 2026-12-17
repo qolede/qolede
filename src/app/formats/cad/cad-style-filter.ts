@@ -42,6 +42,7 @@ export function ltypeKeyOf(ent: CadEntity, doc: CadDocument): { key: string; nam
   return { key: 'lt:' + lt.toUpperCase(), name: lt };
 }
 
+// 色・線種ごとに図形を隠す (図面の欄の「色・線種」)
 export class CadStyleFilter {
   doc: CadDocument;
   hidden: Record<StyleKind, Set<string>> = { color: new Set(), ltype: new Set() };

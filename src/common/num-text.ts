@@ -81,6 +81,7 @@ export class WsFields {
   private en = new Int32Array(16);
   private n = 0;
   private s = '';
+  // 1 行を数の並びとして読み直す (空白で区切る)
   set(line: string): this {
     this.s = line;
     let n = 0, i = 0;

@@ -27,6 +27,7 @@ export interface JxImage {
 /** 部品の中で止まった (panic・メモリー不足の trap)。呼んだ側は部品を捨てて、次は起こし直す */
 export class JxlTrap extends FormatError {}
 
+// JPEG XL の WebAssembly で画素を読み、RGBA と大きさを返す (落ちたら JxlTrap)
 export function jxlDecodeWith(m: JxlMod, u8: Uint8Array): JxImage {
   let st: number;
   try {

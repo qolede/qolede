@@ -34,6 +34,7 @@ export class Jww25dGl extends Gl3d {
   bufs: { vao: WebGLVertexArrayObject | null; vb: WebGLBuffer | null; cb: WebGLBuffer | null; n: number; name: string }[] = [];
   shown = new Set<string>();
   ortho = false;
+  // 2.5D の線を 3D の場面に置く。範囲は最初に出すレイヤで決める
   constructor(view: HTMLElement, d: Jww25d) {
     let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
     // 範囲は最初に出すレイヤで (隠したレイヤの離れた線で小さくならないように)。出すレイヤが無ければ全部
@@ -128,6 +129,7 @@ export const Jww25dView = {
     b.title = st?.open ? '立体を閉じて元の図に戻る (Esc)' : 'Jw_cad の 2.5D (線の端の高さ・立面の奥行の文字) を立体の線で見る';
   },
   toggle() { const st = Jww25dView.st; if (!st) return; if (st.open) Jww25dView.close(); else Jww25dView.open(); },
+  // 2.5D の表示を開く (ほかの表示を隠して 3D の場面を出す)
   open() {
     const st = Jww25dView.st, host = document.getElementById('view-shp3d');
     if (!st || st.open || !host) return;

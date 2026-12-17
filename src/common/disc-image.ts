@@ -124,6 +124,7 @@ function stripVersionBytes(b: Uint8Array): Uint8Array {
 }
 
 interface IsoRec { lba: number; size: number; flags: number; name: Uint8Array; su: Uint8Array; date?: number; dataOff: number }
+// ISO 9660 のディレクトリの区画から、ファイルとフォルダのレコードを読む
 function isoRecords(dir: Uint8Array, suSkip: number): IsoRec[] {
   const out: IsoRec[] = [];
   let p = 0;
@@ -175,6 +176,7 @@ async function rrInfo(su: Uint8Array, read: Reader): Promise<RrInfo> {
   return r;
 }
 
+// ISO 9660 の中身の一覧を作る (Joliet があれば長い名前を、Rock Ridge の名前も使う)
 async function isoList(read: Reader, pvd: Uint8Array, joliet: Uint8Array | null, limit: number): Promise<DiscList> {
   // 根のレコード (34 バイト) は長さの欄に依らず読む (長さが 34 でない書き手がある)
   const rootOf = (vd: Uint8Array): IsoRec | undefined => {
@@ -301,6 +303,7 @@ interface Udf {
   readBlock(part: number, lbn: number, n?: number): Promise<Uint8Array>;
 }
 
+// UDF の中身の一覧を作る (アンカーからパーティションとファイルの木をたどる)
 async function udfList(read: Reader, size: number, limit: number): Promise<DiscList> {
   // アンカー (AVDP、札 2) は区画 256 か、最後の区画、最後から 256 区画前。ブロックの大きさは 2048 (光ディスク) を先に、512・4096 も見る
   let avdp: Uint8Array | null = null, bs = SECTOR;

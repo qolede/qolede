@@ -43,6 +43,7 @@ function fitCanvas(src: CanvasImageSource, w: number, h: number, px: number) {
 export const SxfRasterView = {
   // 属性の値のファイル名。パスが付いていても、見るのはファイル名だけ (同じフォルダに置く決まり)
   baseName(file: string) { return file.split(/[\\/]/).pop() || file; },
+  // SXF の貼った画像のファイルを、図面と同じフォルダから名前で探す
   find(fileData: FileRec, r: SxfRaster): FileRec | null {
     if (!r.file) return null;
     const dir = fileData.id.slice(0, fileData.id.lastIndexOf('/') + 1);
@@ -80,6 +81,7 @@ export const SxfRasterView = {
     if (h[0] === 0x4D && h[1] === 0x45 && h[2] === 0x54 && h[3] === 0x41) return 'wmf';   // 【追加 0.1362】「METAFILE」の頭を付けた WMF (cad-engine/dcz)
     return '';
   },
+  // 貼った画像を描ける形にする (JPEG・BMP・PNG・GIF はブラウザで、TIFF は自前で読む)
   async decode(file: Blob, stale: () => boolean): Promise<Decoded> {
     if (file.size > SXF_RASTER_FILE_BYTES) throw new Error('ファイルが大きすぎます');
     const kind = SxfRasterView.kindOf(new Uint8Array(await file.slice(0, 4).arrayBuffer()));

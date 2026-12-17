@@ -18,6 +18,7 @@ export interface PathSink {
   closePath(): void;
 }
 
+// 閉じた輪の道筋を Path2D に足していく (Path2D の無い所では描き先に直に書く)
 export class LoopPath {
   /** 足し先。Path2D の無い所では null (そのときは fallback に直に書く) */
   readonly path: Path2D | null;

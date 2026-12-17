@@ -187,6 +187,7 @@ function splitHead(u8: Uint8Array, from: number, to: number): [number, number] {
   }
   return [to, to];
 }
+// メールの見出しの行 (続きの行を前の行につなぐ) を、名前 → 値の並びの表にする
 function parseHeaderBlock(s: string): Map<string, string[]> {
   const h = new Map<string, string[]>();
   const lines = s.split(/\r?\n/);

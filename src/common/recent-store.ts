@@ -65,6 +65,7 @@ export function recentWhen(time: number, now: number = Date.now()): string {
 }
 
 let dbP: Promise<IDBDatabase> | null = null;
+// 最近開いたものを入れる IndexedDB を開く (一度だけ)
 function db(): Promise<IDBDatabase> {
   if (!dbP) {
     dbP = new Promise((res, rej) => {

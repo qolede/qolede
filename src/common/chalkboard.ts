@@ -48,6 +48,7 @@ const yesNo = (v: string) => /^true$/i.test(v) ? 'はい' : /^false$/i.test(v) ?
 // 35 回目のレビューで見本が無く見送った項目を、XMP の書き方 (空の要素は /> で閉じてよい) から採った (36 回目のレビュー R2)
 const RDF_LI = /<rdf:li\b(?:[^>]*[^/>])?(?:\/>|>([\s\S]*?)<\/rdf:li>)/g;
 
+// 写真の XMP から電子小黒板の記入内容 (工事名・工種・測った値など) を読む
 export function boardFromXmp(xmp: string): Board | null {
   const p = prefixOf(xmp, /^https?:\/\/dcpadv\.org\/schema\/[\d.]+\/photoinfo\/?$/i);
   if (!p) return null;

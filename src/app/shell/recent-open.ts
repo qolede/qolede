@@ -112,6 +112,7 @@ export const RecentOpen = {
       sub: e.gone ? '見つかりません。移動・削除されたか、USB メモリなどが外されています。' : (e.title || kindText),
     };
   },
+  // 最近開いたものの 1 行 (開く・名前・日時・消す) を作る
   row(e: RecentEntry): HTMLLIElement {
     const li = document.createElement('li');
     li.dataset.id = e.id;

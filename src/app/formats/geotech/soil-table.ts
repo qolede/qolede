@@ -47,6 +47,7 @@ export function soilVersion(root: Element): number {
 }
 // 【追加 0.695】-1 が決まった意味を持つ項目 (R8.2 付属資料6 の記入方法 (28)〜(32))。表には意味を出す (0.680 のレビューの土質表の算定不能と NP)
 const SENTINEL: Record<string, string> = { D50: '算定不能', D10: '算定不能', 均等係数: '算定不能', 液性限界: 'NP', 塑性限界: 'NP', 塑性指数: 'NP' };
+// 土質試験結果一覧表の XML から見出しと試料ごとの値を読む (-1 などの決まった値は意味の文字に)
 export function readSoilList(root: Element): SoilList {
   const ver = soilVersion(root);
   const title = kid(root, '標題情報');
@@ -154,6 +155,7 @@ function isFlat(e: Element): boolean {
   }
   return true;
 }
+// 要素の並びを、入れ子を「親_子」の列名に平らにした表にする
 function flatTable(list: Element[]) {
   const cols: string[] = [];
   const rows = list.map(e => {
@@ -184,6 +186,7 @@ export const SoilTable = {
     if (/SYSTEM\s+["'][AB]\d{4}_\d{2}\.DTD["']/i.test(head)) return 'sheet';
     return null;
   },
+  // 土質試験の XML を読んで表を出す (一覧表か各試験のデータシートかで分ける)
   show(host: HTMLElement, text: string): string[] {
     SoilTable.dispose();
     host.textContent = '';
@@ -212,6 +215,7 @@ export const SoilTable = {
     }
     return box;
   },
+  // 土質試験結果一覧表を表にする
   list(wrap: HTMLElement, root: Element): string[] {
     const m = readSoilList(root);
     wrap.appendChild(htmlEl('h3', 'sl-title', '土質試験結果一覧表'));
@@ -248,6 +252,7 @@ export const SoilTable = {
     if (comments.length) { wrap.appendChild(htmlEl('h4', 'sl-sec', 'コメント')); for (const s of comments) wrap.appendChild(htmlEl('p', 'sl-note', s)); }
     return m.notes;
   },
+  // 試験のデータシート (標題・位置・各ブロック) を表にする。グラフは表にしない
   sheet(wrap: HTMLElement, root: Element): string[] {
     const title = kid(root, '標題情報');
     const name = val(title, '試験名称') || root.localName.replace(/データシート情報$/, '').replace(/_/g, '・');
@@ -267,6 +272,7 @@ export const SoilTable = {
     if (comments.length) { wrap.appendChild(htmlEl('h4', 'sl-sec', 'コメント')); for (const s of comments) wrap.appendChild(htmlEl('p', 'sl-note', s)); }
     return graphs.n ? ['グラフ ' + graphs.n + ' 件は表にしていません (「整形」の木で値を見られます)'] : [];
   },
+  // データシートの 1 ブロック (見出し・名前と値・表・中のブロック) を書く
   block(parent: HTMLElement, b: SheetBlock, depth: number) {
     if (b.title) parent.appendChild(htmlEl('h4', 'sl-sec sl-d' + Math.min(depth, 3), b.title.replace(/_/g, ' ')));
     if (b.kv.length) {

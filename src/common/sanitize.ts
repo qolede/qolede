@@ -117,6 +117,7 @@
     return t;
   };
 
+  // 要素の中を消毒する (注釈・許さない要素・on で始まる属性・危ない URL を外す)
   function cleanNode(node: Element, doc: Document) {
     let i;
     for (i = node.childNodes.length - 1; i >= 0; i--) {
@@ -197,6 +198,7 @@
     IN_PLACE: true
   };
   let purifier: typeof import('dompurify').default | false | null = null;   // null: まだ調べていない / false: 使えない
+  // DOMPurify が使えれば、許す URL の決まりを付けて用意する (使えなければ false)
   function getPurifier() {
     if (purifier !== null) return purifier;
     purifier = false;
