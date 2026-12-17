@@ -3,6 +3,7 @@ import { TIFF_DECODE_BYTES, TIFF_IFD_PAGES, TIFF_LZW_CODES, TIFF_PIXELS, TIFF_RE
 import { takeResult, withKernels } from '../common/kernels';   // 【追加 0.1598】CCITT・LZW の展開
 import type { KernelsExports, Placed } from '../common/kernels';   // 【追加 0.6345】色の変換
 import { decodeJpeg } from '../common/jpeg-decode';   // 【追加 0.7972】ブラウザーが読めない JPEG (12 ビット・可逆・算術符号・印の無い CMYK)
+import { jxlDecodeWith, JxlTrap, type JxlMod } from '../common/jxl-core';   // 【追加 0.8521】JPEG XL 圧縮 (50002・52546)
 
 /* =====================================================================================
  TiffDecoder — 電子成果品ビューワ内蔵 TIFF デコーダ (外部ライブラリ不要)
@@ -628,7 +629,9 @@ async function decodeIfd(buffer: ArrayBuffer, pg: TiffPage, pageCount: number, p
   // 各ブロックを個別に展開して合成する。
   // 【変更 0.975】旧方式の JPEG (6) は、TIFF のタグ (513〜521) から JPEG の見出しを組み立てて読む (0.974 までは 7 と同じに扱い、ほとんど開けなかった)。
   // 面順次 (PlanarConfiguration 2) の JPEG も読む (Technical Note 2: 面ごとに 1 成分の JPEG)。WebP (50001、libtiff の対応表) も読む
-  if (comp === 7 || comp === 6 || comp === 50001) {
+  // 【追加 0.8521】JPEG XL (50002 = GDAL 3.6〜・imagecodecs、52546 = DNG 1.7) もブロックごとに 1 つの符号なので同じ道で読む
+  if (comp === 7 || comp === 6 || comp === 50001 || isJxl(comp)) {
+    if (isJxl(comp) && planar === 2 && spp > 1) throw new UserError('面順次 (PlanarConfiguration 2) の JPEG XL 圧縮の TIFF には対応していません。');
     // 【変更 0.7972】大きなものも間引いて出す (ブロックごとに展開し、k 画素ごとに 1 画素を拾う。ほかの圧縮の間引きと同じ)。
     //   0.7971 までは「縮めて表示できません」と断っていた。面順次は今までどおり断る
     if (red > 1 && planar === 2 && spp > 1 && comp !== 50001) throw new UserError((comp === 50001 ? 'WebP' : 'JPEG') + ' 圧縮の大きな面順次の TIFF (' + width + '×' + height + ') は、縮めて表示できません。');   // 【追加 0.871】
@@ -818,7 +821,7 @@ async function decodeJpegBlocks(u8all: Uint8Array, tags: TiffTags, width: number
   const jBlockH = jTiled ? jTileH : jRps;
   const jAcross = jTiled ? Math.ceil(width / jTileW) : 1;
   const jTables = comp === 7 ? tags[347] : null;
-  const jPlanar = planar === 2 && spp > 1 && comp !== 50001;
+  const jPlanar = planar === 2 && spp > 1 && comp !== 50001 && !isJxl(comp);
   const jPerPlane = jPlanar ? Math.ceil(jOffs.length / spp) : jOffs.length;
   const jSub = photometric === 6 && tags[530] && tags[530].length >= 2 ? tags[530] : (photometric === 6 ? [2, 2] : [1, 1]);
   const jChromaSmall = jPlanar && photometric === 6;   // 面順次の YCbCr は Cb・Cr の面が間引いた大きさ
@@ -900,6 +903,7 @@ async function decodeJpegBlocks(u8all: Uint8Array, tags: TiffTags, width: number
     let jbytes = job.bytes;
     let mime = 'image/jpeg', jRaw = false, useKernel = false;
     if (comp === 50001) mime = 'image/webp';
+    else if (isJxl(comp)) { /* 下で rust/jxl (jxl-oxide) が読む */ }
     else {
       // 【変更 0.7972】ブラウザで読めない JPEG (12 ビット・可逆) は、rust/kernels の JPEG の復号 (libjpeg-turbo 3.1 を写したもの) で読む
       // (libtiff の 12 ビットの JPEG・JPEGProc 14 と同じく読める。0.7971 までは断っていた)
@@ -925,7 +929,10 @@ async function decodeJpegBlocks(u8all: Uint8Array, tags: TiffTags, width: number
     // 【変更 0.3861】ブラウザーが JPEG を解けなかったとき (DOMException: The source image could not be decoded) は壊れとして伝える。
     //   0.3851 までは全部のブロックがそれで失敗すると「ビューワの不具合かもしれません (TIFFデコードエラー: …)」と出た (59 回目のレビュー)
     // 【追加 0.7972】ブラウザーが読めない JPEG (算術符号など) も、rust/kernels で読み直す
-    if (!useKernel) {
+    if (isJxl(comp)) {
+      try { px = jxlBlockRgba(jbytes, Math.max(width * height, jBlockW * jBlockH)); }
+      catch (e) { jErr = e; if (e instanceof UserError && !jxlInst && !jxlModule) break; continue; }
+    } else if (!useKernel) {
       try { px = await blobToRgbaRaw(new Blob([jbytes as BlobPart], { type: mime })); }
       catch (e) {
         if (mime === 'image/jpeg' && (errName(e) === 'InvalidStateError' || errName(e) === 'EncodingError')) useKernel = true;
@@ -990,6 +997,48 @@ async function decodeJpegBlocks(u8all: Uint8Array, tags: TiffTags, width: number
   // 【追加 0.975】WhiteIsZero (0) の JPEG は白黒を返す (JPEG の中は値をそのまま持つ)
   if (photometric === 0) for (let q0 = 0; q0 < out.length; q0 += 4) { out[q0] = 255 - out[q0]; out[q0 + 1] = 255 - out[q0 + 1]; out[q0 + 2] = 255 - out[q0 + 2]; }
   return out;
+}
+
+// 【追加 0.8521】JPEG XL 圧縮 (50002 は GDAL・imagecodecs、52546 は DNG 1.7。どちらもブロックごとに 1 つの JPEG XL の符号)
+export const isJxl = (comp: number) => comp === 50002 || comp === 52546;
+// JPEG XL の部品 (rust/jxl の jxl-oxide)。本体が組み立てた WebAssembly.Module を Worker が provideJxl で渡す (JPEG XL の TIFF のときだけ)。
+// 起こした部品は使い回し、中で止まったら (JxlTrap) 捨てて次のブロックで起こし直す
+let jxlModule: WebAssembly.Module | null = null;
+let jxlInst: JxlMod | null = null;
+// 本体が Worker に部品を渡すか決めるために、そのページ (縮小版を含む) が JPEG XL 圧縮かを見る。JPEG XL ならページの画素数
+// (待つ時間を決める)、そうでなければ 0 (読めない TIFF も 0。失敗は Worker が知らせる)
+export function jxlPagePixels(buffer: ArrayBuffer, pageIndex: number): number {
+  try {
+    const pages = listPages(buffer);
+    const pg = pages[Math.max(0, Math.min(pages.length - 1, pageIndex))];
+    return pg && [pg, ...(pg.ovr || [])].some((q) => isJxl(t1(q.tags, 259, 1))) ? Math.max(1, pg.width * pg.height) : 0;
+  } catch { return 0; }
+}
+export function provideJxl(m: WebAssembly.Module | null) { if (m && m !== jxlModule) { jxlModule = m; jxlInst = null; } }
+// 1 つのブロックの JPEG XL を読み、blobToRgbaRaw と同じ形 (8 ビットの RGBA) にする。色空間は変えず (decode_raw)、16 ビット・浮動小数点は
+// 0〜255 に縮める。灰色は R = G = B、透明度はそのまま
+function jxlBlockRgba(bytes: Uint8Array, maxPixels: number) {
+  if (bytes.length >= 2 && bytes[0] === 0xFF && bytes[1] === 0x0A && jxlSmallSize(bytes) > maxPixels * 4) throw new FormatError('JPEG XL の寸法が TIFF の寸法と合いません。');
+  if (!jxlInst) {
+    if (!jxlModule) throw new UserError('JPEG XL 圧縮の TIFF を読む部品がありません。');
+    jxlInst = new WebAssembly.Instance(jxlModule, {}).exports as unknown as JxlMod;
+  }
+  try {
+    const r = jxlDecodeWith(jxlInst, bytes, true);   // 色は変えない (sRGB に直さない)
+    return { width: r.width, height: r.height, data: r.rgba };
+  } catch (e) {
+    if (e instanceof JxlTrap) jxlInst = null;
+    throw e;
+  }
+}
+// 符号の頭 (SizeHeader) の小さい形だけ見て画素数を返す (大きい形・箱の形は 0 = 部品に任せる。部品も JXL_WORK_BYTES で断る)
+function jxlSmallSize(b: Uint8Array) {
+  if (b.length < 4) return 0;
+  const v = b[2] | (b[3] << 8);
+  if (!(v & 1)) return 0;
+  const h = (((v >> 1) & 31) + 1) * 8, ratio = (v >> 6) & 7;
+  if (ratio) return 0;
+  return h * (((v >> 9) & 31) + 1) * 8;
 }
 
 // 【追加 0.7972】ブラウザーが読めない JPEG (12 ビット・可逆・算術符号・印の無い CMYK) を rust/kernels の jpeg_decode で読み、
@@ -1222,7 +1271,7 @@ function byPixelRanges(samples: Uint8Array, spp: number, rgbaOut: Uint8Array, n:
 function pageInfo(tags: TiffTags, comp: number, photometric: number, bps: number, spp: number) {
   const COMP: Record<number, string> = {
     1: '無圧縮', 2: 'CCITT 1D (Modified Huffman)', 3: 'CCITT Group 3 (T.4)',
-    4: 'CCITT Group 4 (T.6)', 5: 'LZW', 6: 'JPEG (旧方式)', 7: 'JPEG', 32809: 'ThunderScan', 32766: 'NeXT', 50001: 'WebP',   // 【追加 0.975】
+    4: 'CCITT Group 4 (T.6)', 5: 'LZW', 6: 'JPEG (旧方式)', 7: 'JPEG', 32809: 'ThunderScan', 32766: 'NeXT', 50001: 'WebP', 50002: 'JPEG XL', 52546: 'JPEG XL (DNG)',   // 【追加 0.975】【追加 0.8521】JPEG XL
     8: 'Deflate', 32773: 'PackBits', 32946: 'Deflate'
   };
   const PHOTO: Record<number, string> = { 0: 'WhiteIsZero', 1: 'BlackIsZero', 2: 'RGB', 3: 'パレット', 4: 'マスク', 5: 'CMYK', 6: 'YCbCr', 8: 'CIELab', 9: 'ICCLab' };   // 【変更 0.766】Lab の名前

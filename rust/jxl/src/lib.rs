@@ -40,7 +40,8 @@ fn fail(code: i32, msg: String) -> i32 {   // 失敗の理由を ERR に置き (
     code
 }
 
-fn run(data: &[u8], limit: usize) -> Result<(u32, u32, Vec<u8>), (i32, String)> {   // 復号の本体: 初めのコマを sRGB に描き、RGBA の 8 ビットにして返す。灰・灰 + 透明・RGB は RGBA に広げる
+// 【変更 0.8521】srgb = false は色を変えずに描く (TIFF の JPEG XL 圧縮: 値はデータの値なので、libjxl を使う GDAL と同じく元の色空間のまま読む)
+fn run(data: &[u8], limit: usize, srgb: bool) -> Result<(u32, u32, Vec<u8>), (i32, String)> {   // 復号の本体: 初めのコマを sRGB に描き、RGBA の 8 ビットにして返す。灰・灰 + 透明・RGB は RGBA に広げる
     let tracker = AllocTracker::with_limit(limit);
     let mut img = JxlImage::builder()
         .alloc_tracker(tracker)
@@ -49,8 +50,10 @@ fn run(data: &[u8], limit: usize) -> Result<(u32, u32, Vec<u8>), (i32, String)> 
     if !img.is_loading_done() {   // 途中で終わっているファイルは壊れとする (部分の絵は出さない)
         return Err((BROKEN, "truncated".into()));
     }
-    img.set_cms(jxl_oxide::Moxcms);
-    img.request_color_encoding(EnumColourEncoding::srgb(RenderingIntent::Relative));
+    if srgb {
+        img.set_cms(jxl_oxide::Moxcms);
+        img.request_color_encoding(EnumColourEncoding::srgb(RenderingIntent::Relative));
+    }
     let render = img.render_frame(0).map_err(|e| {   // メモリーの上限を超えた (jxl-oxide の割り当ての失敗) ときだけ「上限を超えた」、ほかは壊れ
         let s = e.to_string();
         (if s.contains("allocation") || s.contains("Out of memory") { TOO_BIG } else { BROKEN }, s)
@@ -82,9 +85,19 @@ fn run(data: &[u8], limit: usize) -> Result<(u32, u32, Vec<u8>), (i32, String)> 
 /// 復号する。戻りは 0 (できた)・1 (壊れている)・2 (上限を超えた)
 #[no_mangle]
 pub unsafe extern "C" fn decode(ptr: *mut u8, n: usize, limit: usize) -> i32 {
+    decode_with(ptr, n, limit, true)
+}
+
+/// 【追加 0.8521】色を変えずに復号する (TIFF の JPEG XL 圧縮のブロック)。戻りは decode と同じ
+#[no_mangle]
+pub unsafe extern "C" fn decode_raw(ptr: *mut u8, n: usize, limit: usize) -> i32 {
+    decode_with(ptr, n, limit, false)
+}
+
+unsafe fn decode_with(ptr: *mut u8, n: usize, limit: usize, srgb: bool) -> i32 {
     release();
     let input = Box::from_raw(core::slice::from_raw_parts_mut(ptr, n));
-    let r = run(&input, limit);
+    let r = run(&input, limit, srgb);
     drop(input);
     match r {
         Ok((w, h, px)) => {
