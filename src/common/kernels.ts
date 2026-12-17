@@ -108,6 +108,20 @@ export interface KernelsExports {
   sxf_str_ptr(): number;
   sxf_str_len(): number;
   sxf_cut_free(): void;
+  // 【追加 0.6702】SXF の第 2 段 (rust/kernels/src/sxf_ap202.rs): AP202 のインスタンスを部品に蓄えて表を作る
+  sxf_store_clear(): void;
+  sxf_store_failed(): number;
+  sxf_ap202_finish(): number;
+  sxf_tab_ptr(): number;
+  sxf_tab_len(): number;
+  sxf_kept(): number;
+  sxf_inst_get(id: number): number;
+  sxf_rec_ptr(): number;
+  sxf_own_ptr(): number;
+  sxf_own_len(): number;
+  sxf_point_of(id: number): number;
+  sxf_axis_of(id: number): number;
+  sxf_axis_angle(): number;
 }
 
 let mod: WebAssembly.Module | null = null;
@@ -125,9 +139,11 @@ export function kernelsModule(): WebAssembly.Module {
   mod = new WebAssembly.Module(base64ToBytes(el.textContent || ''));   // 【変更 0.1611】空白は base64ToBytes が読み飛ばす (0.1610 までは先にも外していた)
   return mod;
 }
+/** 【追加 0.6702】部品が呼ぶ JS の関数。SXF の第 2 段の三角関数は JS の Math と 1 ビットも同じ値にするため JS のものを使う */
+const KERNELS_IMPORTS: WebAssembly.Imports = { env: { js_atan2: Math.atan2, js_sin: Math.sin, js_cos: Math.cos } };
 /** 【追加 0.1596】部品を新しく起こす (メモリーは別。呼んだ側が持ち、要らなくなれば捨てる = JS のごみ集めで放される) */
 export function openKernels(): KernelsExports {
-  return new WebAssembly.Instance(kernelsModule(), {}).exports as unknown as KernelsExports;
+  return new WebAssembly.Instance(kernelsModule(), KERNELS_IMPORTS).exports as unknown as KernelsExports;
 }
 function kernels(): KernelsExports {
   inst ??= openKernels();
