@@ -279,9 +279,12 @@ export const PhotoAuth = {
     const xmp = (tag: string) => { const m = new RegExp('<dcpm:' + tag + '>([^<]*)</dcpm:' + tag + '>').exec(text); return m ? m[1].trim() : ''; };
     const vendor = xmp('vender'), software = xmp('software'), svgHash = xmp('hashCode');
     let doc = null;
+    // 【変更 0.8331】まず下見の文書 (SvgParse.skim: 長い値を空にしたもの。要素の並び・id・XML として読めるかは本当の文書と同じ) で、
+    //   写真レイヤ (dcp_org_img) があるかを見る。無ければ本当の解析をしない (0.8330 までは、開いた SVG ごとに丸ごと解析した)
     try {
-      doc = SvgParse.parse(file, text);
+      doc = SvgParse.skim(file, text);
       if (!doc.documentElement || xmlParserError(doc)) doc = null;
+      else if (PhotoAuth.svgJpeg(doc, 'dcp_org_img')) { doc = SvgParse.parse(file, text); if (!doc.documentElement || xmlParserError(doc)) doc = null; }
     } catch { doc = null; }
     if (!doc) return { status: 'error', svg: true, note: 'SVG (XML) として読めません', software: [vendor, software].filter(Boolean).join(' ') };
     const photo = PhotoAuth.svgJpeg(doc, 'dcp_org_img');
