@@ -111,6 +111,7 @@ export class BaseDwgParser {
   declare classNames: Map<number, string> | undefined;   // 【追加 0.647】クラス番号 → DXF 名   // 【追加 0.580】クラス番号 → 内部の番号
   _attribDepth = 0;   // 【追加 0.760】属性 (ATTRIB) を読んでいる最中の入れ子の深さ
   declare _next: bigint;   // 【追加 0.580】R13〜2000 で、直前に読んだ図形の次の図形
+  _prev = 0n;   // 【追加 0.5661】R13〜2000 で、直前に読んだ図形の前の図形 (鎖が切れたとき後ろからたどる)
   declare _pend: DwgPending | null;
   declare _rasters: SxfRaster[] | undefined;   // 【追加 0.4162】画像 (IMAGE) の本体を探す一覧
   declare _dimStyleCache: Map<bigint, { scale: number; txt: number; gap: number; asz: number; ldrBlk: string | null } | null> | undefined;   // 【追加 0.973】
@@ -914,8 +915,9 @@ export class BaseDwgParser {
     }
     if (v <= 15) {
       this._next = o.selfH + 1n;   // リンクが省略されているときは、次のハンドルが次の図形
+      this._prev = o.selfH - 1n;
       if (!o.noLinks) {
-        hr.readHandle();   // 前
+        this._prev = DwgHelpers.resolveHandle(hr.readHandle(), o.selfH);   // 前
         this._next = DwgHelpers.resolveHandle(hr.readHandle(), o.selfH);
       }
     }
@@ -1083,16 +1085,37 @@ export class BaseDwgParser {
   // -------------------------------------------------------------------------------------------------
   // 【追加 0.580】R2004 以降はブロック・ポリライン・属性の中身がハンドルの列で並ぶ。R13〜R2000 は最初と最後だけが書かれ、
   // 途中は図形ごとの「次」でたどる (ezdwg の CHANGELOG の注意書き: 最初・最後と次の参照でたどる)
+  // 【修正 0.5661】鎖が最後の図形に届く前に切れたら (壊れた図形が「次」を読めなかった・ありえない所を指した)、最後の図形から「前」の参照で
+  // 逆にたどり、まだ読んでいない図形を前から順に読む。0.5651 までは切れた所で止まり、1 バイト壊れただけで後ろの図形がすべて黙って消えた
+  // (見本の R2000 の 3 万 6 千図形の図面で、1 バイトの書き換えで 2 万 7 千、8 バイトで 1 万 5 千に減った)。読み込みの記録に 1 行出す
   walkChain(first: bigint, last: bigint, visit: (h: bigint) => void) {
     const seen = new Set<bigint>();
     let cur = first;
     while (cur && !seen.has(cur) && this.objectMap.has(cur)) {
       seen.add(cur);
       visit(cur);
-      if (cur === last) break;
+      if (cur === last) return;
       cur = this._next;
-      if (!cur) break;
     }
+    if (!last || seen.has(last) || !this.objectMap.has(last)) {
+      if (first && last) ParseWarn.skip('BaseDwgParser.walkChain', new Error('図形の鎖が途中で切れた。後ろの図形は読めない'));
+      return;
+    }
+    const tail: bigint[] = [];
+    for (let h = last; h && !seen.has(h) && this.objectMap.has(h) && tail.length < CAD_EXPAND_DOC_ENTITIES; h = this._prevOf(h)) {
+      seen.add(h);
+      tail.push(h);
+    }
+    ParseWarn.skip('BaseDwgParser.walkChain', new Error('図形の鎖が途中で切れた。後ろから ' + tail.length + ' 個たどって読んだ'));
+    for (let i = tail.length - 1; i >= 0; i--) visit(tail[i]);
+  }
+  /** 【追加 0.5661】図形の「前」の参照だけを読む (図形は作らない)。読めなければ 0 */
+  _prevOf(h: bigint): bigint {
+    try {
+      this._prev = 0n;
+      this._commonHandles(this._openEntity(this.objectMap.get(h)));
+      return this._prev;
+    } catch { return 0n; }
   }
   // -------------------------------------------------------------------------------------------------
   _ownedHandles(hr: DwgBitReader, selfH: bigint, owned: number): bigint[] | null {
