@@ -667,6 +667,7 @@
       /* 【追加 0.247】一太郎文書 (本文だけを A4 縦に仮に組む) */
       .jtd-page .ofd-p { line-height: 1.8; }
       .jtd-page rt { font-size: 0.5em; }
+      .jtd-page ruby { ruby-align: space-between; } .jtd-page rt { ruby-align: space-around; }   /* 【追加 0.7131】読みが親文字より長いとき、一太郎は親文字を両端に寄せて読みの幅に広げる (OpenJTD/corpus の一太郎 2026 の文書と PDF、rb15-half・rb15-over)。読みの方は今までどおり (短いとき親文字の上に均等) */
       .ofd-doc > .jtd-note { max-width: 794px; box-sizing: border-box; margin: 0; }
       /* 【追加 0.249】一太郎文書の表 (セルの区切りだけを細い線で示す) と枠の文字の見出し */
       .jtd-page .jtd-tbl { border-collapse: collapse; margin: 2pt 0; max-width: 100%; }

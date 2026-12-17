@@ -129,6 +129,7 @@ This document lists the specifications, libraries, code and data that Qolédé u
 | [dxf-viewer](https://github.com/yamagame/dxf-viewer) | MIT | 図面で測るときの交点に吸い付く操作・線を押して画層を出す操作・符号つきの ΔX・ΔY と続けて測る操作 | 操作の考え方だけを参考にして自前で書いた (`src/cad-engine/cad-pick.ts`・`src/app/formats/cad/cad-tools.ts`。コードは写していない。0.1351 から) |
 | [OpenJTD rjtd と形式資料](https://github.com/OpenJTD/rjtd) | Apache-2.0 | 一太郎文書の構造 | 読み取りの移植元の資料 (`src/office-core/jtd.ts`) |
 | [tika-jtd](https://github.com/KHiyowa/tika-jtd) | Apache-2.0 | 一太郎文書の本文の取り出し | 参考 |
+| [OpenJTD corpus](https://github.com/OpenJTD/corpus) | Apache-2.0 | 一太郎 2026 で作ったルビの見本 (rb15) とその PDF | 読みが親文字より長いときの親文字の揃えを確かめた (0.7131、`src/styles/30-viewers.css`。見本は同梱していない) |
 | [ezdgn](https://github.com/monozukuri-ai/ezdgn) | MIT | MicroStation DGN の形式の決まり | 文書とソースで確かめて自前で書いた (コードは同梱していない) |
 | [ezdwf](https://github.com/monozukuri-ai/ezdwf) | MIT | DWF・DWFx の形式の決まり | ソースで確かめて自前で書いた (コードは同梱していない) |
 | [ezsxf](https://github.com/monozukuri-ai/ezsxf) | MIT | SXF の表題欄の属性・注記の項目の並び | 文書とソースで確かめて自前で書いた (コードは転載していない) |
