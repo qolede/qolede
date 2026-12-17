@@ -46,9 +46,10 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
   // 【追加 0.275】縦書き (/DocumentViewStyles の 1002 のマスク 3 のビット 4)。本文を右から左へ縦に組む (CSS の vertical-rl)。
   // 1 行の字数は縦の字数 (本文の高さ ÷ 字数が字送り)、行数は横に並ぶ行の数 (本文の幅 ÷ 行数が行送り)。
   // 縦書きでは表の罫線・画像の重ね合わせは使わない (画像・図形は本文の後ろにまとめる)。段組は 0.1201 から (下の vCols)。
-  // 表のある縦書きの文書は、表を縦に組めないので、これまでどおり横書きで組む (ある文書 の 15 行の原稿の枠などが
-  // 1 行ずつ別の用紙に分かれてしまった)
-  const vert = !!(ps?.vertical && fm && !fm.blocks.some(b => b.type === 'table'));
+  // 【変更 0.6902】表のある縦書きの文書も縦に組む。表は縦書きの本文の中で 90 度回る (一太郎と同じく、行が右から左へ並び、
+  // セルの位置は上から測る。CSS の縦書きの表がそのとおりに組む)。0.275〜0.6901 は表を縦に組めず、表のある縦書きの文書を横書きで組んだ
+  // (一太郎の PDF と比べると、席次表・組織人員表などの 4 文書が横書きになっていた)
+  const vert = !!(ps?.vertical && fm);
   const innerH = paperH - padT - padB;
   // 【追加 0.1201】縦書きの段組。段は用紙の上から下へ積み、各段の中で行を右から左へ並べる (0.1200 までは 1 段で組み、1 行が本文の高さ
   // いっぱいに伸びた)。段数が 1002 に無く本文の先頭の 0020 レコードにだけある文書 (vMark) は、その段数を使い、1 段の行の字数は、段の長さを
@@ -77,8 +78,9 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
   // 【追加 0.261】段落ごとの行送り (改行幅) と、表・罫線の字の格子。標準の行送り = (用紙の高さ − 上下の余白) ÷ 行数 (mm)、
   // 1 字 = 本文の幅 ÷ 1 行の字数、格子の 1 単位 = 1 字の 1/4。格子で表が本文の幅より 2 字を超えて広いときは縮める (ezpz の layout.rs)
   const pitchMm = !ps ? 0 : (vert ? ps.paperMm[0] - ps.marginsMm[2] - ps.marginsMm[3] : ps.paperMm[1] - ps.marginsMm[0] - ps.marginsMm[1]) / ps.linesPerPage;   // 【変更 0.275】縦書きは横に並ぶ
-  const cellPx = ps ? colW / ps.charsPerLine : 0;   // 【変更 0.273】段の幅
-  const gridUnit = (units: number) => (units * cellPx / 4 > colW + cellPx * 2 ? (colW + cellPx * 2) / units : cellPx / 4);
+  const lineW = vert ? textWMm * MM : colW;   // 【追加 0.6902】1 行の長さ (px)。縦書きは本文の高さ
+  const cellPx = ps ? lineW / ps.charsPerLine : 0;   // 【変更 0.273】段の幅
+  const gridUnit = (units: number) => (units * cellPx / 4 > lineW + cellPx * 2 ? (lineW + cellPx * 2) / units : cellPx / 4);
   const feedMm = (f: JtdxFeed | null | undefined) => {
     if (!f || !ps) return null;
     const n = pitchMm;
@@ -520,7 +522,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
       // タブの桁は、広げた幅のぶん進める
       if (r.fit && !r.ruby && r.text.trim()) {
         const fitEl = htmlEl('span', 'jtd-fit'), fitMm = r.fit * 0.6 * 25.4 / 72;   // 【変更 0.3411】名前を fw から fitEl に (外の fw (折返しの行送り) を隠していた。コードレビュー 0.2905 の N-2)
-        fitEl.style.width = fitMm.toFixed(2) + 'mm';
+        fitEl.style[vert ? 'height' : 'width'] = fitMm.toFixed(2) + 'mm';   // 【変更 0.6902】縦書きは高さ (行の向き)
         fitEl.appendChild(node);
         node = fitEl;
         if (tabPitch) { const d = fitMm - cols(r.text) * tabPitch / 2; xMm += d; col += Math.round(d / (tabPitch / 2)); }
@@ -560,9 +562,11 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
     const unit = gridUnit(Math.max(right, 1));   // 【追加 0.261】
     const make = () => {
       const tb = htmlEl('table', 'jtd-ftbl'), cg = htmlEl('colgroup');
-      tb.style.width = (total * unit).toFixed(1) + 'px';   // 【追加 0.261】格子のとおりの幅と左の位置
-      tb.style.marginLeft = (first * unit).toFixed(1) + 'px';
-      for (let i = 0; i + 1 < edges.length; i++) { const c = htmlEl('col'); c.style.width = ((edges[i + 1] - edges[i]) / total * 100).toFixed(2) + '%'; cg.appendChild(c); }
+      // 【追加 0.261】格子のとおりの幅と左の位置。【変更 0.6902】縦書きでは高さと上の位置 (行の向きの大きさ)
+      tb.style[vert ? 'height' : 'width'] = (total * unit).toFixed(1) + 'px';
+      if (vert) tb.style.width = 'auto';   // 【追加 0.6902】CSS の width: 100% (横書きの幅) を使わない
+      tb.style[vert ? 'marginTop' : 'marginLeft'] = (first * unit).toFixed(1) + 'px';
+      for (let i = 0; i + 1 < edges.length; i++) { const c = htmlEl('col'); c.style[vert ? 'height' : 'width'] = ((edges[i + 1] - edges[i]) / total * 100).toFixed(2) + '%'; cg.appendChild(c); }
       tb.appendChild(cg);
       return tb;
     };
@@ -571,7 +575,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
       const tr: JtdRuledEl = htmlEl('tr', r.ruled ? 'ruled' : null);
       // 【追加 0.261】行の高さはその行の改行幅 (無ければ標準の行送り) より低くしない。罫線は drawRules で引く
       const rh = feedMm(r.feed);
-      tr.style.height = (rh !== null ? rh : pitchMm).toFixed(2) + 'mm';
+      tr.style[vert ? 'width' : 'height'] = (rh !== null ? rh : pitchMm).toFixed(2) + 'mm';   // 【変更 0.6902】縦書きは行の幅
       if (r.lines) { tr.classList.add('jtd-ruled'); tr._jtdRow = r; tr._jtdUnit = unit; }
       let at = 0;
       r.cells.forEach((c, ci) => {
@@ -858,17 +862,19 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
     if (!trs.some(tr => [...tr.children].some(td => (td as JtdCellEl)._jtdCell?.up))) return;
     // 結合できるのは、高さが改行幅のとおり (中身で伸びていない) の行だけ。伸びた行を rowspan に入れると、Chrome がセルの高さを
     // 行に配り直して、後ろの行の位置がずれる (0.1026 の試しで kensa の 5 枚目が 0.5px ずれた)
-    const th = table.offsetHeight, z = th > 0 ? table.getBoundingClientRect().height / th : 0;
+    // 【変更 0.6902】縦書きの表は、行の大きさが幅 (行が右から左へ並ぶ)
+    const side = vert ? 'width' : 'height';
+    const th = vert ? table.offsetWidth : table.offsetHeight, z = th > 0 ? table.getBoundingClientRect()[side] / th : 0;
     const fits = trs.map(tr => {
       if (!z) return true;
-      const mm = parseFloat(tr.style.height);
-      return /mm$/.test(tr.style.height) && Math.abs(tr.getBoundingClientRect().height / z - mm * 96 / 25.4) < 0.5;
+      const mm = parseFloat(tr.style[side]);
+      return /mm$/.test(tr.style[side]) && Math.abs(tr.getBoundingClientRect()[side] / z - mm * 96 / 25.4) < 0.5;
     });
     const open = new Map<JtdxCell, { td: JtdCellEl; n: number; shade: string | null }>();
     const wrap = (td: HTMLElement, tr: HTMLElement) => {
       const box = htmlEl('div', 'jtd-vpart');
       while (td.firstChild) box.appendChild(td.firstChild);
-      box.style.height = tr.style.height;
+      box.style[side] = tr.style[side];
       return box;
     };
     trs.forEach((tr, i) => {
@@ -965,17 +971,25 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
       for (const el of els) {
         const L = el._jtdRow?.lines, u = el._jtdUnit;
         if (!L || !u) continue;
-        let top = 0;
-        for (let e: HTMLElement = el; e && e !== pg.el; e = e.offsetParent as HTMLElement) top += e.offsetTop;
-        const bottom = top + el.offsetHeight, mid = (top + bottom) / 2;
-        const ox = leftOf(el, pg.el);   // 【変更 0.273】段組なら段の左端から
+        let top = 0, left = 0;
+        for (let e: HTMLElement = el; e && e !== pg.el; e = e.offsetParent as HTMLElement) { top += e.offsetTop; left += e.offsetLeft; }
+        // 【追加 0.6902】縦書きの表の行は、行の上 = 右の辺、行の下 = 左の辺、格子の位置 = 本文の上端からの距離。
+        // add2 (格子の位置, 行の向きの位置, 格子の位置, 行の向きの位置) を、横書きはそのまま、縦書きは x と y を入れ替えて引く
+        const vb = vert ? el.closest<HTMLElement>('.jtd-vbody') : null;
+        let top0 = 0, bottom = 0, ox = 0;
+        if (vb) {
+          top0 = left + el.offsetWidth; bottom = left;
+          for (let e: HTMLElement = vb; e && e !== pg.el; e = e.offsetParent as HTMLElement) ox += e.offsetTop;
+        } else { top0 = top; bottom = top + el.offsetHeight; ox = leftOf(el, pg.el); }   // 【変更 0.273】段組なら段の左端から
+        const mid = (top0 + bottom) / 2;
         const x = (g: number) => ox + g * u;
+        const add2 = (g1: number, r1: number, g2: number, r2: number, k: number, c?: string | null) => (vb ? add(r1, g1, r2, g2, k, c) : add(g1, r1, g2, r2, k, c));
         for (const [g, up, down, ku, kd, cu, cd] of L.verticals) {
-          if (up && down && (ku !== kd || (cu || null) !== (cd || null))) { add(x(g), top, x(g), mid, ku, cu); add(x(g), mid, x(g), bottom, kd, cd); }
-          else add(x(g), up ? top : mid, x(g), down ? bottom : mid, up ? ku : kd, up ? cu : cd);
+          if (up && down && (ku !== kd || (cu || null) !== (cd || null))) { add2(x(g), top0, x(g), mid, ku, cu); add2(x(g), mid, x(g), bottom, kd, cd); }
+          else add2(x(g), up ? top0 : mid, x(g), down ? bottom : mid, up ? ku : kd, up ? cu : cd);
         }
-        for (const [a, b, k, c] of L.below) add(x(a), bottom, x(b), bottom, k, c);
-        for (const [a, b, k, c] of L.middle) add(x(a), mid, x(b), mid, k, c);
+        for (const [a, b, k, c] of L.below) add2(x(a), bottom, x(b), bottom, k, c);
+        for (const [a, b, k, c] of L.middle) add2(x(a), mid, x(b), mid, k, c);
       }
       if (svg.firstChild) pg.el.appendChild(svg);
     }
@@ -1045,8 +1059,8 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
   };
   newPage();
   // 【変更 0.400】途中で止めたときも、組めた用紙の罫線は引く。縮小画像は 1 枚目だけ組んで止めるので、0.399 までは罫線が無かった
-  if (!await (fm ? fFlow(fm.blocks) : flow(model.blocks))) { if (fm && !vert && !urls?.closed) drawRules(); return pages; }   // 【変更 0.260】書式付きで読めたときはその組み方
-  if (fm && !vert) drawRules();   // 【変更 0.275】縦書きの罫線はまだ引かない   // 【追加 0.261】罫線 (本文を組み終えてから。後ろにまとめる枠・画像は前の用紙を動かさない)
+  if (!await (fm ? fFlow(fm.blocks) : flow(model.blocks))) { if (fm && !urls?.closed) drawRules(); return pages; }   // 【変更 0.260】書式付きで読めたときはその組み方
+  if (fm) drawRules();   // 【変更 0.6902】縦書きの罫線も引く (0.275〜0.6901 は引かなかった)   // 【追加 0.261】罫線 (本文を組み終えてから。後ろにまとめる枠・画像は前の用紙を動かさない)
   // 【追加 0.267】ページ番号。文書にページ番号の指定 (/DocumentViewStyles の 3106) があるときだけ、本文の用紙に 1 から振る。
   // 位置は横の中央、用紙の下端から指定の距離 (sample は 18mm)。後ろにまとめる枠・画像の用紙には振らない (一太郎には無い用紙)
   // 【変更 0.273】1 枚目の番号は文書の開始ページ番号 (/DocumentViewStyles の 1002)。1 に満たない番号は出さない
