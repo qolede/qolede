@@ -16,7 +16,6 @@ const LEFT: Record<string, number> = {
   'app/formats/cad/cad-renderer.ts': 2,
   'app/shell/thumbnails.ts': 7,
   'app/formats/pdf/pdf-view.ts': 1,
-  'app/shell/image-hold.ts': 1,
   'app/formats/office/office-view.ts': 1,
   'app/delivery/ref-strip.ts': 2,
   'app/shell/show-preview.ts': 1,
