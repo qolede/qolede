@@ -4,7 +4,7 @@
 import { describe, expect, test } from 'vitest';
 import zlib from 'node:zlib';
 import fs from 'node:fs';
-import { decodeJpeg } from '../../src/app/formats/image/jpeg-decode';
+import { decodeJpeg } from '../../src/common/jpeg-decode';
 import { inflateRaw } from '../../src/cad-engine/inflate-raw';
 import { inflate64 } from '../../src/common/inflate64';
 import { lh1Decode, lh5Decode } from '../../src/common/lh5';

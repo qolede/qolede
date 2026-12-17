@@ -4,7 +4,7 @@
 import { describe, expect, test } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
-import { decodeJpeg } from '../../src/app/formats/image/jpeg-decode';
+import { decodeJpeg } from '../../src/common/jpeg-decode';
 import { decodeJpeg as decodeTs } from './ref/jpeg-decode-ts';
 
 const N = Number(process.env.KERNELS_FUZZ || 1500);

@@ -1,4 +1,4 @@
-// 【追加 0.1503】JPEG の予備の復号 (TypeScript、src/app/formats/image/jpeg-decode.ts) の試験。
+// 【追加 0.1503】JPEG の予備の復号 (TypeScript、src/common/jpeg-decode.ts) の試験。
 // ・可逆 JPEG は、この試験の中の小さな書き手で作って、元の画素に戻ることを見る (予測 1〜7・2〜16 ビット・点変換・リスタート・間引き)。
 // ・算術符号・プログレッシブ・12 ビットは、libjpeg-turbo の試験の画像を試験のときに取ってきて (リポジトリに入れない)、
 //   8 ビットは開発用の @cornerstonejs/codec-libjpeg-turbo-8bit (libjpeg-turbo の WASM、0.1502 まで同梱していた) とバイト単位で比べる。
@@ -11,8 +11,8 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { decodeJpeg } from '../../src/app/formats/image/jpeg-decode';
-import type { JpegImage } from '../../src/app/formats/image/jpeg-decode';
+import { decodeJpeg } from '../../src/common/jpeg-decode';
+import type { JpegImage } from '../../src/common/jpeg-decode';
 import { to8bit } from '../../src/app/formats/image/jpeg-fallback';
 import { FormatError } from '../../src/common/errors';
 

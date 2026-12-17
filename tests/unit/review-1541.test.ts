@@ -5,7 +5,7 @@ import crypto from 'node:crypto';
 import { deflateRawSync, inflateRawSync } from 'node:zlib';
 import { describe, expect, test } from 'vitest';
 import { inflateRaw } from '../../src/cad-engine/inflate-raw';
-import { decodeJpeg } from '../../src/app/formats/image/jpeg-decode';
+import { decodeJpeg } from '../../src/common/jpeg-decode';
 
 const EMPTY = new Uint8Array(0);
 const sha = (b: Uint8Array) => crypto.createHash('sha256').update(b).digest('hex');
