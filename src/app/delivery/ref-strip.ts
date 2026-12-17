@@ -86,7 +86,7 @@ export const RefStrip = {
     RefStrip.body = RefStrip.el.querySelector<HTMLElement>('.rs-body');
     RefStrip.openN = RefStrip.el.querySelector<HTMLElement>('.rs-open-n');
     let v = null;
-    try { v = localStorage.getItem(RefStrip.KEY); } catch (e) {}
+    try { v = localStorage.getItem(RefStrip.KEY); } catch {}
     RefStrip.collapsed = (v === '1');
     must(RefStrip.el.querySelector<HTMLElement>('.rs-toggle'), '関連の帯の「畳む」').onclick = (e) => {
       e.stopPropagation();
@@ -243,7 +243,7 @@ export const RefStrip = {
   },
   setCollapsed(v: boolean) {
     RefStrip.collapsed = !!v;
-    try { localStorage.setItem(RefStrip.KEY, RefStrip.collapsed ? '1' : '0'); } catch (e) {}
+    try { localStorage.setItem(RefStrip.KEY, RefStrip.collapsed ? '1' : '0'); } catch {}
     RefStrip.closeMenu(false);
     RefStrip.apply();
     if (RefStrip.expanded) {

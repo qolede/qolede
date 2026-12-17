@@ -74,7 +74,7 @@ describe('移した出口の結果は、移す前と同じ', () => {
     document.body.appendChild(sel);
     Object.assign(PageBar as any, { el: document.createElement('div'), _built: null });
     (PageBar as any).src = { count: () => 3, index: () => 1, label: (i: number) => (i === 0 ? EVIL : i === 1 ? 2 : 'c&c'), go() {} };
-    try { PageBar.update(); } catch (e) { /* 選択肢を作った後の部品はこの試験では見ない */ }
+    try { PageBar.update(); } catch { /* 選択肢を作った後の部品はこの試験では見ない */ }
     expect(sel.innerHTML).toMatchSnapshot();
     sel.remove();
   });

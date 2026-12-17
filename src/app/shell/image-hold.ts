@@ -38,7 +38,7 @@ export const ImageHold = {
   async show(url: string, stale: () => boolean) {
     const pre = new Image();
     pre.src = url;
-    try { await pre.decode(); } catch (e) {}   // 読めない画像も、今までどおり <img> に入れて壊れた印を出す
+    try { await pre.decode(); } catch {}   // 読めない画像も、今までどおり <img> に入れて壊れた印を出す
     if (stale()) { pre.src = ''; return false; }
     ImageHold.el.src = url;
     ImageHold.el.style.display = 'block';

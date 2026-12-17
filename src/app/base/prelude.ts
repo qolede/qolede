@@ -33,7 +33,7 @@ export function pressable(t: EventTarget | null): boolean {
   if (!el || typeof el.closest !== 'function') return false;
   const p = el.closest('button, a[href], summary, [role="button"], [role="link"], [role="menuitem"], [role="menuitemcheckbox"], [role="tab"]');
   if (!p || p !== el) return false;
-  try { return el.matches(':focus-visible'); } catch (e) { return false; }
+  try { return el.matches(':focus-visible'); } catch { return false; }
 }
 export function pageEl<T extends HTMLElement = HTMLElement>(id: string): T {
   const el = document.getElementById(id);

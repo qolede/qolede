@@ -652,7 +652,7 @@ const TiffPane = {
     if (file.size > BigFile.limitOf('tiff', file)) return false;   // 【変更 0.2871】「開く」を押したものは TIFF_FILE_MAX_BYTES まで
     const my = ++TiffPane.seq;   // 【追加 0.825】
     let buffer: ArrayBuffer;
-    try { buffer = await file.arrayBuffer(); } catch (e) { return false; }
+    try { buffer = await file.arrayBuffer(); } catch { return false; }
     if (isPreviewStale(token)) return true;   // 別のファイルへ移った (何もしない)
     if (my !== TiffPane.seq) return true;   // 【追加 0.825】もっと新しいページの頼みが来ている (そちらが描く)
     // 白黒の CCITT は、自前の上限 (1 億 2000 万画素) を超えても包む (原寸の絵を作らないので。A0・600 dpi まで)
@@ -667,7 +667,7 @@ const TiffPane = {
     if (!w.ccitt && px > TIFF_PIXELS && px > limit && px <= TIFF_REDUCE_PIXELS) return false;
     if (!w.ccitt && px > TIFF_PIXELS && px > limit) {
       let gb = 0;
-      try { gb = Number((navigator as any).deviceMemory) || 0; } catch (e) { gb = 0; }
+      try { gb = Number((navigator as any).deviceMemory) || 0; } catch { gb = 0; }
       // 【修正 0.760】残していた前の写真と「読み込み中」の札も片付ける (0.759 までは残ったままだった)
       ImageHold.endHold(); viewImageEl.removeAttribute('src'); viewImageEl.style.display = 'none';
       showUnsupported('TIFF画像を表示できませんでした。画像が大きすぎます (' + w.width + '×' + w.height + '、約 ' + (px / 1e8).toFixed(2) +

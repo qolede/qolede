@@ -51,7 +51,7 @@ export const FileOrder = {
     FileOrder.exifState = 'none';
     FileOrder.gen++;
     FileOrder.mode = FileOrder.initialMode(meta);
-    try { localStorage.removeItem(FileOrder.KEY); } catch (e) { /* 0.949 までの保存を片付ける。できない環境でも表示には関係しない */ }
+    try { localStorage.removeItem(FileOrder.KEY); } catch { /* 0.949 までの保存を片付ける。できない環境でも表示には関係しない */ }
     if (FileOrder.mode === 'date-desc' || FileOrder.mode === 'date-asc') void FileOrder.ensureExif();
     FileOrder.syncUi();
   },
@@ -119,7 +119,7 @@ export const FileOrder = {
             const u8 = new Uint8Array(await f.slice(0, FileOrder.EXIF_HEAD).arrayBuffer());
             t = exifTimeOfDay(FileOrder.exifReader!(u8));
           }
-        } catch (e) { t = null; }   // 読めない写真は時刻なし
+        } catch { t = null; }   // 読めない写真は時刻なし
         m.exifTime = t;
         if (t) found++;
       }

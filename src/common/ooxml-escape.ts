@@ -10,5 +10,5 @@ export function resolvePart(base: string, target: string): string {
   const t = target.replaceAll('\\', '/').split('#')[0];
   const segs = t.startsWith('/') ? [] : base.split('/').slice(0, -1);
   for (const x of t.replace(/^\/+/, '').split('/')) { if (x === '..') segs.pop(); else if (x && x !== '.') segs.push(x); }
-  return segs.map(x => { try { return decodeURIComponent(x); } catch (e) { return x; } }).join('/');
+  return segs.map(x => { try { return decodeURIComponent(x); } catch { return x; } }).join('/');
 }

@@ -177,7 +177,7 @@ try {
         const x = c.getContext('2d'); x.drawImage(src, 0, 0, 64, 64);
         const d = x.getImageData(0, 0, 64, 64).data;
         for (let i = 0; i < d.length; i += 4) if (d[i] < 235 || d[i + 1] < 235 || d[i + 2] < 235) n++;
-      } catch (e) { n = -1; }
+      } catch { n = -1; }
       out.push({ name: (g.querySelector('.gallery-name') || g).textContent.trim(), n });
     }
     return out;

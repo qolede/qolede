@@ -110,7 +110,7 @@ export async function parseCadInWorker(file: File, timeoutMs = 30000, slot: stri
   // 【追加 0.972】Shapefile の索引 (.shx)。読めなければ使わない (本体を頭から順に読む)
   let shx: ArrayBuffer | undefined;
   // 【変更 0.977】本体から見て多すぎる分は読まない (shxOffsets が「大きすぎる」と知らせる)
-  if (shxFile && ext === 'shp') { try { shx = await shxFile.slice(0, shxMaxBytes(buffer.byteLength) + 8).arrayBuffer(); } catch (e) { shx = undefined; } }
+  if (shxFile && ext === 'shp') { try { shx = await shxFile.slice(0, shxMaxBytes(buffer.byteLength) + 8).arrayBuffer(); } catch { shx = undefined; } }
   if (aborted) { release(); throw abortError(); }
   const job = new Promise<CadDocument>((resolve, reject) => {
     {

@@ -22,7 +22,7 @@ const inked = (page) => page.evaluate(() => {
   for (const cv of document.querySelectorAll('#view-office canvas')) {
     if (!cv.width || !cv.height) continue;
     let d = null;
-    try { d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data; } catch (e) { d = null; }
+    try { d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data; } catch { d = null; }
     if (!d) continue;
     for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 0 && (d[i] < 200 || d[i + 1] < 200 || d[i + 2] < 200)) n++;
   }

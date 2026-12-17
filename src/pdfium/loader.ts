@@ -74,7 +74,7 @@ interface PdfiumParts { script: string; wasm: Uint8Array; font: Uint8Array | nul
     if (wait > 0) { idleTimer = setTimeout(idleCheck, wait); return; }
     const gen = generation;
     let bytes = 0;
-    try { bytes = (await call('mem', {})).bytes || 0; } catch (e) { return; }   // 【変更 0.1564】as any を外した
+    try { bytes = (await call('mem', {})).bytes || 0; } catch { return; }   // 【変更 0.1564】as any を外した
     if (gen !== generation || !isIdle() || Date.now() - lastUse < IDLE_MS) return;
     if (bytes > IDLE_BYTES) reset(new Error('PDF の描画エンジンを休ませました。'));
   }
@@ -186,7 +186,7 @@ interface PdfiumParts { script: string; wasm: Uint8Array; font: Uint8Array | nul
             const g = generation, id = r.doc;
             call('close', { doc: id }).catch(() => {}).then(() => { if (g === generation) docKeys.delete(id); });
           }
-        } catch (e) { d._gen = -1; }
+        } catch { d._gen = -1; }
       }
       for (const q of rest) {
         if (q.cmd === 'close' || q.cmd === 'cancel') { q.resolve({}); continue; }
@@ -255,7 +255,7 @@ interface PdfiumParts { script: string; wasm: Uint8Array; font: Uint8Array | nul
         // 【変更 0.212】古い番号の控えは閉じ終えたら消す。0.211 までは残り、文書を閉じた後も
         // PDF の中身を Worker を作り直すまで握っていた (コードレビュー_0209 の M7)。
         call('close', { doc: old }).catch(() => {}).then(() => { if (g === generation) docKeys.delete(old); });
-      } catch (e) {}
+      } catch {}
     }
   }
 
@@ -286,7 +286,7 @@ interface PdfiumParts { script: string; wasm: Uint8Array; font: Uint8Array | nul
     return parts;
   }
   function reset(error: Error) {
-    if (worker) { try { worker.terminate(); } catch (e) {} }
+    if (worker) { try { worker.terminate(); } catch {} }
     worker = null;
     ready = null;
     generation++;
@@ -501,7 +501,7 @@ interface PdfiumParts { script: string; wasm: Uint8Array; font: Uint8Array | nul
       this._data = null;
       if (this._gen === generation && worker) {
         const id = this._id, gen = this._gen;
-        try { await call('close', { doc: id }); } catch (e) {}
+        try { await call('close', { doc: id }); } catch {}
         if (gen === generation) docKeys.delete(id);
       }
       if (worker) touch();

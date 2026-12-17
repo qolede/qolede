@@ -78,7 +78,7 @@ describe('CAD-02 DWG R2004: 同じページを並べた区画は 1 度だけ読�
     dv.setInt32(pos, N, true); pos += 4; dv.setInt32(pos, dec, true); pos += 8; dv.setInt32(pos, 2, true); pos += 12;
     map.set(new TextEncoder().encode('AcDb:AcDbObjects'), pos); pos += 64;
     for (let i = 0; i < N; i++) { dv.setInt32(pos, 1, true); dv.setInt32(pos + 4, L, true); pos += 16; }
-    try { p.readDataSectionMap(map); } catch (e) { /* 後ろの読みで止まってもよい */ }
+    try { p.readDataSectionMap(map); } catch { /* 後ろの読みで止まってもよい */ }
     expect(p.objectsData.length).toBe(dec);   // 0.946 までは 6 ページ分
   });
   test('見つからないページは形式の誤り (TypeError ではない)', () => {

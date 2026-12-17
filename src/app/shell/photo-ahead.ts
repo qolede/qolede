@@ -38,7 +38,7 @@ export const PhotoAhead = {
       PhotoAhead.timer = 0;
       if (AppState.previewToken !== token || document.hidden) return;
       let i = -1;
-      try { i = PhotoAhead.neighbor(PhotoAhead.dir); } catch (e) { i = -1; }
+      try { i = PhotoAhead.neighbor(PhotoAhead.dir); } catch { i = -1; }
       const fd = i >= 0 ? AppState.files[i] : undefined;
       if (!PhotoAhead.eligible(fd)) { PhotoAhead.drop(); return; }
       if (PhotoAhead.entry && PhotoAhead.entry.fd === fd && PhotoAhead.entry.file === fd.file) return;   // もう展開してある

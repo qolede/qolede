@@ -84,14 +84,14 @@ async function readShape(el: Element, ctx: ReadCtx, depth: number): Promise<VSha
       try {
         const b = await ctx.z.bytes(r.target);
         if (b) s.foreign = { bytes: b, kind: sniffImage(b) || (/\.emf$/i.test(r.target) ? 'emf' : /\.wmf$/i.test(r.target) ? 'wmf' : 'unknown') };
-      } catch (e) { ctx.notes.push('貼った画像を読めませんでした (' + r.target + ')。'); }
+      } catch { ctx.notes.push('貼った画像を読めませんでした (' + r.target + ')。'); }
     } else if (fd.textContent && /^[A-Za-z0-9+/=\s]+$/.test(fd.textContent.trim())) {   // .vdx の形 (中身を base64 で持つ)
       try {
         const bin = atob(fd.textContent.replace(/\s+/g, ''));
         const b = new Uint8Array(bin.length);
         for (let i = 0; i < bin.length; i++) b[i] = bin.charCodeAt(i);
         s.foreign = { bytes: b, kind: sniffImage(b) || (ooxmlAttr(fd, 'ForeignType') === 'EnhMetaFile' ? 'emf' : ooxmlAttr(fd, 'ForeignType') === 'MetaFile' ? 'wmf' : 'unknown') };
-      } catch (e) { ctx.notes.push('貼った画像を読めませんでした。'); }
+      } catch { ctx.notes.push('貼った画像を読めませんでした。'); }
     }
   }
   if (depth < 32) {
@@ -142,7 +142,7 @@ export async function readVsdx(z: OfficeZip): Promise<VsdxResult> {
   const drels = await readRels(z, docPart);
   // テーマ
   const tRel = [...drels.values()].find(r => r.type === 'theme');
-  if (tRel) { try { doc.theme = readTheme(await z.xml(tRel.target)); } catch (e) { notes.push('テーマを読めなかったため、テーマの色は既定の色で描いています。'); } }
+  if (tRel) { try { doc.theme = readTheme(await z.xml(tRel.target)); } catch { notes.push('テーマを読めなかったため、テーマの色は既定の色で描いています。'); } }
   // マスター
   const mRel = [...drels.values()].find(r => r.type === 'masters');
   if (mRel) {

@@ -333,7 +333,7 @@ const cadMbcsDecoders = new Map<string, TextDecoder | null>();
 function cadMbcsDecoder(n: string) {
   if (!cadMbcsDecoders.has(n)) {
     let d: TextDecoder | null = null;
-    try { d = new TextDecoder(CAD_MBCS_NAMES[n]); } catch (e) { d = null; }   // johab はブラウザが知らない (生のまま残す)
+    try { d = new TextDecoder(CAD_MBCS_NAMES[n]); } catch { d = null; }   // johab はブラウザが知らない (生のまま残す)
     cadMbcsDecoders.set(n, d);
   }
   return cadMbcsDecoders.get(n) || null;

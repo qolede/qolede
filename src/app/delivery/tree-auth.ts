@@ -30,7 +30,7 @@ export const TreeAuth = {
   idsOf: new Map<Blob, string[]>(),   // File → その写真のノード id (同じ File を持つ行が複数あることもある)
   // ツリーで写真の信憑性を調べるか (自動・開いたとき) の設定の行を作る
   init() {
-    try { const v = localStorage.getItem(TreeAuth.KEY); if (v === 'auto' || v === 'lazy') TreeAuth.mode = v; } catch (e) {}
+    try { const v = localStorage.getItem(TreeAuth.KEY); if (v === 'auto' || v === 'lazy') TreeAuth.mode = v; } catch {}
     const pop = document.getElementById('settings-pop');
     if (!pop) return;
     const r = document.createElement('div');
@@ -45,7 +45,7 @@ export const TreeAuth = {
       x.addEventListener('change', () => {
         if (!x.checked) return;
         TreeAuth.mode = x.value;
-        try { localStorage.setItem(TreeAuth.KEY, TreeAuth.mode); } catch (e) {}
+        try { localStorage.setItem(TreeAuth.KEY, TreeAuth.mode); } catch {}
         if (TreeAuth.mode === 'auto') TreeAuth.scan(++TreeAuth.gen, AppState.datasetGeneration);
         else TreeAuth.gen++;
       });

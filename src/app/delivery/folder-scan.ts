@@ -454,7 +454,7 @@ async function headIsLandXml(f: Blob): Promise<boolean> {
   try {
     const head = new TextDecoder('latin1').decode(new Uint8Array(await f.slice(0, 4096).arrayBuffer()));
     return LANDXML_HEAD.test(head);
-  } catch (e) { return false; }
+  } catch { return false; }
 }
 /** 【追加 0.967】管理ファイルとして読むには大きすぎるか。名前が管理ファイルの形 (INDEX_C.XML・PHOTO/PHOTO.XML・フォルダと同じ名前の XML など) のものは
  *  MGMT_XML_MAX (64 MB) まで、ほかは XML_META_MAX (16 MB) まで読む。先頭が LandXML のもの (大きな 3 次元設計データ) は名前によらず 16 MB まで。

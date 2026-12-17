@@ -767,7 +767,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     try {
       const L = this.doc.paperLayouts()[i];
       if (L && typeof L.name === 'function') nm = L.name() || '';
-    } catch (e) {}
+    } catch {}
     return nm ? (base + '  ' + nm) : base;
   }
   setSheet(i: number) {
@@ -1164,7 +1164,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
           this._snap = snap;
           this._snapKey = null;   // 印も一緒に写っているので、印だけの描き直しには使わない
           this._snapPts = this._devMatrix(window.devicePixelRatio || 1);
-        } catch (e) { this._snap = null; }
+        } catch { this._snap = null; }
       }
     }
     // 【追加 0.947】図の上に重ねて描くもの (Shapefile で選んだ地物の強調。formats/geo/shapefile-view)
@@ -1273,7 +1273,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
       const px = (maxX - minX) * 0.5,
         py = (maxY - minY) * 0.5;
       return { minX: minX - px, minY: minY - py, maxX: maxX + px, maxY: maxY + py };
-    } catch (e) {
+    } catch {
       return null;
     }
   }
@@ -1283,7 +1283,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     if (b === undefined) {
       try {
         b = this.doc ? this.doc.effectiveBounds() : null;
-      } catch (e) {
+      } catch {
         b = null;
       }
       if (b && (!isFinite(b.minX) || !isFinite(b.minY) || !isFinite(b.maxX) || !isFinite(b.maxY))) b = null;
@@ -1299,7 +1299,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     if (b === undefined) {
       try {
         b = ent.bounds ? ent.bounds() : null;
-      } catch (e) {
+      } catch {
         b = null;
       }
       if (b && (!Number.isFinite(b.minX) || !Number.isFinite(b.minY) || !Number.isFinite(b.maxX) || !Number.isFinite(b.maxY))) b = null;
@@ -1333,7 +1333,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
         let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
         for (const q of pts) { x0 = Math.min(x0, q.x - r); y0 = Math.min(y0, q.y - r); x1 = Math.max(x1, q.x + r); y1 = Math.max(y1, q.y + r); }
         if (Number.isFinite(x0) && Number.isFinite(y0) && Number.isFinite(x1) && Number.isFinite(y1)) b = new Bounds2D(x0, y0, x1, y1);
-      } catch (e) { b = null; }
+      } catch { b = null; }
       keep.__cb = b;
     }
     return b;
@@ -1707,7 +1707,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   static sheetRect(layout: PaperLayout) {
     const fb = layout.frameBounds();
     let mb = null;
-    try { mb = layout.mediaBounds(); } catch (e) { mb = null; }
+    try { mb = layout.mediaBounds(); } catch { mb = null; }
     if (!mb) return null;
     if (!fb) return mb;
     const mw = mb.width(),
@@ -1937,7 +1937,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
       // 【追加 0.596】DGN の太さは段階 (0〜31) で、画面では拡大しても変わらない画素の太さ。図面の大きさや用紙から求めない
       const px = Number(get('$LWPXPERMM'));
       if (px > 0 && Number.isFinite(px)) { pxPerMm = px; pxBaseMm = Number(get('$LWPXBASEMM')) || 0; }   // 【変更 0.599】基準の太さが 1 画素
-    } catch (e) {}
+    } catch {}
     this._lwPol = { show: show, mmPerUnit: mmPerUnit, pxPerMm, pxBaseMm };
     return this._lwPol;
   }

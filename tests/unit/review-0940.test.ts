@@ -24,7 +24,7 @@ describe('938-05 日付順: その日の写真が 1 件でも、同じ日に更�
     ]);
     const read: string[] = [];
     FileOrder.exifReader = u8 => { read.push(new TextDecoder().decode(u8)); return '2026:11:22 20:00:00'; };
-    try { localStorage.removeItem(FileOrder.KEY); } catch (e) { /* 無くてよい */ }
+    try { localStorage.removeItem(FileOrder.KEY); } catch { /* 無くてよい */ }
     FileOrder.setData(meta);
     await FileOrder.ensureExif();
     expect(read).toEqual(['rec.jpg']);   // 0.939 までは読まなかった

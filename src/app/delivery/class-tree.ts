@@ -312,7 +312,7 @@ export const TreeMode = {
   hasGroups: false,
   init() {
     let m = null;
-    try { m = localStorage.getItem(TreeMode.KEY); } catch (e) {}
+    try { m = localStorage.getItem(TreeMode.KEY); } catch {}
     // 【v0.96】既定を「分類」にした。電子成果品は要領・基準に沿った分類で
     // 見るのが本来なので、最初からその並びを出す。
     // 利用者が明示的に「フォルダ」を選んでいればそれを尊重する。
@@ -371,7 +371,7 @@ export const TreeMode = {
     const view = FileOrder.view(mode, TreeMode.trees[mode]);
     FileOrder.treeMode = mode;
     TreeMode._indexChildren(view);
-    if (!silent) { try { localStorage.setItem(TreeMode.KEY, mode); } catch (e) {} }
+    if (!silent) { try { localStorage.setItem(TreeMode.KEY, mode); } catch {} }
     // 現在の選択を覚えておき、切り替え後も同じファイルを選び直す。
     //
     // 【修正 0.139】切り替え先に無い id のとき、以前は選択を復元せず

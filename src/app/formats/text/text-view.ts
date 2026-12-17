@@ -250,7 +250,7 @@ const TextView_ = {
     if (k > 0 && t.length >= 65536) t = t.subarray(0, k + 1);
     if (enc === 'utf-16le' || enc === 'utf-16be') {
       let tx: string;
-      try { tx = new TextDecoder(enc, { fatal: true }).decode(t.subarray(0, t.length & ~1)); } catch (e) { return false; }
+      try { tx = new TextDecoder(enc, { fatal: true }).decode(t.subarray(0, t.length & ~1)); } catch { return false; }
       let ctl = 0;
       for (let i = 0; i < tx.length; i++) { const c = tx.charCodeAt(i); if (c < 0x20 && c !== 0x09 && c !== 0x0A && c !== 0x0D && c !== 0x0C) ctl++; }
       return tx.length > 0 && ctl <= tx.length * 0.005;
@@ -265,7 +265,7 @@ const TextView_ = {
     if (enc === 'utf-8' && t.length >= 65536) t = trimUtf8Tail(t);   // 【追加 0.439】改行の無いとき
     // 【変更 0.2501】少し壊れた UTF-8 (detect が許したもの) も文字とする (E6)。ほかは今までどおり、その文字コードで全部読めること
     if (enc === 'utf-8' && TextView.detectWhy.includes('読めない所')) return true;
-    try { new TextDecoder(enc, { fatal: true }).decode(t); return true; } catch (e) { return false; }
+    try { new TextDecoder(enc, { fatal: true }).decode(t); return true; } catch { return false; }
   },
   async tryGuess(fileData: FileRec, token: number) {
     const f = fileData.file;
@@ -401,7 +401,7 @@ const TextView_ = {
   encoding() { return TextView.enc === 'auto' ? TextView.detected : TextView.enc; },
   decode() {
     let dec;
-    try { dec = new TextDecoder(TextView.encoding()); } catch (e) { dec = new TextDecoder('shift_jis'); }
+    try { dec = new TextDecoder(TextView.encoding()); } catch { dec = new TextDecoder('shift_jis'); }
     return dec.decode(TextView.bytes || new Uint8Array(0));
   },
   // 文字を今の形 (そのまま・整形した XML や JSON・Markdown・表) で出す

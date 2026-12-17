@@ -170,7 +170,7 @@ export const SvgLayers = {
       const href = im.getAttribute('href') || im.getAttributeNS(XL, 'href') || '';   // 【変更 0.1564】as any を外した
       if (!href || /^(data:|blob:|#)/i.test(href) || /^[a-z][a-z0-9+.-]*:\/\//i.test(href)) continue;
       let rel = href.split(/[?#]/)[0];
-      try { rel = decodeURIComponent(rel); } catch (e) {}
+      try { rel = decodeURIComponent(rel); } catch {}
       rel = rel.replaceAll('\\', '/');
       if (!rel || rel[0] === '/' || /^[a-z]:\//i.test(rel)) continue;   // 絶対パスは成果品の中を指せない
       let parts: string[] | null = base.slice();

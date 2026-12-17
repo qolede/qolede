@@ -28,7 +28,7 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 async function quiet(page) {
   await page.evaluate(async () => {
     const until = (p, ms) => Promise.race([p, new Promise(r => setTimeout(r, ms))]);
-    try { await until(document.fonts.ready, 10000); } catch (e) { /* 書体を待てなくても撮る */ }
+    try { await until(document.fonts.ready, 10000); } catch { /* 書体を待てなくても撮る */ }
     const imgs = [];
     const walk = (root) => {
       for (const el of root.querySelectorAll('*')) {
@@ -62,7 +62,7 @@ async function settle(page, timeout = 30000) {
 const browser = await chromium.launch(process.env.QD_BROWSER ? { executablePath: process.env.QD_BROWSER, headless: true } : { channel: 'msedge', headless: true });
 // --only のときは、前に撮った分の結果を残して足す
 let results = {};
-if (only) try { results = JSON.parse(fs.readFileSync(path.join(out, 'results.json'), 'utf8')).results; } catch (e) { /* 初めて */ }
+if (only) try { results = JSON.parse(fs.readFileSync(path.join(out, 'results.json'), 'utf8')).results; } catch { /* 初めて */ }
 try {
   for (const c of cfg.cases) {
     if (only && !only.has(c.name)) continue;

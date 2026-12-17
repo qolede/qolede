@@ -365,7 +365,7 @@ export function readDoc(cfb: Cfb): DocModel {
         if (stk === 1) { if (upx[0]) sty.pap = [upx[0][0] + 2, upx[0][1]]; if (upx[1]) sty.chp = upx[1]; }
         else if (stk === 2) { if (upx[0]) sty.chp = upx[0]; }
         styles.push(sty);
-      } catch (e) { styles.push(null); }
+      } catch { styles.push(null); }
     }
   }
   // ---- 【追加 0.3529】箇条書き・段落番号の表 (PlfLst・PlfLfo。[MS-DOC] 2.9.147・2.9.131) ----
@@ -1021,14 +1021,14 @@ function docPicture(data: Uint8Array | null, off: number, urls: OfficeUrls, word
     const wmf = data.subarray(off + cbHeader, Math.min(data.length, off + lcb));
     const toHmm = (v: number, goal: number) => (v > 0 ? v : Math.round(goal * 2540 / 1440));
     let svg: string | null = null;
-    try { svg = metafileSvg('wmf', wmf, toHmm(dv.getInt16(off + 8, true), dv.getInt16(off + 28, true)), toHmm(dv.getInt16(off + 10, true), dv.getInt16(off + 30, true))); } catch (e) { svg = null; }
+    try { svg = metafileSvg('wmf', wmf, toHmm(dv.getInt16(off + 8, true), dv.getInt16(off + 28, true)), toHmm(dv.getInt16(off + 10, true), dv.getInt16(off + 30, true))); } catch { svg = null; }
     out.media = svg ? mediaFromBytes(new TextEncoder().encode(svg), urls, null) : { kind: 'wmf' };
     return out;
   }
   let p = off + cbHeader;
   if (mm === 0x66) p += 1 + data[p];
   const end = Math.min(data.length, off + lcb);
-  try { out.media = artBlip(data, p, end, urls); } catch (e) { out.media = null; }
+  try { out.media = artBlip(data, p, end, urls); } catch { out.media = null; }
   return out;
 }
 
@@ -1079,7 +1079,7 @@ async function inflateZlibBytes(src: Uint8Array, cap: number): Promise<Uint8Arra
       if (n > cap) { void reader.cancel(); return null; }
       parts.push(value);
     }
-  } catch (e) { return null; }
+  } catch { return null; }
   const out = new Uint8Array(n);
   let o = 0;
   for (const p of parts) { out.set(p, o); o += p.length; }

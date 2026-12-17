@@ -95,7 +95,7 @@ describe('CAD', () => {
   test('C8 DWG の展開は、出力がいっぱいになったら止まる', () => {
     const comp = new Uint8Array(8 * 1024 * 1024);   // 0 が続く (長さの符号が伸び続ける)
     const t0 = performance.now();
-    try { DwgDecompressor.decompress(comp, 16); } catch (e) { /* 途中で終わる入力として断ってもよい */ }
+    try { DwgDecompressor.decompress(comp, 16); } catch { /* 途中で終わる入力として断ってもよい */ }
     expect(performance.now() - t0).toBeLessThan(1500);
   });
   test('C10 DWFx の XML: 「<」が続くだけの文字で 2 乗の時間にならない', () => {

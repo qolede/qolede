@@ -89,12 +89,12 @@ export const NavScope = {
   cross: '',      // 【追加 0.461】「ファイルだけ」でフォルダをまたいだときに出す、入ったフォルダの名前
   crossUntil: 0,
   init() {
-    try { const v = localStorage.getItem(NavScope.KEY); if (v === 'folder' || v === 'tree' || v === 'files') NavScope.mode = v; } catch (e) {}
+    try { const v = localStorage.getItem(NavScope.KEY); if (v === 'folder' || v === 'tree' || v === 'files') NavScope.mode = v; } catch {}
   },
   set(mode: string) {
     NavScope.mode = mode === 'tree' || mode === 'files' ? mode : 'folder';
-    try { localStorage.setItem(NavScope.KEY, NavScope.mode); } catch (e) {}
-    try { updateNavState(); } catch (e) {}
+    try { localStorage.setItem(NavScope.KEY, NavScope.mode); } catch {}
+    try { updateNavState(); } catch {}
   },
   // 今のファイルと同じフォルダのファイルの id (ツリーの並び)。範囲を作れないときは null。
   // 【変更 0.939】検索で絞る前の並び (all) と、検索に一致するもの (ids) を分けて返す (937-09)。
@@ -232,11 +232,11 @@ export const NavHold = {
   seq: 0,   // 【追加 0.697】送りの要求の世代。最新の要求が終わったときだけ busy を解く
   step: (dir: number, opts?: { noSettle?: boolean }) => navStep(dir, opts),   // 【追加 0.697】送る処理 (試験で差し替える)
   init() {
-    try { const v = localStorage.getItem(NavHold.KEY); if (v === 'skip' || v === 'show') NavHold.mode = v; } catch (e) {}
+    try { const v = localStorage.getItem(NavHold.KEY); if (v === 'skip' || v === 'show') NavHold.mode = v; } catch {}
   },
   set(mode: string) {
     NavHold.mode = mode === 'skip' ? 'skip' : 'show';
-    try { localStorage.setItem(NavHold.KEY, NavHold.mode); } catch (e) {}
+    try { localStorage.setItem(NavHold.KEY, NavHold.mode); } catch {}
   },
   // キーの入口 (shell/start の keydown)。repeat はキーの自動の繰り返しか
   key(dir: number, repeat: boolean) {

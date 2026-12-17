@@ -41,7 +41,7 @@ export const NativePdf = {
       if (d.URL === 'about:blank') return 'blank';
       if (d.contentType === 'text/html' && d.body && !d.body.textContent.trim() && !d.body.children.length) return 'blank';
       return 'unknown';
-    } catch (e) { return 'unknown'; }
+    } catch { return 'unknown'; }
   },
   // ブラウザの標準 PDF 表示で開いた後、空のままでないかを見張る (空のままなら PDFium の表示に替える)
   watch(token: number) {
@@ -158,7 +158,7 @@ export const PdfMetadata = {
       }
       let metadata;
       try { metadata = await operation.wait(pdf.getMetadata()); }
-      catch (e) { check(); metadata = null; }
+      catch { check(); metadata = null; }
       check();
       // 表示中のページや描画用scaleを使わず、必ず先頭ページの実寸を読む。
       page = await operation.wait(pdf.getPage(1)); check();
@@ -189,7 +189,7 @@ export const PdfMetadata = {
       operation.finish();
       if (PdfMetadata.cancel === cancel) PdfMetadata.cancel = null;
       // 借りた文書は破棄しない。専用に開いた文書だけを閉じる。
-      try { if (page && task) page.cleanup(); } catch (e) {}
+      try { if (page && task) page.cleanup(); } catch {}
       PdfAsync.release(task, worker).then(() => { if (url) URL.revokeObjectURL(url); });
     }
   }

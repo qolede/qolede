@@ -67,7 +67,7 @@ export const PhotoAuth = {
   async sha256(u8: Uint8Array) {
     try {
       if (window.crypto && crypto.subtle) return PhotoAuth.hex(await crypto.subtle.digest('SHA-256', u8 as Uint8Array<ArrayBuffer>));
-    } catch (e) { /* 下の計算の芯へ */ }
+    } catch { /* 下の計算の芯へ */ }
     // 【変更 0.1891】crypto.subtle が使えない環境 (安全な文脈と見なされない場合) では、計算の芯 (rust/kernels の sha256_*。ファイルの
     // ハッシュ delivery/file-hash と同じ) で計算する。0.1890 までは自前の JS の SHA-256 (sha256js、55 行) を持っていた
     // (34 回目のレビューの RF1。0.877 の測定で JS は 32 MB/s)。部品は 1 つを使い回す
@@ -158,7 +158,7 @@ export const PhotoAuth = {
         return { dto: bytesOf(exif.get(0x9003)), sub: bytesOf(exif.get(0x9291)),
           software: sw ? new TextDecoder().decode(sw).replace(/\0+$/, '') : '',
           orient: or && or.type === 3 && or.count === 1 ? u16(or.at) : 0 };
-      } catch (e) { return null; }
+      } catch { return null; }
     }
     return null;
   },
@@ -271,7 +271,7 @@ export const PhotoAuth = {
     for (const im of g.getElementsByTagNameNS(SVG, 'image')) {
       const h = (im.getAttribute('href') || im.getAttributeNS(XL, 'href') || '').trim();
       const m = /^data:image\/jpe?g;base64,([A-Za-z0-9+/=\s]+)$/i.exec(h);
-      if (m) { try { return { u8: PhotoAuth.b64(m[1]), extra, unseen: PhotoAuth.svgUnseen(im) }; } catch (e) { return { broken: true }; } }   // 0.203: 読めないことを伝える
+      if (m) { try { return { u8: PhotoAuth.b64(m[1]), extra, unseen: PhotoAuth.svgUnseen(im) }; } catch { return { broken: true }; } }   // 0.203: 読めないことを伝える
     }
     return { external: true };
   },
@@ -282,7 +282,7 @@ export const PhotoAuth = {
     try {
       doc = SvgParse.parse(file, text);
       if (!doc.documentElement || xmlParserError(doc)) doc = null;
-    } catch (e) { doc = null; }
+    } catch { doc = null; }
     if (!doc) return { status: 'error', svg: true, note: 'SVG (XML) として読めません', software: [vendor, software].filter(Boolean).join(' ') };
     const photo = PhotoAuth.svgJpeg(doc, 'dcp_org_img');
     if (!photo) return { status: 'none', svg: true, note: 'レイヤー化写真 (写真レイヤ dcp_org_img) ではありません', software: [vendor, software].filter(Boolean).join(' ') };

@@ -217,7 +217,7 @@ export const Gallery = {
   },
   init() {
     let v = NaN;
-    try { v = parseInt(localStorage.getItem(Gallery.KEY) || '', 10); } catch (e) {}
+    try { v = parseInt(localStorage.getItem(Gallery.KEY) || '', 10); } catch {}
     if (!Number.isNaN(v) && v >= Gallery.MIN && v <= Gallery.HARD_MAX) Gallery.want = v;
     Gallery.apply();
   },

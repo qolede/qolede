@@ -241,7 +241,7 @@ export function readSummaryInfo(bytes: Uint8Array | null): DocProps {
       const key = ({ 2: 'title', 3: 'subject', 4: 'creator', 8: 'lastModifiedBy', 12: 'created', 13: 'modified', 14: 'pages', 18: 'application' } as Record<number, keyof DocProps>)[id];
       if (key && v !== null && v !== '') (out as Record<string, unknown>)[key] = v;
     }
-  } catch (e) {}
+  } catch {}
   return out;
 }
 // docProps/core.xml・app.xml (OOXML の概要)
@@ -256,7 +256,7 @@ export async function readOoxmlProps(z: { xml(name: string): Promise<Document | 
     for (const r of rels ? ooxmlAll(rels, 'Relationship') : []) {
       if ((r.getAttribute('TargetMode') || '') === 'External') continue;
       const type = (r.getAttribute('Type') || '').replace(/.*\//, ''), t = (r.getAttribute('Target') || '').replaceAll('\\', '/').replace(/^\/+/, '');
-      if (t && !parts.has(type)) { let d = t; try { d = decodeURIComponent(t); } catch (e) { d = t; } parts.set(type, d); }
+      if (t && !parts.has(type)) { let d = t; try { d = decodeURIComponent(t); } catch { d = t; } parts.set(type, d); }
     }
     const text = (doc: Document, n: string) => { const e = ooxmlAll(doc, n)[0]; return e ? (e.textContent || '').trim() : ''; };
     const core = await z.xml(parts.get('core-properties') || 'docProps/core.xml');
@@ -301,6 +301,6 @@ export async function readOoxmlProps(z: { xml(name: string): Promise<Document | 
       }
       if (list.length) out.custom = list;
     }
-  } catch (e) {}
+  } catch {}
   return out;
 }

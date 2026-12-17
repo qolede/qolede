@@ -160,7 +160,7 @@ async function inflate(u8: Uint8Array, limit: number) {
       try { s = await r.read(); } catch (e) { if (len > 0) break; throw e; }
       if (s.done) break;
       chunks.push(s.value); len += s.value.length;
-      if (len >= limit) { try { await r.cancel(); } catch (e) {} break; }
+      if (len >= limit) { try { await r.cancel(); } catch {} break; }
     }
     len = Math.min(len, limit);
     let out = new Uint8Array(len), off = 0;
@@ -173,7 +173,7 @@ async function inflate(u8: Uint8Array, limit: number) {
   // 【修正 0.874】(0.848 のレビュー D7) どちらの形でも先頭から展開できないときは、ファイルの壊れとして伝える。0.873 までは
   // DecompressionStream の TypeError がそのまま出て、「ビューワの不具合かもしれません」と出ていた
   try { return await tryOne('deflate'); }
-  catch (e) {
+  catch {
     try { return await tryOne('deflate-raw'); }
     catch (e2) { throw new FormatError('Deflate 圧縮のデータが壊れているため、展開できませんでした。', { cause: e2 }); }
   }

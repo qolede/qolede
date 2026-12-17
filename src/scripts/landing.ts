@@ -10,7 +10,7 @@
       // 【変更 0.166】<title> は「Qolédé」のままにし、版番号は入れない。
       // 【変更 0.454】<title> を「Qolédé 0.NNN」にした。npm run bump がここと一緒に書き換える。
       // =================================================================================================
-      const APP_VERSION = '0.5924';
+      const APP_VERSION = '0.5925';
       // 【追加 0.164】起動画面の下端に出す更新日。版番号を上げるときに一緒に直す。
       const APP_UPDATED = '2026-12-17';
       (() => {
@@ -117,7 +117,7 @@
             ul.appendChild(li);
           });
           box.hidden = false;
-        } catch (e) { /* 読めなければ、本体が一覧を読んでから決める */ }
+        } catch { /* 読めなければ、本体が一覧を読んでから決める */ }
       })();
       (() => {
         const main = document.getElementById('folder-btn') as HTMLButtonElement | null;
@@ -175,7 +175,7 @@
         if (!ss || !main) return;
         // ・起動直後から Space・PageDown・矢印でスクロールできるよう、
         //   スクロールする箱 (#start-screen) にフォーカスを置く。
-        try { ss.focus({ preventScroll: true }); } catch (e) {}
+        try { ss.focus({ preventScroll: true }); } catch {}
         // ・ページ下の「開く」ボタンは、上のボタンを押したのと同じにする。
         //   読み込みの進み具合は上のボタンの下に出るので、先頭へ戻す。
         //   click() は利用者のクリックの中で呼ぶので、フォルダ選択の

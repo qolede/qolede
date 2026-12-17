@@ -119,7 +119,7 @@ export function overlayCorners(n: number, s: number, e: number, w: number, rot: 
 export function kmzEntryOf(href: string, kmlPath: string): string | null {
   let h = href.trim();
   if (!h || /^[a-z][a-z0-9+.-]*:/i.test(h) || h.startsWith('/') || h.startsWith('\\')) return null;
-  try { h = decodeURIComponent(h); } catch (e) { /* そのまま */ }
+  try { h = decodeURIComponent(h); } catch { /* そのまま */ }
   h = h.replaceAll('\\', '/').split(/[?#]/)[0];
   const parts = kmlPath.replaceAll('\\', '/').split('/').slice(0, -1);
   for (const p of h.split('/')) {
@@ -238,7 +238,7 @@ export const GeoMap = {
     // 【変更 0.691】.json は JSON として読めれば一番外の type で見分ける (Feature・FeatureCollection・単独の図形)。読めなければ (大きくて途中まで) 文字で探す。
     // 0.680 までは先頭 4 KB の中に type が無いと地図にできず、属性が長く type が後ろにある GeoJSON で「地図」が出なかった (0.680 のレビューの GeoJSON 形式判定)
     if (ext === 'json' && text) {
-      try { const v = JSON.parse(text); return !!v && typeof v === 'object' && GEOJSON_TYPES.includes(v.type); } catch (e) { /* 途中まで: 文字で探す */ }
+      try { const v = JSON.parse(text); return !!v && typeof v === 'object' && GEOJSON_TYPES.includes(v.type); } catch { /* 途中まで: 文字で探す */ }
       return /"type"\s*:\s*"(FeatureCollection|Feature|Topology)"/.test(text);   // 【変更 0.1116】TopoJSON (Topology)
     }
     if (ext === 'xml' && text) return GeoMap.looksGml(text);   // 【追加 0.575】
@@ -781,7 +781,7 @@ export const GeoMap = {
         ly.bindPopup(() => GeoMap.popup(pr), { maxWidth: 360, maxHeight: 320 });
       }
     }).addTo(map); } catch (e) {
-      try { map.remove(); } catch (x) {}
+      try { map.remove(); } catch {}
       GeoMap.map = null;
       GeoMap.count = 0;
       host.textContent = '';
@@ -884,7 +884,7 @@ export const GeoMap = {
   },
   tearDown() {
     if (GeoMap.ro) { GeoMap.ro.disconnect(); GeoMap.ro = null; }
-    if (GeoMap.map) { try { GeoMap.map.remove(); } catch (e) {} GeoMap.map = null; }
+    if (GeoMap.map) { try { GeoMap.map.remove(); } catch {} GeoMap.map = null; }
     for (const u of GeoMap.urls.splice(0)) URL.revokeObjectURL(u);   // 【追加 0.1116】
     if (GeoMap.host) GeoMap.host.classList.remove('md-map');
     GeoMap.host = null;

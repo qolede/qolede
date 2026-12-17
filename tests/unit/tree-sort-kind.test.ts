@@ -28,7 +28,7 @@ beforeAll(() => {
   TreeMode.trees = { folder: folderTree, group: groupTree };
   TreeMode.hasGroups = true;
   const meta = new Map<string, SortMeta>(fileIds.map((id, i) => [id, { name: id.split('/').pop()!, scanOrder: i }]));
-  try { localStorage.removeItem(FileOrder.KEY); } catch (e) { /* 無くてよい */ }
+  try { localStorage.removeItem(FileOrder.KEY); } catch { /* 無くてよい */ }
   FileOrder.setData(meta);
   TreeMode.apply('folder', true);
 });

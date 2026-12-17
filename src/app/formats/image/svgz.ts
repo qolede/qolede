@@ -35,7 +35,7 @@ export const Svgz = {
   },
   // 【追加 0.279】ファイルの先頭が gzip の印か (拡張子が .svg の gzip を見分ける。コードレビュー_0277 の R3)
   async sniffGzip(file: Blob) {
-    try { return Svgz.isGzip(new Uint8Array(await file.slice(0, 2).arrayBuffer())); } catch (e) { return false; }
+    try { return Svgz.isGzip(new Uint8Array(await file.slice(0, 2).arrayBuffer())); } catch { return false; }
   },
   // 先頭が SVG の文書らしいか (UTF-16 の BOM も見る)
   // 【変更 0.251】先頭 64 KB まで見る。0.250 は 4 KB で、長い注記や DOCTYPE の後に <svg が来る SVG を断っていた (R10)

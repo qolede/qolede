@@ -56,7 +56,7 @@ let keep = null;
 try {
   const prev = JSON.parse(fs.readFileSync(path.join(srcDir, 'manifest.json'), 'utf8')).files;
   if (prev.length === parts.length) keep = prev;
-} catch (e) { /* 初めて */ }
+} catch { /* 初めて */ }
 fs.rmSync(srcDir, { recursive: true, force: true });
 const manifest = [];
 const used = new Set();

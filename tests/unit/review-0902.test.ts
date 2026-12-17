@@ -42,7 +42,7 @@ describe('U1 名前で検索は、実際のファイル名でも当たる', () =
     const { nodes, restore } = setup();
     vi.spyOn(TreeView, 'rebuild').mockImplementation(() => undefined as any);
     vi.spyOn(TreeView, 'showHits').mockImplementation(() => undefined as any);
-    const run = (q: string) => { try { TreeView.filter(q); } catch (e) { /* 画面の更新 (状態表示など) は、この試験では見ない */ } return nodes.filter(n => !n.hasKids && n.match).map(n => n.id); };
+    const run = (q: string) => { try { TreeView.filter(q); } catch { /* 画面の更新 (状態表示など) は、この試験では見ない */ } return nodes.filter(n => !n.hasKids && n.match).map(n => n.id); };
     try {
       expect(run('p0000001')).toEqual(['f1']);
       expect(run('M0001')).toEqual(['f2']);

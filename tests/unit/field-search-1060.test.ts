@@ -23,7 +23,7 @@ const setup = () => {
   TreeView.nodes = nodes;
   vi.spyOn(TreeView, 'rebuild').mockImplementation(() => undefined as any);
   vi.spyOn(TreeView, 'showHits').mockImplementation(() => undefined as any);
-  const run = (q: string) => { try { TreeView.filter(q); } catch (e) { /* 画面の更新はここでは見ない */ } return nodes.filter(n => !n.hasKids && n.match).map(n => n.id); };
+  const run = (q: string) => { try { TreeView.filter(q); } catch { /* 画面の更新はここでは見ない */ } return nodes.filter(n => !n.hasKids && n.match).map(n => n.id); };
   return { nodes, run, restore: () => { (AppState as any).files = oldFiles; AppState.fileIdMap = oldMap; TreeView.nodes = oldNodes; TreeView.filterText = ''; } };
 };
 

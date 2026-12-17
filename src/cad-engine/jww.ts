@@ -303,7 +303,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
       const again = await read('utf-8');
       again.doc.header().variables["$JWWTEXTENC"] = 'UTF-8';
       return again.doc;
-    } catch (e) {
+    } catch {
       Object.assign(ParseWarn, { count: after1.count, samples: after1.samples, solids: after1.solids });
       return first.doc;
     }
@@ -377,7 +377,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
       try {
         const s = reader.peekDouble(basePos + g * 148 + 8);
         groupScales.push(s > 0 && s < 1000000 && !Number.isNaN(s) ? s : 1.0);
-      } catch (e) {
+      } catch {
         groupScales.push(1.0);
       }
       try {

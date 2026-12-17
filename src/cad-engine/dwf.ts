@@ -678,7 +678,7 @@ export class DwfReader {
       if (u8[12] === 0x50 && u8[13] === 0x4b) {
         // 実物 (AutoCAD 2005) の ZIP の位置は見出しの 12 バイトを含めて数える。見出しを除いて数える書き手も受ける
         let whole: ZipEntry[] = [];
-        try { whole = ZipReader.listEntries(buffer); } catch (e) { /* 除いて数える形を試す */ }
+        try { whole = ZipReader.listEntries(buffer); } catch { /* 除いて数える形を試す */ }
         return readPackage(whole.length ? buffer : buffer.slice(12), k.version);
       }
       return readStream(u8, 'DWF');   // V06 でも ZIP でなければ流れとして読む

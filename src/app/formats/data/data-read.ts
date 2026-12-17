@@ -125,7 +125,7 @@ export function jsonDupKeys(src: string): { n: number; first: string } | null {
       if (top?.keys && expectKey) {
         let k: string;
         if (!esc) k = src.slice(i + 1, j);
-        else try { k = JSON.parse(src.slice(i, j + 1)); } catch (e) { k = src.slice(i + 1, j); }
+        else try { k = JSON.parse(src.slice(i, j + 1)); } catch { k = src.slice(i + 1, j); }
         if (top.keys.has(k)) { n++; if (!first) { const tp = pathOf(top); first = (tp ? tp + '.' : '') + k; } }
         else top.keys.add(k);
         top.key = k;
@@ -407,7 +407,7 @@ export const DataRead = {
   pretty(text: string, fmt: DataFormat) {
     if (fmt !== 'json') return null;
     const src = text.charCodeAt(0) === 0xFEFF ? text.slice(1) : text;
-    try { JSON.parse(src); } catch (e) { return null; }
+    try { JSON.parse(src); } catch { return null; }
     return DataRead.reindentJson(src);
   },
   /** 正しい JSON (JSON.parse を通ったもの) を 2 字下げにする。文字列・数・true などの字面は変えない。空の {} [] はそのまま */

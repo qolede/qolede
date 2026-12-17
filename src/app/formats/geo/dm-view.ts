@@ -84,7 +84,7 @@ export const DmView = {
     for (const r of AppState.files) if (r?.file && /\.dmi$/i.test(r.name) && r.id.slice(0, r.id.lastIndexOf('/') + 1) === dir) all.push(r);
     if (!all.length) return;
     const same = all.filter(r => r.name.toLowerCase().replace(/\.[^.]*$/, '') === base);
-    const zoneOf = async (r: FileRec) => { try { return dmiZone(new Uint8Array(await r.file!.slice(0, 1024).arrayBuffer())); } catch (e) { return null; } };
+    const zoneOf = async (r: FileRec) => { try { return dmiZone(new Uint8Array(await r.file!.slice(0, 1024).arrayBuffer())); } catch { return null; } };
     for (const list of [same, all]) {
       if (!list.length || list.length > 50) continue;
       const zs = new Map<number, string>();

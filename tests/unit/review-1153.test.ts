@@ -34,7 +34,7 @@ beforeAll(() => {
   AppState.fileIdMap = new Map(recs.map((r, i) => [r.id, i]));
   TreeMode.trees = { folder: [d('root', [d('root/PHOTO', [f(fileIds[0])]), d('root/DRAWINGF', [f(fileIds[1])]), d('root/OTHRS', [f(fileIds[2]), f(fileIds[3])])])], group: [] };
   TreeMode.hasGroups = false;
-  try { localStorage.removeItem(FileOrder.KEY); } catch (e) { /* 無くてよい */ }
+  try { localStorage.removeItem(FileOrder.KEY); } catch { /* 無くてよい */ }
   FileOrder.setData(new Map<string, SortMeta>(fileIds.map((id, i) => [id, { name: id.split('/').pop()!, scanOrder: i }])));
   FileOrder.mode = 'scan';
   TreeMode.apply('folder', true);

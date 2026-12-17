@@ -184,9 +184,9 @@ window.addEventListener('blur', PdfFocus.schedule);
 pageEl('view-doc').addEventListener('focus', PdfFocus.schedule);
 try {
   (document.getElementById('pdf-key-priority') as HTMLInputElement).checked = localStorage.getItem(PDF_KEY_PRIORITY_KEY) === 'on';
-} catch (e) {}
+} catch {}
 pageEl('pdf-key-priority').addEventListener('change', e => {
-  try { localStorage.setItem(PDF_KEY_PRIORITY_KEY, (e.target as HTMLInputElement).checked ? 'on' : 'off'); } catch (err) {}
+  try { localStorage.setItem(PDF_KEY_PRIORITY_KEY, (e.target as HTMLInputElement).checked ? 'on' : 'off'); } catch {}
   PdfFocus.handed = false;
   PdfFocus.steals = 0;
   PdfFocus.schedule();

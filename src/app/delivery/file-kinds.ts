@@ -32,9 +32,9 @@ export function decodeMetaXmlBytes(u8: Uint8Array): string {
   // 宣言された名前をブラウザが知らないことがある (TextDecoder は例外を投げる。
   // FileReader は黙って UTF-8 に落としていた)。推定値 → Shift_JIS の順に下がる。
   let decoder = null;
-  try { decoder = new TextDecoder(xmlHeadEncoding(u8) || sniffTextEncoding(u8)); } catch (e) {}
-  if (!decoder) { try { decoder = new TextDecoder(sniffTextEncoding(u8)); } catch (e) {} }
-  if (!decoder) { try { decoder = new TextDecoder('shift_jis'); } catch (e) {} }
+  try { decoder = new TextDecoder(xmlHeadEncoding(u8) || sniffTextEncoding(u8)); } catch {}
+  if (!decoder) { try { decoder = new TextDecoder(sniffTextEncoding(u8)); } catch {} }
+  if (!decoder) { try { decoder = new TextDecoder('shift_jis'); } catch {} }
   return decoder ? decoder.decode(u8) : '';
 }
 // -------------------------------------------------------------------------------------------------

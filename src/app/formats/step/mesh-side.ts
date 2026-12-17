@@ -14,7 +14,7 @@ import type { MeshExtras, StepFormat } from './step-read';
 /** フォルダの中の相対の名前 rel (a/b.bin など) を、fileData と同じフォルダから探す。無ければ null */
 function meshSibling(fileData: FileRec, rel: string): FileRec | null {
   let name = rel.replaceAll('\\', '/');
-  try { name = decodeURIComponent(name); } catch (e) { /* % が壊れていればそのまま */ }
+  try { name = decodeURIComponent(name); } catch { /* % が壊れていればそのまま */ }
   name = name.replace(/^\.\//, '');
   if (!name || name.startsWith('/') || /^[a-z][a-z0-9+.-]*:/i.test(name) || name.split('/').includes('..')) return null;
   const dir = fileData.id.slice(0, fileData.id.lastIndexOf('/') + 1);
@@ -36,7 +36,7 @@ export function meshTextureFile(fileData: FileRec, name: string): Blob | null {
   const r = meshSibling(fileData, name);
   if (r?.file) return r.file;
   let n = name.replaceAll('\\', '/');
-  try { n = decodeURIComponent(n); } catch (e) { /* % が壊れていればそのまま */ }
+  try { n = decodeURIComponent(n); } catch { /* % が壊れていればそのまま */ }
   const base = n.slice(n.lastIndexOf('/') + 1).trim();
   if (!base || base === n.trim() || base === '..' || base === '.') return null;
   const r2 = meshSibling(fileData, base);
@@ -65,7 +65,7 @@ export function gltfBufferUris(json: string): string[] {
   try {
     const j = JSON.parse(json) as { buffers?: { uri?: unknown }[] };
     return (j.buffers || []).map(b => b && typeof b.uri === 'string' ? b.uri : '').filter(u => u && !/^data:/i.test(u));
-  } catch (e) { return []; }
+  } catch { return []; }
 }
 
 /** 形式に合わせて関係ファイルを読む。見つからなければ空 (読み取りの側が「見つからない」と知らせる) */
@@ -97,7 +97,7 @@ export async function meshExtras(fileData: FileRec, format: StepFormat): Promise
       const r = meshSibling(fileData, u);
       if (!r || !r.file || r.file.size > MESH_SIDE_BYTES) continue;
       let key = u;
-      try { key = decodeURIComponent(u); } catch (e) { /* そのまま */ }
+      try { key = decodeURIComponent(u); } catch { /* そのまま */ }
       externals[key] = new Uint8Array(await r.file.arrayBuffer());
       n++;
     }

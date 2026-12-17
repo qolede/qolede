@@ -96,7 +96,7 @@ export function readRtf(u8: Uint8Array, urls: OfficeUrls): DocModel & { info: Do
     if (cp === 'cp437' || cp === 'cp850') return oemText(cp, bytes);
     let d = decoders.get(cp);
     if (!d) {
-      try { d = new TextDecoder(cp); } catch (e) { d = new TextDecoder('windows-1252'); }
+      try { d = new TextDecoder(cp); } catch { d = new TextDecoder('windows-1252'); }
       decoders.set(cp, d);
     }
     return d.decode(new Uint8Array(bytes));
