@@ -407,15 +407,43 @@ export function decodeShortText(b: Uint8Array): string | null {
  * 無く、2 バイトの字 (かな・漢字・全角の記号) が 2 つ以上あり、ASCII でない字の半分以上がそれであること。欧文の Windows-1252
  * (°・±・Ø など 1 つずつの字) は Shift_JIS では半角カナになるので、この確かめを通らない
  */
+// 【変更 0.8391】ASCII でないバイトのある所だけを Shift_JIS として読む。0.8381 までは全体を読んで全部の字を見たので、ASCII でない字が 1 つしか無い
+//   10 MB の DXF (宣言が ANSI_1252) で 20 ms ほどかかった。ASCII のバイトは 1 字で、前のバイトが ASCII なら字の頭なので、
+//   ASCII でないバイトから、その次 (2 バイト目になりうる) までの所を切り出して読めば、ASCII でない字は全体を読んだときと同じになる。
+//   続く所の間が SJIS_GAP バイト未満ならまとめて読む (読む回数を抑える。間の ASCII は数えない)
+const SJIS_GAP = 4096;
 export function sjisLooksJapanese(u8: Uint8Array): boolean {
-  const t = new TextDecoder('shift_jis').decode(u8);
-  let wide = 0, ja = 0;
-  for (let i = 0; i < t.length; i++) {
-    const c = t.charCodeAt(i);
-    if (c < 0x80) continue;
-    if (c === 0xFFFD || (c >= 0xE000 && c <= 0xF8FF)) return false;
-    wide++;
-    if ((c >= 0x3000 && c <= 0x30FF) || (c >= 0x4E00 && c <= 0x9FFF) || (c >= 0xFF01 && c <= 0xFF5E)) ja++;
+  const n = u8.length;
+  const dec = new TextDecoder('shift_jis');
+  let wide = 0, ja = 0, bad = false;
+  const read = (a: number, b: number) => {
+    const t = dec.decode(u8.subarray(a, b));
+    for (let i = 0; i < t.length; i++) {
+      const c = t.charCodeAt(i);
+      if (c < 0x80) continue;
+      if (c === 0xFFFD || (c >= 0xE000 && c <= 0xF8FF)) { bad = true; return; }
+      wide++;
+      if ((c >= 0x3000 && c <= 0x30FF) || (c >= 0x4E00 && c <= 0x9FFF) || (c >= 0xFF01 && c <= 0xFF5E)) ja++;
+    }
+  };
+  // 4 バイトずつ見て、ASCII でないバイトのある所を探す (並びの頭が 4 の倍数の所から)
+  const w = u8.byteOffset % 4 === 0 ? new Uint32Array(u8.buffer, u8.byteOffset, n >> 2) : null;
+  let start = -1, lastHigh = -SJIS_GAP - 2, i = 0;
+  const hit = (k: number) => {
+    if (start < 0) start = k;
+    else if (k - lastHigh > SJIS_GAP) { read(start, Math.min(n, lastHigh + 2)); start = k; }
+    lastHigh = k;
+  };
+  if (w) {
+    for (let q = 0; q < w.length; q++) {
+      if (!(w[q] & 0x80808080)) continue;
+      for (let k = q * 4; k < q * 4 + 4; k++) if (u8[k] >= 0x80) hit(k);
+      if (bad) return false;
+    }
+    i = w.length * 4;
   }
+  for (; i < n; i++) if (u8[i] >= 0x80) { hit(i); if (bad) return false; }
+  if (start >= 0) read(start, Math.min(n, lastHigh + 2));
+  if (bad) return false;
   return ja >= 2 && ja * 2 >= wide;
 }
