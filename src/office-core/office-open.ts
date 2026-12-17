@@ -1,7 +1,7 @@
 import { CSV_CELLS, JTD_FRAMES, OFFICE_FILE_MAX_BYTES, OFFICE_MEDIA_TOTAL_BYTES } from '../common/limits';   // 【変更 0.516】上限は台帳から【変更 0.857】
 import { ignored } from '../common/ignore';
 import { FormatError, errMessage } from '../common/errors';   // 【追加 0.874】
-import { OfficeError, ooxmlAll, ooxmlAttr, openZip, parseXml, readRels, relOfType } from './prelude';
+import { OfficeError, OfficePasswordError, ooxmlAll, ooxmlAttr, openZip, parseXml, readRels, relOfType } from './prelude';
 import { htmlEl } from '../common/html';   // 【変更 0.1674】0.1673 までは office-core/prelude
 import { decodeXmlBytes } from '../common/text-encoding';   // 【変更 0.1563】0.1562 までは prelude の (BOM だけを見て宣言の encoding を見ない) もの
 import { looksFlatOdf, odfKindOfZip, odfUnsupported, readFlatOds, readOdsZip, readOdfMeta } from './ods';   // 【追加 0.614】
@@ -90,7 +90,7 @@ function looksScrambled(b: Uint8Array): boolean {
 export const ODF_LOCKED_MSG = 'この文書は合言葉 (パスワード) で保護 (暗号化) されています。開くには合言葉が要ります。';
 // Office 系のファイルを開く入口。頭の印 (ZIP・CFB・RTF など) と拡張子で形式を見分け、
 // それぞれの読み取りに渡して、表示に使う共通の形 (word・sheet・slides など) で返す
-export async function openOfficeFile(file: File, buf0?: ArrayBuffer | null) {
+export async function openOfficeFile(file: File, buf0?: ArrayBuffer | null, opt?: { password?: string }) {   // 【変更 0.7932】opt.password: 暗号化された .doc・.xls を解くパスワード
   if (file.size > FILE_LIMIT) throw new OfficeError('ファイルが大きすぎるため表示できません (' + mbText(FILE_LIMIT) + ' まで)。');
   if (file.size === 0) throw new OfficeError('ファイルの中身が空です。');
   const buf = buf0 || await file.arrayBuffer();
@@ -183,7 +183,7 @@ export async function openOfficeFile(file: File, buf0?: ArrayBuffer | null) {
       if (cfb.has('EncryptedPackage')) throw new OfficeError('パスワードで保護 (暗号化) されているため表示できません。');
       const props = outerProps || readSummaryInfo(cfb.stream('\u0005SummaryInformation'));
       if (cfb.has('Workbook') || cfb.has('Book')) {
-        const wb = readXls(cfb);
+        const wb = readXls(cfb, opt?.password);
         const d = sheetDoc('xls', wb, props, destroy);
         // 【追加 0.1081】既定のパスワードで暗号化を解いたブックは、そのことを知らせる (中身は変えていない)
         return wb.decrypted ? Object.assign(d, { note: 'このブックは Excel の既定のパスワードで暗号化されていたので、解いて表示しています。' }) : d;
@@ -274,7 +274,7 @@ export async function openOfficeFile(file: File, buf0?: ArrayBuffer | null) {
         // 【修正 0.874】(0.848 のレビュー D7) 壊れた .doc で、位置が範囲の外を指すと DataView の RangeError がそのまま出て、
         // 0.846 からの分類で「ビューワの不具合かもしれません」と出ていた。ファイルの壊れとして伝える
         let model: ReturnType<typeof readDoc>;
-        try { model = readDoc(cfb); }
+        try { model = readDoc(cfb, opt?.password); }
         catch (e) { if (e instanceof RangeError) throw new FormatError('Word 文書 (.doc) の中身が壊れているため、読めませんでした。', { cause: e }); throw e; }
         return docModelDoc('doc', model, props, {}, urls, destroy);   // 【変更 0.1693】
       }
@@ -552,4 +552,4 @@ export function textTable(text: string, opts?: { delimiter?: string | null; name
   doc.delimiter = delim;
   return doc;
 }
-export const OfficeCore = { open: openOfficeFile, sniff: sniffOfficeFile, oleProps, textTable, parseDelimited, OfficeError, NumFmt, flatOpcToZip, flatOpcKindOf, officeXmlKindOf, wordMlToZip, flatOdfToZip, looksFlatOdfBytes, odfStandInKind, odfStandInZip, odfLibNumFmtZip, odfLibFormat, odfEncryptionOf, odfDecryptZip, ODF_LOCKED_MSG };   // 【変更 0.7551】odfEncryptionOf・odfDecryptZip・ODF_LOCKED_MSG   // 【変更 0.3491】odfLibNumFmtZip・odfLibFormat   // 【変更 0.3381】flatOdfToZip・looksFlatOdfBytes。【変更 0.3382】odfStandInKind・odfStandInZip。【修正 0.3451】0.3411 で消えていたのを戻した   // 【変更 0.1136】flatOpcToZip・flatOpcKindOf。【変更 0.1137】officeXmlKindOf。【変更 0.1138】wordMlToZip   // 【変更 0.183】parseDelimited (文字の縮小画像の表)。【変更 0.296】即時実行関数の戻り値だったもの
+export const OfficeCore = { open: openOfficeFile, sniff: sniffOfficeFile, oleProps, textTable, parseDelimited, OfficeError, OfficePasswordError, NumFmt, flatOpcToZip, flatOpcKindOf, officeXmlKindOf, wordMlToZip, flatOdfToZip, looksFlatOdfBytes, odfStandInKind, odfStandInZip, odfLibNumFmtZip, odfLibFormat, odfEncryptionOf, odfDecryptZip, ODF_LOCKED_MSG };   // 【変更 0.7932】OfficePasswordError   // 【変更 0.7551】odfEncryptionOf・odfDecryptZip・ODF_LOCKED_MSG   // 【変更 0.3491】odfLibNumFmtZip・odfLibFormat   // 【変更 0.3381】flatOdfToZip・looksFlatOdfBytes。【変更 0.3382】odfStandInKind・odfStandInZip。【修正 0.3451】0.3411 で消えていたのを戻した   // 【変更 0.1136】flatOpcToZip・flatOpcKindOf。【変更 0.1137】officeXmlKindOf。【変更 0.1138】wordMlToZip   // 【変更 0.183】parseDelimited (文字の縮小画像の表)。【変更 0.296】即時実行関数の戻り値だったもの
