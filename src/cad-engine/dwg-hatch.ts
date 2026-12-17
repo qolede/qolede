@@ -117,7 +117,7 @@ export function readDwgHatch(r: DwgBitReader, sr: DwgBitReader | null, ver: numb
   // 文字を読む (R2007 からは文字の流れ sr から)
   const T = () => (ver >= 21 ? (sr ? sr.readTU() : '') : r.readText());
   const grad = ver >= 18 ? readGradient(r, sr, ver, T) : null;   // 【変更 0.4164】グラデーションを読んで使う (0.4163 までは読み飛ばした)
-  r.readBD();    // 高さ
+  const elev = r.readBD();    // 高さ (【変更 0.8202】傾いた押し出しで使う)
   const extrusion = r.read3BD();
   const name = T();
   const solid = r.readBit();
@@ -181,7 +181,7 @@ export function readDwgHatch(r: DwgBitReader, sr: DwgBitReader | null, ver: numb
     hStyle = r.readBS(); r.readBS();
     if (!solid) readPattern(r, pat);
   } catch { if (!(pat.sp > 0)) pat.sp = 5; pat.lines.length = 0; }
-  return makeHatch(loops, solid, name, pat, hStyle, props, extrusion, grad);
+  return makeHatch(loops, solid, name, pat, hStyle, props, extrusion, grad, elev);
 }
 /** 【追加 0.1171】模様の定義 (角度・尺度・二重の印・線の組)。HATCH と MPOLYGON で共通 */
 interface DwgPattern { ang: number; sp: number; lines: HatchPatLine[]; }
@@ -201,15 +201,14 @@ function readPattern(r: DwgBitReader, pat: DwgPattern) {
   if (!(pat.sp > 0)) { pat.sp = 3.175 * (scale || 1); pat.ang = pa * 180 / Math.PI; }
 }
 // 読んだ境界・塗り・模様からハッチングを作る。名前が SOLID でも塗りつぶしにし、押し出しが負なら左右を返す
-function makeHatch(loops: Point2D[][], solid: boolean, name: string, pat: DwgPattern, hStyle: number, props: EntityProperties, extrusion: number[], grad: CadHatchGradient | null = null) {
+function makeHatch(loops: Point2D[][], solid: boolean, name: string, pat: DwgPattern, hStyle: number, props: EntityProperties, extrusion: number[], grad: CadHatchGradient | null = null, elev = 0) {
   const isSolid = solid || /^solid$/i.test((name || '').trim());
   const hatch = new CadHatch(loops, isSolid ? CadHatch.HatchType.SOLID : CadHatch.HatchType.PREDEFINED, name || '', pat.ang, pat.sp, props);
   if (hStyle === 1 || hStyle === 2) hatch.style = hStyle;
   if (isSolid) hatch.opaque = true;   // 【追加 0.3435】塗りつぶしは不透明に、境界は引かない (DXF と同じ)
   if (grad && isSolid) hatch.grad = grad;   // 【追加 0.4164】
   if (!isSolid && pat.lines.length) hatch.patLines = pat.lines;
-  DwgHelpers.flipOcs(hatch, extrusion);
-  return hatch;
+  return DwgHelpers.applyOcs(hatch, extrusion, elev) as CadHatch;   // 【変更 0.8202】傾いた押し出しも (0.8201 までは真下向きだけ)
 }
 /** 【追加 0.1171】MPOLYGON (AutoCAD Map などの多角形) の本体。HATCH に似るが並びが違う (ODA の書く形。LibreCAD の libdxfrw の
  *  DRW_MPolygon::parseDwg の説明と LibreDWG の dwg.spec の情報による):

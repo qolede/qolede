@@ -1,5 +1,5 @@
 // 【追加 0.379】06-dwg.ts から分けた (中身は 0.378 のまま)。
-import { AciColorTable, CadArc, CadBlock, CadCircle, CadColor, CadDocument, CadEntity, CadHatch, CadInsert, CadLayer, CadPolyline, CadSolid, CadText, CadViewport, EntityProperties, PaperLayout, Point2D } from './model';
+import { AciColorTable, CadArc, CadBlock, CadCircle, CadColor, CadDocument, CadEllipse, CadEntity, CadHatch, CadLine, CadInsert, CadLayer, CadPolyline, CadSolid, CadText, CadViewport, EntityProperties, PaperLayout, Point2D } from './model';
 import { DocumentPostProcessor } from './post-process';
 import type { Bounds2D, SxfRaster } from './model';
 import type { DwgHandleRef, DwgLayoutInfo } from './dwg-base';
@@ -282,6 +282,74 @@ export class DwgHelpers {
     return [a, b];
   }
   // 押し出しの向きが (0, 0, -1) の図形 (裏から見て描いた図形) を、左右を返して表から見た形にする
+  // 【変更 0.8202】DxfReader (0.971) から移した (DWG の傾いた押し出しでも使う)
+  static ocsMatrix(nx: number, ny: number, nz: number) {
+    let ax: number, ay: number, az: number;
+    if (Math.abs(nx) < 1 / 64 && Math.abs(ny) < 1 / 64) { ax = nz; ay = 0; az = -nx; }
+    else { ax = -ny; ay = nx; az = 0; }
+    const la = Math.hypot(ax, ay, az); ax /= la; ay /= la; az /= la;
+    let bx = ny * az - nz * ay, by = nz * ax - nx * az;
+    const bz = nx * ay - ny * ax, lb = Math.hypot(bx, by, bz); bx /= lb; by /= lb;
+    return { a: ax, b: bx, c: ay, d: by };
+  }
+  // 【追加 0.971】OCS の図形に (a b; c d) と平行移動 (tx, ty) を掛ける。文字・ブロックは向きと尺度を近似で合わせる (せん断は持たない)
+  static ocsApply(e: CadEntity, a: number, b: number, c: number, d: number, tx: number, ty: number): CadEntity {
+    const tp = (q: Point2D) => new Point2D(a * q.x + b * q.y + tx, c * q.x + d * q.y + ty);
+    const det = a * d - b * c;
+    const axis = (deg: number) => {
+      const t = deg * Math.PI / 180, ux = a * Math.cos(t) + b * Math.sin(t), uy = c * Math.cos(t) + d * Math.sin(t);
+      const k = Math.hypot(ux, uy) || 1;
+      return { rot: Math.atan2(uy, ux) * 180 / Math.PI, kx: k, ky: det / k };
+    };
+    const props = e._props;
+    if (e instanceof CadArc) {
+      const a0 = (e.isCw ? e.ea : e.sa) * Math.PI / 180, a1 = (e.isCw ? e.sa : e.ea) * Math.PI / 180;
+      const q = DocumentPostProcessor.linearEllipse(e.r, 0, 0, e.r, a0, a1 > a0 ? a1 : a1 + 2 * Math.PI, a, b, c, d);
+      return new CadEllipse(tp(e.centerPt), new Point2D(q.mx, q.my), q.ratio, q.sp, q.ep, props);
+    }
+    if (e instanceof CadCircle) {
+      const q = DocumentPostProcessor.linearEllipse(e.r, 0, 0, e.r, 0, 2 * Math.PI, a, b, c, d);
+      return new CadEllipse(tp(e.centerPt), new Point2D(q.mx, q.my), q.ratio, q.sp, q.ep, props);
+    }
+    if (e instanceof CadPolyline) {
+      const pts = e.verticesArr.some(v => v.bulge) ? DocumentPostProcessor.bulgePoints(e.verticesArr, e.closedFlag) : e.verticesArr.map(v => v.point);
+      const out = new CadPolyline(pts.map(q => new CadPolyline.Vertex(tp(q), 0)), e.closedFlag, props);
+      if (e.segDash && !e.verticesArr.some(v => v.bulge)) out.segDash = true;   // 【追加 0.2841】ふくらみを点に分けたときは写さない
+      return out;
+    }
+    if (e instanceof CadSolid) { e.p1 = tp(e.p1); e.p2 = tp(e.p2); e.p3 = tp(e.p3); e.p4 = tp(e.p4); return e; }
+    if (e instanceof CadInsert) {
+      const r = axis(e.rot || 0);
+      e.pos = tp(e.pos); e.rot = r.rot; e.sx = e.sx * r.kx; e.sy = e.sy * r.ky;
+      return e;
+    }
+    if (e instanceof CadText) {
+      const r = axis(e.rot || 0);
+      e.pos = tp(e.pos);
+      if (e.alignPt) e.alignPt = tp(e.alignPt);
+      e.rot = r.rot;
+      const ky = Math.abs(r.ky);
+      if (ky > 1e-9) { e.h = e.h * ky; e.wf = (e.wf || 1) * r.kx / ky; }
+      if (det < 0) e.mirror = ((e.mirror || 0) ^ 4) || undefined;
+      return e;
+    }
+    if (e instanceof CadHatch) { e.boundariesArr = e.boundariesArr.map(l => l.map(tp)); DwgHelpers.hatchPatLinear(e, a, b, c, d, tp); return e; }   // 【変更 0.977】模様の線も
+    if (e instanceof CadLine) { e.startPt = tp(e.startPt); e.endPt = tp(e.endPt); return e; }
+    return e;
+  }
+  // 【追加 0.8202】DWG の図形の押し出し (OCS) を WCS の XY に写す。上向きはそのまま、真下向きは今までの flipOcs (左右の裏返し)、
+  //   傾いたものは任意軸のアルゴリズムの行列を掛ける (DXF の flipByCodes と同じ。円・円弧は楕円になる)。elev は OCS の Z (高さ)。
+  //   0.8201 までは DWG では真下向きしか見ず、UCS を X 軸のまわりに回して描いた文字・円・ブロック (omd-test-drawings の normals・textplace)
+  //   が傾けずに出た。戻り値を使う (円・円弧・折れ線は新しい図形になる)
+  static applyOcs(e: CadEntity, ex: number[] | null | undefined, elev = 0): CadEntity {
+    if (!ex || ex.length < 3) return e;
+    const len = Math.hypot(ex[0], ex[1], ex[2]);
+    if (!(len > 0) || !Number.isFinite(len)) return e;
+    const nx = ex[0] / len, ny = ex[1] / len, nz = ex[2] / len;
+    if (Math.abs(nx) < 1e-9 && Math.abs(ny) < 1e-9) { if (nz < 0) DwgHelpers.flipOcs(e, [0, 0, -1]); return e; }
+    const m = DwgHelpers.ocsMatrix(nx, ny, nz), z = Number.isFinite(elev) ? elev : 0;
+    return DwgHelpers.ocsApply(e, m.a, m.b, m.c, m.d, z * nx, z * ny);
+  }
   static flipOcs(e: CadEntity, ex: number[] | null | undefined) {
     if (!ex || !(ex[2] < 0) || Math.abs(ex[0]) > 1e-6 || Math.abs(ex[1]) > 1e-6) return;
     const fx = (p: Point2D) => new Point2D(-p.x, p.y);

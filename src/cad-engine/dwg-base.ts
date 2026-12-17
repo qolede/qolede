@@ -69,7 +69,7 @@ interface DwgPending {
   cols?: number; rows?: number; dx?: number; dy?: number;
   dsw?: number; dew?: number;   // 【追加 0.953】2D ポリラインの既定の幅
   segDash?: boolean;   // 【追加 0.2841】2D ポリラインに線種の生成 (PLINEGEN) が無い
-  ex?: number[]; uPx?: number[]; vPx?: number[]; size?: number[]; ins?: number[];
+  ex?: number[]; ez?: number; uPx?: number[]; vPx?: number[]; size?: number[]; ins?: number[];
 }
 /** 【追加 0.580】クラス番号 (500 以降) の図形のうち、読むものの内部の番号 */
 // 【追加 0.973】ARC_DIMENSION 1003・MULTILEADER 1004・ACAD_TABLE 1005 (固定の番号の無いクラスの図形)
@@ -1185,8 +1185,7 @@ export class BaseDwgParser {
           for (let i = 0; i < n; i++) {
             const dx = i * pend.dx!, dy = j * pend.dy!;
             const one = new CadInsert(ins._blockName, new Point2D(ins.pos.x + dx * c - dy * s, ins.pos.y + dx * s + dy * c), ins.sx, ins.sy, ins.rot, ins.properties());
-            if (pend.ex) DwgHelpers.flipOcs(one, pend.ex);
-            out.push(finish(one));
+            out.push(finish(pend.ex ? DwgHelpers.applyOcs(one, pend.ex, pend.ez || 0) : one));
           }
         }
       } else out.push(finish(ins));
@@ -1209,7 +1208,7 @@ export class BaseDwgParser {
         if (dsw > 0 || dew > 0 || shown2.some(v => fin(v.sw) > 0 || fin(v.ew) > 0)) {
           const wv: WideVertex[] = shown2.map(v => { const own = fin(v.sw) > 0 || fin(v.ew) > 0; return { x: v.x, y: v.y, bulge: v.b, sw: own ? fin(v.sw) : dsw, ew: own ? fin(v.ew) : dew }; });
           const wide = expandWidePolyline(wv, !!pend.closed, props);
-          if (wide) { if (pend.ex) for (const e of wide) DwgHelpers.flipOcs(e, pend.ex); return wide; }
+          if (wide) return pend.ex ? wide.map(e => DwgHelpers.applyOcs(e, pend.ex, pend.ez || 0)) : wide;   // 【変更 0.8202】傾いた押し出しも
         }
       }
       // 曲線にした 2D・3D ポリラインの制御点 (頂点のフラグ 16) は描かない
@@ -1217,15 +1216,13 @@ export class BaseDwgParser {
       if (verts.length < 1) return null;
       const pl = new CadPolyline(verts, !!pend.closed, props);
       if (pend.segDash) pl.segDash = true;   // 【追加 0.2841】
-      if (pend.ex) DwgHelpers.flipOcs(pl, pend.ex);
-      return pl;
+      return pend.ex ? DwgHelpers.applyOcs(pl, pend.ex, pend.ez || 0) : pl;   // 【変更 0.8202】傾いた押し出しも
     }
     if (pend && pend.kind === 'wide') {
       const props = this._propsOf(o, layerName, lineTypeName, ent0 as EntityProperties);   // 【変更 0.1561】_pend を置いたとき ent0 は属性
       const out = expandWidePolyline(pend.wide || [], !!pend.closed, props);
       if (!out) return null;
-      if (pend.ex) for (const e of out) DwgHelpers.flipOcs(e, pend.ex);
-      return out;
+      return pend.ex ? out.map(e => DwgHelpers.applyOcs(e, pend.ex, pend.ez || 0)) : out;   // 【変更 0.8202】傾いた押し出しも
     }
     if (pend && pend.kind === 'tolerance' && pend.tol) {   // 【追加 0.973】TOLERANCE。文字の高さ・隙間は寸法スタイルから
       const t = pend.tol;
@@ -1821,26 +1818,24 @@ export class BaseDwgParser {
     let ent = null;
     const cx = r.readBD(),
       cy = r.readBD();
-    r.readBD();
+    const cz = r.readBD();
     const rad = r.readBD();
     r.readBT();
     const ex = r.readBE();
     ent = new CadCircle(new Point2D(cx, cy), rad, P0());
-    DwgHelpers.flipOcs(ent, ex);
-    return ent;
+    return DwgHelpers.applyOcs(ent, ex, cz);   // 【変更 0.8202】傾いた押し出しも (楕円になる)
   }
   _entArc(o: DwgEntityHead): DwgEntityBody {   // CadArc
     const r = o.r, P0 = entityP0;
     let ent = null;
     const cx = r.readBD(),
       cy = r.readBD();
-    r.readBD();
+    const cz = r.readBD();
     const rad = r.readBD();
     r.readBT();
     const ex = r.readBE();
     ent = new CadArc(new Point2D(cx, cy), rad, r.readBD() * 180 / Math.PI, r.readBD() * 180 / Math.PI, P0());
-    DwgHelpers.flipOcs(ent, ex);
-    return ent;
+    return DwgHelpers.applyOcs(ent, ex, cz);   // 【変更 0.8202】傾いた押し出しも (楕円の弧になる)
   }
   _entLwPolyline(o: DwgEntityHead): DwgEntityBody {   // CadPolyline
     const r = o.r, v = this.ver, pre = this.ver <= 14, P0 = entityP0;
@@ -1850,7 +1845,7 @@ export class BaseDwgParser {
       hasW = (f & 0x20),
       hasV = v >= 24 && (f & 0x400); // 2010用。【修正 0.970】頂点の番号は R2010 から (仕様書 20.4.85)。R2007 までは 0x400 が立っていても読まない
     const cwDwg = (f & 0x04) ? r.readBD() : 0;   // 【追加 0.616】全体の幅
-    if (f & 0x08) r.readBD();
+    const elev = (f & 0x08) ? r.readBD() : 0;
     if (f & 0x02) r.readBD();   // 【修正 0.580】厚みは BD
     const ex = (f & 0x01) ? r.read3BD() : null;   // 【バグ修正 0.580】フラグ 1 は押し出しを持つ印 (閉じた印は 0x200)
     const numP = r.readBL(),
@@ -1884,8 +1879,7 @@ export class BaseDwgParser {
     }
     ent = new CadPolyline(verts, !!(f & 0x200), P0());
     if (!(f & 0x100)) (ent as CadPolyline).segDash = true;   // 【追加 0.2841】線種の生成 (DWG の 256 = DXF の 70 の 128) が無ければ頂点ごとに始め直す
-    if (ex) DwgHelpers.flipOcs(ent, ex);
-    return ent;
+    return ex ? DwgHelpers.applyOcs(ent, ex, elev) : ent;   // 【変更 0.8202】傾いた押し出しも
   }
   _entMtext(o: DwgEntityHead): DwgEntityBody {   // CadMtext
     const r = o.r, v = this.ver, T = () => this._entT(o), P0 = entityP0;
@@ -1941,9 +1935,9 @@ export class BaseDwgParser {
     // 【最重要バグ修正】以前はip=read3BD()で挿入点のみ読み、height・rotation等はスタブ値だった。
     // mathacad Dwg2004Parser.readText()(20.4.3 TEXT (1))の完全な実装を移植する。
     // dataFlagsビットフラグは「1の場合はデフォルト値を使い読み飛ばす、0の場合は値がストリームに存在する」という向きに注意。
-    let insertPt, alignPt = null, rotationAngle = 0, oblique = 0, height, widthFactor = 1.0, hAlign = 0, vAlign = 0, gen = 0, textVal, ex: number[] | null = null;
+    let insertPt, alignPt = null, rotationAngle = 0, oblique = 0, height, widthFactor = 1.0, hAlign = 0, vAlign = 0, gen = 0, textVal, ex: number[] | null = null, elev = 0;   // 【変更 0.8202】elev: 高さ (傾いた押し出しで使う)
     if (pre) {   // 【追加 0.580】R13・R14 は省略の無い並び
-      r.readBD();
+      elev = r.readBD();
       insertPt = r.read2RD();
       alignPt = r.read2RD();
       ex = r.read3BD();
@@ -1957,7 +1951,7 @@ export class BaseDwgParser {
       vAlign = r.readBS();
     } else {
       const dataFlags = r.readUnsignedByte();
-      if ((dataFlags & 0x01) === 0) r.readRD();
+      if ((dataFlags & 0x01) === 0) elev = r.readRD();
       insertPt = r.read2RD();
       if ((dataFlags & 0x02) === 0) alignPt = r.read2DD(insertPt[0], insertPt[1]);
       ex = r.readBE(); // 押し出しの向き (extrusion)
@@ -2024,8 +2018,7 @@ export class BaseDwgParser {
     // 【変更 0.977】左へ傾けた文字は 360° から引いた角度 (例 -15° は 345°) で書かれる。-180〜180 に直してから見る (0.976 は左へ傾けた文字をまっすぐに描いた)
     const obDeg = obliqueDeg(oblique * 180 / Math.PI);
     if (Number.isFinite(obDeg) && Math.abs(obDeg) > 1e-6 && Math.abs(obDeg) < 85) (ent as CadText).oblique = obDeg;
-    DwgHelpers.flipOcs(ent, ex);
-    return ent;
+    return DwgHelpers.applyOcs(ent, ex, elev);   // 【変更 0.8202】傾いた押し出しも (高さ・幅係数・向きを合わせる)
   }
   _entInsert(o: DwgEntityHead): DwgEntityBody {   // CadInsert・MINSERT・【追加 0.973】ACAD_TABLE (仕様書 20.4.96: 先頭は INSERT と同じ並び)
     const r = o.r, type = o.type, v = this.ver, pre = this.ver <= 14, P0 = entityP0;
@@ -2062,8 +2055,8 @@ export class BaseDwgParser {
     ent = new CadInsert("", new Point2D(ip[0], ip[1]), sx, sy, rot * 180 / Math.PI, P0());
     // 【変更 0.953】並べる挿入 (MINSERT) は、並べ終えてから 1 つずつ裏返す (_entityTail)。0.952 までは先に裏返してから並べたので、
     // 押し出しが下向きの MINSERT の列が逆の向きへ並んだ (0.952 のレビュー G-8)
-    if (type === 8 && (p.cols! > 1 || p.rows! > 1)) p.ex = ex;
-    else DwgHelpers.flipOcs(ent, ex);
+    if (type === 8 && (p.cols! > 1 || p.rows! > 1)) { p.ex = ex; p.ez = ip[2]; }
+    else ent = DwgHelpers.applyOcs(ent, ex, ip[2]) as CadInsert;   // 【変更 0.8202】傾いた押し出しも
     return ent;
   }
   _entViewport(o: DwgEntityHead): DwgEntityBody {   // CadViewport
@@ -2115,15 +2108,14 @@ export class BaseDwgParser {
     const r = o.r, P0 = entityP0;
     let ent = null;
     r.readBT(); // 厚さ (thickness)
-    r.readBD(); // 高さ (elevation)
+    const elev = r.readBD(); // 高さ (elevation)
     const c1 = r.read2RD(),
       c2 = r.read2RD(),
       c3 = r.read2RD(),
       c4 = r.read2RD();
     const ex = r.readBE(); // 押し出しの向き (extrusion)
     ent = new CadSolid(new Point2D(c1[0], c1[1]), new Point2D(c2[0], c2[1]), new Point2D(c3[0], c3[1]), new Point2D(c4[0], c4[1]), P0());
-    DwgHelpers.flipOcs(ent, ex);
-    return ent;
+    return DwgHelpers.applyOcs(ent, ex, elev);   // 【変更 0.8202】傾いた押し出しも
   }
   _entEllipse(o: DwgEntityHead): DwgEntityBody {   // CadEllipse (20.4.36 ELLIPSE)
     const r = o.r, P0 = entityP0;
@@ -2285,13 +2277,13 @@ export class BaseDwgParser {
   }
   _entPolyline(o: DwgEntityHead): DwgEntityBody {   // 【追加 0.580】POLYLINE_2D・3D
     const r = o.r, type = o.type, v = this.ver, P0 = entityP0;
-    let closed = false, ex: number[] | undefined, dsw = 0, dew = 0, segDash = false;
+    let closed = false, ex: number[] | undefined, dsw = 0, dew = 0, segDash = false, ez = 0;
     if (type === 15) {
       const f = r.readBS();
       r.readBS();
       dsw = r.readBD(); dew = r.readBD();   // 【変更 0.953】既定の幅 (G-10)
       r.readBT();
-      r.readBD();
+      ez = r.readBD();   // 【変更 0.8202】高さ (傾いた押し出しで使う)
       ex = r.readBE();
       closed = (f & 1) !== 0;
       segDash = (f & (8 | 16 | 64 | 128)) === 0;   // 【追加 0.2841】線種の生成 (128) が無い 2D ポリライン
@@ -2301,7 +2293,7 @@ export class BaseDwgParser {
     }
     // Owned Object Count は R2004 から (R2000 で読むと大半の 2D ポリラインが落ちる。ezdwg の CHANGELOG の失敗の型)
     const owned = v >= 18 ? r.readBL() : 0;
-    this._pend = { kind: type === 15 ? 'poly2d' : 'poly3d', owned, closed, ex, dsw, dew, segDash };
+    this._pend = { kind: type === 15 ? 'poly2d' : 'poly3d', owned, closed, ex, ez, dsw, dew, segDash };
     return P0();   // 後で _entityTail が _pend から組み立てる (属性だけを返す)
   }
   _entPolyFaceMesh(o: DwgEntityHead): DwgEntityBody {   // 【追加 0.580】POLYLINE_PFACE
