@@ -304,3 +304,85 @@ pub unsafe extern "C" fn predictor2(data: *mut u8, len: usize, width: usize, spp
         }
     }
 }
+
+// 【追加 0.6345】読んだ標本 (0〜255 にそろえたもの) を画面に出す RGBA にする。src/tiff/tiff-decoder.ts の colorToRgba・grayToRgba
+// (0.953〜0.6344。tests/unit/ref/tiff-rgba-ts.ts に凍結) をそのまま写した。絵が大きいと標本と RGBA の両方を部品のメモリーに
+// 置けないので、呼ぶ側が画素の範囲を区切って何度も呼ぶ (data は n 画素 × spp バイト)。
+
+/// JS の Math.round と同じ丸め (半分は +∞ の向き。NaN は NaN のまま)
+#[inline]
+fn js_round(x: f64) -> f64 {
+    let f = x.floor();
+    if x - f >= 0.5 { f + 1.0 } else { f }
+}
+/// JS で Uint8Array に数を書いたときと同じ (ここでは 0〜255 の整数か NaN だけが来る。NaN は 0)
+#[inline]
+fn to_u8(x: f64) -> u8 { if x.is_nan() { 0 } else { x as u8 } }
+
+/// RGB・YCbCr (変換後) を RGBA にする。flags: 1 = 透明度あり (4 番目の標本)、2 = 透明度を掛けてある、4 = rbw (黒と白の値 6 つ) を使う
+#[no_mangle]
+pub unsafe extern "C" fn tiff_color(data: *const u8, n: usize, spp: usize, flags: u32, rbw: *const f64) -> u32 {
+    let s = bytes(data, n * spp);
+    let has_alpha = flags & 1 != 0;
+    let premul = flags & 2 != 0;
+    let rb: [f64; 6] = if flags & 4 != 0 { [*rbw, *rbw.add(1), *rbw.add(2), *rbw.add(3), *rbw.add(4), *rbw.add(5)] } else { [0.0; 6] };
+    let use_rb = flags & 4 != 0;
+    let expand = |v: u8, k: usize| -> f64 {
+        let v = v as f64;
+        let (lo, hi) = (rb[2 * k], rb[2 * k + 1]);
+        if !use_rb || !(hi > lo) { return v; }
+        let t = js_round((v - lo) * 255.0 / (hi - lo));
+        if t < 0.0 { 0.0 } else if t > 255.0 { 255.0 } else { t }
+    };
+    let mut out = vec![0u8; n * 4];
+    // よくある形 (広げない・掛けていない) は写すだけ
+    if !use_rb && !premul {
+        if spp == 3 {
+            for (o, p) in out.chunks_exact_mut(4).zip(s.chunks_exact(3)) { o[0] = p[0]; o[1] = p[1]; o[2] = p[2]; o[3] = 255; }
+        } else {
+            for (o, p) in out.chunks_exact_mut(4).zip(s.chunks_exact(spp)) { o[0] = p[0]; o[1] = p[1]; o[2] = p[2]; o[3] = if has_alpha { p[3] } else { 255 }; }
+        }
+        set_result(out);
+        return 0;
+    }
+    // 広げた値は標本の値 (256 通り) と欄 (3 つ) だけで決まるので、先に表にする (NaN もそのまま入る)
+    let mut lut = [[0f64; 256]; 3];
+    for k in 0..3 { for v in 0..256 { lut[k][v] = expand(v as u8, k); } }
+    for i in 0..n {
+        let p = i * spp;
+        let (mut r, mut g, mut b) = (lut[0][s[p] as usize], lut[1][s[p + 1] as usize], lut[2][s[p + 2] as usize]);
+        let a = if has_alpha { s[p + 3] } else { 255 };
+        if premul && a > 0 && a < 255 {
+            let af = a as f64;
+            // Math.min(255, NaN) は NaN
+            let m = |x: f64| -> f64 { let y = js_round(x * 255.0 / af); if y.is_nan() { y } else { y.min(255.0) } };
+            r = m(r); g = m(g); b = m(b);
+        }
+        let o = i * 4;
+        out[o] = to_u8(r); out[o + 1] = to_u8(g); out[o + 2] = to_u8(b); out[o + 3] = a;
+    }
+    set_result(out);
+    0
+}
+
+/// 灰色を RGBA にする。flags: 1 = 0 が白 (反転)、2 = 2 番目の標本は掛けた透明度 (ExtraSamples 1)、4 = 2 番目の標本を透明度にする (1 か 2)
+#[no_mangle]
+pub unsafe extern "C" fn tiff_gray(data: *const u8, n: usize, spp: usize, flags: u32) -> u32 {
+    let s = bytes(data, n * spp);
+    let mut out = vec![0u8; n * 4];
+    for i in 0..n {
+        let p = i * spp;
+        let mut g = s[p] as u32;
+        if flags & 1 != 0 { g = 255 - g; }
+        if spp >= 2 && flags & 2 != 0 {
+            let a = s[p + 1] as u32;
+            // Math.round(g × 255 / a) を整数で (半分は上に丸める = (2 g × 255 + a) / (2 a) の切り捨て。分母が 254 までなので小数の誤差で食い違わない)
+            if a > 0 && a < 255 { g = ((2 * g * 255 + a) / (2 * a)).min(255); }
+        }
+        let o = i * 4;
+        out[o] = g as u8; out[o + 1] = g as u8; out[o + 2] = g as u8;
+        out[o + 3] = if spp >= 2 && flags & 4 != 0 { s[p + 1] } else { 255 };
+    }
+    set_result(out);
+    0
+}
