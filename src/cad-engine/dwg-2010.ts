@@ -128,12 +128,7 @@ export class Dwg2010Parser extends DwgR2004Container { // mathacad/reader/dwg/Dw
     const dR = new DwgBitReader(this.objectsData, dataStartBit, strStart);
     const type = dR.readOT();
     const selfH = DwgHelpers.resolveHandle(dR.readHandle(), 0n);
-    let eed = dR.readBS();
-    while (eed > 0) {
-      dR.readHandle();
-      dR.skip(eed * 8);
-      eed = dR.readBS();
-    }
+    const eed = DwgHelpers.readEed(dR, this.ver, this._canonType(type) === 44);   // 【変更 0.8205】MTEXT の拡張データ (段組み) は控える
     const sR = strStart < strEnd ? new DwgBitReader(this.objectsData, strStart, strEnd) : null;
     const hR = new DwgBitReader(this.objectsData, handleStartBit, (pos + size) * 8);
     return {
@@ -141,7 +136,8 @@ export class Dwg2010Parser extends DwgR2004Container { // mathacad/reader/dwg/Dw
       stringReader: sR,
       handleReader: hR,
       type,
-      selfH
+      selfH,
+      eed
     };
   }
   // 【変更 0.1512】parseBlocks・parseModelSpaceEntities は BaseDwgParser に 1 つにした (R2004・R2007・R2010 で共通)

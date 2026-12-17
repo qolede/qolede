@@ -15,7 +15,7 @@ import { DwgHelpers } from './dwg-helpers';   // 【変更 0.1088】dwg.ts を�
 import { appendEdge, arcEdgePoints, bulgePathPoints, ellipseEdgePoints, mpolygonParts, splineEdgePoints } from './dwg-hatch';
 import type { CadEntity } from './model';
 import { SplineEvaluator } from './transform';   // 【追加 0.968】通過点だけのスプライン (C-1)
-import { annotRawColor, leaderArrow, buildArcText, buildShapeMark, buildMesh, buildMLeader, buildOleFrame, buildTolerance, buildUnderlay, mtextBackground, obliqueDeg } from './annot';   // 【追加 0.971】
+import { annotRawColor, leaderArrow, mtextColumnsOf, buildArcText, buildShapeMark, buildMesh, buildMLeader, buildOleFrame, buildTolerance, buildUnderlay, mtextBackground, obliqueDeg } from './annot';   // 【追加 0.971】
 import type { MLeaderLine } from './annot';
 import { ttfFamily } from './text-font';   // 【追加 0.4062】
 import { proxyBytesFromDxf, proxyGraphicsEntities } from './proxy-graphics';   // 【追加 0.1086】代理図形
@@ -882,82 +882,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
    * 49 (段の間)・50 (段の高さ) の並び (101 の後は埋め込みの物なので読まない)。R2000 は拡張データ ACAD の
    * ACAD_MTEXT_COLUMN_INFO_BEGIN の後の「1070 番号・値」の組。図形の高さ (46) も R2000 は ACAD_MTEXT_DEFINED_HEIGHT_BEGIN の後 */
   static mtextColumnsOf(codes: DxfCode[], mt: CadMtext) {
-    const c: { type: number; count: number; width: number; gutter: number; heights: number[]; auto: boolean; reversed?: boolean } = { type: 0, count: 0, width: 0, gutter: 0, heights: [], auto: false };
-    let defH = NaN, seen = false;
-    const put = (code: number, v: number) => {
-      if (!Number.isFinite(v)) return;
-      if (code === 75) { c.type = v; seen = true; }
-      else if (code === 76) c.count = v;
-      else if (code === 78) c.reversed = v !== 0;
-      else if (code === 79) c.auto = v !== 0;
-      else if (code === 48) c.width = v;
-      else if (code === 49) c.gutter = v;
-      else if (code === 50) c.heights.push(v);
-      else if (code === 46) defH = v;
-    };
-    let after75 = false, hCount = false;
-    for (let i = 0; i < codes.length; i++) {
-      const gc = codes[i], code = gc.code;
-      if (code === 101) {
-        // R2018 からは段組みを埋め込みの物 (101 Embedded Object) に書く: 71 種類・72 段の数・44 段の幅・45 間・73 高さ自動・74 逆向き・
-        //   41 段の高さ (自動のとき)・46 段ごとの高さ (ezdxf の load_columns_from_embedded_object と同じ)
-        if (seen) break;
-        for (let k = i + 1; k < codes.length && codes[k].code !== 1001; k++) {
-          const v = parseFloat(codes[k].value), cc = codes[k].code;
-          if (!Number.isFinite(v)) continue;
-          if (cc === 71) { c.type = v; seen = true; }
-          else if (cc === 72) c.count = v;
-          else if (cc === 44) c.width = v;
-          else if (cc === 45) c.gutter = v;
-          else if (cc === 73) c.auto = v !== 0;
-          else if (cc === 74) c.reversed = v !== 0;
-          else if (cc === 46) c.heights.push(v);
-          else if (cc === 41 && v > 0 && !(defH > 0)) defH = v;
-        }
-        break;
-      }
-      if (code === 1000 && /^ACAD_MTEXT_(COLUMN_INFO|DEFINED_HEIGHT)_BEGIN$/.test(gc.value.trim())) {
-        for (let k = i + 1; k + 1 < codes.length && codes[k].code !== 1000 && codes[k].code !== 1001; k += 2) {
-          if (codes[k].code !== 1070) break;
-          const n = parseInt(codes[k].value);
-          if (n === 50 && codes[k + 1].code === 1070) {   // 段の高さの数 (後ろに 1040 の高さが続く)
-            k += 2;
-            while (k < codes.length && codes[k].code === 1040) { put(50, parseFloat(codes[k].value)); k++; }
-            k -= 2;
-            continue;
-          }
-          put(n, parseFloat(codes[k + 1].value));
-        }
-        continue;
-      }
-      if (code === 46) defH = parseFloat(gc.value);
-      if (code === 75) after75 = true;
-      // 50 は最初が段の高さの数、その後ろが高さ (仕様書「this code is followed by a column count, and then the number of column heights」)
-      if (after75 && code === 50 && !hCount) { hCount = true; continue; }
-      if (after75 && (code === 75 || code === 76 || code === 78 || code === 79 || code === 48 || code === 49 || code === 50)) put(code, parseFloat(gc.value));
-    }
-    // R2000・R2007 の段組みは、続きの段を別の MTEXT (ACAD_MTEXT_COLUMNS の 1005) に分けて書くことがある。そのときは自分の字は
-    //   1 段目だけなので段に分けず段の幅で折り、続きの MTEXT も段の幅で折る (41 には全体の幅が入っている)。分けるのは固定の段 (75 = 1)
-    const links: string[] = [];
-    for (let i = 0; i < codes.length; i++) {
-      if (codes[i].code !== 1000 || codes[i].value.trim() !== 'ACAD_MTEXT_COLUMNS_BEGIN') continue;
-      for (let k = i + 1; k < codes.length && codes[k].code !== 1000 && codes[k].code !== 1001; k++) if (codes[k].code === 1005) links.push(codes[k].value.trim().toUpperCase());
-    }
-    const own = this._mtextLinks?.get(String(mt._props?.handle || '').toUpperCase());
-    if (own) { mt.refW = own.width; if (own.defH > 0 && !(defH > 0)) defH = own.defH; if (defH > 0) mt.colH = defH; }
-    if (links.length && seen && c.type === 1 && c.width > 0) {   // 動的な段 (2) は自分が全部の字を持つ (続きの MTEXT は空)
-      mt.refW = c.width;
-      for (const h of links) this._mtextLinks?.set(h, { width: c.width, defH: Number.isFinite(defH) ? defH : 0 });
-      if (Number.isFinite(defH) && defH > 0) { mt.defH = defH; mt.colH = defH; }
-      return;
-    }
-    if (seen && c.type > 0 && c.width > 0) {
-      if (c.type === 2 && !(c.count > 0)) c.count = Math.max(1, c.heights.length);
-      // 動的な段で高さを自動にしないときは、段ごとの高さ (50) を使う。固定の段は図形の高さ (46) で区切る
-      if (c.type === 1) { c.auto = true; }
-      mt.cols = c;
-    }
-    if (Number.isFinite(defH) && defH > 0) mt.defH = defH;
+    mtextColumnsOf(codes, mt, this._mtextLinks);   // 【変更 0.8205】annot.ts に移した (DWG の R2013 までの拡張データの段組みでも使う)
   }
   // 文字スタイルの表から縦書きの印 (70 の 4) の立ったスタイルの名前を集める (形のファイルのスタイル 70 の 1 は除く)
   static parseVerticalStyles(codes: DxfCode[]) {
