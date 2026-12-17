@@ -1322,6 +1322,17 @@ function dczEmitter(c: {
       const q = h0 + k, m = U32(q, 4);
       if (U32(q, 0) === B(h0, 0) && m >= 1 && m <= n - k && B(q, 8) !== 0) { body = q; bodyRows = m; break; }
     }
+    // 【追加 0.6491】本文の行の種類 (0〜3 バイト目) が 0 の記録もある (書体名の行と同じ 0。作者の見本の 3 つで 1 字の文字に多い)。
+    //   0.6346 までは「文字の本文が見つからない」として描かなかった。種類が 0 の行の 1 つ目は書体名なので、その次のものを本文にする
+    if (body < 0) {
+      let font = false;
+      for (let k = 11; k < n; k++) {
+        const q = h0 + k, m = U32(q, 4);
+        if (U32(q, 0) !== 0 || m < 1 || m > n - k || B(q, 8) === 0) continue;
+        if (!font) { font = true; continue; }
+        body = q; bodyRows = m; break;
+      }
+    }
     if (body < 0) throw new Error('文字の本文が見つからない');
     const text = str(body, 8, bodyRows).replace(/\r\n?/g, '\n').replace(/\s+$/, '');
     if (!text) return true;
