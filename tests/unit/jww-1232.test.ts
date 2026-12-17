@@ -22,7 +22,7 @@ describe('見出し', () => {
     expect(hdrOf({ tenMm }).pointMm).toBeUndefined();
   });
   test('版 3.00 より前でも線色ごとの線幅を読む', () => {
-    const h = hdrOf({ version: 230, pens: [0, 50, 0, 0, 0, 0, 0, 0, 0, 0], maxDraw: -1 });
+    const h = hdrOf({ version: 230, pens: [0, 50, 0, 0, 0, 0, 0, 0, 0, 0], maxDraw: -300 });   // 【変更 0.7432】-1 は 1/1 mm 単位なので、Jw_cad が「1/100mm 単位」で書く -300 に
     expect(h.penMm?.[1]).toBe(0.5);   // 1/100mm 単位
     expect(h.lineTypes[2]).toBeDefined();
   });
