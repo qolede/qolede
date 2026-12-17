@@ -388,6 +388,72 @@ describe('DczReader 0.1371', () => {
     expect(a.startAngle()).toBeCloseTo(90); expect(a.endAngle()).toBeCloseTo(180);
     expect(a.center().x).toBeCloseTo(100);
   });
+
+  // 【追加 0.6212】部品の中身の塊 (名前の行・区分の表・区分・中身) が表のすぐ後に並び、表の始まりと行数は名前の行から数える
+  /** 名前の行 (u32 0・1)、区分の表の頭 (0、2、中身の行数)、区分 (0、0、行数、レイヤ 1) */
+  const block = (content: Row[]): Row[] => [bytes(u32(row(), 4, 1), 8, sj('P')), u32(u32(row(), 4, 2), 8, content.length), u32(u32(row(), 8, content.length), 12, 1), ...content];
+  const xs = (doc: ReturnType<typeof DczReader.parse>) => (doc._entities as CadLine[]).filter(e => e instanceof CadLine).map(l => [l.start().x, l.start().y]);
+
+  test('配置の無い図面では、部品の表の行数とちょうど合う区分の表の後も図面の本体として描く', () => {
+    nextId = 1;
+    ParseWarn.reset();
+    const body = [...line([0, 60], [5, 60]), ...line([0, 70], [5, 70])];
+    const rows: Row[] = [
+      ...layers(['テスト', '図面']),
+      ...table([0, 0], [100, 100], [0, 0], 0, 2 + 2 + body.length, 0),
+      // 名前の行、区分の表の頭 (0、3、中身の行数)、区分 2 つ、中身 (印なし)
+      bytes(u32(row(), 4, 1), 8, sj('P')), u32(u32(row(), 4, 3), 8, body.length), u32(u32(row(), 8, 2), 12, 1), u32(u32(u32(row(), 4, 2), 8, 2), 12, 2), ...body,
+    ];
+    const doc = DczReader.parse(build(rows));
+    expect(xs(doc).sort((a, b) => a[1] - b[1])).toEqual([[0, 60], [0, 70]]);
+  });
+
+  test('配置される部品は、区分が 2 つ以上でも表の行数とちょうど合えば部品の中身にする', () => {
+    nextId = 1;
+    ParseWarn.reset();
+    const body = [...line([1, 1], [5, 1])];
+    const rows: Row[] = [
+      ...layers(['テスト', '図面']), ...line([0, 50], [1, 50]),
+      ...insert(1, [100, 0]),
+      ...table([0, 0], [10, 10], [0, 0], 0, 2 + 2 + body.length, 1),
+      bytes(u32(row(), 4, 1), 8, sj('P')), u32(u32(row(), 4, 3), 8, body.length), u32(u32(row(), 8, 1), 12, 1), u32(u32(u32(row(), 4, 1), 8, 1), 12, 2), ...body,
+    ];
+    const doc = DczReader.parse(build(rows));
+    expect(ParseWarn.snapshot().samples).toEqual([]);
+    expect(xs(doc)).toEqual([[0, 50], [101, 1]]);
+  });
+
+  test('配置される部品の範囲にある印 (2 バイト目 0x20) の無い記録も部品の中身にする', () => {
+    nextId = 1;
+    ParseWarn.reset();
+    const rows: Row[] = [
+      ...layers(['テスト']), ...line([0, 50], [1, 50]),
+      ...insert(1, [100, 0]), ...insert(2, [200, 0]),
+      ...table([0, 0], [10, 10], [0, 0], 0, 5, 1), ...table([0, 0], [10, 10], [0, 0], 5, 5, 1),
+      ...block(line([1, 1], [9, 1], 1, 1, true)),
+      ...block(line([1, 2], [9, 2])),   // 印の無い中身
+    ];
+    const doc = DczReader.parse(build(rows));
+    expect(ParseWarn.count).toBe(0);
+    expect(doc._dcz?.insertsDrawn).toBe(2);
+    expect(xs(doc)).toEqual([[0, 50], [101, 1], [201, 2]]);
+  });
+
+  test('印の無い図面の本体が部品の表の 1 つ目 (配置されない) にあっても、後ろの部品の中身を振り分ける', () => {
+    nextId = 1;
+    ParseWarn.reset();
+    const rows: Row[] = [
+      ...layers(['テスト']), ...line([0, 50], [1, 50]),
+      ...insert(2, [200, 0]),
+      ...table([0, 0], [100, 100], [0, 0], 0, 7, 0), ...table([0, 0], [10, 10], [0, 0], 7, 5, 1),
+      ...block([...line([0, 60], [5, 60]), ...line([0, 70], [5, 70])]),   // 配置されない 1 つ目 (図面の本体)
+      ...block(line([1, 2], [9, 2], 1, 1, true)),
+    ];
+    const doc = DczReader.parse(build(rows));
+    expect(ParseWarn.snapshot().samples).toEqual([]);
+    expect(doc._dcz?.insertsDrawn).toBe(1);
+    expect(xs(doc).sort((a, b) => a[0] - b[0] || a[1] - b[1])).toEqual([[0, 50], [0, 60], [0, 70], [201, 2]]);
+  });
 });
 
 // 【追加 0.1677】まとまり (グループ) の表と、寸法・ハッチングからの参照。部品のファイル (.pzd)
@@ -486,6 +552,16 @@ describe('DczReader 0.1677', () => {
     expect(doc._dcz?.partFile).toBe(true);
     expect(FileTypeConfig.cad.exts).toContain('pzd');
     expect(() => DczReader.parse(build([...layers(['テスト']), ...line([0, 0], [5, 5], 1, 1, true)]))).toThrow(/描ける図形/);
+    // 【追加 0.6212】半径 0 の円弧は描かず、読み取りの問題にもしない (0.6211 までは「円弧の中心・半径・角度が読めない」)
+    ParseWarn.reset();
+    const zero = DczReader.parse(build([...layers(['テスト']), ...line([0, 0], [5, 5]), ...arc([1, 1], 0, 60, 180)]));
+    expect(zero.entities().length).toBe(1);
+    expect(ParseWarn.snapshot().count).toBe(0);
+    expect(zero._dcz?.counts['大きさ 0 の図形']).toBe(1);
+    // 【追加 0.6212】図形の記録が 1 つも無い図面 (新しく作っただけ・設定の雛形) は空の図面として開く (本体が「図形が 1 つもありません」と案内する)
+    const empty = DczReader.parse(build([...layers(['テスト'])]));
+    expect(empty.entities().length).toBe(0);
+    expect(empty._paperLayouts.length).toBe(0);
   });
 });
 
@@ -691,4 +767,42 @@ describe('DczReader 0.2401', () => {
     expect(pl.verticesArr.map(v => [v.point.x, v.point.y])).toEqual(q);
     expect(doc._dcz?.counts['傾いた長方形']).toBe(1);
   });
+});
+
+// 【追加 0.6212】丸の付いた符号 (0x93 の 5 行目の点の数が 0 の形: 5 行目 = 丸の中心、6 行目 = 半径、7 行目から引出線の点、その次 = 本文)
+test('DczReader: 丸の付いた符号 (通り芯の X1 など) を丸・引出線・文字にする', () => {
+  nextId = 1;
+  ParseWarn.reset();
+  const bubble = [
+    ...head(0x93, 10, 1, 1, [-155, -135], [-145, -120]),
+    P(0x93, 0, 0), P(0x93, -150, -130), P(0x93, 0, 0),
+    P(0x93, -150, -130), P(0x93, 5, 0),
+    bytes(u32(P(0x93, -150, -120), 4, 2), 0, [0x93]), P(0x93, -150, -125),
+    bytes(u32(bytes(row(), 0, [0x93]), 4, 1), 8, sj('X1')),
+  ];
+  const doc = DczReader.parse(build([...layers(['テスト']), ...line([0, 0], [100, 0]), ...bubble]));
+  expect(ParseWarn.snapshot().samples).toEqual([]);
+  const c = doc._entities.find(e => e instanceof CadCircle) as CadCircle;
+  expect(c.center().x).toBeCloseTo(-150); expect(c.center().y).toBeCloseTo(-130); expect(c.radius()).toBeCloseTo(5);
+  const t = doc._entities.find(e => e instanceof CadText) as CadText;
+  expect(t.txt).toBe('X1');
+  expect(doc._entities.some(e => e instanceof CadPolyline)).toBe(true);
+  expect(doc._dcz?.counts['丸の付いた符号']).toBe(1);
+});
+
+// 【追加 0.6212】字の高さの行が無い短い引出線付きの文字 (0xa5、9 行、本文は全角の空白)
+test('DczReader: 短い引出線付きの文字 (0xa5) も引出線を描く', () => {
+  nextId = 1;
+  ParseWarn.reset();
+  const leader = [
+    ...head(0xa5, 9, 1, 1, [-150, -50], [-96, -27]),
+    P(0xa5, 0, 0), P(0xa5, -96, -27), P(0xa5, 0, 0),
+    bytes(u32(P(0xa5, -150, -50), 4, 3), 0, [0xa5]), P(0xa5, -130, -27), P(0xa5, -97, -27),
+    bytes(u32(bytes(row(), 0, [0xa5]), 4, 1), 8, [0x81, 0x40]),
+  ];
+  const doc = DczReader.parse(build([...layers(['テスト']), ...line([0, 0], [100, 0]), ...leader]));
+  expect(ParseWarn.snapshot().samples).toEqual([]);
+  const pl = doc._entities.find(e => e instanceof CadPolyline) as CadPolyline;
+  expect(pl.vertices().length).toBe(3);
+  expect(doc._entities.some(e => e instanceof CadText)).toBe(false);
 });
