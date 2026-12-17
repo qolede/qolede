@@ -9,9 +9,9 @@ import { meshToStepGeom } from './convert';
 import { postGeomThumb } from '../common/geom-thumb';   // 【追加 0.2241】【変更 0.2261】
 
 self.onmessage = async (e: MessageEvent) => {
-  const { buffer, mtl, externals, thumb } = e.data as { buffer: ArrayBuffer; mtl?: string | null; externals?: Record<string, Uint8Array> | null; thumb?: number };
+  const { buffer, mtl, externals, thumb, hint } = e.data as { buffer: ArrayBuffer; mtl?: string | null; externals?: Record<string, Uint8Array> | null; thumb?: number; hint?: string | null };   // 【変更 0.8461】hint
   try {
-    const r = await readMesh(new Uint8Array(buffer), undefined, { mtl, externals });
+    const r = await readMesh(new Uint8Array(buffer), undefined, { mtl, externals, hint });
     const geom = meshToStepGeom(r.geometry);
     if (thumb) { postGeomThumb(geom.batches, thumb); return; }   // 【変更 0.2261】画素にして返す所を common/geom-thumb に
     (self as unknown as Worker).postMessage({ ok: true, geom, notes: r.geometry.warnings, info: r.info }, geom.batches.flatMap(b => [b.data, b.idx.buffer as ArrayBuffer, ...(b.uv ? [b.uv.buffer as ArrayBuffer] : [])]));
