@@ -113,7 +113,7 @@ function checkCount(n: number, what: string) {
   return n;
 }
 /** HATCH の本体を読む。ver は 15 (R2000)・18 (R2004)・21 (R2007)・24 以降 */
-export function readDwgHatch(r: DwgBitReader, sr: DwgBitReader | null, ver: number, props: EntityProperties): CadHatch {
+export function readDwgHatch(r: DwgBitReader, sr: DwgBitReader | null, ver: number, props: EntityProperties): CadHatch | null {
   // 文字を読む (R2007 からは文字の流れ sr から)
   const T = () => (ver >= 21 ? (sr ? sr.readTU() : '') : r.readText());
   const grad = ver >= 18 ? readGradient(r, sr, ver, T) : null;   // 【変更 0.4164】グラデーションを読んで使う (0.4163 までは読み飛ばした)
@@ -123,7 +123,7 @@ export function readDwgHatch(r: DwgBitReader, sr: DwgBitReader | null, ver: numb
   const solid = r.readBit();
   r.readBit();   // 自動調整
   const nPaths = checkCount(r.readBL(), '境界');
-  const loops: Point2D[][] = [];
+  const loops: Point2D[][] = [], tb: number[] = [];
   for (let i = 0; i < nPaths; i++) {
     const flag = r.readBL();
     const loop: Point2D[] = [];
@@ -169,7 +169,7 @@ export function readDwgHatch(r: DwgBitReader, sr: DwgBitReader | null, ver: numb
       }
     }
     r.readBL();   // 境界の図形の参照の数 (ハンドル部)
-    if (loop.length) loops.push(loop);
+    if (loop.length) { if (flag & 8) tb.push(loops.length); loops.push(loop); }   // 【追加 0.8203】文字の枠の境界 (8) の番号を控える
   }
   // 模様の定義。ここから先が読めなくても、境界は描ける
   // 【変更 0.953】ハッチングの方式 (DXF の 75) と、模様の線の組の全部 (角度・基準点・ずれ・破線) を持つ (DXF は 0.706 から)。
@@ -181,7 +181,16 @@ export function readDwgHatch(r: DwgBitReader, sr: DwgBitReader | null, ver: numb
     hStyle = r.readBS(); r.readBS();
     if (!solid) readPattern(r, pat);
   } catch { if (!(pat.sp > 0)) pat.sp = 5; pat.lines.length = 0; }
-  return makeHatch(loops, solid, name, pat, hStyle, props, extrusion, grad, elev);
+  // 【追加 0.8203】文字の枠の境界 (path の 8) を DXF の 92 の 8 と同じに扱う: 通常の方式では塗らずに抜き (枠だけのときは普通に塗る)、
+  //   外側だけ・無視の方式では捨てて塗り通す (枠だけなら描かない)。0.8202 までは DWG では印を読まず、枠も普通の境界として 1 つおきに塗った
+  if (tb.length && (hStyle === 1 || hStyle === 2)) {
+    const drop = new Set(tb), rest = loops.filter((_, k) => !drop.has(k));
+    if (!rest.length) return null;
+    return makeHatch(rest, solid, name, pat, hStyle, props, extrusion, grad, elev);
+  }
+  const hatch = makeHatch(loops, solid, name, pat, hStyle, props, extrusion, grad, elev);
+  if (tb.length && tb.length < loops.length) hatch.textBoxes = tb;
+  return hatch;
 }
 /** 【追加 0.1171】模様の定義 (角度・尺度・二重の印・線の組)。HATCH と MPOLYGON で共通 */
 interface DwgPattern { ang: number; sp: number; lines: HatchPatLine[]; }

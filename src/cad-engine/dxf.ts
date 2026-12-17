@@ -2194,7 +2194,16 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     if (paths?.length) { loops.length = 0; for (const l of paths) loops.push(l); }
     // 【追加 0.3435】文字の枠の境界 (92 の 8) は、どこにあっても塗らない (中の文字を見せる)。不透明に塗るようにしたので、穴の中の文字の枠が
     //   1 つおきの規則で塗られて文字が隠れた (ezdxf の hatch_text_box_in_hole.dxf)
-    const tb = paths?.length === pFlags.length ? pFlags.flatMap((f, k) => (f & 8 ? [k] : [])) : [];
+    let tb = paths?.length === pFlags.length ? pFlags.flatMap((f, k) => (f & 8 ? [k] : [])) : [];
+    // 【追加 0.8203】方式 (75) が外側だけ (1)・無視 (2) のときは、文字の枠の境界を捨てて塗り通す (枠だけのハッチングは描かない)。
+    //   AutoCAD の印刷と同じ (omd-test-drawings の textbox-cells: 通常 (0) では普通の境界、外側・無視では無いものとする)。
+    //   0.8202 までは方式によらず枠の所を抜き、枠だけのものは塗った
+    if (tb.length && !isMP && [1, 2].includes(this.getNum(codes, 75, 0))) {
+      const drop = new Set(tb), rest = loops.filter((_, k) => !drop.has(k));
+      if (!rest.length) return null;
+      loops.length = 0; for (const l of rest) loops.push(l);
+      tb = [];
+    }
     // 【追加 0.3437】MPOLYGON のずらし (模様の種類 76 の後の 11・21。OCS の 2D のずれ) だけ境界と模様をずらす (ezdxf 開発版 2026-12 の
     //   描き方と同じ。AutoCAD の DXF Reference の HATCH に「For MPolygon, offset vector」。libdxfrw も境界の 11 と区別して読む)。0.3436 までは読まず、ずらした MPOLYGON がずれる前の所に出た (dxf-oss-1212 の E10)
     let mpOff: Point2D | null = null;
