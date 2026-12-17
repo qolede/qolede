@@ -60,9 +60,11 @@ export const StepView = {
   sel: null as number | null,
   fontSize: 13,
   seq: 0,
+  back: null as (() => void) | null,   // 【追加 0.6073】
   // STEP・IGES など (OCCT で形状にするもの) を開いて木と 3D を出す
-  async show(host: HTMLElement, file: Blob, format: StepFormat, alive: () => boolean, note: (m: string[]) => void, extras?: () => Promise<MeshExtras | null>, textureFile?: (name: string) => Blob | null) {
+  async show(host: HTMLElement, file: Blob, format: StepFormat, alive: () => boolean, note: (m: string[]) => void, extras?: () => Promise<MeshExtras | null>, textureFile?: (name: string) => Blob | null, back?: () => void) {
     StepView.dispose();
+    StepView.back = back || null;   // 【追加 0.6073】点群の画面から開いたとき (面のある PLY) の「点群」に戻る
     StepView.extras = extras || null;
     StepView.textureFile = textureFile || null;
     const seq = StepView.seq;
@@ -108,6 +110,8 @@ export const StepView = {
     btn('概要', () => StepView.select(null));
     btn('全体を見る', () => { if (StepView.gl) { StepView.gl.touched = false; StepView.gl.refit(); } });
     btn('選んだ部品へ寄る', () => StepView.focusSel());
+    const back = StepView.back;
+    if (back) btn('点群に戻る', back).title = '点群の 3D に戻る (点・色・測定・断面など)';   // 【追加 0.6073】
     const body = htmlEl('div', 'ifc-body');
     const tree = htmlEl('div', 'ifc-tree');
     tree.setAttribute('role', 'tree');
@@ -409,7 +413,9 @@ export const StepView = {
       add('単位', StepView.format === 'brep' ? 'ファイルの数値のまま (BREP は単位を持たない)' : 'mm にそろえて表示');
     }
     side.appendChild(StepView.table(rows));
-    side.appendChild(htmlEl('div', 'ifc-none', isMeshFormat(StepView.format)
+    side.appendChild(htmlEl('div', 'ifc-none', StepView.format === 'ply'
+      ? '面 (face) を三角形にして描いています (Qolédé の読み取り)。色は面の色、無ければ頂点の色の平均です。テクスチャーは貼りません。'   // 【追加 0.6073】
+      : isMeshFormat(StepView.format)
       // 【変更 0.5541】テクスチャーは 0.2062 から貼っている (同じフォルダに画像があれば)。0.5531 まではこの説明が「描かず、材質の色で塗っています」のままだった
       ? '形は ezpzfile-cad (MIT) の読み取りを写したもので三角形にしています。貼る画像 (テクスチャー) は、同じフォルダにあれば貼り、無ければ材質の色で塗っています。'
       : '形は occt-import-js (Open CASCADE Technology) で三角形にしています。曲面は細かな三角形で近似しています。'));
@@ -429,6 +435,7 @@ export const StepView = {
     StepView.seq++;
     if (StepView.gl) { StepView.gl.dispose(); StepView.gl = null; }
     if (StepView.host) StepView.host.classList.remove('md-map');
+    StepView.back = null;
     StepView.host = null; StepView.wrap = null; StepView.tree = null; StepView.side = null; StepView.info = null;
     StepView.geom = null; StepView.head = null; StepView.file = null; StepView.meshInfo = null; StepView.extras = null; StepView.textureFile = null; StepView.nodes = []; StepView.top = []; StepView.rows = new Map(); StepView.sel = null;
   }

@@ -13,7 +13,7 @@ import { FormatError, errorKind, failReason, failText } from '../../../common/er
 import { WheelZoomDir } from '../../base/view-prefs';   // 【追加 0.859】
 import { fileOf } from '../../base/file-rec';
 import type { FileRec } from '../../base/file-rec';
-import { PointRead } from './point-read';
+import { PointRead, plyFaceCount } from './point-read';
 import type { PointSet } from './point-read';
 import { compileGlProgram, mat4LookAt, mat4MulF32, mat4Perspective } from '../landxml/landxml-gl';
 import { PlaneCoords, zoneOfEpsg } from '../geo/plane-coords';   // 【変更 0.1513】zoneOfEpsg も (0.1512 までは point-grid の別のもの)
@@ -22,6 +22,7 @@ import { Busy } from '../../base/busy';   // 【追加 0.864】
 import { PanelPlace } from '../../shell/panel-place';   // 【追加 0.926】
 import { Reopen } from '../../shell/unsupported';   // 【追加 0.901】
 import { GridView, sniffGridFile } from '../geo/grid-view';   // 【追加 0.958】
+import { StepView } from '../step/step-view';   // 【追加 0.6073】面のある PLY
 import { GlNote } from '../../shell/gl-note';   // 【追加 0.1017】WebGL2 が使えない・止まったときの知らせ
 import { MEASURE_LABEL, MEASURE_MIN, MEASURE_POINTS, measureCsv, measureValues } from './point-measure';   // 【追加 0.1072】
 import type { MeasureKind, MeasureResult } from './point-measure';
@@ -142,6 +143,7 @@ export function wktRootEpsg(wkt: string): string {
 export const PointView = {
   host: null as HTMLElement | null,
   gen: 0,
+  meshHost: null as HTMLElement | null,   // 【追加 0.6073】面のある PLY を 3D メッシュの画面で見ている入れ物 (後片付けで閉じる)
   ps: null as PointSet | null,
   canvas: null as HTMLCanvasElement | null,
   gl: null as WebGL2RenderingContext | null,
@@ -279,6 +281,7 @@ export const PointView = {
       wrap.textContent = '';
       PointView.build(wrap, ps);
       PointView.offerGrid(host, file, alive);   // 【追加 0.958】格子に並んだ X Y Z なら「段彩」も
+      PointView.offerMesh(host, file, alive);   // 【追加 0.6073】面のある PLY なら「面 (3D)」も
       return ps;
     } catch (e) {
       if (!live()) return null;
@@ -312,6 +315,29 @@ export const PointView = {
       b.addEventListener('click', () => {
         PointView.dispose();
         void GridView.show(host, file, 'xyz', alive, () => { GridView.dispose(); void PointView.show(host, file, alive); });
+      });
+      tools.appendChild(b);
+    })();
+  },
+  // 【追加 0.6073】面 (face) のある PLY (写真測量・3D スキャナーのメッシュ) なら、操作に「面 (3D)」を足す。押すと 3D メッシュの画面 (StepView。
+  //   glTF・OBJ・STL と同じ) で面を描き、「点群に戻る」で戻る。全対応形式の OSS との突き合わせ 5 回目 (three.js の PLYLoader は面も読む)。
+  //   0.6072 までは面のある PLY も点だけで出した
+  offerMesh(host: HTMLElement, file: File, alive: () => boolean) {
+    if (!/\.ply$/i.test(file.name)) return;
+    const gen = PointView.gen;
+    void (async () => {
+      let faces = 0;
+      try { faces = plyFaceCount(new Uint8Array(await file.slice(0, 1 << 16).arrayBuffer())); } catch { return; }
+      if (!faces || gen !== PointView.gen || !PointView.canvas) return;
+      const tools = PointView.host && PointView.host.querySelector('.pv-tools');
+      if (!tools) return;
+      const b = document.createElement('button');
+      b.type = 'button'; b.textContent = '面 (3D)'; b.title = 'この PLY には面が ' + faces.toLocaleString('ja-JP') + ' 個あります。面を 3D の形として見る';
+      b.addEventListener('click', () => {
+        PointView.dispose();
+        PointView.meshHost = host;
+        const back = () => { PointView.meshHost = null; StepView.dispose(); void PointView.show(host, file, alive); };
+        void StepView.show(host, file, 'ply', alive, notes => { if (StepView.info) StepView.info.textContent += ' ・ ' + notes.join(' ・ '); }, undefined, undefined, back);   // 知らせは 3D の欄の文に足す
       });
       tools.appendChild(b);
     })();
@@ -1762,6 +1788,8 @@ export const PointView = {
   dispose() {
     const P = PointView;
     P.gen++;
+    // 【追加 0.6073】面のある PLY を 3D メッシュの画面で見ていたら、それも閉じる (同じ入れ物のときだけ)
+    if (P.meshHost) { if (StepView.host === P.meshHost) StepView.dispose(); P.meshHost = null; }
     if (P.raf) cancelAnimationFrame(P.raf);
     P.raf = 0;
     for (const f of P.cleanup) { try { f(); } catch { /* 無視 */ } }
