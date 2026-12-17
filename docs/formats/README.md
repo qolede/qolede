@@ -24,12 +24,7 @@ Qolédé を作る中で分かったファイル形式の中身を、形式の�
 | [shapefile-dbf.md](shapefile-dbf.md) | Shapefile と dBASE の表 (.shp・.shx・.dbf・.prj・.cpg・.dbt・.fpt) | 有り |
 | [legacy-office.md](legacy-office.md) | Word 6.0 / 95 の .doc、Excel 5.0 / 95 の .xls (BIFF5) | 一部のみ |
 | [archives.md](archives.md) | 書庫とディスクのイメージ (.zip・.lzh・.tar・.gz・.7z・.rar・.iso・.udf) | 有り (LZH を除く) |
-
-## 書き方の決まり
-
-- 確かさを 3 段で書く: **確か** (仕様書・作者の資料にあり、実物で確かめた) / **ほぼ確か** (OSS の資料・解析と一致し、実物でも成り立った) / **推測** (見本から決めた、または見本が足りない)。形式によって言い回しが少し違うので、各ファイルの頭の表を見てください。
-- 数は特に書かなければリトルエンディアン。位置は 0 から数えるバイト位置 (16 進は 0x を付ける)。
-- 括弧の中の 0.NNNN は、その事実を取り入れた Qolédé の版 (コミットの件名の版) です。経緯はその版のコミットと docs/changes を見てください。
-- 見本のファイル名・中身、人・会社・工事・土地の名前は書かない。見本から分かったことは、一般の構造として書く。
-- 他の OSS のコードは写さない。参考にした OSS は名前とライセンスを書き、詳しくは ATTRIBUTION.md に従う。
-- 新しく分かったことは、その形式のファイルに足す (新しいファイルを作るのは、新しい形式の種類のときだけ)。
+| [dm.md](dm.md) | 数値地形図データ (DM・拡張 DM、.dm・.dmi) | 有り |
+| [sima.md](sima.md) | SIMA (測量データ共通フォーマット、.sim・.sima) | 有り (Qolédé は見本から読み解いた) |
+| [landxml.md](landxml.md) | LandXML 1.2・J-LandXML | 有り |
+| [point-clouds.md](point-clouds.md) | 点群 (LAS・LAZ・COPC・E57・PTX・PCD・PLY・文字の点群) | 文字の点群を除き有り |
