@@ -31,6 +31,7 @@ export interface OfficeInfo {
   lib?: boolean; lite?: boolean; note?: string; stats?: any; pagesDone?: boolean; jtdSheets?: string[]; jtdActive?: number; jtdCurrent?: number;
   visio?: { pages: number; masters: number; thumbOnly: boolean } | null;   // 【追加 0.3502】Visio の図面
   project?: { tasks: number; resources: number; start: Date | null; finish: Date | null } | null;   // 【追加 0.3504】MS Project
+  spare?: string | null;   // 【追加 0.8511】.ppt を予備の読み取りで開いたときの部品の名前 (@file-viewer/ppt・@web-ppt/core)
 }
 // =================================================================================================
 // 【追加 0.178】Excel・Word・PowerPoint の表示 (閲覧のみ)
@@ -399,7 +400,7 @@ const OfficeView_ = {
     }
     if (stale()) { doc.destroy(); return; }
     OfficeView.doc = doc;
-    OfficeView.infoCache.set(fileOf(fileData), { format: flat || doc.format, kind: doc.kind, info: doc.info, lite: !!note, note: note || '', stats: doc.stats || null, visio: doc.visio || null, project: doc.project || null,   // 【変更 0.3504】project   // 【変更 0.249】stats (一太郎)   // 【変更 0.3502】visio
+    OfficeView.infoCache.set(fileOf(fileData), { format: flat || doc.format, kind: doc.kind, info: doc.info, lite: !!note, note: note || '', stats: doc.stats || null, visio: doc.visio || null, project: doc.project || null, spare: doc.spare || null,   // 【追加 0.8511】spare (.ppt の予備の部品の名前)   // 【変更 0.3504】project   // 【変更 0.249】stats (一太郎)   // 【変更 0.3502】visio
       sheets: doc.kind === 'sheet' ? doc.sheets.map((s: { name: string; state: string; kind: string }) => ({ name: s.name, state: s.state, kind: s.kind })) : null, pages: 0 });
     // 【変更 0.5301】簡易表示・予備の読み取りに切り替えた知らせ (note) は札に出さない。表示の注意は起動画面の「表示について」にまとめた (作者の決定)。
     // 知らせは読み取りの記録と、属性の欄の「表示の方法」に残す
@@ -709,7 +710,8 @@ const OfficeView_ = {
     // 【変更 0.839】表示の経路 (改良案 U18)。ライブラリで出したか、内蔵の簡易表示か。簡易表示の理由はツールチップに
     // 【追加 0.1082】.ppt の予備の読み取り
     // 【変更 0.1085】.doc の 3 番目の予備の読み取り (@file-viewer/doc) も
-    const spare = c.format === 'ppt' ? '@file-viewer/ppt' : c.note === OfficeView.DOC_FALLBACK_NOTE ? '@file-viewer/doc' : null;
+    const spare = c.format === 'ppt' ? (c.spare || '@file-viewer/ppt') :   // 【変更 0.8511】2 番目の予備 (@web-ppt/core) も
+      c.note === OfficeView.DOC_FALLBACK_NOTE ? '@file-viewer/doc' : null;
     if (c.lite && spare) s += '<span class="sb-sep">│</span><span class="sb-k sb-warn sb-route" title="' + escapeHtml((c.note || '') + '予備の読み取り (' + spare + ') で表示しています') + '">予備の読み取り</span>';
     else if (c.lite) s += '<span class="sb-sep">│</span><span class="sb-k sb-warn sb-route" title="' + escapeHtml((c.note || '') + '内蔵の読み取りで表示しているので、図や細かな書式は出ないことがあります') + '">簡易表示</span>';
     else if (c.lib) s += '<span class="sb-sep">│</span><span class="sb-k sb-route" title="表示用ライブラリ (@silurus/ooxml) で表示しています">表示 ライブラリ</span>';
