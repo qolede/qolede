@@ -11,6 +11,7 @@ import { ignored } from './ignore';
 import { ARCHIVE_WASM_KEEP_BYTES } from './limits';   // 【追加 0.4981】
 import sevenzWasmGz from '../vendor/sevenz/sevenz.wasm.gz.b64.txt?pack';
 import { unpackGzipBase64 } from './base64';   // 【追加 0.1241】
+import { crc32 } from './crc32';   // 【追加 0.5621】
 
 interface SevenzMod {
   memory: WebAssembly.Memory;
@@ -108,4 +109,62 @@ export function sevenzExtract(u8: Uint8Array, each: number, total: number): Prom
       return out;
     } catch (e) { return trapped(e); }
   });
+}
+
+// ---- 【追加 0.5621】目次だけの小さな書庫 ----
+// 7z の目次 (Header) は書庫の末尾にある。7-Zip の既定では目次そのものも LZMA で詰めてあり (EncodedHeader)、その詰めたものは
+// 目次のすぐ前に置かれる。縮小画像で中身の名前を出すのに書庫を丸ごと読むと大きな書庫で重いので、[頭 32 バイト][詰めた目次][目次] だけの
+// 小さな書庫を組み立てて部品に渡す (中身の詰めたデータは含めない。目次の名前・大きさ・フォルダの印は読めるが、取り出しはできない)。
+// 0.5620 までは 16 MB (ARCHIVE_THUMB_BYTES) を超える 7z は縮小画像をアイコンにしていた (作者の依頼 2026-12-17)。
+/** 7z の数 (先頭のバイトの上の 1 の数だけ後ろにバイトが続く)。[値, 次の位置] */
+function szNumber(a: Uint8Array, p: number): [number, number] {
+  if (p >= a.length) throw new FormatError('7z の目次が途中で切れています。');
+  const first = a[p++];
+  let mask = 0x80, n = 0;
+  while (n < 8 && (first & mask)) { n++; mask >>= 1; }
+  if (p + n > a.length) throw new FormatError('7z の目次が途中で切れています。');
+  let v = 0;
+  for (let i = 0; i < n; i++) v += a[p + i] * 2 ** (8 * i);
+  if (n < 8) v += (first & (mask - 1)) * 2 ** (8 * n);
+  return [v, p + n];
+}
+const le64 = (dv: DataView, at: number) => dv.getUint32(at, true) + dv.getUint32(at + 4, true) * 2 ** 32;
+/** 目次だけの小さな書庫を組み立てる。目次の場所が読めないとき・大きすぎるときは null (呼ぶ側は丸ごと読むかアイコンにする) */
+export async function sevenzHeadOnly(blob: Blob, limit: number): Promise<Uint8Array | null> {
+  if (blob.size < 32) return null;
+  const sh = new Uint8Array(await blob.slice(0, 32).arrayBuffer());
+  if (!isSevenz(sh)) return null;
+  const sdv = new DataView(sh.buffer);
+  const nho = le64(sdv, 12), nhs = le64(sdv, 20);
+  const hAt = 32 + nho;
+  if (!nhs || nhs > limit || hAt + nhs > blob.size) return null;
+  const h = new Uint8Array(await blob.slice(hAt, hAt + nhs).arrayBuffer());
+  if (crc32(h) !== sdv.getUint32(28, true)) return null;
+  let packed = new Uint8Array(0), head = h;
+  if (h[0] === 0x17) {   // EncodedHeader: [17][06 PackInfo][packPos][numPackStreams][09 Size][大きさ…][00]…
+    if (h[1] !== 0x06) return null;
+    const [packPos, p1] = szNumber(h, 2);
+    const [num, p2] = szNumber(h, p1);
+    if (num < 1 || num > 64 || h[p2] !== 0x09) return null;
+    let q = p2 + 1, sum = 0;
+    for (let i = 0; i < num; i++) { const [s, n] = szNumber(h, q); sum += s; q = n; }
+    const at = 32 + packPos;
+    if (sum > limit || at + sum > hAt) return null;
+    packed = new Uint8Array(await blob.slice(at, at + sum).arrayBuffer());
+    // packPos を 0 に書き換える (詰めた目次を頭のすぐ後ろに置くため)
+    head = new Uint8Array(h.length - (p1 - 2) + 1);
+    head.set(h.subarray(0, 2));
+    head[2] = 0;
+    head.set(h.subarray(p1), 3);
+  } else if (h[0] !== 0x01) return null;
+  const out = new Uint8Array(32 + packed.length + head.length);
+  out.set(sh.subarray(0, 12));
+  out.set(packed, 32);
+  out.set(head, 32 + packed.length);
+  const dv = new DataView(out.buffer);
+  dv.setUint32(12, packed.length, true); dv.setUint32(16, 0, true);
+  dv.setUint32(20, head.length, true); dv.setUint32(24, 0, true);
+  dv.setUint32(28, crc32(head), true);
+  dv.setUint32(8, crc32(out.subarray(12, 32)), true);
+  return out;
 }
