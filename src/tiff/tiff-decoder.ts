@@ -78,60 +78,23 @@ function decodeLZW(u8: Uint8Array, expected: number, compat = false) {
 }
 
 // ThunderScan 圧縮 (4 ビット) を解く
+// 【変更 0.6581】展開は rust/kernels (tiff_page.rs の thunder・next2)。ページの復号では tiff_block の中で呼ぶ。ここは試験のための入口
+// 【追加 0.6581】ThunderScan は 4 ビット、NeXT は 2 ビットのものだけ読める (ページの復号と試験の入口の両方が確かめる)
+function codecBits(comp: number, bps: number) {
+  if (comp === 32809 && bps !== 4) throw new UserError('ThunderScan 圧縮の TIFF は 4 ビットのものだけ読めます (' + bps + ' ビット)。');
+  if (comp === 32766 && bps !== 2) throw new UserError('NeXT 圧縮の TIFF は 2 ビットのものだけ読めます (' + bps + ' ビット)。');
+}
 function decodeThunder(u8: Uint8Array, w: number, h: number, bps: number) {
-  if (bps !== 4) throw new UserError('ThunderScan 圧縮の TIFF は 4 ビットのものだけ読めます (' + bps + ' ビット)。');
-  let rowBytes = Math.ceil(w / 2), out = new Uint8Array(rowBytes * h), p = 0;
-  const D2 = [0, 1, 0, -1], D3 = [0, 1, 2, 3, 0, -3, -2, -1];
-  for (let y = 0; y < h && p < u8.length; y++) {
-    let last = 0, x = 0, base = y * rowBytes;
-    const put = (v: number) => { if (x < w) { out[base + (x >> 1)] |= (x & 1) ? v & 15 : (v & 15) << 4; } x++; };
-    while (x < w && p < u8.length) {
-      const n = u8[p++];
-      switch (n & 0xC0) {
-        case 0x00: for (let k = n & 0x3F; k > 0 && x < w; k--) put(last); break;
-        case 0x40:
-          for (let sh = 4; sh >= 0; sh -= 2) { const d = (n >> sh) & 3; if (d !== 2) { last = (last + D2[d]) & 15; put(last); } }
-          break;
-        case 0x80:
-          for (let sh3 = 3; sh3 >= 0; sh3 -= 3) { const d3 = (n >> sh3) & 7; if (d3 !== 4) { last = (last + D3[d3]) & 15; put(last); } }
-          break;
-        default: last = n & 15; put(last); break;
-      }
-    }
-  }
-  return out;
+  codecBits(32809, bps);
+  return withKernels((k, put) => { const d = put(u8); k.tiff_thunder(d.ptr, d.len, w, h); return takeResult(k); });
 }
 
 // 【追加 0.975】NeXT 2 ビット (32766)。行の頭の 1 バイトが 0 = 行をそのまま、0x40 = 位置 (2 バイト)・長さ (2 バイト) の後に一部分だけ、
 // それ以外 = 「上 2 ビットが色・下 6 ビットが数」の連続を行が埋まるまで。行は白 (値 3) から始める (libtiff の tif_next.c と同じ)
 function decodeNext(u8: Uint8Array, w: number, h: number, bps: number) {
-  if (bps !== 2) throw new UserError('NeXT 圧縮の TIFF は 2 ビットのものだけ読めます (' + bps + ' ビット)。');
-  let rowBytes = Math.ceil(w / 4), out = new Uint8Array(rowBytes * h).fill(0xFF), p = 0;
-  for (let y = 0; y < h && p < u8.length; y++) {
-    let base = y * rowBytes, n = u8[p++];
-    if (n === 0x00) { out.set(u8.subarray(p, Math.min(u8.length, p + rowBytes)), base); p += rowBytes; continue; }
-    if (n === 0x40) {
-      if (p + 4 > u8.length) break;
-      const off = (u8[p] << 8) | u8[p + 1], len = (u8[p + 2] << 8) | u8[p + 3];
-      p += 4;
-      if (off + len > rowBytes) break;
-      out.set(u8.subarray(p, Math.min(u8.length, p + len)), base + off); p += len;
-      continue;
-    }
-    let x = 0;
-    for (;;) {
-      const grey = (n >> 6) & 3;
-      for (let k = n & 0x3F; k > 0 && x < w; k--, x++) {
-        const sh = 6 - 2 * (x & 3), bi = base + (x >> 2);
-        out[bi] = (out[bi] & ~(3 << sh)) | (grey << sh);
-      }
-      if (x >= w || p >= u8.length) break;
-      n = u8[p++];
-    }
-  }
-  return out;
+  codecBits(32766, bps);
+  return withKernels((k, put) => { const d = put(u8); k.tiff_next(d.ptr, d.len, w, h); return takeResult(k); });
 }
-
 // ---- Deflate --------------------------------------------------------------------
 async function inflate(u8: Uint8Array, limit: number) {
   // 【修正 0.185】limit (このブロックに要る大きさ) を超えて展開しない (圧縮爆弾対策)
@@ -170,25 +133,10 @@ async function inflate(u8: Uint8Array, limit: number) {
 }
 
 // ---- FillOrder 2 (LSB first) のためのビット反転 -----------------------------------
-const REV = (() => {
-  const t = new Uint8Array(256);
-  for (let i = 0; i < 256; i++) {
-    let v = i, r = 0;
-    for (let b = 0; b < 8; b++) { r = (r << 1) | (v & 1); v >>= 1; }
-    t[i] = r;
-  }
-  return t;
-})();
-// 各バイトのビット順を逆にする (0b10110000 → 0b00001101)。
-// TIFF の FillOrder=2 は「1 バイトの中で下位ビットから並ぶ」という
-// 珍しい格納順で、そのままでは符号表と噛み合わないため入れ替える。
-// REV は 256 通りを先に作っておいた対応表。
+// 【変更 0.6581】rust/kernels の tiff_reverse で行う (Deflate の前だけ。ほかの圧縮は tiff_block の中で反転する)
 function reverseBits(u8: Uint8Array) {
-  const o = new Uint8Array(u8.length);
-  for (let i = 0; i < u8.length; i++) o[i] = REV[u8[i]];
-  return o;
+  return withKernels((k, put) => { const d = put(u8); k.tiff_reverse(d.ptr, d.len); return takeResult(k); });
 }
-
 // ---- IFD 解析 --------------------------------------------------------------------
 // 【変更 0.975】型 13 (IFD。TIFF Technical Note 1 の SubIFDs など、LONG と同じ 4 バイト) を足した。0.974 までは 1 バイトと数え、
 // 値の置き場 (項目の中か外か) を取り違えていた
@@ -389,19 +337,6 @@ function listPages(buffer: ArrayBuffer) {
   return pages.length ? pages : (sized.length ? sized : all);
 }
 
-// ---- サンプル取り出し -------------------------------------------------------------
-function sampleReader(bytes: Uint8Array, bps: number, le: boolean): (i: number) => number {
-  // bps に応じて i 番目のサンプルを 0..255 に正規化して返す関数を作る
-  if (bps === 8) return (i: number) => bytes[i];
-  // 16bit は上位バイトのみを採る。バイト順で位置が変わる。
-  if (bps === 16) return le ? (i: number) => bytes[i * 2 + 1] | 0
-                            : (i: number) => bytes[i * 2] | 0;
-  if (bps === 1) return (i: number) => ((bytes[i >> 3] >> (7 - (i & 7))) & 1) * 255;
-  if (bps === 2) return (i: number) => (((bytes[i >> 2] >> (6 - 2 * (i & 3))) & 3) * 255 / 3) | 0;
-  if (bps === 4) return (i: number) => (((bytes[i >> 1] >> (4 - 4 * (i & 1))) & 15) * 255 / 15) | 0;
-  return () => 0;
-}
-
 // TIFF の Predictor=2 (水平差分) を元に戻す。
 //
 // 圧縮率を上げるため、画素値をそのままではなく「左隣との差」で
@@ -438,157 +373,6 @@ function applyPredictor(bytes: Uint8Array, predictor: number, width: number, spp
 // 対応できない組み合わせは、黒く出さずに理由つきで断る (UserError)。
 // =================================================================================================
 
-// 浮動小数点の差分 (Predictor 3) を戻す。1 行ごとに、横の差分 (spp バイトおき) を足し戻してから、
-// 「全サンプルの最上位バイト・次のバイト…」と平面に並んだバイトを、サンプルごとの上位から順 (ビッグエンディアン) に組み直す
-function floatPredictor(bytes: Uint8Array, width: number, spp: number, bps: number, lsbFirst = false) {
-  const nb = bps / 8, wc = width * spp, rowBytes = wc * nb;
-  const out = new Uint8Array(bytes.length);
-  const tmp = new Uint8Array(rowBytes);
-  for (let y = 0; (y + 1) * rowBytes <= bytes.length; y++) {
-    const base = y * rowBytes;
-    tmp.set(bytes.subarray(base, base + rowBytes));
-    for (let i = spp; i < rowBytes; i++) tmp[i] = (tmp[i] + tmp[i - spp]) & 255;
-    for (let k = 0; k < wc; k++) for (let j = 0; j < nb; j++) out[base + k * nb + j] = tmp[(lsbFirst ? nb - 1 - j : j) * wc + k];
-  }
-  return out;
-}
-
-// 組み直した浮動小数点 (ビッグエンディアン) の荒れ具合 (先頭の 512 個まで)。隣どうしの相対的な差の平均で、
-// 有限でない・絶対値 1e30 以上の値は 1 と数える。実際のデータは 0 に近く、並びを取り違えたバイトは 1 に近い
-function floatRoughness(bytes: Uint8Array, bps: number, strict?: boolean) {
-  const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength), nb = bps / 8, n = Math.min(512, Math.floor(bytes.length / nb));
-  let prev = 0, sum = 0, cnt = 0, prevBad = false, seen = false;
-  for (let i = 0; i < n; i++) {
-    const v = nb === 8 ? dv.getFloat64(i * 8, false) : dv.getFloat32(i * 4, false);
-    // 【変更 0.953】NaN・無限大 (値なしの印に使う) は荒れと数えず、比べる相手から外す。0 でないのに絶対値が 1e-30 より小さい値
-    // (並びを取り違えたバイトに多い) は荒れと数える。0.952 までは、NaN で始まる標高の絵や、隣どうしの差が大きい 64 ビットの絵で、
-    // 逆の並びの方が「なめらか」と出て、正しい絵を壊して出した (0.952 のレビュー M-1)
-    // 値なしの印によく使う ±3.4028235e38 (32 ビットの最大) も同じく外す。逆の並びを試すとき (strict) は、比べられる値が
-    // 4 分の 1 に満たなければ「荒れている」とする (値なしばかりに見える並びを選ばない)
-    if (Number.isNaN(v) || !Number.isFinite(v) || Math.abs(v) === 3.4028234663852886e38) continue;
-    const bad = Math.abs(v) >= 1e30 || (v !== 0 && Math.abs(v) < 1e-30);
-    if (seen) { sum += bad || prevBad ? 1 : Math.abs(v - prev) / (Math.abs(v) + Math.abs(prev) + 1e-30); cnt++; }
-    prev = v; prevBad = bad; seen = true;
-  }
-  if (strict && cnt < n / 4) return 1;
-  return cnt ? sum / cnt : 0;
-}
-
-// 16・32・64 ビットや、符号つき・浮動小数点のサンプルを読み、0〜255 にそろえる関数を作る (ch は色の番号)。
-// rawOut を渡すと、0〜255 にせず値のまま返す (浮動小数点で範囲の指定が無いとき。後で実際の最小・最大で 0〜255 にする)
-// 【変更 0.975】値の読み取りは numReader (半端なビット数・24 ビット・半精度の浮動小数点も読む) に任せ、ここでは 0〜255 にそろえるだけにした
-// 【削除 0.1012】wideReader (numReader と wideFrom をつなぐだけ。0.975 からどこも呼ばず、wideFrom を直に使う)
-function wideFrom(readAt: (i: number) => number, lo: number[], hi: number[], rawOut = false) {
-  return (i: number, ch: number) => {
-    const v = readAt(i);
-    if (rawOut) return v;
-    const a = lo[ch] !== undefined ? lo[ch] : lo[0], b = hi[ch] !== undefined ? hi[ch] : hi[0];
-    if (!(v === v)) return 0;   // NaN
-    const t = b > a ? (v - a) / (b - a) : 0;
-    return t <= 0 ? 0 : t >= 1 ? 255 : Math.round(t * 255);
-  };
-}
-
-// 【追加 0.975】16 ビット (IEEE 754 の半精度) と 24 ビット (libtiff の形。符号 1・指数 7 (偏り 63)・仮数 16) の浮動小数点を数にする
-function halfToNum(h: number) {
-  const e = (h >> 10) & 31, m = h & 1023, sg = h & 32768 ? -1 : 1;
-  if (e === 0) return sg * m * 2 ** (-24);
-  if (e === 31) return m ? NaN : sg * Infinity;
-  return sg * (1 + m / 1024) * 2 ** (e - 15);
-}
-function fp24ToNum(v: number) {
-  const e = (v >> 16) & 127, m = v & 65535, sg = v & 0x800000 ? -1 : 1;
-  if (e === 0) return sg * m * 2 ** (-62 - 16);
-  if (e === 127) return m ? NaN : sg * Infinity;
-  return sg * (1 + m / 65536) * 2 ** (e - 63);
-}
-
-// 【追加 0.975】i 番目のサンプルの値 (0〜255 にそろえる前の、そのままの数) を読む関数を作る。8・16・32・64 ビットはバイト順 (le) どおり、
-// 24 ビットは 3 バイトをバイト順どおりに (libtiff と同じ)、それ以外 (3・5・6・7・9〜15・17〜31 ビット) は上位のビットから詰めたもの
-// (TIFF 6.0 の 8 章 Compression = 1: 「Otherwise BYTE」) として読む。sfmt 2 は符号つき、3 は浮動小数点 (16・24・32・64 ビット)
-function numReader(bytes: Uint8Array, bps: number, sfmt: number, le: boolean): (i: number) => number {
-  const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength), n = bytes.length;
-  if (bps === 8) return sfmt === 2 ? (i) => (i < n ? dv.getInt8(i) : 0) : (i) => (i < n ? bytes[i] : 0);
-  if (bps === 16) {
-    if (sfmt === 3) return (i) => i * 2 + 2 <= n ? halfToNum(dv.getUint16(i * 2, le)) : 0;
-    return sfmt === 2 ? (i) => (i * 2 + 2 <= n ? dv.getInt16(i * 2, le) : 0) : (i) => (i * 2 + 2 <= n ? dv.getUint16(i * 2, le) : 0);
-  }
-  if (bps === 32) {
-    if (sfmt === 3) return (i) => i * 4 + 4 <= n ? dv.getFloat32(i * 4, le) : 0;
-    return sfmt === 2 ? (i) => (i * 4 + 4 <= n ? dv.getInt32(i * 4, le) : 0) : (i) => (i * 4 + 4 <= n ? dv.getUint32(i * 4, le) : 0);
-  }
-  if (bps === 64) {
-    if (sfmt === 3) return (i) => i * 8 + 8 <= n ? dv.getFloat64(i * 8, le) : 0;
-    return sfmt === 2 ? (i) => (i * 8 + 8 <= n ? Number(dv.getBigInt64(i * 8, le)) : 0) : (i) => (i * 8 + 8 <= n ? Number(dv.getBigUint64(i * 8, le)) : 0);
-  }
-  if (bps === 24) {
-    return (i) => {
-      const p = i * 3;
-      if (p + 3 > n) return 0;
-      const v = le ? bytes[p] | (bytes[p + 1] << 8) | (bytes[p + 2] << 16) : (bytes[p] << 16) | (bytes[p + 1] << 8) | bytes[p + 2];
-      return sfmt === 3 ? fp24ToNum(v) : sfmt === 2 ? (v << 8) >> 8 : v;
-    };
-  }
-  const mask = bps >= 32 ? 0xffffffff : (1 << bps) - 1;
-  return (i) => {
-    let bit = i * bps, v = 0;
-    for (let k = 0; k < bps; k++, bit++) {
-      const b = bit >> 3;
-      v = v * 2 + (b < n ? (bytes[b] >> (7 - (bit & 7))) & 1 : 0);
-    }
-    v = v & mask;
-    return sfmt === 2 && v >= 2 ** (bps - 1) ? v - 2 ** bps : v;
-  };
-}
-
-// 【追加 0.975】8・16・32・64 ビット以外の差分 (Predictor 2) を戻す。TIFF 6.0 の 14 章は 4 ビットの例で「1 サンプルずつ広げて差分をとり、
-// また詰める」と書く。行ごとにサンプルを広げ、spp 個前を足し (桁あふれは捨てる)、同じ形に詰め直す。0.974 までは何もしなかった
-function predictorOdd(bytes: Uint8Array, width: number, spp: number, bps: number, le: boolean) {
-  const rowSamples = width * spp, rowBytes = Math.ceil(rowSamples * bps / 8), mod = 2 ** bps;
-  const get24 = numReader(bytes, 24, 1, le);
-  const vals = new Float64Array(rowSamples);
-  for (let y = 0; (y + 1) * rowBytes <= bytes.length; y++) {
-    const base = y * rowBytes;
-    for (let i = 0; i < rowSamples; i++) {
-      vals[i] = bps === 24 ? get24(base / 3 + i) : readBits(bytes, base * 8 + i * bps, bps);
-      if (i >= spp) vals[i] = (vals[i] + vals[i - spp]) % mod;
-    }
-    for (let j = 0; j < rowSamples; j++) {
-      const v = vals[j];
-      if (bps === 24) { const p = base + j * 3; if (le) { bytes[p] = v & 255; bytes[p + 1] = (v >> 8) & 255; bytes[p + 2] = (v >> 16) & 255; } else { bytes[p] = (v >> 16) & 255; bytes[p + 1] = (v >> 8) & 255; bytes[p + 2] = v & 255; } }
-      else writeBits(bytes, base * 8 + j * bps, bps, v);
-    }
-  }
-  return bytes;
-}
-function readBits(bytes: Uint8Array, bit: number, n: number) {
-  let v = 0;
-  for (let k = 0; k < n; k++, bit++) v = v * 2 + ((bytes[bit >> 3] >> (7 - (bit & 7))) & 1);
-  return v;
-}
-function writeBits(bytes: Uint8Array, bit: number, n: number, v: number) {
-  for (let k = n - 1; k >= 0; k--, bit++) {
-    const b = Math.floor(v / 2 ** k) & 1, m = 1 << (7 - (bit & 7));
-    bytes[bit >> 3] = b ? bytes[bit >> 3] | m : bytes[bit >> 3] & ~m;
-  }
-}
-
-// 【追加 0.975】上位のビットから詰めた半端なビット数 (3・5・6・7・9〜15・17〜23・25〜31) のサンプルを、行ごとに広げて数の並びにする。
-// 行の終わりはバイトの境目まで詰めてある (TIFF 6.0 の 8 章) ので、行ごとに位置を数え直す
-// 【変更 0.977】値は 31 ビットまでなので 32 ビットの整数で持つ (0.976 は 8 バイトの Float64Array で、詰めた大きさの 7 倍ほどを確かめずに確保した)
-function unpackOdd(bytes: Uint8Array, rowSamples: number, rows: number, bps: number, sfmt: number) {
-  if (rowSamples * rows * 4 > MAX_DECODE_BYTES) throw new UserError('画像データのブロックサイズが大きすぎます。');
-  const out: Int32Array | Uint32Array = sfmt === 2 ? new Int32Array(rowSamples * rows) : new Uint32Array(rowSamples * rows), rowBits = Math.ceil(rowSamples * bps / 8) * 8, half = 2 ** (bps - 1), full = 2 ** bps;
-  for (let y = 0; y < rows; y++) {
-    if ((y * rowBits + rowSamples * bps) > bytes.length * 8) break;
-    for (let x = 0; x < rowSamples; x++) {
-      const v = readBits(bytes, y * rowBits + x * bps, bps);
-      out[y * rowSamples + x] = sfmt === 2 && v >= half ? v - full : v;
-    }
-  }
-  return out;
-}
-
 // YCbCr (8 ビット) の 1 画素を RGB にする。係数 (529) と黒白の基準 (532) は規格の既定を使える
 function yccConverter(tags: TiffTags) {
   const co = tags[529] && tags[529].length >= 3 ? tags[529] : [0.299, 0.587, 0.114];
@@ -604,46 +388,41 @@ function yccConverter(tags: TiffTags) {
   };
 }
 
-// CIELab (L 0〜100 を 0〜255、a・b は符号つき 8 ビット) を sRGB にする。白は D50、sRGB へは Bradford で合わせた行列
-function labToRgb(L: number, a: number, b: number, out: Uint8Array, o: number) {
-  const fy = (L + 16) / 116, fx = fy + a / 500, fz = fy - b / 200;
-  const e = 6 / 29;
-  const f = (t: number) => t > e ? t * t * t : 3 * e * e * (t - 4 / 29);
-  const X = 0.96422 * f(fx), Y = f(fy), Z = 0.82521 * f(fz);
-  const lin = [3.1338561 * X - 1.6168667 * Y - 0.4906146 * Z, -0.9787684 * X + 1.9161415 * Y + 0.0334540 * Z, 0.0719453 * X - 0.2289914 * Y + 1.4052427 * Z];
-  for (let k = 0; k < 3; k++) {
-    let v = lin[k];
-    v = v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055;
-    v = Math.round(v * 255);
-    out[o + k] = v < 0 ? 0 : v > 255 ? 255 : v;
-  }
+// 【追加 0.6581】yccConverter と同じ係数を、rust/kernels (tiff_block・tiff_ycc_merge) に渡す 13 個の数にする:
+//   lr・lg・lb、lg が真か、黒白の基準 6 つ、「白 ≠ 黒」の 3 つ (JS の !== で比べた結果)
+function yccParams(tags: TiffTags) {
+  const co = tags[529] && tags[529].length >= 3 ? tags[529] : [0.299, 0.587, 0.114];
+  const rbw = tags[532] && tags[532].length >= 6 ? tags[532] : [0, 255, 128, 255, 128, 255];
+  return new Float64Array([Number(co[0]), Number(co[1]), Number(co[2]), co[1] ? 1 : 0, ...rbw.slice(0, 6).map(Number),
+    rbw[1] !== rbw[0] ? 1 : 0, rbw[3] !== rbw[2] ? 1 : 0, rbw[5] !== rbw[4] ? 1 : 0]);
 }
 
 // 向き (Orientation 274) を出力に付ける。1 はそのまま。5〜8 は幅と高さを入れ替える (tiff-pdf の orientMatrix と同じ向き)
+// 【変更 0.6581】画素の並べ替えは rust/kernels の tiff_orient (0.6580 までの TypeScript をそのまま写した)。元の絵を行の帯で区切って渡し、
+//   帯が行き先で占める長方形を行ごとに写す
 function orientResult<T extends { width: number; height: number; rgba: Uint8Array }>(r: T, tags: TiffTags): T {
   const o = t1(tags, 274, 1);
   if (!(o >= 2 && o <= 8)) return r;
   const W = r.width, H = r.height, src = r.rgba;
   const swap = o >= 5, OW = swap ? H : W, OH = swap ? W : H;
   const out = new Uint8Array(src.length);
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-    let X, Y;
-    switch (o) {
-      case 2: X = W - 1 - x; Y = y; break;
-      case 3: X = W - 1 - x; Y = H - 1 - y; break;
-      case 4: X = x; Y = H - 1 - y; break;
-      case 5: X = y; Y = x; break;
-      case 6: X = H - 1 - y; Y = x; break;
-      case 7: X = H - 1 - y; Y = W - 1 - x; break;
-      default: X = y; Y = W - 1 - x; break;   // 8
-    }
-    const s = (y * W + x) * 4, d = (Y * OW + X) * 4;
-    out[d] = src[s]; out[d + 1] = src[s + 1]; out[d + 2] = src[s + 2]; out[d + 3] = src[s + 3];
+  const band = Math.max(1, Math.floor((2 << 20) / Math.max(1, W)));
+  for (let y0 = 0; y0 < H; y0 += band) {
+    const rows = Math.min(band, H - y0);
+    // 帯 (元の行 y0〜y0+rows) が行き先で占める長方形: 左 X0・幅 RW・上 Y0・高さ RH
+    const X0 = o === 5 || o === 8 ? y0 : o >= 6 ? H - y0 - rows : 0, RW = swap ? rows : W;
+    const Y0 = o === 3 || o === 4 ? H - y0 - rows : o === 2 ? y0 : 0, RH = swap ? W : rows;
+    withKernels((k, put) => {
+      const d = put(src.subarray(y0 * W * 4, (y0 + rows) * W * 4));
+      k.tiff_orient(d.ptr, W, H, y0, rows, o);
+      const res = new Uint8Array(k.memory.buffer, k.result_ptr() >>> 0, k.result_len() >>> 0);
+      for (let rr = 0; rr < RH; rr++) out.set(res.subarray(rr * RW * 4, (rr + 1) * RW * 4), ((Y0 + rr) * OW + X0) * 4);
+      k.result_clear();
+    });
   }
   r.width = OW; r.height = OH; r.rgba = out;
   return r;
 }
-
 // ---- 本体 -------------------------------------------------------------------------
 // 【追加 0.131】展開バッファの上限。細工された TIFF に数百MB〜数GBの確保を
 // 試みさせられるのを防ぐ。ページ全体(width×height×SamplesPerPixel)と
@@ -671,8 +450,7 @@ async function decode(buffer: ArrayBuffer, pageIndex: number, opts?: { maxOut?: 
   const red = maxOut > 0 && width * height > maxOut ? Math.ceil(Math.sqrt(width * height / maxOut)) : 1;   // 【追加 0.871】間引く割合
   if (width * height > (red > 1 ? TIFF_REDUCE_PIXELS : TIFF_PIXELS)) throw new UserError('画像が大きすぎます (' + width + '×' + height + ')。');
   const outW = Math.ceil(width / red), outH = Math.ceil(height / red);
-  // 原寸の画素 (gx, gy) を、返す絵の画素の番号にする。間引いて捨てる画素は -1
-  const at = (gx: number, gy: number) => red === 1 ? gy * width + gx : (gx % red || gy % red) ? -1 : ((gy / red) | 0) * outW + ((gx / red) | 0);
+  // 【変更 0.6581】原寸の画素から返す絵の画素への割り当て (k 画素ごとに 1 画素) は rust/kernels の tiff_block が行う (0.6580 までの at())
 
   const comp = t1(tags, 259, 1);
   const photometric = t1(tags, 262, comp === 4 || comp === 3 || comp === 2 ? 0 : 1);
@@ -741,7 +519,7 @@ async function decode(buffer: ArrayBuffer, pageIndex: number, opts?: { maxOut?: 
   // 【変更 0.977】番号は 16 ビットまで (上で確かめた) なので Uint16Array。確保の前に大きさを確かめる (0.976 は 4 バイト × 画素数を確かめずに確保した)
   if (photometric === 3 && palette && outW * outH * 2 > MAX_DECODE_BYTES) throw new UserError('画像データが大きすぎます (' + width + '×' + height + ' のパレット)。');
   const pidx = photometric === 3 && palette ? new Uint16Array(outW * outH) : null;
-  const ycc2rgb = ycc ? yccConverter(tags) : null;
+  const yccP = ycc ? yccParams(tags) : null;   // 【変更 0.6581】YCbCr の係数は rust/kernels に渡す数の並びに
   // 浮動小数点で範囲 (340・341) の指定が無いときは、値をいったん持ち、0〜1 に収まっていれば 0〜1、収まらなければ
   // 実際の最小・最大で 0〜255 にする (標高などの単位のある値が真っ白にならないように。NaN と GDAL の NoData (42113) は除く)
   const floatAuto = wide && sfmt === 3 && !(tags[340] && tags[341]);
@@ -785,6 +563,19 @@ async function decode(buffer: ArrayBuffer, pageIndex: number, opts?: { maxOut?: 
   const cW = Math.ceil(width / yh), cH = Math.ceil(height / yv);
   const cbcr = yccPlanar ? [new Uint8Array(cW * cH).fill(128), new Uint8Array(cW * cH).fill(128)] : null;
 
+  // 【変更 0.6581】ブロックごとの展開・差分・値の読み取り・間引き・CCITT の行・YCbCr の組は rust/kernels の tiff_block で行う
+  //   (0.6580 までの TypeScript をそのまま写した。tests/unit/ref/tiff-decoder-ts.ts と wasm-kernels-6581 の試験で比べる)。
+  //   tiff_block はブロックが受け持つ「返す絵の長方形」の値だけを返し、ここで行ごとに samples (・fbuf・pidx) へ写す。Deflate の展開は
+  //   今までどおりブラウザ (DecompressionStream)。広げる値の欄ごとの範囲 (下・上・下 < 上 か) は JS の比べ方のまま先に決めて渡す
+  const W = new Float64Array(3 * spp);
+  if (wide) for (let ch = 0; ch < spp; ch++) {
+    const a = lo[ch] !== undefined ? lo[ch] : lo[0], b = hi[ch] !== undefined ? hi[ch] : hi[0];
+    W[3 * ch] = Number(a); W[3 * ch + 1] = Number(b); W[3 * ch + 2] = b > a ? 1 : 0;
+  }
+  const P = new Float64Array(36);
+  P.set([0, 0, 0, 0, sppPerPlane, bps, sfmt, le ? 1 : 0, predictor, 0, TIFF_LZW_CODES, red, width, height, 0, 0,
+    (wide ? 1 : 0) | (fbuf ? 2 : 0) | (pidx ? 4 : 0) | (ycc && !yccPlanar ? 8 : 0) | (odd ? 16 : 0), 0, planar === 2 ? 1 : 0, t4opt, yh, yv, 0]);
+  if (yccP) P.set(yccP, 23);
   const blockCount = blocksAcross * blocksDown;
   for (let pl = 0; pl < planes; pl++) {
     for (let bi = 0; bi < blockCount; bi++) {
@@ -794,8 +585,7 @@ async function decode(buffer: ArrayBuffer, pageIndex: number, opts?: { maxOut?: 
       let sc = (counts && counts.length > idx) ? counts[idx] : (u8all.length - so);
       if (so >= u8all.length) continue;
       if (so + sc > u8all.length) sc = u8all.length - so;
-      let raw = u8all.subarray(so, so + sc);
-      if (fillOrder === 2) raw = reverseBits(raw);
+      let raw: Uint8Array = u8all.subarray(so, so + sc);
 
       const bx = bi % blocksAcross, by = (bi / blocksAcross) | 0;
       let bwPix = isTiled ? blockW : width;
@@ -808,118 +598,99 @@ async function decode(buffer: ArrayBuffer, pageIndex: number, opts?: { maxOut?: 
       // 【変更 0.766】YCbCr の間引きは、yh×yv 画素ごとに「Y を yh×yv 個・Cb・Cr」の組 (data unit) が並ぶ
       const yUnitsX = Math.ceil(bwPix / yh), yUnitsY = Math.ceil(bhPix / yv);
       const expected = ycc && !yccPlanar ? yUnitsX * yUnitsY * (yh * yv + 2) : rowBytes * bhPix;
-      // 【バグ修正】ストリップは高さを height に対してクランプしているが、
-      // タイル(TileWidth/TileLength、タグ322/323)は仕様上クランプ対象では
-      // なく、ページ全体の画素数チェック(120e6件)も素通りする。細工された
-      // TileWidth/TileLength や BitsPerSample を入れると、ここで数百MB〜数GB
-      // のバッファ確保を試みることになるため、展開前に上限を設ける。
-      // 【変更 0.131】上限値を MAX_DECODE_BYTES に切り出した(ページ全体の
-      // 確保にも同じ上限を使うため。2 か所の値がずれないようにする)。
+      // 【バグ修正】タイル(TileWidth/TileLength)は高さのクランプ対象ではなく、ページ全体の画素数チェックも素通りするので、
+      // 展開前にブロックの大きさの上限を見る (【変更 0.131】上限値は MAX_DECODE_BYTES)
       if (expected > MAX_DECODE_BYTES) throw new UserError('画像データのブロックサイズが大きすぎます。');
 
-      let data;
-      if (comp === 1) data = raw;
-      else if (comp === 32773) data = decodePackBits(raw, expected);
-      else if (comp === 5) {
-        // 【追加 0.860】古い形の LZW (ビットの順が逆。TIFF 5.0 より前の書き手) は断る。PDF に包む側 (tiff-pdf) は同じ式で見分けて
-        //   ここへ回していたが、ここは見分けずに今の形として読み、違う絵を黙って出した (0.642 のレビュー X26)
-        // 【変更 0.975】古い形も読む (libtiff と同じ見分け方: 先頭の Clear 符号 256 を下位のビットから詰めると、1 バイト目が 0 で 2 バイト目の最下位が 1)
-        data = decodeLZW(raw, expected, raw.length > 1 && raw[0] === 0 && (raw[1] & 1) === 1);
+      let ccitt = false, kcomp = comp, fill = fillOrder === 2;
+      if (comp === 1 || comp === 32773 || comp === 5) { /* tiff_block が展開する */ }
+      else if (comp === 8 || comp === 32946) {
+        if (fill) raw = reverseBits(raw);
+        raw = await inflate(raw, expected); kcomp = 1; fill = false;
       }
-      else if (comp === 8 || comp === 32946) data = await inflate(raw, expected);
-      else if (comp === 32809) data = decodeThunder(raw, bwPix, bhPix, bps);   // 【追加 0.975】ThunderScan 4 ビット (libtiff の対応表)
-      else if (comp === 32766) data = decodeNext(raw, bwPix, bhPix, bps);      // 【追加 0.975】NeXT 2 ビット (libtiff の対応表)
+      else if (comp === 32809 || comp === 32766) codecBits(comp, bps);   // 【追加 0.975】ThunderScan 4 ビット・NeXT 2 ビット (libtiff の対応表)
       else if (comp === 2 || comp === 3 || comp === 4) {
-        ccittToSamples(raw, comp, t4opt, t6opt, bwPix, bhPix, bx * blockW, by * blockH, { width, height, red, outW, spp, samples, pidx });   // 【変更 0.1731】
-        continue;
+        // 【修正 0.185】CCITT は 1 画素 1 バイトで展開するので、画素数でも上限を見る
+        if (bwPix * bhPix > MAX_DECODE_BYTES) throw new UserError('画像データのブロックサイズが大きすぎます。');
+        ccitt = true;
       } else {
         throw new UserError('未対応の圧縮方式です (Compression=' + comp + ')。');
       }
+      // 【追加 0.975】半端なビット数は行ごとに広げてから読む (【変更 0.977】広げた値は 4 バイトずつ。確保の前に大きさを確かめる)
+      if (odd && !ccitt && !chroma && bwPix * sppPerPlane * bhPix * 4 > MAX_DECODE_BYTES) throw new UserError('画像データのブロックサイズが大きすぎます。');
 
-      // 【追加 0.975】面順次の YCbCr の Cb・Cr は、間引いたままの面に置き、最後に Y と合わせて RGB にする
-      if (chroma && cbcr) {
-        let cplane = cbcr[pl - 1], cx0 = (bx * blockW) / yh, cy0 = (by * blockH) / yv;
-        for (let cyy = 0; cyy < bhPix; cyy++) for (let cxx = 0; cxx < bwPix; cxx++) {
-          const gcx = cx0 + cxx, gcy = cy0 + cyy;
-          if (gcx < cW && gcy < cH && cyy * bwPix + cxx < data.length) cplane[gcy * cW + gcx] = data[cyy * bwPix + cxx];
+      P[0] = kcomp; P[1] = fill ? 1 : 0; P[2] = bwPix; P[3] = bhPix; P[9] = expected; P[14] = bx * blockW; P[15] = by * blockH; P[17] = pl;
+      P[22] = comp === 2 ? 1 : ((comp === 3 ? (t4opt & 4) : (t6opt & 4)) !== 0 ? 1 : 0);
+      // 8 ビットの値を並べたまま写すだけのもの (無圧縮・差分なし・間引かず・平面に分けず、パレット・浮動小数点・広げる値でない) は、
+      // 部品へ往復させずに行ごとに写す (0.3801 の rowCopy と同じ。データが行の途中で切れていれば、ある所まで。無い所は 0 のまま)
+      if (kcomp === 1 && !fill && predictor === 1 && !wide && bps === 8 && !fbuf && !pidx && red === 1 && sppPerPlane === spp && !ycc && !ccitt && !chroma) {
+        const gx0 = bx * blockW, cnt = Math.min(bwPix, width - gx0) * spp;
+        if (cnt > 0) for (let y2 = 0; y2 < bhPix; y2++) {
+          const gy2 = by * blockH + y2;
+          if (gy2 >= height) break;
+          const s0 = y2 * rowBytes, e0 = Math.min(raw.length, s0 + cnt);
+          if (s0 < e0) samples.set(raw.subarray(s0, e0), (gy2 * width + gx0) * spp);
         }
         continue;
       }
-      // 【追加 0.766】YCbCr: 組 (data unit) ごとに RGB にして、サンプルの欄に入れる (後は RGB と同じ)
-      if (ycc && ycc2rgb && !yccPlanar) {
-        const unit = yh * yv + 2, pix = new Uint8Array(3);
-        for (let uy = 0; uy < yUnitsY; uy++) for (let ux = 0; ux < yUnitsX; ux++) {
-          const up = (uy * yUnitsX + ux) * unit;
-          if (up + unit > data.length) break;
-          const cb = data[up + yh * yv], cr = data[up + yh * yv + 1];
-          for (let iy = 0; iy < yv; iy++) for (let ix = 0; ix < yh; ix++) {
-            const gyy = by * blockH + uy * yv + iy, gxx = bx * blockW + ux * yh + ix;
-            if (uy * yv + iy >= bhPix || ux * yh + ix >= bwPix || gyy >= height || gxx >= width) continue;
-            const oy3 = at(gxx, gyy);
-            if (oy3 < 0) continue;
-            ycc2rgb(data[up + iy * yh + ix], cb, cr, pix, 0);
-            const so3 = oy3 * spp;
-            samples[so3] = pix[0]; samples[so3 + 1] = pix[1]; samples[so3 + 2] = pix[2];
-          }
-        }
-        continue;
+      const flags0 = P[16];
+      if (chroma && !ccitt) P[16] = 32;   // CCITT は面順次の YCbCr の Cb・Cr の面でも、今までどおり 1 欄目に書く
+      // 無圧縮の大きなブロック (1 本のストリップの絵など) は行で区切って渡す (部品のメモリーを 32 MB の内に。結果は区切らないときと同じ。
+      // 浮動小数点の差分 (Predictor 3) はブロックの頭の値で並びを選ぶので区切らない)
+      const unitRows = ycc && !yccPlanar ? yv : 1, unitBytes = ycc && !yccPlanar ? yUnitsX * (yh * yv + 2) : rowBytes;
+      const step = kcomp === 1 && !ccitt && !chroma && predictor !== 3 && raw.length > (16 << 20) && unitBytes > 0
+        ? Math.max(1, Math.floor((8 << 20) / unitBytes)) * unitRows : bhPix;
+      for (let r0 = 0; r0 < bhPix; r0 += step) {
+        const rows = Math.min(step, bhPix - r0);
+        const part = step === bhPix ? raw : raw.subarray(Math.min(raw.length, r0 / unitRows * unitBytes), Math.min(raw.length, (r0 + rows) / unitRows * unitBytes));
+        if (step !== bhPix) { P[3] = rows; P[15] = by * blockH + r0; }
+        withKernels((k, put) => {
+          const d = put(part), pp = put(new Uint8Array(P.buffer)), ww = put(new Uint8Array(W.buffer));
+          k.tiff_block(d.ptr, d.len, pp.ptr, ww.ptr, W.length);
+          const res = new Uint8Array(k.memory.buffer, k.result_ptr() >>> 0, k.result_len() >>> 0);
+          if (chroma && cbcr && !ccitt) {
+            // 【追加 0.975】面順次の YCbCr の Cb・Cr は、間引いたままの面に置き、最後に Y と合わせて RGB にする
+            const cplane = cbcr[pl - 1], cx0 = (bx * blockW) / yh, cy0 = (by * blockH) / yv;
+            for (let cyy = 0; cyy < bhPix; cyy++) for (let cxx = 0; cxx < bwPix; cxx++) {
+              const gcx = cx0 + cxx, gcy = cy0 + cyy;
+              if (gcx < cW && gcy < cH && cyy * bwPix + cxx < res.length) cplane[gcy * cW + gcx] = res[cyy * bwPix + cxx];
+            }
+          } else placeBlock(res, P[14], P[15], bwPix, P[3], ccitt ? 1 : sppPerPlane, ccitt ? 0 : (planar === 2 ? pl : -1), ccitt);
+          k.result_clear();
+        });
       }
-      // 【修正 0.191】無圧縮のときの data はファイルの中身そのもの (raw) なので、差分を戻すと
-      // 元のバッファを書き換えてしまい、2 回目の表示で二重に足される。そのときは写しに戻す。
-      if (predictor === 2 && data === raw) data = raw.slice();
-      let dataLe = le;
-      if (predictor === 3) {   // 【追加 0.766】組み直すと上位から順 (ビッグエンディアン)
-        // 規格 (libtiff・GDAL) は、平面を上位のバイトから並べる。下位から並べた見本 (tiff6 の float-pred3) もあるので、
-        // 規格の並びで値が荒れ (隣どうしがばらばら)、逆の並びの方がはっきりなめらかなときだけ、逆の並びを使う (32・64 ビットだけ)
-        let fp = floatPredictor(data, bwPix, sppPerPlane, bps);
-        if (bps === 32 || bps === 64) {
-          const rp = floatRoughness(fp, bps);
-          if (rp > 0.5) { const fq = floatPredictor(data, bwPix, sppPerPlane, bps, true); if (floatRoughness(fq, bps, true) < rp - 0.2) fp = fq; }
-        }
-        data = fp; dataLe = false;
-      }
-      else if (predictor === 2 && ![8, 16, 32, 64].includes(bps)) data = predictorOdd(data, bwPix, sppPerPlane, bps, le);   // 【追加 0.975】
-      else data = applyPredictor(data, predictor, bwPix, sppPerPlane, bps, le);
-      // 【追加 0.975】半端なビット数は行ごとに広げてから読む。パレットは色の番号をそのままの値で読む
-      let oddVals = odd ? unpackOdd(data, bwPix * sppPerPlane, bhPix, bps, sfmt) : null;
-      const rawAt = oddVals ? (i: number) => oddVals![i] || 0 : numReader(data, bps, sfmt, dataLe);
-      const get: (i: number, ch: number) => number = wide ? wideFrom(rawAt, lo, hi, !!fbuf) : sampleReader(data, bps, le);   // 【変更 0.766・0.975】
-      // 【追加 0.3801】8 ビットの画素を並べたまま (間引かず、平面に分けず、パレット・浮動小数点・広げる値でない) なら、行の続きを
-      //   まとめて写す (54 回目のレビュー、速さ)。0.3791 までは 1 値ずつ at() と get() を呼び、無圧縮の RGB の 1,000 万画素で 240 ms かかった。
-      //   データが行の終わりまで無いとき (壊れた・切れたファイル) は、今までどおり 1 値ずつ (無い値は 0)
-      const rowCopy = !oddVals && !wide && bps === 8 && !fbuf && !pidx && red === 1 && sppPerPlane === spp;
-      for (let y2 = 0; y2 < bhPix; y2++) {
-        const gy2 = by * blockH + y2;
-        if (gy2 >= height) break;
-        if (red > 1 && gy2 % red) continue;   // 【追加 0.871】間引く行は読まない
-        const rowStartSample = oddVals ? y2 * bwPix * sppPerPlane : Math.floor(y2 * rowBytes * 8 / bps);
-        if (rowCopy) {
-          const gx0 = bx * blockW, cnt = Math.min(bwPix, width - gx0) * spp;
-          if (cnt > 0 && rowStartSample + cnt <= data.length) { samples.set(data.subarray(rowStartSample, rowStartSample + cnt), (gy2 * width + gx0) * spp); continue; }
-        }
-        for (let x2 = 0; x2 < bwPix; x2++) {
-          const gx2 = bx * blockW + x2;
-          if (gx2 >= width) break;
-          const o2 = at(gx2, gy2);
-          if (o2 < 0) continue;
-          for (let c = 0; c < sppPerPlane; c++) {
-            let si = rowStartSample + x2 * sppPerPlane + c;
-            const dstC = (planar === 2) ? pl : c;
-            if (pidx && dstC === 0) pidx[o2] = rawAt(si);
-            else if (fbuf) fbuf[o2 * spp + dstC] = get(si, dstC);
-            else samples[o2 * spp + dstC] = get(si, dstC);
-          }
-        }
-      }
+      P[16] = flags0;
     }
   }
-
+  // tiff_block の返した長方形を返す絵に写す。dst は書く欄 (−1 なら欄をそのまま並べる)。パレットの番号の欄 (0) は pidx へ
+  function placeBlock(res: Uint8Array, gx0: number, gy0: number, bw: number, bh: number, cpp: number, dst: number, isCcitt: boolean) {
+    const gx1 = Math.min(width, gx0 + bw), gy1 = Math.min(height, gy0 + bh);
+    const ox0 = Math.ceil(gx0 / red), oy0 = Math.ceil(gy0 / red);
+    const nx = gx1 > gx0 ? Math.max(0, Math.ceil(gx1 / red) - ox0) : 0, ny = gy1 > gy0 ? Math.max(0, Math.ceil(gy1 / red) - oy0) : 0;
+    if (!nx || !ny) return;
+    const nv = nx * ny * cpp, vb = fbuf && !isCcitt ? 4 : 1;
+    const vals = vb === 4 ? new Float32Array(res.slice(0, nv * 4).buffer) : res.subarray(0, nv);
+    const out: Uint8Array | Float32Array = vb === 4 ? fbuf! : samples;
+    for (let r = 0; r < ny; r++) {
+      const s = r * nx * cpp, o = ((oy0 + r) * outW + ox0) * spp;
+      if ((dst < 0 && cpp === spp) || (spp === 1 && cpp === 1)) out.set(vals.subarray(s, s + nx * cpp) as any, o);
+      else {
+        const c0 = dst < 0 ? 0 : dst;
+        if (pidx && c0 === 0 && !isCcitt) continue;   // パレットの番号は pidx だけに書く
+        for (let x = 0; x < nx; x++) for (let c = 0; c < cpp; c++) out[o + x * spp + c0 + c] = vals[s + x * cpp + c];
+      }
+    }
+    if (pidx && (isCcitt || dst <= 0)) {   // 面順次の 2 つ目からの面は番号を書かない
+      const ix = new Uint16Array(res.slice(nv * vb, nv * vb + nx * ny * 2).buffer);
+      for (let r = 0; r < ny; r++) pidx.set(ix.subarray(r * nx, (r + 1) * nx), (oy0 + r) * outW + ox0);
+    }
+  }
   // 【追加 0.766】浮動小数点 (範囲の指定なし) を 0〜255 にする (【変更 0.1731】floatToSamples に分けた)
   if (fbuf) floatToSamples(fbuf, samples, tags);
 
   // --- RGBA へ ---------------------------------------------------------------------
   // 【変更 0.1731】色の形式ごとの写しは samplesToRgba に分けた
-  const rgbaOut = samplesToRgba({ samples, spp, outW, outH, photometric, extraSamples, palette, pidx, tags, bps, yccPlanar, cbcr, ycc2rgb, yh, yv, cW });
+  const rgbaOut = samplesToRgba({ samples, spp, outW, outH, photometric, extraSamples, palette, pidx, tags, bps, yccPlanar, cbcr, yccP, yh, yv, cW });
 
   const info: any = pageInfo(tags, comp, photometric, bps, spp);
   if (red > 1) {   // 【追加 0.871】間引いたときは、原寸 (向きを付けた後の幅と高さ) と割合を info に入れる
@@ -931,71 +702,6 @@ async function decode(buffer: ArrayBuffer, pageIndex: number, opts?: { maxOut?: 
     pageCount: pages.length, pageIndex: pageIndex,
     info: info
   }, tags);
-}
-
-// 【変更 0.1731】CCITT (2・3・4) の 1 ブロックを、行ごとに変化点から返す絵 (samples・pidx) へ直に書く。0.1714 までは decode の中にあった (中身はそのまま)
-//   cx0・cy0 はブロックの左上 (原寸の画素)
-function ccittToSamples(raw: Uint8Array, comp: number, t4opt: number, t6opt: number, bwPix: number, bhPix: number, cx0: number, cy0: number,
-  G: { width: number; height: number; red: number; outW: number; spp: number; samples: Uint8Array; pidx: Uint16Array | null }) {
-  const { width, height, red, outW, spp, samples, pidx } = G;
-  // 【修正 0.185】CCITT は 1 画素 1 バイトで展開するので、画素数でも上限を見る
-  if (bwPix * bhPix > MAX_DECODE_BYTES) throw new UserError('画像データのブロックサイズが大きすぎます。');
-  const mode = comp;
-  const byteAlign = (comp === 2) ? true : ((comp === 3 ? (t4opt & 4) : (t6opt & 4)) !== 0);
-  // 【変更 0.986】行ごとに変化点から返す絵へ直に書く。0.985 までは 1 画素 1 バイトの絵を作ってから、間引いて捨てる画素も含めて
-  // 1 画素ずつ at() を呼んで写し、G4 の図面 (2.4 億画素を間引く) で展開そのものの 2〜3 倍の時間がかかっていた。
-  // 書く値は前と同じ: 黒 (変化点の奇数番目からの区間) は 255、白は 0 を「生のサンプル値」として書き、白黒の向きは後段の
-  // PhotometricInterpretation (0=WhiteIsZero なら反転) に委ねる。パレットの番号は黒 1・白 0。読めなかった残りの行は白で埋める
-  let cxEnd = Math.min(bwPix, width - cx0);
-  // 1 行の変化点 (白黒の切り替わる位置) から、その行を絵に書く
-  let cRow = (yy: number, changes: ArrayLike<number> | null) => {
-    const gy = cy0 + yy;
-    if (gy >= height || cxEnd <= 0) return;
-    if (red > 1 && gy % red) return;   // 間引く行
-    if (changes) {
-      // 壊れたデータで変化点が後戻りする行は、前と同じく fillRow で 1 行を作ってから写す (黒の重なり方を前と同じにする)
-      let cm = 1;
-      for (; cm < changes.length; cm++) if (changes[cm] < changes[cm - 1]) break;
-      if (cm < changes.length) {
-        const rowBuf = new Uint8Array(bwPix);
-        fillRow(rowBuf, changes, bwPix);
-        for (let xb = 0; xb < cxEnd; xb++) {
-          const ocb = red > 1 ? ((cx0 + xb) % red ? -1 : ((gy / red) | 0) * outW + (((cx0 + xb) / red) | 0)) : gy * width + cx0 + xb;
-          if (ocb < 0) continue;
-          samples[ocb * spp] = rowBuf[xb] ? 255 : 0;
-          if (pidx) pidx[ocb] = rowBuf[xb] ? 1 : 0;
-        }
-        return;
-      }
-    }
-    let color = 0, pos = 0, ci = 0;
-    for (;;) {
-      const end = changes && ci < changes.length ? Math.min(changes[ci], cxEnd) : cxEnd;
-      if (end > pos) {
-        const v = color ? 255 : 0, pv = color ? 1 : 0;
-        if (red === 1) {
-          const o0 = gy * width + cx0;
-          if (spp === 1) samples.fill(v, o0 + pos, o0 + end);
-          else for (let xa = pos; xa < end; xa++) samples[(o0 + xa) * spp] = v;
-          if (pidx) pidx.fill(pv, o0 + pos, o0 + end);
-        } else {
-          const ob = ((gy / red) | 0) * outW;
-          // 原寸の列 cx0 + x が red の倍数になる x だけを書く
-          for (let xr = pos + ((red - (cx0 + pos) % red) % red); xr < end; xr += red) {
-            const oc = ob + (((cx0 + xr) / red) | 0);
-            samples[oc * spp] = v;
-            if (pidx) pidx[oc] = pv;
-          }
-        }
-      }
-      pos = Math.max(pos, end);
-      if (pos >= cxEnd || !changes || ci >= changes.length) break;
-      ci++; color ^= 1;
-    }
-  };
-  let cDone = 0;
-  decodeCCITT(raw, bwPix, bhPix, mode, t4opt, byteAlign, (yy, changes) => { cRow(yy, changes); cDone = yy + 1; });
-  for (let yz = cDone; yz < bhPix; yz++) cRow(yz, null);
 }
 
 // 【変更 0.1731】JPEG (7)・旧方式の JPEG (6)・WebP (50001) で圧縮した TIFF を、原寸の RGBA (向きを付ける前) にする。
@@ -1218,37 +924,49 @@ function blockLayout(tags: TiffTags, width: number, height: number) {
   return { isTiled, offsets, counts, blockW, blockH, blocksAcross, blocksDown };
 }
 
-// 【変更 0.1731】浮動小数点 (範囲の指定なし) の値を、NaN と NoData (42113) を除いた最小・最大で 0〜255 にする。0.1714 までは decode の中にあった
+// 【変更 0.6581】浮動小数点 (範囲の指定なし) の値を、NaN と NoData (42113) を除いた最小・最大で 0〜255 にする。計算は rust/kernels の
+//   tiff_float_range・tiff_float_map (0.6580 までの TypeScript をそのまま写した)。値は画素の範囲を区切って渡す (最小・最大は区切りの順に比べるので同じ)
 function floatToSamples(fbuf: Float32Array, samples: Uint8Array, tags: TiffTags) {
-if (fbuf) {
   const nodata = parseFloat(String(t1(tags, 42113, null as any)));
+  const step = 2 << 20;
   let fmin = Infinity, fmax = -Infinity;
-  for (let fi = 0; fi < fbuf.length; fi++) { const fv = fbuf[fi]; if (fv === fv && Number.isFinite(fv) && fv !== nodata) { if (fv < fmin) fmin = fv; if (fv > fmax) fmax = fv; } }
+  for (let i = 0; i < fbuf.length; i += step) {
+    const part = fbuf.subarray(i, Math.min(fbuf.length, i + step));
+    withKernels((k, put) => {
+      const d = put(new Uint8Array(part.buffer, part.byteOffset, part.byteLength));
+      k.tiff_float_range(d.ptr, part.length, nodata);
+      const r = new Float64Array(takeResult(k).buffer);
+      if (r[0] < fmin) fmin = r[0];
+      if (r[1] > fmax) fmax = r[1];
+    });
+  }
   if (!(fmin <= fmax)) { fmin = 0; fmax = 1; }
   else if (fmin >= 0 && fmax <= 1) { fmin = 0; fmax = 1; }
   const fspan = fmax > fmin ? fmax - fmin : 1;
-  for (let fj = 0; fj < fbuf.length; fj++) {
-    const fw = fbuf[fj];
-    if (!(fw === fw) || !Number.isFinite(fw) || fw === nodata) { samples[fj] = 0; continue; }
-    const ft = (fw - fmin) / fspan;
-    samples[fj] = ft <= 0 ? 0 : ft >= 1 ? 255 : Math.round(ft * 255);
+  for (let i = 0; i < fbuf.length; i += step) {
+    const part = fbuf.subarray(i, Math.min(fbuf.length, i + step));
+    withKernels((k, put) => {
+      const d = put(new Uint8Array(part.buffer, part.byteOffset, part.byteLength));
+      k.tiff_float_map(d.ptr, part.length, nodata, fmin, fspan);
+      samples.set(new Uint8Array(k.memory.buffer, k.result_ptr() >>> 0, k.result_len() >>> 0), i);
+      k.result_clear();
+    });
   }
-}
 }
 
 // 【変更 0.1731】0〜255 にそろえたサンプルを、色の形式 (Photometric) ごとに RGBA にする。0.1714 までは decode の中にあった
 interface SampleSet {
   samples: Uint8Array; spp: number; outW: number; outH: number; photometric: number; extraSamples: number[]; palette: number[] | null;
   pidx: Uint16Array | null; tags: TiffTags; bps: number; yccPlanar: boolean; cbcr: Uint8Array[] | null;
-  ycc2rgb: ReturnType<typeof yccConverter> | null; yh: number; yv: number; cW: number;
+  yccP: Float64Array | null; yh: number; yv: number; cW: number;
 }
 // 読んだ標本を画面に出す RGBA にする (写真の解釈ごとの変換に渡す)
 function samplesToRgba(S: SampleSet): Uint8Array<ArrayBuffer> {
-  const { spp, outW, outH, photometric, palette, yccPlanar, cbcr, ycc2rgb } = S;
+  const { spp, outW, outH, photometric, palette, yccPlanar, cbcr, yccP } = S;
   const rgbaOut = new Uint8Array(outW * outH * 4);   // 【変更 0.871】返す絵の大きさ
   const n = outW * outH;
   // 【追加 0.975】面順次の YCbCr: 間引いた Cb・Cr を Y の画素に割り当て (隣の画素に写す。libtiff と同じ)、RGB にする
-  if (yccPlanar && cbcr && ycc2rgb) mergePlanarYcc(S, cbcr, ycc2rgb);
+  if (yccPlanar && cbcr && yccP) mergePlanarYcc(S, cbcr, yccP);
   if (photometric === 3 && palette) paletteToRgba(S, palette, rgbaOut, n);
   else if (photometric === 5) inkToRgba(S, rgbaOut, n);   // CMYK・インクの版 (【変更 0.975】版が 4 つ未満のものもここで。0.974 までは灰色として明暗が逆に出た)
   else if (photometric === 8 || photometric === 9) labSamplesToRgba(S, rgbaOut, n);   // 【追加 0.766】CIELab (L は 0〜255 で 0〜100)
@@ -1259,30 +977,45 @@ function samplesToRgba(S: SampleSet): Uint8Array<ArrayBuffer> {
 
 // 【追加 0.975】透明度 (ExtraSamples の 1 = 色に掛けてある・2 = 掛けていない) の欄。色の欄 (nColor 個) の次の欄を使う。無ければ -1
 function alphaCol(spp: number, extraSamples: number[], nColor: number) { return spp > nColor && (extraSamples[0] === 1 || extraSamples[0] === 2) ? nColor : -1; }
-// 【変更 0.1731】以下の 6 つは 0.1714 までは decode の中の if の並びだった (中身はそのまま)
-function mergePlanarYcc(S: SampleSet, cbcr: Uint8Array[], ycc2rgb: NonNullable<SampleSet['ycc2rgb']>) {
+// 【変更 0.6581】以下の 4 つ (面順次の YCbCr・パレット・インク・CIELab) の画素ごとの計算は rust/kernels の tiff_ycc_merge・tiff_palette・
+//   tiff_ink・tiff_lab (0.6580 までの TypeScript をそのまま写した。tests/unit/ref/tiff-decoder-ts.ts)。画素の範囲を区切って呼ぶ
+function mergePlanarYcc(S: SampleSet, cbcr: Uint8Array[], yccP: Float64Array) {
   const { samples, spp, outW, outH, yh, yv, cW } = S;
-  const pixP = new Uint8Array(3);
-  for (let yy3 = 0; yy3 < outH; yy3++) for (let xx3 = 0; xx3 < outW; xx3++) {
-    const o3 = yy3 * outW + xx3, ci = ((yy3 / yv) | 0) * cW + ((xx3 / yh) | 0);
-    ycc2rgb(samples[o3 * spp], cbcr[0][ci], cbcr[1][ci], pixP, 0);
-    samples[o3 * spp] = pixP[0]; samples[o3 * spp + 1] = pixP[1]; samples[o3 * spp + 2] = pixP[2];
+  const prm = new Float64Array(15);
+  prm.set(yccP); prm[13] = yh; prm[14] = yv;
+  const rows = Math.max(1, Math.floor((8 << 20) / Math.max(1, outW * spp)));
+  for (let y0 = 0; y0 < outH; y0 += rows) {
+    const r = Math.min(rows, outH - y0), c0 = (y0 / yv) | 0, c1 = (((y0 + r - 1) / yv) | 0) + 1;
+    withKernels((k, put) => {
+      const s = put(samples.subarray(y0 * outW * spp, (y0 + r) * outW * spp));
+      const cb = put(cbcr[0].subarray(c0 * cW, c1 * cW)), cr = put(cbcr[1].subarray(c0 * cW, c1 * cW));
+      k.tiff_ycc_merge(s.ptr, outW, r, spp, cb.ptr, cr.ptr, cb.len, cW, y0, c0, put(new Uint8Array(prm.buffer)).ptr);
+      samples.set(new Uint8Array(k.memory.buffer, k.result_ptr() >>> 0, k.result_len() >>> 0), y0 * outW * spp);
+      k.result_clear();
+    });
   }
 }
-// 色の表 (パレット) の番号を RGBA にする
+// 色の表 (パレット) の番号を RGBA にする。色は番号 (0〜65535) ごとに JS の式のまま先に表にする (番号が表の外なら最後の色、
+// 表の長さが 3 の倍数でないときの undefined も 0)
 function paletteToRgba(S: SampleSet, palette: number[], rgbaOut: Uint8Array, n: number) {
   const { samples, spp, extraSamples, pidx } = S;
   const entries = palette.length / 3;
   const pa = alphaCol(spp, extraSamples, 1);   // 【追加 0.975】パレット + 透明度 (TIFF 6.0 の 18 章: 掛けてあるのは色の表の方)
-  for (let i = 0; i < n; i++) {
+  const NIDX = 1 << 16;   // 色の番号は 16 ビットまで (上で断っている)
+  const lut = new Uint8Array(3 * NIDX);
+  for (let i = 0; i < NIDX; i++) {
     // 【変更 0.975】色の番号はそのままの値 (pidx) で引く。0.974 までは 0〜255 に縮めた値から戻していた (8 ビットまで)
-    let pi = pidx ? pidx[i] : 0;
+    let pi = i;
     if (pi >= entries) pi = entries - 1;
-    rgbaOut[i * 4] = palette[pi] >> 8;
-    rgbaOut[i * 4 + 1] = palette[entries + pi] >> 8;
-    rgbaOut[i * 4 + 2] = palette[2 * entries + pi] >> 8;
-    rgbaOut[i * 4 + 3] = pa >= 0 ? samples[i * spp + pa] : 255;
+    lut[i] = palette[pi] >> 8;
+    lut[NIDX + i] = palette[entries + pi] >> 8;
+    lut[2 * NIDX + i] = palette[2 * entries + pi] >> 8;
   }
+  const idx = pidx || new Uint16Array(n);
+  byPixelRanges(samples, spp, rgbaOut, n, (k, put, d, count, i0) => {
+    const ix = idx.subarray(i0, i0 + count);
+    k.tiff_palette(put(new Uint8Array(ix.buffer, ix.byteOffset, ix.byteLength)).ptr, d, count, spp, pa, put(lut).ptr);
+  });
 }
 // 印刷のインク (CMYK・特色) の量を RGBA にする
 function inkToRgba(S: SampleSet, rgbaOut: Uint8Array, n: number) {
@@ -1300,36 +1033,20 @@ function inkToRgba(S: SampleSet, rgbaOut: Uint8Array, n: number) {
   const ca = alphaCol(spp, extraSamples, inks);
   // 【変更 0.869】掛け算の式 (R = (255 - C) × (255 - K) / 255。libtiff の RGBA の読み取りと同じ) にした。0.868 までの足し算の式
   // (R = 255 - min(255, C + K)) は、K の多い所がすぐ真っ黒になり、PDFium の経路 (Acrobat に近い換算) と色が大きく違った。
-  // flower-separated-contig-08.tif を同じ絵の RGB 版と比べると、平均の差は 足し算 70・掛け算 42・PDFium 35。掛け算と PDFium の差は 9。
   // 包める CMYK は PDFium で描く (formats/image/tiff-queue の tiffPdfiumWanted) ので、この式を使うのは包めないもの (面順次・アルファ付きなど) だけ
-  for (let i5 = 0; i5 < n; i5++) {
-    const A5 = ca >= 0 ? samples[i5 * spp + ca] : 255;
-    if (inks < 4) {   // 版が 1〜3 つ: 1 つ目のインクの量を濃さにする
-      const g5 = Math.round(255 - ink(samples[i5 * spp], 0));
-      rgbaOut[i5 * 4] = rgbaOut[i5 * 4 + 1] = rgbaOut[i5 * 4 + 2] = g5; rgbaOut[i5 * 4 + 3] = A5;
-      continue;
-    }
-    const C = ink(samples[i5 * spp], 0), M = ink(samples[i5 * spp + 1], 1), Y = ink(samples[i5 * spp + 2], 2), K = 255 - ink(samples[i5 * spp + 3], 3);
-    rgbaOut[i5 * 4] = Math.round((255 - C) * K / 255);
-    rgbaOut[i5 * 4 + 1] = Math.round((255 - M) * K / 255);
-    rgbaOut[i5 * 4 + 2] = Math.round((255 - Y) * K / 255);
-    rgbaOut[i5 * 4 + 3] = A5;
-  }
+  // インクの量は欄 (4 つ) と値 (256 通り) だけで決まるので、先に表にして渡す
+  const lut = new Float64Array(4 * 256);
+  for (let k = 0; k < 4; k++) for (let v = 0; v < 256; v++) lut[k * 256 + v] = ink(v, k);
+  byPixelRanges(samples, spp, rgbaOut, n, (k, put, d, count) => k.tiff_ink(d, count, spp, inks, ca, put(new Uint8Array(lut.buffer)).ptr));
 }
-// CIELab・ICCLab を RGBA にする
+// CIELab・ICCLab を RGBA にする。a・b は、CIELab (8) では符号つき 8 ビット (規格・libtiff・Pillow と同じ)、ICCLab (9) では 128 を 0 とする符号なし。
+// 白は D50、sRGB へは Bradford で合わせた行列
 function labSamplesToRgba(S: SampleSet, rgbaOut: Uint8Array, n: number) {
   const { samples, spp, extraSamples, photometric } = S;
-  // a・b は、CIELab (8) では符号つき 8 ビット (規格・libtiff・Pillow と同じ)、ICCLab (9) では 128 を 0 とする符号なし
-  const labOut = new Uint8Array(3), icc = photometric === 9;
-  for (let i8 = 0; i8 < n; i8++) {
-    const Lv = samples[i8 * spp] * 100 / 255;
-    const a8 = samples[i8 * spp + 1], b8 = samples[i8 * spp + 2];
-    const av = spp >= 3 ? (icc ? a8 - 128 : (a8 << 24 >> 24)) : 0, bv = spp >= 3 ? (icc ? b8 - 128 : (b8 << 24 >> 24)) : 0;
-    labToRgb(Lv, av, bv, labOut, 0);
-    rgbaOut[i8 * 4] = labOut[0]; rgbaOut[i8 * 4 + 1] = labOut[1]; rgbaOut[i8 * 4 + 2] = labOut[2];
-    rgbaOut[i8 * 4 + 3] = spp >= 4 && extraSamples.length ? samples[i8 * spp + 3] : 255;
-  }
+  const alpha = spp >= 4 && extraSamples.length ? 1 : 0;
+  byPixelRanges(samples, spp, rgbaOut, n, (k, _put, d, count) => k.tiff_lab(d, count, spp, photometric === 9 ? 1 : 0, alpha));
 }
+
 // RGB・YCbCr (変換後) を RGBA にする (透明度を掛けてあれば戻す)
 function colorToRgba(S: SampleSet, rgbaOut: Uint8Array, n: number) {
   const { samples, spp, extraSamples, photometric, tags, bps } = S;
@@ -1362,13 +1079,13 @@ function grayToRgba(S: SampleSet, rgbaOut: Uint8Array, n: number) {
 // 【追加 0.6345】画素の範囲を区切って計算の芯に渡し、RGBA を rgbaOut に写す。大きな絵 (数億画素) も、部品のメモリーには 1 回に
 //   標本 8 MB ほどと RGBA だけを置く (withKernels は部品が 32 MB を超えると使い捨てにするので、その内に収める)
 function byPixelRanges(samples: Uint8Array, spp: number, rgbaOut: Uint8Array, n: number,
-  call: (k: KernelsExports, put: (b: Uint8Array) => Placed, data: number, count: number) => void) {
+  call: (k: KernelsExports, put: (b: Uint8Array) => Placed, data: number, count: number, i0: number) => void) {
   const step = Math.max(1, Math.floor((8 << 20) / Math.max(spp, 4)));
   for (let i = 0; i < n; i += step) {
     const count = Math.min(step, n - i);
     withKernels((k, put) => {
       const d = put(samples.subarray(i * spp, (i + count) * spp));
-      call(k, put, d.ptr, count);
+      call(k, put, d.ptr, count, i);
       rgbaOut.set(new Uint8Array(k.memory.buffer, k.result_ptr() >>> 0, k.result_len() >>> 0), i * 4);
       k.result_clear();
     });

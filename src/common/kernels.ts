@@ -62,6 +62,17 @@ export interface KernelsExports {
   tiff_gray(data: number, n: number, spp: number, flags: number): number;
   dxf_lines(data: number, len: number, last: number, mode: number, maxPairs: number, skipBom: number): number;   // 【追加 0.6346】
   dxf_sjis_units(data: number, len: number, last: number): number;
+  tiff_block(data: number, len: number, params: number, wide: number, nWide: number): number;   // 【追加 0.6581】TIFF の 1 ページの復号 (rust/kernels/src/tiff_page.rs)
+  tiff_reverse(data: number, len: number): number;
+  tiff_thunder(data: number, len: number, w: number, h: number): number;
+  tiff_next(data: number, len: number, w: number, h: number): number;
+  tiff_float_range(data: number, n: number, nodata: number): number;
+  tiff_float_map(data: number, n: number, nodata: number, fmin: number, fspan: number): number;
+  tiff_palette(idx: number, samples: number, n: number, spp: number, pa: number, lut: number): number;
+  tiff_ink(samples: number, n: number, spp: number, inks: number, ca: number, ink: number): number;
+  tiff_lab(samples: number, n: number, spp: number, icc: number, alpha: number): number;
+  tiff_ycc_merge(samples: number, w: number, rows: number, spp: number, cb: number, cr: number, clen: number, cw: number, y0: number, c0: number, prm: number): number;
+  tiff_orient(src: number, w: number, h: number, y0: number, rows: number, o: number): number;
 }
 
 let mod: WebAssembly.Module | null = null;
