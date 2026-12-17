@@ -678,9 +678,15 @@ export const GeoMap = {
         return k.length ? ({ type: m.type, coordinates: k } as unknown as Geom) : null;
       }
       if (g.type === 'GeometryCollection') { const k = g.geometries.map(x => fix(x, depth + 1)).filter((x): x is Geom => !!x); return k.length ? { type: 'GeometryCollection', geometries: k } : null; }
-      return g;   // GeoJSON の Multi… などは Leaflet に任せる
+      // 【修正 0.5701】知らない種類 (Circle・種類の無いもの・図形の所に Feature など) は描かずに数える。0.5691 までは Leaflet に渡し、
+      //   1 つでもあると Leaflet が投げて (Invalid GeoJSON object.) 地図全体が「地図にできません」になった
+      unknown++;
+      return null;
     };
-    const out = c.features.map(f => ({ ...f, properties: f.properties || {}, geometry: fix(f.geometry) })).filter(f => f.geometry);
+    let unknown = 0;
+    // 【修正 0.5701】属性が入れ物でない (文字・配列など) ときは無いものとする (吹き出しに 1 字ずつの表が出た)
+    const out = c.features.map(f => ({ ...f, properties: f.properties && typeof f.properties === 'object' && !Array.isArray(f.properties) ? f.properties : {}, geometry: fix(f.geometry) })).filter(f => f.geometry);
+    if (unknown) c.notes.push('知らない種類の図形 ' + unknown.toLocaleString('ja-JP') + ' 個は描いていません');
     if (bad) c.notes.push('経緯度の範囲に入らない座標 ' + bad.toLocaleString('ja-JP') + ' 点は描いていません');
     if (deep) c.notes.push('図形の集まりの入れ子が ' + GC_DEPTH + ' 段より深い所の図形 ' + deep.toLocaleString('ja-JP') + ' 個は描いていません');   // 【追加 0.5611】
     return out;
