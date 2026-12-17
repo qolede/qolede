@@ -130,7 +130,7 @@ export async function parseCadInWorker(file: File, timeoutMs = 30000, slot: stri
       const timeoutId = setTimeout(() => {
         fail(new UserError('CAD解析がタイムアウトしました。ファイルが複雑すぎるか破損しています。'));   // 【変更 0.852】0.846 の種類 (UserError) のまま、Worker を止めて空きに戻さない
       }, timeoutMs);
-      worker.onmessage = function(e) {
+      worker.onmessage = (e) => {
         // 【追加 0.852】前の仕事の返信なら捨てる
         if (done || !e.data || e.data.job !== jobId) return;
         // 【追加 0.1772】読み取りの途中の進み具合 (終わりの返事ではない)
@@ -162,7 +162,7 @@ export async function parseCadInWorker(file: File, timeoutMs = 30000, slot: stri
           reject(rehydrateErr);
         }
       };
-      worker.onerror = function(err) {
+      worker.onerror = (err) => {
         // 【修正 0.185】ErrorEvent のままだと理由が空や [object Event] と出ていた
         fail(new Error(err?.message || '図面の解析部でエラーが起きました。'));
       };
@@ -170,7 +170,7 @@ export async function parseCadInWorker(file: File, timeoutMs = 30000, slot: stri
       // 復元できなかった場合に発火する。これが無いと onmessage も onerror も
       // 呼ばれないまま 30 秒のタイムアウトを待つことになり、
       // 「タイムアウトしました」という実態と違うメッセージが出ていた。
-      worker.onmessageerror = function() {
+      worker.onmessageerror = () => {
         fail(new Error('CAD解析の結果を受け取れませんでした (データの復元に失敗)。'));
       };
       worker.postMessage({

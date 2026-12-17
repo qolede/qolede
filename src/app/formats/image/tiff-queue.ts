@@ -123,7 +123,7 @@ async function decodeTiffPageNow(file: Blob, pageIndex: number, options: TiffDec
         worker.terminate();
         reject(new UserError('TIFFのデコード処理がタイムアウトしました。データが破損しているか、処理が重すぎます。'));
       }, 20000);
-      worker.onmessage = function(e) {
+      worker.onmessage = (e) => {
         clearTimeout(timeoutId);
         worker.terminate();
         if (e.data.success) {
@@ -173,13 +173,13 @@ async function decodeTiffPageNow(file: Blob, pageIndex: number, options: TiffDec
           reject(error);
         }
       };
-      worker.onerror = function() {
+      worker.onerror = () => {
         clearTimeout(timeoutId);
         worker.terminate();
         reject(new Error('TIFFデコード用 Web Worker を起動できませんでした。'));
       };
       // 【追加 0.108】構造化複製で復元できなかった返信を拾う (CAD 側と同じ理由)
-      worker.onmessageerror = function() {
+      worker.onmessageerror = () => {
         clearTimeout(timeoutId);
         worker.terminate();
         reject(new Error('TIFFデコードの結果を受け取れませんでした (データの復元に失敗)。'));

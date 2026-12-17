@@ -15,7 +15,7 @@ Object.assign(self, E);
 // 【追加 0.852】本体は Worker を使い回す (src/app/formats/cad/cad-worker-pool.ts の CadWorkerPool)。1 本の Worker が何件も続けて読むので、
 // ファイルをまたいで残してよいのは、読み取り部の定数だけ (【変更 0.1481】0.1480 までは JWC の部品 JwcReader._ez も)。読み飛ばしの数は毎回数え直す。
 // 【削除 0.1491】inflate の WASM (inflatePack・prepareInflate)。展開は TypeScript になった
-self.onmessage = async function (e) {
+self.onmessage = async (e) => {
   const { job, buffer, fileName, ext, shx, kernels } = e.data;   // 【変更 0.852】job = 本体の仕事の番号 (そのまま返す)
   try {
     if (kernels) provideKernels(kernels);   // 【追加 0.1601】本体が組み立てた計算の部品 (展開・CRC・JWC など)
