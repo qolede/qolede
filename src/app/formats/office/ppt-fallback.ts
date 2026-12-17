@@ -56,7 +56,7 @@ function pptJs() { if (!modPromise) { modPromise = startPptJs(); modPromise.catc
 /** @web-ppt/core のスライド (中身は部品の型。ここでは数えて渡すだけ) */
 export interface WebPptPres { width: number; height: number; slides: unknown[]; dispose?: () => void }
 interface WebPpt {
-  parse(b: Uint8Array, o?: object): Promise<WebPptPres>;
+  parse(b: Uint8Array, o?: { password?: string }): Promise<WebPptPres>;
   slideToSvgFile(p: WebPptPres, s: unknown): Promise<string>;
   setMetafileDecoder(fn: (b: Uint8Array) => string | null): void;
 }
@@ -148,13 +148,14 @@ export function pptErrorText(e: unknown): string {
 
 export const PptFallback = {
   /** .ppt を読み、内蔵の読み取りの文書と同じ形 (kind 'word'・render・destroy) で返す */
-  async open(buf: ArrayBuffer, info: DocProps | null) {
+  async open(buf: ArrayBuffer, info: DocProps | null, password?: string) {   // 【変更 0.7932】password: 利用者が入れたパスワード (2 番目の予備で解く)
+    if (password) return await PptFallback.openWeb(buf, info, undefined, password);
     const m = await pptJs();
     let d: PptDoc;
     try { d = m.parsePpt(new Uint8Array(buf.slice(0))); }
     catch (e) {
       // 【変更 0.7931】暗号化のほかは、2 番目の予備 (@web-ppt/core) で開いてみる。0.7510 までは ここで断っていた
-      if (/ENCRYPT/i.test(String((e as { code?: string } | null)?.code || ''))) throw new OfficeCore.OfficeError(pptErrorText(e));
+      // 【変更 0.7932】暗号化されたものも 2 番目の予備へ回す (パスワードを聞いて開く。OfficePasswordError)
       return await PptFallback.openWeb(buf, info, e);
     }
     if (!d.slides.length) throw new OfficeCore.OfficeError('この PowerPoint のファイルにはスライドがありません。');
@@ -233,13 +234,18 @@ export const PptFallback = {
   },
 
   /** 【追加 0.7931】2 番目の予備の読み取り (@web-ppt/core)。first は 1 番目の予備の例外 (読み取りの記録に残す) */
-  async openWeb(buf: ArrayBuffer, info: DocProps | null, first?: unknown) {
+  async openWeb(buf: ArrayBuffer, info: DocProps | null, first?: unknown, password?: string) {
     if (first !== undefined) ignored('1 番目の予備 (@file-viewer/ppt) が断った', first);
     const m = await webPpt();
     let p: WebPptPres;
-    try { p = await m.parse(new Uint8Array(buf.slice(0))); }
+    try { p = await m.parse(new Uint8Array(buf.slice(0)), password ? { password } : undefined); }
     catch (e) {
       ignored('2 番目の予備も開けない', e);
+      // 【追加 0.7932】暗号化 (RC4 CryptoAPI) された .ppt は、部品がパスワードで解く。パスワードが要る・違うときは OfficePasswordError
+      // (画面の側が合言葉を聞いて開き直す)
+      const name = String((e as { name?: string } | null)?.name || '');
+      if (/WrongPassword/.test(name)) throw new OfficeCore.OfficePasswordError(true);
+      if (/PasswordRequired/.test(name) || /需要提供打开密码/.test(String((e as Error | null)?.message || ''))) throw new OfficeCore.OfficePasswordError(false);
       throw new OfficeCore.OfficeError(webPptErrorText(e));
     }
     if (!p.slides.length) { p.dispose?.(); throw new OfficeCore.OfficeError('この PowerPoint のファイルにはスライドがありません。'); }

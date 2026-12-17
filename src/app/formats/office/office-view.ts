@@ -336,6 +336,22 @@ const OfficeView_ = {
     try { return await DocFallback.open(buf, OfficeCore.oleProps(buf)); }
     catch (x) { console.warn('doc の予備の読み取り:', x); return null; }
   },
+  // 【追加 0.7932】暗号化された文書のパスワードを聞いて開く。3 回まで聞き直す。やめた・3 回とも違った・古くなったら null。
+  // パスワードはどこにも保存しない (この 1 回の読み込みの間だけ使う)
+  async openWithPassword(fileData: FileRec, buf: ArrayBuffer, ppt: boolean, stale: () => boolean, ask = promptPassword) {
+    // 【変更 0.7932】言葉と「やめる」の説明は合言葉つきの OpenDocument (0.7551 の unlockOdf) にそろえた
+    let msg = '「' + fileData.name + '」は合言葉 (パスワード) で保護されています。合言葉を入れると開けます。';
+    for (let i = 0; i < 3; i++) {
+      const pw = await ask('合言葉つきの文書', msg, { text: 'やめる', title: 'この文書を開かずに閉じます' });
+      if (pw === null || stale()) return null;
+      try { return ppt ? await PptFallback.open(buf, OfficeCore.oleProps(buf), pw) : await OfficeCore.open(fileOf(fileData), buf, { password: pw }); }
+      catch (e) {
+        if (!(e instanceof OfficeCore.OfficePasswordError)) throw e;
+        msg = '合言葉が違います。もう一度入れてください (' + (2 - i) + ' 回まで)。';
+      }
+    }
+    return null;
+  },
   // 【追加 0.1082】古い形式の PowerPoint (OLE の .ppt・.pps・.pot) か
   isLegacyPpt(fileData: FileRec, buf: ArrayBuffer) {
     try { return OoxmlLib.legacyKind(fileOf(fileData).name, buf) === 'ppt'; } catch (x) { ignored('見分けられないものは内蔵の読み取りへ', x); return false; }
@@ -356,7 +372,13 @@ const OfficeView_ = {
     try {
       // 【追加 0.1082】.ppt は内蔵の読み取りが無いので、予備の読み取り (PptFallback) で開く
       const legacy = OfficeView.isLegacyPpt(fileData, buf);
-      doc = legacy ? await PptFallback.open(buf, OfficeCore.oleProps(buf)) : await OfficeCore.open(fileOf(fileData), buf);
+      try { doc = legacy ? await PptFallback.open(buf, OfficeCore.oleProps(buf)) : await OfficeCore.open(fileOf(fileData), buf); }
+      catch (e) {
+        // 【追加 0.7932】パスワードで暗号化された .doc・.xls・.ppt は、合言葉を聞いて開き直す (やめたら、これまでどおり断る)
+        if (!(e instanceof OfficeCore.OfficePasswordError) || stale()) throw e;
+        doc = await OfficeView.openWithPassword(fileData, buf, legacy, stale);
+        if (!doc) throw e;
+      }
     } catch (e) {
       // 【追加 0.1085】.doc は、内蔵の読み取りも開けなければ 3 番目の予備の読み取り (DocFallback) で開いてみる。それも開けなければ、内蔵の読み取りの理由を出す
       doc = stale() ? null : await OfficeView.tryDocFallback(fileData, buf, e);
