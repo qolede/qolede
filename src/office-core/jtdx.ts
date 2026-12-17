@@ -317,6 +317,20 @@ function tokenize(u: Uint16Array): JtdxToken[] {
         i += len;
         continue;
       }
+      // 【追加 0.7101】末尾の印だけが壊れたレコード (長さと、末尾の「長さ・種類」は合うが、最後の 1 単位が 001F でない)。
+      //   作者の見本の 15 文書・30 か所で、種類 0x30 (セルの始まり) の最後の 1 単位が 001F でなく 001C だった。
+      //   001F が抜けて、その 001C が次のレコードの頭を兼ねている (次のレコードと 1 単位重なる)。0.7100 までは 001C を
+      //   制御として飛ばした後、中身の語 (0x30 の「0」、0x000C の改ページなど) を本文として読み、余分な字と改ページを出していた。
+      //   最後が 001C のときは、その 001C を次のレコードの頭として残し、ここまでを普通のレコード (セルの始まり) として読む。
+      //   ほかの値 (ibisOffice の観察では 0x0020 の文書もある) で終わるものは、中身を使わずに丸ごと飛ばす
+      //   (ibisOffice からは考え方だけを借り、コードは写していない)
+      if (cls !== 0x0001 && len >= 7 && i + len <= u.length && u[i + len - 2] === cls && u[i + len - 4] === len) {
+        if (u[i + len - 1] === REC) {
+          out.push({ kind: 'record', start: i, end: i + len - 1, cls, payload: u.subarray(i + 3, i + len - 4) });
+          i += len - 1;
+        } else i += len;
+        continue;
+      }
     }
     if (isControl(w) && !isTextControl(w)) {
       if (w !== TEXT_START) out.push({ kind: 'ctrl', start: i, code: w });
