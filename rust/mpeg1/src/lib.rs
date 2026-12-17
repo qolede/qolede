@@ -6,15 +6,15 @@
 use std::alloc::{alloc as raw_alloc, dealloc, realloc as raw_realloc, Layout};
 
 #[repr(C)]
-struct Plane { width: u32, height: u32, data: *mut u8 }
+struct Plane { width: u32, height: u32, data: *mut u8 }   // pl_mpeg の plm_plane_t (1 つの面の幅・高さ・画素)
 #[repr(C)]
-struct Frame { time: f64, width: u32, height: u32, y: Plane, cr: Plane, cb: Plane }
+struct Frame { time: f64, width: u32, height: u32, y: Plane, cr: Plane, cb: Plane }   // pl_mpeg の plm_frame_t (1 コマ: 時刻・大きさと Y・Cr・Cb の面)
 #[repr(C)]
-struct Samples { time: f64, count: u32, interleaved: [f32; 1152 * 2] }
+struct Samples { time: f64, count: u32, interleaved: [f32; 1152 * 2] }   // pl_mpeg の plm_samples_t (音の 1 区切り: 時刻・標本の数・左右交互の f32)
 
-enum Plm {}
+enum Plm {}   // pl_mpeg の plm_t・plm_buffer_t (中身は C の側だけが見る)
 enum Buf {}
-extern "C" {
+extern "C" {   // pl_mpeg の関数 (c/plm.c で組んだもの)
     fn plm_buffer_create_with_capacity(capacity: usize) -> *mut Buf;
     fn plm_buffer_write(b: *mut Buf, bytes: *const u8, len: usize) -> usize;
     fn plm_buffer_signal_end(b: *mut Buf);
@@ -35,7 +35,7 @@ extern "C" {
 // ---- pl_mpeg のメモリー (C の malloc・realloc・free の代わり)。大きさを頭の 8 バイトに持つ ----
 const HEAD: usize = 8;
 #[no_mangle]
-pub unsafe extern "C" fn qd_malloc(n: usize) -> *mut u8 {
+pub unsafe extern "C" fn qd_malloc(n: usize) -> *mut u8 {   // C の malloc の代わり (pl_mpeg が PLM_MALLOC で呼ぶ)。頭の 8 バイトに大きさを置き、その後を返す
     let l = match Layout::from_size_align(n + HEAD, 8) { Ok(l) => l, Err(_) => return std::ptr::null_mut() };
     let p = raw_alloc(l);
     if p.is_null() { return p; }
@@ -43,14 +43,14 @@ pub unsafe extern "C" fn qd_malloc(n: usize) -> *mut u8 {
     p.add(HEAD)
 }
 #[no_mangle]
-pub unsafe extern "C" fn qd_free(p: *mut u8) {
+pub unsafe extern "C" fn qd_free(p: *mut u8) {   // C の free の代わり。頭の大きさから割り当ての形を戻して放す
     if p.is_null() { return; }
     let b = p.sub(HEAD);
     let n = *(b as *const usize);
     dealloc(b, Layout::from_size_align_unchecked(n + HEAD, 8));
 }
 #[no_mangle]
-pub unsafe extern "C" fn qd_realloc(p: *mut u8, n: usize) -> *mut u8 {
+pub unsafe extern "C" fn qd_realloc(p: *mut u8, n: usize) -> *mut u8 {   // C の realloc の代わり。頭の大きさを新しい値に書き直す
     if p.is_null() { return qd_malloc(n); }
     let b = p.sub(HEAD);
     let old = *(b as *const usize);
@@ -61,7 +61,7 @@ pub unsafe extern "C" fn qd_realloc(p: *mut u8, n: usize) -> *mut u8 {
 }
 
 // ---- JS との受け渡し ----
-static mut PLM: *mut Plm = std::ptr::null_mut();
+static mut PLM: *mut Plm = std::ptr::null_mut();   // 今の復号の状態 (1 本ずつ)。FRAME・SAMPLES は pl_mpeg の中を指し、次の復号までだけ有効
 static mut BUF: *mut Buf = std::ptr::null_mut();
 static mut FRAME: *mut Frame = std::ptr::null_mut();
 static mut SAMPLES: *mut Samples = std::ptr::null_mut();
@@ -75,7 +75,7 @@ pub extern "C" fn alloc(n: usize) -> *mut u8 {
     p
 }
 #[no_mangle]
-pub unsafe extern "C" fn free(p: *mut u8, n: usize) { drop(Vec::from_raw_parts(p, 0, n.max(1))); }
+pub unsafe extern "C" fn free(p: *mut u8, n: usize) { drop(Vec::from_raw_parts(p, 0, n.max(1))); }   // alloc でもらった受け皿を放す
 
 /// 始める (前のものは放す)。読んだ所は捨てていく受け皿 (cap バイトから、足りなければ広がる)。1 = できた
 #[no_mangle]
@@ -88,11 +88,11 @@ pub unsafe extern "C" fn open(cap: usize) -> i32 {
     1
 }
 #[no_mangle]
-pub unsafe extern "C" fn push(p: *const u8, n: usize) -> usize { if BUF.is_null() { 0 } else { plm_buffer_write(BUF, p, n) } }
+pub unsafe extern "C" fn push(p: *const u8, n: usize) -> usize { if BUF.is_null() { 0 } else { plm_buffer_write(BUF, p, n) } }   // ファイルの続きを渡す (pl_mpeg の受け皿に写す)。写したバイト数を返す
 #[no_mangle]
-pub unsafe extern "C" fn end() { if !BUF.is_null() { plm_buffer_signal_end(BUF); } }
+pub unsafe extern "C" fn end() { if !BUF.is_null() { plm_buffer_signal_end(BUF); } }   // ファイルの終わりを知らせる
 #[no_mangle]
-pub unsafe extern "C" fn close() {
+pub unsafe extern "C" fn close() {   // 放す (open の前にも呼ぶ)
     if !PLM.is_null() { plm_destroy(PLM); }   // 受け皿も一緒に放す (destroy_when_done)
     PLM = std::ptr::null_mut(); BUF = std::ptr::null_mut(); FRAME = std::ptr::null_mut(); SAMPLES = std::ptr::null_mut();
 }
@@ -100,19 +100,19 @@ pub unsafe extern "C" fn close() {
 #[no_mangle]
 pub unsafe extern "C" fn headers() -> i32 { if PLM.is_null() { 0 } else { plm_has_headers(PLM) } }
 #[no_mangle]
-pub unsafe extern "C" fn width() -> i32 { plm_get_width(PLM) }
+pub unsafe extern "C" fn width() -> i32 { plm_get_width(PLM) }   // 映像の幅
 #[no_mangle]
-pub unsafe extern "C" fn height() -> i32 { plm_get_height(PLM) }
+pub unsafe extern "C" fn height() -> i32 { plm_get_height(PLM) }   // 映像の高さ
 #[no_mangle]
-pub unsafe extern "C" fn framerate() -> f64 { plm_get_framerate(PLM) }
+pub unsafe extern "C" fn framerate() -> f64 { plm_get_framerate(PLM) }   // 1 秒のコマの数
 #[no_mangle]
-pub unsafe extern "C" fn samplerate() -> i32 { plm_get_samplerate(PLM) }
+pub unsafe extern "C" fn samplerate() -> i32 { plm_get_samplerate(PLM) }   // 音の 1 秒の標本の数
 #[no_mangle]
-pub unsafe extern "C" fn video_streams() -> i32 { plm_get_num_video_streams(PLM) }
+pub unsafe extern "C" fn video_streams() -> i32 { plm_get_num_video_streams(PLM) }   // 映像の流れの数
 #[no_mangle]
-pub unsafe extern "C" fn audio_streams() -> i32 { plm_get_num_audio_streams(PLM) }
+pub unsafe extern "C" fn audio_streams() -> i32 { plm_get_num_audio_streams(PLM) }   // 音の流れの数
 #[no_mangle]
-pub unsafe extern "C" fn ended() -> i32 { if PLM.is_null() { 1 } else { plm_has_ended(PLM) } }
+pub unsafe extern "C" fn ended() -> i32 { if PLM.is_null() { 1 } else { plm_has_ended(PLM) } }   // 終わりまで読んだか (始めていなければ 1)
 
 /// 1 コマ復号する。1 = できた (frame_* で読む)、0 = できない (データが足りないか終わり)
 #[no_mangle]
@@ -122,7 +122,7 @@ pub unsafe extern "C" fn video() -> i32 {
     if FRAME.is_null() { 0 } else { 1 }
 }
 #[no_mangle]
-pub unsafe extern "C" fn frame_time() -> f64 { (*FRAME).time }
+pub unsafe extern "C" fn frame_time() -> f64 { (*FRAME).time }   // 今のコマの時刻 (秒)
 /// 面 k (0 = 輝度 Y、1 = 青の色差 Cb、2 = 赤の色差 Cr) の場所・幅 (1 行のバイト数)・高さ
 #[no_mangle]
 pub unsafe extern "C" fn plane_ptr(k: i32) -> *const u8 { let f = &*FRAME; match k { 0 => f.y.data, 1 => f.cb.data, _ => f.cr.data } }
@@ -139,6 +139,6 @@ pub unsafe extern "C" fn audio() -> i32 {
     if SAMPLES.is_null() { 0 } else { 1 }
 }
 #[no_mangle]
-pub unsafe extern "C" fn samples_time() -> f64 { (*SAMPLES).time }
+pub unsafe extern "C" fn samples_time() -> f64 { (*SAMPLES).time }   // 今の音の区切りの時刻 (秒)
 #[no_mangle]
 pub unsafe extern "C" fn samples_ptr() -> *const f32 { (*SAMPLES).interleaved.as_ptr() }

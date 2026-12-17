@@ -60,6 +60,8 @@ export function stripTs(code, file = 'script.ts') {
   }
   return r;
 }
+// src/manifest.json の順に src/ のファイルをつないで HTML を作る。scripts/ の .ts は型の注記を除き、
+// 冒頭の注釈 (00-head-changelog.html の @@QD_HEADER@@) は版・著作権・使用許諾・ソースの置き場の 4 行にする
 export function assemble() {
   const { files } = JSON.parse(fs.readFileSync(path.join(srcDir, 'manifest.json'), 'utf8'));
   // 【変更 0.945】HTML の冒頭の注釈には、版・著作権・使用許諾・ソースの置き場だけを入れる (変更点は docs/changes/ に残す)

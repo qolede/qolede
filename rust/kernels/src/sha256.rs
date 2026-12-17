@@ -2,7 +2,7 @@
 // 計算の芯 (kernels) に入れて、WebAssembly の部品を 1 つ減らした。計算は rust/sha256 と同じ。
 // 状態は sha256_new で作り、sha256_update で足し、sha256_finish で 32 バイトの値の位置を返す。sha256_free で放す。
 // 呼ぶ所は src/common/sha256-wasm.ts (部品を自分用に起こし、ほかの計算と分けて使う)。
-const K: [u32; 64] = [
+const K: [u32; 64] = [   // 回ごとの定数 (素数の立方根の小数部)
     0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
     0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
     0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
@@ -12,11 +12,11 @@ const K: [u32; 64] = [
     0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
     0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
 ];
-const H0: [u32; 8] = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19];
+const H0: [u32; 8] = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19];   // 初めの値 (素数の平方根の小数部)
 
-pub struct Sha256 { h: [u32; 8], block: [u8; 64], fill: usize, total: u64, out: [u8; 32] }
+pub struct Sha256 { h: [u32; 8], block: [u8; 64], fill: usize, total: u64, out: [u8; 32] }   // 計算の状態: h = 途中の値、block = 64 バイトに満たない残り、fill = その長さ、total = 足した全体のバイト数、out = 終えた値
 
-fn compress(h: &mut [u32; 8], b: &[u8]) {
+fn compress(h: &mut [u32; 8], b: &[u8]) {   // 64 バイトのブロック 1 つを h に足す (FIPS 180-4 6.2.2)
     let mut w = [0u32; 64];
     for i in 0..16 {
         w[i] = u32::from_be_bytes([b[i * 4], b[i * 4 + 1], b[i * 4 + 2], b[i * 4 + 3]]);
@@ -73,7 +73,7 @@ pub unsafe extern "C" fn sha256_update(s: *mut Sha256, data: *const u8, len: usi
     let n = data.len();
     s.total = s.total.wrapping_add(n as u64);
     let mut i = 0;
-    if s.fill > 0 {
+    if s.fill > 0 {   // 前の残りがあれば 64 バイトになるまで埋めてから計算する
         let take = (64 - s.fill).min(n);
         s.block[s.fill..s.fill + take].copy_from_slice(&data[..take]);
         s.fill += take;
@@ -99,7 +99,7 @@ pub unsafe extern "C" fn sha256_finish(s: *mut Sha256) -> *const u8 {
     let s = &mut *s;
     let bits = s.total.wrapping_mul(8);
     let fill = s.fill;
-    s.block[fill] = 0x80;
+    s.block[fill] = 0x80;   // 詰め物: 0x80、0 を並べ、最後の 8 バイトに全体のビット数。残りが 56 バイト以上ならブロックを 1 つ増やす
     s.block[fill + 1..].fill(0);
     if fill >= 56 {
         compress(&mut s.h, &s.block);

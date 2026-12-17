@@ -23,6 +23,7 @@ if (/new Function|\beval\(/.test(glue0)) throw new Error('接続の JS が eval�
 const glue = glue0.replace(/\s*$/, '\n') + 'export default DracoDecoderModule;\n';
 const sha = (b) => crypto.createHash('sha256').update(b).digest('hex');
 
+// gzip + base64 にして src/vendor/draco に置く
 const pack = (name, buf) => {
   const out = path.join(srcDir, 'vendor', 'draco');
   fs.mkdirSync(out, { recursive: true });
@@ -33,6 +34,7 @@ const pack = (name, buf) => {
 pack('draco.glue.gz.b64.txt', Buffer.from(glue));
 pack('draco.wasm.gz.b64.txt', wasm);
 
+// 注釈 (<!-- -->) の中に入れるので、注釈を閉じる・開く並びを崩す
 const safe = (s) => s.replaceAll('-->', '-- >').replaceAll('<!--', '< !--').trim() + '\n';
 const lic = safe(text(path.join(root, 'tools', 'licenses', 'draco-LICENSE')));
 fs.writeFileSync(path.join(srcDir, 'html', '23-draco-note.html'), `    <!-- =================================================================================================

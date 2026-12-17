@@ -17,6 +17,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+// 照合するレビューの版の下限 (0.600 から)、ID の形 (英大文字 1〜2 字 + 数字 2 桁)、照合しない行の印
 const MIN_REVIEW = 600;
 const ID = /^[A-Z]{1,2}\d{2}$/;
 const SKIP = /見送り|対象外|再現しない|既報/;
@@ -76,6 +77,7 @@ export function missing(reviews, changes) {
   return out;
 }
 
+// dir の中の、filter に合う名前のファイルを { name, text } の並びにする (フォルダーが無ければ空)
 export function readDir(dir, filter) {
   if (!fs.existsSync(dir)) return [];
   return fs.readdirSync(dir).filter(filter).map(name => ({ name, text: fs.readFileSync(path.join(dir, name), 'utf8') }));

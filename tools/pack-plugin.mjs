@@ -10,10 +10,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 
+// ?pack で読んだモジュールの id の頭 (\0 は Vite の決まりで、ほかの部品に触らせない印)
 const PREFIX = '\0qd-pack:';
 /** 部品の名前 (id の後ろ)。foo.wasm.gz.b64.txt → foo.wasm.gz */
 export const packName = (file) => path.basename(file).replace(/\.b64\.txt$/, '').replace(/[^A-Za-z0-9._-]/g, '_');
 
+// ?pack を読む部品と HTML に置く部品の 2 つを返す。inline なら組み立てでも文字を JS に入れる (Worker の中から読むものなど)
 export function qoledePacks({ inline = false } = {}) {
   const used = new Map();   // 名前 → ファイル
   let build = false;
@@ -74,6 +76,8 @@ export function qoledePacks({ inline = false } = {}) {
 // 本体のスクリプトの直前の <script type="application/octet-stream" id="qd-worker-…"> に移し、Worker を初めて作るときに読む。
 // 本体より前に置くので、本体が動くときには必ずある (packs.ts のように DOMContentLoaded を待たなくてよい)。
 const WORKER_RE = /\nvar (jsContent(?:\$\d+)?) = ("[^\n]*");\nvar (blob(?:\$\d+)?) = (typeof self !== "undefined" && self\.Blob && new Blob\(\[[^\n]*\], \{ type: "text\/javascript;charset=utf-8" \}\));\nfunction (WorkerWrapper(?:\$\d+)?)\(options\) \{\n/g;
+// Vite の ?worker&inline が出した Worker の中身の文字を、本体のスクリプトの前の <script> に移す (上の説明)。
+// 移した <script> の並び (blocks) と、書き換えた本体のスクリプト (script) を返す
 export function moveWorkerCode(script) {
   let blocks = '';
   let n = 0;

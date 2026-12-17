@@ -7,6 +7,7 @@ import { root } from './assemble.mjs';
 let out = '';
 try { execFileSync(process.execPath, [path.join(root, 'node_modules/typescript/bin/tsc'), '-p', path.join(root, 'tsconfig.json'), '--pretty', 'false', '--noUnusedLocals'], { encoding: 'utf8', maxBuffer: 1 << 26 }); }
 catch (e) { out = (e.stdout || '') + (e.stderr || ''); }
+// 使われていないものの指摘の番号だけを拾い、ファイル:行 の形にする
 const lines = out.split('\n').filter(l => / error TS(6133|6192|6196|6198|6199|6205)/.test(l)).map(l => l.replace(/\((\d+),\d+\)/, ':$1'));
 const by = {};
 for (const l of lines) { const f = l.split(':')[0]; by[f] = (by[f] || 0) + 1; }

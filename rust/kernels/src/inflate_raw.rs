@@ -10,11 +10,11 @@ const ORDER: [usize; 19] = [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 
 const FAST: u32 = 10;
 const FAST_SIZE: usize = 1 << FAST;
 
-enum E { Broken, TooBig }
+enum E { Broken, TooBig }   // 壊れの種類: Broken = データが壊れている、TooBig = 出力が上限を超えた
 
-struct Huff { count: [i32; 16], symbol: [u16; 288], fast: Option<Vec<u16>> }
+struct Huff { count: [i32; 16], symbol: [u16; 288], fast: Option<Vec<u16>> }   // ハフマンの符号表。count = 長さごとの符号の数、symbol = 長さ・符号の順に並べた記号、 fast = 先頭 FAST ビットで引く早見表 (値は 記号 << 4 | 長さ、0 は早見表に無い長い符号)。符号が多すぎる表では作らない
 
-fn complete(h: &Huff, code_kind: bool) -> bool {
+fn complete(h: &Huff, code_kind: bool) -> bool {   // 符号の長さが足りているか (zlib の inflate と同じ見分け)。足りない表は壊れとみなす。 長さの符号 (code_kind) は欠けを認めず、文字・距離の表は符号が 1 つだけ (長さ 1) の場合を認める
     let (mut left, mut max) = (1i32, 0);
     for len in 1..16 {
         left = (left << 1) - h.count[len];
@@ -24,7 +24,7 @@ fn complete(h: &Huff, code_kind: bool) -> bool {
     left == 0 || max == 0 || (!code_kind && max == 1)
 }
 
-fn huff(lengths: &[u8]) -> Huff {
+fn huff(lengths: &[u8]) -> Huff {   // 長さの並びから符号表を作る (DEFLATE の正準ハフマン符号)。長さ 0 の記号は使わない
     let mut count = [0i32; 16];
     let mut offs = [0i32; 16];
     let mut symbol = [0u16; 288];
@@ -34,7 +34,7 @@ fn huff(lengths: &[u8]) -> Huff {
     for (i, &l) in lengths.iter().enumerate() { let l = (l & 15) as usize; if l != 0 { symbol[offs[l] as usize] = i as u16; offs[l] += 1; } }
     let mut left = 1i32;
     for len in 1..16 { left = (left << 1) - count[len]; if left < 0 { return Huff { count, symbol, fast: None }; } }
-    let mut fast = vec![0u16; FAST_SIZE];
+    let mut fast = vec![0u16; FAST_SIZE];   // 早見表: 長さ FAST ビットまでの符号を、ビットを逆にした位置 (DEFLATE は下位ビットから読む) から 1 << 長さ おきに埋める
     let (mut code, mut idx) = (0u32, 0usize);
     for len in 1..=FAST as usize {
         for _ in 0..count[len] {
@@ -50,10 +50,10 @@ fn huff(lengths: &[u8]) -> Huff {
     Huff { count, symbol, fast: Some(fast) }
 }
 
-struct St<'a> { input: &'a [u8], end: usize, p: usize, bits: u32, nb: u32, past: u32 }
+struct St<'a> { input: &'a [u8], end: usize, p: usize, bits: u32, nb: u32, past: u32 }   // ビットの読み手。bits = 読んだがまだ使っていないビット (下位から)、nb = その数、 past = 早見表を引くために入力の終わりを越えて足した 0 のビット数 (使ってはいけない分)
 impl<'a> St<'a> {
     #[inline]
-    fn need(&mut self, k: u32) -> Result<u32, E> {
+    fn need(&mut self, k: u32) -> Result<u32, E> {   // k ビット読む。入力が尽きたら壊れとする
         while self.nb < k {
             if self.p >= self.end { return Err(E::Broken); }
             self.bits |= (self.input[self.p] as u32) << self.nb; self.p += 1; self.nb += 8;
@@ -64,11 +64,11 @@ impl<'a> St<'a> {
         Ok(v)
     }
     #[inline]
-    fn mask(nb: u32) -> u32 { if nb == 0 { 0 } else if nb >= 32 { u32::MAX } else { (1u32 << nb) - 1 } }
+    fn mask(nb: u32) -> u32 { if nb == 0 { 0 } else if nb >= 32 { u32::MAX } else { (1u32 << nb) - 1 } }   // 下位 nb ビットだけ残す覆い
     #[inline]
-    fn settle(&mut self) { if self.past != 0 { self.nb -= self.past; self.bits &= Self::mask(self.nb); self.past = 0; } }
+    fn settle(&mut self) { if self.past != 0 { self.nb -= self.past; self.bits &= Self::mask(self.nb); self.past = 0; } }   // 入力の終わりを越えて足した分 (past) を取り除く。ビットをそのまま読む前に呼ぶ
     #[inline]
-    fn decode(&mut self, h: &Huff) -> Result<u32, E> {
+    fn decode(&mut self, h: &Huff) -> Result<u32, E> {   // 記号を 1 つ読む。まず早見表を引き、無ければ 1 ビットずつ読んで符号の長さの順に探す (zlib の puff と同じ方法)
         if let Some(fast) = &h.fast {
             while self.nb < FAST {
                 if self.p < self.end { self.bits |= (self.input[self.p] as u32) << self.nb; self.p += 1; } else { self.past += 8; }
@@ -84,7 +84,7 @@ impl<'a> St<'a> {
             }
             if self.past != 0 { self.nb -= self.past; self.bits &= Self::mask(self.nb); self.past = 0; }
         }
-        let (mut code, mut first, mut index) = (0i32, 0i32, 0i32);
+        let (mut code, mut first, mut index) = (0i32, 0i32, 0i32);   // 長い符号: 1 ビットずつ読み、その長さの符号の範囲に入ったら記号を返す
         for len in 1..=15 {
             code |= self.need(1)? as i32;
             let c = h.count[len];
@@ -99,7 +99,7 @@ impl<'a> St<'a> {
     }
 }
 
-fn run(input: &[u8], start: usize, prefix: &[u8], limit: usize) -> Result<(Vec<u8>, usize), E> {
+fn run(input: &[u8], start: usize, prefix: &[u8], limit: usize) -> Result<(Vec<u8>, usize), E> {   // DEFLATE の展開の本体。start から読み、辞書 prefix の後に出力を足す。返すのは (辞書を含めた出力, 使った入力のバイト数)
     let end = input.len();
     let s0 = start.min(end);
     let mut st = St { input, end, p: s0, bits: 0, nb: 0, past: 0 };
@@ -113,7 +113,7 @@ fn run(input: &[u8], start: usize, prefix: &[u8], limit: usize) -> Result<(Vec<u
         st.settle();
         let last = st.need(1)?;
         let kind = st.need(2)?;
-        if kind == 0 {
+        if kind == 0 {   // 型 0 = 圧縮なし: バイトの境目にそろえ、長さとその補数 (LEN・NLEN) を見て写す
             st.p -= (st.nb >> 3) as usize; st.bits = 0; st.nb = 0;
             if st.p + 4 > end { return Err(E::Broken); }
             let p = st.p;
@@ -124,11 +124,11 @@ fn run(input: &[u8], start: usize, prefix: &[u8], limit: usize) -> Result<(Vec<u
             room!(len);
             buf.extend_from_slice(&input[st.p..st.p + len]);
             st.p += len;
-        } else if kind == 3 {
+        } else if kind == 3 {   // 型 3 は無い
             return Err(E::Broken);
         } else {
             let dynamic;
-            let (lit, dist): (&Huff, &Huff) = if kind == 1 {
+            let (lit, dist): (&Huff, &Huff) = if kind == 1 {   // 型 1 = 決まった符号表 (文字 0〜143 は 8 ビット、144〜255 は 9、256〜279 は 7、280〜287 は 8、距離はすべて 5)。初めて使うときだけ作る
                 if fixed.is_none() {
                     let mut l = [8u8; 288];
                     for x in &mut l[144..256] { *x = 9; }
@@ -138,7 +138,7 @@ fn run(input: &[u8], start: usize, prefix: &[u8], limit: usize) -> Result<(Vec<u
                 let f = fixed.as_ref().unwrap();
                 (&f.0, &f.1)
             } else {
-                let nlen = st.need(5)? as usize + 257; let ndist = st.need(5)? as usize + 1; let ncode = st.need(4)? as usize + 4;
+                let nlen = st.need(5)? as usize + 257; let ndist = st.need(5)? as usize + 1; let ncode = st.need(4)? as usize + 4;   // 型 2 = 符号表がデータの中にある: 長さの符号の表 → 文字・長さと距離の符号の長さの並び (16〜18 は繰り返し) → 2 つの表
                 if nlen > 286 || ndist > 30 { return Err(E::Broken); }
                 let mut cl = [0u8; 19];
                 for i in 0..ncode { cl[ORDER[i]] = st.need(3)? as u8; }
@@ -150,7 +150,7 @@ fn run(input: &[u8], start: usize, prefix: &[u8], limit: usize) -> Result<(Vec<u
                 while i < total {
                     let sym = st.decode(&ch)?;
                     st.settle();
-                    if sym < 16 { ls[i] = sym as u8; i += 1; continue; }
+                    if sym < 16 { ls[i] = sym as u8; i += 1; continue; }   // 16 = 前の長さを 3〜6 回、17 = 0 を 3〜10 回、18 = 0 を 11〜138 回
                     if sym == 16 && i == 0 { return Err(E::Broken); }
                     let prev = if sym == 16 { ls[i - 1] } else { 0 };
                     let rep = if sym == 16 { 3 + st.need(2)? } else if sym == 17 { 3 + st.need(3)? } else { 11 + st.need(7)? } as usize;
@@ -165,7 +165,7 @@ fn run(input: &[u8], start: usize, prefix: &[u8], limit: usize) -> Result<(Vec<u
                 dynamic = (l, d);
                 (&dynamic.0, &dynamic.1)
             };
-            loop {
+            loop {   // 記号を読んで出力する: 0〜255 は文字、256 は区切りの終わり、257〜285 は長さで、その後に距離が続く (前の出力を写す)
                 let sym = st.decode(lit)?;
                 if sym < 256 { room!(1); buf.push(sym as u8); continue; }
                 if sym == 256 { break; }
@@ -179,13 +179,13 @@ fn run(input: &[u8], start: usize, prefix: &[u8], limit: usize) -> Result<(Vec<u
                 let n = buf.len();
                 if d > n { return Err(E::Broken); }
                 room!(len);
-                if d >= len { buf.extend_from_within(n - d..n - d + len); }
+                if d >= len { buf.extend_from_within(n - d..n - d + len); }   // 距離が長さ以上なら重ならないので一度に写す。重なるときは 1 バイトずつ (同じ並びの繰り返しになる)
                 else { for k in 0..len { let b = buf[n - d + k]; buf.push(b); } }
             }
         }
         if last != 0 { break; }
     }
-    st.settle();
+    st.settle();   // 読み過ぎたバイト (まだ使っていない 8 ビット単位の分) を戻し、使ったバイト数を返す
     st.p -= (st.nb >> 3) as usize;
     Ok((buf, st.p - s0))
 }

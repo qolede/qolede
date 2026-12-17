@@ -20,23 +20,23 @@
 
 #define EXPORT(name) __attribute__((export_name(#name)))
 
-static unsigned char *DATA = NULL;
+static unsigned char *DATA = NULL;   /* 書庫 (JS が alloc の置き場に書いたもの) */
 static size_t DATA_LEN = 0;
-static unsigned char *OUT = NULL;
+static unsigned char *OUT = NULL;   /* 結果のバイト列 (目次の JSON か、取り出した中身をつないだもの) */
 static size_t OUT_LEN = 0, OUT_CAP = 0;
-static uint32_t *IDX = NULL;
+static uint32_t *IDX = NULL;   /* 取り出しの区切り (u32 × 4 ずつ) */
 static size_t IDX_LEN = 0, IDX_CAP = 0;
-static char ERR[300];
+static char ERR[300];   /* 失敗の理由 (英文、300 バイトまで) */
 static size_t ERR_LEN = 0;
 
-static void set_err(const char *m) {
+static void set_err(const char *m) {   /* 失敗の理由を ERR に置く */
   if (!m) m = "unknown error";
   size_t n = strlen(m);
   if (n > sizeof(ERR) - 1) n = sizeof(ERR) - 1;
   memcpy(ERR, m, n);
   ERR_LEN = n;
 }
-static int out_reserve(size_t more) {
+static int out_reserve(size_t more) {   /* 結果の置き場を more バイト広げる (倍々に。取れなければ 0) */
   if (OUT_LEN + more <= OUT_CAP) return 1;
   size_t cap = OUT_CAP ? OUT_CAP : 65536;
   while (cap < OUT_LEN + more) { if (cap > SIZE_MAX / 2) return 0; cap *= 2; }
@@ -45,14 +45,14 @@ static int out_reserve(size_t more) {
   OUT = p; OUT_CAP = cap;
   return 1;
 }
-static int out_put(const void *b, size_t n) {
+static int out_put(const void *b, size_t n) {   /* 結果に n バイト足す */
   if (!out_reserve(n)) return 0;
   memcpy(OUT + OUT_LEN, b, n);
   OUT_LEN += n;
   return 1;
 }
 static int out_str(const char *s) { return out_put(s, strlen(s)); }
-static int idx_push(uint32_t a, uint32_t b, uint32_t c, uint32_t d) {
+static int idx_push(uint32_t a, uint32_t b, uint32_t c, uint32_t d) {   /* 区切りを 1 組 (目次の番号・位置・長さ・理由) 足す */
   if (IDX_LEN + 4 > IDX_CAP) {
     size_t cap = IDX_CAP ? IDX_CAP * 2 : 1024;
     uint32_t *p = realloc(IDX, cap * sizeof(uint32_t));
@@ -62,28 +62,28 @@ static int idx_push(uint32_t a, uint32_t b, uint32_t c, uint32_t d) {
   IDX[IDX_LEN++] = a; IDX[IDX_LEN++] = b; IDX[IDX_LEN++] = c; IDX[IDX_LEN++] = d;
   return 1;
 }
-static void out_reset(void) { OUT_LEN = 0; IDX_LEN = 0; }
+static void out_reset(void) { OUT_LEN = 0; IDX_LEN = 0; }   /* 結果と区切りを空にする (置き場は残す) */
 
-EXPORT(alloc) unsigned char *qd_alloc(size_t n) {
+EXPORT(alloc) unsigned char *qd_alloc(size_t n) {   /* n バイトの置き場を返す (前の書庫は放す) */
   free(DATA); DATA = NULL; DATA_LEN = 0;
   DATA = malloc(n ? n : 1);
   if (!DATA) return NULL;
   DATA_LEN = n;
   return DATA;
 }
-EXPORT(close) void qd_close(void) {
+EXPORT(close) void qd_close(void) {   /* 書庫と結果を放す */
   free(DATA); DATA = NULL; DATA_LEN = 0;
   free(OUT); OUT = NULL; OUT_LEN = OUT_CAP = 0;
   free(IDX); IDX = NULL; IDX_LEN = IDX_CAP = 0;
 }
-EXPORT(out_ptr) unsigned char *qd_out_ptr(void) { return OUT; }
-EXPORT(out_len) size_t qd_out_len(void) { return OUT_LEN; }
-EXPORT(idx_ptr) uint32_t *qd_idx_ptr(void) { return IDX; }
-EXPORT(idx_len) size_t qd_idx_len(void) { return IDX_LEN; }
-EXPORT(err_ptr) char *qd_err_ptr(void) { return ERR; }
-EXPORT(err_len) size_t qd_err_len(void) { return ERR_LEN; }
+EXPORT(out_ptr) unsigned char *qd_out_ptr(void) { return OUT; }   /* 結果のバイト列の位置 */
+EXPORT(out_len) size_t qd_out_len(void) { return OUT_LEN; }   /* 結果のバイト数 */
+EXPORT(idx_ptr) uint32_t *qd_idx_ptr(void) { return IDX; }   /* 区切りの位置 */
+EXPORT(idx_len) size_t qd_idx_len(void) { return IDX_LEN; }   /* 区切りの u32 の数 */
+EXPORT(err_ptr) char *qd_err_ptr(void) { return ERR; }   /* 失敗の理由の位置 */
+EXPORT(err_len) size_t qd_err_len(void) { return ERR_LEN; }   /* 失敗の理由のバイト数 */
 
-static struct archive *start(void) {
+static struct archive *start(void) {   /* libarchive の読み手を作り、RAR と RAR5 だけを読めるようにして書庫を開く */
   static int loc = 0;
   // 名前を UTF-8 に直すため (RAR5 と RAR 4 の Unicode の名前)。C の既定 ("C") では 0x80 より上を UTF-8 にできない
   if (!loc) { setlocale(LC_ALL, "C.UTF-8"); loc = 1; }
@@ -94,13 +94,13 @@ static struct archive *start(void) {
   if (archive_read_open_memory(a, DATA, DATA_LEN) != ARCHIVE_OK) { set_err(archive_error_string(a)); archive_read_free(a); return NULL; }
   return a;
 }
-static int classify(struct archive *a) {
+static int classify(struct archive *a) {   /* 誤りの文で「暗号化した目次 (合言葉が要る)」と「壊れている」を分ける */
   const char *s = archive_error_string(a);
   if (s && (strstr(s, "ncrypt") || strstr(s, "assword"))) return 2;
   return 1;
 }
 static const char HEX[] = "0123456789abcdef";
-static int out_hex(const char *s) {
+static int out_hex(const char *s) {   /* 名前を 16 進の JSON の文字列にする (UTF-8 でない名前もそのまま JS に渡すため) */
   size_t n = strlen(s);
   if (!out_reserve(n * 2 + 2)) return 0;
   OUT[OUT_LEN++] = '"';
@@ -109,7 +109,7 @@ static int out_hex(const char *s) {
   return 1;
 }
 
-EXPORT(open) int qd_open(size_t n) {
+EXPORT(open) int qd_open(size_t n) {   /* 目次を読んで JSON にする。書庫は DATA の初めの n バイト */
   if (n < DATA_LEN) DATA_LEN = n;
   ERR_LEN = 0;
   out_reset();
@@ -124,7 +124,7 @@ EXPORT(open) int qd_open(size_t n) {
     char num[160];
     int dir = archive_entry_filetype(e) == AE_IFDIR;
     int enc = archive_entry_is_encrypted(e) ? 1 : 0;
-    double mt = archive_entry_mtime_is_set(e) ? (double)archive_entry_mtime(e) * 1000.0 + (double)(archive_entry_mtime_nsec(e) / 1000000) : -1.0;
+    double mt = archive_entry_mtime_is_set(e) ? (double)archive_entry_mtime(e) * 1000.0 + (double)(archive_entry_mtime_nsec(e) / 1000000) : -1.0;   /* 更新日時は 1970 年からのミリ秒 */
     if (!first) out_str(",");
     first = 0;
     out_str("[");
@@ -144,7 +144,7 @@ EXPORT(open) int qd_open(size_t n) {
   return 0;
 }
 
-EXPORT(extract_all) int qd_extract_all(double each_limit, double total_limit) {
+EXPORT(extract_all) int qd_extract_all(double each_limit, double total_limit) {   /* 中身を前から順にすべて取り出す (頭の説明のとおり)。暗号化した中身は取り出さず「未対応」 */
   ERR_LEN = 0;
   out_reset();
   struct archive *a = start();
@@ -164,7 +164,7 @@ EXPORT(extract_all) int qd_extract_all(double each_limit, double total_limit) {
     else if (size > each_limit) why = 2;
     else if (total + size > total_limit) why = 3;
     else {
-      double left = each_limit < total_limit - total ? each_limit : total_limit - total;
+      double left = each_limit < total_limit - total ? each_limit : total_limit - total;   /* この 1 件で使ってよいバイト数 (1 件の上限と、合計の上限の残りの小さい方) */
       for (;;) {
         la_ssize_t got = archive_read_data(a, buf, sizeof buf);
         if (got == 0) break;

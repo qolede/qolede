@@ -8,20 +8,20 @@
 
 use crate::{bytes, set_result};
 
-const FAMILY: &[u8] = b"jw_cad(c)data";
+const FAMILY: &[u8] = b"jw_cad(c)data";   // 先頭の文字。FIXED_SIGNATURE は署名全体で、22・24 バイト目 (VARIANT_AT・VARIANT2_AT) だけが作りで変わる
 const FIXED_SIGNATURE: &[u8] = b"jw_cad(c)data.......a.f.m...............";
 const VARIANT_AT: usize = 22;
 const VARIANT2_AT: usize = 24;
-const NAMES_SIZE: usize = 2304;
-const SCALES_AT: usize = 1797;
+const NAMES_SIZE: usize = 2304;   // レイヤ名 (8 バイト × 256) とグループ名 (16 バイト × 16) の置き場の大きさ。ファイルの最後にある
+const SCALES_AT: usize = 1797;   // 見出しの中の位置: SCALES_AT = グループの縮尺の表、PRESETS_AT = 文字の大きさの表 (色・幅・高さ・間隔 × 11)
 const PRESETS_AT: usize = 1709;
 
-type R<T> = Result<T, (u8, String)>;
-fn unsupported(at: usize, field: &str, why: &str) -> (u8, String) { (1, format!("対応していない作りの JWC です ({}、{} バイト目: {})", field, at, why)) }
+type R<T> = Result<T, (u8, String)>;   // 失敗は (状態の値 1 か 2, 知らせの文)
+fn unsupported(at: usize, field: &str, why: &str) -> (u8, String) { (1, format!("対応していない作りの JWC です ({}、{} バイト目: {})", field, at, why)) }   // 知らせの文を作る: unsupported = 対応していない作り、invalid = 壊れている、eof = 途中で終わっている
 fn invalid(at: usize, field: &str, why: &str) -> (u8, String) { (2, format!("JWC の記録が壊れています ({}、{} バイト目: {})", field, at, why)) }
 fn eof(at: usize, field: &str) -> (u8, String) { (2, format!("JWC が途中で終わっています ({}、{} バイト目)", field, at)) }
 
-struct B<'a> { u8: &'a [u8] }
+struct B<'a> { u8: &'a [u8] }   // バイトの読み手。足りなければ「途中で終わっている」、数は有限でなければ壊れとする (field はどの欄かを知らせに出す名前)
 impl<'a> B<'a> {
     fn need(&self, at: usize, n: usize, field: &str) -> R<()> { if at + n > self.u8.len() { Err(eof(at, field)) } else { Ok(()) } }
     fn u8at(&self, at: usize, field: &str) -> R<u8> { self.need(at, 1, field)?; Ok(self.u8[at]) }
@@ -40,20 +40,20 @@ impl<'a> B<'a> {
     }
 }
 
-struct Field<'a> { text: &'a str, at: usize }
-fn field_int(f: &Field, name: &str) -> R<f64> {
+struct Field<'a> { text: &'a str, at: usize }   // 見出しの CSV の欄 (前後の空白を除いた文字と、ファイルの中の位置)
+fn field_int(f: &Field, name: &str) -> R<f64> {   // 0 以上の整数の欄 (32 ビットまで)
     if f.text.is_empty() || !f.text.bytes().all(|c| c.is_ascii_digit()) { return Err(invalid(f.at, name, "0 以上の整数でない")); }
     let mut v: u64 = 0;
     for c in f.text.bytes() { v = v.saturating_mul(10).saturating_add((c - b'0') as u64); }
     if v > 0xFFFF_FFFF { return Err(unsupported(f.at, name, "整数が大きすぎる")); }
     Ok(v as f64)
 }
-fn field_num(f: &Field, name: &str) -> R<f64> {
+fn field_num(f: &Field, name: &str) -> R<f64> {   // 数の欄 (有限の数だけ)
     let v: f64 = match f.text.parse() { Ok(v) => v, Err(_) => return Err(invalid(f.at, name, "数でない")) };
     if !v.is_finite() { return Err(invalid(f.at, name, "数が有限でない")); }
     Ok(v)
 }
-fn csv<'a>(b: &B<'a>, start: usize, min: usize) -> R<Vec<Field<'a>>> {
+fn csv<'a>(b: &B<'a>, start: usize, min: usize) -> R<Vec<Field<'a>>> {   // 見出しの中の CSV (start から 199 バイト、NUL まで)。後ろの埋めは NUL か空白、中は表示できる ASCII だけを認める。欄が min より少なければ断る
     b.need(start, 199, "header.csv")?;
     let data = &b.u8[start..start + 199];
     let end = data.iter().position(|&c| c == 0).unwrap_or(data.len());
@@ -70,13 +70,13 @@ fn csv<'a>(b: &B<'a>, start: usize, min: usize) -> R<Vec<Field<'a>>> {
     if out.len() < min { return Err(unsupported(start, "header.csv", &format!("欄が {} より少ない ({})", min, out.len()))); }
     Ok(out)
 }
-fn hex(s: &str, max: usize) -> Option<u64> {
+fn hex(s: &str, max: usize) -> Option<u64> {   // 16 進の数 (max 桁まで)
     if s.is_empty() || s.len() > max || !s.bytes().all(|c| c.is_ascii_hexdigit()) { return None; }
     let mut v = 0u64;
     for c in s.bytes() { v = v * 16 + (c as char).to_digit(16)? as u64; }
     Some(v)
 }
-fn far_pointer(f: &Field, name: &str) -> R<u64> {
+fn far_pointer(f: &Field, name: &str) -> R<u64> {   // DOS の番地 (段:位置、16 進) を 1 つの数にする (段 × 65536 + 位置)
     let mut it = f.text.splitn(2, ':');
     let (a, b) = (it.next().unwrap_or(""), it.next());
     match (hex(a, 5), b.and_then(|b| hex(b, 4))) {
@@ -85,13 +85,13 @@ fn far_pointer(f: &Field, name: &str) -> R<u64> {
     }
 }
 
-struct Header {
+struct Header {   // 見出しから読んだ値 (記録を読むのに使う)。counts = 線・円弧・文字・点・仮点の数、*_at = それぞれの記録の位置、 ref_base = 文字の記録の番地から引く基 (文字列の置き場の初めの番地)、presets = 文字の大きさの表
     u16_scales: bool, header_size: usize, counts: [usize; 5], paper: f64, extent: f64, write: u32,
     lines_at: usize, arcs_at: usize, texts_at: usize, pool_at: usize, pool_len: usize, points_at: usize, names_at: usize, ref_base: u32,
     presets: [[u32; 4]; 11],
 }
 
-fn layer_state(b: &B, u16_scales: bool, index: usize, out: &mut Vec<f64>) -> R<()> {
+fn layer_state(b: &B, u16_scales: bool, index: usize, out: &mut Vec<f64>) -> R<()> {   // レイヤの状態 (編集できる・見える・2 ビット目) を 3 つ足す。index は 0〜15 がグループ、16 から先が 16 × グループ + レイヤ
     let edit_at = SCALES_AT + if u16_scales { 32 } else { 64 } + index;
     let edit = b.u8at(edit_at, "layer.edit")?;
     let visible = b.u8at(edit_at + 272, "layer.visible")?;
@@ -99,7 +99,7 @@ fn layer_state(b: &B, u16_scales: bool, index: usize, out: &mut Vec<f64>) -> R<(
     Ok(())
 }
 
-fn read_header(u8: &[u8], text_pool_max: usize, records_max: usize, text_bytes: usize, out: &mut Vec<f64>) -> R<Header> {
+fn read_header(u8: &[u8], text_pool_max: usize, records_max: usize, text_bytes: usize, out: &mut Vec<f64>) -> R<Header> {   // 見出しを読み、出力に見出し 19 個・グループとレイヤ・文字の大きさ・仮点を足す。 署名 → 3 つの CSV (200・400・600 バイト目) → 記録の並びと大きさの照合 → 文字列の置き場の照合の順に確かめる
     let b = B { u8 };
     for i in 0..u8.len().min(FAMILY.len()) {
         if u8[i] != FAMILY[i] { return Err((2, "DOS 版 Jw_cad の JWC 形式として見分けられませんでした (先頭が \"jw_cad(c)data\" ではありません)。".into())); }
@@ -110,12 +110,12 @@ fn read_header(u8: &[u8], text_pool_max: usize, records_max: usize, text_bytes: 
         if i != VARIANT_AT && i != VARIANT2_AT && u8[i] != FIXED_SIGNATURE[i] { return Err(unsupported(i, "signature", "知らない署名")); }
     }
     let (v, v2) = (u8[VARIANT_AT], u8[VARIANT2_AT]);
-    let u16_scales = if v == b'f' && v2 == b'm' { false } else if v == b'.' && (v2 == b'm' || v2 == b'f') { true } else {
+    let u16_scales = if v == b'f' && v2 == b'm' { false } else if v == b'.' && (v2 == b'm' || v2 == b'f') { true } else {   // 縮尺の表の形: 22・24 バイト目が f・m なら f32 (見出し 2421 バイト)、. と m か f なら u16 (見出し 2389 バイト)
         return Err(unsupported(if v == b'f' || v == b'.' { VARIANT2_AT } else { VARIANT_AT }, "signature", "知らない署名"));
     };
     let header_size = if u16_scales { 2389 } else { 2421 };
     b.need(0, header_size, "header")?;
-    let fields = csv(&b, 200, 12)?;
+    let fields = csv(&b, 200, 12)?;   // 200 バイト目の CSV: 図形の数 5 つ (0〜4)・書込みレイヤ (10)・用紙 (11)・座標の範囲 (30、無ければ 518)。 400 バイト目は形だけ確かめる。600 バイト目は文字列の置き場の始めと終わりの番地
     csv(&b, 400, 0)?;
     let storage = csv(&b, 600, 2)?;
     let pool_start_full = far_pointer(&storage[0], "header.string_pool_start")?;
@@ -149,8 +149,8 @@ fn read_header(u8: &[u8], text_pool_max: usize, records_max: usize, text_bytes: 
     let names_at = at; at += NAMES_SIZE;
     if u8.len() < at { return Err(eof(u8.len(), "file")); }
     if u8.len() > at { return Err(unsupported(at, "file", "ファイルの終わりに説明の付かないバイトがある")); }
-    let ref_base = if c[2] == 0 { pool_start } else if b.u32(texts_at + 16, "text.string_reference")? == 0 && pool_start != 0 { 0 } else { pool_start };
-    let mut cursor = 0usize;
+    let ref_base = if c[2] == 0 { pool_start } else if b.u32(texts_at + 16, "text.string_reference")? == 0 && pool_start != 0 { 0 } else { pool_start };   // 文字の記録が指す番地の基。初めの文字の番地が 0 なら 0 から数える作り、それ以外は置き場の始めの番地から
+    let mut cursor = 0usize;   // 文字列の置き場は文字の記録の順に、NUL で終わる文字が隙間なく並んでいるはず (違えば断る)
     for i in 0..c[2] {
         let ref_at = texts_at + 24 * i + 16;
         let rel = b.u32(ref_at, "text.string_reference")?.wrapping_sub(ref_base) as usize;
@@ -170,7 +170,7 @@ fn read_header(u8: &[u8], text_pool_max: usize, records_max: usize, text_bytes: 
     out.extend_from_slice(&[u16_scales as u8 as f64, header_size as f64, c[0] as f64, c[1] as f64, c[2] as f64, c[3] as f64, c[4] as f64,
         paper, extent, (write >> 4) as f64, (write & 15) as f64, lines_at as f64, arcs_at as f64, texts_at as f64, pool_at as f64,
         pool_len as f64, points_at as f64, names_at as f64, ref_base as f64]);
-    let edit_at = SCALES_AT + if u16_scales { 32 } else { 64 };
+    let edit_at = SCALES_AT + if u16_scales { 32 } else { 64 };   // 書込みのグループ・レイヤの表は編集の表の 272 × 2 バイト後ろにある
     let write_at = edit_at + 272 * 2;
     for g in 0..16 {
         let scale = if u16_scales {
@@ -196,7 +196,7 @@ fn read_header(u8: &[u8], text_pool_max: usize, records_max: usize, text_bytes: 
             b.u16(PRESETS_AT + 44 + 2 * i, "header.text_preset.height")?, b.u16(PRESETS_AT + 66 + 2 * i, "header.text_preset.spacing")?];
         for v in presets[i] { out.push(v as f64); }
     }
-    for i in 1..=c[4] {
+    for i in 1..=c[4] {   // 仮点: 位置は 800・1204 バイト目からの f32 の表、1608 バイト目から 1 バイトずつ グループ << 4 | レイヤ
         let packed = u8[1608 + i];
         let x = b.f32(800 + i * 4, "header.temporary_points.x")?;
         let y = b.f32(1204 + i * 4, "header.temporary_points.y")?;
@@ -205,13 +205,13 @@ fn read_header(u8: &[u8], text_pool_max: usize, records_max: usize, text_bytes: 
     Ok(Header { u16_scales, header_size, counts: c, paper, extent, write, lines_at, arcs_at, texts_at, pool_at, pool_len, points_at, names_at, ref_base, presets })
 }
 
-fn wrap(v: f64) -> f64 { let w = ((v % 360.0) + 360.0) % 360.0; if w >= 360.0 { 0.0 } else { w } }
+fn wrap(v: f64) -> f64 { let w = ((v % 360.0) + 360.0) % 360.0; if w >= 360.0 { 0.0 } else { w } }   // 角度を 0 以上 360 未満にする
 
-fn read_records(u8: &[u8], h: &Header, text_bytes: usize, out: &mut Vec<f64>) -> R<()> {
+fn read_records(u8: &[u8], h: &Header, text_bytes: usize, out: &mut Vec<f64>) -> R<()> {   // 図形の記録を読み、種類の番号 (1 = 線、2 = 円弧、3 = 文字、4 = 点) のあとに種類ごとの値を足す
     let b = B { u8 };
     let _ = (h.u16_scales, h.header_size, h.paper, h.extent, h.write, h.names_at);
-    let color = |v: u32, at: usize| -> R<()> { if !(1..=9).contains(&v) { Err(unsupported(at, "entity.pen_color", &format!("知らない線色の番号 {}", v))) } else { Ok(()) } };
-    let stroke = |at: usize, out: &mut Vec<f64>| -> R<()> {
+    let color = |v: u32, at: usize| -> R<()> { if !(1..=9).contains(&v) { Err(unsupported(at, "entity.pen_color", &format!("知らない線色の番号 {}", v))) } else { Ok(()) } };   // 線色は 1〜9 だけ
+    let stroke = |at: usize, out: &mut Vec<f64>| -> R<()> {   // 線の属性 6 バイト: 線種・線色・グループ << 4 | レイヤ・(空き)・フラグ 2 バイト
         b.need(at, 6, "entity.attributes")?;
         let style = u8[at];
         if (style & 0x0F) > 9 && !(11..=15).contains(&style) { return Err(unsupported(at, "entity.pen_style", &format!("知らない線種 {}", style))); }
@@ -220,7 +220,7 @@ fn read_records(u8: &[u8], h: &Header, text_bytes: usize, out: &mut Vec<f64>) ->
         out.extend_from_slice(&[style as f64, u8[at + 1] as f64, (u8[at + 2] >> 4) as f64, (u8[at + 2] & 15) as f64, flags as f64]);
         Ok(())
     };
-    let angle = |at: usize| -> R<f64> { Ok((b.u32(at, "arc.angle")? as i32) as f64 / 65536.0) };
+    let angle = |at: usize| -> R<f64> { Ok((b.u32(at, "arc.angle")? as i32) as f64 / 65536.0) };   // 円弧の角度は 16.16 の固定小数点 (符号つき、度)
     for i in 0..h.counts[0] {
         let at = h.lines_at + i * 22;
         let x1 = b.f32(at, "line.start")?; let y1 = b.f32(at + 4, "line.start")?;
@@ -236,7 +236,7 @@ fn read_records(u8: &[u8], h: &Header, text_bytes: usize, out: &mut Vec<f64>) ->
         let fl = b.u16(at + 12, "arc.flatness")?;
         if fl == 0 { return Err(invalid(at + 12, "arc.flatness", "扁平率が 0")); }
         let s0 = angle(at + 14)?; let e0 = angle(at + 18)?; let t0 = angle(at + 22)?;
-        let closed = ((e0 - s0).abs() - 360.0).abs() <= 2.0 / 65536.0;
+        let closed = ((e0 - s0).abs() - 360.0).abs() <= 2.0 / 65536.0;   // 始めと終わりの差が 360 度 (誤差 2/65536 度まで) なら全周
         let start = wrap(s0);
         let end = if closed { start } else { wrap(e0) };
         out.extend_from_slice(&[2.0, cx, cy, r, fl as f64 / 10000.0, start, end, wrap(t0), (start == end) as u8 as f64]);

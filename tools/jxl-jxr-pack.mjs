@@ -31,6 +31,7 @@ for (const [n, b] of [['jxrlib.mjs', read(path.join(jxrPkg, 'jxrlib.mjs'))], ['j
   if (!buildInfo.includes(sha(b) + '  ' + n)) throw new Error(n + ' のハッシュが BUILDINFO と合いません');
 }
 
+// gzip + base64 にして src/vendor/<dir> に置く
 const pack = (dir, name, buf) => {
   const out = path.join(srcDir, 'vendor', dir);
   fs.mkdirSync(out, { recursive: true });
@@ -41,6 +42,7 @@ const pack = (dir, name, buf) => {
 pack('jxr', 'jxrlib.glue.gz.b64.txt', Buffer.from(jxrGlue));
 pack('jxr', 'jxrlib.wasm.gz.b64.txt', jxrWasm);
 
+// 注釈 (<!-- -->) の中に入れるので、注釈を閉じる・開く並びを崩す
 const safe = (s) => s.replaceAll('-->', '-- >').replaceAll('<!--', '< !--');
 // JPEG XL: rust/jxl の記録 (docs/wasm.txt の jxl の行) と、crate の使用許諾 (tools/jxl-licenses.mjs が書いたもの)
 const jxlRec = text(path.join(root, 'docs', 'wasm.txt')).split('\n').find(l => l.startsWith('jxl '));

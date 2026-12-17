@@ -50,6 +50,7 @@ fs.writeFileSync(path.join(outDir, 'tsconfig.json'), JSON.stringify({
 //   0.859 までは、tsc が失敗して出力に「ファイル名(行,桁): error TS…」の行が無ければ 0 件になり、typescript が入っていなくても
 //   「エラー 0 件」・終了コード 0 で通った (verify.mjs も ok と判定した)。
 let broken = false;
+// tsc が動かなかった・読み取れないエラーがあったら broken にして、出力の頭を出す (counted はファイルに結び付いたエラーの数)
 function tscBroken(label, e, counted) {
   const text = ((e && e.stdout) || '') + ((e && e.stderr) || '') || String((e && e.message) || e);
   if (counted > 0 && !/^error TS\d+/m.test(text)) return;   // ふつうの型のエラーで終了コードが 0 でないだけ

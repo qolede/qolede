@@ -8,12 +8,13 @@
 #   ・CP932 で表せる字 (1 バイトの英数・半角カナと、2 バイトの全部の字。9,364 字) だけを残し、ヒンティングは外す。字の形と縦書きの置き換え (vert) は残す。
 #   ・明朝: 埋め込みの中の NotoSerifJP-Regular-cp932.ttf (0.192〜0.1125) を BIZUDMincho-Regular-cp932.ttf に置き換える。
 #   ・ゴシック: NotoSansJP-Regular-cp932.otf (0.186〜0.1128) を BIZUDGothic-Regular-cp932.ttf に置き換える。ほかの部品は触らない。
-# PDF に埋め込まれていない明朝・ゴシック (ＭＳ 明朝・ＭＳ ゴシックなど) を描くときに使う (src/pdfium/worker-glue.js)。MS 明朝・MS ゴシックと同じ
+# PDF に埋め込まれていない明朝・ゴシック (ＭＳ 明朝・ＭＳ ゴシックなど) を描くときに使う (src/pdfium/worker-glue.ts)。MS 明朝・MS ゴシックと同じ
 # 等幅の UD 書体を使う (UDP は字の幅が違い、PDF の全角の送りで括弧・句点の前後が空く)。
 import base64, gzip, io, json, struct, sys
 from fontTools import subset
 from fontTools.ttLib import TTFont
 
+# 埋め込みの置き場と、書体の種類ごとの (置き換える前の部品の名前, 新しい部品の名前, 書体の名前, 版)
 PACK = 'src/vendor/packs/qd-pdfium-pack.b64'
 KINDS = {
     'mincho': ('NotoSerifJP-Regular-cp932.ttf', 'BIZUDMincho-Regular-cp932.ttf', 'BIZ UDMincho', 'Version 1.06'),
@@ -25,11 +26,13 @@ src = sys.argv[2]
 font = TTFont(src)
 if font['name'].getDebugName(1) != FAMILY or font['name'].getDebugName(2) != 'Regular' or font['name'].getDebugName(5) != VERSION:
     sys.exit(FAMILY + ' ' + VERSION + ' の Regular ではありません: ' + str(font['name'].getDebugName(1)) + ' ' + str(font['name'].getDebugName(5)))
+# CP932 で表せる字: 1 バイトの英数・半角カナと、2 バイトの字 (前のバイト 0x81〜0x9F・0xE0〜0xFC、後ろのバイト 0x40〜0xFC) を全部
 cs = set(range(0x20, 0x7f)) | {ord(bytes([b]).decode('cp932')) for b in range(0xa1, 0xe0)}
 for hi in list(range(0x81, 0xa0)) + list(range(0xe0, 0xfd)):
     for lo in list(range(0x40, 0x7f)) + list(range(0x80, 0xfd)):
         try: cs.add(ord(bytes([hi, lo]).decode('cp932')))
         except UnicodeDecodeError: pass
+# 字を絞る。組版の機能 (縦書きなど) と名前の表は全部残し、ヒンティングは外す
 opt = subset.Options()
 opt.layout_features = ['*']
 opt.notdef_outline = True
@@ -43,6 +46,7 @@ buf = io.BytesIO()
 font.save(buf)
 ttf = buf.getvalue()
 
+# 埋め込みを開き ([見出しの長さ 4 バイト][見出し JSON][部品の本文])、古い (または前に入れた) 書体の部品を差し替えて書き直す
 raw = gzip.decompress(base64.b64decode(open(PACK).read().strip()))
 hl = struct.unpack('<I', raw[:4])[0]
 head = json.loads(raw[4:4 + hl])

@@ -7,6 +7,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
+// 対応表の種類
 export const KINDS = ['file', 'id', 'text', 'move'];
 
 /** 対応表を読む。版は 4 桁の文字 (例 '0998')。形の崩れた行は、何行目かを添えて投げる */
@@ -23,12 +24,14 @@ export function parseRenames(text) {
   return rows;
 }
 
+// docs/renames.tsv を読み、ver の行だけにする (ver が無ければ全部)
 export function readRenames(root, ver) {
   const f = path.join(root, 'docs', 'renames.tsv');
   const rows = fs.existsSync(f) ? parseRenames(fs.readFileSync(f, 'utf8')) : [];
   return ver ? rows.filter(r => r.ver === ver) : rows;
 }
 
+// 正規表現の特別な文字を逃がす、末尾の拡張子を除く
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const stripExt = (p) => p.replace(/\.(ts|js|mjs|css|html)$/, '');
 
@@ -70,6 +73,7 @@ export function firstDiff(a, b) {
 
 // ---- rename-apply が使う: import の道筋の書き換え ----
 
+// 相対の道筋を書く所 (書き換える対象) を拾う正規表現。どれも 1 番目が前置き、3 番目が道筋
 const SPEC_RES = [
   /(\bfrom\s*)(['"])([^'"\n]+)\2/g,                 // import … from '…' / export … from '…'
   /(\bimport\s*)(['"])([^'"\n]+)\2/g,               // import '…'
@@ -78,6 +82,7 @@ const SPEC_RES = [
   /(\bvi\.(?:mock|importActual)\s*\(\s*)(['"])([^'"\n]+)\2/g,
   /(\bdeclare\s+module\s*)(['"])([^'"\n]+)\2/g,   // 【追加 0.1000】型の書き足し (declare module './docx')
 ];
+// 拡張子を書いていない import の探し方 (Vite と同じ順)
 const TRY_EXT = ['', '.ts', '.js', '.mjs', '/index.ts', '/index.js'];
 
 /**

@@ -27,6 +27,7 @@ const odf = oi >= 0 ? args[oi + 1] : null;
 const [dist, out = 'src/vendor/packs/qd-ooxml-pack.b64'] = args.filter((a, i) => !a.startsWith('--') && (li < 0 || (i !== li + 1)) && (oi < 0 || (i !== oi + 1)));
 if (!dist) { console.error('使い方: node tools/ooxml-pack.mjs <@silurus/ooxml の dist> [出力 .b64] [--legacy <@silurus/ooxml-legacy-office の dist>] [--list]'); process.exit(1); }
 
+// 入れない部品 (Node 用の入口)
 const SKIP = new Set(['node.mjs']);
 const where = new Map();   // 部品の名前 → フォルダ
 for (const d of [dist, legacy, odf].filter(Boolean)) for (const n of fs.readdirSync(d)) {
@@ -38,6 +39,7 @@ const names = [...where.keys()].sort();
 const have = new Set(names);
 const count = Object.fromEntries(BUILD_PATCHES.map(p => [p.id, 0]));
 
+// 1 つの JS の部品に組み立ての直し (BUILD_PATCHES) を当てる。直しごとに当てた数を数え、相対の import が残れば知らせる
 function convert(name, src) {
   for (const p of BUILD_PATCHES) {
     if (p.when && !p.when.test(src)) continue;

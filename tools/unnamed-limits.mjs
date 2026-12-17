@@ -10,6 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+// 数 (小数・指数つきも)、文の頭に「N * MB;」「mb(N);」だけが残った所
 const NUM = String.raw`\d+(?:\.\d+)?(?:e\d+)?`;
 const UNNAMED = new RegExp(String.raw`(?:^|(?<=[;{}]))\s*(${NUM}\s*\*\s*MB(?:\$\d+)?|mb(?:\$\d+)?\(\s*${NUM}\s*\))\s*;`, 'gm');
 

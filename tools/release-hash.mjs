@@ -5,6 +5,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 
+// SHA-256 (16 進)・.sha256 の 1 行・docs/releases.txt の 1 行を作る
 export const sha256Of = (buf) => crypto.createHash('sha256').update(buf).digest('hex');
 export const hashLine = (hash, name) => hash + '  ' + name + '\n';
 export const manifestLine = (ver, hash, bytes, date) => '0.' + ver + ' ' + hash + ' ' + bytes + ' ' + date + '\n';

@@ -16,6 +16,7 @@ if (html.includes('\r')) throw new Error('CR が含まれている (改行は LF
 
 const parts = [];   // { kind: 'html' | 'style' | 'script', text, attrs }
 let pos = 0, last = 0;
+// トップレベルの <script>・<style> の始まりと、注釈の始まりを探す
 const open = /<!--|<(script|style)\b([^>]*)>/gi;
 while (true) {
   open.lastIndex = pos;
@@ -37,7 +38,9 @@ while (true) {
 }
 parts.push({ kind: 'html', text: html.slice(last) });
 
+// 属性の値を取る
 const attr = (a, n) => { const m = new RegExp('\\b' + n + '="([^"]*)"').exec(a || ''); return m ? m[1] : null; };
+// 切り分けたものの置き場と名前を、種類・id・中身の決まった文字で決める
 function nameOf(p) {
   if (p.kind === 'style') return { dir: 'styles', base: 'app', ext: '.css' };
   const id = attr(p.attrs, 'id'), type = attr(p.attrs, 'type');

@@ -43,6 +43,7 @@ const host = {
 };
 const ls = ts.createLanguageService(host, ts.createDocumentRegistry());
 
+// ファイルの一番外側の宣言 (変数・関数・クラス・型など) の名前の位置 (無ければ -1)
 const declPos = (sf, name) => {
   for (const st of sf.statements) {
     if (ts.isVariableStatement(st)) {
@@ -56,6 +57,7 @@ const declPos = (sf, name) => {
 
 const touched = new Set();
 let bad = 0;
+// 対応表の行ごとに、宣言の位置から言語サービスで名前を変える所を探し、ファイルの中の文字を後ろから書き換える
 for (const r of rows) {
   const decl = path.resolve(root, r.note.split(/\s/)[0] || '');
   const sf = ls.getProgram().getSourceFile(decl);

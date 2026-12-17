@@ -12,7 +12,7 @@ const OK: i32 = 0;
 const BROKEN: i32 = 1; // 壊れているか、対応していない作り (TS の FormatError)
 const TOO_BIG: i32 = 2; // メモリーの上限を超えた (TS の UserError)
 
-static mut OUT: Vec<u8> = Vec::new();
+static mut OUT: Vec<u8> = Vec::new();   // 結果の置き場: OUT = RGBA の画素、ERR = 失敗の理由 (英文)、W・H = 幅・高さ
 static mut ERR: Vec<u8> = Vec::new();
 static mut W: u32 = 0;
 static mut H: u32 = 0;
@@ -31,7 +31,7 @@ pub extern "C" fn alloc(n: usize) -> *mut u8 {
     p
 }
 
-fn fail(code: i32, msg: String) -> i32 {
+fn fail(code: i32, msg: String) -> i32 {   // 失敗の理由を ERR に置き (300 バイトまで)、状態の値を返す
     unsafe {
         let e = &mut *core::ptr::addr_of_mut!(ERR);
         *e = msg.into_bytes();
@@ -40,18 +40,18 @@ fn fail(code: i32, msg: String) -> i32 {
     code
 }
 
-fn run(data: &[u8], limit: usize) -> Result<(u32, u32, Vec<u8>), (i32, String)> {
+fn run(data: &[u8], limit: usize) -> Result<(u32, u32, Vec<u8>), (i32, String)> {   // 復号の本体: 初めのコマを sRGB に描き、RGBA の 8 ビットにして返す。灰・灰 + 透明・RGB は RGBA に広げる
     let tracker = AllocTracker::with_limit(limit);
     let mut img = JxlImage::builder()
         .alloc_tracker(tracker)
         .read(data)
         .map_err(|e| (BROKEN, e.to_string()))?;
-    if !img.is_loading_done() {
+    if !img.is_loading_done() {   // 途中で終わっているファイルは壊れとする (部分の絵は出さない)
         return Err((BROKEN, "truncated".into()));
     }
     img.set_cms(jxl_oxide::Moxcms);
     img.request_color_encoding(EnumColourEncoding::srgb(RenderingIntent::Relative));
-    let render = img.render_frame(0).map_err(|e| {
+    let render = img.render_frame(0).map_err(|e| {   // メモリーの上限を超えた (jxl-oxide の割り当ての失敗) ときだけ「上限を超えた」、ほかは壊れ
         let s = e.to_string();
         (if s.contains("allocation") || s.contains("Out of memory") { TOO_BIG } else { BROKEN }, s)
     })?;
@@ -109,14 +109,14 @@ pub extern "C" fn release() {
 }
 
 #[no_mangle]
-pub extern "C" fn out_ptr() -> *const u8 { unsafe { (*core::ptr::addr_of!(OUT)).as_ptr() } }
+pub extern "C" fn out_ptr() -> *const u8 { unsafe { (*core::ptr::addr_of!(OUT)).as_ptr() } }   // 結果の画素の位置
 #[no_mangle]
-pub extern "C" fn out_len() -> usize { unsafe { (*core::ptr::addr_of!(OUT)).len() } }
+pub extern "C" fn out_len() -> usize { unsafe { (*core::ptr::addr_of!(OUT)).len() } }   // 結果のバイト数
 #[no_mangle]
-pub extern "C" fn out_width() -> u32 { unsafe { W } }
+pub extern "C" fn out_width() -> u32 { unsafe { W } }   // 幅
 #[no_mangle]
-pub extern "C" fn out_height() -> u32 { unsafe { H } }
+pub extern "C" fn out_height() -> u32 { unsafe { H } }   // 高さ
 #[no_mangle]
-pub extern "C" fn err_ptr() -> *const u8 { unsafe { (*core::ptr::addr_of!(ERR)).as_ptr() } }
+pub extern "C" fn err_ptr() -> *const u8 { unsafe { (*core::ptr::addr_of!(ERR)).as_ptr() } }   // 失敗の理由の位置
 #[no_mangle]
-pub extern "C" fn err_len() -> usize { unsafe { (*core::ptr::addr_of!(ERR)).len() } }
+pub extern "C" fn err_len() -> usize { unsafe { (*core::ptr::addr_of!(ERR)).len() } }   // 失敗の理由のバイト数

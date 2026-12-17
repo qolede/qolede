@@ -14,10 +14,12 @@ if (!process.argv.includes('--dirty')) {
   const st = execSync('git status --porcelain', { cwd: root, encoding: 'utf8' }).trim();
   if (st) { console.error('作業ツリーがきれいではありません (--dirty で走らせられます):\n' + st); process.exit(1); }
 }
+// Vite で組み立てて dist/index.html を返す
 const once = async () => {
   await build({ root, logLevel: 'warn' });
   return fs.readFileSync(path.join(root, 'dist', 'index.html'));
 };
+// 2 つのバイト列の最初に違う位置
 const where = (a, b) => {
   const n = Math.min(a.length, b.length);
   for (let i = 0; i < n; i++) if (a[i] !== b[i]) return i;
@@ -34,6 +36,7 @@ let ok = true;
 if (!a.equals(b)) { show('2 回の組み立て', a, b); ok = false; }
 else console.log(`2 回の組み立ては同じ: ${a.length} バイト sha256 ${sha256Of(a)}`);
 
+// 今の版の番号 (landing.ts の APP_VERSION) と、手元の版の HTML (今の名前か 0.944 までの名前)
 const ver = /const APP_VERSION = '0\.(\d+)';/.exec(fs.readFileSync(path.join(srcDir, 'scripts', 'landing.ts'), 'utf8'))[1];
 const rel = [releaseName(ver), 'Qolédé' + ver.padStart(4, '0') + '.html'].map(n => path.resolve(root, '..', n)).find(f => fs.existsSync(f)) || path.resolve(root, '..', releaseName(ver));
 if (fs.existsSync(rel)) {

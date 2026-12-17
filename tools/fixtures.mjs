@@ -21,6 +21,7 @@ const OPTIONAL = {
     how: 'glTF の圧縮の見本 (tests/fixtures/mesh) は作らない (試験は飛ぶ)。作るには npm i --no-save @gltf-transform/core @gltf-transform/extensions @gltf-transform/functions meshoptimizer' },
 };
 const requireHere = createRequire(path.join(root, 'package.json'));
+// 部品が入っているか (package.json の置き場から探せるか)
 const resolvable = name => { try { requireHere.resolve(name); return true; } catch { return false; } };
 for (const n of fs.readdirSync(dir).filter(n => /(^|-)make\.mjs$/.test(n)).sort()) {
   const opt = OPTIONAL[n];
@@ -31,6 +32,7 @@ for (const n of fs.readdirSync(dir).filter(n => /(^|-)make\.mjs$/.test(n)).sort(
   (r.status === 0 ? ok : ng).push(n + (r.status === 0 ? '' : ': ' + why()));
 }
 const py = ['python3', 'python', 'py'].find(c => spawnSync(c, ['--version'], { encoding: 'utf8' }).status === 0);
+// Python で見本を作る台本 (numpy・Pillow・tifffile・imagecodecs が要る)
 const PY_SCRIPTS = ['tiff-pdf-make.py', 'jxl-jxr-make.py'];
 // 【変更 0.1821】Python や部品が無いときも、glTF の圧縮の見本 (OPTIONAL) と同じく「飛ばした」にする (失敗にしない)。
 //   0.1820 までは 1 で終わり、取り出したばかりの作業ツリーでは、ほかの見本を全部作れても失敗に見えた (31 回目のレビュー T1)
