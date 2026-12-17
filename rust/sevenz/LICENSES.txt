@@ -238,7 +238,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
----- libbz2-rs-sys 0.2.7 (bzip2-1.0.6) ----
+---- libbz2-rs-sys 0.2.8 (bzip2-1.0.6) ----
 
 --------------------------------------------------------------------------
 
@@ -520,7 +520,7 @@ Apache License
    See the License for the specific language governing permissions and
    limitations under the License.
 
----- ppmd-rust 1.5.2 (CC0-1.0 OR MIT-0。MIT-0 を選ぶ) ----
+---- ppmd-rust 1.6.0 (CC0-1.0 OR MIT-0。MIT-0 を選ぶ) ----
 
 MIT No Attribution
 
@@ -643,7 +643,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
----- zlib-rs 0.6.9 (Zlib) ----
+---- zlib-rs 0.6.10 (Zlib) ----
 
 (C) 2024 Trifecta Tech Foundation 
 
