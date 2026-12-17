@@ -417,6 +417,10 @@ export function parseDelimited(text: string, delim: string, maxCells: number) {
   let row: string[] = [], i = 0, cells = 0;
   let unclosed = 0;   // 【追加 0.769】閉じ引用符が無いまま終わった欄の行 (1 始まり。0 なら無い)
   const add = (v: string) => { if (cells + row.length >= maxCells) return false; row.push(v); return true; };
+  // 【変更 0.5631】区切り・改行は文字の番号で見る (速さのレビュー 1/2 の R2)。0.5621 までは text[e] で 1 字ずつ文字を取り出して比べ、
+  //   25 MB・40 万行の CSV で区切りを探すだけで 0.25 秒ほどかかった。区切りが 2 字以上のときは今までどおりどこでも区切らない (-1)
+  const dc = delim.length === 1 ? delim.charCodeAt(0) : -1;
+  const fieldEnd = (e: number) => { let c; while (e < n && (c = text.charCodeAt(e)) !== dc && c !== 10 && c !== 13) e++; return e; };
   while (i < n) {
     let v;
     if (text.charCodeAt(i) === 34) {                 // " で始まる欄
@@ -430,21 +434,20 @@ export function parseDelimited(text: string, delim: string, maxCells: number) {
         break;
       }
       // 閉じた引用符の後ろに残った文字 (崩れた CSV) は、そのまま足す
-      let e = j;
-      while (e < n && text[e] !== delim && text[e] !== '\n' && text[e] !== '\r') e++;
+      const e = fieldEnd(j);
       v = s + text.slice(j, e);
       i = e;
     } else {
-      let e = i;
-      while (e < n && text[e] !== delim && text[e] !== '\n' && text[e] !== '\r') e++;
+      const e = fieldEnd(i);
       v = text.slice(i, e);
       i = e;
     }
     if (!add(v)) return { rows, cut: true, unclosed: unclosed || undefined };
     if (i >= n) break;
-    if (text[i] === delim) { i++; if (i >= n && !add('')) return { rows, cut: true, unclosed: unclosed || undefined }; continue; }
+    const c = text.charCodeAt(i);
+    if (c === dc) { i++; if (i >= n && !add('')) return { rows, cut: true, unclosed: unclosed || undefined }; continue; }
     // 行の終わり (\r\n・\n・\r)
-    if (text[i] === '\r' && text[i + 1] === '\n') i++;
+    if (c === 13 && text.charCodeAt(i + 1) === 10) i++;
     i++;
     rows.push(row);
     cells += row.length;

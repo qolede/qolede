@@ -366,10 +366,23 @@ export function utf8LooksLikeSjisKana(t: string): boolean {
   return wide > 0;
 }
 
+const sharedDecoders = new Map<string, TextDecoder>();
+/**
+ * 【追加 0.5631】同じ文字コード (と fatal) の TextDecoder を 1 つ作って使い回す。流し読み (stream: true) には使わないこと (状態を持つ)。
+ *   書庫の名前・DGN や DWF の文字のように短いバイト列を何万も読む所で、1 つずつ new TextDecoder していた (2 万の名前で作るだけで 25 ms ほど。
+ *   速さのレビュー 1/2 の R1)。fatal の読み手は読めずに例外を出した後も、次の decode で始めから読み直す (Encoding Standard の decode の始め)
+ */
+export function textDecoder(label: string, fatal = false): TextDecoder {
+  const key = (fatal ? '!' : '') + label;
+  let d = sharedDecoders.get(key);
+  if (!d) sharedDecoders.set(key, d = new TextDecoder(label, { fatal }));
+  return d;
+}
+
 /** Shift_JIS として私用領域 (外字) なしに読めれば、その文字。読めなければ null */
 export function sjisStrict(b: Uint8Array): string | null {
   let t: string;
-  try { t = new TextDecoder('shift_jis', { fatal: true }).decode(b); } catch { return null; }
+  try { t = textDecoder('shift_jis', true).decode(b); } catch { return null; }
   for (let i = 0; i < t.length; i++) { const c = t.charCodeAt(i); if (c >= 0xE000 && c <= 0xF8FF) return null; }
   return t;
 }
@@ -380,7 +393,7 @@ export function decodeShortText(b: Uint8Array): string | null {
   for (let i = 0; i < b.length; i++) if (b[i] >= 0x80) { ascii = false; break; }
   if (ascii) { let s = ''; for (let i = 0; i < b.length; i++) s += String.fromCharCode(b[i]); return s; }
   let u: string | null = null;
-  try { u = new TextDecoder('utf-8', { fatal: true }).decode(b); } catch { /* 次 */ }
+  try { u = textDecoder('utf-8', true).decode(b); } catch { /* 次 */ }
   if (u !== null && !utf8LooksLikeSjisKana(u)) return u;
   const sj = sjisStrict(b);
   if (sj !== null) return sj;
