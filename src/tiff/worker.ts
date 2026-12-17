@@ -2,7 +2,7 @@
 // checkTiffMemory() の文字をつないで作っていたもの。中身の処理は変えていない。
 // 【変更 0.295】tiff-decoder は TiffDecoder を export するモジュールになった。
 import { UserError, errMessage, errProp, errorKind } from '../common/errors';   // 【追加 0.567】
-import { TiffDecoder } from './tiff-decoder';
+import { TiffDecoder, pickOverview } from './tiff-decoder';
 import { checkTiffMemory } from './check-memory';
 import { TIFF_PDF_MAIN_PIXELS, TIFF_PIXELS, TIFF_REDUCE_PIXELS } from '../common/limits';   // 【追加 0.871】
 import { bmpBitsFor, rgbaToBmp } from './bmp';   // 【追加 0.686】
@@ -18,13 +18,21 @@ self.onmessage = async (e) => {
      // 【追加 0.871】1.2 億画素を超えるもの (ここへ来るのは PDFium で描けないもの) は、展開しながら間引いて縮めて出す。
      // 主表示は 3000 万画素まで、縮小画像はその大きさの 2 倍の辺まで。メモリの判定は縮めた後の大きさで行う
      const px0 = e.data.thumbPx || e.data.holdPx || 0;
-     const big = !!pg && pg.width * pg.height > TIFF_PIXELS && pg.width * pg.height <= TIFF_REDUCE_PIXELS;
-     const maxOut = big ? (px0 ? Math.max(1, (px0 * 2) * (px0 * 2)) : TIFF_PDF_MAIN_PIXELS) : 0;
-     if (pg) {
-       const k = maxOut ? Math.ceil(Math.sqrt(pg.width * pg.height / maxOut)) : 1;
-       checkTiffMemory(buffer.byteLength, Math.ceil(pg.width / k), Math.ceil(pg.height / k), e.data.thumbPx, e.data.mainLimit, e.data.thumbLimit);   // 【変更 0.870】thumbLimit
+     // 【追加 0.7971】縮小画像は、ページに縮小版 (概観) があればそれを読む。間引くときも、収まる縮小版があればそれを読む
+     //   (縮小版があれば 10 億画素 (TIFF_REDUCE_PIXELS) を超えるものも出せる)
+     const fitOv = pg && px0 ? pickOverview(pg, px0, 0) : null;
+     const base = fitOv || pg;
+     const bpx = base ? base.width * base.height : 0;
+     const wantOut = px0 ? Math.max(1, (px0 * 2) * (px0 * 2)) : TIFF_PDF_MAIN_PIXELS;
+     const fitOut = !fitOv && pg && bpx > TIFF_PIXELS ? pickOverview(pg, 0, wantOut) : null;
+     const big = !!base && bpx > TIFF_PIXELS && (bpx <= TIFF_REDUCE_PIXELS || !!fitOut);
+     const maxOut = big ? wantOut : 0;
+     if (base) {
+       const ob = fitOut || base;
+       const k = maxOut ? Math.ceil(Math.sqrt(ob.width * ob.height / maxOut)) : 1;
+       checkTiffMemory(buffer.byteLength, Math.ceil(ob.width / k), Math.ceil(ob.height / k), e.data.thumbPx, e.data.mainLimit, e.data.thumbLimit);   // 【変更 0.870】thumbLimit
      }
-     const r = await TiffDecoder.decode(buffer, pageIndex, maxOut ? { maxOut } : undefined);
+     const r = await TiffDecoder.decode(buffer, pageIndex, { maxOut, fitPx: px0 });
      const px = e.data.thumbPx || e.data.holdPx;   // 【変更 0.576】holdPx は図面の中のラスタ。メモリの判定は主表示と同じで、縮めて返す
      if (px && typeof OffscreenCanvas !== 'undefined') {
        let full, small;
