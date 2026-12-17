@@ -5,6 +5,7 @@ import { SXF_CURVE_MEMBERS } from '../common/limits';   // 【追加 0.858】
 import { SxfConstants } from './sxf-constants';   // 【変更 0.446】0.445 まではこのファイルの中にあった
 import { SxfAnnot, sxfFixedProps } from './sxf-annot';   // 【追加 0.974】
 import { SxfCheck } from './sxf-check';   // 【追加 0.974】
+import type { SxfDimFact } from './sxf-check';   // 【追加 0.7472】
 import { p21DecodeStepString, p21ParamList, p21StripQuotes, p21Unquote, sxfCut } from './p21-text';   // 【追加 0.475】【変更 0.948】sxfFeatureMatch (0.6951 から sxfCut)【変更 0.1671】p21ParamList・p21StripQuotes・p21Unquote
 import type { SxfAttrName, SxfRaster } from './model';   // 【追加 0.575】
 import type { SxfFeature, SxfLookup } from './sxf-hatch';
@@ -100,7 +101,7 @@ export class SxfFeatureParser {
     const m = /FILE_NAME\s*\([\s\S]*?'[^']*?\$\$([0-9]+(?:\.[0-9]+)*)'/i.exec(h);
     return m ? m[1] : '';
   }
-  static facts = { vertHoriz: 0, nonJis: 0 };   // 【追加 0.974】文字の確認 (textAt が数える)
+  static facts = { vertHoriz: 0, nonJis: 0, dims: [] as SxfDimFact[] };   // 【追加 0.974】文字の確認 (textAt が数える)。【変更 0.7472】dims は長さ寸法の数字と測った長さ
   // SFC の要素の並びを図形にする。定義の表・図形の表・複合曲線・複合図形の順に読んで図形を組み立て、そのあと部品の挿入などを足す
   static convert(features: SxfFeature[], headerVars?: Record<string, any>, version = '') {
     // 【変更 0.1731】0.1714 までは 1 本の 359 行だった。読む順はそのままに、定義の表・図形の表・複合曲線と塗り・複合図形・図形の一覧の関数に分けた
@@ -150,6 +151,8 @@ export class SxfFeatureParser {
     //   0.2544 までは何も言わずに飛ばし、図面の一部が出ないときに理由が分からなかった
     const unread = new Map<string, number>();
     for (const f of features) if (!SxfFeatureParser.KNOWN_FEATURES.has(f.name)) unread.set(f.name, (unread.get(f.name) || 0) + 1);
+    const dimNote = SxfCheck.dimNote(SxfFeatureParser.facts.dims);   // 【追加 0.7472】
+    if (dimNote) sxfDoc._sxfCheck.push(dimNote);
     if (unread.size) sxfDoc._sxfCheck.push({ level: 'warn', item: '読まなかった記述', text: [...unread].sort((p, q) => q[1] - p[1]).slice(0, 8).map(([k, v]) => k + ' ' + v + ' 個').join('、') + (unread.size > 8 ? ' ほか' : '') + ' (描いていません)' });
     if (sxfRasters.length) sxfDoc._sxfRasters = sxfRasters;
     if (D.geoNames.length) sxfDoc._sxfGeo = { blocks: D.geoNames };   // 【追加 0.7471】
@@ -179,7 +182,7 @@ export class SxfFeatureParser {
       sheetSeen = false;
     SxfConstants.resetUserTables();   // 【追加 0.872】この図面のユーザ定義の線種・線幅
     SxfFeatureParser.fontNames = [];
-    SxfFeatureParser.facts = { vertHoriz: 0, nonJis: 0 };
+    SxfFeatureParser.facts = { vertHoriz: 0, nonJis: 0, dims: [] };
     const userFontNames: string[] = [], usedWidths: number[] = [];
     let sheetType = -1, sheetOrient = -1;
     let userColorNo = 16, userFontNo = 16, userWidthNo = 10;
@@ -732,7 +735,17 @@ export class SxfFeatureParser {
       const out: CadEntity[] = [new CadLine(a, b, props())];
       extLine(out, 8); extLine(out, 15);
       arrowLine(out, 22, a, b, 27); arrowLine(out, 27, a, b, 22);
+      const nt = out.length;
       tail(out, 32);
+      // 【追加 0.7472】寸法の数字と図形の長さを比べるために、測る 2 点 (補助線の基点、無ければ 2 つの矢印の点) の寸法線の向きの間隔を控える
+      const t = out[nt];
+      if (t instanceof CadText) {
+        const L = Math.hypot(b.x - a.x, b.y - a.y);
+        const ext = I(8) !== 0 && I(15) !== 0, arw = I(22) > 0 && I(27) > 0;
+        const p1 = ext ? P(9) : arw ? P(24) : null, p2 = ext ? P(16) : arw ? P(29) : null;
+        const len = L > 0 && p1 && p2 && ok(p1) && ok(p2) ? Math.abs(((p2.x - p1.x) * (b.x - a.x) + (p2.y - p1.y) * (b.y - a.y)) / L) : L;
+        SxfFeatureParser.facts.dims.push({ len, text: t.text() });
+      }
       return out;
     }
     if ((n === 'angular_dim_feature' || n === 'curve_dim_feature') && ps.length >= 33) {
