@@ -30,6 +30,8 @@ const DROP = new Set(('IFCCARTESIANPOINT IFCDIRECTION IFCVECTOR IFCAXIS1PLACEMEN
 
 const NO_MESH = /^IFC(REL|PROPERTY|OPENINGELEMENT|OPENINGSTANDARDCASE|VOIDINGFEATURE|SPACE$)/;   // 【追加 0.590】
 
+/** 【追加 0.8341】注釈・文字列の外で意味のある字 (; ' /) */
+const FEED_RE = /[;'/]/g;
 /** 流し読み: 文字の断片を渡すと、文 (; まで) ごとに一覧へ入れる。文字列と注釈の中の ; では切らない */
 export class IfcScanner {
   ents = new Map<number, { type: string; raw: string }>();
@@ -43,27 +45,42 @@ export class IfcScanner {
   private inStr = false;
   private inNote = false;
   // 文字の断片を受け、文 (; で終わる) に切って stmt に渡す。文字列と注釈の中の ; は区切りにしない
+  // 【変更 0.8341】1 字ずつ見ず、次の ; ' / (注釈の中は */、文字列の中は ') まで indexOf と正規表現で跳ぶ。文が断片の中に収まるときは
+  //   文の文字列を作らず、断片の位置のまま stmt に渡す (形状の行は数えるだけなので、切り出しも要らない)。0.8340 までは 1 字ずつ見て、
+  //   文ごとに「持ち越し + 切り出し」の文字列を作っていた。区切り方は前と同じ
   feed(chunk: string) {
-    let start = 0;
+    let start = 0, i = 0;
     const n = chunk.length;
-    let prev = this.prev;   // 注釈の印 (/* と */) が断片の境目で割れても見つかるよう、1 つ前の文字を持ち越す
-    // 【変更 0.899】状態は文字ごとに this から読まず、手元の変数で持つ (読み方は同じ)
+    let prev = this.prev;   // 注釈の印 (/* と */) が断片の境目で割れても見つかるよう、1 つ前の文字 (/ か * だけ意味がある) を持ち越す
     let inNote = this.inNote, inStr = this.inStr;
-    for (let i = 0; i < n; i++) {
-      const c = chunk.charCodeAt(i);
+    const re = FEED_RE;
+    while (i < n) {
       if (inNote) {
-        if (prev === 0x2A && c === 0x2F) { inNote = false; prev = 0; } else prev = c;
+        if (prev === 0x2A && chunk.charCodeAt(i) === 0x2F) { inNote = false; prev = 0; i++; continue; }
+        const q = chunk.indexOf('*/', i);
+        if (q < 0) { prev = chunk.charCodeAt(n - 1); i = n; break; }
+        inNote = false; prev = 0; i = q + 2;
         continue;
       }
-      if (inStr) { if (c === 0x27) inStr = false; continue; }   // '' は閉じて開くのと同じ
-      if (prev === 0x2F && c === 0x2A) { inNote = true; prev = 0; continue; }
-      prev = c;
+      if (inStr) {
+        const q = chunk.indexOf("'", i);
+        if (q < 0) { i = n; break; }
+        inStr = false; i = q + 1;   // '' は閉じて開くのと同じ。閉じた後の 1 つ前の文字は無し (prev = 0 のまま)
+        continue;
+      }
+      if (prev === 0x2F && chunk.charCodeAt(i) === 0x2A) { inNote = true; prev = 0; i++; continue; }
+      re.lastIndex = i;
+      const m = re.exec(chunk);
+      if (!m) { prev = chunk.charCodeAt(n - 1); i = n; break; }
+      const j = m.index, c = chunk.charCodeAt(j);
+      i = j + 1;
       if (c === 0x27) { inStr = true; prev = 0; }
-      else if (c === 0x3B) {
-        const s = this.carry + chunk.slice(start, i);
-        this.carry = '';
-        start = i + 1;
-        this.stmt(s);
+      else if (c === 0x2F) prev = 0x2F;
+      else {   // ;
+        prev = 0x3B;
+        if (this.carry) { const s = this.carry + chunk.slice(start, j); this.carry = ''; this.stmt(s, 0, s.length); }
+        else this.stmt(chunk, start, j);
+        start = j + 1;
       }
     }
     this.inNote = inNote; this.inStr = inStr;
@@ -72,27 +89,27 @@ export class IfcScanner {
   }
   // 【追加 0.899】種類名 (s.slice(t, par).trim().toUpperCase()) の表。同じ種類は何十万回も出るので、切り離した 1 つを使い回す
   private typeOf = new Map<string, string>();
-  // 文 1 つ (#番号 = 種類(引数…)) を読んで表に入れる
-  private stmt(s: string) {
-    let a = 0;
+  // 文 1 つ (#番号 = 種類(引数…)) を読んで表に入れる。【変更 0.8341】文は s の [a0, b) (断片の中の位置のまま受ける)
+  private stmt(s: string, a0: number, b: number) {
+    let a = a0;
     for (;;) {   // 文の前の空白と注釈を飛ばす
-      while (a < s.length && s.charCodeAt(a) <= 0x20) a++;
-      if (!s.startsWith('/*', a)) break;
+      while (a < b && s.charCodeAt(a) <= 0x20) a++;
+      if (!(s.charCodeAt(a) === 0x2F && s.charCodeAt(a + 1) === 0x2A && a + 1 < b)) break;
       const q = s.indexOf('*/', a + 2);
-      if (q < 0) return;
+      if (q < 0 || q + 2 > b) return;
       a = q + 2;
     }
-    if (s.charCodeAt(a) !== 0x23) {   // #
-      this.headStmt(s.slice(a));
+    if (a >= b || s.charCodeAt(a) !== 0x23) {   // #
+      this.headStmt(s.slice(a, b));
       return;
     }
     const eq = s.indexOf('=', a);
-    if (eq < 0) return;
+    if (eq < 0 || eq >= b) return;
     const id = idOf(s, a + 1, eq);
     let t = eq + 1;
-    while (t < s.length && s.charCodeAt(t) <= 0x20) t++;
+    while (t < b && s.charCodeAt(t) <= 0x20) t++;
     const par = s.indexOf('(', t);
-    if (par < 0 || !Number.isFinite(id)) return;
+    if (par < 0 || par >= b || !Number.isFinite(id)) return;
     const word = s.slice(t, par);
     let type = this.typeOf.get(word);
     if (type === undefined) {
@@ -109,7 +126,10 @@ export class IfcScanner {
     // 【修正 0.760】残す行は元の断片から切り離す。V8 の切り出した文字列は元の断片への参照を持つので、残した行が 1 つでもあると断片ぜんぶが
     // 解放されず、数百 MB の IFC で JS のヒープがファイル全体ぶんになった (200 KB の断片 3000 個から各 1 行残すだけで 610 MB)
     // 【変更 0.899】種類名は表で切り離し済みなので、行だけを切り離す
-    this.ents.set(id, { type, raw: detach(s.slice(par + 1, s.lastIndexOf(')'))) });
+    // 【変更 0.8341】閉じ括弧が文に無いときは、前と同じく文の最後の 1 字の前まで (slice の -1)
+    let r = s.lastIndexOf(')', b - 1);
+    if (r < a0) r = b - 1;
+    this.ents.set(id, { type, raw: detach(s.slice(par + 1, r)) });
   }
   private headStmt(s: string) {
     const m = /^(FILE_DESCRIPTION|FILE_NAME|FILE_SCHEMA)\s*\(/i.exec(s);
