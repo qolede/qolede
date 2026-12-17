@@ -443,19 +443,32 @@ export async function listArchive(blob: Blob & { name?: string }, kind: Exclude<
 }
 // ZIP 以外の書庫 (LZH・7z・RAR・ISO・tar・tgz) の中身の一覧を作る
 async function listArchiveNow(blob: Blob & { name?: string }, kind: Exclude<ArchiveKind, 'zip'>): Promise<ArchiveList> {
-  if (kind === 'lzh') return lzhEntries(await readAll(blob, 'LZH 書庫'));
+  // 【追加 0.8431】LZH・tar・tar.gz で 1 件も読めず、頭から壊れていた (または中身が書庫の形でない・0 バイト) ときは、壊れた書庫として断る。
+  //   0.8421 までは「ファイル 0 件 (展開すると 0 B)」と出て、壊れているのか空の書庫なのか分からなかった (7z・RAR・ZIP は前から断っていた)。
+  //   空の書庫 (LZH の終わりの印 0 だけ・tar の 0 の区画だけ) は今までどおり 0 件
+  if (kind === 'lzh') {
+    const a = await readAll(blob, 'LZH 書庫');
+    const out = lzhEntries(a);
+    if (!out.length && !out.omitted && (out.broken || a.length === 0 || a[0] !== 0)) throw new FormatError('LZH 書庫として読めませんでした (' + (a.length ? '頭が壊れているか、LZH ではありません' : '0 バイトです') + ')。');
+    return out;
+  }
   if (kind === '7z') return sevenzEntries(await readAll(blob, '7z 書庫'));
   if (kind === 'rar') return rarEntries(await readAll(blob, 'RAR 書庫'));   // 【追加 0.4842】
   if (kind === 'iso') return discEntries(blob);   // 【追加 0.4843】丸ごとは読まない
   // 【変更 0.4941】tar の頭 (512 バイト) は 64 KB の塊でまとめて読む (common/disc-image の discReader)。0.4940 までは 1 件ずつ blob.slice で読み、
   // 小さなファイルが 2 万件の tar を成果品として開くと Chrome で目次だけで 11.8 秒かかった (速さのレビュー 8 巡目 1 回目の R2)
-  if (kind === 'tar') return tarEntries(blob.size, discReader(blob), (o, l) => blob.slice(o, o + l));
-  if (kind === 'tgz') {
-    const u = await gunzip(blob);
-    return tarEntries(u.length, async (o, l) => u.subarray(o, o + l));
+  if (kind === 'tar' || kind === 'tgz') {
+    const u = kind === 'tgz' ? await gunzip(blob) : null;
+    const total = u ? u.length : blob.size;
+    const out = u ? await tarEntries(total, async (o, l) => u.subarray(o, o + l)) : await tarEntries(total, discReader(blob), (o, l) => blob.slice(o, o + l));
+    if (!out.length && !out.omitted && (out.broken || total < 512)) throw Object.assign(new FormatError((u ? 'gzip の中身が tar 書庫ではありません' : 'tar 書庫として読めませんでした') + ' (' + (total < 512 ? '短すぎます' : '頭の確かめの値が合いません') + ')。'), { notTar: true });
+    return out;
   }
   // gz: 中身は 1 つ。大きさは末尾の 4 バイト (2^32 で割った余り) なので目安
   const head = new Uint8Array(await blob.slice(0, 4096).arrayBuffer());
+  // 【追加 0.8431】頭が gzip でないもの (0 バイトも) は断る (展開するとき gunzip が断るのと同じ文)。0.8421 までは目次を作ってしまい、
+  //   でたらめな .gz が「ファイル 1 件 (展開すると 3.77 GB)」(末尾 4 バイトを大きさと読んだ) と出た
+  if (head.length < 2 || head[0] !== 0x1f || head[1] !== 0x8b) throw new FormatError('gzip として読めませんでした (頭が違います)。');
   const tail = new Uint8Array(await blob.slice(Math.max(0, blob.size - 4)).arrayBuffer());
   const isize = tail.length === 4 ? (tail[0] | (tail[1] << 8) | (tail[2] << 16) | (tail[3] << 24)) >>> 0 : 0;
   const name = gzName(head) || (blob.name || 'data.gz').replace(/\.gz$/i, '') || 'data';
@@ -607,7 +620,13 @@ export async function readDeliveryArchive(blob: Blob & { name?: string },
 // ZIP 以外の書庫を展開して、成果品のファイルの並び (道筋は base の下) にする
 async function readOther(blob: Blob & { name?: string }, kind: Exclude<ArchiveKind, 'zip'>, base: string,
   onProgress: (done: number, total: number, path: string) => void, delivery: boolean): Promise<ZipOpened> {
-  const entries = await listArchive(blob, kind);
+  let entries: ArchiveList;
+  try { entries = await listArchive(blob, kind); }
+  catch (e) {
+    // 【追加 0.8431】中身が tar でない .gz は、目次の読み (listArchiveNow) が断るようになった。成果品として開くときは下と同じ案内にする
+    if (delivery && kind === 'tgz' && (e as { notTar?: boolean } | null)?.notTar) { forgetArchiveList(); throw new FormatError('gzip の中身が tar 書庫ではないため、成果品として開けません (中身が 1 つのファイルの .gz は、成果品のフォルダの中に置くと開けます)。'); }
+    throw e;
+  }
   if (delivery && kind === 'tgz' && !entries.length && entries.broken) {
     forgetArchiveList();
     throw new FormatError('gzip の中身が tar 書庫ではないため、成果品として開けません (中身が 1 つのファイルの .gz は、成果品のフォルダの中に置くと開けます)。');
