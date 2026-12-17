@@ -51,6 +51,9 @@ export interface KernelsExports {
   sha256_reset(s: number): void;
   sha256_update(s: number, data: number, len: number): void;
   sha256_finish(s: number): number;
+  dwg_lz77(data: number, len: number, dec: number): number;   // 【追加 0.6041】
+  dwg_rs(data: number, len: number, blocks: number, size: number): number;
+  dwg_r2007(data: number, len: number, dstSize: number): number;
 }
 
 let mod: WebAssembly.Module | null = null;
