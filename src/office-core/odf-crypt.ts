@@ -43,6 +43,13 @@ const BLOWFISH = 'Blowfish CFB';
 /** 解ける暗号か (三重 DES (xmlenc#tripledes-cbc) は WebCrypto に無く、書くソフトも見当たらないので扱わない) */
 const decryptable = (e: OdfCryptEntry) => [AES_CBC, AES_GCM, BLOWFISH].includes(e.algorithm) && (e.kdf === 'PBKDF2' || /argon2id$/i.test(e.kdf));
 
+/** 【追加 0.8411】鍵と初期化ベクトルの長さが暗号の方式に合うか */
+const cryptShapeOk = (e: OdfCryptEntry) => {
+  const k = e.keySize;
+  if (!Number.isInteger(k) || (e.algorithm === BLOWFISH ? k < 1 || k > 56 : k !== 16 && k !== 32)) return false;
+  return e.algorithm === AES_CBC ? e.iv.length === 16 : e.algorithm === BLOWFISH ? e.iv.length === 8 : true;
+};
+
 const isZip = (u8: Uint8Array) => u8.length >= 4 && u8[0] === 0x50 && u8[1] === 0x4b && u8[2] === 3 && u8[3] === 4;
 
 /** ZIP の OpenDocument の manifest に暗号の記録があれば、その中身。無ければ (暗号化していない・OpenDocument でない) null */
@@ -108,7 +115,9 @@ async function deriveKey(e: OdfCryptEntry, password: string, cache: Map<string, 
   if (e.argon2) {
     const a = e.argon2;
     if (a.iterations < 1 || a.lanes < 1 || a.memoryKiB < 8 * a.lanes || a.iterations * a.memoryKiB > ODF_ARGON2_WORK_KIB) throw new OfficeError('この文書の暗号の設定 (鍵を作る回数・メモリー) は扱えません。');
-    key = argon2id(start, e.salt, { iterations: e.argon2.iterations, memoryKiB: e.argon2.memoryKiB, lanes: e.argon2.lanes, tagLength: e.keySize });
+    // 【変更 0.8411】部品の断り (メモリー 1 GB を超える・筋の数が多すぎるなど、RangeError) も同じ知らせにする (0.8401 までは「ビューワの不具合」と出た)
+    try { key = argon2id(start, e.salt, { iterations: e.argon2.iterations, memoryKiB: e.argon2.memoryKiB, lanes: e.argon2.lanes, tagLength: e.keySize }); }
+    catch (err) { throw new OfficeError('この文書の暗号の設定 (鍵を作る回数・メモリー) は扱えません。', { cause: err }); }
   } else {
     if (e.iterations < 1 || e.iterations > ODF_KEY_ITERATIONS) throw new OfficeError('この文書の暗号の設定 (鍵を作る回数) は扱えません。');
     const base = await crypto.subtle.importKey('raw', start as BufferSource, 'PBKDF2', false, ['deriveBits']);
@@ -180,6 +189,12 @@ export async function odfDecryptZip(buf: ArrayBuffer, info: OdfCryptInfo, passwo
   if (!globalThis.crypto?.subtle) throw new OfficeError('この環境では合言葉つきの文書を開けません (WebCrypto が使えません。file:// でなく https:// で開くか、新しいブラウザーで開いてください)。');
   const bad = info.entries.find(e => !decryptable(e));
   if (bad) throw new OfficeError('この文書の暗号の形 (' + (bad.algorithm || '不明') + ' / ' + (bad.kdf || '不明') + ') には対応していないため表示できません。');
+  // 【追加 0.8411】鍵と初期化ベクトルの長さを先に確かめる。0.8401 までは manifest の値のまま WebCrypto・Blowfish に渡し、壊れた (細工した) manifest で
+  //   DOMException・RangeError がそのまま出て「ビューワの不具合かもしれません」と知らせた。鍵の長さ (key-size) は PBKDF2 の繰り返しの回数にも掛かる
+  //   (SHA-1 の 20 バイトごとに 1 回り) ので、大きな値は合言葉を入れた後に何分も止まった。AES は 16・32 バイト (Chrome は 24 バイトの AES を扱えない)、
+  //   Blowfish は 1〜56 バイト。初期化ベクトルは AES-CBC が 16、Blowfish が 8 バイト (AES-GCM はデータの頭にもあるので見ない)
+  const shape = info.entries.find(e => !cryptShapeOk(e));
+  if (shape) throw new OfficeError('この文書の暗号の設定 (鍵の長さ ' + shape.keySize + ' バイト・初期化ベクトル ' + shape.iv.length + ' バイト) が正しくないため表示できません。ファイルが壊れているおそれがあります。');
   const z = await openZip(buf);
   const list = ZipReader.listEntries(buf);
   const partOf = async (path: string) => {
