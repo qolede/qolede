@@ -296,7 +296,9 @@ describe('JPEG (Technical Note 2) と旧方式の JPEG (TIFF 6.0 の 22 章)', (
     expect(new TextDecoder('latin1').decode(rgb.pdf)).toContain('/DCTDecode /DecodeParms << /ColorTransform 0 >>');
     const ycc = wrapTiffPage(makeTiff([{ tags: base(8, 8, [8, 8, 8], 6, [], 7), data: [j] }]), 0)!;
     expect(new TextDecoder('latin1').decode(ycc.pdf)).not.toContain('ColorTransform');
-    const cmyk = wrapTiffPage(makeTiff([{ tags: base(8, 8, [8, 8, 8, 8], 5, [], 7), data: [j] }]), 0)!;
+    // 【変更 0.7971】JPEG の成分の数が TIFF と合わないものは包まなくなったので、CMYK は 4 成分の JPEG で見る
+    const j4 = Uint8Array.of(0xFF, 0xD8, ...sof(8, 0xC0, 4), 0xFF, 0xDA, 0, 2, 0xFF, 0xD9);
+    const cmyk = wrapTiffPage(makeTiff([{ tags: base(8, 8, [8, 8, 8, 8], 5, [], 7), data: [j4] }]), 0)!;
     expect(new TextDecoder('latin1').decode(cmyk.pdf)).toContain('/DeviceCMYK');
   });
 });

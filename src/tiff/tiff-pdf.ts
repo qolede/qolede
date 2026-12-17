@@ -1,5 +1,5 @@
 import { TIFF_DECODE_BYTES, TIFF_ICC_BYTES, TIFF_PDF_BLOCKS, TIFF_PIXELS } from '../common/limits';
-import { ICC_TAG, listPages, type TiffPage, type TiffTags } from './tiff-decoder';
+import { ICC_TAG, jpegFrame, jpegSize, jpegWithTables, listPages, pickOverview, type TiffPage, type TiffTags } from './tiff-decoder';
 // =================================================================================================
 // 【追加 0.685】TIFF を、圧縮したままのデータで 1 ページの PDF に包む (TiffPdf)
 //
@@ -29,6 +29,8 @@ export interface TiffPdf {
   ccitt: boolean;                          // 白黒の CCITT (2・3・4)
   tiled: boolean; blocks: number; rowsPerStrip: number;
   blockW: number; blockH: number;          // ストリップ・タイル 1 つの大きさ (画素)
+  // 【追加 0.7971】縮小版 (概観) を包んだときの原寸 (向きを付けた後)。縮小版でなければ width・height と同じ
+  fullWidth: number; fullHeight: number; overview: boolean;
 }
 export interface TiffPdfOpts {
   orient?: boolean;
@@ -38,6 +40,9 @@ export interface TiffPdfOpts {
   // 【追加 0.688】カラー・灰色・パレットに許す画素数 (既定は TIFF_PIXELS)。窓で描く主表示だけが上げる。PDFium はカラーを
   // 全部 1 画素 4 バイトほどで復号するので、上げる量は呼ぶ側が PC のメモリーで決める (shell/preview-strategies の TiffPane.colorLimit)
   colorPixels?: number;
+  // 【追加 0.7971】縮小画像の一辺。ページに縮小版 (概観。GDAL・COG の overview、SubIFDs) があれば、この大きさを満たす最も小さい縮小版を包む
+  // (原寸の全部を PDFium に復号させない)
+  fitPx?: number;
 }
 
 function first(tags: TiffTags, tag: number, dflt: number): any {
@@ -114,7 +119,7 @@ function plan(pg: TiffPage, fileLen: number, ccittPixels: number, colorPixels: n
     if (comp === 4 && (first(tags, 293, 0) & 2)) return null;
     colorSpace = '/DeviceGray';
   } else if (comp === 7) {
-    if (bps !== 8 || (tags[347]?.length)) return null;   // JPEGTables 付きは自前 (ブラウザー)
+    if (bps !== 8) return null;   // 【変更 0.7971】JPEGTables 付きも包む (表をストリップ・タイルの前に置く。0.7970 までは自前 (ブラウザー))
     if (spp === 1 && photometric === 1) colorSpace = '/DeviceGray';
     else if (spp === 3 && (photometric === 2 || photometric === 6)) colorSpace = '/DeviceRGB';
     else if (spp === 4 && photometric === 5 && first(tags, 332, 1) === 1) colorSpace = '/DeviceCMYK';   // 【追加 0.975】CMYK の JPEG (ブラウザーは Adobe の反転した CMYK とみなすので、PDFium で描く)
@@ -153,7 +158,8 @@ function plan(pg: TiffPage, fileLen: number, ccittPixels: number, colorPixels: n
   }
   const blocks = across * down;
   if (blocks > TIFF_PDF_BLOCKS || offsets.length < blocks || counts.length < blocks) return null;
-  if (comp === 7 && blocks !== 1) return null;   // JPEG は単一ストリップだけ
+  // 【変更 0.7971】JPEG もストリップ・タイルが複数のものを包む (0.7970 までは 1 つだけ。GDAL などが書く航空写真・オルソ画像の
+  // タイルの JPEG (YCbCr・表は JPEGTables) は自前で 1.2 億画素まで、それより大きいものは開けなかった)
   if (Math.ceil(bw * spp * bps / 8) * bh > TIFF_DECODE_BYTES) return null;
   // 【追加 0.857】全部のブロックを合わせた大きさでも見る。タイルの大きさは画像の大きさと突き合わせていないので、幅 1000 × 高さ 1 の画像に
   // 「幅 1 × 高さ 100 万」のタイルを指定した 8 KB の TIFF から、タイルごとに 1 MB を確保して 1 GB の PDF を主スレッドで組み立てていた
@@ -210,7 +216,8 @@ export function wrapTiffPage(buffer: ArrayBuffer, pageIndex: number, opts?: Tiff
   try { ({ pages, big } = tiffPages(buffer)); } catch { return null; }
   if (!pages.length) return null;
   const index = Math.max(0, Math.min(pages.length - 1, pageIndex | 0));
-  const pg = pages[index];
+  const full = pages[index];
+  const pg = (opts?.fitPx ? pickOverview(full, opts.fitPx, 0) : null) || full;   // 【追加 0.7971】
   const u8 = new Uint8Array(buffer);
   const pl = plan(pg, u8.length, opts?.ccittPixels || TIFF_PIXELS, opts?.colorPixels || TIFF_PIXELS);
   if (!pl) return null;
@@ -236,11 +243,25 @@ export function wrapTiffPage(buffer: ArrayBuffer, pageIndex: number, opts?: Tiff
   const o = opts?.orient ? orientMatrix(first(tags, 274, 1), W, H) : null;
   const swap = !!o && first(tags, 274, 1) >= 5;
   const outW = swap ? H : W, outH = swap ? W : H;
+  // 【追加 0.7971】JPEG はブロックごとに表を前に置いた JPEG にし、絵の大きさは JPEG のフレーム (SOF) の値を使う
+  // (libtiff は最後のストリップを残りの行数で書くが、行数を RowsPerStrip のまま書くものもある。はみ出した所は MediaBox の外)
+  const jpegs: { data: Uint8Array; w: number; h: number }[] = [];
+  if (pl.comp === 7) {
+    const tables: number[] | undefined = tags[347]?.length ? tags[347] : undefined;
+    for (let i = 0; i < blocks; i++) {
+      const data = tables ? jpegWithTables(tables, u8.subarray(pl.offsets[i], pl.offsets[i] + pl.counts[i])) : u8.subarray(pl.offsets[i], pl.offsets[i] + pl.counts[i]);
+      const fr = jpegFrame(data), sz = jpegSize(data);
+      // 8 ビットの非可逆で、成分の数が TIFF と合い、大きさがブロック以下のものだけ (ほかは自前に任せる)
+      if (!fr || !sz || fr.precision !== 8 || fr.lossless || fr.comps !== pl.spp || !(sz.w > 0 && sz.h > 0) || sz.w > pl.bw || sz.h > pl.bh) return null;
+      jpegs.push({ data, w: sz.w, h: sz.h });
+    }
+  }
   if (o) content += 'q ' + o.join(' ') + ' cm\n';
   for (let i = 0; i < blocks; i++) {
     const x0 = (i % pl.across) * pl.bw, y0 = ((i / pl.across) | 0) * pl.bh;
-    const h = pl.tiled ? pl.bh : Math.min(pl.bh, H - y0);
-    content += 'q ' + pl.bw + ' 0 0 ' + h + ' ' + x0 + ' ' + (H - y0 - h) + ' cm /I' + i + ' Do Q\n';
+    const h = jpegs.length ? jpegs[i].h : pl.tiled ? pl.bh : Math.min(pl.bh, H - y0);
+    const bw = jpegs.length ? jpegs[i].w : pl.bw;
+    content += 'q ' + bw + ' 0 0 ' + h + ' ' + x0 + ' ' + (H - y0 - h) + ' cm /I' + i + ' Do Q\n';
     names += '/I' + i + ' ' + (firstImg + i) + ' 0 R ';
   }
   if (o) content += 'Q\n';
@@ -252,8 +273,8 @@ export function wrapTiffPage(buffer: ArrayBuffer, pageIndex: number, opts?: Tiff
   obj(4, '<< /Length ' + content.length + ' >>\nstream\n', content, '\nendstream');
   for (let i = 0; i < blocks; i++) {
     const y0 = ((i / pl.across) | 0) * pl.bh;
-    const h = pl.tiled ? pl.bh : Math.min(pl.bh, H - y0);
-    let data: Uint8Array = u8.subarray(pl.offsets[i], pl.offsets[i] + pl.counts[i]);
+    const h = jpegs.length ? jpegs[i].h : pl.tiled ? pl.bh : Math.min(pl.bh, H - y0);
+    let data: Uint8Array = jpegs.length ? jpegs[i].data : u8.subarray(pl.offsets[i], pl.offsets[i] + pl.counts[i]);
     if (pl.comp === 5 && data.length > 1 && data[0] === 0 && (data[1] & 1)) return null;   // 古い形の LZW (ビットの順が逆)
     let filter = '', parms = '';
     const rowBytes = Math.ceil(pl.bw * pl.spp * pl.bps / 8);
@@ -284,7 +305,7 @@ export function wrapTiffPage(buffer: ArrayBuffer, pageIndex: number, opts?: Tiff
         data = copy;
       }
     }
-    obj(firstImg + i, '<< /Type /XObject /Subtype /Image /Width ' + pl.bw + ' /Height ' + h + ' /ColorSpace ' + colorSpace +
+    obj(firstImg + i, '<< /Type /XObject /Subtype /Image /Width ' + (jpegs.length ? jpegs[i].w : pl.bw) + ' /Height ' + h + ' /ColorSpace ' + colorSpace +
       ' /BitsPerComponent ' + pl.bps + pl.decode + (filter ? ' /Filter ' + filter : '') + (parms ? ' /DecodeParms ' + parms : '') +
       ' /Length ' + data.length + ' >>\nstream\n', data, '\nendstream');
   }
@@ -302,6 +323,7 @@ export function wrapTiffPage(buffer: ArrayBuffer, pageIndex: number, opts?: Tiff
     pdf, width: outW, height: outH, pageCount: pages.length, pageIndex: index, tags, big, icc: !!icc,
     comp: pl.comp, photometric: pl.photometric, bps: pl.bps, spp: pl.spp, ccitt,
     tiled: pl.tiled, blocks, rowsPerStrip: pl.tiled ? 0 : pl.bh, blockW: pl.bw, blockH: pl.bh,
+    fullWidth: swap ? full.height : full.width, fullHeight: swap ? full.width : full.height, overview: pg !== full,
   };
 }
 
