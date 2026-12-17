@@ -519,8 +519,10 @@ function indexValues(rootEl: Element, note: (kind: string, msg: string) => void)
     const deg: Record<string, number> = {};
     for (const [name, val, lat] of [['西側境界座標経度', w, false], ['東側境界座標経度', e, false], ['南側境界座標緯度', s, true], ['北側境界座標緯度', n, true]] as [string, string, boolean][]) {
       if (!val) continue;
+      // 【変更 0.6731】不明・該当なしのときに 9 を並べる書き方は、桁数を見る前に除く。発注者の要領には 8 桁の 99999999 と書くものがあり
+      //   (作者の見本の工事完成図書もこれ)、0.6521 までは「7 桁の数字ではありません」の注意を 4 つ出した
+      if (/^9+$/.test(val)) continue;
       if (!/^\d{7}$/.test(val)) { note('warn:coord', '<' + name + '> 「' + val + '」 が 7 桁の数字 (度 3 桁・分 2 桁・秒 2 桁) ではありません'); continue; }
-      if (/^9+$/.test(val)) continue;   // 不明のときに 9 を並べる書き方は見ない
       const d = +val.slice(0, 3), m = +val.slice(3, 5), sec = +val.slice(5, 7);
       if (m >= 60 || sec >= 60) { note('error:coord', '<' + name + '> 「' + val + '」 の分か秒が 60 以上です'); continue; }
       deg[name] = d + m / 60 + sec / 3600;
