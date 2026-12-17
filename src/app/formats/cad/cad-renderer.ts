@@ -512,6 +512,9 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     if (layout?.hasViewports()) {
       // renderPaperSpaceWithViewports() 相当
       for (const e of layout.entities()) expandAndPush(this._byLayerCache, e);
+      // 【追加 0.8361】図形・ブロックの範囲の覚えは、この用紙のビューポートで分け合う (ブロックの中の図形を見分けるので、ビューポートごとに求め直さない)
+      const ranges = CadRenderer.viewportRanges(doc.blocks(), ln => doc.layer(ln)?.lineTypeName || '');
+      const layersOf = CadRenderer.layerWalker(doc.blocks()), weigh = CadRenderer.drawWeigher(doc.blocks());
       for (const vp of layout.viewports()) {
         const xf = CoordinateTransform.forViewport(vp, NEUTRAL_BOUNDS, 0);
         const vpCache = Object.create(null);
@@ -526,8 +529,9 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
         //   用紙の座標へ写して持った。ビューポートが 3 つある 3D Gas station.dxf は 22 万図形・370 万頂点を作り、メモリーの片付け (GC) に 0.56 秒かかった。
         //   窓の外の図形は切り抜きで描かれないので、絵は変わらない (図形の数・レイヤの一覧・比べる・測る・探すは、用紙に見えている図形だけになる)
         //   多角形のビューポートは多角形で切る (clipViewport。枠の矩形の外へ出ることがある) ので、窓は多角形の囲み
-        const win = CadRenderer.viewportWindow(vp.clip && vp.clip.length >= 3 ? Bounds2D.ofPoints(vp.clip) : vp.paperBounds(), xf);
-        const inWin = CadRenderer.viewportKeep(win, doc.blocks(), ln => doc.layer(ln)?.lineTypeName || '');
+        const pbw = vp.clip && vp.clip.length >= 3 ? Bounds2D.ofPoints(vp.clip) : vp.paperBounds();
+        const win = CadRenderer.viewportWindow(pbw, xf);
+        const inWin = win ? ranges.keepIn(win) : () => true;
         const all = frz ? twisted.filter(e => !(e instanceof CadInsert && onFrozen(e))) : twisted;
         //   省いた図形のぶん、省かないときと同じになるよう 2 つを控える:
         //   ・レイヤは仕分け先に最初に出た順に描くので、省いた図形のレイヤも同じ順に先に並べる (違うレイヤの重なった線の上下)
@@ -536,8 +540,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
         const flags = all.map(inWin);
         const kept: CadEntity[] = [], order: string[] = [], gapProps = new Map<object, string[]>();
         if (flags.includes(false)) {
-          const layersOf = CadRenderer.layerWalker(doc.blocks()), seenLn = new Set<string>();
-          const weigh = CadRenderer.drawWeigher(doc.blocks());
+          const seenLn = new Set<string>();
           for (let i = 0; i < all.length; i++) if (!flags[i]) this._culledWeight = (this._culledWeight || 0) + weigh(all[i]);
           let pend: string[] | null = null;
           all.forEach((e, i) => {
@@ -555,7 +558,14 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
         } else for (const e of all) kept.push(e);
         // 【修正 0.4901】push(...all) に広げない。モデルの図形が約 12 万を超えると呼び出しの上限 (RangeError: Maximum call stack size exceeded) で
         //   用紙の図面も縮小画像も出なかった (0.4641 から。85 回目のコード全体レビュー、誤り・安定 1/2)
-        const transformed = CadRenderer.composeModelEntities(kept, xf, doc.blocks());
+        // 【追加 0.8361】ブロックの中の図形も、置いた先 (用紙の座標) が窓の外なら写さない。窓は viewportWindow と同じく枠の 2 % 外まで
+        let transformed: CadEntity[];
+        const pw = win && pbw ? new Bounds2D(pbw.minX - Math.abs(pbw.maxX - pbw.minX) * 0.02, pbw.minY - Math.abs(pbw.maxY - pbw.minY) * 0.02, pbw.maxX + Math.abs(pbw.maxX - pbw.minX) * 0.02, pbw.maxY + Math.abs(pbw.maxY - pbw.minY) * 0.02) : null;
+        if (pw) {
+          if (!flags.includes(false)) { const seenLn = new Set<string>(); for (const e of all) for (const ln of layersOf(e)) if (!seenLn.has(ln)) { seenLn.add(ln); order.push(ln); } }
+          DocumentPostProcessor.placedCull = CadRenderer.viewportPlacedCull(pw, ranges, gapProps, layersOf, e => { this._culledWeight = (this._culledWeight || 0) + weigh(e); });
+          try { transformed = CadRenderer.composeModelEntities(kept, xf, doc.blocks()); } finally { DocumentPostProcessor.placedCull = null; }
+        } else transformed = CadRenderer.composeModelEntities(kept, xf, doc.blocks());
         for (const ln of order) if (!frz || !frz.has(ln.toUpperCase())) vpCache[ln] = [];
         const cutNext = new Set<string>();
         for (const t of transformed) {
@@ -2039,18 +2049,33 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
    *  ブロックの範囲は入れ子をたどって 1 度だけ求める (覚えは呼ぶたびに作る) */
   static viewportKeep(win: Bounds2D | null, blocks: Record<string, CadBlock>, layerLt: (ln: string) => string = () => ''): (e: CadEntity) => boolean {
     if (!win) return () => true;
+    return CadRenderer.viewportRanges(blocks, layerLt).keepIn(win);
+  }
+  /** 【追加 0.8361】viewportKeep の中身 (図形 1 つ・ブロックの範囲の求め方) を、ブロックの中の図形を見分ける所 (viewportPlacedCull) と分け合う */
+  static viewportRanges(blocks: Record<string, CadBlock>, layerLt: (ln: string) => string = () => '') {
     const memo = new Map<string, Bounds2D | null>();   // null = 範囲を決められない (省かない)
     // own はブロックの名前から定義を引く (名前が Object の持ち物と重なっても誤らない)。lay は図形のレイヤ
     // (レイヤ 0 の図形は挿入したブロックのレイヤを受け継ぐ)。plain は線種が実線か
     const own = (n: string) => Object.prototype.hasOwnProperty.call(blocks, n) ? blocks[n] : undefined;
     const lay = (e: CadEntity, inh: string) => { const l = String(e.properties()?.layerName ?? ''); return l === '0' && inh && inh !== '0' ? inh : l; };
     const plain = (t: string) => { const u = String(t || '').trim().toUpperCase(); return u === '' || u === 'CONTINUOUS'; };
+    // 【追加 0.8361】線種の名前ごと・レイヤごとに「実線か」を 1 度だけ求める (ブロックの中の図形も 1 つずつ見るようになったので)
+    const ltSolid = new Map<string, boolean>(), layerSolid = new Map<string, boolean>();
+    const solidOf = (e: CadEntity, inh: string) => {
+      const lt = String(e.properties()?.lineTypeName ?? '');
+      let ok = ltSolid.get(lt);
+      if (ok === undefined) ltSolid.set(lt, ok = plain(lt));
+      if (ok || lt.trim().toUpperCase() !== 'BYLAYER') return ok;
+      const ln = lay(e, inh);
+      let ly = layerSolid.get(ln);
+      if (ly === undefined) layerSolid.set(ln, ly = plain(layerLt(ln)));
+      return ly;
+    };
     // 図形 1 つの範囲。決められないものは null (窓の外でも省かない)
     const leaf = (e: CadEntity, inh: string): Bounds2D | null => {
       // 破線の線・円弧は、続けて描く次の図形へ破線の位相を引き継ぐ (_paintLine の connects) ので、窓の外でも省かない
       if (e instanceof CadLine || e instanceof CadArc) {
-        const lt = String(e.properties()?.lineTypeName ?? '');
-        if (!plain(lt) && !(lt.trim().toUpperCase() === 'BYLAYER' && plain(layerLt(lay(e, inh))))) return null;
+        if (!solidOf(e, inh)) return null;
       }
       // 文字は小さくても 4 画素より小さく描かない (_minFontPx) ので、縮めると窓の外の文字が窓の中まで伸びる。範囲は倍率しだいで決められない
       if (e instanceof CadText || e instanceof CadMtext) return null;
@@ -2095,9 +2120,63 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
       const b = CadDocument.transformInsertBounds(ext, ins, blk, Math.cos(t), Math.sin(t));
       return CadDocument.finiteBounds(b) ? b : null;
     };
-    return (e: CadEntity) => {
+    // 図形 1 つの範囲の覚え。inh が効くのは線・円弧の線種だけなので、それ以外 (ふくらみを見るポリラインなど) を覚える
+    const leafMemo = new Map<CadEntity, Bounds2D | null>();
+    const leafM = (e: CadEntity, inh: string) => {
+      if (e instanceof CadLine || e instanceof CadArc) return leaf(e, inh);
+      let b = leafMemo.get(e);
+      if (b === undefined) leafMemo.set(e, b = leaf(e, inh));
+      return b;
+    };
+    const keepIn = (win: Bounds2D) => (e: CadEntity) => {
       const b = e instanceof CadInsert ? insertExt(e, '0', 1) : leaf(e, '0');
       return !b || (b.maxX >= win.minX && b.minX <= win.maxX && b.maxY >= win.minY && b.minY <= win.maxY);
+    };
+    return { keepIn, leaf: leafM, insertExt, lay };
+  }
+  /** 【追加 0.8361】用紙のビューポートで、モデルの図形を用紙へ写す (composeModelEntities) ときに、ブロックの中の図形も窓 (用紙の座標の pw) の外なら
+   *  写さない見分け (DocumentPostProcessor.placedCull)。0.8351 までは窓の外を省くのはモデルの図形 (いちばん上の並び) だけで、図面全体を 1 つの
+   *  ブロックにして置いた DWG・DXF (home floor plan: モデルの図形 13 個・展開して 11 万図形) は、窓の小さいビューポートでも 11 万図形を写した。
+   *  省いた所には、いちばん上の並びと同じく印の点 (gapProps) を置き、次の同じレイヤの図形で破線の続きを切る。続けて省いたものは 1 つの印にまとめる。
+   *  範囲を決められない図形 (文字・破線・寸法など) は今までどおり写す */
+  static viewportPlacedCull(pw: Bounds2D, rg: ReturnType<typeof CadRenderer.viewportRanges>, gapProps: Map<object, string[]>, layersOf: (e: CadEntity) => string[], onCull: (e: CadEntity) => void) {
+    let open: string[] | null = null;
+    // 置き方 1 つごとに、窓をブロックの座標へ戻した囲み (q) とレイヤ (inh) を 1 度だけ求める。ブロックの中の図形の範囲 (ブロックの座標) が q に
+    // 掛からなければ、置いた先でも窓に掛からない。置き方が潰れている (尺度 0) ・数でないときは見分けない (q = null)
+    let lastIns: CadInsert | null = null, inh = '', q: Bounds2D | null = null;
+    const prep = (ins: CadInsert, blk: CadBlock) => {
+      lastIns = ins; inh = rg.lay(ins, '0'); q = null;
+      const t = ins.rotation() * Math.PI / 180, c = Math.cos(t), sn = Math.sin(t), sx = ins.xScale(), sy = ins.yScale();
+      const P = ins.position(), B = blk.basePoint();
+      if (!(Math.abs(sx) > 0) || !(Math.abs(sy) > 0)) return;
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      for (const [X, Y] of [[pw.minX, pw.minY], [pw.maxX, pw.minY], [pw.minX, pw.maxY], [pw.maxX, pw.maxY]]) {
+        const dx = X - P.x, dy = Y - P.y;
+        const u = (dx * c + dy * sn) / sx + B.x, v = (-dx * sn + dy * c) / sy + B.y;
+        x0 = Math.min(x0, u); y0 = Math.min(y0, v); x1 = Math.max(x1, u); y1 = Math.max(y1, v);
+      }
+      if ([x0, y0, x1, y1].every(Number.isFinite)) q = new Bounds2D(x0, y0, x1, y1);
+    };
+    return {
+      cull(e: CadEntity, ins: CadInsert, blk: CadBlock): CadEntity | null | undefined {
+        let out: boolean;
+        if (e instanceof CadInsert) {
+          const b = rg.insertExt(e, '0', 1);
+          out = !!b && !(b.maxX >= pw.minX && b.minX <= pw.maxX && b.maxY >= pw.minY && b.minY <= pw.maxY);
+        } else {
+          if (ins !== lastIns) prep(ins, blk);
+          const b = q ? rg.leaf(e, inh) : null;
+          out = !!b && !(b.maxX >= q!.minX && b.minX <= q!.maxX && b.maxY >= q!.minY && b.minY <= q!.maxY);
+        }
+        if (!out) { open = null; return undefined; }
+        onCull(e);
+        const ls = e instanceof CadInsert ? layersOf(e) : [rg.lay(e, inh)];
+        if (open) { open.push(...ls); return null; }
+        const gp = EntityProperties.of('0', '\u0000qd-gap', '#000000', 'CONTINUOUS', 0.25);
+        gapProps.set(gp, open = ls.slice());
+        return new CadPoint(new Point2D(0, 0), gp);
+      },
+      seen() { open = null; },
     };
   }
   static composeModelEntities(entities: CadEntity[], xf: CoordinateTransform, blocksMap: Record<string, CadBlock>) {

@@ -18,6 +18,11 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
   static _textUnmirrored = false;
   static owners: WeakMap<CadEntity, string[]> | null = null;   // 【追加 0.974】SXF: 入れ子の配置で展開した図形ごとに、配置のレイヤを控える (描く側が使う)   // 【追加 0.974】用紙に固定する SXF の記号を置いている最中 (下の emit)
   static clips: WeakMap<CadEntity, Point2D[][]> = new WeakMap();
+  /** 【追加 0.8361】置いた先の座標で窓の外の図形を写さない見分け (用紙のビューポートで使う。ふだんは null)。cull が undefined なら写す、
+   *  null なら写さない、図形 (印) を返したらその印を代わりに置く。seen は「見分けずに写した図形がある」を知らせる。
+   *  入れ子の挿入を 1 つの挿入にまとめた (置いた先の座標になった) 所だけで見分ける (縦横の尺度が違う親の中・SXF の固定の記号の中は見分けない) */
+  static placedCull: { cull(e: CadEntity, ins: CadInsert, blk: CadBlock): CadEntity | null | undefined; seen(): void } | null = null;
+  static _placedOff = 0;
   // 【追加 0.3436】反転した切り抜き (境界の内を消して外を残す) の多角形。clips の中の多角形のうち、これに入っているものは外を残す
   static invClips: WeakSet<Point2D[]> = new WeakSet();
   static mapClip(poly: Point2D[], f: (q: Point2D) => Point2D): Point2D[] {
@@ -636,7 +641,10 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
     // 寸法の点だけを動かし、描く側は *D の中身をブロックを定義した位置のまま描いたので、動かしたり回したりして挿入したブロックの中の
     // 寸法が元の場所に出た (ezdxf の dimension_in_block.dxf)。*D の中の寸法は今までどおり (描く側が点から描く)
     const dimHost = /^\*D/i.test(block.name());
+    // 【追加 0.8361】置いた先の座標で窓の外の図形を写さない (placedCull)。深さ 0 (呼ぶ側の図形の並び) は呼ぶ側が見分け済み
+    const pc = depth > 0 && !this._placedOff && !this._inFix ? this.placedCull : null;
     for (const e0 of block.entities()) {
+      if (depth === 0 && this.placedCull) this.placedCull.seen();
       const db = !dimHost && e0 instanceof CadDimension && e0.blockName() && ownEntry(blocks, e0.blockName()) ? blocks[e0.blockName()] : null;
       const e = db ? new CadInsert((e0 as CadDimension).blockName(), db.basePoint(), 1, 1, 0, e0._props) : e0;
       if (e instanceof CadInsert && ownEntry(blocks, e.blockName())) {   // 【変更 0.857】自分の持ち物だけ
@@ -647,7 +655,12 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
           const child = new CadInsert(e.blockName(), e.position(), e.xScale(), e.yScale(), e.rotation(), resolveByBlock(e._props));
           if (e.clip) { child.clip = e.clip; if (e.clipInv) child.clipInv = true; }   // 【追加 0.1185】(反転 0.3436)
           const pl = DocumentPostProcessor.placements;
-          for (const x of this.transformInsertEntities(child, blocks[e.blockName()], blocks, depth + 1, nextVisited)) {
+          // 【追加 0.8361】子はこのブロックの座標で展開する (置いた先の座標でない) ので、中では窓で見分けない
+          pc?.seen();
+          let xs: CadEntity[];
+          this._placedOff++;
+          try { xs = this.transformInsertEntities(child, blocks[e.blockName()], blocks, depth + 1, nextVisited); } finally { this._placedOff--; }
+          for (const x of xs) {
             const n0 = result.length;
             emit(x);
             if (pl) for (let i = n0; i < result.length; i++) { const a = pl.get(x) || []; pl.set(result[i], a.concat([child])); }
@@ -659,6 +672,7 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
           const pl = DocumentPostProcessor.placements;   // 【追加 0.1100】
           const child = new CadInsert(e.blockName(), CadDocument.transformPt(e.position(), block.basePoint().x, block.basePoint().y, insert.xScale(), insert.yScale(), cos, sin, insert.position().x, insert.position().y), e.xScale() * insert.xScale(), e.yScale() * insert.yScale(), (insert.xScale() * insert.yScale() < 0 ? insert.rotation() - e.rotation() : e.rotation() + insert.rotation()), resolveByBlock(e._props));
           if (e.clip) { child.clip = e.clip; if (e.clipInv) child.clipInv = true; }   // 【追加 0.1185】ブロックの座標の境界は、合わせた置き方でそのまま使える (反転 0.3436)
+          if (pc) { const r = pc.cull(child, child, blocks[e.blockName()]); if (r !== undefined) { if (r) result.push(r); continue; } }   // 【追加 0.8361】
           for (const x of this.transformInsertEntities(child, blocks[e.blockName()], blocks, depth + 1, nextVisited)) {
             if (own) { const a = own.get(x); if (a) a.push(ol); else own.set(x, [ol]); }
             if (pl) { const a = pl.get(x); if (a) a.push(child); else pl.set(x, [child]); }
@@ -666,6 +680,10 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
           }
         }
       } else {
+        if (pc && e instanceof CadEntity) {   // 【追加 0.8361】SXF の固定の記号は見分けない (置く先が別)
+          if (e._props?.fixAt) pc.seen();
+          else { const r = pc.cull(e, insert, block); if (r !== undefined) { if (r) result.push(r); continue; } }
+        }
         const n0 = result.length;
         emit(e);
         const ec = this.clips.get(e);   // 【追加 0.1185】既に切り抜きの付いた図形 (ビューの傾き・ビューポートへ置き直すとき) は境界も同じく置く
