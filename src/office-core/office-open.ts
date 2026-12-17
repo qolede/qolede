@@ -7,6 +7,7 @@ import { decodeXmlBytes } from '../common/text-encoding';   // 【変更 0.1563�
 import { looksFlatOdf, odfKindOfZip, odfUnsupported, readFlatOds, readOdsZip, readOdfMeta } from './ods';   // 【追加 0.614】
 import { flatOpcKindOf, flatOpcToZip, isMspdi, officeXmlKindOf } from './flat-opc';
 import { odfLibFormat, odfLibNumFmtZip } from './odf-lib-numfmt';   // 【追加 0.3491】
+import { odfDecryptZip, odfEncryptionOf } from './odf-crypt';   // 【追加 0.7551】合言葉つきの OpenDocument
 import { flatOdfToZip, looksFlatOdfBytes, odfStandInKind, odfStandInZip } from './flat-odf';   // 【追加 0.3381】【変更 0.3382】odfStandIn*   // 【追加 0.1136】【変更 0.1137】officeXmlKindOf
 import { isSpreadsheetMl, readSpreadsheetMl } from './xmlss';   // 【追加 0.1137】
 import { wordMlToZip } from './wordml';   // 【追加 0.1138】
@@ -85,6 +86,8 @@ function looksScrambled(b: Uint8Array): boolean {
   for (const c of count) if (c) h -= c / n * Math.log2(c / n);
   return h > 7.9;
 }
+/** 【追加 0.7551】合言葉つきの OpenDocument を、合言葉なしで開こうとしたときの知らせ */
+export const ODF_LOCKED_MSG = 'この文書は合言葉 (パスワード) で保護 (暗号化) されています。開くには合言葉が要ります。';
 // Office 系のファイルを開く入口。頭の印 (ZIP・CFB・RTF など) と拡張子で形式を見分け、
 // それぞれの読み取りに渡して、表示に使う共通の形 (word・sheet・slides など) で返す
 export async function openOfficeFile(file: File, buf0?: ArrayBuffer | null) {
@@ -108,6 +111,9 @@ export async function openOfficeFile(file: File, buf0?: ArrayBuffer | null) {
       // 【追加 0.614】OpenDocument の表計算 (.ods・.ots)。【追加 0.684】文書 (.odt・.ott)。odp はまだ読まない
       const odf = await odfKindOfZip(z);
       if (odf) {
+        // 【追加 0.7551】合言葉つき (manifest に暗号の記録がある) のものは、ここでは読まない。0.7550 までは暗号のままの content.xml を読み、
+        // 「XML として壊れています」と出た。画面の表示 (formats/office/office-view) は合言葉を聞いて解いてから、ここに渡す
+        if (z.has('META-INF/manifest.xml') && /encryption-data/.test(await z.text('META-INF/manifest.xml') || '')) throw new OfficeError(ODF_LOCKED_MSG);
         if (odf === 'odt' || odf === 'odm') return odtDoc(odf, await readOdtZip(z, urls), urls, destroy);   // 【変更 0.856】マスター文書 (odm) も同じ読み
         if (odf === 'odp' || odf === 'odg' || odf === 'odi') return odpDoc(odf, await readOdpZip(z, urls), destroy);
         if (odf === 'odf') {   // 【追加 0.855】数式
@@ -546,4 +552,4 @@ export function textTable(text: string, opts?: { delimiter?: string | null; name
   doc.delimiter = delim;
   return doc;
 }
-export const OfficeCore = { open: openOfficeFile, sniff: sniffOfficeFile, oleProps, textTable, parseDelimited, OfficeError, NumFmt, flatOpcToZip, flatOpcKindOf, officeXmlKindOf, wordMlToZip, flatOdfToZip, looksFlatOdfBytes, odfStandInKind, odfStandInZip, odfLibNumFmtZip, odfLibFormat };   // 【変更 0.3491】odfLibNumFmtZip・odfLibFormat   // 【変更 0.3381】flatOdfToZip・looksFlatOdfBytes。【変更 0.3382】odfStandInKind・odfStandInZip。【修正 0.3451】0.3411 で消えていたのを戻した   // 【変更 0.1136】flatOpcToZip・flatOpcKindOf。【変更 0.1137】officeXmlKindOf。【変更 0.1138】wordMlToZip   // 【変更 0.183】parseDelimited (文字の縮小画像の表)。【変更 0.296】即時実行関数の戻り値だったもの
+export const OfficeCore = { open: openOfficeFile, sniff: sniffOfficeFile, oleProps, textTable, parseDelimited, OfficeError, NumFmt, flatOpcToZip, flatOpcKindOf, officeXmlKindOf, wordMlToZip, flatOdfToZip, looksFlatOdfBytes, odfStandInKind, odfStandInZip, odfLibNumFmtZip, odfLibFormat, odfEncryptionOf, odfDecryptZip, ODF_LOCKED_MSG };   // 【変更 0.7551】odfEncryptionOf・odfDecryptZip・ODF_LOCKED_MSG   // 【変更 0.3491】odfLibNumFmtZip・odfLibFormat   // 【変更 0.3381】flatOdfToZip・looksFlatOdfBytes。【変更 0.3382】odfStandInKind・odfStandInZip。【修正 0.3451】0.3411 で消えていたのを戻した   // 【変更 0.1136】flatOpcToZip・flatOpcKindOf。【変更 0.1137】officeXmlKindOf。【変更 0.1138】wordMlToZip   // 【変更 0.183】parseDelimited (文字の縮小画像の表)。【変更 0.296】即時実行関数の戻り値だったもの

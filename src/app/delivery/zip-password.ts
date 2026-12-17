@@ -7,6 +7,7 @@
 // =================================================================================================
 import { ZipReader } from '../../common/zip';
 import type { ZipEntry } from '../../common/zip';
+import { promptPassword } from '../shell/password-prompt';   // 【変更 0.7551】聞く画面は shell/password-prompt に移した (合言葉つきの OpenDocument と共用)
 
 const TRIES = 3;
 
@@ -15,54 +16,12 @@ export function encryptedProbe(entries: ZipEntry[]): ZipEntry | null {
   return entries.find(e => e.encrypted && !/[\\/]$/.test(e.name) && (e.method !== 99 || !!e.aes)) || null;
 }
 
-/** 合言葉を聞く画面 (dialog)。入れた文字か、やめたら null */
-function promptPassword(title: string, message: string): Promise<string | null> {
-  return new Promise(resolve => {
-    const dlg = document.createElement('dialog');
-    dlg.className = 'qd-pw-dialog';
-    dlg.setAttribute('aria-label', title);
-    const form = document.createElement('form');
-    form.method = 'dialog';
-    const h = document.createElement('div');
-    h.className = 'qd-pw-title';
-    h.textContent = title;
-    const p = document.createElement('p');
-    p.textContent = message;
-    const input = document.createElement('input');
-    input.type = 'password';
-    input.autocomplete = 'off';
-    input.spellcheck = false;
-    input.setAttribute('aria-label', '合言葉 (パスワード)');
-    const bar = document.createElement('div');
-    bar.className = 'qd-pw-bar';
-    const ok = document.createElement('button');
-    ok.type = 'submit'; ok.value = 'ok'; ok.textContent = '開く';
-    const skip = document.createElement('button');
-    skip.type = 'submit'; skip.value = 'skip'; skip.textContent = '合言葉なしで続ける';
-    skip.title = '暗号化した中身は開かずに、ほかのファイルを開きます';
-    bar.append(ok, skip);
-    form.append(h, p, input, bar);
-    dlg.appendChild(form);
-    // 画面の共通キー (送り・拡大など) に渡さない
-    dlg.addEventListener('keydown', e => e.stopPropagation());
-    dlg.addEventListener('close', () => {
-      const v = dlg.returnValue === 'ok' ? input.value : null;
-      input.value = '';
-      dlg.remove();
-      resolve(v);
-    });
-    document.body.appendChild(dlg);
-    dlg.showModal();
-    input.focus();
-  });
-}
-
 /**
  * 暗号化した中身があれば合言葉を聞き、合うものを返す。暗号化した中身が無い・やめた・3 回とも違ったときは null
  * (null でも展開は続ける。暗号化した中身だけ開かない)
  */
 export async function askZipPassword(zip: Blob, entries: ZipEntry[], label: string,
-  ask: (title: string, message: string) => Promise<string | null> = promptPassword): Promise<string | null> {
+  ask: (title: string, message: string) => Promise<string | null> = (t, m) => promptPassword(t, m)): Promise<string | null> {
   const probe = encryptedProbe(entries);
   if (!probe) return null;
   const n = entries.filter(e => e.encrypted).length;
