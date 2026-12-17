@@ -629,8 +629,13 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
       }
     }
     cut(codes.length, true);
+    // 【追加 0.8481】知らない名前の節 (壊れて ENT{TIES になった ENTITIES など) は読まないので、そう知らせる。0.8471 までは黙って捨て、
+    // 節の名前の 1 字が壊れただけの図面が「図形が 1 つもありません (空の図面か…)」と出て、どこが悪いか分からなかった
+    for (const n of Object.keys(sections)) if (!DxfReader.SECTION_NAMES.has(n)) ParseWarn.skip('DxfReader', new Error('知らない名前の節 ' + JSON.stringify(n.slice(0, 40)) + ' (' + sections[n].length + ' 組) は読んでいません'));
     return sections;
   }
+  /** 【追加 0.8481】DXF の節の名前 (R12〜2018 の DXF Reference。ACDSDATA は 2013 から) */
+  static SECTION_NAMES = new Set(['HEADER', 'CLASSES', 'TABLES', 'BLOCKS', 'ENTITIES', 'OBJECTS', 'THUMBNAILIMAGE', 'ACDSDATA']);
   // -------------------------------------------------------------------------------------------------
   static parseHeader(codes: DxfCode[]) {
     const vars: Record<string, string> = {};

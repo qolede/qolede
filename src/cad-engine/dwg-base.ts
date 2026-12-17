@@ -151,7 +151,8 @@ export class BaseDwgParser {
     ParseProgress.report(0.1);   // 【追加 0.3961】大きな DWG の待ちの表示に、おおまかな段階の割合を出す (区画を戻す・部分図・図形)
     const blocks = this.parseBlocks();
     ParseProgress.report(0.4);
-    const entities = this.parseModelSpaceEntities();
+    let entities = this.parseModelSpaceEntities();
+    if (!entities.length) entities = this._salvageModelSpace();   // 【追加 0.8481】モデル空間の一覧が壊れていれば、オブジェクトの表から拾う
     ParseProgress.report(0.9);
     const drawOrder = this.applySortents(entities, blocks);   // 【追加 0.1184】描く順
     this.applyXclips(entities, blocks);   // 【追加 0.1185】ブロックの切り抜き
@@ -585,6 +586,27 @@ export class BaseDwgParser {
       } catch (e) { ParseWarn.skip(this.parserName + ".parseBlocks (ブロック 1 つ)", e); }
     } catch (e) { ParseWarn.skip(this.parserName + ".parseBlocks", e); }
     return blocks;
+  }
+  /**
+   * 【追加 0.8481】モデル空間の図形が 1 つも読めなかったとき (モデル空間のブロックの記録・図形の鎖が壊れている)、オブジェクトの表のすべてを見て、
+   * 描ける種類で「モデル空間の図形」の印 (共通の頭の entmode = 2) の付いたものを拾う。0.8471 までは、壊れたページ 1 つ・壊れた記録 1 つで
+   * モデル空間への道が切れると、図形が残っていても「表示できる図形がありません」だった (DWG の 20〜40 バイトを壊して確かめた)。
+   * 本当に空の図面では何も拾わないので結果は同じ。並びは表の順 (元の描く順と違うことがある) なので、そう知らせる
+   */
+  _salvageModelSpace(): CadEntity[] {
+    const ents: CadEntity[] = [];
+    if (!this.objectsData || !this.objectMap) return ents;
+    for (const [h, off] of this.objectMap.entries()) {
+      if (ents.length >= CAD_EXPAND_DOC_ENTITIES) break;
+      if (!(off >= 0 && off < this.objectsData.length)) continue;
+      try {
+        if (!BaseDwgParser.DRAWN.has(this.getObjectReaderAndType(off).type)) continue;
+        if (this._openEntity(off).mode !== 2) continue;
+      } catch { continue; }
+      try { BaseDwgParser.collectEntity(ents, this.parseEntity(h)); } catch (e) { ParseWarn.skip((this.parserName || 'BaseDwgParser') + '._salvageModelSpace', e); }
+    }
+    if (ents.length) ParseWarn.skip((this.parserName || 'BaseDwgParser') + '.parseModelSpaceEntities', new FormatError('モデル空間の図形の一覧が壊れているため、オブジェクトの表から図形を ' + ents.length + ' 個拾って描きました (描く順は元と違うことがあります)'));
+    return ents;
   }
   /** R2004 から: モデル空間の図形を読む */
   parseModelSpaceEntities() {
