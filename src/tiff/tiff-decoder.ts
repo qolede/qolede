@@ -63,21 +63,10 @@ function decodeCCITT(u8: Uint8Array, width: number, height: number, mode: number
 }
 
 // ---- PackBits -------------------------------------------------------------------
+// 【変更 0.6342】展開は rust/kernels (WebAssembly) の packbits で行う (0.6341 までの TypeScript をそのまま写した。128 は何もしない、
+//   入力が途中で終わった所は 0 のまま)。TS より約 2 倍速い (reports/WASM化の再検討3_6341.md)
 function decodePackBits(u8: Uint8Array, expected: number) {
-  const out = new Uint8Array(expected);
-  let o = 0, i = 0;
-  while (i < u8.length && o < expected) {
-    const n = u8[i++];
-    if (n < 128) {
-      const c = n + 1;
-      for (let k = 0; k < c && o < expected && i < u8.length; k++) out[o++] = u8[i++];
-    } else if (n > 128) {
-      const c2 = 257 - n;
-      const v = u8[i++];
-      for (let k2 = 0; k2 < c2 && o < expected; k2++) out[o++] = v;
-    } // n === 128 は no-op
-  }
-  return out;
+  return withKernels((k, put) => { const d = put(u8); k.packbits(d.ptr, d.len, expected); return takeResult(k); });
 }
 
 // ---- LZW (TIFF 版: MSB first, early change) --------------------------------------
@@ -424,33 +413,15 @@ function sampleReader(bytes: Uint8Array, bps: number, le: boolean): (i: number) 
 // 灰色や RGB (Deflate・LZW + Predictor 2) で、右へ行くほど値が崩れていた。
 // 16・32 ビットは 1 サンプルを複数バイトで持つので、ファイルのバイト順 (le) で
 // 値に組み立ててから足し、同じ順で書き戻す。桁あふれは切り捨てる (仕様どおり)。
+// 【変更 0.6342】戻すのは rust/kernels (WebAssembly) の predictor2 で行う (0.6341 までの TypeScript をそのまま写した。bytes をその場で書き換える
+//   のも同じ)。8・16・32・64 ビット以外は何もしない (それ以外は predictorOdd)。TS より約 1.5 倍速い (reports/WASM化の再検討3_6341.md)
 function applyPredictor(bytes: Uint8Array, predictor: number, width: number, spp: number, bps: number, le: boolean) {
-  if (predictor !== 2) return bytes;
-  if (bps === 8) {
-    for (let y = 0, rowLen = width * spp; y * rowLen < bytes.length; y++) {
-      const base = y * rowLen;
-      for (let x = spp; x < rowLen; x++) {
-        if (base + x >= bytes.length) break;
-        bytes[base + x] = (bytes[base + x] + bytes[base + x - spp]) & 0xff;
-      }
-    }
-  } else if (bps === 16 || bps === 32 || bps === 64) {   // 【変更 0.766】64 ビット (浮動小数点の Predictor 2) も
-    const nb = bps / 8;
-    const rowSamples = width * spp;
-    const rowBytes = rowSamples * nb;
-    const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-    for (let y2 = 0; y2 * rowBytes < bytes.length; y2++) {
-      const base2 = y2 * rowBytes;
-      for (let x2 = spp; x2 < rowSamples; x2++) {
-        const at = base2 + x2 * nb;
-        if (at + nb > bytes.length) break;
-        const prev = at - spp * nb;
-        if (nb === 2) dv.setUint16(at, (dv.getUint16(at, le) + dv.getUint16(prev, le)) & 0xffff, le);
-        else if (nb === 4) dv.setUint32(at, (dv.getUint32(at, le) + dv.getUint32(prev, le)) >>> 0, le);
-        else dv.setBigUint64(at, BigInt.asUintN(64, dv.getBigUint64(at, le) + dv.getBigUint64(prev, le)), le);
-      }
-    }
-  }
+  if (predictor !== 2 || !(bps === 8 || bps === 16 || bps === 32 || bps === 64) || !bytes.length) return bytes;
+  withKernels((k, put) => {
+    const d = put(bytes);
+    k.predictor2(d.ptr, d.len, width, spp, bps, le ? 1 : 0);
+    bytes.set(new Uint8Array(k.memory.buffer, d.ptr, d.len));
+  });
   return bytes;
 }
 
@@ -1645,7 +1616,7 @@ export const TiffDecoder = {
   decode: decode,
   pageCount: (buffer: ArrayBuffer) => listPages(buffer).length,
   // テスト用に内部関数も公開する
-  _internal: { decodeCCITT: decodeCCITT, decodeLZW: decodeLZW, decodePackBits: decodePackBits, inflate: inflate, jpegSize: jpegSize, decodeThunder: decodeThunder, decodeNext: decodeNext, jpegFrame: jpegFrame, jpegWithAdobe: jpegWithAdobe, ojpegHeader: ojpegHeader }   // 【変更 0.975】試験のため
+  _internal: { decodeCCITT: decodeCCITT, decodeLZW: decodeLZW, decodePackBits: decodePackBits, inflate: inflate, jpegSize: jpegSize, decodeThunder: decodeThunder, decodeNext: decodeNext, jpegFrame: jpegFrame, jpegWithAdobe: jpegWithAdobe, ojpegHeader: ojpegHeader, applyPredictor: applyPredictor }   // 【変更 0.975】試験のため (applyPredictor は 0.6342)
 };
 // 【追加 0.685】PDFium で描く経路 (tiff-pdf.ts・本体の formats/image/tiff-queue) が、ページの一覧と諸元をこのデコーダーと同じものにするために使う
 export { listPages, pageInfo };
