@@ -19,6 +19,7 @@ export interface DocProps { title?: string; subject?: string; creator?: string; 
   keywords?: string; description?: string; category?: string; revision?: string; lastPrinted?: Date; company?: string; manager?: string; totalTime?: number;
   custom?: [string, string][]; }
 
+// 複合文書 (Office 97-2003 の器、CFB) を読む: 見出し・セクタの鎖 (FAT・ミニ FAT)・ディレクトリを読み、名前でストリームを取り出す口と文書の概要を返す
 export function readCfb(buffer: ArrayBuffer): Cfb {
   const u8 = new Uint8Array(buffer);
   const dv = new DataView(buffer);
@@ -189,6 +190,7 @@ export function readCfb(buffer: ArrayBuffer): Cfb {
       }
       return list.map(e => e.name);
     },
+    // 名前の道筋 (大文字・小文字は見ない) でディレクトリの項目を引く。途中で見つからなければ null
     at(...names: string[]) {
       let list = kidsOf(root.child), e: CfbEntry | null | undefined = null;
       for (const n of names) {

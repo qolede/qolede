@@ -89,6 +89,7 @@ export interface XlWorkbook {
 export interface XlRichText { text: string; runs?: XlRun[]; }
 /** 書式の表 (readXlsxStyles の結果。indexed はブックの色番号表) */
 export interface XlStyles { xfs: XlXf[]; defaultFont: { name: string; sz: number }; indexed: (string | null)[] | null; }
+// セルの番地 (A1・$B$2) を 0 から数える行と列にする
 function decodeRef(ref: string) {
   let i = 0, c = 0;
   const s = String(ref).toUpperCase();
@@ -118,6 +119,7 @@ export function colName(c: number) {
   return s;
 }
 
+// 書体の要素 (font・rPr) を読む
 function xlFont(el: Element | null, theme: OfficeTheme | null, indexed: (string | null)[] | null) {
   const f: XlFont = { name: null, sz: null, b: false, i: false, u: null, strike: false, color: null, va: null };
   if (!el) return f;
@@ -136,6 +138,7 @@ function xlFont(el: Element | null, theme: OfficeTheme | null, indexed: (string 
   return f;
 }
 
+// Excel のブック (xlsx・xlsm) を読む。workbook.xml・書式・共有文字列・テーマを読み、シートの一覧を作る (シートの中身は readXlsxSheet)
 export async function readXlsx(z: OfficeZip, info: { urls: OfficeUrls }): Promise<XlWorkbook> {
   const rootRels = await readRels(z, '');
   const off = relOfType(rootRels, 'officeDocument');
@@ -332,6 +335,7 @@ const XML_ENT: Record<string, string> = { lt: '<', gt: '>', amp: '&', quot: '"',
 // 【追加 0.5221】XML に書けない字 (制御文字・FFFE・FFFF) がそのまま入っていれば DOMParser が誤りにするので、文字のまま読まない
 // (0.5181・0.5201 は読んで値にした。対になっていないサロゲートは TextDecoder で読んだ文字には現れないので見ない)
 const XML_BAD_CHAR = /[\x00-\x08\x0B\x0C\x0E-\x1F\uFFFE\uFFFF]/;
+// XML の文字の逃がし表記 (&amp; など・&#…;) を戻す。XML に使えない字があれば null
 function xmlUnescape(raw: string): string | null {
   if (XML_BAD_CHAR.test(raw)) return null;
   const t = raw.indexOf('\r') >= 0 ? raw.replace(/\r\n?/g, '\n') : raw;
@@ -362,6 +366,7 @@ const SCAN_TAG = /<(\/?)([A-Za-z_][\w.-]*)((?:\s+[A-Za-z_][\w.:-]*\s*=\s*(?:"[^"
 const SCAN_WS = /^[ \t\r\n]*$/;
 /** 試験で DOMParser の読み方と比べるための切り替え (いつもは true) */
 export const XlsxScan = { on: true };
+// シートの行の並び (sheetData) を、DOM にせず文字のまま読む速い道。形が思ったものでなければ null (DOM で読む)
 export function scanSheetRows(body: string): XlScanRow[] | null {
   const rows: XlScanRow[] = [];
   let pos = 0, depth = 0;   // 0: 行の外、1: 行、2: セル、3: <is>
@@ -461,6 +466,7 @@ export function scanSheetRows(body: string): XlScanRow[] | null {
   }
   return depth === 0 ? rows : null;
 }
+// シート 1 枚 (worksheet) を読む。大きなシートは行の並びを塊に分けて読み、列の幅・結合・リンク・図・条件付き書式も集める
 export async function readXlsxSheet(z: OfficeZip, part: string, sst: XlRichText[], theme: OfficeTheme, styles: XlStyles, media: OfficeMedia, date1904: boolean): Promise<XlSheet> {
   // 【変更 0.904】大きなシートは、行の並び (sheetData) を塊に分けて解析する (0.877 のレビューの P6)。0.902 まではシートの XML を丸ごと 1 回で
   // DOM にしたので、100 万セル (XML 約 45 MB) で画面が 10 秒固まり、メモリーが約 760 MB 増えた。塊ごとに解析 → 行を読む → 手を離す、を

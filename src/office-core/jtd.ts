@@ -48,6 +48,7 @@ const CELL_CLASS = 0x0030;   // 【追加 0.249】表のセル区切りのレコ
 const space = (c: number) => (c >= 9 && c <= 13) || (c >= 0x1c && c <= 0x20) || c === 0x1680 || (c >= 0x2000 && c <= 0x2006) ||
   (c >= 0x2008 && c <= 0x200a) || [0x2028, 0x2029, 0x205f, 0x3000].includes(c);
 const blank = (s: string) => [...s].every(ch => space(ch.codePointAt(0) ?? 0));
+// UTF-16 の i 番目の字 (サロゲートの組なら 2 単位) と、その単位の数。使えない符号は「�」
 function charAt(u: ArrayLike<number>, i: number): [string, number] {
   const c = u[i], n = u[i + 1];
   if (c >= 0xd800 && c <= 0xdbff && n >= 0xdc00 && n <= 0xdfff) return [String.fromCharCode(c, n), 2];
@@ -540,6 +541,7 @@ function gciSvg(b: Uint8Array): JtdVector | null {
   return { format: 'gci', width: W, height: H, texts, unsupportedRecords: [], approximate: true,
     svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">${parts.join('')}</svg>` };
 }
+// 一太郎の文書に埋め込んだ DIB (先頭が「DIB\0」) を画像にする。形が合わないか大きすぎれば null
 function embeddedDib(b: Uint8Array): JtdImage | null {
   if (!b || b.length < 72 || !equal(b, 0, [0x44, 0x49, 0x42, 0])) return null;
   const v = new DataView(b.buffer, b.byteOffset, b.length);
@@ -678,6 +680,7 @@ function linkAnchors(info: Uint8Array | null, frame: Uint8Array | null, images: 
 // 文書の文字列は esc で文字としてだけ SVG に入れる。合わないものは null
 // 【変更 0.1635】esc は gciSvg の前 (一太郎の図を SVG にする所が 2 つとも使う) に移した
 const bytes = (x: Uint8Array | ArrayBuffer) => x instanceof Uint8Array ? x : new Uint8Array(x);
+// 一太郎の文書に埋め込んだ「METAFILE」の包みの中の WMF を取り出し、図にする。形が合わなければ null
 function parseEmbeddedPress(input: Uint8Array | ArrayBuffer): JtdVector | null {
   const b=bytes(input);if(b.length<218 || b.length>METAFILE_EMF_WRAP_BYTES || !match(b,0,'METAFILE'))return null;
   const v=new DataView(b.buffer,b.byteOffset,b.length),u=(p: number)=>v.getUint32(p,true);

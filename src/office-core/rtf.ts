@@ -81,6 +81,8 @@ const SYMBOL: Record<string, string> = {
 };
 const BORDER_TYPE: Record<string, number> = { brdrnone: 0, brdrnil: 0, brdrtbl: 0, brdrdb: 3, brdrtriple: 3, brdrthtnsg: 3, brdrtnthsg: 3 };
 
+// RTF を読み、Word と同じ形の文書 (DocModel) にする。字の並びを 1 度だけたどり、
+// 書体・色・段落と文字の書式・表・図・脚注・ヘッダーとフッター・文書の情報を集める
 export function readRtf(u8: Uint8Array, urls: OfficeUrls): DocModel & { info: DocProps; stats: Record<string, number> } {
   const n = u8.length;
   // ---- 文書全体の値 ----

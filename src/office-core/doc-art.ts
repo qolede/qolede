@@ -16,6 +16,7 @@ import type { DocImg } from './word-model';
 export const docArtBlips = new WeakMap<DocImg, Uint8Array>();
 
 interface Rec { inst: number; type: number; body: number; end: number; }
+// OfficeArt の記録 (見出し 8 バイト: 版と番号・種類・長さ) を s から e まで順に取り出す
 function* recs(dv: DataView, s: number, e: number): Generator<Rec> {
   while (s + 8 <= e) {   // 1 回に 8 バイト以上進むので必ず終わる
     const vi = dv.getUint16(s, true), type = dv.getUint16(s + 2, true), len = dv.getUint32(s + 4, true);

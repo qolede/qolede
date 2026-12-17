@@ -49,6 +49,7 @@ type Grid = (string | number | null)[][];
 // desc を「元の範囲 → 控えの表の位置」の対応にして引く
 interface GridInfo { g: Grid; desc: Map<string, { r: number; c: number }>; }
 const normRange = (s: string) => s.replace(/\$/g, '').replace(/'/g, '').trim();
+// OpenDocument のグラフの中の表 (table:table) を、行と列の値の並びと、範囲の名前 → 位置の表にする
 function readGrid(t: Element | null): GridInfo {
   const g: Grid = [];
   const desc = new Map<string, { r: number; c: number }>();

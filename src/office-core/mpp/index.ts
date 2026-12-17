@@ -14,6 +14,7 @@ import type { PDoc } from './model';
 import { renderProject } from './render';
 
 export interface ProjectInfo { tasks: number; resources: number; start: Date | null; finish: Date | null; }
+// MS Project の読み取り結果を、文書と同じ口 (render・destroy) を持つものにする
 function projectDoc(format: string, info: DocProps, d: PDoc, notes: string[], destroy: () => void) {
   return {
     kind: 'word', format, info, pages: 0, project: { tasks: d.tasks.length, resources: d.resources.length, start: d.start, finish: d.finish } as ProjectInfo, destroy,

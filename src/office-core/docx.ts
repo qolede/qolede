@@ -89,6 +89,7 @@ const SYM_MAP: Record<string, Record<number, string>> = {
     0xFD: '☒', 0xFE: '☑', 0x4A: '☺', 0x4C: '☹', 0x46: '☞', 0x2A: '✉', 0x28: '☎', 0x3F: '✍', 0x41: '✌', 0x43: '👍' }
 };
 const GREEK = 'ΑΒΧΔΕΦΓΗΙϑΚΛΜΝΟΠΘΡΣΤΥςΩΞΨΖ';
+// 記号の書体 (Wingdings・Symbol) の文字の番号を、普通の文字に置き換える
 export function mapSymbol(font: string | null, code: number) {
   const fn = (font || '').toLowerCase();
   let c = code >= 0xF000 && code <= 0xF0FF ? code - 0xF000 : code;
@@ -107,6 +108,7 @@ const AIUEO = 'アイウエオカキクケコサシスセソタチツテトナ�
 const AIUEO_H = 'ｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄﾅﾆﾇﾈﾉﾊﾋﾌﾍﾎﾏﾐﾑﾒﾓﾔﾕﾖﾗﾘﾙﾚﾛﾜｦﾝ';
 const IROHA = 'イロハニホヘトチリヌルヲワカヨタレソツネナラムウヰノオクヤマケフコエテアサキユメミシヱヒモセス';
 const IROHA_H = 'ｲﾛﾊﾆﾎﾍﾄﾁﾘﾇﾙｦﾜｶﾖﾀﾚｿﾂﾈﾅﾗﾑｳヰﾉｵｸﾔﾏｹﾌｺｴﾃｱｻｷﾕﾒﾐｼヱﾋﾓｾｽ';
+// 数を漢数字にする (legal なら 壱・弐・参・拾 の大字)
 function kanjiNum(n: number, legal: boolean): string {
   const D = legal ? ['〇', '壱', '弐', '参', '四', '伍', '六', '七', '八', '九'] : ['〇', '一', '二', '三', '四', '五', '六', '七', '八', '九'];
   if (n <= 0) return D[0];
@@ -119,6 +121,7 @@ function kanjiNum(n: number, legal: boolean): string {
   if (n) s += D[n];
   return s;
 }
+// 数をローマ数字にする (1〜3999。外ならそのままの数)
 export function roman(n: number) {
   if (n <= 0 || n >= 4000) return String(n);
   const t: [number, string][] = [[1000, 'M'], [900, 'CM'], [500, 'D'], [400, 'CD'], [100, 'C'], [90, 'XC'], [50, 'L'], [40, 'XL'], [10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I']];
@@ -223,6 +226,7 @@ export function readPPr(el: Element | null, P0: WPPr): WPPr {
   }
   return P;
 }
+// 罫線の指定 (w:val・sz・color・space) を読む。none・nil は「線なし」
 export function readBorder(el: Element): WBorder;
 export function readBorder(el: Element | null): WBorder | null;
 export function readBorder(el: Element | null): WBorder | null {
@@ -231,6 +235,7 @@ export function readBorder(el: Element | null): WBorder | null {
   if (!v || v === 'nil' || v === 'none') return { none: true };
   return { val: v, sz: ooxmlNum(ooxmlAttr(el, 'sz'), 4), color: hex6(ooxmlAttr(el, 'color')) || '#000000', space: ooxmlNum(ooxmlAttr(el, 'space'), 0) };
 }
+// 罫線を CSS の border の値にする (太さは 1/8 pt、二重線などは double)
 export function wBorderCss(b: WBorder | null | undefined) {
   if (!b || b.none) return 'none';
   let w = Math.max(0.5, (b.sz || 4) / 8);
@@ -243,6 +248,7 @@ export function wBorderCss(b: WBorder | null | undefined) {
   return w + 'pt ' + style + ' ' + (b.color || '#000000');
 }
 const xsdOn = (v: string | null) => v === '1' || v === 'true' || v === 'on';
+// 文字の書式 (w:rPr) を読み、受け継いだ書式 R0 に重ねる
 export function readRPr(el: Element | null, R0: WRPr): WRPr {
   if (!el) return R0;
   const R: WRPr = Object.assign({}, R0);
@@ -290,6 +296,7 @@ export function readRPr(el: Element | null, R0: WRPr): WRPr {
   return R;
 }
 
+// Word (docx) の文書: 部品 (document.xml・styles・numbering・図など) を読み、HTML にする
 export class DocxDoc {
   // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)
   declare z: OfficeZip;
@@ -326,6 +333,7 @@ export class DocxDoc {
     this.urls = info.urls;
     this.partCache = new Map();
   }
+  // 文書の部品を読む: 本体 (document.xml) の場所を関係から引き、スタイル・番号・テーマ・脚注・節の設定などを読み込む
   async load() {
     const z = this.z;
     const rootRels = await readRels(z, '');
@@ -396,6 +404,7 @@ export class DocxDoc {
       if (isDef && type === 'table') this.defTableStyle = id;
     }
   }
+  // スタイルの継承 (basedOn) をたどり、いちばん元のスタイルから順の並びにする (循環と 32 段を超えるものは止める)
   chain(id: string | null) {
     const out: WStyle[] = [];
     const seen = new Set<string>();
@@ -407,6 +416,7 @@ export class DocxDoc {
     }
     return out;
   }
+  // スタイルの段落の書式 (継承を重ねたもの)。作ったものは覚えて使い回す
   styleP(id: string | null): WPPr {
     if (!id) return {};
     let P = this.cacheP.get(id);
@@ -417,6 +427,7 @@ export class DocxDoc {
     }
     return P;
   }
+  // スタイルの文字の書式 (継承を重ねたもの)。作ったものは覚えて使い回す
   styleR(id: string | null): WRPr {
     if (!id) return {};
     let R = this.cacheR.get(id);
@@ -485,6 +496,7 @@ export class DocxDoc {
       if (nid) this.nums.set(nid, { abs: ooxmlAttr(ooxmlChild(n, 'abstractNumId'), 'val'), ov });
     }
   }
+  // 番号付けの定義 (numId) と段 (ilvl) から、その段の書式 (番号の形・字下げなど) を引く。スタイルにつないだ定義 (numStyleLink) もたどる
   lvlOf(numId: string, ilvl: number) {
     const n = this.nums.get(numId);
     if (!n) return null;
@@ -617,6 +629,7 @@ export function fieldKind(instr: string | null | undefined) {
   const m = /^\s*([A-Za-z]+)/.exec(instr || '');
   return m ? m[1].toUpperCase() : '';
 }
+// VML の長さ (pt・in・cm・mm・px・em・pc。単位が無ければ px) を px にする。読めなければ null
 export function vmlLen(v: string | null | undefined) {
   const m = /^\s*(-?[\d.]+)\s*(pt|in|cm|mm|px|em|pc)?/i.exec(v || '');
   if (!m) return null;
@@ -631,6 +644,7 @@ export function vmlLen(v: string | null | undefined) {
   }
   return n;
 }
+// VML の style 属性 (「名前:値;」の並び) を、名前 (小文字) → 値の表にする
 export function vmlStyle(s: string | null | undefined) {
   const o: Record<string, string> = {};
   for (const part of String(s || '').split(';')) {
@@ -642,6 +656,7 @@ export function vmlStyle(s: string | null | undefined) {
 const VML_COLORS: Record<string, string> = { black: '#000000', white: '#FFFFFF', red: '#FF0000', green: '#008000', blue: '#0000FF', yellow: '#FFFF00',
   gray: '#808080', silver: '#C0C0C0', navy: '#000080', maroon: '#800000', lime: '#00FF00', aqua: '#00FFFF', teal: '#008080',
   fuchsia: '#FF00FF', purple: '#800080', olive: '#808000', window: '#FFFFFF', windowText: '#000000' };
+// VML の色 (#rgb・#rrggbb・色の名前) を #RRGGBB にする。読めなければ null
 export function vmlColor(v: string | null | undefined) {
   if (!v) return null;
   const s = String(v).split(/[\s\[]/)[0].trim();

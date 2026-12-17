@@ -29,8 +29,9 @@ const ROW_T: Record<number, string> = {
 };
 const SHAPE_T: Record<number, string> = { 0x47: 'Group', 0x48: 'Shape', 0x4e: 'Foreign', 0x4d: 'Guide' };
 
-/** チャンクの並びを段で木にする */
+// チャンクとその子 (段が 1 つ深いもの)
 interface Node { c: VsdChunk; kids: Node[]; }
+/** チャンクの並びを段で木にする */
 function chunkTree(chunks: VsdChunk[]): Node[] {
   const roots: Node[] = [];
   const stack: Node[] = [];
@@ -173,6 +174,7 @@ function charRow(c: VsdChunk, s: VSection, key: string, ctx: Ctx): number {
     return count;
   } catch (e) { if (e instanceof RangeError) return 0; throw e; }
 }
+// 段落の書式の行 (字下げ・行間・前後の空き・揃え) を読んでセクションの行に入れる
 function paraRow(c: VsdChunk, s: VSection, key: string): number {
   const r = new VsdReader(c.data);
   try {
@@ -243,6 +245,7 @@ function findBlock(d: Uint8Array, start: number, cellIx: number): { r: VsdReader
   return null;
 }
 const typedNum = (r: VsdReader, t: number) => (t === 0x20 ? r.f64() : r.u16());
+// 折れ線 (PolylineTo) の点の式 (POLYLINE(xType, yType, x1, y1, …)) をチャンクから作る
 function polyFormula(d: Uint8Array): string | null {
   const b = findBlock(d, 0x30 - 19, 2);   // 式のかたまりはチャンクの頭から 0x30 (中身の 29) から
   if (!b) return null;
@@ -259,6 +262,7 @@ function polyFormula(d: Uint8Array): string | null {
     return 'POLYLINE(' + vals.map(fmt).join(', ') + ')';
   } catch (e) { if (e instanceof RangeError) return null; throw e; }
 }
+// NURBS (NURBSTo) の式 (最後のノット・次数・重み・点の並び) をチャンクから作る
 function nurbsFormula(d: Uint8Array): string | null {
   const b = findBlock(d, 0x50 - 19, 6);   // NURBS は 0x50 から、セル E (6)
   if (!b) return null;
@@ -392,6 +396,7 @@ const UNIT: Record<number, [number, string]> = {
   45: [24, ' eh.'], 46: [1440, ' em.'], 47: [86400, ' es.'],
 };
 interface FieldRaw { str: string | null; ct: number; v: number; fmt: number; fmtName: string | null; }
+// フィールド (日付・数・図形の値など) の生の値と表示形式を読む
 function fieldRaw(c: VsdChunk, names: Map<number, string>): FieldRaw {
   const r = new VsdReader(c.data);
   const o: FieldRaw = { str: '', ct: 0, v: 0, fmt: -1, fmtName: null };
@@ -471,6 +476,7 @@ function splitRuns(str: string, cc: [string, number][], pc: [string, number][]):
   }
   return out;
 }
+// 図形に貼った画像 (Foreign) のバイト列と種類を返す。DIB には BMP の頭を付ける
 function foreignOf(b: Uint8Array, cells: Map<string, string>): { bytes: Uint8Array; kind: string } | null {
   const type = +(cells.get('_ForeignType') ?? -1), format = +(cells.get('_ForeignFormat') ?? 0);
   if (type === 1) {
@@ -543,6 +549,7 @@ function shapeOrder(nodes: Node[]): Map<number, number> {
   order.forEach((cid, i) => { const sid = idOfChunk.get(cid); if (sid !== undefined && !out.has(sid)) out.set(sid, i); });
   return out;
 }
+// 図形を、ページの描く順の一覧 (ord) に合わせて並べ替える
 function sortBy(list: VShape[], ord: Map<number, number>) {
   if (!ord.size) return;
   // 一覧に無い図形は後ろに、もとの順のまま
@@ -574,6 +581,7 @@ function namesOf(list: VsdStream | undefined, version: number): Map<number, stri
   }
   return m;
 }
+// 名前の一覧 (0xc9) から、番号 → 名前の表を作る
 function nameIndex(list: VsdStream, names: Map<number, string>): Map<number, string> {
   const out = new Map<number, string>();
   const ix = list.children.find(s => s.ptr.type === 0xc9 && s.blob);

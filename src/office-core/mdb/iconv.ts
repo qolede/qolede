@@ -8,6 +8,7 @@ import { ignored } from '../../common/ignore';
 const SJIS = new TextDecoder('shift_jis', { fatal: true });
 const CP1252 = new TextDecoder('windows-1252');
 
+// Access の古い文字 (1 バイトの文字コード) を読む: 0x80 以上のバイトがあればまず Shift_JIS、読めなければ Windows-1252
 export function decodeWindows1252(buffer: Buffer | Uint8Array): string {
   const u8 = new Uint8Array(buffer.buffer, buffer.byteOffset, buffer.length);
   if (u8.some(b => b >= 0x80)) {

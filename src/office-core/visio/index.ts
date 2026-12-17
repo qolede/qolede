@@ -21,6 +21,7 @@ function thumbPage(bytes: Uint8Array, kind: string, name: string): DrawPage {
   const w = 1000, h = 700;
   return { name, w, h, items: [{ kind: 'image', bytes, imgKind: kind, m: [1, 0, 0, 1, 0, 0], w, h }], cut: false };
 }
+// Visio の図面を表示の形 (kind 'word') に包む。render でページを描く
 function visioDoc(format: string, info: DocProps, vinfo: VisioInfo, names: string[], pages: (() => DrawPage)[], notes: string[], urls: OfficeUrls, destroy: () => void) {
   return {
     kind: 'word', format, info, pages: 0, visio: vinfo, destroy,

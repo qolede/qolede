@@ -93,6 +93,7 @@ export function propDate(v: string | null | undefined): Date | undefined {
   const t = new Date(s);
   return isNaN(t.getTime()) ? undefined : t;
 }
+// 子要素を並べる (name を渡せばその名前のものだけ。名前空間は見ない)
 export function ooxmlChildren(el: XmlNode, name?: string) {
   const out: Element[] = [];
   if (!el) return out;
@@ -178,6 +179,7 @@ export function cleanFont(n: unknown) {
   const s = String(n).replace(/["'\\;{}<>()]/g, '').trim().slice(0, 64);
   return s || null;
 }
+// 書体名を CSS の font-family の並びにする。重ねては入れず、別名の書体も足し、最後に serif か sans-serif (明朝系の名前があれば serif)
 export function fontStack(names: unknown[], serifHint?: boolean) {
   const out: string[] = [];
   let serif = !!serifHint;
@@ -233,6 +235,7 @@ function relsPathFor(part: string) {
   const i = part.lastIndexOf('/');
   return part.slice(0, i + 1) + '_rels/' + part.slice(i + 1) + '.rels';
 }
+// 関係 (rels) の Target を、元の部品の場所から見た書庫の中の名前にする (../ と / 始まりを解く)
 function resolvePart(base: string, target: string) {
   let t = target;
   try { t = decodeURIComponent(t); } catch (e) {}
@@ -322,6 +325,7 @@ export function makeMedia(z: OfficeZip, urls: OfficeUrls): OfficeMedia {
     }
   };
 }
+// 画像のバイト列から表示に使う URL を作る (形式は中身の印で見分け、無ければ名前の拡張子で EMF・WMF を見る)
 export function mediaFromBytes(b: Uint8Array, urls: OfficeUrls, nameHint?: string | null): OfficeMediaRef {
   let kind = sniffImage(b);
   if (!kind && nameHint) {
@@ -391,6 +395,7 @@ export function toHex(r: number, g: number, b: number) {
   const c = (v: number) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0');
   return ('#' + c(r) + c(g) + c(b)).toUpperCase();
 }
+// 色 (0〜255) を色相・彩度・明るさ (0〜1) にする
 function rgbToHsl(r: number, g: number, b: number) {
   r /= 255; g /= 255; b /= 255;
   const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
@@ -406,6 +411,7 @@ function rgbToHsl(r: number, g: number, b: number) {
   }
   return [hh, s, l];
 }
+// 色相・彩度・明るさ (0〜1) を色 (0〜255) に戻す
 function hslToRgb(hh: number, s: number, l: number) {
   if (s === 0) return [l * 255, l * 255, l * 255];
   const f = (p: number, q: number, t: number) => {
@@ -510,6 +516,7 @@ export function xlColor(el: Element | null, theme: OfficeTheme | null, indexed: 
 // DrawingML の色 (srgbClr / schemeClr / sysClr / prstClr と、その修飾)
 const PRST_CLR: Record<string, string> = { black: '#000000', white: '#FFFFFF', red: '#FF0000', green: '#008000', blue: '#0000FF', yellow: '#FFFF00',
   gray: '#808080', grey: '#808080', orange: '#FFA500', lightGray: '#D3D3D3', darkGray: '#A9A9A9', navy: '#000080', cyan: '#00FFFF', magenta: '#FF00FF' };
+// DrawingML の色 (srgbClr・schemeClr・sysClr・prstClr・scrgbClr・hslClr と明るさなどの手直し) を #RRGGBB と不透明度にする
 export function dmlColor(el: Element | null, theme: OfficeTheme | null, phClr?: string | null): { color: string; alpha: number } | null {
   // el は solidFill などの親。子の色要素を探す。
   if (!el) return null;

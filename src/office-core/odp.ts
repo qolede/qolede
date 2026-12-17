@@ -70,6 +70,7 @@ const legacyAngle = (el: Element) => {
 };
 interface OdpSrc { content: Document; styles: Document | null; media: OfficeMedia | null; urls: OfficeUrls; z?: OfficeZip | null; }   // 【変更 0.854】z: 埋め込みのグラフを読む器
 const px = (s: string | null | undefined) => odfLenPx(s) || 0;
+// OpenDocument のプレゼンテーション (odp) を読む: スタイルとマスターを集め、ページごとに図形・文字・表・画像を読む
 export async function readOdp(src: OdpSrc): Promise<Omit<OdpModel, 'info'>> {
   const st: OdtStyles = { byFamily: new Map(), defaults: new Map(), lists: new Map(), layouts: new Map(), masters: new Map(), fonts: new Map(), firstMaster: null };
   const sroot = src.styles ? src.styles.documentElement : null, croot = src.content.documentElement;
@@ -134,6 +135,7 @@ export async function readOdp(src: OdpSrc): Promise<Omit<OdpModel, 'info'>> {
     }
     return null;
   }
+  // スタイルの継承 (parent-style-name) をたどり、元から順に書式を重ねる
   function chainProps(family: string, name: string): OdtProps {
     const out = newProps();
     const fam = st.byFamily.get(family);
@@ -404,6 +406,7 @@ export async function readOdp(src: OdpSrc): Promise<Omit<OdpModel, 'info'>> {
 
 // ---- 描く ---------------------------------------------------------------------------------------
 let gradSeq = 0;
+// 文字の書式を CSS の文字にする (書体・大きさ・太字・斜体・下線・取り消し線・色・上付き下付き)
 const runCss = (R: DocChp) => {
   const d: string[] = ['font-family:' + fontStack([R.fA, R.fE], /明朝|Mincho|Century/.test((R.fE || '') + (R.fA || '')))];
   d.push('font-size:' + (R.va ? R.sz / 2 * 0.65 : R.sz / 2) + 'pt');
@@ -418,6 +421,7 @@ const runCss = (R: DocChp) => {
   if (R.va) d.push('vertical-align:' + (R.va === 1 ? 'super' : 'sub'));
   return d.join(';');
 };
+// 図形の中の文字の箱 (縦の揃えと内側の余白つき) を作り、段落を並べる
 function textBox(paras: OdpPara[], vAlign: string, pad: [number, number, number, number]) {
   const box = htmlEl('div');
   box.style.cssText = 'position:absolute;inset:0;display:flex;flex-direction:column;overflow:hidden;box-sizing:border-box;' +
@@ -434,6 +438,7 @@ function textBox(paras: OdpPara[], vAlign: string, pad: [number, number, number,
   }
   return box;
 }
+// 図形の塗りを SVG の fill の値にする (単色、グラデーションは defs に足して url(#…))
 function fillAttr(svg: SVGSVGElement, f: Fill): string {
   if (f.kind === 'none') return 'none';
   if (f.kind === 'solid') return f.color;
@@ -454,6 +459,7 @@ function fillAttr(svg: SVGSVGElement, f: Fill): string {
   }
   return '#DDDDDD';
 }
+// スライドの図形 1 つを描く (グループ・枠・線・形・画像・表)
 function drawShape(s: OdpShape): HTMLElement | SVGSVGElement | null {
   if (s.kind === 'group') {
     const g = htmlEl('div');

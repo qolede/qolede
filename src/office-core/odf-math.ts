@@ -29,6 +29,7 @@ const SAFE_VALUE = /^[#\w.%+\- ]{0,64}$/;
 
 /** 許した要素と属性だけで作り直した MathML の木 (DOM に依らない形)。読めなければ null */
 export interface MNode { tag: string; attrs: [string, string][]; kids: (MNode | string)[]; }
+// MathML を、許した要素と属性だけで作り直す (DOM に依らない木にする)。semantics は式そのものだけを残す
 export function cleanMath(root: Element): MNode | null {
   const walk = (e: Element, depth: number): MNode | null => {
     if (depth > ODT_DEPTH) return null;
@@ -149,6 +150,7 @@ export async function embeddedImage(obj: Element, z: OfficeZip | null, w: number
 }
 
 // ---- 単独の数式のファイル (.odf・.otf・.fodf) -----------------------------------------------------
+// 数式 1 つを、用紙 1 枚の文書として出す (文書と同じ表示に乗る)
 export function mathDoc(format: string, m: MNode, info: DocProps, destroy: () => void) {
   return {
     kind: 'word', format, info, pages: 0, stats: { formulas: 1 }, destroy,

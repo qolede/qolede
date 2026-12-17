@@ -71,6 +71,7 @@ export function xmlssBorder(lineStyle: string | null, weight: string | null, col
 }
 
 interface StyleProps { font: Record<string, string>; align: Record<string, string>; border: Record<string, XlBorderSide | null>; fill: string | null | undefined; fmt: string | null; }
+// Excel 2003 XML のスタイル要素 1 つの性質 (書体・揃え・枠線・塗り・表示形式) を読む
 function ownProps(st: Element): Partial<StyleProps> {
   const p: Partial<StyleProps> = {};
   const f = kid(st, 'Font');
@@ -101,6 +102,7 @@ function ownProps(st: Element): Partial<StyleProps> {
   if (n) { const f2 = sa(n, 'Format'); p.fmt = f2 === null ? 'General' : (NAMED_FMT[f2] || f2); }
   return p;
 }
+// 書体の性質を書体 (XlFont) にする。無いものはブックの既定
 function fontOf(t: Record<string, string>, base: { name: string; sz: number }): XlFont {
   const u = t['Underline'];
   const va = t['VerticalAlign'];
@@ -112,6 +114,7 @@ function fontOf(t: Record<string, string>, base: { name: string; sz: number }): 
     va: va === 'Superscript' ? 'superscript' : (va === 'Subscript' ? 'subscript' : null)
   };
 }
+// スタイルの性質をセルの書式 (XlXf) にする
 function xfOf(p: StyleProps, base: { name: string; sz: number }): XlXf {
   const a = p.align;
   const h = a['Horizontal'] ? (H_ALIGN[a['Horizontal']] || null) : null;
@@ -264,6 +267,7 @@ export function readSpreadsheetMl(text: string, notes?: string[]): { wb: XlWorkb
   return { wb: { format: 'xmlss', date1904, sheets, active, xfs, defaultFont }, props };
 }
 
+// Worksheet の Table (列・行・セル・結合・リンク) を読んでシートにする
 function readTable(ws: Element, opt: Element | null, xfFor: (id: string | null) => number, xfs: XlXf[], base: { name: string; sz: number },
   ptToCh: (pt: number) => number, date1904: boolean): XlSheet {
   const tb = kid(ws, 'Table');

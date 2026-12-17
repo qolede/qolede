@@ -63,6 +63,7 @@ interface Ctx {
 const b64 = (s: string) => base64ToBytes(s.replace(/[^A-Za-z0-9+/=]/g, ''));
 const MIME: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', bmp: 'image/bmp', wmf: 'image/x-wmf', emf: 'image/x-emf', tif: 'image/tiff', tiff: 'image/tiff' };
 
+// 要素の名前空間の接頭辞を決める。Word 2003 の名前空間は w (2006 の名前空間) に読み替える
 function prefixOf(ctx: Ctx, e: Element): string {
   const uri = e.namespaceURI || '';
   if (uri === W03 || uri === W06) { ctx.ns.set('w', W06); return 'w'; }

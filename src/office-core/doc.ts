@@ -44,6 +44,7 @@ const DOC_ICO = [null, '#000000', '#0000FF', '#00FFFF', '#00FF00', '#FF00FF', '#
   '#000080', '#008080', '#008000', '#800080', '#800000', '#808000', '#808080', '#C0C0C0'];
 // 【追加 0.3532】網掛け (Shd・Shd80) を CSS の色に。模様 (ipat) 0 は背景の色、1 は前景の色 (塗りつぶし)、2〜13 は前景の濃さ (5〜90%) を背景に混ぜる
 const SHD_PCT = [0, 100, 5, 10, 20, 25, 30, 40, 50, 60, 70, 75, 80, 90];
+// 網掛けの前景の色・背景の色・模様の番号から、塗る色を混ぜる (模様の濃さの割合で)。読めない模様なら null
 function shdMix(fore: number[] | null, back: number[] | null, ipat: number): string | null {
   if (ipat === 0) return back ? toHex(back[0], back[1], back[2]) : null;
   const pct = SHD_PCT[ipat];
@@ -61,6 +62,7 @@ function shd80Css(v: number): string | null {
   return shdMix(rgb(v & 0x1F), rgb((v >> 5) & 0x1F), (v >> 10) & 0x3F);
 }
 
+// Word 97 からの書式の変更の並び (sprm と値) を取り出す。値の長さは sprm の上 3 ビットで決まる (6 は長さの付いた値)
 function* docSprms(u8: Uint8Array, p: number, end: number): Generator<DocSprm> {
   while (p + 2 <= end) {
     const sprm = u8[p] | (u8[p + 1] << 8);
@@ -150,6 +152,7 @@ export function word6Codepage(lid: number, charsets: number[]): number {
   return 1252;
 }
 
+// Word 97-2003 (と 6.0・95) の文書を読む: FIB → 文字の位置の表 → 段落・文字の書式 → 表・節・脚注・図を段落の並び (DocModel) にする
 export function readDoc(cfb: Cfb): DocModel {
   const wd = cfb.stream('WordDocument');
   if (!wd) throw new OfficeError('Word 文書として読めませんでした (WordDocument が見つかりません)。');
@@ -1470,6 +1473,7 @@ export function alignGrid(blocks: DocModel['blocks']) {
   }
 }
 
+// 表の行の並びを table にする。列の幅は最初の行の幅 (twip) から、セルの結合・罫線・網掛けも写す
 function renderDocTable(rows: DocBlock[], renderPara: DocRenderPara) {
   const table = htmlEl('table', 'ofd-tbl');
   const first = rows.find(r => r.tap && r.tap.cells);

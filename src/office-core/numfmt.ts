@@ -119,6 +119,7 @@ function dbNumberText(sec: NfSection, make: (s: NfSection) => string) {
   return out.replace(/[\uE000-\uF8FF]/g, c => lits[c.charCodeAt(0) - 0xE000] ?? c);
 }
 
+// 表示形式を「;」で区分に分ける (引用符と [ ] の中の「;」は区切りにしない)
 function splitSections(code: string) {
   const out: string[] = [];
   let cur = '', q = false, br = false;
@@ -136,6 +137,7 @@ function splitSections(code: string) {
   return out;
 }
 
+// 表示形式の区分 1 つを読み、字の並び (数字の桁・日付の要素・文字・色・条件など) にする
 function parseSection(s: string) {
   // 【追加 0.1391】Windows の「長い日付」「時刻」を使う書式 ([$-F800]・[$-x-sysdate]・[$-F400]・[$-x-systime])。Excel は後ろの
   // 英語の形 (dddd, mmmm dd, yyyy・h:mm:ss AM/PM) を使わず、Windows の設定の形で出す。日本の Windows の既定の形にする
@@ -268,6 +270,7 @@ function analyzeNumber(sec: NfSection) {
   sec.intEnd = intEnd;
 }
 
+// 表示形式を区分 (最大 4 つ) の並びにして覚えておく (同じ形式は読み直さない)
 function compile(code: string) {
   let c = cache.get(code);
   if (!c) {
@@ -302,6 +305,7 @@ function general(v: number, width?: number) {
   }
   return expo(v, 5);
 }
+// 指数の形 (1.23E+05) の文字にする。仮数の末尾の 0 は落とし、指数は 2 桁以上
 function expo(v: number, d: number) {
   let s = v.toExponential(d);   // 1.23457e+11
   let [m, e] = s.split('e');
@@ -310,6 +314,7 @@ function expo(v: number, d: number) {
   return m + 'E' + (en < 0 ? '-' : '+') + String(Math.abs(en)).padStart(2, '0');
 }
 
+// 値に使う区分を選ぶ: 条件付きならその条件で、無ければ正・負・0 の順の区分 (負は符号を外して使う)
 function pickSection(all: NfSection[], v: number) {
   // 【追加 0.1391】文字の区分 (@ だけの区分。yyyy/m/d;@ の 2 つ目など) は数に使わない (Excel と同じ。yyyy/m/d;@ の -1 は日付の区分で「#」)
   const nums = all.filter(s => !(s.isText && !s.hasDigits && !s.isDate));
@@ -330,6 +335,7 @@ function pickSection(all: NfSection[], v: number) {
   if (v < 0) return { sec: secs[1] || secs[0], abs: n >= 2 };
   return { sec: n >= 3 ? secs[2] : secs[0], abs: false };
 }
+// 区分の条件 ([>=100] など) に値が合うか
 function test(c: { op: string; v: number }, v: number) {
   switch (c.op) {
     case '<': return v < c.v; case '<=': return v <= c.v; case '>': return v > c.v;
@@ -485,6 +491,7 @@ function fillInt(toks: NfTok[], digits: string, thousands: boolean) {
   }
   return parts.reverse().join('');
 }
+// 分数の形 (# ?/? ・ ?/8 など) の文字にする。分母の桁数の上限か固定の分母で、いちばん近い分数を求める
 function fmtFraction(x: number, sec: NfSection) {
   const T = sec.toks;
   const si = T.findIndex(t => t.t === 'slash');
@@ -599,6 +606,7 @@ function era(p: NfParts) {
   for (const e of ERAS) if (t >= e.t) return { e, y: p.y - e.y + 1 };
   return null;
 }
+// 日付・時刻の形の文字にする (Excel の日付の数から。1904 年起点の帳簿にも合わせる)
 function fmtDate(v: number, sec: NfSection, date1904: boolean | undefined, width?: number): string {
   // 【修正 0.185】9999/12/31 (2958465) より先は日付にしない。とても大きな数に日付の書式が
   // 付いていると、月・曜日の名前が引けずに例外になり、その先の行が出なくなっていた。

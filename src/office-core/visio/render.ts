@@ -14,6 +14,7 @@ import { yieldToMain } from '../../common/yield-main';   // 【追加 0.3756】K
 
 const FONT_FALLBACK = '"Yu Gothic UI","Meiryo","MS PGothic",sans-serif';
 let measureCtx: CanvasRenderingContext2D | null | undefined;
+// 文字の幅を測る (canvas が使えなければ全角 1 文字 = 大きさ、ほかは 0.55 倍で見積もる)
 function measure(text: string, font: string, size: number): number {
   if (measureCtx === undefined) {
     try { measureCtx = document.createElement('canvas').getContext('2d'); } catch { measureCtx = null; }
@@ -48,6 +49,7 @@ function wrapPara(p: DrawText['paras'][number], width: number) {
   if (line.length || !lines.length) push();
   return lines;
 }
+// 文字の枠を行に分け、縦の揃えと回転を付けて SVG の text にする
 function drawText(svg: SVGSVGElement, t: DrawText) {
   const innerW = Math.max(1, t.w - t.margin[0] - t.margin[1]);
   const lines = t.paras.flatMap(p => wrapPara(p, innerW).map(l => ({ ...l, align: p.align })));
@@ -94,6 +96,7 @@ function metafileUrl(bytes: Uint8Array, kind: string, w: number, h: number, urls
   urls.push(u);
   return u;
 }
+// 描く部品 1 つ (path・画像・文字) を SVG に足す
 function drawItem(svg: SVGSVGElement, it: DrawItem, urls: OfficeUrls) {
   if (it.kind === 'path') {
     const p = svgEl('path', {

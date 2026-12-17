@@ -74,6 +74,8 @@ export async function sniffOfficeFile(buf: ArrayBuffer) {
 function oleProps(buf: ArrayBuffer): DocProps | null {
   try { return readSummaryInfo(readCfb(buf).stream('\u0005SummaryInformation')); } catch (e) { return null; }
 }
+// Office 系のファイルを開く入口。頭の印 (ZIP・CFB・RTF など) と拡張子で形式を見分け、
+// それぞれの読み取りに渡して、表示に使う共通の形 (word・sheet・slides など) で返す
 export async function openOfficeFile(file: File, buf0?: ArrayBuffer | null) {
   if (file.size > FILE_LIMIT) throw new OfficeError('ファイルが大きすぎるため表示できません (' + mbText(FILE_LIMIT) + ' まで)。');
   if (file.size === 0) throw new OfficeError('ファイルの中身が空です。');
@@ -391,6 +393,7 @@ function docModelDoc<I, E extends object>(format: string, model: DocModel, info:
     }
   };
 }
+// Word の文書を表示の形 (kind 'word') に包む。render で描き、描いたページ数を pages に入れる
 function wordDoc(format: string, d: DocxDoc, props: DocProps, destroy: () => void) {
   return {
     kind: 'word', format, info: props, pages: 0, destroy,
@@ -456,6 +459,7 @@ export function parseDelimited(text: string, delim: string, maxCells: number) {
   if (row.length) rows.push(row);
   return { rows, cut: false, unclosed: unclosed || undefined };
 }
+// 先頭 30 行のタブ・カンマ・セミコロンの数で区切り文字を当てる
 function guessDelimiter(text: string) {
   const head = text.slice(0, 20000).split(/\r\n|\n|\r/).slice(0, 30).join('\n');
   const count = (ch: string) => head.split(ch).length - 1;
@@ -464,6 +468,7 @@ function guessDelimiter(text: string) {
   if (s > c * 2) return ';';
   return ',';
 }
+// CSV・TSV の文字を 1 枚のシートにする (区切りが無ければ当てる。先頭の BOM は外す)
 export function textTable(text: string, opts?: { delimiter?: string | null; name?: string }) {
   const o = opts || {};
   const delim = o.delimiter || guessDelimiter(text);
