@@ -3,6 +3,7 @@ import { FormatError } from '../common/errors';   // 【追加 0.567】
 import { DWG_SECTION_BYTES } from '../common/limits';   // 【追加 0.760】
 import { ParseWarn } from './model';
 import { trimEndChars } from '../common/text-clip';
+import { takeResult, withKernels } from '../common/kernels';   // 【追加 0.6341】
 // =================================================================================================
 /** 【追加 0.3771】readRD・readDD のスクラッチ領域 (すべての DwgBitReader で使い回す) */
 const SCRATCH8 = new DataView(new ArrayBuffer(8));
@@ -69,8 +70,8 @@ export class DwgBitReader { // mathacad/reader/dwg/DwgBitReader.java
     return this.bitPosition < this.endBit;
   }
   // -------------------------------------------------------------------------------------------------
-  // ---- ビット単位の読み ----
-  /** 1 ビット (B) を読む */
+  // ---- Primitive bit reading ----
+  /** Read a single bit (B). */
   readBit() {
     if (this.bitPosition >= this.endBit || this.bitPosition < 0) throw new FormatError("DWG の記録が区画の終わりを越えています"); // ← バッファオーバーラン防止を追加 (【0.185】負の位置も。【変更 0.1301】0.1282 までは英語の「EOF」)
     const b = (this.data[this.bitPosition >> 3] >> (7 - (this.bitPosition & 7))) & 1;
@@ -78,14 +79,14 @@ export class DwgBitReader { // mathacad/reader/dwg/DwgBitReader.java
     return b === 1;
   }
   // -------------------------------------------------------------------------------------------------
-  /** N ビットを符号なしの整数として読む */
+  /** Read N bits as unsigned int. */
   readBits(n: number) {
     let r = 0;
     for (let i = 0; i < n; i++) r = (r << 1) | (this.readBit() ? 1 : 0);
     return r;
   }
   // -------------------------------------------------------------------------------------------------
-  /** N ビットを符号なしの長整数として読む (元の Java の readBitsLong。使わないので注釈のまま残す) */
+  /** Read N bits as unsigned long. */
   //    long readBitsLong(int n) {
   //        long result = 0;
   //        for (int i = 0; i < n; i++) {
@@ -94,32 +95,32 @@ export class DwgBitReader { // mathacad/reader/dwg/DwgBitReader.java
   //        return result;
   //    }
   // -------------------------------------------------------------------------------------------------
-  // ---- 組み合わせの型 (仕様書の 2 章) ----
-  /** BB: 2 ビットの特別な符号 */
+  // ---- Compound types (Chapter 2) ----
+  /** BB: special 2-bit code. */
   readBB() {
     return this.readBits(2);
   }
   // -------------------------------------------------------------------------------------------------
-  /** 3B: 1〜3 ビットの並び。0・2・6・7 を返す */
+  /** 3B: bit triplet (1-3 bits), returns 0-7. */
   read3B() {
     if (!this.readBit()) return 0;
     if (!this.readBit()) return 2;
     return this.readBit() ? 7 : 6;
   }
   // -------------------------------------------------------------------------------------------------
-  /** BS: 縮めた 16 ビットの数 (頭の 2 ビットで 16 ビット・1 バイト・0・256 を選ぶ) */
+  /** BS: bitshort (16 bits compressed). */
   readBS() {
     const code = this.readBits(2);
     return code === 0 ? this.readRS() : code === 1 ? this.readUnsignedByte() : code === 2 ? 0 : 256;
   }
   // -------------------------------------------------------------------------------------------------
-  /** OT: 図形の種類の番号 (R2010 から)。頭の 2 ビットで 1 バイト・1 バイト + 0x1F0・2 バイトを選ぶ */
+  /** OT: object type (R2010+). 2-bit prefix + variable payload. */
   readOT() {
     const code = this.readBits(2);
     return code === 0 ? this.readUnsignedByte() : code === 1 ? this.readUnsignedByte() + 0x1F0 : this.readUnsignedRS();
   }
   // -------------------------------------------------------------------------------------------------
-  /** BL: 縮めた 32 ビットの数 (頭の 2 ビットで 32 ビット・1 バイト・0 を選ぶ) */
+  /** BL: bitlong (32 bits compressed). */
   readBL() {
     const code = this.readBits(2);
     return code === 0 ? this.readRL() : code === 1 ? this.readUnsignedByte() : 0;
@@ -139,13 +140,13 @@ export class DwgBitReader { // mathacad/reader/dwg/DwgBitReader.java
     return result;
   }
   // -------------------------------------------------------------------------------------------------
-  /** BD: 縮めた実数 (頭の 2 ビットで 8 バイトの実数・1.0・0.0 を選ぶ) */
+  /** BD: bitdouble. */
   readBD() {
     const code = this.readBits(2);
     return code === 0 ? this.readRD() : code === 1 ? 1.0 : 0.0;
   }
   // -------------------------------------------------------------------------------------------------
-  /** DD: 既定の値 (defVal) からの差で書いた実数 */
+  /** DD: bitdouble with default. */
   readDD(defVal: number): number {
     const code = this.readBits(2);
     if (code === 0) return defVal;
@@ -180,8 +181,8 @@ export class DwgBitReader { // mathacad/reader/dwg/DwgBitReader.java
     return view.getFloat64(0, true);
   }
   // -------------------------------------------------------------------------------------------------
-  // ---- そのままの型 ----
-  /** RC: 1 バイト (符号なし) */
+  // ---- Raw types ----
+  /** RC: raw char (8 bits, unsigned). */
   readUnsignedByte() {
     // 【性能改善 0.580】1 ビットずつ読まない。実数・ハンドルのほとんどがここを通る
     const p = this.bitPosition;
@@ -205,18 +206,18 @@ export class DwgBitReader { // mathacad/reader/dwg/DwgBitReader.java
     return out;
   }
   // -------------------------------------------------------------------------------------------------
-  /** RS: 2 バイトの数 (リトルエンディアン、符号つき) */
+  /** RS: raw short (16 bits, little-endian). */
   readRS() {
     let v = this.readUnsignedByte() | (this.readUnsignedByte() << 8);
     return v >= 0x8000 ? v - 0x10000 : v;
   }
   // -------------------------------------------------------------------------------------------------
-  /** RS を符号なしで */
+  /** RS as unsigned. */
   readUnsignedRS() {
     return this.readUnsignedByte() | (this.readUnsignedByte() << 8);
   }
   // -------------------------------------------------------------------------------------------------
-  /** RL: 4 バイトの数 (リトルエンディアン、符号つき)
+  /** RL: raw long (32 bits, little-endian).
    *
    * 【意図的に符号付きのままにしている】JS の `|`/`<<` は 32bit 符号付き演算なので、
    * 最上位ビットが立った値はここで負数になる。仕様上 RL は符号なしなので
@@ -235,48 +236,48 @@ export class DwgBitReader { // mathacad/reader/dwg/DwgBitReader.java
     return this.readUnsignedByte() | (this.readUnsignedByte() << 8) | (this.readUnsignedByte() << 16) | (this.readUnsignedByte() << 24);
   }
   // -------------------------------------------------------------------------------------------------
-  /** RD: 8 バイトの実数 (IEEE 754、リトルエンディアン) */
+  /** RD: raw double (64 bits, IEEE 754, little-endian). */
   readRD() {
     const view = this._scratchView8;
     for (let i = 0; i < 8; i++) view.setUint8(i, this.readUnsignedByte());
     return view.getFloat64(0, true);
   }
   // -------------------------------------------------------------------------------------------------
-  // ---- 点の型 ----
-  /** 2RD: RD を 2 つ */
+  // ---- Point types ----
+  /** 2RD: 2 raw doubles. */
   read2RD() {
     return [this.readRD(), this.readRD()];
   }
   // -------------------------------------------------------------------------------------------------
-  /** 2BD: BD を 2 つ (元の Java。使わないので注釈のまま残す) */
+  /** 2BD: 2 bitdoubles. */
   //    double[] read2BD() {
   //        return new double[]{readBD(), readBD()};
   //    }
   // -------------------------------------------------------------------------------------------------
-  /** 3BD: BD を 3 つ */
+  /** 3BD: 3 bitdoubles. */
   read3BD() {
     return [this.readBD(), this.readBD(), this.readBD()];
   }
   // -------------------------------------------------------------------------------------------------
-  /** 2DD: DD を 2 つ (既定の値はそれぞれ dx・dy) */
+  /** 2DD: 2 DD with defaults. */
   read2DD(dx: number, dy: number) {
     return [this.readDD(dx), this.readDD(dy)];
   }
   // -------------------------------------------------------------------------------------------------
-  /** BE: 押し出しの向き (R2000 から、1 ビットが立てば (0, 0, 1)) */
+  /** BE: BitExtrusion. */
   readBE() {
     if (this.preR2000) return this.read3BD();
     return this.readBit() ? [0, 0, 1] : this.read3BD();
   }
   // -------------------------------------------------------------------------------------------------
-  /** BT: 厚み (R2000 から、1 ビットが立てば 0) */
+  /** BT: BitThickness. */
   readBT() {
     if (this.preR2000) return this.readBD();
     return this.readBit() ? 0 : this.readBD();
   }
   // -------------------------------------------------------------------------------------------------
-  // ---- 可変長の型 ----
-  /** MC: 可変長の数 (符号つき)。
+  // ---- Modular types ----
+  /** MC: modular char (signed).
    * 【バグ修正】MC は 32bit の値を 1 バイト 7 ビットで運ぶ符号化なので、
    * 正当な値なら 5 バイト (35 ビット) までで終わる。継続ビットが立ち続ける
    * 壊れたデータでは s が 32 を超え、JS の `<<` がシフト量を 32 で
@@ -295,7 +296,7 @@ export class DwgBitReader { // mathacad/reader/dwg/DwgBitReader.java
     return (b & 0x40) ? -(r & ~(1 << (s - 1))) : r;
   }
   // -------------------------------------------------------------------------------------------------
-  /** MC を符号なしで */
+  /** Unsigned MC. */
   readUnsignedMC() {
     let r = 0,
       s = 0,
@@ -309,7 +310,7 @@ export class DwgBitReader { // mathacad/reader/dwg/DwgBitReader.java
     return r;
   }
   // -------------------------------------------------------------------------------------------------
-  /** MS: 2 バイトずつの可変長の数 (元の Java。使わないので注釈のまま残す) */
+  /** MS: modular short. */
   //    int readMS() {
   //        int result = 0;
   //        int shift = 0;
@@ -324,8 +325,8 @@ export class DwgBitReader { // mathacad/reader/dwg/DwgBitReader.java
   //        return result;
   //    }
   // -------------------------------------------------------------------------------------------------
-  // ---- ハンドルの参照 ----
-  /** H: ハンドルの参照。{ code (種類 4 ビット), offset (続くバイトの値) } を返す */
+  // ---- Handle references ----
+  /** H: handle reference. Returns [code, offset]. */
   readHandle() {
     const code = this.readBits(4),
       counter = this.readBits(4);
@@ -346,7 +347,7 @@ export class DwgBitReader { // mathacad/reader/dwg/DwgBitReader.java
     };
   }
   // -------------------------------------------------------------------------------------------------
-  /** ハンドルの参照を、元のハンドルからの相対で解く (元の Java。使わないので注釈のまま残す) */
+  /** Resolve a handle reference relative to a base handle. */
   //    static int resolveHandle(long handleRef, int baseHandle) {
   //        int code = (int) (handleRef >> 32);
   //        int offset = (int) (handleRef & 0xFFFFFFFFL);
@@ -368,8 +369,8 @@ export class DwgBitReader { // mathacad/reader/dwg/DwgBitReader.java
   //        return (int) (handleRef >> 32);
   //    }
   // -------------------------------------------------------------------------------------------------
-  // ---- 文字の型 ----
-  /** T: 文字 (R2004 まで)。BS の長さと、コードページの文字のバイト */
+  // ---- Text types ----
+  /** T: text (R2004 and earlier) - bitshort length + codepage-encoded bytes. */
   readText() {
     const len = this.readBS();
     if (len <= 0) return "";
@@ -384,7 +385,7 @@ export class DwgBitReader { // mathacad/reader/dwg/DwgBitReader.java
     return trimEndChars(this.textDecoder.decode(bytes), '\0');   // 【変更 0.5241】/\0+$/ は途中の長い 0 の並びで字数の 2 乗になった
   }
   // -------------------------------------------------------------------------------------------------
-  /** TU: Unicode の文字 (R2007 から)。BS の文字数と、UTF-16LE の文字 */
+  /** TU: Unicode text (R2007+) - bitshort length + UTF-16LE characters. */
   readTU() {
     const count = this.readBS();
     if (count <= 0) return "";
@@ -396,8 +397,8 @@ export class DwgBitReader { // mathacad/reader/dwg/DwgBitReader.java
     return new TextDecoder('utf-16le').decode(bytes).replaceAll('\0', '');
   }
   // -------------------------------------------------------------------------------------------------
-  // ---- 色の型 ----
-  /** ENC: 図形の色 (R2004 から)。色番号 (下位 9 ビット、ふつうは 0〜256) を返す
+  // ---- Color types ----
+  /** ENC: entity color (R2004+). Returns color index (0-256).
    * 【バグ修正 0.580】0x8000 は実 RGB (BL)、0x4000 は色見本の参照 (値はハンドル部)、0x2000 は透過 (BL) で、
    * RGB が透過より先。0.579 までは 0x4000 で BL、0x8000 で 1 バイトを読んでいて、実 RGB を持つ図形の読み位置が
    * ずれ、続く値が壊れて図形ごと落ちていた (colorwh.dwg の SOLID が 35,840 件すべて消えていた)。 */
@@ -417,13 +418,13 @@ export class DwgBitReader { // mathacad/reader/dwg/DwgBitReader.java
     return c & 0x1FF;
   }
   // -------------------------------------------------------------------------------------------------
-  /** CMC: 色 (R2004)。BS の色番号を返す */
+  /** CMC: CmColor (R2004). Returns color index from BS. */
   readCMC() {
     return this.readBS();
   }
   // -------------------------------------------------------------------------------------------------
-  // ---- そのほか ----
-  /** 次のバイトの区切りまで進める (元の Java。使わないので注釈のまま残す) */
+  // ---- Utility ----
+  /** Advance to the next byte boundary. */
   //    void advanceToByteBoundary() {
   //        int remainder = bitPosition & 7;
   //        if (remainder != 0) {
@@ -431,12 +432,12 @@ export class DwgBitReader { // mathacad/reader/dwg/DwgBitReader.java
   //        }
   //    }
   // -------------------------------------------------------------------------------------------------
-  /** N ビット飛ばす */
+  /** Skip N bits. */
   skip(n: number) {
     this.bitPosition += n;
   }
   // -------------------------------------------------------------------------------------------------
-  /** CRC (バイトの区切りから RS) を読む (元の Java。使わないので注釈のまま残す) */
+  /** Read CRC (RS at byte boundary). */
   //    int readCRC() {
   //        advanceToByteBoundary();
   //        return readUnsignedRS();
@@ -444,119 +445,35 @@ export class DwgBitReader { // mathacad/reader/dwg/DwgBitReader.java
   // =================================================================================================
 }
 /**
- * DWG R2004 からの形式の、LZ77 の変形の展開
- * Open Design Specification for .dwg files の 4.7 節に従う。
+ * LZ77-variant decompressor for DWG R2004+ file format.
+ * Based on the Open Design Specification for .dwg files, Section 4.7.
  * <p>
- * 作りは dwg-lib の Expander (MIT) と同じ手順
+ * Implementation follows the same algorithm as dwg-lib's Expander (MIT license).
  */
 export class DwgDecompressor { // mathacad/reader/dwg/DwgDecompressor.java
   // -------------------------------------------------------------------------------------------------
   /**
-   * DWG R2004 の LZ77 の変形で縮めたデータを展開する
+   * Decompresses data using the DWG R2004 LZ77 variant.
    *
-   * @param compressed       縮めたデータ
-   * @param decompressedSize 展開した後の大きさ
-   * @return 展開したデータ
+   * @param compressed       the compressed data bytes
+   * @param decompressedSize the expected decompressed size
+   * @return the decompressed data
    */
   static decompress(comp: Uint8Array, decSize: number) {
     // 【追加 0.760】展開後の大きさの記録を確かめる。0.755 までは記録のまま確保し、数十 KB の細工した DWG が 1 ページで 2 GB 近くを確保した。
     // この方式の 1 バイトは長くても約 255 倍にしかならないので、圧縮データの 1024 倍 + 64 KB を超える記録は偽り
     if (!(decSize >= 0) || decSize > DWG_SECTION_BYTES || decSize > comp.length * 1024 + 65536) throw new FormatError('DWG の展開後の大きさの記録が正しくありません');
-    const out = new Uint8Array(decSize);
-    let inPos = 0,
-      outPos = 0;
-    // 【バグ修正】comp は Uint8Array なので、範囲外を comp[inPos] で読むと
-    // 例外にならず undefined を返す。undefined はどの比較(!==0x11 等)も
-    // true 側に転び、算術に混ざれば NaN になって < 0x10 も false になるため、
-    // 壊れた/末尾を切り詰めた圧縮データでは inPos が際限なく進み続けて
-    // ループが終わらなくなる(ワーカーがハングする)。1バイトずつこの
-    // nextByte() 経由で読み、バッファ終端に達したら例外にして呼び出し元の
-    // try/catch (ParseWarn.skip 等)に処理を委ねる。
-    const nextByte = () => {
-      if (inPos >= comp.length) throw new FormatError("DwgDecompressor: 圧縮データが途中で終わっています");
-      return comp[inPos++];
-    };
-    // 頭の写すだけの並び (リテラル) を読む
-    /**
-     * リテラルの長さを読む。次のバイトを先に覗き、
-     * 命令 (0x0F より大きい) なら読み進めずに 0 を返す
-     */
-    const getLitLen = () => {
-      let op = comp[inPos];
-      if (op === undefined) throw new FormatError("DwgDecompressor: 圧縮データが途中で終わっています");
-      if (op > 0x0F) return 0;
-      inPos++;
-      let run = 0;
-      if (op === 0x00) {
-        run += 0x0F;
-        while ((op = nextByte()) === 0x00) run += 0xFF;
-      }
-      return run + op + 3;
-    };
-    const initLit = getLitLen();
-    // 【変更 0.857】出力がいっぱいになったら止める (下の 2 つの輪も)。0.802 までは長さの符号 (0x00 が 1 つ続くごとに 255) のぶんだけ回り続け、
-    // 出力 16 バイトの指定でも、0 が 4 MB 続く入力で 5 秒かかった (0.802 のレビューの C8)
-    const cap = out.length;
-    for (let i = 0; i < initLit && outPos < cap; i++) out[outPos++] = nextByte();
-    let op1;
-    // 【追加 0.1223】入力が命令の区切りでちょうど終わったら、終わりの印 (0x11) が無くても終わりとする。LibreCAD (libdxfrw 2.0) の
-    // R2004 以降の書き出しは、ページを 1 つの写すだけの並びにして 0x11 を付けない。0.1222 までは「途中で終わっています」で開けなかった
-    // (LibreDWG は読める)。命令の途中で終わるものは今までどおり誤り
-    while (inPos < comp.length && (op1 = nextByte()) !== 0x11) {
-      if (op1 < 0x10) break;
-      let compBytes, compOff, litCount;
-      if (op1 === 0x10) {
-        let run = 0,
-          op;
-        while ((op = nextByte()) === 0x00) run += 0xFF;
-        compBytes = run + op + 9;
-        const b1 = nextByte(),
-          b2 = nextByte();
-        compOff = ((b1 >> 2) | (b2 << 6)) + 0x3FFF;
-        litCount = b1 & 3;
-        if (litCount === 0) litCount = getLitLen();
-      } else if (op1 <= 0x1F) {
-        compBytes = (op1 & 0x0F) + 2;
-        const b1 = nextByte(),
-          b2 = nextByte();
-        compOff = ((b1 >> 2) | (b2 << 6)) + 0x3FFF;
-        litCount = b1 & 3;
-        if (litCount === 0) litCount = getLitLen();
-      } else if (op1 === 0x20) {
-        let run = 0,
-          op;
-        while ((op = nextByte()) === 0x00) run += 0xFF;
-        compBytes = run + op + 0x21;
-        const b1 = nextByte(),
-          b2 = nextByte();
-        compOff = (b1 >> 2) | (b2 << 6);
-        litCount = b1 & 3;
-        if (litCount === 0) litCount = getLitLen();
-      } else if (op1 <= 0x3F) {
-        compBytes = op1 - 0x1E;
-        const b1 = nextByte(),
-          b2 = nextByte();
-        compOff = (b1 >> 2) | (b2 << 6);
-        litCount = b1 & 3;
-        if (litCount === 0) litCount = getLitLen();
-      } else {
-        compBytes = ((op1 & 0xF0) >> 4) - 1;
-        const op2 = nextByte();
-        compOff = (op2 << 2) | ((op1 & 0x0C) >> 2);
-        litCount = op1 & 3;
-        if (litCount === 0) litCount = getLitLen();
-      }
-      // 前に出した所から写す
-      // 長さが離れより長くてもよい (重なって写すのは LZ77 の決まり)
-      let dupFrom = outPos - compOff - 1;
-      // 【追加 0.944】壊れたデータで、写す元が出力の先頭より前を指すとき (Q42-04)。今までどおり 0 で埋めて読み進めるが、読めなかった所として数える
-      // (0.943 までは範囲の外を読んだ undefined が黙って 0 になっていた)
-      if (dupFrom < 0 && compBytes > 0) ParseWarn.skip("DwgDecompressor.decompress", new FormatError("DWG の圧縮の写す元が展開済みより前を指しています"));   // 【変更 0.1301】0.1282 までは英語
-      for (let i = 0; i < compBytes && outPos < cap; i++) { out[outPos++] = dupFrom >= 0 ? out[dupFrom] : 0; dupFrom++; }
-      // 入力からリテラルを写す
-      for (let i = 0; i < litCount && outPos < cap; i++) out[outPos++] = nextByte();
-      if (outPos >= cap) break;   // 【追加 0.857】
-    }
+    // 【変更 0.6341】展開は rust/kernels (WebAssembly) の dwg_lz77 で行う (0.6340 までの TypeScript をそのまま写した。途中で終わったときの
+    //   誤り・写す元が先頭より前を指した所の数え方 (1 回ごとに ParseWarn.skip) も同じ)。TS より約 2 倍速い (reports/WASM化の再検討3_6341.md)
+    let warns = 0;
+    const out = withKernels((k, put) => {
+      const d = put(comp);
+      const st = k.dwg_lz77(d.ptr, d.len, decSize);
+      warns = k.consumed() >>> 0;
+      return st === 0 ? takeResult(k) : null;
+    });
+    for (let i = 0; i < warns; i++) ParseWarn.skip("DwgDecompressor.decompress", new FormatError("DWG の圧縮の写す元が展開済みより前を指しています"));
+    if (!out) throw new FormatError("DwgDecompressor: 圧縮データが途中で終わっています");
     return out;
   }
 }
