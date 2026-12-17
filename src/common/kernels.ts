@@ -73,6 +73,31 @@ export interface KernelsExports {
   tiff_lab(samples: number, n: number, spp: number, icc: number, alpha: number): number;
   tiff_ycc_merge(samples: number, w: number, rows: number, spp: number, cb: number, cr: number, clen: number, cw: number, y0: number, c0: number, prm: number): number;
   tiff_orient(src: number, w: number, h: number, y0: number, rows: number, o: number): number;
+  dcz_file(len: number): number;   // 【追加 0.6611】DynaCAD の読み取り (rust/kernels/src/dcz_doc.rs)。図面ごとに起こした部品にファイルと戻した本体を置く
+  dcz_file_free(): void;
+  dcz_candidates(data: number, len: number): number;
+  dcz_walk(pos: number, maxRows: number, lim: number): number;
+  dcz_unpack_begin(pos: number, capRows: number, maxRows: number): number;
+  dcz_unpack_step(step: number): number;
+  dcz_body_ptr(): number;
+  dcz_body_len(): number;
+  dcz_body_set(len: number): number;
+  dcz_cand_score(cand: number, sane: number): number;
+  dcz_score(data: number, len: number, rows: number, sane: number): number;
+  dcz_declared(data: number, len: number, cand: number, back: number, declaredMax: number, expanded: number): number;
+  dcz_find(data: number, len: number, kind: number, end: number): number;
+  dcz_images(data: number, len: number, from: number, max: number): number;
+  dcz_ole_images(data: number, len: number, from: number, max: number): number;
+  dcz_is_ole_class(data: number, len: number, end: number): number;
+  dcz_repair(saneCoord: number): number;
+  dcz_tables(layers: number, recordRows: number): number;
+  dcz_sec_ptr(): number;
+  dcz_dib(data: number, len: number, total: number): number;
+  dcz_thumb(data: number, len: number, at: number, w: number, h0: number, nCol: number, pix: number, stride: number): number;
+  thumb_mask(rgba: number, n: number): number;
+  thumb_dilate(m: number, w: number, h: number): number;
+  thumb_rasterize(segs: number, ns: number, w: number, h: number, win: number): number;
+  dcz_paper_score(rgba: number, w: number, h: number, segs: number, ns: number, wins: number): number;
 }
 
 let mod: WebAssembly.Module | null = null;
