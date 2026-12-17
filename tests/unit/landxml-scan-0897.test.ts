@@ -12,6 +12,8 @@ const fake = (text: string, step: number) => {
   } as unknown as File;
 };
 const fin = (n: number) => typeof n === 'number' && isFinite(n);
+// 【変更 0.8501】座標・高さは大きさ 1e8 (LANDXML_COORD_ABS) までを読む (それより大きい値の点は読めない点。review-8501)
+const crd = (n: number) => fin(n) && Math.abs(n) <= 1e8;
 
 /** 0.896 までの読み方で、1 つの面の点と三角形 (番号が 1, 2, 3 … の場合) */
 function before(pnts0: string, faces0: string) {
@@ -23,8 +25,8 @@ function before(pnts0: string, faces0: string) {
   while ((m = reP.exec(pnts))) {
     const a = m[2].trim().split(/\s+/);
     const north = parseFloat(a[0]), east = parseFloat(a[1]), z = parseFloat(a[2]);
-    if (!fin(north) || !fin(east)) continue;
-    pts.push(east, north, fin(z) ? z : NaN);
+    if (!crd(north) || !crd(east)) continue;
+    pts.push(east, north, crd(z) ? z : NaN);
     n++;
   }
   while ((m = reF.exec(faces))) {
