@@ -235,6 +235,14 @@ export const SvgLayers = {
       // UTF-8 を UTF-16 で読んでレイヤを読めず、cp932 の宣言は UTF-8 で読んだ (18 回目のレビューの R1)
       const text = new TextDecoder(xmlHeadEncoding(u8) || 'utf-8').decode(u8);
       u8 = null;
+      // 【追加 0.8021】長い値 (図形の d・埋め込んだ写真の base64 など) を空にした下見の文書 (SvgParse.skim) で、レイヤが 1 つ以下で外の画像も
+      //   指していなければ、本当の解析をせずに終える。0.8020 までは、どの SVG も丸ごと DOMParser で解析し、線 2 万本の 7.9 MB の SVG で
+      //   本体が 0.2〜0.27 秒止まった (下見は 0.045 秒と短くする手間 0.02 秒)。消すのは値の中身だけなので、要素の並び (レイヤの数)・
+      //   外の画像を指す <image> の有無・XML として読めるかは同じ。レイヤが 2 つ以上か外の画像を指すなら、今までどおり本当の文字を解析する
+      const sd = SvgParse.skim(file, text);
+      if (stale()) return false;
+      if (!sd.documentElement || sd.documentElement.localName !== 'svg' || xmlParserError(sd)) return false;
+      if (SvgLayers.findLayers(sd.documentElement).length < 2 && !SvgLayers.linksOut(sd)) return false;
       doc = SvgParse.parse(file, text);   // 【変更 0.3421】信憑性確認と解析を分け合う (【変更 0.5181】読むだけの共有の文書)
     } catch (e) {
       console.debug('SVG の解析に失敗', e);

@@ -1,5 +1,5 @@
 import { FormatError, UserError, errProp } from '../../../common/errors';   // 【追加 0.846】
-import { SVGZ_EXPANDED_BYTES } from '../../../common/limits';   // 【変更 0.516】上限は台帳から
+import { SVGZ_EXPANDED_BYTES, SVG_SKIM_VALUE_CHARS } from '../../../common/limits';   // 【変更 0.516】上限は台帳から
 import { mbText } from '../../../common/size-text';   // 【追加 0.1991】
 // 【追加 0.450】SVGZ (gzip で圧縮した SVG) を展開する (Svgz)。
 // 0.449 までは 15-file-info.ts にあった (中身は変えずに、機能ごとのファイルに分けた)。
@@ -134,5 +134,33 @@ export const SvgParse = {
     if (file) SvgParse.last = { file, text, doc };
     return doc;
   },
-  clear() { SvgParse.last = null; },
+  /** 【追加 0.8021】下見の文書: 長い値を空にした文字 (skimText) を解析したもの。要素の並び・名前空間・短い属性 (id など)・XML として読めるかは
+   *  本当の文書と同じ (長い値の中身だけが違う)。短くするものが無ければ本当の文書。レイヤの欄と信憑性確認は、まずこれで足りるかを見る */
+  lastSkim: null as { file: Blob; text: string; doc: Document } | null,
+  skim(file: Blob | null, text: string): Document {
+    const l = SvgParse.last, k = SvgParse.lastSkim;
+    if (file && l && l.file === file && l.text === text) return l.doc;
+    if (file && k && k.file === file && k.text === text) return k.doc;
+    const s = SvgParse.skimText(text);
+    if (s === null) return SvgParse.parse(file, text);
+    const doc = new DOMParser().parseFromString(s, 'image/svg+xml');
+    if (file) SvgParse.lastSkim = { file, text, doc };
+    return doc;
+  },
+  /** 【追加 0.8021】下見の文書の文字: 長い (SVG_SKIM_VALUE_CHARS 字以上の) 引用の中身を空にする。短くするものが無ければ null。
+   *  ・中身に < > & " ' と XML で使えない字 (制御文字・U+FFFE・U+FFFF・サロゲート) のどれかがあるものは触らない。属性の値・文字・注釈の中に
+   *    留まり、要素の境・実体の参照をまたがず、XML として読めるかも変わらない (引用符は残すので、消した前後の字がつながらない)。
+   *  ・名前空間の宣言 (xmlns…) は残す (要素の名前空間が変わるため)。href は data: なら「data:,」に、ほかは残す (外の画像の見分けのため) */
+  skimText(text: string): string | null {
+    let n = 0;
+    const re = new RegExp('([\\w:.-]+)(\\s*=\\s*)(["\'])([^"\'<>&\\0-\\x08\\x0b\\x0c\\x0e-\\x1f\\ud800-\\udfff\\ufffe\\uffff]{' + SVG_SKIM_VALUE_CHARS + ',})\\3', 'g');
+    const out = text.replace(re, (m, name: string, eq: string, q: string, v: string) => {
+      if (name.startsWith('xmlns')) return m;
+      if (/href$/i.test(name)) { if (!/^\s*data:/i.test(v)) return m; n++; return name + eq + q + 'data:,' + q; }
+      n++;
+      return name + eq + q + q;
+    });
+    return n ? out : null;
+  },
+  clear() { SvgParse.last = null; SvgParse.lastSkim = null; },
 };

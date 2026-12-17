@@ -289,6 +289,7 @@ export const RECORD_TABLE_ROWS = 500;                // 管理項目一覧表の
 // ---- 画像・SVG・写真 ----
 export const SVGZ_EXPANDED_BYTES = mb(200);         // SVGZ を展開した大きさ
 export const SVG_LAYERS_BYTES = mb(256);            // レイヤの表示で読む SVG の大きさ
+export const SVG_SKIM_VALUE_CHARS = 64;              // 【追加 0.8021】レイヤの有無を下見するとき、この字数以上の値を空にして解析する
 export const SVG_LINKED_IMAGE_BYTES = mb(64);       // SVG が指す画像 1 つの大きさ
 export const SVG_LINKED_TOTAL_BYTES = mb(256);      // SVG が指す画像の合計
 export const PHOTO_AUTH_BYTES = mb(200);            // 信憑性確認で読む写真の大きさ
