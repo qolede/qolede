@@ -161,19 +161,8 @@ function kindOf(e: unknown): number {
   if (o.pos !== undefined) return onlyKeys(e, POINT_KEYS) && xyOnly(o.pos) ? 5 : -1;
   return -1;
 }
-/** 属性のハンドルを除いた値の鍵 (値が文字・数・真偽と色だけのとき。ほかは null) */
-function propsKey(p: Plain): string | null {
-  let key = '';
-  for (const k in p) {
-    if (k === 'handle') continue;
-    const v = p[k];
-    if (k === 'color') { const ck = colorKey(v); if (ck === null) return null; key += 'color=' + ck + '\u0001'; continue; }
-    const t = typeof v;
-    if (!PRIM.has(t)) return null;
-    key += k + '=' + t[0] + String(v) + '\u0001';
-  }
-  return key;
-}
+/** 属性の木の葉 (表の番号) の印 */
+const PROPS_END = Symbol('props');
 type XY = { x: number; y: number };
 export const TransferPack = {
   /** doc の図形の並びの線・ポリライン・円・円弧・ソリッド・点・ハッチングを数の並びにまとめ、doc._shapePack に置く。まとめた図形の数を返す (試験・計測用) */
@@ -204,13 +193,33 @@ export const TransferPack = {
     if (Array.isArray(d._paperLayouts)) for (const pl of d._paperLayouts) add((pl as Plain | undefined)?.entitiesArr);
     const total = cnt.reduce((a, b) => a + b, 0);
     if (!total) return 0;
-    const props: unknown[] = [], seen = new Map<unknown, number>(), byKey = new Map<string, number>();
+    const props: unknown[] = [], seen = new Map<unknown, number>();
+    // 【変更 0.8321】同じ値の属性を、文字の鍵 (0.8320 までの propsKey) でなく、持ち物の名前と値をたどる木で探す。DXF・DWG は属性が図形ごとに別の入れ物
+    //   (ハンドルが違う) なので、0.8320 までは図形ごとに鍵の文字 (数を文字にして継ぐ) を作り、詰める時間の 3〜4 割を占めた。
+    //   木は持ち物の名前ごと・値ごとに枝を分ける (Map の鍵は値そのもの。文字の鍵と同じく、名前・型・値・並びの順がそろうものだけが同じになる)。
+    //   色は値の鍵 (colorKey) を色の入れ物ごとに 1 度だけ作る (TransferShare で同じ値の色は同じ入れ物になっている)
+    const root = new Map<unknown, unknown>(), colorKeys = new Map<unknown, string | null>();
     const propIndex = (p: Plain) => {
       let i = seen.get(p);
       if (i === undefined) {
-        const key = propsKey(p);
-        i = key === null ? undefined : byKey.get(key);
-        if (i === undefined) { i = props.length; props.push(p); if (key !== null) byKey.set(key, i); }
+        let node: Map<unknown, unknown> | null = root;
+        for (const k in p) {
+          if (k === 'handle') continue;
+          let v = p[k];
+          if (k === 'color') {
+            let ck = colorKeys.get(v);
+            if (ck === undefined) { ck = colorKey(v); colorKeys.set(v, ck); }
+            if (ck === null) { node = null; break; }
+            v = ck;
+          } else if (!PRIM.has(typeof v)) { node = null; break; }
+          let kn = node.get(k) as Map<unknown, unknown> | undefined;
+          if (!kn) node.set(k, kn = new Map());
+          let vn = kn.get(v) as Map<unknown, unknown> | undefined;
+          if (!vn) kn.set(v, vn = new Map());
+          node = vn;
+        }
+        i = node ? node.get(PROPS_END) as number | undefined : undefined;
+        if (i === undefined) { i = props.length; props.push(p); if (node) node.set(PROPS_END, i); }
         seen.set(p, i);
       }
       return i;
