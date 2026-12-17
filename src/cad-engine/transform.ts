@@ -150,25 +150,36 @@ export class SplineEvaluator { // mathacad/transform/SplineEvaluator.java
   // 媒介変数そのもの。両端は、接線が書かれていれば その向き × 弦の長さの合計 を微分とし、無ければ 2 階微分を 0 とする (自然な端)。
   // 中の制御点は三重対角の連立一次方程式で解く。閉じた (closed) ものは頭の点を尻にも置き、両端の接線を頭の前後の点から同じに
   // 決める。点が 2 つ未満・同じ点ばかりのときは null (今までどおり点をつなぐ)。
-  static fromFitPoints(fit: Point2D[], t0: Point2D | null, t1: Point2D | null, closed: boolean): { knots: number[]; ctrl: Point2D[] } | null {
-    const Q: Point2D[] = [];
-    for (const p of fit) {
-      if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.y)) continue;
+  // 【変更 0.8206】opt.z は通過点の高さ (弦の長さを 3D で測る。AutoCAD は 3D の点で曲線を作り、平面図はその影)、opt.t0z・t1z は接線の Z、
+  // opt.param は媒介変数の取り方 (DWG R2013 からの knot parameterization: 0 弦の長さ・1 弦の長さの平方根・2 等間隔)。
+  // 0.8205 までは XY の弦の長さだけで作り、高さのある 3D のスプラインと「平方根」「等間隔」で描いたものの形が AutoCAD と少し違った
+  static fromFitPoints(fit: Point2D[], t0: Point2D | null, t1: Point2D | null, closed: boolean, opt?: { z?: number[]; t0z?: number; t1z?: number; param?: number }): { knots: number[]; ctrl: Point2D[] } | null {
+    const Q: Point2D[] = [], Z: number[] = [];
+    const zin = opt?.z && opt.z.length === fit.length ? opt.z : null;
+    fit.forEach((p, i) => {
+      if (!p || !Number.isFinite(p.x) || !Number.isFinite(p.y)) return;
+      const z = zin && Number.isFinite(zin[i]) ? zin[i] : 0;
       const l = Q[Q.length - 1];
-      if (!l || l.x !== p.x || l.y !== p.y) Q.push(p);   // 続けて同じ点は 1 つにする (弦の長さ 0 で割らない)
-    }
-    if (closed && Q.length >= 3 && (Q[0].x !== Q[Q.length - 1].x || Q[0].y !== Q[Q.length - 1].y)) Q.push(Q[0]);
+      if (!l || l.x !== p.x || l.y !== p.y || Z[Z.length - 1] !== z) { Q.push(p); Z.push(z); }   // 続けて同じ点は 1 つにする (弦の長さ 0 で割らない)
+    });
+    if (closed && Q.length >= 3 && (Q[0].x !== Q[Q.length - 1].x || Q[0].y !== Q[Q.length - 1].y || Z[0] !== Z[Z.length - 1])) { Q.push(Q[0]); Z.push(Z[0]); }
     const n = Q.length - 1;
     if (n < 1) return null;
-    let total = 0;
-    const u: number[] = [0];
-    for (let k = 1; k <= n; k++) { total += Math.hypot(Q[k].x - Q[k - 1].x, Q[k].y - Q[k - 1].y); u.push(total); }
-    if (!(total > 0) || !Number.isFinite(total)) return null;
+    let total = 0, chord = 0;
+    const u: number[] = [0], param = opt?.param || 0;
+    for (let k = 1; k <= n; k++) {
+      const d = Math.hypot(Q[k].x - Q[k - 1].x, Q[k].y - Q[k - 1].y, Z[k] - Z[k - 1]);
+      chord += d;
+      total += param === 1 ? Math.sqrt(d) : param === 2 ? 1 : d;
+      u.push(total);
+    }
+    if (!(total > 0) || !Number.isFinite(total) || !(chord > 0)) return null;
     for (let k = 1; k < n; k++) u[k] /= total;
     u[n] = 1;
-    const unit = (v: Point2D | null) => { if (!v) return null; const l = Math.hypot(v.x, v.y); return l > 1e-12 && Number.isFinite(l) ? new Point2D(v.x / l, v.y / l) : null; };
-    let s = unit(t0), e = unit(t1);
-    if (closed && n >= 3 && !s && !e) { s = e = unit(new Point2D(Q[1].x - Q[n - 1].x, Q[1].y - Q[n - 1].y)); }   // 閉じたもの: 頭の前後の点を通る向き
+    const unit = (v: Point2D | null, vz = 0) => { if (!v) return null; const l = Math.hypot(v.x, v.y, Number.isFinite(vz) ? vz : 0); return l > 1e-12 && Number.isFinite(l) ? new Point2D(v.x / l, v.y / l) : null; };
+    let s = unit(t0, opt?.t0z), e = unit(t1, opt?.t1z);
+    if (closed && n >= 3 && !s && !e) { s = e = unit(new Point2D(Q[1].x - Q[n - 1].x, Q[1].y - Q[n - 1].y), Z[1] - Z[n - 1]); }   // 閉じたもの: 頭の前後の点を通る向き
+    total = chord;   // 端の接線の大きさは弦の長さの合計 (ezdxf の estimate_end_tangent_magnitude の chord と同じ)
     // ノット: 0 0 0 0 u1 … u(n-1) 1 1 1 1。制御点 P_0 … P_(n+2)
     const knots = [0, 0, 0, 0, ...u.slice(1, n), 1, 1, 1, 1];
     const P: Point2D[] = new Array(n + 3);
