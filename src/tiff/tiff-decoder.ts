@@ -23,7 +23,13 @@ import type { KernelsExports, Placed } from '../common/kernels';   // 【追加 
 
 /** IFD のタグ → 値の並び (数。ASCII (型 2) だけは文字列 1 つ) */
 export type TiffTags = Record<number, any[]>;   // 【変更 0.685】export (tiff-pdf が使う)
-export interface TiffPage { tags: TiffTags; width: number; height: number; le: boolean; }
+export interface TiffPage {
+  tags: TiffTags; width: number; height: number; le: boolean;
+  // 【追加 0.7591】このページの縮小版 (GDAL・COG の概観 (overview)、SubIFDs) と透明のマスク (GDAL の内部マスク)。
+  // ページの後ろに続く NewSubfileType が 1 (縮小版)・4 (マスク)・5 (縮小版のマスク) の IFD と、SubIFDs (330) の指す IFD を、
+  // 前のページに付ける (GDAL の GTiff・geotiff.js・libvips と同じ読み方)。ページとしては数えない (今までどおり)
+  ovr?: TiffPage[]; masks?: TiffPage[];
+}
 
 
 // ---- CCITT (MH・G3・G4) ---------------------------------------------------------
@@ -281,6 +287,29 @@ function readBigIfd(dv: DataView, off: number, le: boolean, budget: { left: numb
   const np = off + 8 + count * 20;
   return { tags, next: np + 8 <= dv.byteLength ? u64(dv, np, le) : 0 };
 }
+// 【追加 0.7591】縮小版・マスクの IFD を前のページに付ける (ページに数えないもの)。寸法の無いものは付けない
+function attachSub(last: TiffPage | null, page: TiffPage) {
+  if (!last || !(page.width > 0 && page.height > 0)) return;
+  const sub = t1(page.tags, 254, 0);
+  if (sub & 4) (last.masks ??= []).push(page);
+  else if ((sub & 1) || t1(page.tags, 255, 1) === 2) (last.ovr ??= []).push(page);
+}
+// 【追加 0.7591】SubIFDs (330。TIFF Technical Note 1。Photoshop・DNG・OME-TIFF などが縮小版を置く) の IFD を読んで付ける (16 個まで)
+function attachSubIfds(dv: DataView, page: TiffPage, le: boolean, big: boolean, budget: { left: number }, seen: Set<number>) {
+  const subs: number[] | undefined = page.tags[330];
+  if (!subs?.length) return;
+  for (const so of subs.slice(0, 16)) {
+    if (!(so > 0 && so < dv.byteLength) || seen.has(so)) continue;
+    seen.add(so);
+    try {
+      const r = big ? readBigIfd(dv, so, le, budget) : readIfd(dv, so, le, budget);
+      const w = t1(r.tags, 256, 0), h = t1(r.tags, 257, 0);
+      const sp: TiffPage = { tags: r.tags, width: w, height: h, le };
+      if (!(w > 0 && h > 0)) continue;
+      if (t1(r.tags, 254, 0) & 4) (page.masks ??= []).push(sp); else (page.ovr ??= []).push(sp);
+    } catch { /* 壊れた SubIFD は使わない */ }
+  }
+}
 // BigTIFF のページの一覧を作る (同じ IFD を 2 度たどらない)
 function listBigPages(buffer: ArrayBuffer, le: boolean): TiffPage[] {
   const dv = new DataView(buffer);
@@ -294,7 +323,8 @@ function listBigPages(buffer: ArrayBuffer, le: boolean): TiffPage[] {
     const w = t1(r.tags, 256, 0), h = t1(r.tags, 257, 0);
     const page: TiffPage = { tags: r.tags, width: w, height: h, le };
     all.push(page);
-    if (w > 0 && h > 0 && !(t1(r.tags, 254, 0) & 5) && t1(r.tags, 255, 1) !== 2) pages.push(page);   // 【変更 0.870】0.860 と同じく、縮小版 (bit0) と透明のマスク (bit2) はページに数えない
+    if (w > 0 && h > 0 && !(t1(r.tags, 254, 0) & 5) && t1(r.tags, 255, 1) !== 2) { pages.push(page); attachSubIfds(dv, page, le, true, budget, seen); }   // 【変更 0.870】0.860 と同じく、縮小版 (bit0) と透明のマスク (bit2) はページに数えない
+    else attachSub(pages.length ? pages[pages.length - 1] : null, page);   // 【追加 0.7591】
     off = r.next;
   }
   // 【修正 0.3541】全部が縮小版のときも、寸法 0 の IFD は除いて返す (残らなければ今までどおり全部)。0.3540 までは先頭が 0×0 だと、後ろに正しい
@@ -319,6 +349,7 @@ function listPages(buffer: ArrayBuffer) {
   let off = dv.getUint32(4, le);
   let pages: TiffPage[] = [], all: TiffPage[] = [], guard = 0;
   const seen: Record<number, boolean> = {};
+  const seenSet = new Set<number>();   // 【追加 0.7591】SubIFDs で読んだ位置
   const budget = { left: TIFF_TAG_VALUE_BUDGET };
   while (off > 0 && off < dv.byteLength && guard++ < TIFF_IFD_PAGES && !seen[off]) {
     seen[off] = true;
@@ -328,7 +359,8 @@ function listPages(buffer: ArrayBuffer) {
     const page: TiffPage = { tags: r.tags, width: w, height: h, le: le };
     all.push(page);
     // 【変更 0.975】古い SubfileType (255) が 2 (縮小版) のものもページに数えない (TIFF 6.0 の 8 章。0.974 までは NewSubfileType だけを見ていた)
-    if (w > 0 && h > 0 && !(sub & 1) && !(sub & 4) && t1(r.tags, 255, 1) !== 2) pages.push(page);   // 【変更 0.860】透明のマスク (bit2) もページに数えない (0.680 のレビュー 680-052)
+    if (w > 0 && h > 0 && !(sub & 1) && !(sub & 4) && t1(r.tags, 255, 1) !== 2) { pages.push(page); attachSubIfds(dv, page, le, false, budget, seenSet); }   // 【変更 0.860】透明のマスク (bit2) もページに数えない (0.680 のレビュー 680-052)
+    else attachSub(pages.length ? pages[pages.length - 1] : null, page);   // 【追加 0.7591】
     off = r.next;
   }
   // 【修正 0.3541】全部が縮小版のときも、寸法 0 の IFD は除いて返す (残らなければ今までどおり全部)。0.3540 までは先頭が 0×0 だと、後ろに正しい
@@ -438,11 +470,48 @@ const MAX_DECODE_BYTES = TIFF_DECODE_BYTES;
 // 縮めた絵を返す (k は整数。返す絵は maxOut 画素以下)。1.2 億画素 (TIFF_PIXELS) を超えて PDFium で描けないもの
 // (浮動小数点・リトルエンディアン 16 ビットで圧縮ありなど) を、原寸の絵を作らずに出すため。info に原寸 (fullWidth・
 // fullHeight) と縮めた割合 (reducedBy) を入れる。JPEG 圧縮のものは間引けないので断る
-async function decode(buffer: ArrayBuffer, pageIndex: number, opts?: { maxOut?: number }) {
+// 【追加 0.7591】opts.fitPx (縮小画像の一辺) を渡すと、ページに縮小版 (概観) があれば、その大きさを満たす最も小さい縮小版を読む。
+//   間引くとき (maxOut) も、maxOut に収まる最も大きい縮小版があれば、それを読む (JPEG も縮めて出せる)。info に原寸と割合を入れる
+async function decode(buffer: ArrayBuffer, pageIndex: number, opts?: { maxOut?: number; fitPx?: number }) {
   const pages = listPages(buffer);
   if (!pages.length) throw new FormatError('TIFFのページ(IFD)が見つかりません。');
   pageIndex = Math.max(0, Math.min(pages.length - 1, pageIndex | 0));
-  const pg = pages[pageIndex];
+  const full = pages[pageIndex];
+  const ov = pickOverview(full, opts?.fitPx || 0, opts?.maxOut || 0);
+  const r = await decodeIfd(buffer, ov || full, pages.length, pageIndex, opts?.maxOut ? { maxOut: opts.maxOut } : undefined);
+  if (ov && r.info) {
+    const sw = t1(full.tags, 274, 1) >= 5;
+    r.info.fullWidth = sw ? full.height : full.width; r.info.fullHeight = sw ? full.width : full.height;
+    r.info.reducedBy = Math.max(2, Math.round(full.width / Math.max(1, r.info.reducedBy > 1 ? ov.width / r.info.reducedBy : ov.width)));
+    r.info.overview = true;
+  }
+  return r;
+}
+
+/**
+ * 【追加 0.7591】ページの縮小版 (概観) から読むものを選ぶ。無ければ null。
+ *   ・fitPx > 0 (縮小画像): 原寸を fitPx に収めた大きさ以上で、最も小さいもの (GDAL の「最も合う概観」、geotiff.js の readRasters の width/height と同じ考え)。
+ *   ・maxOut > 0 (原寸が maxOut を超えて間引くとき): maxOut に収まる中で最も大きいもの。
+ * 色の形式 (Photometric・SamplesPerPixel・BitsPerSample) が本体と違う縮小版は使わない。向き (274) は本体の値を写す
+ */
+export function pickOverview(pg: TiffPage, fitPx: number, maxOut: number): TiffPage | null {
+  if (!pg.ovr?.length) return null;
+  const same = (a: TiffPage) => [262, 277, 258, 339].every(k => String(pg.tags[k] ?? '') === String(a.tags[k] ?? ''));
+  const cands = pg.ovr.filter(o => o.width > 0 && o.height > 0 && o.width < pg.width && o.height < pg.height && same(o));
+  let best: TiffPage | null = null;
+  if (fitPx > 0) {
+    const s = Math.min(1, fitPx / pg.width, fitPx / pg.height);
+    const nw = Math.round(pg.width * s), nh = Math.round(pg.height * s);
+    for (const o of cands) if (o.width >= nw && o.height >= nh && (!best || o.width < best.width)) best = o;
+  }
+  if (!best && maxOut > 0 && pg.width * pg.height > maxOut) {
+    for (const o of cands) if (o.width * o.height <= maxOut && (!best || o.width > best.width)) best = o;
+  }
+  if (!best) return null;
+  return pg.tags[274] && !best.tags[274] ? { ...best, tags: { ...best.tags, 274: pg.tags[274] } } : best;
+}
+
+async function decodeIfd(buffer: ArrayBuffer, pg: TiffPage, pageCount: number, pageIndex: number, opts?: { maxOut?: number }) {
   const tags = pg.tags, le = pg.le;
   const width = pg.width, height = pg.height;
   if (!(width > 0 && height > 0)) throw new FormatError('画像サイズが不正です。');
@@ -537,7 +606,7 @@ async function decode(buffer: ArrayBuffer, pageIndex: number, opts?: { maxOut?: 
   if (comp === 7 || comp === 6 || comp === 50001) {
     if (red > 1) throw new UserError((comp === 50001 ? 'WebP' : 'JPEG') + ' 圧縮の大きな TIFF (' + width + '×' + height + ') は、縮めて表示できません。');   // 【追加 0.871】
     const out = await decodeJpegBlocks(u8all, tags, width, height, comp, photometric, spp, planar, extraSamples);   // 【変更 0.1731】
-    return orientResult({ width: width, height: height, rgba: out, pageCount: pages.length, pageIndex: pageIndex, info: pageInfo(tags, comp, photometric, bps, spp) }, tags);   // 【変更 0.766】向き
+    return orientResult({ width: width, height: height, rgba: out, pageCount: pageCount, pageIndex: pageIndex, info: pageInfo(tags, comp, photometric, bps, spp) }, tags);   // 【変更 0.766】向き
   }
 
   // --- ストリップ / タイル ---------------------------------------------------------
@@ -699,7 +768,7 @@ async function decode(buffer: ArrayBuffer, pageIndex: number, opts?: { maxOut?: 
   }
   return orientResult({   // 【変更 0.766】向き
     width: outW, height: outH, rgba: rgbaOut,
-    pageCount: pages.length, pageIndex: pageIndex,
+    pageCount: pageCount, pageIndex: pageIndex,
     info: info
   }, tags);
 }
@@ -788,16 +857,8 @@ async function decodeJpegBlocks(u8all: Uint8Array, tags: TiffTags, width: number
       const bw0 = p0 > 0 && jChromaSmall ? Math.ceil(jBlockW / jSub[0]) : jBlockW;
       const bh0 = p0 > 0 && jChromaSmall ? Math.ceil(jBlockH / jSub[1]) : jBlockH;
       let jbuf: Uint8Array;
-      if (comp === 7 && jTables && jTables.length > 2 && strip.length > 2 && strip[0] === 0xFF && strip[1] === 0xD8) {
-        // JPEGTables は SOI…EOI。末尾 EOI を除いた部分を前置し、
-        // ストリップ側は先頭 SOI を落として連結する。
-        const head = new Uint8Array(jTables.slice(0, jTables.length - 2));
-        jbuf = new Uint8Array(head.length + strip.length - 2);
-        jbuf.set(head, 0);
-        jbuf.set(strip.subarray(2), head.length);
-      } else {
-        jbuf = strip.slice();
-      }
+      // 【変更 0.7591】表の前置きは jpegWithTables に分けた (PDF に包む側 tiff-pdf も使う)
+      jbuf = comp === 7 && jTables ? jpegWithTables(jTables, strip) : strip.slice();
       jobs.push({ bytes: jbuf, x0: (k0 % jAcross) * bw0, y0: ((k0 / jAcross) | 0) * bh0, plane: p0 });
     }
   }
@@ -1129,6 +1190,19 @@ function jpegSize(u8: Uint8Array) {
   return null;
 }
 
+// 【変更 0.7591】JPEGTables (347。SOI・DQT・DHT…EOI) をストリップ・タイルの JPEG (略式。表を持たない) の前に置き、1 つの JPEG にする。
+// 表の末尾の EOI を除いた部分を前置し、ストリップ側は先頭の SOI を落として続ける (libtiff の JPEGDecode・geotiff.js の jpeg と同じ考え)。
+// 表が無い・形が違うときは写しをそのまま返す
+export function jpegWithTables(jTables: number[] | Uint8Array | null | undefined, strip: Uint8Array): Uint8Array {
+  if (!(jTables && jTables.length > 4 && strip.length > 2 && strip[0] === 0xFF && strip[1] === 0xD8)) return strip.slice();
+  let n = jTables.length;
+  if (jTables[n - 2] === 0xFF && jTables[n - 1] === 0xD9) n -= 2;
+  const out = new Uint8Array(n + strip.length - 2);
+  for (let i = 0; i < n; i++) out[i] = jTables[i];
+  out.set(strip.subarray(2), n);
+  return out;
+}
+
 // 【追加 0.975】JPEG のフレーム (SOF) の精度・成分の数・可逆かと、Adobe の印 (APP14) の有無を読む。見つからなければ null
 function jpegFrame(u8: Uint8Array) {
   let i = 2, adobe = false;
@@ -1340,4 +1414,4 @@ export const TiffDecoder = {
   _internal: { decodeCCITT: decodeCCITT, decodeLZW: decodeLZW, decodePackBits: decodePackBits, inflate: inflate, jpegSize: jpegSize, decodeThunder: decodeThunder, decodeNext: decodeNext, jpegFrame: jpegFrame, jpegWithAdobe: jpegWithAdobe, ojpegHeader: ojpegHeader, applyPredictor: applyPredictor, colorToRgba: colorToRgba, grayToRgba: grayToRgba }   // 【変更 0.975】試験のため (applyPredictor は 0.6342、colorToRgba・grayToRgba は 0.6345)
 };
 // 【追加 0.685】PDFium で描く経路 (tiff-pdf.ts・本体の formats/image/tiff-queue) が、ページの一覧と諸元をこのデコーダーと同じものにするために使う
-export { listPages, pageInfo };
+export { listPages, pageInfo, jpegSize, jpegFrame };   // 【変更 0.7591】jpegSize・jpegFrame (PDF に包む側が JPEG の大きさと形を見る)
