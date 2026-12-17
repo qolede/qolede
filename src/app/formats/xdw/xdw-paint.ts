@@ -30,7 +30,7 @@ export function xdwPath(a: number[]): Path2D {
 /** 文字の書体 (CSS の font) */
 export function xdwFont(face: string, weight: number, italic: boolean, size: number): string {
   const stack = /明朝|Mincho|Serif|Times|Century/i.test(face) ? SERIF : SANS;
-  const f = face ? '"' + face.replace(/"/g, '') + '",' : '';
+  const f = face ? '"' + face.replaceAll('"', '') + '",' : '';
   return (italic ? 'italic ' : '') + (weight >= 600 ? 700 : 400) + ' ' + size + 'px ' + f + stack;
 }
 

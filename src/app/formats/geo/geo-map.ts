@@ -120,8 +120,8 @@ export function kmzEntryOf(href: string, kmlPath: string): string | null {
   let h = href.trim();
   if (!h || /^[a-z][a-z0-9+.-]*:/i.test(h) || h.startsWith('/') || h.startsWith('\\')) return null;
   try { h = decodeURIComponent(h); } catch (e) { /* そのまま */ }
-  h = h.replace(/\\/g, '/').split(/[?#]/)[0];
-  const parts = kmlPath.replace(/\\/g, '/').split('/').slice(0, -1);
+  h = h.replaceAll('\\', '/').split(/[?#]/)[0];
+  const parts = kmlPath.replaceAll('\\', '/').split('/').slice(0, -1);
   for (const p of h.split('/')) {
     if (p === '' || p === '.') continue;
     if (p === '..') { if (!parts.length) return null; parts.pop(); } else parts.push(p);
@@ -321,7 +321,7 @@ export const GeoMap = {
         if (typeof i !== 'number' || !Number.isInteger(i)) { badArc++; continue; }
         const a = arcs[i < 0 ? ~i : i];
         if (!a) { badArc++; continue; }
-        const seq = i < 0 ? a.slice().reverse() : a;
+        const seq = i < 0 ? a.toReversed() : a;
         // 続く弧の最初の点は前の弧の最後の点と同じなので省く
         seq.forEach((q, k) => { if (k > 0 || !out.length) out.push(q); });
       }

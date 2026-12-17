@@ -167,7 +167,7 @@ export function buildClassTreeData(nativeTreeData: TreeDataNode[]): TreeDataNode
 
     // 並び順: 基準に定義がある階層はその順、無ければ日本語ロケール順
     // 【変更 0.227】「及び」と「および」の表記の揺れは同じものとして照らし合わせる (コードレビュー_0226 の N1)
-    const normOrder = (v: string) => String(v).replace(/および/g, '及び');
+    const normOrder = (v: string) => String(v).replaceAll('および', '及び');
     const sortKeys = (keys: string[], levelName: string) => {
       const fixed = spec.order[levelName] ? spec.order[levelName].map(normOrder) : null;
       return keys.sort((a, b) => {

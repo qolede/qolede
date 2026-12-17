@@ -1195,7 +1195,7 @@ const TouchUi_ = {
           const text = !!z.textPx, cad = !!z.rel;
           menu.querySelectorAll('button[data-v]').forEach((b: any) => {
             const v = b.getAttribute('data-v');
-            const tv = v.charAt(0) === 't';
+            const tv = v.startsWith('t');
             const o: any = document.getElementById(src[v] || '');
             b.hidden = text ? !tv : (tv || (cad && v === '1'));
             if (v === 'rl' || v === 'rr') b.hidden = !(dock.classList.contains('rot-in-menu') && ViewCmd.rotation() !== null);
@@ -1221,7 +1221,7 @@ const TouchUi_ = {
         if (v === 'rl' || v === 'rr') ViewCmd.rotate(v === 'rl' ? -90 : 90);   // 【追加 0.213】
         else if (v === 'both' || v === 'width' || v === 'height') ViewCmd.fit(v);
         else if (v === 'tstd') TextView.actual();
-        else if (v && v.charAt(0) === 't') { TextView.size = Number(v.slice(1)); TextView.save(); TextView.applyStyle(); }
+        else if (v && v.startsWith('t')) { TextView.size = Number(v.slice(1)); TextView.save(); TextView.applyStyle(); }
         else {
           const z = TouchUi.zoomState();
           if (z && z.scale > 0) ViewCmd.zoom(Number(v) / z.scale);

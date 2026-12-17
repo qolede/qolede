@@ -1631,7 +1631,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
         for (let i = 0; i < n; i++) {
           const c0 = h.charCodeAt(2 * i), c1 = h.charCodeAt(2 * i + 1);
           const a = c0 < 128 ? HEXVAL[c0] : -1, b = c1 < 128 ? HEXVAL[c1] : -1;
-          u[i] = a >= 0 && b >= 0 ? a << 4 | b : parseInt(h.substr(2 * i, 2), 16);
+          u[i] = a >= 0 && b >= 0 ? a << 4 | b : parseInt(h.slice(2 * i, 2 * i + 2), 16);
         }
         map.set(handle, u);
       }

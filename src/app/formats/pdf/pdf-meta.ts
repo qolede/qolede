@@ -113,7 +113,7 @@ export const PdfMetadata = {
     const days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
     if (month < 1 || month > 12 || day < 1 || day > days[month - 1] ||
         Number(m[4] || 0) > 23 || Number(m[5] || 0) > 59 || Number(m[6] || 0) > 59) return text;
-    const zone = m[7] ? m[7].replace(/'/g, '').toUpperCase() : '';
+    const zone = m[7] ? m[7].replaceAll('\'', '').toUpperCase() : '';
     const utc = zone === 'Z';
     if (zone && !utc && (Number(zone.slice(1, 3)) > 23 || Number(zone.slice(3) || 0) > 59)) return text;
     let result = m[1] + (m[2] ? '-' + m[2] : '') + (m[3] ? '-' + m[3] : '');

@@ -1065,10 +1065,10 @@ export class SxfFeatureParser {
       let p = pts;
       if (out.length) {
         const last = out[out.length - 1];
-        if (!SxfFeatureParser.samePt(p[0], last) && SxfFeatureParser.samePt(p[p.length - 1], last)) p = p.slice().reverse();
+        if (!SxfFeatureParser.samePt(p[0], last) && SxfFeatureParser.samePt(p[p.length - 1], last)) p = p.toReversed();
         else if (k === 1 && !SxfFeatureParser.samePt(p[0], last) && (SxfFeatureParser.samePt(p[0], out[0]) || SxfFeatureParser.samePt(p[p.length - 1], out[0]))) {
           out.reverse();   // 1 本目の向きが逆だった
-          if (!SxfFeatureParser.samePt(p[0], out[out.length - 1])) p = p.slice().reverse();
+          if (!SxfFeatureParser.samePt(p[0], out[out.length - 1])) p = p.toReversed();
         }
       }
       for (let i = 0; i < p.length; i++) {

@@ -48,7 +48,7 @@ type Grid = (string | number | null)[][];
 // 控えの表は A 列から詰めて並ぶので、元の番地のままでは位置が合わない (シートの A1 から始まる表のグラフだけ合っていた)。
 // desc を「元の範囲 → 控えの表の位置」の対応にして引く
 interface GridInfo { g: Grid; desc: Map<string, { r: number; c: number }>; }
-const normRange = (s: string) => s.replace(/\$/g, '').replace(/'/g, '').trim();
+const normRange = (s: string) => s.replaceAll('$', '').replaceAll('\'', '').trim();
 // OpenDocument のグラフの中の表 (table:table) を、行と列の値の並びと、範囲の名前 → 位置の表にする
 function readGrid(t: Element | null): GridInfo {
   const g: Grid = [];
@@ -195,7 +195,7 @@ export function readOdfChart(content: Document | Element, styles: Document | Ele
 }
 
 // ---- 描く (SVG の文字列) --------------------------------------------------------------------------
-const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const esc = (s: string) => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
 const f = (n: number) => (Math.round(n * 100) / 100).toString();
 /** 目盛り: 見やすい刻み (1・2・5 × 10^n) で min〜max を覆う */
 export function niceScale(min: number, max: number, ticks = 5) {

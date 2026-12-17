@@ -18,7 +18,7 @@ export function csvGuard(v: unknown): string {
 
 /** CSV の 1 つのセル (式の防ぎ + 引用符) */
 export function csvCell(v: unknown): string {
-  return '"' + csvGuard(v).replace(/"/g, '""') + '"';
+  return '"' + csvGuard(v).replaceAll('"', '""') + '"';
 }
 
 /** 読み戻すときに、csvGuard が付けた ' を外す */

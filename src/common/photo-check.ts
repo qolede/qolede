@@ -96,7 +96,7 @@ export function photoPlan(files: string[], xmls: SpecXml[], docs?: Map<SpecXml, 
       const lv = leaves(e);   // 【変更 0.2081】1 回だけたどる
       const name = lv.get('写真ファイル名') ?? '';
       if (!name) continue;
-      const rel = name.replace(/\\/g, '/');
+      const rel = name.replaceAll('\\', '/');
       const path = byUp.get(up(dir + (rel.includes('/') ? rel : 'PIC/' + rel))) || byUp.get(up(dir + 'PIC/' + baseOf(rel))) || null;
       const terms: Record<string, string> = {};
       for (const k of BOARD_COMPARE) terms[k] = lv.get(k) ?? '';

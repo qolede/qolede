@@ -448,9 +448,7 @@ const EpubView_ = {
   /** 値の中の url(...) を書庫の blob: に替える。替えられないものがあれば null */
   async rewriteUrls(v: string, base: string, res: (p: string) => Promise<Res>): Promise<string | null> {
     const re = /url\(\s*(?:"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)'|([^)\s]*))\s*\)/gi;
-    const found: { m: string; u: string }[] = [];
-    let m: RegExpExecArray | null;
-    while ((m = re.exec(v))) found.push({ m: m[0], u: cssUnescape(m[1] ?? m[2] ?? m[3] ?? '') });
+    const found = Array.from(v.matchAll(re), m => ({ m: m[0], u: cssUnescape(m[1] ?? m[2] ?? m[3] ?? '') }));
     if (!found.length) return null;
     let out = v;
     for (const f of found) {

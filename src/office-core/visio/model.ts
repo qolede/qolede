@@ -532,7 +532,7 @@ function textItems(ctx: Ctx, chain: VShape[], get: (n: string) => string | null,
   let runs = chain.find(c => c.text && c.text.length)?.text;
   if (!runs || num(get('HideText'), 0)) return;
   const fields = chain.find(c => c.fields?.length)?.fields;
-  if (fields) { let fi = 0; runs = runs.map(r => ({ ...r, text: r.text.replace(/\uFFFC/g, () => fields[fi++] ?? '') })); }
+  if (fields) { let fi = 0; runs = runs.map(r => ({ ...r, text: r.text.replaceAll('￼', () => fields[fi++] ?? '') })); }
   if (!runs.some(r => r.text.trim())) return;
   const res = ctx.res;
   const W = num(get('Width'), 0), H = num(get('Height'), 0);

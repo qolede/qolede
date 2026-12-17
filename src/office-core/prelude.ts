@@ -229,7 +229,7 @@ export async function openZip(buffer: ArrayBuffer): Promise<OfficeZip> {
   return z;
 }
 function normPart(n: string) {
-  return String(n).replace(/\\/g, '/').replace(/^\/+/, '').toLowerCase();
+  return String(n).replaceAll('\\', '/').replace(/^\/+/, '').toLowerCase();
 }
 function relsPathFor(part: string) {
   const i = part.lastIndexOf('/');
@@ -239,7 +239,7 @@ function relsPathFor(part: string) {
 function resolvePart(base: string, target: string) {
   let t = target;
   try { t = decodeURIComponent(t); } catch (e) {}
-  t = t.replace(/\\/g, '/');
+  t = t.replaceAll('\\', '/');
   if (t.startsWith('/')) return t.slice(1);
   const parts = base.split('/');
   parts.pop();

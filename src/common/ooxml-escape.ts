@@ -7,7 +7,7 @@ export function unescapeX(s: string) {
 
 /** 【追加 0.3481】部品 base から見たつながりの Target を書庫の中の名前にする (../ と先頭の / を解く。%xx も戻す) */
 export function resolvePart(base: string, target: string): string {
-  const t = target.replace(/\\/g, '/').split('#')[0];
+  const t = target.replaceAll('\\', '/').split('#')[0];
   const segs = t.startsWith('/') ? [] : base.split('/').slice(0, -1);
   for (const x of t.replace(/^\/+/, '').split('/')) { if (x === '..') segs.pop(); else if (x && x !== '.') segs.push(x); }
   return segs.map(x => { try { return decodeURIComponent(x); } catch (e) { return x; } }).join('/');

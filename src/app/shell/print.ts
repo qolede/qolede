@@ -157,7 +157,7 @@ export class SvgPrintContext {
   }
   _k() { const m = this.st.m; return Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2])) || 1; }
   static n(v: number) { return Number.isFinite(v) ? String(Math.round(v * 100) / 100) : '0'; }
-  static esc(s: unknown) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+  static esc(s: unknown) { return String(s).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;'); }
   // ---- 経路 ----
   beginPath() { this._d = ''; this._has = false; }
   moveTo(x: number, y: number) { this._d += 'M' + this._p(x, y); this._has = true; this._cx = this._sx = x; this._cy = this._sy = y; }

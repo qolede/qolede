@@ -189,7 +189,7 @@ export function diffStatsCsv(st: DiffStats, unit: string, title: string, vol?: V
   rows.push(['', ''], ['差の区間の下 (' + unit + ')', '点の数']);
   const B = st.hist.bins.length, w = (st.hist.hi - st.hist.lo) / B;
   for (let k = 0; k < B; k++) rows.push([f(st.hist.lo + k * w), String(st.hist.bins[k])]);
-  const q = (x: string) => /[",\n]/.test(x) ? '"' + x.replace(/"/g, '""') + '"' : x;
+  const q = (x: string) => /[",\n]/.test(x) ? '"' + x.replaceAll('"', '""') + '"' : x;
   return '項目,値\r\n' + rows.map(r => q(r[0]) + ',' + q(r[1])).join('\r\n') + '\r\n';
 }
 

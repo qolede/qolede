@@ -25,7 +25,7 @@ function mdPlain(toks: { type: string; content: string; children: unknown[] | nu
   return s;
 }
 export const MdRender = {
-  esc(s: unknown) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); },
+  esc(s: unknown) { return String(s).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;'); },
   HR: /^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/,
   OK_URL: /^(https?:|mailto:)/i,
   // 【追加 0.978】成果品の中のファイルへの相対リンク (スキームも // も # も無いもの)
@@ -34,7 +34,7 @@ export const MdRender = {
   resolveRel(fromId: string, rel: string): string | null {
     let r = String(rel || '').split('#')[0].split('?')[0];
     try { r = decodeURIComponent(r); } catch (e) { /* そのまま */ }
-    r = r.replace(/\\/g, '/');
+    r = r.replaceAll('\\', '/');
     const base = r.startsWith('/') ? [] : String(fromId || '').split('/').slice(0, -1);
     for (const part of r.split('/')) {
       if (!part || part === '.') continue;

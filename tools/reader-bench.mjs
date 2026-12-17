@@ -15,8 +15,8 @@ const POINT = new Set(['las', 'laz', 'ply', 'pcd', 'e57', 'ptx', 'pts', 'xyz']);
 async function bundle() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'qd-bench-'));
   const entry = path.join(dir, 'entry.ts');
-  fs.writeFileSync(entry, `export * from ${JSON.stringify(path.join(root, 'src/cad-engine/index.ts').replace(/\\/g, '/'))};
-export { PointRead } from ${JSON.stringify(path.join(root, 'src/app/formats/points/point-read.ts').replace(/\\/g, '/'))};\n`);
+  fs.writeFileSync(entry, `export * from ${JSON.stringify(path.join(root, 'src/cad-engine/index.ts').replaceAll('\\', '/'))};
+export { PointRead } from ${JSON.stringify(path.join(root, 'src/app/formats/points/point-read.ts').replaceAll('\\', '/'))};\n`);
   await build({ configFile: false, root: dir, logLevel: 'error', build: { outDir: path.join(dir, 'out'), minify: false, target: 'esnext', ssr: entry, rollupOptions: { output: { entryFileNames: 'bench.mjs' } } } });
   return path.join(dir, 'out', 'bench.mjs');
 }

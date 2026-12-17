@@ -116,8 +116,7 @@ export function parseDtd(text: string): Map<string, DtdElem> {
   const out = new Map<string, DtdElem>();
   const src = text.replace(/<!--[\s\S]*?-->/g, '');
   const re = /<!ELEMENT\s+([^\s>]+)\s+([\s\S]*?)>/g;
-  let m: RegExpExecArray | null;
-  while ((m = re.exec(src))) {
+  for (const m of src.matchAll(re)) {
     const name = m[1], model = m[2].trim();
     const pcdata = /#PCDATA/.test(model);
     const required: string[] = [];
@@ -256,7 +255,7 @@ export function* specCheckSteps(inp: SpecInput): Generator<void, SpecResult, voi
       // 【追加 0.1190】図面管理ファイルの 図面情報: 図面番号と、図面ファイル名の先頭 3 字 (CAD 製図基準 1-5-2) の食い違い。完成図の改訂履歴。
       // 図面種類の略語が基準の表にも 追加図面種類 にも無いもの
       if (name === '図面情報') {
-        const fn = baseOf(leafText(el, '図面ファイル名').replace(/\\/g, '/')), no = leafText(el, '図面番号').replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0));
+        const fn = baseOf(leafText(el, '図面ファイル名').replaceAll('\\', '/')), no = leafText(el, '図面番号').replace(/[０-９]/g, c => String.fromCharCode(c.charCodeAt(0) - 0xFEE0));
         const n = fn ? cadName(fn) : null;
         if (n) {
           if (/^\d{1,3}$/.test(no) && Number(no) !== Number(n.number)) note('warn:cadno', '<図面番号> 「' + no + '」 と図面ファイル名 ' + fn + ' の図面番号 (先頭の 3 字 ' + n.number + ') が合いません');
@@ -293,12 +292,12 @@ export function* specCheckSteps(inp: SpecInput): Generator<void, SpecResult, voi
       if (name === 'メディア番号') media = Number(v);
       if (name === 'メディア総枚数') mediaAll = Number(v);
       // 【変更 0.964】…フォルダ名称 (図面の 追加サブフォルダ名称 など) もフォルダ名として集める (0.963 のレビュー D-3)
-      if (/フォルダ名(称)?$/.test(name)) for (const seg of v.replace(/\\/g, '/').split('/')) if (seg) {
+      if (/フォルダ名(称)?$/.test(name)) for (const seg of v.replaceAll('\\', '/').split('/')) if (seg) {
         declaredFolders.add(up(seg));
         if (/オリジナルファイルフォルダ名(称)?$/.test(name)) orgFolders.add(up(seg));
       }
       if (/ファイル名$/.test(name) && v.includes('.')) {
-        const fn = up(baseOf(v.replace(/\\/g, '/')));
+        const fn = up(baseOf(v.replaceAll('\\', '/')));
         refs!.add(fn);
         // 【変更 0.964】関連資料 (打合せ簿から図面などを名指しする) は、成果品の中のどこかにあればよい (0.963 のレビュー D-2)
         const where = inRelated ? up(root) : folderUp;
@@ -714,7 +713,7 @@ export function specCode(spec: string): string {
 /** DTD のファイル名 (パスでもよい) と、分かれば適用要領基準から要領の版。表に無ければ null。
  *  適用要領基準が表にあれば、その版 (DTD が合わなくても。食い違いは specMismatch が言う)。無ければ DTD の名前で、同じ DTD の版を並べた名前にする */
 export function specEdition(dtdName: string, spec = ''): SpecEdition | null {
-  const b = baseOf(String(dtdName || '').replace(/\\/g, '/')).toUpperCase();
+  const b = baseOf(String(dtdName || '').replaceAll('\\', '/')).toUpperCase();
   const kind = /^INDE_C/.test(b) ? '工事' : /^INDE_D/.test(b) ? '業務' : '';
   const code = specCode(spec);
   const byCode = code ? EDITIONS.find(e => e.code === code && (!kind || e.label.startsWith(kind))) : undefined;
@@ -726,7 +725,7 @@ export function specEdition(dtdName: string, spec = ''): SpecEdition | null {
 }
 /** 【追加 0.1109】適用要領基準・DOCTYPE の DTD・DTD_version の食い違い。無ければ '' */
 export function specMismatch(dtdName: string, spec: string, dtdVersion: string): string {
-  const b = baseOf(String(dtdName || '').replace(/\\/g, '/')).toUpperCase();
+  const b = baseOf(String(dtdName || '').replaceAll('\\', '/')).toUpperCase();
   const code = specCode(spec);
   const kind = /^INDE_C/.test(b) ? '工事' : /^INDE_D/.test(b) ? '業務' : '';
   const ed = code ? EDITIONS.find(e => e.code === code && (!kind || e.label.startsWith(kind))) : undefined;

@@ -255,7 +255,7 @@ export async function readOoxmlProps(z: { xml(name: string): Promise<Document | 
     const rels = await z.xml('_rels/.rels');
     for (const r of rels ? ooxmlAll(rels, 'Relationship') : []) {
       if ((r.getAttribute('TargetMode') || '') === 'External') continue;
-      const type = (r.getAttribute('Type') || '').replace(/.*\//, ''), t = (r.getAttribute('Target') || '').replace(/\\/g, '/').replace(/^\/+/, '');
+      const type = (r.getAttribute('Type') || '').replace(/.*\//, ''), t = (r.getAttribute('Target') || '').replaceAll('\\', '/').replace(/^\/+/, '');
       if (t && !parts.has(type)) { let d = t; try { d = decodeURIComponent(t); } catch (e) { d = t; } parts.set(type, d); }
     }
     const text = (doc: Document, n: string) => { const e = ooxmlAll(doc, n)[0]; return e ? (e.textContent || '').trim() : ''; };

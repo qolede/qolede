@@ -23,7 +23,7 @@ export function mdbShims() {
       if (!importer || !/[\\/]mdb-reader[\\/]lib[\\/]/.test(importer)) return null;
       if (Object.hasOwn(BARE, source)) return path.join(root, BARE[source]);
       if (!source.startsWith('.')) return null;
-      const abs = path.resolve(path.dirname(importer), source).replace(/\\/g, '/');
+      const abs = path.resolve(path.dirname(importer), source).replaceAll('\\', '/');
       for (const [tail, shim] of Object.entries(SHIMS)) {
         if (abs.endsWith('/mdb-reader/lib/browser/' + tail) || abs.endsWith('/mdb-reader/lib/node/' + tail)) return path.join(root, shim);
       }

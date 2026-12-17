@@ -118,7 +118,7 @@ describe('X・Y・Z の文字', () => {
     expect(g.aff.c).toBeCloseTo(-5000.5);
   });
   test('通し番号の列を飛ばす', () => {
-    const t = lines.map((l, k) => (k + 1) + ' ' + l.replace(/,/g, ' ')).join('\n');
+    const t = lines.map((l, k) => (k + 1) + ' ' + l.replaceAll(',', ' ')).join('\n');
     const g = GridRead.parse(t, 'xyz');
     expect([g.nx, g.ny]).toEqual([30, 20]);
   });

@@ -2674,7 +2674,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
    *  字の枠 (em) の高さを文字の高さにする (倍率 1) */
   static cadFace(family: string | null | undefined): { css: string; k: number } {
     if (!family) return CadRenderer.DEFAULT_FACE;
-    const css = `'${family.replace(/'/g, '')}', 'MS Gothic', sans-serif`;
+    const css = `'${family.replaceAll('\'', '')}', 'MS Gothic', sans-serif`;
     let k = CadRenderer._faceK.get(css);
     if (k === undefined && CadRenderer.CAP_HEIGHT[family]) k = 1 / CadRenderer.CAP_HEIGHT[family];   // よく使う書体は書体の値 (無い PC で代わりの書体になっても大きさは同じ)
     // 【修正 0.4381】測って覚える書体は 256 まで。0.4361 までは図面の文字スタイルの書体名ごとに canvas を作って測り、いくらでも覚えた
@@ -2705,7 +2705,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     const hit = CadRenderer._jwwFaces.get(n);
     if (hit) return hit;
     const known: Record<string, string> = { 'ＭＳ 明朝': 'MS Mincho', 'ＭＳ Ｐ明朝': 'MS PMincho', 'ＭＳ Ｐゴシック': 'MS PGothic', 'ＭＳ UI Gothic': 'MS UI Gothic' };
-    const q = (f: string) => `'${f.replace(/'/g, '')}'`;
+    const q = (f: string) => `'${f.replaceAll('\'', '')}'`;
     const serif = /明朝|Mincho|Serif|セリフ/i.test(n);
     const list = [...new Set([known[n], n, serif ? 'MS Mincho' : 'MS Gothic'].filter((f): f is string => !!f))].map(q);
     const css = list.join(', ') + (serif ? ', serif' : ', sans-serif');

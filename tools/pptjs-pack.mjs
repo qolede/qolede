@@ -13,7 +13,7 @@ const pkg = path.join(root, 'node_modules', '@file-viewer', 'ppt');
 const meta = JSON.parse(fs.readFileSync(path.join(pkg, 'package.json'), 'utf8'));
 if (meta.version !== PPTJS.version) throw new Error(PPTJS.name + ' の版が台帳と違います: ' + meta.version + ' と ' + PPTJS.version);
 if (meta.license !== 'Apache-2.0') throw new Error(PPTJS.name + ' の使用許諾が Apache-2.0 ではありません: ' + meta.license);
-const text = (p) => fs.readFileSync(p, 'utf8').replace(/\r\n/g, '\n');
+const text = (p) => fs.readFileSync(p, 'utf8').replaceAll('\r\n', '\n');
 const js = text(path.join(pkg, 'dist', 'pptjs.mjs'));
 if (!/export const parsePpt=/.test(js) || !/export const renderSlide=/.test(js)) throw new Error('pptjs.mjs に parsePpt・renderSlide の export がありません');
 if (/\beval\(|new Function\(/.test(js)) throw new Error('pptjs.mjs に文字からコードを作る所があります (CSP に unsafe-eval は無い)');
@@ -25,7 +25,7 @@ const gz = zlib.gzipSync(bytes, { level: 9 });
 fs.writeFileSync(path.join(out, 'pptjs.mjs.gz.b64.txt'), gz.toString('base64') + '\n');
 console.log('pptjs/pptjs.mjs.gz.b64.txt: ' + bytes.length.toLocaleString() + ' → gzip ' + gz.length.toLocaleString() + ' バイト');
 
-const safe = (s) => s.replace(/-->/g, '-- >').replace(/<!--/g, '< !--');
+const safe = (s) => s.replaceAll('-->', '-- >').replaceAll('<!--', '< !--');
 const license = safe(text(path.join(pkg, 'LICENSE')));
 const notice = safe(text(path.join(pkg, 'NOTICE.md')));
 fs.writeFileSync(path.join(srcDir, 'html', '23-pptjs-note.html'), `    <!-- =================================================================================================

@@ -60,7 +60,7 @@ function makeXml(r: () => number) {
   for (let i = 0; i < 3 + Math.floor(r() * 6); i++) body += el(1);
   const xml = (r() < 0.7 ? '<?xml version="1.0" encoding="UTF-8"?>\n' : '') + `<${root} xmlns="u">${body}</${root}>`;
   const used = leaves.some(({ tag, value }) => {
-    const v = value.trim().replace(/ /g, ' ');
+    const v = value.trim().replaceAll('\u00a0', ' ');
     if (!v.includes('.')) return false;
     return !!map.get((v.split(/[/\\]/).pop() || '').toLowerCase())?.length || namesDeliveredFile(tag, v);
   });

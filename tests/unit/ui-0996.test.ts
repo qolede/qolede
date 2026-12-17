@@ -63,7 +63,7 @@ test('ツールバー: 幅に収まらないときだけ移す。信憑性確認
   const src = fs.readFileSync('src/app/shell/touch-ui.ts', 'utf8');
   const m = src.match(/FOLDED: \[([^\]]*)\]/);
   expect(m).toBeTruthy();
-  const order = m![1].split(',').map(s => s.trim().replace(/'/g, ''));
+  const order = m![1].split(',').map(s => s.trim().replaceAll('\'', ''));
   expect(order[order.length - 1]).toBe('btn-forward');
   expect(order.indexOf('tb-auth')).toBeLessThan(order.indexOf('tb-root'));
   expect(src).toMatch(/for \(const el of folded\) \{\s*if \(!overflow\(\)\) break;/);

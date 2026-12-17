@@ -1034,7 +1034,7 @@ function wmfSvg(input: Uint8Array | ArrayBuffer): JtdVector | null {
       case 0x0538: if (need(2) && drawable) {   // PolyPolygon
         const k = u16(q); if (!need(2 + k * 2)) break;
         let o = q + 2 + k * 2, d = '';
-        for (let i = 0; i < k; i++) { const n = i16(q + 2 + i * 2); if (n < 2 || !need(o - q + n * 4)) { d = ''; break; } d += 'M' + pts(o, n).replace(/ /g, ' L') + 'Z'; o += n * 4; }
+        for (let i = 0; i < k; i++) { const n = i16(q + 2 + i * 2); if (n < 2 || !need(o - q + n * 4)) { d = ''; break; } d += 'M' + pts(o, n).replaceAll(' ', ' L') + 'Z'; o += n * 4; }
         if (d) parts.push(`<path d="${d}"${fillAttr()} fill-rule="${st.fill}"${strokeAttr()}/>`);
       } break;
       case 0x041b: case 0x0418: case 0x061c: if (need(fn === 0x061c ? 12 : 8) && drawable) {   // Rectangle・Ellipse・RoundRect (bottom right top left)。【変更 0.276】RoundRect は角の高さ・幅の分も確かめる

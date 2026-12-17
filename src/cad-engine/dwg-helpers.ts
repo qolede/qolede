@@ -371,7 +371,7 @@ export class DwgHelpers {
     pr.rasterIdx = rasters.length;
     const V = CadPolyline.Vertex;
     const frame = new CadPolyline([new V(P(L, B), 0), new V(P(L, T), 0), new V(P(R, T), 0), new V(P(R, B), 0)], true, pr);
-    const raw = name.replace(/\\/g, '/');
+    const raw = name.replaceAll('\\', '/');
     const file = raw.split('/').pop() || null;
     // 相対の道なら、図面のフォルダーから下のフォルダー (「./」「../」は除き、上へは辿らない)
     const rel = !/^([a-zA-Z]:|\/)/.test(raw) && raw.includes('/') ? raw.split('/').slice(0, -1).filter(x => x && x !== '.').join('/') : '';

@@ -16,13 +16,13 @@ import { OCCT } from '../src/common/lib-patches.mjs';
 const pkg = path.join(root, 'node_modules', ...OCCT.name.split('/'));
 const ver = JSON.parse(fs.readFileSync(path.join(pkg, 'package.json'), 'utf8')).version;
 if (ver !== OCCT.version) throw new Error(OCCT.name + ' の版が台帳と違います: ' + ver + ' と ' + OCCT.version);
-const esm = fs.readFileSync(path.join(pkg, 'dist', 'occt-import-js.js'), 'utf8').replace(/\r\n/g, '\n');
+const esm = fs.readFileSync(path.join(pkg, 'dist', 'occt-import-js.js'), 'utf8').replaceAll('\r\n', '\n');
 if ((esm.match(/import\.meta\.url/g) || []).length !== 2) throw new Error('import.meta.url の数が想定 (2 か所) と違います');
 if (!/\nexport default occtimportjs;\s*$/.test(esm)) throw new Error('末尾の export default occtimportjs が見つかりません');
 // wasm は wasmBinary で渡すので場所は使わない。new URL(…, blob:…) は投げるので名前だけにする
 const WASM_URL = 'new URL("occt-import-js.wasm",import.meta.url).href';
 if (esm.split(WASM_URL).length !== 2) throw new Error('wasm の場所を作る式が見つかりません');
-const glue = esm.replace(WASM_URL, '"occt-import-js.wasm"').replace(/import\.meta\.url/g, '(self.location?self.location.href:"")').replace(/\nexport default occtimportjs;\s*$/, '\n');
+const glue = esm.replace(WASM_URL, '"occt-import-js.wasm"').replaceAll('import.meta.url', '(self.location?self.location.href:"")').replace(/\nexport default occtimportjs;\s*$/, '\n');
 if (!/^var occtimportjs = /m.test(glue)) throw new Error('occt-import-js.js に occtimportjs が見つかりません');
 const wasm = fs.readFileSync(path.join(pkg, 'dist', 'occt-import-js.wasm'));
 const out = path.join(srcDir, 'vendor', 'occt');
@@ -35,7 +35,7 @@ const pack = (name, buf) => {
 pack('occt-import-js.glue.gz.b64.txt', Buffer.from(glue));
 pack('occt-import-js.wasm.gz.b64.txt', wasm);
 
-const safe = (s) => s.replace(/\r\n/g, '\n').replace(/-->/g, '-- >').replace(/<!--/g, '< !--');
+const safe = (s) => s.replaceAll('\r\n', '\n').replaceAll('-->', '-- >').replaceAll('<!--', '< !--');
 const lic1 = safe(fs.readFileSync(path.join(pkg, 'dist', 'license.occt.txt'), 'utf8'));
 const lic2 = safe(fs.readFileSync(path.join(pkg, 'dist', 'license.occt-import-js.txt'), 'utf8'));
 const lic3 = safe(fs.readFileSync(path.join(pkg, 'dist', 'OCCT_LGPL_EXCEPTION.txt'), 'utf8'));

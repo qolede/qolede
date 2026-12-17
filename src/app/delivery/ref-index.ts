@@ -56,7 +56,7 @@ export function deliveryOf(id: string | null | undefined) {
 // B/map.jpg と書かれていても先に見つかった A の図を開いていた (第 3 回の別レビューの R7)
 export function refKey(raw: string | null | undefined) {
   if (!raw) return '';
-  const parts = String(raw).trim().replace(/\\/g, '/').split('/').map(x => x.trim()).filter(x => x !== '' && x !== '.');
+  const parts = String(raw).trim().replaceAll('\\', '/').split('/').map(x => x.trim()).filter(x => x !== '' && x !== '.');
   return parts.join('/').toLowerCase();
 }
 // 【追加 0.622】ファイルの鍵 (成果品の根からのパス、小文字)。札の基準に使う。refIndexOf で引くとそのファイルだけに当たる

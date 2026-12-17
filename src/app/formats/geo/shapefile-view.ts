@@ -212,7 +212,7 @@ export const Dbf = {
       if (f.type === 'B' && h.vfp && b.length === 8) { vals.push(String(dv().getFloat64(0, true))); continue; }
       if ((f.type === 'M' || f.type === 'G' || f.type === 'P' || f.type === 'B') && memo) {
         // メモの番号: VFP は 4 バイトの整数、dBASE は 10 桁の数字 (dbfread の _parse_memo_index)
-        const t = latin1(b).replace(/\0/g, '').trim();
+        const t = latin1(b).replaceAll('\0', '').trim();
         const n = b.length === 4 ? dv().getUint32(0, true) : /^\d+$/.test(t) ? Number(t) : 0;
         const m = n > 0 ? memo(n) : null;
         vals.push(!m ? '' : f.type === 'M' ? trimEndChars(dec.decode(m), '\0\x1a') : '(' + (f.type === 'P' ? '画像' : f.type === 'G' ? 'OLE の物' : '2 進') + ' ' + m.length.toLocaleString('ja-JP') + ' バイト)');
@@ -220,13 +220,13 @@ export const Dbf = {
       }
       if (f.type === 'C' || f.type === 'V') v = fieldText(b, dec, ascii);   // 【変更 0.5181】ASCII だけなら decode を通さない
       // 【変更 0.969】日付の「値なし」(00000000) は空にする (0000-00-00 と出した)
-      else if (f.type === 'D') { const t = latin1(b).replace(/\0/g, '').trim(); v = /^0{8}$/.test(t) ? '' : /^\d{8}$/.test(t) ? t.slice(0, 4) + '-' + t.slice(4, 6) + '-' + t.slice(6) : t; }
+      else if (f.type === 'D') { const t = latin1(b).replaceAll('\0', '').trim(); v = /^0{8}$/.test(t) ? '' : /^\d{8}$/.test(t) ? t.slice(0, 4) + '-' + t.slice(4, 6) + '-' + t.slice(6) : t; }
       else if (f.type === 'L') { const t = latin1(b).trim().toUpperCase(); v = /^[TY]$/.test(t) ? '真' : /^[FN]$/.test(t) ? '偽' : ''; }
-      else if (f.type === 'N' || f.type === 'F') { const t = latin1(b).replace(/\0/g, '').trim(); v = /^\*+$/.test(t) ? '' : t; }
+      else if (f.type === 'N' || f.type === 'F') { const t = latin1(b).replaceAll('\0', '').trim(); v = /^\*+$/.test(t) ? '' : t; }
       else if (f.type === 'I' && b.length === 4) v = String(new DataView(b.buffer, b.byteOffset, 4).getInt32(0, true));
       else if (f.type === 'O' && b.length === 8) v = String(new DataView(b.buffer, b.byteOffset, 8).getFloat64(0, true));
       // 【変更 0.1711】VFP のメモの番号は 4 バイトの整数 (文字として読んで化けた)。P (画像) も
-      else if (f.type === 'M' || f.type === 'G' || f.type === 'B' || f.type === 'P') { const t = b.length === 4 ? String(dv().getUint32(0, true)) : latin1(b).replace(/\0/g, '').trim(); v = t && t !== '0' ? '(メモ ' + t + ')' : ''; }
+      else if (f.type === 'M' || f.type === 'G' || f.type === 'B' || f.type === 'P') { const t = b.length === 4 ? String(dv().getUint32(0, true)) : latin1(b).replaceAll('\0', '').trim(); v = t && t !== '0' ? '(メモ ' + t + ')' : ''; }
       else v = fieldText(b, dec, ascii).trim();   // 【変更 0.5181】
       vals.push(v);
     }
@@ -285,7 +285,7 @@ export const Dbf = {
     const h = Dbf.head(u8);
     const dec = new TextDecoder(enc);
     Dbf.decodeNames(h, dec);
-    const q = (s: string) => /[",\r\n]|^\s|\s$/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;   // 【変更 0.5181】正規表現を 1 つに
+    const q = (s: string) => /[",\r\n]|^\s|\s$/.test(s) ? '"' + s.replaceAll('"', '""') + '"' : s;   // 【変更 0.5181】正規表現を 1 つに
     const lines = [h.fields.map(f => q(f.name)).join(',')];
     let deleted = 0;
     for (let i = 0; i < h.records; i++) {

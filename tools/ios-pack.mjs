@@ -37,7 +37,7 @@ pack('ios.api.gz.b64.txt', fs.readFileSync(path.join(W, 'ifcopenshell_api.mjs'))
 pack('ios.wasm.gz.b64.txt', fs.readFileSync(path.join(W, 'ifcopenshell_wasm.wasm')), 'wasm/ifcopenshell_wasm.wasm');
 for (const [k, f] of Object.entries(IOS_PLUGINS)) pack('ios.' + k + '.gz.b64.txt', fs.readFileSync(path.join(W, 'plugins', f)), 'wasm/plugins/' + f);
 
-const safe = (s) => s.replace(/\r\n/g, '\n').replace(/-->/g, '-- >').replace(/<!--/g, '< !--');
+const safe = (s) => s.replaceAll('\r\n', '\n').replaceAll('-->', '-- >').replaceAll('<!--', '< !--');
 const lic = (f) => safe(fs.readFileSync(path.join(root, 'tools', 'licenses', f), 'utf8'));
 fs.writeFileSync(path.join(srcDir, 'html', '23-ifcopenshell-note.html'), `    <!-- =================================================================================================
      【追加 0.1128】IFC の形の予備の取り出し: IfcOpenShell ${IFCOPENSHELL.version} (npm の ${IFCOPENSHELL.name} ${IFCOPENSHELL.version}、LGPL-3.0-or-later。

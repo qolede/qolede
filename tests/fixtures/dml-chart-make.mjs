@@ -8,7 +8,7 @@ import path from 'node:path';
 import { buildZip } from './zip-make.mjs';
 
 const B = (s) => Buffer.from(s, 'utf8');
-const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+const esc = (s) => String(s).replaceAll('&', '&amp;').replaceAll('<', '&lt;');
 const NS_C = 'xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"';
 const col = (i) => String.fromCharCode(65 + i);
 const strCache = (vals) => '<c:strCache><c:ptCount val="' + vals.length + '"/>' + vals.map((v, i) => '<c:pt idx="' + i + '"><c:v>' + esc(v) + '</c:v></c:pt>').join('') + '</c:strCache>';

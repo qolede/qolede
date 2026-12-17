@@ -59,7 +59,7 @@ function compare(u8: Uint8Array): { diffs: string[]; ezOk: boolean; ours: string
       }
       case 'TEXT':
         if (s.kind !== 'text' || !near(e.x, s.x1) || !near(e.y, s.y1) || !near(e.height, s.sizeY) || !near(e.width_factor, s.sizeX / s.sizeY) || !angNear(e.rotation, s.angle)
-          || e.content !== s.content.replace(/\r\n/g, '\\P')) bad('文字');
+          || e.content !== s.content.replaceAll('\r\n', '\\P')) bad('文字');
         break;
       default: bad('知らない種類');
     }

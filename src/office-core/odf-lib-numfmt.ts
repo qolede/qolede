@@ -151,7 +151,7 @@ export async function odfLibNumFmtZip(buf: ArrayBuffer): Promise<Uint8Array | nu
     const enc = new TextEncoder();
     const files: { name: string; data: Uint8Array }[] = [];
     // mimetype を先頭に (ライブラリは先頭の mimetype で種類を見る)。名前は元の大きさの文字のまま
-    const names = ZipReader.listEntries(buf).map(e => e.name.replace(/\\/g, '/').replace(/^\/+/, '')).filter(n => !n.endsWith('/'));
+    const names = ZipReader.listEntries(buf).map(e => e.name.replaceAll('\\', '/').replace(/^\/+/, '')).filter(n => !n.endsWith('/'));
     names.sort((a, b) => Number(!/^mimetype$/i.test(a)) - Number(!/^mimetype$/i.test(b)));
     for (const name of names) {
       if (/^content\.xml$/i.test(name)) files.push({ name, data: enc.encode(newContent) });

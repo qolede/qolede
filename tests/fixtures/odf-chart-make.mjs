@@ -13,7 +13,7 @@ const NS = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmln
   'xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" ' +
   'xmlns:chart="urn:oasis:names:tc:opendocument:xmlns:chart:1.0" xmlns:office2="urn:oasis:names:tc:opendocument:xmlns:office:1.0"';
 const B = (s) => Buffer.from(s, 'utf8');
-const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+const esc = (s) => String(s).replaceAll('&', '&amp;').replaceAll('<', '&lt;');
 const col = (i) => String.fromCharCode(65 + i);
 
 /** kind: bar・line・circle・scatter・area。opts: { title, cats, series: [{ name, values, xs?, color? }], horizontal, stacked, percent, legend, xTitle, yTitle, w, h } */

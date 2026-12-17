@@ -393,7 +393,7 @@ export class DwgBitReader { // mathacad/reader/dwg/DwgBitReader.java
       bytes[i * 2] = this.readUnsignedByte();
       bytes[i * 2 + 1] = this.readUnsignedByte();
     }
-    return new TextDecoder('utf-16le').decode(bytes).replace(/\0/g, '');
+    return new TextDecoder('utf-16le').decode(bytes).replaceAll('\0', '');
   }
   // -------------------------------------------------------------------------------------------------
   // ---- Color types ----

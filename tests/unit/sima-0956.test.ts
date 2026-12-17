@@ -72,7 +72,7 @@ describe('SimaReader.read (記録を読む)', () => {
   test('面積は点の向き (右回り・左回り) によらない', () => {
     const sq = [{ x: 0, y: 0 }, { x: 0, y: 3 }, { x: 4, y: 3 }, { x: 4, y: 0 }];
     expect(simaArea(sq).area).toBe(12);
-    expect(simaArea(sq.slice().reverse()).area).toBe(12);
+    expect(simaArea(sq.toReversed()).area).toBe(12);
     expect(simaArea(sq).perim).toBe(14);
   });
   test('縦断 (H01): 追加距離・地盤高・区分。高さの倍率は 1・2・5 の並び', () => {

@@ -133,9 +133,8 @@ function readAscii(bytes: Uint8Array, gb: GeomBuilder, onProgress: Progress | un
   let solids = 0;
   let bad = 0;
   const flush = () => { if (el > 0 && pos.length) gb.addMesh(el, bi, pos, null, null, null); pos = []; };
-  let m: RegExpExecArray | null;
   let lastTick = 0;
-  while ((m = re.exec(text))) {
+  for (const m of text.matchAll(re)) {
     const kw = m[1];
     if (kw === 'vertex') {
       const p = m[2].trim().split(/\s+/).map(Number);

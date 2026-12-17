@@ -13,7 +13,7 @@ import { WEBIFC } from '../src/common/lib-patches.mjs';
 const pkg = path.join(root, 'node_modules', 'web-ifc');
 const ver = JSON.parse(fs.readFileSync(path.join(pkg, 'package.json'), 'utf8')).version;
 if (ver !== WEBIFC.version) throw new Error('web-ifc の版が台帳と違います: ' + ver + ' と ' + WEBIFC.version);
-const api = fs.readFileSync(path.join(pkg, 'web-ifc-api.js'), 'utf8').replace(/\r\n/g, '\n');
+const api = fs.readFileSync(path.join(pkg, 'web-ifc-api.js'), 'utf8').replaceAll('\r\n', '\n');
 const mark = api.indexOf('// dist/web-ifc.js\n');
 const from = api.indexOf('var WebIFCWasm2 = (() => {', mark);
 const end = api.indexOf('})();\n    if (typeof exports === "object"', from);
@@ -40,7 +40,7 @@ pack('web-ifc.glue.gz.b64.txt', Buffer.from(glue));
 pack('web-ifc.wasm.gz.b64.txt', wasm);
 pack('web-ifc.geokernel.gz.b64.txt', Buffer.from(geokernel));
 
-const license = fs.readFileSync(path.join(pkg, 'LICENSE.md'), 'utf8').replace(/\r\n/g, '\n').replace(/-->/g, '-- >').replace(/<!--/g, '< !--');
+const license = fs.readFileSync(path.join(pkg, 'LICENSE.md'), 'utf8').replaceAll('\r\n', '\n').replaceAll('-->', '-- >').replaceAll('<!--', '< !--');
 const sha = crypto.createHash('sha256').update(wasm).digest('hex');
 fs.writeFileSync(path.join(srcDir, 'html', '23-webifc-note.html'), `    <!-- =================================================================================================
      【追加 0.590】IFC の形状を三角形にする ${WEBIFC.name} ${WEBIFC.version} (MPL-2.0。That Open Company。https://github.com/ThatOpen/engine_web-ifc のタグ ${WEBIFC.version.replace(/^0\.0\./, '0.')}、npm の web-ifc ${WEBIFC.version})。

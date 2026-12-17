@@ -38,9 +38,7 @@ function walk(dir, out = []) {
 export function importsOf(text, file) {
   const out = [];
   const re = /^(import|export)\s+(type\s+)?([^;'"()=]*?)\s*(?:from\s*)?['"]([^'"]+)['"]/gm;
-  let m;
-  while ((m = re.exec(text))) {
-    const [, kw, typeKw, clause, spec] = m;
+  for (const [, kw, typeKw, clause, spec] of text.matchAll(re)) {
     if (typeKw) continue;
     if (kw === 'export' && !/^(\*|\{)/.test(clause)) continue;   // export const … の中の文字は飛ばす
     const br = /^\{([^}]*)\}$/.exec(clause.trim());

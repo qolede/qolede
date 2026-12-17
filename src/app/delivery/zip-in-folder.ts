@@ -111,7 +111,7 @@ const ZipInFolder = {
     for (const e of s.files.slice(0, ZIP_LIST_ROWS)) {
       const li = document.createElement('li');
       const n = document.createElement('span');
-      n.textContent = e.name.replace(/\\/g, '/');
+      n.textContent = e.name.replaceAll('\\', '/');
       const z = document.createElement('span');
       z.className = 'qd-zip-in-size';
       const bad = (e as { bad?: string }).bad;

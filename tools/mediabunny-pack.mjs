@@ -13,7 +13,7 @@ const pkg = path.join(root, 'node_modules', 'mediabunny');
 const ver = JSON.parse(fs.readFileSync(path.join(pkg, 'package.json'), 'utf8')).version;
 const want = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).dependencies?.mediabunny;
 if (ver !== want) throw new Error('mediabunny の版が package.json と違います: ' + ver + ' と ' + want);
-const code = fs.readFileSync(path.join(pkg, 'dist', 'bundles', 'mediabunny.min.mjs'), 'utf8').replace(/\r\n/g, '\n');
+const code = fs.readFileSync(path.join(pkg, 'dist', 'bundles', 'mediabunny.min.mjs'), 'utf8').replaceAll('\r\n', '\n');
 if (/new Function|\beval\(/.test(code)) throw new Error('mediabunny が eval・new Function を使っています (CSP で動かない)');
 if (/(?:^|[;}])import[\s{*"]/.test(code)) throw new Error('mediabunny がほかのモジュールを import しています (1 つで動く形を想定)');
 const out = path.join(srcDir, 'vendor', 'mediabunny');

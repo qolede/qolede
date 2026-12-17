@@ -28,7 +28,7 @@ describe('S1 byTreeOrder', () => {
     const names = ['ORG010', 'org002', 'ORG001', '資料', 'ORG2'];
     const mk = (list: string[]) => list.map((label, i) => ({ label, customOrder: 10 + i, undeclared: true }));
     const a = mk(names).sort(F.byTreeOrder).map(n => n.label);
-    const b = mk(names.slice().reverse()).sort(F.byTreeOrder).map(n => n.label);
+    const b = mk(names.toReversed()).sort(F.byTreeOrder).map(n => n.label);
     expect(a).toEqual(b);
     expect(a.slice(0, 4)).toEqual(['ORG001', 'ORG2', 'org002', 'ORG010']);
   });

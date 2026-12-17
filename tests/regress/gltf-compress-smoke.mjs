@@ -41,7 +41,7 @@ try {
     if (shots) await page.screenshot({ path: path.join(shots, n + '.png') });
     return page.locator('#view-md .ifc-wrap').innerText();
   };
-  const tris = t => Number((/([\d,]+) 三角形/.exec(t) || [, '0'])[1].replace(/,/g, ''));
+  const tris = t => Number((/([\d,]+) 三角形/.exec(t) || [, '0'])[1].replaceAll(',', ''));
   const a = tris(await open(names[0]));
   check('圧縮なし', a === 1536, String(a));
   const t1 = await open(names[1]);

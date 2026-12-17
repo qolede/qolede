@@ -377,7 +377,7 @@ export function describeEntity(e: CadEntity, o: { layer: CadLayer | null; block:
     out.push('文字「' + clipText(t, 200) + '」');
     out.push('文字の高さ ' + L(Math.abs(e.h)));
   } else if (e instanceof CadDimension) {
-    const t = String(e.txt || '').replace(/\\P/g, ' ');
+    const t = String(e.txt || '').replaceAll('\\P', ' ');
     const t7 = (e.dimType || 0) & 7;   // 2・5 は角度の寸法 (測った値はラジアン)
     const v = !Number.isFinite(e.meas) ? '' : t7 === 2 || t7 === 5 ? deg(e.meas * 180 / Math.PI) : L(e.meas);
     out.push('寸法' + (t && t !== '<>' ? ' 文字「' + t + '」' : '') + (v ? ' ・ 測った値 ' + v : ''));

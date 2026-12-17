@@ -159,7 +159,7 @@ export const InspectPanel = {
     InspectPanel.rows().forEach(({ m, idx }, i) => {
       const tr = document.createElement('tr');
       tr.className = (m.state ? 'insp-' + m.state : '') + (idx < 0 ? ' insp-gone' : '');
-      for (const v of [String(i + 1), m.path.replace(/\//g, '/​'), INSPECT_LABEL[m.state], m.note, InspectPanel.stamp(m.at)]) {
+      for (const v of [String(i + 1), m.path.replaceAll('/', '/​'), INSPECT_LABEL[m.state], m.note, InspectPanel.stamp(m.at)]) {
         const td = document.createElement('td'); td.textContent = v; tr.appendChild(td);
       }
       tr.title = idx >= 0 ? 'クリックでこのファイルを開きます' : 'この成果品にはないファイルです (CSV で読んだ印など)';

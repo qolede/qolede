@@ -424,7 +424,7 @@ export function xmlSkimUnused(text: string, fileNameMap: Map<string, unknown[]>)
     const raw = text.slice(q, p);
     if (raw.includes('&')) return null;
     const c = text.charCodeAt(q - 1);
-    const v = (c === 47 || c === 92 ? raw.trimEnd() : raw.trim()).replace(/\u00a0/g, ' ');
+    const v = (c === 47 || c === 92 ? raw.trimEnd() : raw.trim()).replaceAll('\u00a0', ' ');
     if (v && fileNameMap.get(v.toLowerCase())?.length) return null;
   }
   const colon = m[1].indexOf(':');
@@ -576,11 +576,11 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
         if (el.firstElementChild) continue;   // 【変更 0.2141】子の有無は firstElementChild で (children を作らない。写真 3 万枚で 0.4 秒)
         let tagName = el.nodeName;
         let upperTagName = tagName.toUpperCase();
-        let textVal = el.textContent.trim().replace(/ /g, ' ');
+        let textVal = el.textContent.trim().replaceAll(' ', ' ');
         if (!usedLater && textVal.includes('.') && xmlLeafNamesFile(tagName, textVal, fileNameMap)) usedLater = true;   // 【追加 0.904】
         if (!textVal || textVal.includes('.')) continue;
         if (upperTagName.includes('フォルダ名') || upperTagName.includes('ディレクトリ名') || upperTagName === 'DIR_NAME') {
-          let dirPathLower = textVal.toLowerCase().replace(/\\/g, '/');
+          let dirPathLower = textVal.toLowerCase().replaceAll('\\', '/');
           // 【修正 0.1042】フォルダ名は、それを書いた管理ファイルのフォルダからの道筋として控える (OTHRS.XML の ORG001 は othrs/org001)。
           //   0.1041 までは書いてある名前のまま (org001) 控え、ツリーでは道筋で見つからないとフォルダの名前だけで引いたので、
           //   REGISTER/ORG001 にも OTHRS/ORG001 の日本語名「出来形管理資料」が付いた (使う人の目で通しで使った確認_1011 の #14)。
@@ -612,7 +612,7 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
             }
             // 接頭辞一致が無く、日本語名が 1 つしか無いなら従来どおりそれを使う
             if (!picked && jpSibs.length === 1) picked = jpSibs[0];
-            if (picked) jpName = picked.textContent.trim().replace(/ /g, ' ');
+            if (picked) jpName = picked.textContent.trim().replaceAll(' ', ' ');
           }
           if (!jpName) {
             jpName = tagName.replace(/ファイルフォルダ名$/, '').replace(/フォルダ名$/, '').replace(/ディレクトリ名$/, '');
@@ -718,7 +718,7 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
         LoadCancel.check();
         sliceT0 = performance.now();
       }
-      let textVal = (leaf as any).textContent.trim().replace(/ /g, ' ');
+      let textVal = (leaf as any).textContent.trim().replaceAll(' ', ' ');
       if (textVal.includes('.')) {
         let fileNameLower = textVal.split(/[/\\]/).pop().toLowerCase();
         let folderLower = folderName.toLowerCase();
@@ -728,7 +728,7 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
         if (candidates && candidates.length > 0) {
           // 【変更 0.279】XML のある場所の下を先に探す (pickXmlTarget。コードレビュー_0277 の R1)
           recordNode = findRecordNode(leaf as Node, folderName);
-          const relPath = textVal.replace(/\\/g, '/').split('/').map((x: string) => x.trim()).filter((x: string) => x !== '' && x !== '.').join('/').toLowerCase();   // 【追加 0.693】
+          const relPath = textVal.replaceAll('\\', '/').split('/').map((x: string) => x.trim()).filter((x: string) => x !== '' && x !== '.').join('/').toLowerCase();   // 【追加 0.693】
           actualFile = pickXmlTarget(candidates, xmlDirLower, folderLower, recordNode, xmlDelivery, relPath);
         }
         // 【追加 0.557】書いてあるのに実体が無いファイルを数える。木に出ないだけで気づけなかった
@@ -739,7 +739,7 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
           if (tooBig(rn)) rn = null;
           const items = extractRecordItems(rn, textVal);
           const smart = extractSmartLabel(rn, textVal);
-          missingRecs.push({ xmlKey, xmlDir: (xmlFile.customPath || xmlFile.name).replace(/[^/]*$/, ''), rel: textVal.replace(/\\/g, '/'),
+          missingRecs.push({ xmlKey, xmlDir: (xmlFile.customPath || xmlFile.name).replace(/[^/]*$/, ''), rel: textVal.replaceAll('\\', '/'),
             meta: { html: rn ? recordItemsHtml(textVal, items) : '', treeExtra: smart ? smart.full : '', hasRef: false, refFiles: [],
               group: extractGroupPath(rn, folderName), fields: recordFieldsOf(items), title: smart ? smart.title : '', attrs: items },
             leaf: leaf as Element, profile: orderProfile, xmlDirLower });
@@ -861,7 +861,7 @@ export async function buildDirectoryAndMetadata(filesArray: ScanFile[]) {
     for (let tag of nameTags) {
       const els = doc.getElementsByTagName(tag);
       if (els.length > 0) {
-        let val = els[0].textContent.trim().replace(/ /g, ' ');
+        let val = els[0].textContent.trim().replaceAll(' ', ' ');
         if (val) {
           rootName = val;
           break;

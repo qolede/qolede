@@ -49,7 +49,7 @@ const SAMPLES: [string, string][] = [
 
 describe('表にする前と同じ答え', () => {
   for (const [ext, s] of SAMPLES) {
-    test(ext + ': ' + s.slice(0, 40).replace(/\n/g, ' '), () => {
+    test(ext + ': ' + s.slice(0, 40).replaceAll('\n', ' '), () => {
       const u8 = enc(s);
       expect(sniffText(ext, u8, DataTree.formatOf(ext))).toEqual(before(ext, u8));
     });

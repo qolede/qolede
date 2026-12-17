@@ -215,8 +215,8 @@ export function readDmlChart(doc: Document | Element | null, theme: OfficeTheme 
   // 【追加 0.964】軸の向き (c:scaling の orientation = maxMin は「軸を反転する」) と、値の軸の最小・最大 (0.963 のレビュー F-4)
   const pie = kind === 'circle' || kind === 'ring';
   if (!pie && kind !== 'scatter' && val(ooxmlChild(xAx, 'scaling'), 'orientation') === 'maxMin') {
-    categories = categories.slice().reverse();
-    for (const s of series) { s.values = s.values.slice().reverse(); if (s.pointColors) s.pointColors = s.pointColors.slice().reverse(); }
+    categories = categories.toReversed();
+    for (const s of series) { s.values = s.values.toReversed(); if (s.pointColors) s.pointColors = s.pointColors.toReversed(); }
   }
   const ysc = ooxmlChild(yAx, 'scaling');
   const yMin = ysc && ooxmlChild(ysc, 'min') ? Number(val(ysc, 'min')) : NaN, yMax = ysc && ooxmlChild(ysc, 'max') ? Number(val(ysc, 'max')) : NaN;

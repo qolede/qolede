@@ -11,7 +11,7 @@ const DEVICE = /^(CON|PRN|AUX|NUL|COM[1-9¹²³]|LPT[1-9¹²³])(?=\.|$)/i;
 
 /** 格納パスを ZIP の中の名前に (区切りは /、「.」「..」と空の段は捨て、Windows で使えない字は _、段の末尾の空白と . も削る) */
 export function extractEntryName(path: string): string {
-  const segs = String(path || '').normalize('NFC').replace(/\\/g, '/').split('/')
+  const segs = String(path || '').normalize('NFC').replaceAll('\\', '/').split('/')
     .map(s => s.replace(BAD, '_').replace(/[ .]+$/, ''))
     .filter(s => s && s !== '.' && s !== '..')
     .map(s => s.replace(DEVICE, '$1_'));

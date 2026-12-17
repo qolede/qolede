@@ -116,7 +116,7 @@ try {
   await tap(0.45, 0.35); await tap(0.78, 0.5);   // 斜めの線 (建物と木を横切る)
   await page.waitForTimeout(500);
   const pinfo = await page.evaluate(() => (document.querySelector('#view-points .pv-prof-info') || {}).textContent || '');
-  const pn = Number((/帯の点 ([\d,]+)/.exec(pinfo) || [0, '0'])[1].replace(/,/g, ''));
+  const pn = Number((/帯の点 ([\d,]+)/.exec(pinfo) || [0, '0'])[1].replaceAll(',', ''));
   check('断面図の帯の点', pn > 100, pinfo);
   const clickProf = async (text) => page.evaluate(t => { const b = Array.from(document.querySelectorAll('#view-points .pv-prof-bar button')).find(x => x.textContent === t); if (b) b.click(); return !!b; }, text);
   const cb = await page.locator('#view-points .pv-prof-canvas').boundingBox();
@@ -189,7 +189,7 @@ try {
   await page.waitForTimeout(300);
   const st4 = await page.evaluate(() => ({ s: document.querySelector('#view-points .pv-cmp-stats').textContent, st: document.querySelector('#view-points .pv-cmp-status').textContent, mesh: document.querySelector('#view-points .pv-cmp input[type=checkbox]').checked }));
   console.log('   ' + st4.st + '\n    ' + st4.s);
-  const num = re => Number(((re.exec(st4.s) || [0, 'NaN'])[1]).replace(/,/g, ''));
+  const num = re => Number(((re.exec(st4.s) || [0, 'NaN'])[1]).replaceAll(',', ''));
   const fill = num(/盛土 ([\d,.]+) m³/), cut = num(/切土 ([\d,.]+) m³/);
   const ef = (BEFORE.fill.e1 - BEFORE.fill.e0) * (BEFORE.fill.n1 - BEFORE.fill.n0) * -BEFORE.fill.dz, ec = (BEFORE.cut.e1 - BEFORE.cut.e0) * (BEFORE.cut.n1 - BEFORE.cut.n0) * BEFORE.cut.dz;
   check('前の点群との土量: 盛土 (地表のゆらぎの分だけ多め)', fill > ef && fill < ef * 1.1, fill + ' m³ (見込み ' + ef + ')');
@@ -200,13 +200,13 @@ try {
   await page.evaluate(() => { const b = Array.from(document.querySelectorAll('#view-points .pv-tools button')).find(x => x.textContent === '色・分類'); b.click(); for (const r of document.querySelectorAll('#view-points .pv-cls input')) { r.checked = true; r.dispatchEvent(new Event('change')); } b.click(); });
   await page.waitForTimeout(1200);
   const st5 = await page.evaluate(() => document.querySelector('#view-points .pv-cmp-stats').textContent);
-  const fill5 = Number(((/盛土 ([\d,.]+) m³/.exec(st5) || [0, 'NaN'])[1]).replace(/,/g, ''));
+  const fill5 = Number(((/盛土 ([\d,.]+) m³/.exec(st5) || [0, 'NaN'])[1]).replaceAll(',', ''));
   check('建物・木を入れると盛土が増える', fill5 > fill + 500, fill5 + ' m³');
   const dl4 = page.waitForEvent('download', { timeout: 5000 }).catch(() => null);
   await page.evaluate(() => Array.from(document.querySelectorAll('#view-points .pv-cmp button')).find(x => x.textContent === 'CSV').click());
   const d4 = await dl4;
   const csv4 = d4 ? fs.readFileSync(await d4.path(), 'utf8') : '';
-  check('点群との差の CSV に土量', /盛土 \(相手より高い分\) の体積,\d/.test(csv4) && /比べた相手,before\.las/.test(csv4), d4 ? d4.suggestedFilename() + ' ' + csv4.slice(0, 300).replace(/\r\n/g, ' | ') : 'ダウンロードなし');
+  check('点群との差の CSV に土量', /盛土 \(相手より高い分\) の体積,\d/.test(csv4) && /比べた相手,before\.las/.test(csv4), d4 ? d4.suggestedFilename() + ' ' + csv4.slice(0, 300).replaceAll('\r\n', ' | ') : 'ダウンロードなし');
   // ---- 0.1142 最も近い点との距離 (C2C) ----
   await page.evaluate(() => { const s = Array.from(document.querySelectorAll('#view-points .pv-cmp select')).find(x => x.getAttribute('aria-label') === '比べ方'); s.value = 'c2c'; s.dispatchEvent(new Event('change')); });
   await page.waitForFunction(() => /最も近い点との距離/.test(document.querySelector('#view-points .pv-cmp-status').textContent) && /規格値/.test(document.querySelector('#view-points .pv-cmp-stats').textContent), null, { timeout: 60000 });
@@ -228,7 +228,7 @@ try {
   await page.keyboard.press('1');
   await page.waitForTimeout(300);
   check('「切り出し」を押す', await click('切り出し') && await page.evaluate(() => !document.querySelector('#view-points .pv-crop').hidden));
-  const total = await page.evaluate(() => Number((/残した点 ([\d,]+)/.exec(document.querySelector('#view-points .pv-crop .pv-cmp-status').textContent) || [0, '0'])[1].replace(/,/g, '')));
+  const total = await page.evaluate(() => Number((/残した点 ([\d,]+)/.exec(document.querySelector('#view-points .pv-crop .pv-cmp-status').textContent) || [0, '0'])[1].replaceAll(',', '')));
   // 真ん中あたりの四角を描いて閉じる (Enter)
   await tap(0.4, 0.35); await tap(0.6, 0.35); await tap(0.6, 0.6); await tap(0.4, 0.6);
   await page.keyboard.press('Enter');
@@ -237,7 +237,7 @@ try {
   await shot('1076-crop-poly');
   await page.evaluate(() => Array.from(document.querySelectorAll('#view-points .pv-crop button')).find(x => x.textContent === '内側を残す').click());
   await page.waitForTimeout(400);
-  const kept = await page.evaluate(() => Number((/残した点 ([\d,]+)/.exec(document.querySelector('#view-points .pv-crop .pv-cmp-status').textContent) || [0, '0'])[1].replace(/,/g, '')));
+  const kept = await page.evaluate(() => Number((/残した点 ([\d,]+)/.exec(document.querySelector('#view-points .pv-crop .pv-cmp-status').textContent) || [0, '0'])[1].replaceAll(',', '')));
   check('内側だけ残す (全体の 1〜2 割ほど)', kept > total * 0.08 && kept < total * 0.3, kept + ' / ' + total);
   check('帯に切り出しの行', await page.evaluate(() => /切り出し: 残した点/.test(document.querySelector('#view-points .pv-info').textContent)));
   await shot('1076-crop-kept');
@@ -247,7 +247,7 @@ try {
   await page.waitForTimeout(200);
   await page.evaluate(() => Array.from(document.querySelectorAll('#view-points .pv-crop button')).find(x => x.textContent === '外側を残す').click());
   await page.waitForTimeout(400);
-  const kept2 = await page.evaluate(() => Number((/残した点 ([\d,]+)/.exec(document.querySelector('#view-points .pv-crop .pv-cmp-status').textContent) || [0, '0'])[1].replace(/,/g, '')));
+  const kept2 = await page.evaluate(() => Number((/残した点 ([\d,]+)/.exec(document.querySelector('#view-points .pv-crop .pv-cmp-status').textContent) || [0, '0'])[1].replaceAll(',', '')));
   await page.evaluate(() => Array.from(document.querySelectorAll('#view-points .pv-crop button')).find(x => x.textContent === '残した点に合わせる').click());
   await page.waitForTimeout(400);
   await shot('1076-crop-fit');
@@ -288,7 +288,7 @@ try {
   await page.evaluate(() => Array.from(document.querySelectorAll('#view-points .pv-grid button')).find(x => x.textContent === 'ASC').click());
   const d8 = await dl8;
   const asc = d8 ? fs.readFileSync(await d8.path(), 'utf8') : '';
-  check('ASC に書き出す (200 × 150 升前後)', /^ncols 20\d\r\nnrows 15\d\r\nxllcorner -1200\d\r\nyllcorner -3600\d\r\ncellsize 1\r\nNODATA_value -9999/.test(asc), asc.slice(0, 90).replace(/\r\n/g, ' | '));
+  check('ASC に書き出す (200 × 150 升前後)', /^ncols 20\d\r\nnrows 15\d\r\nxllcorner -1200\d\r\nyllcorner -3600\d\r\ncellsize 1\r\nNODATA_value -9999/.test(asc), asc.slice(0, 90).replaceAll('\r\n', ' | '));
   await page.evaluate(() => Array.from(document.querySelectorAll('#view-points .pv-grid button')).find(x => x.textContent === '段彩で見る').click());
   await page.waitForFunction(() => document.querySelector('#view-points .gv-wrap canvas'), null, { timeout: 30000 });
   await page.waitForTimeout(800);

@@ -16,7 +16,7 @@ const pkg = path.join(root, 'node_modules', '@file-viewer', 'doc');
 const meta = JSON.parse(fs.readFileSync(path.join(pkg, 'package.json'), 'utf8'));
 if (meta.version !== DOCJS.version) throw new Error(DOCJS.name + ' の版が台帳と違います: ' + meta.version + ' と ' + DOCJS.version);
 if (meta.license !== 'MIT') throw new Error(DOCJS.name + ' の使用許諾が MIT ではありません: ' + meta.license);
-const text = (p) => fs.readFileSync(p, 'utf8').replace(/\r\n/g, '\n');
+const text = (p) => fs.readFileSync(p, 'utf8').replaceAll('\r\n', '\n');
 
 const tmp = fs.mkdtempSync(path.join(root, 'node_modules', '.docjs-'));   // node_modules から部品を探せる所に入口を置く
 const entry = path.join(tmp, 'entry.mjs');
@@ -42,7 +42,7 @@ const gz = zlib.gzipSync(bytes, { level: 9 });
 fs.writeFileSync(path.join(out, 'docjs.mjs.gz.b64.txt'), gz.toString('base64') + '\n');
 console.log('docjs/docjs.mjs.gz.b64.txt: ' + bytes.length.toLocaleString() + ' → gzip ' + gz.length.toLocaleString() + ' バイト');
 
-const safe = (s) => s.replace(/-->/g, '-- >').replace(/<!--/g, '< !--');
+const safe = (s) => s.replaceAll('-->', '-- >').replaceAll('<!--', '< !--');
 const license = safe(text(path.join(pkg, 'LICENSE')));
 fs.writeFileSync(path.join(srcDir, 'html', '23-docjs-note.html'), `    <!-- =================================================================================================
      【追加 0.1085】Word 97-2003 (.doc) の 3 番目の予備の読み取り ${DOCJS.name} ${DOCJS.version} (MIT。Copyright (c) 2026 msdoc-viewer contributors。

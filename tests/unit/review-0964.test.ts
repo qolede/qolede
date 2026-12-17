@@ -243,8 +243,8 @@ describe('F: グラフ', () => {
     const a = readDmlChart(parse(chartSpaceXml({ ...SAMPLE_BAR, barDir: 'bar' })), null)!;
     const rx = chartSpaceXml({ ...SAMPLE_BAR, barDir: 'bar' }).replace('<c:catAx><c:axId val="111"/><c:scaling><c:orientation val="minMax"/>', '<c:catAx><c:axId val="111"/><c:scaling><c:orientation val="maxMin"/>');
     const b = readDmlChart(parse(rx), null)!;
-    expect(b.categories).toEqual(a.categories.slice().reverse());
-    expect(b.series[0].values).toEqual(a.series[0].values.slice().reverse());
+    expect(b.categories).toEqual(a.categories.toReversed());
+    expect(b.series[0].values).toEqual(a.series[0].values.toReversed());
     const mx = chartSpaceXml({ kind: 'line', cats: ['a', 'b'], series: [{ name: 'A', values: [95, 96] }] }).replace('<c:valAx><c:axId val="222"/><c:scaling><c:orientation val="minMax"/>', '<c:valAx><c:axId val="222"/><c:scaling><c:orientation val="minMax"/><c:max val="200"/><c:min val="0"/>');
     const c = readDmlChart(parse(mx), null)!;
     expect([c.yMin, c.yMax]).toEqual([0, 200]);

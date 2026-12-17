@@ -49,7 +49,7 @@ describe('GML を緯度経度に直す', () => {
     expect(g.coordinates[1]).toBeCloseTo(la2, 9);
   });
   test('日本の外になる座標は落として知らせる', () => {
-    const c = GeoMap.convert(text('plane-epsg.gml').replace(/-35000/g, '9000000'), 'gml');
+    const c = GeoMap.convert(text('plane-epsg.gml').replaceAll('-35000', '9000000'), 'gml');
     expect(c.plane && c.plane.outside).toBeGreaterThan(0);
     expect(c.notes.join()).toContain('日本の外');
   });

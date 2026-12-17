@@ -38,7 +38,7 @@ describe('面積・延長', () => {
     expect(area3D(tilt)).toBeCloseTo(50 * Math.SQRT2);
   });
   test('向き (時計回り) は問わない', () => {
-    expect(areaXY(sq.slice().reverse())).toBe(50);
+    expect(areaXY(sq.toReversed())).toBe(50);
   });
   test('平らでない多角形も 0 にならない', () => {
     const saddle = [[0, 0, 0], [1, 0, 1], [1, 1, 0], [0, 1, 1]];
