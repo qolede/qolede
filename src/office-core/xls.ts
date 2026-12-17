@@ -1,6 +1,6 @@
 import { FormatError } from '../common/errors';   // 【追加 0.1301】途中で切れた記録の知らせ
 import { SHEET_COLS, SHEET_LINKS } from '../common/limits';   // 【変更 0.516】上限は台帳から
-import { OfficeError, XL_INDEXED, mixHex, safeUrl, toHex } from './prelude';
+import { OfficeError, OfficePasswordError, XL_INDEXED, mixHex, safeUrl, toHex } from './prelude';
 import { NumFmt } from './numfmt';
 import { defaultXf } from './xlsx';
 import type { Cfb } from './cfb';
@@ -156,7 +156,7 @@ export function biff5Xf(d: Uint8Array): Uint8Array {
 
 // Excel 97〜2003 (BIFF8) と 5.0/95 (BIFF5) のブック (xls) を読む。書体・書式・共有文字列・シートの位置を集め、
 // シートごとに readXlsSheet で読む
-export function readXls(cfb: Cfb): XlWorkbook {
+export function readXls(cfb: Cfb, password?: string): XlWorkbook {   // 【変更 0.8512】password: 利用者が入れたパスワード
   // 【変更 0.1083】Excel 5.0 / 95 (BIFF5) のブックも読む。流れの名前は "Book" (BIFF8 でも "Book" のものがある)。0.1082 までは断っていた
   let wbBytes = cfb.stream('Workbook') || cfb.stream('Book');
   if (!wbBytes) throw new OfficeError('Excel のブックとして読めませんでした (Workbook が見つかりません)。');
@@ -172,10 +172,13 @@ export function readXls(cfb: Cfb): XlWorkbook {
   // 【変更 0.3521】Excel 5.0 / 95 (BIFF5) の XOR 難読化も同じように解く (0.3520 までは BIFF5 の暗号化は試さずに断っていた)
   let decrypted = false;
   if (findFilePass(wbBytes)) {
-    const plain = decryptXlsWorkbook(wbBytes);
-    if (!plain) throw new OfficeError('パスワードで保護 (暗号化) されているため表示できません。');
+    // 【変更 0.8512】既定のパスワードで解けなければ、利用者が入れたパスワードで解く。無ければ・合わなければ OfficePasswordError
+    // (画面の側が合言葉を聞いて開き直す)。0.8511 までは断っていた
+    const byDefault = decryptXlsWorkbook(wbBytes);
+    const plain = byDefault || (password ? decryptXlsWorkbook(wbBytes, password) : null);
+    if (!plain) throw new OfficePasswordError(!!password);
     wbBytes = plain;
-    decrypted = true;
+    decrypted = !!byDefault;   // 既定のパスワードで解いたときだけ知らせる (利用者が入れたパスワードで解いたものは知らせない)
   }
   const wb = wbBytes;
   const fonts: BiffFont[] = [], fmts = new Map<number, string>(), xfRaw: Uint8Array[] = [], sst: BiffSst[] = [], bounds = [];

@@ -10,6 +10,7 @@ import { metafileSvgSized as metafileSvg } from './metafile';
 import { docArtBlips, readDocShapes } from './doc-art';   // 【追加 0.3533】浮動する図・図形
 import { fmtListNum, mapSymbol } from './docx';   // 【追加 0.3524】記号の文字 (0.3529 番号の書式)   // 【追加 0.3522】Word 6.0 / 95 の WMF の図
 import type { Cfb } from './cfb';
+import { decryptDocCfb } from './doc-crypt';   // 【追加 0.8512】暗号化された .doc
 import { charsetCodepage, codepageDecoder } from './ansi-codepage';   // 【追加 0.1084】Word 6.0 / 95 の文字
 import type { DocShape } from './rtf-shape';
 import type { OfficeUrls } from './prelude';
@@ -155,10 +156,11 @@ export function word6Codepage(lid: number, charsets: number[]): number {
 }
 
 // Word 97-2003 (と 6.0・95) の文書を読む: FIB → 文字の位置の表 → 段落・文字の書式 → 表・節・脚注・図を段落の並び (DocModel) にする
-export function readDoc(cfb: Cfb): DocModel {
-  const wd = cfb.stream('WordDocument');
+export function readDoc(cfb0: Cfb, password?: string): DocModel {   // 【変更 0.8512】password: 暗号化された文書を解くパスワード
+  let cfb = cfb0;
+  let wd = cfb.stream('WordDocument');
   if (!wd) throw new OfficeError('Word 文書として読めませんでした (WordDocument が見つかりません)。');
-  const dv = new DataView(wd.buffer, wd.byteOffset, wd.byteLength);
+  let dv = new DataView(wd.buffer, wd.byteOffset, wd.byteLength);
   const wIdent = dv.getUint16(0, true);   // 【変更 0.1084】Word 6.0 / 95 は 0xA5DC
   // 【変更 0.3530】日本語・韓国語・中国語の Word 95 (0xA697〜0xA699) も読む。0.3529 までは「読めませんでした」と断っていた
   const cjk95 = wIdent >= 0xA697 && wIdent <= 0xA699;
@@ -169,8 +171,16 @@ export function readDoc(cfb: Cfb): DocModel {
   // 書式の指定は 1 バイトの番号 (docSprms6)。Word 2.0 以前 (nFib 100 未満) は断る
   if (nFib < 100) throw new OfficeError('Word 2.0 以前の形式の文書には対応していません。');
   const w6 = nFib < 0xC1;
-  const flags = dv.getUint16(10, true);
-  if (flags & 0x0100) throw new OfficeError('パスワードで保護 (暗号化) されているため表示できません。');
+  let flags = dv.getUint16(10, true);
+  // 【変更 0.8512】暗号化された文書 (RC4・RC4 CryptoAPI) は、パスワードがあれば解いて読む (doc-crypt.ts)。無ければ・合わなければ
+  // OfficePasswordError (画面の側が合言葉を聞いて開き直す)。0.8511 までは断っていた。Word 6.0 / 95 の暗号化は断る
+  if (flags & 0x0100) {
+    if (w6) throw new OfficeError('パスワードで保護 (暗号化) されているため表示できません。');
+    cfb = decryptDocCfb(cfb, wd, password);
+    wd = cfb.stream('WordDocument')!;
+    dv = new DataView(wd.buffer, wd.byteOffset, wd.byteLength);
+    flags = dv.getUint16(10, true);
+  }
   const tbl = w6 ? wd : cfb.stream(flags & 0x0200 ? '1Table' : '0Table');
   if (!tbl) throw new OfficeError('Word 文書として読めませんでした (表の流れが見つかりません)。');
   const tdv = new DataView(tbl.buffer, tbl.byteOffset, tbl.byteLength);

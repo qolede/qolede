@@ -118,7 +118,7 @@ export class Rc4Cipher {
   }
 }
 
-const cat = (...parts: Uint8Array[]) => {
+export const catBytes = (...parts: Uint8Array[]) => {
   const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
   let o = 0;
   for (const p of parts) { out.set(p, o); o += p.length; }
@@ -126,27 +126,27 @@ const cat = (...parts: Uint8Array[]) => {
 };
 const utf16 = (s: string) => { const u = new Uint8Array(s.length * 2); for (let i = 0; i < s.length; i++) { u[i * 2] = s.charCodeAt(i) & 255; u[i * 2 + 1] = s.charCodeAt(i) >> 8; } return u; };
 const le32 = (n: number) => new Uint8Array([n & 255, (n >>> 8) & 255, (n >>> 16) & 255, (n >>> 24) & 255]);
-const same = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((v, i) => v === b[i]);
+export const same = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((v, i) => v === b[i]);
 
 /** 鍵を作る (block 番目の 1,024 バイト用) */
-type KeyFor = (block: number) => Uint8Array;
+export type KeyFor = (block: number) => Uint8Array;
 
 // [MS-OFFCRYPTO] 2.3.6.2 (RC4。Excel 97〜2000 の形)
-function rc4Key(password: string, salt: Uint8Array): KeyFor {
+export function rc4Key(password: string, salt: Uint8Array): KeyFor {
   const h0 = md5Digest(utf16(password)).subarray(0, 5);
   const buf = new Uint8Array(21 * 16);
   for (let i = 0; i < 16; i++) { buf.set(h0, i * 21); buf.set(salt, i * 21 + 5); }
   const trunc = md5Digest(buf).subarray(0, 5);
-  return block => md5Digest(cat(trunc, le32(block)));
+  return block => md5Digest(catBytes(trunc, le32(block)));
 }
 
 // [MS-OFFCRYPTO] 2.3.5.2 (RC4 CryptoAPI。Excel 2002 以降の形)。鍵の長さが 40 ビットなら 16 バイトまで 0 で埋める
 export function cryptoApiKey(password: string, salt: Uint8Array, keyBits: number): KeyFor {
-  const h0 = sha1Digest(cat(salt, utf16(password)));
+  const h0 = sha1Digest(catBytes(salt, utf16(password)));
   const bits = keyBits || 40;
   return block => {
-    const h = sha1Digest(cat(h0, le32(block)));
-    return bits === 40 ? cat(h.subarray(0, 5), new Uint8Array(11)) : h.slice(0, bits / 8);
+    const h = sha1Digest(catBytes(h0, le32(block)));
+    return bits === 40 ? catBytes(h.subarray(0, 5), new Uint8Array(11)) : h.slice(0, bits / 8);
   };
 }
 

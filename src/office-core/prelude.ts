@@ -51,6 +51,17 @@ const PART_LIMIT = OFFICE_PART_BYTES;
 
 // 利用者にそのまま見せてよい文言を持つ例外
 export class OfficeError extends UserError {}   // 【変更 0.563】利用者向けのエラーの 1 つ
+/**
+ * 【追加 0.8512】パスワード (合言葉) で暗号化された .doc・.xls・.ppt。wrong は、渡したパスワードが合わなかったか。
+ * 画面の側 (office-view) はこれを受けて合言葉を聞き、聞いたパスワードを付けて開き直す
+ */
+export class OfficePasswordError extends OfficeError {
+  declare wrong: boolean;
+  constructor(wrong = false) {
+    super(wrong ? 'パスワードが違います。' : 'パスワードで保護 (暗号化) されているため表示できません。');
+    this.wrong = wrong;
+  }
+}
 /** 【追加 0.900】.doc・RTF の表のセルが DOC_TABLE_CELLS を超えたときの文 (0.877 のレビュー R1・R5) */
 export const TABLE_CELLS_MSG = '表のセルが多すぎるため表示できません (' + DOC_TABLE_CELLS / 10000 + ' 万個まで)。';
 
