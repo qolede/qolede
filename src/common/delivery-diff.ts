@@ -41,6 +41,7 @@ export function pairFiles<T>(a: { path: string; item: T }[], b: { path: string; 
   const out: DiffPairs<T> = { onlyA: [], onlyB: [], both: [], baseA, baseB, outA: sa.out, outB: sb.out };
   for (const [k, x] of ma) { const y = mb.get(k); if (y) out.both.push([x, y]); else out.onlyA.push(x); }
   for (const [k, y] of mb) if (!ma.has(k)) out.onlyB.push(y);
+  // 鍵 (パス) の日本語の順
   const by = (p: DiffSide<T>, q: DiffSide<T>) => coll.compare(p.key, q.key);
   out.onlyA.sort(by); out.onlyB.sort(by); out.both.sort((p, q) => by(p[0], q[0]));
   return out;

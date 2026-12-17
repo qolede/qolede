@@ -29,6 +29,7 @@ const mapAt = (map: number[], i: number) => map.slice(i * 4, i * 4 + 4);
 function twoColors(map: number[]) {
   return map.length >= 8 ? [mapAt(map, 0), mapAt(map, 1)] : [[255, 255, 255, 255], [0, 0, 0, 255]];
 }
+// 明るさ (×1000。白黒の 2 色の画像でどちらが黒かを決める)
 const lum = (c: number[]) => c[0] * 299 + c[1] * 587 + c[2] * 114;
 
 /** W2D の画像を描ける形にする。描けない (形が分からない・中身が合わない・大きすぎる) ときは理由を投げる */
@@ -39,6 +40,7 @@ export function dwfImageBytes(format: string, cols: number, rows: number, map: n
   if (f === 'jpeg' || f === 'jpg') { if (!isJpeg(data)) throw new RangeError('JPEG の頭がありません'); return { bytes: data, ink: null }; }
   if (!(cols > 0 && rows > 0)) throw new RangeError('画素がありません');
   const px = cols * rows;
+  // 中身の長さが n バイトでなければ理由を投げる
   const need = (n: number) => { if (data.length !== n) throw new RangeError('画素の数 (' + n + ' バイト) と中身 (' + data.length + ' バイト) が合いません'); };
   switch (f) {
     case 'rgb': need(px * 3); return { bytes: encodePng(cols, rows, 8, 2, null, data, cols * 3), ink: null };

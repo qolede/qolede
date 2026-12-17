@@ -98,6 +98,7 @@ export const PptFallback = {
     catch (e) { throw new OfficeCore.OfficeError(pptErrorText(e)); }
     if (!d.slides.length) throw new OfficeCore.OfficeError('この PowerPoint のファイルにはスライドがありません。');
     const assetUrls = new Map<string, string | undefined>();
+    // 画像の data: の URL (同じ画像は 1 度だけ作る)
     const assetUrl = (a: PptAsset) => { if (!assetUrls.has(a.id)) assetUrls.set(a.id, dataUrl(a)); return assetUrls.get(a.id); };
     const urls: string[] = [];
     let io: IntersectionObserver | null = null;

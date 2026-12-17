@@ -355,6 +355,7 @@ export class Gl3d {
         this.pan(dx / 2, dy / 2);
       }
     });
+    // 指を離した (2 本指の拡大の基準を消す)
     const up = (e: PointerEvent) => { this.down.delete(e.pointerId); this.lastPinch = 0; };
     c.addEventListener('pointerup', up);
     c.addEventListener('pointercancel', up);
@@ -427,6 +428,7 @@ export class Gl3d {
 // ---- 国土地理院の地図への重ね描き ----
 const R_MERC = 6378137;
 const MAP_CG_MAX = LANDXML_MAP_POINTS;   // 【追加 0.506】地図に載せる座標点の上限 (これを超えたら間引く。Leaflet の部品を点の数だけ作るため)
+// 経緯度を球のメルカトル図法の x・y (メートル) に
 const mercX = (lon: number) => R_MERC * lon * Math.PI / 180;
 const mercY = (lat: number) => R_MERC * Math.log(Math.tan(Math.PI / 4 + lat * Math.PI / 360));
 

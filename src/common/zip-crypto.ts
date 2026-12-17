@@ -54,6 +54,7 @@ export function winzipAesCtr(key: Uint8Array, data: Uint8Array): Uint8Array {
 // ---- WinZip AES の鍵と確かめ ----
 /** 拡張フィールド 0x9901 の中身。strength 1・2・3 = 鍵 128・192・256 ビット。method は元の圧縮方式 */
 export interface AesInfo { version: number; strength: number; method: number }
+// 拡張フィールドの並びから AES の印 (0x9901、'AE') を探して読む。無ければ null
 export function aesInfoOf(extra: Uint8Array): AesInfo | null {
   for (let p = 0; p + 4 <= extra.length;) {
     const id = extra[p] | (extra[p + 1] << 8), len = extra[p + 2] | (extra[p + 3] << 8);

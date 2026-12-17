@@ -26,6 +26,7 @@ export const FormatSummary = {
     const list = AppState.files.filter(fd => fd && fd.type !== 'folder' && fd.file);
     c.total = list.length;
     FormatSummary.update();
+    // この集計が古くなっていないか (後から集計を始め直した、または別の納品物を開いた)
     const alive = () => g === FormatSummary.gen && ds === AppState.datasetGeneration;
     let last = 0;
     for (const fd of list) {

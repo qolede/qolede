@@ -154,6 +154,7 @@ export class SxfFeatureParser {
     return m ? m[1] : '';
   }
   static facts = { vertHoriz: 0, nonJis: 0 };   // 【追加 0.974】文字の確認 (textAt が数える)
+  // SFC の要素の並びを図形にする。定義の表・図形の表・複合曲線・複合図形の順に読んで図形を組み立て、そのあと部品の挿入などを足す
   static convert(features: SxfFeature[], headerVars?: Record<string, any>, version = '') {
     // 【変更 0.1731】0.1714 までは 1 本の 359 行だった。読む順はそのままに、定義の表・図形の表・複合曲線と塗り・複合図形・図形の一覧の関数に分けた
     const D = SxfFeatureParser._sfcDefs(features);
@@ -351,6 +352,7 @@ export class SxfFeatureParser {
     // 部分図・複合曲線・作図部品の数だけ全走査が走っていた。
     const featureIdIndex = new Map();
     featureIds.forEach((id, i) => { if (!featureIdIndex.has(id)) featureIdIndex.set(id, i); });
+    // 要素の番号から並びの位置 (無ければ -1)
     const featureIdxOf = (id: number) => { const v = featureIdIndex.get(id); return v === undefined ? -1 : v; };
     for (const f of features) {
       try {

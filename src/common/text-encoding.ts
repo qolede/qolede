@@ -283,6 +283,7 @@ export function detectTextEncoding(u8: Uint8Array): TextEncodingGuess {
   for (let i = 0; i < m; i++) if (s8[i] === 0) { if (i & 1) zOdd++; else zEven++; }
   if (m >= 16 && zEven + zOdd >= m * 0.02) {
     const be = zEven > zOdd * 4, le = zOdd > zEven * 4;
+    // 頭の m バイトが、その文字コードとして誤り無く読めるか
     const okU = (enc: string) => { try { new TextDecoder(enc, { fatal: true }).decode(s8.subarray(0, m)); return true; } catch { return false; } };
     if (le && okU('utf-16le')) return { enc: 'utf-16le', why: '推定 (0 のバイトの並び)' };
     if (be && okU('utf-16be')) return { enc: 'utf-16be', why: '推定 (0 のバイトの並び)' };

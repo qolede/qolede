@@ -95,6 +95,7 @@ export function vsdTree(u8: Uint8Array, limits: { streams: number; bytes: number
   if (u8.length < 0x36) throw new RangeError('VisioDocument が短すぎます');
   const version = u8[0x1a];
   const r = new VsdReader(u8);
+  // ポインタ 1 つ (種類・位置・長さ・形式) を読む
   const readPtr = (rr: VsdReader): VsdPointer => { const type = rr.u32(); rr.skip(4); const offset = rr.u32(), length = rr.u32(), format = rr.u16(); return { type, offset, length, format }; };
   r.pos = 0x24;
   const tp = readPtr(r);

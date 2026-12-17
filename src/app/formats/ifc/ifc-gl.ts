@@ -116,6 +116,7 @@ export function glassPieces(part: Part, data: ArrayBuffer, idx: Uint32Array): Gl
 }
 /** 【追加 0.787】目からの距離が遠い順に並べる (半透明の面は奥から描く) */
 export function sortGlass<T extends { c: [number, number, number] }>(pieces: T[], eye: [number, number, number]): T[] {
+  // 片の中心から目までの距離の 2 乗
   const d = (p: T) => (p.c[0] - eye[0]) ** 2 + (p.c[1] - eye[1]) ** 2 + (p.c[2] - eye[2]) ** 2;
   return pieces.map(p => [d(p), p] as [number, T]).sort((a, b) => b[0] - a[0]).map(x => x[1]);
 }
@@ -146,6 +147,7 @@ export class IfcGl extends Gl3d {
   cut = { axis: -1, at: 0.5, flip: false };
   cutPanel: HTMLElement | null = null;
   private downAt: [number, number] | null = null;
+  // 3D の表示を作る (形が来るまでは空の場面)
   constructor(view: HTMLElement, info: HTMLElement) {
     const scene: Scene = { org: [0, 0], zBase: 0, tins: [], zr: [0, 1], box: { w: 1, h: 1, z0: 0, z1: 1, x0: 0, y0: 0 }, lines: [], cg: [], zone: null, datum: '', csText: '' };
     super(view, scene, info);
@@ -248,6 +250,7 @@ export class IfcGl extends Gl3d {
     gl.generateMipmap(gl.TEXTURE_2D);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    // 繰り返しの仕方 (端で止める・鏡で返す、それ以外は繰り返す)
     const w = (v: number) => v === gl.CLAMP_TO_EDGE || v === gl.MIRRORED_REPEAT ? v : gl.REPEAT;
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, w(wrap[0]));
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, w(wrap[1]));

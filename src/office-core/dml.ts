@@ -72,6 +72,7 @@ function star(n: number, w: number, h: number, inner: number) {
 // 既定図形 → SVG の経路。open = 線だけの形 (塗らない)
 function presetPath(p: string, w: number, h: number, av: Record<string, number>): DmlPath {
   const ss = Math.min(w, h);
+  // 調整値 n (指定が無ければ d) を 1 を 100000 とした割合に
   const a = (n: string, d: number) => (av[n] !== undefined ? av[n] : d) / 100000;
   switch (p) {
     case 'roundRect': case 'flowChartAlternateProcess': return { d: rr(w, h, ss * a('adj', 16667)) };
@@ -629,6 +630,7 @@ async function renderShape(node: Element, box: DmlBox, ctx: DmlCtx) {
   const bodyPr = ooxmlChild(node, 'bodyPr') || ooxmlChild(tb, 'bodyPr');
   if ((tb && hasText(tb)) || txbx) {
     const t = htmlEl('div', 'oc-tx');
+    // 文字の枠の内側の余白 n (EMU、指定が無ければ d) を画素に
     const ins = (n: string, d: number) => ooxmlNum(ooxmlAttr(bodyPr, n), d) / EMU_PER_PX;
     t.style.padding = f(ins('tIns', 45720)) + 'px ' + f(ins('rIns', 91440)) + 'px ' + f(ins('bIns', 45720)) + 'px ' + f(ins('lIns', 91440)) + 'px';
     const anc = ooxmlAttr(bodyPr, 'anchor') || 't';

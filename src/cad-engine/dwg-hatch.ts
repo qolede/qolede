@@ -114,6 +114,7 @@ function checkCount(n: number, what: string) {
 }
 /** HATCH の本体を読む。ver は 15 (R2000)・18 (R2004)・21 (R2007)・24 以降 */
 export function readDwgHatch(r: DwgBitReader, sr: DwgBitReader | null, ver: number, props: EntityProperties): CadHatch {
+  // 文字を読む (R2007 からは文字の流れ sr から)
   const T = () => (ver >= 21 ? (sr ? sr.readTU() : '') : r.readText());
   const grad = ver >= 18 ? readGradient(r, sr, ver, T) : null;   // 【変更 0.4164】グラデーションを読んで使う (0.4163 までは読み飛ばした)
   r.readBD();    // 高さ

@@ -74,6 +74,7 @@ export function flatOpcParts(text: string): FlatPart[] {
 /** 部品を、圧縮しない ZIP (Office Open XML の包み) にする。[Content_Types].xml は部品の種類から作る */
 export function partsToZip(parts: FlatPart[]): Uint8Array {
   const enc = new TextEncoder();
+  // XML の属性に入れる字の & " < を置き換える
   const esc = (s: string) => s.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;');
   const ct = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\r\n<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
     '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>' +

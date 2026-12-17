@@ -154,9 +154,13 @@ export function decodeW2d(input: Uint8Array): W2dResult {
     if (p === d) throw new FormatError('W2D の数が読めない');
     return Number(charsOf(b, s, p));   // 【変更 0.604】W2
   };
+  // 文字の形の命令の、n 個の点 (x, y の整数の並び) を読む
   const asciiPts = (n: number) => { const o: number[] = []; for (let i = 0; i < n * 2; i++) o.push(asciiInt()); return o; };
+  // emit は見える (V) ときだけ図形を足す。poly は塗りが入なら塗った面、切なら折れ線にする
   const emit = (shape: W2dShape) => { if (visible) shapes.push(shape); };
   const poly = (points: number[]) => emit(fill ? { k: 'fill', loops: [points], s: st } : { k: 'poly', p: points, s: st });
+  // 文字の形の命令の文字列を読む。'…' は \ の次のバイトをそのまま、"…" は 16 進の文字、{…} は 2 進の文字、
+  // 囲みが無ければ次の空白・括弧まで
   const string = () => {
     skipWs();
     const c = b[p];
@@ -220,6 +224,7 @@ export function decodeW2d(input: Uint8Array): W2dResult {
   const rev = vm ? revision : Infinity;
   p = end;
 
+  // 文字の形の命令 ((名前 …)) 1 つを読み、書式を変えるか図形を足す
   const ascii = (raw: Node[]) => {
     const name = raw[0] as string, rest = raw.slice(1);
     switch (name) {
@@ -279,6 +284,7 @@ export function decodeW2d(input: Uint8Array): W2dResult {
   };
 
   let nest = 0;
+  // 2 進の拡張の命令 ({ で始まる。長さ・命令の番号・中身) 1 つを読む
   const extendedBinary = (start: number) => {
     p = start + 1;
     const length = ru32(), op = ru16();
@@ -322,6 +328,7 @@ export function decodeW2d(input: Uint8Array): W2dResult {
     p = recEnd;
   };
 
+  // 1 バイトの命令 (図形・書式の切り替え) 1 つを読む
   const single = (op: number) => {
     switch (op) {
       case 0x56: visible = true; return;     // V

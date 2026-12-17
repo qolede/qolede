@@ -20,6 +20,7 @@ import { mbText } from '../../common/size-text';   // 【追加 0.1991】
 import { keepOwnKeys } from '../../common/html';   // 【追加 0.2281】Enter・Space を画面の共通キーに渡さない (48 回目のレビュー RF1)
 import { yieldToMain } from '../../common/yield-main';   // 【追加 0.3756】K9
 
+// パスのフォルダの部分 (最後の / まで)
 const dirOfPath = (p: string) => p.slice(0, p.lastIndexOf('/') + 1);
 const SPEC_SLICE_MS = 40;   // 【追加 0.2141】簡易整合確認を続けて回す長さ (これを超えたら次のタスクへ)
 
@@ -33,6 +34,7 @@ export const SpecCheck = {
   async start(scanned: (File & { customPath?: string })[]) {
     const g = ++SpecCheck.gen, ds = AppState.datasetGeneration;
     SpecCheck.scanned = scanned;   // 【追加 0.993】
+    // この確認が古くなっていないか (後から確認を始め直した、または別の納品物を開いた)
     const alive = () => g === SpecCheck.gen && ds === AppState.datasetGeneration;
     const recs = scanned.map(f => ({ file: f, path: String(f.customPath || f.name) }));
     const files = recs.map(r => r.path);

@@ -237,6 +237,7 @@ export const Dbf = {
     if (!day) return '';
     const d = new Date((day - 2440588) * 86400000 + ms);   // 2440588 = 1970-01-01 のユリウス日
     if (!Number.isFinite(d.getTime())) return '';
+    // 2 桁にそろえる
     const p = (n: number) => String(n).padStart(2, '0');
     const t = p(d.getUTCHours()) + ':' + p(d.getUTCMinutes()) + ':' + p(d.getUTCSeconds());
     return String(d.getUTCFullYear()).padStart(4, '0') + '-' + p(d.getUTCMonth() + 1) + '-' + p(d.getUTCDate()) + (ms ? ' ' + t : '');
@@ -302,6 +303,7 @@ export const Dbf = {
 // -------------------------------------------------------------------------------------------------
 // 座標系の定義 (.prj。中身は WKT)
 const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII', 'XIII', 'XIV', 'XV', 'XVI', 'XVII', 'XVIII', 'XIX'];
+// 第 N 系 (ローマ数字)
 const KANJI_ZONE = (n: number) => '第' + ROMAN[n] + '系';
 export const Prj = {
   /** WKT から、人が読める座標系の名前を作る。分からないときは WKT の名前のまま */
@@ -347,6 +349,7 @@ export const Prj = {
     if (!/PROJECTION\s*\[\s*"TRANSVERSE[_ ]MERCATOR"|METHOD\s*\[\s*"TRANSVERSE MERCATOR"/.test(up)) return 0;
     const ps = new Map<string, number>();
     for (const m of wkt.matchAll(/PARAMETER\s*\[\s*"([^"]+)"\s*,\s*(-?[\d.]+(?:[eE][-+]?\d+)?)/gi)) ps.set(m[1].toLowerCase().replace(/[\s_]+/g, ''), Number(m[2]));
+    // パラメーターの名前の候補を順に引く (どれも無ければ NaN)
     const get = (...names: string[]) => { for (const n of names) if (ps.has(n)) return ps.get(n) as number; return NaN; };
     const lat = get('latitudeoforigin', 'latitudeofnaturalorigin'), lon = get('centralmeridian', 'longitudeofnaturalorigin');
     const k = get('scalefactor', 'scalefactoratnaturalorigin');

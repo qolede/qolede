@@ -147,6 +147,7 @@ export const SidePin = {
       d.x = e.clientX; d.y = e.clientY;
       SidePin.apply();
     });
+    // 指・マウスを離した (その指の引きずりを終える)
     const end = (e: PointerEvent) => { if (SidePin.drag && SidePin.drag.id === e.pointerId) SidePin.drag = null; };
     body.addEventListener('pointerup', end);
     body.addEventListener('pointercancel', end);

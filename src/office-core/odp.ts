@@ -69,6 +69,7 @@ const legacyAngle = (el: Element) => {
   return !(v >= 1.3);
 };
 interface OdpSrc { content: Document; styles: Document | null; media: OfficeMedia | null; urls: OfficeUrls; z?: OfficeZip | null; }   // 【変更 0.854】z: 埋め込みのグラフを読む器
+// ODF の長さ (cm・mm・in・pt など) を画素に。読めなければ 0
 const px = (s: string | null | undefined) => odfLenPx(s) || 0;
 // OpenDocument のプレゼンテーション (odp) を読む: スタイルとマスターを集め、ページごとに図形・文字・表・画像を読む
 export async function readOdp(src: OdpSrc): Promise<Omit<OdpModel, 'info'>> {
@@ -174,7 +175,9 @@ export async function readOdp(src: OdpSrc): Promise<Omit<OdpModel, 'info'>> {
     textCache.set(name, t);
     return t;
   };
+  // 段落スタイルの名前から、親をたどった書式 (名前が無ければ空の書式)
   const paraStyle = (name: string | null): OdtProps => name ? chainProps('paragraph', name) : newProps();
+  // 文字の箱 (draw:text-box など) の中の段落・箇条書きを読む。gp は図形の書式、textStyleName は図形の文字のスタイル
   const readParas = (box: Element, gp: OdtProps, textStyleName: string | null): OdpPara[] => {
     const out: OdpPara[] = [];
     const base = baseOdtRun();
@@ -182,6 +185,7 @@ export async function readOdp(src: OdpSrc): Promise<Omit<OdpModel, 'info'>> {
     const frameP = paraStyle(textStyleName);
     applyText(st, base, frameP.text);
     const counters = new Map<string, number[]>();
+    // 段落 1 つを読む (lv・label は箇条書きの段と印)
     const para = (p: Element, lv: ListLevel | null, label: string | null) => {
       const ps = paraStyle(odfAttr(p, 'style-name'));
       const R0: DocChp = { ...base };
@@ -208,6 +212,7 @@ export async function readOdp(src: OdpSrc): Promise<Omit<OdpModel, 'info'>> {
       out.push({ runs: runs.filter(r => !r.R.vanish), jc: P.jc || 0, indL: lv && lv.indL !== null ? tw(lv.indL) : tw(P.indL), indF: lv && lv.indF !== null ? tw(lv.indF) : tw(P.indF),
         spB: tw(P.spB), spA: tw(P.spA), line: P.line && P.mult ? P.line / 240 : null });
     };
+    // 段落・見出し・箇条書き (text:list) を読み、箇条書きは段を 1 つ深くして中へ進む
     const block = (el: Element, list: { style: string | null; level: number } | null, depth: number) => {
       if (depth > ODT_DEPTH) return;
       const k = odfLocalName(el);
@@ -285,6 +290,7 @@ export async function readOdp(src: OdpSrc): Promise<Omit<OdpModel, 'info'>> {
     'round-rectangle': 'roundrect', 'ooxml-roundRect': 'roundrect', 'round-quadrat': 'roundrect',
     'isosceles-triangle': 'triangle', 'ooxml-triangle': 'triangle', diamond: 'diamond', 'ooxml-diamond': 'diamond', 'ooxml-flowChartDecision': 'diamond'
   };
+  // 図形 1 つ (枠・図形・線・まとまり・表・画像など) を読む。数が多すぎる・入れ子が深すぎるときは null
   const shape = async (el: Element, depth: number): Promise<OdpShape | null> => {
     if (shapeCount > ODP_SHAPES) { cut = true; return null; }
     if (depth > ODT_DEPTH) return null;

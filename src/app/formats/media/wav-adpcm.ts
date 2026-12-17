@@ -175,6 +175,7 @@ export async function adpcmWavHead(file: Blob): Promise<WavHead | null> {
 /** 16 ビット PCM の WAV の見出し (44 バイト) */
 function pcmHeader(ch: number, rate: number, dataBytes: number): Uint8Array<ArrayBuffer> {
   const b = new Uint8Array(44), dv = new DataView(b.buffer);
+  // 位置 o に 4 文字の印を書く
   const s = (o: number, t: string) => { for (let i = 0; i < 4; i++) b[o + i] = t.charCodeAt(i); };
   s(0, 'RIFF'); dv.setUint32(4, 36 + dataBytes, true); s(8, 'WAVE');
   s(12, 'fmt '); dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, ch, true);

@@ -371,6 +371,7 @@ export function stripXmlDeclEncoding(text: string) {
 }
 // 【追加 0.693】全体情報の元の管理 XML を選ぶ (X24)。ルート直下の INDEX_*.XML → どこかの INDEX_*.XML (浅い順) → ルート直下のほかの XML。同じ段ではパスの順
 export function pickIndexXml(xmlFiles: ScanFile[]) {
+  // depthOf はパスの段の数 (ルート直下のファイルは 2)。isIndex は INDEX_*.XML か。byPath はパスの日本語の順
   const depthOf = (f: ScanFile) => (f.customPath || f.name).split('/').filter(p => p !== '').length;
   const isIndex = (f: ScanFile) => f.name.toUpperCase().startsWith('INDEX_') && f.name.toLowerCase().endsWith('.xml');
   const byPath = (a: ScanFile, b: ScanFile) => (a.customPath || a.name).localeCompare(b.customPath || b.name, 'ja');

@@ -48,6 +48,7 @@ type Grid = (string | number | null)[][];
 // 控えの表は A 列から詰めて並ぶので、元の番地のままでは位置が合わない (シートの A1 から始まる表のグラフだけ合っていた)。
 // desc を「元の範囲 → 控えの表の位置」の対応にして引く
 interface GridInfo { g: Grid; desc: Map<string, { r: number; c: number }>; }
+// 範囲の書き方から $ と ' を除く (絶対参照の印とシート名の囲みは位置の見比べに要らない)
 const normRange = (s: string) => s.replaceAll('$', '').replaceAll('\'', '').trim();
 // OpenDocument のグラフの中の表 (table:table) を、行と列の値の並びと、範囲の名前 → 位置の表にする
 function readGrid(t: Element | null): GridInfo {
@@ -110,6 +111,7 @@ function cellsOf(gi: GridInfo, s: string | null | undefined): (string | number |
     for (let j = 0; j <= r.c2 - r.c1 && out.length < CHART_VALUES; j++) { const row = gi.g[r0 + i]; out.push(row ? (row[c0 + j] ?? null) : null); }
   return out;
 }
+// asNum は数 (または数の字) なら数、それ以外は null。textOf は要素の中の段落 (text:p) の字を空白でつなぐ
 const asNum = (v: string | number | null) => typeof v === 'number' ? v : (typeof v === 'string' && v.trim() !== '' && Number.isFinite(Number(v)) ? Number(v) : null);
 const textOf = (el: Element | null) => el ? odfChildren(el, 'p').map(p => (p.textContent || '').trim()).join(' ') : '';
 
@@ -134,6 +136,7 @@ export function readOdfChart(content: Document | Element, styles: Document | Ele
       }
     }
   }
+  // 要素の自動スタイル (style-name) のグラフの書式。無ければ空
   const st = (el: Element | null) => props.get(odfAttr(el, 'style-name') || '') || {};
   const kind = (odfAttr(ch, 'class') || 'chart:bar').replace(/^chart:/, '');
   const plot = odfChild(ch, 'plot-area');
@@ -230,11 +233,13 @@ export function chartSvg(c: OdfChart, w: number, h: number): string {
   w = Math.max(80, w || c.w || 480); h = Math.max(60, h || c.h || 320);
   const FONT = 'font-family="Meiryo, \'Yu Gothic\', \'MS PGothic\', sans-serif"';
   const parts: string[] = [];
+  // SVG の <text> を 1 つ足す
   const text = (x: number, y: number, s: string, size: number, anchor = 'middle', extra = '') =>
     parts.push('<text x="' + f(x) + '" y="' + f(y) + '" font-size="' + size + '" text-anchor="' + anchor + '" ' + extra + '>' + esc(s) + '</text>');
   let top = 8, bottom = h - 8, left = 8, right = w - 8;
   if (c.title) { text(w / 2, top + 16, c.title, 15, 'middle', 'font-weight="bold"'); top += 24; }
   if (c.subtitle) { text(w / 2, top + 12, c.subtitle, 11); top += 18; }
+  // 系列 i の色 (指定が無ければ既定の色の並びから順に)
   const colorOf = (i: number, s?: ChartSeries) => (s?.color) || PALETTE[i % PALETTE.length];
   // 【追加 0.900】描く点が多いグラフは、項目を step 個に 1 つだけ描く (全部の系列で同じ項目を残すので、積み上げも崩れない)。
   // 幅の画素よりずっと多い点を 1 つずつ SVG の部品にすると、SVG の文字が数百 MB になった (R2)
@@ -401,6 +406,7 @@ export function chartSvg(c: OdfChart, w: number, h: number): string {
   const barSeries = c.series.filter(s => (s.kind || c.kind) === 'bar');
   const base = vy(Math.max(ys.lo, Math.min(ys.hi, 0)));
   const labelParts: string[] = [];   // データラベルは最後に (図の上に) 重ねる
+  // label はデータラベルを後で重ねる並びに足す (空の字は足さない)。pctOf は積み上げの合計に対する割合 (%)
   const label = (x: number, y: number, t: string, anchor = 'middle') => { if (t) labelParts.push('<text x="' + f(x) + '" y="' + f(y) + '" font-size="10" text-anchor="' + anchor + '" stroke="#fff" stroke-width="2.5" paint-order="stroke">' + esc(t) + '</text>'); };
   const pctOf = (s: ChartSeries, i: number, v: number) => { const tot = stackTot(i, isBar(s)); return tot ? Math.abs(v) / tot * 100 : null; };
   // 棒

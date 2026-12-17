@@ -30,6 +30,7 @@ import { yieldToMain } from '../../common/yield-main';   // 【追加 0.3756】K
 type Kind = 'pdf' | 'office' | 'text' | 'epub';
 interface Part { label: string; page: number; text: string; ch?: number; }      // page: PDF のページ (0 始まり)。PDF 以外は -1。ch: EPUB の章 (読む順の番号)
 interface Hit { part: Part; start: number; len: number; n: number; }   // n: そのページ (部分) の中で何番目か
+// ファイル名から、本文を探せる種類 (PDF・Office・文字) を決める。探せなければ null
 const kindOf = (name: string): Kind | null => /\.pdf$/i.test(name) ? 'pdf' : /\.(docx|docm|xlsx|xlsm|pptx|pptm)$/i.test(name) ? 'office' : /\.(txt|csv|md|log|tsv)$/i.test(name) ? 'text' : /\.epub$/i.test(name) ? 'epub' : null;
 
 export const FullText = {

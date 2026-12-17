@@ -203,6 +203,7 @@ export const SimaReader = {
       if (!layers[name]) Object.defineProperty(layers, name, { value: new CadLayer(name, CadColor.byIndex(aci), true, true, '', -1.0), enumerable: true, writable: true, configurable: true });
       return name;
     };
+    // 図形の属性 (色・線の太さはレイヤどおり)
     const props = (h: string, layer: string) => EntityProperties.of(h, layer, CadColor.byLayer(), '', EntityProperties.LW_BY_LAYER);
     // ha 1・va 2 = 中央そろえ、ha 0・va 0 = 左下 (CadText の DXF と同じ決まり)
     const text1 = (x: number, y: number, h: number, s: string, layer: string, handle: string, center: boolean, rot = 0) =>

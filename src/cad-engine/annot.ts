@@ -72,6 +72,7 @@ export function buildTolerance(text: string, ins: Point2D, xdir: Point2D, height
   // 【変更 0.977】向きが真上・真下 (x が 0) のとき、0.976 は ux を 1 にして 45° に傾いた大きな枠を描いた。長さ 0 のときだけ右向き
   const dl = Math.hypot(xdir.x, xdir.y), ux = dl > 0 ? xdir.x / dl : 1, uy = dl > 0 ? xdir.y / dl : 0;
   const vx = -uy, vy = ux;   // 上向き
+  // 文字の向き (u) と上向き (v) で測った (a, b) を図面の点に
   const P = (a: number, b: number) => new Point2D(ins.x + ux * a + vx * b, ins.y + uy * a + vy * b);
   const rot = Math.atan2(uy, ux) * 180 / Math.PI;
   const rowH = h + 2 * Math.max(g, h * 0.5);

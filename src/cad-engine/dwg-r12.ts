@@ -276,6 +276,7 @@ export class DwgR12Reader {
     const end = this.u32(0x24);
     if (end < 0x202 || end > this.u8.length) throw new RangeError('AutoCAD 1.x の DWG の図形の列の終わりが正しくない');
     const b = new R12Bytes(this.u8, 0x202, end, this.str);
+    // p2 は 2 次元の点 (x, y) を読んで群コード code と code+10 にする。deg はラジアンを読んで度にする
     const p2 = (rec: Rec, code: number) => { rec.push({ code, value: String(b.f64()) }, { code: code + 10, value: String(b.f64()) }); };
     const deg = () => String(b.f64() * 180 / Math.PI);
     const layers = new Set<number>([0]);
@@ -464,6 +465,8 @@ export class DwgR12Reader {
       put(5, h.replace(/^0+(?=.)/, '').toUpperCase());
     }
     if (extra & 4) b.u16();   // ビューポートの参照
+    // 図形の欄を DXF の群コードにして足す小さな道具。d は実数、ang は角度 (ラジアン → 度)、pt は点 (2 次元で高度を持つ図形は
+    // 高度を z に)、opt は旗のビットが立っているときだけ読む、ext は押し出しの向き (210)
     const d = (code: number) => put(code, b.f64());
     const ang = (code: number) => put(code, b.f64() * 180 / Math.PI);
     const pt = (code: number, dims: 2 | 3) => { d(code); d(code + 10); if (dims === 3) d(code + 20); else if (old && elev && noElev) put(code + 20, elev); };

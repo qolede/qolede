@@ -26,6 +26,7 @@ export function durationText(days: number, unit: string | undefined, estimated: 
   const v = Math.round(days / k * 100) / 100;
   return v + ' ' + name + (estimated ? '?' : '');
 }
+// ずらしの日数を「+2日」のような字に (0 なら空)
 const lagText = (days: number) => (days ? (days > 0 ? '+' : '') + durationText(days, 'd', false).replace(' ', '') : '');
 
 /** 子の数でサマリーを決め、表の順 (ID の順) に並べる */
@@ -94,6 +95,7 @@ function xmlDate(s: string): Date | null {
 function isoHours(s: string): number {
   const m = /^-?P(?:(\d+(?:\.\d+)?)Y)?(?:(\d+(?:\.\d+)?)M)?(?:(\d+(?:\.\d+)?)D)?(?:T(?:(\d+(?:\.\d+)?)H)?(?:(\d+(?:\.\d+)?)M)?(?:(\d+(?:\.\d+)?)S)?)?$/.exec(s);
   if (!m) return 0;
+  // i 番目の数 (無ければ 0)
   const n = (i: number) => (m[i] ? parseFloat(m[i]) : 0);
   return (n(1) * 365 + n(2) * 30 + n(3)) * 24 + n(4) + n(5) / 60 + n(6) / 3600;
 }

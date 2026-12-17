@@ -419,6 +419,7 @@ export function parseDelimited(text: string, delim: string, maxCells: number) {
   const n = text.length;
   let row: string[] = [], i = 0, cells = 0;
   let unclosed = 0;   // 【追加 0.769】閉じ引用符が無いまま終わった欄の行 (1 始まり。0 なら無い)
+  // add は欄を今の行に足す (欄の数の上限を超えるなら false)。fieldEnd は区切り・改行の手前まで進める
   const add = (v: string) => { if (cells + row.length >= maxCells) return false; row.push(v); return true; };
   // 【変更 0.5631】区切り・改行は文字の番号で見る (速さのレビュー 1/2 の R2)。0.5621 までは text[e] で 1 字ずつ文字を取り出して比べ、
   //   25 MB・40 万行の CSV で区切りを探すだけで 0.25 秒ほどかかった。区切りが 2 字以上のときは今までどおりどこでも区切らない (-1)

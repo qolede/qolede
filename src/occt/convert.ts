@@ -69,6 +69,7 @@ class TexAcc {
 }
 
 const STEP_DEFAULT_RGB: [number, number, number] = [0.72, 0.74, 0.78];
+// 色の並びの頭の 3 つが数なら [R, G, B]、そうでなければ null
 const rgbOf = (c: number[] | null | undefined): [number, number, number] | null =>
   Array.isArray(c) && c.length >= 3 && c.slice(0, 3).every(v => typeof v === 'number' && Number.isFinite(v)) ? [c[0], c[1], c[2]] : null;
 // 真っ黒 (多くの CAD の既定の書き出し) は背景や陰と見分けられないので、暗い灰色まで持ち上げる

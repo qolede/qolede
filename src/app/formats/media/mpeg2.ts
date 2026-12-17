@@ -74,6 +74,7 @@ export function transcodeMpeg2(file: Blob, opts: { progress?: (f: number) => voi
   return serial(() => transcodeOne(file, opts));
 }
 
+// 中止したときに投げる例外 (名前を AbortError に)
 const abortErr = () => { const e = new Error('中止しました'); e.name = 'AbortError'; return e; };
 const AUDIO_NAME: Record<PsAudioKind, string> = { mpa: 'MPEG Audio', ac3: 'AC-3 (Dolby Digital)', lpcm: 'LPCM', aac: 'AAC' };
 
@@ -196,6 +197,7 @@ async function transcodeOne(file: Blob, opts: { progress?: (f: number) => void; 
       aParts.push(x); aLen += x.length / 2;
       if (aLen >= aRate) await flushPcm();
     };
+    // 溜めた音のフレーム (aq) のうち、選んだ音の流れ (akind) のものを作り直すか詰め替えて MP4 の音に足す
     const takeAudio = async () => {
       const q = aq; aq = [];
       for (const a of q) {
@@ -238,6 +240,7 @@ async function transcodeOne(file: Blob, opts: { progress?: (f: number) => void; 
     // ---- 映像 ----
     const img = new Uint8Array(evenW * evenH * 3 / 2);
     let n = 0, t = 0;
+    // 映像の 1 枚ができたとき: 中止を見てから、絵を偶数の大きさに切って MP4 の映像に足す
     const onFrame = async () => {
       if (opts.stale && opts.stale()) throw abortErr();
       const sq = st.seq || s0;

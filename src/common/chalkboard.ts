@@ -40,6 +40,7 @@ function prefixOf(xml: string, uri: RegExp): string | null {
   for (const m of xml.matchAll(/xmlns:([\w.-]+)\s*=\s*["']([^"']*)["']/g)) if (uri.test(m[2])) return m[1];
   return null;
 }
+// true・false を「はい」「いいえ」に (それ以外はそのまま)
 const yesNo = (v: string) => /^true$/i.test(v) ? 'はい' : /^false$/i.test(v) ? 'いいえ' : v;
 
 /** XMP の文字から黒板の項目を読む。黒板の名前空間が無ければ null */

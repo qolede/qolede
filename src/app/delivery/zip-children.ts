@@ -22,11 +22,13 @@ export interface ZipChildren {
   fileCount: number;               // 足したファイルの数 (フォルダは数えない)
 }
 
+// 名前の拡張子 (小文字、無ければ '')
 const ext = (name: string) => (name.includes('.') ? (name.split('.').pop() || '') : '').toLowerCase();
 // 【変更 0.959】label は書庫の種類の呼び名 (ZIP・LZH・tar・gz・tar.gz)
 const fileNote = (name: string, zipName: string, label: string) =>
   '<div class="attr-row attr-header">ファイル情報: ' + escapeHtml(name) + '</div>' +
   '<div class="attr-row attr-note">' + escapeHtml(label) + '「' + escapeHtml(zipName) + '」の中のファイルです (管理ファイルの属性は付きません)。</div>';
+// 書庫の中のフォルダの属性の欄の HTML
 const folderNote = (name: string, zipName: string, label: string) =>
   '<div class="attr-row attr-header">フォルダ: ' + escapeHtml(name) + '</div>' +
   '<div class="attr-row attr-note">' + escapeHtml(label) + '「' + escapeHtml(zipName) + '」の中のフォルダです。</div>';

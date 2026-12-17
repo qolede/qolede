@@ -11,6 +11,7 @@ import type { FileRec } from '../../base/file-rec';
 
 // 書庫 (Blob) ごとの目次。同じ図面の SAF とラスタで 2 回読まない
 const lists = new WeakMap<Blob, Promise<ZipEntry[] | null>>();
+// base はパスのファイル名 (小文字)、stem はその拡張子を除いたもの
 const base = (n: string) => (n.split(/[\\/]/).pop() || n).toLowerCase();
 const stem = (n: string) => base(n).replace(/\.[^.]*$/, '');
 

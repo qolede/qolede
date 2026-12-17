@@ -331,6 +331,7 @@ export const PanelPlace = {
     // 上の段・下の段ごとに、横の範囲が重なる部品を優先の順に積む (横の位置は積み方で変わらないので、今の位置で測る)
     const placed: { m: M; row: string; off: number; h: number; shown: boolean; x0: number; x1: number; sized: boolean; want: number }[] = [];
     const paneH = pane.clientHeight;
+    // CSS の長さの字を数に (読めなければ d)
     const px = (v: string, d: number) => { const n = parseFloat(v); return Number.isFinite(n) ? n : d; };
     for (const row of ['t', 'b']) {
       const group = ms.filter(m => m.place[0] === row).sort((a, b) => a.prio - b.prio);

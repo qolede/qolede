@@ -129,7 +129,9 @@ export function kmzEntryOf(href: string, kmlPath: string): string | null {
   return parts.join('/');
 }
 
+// KMZ の中に href の名前の項目があるか
 const kmzEntryOfAny = (href: string) => kmzEntryOf(href, '') !== null;
+// 緯度をメルカトル図法の縦の位置にする (±85 度で止める)
 const mercY = (lat: number) => Math.log(Math.tan(Math.PI / 4 + Math.max(-85, Math.min(85, lat)) * Math.PI / 360));
 // 【追加 0.1116】地図の画像を、Leaflet の画像の層 (北が上の箱) に貼れる形にする。返すのは画像の URL と箱 ([[南, 西], [北, 東]])
 async function overlayImage(o: GroundOverlay, img: ImageBitmap, blob: Blob): Promise<{ url: string; bounds: L.LatLngBoundsExpression }> {
@@ -148,6 +150,7 @@ async function overlayImage(o: GroundOverlay, img: ImageBitmap, blob: Blob): Pro
   let cw = Math.max(1, Math.round(wDeg * per)), ch = Math.max(1, Math.round(hMerc * per));
   const f = Math.min(1, OVERLAY_CANVAS_PX / Math.max(cw, ch));
   cw = Math.max(1, Math.round(cw * f)); ch = Math.max(1, Math.round(ch * f));
+  // 経緯度の点を、切り出す絵 (横 cw・縦 ch 画素、縦はメルカトル) の上の位置に
   const toC = (p: Pos): [number, number] => [(p[0] - W0) / (wDeg || 1) * cw, (yN - mercY(p[1])) / ((yN - yS) || 1) * ch];
   const cv = document.createElement('canvas');
   cv.width = cw; cv.height = ch;
@@ -165,6 +168,7 @@ async function overlayImage(o: GroundOverlay, img: ImageBitmap, blob: Blob): Pro
     g.save();
     // 切り抜きは重心から 0.75 画素だけ外へ広げる (2 つの三角形の継ぎ目に、ぼかしの薄い線が出ないように)
     const mx = (x0 + x1 + x2) / 3, my = (y0 + y1 + y2) / 3;
+    // 頂点を重心から 0.75 画素だけ外へ出す
     const out = (x: number, y: number): [number, number] => { const d = Math.hypot(x - mx, y - my) || 1; return [x + (x - mx) / d * 0.75, y + (y - my) / d * 0.75]; };
     const [p0, p1, p2] = [out(x0, y0), out(x1, y1), out(x2, y2)];
     g.beginPath(); g.moveTo(p0[0], p0[1]); g.lineTo(p1[0], p1[1]); g.lineTo(p2[0], p2[1]); g.closePath();
@@ -212,6 +216,7 @@ const GEO_SRS = /CRS:?84|EPSG(?:\/\d+\/|:[\d.]+:|[^0-9]{0,12})(4326|4979|4258|46
  *  重ね地図 (GeoOverlay の地番・DM・CAD・グリッド・Shapefile の 5 か所) が、同じ表と行の作り方をそれぞれ書いていた (36 回目のレビュー RF2) */
 export function popTable(rows: Iterable<readonly [string, string]> = []) {
   const t = htmlEl('table', 'gm-pop');
+  // 吹き出しの表に 1 行 (名前・値) 足す
   const add = (a: string, b: string) => { const tr = htmlEl('tr'); tr.append(htmlEl('th', null, a), htmlEl('td', null, b)); t.appendChild(tr); };
   for (const [a, b] of rows) add(a, b);
   return { t, add };
@@ -528,6 +533,8 @@ export const GeoMap = {
       const d0 = Number(e.getAttribute('srsDimension') || (e.closest('[srsDimension]') || e).getAttribute('srsDimension')) || dimHint || 2;
       return d0 >= 2 && d0 <= 4 && Number.isInteger(d0) ? d0 : 2;   // 【修正 0.506】負の値 (srsDimension="-1") で下のループが終わらなかった
     };
+    // GML の座標の要素 (posList・pos・coordinates、または それらを中に持つ要素) を点の並び (経度・緯度の 2 つ) にする。
+    // dimHint は座標の次元の指定が無いときの次元。旧日本測地系なら tokyo に印を付けて空を返す
     const pts = (el: Element, dimHint?: number): Pos[] => {
       const self = localOf(el) === 'posList' || localOf(el) === 'pos' || localOf(el) === 'coordinates' ? el : null;
       const list = self ? null : firstDeep(el, 'posList');
@@ -594,6 +601,7 @@ export const GeoMap = {
     };
     const orderMemo = new Map<string, boolean>();   // 【追加 0.887】座標系の名前ごとに、点で決まった緯度・経度の順 (true は緯度が先)
     const GEOMS = ['Point', 'LineString', 'Curve', 'Polygon', 'Surface', 'LinearRing', 'MultiPoint', 'MultiCurve', 'MultiSurface', 'MultiLineString', 'MultiPolygon'];
+    // GML の図形の要素を GeoJSON の図形にする (知らない種類は null)
     const geom = (g: Element): Geom | null => {
       switch (localOf(g)) {
         case 'Point': { const p = pts(g)[0]; return p ? { type: 'Point', coordinates: p } : null; }
@@ -658,6 +666,7 @@ export const GeoMap = {
     // 【変更 0.5611】集まりの入れ子は GC_DEPTH 段まで (深い所は描かずに数えて知らせる)。0.5601 までは限りなくたどり、GeoJSON の
     //   GeometryCollection を 5 千段ほど入れ子にすると RangeError (英語の理由) で地図が出なかった (誤り・安定のレビュー 13 巡目の 10 回目 S1)
     let deep = 0;
+    // 図形から経緯度でない点を落とす (座標の無いもの・描ける点の無いもの・入れ子の深すぎるものは null)
     const fix = (g: Geom | null, depth = 0): Geom | null => {
       if (!g) return null;
       if (depth > GC_DEPTH) { deep++; return null; }
@@ -824,6 +833,7 @@ export const GeoMap = {
   },
   // 【追加 0.575】平面直角の系を選ぶ欄と X↔Y (0.521 の点群の地図と同じ作り)
   planeTools(c: Conv): HTMLElement[] {
+    // 選んだ平面直角座標系で地図を描き直す
     const redo = () => { const h = GeoMap.host; if (h && GeoMap.planeText !== null) GeoMap.show(h, GeoMap.planeText, GeoMap.planeExt); };
     const sel = document.createElement('select');
     sel.title = '平面直角座標系 (第 I〜XIX 系)';

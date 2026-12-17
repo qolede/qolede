@@ -817,6 +817,7 @@ const PrintUi_ = {
   preflight(): string {
     const cur = PrintUi.cur, p = PrintUi.prefs;
     if (!cur) return '';
+    // 用紙の向きの字 (自動なら auto の字)
     const ori = (o: string, auto: string) => o === 'land' ? '横' : o === 'port' ? '縦' : auto;
     switch (cur.kind) {
       case 'cad': {
@@ -1500,7 +1501,9 @@ const PrintUi_ = {
 
     // ---- 表 (標準と詳しく) ----
     const shot = (v: unknown) => String(v || '').replace(/^(\d{4}):(\d\d):(\d\d)/, '$1/$2/$3');
+    // 写真のファイルは名前だけ、ほかは頭のフォルダを除いたパス
     const shortName = (x: AuthRow) => /(^|\/)PHOTO\/(PIC|DRA)\/[^/]+$/i.test(x.path) ? x.path.split('/').pop() : x.path.split('/').slice(1).join('/') || x.path;
+    // 写真の真正性の確認の結果を表にする (mode は詳しい表か一覧か、heads は見出しの行を付けるか)
     const table = (list: AuthItem[], mode: string, heads: boolean) => {
       const withTitle = list.some(t => t.x?.title);
       let cols = mode === 'detail'

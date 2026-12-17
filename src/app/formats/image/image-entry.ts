@@ -18,6 +18,7 @@ import { Jpx } from './jpx';
 import { JxlJxr } from './jxl-jxr';
 import { HAS_SELF, NATIVE_FMT_LABEL, NativeImg, nativeFmtOfName, type ImgPlan, type ImgRoute, type NativeFmt, type TiffBrief } from './native-img';
 
+// TIFF のタグの最初の値 (無ければ dflt)
 const first = (tags: Record<number, any[]>, tag: number, dflt: number) => { const v = tags[tag]; return v?.length ? v[0] : dflt; };
 
 /** ブラウザに任せた TIFF の諸元 (属性の欄の「圧縮方式」など。自前の道では TiffPager.info に入る) */

@@ -132,14 +132,17 @@ export function readRtf(u8: Uint8Array, urls: OfficeUrls): DocModel & { info: Do
   const cellShade = (c: CellDef) => {
     const pct = Math.max(0, Math.min(10000, c.pct || 0)) / 10000;
     if (!c.cb && !(pct > 0)) return;
+    // #RRGGBB を [R, G, B] に (色が無ければ灰 d)
     const rgb = (x: string | null | undefined, d: number) => x ? [1, 3, 5].map(k => parseInt(x.slice(k, k + 2), 16)) : [d, d, d];
     const f = rgb(c.cf, 0), bk = rgb(c.cb, 255);
     const m = f.map((v, k) => v * pct + bk[k] * (1 - pct));
     if (m.every(v => v > 254.5)) return;
     c.shd = toHex(m[0], m[1], m[2]);
   };
+  // 罫線の初期値 (幅 0・一重線・自動の色)
   const newBrc = (): DocBrc => ({ w: 0, type: 1, ico: 0, color: null });
 
+  // 文字・段落の書式の初期値 (\plain・\pard で戻る値。大きさは 12 pt = 半ポイントで 24)
   const baseR = (): DocChp => ({ b: false, i: false, u: 0, strike: false, sz: 24, color: null, hl: null, va: 0, vanish: false,
     fA: null, fE: null, spec: false, pic: null, istdC: 0 });
   const baseP = (): DocPap => ({ istd: 0 });
@@ -184,7 +187,9 @@ export function readRtf(u8: Uint8Array, urls: OfficeUrls): DocModel & { info: Do
     bytes.push(b);
     trail = trail ? false : DBCS.has(bytesCp) && isLead(bytesCp, b);
   };
+  // 書体の番号から書体名
   const fontName0 = (no: number) => { const f = fonts.get(no); return f ? f.name : null; };
+  // 今の行き先 (本文・脚注・情報など) に文字を足す。本文では同じ書式が続けば 1 つにまとめる
   const put = (s: string) => {
     if (!s) return;
     // 【修正 0.769】変更履歴の削除 (\deleted) の文字は出さない (訂正後の本文)。0.766 までは削除と追加を区別せず、旧値と新値を続けて出した
@@ -295,6 +300,7 @@ export function readRtf(u8: Uint8Array, urls: OfficeUrls): DocModel & { info: Do
     urls.push(u);
     return u;
   };
+  // 図 (\pict) の終わり: 読んだ画像を本文の図か、図形の中の図にする
   const endPict = (p: RtfPict) => {
     // 本文の図と、図形の図 (脚注・テキストボックスの図は出さない)。【変更 0.417】図形の中の図 (図の枠の pib) は図形に持たせる
     const inShape = shapeStack.length > 0 && (st.dest === 'shpinst' || st.dest === 'sv');
@@ -344,6 +350,7 @@ export function readRtf(u8: Uint8Array, urls: OfficeUrls): DocModel & { info: Do
 
   // ---- 制御語 ----
   const toggleOn = (has: boolean, v: number) => !has || v !== 0;
+  // 制御語 1 つ (word、引数の有無 has、値 v) を今の状態に当てる
   const control = (word: string, has: boolean, v: number) => {
     if (st.dest === 'shpinst' && shapeStack.length) {   // 【追加 0.417】図形の位置
       const ctl = shapeStack[shapeStack.length - 1].ctx.ctl;
@@ -749,6 +756,7 @@ export function readRtf(u8: Uint8Array, urls: OfficeUrls): DocModel & { info: Do
   alignGrid(blocks);
   // 文書の属性
   const it = (k: string) => { const s = infoText.get('info:' + k); return s ? s.trim() : undefined; };
+  // it は文書の情報 (\info) の文字、dt はその日時 (年・月・日・時・分)
   const dt = (k: string) => { const d = infoDate.get('info:' + k); return d?.[0] ? new Date(d[0], d[1] - 1, d[2], d[3], d[4]) : undefined; };
   const put2 = <K extends keyof DocProps>(k: K, v: DocProps[K] | undefined) => { if (v !== undefined && v !== '') info[k] = v; };
   put2('title', it('title')); put2('subject', it('subject')); put2('creator', it('author')); put2('lastModifiedBy', it('operator'));

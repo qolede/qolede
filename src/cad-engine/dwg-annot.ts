@@ -88,6 +88,7 @@ export interface DwgMLeader {
   leaderType: number; leaderColor: { index: number; rgb: number | null; raw?: number }; landing: boolean; dogleg: boolean; landingDist: number; styleArrowSize: number;
 }
 const MAX = 5000;
+// 数が 0〜MAX でなければ壊れとして投げる
 const count = (n: number) => { if (!(n >= 0 && n <= MAX)) throw new RangeError('MULTILEADER の数が正しくありません: ' + n); return n; };
 
 // MULTILEADER (マルチ引出線) の中身を読む: 引出線の根と線の並び、内容 (文字か ブロック)、矢印・折れの大きさなどのスタイルの値

@@ -247,6 +247,7 @@ const half = (h: number) => {
   if (e === 31) return f ? NaN : s * Infinity;
   return s * (1 + f / 1024) * 2 ** (e - 15);
 };
+// 0〜1 の値を 0〜255 に (NaN と範囲の外は端に)
 const to8 = (v: number) => Math.round((v !== v ? 0 : v <= 0 ? 0 : v >= 1 ? 1 : v) * 255);
 
 /** jxr_decode が返した画素 (px から stride × height バイト) を 8 ビットの RGBA にする */

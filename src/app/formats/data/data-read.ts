@@ -143,6 +143,7 @@ export function jsonDupKeys(src: string): { n: number; first: string } | null {
   }
   return n ? { n, first } : null;
 }
+// 中を開ける入れ物 (オブジェクト・配列) か。XML の要素 (Node) と、桁を保った数 (JsonNum) は値として扱う
 export const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !(v instanceof Node) && !(v instanceof JsonNum);
 const IDENT = /^[A-Za-z_$À-￿][\w$À-￿-]*$/;
 const NON_BLANK = /\S/;   // 【追加 0.2181】空白でない文字がある (trim して空でない、と同じ)
@@ -244,6 +245,7 @@ export const DataRead = {
   // JSON の誤りの場所 (行・桁) を探す。JSON.parse の知らせには場所が無いことがあるため、自前で頭から辿る
   jsonError(text: string, e: Error) {
     let i = 0;
+    // ws は空白を飛ばす。fail は今の位置 i を投げて誤りの場所を知らせる。value は値 1 つを読んで飛ばす
     const ws = () => { while (i < text.length && ' \t\r\n'.includes(text[i])) i++; };
     const fail = (): never => { throw i; };
     const value = (): void => {
@@ -418,12 +420,14 @@ export const DataRead = {
     const n = src.length;
     const budget = n * JSON_PRETTY_GROWTH + JSON_PRETTY_EXTRA_BYTES;
     const pads: string[] = ['\n'];
+    // pad は深さ d の改行と字下げ (深さごとに 1 度だけ作る)。isWs は JSON の空白 (空白・タブ・LF・CR) か
     const pad = (d: number) => { while (pads.length <= d) pads.push('\n' + '  '.repeat(pads.length)); return pads[d]; };
     const isWs = (c: number) => c === 0x20 || c === 9 || c === 10 || c === 13;
     // 【変更 0.5121】並べた片は 8,192 個ごとにつないで 1 つの文字にする (最後に何百万個の片を 1 度に join しない)。100 MB で 1.4 → 0.8 秒ほど
     const out: string[] = [];
     let parts: string[] = [];
     let depth = 0, i = 0, size = 0, run = 0;   // run: まだ写していない字の始まり
+    // put は片を並べに積む (8,192 個たまったら 1 つにつなぐ)。flush はまだ写していない字 (run から to の前まで) を写す
     const put = (t: string) => { parts.push(t); if (parts.length >= 8192) { out.push(parts.join('')); parts = []; } };
     const flush = (to: number) => { if (to > run) put(src.slice(run, to)); };
     while (i < n) {

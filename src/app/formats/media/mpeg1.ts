@@ -129,6 +129,7 @@ async function transcodeOne(file: Blob, opts: { progress?: (f: number) => void; 
         if (aParts.length * SPF >= sr) await flushAudio();
       }
     };
+    // 作り直した絵の面 k (0 は明るさ、1・2 は色) の位置と幅
     const plane = (k: number) => ({ p: m.plane_ptr(k) >>> 0, w: m.plane_width(k) });
     const img = new Uint8Array(evenW * evenH * 3 / 2);
     let n = 0, more = true;

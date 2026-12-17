@@ -237,6 +237,8 @@ export function odfNumber(n: number, fmt: string): string {
   if (!fmt) return '';
   // 「X, Y, Z, ...」の書き方は 1 つ目の字で見分ける
   const m = /^(\S+?), \S+?, \S+?, \.\.\.$/.exec(fmt);
+  // 番号 n を印の書き方 (fmt) の字にする小さな道具。alpha は A〜Z・AA…、roman はローマ数字、
+  // cyc は字の並びを繰り返し、upto は並びを超えたら算用数字に
   const alpha = (up: boolean) => { let s = '', x = n; while (x > 0) { const r = (x - 1) % 26; s = String.fromCharCode((up ? 65 : 97) + r) + s; x = Math.floor((x - 1) / 26); } return s; };
   // 【修正 0.760】1〜3999 の外は算用数字。start-value が巨大 (9e18 以上は x -= 1000 が値を変えず無限ループ) な細工で固まった
   const roman = () => { if (!(n >= 1 && n <= 3999)) return String(n); let s = '', x = n; for (const [v, r] of ROMAN) while (x >= v) { s += r; x -= v; } return s; };
@@ -433,6 +435,7 @@ export async function readOdt(src: OdtSrc): Promise<DocModel & { stats: Record<s
       else { items.push({ text: s, R }); lastR = R; }
     };
     if (label) push(label + ' ', ps.R);
+    // 段落の中身 (文字・空白・タブ・改行・書式・リンク・注など) を順に読む
     const walk = async (e: Element, R: DocChp, depth: number) => {
       if (depth > ODT_DEPTH) return;
       for (let n = e.firstChild; n; n = n.nextSibling) {
@@ -525,6 +528,7 @@ export async function readOdt(src: OdtSrc): Promise<DocModel & { stats: Record<s
     sects.push(curSect);
     curSect = sectOf(st, ps.master);
   };
+  // 本文の段落・見出し・箇条書き・表・節などの塊を 1 つ読む (list は箇条書きの中のときのスタイルと段)
   const block = async (el: Element, depth: number, list: { style: string | null; level: number; cont?: boolean } | null): Promise<void> => {
     if (depth > ODT_DEPTH || blocks.length > ODT_BLOCKS) return;
     const k = odfLocalName(el);

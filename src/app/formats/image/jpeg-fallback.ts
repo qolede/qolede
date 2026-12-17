@@ -47,6 +47,7 @@ export function jpegKindOf(b: Uint8Array): JpegKind | null {
 function exifOrientation(t: Uint8Array): number {
   if (t.length < 8) return 0;
   const le = t[0] === 0x49;
+  // TIFF の並び (II は小さい方から、MM は大きい方から) で 2・4 バイトの数を読む (外は 0)
   const u16 = (o: number) => o + 2 <= t.length ? (le ? t[o] | (t[o + 1] << 8) : (t[o] << 8) | t[o + 1]) : 0;
   const u32 = (o: number) => o + 4 <= t.length ? (le ? (t[o] | (t[o + 1] << 8) | (t[o + 2] << 16) | (t[o + 3] << 24)) >>> 0 : ((t[o] << 24) | (t[o + 1] << 16) | (t[o + 2] << 8) | t[o + 3]) >>> 0) : 0;
   const ifd = u32(4), n = u16(ifd);

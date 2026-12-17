@@ -132,6 +132,7 @@ export const PhotoPair = {
       PhotoPair.apply(k);
       if (PhotoPair.sameSync()) PhotoPair.copyView(k, other);
     });
+    // 指・マウスを離した (動かすのをやめる)
     const end = () => { drag = null; };
     p.addEventListener('pointerup', end);
     p.addEventListener('pointercancel', end);

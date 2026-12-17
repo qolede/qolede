@@ -50,14 +50,17 @@ function shdMix(fore: number[] | null, back: number[] | null, ipat: number): str
   const pct = SHD_PCT[ipat];
   if (pct === undefined) return null;
   const f = fore || [0, 0, 0], b = back || [255, 255, 255];
+  // 前景と背景の色を、網の濃さ pct (%) の割合で混ぜる
   const m = (k: number) => Math.round(b[k] + (f[k] - b[k]) * pct / 100);
   return toHex(m(0), m(1), m(2));
 }
 function shdCss(cvFore: number, cvBack: number, ipat: number): string | null {
+  // COLORREF の上位バイトが 0xFF は「自動」(色の指定なし)
   const rgb = (cv: number) => (cv >>> 24) === 0xFF ? null : [cv & 0xFF, (cv >> 8) & 0xFF, (cv >> 16) & 0xFF];
   return shdMix(rgb(cvFore), rgb(cvBack), ipat);
 }
 function shd80Css(v: number): string | null {
+  // Word 97 より前の網かけ (SHD80)。色は 16 色の表の番号、模様は 6 ビット
   const rgb = (ico: number) => { const c = DOC_ICO[ico]; return c ? [1, 3, 5].map(k => parseInt(c.slice(k, k + 2), 16)) : null; };
   return shdMix(rgb(v & 0x1F), rgb((v >> 5) & 0x1F), (v >> 10) & 0x3F);
 }
@@ -254,6 +257,7 @@ export function readDoc(cfb: Cfb): DocModel {
     while (lo < hi) { const m = (lo + hi + 1) >> 1; if (pieces[m].cs <= cp) lo = m; else hi = m - 1; }
     return pieces[lo];
   };
+  // 文字位置 (CP) からファイルの位置 (FC) を出す。圧縮した断片は 1 字 1 バイト、そうでなければ 2 バイト
   const fcOf = (cp: number) => { const pc = pieceAt(cp); return pc.fc + (cp - pc.cs) * (pc.comp ? 1 : 2); };
 
   // ---- FKP (書式の表) ----
@@ -443,7 +447,9 @@ export function readDoc(cfb: Cfb): DocModel {
   // ---- 書式を当てる ----
   const baseR: DocChp = { b: false, i: false, u: 0, strike: false, sz: 20, color: null, hl: null, va: 0, vanish: false,
     fA: fonts[defFonts[0]] || null, fE: fonts[defFonts[1]] || null, spec: false, pic: null, istdC: 0 };
+  // 文字の書式の切り替え (太字など) の値。0 は切、1 は入、0x80 はスタイルのまま、それ以外 (0x81) はスタイルの逆
   const toggle = (v: number, cur: boolean) => v === 0 ? false : (v === 1 ? true : (v === 0x80 ? cur : !cur));
+  // 文字の書式の変更の並び (sprm) を R に当てる (CHPX・スタイルの両方で使う)
   const applyChp = (R: DocChp, s: number, e: number, buf: Uint8Array, bdv: DataView) => {
     for (const x of sprms(buf, s, e)) {
       const o = x.p;
@@ -486,6 +492,7 @@ export function readDoc(cfb: Cfb): DocModel {
     styleR.set(istd, R);
     return R;
   };
+  // 段落の書式の変更の並び (sprm) を P に当てる (PAPX・スタイルの両方で使う)
   const applyPap = (P: DocPap, s: number, e: number, buf: Uint8Array, bdv: DataView) => {
     for (const x of sprms(buf, s, e)) {
       const o = x.p;
@@ -615,6 +622,8 @@ export function readDoc(cfb: Cfb): DocModel {
   // 【追加 0.3533】I5: 浮動する図・図形 (本文の錨 0x08 の位置 → 図形)。Word 6.0 / 95 は形が違うのでまだ
   let spaMap = new Map<number, DocShape[]>();
   if (!w6) try { spaMap = readDocShapes(tbl, wd, pair(40), pair(50)); } catch (e) { console.warn('doc の図形:', e); }
+  // 文字位置 cs〜ce の段落を作る。段落の書式は段落記号 (ce) の PAPX とスタイルから、
+  // 本文は文字の書式の切れ目ごとに items に分ける
   const buildPara = (cs: number, ce: number): DocPara => {
     const mark = props(ce);
     const P = { ...pOfStyle(mark ? mark.istd : 0) };
@@ -806,12 +815,15 @@ export function readDoc(cfb: Cfb): DocModel {
   if (ext6) for (const f of ffn6) { const cp = charsetCodepage(f.chs); if (cp && cp !== 1252) fontCp.set(cp6!.decode(f.name), codepageDecoder(cp)); }
   const decWest = new TextDecoder('windows-1252');
   if (ext6) {
+    // Word 6.0 / 95 で本文を 2 バイト単位で持つ文書 (fExtChar): 1 バイトのまま残した文字を、その文字の書体のコードページ
+    // (分からなければ Windows-1252) で読み直す
     const fix = (pa: DocPara) => { for (const it of pa.items) if (it.text) it.text = decodeByteText(it.text, fontCp.get(it.R?.fA ?? '') ?? decWest); };
     for (const b of blocks) { if (b.para) fix(b.para); if (b.cells) for (const c of b.cells) for (const pa of c) fix(pa); }
     for (let i = 0; i < notes.length; i++) notes[i] = decodeByteText(notes[i], decWest);
     txbx = txbx.map(t => decodeByteText(t, decWest));
   }
   if (dec6) {
+    // Word 6.0 / 95 で本文が 1 バイトの文字の文書: 文書のコードページ (dec6) で読み直す
     const fix = (pa: DocPara) => { for (const it of pa.items) if (it.text) it.text = decodeByteText(it.text, dec6); };
     for (const b of blocks) { if (b.para) fix(b.para); if (b.cells) for (const c of b.cells) for (const pa of c) fix(pa); }
     for (let i = 0; i < notes.length; i++) notes[i] = decodeByteText(notes[i], dec6);
@@ -827,6 +839,7 @@ export function readDoc(cfb: Cfb): DocModel {
 // EQ でなければ null
 type EqNode = string | { fn: string; opts: string[]; args: EqNode[][] };
 const ENCLOSURES = /^[○◯〇□◇△▽☆◎]$/;
+// EQ の欄の命令を読み、ルビ・囲い文字・重ね文字などを本文の文字として出す。EQ でなければ null
 export function eqItems(instr: string, R: DocChp): DocItem[] | null {
   const m = /^\s*EQ\b/i.exec(instr);
   if (!m) return null;
@@ -851,6 +864,7 @@ export function eqItems(instr: string, R: DocChp): DocItem[] | null {
     flush();
     return out;
   };
+  // \ で始まる関数 (\o・\s・\f など 1 文字の名前) と、その選びと引数を読む
   const fn = (): EqNode => {
     p++;   // '\'
     let name = '';
@@ -1019,6 +1033,7 @@ function docPicture(data: Uint8Array | null, off: number, urls: OfficeUrls, word
   if (word6) {
     if (mm < 1 || mm > 8 || cbHeader < 58 || lcb <= cbHeader) return out;
     const wmf = data.subarray(off + cbHeader, Math.min(data.length, off + lcb));
+    // 図の大きさ (0.01 mm 単位)。PICF の値が無い (0 以下) ときは目標の大きさ (twips) から直す
     const toHmm = (v: number, goal: number) => (v > 0 ? v : Math.round(goal * 2540 / 1440));
     let svg: string | null = null;
     try { svg = metafileSvg('wmf', wmf, toHmm(dv.getInt16(off + 8, true), dv.getInt16(off + 28, true)), toHmm(dv.getInt16(off + 10, true), dv.getInt16(off + 30, true))); } catch { svg = null; }
@@ -1164,6 +1179,7 @@ export async function renderDoc(model: DocModel, host: HTMLElement, urls: Office
     pages.push(page);
   };
   newPage();
+  // 文字の書式 R を CSS の宣言の文字列にする (書体・大きさ・太字・斜体・下線・色など)
   const runCss = (R: DocChp, P: DocPap) => {
     const d: string[] = [];
     d.push('font-family:' + fontStack([R.fA, R.fE], /明朝|Mincho|Century/.test((R.fE || '') + (R.fA || ''))));
@@ -1197,6 +1213,8 @@ export async function renderDoc(model: DocModel, host: HTMLElement, urls: Office
     if (sect.pitch) return sect.pitch * Math.max(1, Math.ceil(sz * 1.25 / sect.pitch - 0.01)) * m;
     return nat * m;
   };
+  // 段落 1 つを <p> にして target() に足す。allowPage が偽 (表の中など) なら改ページは改行にする。
+  // 戻り値は最後の <p> に見える物を出したか
   const renderPara: DocRenderPara = (para, target, allowPage) => {
     const { P, items } = para;
     let el = htmlEl('p', 'ofd-p');
@@ -1352,6 +1370,7 @@ export async function renderDoc(model: DocModel, host: HTMLElement, urls: Office
     for (const s of shapes) drawShape(s, el, page.el, { l: twPx(sect.mL), t: twPx(sect.mT) }, twPx(P.indL || 0));
     return any;
   };
+  // 本文を入れる所 (今のページの本文の枠)
   const bodyOf = () => page.body;
   let n = 0;
   const blocks = model.blocks;

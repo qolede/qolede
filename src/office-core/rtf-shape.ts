@@ -180,6 +180,7 @@ export function drawShape(s: DocShape, para: HTMLElement, page: HTMLElement, mar
   }
   if (inPara) { para.style.position = 'relative'; para.appendChild(box); } else page.appendChild(box);
 }
+// 線の図形の種類か (20 は線、32〜40 はコネクタ)
 const isLineType = (t: number) => t === 20 || (t >= 32 && t <= 40);
 
 // RTF の図形 (\shp) の線と塗りを SVG にする (四角・円・線・折れ線など)。線も塗りも無ければ描かない
@@ -231,6 +232,7 @@ function shapeSvg(s: DocShape, W: number, H: number): SVGSVGElement | null {
     return svg;
   }
   const r = Math.min(W, H);
+  // 調整値 (指定が無ければ d) を 1 を 21600 とした割合に
   const adj = (d: number) => (s.adj === null ? d : s.adj) / 21600;
   switch (t) {
     case 0:

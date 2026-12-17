@@ -81,6 +81,7 @@ export const GeoTiff = {
   },
   /** 先頭の IFD から、幅・高さと座標のタグだけを読む */
   async tags(blob: Blob): Promise<Record<number, number[] | string> | null> {
+    // ファイルの off から len バイトを読む
     const get = async (off: number, len: number) => new DataView(await blob.slice(off, off + len).arrayBuffer());
     const h = await get(0, 16);
     if (h.byteLength < 8) return null;
@@ -900,6 +901,7 @@ export const GeoOverlay = {
     // 所 (図郭 09LD123 で 28 km ほど離れた所) に重ねた (0.963 のレビュー G-1)。図郭の枠は [X 北, Y 東] を conv(Y, X) で渡す
     const conv = (x: number, y: number): [number, number] | null => { const p = toLatLng(crs, zone, x, y); if (!p) { outside++; return null; } return [p[1], p[0]]; };
     const byElem = new Map<number, any[]>();
+    // 図形の番号 k ごとに、地図の部品を並べる
     const put = (k: number, g: any) => { let a = byElem.get(k); if (!a) byElem.set(k, a = []); a.push(g); };
     for (const e of ents) {
       const k = Number(e.properties().handle);

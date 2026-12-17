@@ -105,6 +105,7 @@ function inner(text: string, name: string, from = 0): { attrs: string; body: str
   if (!c) return null;
   return { attrs: m[1] || '', body: text.slice(m.index + m[0].length, c.index), end: c.index + c[0].length };
 }
+// attrOf は属性の並びの字から属性 name の値 (接頭辞は問わない)。nums は空白・カンマ区切りの数の並び。plain は要素の印を除いた字
 const attrOf = (attrs: string, name: string) => { const m = new RegExp('(?:^|\\s)(?:[\\w.-]+:)?' + name + '\\s*=\\s*["\']([^"\']*)["\']').exec(attrs); return m ? m[1] : ''; };
 const nums = (s: string) => s.trim().split(/[\s,]+/).filter(Boolean).map(Number);
 const plain = (s: string) => s.replace(/<[^>]*>/g, '').trim();

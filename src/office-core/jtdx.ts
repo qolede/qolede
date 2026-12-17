@@ -242,6 +242,7 @@ function cellShade(m: JtdxRawStyle | null): string | null {
   const mix = (v: number) => 255 - Math.floor(((255 - v) * pct + 50) / 100);
   return '#' + [c & 255, (c >>> 8) & 255, (c >>> 16) & 255].map(v => mix(v).toString(16).padStart(2, '0')).join('');
 }
+// 書式の旗の shift の所の 2 ビットが入か (1・2 は入、0・3 は切)。最上位の印 (ATTR_ON) が無ければ切
 const flagOn = (flags: number, shift: number) => (flags & ATTR_ON) !== 0 && ((flags >>> shift) & 3) % 3 !== 0;
 // 生の書式 → 見た目。id 20 の最上位ビットが立っていないと 2〜19 は無効。id 2 = 大きさ (1/100 mm)、13 = 下線、15 = 色 (BBGGRR)
 function charStyle(raw: JtdxRawStyle | null): JtdxCharStyle {
@@ -359,6 +360,7 @@ function parseRules(v: number[]) {
   }
   return { x0, rules };
 }
+// 罫線を引く行か (種類 0x10 以上で、下 2 ビットが 0 でない罫線がある)
 const ruled = (row: JtdxRow) => row.rules.some((r) => r.style >= 0x10 && r.style & 3);
 // 【追加 0.261】改行幅 (行ヘッダの TLV 0x20): (種類, 値, …)。行から次の行までの距離。
 //   1: 0、2: 1/2、3: 1/3、4: 1/4、5: 2/3、6: 3/4、7: ルビ (標準のまま)、8: 値 × 1/100 mm、9: 標準 × 値 / 1000
@@ -825,6 +827,7 @@ function pageSetup(b: Uint8Array | null): JtdxPageSetup | null {
       for (const hd of headers) if (hd.place === k) hd.align = a;
     }
   }
+  // 1/100 mm を mm に
   const mm = (v: number) => v / 100;
   let [w, h] = s.paper.map(mm);
   if (!(w >= 50 && w <= 1500 && h >= 50 && h <= 1500)) [w, h] = [210, 297];

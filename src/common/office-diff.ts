@@ -109,6 +109,7 @@ export type XlsxCellFormat = (v: number, s: number) => string | null;
 // シートの XML からセルの番地 → 表示の文字の表を作る (共有文字列を引き、数は書式を当てる)
 export function xlsxCells(xml: string, shared: string[], fmt?: XlsxCellFormat | null): Map<string, string> {
   const out = new Map<string, string>();
+  // 列の番号 (1 始まり) を A・B…Z・AA の名前に
   const colName = (c: number) => { let s = ''; for (; c > 0; c = Math.floor((c - 1) / 26)) s = String.fromCharCode(65 + (c - 1) % 26) + s; return s; };
   const rowRe = new RegExp('<(' + PX + ')row\\b([^>]*?)(?:/>|>([\\s\\S]*?)</\\1row>)', 'g');
   const cRe = new RegExp('<(' + PX + ')c\\b([^>]*?)(?:/>|>([\\s\\S]*?)</\\1c>)', 'g');
@@ -168,6 +169,7 @@ export function xlsxCommentTexts(xml: string): string[] {
   for (const m of xml.matchAll(tagRe('text', '(?:\\s[^>]*)?>([^<]*)'))) { const t = decodeXmlEntities(m[2]).trim(); if (t) out.push(t); }
   return out;
 }
+// セルの番地 (A1 の形) を [行, 列] の番号に
 const colNum = (ref: string) => { const m = /^([A-Z]+)(\d+)$/.exec(ref)!; let c = 0; for (const ch of m[1]) c = c * 26 + ch.charCodeAt(0) - 64; return [Number(m[2]), c]; };
 /** 【変更 0.3481】extra: シートの図形の文字・コメント (あれば、出てくる順に比べる。I2) */
 export interface XlsxSheetText { name: string; cells: Map<string, string>; extra?: string[]; }

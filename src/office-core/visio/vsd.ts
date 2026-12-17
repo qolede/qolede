@@ -81,6 +81,7 @@ function colourPair(r: VsdReader, ctx: Ctx): [string, number, string, number] {
 /** 線・塗り・文字の枠など、図形・スタイル・ページで同じ形のチャンクをセルにする。読めなかったら false */
 function propChunk(c: VsdChunk, cells: Map<string, string>, ctx: Ctx): boolean {
   const r = new VsdReader(c.data);
+  // セル n に値を入れる (数は有効数字 12 桁の字にする)
   const set = (n: string, v: number | string) => cells.set(n, typeof v === 'number' ? fmt(v) : v);
   try {
     switch (c.type) {
@@ -199,6 +200,7 @@ function geomRow(c: VsdChunk, s: VSection, data: Map<number, { kind: 'nurbs' | '
     const t = ROW_T[c.type];
     if (!t) return;
     const rw = row(s, key, t);
+    // 行のセル n に数を入れる
     const put = (n: string, v: number) => rw.cells.set(n, fmt(v));
     switch (c.type) {
       case 0x8a: case 0x8b: put('X', r.num()); put('Y', r.num()); break;
@@ -317,6 +319,7 @@ function shapeHead(c: VsdChunk) {
   } catch (e) { if (!(e instanceof RangeError)) throw e; }
   return o;
 }
+// 「無し」の印 (NONE) なら null
 const idOrNull = (v: number) => (v === NONE ? null : v);
 
 /** 図形 1 つ (図形のチャンクと、その下のチャンク) */

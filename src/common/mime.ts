@@ -209,6 +209,7 @@ function parseHeaderBlock(s: string): Map<string, string[]> {
 /** MIME の文書を読む。壊れていても例外を投げない */
 export function parseMime(src: Uint8Array): MimePart {
   let count = 0;
+  // from〜to の部分 1 つを読む (見出し・本文。multipart なら区切りごとに中の部分を読む)。defType は Content-Type が無いときの種類
   const parse = (u8: Uint8Array, from: number, to: number, depth: number, defType: string): MimePart => {
     count++;
     const [he, bs] = splitHead(u8, from, to);

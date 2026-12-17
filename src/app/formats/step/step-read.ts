@@ -71,6 +71,7 @@ export function readStepHead(text: string): StepHead | null {
     if (!m) continue;
     let args: unknown[];
     try { args = parseIfcArgs(m[2]); } catch { continue; }
+    // 入れ子の並びを平たい字の並びにする
     const flat = (v: unknown): string[] => Array.isArray(v) ? v.flatMap(flat) : [ifcValueText(v)];
     const k = m[1].toUpperCase();
     if (k === 'FILE_SCHEMA') head.schema = flat(args[0]).filter(Boolean).join(', ');

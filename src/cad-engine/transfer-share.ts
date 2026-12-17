@@ -47,6 +47,7 @@ export const TransferShare = {
       const q = props.get(key);
       if (q === undefined) props.set(key, p); else if (q !== p) { (e as Plain)._props = q; np++; }
     };
+    // 並びの図形をそれぞれ one に渡す
     const list = (a: unknown) => { if (Array.isArray(a)) for (const e of a) one(e); };
     const d = doc as Plain | null;
     if (!d) return { colors: 0, props: 0 };

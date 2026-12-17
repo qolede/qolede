@@ -147,6 +147,7 @@ export const PdfFacts = {
       const m = new RegExp('/' + key + '\\s*(\\[\\s*)?(\\d+)\\s+(\\d+)\\s+R').exec(t);
       return m ? [m[2], m[3]] as [string, string] : null;
     };
+    // 辞書の字が /Type /name か (名前の続きの字は除く)
     const isType = (t: string, name: string) => new RegExp('/Type\\s*/' + name + '(?![a-zA-Z])').test(t);
     const shape = (size: { w: number; h: number } | null, rot: number | null) =>
       !size ? null : rot === 90 || rot === 270 ? { w: size.h, h: size.w } : size;

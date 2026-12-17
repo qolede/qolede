@@ -153,12 +153,14 @@ export function specCheck(inp: SpecInput): SpecResult {
  *  結果は区切らずに回したとき (specCheck) と同じ */
 export function* specCheckSteps(inp: SpecInput): Generator<void, SpecResult, void> {
   const findings: SpecFinding[] = [];
+  // 見つけたことを足す (直し方の案内があれば付ける)
   const add = (path: string, level: SpecLevel, msg: string) => { const fix = fixFor(msg); findings.push(fix ? { path, level, msg, fix } : { path, level, msg }); };
   const roots = specRoots(inp.files);
   const rootInfo: SpecResult['roots'] = [];
   // 【追加 0.989】管理ファイルの名前の打ち間違い (INDEX_C.XLM・INDEX-C.XML など)。根が 1 つも無いときにも出す
   for (const t of indexTypos(inp.files)) add(t.path, 'error', t.msg);
   if (!roots.length) return { findings, roots: rootInfo };
+  // パスがどの根 (管理ファイルのある所) の下か (いちばん深い根)
   const rootOf = (p: string) => roots.filter(r => p.startsWith(r)).sort((a, b) => b.length - a.length)[0] || null;
   const filesUp = new Set(inp.files.map(up));
   const byBase = new Map<string, string[]>();   // ファイル名 (大文字) → 格納パス (大文字)
@@ -240,6 +242,7 @@ export function* specCheckSteps(inp: SpecInput): Generator<void, SpecResult, voi
     //   (写真 3 万枚の PHOTO.XML で 0.8 秒)
     walk(rootEl, el => { if (el.firstElementChild || !/追加図面種類/.test(el.localName || el.nodeName)) return; const t = (el.textContent || '').trim(); if (/^[0-9A-Z]{2}$/.test(t)) extraKinds.add(t); });
     yield;
+    // 管理ファイルの XML の要素を順に見て、項目の値と必須の項目を調べる
     const visit = (el: Element) => {
       const name = el.localName || el.nodeName;
       const leaf = !el.firstElementChild;   // 【変更 0.2141】子の並び (Array.from(el.children)) は、DTD で必須の項目を見るときだけ作る
@@ -484,6 +487,7 @@ function indexValues(rootEl: Element, note: (kind: string, msg: string) => void)
   // 【追加 0.1066】住所コードを地方公共団体コードの表 (common/lg-codes) で市区町村名に引き、同じ組の <住所> に、その名前があるかを見る
   //   (他の電子納品ビューアにある機能_1011 の B4)。国の要領の住所コードは 5 桁 (検査数字なし)。00000・99999 などの「不明」は見ない
   walk(rootEl, el => {
+    // 子の要素 n の字 (無ければ null)
     const kid = (n: string) => { const k = Array.from(el.children).find(c => (c.localName || c.nodeName) === n); return k ? (k.textContent || '').trim() : null; };
     const code = kid('住所コード');
     if (code === null || !/^\d{5}$/.test(code) || /^(0+|9+)$/.test(code)) return;
@@ -492,6 +496,7 @@ function indexValues(rootEl: Element, note: (kind: string, msg: string) => void)
     const addr = kid('住所');
     const name = hit.pref + hit.city;
     if (!addr) return;
+    // 見比べのために全角・半角をそろえ、空白を除く
     const n = (s: string) => s.normalize('NFKC').replace(/[\s　]/g, '');
     const a = n(addr);
     const city = hit.city, ward = /^(.+?市)(.+区)$/.exec(city);

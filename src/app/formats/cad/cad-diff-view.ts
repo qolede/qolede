@@ -23,6 +23,7 @@ interface DiffRenderer {
   draw(): void;
 }
 
+// 数を 3 桁区切りに
 const fmt = (n: number) => n.toLocaleString('ja-JP');
 
 export const CadDiffView = {

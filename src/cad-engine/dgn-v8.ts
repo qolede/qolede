@@ -11,6 +11,7 @@ import { decodeShortText } from '../common/text-encoding';   // 【追加 0.2501
 import { trimEndChars } from '../common/text-clip';
 
 type Xy = [number, number];
+// リトルエンディアンの 4・2 バイトの数
 const u32 = (b: Uint8Array, o: number) => (b[o] | (b[o + 1] << 8) | (b[o + 2] << 16) | (b[o + 3] << 24)) >>> 0;
 const u16 = (b: Uint8Array, o: number) => b[o] | (b[o + 1] << 8);
 
@@ -606,6 +607,7 @@ class ModelReader {
  * ほかの図形の広がりの 1000 倍より長い線だけ外す。それより短い離れた図形は、ファイルにあるとおりに描く。
  */
 function dropInfiniteLines(ents: CadEntity[]) {
+  // 図形が長さ limit を超える線か
   const isLong = (e: CadEntity, limit: number) => { const b = e.bounds(); return e instanceof CadLine && Math.max(b.width(), b.height()) > limit; };
   const sizes = ents.map(e => { const b = e.bounds(); return Math.max(b.width(), b.height()); }).filter(isFinite).sort((a, b) => a - b);
   if (sizes.length < 2 || !(sizes[sizes.length - 1] > DGN_INFINITE_LINE)) return ents;
@@ -621,6 +623,7 @@ function dropInfiniteLines(ents: CadEntity[]) {
 
 // DGN V8 (複合文書) を読む: 名前の頁からレベルの表と共有セルの定義を集め、モデルごとに要素を ModelReader で図形にして 1 枚ずつのシートにする
 class DgnV8Reader {
+  // DGN V8 (複合文書) を読む。名前の頁からレベルの表と共有セルの定義を集め、モデルの頁の要素を図形にする
   static parse(buffer: ArrayBuffer) {
     const cf = readCompound(new Uint8Array(buffer));
     const names = Array.from(cf.files.keys());

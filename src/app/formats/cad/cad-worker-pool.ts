@@ -98,8 +98,10 @@ export async function parseCadInWorker(file: File, timeoutMs = 30000, slot: stri
   }
   if (file.size > CAD_FILE_BYTES) timeoutMs += Math.ceil((file.size - CAD_FILE_BYTES) / 1048576) * CAD_BIG_MS_PER_MB;
   const ext = fileExt(file.name);
+  // 取り消したときに返す例外 (名前を AbortError に)
   const abortError = () => Object.assign(new Error('図面の解析を取り消しました。'), { name: 'AbortError' });
   let aborted = false, abortNow: (() => void) | null = null;
+  // myCancel はこの解析を取り消す (同じ枠で次の解析が始まったときにも呼ばれる)。release は終わったら枠から自分を外す
   const myCancel = () => { aborted = true; if (abortNow) abortNow(); };
   const release = () => { if (slot && cadParseSlots.get(slot) === myCancel) cadParseSlots.delete(slot); };
   if (slot) { cancelCadParse(slot); cadParseSlots.set(slot, myCancel); }
@@ -293,6 +295,7 @@ function packProps(sp: any, pis: any, phs: any, n: number) {
   props.handle = phs[n];
   return props;
 }
+// 数の並び a の i 番目からの 2 つを点にする
 const P = (a: any, i: number) => new Point2D(a[i], a[i + 1]);
 // Worker が数の並びにまとめた線・ポリラインなど (slot の下 3 ビットが種類、残りが番号) を図形に戻す
 function shapeFromPack(sp: any, slot: number) {

@@ -519,6 +519,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     const byName = new Map<string, JwwImage>();
     for (const im of images) if (!byName.has(JwwReader.imageKey(im.name))) byName.set(JwwReader.imageKey(im.name), im);
     const done = new Set<CadEntity[]>();
+    // 図形の並びの中の画像の文字 (^@ で始まる) を、置き場所の画像にする (同じ並びは 1 度だけ)
     const fix = (list: CadEntity[]) => {
       if (done.has(list)) return;   // 同じ部分図を 2 つの名前で登録しているので、1 回だけ直す
       done.add(list);

@@ -98,6 +98,7 @@ export function buildClassTreeData(nativeTreeData: TreeDataNode[]): TreeDataNode
     node.children.forEach(c => collectFiles(c, out));
   };
 
+  // ファイルを分類 (写真区分・工種など) の段ごとの入れ物に振り分け、分類の木の節にする
   const buildGroups = (fileNodes: TreeDataNode[], spec: GroupSpec, baseId: string) => {
     // 各ファイルの分類パス (空は詰める)
     const entries: { node: TreeDataNode; values: string[] | null }[] = [];
@@ -184,6 +185,7 @@ export function buildClassTreeData(nativeTreeData: TreeDataNode[]): TreeDataNode
     let total = 0;
     // ここで作った分類ノードの実体 (id → レコード)
     const groupRecs = new Map<string, FileRec>();
+    // 入れ物を木の節にする (2 段目から下で、子が 1 つだけの段はまとめて 1 段に)
     const emit = (bucket: Bucket, idPrefix: string, depth = 0): TreeDataNode[] => {
       const out: TreeDataNode[] = [];
       const keys = sortKeys([...bucket.children.keys()],

@@ -403,6 +403,7 @@ export const IfcView = {
     if (IfcView.sel !== null) IfcView.lightUp(IfcView.sel);
     for (const id of res.empty) IfcView.noShape.add(id);
     const r = res;
+    // 表示の下の数の知らせ (物・三角形・線形の数と、extra の知らせ)
     const infoText = (extra: string) => r.elems.toLocaleString('ja-JP') + ' 物 ・ ' + r.tris.toLocaleString('ja-JP') + ' 三角形' + (r.lines.length ? ' ・ 線形 ' + r.lines.length + ' 本 (橙)' : '') + (main ? ' ・ 離れた小さな物は最初の視野から外しました (「全体を見る」で全部)' : '') + extra + ' ・ ドラッグで回す、Shift+ドラッグで動かす、ホイールで拡大縮小、クリックで選ぶ';
     info.textContent = infoText('');
     // 【追加 0.1128】web-ifc で形が取れなかった物を IfcOpenShell で取り直す (Worker。画面は止まらない)。知らせは取り直した後に出す

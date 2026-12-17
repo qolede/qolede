@@ -552,6 +552,7 @@ const EpubView_ = {
     if (!r) return false;
     const el = r.startContainer.parentElement;
     if (el) el.scrollIntoView({ block: 'center', inline: 'center' });
+    // 見つけた所を CSS の Custom Highlight で色付けする (使えないブラウザでは、その所まで送るだけ)
     const H = (window as unknown as { Highlight?: new (...r: Range[]) => unknown }).Highlight;
     const reg = (CSS as unknown as { highlights?: Map<string, unknown> }).highlights;
     if (H && reg) reg.set('epub-find', new H(r));

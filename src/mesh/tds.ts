@@ -71,6 +71,7 @@ export async function read3ds(bytes: Uint8Array, onProgress?: Progress): Promise
     return null;
   };
 
+  // 材質のチャンク (名前・色・透明度・テクスチャー) を読む
   const parseMaterial = (o: number, lim: number) => {
     const m: Mat = { name: '', color: null, opacity: 1 };
     while (o + 6 <= lim) {
@@ -99,6 +100,7 @@ export async function read3ds(bytes: Uint8Array, onProgress?: Progress): Promise
     if (m.name) mats.set(m.name, m);
   };
 
+  // 三角形の物のチャンク (頂点・面と面の材質・滑らかさの組・テクスチャーの座標・位置の行列) を読む
   const parseTriObject = (obj: Obj, o: number, lim: number) => {
     while (o + 6 <= lim) {
       const id = dv.getUint16(o, true), len = dv.getUint32(o + 2, true);

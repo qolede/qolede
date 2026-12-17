@@ -33,6 +33,7 @@ interface AlbumCover { no: string; name: string; place: string; period: string; 
 /** 【追加 0.3443】巻末の参考図の一覧 (idx: 参考図の AppState.files の添字、同梱なしは -1) */
 interface AlbumRefs { refs: AlbumRef[]; byNo: Map<number, string[]>; idx: Map<string, number>; }
 
+// esc は HTML に入れる文字の & < > " ' を置き換える。field は XML の欄 tag の値 (空白だけなら次を探し、無ければ '')
 const esc = (s: unknown) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' } as Record<string, string>)[c]);
 const field = (fd: FileRec, tag: string) => { for (const [k, v] of fd.fields || []) if (k === tag && String(v || '').trim()) return String(v).trim(); return ''; };
 
@@ -103,6 +104,7 @@ export const PhotoAlbum = {
   sorted(items: AlbumItem[], sort: string) {
     if (sort === 'class') return items;
     const cmp = new Intl.Collator('ja', { numeric: true }).compare;   // 【変更 0.4541】localeCompare に言語と numeric を渡すと呼ぶたびに照合の表を作り直す (同じ並び)
+    // 撮影日を年月日の数 (YYYYMMDD) にする。日付が読めない写真は最後
     const key = (t: AlbumItem) => { const p = parseYmd(t.date); return p ? p.y * 10000 + p.m * 100 + p.d : 99999999; };
     const pos = new Map(items.map((t, k) => [t, k]));
     // 【追加 0.990】撮影日順・ファイル名順でも、写真区分「着手前及び完成写真」を先頭に置く (検査でまず見る写真なので。分類順では元から先頭)
@@ -196,6 +198,7 @@ export const PhotoAlbum = {
   /** パネルの中身 (PrintUi.open が、台帳のときに呼ぶ) */
   panelHtml(): string {
     const p = PrintUi.prefs;
+    // 設定の欄の HTML を作る小さな道具 (opt は選び、chk は箱、row は名前と値の 1 行)
     const opt = (name: string, value: unknown, list: string[][]) => '<select data-album="' + name + '">' + list.map(([v, t]) =>
       '<option value="' + v + '"' + (String(value) === String(v) ? ' selected' : '') + '>' + esc(t) + '</option>').join('') + '</select>';
     const chk = (name: string, on: boolean, text: string) => '<label><input type="checkbox" data-album="' + name + '"' + (on ? ' checked' : '') + '>' + esc(text) + '</label>';
@@ -523,6 +526,7 @@ export const PhotoAlbum = {
     const box = htmlEl('div', 'pa-cover');
     box.appendChild(htmlEl('h1', '', '工事写真台帳'));
     const tb = htmlEl('table', 'pa-cover-tbl');
+    // 表紙の表に 1 行足す (値が空なら足さない)
     const add = (k: string, v: string) => { if (!v) return; const tr = htmlEl('tr'); tr.appendChild(htmlEl('th', '', k)); tr.appendChild(htmlEl('td', '', v)); tb.appendChild(tr); };
     add('工事番号', cv.no); add('工事名', cv.name); add('工事箇所', cv.place); add('工期', cv.period);
     add('発注者', cv.orderer); add('施工者', cv.contractor); add('写真枚数', count);
@@ -625,6 +629,7 @@ export const PhotoAlbum = {
     const urls: string[] = [];
     PrintUi.cleanup();
     PrintUi.undo.push(() => { for (const u of urls.splice(0)) URL.revokeObjectURL(u); });
+    // この台帳づくりが、後から始めた台帳づくり (seq が進む) に追い越されたか
     const stale = () => my !== PhotoAlbum.seq;
     try {
       // 写真を縮める (同時に ALBUM_PREP_PARALLEL 件)。枠は見出しで小さくなることがあるので、見出しの無いときの大きさで縮める

@@ -58,6 +58,7 @@ function runText(text: string, sty: string | null, nor: boolean): MNode[] {
 /** OMML の要素 1 つを MathML の木にする */
 function conv(el: Element, depth: number): MNode[] {
   if (depth > ODT_DEPTH) return [];
+  // 子の要素 name の中身を MathML の行に (無ければ空の行)
   const arg = (name: string) => { const c = ooxmlChild(el, name); return c ? row(c, depth + 1) : node('mrow'); };
   switch (el.localName) {
     case 'r': {

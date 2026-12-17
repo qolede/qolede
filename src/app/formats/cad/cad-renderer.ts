@@ -697,6 +697,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   // -------------------------------------------------------------------------------------------------
   /** 【追加 0.977】図面 (モデル・ブロック・用紙) に WIPEOUT があるか */
   static hasWipeout(doc: CadDocument) {
+    // 図形の並びに WIPEOUT が 1 つでもあるか
     const has = (list: CadEntity[] | undefined | null) => !!list && list.some(e => e instanceof CadWipeout);
     if (has(doc.entities())) return true;
     const blocks = doc.blocks() || {};
@@ -956,6 +957,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   _devMatrix(k: number) {
     // 世界の点 (0,0)・(1,0)・(0,1) の装置の画素の位置
     const c = this._csize(), m = this._rotMatrix(k, c.w, c.h);
+    // 世界の点 (x, y) を装置の画素の位置にする (表示の倍率・ずらし、そのあと回転の行列)
     const f = (x: number, y: number) => { const u = x * this.view.scale + this.view.tx, v = -y * this.view.scale + this.view.ty; return [m[0] * u + m[2] * v + m[4], m[1] * u + m[3] * v + m[5]]; };
     return [f(0, 0), f(1, 0), f(0, 1)];
   }
@@ -1029,6 +1031,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     wctx.setLineDash([]);
     const job = { key, gen: this._frameGen(false), ctx: wctx, pts: this._devMatrix(dpr), saved: null as any[] | null, first: first || !this._snap };   // 前の絵が無ければ (最初の絵を描き終える前に描き直したときも) 描いた所までを見せる
     this._job = job;
+    // 区切って描く 1 回分。前に止めた所から描き、持ち時間を使い切ったら次の画面の更新まで待つ
     const step = () => {
       if (this._job !== job || !this.canvas) return;
       const keep = this.ctx;
@@ -2037,9 +2040,12 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   static viewportKeep(win: Bounds2D | null, blocks: Record<string, CadBlock>, layerLt: (ln: string) => string = () => ''): (e: CadEntity) => boolean {
     if (!win) return () => true;
     const memo = new Map<string, Bounds2D | null>();   // null = 範囲を決められない (省かない)
+    // own はブロックの名前から定義を引く (名前が Object の持ち物と重なっても誤らない)。lay は図形のレイヤ
+    // (レイヤ 0 の図形は挿入したブロックのレイヤを受け継ぐ)。plain は線種が実線か
     const own = (n: string) => Object.prototype.hasOwnProperty.call(blocks, n) ? blocks[n] : undefined;
     const lay = (e: CadEntity, inh: string) => { const l = String(e.properties()?.layerName ?? ''); return l === '0' && inh && inh !== '0' ? inh : l; };
     const plain = (t: string) => { const u = String(t || '').trim().toUpperCase(); return u === '' || u === 'CONTINUOUS'; };
+    // 図形 1 つの範囲。決められないものは null (窓の外でも省かない)
     const leaf = (e: CadEntity, inh: string): Bounds2D | null => {
       // 破線の線・円弧は、続けて描く次の図形へ破線の位相を引き継ぐ (_paintLine の connects) ので、窓の外でも省かない
       if (e instanceof CadLine || e instanceof CadArc) {
@@ -2131,6 +2137,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     const R = this._hatchSpanRect(b);
     if (!R) return;
     const pad = k > 0 ? 2 / k : 0;   // 端の 2 画素 (線の端を切り口の外に置く)
+    // 点 (px, py) を通る向き (vx, vy) の直線が、切り口 R の中を通る範囲
     const range = (px: number, py: number, vx: number, vy: number) => CadRenderer.projRange(R, px, py, vx, vy);
     for (const l of lines) {
       const r = l.a * Math.PI / 180, ux = Math.cos(r), uy = Math.sin(r), nx = -uy, ny = ux;
@@ -2705,6 +2712,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     const hit = CadRenderer._jwwFaces.get(n);
     if (hit) return hit;
     const known: Record<string, string> = { 'ＭＳ 明朝': 'MS Mincho', 'ＭＳ Ｐ明朝': 'MS PMincho', 'ＭＳ Ｐゴシック': 'MS PGothic', 'ＭＳ UI Gothic': 'MS UI Gothic' };
+    // CSS の書体名を ' で囲む (名前の中の ' は除く)
     const q = (f: string) => `'${f.replaceAll('\'', '')}'`;
     const serif = /明朝|Mincho|Serif|セリフ/i.test(n);
     const list = [...new Set([known[n], n, serif ? 'MS Mincho' : 'MS Gothic'].filter((f): f is string => !!f))].map(q);

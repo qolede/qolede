@@ -376,6 +376,7 @@ function fmtNumber(v: number, sec: NfNumSection, abs: boolean, width?: number) {
   // 【修正 0.209】丸めは 15 桁の十進の値で行う (Excel と同じ)。toFixed は 2 進の値で丸めるので、
   // 1.005 が 1.00、2.675 が 2.67 になっていた (Excel は 1.01・2.68)。
   const dd = Math.min(20, sec.dec);
+  // 数 n の小数点を k 桁ずらす (指数の字で計算し、2 進の誤差を足さない)
   const shift = (n: number, k: number) => { const [mm, ee = '0'] = String(n).split('e'); return Number(mm + 'e' + (Number(ee) + k)); };
   let s;
   // 【変更 0.968】数字は有効数字 15 桁までを出し、その先は 0 にする (Excel と同じ)。0.967 までは toFixed・BigInt で 2 進の値を

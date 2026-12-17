@@ -22,6 +22,7 @@ export interface SafInfo { version: string; sets: SafSet[]; figures: number; ima
 /** 【追加 0.1100】SAF の 1 図形の属性 (図形識別番号で引く)。図形を押したときに出す */
 interface SafAttr { set: string; group: string; name: string; value: string; type: string; unit: string }
 export interface SafFigure { name: string; rows: SafAttr[] }   // figIds: 【追加 0.1099】Figure の id
+// local は要素の名前 (名前空間の接頭辞を除く)。row は属性の 1 行の HTML
 const local = (e: Element) => e.localName || e.nodeName;
 const row = (tag: string, val: string) => '<div class="attr-row"><span class="attr-tag">' + escapeHtml(tag) + '</span> ' + escapeHtml(val) + '</div>';
 
@@ -134,6 +135,7 @@ export const SxfSaf = {
   matchText(atrf: string[], figIds: string[]) {
     const inSaf = new Set(figIds), inDwg = new Set(atrf);
     const noSaf = [...inDwg.difference(inSaf)], noDwg = [...inSaf].filter(id => id && !inDwg.has(id));
+    // 識別番号を 10 個まで並べ、残りは「ほか N 件」
     const list = (a: string[]) => a.slice(0, 10).join('・') + (a.length > 10 ? ' ほか ' + (a.length - 10).toLocaleString('ja-JP') + ' 件' : '');
     let t = '図面の図形 ' + inDwg.size.toLocaleString('ja-JP') + ' 件・SAF の図形 ' + inSaf.size.toLocaleString('ja-JP') + ' 件';
     if (!noSaf.length && !noDwg.length) return t + '。図形識別番号はすべて合います';

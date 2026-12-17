@@ -71,6 +71,7 @@ export type JwcShape =
     | { kind: 'arc'; cx: number; cy: number; r: number; flatness: number; start: number; sweep: number; tilt: number; full: boolean }
     | { kind: 'text'; x1: number; y1: number; x2: number; y2: number; sizeX: number; sizeY: number; spacing: number; angle: number; content: string });
 
+// 対応していない作りのときの知らせ (欄の名前・位置・理由)
 const unsupported = (at: number, field: string, why: string) => new UserError('対応していない作りの JWC です (' + field + '、' + at + ' バイト目: ' + why + ')');
 const sjis = new TextDecoder('shift_jis');
 const PROFILES: JwcProfile[] = ['fixed2421_csv32_v1', 'fixed2389_u16scale_v1'];
@@ -154,6 +155,7 @@ export const JwcReader = {
     if (!(Number.isFinite(extent) && extent > 0)) throw unsupported(200, 'header.coordinate_extent', '用紙の幅の単位が正でない');
     const sheet = JwwReader.paperSize(h.paper) || PAPER_LARGE[h.paper];
     const W = sheet.w, H = sheet.h, k = W / extent;
+    // 図の座標を用紙の中心を原点にした位置にする
     const px = (x: number) => x * k - W / 2, py = (y: number) => y * k - H / 2;
     const out: JwcShape[] = [];
     for (const r of records) {
@@ -191,6 +193,7 @@ export const JwcReader = {
   arcShape(r: Extract<JwcRecord, { kind: 'arc' }>, px: (x: number) => number, py: (y: number) => number, k: number): JwcShape {
     // 扁平率が 1 を超えるなら、記録の半径は短い方の軸。90° 回した枠で長い軸を半径にする (同じ楕円。角度は -90°)
     let { r: rad, flatness, start, end, tilt } = r;
+    // 角度を 0〜360 度に
     const m360 = (v: number) => ((v % 360) + 360) % 360;
     if (flatness > 1) { rad *= flatness; flatness = 1 / flatness; start = m360(start - 90); end = m360(end - 90); tilt = m360(tilt + 90); }
     // 始まり・終わりの角度は傾けた枠の中で測る。円弧は傾きを始まりに足して傾き 0 にする (ezjww が実物の端点のつながりで確かめた)

@@ -151,6 +151,7 @@ export const ALBUM_PAPERS: Record<string, { W: number; H: number; label: string 
 export interface AlbumForm { per: number; cols: number; rows: number; desc: 'right' | 'below'; label: string; }
 /** 用紙ごとに選べる様式 (先頭が既定) */
 export function albumForms(paper: string): AlbumForm[] {
+  // 様式 1 つ (1 ページの枚数・列・段・説明の置き場所・名前)
   const F = (per: number, cols: number, rows: number, desc: 'right' | 'below', label: string): AlbumForm => ({ per, cols, rows, desc, label });
   if (paper === 'A4-land') return [F(3, 3, 1, 'below', '1 ページ 3 枚 (横に 3 枚、説明は下)'), F(6, 3, 2, 'below', '1 ページ 6 枚 (3 列 × 2 段、説明は下)')];
   if (paper === 'A3-land') return [F(6, 2, 3, 'right', '1 ページ 6 枚 (A4 縦の 3 枚を左右に 2 つ、見開き)'), F(4, 2, 2, 'right', '1 ページ 4 枚 (A4 縦の 2 枚を左右に 2 つ、見開き)'),

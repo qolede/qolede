@@ -103,6 +103,7 @@ export const StepView = {
     if (!wrap) return;
     wrap.textContent = '';
     const bar = htmlEl('div', 'ifc-bar');
+    // 道具の欄にボタンを作る
     const btn = (t: string, fn: () => void) => { const b = htmlEl('button', '', t) as HTMLButtonElement; b.type = 'button'; b.addEventListener('click', fn); bar.appendChild(b); return b; };
     btn('概要', () => StepView.select(null));
     btn('全体を見る', () => { if (StepView.gl) { StepView.gl.touched = false; StepView.gl.refit(); } });

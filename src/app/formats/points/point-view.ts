@@ -727,6 +727,7 @@ export const PointView = {
     }
     lg.hidden = !ranged;
     if (!ranged) return;
+    // 凡例の目盛の字 (強度は %、高さは小数 2 桁まで)
     const fmt = (v: number) => pct ? Math.round(v * 100) + '%' : v.toLocaleString('ja-JP', { maximumFractionDigits: 2 });
     const col = pct ? (t: number): [number, number, number] => { const g = Math.round((t * 0.9 + 0.1) * 255); return [g, g, g]; } : rampRgb;
     drawLegend(lg, lo, hi, col, fmt, pct ? '強度' : '高さ (' + P.unit + ')', getComputedStyle(lg).color || '#ddd');
@@ -745,6 +746,7 @@ export const PointView = {
   },
   center(): number[] {
     const ps = PointView.ps as PointSet;
+    // 点群の範囲の中心 (原点 org からの位置。縦横を入れ替える設定なら x と y を入れ替える)
     const mid = (a: number) => (ps.min[a] + ps.max[a]) / 2 - ps.org[a];
     const c = [mid(0), mid(1), mid(2)];
     return PointView.swap ? [c[1], c[0], c[2]] : c;
@@ -1148,6 +1150,7 @@ export const PointView = {
     head.className = 'pv-panel-head';
     const t = document.createElement('span'); t.textContent = '測った結果';
     const bs = document.createElement('span');
+    // 見出しの横にボタンを 1 つ足す
     const b = (text: string, title: string, fn: () => void) => { const x = document.createElement('button'); x.type = 'button'; x.textContent = text; x.title = title; x.addEventListener('click', fn); bs.appendChild(x); return x; };
     b('CSV', '測った結果を CSV で保存する', () => P.saveResults());
     b('すべて消す', '測った結果を全部消す', () => { P.results = []; P.renderResults(); P.schedule(); });
@@ -1399,6 +1402,7 @@ export const PointView = {
     head.append(htmlEl('span', undefined, '切り出し・書き出し'), close);
     box.appendChild(head);
     box.addEventListener('keydown', e => { if (e.key.startsWith('Arrow')) e.stopPropagation(); });
+    // 道具の欄にボタンを作る
     const b = (text: string, title: string, fn: () => void) => { const x = htmlEl('button', undefined, text); x.type = 'button'; x.title = title; x.addEventListener('click', () => { fn(); P.focus(); }); return x; };
     const s1 = htmlEl('div', 'pv-sec');
     s1.appendChild(htmlEl('div', 'pv-sec-title', '多角形で切る (今の見る向きで)'));
@@ -1416,6 +1420,7 @@ export const PointView = {
     const hl = htmlEl('label', 'pv-row');
     const hc = htmlEl('input'); hc.type = 'checkbox'; hc.checked = true;
     hl.append(hc, document.createTextNode('隠した分類・範囲の外の点は書き出さない'));
+    // 書き出す点を選ぶ関数。「隠した点は書き出さない」なら表示中の点、そうでなければ切り出した点 (無ければ全部)
     const use = () => { const sh = hc.checked ? P.shownTest() : null; const k = P.keep; return sh || (k ? (i: number) => !!k[i] : () => true); };
     const base = (P.file ? P.file.name : '点群').replace(/\.[^.]+$/, '') + (P.keep ? '_切り出し' : '');
     const r3 = htmlEl('div', 'pv-row');
@@ -1547,6 +1552,7 @@ export const PointView = {
       if (!g) stat.textContent = '格子にする点がありません';
       return g;
     };
+    // 道具の欄にボタンを作る
     const b = (text: string, title: string, fn: () => void) => { const x = htmlEl('button', undefined, text); x.type = 'button'; x.title = title; x.addEventListener('click', fn); return x; };
     const r1 = htmlEl('div', 'pv-row'); r1.append(cellSel, statSel);
     const r2 = htmlEl('div', 'pv-row');
@@ -1607,6 +1613,7 @@ export const PointView = {
   openProfile() {
     const P = PointView, ps = P.ps, wrap = P.mapBox;
     if (!ps || !wrap || !P.profA || !P.profB) return;
+    // 数の表し方 (小数 2 桁まで)
     const f = (v: number) => v.toLocaleString('ja-JP', { maximumFractionDigits: 2 });
     P.prof = new ProfileView(wrap, {
       unit: P.unit, org: ps.org, width: P.profW,

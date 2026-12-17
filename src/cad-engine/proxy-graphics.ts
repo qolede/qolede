@@ -220,6 +220,7 @@ export function proxyGraphicsEntities(u: Uint8Array, base: EntityProperties, opt
     const verts = pts.map((q, i) => new CadPolyline.Vertex(P([neg ? -q[0] : q[0], q[1], 0]), (neg ? -1 : 1) * (bulges[i] || 0) * (detSign() < 0 ? -1 : 1)));
     if (verts.length >= 2) push(new CadPolyline(verts, !!(f & 0x200), props()));
   };
+  // 行列の 2 次元の部分の行列式 (負なら裏返し。膨らみの向きを逆にする)
   const detSign = () => m[0] * m[5] - m[1] * m[4];
   // 面の組 (SHELL) の辺。同じ辺は 1 回だけ引く。見えない辺 (辺の性質の「visibility」が 0 でない) は引かない
   const shell = (rd: Rd) => {

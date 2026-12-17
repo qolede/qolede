@@ -11,6 +11,7 @@ import type { CadEntity } from './model';
 /** 1 つの表。owner は空間・ブロックの BLOCK_RECORD のハンドル、sort は図形のハンドル → 並べ替えのハンドル (どれも大文字の 16 進) */
 export interface SortTable { owner: string; sort: Map<string, bigint> }
 
+// ハンドルの字を大文字の 16 進にそろえる (16 進でなければ '')
 const hex = (s: string) => { const t = String(s || '').trim().toUpperCase(); return /^[0-9A-F]{1,16}$/.test(t) ? t : ''; };
 
 export const SortEnts = {

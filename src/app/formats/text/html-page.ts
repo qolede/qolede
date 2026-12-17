@@ -77,6 +77,7 @@ const COLOR = /^(#[0-9a-f]{3,8}|[a-z]{3,20})$/i;
 /** 消毒の前に、古い書き方の見た目の属性を style・id に直す (消毒は bgcolor・font・border などを通さない) */
 export function legacyToStyle(from: Element) {
   const d = from.ownerDocument;
+  // 要素の style の前に宣言 s を足す (元の宣言が後ろなので元の指定が勝つ)
   const addStyle = (e: Element, s: string) => { const o = e.getAttribute('style') || ''; e.setAttribute('style', s + (o ? ';' + o : '')); };
   const all = [from].concat(Array.from(from.getElementsByTagName('*')));
   for (const e of all) {

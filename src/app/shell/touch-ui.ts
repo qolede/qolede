@@ -305,6 +305,7 @@ const TouchUi_ = {
       TouchUi.updateRot();
     };
     let pending = false;
+    // 次の画面の更新で 1 度だけ並べ直す (続けて呼ばれてもまとめる)
     const schedule = () => { if (!pending) { pending = true; requestAnimationFrame(() => { pending = false; layout(); }); } };
     TouchUi.relayoutDock = schedule;   // 【追加 0.1048】
     if (window.ResizeObserver) { const ro = new ResizeObserver(schedule); ro.observe(pageEl('viewer-column')); ro.observe(dock); }
@@ -425,6 +426,7 @@ const TouchUi_ = {
       });
     }
     const tools = ['page-bar', 'text-tools', 'view-dock'].map(id => pageEl(id));
+    // 画面の幅と設定に合わせて、左欄・属性の欄・道具の置き場所を決め直す
     const apply = () => {
       // object-fitの基準寸法が変わっても、自由拡大した写真の実倍率と中心を保つ。
       const imageState: any = AppState.imgState;
@@ -849,6 +851,7 @@ const TouchUi_ = {
   arrangeToolbar() {
     const dock = pageEl('view-dock');
     const pop = pageEl('settings-pop');
+    // ボタンの id から、それを含むツールバーの組
     const groupOf = (id: string) => { const el = document.getElementById(id); return el ? el.closest('.tb-group') : null; };
     // 右下の操作盤: サムネイルの列数 / 拡大縮小・合わせ方 / PDF の表示方式 / レイヤ
     const cols = groupOf('tb-cols-dec');
@@ -1356,6 +1359,7 @@ const TouchUi_ = {
     // 【変更 0.996】名前で検索のほかは、窓の幅に収まらないときだけ移す (TouchUi.foldToolbar。initPhase2 の fit が呼ぶ)
     TouchUi.FOLDED_ALWAYS.forEach(id => { const el = document.getElementById(id); if (el) el.classList.add('tb-folded'); });
     TouchUi.markFoldedGroups();
+    // 「その他」の窓を閉じる
     const close = () => { hidePop(pop); more.classList.remove('active'); more.setAttribute('aria-expanded', 'false'); };
     initPop(pop, more, close);   // 【追加 0.1244】ブラウザのポップオーバーに
     TouchUi.closeMoreMenu = close;
@@ -1644,6 +1648,7 @@ const TouchUi_ = {
     const kind = currentViewKind();
     document.body.classList.toggle('view-gallery', kind === 'gallery');   // 【追加 0.210】端の ◀ ▶ を一覧で隠す
     const zoomBtn = document.getElementById('tb-fit-both') as HTMLButtonElement;
+    // 要素を見せる・隠す
     const show = (id: string, on: boolean) => { const el = document.getElementById(id); if (el) el.hidden = !on; };
     show('dock-cols', kind === 'gallery');
     TouchUi.updateTextBtn();   // 【追加 0.982】
@@ -1935,6 +1940,7 @@ const TouchUi_ = {
         g.lx = e.clientX; g.ly = e.clientY;
       }
     });
+    // 指を離した: 2 本指から 1 本になれば移動を続け、すべて離したらスワイプ・タップを決める
     const up = (e: PointerEvent) => {
       const p = pts.get(e.pointerId);
       if (e.pointerType !== 'touch' || !p) return;
