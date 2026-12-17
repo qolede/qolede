@@ -1,5 +1,5 @@
 # 名前の整理の対応表 (0.997 から。決まりは docs/naming.md)。1 行に「版<TAB>種類<TAB>古い<TAB>新しい<TAB>注」。
-# 種類 file: ファイルの置き場と名前 (直下からの道筋) / id: 識別子 / text: 出力の HTML に入る注釈の文字。
+# 種類 file: ファイルの置き場と名前 (直下からの道筋) / id: 識別子 / text: 出力の HTML に入る注釈の文字 / move: 中身の移し替え (古い = 元のファイル、新しい = 先のファイル、注 = 移したものの名前。0.1006 から)。
 # tools/rename-apply.mjs <版> が file の行を作業ツリーに当て、tools/rename-check.mjs <前の版の参照> が出力の同じを確かめる。
 # 古い名前で書いた注釈・報告・docs/changes を読むときは、ここで今の名前を引く。行は消さずに足していく。
 0998	file	src/app/00-busy.ts	src/app/base/busy.ts

@@ -37,5 +37,11 @@ strict-files.json に載せて tools/strict-check.mjs で見張った。0.373 �
   無ければ、何が無いかを書いた例外になる (0.380 までは「null のプロパティは読めない」という分かりにくい例外)。
 - 段落と表 (JtdxPara・JtdxTable)、1 本と 2 本の指 (TouchGesture)、写真の行と見出し (AuthItem) は、2 通りの型に分けた。
 
-残した `!` は 6 か所。どれも「最初に使う前に必ず入れる」値の初期値 (`null!`):
+0.388 の時点で残した `!` は 6 か所。どれも「最初に使う前に必ず入れる」値の初期値 (`null!`):
 DWG の読み取りの objectsData (dwg-2004・2007・2010)、docx・doc・一太郎の組版の最初の用紙 (page-flow・doc・jtd-layout)。
+
+その後の版で `!` はまた増え、0.6212 では src (src/vendor を除く) の 90 ファイルに 390 か所ある
+(Map の has の後の get、配列の決まった位置、図形の読み取りの途中の値など)。今の `!` を禁じる検査は無い。
+`null!` は 6 か所: DWG の objectsData (dwg-2004・2007・2010)、doc・page-flow の最初の用紙、
+PDFium の Worker の包んだ関数群 (pdfium/worker-glue.ts の M。init の後に使う)。一太郎の組版 (jtd-layout) の最初の用紙は、
+今は初めから値を入れている (`null!` ではない)。

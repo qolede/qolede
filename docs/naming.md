@@ -10,8 +10,8 @@
    - `base/`: 土台。状態・設定・ファイルの記録。画面の部品を読まない
    - `shell/`: 画面の枠と操作。起動・ツールバー・木・印刷・パネル
    - `delivery/`: 成果品として扱う所。フォルダの読み込み・区分・管理項目・信憑性確認・ZIP・比べ合わせ
-   - `formats/<形式>/`: 形式ごとの表示 (`pdf`・`image`・`office`・`text`・`data`・`landxml`・`geo`・`points`・`media`・`ifc`・`step`・`cad`・`geotech`)
-4. `src/cad-engine`・`src/office-core`・`src/tiff`・`src/common`・`src/entry` はフォルダーを分けず、番号だけを外す。
+   - `formats/<形式>/`: 形式ごとの表示 (`pdf`・`image`・`office`・`text`・`data`・`landxml`・`geo`・`points`・`media`・`ifc`・`step`・`cad`・`geotech`・`ebook`・`xdw`。`ebook` は 0.1140、`xdw` は 0.2662 から)
+4. `src/cad-engine`・`src/office-core`・`src/tiff`・`src/common`・`src/entry` は、名前の整理ではフォルダーを分けず、番号だけを外した。その後 `src/office-core` には、ファイルが多い形式の下のフォルダー (`mdb`・`mpp`・`visio`、0.3501〜) ができた。`src/mesh`・`src/occt`・`src/ios`・`src/pdfium` (Worker と部品の接続) にも番号は付けない。
 5. 試験のファイル名は今のままにする (`review-0653-dxf.test.ts` の版番号は、どのレビューで足したかの記録)。
 
 ## 識別子
@@ -51,7 +51,7 @@
 | 5 | 0.1002〜 | 識別子 (ぶつかり → 広すぎる・短すぎる名前 → 略語とローマ字 → 動詞) |
 | 6 | その後 | 中身の移し替え (1 か所で 1 版) |
 
-各段は前の段が main に入ってから始め、1 段ごとに作者の確認を待つ。版の割り当ては目安。
+各段は前の段が main に入ってから始め、1 段ごとに作者の確認を待った。版の割り当ては目安で、実際は段 5 が 0.1002〜0.1005、段 6 が 0.1006〜0.1011。名前の整理は 0.1011 (2026-12-05) ですべて終わった。その後に決まりに合わせた名前の変更 (0.1012 のレビュー、0.1563 の同じ名前の export の分け方) も `docs/renames.tsv` に足してある。
 
 ### ファイル名の段の手順
 

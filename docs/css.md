@@ -48,14 +48,16 @@
 
 ## 使われていないかもしれない指定 (0.378 の洗い出し)
 
-src の HTML・スクリプトに名前が出てこないもの。消すと表示が変わりうるので、まだ消していない。
+0.378 で、src の HTML・スクリプトに名前が出てこないものとして次の 4 つを挙げ、消すと表示が変わりうるので残していた。
+0.1991 で、ほかの 3 つ (.pv-bar・.ofd-hdr・.ofd-ftr) とともに指定を外した (どこからも付けていないことを確かめた。
+試験 tests/unit/review-1991.test.ts が残っていないかを見る)。
 
-| 名前 | 見立て |
+| 名前 | 見立て (0.378) |
 | --- | --- |
 | .qd-todo | 起動画面の仮の表記の印 |
-| .dock-last | 操作盤の最後のまとまりの印 (今は :last-of-type で足りている) |
-| .md-task | Markdown のチェックボックスの行 (今は markdown-it-task-lists の .task-list-item を使う) |
+| .dock-last | 操作盤の最後のまとまりの印 (:last-of-type で足りている) |
+| .md-task | Markdown のチェックボックスの行 (markdown-it-task-lists の .task-list-item を使う) |
 | .oc-bar | Office の表示の帯 (同梱のライブラリが作る名前かもしれない) |
 
-次のものは、名前をつないで作っているので使われている: .qi-* (ファイルの種類のアイコン)、.ofd-hdr・.ofd-ftr (Word のヘッダー・フッター)、
+次のものは、名前をつないで作っているか、同梱の部品が付けるので使われている: .qi-* (ファイルの種類のアイコン)、
 .footnote-ref・.task-list-item (Markdown のプラグイン)。
