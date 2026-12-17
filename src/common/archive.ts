@@ -16,7 +16,7 @@
 //     暗号化した中身は「取り出せない」と数える。
 // 画面の部分は src/app/delivery/zip-in-folder.ts。ほかの分野を読まない。
 // =================================================================================================
-import { decodeShortText, sjisStrict, utf8LooksLikeSjisKana } from './text-encoding';   // 【追加 0.2501】書庫の名前の文字コード (P7)
+import { decodeShortText, sjisStrict, textDecoder, utf8LooksLikeSjisKana } from './text-encoding';   // 【追加 0.2501】書庫の名前の文字コード (P7)
 import { FormatError, UserError } from './errors';
 import { ignored } from './ignore';
 import { ARCHIVE_COPY_BYTES, ARCHIVE_COPY_CHUNK, ARCHIVE_COPY_TOTAL, ARCHIVE_HEAD_BYTES, ARCHIVE_READ_BYTES, ARCHIVE_YIELD_MS, LZH_L3_HEADER_BYTES, ZIP_DELIVERY_BYTES, ZIP_ENTRIES, ZIP_EXPAND_BYTES, ZIP_PATH_DEPTH } from './limits';
@@ -82,7 +82,7 @@ function nameText(b: Uint8Array): string {
 function archiveNameMode(names: Uint8Array[]): (b: Uint8Array) => string {
   const legacy = names.filter(b => b.some(c => c >= 0x80));
   if (!legacy.length) return nameText;
-  const u8s = legacy.map(b => { try { return new TextDecoder('utf-8', { fatal: true }).decode(b); } catch { return null; } });
+  const u8s = legacy.map(b => { try { return textDecoder('utf-8', true).decode(b); } catch { return null; } });   // 【変更 0.5631】読み手は使い回す
   const sjs = legacy.map(sjisStrict);
   const allU = u8s.every(t => t !== null), allS = sjs.every(t => t !== null);
   if (allU && !(allS && u8s.every(t => utf8LooksLikeSjisKana(t as string)))) { const u8 = new TextDecoder('utf-8'); return b => u8.decode(b); }   // 【変更 0.4961】読み手は 1 つ
