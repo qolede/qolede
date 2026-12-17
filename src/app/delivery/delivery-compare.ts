@@ -7,7 +7,7 @@
 // ツールバーの「…」の「別の納品と比べる」から開く。比べる道筋は、両方の INDEX_C.XML などのある根から下 (無ければ共通の先頭のフォルダから下)。
 import { downloadBlob } from '../../common/dispose';
 import { csvCell } from '../../common/csv';   // 【追加 0.1281】
-import { COMPARE_CHUNK_BYTES, COMPARE_OFFICE_BYTES } from '../../common/limits';
+import { COMPARE_AHEAD, COMPARE_CHUNK_BYTES, COMPARE_OFFICE_BYTES } from '../../common/limits';
 import { pairFiles, shortPath, xmlDiff } from '../../common/delivery-diff';
 import { isManagementXml } from '../../common/spec-check';   // 【変更 0.1012】0.1011 までは delivery-diff の中継から
 import { pdfDiff, seqDiff, xlsxDiff } from '../../common/office-diff';
@@ -103,11 +103,25 @@ export const DeliveryCompare = {
     for (const y of pairs.onlyB) rows.push({ kind: '相手だけ', path: y.path.slice(pairs.baseB.length), other: y.path, detail: [], id: null });   // 【修正 0.994】根から下の実際の名前 (0.993 は大文字にした鍵。0.994 のレビュー R4)
     let n = 0;
     const kb = (v: number) => v.toLocaleString('ja-JP') + ' バイト';
-    for (const [x, y] of pairs.both) {
+    // 【追加 0.5681】中身の比べは、後ろの組 (COMPARE_AHEAD 組まで) も先に読み始めておく (ファイルの読みの待ちを重ねる)。結果は前から順に使うので、並びは同じ。
+    //   0.5671 までは 1 組ずつ読み終えてから次を読んだので、写真 3,000 組 (49 MB) で 4.4 秒かかり、大半が読みの待ちだった
+    const both = pairs.both;
+    const ahead: (Promise<boolean | Error> | undefined)[] = [];
+    const startAt = (k: number) => {
+      if (k >= both.length || ahead[k]) return;
+      const [a, b] = both[k];
+      ahead[k] = sameBytes(a.item, b.item, () => !alive()).catch((e: unknown) => e instanceof Error ? e : new Error(String(e)));
+    };
+    for (let k = 0; k < both.length; k++) {
+      const [x, y] = both[k];
       if (!alive()) return;
-      if (++n % 20 === 0 || x.item.size > COMPARE_CHUNK_BYTES) DeliveryCompare.status('中身を比べています ' + n + ' / ' + pairs.both.length + ' (' + x.key + ')');
+      if (++n % 20 === 0 || x.item.size > COMPARE_CHUNK_BYTES) DeliveryCompare.status('中身を比べています ' + n + ' / ' + both.length + ' (' + x.key + ')');
+      for (let j = k; j < k + COMPARE_AHEAD; j++) startAt(j);
+      const r = await ahead[k];
+      ahead[k] = undefined;
       let same = false;
-      try { same = await sameBytes(x.item, y.item, () => !alive()); } catch (e) { if (!alive()) return; ignored('読めないファイルは違うものとして出す', e); }
+      if (r instanceof Error) { if (!alive()) return; ignored('読めないファイルは違うものとして出す', r); }
+      else same = !!r;
       if (same) continue;
       const detail: string[] = [];
       if (x.item.size !== y.item.size) detail.push('大きさ: こちら ' + kb(x.item.size) + '・相手 ' + kb(y.item.size));
