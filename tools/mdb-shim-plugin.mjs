@@ -8,12 +8,14 @@
 // 組み立て (vite.config.js) と単体試験 (vitest.config.ts) の両方で使う。
 import path from 'node:path';
 
+// 名前で読む部品 → 差し替える物、mdb-reader の中の相対の置き場の末尾 → 差し替える物 (src/ からの道筋)
 const BARE = { 'fast-xml-parser': 'src/office-core/mdb/xml-parser.ts' };
 const SHIMS = {
   'environment/index.js': 'src/office-core/mdb/environment.ts',
   'dependencies/iconv-lite/index.js': 'src/office-core/mdb/iconv.ts',
 };
 
+// Vite の部品 (resolveId で、mdb-reader の lib の中からの読み込みだけを差し替える)
 export function mdbShims() {
   const root = path.resolve(import.meta.dirname, '..');
   return {

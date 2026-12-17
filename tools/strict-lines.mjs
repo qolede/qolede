@@ -11,6 +11,7 @@ try { execFileSync(process.execPath, [path.join(root, 'node_modules/typescript/b
 catch (e) { out = (e.stdout || '') + (e.stderr || ''); }
 const lines = fs.readFileSync(path.join(root, target), 'utf8').split('\n');
 const seen = new Map();
+// tsc の指摘のうち、そのファイルのものを行ごとにまとめる (型の無い所の決まり文句は短くする)
 for (const l of out.split('\n')) {
   const m = /^(.+?)\((\d+),\d+\): error (TS\d+): (.*)$/.exec(l);
   if (!m || m[1] !== target) continue;

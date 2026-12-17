@@ -10,8 +10,10 @@ import { pathToFileURL } from 'node:url';
 import { build } from 'vite';
 import { root } from './assemble.mjs';
 
+// 点群の拡張子 (PointRead で読む)。ほかは図面の読み取りで読む
 const POINT = new Set(['las', 'laz', 'ply', 'pcd', 'e57', 'ptx', 'pts', 'xyz']);
 
+// src/cad-engine と点群の読み取りを Node 用の 1 つの ES モジュールに束ね、その置き場を返す
 async function bundle() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'qd-bench-'));
   const entry = path.join(dir, 'entry.ts');
@@ -21,6 +23,7 @@ export { PointRead } from ${JSON.stringify(path.join(root, 'src/app/formats/poin
   return path.join(dir, 'out', 'bench.mjs');
 }
 
+// 子プロセス: 1 ファイルを読み、時間・図形 (点) の数・読む前のメモリ・最大のメモリを @@ に続く 1 行の JSON で出す
 async function child(mod, file) {
   globalThis.window = globalThis;
   const E = await import(pathToFileURL(mod).href);
@@ -45,6 +48,7 @@ async function child(mod, file) {
 if (process.argv[2] === '--child') {
   await child(process.argv[3], process.argv[4]);
 } else {
+  // 親: ファイルごとに runs 回子プロセスを起こし、真ん中の値・最小・最大と最大のメモリを出す
   const args = process.argv.slice(2);
   const take = (k, d) => { const i = args.indexOf(k); if (i < 0) return d; const v = args[i + 1]; args.splice(i, 2); return v; };
   const runs = Number(take('--runs', 3)), outFile = take('--out', null);

@@ -1,12 +1,13 @@
 // Vite での組み立て。index.html は入れ物で、中身は src/manifest.json の順につないだ HTML に差し替える。
 // 出力は dist/index.html の 1 ファイル (vite-plugin-singlefile が JS と CSS を HTML に入れる)。
-// 【0.288】ES モジュールの入口 (src/entry/*.js) は、HTML の断片の中の <script type="module" src> から入る。
+// 【0.288】ES モジュールの入口 (src/entry/*.ts。0.288 のころは .js) は、HTML の断片の中の <script type="module" src> から入る。
 import { defineConfig } from 'vite';
 import { viteSingleFile } from 'vite-plugin-singlefile';
 import { assemble, sourceFiles, srcDir } from './tools/assemble.mjs';
 import { qoledePacks } from './tools/pack-plugin.mjs';   // 【追加 0.1811】
 import { mdbShims } from './tools/mdb-shim-plugin.mjs';   // 【追加 0.2821】Access の読み取りの部品の差し替え
 
+// HTML を src/ のファイルから組み立てる部品 (組み立て・開発の両方。開発ではソースが変わったら読み直させる)
 function qoledeAssemble() {
   return {
     name: 'qolede-assemble',
@@ -54,7 +55,7 @@ function moveMainModule() {
   };
 }
 
-const packs = qoledePacks();
+const packs = qoledePacks();   // ?pack を読む部品 (load) と、HTML に置く部品 (inject)
 
 export default defineConfig({
   base: './',

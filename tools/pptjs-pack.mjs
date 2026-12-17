@@ -15,6 +15,7 @@ if (meta.version !== PPTJS.version) throw new Error(PPTJS.name + ' の版が台�
 if (meta.license !== 'Apache-2.0') throw new Error(PPTJS.name + ' の使用許諾が Apache-2.0 ではありません: ' + meta.license);
 const text = (p) => fs.readFileSync(p, 'utf8').replaceAll('\r\n', '\n');
 const js = text(path.join(pkg, 'dist', 'pptjs.mjs'));
+// 使う 2 つの関数があるか、文字からコードを作る所が無いかを確かめる
 if (!/export const parsePpt=/.test(js) || !/export const renderSlide=/.test(js)) throw new Error('pptjs.mjs に parsePpt・renderSlide の export がありません');
 if (/\beval\(|new Function\(/.test(js)) throw new Error('pptjs.mjs に文字からコードを作る所があります (CSP に unsafe-eval は無い)');
 const sha = (b) => crypto.createHash('sha256').update(b).digest('hex');
@@ -25,9 +26,11 @@ const gz = zlib.gzipSync(bytes, { level: 9 });
 fs.writeFileSync(path.join(out, 'pptjs.mjs.gz.b64.txt'), gz.toString('base64') + '\n');
 console.log('pptjs/pptjs.mjs.gz.b64.txt: ' + bytes.length.toLocaleString() + ' → gzip ' + gz.length.toLocaleString() + ' バイト');
 
+// 注釈 (<!-- -->) の中に入れるので、注釈を閉じる・開く並びを崩す
 const safe = (s) => s.replaceAll('-->', '-- >').replaceAll('<!--', '< !--');
 const license = safe(text(path.join(pkg, 'LICENSE')));
 const notice = safe(text(path.join(pkg, 'NOTICE.md')));
+// HTML の注釈 (版・出どころ・使用許諾と告知) を書く
 fs.writeFileSync(path.join(srcDir, 'html', '23-pptjs-note.html'), `    <!-- =================================================================================================
      【追加 0.1082】PowerPoint 97-2003 (.ppt) の予備の読み取り ${PPTJS.name} ${PPTJS.version} (Apache-2.0。Copyright 2026 Flyfish。
      npm の https://www.npmjs.com/package/@file-viewer/ppt 、配布用の公開リポジトリ https://github.com/flyfish-dev/pptjs)。

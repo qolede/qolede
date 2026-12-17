@@ -1,10 +1,10 @@
 // 【追加 0.1061】PDFium の埋め込み (src/vendor/packs/qd-pdfium-pack.b64) の中の Worker の「Qolédé の部分」を、
-// src/pdfium/worker-glue.js から入れ替える。0.1060 までは、この部分 (PDFium に頼む仕事の一覧: open・render・meta など) は
+// src/pdfium/worker-glue.ts (JS に直したもの) と入れ替える。0.1060 までは、この部分 (PDFium に頼む仕事の一覧: open・render・meta など) は
 // 埋め込みの中にしか無く、直すには埋め込みを手で開くしかなかった。
 //
-//   node tools/pdfium-pack.mjs            埋め込みの Qolédé の部分を src/pdfium/worker-glue.js に入れ替えて書き直す
-//   node tools/pdfium-pack.mjs --check    入れ替え済みか (埋め込みの中と worker-glue.js が同じか) だけを見る。違えば 1 で終わる
-//   node tools/pdfium-pack.mjs --extract  埋め込みの Qolédé の部分を worker-glue.js に書き出す (最初の 1 回と、食い違いを調べるとき)
+//   node tools/pdfium-pack.mjs            埋め込みの Qolédé の部分を src/pdfium/worker-glue.ts (JS に直したもの) に入れ替えて書き直す
+//   node tools/pdfium-pack.mjs --check    入れ替え済みか (埋め込みの中と worker-glue.ts を JS に直したものが同じか) だけを見る。違えば 1 で終わる
+//   node tools/pdfium-pack.mjs --extract  埋め込みの Qolédé の部分を worker-glue.extracted.js に書き出す (食い違いを調べるとき)
 //   node tools/pdfium-pack.mjs --runtime  【追加 0.1130】PDFium 本体 (pdfium-worker.js の MARK より前と pdfium.wasm) を
 //                                         node_modules の @embedpdf/engine-runtime-wasm32 から作り直し、Qolédé の部分も入れ替える
 //
@@ -18,6 +18,7 @@ import fs from 'node:fs';
 import zlib from 'node:zlib';
 import ts from 'ts5';
 
+// 埋め込みの置き場、Qolédé の部分の TypeScript、--extract の書き出し先、埋め込みの中の Worker の部品の名前
 const PACK = 'src/vendor/packs/qd-pdfium-pack.b64';
 const GLUE = 'src/pdfium/worker-glue.ts';
 const EXTRACTED = 'src/pdfium/worker-glue.extracted.js';
@@ -25,6 +26,7 @@ const NAME = 'pdfium-worker.js';
 const MARK = '\n// ================================================================================================\n// Qolédé: PDFium を動かす Worker';
 const mode = process.argv[2] || '';
 
+// 埋め込みを開いて見出しを読み、部品ごとの本文を取り出せるようにする
 const u8 = zlib.gunzipSync(Buffer.from(fs.readFileSync(PACK, 'utf8').trim(), 'base64'));
 const hl = u8.readUInt32LE(0);
 const head = JSON.parse(u8.subarray(4, 4 + hl).toString('utf8'));
@@ -41,6 +43,7 @@ const replaced = {};   // 部品の名前 → 新しい中身 (--runtime)
 // 直して前に置く。import.meta.url は blob: の Worker では基準にならないので self.location に、wasm の場所は名前だけに
 // (wasmBinary で渡すので取りには行かない)。関数は Qolédé が使うものだけを cwrap で包む (型は @embedpdf/engine-runtime 3.8.0 の表から。3.6.0 から使う関数の型は変わらない)。
 const RT = 'node_modules/@embedpdf/engine-runtime-wasm32';
+// Qolédé が cwrap で包む PDFium の関数と、その引数と戻り値の型 (worker-glue.ts の FnName と同じ名前の組)
 const SIG = {
   EPDFAnnot_GenerateFormFieldAP: [["number"], "boolean"],
   EPDFForm_CloseModel: [["number"], null],
@@ -99,6 +102,7 @@ const SIG = {
   FPDF_RenderPageBitmap: [["number","number","number","number","number","number","number","number"], null],
   FPDF_SetSystemFontInfo: [["number"], null]
 };
+// --runtime: Emscripten の glue を ES モジュールでない形に直し、関数を cwrap で包む init (self.QdPdfiumInit) を後ろに足した文字を返す
 function runtimePrelude() {
   const pkg = JSON.parse(fs.readFileSync(RT + '/package.json', 'utf8'));
   let js = fs.readFileSync(RT + '/lib/embedpdf.browser.js', 'utf8');
@@ -146,6 +150,7 @@ if (mode === '--check') {
   console.error('埋め込みの Qolédé の部分が ' + GLUE + ' と違う。node tools/pdfium-pack.mjs で入れ替える'); process.exit(1);
 }
 if (glue === glueNow && mode !== '--runtime') { console.log('入れ替え済み (変更なし)'); process.exit(0); }
+// 部品を並べ直して見出しを作り直し、gzip + base64 で書く
 const bodies = names.map(n => n === NAME ? Buffer.from(before + glue, 'utf8') : Buffer.from(replaced[n] || part(n)));
 const newHead = {};
 let o = 0;

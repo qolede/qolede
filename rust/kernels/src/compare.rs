@@ -5,18 +5,18 @@
 // 比べる点は組ごとに写し、結果は f32 の並び (out) に書く。部品は比べる間だけ使う別の起こし (openKernels)。
 use std::ptr::addr_of;
 
-const NO_DIFF: f32 = 3e38;
+const NO_DIFF: f32 = 3e38;   // 差が無い (相手が見つからない・面の外) 印。JS の側で色を付けない値として見る
 
-struct Near { start: *const u32, xyz: *const f32, empty: *const u8, nx: i64, ny: i64, i0: f64, j0: f64, cell: f64, org: [f64; 3] }
+struct Near { start: *const u32, xyz: *const f32, empty: *const u8, nx: i64, ny: i64, i0: f64, j0: f64, cell: f64, org: [f64; 3] }   // 点群の索引 (JS が作り near_init で渡す)。start = 升ごとの点の始まり (升の数 + 1)、xyz = 升の順に並べた座標 (原点 org からの差)、 empty = 升ごとに、周りの点の無い輪の数 (この輪までは見なくてよい)、nx・ny = 升の数、i0・j0 = 升の番号の基、cell = 升の大きさ
 static mut NEAR: Near = Near { start: std::ptr::null(), xyz: std::ptr::null(), empty: std::ptr::null(), nx: 0, ny: 0, i0: 0.0, j0: 0.0, cell: 1.0, org: [0.0; 3] };
 
 #[no_mangle]
-pub unsafe extern "C" fn near_init(start: *const u32, xyz: *const f32, empty: *const u8, nx: f64, ny: f64, i0: f64, j0: f64, cell: f64, ox: f64, oy: f64, oz: f64) {
+pub unsafe extern "C" fn near_init(start: *const u32, xyz: *const f32, empty: *const u8, nx: f64, ny: f64, i0: f64, j0: f64, cell: f64, ox: f64, oy: f64, oz: f64) {   // 点群の索引を受け取る (ポインターは JS が写したこの部品のメモリーの中)
     NEAR = Near { start, xyz, empty, nx: nx as i64, ny: ny as i64, i0, j0, cell, org: [ox, oy, oz] };
 }
 
 #[inline]
-unsafe fn nearest(n: &Near, x: f64, y: f64, z: f64, max_dist: f64) -> f64 {
+unsafe fn nearest(n: &Near, x: f64, y: f64, z: f64, max_dist: f64) -> f64 {   // (x, y, z) に最も近い点との距離 (相手の点が下なら負)。max_dist より遠いか見つからなければ NaN。 点の升から輪を 1 つずつ広げて探し、見つけた距離より遠い輪・升は見ない
     let (c, nx, ny) = (n.cell, n.nx, n.ny);
     if nx == 0 || ny == 0 { return f64::NAN; }
     let fx = x / c - n.i0; let fy = y / c - n.j0;
@@ -28,20 +28,20 @@ unsafe fn nearest(n: &Near, x: f64, y: f64, z: f64, max_dist: f64) -> f64 {
     if !((cif - kif).abs().max((cjf - kjf).abs()) <= rmax) { return f64::NAN; }
     let (ci, cj, ki, kj) = (cif as i64, cjf as i64, kif as i64, kjf as i64);
     let out = (ci - ki).abs().max((cj - kj).abs());
-    let r0 = out.max(*n.empty.add((kj * nx + ki) as usize) as i64 - out);
+    let r0 = out.max(*n.empty.add((kj * nx + ki) as usize) as i64 - out);   // 初めの輪: 点が格子の外なら格子までの輪から、点の無い輪は飛ばす
     let eps = c * 1e-6;
     let mut best = max_dist * max_dist; let mut dz = 0.0f64; let mut found = false;
     let (ox, oy, oz) = (n.org[0], n.org[1], n.org[2]);
     let mut r = r0;
     while (r as f64) <= rmax {
-        if found && ((r - 1) as f64) * c >= best.sqrt() { break; }
+        if found && ((r - 1) as f64) * c >= best.sqrt() { break; }   // 輪の内側の端 ((r - 1) 升) がもう今の最短より遠ければ終わり
         for j in (cj - r)..=(cj + r) {
             if j < 0 || j >= ny { continue; }
-            let gy = (if j > cj { (j as f64 - fy) * c } else if j < cj { (fy - j as f64 - 1.0) * c } else { 0.0 }) - eps;
+            let gy = (if j > cj { (j as f64 - fy) * c } else if j < cj { (fy - j as f64 - 1.0) * c } else { 0.0 }) - eps;   // 行 j の升までの y の距離 (同じ行なら 0)。誤差で取りこぼさないよう少し (升の 100 万分の 1) 近く見る
             let gy2 = if gy > 0.0 { gy * gy } else { 0.0 };
             if gy2 > best { continue; }
             let edge = j == cj - r || j == cj + r;
-            let step = if edge { 1 } else if r == 0 { 1 } else { 2 * r };
+            let step = if edge { 1 } else if r == 0 { 1 } else { 2 * r };   // 輪の上下の行は全部の升、間の行は左右の端の升だけを見る
             let mut i = ci - r;
             while i <= ci + r {
                 if i >= 0 && i < nx {
@@ -80,16 +80,16 @@ pub unsafe extern "C" fn c2c(q: *const f32, n: usize, ox: f64, oy: f64, oz: f64,
     }
 }
 
-struct Tin { pts: *const f64, tri: *const u32, start: *const u32, items: *const u32, nx: f64, ny: f64, x0: f64, y0: f64, cell: f64 }
+struct Tin { pts: *const f64, tri: *const u32, start: *const u32, items: *const u32, nx: f64, ny: f64, x0: f64, y0: f64, cell: f64 }   // 面 (TIN) の索引 (JS が作り tin_init で渡す)。pts = 頂点 (x y z)、tri = 三角形の頂点の番号、 start・items = 升ごとの、重なる三角形の番号の並び、nx・ny・x0・y0・cell = 升の数・原点・大きさ
 static mut TIN: Tin = Tin { pts: std::ptr::null(), tri: std::ptr::null(), start: std::ptr::null(), items: std::ptr::null(), nx: 0.0, ny: 0.0, x0: 0.0, y0: 0.0, cell: 1.0 };
 
 #[no_mangle]
-pub unsafe extern "C" fn tin_init(pts: *const f64, tri: *const u32, start: *const u32, items: *const u32, nx: f64, ny: f64, x0: f64, y0: f64, cell: f64) {
+pub unsafe extern "C" fn tin_init(pts: *const f64, tri: *const u32, start: *const u32, items: *const u32, nx: f64, ny: f64, x0: f64, y0: f64, cell: f64) {   // 面の索引を受け取る
     TIN = Tin { pts, tri, start, items, nx, ny, x0, y0, cell };
 }
 
 #[inline]
-unsafe fn z_at(t: &Tin, x: f64, y: f64) -> f64 {
+unsafe fn z_at(t: &Tin, x: f64, y: f64) -> f64 {   // (x, y) での面の高さ。点の升に重なる三角形を順に見て、中にあれば重心座標で高さを補う。面の外は NaN
     let fi = (x - t.x0) / t.cell; let fj = (y - t.y0) / t.cell;
     if !(fi >= 0.0 && fj >= 0.0 && fi <= t.nx && fj <= t.ny) { return f64::NAN; }   // 数でない座標も面の外 (TypeScript の版と同じ結果)
     let c = ((t.ny - 1.0).min(fj.floor()) * t.nx + (t.nx - 1.0).min(fi.floor())) as usize;
@@ -98,7 +98,7 @@ unsafe fn z_at(t: &Tin, x: f64, y: f64) -> f64 {
         let tr = *t.items.add(k as usize) as usize;
         let a = *t.tri.add(tr * 3) as usize * 3; let b = *t.tri.add(tr * 3 + 1) as usize * 3; let d = *t.tri.add(tr * 3 + 2) as usize * 3;
         let (x1, y1, x2, y2, x3, y3) = (*p.add(a), *p.add(a + 1), *p.add(b), *p.add(b + 1), *p.add(d), *p.add(d + 1));
-        let det = (y2 - y3) * (x1 - x3) + (x3 - x2) * (y1 - y3);
+        let det = (y2 - y3) * (x1 - x3) + (x3 - x2) * (y1 - y3);   // 重心座標 (l1・l2・l3)。どれも 0 以上 (誤差 1e-9 まで) なら三角形の中
         if det == 0.0 { continue; }
         let l1 = ((y2 - y3) * (x - x3) + (x3 - x2) * (y - y3)) / det;
         let l2 = ((y3 - y1) * (x - x3) + (x1 - x3) * (y - y3)) / det;

@@ -4,12 +4,12 @@
 // 壊れた入力: 1 つ目の走査を読んだ後なら、そこまでの絵と知らせを返す。それより前なら失敗の理由を返す。
 use crate::{bytes, set_result};
 
-const NATURAL: [u8; 80] = [
+const NATURAL: [u8; 80] = [   // ジグザグの順 → 8×8 の位置。64 から先は 63 (壊れた入力で k が 63 を越えても範囲の外を引かないための埋め)
     0, 1, 8, 16, 9, 2, 3, 10, 17, 24, 32, 25, 18, 11, 4, 5, 12, 19, 26, 33, 40, 48, 41, 34, 27, 20, 13, 6, 7, 14, 21, 28,
     35, 42, 49, 56, 57, 50, 43, 36, 29, 22, 15, 23, 30, 37, 44, 51, 58, 59, 52, 45, 38, 31, 39, 46, 53, 60, 61, 54, 47, 55, 62, 63,
     63, 63, 63, 63, 63, 63, 63, 63, 63, 63, 63, 63, 63, 63, 63, 63,
 ];
-const ARITAB: [i32; 114] = [
+const ARITAB: [i32; 114] = [   // 算術符号の確率の表 (libjpeg の jaricom.c)。値は Qe << 16 | 次の状態 (下がる) << 8 | 次の状態 (上がる)、最上位ビットは向きを替える印
     0x5a1d0181, 0x2586020e, 0x11140310, 0x80b0412, 0x3d80514, 0x1da0617, 0xe50719, 0x6f081c,
     0x36091e, 0x1a0a21, 0xd0b23, 0x60c09, 0x30d0a, 0x10d0c, 0x5a7f0f8f, 0x3f251024,
     0x2cf21126, 0x207c1227, 0x17b91328, 0x1182142a, 0xcef152b, 0x9a1162d, 0x72f172e, 0x55c1830,
@@ -27,12 +27,12 @@ const ARITAB: [i32; 114] = [
     0x59eb6ff0, 0x5a1d7171,
 ];
 
-type R<T> = Result<T, String>;
+type R<T> = Result<T, String>;   // 失敗の結果 (理由の文)
 fn bad<T>(why: &str) -> R<T> { Err(why.to_string()) }
 
 #[derive(Clone)]
-struct Huff { look: [i32; 256], maxcode: [i32; 18], valptr: [i32; 17], mincode: [i32; 17], vals: [u8; 256], max_sym: u8 }
-fn build_huff(counts: &[u8; 17], vals: [u8; 256]) -> R<Huff> {
+struct Huff { look: [i32; 256], maxcode: [i32; 18], valptr: [i32; 17], mincode: [i32; 17], vals: [u8; 256], max_sym: u8 }   // ハフマンの表 (libjpeg の jdhuff と同じ作り)。look = 先頭 8 ビットで引く早見表 (長さ << 8 | 記号、0 は 9 ビット以上)、 maxcode・valptr・mincode = 長さごとの最大の符号・記号の並びの位置・最小の符号、max_sym = 記号の最大 (DC の桁数の確かめに使う)
+fn build_huff(counts: &[u8; 17], vals: [u8; 256]) -> R<Huff> {   // DHT の数 (長さ 1〜16 ごとの符号の数) と記号から表を作る。符号が長さに入りきらない表は壊れとする
     let mut h = Huff { look: [0; 256], maxcode: [0; 18], valptr: [0; 17], mincode: [0; 17], vals, max_sym: 0 };
     let (mut code, mut k) = (0i32, 0usize);
     for l in 1..=16usize {
@@ -50,7 +50,7 @@ fn build_huff(counts: &[u8; 17], vals: [u8; 256]) -> R<Huff> {
     Ok(h)
 }
 
-fn skip_to_rst(d: &[u8], pos: usize) -> usize {
+fn skip_to_rst(d: &[u8], pos: usize) -> usize {   // pos から次のリスタートの印 (RST0〜7) の後へ進む。ほかの印の前で止まる
     let mut p = pos;
     while p + 1 < d.len() {
         if d[p] == 0xFF {
@@ -63,10 +63,10 @@ fn skip_to_rst(d: &[u8], pos: usize) -> usize {
     d.len()
 }
 
-struct Bits<'a> { d: &'a [u8], pos: usize, acc: u32, cnt: i32, marker: bool, short: bool }
+struct Bits<'a> { d: &'a [u8], pos: usize, acc: u32, cnt: i32, marker: bool, short: bool }   // ハフマン符号のビットの読み手。acc = 溜めたビット (上位から)、cnt = その数、 marker = 印 (0xFF のあとが 0 でない) に着いたので、そこから先は 0 を読む、short = データが足りなかった
 impl<'a> Bits<'a> {
     #[inline]
-    fn byte(&mut self) -> u32 {
+    fn byte(&mut self) -> u32 {   // 1 バイト読む。0xFF 0x00 は 0xFF 1 バイト、印に着いたら 0 を返し続ける
         if self.marker { return 0; }
         let p = self.pos;
         if p >= self.d.len() { self.marker = true; self.short = true; return 0; }
@@ -76,9 +76,9 @@ impl<'a> Bits<'a> {
         self.marker = true; 0
     }
     #[inline]
-    fn fill(&mut self) { while self.cnt <= 24 { self.acc = (self.acc << 8) | self.byte(); self.cnt += 8; } }
+    fn fill(&mut self) { while self.cnt <= 24 { self.acc = (self.acc << 8) | self.byte(); self.cnt += 8; } }   // 24 ビットを越えるまで溜める
     #[inline]
-    fn bits(&mut self, n: u32) -> i32 {
+    fn bits(&mut self, n: u32) -> i32 {   // n ビット読む (符号なし)
         if n == 0 { return 0; }
         if self.cnt < n as i32 { self.fill(); }
         self.cnt -= n as i32;
@@ -87,7 +87,7 @@ impl<'a> Bits<'a> {
     #[inline]
     fn bit(&mut self) -> i32 { if self.cnt < 1 { self.fill(); } self.cnt -= 1; ((self.acc >> self.cnt) & 1) as i32 }
     #[inline]
-    fn decode(&mut self, t: &Huff) -> i32 {
+    fn decode(&mut self, t: &Huff) -> i32 {   // 記号を 1 つ読む: まず早見表、無ければ 9 ビットから 1 ビットずつ長くして maxcode と比べる。16 ビットを越えたら壊れ (0 を返す)
         if self.cnt < 16 { self.fill(); }
         let e = t.look[((self.acc >> (self.cnt - 8)) & 255) as usize];
         if e != 0 { self.cnt -= e >> 8; return e & 255; }
@@ -101,21 +101,21 @@ impl<'a> Bits<'a> {
         self.cnt -= l as i32;
         t.vals[((t.valptr[l] + code - t.mincode[l]) & 255) as usize] as i32
     }
-    fn restart(&mut self) { self.acc = 0; self.cnt = 0; self.marker = false; self.pos = skip_to_rst(self.d, self.pos); }
+    fn restart(&mut self) { self.acc = 0; self.cnt = 0; self.marker = false; self.pos = skip_to_rst(self.d, self.pos); }   // リスタートの印の後から読み直す
 }
 #[inline]
-fn extend(v: i32, s: i32) -> i32 { if s != 0 && v < (1 << (s - 1)) { v - (1 << s) + 1 } else { v } }
+fn extend(v: i32, s: i32) -> i32 { if s != 0 && v < (1 << (s - 1)) { v - (1 << s) + 1 } else { v } }   // s ビットの値を符号つきにする (JPEG の差分の決まり: 上位ビットが 0 なら負)
 
-struct Arith<'a> { d: &'a [u8], pos: usize, c: i32, a: i32, ct: i32, unread: i32, marker_pos: usize, fake: bool }
+struct Arith<'a> { d: &'a [u8], pos: usize, c: i32, a: i32, ct: i32, unread: i32, marker_pos: usize, fake: bool }   // 算術符号の読み手 (libjpeg の jdarith と同じ)。c・a・ct = 符号の状態、unread = 読んでしまった印 (0 なら無い)、 marker_pos = その印の位置、fake = データの終わりの後に EOI (0xFF 0xD9) を出し続けるための切り替え
 impl<'a> Arith<'a> {
-    fn get(&mut self) -> i32 {
+    fn get(&mut self) -> i32 {   // 1 バイト読む。データが尽きたら 0xFF・0xD9 を交互に返す
         if self.pos < self.d.len() { let v = self.d[self.pos]; self.pos += 1; return v as i32; }
         self.fake = !self.fake;
         if self.fake { 0xFF } else { 0xD9 }
     }
     fn reset(&mut self) { self.c = 0; self.a = 0; self.ct = -16; }
-    fn decode(&mut self, st: &mut [u8], i: usize) -> i32 {
-        while self.a < 0x8000 {
+    fn decode(&mut self, st: &mut [u8], i: usize) -> i32 {   // st[i] の状態で 1 ビットを読む (libjpeg の arith_decode)
+        while self.a < 0x8000 {   // a が 0x8000 を下回る間は正規化する: 足りなければ 1 バイト読み足す (印の 0xFF は 0 として扱い、印を覚える)
             self.ct -= 1;
             if self.ct < 0 {
                 let mut data;
@@ -133,7 +133,7 @@ impl<'a> Arith<'a> {
             }
             self.a = self.a.wrapping_shl(1);
         }
-        let mut sv = st[i] as i32;
+        let mut sv = st[i] as i32;   // 確率の表を引き、大きい方・小さい方のどちらの区間かで値と次の状態を決める (条件つきの入れ替えも含む)
         let mut qe = ARITAB[(sv & 0x7F) as usize];
         let nl = qe & 0xFF; qe >>= 8;
         let nm = qe & 0xFF; qe >>= 8;
@@ -150,12 +150,12 @@ impl<'a> Arith<'a> {
         }
         sv >> 7
     }
-    fn restart(&mut self) {
+    fn restart(&mut self) {   // リスタート: 読んでしまった印が RST なら捨て、まだならリスタートの印の後へ進む。状態を初めに戻す
         if (0xD0..=0xD7).contains(&self.unread) { self.unread = 0; }
         else if self.unread == 0 { self.pos = skip_to_rst(self.d, self.pos); }
         self.reset();
     }
-    fn end(&self) -> usize { if self.unread != 0 { self.marker_pos } else { self.pos } }
+    fn end(&self) -> usize { if self.unread != 0 { self.marker_pos } else { self.pos } }   // 走査の終わりの位置 (読んでしまった印があればその位置)
 }
 
 /// 8 ビット以下は u8、それより上は u16 の並び (JS の Uint8Array・Uint16Array)
@@ -166,7 +166,7 @@ impl Plane {
     #[inline] fn set(&mut self, i: usize, x: i32) { match self { Plane::B(v) => v[i] = x as u8, Plane::W(v) => v[i] = x as u16 } }
 }
 
-struct Comp {
+struct Comp {   // 成分。id・h・v・tq = SOF の番号・間引き・量子化表の番号、quant = 使う量子化表 (初めの走査で決める)、 dw・dh = 成分の幅・高さ、wib・hib = その中のブロックの数、bw・bh = MCU で埋めたブロックの数、coef = 係数 (ブロックごとに 64 個)、 row_base = 流し読みのときの今の MCU の行の始め、plane = 画素、pw = 画素の 1 行の長さ、diff = 可逆の差分、dc_tbl・ac_tbl = 走査で使う表
     id: u8, h: usize, v: usize, tq: usize, quant: Option<[i32; 64]>,
     dw: usize, dh: usize, wib: usize, hib: usize, bw: usize, bh: usize,
     coef: Vec<i16>, row_base: usize, plane: Plane, pw: usize, diff: Vec<i32>, dc_tbl: usize, ac_tbl: usize,
@@ -177,13 +177,13 @@ impl Comp {
     #[inline] fn cs(&mut self, i: usize, v: i32) { if let Some(x) = self.coef.get_mut(i) { *x = v as i16; } }
 }
 
-struct Frame { prec: u32, w: usize, h: usize, comps: Vec<Comp>, max_h: usize, max_v: usize, mcus_x: usize, mcus_y: usize, progressive: bool, arith: bool, lossless: bool }
+struct Frame { prec: u32, w: usize, h: usize, comps: Vec<Comp>, max_h: usize, max_v: usize, mcus_x: usize, mcus_y: usize, progressive: bool, arith: bool, lossless: bool }   // フレーム (SOF)。mcus_x・mcus_y = MCU の数、progressive・arith・lossless = 方式
 
-const MSG: &str = "JPEG を読めませんでした (";
+const MSG: &str = "JPEG を読めませんでした (";   // 知らせの文の頭
 
-struct Out { w: usize, h: usize, nc: usize, prec: u32, maxval: i32, space: u8, data: Plane, warnings: Vec<String> }
+struct Out { w: usize, h: usize, nc: usize, prec: u32, maxval: i32, space: u8, data: Plane, warnings: Vec<String> }   // 復号の結果。maxval = 画素の最大値、space = 0 灰・1 RGB・2 CMYK
 
-fn decode(d: &[u8], max_pixels: f64) -> R<Out> {
+fn decode(d: &[u8], max_pixels: f64) -> R<Out> {   // JPEG 全体を読む: 印を順に読み、表 (DQT・DHT・DAC・DRI)・SOF・走査 (SOS) を処理する
     if d.len() < 4 || d[0] != 0xFF || d[1] != 0xD8 { return bad("JPEG の先頭の印がありません"); }
     let mut warnings: Vec<String> = Vec::new();
     let mut quant: [Option<[i32; 64]>; 4] = [None; 4];
@@ -196,7 +196,7 @@ fn decode(d: &[u8], max_pixels: f64) -> R<Out> {
     let mut p = 2usize;
     let u16at = |o: usize| -> R<usize> { if o + 1 < d.len() { Ok(((d[o] as usize) << 8) | d[o + 1] as usize) } else { bad("印の途中で終わっています") } };
 
-    loop {
+    loop {   // 印を 1 つ読んで処理する。Ok(true) で終わり (EOI か、データの終わり)
         let step: R<bool> = (|| -> R<bool> {
             while p < d.len() && d[p] != 0xFF { p += 1; }
             while p < d.len() && d[p] == 0xFF { p += 1; }
@@ -208,7 +208,7 @@ fn decode(d: &[u8], max_pixels: f64) -> R<Out> {
             if len < 2 || end > d.len() { return bad("印の長さが壊れています"); }
             p = end;
             match m {
-                0xDB => {
+                0xDB => {   // DQT: 量子化表 (8 ビットか 16 ビット、ジグザグの順) を 4 つまで
                     let mut o = seg;
                     while o < end {
                         let pq = d[o] >> 4; let tq = (d[o] & 15) as usize; o += 1;
@@ -222,7 +222,7 @@ fn decode(d: &[u8], max_pixels: f64) -> R<Out> {
                         quant[tq] = Some(q);
                     }
                 }
-                0xC4 => {
+                0xC4 => {   // DHT: ハフマンの表 (DC・AC それぞれ 4 つまで)
                     let mut o = seg;
                     while o < end {
                         let tc = d[o] >> 4; let th = (d[o] & 15) as usize; o += 1;
@@ -236,7 +236,7 @@ fn decode(d: &[u8], max_pixels: f64) -> R<Out> {
                         if tc != 0 { ac_h[th] = Some(hf); } else { dc_h[th] = Some(hf); }
                     }
                 }
-                0xCC => {
+                0xCC => {   // DAC: 算術符号の条件 (DC は L・U、AC は K)
                     let mut o = seg;
                     while o + 1 < end {
                         let tc = d[o] >> 4; let tb = (d[o] & 15) as usize; let v = d[o + 1];
@@ -248,7 +248,7 @@ fn decode(d: &[u8], max_pixels: f64) -> R<Out> {
                 0xDD => { ri = u16at(seg)?; }
                 0xE0 => { if len >= 14 && &d[seg..seg + 5] == b"JFIF\0" { jfif = true; } }
                 0xEE => { if len >= 14 && &d[seg..seg + 5] == b"Adobe" { adobe = d[seg + 11] as i32; } }
-                0xDA => {
+                0xDA => {   // SOS: 走査の見出しを確かめ、走査を読む。終わった位置から次の印を探す
                     let f = match frame.as_mut() { Some(f) => f, None => return bad("SOF の前に走査があります") };
                     // 【修正 0.1611】長さが 2 (中身なし) の走査の見出しで、ファイルの終わりの外を読んで止まっていた
                     if len < 3 { return bad("走査の見出しが壊れています"); }
@@ -270,7 +270,7 @@ fn decode(d: &[u8], max_pixels: f64) -> R<Out> {
                     if !f.arith && (f.lossless || !f.progressive || (ss == 0 && ah == 0)) {
                         for &c in &sc { if let Some(t) = &dc_h[f.comps[c].dc_tbl] { if t.max_sym > (if f.lossless { 16 } else { 15 }) { return bad("ハフマンの表が壊れています"); } } }
                     }
-                    let stream = scans == 0 && !f.progressive && !f.lossless && sc.len() == f.comps.len();
+                    let stream = scans == 0 && !f.progressive && !f.lossless && sc.len() == f.comps.len();   // 1 回の走査で全部の成分を読む順次の JPEG は、MCU の行ごとに逆 DCT して係数を捨てる (流し読み。係数の置き場が小さくて済む)
                     if scans == 0 {
                         streamed = stream;
                         let single = sc.len() == 1;
@@ -283,7 +283,7 @@ fn decode(d: &[u8], max_pixels: f64) -> R<Out> {
                     p = end_pos;
                 }
                 _ => {
-                    if (0xC0..=0xCF).contains(&m) && m != 0xC4 && m != 0xC8 && m != 0xCC {
+                    if (0xC0..=0xCF).contains(&m) && m != 0xC4 && m != 0xC8 && m != 0xCC {   // SOF: 方式・大きさ・成分を読み、成分ごとの大きさと置き場を決める (C4 = DHT、C8 = 予約、CC = DAC は SOF でない)
                         if frame.is_some() { return bad("SOF が 2 つあります"); }
                         let sof = m - 0xC0;
                         if sof == 11 { return bad("算術符号の可逆 JPEG には対応していません"); }
@@ -325,7 +325,7 @@ fn decode(d: &[u8], max_pixels: f64) -> R<Out> {
         match step {
             Ok(true) => break,
             Ok(false) => {}
-            Err(why) => {
+            Err(why) => {   // 1 つ目の走査を読んだ後の壊れは、そこまでの絵と知らせを返す。その前の壊れは失敗
                 if scans > 0 { warnings.push(format!("途中から壊れています: {}{})。", MSG, why)); break; }
                 return Err(why);
             }
@@ -333,17 +333,17 @@ fn decode(d: &[u8], max_pixels: f64) -> R<Out> {
     }
     let mut f = match frame { Some(f) => f, None => return bad("SOF がありません") };
     if scans == 0 { return bad("走査がありません"); }
-    if !f.lossless && !streamed {
+    if !f.lossless && !streamed {   // 流し読みでなければ、全部の走査を読んだ後でまとめて逆 DCT する
         let prec = f.prec;
         for c in f.comps.iter_mut() { for by in 0..c.hib { for bx in 0..c.wib { idct(c, (by * c.bw + bx) * 64, bx * 8, by * 8, prec); } } }
     }
     Ok(output(&f, jfif, adobe, warnings))
 }
 
-struct DcState { dc_stats: Vec<Option<Vec<u8>>>, ac_stats: Vec<Option<Vec<u8>>> }
+struct DcState { dc_stats: Vec<Option<Vec<u8>>>, ac_stats: Vec<Option<Vec<u8>>> }   // 算術符号の文脈の表 (表の番号ごと。DC は 64、AC は 256)
 
 #[allow(clippy::too_many_arguments)]
-fn scan_dct(d: &[u8], f: &mut Frame, sc: &[usize], ss: i32, se: i32, ah: i32, al: i32, pos: usize, stream: bool, ri: usize,
+fn scan_dct(d: &[u8], f: &mut Frame, sc: &[usize], ss: i32, se: i32, ah: i32, al: i32, pos: usize, stream: bool, ri: usize,   // DCT (順次・プログレッシブ) の走査を 1 つ読む。ハフマン符号は jdhuff・jdphuff、算術符号は jdarith と同じ。返すのは走査の終わりの位置
             dc_h: &[Option<Huff>; 4], ac_h: &[Option<Huff>; 4], arith_l: &[u8; 16], arith_u: &[u8; 16], arith_k: &[u8; 16], warnings: &mut Vec<String>) -> R<usize> {
     if f.progressive {
         if if ss == 0 { se != 0 } else { se < ss || se > 63 || sc.len() != 1 } { return bad("プログレッシブの走査の範囲が壊れています"); }
@@ -359,7 +359,7 @@ fn scan_dct(d: &[u8], f: &mut Frame, sc: &[usize], ss: i32, se: i32, ah: i32, al
     let mut dc_ctx = [0i32; 4];
     let mut fixed_bin = [113u8];
     let progressive = f.progressive;
-    let reset_stats = |start: bool, st: &mut DcState, last_dc: &mut [i32; 4], dc_ctx: &mut [i32; 4], comps: &Vec<Comp>| {
+    let reset_stats = |start: bool, st: &mut DcState, last_dc: &mut [i32; 4], dc_ctx: &mut [i32; 4], comps: &Vec<Comp>| {   // 算術符号の文脈を初めに戻す (走査の初めとリスタートの後)
         for &c in sc {
             if !progressive || (ss == 0 && ah == 0) { st.dc_stats[comps[c].dc_tbl].get_or_insert_with(|| vec![0; 64]).fill(0); }
             if !progressive || ss != 0 { st.ac_stats[comps[c].ac_tbl].get_or_insert_with(|| vec![0; 256]).fill(0); }
@@ -375,13 +375,13 @@ fn scan_dct(d: &[u8], f: &mut Frame, sc: &[usize], ss: i32, se: i32, ah: i32, al
         }
     }
     let mut ar_bad = false;
-    let p1: i32 = 1 << al; let m1: i32 = (-1i32).wrapping_shl(al as u32);
+    let p1: i32 = 1 << al; let m1: i32 = (-1i32).wrapping_shl(al as u32);   // p1・m1 = プログレッシブの精度を上げる走査で足す 1・-1 (Al ビットずらしたもの)
     let mut left = ri;
     let prec = f.prec;
     for y in 0..my {
         if stream { for &c in sc { let cc = &mut f.comps[c]; cc.row_base = if single { y } else { y * cc.v }; cc.coef.fill(0); } }
         for x in 0..mx {
-            if ri != 0 {
+            if ri != 0 {   // リスタートの間隔ごとに読み直す (DC の前の値・EOB の続く数も初めに戻す)
                 if left == 0 {
                     if let Some(h) = huff.as_mut() { h.restart(); last_dc = [0; 4]; eobrun = 0; }
                     else { ar.as_mut().unwrap().restart(); reset_stats(false, &mut st, &mut last_dc, &mut dc_ctx, &f.comps); ar_bad = false; }
@@ -389,10 +389,10 @@ fn scan_dct(d: &[u8], f: &mut Frame, sc: &[usize], ss: i32, se: i32, ah: i32, al
                 }
                 left -= 1;
             }
-            let mut do_block = |ci: usize, cidx: usize, off: usize, comps: &mut Vec<Comp>| {
+            let mut do_block = |ci: usize, cidx: usize, off: usize, comps: &mut Vec<Comp>| {   // ブロック 1 つを読む。ci = 走査の中の成分の番号、cidx = フレームの成分の番号、off = 係数の位置
                 let c = &mut comps[cidx];
                 if let Some(h) = huff.as_mut() {
-                    if !progressive {
+                    if !progressive {   // 順次: DC (前の値との差) と AC (0 の続く数 r と桁数 s。0xF0 = 0 が 16 個、0x00 = ブロックの終わり)
                         let s = h.decode(dc_h[c.dc_tbl].as_ref().unwrap());
                         let diff = if s != 0 { extend(h.bits(s as u32), s) } else { 0 };
                         last_dc[ci] = last_dc[ci].wrapping_add(diff);
@@ -405,14 +405,14 @@ fn scan_dct(d: &[u8], f: &mut Frame, sc: &[usize], ss: i32, se: i32, ah: i32, al
                             else { if r != 15 { break; } k += 15; }
                             k += 1;
                         }
-                    } else if ss == 0 {
+                    } else if ss == 0 {   // プログレッシブの DC: 初めの走査は値を Al ビットずらして置き、精度を上げる走査は 1 ビット足す
                         if ah == 0 {
                             let s = h.decode(dc_h[c.dc_tbl].as_ref().unwrap());
                             let diff = if s != 0 { extend(h.bits(s as u32), s) } else { 0 };
                             last_dc[ci] = last_dc[ci].wrapping_add(diff);
                             c.cs(off, last_dc[ci].wrapping_shl(al as u32));
                         } else if h.bit() != 0 { if let Some(v) = c.cg(off) { c.cs(off, v | p1); } }
-                    } else if ah == 0 {
+                    } else if ah == 0 {   // プログレッシブの AC の初めの走査: EOBRUN (ブロックの終わりが続く数) の間は何もしない
                         if eobrun > 0 { eobrun -= 1; return; }
                         let ac = ac_h[c.ac_tbl].as_ref().unwrap();
                         let mut k = ss;
@@ -423,7 +423,7 @@ fn scan_dct(d: &[u8], f: &mut Frame, sc: &[usize], ss: i32, se: i32, ah: i32, al
                             else { eobrun = 1 << r; if r != 0 { eobrun += h.bits(r as u32); } eobrun -= 1; break; }
                             k += 1;
                         }
-                    } else {
+                    } else {   // プログレッシブの AC の精度を上げる走査 (jdphuff の decode_mcu_AC_refine): 0 でない係数には 1 ビットずつ足し、新しい係数を置く
                         let mut k = ss;
                         let ac = ac_h[c.ac_tbl].as_ref().unwrap();
                         if eobrun == 0 {
@@ -458,9 +458,9 @@ fn scan_dct(d: &[u8], f: &mut Frame, sc: &[usize], ss: i32, se: i32, ah: i32, al
                     }
                     return;
                 }
-                let a = ar.as_mut().unwrap();
+                let a = ar.as_mut().unwrap();   // 算術符号
                 if ar_bad { return; }
-                let dc_decode = |a: &mut Arith, st: &mut DcState, dc_ctx: &mut [i32; 4], last_dc: &mut [i32; 4], tbl: usize| -> bool {
+                let dc_decode = |a: &mut Arith, st: &mut DcState, dc_ctx: &mut [i32; 4], last_dc: &mut [i32; 4], tbl: usize| -> bool {   // DC の差分を読む (jdarith の decode_mcu_DC_first と同じ文脈の選び方)
                     let s_tab = st.dc_stats[tbl].as_mut().unwrap();
                     let mut stt = dc_ctx[ci] as usize;
                     if a.decode(s_tab, stt) == 0 { dc_ctx[ci] = 0; return true; }
@@ -481,7 +481,7 @@ fn scan_dct(d: &[u8], f: &mut Frame, sc: &[usize], ss: i32, se: i32, ah: i32, al
                     last_dc[ci] = (last_dc[ci] + v) & 0xFFFF;
                     true
                 };
-                let ac_decode = |a: &mut Arith, st: &mut DcState, fixed: &mut [u8; 1], c: &mut Comp, k0: i32, k1: i32| -> bool {
+                let ac_decode = |a: &mut Arith, st: &mut DcState, fixed: &mut [u8; 1], c: &mut Comp, k0: i32, k1: i32| -> bool {   // AC を k0〜k1 まで読む (jdarith の decode_mcu_AC_first と同じ)
                     let tbl = c.ac_tbl;
                     let s_tab = st.ac_stats[tbl].as_mut().unwrap();
                     let mut k = k0;
@@ -516,7 +516,7 @@ fn scan_dct(d: &[u8], f: &mut Frame, sc: &[usize], ss: i32, se: i32, ah: i32, al
                     else if a.decode(&mut fixed_bin, 0) != 0 { if let Some(v) = c.cg(off) { c.cs(off, v | p1); } }
                 } else if ah == 0 {
                     if !ac_decode(a, &mut st, &mut fixed_bin, c, ss, se) { ar_bad = true; }
-                } else {
+                } else {   // プログレッシブの AC の精度を上げる走査 (jdarith の decode_mcu_AC_refine)。kex = 前の走査で 0 でなかった最後の位置
                     let s_tab = st.ac_stats[c.ac_tbl].as_mut().unwrap();
                     let mut kex = se;
                     while kex > 0 { if c.cg(off + NATURAL[kex as usize] as usize).unwrap_or(0) != 0 { break; } kex -= 1; }
@@ -536,7 +536,7 @@ fn scan_dct(d: &[u8], f: &mut Frame, sc: &[usize], ss: i32, se: i32, ah: i32, al
                     }
                 }
             };
-            if single {
+            if single {   // 1 成分の走査はブロックごと、複数の成分の走査は MCU ごと (成分ごとに h × v のブロック)
                 let c = sc[0]; let off = ((y - f.comps[c].row_base) * f.comps[c].bw + x) * 64;
                 do_block(0, c, off, &mut f.comps);
             } else {
@@ -549,7 +549,7 @@ fn scan_dct(d: &[u8], f: &mut Frame, sc: &[usize], ss: i32, se: i32, ah: i32, al
                 }
             }
         }
-        if stream {
+        if stream {   // 流し読み: この MCU の行の逆 DCT をすぐにする
             for &c in sc {
                 let cc = &mut f.comps[c];
                 let rows = if single { 1 } else { cc.v };
@@ -562,7 +562,7 @@ fn scan_dct(d: &[u8], f: &mut Frame, sc: &[usize], ss: i32, se: i32, ah: i32, al
 }
 
 #[allow(clippy::too_many_arguments)]
-fn scan_lossless(d: &[u8], f: &mut Frame, sc: &[usize], ss: i32, al: i32, pos: usize, ri: usize, dc_h: &[Option<Huff>; 4], warnings: &mut Vec<String>) -> R<usize> {
+fn scan_lossless(d: &[u8], f: &mut Frame, sc: &[usize], ss: i32, al: i32, pos: usize, ri: usize, dc_h: &[Option<Huff>; 4], warnings: &mut Vec<String>) -> R<usize> {   // 可逆 JPEG (SOF3) の走査を読む。差分をすべて読んでから、予測 (ss = 1〜7) で画素に戻す (jdlhuff・jdlossls と同じ)
     if !(1..=7).contains(&ss) || al >= f.prec as i32 { return bad("可逆の予測の値が壊れています"); }
     for &c in sc { if dc_h[f.comps[c].dc_tbl].is_none() { return bad("ハフマンの表がありません"); } }
     let single = sc.len() == 1;
@@ -571,7 +571,7 @@ fn scan_lossless(d: &[u8], f: &mut Frame, sc: &[usize], ss: i32, al: i32, pos: u
     let mut huff = Bits { d, pos, acc: 0, cnt: 0, marker: false, short: false };
     let mut restart_row = vec![0u8; my];
     let mut left = if ri != 0 { ri / mx } else { 0 };
-    let loss_diff = |h: &mut Bits, t: &Huff| -> i32 { let s = h.decode(t); if s == 0 { 0 } else if s == 16 { 32768 } else { extend(h.bits(s as u32), s) } };
+    let loss_diff = |h: &mut Bits, t: &Huff| -> i32 { let s = h.decode(t); if s == 0 { 0 } else if s == 16 { 32768 } else { extend(h.bits(s as u32), s) } };   // 差分を 1 つ読む (桁数 16 は 32768 で、続くビットは無い)
     for y in 0..my {
         if ri != 0 { if left == 0 { huff.restart(); restart_row[y] = 1; left = ri / mx; } left -= 1; }
         for x in 0..mx {
@@ -583,7 +583,7 @@ fn scan_lossless(d: &[u8], f: &mut Frame, sc: &[usize], ss: i32, al: i32, pos: u
         }
     }
     if huff.short { warnings.push("圧縮データが足りないか壊れています".into()); }
-    let pr = f.prec as i32; let init = 1i32 << (pr - al - 1);
+    let pr = f.prec as i32; let init = 1i32 << (pr - al - 1);   // 行の初めは上の画素、リスタートの後の行と初めの行は 1 << (精度 - Al - 1) を基にする
     for &ci in sc {
         let c = &mut f.comps[ci];
         let (w, rows_per_imcu) = (c.dw, c.v);
@@ -606,7 +606,7 @@ fn scan_lossless(d: &[u8], f: &mut Frame, sc: &[usize], ss: i32, al: i32, pos: u
                 let (mut rb, mut rc) = (prev[0], 0i32); let mut ra = (df[o] + rb) & 0xFFFF; row[0] = ra;
                 for x in 1..w {
                     rc = rb; rb = prev[x];
-                    let p = match ss { 1 => ra, 2 => rb, 3 => rc, 4 => ra + rb - rc, 5 => ra + ((rb - rc) >> 1), 6 => rb + ((ra - rc) >> 1), _ => (ra + rb) >> 1 };
+                    let p = match ss { 1 => ra, 2 => rb, 3 => rc, 4 => ra + rb - rc, 5 => ra + ((rb - rc) >> 1), 6 => rb + ((ra - rc) >> 1), _ => (ra + rb) >> 1 };   // 予測: 1 = 左、2 = 上、3 = 左上、4 = 左 + 上 - 左上、5・6 = その組み合わせ、7 = 左と上の平均
                     ra = (df[o + x] + p) & 0xFFFF; row[x] = ra;
                 }
                 let _ = rc;
@@ -618,24 +618,24 @@ fn scan_lossless(d: &[u8], f: &mut Frame, sc: &[usize], ss: i32, al: i32, pos: u
     Ok(huff.pos)
 }
 
-fn range_table(prec: u32) -> Vec<i32> {
+fn range_table(prec: u32) -> Vec<i32> {   // 範囲を切り詰める表 (jdmaster の prepare_range_limit_table と同じ形)。中央の値を足し、0〜最大値に収める
     let max = (1i32 << prec) - 1; let n = max + 1; let c = n >> 1;
     (0..4 * n).map(|i| { let s = (if i >= 2 * n { i - 4 * n } else { i }) + c; s.clamp(0, max) }).collect()
 }
 
-fn idct(c: &mut Comp, off: usize, x0: usize, y0: usize, prec: u32) {
+fn idct(c: &mut Comp, off: usize, x0: usize, y0: usize, prec: u32) {   // 逆 DCT (jidctint の jpeg_idct_islow と同じ整数の計算)。1 段目は列ごと、2 段目は行ごと。結果は範囲を切り詰めて画素に書く
     let q = *c.quant.get_or_insert([0; 64]);
     let co = &c.coef; let pw = c.pw;
     let p1: u32 = if prec > 8 { 1 } else { 2 }; const CB: u32 = 13;
     let mask = ((1i32 << prec) - 1) * 4 + 3;
-    thread_local! { static RT: std::cell::RefCell<[Option<std::rc::Rc<Vec<i32>>>; 17]> = const { std::cell::RefCell::new([const { None }; 17]) }; }
+    thread_local! { static RT: std::cell::RefCell<[Option<std::rc::Rc<Vec<i32>>>; 17]> = const { std::cell::RefCell::new([const { None }; 17]) }; }   // 範囲の表は精度ごとに 1 つ作って使い回す
     let rt = RT.with(|t| { let mut t = t.borrow_mut(); t[prec as usize].get_or_insert_with(|| std::rc::Rc::new(range_table(prec))).clone() });   // Rc の写し (表は 1 つ)
     let d1 = CB - p1; let r1 = 1i32 << (d1 - 1); let d2 = CB + p1 + 3; let r2 = 1i32 << (d2 - 1); let d3 = p1 + 3; let r3 = 1i32 << (d3 - 1);
     let mut ws = [0i32; 64];
     let m = |a: i16, b: i32| (a as i32).wrapping_mul(b);
     for col in 0..8 {
         let i = off + col;
-        if co[i + 8] == 0 && co[i + 16] == 0 && co[i + 24] == 0 && co[i + 32] == 0 && co[i + 40] == 0 && co[i + 48] == 0 && co[i + 56] == 0 {
+        if co[i + 8] == 0 && co[i + 16] == 0 && co[i + 24] == 0 && co[i + 32] == 0 && co[i + 40] == 0 && co[i + 48] == 0 && co[i + 56] == 0 {   // AC が全部 0 の列は DC だけで済ませる (libjpeg と同じ近道)
             let dc = m(co[i], q[col]).wrapping_shl(p1);
             for r in 0..8 { ws[col + 8 * r] = dc; }
             continue;
@@ -690,9 +690,9 @@ fn idct(c: &mut Comp, off: usize, x0: usize, y0: usize, prec: u32) {
     }
 }
 
-const FIX: fn(f64) -> i64 = |x| (x * 65536.0 + 0.5).floor() as i64;
+const FIX: fn(f64) -> i64 = |x| (x * 65536.0 + 0.5).floor() as i64;   // libjpeg の FIX (16 ビットの固定小数点)
 
-fn output(f: &Frame, jfif: bool, adobe: i32, warnings: Vec<String>) -> Out {
+fn output(f: &Frame, jfif: bool, adobe: i32, warnings: Vec<String>) -> Out {   // 成分を色の空間 (灰・YCbCr・RGB・CMYK・YCCK) に合わせて画素にする。色の空間は JFIF・Adobe の印・成分の番号から決める (jdapimin と同じ)
     let (w, h, prec) = (f.w, f.h, f.prec);
     let nc = f.comps.len();
     let max = (1i32 << prec) - 1; let c0 = (max + 1) >> 1;
@@ -708,7 +708,7 @@ fn output(f: &Frame, jfif: bool, adobe: i32, warnings: Vec<String>) -> Out {
     let fancy = !f.lossless;
     let mut rows: Vec<Vec<i32>> = f.comps.iter().map(|c| vec![0i32; c.pw.max(c.dw) * (f.max_h / c.h) + 2]).collect();
     let n = (max + 1) as usize;
-    let (mut crr, mut cbb, mut crg, mut cbg) = (vec![0i32; n], vec![0i32; n], vec![0i32; n], vec![0i32; n]);
+    let (mut crr, mut cbb, mut crg, mut cbg) = (vec![0i32; n], vec![0i32; n], vec![0i32; n], vec![0i32; n]);   // YCbCr → RGB の表 (jdcolor の build_ycc_rgb_table と同じ)
     if space == 1 || space == 4 {
         for i in 0..n {
             let x = i as i64 - c0 as i64;
@@ -718,7 +718,7 @@ fn output(f: &Frame, jfif: bool, adobe: i32, warnings: Vec<String>) -> Out {
             cbg[i] = (-FIX(0.34414) * x + 32768) as i32;
         }
     }
-    let lim: Vec<i32> = (0..5 * (max + 1)).map(|i| (i - 2 * (max + 1)).clamp(0, max)).collect();
+    let lim: Vec<i32> = (0..5 * (max + 1)).map(|i| (i - 2 * (max + 1)).clamp(0, max)).collect();   // 0〜最大値に切り詰める表 (2 × (最大値 + 1) だけ下駄を履かせて引く)
     let z = 2 * (max + 1);
     for y in 0..h {
         for ci in 0..nc { let c = &f.comps[ci]; up_row(c, f.max_h / c.h, f.max_v / c.v, y, &mut rows[ci], fancy); }
@@ -741,7 +741,7 @@ fn output(f: &Frame, jfif: bool, adobe: i32, warnings: Vec<String>) -> Out {
     Out { w, h, nc, prec, maxval: max, space: cs, data: out, warnings }
 }
 
-fn up_row(c: &Comp, hx: usize, vy: usize, y: usize, row: &mut [i32], fancy: bool) {
+fn up_row(c: &Comp, hx: usize, vy: usize, y: usize, row: &mut [i32], fancy: bool) {   // 成分の 1 行を間引きを戻して row に広げる。2×1・1×2・2×2 は libjpeg の fancy upsampling (三角の補間)、ほかは同じ値を並べる
     let pl = &c.plane; let pw = c.pw; let dw = c.dw;
     if hx == 1 && vy == 1 { let o = y * pw; for x in 0..dw { row[x] = pl.get(o + x); } return; }
     if hx == 2 && vy == 1 && fancy && dw > 2 {

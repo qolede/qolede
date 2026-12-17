@@ -1,7 +1,7 @@
 // 【追加 0.1193】7z 書庫 (.7z) の目次と取り出し (zesven 3.2.0)。改良計画 format-research-1206 のお勧め 3。
 // 接続は jxl と同じく C 風の関数とバイト列の受け渡しだけで、wasm-bindgen は使わない (src/common/sevenz.ts)。
-//   alloc(n) で書庫の置き場を取り、JS が書き込んで open(ptr, n) を呼ぶ。書庫は close() まで持つ。
-//   open は目次を JSON (out_ptr・out_len) で返す: [[名前, 大きさ, フォルダか, 暗号化か, 更新日時 (FILETIME の 1e4 で割ったミリ秒 or -1)], ...]
+//   alloc(n) で書庫の置き場を取り、JS が書き込んで open(n) を呼ぶ。書庫は close() まで持つ。
+//   open は目次を JSON (out_ptr・out_len) で返す: [[名前, 大きさ, フォルダか, 暗号化か, 更新日時 (FILETIME を 1970 年からのミリ秒に直したもの。無ければ -1)], ...]
 //   extract_all(each_limit, total_limit) は中身を順に取り出し、つないだバイト列を out_ptr・out_len に、
 //   区切り (目次の番号, 位置, 長さ, 理由の番号) を u32 の並びで idx_ptr・idx_len に置く。理由: 0 = 取れた、1 = 壊れている・未対応、
 //   2 = 1 件の上限を超えた、3 = 合計の上限を超えた。ソリッド書庫でも塊を 1 度だけ展開する (順に読む)。順に読めない作り (BCJ2) と
@@ -15,17 +15,17 @@ const OK: i32 = 0;
 const BROKEN: i32 = 1;
 const UNSUPPORTED: i32 = 2; // 暗号化した目次 (合言葉が要る) など
 
-static mut DATA: Vec<u8> = Vec::new();
+static mut DATA: Vec<u8> = Vec::new();   // 書庫 (JS が alloc の置き場に書いたもの)、結果のバイト列、区切りの並び、失敗の理由 (英文)
 static mut OUT: Vec<u8> = Vec::new();
 static mut IDX: Vec<u32> = Vec::new();
 static mut ERR: Vec<u8> = Vec::new();
 
-fn data() -> &'static Vec<u8> { unsafe { &*core::ptr::addr_of!(DATA) } }
+fn data() -> &'static Vec<u8> { unsafe { &*core::ptr::addr_of!(DATA) } }   // 置き場を読む・書くための近道 (呼ぶのは 1 つずつなので static で足りる)
 fn out() -> &'static mut Vec<u8> { unsafe { &mut *core::ptr::addr_of_mut!(OUT) } }
 fn idx() -> &'static mut Vec<u32> { unsafe { &mut *core::ptr::addr_of_mut!(IDX) } }
 
 #[no_mangle]
-pub extern "C" fn alloc(n: usize) -> *mut u8 {
+pub extern "C" fn alloc(n: usize) -> *mut u8 {   // n バイトの置き場を返す (前の書庫は放す)。0 は取れなかったとき
     let d = unsafe { &mut *core::ptr::addr_of_mut!(DATA) };
     *d = Vec::new();
     if d.try_reserve_exact(n).is_err() { return core::ptr::null_mut(); }
@@ -33,14 +33,14 @@ pub extern "C" fn alloc(n: usize) -> *mut u8 {
     d.as_mut_ptr()
 }
 
-fn fail(code: i32, msg: String) -> i32 {
+fn fail(code: i32, msg: String) -> i32 {   // 失敗の理由を ERR に置き (300 バイトまで)、状態の値を返す
     let e = unsafe { &mut *core::ptr::addr_of_mut!(ERR) };
     *e = msg.into_bytes();
     e.truncate(300);
     code
 }
 
-fn config() -> StreamingConfig {
+fn config() -> StreamingConfig {   // zesven の流し読みの設定
     let mut c = StreamingConfig::default();
     c.decoder_pool_capacity = None; // 1 本で順に読む (CPU の数を見ない)
     c.max_entries = 65535;
@@ -48,7 +48,7 @@ fn config() -> StreamingConfig {
     c
 }
 
-fn esc(s: &str, o: &mut String) {
+fn esc(s: &str, o: &mut String) {   // JSON の文字列に書く (" と \ と制御文字だけを逃がす)
     o.push('"');
     for ch in s.chars() {
         match ch {
@@ -61,14 +61,14 @@ fn esc(s: &str, o: &mut String) {
     o.push('"');
 }
 
-fn classify(e: &zesven::Error) -> i32 {
+fn classify(e: &zesven::Error) -> i32 {   // zesven の誤りを「合言葉が要る (対応していない)」と「壊れている」に分ける (誤りの文で見分ける)
     let s = e.to_string().to_lowercase();
     // AES-256 + SHA-256 の方式番号 06F10701 (zesven は並びを逆に 0x107f106 と書く)
     if s.contains("password") || s.contains("encrypt") || s.contains("aes") || s.contains("6f10701") || s.contains("107f106") { UNSUPPORTED } else { BROKEN }
 }
 
 #[no_mangle]
-pub extern "C" fn open(n: usize) -> i32 {
+pub extern "C" fn open(n: usize) -> i32 {   // 目次を読んで JSON にする。書庫は DATA の初めの n バイト
     let d = data();
     let n = n.min(d.len());
     let ar = match StreamingArchive::open_with_config(Cursor::new(&d[..n]), config()) {
@@ -80,7 +80,7 @@ pub extern "C" fn open(n: usize) -> i32 {
         if i > 0 { s.push(','); }
         s.push('[');
         esc(e.path.as_str(), &mut s);
-        let mt = e.modification_time.map(|t| (t / 10_000) as i64 - 11_644_473_600_000).unwrap_or(-1);
+        let mt = e.modification_time.map(|t| (t / 10_000) as i64 - 11_644_473_600_000).unwrap_or(-1);   // FILETIME (1601 年からの 100 ナノ秒) → 1970 年からのミリ秒
         s.push_str(&format!(",{},{},{},{}]", e.size, e.is_directory as u8, e.is_encrypted as u8, mt));
     }
     s.push(']');
@@ -174,7 +174,7 @@ fn bcj2_folder(d: &[u8], h: &zesven::format::parser::ArchiveHeader, fi: usize, c
 }
 
 #[no_mangle]
-pub extern "C" fn extract_all(each_limit: f64, total_limit: f64) -> i32 {
+pub extern "C" fn extract_all(each_limit: f64, total_limit: f64) -> i32 {   // 中身をすべて取り出す (頭の説明のとおり)。each_limit・total_limit は 1 件と合計のバイト数の上限
     let d = data();
     let mut ar = match StreamingArchive::open_with_config(Cursor::new(&d[..]), config()) {
         Ok(a) => a,
@@ -260,17 +260,17 @@ pub extern "C" fn extract_all(each_limit: f64, total_limit: f64) -> i32 {
 }
 
 #[no_mangle]
-pub extern "C" fn out_ptr() -> *const u8 { out().as_ptr() }
+pub extern "C" fn out_ptr() -> *const u8 { out().as_ptr() }   // 結果のバイト列の位置
 #[no_mangle]
-pub extern "C" fn out_len() -> usize { out().len() }
+pub extern "C" fn out_len() -> usize { out().len() }   // 結果のバイト数
 #[no_mangle]
-pub extern "C" fn idx_ptr() -> *const u32 { idx().as_ptr() }
+pub extern "C" fn idx_ptr() -> *const u32 { idx().as_ptr() }   // 区切り (u32 × 4 ずつ) の位置
 #[no_mangle]
-pub extern "C" fn idx_len() -> usize { idx().len() }
+pub extern "C" fn idx_len() -> usize { idx().len() }   // 区切りの u32 の数
 #[no_mangle]
-pub extern "C" fn err_ptr() -> *const u8 { unsafe { (*core::ptr::addr_of!(ERR)).as_ptr() } }
+pub extern "C" fn err_ptr() -> *const u8 { unsafe { (*core::ptr::addr_of!(ERR)).as_ptr() } }   // 失敗の理由の位置
 #[no_mangle]
-pub extern "C" fn err_len() -> usize { unsafe { (*core::ptr::addr_of!(ERR)).len() } }
+pub extern "C" fn err_len() -> usize { unsafe { (*core::ptr::addr_of!(ERR)).len() } }   // 失敗の理由のバイト数
 /// 書庫と結果を手放す
 #[no_mangle]
 pub extern "C" fn close() {

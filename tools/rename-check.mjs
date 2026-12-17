@@ -67,12 +67,14 @@ const { buf, counts } = normalizeOutput(before, rows);
 console.log(`対応表の 0.${Number(ver)} の行: ${rows.length} 行 (file ${rows.filter(r => r.kind === 'file').length}・id ${rows.filter(r => r.kind === 'id').length}・text ${rows.filter(r => r.kind === 'text').length}・move ${rows.filter(r => r.kind === 'move').length})`);
 const unused = rows.filter((r, i) => counts[i] === 0 && r.kind !== 'file' && r.kind !== 'move' && !rows.slice(0, i).some(q => q.kind === 'id' && q.from === r.from));   // 2 か所にある名前の 2 行目は、1 行目が先に置き換えている
 for (const r of unused) console.log(`  出力に出てこない行 (書き違いかもしれない): ${r.kind} ${r.from} → ${r.to}`);
+// 2 つの出力の最初に違う所の前後を出す
 const show = (label, a, b) => {
   const i = firstDiff(a, b);
   console.error(`${label}: ${i} バイト目から (大きさ 前 ${a.length} / 今 ${b.length})`);
   console.error('  前: ' + JSON.stringify(a.subarray(Math.max(0, i - 80), i + 80).toString('utf8')));
   console.error('  今: ' + JSON.stringify(b.subarray(Math.max(0, i - 80), i + 80).toString('utf8')));
 };
+// 終わる (同じで --keep が無ければ組み立てたものを消す)
 const done = (ok) => {
   if (ok && !args.includes('--keep')) fs.rmSync(work, { recursive: true, force: true });
   else console.error(`組み立てたものは ${path.relative(root, work)}/ にある`);

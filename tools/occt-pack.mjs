@@ -27,6 +27,7 @@ if (!/^var occtimportjs = /m.test(glue)) throw new Error('occt-import-js.js に 
 const wasm = fs.readFileSync(path.join(pkg, 'dist', 'occt-import-js.wasm'));
 const out = path.join(srcDir, 'vendor', 'occt');
 fs.mkdirSync(out, { recursive: true });
+// gzip + base64 にして src/vendor/occt に置く
 const pack = (name, buf) => {
   const gz = zlib.gzipSync(buf, { level: 9 });
   fs.writeFileSync(path.join(out, name), gz.toString('base64') + '\n');
@@ -35,6 +36,7 @@ const pack = (name, buf) => {
 pack('occt-import-js.glue.gz.b64.txt', Buffer.from(glue));
 pack('occt-import-js.wasm.gz.b64.txt', wasm);
 
+// 注釈 (<!-- -->) の中に入れるので、注釈を閉じる・開く並びを崩す
 const safe = (s) => s.replaceAll('\r\n', '\n').replaceAll('-->', '-- >').replaceAll('<!--', '< !--');
 const lic1 = safe(fs.readFileSync(path.join(pkg, 'dist', 'license.occt.txt'), 'utf8'));
 const lic2 = safe(fs.readFileSync(path.join(pkg, 'dist', 'license.occt-import-js.txt'), 'utf8'));

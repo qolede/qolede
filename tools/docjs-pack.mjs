@@ -42,6 +42,7 @@ const gz = zlib.gzipSync(bytes, { level: 9 });
 fs.writeFileSync(path.join(out, 'docjs.mjs.gz.b64.txt'), gz.toString('base64') + '\n');
 console.log('docjs/docjs.mjs.gz.b64.txt: ' + bytes.length.toLocaleString() + ' → gzip ' + gz.length.toLocaleString() + ' バイト');
 
+// 注釈 (<!-- -->) の中に入れるので、注釈を閉じる・開く並びを崩す
 const safe = (s) => s.replaceAll('-->', '-- >').replaceAll('<!--', '< !--');
 const license = safe(text(path.join(pkg, 'LICENSE')));
 fs.writeFileSync(path.join(srcDir, 'html', '23-docjs-note.html'), `    <!-- =================================================================================================

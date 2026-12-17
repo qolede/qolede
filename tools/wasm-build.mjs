@@ -15,17 +15,17 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { root, srcDir } from './assemble.mjs';
 
-// 【変更 0.1018】jxl (JPEG XL の復号) を足した。jxl だけは HTML の埋め込みでなく、jxl-jxr.ts が ?raw で読む src/vendor/jxl に置く
+// 【変更 0.1018】jxl (JPEG XL の復号) を足した。kernels 以外は src/vendor/<名前> に置き、読む所が ?pack で読む (0.1810 までは ?raw)
 const MODULES = [
   // 【削除 0.1491】inflate (TypeScript の cad-engine/inflate-raw.ts にした)。【削除 0.1631】sha256 (0.898〜0.1630、packs/qd-sha256-pack.b64)。kernels に入れた
   { name: 'jxl', pack: 'jxl/jxl.wasm.gz.b64.txt', simd: true },
-  { name: 'sevenz', pack: 'sevenz/sevenz.wasm.gz.b64.txt' },   // 【追加 0.1193】7z 書庫 (zesven)。common/sevenz.ts が ?raw で読む
-  { name: 'mpeg1', pack: 'mpeg1/mpeg1.wasm.gz.b64.txt' },
-  { name: 'xdw', pack: 'xdw/xdw.wasm.gz.b64.txt' },   // 【追加 0.2662】DocuWorks の文書 (ezpzfile-xdw の ezpzxdw-core、MIT)。formats/xdw/xdw-read.ts が ?raw で読む   // 【追加 0.1713】MPEG-1 の動画 (pl_mpeg、C を clang で組む)。formats/media/mpeg1.ts が ?raw で読む
-  { name: 'mpeg2', pack: 'mpeg2/mpeg2.wasm.gz.b64.txt' },
+  { name: 'sevenz', pack: 'sevenz/sevenz.wasm.gz.b64.txt' },   // 【追加 0.1193】7z 書庫 (zesven)。common/sevenz.ts が ?pack で読む (0.1810 までは ?raw)
+  { name: 'mpeg1', pack: 'mpeg1/mpeg1.wasm.gz.b64.txt' },   // 【追加 0.1713】MPEG-1 の動画 (pl_mpeg、C を clang で組む)。formats/media/mpeg1.ts が ?pack で読む (0.1810 までは ?raw)
+  { name: 'xdw', pack: 'xdw/xdw.wasm.gz.b64.txt' },   // 【追加 0.2662】DocuWorks の文書 (ezpzfile-xdw の ezpzxdw-core、MIT)。formats/xdw/xdw-read.ts が ?pack で読む (0.1810 までは ?raw)
+  { name: 'mpeg2', pack: 'mpeg2/mpeg2.wasm.gz.b64.txt' },   // 【追加 0.3461】MPEG-2 の動画 (libmpeg2・pl_mpeg の音、C を clang で組む)。formats/media/mpeg2.ts が ?pack で読む
   // 【追加 0.4842】RAR 書庫 (libarchive 3.8.11 の RAR・RAR5 の読み取り、BSD-2-Clause)。Rust を使わず、C を wasi-sdk の clang で組む (下の buildC)。
   // common/rar.ts が ?pack で読む
-  { name: 'rar', pack: 'rar/rar.wasm.gz.b64.txt', c: true },   // 【追加 0.3461】MPEG-2 の動画 (libmpeg2・pl_mpeg の音、C を clang で組む)。formats/media/mpeg2.ts が ?pack で読む
+  { name: 'rar', pack: 'rar/rar.wasm.gz.b64.txt', c: true },
   // 【追加 0.1591】計算の芯 (展開・照合値など)。呼ぶ所が同期なので gzip にせず base64 だけにする (new WebAssembly.Module で同期に組み立てる)。
   // 【変更 0.1601】HTML に 1 回だけ埋め込む (src/manifest.json、id="qd-kernels-pack")。0.1600 までは common/kernels.ts が ?raw で読んでいた
   { name: 'kernels', pack: 'kernels/kernels.wasm.b64.txt', raw: true },

@@ -11,6 +11,7 @@ import { root } from './assemble.mjs';
 const [base, ...dirs] = process.argv.slice(2);
 if (!base || !dirs.length) { console.error('使い方: node tools/dxf-compare.mjs <基準の repo> <見本のフォルダ> ...'); process.exit(2); }
 
+// repo の src/cad-engine を Node 用に束ねて読み込む (基準と今を別の一時フォルダに)
 async function bundle(repo, name) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'qd-dxf-' + name + '-'));
   const entry = path.join(dir, 'entry.ts');
@@ -22,6 +23,7 @@ const A = await bundle(base, 'base'), B = await bundle(root, 'new');
 const files = [];
 const walk = d => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else if (/\.dxf$/i.test(e.name)) files.push(p); } };
 dirs.forEach(walk);
+// 図面全体と読み飛ばしの記録を JSON の文字にする (数でない値は文字にして比べられるように)。例外は ERR と理由
 const snap = async (M, buf, name) => {
   M.ParseWarn.reset();
   try {
@@ -37,6 +39,7 @@ for (const f of files) {
   const x = await snap(A, buf, path.basename(f)), y = await snap(B, buf, path.basename(f));
   if (x.startsWith('ERR')) errors++;
   if (x === y) { same++; continue; }
+  // 最初に違う位置を探し、その前後を出す
   let i = 0;
   while (i < x.length && x[i] === y[i]) i++;
   diff.push(f);

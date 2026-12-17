@@ -13,6 +13,7 @@ const [file, flag] = process.argv.slice(2);
 const css = fs.readFileSync(file, 'utf8');
 const root = postcss.parse(css);
 
+// プロパティの系統 (先頭の語。ベンダー接頭辞は外し、上下左右・inset はまとめて inset、gap の仲間は gap)
 const fam = (p) => {
   if (p.startsWith('--')) return p;
   const q = p.replace(/^-(webkit|moz|ms|o)-/, '');
@@ -21,7 +22,9 @@ const fam = (p) => {
   if (q === 'gap' || q === 'row-gap' || q === 'column-gap') return 'gap';
   return first;
 };
+// 規則の文脈 (囲む @media などを順に並べた文字)
 const ctxOf = (node) => { const c = []; for (let p = node.parent; p && p.type !== 'root'; p = p.parent) c.unshift(p.type === 'atrule' ? '@' + p.name + ' ' + p.params : '?'); return c.join(' | '); };
+// @keyframes の中か
 const inKeyframes = (node) => { for (let p = node.parent; p && p.type !== 'root'; p = p.parent) if (p.type === 'atrule' && /keyframes$/.test(p.name)) return true; return false; };
 
 const rules = [];

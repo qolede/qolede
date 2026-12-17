@@ -19,6 +19,7 @@ if (base && !fs.existsSync(path.join(base, 'results.json'))) { console.error('�
 
 const node = process.execPath;
 const results = [];
+// 1 つの確かめを走らせ、judge で通ったかを決めて results に残す
 function run(name, cmd, cmdArgs, judge) {
   const t0 = Date.now();
   console.log('\n== ' + name);
@@ -29,6 +30,7 @@ function run(name, cmd, cmdArgs, judge) {
   results.push({ name, ok: res.ok, note: res.note || '', sec: ((Date.now() - t0) / 1000).toFixed(0) });
   return res.ok;
 }
+// 出力の最後の n 行
 const tail = (s, n) => s.trimEnd().split('\n').slice(-n).join('\n');
 
 run('型の検査 (typecheck)', node, ['tools/typecheck.mjs'], (code, out) => {

@@ -3,7 +3,7 @@
 // 壊れたデータでの止まり方 (行の途中まで・表に無い符号) も同じ。CCITT は行ごとの変化点の並びを返し、絵を作るのは JS。
 use crate::{bytes, set_result};
 
-const WHITE_TERM: [(u16, &str); 64] = [(0, "00110101"), (1, "000111"), (2, "0111"), (3, "1000"), (4, "1011"), (5, "1100"), (6, "1110"), (7, "1111"), (8, "10011"), (9, "10100"), (10, "00111"), (11, "01000"), (12, "001000"), (13, "000011"), (14, "110100"), (15, "110101"), (16, "101010"), (17, "101011"), (18, "0100111"), (19, "0001100"), (20, "0001000"), (21, "0010111"), (22, "0000011"), (23, "0000100"), (24, "0101000"), (25, "0101011"), (26, "0010011"), (27, "0100100"), (28, "0011000"), (29, "00000010"), (30, "00000011"), (31, "00011010"), (32, "00011011"), (33, "00010010"), (34, "00010011"), (35, "00010100"), (36, "00010101"), (37, "00010110"), (38, "00010111"), (39, "00101000"), (40, "00101001"), (41, "00101010"), (42, "00101011"), (43, "00101100"), (44, "00101101"), (45, "00000100"), (46, "00000101"), (47, "00001010"), (48, "00001011"), (49, "01010010"), (50, "01010011"), (51, "01010100"), (52, "01010101"), (53, "00100100"), (54, "00100101"), (55, "01011000"), (56, "01011001"), (57, "01011010"), (58, "01011011"), (59, "01001010"), (60, "01001011"), (61, "00110010"), (62, "00110011"), (63, "00110100")];
+const WHITE_TERM: [(u16, &str); 64] = [(0, "00110101"), (1, "000111"), (2, "0111"), (3, "1000"), (4, "1011"), (5, "1100"), (6, "1110"), (7, "1111"), (8, "10011"), (9, "10100"), (10, "00111"), (11, "01000"), (12, "001000"), (13, "000011"), (14, "110100"), (15, "110101"), (16, "101010"), (17, "101011"), (18, "0100111"), (19, "0001100"), (20, "0001000"), (21, "0010111"), (22, "0000011"), (23, "0000100"), (24, "0101000"), (25, "0101011"), (26, "0010011"), (27, "0100100"), (28, "0011000"), (29, "00000010"), (30, "00000011"), (31, "00011010"), (32, "00011011"), (33, "00010010"), (34, "00010011"), (35, "00010100"), (36, "00010101"), (37, "00010110"), (38, "00010111"), (39, "00101000"), (40, "00101001"), (41, "00101010"), (42, "00101011"), (43, "00101100"), (44, "00101101"), (45, "00000100"), (46, "00000101"), (47, "00001010"), (48, "00001011"), (49, "01010010"), (50, "01010011"), (51, "01010100"), (52, "01010101"), (53, "00100100"), (54, "00100101"), (55, "01011000"), (56, "01011001"), (57, "01011010"), (58, "01011011"), (59, "01001010"), (60, "01001011"), (61, "00110010"), (62, "00110011"), (63, "00110100")];   // ITU-T T.4 の符号の表 (白・黒の終端符号 0〜63、白・黒の組立符号 64〜1728、白黒共通の延長組立符号 1792〜2560)。(長さ, 符号のビット)
 const WHITE_MAKEUP: [(u16, &str); 27] = [(64, "11011"), (128, "10010"), (192, "010111"), (256, "0110111"), (320, "00110110"), (384, "00110111"), (448, "01100100"), (512, "01100101"), (576, "01101000"), (640, "01100111"), (704, "011001100"), (768, "011001101"), (832, "011010010"), (896, "011010011"), (960, "011010100"), (1024, "011010101"), (1088, "011010110"), (1152, "011010111"), (1216, "011011000"), (1280, "011011001"), (1344, "011011010"), (1408, "011011011"), (1472, "010011000"), (1536, "010011001"), (1600, "010011010"), (1664, "011000"), (1728, "010011011")];
 const BLACK_TERM: [(u16, &str); 64] = [(0, "0000110111"), (1, "010"), (2, "11"), (3, "10"), (4, "011"), (5, "0011"), (6, "0010"), (7, "00011"), (8, "000101"), (9, "000100"), (10, "0000100"), (11, "0000101"), (12, "0000111"), (13, "00000100"), (14, "00000111"), (15, "000011000"), (16, "0000010111"), (17, "0000011000"), (18, "0000001000"), (19, "00001100111"), (20, "00001101000"), (21, "00001101100"), (22, "00000110111"), (23, "00000101000"), (24, "00000010111"), (25, "00000011000"), (26, "000011001010"), (27, "000011001011"), (28, "000011001100"), (29, "000011001101"), (30, "000001101000"), (31, "000001101001"), (32, "000001101010"), (33, "000001101011"), (34, "000011010010"), (35, "000011010011"), (36, "000011010100"), (37, "000011010101"), (38, "000011010110"), (39, "000011010111"), (40, "000001101100"), (41, "000001101101"), (42, "000011011010"), (43, "000011011011"), (44, "000001010100"), (45, "000001010101"), (46, "000001010110"), (47, "000001010111"), (48, "000001100100"), (49, "000001100101"), (50, "000001010010"), (51, "000001010011"), (52, "000000100100"), (53, "000000110111"), (54, "000000111000"), (55, "000000100111"), (56, "000000101000"), (57, "000001011000"), (58, "000001011001"), (59, "000000101011"), (60, "000000101100"), (61, "000001011010"), (62, "000001100110"), (63, "000001100111")];
 const BLACK_MAKEUP: [(u16, &str); 27] = [(64, "0000001111"), (128, "000011001000"), (192, "000011001001"), (256, "000001011011"), (320, "000000110011"), (384, "000000110100"), (448, "000000110101"), (512, "0000001101100"), (576, "0000001101101"), (640, "0000001001010"), (704, "0000001001011"), (768, "0000001001100"), (832, "0000001001101"), (896, "0000001110010"), (960, "0000001110011"), (1024, "0000001110100"), (1088, "0000001110101"), (1152, "0000001110110"), (1216, "0000001110111"), (1280, "0000001010010"), (1344, "0000001010011"), (1408, "0000001010100"), (1472, "0000001010101"), (1536, "0000001011010"), (1600, "0000001011011"), (1664, "0000001100100"), (1728, "0000001100101")];
@@ -11,18 +11,18 @@ const EXT_MAKEUP: [(u16, &str); 13] = [(1792, "00000001000"), (1856, "0000000110
 
 /// 長さ別の引き表 (長さ 2〜14: 符号値 → 長さ。無ければ -1)
 struct Table { by_len: Vec<Vec<i32>> }
-fn build(lists: &[&[(u16, &str)]]) -> Table {
+fn build(lists: &[&[(u16, &str)]]) -> Table {   // 符号の表を長さ別の引き表にする
     let mut by_len: Vec<Vec<i32>> = (0..15).map(|l| vec![-1; 1usize << l]).collect();
     for list in lists { for &(run, bits) in list.iter() { let v = bits.bytes().fold(0usize, |a, c| a * 2 + (c - b'0') as usize); by_len[bits.len()][v] = run as i32; } }
     Table { by_len }
 }
 
-struct Br<'a> { d: &'a [u8], pos: i64, len: i64 }
+struct Br<'a> { d: &'a [u8], pos: i64, len: i64 }   // ビットの読み手 (上位ビットから読む)。pos = ビットの位置、len = 全体のビット数。終わりを越えた所は 0 として読む
 impl<'a> Br<'a> {
     #[inline]
-    fn byte(&self, i: i64) -> u32 { if i >= 0 && (i as usize) < self.d.len() { self.d[i as usize] as u32 } else { 0 } }
+    fn byte(&self, i: i64) -> u32 { if i >= 0 && (i as usize) < self.d.len() { self.d[i as usize] as u32 } else { 0 } }   // i バイト目 (範囲の外は 0)
     #[inline]
-    fn peek(&self, n: u32) -> u32 {
+    fn peek(&self, n: u32) -> u32 {   // 先の n ビットを見る (進めない)。17 ビットまでは 3 バイトをまとめて読み、それより長いときは 1 ビットずつ
         let p = self.pos;
         if n <= 17 && p >= 0 {
             let b = p >> 3;
@@ -42,7 +42,7 @@ impl<'a> Br<'a> {
     #[inline] fn align(&mut self) { self.pos = (self.pos + 7) & !7; }
 }
 
-fn read_run(br: &mut Br, t: &Table) -> i64 {
+fn read_run(br: &mut Br, t: &Table) -> i64 {   // 白または黒の長さを 1 つ読む: 組立符号 (64 以上) が続く間は足し、終端符号 (64 未満) で終わる。 短い符号から順に表を引く。表に無い符号なら、それまでの合計 (無ければ -1) を返す
     let mut total: i64 = 0;
     for _ in 0..64 {
         let (mut found, mut flen) = (-1i32, 0u32);
@@ -60,7 +60,7 @@ fn read_run(br: &mut Br, t: &Table) -> i64 {
     total
 }
 
-fn read_uncompressed(br: &mut Br, width: i64, pos: &mut i64, color: &mut u32, ch: &mut Vec<i64>) -> bool {
+fn read_uncompressed(br: &mut Br, width: i64, pos: &mut i64, color: &mut u32, ch: &mut Vec<i64>) -> bool {   // 非圧縮モード (T.4 の拡張): 1 の前の 0 の数 z で、z ≦ 4 は白 z 個と黒 1 個、z = 5 は白 5 個、 z ≧ 6 は白 z - 6 個で抜け、次の 1 ビットが続きの色。色が変わった所を変化点として ch に足す
     let put = |c: u32, pos: &mut i64, color: &mut u32, ch: &mut Vec<i64>| {
         if *pos >= width { return; }
         if c != *color { ch.push(*pos); *color = c; }
@@ -84,7 +84,7 @@ fn read_uncompressed(br: &mut Br, width: i64, pos: &mut i64, color: &mut u32, ch
     false
 }
 
-fn decode_1d(br: &mut Br, width: i64, ch: &mut Vec<i64>, w: &Table, b: &Table) -> bool {
+fn decode_1d(br: &mut Br, width: i64, ch: &mut Vec<i64>, w: &Table, b: &Table) -> bool {   // 1 次元の行 (MH・G3 の 1 次元): 白と黒の長さが交互に続く。000000001111 は非圧縮モードへ入る印
     let (mut pos, mut color) = (0i64, 0u32);
     while pos < width {
         if br.peek(12) == 15 {
@@ -102,9 +102,9 @@ fn decode_1d(br: &mut Br, width: i64, ch: &mut Vec<i64>, w: &Table, b: &Table) -
     true
 }
 
-fn decode_2d(br: &mut Br, width: i64, rf: &[i64], ch: &mut Vec<i64>, w: &Table, b: &Table) -> bool {
+fn decode_2d(br: &mut Br, width: i64, rf: &[i64], ch: &mut Vec<i64>, w: &Table, b: &Table) -> bool {   // 2 次元の行 (G3 の 2 次元・G4): 前の行 rf の変化点 b1・b2 を基に読む。符号は 1 = 垂直 0、001 = 水平 (長さ 2 つ)、0001 = パス、011・000011・0000011 = 右へ 1〜3、010・000010・0000010 = 左へ 1〜3、0000001111 = 非圧縮モード
     let (mut a0, mut color, mut i) = (-1i64, 0u32, 0usize);
-    while a0 < width {
+    while a0 < width {   // a0 = 今の位置 (行の初めは -1)。b1 = a0 より右で、今の色と反対の色に変わる前の行の変化点、b2 = その次
         while i > 0 && rf[i - 1] > a0 { i -= 1; }
         while i < rf.len() && rf[i] <= a0 { i += 1; }
         if (i & 1) as u32 != color { i += 1; }
@@ -140,7 +140,7 @@ fn decode_2d(br: &mut Br, width: i64, rf: &[i64], ch: &mut Vec<i64>, w: &Table, 
     true
 }
 
-fn skip_eol(br: &mut Br) -> bool {
+fn skip_eol(br: &mut Br) -> bool {   // 行の終わりの印 EOL (000000000001) と、その前の埋めの 0 を読み飛ばす。読み飛ばしたかを返す
     let mut skipped = false;
     for _ in 0..64 {
         if br.eof() { return skipped; }
@@ -160,7 +160,7 @@ pub unsafe extern "C" fn ccitt(data: *const u8, len: usize, width: i32, height: 
     let d = bytes(data, len);
     let mut br = Br { d, pos: 0, len: d.len() as i64 * 8 };
     let width = width as i64;
-    let mut rf: Vec<i64> = vec![width, width];
+    let mut rf: Vec<i64> = vec![width, width];   // 前の行の変化点 (初めの行は全部白なので、幅だけ)
     let g3_2d = mode == 3 && (t4options & 1) != 0;
     let mut out: Vec<i32> = Vec::new();
     let mut rows = 0;
@@ -168,7 +168,7 @@ pub unsafe extern "C" fn ccitt(data: *const u8, len: usize, width: i32, height: 
         if br.eof() { break; }
         let mut ch: Vec<i64> = Vec::new();
         let ok;
-        if mode == 2 { br.align(); ok = decode_1d(&mut br, width, &mut ch, &wt, &bt); }
+        if mode == 2 { br.align(); ok = decode_1d(&mut br, width, &mut ch, &wt, &bt); }   // MH は行ごとにバイトの境目から始まる。G3 は行の前の EOL を飛ばし、2 次元の印 (T4Options の 1 ビット目) があれば 1 ビットで 1 次元・2 次元を見分ける
         else if mode == 3 {
             skip_eol(&mut br);
             let row2d = if g3_2d { br.read(1) == 0 } else { false };
@@ -177,11 +177,11 @@ pub unsafe extern "C" fn ccitt(data: *const u8, len: usize, width: i32, height: 
             if byte_align != 0 { br.align(); }
             ok = decode_2d(&mut br, width, &rf, &mut ch, &wt, &bt);
         }
-        if !ok && ch.is_empty() { break; }
+        if !ok && ch.is_empty() { break; }   // 1 つも読めない行で止める (途中まで読めた行は返す)
         out.push(ch.len() as i32);
         for &c in &ch { out.push(c as i32); }
         rows += 1;
-        ch.push(width); ch.push(width);
+        ch.push(width); ch.push(width);   // 次の行の 2 次元で b1・b2 を探すため、終わりに幅を 2 つ足して前の行にする
         rf = ch;
     }
     let mut v: Vec<u8> = Vec::with_capacity(out.len() * 4);
@@ -196,7 +196,7 @@ pub unsafe extern "C" fn lzw(data: *const u8, len: usize, expected: usize, compa
     let u8s = bytes(data, len);
     let mut out = vec![0u8; expected];
     let mut o = 0usize;
-    let mut prefix = [0i32; 4096]; let mut suffix = [0u8; 4096]; let mut first = [0u8; 4096]; let mut length = [0i32; 4096];
+    let mut prefix = [0i32; 4096]; let mut suffix = [0u8; 4096]; let mut first = [0u8; 4096]; let mut length = [0i32; 4096];   // 辞書: prefix = 前の項目 (-1 は 1 文字)、suffix = 最後の文字、first = 最初の文字、length = 長さ。0〜255 は 1 文字、256 = 消去、257 = 終わり
     for i in 0..256 { prefix[i] = -1; suffix[i] = i as u8; first[i] = i as u8; length[i] = 1; }
     let mut dict_len = 258usize;
     let (mut bit_len, mut bit_pos) = (9u32, 0usize);
@@ -205,7 +205,7 @@ pub unsafe extern "C" fn lzw(data: *const u8, len: usize, expected: usize, compa
     let at = |i: usize| -> u32 { if i < u8s.len() { u8s[i] as u32 } else { 0 } };
     let compat = compat != 0;
     for _ in 0..guard {
-        let code = if bit_pos + bit_len as usize > total { 257 } else {
+        let code = if bit_pos + bit_len as usize > total { 257 } else {   // 符号を bit_len ビット読む。TIFF 5 の形は上位ビットから、古い形 (compat) は下位ビットから。読み切ったら終わり (257) とする
             let b = bit_pos >> 3;
             let v = if compat { ((at(b) | (at(b + 1) << 8) | (at(b + 2) << 16)) >> (bit_pos & 7)) & ((1 << bit_len) - 1) }
                 else { (((at(b) << 16) | (at(b + 1) << 8) | at(b + 2)) >> (24 - (bit_pos & 7) as u32 - bit_len)) & ((1 << bit_len) - 1) };
@@ -214,7 +214,7 @@ pub unsafe extern "C" fn lzw(data: *const u8, len: usize, expected: usize, compa
         };
         if code == 257 { break; }
         if code == 256 { dict_len = 258; bit_len = 9; prev = -1; continue; }
-        let entry;
+        let entry;   // 辞書にある符号はそのまま、まだ無い符号 (= 次に足す項目) は「前の項目 + 前の項目の最初の文字」
         if code < dict_len { entry = code; }
         else if prev >= 0 {
             if dict_len >= 4096 { break; }
@@ -223,15 +223,15 @@ pub unsafe extern "C" fn lzw(data: *const u8, len: usize, expected: usize, compa
             entry = dict_len;
         } else { break; }
         let l = length[entry] as usize;
-        let mut k = entry as i32; let mut a = o as i64 + l as i64 - 1;
+        let mut k = entry as i32; let mut a = o as i64 + l as i64 - 1;   // 項目を後ろの文字からたどり、出力の o からの位置に書く (expected を越える分は捨てる)
         while k >= 0 { if (a as usize) < expected && a >= 0 { out[a as usize] = suffix[k as usize]; } k = prefix[k as usize]; a -= 1; }
         o = expected.min(o + l);
-        if prev >= 0 && dict_len < 4096 {
+        if prev >= 0 && dict_len < 4096 {   // 前の項目 + 今の項目の最初の文字を辞書に足す
             if entry != dict_len { let p = prev as usize; prefix[dict_len] = prev; suffix[dict_len] = first[entry]; first[dict_len] = first[p]; length[dict_len] = length[p] + 1; }
             dict_len += 1;
         }
         prev = entry as i32;
-        let early = if compat { 0 } else { 1 };
+        let early = if compat { 0 } else { 1 };   // 符号の幅を 9 → 10 → 11 → 12 ビットに広げる。TIFF 5 の形は 1 つ早く広げる (libtiff と同じ)
         if dict_len + early >= 512 && bit_len == 9 { bit_len = 10; }
         else if dict_len + early >= 1024 && bit_len == 10 { bit_len = 11; }
         else if dict_len + early >= 2048 && bit_len == 11 { bit_len = 12; }

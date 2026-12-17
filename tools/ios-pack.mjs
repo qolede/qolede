@@ -18,6 +18,7 @@ if (ver !== IFCOPENSHELL.version) throw new Error(IFCOPENSHELL.name + ' の版�
 const W = path.join(pkg, 'wasm');
 const glue = fs.readFileSync(path.join(W, 'ifcopenshell_wasm.mjs'));
 iosGlueSource(glue.toString('utf8'));   // 置き換え先が 1 つずつあるか (無ければ例外で止まる)
+// 差し込みの部品の名前 → ファイル名 (置き場は ios.<名前>.gz.b64.txt。src/app/formats/ifc/ifc-reserve.ts が読む)
 export const IOS_PLUGINS = {
   'schema-ifc2x3': 'ifcopenshell_parse_schema_ifc2x3.wasm', 'schema-ifc4': 'ifcopenshell_parse_schema_ifc4.wasm', 'schema-ifc4x3_add2': 'ifcopenshell_parse_schema_ifc4x3_add2.wasm',
   'mapping-ifc2x3': 'ifcopenshell_geometry_mapping_ifc2x3.wasm', 'mapping-ifc4': 'ifcopenshell_geometry_mapping_ifc4.wasm', 'mapping-ifc4x3_add2': 'ifcopenshell_geometry_mapping_ifc4x3_add2.wasm',
@@ -26,6 +27,7 @@ export const IOS_PLUGINS = {
 const out = path.join(srcDir, 'vendor', 'ios');
 fs.mkdirSync(out, { recursive: true });
 const shas = [];
+// gzip + base64 にして src/vendor/ios に置き、注釈に書く大きさとハッシュを覚える
 const pack = (name, buf, shown) => {
   const gz = zlib.gzipSync(buf, { level: 9 });
   fs.writeFileSync(path.join(out, name), gz.toString('base64') + '\n');
@@ -37,6 +39,7 @@ pack('ios.api.gz.b64.txt', fs.readFileSync(path.join(W, 'ifcopenshell_api.mjs'))
 pack('ios.wasm.gz.b64.txt', fs.readFileSync(path.join(W, 'ifcopenshell_wasm.wasm')), 'wasm/ifcopenshell_wasm.wasm');
 for (const [k, f] of Object.entries(IOS_PLUGINS)) pack('ios.' + k + '.gz.b64.txt', fs.readFileSync(path.join(W, 'plugins', f)), 'wasm/plugins/' + f);
 
+// 注釈 (<!-- -->) の中に入れるので、注釈を閉じる・開く並びを崩す
 const safe = (s) => s.replaceAll('\r\n', '\n').replaceAll('-->', '-- >').replaceAll('<!--', '< !--');
 const lic = (f) => safe(fs.readFileSync(path.join(root, 'tools', 'licenses', f), 'utf8'));
 fs.writeFileSync(path.join(srcDir, 'html', '23-ifcopenshell-note.html'), `    <!-- =================================================================================================

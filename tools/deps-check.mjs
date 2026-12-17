@@ -11,6 +11,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { root, srcDir } from './assemble.mjs';
 
+// 決まりの例外と回り込みの基準の置き場、src/ からの相対パス (/ 区切り)
 const BASELINE = path.join(root, 'tools', 'deps-baseline.json');
 const rel = (p) => path.relative(srcDir, p).split(path.sep).join('/');
 
@@ -25,6 +26,7 @@ const RULES = [
   { name: '状態 (base/app-state・base/file-rec) は、画面の部品を読まない', from: /^app\/base\/(app-state|file-rec)\.ts$/, to: /^app\/(?!base\/(prelude|app-state|file-rec|read-log)\.ts$)/ },   // 【変更 0.998】置き場が base/ になった (0.997 までは 00-prelude と 02- の 3 つ)
 ];
 
+// src/ の .ts を集める (vendor と .d.ts は除く)
 function walk(dir, out = []) {
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
     const p = path.join(dir, e.name);
@@ -51,6 +53,7 @@ export function importsOf(text, file) {
   return out;
 }
 
+// src/ の全部の .ts の import の向きの表 (ファイル → import 先の並び)
 export function graph() {
   const files = walk(srcDir).sort();
   const g = new Map();
@@ -76,6 +79,7 @@ export function cycleEdges(g) {
   return edges.sort();
 }
 
+// 決まり (RULES) に反する import の一覧
 export function ruleViolations(g) {
   const out = [];
   for (const [v, ws] of g) for (const w of ws) for (const r of RULES) if (r.from.test(v) && r.to.test(w)) out.push(r.name + ': ' + v + ' -> ' + w);

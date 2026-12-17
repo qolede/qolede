@@ -14,6 +14,7 @@ const targets = new Set(process.argv.slice(2).filter(a => a !== '--args').map(f 
 const cfg = ts.parseJsonConfigFileContent(ts.readConfigFile(path.join(root, 'tsconfig.json'), ts.sys.readFile).config, ts.sys, root);
 const program = ts.createProgram(cfg.fileNames, { ...cfg.options, strictNullChecks: true, noEmit: true });
 const checker = program.getTypeChecker();
+// 「null・undefined かもしれない」の指摘の番号と、ページの部品を引く関数の名前
 const CODES = new Set([2531, 2532, 2533, 18047, 18048, 18049]);
 const LOOKUP = /^(getElementById|querySelector|closest|getContext)$/;
 

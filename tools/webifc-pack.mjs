@@ -31,6 +31,7 @@ const geokernel = api.slice(gkFrom, gkEnd + gkTail.length) + '\n';
 const wasm = fs.readFileSync(path.join(pkg, 'web-ifc.wasm'));
 const out = path.join(srcDir, 'vendor', 'webifc');
 fs.mkdirSync(out, { recursive: true });
+// gzip + base64 にして src/vendor/webifc に置く
 const pack = (name, buf) => {
   const gz = zlib.gzipSync(buf, { level: 9 });
   fs.writeFileSync(path.join(out, name), gz.toString('base64') + '\n');

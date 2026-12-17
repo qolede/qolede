@@ -18,10 +18,10 @@ mod jpeg;
 mod jwc;
 mod sha256;   // 【追加 0.1631】0.1630 までは別の部品 rust/sha256
 
-pub(crate) static mut RESULT: Vec<u8> = Vec::new();
-pub(crate) static mut CONSUMED: usize = 0;
+pub(crate) static mut RESULT: Vec<u8> = Vec::new();   // 計算の結果を JS に渡す置き場。result_ptr・result_len で読み、result_clear で放す (呼ぶのは 1 つずつなので 1 つで足りる)
+pub(crate) static mut CONSUMED: usize = 0;   // 展開で使った入力のバイト数 (inflate_raw などが置き、consumed() で読む)
 
-pub(crate) fn set_result(v: Vec<u8>) { unsafe { RESULT = v; } }
+pub(crate) fn set_result(v: Vec<u8>) { unsafe { RESULT = v; } }   // 結果を置き場に入れる (前の結果は放す)
 
 /// n バイトの受け皿 (JS が書き込む)
 #[no_mangle]
@@ -40,18 +40,18 @@ pub extern "C" fn alloc8(n: usize) -> *mut u8 {
     p
 }
 #[no_mangle]
-pub unsafe extern "C" fn free8(p: *mut u8, n: usize) { drop(Vec::from_raw_parts(p as *mut u64, 0, n.div_ceil(8).max(1))); }
+pub unsafe extern "C" fn free8(p: *mut u8, n: usize) { drop(Vec::from_raw_parts(p as *mut u64, 0, n.div_ceil(8).max(1))); }   // alloc8 でもらった受け皿を放す (n は alloc8 に渡したのと同じバイト数)
 /// alloc でもらった受け皿を放す
 #[no_mangle]
 pub unsafe extern "C" fn free(p: *mut u8, n: usize) { drop(Vec::from_raw_parts(p, 0, n.max(1))); }
 
 #[no_mangle]
-pub extern "C" fn result_ptr() -> *const u8 { unsafe { (*std::ptr::addr_of!(RESULT)).as_ptr() } }
+pub extern "C" fn result_ptr() -> *const u8 { unsafe { (*std::ptr::addr_of!(RESULT)).as_ptr() } }   // 結果の先頭の位置
 #[no_mangle]
-pub extern "C" fn result_len() -> usize { unsafe { (*std::ptr::addr_of!(RESULT)).len() } }
+pub extern "C" fn result_len() -> usize { unsafe { (*std::ptr::addr_of!(RESULT)).len() } }   // 結果のバイト数
 #[no_mangle]
-pub extern "C" fn result_clear() { unsafe { RESULT = Vec::new(); } }
+pub extern "C" fn result_clear() { unsafe { RESULT = Vec::new(); } }   // 結果を放す (JS が写し終えたら呼ぶ)
 #[no_mangle]
-pub extern "C" fn consumed() -> usize { unsafe { CONSUMED } }
+pub extern "C" fn consumed() -> usize { unsafe { CONSUMED } }   // 展開で使った入力のバイト数を返す
 
-pub(crate) unsafe fn bytes<'a>(p: *const u8, n: usize) -> &'a [u8] { if n == 0 { &[] } else { std::slice::from_raw_parts(p, n) } }
+pub(crate) unsafe fn bytes<'a>(p: *const u8, n: usize) -> &'a [u8] { if n == 0 { &[] } else { std::slice::from_raw_parts(p, n) } }   // JS から渡された位置と長さを Rust の切れ端にする (長さ 0 は位置が何でも空)

@@ -21,6 +21,7 @@ if (ver === '0000') { console.error('usage: node tools/rename-apply.mjs <版 0NN
 
 const rows = readRenames(root, ver).filter(r => r.kind === 'file');
 if (!rows.length) { console.error(`docs/renames.tsv に 0.${Number(ver)} の file の行が無い`); process.exit(1); }
+// git を走らせて出力を返す。tracked = git が知っているファイルの道筋
 const git = (...a) => execFileSync('git', a, { cwd: root, encoding: 'utf8' });
 const tracked = git('ls-files', '-z').split('\0').filter(Boolean);
 const have = new Set(tracked);
@@ -35,6 +36,7 @@ for (const r of rows) {
 }
 if (!moves.size) { console.log('当てる行はありません'); process.exit(0); }
 
+// import を書き換えるファイル、道筋の文字を書き換えるファイル、書き換えないファイル
 const CODE = /\.(ts|mts|js|mjs|cjs)$/;
 const TEXT = /\.(ts|mts|js|mjs|cjs|json|md|html|css|py)$/;   // 【変更 0.1001】py (試験の見本を作る台本) も
 const skip = (f) => f.startsWith('docs/changes/') || f === 'docs/releases.txt' || f === 'docs/renames.tsv' ||
@@ -81,6 +83,7 @@ for (const [nf, { text }] of outputs) fs.writeFileSync(path.join(root, nf), text
 const olds = [...moves.keys()].map(f => path.posix.basename(f).replace(/\.[a-z]+$/, '')).filter(o => /[a-z]/i.test(o));
 // 【追加 0.998】2 か所にある名前は、動かさなかった方のフォルダー (office-core の 00-prelude など) の中の行・その道筋を書いた行は出さない
 const otherDirs = new Map(olds.map(o => [o, tracked.filter(f => f.startsWith('src/') && !moves.has(f) && stem(f) === o).map(f => path.posix.dirname(f))]));
+// 名前 o が、動かさなかった方のフォルダーの同じ名前を指しているか (そのファイルの中か、その道筋を書いた行)
 const otherSide = (o, f, l) => otherDirs.get(o).some(d => f.startsWith(d + '/') || l.includes(d.slice(4) + '/' + o));
 const now = git('ls-files', '-z').split('\0').filter(f => f && !skip(f) && TEXT.test(f));
 const left = [];

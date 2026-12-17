@@ -13,6 +13,7 @@ const NAME = process.argv[2] || 'jxl';
 const WHAT = { jxl: 'JPEG XL の復号', sevenz: '7z 書庫の展開', xdw: 'DocuWorks の文書の読み取り' }[NAME];   // 【変更 0.2662】xdw
 if (!WHAT) { console.error('部品の名前が違います: ' + NAME); process.exit(1); }
 
+// rust/ で cargo を走らせて出力を返す (失敗したら止まる)
 const run = (cmd, args) => {
   const r = spawnSync(cmd, args, { cwd: path.join(root, 'rust'), encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, shell: false });
   if (r.status !== 0) { console.error(cmd + ' が通りませんでした: ' + (r.stderr || r.error)); process.exit(1); }

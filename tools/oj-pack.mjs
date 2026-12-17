@@ -23,6 +23,7 @@ if (/new Function|\beval\(/.test(glue0)) throw new Error('接続の JS が eval�
 const glue = glue0.replace(/\s*$/, '\n') + 'export default OpenJPEGWASM;\n';
 const sha = (b) => crypto.createHash('sha256').update(b).digest('hex');
 
+// gzip + base64 にして src/vendor/oj に置く
 const pack = (name, buf) => {
   const out = path.join(srcDir, 'vendor', 'oj');
   fs.mkdirSync(out, { recursive: true });
@@ -33,6 +34,7 @@ const pack = (name, buf) => {
 pack('oj.glue.gz.b64.txt', Buffer.from(glue));
 pack('oj.wasm.gz.b64.txt', wasm);
 
+// 注釈 (<!-- -->) の中に入れるので、注釈を閉じる・開く並びを崩す
 const safe = (s) => s.replaceAll('-->', '-- >').replaceAll('<!--', '< !--').trim() + '\n';
 const lic = (n) => safe(text(path.join(root, 'tools', 'licenses', n)));
 fs.writeFileSync(path.join(srcDir, 'html', '23-openjpeg-note.html'), `    <!-- =================================================================================================

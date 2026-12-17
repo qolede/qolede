@@ -6,24 +6,24 @@
 // 鍵の作り方 (PBKDF2)・HMAC は今までどおり JS の WebCrypto。
 use crate::{bytes, set_result};
 
-fn crc_table() -> [u32; 256] {
+fn crc_table() -> [u32; 256] {   // CRC-32 の表 (鍵の更新に使う)
     let mut t = [0u32; 256];
     for n in 0..256u32 { let mut c = n; for _ in 0..8 { c = if c & 1 != 0 { 0xedb8_8320 ^ (c >> 1) } else { c >> 1 }; } t[n as usize] = c; }
     t
 }
 
-struct Zc { k: [u32; 3], t: [u32; 256] }
+struct Zc { k: [u32; 3], t: [u32; 256] }   // ZipCrypto の状態: 鍵 3 つと CRC-32 の表
 impl Zc {
     #[inline]
     fn crc(&self, c: u32, b: u32) -> u32 { self.t[((c ^ b) & 0xff) as usize] ^ (c >> 8) }
     #[inline]
-    fn update(&mut self, b: u32) {
+    fn update(&mut self, b: u32) {   // 1 バイト (解いた後の値) で鍵を進める
         self.k[0] = self.crc(self.k[0], b);
         self.k[1] = self.k[1].wrapping_add(self.k[0] & 0xff).wrapping_mul(134_775_813).wrapping_add(1);
         self.k[2] = self.crc(self.k[2], self.k[1] >> 24);
     }
     #[inline]
-    fn stream(&self) -> u32 { let t = (self.k[2] | 2) & 0xffff; (t.wrapping_mul(t ^ 1) >> 8) & 0xff }
+    fn stream(&self) -> u32 { let t = (self.k[2] | 2) & 0xffff; (t.wrapping_mul(t ^ 1) >> 8) & 0xff }   // 鍵から次の 1 バイトの鍵の流れを作る
 }
 
 /// ZipCrypto で解く。check0・check1 は頭の 12 バイトの最後の値の候補 (無ければ -1)。
@@ -32,11 +32,11 @@ impl Zc {
 pub unsafe extern "C" fn zipcrypto_decrypt(data: *const u8, len: usize, pw: *const u8, pw_len: usize, check0: i32, check1: i32) -> i32 {
     let (d, p) = (bytes(data, len), bytes(pw, pw_len));
     if d.len() < 12 { return 2; }
-    let mut z = Zc { k: [0x1234_5678, 0x2345_6789, 0x3456_7890], t: crc_table() };
+    let mut z = Zc { k: [0x1234_5678, 0x2345_6789, 0x3456_7890], t: crc_table() };   // 鍵の初めの値 (APPNOTE の決まり) に合言葉を 1 文字ずつ入れる
     for &b in p { z.update(b as u32); }
     let mut out = Vec::with_capacity(d.len() - 12);
     let mut last = 0u32;
-    for (i, &x) in d.iter().enumerate() {
+    for (i, &x) in d.iter().enumerate() {   // 頭の 12 バイトも解き、最後のバイトが確かめの値 (CRC か時刻の上位バイト) と合うかで合言葉を見分ける
         let c = x as u32 ^ z.stream();
         z.update(c);
         if i < 12 { last = c; } else { out.push(c as u8); }
@@ -46,10 +46,10 @@ pub unsafe extern "C" fn zipcrypto_decrypt(data: *const u8, len: usize, pw: *con
     0
 }
 
-struct Aes { sbox: [u8; 256], t: [[u32; 256]; 4], w: Vec<u32> }
+struct Aes { sbox: [u8; 256], t: [[u32; 256]; 4], w: Vec<u32> }   // AES の暗号化だけ (CTR なので復号は使わない)。sbox = S 箱、t = 1 回分をまとめた T 表 4 つ、w = 回ごとの鍵
 impl Aes {
     fn new(key: &[u8]) -> Aes {
-        let (mut pow, mut log) = ([0u8; 256], [0u8; 256]);
+        let (mut pow, mut log) = ([0u8; 256], [0u8; 256]);   // GF(2^8) の累乗と対数の表 (生成元 3) から S 箱を作る: 逆数を取り、アフィン変換をして 0x63 を足す
         let mut x: u32 = 1;
         for i in 0..255 { pow[i] = x as u8; log[x as usize] = i as u8; x ^= (x << 1) ^ (if x & 0x80 != 0 { 0x11b } else { 0 }); x &= 0xff; }
         let mut sbox = [0u8; 256];
@@ -59,13 +59,13 @@ impl Aes {
             sbox[i] = (s & 0xff) as u8;
         }
         let x2 = |v: u32| ((v << 1) ^ (if v & 0x80 != 0 { 0x11b } else { 0 })) & 0xff;
-        let mut t = [[0u32; 256]; 4];
+        let mut t = [[0u32; 256]; 4];   // T 表: S 箱の値に MixColumns の係数 (2・1・1・3) を掛けた 4 バイト。残りの 3 つは 1 バイトずつ回したもの
         for i in 0..256 {
             let s = sbox[i] as u32; let s2 = x2(s); let s3 = s2 ^ s;
             let v = (s2 << 24) | (s << 16) | (s << 8) | s3;
             t[0][i] = v; t[1][i] = v.rotate_right(8); t[2][i] = v.rotate_right(16); t[3][i] = v.rotate_right(24);
         }
-        let nk = key.len() / 4; let nr = nk + 6;
+        let nk = key.len() / 4; let nr = nk + 6;   // 鍵の広げ方 (FIPS-197 5.2)。nk = 鍵の 4 バイトの数、nr = 回の数 (10・12・14)
         let mut w = vec![0u32; 4 * (nr + 1)];
         for i in 0..nk { w[i] = u32::from_be_bytes([key[4 * i], key[4 * i + 1], key[4 * i + 2], key[4 * i + 3]]); }
         let sb = |v: u32| sbox[v as usize & 0xff] as u32;
@@ -82,7 +82,7 @@ impl Aes {
         }
         Aes { sbox, t, w }
     }
-    fn encrypt(&self, inp: &[u8; 16], out: &mut [u8; 16]) {
+    fn encrypt(&self, inp: &[u8; 16], out: &mut [u8; 16]) {   // 16 バイトを 1 ブロック暗号化する: 初めに鍵を足し、nr - 1 回は T 表で、最後の回は S 箱だけ (MixColumns なし)
         let (w, t, sbox) = (&self.w, &self.t, &self.sbox);
         let nr = w.len() / 4 - 1;
         let rd = |i: usize| u32::from_be_bytes([inp[i], inp[i + 1], inp[i + 2], inp[i + 3]]);
