@@ -28,6 +28,7 @@ import { FormatError, UserError } from '../../../src/common/errors';
 import { JWC_RECORDS, JWC_TEXT_BYTES, JWC_TEXT_POOL_BYTES } from '../../../src/common/limits';
 import { Bounds2D, CadColor, CadDocument, CadEntity, CadHeader, CadLayer, CadLine, CadPoint, CadText, EntityProperties, PaperLayout, Point2D } from '../../../src/cad-engine/model';
 import { JwwReader } from '../../../src/cad-engine/jww';
+import { checkSkips } from '../../../src/cad-engine/jwc';   // 【追加 0.6211】
 
 const FAMILY = 'jw_cad(c)data';
 const FIXED_SIGNATURE = 'jw_cad(c)data.......a.f.m...............';
@@ -265,6 +266,8 @@ export const JwcReader = {
     const b = new Bytes(u8);
     const out: JwcRecord[] = [];
     const lay = (v: number): Layer => ({ group: v >> 4, layer: v & 15 });
+    // 【追加 0.6211】線色が 1〜9 の外の記録は飛ばした印にする (rust/kernels/src/jwc.rs の skip_bad_color と同じ。凍結した 0.1599 からの変更)
+    const skipBad = (at: number) => { const v = b.u8at(at, 'entity.pen_color'); if (v >= 1 && v <= 9) return false; out.push({ kind: 'skip', at, color: v } as unknown as JwcRecord); return true; };
     const color = (v: number, at: number) => { if (!(v >= 1 && v <= 9)) throw unsupported(at, 'entity.pen_color', '知らない線色の番号 ' + v); };
     const stroke = (at: number): Stroke => {
       b.need(at, 6, 'entity.attributes');
@@ -283,11 +286,13 @@ export const JwcReader = {
     for (const t of h.temps) out.push({ kind: 'temp', x: t.x, y: t.y, layer: { group: t.group, layer: t.layer } });
     for (let i = 0; i < h.counts.lines; i++) {
       const at = h.linesAt + i * 22;
+      if (skipBad(at + 17)) continue;
       const [x1, y1] = xy(at, 'line.start'), [x2, y2] = xy(at + 8, 'line.end');
       out.push({ kind: 'line', x1, y1, x2, y2, stroke: stroke(at + 16) });
     }
     for (let i = 0; i < h.counts.arcs; i++) {
       const at = h.arcsAt + i * 32;
+      if (skipBad(at + 27)) continue;
       const [cx, cy] = xy(at, 'arc.center');
       const r = b.f32(at + 8, 'arc.radius');
       if (!(r > 0)) throw invalid(at + 8, 'arc.radius', '半径が正でない');
@@ -311,17 +316,19 @@ export const JwcReader = {
       if (n < 0) throw invalid(sAt, 'text.content', '終わりの NUL が無い');
       // 基線は文字の長さなので、空の文字は長さ 0 の基線。実物にあり、何も描かない。片方だけは説明が付かない
       const zero = x1 === x2 && y1 === y2;
-      if (zero && n > 0) throw unsupported(at, 'text.baseline', '長さ 0 の基線に文字がある');
+      // 【変更 0.6211】長さ 0 の基線に文字があるものも読む
       if (!zero && n === 0) throw unsupported(sAt, 'text.content', '空の文字に基線がある');
       out.push({ kind: 'text', x1, y1, x2, y2, layer: lay(b.u8at(at + 21, 'text.layer')), preset, content: b.cp932(sAt, n, 'text.content'), bytes: n });
     }
     for (let i = 0; i < h.counts.points; i++) {
       const at = h.pointsAt + i * 12;
+      if (skipBad(at + 9)) continue;
       const [x, y] = xy(at, 'point.position');
       b.need(at + 8, 4, 'point.attributes');
       color(u8[at + 9], at + 9);
       out.push({ kind: 'point', x, y, layer: lay(u8[at + 8]), color: u8[at + 9], flags: b.u16(at + 10, 'point.flags') });
     }
+    checkSkips(out as never);   // 【追加 0.6211】
     return out;
   },
   // -------------------------------------------------------------------------------------------------

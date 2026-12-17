@@ -30,7 +30,7 @@
 import { FormatError, UserError } from '../common/errors';
 import { JWC_RECORDS, JWC_TEXT_BYTES, JWC_TEXT_POOL_BYTES } from '../common/limits';
 import { takeResult, withKernels } from '../common/kernels';
-import { Bounds2D, CadColor, CadDocument, CadEntity, CadHeader, CadLayer, CadLine, CadPoint, CadText, EntityProperties, PaperLayout, Point2D } from './model';
+import { Bounds2D, CadColor, CadDocument, CadEntity, CadHeader, CadLayer, CadLine, CadPoint, CadText, EntityProperties, PaperLayout, ParseWarn, Point2D } from './model';
 import { JwwReader } from './jww';
 
 const FAMILY = 'jw_cad(c)data';
@@ -62,7 +62,8 @@ export type JwcRecord =
   | { kind: 'line'; x1: number; y1: number; x2: number; y2: number; stroke: Stroke }
   | { kind: 'arc'; cx: number; cy: number; r: number; flatness: number; start: number; end: number; tilt: number; full: boolean; stroke: Stroke }
   | { kind: 'text'; x1: number; y1: number; x2: number; y2: number; layer: Layer; preset: number; content: string; bytes: number }
-  | { kind: 'point'; x: number; y: number; layer: Layer; color: number; flags: number };
+  | { kind: 'point'; x: number; y: number; layer: Layer; color: number; flags: number }
+  | { kind: 'skip'; at: number; color: number };   // 【追加 0.6211】線色が 1〜9 の外で飛ばした記録 (at = 線色のバイトの位置)
 /** 用紙の mm に直した図形 (ezjww の normalize_jwc_document の paper_millimeters と同じ値。角度は度) */
 export type JwcShape =
   | { kind: 'line' | 'point' | 'temp' | 'text' | 'arc'; group: number; layer: number; color: number; style: number } & (
@@ -111,6 +112,15 @@ function readKernel(u8: Uint8Array, stage: 0 | 1): { h: JwcHeader; v: Float64Arr
   return { h, v, at };
 }
 
+/**
+ * 【追加 0.6211】線色が 1〜9 の外の記録は、1 つ 2 つなら壊れた記録として飛ばす (作者の見本: 座標もでたらめな記録が 1 つだけあった)。
+ *   多いときは作りの違う JWC なので、0.6171 までどおり読めないことにする (最初のものの位置で)
+ */
+export function checkSkips(out: { kind: string; at?: number; color?: number }[]) {
+  const bad = out.filter(r => r.kind === 'skip');
+  if (bad.length > Math.max(8, (out.length - bad.length) / 100)) throw unsupported(bad[0].at!, 'entity.pen_color', '知らない線色の番号 ' + bad[0].color);
+}
+
 export const JwcReader = {
   /** 先頭が "jw_cad(c)data" か (読める作りかどうかは問わない) */
   isJwc(u8: Uint8Array) {
@@ -141,11 +151,15 @@ export const JwcReader = {
       } else if (kind === 3) {
         const x1 = next(), y1 = next(), x2 = next(), y2 = next(), group = next(), layer = next(), preset = next(), sAt = next(), n = next();
         out.push({ kind: 'text', x1, y1, x2, y2, layer: { group, layer }, preset, content: sjis.decode(u8.subarray(sAt, sAt + n)), bytes: n });
+      } else if (kind === 5) {
+        const sAt = next(), color = next();
+        out.push({ kind: 'skip', at: sAt, color });
       } else {
         const x = next(), y = next(), group = next(), layer = next(), color = next(), flags = next();
         out.push({ kind: 'point', x, y, layer: { group, layer }, color, flags });
       }
     }
+    checkSkips(out);
     return out;
   },
   // -------------------------------------------------------------------------------------------------
@@ -159,6 +173,7 @@ export const JwcReader = {
     const px = (x: number) => x * k - W / 2, py = (y: number) => y * k - H / 2;
     const out: JwcShape[] = [];
     for (const r of records) {
+      if (r.kind === 'skip') { ParseWarn.skip('JWC ' + r.at + ' バイト目', new Error('線色の番号が ' + r.color + ' の壊れた記録を描かない')); continue; }   // 【追加 0.6211】
       if (r.kind === 'line') {
         out.push({ kind: 'line', group: r.stroke.group, layer: r.stroke.layer, color: r.stroke.color, style: jwcStyle(r.stroke.style), x1: px(r.x1), y1: py(r.y1), x2: px(r.x2), y2: py(r.y2) });
       } else if (r.kind === 'arc') {
@@ -173,7 +188,8 @@ export const JwcReader = {
         if (r.preset === 0) {
           // 自由な大きさ: 文字ごとの大きさは無い。基線は字の幅の合計 (半角は全角の半分) なので、幅は 基線の長さ × 2 ÷ バイト数。
           // 高さは表の 0 番の縦横の比、無ければ幅と同じ。間隔は 0
-          const w = 2 * Math.hypot(x2 - x1, y2 - y1) / r.bytes;
+          // 【変更 0.6211】長さ 0 の基線 (0.6211 から読む) は幅が出ないので、大きさが 0 の表と同じ 2.0 mm にする
+          const w = 2 * Math.hypot(x2 - x1, y2 - y1) / r.bytes || 2;
           sizeX = w; sizeY = w * (p.width && p.height ? p.height / p.width : 1); spacing = 0;
         } else {
           // 大きさが 0 の表は 2.0 mm にする (ezjww と同じ)
