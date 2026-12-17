@@ -410,6 +410,7 @@ export const DmReader = {
     return { meta, ents, layerOf };
   },
 
+  // DM のバイト列を読み、図形と画層 (分類ごと) と図郭の枠・図郭名をまとめた図面にする
   parse(buffer: ArrayBuffer, _fileName?: string): CadDocument {
     const u8 = new Uint8Array(buffer);
     if (!looksLikeDm(u8)) throw new FormatError('数値地形図データ (DM) のインデックス (I) か図郭 (M) のレコードで始まっていません');

@@ -19,6 +19,7 @@ export function readDwgCmc(r: DwgBitReader, T: () => string, v: number): { index
 
 /** 埋め込まれた複数行の文字 (R2018 の複数行の属性。仕様書 20.4.4 の「MTEXT の欄を図形の種類 (Entmode) から」) */
 export interface DwgEmbeddedMtext { ins: DwgPoint3; xdir: DwgPoint3; width: number; height: number; attachment: number; text: string; }
+// R2018 の複数行の属性に埋め込んだ MTEXT の欄を読む (図形の共通の欄を読み飛ばしてから、挿入点・向き・幅・高さ・揃え・文字)
 export function readDwgEmbeddedMtext(r: DwgBitReader, T: () => string): DwgEmbeddedMtext {
   // 図形の共通の部分 (データの流れの分だけ。ハンドルはハンドルの流れ)
   r.readBB();                  // 種類 (entmode)
@@ -89,6 +90,7 @@ export interface DwgMLeader {
 const MAX = 5000;
 const count = (n: number) => { if (!(n >= 0 && n <= MAX)) throw new RangeError('MULTILEADER の数が正しくありません: ' + n); return n; };
 
+// MULTILEADER (マルチ引出線) の中身を読む: 引出線の根と線の並び、内容 (文字か ブロック)、矢印・折れの大きさなどのスタイルの値
 export function readDwgMLeader(r: DwgBitReader, T: () => string, v: number): DwgMLeader {
   if (v >= 24) r.readBS();   // 版 (2)
   // 引出線の根 (20.4.86)。根の始めの 2 つの B は「最後の点がある」「折れの向きがある」(仕様書は「内容が有効」「不明」と書き、

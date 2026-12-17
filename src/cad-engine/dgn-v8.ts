@@ -255,6 +255,7 @@ function fmtDimValue(v: number) {
   return isFinite(v) ? String(Number(v.toFixed(4))) : '';
 }
 
+// DGN V8 のモデル 1 つの要素を図形にする (要素の型ごとの関数。共有セル・塗りの穴・隠した要素の扱いを持つ)
 class ModelReader {
   out: CadEntity[] = [];
   skipped = { shared: 0, dim: 0, hidden: 0, tags: 0 };
@@ -458,6 +459,7 @@ class ModelReader {
     for (let i = 0; i < n; i++) pts.push(this.pt(d, 0x70 + i * w));
     return pts;
   }
+  // 要素 1 つを型ごとに図形にする。objs・i は前後の要素 (セルの部品・塗りの穴を見る) のため
   element(o: V8Obj, objs: V8Obj[], i: number) {
     const b = o.bytes;
     // 【追加 0.1114】セルの部品でない要素が来たら、塗りの的を外す (穴はそのセルの塗った形だけを抜く)
@@ -617,6 +619,7 @@ function dropInfiniteLines(ents: CadEntity[]) {
   return kept;
 }
 
+// DGN V8 (複合文書) を読む: 名前の頁からレベルの表と共有セルの定義を集め、モデルごとに要素を ModelReader で図形にして 1 枚ずつのシートにする
 class DgnV8Reader {
   static parse(buffer: ArrayBuffer) {
     const cf = readCompound(new Uint8Array(buffer));

@@ -42,6 +42,7 @@ export function dczThumbnail(u8: Uint8Array): { width: number; height: number; r
  *  幅・高さの double 2 つが続く)、上位 16 ビットが 1 なら縦置き。DynaCAD の縮小画像はこの用紙の範囲を描いたもの。
  *  クラウドの見本 72 個では 0〜4・14 だけが出た (縦置きは 2 個)。分からなければ null */
 const PAPER_MM: [number, number][] = [[1189, 841], [841, 594], [594, 420], [420, 297], [297, 210], [210, 148]];
+// DynaCAD の図面の中の縮小画像の後ろに書かれた用紙の大きさ (mm、縦置きなら幅と高さを入れ替える)。読み方は 1 つ上の注釈
 export function dczPaper(u8: Uint8Array): { width: number; height: number } | null {
   const d = findDib(u8);
   if (!d || d.end + 20 > u8.length) return null;

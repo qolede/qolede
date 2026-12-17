@@ -184,6 +184,7 @@ export function parseMtext(raw: string, decode: (s: string) => string = s => s, 
   flush();
   return paras;
 }
+// 段落の書式 \p…; (字下げ・左右の余白・揃え・タブの位置) を読み、前の段落の書式に重ねる
 function parsePara(e: string, old: MtParaProps): MtParaProps {
   const p: MtParaProps = { ...old, tabs: old.tabs.slice() };
   let k = 0;

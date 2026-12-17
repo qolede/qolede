@@ -22,6 +22,7 @@ export function cadCurvePoints(p: Xy[]): Xy[] {
 
 /** 【追加 0.586】中心 c、t=0 の方向 u、t=90° の方向 v の楕円 (start・sweep は度の媒介変数) を図形にする。DWF も使う */
 export interface CadEllipseGeom { c: Xy; ux: number; uy: number; vx: number; vy: number; start: number; sweep: number; }
+// 楕円を点の並びにする。全周を 128 等分する細かさで、開きの角に比べた数 (最少 4) の区間に分ける
 export function cadEllipsePoints(g: CadEllipseGeom) {
   const n = Math.max(4, Math.ceil(Math.abs(g.sweep) / 360 * 128)), pts: Xy[] = [];
   for (let i = 0; i <= n; i++) {
@@ -30,6 +31,7 @@ export function cadEllipsePoints(g: CadEllipseGeom) {
   }
   return pts;
 }
+// 楕円の形を図形にする: 2 つの軸が直交して長さが等しければ円・円弧、直交する全周なら楕円、それ以外 (楕円弧・斜めに潰れた楕円) は折れ線
 export function cadEllipseEntity(g: CadEllipseGeom, props: EntityProperties): CadEntity | null {
   const lu = Math.hypot(g.ux, g.uy), lv = Math.hypot(g.vx, g.vy), dot = g.ux * g.vx + g.uy * g.vy, det = g.ux * g.vy - g.uy * g.vx;
   const big = Math.max(lu, lv), full = Math.abs(g.sweep) >= 360 - 1e-9;

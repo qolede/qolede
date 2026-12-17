@@ -11,6 +11,7 @@
 type Plain = Record<string, unknown>;
 const PRIM = new Set(['string', 'number', 'boolean', 'undefined']);
 
+// 色 (aciIndex・r・g・b の 4 つだけを持つ素のもの) なら同じ色をまとめる鍵を返す。ほかの形なら null
 function colorKey(c: unknown): string | null {
   if (!c || typeof c !== 'object') return null;
   const o = c as Plain;

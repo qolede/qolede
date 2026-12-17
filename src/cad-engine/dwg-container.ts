@@ -7,6 +7,7 @@ import { DwgDecompressor } from './dwg-bits';
 import { DwgHelpers } from './dwg-helpers';
 import { ParseWarn } from './model';
 
+// R2004 からの DWG の器 (隠した頭・ページの表・区画の表・圧縮したページ) を読み、区画のバイト列を取り出す
 export class DwgR2004Container extends BaseDwgParser {
   declare fileBuffer: DataView<any>;
   declare data: Uint8Array<any>;

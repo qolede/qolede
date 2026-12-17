@@ -75,6 +75,7 @@ class R12Bytes {
   text() { const n = this.u16(); const b = this.bytes(n); const z = b.indexOf(0); return this.str(z < 0 ? b : b.subarray(0, z)); }
 }
 
+// R12 までの古い DWG (R1〜R11/R12) を読み、DXF の群コードの並びに直して DxfReader に渡す
 export class DwgR12Reader {
   u8: Uint8Array;
   dv: DataView;
@@ -124,6 +125,7 @@ export class DwgR12Reader {
 
   u32(at: number) { return this.dv.getUint32(at, true); }
 
+  // 頭の変数と表 (画層・文字スタイル・線種・ブロック) を読み、図形の節とブロックの節の図形を DXF の群コードにする
   read() {
     const n = this.u8.length;
     if (n < 0x100) throw new RangeError('R12 の DWG の頭が短い');

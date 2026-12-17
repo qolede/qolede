@@ -57,6 +57,7 @@ export class Builder {   // 【変更 0.812】試験から使うので export
   entities: CadEntity[] = [];
   layerNames = new Set<string>();
   cache = new Map<string, EntityProperties>();
+  // 画層・色・線の模様・太さの組の図形の属性 (同じ組は使い回す)。色が無ければ背景の反対の色 (ACI 7)
   props(layer: string, color: number[] | null, pattern: string, weightMm: number) {
     const key = layer + '|' + (color ? color.slice(0, 3).join(',') : '') + '|' + pattern + '|' + weightMm.toFixed(3);
     let p = this.cache.get(key);
@@ -81,6 +82,7 @@ export class Builder {   // 【変更 0.812】試験から使うので export
   // 【追加 0.1091】画像。SXF のラスタ・JWW の画像と同じに、範囲の枠 (閉じた折線、左下・左上・右上・右下) と中身 (CadDocument._sxfRasters) にする。
   // 描くのは本体の formats/cad/sxf-raster (読めたものを枠の代わりに描く。読めなければ青い枠のまま)。rasters・imageBytes・undrawn はページをまたいで分け合う
   shared = { rasters: [] as SxfRaster[], imageBytes: 0, undrawn: 0 };
+  // 画像 1 枚を、四隅の座標と中身 (PNG など) のラスタとして控え、その範囲の枠の図形を足す。座標が壊れているか画像の合計が上限を超えたら描かない
   image(corners: number[], img: DwfImageOut, layer: string) {
     if (corners.length < 8 || !corners.every(isFinite)) { this.shared.undrawn++; return; }
     if (this.shared.imageBytes + img.bytes.length > DWF_IMAGE_TOTAL_BYTES) { this.shared.undrawn++; return; }
@@ -103,6 +105,7 @@ export class Builder {   // 【変更 0.812】試験から使うので export
   }
 }
 
+// 3 次ベジエ曲線の並び (始点 + 制御点 2 つと終点の組の繰り返し) を、1 区間 16 本の折れ線の点にする
 function bezierSample(p: number[]) {
   const out = [p[0], p[1]];
   for (let i = 0; i + 7 < p.length; i += 6) {
@@ -169,6 +172,7 @@ export function shapesToEntities(   // 【変更 0.812】試験から使うの�
   }
 }
 
+// 形の並び全体の範囲 [左, 下, 右, 上]。形が無ければ null
 function shapesBounds(shapes: W2dShape[]) {
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   const add = (p: number[]) => { for (let i = 0; i + 1 < p.length; i += 2) { if (p[i] < x0) x0 = p[i]; if (p[i] > x1) x1 = p[i]; if (p[i + 1] < y0) y0 = p[i + 1]; if (p[i + 1] > y1) y1 = p[i + 1]; } };
@@ -180,6 +184,7 @@ function shapesBounds(shapes: W2dShape[]) {
   return x0 <= x1 ? [x0, y0, x1, y1] : null;
 }
 
+// 集めた図形・画層・レイアウトで図面にし、描けなかった画像の数を知らせる
 function finish(b: Builder, layouts: PaperLayout[], vars: Record<string, any>) {
   const layers: Record<string, CadLayer> = {};
   for (const n of b.layerNames) layers[n] = new CadLayer(n, CadColor.byIndex(7), true, true);
@@ -226,6 +231,7 @@ const resOf = (a: Record<string, string>): Res => ({
 });
 const isW2d = (r: Res) => r.role === '2d streaming graphics' || (r.mime === 'application/x-w2d' && !r.role.includes('markup'));
 
+// DWF 6 の包み (ZIP) を読む: manifest.xml の節 (シート) ごとに W2D の描画の流れを図形にし、用紙の大きさのレイアウトにする
 async function readPackage(buffer: ArrayBuffer, version: string) {
   const ar = new Archive(buffer);
   interface Sheet { name: string; order: number; w: number; h: number; unit: string; res: Res[]; }
@@ -333,6 +339,7 @@ export function xpsColor(s: string | undefined): number[] | null {
   }
   return null;
 }
+// SVG・XPS の楕円弧 (始点・半径・傾き・大きい弧か・向き・終点) を中心の形に直し、点の並びにして out に足す
 function arcSample(x0: number, y0: number, rx: number, ry: number, rotDeg: number, large: boolean, sweep: boolean, x1: number, y1: number, out: number[]) {
   if (x0 === x1 && y0 === y1) return;
   if (!(rx > 0 && ry > 0)) { out.push(x1, y1); return; }
@@ -405,6 +412,7 @@ interface PagePart { name: string; widthPx: number; heightPx: number; }
 /** 【追加 0.1091】ページの中の画像 1 つ: ImageSource と、紙の上の範囲の 4 隅 (左下・左上・右上・右下) */
 interface XpsImageRef { src: string; corners: number[] }
 interface ImgBrush { src: string; vp: number[]; m: Mat | null }
+// DWFx の 1 ページ (XPS の FixedPage) の Path・Glyphs・Canvas を読み、図形にして b に足す (色・形・変換は資源の辞書から引く)
 function drawFixedPage(xml: string, b: Builder, warn: { images: number; glyphsNoText: number; refFigs: number; capped: boolean }, imgs: XpsImageRef[] = []): PagePart {
   const brushes = new Map<string, number[] | null>(), geoms = new Map<string, Fig[]>(), mats = new Map<string, Mat>();
   const imgBrushes = new Map<string, ImgBrush>();
@@ -593,6 +601,7 @@ function drawFixedPage(xml: string, b: Builder, warn: { images: number; glyphsNo
   return page;
 }
 
+// DWFx (XPS の包み) を読む: 包みの関係を辿ってページの並びを決め、ページごとに drawFixedPage で図形にする
 async function readDwfx(buffer: ArrayBuffer) {
   const ar = new Archive(buffer);
   const names = ar.names();
@@ -664,6 +673,7 @@ export class DwfReader {
     if (u8[0] === 0x50 && u8[1] === 0x4b) return { kind: 'dwfx', version: '' };
     return { kind: '', version: '' };
   }
+  // DWF・DWFx を読む: 頭の印で形 (DWF 6 の包み・古い単体の W2D・DWFx) を見分けて、それぞれの読み方に渡す
   static async parse(buffer: ArrayBuffer, _fileName: string | null = null) {
     const u8 = new Uint8Array(buffer);
     const k = DwfReader.kind(u8);

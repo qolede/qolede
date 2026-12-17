@@ -9,6 +9,7 @@ import { BaseDwgParser } from './dwg-base';
 import { DwgBitReader } from './dwg-bits';
 import { DwgHelpers } from './dwg-helpers';
 
+// R13〜R2000 の DWG (AC1012〜AC1015) を読む。区切り (セクション) の位置の表から図面の変数・クラス・オブジェクトの位置の表を読み、図形は BaseDwgParser の共通の読み方で読む
 export class Dwg2000Parser extends BaseDwgParser {
   declare data: Uint8Array<ArrayBuffer>;
   declare objectMap: Map<any, any>;

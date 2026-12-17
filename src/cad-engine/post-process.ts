@@ -400,6 +400,7 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
     if (closed && n > 0) out.push(vs[0].point);
     return out;
   }
+  // ブロックの挿入 1 つを展開する: ブロックの中の図形を挿入点・倍率・回転で動かし、入れ子の挿入は深さと循環を見張りながら展開する
   static transformInsertEntities(insert: CadInsert, block: CadBlock, blocks: CadBlocks, depth: number, visitedNames?: Set<string>): CadEntity[] {
     // 【防御的機能追加】depth制限・visitedNames循環検出に加えて、未知の
     // 病理的ケース(想定していない別のブロック名衝突パターンなど)に備えた

@@ -49,6 +49,7 @@ export class SfcReader { // mathacad/reader/sfc/SfcReader.java
     symbol_externally_defined_feature: 'externally_defined_symbol_feature',
     fill_area_style_tiles_hatching_feature: 'fill_area_style_tiles_feature'
   };
+  // SFC の DATA 節から、/*SXF … SXF*/ の注釈に書かれたフィーチャ (名前と値の並び) を順に取り出す
   static extractFeatures(text: string): SxfFeature[] {
     const features: SxfFeature[] = [];
     const dataStart = text.indexOf('DATA;');
@@ -133,6 +134,7 @@ export class SfcReader { // mathacad/reader/sfc/SfcReader.java
  */
 // 【追加 0.575】実装規約 1-9 (2) の既定義色の青
 export function markRasterBlue(props: EntityProperties) { if (!props.rasterColor) props.rasterColor = props.color; props.color = CadColor.of('#0000FF'); }
+// SFC のフィーチャを図面にする: 定義 (レイヤ・色・線種・文字の書体) → 図形 → 複合曲線 → 部分図・作図部品の順に組み立てる
 export class SxfFeatureParser {
   /** 【追加 0.2545】読む (または宣言だけで読む必要の無い) フィーチャの名前。これ以外は図面確認の「読まなかった記述」に数える */
   static KNOWN_FEATURES = new Set(['angular_dim_feature', 'arc_feature', 'balloon_feature', 'circle_feature', 'clothoid_feature', 'composite_curve_org_feature',
@@ -875,6 +877,7 @@ export class SxfFeatureParser {
     t.literal = true;
     return t;
   }
+  // 線・円・円弧・折線・スプライン・点などの幾何のフィーチャを、図形にする
   static parseGeometricFeature(name: string, ps: string[], layerNames: SxfLookup, userColors: SxfLookup) {
     const n = name.toLowerCase();
     // 【変更 0.1671】線・円などの先頭 4 つ (レイヤ・色・線種・線幅) から属性を作る。0.1670 までは同じ 5 行が 7 つの図形にあった。

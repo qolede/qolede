@@ -93,6 +93,7 @@ export function tightenDgnArcs(ents: CadEntity[]) {
   });
 }
 
+// DGN V7 の読み取り。read が記録を頭から読み、要素ごとの関数 (line・shape・text など) が図形にして out に足す
 export class DgnV7Reader {
   declare b: Uint8Array;
   declare three: boolean;
@@ -149,6 +150,7 @@ export class DgnV7Reader {
 
   static parse(buffer: ArrayBuffer) { return new DgnV7Reader().read(new Uint8Array(buffer)); }
 
+  // 記録の並びを読み、先頭の設定 (TCB) で単位と原点を決め、色表・共有セルの定義を先に集めてから要素を図形にする。最後に図面 (CadDocument) にして返す
   read(b: Uint8Array) {
     this.b = b;
     this.three = b[0] === 0xc8;
@@ -200,6 +202,7 @@ export class DgnV7Reader {
 
   static levelName(lv: number) { return 'Lv' + String(lv).padStart(2, '0'); }
 
+  // 先頭の設定 (TCB) から、マスター単位あたりの座標の数 (換算の倍率) と全体の原点を読む。返すのはマスター単位の名前 (2 字)
   readSettings(t: Uint8Array) {
     this.scale = 1;
     this.origin = [0, 0];
@@ -243,6 +246,7 @@ export class DgnV7Reader {
     return s;
   }
 
+  // 共有セルの配置 (型 35) 1 つを描く: 定義 (型 34) の部品を、配置の回転・倍率の行列と原点で動かして描く (2D だけ)
   sharedCellInstance(r: DgnRecord, defs: Map<string, DgnRecord[]>) {
     if (this.three) throw new Error('3D の共有セルは未対応');
     if (r.bytes.length < 164) throw new Error('短い');
@@ -333,6 +337,7 @@ export class DgnV7Reader {
     }
     return p;
   }
+  // 要素に付いた塗りの色 (連結データの 0x0041) の色番号。無ければ -1
   fillColor(b: Uint8Array) {
     let c = -1;
     DgnV7Reader.eachLinkage(b, (type, raw) => {
@@ -349,6 +354,7 @@ export class DgnV7Reader {
     this.out.push(new CadPolyline(clean.map(p => new CadPolyline.Vertex(new Point2D(p[0], p[1]))), closed, props));
   }
 
+  // 要素 1 つを型ごとの関数に振り分ける。xf は共有セルの配置の変換 (無ければ null)
   element(r: DgnRecord, xf: DgnXf | null) {
     if (r.bytes.length < 36) return;
     switch (r.type) {
@@ -364,6 +370,7 @@ export class DgnV7Reader {
     }
   }
 
+  // 線 (型 3)。始点と終点が同じなら点にする
   line(r: DgnRecord, xf: DgnXf | null) {
     const b = r.bytes;
     if (b.length < 36 + 2 * this.stride) throw new Error('短い');
@@ -377,6 +384,7 @@ export class DgnV7Reader {
     else this.out.push(new CadLine(new Point2D(p[0], p[1]), new Point2D(q[0], q[1]), props));
   }
 
+  // 形 (型 6、閉じた多角形)。塗りの色があり穴 (H ビット) でなければ塗りも描く
   shape(r: DgnRecord, xf: DgnXf | null) {
     const pts = this.verts(r, xf);
     const fill = this.fillColor(r.bytes);
@@ -432,6 +440,7 @@ export class DgnV7Reader {
     if (e) this.out.push(e);
   }
 
+  // 文字 (型 17)。高さと幅の比は文字の大きさの値から、角度は 2D は数で、3D は向きの四元数から読む
   text(r: DgnRecord, xf: DgnXf | null) {
     const b = r.bytes, off = this.three ? 76 : 60;
     if (b.length < off) throw new Error('短い');

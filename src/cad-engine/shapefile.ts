@@ -98,6 +98,7 @@ export const ShpReader = {
     const f = (o: number) => dv.getFloat64(o, true);
     return { version, shapeType, fileWords: dv.getInt32(24, false), bbox: [f(36), f(44), f(52), f(60)], z: [f(68), f(76)], m: [f(84), f(92)] };
   },
+  // Shapefile (.shp) を読み、形 (点・線・多角形と、その Z・M 付き) を図形にする。.shx があれば索引から記録の位置を引く
   parse(buffer: ArrayBuffer, fileName: string, shx?: ArrayBuffer | null): CadDocument {
     const dv = new DataView(buffer);
     const h = ShpReader.header(dv);

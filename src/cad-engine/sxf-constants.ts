@@ -83,6 +83,7 @@ export class SxfConstants { // mathacad/reader/sxf/SxfConstants.java
     if (typeof (container as Map<number | string, string>).get === 'function') return (container as Map<number | string, string>).get(key);
     return (container as Record<string, string>)[key];
   }
+  // SXF の図形の先頭の 4 つ (レイヤの番号・色・線種・線幅の番号) から図形の属性を作る
   static propsForEntity(layerCode: number, colorCode: number, ltCode: number, lwCode: number, layerNames: SxfLookup, userColors: SxfLookup) {
     const layerName = SxfConstants.lookup(layerNames, layerCode) || String(layerCode);
     const color = SxfConstants.resolveColor(colorCode, userColors);

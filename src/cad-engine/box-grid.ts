@@ -39,6 +39,7 @@ export class BoxGrid {
     }
     this.start = counts; this.list = list; this.big = Int32Array.from(big); this.stamp = new Uint32Array(n);
   }
+  // 範囲 i が掛かる升の番号 (x の始め・終わり、y の始め・終わり) を out に入れる。升の外は端の升に寄せる。範囲が空 (最小 > 最大) なら false
   private span(i: number, out: Int32Array): boolean {
     const bb = this.bb, o = i * 4;
     if (!(bb[o] <= bb[o + 2] && bb[o + 1] <= bb[o + 3])) return false;

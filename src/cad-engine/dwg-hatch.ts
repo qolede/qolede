@@ -184,6 +184,7 @@ export function readDwgHatch(r: DwgBitReader, sr: DwgBitReader | null, ver: numb
 }
 /** 【追加 0.1171】模様の定義 (角度・尺度・二重の印・線の組)。HATCH と MPOLYGON で共通 */
 interface DwgPattern { ang: number; sp: number; lines: HatchPatLine[]; }
+// 模様の定義 (角度・尺度・二重の印・線の組と破線の並び) を読む。模様の線が無ければ既定の間隔 3.175 × 尺度
 function readPattern(r: DwgBitReader, pat: DwgPattern) {
   const pa = r.readBD(), scale = r.readBD();
   r.readBit();
@@ -198,6 +199,7 @@ function readPattern(r: DwgBitReader, pat: DwgPattern) {
   }
   if (!(pat.sp > 0)) { pat.sp = 3.175 * (scale || 1); pat.ang = pa * 180 / Math.PI; }
 }
+// 読んだ境界・塗り・模様からハッチングを作る。名前が SOLID でも塗りつぶしにし、押し出しが負なら左右を返す
 function makeHatch(loops: Point2D[][], solid: boolean, name: string, pat: DwgPattern, hStyle: number, props: EntityProperties, extrusion: number[], grad: CadHatchGradient | null = null) {
   const isSolid = solid || /^solid$/i.test((name || '').trim());
   const hatch = new CadHatch(loops, isSolid ? CadHatch.HatchType.SOLID : CadHatch.HatchType.PREDEFINED, name || '', pat.ang, pat.sp, props);
@@ -265,6 +267,7 @@ function readGradient(r: DwgBitReader, sr: DwgBitReader | null, ver: number, T: 
   const name = T();
   return on ? hatchGradient(name, ang, shift, one, tint, cols) : null;
 }
+// 色の欄 (CMC) を読む。R2004 から (ver 18 以上) は RGB と色の名前・色帳の名前もある。色番号か RGB でない (ByLayer など) なら null
 function readCmc(r: DwgBitReader, sr: DwgBitReader | null, ver: number): CadColor | null {
   if (ver < 18) {
     const n = r.readBS();

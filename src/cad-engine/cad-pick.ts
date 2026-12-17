@@ -29,6 +29,7 @@ export class PieceSet {
   truncated = false;
   readonly max: number;   // 【変更 0.3751】constructor の引数のプロパティをやめた (erasableSyntaxOnly、K6)
   constructor(max: number) { this.max = max;}
+  // 形 1 つ (kind と数 a〜ee、近さの倍率 f、印 flag) を並びに足す。上限を超えたら truncated を立てて捨て、数でない値を含む形は捨てる
   private push(e: CadEntity, kind: number, a: number, b: number, c: number, dd: number, ee: number, f: number, flag: number) {
     if (this.n >= this.max) { this.truncated = true; return; }
     if (!(isFinite(a) && isFinite(b) && isFinite(c) && isFinite(dd) && isFinite(ee))) return;
@@ -151,6 +152,7 @@ export function addEntityPieces(ps: PieceSet, e: CadEntity, f: number, blockEnts
     }
   }
 }
+// 折れ線の 2 頂点 p → q のふくらみ (bulge = tan(中心角 / 4)) の円弧を、中心・半径・始めの角・開きの角にして足す
 function addBulge(ps: PieceSet, e: CadEntity, p: { x: number; y: number }, q: { x: number; y: number }, bulge: number, f: number) {
   const dx = q.x - p.x, dy = q.y - p.y, c = Math.hypot(dx, dy);
   if (c < 1e-12) return;
@@ -304,6 +306,7 @@ export function colorText(c: CadColor | null | undefined, layer: CadLayer | null
   if (c.isByBlock()) return 'ブロックの色 (ByBlock)';
   return (c.aciIndex >= 1 && c.aciIndex <= 255 ? '色番号 ' + c.aciIndex + ' ' : '') + c.toHex();
 }
+// 線種の書き方 (ByLayer は画層の線種も、CONTINUOUS は「実線」と添える)
 function lineTypeText(name: string, layer: CadLayer | null): string {
   const n = String(name || '').trim(), u = n.toUpperCase();
   if (!n || u === 'BYLAYER') return '画層の線種 (ByLayer)' + (layer ? ' = ' + (layer.lineTypeName || '実線') : '');

@@ -43,6 +43,7 @@ export class SxfHatchParser { // mathacad/reader/sxf/SxfFeatureParser.java (pars
     const es = this.parseHatchEntities(f, curves, layerNames, userColors);
     return es && es[0] instanceof CadHatch ? es[0] : null;
   }
+  // ハッチングのフィーチャ (塗り・ハッチング線・パターン) を、境界の曲線の表から輪を作ってハッチングの図形にする
   static parseHatchEntities(f: SxfFeature, curves: Map<number, Point2D[]>, layerNames: SxfLookup, userColors: SxfLookup): CadEntity[] | null {
     const n = f.name.toLowerCase(),
       ps = f.params;

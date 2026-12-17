@@ -106,6 +106,7 @@ function viewportSegs(layout: PaperLayout, model: ThumbSeg[]): ThumbSeg[] {
   return out;
 }
 
+// 線分の並び全体の範囲 (数でない線分は除く)。幅か高さが 0 なら null
 function boundsOf(S: ThumbSeg[]): Bounds2D | null {
   let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity;
   for (const [x0, y0, x1, y1] of S) {
