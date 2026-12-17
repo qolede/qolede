@@ -185,12 +185,14 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
       // 日本のソフトが既定の ANSI_1252 のまま Shift_JIS で書き出したもの (.dbf の言語ドライバ ID の 0.972 と同じ考え)。0.2500 までは
       // 「道路平面図」が「“¹˜H•½–Ê}」になった (文字コード判別の OSS との突き合わせの P6・E5)
       if (encoding === 'windows-1252' && nonAscii > 0 && sjisLooksJapanese(new Uint8Array(buffer))) encoding = 'shift_jis';
-      if (!encoding) {
+      // 【変更 0.8381】置換文字が無い (正しい UTF-8 の) ときは Shift_JIS で読み直さない (読み直しても下の条件は成り立たない)。
+      //   0.8371 までは、コードページの無い ASCII だけの DXF (R12・3DFACE だけの 10 MB など) を毎回 Shift_JIS でも丸ごと読み、捨てていた
+      if (!encoding && text.includes('\ufffd')) {
         try {
           const sjisText = new TextDecoder('shift-jis', {
             fatal: false
           }).decode(buffer);
-          if (/[\ufffd]/.test(text) && !/[\ufffd]/.test(sjisText)) encoding = 'shift-jis';
+          if (!sjisText.includes('\ufffd')) encoding = 'shift-jis';
         } catch (e) { ParseWarn.skip("DxfReader.parse", e); }
       }
       if (encoding && encoding !== 'utf-8') text = new TextDecoder(encoding).decode(buffer);   // 【変更 0.598】UTF-8 は読み直さない
@@ -429,9 +431,27 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
   }
   // -------------------------------------------------------------------------------------------------
   /** 【追加 0.598】$DWGCODEPAGE の値の行。無ければ null */
+  // 【変更 0.8381】名前 ($DWGCODEPAGE) を先に探し、見つかった所ごとに前後の形 (前の行が 9、後ろの行が 3 と値) を確かめる。
+  //   0.8371 までは形ごとの正規表現 (/(?:^|\n)[^\S\n]*9…\$DWGCODEPAGE…/i) で文書の頭から探し、名前の無い DXF (HEADER の無い R12 など) では
+  //   10 MB を 14 ms ほどかけて読み通した。見つかるものは前と同じ (いちばん前の形の合う所)
   static findCodePage(text: string) {
-    const m = /(?:^|\n)[^\S\n]*9[^\S\n]*\n[^\S\n]*\$DWGCODEPAGE[^\S\n]*\n[^\S\n]*3[^\S\n]*\n([^\n]*)/i.exec(text);
-    return m ? m[1] : null;
+    const name = /\$DWGCODEPAGE/ig, ws = /[^\S\n]/, tail = /[^\S\n]*\n[^\S\n]*3[^\S\n]*\n([^\n]*)/y;
+    for (let m = name.exec(text); m; m = name.exec(text)) {
+      // 前: 空白* \n 空白* 9 空白* (\n か文書の頭)
+      let i = m.index - 1;
+      while (i >= 0 && ws.test(text[i])) i--;
+      if (i < 0 || text[i] !== '\n') continue;
+      i--;
+      while (i >= 0 && ws.test(text[i])) i--;
+      if (i < 0 || text[i] !== '9') continue;
+      i--;
+      while (i >= 0 && ws.test(text[i])) i--;
+      if (i >= 0 && text[i] !== '\n') continue;
+      tail.lastIndex = m.index + m[0].length;
+      const t = tail.exec(text);
+      if (t) return t[1];
+    }
+    return null;
   }
   // -------------------------------------------------------------------------------------------------
   /**
