@@ -1,3 +1,4 @@
+import { openKernels } from '../common/kernels';   // 【追加 0.6701】
 // 【追加 0.446】P21 (STEP) の値の文字の読み方: 引用符を外す・\X2\ などの符号を戻す・参照の並び (#1,#2) を数にする。
 // P21 の読み取り (03-p21) と SXF のハッチ (04-sxf-hatch) が使う。0.445 までは P21Reader・P21Ap202Parser の中にあり、
 // ハッチはこのために P21 の読み取りを丸ごと読んでいた。中身は変えずに移した (P21Reader などには渡す口を残した)。
@@ -166,4 +167,98 @@ export function p21StatementEnd(s: string, from: number): number {
     if (q2 < 0) return n;
     at = q2 + 1;
   }
+}
+
+/** 【追加 0.6701】sxfCut が見つけたものを受け取る口 */
+export interface SxfCutHandlers {
+  /** インスタンス・フィーチャ 1 つ。comment = P21 のフィーチャの形で、注釈 (/*SXF … SXF*\/) から拾った */
+  inst(id: number, name: string, params: string[], comment: boolean): void;
+  /** P21 の AP202 の複合インスタンス #id=(…)。open は = の後の ( の位置、close は対の ) の位置 (text の中) */
+  complex?(id: number, open: number, close: number): void;
+  /** P21 の AP202 の複合インスタンス #id=(…) を部品で読んだもの (complex は部品が読みきれなかったときだけ) */
+  complexRead?(id: number, c: SxfComplex): void;
+  /** SFC の読めなかったフィーチャ記述 */
+  skip?(): void;
+}
+/** 【追加 0.6701】複合インスタンスの中身 (P21Ap202Parser._ap202Complex が読むもの)。repeat は繰り返しのベクトルの 2 つの参照 ('#n')、styled は STYLED_ITEM の引数 */
+export interface SxfComplex {
+  types: string[]; calloutRefs: number[]; mappedItem: [number, number] | null; textStyle: number; textSpacing: number; textSlant: number; termOf: number;
+  repeat: [string, string] | null; styled: string[] | null;
+}
+/** 1 回の切り分けで作る記録の語の数 (受け取るたびに物にして次を呼ぶ)。試験は小さくして区切りをまたぐ所を見る */
+export const sxfCutTuning = { step: 1 << 16 };
+/**
+ * 【追加 0.6701】SXF の文字 text を、インスタンス・フィーチャ (番号・型の名前・引数の並び) に切り分ける (処理全般の WASM 化 5 の第 1 段)。
+ * mode: 0 = P21 の AP202 の形 (P21Ap202Parser.parseAp202Instances の DATA 節)、1 = P21 のフィーチャの形 (P21Reader.parseInstances の
+ * DATA 節)、2 = SFC (SfcReader.extractFeatures の 'DATA;' から)。0.6700 までの TypeScript の読み (tests/unit/ref/sxf-cut-ts.ts) を
+ * rust/kernels/src/sxf_text.rs にそのまま写した。引数の文字は text の部分 (substring) か、書き換えた文字 (注釈を除いた・'' を ' にした・
+ * 空白を詰めた) で、前の版と同じ文字になる
+ */
+export function sxfCut(text: string, mode: 0 | 1 | 2, h: SxfCutHandlers) {
+  const k = openKernels();   // 文字ごと置くので専用の部品 (使い終われば捨てる)
+  // UTF-8 にして置く (ほとんど ASCII なので文字の数 + 少しで取り、入りきらなければ広げて続ける)
+  let cap = text.length + 4096;
+  let p = k.sxf_text(cap) >>> 0;
+  const enc = new TextEncoder();
+  const r0 = enc.encodeInto(text, new Uint8Array(k.memory.buffer, p, cap));
+  let read = r0.read, written = r0.written;
+  while (read < text.length) {
+    cap = written + (text.length - read) * 3 + 4;
+    p = k.sxf_text_grow(cap) >>> 0;
+    const r = enc.encodeInto(text.substring(read), new Uint8Array(k.memory.buffer, p + written, cap - written));
+    read += r.read;
+    written += r.written;
+  }
+  k.sxf_cut_begin(mode, written);
+  const names: string[] = [];
+  const dec = new TextDecoder();
+  const w = new Uint32Array(2), f = new Float64Array(w.buffer);
+  for (;;) {
+    const more = k.sxf_cut_step(sxfCutTuning.step);
+    const buf = k.memory.buffer;
+    const n = k.sxf_out_len() >>> 0, o = new Uint32Array(buf, k.sxf_out_ptr() >>> 0, n);
+    const sl = k.sxf_str_len() >>> 0;
+    const str = sl ? dec.decode(new Uint8Array(buf, k.sxf_str_ptr() >>> 0, sl)) : '';
+    for (let i = 0; i < n;) {
+      const tag = o[i];
+      if (tag === 3) { names.push(str.substring(o[i + 1], o[i + 2])); i += 3; continue; }
+      if (tag === 4) { h.skip?.(); i++; continue; }
+      const fl = o[i + 1];
+      let id: number;
+      if (fl & 1) id = parseInt(str.substring(o[i + 2], o[i + 3]));
+      else { w[0] = o[i + 2]; w[1] = o[i + 3]; id = f[0]; }
+      if (tag === 2) { h.complex?.(id, o[i + 4], o[i + 5]); i += 6; continue; }
+      if (tag === 5) {
+        let j = i + 4;
+        const f64 = () => { w[0] = o[j]; w[1] = o[j + 1]; j += 2; return f[0]; };
+        const types: string[] = [];
+        for (let q = o[j++]; q > 0; q--) types.push(names[o[j++]]);
+        const calloutRefs: number[] = [];
+        for (let q = o[j++]; q > 0; q--) calloutRefs.push(f64());
+        const hasMap = o[j++];
+        const m0 = f64(), m1 = f64();
+        const textStyle = f64(), textSpacing = f64(), textSlant = f64(), termOf = f64();
+        const hasRep = o[j];
+        const repeat: [string, string] | null = hasRep ? [str.substring(o[j + 1], o[j + 2]), str.substring(o[j + 3], o[j + 4])] : null;
+        j += 5;
+        const hasStyled = o[j++];
+        const styled: string[] = [];
+        for (let q = o[j++]; q > 0; q--, j += 2) { const a = o[j]; styled.push(a & 0x80000000 ? str.substring(a & 0x7fffffff, o[j + 1]) : text.substring(a, o[j + 1])); }
+        h.complexRead?.(id, { types, calloutRefs, mappedItem: hasMap ? [m0, m1] : null, textStyle, textSpacing, textSlant, termOf, repeat, styled: hasStyled ? styled : null });
+        i = j;
+        continue;
+      }
+      const name = names[o[i + 4]], np = o[i + 5];
+      const params: string[] = [];
+      let j = i + 6;
+      for (let q = 0; q < np; q++, j += 2) {
+        const a = o[j];
+        params.push(a & 0x80000000 ? str.substring(a & 0x7fffffff, o[j + 1]) : text.substring(a, o[j + 1]));
+      }
+      h.inst(id, name, params, (fl & 0x100) !== 0);
+      i = j;
+    }
+    if (!more) break;
+  }
+  k.sxf_cut_free();
 }
