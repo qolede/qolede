@@ -57,7 +57,7 @@ interface DwgPending {
   frozenCount?: number; vpStatus?: number;   // 【追加 0.1179】VIEWPORT: このビューポートで凍結した画層の数・状態のフラグ
   clip?: number[][];   // 【追加 0.1180】IMAGE: 切り抜きの輪 (図面の座標)
   clipPx?: number[][]; show?: boolean;   // 【追加 0.4162】IMAGE: 切り抜きの輪 (画素の座標)・画像を見せる印
-  leader?: { pts: Point2D[]; spline: boolean; arrow: boolean; asz: number };   // 【追加 0.1211】LEADER (矢印の大きさは寸法スタイルから。R13・R14 は図形が持つ)
+  leader?: { pts: Point2D[]; spline: boolean; arrow: boolean; asz: number; hook?: Point2D | null };   // 【変更 0.8204】hook: 引っかけ線の向き (単位の X の向きの ±、無ければ null)   // 【追加 0.1211】LEADER (矢印の大きさは寸法スタイルから。R13・R14 は図形が持つ)
   mline?: { verts: MlineVertex[]; n: number; flags: number };   // 【追加 0.4161】MLINE (スタイルはハンドル部)
   ul?: { type: string; ins: number[]; sx: number; sy: number; rot: number; clip: number[][] };   // 【追加 0.1225】下敷き
   bg?: { flags: number; scale: number; fill: CadColor | null };   // 【追加 0.1222】MTEXT の背景
@@ -1253,22 +1253,32 @@ export class BaseDwgParser {
     if (pend && pend.kind === 'leader' && pend.leader) {   // 【追加 0.1211】LEADER。ハンドルは注記・寸法スタイル (DXF の 0.971 と同じ組み立て)
       const L = pend.leader;
       const props = this._propsOf(o, layerName, lineTypeName);   // 【変更 0.1561】
+      let ds: { scale: number; asz: number; ldrBlk: string | null } | null = null;
+      if (L.arrow || L.hook) {
+        try {
+          hr.readHandle();   // 注記
+          ds = this._dimStyleSizes(DwgHelpers.resolveHandle(hr.readHandle(), selfH));
+        } catch (e) { ParseWarn.skip("BaseDwgParser.leader", e); }
+      }
+      // 寸法スタイルが読めなければ、ヘッダーの $DIMASZ・$DIMSCALE (【追加 0.1212】。それも無ければ 2.5・1)
+      const hv = this.headerVars;
+      const scale = ds && ds.scale > 0 ? ds.scale : hv?.dimScale && hv.dimScale > 0 ? hv.dimScale : 1;
+      const asz = L.asz > 0 ? L.asz : ds && ds.asz > 0 ? ds.asz : hv?.dimAsz && hv.dimAsz > 0 ? hv.dimAsz : 2.5;
+      // 【追加 0.8204】引っかけ線: 最後の頂点の手前に、引っかけ線の向きへ矢印の大きさ (DIMASZ × DIMSCALE) だけ戻った頂点を足す
+      //   (AutoCAD の DXF と同じ頂点の並び。omd-test-drawings の ldrhook・ldrdim で確かめた)
+      let lineEnt = ent as CadEntity;
+      if (L.hook && asz * scale > 0) {
+        const b = L.pts[L.pts.length - 1], d = asz * scale;
+        L.pts = [...L.pts.slice(0, -1), new Point2D(b.x - L.hook.x * d, b.y - L.hook.y * d), b];
+        lineEnt = new CadPolyline(L.pts.map(q => new CadPolyline.Vertex(q, 0)), false, (ent as CadPolyline).properties());
+      }
       let line: CadEntity | null = null;
       if (L.spline && L.pts.length >= 3) {
         const fit = SplineEvaluator.fromFitPoints(L.pts, null, null, false);
         if (fit) line = new CadSpline(3, 0, fit.knots, fit.ctrl, L.pts, props);
       }
-      if (!line) line = finish(ent);
+      if (!line) line = finish(lineEnt);
       if (!L.arrow) return line;
-      let ds: { scale: number; asz: number; ldrBlk: string | null } | null = null;
-      try {
-        hr.readHandle();   // 注記
-        ds = this._dimStyleSizes(DwgHelpers.resolveHandle(hr.readHandle(), selfH));
-      } catch (e) { ParseWarn.skip("BaseDwgParser.leader", e); }
-      // 寸法スタイルが読めなければ、ヘッダーの $DIMASZ・$DIMSCALE (【追加 0.1212】。それも無ければ 2.5・1)
-      const hv = this.headerVars;
-      const scale = ds && ds.scale > 0 ? ds.scale : hv?.dimScale && hv.dimScale > 0 ? hv.dimScale : 1;
-      const asz = L.asz > 0 ? L.asz : ds && ds.asz > 0 ? ds.asz : hv?.dimAsz && hv.dimAsz > 0 ? hv.dimAsz : 2.5;
       const arrow = leaderArrow(L.pts, asz * scale, ds ? ds.ldrBlk : null, props);   // 【変更 0.4061】短い線には描かない
       return arrow.length ? [line, ...arrow] : line;
     }
@@ -2333,7 +2343,7 @@ export class BaseDwgParser {
     // 原点・押し出し・X の向き・挿入点のずれ 3BD×4・(R13c3 以降) 端の投影 3BD・(R13・R14) DIMGAP BD・(R2007 まで) 枠の高さ・幅 BD×2・
     // 引っかけ線の向き B・矢印あり B・矢印の種類 BS・(R13・R14) DIMASZ BD。0.1210 までは点だけ読んで折れ線にし、矢印を描かなかった (DXF は 0.971 から描く)
     r.readBit();
-    r.readBS();
+    const annType = r.readBS();   // 【変更 0.8204】注記の種類 (DXF の 73: 0 文字・1 公差・2 ブロック・3 無し) も使う
     const pathType = r.readBS();
     const n = r.readBL();
     if (!(n >= 0 && n <= DWG_ITEM_COUNT)) return null;
@@ -2342,15 +2352,34 @@ export class BaseDwgParser {
     if (verts.length < 2) return null;
     ent = new CadPolyline(verts, false, P0());
     try {
-      r.read3BD(); r.read3BD(); r.read3BD(); r.read3BD();
+      r.read3BD(); r.read3BD();
+      const xd = r.read3BD();
+      r.read3BD();
       if (v >= 14) r.read3BD();      // 端の投影 (R13c3 から。AC1012 には無い)
       if (v <= 14) r.readBD();       // DIMGAP
       if (v <= 21) { r.readBD(); r.readBD(); }   // 枠の高さ・幅 (R2010 からは無い)
-      r.readBit();
+      const same = r.readBit();
       const arrow = r.readBit();
-      r.readBS();
+      const arrowType = r.readBS();
       const asz = v <= 14 ? r.readBD() : 0;
-      this._pend = { kind: 'leader', leader: { pts: verts.map(x => x.point), spline: pathType === 1, arrow, asz } };
+      const pts = verts.map(x => x.point);
+      // 【追加 0.8204】引っかけ線 (文字へ水平に折れる短い線)。DWG は頂点に持たず、AutoCAD は描くときに足す (DXF には足した頂点を書く)。
+      //   R2000 からは印が無く、文字・公差の直線の引出線で最後の区間と X の向きの角度が 15° を超えるときに付く (acadrust の
+      //   derived_hookline_enabled、MPL-2.0 の情報)。R13・R14 は矢印の種類の 8。足す頂点は最後の頂点から X の逆向き (引っかけ線の向きの印が 1 なら X の向き) に矢印の大きさだけ離れた所。
+      //   0.8203 までは足さず、omd-test-drawings の ldrhook などで文字の前の短い水平の線が無かった
+      let hook: Point2D | null = null;
+      if (pathType !== 1 && pts.length >= 2 && (annType === 0 || annType === 1)) {
+        const a = pts[pts.length - 2], b = pts[pts.length - 1], sx = b.x - a.x, sy = b.y - a.y;
+        const xl = Math.hypot(xd[0], xd[1]), sl = Math.hypot(sx, sy);
+        if (xl > 1e-12 && sl > 1e-12) {
+          const ux = xd[0] / xl, uy = xd[1] / xl;
+          let ang = Math.acos(Math.max(-1, Math.min(1, (sx * ux + sy * uy) / sl))) * 180 / Math.PI;
+          if (ang > 90) ang = 180 - ang;
+          const on = v <= 14 ? (arrowType & 8) !== 0 : ang > 15 + 1e-8;
+          if (on) hook = same ? new Point2D(-ux, -uy) : new Point2D(ux, uy);
+        }
+      }
+      this._pend = { kind: 'leader', leader: { pts, spline: pathType === 1, arrow, asz, hook } };
     } catch (e) { ParseWarn.skip("BaseDwgParser.leader", e); }
     return ent;
   }
