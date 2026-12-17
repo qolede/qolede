@@ -463,7 +463,10 @@ export const DczReader = {
       }
     }
     const all = under.length ? under.concat(ents) : ents;
-    if (!all.length) throw new FormatError('DynaCAD の図面に描ける図形 (線・円・文字など) が見つかりません');
+    // 【変更 0.6212】図形の記録が 1 つも無い (消した図形だけの) 図面は、空の図面として開く (本体の画面が「図形が 1 つもありません」と案内する)。
+    //   0.6211 までは「ファイルが壊れているか、形式が違う」と出ていた (作者の見本の 2 つ。縮小画像も白い、新しく作っただけの図面と設定の雛形)。
+    //   記録があるのに描けるものが無いとき (部品の中身だけなど) は、今までどおり読み違いの疑いとして読めないことにする
+    if (!all.length && !recs.every(rec => rec.hidden)) throw new FormatError('DynaCAD の図面に描ける図形 (線・円・文字など) が見つかりません');
     const doc = new CadDocument(new CadHeader({}), layers, {}, all, [], lt.patterns);   // 【変更 0.1343】線種の表
     doc._dcz = meta;
     if (rasters.length) doc._sxfRasters = rasters;   // 【追加 0.1361】SXF・JWW のラスタと同じ経路で描く (app の formats/cad/sxf-raster)
@@ -993,7 +996,23 @@ function assignParts({ nRows, U32, B, pt }: DczRows, recs: DczRec[], defs: Def[]
     //   振り分けられず、配置 429 個のうち 154 個を描いていなかった (003 は 8 個のうち 5 個)。表が揃わないときは今までどおり範囲で振り分ける
     let pos = 0;
     const span = defs.map(d => { const s = U32(d.row - 6, 4), n = U32(d.row - 6, 8), ok = s === pos && n > 0; pos += n; return ok ? [s, n] : null; });
-    const base = recs.find(rec => rec.part && rec.r > defsEnd)?.r ?? -1;
+    // 【変更 0.6212】印の付いた最初の記録を頭にすると、図面に配置される部品の中身が空になるときは、表のすぐ後の「名前の行 (u32 0・1)」を
+    //   頭にする (名前の行が表のとおりの位置に全部あり、そのほうが空の部品が少ないか、印の付いた最初の記録からでは表の行数が収まらないとき)。印の無い図面の本体が部品の表の 1 つ目に
+    //   入っているもの (作者の見本の 1 つ) は、0.6211 までは本体の行数だけずれて、部品の中身が全部 1 つ目に振り分けられていた。
+    //   空にならない図面 (DynaCAD ビューアと突き合わせ済みの見本など) は今までどおり
+    const top = defsEnd + 1, first = recs.find(rec => rec.part && rec.r > defsEnd)?.r ?? -1;
+    const placed = new Set<number>();
+    for (const rec of recs) if (rec.t === 0x10 && !rec.part && rec.n >= 7) placed.add(U32(rec.r + 2, 4) - 1);
+    const topOk = first >= 0 && top + pos <= nRows && span.every(sp => sp && U32(top + sp[0], 0) === 0 && U32(top + sp[0], 4) === 1);
+    const emptyFrom = (b: number) => {
+      let n = 0;
+      for (const k of placed) {
+        const sp = span[k];
+        if (!sp || !recs.some(rec => rec.part && !rec.hidden && rec.r >= b + sp[0] && rec.r < b + sp[0] + sp[1])) n++;
+      }
+      return n;
+    };
+    const base = topOk && (first + pos > nRows || emptyFrom(top) < emptyFrom(first)) ? top : first;
     const bySpan = base >= 0 && span.every(s => s) && base + pos <= nRows;
     // 【変更 0.3771】範囲 (始まりの順に隙間なく並ぶ) は二分探索で引く。0.3761 までは記録ごとに部品の表を頭から探し、
     //   部品の多い図面 (p1-2 など) で記録の数 × 部品の数の手間だった
@@ -1007,7 +1026,30 @@ function assignParts({ nRows, U32, B, pt }: DczRows, recs: DczRec[], defs: Def[]
       const d = bySpan ? spanOf(rec.r) : defs.find(dd => inside(rec, dd));
       if (d) { d.flagged = true; if (!rec.hidden) d.ents.push({ t: rec.t, rows: rec.r, n: rec.n }); }
     }
+    // 【追加 0.6212】図面に配置される部品は、その部品の範囲の印 (2 バイト目 0x20) の無い記録も中身にする。中身に印の無い記録が
+    //   混じることがあり (作者の見本の平面の図面の机・椅子・扉など。名前が 3 行の部品は全部に印が無い)、0.6211 までは印の無い記録を
+    //   図面の本体として部品の形で 1 つずつ描き、全部に印の無い部品は配置を描かずに「部品 N の中身が見つからない」と出していた。
+    //   配置の無い部品の範囲は図面の本体のことがある (作者の見本の 1 つ) ので触らない。印の無い記録は 0.6211 までは用紙の
+    //   部品の元の位置あたりに 1 つだけ描いていた (用紙の上の端に散らばる短い線など)。まとまりへの参照 (0x20〜0x22) は部品の中では描けないので除く
+    if (topOk && first < top + pos) {
+      defs.forEach((d, k) => {
+        if (!placed.has(k)) return;
+        const from = top + span[k]![0], to = from + span[k]![1];
+        let lo = 0, hi = recs.length;
+        while (lo < hi) { const mid = (lo + hi) >> 1; if (recs[mid].r < from) lo = mid + 1; else hi = mid; }
+        for (let i = lo; i < recs.length && recs[i].r < to; i++) {
+          const rec = recs[i];
+          if (rec.part || rec.t === 0x98 || (rec.t >= 0x20 && rec.t <= 0x22)) continue;
+          rec.part = true; d.flagged = true;
+          if (!rec.hidden) d.ents.push({ t: rec.t, rows: rec.r, n: rec.n });
+        }
+      });
+    }
     if (!defs.some(d => d.flagged)) {
+      // 【追加 0.6212】部品の表のとおりなら、部品 k の中身の塊 (名前の行から) は表のすぐ後から順に、blk[k] 行目から span の行数だけ並ぶ
+      const sp = defs.map(d => { const n = U32(d.row - 6, 8); return n > 0 ? [0, n] as [number, number] : null; });
+      const blk: number[] = [];
+      { let at = defsEnd + 1; for (const x of sp) { blk.push(at); at += x ? x[1] : 0; } }
       let k = 0;
       for (let q = defsEnd + 1; q + 1 < nRows && k < defs.length; q++) {
         // 【変更 0.1737】中身の前の表は「u32 0、表の行数 m、中身の行数の合計」の行と、m − 1 行の「0、始まり、行数、レイヤ」(レイヤごとの区分)。
@@ -1020,8 +1062,14 @@ function assignParts({ nRows, U32, B, pt }: DczRows, recs: DczRec[], defs: Def[]
         //   座標系・レイヤグループの表で、多くの図面ではその後の区分の表が図面の本体 (NO.1〜12・本流 No,1・11_位置図・参考図など。図面に
         //   埋め込まれた縮小画像に写っている)。0.1737〜0.1739 はそれも部品の中身としたので、図面が白紙・枠だけになっていた。
         //   01　位置図の描かれない中身はこの数が 0 (ほかに 0 なのは 参考図の「横断図」・本流NO.20 の「500」など、縮小画像に写っていない表)
-        if (!runTable({ U32 }, q, m, tot) || (m > 2 && !(defs[k].prefixed && U32(q - 1, 0) === 0 && U32(q - 1, 4) === 1 && B(q - 1, 8) !== 0 && U32(q, 12) === 0))) continue;
+        // 【追加 0.6212】区分が 2 つ以上でも、部品の表の行数 (1 行目の 8 バイト目) が「名前の行から中身の終わりまで」とちょうど合うものは、
+        //   この部品の中身 (作者の見本の 2 つ: 名前の行 2 行・区分の表 3 行・中身 98 行 = 103 行。縮尺の前に字が無いので 0.6211 までは
+        //   読まず、配置 7 か所を描かずに「中身が見つからない」と出し、中身を部品の形で図面の右上に 1 つ描いていた)。配置されない部品の
+        //   塊は、次の部品へ進むだけで中身は図面の本体のままにする (同じ形の塊が図面の本体のことがある。作者の見本の数個)
+        const exact = sp[k] !== null && q > blk[k] && q < blk[k] + 8 && q + m + tot === blk[k] + sp[k]![1] && U32(q, 12) === 0;
+        if (!runTable({ U32 }, q, m, tot) || (m > 2 && !exact && !(defs[k].prefixed && U32(q - 1, 0) === 0 && U32(q - 1, 4) === 1 && B(q - 1, 8) !== 0 && U32(q, 12) === 0))) continue;
         const from = q + m, to = from + tot, d = defs[k++];
+        if (m > 2 && exact && !placed.has(k - 1) && !(defs[k - 1].prefixed && U32(q - 1, 4) === 1)) { q = Math.max(q, to - 1); continue; }
         // 【変更 0.3771】記録は行の順に並ぶので、from 以上の最初の記録を二分探索で探し、to までだけ見る (0.3761 までは表ごとに記録の全部を見た)
         let lo = 0, hi = recs.length;
         while (lo < hi) { const mid = (lo + hi) >> 1; if (recs[mid].r < from) lo = mid + 1; else hi = mid; }
@@ -1112,6 +1160,8 @@ function dczEmitter(c: {
       }
       case 0x8b: {
         const c = pt(h0 + 2), rr = X(h0 + 3), a0 = X(h0 + 4), sw = Y(h0 + 4);
+        // 【追加 0.6212】半径 0 の円弧は大きさの無い図形 (作者の見本の 2 つ。DynaCAD でも見えない)。描かずに済ませ、読み取りの問題にしない
+        if (c && rr === 0) { count('大きさ 0 の図形'); return true; }
         if (!c || !(rr > 0 && ok(rr)) || n < 5 || !ok(a0) || !ok(sw)) throw new Error('円弧の中心・半径・角度が読めない');
         if (Math.abs(sw) >= 360 - 1e-9) { push(new CadCircle(P(c, xf), rr * sx, pr)); count('円弧'); return true; }
         let s = (sw >= 0 ? a0 : a0 + sw) + rotDeg, e2 = s + Math.abs(sw);
@@ -1132,6 +1182,7 @@ function dczEmitter(c: {
         //   (短軸 = 長軸 × sin θ。円を斜めから見た形) と長軸の向き (度)。見出しの 2 行の範囲 (最小・最大) と、どの見本でも一致する。
         //   4 行目の 2 つ目の数が 0 でないもの (楕円の一部かもしれない) は見本に無いので描かない
         const c = pt(h0 + 2), a = X(h0 + 3), th = X(h0 + 4), rot = Y(h0 + 4);
+        if (c && a === 0) { count('大きさ 0 の図形'); return true; }   // 【追加 0.6212】長軸 0 の楕円も同じ (作者の見本の 1 つ)
         if (n < 5 || !c || !(a > 0 && ok(a)) || !(th > 0 && th <= 90) || !ok(rot)) throw new Error('楕円の中心・軸が読めない');
         if (Y(h0 + 3) !== 0) return false;
         const rad = rot * Math.PI / 180, q = P(c, xf), m = P(new Point2D(c.x + a * Math.cos(rad), c.y + a * Math.sin(rad)), xf);
@@ -1305,7 +1356,9 @@ function dczEmitter(c: {
   };
   // 引出線付きの文字: 3 行目 = 文字の位置、5 行目から引出線の点 (u32 = 点の数)、8 行目 = 本文、13 行目の 24 バイト目 = 字の高さ
   const emitLeader = (h0: number, n: number, pr: EntityProperties, xf: Xf, sx: number, rotDeg: number): boolean => {
-    if (n < 14) throw new Error('引出線の記録が短い');
+    // 【変更 0.6212】本文の後の字の高さの行が無い短い記録 (9 行、本文は全角の空白 1 字) もある。0.6211 までは 14 行より短いものを
+    //   「引出線の記録が短い」として線も描かなかった (作者の見本の 3 つ)。字の高さが無ければ 3 mm
+    if (n < 7) throw new Error('引出線の記録が短い');
     const np = U32(h0 + 5, 4);
     const vs: Point2D[] = [];
     for (let k = 0; k < np && 5 + k < n; k++) { const p = pt(h0 + 5 + k); if (p) vs.push(p); }
@@ -1314,7 +1367,7 @@ function dczEmitter(c: {
     const at = pt(h0 + 3), tRow = h0 + 5 + np, rowsN = 5 + np < n ? U32(tRow, 4) : 0;
     if (at && rowsN >= 1 && 5 + np + rowsN <= n) {
       const text = str(tRow, 8, rowsN).replace(/\r\n?/g, '\n').trim();
-      let h = Y(h0 + 13);
+      let h = 13 < n ? Y(h0 + 13) : 0;
       if (!(h > 0.1 && h < 100)) h = 3;
       if (text) {
         // 文字は引出線の棚 (最後の 2 点) の上。棚が左へ延びていれば右寄せ
@@ -1328,11 +1381,33 @@ function dczEmitter(c: {
     count('引出線'); return true;
   };
 
+  // 【追加 0.6212】丸の付いた符号 (通り芯の X1・Y1 など): 引出線付きの名前 (0x93) と同じ種類で、5 行目 = 丸の中心 (u32 0)、6 行目の X = 半径、
+  //   7 行目から引出線の点 (u32 = 点の数、線の端・丸の縁)、その次の行 = 本文 (u32 = 行数)。0.6211 までは 5 行目の点の数 0 を読めないとして
+  //   描かず、「引出線の点の数が読めない」と出していた (作者の見本の通り芯の符号。縮小画像には丸と符号が写っている)
+  const emitBubble = (h0: number, n: number, pr: EntityProperties, xf: Xf, sx: number, rotDeg: number): boolean => {
+    const c = pt(h0 + 5), r = X(h0 + 6), np = U32(h0 + 7, 4);
+    if (!c || !(r > 0 && r < 1000) || Y(h0 + 6) !== 0 || np < 1 || 7 + np >= n) return false;
+    const tRow = h0 + 7 + np, rowsN = U32(tRow, 4);
+    if (rowsN < 1 || 7 + np + rowsN > n) return false;
+    push(new CadCircle(P(c, xf), r * sx, pr));
+    const vs: Point2D[] = [];
+    for (let k = 0; k < np; k++) { const p = pt(h0 + 7 + k); if (p) vs.push(p); }
+    if (vs.length >= 2) push(new CadPolyline(vs.map(p => new CadPolyline.Vertex(P(p, xf))), false, pr));
+    const text = str(tRow, 8, rowsN).replace(/\r\n?/g, '\n').trim().split('\n')[0];
+    if (text) {
+      const t = new CadText(P(c, xf), r * sx, text, rotDeg, 1.0, '', 1, 2, P(c, xf), pr);
+      t.literal = true;
+      push(t);
+    }
+    count('丸の付いた符号'); return true;
+  };
+
   // 【追加 0.1343】引出線付きの名前 (材料名など): 3 行目 = 文字の下の中央、5 行目から引出線の点 (u32 = 点の数、
   //   先・折れ目・棚の端)、その次の行 = 本文 (u32 = 行数)、その後の u32 5 の行 = 字の幅と高さ
   const emitLabel = (h0: number, n: number, pr: EntityProperties, xf: Xf, sx: number, rotDeg: number): boolean => {
     if (n < 7) throw new Error('引出線の記録が短い');
     const np = U32(h0 + 5, 4);
+    if (np === 0 && n >= 10) { const done = emitBubble(h0, n, pr, xf, sx, rotDeg); if (done) return true; }
     if (np < 1 || 5 + np > n) throw new Error('引出線の点の数が読めない');
     const vs: Point2D[] = [];
     for (let k = 0; k < np; k++) { const p = pt(h0 + 5 + k); if (p) vs.push(p); }
