@@ -1,0 +1,191 @@
+// 【追加 0.6961】JWW・JWS の読み取りのうちバイトをなめる所を rust/kernels (jww.rs) に移したもの (読んだ値のテープ・クラスの印を探す) が、
+// 0.6960 までの TypeScript (tests/unit/ref/jww-ts.ts に凍結) と同じ図面を返すかを比べる。図形・部分図・レイヤ・用紙・_jww・知らせを全部比べる。
+// 回数は KERNELS_FUZZ (既定 1500)、種は KERNELS_SEED。KERNELS_JWW=フォルダー (; 区切り) で実物の .jww・.jws も比べる (見本はリポジトリに入れない)。
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { describe, expect, test } from 'vitest';
+import { JwwReader, jwwKernelTuning } from '../../src/cad-engine/jww';
+import { ParseWarn } from '../../src/cad-engine/model';
+import * as Ref from './ref/jww-ts';
+import { ascii, base, count, cs, d, dw, fullHeader, header, line, newClass, text, w } from './jww-make';
+
+const N = Number(process.env.KERNELS_FUZZ || 1500);
+let seed = Number(process.env.KERNELS_SEED || 6961) >>> 0;
+const rnd = (n: number) => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return n <= 0 ? 0 : Math.floor((seed / 4294967296) * n); };
+const pick = <T>(a: T[]): T => a[rnd(a.length)];
+const sha = (s: string | Uint8Array) => crypto.createHash('sha256').update(s).digest('hex');
+
+// ---- 図面の指紋 (数は -0・NaN・Infinity も区別して文字にする) ----
+function fingerprint(doc: object): string {
+  const h = crypto.createHash('sha256');
+  const seen = new WeakSet<object>();
+  const rep = (_k: string, v: unknown) => {
+    if (typeof v === 'number') return Object.is(v, -0) ? '-0' : String(v);
+    if (typeof v === 'bigint') return String(v);
+    if (v instanceof Uint8Array || v instanceof Uint8ClampedArray) return 'bytes:' + sha(new Uint8Array(v.buffer, v.byteOffset, v.byteLength));
+    if (v && typeof v === 'object') {
+      if (seen.has(v)) return '[seen]';
+      seen.add(v);
+      if (v instanceof Map) return { map: [...v] };
+      if (v instanceof Set) return { set: [...v] };
+      if (!Array.isArray(v)) return { cls: v.constructor?.name, ...v };
+    }
+    return v;
+  };
+  const dd = doc as Record<string, unknown>;
+  for (const e of (dd._entities as object[]) || []) { seen.add(e); h.update(JSON.stringify({ cls: e.constructor.name, ...e }, rep) + '\n'); }
+  const rest: Record<string, unknown> = {};
+  for (const k of Object.keys(dd)) if (k !== '_entities') rest[k] = dd[k];
+  h.update(JSON.stringify(rest, rep));
+  return h.digest('hex');
+}
+async function run(f: () => Promise<object>): Promise<string> {
+  ParseWarn.reset();
+  let out: string;
+  try { out = 'ok ' + fingerprint(await f()); } catch (e) { out = 'err ' + (e as Error).constructor.name + ': ' + (e as Error).message; }
+  return out + ' | ' + JSON.stringify({ samples: ParseWarn.samples.map(String), count: ParseWarn.count, kinds: ParseWarn.kinds, truncated: ParseWarn.truncated });
+}
+let kernelRuns = 0;
+async function same(u8: Uint8Array, tag: string, name = 'x.jww') {
+  const missed = jwwKernelTuning.missed;
+  const a = await run(() => JwwReader.parse(u8.slice().buffer, name));
+  if (jwwKernelTuning.last === 'kernel') kernelRuns++;
+  const b = await run(() => Ref.JwwReader.parse(u8.slice().buffer, name));
+  expect(a, tag).toBe(b);
+  return { out: a, missed: jwwKernelTuning.missed - missed };
+}
+
+// ---- 見本の作り (jww-make の道具で、図形・部分図・画像を混ぜる) ----
+const VERSIONS = [230, 300, 351, 420, 600, 700];
+const num = () => [0, 1, -1, 12.5, 300, -841.5, 1e6, 1e-9, NaN, Infinity, 1e300, 2 * Math.PI][rnd(12)] * (rnd(3) ? Math.random() : 1);
+const sjText = () => pick([ascii('ABC'), [0x83, 0x65, 0x83, 0x58, 0x83, 0x67], ascii('^@BMa.bmp,10,20'), ascii('1,000'), [], ascii('x'.repeat(260)), [0x81, 0x45, 0x81, 0x45], [0xe3, 0x81, 0x82]]);
+function cbase(v: number, style = pick([1, 2, 5, 100, 101, 105, 0]), color = pick([1, 2, 10, 100, 110, 9])) {
+  const b = base({ style, color, layer: rnd(16), group: rnd(16), width: rnd(3) ? 0 : rnd(200) });
+  if (v < 351) b.splice(8, 2);   // 線色幅の WORD は Ver3.51 から
+  if (rnd(8) === 0) b.splice(b.length - 2, 2, ...w(pick([0x20, 0x8000, 0x8020])));   // 縦字・2.5D の印
+  return b;
+}
+const sen = (v: number) => [...cbase(v), ...d(num()), ...d(num()), ...d(num()), ...d(num())];
+const moji = (v: number) => text(sjText(), { base: cbase(v), x: num(), y: pick([num(), -1000]), ex: num(), ey: num(), kind: pick([1, 10001, 20002, 30003]), sx: pick([2.5, -3, 0, num()]), sy: pick([2.5, -3, 0, num()]), rot: num(), font: pick(['MS Gothic', '@MS Mincho', '']) });
+function ten(v: number) {
+  const style = pick([1, 100, 100, 2]);
+  const b = [...cbase(v, style), ...d(num()), ...d(num()), ...dw(rnd(3) ? 0 : 1)];
+  if (style === 100) b.push(...dw(pick([0, 1, 5, 11, -1, -7, 99])), ...d(num()), ...d(pick([0, 1, 2])));
+  return b;
+}
+function entity(v: number, k: number): number[] {
+  switch (k) {
+    case 0: return sen(v);
+    case 1: return moji(v);
+    case 2: return [...cbase(v), ...d(num()), ...d(num()), ...d(Math.abs(num())), ...d(num()), ...d(num()), ...d(num()), ...d(pick([1, 0.5, num()])), ...dw(rnd(2))];
+    case 3: return ten(v);
+    case 4: return [...cbase(v), ...d(num()), ...d(num()), ...d(pick([1, -1, 2])), ...d(pick([1, -1])), ...d(num()), ...dw(rnd(4))];
+    case 5: { const color = pick([1, 10, 10, 110]); const b = [...cbase(v, pick([1, 101, 105, 106, 111]), color)]; for (let i = 0; i < 8; i++) b.push(...d(num())); if (color === 10) b.push(...dw(pick([0xff, 0x1000000, 0x00ff00]))); return b; }
+    default: {
+      const b = [...cbase(v), ...sen(v), ...moji(v)];
+      if (v >= 420) { b.push(...w(0), ...sen(v), ...sen(v)); for (let i = 0; i < 4; i++) b.push(...ten(v)); }
+      return b;
+    }
+  }
+}
+const NAMES = ['CDataSen', 'CDataMoji', 'CDataEnko', 'CDataTen', 'CDataBlock', 'CDataSolid', 'CDataSunpou'];
+/** 図形の並び (クラスの印は MFC の番号の付け方のとおり。空のオブジェクト・覚えていない番号・知らない名前もときどき) */
+function objects(v: number, n: number, mfc: { count: number; at: Map<string, number> }): number[] {
+  const b: number[] = [];
+  for (let i = 0; i < n; i++) {
+    const r = rnd(40);
+    if (r === 0) { b.push(...w(0)); continue; }   // 空のオブジェクト
+    if (r === 1) { b.push(...w(0x8000 | 0x7ff0)); continue; }   // 覚えていない番号
+    if (r === 2) { b.push(...newClass('CDataXyz', v)); mfc.at.set('CDataXyz', mfc.count); mfc.count += 2; continue; }
+    const k = rnd(7), name = NAMES[k];
+    const at = mfc.at.get(name);
+    if (at === undefined || rnd(10) === 0) {
+      b.push(...newClass(name, v));
+      mfc.at.set(name, mfc.count);
+      mfc.count += 2;
+    } else {
+      b.push(...(rnd(6) ? w(0x8000 | at) : [...w(0x7fff), ...dw(0x80000000 + at)]));
+      mfc.count += 1;
+    }
+    b.push(...entity(v, k));
+  }
+  return b;
+}
+function makeJww(): Uint8Array {
+  const v = pick(VERSIONS);
+  const full = rnd(3) > 0;
+  const b: number[] = full ? fullHeader({ version: v, maxDraw: pick([0, -1, 100]), pens: [0, 13, 18, 25, 35, 50, 70, 100, 40, 13], dpiFlag: pick([0, 13, 25]), flags: { 5: rnd(2), 1: rnd(2) }, lineTypes: rnd(2) ? { 2: [0x0f0f0f0f, 8, 1, 32] } : undefined }) : header(v);
+  if (!full) for (let i = 0; i < 200; i++) b.push(rnd(4) ? 0 : rnd(256));   // 見出しの残りの代わり
+  const mfc = { count: 1, at: new Map<string, number>() };
+  const n = rnd(30);
+  b.push(...count(n), ...objects(v, n, mfc));
+  // 部分図
+  const nb = rnd(4);
+  b.push(...count(nb));
+  for (let i = 0; i < nb; i++) {
+    const at = mfc.at.get('CDataList');
+    if (at === undefined || rnd(3) === 0) { b.push(...newClass('CDataList', v)); mfc.at.set('CDataList', mfc.count); mfc.count += 2; } else { b.push(...w(0x8000 | at)); mfc.count++; }
+    b.push(...cbase(v), ...dw(i), ...dw(0), ...dw(0), ...cs(rnd(2) ? ascii('BLK' + i) : []));
+    const m = rnd(6);
+    b.push(...count(m), ...objects(v, m, mfc));
+  }
+  if (v >= 700) {
+    const ni = pick([0, 1, 2, 20000]);
+    b.push(...dw(ni));
+    for (let i = 0; i < Math.min(ni, 2); i++) { b.push(...cs(ascii('a.bmp')), ...dw(4), 1, 2, 3, 4); }
+  }
+  let u8 = Uint8Array.from(b);
+  // 壊す: 途中で切る・バイトを替える
+  const r = rnd(6);
+  if (r === 0) u8 = u8.slice(0, rnd(u8.length));
+  else if (r === 1) for (let i = 0; i < 1 + rnd(4); i++) u8[rnd(u8.length)] = rnd(256);
+  return u8;
+}
+function makeJws(): Uint8Array {
+  const v = pick([351, 420, 600, 700]);
+  const b: number[] = [...ascii('JwsData.')];
+  while (b.length < 200) b.push(0);
+  b.push(...dw(v), ...d(num()), ...d(num()));
+  for (let g = 0; g < 16; g++) b.push(...d(pick([1, 50, 0])));
+  while (b.length < 452) b.push(0);
+  const mfc = { count: 1, at: new Map<string, number>() };
+  const n = rnd(10);
+  b.push(...count(n), ...objects(v, n, mfc), ...count(0));
+  return Uint8Array.from(b);
+}
+
+describe('wasm-kernels-6961 JWW', () => {
+  test('乱数の図面で 0.6960 と同じ', async () => {
+    kernelRuns = 0;
+    let missed = 0;
+    for (let i = 0; i < N; i++) {
+      const jws = rnd(8) === 0;
+      const u8 = jws ? makeJws() : makeJww();
+      missed += (await same(u8, 'fuzz ' + i, jws ? 'x.jws' : 'x.jww')).missed;
+    }
+    expect(kernelRuns).toBeGreaterThan(N * 0.5);
+    process.stderr.write(`jww fuzz: ${N} 個、部品 ${kernelRuns}、食い違い ${missed}\n`);
+  }, 600000);
+  test('壊れていない図面はテープを終わりまで使う', async () => {
+    const v = 700;
+    const b = [...fullHeader({ version: v }), ...count(3), ...newClass('CDataSen', v), ...line(0, 0, 10, 10), ...newClass('CDataMoji', v), ...text(ascii('ABC')), ...w(0x8001), ...line(1, 1, 2, 2), ...count(0), ...dw(0)];
+    const r = await same(Uint8Array.from(b), 'small');
+    expect(r.out.startsWith('ok')).toBe(true);
+    expect(r.missed).toBe(0);
+  });
+  const dirs = (process.env.KERNELS_JWW || '').split(';').filter(Boolean);
+  test.skipIf(!dirs.length)('実物の JWW・JWS (KERNELS_JWW)', async () => {
+    let n = 0, missed = 0;
+    for (const dir of dirs) {
+      for (const f of fs.readdirSync(dir, { recursive: true }) as string[]) {
+        if (!/\.jw[ws]$/i.test(f)) continue;
+        const u8 = new Uint8Array(fs.readFileSync(path.join(dir, f)));
+        missed += (await same(u8, 'file ' + n, 'x' + path.extname(f))).missed;
+        n++;
+      }
+    }
+    process.stderr.write(`jww 実物: ${n} 個、食い違い ${missed}\n`);
+    expect(n).toBeGreaterThan(0);
+  }, 600000);
+});
