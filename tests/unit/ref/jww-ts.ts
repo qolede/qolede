@@ -12,6 +12,7 @@ import { SxfConstants } from '../../../src/cad-engine/sxf-constants';   // 【�
 import { colorrefHex } from '../../../src/common/color';   // 【追加 0.1951】
 import { Jww25dBuilder, type Jww25dLabel } from '../../../src/cad-engine/jww-25d';   // 【追加 0.4303】2.5D の立体の線
 import { trimEndChars } from '../../../src/common/text-clip';
+import { JwwReader as JwwNow } from '../../../src/cad-engine/jww';   // 【追加 0.7431】
 /** 【追加 0.1031】版 700 の同梱画像 1 つ (名前は書かれたまま。.gz で終わるものは圧縮した中身) */
 export interface JwwImage { name: string; data: Uint8Array }
 // =================================================================================================
@@ -1565,6 +1566,8 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
    * 仕切り線が無ければ決まった升目に分ける。
    */
   static createPageLayouts(entities: CadEntity[], paperW: number, paperH: number) {
+    // 【変更 0.7431】用紙の割り付けは読み取りと別の話なので、今の版に任せる (比べるのは読み取り)
+    if (paperW > 0) return JwwNow.createPageLayouts(entities, paperW, paperH);
     let minX = Infinity,
       maxX = -Infinity,
       minY = Infinity,
