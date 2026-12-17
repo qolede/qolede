@@ -910,6 +910,15 @@ function frames(b: Uint8Array | null | undefined): JtdxFrame[] {
     }
     o += 4 + l;
   }
+  // 【追加 0.7373】入れ物の枠。0 番の枠が文字枠 (種類 2) で、ほかの枠がすべてその幅・高さの中に収まるときは、ほかの枠の x・y は
+  //   0 番の枠の左上から測っている (ibisOffice の観察。コードは写していない)。用紙・本文の領域から測った位置に直し、測る元も 0 番に合わせる。
+  //   作者の手元の見本 19,450 文書のうち 6 文書。0.7372 までは、ほかの枠を用紙・本文の左上の近くに置いていた (一太郎の PDF の無い文書なので、
+  //   中の枠が入れ物にちょうど収まる形からの判断)
+  const f0 = out[0];
+  if (out.length > 1 && f0.id === 0 && f0.kind === 2 && f0.w > 0 && f0.h > 0
+    && out.slice(1).every(f => f.x >= 0 && f.y >= 0 && f.x + f.w <= f0.w && f.y + f.h <= f0.h)) {
+    for (const f of out.slice(1)) { f.x += f0.x; f.y += f0.y; f.fixed = f0.fixed; f.onText = f0.onText; }
+  }
   return out;
 }
 // 【追加 0.1025】/Footnote (脚注の文字)。jtdlib (Apache-2.0) の RFC 0010 と document.py の _extract_footnotes の読み方:
