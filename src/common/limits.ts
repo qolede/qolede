@@ -466,6 +466,7 @@ export const GML_SNIFF_BYTES = 256 * 1024;           // 【追加 0.2261】縮�
 // ---- PDF ----
 export const COMPARE_OFFICE_BYTES = mb(32);         // 【追加 0.1046】納品の比べ合わせで、PDF・Word・Excel・CSV の中身の違いを見るときに読む大きさ (書庫の 1 つの中身も)
 export const COMPARE_CHUNK_BYTES = mb(4);           // 【追加 0.993】納品の比べ合わせで、大きさの同じファイルの中身を比べるときの 1 回に読む大きさ
+export const COMPARE_AHEAD = 4;                     // 【追加 0.5831】納品の比べ合わせで、中身を比べる組を先に読み始めておく数 (1 組は最大で COMPARE_CHUNK_BYTES の 2 つ分を持つ)
 export const HASH_MAX_BYTES = mb(512);              // 【追加 0.841】SHA-256 を計算するファイルの大きさ (丸ごと読むので)。【変更 0.898】これを超えるものは WASM の流し読み
 export const HASH_PROGRESS_BYTES = mb(32);          // 【追加 0.841】これより大きいファイルは SHA-256 の読み込みの割合を出す
 export const PDFIUM_IDLE_BYTES = mb(128);           // 使っていないときに Worker を止める WASM のメモリの大きさ
