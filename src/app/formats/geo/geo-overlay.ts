@@ -30,7 +30,8 @@ import { GEOGRAPHIC_EPSG, PlaneCoords } from './plane-coords';
 import { Dbf, Prj, ShpView, windingOf } from './shapefile-view';
 import { CadArc, CadCircle, CadLine, CadPoint, CadPolyline, DmReader, ParseWarn, ShpReader, SimaReader, looksLikeDm, shpBaseType, shxMaxBytes, simaDecode } from '../../../cad-engine/index';
 import { DmView } from './dm-view';   // 【追加 0.957】
-import { CadGeo } from './cad-geo';   // 【追加 0.1183】
+import { CadGeo, SxfGeo } from './cad-geo';   // 【追加 0.1183】【変更 0.7901】SxfGeo
+import { IndexBoxes } from '../../../common/delivery-geo';   // 【追加 0.7901】管理ファイルの境界座標の枠 (SXF の系を決める)
 import type { CadDocument } from '../../../cad-engine/index';
 import { GridView, gridShade, gridSample, readGridFile, sniffGridFile } from './grid-view';   // 【追加 0.958】
 import type { GridData, GridKind } from './grid-read';
@@ -264,7 +265,7 @@ export interface GeoItem {
 const PHOTO_EXT = ['tif', 'tiff', 'jpg', 'jpeg', 'png', 'gif', 'bmp'];
 const SIMA_EXT = ['sim', 'sima'];   // 【追加 0.956】
 const DM_EXT = ['dm'];   // 【追加 0.957】
-const CAD_EXT = ['dwg', 'dxf'];   // 【追加 0.1183】地理的位置 (GEODATA) を持てる図面
+const CAD_EXT = ['dwg', 'dxf', 'sfc', 'p21', 'sfz', 'p2z'];   // 【追加 0.1183】地理的位置 (GEODATA) を持てる図面。【変更 0.7901】測地座標系の部分図を持てる SXF
 const GRID_SCAN_EXT = ['asc', 'xml', 'gml'];   // 【追加 0.958】同じフォルダから頭を読んで探すグリッドデータ (X Y Z の文字は開いたものだけ)
 const WORLD_EXT = ['tfw', 'tifw', 'tiffw', 'jgw', 'jpgw', 'jpegw', 'pgw', 'pngw', 'gfw', 'bpw', 'wld'];
 const extOf = (name: string) => (/\.([^.]+)$/.exec(name) || ['', ''])[1].toLowerCase();
@@ -323,7 +324,7 @@ export const GeoOverlay = {
     // 【追加 0.1183】開いている DWG・DXF に地理的位置 (GEODATA) があるとき (図面は読み終えてから呼ばれる)
     if (CAD_EXT.includes(e)) {
       const doc: CadDocument | null = (window.currentCadRenderer as any)?.doc || null;
-      GeoOverlay.cadDoc = doc?._geo ? doc : null;
+      GeoOverlay.cadDoc = doc?._geo || (doc?._sxfGeo && SxfGeo.view(doc)) ? doc : null;   // 【変更 0.7901】SXF の測地座標系の部分図も
       return GeoOverlay.cadDoc ? r : null;
     }
     // 【追加 0.958】グリッドデータ (頭を読んで見分ける)
@@ -603,7 +604,7 @@ export const GeoOverlay = {
       const nm = document.createElement('span');
       nm.className = 'go-name';
       nm.textContent = i.rec.name;
-      row.title = (i.kind === 'photo' ? '写真地図' + (i.world ? ' (ワールドファイル ' + i.world.name + ')' : ' (GeoTIFF)') : i.kind === 'sima' ? 'SIMA (座標系の定義なし)' : i.kind === 'dm' ? 'DM (数値地形図データ)' : i.kind === 'grid' ? 'グリッドデータ (高さの段彩)' : i.kind === 'cad' ? '図面 (地理的位置 GEODATA の付いた DWG・DXF)' : 'シェープファイル') + (i.crs ? '\n座標系: ' + i.crs.label : '');
+      row.title = (i.kind === 'photo' ? '写真地図' + (i.world ? ' (ワールドファイル ' + i.world.name + ')' : ' (GeoTIFF)') : i.kind === 'sima' ? 'SIMA (座標系の定義なし)' : i.kind === 'dm' ? 'DM (数値地形図データ)' : i.kind === 'grid' ? 'グリッドデータ (高さの段彩)' : i.kind === 'cad' ? (GeoOverlay.cadDoc?._geo ? '図面 (地理的位置 GEODATA の付いた DWG・DXF)' : '図面 (SXF の測地座標系の部分図。X を東・Y を北の平面直角座標 mm として置く)') : 'シェープファイル') + (i.crs ? '\n座標系: ' + i.crs.label : '');
       row.append(ck, sw, nm);
       if (i.state) { const st = document.createElement('span'); st.className = 'go-state'; st.textContent = i.state; row.appendChild(st); }
       if (i.bounds) {
@@ -684,6 +685,7 @@ export const GeoOverlay = {
     else if (i.kind === 'sima') await GeoOverlay.drawSima(i);
     else if (i.kind === 'dm') await GeoOverlay.drawDm(i);   // 【追加 0.957】
     else if (i.kind === 'grid') await GeoOverlay.drawGrid(i);   // 【追加 0.958】
+    else if (i.kind === 'cad' && !GeoOverlay.cadDoc?._geo) await GeoOverlay.drawSxf(i);   // 【追加 0.7901】
     else if (i.kind === 'cad') GeoOverlay.drawCad(i);   // 【追加 0.1183】
     else await GeoOverlay.drawShp(i);
   },
@@ -987,6 +989,48 @@ export const GeoOverlay = {
       r.cut ? '線が多いので ' + GEO_OVERLAY_CAD_POINTS.toLocaleString('ja-JP') + ' 点までを描きました' : '',
       r.outside ? '範囲の外の点 ' + r.outside.toLocaleString('ja-JP') + ' 個は省きました' : ''].filter(Boolean).join('、');
     i.warn = !!(xf.approx || r.cut || r.outside);
+  },
+  /**
+   * 【追加 0.7901】SXF の測地座標系の部分図の中身を重ねる。系は上の欄で選んだもの、無ければ管理ファイルの境界座標の枠に入る系 (1 つに決まるとき)、
+   * 無ければほかの重ねるものの系。押すとレイヤの名前を出す
+   */
+  sxfZone: null as { doc: CadDocument; zone: number | null } | null,
+  async drawSxf(i: GeoItem) {
+    const map = GeoOverlay.map, doc = GeoOverlay.cadDoc;
+    const v = doc ? SxfGeo.view(doc) : null;
+    if (!map || !doc || !v) return;
+    if (GeoOverlay.sxfZone?.doc !== doc) {
+      const mid = SxfGeo.middle(v);
+      let z: number | null = null;
+      if (mid) { try { z = SxfGeo.zoneFromBoxes(mid, await (IndexBoxes.provider?.() ?? Promise.resolve([]))); } catch (e) { devLog('境界座標を読めなければ系を選んでもらう', e); } }
+      GeoOverlay.sxfZone = { doc, zone: z };
+    }
+    const boxZone = GeoOverlay.sxfZone.zone;
+    const zone = GeoOverlay.zone || boxZone || GeoOverlay.autoZone();
+    const how = GeoOverlay.zone ? '上の欄で選んだ系' : boxZone ? '管理ファイルの境界座標の枠に入る系' : 'ほかのファイルの系';
+    const crs: Crs = { kind: 'plane', zone, label: zone ? '平面直角座標系 第 ' + zone + ' 系 (' + how + ')' : 'SXF の測地座標系 (系の番号なし)' };
+    i.crs = crs;
+    if (!zone) { i.state = 'SXF には系の番号がありません。上の欄で平面直角座標系の系を選んでください'; i.warn = true; return; }
+    const r = CadGeo.lines(v, SxfGeo.conv(zone), GEO_OVERLAY_CAD_POINTS);
+    if (!r.points) { i.state = r.outside ? '地図の範囲の外になります' : '描ける線がありません'; i.warn = true; return; }
+    const color = COLORS[GeoOverlay.items.indexOf(i) % COLORS.length];
+    const group = L.featureGroup();
+    for (const [ly, parts] of r.byLayer) {
+      L.polyline(parts, { color, weight: 1.2, opacity: 0.95 })
+        .on('click', (ev: L.LeafletMouseEvent) => {
+          const { t, add } = popTable();
+          add('レイヤ', ly); add('座標系', crs.label); add('ファイル', i.rec.name);
+          L.popup({ maxWidth: 360 }).setLatLng(ev.latlng).setContent(t).openOn(map);
+        }).addTo(group);
+    }
+    if (GeoOverlay.map !== map) return;
+    group.addTo(map);
+    i.layer = group;
+    i.bounds = group.getBounds();
+    i.state = ['測地座標系の部分図だけを置きました (用紙の枠・表題欄などは描きません)',
+      r.cut ? '線が多いので ' + GEO_OVERLAY_CAD_POINTS.toLocaleString('ja-JP') + ' 点までを描きました' : '',
+      r.outside ? '範囲の外の点 ' + r.outside.toLocaleString('ja-JP') + ' 個は省きました' : ''].filter(Boolean).join('、');
+    i.warn = !!(r.cut || r.outside);
   },
   /** 【追加 0.958】グリッドデータを段彩の画像にして重ねる。押すとその升の高さ */
   async drawGrid(i: GeoItem) {

@@ -11,6 +11,7 @@ import { CadArc, CadCircle, CadEllipse, CadInsert, CadLine, CadPoint, CadPolylin
 import type { CadDocument, CadEntity, CadGeoData } from '../../../cad-engine/index';
 import { GEOGRAPHIC_EPSG, PlaneCoords, zoneOfEpsg } from './plane-coords';
 import { Prj } from './shapefile-view';
+import type { GeoBox } from '../../../common/delivery-geo';   // 【追加 0.7901】
 
 export type CadGeoCs =
   | { kind: 'plane'; zone: number; label: string }
@@ -174,4 +175,50 @@ export const CadGeo = {
     }
     return { byLayer: out, points: pts, outside, cut, skipped };
   }
+};
+
+// =================================================================================================
+// 【追加 0.7901】SXF (SFC・P21・SFZ・P2Z) の測地座標系の部分図 (SFC の sfig_org_feature の種別 2・P21 の $$SXF_FG_) を地図に重ねる。
+//   ・部分図の中の座標は平面直角座標系の値 (mm)。並びは数学の座標と同じ X が東・Y が北 (公開の実物: 北九州市の道路台帳数値基図の SFC
+//     (CC BY) の部分図は X −2,584,462・Y 106,066,869 mm の形で、第 II 系の小倉の辺りになる。作者の手元の A-NOTE の SFC も同じ並び。
+//     0.4821 で X・Y の入れ替えをやめたのと同じ根拠)。morivis (CC BY-NC-SA、情報だけ) も SXF の座標をそのまま平面直角座標として地図に置く。
+//   ・SXF には系の番号が無い。成果品の管理ファイル (INDEX_C・INDEX_D) の境界座標の枠に入る系が 1 つだけなら、その系にする。
+//     決まらなければ地図の上の欄で選んでもらう (SIMA と同じ)。
+// =================================================================================================
+export const SxfGeo = {
+  /** 測地座標系の部分図の中身だけを持つ、CadGeo.lines に渡す図面 (部分図の中の配置は、部分図の座標のままほどく) */
+  view(doc: CadDocument): CadDocument | null {
+    const names = doc._sxfGeo?.blocks || [];
+    const bs = doc.blocks();
+    const ents: CadEntity[] = [];
+    for (const n of names) { const b = bs[n]; if (b) for (const e of b.entities()) ents.push(e); }
+    if (!ents.length) return null;
+    return { entities: () => ents, blocks: () => bs, layers: () => doc.layers() } as unknown as CadDocument;
+  },
+  /** 部分図の座標 (mm、X 東・Y 北) → [緯度, 経度]。系 zone (1〜19) */
+  conv(zone: number) {
+    return (x: number, y: number): [number, number] | null => {
+      const p = PlaneCoords.toLatLon(zone, y / 1000, x / 1000);   // 引数は (X 北, Y 東) の m
+      return Number.isFinite(p[0]) && Number.isFinite(p[1]) && Math.abs(p[0]) <= 90 && Math.abs(p[1]) <= 180 ? p : null;
+    };
+  },
+  /** 部分図の中の点の真ん中 (座標の中央値、mm)。点が無ければ null */
+  middle(v: CadDocument): [number, number] | null {
+    const r = CadGeo.lines(v, (x, y) => [x, y], 4000);
+    const xs: number[] = [], ys: number[] = [];
+    for (const parts of r.byLayer.values()) for (const p of parts) for (const q of p) { xs.push(q[0]); ys.push(q[1]); }
+    if (!xs.length) return null;
+    const med = (a: number[]) => { a.sort((p, q) => p - q); return a[a.length >> 1]; };
+    return [med(xs), med(ys)];
+  },
+  /** 境界座標の枠 (緯度経度) に入る系。ちょうど 1 つのときだけ。枠の外へ margin 度 (既定 0.05 度 = 5 km ほど) の余裕 */
+  zoneFromBoxes(mid: [number, number], boxes: GeoBox[], margin = 0.05): number | null {
+    if (!boxes.length) return null;
+    const hit: number[] = [];
+    for (let z = 1; z <= 19; z++) {
+      const p = SxfGeo.conv(z)(mid[0], mid[1]);
+      if (p && boxes.some(b => p[1] >= b.west - margin && p[1] <= b.east + margin && p[0] >= b.south - margin && p[0] <= b.north + margin)) hit.push(z);
+    }
+    return hit.length === 1 ? hit[0] : null;
+  },
 };

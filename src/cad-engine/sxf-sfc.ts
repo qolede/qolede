@@ -152,6 +152,7 @@ export class SxfFeatureParser {
     for (const f of features) if (!SxfFeatureParser.KNOWN_FEATURES.has(f.name)) unread.set(f.name, (unread.get(f.name) || 0) + 1);
     if (unread.size) sxfDoc._sxfCheck.push({ level: 'warn', item: '読まなかった記述', text: [...unread].sort((p, q) => q[1] - p[1]).slice(0, 8).map(([k, v]) => k + ' ' + v + ' 個').join('、') + (unread.size > 8 ? ' ほか' : '') + ' (描いていません)' });
     if (sxfRasters.length) sxfDoc._sxfRasters = sxfRasters;
+    if (D.geoNames.length) sxfDoc._sxfGeo = { blocks: D.geoNames };   // 【追加 0.7901】
     const tt = sxfTitle.filter(r => r[1]);   // 【追加 0.578】
     if (tt.length) sxfDoc._sxfTitle = tt;
     // 【追加 0.579】添付名に書かれた SAF の名前と、ATRU の属性「ファイル名」
@@ -274,7 +275,8 @@ export class SxfFeatureParser {
         }
       } catch (e) { ParseWarn.skip("SxfFeatureParser.convert", e); }
     }
-    return { layers, blocks, layerNames, layerNameList, userColors, sxfTitle, sheetWidth, sheetHeight, sheetSeen, userFontNames, usedWidths, sheetType, sheetOrient, userColorNo };
+    const geoNames: string[] = [];   // 【追加 0.7901】測地座標系の部分図 (種別 2) の名前 (_sfcBlocks が足す)
+    return { layers, blocks, layerNames, layerNameList, userColors, sxfTitle, sheetWidth, sheetHeight, sheetSeen, userFontNames, usedWidths, sheetType, sheetOrient, userColorNo, geoNames };
   }
   // 【変更 0.1731】図形・配置の表を作り、複合図形定義・配置・複合曲線定義を集める (convert の 2 回目の読み)
   static _sfcFeatures(features: SxfFeature[], D: ReturnType<typeof SxfFeatureParser._sfcDefs>) {
@@ -471,6 +473,8 @@ export class SxfFeatureParser {
             }
             prevOrgIdx = orgIdx;
             blocks[blockName] = new CadBlock(blockName, new Point2D(bx, by), blockEntities);
+            // 【追加 0.7901】測地座標系の部分図 (種別 2) は、中の座標が平面直角座標 (mm)。地図に重ねるのに名前を控える
+            if (SxfFeatureParser.parseInt(ps[1]) === 2 && blockEntities.length && !D.geoNames.includes(blockName)) D.geoNames.push(blockName);
           }
         }
       } catch (e) { ParseWarn.skip("SxfFeatureParser.convert", e); }
