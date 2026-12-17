@@ -130,7 +130,7 @@ export const XdwPager = {
     if (XdwPager.busy) { XdwPager.want = i; ui.updateBar(); return; }
     if (i === XdwPager.index) return;
     const token = AppState.previewToken;
-    const keep = Object.assign({}, AppState.imgState);
+    const keep = { ...AppState.imgState };
     const was = AppState.imgState, sig = JSON.stringify(keep);
     const loaded = await XdwPager.load(XdwPager.fileData, i, ui, token);
     if (loaded && !isStale(token)) {

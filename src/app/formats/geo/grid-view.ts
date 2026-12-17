@@ -50,7 +50,7 @@ export function cellMeters(g: GridData): [number, number] {
 /** 等高線の間隔のきりのよい値 (範囲を 15〜40 ほどに分ける) */
 export function niceStep(range: number): number {
   if (!(range > 0)) return 1;
-  const raw = range / 25, p = Math.pow(10, Math.floor(Math.log10(raw))), m = raw / p;
+  const raw = range / 25, p = 10 ** Math.floor(Math.log10(raw)), m = raw / p;
   return (m < 1.5 ? 1 : m < 3.5 ? 2 : m < 7.5 ? 5 : 10) * p;
 }
 export interface ShadeOpts { lo: number; hi: number; shade: boolean; contour: number; stride: number }

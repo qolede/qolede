@@ -184,9 +184,9 @@ export async function readOdp(src: OdpSrc): Promise<Omit<OdpModel, 'info'>> {
     const counters = new Map<string, number[]>();
     const para = (p: Element, lv: ListLevel | null, label: string | null) => {
       const ps = paraStyle(odfAttr(p, 'style-name'));
-      const R0: DocChp = Object.assign({}, base);
+      const R0: DocChp = { ...base };
       applyText(st, R0, ps.text);
-      const P = papOf(Object.assign({}, gp.para, frameP.para, ps.para));
+      const P = papOf({ ...gp.para, ...frameP.para, ...ps.para });
       const runs: OdpRun[] = [];
       if (label) runs.push({ text: label + ' ', R: R0 });
       const walk = (e: Element, R: DocChp, depth: number) => {
@@ -198,7 +198,7 @@ export async function readOdp(src: OdpSrc): Promise<Omit<OdpModel, 'info'>> {
           if (k === 's') runs.push({ text: ' '.repeat(Math.min(1000, ooxmlNum(odfAttr(c, 'c'), 1))), R });
           else if (k === 'tab') runs.push({ text: '\t', R });
           else if (k === 'line-break') runs.push({ text: '\n', R });
-          else if (k === 'span') { const sn = odfAttr(c, 'style-name'); const R2 = sn ? Object.assign({}, R) : R; if (sn) applyText(st, R2, textStyle(sn)); walk(c, R2, depth + 1); }
+          else if (k === 'span') { const sn = odfAttr(c, 'style-name'); const R2 = sn ? { ...R } : R; if (sn) applyText(st, R2, textStyle(sn)); walk(c, R2, depth + 1); }
           else if (k === 'annotation' || k === 'bookmark' || k === 'note') continue;
           else walk(c, R, depth + 1);
         }

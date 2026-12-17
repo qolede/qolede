@@ -12,7 +12,7 @@ function pack(values: number[], bits: number): Uint8Array {
   const out = new Uint8Array(Math.ceil(values.length * bits / 8));
   let bitPos = 0;
   for (const v of values) {
-    for (let b = 0; b < bits; b++, bitPos++) if (Math.floor(v / Math.pow(2, b)) % 2 === 1) out[bitPos >> 3] |= 1 << (bitPos & 7);
+    for (let b = 0; b < bits; b++, bitPos++) if (Math.floor(v / 2 ** b) % 2 === 1) out[bitPos >> 3] |= 1 << (bitPos & 7);
   }
   return out;
 }

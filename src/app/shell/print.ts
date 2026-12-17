@@ -128,7 +128,7 @@ export class SvgPrintContext {
   save() {
     // 【修正 0.205】積む状態は開いている切り抜きの数ごと残し、新しい状態は 0 から数える。
     // (内側の restore が外側の切り抜きまで閉じていた)
-    this.stack.push(Object.assign({}, this.st, { m: this.st.m.slice(), dash: this.st.dash.slice() }));
+    this.stack.push({ ...this.st, m: this.st.m.slice(), dash: this.st.dash.slice() });
     this.st.clips = 0;
   }
   restore() {

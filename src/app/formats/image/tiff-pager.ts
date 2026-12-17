@@ -92,7 +92,7 @@ export const TiffPager = {
     if (TiffPager.busy) { TiffPager.want = i; PageBar.update(); return; }   // 【変更 0.461】捨てずに覚える
     if (i === TiffPager.index) return;
     const token = AppState.previewToken;
-    const keep = Object.assign({}, AppState.imgState);
+    const keep = { ...AppState.imgState };
     const was = AppState.imgState, sig = JSON.stringify(keep);
     const loaded = await TiffPager.load(TiffPager.fileData, i, document.getElementById('view-image') as HTMLImageElement, token);
     if (loaded && !isPreviewStale(token)) {

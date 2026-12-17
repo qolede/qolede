@@ -436,7 +436,7 @@ function applyTint(hex: string, tint: number) {
 }
 const clamp01 = (x: number) => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0));
 /** 【追加 0.3484】線形の値 (0〜1) を sRGB の値 (0〜1) に */
-function linearToSrgb(x: number) { x = clamp01(x); return x <= 0.0031308 ? 12.92 * x : 1.055 * Math.pow(x, 1 / 2.4) - 0.055; }
+function linearToSrgb(x: number) { x = clamp01(x); return x <= 0.0031308 ? 12.92 * x : 1.055 * x ** (1 / 2.4) - 0.055; }
 /** 【追加 0.3484】HSL の 1 つ (0 色相・1 彩度・2 明度) を変える。色相は 1 周を 1 とし回す、ほかは 0〜1 に収める */
 function hslMod(hex: string, k: 0 | 1 | 2, fn: (x: number) => number) {
   const [r, g, b] = rgbOf(hex);

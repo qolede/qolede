@@ -169,7 +169,7 @@ export function fmtListNum(n: number, fmt: string) {   // 【変更 0.3528】.do
 // ---- 書式の読み取り ------------------------------------------------------------------------------
 export function readPPr(el: Element | null, P0: WPPr): WPPr {
   if (!el) return P0;
-  const P: WPPr = Object.assign({}, P0);
+  const P: WPPr = { ...P0 };
   for (const c of ooxmlChildren(el)) {
     switch (c.localName) {
       case 'jc': P.jc = ooxmlAttr(c, 'val'); break;
@@ -206,7 +206,7 @@ export function readPPr(el: Element | null, P0: WPPr): WPPr {
       case 'snapToGrid': P.snap = onOff(c); break;
       case 'shd': P.shd = shdFill(c); break;
       case 'pBdr': {
-        const b: Record<string, WBorder> = Object.assign({}, P.bdr || {});
+        const b: Record<string, WBorder> = { ...P.bdr };
         for (const k of ooxmlChildren(c)) b[k.localName] = readBorder(k);
         P.bdr = b;
         break;
@@ -251,7 +251,7 @@ const xsdOn = (v: string | null) => v === '1' || v === 'true' || v === 'on';
 // 文字の書式 (w:rPr) を読み、受け継いだ書式 R0 に重ねる
 export function readRPr(el: Element | null, R0: WRPr): WRPr {
   if (!el) return R0;
-  const R: WRPr = Object.assign({}, R0);
+  const R: WRPr = { ...R0 };
   for (const c of ooxmlChildren(el)) {
     switch (c.localName) {
       case 'rFonts': {

@@ -203,7 +203,7 @@ export function niceScale(min: number, max: number, ticks = 5) {
   if (min === max) { if (min === 0) max = 1; else if (min > 0) min = 0; else max = 0; }
   const span = max - min;
   const raw = span / Math.max(1, ticks);
-  const p = Math.pow(10, Math.floor(Math.log10(raw)));
+  const p = 10 ** Math.floor(Math.log10(raw));
   const step = [1, 2, 5, 10].map(m => m * p).find(s => s >= raw) || 10 * p;
   const lo = Math.floor(min / step) * step, hi = Math.ceil(max / step) * step;
   const out: number[] = [];

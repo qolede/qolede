@@ -407,7 +407,7 @@ async function renderGroup(node: Element, box: DmlBox, ctx: DmlCtx) {
   const chcx = xf?.chcx ? xf.chcx : (xf?.cx ? xf.cx : box.w * EMU_PER_PX);
   const chcy = xf?.chcy ? xf.chcy : (xf?.cy ? xf.cy : box.h * EMU_PER_PX);
   const sx = box.w / chcx, sy = box.h / chcy;
-  const sub = Object.assign({}, ctx, { grpFill: fillOf(gp, null, ctx) || ctx.grpFill });
+  const sub = { ...ctx, grpFill: fillOf(gp, null, ctx) || ctx.grpFill };
   for (const c0 of ooxmlChildren(node)) {
     const c = choose(c0);
     if (!c || !['sp', 'pic', 'grpSp', 'cxnSp', 'graphicFrame', 'wsp', 'wgp'].includes(c.localName)) continue;
@@ -539,7 +539,7 @@ async function diagramBox(relIds: Element | null, ctx: DmlCtx) {   // 【変更 
     const tree = doc ? ooxmlAll(doc, 'spTree')[0] : null;
     if (tree && dr && z) {
       const rels = await readRels(z, dr.target);
-      const sub = Object.assign({}, ctx, { rels, dgDepth: (ctx.dgDepth || 0) + 1 });
+      const sub = { ...ctx, rels, dgDepth: (ctx.dgDepth || 0) + 1 };
       const g = htmlEl('div', 'oc-shape oc-grp');
       g.style.left = '0'; g.style.top = '0'; g.style.width = '100%'; g.style.height = '100%';
       for (const c of ooxmlChildren(tree)) {

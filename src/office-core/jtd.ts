@@ -670,7 +670,7 @@ function linkAnchors(info: Uint8Array | null, frame: Uint8Array | null, images: 
     if (m.length !== 1) continue;
     const link = m[0], anchors = tokens.filter(t => t.kind === 'imageAnchor' && t.frameRef === link.frameRef);
     if (anchors.length !== 1 || links.filter(l => l.frameRef === link.frameRef).length !== 1) continue;
-    const g = Object.assign({}, link, { anchorByte: anchors[0].byteStart });   // 寸法の単位は 0.01mm
+    const g = { ...link, anchorByte: anchors[0].byteStart };   // 寸法の単位は 0.01mm
     if (vec) (im as JtdVector).geometry = g;   // 図形は寸法の控えだけ (重ね合わせの位置はまだ分からない)
     else (im as JtdImage).placement = g;
   }

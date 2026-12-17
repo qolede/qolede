@@ -334,7 +334,7 @@ export function xpsColor(s: string | undefined): number[] | null {
   }
   const sc = /^sc#\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:[,\s]+([\d.]+))?/.exec(s.trim());
   if (sc) {
-    const g = (v: string) => Math.round(Math.min(1, Math.pow(Number(v), 1 / 2.2)) * 255);
+    const g = (v: string) => Math.round(Math.min(1, Number(v) ** (1 / 2.2)) * 255);
     return sc[4] ? [g(sc[2]), g(sc[3]), g(sc[4]), Math.round(Number(sc[1]) * 255)] : [g(sc[1]), g(sc[2]), g(sc[3]), 255];
   }
   return null;

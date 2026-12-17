@@ -520,15 +520,15 @@ function wideFrom(readAt: (i: number) => number, lo: number[], hi: number[], raw
 // 【追加 0.975】16 ビット (IEEE 754 の半精度) と 24 ビット (libtiff の形。符号 1・指数 7 (偏り 63)・仮数 16) の浮動小数点を数にする
 function halfToNum(h: number) {
   const e = (h >> 10) & 31, m = h & 1023, sg = h & 32768 ? -1 : 1;
-  if (e === 0) return sg * m * Math.pow(2, -24);
+  if (e === 0) return sg * m * 2 ** (-24);
   if (e === 31) return m ? NaN : sg * Infinity;
-  return sg * (1 + m / 1024) * Math.pow(2, e - 15);
+  return sg * (1 + m / 1024) * 2 ** (e - 15);
 }
 function fp24ToNum(v: number) {
   const e = (v >> 16) & 127, m = v & 65535, sg = v & 0x800000 ? -1 : 1;
-  if (e === 0) return sg * m * Math.pow(2, -62 - 16);
+  if (e === 0) return sg * m * 2 ** (-62 - 16);
   if (e === 127) return m ? NaN : sg * Infinity;
-  return sg * (1 + m / 65536) * Math.pow(2, e - 63);
+  return sg * (1 + m / 65536) * 2 ** (e - 63);
 }
 
 // 【追加 0.975】i 番目のサンプルの値 (0〜255 にそろえる前の、そのままの数) を読む関数を作る。8・16・32・64 ビットはバイト順 (le) どおり、
@@ -565,14 +565,14 @@ function numReader(bytes: Uint8Array, bps: number, sfmt: number, le: boolean): (
       v = v * 2 + (b < n ? (bytes[b] >> (7 - (bit & 7))) & 1 : 0);
     }
     v = v & mask;
-    return sfmt === 2 && v >= Math.pow(2, bps - 1) ? v - Math.pow(2, bps) : v;
+    return sfmt === 2 && v >= 2 ** (bps - 1) ? v - 2 ** bps : v;
   };
 }
 
 // 【追加 0.975】8・16・32・64 ビット以外の差分 (Predictor 2) を戻す。TIFF 6.0 の 14 章は 4 ビットの例で「1 サンプルずつ広げて差分をとり、
 // また詰める」と書く。行ごとにサンプルを広げ、spp 個前を足し (桁あふれは捨てる)、同じ形に詰め直す。0.974 までは何もしなかった
 function predictorOdd(bytes: Uint8Array, width: number, spp: number, bps: number, le: boolean) {
-  const rowSamples = width * spp, rowBytes = Math.ceil(rowSamples * bps / 8), mod = Math.pow(2, bps);
+  const rowSamples = width * spp, rowBytes = Math.ceil(rowSamples * bps / 8), mod = 2 ** bps;
   const get24 = numReader(bytes, 24, 1, le);
   const vals = new Float64Array(rowSamples);
   for (let y = 0; (y + 1) * rowBytes <= bytes.length; y++) {
@@ -596,7 +596,7 @@ function readBits(bytes: Uint8Array, bit: number, n: number) {
 }
 function writeBits(bytes: Uint8Array, bit: number, n: number, v: number) {
   for (let k = n - 1; k >= 0; k--, bit++) {
-    const b = Math.floor(v / Math.pow(2, k)) & 1, m = 1 << (7 - (bit & 7));
+    const b = Math.floor(v / 2 ** k) & 1, m = 1 << (7 - (bit & 7));
     bytes[bit >> 3] = b ? bytes[bit >> 3] | m : bytes[bit >> 3] & ~m;
   }
 }
@@ -606,7 +606,7 @@ function writeBits(bytes: Uint8Array, bit: number, n: number, v: number) {
 // 【変更 0.977】値は 31 ビットまでなので 32 ビットの整数で持つ (0.976 は 8 バイトの Float64Array で、詰めた大きさの 7 倍ほどを確かめずに確保した)
 function unpackOdd(bytes: Uint8Array, rowSamples: number, rows: number, bps: number, sfmt: number) {
   if (rowSamples * rows * 4 > MAX_DECODE_BYTES) throw new UserError('画像データのブロックサイズが大きすぎます。');
-  const out: Int32Array | Uint32Array = sfmt === 2 ? new Int32Array(rowSamples * rows) : new Uint32Array(rowSamples * rows), rowBits = Math.ceil(rowSamples * bps / 8) * 8, half = Math.pow(2, bps - 1), full = Math.pow(2, bps);
+  const out: Int32Array | Uint32Array = sfmt === 2 ? new Int32Array(rowSamples * rows) : new Uint32Array(rowSamples * rows), rowBits = Math.ceil(rowSamples * bps / 8) * 8, half = 2 ** (bps - 1), full = 2 ** bps;
   for (let y = 0; y < rows; y++) {
     if ((y * rowBits + rowSamples * bps) > bytes.length * 8) break;
     for (let x = 0; x < rowSamples; x++) {
@@ -641,7 +641,7 @@ function labToRgb(L: number, a: number, b: number, out: Uint8Array, o: number) {
   const lin = [3.1338561 * X - 1.6168667 * Y - 0.4906146 * Z, -0.9787684 * X + 1.9161415 * Y + 0.0334540 * Z, 0.0719453 * X - 0.2289914 * Y + 1.4052427 * Z];
   for (let k = 0; k < 3; k++) {
     let v = lin[k];
-    v = v <= 0.0031308 ? 12.92 * v : 1.055 * Math.pow(v, 1 / 2.4) - 0.055;
+    v = v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055;
     v = Math.round(v * 255);
     out[o + k] = v < 0 ? 0 : v > 255 ? 255 : v;
   }
@@ -762,8 +762,8 @@ async function decode(buffer: ArrayBuffer, pageIndex: number, opts?: { maxOut?: 
   if (wide) {
     if (tags[340] && tags[341] && tags[340].length && tags[341].length) { lo = tags[340]; hi = tags[341]; }
     else if (sfmt === 3) { lo = [0]; hi = [1]; }
-    else if (sfmt === 2) { lo = [-Math.pow(2, bps - 1)]; hi = [Math.pow(2, bps - 1) - 1]; }
-    else { lo = [0]; hi = [Math.pow(2, bps) - 1]; }
+    else if (sfmt === 2) { lo = [-(2 ** (bps - 1))]; hi = [2 ** (bps - 1) - 1]; }
+    else { lo = [0]; hi = [2 ** bps - 1]; }
   }
   // 【追加 0.975】パレットの色の番号 (そのままの値)。灰色・色の値とは別に持つ
   // 【変更 0.977】番号は 16 ビットまで (上で確かめた) なので Uint16Array。確保の前に大きさを確かめる (0.976 は 4 バイト × 画素数を確かめずに確保した)
@@ -1319,7 +1319,7 @@ function inkToRgba(S: SampleSet, rgbaOut: Uint8Array, n: number) {
   // インクは色が決まらないので、前の 4 つを CMYK として描く (今まで通り)
   const inks = Math.min(spp, t1(tags, 334, spp - extraSamples.length) || spp);
   const dr = tags[336] || [];
-  const dfull = Math.pow(2, bps) - 1;   // DotRange はファイルの値の幅。ここのサンプルは 0〜255 にそろえてあるので、同じ割合にする
+  const dfull = 2 ** bps - 1;   // DotRange はファイルの値の幅。ここのサンプルは 0〜255 にそろえてあるので、同じ割合にする
   const dotLo = (k: number) => (dr.length >= 2 * inks ? dr[2 * k] : dr.length >= 2 ? dr[0] : 0) * 255 / dfull;
   const dotHi = (k: number) => (dr.length >= 2 * inks ? dr[2 * k + 1] : dr.length >= 2 ? dr[1] : dfull) * 255 / dfull;
   const dl = [0, 1, 2, 3].map(dotLo), dh = [0, 1, 2, 3].map(dotHi);
@@ -1366,7 +1366,7 @@ function colorToRgba(S: SampleSet, rgbaOut: Uint8Array, n: number) {
   const premul = hasAlpha && extraSamples[0] === 1;
   // 【追加 0.975】RGB の ReferenceBlackWhite (532。黒と白に当たる値の組、既定は 0 と 2^bps - 1) で幅を広げる (TIFF 6.0 の 20 章)。
   // 0.974 までは見ておらず、映像の 16〜235 の幅で書いた絵が白っぽく出た
-  let rbw = photometric === 2 && tags[532] && tags[532].length >= 6 ? tags[532].map((v: number) => v * 255 / (Math.pow(2, bps) - 1)) : null;
+  let rbw = photometric === 2 && tags[532] && tags[532].length >= 6 ? tags[532].map((v: number) => v * 255 / (2 ** bps - 1)) : null;
   if (rbw && rbw[0] === 0 && rbw[2] === 0 && rbw[4] === 0 && rbw[1] === 255 && rbw[3] === 255 && rbw[5] === 255) rbw = null;
   // 【追加 0.977】YCbCr の既定の組 (Cb・Cr の黒が中央) が RGB に写し残されたものは見ない (YCbCr から RGB に直す道具が 532 を写すことがある。
   // そのまま使うと緑・青の下半分が 0 になる。libtiff は RGB で 532 を見ない)

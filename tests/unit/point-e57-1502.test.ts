@@ -9,9 +9,9 @@ class Old {
   feed(b: Uint8Array) {
     const bits = this.bits;
     if (bits === 0) return;
-    const mod = Math.pow(2, bits);
+    const mod = 2 ** bits;
     for (let i = 0; i < b.length; i++) {
-      this.acc += b[i] * Math.pow(2, this.nb);
+      this.acc += b[i] * 2 ** this.nb;
       this.nb += 8;
       while (this.nb >= bits) { const v = this.acc % mod; this.acc = (this.acc - v) / mod; this.nb -= bits; this.vals.push(v); }
     }

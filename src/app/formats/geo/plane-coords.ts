@@ -30,24 +30,24 @@ const A = 6378137.0;
 const F = 298.257222101;
 const M0 = 0.9999;
 const N = 1 / (2 * F - 1);
-const A_BAR = A / (1 + N) * (1 + N * N / 4 + Math.pow(N, 4) / 64);
+const A_BAR = A / (1 + N) * (1 + N * N / 4 + N ** 4 / 64);
 const ALPHA = [
-  N / 2 - 2 * N * N / 3 + 5 * Math.pow(N, 3) / 16 + 41 * Math.pow(N, 4) / 180,
-  13 * N * N / 48 - 3 * Math.pow(N, 3) / 5 + 557 * Math.pow(N, 4) / 1440,
-  61 * Math.pow(N, 3) / 240 - 103 * Math.pow(N, 4) / 140,
-  49561 * Math.pow(N, 4) / 161280
+  N / 2 - 2 * N * N / 3 + 5 * N ** 3 / 16 + 41 * N ** 4 / 180,
+  13 * N * N / 48 - 3 * N ** 3 / 5 + 557 * N ** 4 / 1440,
+  61 * N ** 3 / 240 - 103 * N ** 4 / 140,
+  49561 * N ** 4 / 161280
 ];
 const BETA = [
-  N / 2 - 2 * N * N / 3 + 37 * Math.pow(N, 3) / 96 - Math.pow(N, 4) / 360,
-  N * N / 48 + Math.pow(N, 3) / 15 - 437 * Math.pow(N, 4) / 1440,
-  17 * Math.pow(N, 3) / 480 - 37 * Math.pow(N, 4) / 840,
-  4397 * Math.pow(N, 4) / 161280
+  N / 2 - 2 * N * N / 3 + 37 * N ** 3 / 96 - N ** 4 / 360,
+  N * N / 48 + N ** 3 / 15 - 437 * N ** 4 / 1440,
+  17 * N ** 3 / 480 - 37 * N ** 4 / 840,
+  4397 * N ** 4 / 161280
 ];
 const DELTA = [
-  2 * N - 2 * N * N / 3 - 2 * Math.pow(N, 3) + 116 * Math.pow(N, 4) / 45,
-  7 * N * N / 3 - 8 * Math.pow(N, 3) / 5 - 227 * Math.pow(N, 4) / 45,
-  56 * Math.pow(N, 3) / 15 - 136 * Math.pow(N, 4) / 35,
-  4279 * Math.pow(N, 4) / 630
+  2 * N - 2 * N * N / 3 - 2 * N ** 3 + 116 * N ** 4 / 45,
+  7 * N * N / 3 - 8 * N ** 3 / 5 - 227 * N ** 4 / 45,
+  56 * N ** 3 / 15 - 136 * N ** 4 / 35,
+  4279 * N ** 4 / 630
 ];
 const RAD = Math.PI / 180;
 // 系の原点 [緯度, 経度] (度)。1 番目が第 I 系
@@ -60,10 +60,10 @@ const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI'
 
 // 子午線弧長 (赤道から原点の緯度まで。縮尺係数を掛ける前)
 const AM = [
-  -3 * N / 2 + 9 * Math.pow(N, 3) / 16,
-  15 * N * N / 16 - 15 * Math.pow(N, 4) / 32,
-  -35 * Math.pow(N, 3) / 48,
-  315 * Math.pow(N, 4) / 512
+  -3 * N / 2 + 9 * N ** 3 / 16,
+  15 * N * N / 16 - 15 * N ** 4 / 32,
+  -35 * N ** 3 / 48,
+  315 * N ** 4 / 512
 ];
 const arc0 = (phi0: number) => {
   let s = phi0;

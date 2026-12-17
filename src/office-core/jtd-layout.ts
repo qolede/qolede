@@ -446,7 +446,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
       if (r.ruby || typeof r.text !== 'string') break;
       const t = r.text.replace(/[ 　]+$/, '');
       if (t === r.text) break;
-      runs[k] = Object.assign({}, r, { text: t });
+      runs[k] = { ...r, text: t };
       if (t) break;
     }
     // 【追加 0.351】LineMark の行で改行するとき (fm.blocks.lineMark) は、段落の中で自分では折り返さず (CSS の .jtd-lm)、
@@ -531,7 +531,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
     const out: HTMLElement[] = [];
     nt.blocks.forEach((bl, k) => {
       if (bl.type !== 'paragraph') return;
-      const q: JtdxPara = k === 0 && nt.marker ? Object.assign({}, bl, { runs: [{ text: nt.marker + ' ', style: {}, ruby: null, inline: true }, ...bl.runs] }) : bl;
+      const q: JtdxPara = k === 0 && nt.marker ? { ...bl, runs: [{ text: nt.marker + ' ', style: {}, ruby: null, inline: true }, ...bl.runs] } : bl;
       const el = fParaEl(q);
       el.classList.remove('jtd-lm');
       out.push(el);
@@ -575,7 +575,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
         td._jtdCell = c;   // 【追加 0.1026】
         td.colSpan = span;
         // 【変更 0.1021】セルの文字揃えがあれば段落の揃えより先 (ezpzfile-jtd 0.5.12 の own。学校便りの予定表は日付が下、曜日が中央)
-        for (const p of c.paragraphs) td.appendChild(fParaEl(Object.assign({}, p, p.feed ? {} : { feed: r.feed }, c.align ? { align: c.align } : {})));   // 【変更 0.261】行の改行幅
+        for (const p of c.paragraphs) td.appendChild(fParaEl({ ...p, ...(p.feed ? {} : { feed: r.feed }), ...(c.align ? { align: c.align } : {}) }));   // 【変更 0.261】行の改行幅
         if (c.shade) td.style.backgroundColor = c.shade;   // 【追加 0.1021】網掛け (文字と罫線の下)
         tr.appendChild(td);
         at = a + span;
@@ -981,10 +981,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
     const fd = b.feed, wrapFeed: JtdxFeed | null | undefined = fd && fd.wrap !== undefined ? (fd.wrap ? { kind: fd.wrap.kind, value: fd.wrap.value } : null) : undefined;
     const mk = (runs: JtdxRun[], last: boolean): JtdxPara => {
       const first = !parts.length;
-      return Object.assign({}, b, {
-        runs, pageBreakBefore: first ? b.pageBreakBefore : false, rule: first ? b.rule : null,
-        indent: first || !ind ? ind : Object.assign({}, ind, { firstLeft: ind.left, firstRight: ind.right })
-      }, !last && wrapFeed !== undefined ? { feed: wrapFeed } : {});
+      return { ...b, runs, pageBreakBefore: first ? b.pageBreakBefore : false, rule: first ? b.rule : null, indent: first || !ind ? ind : { ...ind, firstLeft: ind.left, firstRight: ind.right }, ...(!last && wrapFeed !== undefined ? { feed: wrapFeed } : {}) };
     };
     for (const r of b.runs) { if (r.lineBreak) { parts.push(mk(cur, false)); cur = []; } else cur.push(r); }
     parts.push(mk(cur, true));
@@ -1063,8 +1060,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
         // 【確認 0.3411】半角の「?」はどれもページ番号に替える。一太郎文書ファイル解析フォルダの 1,542 文書の /Header で、半角の「?」は
         // どれもページ番号の置き場所 (「- ? -」1,158 か所、「?」だけ 309 か所、「?/*」20 か所など) で、文字としての「?」は無かった (コードレビュー 0.2905 の L-5)
         for (const p of list) {
-          const q: JtdxPara = Object.assign({}, p, { align: hd.align === 1 ? 'center' : hd.align === 2 ? 'right' : 'left', indent: null, feed: null, rule: null,
-            runs: p.runs.map(r => (r.text.includes('?') ? Object.assign({}, r, { text: r.text.split('?').join(String(n)) }) : r)) }) as JtdxPara;
+          const q: JtdxPara = { ...p, align: hd.align === 1 ? 'center' : hd.align === 2 ? 'right' : 'left', indent: null, feed: null, rule: null, runs: p.runs.map(r => (r.text.includes('?') ? { ...r, text: r.text.split('?').join(String(n)) } : r)) } as JtdxPara;
           const el = fParaEl(q);
           el.style.lineHeight = '1';
           el.style.margin = '0';

@@ -289,7 +289,7 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
     // トラックパッドの細かいスクロールでも急激に変化しないよう deltaY に比例させる
     const step = Math.min(4, Math.max(1, Math.abs(e.deltaY) / 100));
     // 【変更 0.123】向きは WheelZoomDir (ツールバーで反転可能) に従う。
-    const factor = WheelZoomDir.isZoomIn(e.deltaY) ? Math.pow(1.16, step) : Math.pow(1 / 1.16, step);
+    const factor = WheelZoomDir.isZoomIn(e.deltaY) ? 1.16 ** step : (1 / 1.16) ** step;
     this.zoomAt(mx, my, factor);
   }
   // -------------------------------------------------------------------------------------------------

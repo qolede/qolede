@@ -102,7 +102,7 @@ function plan(pg: TiffPage, fileLen: number, ccittPixels: number, colorPixels: n
   if (sfmt !== 1 && sfmt !== 4) return null;
   if (tags[340] && tags[341] && bps >= 8) return null;
   if (photometric === 2 && comp !== 7 && tags[532] && tags[532].length >= 6) {
-    const top = Math.pow(2, bps) - 1, rbw: number[] = tags[532];
+    const top = 2 ** bps - 1, rbw: number[] = tags[532];
     if (rbw[0] !== 0 || rbw[2] !== 0 || rbw[4] !== 0 || rbw[1] !== top || rbw[3] !== top || rbw[5] !== top) return null;
   }
   if (photometric === 5 && (tags[336]?.length || first(tags, 334, 4) !== 4)) return null;

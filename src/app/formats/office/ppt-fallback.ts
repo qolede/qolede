@@ -104,7 +104,7 @@ export const PptFallback = {
     let alive = true;
     let timer: ReturnType<typeof setTimeout> | null = null;
     const W = Math.max(1, Math.round(d.size.width || 960)), H = Math.max(1, Math.round(d.size.height || 720));
-    const props: DocProps = Object.assign({}, info || {});
+    const props: DocProps = { ...info };
     if (!props.title && d.metadata.title) props.title = d.metadata.title;
     if (!props.creator && d.metadata.author) props.creator = d.metadata.author;
     return {

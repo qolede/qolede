@@ -106,7 +106,7 @@ export function readRtf(u8: Uint8Array, urls: OfficeUrls): DocModel & { info: Do
   const infoDate = new Map<string, number[]>();
   // ---- 用紙 (文書の既定 → \sectd で戻る値) ----
   const docSect: DocSect = { cpEnd: Infinity, pgW: 12240, pgH: 15840, mT: 1440, mB: 1440, mL: 1800, mR: 1800, cols: 1, pitch: null };
-  let sect: DocSect = Object.assign({}, docSect);
+  let sect: DocSect = { ...docSect };
   let gridOn = false, gridPitch = 0;
   const sects: DocSect[] = [];
   // 【追加 0.414】セクションが前のセクションに続けて始まるか (\sbknone。Word の「現在の位置から開始」)。sects と同じ並び
@@ -154,8 +154,8 @@ export function readRtf(u8: Uint8Array, urls: OfficeUrls): DocModel & { info: Do
   let ownR = true;
   const ownRStack: boolean[] = [];
   const sharedR = new WeakSet<DocChp>();
-  const editR = () => { if (!ownR || sharedR.has(st.R)) { st.R = Object.assign({}, st.R); ownR = true; } lastR = null; return st.R; };
-  const editP = () => { if (!ownP) { st.P = Object.assign({}, st.P); ownP = true; } return st.P; };
+  const editR = () => { if (!ownR || sharedR.has(st.R)) { st.R = { ...st.R }; ownR = true; } lastR = null; return st.R; };
+  const editP = () => { if (!ownP) { st.P = { ...st.P }; ownP = true; } return st.P; };
 
   // ---- 文字を出す ----
   let bytes: number[] = [];   // まだ読んでいない \'xx・8 ビットの文字
@@ -239,7 +239,7 @@ export function readRtf(u8: Uint8Array, urls: OfficeUrls): DocModel & { info: Do
     if (st.dest === 'note') { noteBuf += '\n'; return; }
     if (st.dest === 'shptxt') { boxBuf += '\n'; return; }
     if (st.dest !== 'body') return;
-    const para: DocPara = { P: Object.assign({}, st.P), items };
+    const para: DocPara = { P: { ...st.P }, items };
     items = [];
     lastR = null;
     if (into === 'cell' || st.inTable) cellParas.push(para);
@@ -268,7 +268,7 @@ export function readRtf(u8: Uint8Array, urls: OfficeUrls): DocModel & { info: Do
       const last = i === rowDef.cells.length - 1;
       const side = (k: 't' | 'l' | 'b' | 'r') => c.brc[k] || rowDef.brd[k === 't' || k === 'b' ? k : (k === 'l' ? (i ? 'v' : 'l') : (last ? 'r' : 'v'))]
         || (k === 't' || k === 'b' ? rowDef.brd.h : null) || { w: 0, type: 0, ico: 0 };
-      cells.push(Object.assign({}, c, { w: r - x, brc: { t: side('t'), l: side('l'), b: side('b'), r: side('r') } }));
+      cells.push({ ...c, w: r - x, brc: { t: side('t'), l: side('l'), b: side('b'), r: side('r') } });
       x = r;
     });
     // 【変更 0.803】表の行にも、その前までの本文の段落の数 (セクションの境目と同じ数え方) を持たせる。節の先頭の表を前の節に入れないため
@@ -279,7 +279,7 @@ export function readRtf(u8: Uint8Array, urls: OfficeUrls): DocModel & { info: Do
   const endSect = () => {
     flush();
     if (items.length) endPara('block');
-    sects.push(Object.assign({}, sect, { cpEnd: paraCount, pitch: gridOn && gridPitch > 0 ? gridPitch / 20 : null }));
+    sects.push({ ...sect, cpEnd: paraCount, pitch: gridOn && gridPitch > 0 ? gridPitch / 20 : null });
     conts.push(sectCont);
   };
   // ---- 図 ----
@@ -416,7 +416,7 @@ export function readRtf(u8: Uint8Array, urls: OfficeUrls): DocModel & { info: Do
       case 'margt': docSect.mT = sect.mT = v; return;
       case 'margb': docSect.mB = sect.mB = v; return;
       // セクション
-      case 'sectd': sect = Object.assign({}, docSect); gridOn = false; gridPitch = 0; sectCont = false; return;
+      case 'sectd': sect = { ...docSect }; gridOn = false; gridPitch = 0; sectCont = false; return;
       case 'sbknone': sectCont = true; return;   // 【追加 0.414】
       case 'sbkpage': case 'sbkcol': case 'sbkeven': case 'sbkodd': sectCont = false; return;
       case 'pgwsxn': sect.pgW = v; return;
@@ -607,7 +607,7 @@ export function readRtf(u8: Uint8Array, urls: OfficeUrls): DocModel & { info: Do
       stack.push(st);
       ownStack.push(ownP);
       ownRStack.push(ownR);
-      st = Object.assign({}, st);
+      st = { ...st };
       ownP = false;
       ownR = false;
       lastR = null;
@@ -743,7 +743,7 @@ export function readRtf(u8: Uint8Array, urls: OfficeUrls): DocModel & { info: Do
   flush();
   if (items.length) endPara('block');
   if (cellParas.length || rowCells.length) endRow();
-  sects.push(Object.assign({}, sect, { cpEnd: Infinity, pitch: gridOn && gridPitch > 0 ? gridPitch / 20 : null }));
+  sects.push({ ...sect, cpEnd: Infinity, pitch: gridOn && gridPitch > 0 ? gridPitch / 20 : null });
   conts.push(sectCont);
   joinContinuous(blocks, sects, conts);
   alignGrid(blocks);
@@ -775,13 +775,13 @@ function joinContinuous(blocks: DocModel['blocks'], sects: DocSect[], conts: boo
     const base = sects[head[k]], s = sects[k];
     const dL = s.mL - base.mL, dR = s.mR - base.mR;
     if (!dL && !dR) continue;
-    if (b.para) b.para.P = Object.assign({}, b.para.P, { indL: (b.para.P.indL || 0) + dL, indR: (b.para.P.indR || 0) + dR });
+    if (b.para) b.para.P = { ...b.para.P, indL: (b.para.P.indL || 0) + dL, indR: (b.para.P.indR || 0) + dR };
     else if (b.tap) b.tap.left = (b.tap.left || 0) + dL;
   }
   // セクションをつなぐ (固まりの頭に、固まりの最後の終わりの位置を持たせる)
   const out: DocSect[] = [];
   sects.forEach((s, i) => {
-    if (head[i] === i) out.push(Object.assign({}, s));
+    if (head[i] === i) out.push({ ...s });
     else out[out.length - 1].cpEnd = s.cpEnd;
   });
   sects.splice(0, sects.length, ...out);

@@ -240,7 +240,7 @@ const jxrInfoOf = (w: ArrayLike<number>): JxrPixInfo =>
 const CF = { Y_ONLY: 0, YUV_420: 1, YUV_422: 2, YUV_444: 3, CMYK: 4, CMYKDIRECT: 5, NCOMPONENT: 6, RGB: 7, RGBE: 8 };
 const BD = { B1: 0, B8: 1, B16: 2, B16S: 3, B16F: 4, B32: 5, B32S: 6, B32F: 7, B5: 8, B10: 9, B565: 10, B1ALT: 15 };
 const HAS_ALPHA = 0x10, PREMUL = 0x20, BGR = 0x40;
-const toSrgb = (v: number) => (v <= 0 ? 0 : v >= 1 ? 1 : v <= 0.0031308 ? v * 12.92 : 1.055 * Math.pow(v, 1 / 2.4) - 0.055);
+const toSrgb = (v: number) => (v <= 0 ? 0 : v >= 1 ? 1 : v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055);
 const half = (h: number) => {
   const e = (h >> 10) & 0x1F, f = h & 0x3FF, s = h & 0x8000 ? -1 : 1;
   if (e === 0) return s * f * 2 ** -24;

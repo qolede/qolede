@@ -402,17 +402,14 @@ const OfficeView_ = {
       if (!loaded) limitErr = limitErr || e;
       else if (onLimit) onLimit(e);
     };
-    const base = Object.assign({}, libOpts, { enableHyperlinks: true, onError }, lg);   // 【変更 0.1106】数式 (math)・Excel 2016 からのグラフ (chartEx)・3-D のグラフ・地図のグラフ・貼った TIFF の部品と、地域の書式 (ja-JP) を渡す
+    const base = { ...libOpts, enableHyperlinks: true, onError, ...lg };   // 【変更 0.1106】数式 (math)・Excel 2016 からのグラフ (chartEx)・3-D のグラフ・地図のグラフ・貼った TIFF の部品と、地域の書式 (ja-JP) を渡す
     let v: any;   // @silurus/ooxml の表示
     if (kind === 'docx') {
-      v = new m.DocxScrollViewer(host, Object.assign({}, base, { enableTextSelection: true, background: 'transparent',
-        onVisiblePageChange: (_top: number, total: number, done: boolean) => { if (cache) { cache.pages = total; cache.pagesDone = done; } } }));
+      v = new m.DocxScrollViewer(host, { ...base, enableTextSelection: true, background: 'transparent', onVisiblePageChange: (_top: number, total: number, done: boolean) => { if (cache) { cache.pages = total; cache.pagesDone = done; } } });
     } else if (kind === 'pptx') {
-      v = new m.PptxScrollViewer(host, Object.assign({}, base, { enableTextSelection: true, background: 'transparent',
-        onVisibleSlideChange: (_top: number, total: number) => { if (cache) cache.pages = total; } }));
+      v = new m.PptxScrollViewer(host, { ...base, enableTextSelection: true, background: 'transparent', onVisibleSlideChange: (_top: number, total: number) => { if (cache) cache.pages = total; } });
     } else {
-      v = new m.XlsxViewer(host, Object.assign({}, base, { hiddenSheetMode: 'dim',
-        onSheetChange: (i: number) => { OfficeView.sheetIndex = i; try { StatusBar.update(); } catch (e) { devLog('StatusBar.update', e); } } }));
+      v = new m.XlsxViewer(host, { ...base, hiddenSheetMode: 'dim', onSheetChange: (i: number) => { OfficeView.sheetIndex = i; try { StatusBar.update(); } catch (e) { devLog('StatusBar.update', e); } } });
     }
     OfficeView.lib = { kind, viewer: v, legacy, odf };
     OfficeView.sheetIndex = 0;

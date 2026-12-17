@@ -50,7 +50,7 @@ export function dgnReadVax(b: Uint8Array, o: number) {
   const sign = hi0 & 0x80000000 ? -1 : 1;
   // 仮数は VAX の 55 ビット (hi の下 23 + lo の 32)。値 = 0.1fff... × 2^(exp-128)
   const frac = (hi0 & 0x7fffff) * 4294967296 + lo0;
-  return sign * (1 + frac / 36028797018963968) * Math.pow(2, exp - 129);
+  return sign * (1 + frac / 36028797018963968) * 2 ** (exp - 129);
 }
 
 /**
