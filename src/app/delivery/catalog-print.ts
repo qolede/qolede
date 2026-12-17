@@ -47,6 +47,7 @@ const CatalogPrint = {
     const box = htmlEl('div', 'pr-auth pr-catalog');
     box.appendChild(htmlEl('h1', '', '電子成果品の目録'));
     const it = htmlEl('table', 'pr-auth-info');
+    // 工事の情報の表に 1 行 (値が空なら足さない)
     const add = (k: string, v: string) => { if (!v) return; const tr = htmlEl('tr'); tr.appendChild(htmlEl('th', '', k)); tr.appendChild(htmlEl('td', '', v)); it.appendChild(tr); };
     add(info.nameLabel || '工事名称', info.name);
     add('工事番号', info.no);

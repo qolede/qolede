@@ -34,6 +34,7 @@ const RE_FLOAT = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?/;
 export function defaultMtStyle(): MtStyle {
   return { h: 1, wf: 1, obl: 0, trk: 1, aci: null, rgb: null, font: '', bold: false, italic: false, ul: false, ol: false, st: false };
 }
+// 段落の書式の初期値 (字下げ・左右の余白 0、左揃え、タブなし)
 export function defaultMtParaProps(): MtParaProps { return { indent: 0, left: 0, right: 0, align: 0, tabs: [] }; }
 
 /**
@@ -81,6 +82,7 @@ export function parseMtext(raw: string, decode: (s: string) => string = s => s, 
     if (s[i] === ';') i++;
     return r;
   };
+  // 大きさ・幅などの指定: 末尾に x があれば今の値の倍、無ければ abs で決まる値
   const relOrAbs = (old: number, r: { v: number; x: boolean } | null, abs: (v: number) => number) =>
     !r || !Number.isFinite(r.v) ? old : r.x ? old * Math.abs(r.v) : abs(Math.abs(r.v));
   while (i < s.length) {

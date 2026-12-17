@@ -58,6 +58,7 @@ export function odfTimeFraction(s: string | null | undefined): number | null {
 
 // ---- 表示形式 (number:*-style → Excel の書式記号) -----------------------------------------------
 const digits = (v: number) => (Number.isFinite(v) ? Math.max(0, Math.min(30, Math.floor(v))) : 0);   // 【追加 0.760】桁数 (0〜30)
+// 書式記号の文字の囲み (中の " は除く)
 const quoteLit = (s: string) => s ? '"' + s.replaceAll('"', '') + '"' : '';
 const FMT_COLORS: Record<string, string> = { '#FF0000': '[Red]', '#0000FF': '[Blue]', '#00FF00': '[Green]', '#000000': '[Black]', '#FFFFFF': '[White]', '#FFFF00': '[Yellow]', '#FF00FF': '[Magenta]', '#00FFFF': '[Cyan]' };
 /** 表示形式 1 つ (map を含まない) の書式記号。直せない要素があれば null */
@@ -66,6 +67,7 @@ function dataStyleCode(st: Element): string | null {
   let out = '';
   const color = hex6(odfAttr(odfChild(st, 'text-properties'), 'color'));
   if (color && FMT_COLORS[color]) out += FMT_COLORS[color];
+  // 和暦 (元号) の暦を使う要素か
   const calGengou = (e: Element) => /gengou/i.test(odfAttr(e, 'calendar') || '');
   let gengou = false;
   for (const e of odfChildren(st)) {
@@ -624,9 +626,11 @@ function readOdsTable(t: Element, set: OdsStyleSet, X: XfTable, mdw: number, cfg
     }
   };
   readCols(t);
+  // 塗りか罫線のある書式 (空のセルでも見える) か
   const visibleXf = (s: number) => { const x = X.xfs[s]; return !!x && !!(x.fill || x.border); };
   const anchors: { el: Element; r: number; c: number }[] = [];
   let r0 = 0, cells = 0;
+  // 行 1 つ (繰り返しの数を含む) のセルを読む。gh は畳んで隠した行の組 (table-row-group) の中か
   const readRow = (row: Element, gh: boolean) => {
     const r = r0 + 1;   // この行 (繰り返しの 1 回目) の番号
     const rep0 = Math.max(1, ooxmlNum(odfAttr(row, 'number-rows-repeated'), 1));
@@ -817,6 +821,7 @@ export function readOdfMeta(doc: Document | null): DocProps {
   const root = doc.documentElement;
   const meta = odfChild(root, 'meta');
   if (!meta) return out;
+  // tx は meta.xml の項目 n の字。dt はその日時
   const tx = (n: string) => { const e = odfChild(meta, n); return e?.textContent ? e.textContent.trim() : ''; };
   // 【変更 0.2261】日付だけ (2026-12-11) は、その日の PC の時刻の 0 時に (40 回目のレビューの見送りの見直し)。
   // 【変更 0.2281】読み方は prelude の propDate (OOXML の core.xml・XML スプレッドシート 2003 と分け合う。48 回目のレビュー R2)

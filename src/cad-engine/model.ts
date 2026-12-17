@@ -402,6 +402,7 @@ export function cadDecoLines(marked: string, plain: string): CadDecoRange[][] | 
   }
   return any ? out : null;
 }
+// 図面の文字の書き方の印 (積み上げ \S、\U+ ・\M+ の文字の番号、%%c・%%d などの特別な字) を表示する字に直す
 export function decodeCadTextCodes(s: string) {
   if (!s) return s;
   let t = s;

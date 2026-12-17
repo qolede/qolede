@@ -80,6 +80,7 @@ export const LandXml = {
       if (!first.has(n)) first.set(n, e);
     }
     const out: [string, string][] = [];
+    // 要素 n (最初のもの) の属性 names の値を ・ でつなぐ
     const at = (n: string, ...names: string[]) => { const e = first.get(n); return e ? names.map(a => e.getAttribute(a)).filter(Boolean).join(' ・ ') : ''; };
     const ver = root.getAttribute('version') || (/LandXML-([\d.]+)/.exec(root.namespaceURI || '') || [])[1] || '';
     out.push(['規格', 'LandXML ' + ver]);

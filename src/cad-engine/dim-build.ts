@@ -29,6 +29,8 @@ export interface DimGeom {
   text: string;    // 1 (無ければ '')
 }
 const EPS = 1e-9;
+// 2 次元の点の小さな計算 (作る・引く・足す・倍・長さ・内積・単位ベクトル)。unit は長さが 0 なら x の向き、
+// ok は x・y がどちらも有限の数か
 const P = (x: number, y: number) => new Point2D(x, y);
 const sub = (a: Point2D, b: Point2D) => P(a.x - b.x, a.y - b.y);
 const add = (a: Point2D, b: Point2D) => P(a.x + b.x, a.y + b.y);
@@ -97,7 +99,9 @@ export function buildDimension(g: DimGeom, vars: DimStyleVars, props: EntityProp
   const exo = (vars.exo ?? 0.625) * sc, exe = (vars.exe ?? 1.25) * sc, dle = (vars.dle || 0) * sc;
   const pd = propsWith(props, vars.clrd), pe = propsWith(props, vars.clre), pt = propsWith(props, vars.clrt);
   const out: CadEntity[] = [];
+  // out に線を足す (端が数でないもの・長さ 0 のものは足さない)
   const line = (a: Point2D, b: Point2D, p: EntityProperties) => { if (ok(a) && ok(b) && len(sub(a, b)) > EPS) out.push(new CadLine(a, b, p)); };
+  // 矢印 i (0 は 1 本目、1 は 2 本目の端) のブロックの名前。矢印を別々にする設定 (DIMSAH) なら DIMBLK1・DIMBLK2
   const blkOf = (i: 0 | 1) => (vars.sah ? (i === 0 ? vars.blk1 : vars.blk2) : vars.blk) || '';
   // tip に、dir (単位ベクトル) の向きを指す矢印を置く (矢印の本体は tip から −dir の側)
   const arrow = (tip: Point2D, dir: Point2D, i: 0 | 1) => {
@@ -252,6 +256,7 @@ export function buildDimension(g: DimGeom, vars: DimStyleVars, props: EntityProp
       else if (de > r + EPS) line(add(v, mul(u, de - exo)), add(v, mul(u, Math.max(0, r - exe))), pe);
     }
     const inside = sweep * r >= 2 * asz;
+    // 角度 a の所の、円弧に接する向き (sgn で向きを逆に)
     const tan = (a: number, sgn: number) => P(-Math.sin(a) * sgn, Math.cos(a) * sgn);
     arrow(on(s1), inside ? tan(s1, -1) : tan(s1, 1), 0);
     arrow(on(s2), inside ? tan(s2, 1) : tan(s2, -1), 1);

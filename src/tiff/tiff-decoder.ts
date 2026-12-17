@@ -975,6 +975,7 @@ function ccittToSamples(raw: Uint8Array, comp: number, t4opt: number, t6opt: num
   // 書く値は前と同じ: 黒 (変化点の奇数番目からの区間) は 255、白は 0 を「生のサンプル値」として書き、白黒の向きは後段の
   // PhotometricInterpretation (0=WhiteIsZero なら反転) に委ねる。パレットの番号は黒 1・白 0。読めなかった残りの行は白で埋める
   let cxEnd = Math.min(bwPix, width - cx0);
+  // 1 行の変化点 (白黒の切り替わる位置) から、その行を絵に書く
   let cRow = (yy: number, changes: ArrayLike<number> | null) => {
     const gy = cy0 + yy;
     if (gy >= height || cxEnd <= 0) return;
@@ -1561,6 +1562,7 @@ function ojpegHeader(u8: Uint8Array, tags: TiffTags, photometric: number, spp: n
   } else {
     for (let f2 = 0; f2 < nc; f2++) compIds.push(f2 + 1);
   }
+  // ストリップ・タイル 1 つの JPEG の中身に、SOF (大きさを合わせる)・表を足して、1 枚の JPEG にする
   const build = (data: Uint8Array, w: number, h: number) => {
     let sofSeg: Uint8Array;
     if (sof && sof.length >= 10) {

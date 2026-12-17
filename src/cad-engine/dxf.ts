@@ -1415,6 +1415,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     let line: Point2D[] | null = null;
     const nodes: MlNode[] = [];
     let x = NaN;
+    // 群コードの値を数に
     const num = (gc: DxfCode) => parseFloat(gc.value);
     for (const gc of codes) {
       const c = gc.code, v = gc.value.trim();

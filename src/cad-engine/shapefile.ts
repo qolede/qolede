@@ -95,6 +95,7 @@ export const ShpReader = {
     const version = dv.getInt32(28, true);
     const shapeType = dv.getInt32(32, true);
     if (!(shapeType in SHP_TYPE_NAMES)) throw new FormatError('知らない図形の種類です (' + shapeType + ')');
+    // リトルエンディアンの実数 (8 バイト)
     const f = (o: number) => dv.getFloat64(o, true);
     return { version, shapeType, fileWords: dv.getInt32(24, false), bbox: [f(36), f(44), f(52), f(60)], z: [f(68), f(76)], m: [f(84), f(92)] };
   },
@@ -106,6 +107,7 @@ export const ShpReader = {
     const ix = shx ? shxOffsets(dv, shx) : null;
     const offs = ix && 'offs' in ix ? ix.offs : null;
     const layerName = (String(fileName || 'shape').split(/[\\/]/).pop() || 'shape').replace(/\.shp$/i, '') || 'shape';
+    // 記録 i の図形の属性 (レイヤはファイル名、色・線の太さはレイヤどおり)
     const props = (i: number) => EntityProperties.of(String(i), layerName, CadColor.byLayer(), '', EntityProperties.LW_BY_LAYER);
     const ents: CadEntity[] = [];
     const meta: ShpMeta = { shapeType: h.shapeType, typeName: SHP_TYPE_NAMES[h.shapeType], records: 0, nulls: 0, parts: 0, points: 0,
@@ -118,6 +120,7 @@ export const ShpReader = {
     // 【変更 0.969】長さ 50 語 (ヘッダーだけ = 記録なし) なら後ろは読まない (0.968 は 50 語ちょうどのとき、後ろのごみまで読んだ)
     const end = Math.min(buffer.byteLength, h.fileWords >= 50 ? h.fileWords * 2 : buffer.byteLength);
     let off = 100, idx = 0;
+    // pt は位置 o の点 (x, y)。ok は描ける点か (数でない値・1e300 以上の「値なし」を除く)
     const pt = (o: number) => new Point2D(dv.getFloat64(o, true), dv.getFloat64(o + 8, true));
     const ok = (p: Point2D) => Number.isFinite(p.x) && Number.isFinite(p.y) && Math.abs(p.x) < 1e300 && Math.abs(p.y) < 1e300;
     // 【0.952】頂点の数の合計の上限。部分の始まりが前へ戻る記録で、同じ点を何度も数えて膨らむのを止める
@@ -259,6 +262,7 @@ export const ShpReader = {
     if (!((h.shapeType >= 11 && h.shapeType <= 18) || h.shapeType === 31)) return null;
     const out = { lines: [] as number[][][], tris: [] as number[][], pts: [] as number[][], cut: false };
     const end = Math.min(buffer.byteLength, h.fileWords >= 50 ? h.fileWords * 2 : buffer.byteLength);
+    // f はリトルエンディアンの実数。fin はどれも描ける数か (1e300 以上の「値なし」を除く)
     const f = (o: number) => dv.getFloat64(o, true);
     const fin = (...v: number[]) => v.every(x => Number.isFinite(x) && Math.abs(x) < 1e300);
     let off = 100, budget = max, k0 = 0;

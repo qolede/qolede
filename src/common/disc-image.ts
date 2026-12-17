@@ -32,6 +32,7 @@ const SECTOR = 2048;
 const MAX_DEPTH = 64;
 
 export type Reader = (off: number, len: number) => Promise<Uint8Array>;
+// リトルエンディアンの 2・4・8 バイトの数と、n バイトの ASCII の文字
 const le16 = (b: Uint8Array, o: number) => b[o] | (b[o + 1] << 8);
 const le32 = (b: Uint8Array, o: number) => (b[o] | (b[o + 1] << 8) | (b[o + 2] << 16) | (b[o + 3] << 24)) >>> 0;
 const le64 = (b: Uint8Array, o: number) => le32(b, o) + le32(b, o + 4) * 0x100000000;
@@ -197,6 +198,8 @@ async function isoList(read: Reader, pvd: Uint8Array, joliet: Uint8Array | null,
   const out: DiscList = { kind: mode, items: [], omitted: 0, broken: 0 };
   const seen = new Set<number>();
   const enc = new TextEncoder();
+  // ISO 9660 のフォルダ (位置 lba・大きさ size) の記録を読み、ファイルを out に足して下のフォルダへ進む。
+  // 同じ位置を 2 度読まない・深すぎる所は壊れとして数える
   const walk = async (lba: number, size: number, dataOff: number, prefix: Uint8Array | string, depth: number): Promise<void> => {
     if (seen.has(lba) || depth > MAX_DEPTH) { out.broken++; return; }
     seen.add(lba);
@@ -438,6 +441,7 @@ async function udfList(read: Reader, size: number, limit: number): Promise<DiscL
   if (tagOk(fsd) !== 256) throw new FormatError('UDF のファイル集合記述子が読めません。');
   const out: DiscList = { kind: 'udf', items: [], omitted: 0, broken: 0 };
   const seen = new Set<string>();
+  // UDF のフォルダ (パーティション part・論理ブロック lbn) の File Entry と目次を読み、ファイルを out に足して下のフォルダへ進む
   const walk = async (part: number, lbn: number, prefix: string, depth: number): Promise<void> => {
     const key = part + ':' + lbn;
     if (seen.has(key) || depth > MAX_DEPTH) { out.broken++; return; }

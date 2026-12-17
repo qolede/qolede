@@ -20,6 +20,7 @@ export const SNAP_LABEL: Record<SnapKind, string> = { end: '端点', mid: '中�
 /** 吸い付く点を集める。f は図形ごとの実寸の倍率。max を超えたら止める (truncated) */
 export function collectSnaps(groups: { ents: Iterable<CadEntity>; f: (e: CadEntity) => number; hidden?: (e: CadEntity) => boolean }[], max: number): { pts: SnapPt[]; truncated: boolean } {
   const pts: SnapPt[] = [];
+  // 吸い付く点を足す (数でない座標は足さない)。k は点の種類、f は図形の番号
   const add = (x: number, y: number, k: SnapKind, f: number) => { if (Number.isFinite(x) && Number.isFinite(y)) pts.push({ x, y, k, f }); };
   for (const g of groups) {
     for (const e of g.ents) {

@@ -29,6 +29,7 @@ export function sniffFbx(bytes: Uint8Array): boolean {
   return /FBXHeaderExtension\s*:\s*\{/.test(head) && /FBXVersion\s*:\s*\d+/.test(head);
 }
 
+// 配列の値 (圧縮されていることがあり、使うときに開く) の参照か
 function isArr(v: PV | undefined): v is ArrRef { return typeof v === 'object' && v !== null && (v as ArrRef).arr === true; }
 
 // ------------------------------------------------------------------ binary parser
@@ -37,9 +38,11 @@ function parseBinary(b: Uint8Array, warn: (m: string) => void): { root: FNode; v
   const version = dv.getUint32(23, true);
   const big = version >= 7500;
   const hdr = big ? 25 : 13;
+  // 位置 o の、節の見出しの数 (7500 版からは 8 バイト、それより前は 4 バイト)
   const rd = (o: number) => (big ? Number(dv.getBigUint64(o, true)) : dv.getUint32(o, true));
   const td = new TextDecoder('utf-8');
   let depthGuard = 0;
+  // 位置 o の節 1 つを読む (属性と子の節)。終わりの印 (全部 0 の見出し) なら n は null
   const node = (o: number, lim: number, depth = 0): { n: FNode | null; end: number } => {
     // 【追加 0.1281】入れ子の深さ。0.1280 までは見ず、節を深く入れ子にした壊れたファイルで「Maximum call stack size exceeded」(英語) になった
     if (depth > MESH_FBX_DEPTH) throw new MeshError('corrupt', '節の入れ子が深すぎます');
@@ -417,6 +420,7 @@ export async function readFbx(bytes: Uint8Array, onProgress?: Progress): Promise
     return byName;
   };
   const texXf = new Map<MeshTexture, number[]>();
+  // テクスチャー (Texture と、その先の Video の画像) を読む。同じものは 1 度だけ
   const textureOf = (t: Obj): MeshTexture | undefined => {
     if (texCache.has(t.id)) return texCache.get(t.id) ?? undefined;
     let bytes: Uint8Array | undefined;

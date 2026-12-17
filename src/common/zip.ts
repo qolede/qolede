@@ -187,6 +187,7 @@ export class ZipReader {
     const W = ZIP_READ_WINDOW_BYTES;
     if (!(Number.isSafeInteger(entry.lho) && Number.isSafeInteger(entry.cSize) && entry.lho >= 0 && entry.cSize >= 0) ||
       entry.cSize > W / 2 || entry.lho + 30 > blob.size) return ZipReader.extractOfBlob(blob, entry, 0, maxBytes, at);
+    // has は a〜b が読み込んだ窓の中にあるか。load は項目の頭から窓の大きさ W だけ読み直す
     const has = (a: number, b: number) => !!win.buf && a >= win.start && b <= win.start + win.buf.byteLength;
     const load = async () => { win.start = entry.lho; win.buf = null; win.buf = await blob.slice(entry.lho, Math.min(blob.size, entry.lho + W)).arrayBuffer(); };
     if (!has(entry.lho, entry.lho + 30)) await load();

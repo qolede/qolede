@@ -67,6 +67,7 @@ export const FileInfo = {
   replaceJtdRows(c: OfficeInfo) {
     const attrEl = document.getElementById('overlay-attr');
     if (!attrEl || !c || c.format !== 'jtd') return;
+    // 属性の行の名前の字
     const tagOf = (r: Element) => { const t = r.querySelector('.attr-tag'); return t ? t.textContent : ''; };
     const rows = Array.from(attrEl.children).filter(r => r.classList.contains('attr-row'));
     const k = rows.findIndex(r => tagOf(r) === '表示の範囲');   // 一太郎の行はこの行の直後に並ぶ

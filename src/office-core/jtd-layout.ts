@@ -112,6 +112,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
     bgUrl = of?.get(bg.pic) ?? null;
     if (!bgUrl) { bgUrl = URL.createObjectURL(new Blob([bg.pic.data as Uint8Array<ArrayBuffer>], { type: bg.pic.mime })); if (urls) { urls.push(bgUrl); of?.set(bg.pic, bgUrl); } }
   }
+  // 新しい用紙を 1 枚作って並びに足す (書式付きなら文書の用紙の大きさと余白)
   const newPage = () => {
     const pg = htmlEl('section', ps ? 'ofd-page jtd-page jtd-fmt' : 'ofd-page jtd-page');
     pg.style.width = paperW + 'px';   // 【変更 0.260】書式付きのときは文書の用紙と余白
@@ -353,6 +354,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
       sp.appendChild(one);
     }
   };
+  // 書式付きの段落 1 つを <p> にする (揃え・字下げ・行の高さ・罫線の印など)
   const fParaEl = (p: JtdxPara) => {
     const el: JtdRuledEl = htmlEl('p', 'ofd-p jtd-fp');
     if (p.align === 'center' || p.align === 'right') el.style.textAlign = p.align;
@@ -622,6 +624,8 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
   //   見本で 2 つだけ (第１～３種電気主任技術者免状 の 7 枚目の割印の絵、一太郎の PDF では本文の右に置かれ、文字は左を流れる。
   //   0.3144 までは左端から測って本文の左に置いていた)。語 9 が 1 の枠 (3 つ) は中央寄せの見込みだが、PDF で確かめられないので今のまま
   const wraps: { pg: JtdPage; y1: number; y2: number }[] = [];
+  // 回り込む枠: 目印の前に枠の大きさの空の浮き (float) を置き、本文をその横へ回す。置いた浮きを返し、
+  // 回り込めない (表・文字枠の中、書式なし、ほかの浮きと重なる、用紙からあふれる) ときは null
   const wrapAround = (a: HTMLElement, lineTop: number, x: number, y: number, w: number, hh: number, box: boolean): HTMLElement | null => {
     const p = a.closest<HTMLElement>('.jtd-fp');
     if (!p || p.closest('td, .jtd-tbox') || !page.body.contains(p) || !ps) return null;
@@ -706,6 +710,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
     });
     return out;
   };
+  // 文字枠 1 つを <div> にする (位置は ox, oy から、枠線・余白・縦書き)
   const textBoxEl = (tb: JtdxTextBox, ox: number, oy: number) => {
     const f = tb.frame;
     if (!f) return null;
@@ -748,6 +753,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
       ls = Math.min(line / c, fontMm) - fontMm;
     }
     const inset = bd?.line ? lw : 0;   // 線の内側から余白を測る分を引く (余白は枠の辺から)
+    // 枠の余白 (mm)。線の内側から測る分 (inset) を引き、辺の外へ出る線の半分 (out) を足す
     const pad = (v: number) => Math.max(0, v - inset + out).toFixed(2) + 'mm';
     d.style.padding = tb.vertical ? pad(pt + side) + ' ' + pad(pr) + ' ' + pad(pb + side) + ' ' + pad(pl)
       : pad(pt) + ' ' + pad(pr + side) + ' ' + pad(pb) + ' ' + pad(pl + side);
@@ -777,6 +783,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
     d.dataset.x = String(x0); d.dataset.y = String(y0); d.dataset.tl = String(x0 + pl * MM);
     return d;
   };
+  // 段落の中の画像・図形・文字枠の目印 (.jtd-anchor) ごとに、その物を用紙の上に置く
   const frameUp = (el: HTMLElement) => {
     if (!useFrames || (urls?.closed)) return;
     for (const a of el.querySelectorAll<HTMLElement>('.jtd-anchor')) {
@@ -909,8 +916,10 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
   //   2・5・9・11・13 は中太、3・6・15 は太線、16 は極細 (灰色)、4〜6 破線、7 二重線、8 点線、9 長い破線、10・11 一点鎖線、
   //   12・13 波線、14 二重の波線、15 斜線 (細かい破線で近似)
   const LINE_DASH: Record<number, number[]> = { 4: [3, 2], 5: [3, 2], 6: [3, 2], 8: [0.8, 1.6], 9: [6, 2.5], 10: [5, 1.5, 1, 1.5], 11: [5, 1.5, 1, 1.5], 15: [1, 1] };
+  // 線種 k の線の太さ (pt)。中太 1.3・太線 2・極細 0.4・ほかは 0.7
   const lineWidth = (k: number) => (k === 2 || k === 5 || k === 9 || k === 11 || k === 13 ? 1.3 : k === 3 || k === 6 || k === 15 ? 2 : k === 16 ? 0.4 : 0.7);
   const PX = 96 / 72, SVGNS = 'http://www.w3.org/2000/svg';
+  // 用紙ごとに、罫線の印のある要素 (.jtd-ruled) の罫線を 1 枚の SVG に引く
   const drawRules = () => {
     for (const pg of pages) {
       const els = pg.el.querySelectorAll<JtdRuledEl>('.jtd-ruled');
@@ -1041,6 +1050,7 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
   // 揃えは左右を入れ替えない (ezpzfile-jtd は入れ替えるが、縦組みの四常任 (建公) の PDF は左寄せの柱が左にあった)
   if (fm && ps && ps.headers && ps.headers.length) {
     const hs = ps.headers.filter(hd => hd.blocks && hd.blocks.length);
+    // ヘッダ・フッタのうち、置き場所 k のものがあるか
     const has = (k: number) => hs.some(hd => hd.place === k);
     const start = Number.isFinite(ps.pageStart) ? ps.pageStart : 1;
     pages.forEach((pg, i) => {

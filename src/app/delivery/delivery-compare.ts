@@ -149,6 +149,7 @@ export const DeliveryCompare = {
     const coll = new Intl.Collator('ja', { numeric: true });
     rows.sort((a, b) => order[a.kind] - order[b.kind] || coll.compare(a.path, b.path));
     DeliveryCompare.rows = rows;
+    // 比べた結果のうち、種類 k の行の数
     const c = (k: string) => rows.filter(r => r.kind === k).length;
     DeliveryCompare.status('同じ ' + (pairs.both.length - c('中身が違う')) + '・中身が違う ' + c('中身が違う') + '・こちらだけ ' + c('こちらだけ') + '・相手だけ ' + c('相手だけ') +
       ' (比べた根: こちら ' + (pairs.baseA || '(先頭)') + '、相手 ' + (pairs.baseB || '(先頭)') + ')' +

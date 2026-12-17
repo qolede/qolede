@@ -224,6 +224,7 @@ export async function readGltf(bytes: Uint8Array, onProgress?: Progress, externa
   // 座標は TEXCOORD_n (n は texCoord。KHR_texture_transform の texCoord が先) に KHR_texture_transform (offset・rotation・scale) を掛ける
   const samplers: J[] = json.samplers ?? [];
   const texCache = new Map<string, MeshTexture | null>();
+  // 材質のテクスチャーを読む。cut は透けを使う材質 (MASK・BLEND) か。同じ画像・同じ cut は 1 度だけ
   const texOf = (ti: J, cut: boolean): MeshTexture | undefined => {
     if (!ti || typeof ti.index !== 'number') return undefined;
     const key = ti.index + (cut ? 'c' : '');
@@ -327,6 +328,7 @@ export async function readGltf(bytes: Uint8Array, onProgress?: Progress, externa
   const meshNamesSkipped = new Set<string>();
   let instancesDrawn = 0;
 
+  // メッシュ mi を、節の行列 world で写して足す
   const drawMesh = (mi: number, world: Mat4, el: number) => {
     const mesh = meshes[mi]; if (!mesh) return;
     const mname = mesh.name ?? `mesh ${mi}`;
@@ -440,6 +442,7 @@ export async function readGltf(bytes: Uint8Array, onProgress?: Progress, externa
     }
   }
 
+  // 節 ni とその子をたどり、行列をかけ合わせながらメッシュを足す (輪・深すぎる所は止める)
   const walk = (ni: number, parent: Mat4, path: string[], depth: number) => {
     const n = nodes[ni];
     if (!n || depth > 256) return;

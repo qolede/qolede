@@ -87,6 +87,7 @@ function fileToken(tok: string, path: string): string {
 function dateToken(prefix: string, code: string, d: Date): string {
   const era = jwwEra(d);
   const y = d.getFullYear(), m = d.getMonth() + 1, day = d.getDate(), H = d.getHours(), M = d.getMinutes(), S = d.getSeconds();
+  // 2 桁にそろえる
   const two = (v: number) => String(v).padStart(2, '0');
   const ymd = `${y}/${two(m)}/${two(day)}`;
   const eraYear = era ? (era.year === 1 ? '元' : String(era.year)) : String(y);

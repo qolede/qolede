@@ -73,6 +73,7 @@ export const XdwPager = {
     const viewImageEl = ui.img;
     const isPreviewStale = isStale;
     const request = ++XdwPager.request;
+    // この描画が古くなったか (別のファイルに移った、または後から次の描画を頼んだ)
     const stale = () => isPreviewStale(token) || request !== XdwPager.request;
     if (XdwPager.fileData !== fileData) { XdwPager.info = null; XdwPager.count = 0; XdwPager.size = null; }
     XdwPager.busy = true;

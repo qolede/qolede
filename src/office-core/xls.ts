@@ -246,6 +246,7 @@ export function readXls(cfb: Cfb): XlWorkbook {
     }
     if (rec.type === 0x000A) break;
   }
+  // color は色の番号をパレットの色に (64 以上・0x7FFF は自動で null)。fontAt は書体の番号から書体 (番号 4 は欠番なので 1 つ詰める)
   const color = (icv: number) => (icv >= 64 || icv === 0x7FFF) ? null : (palette[icv] || null);
   const fontAt = (i: number) => fonts[i >= 4 ? i - 1 : i] || fonts[0] || null;
   const fontObjs = fonts.map(f => ({ name: f.name, sz: f.sz, b: f.b, i: f.i, strike: f.strike, u: f.u, va: f.va, color: color(f.icv) }));

@@ -80,6 +80,7 @@ export const SxfCheck = {
     const out: SxfCheckNote[] = [];
     let outside = 0, small = 0, big = 0, shortV = 0, dup = 0;
     const seen = new Set<string>();
+    // r6 は座標を小数 4 桁で丸める (同じ形の見比べ用)。j は値を字に (無ければ '')
     const r6 = (v: number) => Math.round(v * 1e4) / 1e4;
     const j = (v: unknown) => (v === undefined || v === null ? '' : String(v));
     for (const e of ents) {

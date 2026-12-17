@@ -263,6 +263,7 @@ function defs(): SVGElement {
     body(p);
     d.appendChild(p);
   };
+  // 模様の中の小さな点
   const dot = (x: number, y: number, r = 0.9) => el('circle', { cx: x, cy: y, r, fill: '#555' });
   mk('sand', PAT.sand, p => { p.append(dot(2, 3), dot(7, 2), dot(5, 7), dot(9, 8)); });
   mk('gravel', PAT.gravel, p => { p.append(el('circle', { cx: 4, cy: 4, r: 2.6, fill: 'none', stroke: '#555', 'stroke-width': 0.8 }), dot(9, 9, 1)); });

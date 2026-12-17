@@ -37,6 +37,7 @@ export interface JpxInfo {
   /** jp2 の色空間 (colr の EnumCS。16 = sRGB・17 = 灰色・18 = sYCC・12 = CMYK。無ければ 0) */
   enumcs: number;
 }
+// ビッグエンディアンの 4 バイト・2 バイトの数と、頭のバイトの並びの見比べ
 const u32 = (b: Uint8Array, o: number) => ((b[o] << 24) | (b[o + 1] << 16) | (b[o + 2] << 8) | b[o + 3]) >>> 0;
 const u16 = (b: Uint8Array, o: number) => (b[o] << 8) | b[o + 1];
 const startsWith = (b: Uint8Array, sig: number[]) => b.length >= sig.length && sig.every((v, i) => b[i] === v);
@@ -180,9 +181,12 @@ export const Jpx = {
     const headLen = Math.min(file.size, JPX_HEAD_BYTES);
     const head = new Uint8Array(await file.slice(0, headLen).arrayBuffer());
     let info = Jpx.parse(head);
+    // ファイルの大きさが上限を超えたときの知らせ
     const tooBig = () => new UserError('ファイルが大きすぎて表示できません (' + (file.size / 1048576).toFixed(0) + ' MB。上限は ' + (JPX_FILE_BYTES / 1048576) + ' MB)。');
     // 【追加 0.1123】縮めて復号する段 (0 = 縮めない)。縮めた大きさで画素数の上限を見る
     const target = maxSide ? (2 * maxSide) ** 2 : JPX_VIEW_PIXELS;
+    // levelOf は表示に足りる大きさまで縮めて復号する段 (縮められない画像は 0)。tooMany はその大きさでも画素数の上限を超えるか。
+    // refuse はそのときの知らせ
     const levelOf = (i: JpxInfo) => canReduce(i) ? pickLevel(i, target) : 0;
     const tooMany = (i: JpxInfo) => { const s = sizeAt(i.width, i.height, levelOf(i)); return s.width * s.height > JPX_PIXELS; };
     const refuse = (i: JpxInfo) => new UserError('画像が大きすぎて表示できません (' + i.width + ' × ' + i.height + ' px。上限は ' + (JPX_PIXELS / 1e8).toFixed(1) + ' 億画素' +

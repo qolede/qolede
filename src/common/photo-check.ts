@@ -163,6 +163,7 @@ function exifDateOf(seg: Uint8Array): string | null {
 /** 読んだ写真の中身と管理項目から指摘を作る */
 export function photoSpecFindings(photos: SpecPhoto[]): SpecFinding[] {
   const out: SpecFinding[] = [];
+  // picDir は写真の管理ファイルと同じ所の PIC フォルダ。g はそのフォルダごとの組 (無ければ作る)
   const picDir = (p: SpecPhoto) => dirOf(p.xml) + 'PIC/';
   const groups = new Map<string, { noExif: SpecPhoto[]; pix: SpecPhoto[] }>();
   const g = (p: SpecPhoto) => { const k = picDir(p); let a = groups.get(k); if (!a) groups.set(k, a = { noExif: [], pix: [] }); return a; };

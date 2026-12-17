@@ -218,6 +218,7 @@ export function peekNeighborIndex(dir: number): number {
   return k >= 0 && k < AppState.files.length ? k : -1;
 }
 PhotoAhead.neighbor = peekNeighborIndex;
+// 前・次のファイルへ送る
 export function navPrev(opts: { noSettle?: boolean } = {}) { return navStep(-1, opts); }
 export function navNext(opts: { noSettle?: boolean } = {}) { return navStep(1, opts); }
 // -------------------------------------------------------------------------------------------------

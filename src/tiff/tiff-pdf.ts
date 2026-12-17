@@ -65,6 +65,7 @@ export function iccOf(u8: Uint8Array, tags: TiffTags, spp: number): Uint8Array |
   const at = loc[0], n = loc[1];
   if (!(at >= 0 && n >= 132 && n <= TIFF_ICC_BYTES && at + n <= u8.length)) return null;
   const icc = u8.subarray(at, at + n);
+  // ICC の o バイト目からの 4 文字の印
   const str = (o: number) => String.fromCharCode(icc[o], icc[o + 1], icc[o + 2], icc[o + 3]);
   const size = ((icc[0] << 24) | (icc[1] << 16) | (icc[2] << 8) | icc[3]) >>> 0;
   if (str(36) !== 'acsp' || str(16) !== ICC_SPACE[spp] || size > n || size < 132) return null;

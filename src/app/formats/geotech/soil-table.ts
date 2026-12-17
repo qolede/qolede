@@ -53,9 +53,11 @@ export function readSoilList(root: Element): SoilList {
   const title = kid(root, '標題情報');
   const pos = kid(title, '位置情報') || title;
   const head: [string, string][] = [];
+  // 見出しの表に 1 行 (値が空なら足さない)
   const add = (k: string, v: string) => { if (v) head.push([k, v]); };
   for (const k of ['調査名', '整理年月日', '土質試験責任者', '整理担当者', '調査業者名', '発注機関名称', '試験機関名称']) add(k, val(title, k));
   add('地点名', val(pos, '地点名')); add('フォルダ名', val(pos, 'フォルダ名'));
+  // 度・分・秒の要素を 度°分′秒″ の字に
   const dms = (n: string) => { const d = kid(pos, n); return d ? val(d, n + '_度') + '°' + val(d, n + '_分') + '′' + val(d, n + '_秒') + '″' : ''; };
   add('経度', dms('経度')); add('緯度', dms('緯度'));
   add('測地系', geodeticName(val(pos, '測地系')));   // 【追加 0.3442】

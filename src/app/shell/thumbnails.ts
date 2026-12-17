@@ -885,6 +885,7 @@ export const TextThumb = {
   async render(fileData: FileRec, canvas: ThumbCanvas, px: number, stale: () => boolean) {
     const size = px || 150;
     const file = fileOf(fileData);
+    // 縮小画像の代わりにアイコンを出す
     const toIcon = () => thumbIcon(canvas, { text: '📝' });
     if (/\.(kmz|dbf|glb|fbx|3ds|stl)$/i.test(fileData.name)) { toIcon(); return; }   // 【変更 0.1168】3D メッシュの 2 進のもの (STL は文字のこともあるが、並ぶのは数だけ)   // 【追加 0.575】中身は ZIP。【追加 0.952】.dbf は表 (中身は 2 進。文字のまま描くと見出しのバイトが並んだ)
     try {

@@ -180,6 +180,7 @@ const Read = {
   // 平面線形 (CoordGeom) を点の並び [東, 北] にする。円弧は 5 度ごと、緩和曲線はクロソイド (0.1113。計算できなければ 2 次曲線で 12 分割に略す)
   coordGeom(cg: Element): P2[] {
     const out: P2[] = [];
+    // push は前の点と同じでなければ足す。walk は線・円弧・緩和曲線の要素を順に点にする
     const push = (p: P2) => { const l = out[out.length - 1]; if (!l || l[0] !== p[0] || l[1] !== p[1]) out.push(p); };
     const walk = (parent: Element) => {
       for (const c of Array.from(parent.children)) {
@@ -696,6 +697,7 @@ const Large = {
     const ENT: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
     // 【修正 0.952】Unicode の範囲の外の番号 (&#99999999; など) は、そのままの文字にする (RangeError で面の全部が読めなかった。DWF の 0.602 と同じ)
     const cp = (n: number, raw: string) => n >= 0 && n <= 0x10FFFF ? String.fromCodePoint(n) : raw;
+    // XML の文字参照 (&#…;・&#x…;) と決まった名前の参照 (&amp; など) を文字に戻す
     const unent = (v: string) => !v.includes('&') ? v : v.replace(/&(#x[0-9a-fA-F]+|#\d+|amp|lt|gt|quot|apos);/g, (m, e: string) =>
       e[0] === '#' ? cp(e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10), m) : ENT[e]);
     // 【追加 0.796】注釈 (<!-- -->) の中の点・面は読まない。0.762 までは注釈の中の <P> も点として読んだ (0.680 のレビューの XML の注釈)
@@ -748,6 +750,7 @@ const Large = {
       if (rest.length + s.length > LANDXML_LARGE_REST_CHARS) { over = '面 (Pnts・Faces) 以外の部分が大きすぎます (' + mbText(LANDXML_LARGE_REST_CHARS) + ' まで)。'; rest = ''; return; }
       rest += s;
     };
+    // 溜めた文字 (buf) を読み進める。面 (Pnts・Faces) の外では次の面の始まりを探し、中では点・面を 1 つずつ読む
     const run = () => {
       for (;;) {
         if (mode === 'out') {
@@ -1135,6 +1138,7 @@ export const LandXmlDraw = {
     p.textContent = fmt(file.size / 1048576, 0) + ' MB。点と三角形を数えながら読みます。';
     box.append(h, bar, p);
     host.appendChild(box);
+    // 読んでいる途中で別のファイルに移ったり、画面を閉じたりしていないか
     const alive = () => LandXmlDraw.gen === my && LandXmlDraw.host === host;
     try {
       const r = await Large.scan(file, alive, (frac, info) => { bar.value = frac; p.textContent = Math.round(frac * 100) + ' %  ' + info; });

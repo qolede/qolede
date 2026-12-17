@@ -62,6 +62,7 @@ function borderCss(b: XlBorderSide) {
 }
 /** 【追加 0.3483】Excel のセルの斜線 (up: 左下 → 右上、down: 左上 → 右下) の背景 (OOXML を OSS と比べた結果_20261212 の I5) */
 export function diagonalCss(up: XlBorderSide | null | undefined, down: XlBorderSide | null | undefined): string {
+  // 斜めの罫線の太さ (px) と色 (罫線が無ければ null)
   const px = (b: XlBorderSide | null | undefined) => b ? { w: (BORDER_CSS[b.style] || BORDER_CSS.thin)[0], color: b.color || '#000000' } : null;
   return diagonalLinesCss(px(up), px(down));
 }

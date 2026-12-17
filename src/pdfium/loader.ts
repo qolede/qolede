@@ -276,6 +276,7 @@ interface PdfiumParts { script: string; wasm: Uint8Array; font: Uint8Array | nul
     const u8 = await unpackGzipBase64(b64);   // 【変更 0.1562】common/base64 の 1 つを使う   // 【変更 0.1241】ブラウザ内蔵の解き方があれば使う
     const hl = u8[0] | (u8[1] << 8) | (u8[2] << 16) | (u8[3] << 24);
     const head = JSON.parse(new TextDecoder().decode(u8.subarray(4, 4 + hl)));
+    // 束ねた部品の中から名前の部品を取り出す (無ければ null)
     const part = (name: string) => { const e = head[name]; return e ? u8.slice(4 + hl + e.o, 4 + hl + e.o + e.n) : null; };
     const font = part('BIZUDGothic-Regular-cp932.ttf');   // 【変更 0.1129】Noto Sans JP から BIZ UDゴシックに
     const serif = part('BIZUDMincho-Regular-cp932.ttf');   // 0.192 から (【変更 0.1126】Noto Serif JP から BIZ UD明朝に)
@@ -319,6 +320,7 @@ interface PdfiumParts { script: string; wasm: Uint8Array; font: Uint8Array | nul
     worker.postMessage(Object.assign({ id, cmd: q.cmd }, args));
     watch();
   }
+  // Worker に命令を送り、答えを待つ
   function call(cmd: string, args: Record<string, any>, transfer?: Transferable[] | null, key?: string | null) { return send(cmd, args, transfer, key).promise; }
   // PDFium の Worker を一度だけ起こす (埋め込みを解いて Worker を作り、書体を渡す)
   function start() {

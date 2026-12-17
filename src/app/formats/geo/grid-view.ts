@@ -60,6 +60,7 @@ export function gridShade(g: GridData, o: ShadeOpts): { w: number; h: number; rg
   const w = Math.ceil(g.nx / s), h = Math.ceil(g.ny / s);
   const rgba = new Uint8ClampedArray(w * h * 4);
   const { nx, z } = g;
+  // 間引いた格子 (s 個に 1 つ) の (u, v) の高さ (端は最後の格子)
   const at = (u: number, v: number) => z[Math.min(g.ny - 1, v * s) * nx + Math.min(nx - 1, u * s)];
   const span = o.hi - o.lo || 1;
   const [mx, my] = cellMeters(g);

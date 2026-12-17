@@ -366,6 +366,7 @@ export class DwgHelpers {
       L = Math.max(0, minX); R = Math.min(w, maxX); T = Math.max(0, minY); B = Math.min(h, maxY);
       if (!(R > L) || !(B > T)) return out;
     }
+    // 画像の画素の位置 (px, py。y は上から) を図面の点にする (挿入点と、1 画素の横・縦の向き u・v から)
     const P = (px: number, py: number) => new Point2D(ins[0] + u[0] * px + v[0] * (h - py), ins[1] + u[1] * px + v[1] * (h - py));
     const pr = EntityProperties.of(props.handle, props.layerName, props.color, props.lineTypeName, props.lineWeightMm);
     pr.rasterIdx = rasters.length;
@@ -651,6 +652,7 @@ export class DwgHelpers {
   static headerRecord(hv: DwgHeaderVars | null | undefined): Record<string, string> {
     const h: Record<string, string> = {};
     if (!hv) return h;
+    // 数として使える値だけを見出しの変数 (k) に入れる
     const put = (k: string, v: number | undefined) => { if (v !== undefined && Number.isFinite(v)) h[k] = String(v); };
     put('$LTSCALE', hv.ltScale); put('$TEXTSIZE', hv.textSize); put('$LUNITS', hv.lunits);
     put('$ATTMODE', hv.attMode); put('$PDMODE', hv.pdMode); put('$PDSIZE', hv.pdSize);
@@ -678,6 +680,7 @@ export class DwgHelpers {
       const f = r.readUnsignedByte();
       if (ver < 21) { if (f & 1) r.readText(); if (f & 2) r.readText(); }
     };
+    // BDn は実数を n 個読み飛ばす。P3 は 3 次元の点。fin は有限の数か
     const BDn = (n: number) => { for (let i = 0; i < n; i++) r.readBD(); };
     const P3 = () => r.read3BD();
     const fin = (x: number) => Number.isFinite(x);
@@ -686,6 +689,7 @@ export class DwgHelpers {
     if (fin(pdSize)) out.pdSize = pdSize;
     BDn(13);   // PLINEWID・USERR1〜5・CHAMFERA〜D・FACETRES・CMLSCALE・CELTSCALE
     TV();      // MENU (R2007 からは文字の流れ)
+    // 日時 (ユリウス日と、その日のミリ秒) を日の数にする。あり得ない値は null
     const time = () => { const d = r.readBL(), ms = r.readBL(); return d > 0 && d < 1e7 && ms >= 0 && ms < 864e5 ? d + ms / 864e5 : null; };
     const cre = time(), upd = time();
     if (cre !== null) out.tdCreate = cre;

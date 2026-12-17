@@ -75,6 +75,7 @@ const ascii = (u8: Uint8Array, from: number, len: number) => {
   for (let i = from; i < from + len && i < u8.length; i++) s += String.fromCharCode(u8[i]);
   return s;
 };
+// リトルエンディアンの 2・4 バイトの数 (4 バイトは符号なし)
 const le16 = (u8: Uint8Array, o: number) => u8[o] | (u8[o + 1] << 8);
 const le32 = (u8: Uint8Array, o: number) => (u8[o] | (u8[o + 1] << 8) | (u8[o + 2] << 16)) + u8[o + 3] * 0x1000000;
 

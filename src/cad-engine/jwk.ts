@@ -47,6 +47,7 @@ export interface JwkHeader {
   trailing: number;       // 終わりの後ろの余り (描かない)
 }
 
+// bad は対応していない作りのときの知らせ。cstr はバイト a〜b の 0 で終わる Shift_JIS の字
 const bad = (at: number, why: string) => new UserError('対応していない作りの JWK です (' + at + ' バイト目: ' + why + ')');
 const cstr = (u8: Uint8Array, a: number, b: number) => { const s = u8.subarray(a, b); const z = s.indexOf(0); return sjis.decode(z < 0 ? s : s.subarray(0, z)).trim(); };
 

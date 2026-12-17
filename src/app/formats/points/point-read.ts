@@ -55,6 +55,7 @@ const POINT_CAP = POINT_CLOUD_POINTS;
 const wsf = new WsFields();
 const f32 = new Float32Array(1), u32 = new Uint32Array(f32.buffer);
 const EXT_FMT: Record<string, Fmt> = { las: 'las', laz: 'laz', ply: 'ply', pcd: 'pcd', ptx: 'ptx', obj: 'obj', e57: 'e57', xyz: 'text', pts: 'text', csv: 'text', txt: 'text', asc: 'text', pts3: 'text', tsv: 'text', tab: 'text' };
+// 有限の数か
 const fin = (n: number) => typeof n === 'number' && Number.isFinite(n);
 
 // 【変更 0.568】画面に譲るのは文脈の o.yield() で (読みながら進み具合と操作を保つ)。0.567 まではモジュールで 1 つの lastYield だった
@@ -634,6 +635,7 @@ function detectDelim(line: string): string | RegExp {
   if (line.includes(';')) return ';';
   return /\s+/;
 }
+// 空でない数の字か
 const isNum = (s: string) => s !== '' && Number.isFinite(Number(s));
 // 【変更 0.1597】文字の点群の 1 行の欄の位置 (textFields) と欄の数 (fieldNum) は rust/kernels の text_points に移した
 // (0.1596 までの TypeScript は tests/unit/ref/text-fields-ts.ts)
@@ -673,6 +675,7 @@ async function readText(file: File, name: string, o: PointCtx): Promise<PointSet
     if (nums.length < 3) throw new FormatError('x y z の数の列が見つかりません');
     col.x = nums[0]; col.y = nums[1]; col.z = nums[2];
     const rest = nums.slice(3);
+    // 見本の行で、欄 k がどれも 0〜255 の整数 (または空) か (色の欄の見分け)
     const ints = (k: number) => sample.every(t => !t[k] || (isNum(t[k].trim()) && Number.isInteger(Number(t[k])) && Number(t[k]) >= 0 && Number(t[k]) <= 255));
     if (ext === 'pts' && rest.length >= 4) { col.i = rest[0]; col.r = rest[1]; col.g = rest[2]; col.b = rest[3]; }
     else if (rest.length === 1) { col.i = rest[0]; }
@@ -682,6 +685,7 @@ async function readText(file: File, name: string, o: PointCtx): Promise<PointSet
   const sp = new Sampler(o.cap, est, hasCol, col.i !== undefined, col.c !== undefined);
   const k = sp.step;
   let lineNo = 0, bad = 0, skipLeft = skip, c16 = 0;
+  // 行 t から欄 key の数を読む (その欄が無ければ 0)
   const num = (t: string[], key: string) => (col[key] === undefined ? 0 : Number(t[col[key]]));
   // 【追加 0.769】色が 0〜1 の小数 (先頭の行に 0 と 1 の間の数がある) なら 255 倍にする。0.766 までは整数に切り捨ててから
   // 最大が 1 以下なら色なしとし、0〜1 の色を黙って捨てた (0.701 のレビューのテキスト点群小さい RGB)
@@ -691,6 +695,7 @@ async function readText(file: File, name: string, o: PointCtx): Promise<PointSet
   // 【追加 0.953】色が 16 ビット (0〜65535。LAS から書き出した文字の点群など) なら 8 ビットへ縮める。0.952 までは 255 で頭を切り、
   // ほとんどの点が白になった (0.952 のレビュー T-2)。先頭の行に 255 を超える色があれば全部を縮め、無ければ超えた値だけを縮める (LAS と同じ)
   const wideCol = hasCol && sample.some(t => ['r', 'g', 'b'].some(key => Number(t[col[key]]) > 255));
+  // 色を 0〜255 にする。16 ビットの色 (255 を超える値がある) は上の 8 ビット
   const c8 = (v: number) => Math.max(0, Math.min(255, wideCol || v > 255 ? v >> 8 : v)) | 0;
   // 【追加 0.986】速い道: 行が数字・符号・小数点・e・空白 (空白・タブ・CR)・区切りの文字だけなら、split と Number をせず、
   // 欄の位置だけを数えて読む。値・欄の分け方・空欄の扱いは今までの読み方と同じ。
@@ -1102,6 +1107,7 @@ async function readObj(file: File, o: PointCtx): Promise<PointSet | null> {
     const x = t.num(1), y = t.num(2), z = t.num(3);
     if (!(fin(x) && fin(y) && fin(z))) { bad++; return; }
     const hasC = t.count >= 7;
+    // OBJ の v の後ろの色 (欄 4〜6)。0〜1 の色なら 255 倍 (csc)
     const cv = (q: number) => (hasC ? Math.min(255, Math.round(t.num(q) * csc)) : 0);
     const r = cv(4), g = cv(5), b = cv(6);
     if (r > colMax) colMax = r;
@@ -1227,6 +1233,7 @@ function e57Doc(xml: string): Document {
 }
 // E57 の XML から走査 (data3D) ごとの点の数・項目・変換を読む
 function e57Scans(doc: Document): E57Scan[] {
+  // 子の要素のうち、名前 n の最初のもの
   const kid = (e: Element, n: string) => Array.from(e.children).find(c => c.localName === n) || null;
   const d3 = kid(doc.documentElement, 'data3D');
   if (!d3) throw new FormatError('E57 に 3D の点 (data3D) がありません');
@@ -1336,6 +1343,7 @@ async function readE57(file: File, o: PointCtx): Promise<PointSet | null> {
   for (const s of scans) if (!Number.isSafeInteger(s.count) || s.count < 0) throw new FormatError('E57 の点の数 (recordCount) が正しくありません');
   for (const s of scans) total += s.count;
   if (!total) throw new FormatError('点がありません');
+  // どれかのスキャンに欄 n があるか
   const has = (n: string) => scans.some(s => s.fields.some(f => f.name === n));
   const withCol = has('colorRed') && has('colorGreen') && has('colorBlue');
   const sp = new Sampler(o.cap, total, withCol, has('intensity'), false);

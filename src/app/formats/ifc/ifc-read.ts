@@ -165,6 +165,7 @@ export function parseIfcArgs(raw: string): IfcVal[] {
       out.push(value());
     }
   };
+  // 値 1 つを読む ('文字'・#参照・数・$・*・.列挙.・(並び)・型の名前(値))
   const value = (): IfcVal => {
     ws();
     const c = raw[i];
@@ -221,6 +222,7 @@ const TYPE_NAME: Record<string, [string, string]> = {
   IFCREINFORCINGBAR: ['IfcReinforcingBar', '鉄筋'], IFCREINFORCINGMESH: ['IfcReinforcingMesh', '溶接金網'], IFCTENDON: ['IfcTendon', '緊張材'], IFCEARTHWORKSFILL: ['IfcEarthworksFill', '盛土'], IFCEARTHWORKSCUT: ['IfcEarthworksCut', '切土'], IFCPAVEMENT: ['IfcPavement', '舗装'],
   IFCCOURSE: ['IfcCourse', '層'], IFCKERB: ['IfcKerb', '縁石'], IFCALIGNMENT: ['IfcAlignment', '線形'], IFCGEOTECHNICALSTRATUM: ['IfcGeotechnicalStratum', '地層'], IFCBOREHOLE: ['IfcBorehole', 'ボーリング'], IFCGROUP: ['IfcGroup', 'グループ'], IFCSYSTEM: ['IfcSystem', '系統'], IFCZONE: ['IfcZone', 'ゾーン'], IFCGRID: ['IfcGrid', '通り芯'], IFCANNOTATION: ['IfcAnnotation', '注記']
 };
+// IFC の型の英語の名前・日本語の名前 (知らない型はそのまま・空)
 export function ifcTypeName(type: string) { const t = TYPE_NAME[type]; return t ? t[0] : type; }
 export function ifcTypeJp(type: string) { const t = TYPE_NAME[type]; return t ? t[1] : ''; }
 

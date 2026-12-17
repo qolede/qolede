@@ -54,6 +54,7 @@ function charAt(u: ArrayLike<number>, i: number): [string, number] {
   if (c >= 0xd800 && c <= 0xdbff && n >= 0xdc00 && n <= 0xdfff) return [String.fromCharCode(c, n), 2];
   return [invalid(c) ? '�' : String.fromCharCode(c), 1];
 }
+// 1〜20 は丸付き数字 (①〜⑳)、それより大きい数は (21) のように括弧で囲む
 const circled = (n: number) => n >= 1 && n <= 20 ? String.fromCharCode(0x245f + n) : '(' + n + ')';
 // 段落の頭のレコードから、章番号・箇条の番号を補う (一太郎の自動番号の一部)
 function paragraphPrefix(u: Uint16Array, i: number, st: JtdNumbering) {
@@ -120,6 +121,7 @@ function parse(data: Uint8Array): JtdToken[] {
   let reading = header, has = false;
   let ruleMiss = 0;   // 【追加 0.251】ここより前には「見える文字が 2 つ続く所」が無いと分かっている (R6)
   const num: JtdNumbering = { chapter: 0, section: 0, subsection: 0, listStyle: null, listCounter: 0, c1: 0, c2: 0 };
+  // 溜めた本文の文字 (run) を 1 つの text の字句にして出す
   const flush = () => { if (run.length) { tokens.push({ kind: 'text', text: run.join('') }); run.length = 0; } };
   for (let i = header ? 16 : 0; i < u.length;) {
     const c = u[i];
@@ -205,6 +207,8 @@ function fragments(data: Uint8Array): Uint8Array[] {
 function paragraphs(tokens: JtdToken[]): JtdBlock[] {
   const out: JtdBlock[] = [];
   let cur: JtdItem[] = [], table: JtdBlock | null = null, row: JtdBlock[][] | null = null, cell: JtdBlock[] | null = null;
+  // 段落・セル・行の終わりの始末。target は今の段落の行き先 (セルの中ならセル、外なら本文 out)。
+  // end は段落を 1 つ閉じ、endCell・endRow はセル・行を閉じて表に足す
   const target = () => cell || out;
   const end = () => { target().push({ items: cur }); cur = []; };
   const endCell = () => { if (cell) { if (cur.length || !cell.length) end(); cell = null; } };
@@ -423,6 +427,7 @@ function gciSvg(b: Uint8Array): JtdVector | null {
   // 【変更 0.290】上限を 20000 から 100000 にした (見本の文書A.jtd の図は幅 30203 で、描かずに文字の一覧になっていた。round28)
   if (!(W > 0 && H > 0 && W <= JTD_DRAW_SIDE && H <= JTD_DRAW_SIDE)) return null;
   const hex = colorrefHex;   // 【変更 0.1951】common/color の colorrefHex (37 回目のレビュー RF2)
+  // ペンの色。白 (0xFFFFFF) は白い紙で見えなくなるので黒にする
   const penHex = (c: number) => ((c & 0xffffff) === 0xffffff ? '#000000' : hex(c));
   let ox = 0, oy = 0, sx = 1, sy = 1, penC = '#000000', penW = 1, dash = false, brush = '#ffffff', textC = '#000000';
   let font: string | null = null, size: number | null = null, angle = 0, inPath = false, markR = 18;
@@ -433,6 +438,8 @@ function gciSvg(b: Uint8Array): JtdVector | null {
   type FontObj = { font: string | null; size: number | null; angle: number };
   const fobjs = new Map<number, FontObj>();
   let fsel: FontObj | null = null;
+  // nameAt16 は書体の物の +28 からの書体名 (UTF-16、32 字まで。制御文字があれば null)。X・Y は原点 (ox, oy) と倍率で図の座標に直す。
+  // ok は描ける大きさの数か、st は今のペンの線の属性 (色・太さ・破線)
   const nameAt16 = (q: number, end: number) => { let t = ''; for (let i = 0; i < 32 && q + 28 + i * 2 + 2 <= end; i++) { const c = v.getUint16(q + 28 + i * 2, true); if (!c) break; t += String.fromCharCode(c); } return t && !/[\x00-\x1f]/.test(t) ? t : null; };
   const X = (x: number) => +((x - ox) * sx).toFixed(2), Y = (y: number) => +((y - oy) * sy).toFixed(2);
   const ok = (n: number) => Number.isFinite(n) && Math.abs(n) < 1e6;
@@ -939,12 +946,15 @@ function wmfSvg(input: Uint8Array | ArrayBuffer): JtdVector | null {
     if (cs !== 0 || !a || !a.some(x => x >= 0x80)) return false;
     try { sjisFatal.decode(a); return true; } catch { return false; }
   };
+  // 文字列は Shift_JIS として読めれば Shift_JIS、読めなければ Latin-1 で読む。lead は Shift_JIS の 2 バイト文字の 1 バイト目か
+  // (文字ごとの送り dx を 2 バイトで 1 字ぶんに数えるため)
   const decode = (a: Uint8Array) => (isSjis(a) ? sjis : latin).decode(a);
   let leadSjis = false;   // drawText の中で、その文字列を Shift_JIS で読んだか
   const lead = (c: number) => leadSjis && ((c >= 0x81 && c <= 0x9f) || (c >= 0xe0 && c <= 0xfc));
   // 【追加 0.276】XML で使えない制御文字 (タブ・改行以外の U+0000〜U+001F と U+007F)。図の SVG は <img> が XML として読むので、
   // 1 字でも入ると図全体が出なかった (コードレビュー_0275 の 2)
   const CTRL = /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g;
+  // TextOut・ExtTextOut の文字を SVG の <text> にする。位置は文字の揃え (align)、大きさ・傾きは今の書体 (st.font) から
   const drawText = (x: number, y: number, raw: Uint8Array, dx: number[] | null) => {
     if (!st.ext || !raw.length) return;
     leadSjis = isSjis(raw);
@@ -981,6 +991,7 @@ function wmfSvg(input: Uint8Array | ArrayBuffer): JtdVector | null {
     const a0 = Math.atan2((Y(ys) - cy) / ry, (X(xs) - cx) / rx), a1 = Math.atan2((Y(ye) - cy) / ry, (X(xe) - cx) / rx);
     const flip = kx() * ky() < 0;   // 【変更 0.277】ビューポートも入れる   // 左回り (WMF の既定) は、上下が反転していなければ画面でも左回り
     let d = flip ? a1 - a0 : a0 - a1; while (d <= 0) d += 2 * Math.PI;
+    // 楕円の上の角度 a の点を "x,y" の文字列にする
     const P = (a: number) => f2(cx + rx * Math.cos(a)) + ',' + f2(cy + ry * Math.sin(a));
     // 【修正 0.1651】始まりと終わりの向きが同じ (図の座標で同じ点になる) ときは、GDI と同じく楕円の全周を描く。0.1650 までは
     // 同じ点から同じ点への 1 本の弧にし、SVG の決まり (両端が同じ弧は描かない) で何も出なかった (Pie は中心への線だけ、Chord は何も)。
@@ -998,6 +1009,7 @@ function wmfSvg(input: Uint8Array | ArrayBuffer): JtdVector | null {
     // 【追加 0.276】描く物は 20 万個まで。超えたらそこまでを出す (手元の WMF は多くて 1 万 7 千命令。コードレビュー_0275 の 3)
     if (parts.length >= WMF_SVG_PARTS) { truncated = true; break; }
     const q = p + 6;   // 引数の先頭 (WMF の引数は多くが後ろから並ぶ)
+    // 記録の頭 6 バイトの後に、引数が n バイトあるか (足りない記録は読まずに飛ばす)
     const need = (n: number) => size >= 6 + n;
     if (fn === 0) { eof = true; break; }
     const drawable = !!st.ext;

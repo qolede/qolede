@@ -177,6 +177,7 @@ export function surfaceMesh(pts: Float64Array, tri: Uint32Array, org: number[], 
 }
 /** 差の集計を CSV に (項目, 値)。単位は m など */
 export function diffStatsCsv(st: DiffStats, unit: string, title: string, vol?: Volume | null): string {
+  // 小数 4 桁まで (数でなければ空)
   const f = (v: number) => Number.isFinite(v) ? String(Math.round(v * 10000) / 10000) : '';
   const rows: [string, string][] = [
     // 【修正 0.1151】比べた相手 (ファイル名) を Excel が式として動かさないように (【変更 0.1281】common/csv の csvGuard、全角も)
@@ -189,6 +190,7 @@ export function diffStatsCsv(st: DiffStats, unit: string, title: string, vol?: V
   rows.push(['', ''], ['差の区間の下 (' + unit + ')', '点の数']);
   const B = st.hist.bins.length, w = (st.hist.hi - st.hist.lo) / B;
   for (let k = 0; k < B; k++) rows.push([f(st.hist.lo + k * w), String(st.hist.bins[k])]);
+  // CSV の欄を、" ・カンマ・改行を含むときだけ " で囲む
   const q = (x: string) => /[",\n]/.test(x) ? '"' + x.replaceAll('"', '""') + '"' : x;
   return '項目,値\r\n' + rows.map(r => q(r[0]) + ',' + q(r[1])).join('\r\n') + '\r\n';
 }

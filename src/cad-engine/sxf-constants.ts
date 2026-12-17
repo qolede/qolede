@@ -108,6 +108,7 @@ export class SxfConstants { // mathacad/reader/sxf/SxfConstants.java
     return '#000000';
   }
   static rgbToHex(r: number, g: number, b: number) {
+    // 0〜255 に収めて 2 桁の 16 進に
     const c = (v: number) => Math.max(0, Math.min(255, v | 0)).toString(16).padStart(2, '0');
     return '#' + c(r) + c(g) + c(b);
   }

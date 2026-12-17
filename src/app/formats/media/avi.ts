@@ -65,6 +65,7 @@ export async function parseAvi(f: Blob): Promise<AviInfo> {
 }
 // AVI の見出し (hdrl) を読み、映像・音声の流れの方式 (fourcc) と大きさを取る
 function readHdrl(b: Uint8Array, info: AviInfo) {
+  // s〜e の記録をたどる。strl の LIST は hdrl の直下でだけ開き、その中の strh・strf から流れ 1 つの種類・方式・大きさを読む
   const walk = (s: number, e: number, cur: AviStream | null) => {
     for (let p = s; p + 8 <= e;) {
       const id = fourcc(b, p), size = u32(b, p + 4), d = p + 8;
@@ -150,6 +151,7 @@ export function aviVideoName(st: AviStream) {
   for (const k of [st.compression, st.handler]) for (const [re, n] of VIDEO_NAMES) if (re.test(k)) return n;
   return st.compression || st.handler || '不明';
 }
+// isMjpeg は映像が Motion JPEG か。aviAudioName は音の形式の名前 (知らない形式は番号)
 export const isMjpeg = (st: AviStream) => aviVideoName(st) === 'Motion JPEG';
 const AUDIO_NAMES: Record<number, string> = { 1: 'PCM', 2: 'MS ADPCM', 3: 'PCM (浮動小数)', 6: 'A-law', 7: 'μ-law', 0x11: 'IMA ADPCM', 0x55: 'MP3', 0x50: 'MPEG Audio', 0xff: 'AAC', 0x2000: 'AC-3', 0x161: 'WMA' };
 export const aviAudioName = (st: AviStream) => AUDIO_NAMES[st.formatTag || 0] || ('形式 ' + st.compression);
@@ -177,6 +179,7 @@ export async function codecHint(f: Blob): Promise<string | null> {
     const input = new mb.Input({ source: new mb.BlobSource(f), formats: mb.ALL_FORMATS });
     const v = await input.getPrimaryVideoTrack(), a = await input.getPrimaryAudioTrack();
     const fmt = box || (await input.getFormat()).name;
+    // mp4a.40.* (MPEG-4 の音) は AAC と呼ぶ
     const known = (s: string | null) => s && /^mp4a\.40\./.test(s) ? 'AAC' : s;
     const vn = v ? known(await v.getCodecParameterString()) || v.codec || own('v') || '不明' : own('v') || 'なし';
     const an = a ? known(await a.getCodecParameterString()) || a.codec || own('a') || '不明' : own('a');
@@ -219,6 +222,7 @@ export async function mp4SampleCodes(f: Blob): Promise<{ brand: string; codes: s
 
 // ---- Motion JPEG のハフマン表 (JPEG の付録 K.3 の標準の表) ----
 const STD_DHT = (() => {
+  // JPEG の DHT の 1 つの表 (種類・長さごとの数 16 個・値) を並べる
   const t = (cls: number, bits: number[], vals: number[]) => [cls, ...bits, ...vals];
   const dcL = t(0x00, [0, 1, 5, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
   const dcC = t(0x01, [0, 3, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
@@ -316,6 +320,7 @@ export async function transcodeMjpegAvi(file: Blob, opts: { progress?: (f: numbe
       aChunks = await aviChunks(file, info, ai);
     } else notes.push('音 (' + aviAudioName(a) + ') は、このブラウザーで直せないため省き、無音で再生します。');
   }
+  // 中止のときに投げる例外 (名前を AbortError に)
   const abort = () => { const e = new Error('中止しました'); e.name = 'AbortError'; return e; };
   await output.start();
   try {

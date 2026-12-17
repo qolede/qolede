@@ -84,6 +84,7 @@ export function fromQuat(x: number, y: number, z: number, w: number): Mat4 {
   m[8] = 2 * (x * z + y * w); m[9] = 2 * (y * z - x * w); m[10] = 1 - 2 * (x * x + y * y);
   return m;
 }
+// x・y・z の軸の回りに deg 度回す行列
 export function rotX(deg: number): Mat4 { const r = deg * Math.PI / 180, c = Math.cos(r), s = Math.sin(r); const m = identity(); m[5] = c; m[6] = s; m[9] = -s; m[10] = c; return m; }
 export function rotY(deg: number): Mat4 { const r = deg * Math.PI / 180, c = Math.cos(r), s = Math.sin(r); const m = identity(); m[0] = c; m[2] = -s; m[8] = s; m[10] = c; return m; }
 export function rotZ(deg: number): Mat4 { const r = deg * Math.PI / 180, c = Math.cos(r), s = Math.sin(r); const m = identity(); m[0] = c; m[1] = s; m[4] = -s; m[5] = c; return m; }
@@ -273,6 +274,7 @@ export class GeomBuilder {
     };
     let added = 0;
     const U = b.uv, uvOk = !!uv && uv.length >= nv * 2;
+    // 頂点 i のテクスチャー座標を足す (数でない値・座標の無いメッシュは 0)
     const pushUv = (i: number) => { if (!U) return; if (uvOk) { const u0 = +uv![i * 2], v0 = +uv![i * 2 + 1]; U.push(Number.isFinite(u0) ? u0 : 0); U.push(Number.isFinite(v0) ? v0 : 0); } else { U.push(0); U.push(0); } };
     if (nrm && nrm.length >= nv * 3) {
       const base = b.pos.n / 3;

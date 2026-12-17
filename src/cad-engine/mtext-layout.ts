@@ -30,6 +30,7 @@ export interface MtLayoutOpts {
 // 行頭に置かない字・行末に置かない字 (JIS X 4051 の禁則の主なもの)
 const NO_START = new Set(Array.from('、。，．,.・：；？！!?)]}）〕］｝〉》」』】〙〗ゝゞヽヾ々ー〜ぁぃぅぇぉっゃゅょゎァィゥェォッャュョヮヵヶ’”%％‰℃°'));
 const NO_END = new Set(Array.from('([{（〔［｛〈《「『【〘〖‘“'));
+// 漢字・かな・ハングル・全角の字など (1 字ごとに折り返せる字) か
 const isCjk = (c: number) => (c >= 0x2e80 && c <= 0x9fff) || (c >= 0xac00 && c <= 0xd7af) || (c >= 0xf900 && c <= 0xfaff) || (c >= 0xff00 && c <= 0xffef) || (c >= 0x20000 && c <= 0x3134f);
 
 /** 折り返しの単位: 英数字の語・空白・日本語の 1 字・タブ・積み上げ */
@@ -99,6 +100,7 @@ export function layoutMtext(paras: MtPara[], o: MtLayoutOpts): MtLayout {
     if (!col.auto && col.heights.length) return col.heights[Math.min(i, col.heights.length - 1)] || Infinity;
     return o.defHeight && o.defHeight > 0 ? o.defHeight : Infinity;
   };
+  // colX は段 i の左の位置。nextColumn は次の段へ移る (段組みでなければ false)
   const colX = (i: number) => (col ? i * (col.width + col.gutter) : 0);
   const nextColumn = () => { if (!col) return false; colIdx++; y = 0; return true; };
   for (let pi = 0; pi < paras.length; pi++) {

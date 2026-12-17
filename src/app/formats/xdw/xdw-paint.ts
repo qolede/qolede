@@ -62,6 +62,7 @@ function measure(ctx: CanvasRenderingContext2D, c: string) {
 }
 // 縦書きで行の向きに回る字 (立てない字)
 const TURN = new Set(Array.from('「」『』（）【】〔〕［］｛｝〈〉《》ー～〜…‥－＝→←―─'));
+// 全角の字か (半角のカタカナは除く)
 const isFull = (c: string) => (c.codePointAt(0) as number) >= 0x2e80 && !(c >= '｡' && c <= 'ﾟ');
 
 /** ページの絵 d を ctx に描く。k は 1/100 mm あたりの画素 */

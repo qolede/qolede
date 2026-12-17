@@ -96,6 +96,7 @@ function fScore(m: Uint8Array, md: Uint8Array, r: Uint8Array, W: number, H: numb
 
 /** 縮小画像との重なりの F 値。paper = 原点を中心にした用紙、corner = 左下を原点に置いた用紙、extents = 図形全体 */
 export interface DczPaperScore { paper: number; corner: number; extents: number }
+// 図形を縮小画像の大きさに描き、縮小画像の線との重なり (F 値) を 3 つの置き方で測る
 export function dczPaperScore(thumb: { width: number; height: number; rgba: ArrayLike<number> }, ents: CadEntity[], paper: Bounds2D, extents: Bounds2D): DczPaperScore {
   const W = thumb.width, H = thumb.height, m = thumbMask(thumb), md = dilate(m, W, H), S = segments(ents);
   const corner = new Bounds2D(0, 0, paper.width(), paper.height());

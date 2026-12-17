@@ -202,6 +202,7 @@ export function readSpreadsheetMl(text: string, notes?: string[]): { wb: XlWorkb
   if (!root || local(root) !== 'Workbook') throw new OfficeError('Excel の XML スプレッドシートとして読めませんでした。');
   // 文書のプロパティ
   const dp = kid(root, 'DocumentProperties');
+  // 文書の情報の項目 n の字 (空なら undefined)
   const txt = (n: string) => { const e = kid(dp, n); const s = e?.textContent ? e.textContent.trim() : ''; return s || undefined; };
   const date = (n: string) => propDate(txt(n));   // 【変更 0.2281】日付だけ・無い日は prelude の propDate で (48 回目のレビュー R2)
   const props: DocProps = { title: txt('Title'), subject: txt('Subject'), creator: txt('Author'), lastModifiedBy: txt('LastAuthor'),

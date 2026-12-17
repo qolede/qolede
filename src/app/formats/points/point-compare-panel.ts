@@ -309,6 +309,7 @@ export class ComparePanel {
     const ref = this.ref;
     if (!ref) return;
     const my = ++this.gen;
+    // この比べ合わせが古くなっていないか (後から始め直していないか)
     const alive = () => my === this.gen;
     const ps = this.host.ps, hid = this.host.hidden(), cls = ref.cls;
     this.refKey = this.hiddenKey();

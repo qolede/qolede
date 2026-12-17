@@ -170,6 +170,7 @@ export function xorVerifier(password: string) {
   return (v ^ 0xCE4B) & 0xFFFF;
 }
 
+// 8 ビットの値を右へ r ビット回す
 const ror8 = (n: number, r: number) => ((n >>> r) | (n << (8 - r))) & 255;
 
 /** 16 バイトの難読化の並び ([MS-OFFCRYPTO] 2.3.7.2・2.3.7.4 Method 1) */

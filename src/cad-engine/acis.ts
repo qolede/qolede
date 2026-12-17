@@ -67,6 +67,7 @@ export function parseSat(text: string): AcisDoc | null {
   const recs = new Map<number, AcisRec>();
   let i = 0, idx = 0, cur: AcisRec | null = null, pendingIndex: number | null = null;
   const n = s.length;
+  // 空白 (空白・改行・タブ) か
   const isWs = (c: number) => c === 32 || c === 10 || c === 13 || c === 9;
   while (i < n) {
     const c = s.charCodeAt(i);
@@ -112,6 +113,7 @@ export function parseSat(text: string): AcisDoc | null {
 export function parseSab(u: Uint8Array): AcisDoc | null {
   const dv = new DataView(u.buffer, u.byteOffset, u.byteLength);
   let pos = 15;
+  // need は残りが k バイトあるか見る (無ければ例外)。u32 はリトルエンディアンの 4 バイトの数を読んで進む
   const need = (k: number) => { if (pos + k > u.length) throw new RangeError('SAB の終わりを越えた'); };
   const u32 = () => { need(4); const v = dv.getUint32(pos, true); pos += 4; return v; };
   const version = u32();

@@ -128,6 +128,7 @@ function szNumber(a: Uint8Array, p: number): [number, number] {
   if (n < 8) v += (first & (mask - 1)) * 2 ** (8 * n);
   return [v, p + n];
 }
+// リトルエンディアンの 8 バイトの数 (2^53 までは正しい)
 const le64 = (dv: DataView, at: number) => dv.getUint32(at, true) + dv.getUint32(at + 4, true) * 2 ** 32;
 /** 目次だけの小さな書庫を組み立てる。目次の場所が読めないとき・大きすぎるときは null (呼ぶ側は丸ごと読むかアイコンにする) */
 export async function sevenzHeadOnly(blob: Blob, limit: number): Promise<Uint8Array | null> {

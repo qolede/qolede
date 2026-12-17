@@ -51,6 +51,7 @@ export { escapeHtml };   // 【変更 0.547】中身は common/html.ts へ移し
 // 【追加 0.902】全面に重なる窓 (ヘルプ・信憑性確認の一覧・読み取り結果の一覧) が開いているか。これらは印刷・設定・「…」・倍率の
 // パネルより上に出るので、開いているあいだは下のパネルが Esc を取らないようにする (0.877 のレビューの U10)
 export function coveredByOverlay(): boolean {
+  // その id の要素が見えているか
   const shown = (id: string) => { const el = document.getElementById(id); return !!el && !el.hidden && getComputedStyle(el).display !== 'none'; };
   // 【変更 0.995】0.993 で足した「納品の比べ合わせ」も入れる。0.994 までは比べ合わせを開いたまま Ctrl+P を押すと印刷のパネルが窓の裏に開き、
   // Esc は見えない印刷のパネルを先に閉じた (0.995 のレビュー R4)

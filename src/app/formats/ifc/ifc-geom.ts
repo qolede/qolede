@@ -208,6 +208,7 @@ const closeModel = (mod: WebIfcMod, model: number) => { try { mod.CloseModel(mod
 // 回転・鏡映では A^-T = A、一様な拡大では向きが同じなので、今までと同じ向きになる。A が潰れている (行列式がほぼ 0) ときは A のまま
 export function ifcNormalMatrix(t: ArrayLike<number>): number[] {
   const a = [t[0], t[1], t[2]], b = [t[4], t[5], t[6]], c = [t[8], t[9], t[10]];
+  // 3 次元のベクトルの外積
   const cr = (u: number[], v: number[]) => [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
   const bc = cr(b, c), ca = cr(c, a), ab = cr(a, b);
   const det = a[0] * bc[0] + a[1] * bc[1] + a[2] * bc[2];

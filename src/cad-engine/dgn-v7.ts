@@ -58,6 +58,7 @@ export function dgnReadVax(b: Uint8Array, o: number) {
  * 画面は段階 0 が 1 画素、1 段で 0.25 画素ずつ太くする (拡大しても変わらない)。mm の 1 段 0.09 が画面の 0.25 画素に当たる。
  */
 const DGN_WEIGHT_BASE_MM = 0.18, DGN_WEIGHT_STEP_MM = 0.09;
+// 太さの段階 w を mm に
 export const dgnWeightMm = (w: number) => DGN_WEIGHT_BASE_MM + DGN_WEIGHT_STEP_MM * w;
 export const DGN_LW_BASE_MM = DGN_WEIGHT_BASE_MM;
 export const DGN_LW_PX_PER_MM = 0.25 / DGN_WEIGHT_STEP_MM;
@@ -375,6 +376,7 @@ export class DgnV7Reader {
     const b = r.bytes;
     if (b.length < 36 + 2 * this.stride) throw new Error('短い');
     const d = this.deltas(b), s = this.stride;
+    // 端点の高い精度の補正 (1 UOR より細かい部分。無ければ 0)
     const dx = (i: number) => d && d.length >= (i + 1) * 2 ? d[i * 2] / 32767 : 0, dy = (i: number) => d && d.length >= (i + 1) * 2 ? d[i * 2 + 1] / 32767 : 0;
     const p = this.master(dgnReadI32(b, 36) + dx(0), dgnReadI32(b, 40) + dy(0), xf);
     const q = this.master(dgnReadI32(b, 36 + s) + dx(1), dgnReadI32(b, 40 + s) + dy(1), xf);

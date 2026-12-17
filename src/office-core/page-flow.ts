@@ -683,6 +683,7 @@ const docxFlow = {
     readTblPr(tblPr);
     const lk = ooxmlChild(tblPr, 'tblLook');
     const lv = lk ? parseInt(ooxmlAttr(lk, 'val') || '0', 16) || 0 : 0x04A0;
+    // 表の見た目の選び (w:tblLook)。属性があれば属性、無ければ val のビット
     const flag = (name: string, bit: number) => lk && ooxmlAttr(lk, name) !== null ? ooxmlAttr(lk, name) === '1' : !!(lv & bit);
     const look = { firstRow: flag('firstRow', 0x20), lastRow: flag('lastRow', 0x40), firstCol: flag('firstColumn', 0x80),
       lastCol: flag('lastColumn', 0x100), noH: flag('noHBand', 0x200), noV: flag('noVBand', 0x400) };

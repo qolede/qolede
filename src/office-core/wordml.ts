@@ -97,6 +97,7 @@ function attrsOf(ctx: Ctx, e: Element, skip?: (ln: string) => boolean): string {
   }
   return s;
 }
+// wAttr は Word 2003 の名前空間 (w:) の属性の値 (無ければ '')。isW は Word 2003 の名前空間の要素 ln か
 const wAttr = (e: Element, name: string) => e.getAttributeNS(W03, name) || e.getAttribute('w:' + name) || '';
 const isW = (e: Element, ln: string) => e.namespaceURI === W03 && e.localName === ln;
 
@@ -201,6 +202,7 @@ function descNS(root: Element, ns: string, ln: string): Element[] {
   walk(root);
   return out;
 }
+// 子のうち Word 2003 の名前空間の要素 ln を並べる
 const childW = (e: Element | null, ln: string) => e ? Array.from(e.children).filter(c => isW(c, ln)) : [];
 
 /** Word 2003 の XML 文書の文字を、docx の部品にする */

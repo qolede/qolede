@@ -31,6 +31,7 @@ const SAFE_VALUE = /^[#\w.%+\- ]{0,64}$/;
 export interface MNode { tag: string; attrs: [string, string][]; kids: (MNode | string)[]; }
 // MathML を、許した要素と属性だけで作り直す (DOM に依らない木にする)。semantics は式そのものだけを残す
 export function cleanMath(root: Element): MNode | null {
+  // MathML の要素を、決まった要素・属性だけの木にする (知らない要素・深すぎる所は null。semantics は式の部分だけ)
   const walk = (e: Element, depth: number): MNode | null => {
     if (depth > ODT_DEPTH) return null;
     let tag = odfLocalName(e);

@@ -110,10 +110,12 @@ function richText(el: Element | null): string {
 /** 塗りか線の色 (spPr の solidFill、または ln の solidFill)。noFill は 'none' */
 function spColor(sp: Element | null, theme: OfficeTheme | null, lineFirst: boolean): string | null {
   if (!sp) return null;
+  // fill は塗り (solidFill、無ければ gradFill の最初の色) の色、line は線 (ln の solidFill) の色
   const fill = () => { const s = ooxmlChild(sp, 'solidFill'); if (s) { const c = dmlColor(s, theme); return c ? c.color : null; } const g = ooxmlChild(sp, 'gradFill'); if (g) { const c = dmlColor(desc(g, 'gs')[0] || null, theme); return c ? c.color : null; } return null; };
   const line = () => { const ln = ooxmlChild(sp, 'ln'); const s = ooxmlChild(ln, 'solidFill'); if (!s) return null; const c = dmlColor(s, theme); return c ? c.color : null; };
   return lineFirst ? (line() || fill()) : (fill() || line());
 }
+// 線を引かない (ln が noFill) か
 const lineOff = (sp: Element | null) => !!ooxmlChild(ooxmlChild(sp, 'ln'), 'noFill');
 
 /** c:chartSpace の文書を OdfChart にする。グラフでなければ null。theme は系列の既定の色に使う */

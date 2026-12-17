@@ -23,6 +23,7 @@ export type CadGeoXf = { ok: true; label: string; approx: boolean; conv: (x: num
 
 const TOKYO_WHY = '旧日本測地系 (Tokyo Datum) は数百 m ずれるので重ねません';
 const RAD = Math.PI / 180;
+// ZEN は平面直角座標系の名前。tag は XML の字から、要素 name の中の字を 1 つ取り出す (無ければ '')
 const ZEN = (z: number) => '平面直角座標系 第 ' + z + ' 系';
 const tag = (xml: string, name: string) => { const m = new RegExp('<' + name + '(?:\\s[^>]*)?>([^<]*)</' + name + '>', 'i').exec(xml); return m ? m[1].trim() : ''; };
 
@@ -76,6 +77,7 @@ export const CadGeo = {
     if (!/Transverse\s*Mercator/i.test(tag(body, 'OperationMethodId'))) return 0;
     const ps = new Map<string, number>();
     for (const m of body.matchAll(/<ParameterValue>\s*<OperationParameterId>([^<]+)<\/OperationParameterId>\s*<Value[^>]*>([^<]+)<\/Value>/gi)) ps.set(m[1].toLowerCase().replace(/\s+/g, ''), Number(m[2]));
+    // パラメーターの名前の候補を順に引く (どれも無ければ NaN)
     const get = (...ns: string[]) => { for (const n of ns) if (ps.has(n)) return ps.get(n) as number; return NaN; };
     const lat = get('latitudeofnaturalorigin', 'latitudeoforigin'), lon = get('longitudeofnaturalorigin', 'centralmeridian', 'longitudeoforigin');
     const k = get('scalefactoratnaturalorigin', 'scalefactor'), fe = get('falseeasting'), fn = get('falsenorthing');

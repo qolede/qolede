@@ -58,6 +58,7 @@ interface PdfGeom { kx: number; ky: number; pw: number; ph: number; x0: number; 
 export function pdfEdgeOffset(base: { width: number; height: number }, rot: number, scale: number, W: number, H: number, tx: number, dir: number) {
   const M = 16, odd = (rot || 0) % 180 !== 0;
   const pw = (odd ? base.height : base.width) * scale, ph = (odd ? base.width : base.height) * scale;
+  // ずらしの動ける範囲 [最小, 最大]。ページ (size) が余白込みで画面 (view) に収まれば 0 に固定
   const lim = (size: number, view: number) => size + 2 * M <= view ? [0, 0] : [view / 2 - M - size / 2, size / 2 + M - view / 2];
   const [x0, x1] = lim(pw, W), [y0, y1] = lim(ph, H);
   return { tx: Math.max(x0, Math.min(x1, tx)), ty: dir > 0 ? y1 : y0 };
@@ -286,6 +287,7 @@ export const PdfPane = {
     const v = PdfPane.view;
     if (!v) return;
     const c = v.canvas, r = c.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+    // 2 つの値がほとんど同じか
     const near = (a: number, b: number) => Math.abs(a - b) < 0.01;
     let dw, dh;
     // devicePixelContentBox は、CSS の大きさ × devicePixelRatio と 2 画素以上違えば使わない
@@ -526,9 +528,11 @@ export const PdfPane = {
     if (!opts.keepError) s.autoFails = 0;   // 【追加 0.240】利用者の操作で描くときは、安全網の数を戻す
     s.requestedIndex = index;
     const request = ++s.request;
+    // この描画が古くなったか (ほかのページへ移った、または後から次の描画を頼んだ)
     const stale = () => !PdfPane.current(s) || request !== s.request;
     if (s.renderOperation) s.renderOperation.cancel();
     if (s.renderTask) { try { s.renderTask.cancel(); } catch (e) { ignored('止める描画が既に終わっていることがある', e); } }
+    // ページを描く本体 (待ちの後に呼ぶ)。失敗はどの段で起きたかを覚える
     const run = async () => {
       if (stale()) return;
       // 【変更 0.240】失敗は段階付きで覚える (コードレビュー_0239 の R1)

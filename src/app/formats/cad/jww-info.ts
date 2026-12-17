@@ -7,6 +7,7 @@
 import type { CadDocument } from '../../../cad-engine/index';
 import { escapeHtml } from '../../base/prelude';
 
+// 属性の欄の 1 行の HTML
 const row = (tag: string, val: string) => '<div class="attr-row"><span class="attr-tag">' + escapeHtml(tag) + '</span> ' + escapeHtml(val) + '</div>';
 
 export const JwwInfo = {

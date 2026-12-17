@@ -21,6 +21,7 @@ export interface PdfFactsData {
 // 【変更 0.873】TextDecoder で文字列にする。0.872 までは 32 KB ごとに配列にしてから String.fromCharCode に渡し、32 MB の PDF で
 // 画面が 1 秒ほど固まった (0.848 のレビュー A7)。latin1 の名前は windows-1252 として読まれ、0x80〜0x9F の字だけ違うが、探すのは ASCII の語だけ
 export const latin1Text = (u8: Uint8Array) => new TextDecoder('latin1').decode(u8);
+// 字の中に re が何回出るか
 const count = (s: string, re: RegExp) => (s.match(re) || []).length;
 
 // 【追加 0.3421】動作の名前 (並びは「動作・スクリプト」に出す順)。RichMedia だけは後ろに語の切れ目を求めない (0.901 から同じ)

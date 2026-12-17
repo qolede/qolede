@@ -566,6 +566,7 @@ function dczTypeShift(data: Uint8Array, N: number, from: number): number {
 /** 座標 (base バイト目からの double) が、ある行から後ろずっと図形の大きさとしておかしな数になっているなら、その行 (指数の 1 バイトだけが壊れたとき) */
 function dczCoordShift(data: Uint8Array, N: number, base: number, from: number): number {
   const dv = new DataView(data.buffer, data.byteOffset, data.byteLength);
+  // 行 r の座標がおかしな数か (0 と、有限で大きさの範囲に入る数はおかしくない)
   const insane = (r: number) => { const x = dv.getFloat64(r * ROW + base, true); return x === 0 || (Number.isFinite(x) && Math.abs(x) < DCZ_SANE_COORD && Math.abs(x) > 1e-6) ? 0 : 1; };
   // 先に後ろの 1/4 だけを見る (壊れていなければここで終わる)
   let bad = 0;
@@ -974,6 +975,7 @@ export function dczMarkSubViews({ U32, B }: DczRows, recs: DczRec[], defs: Def[]
   return marked;
 }
 
+// 部品 (ブロック) の中身の記録を、部品の表 (defs) のそれぞれに振り分ける
 function assignParts({ nRows, U32, B, pt }: DczRows, recs: DczRec[], defs: Def[], defsEnd: number, partFile: boolean) {
   // 部品の中身。版 7 は中身に印 (2 バイト目 0x20) があり、範囲に入る部品の表に振り分ける。
   // 版 9 は印が無く、部品の表の後ろに「名前の行、u32 2 と 0 の 2 行 (8 バイト目 = 中身の行数)、中身」が表の順に並ぶ
@@ -1080,6 +1082,7 @@ function dczEmitter(c: {
     return h0;
   };
   const props = (h0: number, id: string) => { h0 = attrRow(h0); return EntityProperties.of(id, layerOf(secLayer[h0]), B(h0, 8) ? color(B(h0, 8)) : CadColor.byLayer(), B(h0, 10) === 255 ? '' : (ltName(B(h0, 10)) || 'CONTINUOUS'), EntityProperties.LW_BY_LAYER); };   // 【変更 0.1343】10 バイト目 = 線種 (255 = レイヤのとおり)   // ペン 0 はレイヤの色
+  // P は点を部品の置き方 (xf) で写す (無ければそのまま)。push は図形の数の上限まで足す
   const P = (p: Point2D, xf: Xf) => (xf ? xf(p) : p);
   const push = (e: CadEntity) => { if (--budget >= 0) ents.push(e); };
   /** 1 つの記録を図形にする。描かない種類は false */

@@ -29,6 +29,7 @@ export function boxesFromIndex(text: string): GeoBox[] {
   const label = leaf('工事名称') || leaf('業務名称');
   const out: GeoBox[] = [];
   for (const el of all) {
+    // 子の要素 n の字 (無ければ '')
     const kid = (n: string) => { const k = Array.from(el.children).find(c => nameOf(c) === n); return k ? (k.textContent || '').trim() : ''; };
     const w = dms7(kid('西側境界座標経度')), e = dms7(kid('東側境界座標経度')), s = dms7(kid('南側境界座標緯度')), n = dms7(kid('北側境界座標緯度'));
     if (w === null || e === null || s === null || n === null) continue;

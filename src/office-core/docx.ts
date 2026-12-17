@@ -247,6 +247,7 @@ export function wBorderCss(b: WBorder | null | undefined) {
   else if (b.val === 'thick') w = Math.max(w, 1.5);
   return w + 'pt ' + style + ' ' + (b.color || '#000000');
 }
+// XML スキーマの真偽の値 (1・true・on) が真か
 const xsdOn = (v: string | null) => v === '1' || v === 'true' || v === 'on';
 // 文字の書式 (w:rPr) を読み、受け継いだ書式 R0 に重ねる
 export function readRPr(el: Element | null, R0: WRPr): WRPr {

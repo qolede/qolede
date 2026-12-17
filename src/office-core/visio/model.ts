@@ -101,6 +101,7 @@ function styleKind(cell: string): 'line' | 'fill' | 'text' | null {
   if (/^(Txt|VerticalAlign|LeftMargin|RightMargin|TopMargin|BottomMargin|TextBkgnd|TextDirection|DefaultTabStop)/.test(cell)) return 'text';
   return null;
 }
+// 区画の値をスタイルから引くときのスタイルの種類。文字・段落・タブは文字のスタイル、それ以外は引かない (null)
 const sectionStyleKind = (n: string): 'line' | 'fill' | 'text' | null => (n === 'Character' || n === 'Paragraph' || n === 'Tabs') ? 'text' : null;
 
 /** 図形 1 つの値を、マスター・スタイルを辿って引く */
@@ -274,6 +275,7 @@ function arcBow(p1: Pt, p3: Pt, bow: number): Pt[] {
 function ellArc(p1: Pt, ctl: Pt, p3: Pt, ang: number, ecc: number): Pt[] {
   if (!Number.isFinite(ecc) || Math.abs(ecc) < 1e-9) ecc = 1;
   const cs = Math.cos(ang), sn = Math.sin(ang);
+  // 楕円を長軸の向きに回して短軸を ecc 倍に伸ばすと円になる (fwd)。円の上で 3 点の弧を作ってから元に戻す (back)
   const fwd = (p: Pt): Pt => [p[0] * cs + p[1] * sn, ecc * (p[1] * cs - p[0] * sn)];
   const back = (p: Pt): Pt => { const x = p[0], y = p[1] / ecc; return [x * cs - y * sn, x * sn + y * cs]; };
   return arc3(fwd(p1), fwd(ctl), fwd(p3)).map(back);
@@ -436,12 +438,14 @@ function geomItems(ctx: Ctx, chain: VShape[], get: (n: string) => string | null,
   const fillTrans = num(get('FillForegndTrans'), 0), lineTrans = num(get('LineColorTrans'), 0);
   let firstOpen: Pt[] | null = null;
   const fillD: string[] = [], lineD: string[] = [];
+  // 点を SVG の道筋の "x y" に
   const fmt = (p: Pt) => p[0].toFixed(2) + ' ' + p[1].toFixed(2);
   for (const g of geoms) {
     if (num(g.cells('NoShow'), 0)) continue;
     const noFill = !!num(g.cells('NoFill'), 0), noLine = !!num(g.cells('NoLine'), 0);
     const subs: { pts: Pt[]; closed: boolean }[] = [];
     let cur: Pt[] | null = null, x = 0, y = 0;
+    // start は新しい部分の道筋を始める。to は今の道筋に点を足す (始まっていなければ今の位置から始める)
     const start = (p: Pt) => { cur = [p]; subs.push({ pts: cur, closed: false }); x = p[0]; y = p[1]; };
     const to = (pts: Pt[]) => { if (!cur) start([x, y]); for (const p of pts) cur!.push(p); const l = pts[pts.length - 1]; if (l) { x = l[0]; y = l[1]; } };
     for (const r of g.rows) {

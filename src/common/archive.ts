@@ -280,6 +280,7 @@ const tarNum = (h: Uint8Array, at: number, len: number) => {
   const s = String.fromCharCode(...h.subarray(at, at + len)).replace(/[\0 ]+$/g, '').trim();
   return s ? parseInt(s, 8) : 0;
 };
+// 見出しの at から len バイトのうち、0 の手前まで (C の文字列)
 const cstr = (h: Uint8Array, at: number, len: number) => { const b = h.subarray(at, at + len); const z = b.indexOf(0); return z < 0 ? b : b.subarray(0, z); };
 /** tar の目次。read(off, len) は書庫の off から len バイトを返す */
 async function tarEntries(total: number, read: (off: number, len: number) => Promise<Uint8Array>, sliceOf?: (off: number, len: number) => Blob): Promise<ArchiveList> {

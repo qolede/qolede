@@ -119,6 +119,8 @@ export function shapesToEntities(   // 【変更 0.812】試験から使うの�
   shapes: W2dShape[], m: number[], b: Builder) {
   const [ma, mb, mc, md, me, mf] = m;
   const nominal = Math.sqrt(Math.abs(ma * md - mb * mc));
+  // tr は座標の並び (x, y, x, y …) を行列 m で写す。vec は向き (平行移動なし) だけを写す。
+  // propsOf は W2D の書式 (レイヤ・色・線種・太さ) を図形の属性にする (太さは行列の倍率を掛ける)
   const tr = (p: number[]) => { const o = new Array(p.length); for (let i = 0; i + 1 < p.length; i += 2) { o[i] = ma * p[i] + mc * p[i + 1] + me; o[i + 1] = mb * p[i] + md * p[i + 1] + mf; } return o; };
   const vec = (x: number, y: number) => [ma * x + mc * y, mb * x + md * y];
   const propsOf = (s: W2dStyle) => b.props(s.layer, s.color, s.pattern, Math.abs(s.weight) * nominal);
@@ -226,6 +228,7 @@ const resOf = (a: Record<string, string>): Res => ({
   href: a.href, role: (a.role || '').toLowerCase(), mime: (a.mime || '').toLowerCase(),
   transform: a.transform ? a.transform.trim().split(/[\s,]+/).map(Number) : null
 });
+// W2D の描画の流れの部品か (manifest の役割が 2D の描画、または種類が W2D で書き込み (markup) でないもの)
 const isW2d = (r: Res) => r.role === '2d streaming graphics' || (r.mime === 'application/x-w2d' && !r.role.includes('markup'));
 
 // DWF 6 の包み (ZIP) を読む: manifest.xml の節 (シート) ごとに W2D の描画の流れを図形にし、用紙の大きさのレイアウトにする
@@ -331,6 +334,7 @@ export function xpsColor(s: string | undefined): number[] | null {
   }
   const sc = /^sc#\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:[,\s]+([\d.]+))?/.exec(s.trim());
   if (sc) {
+    // sc# の色は scRGB (明るさに比例する値) なので、ガンマ 2.2 で 0〜255 に直す。4 つあれば頭が不透明度
     const g = (v: string) => Math.round(Math.min(1, Number(v) ** (1 / 2.2)) * 255);
     return sc[4] ? [g(sc[2]), g(sc[3]), g(sc[4]), Math.round(Number(sc[1]) * 255)] : [g(sc[1]), g(sc[2]), g(sc[3]), 255];
   }
@@ -403,6 +407,7 @@ export function parseXpsData(d: string): Fig[] {
   }
   return figs;
 }
+// 空白・カンマで区切った数の並びを読む
 const nums = (s: string | undefined) => (s || '').trim().split(/[\s,]+/).filter(Boolean).map(Number);
 
 interface PagePart { name: string; widthPx: number; heightPx: number; }
@@ -414,6 +419,7 @@ function drawFixedPage(xml: string, b: Builder, warn: { images: number; glyphsNo
   const brushes = new Map<string, number[] | null>(), geoms = new Map<string, Fig[]>(), mats = new Map<string, Mat>();
   const imgBrushes = new Map<string, ImgBrush>();
   let brush: ImgBrush | null = null;   // 読んでいる途中の ImageBrush (中の ImageBrush.Transform を受ける)
+  // key は "{StaticResource 名前}" の名前を取り出す (なければ '')。brushOf はその名前の塗り、または色の書き方を塗りにする
   const key = (v: string | undefined) => { const m = v && /^\{StaticResource\s+([^}\s]+)\s*\}$/.exec(v.trim()); return m ? m[1] : ''; };
   const brushOf = (v: string | undefined) => { const k = key(v); return k ? brushes.get(k) ?? null : xpsColor(v); };
   const k = 25.4 / 96;
@@ -426,9 +432,11 @@ function drawFixedPage(xml: string, b: Builder, warn: { images: number; glyphsNo
   let glyph: { a: Record<string, string>; m: Mat | null; fill: number[] | null } | null = null;
   let figure: Fig | null = null, geomKey = '', geomFigs: Fig[] | null = null, geomM: Mat | null = null;
   let segX = 0, segY = 0;
+  // 今の座標の行列 (入れ子の Canvas の一番内側。無ければ用紙の行列)
   const top = () => canvases[canvases.length - 1] || base;
 
   const addFigures = (s: string | undefined) => { if (s && geomFigs) for (const f of parseXpsData(s)) geomFigs.push(f); };   // 【変更 0.604】push(...配列) をやめた (W2)
+  // 読んでいる途中の Path を図形にして出す
   const flushPath = () => {
     const p = path;
     path = null;

@@ -15,6 +15,7 @@ const UNIT_M: Record<number, number> = { 1: 0.0254, 2: 0.3048, 3: 1609.344, 4: 0
 export const GeoDataReader = {
   /** 値を確かめて整える。使えなければ null (位置が数でない・尺度が 0 以下で単位からも決まらない) */
   norm(g: CadGeoData): CadGeoData | null {
+    // 点の x・y がどちらも有限の数か
     const fin = (p: [number, number]) => Number.isFinite(p[0]) && Number.isFinite(p[1]);
     if (!fin(g.design) || !fin(g.ref)) return null;
     if (!(Number.isFinite(g.hScale) && g.hScale > 0)) g.hScale = UNIT_M[g.hUnits] || 0;

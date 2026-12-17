@@ -965,6 +965,7 @@ export class BaseDwgParser {
     if (this._sameOffSkipped++ === 0) ParseWarn.skip('BaseDwgParser.parseEntity', new Error('違うハンドルが同じオブジェクトの位置を指している。2 つ目からは読まない'));
     return false;
   }
+  // ハンドル h の図形を読む。描けない図形は代理の図形か件数だけ数え、読めなければ null
   parseEntity(h: bigint): CadEntity | CadEntity[] | null {
     this._next = 0n;
     if (!this.objectMap.has(h)) return null;
@@ -1650,6 +1651,7 @@ export class BaseDwgParser {
     } catch (e) { ParseWarn.skip('BaseDwgParser.geoData', e); }
     return doc;
   }
+  // オブジェクトの区画の中身を 1 つずつ見て、表の管理 (ブロック・画層) と、種類ごとのハンドル (線種・レイアウト・ビューポート・XRECORD など) を集める
   scanObjectTypes() {
     // 【追加 0.995】オブジェクトの区画 (AcDb:AcDbObjects) が区画の表に無い壊れたファイルでは、TypeError (null の length) になり
     // 「ビューワの不具合かもしれません」と出た (0.995 のレビュー R1)
@@ -2237,6 +2239,7 @@ export class BaseDwgParser {
     const dimType = dimTypeMap[type] !== undefined ? dimTypeMap[type] : 0;
     // 【追加 0.580】種類ごとの尾部。寸法のブロックが無い図面でも、定義点から寸法線を引ける
     let def = textMid, fp1 = null, fp2 = null, rot = NaN;
+    // P3 は 3 次元の点を読む。toP はその x, y を図面の点にする
     const P3 = () => r.read3BD();
     const toP = (a: number[]) => new Point2D(a[0], a[1]);
     try {

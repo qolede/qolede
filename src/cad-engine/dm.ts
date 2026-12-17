@@ -75,10 +75,12 @@ export interface DmMeta {
 
 // ---- バイトの読み方 ----
 const SJIS = new TextDecoder('shift_jis');
+// asc はバイト a〜b を ASCII の字に、sj は Shift_JIS の字に (前後の空白を除く)
 const asc = (r: Uint8Array, a: number, b: number) => { let s = ''; for (let i = a; i < b && i < r.length; i++) s += String.fromCharCode(r[i]); return s; };
 const sj = (r: Uint8Array, a: number, b: number) => SJIS.decode(r.subarray(Math.min(a, r.length), Math.min(b, r.length))).replace(/[\s　]+$/, '').replace(/^\s+/, '');
 /** 数の欄 (空白は null)。小数を書いたものもある (見本の注記の方向 43.25) */
 const nf = (r: Uint8Array, a: number, b: number): number | null => { const t = asc(r, a, b).trim(); if (!t) return null; const v = Number(t); return Number.isFinite(v) ? v : null; };
+// 数の欄。空白なら d
 const ni = (r: Uint8Array, a: number, b: number, d = 0) => { const v = nf(r, a, b); return v === null ? d : v; };
 
 /** バイト列を 84 バイトのレコードに分ける (改行があれば行で。行の末尾の空白が削られていても 84 バイトまで空白で埋める) */

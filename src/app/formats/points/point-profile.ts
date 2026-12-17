@@ -108,6 +108,7 @@ export class ProfileView {
     box.setAttribute('role', 'region');
     box.setAttribute('aria-label', '断面図');
     const bar = htmlEl('div', 'pv-prof-bar');
+    // 道具の欄にボタンを作る
     const b = (text: string, title: string, fn: () => void) => { const x = htmlEl('button', undefined, text); x.type = 'button'; x.title = title; x.addEventListener('click', fn); bar.appendChild(x); return x; };
     bar.appendChild(htmlEl('b', undefined, '断面図'));
     const wSel = htmlEl('select'); wSel.title = '帯の幅 (線の左右に半分ずつ)';
