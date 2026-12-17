@@ -91,7 +91,7 @@ const apply = (m: Matrix2D, x: number, y: number): [number, number] => [m[0] * x
 const num = (v: string | null | undefined, d: number) => {
   if (v === null || v === undefined || v === '') return d;
   const n = Number(v);
-  return isFinite(n) ? n : d;
+  return Number.isFinite(n) ? n : d;
 };
 /** 線・塗り・文字のどのスタイルから引くか (セルの名前で分ける) */
 function styleKind(cell: string): 'line' | 'fill' | 'text' | null {
@@ -272,7 +272,7 @@ function arcBow(p1: Pt, p3: Pt, bow: number): Pt[] {
 }
 /** 楕円の弧 (EllipticalArcTo)。ctl は弧の上の点、ang は長軸の向き、ecc は長軸 / 短軸 */
 function ellArc(p1: Pt, ctl: Pt, p3: Pt, ang: number, ecc: number): Pt[] {
-  if (!isFinite(ecc) || Math.abs(ecc) < 1e-9) ecc = 1;
+  if (!Number.isFinite(ecc) || Math.abs(ecc) < 1e-9) ecc = 1;
   const cs = Math.cos(ang), sn = Math.sin(ang);
   const fwd = (p: Pt): Pt => [p[0] * cs + p[1] * sn, ecc * (p[1] * cs - p[0] * sn)];
   const back = (p: Pt): Pt => { const x = p[0], y = p[1] / ecc; return [x * cs - y * sn, x * sn + y * cs]; };
@@ -297,7 +297,7 @@ function nurbs(ctrl: Pt[], knots: number[], weights: number[], degree: number): 
   const k = knots.slice();
   for (let i = 1; i < k.length; i++) if (k[i] < k[i - 1]) k[i] = k[i - 1];
   while (k.length < n + p + 1) k.push(k[k.length - 1] ?? 0);
-  const w = ctrl.map((_, i) => (isFinite(weights[i]) && weights[i] > 0 ? weights[i] : 1));
+  const w = ctrl.map((_, i) => (Number.isFinite(weights[i]) && weights[i] > 0 ? weights[i] : 1));
   const t0 = k[0], t1 = k[k.length - 1];
   if (!(t1 > t0)) return [ctrl[n - 1]];
   const steps = Math.min(400, Math.max(16, n * 8));

@@ -123,7 +123,7 @@ export class SvgPrintContext {
   get textBaseline() { return this.st.textBaseline; } set textBaseline(v) { this.st.textBaseline = v; }
   get lineCap() { return this.st.lineCap; } set lineCap(v) { this.st.lineCap = v; }
   get lineJoin() { return this.st.lineJoin; } set lineJoin(v) { this.st.lineJoin = v; }
-  setLineDash(a: number[]) { this.st.dash = Array.isArray(a) ? a.filter(x => isFinite(x) && x >= 0) : []; }
+  setLineDash(a: number[]) { this.st.dash = Array.isArray(a) ? a.filter(x => Number.isFinite(x) && x >= 0) : []; }
   getLineDash() { return this.st.dash.slice(); }
   save() {
     // 【修正 0.205】積む状態は開いている切り抜きの数ごと残し、新しい状態は 0 から数える。
@@ -156,7 +156,7 @@ export class SvgPrintContext {
     return SvgPrintContext.n(m[0] * x + m[2] * y + m[4]) + ' ' + SvgPrintContext.n(m[1] * x + m[3] * y + m[5]);
   }
   _k() { const m = this.st.m; return Math.sqrt(Math.abs(m[0] * m[3] - m[1] * m[2])) || 1; }
-  static n(v: number) { return isFinite(v) ? String(Math.round(v * 100) / 100) : '0'; }
+  static n(v: number) { return Number.isFinite(v) ? String(Math.round(v * 100) / 100) : '0'; }
   static esc(s: unknown) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
   // ---- 経路 ----
   beginPath() { this._d = ''; this._has = false; }
@@ -167,7 +167,7 @@ export class SvgPrintContext {
   arc(x: number, y: number, r: number, a0: number, a1: number, ccw?: boolean) { this.ellipse(x, y, r, r, 0, a0, a1, ccw); }
   // 円弧・楕円弧は 90° 以下に分けた 3 次ベジェにする (どんな変換の下でも形が崩れない)
   ellipse(x: number, y: number, rx: number, ry: number, rot: number, a0: number, a1: number, ccw?: boolean) {
-    if (!(rx >= 0 && ry >= 0) || !isFinite(a0) || !isFinite(a1)) return;
+    if (!(rx >= 0 && ry >= 0) || !Number.isFinite(a0) || !Number.isFinite(a1)) return;
     const TAU = Math.PI * 2;
     let sweep;
     if (!ccw) { sweep = a1 - a0; if (sweep >= TAU) sweep = TAU; else { sweep %= TAU; if (sweep < 0) sweep += TAU; } }
@@ -372,7 +372,7 @@ export const CadPrint = {
   },
   // 図面 → 紙 の倍率 (紙の mm / 図面の mm) を「1/2」などの読みやすい形に
   ratioLabel(r: number) {
-    if (!(r > 0) || !isFinite(r)) return '';
+    if (!(r > 0) || !Number.isFinite(r)) return '';
     if (Math.abs(r - 1) < 0.01) return '等倍';
     const inv = 1 / r;
     // 【修正 0.209】拡大 (r > 1) は r そのものを比べる (0.208 は 1/r を比べていたので「2倍」が出なかった)

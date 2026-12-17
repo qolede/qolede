@@ -74,7 +74,7 @@ export const DataSearch = {
       if (seen >= DataTreeState.WALK_MAX) { DataTreeState.hitCut = true; break; }
       const e = f.ks[f.i++];
       seen++;
-      if (normQuery(DataSearch.targetText(e, p)).indexOf(low) >= 0) {
+      if (normQuery(DataSearch.targetText(e, p)).includes(low)) {
         DataTreeState.hits.push(DataRead.chainOf(e));
         if (DataTreeState.hits.length >= DataTreeState.HIT_MAX) { DataTreeState.hitCut = true; break; }
       }

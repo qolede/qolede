@@ -87,7 +87,7 @@ export const SxfCheck = {
       if (EXCLUDED.test(p.layerName || '')) continue;
       if (sheetW > 0 && sheetH > 0 && !(e instanceof CadHatch && !e.boundariesArr.length)) {
         const b = typeof (e as { bounds?: () => { minX: number; minY: number; maxX: number; maxY: number } }).bounds === 'function' ? (e as unknown as { bounds(): { minX: number; minY: number; maxX: number; maxY: number } }).bounds() : null;
-        if (b && isFinite(b.minX) && (b.minX < -0.5 || b.minY < -0.5 || b.maxX > sheetW + 0.5 || b.maxY > sheetH + 0.5)) outside++;
+        if (b && Number.isFinite(b.minX) && (b.minX < -0.5 || b.minY < -0.5 || b.maxX > sheetW + 0.5 || b.maxY > sheetH + 0.5)) outside++;
       }
       if (e instanceof CadText) {
         if (e.h < 0.6 - 0.01) small++;

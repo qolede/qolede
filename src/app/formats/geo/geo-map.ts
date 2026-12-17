@@ -45,7 +45,7 @@ export const ATTR = '<a href="https://maps.gsi.go.jp/development/ichiran.html" t
 
 // 【変更 0.652】点が配列で、先頭の 2 つが数かも確かめる。null の点 1 つで地図の前処理全体が例外で止まっていた (0.642 の詳細広範囲追加レビューの X05)
 const okLonLat = (p: unknown): p is Pos => Array.isArray(p) && p.length >= 2 && typeof p[0] === 'number' && typeof p[1] === 'number' &&
-  isFinite(p[0]) && isFinite(p[1]) && Math.abs(p[0]) <= 180 && Math.abs(p[1]) <= 90;
+  Number.isFinite(p[0]) && Number.isFinite(p[1]) && Math.abs(p[0]) <= 180 && Math.abs(p[1]) <= 90;
 const localOf = (n: Node) => (n as Element).localName || n.nodeName;
 const kidsByName = (el: Element, name: string) => Array.from(el.children).filter(c => localOf(c) === name);
 // 名前空間の接頭辞 (gml: など) によらず、要素の名前 (localName) で子孫を探す
@@ -286,7 +286,7 @@ export const GeoMap = {
     const toLL = (a: number[]): number[] | null => {
       // GeoJSON は 東 (Y)・北 (X) の順。X↔Y を選んだら 北・東 の順とみる
       const [lat, lon] = opts.swap ? PlaneCoords.toLatLon(zone, a[0], a[1]) : PlaneCoords.toLatLon(zone, a[1], a[0]);
-      if (isFinite(lat) && isFinite(lon) && lat >= 20 && lat <= 46 && lon >= 122 && lon <= 154) return a.length > 2 ? [lon, lat, ...a.slice(2)] : [lon, lat];
+      if (Number.isFinite(lat) && Number.isFinite(lon) && lat >= 20 && lat <= 46 && lon >= 122 && lon <= 154) return a.length > 2 ? [lon, lat, ...a.slice(2)] : [lon, lat];
       outside++;
       return null;
     };
@@ -388,7 +388,7 @@ export const GeoMap = {
         // 0.766 までは知らない図形として黙って省き、地点と混ざると全部を描いたように見えた (0.701 のレビューの KML 軌跡省略)
         case 'Track': {
           if (g.namespaceURI !== GX_NS) return null;
-          const c = kidsByName(g, 'coord').map(e => textOf(e).split(/\s+/).map(Number)).filter(a => a.length >= 2 && isFinite(a[0]) && isFinite(a[1])).map(a => [a[0], a[1]] as Pos);
+          const c = kidsByName(g, 'coord').map(e => textOf(e).split(/\s+/).map(Number)).filter(a => a.length >= 2 && Number.isFinite(a[0]) && Number.isFinite(a[1])).map(a => [a[0], a[1]] as Pos);
           tracks++;
           return c.length === 1 ? { type: 'Point', coordinates: c[0] } : { type: 'LineString', coordinates: c };
         }
@@ -566,7 +566,7 @@ export const GeoMap = {
         const res: Pos[] = [];
         for (const a of out) {
           const [lat, lon] = opts.swap ? PlaneCoords.toLatLon(zone, a[1], a[0]) : PlaneCoords.toLatLon(zone, a[0], a[1]);   // 引数は (X 北, Y 東)
-          if (isFinite(lat) && isFinite(lon) && lat >= 20 && lat <= 46 && lon >= 122 && lon <= 154) res.push([lon, lat]);
+          if (Number.isFinite(lat) && Number.isFinite(lon) && lat >= 20 && lat <= 46 && lon >= 122 && lon <= 154) res.push([lon, lat]);
           else outside++;
         }
         return res;

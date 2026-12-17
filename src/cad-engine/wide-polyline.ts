@@ -26,7 +26,7 @@ function toSegments(vs: WideVertex[], closed: boolean): Seg[] {
   const last = closed ? n : n - 1;
   for (let i = 0; i < last; i++) {
     const a = vs[i], b = vs[(i + 1) % n];
-    if (!(isFinite(a.x) && isFinite(a.y) && isFinite(b.x) && isFinite(b.y))) continue;
+    if (!(Number.isFinite(a.x) && Number.isFinite(a.y) && Number.isFinite(b.x) && Number.isFinite(b.y))) continue;
     const dx = b.x - a.x, dy = b.y - a.y;
     if (Math.hypot(dx, dy) < 1e-12) continue;
     let pts: number[][] = [[a.x, a.y], [b.x, b.y]];

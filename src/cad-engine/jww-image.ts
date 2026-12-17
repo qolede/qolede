@@ -4,8 +4,8 @@
  *  文字の始点をその左下に移す)。トリミングしていない (0,0,1・値が無い) なら null。値の意味は cad-viewer-plus (MIT) の jwwImage.ts による */
 export function jwwImageTrim(ref: { width: number; height: number; extra: string[] }): { left: number; bottom: number; width: number; aspect: number } | null {
   const [left, bottom, width] = ref.extra.slice(0, 3).map(v => v === '' ? NaN : Number(v));
-  if (!(width > 0) || !isFinite(width)) return null;
-  const l = isFinite(left) ? left : 0, b = isFinite(bottom) ? bottom : 0;
+  if (!(width > 0) || !Number.isFinite(width)) return null;
+  const l = Number.isFinite(left) ? left : 0, b = Number.isFinite(bottom) ? bottom : 0;
   if (width === 1 && l === 0 && b === 0) return null;
   return { left: l, bottom: b, width, aspect: Math.abs(ref.height / ref.width) };
 }

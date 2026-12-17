@@ -151,7 +151,7 @@ export const JwcReader = {
   /** 用紙の mm に直す (ezjww の normalize_jwc_document の paper_millimeters。空の文字は除く) */
   normalize(h: JwcHeader, records: JwcRecord[]): JwcShape[] {
     const extent = h.extent;
-    if (!(isFinite(extent) && extent > 0)) throw unsupported(200, 'header.coordinate_extent', '用紙の幅の単位が正でない');
+    if (!(Number.isFinite(extent) && extent > 0)) throw unsupported(200, 'header.coordinate_extent', '用紙の幅の単位が正でない');
     const sheet = JwwReader.paperSize(h.paper) || PAPER_LARGE[h.paper];
     const W = sheet.w, H = sheet.h, k = W / extent;
     const px = (x: number) => x * k - W / 2, py = (y: number) => y * k - H / 2;

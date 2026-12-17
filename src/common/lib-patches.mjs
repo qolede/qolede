@@ -173,7 +173,7 @@ export const IOS_NO_EVAL = [
 export function iosGlueSource(glue) {
   for (const p of IOS_NO_EVAL) {
     const at = glue.indexOf(p.find);
-    if (at < 0 || glue.indexOf(p.find, at + 1) >= 0) throw new Error('IfcOpenShell の接続部の置き換え先が見つかりません: ' + p.id);
+    if (at < 0 || glue.includes(p.find, at + 1)) throw new Error('IfcOpenShell の接続部の置き換え先が見つかりません: ' + p.id);
     glue = glue.slice(0, at) + p.replace + glue.slice(at + p.find.length);
   }
   return glue;
@@ -185,7 +185,7 @@ export function iosGlueSource(glue) {
 export function occtScriptSource(glue) {
   for (const p of OCCT_NO_EVAL) {
     const at = glue.indexOf(p.find);
-    if (at < 0 || glue.indexOf(p.find, at + 1) >= 0) throw new Error('occt-import-js の接続部の置き換え先が見つかりません: ' + p.id);
+    if (at < 0 || glue.includes(p.find, at + 1)) throw new Error('occt-import-js の接続部の置き換え先が見つかりません: ' + p.id);
     glue = glue.slice(0, at) + p.replace + glue.slice(at + p.find.length);
   }
   return glue + '\n;self.' + BUNDLED_RESULT + ' = occtimportjs;';

@@ -33,7 +33,7 @@ export const CadGeo = {
     if (!t) return { kind: 'other', label: '座標系の定義なし' };
     if (/^(PROJCS|PROJCRS|GEOGCS|GEOGCRS|GEODCRS|COMPD_CS|COMPOUNDCRS)\s*\[/i.test(t)) {
       const d = Prj.describe(t);
-      if (d.label.indexOf('(旧)') >= 0) return { kind: 'no', label: d.label, why: TOKYO_WHY };
+      if (d.label.includes('(旧)')) return { kind: 'no', label: d.label, why: TOKYO_WHY };
       if (d.zone) return { kind: 'plane', zone: d.zone, label: d.label };
       if (d.geographic) return { kind: 'geo', label: d.label };
       return { kind: 'other', label: d.label };

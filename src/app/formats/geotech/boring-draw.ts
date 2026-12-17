@@ -17,7 +17,7 @@ const NS = 'http://www.w3.org/2000/svg';
 const kids = (el: Element, name: string) => Array.from(el.children).filter(c => c.localName === name);
 const kid = (el: Element | null | undefined, name: string) => (el ? kids(el, name)[0] : undefined) || null;
 const txt = (el: Element | null | undefined, name: string) => { const k = kid(el, name); return k ? (k.textContent || '').trim() : ''; };
-const num = (s: string) => { const v = parseFloat(s); return isFinite(v) ? v : null; };
+const num = (s: string) => { const v = parseFloat(s); return Number.isFinite(v) ? v : null; };
 
 interface BoringBand { top: number; bottom: number; text: string; extra?: string }
 interface BoringLayer extends BoringBand { sym: string; kind: string }
@@ -443,8 +443,8 @@ export const BoringDraw = {
     if (!m) { msg('柱状図にできません', 'ボーリング交換用データ (BED) の形ではありませんでした。「整形」で木の形に戻して確かめてください。'); return []; }
     // 【追加 0.769】深さが有限で、上限 (BORING_DEPTH_M) までのときだけ描く。0.766 までは確かめず、とても大きな深さで目盛りを作り続けて
     // 長く固まった (0.701 のレビューの柱状図深度上限)
-    if (!isFinite(m.total) || m.total > BORING_DEPTH_M) {
-      msg('柱状図にできません', '深さ ' + (isFinite(m.total) ? m.total.toLocaleString('ja-JP') + ' m' : '(数でない値)') + ' は柱状図に描ける深さ (' + BORING_DEPTH_M.toLocaleString('ja-JP') + ' m まで) を超えています。「整形」で値を確かめてください。');
+    if (!Number.isFinite(m.total) || m.total > BORING_DEPTH_M) {
+      msg('柱状図にできません', '深さ ' + (Number.isFinite(m.total) ? m.total.toLocaleString('ja-JP') + ' m' : '(数でない値)') + ' は柱状図に描ける深さ (' + BORING_DEPTH_M.toLocaleString('ja-JP') + ' m まで) を超えています。「整形」で値を確かめてください。');
       return [];
     }
     BoringDraw.model = m;

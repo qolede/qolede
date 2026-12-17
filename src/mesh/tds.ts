@@ -88,7 +88,7 @@ export async function read3ds(bytes: Uint8Array, onProgress?: Progress): Promise
           if (sid === 0xa300) m.texture = cstr(q + 6, q + sl)[0];
           else if (sl >= 10 && (sid === 0xa354 || sid === 0xa356 || sid === 0xa358 || sid === 0xa35a)) {
             const f = dv.getFloat32(q + 6, true);
-            if (isFinite(f)) xf[sid === 0xa354 ? 0 : sid === 0xa356 ? 2 : sid === 0xa358 ? 1 : 3] = f;
+            if (Number.isFinite(f)) xf[sid === 0xa354 ? 0 : sid === 0xa356 ? 2 : sid === 0xa358 ? 1 : 3] = f;
           }
           q += sl;
         }

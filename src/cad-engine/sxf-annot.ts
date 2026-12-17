@@ -37,9 +37,9 @@ export const SxfAnnot = {
    *  8 integral symbol = 45° の S 字 / 10 slash = 45° の斜線 (長さ 2.5)
    */
   arrow(code: number, x: number, y: number, ux: number, uy: number, r: number, props: EntityProperties): CadEntity[] {
-    const k = r > 0 && isFinite(r) ? r : 1;
+    const k = r > 0 && Number.isFinite(r) ? r : 1;
     const len = Math.hypot(ux, uy);
-    if (!(len > 0) || !isFinite(x) || !isFinite(y)) return [];
+    if (!(len > 0) || !Number.isFinite(x) || !Number.isFinite(y)) return [];
     ux /= len; uy /= len;
     const nx = -uy, ny = ux;
     // 矢じりの座標 (先の向きに a、横に b) → 図面の点
@@ -89,10 +89,10 @@ export const SxfAnnot = {
    * 3 dot は画面の拡大率によらず一定の大きさ (実装規約 1-4 (1)) なので、点として描く
    */
   marker(code: number, x: number, y: number, rotDeg: number, scale: number, props: EntityProperties): CadEntity[] {
-    if (!isFinite(x) || !isFinite(y)) return [];
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return [];
     if (code === 3 || !(code >= 1 && code <= 7)) return [new CadPoint(new Point2D(x, y), props)];
-    const k = scale > 0 && isFinite(scale) ? scale : 1;
-    const a = (isFinite(rotDeg) ? rotDeg : 0) * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a);
+    const k = scale > 0 && Number.isFinite(scale) ? scale : 1;
+    const a = (Number.isFinite(rotDeg) ? rotDeg : 0) * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a);
     const P = (u: number, v: number) => new Point2D(x + (u * ca - v * sa) * k, y + (u * sa + v * ca) * k);
     const fp = sxfFixedProps(props, x, y);
     const H = 1.25;
@@ -118,10 +118,10 @@ export const SxfAnnot = {
   clothoid(bx: number, by: number, A: number, dir: number, angDeg: number, l0: number, l1: number, props: EntityProperties): CadPolyline | null {
     // 【修正 0.4361】A² が 0 に潰れる・無限になる A (1e-308 など。壊れた・おかしな値) は描かない。0.4341 までは A² が 0 になって刻みが 0、
     //   足し合わせの回数が無限になり、読み取りが終わらなかった。1 区間の足し合わせも 65536 回までにする
-    if (!(A > 0) || !(A * A > 0) || !isFinite(A * A) || !isFinite(l0) || !isFinite(l1) || l0 === l1) return null;
+    if (!(A > 0) || !(A * A > 0) || !Number.isFinite(A * A) || !Number.isFinite(l0) || !Number.isFinite(l1) || l0 === l1) return null;
     const lo = Math.min(l0, l1), hi = Math.max(l0, l1);
     const n = Math.max(8, Math.min(512, Math.ceil((hi - lo) / A * 64)));
-    const t = (isFinite(angDeg) ? angDeg : 0) * Math.PI / 180, ct = Math.cos(t), st = Math.sin(t), sg = dir === 1 ? -1 : 1;
+    const t = (Number.isFinite(angDeg) ? angDeg : 0) * Math.PI / 180, ct = Math.cos(t), st = Math.sin(t), sg = dir === 1 ? -1 : 1;
     // 【変更 0.977】積分は前の点から次の点まで足していく (シンプソン則。刻みは A と曲がり方に合わせる)。0.976 は点ごとに原点から積分し直し、
     // A に比べて長いクロソイド (A=1・L=10000) で数十秒かかった。曲線長は ±20A までにする (その先は渦の中心にほぼ止まり、見分けられない)
     const LIM = 20 * A, clampL = (l: number) => Math.max(-LIM, Math.min(LIM, l));

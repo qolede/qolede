@@ -21,7 +21,7 @@ export const DataRows = {
     if (typeof v === 'string') return [S('dt-str', '"' + v + '"')];
     if (typeof v === 'number' || typeof v === 'bigint' || v instanceof JsonNum) return [S('dt-num', String(v))];   // 【変更 0.649】JsonNum は字面のまま (D04)
     if (typeof v === 'boolean') return [S('dt-lit', String(v))];
-    if (v instanceof Date) return [S('dt-str', isNaN(v.getTime()) ? String(v) : v.toISOString())];
+    if (v instanceof Date) return [S('dt-str', Number.isNaN(v.getTime()) ? String(v) : v.toISOString())];
     if (Array.isArray(v)) return [S('dt-punc', '[ ]')];
     if (isObj(v)) return [S('dt-punc', '{ }')];
     return [S('dt-str', String(v))];

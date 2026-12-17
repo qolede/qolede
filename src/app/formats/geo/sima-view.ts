@@ -47,7 +47,7 @@ export const SimaView = {
       m.routes.length ? '路線 ' + m.routes.length : '', m.profile.length ? '縦断 ' + m.profile.length + ' 点' : '', m.sections.length ? '横断 ' + m.sections.length + ' 測点' : ''].filter(Boolean);
     h += row('SIMA', kinds.join('、') || '描けるものがありません');
     const t = clean(m.title);
-    if (t) h += row('現場名', t.indexOf('�') >= 0 ? t + ' (読めない文字があります)' : t);
+    if (t) h += row('現場名', t.includes('�') ? t + ' (読めない文字があります)' : t);
     h += row('文字コード', m.encoding === 'utf-8' ? 'UTF-8' : 'Shift_JIS');
     if (m.bbox) {
       h += row('範囲', 'X (北) ' + f3(m.bbox[0]) + ' 〜 ' + f3(m.bbox[2]) + '、Y (東) ' + f3(m.bbox[1]) + ' 〜 ' + f3(m.bbox[3]));

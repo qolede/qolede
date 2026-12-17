@@ -79,7 +79,7 @@ export const JwkReader = {
     if (counts.lines + counts.arcs + counts.points + counts.texts > JWC_RECORDS) throw bad(200, '図形の数が多すぎる');
     if (poolLength > JWC_TEXT_POOL_BYTES) throw bad(200, '文字列の置き場が大きすぎる');
     const sc = Number(f[8]);
-    const scale = sc > 0 && isFinite(sc) ? sc : 1;
+    const scale = sc > 0 && Number.isFinite(sc) ? sc : 1;
     const linesAt = HEADER, arcsAt = linesAt + counts.lines * 22, pointsAt = arcsAt + counts.arcs * 32;
     const textsAt = pointsAt + counts.points * 12, poolAt = textsAt + counts.texts * 24, end = poolAt + poolLength;
     if (u8.length < end) throw bad(u8.length, 'ファイルが図形の数より短い (途中で切れている)');

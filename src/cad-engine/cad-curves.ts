@@ -49,6 +49,6 @@ export function cadEllipseEntity(g: CadEllipseGeom, props: EntityProperties): Ca
     return new CadEllipse(center, major, Math.min(lu, lv) / big, 0, TAU, props);
   }
   // 楕円弧と、斜めに潰れた楕円は折線で描く
-  const clean = cadEllipsePoints(g).filter(p => isFinite(p[0]) && isFinite(p[1]));
+  const clean = cadEllipsePoints(g).filter(p => Number.isFinite(p[0]) && Number.isFinite(p[1]));
   return clean.length < 2 ? null : new CadPolyline(clean.map(p => new CadPolyline.Vertex(new Point2D(p[0], p[1]))), full, props);
 }

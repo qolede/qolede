@@ -42,7 +42,7 @@ export class SxfConstants { // mathacad/reader/sxf/SxfConstants.java
   static resetUserTables() { SxfConstants.userFonts = {}; SxfConstants.userWidths = {}; }
   /** ユーザ定義線種の線と空きの長さ (線・空き・線・空き… の並び。mm) を線種の形にする。使えない並びは null */
   static userFontPattern(pitches: number[]): number[] | null {
-    if (pitches.length < 2 || pitches.length > 8 || pitches.length % 2 !== 0 || pitches.some(v => !(v > 0) || !isFinite(v))) return null;
+    if (pitches.length < 2 || pitches.length > 8 || pitches.length % 2 !== 0 || pitches.some(v => !(v > 0) || !Number.isFinite(v))) return null;
     return pitches.map((v, i) => i % 2 === 0 ? v : -v);
   }
   // -------------------------------------------------------------------------------------------------

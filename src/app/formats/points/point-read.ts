@@ -55,7 +55,7 @@ const POINT_CAP = POINT_CLOUD_POINTS;
 const wsf = new WsFields();
 const f32 = new Float32Array(1), u32 = new Uint32Array(f32.buffer);
 const EXT_FMT: Record<string, Fmt> = { las: 'las', laz: 'laz', ply: 'ply', pcd: 'pcd', ptx: 'ptx', obj: 'obj', e57: 'e57', xyz: 'text', pts: 'text', csv: 'text', txt: 'text', asc: 'text', pts3: 'text', tsv: 'text', tab: 'text' };
-const fin = (n: number) => typeof n === 'number' && isFinite(n);
+const fin = (n: number) => typeof n === 'number' && Number.isFinite(n);
 
 // 【変更 0.568】画面に譲るのは文脈の o.yield() で (読みながら進み具合と操作を保つ)。0.567 まではモジュールで 1 つの lastYield だった
 type PointCtx = ReaderContext & { cap: number };
@@ -304,11 +304,11 @@ export function lasNotes(head: ArrayBuffer): string[] {
   if (!(ge & 0x10)) out.push('LAS 1.5 では座標系を WKT で書く決まりですが、見出しの WKT の印 (Global Encoding の bit 4) がありません');
   if (hdrSize < 393 || head.byteLength < 393) return out;
   const tMax = dv.getFloat64(375, true), tMin = dv.getFloat64(383, true), off = dv.getUint16(391, true);
-  if (!(ge & 1) || !isFinite(tMin) || !isFinite(tMax) || tMax < tMin || (tMin === 0 && tMax === 0)) return out;   // 週の秒 (bit 0 が無い) は日付にできない
+  if (!(ge & 1) || !Number.isFinite(tMin) || !Number.isFinite(tMax) || tMax < tMin || (tMin === 0 && tMax === 0)) return out;   // 週の秒 (bit 0 が無い) は日付にできない
   const base = (ge & 0x40) ? off * 1e6 : 1e9;
   const at = (t: number) => { const g = GPS_EPOCH_MS + (t + base) * 1000; return new Date(g - gpsLeapSeconds(g) * 1000); };
   const a = at(tMin), b = at(tMax);
-  if (isNaN(a.getTime()) || isNaN(b.getTime()) || a.getUTCFullYear() < 1980 || b.getUTCFullYear() > 2200) return out;
+  if (Number.isNaN(a.getTime()) || Number.isNaN(b.getTime()) || a.getUTCFullYear() < 1980 || b.getUTCFullYear() > 2200) return out;
   const fmt = (d: Date) => d.toISOString().slice(0, 19).replace('T', ' ');
   out.push('計測の日時 (GPS 時刻の範囲、UTC): ' + fmt(a) + ' 〜 ' + fmt(b) + ((ge & 0x40) ? ' (時刻の基準 Time Offset ' + off + ')' : ''));
   return out;
@@ -634,7 +634,7 @@ function detectDelim(line: string): string | RegExp {
   if (line.includes(';')) return ';';
   return /\s+/;
 }
-const isNum = (s: string) => s !== '' && isFinite(Number(s));
+const isNum = (s: string) => s !== '' && Number.isFinite(Number(s));
 // 【変更 0.1597】文字の点群の 1 行の欄の位置 (textFields) と欄の数 (fieldNum) は rust/kernels の text_points に移した
 // (0.1596 までの TypeScript は tests/unit/ref/text-fields-ts.ts)
 async function readText(file: File, name: string, o: PointCtx): Promise<PointSet | null> {
@@ -1266,7 +1266,7 @@ function e57Scans(doc: Document): E57Scan[] {
       for (const c of ['Red', 'Green', 'Blue']) {
         const lo = kid(lim, 'color' + c + 'Minimum'), hi = kid(lim, 'color' + c + 'Maximum');
         const a = lo ? Number(lo.textContent) : NaN, b = hi ? Number(hi.textContent) : NaN;
-        if (isFinite(a) && isFinite(b) && b > a) cl['color' + c] = [a, b];
+        if (Number.isFinite(a) && Number.isFinite(b) && b > a) cl['color' + c] = [a, b];
       }
     }
     out.push({

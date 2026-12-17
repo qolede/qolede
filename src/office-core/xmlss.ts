@@ -329,7 +329,7 @@ function readTable(ws: Element, opt: Element | null, xfFor: (id: string | null) 
       if (data) {
         const raw = data.textContent || '';
         switch (type) {
-          case 'Number': { const n = Number(raw.trim()); v = raw.trim() !== '' && isFinite(n) ? n : raw; if (typeof v === 'string') t = 's'; break; }
+          case 'Number': { const n = Number(raw.trim()); v = raw.trim() !== '' && Number.isFinite(n) ? n : raw; if (typeof v === 'string') t = 's'; break; }
           case 'DateTime': { const d = xmlssDateSerial(raw, date1904); v = d === null ? raw : d; if (d === null) t = 's'; break; }
           case 'Boolean': v = raw.trim() === '1' || /^true$/i.test(raw.trim()); t = 'b'; break;
           case 'Error': v = raw.trim() || '#N/A'; t = 'e'; break;

@@ -57,7 +57,7 @@ export function odfGradientAngle(raw: string | null | undefined, legacy: boolean
   const m = /^\s*(-?[\d.]+(?:[eE][+-]?\d+)?)\s*(deg|grad|rad)?\s*$/.exec(raw || '');
   if (!m) return 0;
   const v = Number(m[1]);
-  if (!isFinite(v)) return 0;
+  if (!Number.isFinite(v)) return 0;
   if (m[2] === 'deg') return v;
   if (m[2] === 'grad') return v * 0.9;
   if (m[2] === 'rad') return v * 180 / Math.PI;
@@ -131,7 +131,7 @@ export async function readOdp(src: OdpSrc): Promise<Omit<OdpModel, 'info'>> {
       const n = a.name;
       if (!/(^|:)style-name$/.test(n) || /text-style-name$/.test(n)) continue;
       const uri = a.namespaceURI || '';
-      if (uri ? uri.indexOf(':' + ns + ':') >= 0 : n.startsWith(ns === 'drawing' ? 'draw:' : 'presentation:')) return a.value;
+      if (uri ? uri.includes(':' + ns + ':') : n.startsWith(ns === 'drawing' ? 'draw:' : 'presentation:')) return a.value;
     }
     return null;
   }

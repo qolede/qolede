@@ -120,7 +120,7 @@ function openFirst(p: Parsed) {
  * あふれたときも「循環する」と知らせていた (36 回目のレビュー R3)
  */
 export function dataValueText(v: unknown): string | null | false {
-  if (typeof v === 'number' && !isFinite(v)) return isNaN(v) ? '.nan' : (v > 0 ? '.inf' : '-.inf');
+  if (typeof v === 'number' && !Number.isFinite(v)) return Number.isNaN(v) ? '.nan' : (v > 0 ? '.inf' : '-.inf');
   const mark = '\u0000QDNUM:';
   let values = 0, chars = 0;
   const big = new Error('too big');
@@ -129,7 +129,7 @@ export function dataValueText(v: unknown): string | null | false {
       if (++values > DATA_COPY_VALUES) throw big;
       chars += k.length + (typeof x === 'string' ? x.length : 0);
       if (chars > DATA_COPY_CHARS) throw big;
-      return typeof x === 'number' && !isFinite(x) ? mark + (isNaN(x) ? '.nan' : (x > 0 ? '.inf' : '-.inf')) : x;
+      return typeof x === 'number' && !Number.isFinite(x) ? mark + (Number.isNaN(x) ? '.nan' : (x > 0 ? '.inf' : '-.inf')) : x;
     }, 2);
     if (s === undefined) return String(v);
     return s.replace(/"\\u0000QDNUM:([^"]*)"/g, '$1');

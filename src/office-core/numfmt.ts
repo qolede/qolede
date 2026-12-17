@@ -292,7 +292,7 @@ function isDateCode(code: string) {
 
 // General: 列の幅に収まる範囲で、有効桁 15 桁まで
 function general(v: number, width?: number) {
-  if (!isFinite(v)) return String(v);
+  if (!Number.isFinite(v)) return String(v);
   if (v === 0) return '0';
   const a = Math.abs(v);
   const maxLen = Math.max(11, Math.min(17, width || 11));
@@ -309,7 +309,7 @@ function general(v: number, width?: number) {
 function expo(v: number, d: number) {
   let s = v.toExponential(d);   // 1.23457e+11
   let [m, e] = s.split('e');
-  if (m.indexOf('.') >= 0) m = m.replace(/0+$/, '').replace(/\.$/, '');
+  if (m.includes('.')) m = m.replace(/0+$/, '').replace(/\.$/, '');
   const en = Number(e);
   return m + 'E' + (en < 0 ? '-' : '+') + String(Math.abs(en)).padStart(2, '0');
 }
@@ -382,7 +382,7 @@ function fmtNumber(v: number, sec: NfNumSection, abs: boolean, width?: number) {
   // そのまま十進にしたので、12345678901234568 (Excel は 12345678901234600)・0.0000000000 の 20 桁で 1234.56780000000003383320
   // (Excel は 1234.56780000000000000000) のように、Excel に無い数字が出た (0.967 のレビューの F-1)
   const rr = x < 1e15 ? shift(Math.round(shift(Number(x.toPrecision(15)), dd)), -dd) : x;
-  s = fixed15(isFinite(rr) ? rr : x, dd);
+  s = fixed15(Number.isFinite(rr) ? rr : x, dd);
   let [ip, fp] = s.split('.');
   fp = fp || '';
   if (ip === '0') ip = '';
@@ -435,7 +435,7 @@ function fmtNumber(v: number, sec: NfNumSection, abs: boolean, width?: number) {
 }
 // 【追加 0.968】有効数字 15 桁の十進の文字にし、小数点の下を dd 桁にする (15 桁より後ろは 0。toFixed と違い 2 進の端数を出さない)
 function fixed15(n: number, dd: number) {
-  if (!(n > 0) || !isFinite(n)) return (0).toFixed(dd);
+  if (!(n > 0) || !Number.isFinite(n)) return (0).toFixed(dd);
   const [mm, ee] = n.toExponential(14).split('e');
   const digs = mm.replace('.', '');
   const il = Number(ee) + 1;   // 整数部の桁数 (0 以下なら 1 より小さい)
@@ -602,7 +602,7 @@ function mk(y: number, m: number, d: number, wd: number, ms: number, t: number):
   return { y, m, d, wd, H: Math.floor(ms / 3600000), M: Math.floor(ms / 60000) % 60, S: Math.floor(ms / 1000) % 60, ms: ms % 1000, t };
 }
 function era(p: NfParts) {
-  const t = isFinite(p.t) ? p.t : Date.UTC(p.y, p.m - 1, p.d);
+  const t = Number.isFinite(p.t) ? p.t : Date.UTC(p.y, p.m - 1, p.d);
   for (const e of ERAS) if (t >= e.t) return { e, y: p.y - e.y + 1 };
   return null;
 }
@@ -713,7 +713,7 @@ function format(v: unknown, code: string, opts?: { width?: number; date1904?: bo
     return { text: out, color: ts.color };
   }
   if (typeof v === 'boolean') return { text: v ? 'TRUE' : 'FALSE', color: null };
-  if (typeof v !== 'number' || !isFinite(v)) return { text: String(v), color: null };
+  if (typeof v !== 'number' || !Number.isFinite(v)) return { text: String(v), color: null };
   const { sec, abs } = pickSection(secs, v);
   if (!sec) return { text: general(v, o.width), color: null };
   if (sec.isGeneral && !sec.hasDigits && !sec.isDate) {

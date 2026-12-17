@@ -111,7 +111,7 @@ export class SxfHatchParser { // mathacad/reader/sxf/SxfFeatureParser.java (pars
     const sym = SxfHatchParser.TILE_SYMBOLS[(name || '').toLowerCase()];
     if (!sym) return null;
     if (![ox, oy, v1, a1, v2, a2].every(isFinite) || !(v1 > 0) || !(v2 > 0)) return [];
-    const kx = sx > 0 ? sx : 1, ky = sy > 0 ? sy : kx, t = (isFinite(ang) ? ang : 0) * Math.PI / 180, ct = Math.cos(t), st = Math.sin(t);
+    const kx = sx > 0 ? sx : 1, ky = sy > 0 ? sy : kx, t = (Number.isFinite(ang) ? ang : 0) * Math.PI / 180, ct = Math.cos(t), st = Math.sin(t);
     const V1x = v1 * Math.cos(a1 * Math.PI / 180), V1y = v1 * Math.sin(a1 * Math.PI / 180), V2x = v2 * Math.cos(a2 * Math.PI / 180), V2y = v2 * Math.sin(a2 * Math.PI / 180);
     const det = V1x * V2y - V1y * V2x;
     if (Math.abs(det) < 1e-12) return [];

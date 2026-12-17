@@ -106,7 +106,7 @@ export function invert(m: Mat4): Mat4 {
   inv[11] = -m[0] * m[5] * m[11] + m[0] * m[7] * m[9] + m[4] * m[1] * m[11] - m[4] * m[3] * m[9] - m[8] * m[1] * m[7] + m[8] * m[3] * m[5];
   inv[15] = m[0] * m[5] * m[10] - m[0] * m[6] * m[9] - m[4] * m[1] * m[10] + m[4] * m[2] * m[9] + m[8] * m[1] * m[6] - m[8] * m[2] * m[5];
   let det = m[0] * inv[0] + m[1] * inv[4] + m[2] * inv[8] + m[3] * inv[12];
-  if (!det || !isFinite(det)) return identity();
+  if (!det || !Number.isFinite(det)) return identity();
   det = 1 / det;
   for (let i = 0; i < 16; i++) inv[i] *= det;
   return inv;
@@ -130,7 +130,7 @@ export const DEFAULT_GREY: [number, number, number] = [0.72, 0.72, 0.72];
  */
 export function uvFromBottom(u: number, v: number, xf: ArrayLike<number> | null): [number, number] {
   const a = xf ? xf[0] * u + xf[1] : u, b = xf ? xf[2] * v + xf[3] : v;
-  return [isFinite(a) ? a : 0, isFinite(b) ? 1 - b : 0];
+  return [Number.isFinite(a) ? a : 0, Number.isFinite(b) ? 1 - b : 0];
 }
 
 // ------------------------------------------------------------------ text helpers
@@ -231,7 +231,7 @@ export class GeomBuilder {
     };
     for (let i = 0; i + 5 < seg.length; i += 6) {
       at(i, A); at(i + 3, B);
-      if (!isFinite(A[0] + A[1] + A[2] + B[0] + B[1] + B[2]) || !f32Fits(A) || !f32Fits(B)) continue;
+      if (!Number.isFinite(A[0] + A[1] + A[2] + B[0] + B[1] + B[2]) || !f32Fits(A) || !f32Fits(B)) continue;
       this.lines.push3(A[0], A[1], A[2]); this.lines.push3(B[0], B[1], B[2]);
     }
   }
@@ -273,7 +273,7 @@ export class GeomBuilder {
     };
     let added = 0;
     const U = b.uv, uvOk = !!uv && uv.length >= nv * 2;
-    const pushUv = (i: number) => { if (!U) return; if (uvOk) { const u0 = +uv![i * 2], v0 = +uv![i * 2 + 1]; U.push(isFinite(u0) ? u0 : 0); U.push(isFinite(v0) ? v0 : 0); } else { U.push(0); U.push(0); } };
+    const pushUv = (i: number) => { if (!U) return; if (uvOk) { const u0 = +uv![i * 2], v0 = +uv![i * 2 + 1]; U.push(Number.isFinite(u0) ? u0 : 0); U.push(Number.isFinite(v0) ? v0 : 0); } else { U.push(0); U.push(0); } };
     if (nrm && nrm.length >= nv * 3) {
       const base = b.pos.n / 3;
       b.pos.reserve(nv * 3); b.nrm.reserve(nv * 3);
@@ -282,7 +282,7 @@ export class GeomBuilder {
       let badV: Uint8Array | null = null;
       for (let i = 0; i < nv; i++) {
         tp(i, P);
-        if (!isFinite(P[0]) || !isFinite(P[1]) || !isFinite(P[2]) || !f32Fits(P)) { P[0] = P[1] = P[2] = 0; (badV ??= new Uint8Array(nv))[i] = 1; }
+        if (!Number.isFinite(P[0]) || !Number.isFinite(P[1]) || !Number.isFinite(P[2]) || !f32Fits(P)) { P[0] = P[1] = P[2] = 0; (badV ??= new Uint8Array(nv))[i] = 1; }
         else growBox();
         b.pos.push3(P[0], P[1], P[2]);
         let nx = nrm[i * 3], ny = nrm[i * 3 + 1], nz = nrm[i * 3 + 2];
@@ -311,7 +311,7 @@ export class GeomBuilder {
         if (flip) { const s = i1; i1 = i2; i2 = s; }
         tp(i0, A); tp(i1, B); tp(i2, C);
         // 【変更 0.5531】単精度の入れ物に入らない大きさ (無限大になる) も描かない
-        if (!isFinite(A[0] + A[1] + A[2] + B[0] + B[1] + B[2] + C[0] + C[1] + C[2]) || !f32Fits(A) || !f32Fits(B) || !f32Fits(C)) { this.skippedFaces++; continue; }
+        if (!Number.isFinite(A[0] + A[1] + A[2] + B[0] + B[1] + B[2] + C[0] + C[1] + C[2]) || !f32Fits(A) || !f32Fits(B) || !f32Fits(C)) { this.skippedFaces++; continue; }
         const ux = B[0] - A[0], uy = B[1] - A[1], uz = B[2] - A[2], vx = C[0] - A[0], vy = C[1] - A[1], vz = C[2] - A[2];
         let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
         const l = Math.hypot(nx, ny, nz);
@@ -334,7 +334,7 @@ export class GeomBuilder {
   extents(): BBox3 | null {
     const bb: BBox3 = { min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity] };
     for (const b of this.elBox.values()) for (let k = 0; k < 3; k++) { bb.min[k] = Math.min(bb.min[k], b.min[k]); bb.max[k] = Math.max(bb.max[k], b.max[k]); }
-    return isFinite(bb.min[0]) ? bb : null;
+    return Number.isFinite(bb.min[0]) ? bb : null;
   }
 
   // 溜めた三角形を表示の形 (入れ物・材料・テクスチャー・範囲・稜線) にまとめる
@@ -378,13 +378,13 @@ export class GeomBuilder {
     }
     for (const e of this.elements) {
       const b = this.elBox.get(e.id);
-      if (b && isFinite(b.min[0])) e.bbox = { min: [b.min[0] * s, b.min[1] * s, b.min[2] * s], max: [b.max[0] * s, b.max[1] * s, b.max[2] * s] };
+      if (b && Number.isFinite(b.min[0])) e.bbox = { min: [b.min[0] * s, b.min[1] * s, b.min[2] * s], max: [b.max[0] * s, b.max[1] * s, b.max[2] * s] };
     }
     if (this.lines.n) for (let i = 0; i < this.lines.n; i++) {
       const v = this.lines.a[i] * s, k = i % 3; this.lines.a[i] = v;
       if (v < bbox.min[k]) bbox.min[k] = v; if (v > bbox.max[k]) bbox.max[k] = v;
     }
-    if (!isFinite(bbox.min[0])) { bbox.min = [0, 0, 0]; bbox.max = [0, 0, 0]; }
+    if (!Number.isFinite(bbox.min[0])) { bbox.min = [0, 0, 0]; bbox.max = [0, 0, 0]; }
     let edges: RvtGeometry['edges'];
     if (opts.edges !== false) {
       edges = [];

@@ -17,7 +17,7 @@ export function p21Unquote(s: string, iso = false, bs = false) {
 }
 // STEP (P21) の文字の符号 (\X\・\X2\・\X4\・\S\・'' など) を元の文字に戻す。iso・bs は SXF の古い書き方 (ISO 8859・\ の字) を受けるか
 export function p21DecodeStepString(s: string, iso = false, bs = false) {
-  if (!s || (s.indexOf('\\') < 0 && s.indexOf("''") < 0)) return s;
+  if (!s || (!s.includes('\\') && !s.includes("''"))) return s;
   let sb = '';
   let i = 0;
   while (i < s.length) {
@@ -134,7 +134,7 @@ export function p21ParamList(s: string, sxfQuoting = false): string[] {
 export function p21RefList(s: string): number[] {
   s = s.trim();
   if (s.startsWith("(")) s = s.slice(1, -1);
-  return s.split(",").map(p => parseInt(p.trim().replace(/^#/, ''))).filter(p => !isNaN(p));
+  return s.split(",").map(p => parseInt(p.trim().replace(/^#/, ''))).filter(p => !Number.isNaN(p));
 }
 
 // 【追加 0.948】SXF のフィーチャコメント (#10 = line_feature(…)) を拾う。0.946 までは 02-sxf と 03-p21 が

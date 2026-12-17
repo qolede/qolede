@@ -1753,7 +1753,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
         fp2X = this.getNum(codes, 14, NaN),
         fp2Y = this.getNum(codes, 24, NaN),
         rot = this.getNum(codes, 50, NaN);
-      const dim = new CadDimension(this.getStr(codes, 2, ""), new Point2D(this.getNum(codes, 10, 0), this.getNum(codes, 20, 0)), new Point2D(this.getNum(codes, 11, this.getNum(codes, 10, 0)), this.getNum(codes, 21, this.getNum(codes, 20, 0))), isNaN(fp1X) ? null : new Point2D(fp1X, fp1Y), isNaN(fp2X) ? null : new Point2D(fp2X, fp2Y), this.getNum(codes, 70, 0), this.dimTextOf(codes), this.getNum(codes, 42, NaN), isNaN(rot) ? NaN : rot * Math.PI / 180, p);
+      const dim = new CadDimension(this.getStr(codes, 2, ""), new Point2D(this.getNum(codes, 10, 0), this.getNum(codes, 20, 0)), new Point2D(this.getNum(codes, 11, this.getNum(codes, 10, 0)), this.getNum(codes, 21, this.getNum(codes, 20, 0))), Number.isNaN(fp1X) ? null : new Point2D(fp1X, fp1Y), Number.isNaN(fp2X) ? null : new Point2D(fp2X, fp2Y), this.getNum(codes, 70, 0), this.dimTextOf(codes), this.getNum(codes, 42, NaN), Number.isNaN(rot) ? NaN : rot * Math.PI / 180, p);
       // 【追加 0.3432】寸法のブロックが無いときに組み立てる材料 (buildMissingDimBlocks が使い、消す)
       const pt = (c: number) => { const x = this.getNum(codes, c, NaN), y = this.getNum(codes, c + 10, NaN); return Number.isFinite(x) && Number.isFinite(y) ? new Point2D(x, y) : null; };
       const raw1 = codes.find(c => c.code === 1);
@@ -1947,9 +1947,9 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     for (const gc of codes) {
       const c = gc.code;
       if (c === 101 || c === 75) break;
-      if (c === 50) { const v = parseFloat(gc.value); if (isFinite(v)) mrot = v; }
+      if (c === 50) { const v = parseFloat(gc.value); if (Number.isFinite(v)) mrot = v; }
       else if (c === 11) mx = parseFloat(gc.value);
-      else if (c === 21) { const dy = parseFloat(gc.value); if (isFinite(mx) && isFinite(dy) && (mx !== 0 || dy !== 0)) mrot = Math.atan2(dy, mx) * 180 / Math.PI; }
+      else if (c === 21) { const dy = parseFloat(gc.value); if (Number.isFinite(mx) && Number.isFinite(dy) && (mx !== 0 || dy !== 0)) mrot = Math.atan2(dy, mx) * 180 / Math.PI; }
     }
     const mt = new CadMtext(new Point2D(this.getNum(codes, 10, 0), this.getNum(codes, 20, 0)), this.getNum(codes, 40, 2.5), txt, mrot, this.getNum(codes, 41, 0), this.getNum(codes, 71, 1), this.getStr(codes, 7, ""), p);
     const ls = this.getNum(codes, 44, 1);   // 【追加 0.706】行送りの倍率 (0.25〜4)
@@ -2143,7 +2143,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     }
     let hAng = this.getNum(codes, 52, 0), hSp = NaN;
     const pa = this.getNum(codes, 53, NaN), pdx = this.getNum(codes, 45, NaN), pdy = this.getNum(codes, 46, NaN);
-    if (isFinite(pa) && isFinite(pdx) && isFinite(pdy)) {
+    if (Number.isFinite(pa) && Number.isFinite(pdx) && Number.isFinite(pdy)) {
       const ar = pa * Math.PI / 180;
       const d = Math.abs(-Math.sin(ar) * pdx + Math.cos(ar) * pdy);
       if (d > 0) { hSp = d; hAng = pa; }

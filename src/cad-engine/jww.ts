@@ -346,7 +346,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     for (const e of entities) { const g = reader.layerGroupOf.get(e._props.layerName); if (g !== undefined) used.add(g); }
     doc._jww = {
       paper: '',
-      groups: [...used].sort((a, b) => a - b).map(g => ({ g, name: '', scale: scales[g] > 0 && isFinite(scales[g]) ? scales[g] : 1 })),
+      groups: [...used].sort((a, b) => a - b).map(g => ({ g, name: '', scale: scales[g] > 0 && Number.isFinite(scales[g]) ? scales[g] : 1 })),
       symbol: { x: ox, y: oy }
     };
     return { doc, ev: reader.ev };
@@ -376,7 +376,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     for (let g = 0; g < 16; g++) {
       try {
         const s = reader.peekDouble(basePos + g * 148 + 8);
-        groupScales.push(s > 0 && s < 1000000 && !isNaN(s) ? s : 1.0);
+        groupScales.push(s > 0 && s < 1000000 && !Number.isNaN(s) ? s : 1.0);
       } catch (e) {
         groupScales.push(1.0);
       }
@@ -569,7 +569,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     const parts = text.slice(4).split(',');
     if (parts.length < 3) return null;
     const path = parts[0], width = Number(parts[1].trim()), height = Number(parts[2].trim());
-    if (!path || parts[1].trim() === '' || parts[2].trim() === '' || !isFinite(width) || !isFinite(height) || width === 0 || height === 0) return null;   // 大きさ 0 は描けない
+    if (!path || parts[1].trim() === '' || parts[2].trim() === '' || !Number.isFinite(width) || !Number.isFinite(height) || width === 0 || height === 0) return null;   // 大きさ 0 は描けない
     return { path, width, height, extra: parts.slice(3).map(x => x.trim()) };
   }
   // -------------------------------------------------------------------------------------------------
@@ -934,9 +934,9 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
           info.order = { first: flags[2] % 10, solidOrder: Math.floor(flags[2] / 10), textLast: Math.floor(mojiBG / 10) % 10 === 1 };
           // 【追加 0.1232】文字の描画状態の一位: 2 文字の輪郭を背景色で描く・3 文字列の範囲を背景色で描く (増寸法 mm。版 4.05 から)
           const bg = mojiBG % 10;
-          if ((bg === 2 || bg === 3) && isFinite(mojiPad) && mojiPad >= 0 && mojiPad < 100) info.textBg = { mode: bg, pad: mojiPad };
+          if ((bg === 2 || bg === 3) && Number.isFinite(mojiPad) && mojiPad >= 0 && mojiPad < 100) info.textBg = { mode: bg, pad: mojiPad };
           // 【追加 0.1232】2 番目の値 (実点をプリンタ出力時、指定半径で書く) が 0 でなければ、線色ごとの実点の半径 (mm) で点を描く
-          if (flags[1] && tenMm.every(v => isFinite(v) && v >= 0 && v <= 100)) info.pointMm = tenMm;
+          if (flags[1] && tenMm.every(v => Number.isFinite(v) && v >= 0 && v <= 100)) info.pointMm = tenMm;
         }
       }
       if (ver >= 420) {
@@ -962,7 +962,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
         const extW: number[] = [];
         const extTen: number[] = [];
         for (let n = 0; n <= 256; n++) { r.readCString(true); r.readDword(); extW.push(r.readDword()); extTen.push(r.readDouble()); }
-        if (info.pointMm && extTen.every(v => isFinite(v) && v >= 0 && v <= 100)) info.pointExtMm = extTen;   // 【追加 0.1232】
+        if (info.pointMm && extTen.every(v => Number.isFinite(v) && v >= 0 && v <= 100)) info.pointExtMm = extTen;   // 【追加 0.1232】
         // SXF 対応線種 30〜62 のパターン、名前・区切りの数・長さ (用紙の mm) 10 個
         const sxfP: JwwLinePattern[] = [];
         for (let n = 0; n < 33; n++) sxfP.push(pattern());
@@ -971,7 +971,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
           const name = r.readCString(true), segs = r.readDword();
           const len: number[] = [];
           for (let i = 0; i < 10; i++) len.push(r.readDouble());
-          if (segs > 10 || len.some(v => !isFinite(v) || v < 0)) throw new FormatError('JWW: SXF 対応線種の定義が読めません');
+          if (segs > 10 || len.some(v => !Number.isFinite(v) || v < 0)) throw new FormatError('JWW: SXF 対応線種の定義が読めません');
           sxf.push({ name, mm: len.slice(0, segs) });
         }
         info.penExtMm = extW.map(toMm);
@@ -1149,11 +1149,11 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     t.ha = 0;
     t.va = 3;
     // 縦書きは字を下へ積むので、横の伸び (wf) は字送りに掛けず、文字列の長さ・字間を図面の長さに戻す (字は高さ h の正方の枠で描く)
-    if (isFinite(t.fitW) && t.fitW > 0) t.fitW *= t.wf;
-    if (isFinite(t.fitSp) && t.fitSp > 0) t.fitSp *= t.wf;
+    if (Number.isFinite(t.fitW) && t.fitW > 0) t.fitW *= t.wf;
+    if (Number.isFinite(t.fitSp) && t.fitSp > 0) t.fitSp *= t.wf;
     t.wf = 1;
     t.halfSp = true;
-    if (!(isFinite(t.fitW) && t.fitW > 0)) {
+    if (!(Number.isFinite(t.fitW) && t.fitW > 0)) {
       const full = (ch: string) => (ch.codePointAt(0) ?? 0) >= 0x100 && !/[\uFF61-\uFF9F]/.test(ch);
       t.fitW = Array.from(t.text()).reduce((a, ch) => a + (full(ch) ? 1 : 0.5) * unit, 0);
     }
@@ -1311,7 +1311,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
    * 知らないコード・0 は今までどおり点
    */
   static tenMarker(code: number, x: number, y: number, rad: number, scale: number, p: EntityProperties): CadEntity | CadEntity[] {
-    const a = isFinite(rad) ? rad : 0;
+    const a = Number.isFinite(rad) ? rad : 0;
     let out: CadEntity[] = [];
     if (code >= 1 && code <= 11) out = SxfAnnot.arrow(code, x, y, Math.cos(a), Math.sin(a), scale, p);
     else if (code <= -1 && code >= -7) out = SxfAnnot.marker(-code, x, y, a * 180 / Math.PI, scale, p);
@@ -1372,7 +1372,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
   static viewMarks(views: Array<{ scale: number; x: number; y: number }>, paperW: number, paperH: number) {
     const out: Array<{ label: string; box: [number, number, number, number] }> = [];
     views.forEach((v, i) => {
-      if (!(v.scale > 0.001 && v.scale < 1e6) || !isFinite(v.x) || !isFinite(v.y) || Math.abs(v.x) > 1e7 || Math.abs(v.y) > 1e7) return;
+      if (!(v.scale > 0.001 && v.scale < 1e6) || !Number.isFinite(v.x) || !Number.isFinite(v.y) || Math.abs(v.x) > 1e7 || Math.abs(v.y) > 1e7) return;
       if (Math.abs(v.scale - 1) < 1e-9 && v.x === 0 && v.y === 0) return;
       const hw = paperW / v.scale / 2, hh = paperH / v.scale / 2;
       out.push({ label: i === 0 ? '保存時の表示' : i === 1 ? '範囲記憶' : 'マーク ' + (i - 1), box: [v.x - hw, v.y - hh, v.x + hw, v.y + hh] });
@@ -1534,8 +1534,8 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
         // 属性が消えていたわけではない)。
         const nt = new CadText(t.pos, t.h * unanScale, t.txt, t.rot, t.wf, t.style,
           t.ha, t.va, t.alignPt, !!t.isVert, t._props);
-        if (isFinite(t.fitW) && t.fitW > 0) nt.fitW = t.fitW * unanScale;
-        if (isFinite(t.fitSp) && t.fitSp !== 0) nt.fitSp = t.fitSp * unanScale;
+        if (Number.isFinite(t.fitW) && t.fitW > 0) nt.fitW = t.fitW * unanScale;
+        if (Number.isFinite(t.fitSp) && t.fitSp !== 0) nt.fitSp = t.fitSp * unanScale;
         if (t.literal) nt.literal = true;   // 【追加 0.475】
         if (t.halfSp) nt.halfSp = true;   // 【追加 0.616】
         if (t.mirror) nt.mirror = t.mirror;   // 【追加 0.1030】裏返した文字

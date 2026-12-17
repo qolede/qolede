@@ -443,7 +443,7 @@ export const ShpView = {
       const wkt = await ShpView.text(prj);
       if (wkt !== null) {
         const d = Prj.describe(wkt);
-        h += row('座標系', d.label + (d.name && d.label.indexOf(d.name) < 0 ? ' (' + d.name + ')' : ''));
+        h += row('座標系', d.label + (d.name && !d.label.includes(d.name) ? ' (' + d.name + ')' : ''));
         if (d.zone) prjNote = 'X は東西 (測量の Y)、Y は南北 (測量の X)';
         if (d.geographic) prjNote = 'X は経度、Y は緯度 (度)。図は縦横の縮尺をそろえて描くので、東西に伸びて見えます';
       } else h += row('座標系', '定義のファイル (.prj) がありません');

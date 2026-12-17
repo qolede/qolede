@@ -418,7 +418,7 @@ export class ZipReader {
     // 【修正 0.769】月の末日を超える日 (2 月 31 日など) は、繰り上がった日付にせず読めないとする (0.692 のレビューの 692-L1)
     if (dt.getFullYear() !== y || dt.getMonth() !== mo - 1 || dt.getDate() !== d) return undefined;
     const t = dt.getTime();
-    return isFinite(t) ? t : undefined;
+    return Number.isFinite(t) ? t : undefined;
   }
   // -------------------------------------------------------------------------------------------------
   static _findZip64Locator(u8: Uint8Array, eocd: number) {

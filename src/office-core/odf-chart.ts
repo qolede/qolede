@@ -110,7 +110,7 @@ function cellsOf(gi: GridInfo, s: string | null | undefined): (string | number |
     for (let j = 0; j <= r.c2 - r.c1 && out.length < CHART_VALUES; j++) { const row = gi.g[r0 + i]; out.push(row ? (row[c0 + j] ?? null) : null); }
   return out;
 }
-const asNum = (v: string | number | null) => typeof v === 'number' ? v : (typeof v === 'string' && v.trim() !== '' && isFinite(Number(v)) ? Number(v) : null);
+const asNum = (v: string | number | null) => typeof v === 'number' ? v : (typeof v === 'string' && v.trim() !== '' && Number.isFinite(Number(v)) ? Number(v) : null);
 const textOf = (el: Element | null) => el ? odfChildren(el, 'p').map(p => (p.textContent || '').trim()).join(' ') : '';
 
 // ---- 読む ---------------------------------------------------------------------------------------
@@ -199,7 +199,7 @@ const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replac
 const f = (n: number) => (Math.round(n * 100) / 100).toString();
 /** 目盛り: 見やすい刻み (1・2・5 × 10^n) で min〜max を覆う */
 export function niceScale(min: number, max: number, ticks = 5) {
-  if (!isFinite(min) || !isFinite(max)) { min = 0; max = 1; }
+  if (!Number.isFinite(min) || !Number.isFinite(max)) { min = 0; max = 1; }
   if (min === max) { if (min === 0) max = 1; else if (min > 0) min = 0; else max = 0; }
   const span = max - min;
   const raw = span / Math.max(1, ticks);
@@ -217,7 +217,7 @@ function labelText(lb: NonNullable<ChartSeries['labels']>, v: number | null, pct
   if (lb.ser && ser) out.push(ser);
   if (lb.cat && cat) out.push(cat);
   if (lb.val && v !== null) out.push(fmtNum(v, false));
-  if (lb.pct && pct !== null && isFinite(pct)) out.push(Math.round(pct) + '%');
+  if (lb.pct && pct !== null && Number.isFinite(pct)) out.push(Math.round(pct) + '%');
   return out.join(', ');
 }
 const fmtNum = (v: number, pct: boolean) => {
@@ -329,9 +329,9 @@ export function chartSvg(c: OdfChart, w: number, h: number): string {
     if (sec.some(s => (s.kind || c.kind) === 'bar' || (s.kind || c.kind) === 'area') || c.blanks === 'zero') { a = Math.min(a, 0); b = Math.max(b, 0); }
     y2 = niceScale(a, b);
   }
-  if (!isFinite(vmin) && y2) { vmin = y2.lo; vmax = y2.hi; }
+  if (!Number.isFinite(vmin) && y2) { vmin = y2.lo; vmax = y2.hi; }
   // 【追加 0.964】値の軸の最小・最大の指定があれば、それに合わせる (0.963 のレビュー F-4)
-  const fixLo = c.yMin !== undefined && isFinite(c.yMin) ? c.yMin : null, fixHi = c.yMax !== undefined && isFinite(c.yMax) ? c.yMax : null;
+  const fixLo = c.yMin !== undefined && Number.isFinite(c.yMin) ? c.yMin : null, fixHi = c.yMax !== undefined && Number.isFinite(c.yMax) ? c.yMax : null;
   const ys = niceScale(fixLo ?? vmin, fixHi ?? vmax);
   if (fixLo !== null && fixHi !== null && fixHi > fixLo) { ys.lo = fixLo; ys.hi = fixHi; }
   else if (fixLo !== null && fixLo < ys.hi) ys.lo = fixLo;

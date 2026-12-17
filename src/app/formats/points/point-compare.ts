@@ -134,8 +134,8 @@ export function detectFlip(pos: Float32Array, n: number, org: number[], idx: Tin
   for (let i = 0; i < n; i += step) {
     const x = pos[i * 3] + org[0], y = pos[i * 3 + 1] + org[1];
     tried++;
-    if (isFinite(idx.zAt(x, y))) a++;
-    if (isFinite(idx.zAt(y, x))) b++;
+    if (Number.isFinite(idx.zAt(x, y))) a++;
+    if (Number.isFinite(idx.zAt(y, x))) b++;
   }
   return b > a ? { flip: true, hits: b, tried } : { flip: false, hits: a, tried };
 }
@@ -170,14 +170,14 @@ export function surfaceMesh(pts: Float64Array, tri: Uint32Array, org: number[], 
   const ix = new Uint32Array(tri.length);
   for (let t = 0; t + 2 < tri.length; t += 3) {
     const a = tri[t], b = tri[t + 1], c = tri[t + 2];
-    if (a >= n || b >= n || c >= n || !isFinite(v[a * 3 + 2]) || !isFinite(v[b * 3 + 2]) || !isFinite(v[c * 3 + 2])) continue;
+    if (a >= n || b >= n || c >= n || !Number.isFinite(v[a * 3 + 2]) || !Number.isFinite(v[b * 3 + 2]) || !Number.isFinite(v[c * 3 + 2])) continue;
     ix[m++] = a; ix[m++] = b; ix[m++] = c;
   }
   return { v, i: ix.slice(0, m) };
 }
 /** 差の集計を CSV に (項目, 値)。単位は m など */
 export function diffStatsCsv(st: DiffStats, unit: string, title: string, vol?: Volume | null): string {
-  const f = (v: number) => isFinite(v) ? String(Math.round(v * 10000) / 10000) : '';
+  const f = (v: number) => Number.isFinite(v) ? String(Math.round(v * 10000) / 10000) : '';
   const rows: [string, string][] = [
     // 【修正 0.1151】比べた相手 (ファイル名) を Excel が式として動かさないように (【変更 0.1281】common/csv の csvGuard、全角も)
     ['比べた相手', csvGuard(title)], ['規格値 (±)', f(st.tol) + ' ' + unit], ['比べた点', String(st.n)], ['面の外の点', String(st.outside)],
@@ -269,7 +269,7 @@ export class HeightGrid {
       if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
     }
     // 【修正 0.1151】座標・升の大きさが有限でなければ空 (0.1150 までは下の升を広げる繰り返しが終わらなかった)
-    if (!(x1 >= x0) || !isFinite(x1 - x0) || !isFinite(y1 - y0) || !(this.cell > 0 && isFinite(this.cell))) { this.sum = new Float64Array(0); this.cnt = new Uint32Array(0); return; }
+    if (!(x1 >= x0) || !Number.isFinite(x1 - x0) || !Number.isFinite(y1 - y0) || !(this.cell > 0 && Number.isFinite(this.cell))) { this.sum = new Float64Array(0); this.cnt = new Uint32Array(0); return; }
     for (;;) {
       this.i0 = Math.floor((x0 + org[0]) / this.cell); this.j0 = Math.floor((y0 + org[1]) / this.cell);
       this.nx = Math.floor((x1 + org[0]) / this.cell) - this.i0 + 1; this.ny = Math.floor((y1 + org[1]) / this.cell) - this.j0 + 1;
@@ -298,7 +298,7 @@ export class HeightGrid {
   /** 升に点が無ければ、周りの 8 升の平均 (小さな穴を埋める) */
   zNear(x: number, y: number): number {
     const z = this.zAt(x, y);
-    if (isFinite(z)) return z;
+    if (Number.isFinite(z)) return z;
     const i = Math.floor(x / this.cell) - this.i0, j = Math.floor(y / this.cell) - this.j0;
     let s = 0, k = 0;
     for (let b = j - 1; b <= j + 1; b++) for (let a = i - 1; a <= i + 1; a++) {
@@ -338,7 +338,7 @@ export function autoCell(min: number[], max: number[], n: number): number {
 export function cloudDiffRange(pos: Float32Array, org: number[], ref: HeightGrid, out: Float32Array, i0: number, i1: number) {
   for (let i = i0; i < i1; i++) {
     const z = ref.zSmooth(pos[i * 3] + org[0], pos[i * 3 + 1] + org[1]);
-    out[i] = isFinite(z) ? pos[i * 3 + 2] + org[2] - z : NO_DIFF;
+    out[i] = Number.isFinite(z) ? pos[i * 3 + 2] + org[2] - z : NO_DIFF;
   }
 }
 
@@ -498,7 +498,7 @@ export function cellOrder(pos: Float32Array, n: number, cell: number, swap = fal
     const x = pos[i * 3 + ax], y = pos[i * 3 + ay];
     if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
   }
-  if (!(x1 >= x0 && y1 >= y0) || !(cell > 0) || !isFinite(x1 - x0) || !isFinite(y1 - y0)) { for (let i = 0; i < n; i++) ord[i] = i; return ord; }
+  if (!(x1 >= x0 && y1 >= y0) || !(cell > 0) || !Number.isFinite(x1 - x0) || !Number.isFinite(y1 - y0)) { for (let i = 0; i < n; i++) ord[i] = i; return ord; }
   let c = cell, nx = 0, ny = 0;
   for (;;) {
     nx = Math.floor((x1 - x0) / c) + 1; ny = Math.floor((y1 - y0) / c) + 1;

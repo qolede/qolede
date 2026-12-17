@@ -62,7 +62,7 @@ export const Busy = {
     const handle: BusyHandle = {
       el,
       set(fraction, detail) {
-        if (fraction === null || !isFinite(fraction)) bar.classList.add('qd-busy-indef');
+        if (fraction === null || !Number.isFinite(fraction)) bar.classList.add('qd-busy-indef');
         else {
           bar.classList.remove('qd-busy-indef');
           fill.style.width = Math.round(Math.max(0, Math.min(1, fraction)) * 100) + '%';

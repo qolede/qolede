@@ -91,7 +91,7 @@ export function propDate(v: string | null | undefined): Date | undefined {
     if (!m[4]) { const t = new Date(2000, 0, 1); t.setFullYear(y, mo - 1, d); return t; }
   }
   const t = new Date(s);
-  return isNaN(t.getTime()) ? undefined : t;
+  return Number.isNaN(t.getTime()) ? undefined : t;
 }
 // 子要素を並べる (name を渡せばその名前のものだけ。名前空間は見ない)
 export function ooxmlChildren(el: XmlNode, name?: string) {
@@ -138,7 +138,7 @@ export function ooxmlNum<D extends number | null | undefined = null>(v: string |
 export function ooxmlNum(v: string | number | null | undefined, d: number | null = null): number | null {
   if (v === null || v === undefined || v === '') return d;
   const n = Number(v);
-  return isFinite(n) ? n : d;
+  return Number.isFinite(n) ? n : d;
 }
 // <w:b/> <w:b w:val="0"/> のような有無の指定
 // 【変更 0.357】要素が無ければ undefined (指定なし)

@@ -226,7 +226,7 @@ function serialOk(m: SortMeta | undefined) { return !!(m && !m.dup && m.serial !
 export function dateKeyOf(m: SortMeta | undefined): number | null {
   if (!m) return null;
   if (!m.dup && m.day != null) return localEpochOf(m.day, m.exifTime || 0);
-  if (m.mtime != null && isFinite(m.mtime) && m.mtime > 0) return m.mtime;
+  if (m.mtime != null && Number.isFinite(m.mtime) && m.mtime > 0) return m.mtime;
   return null;
 }
 /** 【追加 0.939】XML の日付 (その日の UTC 0 時のミリ秒) と、その日の中の秒 (EXIF の時刻。時刻帯は書かれていない) を、この PC の時刻帯の
@@ -238,7 +238,7 @@ export function localEpochOf(day: number, sec: number): number {
   const t0 = new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()).getTime();   // その日の 0 時
   const date = new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 0, 0, 0, ms);
   const t = date.getTime();
-  if (!isFinite(t) || !isFinite(t0)) return day + sec * 1000;
+  if (!Number.isFinite(t) || !Number.isFinite(t0)) return day + sec * 1000;
   // 【修正 0.943】夏時間の始まりで時計が飛ぶ、存在しない時刻 (ニューヨークの 3 月の 02:00〜03:00 など) は、時計が飛ぶ瞬間に置き、その中は
   // 時計の読みの順に並べる (939-01)。0.942 までは Date の決まりどおり飛んだ分だけ後ろへずらしたので、02:50 の写真が 03:10 の写真の後に並んだ。
   // 置き方: 飛ぶ瞬間 T の直前の 1 秒 (T - 1000ms から T) に、飛んだ区間の中での位置の割合で入れる。飛ぶ前の最後の 1 秒の写真や
