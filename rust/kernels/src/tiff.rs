@@ -239,3 +239,68 @@ pub unsafe extern "C" fn lzw(data: *const u8, len: usize, expected: usize, compa
     }
     set_result(out);
 }
+
+// 【追加 0.6042】PackBits (32773) と横の差分 (Predictor 2) を戻す。src/tiff/tiff-decoder.ts の decodePackBits・applyPredictor
+// (0.6041 まで。tests/unit/ref/tiff-more-ts.ts に凍結) をそのまま写した。TS の配列の外の読み (undefined) は 0 として書かれる。
+#[no_mangle]
+pub unsafe extern "C" fn packbits(data: *const u8, len: usize, expected: usize) -> u32 {
+    let s = bytes(data, len);
+    let mut out = vec![0u8; expected];
+    let (mut o, mut i) = (0usize, 0usize);
+    while i < len && o < expected {
+        let n = s[i] as usize;
+        i += 1;
+        if n < 128 {
+            let mut k = 0;
+            while k < n + 1 && o < expected && i < len { out[o] = s[i]; o += 1; i += 1; k += 1; }
+        } else if n > 128 {
+            let v = if i < len { s[i] } else { 0 };
+            i += 1;
+            let e = (o + 257 - n).min(expected);
+            out[o..e].fill(v);
+            o = e;
+        }   // 128 は何もしない
+    }
+    set_result(out);
+    0
+}
+
+/// 横の差分を戻す (その場で書き換える)。bps は 8・16・32・64 (ほかは何もしない)。le = 1 なら小さい桁が先
+#[no_mangle]
+pub unsafe extern "C" fn predictor2(data: *mut u8, len: usize, width: usize, spp: usize, bps: u32, le: u32) {
+    if len == 0 { return; }
+    let b = std::slice::from_raw_parts_mut(data, len);
+    let nb = (bps / 8) as usize;
+    if !(bps == 8 || bps == 16 || bps == 32 || bps == 64) { return; }
+    let row_samples = width * spp;
+    let row = row_samples * nb;
+    if row == 0 { return; }
+    let le = le != 0;
+    for r in b.chunks_mut(row) {
+        let mut x = spp;
+        while x < row_samples {
+            let at = x * nb;
+            if at + nb > r.len() { break; }
+            let prev = at - spp * nb;
+            match nb {
+                1 => r[at] = r[at].wrapping_add(r[prev]),
+                2 => {
+                    let g = |p: usize| if le { u16::from_le_bytes([r[p], r[p + 1]]) } else { u16::from_be_bytes([r[p], r[p + 1]]) };
+                    let v = g(at).wrapping_add(g(prev));
+                    r[at..at + 2].copy_from_slice(&if le { v.to_le_bytes() } else { v.to_be_bytes() });
+                }
+                4 => {
+                    let g = |p: usize| { let a = [r[p], r[p + 1], r[p + 2], r[p + 3]]; if le { u32::from_le_bytes(a) } else { u32::from_be_bytes(a) } };
+                    let v = g(at).wrapping_add(g(prev));
+                    r[at..at + 4].copy_from_slice(&if le { v.to_le_bytes() } else { v.to_be_bytes() });
+                }
+                _ => {
+                    let g = |p: usize| { let mut a = [0u8; 8]; a.copy_from_slice(&r[p..p + 8]); if le { u64::from_le_bytes(a) } else { u64::from_be_bytes(a) } };
+                    let v = g(at).wrapping_add(g(prev));
+                    r[at..at + 8].copy_from_slice(&if le { v.to_le_bytes() } else { v.to_be_bytes() });
+                }
+            }
+            x += 1;
+        }
+    }
+}
