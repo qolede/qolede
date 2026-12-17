@@ -39,6 +39,8 @@ const DIM_VAR_CODES: Array<[keyof DimStyleVars, string, number]> = [
 /** 【追加 0.3432】寸法のブロックが無いときに組み立てる材料 (読んだ DIMENSION → 点と寸法スタイル)。buildMissingDimBlocks が使って消す */
 const dimBuild = new WeakMap<CadDimension, { geom: DimGeom; vars: DimStyleVars }>();
 const DIM_CODE_KEY = new Map<number, keyof DimStyleVars>([...DIM_VAR_CODES.map(([k, , c]) => [c, k] as [number, keyof DimStyleVars]), [5, 'blk'], [6, 'blk1'], [7, 'blk2']]);
+/** 【追加 0.5651】数として読めた値 (有限) ならそのまま、NaN・無限大なら既定の値 */
+const finiteOr = (v: number, d: number) => Number.isFinite(v) ? v : d;
 /** VERTEX を種別つきで取り出したもの (メッシュの判定用) */
 interface DxfVertexRec { x: number; y: number; b: number; flags: number; idx: number[]; sw?: number; ew?: number; }
 /** 【追加 0.971】寸法スタイルの値 (DIMTXT 140・DIMSCALE 40・DIMGAP 147・DIMASZ 41・DIMLDRBLK 341 の矢印のブロックの名前) */
@@ -896,8 +898,9 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
           if (gc.code === 2) bName = gc.value.trim();
           else if (gc.code === 70) bFlag = parseInt(gc.value, 10) || 0;
           else if (gc.code === 1) bXref = gc.value.trim();
-          else if (gc.code === 10) bx = parseFloat(gc.value);
-          else if (gc.code === 20) by = parseFloat(gc.value);
+          // 【変更 0.5651】読めない基点 (空・nan など) は 0 にする。0.5641 までは NaN のままにし、そのブロックを挿入した図形がすべて消えた
+          else if (gc.code === 10) bx = finiteOr(parseFloat(gc.value), 0);
+          else if (gc.code === 20) by = finiteOr(parseFloat(gc.value), 0);
         }
       } else if (inEnts) {
         if (gc.code === 0 && gc.value.trim() === "ENDBLK") {
@@ -1141,9 +1144,12 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     return p;
   }
   // -------------------------------------------------------------------------------------------------
+  // 【変更 0.5651】数として読めない値 (空・nan・inf・1e999 など) は、その群コードが無いときと同じ既定の値にする。0.5641 までは NaN・無限大を
+  //   そのまま返したので、たとえば挿入 (INSERT) の角度 (50) が空なら、ブロックの中の図形がすべて数でない座標になって消え、
+  //   円弧の角度 (50・51) が nan なら円弧が描かれなかった (壊した DXF で見つけた。誤り・安定のレビュー 14 巡目 1 回目)
   static getNum(codes: DxfCode[], code: number, def: number): number {
     for (const gc of codes)
-      if (gc.code === code) return parseFloat(gc.value);
+      if (gc.code === code) return finiteOr(parseFloat(gc.value), def);
     return def;
   }
   // -------------------------------------------------------------------------------------------------
