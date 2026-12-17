@@ -5,7 +5,7 @@
 //     (formats/step/step-read の readGeomThumb・common/geom-thumb)。
 //   ・点群 (LAS・LAZ・PLY・PCD・PTX・E57・XYZ・PTS): 真上から見た点 (色があれば色、無ければ高さの色)。LAS は全体を読まずに散らばった所から拾う。
 //   ・音声 (WAV・MP3・M4A・AAC・FLAC・OGG・OPUS・WEBA): 波形と長さ。WAV は全体を読まずに散らばった所から、ほかはブラウザーが展開する。
-//   ・書庫 (ZIP・LZH・7z・tar・gz): 中のファイルの名前の一覧。
+//   ・書庫 (ZIP・LZH・7z・tar・gz): 中のファイルの名前の一覧。【変更 0.5621】LZH・7z は大きさを問わない (頭・目次だけ読む)
 //   ・dBASE の表 (.dbf): 先頭の行の表 (CSV と同じ描き方)。
 //   ・地図の図形 (GeoJSON・TopoJSON・KML・KMZ・GML): 経度・緯度の図形 (面・線・点)。
 //   ・グリッドデータ (ESRI ASCII の .asc・JPGIS の格子の .xml/.gml): 段彩と陰影。
@@ -24,7 +24,7 @@ import { STEP_EXTS, isMeshFormat, readGeomThumb } from '../formats/step/step-rea
 import { meshExtras } from '../formats/step/mesh-side';
 import { PointRead, sampleLas } from '../formats/points/point-read';
 import { ZipReader } from '../../common/zip';
-import { archiveKind, listArchive } from '../../common/archive';
+import { archiveKind, listArchive, lzhHeads, sevenzHeads } from '../../common/archive';   // 【変更 0.5621】lzhHeads・sevenzHeads
 import { ShpView } from '../formats/geo/shapefile-view';
 import { GeoMap } from '../formats/geo/geo-map';
 import { GridRead } from '../formats/geo/grid-read';
@@ -195,8 +195,15 @@ export const ThumbExtra = {
     if (!kind) return false;
     let names: { name: string; dir: boolean }[];
     if (kind === 'zip') names = [...await ZipReader.listEntriesOfBlob(file)].map(e => ({ name: e.name, dir: e.name.endsWith('/') }));
-    else {
-      if ((kind === 'lzh' || kind === '7z' || kind === 'tgz' || kind === 'rar') && file.size > ARCHIVE_THUMB_BYTES) return false;   // 【変更 0.4842】rar
+    // 【変更 0.5621】LZH は頭だけを順に読み、7z は末尾の目次だけを読むので、大きさを問わない (作者の依頼 2026-12-17)。
+    // 0.5620 までは丸ごと読んで目次を作ったので、16 MB (ARCHIVE_THUMB_BYTES) を超えるとアイコンにしていた
+    else if (kind === 'lzh') names = [...await lzhHeads(file, stale)].map(e => ({ name: e.name, dir: !!e.dir || e.name.endsWith('/') }));
+    else if (kind === '7z') {
+      const r = await sevenzHeads(file, ARCHIVE_THUMB_BYTES);
+      if (!r) return false;
+      names = r;
+    } else {
+      if ((kind === 'tgz' || kind === 'rar') && file.size > ARCHIVE_THUMB_BYTES) return false;   // 【変更 0.4842】rar 【変更 0.5621】LZH・7z は上で
       names = [...await listArchive(file, kind)].map(e => ({ name: e.name, dir: !!e.dir || e.name.endsWith('/') }));
     }
     if (stale()) return false;

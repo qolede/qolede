@@ -19,11 +19,11 @@
 import { decodeShortText, sjisStrict, utf8LooksLikeSjisKana } from './text-encoding';   // 【追加 0.2501】書庫の名前の文字コード (P7)
 import { FormatError, UserError } from './errors';
 import { ignored } from './ignore';
-import { ARCHIVE_COPY_BYTES, ARCHIVE_COPY_CHUNK, ARCHIVE_COPY_TOTAL, ARCHIVE_READ_BYTES, ARCHIVE_YIELD_MS, LZH_L3_HEADER_BYTES, ZIP_DELIVERY_BYTES, ZIP_ENTRIES, ZIP_EXPAND_BYTES, ZIP_PATH_DEPTH } from './limits';
+import { ARCHIVE_COPY_BYTES, ARCHIVE_COPY_CHUNK, ARCHIVE_COPY_TOTAL, ARCHIVE_HEAD_BYTES, ARCHIVE_READ_BYTES, ARCHIVE_YIELD_MS, LZH_L3_HEADER_BYTES, ZIP_DELIVERY_BYTES, ZIP_ENTRIES, ZIP_EXPAND_BYTES, ZIP_PATH_DEPTH } from './limits';
 import { ZipDelivery, cleanEntryPath, stripWrapper, zipRootName } from './zip-delivery';
 import type { ZipFile, ZipOpened } from './zip-delivery';
 import { crc16, lh1Decode, lh5Decode } from './lh5';
-import { sevenzExtract, sevenzList } from './sevenz';   // 【追加 0.1193】
+import { sevenzExtract, sevenzHeadOnly, sevenzList } from './sevenz';   // 【追加 0.1193】 【変更 0.5621】sevenzHeadOnly
 import { inflate64 } from './inflate64';   // 【追加 0.1301】メンバーが 2 つ以上の gzip
 import { crc32 } from './crc32';   // 【追加 0.1301】
 import type { SevenzOut } from './sevenz';
@@ -107,12 +107,93 @@ async function readAll(blob: Blob, what: string): Promise<Uint8Array> {
 // ---- LZH ----
 // 方式 → lh5 の形の [距離の符号の記号の数, その数のビット数]、null は無圧縮、'lh1' は -lh1-。【変更 0.1110】-lh4- (辞書 4 KB、13・4)・-lh1- を足した
 const LZH_METHODS: Record<string, [number, number] | null | 'lh1'> = { '-lh4-': [13, 4], '-lh5-': [14, 4], '-lh6-': [16, 5], '-lh7-': [17, 5], '-lh1-': 'lh1', '-lh0-': null, '-lz4-': null };
+/** 【追加 0.5621】LZH の中身 1 つの頭を読む (lzhEntries から分けた)。a の p から頭が始まる。壊れていたら FormatError。
+ *  data は中身の始まり (a の中の位置)、packed は詰めた中身の大きさ */
+function lzhHead(a: Uint8Array, p: number) {
+  const dv = new DataView(a.buffer, a.byteOffset, a.byteLength);
+  const u16 = (i: number) => dv.getUint16(i, true), u32 = (i: number) => dv.getUint32(i, true);
+  if (p + 22 > a.length) throw new FormatError('LZH の頭が途中で切れています。');
+  const level = a[p + 20];
+  const method = String.fromCharCode(a[p + 2], a[p + 3], a[p + 4], a[p + 5], a[p + 6]);
+  if (!/^-l[hz][0-9a-z]-$/.test(method)) throw new FormatError('LZH の方式の欄');
+  let packed = u32(p + 7);
+  const size = u32(p + 11);
+  let crc = -1, mtime: number | undefined, data = 0, hEnd = 0;
+  let nameBytes: Uint8Array | null = null, dirBytes: Uint8Array | null = null;
+  // 拡張ヘッダー (レベル 1・2): [種類 1][中身][次の大きさ 2]。大きさは種類と次の大きさを含む
+  // 【変更 0.1427】レベル 3 は大きさの欄が 4 バイト (w = 4)。lhasa (ISC) の decode_extended_headers と同じ
+  const exts = (at: number, first: number, limit: number, w = 2): number => {
+  let total = 0, size = first;
+  while (size) {
+    if (size < w + 1 || at + size > limit) throw new FormatError('LZH の拡張ヘッダーが壊れています。');
+    const type = a[at], body = a.subarray(at + 1, at + size - w);
+    if (type === 0x01) nameBytes = body;
+    else if (type === 0x02) dirBytes = body;
+    total += size; at += size;
+    size = w === 4 ? u32(at - 4) : u16(at - 2);
+  }
+  return total;
+  };
+  if (level === 0 || level === 1) {
+    const hsize = a[p], nl = a[p + 21];
+    if (p + 2 + hsize > a.length || 22 + nl + 2 > 2 + hsize) throw new FormatError('LZH の頭の長さ');
+    let sum = 0;
+    for (let i = p + 2; i < p + 2 + hsize; i++) sum = (sum + a[i]) & 255;
+    if (sum !== a[p + 1]) throw new FormatError('LZH の頭の検査値');
+    nameBytes = a.subarray(p + 22, p + 22 + nl);
+    crc = u16(p + 22 + nl);
+    mtime = dosTime(u32(p + 15));
+    hEnd = p + 2 + hsize;
+    if (level === 1) {
+      const extTotal = exts(hEnd, u16(hEnd - 2), a.length);
+      hEnd += extTotal;
+      packed -= extTotal;   // レベル 1 の圧縮の大きさは拡張ヘッダーを含む
+    }
+    data = hEnd;
+  } else if (level === 2) {
+    const total = u16(p);
+    if (total < 26 || p + total > a.length) throw new FormatError('LZH の頭の長さ');
+    crc = u16(p + 21);
+    const t = u32(p + 15);
+    mtime = t ? t * 1000 : undefined;
+    exts(p + 26, u16(p + 24), p + total);
+    data = p + total;
+  } else if (level === 3) {
+    // 【追加 0.1427】レベル 3 (長さの欄が 32 ビット)。[語の大きさ 2 (=4)][方式 5][圧縮後 4][元 4][時刻 4][予備 1][レベル 1][CRC 2][OS 1]
+    // [頭の全体の長さ 4][最初の拡張ヘッダーの大きさ 4]。0.1426 までは「頭のレベル 3」として断った (lhasa (ISC) の decode_level3_header を参考にした)
+    if (u16(p) !== 4 || p + 32 > a.length) throw new FormatError('LZH の頭 (レベル 3) の語の大きさ');
+    const total = u32(p + 24);
+    if (total < 32 || total > LZH_L3_HEADER_BYTES || p + total > a.length) throw new FormatError('LZH の頭の長さ');
+    crc = u16(p + 21);
+    const t = u32(p + 15);
+    mtime = t ? t * 1000 : undefined;
+    exts(p + 32, u32(p + 28), p + total, 4);
+    data = p + total;
+  } else throw new FormatError('LZH の頭のレベル ' + level);
+  return { method, packed, size, nameBytes: nameBytes as Uint8Array | null, dirBytes: dirBytes as Uint8Array | null, crc, mtime, data };
+}
+/** 【追加 0.5621】頭から目次の 1 件を作る (名前は書庫の頭を全部読んだ後に namers で付ける。lzhEntries から分けた) */
+function lzhEntry(h: ReturnType<typeof lzhHead>, raws: (Uint8Array | null)[], namers: ((text: (b: Uint8Array) => string) => void)[]): ArchiveEntry {
+  // 【変更 0.2501】名前は書庫の頭を全部読んでから、書庫ごとに決めた文字コードで読む (下の archiveNameMode。P7)
+  // レベル 0・1 の名前は、区切りに \ や 0xFF が入ることがある
+  const { nameBytes, dirBytes } = h;
+  const nb = nameBytes ? (dirBytes ? nameBytes : new Uint8Array([...nameBytes].map(c => (c === 0xff ? 0x2f : c)))) : null;
+  const db = dirBytes ? new Uint8Array([...dirBytes].map(c => (c === 0xff ? 0x2f : c))) : null;
+  const isDir = h.method === '-lhd-';
+  const e: ArchiveEntry = { name: '', uSize: h.size, encrypted: false, mtime: h.mtime, dir: isDir };
+  raws.push(nb, db);
+  namers.push(text => {
+    const nm = nb ? text(nb) : '';
+    const dr = db ? text(db) : '';
+    const path = (dr ? dr.replace(/\/*$/, '/') : '') + nm;
+    e.name = (path.replace(/\\/g, '/')) + (isDir && !/\/$/.test(path) ? '/' : '');
+  });
+  return e;
+}
 /** LZH の目次。a は書庫の全部 (LZH は中身ごとの頭が並ぶだけで、目次が無い) */
 export function lzhEntries(a: Uint8Array): ArchiveList {
   const out: ArchiveList = [];
   const raws: (Uint8Array | null)[] = [], namers: ((text: (b: Uint8Array) => string) => void)[] = [];   // 【追加 0.2501】
-  const dv = new DataView(a.buffer, a.byteOffset, a.byteLength);
-  const u16 = (i: number) => dv.getUint16(i, true), u32 = (i: number) => dv.getUint32(i, true);
   // 自己解凍の書庫 (先頭が MZ) は、最初の頭を探す
   let p = 0;
   const headAt = (i: number) => a[i + 2] === 0x2d && a[i + 3] === 0x6c && (a[i + 4] === 0x68 || a[i + 4] === 0x7a) && a[i + 6] === 0x2d && a[i + 20] <= 3;
@@ -124,83 +205,15 @@ export function lzhEntries(a: Uint8Array): ArchiveList {
   let broken = 0;
   while (p < a.length && a[p] !== 0) {
     if (out.length >= ZIP_ENTRIES) { out.omitted = (out.omitted || 0) + 1; break; }
-    if (p + 22 > a.length) { broken++; break; }
-    const level = a[p + 20];
-    const method = String.fromCharCode(a[p + 2], a[p + 3], a[p + 4], a[p + 5], a[p + 6]);
-    if (!/^-l[hz][0-9a-z]-$/.test(method)) { broken++; break; }
-    let packed = u32(p + 7);
-    const size = u32(p + 11);
-    let name = '', dir = '', crc = -1, mtime: number | undefined, data = 0, hEnd = 0;
-    let nameBytes: Uint8Array | null = null, dirBytes: Uint8Array | null = null;
-    // 拡張ヘッダー (レベル 1・2): [種類 1][中身][次の大きさ 2]。大きさは種類と次の大きさを含む
-    // 【変更 0.1427】レベル 3 は大きさの欄が 4 バイト (w = 4)。lhasa (ISC) の decode_extended_headers と同じ
-    const exts = (at: number, first: number, limit: number, w = 2): number => {
-      let total = 0, size = first;
-      while (size) {
-        if (size < w + 1 || at + size > limit) throw new FormatError('LZH の拡張ヘッダーが壊れています。');
-        const type = a[at], body = a.subarray(at + 1, at + size - w);
-        if (type === 0x01) nameBytes = body;
-        else if (type === 0x02) dirBytes = body;
-        total += size; at += size;
-        size = w === 4 ? u32(at - 4) : u16(at - 2);
-      }
-      return total;
-    };
-    try {
-      if (level === 0 || level === 1) {
-        const hsize = a[p], nl = a[p + 21];
-        if (p + 2 + hsize > a.length || 22 + nl + 2 > 2 + hsize) throw new FormatError('LZH の頭の長さ');
-        let sum = 0;
-        for (let i = p + 2; i < p + 2 + hsize; i++) sum = (sum + a[i]) & 255;
-        if (sum !== a[p + 1]) throw new FormatError('LZH の頭の検査値');
-        nameBytes = a.subarray(p + 22, p + 22 + nl);
-        crc = u16(p + 22 + nl);
-        mtime = dosTime(u32(p + 15));
-        hEnd = p + 2 + hsize;
-        if (level === 1) {
-          const extTotal = exts(hEnd, u16(hEnd - 2), a.length);
-          hEnd += extTotal;
-          packed -= extTotal;   // レベル 1 の圧縮の大きさは拡張ヘッダーを含む
-        }
-        data = hEnd;
-      } else if (level === 2) {
-        const total = u16(p);
-        if (total < 26 || p + total > a.length) throw new FormatError('LZH の頭の長さ');
-        crc = u16(p + 21);
-        const t = u32(p + 15);
-        mtime = t ? t * 1000 : undefined;
-        exts(p + 26, u16(p + 24), p + total);
-        data = p + total;
-      } else if (level === 3) {
-        // 【追加 0.1427】レベル 3 (長さの欄が 32 ビット)。[語の大きさ 2 (=4)][方式 5][圧縮後 4][元 4][時刻 4][予備 1][レベル 1][CRC 2][OS 1]
-        // [頭の全体の長さ 4][最初の拡張ヘッダーの大きさ 4]。0.1426 までは「頭のレベル 3」として断った (lhasa (ISC) の decode_level3_header を参考にした)
-        if (u16(p) !== 4 || p + 32 > a.length) throw new FormatError('LZH の頭 (レベル 3) の語の大きさ');
-        const total = u32(p + 24);
-        if (total < 32 || total > LZH_L3_HEADER_BYTES || p + total > a.length) throw new FormatError('LZH の頭の長さ');
-        crc = u16(p + 21);
-        const t = u32(p + 15);
-        mtime = t ? t * 1000 : undefined;
-        exts(p + 32, u32(p + 28), p + total, 4);
-        data = p + total;
-      } else throw new FormatError('LZH の頭のレベル ' + level);
-    } catch (e) { ignored('壊れた頭から後ろは読まない (broken に数える)', e); broken++; break; }
+    let head: ReturnType<typeof lzhHead>;
+    try { head = lzhHead(a, p); } catch (e) { ignored('壊れた頭から後ろは読まない (broken に数える)', e); broken++; break; }
+    const { method, size, crc, data } = head;
+    let { packed } = head;
     if (packed < 0 || data + packed > a.length) { broken++; break; }
-    // 【変更 0.2501】名前は書庫の頭を全部読んでから、書庫ごとに決めた文字コードで読む (下の archiveNameMode。P7)
-    // レベル 0・1 の名前は、区切りに \ や 0xFF が入ることがある
-    const nb = nameBytes ? (dirBytes ? nameBytes as Uint8Array : new Uint8Array([...(nameBytes as Uint8Array)].map(c => (c === 0xff ? 0x2f : c)))) : null;
-    const db = dirBytes ? new Uint8Array([...(dirBytes as Uint8Array)].map(c => (c === 0xff ? 0x2f : c))) : null;
     const body = a.subarray(data, data + packed);
-    const isDir = method === '-lhd-';
     const m = LZH_METHODS[method];
-    const e: ArchiveEntry = { name: '', uSize: size, encrypted: false, mtime, dir: isDir };
-    const fallback = name;
-    raws.push(nb, db);
-    namers.push(text => {
-      const nm = nb ? text(nb) : fallback;
-      const dr = db ? text(db) : dir;
-      const path = (dr ? dr.replace(/\/*$/, '/') : '') + nm;
-      e.name = (path.replace(/\\/g, '/')) + (isDir && !/\/$/.test(path) ? '/' : '');
-    });
+    const e = lzhEntry(head, raws, namers);
+    const isDir = !!e.dir;
     if (!isDir) {
       if (m === undefined) e.bad = '未対応の方式 ' + method;
       else e.data = async () => {
@@ -213,6 +226,43 @@ export function lzhEntries(a: Uint8Array): ArchiveList {
     }
     out.push(e);
     p = data + packed;
+  }
+  const text = archiveNameMode(raws.filter((b): b is Uint8Array => !!b));
+  for (const f of namers) f(text);
+  if (broken) out.broken = broken;
+  return out;
+}
+
+/** 【追加 0.5621】LZH の中身の名前だけを、書庫を丸ごと読まずに集める (縮小画像用)。頭を読んでは詰めた中身を飛ばす。
+ *  中身は取り出せない (data なし)。0.5620 までは 16 MB (ARCHIVE_THUMB_BYTES) を超える LZH の縮小画像をアイコンにしていた (作者の依頼 2026-12-17) */
+export async function lzhHeads(blob: Blob, stale?: () => boolean): Promise<ArchiveList> {
+  const read = discReader(blob), total = blob.size;
+  const out: ArchiveList = [];
+  const raws: (Uint8Array | null)[] = [], namers: ((text: (b: Uint8Array) => string) => void)[] = [];
+  let p = 0, broken = 0;
+  // 自己解凍の書庫 (先頭が MZ) は、先頭 1 MB の中から最初の頭を探す (lzhEntries と同じ)
+  const first = await read(0, Math.min(total, 0x100000 + 22));
+  const headAt = (a: Uint8Array, i: number) => a[i + 2] === 0x2d && a[i + 3] === 0x6c && (a[i + 4] === 0x68 || a[i + 4] === 0x7a) && a[i + 6] === 0x2d && a[i + 20] <= 3;
+  if (first.length > 22 && first[0] === 0x4d && first[1] === 0x5a && !headAt(first, 0)) {
+    p = -1;
+    for (let i = 2; i + 22 < first.length && i < 0x100000; i++) if (headAt(first, i)) { p = i; break; }
+    if (p < 0) throw new FormatError('LZH 書庫として読めませんでした (中身の頭が見つかりません)。');
+  }
+  while (p < total) {
+    if (stale?.()) break;
+    if (out.length >= ZIP_ENTRIES) { out.omitted = (out.omitted || 0) + 1; break; }
+    // 頭はたいてい数百バイト。読めなければ大きな窓 (レベル 2 は 64 KB、レベル 3 は LZH_L3_HEADER_BYTES まで) で読み直す
+    let head: ReturnType<typeof lzhHead> | null = null, err: unknown = null;
+    for (const w of [4096, 65536 + 4096, LZH_L3_HEADER_BYTES + 4096]) {
+      const a = await read(p, Math.min(w, total - p));
+      if (!a.length || a[0] === 0) { head = null; err = null; break; }
+      try { head = lzhHead(a, 0); err = null; break; } catch (e) { err = e; if (a.length < w) break; }
+    }
+    if (err) { ignored('壊れた頭から後ろは読まない (broken に数える)', err); broken++; break; }
+    if (!head) break;   // 書庫の終わり (0 のバイト)
+    if (head.packed < 0 || p + head.data + head.packed > total) { broken++; break; }
+    out.push(lzhEntry(head, raws, namers));
+    p += head.data + head.packed;
   }
   const text = archiveNameMode(raws.filter((b): b is Uint8Array => !!b));
   for (const f of namers) f(text);
@@ -432,6 +482,15 @@ async function sevenzEntries(u8: Uint8Array): Promise<ArchiveList> {
   }
   if (items.length > ZIP_ENTRIES) out.omitted = items.length - ZIP_ENTRIES;
   return out;
+}
+
+/** 【追加 0.5621】7z の中身の名前だけを、目次の所だけ読んで集める (縮小画像用、common/sevenz の sevenzHeadOnly)。
+ *  目次の場所が読めない書庫は、small 以下なら丸ごと読む。それより大きければ null */
+export async function sevenzHeads(blob: Blob, small: number): Promise<{ name: string; dir: boolean }[] | null> {
+  const head = await sevenzHeadOnly(blob, ARCHIVE_HEAD_BYTES);
+  if (!head && blob.size > small) return null;
+  const items = await sevenzList(head || new Uint8Array(await blob.arrayBuffer()));
+  return items.map(it => { const n = it.name.replace(/\\/g, '/'); return { name: it.dir && !n.endsWith('/') ? n + '/' : n, dir: it.dir }; });
 }
 
 /** 【追加 0.4981】len バイトの 0 の Blob。1 MB の 0 の塊を並べて作る (大きな配列を取らない)。0.4980 までは new Uint8Array(len) で、
