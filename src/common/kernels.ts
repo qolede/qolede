@@ -108,6 +108,8 @@ export interface KernelsExports {
   sxf_str_ptr(): number;
   sxf_str_len(): number;
   sxf_cut_free(): void;
+  sxf_vals_ptr(): number;   // 【追加 0.9291】記録 7 の値 (mode 4)
+  sxf_vals_len(): number;
   // 【追加 0.6952】SXF の第 2 段 (rust/kernels/src/sxf_ap202.rs): AP202 のインスタンスを部品に蓄えて表を作る
   sxf_store_clear(): void;
   sxf_store_failed(): number;
