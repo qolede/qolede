@@ -90,7 +90,7 @@ export function docLayout(wd: Uint8Array, tbl: Uint8Array, w6: boolean, ext6: bo
   clx: { fc: number; lcb: number }, chp: { fc: number; lcb: number }, pap: { fc: number; lcb: number }, extText: (u8: Uint8Array) => string,
   on?: DocKernels) {   // 【変更 0.9096】on: readDoc の部品 (置いた WordDocument・表の流れを使う)。0.9092〜0.9095 の sprms はやめた
   const body = (k: KernelsExports, w: Placed, t: Placed) => {
-    const mode = (w6 ? 1 : 0) | (ext6 ? 2 : 0) | (w6 && !complex ? 4 : 0);
+    const mode = (w6 ? 1 : 0) | (ext6 ? 2 : 0) | (w6 && !complex ? 4 : 0) | (on ? 64 : 0);   // 【追加 0.9097】64: 本文の文字を部品に残す (doc_paras が字句に分ける)
     const rc = k.doc_layout(w.ptr, w.len, t.ptr, w6 ? 0 : t.len, mode, clx.fc, clx.lcb, fcMin, fcMac, chp.fc, chp.lcb, pap.fc, pap.lcb);
     if (rc === 1) throw new OfficeError('Word 文書の本文の位置を読めませんでした。');
     if (rc !== 0) throw new RangeError('Word 文書の表の外を読もうとしました');
@@ -295,7 +295,7 @@ function readDocIn(cfb0: Cfb, password: string | undefined, dkK: KernelsExports)
   const lvlList = [...lists.values()].flat();
   {
     const h: number[] = [sprmMode, defFonts[0], defFonts[1], fonts.length];
-    for (const f of fonts) h.push(f ? 1 : 0);
+    for (const f of fonts) h.push(!f ? 0 : /^(symbol|wingdings)/i.test(f) ? 2 : 1);   // 【変更 0.9097】2 = 記号の書体 (文字を 1 字ずつ見る)
     h.push(styles.length);
     for (const st of styles) h.push(st ? 1 : 0, st ? st.base : 0, st?.pap ? st.pap[0] : NaN, st?.pap ? st.pap[1] : NaN, st?.chp ? st.chp[0] : NaN, st?.chp ? st.chp[1] : NaN);
     h.push(pieces.length);
@@ -303,11 +303,14 @@ function readDocIn(cfb0: Cfb, password: string | undefined, dkK: KernelsExports)
     for (const runs of [chpx, papx]) { h.push(runs.length); for (const r of runs) h.push(r.f0, r.f1, r.s, r.e, r.istd); }
     h.push(lvlList.length);
     for (const l of lvlList) h.push(l.papx ? l.papx[0] : NaN, l.papx ? l.papx[1] : NaN);
+    h.push(w6 ? 1 : 0, ext6 ? 1 : 0);
     const k = dk.k, prm = placeIn(k, new Uint8Array(Float64Array.from(h).buffer));
     k.doc_fmt_init(prm.ptr, h.length);
     k.free8(prm.ptr, prm.len);
   }
-  type ParaFmt = { P: DocPap; R0: DocChp; segs: number[]; rt: DocChp[] };   // segs: (始めの文字位置, 鍵, 文字の書式の表 rt の番号) の並び
+  // 【変更 0.9097】toks: 字句 (種類, a, b, 文字の書式の表 rt の番号, 鍵) の並び。種類 1 = ふつうの文字の続き a〜b、2 = 1 文字ずつ見る文字 (位置 a)。
+  // 0.9096 までは書式の区切り (始めの文字位置, 鍵, 番号) を返し、文字の種類は 1 字ずつ JS で見ていた
+  type ParaFmt = { P: DocPap; R0: DocChp; toks: Float64Array; rt: DocChp[] };
   const paraFmt = new Map<number, Map<number, ParaFmt>>();
   let lvlDone = false;
   /** 段落 (始め, 終わり) の並びの書式をまとめて当てておく (doc_paras。初めの 1 回は箇条書きの段の字下げも) */
@@ -324,12 +327,12 @@ function readDocIn(cfb0: Cfb, password: string | undefined, dkK: KernelsExports)
     const rt = tab().map(toChp), pt = tab() as unknown as DocPap[];
     for (let n = v[i++], q = 0; n > 0; n--, q += 2) {
       const P = pt[v[i]], R0 = rt[v[i + 1]], ns = v[i + 2];
-      const segs: number[] = [];
       i += 3;
-      for (let j = 0; j < ns; j++, i += 3) segs.push(v[i], v[i + 1], v[i + 2]);
+      const toks = v.subarray(i, i + ns * 5);
+      i += ns * 5;
       let m = paraFmt.get(ranges[q]);
       if (!m) paraFmt.set(ranges[q], m = new Map());
-      m.set(ranges[q + 1], { P, R0, segs, rt });
+      m.set(ranges[q + 1], { P, R0, toks, rt });
     }
     if (!lvlDone) {
       for (let n = v[i++], j = 0; n > 0; n--, i += 2, j++) {
@@ -439,12 +442,20 @@ function readDocIn(cfb0: Cfb, password: string | undefined, dkK: KernelsExports)
       }
       if (label.text) items.push({ text: label.text + (label.lvl.follow === 0 ? '\t' : label.lvl.follow === 1 ? ' ' : ''), R: R0 });
     }
-    const segs = F.segs, rt = F.rt;
-    let sg = 0, key = 0, R = R0;
-    for (let cp = cs; cp < ce; cp++) {
+    const toks = F.toks, rt = F.rt;
+    for (let t = 0; t < toks.length; t += 5) {
+      const R = rt[toks[t + 3]], key = toks[t + 4];
+      if (toks[t] === 1) {
+        // ふつうの文字の続き (0x20 以上で、記号・Symbol などの書体・私用領域でないもの) はまとめて足す
+        if (instrDepth > 0) { if (fldStack.length === 1) fldInstr[0] += allText.slice(toks[t + 1], toks[t + 2]); continue; }
+        if (eqDepth > 0 || R.vanish || R.del) continue;
+        const s = allText.slice(toks[t + 1], toks[t + 2]);
+        if (lastKey === key) items[items.length - 1].text += s;
+        else { items.push({ text: s, R }); lastKey = key; }
+        continue;
+      }
+      const cp = toks[t + 1];
       const ch = allText.charCodeAt(cp);
-      // 文字の書式の区切り (文字スタイル・直接の書式は Rust が当ててある)
-      while (sg < segs.length && segs[sg] <= cp) { key = segs[sg + 1]; R = rt[segs[sg + 2]]; sg += 3; }
       // 【修正 0.900】積んである 'instr' の数を数で持つ。0.887 までは 1 文字ごとに fldStack.includes('instr') で積んだ全部を見たので、
       // 0x13 0x14 の組を並べた文書で、組の数 × 後ろの文字の数の時間がかかった (460 KB で 46 秒。0.877 のレビュー R7)
       // 【変更 0.3525】一番外の欄の命令の文字を集め、EQ (数式。ルビ・囲い文字) なら命令から文字を作って出す (結果の部分は出さない)。

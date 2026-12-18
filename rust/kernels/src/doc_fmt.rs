@@ -84,7 +84,7 @@ struct Run { f0: f64, f1: f64, s: f64, e: f64, istd: f64 }
 /// 文書で変わらない部分 (doc_fmt_init で置き、doc_paras が何度も使う。部品は文書ごとに起こすので文書ごと)
 #[derive(Default)]
 struct Fmt {
-    mode: u32, named: Vec<bool>, styles: Vec<Option<Style>>, r_style: HashMap<u64, Rec>, p_style: HashMap<u64, Rec>,
+    mode: u32, named: Vec<bool>, symbol: Vec<bool>, w6: bool, ext6: bool, styles: Vec<Option<Style>>, r_style: HashMap<u64, Rec>, p_style: HashMap<u64, Rec>,
     base: Rec, pieces: Vec<Piece>, chpx: Vec<Run>, papx: Vec<Run>, lvls: Vec<(f64, f64)>,
 }
 static mut FMT: Option<Fmt> = None;
@@ -225,7 +225,8 @@ impl Table {
 
 /// 書式を当てる準備。prm (f64) = [指定の読み方 (0・1・3), 既定の欧文・和文の書体, 書体の数, 名前が有るか …,
 /// スタイルの数, (有るか, 元のスタイル, 段落の書式の始め・終わり, 文字の始め・終わり) …, ピースの数, (始め, 終わり, 位置, 1 バイトか) …,
-/// 文字の FKP の数, (f0, f1, s, e, istd) …, 段落の FKP の数, (同じ) …, 箇条書きの段の数, (段落の書式の始め・終わり) …]。
+/// 文字の FKP の数, (f0, f1, s, e, istd) …, 段落の FKP の数, (同じ) …, 箇条書きの段の数, (段落の書式の始め・終わり) …,
+/// Word 6.0 / 95 か, 2 バイトの単位 (fExtChar) か]。書体の印は 0 = 名前が無い、1 = 有る、2 = Symbol・Wingdings の類。
 /// 書式の位置: FKP は WordDocument、スタイル・箇条書きは表の流れ
 #[no_mangle]
 pub unsafe extern "C" fn doc_fmt_init(prm: *const f64, nprm: usize) -> i32 {
@@ -234,7 +235,9 @@ pub unsafe extern "C" fn doc_fmt_init(prm: *const f64, nprm: usize) -> i32 {
     let mut f = Fmt { mode: c.n() as u32, ..Default::default() };
     let (def0, def1) = (c.n(), c.n());
     let nf = c.n() as usize;
-    f.named = (0..nf).map(|_| c.n() != 0.0).collect();
+    let fl: Vec<f64> = (0..nf).map(|_| c.n()).collect();
+    f.named = fl.iter().map(|&x| x != 0.0).collect();
+    f.symbol = fl.iter().map(|&x| x == 2.0).collect();
     let ns = c.n() as usize;
     for _ in 0..ns {
         let (has, base, ps, pe, cs, ce) = (c.n(), c.n(), c.n(), c.n(), c.n(), c.n());
@@ -248,6 +251,8 @@ pub unsafe extern "C" fn doc_fmt_init(prm: *const f64, nprm: usize) -> i32 {
     f.papx = (0..npx).map(|_| Run { f0: c.n(), f1: c.n(), s: c.n(), e: c.n(), istd: c.n() }).collect();
     let nl = c.n() as usize;
     f.lvls = (0..nl).map(|_| (c.n(), c.n())).collect();
+    f.w6 = c.n() != 0.0;   // 【追加 0.9097】Word 6.0 / 95 か
+    f.ext6 = c.n() != 0.0;   // 【追加 0.9097】日本語版などの Word 95 の 2 バイトの単位 (fExtChar) か
     // 既定の文字の書式 (JS の baseR と同じ並び)
     for (k, x) in [("b", V::B(false)), ("i", V::B(false)), ("u", V::N(0.0)), ("strike", V::B(false)), ("sz", V::N(20.0)), ("color", V::Null), ("hl", V::Null),
         ("va", V::N(0.0)), ("vanish", V::B(false))] { f.base.set(k, x); }
@@ -260,7 +265,8 @@ pub unsafe extern "C" fn doc_fmt_init(prm: *const f64, nprm: usize) -> i32 {
 
 /// 段落 (始め, 終わり) n 個の段落の書式と文字の書式を当てる (doc_fmt_init の後)。lvls が 1 なら箇条書きの段の字下げも返す。
 /// 出力 OUT_F64 = [文字の書式の数, (JSON の位置, 長さ) …, 段落の書式の数, (同じ) …, 段落の数, 段落ごとに (段落の書式, スタイルの文字の書式,
-/// 区切りの数, (始めの文字位置, 書式の表の鍵, 文字の書式) …), 箇条書きの段の数, (左の字下げ, 1 行目の字下げ。無ければ NaN) …]、JSON は RESULT。
+/// 字句の数, (種類, a, b, 文字の書式, 書式の表の鍵) …), 箇条書きの段の数, (左の字下げ, 1 行目の字下げ。無ければ NaN) …]、JSON は RESULT。
+/// 【変更 0.9097】字句の種類 1 = ふつうの文字の続き (文字位置 a〜b)、2 = 1 文字ずつ見る文字 (位置 a)。本文の文字は doc_layout (KEEP) が残したもの。
 /// 書式の表の番号はこの呼び出しの中だけのもの。戻り値 -1 = 準備が無い
 #[no_mangle]
 pub unsafe extern "C" fn doc_paras(wp: *const u8, wl: usize, tp: *const u8, tl: usize, ranges: *const f64, n: usize, lvls: u32) -> i32 {
@@ -297,6 +303,10 @@ pub unsafe extern "C" fn doc_paras(wp: *const u8, wl: usize, tp: *const u8, tl: 
     let mut p_cache: HashMap<(u64, u64, u64, bool), (f64, f64, f64)> = HashMap::new();   // 段落の FKP → (段落の書式, スタイルの文字の書式, スタイル)
     let mut r_cache: HashMap<(u64, u64, u64, bool), f64> = HashMap::new();   // (スタイル, 文字の FKP) → 文字の書式
     let mut r0_cache: HashMap<u64, Rec> = HashMap::new();
+    let mut rinfo: HashMap<u64, (bool, bool)> = HashMap::new();   // 文字の書式の番号 → (記号 (sprmCSymbol) が有るか, 欧文の書体が Symbol などか)
+    let info = |r: &Rec, f: &Fmt| { let a = r.num("fA"); (r.get("sym").is_some(), a >= 0.0 && (a as usize) < f.symbol.len() && f.symbol[a as usize]) };
+    let text: &[u16] = &*std::ptr::addr_of!(crate::doc::DOC_TEXT);
+    let ext6 = f.ext6;
     for r in rg.chunks_exact(2) {
         let (cs, ce) = (r[0], r[1]);
         let mark = if pieces.is_empty() { None } else { run_at(&papx, fc_of(ce)) };
@@ -310,6 +320,7 @@ pub unsafe extern "C" fn doc_paras(wp: *const u8, wl: usize, tp: *const u8, tl: 
                 let ri = if istd != 0.0 && !istd.is_nan() { istd } else { 0.0 };
                 let r0 = f.r_of_style(ri, tbl);
                 let x = (pt.add(p.json(), &mut blob), rt.add(r0.json(), &mut blob), ri);
+                rinfo.insert(x.1.to_bits(), info(&r0, f));
                 r0_cache.entry(ri.to_bits()).or_insert(r0);
                 p_cache.insert(pk, x);
                 x
@@ -319,9 +330,14 @@ pub unsafe extern "C" fn doc_paras(wp: *const u8, wl: usize, tp: *const u8, tl: 
         body.push(r0i);
         let at = body.len();
         body.push(0.0);
-        let mut last: Option<u64> = None;
         let mut keys: Vec<(u64, f64)> = Vec::new();   // 段落の中の 鍵 → 文字の書式 (JS の rCache。始めに出会ったものを使う)
         let mut cp = cs;
+        if pieces.is_empty() && cp < ce {
+            // ピースが無い (壊れた) 文書: 書式はスタイルのもの、鍵は 0
+            if !rinfo.contains_key(&r0i.to_bits()) { rinfo.insert(r0i.to_bits(), info(&r0_cache[&r0istd.to_bits()], f)); }
+            tokens(&mut body, at, text, f, ext6, &rinfo, cp, ce, r0i, 0.0);
+            cp = ce;
+        }
         while cp < ce && !pieces.is_empty() {
             let fc = fc_of(cp);
             let ci = {
@@ -353,23 +369,30 @@ pub unsafe extern "C" fn doc_paras(wp: *const u8, wl: usize, tp: *const u8, tl: 
                         f.apply_chp(&mut r, wd, c.s, c.e);
                     }
                     let x = rt.add(r.json(), &mut blob);
+                    rinfo.insert(x.to_bits(), info(&r, f));
                     r_cache.insert(rk, x);
                     x
                 }
             };
             if known.is_none() { keys.push((kb, ri)); }
-            if last != Some(kb) { body.extend_from_slice(&[cp, key, ri]); body[at] += 1.0; last = Some(kb); }
-            if !fast { cp += 1.0; continue; }
-            // 次に区切りが変わりうる所: この書式の終わりか次の書式の始め、ピースの終わり
-            let (mut lo, mut hi) = (0usize, pieces.len() - 1);
-            while lo < hi { let m = (lo + hi + 1) >> 1; if pieces[m].cs <= cp { lo = m; } else { hi = m - 1; } }
-            let step = if pieces[lo].comp { 1.0 } else { 2.0 };
-            let mut lim = ce;
-            if lo + 1 < pieces.len() { lim = lim.min(pieces[lo + 1].cs); }
-            let bound = match cr { Some(c) => Some(c.f1), None => chpx.get(ci.1).map(|r| r.f0) };
-            if let Some(b) = bound { lim = lim.min(cp + ((b - fc) / step).ceil()); }
-            // 一つの書式の続く間は同じ (鍵も同じ) なので出すものは無い
-            cp = if lim > cp { lim } else { cp + 1.0 };
+            let mut lim = cp + 1.0;
+            if fast {
+                // 次に区切りが変わりうる所: この書式の終わりか次の書式の始め、ピースの終わり (そこまで鍵は同じ)
+                let (mut lo, mut hi) = (0usize, pieces.len() - 1);
+                while lo < hi { let m = (lo + hi + 1) >> 1; if pieces[m].cs <= cp { lo = m; } else { hi = m - 1; } }
+                let step = if pieces[lo].comp { 1.0 } else { 2.0 };
+                let mut l = ce;
+                if lo + 1 < pieces.len() { l = l.min(pieces[lo + 1].cs); }
+                let bound = match cr { Some(c) => Some(c.f1), None => chpx.get(ci.1).map(|r| r.f0) };
+                if let Some(b) = bound { l = l.min(cp + ((b - fc) / step).ceil()); }
+                if l > cp { lim = l; }
+            }
+            lim = lim.min(ce);
+            // cp〜lim の文字を、ふつうの文字の続き (1, 始め, 終わり) と 1 文字ずつ見る文字 (2, 位置, 0) に分ける。
+            // 1 文字ずつ見るのは 0x20 未満・ノーブレークスペース (Word 97)・記号の「(」・Symbol などの書体の文字・私用領域 F0xx・
+            // 日本語版などの Word 95 の 2 バイトの字 (読んだ字が分からない)・本文の外
+            tokens(&mut body, at, text, f, ext6, &rinfo, cp, lim, ri, key);
+            cp = lim;
         }
     }
     let lv = if lvls != 0 { f.lvls.clone() } else { Vec::new() };
@@ -393,6 +416,33 @@ pub unsafe extern "C" fn doc_paras(wp: *const u8, wl: usize, tp: *const u8, tl: 
     *std::ptr::addr_of_mut!(crate::OUT_F64) = out;
     set_result(blob);
     0
+}
+
+/// 【追加 0.9097】文字位置 cp〜lim の文字を、ふつうの文字の続き (1, 始め, 終わり) と 1 文字ずつ見る文字 (2, 位置, 0) に分けて body に足す。
+/// 1 文字ずつ見るのは 0x20 未満・ノーブレークスペース (Word 97)・記号の「(」・Symbol などの書体の文字・私用領域 F0xx・
+/// 日本語版などの Word 95 の 2 バイトの字 (読んだ字が分からない)・本文の外
+#[allow(clippy::too_many_arguments)]
+fn tokens(body: &mut Vec<f64>, at: usize, text: &[u16], f: &Fmt, ext6: bool, rinfo: &HashMap<u64, (bool, bool)>, cp: f64, lim: f64, ri: f64, key: f64) {
+    let (has_sym, fa_sym) = rinfo.get(&ri.to_bits()).copied().unwrap_or((false, false));
+    let mut run0 = cp;
+    let mut j = cp;
+    while j < lim {
+        let special = match if j >= 0.0 { text.get(j as usize) } else { None } {
+            None => true,
+            Some(&u) => {
+                let code = if ext6 { if u >= 0x3000 { 0x10000 } else { (u & 0xFF) as u32 } } else { u as u32 };
+                code < 0x20 || code == 0x10000 || (code == 0xA0 && !f.w6) || (code == 0x28 && has_sym) || (0xF000..=0xF0FF).contains(&code) || (code < 0x100 && fa_sym)
+            }
+        };
+        if special {
+            if j > run0 { body.extend_from_slice(&[1.0, run0, j, ri, key]); body[at] += 1.0; }
+            body.extend_from_slice(&[2.0, j, 0.0, ri, key]);
+            body[at] += 1.0;
+            run0 = j + 1.0;
+        }
+        j += 1.0;
+    }
+    if lim > run0 { body.extend_from_slice(&[1.0, run0, lim, ri, key]); body[at] += 1.0; }
 }
 
 /// セクション (用紙) の書式。prm = [指定の読み方, セクションの数, (終わりの文字位置, SEPX の位置) …]。
