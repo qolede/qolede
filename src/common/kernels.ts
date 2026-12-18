@@ -161,6 +161,14 @@ export interface KernelsExports {
   dbf_text_bytes(rows: number, len: number, recordLen: number, fields: number, nf: number, hidden: number): number;
   dbf_rows(data: number, len: number, start: number, recordLen: number, count: number, fields: number, nf: number, nullsOff: number, nullsLen: number, vfp: number,
     memo: number, memoLen: number, memoKind: number, version: number, ascii: number): number;
+  // 【追加 0.9441】Shapefile の本体の側 (shp_view.rs): .cpg の名前の候補・文字コードの決め方・.prj の座標系・巻き数・地物の選び方。文字は UTF-16 で置く
+  shp_cpg(p: number, n: number): number;
+  shp_enc_label(p: number, n: number): number;
+  shp_encoding(cpg: number, cpgEnc: number, cpgEncLen: number, cpgRaw: number, cpgRawLen: number, ldid: number, hasSniff: number, sniff: number, sniffLen: number, sjis: number): number;
+  prj_describe(p: number, n: number): number;
+  prj_zone_from_params(p: number, n: number): number;
+  shp_winding(xy: number, n: number, x: number, y: number): number;
+  shp_pick(g: number, gn: number, vis: number, vn: number, wx: number, wy: number, tol: number, base: number): number;
   i32_ptr(): number;
   i32_len(): number;
   i32_free(): void;
@@ -207,6 +215,7 @@ export interface KernelsExports {
   plane_from_ll(zone: number, lat: number, lon: number): number;
   plane_out1(): number;
   plane_origin(zone: number, i: number): number;
+  plane_zone_of_epsg(e: number): number;   // 【追加 0.9441】zoneOfEpsg (合わなければ NaN、旧日本測地系なら plane_out1 が 1)
   // 【追加 0.9421】DGN V7・V8 の読み取り (dgn.rs)。手順の並びは f64_ptr・f64_len、文字のバイト列は result_ptr・result_len
   dgn7_read(data: number, len: number): number;
   dgn8_read(data: number, len: number, params: number, nParams: number): number;
@@ -292,6 +301,12 @@ export function takeResult(k: KernelsExports): Uint8Array {
   return out;
 }
 
+/** 【追加 0.9441】JS の文字列を UTF-16 のバイトにする (部品に put で置き、長さは単位の数 = バイト数 / 2) */
+export function utf16Bytes(s: string): Uint8Array {
+  const a = new Uint16Array(s.length);
+  for (let i = 0; i < s.length; i++) a[i] = s.charCodeAt(i);
+  return new Uint8Array(a.buffer);
+}
 /** 【追加 0.9431】部品の f64 の結果の置き場を写さずに読む (この後に部品を呼ぶとメモリーが動きうるので、読み終えるまで呼ばないこと) */
 export function kernelsF64(k: KernelsExports): Float64Array {
   return new Float64Array(k.memory.buffer, k.f64_ptr() >>> 0, k.f64_len() >>> 0);
