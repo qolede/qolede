@@ -603,9 +603,10 @@ fn udf_setup(io: &mut Io, size: f64, dir_max: f64) -> R<(Udf, f64, f64)> {
             while t < nt && t < 4 {
                 let loc = le32z(&d, 48 + t as usize * 4) as f64;
                 if let Ok(tb) = caught!(io.read(loc * bs, bs.max((tsize / bs).ceil() * bs))) {
-                    // 0.9751 までと同じく、識別子は 18 バイトを 17 文字の「UDF Sparing Table」と比べる (合うことは無い)
+                    // 【修正 0.9753】識別子 (EntityID の 17 バイト目から) は「*UDF Sparing Table」(18 文字、UDF 2.60 の 2.2.12)。0.4843〜0.9752 は頭の * が無い
+                    // 17 文字と比べていて合うことが無く、書き換えた CD-RW・DVD-RW で付け替えたブロックを元の (古い) 場所から読んでいた
                     let id = subarray(&tb, 17.0, 35.0);
-                    if tag_ok(&tb, 0) == Some(0) && id == b"UDF Sparing Table" {
+                    if tag_ok(&tb, 0) == Some(0) && id == b"*UDF Sparing Table" {
                         let n = le16(&tb, 48) as usize;
                         let mut k = 0;
                         while k < n && 56 + k * 8 + 8 <= tb.len() {
