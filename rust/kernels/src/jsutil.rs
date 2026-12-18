@@ -161,6 +161,13 @@ pub(crate) fn ja_int(n: u64) -> String {
     out
 }
 
+/// JSON の数を out の後ろに書く (有限でなければ null。-0 は -0。ほかは String(数))
+/// 【追加 0.9838】Json::num から分けた (Office の rtf.rs・doc_fmt.rs・xml.rs も使う)
+#[inline(never)]
+pub(crate) fn json_num_push(out: &mut String, v: f64) {
+    if !v.is_finite() { out.push_str("null"); } else if v == 0.0 && v.is_sign_negative() { out.push_str("-0"); } else { js_num_push(out, v); }
+}
+
 /// JSON を書く
 pub(crate) struct Json { pub s: String }
 impl Json {
@@ -184,10 +191,7 @@ impl Json {
     }
     /// 数 (有限でなければ null。-0 は -0)
     #[inline(never)]   // 呼ぶ所が多いので、写して大きくしない
-    pub fn num(&mut self, v: f64) -> &mut Self {
-        if !v.is_finite() { self.s.push_str("null"); } else if v == 0.0 && v.is_sign_negative() { self.s.push_str("-0"); } else { js_num_push(&mut self.s, v); }
-        self
-    }
+    pub fn num(&mut self, v: f64) -> &mut Self { json_num_push(&mut self.s, v); self }
     #[inline(never)]   // 呼ぶ所が多いので、写して大きくしない
     pub fn opt(&mut self, v: Option<f64>) -> &mut Self { match v { Some(x) => self.num(x), None => self.raw("null") } }
     #[inline(never)]   // 呼ぶ所が多いので、写して大きくしない
