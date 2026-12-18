@@ -12,6 +12,7 @@
 //   単位は 1/40 mm。図形の外形 × 2.5 が枠の大きさ (1/100 mm) になるので、それで枠と図形を結ぶ
 import { JTD_FIGURES, JTD_FIGURE_CMDS, JTD_FIGURE_DEPTH, JTD_FIGURE_SIDE, JTD_FIGURE_SVG_CHARS, JTD_TEXTURE_PIXELS } from '../common/limits';
 import type { JtdxFrame } from './jtdx';
+import { jtdB64 } from './jtd-kernels';   // 【追加 0.9371】
 
 /** 図形 1 つ。w・h: 大きさ (1/100 mm)。alt: 手前の形の外形で描いたもの (その形の中にある線のとき) */
 interface JtdFigure { w: number; h: number; svg: string; alt: [number, number, string] | null; }
@@ -31,11 +32,8 @@ const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v
 interface Out { s: string; cmds: number; ids: number; bm: Uint8Array; }
 const full = (out: Out) => out.cmds > JTD_FIGURE_CMDS || out.s.length > JTD_FIGURE_SVG_CHARS;
 
-function base64(b: Uint8Array) {
-  let s = '';
-  for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000));
-  return btoa(s);
-}
+// 【変更 0.9371】base64 にするのは rust/kernels (jtd.rs の b64)。0.8970 までは String.fromCharCode でつないで btoa (結果の文字は同じ)
+const base64 = (b: Uint8Array) => jtdB64(b);
 // テクスチャの絵 (24 ビット、RGB の順) を BMP にする。figure.rs は PNG にするが、Qolédé には PNG を書く部品が無いので BMP で埋め込む
 function textureBmp(p: Uint8Array): [number, number, Uint8Array] | null {
   const w = be16(p, 16), h = be16(p, 18), st = be16(p, 20), bpp = be16(p, 22), at = bei(p, 28);

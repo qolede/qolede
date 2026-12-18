@@ -1,5 +1,6 @@
 import { CFB_DIFAT_SECTORS, CFB_TREE_DEPTH } from '../common/limits';   // 【変更 0.516】上限は台帳から
 import { OfficeError, ooxmlAll, propDate } from './prelude';
+import { openKernels } from '../common/kernels';   // 【追加 0.9371】セクタの鎖をたどる所 (rust/kernels の cfb.rs)
 // ---- OLE 複合文書 (Excel 97-2003 の .xls、Word 97-2003 の .doc の器) -------------------------------
 // 【追加 0.311】型。目次の 1 件 (type: 1 = 置き場所 storage、2 = 流れ stream、5 = 根)
 interface CfbEntry { name: string; type: number; left: number; right: number; child: number; start: number; size: number; }
@@ -62,20 +63,34 @@ export function readCfb(buffer: ArrayBuffer): Cfb {
     for (let i = 0; i < secSize / 4 - 1 && fatSecs.length < nFatMax; i++) fatSecs.push(dv.getUint32(o + i * 4, true));
     difatSec = dv.getUint32(o + secSize - 4, true);
   }
+  // 【変更 0.9371】セクタの鎖の表 (FAT・ミニ FAT) は、この複合文書のために起こした rust/kernels の部品 (cfb.rs) に置き、鎖をたどるのは
+  //   部品の cfb_chain (続いているセクタは (始まり, 数) にまとめて返る)。0.9371 までは JS の Set でたどり、1 セクタずつ写していた
+  //   (大きな一太郎文書で鎖と写しに 0.3 秒ほど)。たどり方 (0xFFFFFFFA 以上・表の外・2 度目で終わる)、ファイルの外を指す所で打ち切ること、
+  //   写す中身と、途中で切れたときの知らせは同じ。0.9371 までの版は tests/unit/ref/cfb-ts.ts に凍結し、tests/unit/wasm-kernels-9371.test.ts が比べる。
+  //   FAT の置き場所の中身は写さずに部品の受け皿へ入れる (0.9371 までは buffer.slice でセクタごとに写していた)
   const per = secSize / 4;
-  const fat = new Uint32Array(fatSecs.length * per);
-  fatSecs.forEach((s, i) => {
+  const k = openKernels();
+  /** 鎖の表を部品に置く (u32 × n)。返り値は受け皿の位置 */
+  const placeTable = (n: number, fill: (t: Uint32Array) => void) => {
+    const ptr = k.alloc8(n * 4) >>> 0;
+    const t = new Uint32Array(k.memory.buffer, ptr, n);
+    t.fill(0);
+    fill(t);
+    return { ptr, n };
+  };
+  const fat = placeTable(fatSecs.length * per, (t) => fatSecs.forEach((s, i) => {
     const o = secOff(s);
-    if (o + secSize <= u8.length) fat.set(new Uint32Array(buffer.slice(o, o + secSize)), i * per);
-  });
-  const chain = (start: number, table: Uint32Array) => {
-    const out: number[] = [];
-    const seen = new Set<number>();
-    for (let s = start; s < 0xFFFFFFFA && s < table.length && !seen.has(s); s = table[s]) {
-      seen.add(s);
-      out.push(s);
-    }
-    return out;
+    if (o + secSize <= u8.length) t.set(new Uint32Array(buffer, o, per), i * per);   // o は secSize (128 以上) の倍数なので 4 の倍数
+  }));
+  /** 鎖を start からたどり、続いているセクタの組 [始まり, 数] の並びと、ファイルの外へ出たか (outsideFrom を渡したとき) を返す */
+  const chain = (start: number, table: { ptr: number; n: number }, outsideFrom = 0) => {
+    k.cfb_chain(table.ptr, table.n, start >>> 0, secSize, outsideFrom);
+    const v = new DataView(k.memory.buffer, k.result_ptr() >>> 0, k.result_len() >>> 0);
+    const runs: [number, number][] = [];
+    for (let i = 0, m = v.getUint32(4, true); i < m; i++) runs.push([v.getUint32(8 + i * 8, true), v.getUint32(12 + i * 8, true)]);
+    const outside = v.getUint32(0, true) === 1;
+    k.result_clear();
+    return { runs, outside };
   };
   // 【追加 0.3143】読んだ流れが目次の大きさに足りないか (ファイルの外を指す鎖・途中で切れたファイル)。黙って短く読むだけだったので、
   // 開いた側が「途中で切れている」と知らせられるように名前を残す (一太郎の見本の Report11.jwc の類、ezpz・rjtd は読めない所で止める)
@@ -83,22 +98,24 @@ export function readCfb(buffer: ArrayBuffer): Cfb {
   const dirCut = () => bigOutside;
   const shortNames = new Set<string>();
   const readBig = (start: number, size?: number) => {
-    let secs = chain(start, fat);
     // 【修正 0.185】ファイルの外を指す鎖はそこで打ち切る (中身の無い 0 を大量に確保しない)
-    const outside = secs.findIndex(s => secOff(s) >= u8.length);
-    bigOutside = outside >= 0;
-    if (outside >= 0) secs = secs.slice(0, outside);
-    const out = new Uint8Array(size !== undefined ? Math.min(size, secs.length * secSize) : secs.length * secSize);
+    const { runs, outside } = chain(start, fat, u8.length);
+    bigOutside = outside;
+    let count = 0;
+    for (const r of runs) count += r[1];
+    const out = new Uint8Array(size !== undefined ? Math.min(size, count * secSize) : count * secSize);
+    // 【変更 0.9371】続いているセクタはまとめて写す。bigGot は、0.9371 までの 1 セクタずつの写しで最後に写したセクタの終わり
     let p = 0;
-    for (const s of secs) {
+    for (const [s0, c] of runs) {
       if (p >= out.length) break;
-      const o = secOff(s);
-      const n = Math.min(secSize, out.length - p, Math.max(0, u8.length - o));
-      out.set(u8.subarray(o, o + n), p);
-      bigGot = p + n;
-      p += secSize;
+      const o = secOff(s0);
+      out.set(u8.subarray(o, o + Math.max(0, Math.min(c * secSize, out.length - p, u8.length - o))), p);
+      const last = Math.min(c, Math.ceil((out.length - p) / secSize)) - 1;   // この組で写した最後のセクタ (0 から)
+      const lp = p + last * secSize;
+      bigGot = lp + Math.min(secSize, out.length - lp, Math.max(0, u8.length - (o + last * secSize)));
+      p += c * secSize;
     }
-    if (!secs.length) bigGot = 0;
+    if (!count) bigGot = 0;
     return out;
   };
   // ディレクトリ
@@ -119,11 +136,12 @@ export function readCfb(buffer: ArrayBuffer): Cfb {
   if (!root) throw new OfficeError('Office 97-2003 形式のファイルとして読めませんでした (' + (dirCut() ? 'ファイルが途中で切れていて、' : '') + '目次がありません)。');   // 【変更 0.3143】切れていればそう書く
   // ミニストリーム (小さな流れはここにまとめて入っている)
   // 【変更 0.382】初めて要るときに読み、読んだものを返す
-  let mini: { fat: Uint32Array; stream: Uint8Array } | null = null;
+  let mini: { fat: { ptr: number; n: number }; stream: Uint8Array } | null = null;
   const ensureMini = () => {
     if (!mini) {
       const mf = readBig(miniFatStart);
-      mini = { fat: new Uint32Array(mf.buffer, mf.byteOffset, Math.floor(mf.length / 4)), stream: readBig(root.start, root.size) };
+      const n = Math.floor(mf.length / 4);
+      mini = { fat: placeTable(n, (t) => t.set(new Uint32Array(mf.buffer, mf.byteOffset, n))), stream: readBig(root.start, root.size) };   // 【変更 0.9371】部品に置く (mf は自分だけの配列で先頭から)
     }
     return mini;
   };
@@ -135,16 +153,18 @@ export function readCfb(buffer: ArrayBuffer): Cfb {
   const readStreamRaw = (e: CfbEntry) => {
     if (e.size < miniCutoff) {
       const { fat: miniFat, stream: miniStream } = ensureMini();
-      const secs = chain(e.start, miniFat);
-      const out = new Uint8Array(Math.min(e.size, secs.length * miniSize));   // 【修正 0.185】実際にある分だけ
+      const { runs } = chain(e.start, miniFat);
+      let count = 0;
+      for (const r of runs) count += r[1];
+      const out = new Uint8Array(Math.min(e.size, count * miniSize));   // 【修正 0.185】実際にある分だけ
+      // 【変更 0.9371】続いている小さなセクタはまとめて写す (写す中身と、切れているかの見分けは 0.9371 までの 1 つずつと同じ)
       let p = 0;
-      for (const s of secs) {
+      for (const [s0, c] of runs) {
         if (p >= out.length) break;
-        const o = s * miniSize;
-        const n = Math.min(miniSize, out.length - p);
+        const o = s0 * miniSize, n = Math.min(c * miniSize, out.length - p);
         if (o + n > miniStream.length) shortNames.add(e.name);   // 【追加 0.3143】ミニストリームが途中で切れている
         out.set(miniStream.subarray(o, o + n), p);
-        p += miniSize;
+        p += c * miniSize;
       }
       return out;
     }
