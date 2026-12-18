@@ -10,7 +10,7 @@
 | gzip | RFC 1952 | src/common/archive.ts |
 | 7z | 7-Zip の 7zFormat.txt | rust/sevenz (zesven の WebAssembly) |
 | RAR | 公開の資料 (RAR 5.0 archive format) | libarchive (BSD-2-Clause) の WebAssembly |
-| ISO 9660・UDF | ECMA-119、ECMA-167、OSTA UDF 2.60 | src/common/disc-image.ts |
+| ISO 9660・UDF | ECMA-119、ECMA-167、OSTA UDF 2.60 | src/common/disc-image.ts (バイトをなめる所は 0.9381 から rust/kernels/src/disc.rs) |
 
 ## 確かさ
 

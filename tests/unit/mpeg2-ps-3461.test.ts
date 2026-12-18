@@ -1,7 +1,8 @@
 // 【追加 0.3461】MPEG-2 の動画の分け方 (formats/media/mpeg-ps) と、AC-3 の区切り・DVD の LPCM・形式の名前。
 // 復号 (libmpeg2 の wasm) と MP4 への作り直しは煙試験 (tests/regress/mpeg2-smoke.mjs。見本は ffmpeg で作る)
 import { describe, expect, test } from 'vitest';
-import { Ac3Framer, PsDemuxer, ac3Header, lpcmToF32 } from '../../src/app/formats/media/mpeg-ps';
+import { Ac3Framer, PsDemuxer, lpcmToF32 } from '../../src/app/formats/media/mpeg-ps';
+import { ac3Header } from './ref/mpeg-ps-ts';   // 【変更 0.9381】見出しの読みは rust/kernels に移した。凍結した TypeScript の版で決まりを確かめ、同じかは wasm-kernels-9381-mpeg が比べる
 import type { PsAudioKind, PsLpcm } from '../../src/app/formats/media/mpeg-ps';
 
 // MPEG-2 の包みの頭 (14 バイト、詰め物なし) と PES (MPEG-2 の見出し、PTS あり)

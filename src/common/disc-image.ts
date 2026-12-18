@@ -9,10 +9,14 @@
 // 中身は書庫のその範囲そのもの (圧縮が無い) なので、展開も写しもせず Blob.slice で渡す (イメージを丸ごと読まない。大きさの上限が要らない)。
 // libarchive の iso9660 の読み取りを使わないのは、イメージを丸ごと WebAssembly のメモリーに読む形になる (DVD・BD の 4〜50 GB は入らない) のと、
 // libarchive には UDF の読み取りが無い (3.8.11 の時点) ため。仕様書 (ECMA-119・ECMA-167・OSTA UDF 2.60) を読んで独自に書いた。画面に触らない。
+// 【変更 0.9381】バイトをなめる所 (ディレクトリレコード・Rock Ridge の区域・UDF の目次・File Entry・割り付け記述子・日時) は rust/kernels の disc.rs に移した
+// (0.9380 までの TypeScript を写したもの。前の版は tests/unit/ref/disc-image-ts.ts、同じ結果かは wasm-kernels-9381-disc が比べる)。読むこと・たどること・
+// パーティションの対応・名前の文字にすること・1 度だけ読む見出し (ボリューム記述子・アンカー) はここに残した。
 // =================================================================================================
 import { FormatError, UserError } from './errors';
 import { ignored } from './ignore';
 import { DISC_DIR_BYTES, DISC_READ_CHUNK, DISC_READ_CHUNKS, DISC_SUSP_BYTES } from './limits';
+import { takeF64, takeResult, withKernels } from './kernels';   // 【追加 0.9381】
 
 /** 目次の 1 件。name は名前が Unicode で書かれたもの (Joliet・UDF)、raw は文字コードの分からないバイト列 (ISO 9660 の基本の名前・Rock Ridge。区切りは /) */
 export interface DiscItem {
@@ -35,7 +39,6 @@ export type Reader = (off: number, len: number) => Promise<Uint8Array>;
 // リトルエンディアンの 2・4・8 バイトの数と、n バイトの ASCII の文字
 const le16 = (b: Uint8Array, o: number) => b[o] | (b[o + 1] << 8);
 const le32 = (b: Uint8Array, o: number) => (b[o] | (b[o + 1] << 8) | (b[o + 2] << 16) | (b[o + 3] << 24)) >>> 0;
-const le64 = (b: Uint8Array, o: number) => le32(b, o) + le32(b, o + 4) * 0x100000000;
 const ascii = (b: Uint8Array, o: number, n: number) => String.fromCharCode(...b.subarray(o, o + n));
 
 /** 【追加 0.4941】小さな読み (ICB・フォルダの目次・Rock Ridge の続き) を 64 KB の塊でまとめて読み、最近の塊 (DISC_READ_CHUNKS 個) を覚える読み手。
@@ -103,14 +106,6 @@ export async function discList(blob: Blob, limit: number): Promise<DiscList> {
 }
 
 // ---- ISO 9660 ------------------------------------------------------------------------------------------
-/** ディレクトリレコードの日時 (7 バイト。1900 年からの年・月・日・時・分・秒・GMT からの 15 分単位の差) */
-function isoDate(b: Uint8Array, o: number): number | undefined {
-  const y = 1900 + b[o], mo = b[o + 1], d = b[o + 2];
-  if (!mo || mo > 12 || !d || d > 31 || b[o] === 0) return undefined;
-  const tz = (b[o + 6] << 24) >> 24;
-  const ms = Date.UTC(y, mo - 1, d, b[o + 3], b[o + 4], b[o + 5]) - tz * 15 * 60000;
-  return Number.isFinite(ms) ? ms : undefined;
-}
 // 【変更 0.4961】読み手は 1 つを使い回す (名前ごとに作っていた。2 万件で 30 ms ほど。速さのレビュー 8 巡目 2 回目の R2)
 let utf16be: TextDecoder | null = null, latin1: TextDecoder | null = null;
 const ucs2 = (b: Uint8Array) => (utf16be ??= new TextDecoder('utf-16be')).decode(b.subarray(0, b.length & ~1));
@@ -125,50 +120,36 @@ function stripVersionBytes(b: Uint8Array): Uint8Array {
 }
 
 interface IsoRec { lba: number; size: number; flags: number; name: Uint8Array; su: Uint8Array; date?: number; dataOff: number }
-// ISO 9660 のディレクトリの区画から、ファイルとフォルダのレコードを読む
+// ISO 9660 のディレクトリの区画から、ファイルとフォルダのレコードを読む。【変更 0.9381】読むのは rust/kernels の iso_records (1 つに 9 個の数)
 function isoRecords(dir: Uint8Array, suSkip: number): IsoRec[] {
+  const v = withKernels((k, put) => { const d = put(dir); k.iso_records(d.ptr, d.len, suSkip); return takeF64(k); });
   const out: IsoRec[] = [];
-  let p = 0;
-  while (p < dir.length) {
-    const len = dir[p];
-    if (!len) { p = (Math.floor(p / SECTOR) + 1) * SECTOR; continue; }   // 区画の残りは 0 (レコードは区画をまたがない)
-    if (len < 34 || p + len > dir.length) break;
-    const nlen = dir[p + 32];
-    if (33 + nlen > len) break;
-    const lba = le32(dir, p + 2), ext = dir[p + 1];
-    const suAt = p + 33 + nlen + (nlen % 2 ? 0 : 1);
-    out.push({ lba, size: le32(dir, p + 10), flags: dir[p + 25], name: dir.subarray(p + 33, p + 33 + nlen), su: dir.subarray(Math.min(suAt + suSkip, p + len), p + len), date: isoDate(dir, p + 18), dataOff: (lba + ext) * SECTOR });
-    p += len;
+  for (let i = 0; i + 9 <= v.length; i += 9) {
+    out.push({ lba: v[i], size: v[i + 1], flags: v[i + 2], name: dir.subarray(v[i + 3], v[i + 3] + v[i + 4]), su: dir.subarray(v[i + 5], v[i + 5] + v[i + 6]),
+      date: Number.isNaN(v[i + 7]) ? undefined : v[i + 7], dataOff: v[i + 8] });
   }
   return out;
 }
 
 interface RrInfo { name: Uint8Array | null; relocated: boolean; child: number | null; link: boolean; zisofs: boolean; mtime?: number }
-/** Rock Ridge (SUSP) の項目を読む。CE (続き) は read で読みに行く (回数に上限) */
+/** Rock Ridge (SUSP) の項目を読む。CE (続き) は read で読みに行く (回数に上限)。【変更 0.9381】1 つの区域を読むのは rust/kernels の rr_area */
 async function rrInfo(su: Uint8Array, read: Reader): Promise<RrInfo> {
   const r: RrInfo = { name: null, relocated: false, child: null, link: false, zisofs: false };
   const parts: Uint8Array[] = [];
-  let area: Uint8Array | null = su, hops = 0;
+  let area: Uint8Array | null = su, hops = 0, named = false;
   while (area && hops++ < 16) {
-    let next: Uint8Array | null = null, p = 0;
-    while (p + 4 <= area.length) {
-      const sig = ascii(area, p, 2), len = area[p + 2];
-      if (len < 4 || p + len > area.length) break;
-      if (sig === 'NM' && len >= 5) { const fl = area[p + 4]; if (!(fl & 6)) parts.push(area.slice(p + 5, p + len)); }
-      else if (sig === 'CE' && len >= 28) {
-        const blk = le32(area, p + 4), off = le32(area, p + 12), n = le32(area, p + 20);
-        if (n > 0 && n <= DISC_SUSP_BYTES) next = await read(blk * SECTOR + off, n).catch(e => { ignored('続きが範囲の外なら、そこまでの名前を使う', e); return null; });
-      }
-      else if (sig === 'RE') r.relocated = true;
-      else if (sig === 'CL' && len >= 12) r.child = le32(area, p + 4);
-      else if (sig === 'SL') r.link = true;
-      else if (sig === 'ZF') r.zisofs = true;
-      else if (sig === 'ST') break;
-      p += len;
-    }
-    area = next;
+    const a = area;
+    const { v, name } = withKernels((k, put) => { const d = put(a); k.rr_area(d.ptr, d.len, DISC_SUSP_BYTES); return { name: takeResult(k), v: takeF64(k) }; });
+    const fl = v[0];
+    if (fl & 16) { named = true; parts.push(name); }
+    if (fl & 1) r.relocated = true;
+    if (fl & 2) r.link = true;
+    if (fl & 4) r.zisofs = true;
+    if (fl & 8) r.child = v[1];
+    // 続き (CE) は区域の中の最後の使えるもの
+    area = v[4] > 0 ? await read(v[2] * SECTOR + v[3], v[4]).catch(e => { ignored('続きが範囲の外なら、そこまでの名前を使う', e); return null; }) : null;
   }
-  if (parts.length) {
+  if (named) {
     const n = parts.reduce((a, b) => a + b.length, 0), u = new Uint8Array(n);
     let at = 0;
     for (const x of parts) { u.set(x, at); at += x.length; }
@@ -274,16 +255,6 @@ function tagOk(b: Uint8Array, o = 0): number | null {
   for (let i = 0; i < 16; i++) if (i !== 4) s += b[o + i];
   if ((s & 0xff) !== b[o + 4]) return null;
   return le16(b, o);
-}
-/** UDF の時刻 (12 バイト) */
-function udfTime(b: Uint8Array, o: number): number | undefined {
-  const tt = le16(b, o), y = le16(b, o + 2), mo = b[o + 4], d = b[o + 5];
-  if (!y || !mo || mo > 12 || !d || d > 31) return undefined;
-  let tz = tt & 0xfff;
-  if (tz & 0x800) tz -= 0x1000;
-  if (tz === -2047 || (tt >> 12) !== 1) tz = 0;
-  const ms = Date.UTC(y, mo - 1, d, b[o + 6], b[o + 7], b[o + 8], b[o + 9] * 10) - tz * 60000;
-  return Number.isFinite(ms) ? ms : undefined;
 }
 /** OSTA 圧縮 Unicode (先頭の 1 バイトが 8 = 1 バイトずつ、16 = UCS-2 の大きい方から) */
 function ostaName(b: Uint8Array): string {
@@ -451,15 +422,13 @@ async function udfList(read: Reader, size: number, limit: number): Promise<DiscL
       icb = await readIcb(u, part, lbn);
       data = await icbData(u, icb, Math.min(icb.size, DISC_DIR_BYTES), read);
     } catch (e) { console.warn('UDF のフォルダが読めません:', prefix || '(根)', e); out.broken++; return; }
-    let p = 0;
-    while (p + 38 <= data.length) {
-      if (tagOk(data, p) !== 257) { out.broken++; break; }
-      const ch = data[p + 18], lfi = data[p + 19], liu = le16(data, p + 36);
-      const cpart = le16(data, p + 20 + 8), clbn = le32(data, p + 20 + 4);
-      const nameB = data.subarray(p + 38 + liu, p + 38 + liu + lfi);
-      p += (38 + liu + lfi + 3) & ~3;
-      if (ch & 0x0C) continue;   // 消したもの (4)・親 (8)
-      const name = ostaName(nameB).replaceAll('/', '_');
+    // 【変更 0.9381】目次 (File Identifier Descriptor の並び) をなめるのは rust/kernels の udf_fids (消したもの・親は飛ばしてある)
+    const fd = data;
+    const { cnt, v } = withKernels((k, put) => { const d = put(fd); const c = k.udf_fids(d.ptr, d.len) >>> 0; return { cnt: c, v: takeF64(k) }; });
+    if (cnt & 1) out.broken++;   // 札が違う所で止めた (止めた所より前の分は読む)
+    for (let i = 0; i + 5 <= v.length; i += 5) {
+      const cpart = v[i + 1], clbn = v[i + 2];
+      const name = ostaName(data.subarray(v[i + 3], v[i + 3] + v[i + 4])).replaceAll('/', '_');
       if (!name) continue;
       const path = prefix ? prefix + '/' + name : name;
       if (out.items.length >= limit) { out.omitted++; continue; }
@@ -489,38 +458,32 @@ async function udfList(read: Reader, size: number, limit: number): Promise<DiscL
   return out;
 }
 
-/** File Entry (261)・Extended File Entry (266) を読む。間接 (259) は先へたどる */
+/** File Entry (261)・Extended File Entry (266) を読む。間接 (259) は先へたどる。【変更 0.9381】1 ブロックを読むのは rust/kernels の udf_icb */
 async function readIcb(u: Udf, part: number, lbn: number): Promise<Icb> {
   for (let hop = 0; hop < 8; hop++) {
-    const b = await u.readBlock(part, lbn), t = tagOk(b);
-    if (t === 259) { part = le16(b, 36 + 8); lbn = le32(b, 36 + 4); continue; }
-    if (t !== 261 && t !== 266) throw new FormatError('UDF のファイルの記述子 (札 ' + t + ') ではありません。');
-    const ext = t === 266;
-    const fileType = b[16 + 11], flags = le16(b, 16 + 18), adType = flags & 7;
-    const lea = le32(b, ext ? 208 : 168), lad = le32(b, ext ? 212 : 172), at = (ext ? 216 : 176) + lea;
-    if (at + lad > b.length) throw new FormatError('UDF のファイルの記述子が壊れています。');
-    const size = le64(b, 56), mtime = udfTime(b, ext ? 92 : 84);
-    const area = b.subarray(at, at + lad);
+    const b = await u.readBlock(part, lbn);
+    const { st, v } = withKernels((k, put) => { const d = put(b); const r = k.udf_icb(d.ptr, d.len); return { st: r, v: takeF64(k) }; });
+    if (st === 1) throw new FormatError('UDF のファイルの記述子 (札 ' + (v[0] < 0 ? null : v[0]) + ') ではありません。');
+    if (st !== 0) throw new FormatError('UDF のファイルの記述子が壊れています。');
+    if (v[0] === 259) { part = v[1]; lbn = v[2]; continue; }
+    const fileType = v[1], size = v[2], mtime = Number.isNaN(v[3]) ? undefined : v[3], adType = v[4];
+    const area = b.subarray(v[5], v[5] + v[6]);
     if (adType === 3) return { fileType, size, mtime, ads: [], inline: area.slice(), partRef: part };
     return { fileType, size, mtime, ads: await allocs(u, area, adType, part), inline: null, partRef: part };
   }
   throw new FormatError('UDF の間接の記述子が続きすぎます。');
 }
-/** 割り付け記述子 (short_ad 8 バイト・long_ad 16 バイト) を読む。種類 3 は続き (AED、札 258) */
+/** 割り付け記述子 (short_ad 8 バイト・long_ad 16 バイト) を読む。種類 3 は続き (AED、札 258)。【変更 0.9381】1 区域を読むのは rust/kernels の udf_ads */
 async function allocs(u: Udf, area: Uint8Array, adType: number, part: number): Promise<Ad[]> {
   const out: Ad[] = [];
   let hops = 0;
   for (;;) {
-    const sz = adType === 0 ? 8 : adType === 1 ? 16 : 0;
-    if (!sz) throw new FormatError('UDF の割り付け記述子の種類 ' + adType + ' は未対応です。');
-    let next: Ad | null = null;
-    for (let p = 0; p + sz <= area.length; p += sz) {
-      const raw = le32(area, p), len = raw & 0x3FFFFFFF, type = raw >>> 30;
-      if (!len) break;
-      const a: Ad = adType === 0 ? { part, lbn: le32(area, p + 4), len, type } : { part: le16(area, p + 8), lbn: le32(area, p + 4), len, type };
-      if (type === 3) { next = a; break; }
-      out.push(a);
-    }
+    const a = area;
+    const { r, v } = withKernels((k, put) => { const d = put(a); const n = k.udf_ads(d.ptr, d.len, adType, part) >>> 0; return { r: n, v: takeF64(k) }; });
+    if (r === 0xFFFFFFFF) throw new FormatError('UDF の割り付け記述子の種類 ' + adType + ' は未対応です。');
+    const n = r >>> 1;
+    for (let i = 0; i < n; i++) out.push({ part: v[4 * i], lbn: v[4 * i + 1], len: v[4 * i + 2], type: v[4 * i + 3] });
+    const next: Ad | null = r & 1 ? { part: v[4 * n], lbn: v[4 * n + 1], len: v[4 * n + 2], type: v[4 * n + 3] } : null;
     if (!next || hops++ > 1024) break;
     const b = await u.readBlock(next.part, next.lbn);
     if (tagOk(b) !== 258) break;
