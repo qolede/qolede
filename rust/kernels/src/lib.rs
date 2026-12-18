@@ -65,6 +65,7 @@ mod fbx;   // 【追加 0.9801】FBX の形の多角形を材質ごとの三角�
 mod gltf;   // 【追加 0.9801】glTF の accessor の読み・帯と扇・線
 mod pts_view;   // 【追加 0.9811】点群の画面の操作 (描く点の選び・断面の帯・格子・切り出し・選ぶ点・LAS と CSV の書き出し)
 mod office_crypt;   // 【追加 0.9821】Office の暗号 (MD5・SHA-1・RC4・XOR 難読化・Blowfish CFB)
+mod xls;    // 【追加 0.9822】Excel 97-2003 のシートのセルの値を並べる
 
 pub(crate) static mut RESULT: Vec<u8> = Vec::new();   // 計算の結果を JS に渡す置き場。result_ptr・result_len で読み、result_clear で放す (呼ぶのは 1 つずつなので 1 つで足りる)
 pub(crate) static mut CONSUMED: usize = 0;   // 展開で使った入力のバイト数 (inflate_raw などが置き、consumed() で読む)
