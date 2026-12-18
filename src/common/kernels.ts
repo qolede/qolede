@@ -140,6 +140,10 @@ export interface KernelsExports {
   // 【追加 0.9031】EPUB の XML の読み (epub.rs。目録・目次の要素の木と、本文で探す章の文字)
   epub_tree(data: number, len: number): number;
   epub_text(data: number, len: number): number;
+  // 【追加 0.9311】写真地図の重ねの GeoTIFF の座標のタグ (切れ端を渡し、足りなければ位置と長さが返る)・位置と座標系・ワールドファイル (geo_photo.rs)
+  geo_tiff_tags(data: number, len: number, size: number): number;
+  geo_tiff_info(data: number, len: number): number;
+  geo_world_file(data: number, len: number): number;
 }
 
 let mod: WebAssembly.Module | null = null;
