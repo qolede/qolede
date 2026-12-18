@@ -131,7 +131,8 @@ export const ShpReader = {
       const len = dv.getInt32(off + 4, false) * 2;   // 中身の長さ (バイト)
       const c = off + 8;
       if (len < 4 || c + len > buffer.byteLength) {
-        ParseWarn.skip('記録 ' + (idx + 1), new Error(len < 4 ? '長さが不正' : 'ファイルの終わりで切れている'));
+        if (len < 4) ParseWarn.skip('記録 ' + (idx + 1), new Error('長さが不正'));
+        else ParseWarn.cut('記録 ' + (idx + 1), new Error('ファイルの終わりで切れている'));
         break;
       }
       const i = idx++;

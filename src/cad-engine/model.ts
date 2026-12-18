@@ -55,6 +55,8 @@ export const ParseWarn = {
       ParseWarn.samples.push(where + ': ' + msg);
     }
   },
+  /** 【追加 0.8751】ファイルが途中で切れていて、読めた所までを図面にしたと知らせる (状態の欄に「途中で切れている」。0.8741 までは DCZ・DGN・SHP・DWF で知らせの文だけだった) */
+  cut(where: string, err: unknown) { ParseWarn.truncated = true; ParseWarn.skip(where, err); },
   snapshot() { return { count: ParseWarn.count, samples: ParseWarn.samples.slice(), solids: ParseWarn.solids, proxies: ParseWarn.proxies, shapes: ParseWarn.shapes, xrefs: ParseWarn.xrefs.slice(), truncated: ParseWarn.truncated, kinds: { ...ParseWarn.kinds } }; }
 };
 // 【追加 0.1772】読み取りの進み具合 (0〜1)。Worker が sink に本体へ送る口を入れる (cad-engine/worker)。読み取り部は区切りのよい所で

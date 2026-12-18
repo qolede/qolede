@@ -263,7 +263,7 @@ class Archive {
     }
     const got = await ZipReader.extractPrefix(this.buffer, e, W2D_EXPANDED_BYTES);
     if (!got.length) throw new FormatError('ZIP 書庫が途中で切れていて展開できません (' + name + ')。');
-    ParseWarn.skip('DWF ' + name, new Error('ファイルの後ろが欠けているので、残っていた所 (' + got.length.toLocaleString('ja-JP') + ' バイト) までの図形を出しました'));
+    ParseWarn.cut('DWF ' + name, new Error('ファイルの後ろが欠けているので、残っていた所 (' + got.length.toLocaleString('ja-JP') + ' バイト) までの図形を出しました'));
     return got;
   }
   names() { return Array.from(this.map.keys()); }
