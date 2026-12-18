@@ -153,6 +153,8 @@ export interface KernelsExports {
   // 【追加 0.9371】一太郎の本文の流れの字句 (jtd.rs)
   jtd_parse(data: number, len: number, scan: number): number;
   jtd_fragments(data: number, len: number): number;
+  // 【追加 0.9391】ZIP の Deflate の展開 (zip_inflate.rs)。0 = できた、1 = 壊れている、2 = limit に届いた (先頭の limit バイト)
+  zip_inflate(data: number, len: number, hint: number, limit: number): number;
 }
 
 let mod: WebAssembly.Module | null = null;

@@ -5,6 +5,7 @@ import { sjisStrict, textDecoder, utf8LooksLikeSjisKana } from './text-encoding'
 import type { AesInfo } from './zip-crypto';
 import { inflate64 } from './inflate64';   // 【追加 0.1118】
 import { crc32 } from './crc32';   // 【追加 0.1514】
+import { withKernels } from './kernels';   // 【追加 0.9391】Deflate の展開
 // =================================================================================================
 // 【追加 0.441】ZIP 書庫の読み取り (中央ディレクトリの一覧・ZIP64・範囲の確かめ・展開)。
 // 0.440 までは CAD の SxfZipReader (cad-engine/07-sxf-zip.ts) の中にあり、Office (OOXML の器) もそれを使っていた。
@@ -12,9 +13,9 @@ import { crc32 } from './crc32';   // 【追加 0.1514】
 // SFZ・P2Z の中のどのファイルを SFC・P21 として読むかは、今までどおり SxfZipReader の役目。
 // ほかの分野 (app・office-core・cad-engine) を import しない (tools/deps-check.mjs で見張る)。
 //
-// 展開は DecompressionStream('deflate-raw') に任せる。TIFF の Deflate で
-// すでに使っている仕組みで、ワーカーの中でも使える。自前の inflate は
-// 持たない (同じものを 2 つ抱えないため)。
+// 【変更 0.9391】Deflate は rust/kernels の zip_inflate (libdeflate と同じ作り、壊れの見分けは zlib と同じ) だけで展開する
+// (作者の依頼「ZIP の展開も Rust/WebAssembly に移す」2026-12-18)。0.9390 までは DecompressionStream('deflate-raw') に任せていた。
+// 展開の直しは Rust の 1 か所 (rust/kernels/src/zip_inflate.rs) で済む。Deflate64 はまだ common/inflate64 (TS)。
 // =================================================================================================
 /** ZIP の中央ディレクトリの 1 件 (【追加 0.309】型) */
 export interface ZipEntry { name: string; method: number; cSize: number; uSize: number; lho: number; encrypted: boolean; crc?: number; mtime?: number;
@@ -331,65 +332,55 @@ export class ZipReader {
       throw new UserError('未対応の ZIP 圧縮方式です (method=' + method + ')。' +
         '対応しているのは 無圧縮・Deflate・Deflate64 です。');   // 【変更 0.1118】Deflate64
     }
-    if (typeof DecompressionStream === 'undefined') {
-      throw new UserError('この環境では ZIP 圧縮された SXF を展開できません。');
-    }
-    const ds = new DecompressionStream('deflate-raw');
-    const w = ds.writable.getWriter();
-    w.write(raw as Uint8Array<ArrayBuffer>).catch(() => {}); w.close().catch(() => {});
-    const chunks: Uint8Array[] = [];
-    let len = 0;
-    const r = ds.readable.getReader();
-    // 【修正 0.185】書庫に書かれた大きさ (無ければ 512 MB、最大 1 GB) を超えて展開しない。
-    // 0.184 は展開した量を見ておらず、小さな書庫が何 GB にも膨らむ「圧縮爆弾」で落ちた。
+    // 【追加 0.9391】Deflate は rust/kernels の zip_inflate だけで展開する (0.9390 までの DecompressionStream の道は消した。凍結は tests/unit/ref/zip-inflate-ts.ts)
+    return ZipReader._inflateKernels(raw, entry, want, maxBytes);
+  }
+  /**
+   * 【追加 0.9391】Deflate を rust/kernels の zip_inflate (libdeflate と同じ作り。壊れの見分けは zlib と同じ) で展開する。
+   * 上限・大きさの記録・CRC の確かめと誤りの文は 0.9390 までの DecompressionStream の道 (凍結 tests/unit/ref/zip-inflate-ts.ts) と同じ。
+   * 部品は本体と、本体が部品を渡す Worker (CAD・TIFF) で使える。部品の中で止まった (メモリーが足りないなど) ときは展開できない知らせ
+   */
+  static _inflateKernels(raw: Uint8Array, entry: ZipEntry, want: number, maxBytes: number): Uint8Array {
     let limit = Math.min(entry.uSize > 0 ? entry.uSize : ZIP_UNKNOWN_SIZE_BYTES, ZIP_EXPAND_BYTES);
-    if (maxBytes > 0) limit = Math.min(limit, maxBytes + 1);   // 【追加 0.439】1 バイト多く読めたら超えている
-    // 【変更 0.650】全体を取り出すときは上限より 1 バイト多く読み、流れの終わりまで確かめる。0.640 までは記録の大きさに届いた所で止めて、
-    // 残りを読まずに正しいものとして返していた (記録を 3 と偽った ABCDE が ABC になった。0.642 のレビューの X01)
+    if (maxBytes > 0) limit = Math.min(limit, maxBytes + 1);
     const whole = !(want > 0);
     const cap = whole ? limit + 1 : Math.min(want, limit);
-    // 【変更 0.212】書庫に書かれた大きさが分かるときは、その大きさの配列へ直接書く。0.211 までは
-    // 断片を集めてから 1 本に写したので、展開している間は中身の約 2 倍を持っていた。
-    let out: Uint8Array | null = null;
-    // 【変更 0.216】先に確保するのは、圧縮した大きさから有り得る分 (Deflate は 1 バイトが最大で約 1,032 バイト)
-    // まで。書庫に書かれた大きさは偽れるので、0.215 までは中身 1 KB でも「1 GB」とあれば 1 GB を確保した
-    // (コードレビュー_0213 の N5)。足りなくなったら断片を集める方式に移る。
-    if (!(want > 0) && entry.uSize > 0) {
-      // 【変更 0.217】基準は確かめた実際の圧縮データの量 (raw.length) にし、さらに 64 MB を上限にする
-      // (外部のコードレビュー_0216 の R1)。大きな中身は、足りなくなったところで断片を集める方式に移る。
-      const first = Math.min(cap, raw.length * 1032 + 1024, ZIP_FIRST_ALLOC_BYTES);
-      try { out = new Uint8Array(first); } catch { out = null; }
+    // 先に取る器: 書庫に書かれた大きさ。ただし圧縮したデータの量から有り得る分と 64 MB まで (偽の大きさで大きく取らない。0.216・0.217 と同じ)
+    const hint = entry.uSize > 0 ? Math.min(cap, raw.length * 1032 + 1024, ZIP_FIRST_ALLOC_BYTES) : 0;
+    // 0.9390 までの内蔵の展開は、渡したデータを終わりまで展開してから読ませていた (先頭だけ読むときも、cap の先の壊れで誤りになった)。
+    // 同じ結果にするため、部品も終わりまで展開する (上限は展開の上限 ZIP_EXPAND_BYTES の 1 バイト先まで)。
+    // 入力が途中で終わる・流れの後ろに余分なバイトがあるのは、内蔵の展開では流れを閉じたときの誤りなので、cap まで読めていれば誤りにしない
+    let r: { st: number; out: Uint8Array; used: number };
+    try {
+      r = withKernels((k, put) => {
+        const p = put(raw);
+        const st = k.zip_inflate(p.ptr, p.len, hint, ZIP_EXPAND_BYTES + 1);
+        const used = k.consumed() >>> 0;
+        let out = new Uint8Array(0);
+        if (st === 1) k.result_clear();
+        else {
+          const ptr = k.result_ptr() >>> 0, n = Math.min(k.result_len() >>> 0, cap);
+          out = new Uint8Array(n);
+          out.set(new Uint8Array(k.memory.buffer, ptr, n));
+          k.result_clear();
+        }
+        return { st, out, used };
+      });
+    } catch (e) {
+      throw new UserError('ZIP 書庫の中身を展開できませんでした。メモリーが足りないかもしれません (' + entry.name + ')。', { cause: e });
     }
-    for (;;) {
-      // 【修正 0.948】圧縮データが壊れている・途中で切れているときの展開の失敗 (TypeError) は、ファイルが壊れている知らせにする。
-      // 0.946 までは拾わずに「ビューワの不具合かもしれません」と出た (0.848 のレビューの D7 の 2 は TIFF だけを直していた)
-      let s: ReadableStreamReadResult<Uint8Array>;
-      try { s = await r.read(); } catch (e) {
-        throw new FormatError('ZIP 書庫の中身が壊れているか、途中で切れていて展開できません (' + entry.name + ')。', { cause: e });
-      }
-      if (s.done) break;
-      const v = s.value;
-      const k = Math.min(v.length, cap - len);
-      const part = k === v.length ? v : v.subarray(0, k);
-      if (out && len + k > out.length) { chunks.push(out.subarray(0, len)); out = null; }   // 【追加 0.216】
-      if (out) out.set(part, len); else chunks.push(part);
-      len += k;
-      if (len >= cap) { try { await r.cancel(); } catch {} break; }
-    }
-    if (maxBytes > 0 && whole && len > maxBytes) throw ZipReader._tooLarge(entry);   // 【追加 0.439】
-    if (whole && len > limit) {
+    const broken = () => new FormatError('ZIP 書庫の中身が壊れているか、途中で切れていて展開できません (' + entry.name + ')。');
+    if (r.st === 1) throw broken();
+    const res = r.out, len = res.length;
+    if (len < cap && (r.st === 3 || (r.st === 0 && r.used < raw.length))) throw broken();
+    if (!whole) return res;
+    if (maxBytes > 0 && len > maxBytes) throw ZipReader._tooLarge(entry);
+    if (len > limit) {
       if (entry.uSize > 0 && entry.uSize <= ZIP_EXPAND_BYTES) throw new FormatError('ZIP 書庫の中身の大きさが記録と合いません (' + entry.name + ')。');
-      throw ZipReader._tooLarge(entry);   // 【追加 0.650】展開の上限を超えたものは、切らずに断る
+      throw ZipReader._tooLarge(entry);
     }
-    if (whole && entry.uSize > 0 && len !== entry.uSize) throw new FormatError('ZIP 書庫の中身の大きさが記録と合いません (' + entry.name + ')。');   // 【追加 0.650】短いもの
-    let res: Uint8Array;
-    if (out) res = len === out.length ? out : out.slice(0, len);
-    else {
-      res = new Uint8Array(len);
-      let off = 0;
-      for (const c of chunks) { res.set(c, off); off += c.length; }
-    }
-    if (whole) ZipReader._checkCrc(res, entry);   // 【追加 0.650】
+    if (entry.uSize > 0 && len !== entry.uSize) throw new FormatError('ZIP 書庫の中身の大きさが記録と合いません (' + entry.name + ')。');
+    ZipReader._checkCrc(res, entry);
     return res;
   }
   // 【追加 0.1118】合言葉が違うときの例外 (呼び出し側は badPassword で見分ける)
