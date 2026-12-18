@@ -239,6 +239,12 @@ export interface KernelsExports {
   // 【追加 0.9461】PDF の簡易な確かめの文字探し (pdf_facts.rs。formats/pdf/pdf-facts-scan)
   pdf_facts(data: number, len: number, check: number): number;
   pdf_page_size(data: number, len: number): number;   // 【追加 0.9462】1 ページ目の大きさ
+  // 【追加 0.9471】写真の Exif の読み (exif.rs。呼ぶ所は common/exif-kernels.ts)
+  exif_read(data: number, len: number, kind: number): number;
+  exif_finish(data: number, len: number): number;
+  exif_raw(data: number, len: number): number;
+  exif_date(data: number, len: number): number;
+  exif_orient(data: number, len: number): number;
 }
 
 let mod: WebAssembly.Module | null = null;

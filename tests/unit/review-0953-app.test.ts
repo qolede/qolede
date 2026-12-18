@@ -84,9 +84,21 @@ describe('M-2 XML の木の検索: 「名前」は要素名と属性の名前、
 
 describe('M-5 EXIF: GPS の測地系を出す', () => {
   test('TOKYO', () => {
-    const out: Record<string, any> = {};
-    Exif._formatGps({ 'GPS緯度': [35, 0, 0], 'GPS経度': [139, 0, 0], 'GPS測地系': 'TOKYO' }, out);
+    // 【変更 0.9471】GPS の文字は rust/kernels の exif.rs (Exif._formatGps は移した)。GPS の IFD に緯度・経度・測地系を書いた TIFF を読む
+    const b: number[] = [0x49, 0x49, 42, 0, 8, 0, 0, 0];
+    const u16 = (v: number) => b.push(v & 255, v >> 8), u32 = (v: number) => b.push(v & 255, v >> 8 & 255, v >> 16 & 255, v >>> 24);
+    u16(1); u16(0x8825); u16(4); u32(1); u32(26); u32(0);   // IFD0: GPS の IFD は 26
+    u16(3);
+    u16(0x0002); u16(5); u32(3); u32(68);
+    u16(0x0004); u16(5); u32(3); u32(92);
+    u16(0x0012); u16(2); u32(6); u32(116);
+    u32(0);
+    for (const v of [35, 0, 0, 139, 0, 0]) { u32(v); u32(1); }
+    b.push(...[...'TOKYO'].map(c => c.charCodeAt(0)), 0);
+    const out = Exif.fromTiff(Uint8Array.from(b).buffer)!;
     expect(out['GPS測地系']).toBe('TOKYO');
+    expect(out['GPS緯度']).toBe('N 35°');
+    expect(out['GPS経度']).toBe('E 139°');
   });
 });
 
