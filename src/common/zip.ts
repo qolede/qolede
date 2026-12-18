@@ -6,6 +6,7 @@ import type { AesInfo } from './zip-crypto';
 import { inflate64 } from './inflate64';   // 【追加 0.1118】
 import { crc32 } from './crc32';   // 【追加 0.1514】
 import { withKernels } from './kernels';   // 【追加 0.9401】Deflate の展開
+import { ignored } from './ignore';   // 【追加 0.9591】
 // =================================================================================================
 // 【追加 0.441】ZIP 書庫の読み取り (中央ディレクトリの一覧・ZIP64・範囲の確かめ・展開)。
 // 0.440 までは CAD の SxfZipReader (cad-engine/07-sxf-zip.ts) の中にあり、Office (OOXML の器) もそれを使っていた。
@@ -22,7 +23,9 @@ export interface ZipEntry { name: string; method: number; cSize: number; uSize: 
   /** 【追加 0.1118】WinZip の AES (方式 99) のときの拡張フィールド 0x9901 の中身 */
   aes?: AesInfo | null;
   /** 【追加 0.1118】暗号化した中身を解く合言葉 (利用者が入れたもの。呼ぶ側が付ける。保存しない) */
-  password?: string; }   // crc: 【追加 0.650】中央ディレクトリの CRC-32。mtime: 【追加 0.692】中身の更新日時 (ミリ秒。読めなければ無し)
+  password?: string;
+  /** 【追加 0.9591】書庫の終わりで切れた中身 (salvageEntries の withPartial)。extract では読めず、extractPrefix で頭から読めた所までを取る */
+  partial?: boolean; }   // crc: 【追加 0.650】中央ディレクトリの CRC-32。mtime: 【追加 0.692】中身の更新日時 (ミリ秒。読めなければ無し)
 // 【追加 0.692】CP437 (ZIP の決まりで、UTF-8 の印の無い名前の既定の文字コード) の 0x80〜0xFF
 const CP437_HI = 'ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜ¢£¥₧ƒáíóúñÑªº¿⌐¬½¼¡«»░▒▓│┤╡╢╖╕╣║╗╝╜╛┐└┴┬├─┼╞╟╚╔╩╦╠═╬╧╨╤╥╙╘╒╓╫╪┘┌█▄▌▐▀αßΓπΣσµτΦΘΩδ∞φε∩≡±≥≤⌠⌡÷≈°∙·√ⁿ²■ ';
 export function cp437(b: Uint8Array) {
@@ -124,12 +127,13 @@ export class ZipReader {
   // 拾えた一覧には cut を付ける (使う側が「後ろが欠けている」と知らせる)
   // 終端レコードのある書庫・頭がローカルヘッダーでないものは空の一覧を返す。拾うのは、使う側が頼んだときだけ (Office の文書の組み直し、
   // office-core/cut-zip)。listEntries は今までどおり断る (成果品の書庫・SFZ などを、欠けたまま黙って開かないため)
-  static salvageEntries(buffer: ArrayBuffer): ZipEntryList {
+  // 【追加 0.9591】withPartial のときは、中身が書庫の終わりで切れた最後の 1 件も partial を付けて入れる (読めた所までを extractPrefix で取る。DWF の W2D)
+  static salvageEntries(buffer: ArrayBuffer, withPartial = false): ZipEntryList {
     const u8 = new Uint8Array(buffer);
     if (ZipReader._findEocd(u8) >= 0) return [];
-    return ZipReader._salvageLocal(u8, new DataView(buffer));
+    return ZipReader._salvageLocal(u8, new DataView(buffer), withPartial);
   }
-  static _salvageLocal(u8: Uint8Array, dv: DataView): ZipEntryList {
+  static _salvageLocal(u8: Uint8Array, dv: DataView, withPartial = false): ZipEntryList {
     const out: ZipEntryList = [];
     const raws: { bytes: Uint8Array; utf8: boolean; uni: string | null }[] = [];
     let p = 0;
@@ -139,7 +143,7 @@ export class ZipReader {
       const nameLen = dv.getUint16(p + 26, true), extraLen = dv.getUint16(p + 28, true);
       const data = p + 30 + nameLen + extraLen;
       if (data > u8.length) break;
-      let next: number;
+      let next: number, partial = false;
       if (flags & 0x8) {
         let q = data, hit = -1;
         while (q + 16 <= u8.length) {
@@ -148,12 +152,17 @@ export class ZipReader {
           if (u8[q + 1] === 0x4B && u8[q + 2] === 0x07 && u8[q + 3] === 0x08 && dv.getUint32(q + 8, true) === q - data) { hit = q; break; }
           q++;
         }
-        if (hit < 0) break;
-        cSize = hit - data; crc = dv.getUint32(hit + 4, true); uSize = dv.getUint32(hit + 12, true); next = hit + 16;
+        if (hit < 0) {
+          if (!withPartial) break;
+          partial = true; cSize = u8.length - data; uSize = 0; next = u8.length;
+        } else { cSize = hit - data; crc = dv.getUint32(hit + 4, true); uSize = dv.getUint32(hit + 12, true); next = hit + 16; }
       } else {
         if (cSize === 0xFFFFFFFF || uSize === 0xFFFFFFFF) break;
         next = data + cSize;
-        if (next > u8.length) break;
+        if (next > u8.length) {
+          if (!withPartial) break;
+          partial = true; cSize = u8.length - data; next = u8.length;
+        }
       }
       const nameBytes = u8.subarray(p + 30, p + 30 + nameLen);
       const extra = { at: p + 30 + nameLen, len: extraLen };
@@ -161,8 +170,9 @@ export class ZipReader {
       const mtime = ZipReader._mtime(dv, dv.getUint16(p + 10, true), dv.getUint16(p + 12, true), extra.at, extra.len);
       const encrypted = (flags & 0x1) !== 0;
       const aes = encrypted && method === 99 ? aesInfoOf(u8.subarray(extra.at, extra.at + extra.len)) : null;
-      out.push({ name: '', method, cSize, uSize, lho: p, encrypted, crc, mtime, ...(aes ? { aes } : {}) });
+      out.push({ name: '', method, cSize, uSize, lho: p, encrypted, crc, mtime, ...(aes ? { aes } : {}), ...(partial ? { partial } : {}) });
       p = next;
+      if (partial) break;
     }
     ZipReader._nameAll(raws, out);
     if (out.length) out.cut = true;
@@ -382,6 +392,39 @@ export class ZipReader {
     if (entry.uSize > 0 && len !== entry.uSize) throw new FormatError('ZIP 書庫の中身の大きさが記録と合いません (' + entry.name + ')。');
     ZipReader._checkCrc(res, entry);
     return res;
+  }
+  /** 【追加 0.9591】中身が壊れている・切れているときに、頭から展開できた所までを返す (大きさ・CRC は確かめない。maxBytes まで)。
+   *  無圧縮と Deflate だけ。暗号化したものは断る。使う側は「壊れていて読めた所まで」と知らせる (DWF の W2D: 途中で止まっても前の図形は正しい) */
+  static async extractPrefix(buffer: ArrayBuffer, entry: ZipEntry, maxBytes: number): Promise<Uint8Array> {
+    if (entry.encrypted) throw new UserError('暗号化された ZIP 書庫は開けません。');
+    const dv = new DataView(buffer), u8 = new Uint8Array(buffer);
+    if (!(Number.isSafeInteger(entry.lho) && Number.isSafeInteger(entry.cSize) && entry.lho >= 0 && entry.cSize >= 0) ||
+      entry.lho + 30 > u8.length || dv.getUint32(entry.lho, true) !== 0x04034b50) return new Uint8Array(0);
+    const start = entry.lho + 30 + dv.getUint16(entry.lho + 26, true) + dv.getUint16(entry.lho + 28, true);
+    if (start > u8.length) return new Uint8Array(0);
+    const raw = u8.subarray(start, Math.min(u8.length, start + entry.cSize));
+    if (entry.method === 0) return raw.slice(0, Math.min(raw.length, maxBytes));
+    if (entry.method !== 8 || typeof DecompressionStream === 'undefined') return new Uint8Array(0);
+    const ds = new DecompressionStream('deflate-raw');
+    const w = ds.writable.getWriter();
+    const quiet = (e: unknown) => ignored('書き込み側の失敗は読み側で分かる (壊れた所で止める)', e);
+    w.write(raw as Uint8Array<ArrayBuffer>).catch(quiet); w.close().catch(quiet);
+    const r = ds.readable.getReader();
+    const chunks: Uint8Array[] = [];
+    let len = 0;
+    for (;;) {
+      let s: ReadableStreamReadResult<Uint8Array>;
+      try { s = await r.read(); } catch { break; }   // 壊れた所・切れた所で止める (そこまでの分は返す)
+      if (s.done) break;
+      const k = Math.min(s.value.length, maxBytes - len);
+      chunks.push(k === s.value.length ? s.value : s.value.subarray(0, k));
+      len += k;
+      if (len >= maxBytes) { try { await r.cancel(); } catch { /* 止めるだけ */ } break; }
+    }
+    const out = new Uint8Array(len);
+    let off = 0;
+    for (const c of chunks) { out.set(c, off); off += c.length; }
+    return out;
   }
   // 【追加 0.1118】合言葉が違うときの例外 (呼び出し側は badPassword で見分ける)
   static _badPassword(entry: ZipEntry) {
