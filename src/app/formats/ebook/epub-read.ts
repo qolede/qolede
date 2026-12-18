@@ -7,6 +7,8 @@
 //   ・著作権保護 (DRM) のかかったもの (META-INF/encryption.xml に書体の難読化でない暗号があるもの・rights.xml のあるもの) は開かず、
 //     理由を出す。書体の難読化 (IDPF・Adobe) だけのものは開き、その書体は使わない (文字は別の書体で出る)。
 //   ・XML の解析は DOMParser の text/xml 系だけ (解析した木は DOM に入れない。値を読むだけ)。
+//     【変更 0.9031】目録・目次・表紙を探す章・本文で探す文字は、まず rust/kernels (epub.rs、formats/ebook/epub-xml) で読む。
+//     部品が読まない形 (壊れた XML・&nbsp; などの実体参照・DOCTYPE の内部サブセットなど) は前のとおり DOMParser で読む。
 //   ・ファイルの中の名前 (パス) は、書庫の中の名前に解決する。外 (http: など・書庫の根より上) を指すものは使わない。
 // =================================================================================================
 import { ZipReader } from '../../../common/zip';
@@ -15,6 +17,12 @@ import type { ZipEntry } from '../../../common/zip';
 import { FormatError, UserError } from '../../../common/errors';
 import { EPUB_PART_BYTES, EPUB_TOC_DEPTH, EPUB_TOC_ENTRIES, EPUB_VIEWPORT_PX } from '../../../common/limits';
 import { xmlParserError } from '../../../common/xml-error';   // 【追加 0.1931】parsererror の見分けを 1 つに (36 回目のレビュー RF1)
+import { kernelEpubText, kernelXmlTree } from './epub-xml';   // 【追加 0.9031】
+import type { XmlDoc, XmlEl } from './epub-xml';
+
+// 【追加 0.9031】読みの関数が受け取る要素・文書。DOM の Element・Document か、部品で読んだ XmlEl・XmlDoc (同じ所だけを持つ)
+type XElement = Element | XmlEl;
+type XDocument = Document | XmlDoc;
 
 interface EpubItem { id: string; path: string; type: string; props: string[]; fallback: string }
 interface EpubSpineItem { idref: string; path: string; type: string; linear: boolean; fixed: boolean; props: string[] }
@@ -32,30 +40,35 @@ const NS_OPS = 'http://www.idpf.org/2007/ops';
 const FONT_OBFUSCATION = ['http://www.idpf.org/2008/embedding', 'http://ns.adobe.com/pdf/enc#RC'];
 
 /** 子孫の要素を名前 (名前空間の接頭辞を除いた名前) で集める。名前空間を書き忘れた EPUB も読めるように */
-export function elementsNamed(root: Document | Element, local: string): Element[] {
-  const out: Element[] = [];
-  const all = root.getElementsByTagName('*');
+export function elementsNamed(root: Document | Element, local: string): Element[];
+export function elementsNamed(root: XmlDoc | XmlEl, local: string): XmlEl[];
+export function elementsNamed(root: XDocument | XElement, local: string): XElement[];
+export function elementsNamed(root: XDocument | XElement, local: string): XElement[] {
+  const out: XElement[] = [];
+  const all: ArrayLike<XElement> = root.getElementsByTagName('*');
   for (let i = 0; i < all.length; i++) {
     const e = all[i];
     if ((e.localName || e.nodeName.replace(/^.*:/, '')) === local) out.push(e);
   }
   return out;
 }
-const kids = (root: Element, local: string) => Array.from(root.children).filter(e => (e.localName || e.nodeName.replace(/^.*:/, '')) === local);
-const text = (e: Element | null | undefined) => (e?.textContent ? e.textContent : '').replace(/[ \t\r\n\f]+/g, ' ').replace(/^ | $/g, '');   // 全角の空白は残す
+const kids = (root: XElement, local: string): XElement[] => Array.from(root.children as ArrayLike<XElement>).filter(e => (e.localName || e.nodeName.replace(/^.*:/, '')) === local);
+const text = (e: XElement | null | undefined) => (e?.textContent ? e.textContent : '').replace(/[ \t\r\n\f]+/g, ' ').replace(/^ | $/g, '');   // 全角の空白は残す
 /** 名前空間付きの属性 (epub:type など) を、接頭辞にかかわらず引く */
-export function attrNs(e: Element, ns: string, local: string): string {
+export function attrNs(e: XElement, ns: string, local: string): string {
   const v = e.getAttributeNS(ns, local);
   if (v) return v;
-  for (const a of Array.from(e.attributes)) if (a.localName === local && (a.namespaceURI === ns || /^[a-z]+:/i.test(a.name))) return a.value;
+  for (const a of Array.from(e.attributes as ArrayLike<{ name: string; localName: string; namespaceURI: string | null; value: string }>)) if (a.localName === local && (a.namespaceURI === ns || /^[a-z]+:/i.test(a.name))) return a.value;
   return '';
 }
 
 // XML の文字は、先頭の BOM と宣言の encoding に従って読む (EPUB は UTF-8 か UTF-16 と決まっているが、宣言の違うものもある)。
 // 【変更 0.1514】中身は common/text-encoding の decodeXmlBytes (DWF と共通)。宣言の名前は cp932 なども読み、UTF-16 と書いた 1 バイトの字の宣言は使わない
 // 【変更 0.1563】decodeXml の名前で出し直すのをやめ、decodeXmlBytes をそのまま使う
-/** XML を解析する。壊れていれば FormatError */
-function parseXml(src: string, what: string): Document {
+/** XML を解析する。壊れていれば FormatError。【変更 0.9031】まず部品 (epub-xml) で読み、読まない形だけ DOMParser で読む */
+function parseXml(src: string, what: string): XDocument {
+  const t = kernelXmlTree(src);
+  if (t) return t;
   const doc = new DOMParser().parseFromString(src, 'application/xml');
   if (xmlParserError(doc)) throw new FormatError('EPUB の' + what + 'を XML として読めませんでした。');
   return doc;
@@ -88,7 +101,7 @@ export function resolvePath(base: string, rel: string): { path: string; frag: st
 }
 
 /** META-INF/container.xml から目録 (OPF) のパスを引く */
-function rootfileOf(doc: Document): string {
+function rootfileOf(doc: XDocument): string {
   const rfs = elementsNamed(doc, 'rootfile');
   const opf = rfs.find(e => (e.getAttribute('media-type') || '') === 'application/oebps-package+xml') || rfs[0];
   const p = opf ? (opf.getAttribute('full-path') || '') : '';
@@ -97,7 +110,7 @@ function rootfileOf(doc: Document): string {
 }
 
 /** META-INF/encryption.xml を見る。drm: 書体の難読化でない暗号があるか。obfuscated: 難読化された部品 (書体) のパス */
-function encryptionOf(doc: Document | null): { drm: boolean; obfuscated: Set<string> } {
+function encryptionOf(doc: XDocument | null): { drm: boolean; obfuscated: Set<string> } {
   const obfuscated = new Set<string>();
   let drm = false;
   if (!doc) return { drm, obfuscated };
@@ -114,7 +127,7 @@ function encryptionOf(doc: Document | null): { drm: boolean; obfuscated: Set<str
 }
 
 /** 目録 (OPF) を読む。opfPath は書庫の中のパス (中の参照の起点) */
-function parseOpf(doc: Document, opfPath: string): EpubPackage {
+function parseOpf(doc: XDocument, opfPath: string): EpubPackage {
   const pkg = elementsNamed(doc, 'package')[0];
   if (!pkg) throw new FormatError('EPUB の目録 (OPF) に package がありません。');
   const md = elementsNamed(doc, 'metadata')[0] || pkg;
@@ -169,12 +182,12 @@ function parseOpf(doc: Document, opfPath: string): EpubPackage {
 function isContentType(t: string) { return /^(application\/xhtml\+xml|text\/html|application\/xml|text\/xml|image\/svg\+xml)$/.test(t); }
 
 /** EPUB 3 の目次 (nav.xhtml の nav epub:type="toc") を読む */
-function parseNav(doc: Document, navPath: string): EpubTocEntry[] {
+function parseNav(doc: XDocument, navPath: string): EpubTocEntry[] {
   const navs = elementsNamed(doc, 'nav');
   const nav = navs.find(n => /(^|\s)toc(\s|$)/.test(attrNs(n, NS_OPS, 'type'))) || navs[0];
   const out: EpubTocEntry[] = [];
   if (!nav) return out;
-  const walk = (ol: Element, depth: number) => {
+  const walk = (ol: XElement, depth: number) => {
     if (depth > EPUB_TOC_DEPTH) return;
     for (const li of kids(ol, 'li')) {
       if (out.length >= EPUB_TOC_ENTRIES) return;
@@ -191,11 +204,11 @@ function parseNav(doc: Document, navPath: string): EpubTocEntry[] {
   return out;
 }
 /** EPUB 2 の目次 (NCX の navMap) を読む */
-function parseNcx(doc: Document, ncxPath: string): EpubTocEntry[] {
+function parseNcx(doc: XDocument, ncxPath: string): EpubTocEntry[] {
   const out: EpubTocEntry[] = [];
   const map = elementsNamed(doc, 'navMap')[0];
   if (!map) return out;
-  const walk = (el: Element, depth: number) => {
+  const walk = (el: XElement, depth: number) => {
     if (depth > EPUB_TOC_DEPTH) return;
     for (const np of kids(el, 'navPoint')) {
       if (out.length >= EPUB_TOC_ENTRIES) return;
@@ -253,7 +266,7 @@ export class EpubBook {
     // 目次: EPUB 3 の nav、無ければ NCX、どちらも無ければ読む順のファイル名
     try {
       if (b.pkg.navPath && b.has(b.pkg.navPath)) {
-        b.toc = parseNav(EpubBook.parseContent(decodeXmlBytes(await b.bytes(b.pkg.navPath))), b.entryName(b.pkg.navPath));
+        b.toc = parseNav(EpubBook.readContent(decodeXmlBytes(await b.bytes(b.pkg.navPath))), b.entryName(b.pkg.navPath));
       }
       if (!b.toc.length && b.pkg.ncxPath && b.has(b.pkg.ncxPath)) b.toc = parseNcx(parseXml(decodeXmlBytes(await b.bytes(b.pkg.ncxPath)), '目次 (NCX) '), b.entryName(b.pkg.ncxPath));
     } catch (e) {
@@ -270,6 +283,10 @@ export class EpubBook {
     const x = new DOMParser().parseFromString(src, 'application/xhtml+xml');
     if (!xmlParserError(x) && x.documentElement) return x;
     return new DOMParser().parseFromString(src, 'text/html');
+  }
+  /** 【追加 0.9031】値を読むだけの本文 (目次の nav・表紙を探す章)。まず部品で読み、読まない形は parseContent (XHTML か HTML) で読む */
+  static readContent(src: string): XDocument {
+    return kernelXmlTree(src) || EpubBook.parseContent(src);
   }
   entryOf(path: string): ZipEntry | undefined { return this.entries.get(path) || this.lower.get(path.toLowerCase()); }
   /** 書庫の中の本当の名前 (大文字・小文字の違いを直したもの) */
@@ -297,7 +314,7 @@ export class EpubBook {
       const sp = this.pkg.spine[0];
       if (/^image\//.test(sp.type)) path = sp.path;
       else {
-        const doc = EpubBook.parseContent(decodeXmlBytes(await this.bytes(sp.path)));
+        const doc = EpubBook.readContent(decodeXmlBytes(await this.bytes(sp.path)));
         const im = elementsNamed(doc, 'img')[0] || elementsNamed(doc, 'image')[0];
         const href = im ? (im.getAttribute('src') || im.getAttributeNS('http://www.w3.org/1999/xlink', 'href') || im.getAttribute('href') || '') : '';
         const r = href ? resolvePath(this.entryName(sp.path), href) : null;
@@ -319,13 +336,19 @@ export class EpubBook {
     for (let i = 0; i < this.pkg.spine.length && n < maxChars; i++) {
       const sp = this.pkg.spine[i];
       if (!/(xhtml|html|xml)/.test(sp.type)) continue;
-      let doc: Document;
-      try { doc = EpubBook.parseContent(decodeXmlBytes(await this.bytes(sp.path))); } catch (e) { if (e instanceof FormatError) continue; throw e; }
-      const body = elementsNamed(doc, 'body')[0];
-      if (!body) continue;
-      for (const x of elementsNamed(body, 'rt').concat(elementsNamed(body, 'rp'), elementsNamed(body, 'script'), elementsNamed(body, 'style'))) if (x.parentNode) x.parentNode.removeChild(x);
-      for (const x of elementsNamed(body, 'p').concat(elementsNamed(body, 'br'), elementsNamed(body, 'div'), elementsNamed(body, 'li'))) x.appendChild(doc.createTextNode('\n'));
-      const t = (body.textContent || '').replace(/[ \t\r\f]+/g, ' ').replace(/\n\s*\n+/g, '\n').trim();
+      let src: string;
+      try { src = decodeXmlBytes(await this.bytes(sp.path)); } catch (e) { if (e instanceof FormatError) continue; throw e; }
+      // 【変更 0.9031】まず部品 (epub-xml) で取り出す。部品が読まない形 (HTML として読む本文など) だけ前の DOM の道
+      let raw = kernelEpubText(src);
+      if (raw === null) {
+        const doc = EpubBook.parseContent(src);
+        const body = elementsNamed(doc, 'body')[0];
+        if (!body) continue;
+        for (const x of elementsNamed(body, 'rt').concat(elementsNamed(body, 'rp'), elementsNamed(body, 'script'), elementsNamed(body, 'style'))) if (x.parentNode) x.parentNode.removeChild(x);
+        for (const x of elementsNamed(body, 'p').concat(elementsNamed(body, 'br'), elementsNamed(body, 'div'), elementsNamed(body, 'li'))) x.appendChild(doc.createTextNode('\n'));
+        raw = body.textContent || '';
+      }
+      const t = raw.replace(/[ \t\r\f]+/g, ' ').replace(/\n\s*\n+/g, '\n').trim();
       if (t) { out.push({ index: i, text: t }); n += t.length; }
     }
     return out;
@@ -373,7 +396,7 @@ export function scopeSelector(sel: string): string {
     .replace(/(^|[\s>+~,(])body(?=$|[\s>+~,.:#[)])/gi, '$1.epub-body');
 }
 /** 固定レイアウトの本文の <meta name="viewport" content="width=..., height=..."> から大きさを読む */
-export function viewportOf(doc: Document): { w: number; h: number } | null {
+export function viewportOf(doc: XDocument): { w: number; h: number } | null {
   const m = elementsNamed(doc, 'meta').find(e => (e.getAttribute('name') || '').toLowerCase() === 'viewport');
   if (!m) return null;
   const c = m.getAttribute('content') || '';
