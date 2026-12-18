@@ -169,3 +169,116 @@ impl<K: Copy + PartialEq> OpenMap<K> {
         None
     }
 }
+
+// ---- 【追加 0.9191】JS の数を文字にする (点群の CSV・ASCII グリッドの書き出し) ----
+
+/// JS の Math.round
+#[inline]
+pub(crate) fn js_round(v: f64) -> f64 {
+    if !v.is_finite() { return v; }
+    let f = v.floor();
+    let r = if v - f >= 0.5 { f + 1.0 } else { f };
+    if r == 0.0 && v.is_sign_negative() { -0.0 } else { r }
+}
+
+/// x が m / 1000 (m は整数、|x| < 1e9) にちょうど当たる倍精度なら m (小数 3 桁までの数の早道。最短の桁も toFixed(3) も m の桁になる)
+#[inline]
+fn milli(x: f64) -> Option<i64> {
+    if !(x.abs() < 1e9) { return None; }
+    let m = (x * 1000.0).round();
+    if m / 1000.0 == x { Some(m as i64) } else { None }
+}
+/// m / 1000 を小数 3 桁 (strip なら末尾の 0 と小数点を落とす) で
+fn put_milli(m: i64, strip: bool, out: &mut Vec<u8>) {
+    use std::io::Write;
+    if m < 0 { out.push(b'-'); }
+    let a = m.unsigned_abs();
+    let (ip, fp) = (a / 1000, a % 1000);
+    let _ = write!(out, "{}", ip);
+    if strip {
+        if fp == 0 { return; }
+        let mut d = [b'0' + (fp / 100) as u8, b'0' + (fp / 10 % 10) as u8, b'0' + (fp % 10) as u8];
+        let mut k = 3; while d[k - 1] == b'0' { k -= 1; }
+        out.push(b'.'); out.extend_from_slice(&mut d[..k]);
+    } else {
+        out.push(b'.'); out.extend_from_slice(&[b'0' + (fp / 100) as u8, b'0' + (fp / 10 % 10) as u8, b'0' + (fp % 10) as u8]);
+    }
+}
+
+/// JS の String(x) (Number::toString、10 進)。数字は最短で元に戻る並び (Rust の {:e} と同じ選び方)、置き方は JS の決まり
+pub(crate) fn js_num_str(x: f64, out: &mut Vec<u8>) {
+    use std::io::Write;
+    if x.is_nan() { out.extend_from_slice(b"NaN"); return; }
+    if x == 0.0 { out.push(b'0'); return; }
+    if x.is_infinite() { out.extend_from_slice(if x < 0.0 { b"-Infinity" } else { b"Infinity" }); return; }
+    if x < 0.0 { out.push(b'-'); return js_num_str(-x, out); }
+    if let Some(m) = milli(x) { return put_milli(m, true, out); }
+    let mut tmp: Vec<u8> = Vec::with_capacity(32);
+    let _ = write!(tmp, "{:e}", x);
+    // 最短の桁数 k で、正確な値を丸め直す (同じ近さの候補が 2 つなら偶数。JS の決まり。{:e} は大きい方を選ぶことがある)
+    let k0 = tmp.iter().position(|&c| c == b'e').unwrap_or(tmp.len());
+    let nd = tmp[..k0].iter().filter(|&&c| c != b'.').count();
+    if nd > 1 { tmp.clear(); let _ = write!(tmp, "{:.*e}", nd - 1, x); }
+    let epos = tmp.iter().position(|&c| c == b'e').unwrap_or(tmp.len());
+    let digits: Vec<u8> = tmp[..epos].iter().copied().filter(|&c| c != b'.').collect();
+    let e: i32 = std::str::from_utf8(&tmp[epos + 1..]).ok().and_then(|s| s.parse().ok()).unwrap_or(0);
+    let k = digits.len() as i32;
+    let n = e + 1;
+    if k <= n && n <= 21 {
+        out.extend_from_slice(&digits);
+        for _ in 0..(n - k) { out.push(b'0'); }
+    } else if 0 < n && n <= 21 {
+        out.extend_from_slice(&digits[..n as usize]); out.push(b'.'); out.extend_from_slice(&digits[n as usize..]);
+    } else if -6 < n && n <= 0 {
+        out.extend_from_slice(b"0.");
+        for _ in 0..(-n) { out.push(b'0'); }
+        out.extend_from_slice(&digits);
+    } else {
+        out.push(digits[0]);
+        if k > 1 { out.push(b'.'); out.extend_from_slice(&digits[1..]); }
+        out.push(b'e'); out.push(if n - 1 >= 0 { b'+' } else { b'-' });
+        let _ = write!(out, "{}", (n - 1).abs());
+    }
+}
+
+/// x の正確な値 × 2000 が奇数の整数か (x × 1000 がちょうど ○.5。toFixed(3) の引き分け)
+fn tie3(x: f64) -> Option<u128> {
+    let b = x.to_bits();
+    let ex = ((b >> 52) & 0x7ff) as i32;
+    let man = b & ((1u64 << 52) - 1);
+    let (m, e) = if ex == 0 { (man, -1074) } else { (man | (1u64 << 52), ex - 1075) };
+    if e >= 0 || m == 0 { return None; }
+    let v = (m as u128) * 2000;
+    let k = -e;
+    if k >= 128 || v.trailing_zeros() != k as u32 { return None; }
+    Some(v >> k)   // 奇数 2n+1
+}
+
+/// JS の x.toFixed(3)
+pub(crate) fn js_fixed3(x: f64, out: &mut Vec<u8>) {
+    use std::io::Write;
+    if !x.is_finite() { return js_num_str(x, out); }
+    if x < 0.0 { out.push(b'-'); return js_fixed3(-x, out); }
+    let x = if x == 0.0 { 0.0 } else { x };   // -0 は "0.000"
+    if x >= 1e21 { return js_num_str(x, out); }
+    if let Some(m) = milli(x) { return put_milli(m, false, out); }
+    if let Some(odd) = tie3(x) {
+        // 引き分けは大きい方 (n + 1)
+        let n = (odd - 1) / 2 + 1;
+        let s = format!("{:04}", n);
+        let (a, b) = s.split_at(s.len() - 3);
+        out.extend_from_slice(a.as_bytes()); out.push(b'.'); out.extend_from_slice(b.as_bytes());
+        return;
+    }
+    let _ = write!(out, "{:.3}", x);
+}
+
+/// 試験用: js_num_str (k = 0) と js_fixed3 (k = 1) の文字を RESULT に
+#[no_mangle]
+pub extern "C" fn js_num_text(x: f64, k: u32) -> usize {
+    let mut v = Vec::new();
+    if k == 0 { js_num_str(x, &mut v) } else { js_fixed3(x, &mut v) }
+    let n = v.len();
+    crate::set_result(v);
+    n
+}
