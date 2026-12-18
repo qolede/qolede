@@ -190,17 +190,18 @@ export function readDoc(cfb0: Cfb, password?: string): DocModel {   // 【変更
   const fl = w6 ? 0x58 : lw + cslw * 4 + 2;
   const pair = (i: number) => ({ fc: dv.getUint32(fl + i * 8, true), lcb: dv.getUint32(fl + i * 8 + 4, true) });
   // 【追加 0.1084】Word 6.0 / 95 の書体の表 (全体の大きさ 2 バイトの後に、長さ 1 バイト・文字セット (4 バイト目)・名前 (6 バイト目から NUL まで))
+  // 【変更 0.9091】読むのは rust/kernels/src/doc_tables.rs の doc_ffn6 (名前はコードページで読む前のバイト)
   const ffn6: { chs: number; name: Uint8Array }[] = [];
   if (w6) {
     const ff = pair(15);
-    const end = Math.min(wd.length, ff.fc + Math.min(ff.lcb, dv.getUint16(ff.fc, true) || ff.lcb));
-    for (let q = ff.fc + 2; q + 6 < end;) {
-      const len = wd[q] + 1;
-      let z = q + 6;
-      while (z < Math.min(end, q + len) && wd[z]) z++;
-      ffn6.push({ chs: wd[q + 4], name: wd.slice(q + 6, z) });
-      q += len;
-    }
+    withKernels((k, put) => {
+      const p = put(wd);
+      if (k.doc_ffn6(p.ptr, p.len, ff.fc, ff.lcb) !== 0) throw new RangeError('Word 文書の書体の表がファイルの外を指しています');
+      const blob = takeResult(k);
+      const v = new Float64Array(k.memory.buffer, k.f64_ptr() >>> 0, k.f64_len() >>> 0).slice();
+      k.f64_free();
+      for (let i = 0; i < v[0]; i++) ffn6.push({ chs: v[1 + i * 3], name: blob.slice(v[2 + i * 3], v[2 + i * 3] + v[3 + i * 3]) });
+    });
   }
   // 【追加 0.3530】E5: 日本語版などの Word 95 は本文を UTF-16 で持つことがある (fExtChar)
   const ext6 = w6 && !!(flags & 0x1000);
@@ -239,106 +240,48 @@ export function readDoc(cfb0: Cfb, password?: string): DocModel {   // 【変更
     return null;
   };
 
-  // ---- 書体名 ----
+  // ---- 書体名・スタイル・箇条書きの表 ----
+  // 【変更 0.9091】読むのは rust/kernels/src/doc_tables.rs の doc_tables (0.9090 までの TypeScript は tests/unit/ref/doc-ts.ts)。
+  // ここは返った数と文字から物を組むだけ (Word 97 の名前は 16 ビットの単位をそのまま文字に、Word 6.0 / 95 はコードページで読む)
   const fonts: string[] = [];
-  const ff = pair(15);
-  if (w6) for (const f of ffn6) fonts.push(cp6!.decode(f.name));   // 【追加 0.1084】
-  else if (ff.lcb > 4) {
-    let q = ff.fc;
-    const cnt = tdv.getUint16(q, true);
-    q += 4;
-    for (let i = 0; i < cnt && q < ff.fc + ff.lcb; i++) {
-      const len = tbl[q] + 1;
-      let s = '';
-      for (let k = q + 40; k + 1 < q + len; k += 2) { const c = tdv.getUint16(k, true); if (!c) break; s += String.fromCharCode(c); }
-      fonts.push(s);
-      q += len;
-    }
-  }
-
-  // ---- スタイル ----
+  const ff = pair(15), st = pair(1);
+  let lp = { fc: NaN, lcb: 0 }, lf = { fc: NaN, lcb: 0 };
+  if (!w6) try { lp = pair(73); lf = pair(74); } catch (e) { ignored('箇条書きの表が読めなければ番号を出さない', e); }
   const styles: (DocStyle | null)[] = [];
   let defFonts = [0, 0, 0];
-  const st = pair(1);
-  if (st.lcb > 4) {
-    const cbStshi = tdv.getUint16(st.fc, true);
-    const cstd = tdv.getUint16(st.fc + 2, true), cbBase = tdv.getUint16(st.fc + 4, true);
-    if (w6 && cbStshi >= 14) { const f = tdv.getUint16(st.fc + 2 + 12, true); defFonts = [f, f, f]; }   // 【追加 0.1084】Word 6.0 / 95 は書体 1 つ
-    else if (cbStshi >= 18) defFonts = [tdv.getUint16(st.fc + 2 + 12, true), tdv.getUint16(st.fc + 2 + 14, true), tdv.getUint16(st.fc + 2 + 16, true)];
-    let q = st.fc + 2 + cbStshi;
-    for (let i = 0; i < cstd && q + 2 <= st.fc + st.lcb; i++) {
-      const cb = tdv.getUint16(q, true);
-      const s0 = q + 2;
-      q = s0 + cb;
-      if (!cb) { styles.push(null); continue; }
-      try {
-        const w0 = tdv.getUint16(s0, true), w1 = tdv.getUint16(s0 + 2, true), w2 = tdv.getUint16(s0 + 4, true);
-        const sti = w0 & 0x0FFF, stk = w1 & 0x000F, base = w1 >> 4, cupx = w2 & 0x000F;
-        let r = s0 + cbBase;
-        let name = '';
-        if (w6) {
-          // 【追加 0.1084】Word 6.0 / 95 の名前は長さ 1 バイト + コードページの文字 + NUL。後ろの UPX は偶数の位置から
-          const cch = tbl[r];
-          name = cp6!.decode(tbl.subarray(r + 1, r + 1 + cch));
-          r += 1 + cch + 1;
-          if ((r - s0) & 1) r++;
-        } else {
-          const cch = tdv.getUint16(r, true);
-          for (let k = 0; k < cch; k++) name += String.fromCharCode(tdv.getUint16(r + 2 + k * 2, true));
-          r += 2 + cch * 2 + 2;
-        }
-        const upx = [];
-        for (let k = 0; k < cupx && r + 2 <= q; k++) {
-          const cbu = tdv.getUint16(r, true);
-          upx.push([r + 2, r + 2 + cbu]);
-          r += 2 + cbu + (cbu & 1);
-        }
-        const sty: DocStyle = { sti, stk, base, name, pap: null, chp: null };
-        if (stk === 1) { if (upx[0]) sty.pap = [upx[0][0] + 2, upx[0][1]]; if (upx[1]) sty.chp = upx[1]; }
-        else if (stk === 2) { if (upx[0]) sty.chp = upx[0]; }
-        styles.push(sty);
-      } catch { styles.push(null); }
-    }
-  }
-  // ---- 【追加 0.3529】箇条書き・段落番号の表 (PlfLst・PlfLfo。[MS-DOC] 2.9.147・2.9.131) ----
-  // 0.3528 までは読まず、箇条書きの印・段落番号 (1. ・①・ア など) が出なかった
   type DocLvl = { start: number; nfc: number; follow: number; xst: string; font: string | null; papx: [number, number] | null };
   const lists = new Map<number, DocLvl[]>();   // lsid → 段ごとの書式
   const lfoLsid: number[] = [];                 // LFO の番号 (0 から) → lsid
-  if (!w6) {
-    try {
-      const pl = pair(73), pf = pair(74);
-      if (pl.lcb >= 2 && pl.fc + pl.lcb <= tbl.length) {
-        const cLst = tdv.getUint16(pl.fc, true);
-        let q = pl.fc + 2 + cLst * 28;
-        const end = tbl.length;   // 段の書式 (LVL) は PlfLst の範囲の外、すぐ後ろに並ぶ
-        for (let i = 0; i < cLst && q < end && pl.fc + 2 + i * 28 + 28 <= end; i++) {
-          const o = pl.fc + 2 + i * 28;
-          const lsid = tdv.getInt32(o, true), simple = !!(tbl[o + 26] & 1);
-          const lvls: DocLvl[] = [];
-          for (let k = 0; k < (simple ? 1 : 9) && q + 28 <= end; k++) {
-            const start = tdv.getInt32(q, true), nfc = tbl[q + 4], follow = tbl[q + 15];
-            const cbChpx = tbl[q + 24], cbPapx = tbl[q + 25];
-            const papx: [number, number] = [q + 28, q + 28 + cbPapx];
-            const cs = q + 28 + cbPapx, ce = cs + cbChpx;
-            let font: string | null = null;
-            const ops = sprmOps(tbl, cs, ce);
-            for (let j = 0; j < ops.length; j += 4) if (ops[j] === SOP.FA || ops[j] === SOP.FO) font = fonts[ops[j + 1]] || font;
-            const cch = tdv.getUint16(ce, true);
-            let xst = '';
-            for (let c = 0; c < cch && ce + 2 + c * 2 + 2 <= end; c++) xst += String.fromCharCode(tdv.getUint16(ce + 2 + c * 2, true));
-            lvls.push({ start, nfc, follow, xst, font, papx: cbPapx ? papx : null });
-            q = ce + 2 + cch * 2;
-          }
-          lists.set(lsid, lvls);
-        }
+  withKernels((k, put) => {
+    const p = put(tbl);
+    if (k.doc_tables(p.ptr, p.len, w6 ? 1 : 0, ff.fc, ff.lcb, st.fc, st.lcb, lp.fc, lp.lcb, lf.fc, lf.lcb) !== 0) throw new RangeError('Word 文書の書体・スタイルの表がファイルの外を指しています');
+    const blob = takeResult(k);
+    const v = new Float64Array(k.memory.buffer, k.f64_ptr() >>> 0, k.f64_len() >>> 0).slice();
+    k.f64_free();
+    const units = (off: number, len: number) => { let x = ''; for (let i = off; i + 1 < off + len; i += 2) x += String.fromCharCode(blob[i] | blob[i + 1] << 8); return x; };
+    let i = 8;
+    if (w6) for (const f of ffn6) fonts.push(cp6!.decode(f.name));   // 【追加 0.1084】
+    for (let n = 0; n < v[0]; n++, i += 2) fonts.push(units(v[i], v[i + 1]));
+    defFonts = [v[1], v[2], v[3]];
+    for (let n = 0; n < v[4]; n++, i += 10) {
+      if (!v[i]) { styles.push(null); continue; }
+      const name = w6 ? cp6!.decode(blob.subarray(v[i + 4], v[i + 4] + v[i + 5])) : units(v[i + 4], v[i + 5]);
+      styles.push({ sti: v[i + 1], stk: v[i + 2], base: v[i + 3], name, pap: Number.isNaN(v[i + 6]) ? null : [v[i + 6], v[i + 7]], chp: Number.isNaN(v[i + 8]) ? null : [v[i + 8], v[i + 9]] });
+    }
+    // 【追加 0.3529】箇条書き・段落番号の表 (PlfLst・PlfLfo。[MS-DOC] 2.9.147・2.9.131)。0.3528 までは読まず、印・番号が出なかった
+    for (let n = 0; n < v[5]; n++) {
+      const lsid = v[i], nl = v[i + 1];
+      i += 2;
+      const lvls: DocLvl[] = [];
+      for (let q = 0; q < nl; q++, i += 8) {
+        lvls.push({ start: v[i], nfc: v[i + 1], follow: v[i + 2], xst: units(v[i + 3], v[i + 4]), font: v[i + 5] < 0 ? null : fonts[v[i + 5]],
+          papx: Number.isNaN(v[i + 6]) ? null : [v[i + 6], v[i + 7]] });
       }
-      if (pf.lcb >= 4 && pf.fc + pf.lcb <= tbl.length) {
-        const n = Math.min(tdv.getUint32(pf.fc, true), Math.floor((pf.lcb - 4) / 16));
-        for (let i = 0; i < n; i++) lfoLsid.push(tdv.getInt32(pf.fc + 4 + i * 16, true));
-      }
-    } catch (e) { ignored('箇条書きの表が読めなければ番号を出さない', e); }
-  }
+      lists.set(lsid, lvls);
+    }
+    for (let n = 0; n < v[6]; n++) lfoLsid.push(v[i++]);
+    if (v[7]) ignored('箇条書きの表が読めなければ番号を出さない', new RangeError('箇条書きの表の外'));
+  });
   // 番号の数え: lsid ごとに 9 段
   const listCount = new Map<number, number[]>();
   const NFC = ['decimal', 'upperRoman', 'lowerRoman', 'upperLetter', 'lowerLetter', 'ordinal', 'decimal', 'decimal', 'decimal', 'decimal',
