@@ -136,6 +136,11 @@ export interface KernelsExports {
   dxf_binary(data: number, len: number, start: number, oneByte: number, maxPairs: number, prevCode: number, gfxRun: number): number;
   dwg_handles(data: number, len: number): number;
   // 【追加 0.7551】Argon2id (argon2.rs。合言葉つきの OpenDocument の鍵)
+  // 【追加 0.8911】DWF の W2D の読み取り (w2d.rs)。w2d_begin で見出しまで読み、w2d_step で区切りごとに f64 の置き場 (記録の並び) と
+  //   result (文字と画像のバイト) を返す (0 = 続く、1 = 終わり)。3 は JS の版で読み直す。w2d_end で放す
+  w2d_begin(data: number, len: number, colors: number, colorsLen: number, zdict: number, zdictLen: number, lz: number, lzLen: number, limit: number, nest: number, depth: number): number;
+  w2d_step(max: number): number;
+  w2d_end(): void;
   argon2id(pw: number, pwLen: number, salt: number, saltLen: number, secret: number, secretLen: number, ad: number, adLen: number, t: number, mKib: number, lanes: number, tagLen: number): number;
 }
 
