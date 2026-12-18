@@ -6,10 +6,8 @@ import { Buffer } from 'buffer';
 import { inflate64 } from '../../common/inflate64';
 import { MDB_ATTACHMENT_BYTES } from '../../common/limits';
 
-/** 暗号化した Access データベースを読もうとしたときの知らせ (mdb.ts が見分ける) */
-export class MdbEncryptedError extends Error {
-  constructor() { super('パスワードで保護 (暗号化) された Access データベースです。'); this.name = 'MdbEncryptedError'; }
-}
+// 【変更 0.9085】MdbEncryptedError は jet.ts に移した (ここは試験の中の 0.9084 までの読み取り (tests/unit/ref/mdb-ts.ts) だけが使う)
+import { MdbEncryptedError } from './jet';
 
 // zlib の包み (先頭 2 バイト・末尾 4 バイトの検査値) を外して展開する。包みが無ければそのまま Deflate として読む
 function inflate(data: Uint8Array): Buffer {

@@ -1,22 +1,17 @@
 // =================================================================================================
 // 【追加 0.3501】Access のデータベース (.mdb・.accdb など) を、Excel のブックと同じ模型 (XlWorkbook) にして表で見せる。
 //
-// ・読み取りは mdb-reader (MIT、純 JavaScript。Access 97 (Jet 3)・2000〜2003 (Jet 4)・2007〜2019 (ACE) を読む)。
-//   展開と文字コードの部品は tools/mdb-shim-plugin.mjs が office-core/mdb/environment.ts・iconv.ts に差し替える。
+// ・【変更 0.9085】読み取りは rust/kernels/src/mdb.rs と mdb/jet.ts (Access 97 (Jet 3)・2000〜2003 (Jet 4)・2007〜2019 (ACE))。
+//   0.9084 までは mdb-reader (MIT、純 JavaScript) で読んでいた (読み方はそれを写した)。
 // ・1 枚目のシート「一覧」に、データベースの形式・作成日と、テーブル (行数・列の名前と型)・リンク テーブル・クエリの名前を並べる。
 //   2 枚目からがテーブル 1 つずつ (1 行目が列の名前で、固定する)。テーブルの行は、そのシートを開いたときに読む。
 // ・出せないもの: フォーム・レポート・マクロ・モジュール (Access 本体の画面と VBA)、クエリの SQL と結果、リレーションシップの図。
-// ・mdb-reader は Node の Buffer を前提に書かれているので、呼ぶ間だけ globalThis.Buffer に npm の buffer (MIT) を置く
-//   (ずっと置くと、Buffer の有無で Node かを見分けるほかの部品が Node 向けの道を選ぶおそれがあるため。呼び出しはすべて同期)。
 // =================================================================================================
-import { Buffer } from 'buffer';
-import MDBReader from 'mdb-reader';
-import type { Table } from 'mdb-reader';
+import { JetReader, MdbEncryptedError, type JetTable } from './jet';   // 【変更 0.9085】mdb-reader をやめ、rust/kernels/src/mdb.rs で読む
 import { MDB_TABLE_CELLS, MDB_TABLES } from '../../common/limits';
 import { ignored } from '../../common/ignore';
 import { FormatError } from '../../common/errors';
 import { OfficeError } from '../prelude';
-import { MdbEncryptedError } from './environment';
 import type { XlCell, XlFont, XlRow, XlSheet, XlWorkbook, XlXf } from '../xlsx';
 import type { DocProps } from '../cfb';
 
@@ -48,16 +43,8 @@ const TYPE_NAME: Record<string, string> = {
 };
 const RIGHT = new Set(['byte', 'integer', 'long', 'currency', 'float', 'double', 'numeric', 'bigint']);
 
-/** mdb-reader を呼ぶ間だけ globalThis.Buffer を置く */
-function withBuffer<T>(f: () => T): T {
-  const g = globalThis as { Buffer?: unknown };
-  const had = Object.hasOwn(g, 'Buffer'), prev = g.Buffer;
-  if (!had) g.Buffer = Buffer;
-  try { return f(); } finally { if (!had) delete g.Buffer; else g.Buffer = prev; }
-}
-
 const pad = (n: number, w = 2) => String(n).padStart(w, '0');
-/** 日付は mdb-reader が UTC の時刻として返す (Access の日付は時差を持たない) ので、UTC の値をそのまま書く */
+/** 日付は UTC の時刻として返す (Access の日付は時差を持たない) ので、UTC の値をそのまま書く */
 export function mdbDateText(d: Date): string {
   if (Number.isNaN(d.getTime())) return '';
   const day = d.getUTCFullYear() + '/' + pad(d.getUTCMonth() + 1) + '/' + pad(d.getUTCDate());
@@ -136,7 +123,7 @@ export interface MdbInfo {
 }
 
 /** テーブル 1 つを表にする (セルが MDB_TABLE_CELLS を超える分は読まない) */
-function tableSheet(t: Table, info: MdbInfo): XlSheet {
+function tableSheet(t: JetTable, info: MdbInfo): XlSheet {
   const cols = t.getColumns();
   const names = cols.map(c => c.name);
   const types = cols.map(c => c.type as string);
@@ -153,7 +140,7 @@ function tableSheet(t: Table, info: MdbInfo): XlSheet {
 }
 
 /** クエリ・リンク テーブルの名前を MSysObjects から読む (読めなければ空) */
-function sysObjects(r: MDBReader): { queries: string[]; linked: string[] } {
+function sysObjects(r: JetReader): { queries: string[]; linked: string[] } {
   const out = { queries: [] as string[], linked: [] as string[] };
   try {
     const t = r.getTable('MSysObjects');
@@ -170,7 +157,7 @@ function sysObjects(r: MDBReader): { queries: string[]; linked: string[] } {
   return out;
 }
 
-/** 暗号化したデータベースで出る知らせか。mdb-reader は、パスワードの違い (Wrong password)・対応しない暗号の方式
+/** 暗号化したデータベースで出る知らせか。読み手は、パスワードの違い (Wrong password)・対応しない暗号の方式
  *  (Not implemented yet・... encryption ...) を Error の文で知らせるので、文で見分ける (暗号の解除を呼べば MdbEncryptedError) */
 function isEncryptedError(e: unknown): boolean {
   return e instanceof MdbEncryptedError || /password|encryption|Not implemented yet/i.test(String((e as Error)?.message));
@@ -180,31 +167,29 @@ function isEncryptedError(e: unknown): boolean {
 export function readMdb(buf: ArrayBuffer): { wb: XlWorkbook; props: DocProps; info: MdbInfo } {
   const head = new Uint8Array(buf, 0, Math.min(64, buf.byteLength));
   const info: MdbInfo = { version: mdbVersionName(head), created: null, tables: 0, linked: 0, queries: 0, cut: new Map() };
-  let reader: MDBReader;
+  let reader: JetReader;
   let names: string[];
   try {
-    ({ reader, names } = withBuffer(() => {
-      const rd = new MDBReader(Buffer.from(buf));
-      return { reader: rd, names: rd.getTableNames() };
-    }));
+    reader = new JetReader(new Uint8Array(buf));
+    names = reader.getTableNames();
   } catch (e) {
     if (isEncryptedError(e)) throw new OfficeError(new MdbEncryptedError().message + 'パスワードが無いと中身を読めません。Access で開いてください。', { cause: e });
     throw new FormatError('Access のデータベースとして読めませんでした (壊れているか、対応していない形です): ' + String((e as Error)?.message || e), { cause: e });
   }
-  try { info.created = withBuffer(() => reader.getCreationDate()); } catch (e) { ignored('作成日は無くてもよい', e); }
-  const sys = withBuffer(() => sysObjects(reader));
+  try { info.created = reader.getCreationDate(); } catch (e) { ignored('作成日は無くてもよい', e); }
+  const sys = sysObjects(reader);
   const shown = names.slice(0, MDB_TABLES);
   info.tables = names.length;
   info.linked = sys.linked.length;
   info.queries = sys.queries.length;
   // 1 枚目「一覧」: テーブルごとの行数・列 (名前と型)
   const list: string[][] = [['種類', '名前', '行数', '列の数', '列 (名前: 型)']];
-  const tables = new Map<string, Table>();
+  const tables = new Map<string, JetTable>();
   for (const nm of shown) {
     try {
-      const t = withBuffer(() => reader.getTable(nm));
+      const t = reader.getTable(nm);
       tables.set(nm, t);
-      const cols = withBuffer(() => t.getColumns());
+      const cols = t.getColumns();
       list.push(['テーブル', nm, t.rowCount.toLocaleString('ja-JP'), String(cols.length),
         cols.map(c => c.name + ': ' + (TYPE_NAME[c.type as string] || c.type)).join('、')]);
     } catch (e) {
@@ -224,7 +209,7 @@ export function readMdb(buf: ArrayBuffer): { wb: XlWorkbook; props: DocProps; in
     let cache: XlSheet | null = null;
     wb.sheets.push({ name: nm, state: 'visible', kind: 'sheet', load: async () => {
       if (cache) return cache;
-      try { cache = withBuffer(() => tableSheet(t, info)); }
+      try { cache = tableSheet(t, info); }
       catch (e) { cache = gridSheet([['このテーブルは読めませんでした (' + String((e as Error)?.message || e) + ')']], () => 0, 0); }
       return cache;
     } });
