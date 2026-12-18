@@ -13,13 +13,14 @@ import { chunkedRead, readerContext, streamBytes, streamText } from '../../../co
 import type { ReaderContext } from '../../../common/reader-context';
 import { bundled, bundledDataUrl, importBundled } from '../../../common/bundled-code';   // 【追加 0.566】
 import { FormatError, UserError } from '../../../common/errors';   // 【追加 0.563】
-import { COPC_HIERARCHY_PAGES, COPC_NODES, E57_IMAGE_BYTES, E57_XML_BYTES, LAS_BLOCK_BYTES, LAS_COLOR_PROBE_POINTS, LAS_EVLR_CS_BYTES, LAS_EVLR_SCAN, LAS_HEAD_BYTES, LAZ_FILE_BYTES, PCD_COMPRESSED_BYTES, PCD_LZF_RATIO, PCD_UNPACKED_BYTES, POINT_CLOUD_POINTS } from '../../../common/limits';   // 【変更 0.522】上限は台帳から
+import { COPC_HIERARCHY_PAGES, COPC_NODES, E57_IMAGE_BYTES, E57_XML_BYTES, LAS_BLOCK_BYTES, LAS_COLOR_PROBE_POINTS, LAS_EVLR_CS_BYTES, LAS_EVLR_SCAN, LAS_HEAD_BYTES, LAZ_FILE_BYTES, PCD_COMPRESSED_BYTES, PCD_LZF_RATIO, PCD_UNPACKED_BYTES, POINT_CLOUD_POINTS, POINT_REC_BATCH_BYTES } from '../../../common/limits';   // 【変更 0.522】上限は台帳から
 import { lazGlueModule } from '../../../common/lib-patches.mjs';   // 【追加 0.529】
 // 【変更 0.1492】0.1491 までは WASM を gzip せずに base64 (286 KB)、接続部を素の文字 (87 KB) で埋めていた。ほかの部品と同じく gzip + base64 にした (130 KB)
 import lazGlueGz from '../../../vendor/lazperf/laz-perf.glue.br.b64.txt?pack';
 import lazWasmGz from '../../../vendor/lazperf/laz-perf.wasm.br.b64.txt?pack';
 import { unpackGzipBase64 } from '../../../common/base64';   // 【追加 0.1241】
-import { takeResult, withKernels } from '../../../common/kernels';   // 【追加 0.1595】E57 の整数の取り出し・【追加 0.1597】文字の点群
+import { openKernels, takeResult, withKernels } from '../../../common/kernels';   // 【追加 0.1595】E57 の整数の取り出し・【追加 0.1597】文字の点群・【追加 0.9781】間引き (openKernels)
+import type { KernelsExports } from '../../../common/kernels';
 import { xmlParserError } from '../../../common/xml-error';   // 【追加 0.1931】parsererror の見分けを 1 つに (36 回目のレビュー RF1)
 import { mbText } from '../../../common/size-text';   // 【追加 0.1991】
 import { fileExt } from '../../../common/file-ext';   // 【追加 0.2261】拡張子の式を 1 つに (47 回目のレビュー RF1)
@@ -62,126 +63,135 @@ const fin = (n: number) => typeof n === 'number' && Number.isFinite(n);
 type PointCtx = ReaderContext & { cap: number };
 
 // ---- 間引き: 取る点の上限 cap を超えないよう、等間隔 (stride) で取る。想定より多ければ、残りは一様な乱数で入れ替える ----
+// 【変更 0.9781】間引きの中身 (点を足す・範囲・乱数の入れ替え・原点を寄せる・強度をそろえる) は rust/kernels の pts.rs (WebAssembly) で行う。
+//   点群を 1 つ読むごとに部品を起こし (openKernels)、取った点の並びは部品の中に置いたまま、finish で JS の配列に写して部品を捨てる。
+//   JS が値を作る形式 (文字の点群・E57・PTX・OBJ・文字の PLY・PCD) は add で 1 点 8 つの数を溜めて BATCH 点ずつ渡し、
+//   決まった長さの記録 (LAS・LAZ・PLY と PCD の 2 進) は records で記録のバイト列のまま渡す (値を読むのも部品)。
+//   0.9780 までの TypeScript は tests/unit/ref/point-read-ts.ts (試験 wasm-kernels-9781 が結果を比べる)。
+const BATCH = 8192;
 class Sampler implements Sink {
-  n = 0;                // 取った数
-  taken = 0;            // stride で受け取った数
-  pos: Float32Array; col: Uint8Array | null = null; inten: Float32Array | null = null; cls: Uint8Array | null = null;
-  org: [number, number, number] | null = null;
-  min: [number, number, number] = [Infinity, Infinity, Infinity];
-  max: [number, number, number] = [-Infinity, -Infinity, -Infinity];
-  private cap: number;
+  private k: KernelsExports;
+  private buf = new Float64Array(BATCH * 8);
+  private nb = 0;
+  private bufPtr: number;
+  private descPtr: number;
   private stride: number;
-  private hasCol = false; private hasInten = false; private hasCls = false;
-  private rng = 0x2545F491;
-  private colMax = 0;
-  private iMin = Infinity; private iMax = -Infinity;
   constructor(cap: number, expected: number, withCol: boolean, withInten: boolean, withCls: boolean) {
-    this.cap = cap;
     this.stride = Math.max(1, Math.ceil(expected / cap));
     const alloc = Math.max(16, Math.min(cap, Math.ceil(expected / this.stride) + 1024));
-    this.pos = new Float32Array(alloc * 3);
-    if (withCol) { this.col = new Uint8Array(alloc * 3); }
-    if (withInten) { this.inten = new Float32Array(alloc); }
-    if (withCls) { this.cls = new Uint8Array(alloc); }
-    this.room = alloc;
+    this.k = openKernels();
+    this.k.pts_new(cap, alloc, withCol ? 1 : 0, withInten ? 1 : 0, withCls ? 1 : 0);
+    this.bufPtr = this.k.alloc8(BATCH * 64) >>> 0;
+    this.descPtr = this.k.alloc8(REC_DESC * 8) >>> 0;
   }
-  room: number;
   get step() { return this.stride; }
-  private rand() { let x = this.rng; x ^= x << 13; x ^= x >>> 17; x ^= x << 5; this.rng = x >>> 0; return this.rng / 4294967296; }
-  private grow() {
-    const m = Math.min(this.cap, this.room * 2);
-    const g = <T extends Float32Array | Uint8Array>(a: T, k: number): T => { const b = new (a.constructor as any)(m * k) as T; b.set(a); return b; };
-    this.pos = g(this.pos, 3);
-    if (this.col) this.col = g(this.col, 3);
-    if (this.inten) this.inten = g(this.inten, 1);
-    if (this.cls) this.cls = g(this.cls, 1);
-    this.room = m;
-  }
-  // 点を 1 つ足す (数でない座標と、原点からの差が Float32 に収まらない点は捨てる)。範囲も広げる
+  /** 取った点の数 */
+  get n() { this.flush(); return this.k.pts_state(0); }
+  // 点を 1 つ足す (数でない座標と、原点からの差が Float32 に収まらない点は捨てる)。範囲も広げる。溜めて部品に渡す
   add(x: number, y: number, z: number, r: number, g: number, b: number, i: number, c: number) {
-    if (!(fin(x) && fin(y) && fin(z))) return;
-    // 【修正 0.1151】原点からの差を Float32 で持つので、差が Float32 に収まらない点 (壊れたファイルの 1e300 など) は捨てる。
-    // 0.1150 までは pos に Infinity が入り、点群の比べ合わせ・土量の升 (point-compare の HeightGrid) が升を広げ続けて止まらなかった
-    if (this.org && !(fin(Math.fround(x - this.org[0])) && fin(Math.fround(y - this.org[1])) && fin(Math.fround(z - this.org[2])))) return;
-    if (x < this.min[0]) this.min[0] = x;
-    if (x > this.max[0]) this.max[0] = x;
-    if (y < this.min[1]) this.min[1] = y;
-    if (y > this.max[1]) this.max[1] = y;
-    if (z < this.min[2]) this.min[2] = z;
-    if (z > this.max[2]) this.max[2] = z;
-    if (!this.org) this.org = [x, y, z];
-    let at: number;
-    if (this.n < this.cap) {
-      if (this.n === this.room) this.grow();
-      at = this.n++;
-      this.taken++;
-    } else {
-      this.taken++;
-      at = Math.floor(this.rand() * this.taken);
-      if (at >= this.cap) return;
-    }
-    const o = this.org;
-    this.pos[at * 3] = x - o[0]; this.pos[at * 3 + 1] = y - o[1]; this.pos[at * 3 + 2] = z - o[2];
-    if (this.col) {
-      this.col[at * 3] = r; this.col[at * 3 + 1] = g; this.col[at * 3 + 2] = b;
-      this.hasCol = true;
-      if (r > this.colMax) this.colMax = r;
-      if (g > this.colMax) this.colMax = g;
-      if (b > this.colMax) this.colMax = b;
-    }
-    if (this.inten) {
-      this.inten[at] = i; this.hasInten = true;
-      if (i < this.iMin) this.iMin = i;
-      if (i > this.iMax) this.iMax = i;
-    }
-    if (this.cls) { this.cls[at] = c; this.hasCls = true; }
+    const q = this.nb * 8, f = this.buf;
+    f[q] = x; f[q + 1] = y; f[q + 2] = z; f[q + 3] = r; f[q + 4] = g; f[q + 5] = b; f[q + 6] = i; f[q + 7] = c;
+    if (++this.nb === BATCH) this.flush();
+  }
+  private flush() {
+    if (!this.nb) return;
+    new Float64Array(this.k.memory.buffer, this.bufPtr, this.nb * 8).set(this.buf.subarray(0, this.nb * 8));
+    this.k.pts_add(this.bufPtr, this.nb);
+    this.nb = 0;
+  }
+  /**
+   * 決まった長さの記録 bytes を部品で読んで足す (desc は recDesc で作り、記録の数・最初の通しの番号・間引きの間隔 k を入れて渡す)。
+   * 範囲の外を読めば、0.9780 までの DataView と同じく RangeError
+   */
+  records(bytes: Uint8Array, desc: Float64Array, nrec: number, i0: number, k: number) {
+    this.flush();
+    desc[40] = nrec; desc[41] = i0; desc[42] = k;
+    const km = this.k;
+    new Float64Array(km.memory.buffer, this.descPtr, REC_DESC).set(desc);
+    const p = km.alloc8(bytes.length) >>> 0;
+    try {
+      new Uint8Array(km.memory.buffer, p, bytes.length).set(bytes);
+      if (km.pts_records(p, bytes.length, this.descPtr) < 0) throw new RangeError('Offset is outside the bounds of the DataView');
+    } finally { km.free8(p, bytes.length); }
+  }
+  /** 【追加 0.9781】LAS の除外の印 (withheld) を確かめた点の数と、印の付いた点の数 (records で数えたもの) */
+  withheld(): [number, number] { return [this.k.pts_state(7), this.k.pts_state(8)]; }
+  /**
+   * 【追加 0.9781】PCD の LZF を部品の中で展開し (大きさの確かめは lzfCheck)、展開した記録 (nrec 個) を JS へ写さずにそのまま読んで足す
+   */
+  lzfRecords(src: Uint8Array, outLen: number, desc: Float64Array, nrec: number, k: number) {
+    this.flush();
+    lzfCheck(src, outLen);
+    const km = this.k;
+    const p = km.alloc8(src.length) >>> 0;
+    try {
+      new Uint8Array(km.memory.buffer, p, src.length).set(src);
+      if (km.pts_lzf(p, src.length, outLen) !== 0) throw new FormatError('PCD の圧縮が壊れています');
+    } finally { km.free8(p, src.length); }
+    try {
+      desc[40] = nrec; desc[41] = 0; desc[42] = k;
+      new Float64Array(km.memory.buffer, this.descPtr, REC_DESC).set(desc);
+      if (km.pts_records(0, 0, this.descPtr) < 0) throw new RangeError('Offset is outside the bounds of the DataView');
+    } finally { km.result_clear(); }
   }
   // 【追加 0.760】LAS 系のヘッダーの範囲 (間引く前の全体) を採る。ただし、有限で min <= max で、読んだ点の範囲を含むときだけ。
   // 範囲を 0 のまま書き出す道具の LAS では、0.755 までは原点・範囲が 0 になり、視点が (0, 0, 0)・半径 1e-6 で、数万 m 先の点が
   // 画面に出なかった (理由も出ない)。外れていれば読んだ点の範囲を使う。
   useHeaderRange(dv: DataView) {
+    this.flush();
+    const km = this.k;
+    const min = [km.pts_state(1), km.pts_state(2), km.pts_state(3)], max = [km.pts_state(4), km.pts_state(5), km.pts_state(6)];
     const hmax = [dv.getFloat64(179, true), dv.getFloat64(195, true), dv.getFloat64(211, true)];
     const hmin = [dv.getFloat64(187, true), dv.getFloat64(203, true), dv.getFloat64(219, true)];
     for (let k = 0; k < 3; k++) {
       if (!(fin(hmin[k]) && fin(hmax[k]) && hmin[k] <= hmax[k])) return;
-      if (fin(this.min[k]) && fin(this.max[k])) {
+      if (fin(min[k]) && fin(max[k])) {
         const tol = 1e-6 * Math.max(1, Math.abs(hmin[k]), Math.abs(hmax[k])) + 1e-3;
-        if (hmin[k] > this.min[k] + tol || hmax[k] < this.max[k] - tol) return;
+        if (hmin[k] > min[k] + tol || hmax[k] < max[k] - tol) return;
       }
     }
-    this.min = [hmin[0], hmin[1], hmin[2]]; this.max = [hmax[0], hmax[1], hmax[2]];
+    km.pts_set_range(hmin[0], hmin[1], hmin[2], hmax[0], hmax[1], hmax[2]);
   }
-  // 色が 16 ビット (最大が 255 を超える) なら 8 ビットにする。強度は 0〜1 にそろえる。原点は範囲の中心へ寄せる
+  // 色が 16 ビット (最大が 255 を超える) なら 8 ビットにする。強度は 0〜1 にそろえる。原点は範囲の中心へ寄せる (数の所は部品の pts_finish)
+  // 【変更 0.782】色の欄があれば、全点が黒 (0, 0, 0) でも色として持つ。【変更 0.769】全点が同じ強度でも強度の欄は残す (0.5)、
+  // 分類が 0 と 1 だけでも残す (0.701 のレビュー)
   finish(total: number, format: string, notes: string[]): PointSet | null {
-    const n = this.n;
-    if (!n || !this.org) return null;
-    const pos = this.pos.slice(0, n * 3);
-    const mid: [number, number, number] = [(this.min[0] + this.max[0]) / 2, (this.min[1] + this.max[1]) / 2, (this.min[2] + this.max[2]) / 2];
-    const org: [number, number, number] = [Math.round(mid[0]), Math.round(mid[1]), Math.round(mid[2])];
-    const d = [this.org[0] - org[0], this.org[1] - org[1], this.org[2] - org[2]];
-    for (let k = 0; k < n; k++) { pos[k * 3] += d[0]; pos[k * 3 + 1] += d[1]; pos[k * 3 + 2] += d[2]; }
-    let col: Uint8Array | null = null;
-    // 【変更 0.782】色の欄があれば、全点が黒 (0, 0, 0) でも色として持つ。0.760 までは最大が 0 のとき捨て、色の欄の無いものと区別できなかった
-    // (0.701 のレビューの点群の全点黒の RGB)
-    if (this.col && this.hasCol) {
-      col = this.col.slice(0, n * 3);
-    }
-    let inten: Float32Array | null = null;
-    if (this.inten && this.hasInten && this.iMax > this.iMin) {
-      inten = this.inten.slice(0, n);
-      const k = 1 / (this.iMax - this.iMin);
-      for (let q = 0; q < n; q++) inten[q] = (inten[q] - this.iMin) * k;
-    } else if (this.inten && this.hasInten && this.iMax === this.iMin) {
-      // 【変更 0.769】全点が同じ強度でも、強度の欄はあるので残す (真ん中の 0.5 で塗る)。0.766 までは欄が無いものと同じに扱った
-      // (0.701 のレビューの点群一定強度)
-      inten = new Float32Array(n).fill(0.5);
-    }
-    let cls: Uint8Array | null = null;
-    // 【変更 0.769】分類が 0 (未分類) と 1 (未割り当て) だけでも残す (色分けで 2 つを見分けられる)。0.766 までは 2 以上が無ければ捨てた
-    // (0.701 のレビューの LAS 分類 0 と 1)
-    if (this.cls && this.hasCls) cls = this.cls.slice(0, n);
-    return { n, total: Math.max(total, this.n), pos, col, inten, cls, org, min: this.min, max: this.max, format, notes };
+    this.flush();
+    const km = this.k;
+    if (!km.pts_finish()) return null;
+    const n = km.pts_state(0);
+    const mem = km.memory.buffer;
+    const at = (kind: number) => km.pts_ptr(kind) >>> 0;
+    const pos = new Float32Array(mem, at(0), n * 3).slice();
+    const col = at(1) ? new Uint8Array(mem, at(1), n * 3).slice() : null;
+    const inten = at(2) ? new Float32Array(mem, at(2), n).slice() : null;
+    const cls = at(3) ? new Uint8Array(mem, at(3), n).slice() : null;
+    const org: [number, number, number] = [km.pts_state(9), km.pts_state(10), km.pts_state(11)];
+    const min: [number, number, number] = [km.pts_state(1), km.pts_state(2), km.pts_state(3)];
+    const max: [number, number, number] = [km.pts_state(4), km.pts_state(5), km.pts_state(6)];
+    return { n, total: Math.max(total, n), pos, col, inten, cls, org, min, max, format, notes };
   }
+}
+// 【追加 0.9781】記録の読み方の並び (rust/kernels/src/pts.rs の pts_records の desc。43 個の f64)
+const REC_DESC = 43;
+// 欄の型の番号 (pts.rs と同じ)
+const T: Record<string, number> = { i8: 1, u8: 2, i16: 3, u16: 4, i32: 5, u32: 6, f32: 7, f64: 8 };
+type RecField = [type: number, base: number, stride: number] | null;
+/**
+ * 【追加 0.9781】記録の読み方を作る。fields は x y z 赤 緑 青 強度 分類 の順の [型の番号・先頭の位置・記録ごとの間隔] (無い欄は null)
+ */
+function recDesc(little: boolean, fields: RecField[], o: { affine?: number[]; color?: number; chan?: number[]; shift?: number; clsMask?: number; whAt?: number; whBit?: number } = {}): Float64Array {
+  const d = new Float64Array(REC_DESC);
+  d[0] = little ? 1 : 0;
+  fields.forEach((f, q) => { if (f) { d[1 + 3 * q] = f[0]; d[2 + 3 * q] = f[1]; d[3 + 3 * q] = f[2]; } });
+  if (o.affine) { d[25] = 1; d.set(o.affine, 26); }
+  d[32] = o.color ?? 0;
+  if (o.chan) d.set(o.chan, 33);
+  d[36] = o.shift ?? 0;
+  d[37] = o.clsMask ?? 255;
+  d[38] = o.whAt ?? -1;
+  d[39] = o.whBit ?? 0;
+  return d;
 }
 // ---- LAS / LAZ ----
 // 座標系の手がかり: GeoKey (投影座標系の番号 3072) の EPSG 番号、なければ WKT の文字
@@ -328,15 +338,9 @@ function colScaleOf(buf: ArrayBuffer, h: LasHeader): number {
   }
   return m > 255 ? 8 : 0;   // 右へ寄せるビット数
 }
-class ColShift implements Sink {      // 16 ビットの色を 8 ビットにする窓
-  private s: Sink;
-  shift: number;   // 【変更 0.3751】constructor の引数のプロパティをやめた (erasableSyntaxOnly、K6)
-  constructor(s: Sink, shift: number) { this.s = s; this.shift = shift;}
-  // 【変更 0.689】先頭の見本で 8 ビットとみた後に 255 を超える値が来たら、16 ビットとして 8 ビットへ縮める。
-  // 0.680 までは 8 ビットの枠へそのまま入れて下の 8 ビットに丸まり、32768 が 0 になった (0.653 のレビューの X15。LAS の決まりでは色は 16 ビット)
-  private f(v: number) { return this.shift ? v >> this.shift : v > 255 ? v >> 8 : v; }
-  add(x: number, y: number, z: number, r: number, g: number, b: number, i: number, c: number) { this.s.add(x, y, z, this.f(r), this.f(g), this.f(b), i, c); }
-}
+// 16 ビットの色を 8 ビットにする (0.9780 までの ColShift。今は部品の pts_records が記録を読むときに行う。shift は colScaleOf の値)。
+// 【変更 0.689】先頭の見本で 8 ビットとみた後に 255 を超える値が来たら、16 ビットとして 8 ビットへ縮める。
+// 0.680 までは 8 ビットの枠へそのまま入れて下の 8 ビットに丸まり、32768 が 0 になった (0.653 のレビューの X15。LAS の決まりでは色は 16 ビット)
 // 【追加 0.689】見出しと VLR を、点のデータの先頭まで読む (上限 LAS_HEAD_BYTES)。0.680 までは先頭の約 64 KB だけを読み、
 // それより後ろの VLR にある座標系を見落とした (0.653 のレビューの X16)
 async function lasHeadOf(file: File): Promise<{ head: ArrayBuffer; h: LasHeader }> {
@@ -364,14 +368,27 @@ export function lasWithheldNote(h: LasHeader, total: number): string[] {
 function allWithheld(h: LasHeader) {
   if (h.wh.n) throw new FormatError('点がすべて除外の印 (withheld。処理に含めない点) 付きでした (読んだ ' + h.wh.seen.toLocaleString('ja-JP') + ' 点)');
 }
-function lasPointRaw(dv: DataView, o: number, h: LasHeader, sink: Sink) {
-  if (h.wh.on) { h.wh.seen++; if (lasWithheld(dv, o, h.pdrf)) { h.wh.n++; return; } }
-  const x = dv.getInt32(o, true) * h.sc[0] + h.off[0], y = dv.getInt32(o + 4, true) * h.sc[1] + h.off[1], z = dv.getInt32(o + 8, true) * h.sc[2] + h.off[2];
-  const cls = h.pdrf < 6 ? dv.getUint8(o + 15) & 0x1f : dv.getUint8(o + 16);
-  const rgb = POINT_RGB_AT[h.pdrf];
-  let r = 0, g = 0, b = 0;
-  if (rgb !== undefined && o + rgb + 6 <= dv.byteLength) { r = dv.getUint16(o + rgb, true); g = dv.getUint16(o + rgb + 2, true); b = dv.getUint16(o + rgb + 4, true); }
-  sink.add(x, y, z, r, g, b, dv.getUint16(o + 12, true), cls);
+/**
+ * 【変更 0.9781】LAS の点の記録の読み方 (rust/kernels の pts_records に渡す)。0.9780 までの lasPointRaw と同じ:
+ * 除外の印を見て (印のある点は足さない)、x y z は整数 × 倍率 + 足す数、分類は点形式 0〜5 は 15 バイト目の下 5 ビット・6〜10 は 16 バイト目、
+ * 色は点形式の決まった位置の 16 ビット × 3 (色の無い点形式は 0)、強度は 12 バイト目の 16 ビット
+ */
+function lasDesc(h: LasHeader, shift: number): Float64Array {
+  const L = h.recLen, rgb = POINT_RGB_AT[h.pdrf];
+  const c: RecField[] = rgb === undefined ? [null, null, null] : [[T.u16, rgb, L], [T.u16, rgb + 2, L], [T.u16, rgb + 4, L]];
+  return recDesc(true, [[T.i32, 0, L], [T.i32, 4, L], [T.i32, 8, L], ...c, [T.u16, 12, L], h.pdrf < 6 ? [T.u8, 15, L] : [T.u8, 16, L]], {
+    affine: [h.sc[0], h.off[0], h.sc[1], h.off[1], h.sc[2], h.off[2]], color: 2, shift,
+    clsMask: h.pdrf < 6 ? 0x1f : 255, whAt: h.wh.on ? 15 : -1, whBit: h.pdrf < 6 ? 0x80 : 0x04,
+  });
+}
+/** 【追加 0.9781】LAS の記録 u8 (nrec 個) を 4 MB ずつ部品に渡して足し、除外の印の数を h に写す。i0 は最初の通しの番号、k は間引きの間隔 */
+function lasRecords(sp: Sampler, u8: Uint8Array, nrec: number, desc: Float64Array, h: LasHeader, i0: number, k: number) {
+  const L = h.recLen, per = Math.max(1, Math.floor(POINT_REC_BATCH_BYTES / L));
+  for (let a = 0; a < nrec; a += per) {
+    const m = Math.min(per, nrec - a);
+    sp.records(u8.subarray(a * L, (a + m) * L), desc, m, i0 + a, k);
+  }
+  [h.wh.seen, h.wh.n] = sp.withheld();
 }
 
 // LAS を読む (LAZ で圧縮されていれば readLaz に回す)。点が多ければ間引く
@@ -384,14 +401,10 @@ async function readLas(file: File, o: PointCtx): Promise<PointSet | null> {
   const first = await file.slice(h.dataOff, h.dataOff + Math.min(file.size - h.dataOff, h.recLen * LAS_COLOR_PROBE_POINTS)).arrayBuffer();
   const shift = colScaleOf(first, h);
   const sp = new Sampler(o.cap, h.count, POINT_RGB_AT[h.pdrf] !== undefined, true, true);
-  const sink = new ColShift(sp, shift);
+  const desc = lasDesc(h, shift);
   const notes: string[] = lasNotes(head);   // 【変更 0.1191】LAS 1.5
-  const whole = await chunkedRead(file, o, h.dataOff, h.recLen, h.count, (dv, i, m) => {
-    const k = sp.step;
-    // 等間隔で取る点だけを読む (N 点に 1 点)
-    let j = k > 1 ? ((k - (i % k)) % k) : 0;
-    for (; j < m; j += k) lasPointRaw(dv, j * h.recLen, h, sink);
-  });
+  // 等間隔で取る点だけを読む (N 点に 1 点。どれを読むかも部品が決める)
+  const whole = await chunkedRead(file, o, h.dataOff, h.recLen, h.count, (dv, i, m) => lasRecords(sp, new Uint8Array(dv.buffer, dv.byteOffset, dv.byteLength), m, desc, h, i, sp.step));
   if (!whole) return null;
   // 範囲はヘッダーの値 (間引く前の全体) を使う
   {
@@ -416,14 +429,13 @@ export async function sampleLas(file: File, cap: number, blocks: number): Promis
   const nb = whole ? 1 : blocks;
   const first = await file.slice(h.dataOff, h.dataOff + Math.min(file.size - h.dataOff, h.recLen * LAS_COLOR_PROBE_POINTS)).arrayBuffer();
   const sp = new Sampler(per * nb, per * nb, POINT_RGB_AT[h.pdrf] !== undefined, false, false);
-  const sink = new ColShift(sp, colScaleOf(first, h));
+  const desc = lasDesc(h, colScaleOf(first, h));
   for (let b = 0; b < nb; b++) {
     const start = nb === 1 ? 0 : Math.floor(b * (h.count - per) / (nb - 1));
     const n = Math.min(per, h.count - start);
     const at = h.dataOff + start * h.recLen;
     const buf = await file.slice(at, Math.min(file.size, at + n * h.recLen)).arrayBuffer();
-    const dv = new DataView(buf);
-    for (let j = 0; (j + 1) * h.recLen <= buf.byteLength; j++) lasPointRaw(dv, j * h.recLen, h, sink);
+    lasRecords(sp, new Uint8Array(buf), Math.floor(buf.byteLength / h.recLen), desc, h, 0, 1);
   }
   sp.useHeaderRange(new DataView(head));
   return sp.finish(h.count, 'LAS ' + h.ver + ' (点形式 ' + h.pdrf + ')', []);
@@ -500,8 +512,8 @@ async function readCopc(file: File, h: LasHeader, head: ArrayBuffer, info: { at:
   const lp = await loadLazPerf();
   const recLen = h.recLen, pdrf = h.pdrf;
   const sp = new Sampler(o.cap, sum, POINT_RGB_AT[pdrf] !== undefined, true, true);
-  const sink = new ColShift(sp, 0);
-  let done = 0, shiftSet = false;
+  let desc: Float64Array | null = null;
+  let done = 0;
   const dest = lp._malloc(recLen);
   try {
     for (let q = 0; q < pick.length; q++) {
@@ -518,9 +530,8 @@ async function readCopc(file: File, h: LasHeader, head: ArrayBuffer, info: { at:
         for (let i = 0; i < nd.n; i++) { dec.getPoint(dest); recs.set(lp.HEAPU8.subarray(dest, dest + recLen), i * recLen); }
       } catch (e) { throw lazFail(e); }   // 【修正 0.900】R3
       finally { try { dec.delete(); } catch { /* 無視 */ } lp._free(ptr); }
-      if (!shiftSet) { sink.shift = colScaleOf(recs.buffer, h); shiftSet = true; }   // 色の枠 (8 ビットか 16 ビットか) は先頭の節で見分ける
-      const rdv = new DataView(recs.buffer);
-      for (let i = 0; i < nd.n; i++) lasPointRaw(rdv, i * recLen, h, sink);
+      desc ??= lasDesc(h, colScaleOf(recs.buffer, h));   // 色の枠 (8 ビットか 16 ビットか) は先頭の節で見分ける
+      lasRecords(sp, recs, nd.n, desc, h, 0, 1);
       done += nd.n;
       o.progress(done / sum, done.toLocaleString('ja-JP') + ' / ' + sum.toLocaleString('ja-JP') + ' 点 (深さ ' + nd.d + ')');
       await o.yield();
@@ -582,17 +593,23 @@ async function readLaz(file: File, o: PointCtx): Promise<PointSet | null> {
     z.delete(); z = new lp.LASZip(); z.open(ptr, file.size);
     const shift = colScaleOf(sample.buffer, hh);
     const sp = new Sampler(o.cap, count, POINT_RGB_AT[hh.pdrf] !== undefined, true, true);
-    const sink = new ColShift(sp, shift);
+    const desc = lasDesc(hh, shift);
     const k = sp.step;
+    // 【変更 0.9781】取る点の記録を溜めて、まとめて部品 (pts_records) に渡す
+    const per = Math.max(1, Math.floor(POINT_REC_BATCH_BYTES / recLen));
+    const stage = new Uint8Array(per * recLen);
+    let ns = 0;
+    const flush = () => { if (ns) { lasRecords(sp, stage, ns, desc, hh, 0, 1); ns = 0; } };
     for (let i = 0; i < count; i++) {
       z.getPoint(dest);
-      if (i % k === 0) lasPointRaw(new DataView(lp.HEAPU8.buffer, dest, recLen), 0, hh, sink);
+      if (i % k === 0) { stage.set(lp.HEAPU8.subarray(dest, dest + recLen), ns * recLen); if (++ns === per) flush(); }
       if ((i & 0xFFFF) === 0xFFFF) {
         if (!o.alive()) return null;
         o.progress(0.1 + 0.9 * i / count, i.toLocaleString('ja-JP') + ' / ' + count.toLocaleString('ja-JP') + ' 点');
         await o.yield();
       }
     }
+    flush();
     const dv = new DataView(head);
     sp.useHeaderRange(dv);
     const ps = sp.finish(count, 'LAZ ' + h.ver + ' (点形式 ' + hh.pdrf + ')', lasNotes(head).concat(lasWithheldNote(hh, count)));   // 【変更 0.1191】LAS 1.5【変更 0.1712】
@@ -781,6 +798,8 @@ const PLY_TYPES: Record<string, [number, string]> = {
   int: [4, 'getInt32'], int32: [4, 'getInt32'], uint: [4, 'getUint32'], uint32: [4, 'getUint32'],
   float: [4, 'getFloat32'], float32: [4, 'getFloat32'], double: [8, 'getFloat64'], float64: [8, 'getFloat64']
 };
+// 【追加 0.9781】DataView の get… の名前から部品の型の番号へ
+const GET_TYPE: Record<string, number> = { getInt8: T.i8, getUint8: T.u8, getInt16: T.i16, getUint16: T.u16, getInt32: T.i32, getUint32: T.u32, getFloat32: T.f32, getFloat64: T.f64 };
 // PLY を読む (文字・2 進のどちらも。頂点の x y z と色)
 async function readPly(file: File, o: PointCtx): Promise<PointSet | null> {
   const head = new Uint8Array(await file.slice(0, 1 << 16).arrayBuffer());
@@ -862,23 +881,18 @@ async function readPly(file: File, o: PointCtx): Promise<PointSet | null> {
   if (!little && fmt !== 'binary_big_endian') throw new UserError('PLY の形式 ' + fmt + ' には対応していません');
   const offs: number[] = []; let rec = 0;
   for (const p of v.props) { offs.push(rec); const t = PLY_TYPES[p.type]; if (!t) throw new UserError('PLY の型 ' + p.type + ' には対応していません'); rec += t[0]; }
-  const get = (dv: DataView, o2: number, q: number): number => {
-    const t = PLY_TYPES[v.props[q].type];
-    return (dv as any)[t[1]](o2 + offs[q], little);
-  };
+  // 【変更 0.9781】値を読むのは部品 (pts_records)。欄 q の型・位置 (0.9780 までは DataView の get… を名前で引いて読んだ)
+  const fld = (q: number): RecField => q < 0 ? null : [GET_TYPE[PLY_TYPES[v.props[q].type][1]], offs[q], rec];
+  const chan = (q: number) => { const t = q >= 0 ? v.props[q].type : 'uchar'; return t === 'float' || t === 'float32' || t === 'double' || t === 'float64' ? 1 : t === 'ushort' || t === 'uint16' ? 2 : 0; };
+  const desc = recDesc(little, [fld(ix), fld(iy), fld(iz), hasCol ? fld(ir) : null, hasCol ? fld(ig) : null, hasCol ? fld(ib) : null, fld(ii), null],
+    { color: 1, chan: [chan(ir), chan(ig), chan(ib)] });
   // 【追加 0.769】ファイルが見出しの頂点の数に足りなければ、読めるレコードまでにして知らせる。0.766 までは間引きで選ばれなかった
   // レコードの欠けは見ず、選ばれた点で範囲の外を読むと例外、選ばれなければ黙って成功にした (0.701 のレビューの PLY 間引き末尾欠損)
   const vAtByte = await plySkipBinary(file, bodyAt, before, little);
   if (vAtByte === null) throw new FormatError('PLY の頂点より前の要素が途中で切れています');
   const have = Math.max(0, Math.floor((file.size - vAtByte) / rec));
   const nRead = Math.min(v.n, have);
-  const whole = await chunkedRead(file, o, vAtByte, rec, nRead, (dv, i, m) => {
-    for (let j = 0; j < m; j++) {
-      if ((i + j) % k !== 0) continue;
-      const q = j * rec;
-      sink.add(get(dv, q, ix), get(dv, q, iy), get(dv, q, iz), hasCol ? cr(get(dv, q, ir)) : 0, hasCol ? cg(get(dv, q, ig)) : 0, hasCol ? cb(get(dv, q, ib)) : 0, ii >= 0 ? get(dv, q, ii) : 0, 0);
-    }
-  });
+  const whole = await chunkedRead(file, o, vAtByte, rec, nRead, (dv, i, m) => sp.records(new Uint8Array(dv.buffer, dv.byteOffset, dv.byteLength), desc, m, i, k));
   if (!whole) return null;
   return sp.finish(v.n, 'PLY (' + (little ? 'binary' : 'binary big endian') + ')',
     nRead < v.n ? ['見出しの頂点の数 ' + v.n.toLocaleString('ja-JP') + ' に対し、ファイルには ' + nRead.toLocaleString('ja-JP') + ' 点分しかありません (途中で切れています)'] : []);
@@ -934,9 +948,14 @@ async function plySkipBinary(file: File, at: number, elems: PlyElem[], little: b
 const PCD_UNPACKED_MAX_BYTES = PCD_UNPACKED_BYTES;
 const LZF_MAX_RATIO = PCD_LZF_RATIO;
 // PCD の LZF の圧縮を解く (大きさと比を確かめる)
-function lzfDecompress(src: Uint8Array, outLen: number): Uint8Array {
+// 【追加 0.9781】展開の前の大きさの確かめ (部品で展開する lzfRecords も使う)
+function lzfCheck(src: Uint8Array, outLen: number) {
   if (outLen > PCD_UNPACKED_MAX_BYTES) throw new UserError('圧縮された PCD が大きすぎます (展開後 ' + mbText(outLen) + ')');
   if (outLen > src.length * LZF_MAX_RATIO) throw new FormatError('PCD の圧縮が壊れています');
+}
+// 【変更 0.9781】読み取りでは部品 (pts_lzf) で展開する (Sampler.lzfRecords)。これは PointRead.lzf (試験) が使う TypeScript の版
+function lzfDecompress(src: Uint8Array, outLen: number): Uint8Array {
+  lzfCheck(src, outLen);
   const out = new Uint8Array(outLen);
   let i = 0, o = 0;
   while (i < src.length) {
@@ -982,12 +1001,6 @@ async function readPcd(file: File, o: PointCtx): Promise<PointSet | null> {
   const k = sp.step;
   const offs: number[] = []; let rec = 0;
   fields.forEach((_, q) => { offs.push(rec); rec += sizes[q] * counts[q]; });
-  const rd = (dv: DataView, base: number, q: number): number => {
-    const t = types[q], s = sizes[q];
-    if (t === 'F') return s === 4 ? dv.getFloat32(base, true) : dv.getFloat64(base, true);
-    if (t === 'U') return s === 1 ? dv.getUint8(base) : s === 2 ? dv.getUint16(base, true) : dv.getUint32(base, true);
-    return s === 1 ? dv.getInt8(base) : s === 2 ? dv.getInt16(base, true) : dv.getInt32(base, true);
-  };
   const addRgb = (u: number) => [(u >> 16) & 255, (u >> 8) & 255, u & 255];
   const put = (x: number, y: number, z: number, packed: number | null, inten: number) => {
     const c = packed === null ? [0, 0, 0] : addRgb(packed);
@@ -1029,44 +1042,31 @@ async function readPcd(file: File, o: PointCtx): Promise<PointSet | null> {
   if (data !== 'binary' && data !== 'binary_compressed') throw new UserError('PCD の DATA ' + m[1] + ' には対応していません');
   if (!(rec > 0)) throw new FormatError('PCD の SIZE・COUNT が正しくありません');   // 【追加 0.515】0 だと点の数が無限になり、固まる
   const bodyLen = file.size - bodyAt;
-  const each = (dv: DataView, n: number, at: (j: number, q: number) => number) => {
-    for (let j = 0; j < n; j++) {
-      if (j % k !== 0) continue;
-      const x = rd(dv, at(j, ix), ix), y = rd(dv, at(j, iy), iy), z = rd(dv, at(j, iz), iz);
-      if (!(fin(x) && fin(y) && fin(z))) continue;
-      let packed: number | null = null;
-      if (irgb >= 0) { const bp = at(j, irgb); packed = types[irgb] === 'F' ? new Uint32Array([dv.getUint32(bp, true)])[0] : dv.getUint32(bp, true); }
-      put(x, y, z, packed, iint >= 0 ? rd(dv, at(j, iint), iint) : 0);
-    }
+  // 【変更 0.9781】2 進の記録を読むのは部品 (pts_records)。欄の型は 0.9780 までの rd と同じ: F は 4 バイトなら float32・ほかは float64、
+  //   U は 1・2 バイトならその大きさ・ほかは uint32、ほかの型は 1・2 バイトなら int8・int16・ほかは int32。色は詰めた uint32 から
+  const tOf = (q: number) => { const t = types[q], sz = sizes[q]; return t === 'F' ? (sz === 4 ? T.f32 : T.f64) : t === 'U' ? (sz === 1 ? T.u8 : sz === 2 ? T.u16 : T.u32) : (sz === 1 ? T.i8 : sz === 2 ? T.i16 : T.i32); };
+  const pcdDesc = (base: (q: number) => number, stride: (q: number) => number) => {
+    const f = (q: number, t?: number): RecField => q < 0 ? null : [t ?? tOf(q), base(q), stride(q)];
+    return recDesc(true, [f(ix), f(iy), f(iz), f(irgb, T.u32), null, null, f(iint), null], { color: 3 });
   };
   if (data === 'binary_compressed') {
     if (bodyLen > PCD_COMPRESSED_BYTES) throw new UserError('圧縮された PCD が大きすぎます');
     const all = new Uint8Array(await file.slice(bodyAt, file.size).arrayBuffer());
     const dv0 = new DataView(all.buffer, all.byteOffset, all.byteLength);
     const cs = dv0.getUint32(0, true), us = dv0.getUint32(4, true);
-    const raw = lzfDecompress(all.subarray(8, 8 + cs), us);
     const n = Math.floor(us / rec);
     // 列ごとに並んでいる (全部の x、全部の y …)
     const colOff: number[] = []; let acc = 0;
     fields.forEach((_, q) => { colOff.push(acc); acc += sizes[q] * counts[q] * n; });
-    each(new DataView(raw.buffer, raw.byteOffset, raw.byteLength), n, (j, q) => colOff[q] + j * sizes[q] * counts[q]);
+    sp.lzfRecords(all.subarray(8, 8 + cs), us, pcdDesc(q => colOff[q], q => sizes[q] * counts[q]), n, k);
     return sp.finish(n, 'PCD (binary_compressed)', []);
   }
   // 【修正 0.948】点の数は、ファイルに残っている分 (本体の長さ ÷ 1 点の長さ) までにする (PLY は 0.769 で同じにした)。
   // 0.946 までは見出しの数を信じ、途中で切れたファイルで DataView の範囲の外を読んで RangeError になり、1 点も出なかった
   const have = rec > 0 ? Math.floor(bodyLen / rec) : 0;
   const total = npts ? Math.min(npts, have) : have;
-  const whole = await chunkedRead(file, o, bodyAt, rec, total, (dv, i, cnt) => {
-    const kk = k;
-    for (let j = 0; j < cnt; j++) {
-      if ((i + j) % kk !== 0) continue;
-      const x = rd(dv, j * rec + offs[ix], ix), y = rd(dv, j * rec + offs[iy], iy), z = rd(dv, j * rec + offs[iz], iz);
-      if (!(fin(x) && fin(y) && fin(z))) continue;
-      let packed: number | null = null;
-      if (irgb >= 0) packed = dv.getUint32(j * rec + offs[irgb], true);
-      put(x, y, z, packed, iint >= 0 ? rd(dv, j * rec + offs[iint], iint) : 0);
-    }
-  });
+  const desc = pcdDesc(q => offs[q], () => rec);
+  const whole = await chunkedRead(file, o, bodyAt, rec, total, (dv, i, cnt) => sp.records(new Uint8Array(dv.buffer, dv.byteOffset, dv.byteLength), desc, cnt, i, k));
   if (!whole) return null;
   return sp.finish(total, 'PCD (binary)',
     npts > total ? ['見出しの点の数 ' + npts.toLocaleString('ja-JP') + ' に対し、ファイルには ' + total.toLocaleString('ja-JP') + ' 点分しかありません (途中で切れています)'] : []);
