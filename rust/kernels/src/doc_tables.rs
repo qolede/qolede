@@ -76,16 +76,16 @@ fn lvl_font(b: &[u8], s: f64, e: f64, named: &[bool]) -> f64 {
     font
 }
 
-/// 書体 (Word 97 だけ)・スタイル・箇条書きの表を読む。位置と長さは FIB の値 (箇条書きの表を読まないときは pl_fc を NaN)。
+/// 書体 (Word 97 だけ)・スタイル・箇条書きの表を読む (mode: 1 = Word 6.0 / 95、2 = 日本語などの Word 95、16 = スタイルの書式の指定も指図に)。位置と長さは FIB の値 (箇条書きの表を読まないときは pl_fc を NaN)。
 /// 出力: OUT_F64 = [書体の数, 既定の書体 3 つ, スタイルの数, 箇条書きの数, LFO の数, 箇条書きの表が途中で読めなかったか]、続けて
 ///   書体 (名前の位置, 長さ)、スタイル (あるか, sti, stk, base, 名前の位置, 長さ, 段落の書式の始め・終わり, 文字の書式の始め・終わり (無ければ NaN))、
 ///   箇条書き (lsid, 段の数, 段 × (始めの番号, 番号の書式, 後ろの文字, 番号の文字の位置, 長さ, 書体の番号 (無ければ -1), 段落の書式の始め・終わり))、
 ///   LFO の lsid。位置と長さは RESULT のバイト。戻り値: 0、-1 = 表の外を読もうとした (TypeScript では DataView の RangeError)
 #[no_mangle]
-pub unsafe extern "C" fn doc_tables(ptr: *const u8, len: usize, w6: u32, ff_fc: f64, ff_lcb: f64, st_fc: f64, st_lcb: f64,
+pub unsafe extern "C" fn doc_tables(ptr: *const u8, len: usize, mode: u32, ff_fc: f64, ff_lcb: f64, st_fc: f64, st_lcb: f64,
     pl_fc: f64, pl_lcb: f64, pf_fc: f64, pf_lcb: f64) -> i32 {
     let t = bytes(ptr, len);
-    let w6 = w6 != 0;
+    let w6 = mode & 1 != 0;
     let mut blob: Vec<u8> = Vec::new();
     let r = (|| -> R<Vec<f64>> {
         let mut head = vec![0.0; 9];
@@ -117,6 +117,7 @@ pub unsafe extern "C" fn doc_tables(ptr: *const u8, len: usize, w6: u32, ff_fc: 
         head[0] = (fonts.len() / 2) as f64;
         // ---- スタイル ----
         let mut styles: Vec<f64> = Vec::new();
+        let mut style_rng: Vec<(f64, f64)> = Vec::new();   // 【追加 0.9092】書式の指定を指図にする所
         let mut def = [0.0; 3];
         let mut nst = 0.0;
         if st_lcb > 4.0 {
@@ -173,7 +174,14 @@ pub unsafe extern "C" fn doc_tables(ptr: *const u8, len: usize, w6: u32, ff_fc: 
                     else if stk == 2 { if let Some(u) = upx.first() { chp = *u; } }
                     Ok([1.0, sti as f64, stk as f64, base as f64, off as f64, nlen, pap.0, pap.1, chp.0, chp.1])
                 })();
-                match one { Ok(v) => styles.extend_from_slice(&v), Err(_) => { blob.truncate(mark); styles.extend_from_slice(&NULL); } }
+                match one {
+                    Ok(v) => {
+                        if !v[6].is_nan() { style_rng.push((v[6], v[7])); }
+                        if !v[8].is_nan() { style_rng.push((v[8], v[9])); }
+                        styles.extend_from_slice(&v);
+                    }
+                    Err(_) => { blob.truncate(mark); styles.extend_from_slice(&NULL); }
+                }
             }
         }
         head[1] = def[0]; head[2] = def[1]; head[3] = def[2];
@@ -236,6 +244,16 @@ pub unsafe extern "C" fn doc_tables(ptr: *const u8, len: usize, w6: u32, ff_fc: 
         out.extend_from_slice(&styles);
         out.extend_from_slice(&lists);
         out.extend_from_slice(&lfo);
+        // 【追加 0.9092】mode に 16 があれば、スタイルの書式の指定 (段落・文字の順) を指図にしたもの ([数, 指図 × 4 …] を順に)
+        if mode & 16 != 0 {
+            let sm = mode & 3;
+            for (a, b) in style_rng {
+                let l = len as f64;
+                let lo = a.clamp(0.0, l).floor() as usize;
+                let hi = (b.clamp(0.0, l).floor() as usize).max(lo);
+                crate::doc_sprm::ops_into(t, lo, hi, sm, 0.0, &mut out);
+            }
+        }
         Ok(out)
     })();
     match r {
