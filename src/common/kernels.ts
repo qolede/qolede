@@ -413,9 +413,8 @@ export interface KernelsExports {
   xls_xor(wb: number, mark: number, out: number, len: number, xor: number): void;
   blowfish_cfb(key: number, klen: number, iv: number, data: number, len: number, decrypt: number): void;
   // 【追加 0.9822】Excel 97-2003 のシート 1 枚のセルの値 (xls.rs)。結果は f64 の置き場に 5 つずつ (種類・行・列・書式・値)。戻り値は f64 の数
-  xls_sheet(data: number, len: number, start: number): number;
-  // 【追加 0.9823】Visio (.vsd) (vsd.rs)。vsd_inflate は結果を RESULT に置き 1 = 上限を超えた。vsd_chunks は f64 の置き場に 7 つずつ
   xls_sheet(data: number, len: number, start: number, b5: number): number;   // 【変更 0.9833】b5: BIFF5 (文字はコードページのバイト)
+  // 【追加 0.9823】Visio (.vsd) (vsd.rs)。vsd_inflate は結果を RESULT に置き 1 = 上限を超えた。vsd_chunks は f64 の置き場に 7 つずつ
   vsd_inflate(data: number, len: number, limit: number): number;
   vsd_chunks(data: number, len: number, version: number, maxChunks: number): number;
   // 【追加 0.9824】Access のデータベース (mdb.rs)。部品はデータベースごとに openKernels で起こす
@@ -428,9 +427,9 @@ export interface KernelsExports {
   mdb_strs_len(): number;
   /** 【追加 0.9825】MS Project の計画 (rust/kernels/src/mpp.rs) */
   mpp_read(ptr: number, len: number): number;
-  /** 【追加 0.9826】Word の本文の並びと書式の表 (rust/kernels/src/doc.rs) */
   /** 【追加 0.9827】Excel 97-2003・5.0/95 のブックの全体部 (rust/kernels/src/xls_book.rs) */
   xls_book(ptr: number, len: number, b5: number): number;
+  /** 【追加 0.9826】Word の本文の並びと書式の表 (rust/kernels/src/doc.rs) */
   doc_layout(wd: number, wdLen: number, tbl: number, tblLen: number, mode: number, clxFc: number, clxLcb: number, fcMin: number, fcMac: number, chpFc: number, chpLcb: number, papFc: number, papLcb: number): number;
   /** 【追加 0.9828】Word の書式の指定の並び (ファイルの base からを写したもの) を指図 (種類, a, b, c) の並びにして OUT_F64 へ ([数, 指図…])。rust/kernels/src/doc_sprm.rs */
   doc_sprm_ops(ptr: number, len: number, mode: number, base: number): number;
@@ -439,7 +438,6 @@ export interface KernelsExports {
   /** 【追加 0.9830】Word 6.0 / 95 の書体の表 (rust/kernels/src/doc_tables.rs) */
   doc_ffn6(ptr: number, len: number, fc: number, lcb: number): number;
   /** 【追加 0.9830】Word の書体・スタイル・箇条書きの表 (rust/kernels/src/doc_tables.rs) */
-  doc_tables(ptr: number, len: number, w6: number, ffFc: number, ffLcb: number, stFc: number, stLcb: number, plFc: number, plLcb: number, pfFc: number, pfLcb: number): number;
   doc_tables(ptr: number, len: number, mode: number, ffFc: number, ffLcb: number, stFc: number, stLcb: number, plFc: number, plLcb: number, pfFc: number, pfLcb: number): number;
   /** 【追加 0.9832】Word の文字位置の表 (セクション・脚注・ヘッダー・コメント。rust/kernels/src/doc_tables.rs) */
   doc_plcs(ptr: number, len: number, w6: number, prm: number, nPrm: number): number;
@@ -454,6 +452,7 @@ export interface KernelsExports {
   /** 【追加 0.9835】Word のセクションの書式 (rust/kernels/src/doc_fmt.rs) */
   doc_sects(wd: number, wdLen: number, prm: number, nPrm: number): number;
   doc_field(ptr: number, len: number): number;   // 【追加 0.9837】
+  rtf_read(ptr: number, len: number): number;   // 【追加 0.9838】
 }
 
 let mod: WebAssembly.Module | null = null;
@@ -483,6 +482,10 @@ export function setNameHook(f: ((ptr: number, len: number) => number) | null): v
  *   js_text_take(dst): 直前に読んだ文字の符号を dst に写す。js_hypot は Math.hypot (W2D の文字の高さ)
  * 【追加 0.9741】DM・SIMA の読み取り (dm.rs・sima.rs) も Math.hypot と Math.atan2 を使う
  */
+/** 【追加 0.9838】RTF の書体の名前をデコードする関数 (rtf.ts が rtf_read の間だけ入れる。部品の rtf.rs が js_rtf_font で呼ぶ) */
+export type RtfFontHook = (p: number, n: number, cp: number, cpn: number, semi: number) => number;
+let rtfFont: RtfFontHook | null = null;
+export function setRtfFont(f: RtfFontHook | null) { rtfFont = f; }
 function kernelsImports(): { imports: WebAssembly.Imports; bind: (k: KernelsExports) => void } {
   let k: KernelsExports | null = null;
   let pending = '';
@@ -491,6 +494,7 @@ function kernelsImports(): { imports: WebAssembly.Imports; bind: (k: KernelsExpo
     js_sinh: Math.sinh, js_cosh: Math.cosh, js_asin: Math.asin, js_atan: Math.atan, js_atanh: Math.atanh, js_pow: Math.pow, js_hypot4: Math.hypot,
     js_hypot2: Math.hypot, js_hypot3: Math.hypot,   // 【追加 0.9481】ACIS・代理図形 (acis.rs・proxy_gfx.rs)
     js_dgn_name: (ptr: number, len: number) => (nameHook ? nameHook(ptr >>> 0, len >>> 0) : -1),
+    js_rtf_font: (p: number, n: number, cp: number, cpn: number, semi: number) => (rtfFont ? rtfFont(p, n, cp, cpn, semi) : 1),   // 【追加 0.9838】
     js_text_decode(p: number, n: number): number {
       const b = new Uint8Array(k!.memory.buffer, p >>> 0, n >>> 0).slice();
       pending = decodeShortText(b) ?? new TextDecoder('shift_jis').decode(b);

@@ -10,7 +10,7 @@ fn u32le(d: &[u8], p: usize) -> u32 { u16le(d, p) | u16le(d, p + 2) << 16 }
 fn i16le(d: &[u8], p: usize) -> i32 { u16le(d, p) as u16 as i16 as i32 }
 fn i32le(d: &[u8], p: usize) -> i32 { u32le(d, p) as i32 }
 /// JS の Math.round (端数 0.5 は大きい方へ)
-fn js_round(x: f64) -> f64 { (x + 0.5).floor() }
+use crate::jsnum::js_round;   // 【変更 0.9838】JS の Math.round は jsnum.rs (1 か所)
 
 /// DIB (BMP のファイルの頭が無い画像) に BMP の頭 14 バイトを付ける。40 バイトより短ければそのまま
 pub(crate) fn dib_bmp(dib: &[u8]) -> Vec<u8> {

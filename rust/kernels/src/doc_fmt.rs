@@ -14,7 +14,7 @@ const ICO: [Option<[u8; 3]>; 17] = [None, Some([0, 0, 0]), Some([0, 0, 255]), So
 /// 網掛けの模様 (0〜13) の前景の濃さ (%)
 const SHD_PCT: [f64; 14] = [0.0, 100.0, 5.0, 10.0, 20.0, 25.0, 30.0, 40.0, 50.0, 60.0, 70.0, 75.0, 80.0, 90.0];
 
-fn js_round(x: f64) -> f64 { (x + 0.5).floor() }
+use crate::jsnum::js_round;   // 【変更 0.9838】JS の Math.round は jsnum.rs (1 か所)
 /// JS の toHex (0〜255 に抑えて丸め、大文字の #RRGGBB)
 fn hex(r: f64, g: f64, b: f64) -> String {
     let c = |v: f64| js_round(v).clamp(0.0, 255.0) as u8;
@@ -48,9 +48,8 @@ fn shd80_css(v: f64) -> V {
 /// 書式の値 (JSON にする)
 #[derive(Clone, PartialEq)]
 enum V { N(f64), B(bool), Null, S(String), Raw(String) }
-fn num(x: f64) -> String {
-    if !x.is_finite() { "null".into() } else if x.fract() == 0.0 && x.abs() < 1e21 { format!("{}", x as i64) } else { format!("{}", x) }
-}
+// 【変更 0.9838】数は jsutil.rs の json_num_push (1 か所。-0 は前と同じく 0 と書く)
+fn num(x: f64) -> String { let mut s = String::new(); crate::jsutil::json_num_push(&mut s, if x == 0.0 { 0.0 } else { x }); s }
 /// 書式 1 つ (名前と値の並び。JS の物と同じく、当てた名前だけを持つ)
 #[derive(Clone, Default)]
 struct Rec(Vec<(&'static str, V)>);
