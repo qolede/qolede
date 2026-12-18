@@ -77,9 +77,9 @@ pub(crate) fn sha1(msg: &[u8]) -> [u8; 20] {
     out
 }
 // ---- RC4 ----
-struct Rc4 { s: [u8; 256], i: u8, j: u8 }
+pub(crate) struct Rc4 { s: [u8; 256], i: u8, j: u8 }
 impl Rc4 {
-    fn new(key: &[u8]) -> Rc4 {
+    pub(crate) fn new(key: &[u8]) -> Rc4 {
         let mut s = [0u8; 256];
         for i in 0..256 { s[i] = i as u8; }
         let mut j: u8 = 0;
@@ -90,7 +90,7 @@ impl Rc4 {
         }
         Rc4 { s, i: 0, j: 0 }
     }
-    #[inline] fn next(&mut self) -> u8 {
+    #[inline] pub(crate) fn next(&mut self) -> u8 {
         self.i = self.i.wrapping_add(1);
         self.j = self.j.wrapping_add(self.s[self.i as usize]);
         self.s.swap(self.i as usize, self.j as usize);
