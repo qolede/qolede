@@ -5,7 +5,7 @@
 | 項目 | 内容 |
 |---|---|
 | 仕様書 | LandXML 1.2 のスキーマ (<http://www.landxml.org/>)、J-LandXML の仕様書 (国の機関が公開。Ver.1.7・1.8 を照らした) |
-| Qolédé の読み手 | 概要 src/app/formats/landxml/landxml-summary.ts、図 src/app/formats/landxml/landxml-draw.ts、面の 3D src/app/formats/landxml/landxml-gl.ts |
+| Qolédé の読み手 | 概要 src/app/formats/landxml/landxml-summary.ts、図 src/app/formats/landxml/landxml-draw.ts、面の 3D src/app/formats/landxml/landxml-gl.ts、大きなファイルの面の点・三角形 rust/kernels/src/landxml.rs (0.9391) |
 
 ## 確かさ
 
@@ -60,6 +60,7 @@ CoordinateSystem の name・desc・horizontalDatum・horizontalCoordinateSystemN
 - CgPoint は座標を書かずに pntRef で別の点を指すことがある。そのときは指された点 (name) の座標を使う (0.796)。
 - 面 (Surface の Definition) は Pnts の P (id と座標) と Faces の F (点の id 3 つ) の三角網。属性の値に文字参照 (`&#49;` など) があれば戻してから id として引く。注釈 (`<!-- -->`) の中の P・F は読まない。名前空間の接頭辞の付いた要素 (q:P など) も読む。
 - 数百 MB の LandXML はブラウザーの DOMParser が読めないので、ファイルを少しずつ読み、Pnts・Faces の中身だけを数に直して取り出す (0.482)。
+  点 P と三角形 F の切り出し・数の読み・番号の表は rust/kernels/src/landxml.rs (WebAssembly、0.9391)。面の外 (面の名前・注釈・残りの部分) は JS が見て、面の中の片だけを UTF-8 にして渡す。番号 (id) は文字参照を戻した後の UTF-16 の並びで見比べ、数は parseFloat と同じ読み方にしている (JS の版と同じ点と面になることを tests/unit/wasm-landxml-9391.test.ts で確かめる)。
 - 文字コードは BOM と XML の宣言で決める。.NET の書いたファイルに、中身は UTF-8 なのに encoding="utf-16" と宣言したものがある。宣言を 1 バイトの字として読めた時点で中身は UTF-16 ではないので、UTF-16 の宣言は使わずに中身から推し量る。cp932・EUC_JP の宣言はその文字コードで読む (0.948・0.1321)。
 
 ## 6. 名前の日本語
@@ -73,4 +74,4 @@ J-LandXML の追加の情報は Feature の Property (label と value) に入り
 
 ## 8. 確かめ方
 
-- 試験 tests/unit/landxml.test.ts・landxml-draw.test.ts・landxml-large.test.ts・landxml-scan-0897.test.ts・landxml-18-1113.test.ts・landxml-staeq-3392.test.ts。
+- 試験 tests/unit/wasm-landxml-9391.test.ts・tests/unit/landxml.test.ts・landxml-draw.test.ts・landxml-large.test.ts・landxml-scan-0897.test.ts・landxml-18-1113.test.ts・landxml-staeq-3392.test.ts。

@@ -7,7 +7,7 @@ use crate::{bytes, set_result};
 const P10: [f64; 23] = [1e0, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11, 1e12, 1e13, 1e14, 1e15, 1e16, 1e17, 1e18, 1e19, 1e20, 1e21, 1e22];   // 10 の 0〜22 乗 (f64 でちょうど表せる範囲。この範囲の掛け算・割り算は正しく丸まる)
 
 /// fastDecimalBytes と同じ (読めなければ NaN)
-fn fast_decimal(b: &[u8], st: usize, en: usize) -> f64 {   // 15 桁までの仮数と 4 桁までの指数だけを読む速い道。仮数 × 10^指数 の指数が ±22 を超えるときと、形が違うときは NaN (遅い道へ)
+pub(crate) fn fast_decimal(b: &[u8], st: usize, en: usize) -> f64 {   // 15 桁までの仮数と 4 桁までの指数だけを読む速い道。仮数 × 10^指数 の指数が ±22 を超えるときと、形が違うときは NaN (遅い道へ)
     let mut i = st;
     if i >= en { return f64::NAN; }
     let mut c = b[i];
