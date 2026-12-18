@@ -2,13 +2,13 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import zlib from 'node:zlib';
 import { spawnSync } from 'node:child_process';
 import { describe, expect, test } from 'vitest';
 import { BUILD_GROUPS, BUILD_PATCHES, LAZPERF, LINK_GUARD, MATH_ENGINE_URL, OOXML, RUNTIME_PATCHES, WEBIFC, applyLinkGuard, applyMathEngineUrl, lazGlueModule, resolveOoxmlRefs } from '../../src/common/lib-patches.mjs';
+import { decodePackBytes } from '../../tools/pack-codec.mjs';   // 【変更 0.9712】部品は Brotli (gzip も広げる)
 
 function packParts(): Record<string, string> {
-  const u = zlib.gunzipSync(Buffer.from(fs.readFileSync('src/vendor/packs/qd-ooxml-pack.b64', 'utf8'), 'base64'));
+  const u = decodePackBytes(Buffer.from(fs.readFileSync('src/vendor/packs/qd-ooxml-pack.b64', 'utf8'), 'base64'));
   const hl = u.readUInt32LE(0);
   const head = JSON.parse(u.subarray(4, 4 + hl).toString()) as Record<string, { t: string; o: number; n: number }>;
   const out: Record<string, string> = {};
@@ -117,7 +117,7 @@ describe('実行時の書き換え', () => {
     expect(left).toBe(0);
   });
   test('laz-perf の付け足しが指す名前は、接続部にある', () => {   // 【変更 0.1481】ezjww の接続部は無くなった
-    const laz = zlib.gunzipSync(Buffer.from(fs.readFileSync('src/vendor/lazperf/laz-perf.glue.gz.b64.txt', 'utf8').trim(), 'base64')).toString('utf8');
+    const laz = decodePackBytes(Buffer.from(fs.readFileSync('src/vendor/lazperf/laz-perf.glue.br.b64.txt', 'utf8').trim(), 'base64')).toString('utf8');
     expect(laz).toMatch(/\bcreateLazPerf\b/);
     expect(lazGlueModule(laz).endsWith('\n;export default createLazPerf;')).toBe(true);
   });
@@ -156,40 +156,40 @@ describe('台帳の外で書き換えない', () => {
     const raw = sources.flatMap(f => (code(f).match(/from '[^']+\?(raw|pack)'/g) || []).map(m => path.basename(f) + ' ' + m)).sort();
     expect(raw).toEqual([
       "brotli.ts from '../vendor/brotli/brotli.wasm.gz.b64.txt?pack'",   // 【追加 0.9711】rust/brotli (brotli-decompressor) の wasm。ほかの部品を Brotli から広げる (自分は gzip)
-      "doc-fallback.ts from '../../../vendor/docjs/docjs.mjs.gz.b64.txt?pack'",   // 【追加 0.1085】@file-viewer/doc (書き換えない)
+      "doc-fallback.ts from '../../../vendor/docjs/docjs.mjs.br.b64.txt?pack'",   // 【追加 0.1085】@file-viewer/doc (書き換えない)
       "draco.ts from '../vendor/draco/draco.glue.gz.b64.txt?raw'",   // 【追加 0.1423】Draco (末尾に export default を足すだけ)
       "draco.ts from '../vendor/draco/draco.wasm.gz.b64.txt?raw'",
-      "ifc-geom-run.ts from '../../../vendor/webifc/web-ifc.geokernel.gz.b64.txt?pack'",   // 【追加 0.1112】予備の形の計算部品。【変更 0.3981】ifc-geom から ifc-geom-run へ (Worker で回すため)
-      "ifc-geom-run.ts from '../../../vendor/webifc/web-ifc.glue.gz.b64.txt?pack'",   // 【変更 0.999】置き場が app/formats/<形式>/ になった
-      "ifc-geom-run.ts from '../../../vendor/webifc/web-ifc.wasm.gz.b64.txt?pack'",
-      "ifc-reserve.ts from '../../../vendor/ios/ios.api.gz.b64.txt?pack'",   // 【追加 0.1128】IfcOpenShell (書き換えない。接続部の new Function だけ読み込むときに iosGlueSource で置き換える)
-      "ifc-reserve.ts from '../../../vendor/ios/ios.glue.gz.b64.txt?pack'",
-      "ifc-reserve.ts from '../../../vendor/ios/ios.kernel-manifold.gz.b64.txt?pack'",
-      "ifc-reserve.ts from '../../../vendor/ios/ios.mapping-ifc2x3.gz.b64.txt?pack'",
-      "ifc-reserve.ts from '../../../vendor/ios/ios.mapping-ifc4.gz.b64.txt?pack'",
-      "ifc-reserve.ts from '../../../vendor/ios/ios.mapping-ifc4x3_add2.gz.b64.txt?pack'",
-      "ifc-reserve.ts from '../../../vendor/ios/ios.schema-ifc2x3.gz.b64.txt?pack'",
-      "ifc-reserve.ts from '../../../vendor/ios/ios.schema-ifc4.gz.b64.txt?pack'",
-      "ifc-reserve.ts from '../../../vendor/ios/ios.schema-ifc4x3_add2.gz.b64.txt?pack'",
-      "ifc-reserve.ts from '../../../vendor/ios/ios.wasm.gz.b64.txt?pack'",
-      "jpx-reduce.ts from '../../../vendor/oj/oj.glue.gz.b64.txt?pack'",   // 【追加 0.1123】OpenJPEG (大きな JPEG 2000 を縮めて復号。末尾に export default を足すだけ)
-      "jpx-reduce.ts from '../../../vendor/oj/oj.wasm.gz.b64.txt?pack'",
-      "jxl-jxr.ts from '../../../vendor/jxl/jxl.wasm.gz.b64.txt?pack'",   // 【追加 0.736】【変更 0.1018】rust/jxl (jxl-oxide) の wasm だけになった
-      "jxl-jxr.ts from '../../../vendor/jxr/jxrlib.glue.gz.b64.txt?pack'",
-      "jxl-jxr.ts from '../../../vendor/jxr/jxrlib.wasm.gz.b64.txt?pack'",
-      "mediabunny.ts from '../../../vendor/mediabunny/mediabunny.mjs.gz.b64.txt?pack'",   // 【追加 0.3362】mediabunny (npm の束ねた版を書き換えない)
-      "mpeg1.ts from '../../../vendor/mpeg1/mpeg1.wasm.gz.b64.txt?pack'",   // 【追加 0.1713】pl_mpeg (自前で組んだ wasm、書き換えない)
-      "mpeg2.ts from '../../../vendor/mpeg2/mpeg2.wasm.gz.b64.txt?pack'",   // 【追加 0.3461】libmpeg2・pl_mpeg (自前で組んだ wasm、書き換えない)
-      "point-read.ts from '../../../vendor/lazperf/laz-perf.glue.gz.b64.txt?pack'",   // 【変更 0.1492】gzip + base64 にした
-      "point-read.ts from '../../../vendor/lazperf/laz-perf.wasm.gz.b64.txt?pack'",
-      "ppt-fallback.ts from '../../../vendor/pptjs/pptjs.mjs.gz.b64.txt?pack'",
-      "ppt-fallback.ts from '../../../vendor/webppt/webppt.mjs.gz.b64.txt?pack'",   // 【追加 0.8511】@web-ppt/core (書き換えない。Vite で 1 つにまとめるだけ)
-      "rar.ts from '../vendor/rar/rar.wasm.gz.b64.txt?pack'",   // 【追加 0.4842】libarchive の RAR・RAR5 の読み取り (自前で組んだ wasm、書き換えない)
-      "sevenz.ts from '../vendor/sevenz/sevenz.wasm.gz.b64.txt?pack'",   // 【追加 0.1193】rust/sevenz (zesven) の wasm   // 【追加 0.1082】@file-viewer/ppt (書き換えない)
-      "step-read.ts from '../../../vendor/occt/occt-import-js.wasm.gz.b64.txt?pack'",
-      "ts-remux.ts from '../../../vendor/ac3/ac3.mjs.gz.b64.txt?pack'",   // 【追加 0.1125】@mediabunny/ac3 (mediabunny の import だけ本体に向ける)
+      "ifc-geom-run.ts from '../../../vendor/webifc/web-ifc.geokernel.br.b64.txt?pack'",   // 【追加 0.1112】予備の形の計算部品。【変更 0.3981】ifc-geom から ifc-geom-run へ (Worker で回すため)
+      "ifc-geom-run.ts from '../../../vendor/webifc/web-ifc.glue.br.b64.txt?pack'",   // 【変更 0.999】置き場が app/formats/<形式>/ になった
+      "ifc-geom-run.ts from '../../../vendor/webifc/web-ifc.wasm.br.b64.txt?pack'",
+      "ifc-reserve.ts from '../../../vendor/ios/ios.api.br.b64.txt?pack'",   // 【追加 0.1128】IfcOpenShell (書き換えない。接続部の new Function だけ読み込むときに iosGlueSource で置き換える)
+      "ifc-reserve.ts from '../../../vendor/ios/ios.glue.br.b64.txt?pack'",
+      "ifc-reserve.ts from '../../../vendor/ios/ios.kernel-manifold.br.b64.txt?pack'",
+      "ifc-reserve.ts from '../../../vendor/ios/ios.mapping-ifc2x3.br.b64.txt?pack'",
+      "ifc-reserve.ts from '../../../vendor/ios/ios.mapping-ifc4.br.b64.txt?pack'",
+      "ifc-reserve.ts from '../../../vendor/ios/ios.mapping-ifc4x3_add2.br.b64.txt?pack'",
+      "ifc-reserve.ts from '../../../vendor/ios/ios.schema-ifc2x3.br.b64.txt?pack'",
+      "ifc-reserve.ts from '../../../vendor/ios/ios.schema-ifc4.br.b64.txt?pack'",
+      "ifc-reserve.ts from '../../../vendor/ios/ios.schema-ifc4x3_add2.br.b64.txt?pack'",
+      "ifc-reserve.ts from '../../../vendor/ios/ios.wasm.br.b64.txt?pack'",
+      "jpx-reduce.ts from '../../../vendor/oj/oj.glue.br.b64.txt?pack'",   // 【追加 0.1123】OpenJPEG (大きな JPEG 2000 を縮めて復号。末尾に export default を足すだけ)
+      "jpx-reduce.ts from '../../../vendor/oj/oj.wasm.br.b64.txt?pack'",
+      "jxl-jxr.ts from '../../../vendor/jxl/jxl.wasm.br.b64.txt?pack'",   // 【追加 0.736】【変更 0.1018】rust/jxl (jxl-oxide) の wasm だけになった
+      "jxl-jxr.ts from '../../../vendor/jxr/jxrlib.glue.br.b64.txt?pack'",
+      "jxl-jxr.ts from '../../../vendor/jxr/jxrlib.wasm.br.b64.txt?pack'",
+      "mediabunny.ts from '../../../vendor/mediabunny/mediabunny.mjs.br.b64.txt?pack'",   // 【追加 0.3362】mediabunny (npm の束ねた版を書き換えない)
+      "mpeg1.ts from '../../../vendor/mpeg1/mpeg1.wasm.br.b64.txt?pack'",   // 【追加 0.1713】pl_mpeg (自前で組んだ wasm、書き換えない)
+      "mpeg2.ts from '../../../vendor/mpeg2/mpeg2.wasm.br.b64.txt?pack'",   // 【追加 0.3461】libmpeg2・pl_mpeg (自前で組んだ wasm、書き換えない)
+      "point-read.ts from '../../../vendor/lazperf/laz-perf.glue.br.b64.txt?pack'",   // 【変更 0.1492】gzip + base64 にした
+      "point-read.ts from '../../../vendor/lazperf/laz-perf.wasm.br.b64.txt?pack'",
+      "ppt-fallback.ts from '../../../vendor/pptjs/pptjs.mjs.br.b64.txt?pack'",
+      "ppt-fallback.ts from '../../../vendor/webppt/webppt.mjs.br.b64.txt?pack'",   // 【追加 0.8511】@web-ppt/core (書き換えない。Vite で 1 つにまとめるだけ)
+      "rar.ts from '../vendor/rar/rar.wasm.br.b64.txt?pack'",   // 【追加 0.4842】libarchive の RAR・RAR5 の読み取り (自前で組んだ wasm、書き換えない)
+      "sevenz.ts from '../vendor/sevenz/sevenz.wasm.br.b64.txt?pack'",   // 【追加 0.1193】rust/sevenz (zesven) の wasm   // 【追加 0.1082】@file-viewer/ppt (書き換えない)
+      "step-read.ts from '../../../vendor/occt/occt-import-js.wasm.br.b64.txt?pack'",
+      "ts-remux.ts from '../../../vendor/ac3/ac3.mjs.br.b64.txt?pack'",   // 【追加 0.1125】@mediabunny/ac3 (mediabunny の import だけ本体に向ける)
       "worker.ts from '../vendor/occt/occt-import-js.glue.gz.b64.txt?raw'",
-      "xdw-read.ts from '../../../vendor/xdw/xdw.wasm.gz.b64.txt?pack'",   // 【追加 0.2662】rust/xdw (ezpzxdw-core) の wasm
+      "xdw-read.ts from '../../../vendor/xdw/xdw.wasm.br.b64.txt?pack'",   // 【追加 0.2662】rust/xdw (ezpzxdw-core) の wasm
     ]);
   });
   test('読んだ本文に手を加えるときは台帳の関数を通す', () => {

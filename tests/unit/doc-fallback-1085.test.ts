@@ -2,12 +2,12 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import zlib from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { DOC_FRAME_CSP, docErrorText, docFrameDocument } from '../../src/app/formats/office/doc-fallback';
 import { DOCJS } from '../../src/common/lib-patches.mjs';
+import { decodePackBytes } from '../../tools/pack-codec.mjs';   // 【変更 0.9712】部品は Brotli (gzip も広げる)
 
-const packed = () => zlib.gunzipSync(Buffer.from(fs.readFileSync('src/vendor/docjs/docjs.mjs.gz.b64.txt', 'utf8').replace(/\s+/g, ''), 'base64'));
+const packed = () => decodePackBytes(Buffer.from(fs.readFileSync('src/vendor/docjs/docjs.mjs.br.b64.txt', 'utf8').replace(/\s+/g, ''), 'base64'));
 const FX = path.resolve(__dirname, '../fixtures/poi-old');
 const has = fs.existsSync(path.join(FX, 'hyperlink.doc'));
 

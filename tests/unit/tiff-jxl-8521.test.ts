@@ -21,7 +21,7 @@ function diff(name: string, rgba: Uint8Array) {
 
 describe.skipIf(!have)('JPEG XL 圧縮の TIFF (0.8520 までは「未対応の圧縮方式」)', () => {
   beforeAll(async () => {
-    const b64 = fs.readFileSync(path.resolve(__dirname, '../../src/vendor/jxl/jxl.wasm.gz.b64.txt'), 'utf8');
+    const b64 = fs.readFileSync(path.resolve(__dirname, '../../src/vendor/jxl/jxl.wasm.br.b64.txt'), 'utf8');
     provideJxl(await WebAssembly.compile(await unpackGzipBase64(b64)));
   });
   test('本体は JPEG XL のページのときだけ部品を渡す', () => {

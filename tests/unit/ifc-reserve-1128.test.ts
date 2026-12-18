@@ -1,7 +1,6 @@
 // 【追加 0.1128】web-ifc で形が取れなかった物を IfcOpenShell で取り直す (src/ios/*、src/app/formats/ifc/ifc-reserve.ts)。
 // 同梱の部品をそのまま動かす (Worker の代わりに runIos を直に呼び、ES モジュールは data: URL で読む)。画面は煙試験で見る
 import fs from 'node:fs';
-import zlib from 'node:zlib';
 import { afterAll, beforeEach, describe, expect, test, vi } from 'vitest';
 import { IfcModel, scanIfcText } from '../../src/app/formats/ifc/ifc-read';
 import { addReserveElems, IfcBatch, IfcElem, IFC_VERTEX_BYTES } from '../../src/app/formats/ifc/ifc-geom';
@@ -12,9 +11,10 @@ import { runIos } from '../../src/ios/run';
 import { iosGlueSource, IOS_NO_EVAL } from '../../src/common/lib-patches.mjs';
 // @ts-ignore 試験用の見本を作る道具 (.mjs)
 import { IOS_TEXT } from '../fixtures/ios-make.mjs';
+import { decodePackBytes } from '../../tools/pack-codec.mjs';   // 【変更 0.9712】部品は Brotli (gzip も広げる)
 
 const V = 'src/vendor/ios/';
-const un = (f: string) => zlib.gunzipSync(Buffer.from(fs.readFileSync(V + f, 'utf8').replace(/\s+/g, ''), 'base64'));
+const un = (f: string) => decodePackBytes(Buffer.from(fs.readFileSync(V + f, 'utf8').replace(/\s+/g, ''), 'base64'));
 const ab = (b: Buffer) => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer;
 const bytes = new TextEncoder().encode(IOS_TEXT);
 const model = () => new IfcModel(scanIfcText(IOS_TEXT));
@@ -24,7 +24,7 @@ afterAll(() => vi.unstubAllGlobals());
 
 describe('部品と置き換え', () => {
   test('接続部の new Function を使う 2 か所を置き換え、残るのは呼ばれなくなった createJsInvoker の中だけ', () => {
-    const glue = un('ios.glue.gz.b64.txt').toString('utf8');
+    const glue = un('ios.glue.br.b64.txt').toString('utf8');
     expect(glue.includes(IOS_NO_EVAL[0].find)).toBe(true);
     const out = iosGlueSource(glue);
     const at = [...out.matchAll(/new Function/g)].map(m => m.index!);
@@ -74,8 +74,8 @@ describe('取り直し (IfcOpenShell 0.9.0 + manifold)', () => {
     expect(res.coord && res.coord.length).toBe(16);
     const got: IosElem[] = [], msgs: string[] = [];
     await runIos({
-      glue: un('ios.glue.gz.b64.txt').toString('utf8'), api: un('ios.api.gz.b64.txt').toString('utf8'), wasm: ab(un('ios.wasm.gz.b64.txt')),
-      plugins: { schema: ab(un('ios.schema-ifc4.gz.b64.txt')), mapping: ab(un('ios.mapping-ifc4.gz.b64.txt')), kernel: ab(un('ios.kernel-manifold.gz.b64.txt')) },
+      glue: un('ios.glue.br.b64.txt').toString('utf8'), api: un('ios.api.br.b64.txt').toString('utf8'), wasm: ab(un('ios.wasm.br.b64.txt')),
+      plugins: { schema: ab(un('ios.schema-ifc4.br.b64.txt')), mapping: ab(un('ios.mapping-ifc4.br.b64.txt')), kernel: ab(un('ios.kernel-manifold.br.b64.txt')) },
       schema: 'ifc4', buffer: ab(Buffer.from(bytes)), ids: [900, 30], coord: res.coord!,
     }, text => import('data:text/javascript;base64,' + Buffer.from(text).toString('base64')), (msg: any) => {
       msgs.push(msg.kind);

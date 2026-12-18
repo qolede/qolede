@@ -10,8 +10,8 @@
 //   ・成分は 1 = 灰色、2 = 灰色 + 透明、3 = RGB (sYCC なら RGB に直す)、4 = RGB + 透明 (CMYK なら素朴に RGB に)。
 //     8 ビットを超えるもの・符号付きは 8 ビットに直す。透明は白地に重ねる (PDFium の描き方と同じ)。
 // =================================================================================================
-import ojGlueGz from '../../../vendor/oj/oj.glue.gz.b64.txt?pack';
-import ojWasmGz from '../../../vendor/oj/oj.wasm.gz.b64.txt?pack';
+import ojGlueGz from '../../../vendor/oj/oj.glue.br.b64.txt?pack';
+import ojWasmGz from '../../../vendor/oj/oj.wasm.br.b64.txt?pack';
 import { bundled, bundledDataUrl, importBundled, startEmscripten } from '../../../common/bundled-code';
 import { FormatError } from '../../../common/errors';
 import { ignored } from '../../../common/ignore';

@@ -10,7 +10,7 @@
 #   ・ゴシック: NotoSansJP-Regular-cp932.otf (0.186〜0.1128) を BIZUDGothic-Regular-cp932.ttf に置き換える。ほかの部品は触らない。
 # PDF に埋め込まれていない明朝・ゴシック (ＭＳ 明朝・ＭＳ ゴシックなど) を描くときに使う (src/pdfium/worker-glue.ts)。MS 明朝・MS ゴシックと同じ
 # 等幅の UD 書体を使う (UDP は字の幅が違い、PDF の全角の送りで括弧・句点の前後が空く)。
-import base64, gzip, io, json, struct, sys
+import io, json, os, struct, subprocess, sys, tempfile
 from fontTools import subset
 from fontTools.ttLib import TTFont
 
@@ -47,7 +47,12 @@ font.save(buf)
 ttf = buf.getvalue()
 
 # 埋め込みを開き ([見出しの長さ 4 バイト][見出し JSON][部品の本文])、古い (または前に入れた) 書体の部品を差し替えて書き直す
-raw = gzip.decompress(base64.b64decode(open(PACK).read().strip()))
+# 【変更 0.9712】埋め込みは Brotli + base64 (0.9711 までは gzip)。広げる・縮めるのは tools/pack-codec.mjs (Node) に任せる
+def pack_codec(cmd, src, dst):
+    subprocess.run(['node', os.path.join('tools', 'pack-codec.mjs'), cmd, src, dst], check=True)
+with tempfile.TemporaryDirectory() as tmp:
+    pack_codec('decode', PACK, os.path.join(tmp, 'raw.bin'))
+    raw = open(os.path.join(tmp, 'raw.bin'), 'rb').read()
 hl = struct.unpack('<I', raw[:4])[0]
 head = json.loads(raw[4:4 + hl])
 parts = []
@@ -60,5 +65,8 @@ newhead, o = {}, 0
 for n, b in parts: newhead[n] = {'o': o, 'n': len(b)}; o += len(b)
 h = json.dumps(newhead, ensure_ascii=False, separators=(',', ':')).encode()
 out = struct.pack('<I', len(h)) + h + b''.join(b for _, b in parts)
-open(PACK, 'w').write(base64.b64encode(gzip.compress(out, 9, mtime=0)).decode())
+with tempfile.TemporaryDirectory() as tmp:
+    open(os.path.join(tmp, 'raw.bin'), 'wb').write(out)
+    pack_codec('encode', os.path.join(tmp, 'raw.bin'), os.path.join(tmp, 'pack.b64'))
+    open(PACK, 'w').write(open(os.path.join(tmp, 'pack.b64')).read().rstrip())
 print(NEW + ': ' + str(len(cs)) + ' 字、' + format(len(ttf), ',') + ' バイト。' + PACK + ' を書き直した')

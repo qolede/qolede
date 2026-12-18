@@ -31,7 +31,8 @@ const WHY: Record<number, string> = { 1: '壊れています', 2: '広げた大�
 
 /** Brotli (頭を外したもの) を広げる。size・crc は広げた後の大きさと CRC-32。合わなければ失敗にする */
 export async function brotliDecode(br: Uint8Array, size: number, crc: number): Promise<Uint8Array<ArrayBuffer>> {
-  const k = (await WebAssembly.instantiate(await brotliModule())).exports as unknown as BrotliMod;
+  // 部品は小さい (約 0.2 MB) ので同期で起こす。ほかの部品の起こした回数 (WebAssembly.instantiate) に混ざらないように
+  const k = new WebAssembly.Instance(await brotliModule()).exports as unknown as BrotliMod;
   const p = k.alloc(br.length) >>> 0;
   if (!p) throw new Error('同梱の部品 (Brotli) を広げるメモリーが足りません。');
   new Uint8Array(k.memory.buffer, p, br.length).set(br);

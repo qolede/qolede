@@ -22,7 +22,7 @@ const ROOT = path.resolve(__dirname, '../..');
 // 【変更 0.1631】packText と sha256 の pack が無くなったので、7z の pack を base64ToBytes (空白を読み飛ばす) で確かめる
 describe('R3 pack の取り出し', () => {
   test('HTML に入れたときの形 (改行・字下げつき) から取り出せる', () => {
-    const b64 = fs.readFileSync(path.join(ROOT, 'src/vendor/sevenz/sevenz.wasm.gz.b64.txt'), 'utf8').trim();
+    const b64 = fs.readFileSync(path.join(ROOT, 'src/vendor/sevenz/sevenz.wasm.br.b64.txt'), 'utf8').trim();
     expect(b64).toMatch(/s/);   // 「s」を含む (0.602 の /s+/g はこれを消して壊していた)
     const lines = b64.match(/.{1,76}/g) || [];
     const inHtml = '\n      ' + lines.join('\n      ') + '\n    ';

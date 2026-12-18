@@ -22,9 +22,9 @@ import { errorDetail, FormatError, UserError } from '../../../common/errors';   
 import { ignored } from '../../../common/ignore';
 import { JXL_JXR_FILE_BYTES, JXL_JXR_HEAD_BYTES, JXL_JXR_THUMB_PIXELS, JXL_PIXELS, JXR_DECODE_BYTES, JXR_PIXELS } from '../../../common/limits';
 import { rgbaToBmp } from '../../../tiff/bmp';
-import jxlWasmGz from '../../../vendor/jxl/jxl.wasm.gz.b64.txt?pack';   // 【変更 0.1018】rust/jxl (npm run wasm -- --only jxl)
-import jxrGlueGz from '../../../vendor/jxr/jxrlib.glue.gz.b64.txt?pack';
-import jxrWasmGz from '../../../vendor/jxr/jxrlib.wasm.gz.b64.txt?pack';
+import jxlWasmGz from '../../../vendor/jxl/jxl.wasm.br.b64.txt?pack';   // 【変更 0.1018】rust/jxl (npm run wasm -- --only jxl)
+import jxrGlueGz from '../../../vendor/jxr/jxrlib.glue.br.b64.txt?pack';
+import jxrWasmGz from '../../../vendor/jxr/jxrlib.wasm.br.b64.txt?pack';
 import { unpackGzipBase64 } from '../../../common/base64';   // 【追加 0.1241】
 import { mbText } from '../../../common/size-text';   // 【追加 0.1991】
 import { jxlDecodeWith, JxlTrap, type JxImage, type JxlMod } from '../../../common/jxl-core';   // 【追加 0.2161】

@@ -47,9 +47,9 @@ export const OoxmlLib = {
     return x;
   },
   // 【追加 0.184】HTML に埋め込んだライブラリ (id="qd-ooxml-pack") を展開して QdOoxmlFiles にする。
-  // 中身: [見出しの長さ 4 バイト][見出し JSON {名前: {t, o, n}}][部品の本文をつなげたもの] を gzip → base64。
+  // 中身: [見出しの長さ 4 バイト][見出し JSON {名前: {t, o, n}}][部品の本文をつなげたもの] を Brotli → base64 (【変更 0.9712】0.9711 までは gzip。頭で見分けて広げる)。
   packed: null as Promise<void> | null,
-  // 埋め込んだ ooxml の部品 (gzip → base64) を一度だけ解いて、部品ごとの本文を取り出す
+  // 埋め込んだ ooxml の部品 (Brotli → base64) を一度だけ解いて、部品ごとの本文を取り出す
   unpack() {
     if (!OoxmlLib.packed) {
       OoxmlLib.packed = (async () => {
