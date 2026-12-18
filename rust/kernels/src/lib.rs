@@ -39,6 +39,7 @@ mod doc_sprm;   // 【追加 0.9089】Word の書式の指定 (sprm) を値を�
 mod doc_tables;   // 【追加 0.9091】Word の書体・スタイル・箇条書きの表
 mod doc_art;   // 【追加 0.9095】Word の図と浮動する図形 (OfficeArt・PICF・zlib・DIB)
 mod doc_fmt;   // 【追加 0.9096】Word の書式を当てる所 (スタイルの継承・直接の書式・セクション)
+mod doc_eq;   // 【追加 0.9098】Word の欄の命令 (EQ のルビ・囲い文字、PAGE)
 
 pub(crate) static mut RESULT: Vec<u8> = Vec::new();   // 計算の結果を JS に渡す置き場。result_ptr・result_len で読み、result_clear で放す (呼ぶのは 1 つずつなので 1 つで足りる)
 pub(crate) static mut CONSUMED: usize = 0;   // 展開で使った入力のバイト数 (inflate_raw などが置き、consumed() で読む)
