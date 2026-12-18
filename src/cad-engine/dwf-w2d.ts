@@ -13,6 +13,8 @@ import { w2dDefaultColors, w2dLzHistory, w2dZlibDictionary } from './w2d-dict'; 
 export interface W2dStyle { color: number[] | null; layer: string; weight: number; pattern: string; fontH: number; fontRot: number; fontWidth: number; }
 export type W2dShape =
   | { k: 'line'; p: number[]; s: W2dStyle }       // p は x, y の並び
+  // 【追加 0.9541】同じ書式で続く線をまとめたもの。p は線ごとの x1, y1, x2, y2 の並び (4 つずつ)
+  | { k: 'lines'; p: number[]; s: W2dStyle }
   | { k: 'poly'; p: number[]; s: W2dStyle }
   | { k: 'fill'; loops: number[][]; s: W2dStyle }
   | { k: 'tri'; p: number[]; s: W2dStyle }
@@ -105,7 +107,19 @@ class W2dOutReader {
       }
       const s = styles[f[p++]];
       switch (kind) {
-        case 10: case 11: case 12: case 13: case 14: {
+        case 10: {
+          // 【追加 0.9541】線は、前の形が同じ書式の線ならその並びに続ける (形の物と座標の並びを線ごとに作らない。0.9531 までは
+          //   線 1 本ごとに作り、線 120 万の DWF で読みの時間の大半がごみ集めだった)。部品は見える線だけを出すので、前の形も見える形
+          const n = f[p++];
+          const last = shapes.length ? shapes[shapes.length - 1] : null;
+          if (n === 4 && last && (last.k === 'line' || last.k === 'lines') && last.s === s) {
+            (last as { k: string }).k = 'lines';
+            last.p.push(f[p], f[p + 1], f[p + 2], f[p + 3]);
+          } else shapes.push({ k: 'line', p: nums(p, n), s });
+          p += n;
+          break;
+        }
+        case 11: case 12: case 13: case 14: {
           const n = f[p++], v = nums(p, n);
           p += n;
           shapes.push({ k: W2D_ARRAY_KINDS[kind - 10], p: v, s });
