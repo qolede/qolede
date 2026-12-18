@@ -163,6 +163,8 @@ export interface KernelsExports {
   mdb_strs_len(): number;
   /** 【追加 0.9086】MS Project の計画 (rust/kernels/src/mpp.rs) */
   mpp_read(ptr: number, len: number): number;
+  /** 【追加 0.9087】Word の本文の並びと書式の表 (rust/kernels/src/doc.rs) */
+  doc_layout(wd: number, wdLen: number, tbl: number, tblLen: number, mode: number, clxFc: number, clxLcb: number, fcMin: number, fcMac: number, chpFc: number, chpLcb: number, papFc: number, papLcb: number): number;
 }
 
 let mod: WebAssembly.Module | null = null;
