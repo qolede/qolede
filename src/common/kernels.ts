@@ -204,6 +204,24 @@ export interface KernelsExports {
   gltf_out_ptr(): number;
   gltf_lines_ptr(): number;
   gltf_free(): void;
+  // 【追加 0.9191】点群の画面の操作 (pts_view.rs)。結果は pv_ptr・pv_len (0 U8・1〜3 F32・4 U32) と pv_stat
+  pv_ptr(k: number): number;
+  pv_len(k: number): number;
+  pv_stat(k: number): number;
+  pv_free(): void;
+  heap_reserve(n: number): void;
+  pv_shown(n: number, pos: number, keep: number, cls: number, hid: number, any: number, c0: number, byRange: number, lo: number, hi: number, height: number, oz: number, inten: number): number;
+  pv_count(n: number, keep: number, mask: number): number;
+  pv_band(n: number, pos: number, a0: number, a1: number, b0: number, b1: number, width: number, mask: number): number;
+  pv_band_csv(nb: number, t: number, z: number, off: number, idx: number, np: number, pos: number, o0: number, o1: number, o2: number): number;
+  pv_grid(n: number, pos: number, o0: number, o1: number, o2: number, swap: number, cell: number, stat: number, mask: number, maxCells: number): number;
+  pv_asc(z: number, nx: number, ny: number, cell: number, c: number, f: number): number;
+  pv_crop(n: number, pos: number, vp: number, swap: number, w: number, h: number, poly: number, npoly: number, keep: number, want: number): number;
+  pv_inside(x: number, y: number, poly: number, npoly: number): number;
+  pv_pick(n: number, pos: number, ca: number, cl0: number, cl1: number, mask: number, swap: number, vp: number, w: number, h: number, px: number, py: number, r2: number, h2: number): number;
+  pv_las(n: number, pos: number, o0: number, o1: number, o2: number, col: number, inten: number, cls: number, mask: number, epsg: number, doy: number, year: number): number;
+  pv_csv(n: number, pos: number, o0: number, o1: number, o2: number, inten: number, cls: number, col: number, diff: number, mask: number, from: number, maxRows: number): number;
+  js_num_text(x: number, k: number): number;   // 試験用 (String(x)・x.toFixed(3) と比べる)
 }
 
 let mod: WebAssembly.Module | null = null;

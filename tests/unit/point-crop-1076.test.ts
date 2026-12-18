@@ -52,7 +52,7 @@ function set(): PointSet {
 describe('LAS に書く', () => {
   test('読み直すと同じ点 (1 mm 刻み)・色・強度・分類・EPSG', async () => {
     const ps = set();
-    const u8 = lasBytes(ps, i => i !== 0, epsgOf(ps.cs, wktRootEpsg));
+    const u8 = lasBytes(ps, new Uint8Array([0, 1, 1]), epsgOf(ps.cs, wktRootEpsg));
     expect(String.fromCharCode(...u8.slice(0, 4))).toBe('LASF');
     expect(u8[104]).toBe(2);
     const back = await PointRead.read(new File([u8], 'x.las'));
@@ -71,7 +71,7 @@ describe('LAS に書く', () => {
   });
   test('色が無ければ点形式 0、EPSG が無ければ VLR なし', () => {
     const ps = { ...set(), col: null, cs: '' };
-    const u8 = lasBytes(ps, () => true);
+    const u8 = lasBytes(ps, null);
     expect(u8[104]).toBe(0);
     expect(new DataView(u8.buffer).getUint32(100, true)).toBe(0);
     expect(u8.length).toBe(227 + 3 * 20);
@@ -86,7 +86,7 @@ describe('CSV に書く', () => {
   test('見出しと列 (差は比べられない点を空に)', () => {
     const ps = set();
     const diff = new Float32Array([0.0123, 3e38, -0.5]);
-    const csv = pointsCsv(ps, i => i !== 1, 'm', diff, d => d > 1e37).join('');
+    const csv = pointsCsv(ps, new Uint8Array([1, 0, 1]), 'm', diff).map(x => typeof x === 'string' ? x : new TextDecoder().decode(x as Uint8Array)).join('');   // 【変更 0.9191】印の並び・バイト
     const rows = csv.split('\r\n');
     expect(rows[0]).toBe('x (m),y (m),z (m),強度 (0〜1),分類,R,G,B,差 (m)');
     expect(rows[1]).toBe('-12000.000,-36000.000,30.000,0,2,255,0,0,0.012');
