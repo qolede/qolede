@@ -79,14 +79,26 @@ const SOP = {
 /** 書式の指定の読み手の種類: 0 = Word 97 から、1 = Word 6.0 / 95、3 = 日本語・韓国語・中国語の Word 95 (111〜116 の番号が違う) */
 export type DocSprmMode = 0 | 1 | 3;
 /** 書式の指定の並び (buf の s〜e) を指図 (4 個ずつ: 種類, a, b, c) にする読み手。同じ所は 2 度読まない。
- * 部品へは s〜e (ファイルの長さで抑える) だけを写す (ファイル全体を写すと大きな文書で遅い) */
-export function docSprmReader(mode: DocSprmMode): (buf: Uint8Array, s: number, e: number) => Float64Array {
+ * 部品へは s〜e (ファイルの長さで抑える) だけを写す (ファイル全体を写すと大きな文書で遅い)。
+ * 【追加 0.9092】FKP の書式・スタイルの書式の指定は doc_layout・doc_tables が同じ呼び出しで指図にして seed で入れる (1 つずつ呼ぶと数千回になる) */
+export interface DocSprmReader {
+  (buf: Uint8Array, s: number, e: number): Float64Array;
+  /** 【追加 0.9092】ほかの呼び出し (doc_layout) が読んだ指図を入れておく */
+  seed(buf: Uint8Array, s: number, e: number, ops: Float64Array): void;
+  has(buf: Uint8Array, s: number, e: number): boolean;
+  readonly mode: DocSprmMode;
+}
+export function docSprmReader(mode: DocSprmMode): DocSprmReader {
   const cache = new Map<Uint8Array, Map<number, Map<number, Float64Array>>>();
-  return (buf, s, e) => {
+  const slot = (buf: Uint8Array, s: number) => {
     let c = cache.get(buf);
     if (!c) cache.set(buf, c = new Map());
     let c2 = c.get(s);
     if (!c2) c.set(s, c2 = new Map());
+    return c2;
+  };
+  const read = (buf: Uint8Array, s: number, e: number) => {
+    const c2 = slot(buf, s);
     const hit = c2.get(e);
     if (hit) return hit;
     const lo = Math.max(0, Math.min(buf.length, s)), hi = Math.max(lo, Math.min(buf.length, e));
@@ -100,6 +112,10 @@ export function docSprmReader(mode: DocSprmMode): (buf: Uint8Array, s: number, e
     c2.set(e, v);
     return v;
   };
+  read.mode = mode;
+  read.seed = (buf: Uint8Array, s: number, e: number, ops: Float64Array) => { slot(buf, s).set(e, ops); };
+  read.has = (buf: Uint8Array, s: number, e: number) => !!cache.get(buf)?.get(s)?.has(e);
+  return read;
 }
 /** 【追加 0.1084】バイト列を、1 バイトを 1 文字 (0〜255) にした文字列にする (コードページで読む前の形) */
 export function byteText(u8: Uint8Array): string {
@@ -130,10 +146,11 @@ export function word6Codepage(lid: number, charsets: number[]): number {
 // 【追加 0.9087】本文の並び (ピース表)・本文の文字・書式の表 (FKP) を rust/kernels/src/doc.rs で読む。
 // 表の外を読もうとしたら、0.9086 までの DataView と同じく RangeError
 export function docLayout(wd: Uint8Array, tbl: Uint8Array, w6: boolean, ext6: boolean, complex: boolean, fcMin: number, fcMac: number,
-  clx: { fc: number; lcb: number }, chp: { fc: number; lcb: number }, pap: { fc: number; lcb: number }, extText: (u8: Uint8Array) => string) {
+  clx: { fc: number; lcb: number }, chp: { fc: number; lcb: number }, pap: { fc: number; lcb: number }, extText: (u8: Uint8Array) => string,
+  sprms?: DocSprmReader) {   // 【追加 0.9092】sprms: 書式の表の書式の指定も同じ呼び出しで読み、この読み手に入れておく
   return withKernels((k, put) => {
     const w = put(wd), t = w6 ? w : put(tbl);
-    const mode = (w6 ? 1 : 0) | (ext6 ? 2 : 0) | (w6 && !complex ? 4 : 0);
+    const mode = (w6 ? 1 : 0) | (ext6 ? 2 : 0) | (w6 && !complex ? 4 : 0) | (sprms ? 16 : 0) | (sprms?.mode === 3 ? 32 : 0);
     const rc = k.doc_layout(w.ptr, w.len, t.ptr, w6 ? 0 : t.len, mode, clx.fc, clx.lcb, fcMin, fcMac, chp.fc, chp.lcb, pap.fc, pap.lcb);
     if (rc === 1) throw new OfficeError('Word 文書の本文の位置を読めませんでした。');
     if (rc !== 0) throw new RangeError('Word 文書の表の外を読もうとしました');
@@ -145,6 +162,8 @@ export function docLayout(wd: Uint8Array, tbl: Uint8Array, w6: boolean, ext6: bo
     for (let n = 0; n < v[0]; n++, i += 4) pieces.push({ cs: v[i], ce: v[i + 1], fc: v[i + 2], comp: v[i + 3] === 1 });
     const runs = (cnt: number) => { const out: DocFkpRun[] = []; for (let n = 0; n < cnt; n++, i += 5) out.push({ f0: v[i], f1: v[i + 1], s: v[i + 2], e: v[i + 3], istd: v[i + 4] }); return out; };
     const chpx = runs(v[1]), papx = runs(v[2]);
+    // 同じ所 (s, e) は始めの 1 度だけ返る (読み手は新しく、まだ何も入っていない)
+    if (sprms) for (const list of [chpx, papx]) for (const r of list) if (r.e > r.s && !sprms.has(wd, r.s, r.e)) { const n = v[i]; sprms.seed(wd, r.s, r.e, v.subarray(i + 1, i + 1 + n * 4)); i += 1 + n * 4; }
     // 本文の文字は Rust が UTF-16 にしてある (対にならないサロゲートは U+FFFD にしてあるので、TextDecoder で読んでも変わらない)。
     // 日本語版などの Word 95 の 2 バイトの単位は、ピースごとに区切らずに読む (1 単位 = 1 字なので区切っても同じ)
     const allText = ext6 ? extText(raw) : UTF16.decode(raw);
@@ -223,7 +242,7 @@ export function readDoc(cfb0: Cfb, password?: string): DocModel {   // 【変更
   // ---- ピース表・本文・FKP (書式の表) ----
   // 【変更 0.9087】読むのは rust/kernels/src/doc.rs の doc_layout (0.9086 までの TypeScript は tests/unit/ref/doc-layout-ts.ts)。
   // 日本語版などの Word 95 の 2 バイトの単位 (fExtChar) だけは、ここでコードページで読む (extText)
-  const { pieces, allText, chpx, papx } = docLayout(wd, tbl, w6, ext6, !!(flags & 0x0004), w6 ? dv.getUint32(0x18, true) : 0, w6 ? dv.getUint32(0x1C, true) : 0, pair(33), pair(12), pair(13), extText);
+  const { pieces, allText, chpx, papx } = docLayout(wd, tbl, w6, ext6, !!(flags & 0x0004), w6 ? dv.getUint32(0x18, true) : 0, w6 ? dv.getUint32(0x1C, true) : 0, pair(33), pair(12), pair(13), extText, sprmOps);
   const pieceAt = (cp: number) => {
     let lo = 0, hi = pieces.length - 1;
     while (lo < hi) { const m = (lo + hi + 1) >> 1; if (pieces[m].cs <= cp) lo = m; else hi = m - 1; }
@@ -254,7 +273,7 @@ export function readDoc(cfb0: Cfb, password?: string): DocModel {   // 【変更
   const lfoLsid: number[] = [];                 // LFO の番号 (0 から) → lsid
   withKernels((k, put) => {
     const p = put(tbl);
-    if (k.doc_tables(p.ptr, p.len, w6 ? 1 : 0, ff.fc, ff.lcb, st.fc, st.lcb, lp.fc, lp.lcb, lf.fc, lf.lcb) !== 0) throw new RangeError('Word 文書の書体・スタイルの表がファイルの外を指しています');
+    if (k.doc_tables(p.ptr, p.len, sprmOps.mode | 16, ff.fc, ff.lcb, st.fc, st.lcb, lp.fc, lp.lcb, lf.fc, lf.lcb) !== 0) throw new RangeError('Word 文書の書体・スタイルの表がファイルの外を指しています');
     const blob = takeResult(k);
     const v = new Float64Array(k.memory.buffer, k.f64_ptr() >>> 0, k.f64_len() >>> 0).slice();
     k.f64_free();
@@ -280,6 +299,8 @@ export function readDoc(cfb0: Cfb, password?: string): DocModel {   // 【変更
       lists.set(lsid, lvls);
     }
     for (let n = 0; n < v[6]; n++) lfoLsid.push(v[i++]);
+    // 【追加 0.9092】スタイルの書式の指定の指図 (段落・文字の順)
+    for (const st of styles) for (const r of st ? [st.pap, st.chp] : []) if (r) { const n = v[i]; sprmOps.seed(tbl, r[0], r[1], v.slice(i + 1, i + 1 + n * 4)); i += 1 + n * 4; }
     if (v[7]) ignored('箇条書きの表が読めなければ番号を出さない', new RangeError('箇条書きの表の外'));
   });
   // 番号の数え: lsid ごとに 9 段
@@ -600,6 +621,7 @@ export function readDoc(cfb0: Cfb, password?: string): DocModel {   // 【変更
   let rowCells: DocPara[][] = [], cellParas: DocPara[] = [];
   let pos = 0;
   let tapCells = 0;   // 【追加 0.900】行の書式として作ったセルの数 (R5)
+  const tapCache = new Map<string, Float64Array>();   // 【追加 0.9092】
   for (let cp = 0; cp < mainLen; cp++) {
     const ch = allText.charCodeAt(cp);
     if (ch !== 0x0D && ch !== 0x07 && !(ch === 0x0C && sedEnds.has(cp + 1))) continue;
@@ -611,7 +633,7 @@ export function readDoc(cfb0: Cfb, password?: string): DocModel {   // 【変更
         // 行の終わり: 行の書式 (列の幅・結合・罫線) を読む
         // 【修正 0.900】文書全体で作る行の書式のセルの数に上限を置く。0.887 までは、段落の書式 1 つが本文の全部を覆う文書で、
         // 行の終わりの印 1 バイトごとに 200 セルの行を作り、37 KB で 750 MB 使った (0.877 のレビュー R5)
-        const tap = readDocTap(P, wd, w6);
+        const tap = readDocTap(P, wd, w6, tapCache);
         tapCells += tap.cells ? tap.cells.length : 0;
         if (tapCells > DOC_TABLE_CELLS) throw new OfficeError(TABLE_CELLS_MSG);
         blocks.push({ row: true, cells: rowCells, tap });
@@ -843,7 +865,7 @@ const NO_BRC: DocBrc = { w: 0, type: 0, ico: 0 };   // 【追加 0.3526】罫線
 // 0.3521 までは Word 6.0 / 95 の行の書式を読まず、どの表も列を同じ幅にしていた
 // 【変更 0.9090】読むのは rust/kernels/src/doc_sprm.rs の doc_tap (列の境目・セルの印と罫線・塗り・表全体とセルの範囲の罫線を当てる所まで。
 // Word 6.0 / 95 の罫線 (brcWord6) も)。ここは返った数から物を組むだけ (色の番号の表・RGB の文字)。0.9089 までは tests/unit/ref/doc-ts.ts
-export function readDocTap(P: DocPap, wd: Uint8Array, w6 = false): DocTap {
+export function readDocTap(P: DocPap, wd: Uint8Array, w6 = false, cache?: Map<string, Float64Array>): DocTap {   // 【追加 0.9092】cache: 同じ書式の行は 2 度読まない
   if (!P.tdef) return { rowH: P.rowH || 0 };
   const r = (x: number[] | undefined) => x ? [x[0], x[1]] : [NaN, NaN];
   const sets = P.tsetbrc || [];
@@ -854,11 +876,13 @@ export function readDocTap(P: DocPap, wd: Uint8Array, w6 = false): DocTap {
   for (const t of sets) { lo = Math.min(lo, t[0]); hi = Math.max(hi, t[1]); }
   lo = Math.max(0, Math.min(wd.length, lo)); hi = Math.max(lo, Math.min(wd.length, hi));
   prm[0] = lo;
-  const v = withKernels((k, put) => {
+  const key = prm.join(',');
+  const v = cache?.get(key) ?? withKernels((k, put) => {
     const pp = put(new Uint8Array(Float64Array.from(prm).buffer)), dp = put(wd.subarray(lo, hi));
     if (k.doc_tap(pp.ptr, prm.length, dp.ptr, dp.len) !== 0) throw new RangeError('Word 文書の表の行の書式がファイルの外を指しています');
     const out = new Float64Array(k.memory.buffer, k.f64_ptr() >>> 0, k.f64_len() >>> 0).slice();
     k.f64_free();
+    cache?.set(key, out);
     return out;
   });
   const hex = (c: number) => toHex(c & 0xFF, (c >> 8) & 0xFF, (c >> 16) & 0xFF);
