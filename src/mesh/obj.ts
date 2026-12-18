@@ -5,8 +5,9 @@
 // .obj 1 つだけでは .mtl を持って来られないので、材質は `usemtl` の名前の灰色の組にする (【変更 0.1168】で .mtl があれば読む)。
 // OBJ は単位が無く、たいていの書き出しは Y が上: Y が上を Z が上に直し、単位は推し量る。
 
-import { GeomBuilder, GrowF64, MeshError, Y_UP_TO_Z_UP, decodeText, guessUnits, DEFAULT_GREY, type MeshResult, type Progress } from './common';
+import { GeomBuilder, MeshError, Y_UP_TO_Z_UP, decodeText, guessUnits, DEFAULT_GREY, type MeshResult, type Progress } from './common';
 import type { MeshTexture } from './types';
+import { openKernels } from '../common/kernels';   // 【追加 0.8871】
 
 // 中身が OBJ の文字か (2 進の字が無く、頂点と面などの行がある)
 export function sniffObj(bytes: Uint8Array): boolean {
@@ -26,13 +27,7 @@ export function sniffObj(bytes: Uint8Array): boolean {
   return v >= 3 && other <= 2 && (f > 0 || v > 50);
 }
 
-interface Chunk {
-  bucket: number;
-  pos: number[]; nrm: number[]; idx: number[]; map: Map<number, number>;
-  flatPos: GrowF64; // faces without normals, already triangulated, flat 【変更 0.5421】数の配列 (number[]) でなく倍精度の伸びる配列
-  uvXf: number[] | null;                       // 【追加 0.2062】貼る画像のある材質: テクスチャーの座標の変換 (無ければ null で座標を持たない)
-  uv: number[]; flatUv: number[]; smap: Map<string, number>;
-}
+// 【削除 0.8871】interface Chunk (材質と色の組の位置・法線・添字・uv)。入れ物の中身は計算の部品 (obj.rs) が持つ
 
 /** 【追加 0.2062】材質の貼る画像 (map_Kd)。uvXf は OBJ の向き (v が下から) の座標に掛ける [su, ou, sv, ov] (-s・-o) */
 interface MtlTex { tex: MeshTexture; uvXf: number[] }
@@ -94,22 +89,33 @@ export async function readObj(bytes: Uint8Array, onProgress?: Progress, mtlText?
   if (!sniffObj(bytes)) throw new MeshError('not-format', 'Wavefront OBJ (文字) のファイルではありません');
   const gb = new GeomBuilder();
   const text = decodeText(bytes);
-  const V: number[] = [];     // 位置
-  const C: number[] = [];     // 頂点の色 (xyz の後の r g b)。あるときは V と並ぶ
-  let hasColors = false, colorVaries = false;
-  const N: number[] = [];
-  let vtCount = 0;
-  const VT: number[] = [];   // 【追加 0.2062】テクスチャーの座標 (u・v、OBJ の向き = v が下から)
+  // 【変更 0.8871】v・vn・vt・f の行を数にして材質と色の組 (入れ物) に並べる所を計算の部品 (rust/kernels の obj.rs) に移した。
+  //   0.8870 までの TypeScript は tests/unit/ref/obj-ts.ts (試験 wasm-kernels-8871 が結果を比べる)。部品は文字を UTF-8 で受け取り、
+  //   o・g・usemtl・mtllib・l などの行は JS に返す。要素と入れ物 (gb.bucket) を作るのは今までどおり JS で、作る時に部品が知らせる
   let objName: string | null = null, grpName: string | null = null;
   let mtl = '(default)';
   const mtllibs: string[] = [];
   const materialsSeen = new Set<string>();
   let el = -1;
-  let chunks = new Map<string, Chunk>();
   const elByKey = new Map<string, number>();
-  let faces = 0, ngons = 0, badRefs = 0, lineSegs = 0, curves = 0;
+  let lineSegs = 0, curves = 0;
   const lines: number[] = [];
-
+  const k = openKernels();
+  const utf8 = new TextEncoder().encode(text);
+  const at = k.obj_begin(utf8.length) >>> 0;   // 先に場所を作る (メモリーが伸びると前の buffer は使えない)
+  new Uint8Array(k.memory.buffer, at, utf8.length).set(utf8);
+  const mtlId = new Map<string, number>();   // 材質の名前 → 部品の番号 (貼る画像の -s・-o を渡す)
+  const useMtl = () => {
+    let id = mtlId.get(mtl);
+    if (id === undefined) {
+      const X = mats?.get(mtl)?.map?.uvXf ?? null;
+      id = k.obj_mtl(X ? 1 : 0, X ? X[0] : 0, X ? X[1] : 0, X ? X[2] : 0, X ? X[3] : 0) >>> 0;
+      mtlId.set(mtl, id);
+    }
+    k.obj_use(id);
+  };
+  useMtl();
+  let chunkBuckets: number[] = [];   // 部品の入れ物の順の gb の入れ物の番号
   const ensureElement = () => {
     if (el > 0) return;
     const key = `${objName ?? ''}\u0000${grpName ?? ''}`;
@@ -120,152 +126,60 @@ export async function readObj(bytes: Uint8Array, onProgress?: Progress, mtlText?
     elByKey.set(key, el);
   };
   const flush = () => {
-    for (const c of chunks.values()) {
-      if (c.idx.length) gb.addMesh(el, c.bucket, c.pos, c.nrm, c.idx, Y_UP_TO_Z_UP, c.uvXf ? c.uv : null);
-      if (c.flatPos.n) gb.addMesh(el, c.bucket, c.flatPos.view(), null, null, Y_UP_TO_Z_UP, c.uvXf ? c.flatUv : null);
+    const n = k.obj_chunk_count() >>> 0;
+    for (let i = 0; i < n; i++) {
+      const f64 = (kind: number) => new Float64Array(k.memory.buffer, k.obj_chunk_ptr(i, kind) >>> 0, k.obj_chunk_len(i, kind) >>> 0);
+      const uvOn = !!mats?.get(chunkMtl[i])?.map;
+      const idx = new Uint32Array(k.memory.buffer, k.obj_chunk_ptr(i, 2) >>> 0, k.obj_chunk_len(i, 2) >>> 0);
+      if (idx.length) gb.addMesh(el, chunkBuckets[i], f64(0), f64(1), idx, Y_UP_TO_Z_UP, uvOn ? f64(3) : null);
+      if (k.obj_chunk_len(i, 4) >>> 0) gb.addMesh(el, chunkBuckets[i], f64(4), null, null, Y_UP_TO_Z_UP, uvOn ? f64(5) : null);
     }
-    chunks = new Map();
+    k.obj_flush();
+    chunkBuckets = []; chunkMtl = [];
   };
-  const chunkFor = (colKey: string, col: [number, number, number] | null): Chunk => {
-    const key = mtl + '\u0000' + colKey;
-    let c = chunks.get(key);
-    if (!c) {
-      const mm = mats ? mats.get(mtl) : undefined;   // 【追加 0.1168】材質のファイルの色
-      const bucket = gb.bucket(key, { name: col ? `${mtl} ${colKey}` : mtl, color: col ?? (mm ? mm.color : DEFAULT_GREY), ...(mm && mm.opacity !== undefined && mm.opacity < 1 ? { opacity: mm.opacity } : {}), ...(mm?.map ? { texture: mm.map.tex, textureName: mm.map.tex.name } : {}), schema: 'OBJ usemtl' });
-      c = { bucket, pos: [], nrm: [], idx: [], map: new Map(), flatPos: new GrowF64(), uvXf: mm?.map ? mm.map.uvXf : null, uv: [], flatUv: [], smap: new Map() };
-      chunks.set(key, c);
-    }
-    return c;
-  };
-
-  const len = text.length;
-  let p = 0;
-  let lineNo = 0;
-  const cv: number[] = [], cn: number[] = [], ct: number[] = [];
-  while (p < len) {
-    let e = text.indexOf('\n', p);
-    if (e < 0) e = len;
-    let line = text.slice(p, e);
-    p = e + 1;
-    lineNo++;
-    // 行末の \ で次の行へ続ける
-    while (line.endsWith('\\') && p < len) { let e2 = text.indexOf('\n', p); if (e2 < 0) e2 = len; line = line.slice(0, -1) + ' ' + text.slice(p, e2); p = e2 + 1; }
-    const c0 = line.charCodeAt(0);
-    if (c0 === 35 /* # */ || line.length < 2) continue;
-    if (c0 === 118 /* v */) {
-      const c1 = line.charCodeAt(1);
-      if (c1 === 32 || c1 === 9) {
-        const t = line.trim().split(/\s+/);
-        V.push(+t[1] || 0, +t[2] || 0, +t[3] || 0);
-        if (t.length >= 7) {
-          const r = +t[4], g = +t[5], b = +t[6];
-          if (!hasColors && V.length > 3) { for (let i = 0; i < V.length / 3 - 1; i++) C.push(1, 1, 1); }
-          hasColors = true;
-          C.push(r, g, b);
-          if (!colorVaries && C.length > 3 && (r !== C[0] || g !== C[1] || b !== C[2])) colorVaries = true;
-        } else if (hasColors) C.push(1, 1, 1);
-      } else if (c1 === 110 /* n */) { const t = line.trim().split(/\s+/); N.push(+t[1] || 0, +t[2] || 0, +t[3] || 0); }
-      else if (c1 === 116 /* t */) { vtCount++; const t = line.trim().split(/\s+/); const u0 = +t[1], v0 = +t[2]; VT.push(Number.isFinite(u0) ? u0 : 0, Number.isFinite(v0) ? v0 : 0); }
-      continue;
-    }
-    if (c0 === 102 /* f */ && (line.charCodeAt(1) === 32 || line.charCodeAt(1) === 9)) {
-      ensureElement();
-      const t = line.trim().split(/\s+/);
-      cv.length = 0; cn.length = 0; ct.length = 0;
-      const nV = V.length / 3, nN = N.length / 3, nT = VT.length / 2;
-      let ok = true;
-      for (let i = 1; i < t.length; i++) {
-        const tok = t[i];
-        const s1 = tok.indexOf('/');
-        let vi = parseInt(s1 < 0 ? tok : tok.slice(0, s1), 10);
-        let ni = -1;
-        let ti = -1;   // 【追加 0.2062】テクスチャーの座標の番号 (v/vt/vn・v/vt の vt。負は後ろから)
-        if (s1 >= 0) {
-          const s2 = tok.indexOf('/', s1 + 1);
-          if (s2 >= 0 && s2 + 1 < tok.length) { ni = parseInt(tok.slice(s2 + 1), 10); ni = ni < 0 ? nN + ni : ni - 1; }
-          const tt = tok.slice(s1 + 1, s2 >= 0 ? s2 : undefined);
-          if (tt) { ti = parseInt(tt, 10); ti = !Number.isFinite(ti) ? -1 : ti < 0 ? nT + ti : ti - 1; if (ti >= nT || ti < 0) ti = -1; }
-        }
-        if (!Number.isFinite(vi)) { ok = false; break; }
-        vi = vi < 0 ? nV + vi : vi - 1;
-        if (vi < 0 || vi >= nV) { ok = false; break; }
-        if (ni >= nN || ni < -1) ni = -1;
-        cv.push(vi); cn.push(ni); ct.push(ti);
-      }
-      if (!ok || cv.length < 3) { badRefs++; continue; }
-      faces++;
-      if (cv.length > 4) ngons++;
+  let chunkMtl: string[] = [];
+  const len = utf8.length;
+  for (;;) {
+    const ev = k.obj_next() >>> 0;
+    if (ev === 0) break;
+    if (ev === 2) { ensureElement(); k.obj_need_el(0); continue; }
+    if (ev === 3) {
+      // 入れ物 (材質と色の組) の最初の面
+      const i = (k.obj_chunk_count() >>> 0) - 1;
       let colKey = '', col: [number, number, number] | null = null;
-      if (hasColors && colorVaries) {
-        let r = 0, g = 0, b = 0;
-        for (const vi of cv) { r += C[vi * 3]; g += C[vi * 3 + 1]; b += C[vi * 3 + 2]; }
-        const q = (x: number) => Math.round(Math.min(1, Math.max(0, x / cv.length)) * 15) / 15;
-        col = [q(r), q(g), q(b)];
+      if (k.obj_chunk_col(i, 3)) {
+        col = [k.obj_chunk_col(i, 0), k.obj_chunk_col(i, 1), k.obj_chunk_col(i, 2)];
         colKey = `rgb(${col.map((x) => Math.round(x * 255)).join(',')})`;
       }
-      const ch = chunkFor(colKey, col);
-      const allN = cn.every((x) => x >= 0);
-      // 【追加 0.2062】貼る画像のある材質は、テクスチャーの座標も頂点に持たせる (-s・-o を掛け、v を上からの向きに返す)
-      const X = ch.uvXf;
-      const uvAt = (k: number, out: number[]) => {
-        const ti = ct[k];
-        if (ti < 0) { out.push(0, 0); return; }
-        out.push(X![0] * VT[ti * 2] + X![1], 1 - (X![2] * VT[ti * 2 + 1] + X![3]));
-      };
-      if (X) {
-        if (allN) {
-          const ids: number[] = [];
-          for (let i = 0; i < cv.length; i++) {
-            const key = cv[i] + '/' + ct[i] + '/' + cn[i];
-            let id = ch.smap.get(key);
-            if (id === undefined) {
-              id = ch.pos.length / 3; ch.smap.set(key, id);
-              ch.pos.push(V[cv[i] * 3], V[cv[i] * 3 + 1], V[cv[i] * 3 + 2]);
-              ch.nrm.push(N[cn[i] * 3], N[cn[i] * 3 + 1], N[cn[i] * 3 + 2]);
-              uvAt(i, ch.uv);
-            }
-            ids.push(id);
-          }
-          for (let i = 1; i + 1 < ids.length; i++) ch.idx.push(ids[0], ids[i], ids[i + 1]);
-        } else {
-          for (let i = 1; i + 1 < cv.length; i++) for (const k of [0, i, i + 1]) { const vi = cv[k]; ch.flatPos.push3(V[vi * 3], V[vi * 3 + 1], V[vi * 3 + 2]); uvAt(k, ch.flatUv); }
-        }
-      } else if (allN) {
-        const ids: number[] = [];
-        for (let i = 0; i < cv.length; i++) {
-          const key = cn[i] * 67108864 + cv[i];
-          let id = ch.map.get(key);
-          if (id === undefined) {
-            id = ch.pos.length / 3; ch.map.set(key, id);
-            ch.pos.push(V[cv[i] * 3], V[cv[i] * 3 + 1], V[cv[i] * 3 + 2]);
-            ch.nrm.push(N[cn[i] * 3], N[cn[i] * 3 + 1], N[cn[i] * 3 + 2]);
-          }
-          ids.push(id);
-        }
-        for (let i = 1; i + 1 < ids.length; i++) ch.idx.push(ids[0], ids[i], ids[i + 1]);
-      } else {
-        // 【変更 0.5421】三角形ごとに番号の並びを作らない
-        const fp = ch.flatPos, v0 = cv[0] * 3;
-        for (let i = 1; i + 1 < cv.length; i++) { const v1 = cv[i] * 3, v2 = cv[i + 1] * 3; fp.push3(V[v0], V[v0 + 1], V[v0 + 2]); fp.push3(V[v1], V[v1 + 1], V[v1 + 2]); fp.push3(V[v2], V[v2 + 1], V[v2 + 2]); }
-      }
-      if ((faces & 0xffff) === 0 && onProgress) onProgress('faces', p / len);
+      const key = mtl + '\u0000' + colKey;
+      const mm = mats ? mats.get(mtl) : undefined;   // 【追加 0.1168】材質のファイルの色
+      chunkBuckets[i] = gb.bucket(key, { name: col ? `${mtl} ${colKey}` : mtl, color: col ?? (mm ? mm.color : DEFAULT_GREY), ...(mm && mm.opacity !== undefined && mm.opacity < 1 ? { opacity: mm.opacity } : {}), ...(mm?.map ? { texture: mm.map.tex, textureName: mm.map.tex.name } : {}), schema: 'OBJ usemtl' });
+      chunkMtl[i] = mtl;
       continue;
     }
+    // 部品が返した行 (o・g・usemtl・mtllib・l など)
+    const line = new TextDecoder().decode(new Uint8Array(k.memory.buffer, k.obj_line_ptr() >>> 0, k.obj_line_len() >>> 0));
+    if (line.charCodeAt(0) === 35 /* # */ || line.length < 2) continue;
     const t = line.trim().split(/\s+/);
-    const k = t[0];
-    if (k === 'o') { flush(); objName = t.slice(1).join(' ') || null; grpName = null; el = -1; }
-    else if (k === 'g') { flush(); grpName = t.slice(1).join(' ') || null; el = -1; }
-    else if (k === 'usemtl') { mtl = t.slice(1).join(' ') || '(default)'; materialsSeen.add(mtl); }
-    else if (k === 'mtllib') mtllibs.push(t.slice(1).join(' '));
-    else if (k === 'l') {
-      const nV = V.length / 3;
+    const kw = t[0];
+    if (kw === 'o') { flush(); objName = t.slice(1).join(' ') || null; grpName = null; el = -1; k.obj_need_el(1); }
+    else if (kw === 'g') { flush(); grpName = t.slice(1).join(' ') || null; el = -1; k.obj_need_el(1); }
+    else if (kw === 'usemtl') { mtl = t.slice(1).join(' ') || '(default)'; materialsSeen.add(mtl); useMtl(); }
+    else if (kw === 'mtllib') mtllibs.push(t.slice(1).join(' '));
+    else if (kw === 'l') {
+      const nV = k.obj_stat(0);
+      const V = new Float64Array(k.memory.buffer, k.obj_stat(8), nV * 3);
       const ids = t.slice(1).map((x) => { const v = parseInt(x, 10); return v < 0 ? nV + v : v - 1; }).filter((v) => v >= 0 && v < nV);
       for (let i = 0; i + 1 < ids.length; i++) { lines.push(V[ids[i] * 3], V[ids[i] * 3 + 1], V[ids[i] * 3 + 2], V[ids[i + 1] * 3], V[ids[i + 1] * 3 + 1], V[ids[i + 1] * 3 + 2]); lineSegs++; }
-    } else if (k === 'curv' || k === 'surf' || k === 'curv2') curves++;
+    } else if (kw === 'curv' || kw === 'surf' || kw === 'curv2') curves++;
+    if (onProgress) onProgress('faces', k.obj_stat(9) / len);
   }
   flush();
+  const nV = k.obj_stat(0), nN = k.obj_stat(1), vtCount = k.obj_stat(2), faces = k.obj_stat(3), ngons = k.obj_stat(4), badRefs = k.obj_stat(5);
+  const hasColors = !!k.obj_stat(6), colorVaries = !!k.obj_stat(7);
+  k.obj_free();
   if (lines.length) gb.addLines(lines, Y_UP_TO_Z_UP);
-  if (V.length === 0) throw new MeshError('corrupt', 'OBJ に頂点がありません');
+  if (nV === 0) throw new MeshError('corrupt', 'OBJ に頂点がありません');
 
   const ext = gb.extents();
   const u = guessUnits(ext, null);
@@ -277,7 +191,7 @@ export async function readObj(bytes: Uint8Array, onProgress?: Progress, mtlText?
   const geometry = gb.finish({ postScale: u.scale });
   geometry.stats.ms = Date.now() - t0;
   const info: Record<string, string | number> = {
-    format: 'Wavefront OBJ', vertices: V.length / 3, normals: N.length / 3, texcoords: vtCount, faces, ngons,
+    format: 'Wavefront OBJ', vertices: nV, normals: nN, texcoords: vtCount, faces, ngons,
     lineSegments: lineSegs, groups: elByKey.size, materials: materialsSeen.size,
     units: u.unit, unitAssumption: u.why, upAxis: 'Y (assumed, converted to Z-up)', triangles: geometry.stats.triangles,
   };

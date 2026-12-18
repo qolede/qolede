@@ -14,6 +14,7 @@ import {
 } from './common';
 import { base64ToBytes } from '../common/base64';   // 【追加 0.2063】文字の FBX の埋め込み画像
 import type { MeshTexture } from './types';
+import { openKernels, type KernelsExports } from '../common/kernels';   // 【追加 0.8871】
 
 // ------------------------------------------------------------------ 節の木
 interface ArrRef { arr: true; type: string; count: number; enc: number; data: Uint8Array }
@@ -299,6 +300,8 @@ export async function readFbx(bytes: Uint8Array, onProgress?: Progress): Promise
   const t0 = Date.now();
   if (!sniffFbx(bytes)) throw new MeshError('not-format', 'FBX のファイルではありません');
   const gb = new GeomBuilder();
+  let kk: KernelsExports | null = null;   // 【追加 0.8871】形の多角形を並べる部品 (FBX を 1 つ読むごとに起こす)
+  const kern = () => (kk ??= openKernels());
   const binary = latin1(bytes, 0, 20) === BIN_MAGIC;
   let root: FNode, version: number;
   if (binary) {
@@ -542,7 +545,6 @@ export async function readFbx(bytes: Uint8Array, onProgress?: Progress): Promise
     const V = await numArr(kid(g, 'Vertices'));
     const PVI = await numArr(kid(g, 'PolygonVertexIndex'));
     if (!V || !PVI) return { polys: 0, ngons: 0 };
-    const nv = Math.floor(V.length / 3);
     // 法線の層 0
     const ln = kid(g, 'LayerElementNormal');
     let N: Float64Array | Int32Array | null = null, NI: Float64Array | Int32Array | null = null, nMap = '', nRef = '';
@@ -560,71 +562,37 @@ export async function readFbx(bytes: Uint8Array, onProgress?: Progress): Promise
       const uRef = str(lu, 'ReferenceInformationType') ?? '';
       if (uRef === 'IndexToDirect' || uRef === 'Index') UI = await numArr(kid(lu, 'UVIndex'));
     }
-    const getUv = (pv: number, vi: number, pi: number, out: number[]): boolean => {
-      if (!UV) return false;
-      let k = uMap === 'ByVertice' || uMap === 'ByVertex' || uMap === 'ByControlPoint' ? vi : uMap === 'ByPolygon' ? pi : uMap === 'AllSame' ? 0 : pv;
-      if (UI) { if (k >= UI.length) return false; k = UI[k]; }
-      if (k < 0 || k * 2 + 1 >= UV.length) return false;
-      out[0] = UV[k * 2]; out[1] = UV[k * 2 + 1];
-      return true;
-    };
-    const ub = [0, 0];
     // 材質の層 0
     const lm = kid(g, 'LayerElementMaterial');
     let MI: Float64Array | Int32Array | null = null, mMap = 'AllSame';
     if (lm) { MI = await numArr(kid(lm, 'Materials')); mMap = str(lm, 'MappingInformationType') ?? 'AllSame'; }
-    // 材質ごとの溜め
-    const acc = new Map<number, { pos: number[]; nrm: number[] | null; idx: number[]; uv: number[] | null }>();
-    const accFor = (mi: number) => {
-      let a = acc.get(mi);
-      if (!a) acc.set(mi, (a = { pos: [], nrm: N ? [] : null, idx: [], uv: UV ? [] : null }));
-      return a;
+    // 【変更 0.8871】多角形を材質ごとに分けて位置・法線・テクスチャーの座標と三角形の添字に並べる所は計算の部品 (rust/kernels の fbx.rs)。
+    //   0.8870 までの TypeScript は tests/unit/ref/fbx-ts.ts (試験 wasm-kernels-8871 が結果を比べる)
+    const k = kern();
+    const placed: [number, number][] = [];
+    const put = (a: Float64Array | Int32Array | null): number => {
+      if (!a || !a.length) return 0;
+      const f = a instanceof Float64Array ? a : Float64Array.from(a);
+      const p = k.alloc8(f.byteLength) >>> 0;
+      new Float64Array(k.memory.buffer, p, f.length).set(f);
+      placed.push([p, f.byteLength]);
+      return p;
     };
-    let polyStart = 0, poly = 0, ngon = 0, badPoly = 0;
-    const getN = (pv: number, vi: number, pi: number, out: number[]): boolean => {
-      if (!N) return false;
-      let k: number;
-      if (nMap === 'ByPolygonVertex') k = pv;
-      else if (nMap === 'ByVertice' || nMap === 'ByVertex') k = vi;
-      else if (nMap === 'ByPolygon') k = pi;
-      else if (nMap === 'AllSame') k = 0;
-      else k = pv;
-      if (NI) { if (k >= NI.length) return false; k = NI[k]; }
-      if (k < 0 || k * 3 + 2 >= N.length) return false;
-      out[0] = N[k * 3]; out[1] = N[k * 3 + 1]; out[2] = N[k * 3 + 2];
-      return true;
+    const mapCode = (m: string, ctl: boolean) => m === 'ByVertice' || m === 'ByVertex' || (ctl && m === 'ByControlPoint') ? 1 : m === 'ByPolygon' ? 2 : m === 'AllSame' ? 3 : 0;
+    const has = (N ? 1 : 0) | (NI ? 2 : 0) | (UV ? 4 : 0) | (UI ? 8 : 0) | (MI ? 16 : 0) | (mMap === 'AllSame' ? 32 : 0);
+    const len = (a: Float64Array | Int32Array | null) => a ? a.length : 0;
+    k.fbx_geom(put(V), V.length, put(PVI), PVI.length, put(N), len(N), put(NI), len(NI), mapCode(nMap, false),
+      put(UV), len(UV), put(UI), len(UI), mapCode(uMap, true), put(MI), len(MI), has);
+    for (const [p, n] of placed) k.free8(p, n);
+    const badPoly = k.fbx_state(2), normalsOk = k.fbx_state(3) !== 0;
+    const view = (gi: number, kind: number) => {
+      const p = k.fbx_acc_ptr(gi, kind) >>> 0, n = k.fbx_acc_len(gi, kind) >>> 0;
+      return kind === 2 ? new Uint32Array(k.memory.buffer, p, n).slice() : new Float64Array(k.memory.buffer, p, n).slice();
     };
-    const nb = [0, 0, 0];
-    let normalsOk = !!N;
-    for (let k = 0; k < PVI.length; k++) {
-      const raw = PVI[k];
-      if (raw >= 0 && k !== PVI.length - 1) continue;
-      // polyStart〜k の多角形 (最後の添字は -(i+1) で持つ)
-      const cnt = k - polyStart + 1;
-      const mi = !MI || MI.length === 0 ? 0 : mMap === 'AllSame' ? MI[0] : (MI[poly] ?? 0);
-      if (cnt >= 3) {
-        const a = accFor(mi);
-        const base = a.pos.length / 3;
-        let ok = true;
-        for (let j = 0; j < cnt; j++) {
-          let vi = PVI[polyStart + j]; if (vi < 0) vi = -vi - 1;
-          if (vi >= nv) { ok = false; break; }
-        }
-        if (ok) {
-          for (let j = 0; j < cnt; j++) {
-            const pv = polyStart + j;
-            let vi = PVI[pv]; if (vi < 0) vi = -vi - 1;
-            a.pos.push(V[vi * 3], V[vi * 3 + 1], V[vi * 3 + 2]);
-            if (a.nrm) { if (getN(pv, vi, poly, nb)) a.nrm.push(nb[0], nb[1], nb[2]); else { normalsOk = false; a.nrm.push(0, 0, 1); } }
-            if (a.uv) { if (getUv(pv, vi, poly, ub)) a.uv.push(ub[0], ub[1]); else a.uv.push(0, 0); }
-          }
-          for (let j = 1; j + 1 < cnt; j++) a.idx.push(base, base + j, base + j + 1);
-          if (cnt > 4) ngon++;
-        } else badPoly++;
-      } else badPoly++;
-      poly++;
-      polyStart = k + 1;
-    }
+    const acc = new Map<number, { pos: Float64Array | Uint32Array; nrm: Float64Array | Uint32Array | null; idx: Float64Array | Uint32Array; uv: Float64Array | Uint32Array | null }>();
+    for (let gi = 0, ng = k.fbx_state(4); gi < ng; gi++) acc.set(k.fbx_acc_mi(gi), { pos: view(gi, 0), nrm: N ? view(gi, 1) : null, idx: view(gi, 2), uv: UV ? view(gi, 3) : null });
+    const poly = k.fbx_state(0), ngon = k.fbx_state(1);
+    k.fbx_free();
     if (badPoly) gb.warn(`つぶれた・正しくない面 ${badPoly} 個を描いていません`, 'fbx-badpoly');
     for (const [mi, a] of acc) {
       const mid = mats[mi] ?? (mats.length ? mats[0] : null);
