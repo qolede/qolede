@@ -19,10 +19,10 @@ import { AVI_FRAMES, AVI_HEADER_BYTES, TS_REMUX_BYTES } from '../../../common/li
 import { BlobSink } from './ts-remux';
 import type { RemuxResult } from './ts-remux';
 import { adpcmBlocks, WAVE_IMA_ADPCM } from './wav-adpcm';   // 【変更 0.6343】imaBlock から
+import { takeF64, takeResult, withKernels } from '../../../common/kernels';   // 【追加 0.9381】
 
 const fourcc = (b: Uint8Array, o: number) => String.fromCharCode(b[o], b[o + 1], b[o + 2], b[o + 3]);
 const u32 = (b: Uint8Array, o: number) => (b[o] | (b[o + 1] << 8) | (b[o + 2] << 16) | (b[o + 3] << 24)) >>> 0;
-const u16 = (b: Uint8Array, o: number) => b[o] | (b[o + 1] << 8);
 async function readAt(f: Blob, off: number, len: number) { return new Uint8Array(await f.slice(off, off + len).arrayBuffer()); }
 
 export interface AviStream {
@@ -63,74 +63,70 @@ export async function parseAvi(f: Blob): Promise<AviInfo> {
   if (!info.streams.length) throw new FormatError('AVI の見出し (hdrl) がありません。');
   return info;
 }
-// AVI の見出し (hdrl) を読み、映像・音声の流れの方式 (fourcc) と大きさを取る
+/** 4 文字 (u32 のリトルエンディアン) を文字に */
+const fourccOf = (v: number) => String.fromCharCode(v & 0xFF, (v >>> 8) & 0xFF, (v >>> 16) & 0xFF, v >>> 24);
+/**
+ * AVI の見出し (hdrl) を読み、映像・音声の流れの方式 (fourcc) と大きさを取る。
+ * 【変更 0.9381】strl・strh・strf をたどるのは rust/kernels の avi_hdrl (0.9380 までの TypeScript を写したもの。前の版は tests/unit/ref/avi-ts.ts)。
+ * 部品は流れ 1 つに 16 個の数を返し、ここで AviStream にする
+ */
 function readHdrl(b: Uint8Array, info: AviInfo) {
-  // s〜e の記録をたどる。strl の LIST は hdrl の直下でだけ開き、その中の strh・strf から流れ 1 つの種類・方式・大きさを読む
-  const walk = (s: number, e: number, cur: AviStream | null) => {
-    for (let p = s; p + 8 <= e;) {
-      const id = fourcc(b, p), size = u32(b, p + 4), d = p + 8;
-      // 【修正 0.5551】strl は hdrl の直下にだけ置く (strl の中の strl はたどらない)。0.5541 までは入れ子をそのまま呼び返してたどり、
-      // strl を何十万段も重ねた見出しで「Maximum call stack size exceeded」になった (再生できない動画の方式の名前が出なかった)
-      if (id === 'LIST' && fourcc(b, d) === 'strl' && !cur) {
-        const st: AviStream = { type: '', handler: '', compression: '', scale: 1, rate: 0 };
-        walk(d + 4, Math.min(e, d + size), st);
-        if (st.type) info.streams.push(st);
-      } else if (id === 'strh' && cur && size >= 28) {
-        cur.type = fourcc(b, d); cur.handler = fourcc(b, d + 4).replaceAll('\0', '');
-        cur.scale = u32(b, d + 20) || 1; cur.rate = u32(b, d + 24);
-      } else if (id === 'strf' && cur) {
-        if (cur.type === 'vids' && size >= 20) {
-          cur.width = Math.abs(u32(b, d + 4) | 0); cur.height = Math.abs(u32(b, d + 8) | 0);
-          const comp = u32(b, d + 16);
-          cur.compression = comp === 0 ? 'DIB' : fourcc(b, d + 16).replaceAll('\0', '');
-        } else if (cur.type === 'auds' && size >= 14) {
-          cur.formatTag = u16(b, d); cur.channels = u16(b, d + 2); cur.sampleRate = u32(b, d + 4);
-          cur.blockAlign = u16(b, d + 12); cur.bits = size >= 16 ? u16(b, d + 14) : 8;
-          if (cur.formatTag === 0x11 && size >= 20) cur.samplesPerBlock = u16(b, d + 18);
-          cur.compression = '0x' + cur.formatTag.toString(16).padStart(4, '0');
-        }
-      }
-      p = d + size + (size & 1);
+  const v = withKernels((k, put) => { const d = put(b); k.avi_hdrl(d.ptr, d.len); return takeF64(k); });
+  for (let i = 0; i + 16 <= v.length; i += 16) {
+    const st: AviStream = { type: fourccOf(v[i]), handler: fourccOf(v[i + 1]).replaceAll('\0', ''), compression: '', scale: v[i + 2], rate: v[i + 3] };
+    if (v[i + 4]) { st.width = v[i + 5]; st.height = v[i + 6]; }
+    if (v[i + 8]) {
+      st.formatTag = v[i + 9]; st.channels = v[i + 10]; st.sampleRate = v[i + 11]; st.blockAlign = v[i + 12]; st.bits = v[i + 13];
+      if (v[i + 14] >= 0) st.samplesPerBlock = v[i + 14];
     }
-  };
-  walk(0, b.length, null);
+    // compression は最後に読んだ strf のもの (映像なら biCompression、音なら形式の番号)
+    if (v[i + 15] === 1) st.compression = v[i + 7] === 0 ? 'DIB' : fourccOf(v[i + 7]).replaceAll('\0', '');
+    else if (v[i + 15] === 2) st.compression = '0x' + (st.formatTag as number).toString(16).padStart(4, '0');
+    info.streams.push(st);
+  }
 }
 
-/** ストリームの番号 n のチャンク (00dc・01wb など) の位置を並べる。idx1 があれば使い、無ければ movi をたどる */
+const MOVI_WINDOW = 1 << 16;   // 【追加 0.9381】movi をたどるときに一度に読む大きさ (0.9380 までは 12 バイトずつ読んだ)
+/**
+ * ストリームの番号 n のチャンク (00dc・01wb など) の位置を並べる。idx1 があれば使い、無ければ movi をたどる。
+ * 【変更 0.9381】idx1 の項目をなめるのと movi の LIST をたどるのは rust/kernels の avi_idx1・avi_movi (0.9380 までの TypeScript を写したもの)。
+ * movi は 64 KB の窓で読み、窓の中のチャンクの見出しは続けて読む (0.9380 までは見出し 1 つごとに 12 バイトを読んだ)
+ */
 export async function aviChunks(f: Blob, info: AviInfo, n: number): Promise<AviChunk[]> {
-  const want = (id: string) => id.charCodeAt(0) - 48 === Math.floor(n / 10) && id.charCodeAt(1) - 48 === n % 10;
   const out: AviChunk[] = [];
+  const tooMany = () => new FormatError('AVI のコマが多すぎます。');
+  const take = (v: Float64Array) => { for (let i = 0; i + 2 <= v.length; i += 2) out.push({ off: v[i], size: v[i + 1] }); };
   // idx1 は最初の RIFF の分だけ。AVI 2.0 の続き (AVIX) と、idx1 の無いものは movi をたどる
   let scanFrom = 0;
   if (info.idx1 && info.movi.length) {
     const ix = await readAt(f, info.idx1.off, Math.min(info.idx1.size, AVI_FRAMES * 32));
-    const moviPos = info.movi[0].start - 4;   // 'movi' の 4 文字の位置
-    let base = -1;
-    for (let p = 0; p + 16 <= ix.length; p += 16) {
-      const id = fourcc(ix, p), off = u32(ix, p + 8), size = u32(ix, p + 12);
-      if (base < 0) {
-        // 位置が movi からの相対か、ファイルの頭からかを、最初の項目で確かめる
-        const rel = await readAt(f, moviPos + off, 4);
-        base = rel.length === 4 && fourcc(rel, 0) === id ? moviPos : 0;
-      }
-      if (want(id)) out.push({ off: base + off + 8, size });
-      if (out.length > AVI_FRAMES) throw new FormatError('AVI のコマが多すぎます。');
+    if (ix.length >= 16) {
+      // 位置が movi からの相対か、ファイルの頭からかを、最初の項目で確かめる
+      const moviPos = info.movi[0].start - 4;   // 'movi' の 4 文字の位置
+      const rel = await readAt(f, moviPos + u32(ix, 8), 4);
+      const base = rel.length === 4 && fourcc(rel, 0) === fourcc(ix, 0) ? moviPos : 0;
+      const r = withKernels((k, put) => { const d = put(ix); const st = k.avi_idx1(d.ptr, d.len, n, base, 0, AVI_FRAMES); return { st, v: takeF64(k) }; });
+      if (r.st === 2) throw tooMany();
+      take(r.v);
     }
     if (out.length) scanFrom = 1;
   }
   for (const mv of info.movi.slice(scanFrom)) {
-    const stack: { p: number; e: number }[] = [{ p: mv.start, e: mv.end }];
+    let stack: Float64Array = new Float64Array([mv.start, mv.end]);
     while (stack.length) {
-      const top = stack[stack.length - 1];
-      if (top.p + 8 > top.e) { stack.pop(); continue; }
-      const c = await readAt(f, top.p, 12);
-      if (c.length < 8) { stack.pop(); continue; }
-      const id = fourcc(c, 0), size = u32(c, 4);
-      const at = top.p;
-      top.p += 8 + size + (size & 1);
-      if (id === 'LIST') { stack.push({ p: at + 12, e: Math.min(top.e, at + 8 + size) }); continue; }
-      if (want(id)) out.push({ off: at + 8, size });
-      if (out.length > AVI_FRAMES) throw new FormatError('AVI のコマが多すぎます。');
+      // 積みの先頭 (たどっている所) から窓を読み、部品に窓の中を読めるだけ読ませる
+      const at = stack[stack.length - 2];
+      const win = await readAt(f, at, MOVI_WINDOW);
+      const eof = at + win.length >= f.size ? 1 : 0;
+      const r = withKernels((k, put) => {
+        const d = put(win), s = put(new Uint8Array(stack.buffer, stack.byteOffset, stack.byteLength));
+        const st = k.avi_movi(d.ptr, d.len, at, eof, s.ptr, stack.length / 2, n, out.length, AVI_FRAMES);
+        const rest = takeResult(k);
+        return { st, v: takeF64(k), rest: new Float64Array(rest.buffer, 0, rest.length >> 3) };
+      });
+      take(r.v);
+      if (r.st === 2) throw tooMany();
+      stack = r.rest;
     }
   }
   return out;

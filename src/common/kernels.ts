@@ -153,6 +153,20 @@ export interface KernelsExports {
   // 【追加 0.9371】一太郎の本文の流れの字句 (jtd.rs)
   jtd_parse(data: number, len: number, scan: number): number;
   jtd_fragments(data: number, len: number): number;
+  // 【追加 0.9381】MPEG のプログラムストリーム・MPEG-TS の分け方、AC-3・ADTS の区切り、DVD の LPCM (demux.rs)
+  ps_parse(data: number, len: number, ts: number, last: number, state: number): number;
+  audio_frames(data: number, len: number, kind: number): number;
+  lpcm_f32(data: number, len: number, bits: number, channels: number): void;
+  // 【追加 0.9381】AVI の見出しとチャンクの位置の並び (avi.rs)
+  avi_hdrl(data: number, len: number): number;
+  avi_idx1(data: number, len: number, n: number, base: number, count: number, max: number): number;
+  avi_movi(data: number, len: number, winStart: number, eof: number, stack: number, nstack: number, n: number, count: number, max: number): number;
+  // 【追加 0.9381】CD・DVD・BD のイメージの目次 (disc.rs)
+  iso_records(data: number, len: number, suSkip: number): number;
+  rr_area(data: number, len: number, maxCe: number): void;
+  udf_fids(data: number, len: number): number;
+  udf_icb(data: number, len: number): number;
+  udf_ads(data: number, len: number, adType: number, part: number): number;
 }
 
 let mod: WebAssembly.Module | null = null;
@@ -211,6 +225,13 @@ export function withKernels<T>(f: (k: KernelsExports, put: (b: Uint8Array) => Pl
       if (k.memory.buffer.byteLength > KEEP_BYTES) inst = null;
     }
   }
+}
+
+/** 【追加 0.9381】f64 の置き場 (f64_ptr・f64_len) を JS の配列に写して、部品の側は放す */
+export function takeF64(k: KernelsExports): Float64Array {
+  const out = new Float64Array(k.memory.buffer, k.f64_ptr() >>> 0, k.f64_len() >>> 0).slice();
+  k.f64_free();
+  return out;
 }
 
 /** 結果を JS の配列に写して、部品の側は放す */

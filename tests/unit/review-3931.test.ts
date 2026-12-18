@@ -1,6 +1,7 @@
 // 0.3931 (誤り・安定 8): 映像が MPEG-2 の MPEG-TS と、頭が切れたプログラムストリームを読む
 import { describe, it, expect } from 'vitest';
-import { PsDemuxer, AdtsFramer, adtsHeader } from '../../src/app/formats/media/mpeg-ps';
+import { PsDemuxer, AdtsFramer } from '../../src/app/formats/media/mpeg-ps';
+import { adtsHeader } from './ref/mpeg-ps-ts';   // 【変更 0.9381】見出しの読みは rust/kernels に移した (同じかは wasm-kernels-9381-mpeg)
 import { mpegPsStart, tsPacketSize, tsProbe, tsIsMpegVideo } from '../../src/app/formats/media/mpeg-kind';
 
 /** 188 バイトの区切りを 1 つ (中身は 184 バイトまで。足りなければ適応欄で詰める) */
