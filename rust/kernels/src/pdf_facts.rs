@@ -1,0 +1,313 @@
+// 【追加 0.9461】PDF の簡易な確かめ (pdf-facts) の文字探し。作者の依頼「PDF の簡易確かめの文字探しに関係する処理を Rust/WebAssembly に移す」
+// (2026-12-18)。0.9460 までは formats/pdf/pdf-facts-scan.ts が、ファイルを TextDecoder('latin1') で文字にし、名前の # 書きを戻し
+// (unhashNames)、正規表現を 20 回ほど当てていた。ここではバイトのまま 1 回なめて同じ事実を拾う。
+//
+// 前の正規表現と同じ結果にするための決まり (前の TypeScript は tests/unit/ref/pdf-facts-scan-ts.ts に凍結):
+//   ・latin1 の名前の TextDecoder は windows-1252。1 バイト = 1 字なので位置はバイトの位置と同じ。
+//   ・\s は 0x09〜0x0D・0x20 と 0xA0 (U+00A0。0x80〜0x9F は windows-1252 で空白でない字になる)。\d は 0〜9。
+//     \b の語の字は A〜Z・a〜z・0〜9・_ (JS の u 旗の無い式)。# 書きを戻した字 (U+0080〜U+00FF) もバイトの値で同じに扱える
+//     (U+0085 は JS の \s でない。U+00A0 だけが空白)。
+//   ・正規表現の繰り返し (\s*・\d+) の後ろはどれも繰り返しの字で始まらないので、後戻りは結果を変えない。決め打ちで読める。
+//   ・数え上げ (/FontFile・/Type /Font) と動作の集まりは、同じ所から始まる一致が重ならないので、位置ごとに見ればよい。
+//   ・フォントの記述子の番号は JS の Number (正しく丸めた f64) と同じに Rust の parse::<f64> で比べる。
+//
+// 受け渡し: JS がファイルのバイト (大きなファイルは先頭の半分 + 0x0A + 末尾の半分) を受け皿に置き、pdf_facts(data, len, check) を呼ぶ。
+// 状態: 0 = できた (RESULT に 20 バイト)、3 = PDF でない (先頭 1024 バイトに %PDF- が無い。JS は null)。RESULT の並び:
+//   [0] 版の上の字 (無ければ 0)  [1] 版の下の字  [2] PDF/A の part の字 (無ければ 0)  [3] conformance の字 (大文字。無ければ 0)
+//   [4] 印: 1 暗号化・2 埋め込みファイル・4 オブジェクトストリーム・8 しおり・16 OpenAction・32 AA
+//   [5] /S の動作 (ACTIONS の順に 1・2・4…128)  [6] 1 = /JS・名前の木の JavaScript、2 = /Subtype /RichMedia (/S で見つからなかったとき)
+//   [7] 0  [8..12] /FontFile の数  [12..16] /Type /Font の数  [16..20] 埋め込まれていないフォントの数 (どれも u32、リトル エンディアン)
+use std::vec::Vec;
+
+#[inline]
+fn is_ws(c: u8) -> bool { matches!(c, 0x09..=0x0D | 0x20 | 0xA0) }
+#[inline]
+fn is_word(c: u8) -> bool { c.is_ascii_alphanumeric() || c == b'_' }
+/// 名前に使えない字 (前の式の [\s/<>[\](){}%])
+#[inline]
+fn is_stop(c: u8) -> bool { is_ws(c) || matches!(c, b'/' | b'<' | b'>' | b'[' | b']' | b'(' | b')' | b'{' | b'}' | b'%') }
+/// p の所が語の切れ目 (\b、前が語の字のとき): 終わりか、語の字でない
+#[inline]
+fn word_end(s: &[u8], p: usize) -> bool { p >= s.len() || !is_word(s[p]) }
+#[inline]
+fn at(s: &[u8], p: usize, w: &[u8]) -> bool { s.len() >= p + w.len() && &s[p..p + w.len()] == w }
+/// \s* を読み飛ばした所
+#[inline]
+fn skip_ws(s: &[u8], mut p: usize) -> usize { while p < s.len() && is_ws(s[p]) { p += 1; } p }
+/// \d+ を読み飛ばした所 (1 つも無ければ None)
+#[inline]
+fn digits(s: &[u8], p: usize) -> Option<usize> {
+    let mut e = p;
+    while e < s.len() && s[e].is_ascii_digit() { e += 1; }
+    if e > p { Some(e) } else { None }
+}
+/// \s+ を読み飛ばした所 (1 つも無ければ None)
+#[inline]
+fn ws1(s: &[u8], p: usize) -> Option<usize> { let e = skip_ws(s, p); if e > p { Some(e) } else { None } }
+/// 参照 \d+\s+\d+\s+R (b なら後ろに \b)
+fn ref_at(s: &[u8], p: usize, b: bool) -> bool {
+    let r = (|| { let p = digits(s, p)?; let p = ws1(s, p)?; let p = digits(s, p)?; ws1(s, p) })();
+    match r { Some(p) => p < s.len() && s[p] == b'R' && (!b || word_end(s, p + 1)), None => false }
+}
+/// 辞書か参照 (?:<<|\d+\s+\d+\s+R\b)
+#[inline]
+fn dict_or_ref(s: &[u8], p: usize) -> bool { at(s, p, b"<<") || ref_at(s, p, true) }
+/// s の from から w を探す
+fn find(s: &[u8], w: &[u8], from: usize) -> Option<usize> {
+    if w.is_empty() || s.len() < w.len() { return None; }
+    let last = s.len() - w.len();
+    let mut i = from;
+    while i <= last {
+        match s[i..=last].iter().position(|&c| c == w[0]) {
+            None => return None,
+            Some(k) => { i += k; if &s[i..i + w.len()] == w { return Some(i); } i += 1; }
+        }
+    }
+    None
+}
+/// s の中で w が最後に出る所 (JS の lastIndexOf)
+fn rfind(s: &[u8], w: &[u8]) -> Option<usize> {
+    if s.len() < w.len() { return None; }
+    (0..=s.len() - w.len()).rev().find(|&i| &s[i..i + w.len()] == w)
+}
+/// /Name\s*... の式を s のどこかで満たすか (key は / を含む。f は key の直後の位置で残りを見る)
+fn any_key(s: &[u8], key: &[u8], f: impl Fn(&[u8], usize) -> bool) -> bool {
+    let mut i = 0;
+    while let Some(p) = find(s, key, i) { if f(s, p + key.len()) { return true; } i = p + 1; }
+    false
+}
+
+/// 名前 (/ で始まる語) の中の # 書きを字に戻す (前の unhashNames と同じ。# が無ければ None)
+fn unhash(s: &[u8]) -> Option<Vec<u8>> {
+    let mut i = s.iter().position(|&c| c == b'#')?;
+    let mut out: Vec<u8> = Vec::new();
+    let (mut last, mut changed) = (0usize, false);
+    let hex = |c: u8| (c as char).to_digit(16);
+    loop {
+        // # の前に区切りの字が無く / まで戻れれば、その / から区切りの前までが 1 つの名前
+        let mut j = i as isize - 1;
+        while j >= last as isize && !is_stop(s[j as usize]) { j -= 1; }
+        let next_from;
+        if j >= last as isize && s[j as usize] == b'/' {
+            let j = j as usize;
+            let mut e = i + 1;
+            while e < s.len() && !is_stop(s[e]) { e += 1; }
+            out.extend_from_slice(&s[last..j]);
+            let mut k = j;
+            while k < e {
+                if s[k] == b'#' && k + 2 < e {
+                    if let (Some(a), Some(b)) = (hex(s[k + 1]), hex(s[k + 2])) { out.push((a * 16 + b) as u8); k += 3; continue; }
+                }
+                out.push(s[k]);
+                k += 1;
+            }
+            last = e;
+            changed = true;
+            next_from = e;
+        } else {
+            next_from = i + 1;
+        }
+        match s.get(next_from..).and_then(|t| t.iter().position(|&c| c == b'#')) {
+            Some(k) => i = next_from + k,
+            None => break,
+        }
+    }
+    if !changed { return None; }
+    out.extend_from_slice(&s[last..]);
+    Some(out)
+}
+
+/// PDF/A の pdfaid:<name> の値の字 (属性の形 name\s*=\s*["'](X)["'] と要素の形 <name>\s*(X)\s*<)。最初に一致したもの
+fn pdfaid(s: &[u8], name: &[u8], ok: impl Fn(u8) -> bool) -> u8 {
+    let mut i = 0;
+    while let Some(p) = find(s, name, i) {
+        let e = p + name.len();
+        // 要素の形は < の所から始まるので、同じ所の属性の形より前
+        if p > 0 && s[p - 1] == b'<' && at(s, e, b">") {
+            let q = skip_ws(s, e + 1);
+            if q < s.len() && ok(s[q]) {
+                let r = skip_ws(s, q + 1);
+                if at(s, r, b"<") { return s[q]; }
+            }
+        }
+        let q = skip_ws(s, e);
+        if at(s, q, b"=") {
+            let q = skip_ws(s, q + 1);
+            if q + 2 < s.len() && (s[q] == b'"' || s[q] == b'\'') && ok(s[q + 1]) && (s[q + 2] == b'"' || s[q + 2] == b'\'') { return s[q + 1]; }
+        }
+        i = p + 1;
+    }
+    0
+}
+
+const ACTIONS: [&[u8]; 8] = [b"Launch", b"GoToR", b"GoToE", b"URI", b"SubmitForm", b"ImportData", b"JavaScript", b"RichMedia"];
+const FONT_OBJ_SPAN: usize = 16384;
+
+struct FontObj { desc: bool, start: isize, num: f64, lo: usize, hi: usize }
+
+/// /Subtype\s*/<name>\b
+fn subtype_is(b: &[u8], names: &[&[u8]]) -> bool {
+    any_key(b, b"/Subtype", |s, p| { let q = skip_ws(s, p); at(s, q, b"/") && names.iter().any(|n| at(s, q + 1, n) && word_end(s, q + 1 + n.len())) })
+}
+/// /FontFile[23]?\b
+fn font_file_at(s: &[u8], p: usize) -> bool { word_end(s, p) || (p < s.len() && (s[p] == b'2' || s[p] == b'3') && word_end(s, p + 1)) }
+
+/// /Type /Font(Descriptor)? の置き場所 at から、それを含むオブジェクトの中身の範囲と番号 (前の fontObjects)
+fn font_obj(s: &[u8], at_: usize, desc: bool) -> FontObj {
+    let w0 = at_.saturating_sub(FONT_OBJ_SPAN);
+    let before = &s[w0..at_];
+    let after = &s[at_..(at_ + FONT_OBJ_SPAN).min(s.len())];
+    let ob = rfind(before, b" obj").map_or(-1, |x| x as isize);
+    let st = ob.max(rfind(before, b"endobj").map_or(-1, |x| x as isize));
+    let en = find(after, b"endobj", 0);
+    let start = if st < 0 { -1 } else { (w0 as isize) + st };
+    let mut num = -1.0;
+    if ob >= 0 && ob == st {
+        // /(\d+)\s+\d+$/ を ob の前の 24 字に当てる (最初の一致 = 終わりの「数字 空白 数字」の前の数字の並びの頭)
+        let t = &before[(ob as usize).saturating_sub(24)..ob as usize];
+        let mut k = t.len();
+        while k > 0 && t[k - 1].is_ascii_digit() { k -= 1; }
+        if k < t.len() {
+            let mut m = k;
+            while m > 0 && is_ws(t[m - 1]) { m -= 1; }
+            if m < k {
+                let mut d = m;
+                while d > 0 && t[d - 1].is_ascii_digit() { d -= 1; }
+                if d < m { num = parse_num(&t[d..m]); }
+            }
+        }
+    }
+    let lo = if start < 0 { w0 } else { start as usize };
+    let hi = match en { Some(e) => at_ + e, None => at_ + after.len() };
+    FontObj { desc, start, num, lo, hi }
+}
+/// 数字の並びを JS の Number と同じ値に
+fn parse_num(d: &[u8]) -> f64 { std::str::from_utf8(d).ok().and_then(|t| t.parse::<f64>().ok()).unwrap_or(f64::NAN) }
+
+/// 埋め込まれていないフォントの数 (前の countMissingFonts)
+fn count_missing(s: &[u8], objs: &[FontObj]) -> u32 {
+    let mut type3: Vec<u64> = Vec::new();
+    for o in objs {
+        let b = if o.lo <= o.hi { &s[o.lo..o.hi] } else { &s[0..0] };
+        if o.desc || !subtype_is(b, &[b"Type3"]) { continue; }
+        // /FontDescriptor\s+(\d+)\s+\d+\s+R\b の最初の一致
+        let mut i = 0;
+        while let Some(p) = find(b, b"/FontDescriptor", i) {
+            let e = p + 15;
+            if let Some(q) = ws1(b, e) {
+                if let Some(d) = digits(b, q) {
+                    if ref_at(b, q, true) { type3.push(parse_num(&b[q..d]).to_bits()); break; }
+                }
+            }
+            i = p + 1;
+        }
+    }
+    let (mut missing, mut last) = (0u32, -2isize);
+    for o in objs {
+        let b = if o.lo <= o.hi { &s[o.lo..o.hi] } else { &s[0..0] };
+        if o.desc {
+            if !any_key(b, b"/FontFile", font_file_at) && !(o.num >= 0.0 && type3.contains(&o.num.to_bits())) && !subtype_is(b, &[b"Type3"]) { missing += 1; }
+            continue;
+        }
+        if subtype_is(b, &[b"Type0", b"Type3"]) || any_key(b, b"/FontDescriptor", word_end) { continue; }
+        if o.start >= 0 && o.start == last { continue; }
+        missing += 1;
+        last = o.start;
+    }
+    missing
+}
+
+fn scan(raw: &[u8], check: bool) -> Option<Vec<u8>> {
+    if check && find(&raw[..raw.len().min(1024)], b"%PDF-", 0).is_none() { return None; }
+    let un = unhash(raw);
+    let s: &[u8] = un.as_deref().unwrap_or(raw);
+    let mut out = vec![0u8; 20];
+    // 版 /%PDF-(\d\.\d)/ (先頭 1024 字)
+    let h = &s[..s.len().min(1024)];
+    let mut i = 0;
+    while let Some(p) = find(h, b"%PDF-", i) {
+        if p + 8 <= h.len() && h[p + 5].is_ascii_digit() && h[p + 6] == b'.' && h[p + 7].is_ascii_digit() { out[0] = h[p + 5]; out[1] = h[p + 7]; break; }
+        i = p + 1;
+    }
+    out[2] = pdfaid(s, b"pdfaid:part", |c| c.is_ascii_digit());
+    out[3] = pdfaid(s, b"pdfaid:conformance", |c| c.is_ascii_alphabetic()).to_ascii_uppercase();
+    let (mut flags, mut acts, mut js, mut rich) = (0u8, 0u8, false, false);
+    let (mut font_files, mut fonts) = (0u32, 0u32);
+    let mut objs: Vec<FontObj> = Vec::new();
+    // / の所ごとに、続く名前で式を見分ける
+    let mut i = 0;
+    while let Some(k) = s.get(i..).and_then(|t| t.iter().position(|&c| c == b'/')) {
+        let p = i + k + 1;   // 名前の頭
+        i = p;
+        let Some(&c0) = s.get(p) else { break; };
+        match c0 {
+            b'S' => {
+                // /S\s*/(Launch|…|JavaScript)\b|(RichMedia)
+                let q = skip_ws(s, p + 1);
+                if at(s, q, b"/") {
+                    for (n, a) in ACTIONS.iter().enumerate() {
+                        if at(s, q + 1, a) && (n == 7 || word_end(s, q + 1 + a.len())) { acts |= 1 << n; break; }
+                    }
+                }
+                // /Subtype\s*/RichMedia\b
+                if at(s, p, b"Subtype") {
+                    let q = skip_ws(s, p + 7);
+                    if at(s, q, b"/RichMedia") && word_end(s, q + 10) { rich = true; }
+                }
+            }
+            b'J' => {
+                if at(s, p, b"JS") {
+                    let q = skip_ws(s, p + 2);
+                    if at(s, q, b"(") || at(s, q, b"<") || ref_at(s, q, true) { js = true; }
+                }
+                if at(s, p, b"JavaScript") && dict_or_ref(s, skip_ws(s, p + 10)) { js = true; }
+            }
+            b'O' => {
+                if at(s, p, b"OpenAction") && dict_or_ref(s, skip_ws(s, p + 10)) { flags |= 16; }
+                if at(s, p, b"Outlines") && dict_or_ref(s, skip_ws(s, p + 8)) { flags |= 8; }
+            }
+            b'A' => { if at(s, p, b"AA") && dict_or_ref(s, skip_ws(s, p + 2)) { flags |= 32; } }
+            b'E' => {
+                // /Encrypt\s+\d+\s+\d+\s+R|/Encrypt\s*<<
+                if at(s, p, b"Encrypt") {
+                    let e = p + 7;
+                    if ws1(s, e).is_some_and(|q| ref_at(s, q, false)) || at(s, skip_ws(s, e), b"<<") { flags |= 1; }
+                }
+                // /EmbeddedFiles?\b
+                if at(s, p, b"EmbeddedFile") {
+                    let e = p + 12;
+                    if word_end(s, e) || (s[e] == b's' && word_end(s, e + 1)) { flags |= 2; }
+                }
+            }
+            b'F' => { if at(s, p, b"FontFile") && font_file_at(s, p + 8) { font_files += 1; } }
+            b'T' => {
+                if at(s, p, b"Type") {
+                    let q = skip_ws(s, p + 4);
+                    if at(s, q, b"/Font") {
+                        let e = q + 5;
+                        if word_end(s, e) { fonts += 1; objs.push(font_obj(s, p - 1, false)); }
+                        else if at(s, e, b"Descriptor") && word_end(s, e + 10) { objs.push(font_obj(s, p - 1, true)); }
+                    } else if at(s, q, b"/ObjStm") && word_end(s, q + 7) { flags |= 4; }
+                }
+            }
+            _ => {}
+        }
+    }
+    out[5] = acts;
+    if acts & (1 << 6) == 0 && js { out[6] |= 1; }
+    if acts & (1 << 7) == 0 && rich { out[6] |= 2; }
+    out[4] = flags;
+    out[8..12].copy_from_slice(&font_files.to_le_bytes());
+    out[12..16].copy_from_slice(&fonts.to_le_bytes());
+    out[16..20].copy_from_slice(&count_missing(s, &objs).to_le_bytes());
+    Some(out)
+}
+
+/// PDF の事実を拾う (上の説明)。check が 0 でなければ先に %PDF- を確かめる (0 は試験の PdfFacts.scan)。状態 0 = できた、3 = PDF でない
+#[no_mangle]
+pub unsafe extern "C" fn pdf_facts(data: *const u8, len: usize, check: u32) -> u32 {
+    match scan(crate::bytes(data, len), check != 0) {
+        Some(v) => { crate::set_result(v); 0 }
+        None => 3,
+    }
+}
