@@ -192,6 +192,13 @@ export interface KernelsExports {
   // 【追加 0.9421】DGN V7・V8 の読み取り (dgn.rs)。手順の並びは f64_ptr・f64_len、文字のバイト列は result_ptr・result_len
   dgn7_read(data: number, len: number): number;
   dgn8_read(data: number, len: number, params: number, nParams: number): number;
+  // 【追加 0.9431】EMF・WMF の図を SVG にする (metafile.rs。呼ぶ所は src/common/metafile-kernels.ts)
+  meta_limits(fontHeight: number, polyItems: number, polyPoints: number, drawSide: number, imagePixels: number, emfWrap: number, wmfWrap: number, dibBytes: number, wmfExtent: number, wmfRecords: number, svgParts: number, emfRecordsJtd: number): void;
+  meta_emf(data: number, len: number, start: number, length: number, maxRecords: number, more: number): number;
+  meta_wmf(data: number, len: number): number;
+  meta_wants(kind: number, head: number, headLen: number, total: number): number;
+  meta_press(data: number, len: number): number;
+  wmfc_split(data: number, len: number): number;
 }
 
 let mod: WebAssembly.Module | null = null;
