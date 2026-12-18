@@ -201,30 +201,18 @@ describe.skipIf(!fs.existsSync('tests/fixtures/points/plain1.laz'))('R3 LAZ: 途
 });
 
 describe('R6 途中で切れた fods', () => {
-  // happy-dom は壊れた XML に parsererror を足さないので、Chromium の形 (読めた所までの木の根の下に parsererror を足す) を作って渡す
-  const withBrokenParser = async (fn: () => Promise<void>) => {
-    const Real = globalThis.DOMParser;
-    class P { parseFromString(t: string, mime: DOMParserSupportedType) {
-      const d = new Real().parseFromString(t.replace('<!--切れた-->', ''), mime);
-      if (t.includes('<!--切れた-->')) d.documentElement.insertBefore(d.createElementNS('http://www.w3.org/1999/xhtml', 'parsererror'), d.documentElement.firstChild);
-      return d;
-    } }
-    (globalThis as any).DOMParser = P;
-    try { await fn(); } finally { (globalThis as any).DOMParser = Real; }
-  };
-  const fods = (mark: string) => '<?xml version="1.0"?><office:document xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" office:mimetype="application/vnd.oasis.opendocument.spreadsheet">' + mark +
+  // 【変更 0.9102】XML は rust/kernels の xml.rs が読む (Chromium と同じく、最初の誤りで止まり読めた所までの木)。途中で切れた文字で確かめる
+  const fods = '<?xml version="1.0"?><office:document xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" office:mimetype="application/vnd.oasis.opendocument.spreadsheet">' +
     '<office:body><office:spreadsheet><table:table table:name="S"><table:table-row><table:table-cell office:value-type="string"><text:p>a</text:p></table:table-cell></table:table-row></table:table></office:spreadsheet></office:body></office:document>';
   test('parsererror があれば知らせの文を足す。無ければ足さない', async () => {
-    await withBrokenParser(async () => {
-      const notes: string[] = [];
-      const { wb } = await readFlatOds(fods('<!--切れた-->'), urls(), notes);
-      expect(wb.sheets.length).toBe(1);               // 読めた所までは開く
-      expect(notes).toEqual([XML_BROKEN_NOTE]);
-      const ok: string[] = [];
-      await readFlatOds(fods(''), urls(), ok);
-      expect(ok).toEqual([]);
-      expect(() => parseXml(fods('<!--切れた-->'), 'fods')).not.toThrow();   // notes を渡さない呼び方は今までどおり
-    });
+    const notes: string[] = [];
+    const { wb } = await readFlatOds(fods.slice(0, fods.indexOf('</office:spreadsheet>')), urls(), notes);
+    expect(wb.sheets.length).toBe(1);               // 読めた所までは開く
+    expect(notes).toEqual([XML_BROKEN_NOTE]);
+    const ok: string[] = [];
+    await readFlatOds(fods, urls(), ok);
+    expect(ok).toEqual([]);
+    expect(() => parseXml(fods.slice(0, -5), 'fods')).not.toThrow();   // notes を渡さない呼び方は今までどおり
   });
 });
 
