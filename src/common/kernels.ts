@@ -183,6 +183,7 @@ export interface KernelsExports {
   zip_inflate(data: number, len: number, hint: number, limit: number): number;
   // 【追加 0.9411】PDF の簡易な確かめの文字探し (pdf_facts.rs。formats/pdf/pdf-facts-scan)
   pdf_facts(data: number, len: number, check: number): number;
+  pdf_page_size(data: number, len: number): number;   // 【追加 0.9412】1 ページ目の大きさ
 }
 
 let mod: WebAssembly.Module | null = null;
