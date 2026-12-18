@@ -1,5 +1,6 @@
 import { CFB_DIFAT_SECTORS, CFB_TREE_DEPTH } from '../common/limits';   // 【変更 0.516】上限は台帳から
 import { OfficeError, ooxmlAll, propDate } from './prelude';
+import { takeResult, withKernels } from '../common/kernels';   // 【追加 0.9081】セクタの鎖をたどる所は rust/kernels/src/cfb.rs
 // ---- OLE 複合文書 (Excel 97-2003 の .xls、Word 97-2003 の .doc の器) -------------------------------
 // 【追加 0.311】型。目次の 1 件 (type: 1 = 置き場所 storage、2 = 流れ stream、5 = 根)
 interface CfbEntry { name: string; type: number; left: number; right: number; child: number; start: number; size: number; }
@@ -68,37 +69,38 @@ export function readCfb(buffer: ArrayBuffer): Cfb {
     const o = secOff(s);
     if (o + secSize <= u8.length) fat.set(new Uint32Array(buffer.slice(o, o + secSize)), i * per);
   });
-  const chain = (start: number, table: Uint32Array) => {
-    const out: number[] = [];
-    const seen = new Set<number>();
-    for (let s = start; s < 0xFFFFFFFA && s < table.length && !seen.has(s); s = table[s]) {
-      seen.add(s);
-      out.push(s);
-    }
-    return out;
-  };
+  // 【変更 0.9081】鎖をたどる所 (輪・表の外・ファイルの外を指すセクタで止める) は rust/kernels/src/cfb.rs の cfb_chain。
+  // 続いて並ぶセクタをまとめた (初めのセクタ, 数) の組で受け取り、組ごとに 1 回で写す。0.9080 までは 1 セクタごとに JS の Set に入れて
+  // 輪を見張り、1 セクタごとに写していた (80 MB の .doc で鎖をたどるだけで 100 ms を超えた。0.9080 までの版は tests/unit/ref/cfb-ts.ts)
+  // file_secs: ファイルの中に頭があるセクタの数 (セクタ s の頭は (s + 1) × 大きさ)。ミニストリームの鎖は打ち切らない
+  const fileSecs = u8.length > 0 ? Math.min(0xFFFFFFFF, Math.floor((u8.length - 1) / secSize)) : 0;
+  const chainRuns = (start: number, table: Uint32Array, limit: number): { runs: Uint32Array; count: number; outside: boolean } =>
+    withKernels((k, put) => {
+      const t = put(new Uint8Array(table.buffer, table.byteOffset, table.length * 4));
+      const n = k.cfb_chain(t.ptr, table.length, start >>> 0, limit >>> 0);
+      const runs = new Uint32Array(takeResult(k).buffer, 0, n * 2);   // 結果の置き場は 4 バイトの区切りに並ぶとは限らないので、写してから読む
+      return { runs, count: k.cfb_count() >>> 0, outside: k.cfb_outside() === 1 };
+    });
   // 【追加 0.3143】読んだ流れが目次の大きさに足りないか (ファイルの外を指す鎖・途中で切れたファイル)。黙って短く読むだけだったので、
   // 開いた側が「途中で切れている」と知らせられるように名前を残す (一太郎の見本の Report11.jwc の類、ezpz・rjtd は読めない所で止める)
   let bigGot = 0, bigOutside = false;
   const dirCut = () => bigOutside;
   const shortNames = new Set<string>();
   const readBig = (start: number, size?: number) => {
-    let secs = chain(start, fat);
     // 【修正 0.185】ファイルの外を指す鎖はそこで打ち切る (中身の無い 0 を大量に確保しない)
-    const outside = secs.findIndex(s => secOff(s) >= u8.length);
-    bigOutside = outside >= 0;
-    if (outside >= 0) secs = secs.slice(0, outside);
-    const out = new Uint8Array(size !== undefined ? Math.min(size, secs.length * secSize) : secs.length * secSize);
+    const { runs, count, outside } = chainRuns(start, fat, fileSecs);
+    bigOutside = outside;
+    const out = new Uint8Array(size !== undefined ? Math.min(size, count * secSize) : count * secSize);
     let p = 0;
-    for (const s of secs) {
-      if (p >= out.length) break;
-      const o = secOff(s);
-      const n = Math.min(secSize, out.length - p, Math.max(0, u8.length - o));
+    // 0.9080 までと同じく、写した最後のセクタの終わりを bigGot に残す (写すセクタが無ければ前の値のまま。鎖が空なら 0)
+    for (let r = 0; r < runs.length && p < out.length; r += 2) {
+      const o = secOff(runs[r]);
+      const n = Math.min(runs[r + 1] * secSize, out.length - p, Math.max(0, u8.length - o));
       out.set(u8.subarray(o, o + n), p);
       bigGot = p + n;
-      p += secSize;
+      p += runs[r + 1] * secSize;
     }
-    if (!secs.length) bigGot = 0;
+    if (!count) bigGot = 0;
     return out;
   };
   // ディレクトリ
@@ -135,16 +137,15 @@ export function readCfb(buffer: ArrayBuffer): Cfb {
   const readStreamRaw = (e: CfbEntry) => {
     if (e.size < miniCutoff) {
       const { fat: miniFat, stream: miniStream } = ensureMini();
-      const secs = chain(e.start, miniFat);
-      const out = new Uint8Array(Math.min(e.size, secs.length * miniSize));   // 【修正 0.185】実際にある分だけ
+      const { runs, count } = chainRuns(e.start, miniFat, 0xFFFFFFFF);   // 【変更 0.9081】rust/kernels の cfb_chain
+      const out = new Uint8Array(Math.min(e.size, count * miniSize));   // 【修正 0.185】実際にある分だけ
       let p = 0;
-      for (const s of secs) {
-        if (p >= out.length) break;
-        const o = s * miniSize;
-        const n = Math.min(miniSize, out.length - p);
+      for (let r = 0; r < runs.length && p < out.length; r += 2) {
+        const o = runs[r] * miniSize;
+        const n = Math.min(runs[r + 1] * miniSize, out.length - p);
         if (o + n > miniStream.length) shortNames.add(e.name);   // 【追加 0.3143】ミニストリームが途中で切れている
         out.set(miniStream.subarray(o, o + n), p);
-        p += miniSize;
+        p += runs[r + 1] * miniSize;
       }
       return out;
     }

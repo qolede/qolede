@@ -137,6 +137,10 @@ export interface KernelsExports {
   dwg_handles(data: number, len: number): number;
   // 【追加 0.7551】Argon2id (argon2.rs。合言葉つきの OpenDocument の鍵)
   argon2id(pw: number, pwLen: number, salt: number, saltLen: number, secret: number, secretLen: number, ad: number, adLen: number, t: number, mKib: number, lanes: number, tagLen: number): number;
+  // 【追加 0.9081】OLE 複合文書 (CFB) のセクタの鎖 (cfb.rs)。結果は (初めのセクタ, 数) の組 (u32 LE)
+  cfb_chain(table: number, n: number, start: number, fileSecs: number): number;
+  cfb_outside(): number;
+  cfb_count(): number;
 }
 
 let mod: WebAssembly.Module | null = null;
