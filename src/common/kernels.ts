@@ -141,6 +141,13 @@ export interface KernelsExports {
   cfb_chain(table: number, n: number, start: number, fileSecs: number): number;
   cfb_outside(): number;
   cfb_count(): number;
+  // 【追加 0.9082】Office の暗号 (office_crypt.rs)
+  md5_digest(p: number, n: number): void;
+  sha1_digest(p: number, n: number): void;
+  rc4_apply(key: number, klen: number, data: number, len: number, drop: number): void;
+  office_rc4(data: number, len: number, mark: number, skip: number, block: number, mode: number, base: number, baseLen: number, keyBits: number): void;
+  xls_xor(wb: number, mark: number, out: number, len: number, xor: number): void;
+  blowfish_cfb(key: number, klen: number, iv: number, data: number, len: number, decrypt: number): void;
 }
 
 let mod: WebAssembly.Module | null = null;
