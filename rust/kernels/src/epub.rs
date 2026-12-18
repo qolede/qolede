@@ -179,7 +179,8 @@ impl<'a> Parser<'a> {
             if self.p >= self.s.len() { return Err(Bail); }
             self.p += 1;
             if c == q { return Ok(()); }
-            if c == b'<' || c == b'>' || c >= 0x80 { return Err(Bail); }
+            // 【変更 0.9431】& と % も読まない (Chrome の DOMParser は「http://www&lt;.w3.org/…」のような識別子を壊れていると読む)
+            if c == b'<' || c == b'>' || c == b'&' || c == b'%' || c >= 0x80 { return Err(Bail); }
             if pubid && !(c.is_ascii_alphanumeric() || b" \n-'()+,./:=?;!*#@$_%".contains(&c)) { return Err(Bail); }
         }
     }
@@ -316,8 +317,9 @@ impl<'a> Parser<'a> {
         let ens: Option<Vec<u8>> = match qn.iter().position(|&c| c == b':') {
             Some(i) => {
                 let p = &qn[..i];
-                if p == b"xmlns" { return Err(Bail); }
-                if p == b"xml" { Some(NS_XML.to_vec()) } else { Some(self.lookup(p).ok_or(Bail)?.to_vec()) }
+                // 【変更 0.9431】要素の接頭辞 xml も読まない (Chrome の DOMParser は <xml:a/> を壊れていると読む)
+                if p == b"xmlns" || p == b"xml" { return Err(Bail); }
+                Some(self.lookup(p).ok_or(Bail)?.to_vec())
             }
             None => self.lookup(b"").map(|u| u.to_vec()),
         };
@@ -336,7 +338,13 @@ impl<'a> Parser<'a> {
             attrs.push((n, ns, v));
         }
         // Chrome の DOM は名前空間の宣言 (xmlns・xmlns:*) を先に並べる (libxml2 が宣言を分けて渡すため)。同じ順にする
-        attrs.sort_by_key(|(n, _, _)| !(n.as_slice() == b"xmlns" || n.starts_with(b"xmlns:")));
+        // 【変更 0.9431】名前空間の宣言は名前のバイトの順 (xmlns が先、xmlns:* は接頭辞の順) にして先に並べる。ほかの属性は書いた順のまま。
+        // Chrome の DOMParser と同じ。0.9401 までは宣言を書いた順のままにしていて、xmlns:enc xmlns:a などで並びが違った
+        attrs.sort_by(|(a, _, _), (b, _, _)| {
+            let na = a.as_slice() == b"xmlns" || a.starts_with(b"xmlns:");
+            let nb = b.as_slice() == b"xmlns" || b.starts_with(b"xmlns:");
+            match (na, nb) { (true, true) => a.cmp(b), (true, false) => core::cmp::Ordering::Less, (false, true) => core::cmp::Ordering::Greater, _ => core::cmp::Ordering::Equal }
+        });
         self.sink.start(&qn, ens.as_deref(), &attrs);
         if empty {
             self.sink.end(&qn);
