@@ -1,5 +1,6 @@
-import { CSV_CELLS, JTD_FRAMES, OFFICE_FILE_MAX_BYTES, OFFICE_MEDIA_TOTAL_BYTES } from '../common/limits';   // 【変更 0.516】上限は台帳から【変更 0.857】
+import { CSV_BUILD_SLICE_MS, CSV_CELLS, JTD_FRAMES, OFFICE_FILE_MAX_BYTES, OFFICE_MEDIA_TOTAL_BYTES } from '../common/limits';   // 【変更 0.516】上限は台帳から【変更 0.857】
 import { ignored } from '../common/ignore';
+import { yieldToMain } from '../common/yield-main';   // 【追加 0.9561】
 import { FormatError, errMessage } from '../common/errors';   // 【追加 0.874】
 import { OfficeError, OfficePasswordError, ooxmlAll, ooxmlAttr, openZip, parseXml, readRels, relOfType } from './prelude';
 import { htmlEl } from '../common/html';   // 【変更 0.1674】0.1673 までは office-core/prelude
@@ -526,7 +527,9 @@ export function textTable(text: string, opts?: { delimiter?: string | null; name
     c === 0x2028 || c === 0x2029 || c === 0x202F || c === 0x205F || c === 0x3000 || c === 0xFEFF;
   const quoted = text.indexOf('"') >= 0;
   const widths: number[] = [];
-  rows.forEach((r, ri) => {
+  // 【変更 0.9561】欄の物と行の表は、シートを開くとき (load) に作り、CSV_BUILD_SLICE_MS ごとに画面へ手を離す。0.9551 までは表にする所で
+  //   いちどに作り、30 万行の CSV で本体が 1 回 1.3〜1.7 秒止まった (その間は進み具合も押した操作も通らなかった)。中身は同じ
+  const one = (r: string[], ri: number) => {
     const cells = new Map<number, XlCell>();
     let lines = 1;
     for (let ci = 0; ci < r.length; ci++) {
@@ -548,15 +551,26 @@ export function textTable(text: string, opts?: { delimiter?: string | null; name
       }
     }
     sh.rows.set(ri + 1, { ht: lines > 1 ? lines * 13.5 : null, hidden: false, s: null, cells });
-  });
-  widths.forEach((w, ci) => {
-    if (w) sh.cols.push({ min: ci + 1, max: ci + 1, width: Math.min(60, Math.max(8.43, w * 0.95 + 1.2)), hidden: false, s: 0 });
-  });
+  };
+  let pending: string[][] | null = rows, built: Promise<XlSheet> | null = null;
+  const build = async () => {
+    const rs = pending!;
+    pending = null;
+    let since = performance.now();
+    for (let ri = 0; ri < rs.length; ri++) {
+      one(rs[ri], ri);
+      if ((ri & 1023) === 1023 && performance.now() - since > CSV_BUILD_SLICE_MS) { await yieldToMain(); since = performance.now(); }
+    }
+    widths.forEach((w, ci) => {
+      if (w) sh.cols.push({ min: ci + 1, max: ci + 1, width: Math.min(60, Math.max(8.43, w * 0.95 + 1.2)), hidden: false, s: 0 });
+    });
+    return sh;
+  };
   const xf = (h: string | null, wrap?: boolean): XlXf => ({ font: null, fill: null, border: null, align: h || wrap ? { h, wrap, v: wrap ? 'top' : undefined } as XlAlign : null, fmt: '@' });   // 字下げ・回転は持たない
   const wb: XlWorkbook = {
     format: 'csv', date1904: false, active: 0, defaultFont: { name: 'ＭＳ Ｐゴシック', sz: 11 },
     xfs: [xf(null), xf('right'), xf(null, true)],
-    sheets: [{ name: o.name || 'CSV', state: 'visible', kind: 'sheet', load: async () => sh }]
+    sheets: [{ name: o.name || 'CSV', state: 'visible', kind: 'sheet', load: () => (built ??= build()) }]
   };
   const doc: ReturnType<typeof sheetDoc> & { rowCount?: number; cut?: boolean; delimiter?: string; unclosed?: number } = sheetDoc('csv', wb, {}, () => {});
   doc.rowCount = rows.length;
