@@ -162,11 +162,17 @@ fn sprms(b: &[u8], mut p: usize, end: usize, mode: u32, out: &mut Vec<(u16, usiz
 /// 日本語などの Word 95)。指図の中のバイトの範囲はファイルの位置 (base = 写した所の頭の位置を足す) で返す
 #[no_mangle]
 pub unsafe extern "C" fn doc_sprm_ops(ptr: *const u8, len: usize, mode: u32, base: f64) -> i32 {
-    let b = bytes(ptr, len);
-    let mut list = Vec::new();
-    sprms(b, 0, len, mode, &mut list);
     let out = &mut *std::ptr::addr_of_mut!(crate::OUT_F64);
     out.clear();
+    ops_into(bytes(ptr, len), 0, len, mode, base, out);
+    0
+}
+
+/// b の lo〜hi の書式の指定を指図にして out に足す ([数, 指図 …])。範囲の位置は base + b の中の位置
+pub(crate) fn ops_into(b: &[u8], lo: usize, hi: usize, mode: u32, base: f64, out: &mut Vec<f64>) {
+    let mut list = Vec::new();
+    sprms(b, lo, hi, mode, &mut list);
+    let head = out.len();
     out.push(0.0);
     // 値はすべて範囲の中 (長さを確かめた後) にある。範囲の外になりうるものは長さを確かめてから読む
     let u8v = |o: usize| b[o] as f64;
@@ -253,8 +259,7 @@ pub unsafe extern "C" fn doc_sprm_ops(ptr: *const u8, len: usize, mode: u32, bas
         out.extend_from_slice(&op);
         n += 1;
     }
-    out[0] = n as f64;
-    0
+    out[head] = n as f64;
 }
 
 // 【追加 0.9829】表の行の書式: 列の境目・セルの結合と罫線 (sprmTDefTable。Word 6.0 / 95 は 190)・塗り (Shd・Shd80)・表全体の罫線
