@@ -28,7 +28,7 @@ import { ATTR, TILES, baseButtons, ensureLeafletCss, leafletCredit, popTable } f
 import { htmlButton } from '../../../common/html';   // 【変更 0.1733】0.1732 までは geo-map の mapButton
 import { GEOGRAPHIC_EPSG, PlaneCoords } from './plane-coords';
 import { Dbf, Prj, ShpView, windingOf } from './shapefile-view';
-import { CadArc, CadCircle, CadLine, CadPoint, CadPolyline, DmReader, ParseWarn, ShpReader, SimaReader, looksLikeDm, shpBaseType, shxMaxBytes, simaDecode } from '../../../cad-engine/index';
+import { CadArc, CadCircle, CadLine, CadPoint, CadPolyline, DmReader, ParseWarn, ShpReader, SimaReader, looksLikeDm, shpBaseType, shxMaxBytes, simaHasPoints } from '../../../cad-engine/index';
 import { DmView } from './dm-view';   // 【追加 0.957】
 import { CadGeo, SxfGeo } from './cad-geo';   // 【追加 0.1183】【変更 0.7901】SxfGeo
 import { IndexBoxes } from '../../../common/delivery-geo';   // 【追加 0.7901】管理ファイルの境界座標の枠 (SXF の系を決める)
@@ -785,7 +785,7 @@ export const GeoOverlay = {
     if (!f) return Promise.resolve(false);
     let p = GeoOverlay.simaSeen.get(f);
     if (!p) {
-      p = f.slice(0, SHP_SIDE_HEAD_BYTES).arrayBuffer().then(b => /^\s*A01\s*,/m.test(simaDecode(new Uint8Array(b)).text), () => false);
+      p = f.slice(0, SHP_SIDE_HEAD_BYTES).arrayBuffer().then(b => simaHasPoints(new Uint8Array(b)), () => false);   // 【変更 0.9451】部品で
       GeoOverlay.simaSeen.set(f, p);
     }
     return p;
@@ -797,8 +797,7 @@ export const GeoOverlay = {
     if (!map || !file) return;
     if (file.size > GEO_OVERLAY_SHP_BYTES) { i.state = '大きすぎるので重ねません (' + mbText(file.size) + ')'; i.warn = true; return; }
     ParseWarn.reset();
-    const d = simaDecode(new Uint8Array(await file.arrayBuffer()));
-    const m = SimaReader.read(d.text, d.encoding);
+    const m = SimaReader.readBytes(new Uint8Array(await file.arrayBuffer()));   // 【変更 0.9451】部品で分ける
     if (!m.points.length || !m.bbox) { i.state = '座標の記録 (A01) がありません'; i.warn = true; return; }
     const crs: Crs = { kind: 'plane', zone: null, label: '座標系の定義なし (SIMA)' };
     if (!GeoOverlay.check(i, crs)) return;
