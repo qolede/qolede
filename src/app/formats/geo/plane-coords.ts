@@ -13,18 +13,10 @@ import { withKernels } from '../../../common/kernels';   // 【追加 0.9411】�
 //   6669〜6687 は 2025 年から EPSG の名前が「JGD2024 / Japan Plane Rectangular CS …」(番号は JGD2011 の時と同じ)。
 //   JGD2024 の平面直角 + 標高の複合の座標系 (EPSG が足した): 10162〜10174 (+ JGD2011 (vertical) height、第 I〜XIII 系)、
 //   11319〜11330・11333・11336 (+ JGD2024 (vertical) height、第 I〜XIV 系。番号は続いていない)。spatialreference.org で確かめた (2026-12-05)
-// [第 I 系の番号, 系の数, 旧日本測地系か]
-const EPSG_ZONES: ReadonlyArray<readonly [number, number, boolean]> = [
-  [6669, 19, false], [2443, 19, false], [30161, 19, true], [10162, 13, false], [11319, 12, false], [11333, 1, false], [11336, 1, false],
-];
-const EPSG_ZONE_FIRST: Record<number, number> = { 11333: 13, 11336: 14 };   // 続き番号でない 2 つの系
+// 【変更 0.9721】番号の表と計算は rust/kernels の plane.rs (zone_of_epsg) に移した (0.9720 までの TypeScript は tests/unit/ref/plane-coords-ts.ts)。
+//   番号を足すときは plane.rs の EPSG_ZONES だけを直す
 export function zoneOfEpsg(e: number): { zone: number; tokyo: boolean } | null {
-  if (!Number.isFinite(e)) return null;
-  for (const [first, n, tokyo] of EPSG_ZONES) {
-    const k = e - first;
-    if (k >= 0 && k < n) return { zone: (EPSG_ZONE_FIRST[first] || 1) + k, tokyo };
-  }
-  return null;
+  return withKernels(k => { const z = k.plane_zone_of_epsg(e); return Number.isNaN(z) ? null : { zone: z, tokyo: k.plane_out1() === 1 }; });
 }
 /** 【追加 0.1107】経緯度の座標系の EPSG 番号 (JGD2024 (6668)・JGD2000・WGS 84・ETRS89 など と、JGD2024 + 標高の複合 6697) */
 export const GEOGRAPHIC_EPSG = [4326, 4612, 6668, 4019, 6667, 4258, 6697];

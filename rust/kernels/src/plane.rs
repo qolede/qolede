@@ -82,6 +82,35 @@ fn origin(k: &K, zone: f64) -> Option<[f64; 2]> {
     if zone >= 1.0 && zone <= 19.0 && zone.trunc() == zone { Some(k.origin[zone as usize - 1]) } else { None }
 }
 
+/// 【追加 0.9721】系ごとの原点の [緯度, 経度] (度)。.prj の投影の数値から系を決める (shp_view.rs)
+pub(crate) fn origins() -> &'static [[f64; 2]; 19] { &k().origin }
+
+// 【追加 0.9721】EPSG の番号から平面直角座標系の系と、旧日本測地系か (plane-coords.ts の zoneOfEpsg。0.9720 までは TypeScript)。
+//   [第 I 系の番号, 系の数, 旧日本測地系か]。6669〜6687 (JGD2011・JGD2024)・2443〜2461 (JGD2000)・30161〜30179 (旧日本測地系)、
+//   JGD2024 の平面直角 + 標高の複合の座標系 10162〜10174 (+ JGD2011 (vertical) height、第 I〜XIII 系)、
+//   11319〜11330・11333・11336 (+ JGD2024 (vertical) height、第 I〜XIV 系。番号は続いていない)
+const EPSG_ZONES: [(f64, f64, bool, f64); 7] = [
+    (6669.0, 19.0, false, 1.0), (2443.0, 19.0, false, 1.0), (30161.0, 19.0, true, 1.0), (10162.0, 13.0, false, 1.0), (11319.0, 12.0, false, 1.0),
+    (11333.0, 1.0, false, 13.0), (11336.0, 1.0, false, 14.0),
+];
+/// 合わなければ None。番号が整数でなくても前と同じ計算 (系も整数でなくなる)
+pub(crate) fn zone_of_epsg(e: f64) -> Option<(f64, bool)> {
+    if !e.is_finite() { return None; }
+    for &(first, n, tokyo, z0) in EPSG_ZONES.iter() {
+        let k = e - first;
+        if k >= 0.0 && k < n { return Some((z0 + k, tokyo)); }
+    }
+    None
+}
+/// 【追加 0.9721】zoneOfEpsg。系を返し (合わなければ NaN)、旧日本測地系なら plane_out1 が 1
+#[no_mangle]
+pub extern "C" fn plane_zone_of_epsg(e: f64) -> f64 {
+    match zone_of_epsg(e) {
+        Some((z, t)) => { unsafe { OUT[1] = if t { 1.0 } else { 0.0 }; } z }
+        None => f64::NAN,
+    }
+}
+
 static mut OUT: [f64; 2] = [0.0; 2];
 /// 2 つ目の結果 (経度・Y)。1 つ目は関数の値
 #[no_mangle]
