@@ -149,7 +149,7 @@ export interface KernelsExports {
   xls_xor(wb: number, mark: number, out: number, len: number, xor: number): void;
   blowfish_cfb(key: number, klen: number, iv: number, data: number, len: number, decrypt: number): void;
   // 【追加 0.9083】Excel 97-2003 のシート 1 枚のセルの値 (xls.rs)。結果は f64 の置き場に 5 つずつ (種類・行・列・書式・値)。戻り値は f64 の数
-  xls_sheet(data: number, len: number, start: number): number;
+  xls_sheet(data: number, len: number, start: number, b5: number): number;   // 【変更 0.9094】b5: BIFF5 (文字はコードページのバイト)
   // 【追加 0.9084】Visio (.vsd) (vsd.rs)。vsd_inflate は結果を RESULT に置き 1 = 上限を超えた。vsd_chunks は f64 の置き場に 7 つずつ
   vsd_inflate(data: number, len: number, limit: number): number;
   vsd_chunks(data: number, len: number, version: number, maxChunks: number): number;
