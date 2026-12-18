@@ -183,7 +183,7 @@ export function jsonDupKeys(src: string): { n: number; first: string } | null {
   // 【変更 0.5101】入れ物の道筋 (a.b[3].c) は、重なった名前が初めて見つかったときにだけ組み立てる (上の入れ物とその時の名前・番号を覚えておく)。
   //   名前は \ を含むときだけ JSON.parse で読む。0.5081 までは入れ物ごとに道筋の文字を作り、名前ごとに JSON.parse したので、
   //   19 MB の JSON (30 万の入れ物) で 0.19 秒かかった。結果は同じ (試験 review-5101)
-  type Frame = { keys: Set<string> | null; key: string | null; idx: number; up: Frame | null; upKey: string | null; upIdx: number };
+  type Frame = { keys: string[] | Set<string> | null; key: string | null; idx: number; up: Frame | null; upKey: string | null; upIdx: number };
   // 【修正 0.5141】上へたどるのは繰り返しで (0.5101 は自分を呼び直したので、10 万段の入れ子の奥で名前が重なると積みが溢れた)
   const pathOf = (f: Frame): string => {
     const chain: Frame[] = [];
@@ -206,8 +206,14 @@ export function jsonDupKeys(src: string): { n: number; first: string } | null {
         let k: string;
         if (!esc) k = src.slice(i + 1, j);
         else try { k = JSON.parse(src.slice(i, j + 1)); } catch { k = src.slice(i + 1, j); }
-        if (top.keys.has(k)) { n++; if (!first) { const tp = pathOf(top); first = (tp ? tp + '.' : '') + k; } }
-        else top.keys.add(k);
+        // 【変更 0.9581】キーが 8 個までは並びで探し、それを超えたら Set にする (小さなオブジェクトごとに Set を作らない)
+        const ks = top.keys;
+        let seen: boolean;
+        // 【変更 0.9581】キーが 8 個までの入れ物は名前を配列で覚え、9 個目で Set に替える (多くの入れ物はキーが数個で、Set を作る手間が大きかった。
+        //   18 MB の JSON で 112〜136 → 89〜108 ms。結果は同じ、試験 review-9581)
+        if (Array.isArray(ks)) { seen = ks.includes(k); if (!seen) { if (ks.length < 8) ks.push(k); else top.keys = new Set([...ks, k]); } }
+        else { seen = ks.has(k); if (!seen) ks.add(k); }
+        if (seen) { n++; if (!first) { const tp = pathOf(top); first = (tp ? tp + '.' : '') + k; } }
         top.key = k;
         expectKey = false;
       }
@@ -215,7 +221,7 @@ export function jsonDupKeys(src: string): { n: number; first: string } | null {
     }
     if (c === 123 || c === 91) {   // { [
       const top = stack[stack.length - 1] ?? null;
-      stack.push({ keys: c === 123 ? new Set() : null, key: null, idx: 0, up: top, upKey: top ? top.key : null, upIdx: top ? top.idx : 0 });
+      stack.push({ keys: c === 123 ? [] : null, key: null, idx: 0, up: top, upKey: top ? top.key : null, upIdx: top ? top.idx : 0 });
       expectKey = c === 123;
     } else if (c === 125 || c === 93) { stack.pop(); expectKey = false; }
     else if (c === 44) { const top = stack[stack.length - 1]; if (top) { if (top.keys) expectKey = true; else top.idx++; } }
