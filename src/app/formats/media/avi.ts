@@ -10,6 +10,8 @@
 //   ・音: PCM (8・16 ビット) と IMA ADPCM を読み、AAC か Opus (48 kHz に変えて) にする。ほかの音は省いて知らせる。
 //   ・どこへも送らない (ファイルを読んで、手元で作り直すだけ)。
 // 再生できない動画 (AVI の DivX・Xvid、WMV など) は、中の方式の名前を案内に出す (codecHint)。
+// 【変更 0.9806】バイトを読む所 (RIFF のたどり方・idx1 の起点・ハフマン表・PCM・MP4 の箱) は rust/kernels の avi.rs。ここはファイルを読む所と
+//   MP4 にまとめる所 (mediabunny・WebCodecs)。前の TypeScript は tests/unit/ref/avi-9805-ts.ts。
 // =================================================================================================
 import type { AudioSampleSource, StreamTargetChunk } from 'mediabunny';
 import { mediabunny } from './mediabunny';   // 【変更 0.3362】使うときに読む (本体のスクリプトに束ねない)
@@ -22,7 +24,6 @@ import { adpcmBlocks, WAVE_IMA_ADPCM } from './wav-adpcm';   // 【変更 0.6343
 import { takeF64, takeResult, withKernels } from '../../../common/kernels';   // 【追加 0.9381】
 
 const fourcc = (b: Uint8Array, o: number) => String.fromCharCode(b[o], b[o + 1], b[o + 2], b[o + 3]);
-const u32 = (b: Uint8Array, o: number) => (b[o] | (b[o + 1] << 8) | (b[o + 2] << 16) | (b[o + 3] << 24)) >>> 0;
 async function readAt(f: Blob, off: number, len: number) { return new Uint8Array(await f.slice(off, off + len).arrayBuffer()); }
 
 export interface AviStream {
@@ -36,29 +37,29 @@ export interface AviStream {
 export interface AviChunk { off: number; size: number }   // 中身の位置 (チャンクの頭の 8 バイトの後) と大きさ
 export interface AviInfo { streams: AviStream[]; movi: { start: number; end: number }[]; idx1: { off: number; size: number } | null; }
 
-/** RIFF の AVI の見出し (hdrl) と、movi・idx1 の位置を読む */
+/**
+ * RIFF の AVI の見出し (hdrl) と、movi・idx1 の位置を読む。
+ * 【変更 0.9806】RIFF の並び (AVI 2.0 の RIFF AVIX も) のたどり方は rust/kernels の avi_riff (0.9805 までの TypeScript を写したもの。前の版は
+ * tests/unit/ref/avi-9805-ts.ts)。部品が次に読む所を返し、ここはファイルから読んで渡すだけ
+ */
 export async function parseAvi(f: Blob): Promise<AviInfo> {
-  const head = await readAt(f, 0, 12);
-  if (head.length < 12 || fourcc(head, 0) !== 'RIFF' || fourcc(head, 8) !== 'AVI ') throw new FormatError('AVI ではありません。');
   const info: AviInfo = { streams: [], movi: [], idx1: null };
-  // RIFF の並び (AVI 2.0 は RIFF AVIX が続く)
-  let riff = 0;
-  for (let n = 0; riff + 12 <= f.size && n < 64; n++) {
-    const h = await readAt(f, riff, 12);
-    if (fourcc(h, 0) !== 'RIFF') break;
-    const riffEnd = Math.min(f.size, riff + 8 + u32(h, 4));
-    let p = riff + 12;
-    for (let k = 0; p + 8 <= riffEnd && k < 4096; k++) {
-      const c = await readAt(f, p, 12);
-      const id = fourcc(c, 0), size = u32(c, 4);
-      if (id === 'LIST' && fourcc(c, 8) === 'hdrl' && !info.streams.length) {
-        if (size > AVI_HEADER_BYTES) throw new FormatError('AVI の見出しが大きすぎます。');
-        readHdrl(await readAt(f, p + 12, size - 4), info);
-      } else if (id === 'LIST' && fourcc(c, 8) === 'movi') info.movi.push({ start: p + 12, end: Math.min(riffEnd, p + 8 + size) });
-      else if (id === 'idx1' && !info.idx1) info.idx1 = { off: p + 8, size: Math.min(size, riffEnd - p - 8) };
-      p += 8 + size + (size & 1);
-    }
-    riff = riffEnd + ((riffEnd - riff) & 1);
+  const state = new Float64Array([-1, 0, 0, 0, 0, 0, 0, 0]);
+  let got = new Uint8Array(0);
+  for (;;) {
+    const r = withKernels((k, put) => {
+      const s = put(new Uint8Array(state.buffer)), d = put(got);
+      const code = k.avi_riff(s.ptr, d.len ? d.ptr : 0, d.len, f.size, info.streams.length ? 1 : 0, AVI_HEADER_BYTES);
+      state.set(new Float64Array(k.memory.buffer, s.ptr, 8));
+      return { code, v: takeF64(k) };
+    });
+    if (r.code === 0) break;
+    if (r.code === 1) got = await readAt(f, r.v[0], r.v[1]);
+    else if (r.code === 2) readHdrl(await readAt(f, r.v[0], r.v[1]), info);
+    else if (r.code === 3) throw new FormatError('AVI の見出しが大きすぎます。');
+    else if (r.code === 4) info.movi.push({ start: r.v[0], end: r.v[1] });
+    else if (r.code === 5) info.idx1 = { off: r.v[0], size: r.v[1] };
+    else throw new FormatError('AVI ではありません。');
   }
   if (!info.streams.length) throw new FormatError('AVI の見出し (hdrl) がありません。');
   return info;
@@ -102,10 +103,11 @@ export async function aviChunks(f: Blob, info: AviInfo, n: number): Promise<AviC
     const ix = await readAt(f, info.idx1.off, Math.min(info.idx1.size, AVI_FRAMES * 32));
     if (ix.length >= 16) {
       // 位置が movi からの相対か、ファイルの頭からかを、最初の項目で確かめる
+      // 【変更 0.9806】最初の項目の位置の欄を読むのと起点を決めるのも部品 (avi_idx1_first・avi_idx1_rel)
       const moviPos = info.movi[0].start - 4;   // 'movi' の 4 文字の位置
-      const rel = await readAt(f, moviPos + u32(ix, 8), 4);
-      const base = rel.length === 4 && fourcc(rel, 0) === fourcc(ix, 0) ? moviPos : 0;
-      const r = withKernels((k, put) => { const d = put(ix); const st = k.avi_idx1(d.ptr, d.len, n, base, 0, AVI_FRAMES); return { st, v: takeF64(k) }; });
+      const first = withKernels((k, put) => { const d = put(ix); return k.avi_idx1_first(d.ptr, d.len); });
+      const rel = await readAt(f, moviPos + first, 4);
+      const r = withKernels((k, put) => { const d = put(ix), e = put(rel); const st = k.avi_idx1_rel(d.ptr, d.len, n, e.ptr, e.len, moviPos, 0, AVI_FRAMES); return { st, v: takeF64(k) }; });
       if (r.st === 2) throw tooMany();
       take(r.v);
     }
@@ -193,72 +195,34 @@ const MP4_CODES: Record<string, ['v' | 'a', string]> = {
   hvc1: ['v', 'H.265 (HEVC)'], hev1: ['v', 'H.265 (HEVC)'], jpeg: ['v', 'Motion JPEG'], mjpa: ['v', 'Motion JPEG'], av01: ['v', 'AV1'], vp09: ['v', 'VP9'],
   samr: ['a', 'AMR'], sawb: ['a', 'AMR-WB'], sevc: ['a', 'EVRC'], sqcp: ['a', 'QCELP'], mp4a: ['a', 'AAC'], 'ac-3': ['a', 'AC-3'],
 };
-// MP4・MOV の ftyp の銘柄と、moov の中の映像・音声の方式の名前を読む (再生できないときの説明に使う)
+// MP4・MOV の ftyp の銘柄と、moov の中の映像・音声の方式の名前を読む (再生できないときの説明に使う)。
+// 【変更 0.9806】箱の頭の読みと stsd 探しは rust/kernels の mp4_box・mp4_stsd (0.9805 までの TypeScript を写したもの)。ここは読む所と文字にする所だけ
 export async function mp4SampleCodes(f: Blob): Promise<{ brand: string; codes: string[] } | null> {
   let brand = '', moov: Uint8Array | null = null;
   // 一番上の箱をたどって ftyp と moov を探す (moov は終わりにあることがある)
   for (let p = 0, n = 0; p + 8 <= f.size && n < 64; n++) {
     const h = await readAt(f, p, 16);
-    let size = ((h[0] << 24) | (h[1] << 16) | (h[2] << 8) | h[3]) >>> 0, hl = 8;
-    const t = fourcc(h, 4);
-    if (size === 1 && h.length >= 16) { size = ((h[8] << 24) | (h[9] << 16) | (h[10] << 8) | h[11]) * 2 ** 32 + (((h[12] << 24) | (h[13] << 16) | (h[14] << 8) | h[15]) >>> 0); hl = 16; }
-    else if (size === 0) size = f.size - p;
-    if (size < hl) return null;
-    if (t === 'ftyp') brand = fourcc(h, 8);
-    else if (t === 'moov') { if (size > 64 * 2 ** 20) return null; moov = await readAt(f, p + hl, size - hl); break; }
-    p += size;
+    const r = withKernels((k, put) => { const d = put(h); return { code: k.mp4_box(d.ptr, d.len, p, f.size), v: takeF64(k) }; });
+    if (r.code < 0) return null;
+    if (r.code === 2) { moov = await readAt(f, r.v[0], r.v[1]); break; }
+    if (r.code === 1) brand = String.fromCharCode(r.v[1], r.v[2], r.v[3], r.v[4]);
+    p = r.v[0];
   }
   if (!moov) return null;
-  const codes: string[] = [];
-  for (let i = 0; i + 20 <= moov.length; i++) {
-    if (moov[i] === 0x73 && moov[i + 1] === 0x74 && moov[i + 2] === 0x73 && moov[i + 3] === 0x64) codes.push(fourcc(moov, i + 16).replace(/[^\x21-\x7e]/g, '_'));   // 'stsd' の最初の記述
-  }
+  const m = moov;
+  const t = withKernels((k, put) => { const d = put(m); k.mp4_stsd(d.ptr, d.len); return takeResult(k); });
+  const all = String.fromCharCode(...t), codes: string[] = [];
+  for (let i = 0; i + 4 <= all.length; i += 4) codes.push(all.slice(i, i + 4));
   return { brand, codes };
 }
 
-// ---- Motion JPEG のハフマン表 (JPEG の付録 K.3 の標準の表) ----
-const STD_DHT = (() => {
-  // JPEG の DHT の 1 つの表 (種類・長さごとの数 16 個・値) を並べる
-  const t = (cls: number, bits: number[], vals: number[]) => [cls, ...bits, ...vals];
-  const dcL = t(0x00, [0, 1, 5, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
-  const dcC = t(0x01, [0, 3, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
-  const acL = t(0x10, [0, 2, 1, 3, 3, 2, 4, 3, 5, 5, 4, 4, 0, 0, 1, 0x7d], [
-    0x01, 0x02, 0x03, 0x00, 0x04, 0x11, 0x05, 0x12, 0x21, 0x31, 0x41, 0x06, 0x13, 0x51, 0x61, 0x07, 0x22, 0x71, 0x14, 0x32, 0x81, 0x91, 0xa1, 0x08,
-    0x23, 0x42, 0xb1, 0xc1, 0x15, 0x52, 0xd1, 0xf0, 0x24, 0x33, 0x62, 0x72, 0x82, 0x09, 0x0a, 0x16, 0x17, 0x18, 0x19, 0x1a, 0x25, 0x26, 0x27, 0x28,
-    0x29, 0x2a, 0x34, 0x35, 0x36, 0x37, 0x38, 0x39, 0x3a, 0x43, 0x44, 0x45, 0x46, 0x47, 0x48, 0x49, 0x4a, 0x53, 0x54, 0x55, 0x56, 0x57, 0x58, 0x59,
-    0x5a, 0x63, 0x64, 0x65, 0x66, 0x67, 0x68, 0x69, 0x6a, 0x73, 0x74, 0x75, 0x76, 0x77, 0x78, 0x79, 0x7a, 0x83, 0x84, 0x85, 0x86, 0x87, 0x88, 0x89,
-    0x8a, 0x92, 0x93, 0x94, 0x95, 0x96, 0x97, 0x98, 0x99, 0x9a, 0xa2, 0xa3, 0xa4, 0xa5, 0xa6, 0xa7, 0xa8, 0xa9, 0xaa, 0xb2, 0xb3, 0xb4, 0xb5, 0xb6,
-    0xb7, 0xb8, 0xb9, 0xba, 0xc2, 0xc3, 0xc4, 0xc5, 0xc6, 0xc7, 0xc8, 0xc9, 0xca, 0xd2, 0xd3, 0xd4, 0xd5, 0xd6, 0xd7, 0xd8, 0xd9, 0xda, 0xe1, 0xe2,
-    0xe3, 0xe4, 0xe5, 0xe6, 0xe7, 0xe8, 0xe9, 0xea, 0xf1, 0xf2, 0xf3, 0xf4, 0xf5, 0xf6, 0xf7, 0xf8, 0xf9, 0xfa]);
-  const acC = t(0x11, [0, 2, 1, 2, 4, 4, 3, 4, 7, 5, 4, 4, 0, 1, 2, 0x77], [
-    0x00, 0x01, 0x02, 0x03, 0x11, 0x04, 0x05, 0x21, 0x31, 0x06, 0x12, 0x41, 0x51, 0x07, 0x61, 0x71, 0x13, 0x22, 0x32, 0x81, 0x08, 0x14, 0x42, 0x91,
-    0xa1, 0xb1, 0xc1, 0x09, 0x23, 0x33, 0x52, 0xf0, 0x15, 0x62, 0x72, 0xd1, 0x0a, 0x16, 0x24, 0x34, 0xe1, 0x25, 0xf1, 0x17, 0x18, 0x19, 0x1a, 0x26,
-    0x27, 0x28, 0x29, 0x2a, 0x35, 0x36, 0x37, 0x38, 0x39, 0x3a, 0x43, 0x44, 0x45, 0x46, 0x47, 0x48, 0x49, 0x4a, 0x53, 0x54, 0x55, 0x56, 0x57, 0x58,
-    0x59, 0x5a, 0x63, 0x64, 0x65, 0x66, 0x67, 0x68, 0x69, 0x6a, 0x73, 0x74, 0x75, 0x76, 0x77, 0x78, 0x79, 0x7a, 0x82, 0x83, 0x84, 0x85, 0x86, 0x87,
-    0x88, 0x89, 0x8a, 0x92, 0x93, 0x94, 0x95, 0x96, 0x97, 0x98, 0x99, 0x9a, 0xa2, 0xa3, 0xa4, 0xa5, 0xa6, 0xa7, 0xa8, 0xa9, 0xaa, 0xb2, 0xb3, 0xb4,
-    0xb5, 0xb6, 0xb7, 0xb8, 0xb9, 0xba, 0xc2, 0xc3, 0xc4, 0xc5, 0xc6, 0xc7, 0xc8, 0xc9, 0xca, 0xd2, 0xd3, 0xd4, 0xd5, 0xd6, 0xd7, 0xd8, 0xd9, 0xda,
-    0xe2, 0xe3, 0xe4, 0xe5, 0xe6, 0xe7, 0xe8, 0xe9, 0xea, 0xf2, 0xf3, 0xf4, 0xf5, 0xf6, 0xf7, 0xf8, 0xf9, 0xfa]);
-  const body = [...dcL, ...acL, ...dcC, ...acC];
-  return new Uint8Array([0xFF, 0xC4, (body.length + 2) >> 8, (body.length + 2) & 0xff, ...body]);
-})();
-export const STD_DHT_FOR_TEST = STD_DHT;
-/** ハフマン表 (DHT) の無い JPEG に標準の表を足す。表があればそのまま返す */
+// ---- Motion JPEG のハフマン表 ----
+/**
+ * ハフマン表 (DHT) の無い JPEG に標準の表 (JPEG の付録 K.3) を足す。表があればそのまま返す。
+ * 【変更 0.9806】印をたどって表を差し込むのは rust/kernels の jpeg_dht (0.9805 までの TypeScript を写したもの。表も Rust に)
+ */
 export function withHuffman(j: Uint8Array): Uint8Array {
-  if (j.length < 4 || j[0] !== 0xFF || j[1] !== 0xD8) return j;
-  let p = 2;
-  while (p + 4 <= j.length && j[p] === 0xFF) {
-    const m = j[p + 1];
-    if (m === 0xFF) { p++; continue; }   // 【追加 0.3541】埋め草の FF (0.418 のレビューの U8)
-    if (m === 0xC4) return j;
-    if (m === 0xDA) {
-      const out = new Uint8Array(j.length + STD_DHT.length);
-      out.set(j.subarray(0, p)); out.set(STD_DHT, p); out.set(j.subarray(p), p + STD_DHT.length);
-      return out;
-    }
-    if (m === 0xD8 || (m >= 0xD0 && m <= 0xD7) || m === 0x01) { p += 2; continue; }
-    p += 2 + ((j[p + 2] << 8) | j[p + 3]);
-  }
-  return j;
+  return withKernels((k, put) => { const d = put(j); return k.jpeg_dht(d.ptr, d.len) ? takeResult(k) : j; });
 }
 
 // ---- 音 ----
@@ -266,8 +230,11 @@ export function withHuffman(j: Uint8Array): Uint8Array {
 /** 音のチャンクを 16 ビットの標本に。読めない形式は null */
 function audioToS16(st: AviStream, d: Uint8Array): Int16Array | null {
   const ch = st.channels || 1;
-  if (st.formatTag === 1 && st.bits === 16) return new Int16Array(d.buffer.slice(d.byteOffset, d.byteOffset + (d.length & ~1)));
-  if (st.formatTag === 1 && st.bits === 8) { const o = new Int16Array(d.length); for (let i = 0; i < d.length; i++) o[i] = (d[i] - 128) << 8; return o; }
+  // 【変更 0.9806】PCM を 16 ビットにするのは rust/kernels の avi_pcm
+  if (st.formatTag === 1 && (st.bits === 16 || st.bits === 8)) {
+    const r = withKernels((k, put) => { const p = put(d); k.avi_pcm(p.ptr, p.len, st.bits!); return takeResult(k); });
+    return new Int16Array(r.buffer, r.byteOffset, r.length >> 1);
+  }
   if (st.formatTag === 0x11 && st.bits === 4 && st.blockAlign) {
     const spb = st.samplesPerBlock || ((st.blockAlign - 4 * ch) * 8) / (4 * ch) + 1;
     // 【変更 0.6343】塊を 1 つずつ渡さず、チャンクの塊の並びを 1 度に WebAssembly に渡す (4 × ch バイトに満たない終わりの塊は、前と同じく何も出さない)
@@ -368,8 +335,10 @@ export async function transcodeMjpegAvi(file: Blob, opts: { progress?: (f: numbe
   if (opts.progress) opts.progress(1);
   return { blob: sink.blob('video/mp4'), notes };
 }
+// 3 つ以上の音から前の 2 つだけを取る。【変更 0.9806】rust/kernels の pcm_downmix
 function downmix(s: Int16Array, ch: number) {
-  const n = Math.floor(s.length / ch), o = new Int16Array(n * 2);
-  for (let i = 0; i < n; i++) { o[2 * i] = s[i * ch]; o[2 * i + 1] = s[i * ch + 1]; }
-  return o;
+  const r = withKernels((k, put) => { const p = put(new Uint8Array(s.buffer, s.byteOffset, s.byteLength)); k.pcm_downmix(p.ptr, p.len, ch); return takeResult(k); });
+  return new Int16Array(r.buffer, r.byteOffset, r.length >> 1);
 }
+/** 試験から呼ぶ (audioToS16・downmix を 0.9805 の TypeScript と比べる) */
+export const _audioToS16 = audioToS16, _downmix = downmix;

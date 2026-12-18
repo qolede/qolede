@@ -6,7 +6,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { aviChunks, aviVideoName, aviAudioName, codecHint, isMjpeg, parseAvi, withHuffman, STD_DHT_FOR_TEST } from '../../src/app/formats/media/avi';
+import { aviChunks, aviVideoName, aviAudioName, codecHint, isMjpeg, parseAvi, withHuffman } from '../../src/app/formats/media/avi';
 import { imaBlock } from '../../src/app/formats/media/wav-adpcm';   // 【変更 0.3111】WAV と共通
 
 const hasFfmpeg = spawnSync('ffmpeg', ['-version']).status === 0;
@@ -20,6 +20,9 @@ function make(name: string, args: string[]) {
 }
 
 describe('ハフマン表', () => {
+  // 【変更 0.9806】標準の表は rust/kernels の jpeg_dht に移したので、表の無い最小の JPEG に足した所から取り出して確かめる
+  const sos = new Uint8Array([0xFF, 0xD8, 0xFF, 0xDA, 0, 2, 0xFF, 0xD9]);
+  const STD_DHT_FOR_TEST = withHuffman(sos).subarray(2, withHuffman(sos).length - 6);
   test('標準の表は 4 つで、AC の値は 162 個ずつ', () => {
     const t = STD_DHT_FOR_TEST;
     expect([t[0], t[1]]).toEqual([0xFF, 0xC4]);
