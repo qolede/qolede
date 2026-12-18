@@ -53,6 +53,7 @@ mod dwg_r12;   // 【追加 0.9731】R12 以前の DWG (AutoCAD 1.x〜R11/R12) �
 mod cad_thumb;   // 【追加 0.9801】DWG・DXF の埋め込み縮小画像の取り出しと一覧に置く RGBA
 mod zip_toc;   // 【追加 0.9802】ZIP 書庫の目次 (終端レコード・ZIP64・中央ディレクトリ・頭からたどる)
 mod archive_toc;   // 【追加 0.9803】LZH・tar・gz の目次 (LZH の頭・tar の見出し・pax の path・gzip の名前とメンバーの展開)
+mod tiff_pdf;   // 【追加 0.9804】TIFF を圧縮したままのデータで PDF に包む所と RGBA を BMP にする所
 
 pub(crate) static mut RESULT: Vec<u8> = Vec::new();   // 計算の結果を JS に渡す置き場。result_ptr・result_len で読み、result_clear で放す (呼ぶのは 1 つずつなので 1 つで足りる)
 pub(crate) static mut CONSUMED: usize = 0;   // 展開で使った入力のバイト数 (inflate_raw などが置き、consumed() で読む)
