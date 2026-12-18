@@ -16,6 +16,7 @@ import { BOARD_COMPARE, boardDiffs, boardFromJpegApps } from './chalkboard';
 import type { SpecFinding, SpecXml } from './spec-check';
 import { specDoc } from './spec-check';   // 【変更 0.2141】簡易整合確認と同じ読み方・同じ解析を使い回す (0.2140 までは bareXml を自分で呼んだ)
 import { xmlParserError } from './xml-error';   // 【追加 0.1931】parsererror の見分けを 1 つに (36 回目のレビュー RF1)
+import { exifDateOfSeg } from './exif-kernels';   // 【追加 0.9401】
 
 const PHOTO_DIVISIONS = ['着手前及び完成写真', '施工状況写真', '安全管理写真', '使用材料写真',
   '品質管理写真', '出来形管理写真', '災害写真', '事故写真', 'その他'];
@@ -135,30 +136,8 @@ export function jpegFacts(u8: Uint8Array): { exifDate: string | null; w?: number
   return { exifDate, more: true };
 }
 // Exif (APP1) の撮影日時 (DateTimeOriginal) を読む
-function exifDateOf(seg: Uint8Array): string | null {
-  if (seg.length < 14 || String.fromCharCode(seg[0], seg[1], seg[2], seg[3]) !== 'Exif') return null;
-  const t = seg.subarray(6);
-  const dv = new DataView(t.buffer, t.byteOffset, t.byteLength);
-  const le = t[0] === 0x49;
-  try {
-    const u16 = (o: number) => dv.getUint16(o, le), u32 = (o: number) => dv.getUint32(o, le);
-    const find = (o: number, tag: number) => {
-      if (o < 8 || o + 2 > t.length) return -1;
-      const cnt = u16(o);
-      for (let i = 0; i < cnt; i++) { const e = o + 2 + i * 12; if (e + 12 > t.length) break; if (u16(e) === tag) return e; }
-      return -1;
-    };
-    const ex = find(u32(4), 0x8769);
-    if (ex < 0) return null;
-    const e = find(u32(ex + 8), 0x9003);
-    if (e < 0 || (u16(e + 2) !== 2 && u16(e + 2) !== 129)) return null;   // 【変更 0.1108】Exif 3.0 の UTF-8 の型 (129) で書いた日時も読む
-    const cnt = u32(e + 4), p = cnt <= 4 ? e + 8 : u32(e + 8);
-    if (cnt < 10 || p + 10 > t.length) return null;
-    const s = String.fromCharCode(...t.subarray(p, p + 10));
-    const m = /^(\d{4})[:\-/](\d{2})[:\-/](\d{2})$/.exec(s);
-    return m && m[1] !== '0000' ? m[1] + '-' + m[2] + '-' + m[3] : null;
-  } catch { return null; }
-}
+// 【変更 0.9401】計算の芯 (rust/kernels の exif.rs の exif_date、common/exif-kernels)。0.9350 までは TypeScript (控えは tests/unit/ref/exif-ts.ts の exifDateTs)
+const exifDateOf = exifDateOfSeg;
 
 /** 読んだ写真の中身と管理項目から指摘を作る */
 export function photoSpecFindings(photos: SpecPhoto[]): SpecFinding[] {
