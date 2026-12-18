@@ -45,8 +45,10 @@ export class SxfHatchParser { // mathacad/reader/sxf/SxfFeatureParser.java (pars
   }
   // ハッチングのフィーチャ (塗り・ハッチング線・パターン) を、境界の曲線の表から輪を作ってハッチングの図形にする
   static parseHatchEntities(f: SxfFeature, curves: Map<number, Point2D[]>, layerNames: SxfLookup, userColors: SxfLookup): CadEntity[] | null {
-    const n = f.name.toLowerCase(),
-      ps = f.params;
+    const n = f.name.toLowerCase();
+    // 【追加 0.9401】塗りでないフィーチャは引数を読まない (SFC の部品が数を読んだフィーチャは、引数の文字を使うときに作るため)。返すものは前と同じ null
+    if (n !== "fill_area_style_colour_feature" && n !== "externally_defined_hatch_feature" && n !== "fill_area_style_hatching_feature" && n !== "fill_area_style_tiles_feature") return null;
+    const ps = f.params;
     const q = (i: number) => p21Unquote((ps[i] ?? '').trim()).trim();
     const int = (i: number) => parseInt(q(i), 10);
     const num = (i: number) => parseFloat(q(i));

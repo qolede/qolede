@@ -19,10 +19,11 @@ use std::vec::Vec;
 static mut TEXT: Vec<u8> = Vec::new();
 static mut OUT: Vec<u32> = Vec::new();
 static mut STR: Vec<u8> = Vec::new();
+static mut VALS: Vec<f64> = Vec::new();   // 【追加 0.9401】記録 7 の値 (mode 4)
 static mut ST: State = State { mode: 0, pos: 0, done: true, cb: 0, cu: 0, su: 0, nc: None, nh: None, names: Vec::new(), slots: Vec::new() };
 
 struct State {
-    mode: u32,     // 0 = P21 の AP202、1 = P21 のフィーチャの形、2 = SFC、3 = P21 の AP202 を部品に蓄える (sxf_ap202)
+    mode: u32,     // 0 = P21 の AP202、1 = P21 のフィーチャの形、2 = SFC、3 = P21 の AP202 を部品に蓄える (sxf_ap202)、4 = SFC で形の図形の数も読む (sxf_sfc、0.9401)
     pos: usize,    // 次に読む位置 (バイト)
     done: bool,
     cb: usize,     // 元の文字の位置の数え直し: バイトの位置 cb は UTF-16 の cu
@@ -42,6 +43,8 @@ fn st() -> &'static mut State { unsafe { &mut *std::ptr::addr_of_mut!(ST) } }
 fn out() -> &'static mut Vec<u32> { unsafe { &mut *std::ptr::addr_of_mut!(OUT) } }
 #[inline]
 fn sbuf() -> &'static mut Vec<u8> { unsafe { &mut *std::ptr::addr_of_mut!(STR) } }
+#[inline]
+fn vals() -> &'static mut Vec<f64> { unsafe { &mut *std::ptr::addr_of_mut!(VALS) } }
 
 /// 型の名前の表 (sxf_ap202 が名前を見分けるのに使う)
 pub(crate) fn names() -> &'static Vec<Vec<u8>> { &st().names }
@@ -78,6 +81,7 @@ pub extern "C" fn sxf_cut_begin(mode: u32, len: usize) {
     s.slots = vec![0; 1024];
     *out() = Vec::new();
     *sbuf() = Vec::new();
+    *vals() = Vec::new();
 }
 /// 記録を limit 語ほど作る。1 = 続きがある、0 = 終わり
 #[no_mangle]
@@ -85,6 +89,7 @@ pub extern "C" fn sxf_cut_step(limit: usize) -> u32 {
     let o = out();
     o.clear();
     sbuf().clear();
+    vals().clear();
     st().su = 0;
     if st().done { return 0; }
     let more = match st().mode { 0 | 3 => ap202(limit), 1 => feature_p21(limit), _ => sfc(limit) };
@@ -99,6 +104,11 @@ pub extern "C" fn sxf_out_len() -> usize { out().len() }
 pub extern "C" fn sxf_str_ptr() -> *const u8 { sbuf().as_ptr() }
 #[no_mangle]
 pub extern "C" fn sxf_str_len() -> usize { sbuf().len() }
+/// 【追加 0.9401】記録 7 の値 (f64) の置き場
+#[no_mangle]
+pub extern "C" fn sxf_vals_ptr() -> *const f64 { vals().as_ptr() }
+#[no_mangle]
+pub extern "C" fn sxf_vals_len() -> usize { vals().len() }
 /// 受け皿を放す
 #[no_mangle]
 pub extern "C" fn sxf_cut_free() {
@@ -107,6 +117,7 @@ pub extern "C" fn sxf_cut_free() {
     }
     *out() = Vec::new();
     *sbuf() = Vec::new();
+    *vals() = Vec::new();
     let s = st();
     s.names = Vec::new();
     s.slots = Vec::new();
@@ -654,7 +665,22 @@ fn sfc(limit: usize) -> bool {
                 ps.clear();
                 own.clear();
                 param_list(s, pa, pb, true, &mut ps, &mut own);
-                emit_inst(0, &id, &s[nm.0..nm.1], &ps, s, true, &own);
+                // 【追加 0.9401】mode 4 は、数の多い形の図形の引数の数も読んで記録 7 にする (sxf_sfc.rs。第 2 段)。
+                //   記録 7 = [7, 印, w1, w2, 名前の番号, 引数の数, 引数の並びの区間 (a, b), 形の番号, 値の始め, 値の数]。値は VALS (f64) に置く。
+                //   引数の文字は JS が使うときに区間から p21ParamList で作る (ここの param_list と同じ分け方)
+                let fk = if st().mode == 4 { crate::sxf_sfc::fast_kind(&s[nm.0..nm.1]) } else { None };
+                let v0 = vals().len();
+                match fk {
+                    Some(k) if crate::sxf_sfc::fast_vals(k, &ps, s, &own, vals()) => {
+                        let nid = name_id(&s[nm.0..nm.1]);
+                        out().push(7);
+                        push_id(0, &id);
+                        let (a, b) = (conv(pa), conv(pb));
+                        let nv = (vals().len() - v0) as u32;
+                        out().extend_from_slice(&[nid, ps.len() as u32, a, b, k as u32, v0 as u32, nv]);
+                    }
+                    _ => emit_inst(0, &id, &s[nm.0..nm.1], &ps, s, true, &own),
+                }
             }
             None => out().push(4),
         }
@@ -690,7 +716,7 @@ pub(crate) fn js_int(t: &[u8]) -> Option<f64> {
     Some(if neg { -v } else { v })
 }
 /// parseFloat (文字は [-+0-9.eE] だけ)。最も長い 10 進の数の頭を読む
-fn js_float(t: &[u8]) -> f64 {
+pub(crate) fn js_float(t: &[u8]) -> f64 {
     let n = t.len();
     let mut i = 0;
     let neg = n > 0 && t[0] == b'-';
