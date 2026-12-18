@@ -153,6 +153,14 @@ export interface KernelsExports {
   // 【追加 0.9084】Visio (.vsd) (vsd.rs)。vsd_inflate は結果を RESULT に置き 1 = 上限を超えた。vsd_chunks は f64 の置き場に 7 つずつ
   vsd_inflate(data: number, len: number, limit: number): number;
   vsd_chunks(data: number, len: number, version: number, maxChunks: number): number;
+  // 【追加 0.9085】Access のデータベース (mdb.rs)。部品はデータベースごとに openKernels で起こす
+  mdb_open(data: number, len: number): number;
+  mdb_table(first: number): number;
+  mdb_columns(first: number): number;
+  mdb_created(): number;
+  mdb_rows(first: number, want: number, nw: number, limit: number): number;
+  mdb_strs_ptr(): number;
+  mdb_strs_len(): number;
 }
 
 let mod: WebAssembly.Module | null = null;

@@ -31,6 +31,7 @@ mod cfb;   // 【追加 0.9081】OLE 複合文書 (CFB) のセクタの鎖をた
 mod office_crypt;   // 【追加 0.9082】Office の暗号 (MD5・SHA-1・RC4・XOR 難読化・Blowfish CFB)
 mod xls;    // 【追加 0.9083】Excel 97-2003 のシートのセルの値を並べる
 mod vsd;    // 【追加 0.9084】Visio (.vsd) の縮めたストリームをほどく・チャンクに分ける
+mod mdb;    // 【追加 0.9085】Access のデータベースのページ・行・長い値 (mdb-reader の読み方を写した)
 
 pub(crate) static mut RESULT: Vec<u8> = Vec::new();   // 計算の結果を JS に渡す置き場。result_ptr・result_len で読み、result_clear で放す (呼ぶのは 1 つずつなので 1 つで足りる)
 pub(crate) static mut CONSUMED: usize = 0;   // 展開で使った入力のバイト数 (inflate_raw などが置き、consumed() で読む)
