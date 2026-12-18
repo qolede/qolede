@@ -33,6 +33,7 @@ mod cfb;   // 【追加 0.9371】複合文書のセクタの鎖
 mod demux;   // 【追加 0.9381】MPEG のプログラムストリーム・MPEG-TS を映像と音に分ける (DVD の .vob など)、AC-3・ADTS の区切り、DVD の LPCM
 mod avi;   // 【追加 0.9381】AVI の見出し (hdrl) とチャンクの位置の並び (idx1・movi)
 mod disc;   // 【追加 0.9381】CD・DVD・BD のイメージ (ISO 9660・UDF) の目次のバイトをなめる所
+mod landxml;   // 【追加 0.9391】大きな LandXML の面 (Pnts・Faces) の点・三角形を読む
 
 pub(crate) static mut RESULT: Vec<u8> = Vec::new();   // 計算の結果を JS に渡す置き場。result_ptr・result_len で読み、result_clear で放す (呼ぶのは 1 つずつなので 1 つで足りる)
 pub(crate) static mut CONSUMED: usize = 0;   // 展開で使った入力のバイト数 (inflate_raw などが置き、consumed() で読む)

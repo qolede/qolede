@@ -135,6 +135,18 @@ export interface KernelsExports {
   // 【追加 0.6991】バイナリ DXF の読み分け (dxf.rs) と DWG のオブジェクトの表 (dwg.rs)
   dxf_binary(data: number, len: number, start: number, oneByte: number, maxPairs: number, prevCode: number, gfxRun: number): number;
   dwg_handles(data: number, len: number): number;
+  // 【追加 0.9391】大きな LandXML の面の点・三角形 (landxml.rs)。流し読み 1 回ごとに起こした部品で使う
+  lx_begin(abs: number): void;
+  lx_tin_begin(): void;
+  lx_buf(len: number): number;
+  lx_points(len: number): number;
+  lx_faces(len: number): number;
+  lx_out_p(): number;
+  lx_out_f(): number;
+  lx_out_free(): void;
+  lx_n(): number;
+  lx_skipped(): number;
+  lx_range(i: number): number;
   // 【追加 0.7551】Argon2id (argon2.rs。合言葉つきの OpenDocument の鍵)
   argon2id(pw: number, pwLen: number, salt: number, saltLen: number, secret: number, secretLen: number, ad: number, adLen: number, t: number, mKib: number, lanes: number, tagLen: number): number;
   // 【追加 0.9031】EPUB の XML の読み (epub.rs。目録・目次の要素の木と、本文で探す章の文字)
