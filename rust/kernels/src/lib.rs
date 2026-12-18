@@ -79,6 +79,7 @@ mod doc_eq;   // 【追加 0.9837】Word の欄の命令 (EQ のルビ・囲い�
 mod rtf;   // 【追加 0.9838】RTF の読み
 mod xml;   // 【追加 0.9839】XML の読み手 (UTF-16)
 mod xmlss;   // 【追加 0.9839】Excel の XML スプレッドシート 2003
+mod wordml;   // 【追加 0.9840】Word 2003 の XML 文書を docx の部品に
 
 pub(crate) static mut RESULT: Vec<u8> = Vec::new();   // 計算の結果を JS に渡す置き場。result_ptr・result_len で読み、result_clear で放す (呼ぶのは 1 つずつなので 1 つで足りる)
 pub(crate) static mut CONSUMED: usize = 0;   // 展開で使った入力のバイト数 (inflate_raw などが置き、consumed() で読む)
