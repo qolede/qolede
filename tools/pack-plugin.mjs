@@ -76,6 +76,8 @@ export function qoledePacks({ inline = false } = {}) {
 // 本体のスクリプトの直前の <script type="application/octet-stream" id="qd-worker-…"> に移し、Worker を初めて作るときに読む。
 // 本体より前に置くので、本体が動くときには必ずある (packs.ts のように DOMContentLoaded を待たなくてよい)。
 const WORKER_RE = /\nvar (jsContent(?:\$\d+)?) = ("[^\n]*");\nvar (blob(?:\$\d+)?) = (typeof self !== "undefined" && self\.Blob && new Blob\(\[[^\n]*\], \{ type: "text\/javascript;charset=utf-8" \}\));\nfunction (WorkerWrapper(?:\$\d+)?)\(options\) \{\n/g;
+// 【追加 0.8731】?worker&inline の Worker を作る所 (作った後、失敗したときだけ URL を手放す)
+const WORKER_REVOKE_RE = /(const worker = new Worker\(objURL,\s*\{\s*name:\s*options\?\.name\s*\}\);)\s*worker\.addEventListener\("error", \(\) => \{\s*\(self\.URL \|\| self\.webkitURL\)\.revokeObjectURL\(objURL\);\s*\}\);\s*return worker;/g;
 // Vite の ?worker&inline が出した Worker の中身の文字を、本体のスクリプトの前の <script> に移す (上の説明)。
 // 移した <script> の並び (blocks) と、書き換えた本体のスクリプト (script) を返す
 export function moveWorkerCode(script) {
@@ -90,8 +92,14 @@ export function moveWorkerCode(script) {
   });
   if (!n) return { script, blocks: '' };
   if (/jsContent(?:\$\d+)? = "/.test(out)) throw new Error('qolede-packs: 移せなかった Worker の中身がある (?worker&inline の出力の形が変わった?)');
+  // 【修正 0.8731】Worker の中身の Blob の URL は、Worker を作った直後に本体で手放す。Vite は Worker の中で自分の URL
+  //   (self.location.href) を手放させるが、file:// で開いたこの HTML では Worker の中からは手放せず (Chrome で確かめた)、
+  //   Worker を作るたびに中身 (CAD 1.1 MB・3D 0.3 MB など) の Blob が残った。Worker は作った時点で URL を読み終えているので、すぐ手放してよい
+  let revoked = 0;
+  const out2 = out.replace(WORKER_REVOKE_RE, (_, make) => { revoked++; return make + '\n\t\t(self.URL || self.webkitURL).revokeObjectURL(objURL);\n\t\treturn worker;'; });
+  if (revoked !== n) throw new Error('qolede-packs: Worker の URL を手放す所を書き換えられなかった (' + revoked + '/' + n + '。?worker&inline の出力の形が変わった?)');
   const head = '<script type="module" async>';
   const helper = 'const qdWorkerCode = (id) => { const el = document.getElementById(id); if (!el) throw new Error("Worker の中身が見つからない: " + id); '
     + 'const s = JSON.parse(el.textContent); el.remove(); return s; };\n';
-  return { script: head + helper + out.slice(head.length), blocks };
+  return { script: head + helper + out2.slice(head.length), blocks };
 }
