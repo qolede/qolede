@@ -47,6 +47,7 @@ mod pdf_facts;   // 【追加 0.9461】PDF の簡易な確かめの文字探し
 mod exif;   // 【追加 0.9471】写真の Exif の読み (属性の欄・信憑性・簡易整合確認・JPEG の予備の向き)
 mod acis;   // 【追加 0.9481】DWG・DXF の ACIS (3D のソリッドの形) の読みと上から見た辺
 mod proxy_gfx;   // 【追加 0.9481】DWG・DXF の代理図形 (proxy entity graphics)
+mod grid;   // 【追加 0.9701】グリッドデータの数の読み・段彩・3D の網
 
 pub(crate) static mut RESULT: Vec<u8> = Vec::new();   // 計算の結果を JS に渡す置き場。result_ptr・result_len で読み、result_clear で放す (呼ぶのは 1 つずつなので 1 つで足りる)
 pub(crate) static mut CONSUMED: usize = 0;   // 展開で使った入力のバイト数 (inflate_raw などが置き、consumed() で読む)
