@@ -47,6 +47,7 @@ export const DOCX_LIB_MAIN_BYTES = mb(1);           // 表示用ライブラリ�
 export const DOCX_THUMB_LIB_MAIN_BYTES = 128 * 1024;  // 【追加 0.5641】縮小画像を表示用ライブラリで作る docx の本文 (word/document.xml を展開した大きさ) の上限。超えると内蔵の読み取りで作る (ライブラリは文書を丸ごと組み版し、本文 1 KB あたり約 5 ms 画面が止まる)
 export const JTDC_EXPANDED_BYTES = mb(256);         // 圧縮した一太郎文書を展開した大きさ
 export const CSV_CELLS = 3000000;                    // CSV・TSV を表にするセルの数
+export const CSV_BUILD_SLICE_MS = 30;               // 【追加 0.8681】CSV の表の行を作るとき、画面に手を離すまでの時間
 export const FOLDER_INFO_ROWS = 5000;                 // 【追加 0.3851】フォルダ情報・全体情報の欄に出す項目の行の数 (残りは数だけ)
 export const CFB_TREE_DEPTH = 64;                    // 複合文書の目次をたどる深さ
 export const CFB_DIFAT_SECTORS = 100000;             // 複合文書の DIFAT をたどる回数
