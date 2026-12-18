@@ -10,6 +10,7 @@
 //   (規格の言う「汚れた面」) のときだけ違い、規格どおり内側が重なるものとして塗る。
 // =================================================================================================
 import { ignored } from '../../../common/ignore';
+import { kernelsF64, kernelsText, takeResult, withKernels } from '../../../common/kernels';   // 【追加 0.9421】
 import { DBF_MEMO_BYTES, SHP_DBF_SAMPLE_BYTES, SHP_DBF_TABLE_BYTES, SHP_SIDE_HEAD_BYTES } from '../../../common/limits';
 import { escapeHtml, safeSanitize } from '../../base/prelude';
 import { AppState } from '../../base/app-state';
@@ -28,25 +29,6 @@ import { mbText } from '../../../common/size-text';   // 【追加 0.1991】
 import { trimEndChars } from '../../../common/text-clip';
 
 const row = (tag: string, val: string, cls = '') => '<div class="attr-row' + (cls ? ' ' + cls : '') + '"><span class="attr-tag">' + escapeHtml(tag) + '</span> ' + escapeHtml(val) + '</div>';
-// 【変更 0.5181】値は 254 バイトまでなので 1 度に作る (1 字ずつつないでいた)
-const latin1 = (u8: Uint8Array) => u8.length <= 4096 ? String.fromCharCode.apply(null, u8 as unknown as number[]) : Array.from(u8, c => String.fromCharCode(c)).join('');
-/**
- * 【追加 0.5181】文字の項目の値を文字にする。ASCII (0x80 未満、ESC を除く) だけの値は TextDecoder を通さずに作る
- * (1 値ごとの decode の呼び出しが、30 万行の .dbf を表にする時間の半分だった)。ASCII と同じ字になる文字コード (Shift_JIS・UTF-8・
- * EUC-JP・1 バイトの文字コードなど) のときだけ。UTF-16・ISO-2022-JP (ESC で字が変わる) はいつも decode。後ろの NUL・空白は除く
- */
-const ASCII_SAME = (enc: string) => !/^(utf-16|iso-2022-jp|replacement)/i.test(enc);
-function fieldText(b: Uint8Array, dec: TextDecoder, ascii: boolean): string {
-  if (ascii) {
-    let e = b.length;
-    while (e > 0 && (b[e - 1] === 0 || b[e - 1] === 0x20)) e--;
-    let i = 0;
-    while (i < e && b[i] < 0x80 && b[i] !== 0x1B) i++;
-    if (i === e) return e ? String.fromCharCode.apply(null, b.subarray(0, e) as unknown as number[]) : '';   // 【変更 0.5241】終わりの 0・空白はバイトで除いた
-  }
-  return trimEndChars(dec.decode(b), '\0 ');   // 【変更 0.5241】/[\0 ]+$/ は途中の長い空白の並びで字数の 2 乗になった
-}
-
 // -------------------------------------------------------------------------------------------------
 // 文字コード
 export const ShpEncoding = {
@@ -120,6 +102,10 @@ export const ShpEncoding = {
 
 // -------------------------------------------------------------------------------------------------
 // dBASE の表 (.dbf)
+// 【変更 0.9421】ヘッダー・行の値・メモの読み方と知らせの文は、すべて rust/kernels (dbf.rs) に移した (作者の方針 2026-12-18: 直すのが
+//   Rust の 1 か所で済むように)。ここは部品の返す値の種類と位置から字を作る (文字コードで読む TextDecoder と CSV の引用だけ)。
+//   0.9420 までの TypeScript の版は tests/unit/ref/dbf-ts.ts に凍結し、tests/unit/wasm-kernels-9421-dbf.test.ts が乱数の見本と実物で
+//   前と同じかを比べる。
 // 【変更 0.1714】nullBit・varBit: VFP の隠しの項目 _NullFlags の中の、この項目の「値なし (NULL)」の印と「長さが短い」の印のビットの番号
 interface DbfField { raw: Uint8Array; name: string; type: string; len: number; dec: number; off: number; nullBit?: number; varBit?: number }
 // 【変更 0.1711】vfp: Visual FoxPro の表 (先頭のバイトが 0x30〜0x32)。hidden: 隠しの項目 (VFP の _NullFlags など) の数 (fields には入れない)。
@@ -127,161 +113,112 @@ interface DbfField { raw: Uint8Array; name: string; type: string; len: number; d
 // 【変更 0.1714】nulls: VFP の _NullFlags の行の中の場所と長さ (無ければ null)
 export interface DbfHead { version: number; records: number; headerLen: number; recordLen: number; ldid: number; fields: DbfField[]; updated: string;
   vfp: boolean; hidden: number; memo: boolean; nulls: { off: number; len: number } | null }
-/** 【追加 0.1711】メモのファイル (.dbt・.fpt) から番号の中身を取り出す。無い・読めない番号は null */
-export type DbfMemo = (index: number) => Uint8Array | null;
-export const Dbf = {
-  /** ヘッダーを読む (head は先頭から headerLen バイト以上)。項目名は decodeNames で文字にする */
-  head(head: Uint8Array): DbfHead {
-    if (head.length < 32) throw new Error('.dbf のヘッダーが短すぎます');
-    const dv = new DataView(head.buffer, head.byteOffset, head.byteLength);
-    const version = head[0];
-    const records = dv.getUint32(4, true), headerLen = dv.getUint16(8, true), recordLen = dv.getUint16(10, true);
-    if (headerLen < 33 || recordLen < 1) throw new Error('.dbf のヘッダーの値が不正です');
-    const fields: DbfField[] = [];
-    const desc: { p: number; e: number; type: string; len: number; dec: number; sys: boolean; flags: number }[] = [];
-    for (let p = 32; p + 32 <= Math.min(head.length, headerLen) && head[p] !== 0x0D; p += 32) {
-      let e = p; while (e < p + 11 && head[e] !== 0) e++;
-      // 【追加 0.1711】VFP の項目の印 (18 バイト目) の 0x01 は隠しの項目 (_NullFlags。型 0)。行の中の場所は取るが列には出さない (dbfread と同じ)
-      desc.push({ p, e, type: String.fromCharCode(head[p + 11]).toUpperCase(), len: head[p + 16], dec: head[p + 17], sys: head[p + 11] === 0x30 || (version >= 0x30 && version <= 0x32 && (head[p + 18] & 1) === 1), flags: head[p + 18] });
-    }
-    // 文字の項目は 17 バイト目も長さの上位 (Clipper・FoxPro の長い文字の項目)。
-    // 【変更 0.969】dBASE の規格では文字の項目の小数の桁は 0。上位として読んだ長さの合計が 1 行の長さに合わないときは、
-    // 規格どおり 16 バイト目だけを長さにする (小数の桁に 0 でない値を書くソフトで、項目の位置が全部ずれた)
-    const sumWith = (ext: boolean) => desc.reduce((n, d) => n + (ext && d.type === 'C' ? d.len + d.dec * 256 : d.len), 1);
-    const ext = desc.some(d => d.type === 'C' && d.dec) ? sumWith(true) === recordLen || sumWith(false) !== recordLen : false;
-    let off = 1, hidden = 0;   // 先頭の 1 バイトは削除の印
-    // 【追加 0.1714】VFP の _NullFlags のビットの割り当て (Microsoft の Table File Structure): 項目の並びの順に、Varchar・Varbinary (V・Q) は
-    // 「長さが短い」のビットを 1 つ、値なしにできる項目 (印の 0x02) は「値なし」のビットを 1 つ (V・Q では長さのビットの次)。0.1713 までは
-    // 見ておらず、短い V の値の後ろに長さのバイト (制御文字) が付き、値なし (NULL) の項目に空白や 0 を出した (27 回目のレビューの R4)
-    const vfpTable = version >= 0x30 && version <= 0x32;
-    let bit = 0, nulls: { off: number; len: number } | null = null;
-    for (const d of desc) {
-      const flen = ext && d.type === 'C' ? d.len + d.dec * 256 : d.len;
-      if (d.sys) { hidden++; if (vfpTable && d.type === '0' && !nulls) nulls = { off, len: flen }; }
-      else {
-        const f: DbfField = { raw: head.slice(d.p, d.e), name: '', type: d.type, len: flen, dec: d.type === 'C' ? 0 : d.dec, off };
-        if (vfpTable && (d.type === 'V' || d.type === 'Q')) f.varBit = bit++;
-        if (vfpTable && (d.flags & 2)) f.nullBit = bit++;
-        fields.push(f);
+/** 【追加 0.1711】メモのファイル (.dbt・.fpt) と表の版。【変更 0.9421】中身の読み方は dbf.rs (0.9420 までは番号から中身を返す関数) */
+export interface DbfMemo { bytes: Uint8Array; kind: 'fpt' | 'dbt'; version: number }
+/** 【追加 0.9421】表にするとき 1 度に部品から受け取る数 (i32。1 行は 1 + 3 × 項目の数) */
+const DBF_ROWS_I32 = 1 << 20;
+/** 【追加 0.9421】dbf_head の結果の並びの、項目の欄の始まりと 1 項目の数 (dbf.rs の HEAD と同じ) */
+const DBF_HEAD = 16, DBF_FIELD = 10;
+/** 【追加 0.9421】部品に渡す項目の並び (項目ごとに i32 が 5 つ: 型の番号・行の中の場所・長さ・値なしのビット・長さのビット)。Dbf.head が作る */
+const dbfDesc = new WeakMap<DbfHead, Uint8Array>();
+function descOf(h: DbfHead): Uint8Array {
+  const d = dbfDesc.get(h);
+  if (!d) throw new Error('Dbf.head で読んだヘッダーではありません');
+  return d;
+}
+/** 【追加 0.5181】ASCII と同じ字になる文字コードか (Shift_JIS・UTF-8・EUC-JP・1 バイトの文字コードなど)。UTF-16・ISO-2022-JP (ESC で字が変わる) は違う */
+const ASCII_SAME = (enc: string) => !/^(utf-16|iso-2022-jp|replacement)/i.test(enc);
+/** 1 バイト 1 文字 (値は 254 バイトまで) */
+const latin1 = (u8: Uint8Array) => u8.length <= 4096 ? String.fromCharCode.apply(null, u8 as unknown as number[]) : Array.from(u8, c => String.fromCharCode(c)).join('');
+/**
+ * 【追加 0.9421】行の値を部品 (dbf_rows) で読み、行ごとに each(削除の印, 値の並び) を呼ぶ。data は表 (または 1 行) のバイトで、
+ * start から count 行。値の種類 (dbf.rs の K_*): 0 空・1 1 バイト 1 文字・2 文字コードで読み後ろの NUL・空白を除く・3 それと前後の空白も・
+ * 4 部品が作った文・5 メモのファイルを文字コードで読み後ろの NUL・0x1A を除く
+ */
+function dbfRows(h: DbfHead, data: Uint8Array, start: number, count: number, dec: TextDecoder, memo: DbfMemo | null | undefined, each: (deleted: boolean, vals: string[]) => void) {
+  const nf = h.fields.length, per = Math.max(1, Math.floor(DBF_ROWS_I32 / (1 + 3 * nf)));
+  const mb = memo ? memo.bytes : null;
+  withKernels((k, put) => {
+    const d = put(data), fd = put(descOf(h)), m = mb ? put(mb) : { ptr: 0, len: 0 };
+    const ascii = ASCII_SAME(dec.encoding) ? 1 : 0;
+    for (let i0 = 0; i0 < count; i0 += per) {
+      const n = Math.min(per, count - i0);
+      k.dbf_rows(d.ptr, d.len, start + i0 * h.recordLen, h.recordLen, n, fd.ptr, nf, h.nulls ? h.nulls.off : -1, h.nulls ? h.nulls.len : 0, h.vfp ? 1 : 0,
+        m.ptr, m.len, memo ? (memo.kind === 'fpt' ? 1 : 2) : 0, memo ? memo.version : 0, ascii);
+      const text = kernelsText(k);
+      const v = new Int32Array(k.memory.buffer, k.i32_ptr() >>> 0, k.i32_len() >>> 0);   // 写さずに読む (次に部品を呼ぶまで)
+      for (let r = 0, j = 0; r < n; r++) {
+        const deleted = v[j++] === 1, vals: string[] = [];
+        for (let c = 0; c < nf; c++, j += 3) {
+          const a = v[j + 1], b = v[j + 2];
+          switch (v[j]) {
+            case 1: vals.push(latin1(data.subarray(a, b))); break;
+            case 2: vals.push(trimEndChars(dec.decode(data.subarray(a, b)), '\0 ')); break;
+            case 3: vals.push(trimEndChars(dec.decode(data.subarray(a, b)), '\0 ').trim()); break;
+            case 4: vals.push(text(a, b)); break;
+            case 5: vals.push(trimEndChars(dec.decode(mb!.subarray(a, b)), '\0\x1a')); break;
+            default: vals.push('');
+          }
+        }
+        each(deleted, vals);
       }
-      off += flen;
     }
-    if (!fields.length) throw new Error('.dbf に項目がありません');
-    const y = head[1], updated = y || head[2] ? (1900 + y) + '-' + String(head[2]).padStart(2, '0') + '-' + String(head[3]).padStart(2, '0') : '';
-    const vfp = vfpTable;
-    const memo = fields.some(f => f.type === 'M' || f.type === 'G' || f.type === 'P' || (f.type === 'B' && !vfp));
-    return { version, records, headerLen, recordLen, ldid: head[29], fields, updated, vfp, hidden, memo, nulls: nulls && bit ? nulls : null };
+    k.i32_free();
+    k.text_free();
+  });
+}
+export const Dbf = {
+  /** ヘッダーを読む (head は先頭から headerLen バイト以上)。項目名は decodeNames で文字にする。【変更 0.9421】dbf.rs の dbf_head */
+  head(head: Uint8Array): DbfHead {
+    const r = withKernels((k, put) => {
+      const d = put(head);
+      k.dbf_head(d.ptr, d.len);
+      const v = kernelsF64(k), text = kernelsText(k);
+      if (v[0]) return new Error(text(v[1], v[2]));
+      const fields: DbfField[] = [], desc = new Int32Array(5 * v[13]);
+      for (let q = 0, j = DBF_HEAD; q < v[13]; q++, j += DBF_FIELD) {
+        const f: DbfField = { raw: head.slice(v[j], v[j + 1]), name: '', type: text(v[j + 2], v[j + 3]), len: v[j + 4], dec: v[j + 5], off: v[j + 6] };
+        if (v[j + 8] >= 0) f.varBit = v[j + 8];
+        if (v[j + 7] >= 0) f.nullBit = v[j + 7];
+        fields.push(f);
+        desc.set([v[j + 9], v[j + 6], v[j + 4], v[j + 7], v[j + 8]], 5 * q);
+      }
+      const h: DbfHead = { version: v[3], records: v[4], headerLen: v[5], recordLen: v[6], ldid: v[7], fields, updated: text(v[14], v[15]), vfp: v[8] === 1,
+        hidden: v[9], memo: v[10] === 1, nulls: v[11] >= 0 ? { off: v[11], len: v[12] } : null };
+      dbfDesc.set(h, new Uint8Array(desc.buffer));
+      k.f64_free();
+      k.text_free();
+      return h;
+    });
+    if (r instanceof Error) throw r;
+    return r;
   },
   /**
-   * 【追加 0.1714】文字コードを推し量る見本から、文字の項目 (C・V) でない所を除く。整数・実数・日時・通貨・メモの番号 (I・O・B・T・Y・
-   * VFP の M など) は 2 進の値で、0x80 以上のバイトが UTF-8 として読めないので、言語ドライバ ID の無い UTF-8 の表を Shift_JIS と
-   * 推し量り、字が全部化けた (27 回目のレビューの R5)。文字の項目が 1 つも無ければ、そのまま返す
+   * 【追加 0.1714】文字コードを推し量る見本から、文字の項目 (C・V) でない所を除く (整数・実数・日時などの 2 進の値で UTF-8 の表を
+   * Shift_JIS と推し量らないように)。文字の項目が 1 つも無い・全部が文字の項目なら、そのまま返す。【変更 0.9421】dbf.rs の dbf_text_bytes
    */
   textBytes(h: DbfHead, rows: Uint8Array): Uint8Array {
-    const tf = h.fields.filter(f => f.type === 'C' || f.type === 'V');
-    if (!tf.length || tf.length === h.fields.length && !h.hidden) return rows;
-    const per = tf.reduce((n, f) => n + f.len + 1, 0), n = Math.floor(rows.length / h.recordLen);
-    const out = new Uint8Array(n * per);
-    let p = 0;
-    for (let i = 0; i < n; i++) {
-      const at = i * h.recordLen;
-      for (const f of tf) { out.set(rows.subarray(at + f.off, Math.min(at + h.recordLen, at + f.off + f.len)), p); p += f.len; out[p++] = 0x20; }
-    }
-    return out.subarray(0, p);
+    return withKernels((k, put) => {
+      const d = put(rows), fd = put(descOf(h));
+      return k.dbf_text_bytes(d.ptr, d.len, h.recordLen, fd.ptr, h.fields.length, h.hidden) === 1 ? rows : takeResult(k);
+    });
   },
   decodeNames(h: DbfHead, dec: TextDecoder) {
     for (const f of h.fields) f.name = dec.decode(f.raw).trim() || '(名前なし)';
   },
   /** 1 行 (削除の印を含む recordLen バイト) を [項目名, 値] の並びにする */
-  // 【変更 0.1711】memo: メモのファイルの読み手 (Dbf.memoReader)。あればメモの項目に中身を出す (無ければ今までどおり番号)
+  // 【変更 0.1711】memo: メモのファイル (Dbf.memoReader)。あればメモの項目に中身を出す (無ければ今までどおり番号)
   values(h: DbfHead, rec: Uint8Array, dec: TextDecoder, memo?: DbfMemo | null): { deleted: boolean; vals: string[] } {
-    const vals: string[] = [];
-    const ascii = ASCII_SAME(dec.encoding);   // 【追加 0.5181】
-    const nf = h.nulls, flag = (k: number | undefined) => nf != null && k !== undefined && (k >> 3) < nf.len && ((rec[nf.off + (k >> 3)] ?? 0) >> (k & 7) & 1) === 1;
-    for (const f of h.fields) {
-      // 【追加 0.1714】VFP の値なし (NULL) は空。短い V・Q は最後のバイトが値の長さ (27 回目のレビューの R4)
-      if (flag(f.nullBit)) { vals.push(''); continue; }
-      let b = rec.subarray(f.off, Math.min(rec.length, f.off + f.len));
-      if (flag(f.varBit) && b.length) b = b.subarray(0, Math.min(b.length - 1, b[b.length - 1]));
-      const dv = () => new DataView(b.buffer, b.byteOffset, b.length);
-      let v: string;
-      // 【追加 0.1711】Visual FoxPro の型 (dbfread の field_parser と同じ読み方): T 日時 (ユリウス日 + 午前 0 時からのミリ秒)、
-      // Y 通貨 (8 バイトの整数 ÷ 10000)、B は VFP では 8 バイトの実数 (dBASE ではメモの番号)。0.1710 までは文字として読み、化けた
-      if (f.type === 'T' && b.length === 8) { vals.push(Dbf.dateTime(dv().getUint32(0, true), dv().getUint32(4, true))); continue; }
-      if (f.type === 'Y' && b.length === 8) { vals.push(Dbf.currency(dv().getBigInt64(0, true))); continue; }
-      if (f.type === 'B' && h.vfp && b.length === 8) { vals.push(String(dv().getFloat64(0, true))); continue; }
-      if ((f.type === 'M' || f.type === 'G' || f.type === 'P' || f.type === 'B') && memo) {
-        // メモの番号: VFP は 4 バイトの整数、dBASE は 10 桁の数字 (dbfread の _parse_memo_index)
-        const t = latin1(b).replaceAll('\0', '').trim();
-        const n = b.length === 4 ? dv().getUint32(0, true) : /^\d+$/.test(t) ? Number(t) : 0;
-        const m = n > 0 ? memo(n) : null;
-        vals.push(!m ? '' : f.type === 'M' ? trimEndChars(dec.decode(m), '\0\x1a') : '(' + (f.type === 'P' ? '画像' : f.type === 'G' ? 'OLE の物' : '2 進') + ' ' + m.length.toLocaleString('ja-JP') + ' バイト)');
-        continue;
-      }
-      if (f.type === 'C' || f.type === 'V') v = fieldText(b, dec, ascii);   // 【変更 0.5181】ASCII だけなら decode を通さない
-      // 【変更 0.969】日付の「値なし」(00000000) は空にする (0000-00-00 と出した)
-      else if (f.type === 'D') { const t = latin1(b).replaceAll('\0', '').trim(); v = /^0{8}$/.test(t) ? '' : /^\d{8}$/.test(t) ? t.slice(0, 4) + '-' + t.slice(4, 6) + '-' + t.slice(6) : t; }
-      else if (f.type === 'L') { const t = latin1(b).trim().toUpperCase(); v = /^[TY]$/.test(t) ? '真' : /^[FN]$/.test(t) ? '偽' : ''; }
-      else if (f.type === 'N' || f.type === 'F') { const t = latin1(b).replaceAll('\0', '').trim(); v = /^\*+$/.test(t) ? '' : t; }
-      else if (f.type === 'I' && b.length === 4) v = String(new DataView(b.buffer, b.byteOffset, 4).getInt32(0, true));
-      else if (f.type === 'O' && b.length === 8) v = String(new DataView(b.buffer, b.byteOffset, 8).getFloat64(0, true));
-      // 【変更 0.1711】VFP のメモの番号は 4 バイトの整数 (文字として読んで化けた)。P (画像) も
-      else if (f.type === 'M' || f.type === 'G' || f.type === 'B' || f.type === 'P') { const t = b.length === 4 ? String(dv().getUint32(0, true)) : latin1(b).replaceAll('\0', '').trim(); v = t && t !== '0' ? '(メモ ' + t + ')' : ''; }
-      else v = fieldText(b, dec, ascii).trim();   // 【変更 0.5181】
-      vals.push(v);
-    }
-    return { deleted: rec[0] === 0x2A, vals };
+    let r = { deleted: false, vals: [] as string[] };
+    dbfRows(h, rec, 0, 1, dec, memo, (deleted, vals) => { r = { deleted, vals }; });
+    return r;
   },
-  /** 【追加 0.1711】VFP の日時 (T): ユリウス日と午前 0 時からのミリ秒。日が 0 なら空 */
-  dateTime(day: number, ms: number): string {
-    if (!day) return '';
-    const d = new Date((day - 2440588) * 86400000 + ms);   // 2440588 = 1970-01-01 のユリウス日
-    if (!Number.isFinite(d.getTime())) return '';
-    // 2 桁にそろえる
-    const p = (n: number) => String(n).padStart(2, '0');
-    const t = p(d.getUTCHours()) + ':' + p(d.getUTCMinutes()) + ':' + p(d.getUTCSeconds());
-    return String(d.getUTCFullYear()).padStart(4, '0') + '-' + p(d.getUTCMonth() + 1) + '-' + p(d.getUTCDate()) + (ms ? ' ' + t : '');
-  },
-  /** 【追加 0.1711】VFP の通貨 (Y): 8 バイトの整数を 10000 で割る (小数 4 桁。後ろの 0 は省く) */
-  currency(v: bigint): string {
-    const neg = v < 0n, a = neg ? -v : v;
-    const frac = String(a % 10000n).padStart(4, '0').replace(/0+$/, '');
-    return (neg ? '-' : '') + String(a / 10000n) + (frac ? '.' + frac : '');
-  },
-  /**
-   * 【追加 0.1711】メモのファイルの読み手を作る (dbfread の memo.py と同じ決まり)。
-   * .fpt (FoxPro): 見出しの 6〜7 バイト目が区画の大きさ (大きい方が先)、区画ごとに 種類 4 バイト・長さ 4 バイト (大きい方が先) と中身。
-   * .dbt: dBASE III (先頭 0x83 の表) は 512 バイトの区画で 0x1A まで。dBASE IV は区画の先頭が FF FF 08 00 と長さ (小さい方が先)。
-   *   区画の大きさは dBASE IV では見出しの 20〜21 バイト目 (0 なら 512)。
-   */
+  /** 【追加 0.1711】メモのファイル (.dbt・.fpt) を表の版と組にする (読み方は dbf.rs の memo_at) */
   memoReader(bytes: Uint8Array, kind: 'fpt' | 'dbt', version: number): DbfMemo {
-    const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-    if (kind === 'fpt') {
-      const bs = bytes.length >= 8 ? dv.getUint16(6, false) || 512 : 512;
-      return (i: number) => {
-        const at = i * bs;
-        if (at + 8 > bytes.length) return null;
-        const len = dv.getUint32(at + 4, false);
-        return at + 8 + len <= bytes.length ? bytes.subarray(at + 8, at + 8 + len) : null;
-      };
-    }
-    const db4bs = bytes.length >= 22 ? dv.getUint16(20, true) : 0;
-    return (i: number) => {
-      const bs = version === 0x83 ? 512 : db4bs || 512;
-      const at = i * bs;
-      if (at >= bytes.length) return null;
-      if (version !== 0x83 && at + 8 <= bytes.length && dv.getUint32(at, true) === 0x0008FFFF) {
-        const len = dv.getUint32(at + 4, true);   // 長さは見出しの 8 バイトを含む
-        const body = bytes.subarray(at + 8, Math.min(bytes.length, at + Math.max(8, len)));
-        const e = body.indexOf(0x1F);
-        return e >= 0 ? body.subarray(0, e) : body;
-      }
-      const rest = bytes.subarray(at);
-      const e = rest.indexOf(0x1A);
-      return e >= 0 ? rest.subarray(0, e) : rest;
-    };
+    return { bytes, kind, version };
   },
-  /** 表全体を CSV (UTF-8 の文字) にする。削除の印の付いた行は除く。【変更 0.1711】memo: メモのファイルの読み手 */
+  /** 表全体を CSV (UTF-8 の文字) にする。削除の印の付いた行は除く。【変更 0.1711】memo: メモのファイル */
+  // 【変更 0.9421】表は部品に 1 度だけ置き、DBF_ROWS_I32 ずつ行の値を読んでもらう
   toCsv(u8: Uint8Array, enc: string, memo?: DbfMemo | null): { csv: string; head: DbfHead; deleted: number; rows: number } {
     const h = Dbf.head(u8);
     const dec = new TextDecoder(enc);
@@ -289,13 +226,8 @@ export const Dbf = {
     const q = (s: string) => /[",\r\n]|^\s|\s$/.test(s) ? '"' + s.replaceAll('"', '""') + '"' : s;   // 【変更 0.5181】正規表現を 1 つに
     const lines = [h.fields.map(f => q(f.name)).join(',')];
     let deleted = 0;
-    for (let i = 0; i < h.records; i++) {
-      const at = h.headerLen + i * h.recordLen;
-      if (at + h.recordLen > u8.length) break;
-      const r = Dbf.values(h, u8.subarray(at, at + h.recordLen), dec, memo);
-      if (r.deleted) { deleted++; continue; }
-      lines.push(r.vals.map(q).join(','));
-    }
+    const count = Math.min(h.records, Math.max(0, Math.floor((u8.length - h.headerLen) / h.recordLen)));
+    dbfRows(h, u8, h.headerLen, count, dec, memo, (del, vals) => { if (del) deleted++; else lines.push(vals.map(q).join(',')); });
     return { csv: lines.join('\r\n') + '\r\n', head: h, deleted, rows: lines.length - 1 };
   }
 };
