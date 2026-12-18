@@ -621,7 +621,7 @@ class Chunks<T extends Float64Array | Uint32Array> {
   get(i: number): number { return this.list[Math.floor(i / this.size)][i % this.size]; }
 }
 // 【変更 0.9391】番号の表 (ids) は部品の中に持つ (0.8521 までは Map)
-interface RawTin { pts: Chunks<Float64Array>; faces: Chunks<Uint32Array>; n: number; skipped: number; name?: string }
+interface RawTin { pts: Chunks<Float64Array>; faces: Chunks<Uint32Array>; n: number; skipped: number; name?: string; nF?: number }   // 【追加 0.9501】nF = F の要素の数 (見えない三角形も。縮小画像が三角形を描くかの判定)
 
 // 【変更 0.9391】点・面の切り出し (0.897 の words・elemAt・nextElem・wordInt。0.482〜0.8521) は rust/kernels/src/landxml.rs に移した
 // (作者「LandXML の処理を Rust/WebAssembly に」)。0.8521 までの TS は tests/unit/ref/landxml-scan-ts.ts に凍結し、同じ点と面になることを確かめている
@@ -669,6 +669,7 @@ const Large = {
       const added = k.lx_faces(putPart(k, noComment(part0)));
       if (added) t.faces.pushAll(new Uint32Array(k.memory.buffer, k.lx_out_f() >>> 0, added * 3));
       t.skipped = k.lx_skipped();
+      t.nF = k.lx_f_seen();   // 【追加 0.9501】
     };
     // 【追加 0.857】面以外の部分 (rest) の長さの上限。0.802 までは上限が無く、面以外が大半のファイル (座標点が数百万点、横断が数万断面、
     // 接頭辞つきの Pnts で面として見つからないもの) では、ファイルとほぼ同じ長さの文字列をそのまま DOMParser に渡してタブが落ちた。
@@ -816,7 +817,7 @@ const PALETTE = ['#e8590c', '#1c7ed6', '#2f9e44', '#ae3ec9', '#d6336c', '#0c8599
 interface ThumbAlign { pts: P2[]; cum: number[]; sects: { d: number; lo: number; hi: number }[] }
 const Thumb = {
   // 縮小画像に描く線形と横断の位置を集める
-  collect(doc: Document) {
+  collect(doc: Document, tins?: RawTin[]) {
     const aligns: ThumbAlign[] = [];
     for (const al of all(doc, 'Alignment')) {
       const cg = kid(al, 'CoordGeom');
@@ -852,7 +853,19 @@ const Thumb = {
     // 面: 点 (id → [東, 北]) と三角形。三角形が多い面は点だけ (間引く)
     const tris: P2[][] = [], dots: P2[] = [];
     let faceBudget = LANDXML_THUMB_FACES;
-    for (const sf of all(doc, 'Surface')) {
+    // 【追加 0.9501】流し読み (Large.scan) で読んだ面。点は (東, 北, 高さ) の並び、三角形は点の番号。下の DOM から読むときと同じ規則で描く
+    if (tins) for (const t of tins) {
+      const pt = (i: number): P2 => [t.pts.get(i * 3), t.pts.get(i * 3 + 1)];
+      const nF = t.nF ?? 0;
+      if (nF && nF <= faceBudget) {
+        faceBudget -= nF;
+        for (let i = 0; i + 2 < t.faces.n; i += 3) tris.push([pt(t.faces.get(i)), pt(t.faces.get(i + 1)), pt(t.faces.get(i + 2))]);
+      } else {
+        const step = Math.max(1, Math.ceil(t.n / LANDXML_THUMB_POINTS));
+        for (let i = 0; i < t.n; i += step) dots.push(pt(i));
+      }
+    }
+    else for (const sf of all(doc, 'Surface')) {
       const def = kid(sf, 'Definition');
       const pn = def ? kid(def, 'Pnts') : null;
       if (!def || !pn) continue;
@@ -892,8 +905,8 @@ const Thumb = {
     return { p: [p0[0] + (p1[0] - p0[0]) * t, p0[1] + (p1[1] - p0[1]) * t], n: [(p1[1] - p0[1]) / L, -(p1[0] - p0[0]) / L] };
   },
   // 縮小画像を描く (線形の線と横断の短い線、無ければ TIN の範囲)
-  draw(doc: Document, canvas: HTMLCanvasElement, size: number): boolean {
-    const m = Thumb.collect(doc);
+  draw(doc: Document, canvas: HTMLCanvasElement, size: number, tins?: RawTin[]): boolean {
+    const m = Thumb.collect(doc, tins);
     const secs: [P2, P2][] = [];
     for (const a of m.aligns) for (const s of a.sects) {
       const q = Thumb.at(a, s.d);
@@ -998,6 +1011,18 @@ export const LandXmlDraw = {
     const doc = new DOMParser().parseFromString(text, 'application/xml');
     if (xmlParserError(doc)) return false;
     return Thumb.draw(doc, canvas, size);
+  },
+  // 【追加 0.9501】一覧の縮小画像をファイルから描く。面の点・三角形 (Pnts・Faces) は図の大きなファイルと同じ流し読み (Large.scan) で数にし、
+  //   DOM にするのはそれを除いた残りだけ。0.9491 までは文書全体を DOMParser に渡し、面の多い 6 MB の LandXML で一覧の作りに本体が
+  //   0.5〜0.9 秒止まった (DOM にする所が大半。面を除いた残りは 1.5 MB で 30 ms ほど)。alive が false になったら false
+  async thumbFile(file: File, canvas: HTMLCanvasElement, size: number, alive: () => boolean = () => true): Promise<boolean> {
+    const r = await Large.scan(file, alive, () => {});
+    if (!r || 'over' in r || !alive()) return false;
+    let text = r.rest;
+    if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1);
+    const doc = new DOMParser().parseFromString(text, 'application/xml');
+    if (xmlParserError(doc)) return false;
+    return Thumb.draw(doc, canvas, size, r.tins);
   },
   // 図の部品が描けるものがあるか (タブごと)
   avail(m: Model): Record<Tab, boolean> {

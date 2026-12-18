@@ -316,8 +316,8 @@
   "file": "app/formats/landxml/landxml-draw.ts",
   "match": "new DOMParser().parseFromString(text, 'application/xml')",
   "method": "parse-only",
-  "count": 2,
-  "why": "解析するだけで、DOM には入れない。読むのは属性・文字の値 (0.681 から、一覧の縮小画像 LandXmlDraw.thumb でも同じ形で読む)"
+  "count": 3,
+  "why": "解析するだけで、DOM には入れない。読むのは属性・文字の値 (0.681 から、一覧の縮小画像 LandXmlDraw.thumb でも同じ形で読む。0.9501 から縮小画像は LandXmlDraw.thumbFile が面を除いた残りを同じ形で読む)"
  },
  {
   "file": "app/formats/landxml/landxml-draw.ts",

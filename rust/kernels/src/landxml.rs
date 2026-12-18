@@ -17,8 +17,8 @@ use crate::textpts::fast_decimal;
 static mut BUF: Vec<u8> = Vec::new();   // JS が片を置く受け皿
 static mut OUT_P: Vec<f64> = Vec::new();   // 読んだ点 (東, 北, 高さ) の並び
 static mut OUT_F: Vec<u32> = Vec::new();   // 読んだ三角形 (点の番号 3 つ) の並び
-struct Tin { n: u32, skipped: u32, ids: Option<HashMap<Vec<u16>, u32, BuildHasherDefault<Fnv>>> }
-static mut TIN: Tin = Tin { n: 0, skipped: 0, ids: None };
+struct Tin { n: u32, skipped: u32, f_seen: u32, ids: Option<HashMap<Vec<u16>, u32, BuildHasherDefault<Fnv>>> }
+static mut TIN: Tin = Tin { n: 0, skipped: 0, f_seen: 0, ids: None };
 /// 範囲 (東の最小・北の最小・東の最大・北の最大・高さの最小・高さの最大) と、範囲が 1 点でもあるか。流し読み全体で 1 つ
 static mut RANGE: [f64; 7] = [0.0, 0.0, 0.0, 0.0, f64::INFINITY, f64::NEG_INFINITY, 0.0];
 static mut COORD_ABS: f64 = 1e8;   // LANDXML_COORD_ABS (lx_begin で受け取る)
@@ -40,7 +40,7 @@ fn tin() -> &'static mut Tin { unsafe { &mut TIN } }
 pub unsafe extern "C" fn lx_begin(abs: f64) { RANGE = [0.0, 0.0, 0.0, 0.0, f64::INFINITY, f64::NEG_INFINITY, 0.0]; COORD_ABS = abs; lx_tin_begin(); }
 /// 新しい面 (Pnts) を始める (点の数・番号の表・飛ばした三角形の数を空に)
 #[no_mangle]
-pub unsafe extern "C" fn lx_tin_begin() { TIN = Tin { n: 0, skipped: 0, ids: None }; }
+pub unsafe extern "C" fn lx_tin_begin() { TIN = Tin { n: 0, skipped: 0, f_seen: 0, ids: None }; }
 /// len バイトの受け皿の位置 (JS が書き込む。前の中身は要らない)
 #[no_mangle]
 #[allow(static_mut_refs)]
@@ -61,6 +61,9 @@ pub unsafe extern "C" fn lx_out_free() { OUT_P = Vec::new(); OUT_F = Vec::new();
 pub extern "C" fn lx_n() -> u32 { tin().n }
 #[no_mangle]
 pub extern "C" fn lx_skipped() -> u32 { tin().skipped }
+/// 【追加 0.9501】面の F の要素の数 (見えない三角形・使えない番号のものも。縮小画像が三角形を描くかの判定に使う)
+#[no_mangle]
+pub extern "C" fn lx_f_seen() -> u32 { tin().f_seen }
 /// 範囲の値 (0〜5) と、範囲があるか (6。1 か 0)
 #[no_mangle]
 pub unsafe extern "C" fn lx_range(i: usize) -> f64 { RANGE[i.min(6)] }
@@ -322,6 +325,7 @@ pub unsafe extern "C" fn lx_faces(len: usize) -> u32 {
     let mut key: Vec<u16> = Vec::new();
     let mut p = next_elem(s, 0, b'F', &mut elm);
     while let Some(after) = p {
+        t.f_seen += 1;
         if !(elm[1] > elm[0] && hidden_face(&s[elm[0]..elm[1]])) && words(s, 3, elm[2], elm[3], &mut tok) >= 3 {   // i="1" は見えない三角形
             let mut ix = |a: usize, b: usize| -> i64 {
                 match t.ids.as_ref() { Some(m) => { unent_into(&mut key, &s[a..b]); m.get(&key[..]).map(|&v| v as i64).unwrap_or(-1) }, None => word_index(s, a, b) }
