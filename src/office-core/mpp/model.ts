@@ -1,12 +1,21 @@
 // =================================================================================================
 // 【追加 0.3504】MS Project の計画を、表とガントチャートに出すための形 (PDoc) にする。
-// ・.mpp (Project 2010 以降の MPP14) は mppwriter (MIT) の readProject と、足りない値 (ID・マイルストーン・サマリー) は extras.ts。
+// ・.mpp (Project 2010 以降の MPP14) は mpp-read.ts (読むのは rust/kernels/src/mpp.rs。【変更 0.9086】0.9085 までは mppwriter (MIT) の readProject と extras.ts)。
 // ・Project の XML (MSPDI、Microsoft が書式を公開: https://learn.microsoft.com/office-project/xml-data-interchange/) は自前で読む。
 // 日時は、ファイルの中の「時計の時刻」(時差なし) を UTC の Date に入れて扱う (mppwriter と同じ)。
 // =================================================================================================
-import type { Project } from 'mppwriter';
 import { MPP_TASKS } from '../../common/limits';
-import type { TaskExtra } from './extras';
+
+/** 【追加 0.9086】.mpp から読んだ計画 (mppwriter の Project のうち、ここで使う値。形は同じ) */
+export interface MppProject {
+  title: string; start: Date;
+  tasks: { uid: number; name: string; start: Date; finish: Date; durationDays: number; outlineLevel: number; parentUid: number; durationUnits: string; estimated: boolean; percentComplete: number; manual: boolean }[];
+  resources: { uid: number; name: string; initials: string; maxUnits: number }[];
+  assignments: { taskUid: number; resourceUid: number; units: number }[];
+  relations: { predUid: number; succUid: number; type: 'FF' | 'FS' | 'SF' | 'SS'; lagDays: number }[];
+}
+/** 作業の行の番号 (ID)・マイルストーン・サマリーの印 (【変更 0.9086】extras.ts から移した) */
+export interface TaskExtra { id: number; milestone: boolean; summary: boolean; }
 
 export interface PTask {
   id: number; uid: number; name: string; level: number; summary: boolean; milestone: boolean;
@@ -55,8 +64,8 @@ function finish(tasks: PTask[], links: PLink[], notes: string[], title: string, 
   };
 }
 
-/** mppwriter の Project から */
-export function fromMpp(p: Project, extras: Map<number, TaskExtra>): PDoc {
+/** .mpp から読んだ計画から */
+export function fromMpp(p: MppProject, extras: Map<number, TaskExtra>): PDoc {
   const notes: string[] = [];
   const parents = new Set(p.tasks.map(t => t.parentUid || 0));
   const resName = new Map((p.resources || []).map(r => [r.uid, r.name] as const));

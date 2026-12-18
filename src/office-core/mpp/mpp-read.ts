@@ -1,0 +1,54 @@
+// =================================================================================================
+// 【追加 0.9086】MS Project の計画 (.mpp、Project 2010 以降の MPP14) を読む。読むのは rust/kernels/src/mpp.rs (mppwriter (MIT) の
+// readProject の読み方を写したもの)。ここは OLE の器から流れを取り出して渡し、結果の数と文字から物を組むだけ。
+// 0.9085 までは mppwriter の readProject と extras.ts (tests/unit/ref/mpp-extras-ts.ts に凍結)。
+// =================================================================================================
+import type { Cfb } from '../cfb';
+import { takeResult, withKernels } from '../../common/kernels';
+import { OfficeError } from '../prelude';
+import type { MppProject, TaskExtra } from './model';
+
+// rust/kernels/src/mpp.rs の流れの番号と同じ順
+const KLASS = ['FixedMeta', 'FixedData', 'Fixed2Meta', 'Fixed2Data', 'VarMeta', 'Var2Data'];
+const NAMES: string[][] = [['Props'], ...['TBkndTask', 'TBkndRsc', 'TBkndAssn'].flatMap(s => KLASS.map(n => [s, n])), ['TBkndCons', 'FixedMeta'], ['TBkndCons', 'FixedData']];
+const UNITS = ['m', 'h', 'd', 'w', 'mo'];
+const LINKS = ['FF', 'FS', 'SF', 'SS'] as const;
+
+/** 作業・リソース・割り当て・関係と、作業の ID・印 (UID → 値)。読めなければ OfficeError */
+export function readMpp(cfb: Pick<Cfb, 'at'>): { project: MppProject; extras: Map<number, TaskExtra> } {
+  const parts = NAMES.map(n => cfb.at('   114', ...n));
+  const head = NAMES.length * 8;
+  const all = new Uint8Array(head + parts.reduce((s, p) => s + (p ? p.length : 0), 0));
+  const dv = new DataView(all.buffer);
+  let pos = head;
+  parts.forEach((p, i) => {
+    dv.setUint32(i * 8, pos, true);
+    dv.setUint32(i * 8 + 4, p ? p.length : 0xFFFFFFFF, true);
+    if (p) { all.set(p, pos); pos += p.length; }
+  });
+  return withKernels((k, put) => {
+    const s = put(all);
+    const rc = k.mpp_read(s.ptr, s.len);
+    const res = takeResult(k);
+    if (rc !== 0) throw new OfficeError('MS Project の計画 (.mpp) として読めませんでした (' + new TextDecoder().decode(res) + ')。');
+    const strs = new Uint16Array(res.buffer, res.byteOffset, res.length >> 1);
+    const v = new Float64Array(k.memory.buffer, k.f64_ptr() >>> 0, k.f64_len() >>> 0).slice();
+    k.f64_free();
+    let i = 0;
+    const num = () => v[i++];
+    const str = () => { const o = num(), n = num(); let t = ''; for (let j = o; j < o + n; j += 8192) t += String.fromCharCode(...strs.subarray(j, Math.min(o + n, j + 8192))); return t; };
+    const title = str(), start = num(), nT = num(), nR = num(), nA = num(), nL = num();
+    const extras = new Map<number, TaskExtra>();
+    const project: MppProject = { title, start: new Date(Number.isNaN(start) ? Date.now() : start), tasks: [], resources: [], assignments: [], relations: [] };
+    for (let t = 0; t < nT; t++) {
+      const uid = num(), name = str(), st = new Date(num()), fi = new Date(num()), durationDays = num(), outlineLevel = num(), parentUid = num();
+      const durationUnits = UNITS[num()], estimated = num() === 1, percentComplete = num(), manual = num() === 1;
+      extras.set(uid, { id: num(), milestone: num() === 1, summary: num() === 1 });
+      project.tasks.push({ uid, name, start: st, finish: fi, durationDays, outlineLevel, parentUid, durationUnits, estimated, percentComplete, manual });
+    }
+    for (let r = 0; r < nR; r++) project.resources.push({ uid: num(), name: str(), initials: str(), maxUnits: num() });
+    for (let a = 0; a < nA; a++) project.assignments.push({ taskUid: num(), resourceUid: num(), units: num() });
+    for (let l = 0; l < nL; l++) project.relations.push({ predUid: num(), succUid: num(), type: LINKS[num()], lagDays: num() });
+    return { project, extras };
+  });
+}
