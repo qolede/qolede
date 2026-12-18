@@ -30,7 +30,7 @@ describe('部品の木', () => {
     const d = kernelXmlTree('<?xml version="1.0"?><p:a xmlns:p="u" xmlns:e="http://www.idpf.org/2007/ops" e:type="toc" x="1&amp;2"><b>t<![CDATA[<c>]]><!-- 注 -->u</b><b/></p:a>')!;
     const a = d.documentElement;
     expect([a.nodeName, a.localName, a.namespaceURI]).toEqual(['p:a', 'a', 'u']);
-    expect(a.attributes.map(x => x.name)).toEqual(['xmlns:p', 'xmlns:e', 'e:type', 'x']);   // 名前空間の宣言が先 (Chrome と同じ)
+    expect(a.attributes.map(x => x.name)).toEqual(['xmlns:e', 'xmlns:p', 'e:type', 'x']);   // 名前空間の宣言が名前の順で先 (Chrome と同じ。【変更 0.9761】名前の順)
     expect(a.getAttributeNS('http://www.idpf.org/2007/ops', 'type')).toBe('toc');
     expect(a.getAttribute('x')).toBe('1&2');
     expect(a.getAttribute('y')).toBeNull();
@@ -47,7 +47,9 @@ describe('部品の木', () => {
   test.each([
     ['名前の実体参照', '<a>&nbsp;</a>'], ['DOCTYPE の内部サブセット', '<!DOCTYPE a [<!ENTITY e "x">]><a>&e;</a>'], ['閉じていない', '<a><b></a>'],
     ['宣言の無い接頭辞', '<p:a/>'], ['同じ属性', '<a b="1" b="2"/>'], ['BOM', '\uFEFF<a/>'], ['制御文字', '<a>\u0001</a>'], ['XML 1.1', '<?xml version="1.1"?><a/>'],
-    ['ASCII 以外の名前', '<日本/>'], ['根の後の文字', '<a/>x'], [']]>', '<a>]]></a>']
+    ['ASCII 以外の名前', '<日本/>'], ['根の後の文字', '<a/>x'], [']]>', '<a>]]></a>'],
+    // 【追加 0.9761】Chrome の DOMParser は壊れていると読むのに部品が読んだ 2 つ
+    ['要素の接頭辞 xml', '<xml:a/>'], ['DOCTYPE の識別子の &', '<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.1//EN" "http://www&lt;.w3.org/x.dtd"><html/>']
   ])('読まない (前の道に任せる): %s', (_n, src) => {
     expect(kernelXmlTree(src)).toBeNull();
     expect(kernelEpubText(src)).toBeNull();
@@ -61,5 +63,15 @@ describe('本文で探す文字', () => {
   });
   test('body が無ければ空', () => {
     expect(kernelEpubText('<html><p>x</p></html>')).toBe('');
+  });
+});
+
+describe('【追加 0.9761】Chrome の DOMParser と並び・文字を合わせる', () => {
+  test('名前空間の宣言は名前の順で先に、ほかは書いた順', () => {
+    const d = kernelXmlTree('<r q="1" xmlns:enc="e" p="2" xmlns:a="u" xmlns="x" xmlns:B="v" xml:lang="ja"/>')!;
+    expect(d.documentElement.attributes.map(x => x.name)).toEqual(['xmlns', 'xmlns:B', 'xmlns:a', 'xmlns:enc', 'q', 'p', 'xml:lang']);
+  });
+  test('本文の文字が U+FEFF で始まっても消さない', () => {
+    expect(kernelEpubText('<x:body xmlns:x="u"><x:p>\uFEFFa</x:p></x:body>')).toBe('\uFEFFa\n');
   });
 });
