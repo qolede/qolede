@@ -36,8 +36,8 @@ ODA 資料のとおりに読めた所 (ビットの読み方 B・BS・BL・BD・
 
 | 先頭 6 バイト | 呼び名 | Qolédé の読み手 |
 |---|---|---|
-| AC1.2・AC1.40・AC1.50・AC2.10・AC1001〜AC1005 | AutoCAD 1.2〜2.6・R9 | dwg-r12.ts (readR1 ほか) |
-| AC1006 / AC1007・AC1008 / AC1009 | R10 / R11 の試作版 / R11・R12 | dwg-r12.ts |
+| AC1.2・AC1.40・AC1.50・AC2.10・AC1001〜AC1005 | AutoCAD 1.2〜2.6・R9 | rust/kernels の dwg_r12.rs (read_r1 ほか。0.9721 までは dwg-r12.ts の readR1) |
+| AC1006 / AC1007・AC1008 / AC1009 | R10 / R11 の試作版 / R11・R12 | rust/kernels の dwg_r12.rs (文字にするのは dwg-r12.ts) |
 | AC1012・AC1014・AC1015 | R13・R14・R2000 | dwg-2000.ts |
 | AC1018 | R2004 | dwg-2004.ts |
 | AC1021 | R2007 | dwg-2007.ts |
