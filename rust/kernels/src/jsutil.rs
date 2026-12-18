@@ -78,9 +78,22 @@ pub(crate) fn js_num_push(out: &mut String, v: f64) {
     let e = format!("{:.*e}", k0.saturating_sub(1), a);
     let (m, x) = e.split_once('e').unwrap();
     let mut digits: String = m.chars().filter(|c| *c != '.').collect();
+    let mut x = x.parse::<i32>().unwrap();
+    // 【追加 0.9821】2 の累乗のすぐ上 (例 2^-44) は下側の幅が上側の半分しかなく、いちばん近い k 桁が元に戻らないことがある
+    // (2^-44 は 5.684341886080801e-14 が近いが別の数になる。JS は 5.684341886080802e-14)。そのときは値を挟んで反対の隣の桁
+    // (戻る k 桁のうち値にいちばん近いもの) にする
+    let back: f64 = format!("{}e{}", digits, x - (digits.len() as i32 - 1)).parse().unwrap();
+    if back != a {
+        let d: u64 = digits.parse().unwrap();
+        let d2 = if back < a { d + 1 } else { d - 1 };
+        let mut s2 = d2.to_string();
+        if s2.len() > digits.len() { x += 1; s2.pop(); }          // 999… + 1 = 1000…: 桁が 1 つ上がる (末尾は 0)
+        else if s2.len() < digits.len() { x -= 1; }                 // 1000… − 1 = 999…: 桁が 1 つ下がる
+        digits = s2;
+    }
     while digits.len() > 1 && digits.ends_with('0') { digits.pop(); }
     let k = digits.len() as i32;
-    let n = x.parse::<i32>().unwrap() + 1;
+    let n = x + 1;
     if k <= n && n <= 21 { out.push_str(&digits); for _ in 0..(n - k) { out.push('0'); } return; }
     if 0 < n && n <= 21 { out.push_str(&digits[..n as usize]); out.push('.'); out.push_str(&digits[n as usize..]); return; }
     if -6 < n && n <= 0 { out.push_str("0."); for _ in 0..(-n) { out.push('0'); } out.push_str(&digits); return; }

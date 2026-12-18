@@ -9,6 +9,7 @@ import path from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { DmReader, dmCodeName, dmiZone, looksLikeDm } from '../../src/cad-engine/dm';
 import { SimaReader, looksLikeSima, simaDecode, simaHasPoints } from '../../src/cad-engine/sima';
+import { openKernels } from '../../src/common/kernels';
 import { ParseWarn } from '../../src/cad-engine/model';
 import * as RefDm from './ref/dm-ts';
 import * as RefSima from './ref/sima-ts';
@@ -221,6 +222,24 @@ describe('wasm-kernels-9741 DM', () => {
     }
     expect(n).toBeGreaterThan(0);
   }, 900000);
+});
+
+describe('wasm-kernels-9741 String(数) の 2 の累乗', () => {
+  // 【追加 0.9821】2 の累乗は下側の幅が上側の半分なので、いちばん近い k 桁が元に戻らないことがある (SIMA の面積 2^-44 で見つかった)
+  test('2 の累乗とその隣の数が String(x) と同じ', () => {
+    const k = openKernels();
+    const text = (x: number) => { const n = k.js_num_text(x, 0); return new TextDecoder().decode(new Uint8Array(k.memory.buffer, k.result_ptr() >>> 0, n)); };
+    const f64 = new Float64Array(1), u64 = new BigUint64Array(f64.buffer);
+    for (let e = -1074; e <= 1023; e++) {
+      f64[0] = 2 ** e; const b = u64[0];
+      for (const d of [-1n, 0n, 1n]) { u64[0] = b + d; const x = f64[0]; if (x > 0 && Number.isFinite(x)) { expect(text(x), String(x)).toBe(String(x)); expect(text(-x)).toBe(String(-x)); } }
+    }
+  });
+  test('面積が 2^-44 の画地', () => {
+    const t = 'G00,01,x,\nA01,1,P1,10.840,0b11,5.,\nA01,3,1,22.22,67.60,,\nA01,6,12,102,133.5,,\nD00,2,L,1,\nB01,4,P1,\nB01,3,1,\nB01,4,12,\nB01,3,1,\nD99,\n';
+    sameSima(new TextEncoder().encode(t), '2^-44');
+    expect(SimaReader.read(t).parcels[0].area).toBe(2 ** -44);
+  });
 });
 
 describe('wasm-kernels-9741 SIMA', () => {
