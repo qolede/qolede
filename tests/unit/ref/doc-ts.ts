@@ -1,4 +1,4 @@
-// 【凍結 0.9089】0.9088 までの src/office-core/doc.ts をそのまま写したもの (import の場所と docSprms の export だけ直した)。0.9089 から書式の指定 (sprm) の
+// 【凍結 0.9089】0.9088 までの src/office-core/doc.ts をそのまま写したもの (import の場所と docSprms・readTap の export だけ直した)。0.9089 から書式の指定 (sprm) の
 // 読みは rust/kernels/src/doc_sprm.rs。tests/unit/wasm-kernels-9089.test.ts が readDoc の結果が同じになるかを比べるために残す。
 import { DOC_TABLE_CELLS, METAFILE_WMF_WRAP_BYTES } from '../../../src/common/limits';
 import { OfficeError, TABLE_CELLS_MSG, fontStack, imagePlaceholder, mediaFromBytes, toHex } from '../../../src/office-core/prelude';
@@ -937,7 +937,7 @@ export function brcWord6(v: number): DocBrc {
 // 表の行の書式 (sprmTDefTable): 列の境目・結合・罫線・塗り
 // 【変更 0.3522】Word 6.0 / 95 (sprm 190) も読む。セルの書式 (TC) は 10 バイト (印 2 + 罫線 2 バイト × 4) で、Word 97 の 20 バイトと違う。
 // 0.3521 までは Word 6.0 / 95 の行の書式を読まず、どの表も列を同じ幅にしていた
-function readTap(P: DocPap, wd: Uint8Array, dv: DataView, w6 = false): DocTap {
+export function readTap(P: DocPap, wd: Uint8Array, dv: DataView, w6 = false): DocTap {
   if (!P.tdef) return { rowH: P.rowH || 0 };
   const [s] = P.tdef;
   const n = wd[s];

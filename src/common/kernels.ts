@@ -169,6 +169,8 @@ export interface KernelsExports {
   doc_layout(wd: number, wdLen: number, tbl: number, tblLen: number, mode: number, clxFc: number, clxLcb: number, fcMin: number, fcMac: number, chpFc: number, chpLcb: number, papFc: number, papLcb: number): number;
   /** 【追加 0.9089】Word の書式の指定の並び (ファイルの base からを写したもの) を指図 (種類, a, b, c) の並びにして OUT_F64 へ ([数, 指図…])。rust/kernels/src/doc_sprm.rs */
   doc_sprm_ops(ptr: number, len: number, mode: number, base: number): number;
+  /** 【追加 0.9090】Word の表の行の書式 (rust/kernels/src/doc_sprm.rs の doc_tap)。prm は f64 の並び */
+  doc_tap(prm: number, nPrm: number, data: number, len: number): number;
 }
 
 let mod: WebAssembly.Module | null = null;
