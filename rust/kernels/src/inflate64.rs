@@ -8,7 +8,7 @@ const DIST_BASE: [u32; 32] = [1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 1
 const DIST_EXTRA: [u32; 32] = [0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13, 14, 14];
 const CL_ORDER: [usize; 19] = [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15];   // 長さの符号の表の長さが並ぶ順 (RFC 1951 3.2.7)
 
-struct Broken;   // データが壊れている印
+pub(crate) struct Broken;   // データが壊れている印
 struct Huff { count: [i32; 16], symbol: Vec<u16> }   // ハフマンの符号表 (count = 長さごとの符号の数、symbol = 長さ・符号の順に並べた記号)
 
 fn huff(lengths: &[u8]) -> Result<Huff, Broken> {   // 長さの並びから符号表を作る (正準ハフマン符号)。符号が多すぎる (長さの合計が 1 を超える) 表は壊れとする
@@ -53,7 +53,7 @@ impl<'a> St<'a> {
     }
 }
 
-fn run(src: &[u8], cap: usize, deflate64: bool) -> Result<(Vec<u8>, usize), Broken> {   // 展開の本体。src の初めから読み、cap バイトで止める。返すのは (出力, 使った入力のバイト数)
+pub(crate) fn run(src: &[u8], cap: usize, deflate64: bool) -> Result<(Vec<u8>, usize), Broken> {   // 展開の本体。src の初めから読み、cap バイトで止める。返すのは (出力, 使った入力のバイト数)
     let mut st = St { src, pos: 0, buf: 0, cnt: 0 };
     let mut out: Vec<u8> = Vec::with_capacity(cap.min(1024usize.max(src.len().saturating_mul(4))));
     let window = if deflate64 { 65536 } else { 32768 };
