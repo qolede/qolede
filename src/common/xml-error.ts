@@ -45,6 +45,7 @@ const XML_REASON_JA: [RegExp, string][] = [
   [/^Invalid character|^PCDATA invalid Char value|^not well-formed \(invalid token\)|^Char 0x[0-9A-F]+ out of allowed range/i, 'XML で使えない文字があります'],
   [/^Unexpected characters outside the root element|^Extra content at the end of the document|^junk after document element/i, '根の要素の外に文字や要素があります'],
   [/prefix is unbound|^Namespace prefix .* is not defined|^unbound prefix/i, '名前空間の接頭辞が宣言されていません'],
+  [/^Unexpected token|^not well-formed|^attributes construct error|^StartTag: invalid element name|^error parsing attribute name/i, '書き方の誤りです (その位置に置けない字があります)'],   // 【追加 0.8791】
   [/^Entity too big|^Detected an entity reference loop|^Maximum entity amplification/i, '実体の展開が大きすぎます'],
 ];
 /** 理由 (英語) に日本語を添える。知らない理由はそのまま */
