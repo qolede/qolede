@@ -181,6 +181,8 @@ export interface KernelsExports {
   udf_ads(data: number, len: number, adType: number, part: number): number;
   // 【追加 0.9401】ZIP の Deflate の展開 (zip_inflate.rs)。0 = できた、1 = 壊れている、2 = limit に届いた (先頭の limit バイト)
   zip_inflate(data: number, len: number, hint: number, limit: number): number;
+  // 【追加 0.9411】PDF の簡易な確かめの文字探し (pdf_facts.rs。formats/pdf/pdf-facts-scan)
+  pdf_facts(data: number, len: number, check: number): number;
 }
 
 let mod: WebAssembly.Module | null = null;

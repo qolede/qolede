@@ -3,6 +3,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { PdfFacts } from '../../src/app/formats/pdf/pdf-facts';
 import { readPdfFacts, scanPdfFacts } from '../../src/app/formats/pdf/pdf-facts-scan';
 import { PDF_FACTS_SCAN_BYTES } from '../../src/common/limits';
+import { kernelsModule } from '../../src/common/kernels';   // 【追加 0.9411】
 
 const pdf = (body: string) => new Blob([new TextEncoder().encode('%PDF-1.7\n' + body + '\n%%EOF')]);
 const SAMPLE = '1 0 obj <</Type/Catalog/Outlines 2 0 R/OpenAction 3 0 R>> endobj\n<pdfaid:part>2</pdfaid:part><pdfaid:conformance>b</pdfaid:conformance>\n'
@@ -36,7 +37,7 @@ describe('R1 PDF の事実を Worker で調べる (pdf-facts-scan・pdf-facts-wo
     try {
       vi.resetModules();
       await import('../../src/app/formats/pdf/pdf-facts-worker');
-      await g.self!.onmessage!({ data: { id: 7, file: pdf(SAMPLE) } } as MessageEvent);
+      await g.self!.onmessage!({ data: { id: 7, file: pdf(SAMPLE), kernels: kernelsModule() } } as MessageEvent);   // 【変更 0.9411】計算の部品も渡す (本体の PdfFactsRunner と同じ)
       const bad = { size: 10, arrayBuffer: () => Promise.reject(new Error('NotReadable')), slice() { return this; } };
       await g.self!.onmessage!({ data: { id: 8, file: bad } } as unknown as MessageEvent);
     } finally { if (hadSelf) g.self = oldSelf; else delete g.self; }

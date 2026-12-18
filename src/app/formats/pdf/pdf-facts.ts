@@ -7,6 +7,7 @@ import { InitialFit } from '../../base/view-prefs';   // 【追加 0.924】
 import { PDF_PAGE_HEAD_BYTES, PDF_PAGE_TAIL_BYTES } from '../../../common/limits';
 import { latin1Text as latin1, readPdfFacts, scanPdfFacts, type PdfFactsData as ScanFacts } from './pdf-facts-scan';   // 【追加 0.3781】
 import PdfFactsWorker from './pdf-facts-worker.ts?worker&inline';   // 【追加 0.3781】
+import { kernelsModule } from '../../../common/kernels';   // 【追加 0.9411】
 
 /** 【追加 0.3781】PDF の事実を Worker で調べる。Worker は使うときに起こし、30 秒使わなければ止める */
 const PdfFactsRunner = {
@@ -54,7 +55,8 @@ const PdfFactsRunner = {
       const id = ++PdfFactsRunner.seq;
       const d = await new Promise<{ ok: boolean; facts?: ScanFacts | null; message?: string }>(res => {
         PdfFactsRunner.waits.set(id, res);
-        try { w.postMessage({ id, file }); } catch (e) { PdfFactsRunner.waits.delete(id); res({ ok: false, message: 'worker' }); ignored('渡せないときは本体で読む', e); }
+        // 【変更 0.9411】計算の部品 (組み立て済み) も渡す。Worker は組み立て直さない
+        try { w.postMessage({ id, file, kernels: kernelsModule() }); } catch (e) { PdfFactsRunner.waits.delete(id); res({ ok: false, message: 'worker' }); ignored('渡せないときは本体で読む', e); }
       });
       if (!PdfFactsRunner.waits.size) PdfFactsRunner.idle = setTimeout(() => { PdfFactsRunner.idle = 0; if (!PdfFactsRunner.waits.size) PdfFactsRunner.stop(); }, 30000);
       if (d.ok) return d.facts ?? null;

@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import { CadArc, CadCircle, CadHatch, CadPoint, CadSolid, DxfReader, TransferPack, TransferShare } from '../../src/cad-engine/index';
 import { rehydrateCadDocument } from '../../src/app/formats/cad/cad-worker-pool';
 import { PdfFacts } from '../../src/app/formats/pdf/pdf-facts';
-import { unhashNames } from '../../src/app/formats/pdf/pdf-facts-scan';   // 【変更 0.3781】pdf-facts-scan へ移した
+import { unhashNames } from './ref/pdf-facts-scan-ts';   // 【変更 0.3781】pdf-facts-scan へ移した 【変更 0.9411】部品 (rust/kernels の pdf_facts) に移したので凍結した前の TypeScript
 import { SvgParse } from '../../src/app/formats/image/svgz';
 
 const enc = (s: string) => { const u = new TextEncoder().encode(s); return u.buffer.slice(u.byteOffset, u.byteOffset + u.byteLength) as ArrayBuffer; };
