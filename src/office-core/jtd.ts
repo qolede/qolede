@@ -2,6 +2,7 @@ import { EMF_FONT_HEIGHT, EMF_POLY_ITEMS, EMF_POLY_POINTS, EMF_RECORDS_JTD, JTD_
 import { crc32 } from '../common/crc32';   // 【追加 0.1514】PNG のチャンクの確かめ
 import { colorrefHex } from '../common/color';   // 【追加 0.1951】
 import { splitWmfc } from '../common/wmfc';   // 【追加 0.6521】分けて入っている EMF をつなぐ
+import { jtdB64, jtdFragments, jtdParse } from './jtd-kernels';   // 【追加 0.9371】rust/kernels に移した所
 // -------------------------------------------------------------------------------------------------
 // 入口: ファイルの中身 (拡張子ではなく先頭のバイト) で形式を見分けて開く
 // -------------------------------------------------------------------------------------------------
@@ -35,172 +36,24 @@ export interface JtdImage { width: number; height: number; data: Uint8Array; mim
 /** 図形を SVG にしたもの (EMF・WMF・GCI)。geometry は寸法の控え */
 export interface JtdVector { format: string; width: number; height: number; svg: string; texts: string[]; unsupportedRecords: (number | string)[];
   approximate: boolean; n?: number; geometry?: any; frame?: number[]; byteStart?: number; byteEnd?: number; truncated?: boolean; frameId?: number; }   // 【変更 0.1023】frameId: 図形の枠の番号
-/** 段落の頭の自動番号を数える状態 */
-interface JtdNumbering { chapter: number; section: number; subsection: number; listStyle: number | null; listCounter: number; c1: number; c2: number; }
 
 const MAGIC = 'SsmgV.01', SEGMENT = 'TextV.01';
 const match = (b: Uint8Array, p: number, s: string) => p >= 0 && p + s.length <= b.length && [...s].every((c, i) => b[p + i] === c.charCodeAt(0));
-const control = (c: number) => (c < 32 && ![9, 10, 13].includes(c)) || (c >= 127 && c <= 159);
-const invalid = (c: number) => (c >= 0xd800 && c <= 0xdfff) || c === 0xffff;
-const rule = (c: number) => c >= 0xfe00 && c <= 0xfe0f;
-const visible = (c: number) => ((c >= 0x3000 && c <= 0x9fff) || (c >= 0xff01 && c <= 0xff5e) || (c >= 32 && c <= 126)) && !rule(c);
 const equal = (u: ArrayLike<number>, i: number, a: number[]) => i >= 0 && a.every((v, k) => u[i + k] === v);
-const CELL_CLASS = 0x0030;   // 【追加 0.249】表のセル区切りのレコード。行の区切りは制御コード 0x000E
 const space = (c: number) => (c >= 9 && c <= 13) || (c >= 0x1c && c <= 0x20) || c === 0x1680 || (c >= 0x2000 && c <= 0x2006) ||
   (c >= 0x2008 && c <= 0x200a) || [0x2028, 0x2029, 0x205f, 0x3000].includes(c);
 const blank = (s: string) => [...s].every(ch => space(ch.codePointAt(0) ?? 0));
-// UTF-16 の i 番目の字 (サロゲートの組なら 2 単位) と、その単位の数。使えない符号は「�」
-function charAt(u: ArrayLike<number>, i: number): [string, number] {
-  const c = u[i], n = u[i + 1];
-  if (c >= 0xd800 && c <= 0xdbff && n >= 0xdc00 && n <= 0xdfff) return [String.fromCharCode(c, n), 2];
-  return [invalid(c) ? '�' : String.fromCharCode(c), 1];
-}
-// 1〜20 は丸付き数字 (①〜⑳)、それより大きい数は (21) のように括弧で囲む
-const circled = (n: number) => n >= 1 && n <= 20 ? String.fromCharCode(0x245f + n) : '(' + n + ')';
-// 段落の頭のレコードから、章番号・箇条の番号を補う (一太郎の自動番号の一部)
-function paragraphPrefix(u: Uint16Array, i: number, st: JtdNumbering) {
-  if (i < 3 || u[i - 2] !== 0 || u[i - 1] !== 16) return '';
-  const total = u[i - 3], start = i + 1 - total;
-  if (total < 4 || start < 0 || !equal(u, start, [28, 16, total])) return '';
-  // 【変更 0.964】見るのは頭の PARA_HEAD_SCAN 単位まで (写さずに直接読む)。0.963 は 0x1F のたびにレコード全体 (65,535 単位まで) を写して
-  // 見直し、入れ子のレコードの多い文書で 1 MB あたり 9 秒ほどかかった (0.963 のレビュー F-13)。ふつうの段落の頭は数十単位
-  const end = Math.min(i + 1, start + PARA_HEAD_SCAN);
-  let style: number | null = null, level: number | null = null;
-  for (let w = start; w < end - 2; w++) {
-    if (style === null && u[w] === 0xa3 && u[w + 1] === 2) style = u[w + 2];
-    if (level === null && u[w] === 0x50 && u[w + 1] === 2) level = u[w + 2];
-  }
-  if (style === null) { st.listStyle = null; st.listCounter = 0; return ''; }
-  if (style === 1 && level !== null) {
-    st.listStyle = null; st.listCounter = 0;
-    if (level === 1) { st.chapter++; st.section = st.subsection = 0; return '第' + st.chapter + '章 '; }
-    if (level === 2) { st.section++; st.subsection = 0; return st.chapter + '.' + st.section + ' '; }
-    if (level === 3) { st.subsection++; return st.chapter + '.' + st.section + '.' + st.subsection + ' '; }
-  }
-  if (style === 8) {
-    if ((level || 1) === 1) { st.c1++; st.c2 = 0; return circled(st.c1) + ' '; }
-    return circled(st.c1) + '-' + (++st.c2) + ' ';
-  }
-  if ([2, 3, 4].includes(style)) {
-    let restart = false;
-    for (let w = start; w < end && !restart; w++) restart = equal(u, w, [0xa3, 2, style, 0x7fff]);
-    st.listCounter = st.listStyle !== style || restart ? 1 : st.listCounter + 1;
-    st.listStyle = style;
-    const n = st.listCounter;
-    return style === 2 ? '(' + n + ') ' : style === 3 ? '(' + (n <= 26 ? String.fromCharCode(96 + n) : n) + ') ' : n + '. ';
-  }
-  return '';
-}
-function footer(u: Uint16Array, i: number) {
-  if (i < 4 || u[i - 2] !== 0 || ![0, 16, 32, 48].includes(u[i - 1])) return false;
-  const n = u[i - 3];
-  return n >= 4 && n <= i + 1 && equal(u, i + 1 - n, [28, u[i - 1], n]);
-}
-function runStart(u: Uint16Array, i: number, has: boolean) {
-  return !has || footer(u, i) || [29, 30].includes(u[i - 1]) || u[i - 4] === 30 ||
-    u.slice(Math.max(0, i - 12), i).includes(28) || (i <= 16 && !u.slice(0, i).some(c => c === 28 || c === 31));
-}
-// 【変更 0.439】max まで探す (既定は末尾まで)
-function readInline(u: Uint16Array, i: number, max = u.length): [string, number, boolean] {
-  const out: string[] = [];
-  let j = i + 1;
-  while (j < max) {
-    if (u[j] === 30) return [out.join(''), j + 1, true];
-    if (!control(u[j])) { const [s, n] = charAt(u, j); out.push(s); j += n; } else j++;
-  }
-  return [out.join(''), j, false];
-}
-// 本文の流れ (または本文の断片) を、文字・インライン区間・制御コードの並び (tokens) にする
+// 本文の流れ (または本文の断片) を、文字・インライン区間・制御コードの並び (tokens) にする。
+// 【変更 0.9371】字句に分けるのは rust/kernels (jtd.rs の jtd_parse。jtd-kernels.ts の jtdParse)。0.9371 までの TypeScript
+//   (段落の頭の自動番号 paragraphPrefix・段落の始まり runStart・セルの印・インライン区間 readInline・罫線の字の読み飛ばしを含む) を
+//   そのまま写した。0.9371 までの版は tests/unit/ref/jtd-ts.ts に凍結し、tests/unit/wasm-kernels-9371.test.ts が同じ字句かを比べる
 function parse(data: Uint8Array): JtdToken[] {
-  const units = new Uint16Array(Math.floor(data.length / 2));
-  for (let i = 0; i < units.length; i++) units[i] = data[i * 2] * 256 + data[i * 2 + 1];
-  const header = data.length >= 32 && match(data, 0, MAGIC) && match(data, 20, SEGMENT);
-  const length = header ? new DataView(data.buffer, data.byteOffset, data.length).getUint32(28, false) : units.length;
-  const u = units.subarray(0, header ? Math.min(16 + length, units.length) : units.length);
-  const markerless = header && !u.subarray(16).some(c => [28, 29, 31].includes(c));
-  const tokens: JtdToken[] = [], run: string[] = [];
-  let reading = header, has = false;
-  let ruleMiss = 0;   // 【追加 0.251】ここより前には「見える文字が 2 つ続く所」が無いと分かっている (R6)
-  const num: JtdNumbering = { chapter: 0, section: 0, subsection: 0, listStyle: null, listCounter: 0, c1: 0, c2: 0 };
-  // 溜めた本文の文字 (run) を 1 つの text の字句にして出す
-  const flush = () => { if (run.length) { tokens.push({ kind: 'text', text: run.join('') }); run.length = 0; } };
-  for (let i = header ? 16 : 0; i < u.length;) {
-    const c = u[i];
-    // 【追加 0.254】画像の参照 (Codex の観察。クラス 0x0507/0x0012 のレコードと、0x0002 のインラインの置き場所)。
-    // 並びがそろっているときだけ印を置き、そのあとは今までどおり読む (本文の文字は変わらない)。frameRef は /Frame の番号
-    if (c === 28 && equal(u, i, [28, 0, 14, 0, 48, 65535, 0x507, 0x12]) &&
-      equal(u, i + 9, [0, 14, 0, 0, 31, 28, 1, 7, 0, 0, 1, 29, 2, 30, 5, 0, 1, 31])) {
-      flush();
-      tokens.push({ kind: 'imageAnchor', frameRef: u[i + 8], byteStart: i * 2 });
-    }
-    if (c === 31) {
-      if (runStart(u, i, has)) {
-        flush();
-        // 【追加 0.249】表のセル区切り (クラス 0x0030 のレコード)。手前の本文の末尾の改行を 1 つ外して印を置く
-        if (footer(u, i) && u[i - 1] === CELL_CLASS) {
-          let j = tokens.length - 1;
-          while (j >= 0 && tokens[j].kind === 'ctrl' && tokens[j].code === 28) j--;
-          const jt = j >= 0 && tokens[j].kind === 'text' ? tokens[j].text || '' : '';
-          if (jt.endsWith('\n')) tokens[j] = { kind: 'text', text: jt.slice(0, -1) };
-          tokens.push({ kind: 'cell' });
-        }
-        const p = paragraphPrefix(u, i, num);
-        if (p) run.push(p);
-        reading = has = true;
-      }
-      i++;
-      continue;
-    }
-    if (c === 29) {
-      flush();
-      reading = false;
-      const sel = equal(u, i - 6, [28, 1, 7, 0, 0]) && [1, 3, 19].includes(u[i - 1]) ? u[i - 1] : null;
-      const skip = u[i - 1] === 28 || equal(u, i - 6, [28, 1, 7, 0, 1]);
-      if (sel !== null || skip) {
-        // 【修正 0.439】読み飛ばす区間 (sel が無いとき) は、閉じが 257 単位の内にあるときしか使わないので、そこまでしか
-        // 探さない (結果は 0.418 と同じ)。0.418 までは末尾まで探し、閉じていない 0x1D が多い本文で 2 乗に遅くなった
-        // (細工した 320 KB で 33 秒)。sel があるときは、閉じていなければ末尾まで進むので 2 乗にはならない。
-        const [s, j, closed] = readInline(u, i, sel !== null ? u.length : Math.min(u.length, i + 258));
-        if (sel !== null) { if (s) tokens.push({ kind: 'inline', selector: sel, text: s }); has = true; i = j; continue; }
-        if (closed && j - i <= 257) { tokens.push({ kind: 'skipped', selector: u[i - 1], text: s }); i = j; continue; }
-      }
-      tokens.push({ kind: 'ctrl', code: c });
-      i++;
-      continue;
-    }
-    if (reading) {
-      // 印の無いメールの本文などでは、区切りに縦タブが入る (改行として扱う)
-      if (markerless && c === 11) { run.push('\n'); i++; continue; }
-      if (rule(c)) {
-        // 【変更 0.251】前に探して見つからなかった所の続きから探す (結果は 0.250 と同じ)。0.250 までは罫線の
-        // 文字が続くと 1 文字ごとに 32768 文字先まで探し直し、細工した文書で長く止まった (コードレビュー_0250 の R6)
-        let k = Math.max(i + 1, ruleMiss);
-        const end = Math.min(i + 32768, u.length);
-        while (k + 2 <= end && !(visible(u[k]) && visible(u[k + 1]))) k++;
-        if (k + 2 <= end) { i = k; continue; }
-        ruleMiss = k;
-      }
-      if (control(c) || c === 0xffff) { flush(); tokens.push({ kind: 'ctrl', code: c }); reading = [14, 12, 16].includes(c); }
-      else { const [s, n] = charAt(u, i); run.push(s); has = true; i += n; continue; }
-    }
-    i++;
-  }
-  flush();
-  return tokens;
+  return jtdParse(data, PARA_HEAD_SCAN);
 }
 // OLE 複合文書でない一太郎文書: ファイルの中の本文の断片 (SsmgV.01 + TextV.01) を拾い集める
+// 【変更 0.9371】探すのは rust/kernels (jtd.rs の jtd_fragments)。0.9371 までの TypeScript と同じ並び
 function fragments(data: Uint8Array): Uint8Array[] {
-  const out: Uint8Array[] = [];
-  let p = 0;
-  while (p + 32 <= data.length) {
-    if (data[p] === 0x53 && match(data, p, MAGIC) && match(data, p + 20, SEGMENT)) {
-      const len = new DataView(data.buffer, data.byteOffset + p + 28, 4).getUint32(0, false);
-      const end = Math.min(data.length, p + 32 + len * 2);
-      out.push(data.subarray(p, end));
-      p = end;
-    } else p++;
-  }
-  return out;
+  return jtdFragments(data);
 }
 // tokens を本文の並び (blocks) にする。
 //   段落 = { items: [{ text } | { base, rt }] }、改ページ = { page: true }、
@@ -954,14 +807,9 @@ function wmfSvg(input: Uint8Array | ArrayBuffer): JtdVector | null {
     const head = hs + (comp === 3 && hs === 40 ? 12 : 0) + colors * 4;
     const len = comp === 1 || comp === 2 ? sizeImage : Math.ceil(w * bits / 32) * 4 * h;
     if (!len || o + head + len > lim || head + len > WMF_DIB_BYTES) return null;
-    const data = new Uint8Array(14 + head + len), dv = new DataView(data.buffer);
-    data[0] = 0x42; data[1] = 0x4d;
-    dv.setUint32(2, data.length, true);
-    dv.setUint32(10, 14 + head, true);
-    data.set(b.subarray(o, o + head + len), 14);
-    let s = '';
-    for (let i = 0; i < data.length; i += 0x8000) s += String.fromCharCode.apply(null, data.subarray(i, i + 0x8000) as unknown as number[]);
-    return { url: 'data:image/bmp;base64,' + btoa(s), w, h, up: hh > 0 };   // 【変更 0.277】画像の大きさと下から上の並びか (切り出しに使う)
+    // 【変更 0.9371】BMP の頭 (BITMAPFILEHEADER、14 バイト) を付けて base64 にするのは rust/kernels (jtd.rs の b64)。0.8970 までは
+    //   JS で BMP を組み立て、String.fromCharCode でつないで btoa にしていた (大きな図の入った文書で読み取りの時間の半分を超えていた)。結果の文字は同じ
+    return { url: 'data:image/bmp;base64,' + jtdB64(b.subarray(o, o + head + len), true, head), w, h, up: hh > 0 };   // 【変更 0.277】画像の大きさと下から上の並びか (切り出しに使う)
   };
   // 【変更 0.277】src: 画像の中の元の四角 { x, y, w, h, bottom } (画素)。画像の一部なら、その四角だけを描く (0.276 までは画像の全体)。
   // StretchDIB は下から上の並びの DIB の原点が左下 (bottom)、DibStretchBlt・DibBitBlt は左上 (GDI の StretchDIBits・StretchBlt と同じ)。

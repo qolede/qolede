@@ -15,6 +15,7 @@
 // 【追加 0.313】型
 import { JtdFig } from './jtd-figure';
 import { colorrefHex } from '../common/color';   // 【追加 0.1951】
+import { jtdxDoc, jtdxNormalize, jtdxSpans, jtdxSubs, jtdxTokens } from './jtd-kernels';   // 【追加 0.9371】rust/kernels に移した所
 /** 文字の書式の生の値 (書式の番号 → 値) */
 export type JtdxRawStyle = Map<number, number>;
 /** 文字の書式の見た目 */
@@ -70,154 +71,28 @@ function toUnits(b: Uint8Array) {
   for (let i = 0; i < n; i++) u[i] = (b[2 * i] << 8) | b[2 * i + 1];
   return u;
 }
-// バイト列の並びを 1 つにつなぐ
-function concat(parts: Uint8Array[]) {
-  let n = 0;
-  for (const p of parts) n += p.length;
-  const out = new Uint8Array(n);
-  let o = 0;
-  for (const p of parts) { out.set(p, o); o += p.length; }
-  return out;
-}
 // ---- 1. SsmgV.01 (整数はビッグエンディアン)
 //   "SsmgV.01" | u32 サブ数 | u32 ブロックサイズ(256) | u32 ブロック数 | ブロック…
 //   ディレクトリ: サブごとに u32 番号 | u32 0 | u32 バイト長 | u32 n | u32 n | u32 ブロック番号×n。形が合わなければ null
-function substreams(b: Uint8Array): Uint8Array[] | null {
-  const subs = substreamsIndexed(b);
-  return subs && subs.map(x => x.data);
-}
-// 【追加 0.1019】substreams の、ディレクトリの番号 (id) も返すもの。/Header は場所 k の柱が番号 k − 1 のサブ (ezpzfile-jtd 0.5.11)
-function substreamsIndexed(b: Uint8Array): { id: number; data: Uint8Array }[] | null {
-  if (b.length < 20 || ascii(b, 0, 8) !== 'SsmgV.01') return null;
-  const subCount = be32(b, 8), blockSize = be32(b, 12), blockCount = be32(b, 16);
-  if (!blockSize || !subCount || blockCount === null || subCount > 4096) return null;
-  const dir = 20 + blockSize * blockCount;
-  if (dir > b.length) return null;
-  // 【変更 0.280】宣言の長さだけを先に確保して、要る分だけ写す (コードレビュー_0279 の Codex R1)。
-  // 0.279 までは、指されたブロックを全部つないでから切っていたので、同じブロックを何度も指す細工した文書で、
-  // 入力の何千倍もの大きさを確保しにいった。宣言の長さがブロックの合計を超える・範囲外のブロックを指す・
-  // 足りない・全体で入力の 8 倍 (少なくとも 1 MB) を超えるものは、ブロック格納庫として読まない (null。
-  // normalize は元のバイト列を返し、0.259 までと同じ読み方になる)
-  const out: { id: number; data: Uint8Array }[] = [];
-  const limit = Math.max(b.length * 8, 1 << 20);
-  let total = 0;
-  let o = dir;
-  for (let s = 0; s < subCount; s++) {
-    const len = be32(b, o + 8), n = be32(b, o + 12);
-    if (len === null || n === null || o + 20 + n * 4 > b.length) return null;
-    if (len > n * blockSize) return null;
-    total += len;
-    if (total > limit) return null;
-    const buf = new Uint8Array(len);
-    let w = 0;
-    for (let k = 0; k < n && w < len; k++) {
-      const id = be32(b, o + 20 + k * 4);
-      if (id === null || id >= blockCount) return null;   // 【変更 0.382】読めない番号は範囲外と同じ
-      const st = 20 + id * blockSize;
-      const part = b.subarray(st, Math.min(st + blockSize, st + (len - w), b.length));
-      buf.set(part, w);
-      w += part.length;
-    }
-    if (w < len) return null;
-    out.push({ id: be32(b, o) ?? s, data: buf });
-    o += 20 + n * 4;
-  }
-  return out;
-}
-// 本文のピース [{ units, style }]。サブストリーム 0 が TextV.01 なら 1 ピース、QLSTV.01 ならピースの一覧
-function pieces(b: Uint8Array): { units: Uint16Array; style: Uint8Array }[] | null {
-  const subs = substreams(b);
-  if (!subs || !subs.length) return null;
-  const head = subs[0];
-  const piece = (d: Uint8Array, n: number) => {
-    const end = Math.min(n * 2, d.length & ~1);
-    return { units: toUnits(d.subarray(0, end)), style: d.subarray(end) };
-  };
-  if (head.length >= 12 && ascii(head, 0, 8) === 'TextV.01') return [piece(head.subarray(12), be32(head, 8) ?? 0)];
-  if (head.length >= 12 && ascii(head, 0, 8) === 'QLSTV.01') {
-    const count = be32(head, 8), out: { units: Uint16Array; style: Uint8Array }[] = [];
-    // 【追加 0.280】同じサブストリームを何度も指しても、本文の合計は入力の 8 倍 (少なくとも 1 MB) まで (Codex R1)
-    const limit = Math.max(b.length * 8, 1 << 20);
-    let total = 0;
-    for (let k = 0; k < (count ?? 0); k++) {
-      const n = be32(head, 12 + k * 8), si = be32(head, 16 + k * 8);
-      if (n === null || si === null || !subs[si]) break;
-      total += Math.min(n * 2, subs[si].length);
-      if (total > limit) return null;
-      out.push(piece(subs[si], n));
-    }
-    return out;
-  }
-  return null;
-}
+//   本文のピース: サブストリーム 0 が TextV.01 なら 1 ピース、QLSTV.01 ならピースの一覧
+// 【変更 0.9371】ブロック格納庫を組み立て直す所 (substreamsIndexed・pieces・documentUnits・normalize) は rust/kernels (jtd.rs の
+//   jtdx_subs・jtdx_doc・jtdx_normalize。jtd-kernels.ts)。0.9371 までの TypeScript をそのまま写した (宣言の長さだけを確保する・
+//   範囲外のブロック・足りない・入力の 8 倍 (少なくとも 1 MB) を超えるものは読まない (0.280・0.382) も同じ)。
+//   0.9371 までの版は tests/unit/ref/jtdx-ts.ts に凍結し、tests/unit/wasm-kernels-9371.test.ts が比べる
+// 【追加 0.1019】ディレクトリの番号 (id) も返す。/Header は場所 k の柱が番号 k − 1 のサブ (ezpzfile-jtd 0.5.11)
+const substreamsIndexed = jtdxSubs;
 // 本文の字の並び (UTF-16 の単位) を、本文の断片の表の順につないで取り出す
-function documentUnits(b: Uint8Array) {
-  const ps = pieces(b);
-  if (!ps) return null;
-  let total = 0;
-  for (const p of ps) total += p.units.length;
-  const units = new Uint16Array(total);
-  let o = 0;
-  for (const p of ps) { units.set(p.units, o); o += p.units.length; }
-  return { units, pieces: ps };
-}
+const documentUnits = jtdxDoc;
 // Jtd.parse にそのまま渡せる一続きの DocumentText (ヘッダ 20 バイト + "TextV.01" + u32 字数 + 本文 + 書式列)。
 // ブロック格納庫として読めないときは元のバイト列を返す (0.259 までと同じ読み方になる)
-function normalize(b: Uint8Array): Uint8Array {
-  const d = documentUnits(b);
-  if (!d) return b;
-  const n = d.units.length;
-  const style = d.pieces.length === 1 ? d.pieces[0].style : new Uint8Array(0);
-  const out = new Uint8Array(32 + n * 2);
-  const blocks = Math.ceil((12 + n * 2 + style.length) / 256);
-  out.set([0x53, 0x73, 0x6d, 0x67, 0x56, 0x2e, 0x30, 0x31, 0, 0, 0, 1, 0, 0, 1, 0], 0);
-  out[16] = (blocks >>> 24) & 255; out[17] = (blocks >>> 16) & 255; out[18] = (blocks >>> 8) & 255; out[19] = blocks & 255;
-  out.set([0x54, 0x65, 0x78, 0x74, 0x56, 0x2e, 0x30, 0x31], 20);
-  out[28] = (n >>> 24) & 255; out[29] = (n >>> 16) & 255; out[30] = (n >>> 8) & 255; out[31] = n & 255;
-  for (let i = 0; i < n; i++) { out[32 + 2 * i] = d.units[i] >> 8; out[33 + 2 * i] = d.units[i] & 255; }
-  return style.length ? concat([out, style]) : out;
-}
+const normalize = jtdxNormalize;
 // ---- 2. 文字の書式。書式イベント列 (00 n = n 字そのまま、FE (id len 値)* FF 00 = 1 字分の変更) → [{ start, len, raw }]
 const ATTR_ON = 0x80000000, ATTR_UNDERLINE = 0x10, ATTR_BASELINE = 0x1000;
 // 書式の変化の並び (00 n = n 字そのまま、FE … FF 00 = 1 字分の変更) を読み、書式の同じ範囲 (始まり・長さ・書式) の並びにする
-function styleSpans(b: Uint8Array, unitCount: number, offset: number) {
-  const spans: { start: number; len: number; raw: JtdxRawStyle }[] = [];
-  let state: JtdxRawStyle = new Map(), pos = 0;
-  const push = (n: number) => {
-    n = Math.min(n, unitCount - pos);   // 【変更 0.460】本文の字数を越えない (round62。8 文書で、本文の書式の後ろに残るバイトを繰り返しの命令と取り違え、次のピースに重なる長い範囲を作っていた。見た目は変わらない)
-    if (n <= 0) return;
-    const last = spans[spans.length - 1];
-    if (last && last.raw === state && last.start + last.len === offset + pos) last.len += n;
-    else spans.push({ start: offset + pos, len: n, raw: state });
-    pos += n;
-  };
-  let i = 0;
-  outer: while (i < b.length && pos < unitCount) {
-    const c = b[i];
-    if (c === 0x00) {
-      const n = be32(b, i + 1);
-      if (n === null) break;
-      push(n);
-      i += 5;
-    } else if (c === 0xfe) {
-      i++;
-      const next = new Map(state);
-      while (i + 1 < b.length && b[i] !== 0xff) {
-        const id = b[i], len = b[i + 1];
-        if (i + 2 + len > b.length) break outer;
-        let v = 0;
-        for (let k = 0; k < len; k++) v = ((v << 8) | b[i + 2 + k]) >>> 0;
-        next.set(id, v);
-        i += 2 + len;
-      }
-      if (b[i] !== 0xff || b[i + 1] !== 0x00) break;
-      i += 2;
-      state = next;
-      push(1);
-    } else break;
-  }
-  if (pos < unitCount) push(unitCount - pos);
-  return spans;
+// 【変更 0.460】本文の字数を越えない (round62。8 文書で、本文の書式の後ろに残るバイトを繰り返しの命令と取り違え、次のピースに重なる長い範囲を作っていた)
+// 【変更 0.9371】読むのは rust/kernels (jtd.rs の jtdx_spans)。書式の Map は FE の命令ごとに別 (同じ命令から出た範囲は同じ Map) で、0.9371 までと同じ
+function styleSpans(b: Uint8Array, unitCount: number, offset: number): { start: number; len: number; raw: JtdxRawStyle }[] {
+  return jtdxSpans(b, unitCount, offset);
 }
 // 字の位置からその字の書式を引く関数を返す (範囲の並びを二分探索する)
 function styleMap(spans: { start: number; len: number; raw: JtdxRawStyle }[]) {
@@ -283,64 +158,24 @@ const sameLook = (a: JtdxCharStyle, b: JtdxCharStyle) => a.bold === b.bold && a.
   a.scaleX === b.scaleX && a.scaleY === b.scaleY;   // 【変更 0.401】倍率も (0.400 までは倍率の違う前後の字とつながり、倍率が消えた)
 // ---- 3. 本文の分解。制御コード 001F 開始 / 000A 段落 / 000E 罫線の行の終わり / 000C 改ページ
 //   レコード: 001C class len … len 0000 class 001F (長さとクラスが末尾にもう一度ある)
-const REC = 0x1c, TEXT_START = 0x1f, INLINE_TEXT = 0x1d, INLINE_END = 0x1e;
+// 【変更 0.9371】レコード (001C)・字の始まり (001F)・インライン (001D・001E)・制御の見分けは rust/kernels (jtd.rs の jtdx_tokens) に移した
 const PARA_END = 0x0a, PAGE_BREAK = 0x0c, ROW_END = 0x0e;
-const isControl = (u: number) => u < 0x20 || (u >= 0x7f && u <= 0x9f);
-const isTextControl = (u: number) => u === 0x09;
 function utf16(u: Uint16Array, a: number, b: number) {
   let s = '';
   for (let i = a; i < b; i += 4096) s += String.fromCharCode.apply(null, u.subarray(i, Math.min(b, i + 4096)) as unknown as number[]);
   return s;
 }
 // 本文の字の並びを、制御コード (レコード・段落・改ページ・行の終わり) と字の区切りの並びにする
+// 【変更 0.9371】区切りを決めるのは rust/kernels (jtd.rs の jtdx_tokens)。0.9371 までの TypeScript をそのまま写した (インライン区間、
+//   末尾の印だけが壊れたレコード (0.7371) も同じ)。字の文字列と中身 (payload) を作るのはここ
 function tokenize(u: Uint16Array): JtdxToken[] {
-  const out: JtdxToken[] = [];
-  let i = 0;
-  while (i < u.length) {
-    const w = u[i];
-    if (w === REC && i + 2 < u.length) {
-      const cls = u[i + 1], len = u[i + 2];
-      if (cls === 0x0001 && len >= 3 && i + len <= u.length && u[i + len - 1] === INLINE_TEXT) {
-        const ts = i + len;
-        let k = ts;
-        while (k < u.length && u[k] !== INLINE_END && u[k] !== REC) k++;
-        const tok: JtdxToken = { kind: 'inline', start: i, textStart: ts, a: u[i + 4] || 0, b: u[i + 5] || 0, text: utf16(u, ts, k) };
-        if (k < u.length && u[k] === INLINE_END) {
-          const flen = u[k + 1] || 0;
-          i = flen >= 2 && k + flen <= u.length && u[k + flen - 1] === TEXT_START ? k + flen : k + 1;
-        } else i = k;
-        tok.end = i;
-        out.push(tok);
-        continue;
-      }
-      if (len >= 7 && i + len <= u.length && u[i + len - 1] === TEXT_START && u[i + len - 2] === cls && u[i + len - 4] === len) {
-        out.push({ kind: 'record', start: i, end: i + len, cls, payload: u.subarray(i + 3, i + len - 4) });
-        i += len;
-        continue;
-      }
-      // 【追加 0.7371】末尾の印だけが壊れたレコード (長さと、末尾の「長さ・種類」は合うが、最後の 1 単位が 001F でない)。
-      //   作者の見本の 15 文書・30 か所で、種類 0x30 (セルの始まり) の最後の 1 単位が 001F でなく 001C だった。
-      //   001F が抜けて、その 001C が次のレコードの頭を兼ねている (次のレコードと 1 単位重なる)。0.7131 までは 001C を
-      //   制御として飛ばした後、中身の語 (0x30 の「0」、0x000C の改ページなど) を本文として読み、余分な字と改ページを出していた。
-      //   最後が 001C のときは、その 001C を次のレコードの頭として残し、ここまでを普通のレコード (セルの始まり) として読む。
-      //   ほかの値 (ibisOffice の観察では 0x0020 の文書もある) で終わるものは、中身を使わずに丸ごと飛ばす
-      //   (ibisOffice からは考え方だけを借り、コードは写していない)
-      if (cls !== 0x0001 && len >= 7 && i + len <= u.length && u[i + len - 2] === cls && u[i + len - 4] === len) {
-        if (u[i + len - 1] === REC) {
-          out.push({ kind: 'record', start: i, end: i + len - 1, cls, payload: u.subarray(i + 3, i + len - 4) });
-          i += len - 1;
-        } else i += len;
-        continue;
-      }
-    }
-    if (isControl(w) && !isTextControl(w)) {
-      if (w !== TEXT_START) out.push({ kind: 'ctrl', start: i, code: w });
-      i++;
-      continue;
-    }
-    const s = i;
-    while (i < u.length && (!isControl(u[i]) || isTextControl(u[i]))) i++;
-    out.push({ kind: 'text', start: s, text: utf16(u, s, i) });
+  const w = jtdxTokens(u), out: JtdxToken[] = [];
+  for (let q = 0; q + 7 <= w.length; q += 7) {
+    const kind = w[q], start = w[q + 1];
+    if (kind === 0) out.push({ kind: 'text', start, text: utf16(u, start, w[q + 2]) });
+    else if (kind === 1) out.push({ kind: 'inline', start, textStart: w[q + 2], a: w[q + 3], b: w[q + 4], text: utf16(u, w[q + 2], w[q + 5]), end: w[q + 6] });
+    else if (kind === 2) out.push({ kind: 'record', start, end: w[q + 2], cls: w[q + 3], payload: u.subarray(w[q + 4], w[q + 5]) });
+    else out.push({ kind: 'ctrl', start, code: w[q + 2] });
   }
   return out;
 }

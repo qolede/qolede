@@ -140,6 +140,19 @@ export interface KernelsExports {
   // 【追加 0.9031】EPUB の XML の読み (epub.rs。目録・目次の要素の木と、本文で探す章の文字)
   epub_tree(data: number, len: number): number;
   epub_text(data: number, len: number): number;
+  // 【追加 0.9371】一太郎 (jtd.rs。呼ぶ所は src/office-core/jtd-kernels.ts)。base64 (BMP の頭を付けられる)
+  b64(data: number, len: number, bmp: number, head: number): number;
+  // 【追加 0.9371】複合文書のセクタの鎖 (cfb.rs。呼ぶ所は src/office-core/cfb.ts)
+  cfb_chain(table: number, n: number, start: number, secSize: number, outsideFrom: number): number;
+  // 【追加 0.9371】一太郎の本文のブロック格納庫・書式の範囲・字句の区切り (jtd.rs)
+  jtdx_subs(data: number, len: number): number;
+  jtdx_doc(data: number, len: number): number;
+  jtdx_normalize(data: number, len: number): number;
+  jtdx_spans(data: number, len: number, unitCount: number, offset: number): number;
+  jtdx_tokens(data: number, units: number): number;
+  // 【追加 0.9371】一太郎の本文の流れの字句 (jtd.rs)
+  jtd_parse(data: number, len: number, scan: number): number;
+  jtd_fragments(data: number, len: number): number;
 }
 
 let mod: WebAssembly.Module | null = null;
