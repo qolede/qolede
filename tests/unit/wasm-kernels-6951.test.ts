@@ -63,7 +63,9 @@ function text(kind: number) {
   return parts.join('');
 }
 
-const res = (f: () => unknown) => { try { return f(); } catch (e) { return ['throw', String(e)]; } };
+// 【変更 0.9292】フィーチャの形・SFC の切り分けは引数の数も読む物 (SxfFeat) を返すので、番号・名前・引数の文字だけにして比べる
+const plainFeats = (v: unknown) => (Array.isArray(v) && v.every(x => x && typeof x === 'object' && 'params' in x) ? v.map(x => ({ id: x.id, name: x.name, params: x.params })) : v);
+const res = (f: () => unknown) => { try { return plainFeats(f()); } catch (e) { return ['throw', String(e)]; } };
 function cutAp202(ds: string, ref: boolean) {
   const m = new Map(), c = new Map();
   const r = res(() => (ref ? Ref.P21Ap202Parser : P21Ap202Parser).parseAp202Instances(ds, m, c));

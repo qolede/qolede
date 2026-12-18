@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { p21ParamList } from '../../src/cad-engine/p21-text';
-import { SfcReader, SxfFeatureParser } from '../../src/cad-engine/sxf-sfc';
+import { SxfFeatureParser } from '../../src/cad-engine/sxf-sfc';
 import { P21Reader } from '../../src/cad-engine/sxf-p21';
 import { htmlEl } from '../../src/common/html';
 
@@ -33,7 +33,7 @@ describe('0.1671 SXF の引数の並びは p21-text の p21ParamList に 1 つ',
   test('SFC と P21 の読み手は同じ処理を使う', () => {
     const cases = ["1,'a,b',(1,2,(3)),#4", "\\'x,y\\',2", "'it''s',  3 ", "1,/* c,d */2", "(1,2),3)", "'\\'q\\''"];
     for (const s of cases) {
-      expect(SfcReader.parseParams(s)).toEqual(p21ParamList(s, true));
+      // 【削除 0.9292】SfcReader.parseParams は無くした (SFC の引数は部品が分ける)
       expect(P21Reader.parseParamList(s)).toEqual(p21ParamList(s));
       expect(P21Reader.parseParamList(s, true)).toEqual(p21ParamList(s, true));
     }

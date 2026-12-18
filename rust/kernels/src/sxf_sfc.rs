@@ -1,36 +1,96 @@
-// 【追加 0.9291】SFC の第 2 段 (処理全般の WASM 化 5 の SFC の残り)。第 1 段 (0.6951、sxf_text.rs の sfc) が切り分けたフィーチャのうち、
-// 数の多い形の図形 (線・折れ線・円・円弧・スプライン・楕円・楕円弧・文字) の引数の数を、ここで読んでおく。
-// 0.9290 までは JS (sxf-sfc.ts の SxfFeatureParser.parseGeometricFeature・textAt) が、切り分けで作った引数の文字ごとに
-// parseInt(stripQuotes(s))・parseFloat(stripQuotes(s))・parseDoubleList(s) を呼んでいた。ここは同じ値を返す。
+// 【追加 0.9291】【変更 0.9292】SFC の第 2 段 (処理全般の WASM 化 5 の SFC の残り)。第 1 段 (0.6951、sxf_text.rs) が切り分けたフィーチャの
+// 引数の数を、ここで読んでおく。読みはここ 1 か所で、JS (sxf-sfc.ts の SxfFeatureParser) は読んだ数から図形を作るだけにする。
 //
-// 確かに同じ値になる書き方だけを読む: 引数は (JS の trim() の空白を除いて) 数 '…' か 数 (数 = [+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?)、
-// 並びは '(数,数,…)' か (数,数,…) (区切りの前後の空白は可。中が空の () は空の並び)。1 つでも外れた引数があるフィーチャは、前と同じ記録 1 にして
-// JS の前の道で読む (ほとんど無い)。
+// 0.9290 までは JS が、切り分けで作った引数の文字ごとに SxfFeatureParser の parseInt(stripQuotes(s))・parseFloat(stripQuotes(s))・
+// parseDoubleList(s)・parseIntList(s) を呼んでいた。0.9291 は線・円など 8 つの形の素直な数だけをここで読み、ほかは JS に残した。
+// 0.9292 からは、どのフィーチャのどの引数も、JS の parseInt・parseFloat・trim と同じ決まりでここが読む (JS の読みは消した)。
 //
-// 記録 7 = [7, 印, w1, w2, 名前の番号, 引数の数, 引数の並びの区間 (a, b), 形の番号, 値の始め, 値の数] (sxf_text.rs の sfc が書く)。値は VALS (f64) に、
-// 引数の番号の順に、I・F は 1 つ、L は [個数, 値 …]。S・- は書かない (文字は JS が引数の並びの区間から p21ParamList で作る。ここの param_list と同じ分け方)。
-// 形の並び (SFC_FAST) と読み方の文字は sxf-sfc.ts の SFC_FAST_SPEC と同じにする。
-use crate::sxf_text::{js_int, trim, P};
+// 引数ごとに VALS (f64) に 3 つ [I, D, L] を置く (sxf_text.rs の emit_inst が、mode 4 (SFC)・5 (P21 のフィーチャの形) のとき記録 8 に値の始めを書く)。
+//   I = parseInt(stripQuotes(s))、D = parseFloat(stripQuotes(s))、
+//   L = 並びの位置 (無ければ -1)。位置には [DL の個数, DL …, IL の個数, IL …] (DL = parseDoubleList(s)、IL = parseIntList(s))。
+//   stripQuotes(s) を trim したものが空でなく ( ) , # のどれも含まないときは並びを置かない。そのとき DL は D (NaN なら空)、IL は [I] と同じになる
+//   (JS の SxfFeat.DL・IL がそう組む)。
+use crate::sxf_text::P;
 use std::vec::Vec;
 
-/// (名前, 引数ごとの読み方, 少なくとも要る引数の数)。I = parseInt、F = parseFloat、L = parseDoubleList、S = 文字 (JS が読む)、- = 使わない
-pub(crate) const SFC_FAST: [(&[u8], &[u8], usize); 8] = [
-    (b"line_feature", b"IIIIFFFF", 8),
-    (b"polyline_feature", b"IIII-LL", 7),
-    (b"circle_feature", b"IIIIFFF", 7),
-    (b"arc_feature", b"IIIIFFFIFF", 10),
-    (b"spline_feature", b"IIII--LL", 8),
-    (b"ellipse_feature", b"IIIIFFFFF", 9),
-    (b"ellipse_arc_feature", b"IIIIFFFFIFFF", 12),
-    (b"text_string_feature", b"IIISFFFFFFFII", 10),
-];
-
-/// 名前が速く読む形なら、その番号
-pub(crate) fn fast_kind(name: &[u8]) -> Option<usize> {
-    SFC_FAST.iter().position(|(n, _, _)| *n == name)
+/// JS の空白 (String.prototype.trim と parseInt・parseFloat が飛ばすもの: WhiteSpace と LineTerminator)
+#[inline]
+fn js_ws(c: char) -> bool {
+    matches!(c, '\t' | '\n' | '\u{b}' | '\u{c}' | '\r' | ' ' | '\u{a0}' | '\u{1680}' | '\u{2000}'..='\u{200a}'
+        | '\u{2028}' | '\u{2029}' | '\u{202f}' | '\u{205f}' | '\u{3000}' | '\u{feff}')
+}
+/// trim (ASCII の空白だけなら速い道。端が ASCII でなければ文字ごとに見る)
+#[inline]
+fn jtrim(s: &str) -> &str {
+    let b = s.as_bytes();
+    let (mut a, mut e) = (0, b.len());
+    while a < e { let c = b[a]; if c == b' ' || (9..=13).contains(&c) { a += 1; } else if c < 0x80 { break; } else { return s.trim_matches(js_ws); } }
+    while e > a { let c = b[e - 1]; if c == b' ' || (9..=13).contains(&c) { e -= 1; } else if c < 0x80 { break; } else { return s.trim_matches(js_ws); } }
+    &s[a..e]
+}
+/// p21StripQuotes (trim の後、両端が ' なら外す)
+fn strip_quotes(s: &str) -> &str {
+    let t = jtrim(s);
+    if t.len() >= 2 && t.starts_with('\'') && t.ends_with('\'') { &t[1..t.len() - 1] } else { t }
 }
 
-/// 数の書き方 [+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)? に全体が合うか
+/// parseInt(s) (基数を渡さない形: 前の空白を飛ばし、符号、0x・0X なら 16 進、ほかは 10 進。数字が無ければ NaN)
+pub(crate) fn parse_int(s: &str) -> f64 {
+    let b = s.as_bytes();
+    let t = if b.first().map_or(true, |&c| c > b' ' && c < 0x80) { b } else { s.trim_start_matches(js_ws).as_bytes() };
+    let n = t.len();
+    let mut i = 0;
+    let mut neg = false;
+    if i < n && (t[i] == b'-' || t[i] == b'+') { neg = t[i] == b'-'; i += 1; }
+    let v = if i + 1 < n && t[i] == b'0' && (t[i + 1] | 0x20) == b'x' {
+        i += 2;
+        let s0 = i;
+        while i < n && t[i].is_ascii_hexdigit() { i += 1; }
+        if i == s0 { return f64::NAN; }
+        hex_value(&t[s0..i])
+    } else {
+        let s0 = i;
+        while i < n && t[i].is_ascii_digit() { i += 1; }
+        if i == s0 { return f64::NAN; }
+        if i - s0 <= 15 {
+            let mut v = 0f64;
+            for &c in &t[s0..i] { v = v * 10.0 + (c - b'0') as f64; }
+            v
+        } else {
+            // 16 桁以上は桁の文字を f64 に直す (JS と同じく正しく丸める)
+            unsafe { std::str::from_utf8_unchecked(&t[s0..i]) }.parse::<f64>().unwrap_or(f64::NAN)
+        }
+    };
+    if neg { -v } else { v }
+}
+/// 16 進の数字の並びの値 (JS と同じく最も近い f64 に丸める。偶数への丸め)
+fn hex_value(d: &[u8]) -> f64 {
+    let mut i = 0;
+    while i < d.len() && d[i] == b'0' { i += 1; }
+    let mut acc: u128 = 0;
+    let mut k = 0;
+    while i < d.len() && k < 30 { acc = (acc << 4) | (d[i] as char).to_digit(16).unwrap() as u128; i += 1; k += 1; }
+    let rem = d.len() - i;
+    if rem > 0 && d[i..].iter().any(|&c| c != b'0') { acc |= 1; }   // 残りの桁の 0 でない印 (120 ビットの下に置くので丸めの向きにだけ効く)
+    let v = acc as f64;
+    if rem == 0 || v == 0.0 { return v; }
+    let e = 4 * rem;
+    if e > 2000 { return f64::INFINITY; }
+    let mut r = v;
+    let mut left = e as i32;
+    while left > 0 { let s = left.min(1000); r *= 2f64.powi(s); left -= s; }
+    r
+}
+/// parseFloat(s) (前の空白を飛ばし、Infinity か、最も長い 10 進の数の頭)
+pub(crate) fn parse_float(s: &str) -> f64 {
+    let t = s.trim_start_matches(js_ws);
+    let b = t.as_bytes();
+    let (neg, rest) = match b.first() { Some(b'-') => (true, &t[1..]), Some(b'+') => (false, &t[1..]), _ => (false, t) };
+    if rest.starts_with("Infinity") { return if neg { f64::NEG_INFINITY } else { f64::INFINITY }; }
+    crate::sxf_text::js_float(b)
+}
+
+/// 数の書き方 [+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)? に全体が合うか (合えば parseFloat は Rust の f64 の読みと同じ値。どちらも正しく丸める)
 fn is_plain(t: &[u8]) -> bool {
     let n = t.len();
     let mut i = 0;
@@ -39,14 +99,9 @@ fn is_plain(t: &[u8]) -> bool {
     while i < n && t[i].is_ascii_digit() { i += 1; }
     let int_digits = i > ds;
     let mut frac_digits = false;
-    if i < n && t[i] == b'.' {
-        i += 1;
-        let fs = i;
-        while i < n && t[i].is_ascii_digit() { i += 1; }
-        frac_digits = i > fs;
-    }
+    if i < n && t[i] == b'.' { i += 1; let fs = i; while i < n && t[i].is_ascii_digit() { i += 1; } frac_digits = i > fs; }
     if !int_digits && !frac_digits { return false; }
-    if i < n && (t[i] == b'e' || t[i] == b'E') {
+    if i < n && (t[i] | 0x20) == b'e' {
         i += 1;
         if i < n && (t[i] == b'+' || t[i] == b'-') { i += 1; }
         let es = i;
@@ -55,58 +110,71 @@ fn is_plain(t: &[u8]) -> bool {
     }
     i == n
 }
-
-/// parseFloat と同じ値 (t は is_plain に合う ASCII。Rust の f64 の読みも正しく丸めるので、同じ 10 進の並びは同じ値になる)
-#[inline]
-fn plain_float(t: &[u8]) -> f64 {
-    unsafe { std::str::from_utf8_unchecked(t) }.parse::<f64>().unwrap_or(f64::NAN)
-}
-
-/// p21StripQuotes (trim の後、両端が ' なら外す) の後の中身。数の書き方でなければ None
-fn plain_arg(b: &[u8]) -> Option<&[u8]> {
-    let (x, y) = trim(b, 0, b.len());
-    let mut t = &b[x..y];
-    if t.len() >= 2 && t[0] == b'\'' && t[t.len() - 1] == b'\'' { t = &t[1..t.len() - 1]; }
-    if is_plain(t) { Some(t) } else { None }
-}
-
-/// SxfFeatureParser.parseDoubleList と同じ値 (書き方が外れれば false)。out に [個数, 値 …] を足す
-fn plain_list(b: &[u8], out: &mut Vec<f64>) -> bool {
-    let (x, y) = trim(b, 0, b.len());
-    let mut t = &b[x..y];
-    if t.len() >= 2 && t[0] == b'\'' && t[t.len() - 1] == b'\'' { t = &t[1..t.len() - 1]; }
-    if t.len() < 2 || t[0] != b'(' || t[t.len() - 1] != b')' { return false; }
-    let inner = &t[1..t.len() - 1];
+/// 引数 1 つの [I, D, L] (と並び) を out に足す
+fn arg_vals(raw: &str, out: &mut Vec<f64>) {
+    let st = strip_quotes(raw);
+    // 速い道: 引用符を外した中身が空白の無い素直な数なら、parseFloat は f64 の読み、並びは無い (DL = [D]、IL = [I])
+    if is_plain(st.as_bytes()) {
+        out.push(parse_int(st));
+        out.push(st.parse::<f64>().unwrap_or(f64::NAN));
+        out.push(-1.0);
+        return;
+    }
+    out.push(parse_int(st));
+    out.push(parse_float(st));
+    let tt = jtrim(st);
+    if !tt.is_empty() && !tt.bytes().any(|c| c == b'(' || c == b')' || c == b',' || c == b'#') { out.push(-1.0); return; }
+    out.push(0.0);   // L (args_vals が VALS の中の位置にする)。続けて [DL の個数, DL …, IL の個数, IL …]
+    let mut s1 = st;
+    if s1.starts_with('(') { s1 = &s1[1..]; }
+    if s1.ends_with(')') { s1 = &s1[..s1.len() - 1]; }
+    // parseDoubleList: , で分け、trim して parseFloat、NaN は除く
     let at = out.len();
     out.push(0.0);
-    let (ia, ib) = trim(inner, 0, inner.len());
-    if ia == ib { return true; }   // () は空の並び (''.split(',') = [''] → NaN を除く)
-    let mut k = 0usize;
-    for part in inner.split(|&c| c == b',') {
-        let (pa, pb) = trim(part, 0, part.len());
-        let p = &part[pa..pb];
-        if !is_plain(p) { out.truncate(at); return false; }
-        out.push(plain_float(p));
-        k += 1;
+    let mut c = 0;
+    for p in s1.split(',') { let v = parse_float(jtrim(p)); if !v.is_nan() { out.push(v); c += 1; } }
+    out[at] = c as f64;
+    // parseIntList: , で分け、trim して空は除き、頭の # を 1 つ外して parseInt (NaN も残す)
+    let at2 = out.len();
+    out.push(0.0);
+    let mut c2 = 0;
+    for p in s1.split(',') {
+        let p = jtrim(p);
+        if p.is_empty() { continue; }
+        let p = p.strip_prefix('#').unwrap_or(p);
+        out.push(parse_int(p));
+        c2 += 1;
     }
-    out[at] = k as f64;
-    true
+    out[at2] = c2 as f64;
 }
 
-/// 速く読む形のフィーチャの値を out に並べる。読めない引数があれば false (out は元の長さに戻す)
-pub(crate) fn fast_vals(kind: usize, ps: &[P], s: &[u8], own: &[u8], out: &mut Vec<f64>) -> bool {
-    let (_, spec, min) = SFC_FAST[kind];
-    if ps.len() < min { return false; }
-    let at = out.len();
-    for (i, p) in ps.iter().enumerate().take(spec.len()) {
-        let b = match *p { P::Slice(x, y) => &s[x..y], P::Owned(x, y) => &own[x..y] };
-        let ok = match spec[i] {
-            b'I' => match plain_arg(b).and_then(js_int) { Some(v) => { out.push(v); true } None => false },
-            b'F' => match plain_arg(b) { Some(t) => { out.push(plain_float(t)); true } None => false },
-            b'L' => plain_list(b, out),
-            _ => true,
-        };
-        if !ok { out.truncate(at); return false; }
+/// フィーチャの引数の全部を読んで out に並べる (引数ごとに [I, D, L])。並びは引数の 3 つの後ろにまとめて置く
+pub(crate) fn args_vals(ps: &[P], buf: &[u8], own: &[u8], out: &mut Vec<f64>) {
+    let base = out.len();
+    out.resize(base + 3 * ps.len(), 0.0);
+    let mut tmp: Vec<f64> = Vec::with_capacity(8);
+    for (k, p) in ps.iter().enumerate() {
+        let b = match *p { P::Slice(x, y) => &buf[x..y], P::Owned(x, y) => &own[x..y] };
+        // 速い道: '数' か 数 (ASCII の素直な数) は、ここで直に置く (arg_vals の速い道と同じ値)
+        let mut q = b;
+        if q.len() >= 2 && q[0] == b'\'' && q[q.len() - 1] == b'\'' { q = &q[1..q.len() - 1]; }
+        if is_plain(q) {
+            let st = unsafe { std::str::from_utf8_unchecked(q) };
+            out[base + 3 * k] = parse_int(st);
+            out[base + 3 * k + 1] = st.parse::<f64>().unwrap_or(f64::NAN);
+            out[base + 3 * k + 2] = -1.0;
+            continue;
+        }
+        tmp.clear();
+        match std::str::from_utf8(b) {
+            Ok(s) => arg_vals(s, &mut tmp),
+            Err(_) => arg_vals(&String::from_utf8_lossy(b), &mut tmp),
+        }
+        out[base + 3 * k] = tmp[0];
+        out[base + 3 * k + 1] = tmp[1];
+        if tmp[2] < 0.0 { out[base + 3 * k + 2] = -1.0; continue; }
+        let at = out.len();
+        out[base + 3 * k + 2] = at as f64;
+        out.extend_from_slice(&tmp[3..]);
     }
-    true
 }
