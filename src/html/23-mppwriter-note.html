@@ -1,7 +1,7 @@
     <!-- =================================================================================================
      【追加 0.3504】MS Project の計画 (.mpp、Project 2010 以降の形式) の読み取りに使う mppwriter 0.4.3 (MIT。https://github.com/kevinmcaleer/pymppwriter)。
-     npm の同じ版を Vite が本体と一緒に束ねる (qolede/src/office-core/mpp/ が import する。版は package.json で固定)。依存する部品は無い。
-     ネットには繋がない。使用許諾は次のとおり。
+     【変更 0.9825】mppwriter は束ねるのをやめ、その読み方 (Props・フィールドの表・固定の記録と印のビット・可変の値・日時) を
+     qolede/rust/kernels/src/mpp.rs に写した (試験で見本を mppwriter と突き合わせる)。ネットには繋がない。使用許諾は次のとおり。
 
  ---- mppwriter 0.4.3 / LICENSE ----
 

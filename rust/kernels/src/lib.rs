@@ -68,6 +68,7 @@ mod office_crypt;   // 【追加 0.9821】Office の暗号 (MD5・SHA-1・RC4・
 mod xls;    // 【追加 0.9822】Excel 97-2003 のシートのセルの値を並べる
 mod vsd;    // 【追加 0.9823】Visio (.vsd) の縮めたストリームをほどく・チャンクに分ける
 mod mdb;    // 【追加 0.9824】Access のデータベースのページ・行・長い値 (mdb-reader の読み方を写した)
+mod mpp;    // 【追加 0.9825】MS Project の計画 (.mpp) の作業・リソース・割り当て・関係 (mppwriter の読み方を写した)
 
 pub(crate) static mut RESULT: Vec<u8> = Vec::new();   // 計算の結果を JS に渡す置き場。result_ptr・result_len で読み、result_clear で放す (呼ぶのは 1 つずつなので 1 つで足りる)
 pub(crate) static mut CONSUMED: usize = 0;   // 展開で使った入力のバイト数 (inflate_raw などが置き、consumed() で読む)

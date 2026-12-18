@@ -66,7 +66,7 @@ describe('MS Project の .mpp', () => {
     expect(oldProjectVersion(has(['   19']))).toBe('Project 2000〜2003');
     expect(oldProjectVersion(has(['   1', 'Props']))).toBe('Project 98');
     expect(oldProjectVersion(has(['   114']))).toBe(null);
-    expect(() => openMpp(new Uint8Array(0), has(['   112']), {}, () => {})).toThrow(OfficeError);
+    expect(() => openMpp({ has: has(['   112']), at: () => null }, {}, () => {})).toThrow(OfficeError);   // 【変更 0.9825】器を渡す
   });
 });
 
@@ -82,11 +82,11 @@ describe.skipIf(!files.length)('見本の .mpp', () => {
       try { cfb = readCfb(buf); } catch { continue; }
       const has = (n: string) => cfb.has(n);
       if (!has('   114')) {
-        if (oldProjectVersion(has)) { expect(() => openMpp(new Uint8Array(buf), has, {}, () => {}), f).toThrow(OfficeError); old++; }
+        if (oldProjectVersion(has)) { expect(() => openMpp(cfb, {}, () => {}), f).toThrow(OfficeError); old++; }
         continue;
       }
       let doc;
-      try { doc = openMpp(new Uint8Array(buf), has, {}, () => {}); } catch (e) { expect(e, f).toBeInstanceOf(OfficeError); continue; }
+      try { doc = openMpp(cfb, {}, () => {}); } catch (e) { expect(e, f).toBeInstanceOf(OfficeError); continue; }
       const host = document.createElement('div');
       const pages = await doc.render(host);
       expect(pages.length, f).toBeGreaterThan(0);
