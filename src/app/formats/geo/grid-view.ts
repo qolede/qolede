@@ -14,7 +14,7 @@ import { GRID_3D_CELLS, GRID_FILE_BYTES, GRID_VIEW_PX } from '../../../common/li
 import { WheelZoomDir } from '../../base/view-prefs';
 import { Busy } from '../../base/busy';
 import { Reopen } from '../../shell/unsupported';
-import { detectEncodingAndReadText } from '../../delivery/file-kinds';
+import { metaXmlDecoder } from '../../delivery/file-kinds';   // 【変更 0.9702】detectEncodingAndReadText から
 import { Gl3d } from '../landxml/landxml-gl';
 import type { GlTin, Scene } from '../landxml/landxml-gl';
 import { PanelPlace } from '../../shell/panel-place';
@@ -126,6 +126,13 @@ async function readXyz(file: Blob, swap: boolean, alive: () => boolean, progress
   if (!g) throw new FormatError(c.why || '点が等間隔の格子に並んでいません');
   return g;
 }
+/** 【追加 0.9702】ファイルのバイト列から読む。文字コードの決め方は detectEncodingAndReadText と同じで、UTF-8 なら文字にせず
+ *  そのまま部品に渡す (0.9701 までは全体を文字にしてから。文字の分のメモリーが要らない)。ほかの文字コードは文字にしてから */
+export function parseGridBytes(u8: Uint8Array, kind: GridKind): GridData {
+  const decoder = metaXmlDecoder(u8);
+  if (decoder?.encoding === 'utf-8') { const g = GridRead.parseUtf8(u8, kind); if (g) return g; }
+  return GridRead.parse(decoder ? decoder.decode(u8) : '', kind);
+}
 // 格子のファイルを読む (同じファイル・同じ読み方は 1 度だけ。読み途中のものは待つ)
 export async function readGridFile(file: File, kind: GridKind, opts: { swap?: boolean; alive?: () => boolean; progress?: (f: number) => void } = {}): Promise<GridData> {
   const key = kind + (opts.swap ? ':swap' : '');
@@ -141,8 +148,7 @@ export async function readGridFile(file: File, kind: GridKind, opts: { swap?: bo
     e.p = (async () => {
       if (kind === 'xyz') return readXyz(file, !!opts.swap, alive, opts.progress);
       if (file.size > GRID_FILE_BYTES) throw new FormatError('大きすぎます (' + mbText(file.size) + '。' + mbText(GRID_FILE_BYTES) + ' まで)');
-      const text = await detectEncodingAndReadText(file);
-      return GridRead.parse(text, kind);
+      return parseGridBytes(new Uint8Array(await file.arrayBuffer()), kind);
     })();
     ent = e;
     m.set(key, e);

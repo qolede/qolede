@@ -29,7 +29,7 @@ import { ShpView } from '../formats/geo/shapefile-view';
 import { GeoMap } from '../formats/geo/geo-map';
 import { GridRead } from '../formats/geo/grid-read';
 import { LoopPath, type PathSink } from '../../common/loop-path';   // 【追加 0.4441】
-import { cellMeters, gridShade } from '../formats/geo/grid-view';
+import { cellMeters, gridShade, parseGridBytes } from '../formats/geo/grid-view';
 import { fileExt } from '../../common/file-ext';   // 【追加 0.2261】拡張子の式を 1 つに (47 回目のレビュー RF1)
 import { adpcmBlock, isAdpcmHead, readWavHead } from '../formats/media/wav-adpcm';   // 【追加 0.3111】
 import type { WavHead } from '../formats/media/wav-adpcm';
@@ -282,7 +282,7 @@ export const ThumbExtra = {
     const head = await file.slice(0, 65536).text();
     const kind = GridRead.sniff(ext, head);
     if (!kind || kind === 'xyz') return ext === 'xml' || ext === 'gml' ? ThumbExtra.geo(file, canvas, size, stale) : false;
-    const g = GridRead.parse(await detectEncodingAndReadText(file), kind);
+    const g = parseGridBytes(new Uint8Array(await file.arrayBuffer()), kind);   // 【変更 0.9702】バイト列のまま
     if (stale() || !(g.valid > 0) || !(g.zmax >= g.zmin)) return false;
     const stride = Math.max(1, Math.ceil(Math.max(g.nx, g.ny) / size));
     const im = gridShade(g, { lo: g.zmin, hi: g.zmax, shade: true, contour: 0, stride });

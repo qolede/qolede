@@ -31,11 +31,17 @@ export function decodeMetaXmlBytes(u8: Uint8Array): string {
   // (動きは同じ。34 回目のレビューの RF2)。決まらなければ推し量る (sniffTextEncoding。BOM があればそれ)
   // 宣言された名前をブラウザが知らないことがある (TextDecoder は例外を投げる。
   // FileReader は黙って UTF-8 に落としていた)。推定値 → Shift_JIS の順に下がる。
+  const decoder = metaXmlDecoder(u8);
+  return decoder ? decoder.decode(u8) : '';
+}
+/** 【追加 0.9702】decodeMetaXmlBytes が使う TextDecoder (決まらなければ null)。encoding が 'utf-8' なら、バイト列のまま読む所
+ *  (グリッドデータの grid.rs など) が文字にせずに読める */
+export function metaXmlDecoder(u8: Uint8Array): TextDecoder | null {
   let decoder = null;
   try { decoder = new TextDecoder(xmlHeadEncoding(u8) || sniffTextEncoding(u8)); } catch {}
   if (!decoder) { try { decoder = new TextDecoder(sniffTextEncoding(u8)); } catch {} }
   if (!decoder) { try { decoder = new TextDecoder('shift_jis'); } catch {} }
-  return decoder ? decoder.decode(u8) : '';
+  return decoder;
 }
 // -------------------------------------------------------------------------------------------------
 export const FileTypeConfig = {
