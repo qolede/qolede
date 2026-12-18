@@ -140,10 +140,14 @@ export interface KernelsExports {
   // 【追加 0.9031】EPUB の XML の読み (epub.rs。目録・目次の要素の木と、本文で探す章の文字)
   epub_tree(data: number, len: number): number;
   epub_text(data: number, len: number): number;
-  // 【追加 0.9311】写真地図の重ねの GeoTIFF の座標のタグ (切れ端を渡し、足りなければ位置と長さが返る)・位置と座標系・ワールドファイル (geo_photo.rs)
-  geo_tiff_tags(data: number, len: number, size: number): number;
-  geo_tiff_info(data: number, len: number): number;
+  // 【追加 0.9311】写真地図の重ねの GeoTIFF の座標のタグから幅・高さと位置・座標系 (切れ端を渡し、足りなければ位置と長さが返る)・ワールドファイル (geo_photo.rs)
+  geo_tiff_read(data: number, len: number, size: number): number;
   geo_world_file(data: number, len: number): number;
+  // 【追加 0.9312】平面直角座標と緯度経度の変換 (plane.rs。2 つ目の値は plane_out1)
+  plane_to_ll(zone: number, x: number, y: number): number;
+  plane_from_ll(zone: number, lat: number, lon: number): number;
+  plane_out1(): number;
+  plane_origin(zone: number, i: number): number;
 }
 
 let mod: WebAssembly.Module | null = null;
@@ -162,7 +166,8 @@ export function kernelsModule(): WebAssembly.Module {
   return mod;
 }
 /** 【追加 0.6952】部品が呼ぶ JS の関数。SXF の第 2 段の三角関数は JS の Math と 1 ビットも同じ値にするため JS のものを使う */
-const KERNELS_IMPORTS: WebAssembly.Imports = { env: { js_atan2: Math.atan2, js_sin: Math.sin, js_cos: Math.cos } };
+// 【変更 0.9312】平面直角座標の変換 (plane.rs) も、前の TypeScript と同じ値にするため sinh・cosh・asin・atan・atanh・pow (** と同じ) を JS のものを使う
+const KERNELS_IMPORTS: WebAssembly.Imports = { env: { js_atan2: Math.atan2, js_sin: Math.sin, js_cos: Math.cos, js_sinh: Math.sinh, js_cosh: Math.cosh, js_asin: Math.asin, js_atan: Math.atan, js_atanh: Math.atanh, js_pow: Math.pow } };
 /** 【追加 0.1596】部品を新しく起こす (メモリーは別。呼んだ側が持ち、要らなくなれば捨てる = JS のごみ集めで放される) */
 export function openKernels(): KernelsExports {
   return new WebAssembly.Instance(kernelsModule(), KERNELS_IMPORTS).exports as unknown as KernelsExports;

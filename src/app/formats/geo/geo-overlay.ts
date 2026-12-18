@@ -70,55 +70,48 @@ export const WorldFile = {
 
 // -------------------------------------------------------------------------------------------------
 // GeoTIFF の座標のタグ (先頭のページだけ)。ファイル全体は読まない (ヘッダー・IFD・タグの値だけを切り出して読む)
+// 【変更 0.9311】タグを読んで位置と座標系を決めるのは rust/kernels の geo_tiff_read (geo_photo.rs)。ここはファイルの切れ端を読んで渡すだけ
+// (0.9310 までの TypeScript は tests/unit/ref/geo-overlay-ts.ts)。読みを直すときは geo_photo.rs だけを直す
 export interface GeoTiffInfo { affine: Affine; epsg: number; geographic: boolean; pixelIsPoint: boolean; citation: string }
 export const GeoTiff = {
   async read(blob: Blob): Promise<GeoTiffInfo | null> {
-    const t = await GeoTiff.tags(blob);
-    return t ? GeoTiff.fromTags(t) : null;
+    return (await GeoTiff.scan(blob))?.info ?? null;
   },
   /** 先頭のページの画素の幅・高さ (タグ 256・257)。読めなければ null */
   async size(blob: Blob): Promise<[number, number] | null> {
-    const t = await GeoTiff.tags(blob);
-    const w = t && Array.isArray(t[256]) ? (t[256] as number[])[0] : 0, h = t && Array.isArray(t[257]) ? (t[257] as number[])[0] : 0;
-    return w > 0 && h > 0 ? [w, h] : null;
+    const r = await GeoTiff.scan(blob);
+    return r && r.w > 0 && r.h > 0 ? [r.w, r.h] : null;
   },
-  /** 先頭の IFD から、幅・高さと座標のタグだけを読む。
-   *  【変更 0.9311】タグを読むのは rust/kernels の geo_tiff_tags (0.9310 までの TypeScript は tests/unit/ref/geo-overlay-ts.ts)。
-   *  部品は渡した切れ端だけを読み、足りなければ位置と長さを返すので、ここで読んで足して呼び直す (読む切れ端と順は前と同じ。
-   *  ファイル全体は読まない)。前の TypeScript が DataView の範囲の外を読んで RangeError になった壊れ方は、同じく RangeError にする */
-  async tags(blob: Blob): Promise<Record<number, number[] | string> | null> {
+  /** 先頭の IFD を読む。TIFF でなければ null。部品は渡した切れ端だけを読み、足りなければ次に読む位置と長さを返すので、
+   *  読んで足して呼び直す (切れ端は読んだ順に使われ、呼ぶたびに 1 つ増えるので、いつか読み終わる。読む切れ端と順は 0.9310 と同じ)。
+   *  0.9310 が DataView の範囲の外を読んで RangeError になった壊れ方は、同じく RangeError にする */
+  async scan(blob: Blob): Promise<{ w: number; h: number; info: GeoTiffInfo | null } | null> {
     const chunks: Uint8Array[] = [];
-    // 切れ端は呼ぶたびに 1 つ増え、部品は読む順に 1 つずつ使う (前と同じく、同じ位置をもう一度読むときも読み直す) ので、いつか読み終わる
     for (;;) {
       const r = withKernels((k, put) => {
         const b = put(concatBytes(chunks));
-        const st = k.geo_tiff_tags(b.ptr, b.len, blob.size);
+        const st = k.geo_tiff_read(b.ptr, b.len, blob.size);
         return { st, out: st <= 1 ? takeResult(k) : null };
       });
       if (r.st === 2) return null;
       if (r.st === 3) throw new RangeError('Offset is outside the bounds of the DataView');
       if (r.st !== 0 && r.st !== 1) throw new Error('GeoTIFF のタグを部品に渡せません');
-      const dv = new DataView(r.out!.buffer);
-      if (r.st === 0) return tagsOf(dv);
-      // ファイルの off から len バイトを読む (blob.slice(off, off + len)。前と同じ切り方)
+      const out = r.out!, dv = new DataView(out.buffer);
+      if (r.st === 0) {
+        if (!out[16]) return { w: dv.getFloat64(0, true), h: dv.getFloat64(8, true), info: null };
+        const n = dv.getUint32(75, true);
+        return {
+          w: dv.getFloat64(0, true), h: dv.getFloat64(8, true),
+          info: { affine: affineOf(dv, 17), epsg: dv.getFloat64(65, true), geographic: out[73] === 1, pixelIsPoint: out[74] === 1, citation: new TextDecoder().decode(out.subarray(79, 79 + n)) },
+        };
+      }
+      // ファイルの off から len バイトを読む (blob.slice(off, off + len))
       const off = dv.getFloat64(0, true), len = dv.getFloat64(8, true);
       const got = new Uint8Array(await blob.slice(off, off + len).arrayBuffer());
       const head = new DataView(new ArrayBuffer(20));
       head.setFloat64(0, off, true); head.setFloat64(8, len, true); head.setUint32(16, got.length, true);
       chunks.push(new Uint8Array(head.buffer), got);
     }
-  },
-  /** タグ (番号 → 値) から位置と座標系を決める。座標のタグが無ければ null。
-   *  【変更 0.9311】決めるのは rust/kernels の geo_tiff_info (0.9310 までの TypeScript は tests/unit/ref/geo-overlay-ts.ts) */
-  fromTags(tags: Record<number, number[] | string>): GeoTiffInfo | null {
-    return withKernels((k, put) => {
-      const b = put(tagsBytes(tags));
-      const st = k.geo_tiff_info(b.ptr, b.len);
-      if (st !== 0) { if (st !== 1) throw new Error('GeoTIFF のタグを部品に渡せません'); return null; }
-      const out = takeResult(k), dv = new DataView(out.buffer);
-      const n = dv.getUint32(58, true);
-      return { affine: affineOf(dv, 0), epsg: dv.getFloat64(48, true), geographic: out[56] === 1, pixelIsPoint: out[57] === 1, citation: new TextDecoder().decode(out.subarray(62, 62 + n)) };
-    });
   }
 };
 
@@ -131,40 +124,6 @@ function concatBytes(parts: Uint8Array[]): Uint8Array {
   let at = 0;
   for (const p of parts) { out.set(p, at); at += p.length; }
   return out;
-}
-/** 部品の返したタグの並び (数 u32、タグごとに 番号 u16・種類 u8 (0 数・1 文字)・数 u32・値) を、前と同じ形 (番号 → 数の並びか Latin-1 の文字) に */
-function tagsOf(dv: DataView): Record<number, number[] | string> {
-  const tags: Record<number, number[] | string> = {};
-  let at = 4;
-  for (let i = dv.getUint32(0, true); i > 0; i--) {
-    const tag = dv.getUint16(at, true), kind = dv.getUint8(at + 2), n = dv.getUint32(at + 3, true);
-    at += 7;
-    if (kind === 1) {
-      let s = '';
-      for (let j = 0; j < n; j++) s += String.fromCharCode(dv.getUint8(at + j));
-      tags[tag] = s; at += n;
-    } else {
-      const v: number[] = [];
-      for (let j = 0; j < n; j++) v.push(dv.getFloat64(at + j * 8, true));
-      tags[tag] = v; at += n * 8;
-    }
-  }
-  return tags;
-}
-/** タグを部品に渡す形に (tagsOf の逆)。文字は Latin-1 (GeoTiff.tags が作るのは 1〜255 の文字だけ。それより大きな字は下の 8 ビット) */
-function tagsBytes(tags: Record<number, number[] | string>): Uint8Array<ArrayBuffer> {
-  const parts: Uint8Array[] = [];
-  const ents = Object.entries(tags);
-  const head = new DataView(new ArrayBuffer(4)); head.setUint32(0, ents.length, true); parts.push(new Uint8Array(head.buffer));
-  for (const [key, v] of ents) {
-    const str = typeof v === 'string';
-    const n = str ? v.length : v.length;
-    const h = new DataView(new ArrayBuffer(7)); h.setUint16(0, Number(key), true); h.setUint8(2, str ? 1 : 0); h.setUint32(3, n, true);
-    parts.push(new Uint8Array(h.buffer));
-    if (str) { const b = new Uint8Array(n); for (let j = 0; j < n; j++) b[j] = v.charCodeAt(j); parts.push(b); }
-    else { const f = new Float64Array(v.map(Number)); parts.push(new Uint8Array(f.buffer)); }
-  }
-  return concatBytes(parts) as Uint8Array<ArrayBuffer>;
 }
 
 // -------------------------------------------------------------------------------------------------

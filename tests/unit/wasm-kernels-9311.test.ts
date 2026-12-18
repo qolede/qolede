@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// 【追加 0.9311】rust/kernels の geo_photo.rs (写真地図の重ねの GeoTIFF の座標のタグ・位置と座標系・ワールドファイル) が、0.9310 までの
+// 【追加 0.9311】rust/kernels の geo_photo.rs (写真地図の重ねの GeoTIFF の座標のタグから幅・高さと位置・座標系、ワールドファイル) が、0.9310 までの
 // TypeScript (tests/unit/ref/geo-overlay-ts.ts に凍結) と同じ結果 (値のビット・null・例外の種類と文言・ファイルを読む切れ端と順) を返すかを、
 // 作ったファイル・壊したファイル・乱れた文字で比べる。回数は KERNELS_FUZZ (既定 3000)。移す前の確かめは 20 万回で行った。
 import { describe, expect, test } from 'vitest';
@@ -82,13 +82,13 @@ function putVal(dv: DataView, at: number, type: number, v: number, le: boolean) 
   }
 }
 /** 座標のタグの値の候補 */
-function tagValues(tag: number, type: number, w: number, h: number): number[] {
-  const f = () => pick([0, 0.5, -0.5, 1, 2, 0.25, 1e-7, 123456.789, -98765.4321, NaN, Infinity, -0, rnd(100000) - 50000, Math.random() * 1000]);
+function tagValues(tag: number, type: number, w: number, h: number, clean = false): number[] {
+  const f = () => clean ? pick([0.5, 0.25, 1, -0.5, 123456.75, -98765.5, rnd(100000) - 50000, 0]) : pick([0, 0.5, -0.5, 1, 2, 0.25, 1e-7, 123456.789, -98765.4321, NaN, Infinity, -0, rnd(100000) - 50000, Math.random() * 1000]);
   switch (tag) {
     case 256: return [w];
     case 257: return [h];
-    case 33550: return Array.from({ length: pick([2, 3, 3, 1, 0]) }, f);
-    case 33922: return Array.from({ length: pick([6, 6, 12, 5]) }, f);
+    case 33550: return Array.from({ length: clean ? 3 : pick([2, 3, 3, 1, 0]) }, f);
+    case 33922: return Array.from({ length: clean ? 6 : pick([6, 6, 12, 5]) }, f);
     case 34264: return Array.from({ length: pick([16, 16, 8, 7]) }, f);
     case 34735: {
       const keys = [1024, 1025, 1026, 2048, 2049, 3072, 3073, rnd(70000)];
@@ -108,7 +108,7 @@ function tagValues(tag: number, type: number, w: number, h: number): number[] {
 const ASCII = ['JGD2011 / Japan Plane Rectangular CS IX|', 'JGD2000|JGD2000|', '6677|', ' 4326 |', '0x10F6|', '|', 'Tokyo|', '\u00e9t\u00e9|', '', 'abc'];
 /** GeoTIFF らしいファイルを作る (先頭の IFD のタグ・型・数・位置を乱す) */
 function makeTiff(): Uint8Array {
-  const le = rnd(2) === 0, big = rnd(4) === 0;
+  const le = rnd(2) === 0, big = rnd(4) === 0, clean = rnd(4) !== 0;
   const buf = new ArrayBuffer(2048 + rnd(4096));
   const dv = new DataView(buf), u8 = new Uint8Array(buf);
   for (let i = 0; i < u8.length; i++) u8[i] = rnd(8) === 0 ? rnd(256) : 0;
@@ -117,7 +117,7 @@ function makeTiff(): Uint8Array {
   if (big) { dv.setUint16(4, 8, le); dv.setUint16(6, 0, le); }
   const ifd = 16 + rnd(64) * 2;
   if (big) dv.setBigUint64(8, BigInt(ifd), le); else dv.setUint32(4, ifd, le);
-  const tags = WANT.filter(() => rnd(4) !== 0).concat(rnd(2) ? [259, 262, 273] : []);
+  const tags = WANT.filter(t => (clean && (t === 33550 || t === 33922)) || rnd(4) !== 0).concat(rnd(2) ? [259, 262, 273] : []);
   if (rnd(6) === 0) tags.push(pick(WANT));   // 同じ番号が 2 つ
   tags.sort((a, b) => (rnd(10) === 0 ? rnd(3) - 1 : a - b));
   const entSize = big ? 20 : 12, head = big ? 8 : 2;
@@ -126,13 +126,13 @@ function makeTiff(): Uint8Array {
   const w = 1 + rnd(5000), h = 1 + rnd(5000);
   tags.forEach((tag, i) => {
     const p = ifd + head + i * entSize;
-    const type = tag === 34737 ? (rnd(10) === 0 ? 1 : 2) : tag === 256 || tag === 257 ? pick([3, 4, 4, 16, 11]) : tag === 34735 ? pick([3, 3, 3, 8, 4, 11, 12]) : pick([12, 12, 12, 11, 5, 10, 4, 17, 99]);
+    const type = tag === 34737 ? (rnd(10) === 0 ? 1 : 2) : tag === 256 || tag === 257 ? pick([3, 4, 4, 16, 11]) : tag === 34735 ? pick([3, 3, 3, 8, 4, 11, 12]) : clean ? 12 : pick([12, 12, 12, 11, 5, 10, 4, 17, 99]);
     const sz = SIZE[type] || 1;
     let vals: number[] = [], str = '';
     if (type === 2) str = pick(ASCII) + (rnd(3) ? pick(ASCII) : '') + (rnd(2) ? '\0' : '');
-    else vals = tagValues(tag, type, w, h);
+    else vals = tagValues(tag, type, w, h, clean);
     let count = type === 2 ? str.length : vals.length;
-    if (rnd(15) === 0) count = pick([0, count + 1 + rnd(4), 70000, 65536]);
+    if (rnd(clean ? 60 : 15) === 0) count = pick([0, count + 1 + rnd(4), 70000, 65536]);
     dv.setUint16(p, tag, le); dv.setUint16(p + 2, type, le);
     if (big) dv.setBigUint64(p + 4, BigInt(count), le); else dv.setUint32(p + 4, count, le);
     const bytes = sz * Math.max(count, type === 2 ? str.length : vals.length);
@@ -172,58 +172,29 @@ function spy(u8: Uint8Array) {
 async function both(u8: Uint8Array) {
   const run = async (G: typeof GeoTiff | typeof Ref.GeoTiff) => {
     const { b, log } = spy(u8);
-    let tags: string, info = '';
-    try {
-      const t = await G.tags(b);
-      tags = show(t);
-      if (t) { try { info = show(G.fromTags(t)); } catch (e) { info = errOf(e); } }
-    } catch (e) { tags = errOf(e); }
-    return tags + ' | ' + info + ' | ' + log.join(' ');
+    const one = async (f: () => Promise<unknown>) => { try { return show(await f()); } catch (e) { return errOf(e); } };
+    const size = await one(() => G.size(b)), info = await one(() => G.read(b));
+    return size + ' | ' + info + ' | ' + log.join(' ');
   };
   return [await run(GeoTiff), await run(Ref.GeoTiff)];
 }
 
-describe('GeoTIFF の座標のタグ (geo_tiff_tags・geo_tiff_info)', () => {
+describe('GeoTIFF の座標のタグ (geo_tiff_read)', () => {
   test('作ったファイル・壊したファイル ' + N * 3 + ' 個', async () => {
-    let kinds = { ok: 0, info: 0, nul: 0, thr: 0 };
+    const kinds = { size: 0, info: 0, nul: 0, thr: 0 };
     for (let i = 0; i < N * 3; i++) {
       const u8 = rnd(3) === 0 ? makeTiff() : corrupt(makeTiff());
       const [a, b] = await both(u8);
       if (a !== b) expect(a).toBe(b);
-      if (a.startsWith('throw')) kinds.thr++; else if (a.startsWith('null')) kinds.nul++; else { kinds.ok++; if (a.split(' | ')[1].startsWith('{')) kinds.info++; }
+      const [sz, inf] = a.split(' | ');
+      if (sz.startsWith('[')) kinds.size++;
+      if (inf.startsWith('{')) kinds.info++; else if (inf === 'null') kinds.nul++; else kinds.thr++;
     }
-    // 道がどれも通っているか (位置の決まるもの・null・例外)
-    expect(kinds.info).toBeGreaterThan(N / 10);
-    expect(kinds.nul).toBeGreaterThan(N / 50);
+    // 道がどれも通っているか (大きさ・位置の決まるもの・null・例外)
+    expect(kinds.size).toBeGreaterThan(N / 10);
+    expect(kinds.info).toBeGreaterThan(N / 5);
+    expect(kinds.nul).toBeGreaterThan(N / 10);
     expect(kinds.thr).toBeGreaterThan(0);
     if (process.env.KERNELS_SEED) console.log('GeoTIFF', JSON.stringify(kinds));
   }, 600_000);
-  test('タグを直に渡す (fromTags)', () => {
-    const cases: Record<number, number[] | string>[] = [
-      { 33550: [0.25, 0.25, 0], 33922: [0, 0, 0, -8000, -30000, 0], 34735: [1, 1, 0, 3, 1024, 0, 1, 1, 3072, 0, 1, 6677, 3073, 34737, 6, 0], 34737: 'JGD|abc' },
-      { 34264: [1, 0, 0, 100, 0, -1, 0, 200, 0, 0, 0, 0, 0, 0, 0, 1], 34735: [1, 1, 0, 2, 1025, 0, 1, 2, 2048, 34737, 4, 0], 34737: ' 0x10F6|' },
-      { 33550: [1, 1], 33922: [0, 0, 0, 1, 1, 0], 34735: [1, 1, 0, 2, 3072, 34736, 1, -0, 2048, 34736, 1, 1], 34736: [4326, 6668] },
-      { 33550: [1, 1], 33922: [0, 0, 0, 1, 1, 0], 34735: [1, 1, 0, 2, 3072, 34737, 5, -3, 1026, 34737, Infinity, NaN], 34737: 'abcdef|' },
-      { 33550: [0, 1], 33922: [0, 0, 0, 1, 1, 0] },
-    ];
-    for (const t of cases) expect(show(GeoTiff.fromTags(t))).toBe(show(Ref.GeoTiff.fromTags(t)));
-  });
-  test('乱れたタグ ' + N * 4 + ' 組 (fromTags)', () => {
-    let got = 0;
-    for (let i = 0; i < N * 4; i++) {
-      const t: Record<number, number[] | string> = {};
-      const type = pick([3, 3, 8, 11, 12]);
-      if (rnd(3)) { t[33550] = tagValues(33550, 12, 1, 1); t[33922] = tagValues(33922, 12, 1, 1); }
-      if (rnd(3) === 0) t[34264] = tagValues(34264, 12, 1, 1);
-      if (rnd(8)) t[34735] = tagValues(34735, type, 1, 1).map(v => (type === 3 ? v & 0xffff : type === 8 ? (v << 16) >> 16 : v));
-      if (rnd(3)) t[34736] = tagValues(34736, 12, 1, 1);
-      if (rnd(4)) t[34737] = Array.from({ length: 1 + rnd(3) }, () => pick(ASCII)).join('') + (rnd(4) ? '' : String.fromCharCode(1 + rnd(255)));
-      if (rnd(10) === 0) t[34737] = [1, 2];
-      if (rnd(10) === 0) t[34735] = 'abc';
-      const a = show(GeoTiff.fromTags(t)), b = show(Ref.GeoTiff.fromTags(t));
-      if (a !== b) expect({ t: show(t), a }).toEqual({ t: show(t), a: b });
-      if (a !== 'null') got++;
-    }
-    expect(got).toBeGreaterThan(N / 4);   // 位置の決まるもの (1 割ほど)
-  });
 });

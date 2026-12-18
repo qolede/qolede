@@ -1,6 +1,6 @@
 // 【追加 0.9311】写真地図の重ね (src/app/formats/geo/geo-overlay.ts) の、画像を地図に置く変換の元を読む所。
-//   ・GeoTIFF の先頭のページの座標のタグ (幅・高さ・ModelPixelScale・ModelTiepoint・ModelTransformation・GeoKey の表) を読む (geo_tiff_tags)
-//   ・タグから画素 → 座標のアフィン・EPSG 番号・経緯度か・点で数えるか・名前を決める (geo_tiff_info)
+//   ・GeoTIFF の先頭のページの座標のタグ (幅・高さ・ModelPixelScale・ModelTiepoint・ModelTransformation・GeoKey の表) を読み、
+//     画素 → 座標のアフィン・EPSG 番号・経緯度か・点で数えるか・名前を決める (geo_tiff_read。TypeScript はファイルの切れ端を読んで渡すだけ)
 //   ・ワールドファイル (6 行) をアフィンにする (geo_world_file)
 // 0.9310 までの TypeScript (tests/unit/ref/geo-overlay-ts.ts に凍結) をそのまま写し、壊れたファイルでも値・null・例外を同じにした。
 // GeoTIFF はファイル全体を読まない。JS がファイルの切れ端 (位置・長さ・中身) を並べて渡し、足りない切れ端があれば
@@ -229,45 +229,25 @@ fn read_tags(ch: &Chunks, size: f64) -> Result<Vec<(u16, Val)>, Stop> {
     }
     Ok(tags)
 }
-/// タグを JS に返す形: 番号 u16・種類 u8 (0 数・1 文字)・数 u32・値 (f64 か Latin-1 のバイト)
-fn write_tags(o: &mut Vec<u8>, tags: &[(u16, Val)]) {
-    put_u32(o, tags.len() as u32);
-    for (t, v) in tags {
-        o.extend_from_slice(&t.to_le_bytes());
-        match v {
-            Val::Nums(x) => { o.push(0); put_u32(o, x.len() as u32); for &f in x { put_f64(o, f); } }
-            Val::Str(s) => { o.push(1); put_u32(o, s.len() as u32); o.extend_from_slice(s); }
-        }
-    }
-}
-fn read_tag_list(b: &[u8]) -> Option<Vec<(u16, Val)>> {
-    let mut i = 0;
-    let rd = |i: &mut usize, n: usize| -> Option<&[u8]> { let s = b.get(*i..*i + n)?; *i += n; Some(s) };
-    let cnt = u32::from_le_bytes(rd(&mut i, 4)?.try_into().ok()?) as usize;
-    let mut out = Vec::new();
-    for _ in 0..cnt {
-        let t = u16::from_le_bytes(rd(&mut i, 2)?.try_into().ok()?);
-        let k = rd(&mut i, 1)?[0];
-        let n = u32::from_le_bytes(rd(&mut i, 4)?.try_into().ok()?) as usize;
-        let v = if k == 0 {
-            let mut x = Vec::with_capacity(n);
-            for _ in 0..n { x.push(f64::from_le_bytes(rd(&mut i, 8)?.try_into().ok()?)); }
-            Val::Nums(x)
-        } else { Val::Str(rd(&mut i, n)?.to_vec()) };
-        match out.iter_mut().find(|(tt, _): &&mut (u16, Val)| *tt == t) { Some(e) => e.1 = v, None => out.push((t, v)) }
-    }
-    if i != b.len() { return None; }
-    Some(out)
-}
-
-/// GeoTiff.tags。chunks = 切れ端の並び (位置 f64・長さ f64・バイト数 u32・中身)、size = ファイルの大きさ。
-/// 0 = 読めた (結果はタグの並び)、1 = 切れ端が足りない (結果は位置 f64・長さ f64)、2 = null、3 = 前の TypeScript では
+/// GeoTiff.read と GeoTiff.size (先頭のページの座標のタグを読み、幅・高さと位置・座標系を決める)。
+/// chunks = 読んだ切れ端の並び (位置 f64・長さ f64・バイト数 u32・中身。読んだ順)、size = ファイルの大きさ。
+/// 0 = 読めた (結果: 幅 f64・高さ f64 (無ければ NaN)・位置が決まったか u8・決まれば from_tags の形)、
+/// 1 = 切れ端が足りない (結果は次に読む位置 f64・長さ f64)、2 = null (TIFF でない・IFD が無い)、3 = 前の TypeScript では
 /// DataView の範囲の外を読んで例外 (RangeError) になる所、4 = 渡し方の誤り
 #[no_mangle]
-pub unsafe extern "C" fn geo_tiff_tags(p: *const u8, n: usize, size: f64) -> u32 {
+pub unsafe extern "C" fn geo_tiff_read(p: *const u8, n: usize, size: f64) -> u32 {
     let ch = match Chunks::parse(bytes(p, n)) { Some(c) => c, None => return 4 };
     match read_tags(&ch, size) {
-        Ok(t) => { let mut o = Vec::new(); write_tags(&mut o, &t); set_result(o); 0 }
+        Ok(t) => {
+            // GeoTiff.size: t[256][0]・t[257][0] (数の並びでなければ・空なら無し)
+            let first = |tag: u16| match t.iter().find(|(x, _)| *x == tag) { Some((_, Val::Nums(v))) if !v.is_empty() => v[0], _ => f64::NAN };
+            let mut o = Vec::new();
+            put_f64(&mut o, first(256));
+            put_f64(&mut o, first(257));
+            match from_tags(&t) { Some(info) => { o.push(1); o.extend_from_slice(&info); } None => o.push(0) }
+            set_result(o);
+            0
+        }
         Err(Stop::Need(off, len)) => { let mut o = Vec::with_capacity(16); put_f64(&mut o, off); put_f64(&mut o, len); set_result(o); 1 }
         Err(Stop::Null) => 2,
         Err(Stop::Throw) => 3,
@@ -291,11 +271,8 @@ fn js_slice_pos(x: f64, len: usize) -> usize {
 /// Latin-1 のバイトを UTF-8 の文字に
 fn latin1_utf8(o: &mut Vec<u8>, s: &[u8]) { for &c in s { let mut b = [0u8; 2]; o.extend_from_slice((c as char).encode_utf8(&mut b).as_bytes()); } }
 
-/// GeoTiff.fromTags。入力はタグの並び (geo_tiff_tags の結果と同じ形)。
-/// 0 = 決まった (結果: a・b・c・d・e・f・epsg の f64 × 7、経緯度 u8、点で数える u8、名前の UTF-8 のバイト数 u32 と中身)、1 = null、4 = 渡し方の誤り
-#[no_mangle]
-pub unsafe extern "C" fn geo_tiff_info(p: *const u8, n: usize) -> u32 {
-    let tags = match read_tag_list(bytes(p, n)) { Some(t) => t, None => return 4 };
+/// GeoTiff.fromTags。位置が決まれば a・b・c・d・e・f・epsg の f64 × 7、経緯度 u8、点で数える u8、名前の UTF-8 のバイト数 u32 と中身
+fn from_tags(tags: &[(u16, Val)]) -> Option<Vec<u8>> {
     let find = |t: u16| tags.iter().find(|(x, _)| *x == t).map(|(_, v)| v);
     let num = |t: u16| match find(t) { Some(Val::Nums(v)) => Some(v), _ => None };
     let mut keys: Vec<(f64, Key)> = Vec::new();   // Map (番号の数 → 値)。番号は SameValueZero で比べる
@@ -347,8 +324,8 @@ pub unsafe extern "C" fn geo_tiff_info(p: *const u8, n: usize) -> u32 {
         let (i, j, x, y) = (ti[0], ti[1], ti[3], ti[4]);
         aff = Some([sc[0], 0.0, x - (i + sh) * sc[0], 0.0, -sc[1], y + (j + sh) * sc[1]]);
     }
-    let a = match aff { Some(a) => a, None => return 1 };
-    if !a.iter().all(|x| x.is_finite()) || a[0] * a[4] - a[1] * a[3] == 0.0 { return 1; }
+    let a = aff?;
+    if !a.iter().all(|x| x.is_finite()) || a[0] * a[4] - a[1] * a[3] == 0.0 { return None; }
     let model = get(1024.0);
     let pcs = to_num(get(3072.0));
     let gcs = to_num(get(2048.0));
@@ -369,6 +346,5 @@ pub unsafe extern "C" fn geo_tiff_info(p: *const u8, n: usize) -> u32 {
     o.push(pixel_is_point as u8);
     put_u32(&mut o, cit.len() as u32);
     o.extend_from_slice(&cit);
-    set_result(o);
-    0
+    Some(o)
 }
