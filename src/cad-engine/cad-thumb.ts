@@ -5,36 +5,32 @@
 //   DXF: 最後の方の THUMBNAILIMAGE の節。90 が大きさ、310 が中身 (文字の DXF は 16 進、2 進の DXF はそのままのバイト)。中身は DIB。
 //   PC の見本では DWG 661 個のうち 657 個、DXF 1,349 個のうち 922 個に入っていた (作者が挙げた caddiary.com の記事 2 本が発端)。
 //   本体を読まずに済むよう、ほかの分野を import しない小さなファイルにした
+// 【変更 0.9801】読み (DWG の置き場・DXF の節・PNG の頭の確かめ・DIB を RGBA に・一覧の白い地に合わせる所) は rust/kernels の
+//   cad_thumb.rs に移した (作者の依頼「残りの小さな処理を Rust/WASM に移す」の 1、2026-12-19)。0.9731 までの TypeScript をそのまま写し、
+//   結果は 1 ビットも同じ (試験 tests/unit/wasm-kernels-9801.test.ts が、凍結した tests/unit/ref/cad-thumb-ts.ts と比べる)。
+//   ここに残したのは、ファイルから範囲を読む所 (Blob の slice) と、部品との受け渡しだけ。PNG を画素にするのはブラウザ (decodePng)
 import { dczThumbnail } from './dcz-thumb';
+import { kernelsF64, takeResult, withKernels } from '../common/kernels';
 
 export interface ThumbRgba { width: number; height: number; rgba: Uint8ClampedArray<ArrayBuffer> }
 /** 取り出した画像。PNG はこのファイルでは画素にしない (ブラウザで画素にする。decodePng を渡す) */
 export type CadThumbRaw = { kind: 'dib'; bytes: Uint8Array } | { kind: 'png'; bytes: Uint8Array };
 
-const SENTINEL = [0x1F, 0x25, 0x6D, 0x07, 0xD4, 0x36, 0x28, 0x28, 0x9D, 0x57, 0xCA, 0x3F, 0x9D, 0x44, 0x10, 0x2B];
-/** 画像 1 つの大きさの上限 (見本の最大は 8 ビットの 852×448 で約 0.4 MB) */
-const THUMB_MAX_BYTES = 8 << 20;
-
 /** DWG の先頭 (17 バイト以上) から、画像の置き場の位置。R13 より前・DWG でなければ null */
 export function dwgThumbAddress(head: Uint8Array): number | null {
-  if (head.length < 17) return null;
-  const ver = String.fromCharCode(...head.subarray(0, 6));
-  if (!/^AC10\d\d$/.test(ver) || ver < 'AC1012') return null;
-  const a = new DataView(head.buffer, head.byteOffset, head.byteLength).getUint32(13, true);
-  return a >= 17 ? a : null;
+  const a = withKernels((k, put) => { const p = put(head); return k.cad_dwg_addr(p.ptr, p.len); });
+  return a < 0 ? null : a;
 }
 
 /** 置き場 (位置 addr から読んだ dir) の並びから、使う画像の範囲。PNG を先に、次に BMP (WMF は使わない)。無ければ null */
 export function dwgThumbPick(dir: Uint8Array, fileSize: number): { code: 2 | 6; start: number; size: number } | null {
-  if (dir.length < 21 || SENTINEL.some((b, i) => dir[i] !== b)) return null;
-  const n = dir[20], dv = new DataView(dir.buffer, dir.byteOffset, dir.byteLength);
-  let best: { code: 2 | 6; start: number; size: number } | null = null;
-  for (let i = 0; i < n && 21 + 9 * i + 9 <= dir.length; i++) {
-    const p = 21 + 9 * i, code = dir[p], start = dv.getUint32(p + 1, true), size = dv.getUint32(p + 5, true);
-    if ((code !== 2 && code !== 6) || size < 8 || size > THUMB_MAX_BYTES || start + size > fileSize) continue;
-    if (!best || (code === 6 && best.code !== 6)) best = { code, start, size };
-  }
-  return best;
+  return withKernels((k, put) => {
+    const p = put(dir), code = k.cad_dwg_pick(p.ptr, p.len, fileSize);
+    if (!code) return null;
+    const f = kernelsF64(k), r = { code: code as 2 | 6, start: f[0], size: f[1] };
+    k.f64_free();
+    return r;
+  });
 }
 
 /** 読み取りの口 (Blob の slice など)。start から end の手前まで */
@@ -47,19 +43,8 @@ export async function readDwgThumb(read: ReadRange, fileSize: number): Promise<C
   const pick = dwgThumbPick(await read(addr, Math.min(fileSize, addr + 21 + 9 * 255)), fileSize);
   if (!pick) return null;
   const bytes = await read(pick.start, pick.start + pick.size);
-  if (pick.code === 6) return isPng(bytes) ? { kind: 'png', bytes } : null;
+  if (pick.code === 6) return withKernels((k, put) => { const p = put(bytes); return k.cad_png_ok(p.ptr, p.len); }) ? { kind: 'png', bytes } : null;
   return { kind: 'dib', bytes };
-}
-
-/** 画像の幅・高さの上限 (DIB と同じ) */
-const THUMB_MAX_SIDE = 4096;
-/** PNG で、幅・高さ (頭の IHDR) が 1〜THUMB_MAX_SIDE のもの。【変更 0.4461】大きさも見る (69 回目のレビュー R2): 壊れた・細工した図面の
- *  8 MB までの PNG が 3 万 × 3 万などと書いていると、ブラウザーが画素にするとき数 GB を取ろうとしてタブごと落ちうる */
-function isPng(b: Uint8Array) {
-  if (b.length <= 24 || b[0] !== 0x89 || b[1] !== 0x50 || b[2] !== 0x4E || b[3] !== 0x47) return false;
-  if (b[12] !== 0x49 || b[13] !== 0x48 || b[14] !== 0x44 || b[15] !== 0x52) return false;   // IHDR
-  const dv = new DataView(b.buffer, b.byteOffset, b.byteLength), w = dv.getUint32(16), h = dv.getUint32(20);
-  return w >= 1 && w <= THUMB_MAX_SIDE && h >= 1 && h <= THUMB_MAX_SIDE;
 }
 
 /** 2 進の DXF の印 */
@@ -67,51 +52,10 @@ const BIN_DXF = 'AutoCAD Binary DXF\r\n\x1a\0';
 
 /** DXF の最後の方 (tail) から THUMBNAILIMAGE の節の中身。文字の DXF と 2 進の DXF (R13 以降、群コード 2 バイト) を読む。無ければ null */
 export function dxfThumbFromTail(tail: Uint8Array, binary: boolean): CadThumbRaw | null {
-  const key = [...'THUMBNAILIMAGE'].map(c => c.charCodeAt(0));
-  let at = -1;
-  for (let i = tail.length - key.length; i >= 0; i--) {   // 後ろから探す (節は終わりの方にある)
-    if (tail[i] !== 0x54) continue;
-    let ok = true;
-    for (let k = 1; k < key.length; k++) if (tail[i + k] !== key[k]) { ok = false; break; }
-    if (!ok) continue;
-    const after = tail[i + key.length];
-    if (binary ? after === 0 : (after === 0x0D || after === 0x0A)) { at = i + key.length; break; }
-  }
-  if (at < 0) return null;
-  let out: Uint8Array;
-  if (binary) {
-    const dv = new DataView(tail.buffer, tail.byteOffset, tail.byteLength), parts: Uint8Array[] = [];
-    let p = at + 1, total = 0;
-    while (p + 2 <= tail.length) {
-      const code = dv.getUint16(p, true); p += 2;
-      if (code === 0) break;   // ENDSEC
-      if (code === 90) { p += 4; continue; }
-      if (code !== 310 || p >= tail.length) return null;
-      const n = tail[p]; p += 1;
-      if (p + n > tail.length) return null;
-      parts.push(tail.subarray(p, p + n)); total += n; p += n;
-      if (total > THUMB_MAX_BYTES) return null;
-    }
-    out = new Uint8Array(total);
-    let o = 0;
-    for (const s of parts) { out.set(s, o); o += s.length; }
-  } else {
-    // 群コードと値の行が交互に並ぶ。310 の値 (16 進) をつなぐ。0 (ENDSEC) で終わり
-    const text = new TextDecoder('latin1').decode(tail.subarray(at)), lines = text.split(/\r?\n/);
-    let hex = '';
-    for (let i = 1; i + 1 < lines.length; i += 2) {
-      const code = lines[i].trim(), v = lines[i + 1].trim();
-      if (code === '0') break;
-      if (code === '310') { hex += v; if (hex.length > 2 * THUMB_MAX_BYTES) return null; }
-    }
-    if (!hex || hex.length % 2 || /[^0-9A-Fa-f]/.test(hex)) return null;
-    out = new Uint8Array(hex.length / 2);
-    for (let k = 0; k < out.length; k++) out[k] = parseInt(hex.slice(2 * k, 2 * k + 2), 16);
-  }
-  if (out.length < 40) return null;
-  if (isPng(out)) return { kind: 'png', bytes: out };
-  if (out[0] === 0x89 && out[1] === 0x50) return null;   // 【追加 0.4461】大きすぎる・頭の壊れた PNG (DIB として読まない)
-  return { kind: 'dib', bytes: out[0] === 0x42 && out[1] === 0x4D ? out.subarray(14) : out };   // BMP の頭 (BM) があれば外す
+  return withKernels((k, put) => {
+    const p = put(tail), kind = k.cad_dxf_tail(p.ptr, p.len, binary ? 1 : 0);
+    return kind === 0 ? null : { kind: kind === 2 ? 'png' : 'dib', bytes: takeResult(k) };
+  });
 }
 
 /** DXF の最後の方を読む大きさ (画像 1 MB = 16 進で 2 MB と行の区切りまで入る) */
@@ -127,69 +71,26 @@ export async function readDxfThumb(read: ReadRange, fileSize: number): Promise<C
 
 /** DIB (BITMAPINFOHEADER 以降、ファイルの頭なし) を上から下の RGBA に。1・4・8・24・32 ビットの無圧縮と、32 ビットの BI_BITFIELDS だけ。読めなければ null */
 export function dibToRgba(b: Uint8Array): ThumbRgba | null {
-  if (b.length < 40) return null;
-  const dv = new DataView(b.buffer, b.byteOffset, b.byteLength), hs = dv.getUint32(0, true);
-  if (hs < 40 || hs > 256 || hs > b.length) return null;
-  const w = dv.getInt32(4, true), h0 = dv.getInt32(8, true), bpp = dv.getUint16(14, true), comp = dv.getUint32(16, true), h = Math.abs(h0);
-  if (w < 1 || w > THUMB_MAX_SIDE || h < 1 || h > THUMB_MAX_SIDE || (comp !== 0 && !(comp === 3 && bpp === 32))) return null;
-  if (![1, 4, 8, 24, 32].includes(bpp)) return null;
-  // 【変更 0.4461】(69 回目のレビュー R3) 色の表と画素の位置を BMP の決まりどおりに:
-  //   ・BI_BITFIELDS の 3 つの色の印は、頭が 40 バイトならその直後 (12 バイト)、V4・V5 (108・124 バイト) なら頭の中。0.4460 までは
-  //     どちらも頭の後ろに 12 バイトあるとみなし、V4・V5 では画素が 3 画素ずれた (または読めなかった)。
-  //   ・24・32 ビットでも biClrUsed が 0 でなければ、その数の色の表が画素の前にある (0.4460 までは無いとみなした)。
-  //   ・BI_BITFIELDS は印どおりに色を取り出す (0.4460 までは B・G・R の順とみなした)
-  const used = dv.getUint32(32, true);
-  const nCol = bpp <= 8 ? (used > 0 && used <= 1 << bpp ? used : 1 << bpp) : (used <= 256 ? used : 0);
-  const bf = comp === 3, pal = hs + (bf && hs === 40 ? 12 : 0), pix = pal + nCol * 4, stride = ((w * bpp + 31) >> 5) * 4;
-  if (pix + stride * h > b.length) return null;
-  const mask = (m: number) => { const s = m ? 31 - Math.clz32(m & -m) : 0, n = m ? 32 - Math.clz32(m >>> s) : 0; return { m: m >>> 0, s, max: n ? 2 ** n - 1 : 0 }; };
-  const [mr, mg, mb] = bf ? [mask(dv.getUint32(40, true)), mask(dv.getUint32(44, true)), mask(dv.getUint32(48, true))] : [mask(0), mask(0), mask(0)];
-  const bgra = !bf || (mr.m === 0xFF0000 && mg.m === 0xFF00 && mb.m === 0xFF);
-  const ch = (v: number, k: { m: number; s: number; max: number }) => k.max ? Math.round((((v & k.m) >>> 0) >>> k.s) * 255 / k.max) : 0;
-  const rgba = new Uint8ClampedArray(w * h * 4);
-  for (let y = 0; y < h; y++) {
-    const row = pix + (h0 > 0 ? h - 1 - y : y) * stride;
-    for (let x = 0; x < w; x++) {
-      const o = (y * w + x) * 4;
-      if (bpp <= 8) {
-        const bit = x * bpp, v = (b[row + (bit >> 3)] >> (8 - bpp - (bit & 7))) & ((1 << bpp) - 1), c = pal + Math.min(v, nCol - 1) * 4;
-        rgba[o] = b[c + 2]; rgba[o + 1] = b[c + 1]; rgba[o + 2] = b[c];
-      } else if (bgra) {
-        const p = row + x * (bpp >> 3);
-        rgba[o] = b[p + 2]; rgba[o + 1] = b[p + 1]; rgba[o + 2] = b[p];
-      } else {
-        const v = dv.getUint32(row + x * 4, true);
-        rgba[o] = ch(v, mr); rgba[o + 1] = ch(v, mg); rgba[o + 2] = ch(v, mb);
-      }
-      rgba[o + 3] = 255;
-    }
-  }
-  return { width: w, height: h, rgba };
-}
-
-/** 地の色 (いちばん多い色) と、その色だけか */
-function background(t: ThumbRgba): { r: number; g: number; b: number; only: boolean } {
-  const n = t.width * t.height, count = new Map<number, number>(), d = t.rgba;
-  for (let i = 0; i < n; i++) { const c = (d[i * 4] << 16) | (d[i * 4 + 1] << 8) | d[i * 4 + 2]; count.set(c, (count.get(c) || 0) + 1); }
-  let bg = 0, most = -1;
-  for (const [c, k] of count) if (k > most) { most = k; bg = c; }
-  return { r: bg >> 16, g: (bg >> 8) & 255, b: bg & 255, only: count.size <= 1 };
+  return withKernels((k, put) => {
+    const p = put(b), r = k.cad_dib(p.ptr, p.len);
+    if (r < 0) throw new RangeError('Offset is outside the bounds of the DataView');   // 0.9731 までの DataView と同じ止まり方
+    if (r === 0) return null;
+    const f = kernelsF64(k), width = f[0], height = f[1];
+    k.f64_free();
+    const bytes = takeResult(k);
+    return { width, height, rgba: new Uint8ClampedArray(bytes.buffer as ArrayBuffer) };
+  });
 }
 
 /** 一覧の白い地に合わせる。地が暗い (AutoCAD 2013 以降の濃い灰色・黒) ときは地を白に、白に近い線を黒にする (色の付いた線はそのまま)。
- *  1 色だけの画像 (何も描かれていない) は null */
+ *  t の画素をその場で書き換えて t を返す。1 色だけの画像 (何も描かれていない) は null */
 export function cadThumbForList(t: ThumbRgba): ThumbRgba | null {
-  const bg = background(t);
-  if (bg.only) return null;
-  if (0.299 * bg.r + 0.587 * bg.g + 0.114 * bg.b >= 128) return t;
-  const d = t.rgba, n = t.width * t.height;
-  for (let i = 0; i < n; i++) {
-    const o = i * 4, r = d[o], g = d[o + 1], b = d[o + 2];
-    if (Math.abs(r - bg.r) + Math.abs(g - bg.g) + Math.abs(b - bg.b) <= 24) { d[o] = d[o + 1] = d[o + 2] = 255; continue; }
-    const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
-    if (mn >= 160 && mx - mn <= 40) { d[o] = d[o + 1] = d[o + 2] = 255 - mx; }   // 白・薄い灰色の線 (色 7 など) は黒・濃い灰色に
-  }
-  return t;
+  return withKernels((k, put) => {
+    const p = put(new Uint8Array(t.rgba.buffer, t.rgba.byteOffset, t.rgba.byteLength));
+    if (!k.cad_for_list(p.ptr, t.width * t.height)) return null;
+    t.rgba.set(new Uint8Array(k.memory.buffer, p.ptr, p.len));
+    return t;
+  });
 }
 
 /** 縮小画像を持ちうる図面か */

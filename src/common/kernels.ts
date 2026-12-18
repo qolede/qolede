@@ -293,6 +293,13 @@ export interface KernelsExports {
   grid_mesh_idx(): number;
   grid_mesh_free(): void;
   grid_ramp(t: number): void;
+  // 【追加 0.9801】DWG・DXF の埋め込み縮小画像 (cad_thumb.rs。呼ぶ所は cad-engine/cad-thumb.ts)
+  cad_dwg_addr(data: number, len: number): number;
+  cad_dwg_pick(data: number, len: number, fileSize: number): number;
+  cad_png_ok(data: number, len: number): number;
+  cad_dxf_tail(data: number, len: number, binary: number): number;
+  cad_dib(data: number, len: number): number;
+  cad_for_list(data: number, n: number): number;
 }
 
 let mod: WebAssembly.Module | null = null;
