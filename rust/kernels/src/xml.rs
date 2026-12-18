@@ -11,7 +11,6 @@ pub(crate) const XML_NS: &str = "http://www.w3.org/XML/1998/namespace";
 
 pub(crate) struct Attr { pub qname: Vec<u16>, pub local: Vec<u16>, pub ns: Option<usize>, pub value: Vec<u16> }
 pub(crate) enum Child { E(usize), T(Vec<u16>), C(Vec<u16>) }   // 要素・文字・CDATA
-#[allow(dead_code)]   // ns は今は xmlss で使わない (docx・ODF の読みで使う)
 pub(crate) struct Elem { pub qname: Vec<u16>, pub local: Vec<u16>, pub ns: Option<usize>, pub attrs: Vec<Attr>, pub kids: Vec<Child> }
 pub(crate) struct Doc { pub els: Vec<Elem>, pub root: Option<usize>, pub broken: bool, pub nss: Vec<Vec<u16>> }
 
@@ -47,7 +46,7 @@ impl Ps<'_> {
         let ok = |x: &[u16]| !x.is_empty() && name_start(x[0]) && x[1..].iter().all(|&c| name_char(c));
         match (parts.next(), parts.next(), parts.next()) {
             (Some(x), None, _) if ok(x) => {}
-            (Some(x), Some(y), None) if ok(x) && ok(y) => {}
+            (Some(x), Some(y), None) if ok(x) && !y.is_empty() && y.iter().all(|&c| name_char(c)) => {}   // ブラウザーはコロンの後ろの 1 字目に数字なども通す
             _ => return Err(Bad),
         }
         Ok(n.to_vec())
@@ -133,7 +132,7 @@ fn xml_decl(ps: &mut Ps) -> Result<(), Bad> {
         ps.p += 1;
         let ok = match which {
             0 => v.len() > 2 && eq(&v[..2], "1.") && v[2..].iter().all(|c| (0x30..=0x39).contains(c)),
-            1 => !v.is_empty() && v[0] < 0x80 && (v[0] as u8).is_ascii_alphabetic() && v.iter().all(|&c| c < 0x80 && ((c as u8).is_ascii_alphanumeric() || matches!(c, 0x2E | 0x5F | 0x2D))),
+            1 => !v.contains(&0x3C) && !v.contains(&0x26),   // ブラウザーは文字で受けるので符号の名前は見ない (< と & だけは誤り)
             _ => eq(v, "yes") || eq(v, "no"),
         };
         if !ok { return Err(Bad); }
@@ -302,6 +301,8 @@ fn run(ps: &mut Ps, d: &mut Doc) -> Result<(), Bad> {
             let ans = if eq(&an, "xmlns") { Some(xmlns_ns) } else if ap.is_empty() { None } else { match lookup(&scope, &ap) { Ok(x) => x, Err(()) => { bad_ns = true; None } } };
             attrs.push(Attr { qname: an, local: if ap.is_empty() || ans.is_some() { al } else { al }, ns: ans, value: v });
         }
+        // 名前空間の付いた属性は、接頭辞が違っても名前空間と局所名が同じなら重なり
+        for (k, a) in attrs.iter().enumerate() { if a.ns.is_some() && attrs[..k].iter().any(|b| b.ns == a.ns && b.local == a.local) { return Err(Bad); } }
         if bad_ns { return Err(Bad); }   // 宣言の無い接頭辞・空の xmlns:p (ブラウザーはこの要素を入れずに止まる)
         d.els.push(Elem { qname, local, ns, attrs, kids: Vec::new() });
         let id = d.els.len() - 1;
