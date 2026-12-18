@@ -2,6 +2,7 @@ import { DOC_TABLE_CELLS, METAFILE_WMF_WRAP_BYTES } from '../common/limits';
 import { OfficeError, TABLE_CELLS_MSG, fontStack, imagePlaceholder, mediaFromBytes, toHex } from './prelude';
 import { htmlEl } from '../common/html';
 import { ignored } from '../common/ignore';   // 【追加 0.3528】   // 【変更 0.1674】0.1673 までは office-core/prelude
+import { takeResult, withKernels } from '../common/kernels';   // 【追加 0.9087】本文の並びと書式の表は rust/kernels/src/doc.rs
 import { UTF16 } from './xls';
 import { TWIPS_PER_PT, twPx } from './units';
 import { dibToBmp } from './dib';
@@ -156,6 +157,31 @@ export function word6Codepage(lid: number, charsets: number[]): number {
 }
 
 // Word 97-2003 (と 6.0・95) の文書を読む: FIB → 文字の位置の表 → 段落・文字の書式 → 表・節・脚注・図を段落の並び (DocModel) にする
+// 【追加 0.9087】本文の並び (ピース表)・本文の文字・書式の表 (FKP) を rust/kernels/src/doc.rs で読む。
+// 表の外を読もうとしたら、0.9086 までの DataView と同じく RangeError
+export function docLayout(wd: Uint8Array, tbl: Uint8Array, w6: boolean, ext6: boolean, complex: boolean, fcMin: number, fcMac: number,
+  clx: { fc: number; lcb: number }, chp: { fc: number; lcb: number }, pap: { fc: number; lcb: number }, extText: (u8: Uint8Array) => string) {
+  return withKernels((k, put) => {
+    const w = put(wd), t = w6 ? w : put(tbl);
+    const mode = (w6 ? 1 : 0) | (ext6 ? 2 : 0) | (w6 && !complex ? 4 : 0);
+    const rc = k.doc_layout(w.ptr, w.len, t.ptr, w6 ? 0 : t.len, mode, clx.fc, clx.lcb, fcMin, fcMac, chp.fc, chp.lcb, pap.fc, pap.lcb);
+    if (rc === 1) throw new OfficeError('Word 文書の本文の位置を読めませんでした。');
+    if (rc !== 0) throw new RangeError('Word 文書の表の外を読もうとしました');
+    const raw = takeResult(k);
+    const v = new Float64Array(k.memory.buffer, k.f64_ptr() >>> 0, k.f64_len() >>> 0).slice();
+    k.f64_free();
+    const pieces: DocPiece[] = [];
+    let i = 3;
+    for (let n = 0; n < v[0]; n++, i += 4) pieces.push({ cs: v[i], ce: v[i + 1], fc: v[i + 2], comp: v[i + 3] === 1 });
+    const runs = (cnt: number) => { const out: DocFkpRun[] = []; for (let n = 0; n < cnt; n++, i += 5) out.push({ f0: v[i], f1: v[i + 1], s: v[i + 2], e: v[i + 3], istd: v[i + 4] }); return out; };
+    const chpx = runs(v[1]), papx = runs(v[2]);
+    // 本文の文字は Rust が UTF-16 にしてある (対にならないサロゲートは U+FFFD にしてあるので、TextDecoder で読んでも変わらない)。
+    // 日本語版などの Word 95 の 2 バイトの単位は、ピースごとに区切らずに読む (1 単位 = 1 字なので区切っても同じ)
+    const allText = ext6 ? extText(raw) : UTF16.decode(raw);
+    return { pieces, allText, chpx, papx };
+  });
+}
+
 export function readDoc(cfb0: Cfb, password?: string): DocModel {   // 【変更 0.8512】password: 暗号化された文書を解くパスワード
   let cfb = cfb0;
   let wd = cfb.stream('WordDocument');
@@ -223,45 +249,10 @@ export function readDoc(cfb0: Cfb, password?: string): DocModel {   // 【変更
     return out;
   };
 
-  // ---- ピース表 ----
-  const clx = pair(33);
-  const pieces: DocPiece[] = [];
-  let p = clx.fc;
-  const clxEnd = clx.fc + clx.lcb;
-  // 【追加 0.1084】Word 6.0 / 95 で「複雑な保存」でないものは、本文が fcMin〜fcMac に 1 バイトずつ並ぶ (ピース表は使わない)
-  if (w6 && !(flags & 0x0004)) {
-    const fcMin = dv.getUint32(0x18, true), fcMac = dv.getUint32(0x1C, true);
-    if (fcMac > fcMin && fcMac <= wd.length) pieces.push({ cs: 0, ce: ext6 ? (fcMac - fcMin) >> 1 : fcMac - fcMin, fc: fcMin, comp: !ext6 });
-    p = clxEnd;
-  }
-  while (p < clxEnd) {
-    const t = tbl[p];
-    if (t === 1) { p += 3 + tdv.getUint16(p + 1, true); continue; }
-    if (t !== 2) break;
-    const lcb = tdv.getUint32(p + 1, true);
-    p += 5;
-    const n = Math.floor((lcb - 4) / 12);
-    for (let i = 0; i < n; i++) {
-      const cs = tdv.getUint32(p + i * 4, true), ce = tdv.getUint32(p + (i + 1) * 4, true);
-      const raw = tdv.getUint32(p + (n + 1) * 4 + i * 8 + 2, true);
-      const comp = w6 ? !ext6 : !!(raw & 0x40000000);   // 【変更 0.1084】Word 6.0 / 95 は 1 バイトの文字 (位置はそのまま)
-      pieces.push({ cs, ce, fc: w6 ? raw : comp ? (raw & 0x3FFFFFFF) / 2 : raw, comp });
-    }
-    break;
-  }
-  if (!pieces.length) throw new OfficeError('Word 文書の本文の位置を読めませんでした。');
-  const dec1252 = new TextDecoder('windows-1252');
-  const textParts = [];
-  // 【修正 0.185】文字数の合計を本文の大きさで抑える。0.184 はピースの数と長さを
-  // そのまま信じたので、細工した文書では何百 GB 分の文字列を作ろうとして落ちた。
-  let textTotal = 0;
-  for (const pc of pieces) {
-    const n = Math.max(0, Math.min(pc.ce - pc.cs, wd.length - textTotal));
-    textTotal += n;
-    // 【変更 0.1084】Word 6.0 / 95 は、ここではバイトをそのまま文字にしておき (制御文字の位置を変えないため)、段落にしてからコードページで読む
-    textParts.push(ext6 ? extText(wd.subarray(pc.fc, pc.fc + n * 2)) : w6 ? byteText(wd.subarray(pc.fc, pc.fc + n)) : pc.comp ? dec1252.decode(wd.subarray(pc.fc, pc.fc + n)) : UTF16.decode(wd.subarray(pc.fc, pc.fc + n * 2)));
-  }
-  const allText = textParts.join('');
+  // ---- ピース表・本文・FKP (書式の表) ----
+  // 【変更 0.9087】読むのは rust/kernels/src/doc.rs の doc_layout (0.9086 までの TypeScript は tests/unit/ref/doc-layout-ts.ts)。
+  // 日本語版などの Word 95 の 2 バイトの単位 (fExtChar) だけは、ここでコードページで読む (extText)
+  const { pieces, allText, chpx, papx } = docLayout(wd, tbl, w6, ext6, !!(flags & 0x0004), w6 ? dv.getUint32(0x18, true) : 0, w6 ? dv.getUint32(0x1C, true) : 0, pair(33), pair(12), pair(13), extText);
   const pieceAt = (cp: number) => {
     let lo = 0, hi = pieces.length - 1;
     while (lo < hi) { const m = (lo + hi + 1) >> 1; if (pieces[m].cs <= cp) lo = m; else hi = m - 1; }
@@ -269,49 +260,6 @@ export function readDoc(cfb0: Cfb, password?: string): DocModel {   // 【変更
   };
   // 文字位置 (CP) からファイルの位置 (FC) を出す。圧縮した断片は 1 字 1 バイト、そうでなければ 2 バイト
   const fcOf = (cp: number) => { const pc = pieceAt(cp); return pc.fc + (cp - pc.cs) * (pc.comp ? 1 : 2); };
-
-  // ---- FKP (書式の表) ----
-  const readBte = (pr: { fc: number; lcb: number }, isPap: boolean) => {
-    const runs: DocFkpRun[] = [];
-    if (!pr.lcb) return runs;
-    // 【変更 0.1084】Word 6.0 / 95 はページの番号が 2 バイト、段落の FKP の BX が 7 バイト
-    const n = Math.floor((pr.lcb - 4) / (w6 ? 6 : 8));
-    for (let i = 0; i < n; i++) {
-      const pn = w6 ? tdv.getUint16(pr.fc + (n + 1) * 4 + i * 2, true) : tdv.getUint32(pr.fc + (n + 1) * 4 + i * 4, true) & 0x3FFFFF;
-      const base = pn * 512;
-      if (base + 512 > wd.length) continue;
-      const crun = wd[base + 511];
-      for (let k = 0; k < crun; k++) {
-        const f0 = dv.getUint32(base + k * 4, true), f1 = dv.getUint32(base + (k + 1) * 4, true);
-        let b, s = 0, e = 0, istd = 0;
-        if (isPap) {
-          b = wd[base + (crun + 1) * 4 + k * (w6 ? 7 : 13)] * 2;
-          if (b && w6) {
-            // 【修正 0.3522】Word 6.0 / 95 の段落のスタイルの番号も 2 バイト (1 バイトなのは Word 2.0。LibreOffice の WW8Fkp と同じ)。
-            // 0.3521 までは 1 バイトと読み、上のバイト (0) を書式の指定の番号と取り違えてそこで読むのをやめ、段落の書式
-            // (揃え・字下げ・表の行の印・表の行の書式など) をすべて落としていた
-            const cb = wd[base + b] * 2;
-            const q = base + b + 1;
-            istd = dv.getUint16(q, true);
-            s = q + 2; e = Math.min(base + 511, q + cb);
-          } else if (b) {
-            let cb = wd[base + b];
-            let q = base + b + 1;
-            if (cb === 0) { cb = wd[q] * 2; q += 1; } else cb = cb * 2 - 1;
-            istd = dv.getUint16(q, true);
-            s = q + 2; e = q + cb;
-          }
-        } else {
-          b = wd[base + (crun + 1) * 4 + k] * 2;
-          if (b) { const cb = wd[base + b]; s = base + b + 1; e = s + cb; }
-        }
-        runs.push({ f0, f1, s, e, istd });
-      }
-    }
-    runs.sort((a, b) => a.f0 - b.f0);
-    return runs;
-  };
-  const chpx = readBte(pair(12), false), papx = readBte(pair(13), true);
   const runAt = (runs: DocFkpRun[], fc: number) => {
     let lo = 0, hi = runs.length - 1;
     while (lo <= hi) {
