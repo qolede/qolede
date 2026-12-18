@@ -12,8 +12,7 @@ use crate::{bytes, set_result};
 const W6: u32 = 1;     // Word 6.0 / 95
 const EXT6: u32 = 2;   // Word 95 の 2 バイトの単位 (fExtChar)
 const SIMPLE6: u32 = 4;   // Word 6.0 / 95 の「複雑な保存」でないもの (本文は fcMin〜fcMac)
-const WITH_OPS: u32 = 16;   // 【追加 0.9831】書式の表の書式の指定も指図にして続けて返す (doc_sprm.rs)
-const CJK95: u32 = 32;   // 【追加 0.9831】日本語・韓国語・中国語の Word 95 (書式の指定の番号が少し違う)
+// 【変更 0.9835】0.9831〜0.9834 の 16 (書式の表の書式の指定も指図にして返す)・32 はやめた (書式を当てるのは doc_fmt.rs)
 
 struct Oob;
 type R<T> = Result<T, Oob>;
@@ -178,20 +177,6 @@ pub unsafe extern "C" fn doc_layout(wd_ptr: *const u8, wd_len: usize, tbl_ptr: *
     out.extend_from_slice(&[ps.len() as f64, chp.len() as f64, pap.len() as f64]);
     for p in &ps { out.extend_from_slice(&[p.cs, p.ce, p.fc, p.comp as u8 as f64]); }
     for r in chp.iter().chain(pap.iter()) { out.extend_from_slice(&[r.f0, r.f1, r.s, r.e, r.istd]); }
-    // 【追加 0.9831】続けて、書式の表 (文字・段落の順) の書式の指定 (s < e のもの。同じ s・e は始めの 1 度だけ) を指図にしたもの ([数, 指図 × 4 …] を順に)。
-    // JS が 1 つずつ doc_sprm_ops を呼ぶのと同じ結果 (位置はファイルの長さで抑える)
-    if mode & WITH_OPS != 0 {
-        let sm = (if w6 { 1 } else { 0 }) | (if mode & CJK95 != 0 { 2 } else { 0 });
-        let mut seen = std::collections::HashSet::new();   // 同じ所 (s, e) は始めの 1 度だけ (JS も同じ順で見分ける)
-        for r in chp.iter().chain(pap.iter()) {
-            if r.e > r.s && seen.insert((r.s.to_bits(), r.e.to_bits())) {
-                let l = wd.len() as f64;
-                let lo = r.s.clamp(0.0, l).floor() as usize;
-                let hi = (r.e.clamp(0.0, l).floor() as usize).max(lo);
-                crate::doc_sprm::ops_into(wd, lo, hi, sm, 0.0, &mut out);
-            }
-        }
-    }
     *std::ptr::addr_of_mut!(crate::OUT_F64) = out;
     set_result(text.iter().flat_map(|c| c.to_le_bytes()).collect());
     0
