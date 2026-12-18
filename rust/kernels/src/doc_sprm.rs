@@ -256,3 +256,126 @@ pub unsafe extern "C" fn doc_sprm_ops(ptr: *const u8, len: usize, mode: u32, bas
     out[0] = n as f64;
     0
 }
+
+// 【追加 0.9829】表の行の書式: 列の境目・セルの結合と罫線 (sprmTDefTable。Word 6.0 / 95 は 190)・塗り (Shd・Shd80)・表全体の罫線
+// (Brc・Brc80 × 6)・セルの範囲の罫線 (sprmTSetBrc)。0.9828 までは doc.ts の readTap (tests/unit/ref/doc-ts.ts) で、読み方は同じ。
+// 入力: prm = [base, w6, tdef の始め・終わり, shd, shd80, tbrc, tbrc80 (無いものは NaN), セルの範囲の罫線の数, (始め, 終わり, 罫線の大きさ 8 か 4) …]、
+//   data = WordDocument の base からの切れ端 (範囲のすべてと、列の境目の表 (tdef の始め + 513 まで) を含む。ファイルの終わりで切れる)。
+// 出力: OUT_F64 = [左端 (読めなければ NaN), セルの数, 表全体の罫線があるか, 罫線 × 6, セル × (幅, 結合, 先頭, 縦の結合, 縦の結合の始め,
+//   縦の揃え, 縦書き, 罫線があるか, 罫線 × 4 (上・左・下・右), 塗りの種類 (0 なし・1 RGB・2 16 色の表の番号), 塗りの値)]。
+//   罫線は 5 個 (0 = 無い (null)・1 = 色の欄なし・2 = 色は自動 (null)・3 = 色あり, 太さ, 種類, 色の番号, 色 r | g << 8 | b << 16)。
+// 戻り値: 0、-1 = 列の境目がファイルの外 (TypeScript では DataView の RangeError)。
+type Brc = [f64; 5];
+const NO_BRC: Brc = [0.0, 0.0, 0.0, 0.0, 0.0];
+
+#[no_mangle]
+pub unsafe extern "C" fn doc_tap(prm: *const f64, nprm: usize, data: *const u8, len: usize) -> i32 {
+    let p = std::slice::from_raw_parts(prm, nprm);
+    let d = bytes(data, len);
+    let base = p[0];
+    let w6 = p[1] != 0.0;
+    // ファイルの位置 → 切れ端の中 (外は None)
+    let at = |pos: f64| -> Option<usize> { let i = pos - base; if i >= 0.0 && i < len as f64 { Some(i as usize) } else { None } };
+    let byte = |pos: f64| at(pos).map(|i| d[i] as f64);
+    let u16v = |pos: f64| match (at(pos), at(pos + 1.0)) { (Some(i), Some(_)) => Some(u16::from_le_bytes([d[i], d[i + 1]]) as f64), _ => None };
+    let i16v = |pos: f64| match (at(pos), at(pos + 1.0)) { (Some(i), Some(_)) => Some(i16::from_le_bytes([d[i], d[i + 1]]) as f64), _ => None };
+    let b0 = |pos: f64| byte(pos).unwrap_or(f64::NAN);
+    let brc80 = |o: f64| -> Brc { [1.0, b0(o), b0(o + 1.0), b0(o + 2.0), 0.0] };
+    let brc8 = |o: f64| -> Brc {
+        if b0(o + 3.0) == 255.0 { [2.0, b0(o + 4.0), b0(o + 5.0), 0.0, 0.0] }
+        else { [3.0, b0(o + 4.0), b0(o + 5.0), 0.0, b0(o) + b0(o + 1.0) * 256.0 + b0(o + 2.0) * 65536.0] }
+    };
+    // Word 6.0 / 95 の罫線 2 バイト (doc.ts の brcWord6 と同じ)
+    let brc6 = |o: f64| -> Brc {
+        let v = u16v(o).unwrap_or(0.0) as u32;
+        let (mut w, mut ty) = (v & 7, (v >> 3) & 3);
+        if w > 5 { ty = w; w = 1; }
+        [1.0, (w * 6) as f64, ty as f64, ((v >> 6) & 0x1F) as f64, 0.0]
+    };
+    let (ts, te) = (p[2], p[3]);
+    // 列の境目
+    let mut x: Vec<f64> = Vec::new();
+    let n = byte(ts);
+    if let Some(n) = n {
+        for i in 0..=(n as usize) {
+            match i16v(ts + 1.0 + i as f64 * 2.0) { Some(v) => x.push(v), None => return -1 }
+        }
+    }
+    struct Cell { f: [f64; 7], brc: Option<[Brc; 4]>, shd: (f64, f64) }
+    let mut cells: Vec<Cell> = Vec::new();
+    if let Some(n) = n {
+        let tc_base = ts + 1.0 + (n + 1.0) * 2.0;
+        let tc_size = if w6 { 10.0 } else { 20.0 };
+        for i in 0..(n as usize) {
+            let o = tc_base + i as f64 * tc_size;
+            let ok = o + tc_size <= te;
+            let f = if ok { u16v(o).unwrap_or(0.0) as u32 } else { 0 };
+            let w = x[i + 1] - x[i];
+            cells.push(if w6 {
+                Cell { f: [w, (f & 2 != 0) as u8 as f64, (f & 1 != 0) as u8 as f64, 0.0, 0.0, 0.0, 0.0],
+                    brc: if ok { Some([brc6(o + 2.0), brc6(o + 4.0), brc6(o + 6.0), brc6(o + 8.0)]) } else { None }, shd: (0.0, 0.0) }
+            } else {
+                Cell { f: [w, (f & 2 != 0) as u8 as f64, (f & 1 != 0) as u8 as f64, (f & 0x20 != 0) as u8 as f64, (f & 0x40 != 0) as u8 as f64,
+                    ((f >> 7) & 3) as f64, (f & 4 != 0) as u8 as f64],
+                    brc: if ok { Some([brc80(o + 4.0), brc80(o + 8.0), brc80(o + 12.0), brc80(o + 16.0)]) } else { None }, shd: (0.0, 0.0) }
+            });
+        }
+    }
+    // 塗り (Shd: 前景 4 + 背景 4 + 模様 2 バイト。Shd80: 2 バイト)
+    let (ss, se, s8s, s8e) = (p[4], p[5], p[6], p[7]);
+    if !ss.is_nan() {
+        let (mut i, mut o) = (0usize, ss);
+        while o + 10.0 <= se && i < cells.len() {
+            let z = |k: f64| b0(o + k);
+            if z(7.0) != 255.0 && !(z(4.0) == 0.0 && z(5.0) == 0.0 && z(6.0) == 0.0 && z(7.0) == 0.0 && u16v(o + 8.0) == Some(0.0)) {
+                cells[i].shd = (1.0, z(4.0) + z(5.0) * 256.0 + z(6.0) * 65536.0);
+            }
+            i += 1; o += 10.0;
+        }
+    } else if !s8s.is_nan() {
+        let (mut i, mut o) = (0usize, s8s);
+        while o + 2.0 <= s8e && i < cells.len() {
+            let v = u16v(o).unwrap_or(0.0) as u32;
+            let back = (v >> 5) & 0x1F;
+            // 16 色の表の 1〜16 が色 (0 は自動)
+            if (1..=16).contains(&back) && (v >> 10) & 0x3F != 0 { cells[i].shd = (2.0, back as f64); }
+            i += 1; o += 2.0;
+        }
+    }
+    // 表全体の罫線 (上・左・下・右・内の横・内の縦)
+    let six = |s: f64, e: f64, size: f64, eight: bool| -> Option<[Brc; 6]> {
+        if s.is_nan() || e - s < size * 6.0 { return None; }
+        let mut b = [NO_BRC; 6];
+        for (i, x) in b.iter_mut().enumerate() { let o = s + i as f64 * size; *x = if eight { brc8(o) } else { brc80(o) }; }
+        Some(b)
+    };
+    let tb = six(p[8], p[9], 8.0, true).or_else(|| six(p[10], p[11], 4.0, false));
+    // セルの範囲の罫線 (始めのセル・終わりのセル (含まない)・当てる辺の印 (上 1・左 2・下 4・右 8)・罫線)
+    let nset = p[12] as usize;
+    for k in 0..nset {
+        let (a, e, size) = (p[13 + k * 3], p[14 + k * 3], p[15 + k * 3]);
+        if e - a < 3.0 + size { continue; }
+        let (first, bits) = (b0(a), b0(a + 2.0) as u32);
+        let lim = b0(a + 1.0).min(cells.len() as f64);
+        let b = if size == 8.0 { brc8(a + 3.0) } else { brc80(a + 3.0) };
+        let mut i = first;
+        while i < lim {
+            let c = &mut cells[i as usize];
+            let cur = c.brc.unwrap_or([NO_BRC; 4]);
+            c.brc = Some([if bits & 1 != 0 { b } else { cur[0] }, if bits & 2 != 0 { b } else { cur[1] },
+                if bits & 4 != 0 { b } else { cur[2] }, if bits & 8 != 0 { b } else { cur[3] }]);
+            i += 1.0;
+        }
+    }
+    let out = &mut *std::ptr::addr_of_mut!(crate::OUT_F64);
+    out.clear();
+    out.extend_from_slice(&[x.first().copied().unwrap_or(f64::NAN), cells.len() as f64, tb.is_some() as u8 as f64]);
+    for b in tb.unwrap_or([NO_BRC; 6]) { out.extend_from_slice(&b); }
+    for c in &cells {
+        out.extend_from_slice(&c.f);
+        out.push(c.brc.is_some() as u8 as f64);
+        for b in c.brc.unwrap_or([NO_BRC; 4]) { out.extend_from_slice(&b); }
+        out.extend_from_slice(&[c.shd.0, c.shd.1]);
+    }
+    0
+}
