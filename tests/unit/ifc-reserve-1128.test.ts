@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import zlib from 'node:zlib';
 import { afterAll, beforeEach, describe, expect, test, vi } from 'vitest';
-import { IfcModel, IfcScanner } from '../../src/app/formats/ifc/ifc-read';
+import { IfcModel, scanIfcText } from '../../src/app/formats/ifc/ifc-read';
 import { addReserveElems, IfcBatch, IfcElem, IFC_VERTEX_BYTES } from '../../src/app/formats/ifc/ifc-geom';
 import { readIfcGeometry } from '../../src/app/formats/ifc/ifc-geom-run';
 import { fileSchemaOf, iosSchemaOf } from '../../src/app/formats/ifc/ifc-reserve';
@@ -17,7 +17,7 @@ const V = 'src/vendor/ios/';
 const un = (f: string) => zlib.gunzipSync(Buffer.from(fs.readFileSync(V + f, 'utf8').replace(/\s+/g, ''), 'base64'));
 const ab = (b: Buffer) => b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer;
 const bytes = new TextEncoder().encode(IOS_TEXT);
-const model = () => { const s = new IfcScanner(); s.feed(IOS_TEXT); return new IfcModel(s); };
+const model = () => new IfcModel(scanIfcText(IOS_TEXT));
 
 beforeEach(() => { vi.stubGlobal('process', undefined); vi.stubGlobal('window', globalThis); });
 afterAll(() => vi.unstubAllGlobals());
