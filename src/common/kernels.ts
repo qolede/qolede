@@ -181,6 +181,26 @@ export interface KernelsExports {
   udf_ads(data: number, len: number, adType: number, part: number): number;
   // 【追加 0.9401】ZIP の Deflate の展開 (zip_inflate.rs)。0 = できた、1 = 壊れている、2 = limit に届いた (先頭の limit バイト)
   zip_inflate(data: number, len: number, hint: number, limit: number): number;
+  // 【追加 0.9411】IFC (STEP の文字) の流し読みと引数の読み (rust/kernels/src/ifc.rs。formats/ifc/ifc-read の IfcBytesScanner・parseIfcArgs が呼ぶ)
+  ifc_begin(bom: number, typeLimit: number): void;
+  ifc_buf(len: number): number;
+  ifc_feed(len: number): void;
+  ifc_finish(): void;
+  ifc_full(): void;
+  ifc_total(): number;
+  ifc_counts(): number;
+  ifc_counts_ptr(): number;
+  ifc_out_ptr(): number;
+  ifc_out_len(): number;
+  ifc_keep_ptr(): number;
+  ifc_keep_len(): number;
+  ifc_keep2_ptr(): number;
+  ifc_keep2_len(): number;
+  ifc_tape_ptr(): number;   // 【追加 0.9411】関係の行の引数を読んだもの
+  ifc_tape_len(): number;
+  ifc_free(): void;
+  ifc_args_buf(len: number): number;   // JS の文字 1 つ (UTF-8) の引数を読む (parseIfcArgs)
+  ifc_args(len: number): void;
 }
 
 let mod: WebAssembly.Module | null = null;

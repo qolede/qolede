@@ -1,16 +1,16 @@
 // @vitest-environment happy-dom
 // 【追加 0.543】IFC の読み取りと、土質試験の XML を表にする部分。画面の出来は煙試験 (tests/regress/ifc-soil-smoke.mjs) で見る
 import { describe, expect, it } from 'vitest';
-import { IfcModel, IfcScanner, parseIfcArgs, readIfc } from '../../src/app/formats/ifc/ifc-read';
+import { IfcModel, parseIfcArgs, readIfc, scanIfcText } from '../../src/app/formats/ifc/ifc-read';
 import { SoilTable, readSheetBlock, readSoilList, soilUnit } from '../../src/app/formats/geotech/soil-table';
 // @ts-ignore 試験用の見本を作る道具 (.mjs)
 import { IFC_TEXT, SHEET_A1216, SOIL_LIST } from '../fixtures/ifc-soil-make.mjs';
 
 const model = (text = IFC_TEXT, chunk = 0) => {
-  const s = new IfcScanner();
-  if (chunk) for (let i = 0; i < text.length; i += chunk) s.feed(text.slice(i, i + chunk));
-  else s.feed(text);
-  return new IfcModel(s);
+  const parts: string[] = [];
+  if (chunk) for (let i = 0; i < text.length; i += chunk) parts.push(text.slice(i, i + chunk));
+  else parts.push(text);
+  return new IfcModel(scanIfcText(parts));
 };
 const xml = (t: string) => new DOMParser().parseFromString(t, 'application/xml').documentElement;
 

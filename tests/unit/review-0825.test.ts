@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { GeoMap } from '../../src/app/formats/geo/geo-map';
-import { IfcScanner } from '../../src/app/formats/ifc/ifc-read';
+import { scanIfcText } from '../../src/app/formats/ifc/ifc-read';
 import { jxrCodestreamSize, jxrHead, readJxHead } from '../../src/app/formats/image/jxl-jxr';
 import { ZipReader } from '../../src/common/zip';
 import { readOdt } from '../../src/office-core/odt';
@@ -66,10 +66,9 @@ describe('ODT の番号', () => {
 
 describe('IFC の種類の件数', () => {
   test('種類名がすべて違っても、種類の数は 1 万までで、残りは「(ほかの種類)」に数える', () => {
-    const s = new IfcScanner();
     let t = 'ISO-10303-21;\nHEADER;\nFILE_SCHEMA((\'IFC4\'));\nENDSEC;\nDATA;\n';
     for (let i = 0; i < 12000; i++) t += '#' + (i + 1) + '=IFCX' + i + '($);\n';
-    s.feed(t + 'ENDSEC;\nEND-ISO-10303-21;\n');
+    const s = scanIfcText(t + 'ENDSEC;\nEND-ISO-10303-21;\n');
     expect(s.counts.size).toBeLessThanOrEqual(10001);
     expect(s.counts.get('(ほかの種類)')).toBe(2000);
   });
