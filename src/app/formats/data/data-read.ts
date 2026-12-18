@@ -79,11 +79,91 @@ export function jsonNumsRoundTrip(s: string): boolean {
   }
   return true;
 }
+/** 【追加 0.9571】JSON.parse の reviver が字面 (ctx.source) を渡すか (渡さないブラウザーでは JsonNum を作らない。今までどおり) */
+const JSON_SOURCE = (() => {
+  try { let ok = false; (JSON.parse as (t: string, r: (k: string, v: unknown, c?: { source?: string }) => unknown) => unknown)('1.0', (_k, v, c) => { if (c?.source === '1.0') ok = true; return v; }); return ok; } catch { return false; }
+})();
+/**
+ * 【追加 0.9571】JSON.parse した値 root の中の、字面どおりに戻らない数 (String(Number(字面)) が字面と違う) を、文書の順にたどって JsonNum に置き換える。
+ * 同じ名前のキーが無い文書なら、文書の中の値の順と root の中の値は 1 対 1 (配列は番号、オブジェクトはキー)。入れ物は置き換えが要るときだけ上からたどって引く。
+ * 一番上が数のとき・引いた値が字面の数と合わないとき (同じ名前のキーがあったなど) は false (呼んだ側が reviver で読み直す)
+ */
+export function jsonFixNums(s: string, root: unknown): boolean {
+  if (root === null || typeof root !== 'object') return false;
+  type Frame = { obj: boolean; c: Record<string, unknown> | unknown[] | undefined; up: Frame | null; pks: number; pke: number; pkesc: boolean; pidx: number; ks: number; ke: number; kesc: boolean; idx: number };
+  const keyAt = (ks: number, ke: number, esc: boolean) => esc ? JSON.parse(s.slice(ks - 1, ke + 1)) as string : s.slice(ks, ke);
+  const resolve = (f: Frame): Record<string, unknown> | unknown[] | undefined => {
+    if (f.c !== undefined || !f.up) return f.c;
+    const pc = resolve(f.up);
+    if (!pc) return undefined;
+    const v = f.up.obj ? (Object.hasOwn(pc, keyAt(f.pks, f.pke, f.pkesc)) ? (pc as Record<string, unknown>)[keyAt(f.pks, f.pke, f.pkesc)] : undefined) : (pc as unknown[])[f.pidx];
+    f.c = v !== null && typeof v === 'object' && Array.isArray(v) === !f.obj ? v as Record<string, unknown> | unknown[] : undefined;
+    return f.c;
+  };
+  let top: Frame | null = null, expectKey = false, depth = 0;
+  const L = s.length;
+  for (let i = 0; i < L; i++) {
+    const c = s.charCodeAt(i);
+    if (c === 34) {   // "
+      let j = i + 1, esc = false;
+      while (j < L) { const d = s.charCodeAt(j); if (d === 92) { esc = true; j += 2; } else if (d === 34) break; else j++; }
+      if (top && top.obj && expectKey) { top.ks = i + 1; top.ke = j; top.kesc = esc; expectKey = false; }
+      i = j;
+      continue;
+    }
+    if (c === 123 || c === 91) {   // { [
+      const f: Frame = { obj: c === 123, c: undefined, up: top, pks: top ? top.ks : 0, pke: top ? top.ke : 0, pkesc: top ? top.kesc : false, pidx: top ? top.idx : 0, ks: 0, ke: 0, kesc: false, idx: 0 };
+      if (!top) { if (depth) return false; f.c = root as Record<string, unknown> | unknown[]; if (Array.isArray(root) === f.obj) return false; }
+      top = f; depth++; expectKey = f.obj;
+      continue;
+    }
+    if (c === 125 || c === 93) { top = top ? top.up : null; expectKey = false; continue; }
+    if (c === 44) { if (top) { if (top.obj) expectKey = true; else top.idx++; } continue; }
+    if (c === 45 || (c >= 48 && c <= 57)) {   // - 0〜9 (jsonNumsRoundTrip と同じ見分け)
+      let j = c === 45 ? i + 1 : i, nd = 0, odd = s.charCodeAt(j) === 48, dot = false, last = 0;
+      for (; j < L; j++) {
+        const d = s.charCodeAt(j);
+        if (d >= 48 && d <= 57) nd++;
+        else if (d === 46) dot = true;
+        else if (d === 101 || d === 69 || d === 43 || d === 45) odd = true;
+        else break;
+        last = d;
+      }
+      if (odd || nd > 15 || (dot && last === 48)) {
+        const t = s.slice(i, j), n = Number(t);
+        if (String(n) !== t) {
+          if (!top) return false;
+          const box = resolve(top);
+          if (!box) return false;
+          if (top.obj) {
+            const k = keyAt(top.ks, top.ke, top.kesc);
+            const cur = Object.hasOwn(box, k) ? (box as Record<string, unknown>)[k] : undefined;
+            if (typeof cur !== 'number' || !Object.is(cur, n)) return false;
+            Object.defineProperty(box, k, { value: new JsonNum(t), writable: true, enumerable: true, configurable: true });   // __proto__ という名前も自分のキーのまま
+          } else {
+            const arr = box as unknown[];
+            if (typeof arr[top.idx] !== 'number' || !Object.is(arr[top.idx], n)) return false;
+            arr[top.idx] = new JsonNum(t);
+          }
+        }
+      }
+      i = j - 1;
+    }
+  }
+  return true;
+}
 /** JSON.parse。数の字面が JavaScript の数と食い違うものは JsonNum にする。字面を取れないブラウザーでは JSON.parse のまま */
 // 【変更 0.5821】長い数があっても、どれも字面どおりに戻るなら JSON.parse だけにする (jsonNumsRoundTrip)。0.5661 までは長い数が 1 つでもあると
 //   すべての値に reviver を通したので、JavaScript や Python が書いた座標 (17 桁) だけの 36 MB の GeoJSON で 1.8 秒 (今は 0.7 秒)。結果は同じ
-export function parseJsonExact(text: string): unknown {
+// 【変更 0.9571】noDup (同じ名前のキーが文書のどこにも無いと分かっている) なら、JSON.parse の後に、字面どおりに戻らない数だけを文書の順に
+//   たどって JsonNum に置き換える (jsonFixNums)。0.9561 までは reviver ですべての値を通し、Python が書いた 18 MB の JSON で JSON.parse の
+//   7 倍 (0.9 秒) かかった。結果は reviver と同じ。同じ名前のキーがある文書・一番上が数の文書・字面を取れないブラウザーは今までどおり
+export function parseJsonExact(text: string, noDup = false): unknown {
   if (!LONG_NUM.test(text) || jsonNumsRoundTrip(text)) return JSON.parse(text);
+  if (noDup && JSON_SOURCE) {
+    const v = JSON.parse(text);
+    if (jsonFixNums(text, v)) return v;
+  }
   const reviver = (_k: string, v: unknown, ctx?: { source?: string }) =>
     typeof v === 'number' && ctx && typeof ctx.source === 'string' && String(v) !== ctx.source ? new JsonNum(ctx.source) : v;
   return (JSON.parse as (t: string, r: (k: string, v: unknown, c?: { source?: string }) => unknown) => unknown)(text, reviver);
@@ -213,9 +293,9 @@ export const DataRead = {
     let dup: { n: number; first: string } | null = null;
     if (fmt === 'json') {
       let v: unknown;
-      try { v = parseJsonExact(text); } catch (e) { throw new FormatError(DataRead.jsonError(text, e as Error), { cause: e }); }   // 【変更 0.649】D04
+      dup = jsonDupKeys(text);   // 【追加 0.785】【変更 0.9571】先に数え、無ければ速い道で読む (parseJsonExact の noDup)
+      try { v = parseJsonExact(text, !dup); } catch (e) { throw new FormatError(DataRead.jsonError(text, e as Error), { cause: e }); }   // 【変更 0.649】D04
       root = { k: null, v, p: '', d: -1, tree: true };
-      dup = jsonDupKeys(text);   // 【追加 0.785】
     } else if (fmt === 'ndjson') {
       const rows: DataNode[] = [];
       const lines = text.split(/\r\n|\n|\r/);
