@@ -226,13 +226,45 @@ function readStream(u: Uint8Array, kind: string) {
 class Archive {
   map = new Map<string, ZipEntry>();
   buffer: ArrayBuffer;   // 【変更 0.3751】constructor の引数のプロパティをやめた (erasableSyntaxOnly、K6)
-  constructor(buffer: ArrayBuffer) { this.buffer = buffer; for (const e of ZipReader.listEntries(buffer)) this.map.set(e.name.replaceAll('\\', '/').replace(/^\.?\//, '').toLowerCase(), e); }
+  cut = false;   // 【追加 0.9591】後ろが欠けた書庫を頭からたどって拾った
+  constructor(buffer: ArrayBuffer) {
+    this.buffer = buffer;
+    let list;
+    // 【追加 0.9591】後ろが欠けた (終端レコードの無い) DWF は、頭から拾えた中身で読む (書庫の終わりで切れた最後の 1 件も、読めた所まで)。
+    //   0.9581 までは「ZIP 書庫として読めませんでした」で何も出せなかった。DWF の中では図形 (W2D) がほぼ全体を占め、切れるのはたいていそこ
+    try { list = ZipReader.listEntries(buffer); } catch (e) {
+      if (!(e instanceof FormatError)) throw e;
+      list = ZipReader.salvageEntries(buffer, true);
+      if (!list.length) throw e;
+      this.cut = true;
+    }
+    for (const e of list) this.map.set(e.name.replaceAll('\\', '/').replace(/^\.?\//, '').toLowerCase(), e);
+  }
   has(name: string) { return this.map.has(name.replaceAll('\\', '/').replace(/^\.?\//, '').toLowerCase()); }
   async read(name: string) {
     const e = this.map.get(name.replaceAll('\\', '/').replace(/^\.?\//, '').toLowerCase());
     if (!e) throw new FormatError('書庫の中にありません: ' + name);
     // 【修正 0.948】書庫の中の 1 件は W2D の展開と同じ上限まで (0.946 までは ZIP の 1 GB だけだった)
     return ZipReader.extract(this.buffer, e, 0, W2D_EXPANDED_BYTES);
+  }
+  /** 【追加 0.9591】図形の流れ (W2D) は、中身が壊れている・切れているときも頭から展開できた所までを読む (知らせを残す)。
+   *  W2D の読みは途中で読めない記録があればそこまでの図形を残す。0.9581 までは圧縮の 1 バイトが壊れただけでもシート全体が出なかった */
+  async readStream(name: string) {
+    const e = this.map.get(name.replaceAll('\\', '/').replace(/^\.?\//, '').toLowerCase());
+    if (!e) throw new FormatError('書庫の中にありません: ' + name);
+    if (!e.partial) {
+      try { return await ZipReader.extract(this.buffer, e, 0, W2D_EXPANDED_BYTES); } catch (err) {
+        if (!(err instanceof FormatError)) throw err;
+        const got = await ZipReader.extractPrefix(this.buffer, e, W2D_EXPANDED_BYTES);
+        if (!got.length) throw err;
+        ParseWarn.skip('DWF ' + name, new Error('中身が壊れているので、展開できた所 (' + got.length.toLocaleString('ja-JP') + ' バイト) までの図形を出しました: ' + err.message));
+        return got;
+      }
+    }
+    const got = await ZipReader.extractPrefix(this.buffer, e, W2D_EXPANDED_BYTES);
+    if (!got.length) throw new FormatError('ZIP 書庫が途中で切れていて展開できません (' + name + ')。');
+    ParseWarn.skip('DWF ' + name, new Error('ファイルの後ろが欠けているので、残っていた所 (' + got.length.toLocaleString('ja-JP') + ' バイト) までの図形を出しました'));
+    return got;
   }
   names() { return Array.from(this.map.keys()); }
 }
@@ -252,7 +284,10 @@ async function readPackage(buffer: ArrayBuffer, version: string) {
   if (ar.has('manifest.xml')) {
     const secs: { name: string; title: string; res: Res[] }[] = [];
     let cur: { name: string; title: string; res: Res[] } | null = null;
-    for (const t of xmlTags(decodeXmlBytes(await ar.read('manifest.xml')))) {
+    // 【修正 0.9591】目録・シートの説明 (XML) が展開できないときは、知らせて W2D の名前から・シートの既定で読む (0.9581 までは全体が開けなかった)
+    let man: Uint8Array | null = null;
+    try { man = await ar.read('manifest.xml'); } catch (e) { if (!(e instanceof FormatError)) throw e; ParseWarn.skip('DWF manifest.xml', e); }
+    for (const t of man ? xmlTags(decodeXmlBytes(man)) : []) {
       if (t.name === 'Section') {
         if (t.open) { cur = { name: t.attrs.name || '', title: t.attrs.title || '', res: [] }; secs.push(cur); }
         if (t.close) cur = null;
@@ -262,9 +297,13 @@ async function readPackage(buffer: ArrayBuffer, version: string) {
       if (!sec.res.some(isW2d)) continue;
       const sh: Sheet = { name: sec.title || sec.name, order: Infinity, w: 0, h: 0, unit: 'mm', res: sec.res };
       const desc = sec.res.find(r => r.role === 'descriptor');
+      let dx: Uint8Array | null = null;
       if (desc && ar.has(desc.href)) {
+        try { dx = await ar.read(desc.href); } catch (e) { if (!(e instanceof FormatError)) throw e; ParseWarn.skip('DWF ' + desc.href, e); }
+      }
+      if (dx) {
         const res: Res[] = [];
-        for (const t of xmlTags(decodeXmlBytes(await ar.read(desc.href)))) {
+        for (const t of xmlTags(decodeXmlBytes(dx))) {
           if (!t.open) continue;
           if (t.name === 'Page') { if (Number.isFinite(Number(t.attrs.plotOrder)) && t.attrs.plotOrder) sh.order = Number(t.attrs.plotOrder); if (t.attrs.name) sh.name = t.attrs.name; }
           else if (t.name === 'Paper') { sh.w = Number(t.attrs.width) || 0; sh.h = Number(t.attrs.height) || 0; sh.unit = (t.attrs.units || 'mm').toLowerCase(); }
@@ -299,7 +338,7 @@ async function readPackage(buffer: ArrayBuffer, version: string) {
     for (const r of sh.res.filter(isW2d)) {
       try {
         let out = w2dCache.get(r.href);
-        if (!out) { out = decodeW2d(await ar.read(r.href)); w2dCache.set(r.href, out); b.shared.undrawn += out.images; }
+        if (!out) { out = decodeW2d(await ar.readStream(r.href)); w2dCache.set(r.href, out); b.shared.undrawn += out.images; }
         // DWF の 4x4 は列優先
         const t = r.transform && r.transform.length === 16 && r.transform.every(isFinite) ? r.transform : null;
         const m = t ? [t[0] * unit, t[1] * unit, t[4] * unit, t[5] * unit, t[12] * unit, t[13] * unit] : [unit, 0, 0, unit, 0, 0];
