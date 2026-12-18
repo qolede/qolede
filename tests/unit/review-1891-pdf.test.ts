@@ -2,7 +2,7 @@
 // 座標で返す。埋め込みの PDFium の Worker を Node で動かし (pdf-form-1111 と同じ)、四角の中に描いた字の画素があるかを数える
 import { beforeAll, describe, expect, test } from 'vitest';
 import fs from 'node:fs';
-import zlib from 'node:zlib';
+import { decodePackBytes } from '../../tools/pack-codec.mjs';   // 【変更 0.9472】部品は Brotli (gzip も広げる)
 
 type Msg = { id: number; [k: string]: any };
 const msgs: Msg[] = [];
@@ -15,7 +15,7 @@ function call(m: Record<string, unknown>): Promise<Msg> {
   });
 }
 beforeAll(async () => {
-  const u8 = zlib.gunzipSync(Buffer.from(fs.readFileSync('src/vendor/packs/qd-pdfium-pack.b64', 'utf8').trim(), 'base64'));
+  const u8 = decodePackBytes(Buffer.from(fs.readFileSync('src/vendor/packs/qd-pdfium-pack.b64', 'utf8').trim(), 'base64'));
   const hl = u8.readUInt32LE(0);
   const head = JSON.parse(u8.subarray(4, 4 + hl).toString('utf8'));
   const part = (n: string) => u8.subarray(4 + hl + head[n].o, 4 + hl + head[n].o + head[n].n);

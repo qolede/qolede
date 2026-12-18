@@ -8,9 +8,9 @@
 //   ・読み止めたら (alive が偽) Worker を止めて null。Worker を起こせない所 (試験など) と、起こした Worker が受け取る前に落ちたときは本体で回す。
 // 画面の部品を読まない。
 // =================================================================================================
-import glueGz from '../../../vendor/webifc/web-ifc.glue.gz.b64.txt?pack';
-import wasmGz from '../../../vendor/webifc/web-ifc.wasm.gz.b64.txt?pack';
-import geokernelGz from '../../../vendor/webifc/web-ifc.geokernel.gz.b64.txt?pack';
+import glueGz from '../../../vendor/webifc/web-ifc.glue.br.b64.txt?pack';
+import wasmGz from '../../../vendor/webifc/web-ifc.wasm.br.b64.txt?pack';
+import geokernelGz from '../../../vendor/webifc/web-ifc.geokernel.br.b64.txt?pack';
 import IfcGeomWorker from './ifc-geom-worker.ts?worker&inline';
 import { unpackGzipBase64 } from '../../../common/base64';
 import { ignored } from '../../../common/ignore';

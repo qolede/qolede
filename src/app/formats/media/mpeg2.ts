@@ -16,7 +16,7 @@ import { FormatError } from '../../../common/errors';
 import { devLog, ignored } from '../../../common/ignore';
 import { MPEG1_PROBE_BYTES, TS_REMUX_BYTES } from '../../../common/limits';
 import { unpackGzipBase64 } from '../../../common/base64';
-import mpeg2WasmGz from '../../../vendor/mpeg2/mpeg2.wasm.gz.b64.txt?pack';
+import mpeg2WasmGz from '../../../vendor/mpeg2/mpeg2.wasm.br.b64.txt?pack';
 import { BlobSink, fixAc3Mp4 } from './ts-remux';
 import { isMpegPs, mpegPsStart, mpegVideoKind, tsIsMpegVideo, tsProbe } from './mpeg-kind';
 import { Ac3Framer, AdtsFramer, PsDemuxer, lpcmToF32 } from './mpeg-ps';

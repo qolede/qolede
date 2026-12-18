@@ -1,14 +1,14 @@
 // @vitest-environment happy-dom
 // 【追加 0.1115】OpenDocument (odt・ods・odp) を表示用ライブラリの読み (@silurus/ooxml-opendocument) で描く
 import fs from 'node:fs';
-import zlib from 'node:zlib';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { OoxmlLib } from '../../src/app/formats/office/ooxml-lib';
+import { decodePackBytes } from '../../tools/pack-codec.mjs';   // 【変更 0.9472】部品は Brotli (gzip も広げる)
 
 afterEach(() => { vi.restoreAllMocks(); });
 
 function packHead(): Record<string, { t: string; o: number; n: number }> {
-  const u = zlib.gunzipSync(Buffer.from(fs.readFileSync('src/vendor/packs/qd-ooxml-pack.b64', 'utf8'), 'base64'));
+  const u = decodePackBytes(Buffer.from(fs.readFileSync('src/vendor/packs/qd-ooxml-pack.b64', 'utf8'), 'base64'));
   const hl = u.readUInt32LE(0);
   return JSON.parse(u.subarray(4, 4 + hl).toString());
 }

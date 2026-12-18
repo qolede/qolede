@@ -14,7 +14,7 @@
 //     参照は残るので、読もうとしたら OoxmlLib.url の「同梱していない部品」の例外になる。
 import fs from 'node:fs';
 import path from 'node:path';
-import zlib from 'node:zlib';
+import { encodePack } from './pack-codec.mjs';   // 【変更 0.9472】gzip → Brotli
 import { BUILD_GROUPS, BUILD_PATCHES, LINK_GUARD } from '../src/common/lib-patches.mjs';   // 【変更 0.529】書き換えの宣言は台帳に集めた
 
 const args = process.argv.slice(2);
@@ -85,6 +85,6 @@ if (legacy) {
 const h = Buffer.from(JSON.stringify(head), 'utf8');
 const len = Buffer.alloc(4);
 len.writeUInt32LE(h.length, 0);
-const gz = zlib.gzipSync(Buffer.concat([len, h, ...parts]), { level: 9 });
-fs.writeFileSync(out, gz.toString('base64'));
-console.log(`${names.length} 個 (${BUILD_PATCHES.map(p => p.id + ' ' + count[p.id]).join('・')}) → ${out} (${gz.length * 4 / 3 | 0} 文字)`);
+const b64 = encodePack(Buffer.concat([len, h, ...parts])).trimEnd();
+fs.writeFileSync(out, b64);
+console.log(`${names.length} 個 (${BUILD_PATCHES.map(p => p.id + ' ' + count[p.id]).join('・')}) → ${out} (${b64.length} 文字)`);

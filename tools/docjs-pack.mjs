@@ -1,5 +1,5 @@
 // 【追加 0.1085】Word 97-2003 (.doc) の 3 番目の予備の読み取り @file-viewer/doc を、1 つの ES モジュールにまとめて
-// src/vendor/docjs に gzip + base64 で置き、使用許諾の注釈を作る。
+// src/vendor/docjs に Brotli + base64 (【変更 0.9472】0.9471 までは gzip) で置き、使用許諾の注釈を作る。
 //   node tools/docjs-pack.mjs     (node_modules の @file-viewer/doc から作る。package.json で版を固定している)
 // 入れるのは読み取り (parseMsDoc) と HTML への描き出し (renderMsDoc・defaultMsDocCss) だけ。画面への取り付け (viewer.js) と
 // それが使う DOMPurify・Worker は入れない (描いた HTML は、スクリプトの動かない iframe で見せる。src/app/formats/office/doc-fallback.ts)。
@@ -7,10 +7,10 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import zlib from 'node:zlib';
 import { build } from 'vite';
 import { root, srcDir } from './assemble.mjs';
 import { DOCJS } from '../src/common/lib-patches.mjs';
+import { encodePack } from './pack-codec.mjs';   // 【追加 0.9472】
 
 const pkg = path.join(root, 'node_modules', '@file-viewer', 'doc');
 const meta = JSON.parse(fs.readFileSync(path.join(pkg, 'package.json'), 'utf8'));
@@ -38,9 +38,9 @@ const sha = (b) => crypto.createHash('sha256').update(b).digest('hex');
 const bytes = Buffer.from(js);
 const out = path.join(srcDir, 'vendor', 'docjs');
 fs.mkdirSync(out, { recursive: true });
-const gz = zlib.gzipSync(bytes, { level: 9 });
-fs.writeFileSync(path.join(out, 'docjs.mjs.gz.b64.txt'), gz.toString('base64') + '\n');
-console.log('docjs/docjs.mjs.gz.b64.txt: ' + bytes.length.toLocaleString() + ' → gzip ' + gz.length.toLocaleString() + ' バイト');
+const packed = encodePack(bytes);   // 【変更 0.9472】gzip から Brotli に (tools/pack-codec.mjs)
+fs.writeFileSync(path.join(out, 'docjs.mjs.br.b64.txt'), packed);
+console.log('docjs/docjs.mjs.br.b64.txt: ' + bytes.length.toLocaleString() + ' → Brotli + base64 ' + packed.length.toLocaleString() + ' バイト');
 
 // 注釈 (<!-- -->) の中に入れるので、注釈を閉じる・開く並びを崩す
 const safe = (s) => s.replaceAll('-->', '-- >').replaceAll('<!--', '< !--');

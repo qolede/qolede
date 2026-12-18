@@ -1,4 +1,4 @@
-// 【追加 0.736】JPEG XL と JPEG XR の復号部品 (wasm と接続の JS) を、src/vendor/jxl・src/vendor/jxr に gzip + base64 で置き、使用許諾の注釈を作る。
+// 【追加 0.736】JPEG XL と JPEG XR の復号部品 (wasm と接続の JS) を、src/vendor/jxl・src/vendor/jxr に Brotli + base64 (【変更 0.9472】0.9471 までは gzip) で置き、使用許諾の注釈を作る。
 //   node tools/jxl-jxr-pack.mjs     (node_modules の @kreijstal/jxrlib-wasm から作る。package.json で版を固定している)
 // 【変更 0.1018】JPEG XL は @jsquash/jxl をやめ、rust/jxl (jxl-oxide) を npm run wasm -- --only jxl で src/vendor/jxl に置く。
 // ここでは JPEG XL の注釈だけを作る (大きさとハッシュは docs/wasm.txt、使用許諾は rust/jxl/LICENSES.txt から)。
@@ -7,9 +7,9 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import zlib from 'node:zlib';
 import { root, srcDir } from './assemble.mjs';
 import { JXL_OXIDE, JXRLIB_WASM } from '../src/common/lib-patches.mjs';
+import { encodePack } from './pack-codec.mjs';   // 【追加 0.9472】
 
 const nm = path.join(root, 'node_modules');
 const jxrPkg = path.join(nm, '@kreijstal', 'jxrlib-wasm');
@@ -31,16 +31,16 @@ for (const [n, b] of [['jxrlib.mjs', read(path.join(jxrPkg, 'jxrlib.mjs'))], ['j
   if (!buildInfo.includes(sha(b) + '  ' + n)) throw new Error(n + ' のハッシュが BUILDINFO と合いません');
 }
 
-// gzip + base64 にして src/vendor/<dir> に置く
+// Brotli + base64 にして src/vendor/<dir> に置く
 const pack = (dir, name, buf) => {
   const out = path.join(srcDir, 'vendor', dir);
   fs.mkdirSync(out, { recursive: true });
-  const gz = zlib.gzipSync(buf, { level: 9 });
-  fs.writeFileSync(path.join(out, name), gz.toString('base64') + '\n');
-  console.log(dir + '/' + name + ': ' + buf.length.toLocaleString() + ' → gzip ' + gz.length.toLocaleString() + ' → base64 ' + Math.ceil(gz.length / 3 * 4).toLocaleString() + ' バイト');
+  const packed = encodePack(buf);   // 【変更 0.9472】gzip から Brotli に (tools/pack-codec.mjs)
+  fs.writeFileSync(path.join(out, name), packed);
+  console.log(dir + '/' + name + ': ' + buf.length.toLocaleString() + ' → ' + (packed.startsWith('UURCU') ? 'Brotli' : 'gzip') + ' + base64 ' + packed.length.toLocaleString() + ' バイト');
 };
-pack('jxr', 'jxrlib.glue.gz.b64.txt', Buffer.from(jxrGlue));
-pack('jxr', 'jxrlib.wasm.gz.b64.txt', jxrWasm);
+pack('jxr', 'jxrlib.glue.br.b64.txt', Buffer.from(jxrGlue));
+pack('jxr', 'jxrlib.wasm.br.b64.txt', jxrWasm);
 
 // 注釈 (<!-- -->) の中に入れるので、注釈を閉じる・開く並びを崩す
 const safe = (s) => s.replaceAll('-->', '-- >').replaceAll('<!--', '< !--');
@@ -63,7 +63,7 @@ fs.writeFileSync(path.join(srcDir, 'html', '23-jxl-jxr-note.html'), `    <!-- ==
      ・JPEG XR: ${JXRLIB_WASM.name} ${JXRLIB_WASM.version} (BSD-2-Clause。https://www.npmjs.com/package/@kreijstal/jxrlib-wasm)。
        Microsoft の jxrlib 1.1 (https://github.com/4creators/jxrlib のコミット f7521879862b9085318e814c6157490dd9dbbdb4) の復号の部分を Emscripten で WASM にしたもの
        (jxrlib.wasm、${jxrWasm.length.toLocaleString()} バイト、SHA-256 ${sha(jxrWasm)}、と接続の JS の jxrlib.mjs。作り方は包みの build/build.sh)。
-       書き換えずに gzip + base64 にして src/vendor/jxr に置く。
+       書き換えずに Brotli + base64 にして src/vendor/jxr に置く。
      使用許諾は次のとおり。JPEG XL の部品が使う crate は、二つ以上から選べるものは GPL-3.0 と両立する MIT か BSD-3-Clause を選んだ。
 
  ==== JPEG XL (rust/jxl) が使う crate (rust/jxl/LICENSES.txt) ====
