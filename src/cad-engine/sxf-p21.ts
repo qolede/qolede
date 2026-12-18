@@ -1,7 +1,7 @@
 import { FormatError } from '../common/errors';   // 【追加 0.567】
 import { Bounds2D, CadArc, CadBlock, CadCircle, CadEllipse, CadEntity, CadColor, CadDocument, CadHatch, CadInsert, CadLayer, CadLine, CadPoint, CadPolyline, CadSolid, CadText, EntityProperties, PaperLayout, Point2D } from './model';
 import { DocumentPostProcessor } from './post-process';
-import { SxfFeatureParser } from './sxf-sfc';
+import { SxfFeatureParser, sxfNoteCut } from './sxf-sfc';   // 【変更 0.9601】sxfNoteCut
 import { SxfConstants } from './sxf-constants';   // 【変更 0.446】0.445 までは 02-sxf から
 import { p21DecodeStepString, p21ParamList, p21RefList, p21StripQuotes, p21Unquote, sxfCut } from './p21-text';   // 【変更 0.1671】p21ParamList
 import { SxfAnnot } from './sxf-annot';
@@ -42,6 +42,7 @@ export class P21Reader { // mathacad/reader/p21/P21Reader.java
   // -------------------------------------------------------------------------------------------------
   static async parse(buffer: ArrayBuffer, _fileName: string | null) {
     const text = this.decodeText(buffer);
+    sxfNoteCut(text);   // 【追加 0.9601】
     // HEADER の値を取り出す
     const headerVars = this.extractHeaderMetadata(text);
     // Java版 P21Reader.java に準拠したモード判定
