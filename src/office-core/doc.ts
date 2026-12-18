@@ -5,7 +5,6 @@ import { ignored } from '../common/ignore';   // 【追加 0.3528】   // 【変
 import { takeResult, withKernels } from '../common/kernels';   // 【追加 0.9087】本文の並びと書式の表は rust/kernels/src/doc.rs (0.9089 書式の指定は doc_sprm.rs)
 import { UTF16 } from './xls';
 import { TWIPS_PER_PT, twPx } from './units';
-import { dibToBmp } from './dib';
 import { drawShape } from './rtf-shape';
 import { metafileSvgSized as metafileSvg } from './metafile';
 import { docArtBlips, readDocShapes } from './doc-art';   // 【追加 0.3533】浮動する図・図形
@@ -26,8 +25,8 @@ interface DocFkpRun { f0: number; f1: number; s: number; e: number; istd: number
 interface DocStyle { sti: number; stk: number; base: number; name: string; pap: number[] | null; chp: number[] | null; }
 /** 取り出した図 (url が無ければ表示できない形式) */
 type DocMedia = { url?: string | null; kind: string; meta?: DocMeta };
-/** 【追加 0.3528】OfficeArt の EMF・WMF (中身・圧縮 (0 は Deflate)・展開後の大きさ・幅と高さ 0.01 mm)。描く前に展開して SVG にする */
-type DocMeta = { data: Uint8Array; comp: number; size: number; wHmm: number; hHmm: number };
+/** 【追加 0.3528】OfficeArt の EMF・WMF (中身・幅と高さ 0.01 mm)。描く前に SVG にする。【変更 0.9095】中身は展開済み (rust/kernels/src/doc_art.rs) */
+type DocMeta = { data: Uint8Array; wHmm: number; hHmm: number };
 interface DocPage { el: HTMLElement; body: HTMLElement; fresh: boolean; si: number; first: boolean; }   // 【追加 0.3531】si・first: セクションとその先頭のページか
 type DocRenderPara = (para: DocPara, target: () => HTMLElement, allowPage: boolean) => boolean;
 // -------------------------------------------------------------------------------------------------
@@ -917,88 +916,82 @@ const docPicCache = new WeakMap<OfficeUrls, Map<number, ReturnType<typeof docPic
 // Data の流れにある図 (PICF + OfficeArt) から画像を取り出す
 // 【変更 0.3522】Word 6.0 / 95 (word6) の図も描く。PICF (58 バイト) のすぐ後に WMF (頭 18 バイト + 命令) がそのまま入っている
 // (写像モード mm が 1〜8。大きさは mfp の xExt・yExt で 0.01 mm)。0.3521 までは OfficeArt として読み、図を出さなかった
+// 【変更 0.9095】PICF・OfficeArt の BLIP を探す所・Deflate の展開・DIB の頭は rust/kernels/src/doc_art.rs の doc_pics・doc_art_blip
+// (0.9094 までの TypeScript は tests/unit/ref/doc-ts.ts)。ここは返ったバイトを画像の URL・EMF・WMF の SVG にするだけ
 function docPicture(data: Uint8Array | null, off: number, urls: OfficeUrls, word6 = false) {
-  if (!data || off + (word6 ? 58 : 68) > data.length) return null;
+  return docPictures(data, [off], urls, word6)[0];
+}
+// 【追加 0.9095】本文の図をまとめて読む。Data の流れ (数十 MB のこともある) は全部写さず、図ごとに PICF の読みが届く所
+// (図の位置から、PICF の長さか 65,604 バイト (頭の長さ 2 バイトの最大 + 69) の大きい方まで) だけを、8 MB ほどずつ部品に置く。
+// JS が見るのは写す長さを決める PICF の長さ (4 バイト) だけ。画像のバイトは部品から写して戻さず、元の流れから切る
+function docPictures(data: Uint8Array | null, offs: number[], urls: OfficeUrls, word6: boolean) {
+  type Pic = { w: number; h: number; media: DocMedia | null } | null;
+  if (!data) return offs.map((): Pic => null);
   const dv = new DataView(data.buffer, data.byteOffset, data.byteLength);
-  const lcb = dv.getUint32(off, true), cbHeader = dv.getUint16(off + 4, true), mm = dv.getUint16(off + 6, true);
-  const w = dv.getInt16(off + 28, true) * dv.getUint16(off + 32, true) / 1000;
-  const hh = dv.getInt16(off + 30, true) * dv.getUint16(off + 34, true) / 1000;
-  const out: { w: number; h: number; media: DocMedia | null } = { w: twPx(w), h: twPx(hh), media: null };
-  if (word6) {
-    if (mm < 1 || mm > 8 || cbHeader < 58 || lcb <= cbHeader) return out;
-    const wmf = data.subarray(off + cbHeader, Math.min(data.length, off + lcb));
-    // 図の大きさ (0.01 mm 単位)。PICF の値が無い (0 以下) ときは目標の大きさ (twips) から直す
-    const toHmm = (v: number, goal: number) => (v > 0 ? v : Math.round(goal * 2540 / 1440));
-    let svg: string | null = null;
-    try { svg = metafileSvg('wmf', wmf, toHmm(dv.getInt16(off + 8, true), dv.getInt16(off + 28, true)), toHmm(dv.getInt16(off + 10, true), dv.getInt16(off + 30, true))); } catch { svg = null; }
-    out.media = svg ? mediaFromBytes(new TextEncoder().encode(svg), urls, null) : { kind: 'wmf' };
-    return out;
+  const spans = offs.map(off => (Number.isInteger(off) && off >= 0 && off + 4 <= data.length
+    ? [off, Math.min(data.length, off + Math.max(dv.getUint32(off, true), 65604))] : [0, 0]));
+  const out: Pic[] = [];
+  for (let i = 0; i < spans.length;) {
+    let j = i, total = 0;
+    while (j < spans.length && (j === i || total + spans[j][1] - spans[j][0] <= 8 << 20)) total += spans[j][1] - spans[j++][0];
+    let v = new Float64Array(0), bytes: Uint8Array = new Uint8Array(0);
+    withKernels((k, put) => {
+      const all = new Uint8Array(total), sp: number[] = [];
+      for (let n = i, at = 0; n < j; at += spans[n][1] - spans[n][0], n++) { all.set(data.subarray(spans[n][0], spans[n][1]), at); sp.push(at, spans[n][1] - spans[n][0]); }
+      const p = put(all), o = put(new Uint8Array(Float64Array.from(sp).buffer));
+      k.doc_pics(p.ptr, p.len, o.ptr, j - i, word6 ? 1 : 0, METAFILE_WMF_WRAP_BYTES);
+      bytes = takeResult(k);
+      v = new Float64Array(k.memory.buffer, k.f64_ptr() >>> 0, k.f64_len() >>> 0).slice();
+      k.f64_free();
+    });
+    // 置いたバイトの中の位置 → 元の流れの位置
+    const bases: number[] = [];
+    for (let n = i, at = 0; n < j; at += spans[n][1] - spans[n][0], n++) bases.push(spans[n][0] - at);
+    for (let n = 0; n < j - i; n++) {
+      const q = n * 9;
+      const b = v[q + 6] ? data.subarray(bases[n] + v[q + 7], bases[n] + v[q + 7] + v[q + 8]) : bytes.subarray(v[q + 7], v[q + 7] + v[q + 8]);
+      if (!v[q]) { out.push(null); continue; }
+      const pic: { w: number; h: number; media: DocMedia | null } = { w: twPx(v[q + 1]), h: twPx(v[q + 2]), media: null };
+      if (v[q + 3] === 6) {   // Word 6.0 / 95 の WMF
+        let svg: string | null = null;
+        try { svg = metafileSvg('wmf', b, v[q + 4], v[q + 5]); } catch { svg = null; }
+        pic.media = svg ? mediaFromBytes(new TextEncoder().encode(svg), urls, null) : { kind: 'wmf' };
+      } else pic.media = blipMedia(v[q + 3], v[q + 4], v[q + 5], b, urls);
+      out.push(pic);
+    }
+    i = j;
   }
-  let p = off + cbHeader;
-  if (mm === 0x66) p += 1 + data[p];
-  const end = Math.min(data.length, off + lcb);
-  try { out.media = artBlip(data, p, end, urls); } catch { out.media = null; }
   return out;
 }
 
-// 【変更 0.3533】OfficeArt の図 (BLIP) を探して画像にする (0.3532 までは docPicture の中の関数。浮動する図にも使う)
-function artWalk(data: Uint8Array, dv: DataView, s: number, e: number, depth: number, urls: OfficeUrls): DocMedia | null {
-  while (s + 8 <= e && depth < 8) {
-    const vi = dv.getUint16(s, true), type = dv.getUint16(s + 2, true), len = dv.getUint32(s + 4, true);
-    const body = s + 8, bend = Math.min(e, body + len);
-    if ((vi & 0xF) === 0xF) { const r = artWalk(data, dv, body, bend, depth + 1, urls); if (r) return r; }
-    else if (type === 0xF007) { const r = artWalk(data, dv, body + 36 + data[body + 33], bend, depth + 1, urls); if (r) return r; }
-    else if (type >= 0xF018 && type <= 0xF117) {
-      const inst = vi >> 4;
-      // 【変更 0.3528】EMF・WMF は中身 (OfficeArtMetafileHeader 34 バイトの後。ふつう Deflate で圧縮) を覚えておき、描く前に
-      // 展開して SVG にする (loadDocMetafiles)。0.3527 までは「表示できない形式」の札にしていた。PICT (Mac) はこれまでどおり札
-      if (type === 0xF01A || type === 0xF01B) {
-        const kind = type === 0xF01A ? 'emf' : 'wmf';
-        const h = body + 16 + (inst === (type === 0xF01A ? 0x3D5 : 0x217) ? 16 : 0);
-        if (h + 34 > bend) return { kind };
-        const cbSave = dv.getUint32(h + 28, true);
-        return { kind, meta: { data: data.subarray(h + 34, Math.min(bend, h + 34 + cbSave)), comp: data[h + 32], size: dv.getUint32(h, true),
-          wHmm: Math.round(dv.getInt32(h + 20, true) / 360), hHmm: Math.round(dv.getInt32(h + 24, true) / 360) } };
-      }
-      if (type === 0xF01C) return { kind: 'wmf' };
-      const two = ({ 0xF01D: [0x46B, 0x6E3], 0xF02A: [0x46B, 0x6E3], 0xF01E: [0x6E1], 0xF01F: [0x7A9], 0xF029: [0x6E5] } as Record<number, number[]>)[type] || [];
-      let q = body + 16 + (two.includes(inst) ? 16 : 0) + 1;
-      let bytes: Uint8Array = data.slice(q, bend);
-      if (type === 0xF01F) bytes = dibToBmp(bytes);
-      return mediaFromBytes(bytes, urls, null);
-    }
-    s = bend;
-  }
+// 【変更 0.9095】doc_pics・doc_art_blip の返した図 (種類 1 = 画像、2・3 = EMF・WMF の中身、4・5 = EMF・WMF の札) を DocMedia に
+function blipMedia(kind: number, wHmm: number, hHmm: number, bytes: Uint8Array, urls: OfficeUrls): DocMedia | null {
+  if (kind === 1) return mediaFromBytes(bytes, urls, null);
+  if (kind === 2 || kind === 3) return { kind: kind === 2 ? 'emf' : 'wmf', meta: { data: bytes, wHmm, hHmm } };
+  if (kind === 4 || kind === 5) return { kind: kind === 4 ? 'emf' : 'wmf' };
   return null;
 }
-function artBlip(data: Uint8Array, s: number, e: number, urls: OfficeUrls): DocMedia | null {
-  return artWalk(data, new DataView(data.buffer, data.byteOffset, data.byteLength), s, e, 0, urls);
+// 【変更 0.3533】OfficeArt の図 (BLIP) を探して画像にする (浮動する図に使う)
+function artBlip(data: Uint8Array, urls: OfficeUrls): DocMedia | null {
+  let v = new Float64Array(0), bytes: Uint8Array = new Uint8Array(0);
+  withKernels((k, put) => {
+    const p = put(data);
+    k.doc_art_blip(p.ptr, p.len, METAFILE_WMF_WRAP_BYTES);
+    bytes = takeResult(k);
+    v = new Float64Array(k.memory.buffer, k.f64_ptr() >>> 0, k.f64_len() >>> 0).slice();
+    k.f64_free();
+  });
+  return blipMedia(v[0], v[1], v[2], (v[3] ? data : bytes).subarray(v[4], v[4] + v[5]), urls);
 }
 
-// 【追加 0.3528】Deflate (zlib の形) を展開する。cap を超えたらやめて null
-async function inflateZlibBytes(src: Uint8Array, cap: number): Promise<Uint8Array | null> {
-  const reader = new Blob([src as Uint8Array<ArrayBuffer>]).stream().pipeThrough(new DecompressionStream('deflate')).getReader();
-  const parts: Uint8Array[] = [];
-  let n = 0;
-  try {
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      n += value.length;
-      if (n > cap) { void reader.cancel(); return null; }
-      parts.push(value);
-    }
-  } catch { return null; }
-  const out = new Uint8Array(n);
-  let o = 0;
-  for (const p of parts) { out.set(p, o); o += p.length; }
-  return out;
-}
 // 【追加 0.3528】本文の図のうち EMF・WMF を、描く前に展開して SVG にしておく (描くときは docPicCache から使う)
 async function loadDocMetafiles(model: DocModel, urls: OfficeUrls) {
   let pics = docPicCache.get(urls);
   if (!pics) docPicCache.set(urls, pics = new Map());
   const paras = model.blocks.flatMap(b => (b.para ? [b.para] : (b.cells || []).flat()));
+  // 【追加 0.9095】まだ読んでいない図をまとめて読む
+  const want = [...new Set(paras.flatMap(p => p.items.flatMap(it => (it.pic !== undefined && !pics!.has(it.pic) ? [it.pic] : []))))];
+  if (want.length) docPictures(model.data, want, urls, !!model.word6).forEach((pic, n) => pics!.set(want[n], pic));
   for (const para of paras) for (const it of para.items) {
     if (it.pic === undefined) continue;
     let pic = pics.get(it.pic);
@@ -1007,8 +1000,7 @@ async function loadDocMetafiles(model: DocModel, urls: OfficeUrls) {
     if (!m || pic!.media!.url || urls.closed) continue;
     pic!.media!.meta = undefined;   // 1 度だけ試す
     try {
-      const bytes = m.comp === 0 ? await inflateZlibBytes(m.data, Math.min(m.size || METAFILE_WMF_WRAP_BYTES, METAFILE_WMF_WRAP_BYTES)) : m.data;
-      const svg = bytes ? metafileSvg(pic!.media!.kind, bytes, m.wHmm, m.hHmm) : null;
+      const svg = metafileSvg(pic!.media!.kind, m.data, m.wHmm, m.hHmm);
       if (svg) pic!.media!.url = mediaFromBytes(new TextEncoder().encode(svg), urls, null).url;
     } catch (e) { ignored('描けない図は札のまま', e); }
   }
@@ -1026,14 +1018,13 @@ async function loadDocArtImages(model: DocModel, urls: OfficeUrls) {
     if (prev) { img.url = prev.url; img.kind = prev.kind; continue; }
     done.set(blip, img);
     let media: DocMedia | null = null;
-    try { media = artBlip(blip, 0, blip.length, urls); } catch (e) { ignored('読めない図は札のまま', e); }
+    try { media = artBlip(blip, urls); } catch (e) { ignored('読めない図は札のまま', e); }
     img.url = null;
     img.kind = media?.kind || 'image';
     const m = media?.meta;
     if (m) {
       try {
-        const bytes = m.comp === 0 ? await inflateZlibBytes(m.data, Math.min(m.size || METAFILE_WMF_WRAP_BYTES, METAFILE_WMF_WRAP_BYTES)) : m.data;
-        const svg = bytes ? metafileSvg(media!.kind, bytes, m.wHmm, m.hHmm) : null;
+        const svg = metafileSvg(media!.kind, m.data, m.wHmm, m.hHmm);
         if (svg) img.url = mediaFromBytes(new TextEncoder().encode(svg), urls, null).url;
       } catch (e) { ignored('描けない図は札のまま', e); }
     } else if (media?.url) img.url = media.url;
