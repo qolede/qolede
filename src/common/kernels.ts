@@ -148,6 +148,10 @@ export interface KernelsExports {
   lx_skipped(): number;
   lx_range(i: number): number;
   // 【追加 0.7551】Argon2id (argon2.rs。合言葉つきの OpenDocument の鍵)
+  // 【追加 0.9411】DWG・DXF の ACIS (acis.rs) と代理図形 (proxy_gfx.rs)。結果は f64 の置き場
+  acis_wire(data: number, len: number, mode: number, maxRecs: number, maxEdges: number, maxKnots: number, maxCtrl: number): number;
+  acis_err_tag(): number;
+  proxy_gfx(data: number, len: number, depth: number, ver: number, maxPts: number): number;
   argon2id(pw: number, pwLen: number, salt: number, saltLen: number, secret: number, secretLen: number, ad: number, adLen: number, t: number, mKib: number, lanes: number, tagLen: number): number;
   // 【追加 0.9031】EPUB の XML の読み (epub.rs。目録・目次の要素の木と、本文で探す章の文字)
   epub_tree(data: number, len: number): number;
@@ -198,8 +202,9 @@ export function kernelsModule(): WebAssembly.Module {
   mod = new WebAssembly.Module(base64ToBytes(el.textContent || ''));   // 【変更 0.1611】空白は base64ToBytes が読み飛ばす (0.1610 までは先にも外していた)
   return mod;
 }
-/** 【追加 0.6952】部品が呼ぶ JS の関数。SXF の第 2 段の三角関数は JS の Math と 1 ビットも同じ値にするため JS のものを使う */
-const KERNELS_IMPORTS: WebAssembly.Imports = { env: { js_atan2: Math.atan2, js_sin: Math.sin, js_cos: Math.cos } };
+/** 【追加 0.6952】部品が呼ぶ JS の関数。SXF の第 2 段の三角関数は JS の Math と 1 ビットも同じ値にするため JS のものを使う。
+ *  【追加 0.9411】ACIS・代理図形 (acis.rs・proxy_gfx.rs) の Math.hypot も (引数 2 つと 3 つ) */
+const KERNELS_IMPORTS: WebAssembly.Imports = { env: { js_atan2: Math.atan2, js_sin: Math.sin, js_cos: Math.cos, js_hypot2: Math.hypot, js_hypot3: Math.hypot } };
 /** 【追加 0.1596】部品を新しく起こす (メモリーは別。呼んだ側が持ち、要らなくなれば捨てる = JS のごみ集めで放される) */
 export function openKernels(): KernelsExports {
   return new WebAssembly.Instance(kernelsModule(), KERNELS_IMPORTS).exports as unknown as KernelsExports;
