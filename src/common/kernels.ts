@@ -415,6 +415,7 @@ export interface KernelsExports {
   // 【追加 0.9822】Excel 97-2003 のシート 1 枚のセルの値 (xls.rs)。結果は f64 の置き場に 5 つずつ (種類・行・列・書式・値)。戻り値は f64 の数
   xls_sheet(data: number, len: number, start: number): number;
   // 【追加 0.9823】Visio (.vsd) (vsd.rs)。vsd_inflate は結果を RESULT に置き 1 = 上限を超えた。vsd_chunks は f64 の置き場に 7 つずつ
+  xls_sheet(data: number, len: number, start: number, b5: number): number;   // 【変更 0.9833】b5: BIFF5 (文字はコードページのバイト)
   vsd_inflate(data: number, len: number, limit: number): number;
   vsd_chunks(data: number, len: number, version: number, maxChunks: number): number;
   // 【追加 0.9824】Access のデータベース (mdb.rs)。部品はデータベースごとに openKernels で起こす
