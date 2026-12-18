@@ -6,6 +6,8 @@
 //   ・地図に重ねる: formats/geo/geo-overlay の kind 'grid' (操作盤の「地図」)。段彩の画像を 3 隅で置く。
 //   ・経緯度の格子は、升の東西・南北の長さ (m) を格子の真ん中の緯度で見積もって、図の縦横比と陰影・3D に使う。
 //   ・どこへも送らない (地図の背景の画像を除く)。中身は textContent で作る。
+// 【変更 0.9151】段彩の画像 (gridShade。色の帯・陰影・等高線) と 3D の網 (gridMesh) は rust/kernels の grid.rs で作る (作者の依頼 2026-12-18)。
+//   TS の作り方は残さない (直すのは grid.rs だけ)。0.9150 までは tests/unit/ref/grid-view-ts.ts。
 // =================================================================================================
 import { FormatError, errorKind, failText } from '../../../common/errors';
 import { GRID_3D_CELLS, GRID_FILE_BYTES, GRID_VIEW_PX } from '../../../common/limits';
@@ -23,22 +25,13 @@ import { streamBytes } from '../../../common/reader-context';   // 【追加 0.1
 import { htmlButton } from '../../../common/html';   // 【追加 0.1733】
 import { mbText } from '../../../common/size-text';   // 【追加 0.1991】
 import { yieldToMain } from '../../../common/yield-main';   // 【追加 0.3756】K9
+import { openKernels, withKernels } from '../../../common/kernels';   // 【追加 0.9151】
+import type { KernelsExports } from '../../../common/kernels';
 
 // ---- 色・陰影 (DOM に触れない。試験から呼ぶ) ----
-const STOPS: [number, number, number, number][] = [
-  [0.00, 46, 120, 70], [0.20, 110, 170, 85], [0.40, 200, 210, 120], [0.60, 225, 190, 110], [0.80, 170, 120, 80], [1.00, 245, 242, 238]
-];
+/** 色の帯 (低い緑 → 黄 → 茶 → 高い白) の t (0〜1) の色。【変更 0.9151】色の帯は grid.rs の ramp だけに持つ (段彩と凡例で同じ) */
 function rampColor(t: number): [number, number, number] {
-  if (!(t > 0)) t = 0; else if (t > 1) t = 1;
-  for (let i = 1; i < STOPS.length; i++) {
-    const b = STOPS[i];
-    if (t <= b[0]) {
-      const a = STOPS[i - 1], k = (t - a[0]) / (b[0] - a[0]);
-      return [a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k, a[3] + (b[3] - a[3]) * k];
-    }
-  }
-  const l = STOPS[STOPS.length - 1];
-  return [l[1], l[2], l[3]];
+  return withKernels(k => { k.grid_ramp(t); return [k.grid_out(0), k.grid_out(1), k.grid_out(2)]; });
 }
 /** 升の東西・南北の長さ (m)。経緯度は格子の真ん中の緯度で見積もる */
 export function cellMeters(g: GridData): [number, number] {
@@ -54,43 +47,6 @@ export function niceStep(range: number): number {
   return (m < 1.5 ? 1 : m < 3.5 ? 2 : m < 7.5 ? 5 : 10) * p;
 }
 export interface ShadeOpts { lo: number; hi: number; shade: boolean; contour: number; stride: number }
-/** 段彩の画像 (RGBA)。stride 升に 1 画素。値なしは透明 */
-export function gridShade(g: GridData, o: ShadeOpts): { w: number; h: number; rgba: Uint8ClampedArray } {
-  const s = Math.max(1, Math.floor(o.stride));
-  const w = Math.ceil(g.nx / s), h = Math.ceil(g.ny / s);
-  const rgba = new Uint8ClampedArray(w * h * 4);
-  const { nx, z } = g;
-  // 間引いた格子 (s 個に 1 つ) の (u, v) の高さ (端は最後の格子)
-  const at = (u: number, v: number) => z[Math.min(g.ny - 1, v * s) * nx + Math.min(nx - 1, u * s)];
-  const span = o.hi - o.lo || 1;
-  const [mx, my] = cellMeters(g);
-  const ex = 2 * mx * s, ey = 2 * my * s;
-  // 光: 北西から、高さ 45°
-  const lx = -Math.SQRT1_2 * Math.SQRT1_2, ly = Math.SQRT1_2 * Math.SQRT1_2, lz = Math.SQRT1_2;
-  for (let v = 0; v < h; v++) {
-    for (let u = 0; u < w; u++) {
-      const c = at(u, v), p = (v * w + u) * 4;
-      if (c !== c) continue;
-      let [r, gg, b] = rampColor((c - o.lo) / span);
-      if (o.shade) {
-        let zl = at(Math.max(0, u - 1), v), zr = at(Math.min(w - 1, u + 1), v), zu = at(u, Math.max(0, v - 1)), zd = at(u, Math.min(h - 1, v + 1));
-        if (zl !== zl) zl = c; if (zr !== zr) zr = c; if (zu !== zu) zu = c; if (zd !== zd) zd = c;
-        // 法線 (東 x・北 y・上 z)。v は南へ増える
-        const nxv = -(zr - zl) / ex, nyv = (zd - zu) / ey;   // 画面の y は南向き。北 (zu) が高いと北向きの面 (光の当たらない側)
-        const k = (nxv * lx + nyv * ly + lz) / Math.sqrt(nxv * nxv + nyv * nyv + 1);
-        const f = 0.45 + 0.65 * Math.max(0, k);
-        r *= f; gg *= f; b *= f;
-      }
-      if (o.contour > 0) {
-        const band = Math.floor(c / o.contour);
-        const cr = u + 1 < w ? at(u + 1, v) : c, cd = v + 1 < h ? at(u, v + 1) : c;
-        if ((cr === cr && Math.floor(cr / o.contour) !== band) || (cd === cd && Math.floor(cd / o.contour) !== band)) { r *= 0.45; gg *= 0.4; b *= 0.35; }
-      }
-      rgba[p] = r; rgba[p + 1] = gg; rgba[p + 2] = b; rgba[p + 3] = 255;
-    }
-  }
-  return { w, h, rgba };
-}
 /** 座標 (x 東, y 北) の升の値 (外・値なしは null。回転の無い格子) */
 export function gridSample(g: GridData, x: number, y: number): number | null {
   const u = Math.floor((x - g.aff.c) / g.aff.a), v = Math.floor((y - g.aff.f) / g.aff.e);
@@ -98,31 +54,52 @@ export function gridSample(g: GridData, x: number, y: number): number | null {
   const c = g.z[v * g.nx + u];
   return c === c ? c : null;
 }
-/** 3D の面 (升の中心を頂点に、4 隅の値がそろう升を 2 つの三角形に)。頂点は (東 m, -(北 m), 高さ - 最低) */
-export function gridMesh(g: GridData, stride: number): { tin: GlTin; w: number; h: number } {
-  const s = Math.max(1, Math.floor(stride));
+/** 【追加 0.9151】間引き (s 升に 1 つ)。1 以上の整数で、格子より大きくしない (大きくしても 1 升だけになり結果は同じ)。数でなければ 1 */
+const strideOf = (g: GridData, stride: number) => Math.min(Math.max(1, Math.floor(stride)) || 1, Math.max(g.nx, g.ny, 1));
+/** 【追加 0.9151】格子の形を確かめる (部品は列 × 行の値を読む) */
+function checkGrid(g: GridData) {
+  if (!(Number.isSafeInteger(g.nx) && Number.isSafeInteger(g.ny) && g.nx >= 1 && g.ny >= 1 && g.z.length === g.nx * g.ny)) throw new FormatError('格子の大きさ (列・行の数) と値の数が合いません');
+}
+// 格子の値を置いた部品を格子 (z) ごとに覚える (描き直す・3D にするたびに値を写さず、メモリーも増やさない)。z は作った後に変えない
+const zKernels = new WeakMap<Float32Array, { k: KernelsExports; ptr: number }>();
+/** 格子の値を置いた部品で f を呼ぶ。部品の中で止まったら (trap) 覚えたものを捨てる */
+function withZ<T>(g: GridData, f: (k: KernelsExports, zp: number) => T): T {
+  let c = zKernels.get(g.z);
+  if (!c) {
+    const k = openKernels();
+    const ptr = k.alloc8(g.z.byteLength) >>> 0;
+    new Uint8Array(k.memory.buffer, ptr, g.z.byteLength).set(new Uint8Array(g.z.buffer, g.z.byteOffset, g.z.byteLength));
+    c = { k, ptr };
+    zKernels.set(g.z, c);
+  }
+  try { return f(c.k, c.ptr); } catch (e) { zKernels.delete(g.z); throw e; }
+}
+/** 段彩の画像 (RGBA)。stride 升に 1 画素。値なしは透明 */
+export function gridShade(g: GridData, o: ShadeOpts): { w: number; h: number; rgba: Uint8ClampedArray } {
+  checkGrid(g);
+  const s = strideOf(g, o.stride);
   const w = Math.ceil(g.nx / s), h = Math.ceil(g.ny / s);
   const [mx, my] = cellMeters(g);
-  const pos = new Float32Array(w * h * 3);
+  return withZ(g, (k, zp) => {
+    const p = k.grid_shade(zp, g.nx, g.ny, o.lo, o.hi, o.shade ? 1 : 0, o.contour, s, mx, my) >>> 0;
+    return { w, h, rgba: new Uint8ClampedArray(k.memory.buffer, p, w * h * 4).slice() };
+  });
+}
+/** 3D の面 (升の中心を頂点に、4 隅の値がそろう升を 2 つの三角形に)。頂点は (東 m, -(北 m), 高さ - 最低) */
+export function gridMesh(g: GridData, stride: number): { tin: GlTin; w: number; h: number } {
+  checkGrid(g);
+  const s = strideOf(g, stride);
+  const w = Math.ceil(g.nx / s), h = Math.ceil(g.ny / s);
+  const [mx, my] = cellMeters(g);
   const zb = g.zmin === g.zmin ? g.zmin : 0;
-  const val = (u: number, v: number) => g.z[Math.min(g.ny - 1, v * s) * g.nx + Math.min(g.nx - 1, u * s)];
-  for (let v = 0; v < h; v++) for (let u = 0; u < w; u++) {
-    const p = (v * w + u) * 3, c = val(u, v);
-    pos[p] = (u * s + 0.5) * mx; pos[p + 1] = (v * s + 0.5) * my; pos[p + 2] = c === c ? c - zb : 0;
-  }
-  const idx: number[] = [];
-  let tris = 0;
-  const ok = (u: number, v: number) => { const c = val(u, v); return c === c; };
-  const out = new Uint32Array(Math.max(0, (w - 1) * (h - 1) * 6));
-  for (let v = 0; v + 1 < h; v++) for (let u = 0; u + 1 < w; u++) {
-    const a = v * w + u, b = a + 1, c = a + w, d = c + 1;
-    const oa = ok(u, v), ob = ok(u + 1, v), oc = ok(u, v + 1), od = ok(u + 1, v + 1);
-    if (oa && ob && oc) { out[tris * 3] = a; out[tris * 3 + 1] = b; out[tris * 3 + 2] = c; tris++; }
-    if (ob && od && oc) { out[tris * 3] = b; out[tris * 3 + 1] = d; out[tris * 3 + 2] = c; tris++; }
-  }
-  void idx;
-  const zr = g.zmax === g.zmax ? Math.max(g.zmax - zb, 1e-6) : 1;
-  return { tin: { pos, idx: out.subarray(0, tris * 3), zmin: 0, zmax: zr, nPts: w * h, nTri: tris }, w, h };
+  return withZ(g, (k, zp) => {
+    const tris = k.grid_mesh(zp, g.nx, g.ny, s, mx, my, zb);
+    const pos = new Float32Array(k.memory.buffer, k.grid_mesh_pos() >>> 0, w * h * 3).slice();
+    const idx = new Uint32Array(k.memory.buffer, k.grid_mesh_idx() >>> 0, tris * 3).slice();
+    k.grid_mesh_free();   // 網は大きいので放す (部品のメモリーは減らないが、次の網・段彩に使い回せる)
+    const zr = g.zmax === g.zmax ? Math.max(g.zmax - zb, 1e-6) : 1;
+    return { tin: { pos, idx, zmin: 0, zmax: zr, nPts: w * h, nTri: tris }, w, h };
+  });
 }
 
 // -------------------------------------------------------------------------------------------------
@@ -134,17 +111,17 @@ const cache = new WeakMap<Blob, Map<string, GridCacheEntry>>();
 async function readXyz(file: Blob, swap: boolean, alive: () => boolean, progress?: (f: number) => void): Promise<GridData> {
   const c = new XyzGrid();
   c.swap = swap;
-  const dec = new TextDecoder('utf-8');
   let got = 0, last = 0;
   // 【変更 0.1632】片ずつ読む繰り返しは common/reader-context の streamBytes (0.1631 までは同じ繰り返しをここに書いていた)
+  // 【変更 0.9151】バイトのまま部品に渡す (0.9150 までは TextDecoder で文字にしてから)
   const ok = await streamBytes(file, async value => {
     if (!alive()) return false;
     got += value.length;
-    c.push(dec.decode(value, { stream: true }), false);
+    c.pushBytes(value, false);
     if (got - last > 8 << 20) { last = got; if (progress) progress(got / (file.size || 1)); await yieldToMain(); }
   });
   if (!ok) throw new FormatError('止めました');
-  c.push(dec.decode(), true);
+  c.pushBytes(new Uint8Array(0), true);
   const g = c.finish();
   if (!g) throw new FormatError(c.why || '点が等間隔の格子に並んでいません');
   return g;
