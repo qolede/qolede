@@ -146,6 +146,16 @@ export interface KernelsExports {
   pts_finish(): number;
   pts_ptr(kind: number): number;
   pts_lzf(src: number, len: number, outLen: number): number;
+  // 【追加 0.8861】3D メッシュの組み立て (mesh.rs): addMesh の本体・finish の倍率と範囲・目立つ辺・2 進の STL。GeomBuilder ごとに openKernels した部品で
+  mesh_add(pos: number, posTy: number, posLen: number, nrm: number, nrmLen: number, idx: number, idxTy: number, idxLen: number, uv: number, uvLen: number, wantUv: number, mat: number, flip: number, base: number, box: number): number;
+  mesh_skipped(): number;
+  mesh_out_ptr(kind: number): number;
+  mesh_out_len(kind: number): number;
+  mesh_free(): void;
+  mesh_scale_box(pos: number, n: number, s: number, box: number): void;
+  mesh_stl(data: number, n: number): number;
+  mesh_edges(pos: number, npos: number, idx: number, nidx: number, cosLim: number): number;
+  mesh_hypot(x: number, y: number, z: number): number;   // 試験用 (Math.hypot と比べる)
 }
 
 let mod: WebAssembly.Module | null = null;
