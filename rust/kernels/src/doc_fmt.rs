@@ -1,0 +1,439 @@
+// 【追加 0.9096】Word 97-2003・6.0/95 の書式を当てる所 (スタイルの継承・文字スタイル・段落と文字の直接の書式・セクション)。
+// 0.9095 までの TypeScript (src/office-core/doc.ts の applyChp・applyPap・rOfStyle・pOfStyle・chain・セクションの読み・fcOf・runAt) は
+// tests/unit/ref/doc-ts.ts に凍結し、試験 wasm-kernels-9096 で readDoc の結果を突き合わせる。
+// 書式は JSON の文字 (書体は書体の表の番号。JS が名前に置き換える) で返し、JS は JSON.parse して物にするだけ。
+// 書式の指定 (sprm) の読みは doc_sprm.rs の ops_into
+use crate::{bytes, set_result};
+use crate::doc_sprm::*;
+use std::collections::HashMap;
+
+/// 16 色の表 (sprmCIco など)。0 は自動 (null)
+const ICO: [Option<[u8; 3]>; 17] = [None, Some([0, 0, 0]), Some([0, 0, 255]), Some([0, 255, 255]), Some([0, 255, 0]), Some([255, 0, 255]), Some([255, 0, 0]),
+    Some([255, 255, 0]), Some([255, 255, 255]), Some([0, 0, 128]), Some([0, 128, 128]), Some([0, 128, 0]), Some([128, 0, 128]), Some([128, 0, 0]),
+    Some([128, 128, 0]), Some([128, 128, 128]), Some([192, 192, 192])];
+/// 網掛けの模様 (0〜13) の前景の濃さ (%)
+const SHD_PCT: [f64; 14] = [0.0, 100.0, 5.0, 10.0, 20.0, 25.0, 30.0, 40.0, 50.0, 60.0, 70.0, 75.0, 80.0, 90.0];
+
+fn js_round(x: f64) -> f64 { (x + 0.5).floor() }
+/// JS の toHex (0〜255 に抑えて丸め、大文字の #RRGGBB)
+fn hex(r: f64, g: f64, b: f64) -> String {
+    let c = |v: f64| js_round(v).clamp(0.0, 255.0) as u8;
+    format!("#{:02X}{:02X}{:02X}", c(r), c(g), c(b))
+}
+fn ico_hex(i: f64) -> V { match ico_rgb(i) { Some(c) => V::S(hex(c[0], c[1], c[2])), None => V::Null } }
+fn ico_rgb(i: f64) -> Option<[f64; 3]> {
+    if i >= 0.0 && i < 17.0 && i.fract() == 0.0 { ICO[i as usize].map(|c| [c[0] as f64, c[1] as f64, c[2] as f64]) } else { None }
+}
+/// 前景・背景の色と模様から塗る色 (模様の濃さで混ぜる)。読めない模様なら null
+fn shd_mix(fore: Option<[f64; 3]>, back: Option<[f64; 3]>, ipat: f64) -> V {
+    if ipat == 0.0 { return match back { Some(b) => V::S(hex(b[0], b[1], b[2])), None => V::Null }; }
+    if !(ipat >= 0.0 && ipat < 14.0 && ipat.fract() == 0.0) { return V::Null; }
+    let pct = SHD_PCT[ipat as usize];
+    let f = fore.unwrap_or([0.0; 3]);
+    let b = back.unwrap_or([255.0; 3]);
+    let m = |k: usize| js_round(b[k] + (f[k] - b[k]) * pct / 100.0);
+    V::S(hex(m(0), m(1), m(2)))
+}
+/// JS の ToInt32 (ビット演算の前の値)
+fn i32of(x: f64) -> i32 { if x.is_finite() { (x.trunc().rem_euclid(4294967296.0) as u64 as u32) as i32 } else { 0 } }
+fn shd_css(fore: f64, back: f64, ipat: f64) -> V {
+    let rgb = |cv: f64| { let v = i32of(cv) as u32; if v >> 24 == 0xFF { None } else { Some([(v & 0xFF) as f64, ((v >> 8) & 0xFF) as f64, ((v >> 16) & 0xFF) as f64]) } };
+    shd_mix(rgb(fore), rgb(back), ipat)
+}
+fn shd80_css(v: f64) -> V {
+    let v = i32of(v);
+    shd_mix(ico_rgb((v & 0x1F) as f64), ico_rgb(((v >> 5) & 0x1F) as f64), ((v >> 10) & 0x3F) as f64)
+}
+
+/// 書式の値 (JSON にする)
+#[derive(Clone, PartialEq)]
+enum V { N(f64), B(bool), Null, S(String), Raw(String) }
+fn num(x: f64) -> String {
+    if !x.is_finite() { "null".into() } else if x.fract() == 0.0 && x.abs() < 1e21 { format!("{}", x as i64) } else { format!("{}", x) }
+}
+/// 書式 1 つ (名前と値の並び。JS の物と同じく、当てた名前だけを持つ)
+#[derive(Clone, Default)]
+struct Rec(Vec<(&'static str, V)>);
+impl Rec {
+    fn set(&mut self, k: &'static str, v: V) { if let Some(e) = self.0.iter_mut().find(|e| e.0 == k) { e.1 = v; } else { self.0.push((k, v)); } }
+    fn get(&self, k: &str) -> Option<&V> { self.0.iter().find(|e| e.0 == k).map(|e| &e.1) }
+    fn truthy(&self, k: &str) -> bool { matches!(self.get(k), Some(V::B(true))) || matches!(self.get(k), Some(V::N(x)) if *x != 0.0 && !x.is_nan()) }
+    fn num(&self, k: &str) -> f64 { match self.get(k) { Some(V::N(x)) => *x, _ => f64::NAN } }
+    fn json(&self) -> String {
+        let mut s = String::from("{");
+        for (i, (k, v)) in self.0.iter().enumerate() {
+            if i > 0 { s.push(','); }
+            s.push('"'); s.push_str(k); s.push_str("\":");
+            match v { V::N(x) => s.push_str(&num(*x)), V::B(b) => s.push_str(if *b { "true" } else { "false" }), V::Null => s.push_str("null"),
+                V::S(t) => { s.push('"'); s.push_str(t); s.push('"'); } V::Raw(t) => s.push_str(t) }
+        }
+        s.push('}');
+        s
+    }
+}
+/// 文字の書式の切り替えの値 (0 切・1 入・0x80 スタイルのまま・ほかは逆)
+fn toggle(v: f64, cur: bool) -> bool { if v == 0.0 { false } else if v == 1.0 { true } else if v == 128.0 { cur } else { !cur } }
+
+#[derive(Clone, Copy)]
+struct Style { base: f64, pap: Option<(f64, f64)>, chp: Option<(f64, f64)> }
+#[derive(Clone, Copy)]
+struct Piece { cs: f64, fc: f64, comp: bool }
+#[derive(Clone, Copy)]
+struct Run { f0: f64, f1: f64, s: f64, e: f64, istd: f64 }
+
+/// 文書で変わらない部分 (doc_fmt_init で置き、doc_paras が何度も使う。部品は文書ごとに起こすので文書ごと)
+#[derive(Default)]
+struct Fmt {
+    mode: u32, named: Vec<bool>, styles: Vec<Option<Style>>, r_style: HashMap<u64, Rec>, p_style: HashMap<u64, Rec>,
+    base: Rec, pieces: Vec<Piece>, chpx: Vec<Run>, papx: Vec<Run>, lvls: Vec<(f64, f64)>,
+}
+static mut FMT: Option<Fmt> = None;
+impl Fmt {
+    fn font(&self, a: f64) -> bool { a >= 0.0 && a.fract() == 0.0 && (a as usize) < self.named.len() && self.named[a as usize] }
+    fn style(&self, i: f64) -> Option<Style> { if i >= 0.0 && i.fract() == 0.0 && (i as usize) < self.styles.len() { self.styles[i as usize] } else { None } }
+    /// スタイルの継承の鎖 (元から順に。16 段まで)
+    fn chain(&self, mut istd: f64) -> Vec<Style> {
+        let mut out = Vec::new();
+        for _ in 0..16 {
+            if istd == 4095.0 { break; }
+            let Some(st) = self.style(istd) else { break };
+            out.push(st);
+            istd = st.base;
+        }
+        out.reverse();
+        out
+    }
+    /// buf の s〜e の書式の指定の指図 (JS の sprmOps と同じくファイルの長さで抑える)
+    fn ops(&self, buf: &[u8], s: f64, e: f64) -> Vec<f64> {
+        let l = buf.len() as f64;
+        let lo = s.clamp(0.0, l);
+        let lo = if lo.is_nan() { 0 } else { lo as usize };
+        let hi = e.clamp(0.0, l);
+        let hi = (if hi.is_nan() { 0 } else { hi as usize }).max(lo);
+        let mut v = Vec::new();
+        ops_into(buf, lo, hi, self.mode, 0.0, &mut v);
+        v
+    }
+    fn apply_chp(&self, r: &mut Rec, buf: &[u8], s: f64, e: f64) {
+        let v = self.ops(buf, s, e);
+        for op in v[1..].chunks_exact(4) {
+            let (a, b, c) = (op[1], op[2], op[3]);
+            let t = op[0];
+            if t == OP_B { let x = toggle(a, r.truthy("b")); r.set("b", V::B(x)); }
+            else if t == OP_I { let x = toggle(a, r.truthy("i")); r.set("i", V::B(x)); }
+            else if t == OP_STRIKE { let x = toggle(a, r.truthy("strike")); r.set("strike", V::B(x)); }
+            else if t == OP_VANISH { let x = toggle(a, r.truthy("vanish")); r.set("vanish", V::B(x)); }
+            else if t == OP_DEL { let x = toggle(a, r.truthy("del")); r.set("del", V::B(x)); }
+            else if t == OP_U { r.set("u", V::N(a)); }
+            else if t == OP_SZ { r.set("sz", V::N(a)); }
+            else if t == OP_ICO { r.set("color", ico_hex(a)); }
+            else if t == OP_CV { r.set("color", if a < 0.0 { V::Null } else { V::S(hex(a, b, c)) }); }
+            else if t == OP_VA { r.set("va", V::N(a)); }
+            else if t == OP_HL { r.set("hl", ico_hex(a)); }
+            else if t == OP_SPEC { r.set("spec", V::B(a != 0.0 && !a.is_nan())); }
+            else if t == OP_PIC { r.set("pic", V::N(a)); }
+            else if t == OP_FA { if self.font(a) { r.set("fA", V::N(a)); } }
+            else if t == OP_FE { if self.font(a) { r.set("fE", V::N(a)); } }
+            else if t == OP_ISTDC { r.set("istdC", V::N(a)); }
+            else if t == OP_KCD { r.set("kcd", V::N(a)); }
+            else if t == OP_SCALE { r.set("scale", V::N(a)); }
+            else if t == OP_SPC { r.set("spc", V::N(a)); }
+            else if t == OP_DSTRIKE { let x = toggle(a, r.truthy("dstrike")); r.set("dstrike", V::B(x)); }
+            else if t == OP_CBRC {
+                let ci = i32of(c);
+                let color = if c < 0.0 { "null".to_string() } else { format!("\"{}\"", hex((ci & 0xFF) as f64, ((ci >> 8) & 0xFF) as f64, ((ci >> 16) & 0xFF) as f64)) };
+                r.set("cbrc", V::Raw(format!("{{\"w\":{},\"type\":{},\"ico\":0,\"color\":{}}}", num(a), num(b), color)));
+            }
+            else if t == OP_CBRC80 { r.set("cbrc", V::Raw(format!("{{\"w\":{},\"type\":{},\"ico\":{}}}", num(a), num(b), num(c)))); }
+            else if t == OP_CSHD { r.set("cshd", shd_css(a, b, c)); }
+            else if t == OP_CSHD80 { r.set("cshd", shd80_css(a)); }
+            else if t == OP_FE_LAYOUT { let ai = i32of(a); r.set("tny", V::B(ai & 1 != 0)); r.set("warichu", V::B(ai & 2 != 0)); r.set("bracket", V::N(((ai >> 8) & 7) as f64)); }
+            else if t == OP_SYM { r.set("symF", if self.font(a) { V::N(a) } else { V::Null }); r.set("sym", V::N(b)); }
+        }
+    }
+    fn apply_pap(&self, p: &mut Rec, buf: &[u8], s: f64, e: f64) {
+        let v = self.ops(buf, s, e);
+        let pair = |a: f64, b: f64| V::Raw(format!("[{},{}]", num(a), num(b)));
+        for op in v[1..].chunks_exact(4) {
+            let (a, b, c) = (op[1], op[2], op[3]);
+            let t = op[0];
+            let truth = a != 0.0 && !a.is_nan();
+            if t == OP_JC { p.set("jc", V::N(a)); }
+            else if t == OP_IND_L { p.set("indL", V::N(a)); }
+            else if t == OP_IND_R { p.set("indR", V::N(a)); }
+            else if t == OP_IND_F { p.set("indF", V::N(a)); }
+            else if t == OP_SP_B { p.set("spB", V::N(a)); }
+            else if t == OP_SP_A { p.set("spA", V::N(a)); }
+            else if t == OP_LINE { p.set("line", V::N(a)); p.set("mult", V::B(b == 1.0)); }
+            else if t == OP_IN_TABLE { p.set("inTable", V::B(truth)); }
+            else if t == OP_TTP { p.set("ttp", V::B(truth)); }
+            else if t == OP_ITAP { p.set("itap", V::N(a)); }
+            else if t == OP_INNER_CELL { p.set("innerCell", V::B(truth)); }
+            else if t == OP_INNER_TTP { p.set("innerTtp", V::B(truth)); }
+            else if t == OP_PBB { p.set("pbb", V::B(truth)); }
+            else if t == OP_TDEF { p.set("tdef", pair(a, b)); }
+            else if t == OP_ROW_H { p.set("rowH", V::N(a)); }
+            else if t == OP_SHD80 { p.set("shd80", pair(a, b)); }
+            else if t == OP_SHD { p.set("shd", pair(a, b)); }
+            else if t == OP_TBRC { p.set("tbrc", pair(a, b)); }
+            else if t == OP_TBRC80 { p.set("tbrc80", pair(a, b)); }
+            else if t == OP_TSETBRC {
+                let item = format!("[{},{},{}]", num(a), num(b), num(c));
+                let v = match p.get("tsetbrc") { Some(V::Raw(x)) => format!("{},{}]", &x[..x.len() - 1], item), _ => format!("[{}]", item) };
+                p.set("tsetbrc", V::Raw(v));
+            }
+            else if t == OP_TJC { p.set("tjc", V::N(a)); }
+            else if t == OP_ILFO { p.set("ilfo", V::N(a)); }
+            else if t == OP_ILVL { p.set("ilvl", V::N(a)); }
+        }
+    }
+    /// スタイルの文字の書式 (既定の書式に鎖の順で当てる)
+    fn r_of_style(&mut self, istd: f64, tbl: &[u8]) -> Rec {
+        if let Some(r) = self.r_style.get(&istd.to_bits()) { return r.clone(); }
+        let mut r = self.base.clone();
+        for s in self.chain(istd) { if let Some((a, b)) = s.chp { self.apply_chp(&mut r, tbl, a, b); } }
+        self.r_style.insert(istd.to_bits(), r.clone());
+        r
+    }
+    fn p_of_style(&mut self, istd: f64, tbl: &[u8]) -> Rec {
+        if let Some(p) = self.p_style.get(&istd.to_bits()) { return p.clone(); }
+        let mut p = Rec::default();
+        p.set("istd", V::N(istd));
+        for s in self.chain(istd) { if let Some((a, b)) = s.pap { self.apply_pap(&mut p, tbl, a, b); } }
+        self.p_style.insert(istd.to_bits(), p.clone());
+        p
+    }
+}
+
+/// f64 の並びを順に読む (足りなければ 0)
+struct Cur<'a> { v: &'a [f64], i: usize }
+impl<'a> Cur<'a> { fn n(&mut self) -> f64 { let x = self.v.get(self.i).copied().unwrap_or(0.0); self.i += 1; x } }
+
+/// 書式の表 (同じ JSON は同じ番号)。JSON の文字は blob に続けて置く
+#[derive(Default)]
+struct Table { idx: HashMap<String, usize>, at: Vec<(usize, usize)> }
+impl Table {
+    fn add(&mut self, s: String, blob: &mut Vec<u8>) -> f64 {
+        if let Some(&i) = self.idx.get(&s) { return i as f64; }
+        self.at.push((blob.len(), s.len()));
+        blob.extend_from_slice(s.as_bytes());
+        let i = self.at.len() - 1;
+        self.idx.insert(s, i);
+        i as f64
+    }
+}
+
+/// 書式を当てる準備。prm (f64) = [指定の読み方 (0・1・3), 既定の欧文・和文の書体, 書体の数, 名前が有るか …,
+/// スタイルの数, (有るか, 元のスタイル, 段落の書式の始め・終わり, 文字の始め・終わり) …, ピースの数, (始め, 終わり, 位置, 1 バイトか) …,
+/// 文字の FKP の数, (f0, f1, s, e, istd) …, 段落の FKP の数, (同じ) …, 箇条書きの段の数, (段落の書式の始め・終わり) …]。
+/// 書式の位置: FKP は WordDocument、スタイル・箇条書きは表の流れ
+#[no_mangle]
+pub unsafe extern "C" fn doc_fmt_init(prm: *const f64, nprm: usize) -> i32 {
+    let v = if nprm == 0 { &[][..] } else { std::slice::from_raw_parts(prm, nprm) };
+    let mut c = Cur { v, i: 0 };
+    let mut f = Fmt { mode: c.n() as u32, ..Default::default() };
+    let (def0, def1) = (c.n(), c.n());
+    let nf = c.n() as usize;
+    f.named = (0..nf).map(|_| c.n() != 0.0).collect();
+    let ns = c.n() as usize;
+    for _ in 0..ns {
+        let (has, base, ps, pe, cs, ce) = (c.n(), c.n(), c.n(), c.n(), c.n(), c.n());
+        f.styles.push(if has != 0.0 { Some(Style { base, pap: if ps.is_nan() { None } else { Some((ps, pe)) }, chp: if cs.is_nan() { None } else { Some((cs, ce)) } }) } else { None });
+    }
+    let np = c.n() as usize;
+    f.pieces = (0..np).map(|_| { let (cs, _ce, fc, comp) = (c.n(), c.n(), c.n(), c.n()); Piece { cs, fc, comp: comp != 0.0 } }).collect();
+    let nc = c.n() as usize;
+    f.chpx = (0..nc).map(|_| Run { f0: c.n(), f1: c.n(), s: c.n(), e: c.n(), istd: c.n() }).collect();
+    let npx = c.n() as usize;
+    f.papx = (0..npx).map(|_| Run { f0: c.n(), f1: c.n(), s: c.n(), e: c.n(), istd: c.n() }).collect();
+    let nl = c.n() as usize;
+    f.lvls = (0..nl).map(|_| (c.n(), c.n())).collect();
+    // 既定の文字の書式 (JS の baseR と同じ並び)
+    for (k, x) in [("b", V::B(false)), ("i", V::B(false)), ("u", V::N(0.0)), ("strike", V::B(false)), ("sz", V::N(20.0)), ("color", V::Null), ("hl", V::Null),
+        ("va", V::N(0.0)), ("vanish", V::B(false))] { f.base.set(k, x); }
+    f.base.set("fA", if f.font(def0) { V::N(def0) } else { V::Null });
+    f.base.set("fE", if f.font(def1) { V::N(def1) } else { V::Null });
+    for (k, x) in [("spec", V::B(false)), ("pic", V::Null), ("istdC", V::N(0.0))] { f.base.set(k, x); }
+    *std::ptr::addr_of_mut!(FMT) = Some(f);
+    0
+}
+
+/// 段落 (始め, 終わり) n 個の段落の書式と文字の書式を当てる (doc_fmt_init の後)。lvls が 1 なら箇条書きの段の字下げも返す。
+/// 出力 OUT_F64 = [文字の書式の数, (JSON の位置, 長さ) …, 段落の書式の数, (同じ) …, 段落の数, 段落ごとに (段落の書式, スタイルの文字の書式,
+/// 区切りの数, (始めの文字位置, 書式の表の鍵, 文字の書式) …), 箇条書きの段の数, (左の字下げ, 1 行目の字下げ。無ければ NaN) …]、JSON は RESULT。
+/// 書式の表の番号はこの呼び出しの中だけのもの。戻り値 -1 = 準備が無い
+#[no_mangle]
+pub unsafe extern "C" fn doc_paras(wp: *const u8, wl: usize, tp: *const u8, tl: usize, ranges: *const f64, n: usize, lvls: u32) -> i32 {
+    let wd = bytes(wp, wl);
+    let tbl = bytes(tp, tl);
+    let Some(f) = (*std::ptr::addr_of_mut!(FMT)).as_mut() else { return -1 };
+    let rg = if n == 0 { &[][..] } else { std::slice::from_raw_parts(ranges, n * 2) };
+    let pieces = std::mem::take(&mut f.pieces);
+    let chpx = std::mem::take(&mut f.chpx);
+    let papx = std::mem::take(&mut f.papx);
+    let fc_of = |cp: f64| -> f64 {
+        let (mut lo, mut hi) = (0usize, pieces.len().saturating_sub(1));
+        while lo < hi { let m = (lo + hi + 1) >> 1; if pieces[m].cs <= cp { lo = m; } else { hi = m - 1; } }
+        let pc = pieces[lo];
+        pc.fc + (cp - pc.cs) * if pc.comp { 1.0 } else { 2.0 }
+    };
+    let run_at = |runs: &[Run], fc: f64| -> Option<Run> {
+        let (mut lo, mut hi) = (0isize, runs.len() as isize - 1);
+        while lo <= hi {
+            let m = ((lo + hi) >> 1) as usize;
+            if runs[m].f1 <= fc { lo = m as isize + 1; } else if runs[m].f0 > fc { hi = m as isize - 1; } else { return Some(runs[m]); }
+        }
+        None
+    };
+    let mut blob = Vec::new();
+    let (mut rt, mut pt) = (Table::default(), Table::default());
+    let mut body: Vec<f64> = Vec::new();
+    body.push(n as f64);
+    // 並びが順で重ならない (ふつうの文書) なら、文字の書式の区切りは文字ごとに探さず、ピース・FKP の区切りまで一気に進む。
+    // そうでない (壊れた) 文書は JS と同じく 1 文字ずつ探す
+    let fin = |x: f64| x.is_finite() && x.fract() == 0.0;
+    let fast = pieces.windows(2).all(|w| w[0].cs < w[1].cs) && pieces.iter().all(|p| fin(p.cs) && fin(p.fc))
+        && chpx.iter().all(|r| fin(r.f0) && fin(r.f1) && r.f0 < r.f1) && chpx.windows(2).all(|w| w[0].f1 <= w[1].f0);
+    let mut p_cache: HashMap<(u64, u64, u64, bool), (f64, f64, f64)> = HashMap::new();   // 段落の FKP → (段落の書式, スタイルの文字の書式, スタイル)
+    let mut r_cache: HashMap<(u64, u64, u64, bool), f64> = HashMap::new();   // (スタイル, 文字の FKP) → 文字の書式
+    let mut r0_cache: HashMap<u64, Rec> = HashMap::new();
+    for r in rg.chunks_exact(2) {
+        let (cs, ce) = (r[0], r[1]);
+        let mark = if pieces.is_empty() { None } else { run_at(&papx, fc_of(ce)) };
+        let pk = mark.map_or((0, 0, 0, false), |m| (m.s.to_bits(), m.e.to_bits(), m.istd.to_bits(), true));
+        let (pi, r0i, r0istd) = match p_cache.get(&pk) {
+            Some(&x) => x,
+            None => {
+                let mut p = f.p_of_style(mark.map_or(0.0, |m| m.istd), tbl);
+                if let Some(m) = mark { if m.e > m.s { f.apply_pap(&mut p, wd, m.s, m.e); } }
+                let istd = p.num("istd");
+                let ri = if istd != 0.0 && !istd.is_nan() { istd } else { 0.0 };
+                let r0 = f.r_of_style(ri, tbl);
+                let x = (pt.add(p.json(), &mut blob), rt.add(r0.json(), &mut blob), ri);
+                r0_cache.entry(ri.to_bits()).or_insert(r0);
+                p_cache.insert(pk, x);
+                x
+            }
+        };
+        body.push(pi);
+        body.push(r0i);
+        let at = body.len();
+        body.push(0.0);
+        let mut last: Option<u64> = None;
+        let mut keys: Vec<(u64, f64)> = Vec::new();   // 段落の中の 鍵 → 文字の書式 (JS の rCache。始めに出会ったものを使う)
+        let mut cp = cs;
+        while cp < ce && !pieces.is_empty() {
+            let fc = fc_of(cp);
+            let ci = {
+                let (mut lo, mut hi) = (0isize, chpx.len() as isize - 1);
+                let mut found = None;
+                while lo <= hi {
+                    let m = ((lo + hi) >> 1) as usize;
+                    if chpx[m].f1 <= fc { lo = m as isize + 1; } else if chpx[m].f0 > fc { hi = m as isize - 1; } else { found = Some(m); break; }
+                }
+                (found, lo.max(0) as usize)
+            };
+            let cr = ci.0.map(|m| chpx[m]);
+            let key = cr.map_or(0.0, |r| r.s);
+            let kb = key.to_bits();
+            let rk = (r0istd.to_bits(), kb, cr.map_or(0, |c| c.e.to_bits()), cr.is_some());
+            let known = keys.iter().find(|k| k.0 == kb).map(|k| k.1);
+            let ri = match (cr, r_cache.get(&rk)) {
+                _ if known.is_some() => known.unwrap(),
+                (None, _) => r0i,
+                (Some(_), Some(&x)) => x,
+                (Some(c), None) => {
+                    let r0 = &r0_cache[&r0istd.to_bits()];
+                    let mut r = r0.clone();
+                    if c.e > c.s {
+                        let mut tmp = r0.clone();
+                        f.apply_chp(&mut tmp, wd, c.s, c.e);
+                        let ic = tmp.num("istdC");
+                        if ic != 0.0 && !ic.is_nan() && f.style(ic).is_some() { for s in f.chain(ic) { if let Some((a, b)) = s.chp { f.apply_chp(&mut r, tbl, a, b); } } }
+                        f.apply_chp(&mut r, wd, c.s, c.e);
+                    }
+                    let x = rt.add(r.json(), &mut blob);
+                    r_cache.insert(rk, x);
+                    x
+                }
+            };
+            if known.is_none() { keys.push((kb, ri)); }
+            if last != Some(kb) { body.extend_from_slice(&[cp, key, ri]); body[at] += 1.0; last = Some(kb); }
+            if !fast { cp += 1.0; continue; }
+            // 次に区切りが変わりうる所: この書式の終わりか次の書式の始め、ピースの終わり
+            let (mut lo, mut hi) = (0usize, pieces.len() - 1);
+            while lo < hi { let m = (lo + hi + 1) >> 1; if pieces[m].cs <= cp { lo = m; } else { hi = m - 1; } }
+            let step = if pieces[lo].comp { 1.0 } else { 2.0 };
+            let mut lim = ce;
+            if lo + 1 < pieces.len() { lim = lim.min(pieces[lo + 1].cs); }
+            let bound = match cr { Some(c) => Some(c.f1), None => chpx.get(ci.1).map(|r| r.f0) };
+            if let Some(b) = bound { lim = lim.min(cp + ((b - fc) / step).ceil()); }
+            // 一つの書式の続く間は同じ (鍵も同じ) なので出すものは無い
+            cp = if lim > cp { lim } else { cp + 1.0 };
+        }
+    }
+    let lv = if lvls != 0 { f.lvls.clone() } else { Vec::new() };
+    body.push(lv.len() as f64);
+    for &(s, e) in &lv {
+        let mut q = Rec::default();
+        q.set("istd", V::N(0.0));
+        if !s.is_nan() { f.apply_pap(&mut q, tbl, s, e); }
+        body.push(q.num("indL"));
+        body.push(q.num("indF"));
+    }
+    f.pieces = pieces;
+    f.chpx = chpx;
+    f.papx = papx;
+    let mut out = Vec::with_capacity(2 + (rt.at.len() + pt.at.len()) * 2 + body.len());
+    out.push(rt.at.len() as f64);
+    for &(o, l) in &rt.at { out.extend_from_slice(&[o as f64, l as f64]); }
+    out.push(pt.at.len() as f64);
+    for &(o, l) in &pt.at { out.extend_from_slice(&[o as f64, l as f64]); }
+    out.extend_from_slice(&body);
+    *std::ptr::addr_of_mut!(crate::OUT_F64) = out;
+    set_result(blob);
+    0
+}
+
+/// セクション (用紙) の書式。prm = [指定の読み方, セクションの数, (終わりの文字位置, SEPX の位置) …]。
+/// 出力 OUT_F64 = セクションごとに [JSON の位置, 長さ, Word 6.0 / 95 のヘッダー・フッターの印 (無ければ NaN)]、JSON は RESULT
+#[no_mangle]
+pub unsafe extern "C" fn doc_sects(wp: *const u8, wl: usize, prm: *const f64, nprm: usize) -> i32 {
+    let wd = bytes(wp, wl);
+    let v = if nprm == 0 { &[][..] } else { std::slice::from_raw_parts(prm, nprm) };
+    let f = Fmt { mode: v.first().copied().unwrap_or(0.0) as u32, ..Default::default() };
+    let n = v.get(1).copied().unwrap_or(0.0) as usize;
+    let mut out = Vec::with_capacity(n * 3);
+    let mut blob = Vec::new();
+    for k in 0..n {
+        let (cp_end, fc) = (v.get(2 + k * 2).copied().unwrap_or(0.0), v.get(3 + k * 2).copied().unwrap_or(0.0));
+        let mut s = Rec::default();
+        for (key, x) in [("cpEnd", cp_end), ("pgW", 11906.0), ("pgH", 16838.0), ("mT", 1985.0), ("mB", 1701.0), ("mL", 1701.0), ("mR", 1701.0), ("cols", 1.0)] { s.set(key, V::N(x)); }
+        s.set("pitch", V::Null);
+        s.set("vertical", V::B(false));
+        let mut ihdt = f64::NAN;
+        if fc != 4294967295.0 && fc + 2.0 < wd.len() as f64 && fc >= 0.0 {
+            let fcu = fc as usize;
+            let cb = u16::from_le_bytes([wd[fcu], wd[fcu + 1]]) as f64;
+            let ops = f.ops(wd, fc + 2.0, fc + 2.0 + cb);
+            for op in ops[1..].chunks_exact(4) {
+                let (t, a) = (op[0], op[1]);
+                let key = if t == OP_PG_W { "pgW" } else if t == OP_PG_H { "pgH" } else if t == OP_M_L { "mL" } else if t == OP_M_R { "mR" } else if t == OP_M_T { "mT" }
+                    else if t == OP_M_B { "mB" } else if t == OP_COLS { "cols" } else if t == OP_PITCH { "pitchRaw" } else if t == OP_CLM { "clm" }
+                    else if t == OP_HDR_TOP { "hdrTop" } else if t == OP_FTR_BOTTOM { "ftrBottom" } else { "" };
+                if !key.is_empty() { s.set(key, V::N(a)); }
+                else if t == OP_VERTICAL { s.set("vertical", V::B(a == 1.0)); }
+                else if t == OP_TITLE_PG { s.set("titlePg", V::B(a == 1.0)); }
+                else if t == OP_IHDT6 { ihdt = a; }
+            }
+            let (pr, clm) = (s.num("pitchRaw"), s.num("clm"));
+            if pr != 0.0 && !pr.is_nan() && clm != 0.0 && !clm.is_nan() { s.set("pitch", V::N(pr / 20.0)); }
+        }
+        let j = s.json();
+        out.extend_from_slice(&[blob.len() as f64, j.len() as f64, ihdt]);
+        blob.extend_from_slice(j.as_bytes());
+    }
+    *std::ptr::addr_of_mut!(crate::OUT_F64) = out;
+    set_result(blob);
+    0
+}

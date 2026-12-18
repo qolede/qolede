@@ -182,6 +182,11 @@ export interface KernelsExports {
   doc_art_blip(ptr: number, len: number, cap: number): number;
   doc_shapes(tbl: number, tblLen: number, wdLen: number, spaFc: number, spaLcb: number, dggFc: number, dggLcb: number): number;
   dib_to_bmp(ptr: number, len: number): number;
+  /** 【追加 0.9096】Word の段落・文字の書式を当てる (rust/kernels/src/doc_fmt.rs)。doc_fmt_init で文書の表を置き、doc_paras で段落 (始め, 終わり) n 個 */
+  doc_fmt_init(prm: number, nPrm: number): number;
+  doc_paras(wd: number, wdLen: number, tbl: number, tblLen: number, ranges: number, n: number, lvls: number): number;
+  /** 【追加 0.9096】Word のセクションの書式 (rust/kernels/src/doc_fmt.rs) */
+  doc_sects(wd: number, wdLen: number, prm: number, nPrm: number): number;
 }
 
 let mod: WebAssembly.Module | null = null;
