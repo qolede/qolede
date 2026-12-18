@@ -5,7 +5,7 @@ import { NumFmt } from './numfmt';
 import { defaultXf } from './xlsx';
 import type { Cfb } from './cfb';
 import { decryptXlsWorkbook, findFilePass } from './xls-crypt';
-import { withKernels } from '../common/kernels';   // 【追加 0.9083】シートのセルの値は rust/kernels の xls_sheet
+import { takeResult, withKernels } from '../common/kernels';   // 【追加 0.9083】シートのセルの値は rust/kernels の xls_sheet (【追加 0.9088】ブックの全体部は xls_book)
 import { codepageDecoder } from './ansi-codepage';   // 【追加 0.1083】BIFF5 の文字
 import type { XlBorderSide, XlCell, XlFont, XlRow, XlRun, XlSheet, XlWorkbook, XlXf } from './xlsx';
 // 【追加 0.322】型。BIFF のレコード (conts は続きの CONTINUE レコードの中身)
@@ -28,15 +28,7 @@ const BIFF_H = [null, 'left', 'center', 'right', 'fill', 'justify', 'centerConti
 const BIFF_V = ['top', 'center', 'bottom', 'justify', 'distributed'];
 const BIFF_ERR: Record<number, string> = { 0: '#NULL!', 7: '#DIV/0!', 15: '#VALUE!', 23: '#REF!', 29: '#NAME?', 36: '#NUM!', 42: '#N/A', 43: '#GETTING_DATA' };
 
-// BIFF のレコード (種類・長さ・中身) を順に出す。続き (CONTINUE) は後ろに付けて返す
-function* biffRecords(u8: Uint8Array, start: number): Generator<BiffRecord> {
-  let p = start;
-  while (p + 4 <= u8.length) {
-    const rec = biffRecordAt(u8, p);
-    yield rec;
-    p = rec.next;
-  }
-}
+// 【削除 0.9088】ブックの全体部のレコードを順に出す biffRecords は rust/kernels/src/xls_book.rs に移した
 // 【追加 0.9083】p から始まるレコード 1 つ (続きの CONTINUE も)。next は次のレコードの位置 (rust/kernels の xls_sheet が返した位置を読むのにも使う)
 function biffRecordAt(u8: Uint8Array, p: number): BiffRecord & { next: number } {
   const type = u8[p] | (u8[p + 1] << 8);
@@ -128,27 +120,7 @@ function biff5Reader(dec: TextDecoder): Biff5Str {
     return dec.decode(d.subarray(p, Math.min(d.length, p + n)));
   };
 }
-// 【追加 0.1083】BIFF5 の XF (16 バイト) を、BIFF8 の XF (20 バイト) の並びに写す (罫線・塗り・揃え・書式の番号)
-export function biff5Xf(d: Uint8Array): Uint8Array {
-  const x = new Uint8Array(20);
-  const src = new Uint8Array(16);
-  src.set(d.subarray(0, 16));
-  const sv = new DataView(src.buffer), xv = new DataView(x.buffer);
-  xv.setUint16(0, sv.getUint16(0, true), true);              // 書体
-  xv.setUint16(2, sv.getUint16(2, true), true);              // 表示形式
-  xv.setUint16(4, sv.getUint16(4, true), true);              // 種類・保護
-  x[6] = src[6] & 0x7F;                                       // 横・折り返し・縦 (同じ並び)
-  const orient = src[7] & 3;                                  // 0 横書き、1 縦に積む、2 左へ 90°、3 右へ 90°
-  x[7] = orient === 1 ? 255 : orient === 2 ? 90 : orient === 3 ? 180 : 0;
-  const a = sv.getUint32(8, true), b = sv.getUint32(12, true);
-  const fore = a & 0x7F, back = (a >>> 7) & 0x7F, fls = (a >>> 16) & 0x3F;
-  const bS = (a >>> 22) & 7, bC = (a >>> 25) & 0x7F;
-  const tS = b & 7, lS = (b >>> 3) & 7, rS = (b >>> 6) & 7, tC = (b >>> 9) & 0x7F, lC = (b >>> 16) & 0x7F, rC = (b >>> 23) & 0x7F;
-  xv.setUint32(10, (lS | (rS << 4) | (tS << 8) | (bS << 12) | (lC << 16) | (rC << 23)) >>> 0, true);
-  xv.setUint32(14, (tC | (bC << 7) | (fls << 26)) >>> 0, true);
-  xv.setUint16(18, fore | (back << 7), true);
-  return x;
-}
+// 【削除 0.9088】BIFF5 の XF を BIFF8 の並びに写す biff5Xf は rust/kernels/src/xls_book.rs に移した
 
 // Excel 97〜2003 (BIFF8) と 5.0/95 (BIFF5) のブック (xls) を読む。書体・書式・共有文字列・シートの位置を集め、
 // シートごとに readXlsSheet で読む
@@ -162,7 +134,6 @@ export function readXls(cfb: Cfb, password?: string): XlWorkbook {   // 【変�
     const t = wbBytes.length >= 2 ? (wbBytes[0] | (wbBytes[1] << 8)) : 0;
     if (t === 0x0409 || t === 0x0209 || t === 0x0009) throw new OfficeError('Excel 4.0 以前の形式 (BIFF2〜4) のブックには対応していません。');
   }
-  let str5: Biff5Str | null = b5 ? biff5Reader(codepageDecoder(1252)) : null;
   // 【追加 0.1081】暗号化されたブック (FILEPASS がある) は、既定のパスワード (VelvetSweatshop) で解いてみる。Excel はブックの構成の
   // 保護などで、利用者がパスワードを決めていなくてもこの値で暗号化して保存する。合わなければ (本当にパスワードがあるとき) これまでどおり断る
   // 【変更 0.3521】Excel 5.0 / 95 (BIFF5) の XOR 難読化も同じように解く (0.3520 までは BIFF5 の暗号化は試さずに断っていた)
@@ -177,100 +148,65 @@ export function readXls(cfb: Cfb, password?: string): XlWorkbook {   // 【変�
     decrypted = !!byDefault;   // 既定のパスワードで解いたときだけ知らせる (利用者が入れたパスワードで解いたものは知らせない)
   }
   const wb = wbBytes;
-  const fonts: BiffFont[] = [], fmts = new Map<number, string>(), xfRaw: Uint8Array[] = [], sst: BiffSst[] = [], bounds = [];
-  let palette = XL_INDEXED.slice();
-  let date1904 = false, active = 0;
-  let first = true;
-  for (const rec of biffRecords(wbBytes, 0)) {
-    const d = rec.data;
-    const dv = new DataView(d.buffer, d.byteOffset, d.byteLength);
-    if (first) {
-      first = false;
-      if (rec.type !== 0x0809) throw new OfficeError('Excel のブックとして読めませんでした。');
-      if (d.length >= 2 && dv.getUint16(0, true) !== 0x0600 && !b5) throw new OfficeError('Excel のブックとして読めませんでした (版 0x' + dv.getUint16(0, true).toString(16) + ')。');
-      continue;
-    }
-    try {
-      switch (rec.type) {
-        case 0x000A: break;                                         // EOF (ブックの全体部の終わり)
-        case 0x002F: throw new OfficeError('パスワードで保護 (暗号化) されているため表示できません。');   // 解いた写しでは FILEPASS は種類 0 になっている
-        case 0x0022: date1904 = dv.getUint16(0, true) === 1; break;   // DATEMODE
-        case 0x003D: active = dv.getUint16(10, true); break;          // WINDOW1
-        case 0x0042: if (b5) str5 = biff5Reader(codepageDecoder(dv.getUint16(0, true))); break;   // CODEPAGE (【追加 0.1083】BIFF5 の文字)
-        case 0x0031: {                                               // FONT
-          const name = str5 ? str5(d, 14, true) : biffString(d, 14, true).s;
-          const bls = dv.getUint16(6, true), grbit = dv.getUint16(2, true), sss = dv.getUint16(8, true);
-          const uls = d[10];
-          fonts.push({
-            name, sz: dv.getUint16(0, true) / 20, b: bls >= 700, i: !!(grbit & 2), strike: !!(grbit & 8),
-            u: uls ? (uls === 2 || uls === 0x22 ? 'double' : 'single') : null,
-            va: sss === 1 ? 'superscript' : (sss === 2 ? 'subscript' : null), icv: dv.getUint16(4, true)
-          });
-          break;
-        }
-        case 0x041E: fmts.set(dv.getUint16(0, true), str5 ? str5(d, 2, true) : biffString(d, 2, false, rec.conts).s); break;   // FORMAT
-        case 0x00E0: { if (b5) { xfRaw.push(biff5Xf(d)); break; } const x = new Uint8Array(20); x.set(d.subarray(0, 20)); xfRaw.push(x); break; }   // XF (【修正 0.185】短いものは 0 で埋める)
-        case 0x0092: {                                               // PALETTE
-          const n = dv.getUint16(0, true);
-          for (let i = 0; i < n && 2 + i * 4 + 3 <= d.length; i++) palette[8 + i] = toHex(d[2 + i * 4], d[3 + i * 4], d[4 + i * 4]);
-          break;
-        }
-        case 0x0085: {                                               // BOUNDSHEET8
-          const st = d[4] & 3, dt = d[5];
-          bounds.push({ pos: dv.getUint32(0, true), name: str5 ? str5(d, 6, true) : biffString(d, 6, true).s,
-            state: st === 0 ? 'visible' : (st === 1 ? 'hidden' : 'veryHidden'),
-            kind: dt === 0 ? 'sheet' : (dt === 2 ? 'chart' : 'other') });
-          break;
-        }
-        case 0x00FC: {                                               // SST
-          const r = new SegReader([d].concat(rec.conts));
-          r.u32();
-          const uniq = r.u32();
-          for (let i = 0; i < uniq; i++) {
-            const cch = r.u16(), flags = r.u8();
-            const nRun = (flags & 8) ? r.u16() : 0;
-            const ext = (flags & 4) ? r.u32() : 0;
-            const s = r.chars(cch, flags & 1);
-            let fr = null;
-            if (nRun) { fr = []; for (let k = 0; k < nRun; k++) fr.push([r.u16(), r.u16()]); }
-            if (ext) r.skip(ext);
-            sst.push({ text: s, fr });
-          }
-          break;
-        }
-      }
-    } catch (e) {
-      if (e instanceof OfficeError) throw e;
-      // 1 つのレコードが壊れていても、残りは読む
-    }
-    if (rec.type === 0x000A) break;
+  // 【変更 0.9088】全体部のレコード (版・日付の方式・選ばれたシート・コードページ・書体・表示形式・書式・色・シートの一覧・共有文字列) を
+  // 読むのは rust/kernels/src/xls_book.rs の xls_book。ここは返った数と文字から物を組むだけ (0.9087 までの TypeScript は tests/unit/ref/xls-ts.ts)
+  const book = withKernels((k, put) => {
+    const w = put(wb);
+    k.xls_book(w.ptr, w.len, b5 ? 1 : 0);
+    const blob = takeResult(k);
+    const v = new Float64Array(k.memory.buffer, k.f64_ptr() >>> 0, k.f64_len() >>> 0).slice();
+    k.f64_free();
+    return { v, blob };
+  });
+  const { v, blob } = book;
+  if (v[0] === 1) throw new OfficeError('Excel のブックとして読めませんでした。');
+  if (v[0] === 2) throw new OfficeError('Excel のブックとして読めませんでした (版 0x' + v[1].toString(16) + ')。');
+  if (v[0] === 3) throw new OfficeError('パスワードで保護 (暗号化) されているため表示できません。');   // 解いた写しでは FILEPASS は種類 0 になっている
+  const date1904 = v[1] === 1;
+  let active = v[2];
+  // 文字 (種類 0 = UTF-16、1 = BIFF5 のコードページのバイト)
+  const decs = new Map<number, TextDecoder>();
+  const decOf = (cp: number) => decs.get(cp) || decs.set(cp, codepageDecoder(cp)).get(cp)!;
+  let i = 10;
+  const str = () => { const kind = v[i], o = v[i + 1], n = v[i + 2], cp = v[i + 3]; i += 4; const b = blob.subarray(o, o + n); return kind === 0 ? UTF16.decode(b) : decOf(cp).decode(b); };
+  const num = () => v[i++];
+  const U_NAME = [null, 'single', 'double'] as const, VA_NAME = [null, 'superscript', 'subscript'] as const;
+  const fonts: BiffFont[] = [];
+  for (let n = v[4]; n > 0; n--) fonts.push({ name: str(), sz: num(), b: num() === 1, i: num() === 1, strike: num() === 1, u: U_NAME[num()], va: VA_NAME[num()], icv: num() });
+  const fmts = new Map<number, string>();
+  for (let n = v[5]; n > 0; n--) { const id = num(); fmts.set(id, str()); }
+  const xfNums: number[][] = [];
+  for (let n = v[6]; n > 0; n--) { xfNums.push(Array.from(v.subarray(i, i + 19))); i += 19; }
+  const palette = XL_INDEXED.slice();
+  for (let n = v[7]; n > 0; n--) { const at = num(); palette[at] = toHex(num(), num(), num()); }
+  const bounds: { pos: number; name: string; state: string; kind: string }[] = [];
+  for (let n = v[8]; n > 0; n--) { const pos = num(), name = str(), st = num(), dt = num(); bounds.push({ pos, name, state: ['visible', 'hidden', 'veryHidden'][st], kind: dt === 0 ? 'sheet' : (dt === 2 ? 'chart' : 'other') }); }
+  const sst: BiffSst[] = [];
+  for (let n = v[9]; n > 0; n--) {
+    const text = str(), nRun = num();
+    let fr: [number, number][] | null = null;
+    if (nRun) { fr = []; for (let k = 0; k < nRun; k++) fr.push([num(), num()]); }
+    sst.push({ text, fr });
   }
+  const str5: Biff5Str | null = b5 ? biff5Reader(decOf(v[3])) : null;
   // color は色の番号をパレットの色に (64 以上・0x7FFF は自動で null)。fontAt は書体の番号から書体 (番号 4 は欠番なので 1 つ詰める)
   const color = (icv: number) => (icv >= 64 || icv === 0x7FFF) ? null : (palette[icv] || null);
   const fontAt = (i: number) => fonts[i >= 4 ? i - 1 : i] || fonts[0] || null;
   const fontObjs = fonts.map(f => ({ name: f.name, sz: f.sz, b: f.b, i: f.i, strike: f.strike, u: f.u, va: f.va, color: color(f.icv) }));
   const fontObjAt = (i: number): XlFont => fontObjs[i >= 4 ? i - 1 : i] || fontObjs[0] || null;
-  const xfs = xfRaw.map((d): XlXf => {
-    const dv = new DataView(d.buffer, d.byteOffset, d.byteLength);
-    const b6 = d[6], b8 = d[8];
-    const w10 = dv.getUint32(10, true), w14 = dv.getUint32(14, true), w18 = dv.getUint16(18, true);
+  const xfs = xfNums.map(([font, ifmt, h, vv, wrap, indent, rot, shrink, ls, lc, rs, rc, ts, tc, bs, bc, fls, foreI, backI]): XlXf => {
     const side = (dg: number, icv: number): XlBorderSide | null => (dg && BIFF_BORDER[dg]) ? { style: BIFF_BORDER[dg], color: color(icv) || '#000000' } : null;
-    const fls = (w14 >>> 26) & 0x3F;
-    const fore = color(w18 & 0x7F), back = color((w18 >> 7) & 0x7F);
+    const fore = color(foreI), back = color(backI);
     let fill = null;
     if (fls === 1) fill = fore || null;
     // 【変更 0.953】網掛けの濃さを模様の番号から決める (2 = 50 %、3 = 75 %、4 = 25 %、17 = 12.5 %、18 = 6.25 %。xlsx と同じ)。
     // 0.952 まではどれも 50 % で、薄い網掛けが濃い灰色になって字が読みにくかった (0.952 のレビュー F-5)
     else if (fls > 1) fill = mixHex(back || '#FFFFFF', fore || '#000000', ({ 2: 0.5, 3: 0.75, 4: 0.25, 17: 0.125, 18: 0.0625 } as Record<number, number>)[fls] || 0.5);
-    const ifmt = dv.getUint16(2, true);
     return {
-      font: fontObjAt(dv.getUint16(0, true)),
+      font: fontObjAt(font),
       fill,
-      border: {
-        l: side(w10 & 15, (w10 >>> 16) & 0x7F), r: side((w10 >>> 4) & 15, (w10 >>> 23) & 0x7F),
-        t: side((w10 >>> 8) & 15, w14 & 0x7F), b: side((w10 >>> 12) & 15, (w14 >>> 7) & 0x7F)
-      },
-      align: { h: BIFF_H[b6 & 7], v: BIFF_V[(b6 >> 4) & 7], wrap: !!(b6 & 8), indent: b8 & 15, rot: d[7], shrink: !!(b8 & 16) },
+      border: { l: side(ls, lc), r: side(rs, rc), t: side(ts, tc), b: side(bs, bc) },
+      align: { h: BIFF_H[h], v: BIFF_V[vv], wrap: wrap === 1, indent, rot, shrink: shrink === 1 },
       fmt: NumFmt.codeFor(ifmt, fmts)
     };
   });

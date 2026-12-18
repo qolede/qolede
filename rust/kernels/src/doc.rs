@@ -41,7 +41,7 @@ const CP1252_HIGH: [u16; 32] = [
 fn push_1252(out: &mut Vec<u16>, b: &[u8]) {
     for &c in b { out.push(if (0x80..0xA0).contains(&c) { CP1252_HIGH[(c - 0x80) as usize] } else { c as u16 }); }
 }
-fn push_utf16(out: &mut Vec<u16>, b: &[u8]) {
+pub(crate) fn push_utf16(out: &mut Vec<u16>, b: &[u8]) {   // 【変更 0.9088】xls_book.rs でも使う
     let n = b.len() / 2;
     let mut i = 0;
     while i < n {

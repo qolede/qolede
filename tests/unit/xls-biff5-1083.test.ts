@@ -6,7 +6,8 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { readCfb } from '../../src/office-core/cfb';
 import type { Cfb } from '../../src/office-core/cfb';
-import { biff5Xf, readXls } from '../../src/office-core/xls';
+import { readXls } from '../../src/office-core/xls';
+import { XL_INDEXED } from '../../src/office-core/prelude';
 import { codepageLabel } from '../../src/office-core/ansi-codepage';
 import { decryptXlsWorkbook, xorVerifier, XLS_DEFAULT_PASSWORD } from '../../src/office-core/xls-crypt';
 
@@ -22,10 +23,10 @@ const u32 = (v: number) => [v & 255, (v >> 8) & 255, (v >> 16) & 255, (v >>> 24)
 const sjis = (s: string) => [...Buffer.from(s === '日本語の表' ? [0x93, 0xFA, 0x96, 0x7B, 0x8C, 0xEA, 0x82, 0xCC, 0x95, 0x5C] : s === 'シート' ? [0x83, 0x56, 0x81, 0x5B, 0x83, 0x67] : Buffer.from(s, 'latin1'))];
 const f64 = (v: number) => { const b = Buffer.alloc(8); b.writeDoubleLE(v); return [...b]; };
 // BIFF5 のブック: 全体部 (BOF・CODEPAGE・FONT・XF・BOUNDSHEET・EOF) とシート (BOF・LABEL・NUMBER・EOF)
-function biff5Book(filePass: number[] = []) {
+function biff5Book(filePass: number[] = [], xf0?: number[]) {
   const font = [...u16(220), 0, 0, ...u16(8), ...u16(400), ...u16(0), 0, 0, 0, 0, 4, ...Buffer.from('Font', 'latin1')];
   // XF: 書体 0、書式 0、中央揃え・折り返し、上と下に細線 (色 8)、塗り 1 (色 10)
-  const xf = [...u16(0), ...u16(0), ...u16(0), 0x0A, 0, ...u32(10 | (1 << 16) | (1 << 22) | (8 << 25)), ...u32(1 | (8 << 9))];
+  const xf = xf0 || [...u16(0), ...u16(0), ...u16(0), 0x0A, 0, ...u32(10 | (1 << 16) | (1 << 22) | (8 << 25)), ...u32(1 | (8 << 9))];
   const name = sjis('シート');
   const head = [
     ...rec(0x0809, [...u16(0x0500), ...u16(5), 0, 0, 0, 0]),
@@ -56,19 +57,18 @@ describe('BIFF5', () => {
     expect(codepageLabel(32768)).toBe('macintosh');
     expect(codepageLabel(12345)).toBe('windows-1252');
   });
+  // 【変更 0.9088】写すのは rust/kernels/src/xls_book.rs になったので、読んだブックの書式で確かめる
   it('XF (16 バイト) を BIFF8 の並びに写す', () => {
-    const x = biff5Xf(new Uint8Array([1, 0, 0xA4, 0, 0, 0, 0x0A, 2,
-      ...u32(10 | (12 << 7) | (1 << 16) | (2 << 22) | (8 << 25)), ...u32(1 | (5 << 3) | (7 << 6) | (9 << 9) | (11 << 16) | (13 << 23))]));
-    const v = new DataView(x.buffer);
-    expect(v.getUint16(0, true)).toBe(1);
-    expect(v.getUint16(2, true)).toBe(0xA4);
-    expect(x[6]).toBe(0x0A);
-    expect(x[7]).toBe(90);
-    const w10 = v.getUint32(10, true), w14 = v.getUint32(14, true), w18 = v.getUint16(18, true);
-    expect([w10 & 15, (w10 >>> 4) & 15, (w10 >>> 8) & 15, (w10 >>> 12) & 15]).toEqual([5, 7, 1, 2]);   // 左・右・上・下
-    expect([(w10 >>> 16) & 0x7F, (w10 >>> 23) & 0x7F, w14 & 0x7F, (w14 >>> 7) & 0x7F]).toEqual([11, 13, 9, 8]);
-    expect((w14 >>> 26) & 0x3F).toBe(1);
-    expect([w18 & 0x7F, (w18 >> 7) & 0x7F]).toEqual([10, 12]);
+    const wb = readXls(fakeCfb('Book', biff5Book([], [1, 0, 0xA4, 0, 0, 0, 0x0A, 2,
+      ...u32(10 | (12 << 7) | (1 << 16) | (2 << 22) | (8 << 25)), ...u32(1 | (5 << 3) | (7 << 6) | (9 << 9) | (11 << 16) | (13 << 23))])));
+    const x = wb.xfs[0];
+    expect(x.font?.name).toBe('Font');
+    expect(x.align.h).toBe('center');
+    expect(x.align.wrap).toBe(true);
+    expect(x.align.rot).toBe(90);
+    expect([x.border.l?.style, x.border.r?.style, x.border.t?.style, x.border.b?.style]).toEqual(['thick', 'hair', 'thin', 'medium']);   // 左・右・上・下
+    expect([x.border.l?.color, x.border.r?.color, x.border.t?.color, x.border.b?.color]).toEqual([XL_INDEXED[11], XL_INDEXED[13], XL_INDEXED[9], XL_INDEXED[8]]);
+    expect(x.fill).toBe(XL_INDEXED[10]);   // 塗りの模様 1 は前景の色
   });
   it('日本語 (CODEPAGE 932) のブックを読む: シートの名前・文字列・数・書式', async () => {
     const wb = readXls(fakeCfb('Book', biff5Book()));
