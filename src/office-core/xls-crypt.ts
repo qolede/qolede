@@ -14,106 +14,36 @@
 // 進む (暗号化されていない所も鍵の流れを使ったものとして数える)。1,024 バイトごとに鍵を作り直す。
 // -------------------------------------------------------------------------------------------------
 
+import { takeResult, withKernels } from '../common/kernels';   // 【追加 0.9082】計算は rust/kernels/src/office_crypt.rs
+
 /** 既定のパスワード ([MS-OFFCRYPTO] にある、Excel が書き込みの保護などで使う値) */
 export const XLS_DEFAULT_PASSWORD = 'VelvetSweatshop';
 
-// ---- MD5 (RFC 1321) ----
-const MD5_S = [7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 5, 9, 14, 20, 5, 9, 14, 20, 5, 9, 14, 20, 5, 9, 14, 20,
-  4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23, 6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15, 21];
-const MD5_K = Array.from({ length: 64 }, (_, i) => Math.floor(Math.abs(Math.sin(i + 1)) * 2 ** 32) >>> 0);
-
-// MD5・SHA-1 のための詰め物 (0x80、0 の並び、末尾にビット数) をして 64 バイトの倍にする
-function padBlocks(msg: Uint8Array, bigEndian: boolean): Uint8Array {
-  const n = ((msg.length + 8) >> 6) + 1;
-  const out = new Uint8Array(n * 64);
-  out.set(msg);
-  out[msg.length] = 0x80;
-  const bits = msg.length * 8;
-  const dv = new DataView(out.buffer);
-  if (bigEndian) { dv.setUint32(out.length - 8, Math.floor(bits / 2 ** 32)); dv.setUint32(out.length - 4, bits >>> 0); }
-  else { dv.setUint32(out.length - 8, bits >>> 0, true); dv.setUint32(out.length - 4, Math.floor(bits / 2 ** 32), true); }
-  return out;
-}
-
-// MD5 (RC4 の暗号の鍵を作るのに使う)
+// 【変更 0.9082】MD5 (RFC 1321)・SHA-1 (FIPS 180-4)・RC4 の計算は rust/kernels/src/office_crypt.rs (md5_digest・sha1_digest・rc4_apply)。
+// 0.9081 までの TypeScript は tests/unit/ref/office-crypt-ts.ts
+/** MD5 (RC4 の暗号の鍵を作るのに使う) */
 export function md5Digest(msg: Uint8Array): Uint8Array {
-  const m = padBlocks(msg, false);
-  const dv = new DataView(m.buffer);
-  let a0 = 0x67452301, b0 = 0xefcdab89, c0 = 0x98badcfe, d0 = 0x10325476;
-  const w = new Array<number>(16);
-  for (let off = 0; off < m.length; off += 64) {
-    for (let i = 0; i < 16; i++) w[i] = dv.getUint32(off + i * 4, true);
-    let a = a0, b = b0, c = c0, d = d0;
-    for (let i = 0; i < 64; i++) {
-      let f: number, g: number;
-      if (i < 16) { f = (b & c) | (~b & d); g = i; }
-      else if (i < 32) { f = (d & b) | (~d & c); g = (5 * i + 1) & 15; }
-      else if (i < 48) { f = b ^ c ^ d; g = (3 * i + 5) & 15; }
-      else { f = c ^ (b | ~d); g = (7 * i) & 15; }
-      const t = d; d = c; c = b;
-      const x = (a + f + MD5_K[i] + w[g]) | 0;
-      b = (b + ((x << MD5_S[i]) | (x >>> (32 - MD5_S[i])))) | 0;
-      a = t;
-    }
-    a0 = (a0 + a) | 0; b0 = (b0 + b) | 0; c0 = (c0 + c) | 0; d0 = (d0 + d) | 0;
-  }
-  const out = new Uint8Array(16);
-  const ov = new DataView(out.buffer);
-  [a0, b0, c0, d0].forEach((v, i) => ov.setUint32(i * 4, v >>> 0, true));
-  return out;
+  return withKernels((k, put) => { const m = put(msg); k.md5_digest(m.ptr, m.len); return takeResult(k); });
 }
-
-// ---- SHA-1 (FIPS 180-4) ----
+/** SHA-1 */
 export function sha1Digest(msg: Uint8Array): Uint8Array {
-  const m = padBlocks(msg, true);
-  const dv = new DataView(m.buffer);
-  let h0 = 0x67452301, h1 = 0xefcdab89, h2 = 0x98badcfe, h3 = 0x10325476, h4 = 0xc3d2e1f0;
-  const w = new Array<number>(80);
-  for (let off = 0; off < m.length; off += 64) {
-    for (let i = 0; i < 16; i++) w[i] = dv.getUint32(off + i * 4);
-    for (let i = 16; i < 80; i++) { const x = w[i - 3] ^ w[i - 8] ^ w[i - 14] ^ w[i - 16]; w[i] = (x << 1) | (x >>> 31); }
-    let a = h0, b = h1, c = h2, d = h3, e = h4;
-    for (let i = 0; i < 80; i++) {
-      let f: number, k: number;
-      if (i < 20) { f = (b & c) | (~b & d); k = 0x5a827999; }
-      else if (i < 40) { f = b ^ c ^ d; k = 0x6ed9eba1; }
-      else if (i < 60) { f = (b & c) | (b & d) | (c & d); k = 0x8f1bbcdc; }
-      else { f = b ^ c ^ d; k = 0xca62c1d6; }
-      const t = (((a << 5) | (a >>> 27)) + f + e + k + w[i]) | 0;
-      e = d; d = c; c = (b << 30) | (b >>> 2); b = a; a = t;
-    }
-    h0 = (h0 + a) | 0; h1 = (h1 + b) | 0; h2 = (h2 + c) | 0; h3 = (h3 + d) | 0; h4 = (h4 + e) | 0;
-  }
-  const out = new Uint8Array(20);
-  const ov = new DataView(out.buffer);
-  [h0, h1, h2, h3, h4].forEach((v, i) => ov.setUint32(i * 4, v >>> 0));
-  return out;
+  return withKernels((k, put) => { const m = put(msg); k.sha1_digest(m.ptr, m.len); return takeResult(k); });
 }
 
 // ---- RC4 ----
+/** RC4。apply を続けて呼ぶと鍵の流れの続きを使う (部品は呼ぶたびに鍵から作り直し、使った分だけ進めてから重ねる) */
 export class Rc4Cipher {
-  declare s: Uint8Array;
-  declare i: number;
-  declare j: number;
-  constructor(key: Uint8Array) {
-    const s = new Uint8Array(256);
-    for (let i = 0; i < 256; i++) s[i] = i;
-    for (let i = 0, j = 0; i < 256; i++) {
-      j = (j + s[i] + key[i % key.length]) & 255;
-      const t = s[i]; s[i] = s[j]; s[j] = t;
-    }
-    this.s = s; this.i = 0; this.j = 0;
-  }
+  declare key: Uint8Array;
+  declare used: number;
+  constructor(key: Uint8Array) { this.key = key.slice(); this.used = 0; }
   /** 鍵の流れで data をその場で解く (または暗号化する) */
   apply(data: Uint8Array) {
-    const s = this.s;
-    let i = this.i, j = this.j;
-    for (let k = 0; k < data.length; k++) {
-      i = (i + 1) & 255; j = (j + s[i]) & 255;
-      const t = s[i]; s[i] = s[j]; s[j] = t;
-      data[k] ^= s[(s[i] + s[j]) & 255];
-    }
-    this.i = i; this.j = j;
+    withKernels((k, put) => {
+      const key = put(this.key), d = put(data);
+      k.rc4_apply(key.ptr, key.len, d.ptr, d.len, this.used);
+      data.set(new Uint8Array(k.memory.buffer, d.ptr, d.len));
+    });
+    this.used += data.length;
     return data;
   }
 }
@@ -128,8 +58,8 @@ const utf16 = (s: string) => { const u = new Uint8Array(s.length * 2); for (let 
 const le32 = (n: number) => new Uint8Array([n & 255, (n >>> 8) & 255, (n >>> 16) & 255, (n >>> 24) & 255]);
 export const same = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((v, i) => v === b[i]);
 
-/** 鍵を作る (block 番目の 1,024 バイト用) */
-export type KeyFor = (block: number) => Uint8Array;
+/** 鍵を作る (block 番目の 1,024 バイト用)。【追加 0.9082】spec: 部品 (office_rc4) にブロックごとの鍵を作らせるための種類 (0 = RC4、1 = CryptoAPI)・基・鍵の長さ */
+export type KeyFor = ((block: number) => Uint8Array) & { spec?: { mode: number; base: Uint8Array; bits: number } };
 
 // [MS-OFFCRYPTO] 2.3.6.2 (RC4。Excel 97〜2000 の形)
 export function rc4Key(password: string, salt: Uint8Array): KeyFor {
@@ -137,17 +67,21 @@ export function rc4Key(password: string, salt: Uint8Array): KeyFor {
   const buf = new Uint8Array(21 * 16);
   for (let i = 0; i < 16; i++) { buf.set(h0, i * 21); buf.set(salt, i * 21 + 5); }
   const trunc = md5Digest(buf).subarray(0, 5);
-  return block => md5Digest(catBytes(trunc, le32(block)));
+  const f: KeyFor = block => md5Digest(catBytes(trunc, le32(block)));
+  f.spec = { mode: 0, base: trunc.slice(), bits: 128 };
+  return f;
 }
 
 // [MS-OFFCRYPTO] 2.3.5.2 (RC4 CryptoAPI。Excel 2002 以降の形)。鍵の長さが 40 ビットなら 16 バイトまで 0 で埋める
 export function cryptoApiKey(password: string, salt: Uint8Array, keyBits: number): KeyFor {
   const h0 = sha1Digest(catBytes(salt, utf16(password)));
   const bits = keyBits || 40;
-  return block => {
+  const f: KeyFor = block => {
     const h = sha1Digest(catBytes(h0, le32(block)));
     return bits === 40 ? catBytes(h.subarray(0, 5), new Uint8Array(11)) : h.slice(0, bits / 8);
   };
+  f.spec = { mode: 1, base: h0, bits };
+  return f;
 }
 
 // ---- XOR (難読化。[MS-OFFCRYPTO] 2.3.7) ----
@@ -171,7 +105,7 @@ export function xorVerifier(password: string) {
 }
 
 // 8 ビットの値を右へ r ビット回す
-const ror8 = (n: number, r: number) => ((n >>> r) | (n << (8 - r))) & 255;
+const ror8 = (n: number, r: number) => ((n >>> r) | (n << (8 - r))) & 255;   // (XOR の並びを作る所で使う。解く所は rust/kernels の xls_xor)
 
 /** 16 バイトの難読化の並び ([MS-OFFCRYPTO] 2.3.7.2・2.3.7.4 Method 1) */
 function xorArray(password: string): number[] {
@@ -289,28 +223,29 @@ export function decryptXlsWorkbook(wb: Uint8Array, password = XLS_DEFAULT_PASSWO
     else mark.fill(1, s, e);
     p = s + len;
   }
-  if (keyFor) {
-    // RC4: 位置 q のバイトは、q / 1024 番目の鍵の流れの q % 1024 番目で解く
-    for (let blk = 0; blk * 1024 < wb.length; blk++) {
-      const a = blk * 1024, b = Math.min(wb.length, a + 1024);
-      let any = false;
-      for (let q = a; q < b; q++) if (mark[q]) { any = true; break; }
-      if (!any) continue;
-      const ks = new Rc4Cipher(keyFor(blk)).apply(new Uint8Array(b - a));
-      for (let q = a; q < b; q++) if (mark[q]) out[q] = wb[q] ^ ks[q - a];
-    }
-  } else if (xor) {
+  // 【変更 0.9082】RC4 (1,024 バイトごとに鍵を作り直す) と XOR は rust/kernels の office_rc4・xls_xor
+  if (keyFor) officeRc4(out, mark, 0, 1024, keyFor);
+  else if (xor) {
     // XOR: 解く所のひと続きごとに、並びの位置を (続きの終わりの位置) % 16 から始める (BOUNDSHEET8 の残りは + 4)
-    let q = 0;
-    while (q < wb.length) {
-      if (!mark[q]) { q++; continue; }
-      const m = mark[q];
-      let end = q;
-      while (end < wb.length && mark[end] === m) end++;
-      let xi = (end + (m === 2 ? 4 : 0)) % 16;
-      for (let k = q; k < end; k++) { out[k] = ror8(wb[k] ^ xor[xi], 5); xi = (xi + 1) % 16; }
-      q = end;
-    }
+    withKernels((k, put) => {
+      const w = put(wb), m = put(mark), o = put(out), x = put(Uint8Array.from(xor!));
+      k.xls_xor(w.ptr, m.ptr, o.ptr, wb.length, x.ptr);
+      out.set(new Uint8Array(k.memory.buffer, o.ptr, o.len));
+    });
   }
   return out;
+}
+
+/**
+ * 【追加 0.9082】block バイトごとに鍵を作り直す RC4 で data をその場で解く (rust/kernels の office_rc4)。mark があれば mark が 0 でない
+ * バイトだけ、無ければ skip より後ろのバイトだけを解く。鍵の流れは解かないバイトの分も進める (Excel・Word の決まり)
+ */
+export function officeRc4(data: Uint8Array, mark: Uint8Array | null, skip: number, block: number, keyFor: KeyFor): void {
+  const spec = keyFor.spec;
+  if (!spec) throw new Error('鍵の作り方が分かりません');
+  withKernels((k, put) => {
+    const d = put(data), m = mark ? put(mark) : null, b = put(spec.base);
+    k.office_rc4(d.ptr, d.len, m ? m.ptr : 0, skip, block, spec.mode, b.ptr, b.len, spec.bits);
+    data.set(new Uint8Array(k.memory.buffer, d.ptr, d.len));
+  });
 }

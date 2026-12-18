@@ -14,7 +14,7 @@
 // =================================================================================================
 import type { Cfb } from './cfb';
 import { OfficeError, OfficePasswordError } from './prelude';
-import { cryptoApiKey, md5Digest, Rc4Cipher, rc4Key, same, sha1Digest } from './xls-crypt';
+import { cryptoApiKey, md5Digest, officeRc4, Rc4Cipher, rc4Key, same, sha1Digest } from './xls-crypt';
 import type { KeyFor } from './xls-crypt';
 
 const BLOCK = 512;
@@ -60,12 +60,7 @@ export function docKey(table: Uint8Array, password: string): { keyFor: KeyFor; s
 /** 流れ data を 512 バイトごとの鍵の流れで解いた写しを返す。頭の skip バイトはそのまま */
 export function rc4Blocks(data: Uint8Array, keyFor: KeyFor, skip: number): Uint8Array {
   const out = data.slice();
-  for (let blk = 0, a = 0; a < out.length; blk++, a += BLOCK) {
-    const b = Math.min(out.length, a + BLOCK);
-    if (b <= skip) continue;
-    const ks = new Rc4Cipher(keyFor(blk)).apply(new Uint8Array(b - a));
-    for (let q = Math.max(a, skip); q < b; q++) out[q] ^= ks[q - a];
-  }
+  officeRc4(out, null, skip, BLOCK, keyFor);   // 【変更 0.9082】rust/kernels の office_rc4 (0.9081 までの TypeScript は tests/unit/ref/office-crypt-ts.ts)
   return out;
 }
 
