@@ -410,6 +410,8 @@ export const CAD_FRAME_ENTS = 2_000_000;             // 図枠を探す図形の
 // 【追加 0.1168】3D メッシュ (glTF・OBJ・STL・FBX・3DS。src/mesh)。ファイルの大きさは STEP と同じ STEP_FILE_BYTES・STEP_AUTO_BYTES
 export const MESH_TRIS = 20_000_000;                 // 持つ三角形の数 (これより多い分は読まない)
 export const MESH_DEDUP_TRIS = 4_000_000;            // 頂点を重ねてまとめるのは、この数までの三角形のとき (多いと遅い)
+export const MESH_KERNEL_TRIS = 262_144;             // 【追加 0.9791】添字の無い平らなメッシュ・2 進の STL を部品 (rust/kernels の mesh.rs) に 1 度に渡す三角形の数 (部品のメモリーを小さく保つ)
+export const MESH_KERNEL_FLOATS = 4_194_304;         // 【追加 0.9791】finish で位置に倍率を掛け範囲を求めるのに 1 度に渡す数の数 (輪郭線を作らないとき)
 export const MESH_FBX_NODES = 100_000_000;           // FBX の節の木をたどる数の上限 (壊れたファイルで止まらないように)
 export const MESH_FBX_DEPTH = 256;                   // 【追加 0.1281】FBX の節の入れ子の深さ (ふつうは 10 段に満たない)
 export const MESH_FBX_ARRAY_BYTES = mb(1024);        // 【追加 0.1281】FBX の配列 1 つを展開した大きさ (頂点 2,000 万 × 3 × 8 バイトで約 460 MB)

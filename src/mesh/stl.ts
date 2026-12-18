@@ -92,14 +92,9 @@ function readBinary(bytes: Uint8Array, dv: DataView, n: number, header: string, 
   const useColors = (anyColor && colors.size <= 64 && (colors.size > 1 || materialise)) || (materialise && !!defColor && !anyColor);
   const el = gb.element({ name: header && /^[\x20-\x7e]+$/.test(header) ? header.slice(0, 80) : 'STL solid', className: 'StlSolid', categoryName: 'STL' });
   if (!useColors) {
-    const pos = new Float32Array(n * 9);
-    for (let t = 0; t < n; t++) {
-      const o = 84 + t * 50 + 12;
-      for (let k = 0; k < 9; k++) pos[t * 9 + k] = dv.getFloat32(o + k * 4, true);
-      if (onProgress && (t & 0x3ffff) === 0) onProgress('triangles', t / n);
-    }
+    // 【変更 0.9791】三角形の頂点を Float32Array に読んでから addMesh に渡す所を、計算の部品が記録から直に読むように (GeomBuilder.addStlBinary)
     const bi = gb.bucket('default', { name: 'STL', color: DEFAULT_GREY, schema: 'STL' });
-    gb.addMesh(el, bi, pos, null, null, null);
+    gb.addStlBinary(el, bi, bytes, n, onProgress);
     return;
   }
   const groups = new Map<number, number[]>();
