@@ -1,14 +1,15 @@
+// 【移動 0.9451】W2D の展開 (zlib・LZ) は部品 (rust/kernels/src/w2d.rs) に移った。0.9441 までの src/cad-engine/inflate.ts をここに凍結 (試験の答え合わせ用)
 // 【追加 0.586】W2D の圧縮の展開。形式の決まりは ezdwf (https://github.com/monozukuri-ai/ezdwf、MIT、(c) 2026 neka-nat) で確かめ、
 // コードは写さずに書いた。W2D の zlib は形式で決まった辞書を前提にしている。ブラウザーの DecompressionStream は
 // 辞書を渡せないので、inflate もここに書く。
-import { FormatError, UserError } from '../common/errors';
-import { W2D_EXPANDED_BYTES } from '../common/limits';
-import { w2dLzHistory, w2dZlibDictionary } from './w2d-dict';   // 【変更 0.1009】0.1008 まではこのファイルにあった
+import { FormatError, UserError } from '../../../src/common/errors';
+import { W2D_EXPANDED_BYTES } from '../../../src/common/limits';
+import { w2dLzHistory, w2dZlibDictionary } from '../../../src/cad-engine/w2d-dict';   // 【変更 0.1009】0.1008 まではこのファイルにあった
 
 // 【変更 0.1491】展開 (inflateRaw) は inflate-raw.ts (【0.1591 から】中身は rust/kernels の WebAssembly)。0.594〜0.1490 は rust/inflate の WebAssembly を差し替え口
 // (useInflateEngine) から入れていた。差し替え口と「部品 (WASM) を読み込めませんでした」「メモリが足りません」の知らせは無くなった。
-import { inflateRaw } from './inflate-raw';
-import type { Expanded } from './inflate-raw';
+import { inflateRaw } from '../../../src/cad-engine/inflate-raw';
+import type { Expanded } from '../../../src/cad-engine/inflate-raw';
 
 // 展開した出力を溜める入れ物 (辞書を先に入れ、足りなければ倍に広げる。上限を超えたら UserError)
 class Out {

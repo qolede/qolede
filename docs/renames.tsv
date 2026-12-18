@@ -249,3 +249,4 @@
 1563	id	MeshFormat	MeshFileFormat	src/app/formats/step/step-read.ts
 7972	file	src/app/formats/image/jpeg-decode.ts	src/common/jpeg-decode.ts	TIFF の復号 (src/tiff) も使うので土台へ (TIFF は画面を読まない決まり)
 8521	file	src/app/formats/image/jxl-core.ts	src/common/jxl-core.ts	TIFF の復号 (src/tiff) も JPEG XL 圧縮に使うので土台へ (TIFF は画面を読まない決まり)
+9451	file	src/cad-engine/inflate.ts	tests/unit/ref/w2d-inflate-ts.ts	W2D の展開は部品 (w2d.rs) に移ったので、前の TS を試験の答え合わせ用に凍結

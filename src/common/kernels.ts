@@ -12,6 +12,7 @@
 //   試験 (Node) は tests/unit/setup-kernels.ts が渡す。
 // =================================================================================================
 import { base64ToBytes } from './base64';
+import { decodeShortText } from './text-encoding';   // 【追加 0.9421】W2D の文字 (js_text_decode)
 
 export interface KernelsExports {
   memory: WebAssembly.Memory;
@@ -135,7 +136,7 @@ export interface KernelsExports {
   // 【追加 0.6991】バイナリ DXF の読み分け (dxf.rs) と DWG のオブジェクトの表 (dwg.rs)
   dxf_binary(data: number, len: number, start: number, oneByte: number, maxPairs: number, prevCode: number, gfxRun: number): number;
   dwg_handles(data: number, len: number): number;
-  // 【追加 0.9391】大きな LandXML の面の点・三角形 (landxml.rs)。流し読み 1 回ごとに起こした部品で使う
+  // 【追加 0.9421】大きな LandXML の面の点・三角形 (landxml.rs)。流し読み 1 回ごとに起こした部品で使う
   lx_begin(abs: number): void;
   lx_tin_begin(): void;
   lx_buf(len: number): number;
@@ -230,6 +231,11 @@ export interface KernelsExports {
   ifc_free(): void;
   ifc_args_buf(len: number): number;   // JS の文字 1 つ (UTF-8) の引数を読む (parseIfcArgs)
   ifc_args(len: number): void;
+  // 【追加 0.9451】DWF の W2D の読み取り (w2d.rs)。w2d_begin で読む用意をし、w2d_step で区切りごとに f64 の置き場 (記録の並び) と
+  //   result (文字の UTF-16 と画像のバイト) を返す (0 = 続く、1 = 終わり)。w2d_end で放す
+  w2d_begin(data: number, len: number, colors: number, colorsLen: number, zdict: number, zdictLen: number, lz: number, lzLen: number, limit: number, nest: number, depth: number): void;
+  w2d_step(max: number): number;
+  w2d_end(): void;
 }
 
 let mod: WebAssembly.Module | null = null;
@@ -247,17 +253,43 @@ export function kernelsModule(): WebAssembly.Module {
   mod = new WebAssembly.Module(base64ToBytes(el.textContent || ''));   // 【変更 0.1611】空白は base64ToBytes が読み飛ばす (0.1610 までは先にも外していた)
   return mod;
 }
-/** 【追加 0.6952】部品が呼ぶ JS の関数。SXF の第 2 段の三角関数は JS の Math と 1 ビットも同じ値にするため JS のものを使う */
-// 【変更 0.9411】平面直角座標の変換 (plane.rs) も、前の TypeScript と同じ値にするため sinh・cosh・asin・atan・atanh・pow (** と同じ) を JS のものを使う
 // 【追加 0.9421】DGN の読み取り (dgn.rs) は Math.hypot (2 つと 4 つの引数) と、名前を JS の文字にして番号にする所 (setNameHook) も呼ぶ
 let nameHook: ((ptr: number, len: number) => number) | null = null;
 /** 【追加 0.9431】部品が名前のバイト列 (部品のメモリーの ptr・len) を渡してくる所を差し替える。null なら -1 を返す */
 export function setNameHook(f: ((ptr: number, len: number) => number) | null): void { nameHook = f; }
-const KERNELS_IMPORTS: WebAssembly.Imports = { env: { js_atan2: Math.atan2, js_sin: Math.sin, js_cos: Math.cos, js_sinh: Math.sinh, js_cosh: Math.cosh, js_asin: Math.asin, js_atan: Math.atan, js_atanh: Math.atanh, js_pow: Math.pow, js_hypot: Math.hypot, js_hypot4: Math.hypot,
-  js_dgn_name: (ptr: number, len: number) => (nameHook ? nameHook(ptr >>> 0, len >>> 0) : -1) } };
+/**
+ * 【追加 0.6952】部品が呼ぶ JS の関数。SXF の第 2 段の三角関数は JS の Math と 1 ビットも同じ値にするため JS のものを使う。
+ * 【変更 0.9451】部品ごとに作る (W2D の文字を読む js_text_decode・js_text_take はその部品のメモリーを読み書きする)。
+ *   js_text_decode(p, n): p から n バイトを decodeShortText (読めなければ Shift_JIS) で読み、UTF-16 の符号の数を返す。
+ * 【変更 0.9411】平面直角座標の変換 (plane.rs) も、前の TypeScript と同じ値にするため sinh・cosh・asin・atan・atanh・pow (** と同じ) を JS のものを使う
+ *   js_text_take(dst): 直前に読んだ文字の符号を dst に写す。js_hypot は Math.hypot (W2D の文字の高さ)
+ */
+function kernelsImports(): { imports: WebAssembly.Imports; bind: (k: KernelsExports) => void } {
+  let k: KernelsExports | null = null;
+  let pending = '';
+  const env = {
+    js_atan2: Math.atan2, js_sin: Math.sin, js_cos: Math.cos, js_hypot: Math.hypot,
+    js_sinh: Math.sinh, js_cosh: Math.cosh, js_asin: Math.asin, js_atan: Math.atan, js_atanh: Math.atanh, js_pow: Math.pow, js_hypot4: Math.hypot,
+    js_dgn_name: (ptr: number, len: number) => (nameHook ? nameHook(ptr >>> 0, len >>> 0) : -1),
+    js_text_decode(p: number, n: number): number {
+      const b = new Uint8Array(k!.memory.buffer, p >>> 0, n >>> 0).slice();
+      pending = decodeShortText(b) ?? new TextDecoder('shift_jis').decode(b);
+      return pending.length;
+    },
+    js_text_take(dst: number): void {
+      const u = new Uint16Array(k!.memory.buffer, dst >>> 0, pending.length);
+      for (let i = 0; i < pending.length; i++) u[i] = pending.charCodeAt(i);
+      pending = '';
+    },
+  };
+  return { imports: { env }, bind: (x) => { k = x; } };
+}
 /** 【追加 0.1596】部品を新しく起こす (メモリーは別。呼んだ側が持ち、要らなくなれば捨てる = JS のごみ集めで放される) */
 export function openKernels(): KernelsExports {
-  return new WebAssembly.Instance(kernelsModule(), KERNELS_IMPORTS).exports as unknown as KernelsExports;
+  const { imports, bind } = kernelsImports();
+  const k = new WebAssembly.Instance(kernelsModule(), imports).exports as unknown as KernelsExports;
+  bind(k);
+  return k;
 }
 function kernels(): KernelsExports {
   inst ??= openKernels();
