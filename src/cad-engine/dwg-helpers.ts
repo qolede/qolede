@@ -670,7 +670,14 @@ export class DwgHelpers {
         if (usedPages.has(pId)) continue;   // 二度目は読まない
         usedPages.add(pId);
         const cData = data.subarray(page.addr + 32, page.addr + 32 + Math.max(0, dSize));
-        const dData = comp === 2 ? DwgDecompressor.decompress(cData, maxDecSize) : cData;
+        let dData: Uint8Array;
+        try { dData = comp === 2 ? DwgDecompressor.decompress(cData, maxDecSize) : cData; } catch (e) {
+          // 【追加 0.8711】図形の入った区画 (AcDbObjects) の 1 ページが壊れていて展開できないときは、そのページを 0 にして続ける
+          //   (そのページの図形だけが抜ける。オブジェクトの読みは 1 つずつ確かめて読めないものを飛ばす)。0.8701 までは 1 ページの壊れで全体が開けなかった
+          if (!(e instanceof FormatError) || name !== 'AcDb:AcDbObjects' || !(maxDecSize > 0 && maxDecSize <= 0x100000)) throw e;
+          ParseWarn.skip('DWG の図形の区画のページ (' + start + ' バイト目から)', e);
+          dData = new Uint8Array(maxDecSize);
+        }
         total += dData.length;
         if (total > DWG_SECTION_BYTES) throw new FormatError("DWG の区画が大きすぎます");   // 【変更 0.1301】0.1282 までは英語
         pages.push({ data: dData, start });
