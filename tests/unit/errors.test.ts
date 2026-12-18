@@ -93,7 +93,7 @@ describe('当てた throw', () => {
     };
     // 【変更 0.1131】数をこの中に書く。0.1130 までは toMatchSnapshot で、__snapshots__ はリポジトリに入れない (.gitignore) ので、
     //   作業ツリーごとの古い控え (0.1118 で ZIP の数が 9・12 → 11・14 に増える前) と比べて落ちていた。投げる所を足したらここも直す
-    expect(count('src/app/formats/points/point-read.ts')).toEqual({ user: 20, format: 35, plain: 0 });   // 【変更 0.3911】点形式 4・5・9・10 の LAZ (user +1)   // 【変更 0.1712】全部が除外の印の点 +1   // 【変更 0.1427】PLY の前の要素 (0.1424)・E57 の写真 (0.1426) で user 17→19・format 30→34
+    expect(count('src/app/formats/points/point-read.ts')).toEqual({ user: 20, format: 36, plain: 0 });   // 【変更 0.8841】部品で LZF を展開する所 (Sampler.lzfRecords) の壊れ +1   // 【変更 0.3911】点形式 4・5・9・10 の LAZ (user +1)   // 【変更 0.1712】全部が除外の印の点 +1   // 【変更 0.1427】PLY の前の要素 (0.1424)・E57 の写真 (0.1426) で user 17→19・format 30→34
     expect(count('src/common/zip.ts')).toEqual({ user: 11, format: 14, plain: 0 });
     expect(count('src/tiff/tiff-decoder.ts')).toEqual({ user: 33, format: 21, plain: 0 });   // 【変更 0.8521】JPEG XL 圧縮 (面順次・部品が無い user +2、寸法が合わない format +1)   // 【変更 0.7972】12 ビット・可逆・印の無い CMYK の JPEG を読むようにした (user −3)   // 【変更 0.3861】ブラウザーが JPEG を解けない +1
   });

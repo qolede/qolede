@@ -342,6 +342,7 @@ export const LANDXML_THUMB_POINTS = 60000;           // 縮小画像に描く面
 
 // ---- 点群 ----
 export const POINT_CLOUD_POINTS = 5_000_000;         // 間引いて持つ点の数
+export const POINT_REC_BATCH_BYTES = mb(4);            // 【追加 0.8841】点群の 2 進の記録を部品 (rust/kernels の pts.rs) に 1 度に渡す大きさ (LAZ・COPC・LAS の縮小画像。部品のメモリーを小さく保つ)
 // 【追加 0.958】グリッドデータ (数値標高モデル。formats/geo/grid-read・formats/geo/grid-view)
 export const GRID_CELLS = 25_000_000;                // 格子の升の数 (列 × 行。Float32 で 100 MB)
 export const GRID_FILE_BYTES = mb(600);              // 丸ごと文字にして読むグリッドのファイルの大きさ (JPGIS の XML・ESRI ASCII)

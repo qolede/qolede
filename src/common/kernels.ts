@@ -137,6 +137,15 @@ export interface KernelsExports {
   dwg_handles(data: number, len: number): number;
   // 【追加 0.7551】Argon2id (argon2.rs。合言葉つきの OpenDocument の鍵)
   argon2id(pw: number, pwLen: number, salt: number, saltLen: number, secret: number, secretLen: number, ad: number, adLen: number, t: number, mKib: number, lanes: number, tagLen: number): number;
+  // 【追加 0.8841】点群の読み取りの芯 (pts.rs): 間引き・決まった長さの記録・PCD の LZF。点群を 1 つ読むごとに openKernels した部品で
+  pts_new(cap: number, alloc: number, withCol: number, withInten: number, withCls: number): void;
+  pts_add(p: number, count: number): void;
+  pts_records(data: number, len: number, desc: number): number;
+  pts_state(i: number): number;
+  pts_set_range(a0: number, a1: number, a2: number, b0: number, b1: number, b2: number): void;
+  pts_finish(): number;
+  pts_ptr(kind: number): number;
+  pts_lzf(src: number, len: number, outLen: number): number;
 }
 
 let mod: WebAssembly.Module | null = null;

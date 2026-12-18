@@ -27,6 +27,7 @@ mod sxf_text;   // 【追加 0.6951】SXF (P21・SFC) の文字をインスタ�
 mod sxf_ap202;   // 【追加 0.6952】SXF (P21 AP202) のインスタンスを蓄えて表を作る (第 2 段)
 mod jww;   // 【追加 0.6961】Jw_cad の JWW・JWS のバイトをなめる所 (読んだ値のテープ)
 mod argon2;   // 【追加 0.7551】Argon2id (合言葉つきの OpenDocument の鍵)
+mod pts;   // 【追加 0.8841】点群の読み取りの芯 (間引き・決まった長さの記録・PCD の LZF)
 
 pub(crate) static mut RESULT: Vec<u8> = Vec::new();   // 計算の結果を JS に渡す置き場。result_ptr・result_len で読み、result_clear で放す (呼ぶのは 1 つずつなので 1 つで足りる)
 pub(crate) static mut CONSUMED: usize = 0;   // 展開で使った入力のバイト数 (inflate_raw などが置き、consumed() で読む)
