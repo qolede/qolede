@@ -50,7 +50,7 @@ fn fast_decimal(b: &[u8], st: usize, en: usize) -> f64 {   // 15 桁までの仮
 }
 
 /// JS の Number(文字) と同じ値。ここに来るのは数字・符号・小数点・e・(区切りがあるときは欄の中の) 空白だけの欄
-fn number_at(b: &[u8], st: usize, en: usize) -> f64 {
+pub(crate) fn number_at(b: &[u8], st: usize, en: usize) -> f64 {
     let v = fast_decimal(b, st, en);
     if v == v { return v; }
     js_number(&b[st..en])
