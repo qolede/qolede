@@ -14,7 +14,10 @@
 // 読んだ中身は DOM に触れない (単体試験は Node の上で動かす)。
 // 【変更 0.9701】数の読み (ESRI ASCII の値・JPGIS の値の並び・X Y Z の行と、頭が X Y Z の格子かの見分け) と X Y Z の格子づくり・値の範囲は
 // rust/kernels の grid.rs (作者の依頼 2026-12-18)。作者の方針「直すときに TS と Rust の両方を触らなくて済むように」で、TS の読み方は残さない
-// (数の読みを直すのは grid.rs だけ)。ここに残るのは XML・見出しの形を見る所と、知らせ・属性の文を作る所。
+// (数の読みを直すのは grid.rs だけ)。
+// 【変更 0.9702】JPGIS の XML の形 (要素・属性を探す所)・ESRI ASCII の見出し・格子の向きのそろえ・形の見分け (sniff) も grid.rs (grid_parse)。
+// UTF-8 のファイルは文字にせずバイトのまま渡す (parseUtf8)。ここに残るのは知らせ・属性の文と座標系の名前 (gridCrsOfSrs。geo-map の planeOfSrs と共通)。
+// 0.9701 の TypeScript は tests/unit/ref/grid-read-9701-ts.ts に凍結し、wasm-kernels-9702.test.ts が同じ結果かを比べる。
 // 0.9692 までの TypeScript は tests/unit/ref/grid-read-ts.ts に凍結し、wasm-kernels-9701.test.ts が同じ結果かを比べる。
 // =================================================================================================
 import { FormatError } from '../../../common/errors';
@@ -45,50 +48,47 @@ export type GridKind = 'jpgis' | 'asc' | 'xyz';
 
 // ---- 【追加 0.9701】部品 (rust/kernels の grid.rs) に文字を渡す ----
 const CHUNK_CHARS = 4 << 20;   // 1 回に渡す文字の数 (区切りの字の所まで延ばす)
-/** text の p から CHUNK_CHARS ほど先の、区切りの字 (isSep) の位置 (無ければ終わり) */
-function cutAt(text: string, p: number, isSep: (c: number) => boolean): number {
-  let e = Math.min(text.length, p + CHUNK_CHARS);
-  while (e < text.length && !isSep(text.charCodeAt(e))) e++;
-  return e;
-}
 /** s を UTF-8 にして部品の受け皿に置き、バイト数を返す (対になっていないサロゲートは U+FFFD になる。TextDecoder で読んだ文字には無い) */
 function placeText(k: KernelsExports, s: string): number {
   const cap = s.length * 3;
   const ptr = k.grid_in(cap) >>> 0;
   return new TextEncoder().encodeInto(s, new Uint8Array(k.memory.buffer, ptr, cap)).written;
 }
+/** 【追加 0.9702】ファイル全体の文字を UTF-8 にして部品の受け皿に置き、バイト数を返す (CHUNK_CHARS ずつ。足りなければ受け皿を広げる)。
+ *  対になっていないサロゲートは U+FFFD になる (正規表現では、どちらも空白でも < でもない 1 字) */
+function placeAll(k: KernelsExports, text: string): number {
+  const enc = new TextEncoder();
+  let cap = text.length + (1 << 16), n = 0;
+  k.grid_in(cap);
+  for (let p = 0; p < text.length;) {
+    let e = Math.min(text.length, p + CHUNK_CHARS);
+    const c = text.charCodeAt(e - 1);
+    if (e < text.length && c >= 0xD800 && c <= 0xDBFF) e--;   // サロゲートの対の間では切らない
+    if (n + (e - p) * 3 > cap) cap = Math.max(n + (e - p) * 3, Math.floor(cap * 1.5));
+    const ptr = k.grid_in(cap) >>> 0;   // 広げても前の中身は残る。受け皿を先にもらう (メモリーが増えると前の buffer は使えなくなる)
+    n += enc.encodeInto(text.slice(p, e), new Uint8Array(k.memory.buffer, ptr + n, cap - n)).written;
+    p = e;
+  }
+  return n;
+}
 /** 部品の格子の値を写して返し、値の範囲と数も返す。【修正 0.5561】32 ビットに収まらず無限大になった値 (1e39 など) は値なしにする
  *  (0.5551 までは値と数え、高さの範囲が無限大になって段彩が一色・3D の面が描けなかった) */
 function takeGrid(k: KernelsExports, n: number): { z: Float32Array; zmin: number; zmax: number; valid: number } {
   k.grid_stats();
-  const z = new Float32Array(k.memory.buffer, k.grid_z_ptr() >>> 0, n).slice();
-  const valid = k.grid_out(2);
-  return { z, zmin: k.grid_out(0), zmax: k.grid_out(1), valid };
+  const z = takeZ(k, n);
+  return { z, zmin: k.grid_out(0), zmax: k.grid_out(1), valid: k.grid_out(2) };
 }
+/** 部品の格子の値を写して返す (値の範囲と数は grid_parse が出す) */
+function takeZ(k: KernelsExports, n: number): Float32Array {
+  return new Float32Array(k.memory.buffer, k.grid_z_ptr() >>> 0, n).slice();
+}
+const dec = new TextDecoder();
+const strOf = (k: KernelsExports, i: number) => dec.decode(new Uint8Array(k.memory.buffer, k.grid_str_ptr(i) >>> 0, k.grid_str_len(i)));
 function checkSize(nx: number, ny: number) {
   // 【修正 0.9701】列・行の数は整数だけ (0.9692 までは「2.5」も通り、値の置き場の大きさが整数にならず例外 (RangeError) になるか、升に入らない値が出た)
   if (!(nx >= 1 && ny >= 1) || !Number.isSafeInteger(nx) || !Number.isSafeInteger(ny)) throw new FormatError('格子の大きさ (列・行の数) を読めません');
   if (nx * ny > GRID_CELLS) throw new FormatError('格子が大きすぎます (' + nx.toLocaleString('ja-JP') + ' 列 × ' + ny.toLocaleString('ja-JP') + ' 行。' + GRID_CELLS.toLocaleString('ja-JP') + ' 升まで)');
 }
-/** 行の並びを南北で入れ替え、列を東西で入れ替えて、row 0 を北・col 0 を西にそろえる (升の向きが東・北の軸にそろっているとき) */
-function normalize(g: GridData): GridData {
-  const { nx, ny, z, aff } = g;
-  if (aff.b !== 0 || aff.d !== 0) return g;   // 回転のある格子はそのまま (地図には正しく置く。図は回転を無視する)
-  if (aff.e > 0) {   // v が北へ増える → 行を上下に入れ替える
-    const row = new Float32Array(nx);
-    for (let v = 0; v < ny >> 1; v++) {
-      const a = v * nx, b = (ny - 1 - v) * nx;
-      row.set(z.subarray(a, a + nx)); z.copyWithin(a, b, b + nx); z.set(row, b);
-    }
-    g.aff = { ...aff, e: -aff.e, f: aff.f + aff.e * ny };
-  }
-  if (g.aff.a < 0) {
-    for (let v = 0; v < ny; v++) z.subarray(v * nx, v * nx + nx).reverse();
-    g.aff = { ...g.aff, a: -g.aff.a, c: g.aff.c + g.aff.a * nx };
-  }
-  return g;
-}
-
 /** srsName から座標系 */
 export function gridCrsOfSrs(srs: string): GridCrs {
   const s = (srs || '').normalize('NFKC');
@@ -103,252 +103,127 @@ export function gridCrsOfSrs(srs: string): GridCrs {
   return { kind: 'unknown', label: s };
 }
 
-// -------------------------------------------------------------------------------------------------
-// JPGIS (GML) の格子
-// -------------------------------------------------------------------------------------------------
-/** 要素 (接頭辞は問わない) の中身の文字を返す。from から探す */
-function inner(text: string, name: string, from = 0): { attrs: string; body: string; end: number } | null {
-  const re = new RegExp('<(?:[\\w.-]+:)?' + name + '(\\s[^>]*)?>', 'g');
-  re.lastIndex = from;
-  const m = re.exec(text);
-  if (!m) return null;
-  if (m[0].endsWith('/>')) return { attrs: m[1] || '', body: '', end: m.index + m[0].length };
-  const close = new RegExp('</(?:[\\w.-]+:)?' + name + '\\s*>', 'g');
-  close.lastIndex = m.index + m[0].length;
-  const c = close.exec(text);
-  if (!c) return null;
-  return { attrs: m[1] || '', body: text.slice(m.index + m[0].length, c.index), end: c.index + c[0].length };
-}
-// attrOf は属性の並びの字から属性 name の値 (接頭辞は問わない)。nums は空白・カンマ区切りの数の並び。plain は要素の印を除いた字
-const attrOf = (attrs: string, name: string) => { const m = new RegExp('(?:^|\\s)(?:[\\w.-]+:)?' + name + '\\s*=\\s*["\']([^"\']*)["\']').exec(attrs); return m ? m[1] : ''; };
-const nums = (s: string) => s.trim().split(/[\s,]+/).filter(Boolean).map(Number);
-const plain = (s: string) => s.replace(/<[^>]*>/g, '').trim();
-
-// -------------------------------------------------------------------------------------------------
-// 【追加 0.9701】JPGIS の値の並び (gml:tupleList) を部品 (grid.rs の grid_tuples) で格子に入れる。0.9692 までの読み方は ref/grid-read-ts.ts
-// 組 (「種別,値」か値だけ) を区切り (ts の字か 32 以下の字) で分け、種別は最初の cs の前、値は最後の cs の後。-9999 以下・「データなし」は値なし
-// -------------------------------------------------------------------------------------------------
-interface TupleParams { nx: number; n1: number; n2: number; inner1: string; s1: string; s2: string; startK: number; cs: string; ts: string }
-interface TupleResult { z: Float32Array; kinds: Map<string, number>; k: number; extra: number; zmin: number; zmax: number; valid: number }
-const tupleSep = (ts: string) => (c: number) => c <= 32 || ts.includes(String.fromCharCode(c));
-function readTuples(body: string, o: TupleParams): TupleResult {
-  const k = openKernels();
-  k.grid_z_new(o.n1 * o.n2);
-  const head = new TextEncoder().encode(o.cs + o.ts), csLen = new TextEncoder().encode(o.cs).length;
-  const hp = k.grid_in(head.length) >>> 0;   // 受け皿を先にもらう (メモリーが増えると前の buffer は使えなくなる)
-  new Uint8Array(k.memory.buffer, hp, head.length).set(head);
-  k.grid_tuples_begin(o.startK, o.n1, o.n2, o.inner1 === 'x' ? 1 : 0, o.s1 === '+' ? 1 : 0, o.s2 === '+' ? 1 : 0, o.nx, csLen, head.length - csLen);
-  const isSep = tupleSep(o.ts);
-  for (let p = 0; p < body.length;) {
-    let e = cutAt(body, p, isSep);
-    const c = body.charCodeAt(e - 1);
-    if (e < body.length && c >= 0xD800 && c <= 0xDBFF) e--;   // サロゲートの対の間では切らない (ts が対の後ろ半分のときだけ起きうる)
-    k.grid_tuples(placeText(k, body.slice(p, e)));
-    p = e;
-  }
-  k.grid_tuples_end();
-  const extra = k.grid_out(0), nl = k.grid_out(1);
-  const kinds = new Map<string, number>();
-  const dec = new TextDecoder();
-  for (let i = 0; i < nl; i++) kinds.set(dec.decode(new Uint8Array(k.memory.buffer, k.grid_label_ptr(i) >>> 0, k.grid_label_len(i))), k.grid_label_count(i));
-  const kk = k.grid_k();
-  return { ...takeGrid(k, o.n1 * o.n2), kinds, k: kk, extra };
-}
-
-// 【追加 0.9701】ESRI ASCII グリッドの値 (text の p から n 個) を部品 (grid.rs の grid_asc) で格子にする。区切りは 32 以下の字とカンマ。
-// 値なしの印 nod (32 ビットに丸めた値) と同じか、有限でない値は値なし。0.9692 までの読み方は ref/grid-read-ts.ts
-const ascSep = (c: number) => c <= 32 || c === 44;
-function readAscValues(text: string, p: number, n: number, nod: number): { z: Float32Array; k: number; zmin: number; zmax: number; valid: number } {
-  const k = openKernels();
-  k.grid_z_new(n);
-  while (p < text.length && k.grid_k() < n) {
-    const e = cutAt(text, p, ascSep);
-    k.grid_asc(placeText(k, text.slice(p, e)), nod);
-    p = e;
-  }
-  return { ...takeGrid(k, n), k: k.grid_k() };
-}
+// 【追加 0.9702】JPGIS の読み (grid.rs の grid_parse) の誤りの番号 → 知らせ (4 は格子の大きさで checkSize、5 は並べ方)
+const JPGIS_ERR: Record<number, string> = {
+  1: '格子 (gml:Grid・gml:RectifiedGrid) がありません',
+  2: '格子の範囲 (gml:GridEnvelope) がありません',
+  3: '格子の範囲 (gml:low・gml:high) を読めません',
+  6: 'gml:RectifiedGrid を読めません',
+  7: '格子の原点 (gml:origin) がありません',
+  8: '格子の原点・升の向き (gml:origin・gml:offsetVector) を読めません',
+  9: '格子の範囲の座標 (gml:Envelope) がありません',
+  10: '格子の範囲の座標 (gml:lowerCorner・gml:upperCorner) を読めません',
+  11: '格子の範囲の座標 (lowerCorner・upperCorner) の大小が合いません',
+  12: '値の並び (gml:tupleList) がありません',
+  13: '値の並び (gml:tupleList) に値がありません',
+};
 
 export const GridRead = {
-  /** 中身の頭を見て、グリッドデータの形か。xml・gml は JPGIS の格子、asc は ESRI の見出し、文字は X・Y・Z が格子に並んでいるか */
+  /** 中身の頭を見て、グリッドデータの形か。xml・gml は JPGIS の格子、asc は ESRI の見出し、文字は X・Y・Z が格子に並んでいるか。
+   *  【変更 0.9702】見分けは部品の grid_xyz_sniff (mode 2 = JPGIS の格子の印、3 = ESRI の見出し) */
   sniff(ext: string, head: string): GridKind | null {
     const e = ext.toLowerCase();
-    if (e === 'xml' || e === 'gml') {
-      return /<(?:[\w.-]+:)?(?:GridCoverage|RectifiedGridCoverage|gridDomain|RectifiedGrid)[\s>]/.test(head) ? 'jpgis' : null;
-    }
+    if (e === 'xml' || e === 'gml') return xyzSniff(head, 2) ? 'jpgis' : null;
     if (e === 'asc' || e === 'grd') return GridRead.looksAsc(head) ? 'asc' : null;
     if (['txt', 'csv', 'tsv', 'tab', 'xyz', 'dat'].includes(e)) return GridRead.looksGridXyz(head) ? 'xyz' : null;
     return null;
   },
-  looksAsc(head: string) {
-    const h = head.slice(0, 2048).toLowerCase();
-    return /^\s*ncols\s+\d+/m.test(h) && /^\s*nrows\s+\d+/m.test(h) && /^\s*(xllcorner|xllcenter)\s/m.test(h);
-  },
+  /** 頭の 2048 字に ncols・nrows・xllcorner (xllcenter) の行があるか。【変更 0.9702】部品の grid_xyz_sniff */
+  looksAsc(head: string): boolean { return xyzSniff(head, 3); },
   /** X・Y・Z の並びが等間隔の格子に乗っているか (頭の 300 行で、隣の点との差が片方の軸だけ・いつも同じ幅か)。【変更 0.9701】部品の grid_xyz_sniff */
   looksGridXyz(head: string): boolean { return xyzSniff(head, 0); },
 
   /** 【追加 0.964】頭の点が X・Y の両方の向きに並んでいるか (格子の 2 行目まで見えているか)。片方の向きだけなら、時刻・番号と値の
    *  表 (0,1,3.00 / 10,1,3.01 …) と見分けられないので、段彩から始めない (0.963 のレビュー G-11)。【変更 0.9701】部品の grid_xyz_sniff */
   xyzTwoAxes(head: string): boolean { return xyzSniff(head, 1); },
-  /** 文字全体から読む (kind は sniff の結果) */
+  /** 文字全体から読む (kind は sniff の結果)。頭の BOM は除く */
   parse(text: string, kind: GridKind): GridData {
-    if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1);
-    if (kind === 'jpgis') return GridRead.parseJpgis(text);
-    if (kind === 'asc') return GridRead.parseAsc(text);
-    const c = new XyzGrid();
-    c.push(text);
-    const g = c.finish();
-    if (!g) throw new FormatError(c.why || '点が等間隔の格子に並んでいません');
-    return g;
+    if (kind === 'xyz') {
+      const c = new XyzGrid();
+      c.push(text.charCodeAt(0) === 0xFEFF ? text.slice(1) : text);
+      const g = c.finish();
+      if (!g) throw new FormatError(c.why || '点が等間隔の格子に並んでいません');
+      return g;
+    }
+    const k = openKernels();
+    return readIn(k, placeAll(k, text), kind, 1);
   },
-
-  // JPGIS (GML) の格子 (基盤地図情報の数値標高モデルなど) を読む。範囲・格子の数・始まりの位置・値の並びを取る
-  parseJpgis(text: string): GridData {
-    const covRe = /<(?:[\w.-]+:)?(GridCoverage|RectifiedGridCoverage|coverage)[\s>]/g;
-    // 格子の要素 (gml:Grid・gml:RectifiedGrid) の位置から読む。覆い (coverage) は基盤地図情報では接頭辞なしの coverage
-    const gridAt = /<(?:[\w.-]+:)?(Grid|RectifiedGrid)[\s>]/.exec(text);
-    if (!gridAt) throw new FormatError('格子 (gml:Grid・gml:RectifiedGrid) がありません');
-    const rectified = gridAt[1] === 'RectifiedGrid';
-    // 覆いの数 (2 つ目からは読まない)
-    let covers = 0;
-    for (let m; (m = covRe.exec(text));) if (m[1] !== 'coverage' || /gridDomain|rangeSet/.test(text.slice(m.index, m.index + 4000))) covers++;
-    const lim = inner(text, 'GridEnvelope', gridAt.index);
-    if (!lim) throw new FormatError('格子の範囲 (gml:GridEnvelope) がありません');
-    const lo = nums(plain(inner(lim.body, 'low')?.body || '')), hi = nums(plain(inner(lim.body, 'high')?.body || ''));
-    if (lo.length < 2 || hi.length < 2 || lo.concat(hi).some(v => !Number.isFinite(v))) throw new FormatError('格子の範囲 (gml:low・gml:high) を読めません');
-    const nx = hi[0] - lo[0] + 1, ny = hi[1] - lo[1] + 1;
-    checkSize(nx, ny);
-    // 並べ方 (既定 +x+y。基盤地図情報は +x-y: 北の行から)・始まりの升
-    const fn = inner(text, 'GridFunction', gridAt.index) || inner(text, 'GridFunction');
-    let order = '+x+y', start = [0, 0];
-    if (fn) {
-      const sr = inner(fn.body, 'sequenceRule');
-      if (sr) { const o = attrOf(sr.attrs, 'order') || attrOf(sr.attrs, 'axisOrder'); if (o) order = o.replace(/\s+/g, ''); }
-      const sp = inner(fn.body, 'startPoint');
-      if (sp) { const v = nums(plain(sp.body)); if (v.length >= 2 && v.every(Number.isFinite)) start = [v[0] - lo[0], v[1] - lo[1]]; }
-    }
-    const om = /^([+-])([xy])([+-])([xy])$/i.exec(order);
-    if (!om || om[2].toLowerCase() === om[4].toLowerCase()) throw new FormatError('値の並べ方 (sequenceRule の order="' + order + '") に対応していません');
-    // 座標系と位置
-    let srs = '';
-    let p0: number[] = [], p1: number[] = [], vecs: number[][] = [];
-    if (rectified) {
-      const rg = inner(text, 'RectifiedGrid', gridAt.index);
-      if (!rg) throw new FormatError('gml:RectifiedGrid を読めません');
-      srs = attrOf(rg.attrs, 'srsName');
-      const og = inner(rg.body, 'origin');
-      if (!og) throw new FormatError('格子の原点 (gml:origin) がありません');
-      const pt = inner(og.body, 'Point');
-      if (!srs && pt) srs = attrOf(pt.attrs, 'srsName');
-      p0 = nums(plain(og.body));
-      for (let at = 0, v; (v = inner(rg.body, 'offsetVector', at)); at = v.end) {
-        vecs.push(nums(plain(v.body)));
-        if (!srs) srs = attrOf(v.attrs, 'srsName');
-      }
-      if (p0.length < 2 || vecs.length < 2 || vecs.some(v => v.length < 2) || p0.concat(...vecs).some(v => !Number.isFinite(v))) throw new FormatError('格子の原点・升の向き (gml:origin・gml:offsetVector) を読めません');
-    } else {
-      const env = inner(text, 'Envelope');
-      if (!env) throw new FormatError('格子の範囲の座標 (gml:Envelope) がありません');
-      srs = attrOf(env.attrs, 'srsName');
-      p0 = nums(plain(inner(env.body, 'lowerCorner')?.body || ''));
-      p1 = nums(plain(inner(env.body, 'upperCorner')?.body || ''));
-      if (p0.length < 2 || p1.length < 2 || p0.concat(p1).some(v => !Number.isFinite(v))) throw new FormatError('格子の範囲の座標 (gml:lowerCorner・gml:upperCorner) を読めません');
-    }
-    if (!srs) { const m = /srsName\s*=\s*["']([^"']+)["']/.exec(text.slice(0, gridAt.index + 4000)); if (m) srs = m[1]; }
-    let crs = gridCrsOfSrs(srs);
-    // JPGIS の座標の順: 経緯度は 緯度・経度、平面直角は X (北)・Y (東)。どちらも 1 つ目が北
-    const notes: string[] = [];
-    if (crs.kind === 'unknown') {
-      const inJp = p0[0] >= 20 && p0[0] <= 46 && p0[1] >= 122 && p0[1] <= 154;
-      crs = inJp ? { kind: 'geo', label: '経緯度 (値の大きさから推定)' } : { kind: 'plane', zone: null, label: srs ? '座標系 (' + srs + ') の系が分かりません' : '座標系の記述なし' };
-      if (!inJp) notes.push('座標は X (北)・Y (東) の順と見なしました (JPGIS の順)');
-    }
-    // (1 つ目, 2 つ目) → (東, 北)
-    const en = (p: number[]) => [p[1], p[0]];
-    let aff: Affine;
-    const nCell = nx * ny;
-    // 値の並び (tuple の何番目か k) → 格子の位置 (i 列, j 行。格子の番号で)
-    const inner1 = om[2].toLowerCase(), s1 = om[1], s2 = om[3];
-    const n1 = inner1 === 'x' ? nx : ny, n2 = inner1 === 'x' ? ny : nx;
-    if (rectified) {
-      // 升の中心 = origin + i*v1 + j*v2。縁は半升ずらす
-      const O = en(p0), v1 = en(vecs[0]), v2 = en(vecs[1]);
-      aff = { a: v1[0], b: v2[0], c: O[0] - (v1[0] + v2[0]) / 2, d: v1[1], e: v2[1], f: O[1] - (v1[1] + v2[1]) / 2 };
-    } else {
-      // 範囲を升の数で割る (升は面。基盤地図情報の数値標高モデルの決まり)。格子の y の番号は南から (並べ方 -y なら北の行から並ぶ)
-      const [w, s] = en(p0), [e, n] = en(p1);
-      const dx = (e - w) / nx, dy = (n - s) / ny;
-      if (!(dx > 0 && dy > 0)) throw new FormatError('格子の範囲の座標 (lowerCorner・upperCorner) の大小が合いません');
-      aff = { a: dx, b: 0, c: w, d: 0, e: dy, f: s };
-    }
-    if (inner1 === 'y') notes.push('値は列ごと (南北の向き) に並んでいます');
-    // 値の並び
-    const blk = inner(text, 'tupleList') || inner(text, 'doubleOrNilReasonTupleList') || inner(text, 'QuantityList');
-    if (!blk) throw new FormatError('値の並び (gml:tupleList) がありません');
-    const cs = attrOf(blk.attrs, 'cs') || ',';
-    const ts = attrOf(blk.attrs, 'ts');
-    // 並べ方の何番目 k → 格子 (i, j)。始まりの升 (startPoint) は並べ方の始まりから数える (基盤地図情報の数値標高モデルの決まり: "13 0" は最初の行の 14 升目)
-    const startK = inner1 === 'x' ? start[1] * n1 + start[0] : start[0] * n1 + start[1];
-    const vp = { nx, n1, n2, inner1, s1, s2, startK, cs, ts };
-    // 【変更 0.9701】値の並びは部品で読む (grid.rs)
-    const r = readTuples(blk.body, vp);
-    const { z, kinds, k, extra } = r;
-    if (k === 0) throw new FormatError('値の並び (gml:tupleList) に値がありません');
-    const filled = startK + k;
-    if (startK > 0) notes.push('値は ' + (startK + 1).toLocaleString('ja-JP') + ' 升目から始まります (gml:startPoint。前の升は値なし)');
-    if (filled < nCell) notes.push('値の数が升の数より ' + (nCell - filled).toLocaleString('ja-JP') + ' 少ないため、残りは値なしにしました');
-    if (extra) notes.push('値の数が升の数より ' + extra.toLocaleString('ja-JP') + ' 多いため、余りは使いませんでした');
-    if (covers > 1) notes.push('格子が ' + covers + ' 個あります。1 つ目だけを描いています');
-    const meta: [string, string][] = [];
-    const typ = /<(?:[\w.-]+:)?type>([^<]{1,80})<\/(?:[\w.-]+:)?type>/.exec(text.slice(0, gridAt.index));
-    if (typ) meta.push(['種類', typ[1].trim()]);
-    const mesh = /<(?:[\w.-]+:)?mesh>([^<]{1,20})<\/(?:[\w.-]+:)?mesh>/.exec(text.slice(0, gridAt.index));
-    if (mesh) meta.push(['メッシュ番号', mesh[1].trim()]);
-    if (kinds.size) meta.push(['値の種別', [...kinds].sort((a, b) => b[1] - a[1]).map(([a, b]) => a + ' ' + b.toLocaleString('ja-JP')).join('、')]);
-    meta.push(['並べ方', order + (startK ? ' (始まり ' + start.join(' ') + ')' : '')]);
-    if (srs) meta.push(['srsName', srs]);
-    const g: GridData = { nx, ny, z, aff, crs, zmin: r.zmin, zmax: r.zmax, valid: r.valid, format: rectified ? 'JPGIS (GML) の格子 (RectifiedGridCoverage)' : 'JPGIS (GML) の格子 (GridCoverage)', notes, meta };
-    return normalize(g);
+  /** 【追加 0.9702】UTF-8 のバイト列のまま読む (文字にしない。JPGIS・ESRI ASCII だけ)。TextDecoder ('utf-8') で文字にして parse したのと
+   *  同じ結果 (頭の BOM は 2 つまで除く: TextDecoder と parse の分)。正しい UTF-8 でなければ null (呼ぶ側が文字にして parse する) */
+  parseUtf8(u8: Uint8Array, kind: GridKind): GridData | null {
+    if (kind === 'xyz') return null;
+    const k = openKernels();
+    const ptr = k.grid_in(u8.length) >>> 0;   // 受け皿を先にもらう
+    new Uint8Array(k.memory.buffer, ptr, u8.length).set(u8);
+    if (!k.grid_utf8(u8.length)) return null;
+    return readIn(k, u8.length, kind, 2);
   },
-
-  // ESRI の ASCII グリッド (.asc) を読む。見出し (ncols・nrows・xllcorner・cellsize・NODATA_value) の後に値が並ぶ
-  parseAsc(text: string): GridData {
-    const head: Record<string, number> = {};
-    let p = 0;
-    // 見出しは「名前 値」の行が続く (値の行が始まるまで)
-    for (;;) {
-      const e = text.indexOf('\n', p);
-      const line = text.slice(p, e < 0 ? text.length : e).trim();
-      // 【修正 0.5561】値の nan・inf も見出しとして読む (GDAL は値なしが NaN の格子を「NODATA_value nan」と書く)。0.5551 までは
-      // この行を値の始まりと読み、「NODATA_value」「nan」の 2 つを値として数えたので、全部の値が 2 升ずれた
-      const m = /^([A-Za-z_]+)\s+([-+0-9.eE]+|[-+]?(?:nan|inf(?:inity)?))$/i.exec(line);
-      if (!m) break;
-      const t = m[2];
-      head[m[1].toLowerCase()] = /^[-+]?nan$/i.test(t) ? NaN : /^[-+]?inf/i.test(t) ? (t[0] === '-' ? -Infinity : Infinity) : Number(t);
-      p = e < 0 ? text.length : e + 1;
-    }
-    const nx = head.ncols, ny = head.nrows;
-    const cs = head.cellsize, dx = head.dx || cs, dy = head.dy || cs;
-    if (!(nx > 0 && ny > 0 && dx > 0 && dy > 0)) throw new FormatError('ESRI ASCII グリッドの見出し (ncols・nrows・cellsize) を読めません');
-    checkSize(nx, ny);
-    const center = head.xllcenter !== undefined;
-    const x0 = (center ? head.xllcenter - dx / 2 : head.xllcorner), y0 = (center ? head.yllcenter - dy / 2 : head.yllcorner);
-    if (!Number.isFinite(x0) || !Number.isFinite(y0)) throw new FormatError('ESRI ASCII グリッドの左下の座標 (xllcorner・yllcorner) を読めません');
-    // 【修正 0.964】NODATA_value の行は省けて、省いたときは -9999 (0.963 のレビュー G-12)
-    // 【修正 0.5561】値なしの印は、値をしまう 32 ビットの浮動小数に丸めて比べる。0.5551 までは書かれた桁のまま比べたので、
-    // 見出しが「-3.402823466e+38」で値が「-3.4028234663852886e+38」(どちらも 32 ビットの最小) のように桁数が違うと値なしにならず、
-    // 高さの範囲が -3.4×10^38 m からになって段彩・3D が潰れた
-    const nod = Math.fround(head.nodata_value ?? -9999);
-    // 【変更 0.9701】値は部品で読む (grid.rs)
-    const r = readAscValues(text, p, nx * ny, nod);
-    const { z, k } = r;
-    const notes: string[] = [];
-    if (k < z.length) notes.push('値の数が升の数より ' + (z.length - k).toLocaleString('ja-JP') + ' 少ないため、残りは値なしにしました');
-    const crs: GridCrs = (x0 >= 122 && x0 <= 154 && y0 >= 20 && y0 <= 46) ? { kind: 'geo', label: '経緯度 (値の大きさから推定)' } : { kind: 'unknown', label: '座標系の記述なし (.prj があればそれを使います)' };
-    const meta: [string, string][] = Object.entries(head).map(([a, b]) => [a, String(b)]);
-    return { nx, ny, z, aff: { a: dx, b: 0, c: x0, d: 0, e: -dy, f: y0 + dy * ny }, crs, zmin: r.zmin, zmax: r.zmax, valid: r.valid, format: 'ESRI ASCII グリッド', notes, meta };
-  },
+  /** JPGIS (GML) の格子 (基盤地図情報の数値標高モデルなど)。頭の BOM は除かない */
+  parseJpgis(text: string): GridData { const k = openKernels(); return readIn(k, placeAll(k, text), 'jpgis', 0); },
+  /** ESRI の ASCII グリッド (.asc。見出し ncols・nrows・xllcorner・cellsize・NODATA_value の後に値が並ぶ)。頭の BOM は除かない */
+  parseAsc(text: string): GridData { const k = openKernels(); return readIn(k, placeAll(k, text), 'asc', 0); },
 };
+
+// -------------------------------------------------------------------------------------------------
+// 【変更 0.9702】JPGIS・ESRI ASCII グリッドの読みは部品 (grid.rs の grid_parse) で、ここは知らせ・属性の文と座標系 (gridCrsOfSrs) だけ。
+// JPGIS: 格子 (gml:Grid・gml:RectifiedGrid) の位置から、範囲 (gml:GridEnvelope の low・high)・並べ方 (sequenceRule の order。既定 +x+y。
+// 基盤地図情報は +x-y: 北の行から)・始まりの升 (startPoint)・原点と升の向き (gml:origin・gml:offsetVector) か範囲の座標 (gml:Envelope)・
+// 値の並び (gml:tupleList) を読み、row 0 を北・col 0 を西にそろえる。座標の順は 緯度・経度、X (北)・Y (東) (どちらも 1 つ目が北)。
+// ESRI ASCII: 「名前 値」の見出しの行 (nan・inf も値) の後に値。NODATA_value は省けて -9999 (32 ビットに丸めて比べる)。
+// 0.9701 までの TS は tests/unit/ref/grid-read-ts.ts (0.9692。0.9701 も読み方は同じ) に凍結し、wasm-kernels-9702.test.ts が比べる
+// -------------------------------------------------------------------------------------------------
+function readIn(k: KernelsExports, n: number, kind: GridKind, boms: number): GridData {
+  const code = k.grid_parse(n, kind === 'jpgis' ? 0 : 1, boms, GRID_CELLS);
+  const o = (i: number) => k.grid_out(i);
+  return kind === 'jpgis' ? jpgisOf(k, code, o) : ascOf(k, code, o);
+}
+function jpgisOf(k: KernelsExports, code: number, o: (i: number) => number): GridData {
+  if (code === 4) checkSize(o(0), o(1));
+  if (code === 5) throw new FormatError('値の並べ方 (sequenceRule の order="' + strOf(k, 1) + '") に対応していません');
+  if (code) throw new FormatError(JPGIS_ERR[code] || '格子の大きさ (列・行の数) を読めません');
+  const nx = o(0), ny = o(1), rectified = o(2) === 1, covers = o(3), startK = o(4), start = [o(5), o(6)];
+  const order = strOf(k, 1), srs = strOf(k, 0);
+  const notes: string[] = [];
+  let crs = gridCrsOfSrs(srs);
+  if (crs.kind === 'unknown') {
+    const p0 = [o(8), o(9)];
+    const inJp = p0[0] >= 20 && p0[0] <= 46 && p0[1] >= 122 && p0[1] <= 154;
+    crs = inJp ? { kind: 'geo', label: '経緯度 (値の大きさから推定)' } : { kind: 'plane', zone: null, label: srs ? '座標系 (' + srs + ') の系が分かりません' : '座標系の記述なし' };
+    if (!inJp) notes.push('座標は X (北)・Y (東) の順と見なしました (JPGIS の順)');
+  }
+  if (o(7) === 1) notes.push('値は列ごと (南北の向き) に並んでいます');
+  const aff: Affine = { a: o(10), b: o(11), c: o(12), d: o(13), e: o(14), f: o(15) };
+  const cnt = o(16), extra = o(17), nCell = nx * ny;
+  const filled = startK + cnt;
+  if (startK > 0) notes.push('値は ' + (startK + 1).toLocaleString('ja-JP') + ' 升目から始まります (gml:startPoint。前の升は値なし)');
+  if (filled < nCell) notes.push('値の数が升の数より ' + (nCell - filled).toLocaleString('ja-JP') + ' 少ないため、残りは値なしにしました');
+  if (extra) notes.push('値の数が升の数より ' + extra.toLocaleString('ja-JP') + ' 多いため、余りは使いませんでした');
+  if (covers > 1) notes.push('格子が ' + covers + ' 個あります。1 つ目だけを描いています');
+  const meta: [string, string][] = [];
+  if (o(21) === 1) meta.push(['種類', strOf(k, 2)]);
+  if (o(22) === 1) meta.push(['メッシュ番号', strOf(k, 3)]);
+  const kinds: [string, number][] = [];
+  for (let i = 0, nl = o(23); i < nl; i++) kinds.push([dec.decode(new Uint8Array(k.memory.buffer, k.grid_label_ptr(i) >>> 0, k.grid_label_len(i))), k.grid_label_count(i)]);
+  if (kinds.length) meta.push(['値の種別', kinds.sort((a, b) => b[1] - a[1]).map(([a, b]) => a + ' ' + b.toLocaleString('ja-JP')).join('、')]);
+  meta.push(['並べ方', order + (startK ? ' (始まり ' + start.join(' ') + ')' : '')]);
+  if (srs) meta.push(['srsName', srs]);
+  const zmin = o(18), zmax = o(19), valid = o(20);
+  return { nx, ny, z: takeZ(k, nCell), aff, crs, zmin, zmax, valid, format: rectified ? 'JPGIS (GML) の格子 (RectifiedGridCoverage)' : 'JPGIS (GML) の格子 (GridCoverage)', notes, meta };
+}
+function ascOf(k: KernelsExports, code: number, o: (i: number) => number): GridData {
+  if (code === 1) throw new FormatError('ESRI ASCII グリッドの見出し (ncols・nrows・cellsize) を読めません');
+  if (code === 2) checkSize(o(0), o(1));
+  if (code === 3) throw new FormatError('ESRI ASCII グリッドの左下の座標 (xllcorner・yllcorner) を読めません');
+  if (code) throw new FormatError('格子の大きさ (列・行の数) を読めません');
+  const nx = o(0), ny = o(1), dx = o(2), dy = o(3), x0 = o(4), y0 = o(5), cnt = o(6);
+  const notes: string[] = [];
+  if (cnt < nx * ny) notes.push('値の数が升の数より ' + (nx * ny - cnt).toLocaleString('ja-JP') + ' 少ないため、残りは値なしにしました');
+  const crs: GridCrs = (x0 >= 122 && x0 <= 154 && y0 >= 20 && y0 <= 46) ? { kind: 'geo', label: '経緯度 (値の大きさから推定)' } : { kind: 'unknown', label: '座標系の記述なし (.prj があればそれを使います)' };
+  const meta: [string, string][] = [];
+  for (let i = 0, nh = o(10); i < nh; i++) meta.push([strOf(k, i), String(k.grid_head_val(i))]);
+  const zmin = o(7), zmax = o(8), valid = o(9);
+  return { nx, ny, z: takeZ(k, nx * ny), aff: { a: dx, b: 0, c: x0, d: 0, e: -dy, f: y0 + dy * ny }, crs, zmin, zmax, valid, format: 'ESRI ASCII グリッド', notes, meta };
+}
 
 // -------------------------------------------------------------------------------------------------
 // X・Y・Z の文字 → 格子。1 行に 1 点 (区切りは空白・カンマ・タブ・セミコロン)。先頭が通し番号の列なら飛ばす
