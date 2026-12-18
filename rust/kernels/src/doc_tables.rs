@@ -261,3 +261,131 @@ pub unsafe extern "C" fn doc_tables(ptr: *const u8, len: usize, mode: u32, ff_fc
         Err(_) => -1,
     }
 }
+
+/// 【追加 0.9832】文字位置の表 (PLC) と注釈の表: セクション (PlcfSed の文字位置と SEPX の位置)・脚注の文字 (PlcfFtnTxt)・
+/// ヘッダーとフッター (Plcfhdd)・コメント (PlcfandRef と ATRD、PlcfandTxt、作者の名前の並び GrpXstAtnOwners)。
+/// 0.9831 までは doc.ts の readDoc の中の TypeScript (tests/unit/ref/doc-ts.ts) で、読み方と、途中で読めなくなったときの扱いは同じ。
+/// prm = [sed の位置, 長さ, 脚注を読むか, 位置, 長さ, ヘッダーを読むか, 位置, 長さ, コメントを読むか, Ref の位置, 長さ, Txt の位置, 長さ,
+///   作者の名前の位置 (読めなければ NaN), 長さ]。
+/// 出力: OUT_F64 = [セクションの数, (終わりの文字位置, SEPX の位置) …, 脚注の数, (始め, 終わり) …,
+///   ヘッダー (0 読まない・1 読めた・2 読めなかった), 位置の数, 位置 …,
+///   コメント (0 読まない・1 読めた・2 作者の名前が読めなかった・3 途中まで), 作者の数, (名前の位置, 長さ) …,
+///   コメントの数, (本文の文字位置, 頭文字の位置, 長さ, 作者の番号, 文字の始め, 終わり (無ければ NaN)) …]。
+///   名前と頭文字は RESULT に (Word 97 は TextDecoder の utf-16le と同じにした 16 ビットの単位、Word 6.0 / 95 はバイト)。
+/// 戻り値: 0、-1 = セクションの表の外を読もうとした (TypeScript では DataView の RangeError で、文書を開けない)
+#[no_mangle]
+pub unsafe extern "C" fn doc_plcs(ptr: *const u8, len: usize, w6: u32, prm: *const f64, nprm: usize) -> i32 {
+    let t = bytes(ptr, len);
+    let p = std::slice::from_raw_parts(prm, nprm);
+    let w6 = w6 != 0;
+    let mut out: Vec<f64> = Vec::new();
+    let mut blob: Vec<u8> = Vec::new();
+    // ---- セクション ----
+    let (fc, lcb) = (p[0], p[1]);
+    let mut sec: Vec<f64> = Vec::new();
+    if lcb >= 16.0 {
+        let n = ((lcb - 4.0) / 16.0).floor();
+        let mut i = 0.0;
+        while i < n {
+            let (Ok(cp), Ok(fs)) = (u32_at(t, fc + (i + 1.0) * 4.0), u32_at(t, fc + (n + 1.0) * 4.0 + i * 12.0 + 2.0)) else { return -1 };
+            sec.extend_from_slice(&[cp, fs]);
+            i += 1.0;
+        }
+    }
+    out.push((sec.len() / 2) as f64);
+    out.extend_from_slice(&sec);
+    // ---- 脚注の文字の区切り (読めなくなった所まで) ----
+    let (on, fc, lcb) = (p[2], p[3], p[4]);
+    let mut notes: Vec<f64> = Vec::new();
+    if on != 0.0 && lcb >= 8.0 {
+        let n = (lcb / 4.0).floor() - 1.0;
+        let mut i = 0.0;
+        while i < n {
+            let (Ok(a), Ok(b)) = (u32_at(t, fc + i * 4.0), u32_at(t, fc + (i + 1.0) * 4.0)) else { break };
+            notes.extend_from_slice(&[a, b]);
+            i += 1.0;
+        }
+    }
+    out.push((notes.len() / 2) as f64);
+    out.extend_from_slice(&notes);
+    // ---- ヘッダー・フッターの区切り (1 つでも読めなければ使わない) ----
+    let (on, fc, lcb) = (p[5], p[6], p[7]);
+    if on != 0.0 && lcb >= (if w6 { 8.0 } else { 32.0 }) {
+        let mut cps = Vec::new();
+        let mut ok = true;
+        let mut i = 0.0;
+        while i < (lcb / 4.0).floor() { match u32_at(t, fc + i * 4.0) { Ok(v) => cps.push(v), Err(_) => { ok = false; break; } } i += 1.0; }
+        if ok { out.extend_from_slice(&[1.0, cps.len() as f64]); out.extend_from_slice(&cps); } else { out.extend_from_slice(&[2.0, 0.0]); }
+    } else { out.extend_from_slice(&[0.0, 0.0]); }
+    // ---- コメント ----
+    let atrd = if w6 { 20.0 } else { 30.0 };
+    let (on, rfc, rlcb, tfc, tlcb, ofc, olcb) = (p[8], p[9], p[10], p[11], p[12], p[13], p[14]);
+    let take = |blob: &mut Vec<u8>, a: f64, e: f64| -> (f64, f64) {
+        // JS の subarray(a, e) (小数・NaN・外は抑える)
+        let l = len as f64;
+        let cl = |x: f64| if x.is_nan() { 0.0 } else { x.trunc().clamp(0.0, l) };
+        let (s, e) = (cl(a) as usize, cl(e) as usize);
+        let off = blob.len();
+        if e > s {
+            if w6 { blob.extend_from_slice(&t[s..e]); }
+            else { let mut u: Vec<u16> = Vec::new(); crate::doc::push_utf16(&mut u, &t[s..e]); for c in u { blob.extend_from_slice(&c.to_le_bytes()); } }
+        }
+        (off as f64, (blob.len() - off) as f64)
+    };
+    if on != 0.0 && rlcb >= 4.0 + atrd && tlcb >= 8.0 {
+        let r = (|| -> Result<(Vec<f64>, Vec<f64>, bool), ()> {
+            let mut owners: Vec<f64> = Vec::new();
+            if ofc.is_nan() { return Err(()); }
+            let (mut q, mut k) = (ofc, 0);
+            while q + (if w6 { 1.0 } else { 2.0 }) <= ofc + olcb && k < 0x10000 {
+                if w6 {
+                    match byte(t, q) {
+                        Some(n) => { let x = take(&mut blob, q + 1.0, (ofc + olcb).min(q + 1.0 + n)); owners.extend_from_slice(&[x.0, x.1]); q += 1.0 + n; }
+                        None => { owners.extend_from_slice(&[blob.len() as f64, 0.0]); break; }
+                    }
+                } else {
+                    let n = u16_at(t, q).map_err(|_| ())?;
+                    let x = take(&mut blob, q + 2.0, q + 2.0 + n * 2.0);
+                    owners.extend_from_slice(&[x.0, x.1]);
+                    q += 2.0 + n * 2.0;
+                }
+                k += 1;
+            }
+            let n = ((rlcb - 4.0) / (atrd + 4.0)).floor();
+            let nt = (tlcb / 4.0).floor() - 1.0;
+            let mut cm: Vec<f64> = Vec::new();
+            let mut i = 0.0;
+            while i < n {
+                let one = (|| -> R<[f64; 6]> {
+                    let cp = u32_at(t, rfc + i * 4.0)?;
+                    let o = rfc + (n + 1.0) * 4.0 + i * atrd;
+                    let ini = if w6 {
+                        let m = byte(t, o).map(|v| v.min(9.0)).unwrap_or(f64::NAN);
+                        take(&mut blob, o + 1.0, o + 1.0 + m)
+                    } else {
+                        let m = u16_at(t, o)?.min(9.0);
+                        take(&mut blob, o + 2.0, o + 2.0 + m * 2.0)
+                    };
+                    let who = u16_at(t, o + if w6 { 10.0 } else { 20.0 })?;
+                    let (a, b) = if i < nt { (u32_at(t, tfc + i * 4.0)?, u32_at(t, tfc + (i + 1.0) * 4.0)?) } else { (f64::NAN, f64::NAN) };
+                    Ok([cp, ini.0, ini.1, who, a, b])
+                })();
+                match one { Ok(v) => cm.extend_from_slice(&v), Err(_) => return Ok((owners, cm, true)) }
+                i += 1.0;
+            }
+            Ok((owners, cm, false))
+        })();
+        match r {
+            Ok((owners, cm, part)) => {
+                out.extend_from_slice(&[if part { 3.0 } else { 1.0 }, (owners.len() / 2) as f64]);
+                out.extend_from_slice(&owners);
+                out.push((cm.len() / 6) as f64);
+                out.extend_from_slice(&cm);
+            }
+            Err(_) => out.extend_from_slice(&[2.0, 0.0, 0.0]),
+        }
+    } else { out.extend_from_slice(&[0.0, 0.0, 0.0]); }
+    *std::ptr::addr_of_mut!(crate::OUT_F64) = out;
+    set_result(blob);
+    0
+}
