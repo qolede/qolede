@@ -1,0 +1,13 @@
+[package]
+name = "brotli"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+# 【追加 0.9711】同梱の部品 (Brotli で縮めたもの) を広げる。brotli-decompressor (BSD-3-Clause OR MIT、Dropbox の純 Rust) と
+# その依存 (alloc-no-stdlib・alloc-stdlib、どちらも BSD-3-Clause) だけを使う。版は Cargo.lock で固定する。
+[dependencies]
+brotli-decompressor = { version = "=6.4.2", default-features = false, features = ["std"] }

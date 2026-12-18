@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { provideKernels } from '../../src/common/kernels';
 import { base64ToBytes } from '../../src/common/base64';
+import '../../src/common/brotli';   // 【追加 0.9711】同梱の部品を Brotli から広げる所 (rust/brotli の wasm) を common/base64 に渡す。本体の画面では src/entry/app-main.ts が読む
 
 const b64 = fs.readFileSync(path.resolve(__dirname, '../../src/vendor/kernels/kernels.wasm.b64.txt'), 'utf8').replace(/\s+/g, '');
 provideKernels(base64ToBytes(b64) as Uint8Array<ArrayBuffer>);
