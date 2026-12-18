@@ -35,6 +35,8 @@ mod avi;   // 【追加 0.9381】AVI の見出し (hdrl) とチャンクの位�
 mod disc;   // 【追加 0.9381】CD・DVD・BD のイメージ (ISO 9660・UDF) の目次のバイトをなめる所
 mod landxml;   // 【追加 0.9391】大きな LandXML の面 (Pnts・Faces) の点・三角形を読む
 mod zip_inflate;   // 【追加 0.9401】ZIP の Deflate の展開 (libdeflate と同じ作りの速い展開)
+mod shp;   // 【追加 0.9431】ESRI Shapefile の図形 (.shp)・索引 (.shx) の読み取り
+mod dbf;   // 【追加 0.9431】dBASE の表 (.dbf) のヘッダー・行の値・メモ
 
 pub(crate) static mut RESULT: Vec<u8> = Vec::new();   // 計算の結果を JS に渡す置き場。result_ptr・result_len で読み、result_clear で放す (呼ぶのは 1 つずつなので 1 つで足りる)
 pub(crate) static mut CONSUMED: usize = 0;   // 展開で使った入力のバイト数 (inflate_raw などが置き、consumed() で読む)
@@ -49,6 +51,51 @@ pub unsafe extern "C" fn f64_ptr() -> *const f64 { (*std::ptr::addr_of!(OUT_F64)
 pub unsafe extern "C" fn f64_len() -> usize { (*std::ptr::addr_of!(OUT_F64)).len() }
 #[no_mangle]
 pub unsafe extern "C" fn f64_free() { OUT_F64 = Vec::new(); }
+/// 【追加 0.9431】文の結果の置き場 (UTF-16)。知らせ・値の文字を Rust で作って JS に渡す (JS は text_ptr・text_len から kernelsText で読む)。
+/// 呼ぶたびに空にするのは呼ぶ側 (text_clear)。text_push は足した所の (位置, 長さ) を返す
+pub(crate) static mut OUT_TEXT: Vec<u16> = Vec::new();
+pub(crate) fn text_clear() { unsafe { OUT_TEXT = Vec::new(); } }
+pub(crate) fn text_push(s: &str) -> (f64, f64) {
+    unsafe {
+        let t = &mut *std::ptr::addr_of_mut!(OUT_TEXT);
+        let at = t.len();
+        t.extend(s.encode_utf16());
+        (at as f64, (t.len() - at) as f64)
+    }
+}
+/// 【追加 0.9431】1 バイト 1 文字 (JS の String.fromCharCode と同じ) で足す
+pub(crate) fn text_push_latin1(b: &[u8]) -> (f64, f64) {
+    unsafe {
+        let t = &mut *std::ptr::addr_of_mut!(OUT_TEXT);
+        let at = t.len();
+        t.extend(b.iter().map(|&c| c as u16));
+        (at as f64, (t.len() - at) as f64)
+    }
+}
+#[no_mangle]
+pub unsafe extern "C" fn text_ptr() -> *const u16 { (*std::ptr::addr_of!(OUT_TEXT)).as_ptr() }
+#[no_mangle]
+pub unsafe extern "C" fn text_len() -> usize { (*std::ptr::addr_of!(OUT_TEXT)).len() }
+#[no_mangle]
+pub unsafe extern "C" fn text_free() { OUT_TEXT = Vec::new(); }
+/// 【追加 0.9431】整数を 3 桁ごとに「,」で区切る (JS の toLocaleString('ja-JP') と同じ)
+pub(crate) fn group3(n: u64) -> String {
+    let s = n.to_string();
+    let mut out = String::new();
+    for (i, c) in s.chars().enumerate() {
+        if i > 0 && (s.len() - i) % 3 == 0 { out.push(','); }
+        out.push(c);
+    }
+    out
+}
+/// 【追加 0.9431】i32 の結果の置き場 (dBASE の行の値の種類と位置)。JS は写さずに i32_ptr・i32_len から Int32Array で読む
+pub(crate) static mut OUT_I32: Vec<i32> = Vec::new();
+#[no_mangle]
+pub unsafe extern "C" fn i32_ptr() -> *const i32 { (*std::ptr::addr_of!(OUT_I32)).as_ptr() }
+#[no_mangle]
+pub unsafe extern "C" fn i32_len() -> usize { (*std::ptr::addr_of!(OUT_I32)).len() }
+#[no_mangle]
+pub unsafe extern "C" fn i32_free() { OUT_I32 = Vec::new(); }
 
 /// n バイトの受け皿 (JS が書き込む)
 #[no_mangle]
