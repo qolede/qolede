@@ -10,7 +10,7 @@
 import { FormatError, UserError } from '../common/errors';
 import { CAD_EXPAND_DEPTH, CAD_EXPAND_DOC_ENTITIES, CFB_DIFAT_SECTORS, DGN_INFINITE_LINE, CFB_TREE_DEPTH, W2D_EXPANDED_BYTES } from '../common/limits';
 import { Bounds2D, CadColor, CadDocument, CadEntity, CadHeader, CadLayer, CadLine, CadText, EntityProperties, ParseWarn, PaperLayout, Point2D } from './model';
-import { dgnDefaultColors, DGN_LW_BASE_MM, DGN_LW_PX_PER_MM, DGN_OP, DgnReplay, DgnV7Reader, dgnError, dgnUnits, dgnWeightMm, tightenDgnArcs } from './dgn-v7';
+import { dgnDefaultColors, DGN_LW_BASE_MM, DGN_LW_PX_PER_MM, DGN_OP, DgnReplay, DgnV7Reader, dgnBoxes, dgnBoxesUnion, dgnError, dgnUnits, dgnWeightMm, tightenDgnArcs } from './dgn-v7';
 import { decodeShortText } from '../common/text-encoding';   // 【追加 0.2501】
 import { trimEndChars } from '../common/text-clip';
 import { setNameHook, takeResult, withKernels, type KernelsExports } from '../common/kernels';   // 【追加 0.9421】
@@ -46,23 +46,27 @@ function fmtDimValue(v: number) {
  * 【追加 0.593】実物に、長さ 7,800 万単位ほどの線がある (無限に伸ばした補助線)。これを範囲に入れると図面が点になる。
  * ほかの図形の広がりの 1000 倍より長い線だけ外す。それより短い離れた図形は、ファイルにあるとおりに描く。
  */
-function dropInfiniteLines(ents: CadEntity[]) {
+export function dropInfiniteLines(ents: CadEntity[], bb: Float64Array = dgnBoxes(ents)): { ents: CadEntity[]; bb: Float64Array } {
   // 【変更 0.9501】図形の広がり (範囲の幅と高さの大きいほう) は 1 度だけ求める。0.9491 までは広がりの並びのほか、長い線かを見るたびに
   //   (線でない図形も) 範囲を求め直し、補助線のある図面ではすべての図形の範囲を 3 回求めていた (曲線は頂点を作り直す)
-  const size = ents.map(e => { const b = e.bounds(); return Math.max(b.width(), b.height()); });
+  // 【変更 0.9531】範囲は呼んだ側の bb (dgnBoxes) を使い、残した図形の範囲の並びも返す (円弧の直し・用紙の範囲で使い回す)
+  const n = ents.length, size = new Float64Array(n);
+  for (let i = 0; i < n; i++) size[i] = Math.max(bb[i * 4 + 2] - bb[i * 4], bb[i * 4 + 3] - bb[i * 4 + 1]);   // Bounds2D の width・height と同じ
   // 図形 i が長さ limit を超える線か
   const isLong = (i: number, limit: number) => ents[i] instanceof CadLine && size[i] > limit;
   let top = -Infinity, finite = 0;
   for (const v of size) if (isFinite(v)) { finite++; if (v > top) top = v; }
-  if (finite < 2 || !(top > DGN_INFINITE_LINE)) return ents;
+  if (finite < 2 || !(top > DGN_INFINITE_LINE)) return { ents, bb };
   let lim = DGN_INFINITE_LINE;
-  const rest = ents.filter((_, i) => !isLong(i, lim));
-  if (!rest.length) return ents;
-  const bd = new CadDocument({}, {}, {}, rest, [], {}).bounds();
+  let restN = 0;
+  for (let i = 0; i < n; i++) if (!isLong(i, lim)) restN++;
+  if (!restN) return { ents, bb };
+  const bd = dgnBoxesUnion(bb, i => !isLong(i, DGN_INFINITE_LINE));
   lim = Math.max(lim, 1000 * Math.max(bd.width(), bd.height()));
-  const kept = ents.filter((_, i) => !isLong(i, lim));
-  if (kept.length < ents.length) ParseWarn.skip('DGN V8', new Error('無限に伸びた補助線 ' + (ents.length - kept.length) + ' 本は描いていません'));
-  return kept;
+  const kept: CadEntity[] = [], kb: number[] = [];
+  for (let i = 0; i < n; i++) if (!isLong(i, lim)) { kept.push(ents[i]); kb.push(bb[i * 4], bb[i * 4 + 1], bb[i * 4 + 2], bb[i * 4 + 3]); }
+  if (kept.length < n) ParseWarn.skip('DGN V8', new Error('無限に伸びた補助線 ' + (n - kept.length) + ' 本は描いていません'));
+  return { ents: kept, bb: kept.length < n ? Float64Array.from(kb) : bb };
 }
 
 interface Level { name: string; flags: number | null; }
@@ -74,7 +78,7 @@ class DgnV8Reader extends DgnReplay {
   levels = new Map<number, Level>();
   used = new Set<string>();
   defNames: string[] = [];
-  sheets: { name: string; ents: CadEntity[]; unit: number }[] = [];
+  sheets: { name: string; ents: CadEntity[]; unit: number; bounds: Bounds2D }[] = [];
   model: { name: string; scale: number; tags: number } | null = null;
   shared = 0; dims = 0; hidden = 0; badTags = 0;
   dim = '';
@@ -128,13 +132,13 @@ class DgnV8Reader extends DgnReplay {
     let layouts: PaperLayout[] = [], entities: CadEntity[] = [];
     if (sheets.length === 1) entities = sheets[0].ents;
     else layouts = sheets.map(s => {
-      const doc = new CadDocument({}, {}, {}, s.ents, [], {}), b = doc.bounds();
+      const b = s.bounds;   // 【変更 0.9531】読んだときに求めた範囲 (0.9521 までは図形の範囲をここと下の span で 2 回求め直した)
       const fb = new Bounds2D(b.minX, b.minY, b.maxX, b.maxY);
       return new PaperLayout(s.ents, fb, fb, [], 0, 0, 0, s.name);
     });
     const doc = new CadDocument(new CadHeader({}), layers, {}, entities, layouts, LINE_TYPES);
     let span = 0;
-    for (const s of sheets) { const b = new CadDocument({}, {}, {}, s.ents, [], {}).bounds(); span = Math.max(span, b.width(), b.height()); }
+    for (const s of sheets) { const b = s.bounds; span = Math.max(span, b.width(), b.height()); }
     (doc.header() as CadHeader).variables = { $DGNVERSION: this.dim, $MMPERUNIT: span > 0 && Number.isFinite(span) ? 841 / span : 1, $LWPXPERMM: DGN_LW_PX_PER_MM, $LWPXBASEMM: DGN_LW_BASE_MM };
     return doc;
   }
@@ -234,7 +238,12 @@ class DgnV8Reader extends DgnReplay {
         const m = this.model as { name: string; scale: number; tags: number };
         this.shared += s; this.dims += d; this.hidden += h; this.badTags += tg + m.tags;
         const st = this.storage;
-        if (this.out.length) this.sheets.push({ name: m.name || st.slice(st.lastIndexOf('#')), ents: tightenDgnArcs(dropInfiniteLines(this.out)), unit: m.scale });
+        if (this.out.length) {
+          // 【変更 0.9531】図形の範囲は 1 度だけ求め、補助線の除き・円弧の直し・用紙の範囲で使い回す
+          const d = dropInfiniteLines(this.out);
+          const ents = tightenDgnArcs(d.ents, d.bb);
+          this.sheets.push({ name: m.name || st.slice(st.lastIndexOf('#')), ents, unit: m.scale, bounds: dgnBoxesUnion(d.bb) });
+        }
         return;
       }
       case DGN_OP.INFO8: { const d = n(); if (!dead) this.dim = d === 1 ? 'V8 2D' : d === 2 ? 'V8 3D (XY へ投影)' : ''; return; }
