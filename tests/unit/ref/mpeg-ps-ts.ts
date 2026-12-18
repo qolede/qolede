@@ -12,7 +12,7 @@
 // 区切りの中身を順に返す (PES の見出しは区切りの頭にある所だけ読み、時刻もそこから)。音は MPEG Audio・AC-3 と、日本のデジタル放送の AAC (ADTS)。
 // =================================================================================================
 
-import { tsPacketSize, tsPayload, tsPmtPid, tsPmtStreams } from '../../../src/app/formats/media/mpeg-kind';
+import { tsPacketSize, tsPayload, tsPmtPid, tsPmtStreams } from './mpeg-kind-ts';
 
 export type PsAudioKind = 'mpa' | 'ac3' | 'lpcm' | 'aac';
 export interface PsLpcm { bits: number; rate: number; channels: number }

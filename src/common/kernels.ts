@@ -167,6 +167,16 @@ export interface KernelsExports {
   udf_fids(data: number, len: number): number;
   udf_icb(data: number, len: number): number;
   udf_ads(data: number, len: number, adType: number, part: number): number;
+  // 【追加 0.9382】MPEG の形の見分け (demux.rs。呼ぶ所は src/app/formats/media/mpeg-kind.ts)
+  mpeg_video_kind(data: number, len: number): number;
+  ts_packet_size(data: number, len: number): number;
+  ts_probe(data: number, len: number): number;
+  mpeg_ps_start(data: number, len: number, limit: number): number;
+  // 【追加 0.9382】AVI の一番上のたどり・Motion JPEG のハフマン表・PCM の音 (avi.rs。呼ぶ所は src/app/formats/media/avi.ts)
+  avi_top(data: number, len: number, winStart: number, fileSize: number, headerMax: number, state: number): number;
+  mjpeg_huffman(data: number, len: number): number;
+  jpeg_std_dht(): void;
+  pcm_s16(data: number, len: number, bits: number): number;
 }
 
 let mod: WebAssembly.Module | null = null;
