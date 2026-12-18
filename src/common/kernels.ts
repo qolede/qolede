@@ -149,6 +149,10 @@ export interface KernelsExports {
   lx_skipped(): number;
   lx_range(i: number): number;
   // 【追加 0.7551】Argon2id (argon2.rs。合言葉つきの OpenDocument の鍵)
+  // 【追加 0.9481】DWG・DXF の ACIS (acis.rs) と代理図形 (proxy_gfx.rs)。結果は f64 の置き場
+  acis_wire(data: number, len: number, mode: number, maxRecs: number, maxEdges: number, maxKnots: number, maxCtrl: number): number;
+  acis_err_tag(): number;
+  proxy_gfx(data: number, len: number, depth: number, ver: number, maxPts: number): number;
   argon2id(pw: number, pwLen: number, salt: number, saltLen: number, secret: number, secretLen: number, ad: number, adLen: number, t: number, mKib: number, lanes: number, tagLen: number): number;
   // 【追加 0.9431】ESRI Shapefile の図形・索引 (shp.rs)。結果は f64_ptr・f64_len、文は text_ptr・text_len (kernelsText で読む)
   shp_shx(shp: number, shpLen: number, shx: number, shxLen: number): number;
@@ -279,6 +283,7 @@ function kernelsImports(): { imports: WebAssembly.Imports; bind: (k: KernelsExpo
   const env = {
     js_atan2: Math.atan2, js_sin: Math.sin, js_cos: Math.cos, js_hypot: Math.hypot,
     js_sinh: Math.sinh, js_cosh: Math.cosh, js_asin: Math.asin, js_atan: Math.atan, js_atanh: Math.atanh, js_pow: Math.pow, js_hypot4: Math.hypot,
+    js_hypot2: Math.hypot, js_hypot3: Math.hypot,   // 【追加 0.9481】ACIS・代理図形 (acis.rs・proxy_gfx.rs)
     js_dgn_name: (ptr: number, len: number) => (nameHook ? nameHook(ptr >>> 0, len >>> 0) : -1),
     js_text_decode(p: number, n: number): number {
       const b = new Uint8Array(k!.memory.buffer, p >>> 0, n >>> 0).slice();
