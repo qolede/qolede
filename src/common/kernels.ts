@@ -161,6 +161,8 @@ export interface KernelsExports {
   mdb_rows(first: number, want: number, nw: number, limit: number): number;
   mdb_strs_ptr(): number;
   mdb_strs_len(): number;
+  /** 【追加 0.9086】MS Project の計画 (rust/kernels/src/mpp.rs) */
+  mpp_read(ptr: number, len: number): number;
 }
 
 let mod: WebAssembly.Module | null = null;
