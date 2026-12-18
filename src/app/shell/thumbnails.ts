@@ -924,11 +924,9 @@ export const TextThumb = {
   // 【追加 0.681】LandXML の図の縮小画像。描けたら true (失敗は文字の縮小画像に戻すので、ここでは投げない)
   async landXml(file: Blob, canvas: ThumbCanvas, size: number, stale: () => boolean): Promise<boolean> {
     try {
-      const u8 = new Uint8Array(await file.arrayBuffer());
-      if (stale()) return false;
-      let text;
-      try { text = new TextDecoder(TextView.detect(u8.subarray(0, TextThumb.HEAD))).decode(u8); } catch { text = new TextDecoder('utf-8').decode(u8); }
-      if (!LandXmlDraw.thumb(text, canvas, size)) return false;
+      // 【変更 0.8621】面 (Pnts・Faces) は流し読みで数にし、DOM にするのは残りだけ (LandXmlDraw.thumbFile)。0.8611 までは全体を
+      //   TextView.detect の文字コードで読んで DOMParser に渡した (流し読みは宣言・BOM の文字コード、無ければ UTF-8。図の表示と同じ)
+      if (!await LandXmlDraw.thumbFile(file as File, canvas, size, () => !stale())) return false;
       canvas.__renderedPx = size;
       return true;
     } catch (err) {
