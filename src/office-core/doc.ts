@@ -466,7 +466,7 @@ function readDocIn(cfb0: Cfb, password: string | undefined, dkK: KernelsExports)
         const wasInstr = top >= 0 && fldStack[top] === 'instr';
         if (wasInstr && top === 0) {
           // 【追加 0.3531】PAGE の欄はページ番号を描くときに入れる (保存した時の結果の文字は出さない)
-          const eq = /^\s*PAGE(\s|\\|$)/i.test(fldInstr[top]) ? [{ pageNo: true, R: fldR[top] || R }] : eqItems(fldInstr[top], fldR[top] || R);
+          const eq = docField(fldInstr[top], fldR[top] || R, dk.k);   // 【変更 0.9837】PAGE の見分けも Rust
           if (eq) { items.push(...eq); lastKey = null; }
           fldStack[top] = eq ? 'eq' : 'result';
           if (eq) eqDepth++;
@@ -652,112 +652,41 @@ function readDocIn(cfb0: Cfb, password: string | undefined, dkK: KernelsExports)
 }
 
 // 【追加 0.3525】EQ の欄 (数式。Word の「ルビ」「囲い文字」はこれで書く) の命令から、出す文字を作る。
-// 例: EQ \* jc2 \* "Font:ＭＳ 明朝" \* hps10 \o\ad(\s\up 9(かんじ),漢字)  →  漢字 (ルビ かんじ)
-//     EQ \o\ac(○,１)  →  １ を ○ で囲む。そのほか \f(分子,分母)・\r(根)・\b(括弧)・\x(枠)・\l(並び)・\a(配列)・\i(積分) は文字にする。
-// EQ でなければ null
-type EqNode = string | { fn: string; opts: string[]; args: EqNode[][] };
-const ENCLOSURES = /^[○◯〇□◇△▽☆◎]$/;
-// EQ の欄の命令を読み、ルビ・囲い文字・重ね文字などを本文の文字として出す。EQ でなければ null
-export function eqItems(instr: string, R: DocChp): DocItem[] | null {
-  const m = /^\s*EQ\b/i.exec(instr);
-  if (!m) return null;
-  let src = instr.slice(m[0].length).replace(/\\\*\s*(?:"[^"]*"|\S+)/g, ' ');   // 書式の指定 (\* jc2・\* "Font:…"・\* hps10) は使わない
-  let p = 0;
-  // 並び (引数の中なら , か ) で終わる) を読む
-  const seq = (inArg: boolean): EqNode[] => {
-    const out: EqNode[] = [];
-    let text = '';
-    const flush = () => { if (text) { out.push(text); text = ''; } };
-    while (p < src.length) {
-      const c = src[p];
-      if (inArg && (c === ',' || c === ')')) break;
-      if (c === '\\') {
-        const n = src[p + 1] || '';
-        if (/[a-zA-Z]/.test(n)) { flush(); out.push(fn()); continue; }
-        text += n; p += 2; continue;   // \, \( \) \\ は文字
-      }
-      if (c === '(' ) { p++; const inner = seq(true); if (src[p] === ')') p++; flush(); out.push(...inner); continue; }
-      text += c; p++;
+// 【変更 0.9837】命令を読むのは rust/kernels/src/doc_eq.rs の doc_field (PAGE の見分けも)。0.9836 までの TypeScript は tests/unit/ref/doc-ts.ts。
+// ここは返った文字に書式を付けるだけ。PAGE なら [{ pageNo }]、EQ なら出す文字、どちらでもなければ null
+export function docField(instr: string, R: DocChp, k?: KernelsExports): DocItem[] | null {
+  const body = (k: KernelsExports, put: (b: Uint8Array) => Placed) => {
+    const u16 = new Uint16Array(instr.length);
+    for (let i = 0; i < instr.length; i++) u16[i] = instr.charCodeAt(i);
+    const w = put(new Uint8Array(u16.buffer));
+    const rc = k.doc_field(w.ptr, instr.length);
+    if (rc === 0) return null;
+    if (rc === 1) return [{ pageNo: true, R }];
+    const t = u16Text(takeResult(k)), v = f64Out(k);   // 対にならないサロゲートもそのまま (TextDecoder は U+FFFD にする)
+    const items: DocItem[] = [];
+    for (let n = 0, i = 1, o = 0; n < v[0]; n++, i += 3) {
+      const a = t.slice(o, o += v[i + 1]), b = t.slice(o, o += v[i + 2]);
+      items.push(v[i] === 1 ? { text: a, encl: b, R } : v[i] === 2 ? { text: a, ruby: b, R } : { text: a, R });
     }
-    flush();
-    return out;
+    return items;
   };
-  // \ で始まる関数 (\o・\s・\f など 1 文字の名前) と、その選びと引数を読む
-  const fn = (): EqNode => {
-    p++;   // '\'
-    let name = '';
-    while (p < src.length && /[a-zA-Z]/.test(src[p]) && name.length < 1) name += src[p++];
-    name = name.toLowerCase();
-    const opts: string[] = [];
-    // 選び (\up 9・\ad・\lc\[ など) と、続く ( 引数 , 引数 … )
-    for (;;) {
-      while (src[p] === ' ') p++;
-      if (src[p] === '\\' && /[a-zA-Z]/.test(src[p + 1] || '')) {
-        let o = '';
-        p++;
-        while (p < src.length && /[a-zA-Z]/.test(src[p])) o += src[p++];
-        o = o.toLowerCase();
-        if ((o === 'lc' || o === 'rc' || o === 'bc') && src[p] === '\\') { o += src[p + 1] || ''; p += 2; }
-        else { const num = /^\s*-?\d+/.exec(src.slice(p)); if (num && /^(up|do|fo|ba|ai|di|co|vs|hs|li)$/.test(o)) { o += num[0].trim(); p += num[0].length; } }
-        opts.push(o);
-        continue;
-      }
-      break;
-    }
-    const args: EqNode[][] = [];
-    if (src[p] === '(') {
-      p++;
-      for (;;) {
-        args.push(seq(true));
-        if (src[p] === ',') { p++; continue; }
-        if (src[p] === ')') p++;
-        break;
-      }
-    }
-    return { fn: name, opts, args };
-  };
-  const nodes = seq(false);
-  const txt = (ns: EqNode[]): string => ns.map(n => (typeof n === 'string' ? n : flat(n))).join('');
-  const flat = (n: Exclude<EqNode, string>): string => {
-    const a = n.args.map(txt);
-    switch (n.fn) {
-      case 'f': return a.length >= 2 ? a[0] + '/' + a[1] : a.join('');
-      case 'r': return '√' + (a.length >= 2 ? a[1] : a[0] || '');
-      case 'b': {
-        const lc = n.opts.find(o => o.startsWith('lc') || o.startsWith('bc'))?.slice(2) || '(';
-        const rc = n.opts.find(o => o.startsWith('rc'))?.slice(2) || ({ '(': ')', '[': ']', '{': '}', '<': '>' } as Record<string, string>)[lc] || lc;
-        return lc + a.join('') + rc;
-      }
-      case 'i': return '∫' + a.join('');
-      case 'l': return a.join(',');
-      case 'a': return a.join(' ');
-      case 'd': return '';
-      default: return a.join('');
-    }
-  };
-  const items: DocItem[] = [];
-  const put = (text: string) => { if (text) items.push({ text, R }); };
-  for (const n of nodes) {
-    if (typeof n === 'string') { put(n.trim()); continue; }
-    if (n.fn === 'o' && n.args.length >= 2) {
-      // 囲い文字: 引数の 1 つが ○・□ などの 1 文字 (中の字は \s\up で上げてあることがある)。ルビ: 引数の 1 つが \s\up (上付き)
-      const ei = n.args.findIndex(a => ENCLOSURES.test(txt(a).trim()));
-      if (ei >= 0) {
-        const inner = n.args.filter((_, i) => i !== ei).map(txt).join('').trim();
-        if (inner) { items.push({ text: inner, encl: txt(n.args[ei]).trim(), R }); continue; }
-      }
-      const up = n.args.findIndex(a => a.length === 1 && typeof a[0] !== 'string' && a[0].fn === 's' && a[0].opts.some(o => o.startsWith('up')));
-      if (up >= 0) {
-        const base = n.args.filter((_, i) => i !== up).map(txt).join('');
-        const ruby = txt(n.args[up]);
-        if (base) items.push({ text: base, ruby, R });
-        continue;
-      }
-    }
-    if (n.fn === 'x') { const t = n.args.map(txt).join(''); if (t) items.push({ text: t, encl: '□', R }); continue; }
-    put(flat(n));
+  if (k) {
+    let placed: Placed | null = null;
+    try { return body(k, b => (placed = placeIn(k, b))); } finally { if (placed) k.free8((placed as Placed).ptr, (placed as Placed).len); }
   }
-  return items;
+  return withKernels((k, put) => body(k, put));
+}
+/** UTF-16 LE のバイト列を、そのままの単位の文字列に */
+function u16Text(b: Uint8Array): string {
+  const u = new Uint16Array(b.buffer, b.byteOffset, b.length >> 1);
+  let s = '';
+  for (let i = 0; i < u.length; i += 8192) s += String.fromCharCode(...u.subarray(i, i + 8192));
+  return s;
+}
+/** EQ の欄の命令から出す文字 (EQ でなければ null) */
+export function eqItems(instr: string, R: DocChp): DocItem[] | null {
+  const items = docField(instr, R);
+  return items && items[0]?.pageNo ? null : items;
 }
 
 const NO_BRC: DocBrc = { w: 0, type: 0, ico: 0 };   // 【追加 0.3526】罫線なし

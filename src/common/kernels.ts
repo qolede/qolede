@@ -453,6 +453,7 @@ export interface KernelsExports {
   doc_paras(wd: number, wdLen: number, tbl: number, tblLen: number, ranges: number, n: number, lvls: number): number;
   /** 【追加 0.9835】Word のセクションの書式 (rust/kernels/src/doc_fmt.rs) */
   doc_sects(wd: number, wdLen: number, prm: number, nPrm: number): number;
+  doc_field(ptr: number, len: number): number;   // 【追加 0.9837】
 }
 
 let mod: WebAssembly.Module | null = null;
