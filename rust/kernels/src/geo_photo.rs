@@ -13,7 +13,7 @@ use std::vec::Vec;
 // ---- JS の Number(文字) (ワールドファイルの数の欄と GeoKey の文字の値) ----
 
 /// JS の空白 (String.prototype.trim・正規表現の \s と同じ集まり)
-fn is_js_ws(c: char) -> bool {
+pub(crate) fn is_js_ws(c: char) -> bool {
     matches!(c as u32, 9..=13 | 0x20 | 0xa0 | 0x1680 | 0x2000..=0x200a | 0x2028 | 0x2029 | 0x202f | 0x205f | 0x3000 | 0xfeff)
 }
 /// 0x・0o・0b の数字 (2 の累乗の基数)。JS と同じく最も近い値に丸める (ちょうど中間なら偶数へ)
@@ -42,7 +42,7 @@ fn pow2_radix(d: &[u8], bits: u32) -> f64 {
     (u as f64) * 2f64.powi(e)
 }
 /// 空白を含まない文字の Number()。ASCII の外の文字を含めば NaN
-fn js_number_token(t: &[u8]) -> f64 {
+pub(crate) fn js_number_token(t: &[u8]) -> f64 {
     if t.is_empty() { return 0.0; }
     if !t.is_ascii() { return f64::NAN; }
     if t.len() >= 2 && t[0] == b'0' {
