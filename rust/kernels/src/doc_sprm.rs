@@ -10,72 +10,72 @@
 use crate::bytes;
 
 // ---- 文字の書式 ----
-const OP_B: f64 = 1.0;        // 太字 (a = 切り替えの値: 0 切・1 入・0x80 スタイルのまま・ほかは逆)
-const OP_I: f64 = 2.0;        // 斜体
-const OP_STRIKE: f64 = 3.0;   // 取り消し線
-const OP_VANISH: f64 = 4.0;   // 隠し文字
-const OP_DEL: f64 = 5.0;      // 変更履歴の削除
-const OP_DSTRIKE: f64 = 6.0;  // 二重取り消し線
-const OP_U: f64 = 10.0;       // 下線の種類
-const OP_SZ: f64 = 11.0;      // 大きさ (半ポイント)
-const OP_ICO: f64 = 12.0;     // 色 (16 色の表の番号)
-const OP_CV: f64 = 13.0;      // 色 (a = r・b = g・c = b、自動は a = -1)
-const OP_VA: f64 = 14.0;      // 上付き・下付き
-const OP_HL: f64 = 15.0;      // 蛍光ペン (16 色の表の番号)
-const OP_SPEC: f64 = 16.0;    // 特別な文字
-const OP_PIC: f64 = 17.0;     // 図の位置
-const OP_FA: f64 = 18.0;      // 欧文の書体の番号
-const OP_FE: f64 = 19.0;      // 和文の書体の番号
-const OP_FO: f64 = 20.0;      // その他の書体の番号 (箇条書きの印の書体だけで使う)
-const OP_ISTDC: f64 = 21.0;   // 文字スタイル
-const OP_KCD: f64 = 22.0;     // 傍点
-const OP_SCALE: f64 = 23.0;   // 文字の幅の倍率
-const OP_SPC: f64 = 24.0;     // 文字の間隔
-const OP_CBRC: f64 = 25.0;    // 囲み線 (a = 太さ・b = 種類・c = 色 r | g << 8 | b << 16、自動は -1)
-const OP_CBRC80: f64 = 26.0;  // 囲み線 (a = 太さ・b = 種類・c = 16 色の表の番号)
-const OP_CSHD: f64 = 27.0;    // 網かけ (a = 前景の COLORREF・b = 背景・c = 模様)
-const OP_CSHD80: f64 = 28.0;  // 網かけ (Word 97 より前の形 2 バイト)
-const OP_FE_LAYOUT: f64 = 29.0;   // 組文字・割注・括弧 (2 バイト)
-const OP_SYM: f64 = 30.0;     // 記号 (a = 書体の番号・b = 文字)
+pub(crate) const OP_B: f64 = 1.0;        // 太字 (a = 切り替えの値: 0 切・1 入・0x80 スタイルのまま・ほかは逆)
+pub(crate) const OP_I: f64 = 2.0;        // 斜体
+pub(crate) const OP_STRIKE: f64 = 3.0;   // 取り消し線
+pub(crate) const OP_VANISH: f64 = 4.0;   // 隠し文字
+pub(crate) const OP_DEL: f64 = 5.0;      // 変更履歴の削除
+pub(crate) const OP_DSTRIKE: f64 = 6.0;  // 二重取り消し線
+pub(crate) const OP_U: f64 = 10.0;       // 下線の種類
+pub(crate) const OP_SZ: f64 = 11.0;      // 大きさ (半ポイント)
+pub(crate) const OP_ICO: f64 = 12.0;     // 色 (16 色の表の番号)
+pub(crate) const OP_CV: f64 = 13.0;      // 色 (a = r・b = g・c = b、自動は a = -1)
+pub(crate) const OP_VA: f64 = 14.0;      // 上付き・下付き
+pub(crate) const OP_HL: f64 = 15.0;      // 蛍光ペン (16 色の表の番号)
+pub(crate) const OP_SPEC: f64 = 16.0;    // 特別な文字
+pub(crate) const OP_PIC: f64 = 17.0;     // 図の位置
+pub(crate) const OP_FA: f64 = 18.0;      // 欧文の書体の番号
+pub(crate) const OP_FE: f64 = 19.0;      // 和文の書体の番号
+pub(crate) const OP_FO: f64 = 20.0;      // その他の書体の番号 (箇条書きの印の書体だけで使う)
+pub(crate) const OP_ISTDC: f64 = 21.0;   // 文字スタイル
+pub(crate) const OP_KCD: f64 = 22.0;     // 傍点
+pub(crate) const OP_SCALE: f64 = 23.0;   // 文字の幅の倍率
+pub(crate) const OP_SPC: f64 = 24.0;     // 文字の間隔
+pub(crate) const OP_CBRC: f64 = 25.0;    // 囲み線 (a = 太さ・b = 種類・c = 色 r | g << 8 | b << 16、自動は -1)
+pub(crate) const OP_CBRC80: f64 = 26.0;  // 囲み線 (a = 太さ・b = 種類・c = 16 色の表の番号)
+pub(crate) const OP_CSHD: f64 = 27.0;    // 網かけ (a = 前景の COLORREF・b = 背景・c = 模様)
+pub(crate) const OP_CSHD80: f64 = 28.0;  // 網かけ (Word 97 より前の形 2 バイト)
+pub(crate) const OP_FE_LAYOUT: f64 = 29.0;   // 組文字・割注・括弧 (2 バイト)
+pub(crate) const OP_SYM: f64 = 30.0;     // 記号 (a = 書体の番号・b = 文字)
 // ---- 段落の書式 ----
-const OP_JC: f64 = 40.0;
-const OP_IND_L: f64 = 41.0;
-const OP_IND_R: f64 = 42.0;
-const OP_IND_F: f64 = 43.0;
-const OP_SP_B: f64 = 44.0;
-const OP_SP_A: f64 = 45.0;
-const OP_LINE: f64 = 46.0;    // 行間 (a = 値・b = 倍数か 1/0)
-const OP_IN_TABLE: f64 = 47.0;
-const OP_TTP: f64 = 48.0;
-const OP_ITAP: f64 = 49.0;
-const OP_INNER_CELL: f64 = 50.0;
-const OP_INNER_TTP: f64 = 51.0;
-const OP_PBB: f64 = 52.0;
-const OP_TDEF: f64 = 53.0;    // 表の行の書式 (a〜b はバイトの範囲。中を読むのは今は JS の readTap)
-const OP_ROW_H: f64 = 54.0;
-const OP_SHD80: f64 = 55.0;   // 範囲
-const OP_SHD: f64 = 56.0;     // 範囲
-const OP_TBRC: f64 = 57.0;    // 範囲
-const OP_TBRC80: f64 = 58.0;  // 範囲
-const OP_TSETBRC: f64 = 59.0; // 範囲と罫線の大きさ (c = 8 か 4)
-const OP_TJC: f64 = 61.0;
-const OP_ILFO: f64 = 62.0;
-const OP_ILVL: f64 = 63.0;
+pub(crate) const OP_JC: f64 = 40.0;
+pub(crate) const OP_IND_L: f64 = 41.0;
+pub(crate) const OP_IND_R: f64 = 42.0;
+pub(crate) const OP_IND_F: f64 = 43.0;
+pub(crate) const OP_SP_B: f64 = 44.0;
+pub(crate) const OP_SP_A: f64 = 45.0;
+pub(crate) const OP_LINE: f64 = 46.0;    // 行間 (a = 値・b = 倍数か 1/0)
+pub(crate) const OP_IN_TABLE: f64 = 47.0;
+pub(crate) const OP_TTP: f64 = 48.0;
+pub(crate) const OP_ITAP: f64 = 49.0;
+pub(crate) const OP_INNER_CELL: f64 = 50.0;
+pub(crate) const OP_INNER_TTP: f64 = 51.0;
+pub(crate) const OP_PBB: f64 = 52.0;
+pub(crate) const OP_TDEF: f64 = 53.0;    // 表の行の書式 (a〜b はバイトの範囲。中を読むのは今は JS の readTap)
+pub(crate) const OP_ROW_H: f64 = 54.0;
+pub(crate) const OP_SHD80: f64 = 55.0;   // 範囲
+pub(crate) const OP_SHD: f64 = 56.0;     // 範囲
+pub(crate) const OP_TBRC: f64 = 57.0;    // 範囲
+pub(crate) const OP_TBRC80: f64 = 58.0;  // 範囲
+pub(crate) const OP_TSETBRC: f64 = 59.0; // 範囲と罫線の大きさ (c = 8 か 4)
+pub(crate) const OP_TJC: f64 = 61.0;
+pub(crate) const OP_ILFO: f64 = 62.0;
+pub(crate) const OP_ILVL: f64 = 63.0;
 // ---- セクション ----
-const OP_PG_W: f64 = 80.0;
-const OP_PG_H: f64 = 81.0;
-const OP_M_L: f64 = 82.0;
-const OP_M_R: f64 = 83.0;
-const OP_M_T: f64 = 84.0;     // 絶対値にしてある
-const OP_M_B: f64 = 85.0;     // 絶対値にしてある
-const OP_COLS: f64 = 86.0;    // 段の数 (足した後)
-const OP_PITCH: f64 = 87.0;
-const OP_CLM: f64 = 88.0;
-const OP_VERTICAL: f64 = 89.0;    // 縦書き 1/0
-const OP_TITLE_PG: f64 = 90.0;    // 1/0
-const OP_HDR_TOP: f64 = 91.0;
-const OP_FTR_BOTTOM: f64 = 92.0;
-const OP_IHDT6: f64 = 93.0;   // Word 6.0 / 95 のセクションのヘッダー・フッターの印
+pub(crate) const OP_PG_W: f64 = 80.0;
+pub(crate) const OP_PG_H: f64 = 81.0;
+pub(crate) const OP_M_L: f64 = 82.0;
+pub(crate) const OP_M_R: f64 = 83.0;
+pub(crate) const OP_M_T: f64 = 84.0;     // 絶対値にしてある
+pub(crate) const OP_M_B: f64 = 85.0;     // 絶対値にしてある
+pub(crate) const OP_COLS: f64 = 86.0;    // 段の数 (足した後)
+pub(crate) const OP_PITCH: f64 = 87.0;
+pub(crate) const OP_CLM: f64 = 88.0;
+pub(crate) const OP_VERTICAL: f64 = 89.0;    // 縦書き 1/0
+pub(crate) const OP_TITLE_PG: f64 = 90.0;    // 1/0
+pub(crate) const OP_HDR_TOP: f64 = 91.0;
+pub(crate) const OP_FTR_BOTTOM: f64 = 92.0;
+pub(crate) const OP_IHDT6: f64 = 93.0;   // Word 6.0 / 95 のセクションのヘッダー・フッターの印
 
 const MODE_W6: u32 = 1;
 const MODE_CJK95: u32 = 2;

@@ -76,7 +76,7 @@ fn lvl_font(b: &[u8], s: f64, e: f64, named: &[bool]) -> f64 {
     font
 }
 
-/// 書体 (Word 97 だけ)・スタイル・箇条書きの表を読む (mode: 1 = Word 6.0 / 95、2 = 日本語などの Word 95、16 = スタイルの書式の指定も指図に)。位置と長さは FIB の値 (箇条書きの表を読まないときは pl_fc を NaN)。
+/// 書体 (Word 97 だけ)・スタイル・箇条書きの表を読む (mode: 1 = Word 6.0 / 95、2 = 日本語などの Word 95。【変更 0.9835】0.9834 までの 16 (スタイルの書式の指定も指図に) はやめた。書式を当てるのは doc_fmt.rs)。位置と長さは FIB の値 (箇条書きの表を読まないときは pl_fc を NaN)。
 /// 出力: OUT_F64 = [書体の数, 既定の書体 3 つ, スタイルの数, 箇条書きの数, LFO の数, 箇条書きの表が途中で読めなかったか]、続けて
 ///   書体 (名前の位置, 長さ)、スタイル (あるか, sti, stk, base, 名前の位置, 長さ, 段落の書式の始め・終わり, 文字の書式の始め・終わり (無ければ NaN))、
 ///   箇条書き (lsid, 段の数, 段 × (始めの番号, 番号の書式, 後ろの文字, 番号の文字の位置, 長さ, 書体の番号 (無ければ -1), 段落の書式の始め・終わり))、
@@ -117,7 +117,6 @@ pub unsafe extern "C" fn doc_tables(ptr: *const u8, len: usize, mode: u32, ff_fc
         head[0] = (fonts.len() / 2) as f64;
         // ---- スタイル ----
         let mut styles: Vec<f64> = Vec::new();
-        let mut style_rng: Vec<(f64, f64)> = Vec::new();   // 【追加 0.9831】書式の指定を指図にする所
         let mut def = [0.0; 3];
         let mut nst = 0.0;
         if st_lcb > 4.0 {
@@ -176,8 +175,6 @@ pub unsafe extern "C" fn doc_tables(ptr: *const u8, len: usize, mode: u32, ff_fc
                 })();
                 match one {
                     Ok(v) => {
-                        if !v[6].is_nan() { style_rng.push((v[6], v[7])); }
-                        if !v[8].is_nan() { style_rng.push((v[8], v[9])); }
                         styles.extend_from_slice(&v);
                     }
                     Err(_) => { blob.truncate(mark); styles.extend_from_slice(&NULL); }
@@ -244,16 +241,6 @@ pub unsafe extern "C" fn doc_tables(ptr: *const u8, len: usize, mode: u32, ff_fc
         out.extend_from_slice(&styles);
         out.extend_from_slice(&lists);
         out.extend_from_slice(&lfo);
-        // 【追加 0.9831】mode に 16 があれば、スタイルの書式の指定 (段落・文字の順) を指図にしたもの ([数, 指図 × 4 …] を順に)
-        if mode & 16 != 0 {
-            let sm = mode & 3;
-            for (a, b) in style_rng {
-                let l = len as f64;
-                let lo = a.clamp(0.0, l).floor() as usize;
-                let hi = (b.clamp(0.0, l).floor() as usize).max(lo);
-                crate::doc_sprm::ops_into(t, lo, hi, sm, 0.0, &mut out);
-            }
-        }
         Ok(out)
     })();
     match r {

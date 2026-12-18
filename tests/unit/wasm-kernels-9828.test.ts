@@ -7,7 +7,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { readCfb } from '../../src/office-core/cfb';
-import { docSprmReader, readDoc } from '../../src/office-core/doc';
+import { readDoc } from '../../src/office-core/doc';
+import { docSprmReader } from './doc-sprm-ops';   // 【変更 0.9835】
 import * as Ref from './ref/doc-ts';
 
 const N = Number(process.env.KERNELS_FUZZ || 1500);

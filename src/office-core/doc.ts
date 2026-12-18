@@ -2,7 +2,7 @@ import { DOC_TABLE_CELLS, METAFILE_WMF_WRAP_BYTES } from '../common/limits';
 import { OfficeError, TABLE_CELLS_MSG, fontStack, imagePlaceholder, mediaFromBytes, toHex } from './prelude';
 import { htmlEl } from '../common/html';
 import { ignored } from '../common/ignore';   // 【追加 0.3528】   // 【変更 0.1674】0.1673 までは office-core/prelude
-import { takeResult, withKernels } from '../common/kernels';   // 【追加 0.9826】本文の並びと書式の表は rust/kernels/src/doc.rs (0.9828 書式の指定は doc_sprm.rs)
+import { openKernels, takeResult, withKernels, type KernelsExports, type Placed } from '../common/kernels';   // 【追加 0.9826】本文の並びと書式の表は rust/kernels/src/doc.rs (0.9828 書式の指定は doc_sprm.rs)
 import { UTF16 } from './xls';
 import { TWIPS_PER_PT, twPx } from './units';
 import { drawShape } from './rtf-shape';
@@ -41,80 +41,22 @@ type DocRenderPara = (para: DocPara, target: () => HTMLElement, allowPage: boole
 // -------------------------------------------------------------------------------------------------
 const DOC_ICO = [null, '#000000', '#0000FF', '#00FFFF', '#00FF00', '#FF00FF', '#FF0000', '#FFFF00', '#FFFFFF',
   '#000080', '#008080', '#008000', '#800080', '#800000', '#808000', '#808080', '#C0C0C0'];
-// 【追加 0.3532】網掛け (Shd・Shd80) を CSS の色に。模様 (ipat) 0 は背景の色、1 は前景の色 (塗りつぶし)、2〜13 は前景の濃さ (5〜90%) を背景に混ぜる
-const SHD_PCT = [0, 100, 5, 10, 20, 25, 30, 40, 50, 60, 70, 75, 80, 90];
-// 網掛けの前景の色・背景の色・模様の番号から、塗る色を混ぜる (模様の濃さの割合で)。読めない模様なら null
-function shdMix(fore: number[] | null, back: number[] | null, ipat: number): string | null {
-  if (ipat === 0) return back ? toHex(back[0], back[1], back[2]) : null;
-  const pct = SHD_PCT[ipat];
-  if (pct === undefined) return null;
-  const f = fore || [0, 0, 0], b = back || [255, 255, 255];
-  // 前景と背景の色を、網の濃さ pct (%) の割合で混ぜる
-  const m = (k: number) => Math.round(b[k] + (f[k] - b[k]) * pct / 100);
-  return toHex(m(0), m(1), m(2));
-}
-function shdCss(cvFore: number, cvBack: number, ipat: number): string | null {
-  // COLORREF の上位バイトが 0xFF は「自動」(色の指定なし)
-  const rgb = (cv: number) => (cv >>> 24) === 0xFF ? null : [cv & 0xFF, (cv >> 8) & 0xFF, (cv >> 16) & 0xFF];
-  return shdMix(rgb(cvFore), rgb(cvBack), ipat);
-}
-function shd80Css(v: number): string | null {
-  // Word 97 より前の網かけ (SHD80)。色は 16 色の表の番号、模様は 6 ビット
-  const rgb = (ico: number) => { const c = DOC_ICO[ico]; return c ? [1, 3, 5].map(k => parseInt(c.slice(k, k + 2), 16)) : null; };
-  return shdMix(rgb(v & 0x1F), rgb((v >> 5) & 0x1F), (v >> 10) & 0x3F);
-}
+// 【変更 0.9835】網掛け (Shd・Shd80) を CSS の色にする所 (shdMix・shdCss・shd80Css) は rust/kernels/src/doc_fmt.rs に移した
 
-// 【変更 0.9828】書式の指定 (sprm) の並びを読み、値を取り出すのは rust/kernels/src/doc_sprm.rs の doc_sprm_ops。どの番号がどの書式か・
-// 値が何バイトのどの形かは Rust だけが知り、ここは「指図」(種類と値 3 つ) を書式の入れ物に入れるだけ。0.9827 までの docSprms・
-// docSprms6 (Word 6.0 / 95 の番号と長さの表) と値の読みは tests/unit/ref/doc-ts.ts に凍結。指図の種類の番号は doc_sprm.rs の OP_* と同じ
-const SOP = {
-  B: 1, I: 2, STRIKE: 3, VANISH: 4, DEL: 5, DSTRIKE: 6, U: 10, SZ: 11, ICO: 12, CV: 13, VA: 14, HL: 15, SPEC: 16, PIC: 17,
-  FA: 18, FE: 19, FO: 20, ISTDC: 21, KCD: 22, SCALE: 23, SPC: 24, CBRC: 25, CBRC80: 26, CSHD: 27, CSHD80: 28, FE_LAYOUT: 29, SYM: 30,
-  JC: 40, IND_L: 41, IND_R: 42, IND_F: 43, SP_B: 44, SP_A: 45, LINE: 46, IN_TABLE: 47, TTP: 48, ITAP: 49, INNER_CELL: 50, INNER_TTP: 51,
-  PBB: 52, TDEF: 53, ROW_H: 54, SHD80: 55, SHD: 56, TBRC: 57, TBRC80: 58, TSETBRC: 59, TJC: 61, ILFO: 62, ILVL: 63,
-  PG_W: 80, PG_H: 81, M_L: 82, M_R: 83, M_T: 84, M_B: 85, COLS: 86, PITCH: 87, CLM: 88, VERTICAL: 89, TITLE_PG: 90, HDR_TOP: 91,
-  FTR_BOTTOM: 92, IHDT6: 93,
-} as const;
-/** 書式の指定の読み手の種類: 0 = Word 97 から、1 = Word 6.0 / 95、3 = 日本語・韓国語・中国語の Word 95 (111〜116 の番号が違う) */
-export type DocSprmMode = 0 | 1 | 3;
-/** 書式の指定の並び (buf の s〜e) を指図 (4 個ずつ: 種類, a, b, c) にする読み手。同じ所は 2 度読まない。
- * 部品へは s〜e (ファイルの長さで抑える) だけを写す (ファイル全体を写すと大きな文書で遅い)。
- * 【追加 0.9831】FKP の書式・スタイルの書式の指定は doc_layout・doc_tables が同じ呼び出しで指図にして seed で入れる (1 つずつ呼ぶと数千回になる) */
-export interface DocSprmReader {
-  (buf: Uint8Array, s: number, e: number): Float64Array;
-  /** 【追加 0.9831】ほかの呼び出し (doc_layout) が読んだ指図を入れておく */
-  seed(buf: Uint8Array, s: number, e: number, ops: Float64Array): void;
-  has(buf: Uint8Array, s: number, e: number): boolean;
-  readonly mode: DocSprmMode;
+// 【変更 0.9835】書式の指定 (sprm) を読み、段落・文字・セクションの書式に当てるのは rust/kernels/src/doc_fmt.rs (指定の読みは doc_sprm.rs)。
+// 0.9834 までの SOP・docSprmReader・applyChp・applyPap・rOfStyle・pOfStyle・chain は tests/unit/ref/doc-ts.ts に凍結 (0.9827 の形)。
+/** 【追加 0.9835】readDoc の間だけ使う部品 (WordDocument・表の流れを 1 度だけ置き、続けて何度も読む) */
+interface DocKernels { k: KernelsExports; wd: Placed; tbl: Placed; }
+function placeIn(k: KernelsExports, b: Uint8Array): Placed {
+  const ptr = k.alloc8(b.length) >>> 0;
+  new Uint8Array(k.memory.buffer, ptr, b.length).set(b);
+  return { ptr, len: b.length };
 }
-export function docSprmReader(mode: DocSprmMode): DocSprmReader {
-  const cache = new Map<Uint8Array, Map<number, Map<number, Float64Array>>>();
-  const slot = (buf: Uint8Array, s: number) => {
-    let c = cache.get(buf);
-    if (!c) cache.set(buf, c = new Map());
-    let c2 = c.get(s);
-    if (!c2) c.set(s, c2 = new Map());
-    return c2;
-  };
-  const read = (buf: Uint8Array, s: number, e: number) => {
-    const c2 = slot(buf, s);
-    const hit = c2.get(e);
-    if (hit) return hit;
-    const lo = Math.max(0, Math.min(buf.length, s)), hi = Math.max(lo, Math.min(buf.length, e));
-    const v = withKernels((k, put) => {
-      const p = put(buf.subarray(lo, hi));
-      k.doc_sprm_ops(p.ptr, p.len, mode, lo);
-      const out = new Float64Array(k.memory.buffer, k.f64_ptr() >>> 0, k.f64_len() >>> 0).slice(1);
-      k.f64_free();
-      return out;
-    });
-    c2.set(e, v);
-    return v;
-  };
-  read.mode = mode;
-  read.seed = (buf: Uint8Array, s: number, e: number, ops: Float64Array) => { slot(buf, s).set(e, ops); };
-  read.has = (buf: Uint8Array, s: number, e: number) => !!cache.get(buf)?.get(s)?.has(e);
-  return read;
+/** OUT_F64 を写して放す */
+function f64Out(k: KernelsExports): Float64Array {
+  const v = new Float64Array(k.memory.buffer, k.f64_ptr() >>> 0, k.f64_len() >>> 0).slice();
+  k.f64_free();
+  return v;
 }
 /** 【追加 0.1084】バイト列を、1 バイトを 1 文字 (0〜255) にした文字列にする (コードページで読む前の形) */
 export function byteText(u8: Uint8Array): string {
@@ -146,10 +88,9 @@ export function word6Codepage(lid: number, charsets: number[]): number {
 // 表の外を読もうとしたら、0.9825 までの DataView と同じく RangeError
 export function docLayout(wd: Uint8Array, tbl: Uint8Array, w6: boolean, ext6: boolean, complex: boolean, fcMin: number, fcMac: number,
   clx: { fc: number; lcb: number }, chp: { fc: number; lcb: number }, pap: { fc: number; lcb: number }, extText: (u8: Uint8Array) => string,
-  sprms?: DocSprmReader) {   // 【追加 0.9831】sprms: 書式の表の書式の指定も同じ呼び出しで読み、この読み手に入れておく
-  return withKernels((k, put) => {
-    const w = put(wd), t = w6 ? w : put(tbl);
-    const mode = (w6 ? 1 : 0) | (ext6 ? 2 : 0) | (w6 && !complex ? 4 : 0) | (sprms ? 16 : 0) | (sprms?.mode === 3 ? 32 : 0);
+  on?: DocKernels) {   // 【変更 0.9835】on: readDoc の部品 (置いた WordDocument・表の流れを使う)。0.9831〜0.9834 の sprms はやめた
+  const body = (k: KernelsExports, w: Placed, t: Placed) => {
+    const mode = (w6 ? 1 : 0) | (ext6 ? 2 : 0) | (w6 && !complex ? 4 : 0);
     const rc = k.doc_layout(w.ptr, w.len, t.ptr, w6 ? 0 : t.len, mode, clx.fc, clx.lcb, fcMin, fcMac, chp.fc, chp.lcb, pap.fc, pap.lcb);
     if (rc === 1) throw new OfficeError('Word 文書の本文の位置を読めませんでした。');
     if (rc !== 0) throw new RangeError('Word 文書の表の外を読もうとしました');
@@ -161,16 +102,26 @@ export function docLayout(wd: Uint8Array, tbl: Uint8Array, w6: boolean, ext6: bo
     for (let n = 0; n < v[0]; n++, i += 4) pieces.push({ cs: v[i], ce: v[i + 1], fc: v[i + 2], comp: v[i + 3] === 1 });
     const runs = (cnt: number) => { const out: DocFkpRun[] = []; for (let n = 0; n < cnt; n++, i += 5) out.push({ f0: v[i], f1: v[i + 1], s: v[i + 2], e: v[i + 3], istd: v[i + 4] }); return out; };
     const chpx = runs(v[1]), papx = runs(v[2]);
-    // 同じ所 (s, e) は始めの 1 度だけ返る (読み手は新しく、まだ何も入っていない)
-    if (sprms) for (const list of [chpx, papx]) for (const r of list) if (r.e > r.s && !sprms.has(wd, r.s, r.e)) { const n = v[i]; sprms.seed(wd, r.s, r.e, v.subarray(i + 1, i + 1 + n * 4)); i += 1 + n * 4; }
     // 本文の文字は Rust が UTF-16 にしてある (対にならないサロゲートは U+FFFD にしてあるので、TextDecoder で読んでも変わらない)。
     // 日本語版などの Word 95 の 2 バイトの単位は、ピースごとに区切らずに読む (1 単位 = 1 字なので区切っても同じ)
     const allText = ext6 ? extText(raw) : UTF16.decode(raw);
     return { pieces, allText, chpx, papx };
-  });
+  };
+  if (on) return body(on.k, on.wd, on.tbl);
+  return withKernels((k, put) => { const w = put(wd); return body(k, w, w6 ? w : put(tbl)); });
 }
 
+// 【追加 0.9835】readDoc の部品は文書ごとに起こさず使い回す (起こすのに 1 文書 1〜2 ms かかる)。メモリーが 32 MB を超えたら捨てる。
+// 置いたものは放さず、捨てるときにまとめて消える。例外のときも捨てる
+let docInst: KernelsExports | null = null;
 export function readDoc(cfb0: Cfb, password?: string): DocModel {   // 【変更 0.8512】password: 暗号化された文書を解くパスワード
+  const k = docInst ?? openKernels();
+  docInst = null;
+  const model = readDocIn(cfb0, password, k);
+  if (k.memory.buffer.byteLength <= 32 << 20) docInst = k;
+  return model;
+}
+function readDocIn(cfb0: Cfb, password: string | undefined, dkK: KernelsExports): DocModel {
   let cfb = cfb0;
   let wd = cfb.stream('WordDocument');
   if (!wd) throw new OfficeError('Word 文書として読めませんでした (WordDocument が見つかりません)。');
@@ -198,7 +149,10 @@ export function readDoc(cfb0: Cfb, password?: string): DocModel {   // 【変更
   const tbl = w6 ? wd : cfb.stream(flags & 0x0200 ? '1Table' : '0Table');
   if (!tbl) throw new OfficeError('Word 文書として読めませんでした (表の流れが見つかりません)。');
   const data = w6 ? wd : cfb.stream('Data');   // Word 6.0 / 95 の図は WordDocument の中にある
-  const sprmOps = docSprmReader(w6 ? (cjk95 ? 3 : 1) : 0);   // 【変更 0.9828】
+  const sprmMode = w6 ? (cjk95 ? 3 : 1) : 0;   // 書式の指定の読み方 (0 = Word 97、1 = Word 6.0 / 95、3 = 日本語などの Word 95)
+  // 【追加 0.9835】この文書だけの部品に WordDocument と表の流れを 1 度だけ置き、続けて読む (大きな文書を何度も写さない)
+  const dkW = placeIn(dkK, wd);
+  const dk: DocKernels = { k: dkK, wd: dkW, tbl: w6 ? dkW : placeIn(dkK, tbl) };
   const csw = w6 ? 0 : dv.getUint16(32, true);
   const lw = 34 + csw * 2 + 2;
   const cslw = w6 ? 0 : dv.getUint16(lw - 2, true);
@@ -211,14 +165,13 @@ export function readDoc(cfb0: Cfb, password?: string): DocModel {   // 【変更
   const ffn6: { chs: number; name: Uint8Array }[] = [];
   if (w6) {
     const ff = pair(15);
-    withKernels((k, put) => {
-      const p = put(wd);
-      if (k.doc_ffn6(p.ptr, p.len, ff.fc, ff.lcb) !== 0) throw new RangeError('Word 文書の書体の表がファイルの外を指しています');
+    {
+      const k = dk.k;
+      if (k.doc_ffn6(dk.wd.ptr, dk.wd.len, ff.fc, ff.lcb) !== 0) throw new RangeError('Word 文書の書体の表がファイルの外を指しています');
       const blob = takeResult(k);
-      const v = new Float64Array(k.memory.buffer, k.f64_ptr() >>> 0, k.f64_len() >>> 0).slice();
-      k.f64_free();
+      const v = f64Out(k);
       for (let i = 0; i < v[0]; i++) ffn6.push({ chs: v[1 + i * 3], name: blob.slice(v[2 + i * 3], v[2 + i * 3] + v[3 + i * 3]) });
-    });
+    }
   }
   // 【追加 0.3530】E5: 日本語版などの Word 95 は本文を UTF-16 で持つことがある (fExtChar)
   const ext6 = w6 && !!(flags & 0x1000);
@@ -240,22 +193,7 @@ export function readDoc(cfb0: Cfb, password?: string): DocModel {   // 【変更
   // ---- ピース表・本文・FKP (書式の表) ----
   // 【変更 0.9826】読むのは rust/kernels/src/doc.rs の doc_layout (0.9825 までの TypeScript は tests/unit/ref/doc-layout-ts.ts)。
   // 日本語版などの Word 95 の 2 バイトの単位 (fExtChar) だけは、ここでコードページで読む (extText)
-  const { pieces, allText, chpx, papx } = docLayout(wd, tbl, w6, ext6, !!(flags & 0x0004), w6 ? dv.getUint32(0x18, true) : 0, w6 ? dv.getUint32(0x1C, true) : 0, pair(33), pair(12), pair(13), extText, sprmOps);
-  const pieceAt = (cp: number) => {
-    let lo = 0, hi = pieces.length - 1;
-    while (lo < hi) { const m = (lo + hi + 1) >> 1; if (pieces[m].cs <= cp) lo = m; else hi = m - 1; }
-    return pieces[lo];
-  };
-  // 文字位置 (CP) からファイルの位置 (FC) を出す。圧縮した断片は 1 字 1 バイト、そうでなければ 2 バイト
-  const fcOf = (cp: number) => { const pc = pieceAt(cp); return pc.fc + (cp - pc.cs) * (pc.comp ? 1 : 2); };
-  const runAt = (runs: DocFkpRun[], fc: number) => {
-    let lo = 0, hi = runs.length - 1;
-    while (lo <= hi) {
-      const m = (lo + hi) >> 1;
-      if (runs[m].f1 <= fc) lo = m + 1; else if (runs[m].f0 > fc) hi = m - 1; else return runs[m];
-    }
-    return null;
-  };
+  const { pieces, allText, chpx, papx } = docLayout(wd, tbl, w6, ext6, !!(flags & 0x0004), w6 ? dv.getUint32(0x18, true) : 0, w6 ? dv.getUint32(0x1C, true) : 0, pair(33), pair(12), pair(13), extText, dk);
 
   // ---- 書体名・スタイル・箇条書きの表 ----
   // 【変更 0.9830】読むのは rust/kernels/src/doc_tables.rs の doc_tables (0.9829 までの TypeScript は tests/unit/ref/doc-ts.ts)。
@@ -266,7 +204,8 @@ export function readDoc(cfb0: Cfb, password?: string): DocModel {   // 【変更
   if (!w6) try { lp = pair(73); lf = pair(74); } catch (e) { ignored('箇条書きの表が読めなければ番号を出さない', e); }
   const styles: (DocStyle | null)[] = [];
   let defFonts = [0, 0, 0];
-  type DocLvl = { start: number; nfc: number; follow: number; xst: string; font: string | null; papx: [number, number] | null };
+  // 【変更 0.9835】ind: 段の段落の書式の字下げ (doc_paras が当てたもの)。papx は段落の書式の位置 (doc_paras に渡す)
+  type DocLvl = { start: number; nfc: number; follow: number; xst: string; font: string | null; papx: [number, number] | null; ind?: { indL?: number; indF?: number } };
   const lists = new Map<number, DocLvl[]>();   // lsid → 段ごとの書式
   const lfoLsid: number[] = [];                 // LFO の番号 (0 から) → lsid
   // 【追加 0.9832】文字位置の表 (セクション・脚注・ヘッダー・コメント) も同じ表の流れから doc_plcs で読む
@@ -275,12 +214,11 @@ export function readDoc(cfb0: Cfb, password?: string): DocModel {   // 【変更
   const plcPrm = [...Object.values(pair(6)), ccp(1) > 0 ? 1 : 0, ...Object.values(pair(3)), ccp(2) > 0 ? 1 : 0, ...Object.values(pair(11)),
     ccp(4) > 0 ? 1 : 0, ...Object.values(pair(4)), ...Object.values(pair(5)), pOw.fc, pOw.lcb];
   let sedV: Float64Array = new Float64Array(1), plcBlob: Uint8Array = new Uint8Array(0);
-  withKernels((k, put) => {
-    const p = put(tbl);
-    if (k.doc_tables(p.ptr, p.len, sprmOps.mode | 16, ff.fc, ff.lcb, st.fc, st.lcb, lp.fc, lp.lcb, lf.fc, lf.lcb) !== 0) throw new RangeError('Word 文書の書体・スタイルの表がファイルの外を指しています');
+  {
+    const k = dk.k, p = dk.tbl;
+    if (k.doc_tables(p.ptr, p.len, sprmMode, ff.fc, ff.lcb, st.fc, st.lcb, lp.fc, lp.lcb, lf.fc, lf.lcb) !== 0) throw new RangeError('Word 文書の書体・スタイルの表がファイルの外を指しています');
     const blob = takeResult(k);
-    const v = new Float64Array(k.memory.buffer, k.f64_ptr() >>> 0, k.f64_len() >>> 0).slice();
-    k.f64_free();
+    const v = f64Out(k);
     const units = (off: number, len: number) => { let x = ''; for (let i = off; i + 1 < off + len; i += 2) x += String.fromCharCode(blob[i] | blob[i + 1] << 8); return x; };
     let i = 8;
     if (w6) for (const f of ffn6) fonts.push(cp6!.decode(f.name));   // 【追加 0.1084】
@@ -303,15 +241,14 @@ export function readDoc(cfb0: Cfb, password?: string): DocModel {   // 【変更
       lists.set(lsid, lvls);
     }
     for (let n = 0; n < v[6]; n++) lfoLsid.push(v[i++]);
-    // 【追加 0.9831】スタイルの書式の指定の指図 (段落・文字の順)
-    for (const st of styles) for (const r of st ? [st.pap, st.chp] : []) if (r) { const n = v[i]; sprmOps.seed(tbl, r[0], r[1], v.slice(i + 1, i + 1 + n * 4)); i += 1 + n * 4; }
     if (v[7]) ignored('箇条書きの表が読めなければ番号を出さない', new RangeError('箇条書きの表の外'));
-    const pp = put(new Uint8Array(Float64Array.from(plcPrm).buffer));
-    if (k.doc_plcs(p.ptr, p.len, w6 ? 1 : 0, pp.ptr, plcPrm.length) !== 0) throw new RangeError('Word 文書のセクションの表がファイルの外を指しています');
+    const pp = placeIn(k, new Uint8Array(Float64Array.from(plcPrm).buffer));
+    const plcRc = k.doc_plcs(p.ptr, p.len, w6 ? 1 : 0, pp.ptr, plcPrm.length);
+    k.free8(pp.ptr, pp.len);
+    if (plcRc !== 0) throw new RangeError('Word 文書のセクションの表がファイルの外を指しています');
     plcBlob = takeResult(k);
-    sedV = new Float64Array(k.memory.buffer, k.f64_ptr() >>> 0, k.f64_len() >>> 0).slice();
-    k.f64_free();
-  });
+    sedV = f64Out(k);
+  }
   // doc_plcs の結果を順に読む
   let plcI = 0;
   const plcNext = () => sedV[plcI++];
@@ -344,137 +281,93 @@ export function readDoc(cfb0: Cfb, password?: string): DocModel {   // 【変更
     return { text, lvl };
   };
 
-  const chain = (istd: number) => {
-    const out: DocStyle[] = [];
-    for (let g = 0; g < 16 && istd !== 0x0FFF; g++) { const st = styles[istd]; if (!st) break; out.unshift(st); istd = st.base; }
-    return out;
-  };
-
   // ---- 書式を当てる ----
-  const baseR: DocChp = { b: false, i: false, u: 0, strike: false, sz: 20, color: null, hl: null, va: 0, vanish: false,
-    fA: fonts[defFonts[0]] || null, fE: fonts[defFonts[1]] || null, spec: false, pic: null, istdC: 0 };
-  // 文字の書式の切り替え (太字など) の値。0 は切、1 は入、0x80 はスタイルのまま、それ以外 (0x81) はスタイルの逆
-  const toggle = (v: number, cur: boolean) => v === 0 ? false : (v === 1 ? true : (v === 0x80 ? cur : !cur));
-  // 文字の書式の変更の並び (sprm) を R に当てる (CHPX・スタイルの両方で使う)
-  const applyChp = (R: DocChp, s: number, e: number, buf: Uint8Array) => {
-    const ops = sprmOps(buf, s, e);
-    for (let j = 0; j < ops.length; j += 4) {
-      const a = ops[j + 1], b = ops[j + 2], c = ops[j + 3];
-      switch (ops[j]) {
-        case SOP.B: R.b = toggle(a, R.b); break;
-        case SOP.I: R.i = toggle(a, R.i); break;
-        case SOP.STRIKE: R.strike = toggle(a, R.strike); break;
-        case SOP.VANISH: R.vanish = toggle(a, R.vanish); break;
-        case SOP.DEL: R.del = toggle(a, !!R.del); break;   // 【追加 0.3527】変更履歴の削除
-        case SOP.U: R.u = a; break;
-        case SOP.SZ: R.sz = a; break;
-        case SOP.ICO: R.color = DOC_ICO[a] || null; break;
-        case SOP.CV: R.color = a < 0 ? null : toHex(a, b, c); break;
-        case SOP.VA: R.va = a; break;
-        case SOP.HL: R.hl = DOC_ICO[a] || null; break;
-        case SOP.SPEC: R.spec = !!a; break;
-        case SOP.PIC: R.pic = a; break;
-        case SOP.FA: R.fA = fonts[a] || R.fA; break;
-        case SOP.FE: R.fE = fonts[a] || R.fE; break;
-        case SOP.ISTDC: R.istdC = a; break;
-        // 【追加 0.3532】I6: 日本語の文書でよく使う文字の書式 (0.3531 までは読まず、傍点・囲み線・網掛け・割注などが消えた)
-        case SOP.KCD: R.kcd = a; break;
-        case SOP.SCALE: R.scale = a; break;
-        case SOP.SPC: R.spc = a; break;
-        case SOP.DSTRIKE: R.dstrike = toggle(a, !!R.dstrike); break;
-        case SOP.CBRC: R.cbrc = { w: a, type: b, ico: 0, color: c < 0 ? null : toHex(c & 0xFF, (c >> 8) & 0xFF, (c >> 16) & 0xFF) }; break;
-        case SOP.CBRC80: R.cbrc = { w: a, type: b, ico: c }; break;
-        case SOP.CSHD: R.cshd = shdCss(a, b, c); break;
-        case SOP.CSHD80: R.cshd = shd80Css(a); break;
-        case SOP.FE_LAYOUT: R.tny = !!(a & 1); R.warichu = !!(a & 2); R.bracket = (a >> 8) & 7; break;
-        case SOP.SYM: R.symF = fonts[a] || null; R.sym = b; break;
+  // 【変更 0.9835】段落・文字の書式は rust/kernels/src/doc_fmt.rs の doc_paras が当てて、書式の表 (JSON。書体は書体の表の番号) と、
+  // 段落ごとの段落の書式・文字の書式の区切りを返す。ここは JSON を物にして書体の名前を入れるだけ。同じ書式の文字は同じ物を指す
+  const fontOf = (x: unknown) => (typeof x === 'number' ? fonts[x] : null);
+  const toChp = (o: Record<string, unknown>): DocChp => {
+    if ('fA' in o) o.fA = fontOf(o.fA);
+    if ('fE' in o) o.fE = fontOf(o.fE);
+    if ('symF' in o) o.symF = fontOf(o.symF);
+    return o as unknown as DocChp;
+  };
+  // 文書で変わらない部分 (書体・スタイル・ピース・FKP・箇条書きの段) を部品に置いておく (doc_fmt_init)
+  const lvlList = [...lists.values()].flat();
+  {
+    const h: number[] = [sprmMode, defFonts[0], defFonts[1], fonts.length];
+    for (const f of fonts) h.push(f ? 1 : 0);
+    h.push(styles.length);
+    for (const st of styles) h.push(st ? 1 : 0, st ? st.base : 0, st?.pap ? st.pap[0] : NaN, st?.pap ? st.pap[1] : NaN, st?.chp ? st.chp[0] : NaN, st?.chp ? st.chp[1] : NaN);
+    h.push(pieces.length);
+    for (const pc of pieces) h.push(pc.cs, pc.ce, pc.fc, pc.comp ? 1 : 0);
+    for (const runs of [chpx, papx]) { h.push(runs.length); for (const r of runs) h.push(r.f0, r.f1, r.s, r.e, r.istd); }
+    h.push(lvlList.length);
+    for (const l of lvlList) h.push(l.papx ? l.papx[0] : NaN, l.papx ? l.papx[1] : NaN);
+    const k = dk.k, prm = placeIn(k, new Uint8Array(Float64Array.from(h).buffer));
+    k.doc_fmt_init(prm.ptr, h.length);
+    k.free8(prm.ptr, prm.len);
+  }
+  type ParaFmt = { P: DocPap; R0: DocChp; segs: number[]; rt: DocChp[] };   // segs: (始めの文字位置, 鍵, 文字の書式の表 rt の番号) の並び
+  const paraFmt = new Map<number, Map<number, ParaFmt>>();
+  let lvlDone = false;
+  /** 段落 (始め, 終わり) の並びの書式をまとめて当てておく (doc_paras。初めの 1 回は箇条書きの段の字下げも) */
+  const prepare = (ranges: number[]) => {
+    const k = dk.k;
+    const rp = placeIn(k, new Uint8Array(Float64Array.from(ranges).buffer));
+    const rc = k.doc_paras(dk.wd.ptr, dk.wd.len, dk.tbl.ptr, dk.tbl.len, rp.ptr, ranges.length / 2, lvlDone ? 0 : 1);
+    k.free8(rp.ptr, rp.len);
+    if (rc !== 0) throw new RangeError('Word 文書の書式の準備がありません');
+    const blob = takeResult(k), v = f64Out(k);
+    const dec = new TextDecoder();
+    let i = 0;
+    const tab = () => { const out: Record<string, unknown>[] = []; for (let n = v[i++]; n > 0; n--, i += 2) out.push(JSON.parse(dec.decode(blob.subarray(v[i], v[i] + v[i + 1])))); return out; };
+    const rt = tab().map(toChp), pt = tab() as unknown as DocPap[];
+    for (let n = v[i++], q = 0; n > 0; n--, q += 2) {
+      const P = pt[v[i]], R0 = rt[v[i + 1]], ns = v[i + 2];
+      const segs: number[] = [];
+      i += 3;
+      for (let j = 0; j < ns; j++, i += 3) segs.push(v[i], v[i + 1], v[i + 2]);
+      let m = paraFmt.get(ranges[q]);
+      if (!m) paraFmt.set(ranges[q], m = new Map());
+      m.set(ranges[q + 1], { P, R0, segs, rt });
+    }
+    if (!lvlDone) {
+      for (let n = v[i++], j = 0; n > 0; n--, i += 2, j++) {
+        const ind: { indL?: number; indF?: number } = {};
+        if (!Number.isNaN(v[i])) ind.indL = v[i];
+        if (!Number.isNaN(v[i + 1])) ind.indF = v[i + 1];
+        lvlList[j].ind = ind;
       }
+      lvlDone = true;
     }
   };
-  const styleR = new Map<number, DocChp>();
-  const rOfStyle = (istd: number) => {
-    if (styleR.has(istd)) return styleR.get(istd)!;
-    const R = { ...baseR };
-    for (const s of chain(istd)) if (s.chp) applyChp(R, s.chp[0], s.chp[1], tbl);
-    styleR.set(istd, R);
-    return R;
-  };
-  // 段落の書式の変更の並び (sprm) を P に当てる (PAPX・スタイルの両方で使う)
-  const applyPap = (P: DocPap, s: number, e: number, buf: Uint8Array) => {
-    const ops = sprmOps(buf, s, e);
-    for (let j = 0; j < ops.length; j += 4) {
-      const a = ops[j + 1], b = ops[j + 2], c = ops[j + 3];
-      switch (ops[j]) {
-        case SOP.JC: P.jc = a; break;
-        case SOP.IND_L: P.indL = a; break;
-        case SOP.IND_R: P.indR = a; break;
-        case SOP.IND_F: P.indF = a; break;
-        case SOP.SP_B: P.spB = a; break;
-        case SOP.SP_A: P.spA = a; break;
-        case SOP.LINE: P.line = a; P.mult = b === 1; break;
-        case SOP.IN_TABLE: P.inTable = !!a; break;
-        case SOP.TTP: P.ttp = !!a; break;
-        case SOP.ITAP: P.itap = a; break;
-        case SOP.INNER_CELL: P.innerCell = !!a; break;
-        case SOP.INNER_TTP: P.innerTtp = !!a; break;
-        case SOP.PBB: P.pbb = !!a; break;
-        case SOP.TDEF: P.tdef = [a, b]; break;
-        case SOP.ROW_H: P.rowH = a; break;
-        case SOP.SHD80: P.shd80 = [a, b]; break;
-        case SOP.SHD: P.shd = [a, b]; break;
-        // 【追加 0.3526】表全体の罫線・セルの範囲の罫線・表の揃え (0.3525 までは読まず、セルに罫線が無い表は罫線が消えていた)
-        case SOP.TBRC: P.tbrc = [a, b]; break;
-        case SOP.TBRC80: P.tbrc80 = [a, b]; break;
-        case SOP.TSETBRC: P.tsetbrc = [...(P.tsetbrc || []), [a, b, c]]; break;
-        case SOP.TJC: P.tjc = a; break;
-        case SOP.ILFO: P.ilfo = a; break;   // 【追加 0.3529】箇条書き
-        case SOP.ILVL: P.ilvl = a; break;
-      }
+  // 本文の段落の区切り (下の繰り返しと同じ分け方)。書式は 4096 段落ずつ先に当てる
+  let sedEnds = new Set<number>();
+  const mainAhead = (cs: number, ce: number) => {
+    const rs = [cs, ce];
+    for (let cp = ce + 1, p0 = ce + 1; cp < mainLen && rs.length < 8192; cp++) {
+      const ch = allText.charCodeAt(cp);
+      if (ch !== 0x0D && ch !== 0x07 && !(ch === 0x0C && sedEnds.has(cp + 1))) continue;
+      rs.push(p0, cp);
+      p0 = cp + 1;
     }
-  };
-  const styleP = new Map<number, DocPap>();
-  const pOfStyle = (istd: number) => {
-    if (styleP.has(istd)) return styleP.get(istd)!;
-    const P: DocPap = { istd };
-    for (const s of chain(istd)) if (s.pap) applyPap(P, s.pap[0], s.pap[1], tbl);
-    styleP.set(istd, P);
-    return P;
+    return rs;
   };
 
   // ---- セクション (用紙) ----
+  // 【変更 0.9835】SEPX の書式を当てるのは rust/kernels/src/doc_fmt.rs の doc_sects (JSON で返る)
   const sects: DocSect[] = [];
   const ihdt6: number[] = [];
   {
-    const n = plcNext();
+    const n = plcNext(), sp: number[] = [sprmMode, n];
+    for (let i = 0; i < n; i++) sp.push(plcNext(), plcNext());
+    const k = dk.k, prm = placeIn(k, new Uint8Array(Float64Array.from(sp).buffer));
+    k.doc_sects(dk.wd.ptr, dk.wd.len, prm.ptr, sp.length);
+    k.free8(prm.ptr, prm.len);
+    const blob = takeResult(k), v = f64Out(k), dec = new TextDecoder();
     for (let i = 0; i < n; i++) {
-      const cpEnd = plcNext(), fcSepx = plcNext();
-      const s: DocSect = { cpEnd, pgW: 11906, pgH: 16838, mT: 1985, mB: 1701, mL: 1701, mR: 1701, cols: 1, pitch: null, vertical: false };
-      if (fcSepx !== 0xFFFFFFFF && fcSepx + 2 < wd.length) {
-        const cb = dv.getUint16(fcSepx, true);
-        const ops = sprmOps(wd, fcSepx + 2, fcSepx + 2 + cb);
-        for (let j = 0; j < ops.length; j += 4) {
-          const a = ops[j + 1];
-          switch (ops[j]) {
-            case SOP.PG_W: s.pgW = a; break;
-            case SOP.PG_H: s.pgH = a; break;
-            case SOP.M_L: s.mL = a; break;
-            case SOP.M_R: s.mR = a; break;
-            case SOP.M_T: s.mT = a; break;
-            case SOP.M_B: s.mB = a; break;
-            case SOP.COLS: s.cols = a; break;
-            case SOP.PITCH: s.pitchRaw = a; break;
-            case SOP.CLM: s.clm = a; break;
-            case SOP.VERTICAL: s.vertical = a === 1; break;   // 【変更 0.803】1・3・5 は縦 (Rust で見分ける)
-            // 【追加 0.3531】先頭ページのヘッダー・フッターを別にする印と、ヘッダー・フッターの用紙の端からの位置
-            case SOP.TITLE_PG: s.titlePg = a === 1; break;
-            case SOP.HDR_TOP: s.hdrTop = a; break;
-            case SOP.FTR_BOTTOM: s.ftrBottom = a; break;
-            case SOP.IHDT6: ihdt6[i] = a; break;   // 【追加 0.8513】Word 6.0 / 95 のセクションが持つヘッダー・フッターの印 (Word 97 では Rust が出さない)
-          }
-        }
-        if (s.pitchRaw && s.clm && s.clm !== 0) s.pitch = s.pitchRaw / 20;
-      }
-      sects.push(s);
+      sects.push(JSON.parse(dec.decode(blob.subarray(v[i * 3], v[i * 3] + v[i * 3 + 1]))) as DocSect);
+      if (!Number.isNaN(v[i * 3 + 2])) ihdt6[i] = v[i * 3 + 2];   // 【追加 0.8513】Word 6.0 / 95 のセクションが持つヘッダー・フッターの印
     }
   }
   if (!sects.length) sects.push({ cpEnd: Infinity, pgW: 11906, pgH: 16838, mT: 1985, mB: 1701, mL: 1701, mR: 1701, cols: 1, pitch: null });
@@ -490,11 +383,6 @@ export function readDoc(cfb0: Cfb, password?: string): DocModel {   // 【変更
 
   // ---- 段落と文字の組み立て ----
   const mainLen = Math.min(ccp(0), allText.length);   // 【修正 0.506】FIB の値を本文の文字数で抑える (細工した値で 21 億回まわった)
-  const props = (cp: number) => {
-    const fc = fcOf(cp);
-    const pr = runAt(papx, fc);
-    return pr;
-  };
   // 段落 → 書式付きの文字の並び
   const fldStack: string[] = [];
   const fldInstr: string[] = [], fldR: (DocChp | null)[] = [];   // 【追加 0.3525】欄の命令の文字と、その書式
@@ -531,42 +419,32 @@ export function readDoc(cfb0: Cfb, password?: string): DocModel {   // 【変更
   if (!w6) try { spaMap = readDocShapes(tbl, wd, pair(40), pair(50)); } catch (e) { console.warn('doc の図形:', e); }
   // 文字位置 cs〜ce の段落を作る。段落の書式は段落記号 (ce) の PAPX とスタイルから、
   // 本文は文字の書式の切れ目ごとに items に分ける
+  // 【変更 0.9835】段落の書式・文字の書式は prepare (doc_paras) が当てたもの。lastKey は文字の書式の区切りの鍵 (0.9834 までは書式の物)
   const buildPara = (cs: number, ce: number): DocPara => {
-    const mark = props(ce);
-    const P = { ...pOfStyle(mark ? mark.istd : 0) };
-    if (mark && mark.e > mark.s) applyPap(P, mark.s, mark.e, wd);
-    const R0 = rOfStyle(P.istd || 0);
+    let F = paraFmt.get(cs)?.get(ce);
+    if (!F) { prepare(ce < mainLen ? mainAhead(cs, ce) : [cs, ce]); F = paraFmt.get(cs)!.get(ce)!; }
+    paraFmt.get(cs)!.delete(ce);   // 使うのは 1 度だけ (大きな文書で溜めない)
+    const P = { ...F.P };
+    const R0 = F.R0;
     const items: DocItem[] = [];
-    let lastKey: DocChp | null = null;
+    let lastKey: number | null = null;
     // 【追加 0.3529】箇条書き・段落番号の印。段の字下げ (ぶら下げ) は段落に字下げが無ければ使う
     const label = ce > cs || P.ilfo ? listLabel(P) : null;
     if (label) {
       if (label.lvl.papx && P.indL === undefined && P.indF === undefined) {
-        const Q = { istd: 0 } as DocPap;
-        applyPap(Q, label.lvl.papx[0], label.lvl.papx[1], tbl);
+        if (!lvlDone) prepare([]);
+        const Q = label.lvl.ind || {};
         if (Q.indL !== undefined) P.indL = Q.indL;
         if (Q.indF !== undefined) P.indF = Q.indF;
       }
       if (label.text) items.push({ text: label.text + (label.lvl.follow === 0 ? '\t' : label.lvl.follow === 1 ? ' ' : ''), R: R0 });
     }
-    const rCache = new Map<number, DocChp>();
+    const segs = F.segs, rt = F.rt;
+    let sg = 0, key = 0, R = R0;
     for (let cp = cs; cp < ce; cp++) {
       const ch = allText.charCodeAt(cp);
-      const fc = fcOf(cp);
-      const cr = runAt(chpx, fc);
-      const key = cr ? cr.s : 0;
-      let R = rCache.get(key);
-      if (!R) {
-        R = { ...R0 };
-        if (cr && cr.e > cr.s) {
-          // 文字スタイル (sprmCIstd) があれば、その書式を先に当ててから直接の書式を重ねる
-          const tmp = { ...R0 };
-          applyChp(tmp, cr.s, cr.e, wd);
-          if (tmp.istdC && styles[tmp.istdC]) for (const s of chain(tmp.istdC)) if (s.chp) applyChp(R, s.chp[0], s.chp[1], tbl);
-          applyChp(R, cr.s, cr.e, wd);
-        }
-        rCache.set(key, R);
-      }
+      // 文字の書式の区切り (文字スタイル・直接の書式は Rust が当ててある)
+      while (sg < segs.length && segs[sg] <= cp) { key = segs[sg + 1]; R = rt[segs[sg + 2]]; sg += 3; }
       // 【修正 0.900】積んである 'instr' の数を数で持つ。0.887 までは 1 文字ごとに fldStack.includes('instr') で積んだ全部を見たので、
       // 0x13 0x14 の組を並べた文書で、組の数 × 後ろの文字の数の時間がかかった (460 KB で 46 秒。0.877 のレビュー R7)
       // 【変更 0.3525】一番外の欄の命令の文字を集め、EQ (数式。ルビ・囲い文字) なら命令から文字を作って出す (結果の部分は出さない)。
@@ -614,15 +492,15 @@ export function readDoc(cfb0: Cfb, password?: string): DocModel {   // 【変更
       // (docx と同じ)。0.3528 までは「m」「ü」などがそのまま出た
       else if ((ch >= 0xF000 && ch <= 0xF0FF) || (ch < 0x100 && R.fA && /^(symbol|wingdings)/i.test(R.fA))) s = mapSymbol(R.fA || 'Symbol', ch);
       else s = allText[cp];
-      if (lastKey === R) items[items.length - 1].text += s;
-      else { items.push({ text: s, R }); lastKey = R; }
+      if (lastKey === key) items[items.length - 1].text += s;
+      else { items.push({ text: s, R }); lastKey = key; }
     }
     return { P, items };
   };
   // 本文を段落に分け、表の部分を組み直す
   // 【修正 0.209】セクションの区切り (0x0C) は段落の終わりも兼ねる。0.208 は段落記号 (0x0D) だけを見ていたので、
   // セクションの最後の段落が次のセクションの頭とつながり、余計なページが 1 枚できていた。
-  const sedEnds = new Set(sects.map(s => s.cpEnd));
+  sedEnds = new Set(sects.map(s => s.cpEnd));
   const blocks: DocBlock[] = [];
   let rowCells: DocPara[][] = [], cellParas: DocPara[] = [];
   let pos = 0;
@@ -700,6 +578,20 @@ export function readDoc(cfb0: Cfb, password?: string): DocModel {   // 【変更
         while (paras.length && !paras[paras.length - 1].items.some(it => it.pageNo || (it.text && it.text.trim()) || it.pic !== undefined)) paras.pop();
         return paras.length ? paras : null;
       };
+      {   // 【追加 0.9835】ヘッダー・フッターの段落の書式をまとめて当てておく (分け方は story と同じ)
+        const rs: number[] = [];
+        sects.forEach((_, i) => {
+          for (const k of [7, 9, 10, 11].map(j => j + i * 6)) {
+            if (k + 1 >= n) continue;
+            const a = base + cps[k], b = Math.min(end, base + cps[k + 1]);
+            if (!(b > a)) continue;
+            let s0 = a, cnt = 0;
+            for (let cp = a; cp < b && cnt < 50; cp++) { const ch = allText.charCodeAt(cp); if (ch === 0x0D || ch === 0x07) { rs.push(s0, cp); cnt++; s0 = cp + 1; } }
+            if (s0 < b && cnt < 50) rs.push(s0, b);
+          }
+        });
+        prepare(rs);
+      }
       let prev: (DocPara[] | null)[] = [null, null, null, null];
       sects.forEach((s, i) => {
         const k = 6 + i * 6;
@@ -743,6 +635,8 @@ export function readDoc(cfb0: Cfb, password?: string): DocModel {   // 【変更
     txbx = txbx.map(t => decodeByteText(t, dec6));
   }
   alignGrid(blocks);   // 【追加 0.953】F-3
+  if (!w6) dkK.free8(dk.tbl.ptr, dk.tbl.len);   // 部品を次の文書に使い回せるように放す
+  dkK.free8(dk.wd.ptr, dk.wd.len);
   return { blocks, sects, notes, txbx, data, mainLen, word6: w6, comments };
 }
 

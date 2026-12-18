@@ -74,6 +74,7 @@ mod xls_book;   // 【追加 0.9827】Excel 97-2003・5.0/95 のブックの全�
 mod doc_sprm;   // 【追加 0.9828】Word の書式の指定 (sprm) を値を取り出した指図に
 mod doc_tables;   // 【追加 0.9830】Word の書体・スタイル・箇条書きの表
 mod doc_art;   // 【追加 0.9834】Word の図と浮動する図形 (OfficeArt・PICF・zlib・DIB)
+mod doc_fmt;   // 【追加 0.9835】Word の書式を当てる所 (スタイルの継承・直接の書式・セクション)
 
 pub(crate) static mut RESULT: Vec<u8> = Vec::new();   // 計算の結果を JS に渡す置き場。result_ptr・result_len で読み、result_clear で放す (呼ぶのは 1 つずつなので 1 つで足りる)
 pub(crate) static mut CONSUMED: usize = 0;   // 展開で使った入力のバイト数 (inflate_raw などが置き、consumed() で読む)
