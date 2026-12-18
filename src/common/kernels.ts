@@ -315,6 +315,13 @@ export interface KernelsExports {
   tar_pax(data: number, len: number): number;
   gz_name(data: number, len: number): number;
   gz_members(data: number, len: number, limit: number): number;
+  // 【追加 0.9804】TIFF を PDF に包む所と RGBA を BMP にする所 (tiff_pdf.rs。呼ぶ所は tiff/tiff-pdf.ts・tiff/bmp.ts)
+  tiff_pdf(file: number, len: number, desc: number, n: number): number;
+  tiff_pdf_icc(file: number, len: number, desc: number, n: number): number;
+  tiff_pdf_packbits(data: number, len: number): number;
+  tiff_pdf_orient(o: number, w: number, h: number): number;
+  tiff_bmp_head(w: number, h: number, bits: number): number;
+  tiff_bmp_rows(data: number, len: number, w: number, rows: number, bits: number): number;
 }
 
 let mod: WebAssembly.Module | null = null;
