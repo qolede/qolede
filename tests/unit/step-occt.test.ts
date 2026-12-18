@@ -1,15 +1,15 @@
 // 【追加 0.756】STEP・IGES・BREP (occt-import-js 0.0.23。【変更 0.1127】@sunbox/occt-import-js 0.0.29)。同梱の接続部と wasm をそのまま動かし、結果を IfcGl の頂点の形にする所まで。
 // 見本は npm の occt-import-js に付く試験用のファイル (node_modules/@sunbox/occt-import-js/test/testfiles)。無ければ飛ばす。画面は煙試験で見る
 import fs from 'node:fs';
-import zlib from 'node:zlib';
 import { afterAll, beforeEach, describe, expect, test, vi } from 'vitest';
 import vm from 'node:vm';
 import { occtScriptSource } from '../../src/common/lib-patches.mjs';
 import { convertOcct, OcctResult, STEP_VERTEX_BYTES } from '../../src/occt/convert';
 import { IFC_VERTEX_BYTES } from '../../src/app/formats/ifc/ifc-geom';
 import { isStep3dSchema, isSxfSchema, readBlobAlive, readStepHead } from '../../src/app/formats/step/step-read';
+import { decodePackBytes } from '../../tools/pack-codec.mjs';   // 【変更 0.9712】部品は Brotli (gzip も広げる)
 
-const un = (f: string) => zlib.gunzipSync(Buffer.from(fs.readFileSync('src/vendor/occt/' + f, 'utf8').replace(/\s+/g, ''), 'base64'));
+const un = (f: string) => decodePackBytes(Buffer.from(fs.readFileSync('src/vendor/occt/' + f, 'utf8').replace(/\s+/g, ''), 'base64'));
 const T = 'node_modules/@sunbox/occt-import-js/test/testfiles/';   // 【変更 0.1127】フォークの包みの見本
 const has = fs.existsSync(T);
 beforeEach(() => { vi.stubGlobal('process', undefined); });
@@ -24,7 +24,7 @@ const read = async (fmt: string, file: string) => {
     vm.runInThisContext(occtScriptSource(un('occt-import-js.glue.gz.b64.txt').toString('utf8')));
     const factory = g.QdBundledResult as (o: object) => Promise<typeof occt>;
     delete g.QdBundledResult;
-    occt = await factory({ wasmBinary: new Uint8Array(un('occt-import-js.wasm.gz.b64.txt')), print: () => {}, printErr: () => {} });
+    occt = await factory({ wasmBinary: new Uint8Array(un('occt-import-js.wasm.br.b64.txt')), print: () => {}, printErr: () => {} });
   }
   return occt!.ReadFile(fmt, new Uint8Array(fs.readFileSync(T + file)), { linearUnit: 'millimeter', linearDeflectionType: 'bounding_box_ratio' });
 };

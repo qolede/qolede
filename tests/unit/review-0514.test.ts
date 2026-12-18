@@ -2,12 +2,12 @@
 // 【追加 0.515】コードレビュー (code-review-qolede-0514.md) の検討で決めたことの単体試験。判断の記録は reports/コードレビュー_0514_対応案.md
 import fs from 'node:fs';
 import path from 'node:path';
-import zlib from 'node:zlib';
 import { describe, expect, test, vi } from 'vitest';
 import { PointRead } from '../../src/app/formats/points/point-read';
 import { OoxmlLib } from '../../src/app/formats/office/ooxml-lib';
 import { LINK_GUARD } from '../../src/common/lib-patches.mjs';
 import { FileTypeConfig } from '../../src/app/delivery/file-kinds';
+import { decodePackBytes } from '../../tools/pack-codec.mjs';   // 【変更 0.9712】部品は Brotli (gzip も広げる)
 
 const walk = (d: string): string[] => fs.readdirSync(d, { withFileTypes: true }).flatMap(e =>
   e.isDirectory() ? (e.name === 'vendor' ? [] : walk(path.join(d, e.name))) : [path.join(d, e.name)]);
@@ -15,7 +15,7 @@ const appSources = walk('src').filter(f => /\.(ts|js)$/.test(f));
 
 // ooxml の埋め込みを開く ([見出しの長さ][見出し JSON][部品の本文]。OoxmlLib.unpack と同じ)
 function packParts(): Record<string, string> {
-  const u = zlib.gunzipSync(Buffer.from(fs.readFileSync('src/vendor/packs/qd-ooxml-pack.b64', 'utf8'), 'base64'));
+  const u = decodePackBytes(Buffer.from(fs.readFileSync('src/vendor/packs/qd-ooxml-pack.b64', 'utf8'), 'base64'));
   const hl = u.readUInt32LE(0);
   const head = JSON.parse(u.subarray(4, 4 + hl).toString()) as Record<string, { t: string; o: number; n: number }>;
   const out: Record<string, string> = {};
@@ -74,7 +74,7 @@ describe('M2: 文字からコードを作る所', () => {
     expect(fs.readFileSync('src/cad-engine/worker.ts', 'utf8')).not.toMatch(/runBundledScript\(|\?raw'/);
   });
   test('laz-perf の接続部も、埋め込みの ooxml の部品も Function・eval を使わない', () => {
-    expect(zlib.gunzipSync(Buffer.from(fs.readFileSync('src/vendor/lazperf/laz-perf.glue.gz.b64.txt', 'utf8').trim(), 'base64')).toString('utf8')).not.toMatch(/new Function\(|\beval\(/);
+    expect(decodePackBytes(Buffer.from(fs.readFileSync('src/vendor/lazperf/laz-perf.glue.br.b64.txt', 'utf8').trim(), 'base64')).toString('utf8')).not.toMatch(/new Function\(|\beval\(/);
     for (const [name, s] of Object.entries(packParts())) expect(/new Function\(|\beval\(/.test(s), name).toBe(false);
   });
   test('CSP に object-src none がある', () => {

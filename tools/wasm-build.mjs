@@ -1,4 +1,4 @@
-// 【追加 0.594】rust/ の部品を WebAssembly に組み立て、gzip + base64 にして src/vendor/packs に置く。
+// 【追加 0.594】rust/ の部品を WebAssembly に組み立て、Brotli + base64 にして src/vendor/<名前> に置く (【変更 0.9712】0.9711 までは gzip。brotli 自身は gzip、kernels は縮めない)。
 //   npm run wasm          (Rust と wasm32-unknown-unknown が要る。リンカーは要らない)
 //   【変更 0.1018】jxl は外の crate (jxl-oxide・moxcms とその依存) を使う。版は rust/Cargo.lock で固定 (--locked)。
 //   初めて組み立てるときだけ crates.io から取ってくる (取ったものは ~/.cargo に残る)。kernels は crate を使わない
@@ -12,22 +12,22 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import zlib from 'node:zlib';
 import { root, srcDir } from './assemble.mjs';
+import { encodeGzipPack, encodePack } from './pack-codec.mjs';
 
 // 【変更 0.1018】jxl (JPEG XL の復号) を足した。kernels 以外は src/vendor/<名前> に置き、読む所が ?pack で読む (0.1810 までは ?raw)
 const MODULES = [
   // 【削除 0.1491】inflate (TypeScript の cad-engine/inflate-raw.ts にした)。【削除 0.1631】sha256 (0.898〜0.1630、packs/qd-sha256-pack.b64)。kernels に入れた
-  { name: 'jxl', pack: 'jxl/jxl.wasm.gz.b64.txt', simd: true },
-  { name: 'sevenz', pack: 'sevenz/sevenz.wasm.gz.b64.txt' },   // 【追加 0.1193】7z 書庫 (zesven)。common/sevenz.ts が ?pack で読む (0.1810 までは ?raw)
-  { name: 'mpeg1', pack: 'mpeg1/mpeg1.wasm.gz.b64.txt' },   // 【追加 0.1713】MPEG-1 の動画 (pl_mpeg、C を clang で組む)。formats/media/mpeg1.ts が ?pack で読む (0.1810 までは ?raw)
-  { name: 'xdw', pack: 'xdw/xdw.wasm.gz.b64.txt' },   // 【追加 0.2662】DocuWorks の文書 (ezpzfile-xdw の ezpzxdw-core、MIT)。formats/xdw/xdw-read.ts が ?pack で読む (0.1810 までは ?raw)
-  { name: 'mpeg2', pack: 'mpeg2/mpeg2.wasm.gz.b64.txt' },   // 【追加 0.3461】MPEG-2 の動画 (libmpeg2・pl_mpeg の音、C を clang で組む)。formats/media/mpeg2.ts が ?pack で読む
+  { name: 'jxl', pack: 'jxl/jxl.wasm.br.b64.txt', simd: true },
+  { name: 'sevenz', pack: 'sevenz/sevenz.wasm.br.b64.txt' },   // 【追加 0.1193】7z 書庫 (zesven)。common/sevenz.ts が ?pack で読む (0.1810 までは ?raw)
+  { name: 'mpeg1', pack: 'mpeg1/mpeg1.wasm.br.b64.txt' },   // 【追加 0.1713】MPEG-1 の動画 (pl_mpeg、C を clang で組む)。formats/media/mpeg1.ts が ?pack で読む (0.1810 までは ?raw)
+  { name: 'xdw', pack: 'xdw/xdw.wasm.br.b64.txt' },   // 【追加 0.2662】DocuWorks の文書 (ezpzfile-xdw の ezpzxdw-core、MIT)。formats/xdw/xdw-read.ts が ?pack で読む (0.1810 までは ?raw)
+  { name: 'mpeg2', pack: 'mpeg2/mpeg2.wasm.br.b64.txt' },   // 【追加 0.3461】MPEG-2 の動画 (libmpeg2・pl_mpeg の音、C を clang で組む)。formats/media/mpeg2.ts が ?pack で読む
   // 【追加 0.4842】RAR 書庫 (libarchive 3.8.11 の RAR・RAR5 の読み取り、BSD-2-Clause)。Rust を使わず、C を wasi-sdk の clang で組む (下の buildC)。
   // common/rar.ts が ?pack で読む
-  { name: 'rar', pack: 'rar/rar.wasm.gz.b64.txt', c: true },
+  { name: 'rar', pack: 'rar/rar.wasm.br.b64.txt', c: true },
   // 【追加 0.9711】同梱の部品を Brotli から広げる (brotli-decompressor)。common/brotli.ts が ?pack で読む。自分は Brotli にできないので gzip + base64
-  { name: 'brotli', pack: 'brotli/brotli.wasm.gz.b64.txt' },
+  { name: 'brotli', pack: 'brotli/brotli.wasm.gz.b64.txt', gzip: true },
   // 【追加 0.1591】計算の芯 (展開・照合値など)。呼ぶ所が同期なので gzip にせず base64 だけにする (new WebAssembly.Module で同期に組み立てる)。
   // 【変更 0.1601】HTML に 1 回だけ埋め込む (src/manifest.json、id="qd-kernels-pack")。0.1600 までは common/kernels.ts が ?raw で読んでいた
   { name: 'kernels', pack: 'kernels/kernels.wasm.b64.txt', raw: true },
@@ -76,7 +76,7 @@ const recorded = new Map(fs.existsSync(path.join(root, 'docs', 'wasm.txt')) ? fs
 for (const m of MODULES) {
   if (only && m.name !== only) { if (recorded.has(m.name)) lines.push(recorded.get(m.name)); continue; }   // 挙げなかった部品は記録をそのまま残す
   const wasm = fs.readFileSync(path.join(targetOf(m), 'wasm32-unknown-unknown', 'release', m.name + '.wasm'));
-  const b64 = (m.raw ? wasm : zlib.gzipSync(wasm, { level: 9 })).toString('base64') + '\n';
+  const b64 = m.raw ? wasm.toString('base64') + '\n' : m.gzip ? encodeGzipPack(wasm) : encodePack(wasm);   // 【変更 0.9712】gzip → Brotli
   const out = path.join(srcDir, 'vendor', ...m.pack.split('/'));
   const sha = crypto.createHash('sha256').update(wasm).digest('hex');
   if (check) {

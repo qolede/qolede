@@ -3,10 +3,10 @@
 // 41246-2.ppt・53446.ppt は、表示用ライブラリの旧形式の読みも 1 番目の予備 (@file-viewer/ppt) も断る普通の文書。
 import fs from 'node:fs';
 import path from 'node:path';
-import zlib from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { PptFallback, webPptErrorText, webPptLabelJa, webPptLocalize } from '../../src/app/formats/office/ppt-fallback';
 import { WEBPPT } from '../../src/common/lib-patches.mjs';
+import { decodePackBytes } from '../../tools/pack-codec.mjs';   // 【変更 0.9712】部品は Brotli (gzip も広げる)
 
 const FX = path.resolve(__dirname, '../fixtures/poi-ppt');
 const has = fs.existsSync(path.join(FX, '41246-2.ppt')) && fs.existsSync(path.join(FX, '53446.ppt'));
@@ -17,7 +17,7 @@ describe('同梱の部品', () => {
     const pkg = JSON.parse(fs.readFileSync('node_modules/@web-ppt/core/package.json', 'utf8'));
     expect(pkg.version).toBe(WEBPPT.version);
     expect(pkg.license).toBe('MIT');
-    const s = zlib.gunzipSync(Buffer.from(fs.readFileSync('src/vendor/webppt/webppt.mjs.gz.b64.txt', 'utf8').replace(/\s+/g, ''), 'base64')).toString('utf8');
+    const s = decodePackBytes(Buffer.from(fs.readFileSync('src/vendor/webppt/webppt.mjs.br.b64.txt', 'utf8').replace(/\s+/g, ''), 'base64')).toString('utf8');
     expect(s).not.toMatch(/new Function\(|[^\w.$]eval\(/);
     expect(s).not.toMatch(/^\s*import\s|\bimport\(/m);
     expect(s.slice(s.lastIndexOf('export'))).toMatch(/\bparse\b[\s\S]*\bslideToSvgFile\b|\bslideToSvgFile\b[\s\S]*\bparse\b/);

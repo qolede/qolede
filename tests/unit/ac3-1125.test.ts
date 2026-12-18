@@ -2,9 +2,9 @@
 // 実際に音が入ることは、ffmpeg で作った H.264 + AC-3 (5.1ch) の .m2ts をブラウザーで開いて確かめる (画面の確かめ)。
 import { describe, expect, test } from 'vitest';
 import fs from 'node:fs';
-import zlib from 'node:zlib';
+import { decodePackBytes } from '../../tools/pack-codec.mjs';   // 【変更 0.9712】部品は Brotli (gzip も広げる)
 
-const code = zlib.gunzipSync(Buffer.from(fs.readFileSync('src/vendor/ac3/ac3.mjs.gz.b64.txt', 'utf8').trim(), 'base64')).toString('utf8');
+const code = decodePackBytes(Buffer.from(fs.readFileSync('src/vendor/ac3/ac3.mjs.br.b64.txt', 'utf8').trim(), 'base64')).toString('utf8');
 
 describe('AC-3 の部品', () => {
   test('mediabunny の import は 3 か所とも本体からの取り出しに替わっている', () => {

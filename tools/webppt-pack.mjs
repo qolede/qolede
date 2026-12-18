@@ -1,5 +1,5 @@
 // 【追加 0.8511】PowerPoint 97-2003 (.ppt) の 2 番目の予備の読み取り @web-ppt/core を、1 つの ES モジュールにまとめて
-// src/vendor/webppt に gzip + base64 で置き、使用許諾の注釈を作る。
+// src/vendor/webppt に Brotli + base64 (【変更 0.9712】0.9711 までは gzip) で置き、使用許諾の注釈を作る。
 //   node tools/webppt-pack.mjs     (node_modules の @web-ppt/core から作る。package.json で版を固定している)
 // 入れるのは読み取り (parse)・スライドを 1 枚の SVG にする描き出し (slideToSvgFile)・WMF/EMF の描き手の差し込み口
 // (setMetafileDecoder) だけ。画面への取り付け (@web-ppt/viewer-core)・編集・Worker は入れない。部品が使う fflate (MIT) も一緒に入る。
@@ -8,10 +8,10 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import zlib from 'node:zlib';
 import { build } from 'vite';
 import { root, srcDir } from './assemble.mjs';
 import { WEBPPT } from '../src/common/lib-patches.mjs';
+import { encodePack } from './pack-codec.mjs';   // 【追加 0.9712】
 
 const pkg = path.join(root, 'node_modules', '@web-ppt', 'core');
 const meta = JSON.parse(fs.readFileSync(path.join(pkg, 'package.json'), 'utf8'));
@@ -41,9 +41,9 @@ const sha = (b) => crypto.createHash('sha256').update(b).digest('hex');
 const bytes = Buffer.from(js);
 const out = path.join(srcDir, 'vendor', 'webppt');
 fs.mkdirSync(out, { recursive: true });
-const gz = zlib.gzipSync(bytes, { level: 9 });
-fs.writeFileSync(path.join(out, 'webppt.mjs.gz.b64.txt'), gz.toString('base64') + '\n');
-console.log('webppt/webppt.mjs.gz.b64.txt: ' + bytes.length.toLocaleString() + ' → gzip ' + gz.length.toLocaleString() + ' バイト');
+const packed = encodePack(bytes);   // 【変更 0.9712】gzip から Brotli に (tools/pack-codec.mjs)
+fs.writeFileSync(path.join(out, 'webppt.mjs.br.b64.txt'), packed);
+console.log('webppt/webppt.mjs.br.b64.txt: ' + bytes.length.toLocaleString() + ' → Brotli + base64 ' + packed.length.toLocaleString() + ' バイト');
 
 // 注釈 (<!-- -->) の中に入れるので、注釈を閉じる・開く並びを崩す
 const safe = (s) => s.replaceAll('-->', '-- >').replaceAll('<!--', '< !--');

@@ -9,7 +9,7 @@
 import { errorDetail, FormatError, UserError } from './errors';   // 【変更 0.1971】errorDetail
 import { ignored } from './ignore';
 import { ARCHIVE_WASM_KEEP_BYTES } from './limits';   // 【追加 0.4981】
-import sevenzWasmGz from '../vendor/sevenz/sevenz.wasm.gz.b64.txt?pack';
+import sevenzWasmGz from '../vendor/sevenz/sevenz.wasm.br.b64.txt?pack';
 import { unpackGzipBase64 } from './base64';   // 【追加 0.1241】
 import { crc32 } from './crc32';   // 【追加 0.5621】
 

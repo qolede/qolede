@@ -84,8 +84,8 @@ describe('最初に見せる範囲', () => {
 describe('同梱の部品', () => {
   test('全スキーマを含まない大きさに収まる', () => {
     const size = (n: string) => readFileSync('src/vendor/webifc/' + n, 'utf8').length;
-    expect(size('web-ifc.wasm.gz.b64.txt')).toBeLessThan(900 * 1024);
-    expect(size('web-ifc.glue.gz.b64.txt')).toBeLessThan(100 * 1024);
+    expect(size('web-ifc.wasm.br.b64.txt')).toBeLessThan(900 * 1024);
+    expect(size('web-ifc.glue.br.b64.txt')).toBeLessThan(100 * 1024);
   });
 });
 
@@ -184,9 +184,10 @@ describe('geokernel の引き算そのもの', () => {
   test('箱から箱を引くと、閉じた形で体積が減る。グローバルには置かない', async () => {
     const { execFileSync } = await import('node:child_process');
     const script = `
-      import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import zlib from 'node:zlib';
+      import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
+      import { decodePackBytes } from './tools/pack-codec.mjs';
       import { webIfcGeokernelModule } from './src/common/lib-patches.mjs';
-      const src = zlib.gunzipSync(Buffer.from(fs.readFileSync('src/vendor/webifc/web-ifc.geokernel.gz.b64.txt', 'utf8').trim(), 'base64')).toString('utf8');
+      const src = decodePackBytes(Buffer.from(fs.readFileSync('src/vendor/webifc/web-ifc.geokernel.br.b64.txt', 'utf8').trim(), 'base64')).toString('utf8');
       const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'gk-')), 'gk.mjs');
       fs.writeFileSync(file, webIfcGeokernelModule(src));
       const gk = (await import('file://' + file)).default;

@@ -1,4 +1,4 @@
-// 【追加 0.1128】IfcOpenShell 0.9.0 (@ifcopenshell/wasm。LGPL-3.0-or-later) の部品を src/vendor/ios に gzip + base64 で置き、
+// 【追加 0.1128】IfcOpenShell 0.9.0 (@ifcopenshell/wasm。LGPL-3.0-or-later) の部品を src/vendor/ios に Brotli + base64 (【変更 0.9712】0.9711 までは gzip) で置き、
 // 使用許諾の注釈 (src/html/23-ifcopenshell-note.html) を作る。web-ifc で形が取れなかった IFC の物だけを取り直す予備に使う
 // (src/app/formats/ifc/ifc-reserve.ts → src/ios/worker.ts)。
 //   node tools/ios-pack.mjs     (node_modules/@ifcopenshell/wasm から作る。package.json で版を固定している)
@@ -8,9 +8,9 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import zlib from 'node:zlib';
 import { root, srcDir } from './assemble.mjs';
 import { IFCOPENSHELL, iosGlueSource } from '../src/common/lib-patches.mjs';
+import { encodePack } from './pack-codec.mjs';   // 【追加 0.9712】
 
 const pkg = path.join(root, 'node_modules', ...IFCOPENSHELL.name.split('/'));
 const ver = JSON.parse(fs.readFileSync(path.join(pkg, 'package.json'), 'utf8')).version;
@@ -18,7 +18,7 @@ if (ver !== IFCOPENSHELL.version) throw new Error(IFCOPENSHELL.name + ' の版�
 const W = path.join(pkg, 'wasm');
 const glue = fs.readFileSync(path.join(W, 'ifcopenshell_wasm.mjs'));
 iosGlueSource(glue.toString('utf8'));   // 置き換え先が 1 つずつあるか (無ければ例外で止まる)
-// 差し込みの部品の名前 → ファイル名 (置き場は ios.<名前>.gz.b64.txt。src/app/formats/ifc/ifc-reserve.ts が読む)
+// 差し込みの部品の名前 → ファイル名 (置き場は ios.<名前>.br.b64.txt。src/app/formats/ifc/ifc-reserve.ts が読む)
 export const IOS_PLUGINS = {
   'schema-ifc2x3': 'ifcopenshell_parse_schema_ifc2x3.wasm', 'schema-ifc4': 'ifcopenshell_parse_schema_ifc4.wasm', 'schema-ifc4x3_add2': 'ifcopenshell_parse_schema_ifc4x3_add2.wasm',
   'mapping-ifc2x3': 'ifcopenshell_geometry_mapping_ifc2x3.wasm', 'mapping-ifc4': 'ifcopenshell_geometry_mapping_ifc4.wasm', 'mapping-ifc4x3_add2': 'ifcopenshell_geometry_mapping_ifc4x3_add2.wasm',
@@ -27,17 +27,17 @@ export const IOS_PLUGINS = {
 const out = path.join(srcDir, 'vendor', 'ios');
 fs.mkdirSync(out, { recursive: true });
 const shas = [];
-// gzip + base64 にして src/vendor/ios に置き、注釈に書く大きさとハッシュを覚える
+// Brotli + base64 にして src/vendor/ios に置き、注釈に書く大きさとハッシュを覚える
 const pack = (name, buf, shown) => {
-  const gz = zlib.gzipSync(buf, { level: 9 });
-  fs.writeFileSync(path.join(out, name), gz.toString('base64') + '\n');
+  const packed = encodePack(buf);   // 【変更 0.9712】gzip から Brotli に (tools/pack-codec.mjs)
+  fs.writeFileSync(path.join(out, name), packed);
   shas.push(`${shown} (${buf.length.toLocaleString()} バイト、SHA-256 ${crypto.createHash('sha256').update(buf).digest('hex')})`);
-  console.log(name + ': ' + buf.length.toLocaleString() + ' → gzip ' + gz.length.toLocaleString() + ' → base64 ' + Math.ceil(gz.length / 3 * 4).toLocaleString() + ' バイト');
+  console.log(name + ': ' + buf.length.toLocaleString() + ' → ' + (packed.startsWith('UURCU') ? 'Brotli' : 'gzip') + ' + base64 ' + packed.length.toLocaleString() + ' バイト');
 };
-pack('ios.glue.gz.b64.txt', glue, 'wasm/ifcopenshell_wasm.mjs');
-pack('ios.api.gz.b64.txt', fs.readFileSync(path.join(W, 'ifcopenshell_api.mjs')), 'wasm/ifcopenshell_api.mjs');
-pack('ios.wasm.gz.b64.txt', fs.readFileSync(path.join(W, 'ifcopenshell_wasm.wasm')), 'wasm/ifcopenshell_wasm.wasm');
-for (const [k, f] of Object.entries(IOS_PLUGINS)) pack('ios.' + k + '.gz.b64.txt', fs.readFileSync(path.join(W, 'plugins', f)), 'wasm/plugins/' + f);
+pack('ios.glue.br.b64.txt', glue, 'wasm/ifcopenshell_wasm.mjs');
+pack('ios.api.br.b64.txt', fs.readFileSync(path.join(W, 'ifcopenshell_api.mjs')), 'wasm/ifcopenshell_api.mjs');
+pack('ios.wasm.br.b64.txt', fs.readFileSync(path.join(W, 'ifcopenshell_wasm.wasm')), 'wasm/ifcopenshell_wasm.wasm');
+for (const [k, f] of Object.entries(IOS_PLUGINS)) pack('ios.' + k + '.br.b64.txt', fs.readFileSync(path.join(W, 'plugins', f)), 'wasm/plugins/' + f);
 
 // 注釈 (<!-- -->) の中に入れるので、注釈を閉じる・開く並びを崩す
 const safe = (s) => s.replaceAll('\r\n', '\n').replaceAll('-->', '-- >').replaceAll('<!--', '< !--');
@@ -47,7 +47,7 @@ fs.writeFileSync(path.join(srcDir, 'html', '23-ifcopenshell-note.html'), `    <!
      https://github.com/IfcOpenShell/IfcOpenShell の src/ts/ifcopenshell-wasm、コミット ae1200db8d22395b3c4a20ebd16030746fc35ce9)。
      IfcOpenShell (C++) を Emscripten で WebAssembly にしたもの。web-ifc で形が取れなかった物だけを、IFC を開いた後に Worker で取り直す
      (src/app/formats/ifc/ifc-reserve.ts → src/ios/worker.ts)。起動時には読まない。作り方は tools/ios-pack.mjs。
-     同梱した部品 (どれも書き換えずに gzip + base64 にして src/vendor/ios に置く):
+     同梱した部品 (どれも書き換えずに Brotli + base64 にして src/vendor/ios に置く):
        ${shas.join('\n       ')}
      接続部 (ifcopenshell_wasm.mjs) の embind が new Function で関数を組み立てる所 2 つだけは、読み込むときに同じ動きの関数に置き換える
      (src/common/lib-patches.mjs の IOS_NO_EVAL。Qolédé の CSP が文字からのコードの生成を許さないため)。
