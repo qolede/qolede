@@ -188,6 +188,7 @@ export interface KernelsExports {
   /** 【追加 0.9096】Word のセクションの書式 (rust/kernels/src/doc_fmt.rs) */
   doc_sects(wd: number, wdLen: number, prm: number, nPrm: number): number;
   doc_field(ptr: number, len: number): number;   // 【追加 0.9098】
+  rtf_read(ptr: number, len: number): number;   // 【追加 0.9099】
 }
 
 let mod: WebAssembly.Module | null = null;
@@ -206,7 +207,12 @@ export function kernelsModule(): WebAssembly.Module {
   return mod;
 }
 /** 【追加 0.6952】部品が呼ぶ JS の関数。SXF の第 2 段の三角関数は JS の Math と 1 ビットも同じ値にするため JS のものを使う */
-const KERNELS_IMPORTS: WebAssembly.Imports = { env: { js_atan2: Math.atan2, js_sin: Math.sin, js_cos: Math.cos } };
+/** 【追加 0.9099】RTF の書体の名前をデコードする関数 (rtf.ts が rtf_read の間だけ入れる。部品の rtf.rs が js_rtf_font で呼ぶ) */
+export type RtfFontHook = (p: number, n: number, cp: number, cpn: number, semi: number) => number;
+let rtfFont: RtfFontHook | null = null;
+export function setRtfFont(f: RtfFontHook | null) { rtfFont = f; }
+const KERNELS_IMPORTS: WebAssembly.Imports = { env: { js_atan2: Math.atan2, js_sin: Math.sin, js_cos: Math.cos,
+  js_rtf_font: (p: number, n: number, cp: number, cpn: number, semi: number) => (rtfFont ? rtfFont(p, n, cp, cpn, semi) : 1) } };
 /** 【追加 0.1596】部品を新しく起こす (メモリーは別。呼んだ側が持ち、要らなくなれば捨てる = JS のごみ集めで放される) */
 export function openKernels(): KernelsExports {
   return new WebAssembly.Instance(kernelsModule(), KERNELS_IMPORTS).exports as unknown as KernelsExports;
