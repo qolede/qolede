@@ -16,12 +16,12 @@ const XYZ_NODATA: f32 = -9999.0;
 // ---- 共通の置き場 ----
 static mut Z: Vec<f32> = Vec::new();        // 格子の値 (row 0 が北)。値なしは NaN
 static mut INP: Vec<u8> = Vec::new();       // JS が文字の切れ端を置く受け皿
-static mut OUT: [f64; 16] = [0.0; 16];      // 数の結果 (grid_out で読む)
+static mut OUT: [f64; 32] = [0.0; 32];      // 数の結果 (grid_out で読む)
 static mut K: usize = 0;                    // 読んだ値の数
 
 fn z() -> &'static mut Vec<f32> { unsafe { &mut *std::ptr::addr_of_mut!(Z) } }
 fn inp() -> &'static mut Vec<u8> { unsafe { &mut *std::ptr::addr_of_mut!(INP) } }
-fn out() -> &'static mut [f64; 16] { unsafe { &mut *std::ptr::addr_of_mut!(OUT) } }
+fn out() -> &'static mut [f64; 32] { unsafe { &mut *std::ptr::addr_of_mut!(OUT) } }
 
 /// n 升の格子を値なし (NaN) で用意する
 #[no_mangle]
@@ -36,9 +36,7 @@ pub unsafe extern "C" fn grid_z_free() { *z() = Vec::new(); *inp() = Vec::new();
 #[no_mangle]
 pub unsafe extern "C" fn grid_in(len: usize) -> *mut u8 { let v = inp(); if v.len() < len { v.resize(len, 0); } v.as_mut_ptr() }
 #[no_mangle]
-pub unsafe extern "C" fn grid_out(i: usize) -> f64 { out()[i.min(15)] }
-#[no_mangle]
-pub unsafe extern "C" fn grid_k() -> f64 { K as f64 }
+pub unsafe extern "C" fn grid_out(i: usize) -> f64 { out()[i.min(31)] }
 
 /// 値の範囲と数 (TS の stats と同じ。32 ビットに収まらず無限大になった値は値なしにする)。OUT[0..3] = zmin, zmax, valid
 #[no_mangle]
@@ -128,22 +126,22 @@ fn js_number_full(t: &[u8]) -> f64 {
 // -------------------------------------------------------------------------------------------------
 // ESRI ASCII グリッドの値: 区切りは 32 以下の字とカンマ。値なしの印 nod (32 ビットに丸めた値) と同じか、有限でない値は NaN
 // -------------------------------------------------------------------------------------------------
-/// 受け皿の len バイトを読み、格子に続けて入れる
-#[no_mangle]
-pub unsafe extern "C" fn grid_asc(len: usize, nod: f64) {
-    let s = &inp()[..len];
+/// s を読み、格子に続けて入れる (格子が埋まったら止める)
+fn asc_feed(s: &[u8], nod: f32) {
     let zz = z();
-    let nod = nod as f32;
-    let (mut p, n) = (0usize, zz.len());
-    while p < len && K < n {
-        while p < len && (s[p] <= 32 || s[p] == 44) { p += 1; }
-        if p >= len { break; }
-        let mut q = p;
-        while q < len && s[q] > 32 && s[q] != 44 { q += 1; }
-        let v = js_number_full(&s[p..q]);
-        zz[K] = if v.is_finite() && (v as f32) != nod { v as f32 } else { f32::NAN };
-        K += 1;
-        p = q;
+    let (len, n) = (s.len(), zz.len());
+    let mut p = 0usize;
+    unsafe {
+        while p < len && K < n {
+            while p < len && (s[p] <= 32 || s[p] == 44) { p += 1; }
+            if p >= len { break; }
+            let mut q = p;
+            while q < len && s[q] > 32 && s[q] != 44 { q += 1; }
+            let v = js_number_full(&s[p..q]);
+            zz[K] = if v.is_finite() && (v as f32) != nod { v as f32 } else { f32::NAN };
+            K += 1;
+            p = q;
+        }
     }
 }
 
@@ -154,17 +152,16 @@ struct Tup { start_k: f64, n_cell: f64, n1: f64, n2: f64, inner_x: bool, s1p: bo
 static mut TUP: Option<Tup> = None;
 fn tup() -> &'static mut Tup { unsafe { (*std::ptr::addr_of_mut!(TUP)).as_mut().unwrap() } }
 
-/// 並べ方などを決める。cs・ts は受け皿の [0, csLen) と [csLen, csLen + tsLen) に置いた UTF-8 の字。数は TS と同じく f64 で計算する
-#[no_mangle]
-pub unsafe extern "C" fn grid_tuples_begin(start_k: f64, n1: f64, n2: f64, inner_x: i32, s1p: i32, s2p: i32, nx: f64, cs_len: usize, ts_len: usize) {
-    let b = inp();
-    let cs = b[..cs_len].to_vec();
-    let tb = &b[cs_len..cs_len + ts_len];
+/// 並べ方などを決める。cs・ts は UTF-8 の字。数は TS と同じく f64 で計算する
+#[allow(clippy::too_many_arguments)]
+fn tuples_begin(start_k: f64, n1: f64, n2: f64, inner_x: bool, s1p: bool, s2p: bool, nx: f64, cs: &[u8], tb: &[u8]) {
     let mut ts = Vec::new();
     let mut i = 0;
     while i < tb.len() { let (c, n) = next_char(tb, i); ts.push(c); i = n; }
-    TUP = Some(Tup { start_k, n_cell: z().len() as f64, n1, n2, inner_x: inner_x != 0, s1p: s1p != 0, s2p: s2p != 0, nx, cs, ts, extra: 0, labels: Vec::new() });
-    K = 0;
+    unsafe {
+        TUP = Some(Tup { start_k, n_cell: z().len() as f64, n1, n2, inner_x, s1p, s2p, nx, cs: cs.to_vec(), ts, extra: 0, labels: Vec::new() });
+        K = 0;
+    }
 }
 fn find(h: &[u8], n: &[u8]) -> Option<usize> {
     if n.len() == 1 { return h.iter().position(|&c| c == n[0]); }
@@ -183,10 +180,9 @@ fn nodata_label(l: &[u8]) -> bool {
     let low: Vec<u8> = l.iter().map(|c| c.to_ascii_lowercase()).collect();
     find(&low, b"nodata").is_some() || find(&low, b"missing").is_some()
 }
-/// 受け皿の len バイトの組を読む (UTF-8 の字の切れ目で切ってある)
-#[no_mangle]
-pub unsafe extern "C" fn grid_tuples(len: usize) {
-    let s = &inp()[..len];
+/// 組を読む
+unsafe fn tuples_feed(s: &[u8]) {
+    let len = s.len();
     let t = tup();
     let zz = z();
     let cs = t.cs.clone();
@@ -208,7 +204,8 @@ pub unsafe extern "C" fn grid_tuples(len: usize) {
         while p < len { match sep_at(p) { Some(n) => p = n, None => break } }
         if p >= len { break; }
         let mut q = p;
-        while q < len && sep_at(q).is_none() { q += 1; }
+        // 【修正 0.9152】字ごとに進める (0.9151 はバイトごとで、ts に U+FFFD があると多バイトの字の途中のバイトを区切りと見た)
+        while q < len && sep_at(q).is_none() { q = if s[q] < 0x80 { q + 1 } else { next_char(s, q).1 }; }
         let tu = &s[p..q];
         p = q;
         let c = rfind(tu, &cs);
@@ -237,15 +234,363 @@ pub unsafe extern "C" fn grid_tuples(len: usize) {
         if at >= 0.0 && at < t.n_cell && at == at.floor() { zz[at as usize] = v as f32; }
     }
 }
-/// 組の読みの後: OUT[0] = 余りの数、OUT[1] = 種別の数。種別の字は grid_label_ptr・grid_label_len、数は grid_label_count
-#[no_mangle]
-pub unsafe extern "C" fn grid_tuples_end() { let t = tup(); out()[0] = t.extra as f64; out()[1] = t.labels.len() as f64; }
+/// 種別の字は grid_label_ptr・grid_label_len、数は grid_label_count (種別の数は grid_parse の OUT)
 #[no_mangle]
 pub unsafe extern "C" fn grid_label_ptr(i: usize) -> *const u8 { tup().labels[i].0.as_ptr() }
 #[no_mangle]
 pub unsafe extern "C" fn grid_label_len(i: usize) -> usize { tup().labels[i].0.len() }
 #[no_mangle]
 pub unsafe extern "C" fn grid_label_count(i: usize) -> f64 { tup().labels[i].1 as f64 }
+
+// -------------------------------------------------------------------------------------------------
+// 【追加 0.9152】ファイル全体の読み (JPGIS の XML の形・ESRI ASCII の見出し・向きのそろえ)。JS は文字 (UTF-8) を受け皿に置き grid_parse を呼ぶ。
+// 0.9151 までの TS (grid-read.ts の inner・attrOf・nums・plain と正規表現) と同じ決まりで読む: \s は JS の空白、\w は ASCII の字・数字・_、
+// 窓の長さ (4000 字など) は UTF-16 の数で数える。0.9150 の TS は tests/unit/ref/grid-read-ts.ts (0.9151 の TS もこの部分は同じ)
+// -------------------------------------------------------------------------------------------------
+static mut STRS: Vec<Vec<u8>> = Vec::new();   // 結果の字 (JPGIS: 0 srsName・1 並べ方・2 種類・3 メッシュ番号。ASCII グリッド: 見出しの名前)
+static mut HEADV: Vec<f64> = Vec::new();      // ASCII グリッドの見出しの値
+fn strs() -> &'static mut Vec<Vec<u8>> { unsafe { &mut *std::ptr::addr_of_mut!(STRS) } }
+#[no_mangle]
+pub unsafe extern "C" fn grid_str_ptr(i: usize) -> *const u8 { strs()[i].as_ptr() }
+#[no_mangle]
+pub unsafe extern "C" fn grid_str_len(i: usize) -> usize { strs()[i].len() }
+#[no_mangle]
+pub unsafe extern "C" fn grid_head_val(i: usize) -> f64 { (&*std::ptr::addr_of!(HEADV))[i] }
+
+fn is_wdm(c: u8) -> bool { c.is_ascii_alphanumeric() || c == b'_' || c == b'.' || c == b'-' }   // [\w.-]
+/// i バイト目が JS の空白なら、その字の終わり
+fn ws_at(s: &[u8], i: usize) -> Option<usize> {
+    if i >= s.len() { return None; }
+    let c = s[i];
+    if c < 0x80 { return if matches!(c, 9..=13 | 32) { Some(i + 1) } else { None }; }
+    let (u, n) = next_char(s, i);
+    if is_js_ws(u) { Some(n) } else { None }
+}
+fn skip_ws(s: &[u8], mut i: usize) -> usize { while let Some(n) = ws_at(s, i) { i = n; } i }
+fn find_from(s: &[u8], c: u8, from: usize) -> Option<usize> { if from >= s.len() { None } else { s[from..].iter().position(|&b| b == c).map(|p| p + from) } }
+/// (?:[\w.-]+:)?(名前1|名前2…) を i から読み、続き (follow) も合うか。合えば (何番目の名前か, follow の結果)。
+/// 接頭辞の形 ([\w.-]+:) があるときは接頭辞つき、無いときは接頭辞なしだけを見る (名前が [\w] の字だけなので、両方が合うことはない)
+fn tag_at<T>(s: &[u8], i: usize, names: &[&[u8]], follow: &dyn Fn(usize) -> Option<T>) -> Option<(usize, T)> {
+    let mut j = i;
+    while j < s.len() && is_wdm(s[j]) { j += 1; }
+    let st = if j > i && j < s.len() && s[j] == b':' { j + 1 } else { i };
+    for (k, n) in names.iter().enumerate() {
+        if s.len() >= st + n.len() && &s[st..st + n.len()] == *n { if let Some(r) = follow(st + n.len()) { return Some((k, r)); } }
+    }
+    None
+}
+/// < から始まる最初の印 (from から): (< の位置, 何番目の名前か, follow の結果)
+fn find_tag<T>(s: &[u8], from: usize, names: &[&[u8]], follow: &dyn Fn(usize) -> Option<T>) -> Option<(usize, usize, T)> {
+    let mut i = from;
+    while let Some(lt) = find_from(s, b'<', i) {
+        if let Some((k, r)) = tag_at(s, lt + 1, names, follow) { return Some((lt, k, r)); }
+        i = lt + 1;
+    }
+    None
+}
+/// [\s>] の 1 字の後
+fn ws_or_gt(s: &[u8], e: usize) -> Option<usize> { if e < s.len() && s[e] == b'>' { Some(e + 1) } else { ws_at(s, e) } }
+#[derive(Clone, Copy)]
+struct In { a0: usize, a1: usize, b0: usize, b1: usize, end: usize }   // 属性の字・中身・終わり
+/// TS の inner: <(?:[\w.-]+:)?NAME(\s[^>]*)?> の最初 (from から) と、その後の最初の </(?:[\w.-]+:)?NAME\s*>
+fn inner(s: &[u8], name: &[u8], from: usize) -> Option<In> {
+    let open = |e: usize| -> Option<(usize, usize)> {
+        if ws_at(s, e).is_some() { let gt = find_from(s, b'>', e)?; return Some((e, gt)); }
+        if e < s.len() && s[e] == b'>' { return Some((e, e)); }
+        None
+    };
+    let (_, _, (at0, gt)) = find_tag(s, from, &[name], &open)?;
+    let at1 = gt;
+    if s[gt - 1] == b'/' { return Some(In { a0: at0, a1: at1, b0: gt + 1, b1: gt + 1, end: gt + 1 }); }   // <名前 … /> (中身なし)
+    let close = |e: usize| -> Option<usize> { let k = skip_ws(s, e); if k < s.len() && s[k] == b'>' { Some(k + 1) } else { None } };
+    let mut i = gt + 1;
+    while let Some(lt) = find_from(s, b'<', i) {
+        if lt + 1 < s.len() && s[lt + 1] == b'/' { if let Some((_, end)) = tag_at(s, lt + 2, &[name], &close) { return Some(In { a0: at0, a1: at1, b0: gt + 1, b1: lt, end }); } }
+        i = lt + 1;
+    }
+    None
+}
+/// TS の attrOf: (?:^|\s)(?:[\w.-]+:)?NAME\s*=\s*["']([^"']*)["'] の最初の値 (無ければ空)
+fn attr_of<'a>(s: &'a [u8], name: &[u8]) -> &'a [u8] {
+    let rest = |i: usize| -> Option<(usize, usize)> {
+        tag_at(s, i, &[name], &|e: usize| {
+            let k = skip_ws(s, e);
+            if k >= s.len() || s[k] != b'=' { return None; }
+            let k = skip_ws(s, k + 1);
+            if k >= s.len() || (s[k] != b'"' && s[k] != b'\'') { return None; }
+            let q = s[k + 1..].iter().position(|&c| c == b'"' || c == b'\'')? + k + 1;
+            Some((k + 1, q))
+        }).map(|(_, r)| r)
+    };
+    if let Some((a, b)) = rest(0) { return &s[a..b]; }
+    let mut i = 0;
+    while i < s.len() {
+        match ws_at(s, i) {
+            Some(n) => { if let Some((a, b)) = rest(n) { return &s[a..b]; } i = n; }
+            None => i = next_char(s, i).1,
+        }
+    }
+    &[]
+}
+/// TS の nums(plain(s)): 印 (<…>) を除き、空白・カンマで分けた数
+fn nums_plain(s: &[u8]) -> Vec<f64> {
+    let mut t: Vec<u8> = Vec::with_capacity(s.len());
+    let mut i = 0;
+    while i < s.len() {
+        if s[i] == b'<' { if let Some(g) = find_from(s, b'>', i) { i = g + 1; continue; } t.extend_from_slice(&s[i..]); break; }
+        t.push(s[i]);
+        i += 1;
+    }
+    let mut v = Vec::new();
+    let mut p = 0;
+    while p < t.len() {
+        let q0 = p;
+        let mut q = p;
+        loop {
+            if q >= t.len() { break; }
+            if t[q] == b',' || ws_at(&t, q).is_some() { break; }
+            q = next_char(&t, q).1;
+        }
+        if q > q0 { v.push(js_number_full(&t[q0..q])); }
+        if q >= t.len() { break; }
+        p = if t[q] == b',' { q + 1 } else { ws_at(&t, q).unwrap() };
+    }
+    v
+}
+/// from から UTF-16 で units 字ほど先のバイトの位置 (字の途中にはしない)
+fn u16_end(s: &[u8], from: usize, units: usize) -> usize {
+    let (mut i, mut u) = (from, 0usize);
+    while i < s.len() {
+        let (_, n) = next_char(s, i);
+        let w = if n - i == 4 { 2 } else { 1 };
+        if u + w > units { break; }
+        u += w;
+        i = n;
+    }
+    i
+}
+fn u16_len(s: &[u8]) -> usize { let (mut i, mut u) = (0, 0); while i < s.len() { let (_, n) = next_char(s, i); u += if n - i == 4 { 2 } else { 1 }; i = n; } u }
+fn safe_int(v: f64) -> bool { v.is_finite() && v.floor() == v && v.abs() <= 9007199254740991.0 }
+/// <(?:P:)?NAME>([^<]{1,max})</(?:P:)?NAME> の中身 (前後の空白を除く)
+fn simple_el(s: &[u8], name: &[u8], max: usize) -> Option<Vec<u8>> {
+    let gt = |e: usize| if e < s.len() && s[e] == b'>' { Some(e + 1) } else { None };
+    let mut i = 0;
+    while let Some((lt, _, c0)) = find_tag(s, i, &[name], &gt) {
+        if let Some(c1) = find_from(s, b'<', c0) {
+            let n = u16_len(&s[c0..c1]);
+            if n >= 1 && n <= max && c1 + 1 < s.len() && s[c1 + 1] == b'/' && tag_at(s, c1 + 2, &[name], &gt).is_some() { return Some(js_trim(&s[c0..c1]).to_vec()); }
+        }
+        i = lt + 1;
+    }
+    None
+}
+/// /srsName\s*=\s*["']([^"']+)["']/ の最初の値
+fn srs_any(s: &[u8]) -> Vec<u8> {
+    let mut i = 0;
+    while let Some(p) = find(&s[i..], b"srsName").map(|p| p + i) {
+        let k = skip_ws(s, p + 7);
+        if k < s.len() && s[k] == b'=' {
+            let k = skip_ws(s, k + 1);
+            if k < s.len() && (s[k] == b'"' || s[k] == b'\'') {
+                if let Some(q) = s[k + 1..].iter().position(|&c| c == b'"' || c == b'\'') { if q > 0 { return s[k + 1..k + 1 + q].to_vec(); } }
+            }
+        }
+        i = p + 1;
+    }
+    Vec::new()
+}
+/// 行を南北・列を東西で入れ替えて row 0 を北・col 0 を西に (TS の normalize)。aff = [a, b, c, d, e, f]
+fn normalize(nx: usize, ny: usize, aff: &mut [f64; 6]) {
+    if aff[1] != 0.0 || aff[3] != 0.0 { return; }
+    let zz = z();
+    if aff[4] > 0.0 {
+        for v in 0..ny / 2 { let (a, b) = (v * nx, (ny - 1 - v) * nx); for u in 0..nx { zz.swap(a + u, b + u); } }
+        aff[5] += aff[4] * ny as f64;
+        aff[4] = -aff[4];
+    }
+    if aff[0] < 0.0 {
+        for v in 0..ny { zz[v * nx..v * nx + nx].reverse(); }
+        aff[2] += aff[0] * nx as f64;
+        aff[0] = -aff[0];
+    }
+}
+fn set_stats() -> [f64; 3] { unsafe { grid_stats(); } let o = out(); [o[0], o[1], o[2]] }
+
+/// JPGIS (GML) の格子。戻り値 0 = 読めた、ほかは TS の FormatError の種類 (grid-read.ts の JPGIS_ERR)。
+/// OUT: 0 nx・1 ny・2 RectifiedGrid か・3 覆いの数・4 始まりの番号 startK・5,6 startPoint・7 列ごと (y が内側) か・8,9 原点の 1・2 番目の数・
+/// 10..16 aff (a b c d e f)・16 値の数・17 余り・18 zmin・19 zmax・20 値のある升・21 種類があるか・22 メッシュ番号があるか・23 種別の数
+unsafe fn jpgis(s: &[u8], max_cells: f64) -> i32 {
+    let o = out();
+    *strs() = vec![Vec::new(), Vec::new(), Vec::new(), Vec::new()];
+    let Some((ga, gk, _)) = find_tag(s, 0, &[b"Grid", b"RectifiedGrid"], &|e| ws_or_gt(s, e)) else { return 1 };
+    let rectified = gk == 1;
+    let mut covers = 0;
+    let mut i = 0;
+    while let Some((lt, k, end)) = find_tag(s, i, &[b"GridCoverage", b"RectifiedGridCoverage", b"coverage"], &|e| ws_or_gt(s, e)) {
+        if k != 2 || { let w = &s[lt..u16_end(s, lt, 4000)]; find(w, b"gridDomain").is_some() || find(w, b"rangeSet").is_some() } { covers += 1; }
+        i = end;
+    }
+    let Some(lim) = inner(s, b"GridEnvelope", ga) else { return 2 };
+    let lb = &s[lim.b0..lim.b1];
+    let part = |b: &[u8], n: &[u8]| -> Vec<f64> { match inner(b, n, 0) { Some(t) => nums_plain(&b[t.b0..t.b1]), None => Vec::new() } };
+    let (lo, hi) = (part(lb, b"low"), part(lb, b"high"));
+    if lo.len() < 2 || hi.len() < 2 || lo.iter().chain(hi.iter()).any(|v| !v.is_finite()) { return 3; }
+    let (nx, ny) = (hi[0] - lo[0] + 1.0, hi[1] - lo[1] + 1.0);
+    o[0] = nx; o[1] = ny;
+    if !(nx >= 1.0 && ny >= 1.0) || !safe_int(nx) || !safe_int(ny) || nx * ny > max_cells { return 4; }
+    let mut order: Vec<u8> = b"+x+y".to_vec();
+    let mut start = [0.0f64, 0.0];
+    if let Some(f) = inner(s, b"GridFunction", ga).or_else(|| inner(s, b"GridFunction", 0)) {
+        let fb = &s[f.b0..f.b1];
+        if let Some(sr) = inner(fb, b"sequenceRule", 0) {
+            let a = &fb[sr.a0..sr.a1];
+            let mut v = attr_of(a, b"order");
+            if v.is_empty() { v = attr_of(a, b"axisOrder"); }
+            if !v.is_empty() {
+                order.clear();
+                let mut j = 0;
+                while j < v.len() { let (c, n) = next_char(v, j); if !is_js_ws(c) { order.extend_from_slice(&v[j..n]); } j = n; }
+            }
+        }
+        if let Some(sp) = inner(fb, b"startPoint", 0) { let v = nums_plain(&fb[sp.b0..sp.b1]); if v.len() >= 2 && v.iter().all(|x| x.is_finite()) { start = [v[0] - lo[0], v[1] - lo[1]]; } }
+    }
+    strs()[1] = order.clone();
+    let ok = order.len() == 4 && matches!(order[0], b'+' | b'-') && matches!(order[2], b'+' | b'-') && matches!(order[1] | 32, b'x' | b'y') && matches!(order[3] | 32, b'x' | b'y') && (order[1] | 32) != (order[3] | 32);
+    if !ok { return 5; }
+    let mut srs: Vec<u8>;
+    let p0: Vec<f64>;
+    let mut p1: Vec<f64> = Vec::new();
+    let mut vecs: Vec<Vec<f64>> = Vec::new();
+    if rectified {
+        let Some(rg) = inner(s, b"RectifiedGrid", ga) else { return 6 };
+        srs = attr_of(&s[rg.a0..rg.a1], b"srsName").to_vec();
+        let rb = &s[rg.b0..rg.b1];
+        let Some(og) = inner(rb, b"origin", 0) else { return 7 };
+        let ob = &rb[og.b0..og.b1];
+        if srs.is_empty() { if let Some(pt) = inner(ob, b"Point", 0) { srs = attr_of(&ob[pt.a0..pt.a1], b"srsName").to_vec(); } }
+        p0 = nums_plain(ob);
+        let mut at = 0;
+        while let Some(v) = inner(rb, b"offsetVector", at) {
+            vecs.push(nums_plain(&rb[v.b0..v.b1]));
+            if srs.is_empty() { srs = attr_of(&rb[v.a0..v.a1], b"srsName").to_vec(); }
+            at = v.end;
+        }
+        if p0.len() < 2 || vecs.len() < 2 || vecs.iter().any(|v| v.len() < 2) || p0.iter().chain(vecs.iter().flatten()).any(|v| !v.is_finite()) { return 8; }
+    } else {
+        let Some(env) = inner(s, b"Envelope", 0) else { return 9 };
+        srs = attr_of(&s[env.a0..env.a1], b"srsName").to_vec();
+        let eb = &s[env.b0..env.b1];
+        p0 = part(eb, b"lowerCorner");
+        p1 = part(eb, b"upperCorner");
+        if p0.len() < 2 || p1.len() < 2 || p0.iter().chain(p1.iter()).any(|v| !v.is_finite()) { return 10; }
+    }
+    if srs.is_empty() { srs = srs_any(&s[..u16_end(s, ga, 4000)]); }
+    strs()[0] = srs;
+    o[8] = p0[0]; o[9] = p0[1];
+    let inner_x = (order[1] | 32) == b'x';
+    let (s1p, s2p) = (order[0] == b'+', order[2] == b'+');
+    let (n1, n2) = if inner_x { (nx, ny) } else { (ny, nx) };
+    let mut aff: [f64; 6];
+    if rectified {
+        let (oo, v1, v2) = ([p0[1], p0[0]], [vecs[0][1], vecs[0][0]], [vecs[1][1], vecs[1][0]]);
+        aff = [v1[0], v2[0], oo[0] - (v1[0] + v2[0]) / 2.0, v1[1], v2[1], oo[1] - (v1[1] + v2[1]) / 2.0];
+    } else {
+        let (w, so, e, n) = (p0[1], p0[0], p1[1], p1[0]);
+        let (dx, dy) = ((e - w) / nx, (n - so) / ny);
+        if !(dx > 0.0 && dy > 0.0) { return 11; }
+        aff = [dx, 0.0, w, 0.0, dy, so];
+    }
+    let Some(blk) = inner(s, b"tupleList", 0).or_else(|| inner(s, b"doubleOrNilReasonTupleList", 0)).or_else(|| inner(s, b"QuantityList", 0)) else { return 12 };
+    let ba = &s[blk.a0..blk.a1];
+    let cs = attr_of(ba, b"cs");
+    let cs: &[u8] = if cs.is_empty() { b"," } else { cs };
+    let ts = attr_of(ba, b"ts");
+    let start_k = if inner_x { start[1] * n1 + start[0] } else { start[0] * n1 + start[1] };
+    *z() = vec![f32::NAN; (nx * ny) as usize];
+    tuples_begin(start_k, n1, n2, inner_x, s1p, s2p, nx, cs, ts);
+    tuples_feed(&s[blk.b0..blk.b1]);
+    let t = tup();
+    if K == 0 { return 13; }
+    let st = set_stats();
+    normalize(nx as usize, ny as usize, &mut aff);
+    let o = out();
+    o[0] = nx; o[1] = ny; o[2] = rectified as i32 as f64; o[3] = covers as f64; o[4] = start_k; o[5] = start[0]; o[6] = start[1]; o[7] = (!inner_x) as i32 as f64;
+    o[10..16].copy_from_slice(&aff);
+    o[16] = K as f64; o[17] = t.extra as f64; o[18] = st[0]; o[19] = st[1]; o[20] = st[2];
+    let head = &s[..ga];
+    let ty = simple_el(head, b"type", 80);
+    let me = simple_el(head, b"mesh", 20);
+    o[21] = ty.is_some() as i32 as f64; o[22] = me.is_some() as i32 as f64; o[23] = t.labels.len() as f64;
+    strs()[2] = ty.unwrap_or_default(); strs()[3] = me.unwrap_or_default();
+    0
+}
+
+/// ESRI ASCII グリッドの見出しの 1 行 (前後の空白を除いたもの): /^([A-Za-z_]+)\s+([-+0-9.eE]+|[-+]?(?:nan|inf(?:inity)?))$/i
+fn asc_head_line(l: &[u8]) -> Option<(&[u8], f64)> {
+    let mut k = 0;
+    while k < l.len() && (l[k].is_ascii_alphabetic() || l[k] == b'_') { k += 1; }
+    if k == 0 { return None; }
+    ws_at(l, k)?;
+    let t = &l[skip_ws(l, k)..];
+    if t.is_empty() { return None; }
+    if t.iter().all(|&c| c.is_ascii_digit() || matches!(c, b'-' | b'+' | b'.' | b'e' | b'E')) { return Some((&l[..k], js_number_full(t))); }
+    let (neg, b) = match t[0] { b'-' => (true, &t[1..]), b'+' => (false, &t[1..]), _ => (false, t) };
+    let low: Vec<u8> = b.iter().map(|c| c.to_ascii_lowercase()).collect();
+    match &low[..] {
+        b"nan" => Some((&l[..k], f64::NAN)),
+        b"inf" | b"infinity" => Some((&l[..k], if neg { f64::NEG_INFINITY } else { f64::INFINITY })),
+        _ => None,
+    }
+}
+/// ESRI ASCII グリッド。戻り値 0 = 読めた、1 = 見出しを読めない、2 = 格子の大きさ (OUT 0・1)、3 = 左下の座標を読めない。
+/// OUT: 0 nx・1 ny・2 dx・3 dy・4 x0・5 y0・6 値の数・7 zmin・8 zmax・9 値のある升・10 見出しの数 (名前は grid_str、値は grid_head_val)
+unsafe fn asc(s: &[u8], max_cells: f64) -> i32 {
+    let (mut keys, mut vals): (Vec<Vec<u8>>, Vec<f64>) = (Vec::new(), Vec::new());
+    let mut p = 0;
+    loop {
+        let e = find_from(s, b'\n', p);
+        let Some((k, v)) = asc_head_line(js_trim(&s[p..e.unwrap_or(s.len())])) else { break };
+        let k = k.to_ascii_lowercase();
+        if k != b"__proto__" {   // JS の物に __proto__ は入らない
+            match keys.iter().position(|x| *x == k) { Some(i) => vals[i] = v, None => { keys.push(k); vals.push(v); } }
+        }
+        p = match e { Some(e) => e + 1, None => s.len() };
+    }
+    let get = |n: &[u8]| keys.iter().position(|x| x == n).map(|i| vals[i]);
+    let nan = f64::NAN;
+    let (nx, ny, cs) = (get(b"ncols").unwrap_or(nan), get(b"nrows").unwrap_or(nan), get(b"cellsize").unwrap_or(nan));
+    let or_cs = |v: Option<f64>| match v { Some(v) if v != 0.0 && v == v => v, _ => cs };   // head.dx || cs
+    let (dx, dy) = (or_cs(get(b"dx")), or_cs(get(b"dy")));
+    let o = out();
+    o[0] = nx; o[1] = ny; o[10] = keys.len() as f64;
+    HEADV = vals.clone();
+    *strs() = keys.clone();
+    if !(nx > 0.0 && ny > 0.0 && dx > 0.0 && dy > 0.0) { return 1; }
+    if !(nx >= 1.0 && ny >= 1.0) || !safe_int(nx) || !safe_int(ny) || nx * ny > max_cells { return 2; }
+    let center = get(b"xllcenter").is_some();
+    let x0 = if center { get(b"xllcenter").unwrap() - dx / 2.0 } else { get(b"xllcorner").unwrap_or(nan) };
+    let y0 = if center { get(b"yllcenter").unwrap_or(nan) - dy / 2.0 } else { get(b"yllcorner").unwrap_or(nan) };
+    if !x0.is_finite() || !y0.is_finite() { return 3; }
+    let nod = get(b"nodata_value").unwrap_or(-9999.0) as f32;
+    *z() = vec![f32::NAN; (nx * ny) as usize];
+    K = 0;
+    asc_feed(&s[p..], nod);
+    let st = set_stats();
+    let o = out();
+    o[0] = nx; o[1] = ny; o[2] = dx; o[3] = dy; o[4] = x0; o[5] = y0; o[6] = K as f64; o[7] = st[0]; o[8] = st[1]; o[9] = st[2]; o[10] = keys.len() as f64;
+    0
+}
+/// 受け皿の len バイト (UTF-8) を読む。kind 0 = JPGIS、1 = ESRI ASCII グリッド。頭の BOM を boms 個まで除く (TextDecoder と TS の parse の分)。
+/// max_cells は升の数の上限 (limits.ts の GRID_CELLS)。値は grid_z_ptr (row 0 が北)
+#[no_mangle]
+pub unsafe extern "C" fn grid_parse(len: usize, kind: i32, boms: i32, max_cells: f64) -> i32 {
+    let mut s: &[u8] = &inp()[..len];
+    for _ in 0..boms { if s.starts_with(&[0xEF, 0xBB, 0xBF]) { s = &s[3..]; } }
+    if kind == 0 { jpgis(s, max_cells) } else { asc(s, max_cells) }
+}
+/// 受け皿の len バイトが正しい UTF-8 か (正しくなければ JS は TextDecoder で文字にしてから置き直す)
+#[no_mangle]
+pub unsafe extern "C" fn grid_utf8(len: usize) -> i32 { std::str::from_utf8(&inp()[..len]).is_ok() as i32 }
 
 // -------------------------------------------------------------------------------------------------
 // X・Y・Z の文字
@@ -377,11 +722,27 @@ pub unsafe extern "C" fn grid_xyz_scan(last: i32) {
 }
 #[no_mangle]
 pub unsafe extern "C" fn grid_xyz_idcol() -> i32 { xyz().idcol }
-/// ファイルの頭 (受け皿の len バイト) を見る。mode 0: X・Y・Z の並びが等間隔の格子に乗っているか (TS の looksGridXyz)。
+/// 【追加 0.9152】JPGIS の格子か: /<(?:[\w.-]+:)?(?:GridCoverage|RectifiedGridCoverage|gridDomain|RectifiedGrid)[\s>]/
+fn sniff_jpgis(s: &[u8]) -> bool { find_tag(s, 0, &[b"GridCoverage", b"RectifiedGridCoverage", b"gridDomain", b"RectifiedGrid"], &|e| ws_or_gt(s, e)).is_some() }
+/// 【追加 0.9152】ESRI ASCII グリッドの見出しか: 頭の 2048 字 (UTF-16) を小文字にして、行の頭 (m フラグの ^) から
+/// /^\s*ncols\s+\d+/・/^\s*nrows\s+\d+/・/^\s*(xllcorner|xllcenter)\s/ がどれもあるか
+fn sniff_asc(s: &[u8]) -> bool {
+    let h: Vec<u8> = s[..u16_end(s, 0, 2048)].iter().map(|c| c.to_ascii_lowercase()).collect();
+    let mut starts = vec![0usize];
+    let mut i = 0;
+    while i < h.len() { let (c, n) = next_char(&h, i); if matches!(c, 10 | 13 | 0x2028 | 0x2029) { starts.push(n); } i = n; }
+    let num = |q: usize, w: &[u8]| -> bool { if !h[q..].starts_with(w) { return false; } let e = q + w.len(); let k = skip_ws(&h, e); k > e && k < h.len() && h[k].is_ascii_digit() };
+    let ll = |q: usize| -> bool { [&b"xllcorner"[..], &b"xllcenter"[..]].iter().any(|w| h[q..].starts_with(w) && ws_at(&h, q + w.len()).is_some()) };
+    let has = |f: &dyn Fn(usize) -> bool| starts.iter().any(|&l| f(skip_ws(&h, l)));
+    has(&|q| num(q, b"ncols")) && has(&|q| num(q, b"nrows")) && has(&ll)
+}
+/// ファイルの頭 (受け皿の len バイト) を見る。mode 2・3 は上の 2 つ。mode 0: X・Y・Z の並びが等間隔の格子に乗っているか (TS の looksGridXyz)。
 /// mode 1: 頭の点が X・Y の両方の向きに並んでいるか (xyzTwoAxes)
 #[no_mangle]
 pub unsafe extern "C" fn grid_xyz_sniff(len: usize, mode: i32) -> i32 {
     let s = &inp()[..len];
+    if mode == 2 { return sniff_jpgis(s) as i32; }
+    if mode == 3 { return sniff_asc(s) as i32; }
     let mut lines: Vec<&[u8]> = s.split(|&c| c == 10).collect();   // split(/\r?\n/) と同じ (行の後ろの CR は xyz_of_line が空白として除く)
     if mode == 1 {
         lines.truncate(300);

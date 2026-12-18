@@ -144,12 +144,12 @@ export interface KernelsExports {
   grid_z_free(): void;
   grid_in(len: number): number;
   grid_out(i: number): number;
-  grid_k(): number;
   grid_stats(): void;
-  grid_asc(len: number, nod: number): void;
-  grid_tuples_begin(startK: number, n1: number, n2: number, innerX: number, s1p: number, s2p: number, nx: number, csLen: number, tsLen: number): void;
-  grid_tuples(len: number): void;
-  grid_tuples_end(): void;
+  grid_parse(len: number, kind: number, boms: number, maxCells: number): number;   // 【追加 0.9152】
+  grid_utf8(len: number): number;
+  grid_str_ptr(i: number): number;
+  grid_str_len(i: number): number;
+  grid_head_val(i: number): number;
   grid_label_ptr(i: number): number;
   grid_label_len(i: number): number;
   grid_label_count(i: number): number;
