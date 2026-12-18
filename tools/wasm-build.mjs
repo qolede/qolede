@@ -26,6 +26,8 @@ const MODULES = [
   // 【追加 0.4842】RAR 書庫 (libarchive 3.8.11 の RAR・RAR5 の読み取り、BSD-2-Clause)。Rust を使わず、C を wasi-sdk の clang で組む (下の buildC)。
   // common/rar.ts が ?pack で読む
   { name: 'rar', pack: 'rar/rar.wasm.gz.b64.txt', c: true },
+  // 【追加 0.9711】同梱の部品を Brotli から広げる (brotli-decompressor)。common/brotli.ts が ?pack で読む。自分は Brotli にできないので gzip + base64
+  { name: 'brotli', pack: 'brotli/brotli.wasm.gz.b64.txt' },
   // 【追加 0.1591】計算の芯 (展開・照合値など)。呼ぶ所が同期なので gzip にせず base64 だけにする (new WebAssembly.Module で同期に組み立てる)。
   // 【変更 0.1601】HTML に 1 回だけ埋め込む (src/manifest.json、id="qd-kernels-pack")。0.1600 までは common/kernels.ts が ?raw で読んでいた
   { name: 'kernels', pack: 'kernels/kernels.wasm.b64.txt', raw: true },

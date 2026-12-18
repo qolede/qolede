@@ -6,5 +6,6 @@
 import './globals';
 import '../common/vendor';   // 【追加 0.303】DOMPurify・markdown-it (npm から)
 import '../common/sanitize';
+import '../common/brotli';   // 【追加 0.9711】同梱の部品を Brotli から広げる所を common/base64 に渡す (PDFium・Office などより先に)
 import '../pdfium/loader';
 import '../app/index';

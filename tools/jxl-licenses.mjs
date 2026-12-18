@@ -10,7 +10,7 @@ import { root } from './assemble.mjs';
 
 // 【追加 0.1193】部品の名前を渡せる (node tools/jxl-licenses.mjs sevenz で rust/sevenz/LICENSES.txt)。既定は jxl
 const NAME = process.argv[2] || 'jxl';
-const WHAT = { jxl: 'JPEG XL の復号', sevenz: '7z 書庫の展開', xdw: 'DocuWorks の文書の読み取り' }[NAME];   // 【変更 0.2662】xdw
+const WHAT = { jxl: 'JPEG XL の復号', sevenz: '7z 書庫の展開', xdw: 'DocuWorks の文書の読み取り', brotli: '同梱の部品を Brotli から広げる所' }[NAME];   // 【変更 0.2662】xdw 【変更 0.9711】brotli
 if (!WHAT) { console.error('部品の名前が違います: ' + NAME); process.exit(1); }
 
 // rust/ で cargo を走らせて出力を返す (失敗したら止まる)
@@ -116,4 +116,26 @@ if (NAME === 'xdw') {
 ${body}    ================================================================================================= -->
 `);
   console.log('src/html/23-xdw-note.html を書きました');
+}
+// 【追加 0.9711】Brotli を広げる部品も注釈 (src/html/23-brotli-note.html) をここで書く
+if (NAME === 'brotli') {
+  const rec = fs.readFileSync(path.join(root, 'docs', 'wasm.txt'), 'utf8').split('\n').find(l => l.startsWith('brotli '));
+  if (!rec) { console.error('docs/wasm.txt に brotli の行がありません (npm run wasm -- --only brotli を先に)'); process.exit(1); }
+  const [, bytes, , sha] = rec.split(' ');
+  const dec = pkgs.find(p => p.name === 'brotli-decompressor');
+  const safe = (s) => s.replaceAll('-->', '-- >').replaceAll('<!--', '< !--');
+  const body = safe(out.slice(3).join('\n').trim()) + '\n';
+  fs.writeFileSync(path.join(root, 'src', 'html', '23-brotli-note.html'), `    <!-- =================================================================================================
+     【追加 0.9711】同梱の部品を Brotli から広げる部品。ほかの部品 (Office・PDF・3D・IFC など) を初めて使うときに展開し、その部品を広げる
+     (src/common/brotli.ts)。起動時には読まない。作り方は npm run wasm -- --only brotli、使用許諾の文は node tools/jxl-licenses.mjs brotli (このファイルもそれが書く)。
+
+     ・brotli-decompressor ${dec.version} (BSD-3-Clause OR MIT。Dropbox, Inc.、https://github.com/dropbox/rust-brotli-decompressor) を、rust/brotli の接続部と
+       一緒に Rust で WebAssembly にしたもの (brotli.wasm、${Number(bytes).toLocaleString()} バイト、SHA-256 ${sha}。使う crate の版は rust/Cargo.lock)。
+       Brotli の形式は RFC 7932。二つ以上から選べる許諾は、GPL-3.0 と両立する BSD-3-Clause などを選んだ。
+
+     使用許諾の全文 (同じ文のものはまとめた):
+
+${body}    ================================================================================================= -->
+`);
+  console.log('src/html/23-brotli-note.html を書きました');
 }
