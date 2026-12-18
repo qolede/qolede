@@ -51,6 +51,7 @@ mod grid;   // 【追加 0.9701】グリッドデータの数の読み・段彩�
 mod shp_view;   // 【追加 0.9721】Shapefile の本体の側の座標系の定義 (.prj)・文字コードの決め方・地物の選び方
 mod dwg_r12;   // 【追加 0.9731】R12 以前の DWG (AutoCAD 1.x〜R11/R12) の読み取り
 mod cad_thumb;   // 【追加 0.9801】DWG・DXF の埋め込み縮小画像の取り出しと一覧に置く RGBA
+mod zip_toc;   // 【追加 0.9802】ZIP 書庫の目次 (終端レコード・ZIP64・中央ディレクトリ・頭からたどる)
 
 pub(crate) static mut RESULT: Vec<u8> = Vec::new();   // 計算の結果を JS に渡す置き場。result_ptr・result_len で読み、result_clear で放す (呼ぶのは 1 つずつなので 1 つで足りる)
 pub(crate) static mut CONSUMED: usize = 0;   // 展開で使った入力のバイト数 (inflate_raw などが置き、consumed() で読む)
