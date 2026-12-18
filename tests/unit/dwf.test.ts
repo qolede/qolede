@@ -4,7 +4,7 @@ import path from 'node:path';
 import { deflateSync } from 'node:zlib';
 import { describe, expect, test } from 'vitest';
 import { DwfReader, parseXpsData, xmlTags, xpsColor } from '../../src/cad-engine/dwf';
-import { adler32, expandLz, expandZlib } from '../../src/cad-engine/inflate';
+import { adler32, expandLz, expandZlib } from './ref/w2d-inflate-ts';
 import { inflateRaw } from '../../src/cad-engine/inflate-raw';
 import { w2dLzHistory, w2dZlibDictionary } from '../../src/cad-engine/w2d-dict';
 import { decodeW2d } from '../../src/cad-engine/dwf-w2d';

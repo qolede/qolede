@@ -1,5 +1,5 @@
 // 【移動 0.1009】W2D (DWF の 2D 図形) の形式で決まった辞書と既定の色表。0.1008 までは cad-engine/inflate.ts にあった (中身は同じ)。
-// 展開 (inflate.ts の expandZlib・expandLz) と、図形の読み取り (dwf-w2d.ts の既定の色) の両方が使う。どちらも読まない
+// 展開 (部品の w2d.rs、0.9441 までは inflate.ts の expandZlib・expandLz) と、図形の読み取り (dwf-w2d.ts の既定の色) の両方が使う。どちらも読まない
 // (inflate は一般の展開、dwf-w2d は図形。両方からここを読めば回り込みにならない)。
 // 形式の決まりは ezdwf (https://github.com/monozukuri-ai/ezdwf、MIT、(c) 2026 neka-nat) で確かめ、コードは写さずに書いた。
 
