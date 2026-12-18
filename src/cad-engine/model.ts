@@ -218,6 +218,7 @@ export class AciColorTable { // mathacad/model/property/AciColorTable.java
  */
 /** 【追加 0.2161】0〜255 の 2 桁の 16 進 (CadColor.toHex) */
 const HEX2: string[] = Array.from({ length: 256 }, (_, i) => i.toString(16).padStart(2, '0'));
+const HEX_RGB = new Map<string, number>();   // 【追加 0.8641】CadColor.fromHex の読んだ文字の覚え
 export class CadColor { // mathacad/model/property/CadColor.java
   // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)
   declare aciIndex: number;
@@ -242,13 +243,21 @@ export class CadColor { // mathacad/model/property/CadColor.java
   static byLayer() { return CadColor.byIndex(CadColor.BY_LAYER); }
   static byBlock() { return CadColor.byIndex(CadColor.BY_BLOCK); }
   // #rgb・#rrggbb の文字から色を作る。読めなければ黒。aciIndex は既定で -1 (色番号に対応しない RGB の色)
+  // 【変更 0.8641】読んだ文字ごとの 0xRRGGBB (読めなければ -1) を覚えて、同じ色の文字を図形ごとに読み直さない
+  //   (JWW・JWC・SXF は図形ごとにここを通る。色は毎回新しく作る: 呼んだ側が書き換えても他の図形に移らない)
   static fromHex(hex: string, aciIndex = CadColor.RGB) {
-    let h = String(hex || '').trim();
-    if (h.length === 4 && h[0] === '#') h = '#' + h[1] + h[1] + h[2] + h[2] + h[3] + h[3];
-    const m = /^#([0-9a-fA-F]{6})$/.exec(h);
-    if (!m) return new CadColor(aciIndex, 0, 0, 0);
-    return new CadColor(aciIndex,
-      parseInt(m[1].slice(0, 2), 16), parseInt(m[1].slice(2, 4), 16), parseInt(m[1].slice(4, 6), 16));
+    const key = typeof hex === 'string' ? hex : String(hex || '');
+    let v = HEX_RGB.get(key);
+    if (v === undefined) {
+      let h = key.trim();
+      if (h.length === 4 && h[0] === '#') h = '#' + h[1] + h[1] + h[2] + h[2] + h[3] + h[3];
+      const m = /^#([0-9a-fA-F]{6})$/.exec(h);
+      v = m ? parseInt(m[1], 16) : -1;
+      if (HEX_RGB.size >= 4096) HEX_RGB.clear();
+      HEX_RGB.set(key, v);
+    }
+    if (v < 0) return new CadColor(aciIndex, 0, 0, 0);
+    return new CadColor(aciIndex, v >>> 16, (v >>> 8) & 255, v & 255);
   }
   /** 数値(ACI) / hex 文字列 / CadColor / 構造化複製後のプレーンオブジェクト を受け付ける */
   static of(v: CadColor | number | string | { r: number; g: number; b: number; aciIndex?: number } | null | undefined) {   // 最後の形は Worker から戻った (プロトタイプの無い) 色
