@@ -10,7 +10,7 @@
 //   ・百万単位 (number:display-factor) は、変換の部品が sectionDivisors として渡し、描き手も割って出す (123.5百万)。直しは要らない
 //     (0.3384 の報告の文案の「桁がそのまま出る」は誤りだった)。
 // 直し方 (どちらの部品の中身も書き換えずに済む所で直す):
-//   1. 渡す前の ODS で、直しの要る表示形式 (と、それを条件で使う表示形式) の中身を、内蔵の読み取り (ods.ts の odfFormatCode) が作る
+//   1. 渡す前の ODS で、直しの要る表示形式 (と、それを条件で使う表示形式) の中身を、内蔵の読み取り (rust/kernels/src/ods.rs の format_code) が作る
 //      書式記号を包んだ 1 つの number:text にする (印 QDNF)。変換の部品は number:text を引用符の文字としてそのまま渡す。
 //   2. 描き手の書式の計算の入口に 1 か所の口を足し (src/common/lib-patches.mjs の ooxml-numfmt-hook)、印のある書式と、
 //      [DBNum1]〜[DBNum3]・午前/午後 を持つ書式は、内蔵の計算 (numfmt.ts) で出す。
@@ -20,13 +20,11 @@ import { ODS_LIB_NUMFMT_BYTES } from '../common/limits';
 import { base64ToBytes, bytesToBase64 } from '../common/base64';
 import { ZipReader } from '../common/zip';
 import { storedZip } from './flat-opc';
-import { odfFormatCode } from './ods';
-import { odfAttr, odfChildren, odfLocalName } from './odf-xml';
+import { takeResult, withKernels } from '../common/kernels';   // 【追加 0.9102】
 import { NumFmt } from './numfmt';
-import { openZip, parseXml } from './prelude';
+import { openZip } from './prelude';
 
 const MARK = 'QDNF:', MARK_END = '';
-const DATA_STYLES = /^(number|currency|percentage|date|time|boolean|text)-style$/;
 const MARKED = /"QDNF:([A-Za-z0-9+/=]*)"/;
 const OURS = /QDNF:|\[DBNum[123]\]|午前\/午後/i;
 
@@ -39,51 +37,19 @@ export function odfLibUnmark(formatCode: string): string | null {
   try { return new TextDecoder().decode(base64ToBytes(m[1])); } catch { return null; }
 }
 
-/** その表示形式そのものに、変換の部品が落とすものがあるか (漢数字・元号の略記・日本語の午前/午後) */
-function needsOwn(st: Element): boolean {
-  if (odfAttr(st, 'transliteration-format')) return true;
-  const ja = /^ja\b/.test(odfAttr(st, 'language') || '');
-  for (const e of odfChildren(st)) {
-    const n = odfLocalName(e);
-    if (n === 'era' && odfAttr(e, 'style') !== 'long') return true;
-    if (n === 'am-pm' && ja) return true;
-  }
-  return false;
+/**
+ * 直す表示形式の名前 → 内蔵の読み取りの書式記号 (styles.xml と content.xml の頭の部分から)。条件 (style:map) で直しの要る表示形式を使うものも含める。
+ * 【変更 0.9102】表示形式を集めるのと書式記号を作るのは rust/kernels/src/ods.rs の odf_numfmt_fixes (0.9101 までの TypeScript は tests/unit/ref/odf-lib-numfmt-ts.ts)
+ */
+export function odfLibNumFmtFixes(stylesXml: string, head: string): Map<string, string> {
+  return withKernels((k, put) => {
+    const part = (t: string) => t ? { ptr: put(u16Of(t)).ptr, len: t.length } : { ptr: 0, len: 0 };
+    const s = part(stylesXml), h = part(head);
+    k.odf_numfmt_fixes(s.ptr, s.len, h.ptr, h.len, 0);
+    return new Map(JSON.parse(new TextDecoder().decode(takeResult(k))) as [string, string][]);
+  });
 }
-
-/** 表示形式の名前 → 要素 (styles.xml と content.xml の頭の部分から) */
-function collectDataStyles(docs: Document[]): Map<string, Element> {
-  const out = new Map<string, Element>();
-  for (const d of docs) {
-    for (const sec of odfChildren(d.documentElement)) {
-      const sn = odfLocalName(sec);
-      if (sn !== 'styles' && sn !== 'automatic-styles') continue;
-      for (const s of odfChildren(sec)) {
-        const name = odfAttr(s, 'name');
-        if (name && DATA_STYLES.test(odfLocalName(s))) out.set(name, s);
-      }
-    }
-  }
-  return out;
-}
-
-/** 直す表示形式の名前 → 内蔵の読み取りの書式記号。条件 (style:map) で直しの要る表示形式を使うものも含める */
-export function odfLibNumFmtFixes(styles: Map<string, Element>): Map<string, string> {
-  const own = new Set<string>();
-  for (const [name, st] of styles) if (needsOwn(st)) own.add(name);
-  const out = new Map<string, string>();
-  if (!own.size) return out;
-  const keep = new Set<string>();   // 条件で使う側を直せなかった表示形式 (印にすると、使う側の区画に印が混じる)
-  for (const [name, st] of styles) {
-    const targets = odfChildren(st, 'map').map(m => odfAttr(m, 'apply-style-name') || '').filter(t => own.has(t));
-    if (!own.has(name) && !targets.length) continue;
-    const code = odfFormatCode(name, styles);
-    if (code !== null) out.set(name, code);
-    else for (const t of targets) keep.add(t);
-  }
-  for (const t of keep) out.delete(t);
-  return out;
-}
+const u16Of = (s: string) => { const u = new Uint16Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return new Uint8Array(u.buffer); };
 
 /** 文字の中の表示形式の要素 (名前が fixes にあるもの) の中身を、印の number:text 1 つにする。属性はそのまま */
 export function rewriteDataStyles(text: string, fixes: Map<string, string>): string {
@@ -138,12 +104,8 @@ export async function odfLibNumFmtZip(buf: ArrayBuffer): Promise<Uint8Array | nu
     const head = ch.head;
     const probe = /transliteration-format|:era[\s/>]|:am-pm[\s/>]/;
     if (!probe.test(head) && !probe.test(stylesXml)) return null;
-    const docs: Document[] = [];
-    for (const t of [stylesXml, head]) {
-      if (!t) continue;
-      try { docs.push(parseXml(t)); } catch { /* 読めない部品は見ない (ライブラリか内蔵の読み取りが知らせる) */ }
-    }
-    const fixes = odfLibNumFmtFixes(collectDataStyles(docs));
+    // 読めない部品は見ない (ライブラリか内蔵の読み取りが知らせる)
+    const fixes = odfLibNumFmtFixes(stylesXml, head);
     if (!fixes.size) return null;
     const bodyAt = ch.bodyAt;
     const newContent = rewriteDataStyles(content.slice(0, bodyAt), fixes) + content.slice(bodyAt);

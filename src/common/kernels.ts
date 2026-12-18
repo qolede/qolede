@@ -191,6 +191,8 @@ export interface KernelsExports {
   rtf_read(ptr: number, len: number): number;   // 【追加 0.9099】
   xmlss_read(ptr: number, len: number, lim: number): number;   // 【追加 0.9100】
   wordml_parts(ptr: number, len: number): number;   // 【追加 0.9101】
+  ods_read(cp: number, cn: number, sp: number, sn: number, gp: number, gn: number, mp: number, mn: number, flat: number, lim: number): number;   // 【追加 0.9102】
+  odf_numfmt_fixes(sp: number, sn: number, hp: number, hn: number, all: number): number;   // 【追加 0.9102】
 }
 
 let mod: WebAssembly.Module | null = null;
