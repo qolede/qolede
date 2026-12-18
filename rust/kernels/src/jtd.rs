@@ -9,8 +9,14 @@ const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0
 
 /// a と b を続けたものの base64 (btoa と同じ。= で詰める)
 fn encode(a: &[u8], b: &[u8]) -> Vec<u8> {
+    let mut out = Vec::new();
+    encode_into(&mut out, a, b);
+    out
+}
+/// 【追加 0.9771】encode の結果を out の後ろに足す (EMF・WMF の SVG に画像を写さずに書くため)
+pub(crate) fn encode_into(out: &mut Vec<u8>, a: &[u8], b: &[u8]) {
     let n = a.len() + b.len();
-    let mut out = Vec::with_capacity(n.div_ceil(3) * 4);
+    out.reserve(n.div_ceil(3) * 4);
     let at = |i: usize| if i < a.len() { a[i] } else { b[i - a.len()] };
     let mut i = 0;
     // 頭 (a) にかかる所は 1 バイトずつ、後は b を 3 バイトずつ
@@ -36,7 +42,6 @@ fn encode(a: &[u8], b: &[u8]) -> Vec<u8> {
         let v = (at(i) as u32) << 16 | (at(i + 1) as u32) << 8;
         out.extend_from_slice(&[TABLE[(v >> 18) as usize & 63], TABLE[(v >> 12) as usize & 63], TABLE[(v >> 6) as usize & 63], b'=']);
     }
-    out
 }
 
 /// data を base64 にして結果の置き場に置く。bmp が 0 でなければ、前に BMP の頭 ("BM"、全体の大きさ、0、中身の位置 = 14 + head) を付ける。

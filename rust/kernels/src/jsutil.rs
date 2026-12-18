@@ -10,9 +10,21 @@ use std::fmt::Write;
 
 static JIS0208: &[u8; 22560] = include_bytes!("sjis_jis0208.bin");
 
+/// Shift_JIS の 2 バイトの字 (1 バイト目 c・2 バイト目 t) の符号位置。無ければ 0
+#[inline]
+pub(crate) fn sjis_pair(c: u8, t: u8) -> u32 {
+    if !((0x40..=0x7E).contains(&t) || (0x80..=0xFC).contains(&t)) { return 0; }
+    let lead_off = if c < 0xA0 { 0x81 } else { 0xC1 };
+    let trail_off = if t < 0x7F { 0x40 } else { 0x41 };
+    let p = (c as u32 - lead_off) * 188 + t as u32 - trail_off;
+    if (8836..=10715).contains(&p) { 0xE000 - 8836 + p } else { u16::from_le_bytes([JIS0208[p as usize * 2], JIS0208[p as usize * 2 + 1]]) as u32 }
+}
 /// Shift_JIS のバイトを字にする (TextDecoder('shift_jis') と同じ。壊れた所は U+FFFD)
 #[inline(never)]   // 呼ぶ所が多いので、写して大きくしない
-pub(crate) fn sjis_decode(b: &[u8]) -> String {
+pub(crate) fn sjis_decode(b: &[u8]) -> String { sjis_decode_opt(b, false).unwrap() }
+/// 【追加 0.9771】fatal なら壊れた所で None (TextDecoder('shift_jis', { fatal: true }) と同じ。EMF・WMF の図 metafile.rs が使う)
+#[inline(never)]
+pub(crate) fn sjis_decode_opt(b: &[u8], fatal: bool) -> Option<String> {
     let mut s = String::with_capacity(b.len());
     let mut i = 0;
     while i < b.len() {
@@ -20,22 +32,18 @@ pub(crate) fn sjis_decode(b: &[u8]) -> String {
         i += 1;
         if c <= 0x80 { s.push(c as char); continue; }
         if (0xA1..=0xDF).contains(&c) { s.push(char::from_u32(0xFF61 - 0xA1 + c as u32).unwrap()); continue; }
+        if fatal { if !((0x81..=0x9F).contains(&c) || (0xE0..=0xFC).contains(&c)) || i >= b.len() { return None; } }
         if !((0x81..=0x9F).contains(&c) || (0xE0..=0xFC).contains(&c)) { s.push('\u{FFFD}'); continue; }
         // 2 バイトの字の 1 バイト目
         if i >= b.len() { s.push('\u{FFFD}'); break; }
         let t = b[i];
-        let lead_off = if c < 0xA0 { 0x81 } else { 0xC1 };
-        let trail_off = if t < 0x7F { 0x40 } else { 0x41 };
-        let mut cp: u32 = 0;
-        if (0x40..=0x7E).contains(&t) || (0x80..=0xFC).contains(&t) {
-            let p = (c as u32 - lead_off) * 188 + t as u32 - trail_off;
-            cp = if (8836..=10715).contains(&p) { 0xE000 - 8836 + p } else { u16::from_le_bytes([JIS0208[p as usize * 2], JIS0208[p as usize * 2 + 1]]) as u32 };
-        }
+        let cp = sjis_pair(c, t);
         if cp != 0 { s.push(char::from_u32(cp).unwrap_or('\u{FFFD}')); i += 1; continue; }
+        if fatal { return None; }
         s.push('\u{FFFD}');
         if t >= 0x80 { i += 1; }   // ASCII の 2 バイト目は字として読み直す
     }
-    s
+    Some(s)
 }
 
 /// JS の空白 (trim・\s が除く字)
@@ -58,13 +66,17 @@ pub(crate) fn js_num_push(out: &mut String, v: f64) {
     if v.is_nan() { out.push_str("NaN"); return; }
     if v == 0.0 { out.push('0'); return; }
     if v.is_infinite() { out.push_str(if v > 0.0 { "Infinity" } else { "-Infinity" }); return; }
-    let a = v.abs();
-    // 1e-6 以上 1e21 未満は JS も小数の形。Rust の {} も最短の桁を小数の形で書く (同じ字になる)
-    if (1e-6..1e21).contains(&a) { let _ = write!(out, "{}", v); return; }
     if v < 0.0 { out.push('-'); }
-    let e = format!("{:e}", a);   // 最短の桁 (d.ddde±x)
+    let a = v.abs();
+    // 【変更 0.9771】桁の数は「元に戻る最も短い桁」(Rust の {:e})、桁そのものはその桁数で値にいちばん近いもの ({:.*e} は正しく丸める)。
+    // ECMAScript の Number::toString はこの 2 つを求める。0.9741〜0.9761 は Rust の {} と {:e} の桁をそのまま使い、桁数は同じでも
+    // いちばん近い桁でないことがあった (例 879.5320434570312 を 879.5320434570313 と書く)
+    let short = format!("{:e}", a);
+    let k0 = short.split_once('e').unwrap().0.bytes().filter(|c| c.is_ascii_digit()).count();
+    let e = format!("{:.*e}", k0.saturating_sub(1), a);
     let (m, x) = e.split_once('e').unwrap();
-    let digits: String = m.chars().filter(|c| *c != '.').collect();
+    let mut digits: String = m.chars().filter(|c| *c != '.').collect();
+    while digits.len() > 1 && digits.ends_with('0') { digits.pop(); }
     let k = digits.len() as i32;
     let n = x.parse::<i32>().unwrap() + 1;
     if k <= n && n <= 21 { out.push_str(&digits); for _ in 0..(n - k) { out.push('0'); } return; }
