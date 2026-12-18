@@ -410,7 +410,7 @@ async function udfList(read: Reader, size: number, limit: number): Promise<DiscL
       for (let t = 0; t < nt && t < 4; t++) {
         try {
           const loc = le32(pm.d, 48 + t * 4), tb = await read(loc * bs, Math.max(bs, Math.ceil(tsize / bs) * bs));
-          if (tagOk(tb) !== 0 || ascii(tb, 17, 18) !== 'UDF Sparing Table') continue;
+          if (tagOk(tb) !== 0 || ascii(tb, 17, 18) !== '*UDF Sparing Table') continue;   // 【0.9384 の直しを写した】0.9383 までは頭の * が無く、合うことが無かった
           const n = le16(tb, 48);
           for (let k = 0; k < n && 56 + k * 8 + 8 <= tb.length; k++) {
             const orig = le32(tb, 56 + k * 8), to = le32(tb, 60 + k * 8);
