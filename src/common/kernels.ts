@@ -156,6 +156,54 @@ export interface KernelsExports {
   mesh_stl(data: number, n: number): number;
   mesh_edges(pos: number, npos: number, idx: number, nidx: number, cosLim: number): number;
   mesh_hypot(x: number, y: number, z: number): number;   // 試験用 (Math.hypot と比べる)
+  // 【追加 0.8871】Wavefront OBJ の読みの芯 (obj.rs)。OBJ を 1 つ読むごとに openKernels した部品で
+  obj_begin(len: number): number;
+  obj_free(): void;
+  obj_mtl(has: number, x0: number, x1: number, x2: number, x3: number): number;
+  obj_use(id: number): void;
+  obj_need_el(v: number): void;
+  obj_line_ptr(): number;
+  obj_line_len(): number;
+  obj_stat(k: number): number;
+  obj_chunk_count(): number;
+  obj_chunk_col(i: number, k: number): number;
+  obj_chunk_ptr(i: number, kind: number): number;
+  obj_chunk_len(i: number, kind: number): number;
+  obj_flush(): void;
+  obj_next(): number;
+  // 【追加 0.8871】PLY の面の読みの芯 (ply.rs)。PLY を 1 つ読むごとに openKernels した部品で
+  ply_read(data: number, len: number, ascii: number, little: number, bodyAt: number, desc: number, nel: number): number;
+  ply_state(k: number): number;
+  ply_group_col(g: number, k: number): number;
+  ply_group_ptr(g: number): number;
+  ply_group_len(g: number): number;
+  ply_free(): void;
+  // 【追加 0.8871】3DS の物ごとの法線と三角形 (tds.rs)
+  tds_obj(v: number, nv: number, f: number, nf: number, sg: number): void;
+  tds_emit(list: number, n: number, want: number, tex: number, ntex: number, x0: number, x1: number, x2: number, x3: number): void;
+  tds_ptr(k: number): number;
+  tds_len(k: number): number;
+  tds_skipped(): number;
+  tds_free(): void;
+  // 【追加 0.8871】FBX の形の多角形 (fbx.rs)
+  fbx_geom(v: number, nv: number, pvi: number, npvi: number, n: number, nn: number, ni: number, nni: number, nMap: number,
+    uv: number, nuv: number, ui: number, nui: number, uMap: number, mi: number, nmi: number, has: number): void;
+  fbx_state(k: number): number;
+  fbx_acc_mi(g: number): number;
+  fbx_acc_ptr(g: number, kind: number): number;
+  fbx_acc_len(g: number, kind: number): number;
+  fbx_free(): void;
+  // 【追加 0.8871】glTF の数の芯 (gltf.rs)
+  gltf_acc(src: number, srcLen: number, st: number, count: number, nc: number, ct: number, norm: number, asIndex: number, hasView: number): number;
+  gltf_sparse(ip: number, ilen: number, ict: number, vp: number, vlen: number, n: number, count: number, nc: number, ct: number, norm: number, asIndex: number): void;
+  gltf_tri(seq: number, n: number, mode: number): number;
+  gltf_lines(p: number, np: number, seq: number, n: number, mode: number): number;
+  gltf_uvxf(t: number, nv: number, x0: number, x1: number, x2: number, x3: number, x4: number, x5: number): number;
+  gltf_csum(c: number, len: number, nc: number): number;
+  gltf_sum(k: number): number;
+  gltf_out_ptr(): number;
+  gltf_lines_ptr(): number;
+  gltf_free(): void;
 }
 
 let mod: WebAssembly.Module | null = null;

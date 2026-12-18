@@ -14,6 +14,7 @@ import {
   DEFAULT_GREY, type Mat4, type MatSpec, type MeshResult, type Progress,
 } from './common';
 import type { MeshTexture } from './types';
+import { openKernels, type KernelsExports } from '../common/kernels';   // 【追加 0.8871】
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type J = any;
@@ -152,6 +153,18 @@ export async function readGltf(bytes: Uint8Array, onProgress?: Progress, externa
     if (off + len > b.length) throw new Unreadable('bufferView outside its buffer (truncated file)');
     return { data: b.subarray(off, off + len), stride: byteNum(v.byteStride, 'byteStride') };
   };
+  // 【追加 0.8871】数の芯の部品 (glTF を 1 つ読むごとに起こす)。put で入力を部品のメモリーに置き、unput で放す。結果は部品の OUT から写す
+  let kk: KernelsExports | null = null;
+  const kern = () => (kk ??= openKernels());
+  const put = (a: ArrayBufferView): { p: number; n: number } => {
+    const n = a.byteLength; if (!n) return { p: 0, n: 0 };
+    const k = kern(), p = k.alloc8(n) >>> 0;
+    new Uint8Array(k.memory.buffer, p, n).set(new Uint8Array(a.buffer, a.byteOffset, n));
+    return { p, n };
+  };
+  const unput = (x: { p: number; n: number }) => { if (x.n) kern().free8(x.p, x.n); };
+  const outU32 = (n: number) => new Uint32Array(kern().memory.buffer, kern().gltf_out_ptr() >>> 0, n).slice();
+  const outF32 = (n: number) => new Float32Array(kern().memory.buffer, kern().gltf_out_ptr() >>> 0, n).slice();
   const accCache = new Map<number, Float32Array | Uint32Array>();
   /** accessor を小数 (番号なら uint32) で読む。normalized と sparse も当てる */
   const readAcc = (ai: number, asIndex = false): Float32Array | Uint32Array => {
@@ -168,42 +181,27 @@ export async function readGltf(bytes: Uint8Array, onProgress?: Progress, externa
     const view = a.bufferView !== undefined ? viewBytes(a.bufferView) : null;
     const es = ct.size * nc, st = (view && view.stride) || es, base = byteNum(a.byteOffset, 'accessor byteOffset');   // 【変更 0.1461】
     if (view && count > 0 && base + st * (count - 1) + es > view.data.length) throw new Unreadable(`accessor ${ai} reads past its bufferView`);
-    const out = asIndex ? new Uint32Array(count * nc) : new Float32Array(count * nc);
     const norm = !!a.normalized && a.componentType !== 5126;
-    if (view) {
-      const { data } = view;
-      const dv = new DataView(data.buffer, data.byteOffset, data.byteLength);
-      if (a.componentType === 5126 && !asIndex && (st === es) && ((data.byteOffset + base) % 4 === 0)) {
-        out.set(new Float32Array(data.buffer, data.byteOffset + base, count * nc));
-      } else {
-        for (let i = 0; i < count; i++) for (let k = 0; k < nc; k++) {
-          let v = ct.get(dv, base + i * st + k * ct.size);
-          if (norm) v = Math.max(v / ct.norm, -1);
-          out[i * nc + k] = v;
-        }
-      }
-    }
+    // 【変更 0.8871】値の読み (型・間隔・normalized・番号)・疎な値は計算の部品 (rust/kernels の gltf.rs)。
+    //   0.8870 までの TypeScript は tests/unit/ref/gltf-ts.ts (試験 wasm-kernels-8871 が結果を比べる)
+    const k = kern();
+    const src = view && count > 0 ? put(view.data.subarray(base, base + st * (count - 1) + es)) : { p: 0, n: 0 };
+    k.gltf_acc(src.p, src.n, st, count, nc, a.componentType, norm ? 1 : 0, asIndex ? 1 : 0, view ? 1 : 0);
+    unput(src);
     if (a.sparse) {
       const sp = a.sparse, n = sp.count | 0;
       if (!sp.indices || !sp.values) throw new Unreadable(`accessor ${ai} sparse has no indices or values`);   // 【追加 0.1281】
       const iv = viewBytes(sp.indices.bufferView), vv = viewBytes(sp.values.bufferView);
       const ict = COMP[sp.indices.componentType];
       if (!ict) throw new Unreadable(`accessor ${ai} sparse indices have an unknown type`);   // 【追加 0.1281】
-      const idv = new DataView(iv.data.buffer, iv.data.byteOffset, iv.data.byteLength);
-      const vdv = new DataView(vv.data.buffer, vv.data.byteOffset, vv.data.byteLength);
       const io = byteNum(sp.indices.byteOffset, 'sparse byteOffset'), vo = byteNum(sp.values.byteOffset, 'sparse byteOffset');   // 【変更 0.1461】
       // 【追加 0.1281】疎な値の範囲 (0.1280 までは見ず、壊れた数で DataView の範囲外 (英語の RangeError) になった)
       if (n < 0 || io + n * ict.size > iv.data.length || vo + n * nc * ct.size > vv.data.length) throw new Unreadable(`accessor ${ai} sparse data is outside its bufferView`);
-      for (let j = 0; j < n; j++) {
-        const target = ict.get(idv, io + j * ict.size);
-        if (target >= count) continue;
-        for (let k = 0; k < nc; k++) {
-          let v = ct.get(vdv, vo + (j * nc + k) * ct.size);
-          if (norm) v = Math.max(v / ct.norm, -1);
-          out[target * nc + k] = v;
-        }
-      }
+      const ip = put(iv.data.subarray(io, io + n * ict.size)), vp = put(vv.data.subarray(vo, vo + n * nc * ct.size));
+      k.gltf_sparse(ip.p, ip.n, sp.indices.componentType, vp.p, vp.n, n, count, nc, a.componentType, norm ? 1 : 0, asIndex ? 1 : 0);
+      unput(ip); unput(vp);
     }
+    const out = asIndex ? outU32(count * nc) : outF32(count * nc);
     accCache.set(key, out);
     return out;
   };
@@ -353,8 +351,9 @@ export async function readGltf(bytes: Uint8Array, onProgress?: Progress, externa
           const a = accessors[prim.attributes.COLOR_0];
           const C = readAcc(prim.attributes.COLOR_0) as Float32Array;
           const nc = NCOMP[a.type] ?? 4;
-          let r = 0, g = 0, b = 0; const n = C.length / nc;
-          for (let i = 0; i < n; i++) { r += C[i * nc]; g += C[i * nc + 1]; b += C[i * nc + 2]; }
+          const cp = put(C);
+          const n = kern().gltf_csum(cp.p, C.length, nc), r = kern().gltf_sum(0), g = kern().gltf_sum(1), b = kern().gltf_sum(2);   // 【変更 0.8871】
+          unput(cp);
           if (n) { const q = (x: number) => Math.round(linearToSrgb(x / n) * 32) / 32; vcolor = [q(r), q(g), q(b)]; }
         }
         if (mode === 4 || mode === 5 || mode === 6) {
@@ -362,11 +361,10 @@ export async function readGltf(bytes: Uint8Array, onProgress?: Progress, externa
           let tri: Uint32Array;
           if (mode === 4) tri = idx ?? seq.subarray(0, nv - (nv % 3));
           else {
-            const n = Math.max(0, seq.length - 2); tri = new Uint32Array(n * 3);
-            for (let i = 0; i < n; i++) {
-              if (mode === 5) { if (i % 2 === 0) { tri[i * 3] = seq[i]; tri[i * 3 + 1] = seq[i + 1]; tri[i * 3 + 2] = seq[i + 2]; } else { tri[i * 3] = seq[i + 1]; tri[i * 3 + 1] = seq[i]; tri[i * 3 + 2] = seq[i + 2]; } }
-              else { tri[i * 3] = seq[0]; tri[i * 3 + 1] = seq[i + 1]; tri[i * 3 + 2] = seq[i + 2]; }
-            }
+            const sq = put(seq);   // 【変更 0.8871】帯・扇の三角形は計算の部品
+            const n3 = kern().gltf_tri(sq.p, seq.length, mode);
+            unput(sq);
+            tri = outU32(n3);
           }
           idx = tri;
           // 【追加 0.2062】色の画像のある材質は、その組のテクスチャーの座標を渡す (無ければ 0, 0 で材質の色 × 画像の 1 点)
@@ -378,9 +376,10 @@ export async function readGltf(bytes: Uint8Array, onProgress?: Progress, externa
               const T = readAcc(ai) as Float32Array;
               if (T.length >= nv * 2) {
                 if (mu.xf) {
-                  const x = mu.xf, o = new Float32Array(nv * 2);
-                  for (let i = 0; i < nv; i++) { const u0 = T[i * 2], v0 = T[i * 2 + 1]; o[i * 2] = x[0] * u0 + x[1] * v0 + x[2]; o[i * 2 + 1] = x[3] * u0 + x[4] * v0 + x[5]; }
-                  uv = o;
+                  const x = mu.xf, tp = put(T);   // 【変更 0.8871】変換は計算の部品
+                  kern().gltf_uvxf(tp.p, nv, x[0], x[1], x[2], x[3], x[4], x[5]);
+                  unput(tp);
+                  uv = outF32(nv * 2);
                 } else uv = T;
               }
             }
@@ -389,11 +388,10 @@ export async function readGltf(bytes: Uint8Array, onProgress?: Progress, externa
           gb.addMesh(el, bucketFor(prim.material, vcolor), P, Nrm, idx, world, uv);
         } else if (mode === 1 || mode === 2 || mode === 3) {
           const seq = idx ?? Uint32Array.from({ length: nv }, (_, i) => i);
-          const seg: number[] = [];
-          const push = (a: number, b: number) => { seg.push(P[a * 3], P[a * 3 + 1], P[a * 3 + 2], P[b * 3], P[b * 3 + 1], P[b * 3 + 2]); };
-          if (mode === 1) for (let i = 0; i + 1 < seq.length; i += 2) push(seq[i], seq[i + 1]);
-          else { for (let i = 0; i + 1 < seq.length; i++) push(seq[i], seq[i + 1]); if (mode === 2 && seq.length > 2) push(seq[seq.length - 1], seq[0]); }
-          gb.addLines(seg, world);
+          const pp = put(P), sq = put(seq);   // 【変更 0.8871】線の端は計算の部品
+          const ns = kern().gltf_lines(pp.p, P.length, sq.p, seq.length, mode);
+          unput(pp); unput(sq);
+          gb.addLines(new Float64Array(kern().memory.buffer, kern().gltf_lines_ptr() >>> 0, ns).slice(), world);
         } else if (mode === 0) gb.warn('点だけの形は描いていません');
       } catch (e) {
         if (e instanceof Unreadable) {

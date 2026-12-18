@@ -4,7 +4,8 @@
 // (公式の仕様書は出ていない) と見本のファイルの調べ (元のリポジトリの NOTEBOOK.md) から書いた。
 // 3DS は Z が上。当てになる単位が無いので、OBJ・STL と同じく単位は推し量る。
 
-import { GeomBuilder, MeshError, guessUnits, DEFAULT_GREY, GrowF32, uvFromBottom, type MeshResult, type Progress } from './common';
+import { GeomBuilder, MeshError, guessUnits, DEFAULT_GREY, type MeshResult, type Progress } from './common';
+import { openKernels } from '../common/kernels';   // 【追加 0.8871】
 import type { MeshTexture } from './types';
 
 export function sniff3ds(bytes: Uint8Array): boolean {
@@ -224,6 +225,7 @@ export async function read3ds(bytes: Uint8Array, onProgress?: Progress): Promise
   };
 
   let tri = 0, mirrored = 0;
+  const k = openKernels();   // 【追加 0.8871】
   objs.forEach((obj, oi) => {
     if (!obj.verts || !obj.faces) return;
     const F = obj.faces;
@@ -235,60 +237,36 @@ export async function read3ds(bytes: Uint8Array, onProgress?: Progress): Promise
       if (det < 0) mirrored++;
     }
     // 頂点はもともと全体の座標で入っている。MESH_MATRIX は物の局所の軸を表すだけ。
-    const V = obj.verts;
-    // 面ごとの法線
-    const fnrm = new Float32Array(nf * 3);
-    for (let f = 0; f < nf; f++) {
-      const a = obj.faces[f * 4], b = obj.faces[f * 4 + 1], c = obj.faces[f * 4 + 2];
-      if (a >= nv || b >= nv || c >= nv) continue;
-      const ux = V[b * 3] - V[a * 3], uy = V[b * 3 + 1] - V[a * 3 + 1], uz = V[b * 3 + 2] - V[a * 3 + 2];
-      const vx = V[c * 3] - V[a * 3], vy = V[c * 3 + 1] - V[a * 3 + 1], vz = V[c * 3 + 2] - V[a * 3 + 2];
-      const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
-      const l = Math.hypot(nx, ny, nz) || 1;
-      fnrm[f * 3] = nx / l; fnrm[f * 3 + 1] = ny / l; fnrm[f * 3 + 2] = nz / l;
-    }
-    // 頂点 -> 面の隣り合い (スムージンググループのため)
-    const sg = obj.smooth;
-    let adjStart: Uint32Array | null = null, adj: Uint32Array | null = null;
-    if (sg) {
-      adjStart = new Uint32Array(nv + 1);
-      for (let f = 0; f < nf; f++) for (let k = 0; k < 3; k++) { const v = obj.faces[f * 4 + k]; if (v < nv) adjStart[v + 1]++; }
-      for (let i = 0; i < nv; i++) adjStart[i + 1] += adjStart[i];
-      adj = new Uint32Array(adjStart[nv]); const fill = adjStart.slice(0, nv);
-      for (let f = 0; f < nf; f++) for (let k = 0; k < 3; k++) { const v = obj.faces[f * 4 + k]; if (v < nv) adj[fill[v]++] = f; }
-    }
-    const emit = (faces: ArrayLike<number>, bucket: number) => {
-      const pos = new GrowF32(faces.length * 9), nrm = new GrowF32(faces.length * 9);
+    // 【変更 0.8871】面ごとの法線・スムージンググループの頂点の法線・三角形の位置とテクスチャーの座標は計算の部品 (rust/kernels の tds.rs)。
+    //   0.8870 までの TypeScript は tests/unit/ref/tds-ts.ts (試験 wasm-kernels-8871 が結果を比べる)
+    const put = (a: Float32Array | Uint16Array | Uint32Array): number => {
+      const p = k.alloc8(a.byteLength) >>> 0;
+      new Uint8Array(k.memory.buffer, p, a.byteLength).set(new Uint8Array(a.buffer, a.byteOffset, a.byteLength));
+      return p;
+    };
+    const vp = put(obj.verts), fp = put(F), sp = obj.smooth ? put(obj.smooth) : 0, tp = obj.uv ? put(obj.uv) : 0;
+    k.tds_obj(vp, nv, fp, nf, sp);
+    const emit = (faces: Uint32Array, bucket: number) => {
       const xf = bucketXf.get(bucket), T = obj.uv;   // 【追加 0.2063】
-      const uv = xf ? new GrowF32(faces.length * 6) : null;
       if (xf && !T) gb.warn('テクスチャーの座標 (0x4140) の無い形には、画像を貼れません', 'tds-nouv');
-      for (let j = 0; j < faces.length; j++) {
-        const f = faces[j]; if (f >= nf) continue;
-        if (F[f * 4] >= nv || F[f * 4 + 1] >= nv || F[f * 4 + 2] >= nv) { gb.skippedFaces++; continue; }
-        for (let k = 0; k < 3; k++) {
-          const v = F[f * 4 + k];
-          pos.push3(V[v * 3], V[v * 3 + 1], V[v * 3 + 2]);
-          let nx = fnrm[f * 3], ny = fnrm[f * 3 + 1], nz = fnrm[f * 3 + 2];
-          if (sg && sg[f] && adj && adjStart) {
-            nx = 0; ny = 0; nz = 0;
-            for (let q = adjStart[v]; q < adjStart[v + 1]; q++) { const g = adj[q]; if (g === f || (sg[g] & sg[f])) { nx += fnrm[g * 3]; ny += fnrm[g * 3 + 1]; nz += fnrm[g * 3 + 2]; } }
-          }
-          nrm.push3(nx, ny, nz);
-          if (uv) { const q = T && v * 2 + 1 < T.length ? uvFromBottom(T[v * 2], T[v * 2 + 1], xf!) : [0, 0]; uv.push(q[0]); uv.push(q[1]); }
-        }
-      }
-      gb.addMesh(el, bucket, pos.take(), nrm.take(), null, null, uv ? uv.take() : null);
-      tri += pos.n / 9;
+      const lp = put(faces);
+      k.tds_emit(lp, faces.length, xf ? 1 : 0, tp, T ? T.length : 0, xf ? xf[0] : 1, xf ? xf[1] : 0, xf ? xf[2] : 1, xf ? xf[3] : 0);
+      gb.skippedFaces += k.tds_skipped();
+      const f32 = (i: number) => new Float32Array(k.memory.buffer, k.tds_ptr(i) >>> 0, k.tds_len(i) >>> 0).slice();
+      const pos = f32(0);
+      gb.addMesh(el, bucket, pos, f32(1), null, null, xf ? f32(2) : null);
+      tri += pos.length / 9;
     };
     const used = new Uint8Array(nf);
     for (const g of obj.groups) {
       const list: number[] = [];
       for (const f of g.faces) if (f < nf && !used[f]) { used[f] = 1; list.push(f); }
-      if (list.length) emit(list, matBucket(g.mat));
+      if (list.length) emit(Uint32Array.from(list), matBucket(g.mat));
     }
     const rest: number[] = []; for (let f = 0; f < nf; f++) if (!used[f]) rest.push(f);
-    if (rest.length) emit(rest, matBucket(null));
+    if (rest.length) emit(Uint32Array.from(rest), matBucket(null));
   });
+  k.tds_free();
   if (!objs.length) gb.warn('形 (メッシュ) が見つかりません');
   const ext = gb.extents();
   const u = guessUnits(ext, null);
