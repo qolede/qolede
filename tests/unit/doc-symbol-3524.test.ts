@@ -5,8 +5,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { readCfb } from '../../src/office-core/cfb';
-import { docSprms6, readDoc } from '../../src/office-core/doc';
+import { docSprmReader, readDoc } from '../../src/office-core/doc';
 import { mapSymbol } from '../../src/office-core/docx';
+const ops6 = (u8: Uint8Array) => { const v = docSprmReader(1)(u8, 0, u8.length); const out: number[][] = []; for (let i = 0; i < v.length; i += 4) out.push([...v.subarray(i, i + 4)]); return out; };   // 【変更 0.9089】指図 (種類, a, b, c)
 
 const FX = path.resolve(__dirname, '../fixtures/poi-old');
 const has = fs.existsSync(path.join(FX, '61586.doc'));
@@ -23,7 +24,7 @@ describe('Symbol・Wingdings の文字', () => {
   });
   it('Word 6.0 / 95 の記号 (74) は Word 97 の sprmCSymbol に直す', () => {
     const u8 = new Uint8Array([74, 3, 2, 0, 0x6D]);
-    expect([...docSprms6(u8, 0, u8.length)].map(x => [x.sprm, x.p, x.len])).toEqual([[0x6A09, 2, 3]]);
+    expect(ops6(u8)).toEqual([[30, 2, 0x6D, 0]]);   // 書体 2・文字 0x6D
   });
 });
 
