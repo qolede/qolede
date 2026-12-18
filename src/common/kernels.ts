@@ -140,6 +140,12 @@ export interface KernelsExports {
   // 【追加 0.9031】EPUB の XML の読み (epub.rs。目録・目次の要素の木と、本文で探す章の文字)
   epub_tree(data: number, len: number): number;
   epub_text(data: number, len: number): number;
+  // 【追加 0.9351】写真の Exif の読み (exif.rs。呼ぶ所は common/exif-kernels.ts)
+  exif_read(data: number, len: number, kind: number): number;
+  exif_finish(data: number, len: number): number;
+  exif_raw(data: number, len: number): number;
+  exif_date(data: number, len: number): number;
+  exif_orient(data: number, len: number): number;
 }
 
 let mod: WebAssembly.Module | null = null;
