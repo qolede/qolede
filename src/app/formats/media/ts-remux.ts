@@ -15,7 +15,7 @@
 // =================================================================================================
 import type { Conversion, StreamTargetChunk } from 'mediabunny';
 import { mediabunny } from './mediabunny';   // 【変更 0.3362】使うときに読む (本体のスクリプトに束ねない)
-import ac3Gz from '../../../vendor/ac3/ac3.mjs.gz.b64.txt?pack';
+import ac3Gz from '../../../vendor/ac3/ac3.mjs.br.b64.txt?pack';
 import { bundled, bundledDataUrl, importBundled } from '../../../common/bundled-code';
 import { devLog } from '../../../common/ignore';
 import { FormatError } from '../../../common/errors';

@@ -15,7 +15,7 @@
 import { bundled, bundledDataUrl, importBundled } from '../../../common/bundled-code';
 import { OfficeCore } from '../../../office-core/index';
 import type { DocProps } from '../../../office-core/cfb';
-import docGz from '../../../vendor/docjs/docjs.mjs.gz.b64.txt?pack';
+import docGz from '../../../vendor/docjs/docjs.mjs.br.b64.txt?pack';
 import { unpackGzipBase64 } from '../../../common/base64';   // 【追加 0.1241】
 
 interface DocJsRender { html: string; css: string; layoutPages?: { width: number; height: number; html: string }[]; warnings: unknown[] }

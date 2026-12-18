@@ -15,7 +15,7 @@
 //   transpileModule で JS に直してから入れる・比べる (型を消すだけ。注釈は残る)。--extract は worker-glue.extracted.js に書き出す。
 //   worker-glue.ts の FnName (使う関数の名前) と下の SIG (cwrap で包む関数) が同じかも確かめる。
 import fs from 'node:fs';
-import zlib from 'node:zlib';
+import { decodePack, encodePack } from './pack-codec.mjs';   // 【変更 0.9472】gzip → Brotli
 import ts from 'ts5';
 
 // 埋め込みの置き場、Qolédé の部分の TypeScript、--extract の書き出し先、埋め込みの中の Worker の部品の名前
@@ -27,7 +27,7 @@ const MARK = '\n// =============================================================
 const mode = process.argv[2] || '';
 
 // 埋め込みを開いて見出しを読み、部品ごとの本文を取り出せるようにする
-const u8 = zlib.gunzipSync(Buffer.from(fs.readFileSync(PACK, 'utf8').trim(), 'base64'));
+const u8 = decodePack(fs.readFileSync(PACK, 'utf8'));
 const hl = u8.readUInt32LE(0);
 const head = JSON.parse(u8.subarray(4, 4 + hl).toString('utf8'));
 const names = Object.keys(head);
@@ -157,6 +157,6 @@ let o = 0;
 names.forEach((n, i) => { newHead[n] = { o, n: bodies[i].length }; o += bodies[i].length; });
 const h = Buffer.from(JSON.stringify(newHead), 'utf8');
 const len = Buffer.alloc(4); len.writeUInt32LE(h.length, 0);
-const gz = zlib.gzipSync(Buffer.concat([len, h, ...bodies]), { level: 9 });
-fs.writeFileSync(PACK, gz.toString('base64'));
-console.log(PACK + ' を書き直した (' + gz.length + ' バイトの gzip)');
+const b64 = encodePack(Buffer.concat([len, h, ...bodies])).trimEnd();
+fs.writeFileSync(PACK, b64);
+console.log(PACK + ' を書き直した (' + b64.length + ' 文字の Brotli + base64)');

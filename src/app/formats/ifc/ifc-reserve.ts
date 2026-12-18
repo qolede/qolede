@@ -7,16 +7,16 @@
 //   ・web-ifc の物の後ろの通し番号で、同じ置き場・同じ向きに描く (src/ios/convert)。
 // 画面の部品を読まない。
 // =================================================================================================
-import glueGz from '../../../vendor/ios/ios.glue.gz.b64.txt?pack';
-import apiGz from '../../../vendor/ios/ios.api.gz.b64.txt?pack';
-import wasmGz from '../../../vendor/ios/ios.wasm.gz.b64.txt?pack';
-import schema2x3Gz from '../../../vendor/ios/ios.schema-ifc2x3.gz.b64.txt?pack';
-import schema4Gz from '../../../vendor/ios/ios.schema-ifc4.gz.b64.txt?pack';
-import schema4x3Gz from '../../../vendor/ios/ios.schema-ifc4x3_add2.gz.b64.txt?pack';
-import mapping2x3Gz from '../../../vendor/ios/ios.mapping-ifc2x3.gz.b64.txt?pack';
-import mapping4Gz from '../../../vendor/ios/ios.mapping-ifc4.gz.b64.txt?pack';
-import mapping4x3Gz from '../../../vendor/ios/ios.mapping-ifc4x3_add2.gz.b64.txt?pack';
-import kernelGz from '../../../vendor/ios/ios.kernel-manifold.gz.b64.txt?pack';
+import glueGz from '../../../vendor/ios/ios.glue.br.b64.txt?pack';
+import apiGz from '../../../vendor/ios/ios.api.br.b64.txt?pack';
+import wasmGz from '../../../vendor/ios/ios.wasm.br.b64.txt?pack';
+import schema2x3Gz from '../../../vendor/ios/ios.schema-ifc2x3.br.b64.txt?pack';
+import schema4Gz from '../../../vendor/ios/ios.schema-ifc4.br.b64.txt?pack';
+import schema4x3Gz from '../../../vendor/ios/ios.schema-ifc4x3_add2.br.b64.txt?pack';
+import mapping2x3Gz from '../../../vendor/ios/ios.mapping-ifc2x3.br.b64.txt?pack';
+import mapping4Gz from '../../../vendor/ios/ios.mapping-ifc4.br.b64.txt?pack';
+import mapping4x3Gz from '../../../vendor/ios/ios.mapping-ifc4x3_add2.br.b64.txt?pack';
+import kernelGz from '../../../vendor/ios/ios.kernel-manifold.br.b64.txt?pack';
 import IosWorker from '../../../ios/worker.ts?worker&inline';
 import { IFC_RESERVE_FILE_BYTES } from '../../../common/limits';
 import type { IosElem } from '../../../ios/convert';

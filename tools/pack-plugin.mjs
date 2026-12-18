@@ -1,5 +1,5 @@
-// 【追加 0.1811】同梱の部品の文字 (gzip + base64 の *.b64.txt) を、本体のスクリプトの外に置く Vite の部品。
-// ソースで `import x from '…/foo.wasm.gz.b64.txt?pack'` と書くと、x は「その文字を返す関数」(() => Promise<string>) になる。
+// 【追加 0.1811】同梱の部品の文字 (Brotli + base64 の *.br.b64.txt、【変更 0.9472】0.9471 までは gzip + base64 の *.gz.b64.txt) を、本体のスクリプトの外に置く Vite の部品。
+// ソースで `import x from '…/foo.wasm.br.b64.txt?pack'` と書くと、x は「その文字を返す関数」(() => Promise<string>) になる。
 //   ・組み立て (vite build): 本体のスクリプトには名前だけを残し、文字は HTML の本体のスクリプトの直後に
 //     <script type="application/octet-stream" id="qd-pack-<名前>"> として置く。読むのは src/common/packs.ts。
 //   ・単体試験 (Vitest) と開発 (vite): 文字をそのまま JS に入れる (HTML が無いので)。
@@ -12,7 +12,7 @@ import vm from 'node:vm';
 
 // ?pack で読んだモジュールの id の頭 (\0 は Vite の決まりで、ほかの部品に触らせない印)
 const PREFIX = '\0qd-pack:';
-/** 部品の名前 (id の後ろ)。foo.wasm.gz.b64.txt → foo.wasm.gz */
+/** 部品の名前 (id の後ろ)。foo.wasm.br.b64.txt → foo.wasm.br */
 export const packName = (file) => path.basename(file).replace(/\.b64\.txt$/, '').replace(/[^A-Za-z0-9._-]/g, '_');
 
 // ?pack を読む部品と HTML に置く部品の 2 つを返す。inline なら組み立てでも文字を JS に入れる (Worker の中から読むものなど)

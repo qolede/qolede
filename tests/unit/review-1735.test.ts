@@ -41,9 +41,9 @@ describe('R1 pl_mpeg: 半画素の動きの補償で面の外を読まない', (
   });
   test('組み立てた部品が記録 (docs/wasm.txt) と合う', async () => {
     const crypto = await import('node:crypto');
-    const zlib = await import('node:zlib');
-    const b64 = fs.readFileSync(path.join(__dirname, '..', '..', 'src', 'vendor', 'mpeg1', 'mpeg1.wasm.gz.b64.txt'), 'utf8');
-    const wasm = zlib.gunzipSync(Buffer.from(b64, 'base64'));
+    const { decodePack } = await import('../../tools/pack-codec.mjs');   // 【変更 0.9472】Brotli
+    const b64 = fs.readFileSync(path.join(__dirname, '..', '..', 'src', 'vendor', 'mpeg1', 'mpeg1.wasm.br.b64.txt'), 'utf8');
+    const wasm = decodePack(b64);
     const rec = fs.readFileSync(path.join(__dirname, '..', '..', 'docs', 'wasm.txt'), 'utf8').split('\n').find(l => l.startsWith('mpeg1 '))!;
     expect(rec.split(' ')[3]).toBe(crypto.createHash('sha256').update(wasm).digest('hex'));
   });

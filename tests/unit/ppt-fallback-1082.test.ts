@@ -2,10 +2,10 @@
 // 見本は Apache POI (Apache-2.0) の試験ファイル (tests/fixtures/poi-ppt-fetch.mjs が取ってくる。無ければその試験は飛ばす)。
 import fs from 'node:fs';
 import path from 'node:path';
-import zlib from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { PptFallback, pptErrorText, slideSvgDocument } from '../../src/app/formats/office/ppt-fallback';
 import { PPTJS } from '../../src/common/lib-patches.mjs';
+import { decodePackBytes } from '../../tools/pack-codec.mjs';   // 【変更 0.9472】部品は Brotli (gzip も広げる)
 
 const FX = path.resolve(__dirname, '../fixtures/poi-ppt');
 const has = fs.existsSync(path.join(FX, '42486.ppt'));
@@ -16,7 +16,7 @@ describe('同梱の部品', () => {
     const pkg = JSON.parse(fs.readFileSync('node_modules/@file-viewer/ppt/package.json', 'utf8'));
     expect(pkg.version).toBe(PPTJS.version);
     expect(pkg.license).toBe('Apache-2.0');
-    const packed = zlib.gunzipSync(Buffer.from(fs.readFileSync('src/vendor/pptjs/pptjs.mjs.gz.b64.txt', 'utf8').replace(/\s+/g, ''), 'base64'));
+    const packed = decodePackBytes(Buffer.from(fs.readFileSync('src/vendor/pptjs/pptjs.mjs.br.b64.txt', 'utf8').replace(/\s+/g, ''), 'base64'));
     expect(packed.equals(fs.readFileSync('node_modules/@file-viewer/ppt/dist/pptjs.mjs'))).toBe(true);
     const s = packed.toString('utf8');
     expect(s).not.toMatch(/new Function\(|[^\w.$]eval\(/);

@@ -21,8 +21,8 @@ import { ignored } from '../../../common/ignore';
 import { OfficeCore } from '../../../office-core/index';
 import { metafileSvgSized as metafileSvg, metafileSvg as metafileSvgPlain, wmfExtent } from '../../../office-core/metafile';   // 【追加 0.3528】WMF・EMF の図。【変更 0.8511】metafileSvgPlain (置ける形の WMF の頭を読む)
 import type { DocProps } from '../../../office-core/cfb';
-import pptGz from '../../../vendor/pptjs/pptjs.mjs.gz.b64.txt?pack';
-import webPptGz from '../../../vendor/webppt/webppt.mjs.gz.b64.txt?pack';   // 【追加 0.8511】2 番目の予備 (@web-ppt/core)
+import pptGz from '../../../vendor/pptjs/pptjs.mjs.br.b64.txt?pack';
+import webPptGz from '../../../vendor/webppt/webppt.mjs.br.b64.txt?pack';   // 【追加 0.8511】2 番目の予備 (@web-ppt/core)
 import { unpackGzipBase64 } from '../../../common/base64';   // 【追加 0.1241】
 
 /** 部品の文書 (必要な所だけ) */
