@@ -7,8 +7,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { readCfb } from '../../src/office-core/cfb';
-import { brcWord6, docSprms6, readDoc, renderDoc } from '../../src/office-core/doc';
+import { brcWord6, docSprmReader, readDoc, renderDoc } from '../../src/office-core/doc';
 import type { OfficeUrls } from '../../src/office-core/prelude';
+const ops6 = (u8: Uint8Array) => { const v = docSprmReader(1)(u8, 0, u8.length); const out: number[][] = []; for (let i = 0; i < v.length; i += 4) out.push([...v.subarray(i, i + 4)]); return out; };   // 【変更 0.9828】指図 (種類, a, b, c)
 
 const FX = path.resolve(__dirname, '../fixtures/poi-old');
 const has = fs.existsSync(path.join(FX, 'Bug50955.doc')) && fs.existsSync(path.join(FX, 'Bug60942.doc'));
@@ -25,7 +26,7 @@ describe('小道具', () => {
   });
   it('表の行の書式 (190)・塗り (191) を Word 97 の番号に直す', () => {
     const u8 = new Uint8Array([190, 4, 0, 1, 0, 0, 191, 2, 0, 0]);
-    expect([...docSprms6(u8, 0, u8.length)].map(x => [x.sprm, x.p, x.len])).toEqual([[0xD608, 3, 3], [0xD609, 8, 2]]);
+    expect(ops6(u8)).toEqual([[53, 3, 6, 0], [55, 8, 10, 0]]);   // 範囲 3〜6・8〜10
   });
 });
 
