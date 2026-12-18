@@ -1,0 +1,258 @@
+// 【追加 0.9828】Word 97-2003 と Word 6.0 / 95 の書式の指定 (sprm) の並びを読み、値を取り出した「指図」の並びにする。
+// 0.9827 までは src/office-core/doc.ts の docSprms・docSprms6 (番号と長さ) と applyChp・applyPap・セクションの switch (値の読み) の
+// TypeScript (tests/unit/ref/doc-sprm-ts.ts に凍結) で、読み方は同じ。どの番号がどの書式か・値が何バイトのどの形かはここだけが知り、
+// JS は指図の種類ごとに書式の入れ物へ入れるだけ (書体の名前・色の表を引く・網かけの色を混ぜるのは JS)。
+//
+// 指図は 4 個の数 (種類, a, b, c) で、種類は下の OP_*。JS の側の表 (doc.ts の SOP) と同じ番号にする。
+// 範囲の終わりはファイルの長さで抑える (0.9827 までは抑えず、壊れたファイルでは外の「無い」値を読んでいた)。
+//
+// 出力: OUT_F64 = [指図の数, 指図 × 4 ...]。戻り値: 0。
+use crate::bytes;
+
+// ---- 文字の書式 ----
+const OP_B: f64 = 1.0;        // 太字 (a = 切り替えの値: 0 切・1 入・0x80 スタイルのまま・ほかは逆)
+const OP_I: f64 = 2.0;        // 斜体
+const OP_STRIKE: f64 = 3.0;   // 取り消し線
+const OP_VANISH: f64 = 4.0;   // 隠し文字
+const OP_DEL: f64 = 5.0;      // 変更履歴の削除
+const OP_DSTRIKE: f64 = 6.0;  // 二重取り消し線
+const OP_U: f64 = 10.0;       // 下線の種類
+const OP_SZ: f64 = 11.0;      // 大きさ (半ポイント)
+const OP_ICO: f64 = 12.0;     // 色 (16 色の表の番号)
+const OP_CV: f64 = 13.0;      // 色 (a = r・b = g・c = b、自動は a = -1)
+const OP_VA: f64 = 14.0;      // 上付き・下付き
+const OP_HL: f64 = 15.0;      // 蛍光ペン (16 色の表の番号)
+const OP_SPEC: f64 = 16.0;    // 特別な文字
+const OP_PIC: f64 = 17.0;     // 図の位置
+const OP_FA: f64 = 18.0;      // 欧文の書体の番号
+const OP_FE: f64 = 19.0;      // 和文の書体の番号
+const OP_FO: f64 = 20.0;      // その他の書体の番号 (箇条書きの印の書体だけで使う)
+const OP_ISTDC: f64 = 21.0;   // 文字スタイル
+const OP_KCD: f64 = 22.0;     // 傍点
+const OP_SCALE: f64 = 23.0;   // 文字の幅の倍率
+const OP_SPC: f64 = 24.0;     // 文字の間隔
+const OP_CBRC: f64 = 25.0;    // 囲み線 (a = 太さ・b = 種類・c = 色 r | g << 8 | b << 16、自動は -1)
+const OP_CBRC80: f64 = 26.0;  // 囲み線 (a = 太さ・b = 種類・c = 16 色の表の番号)
+const OP_CSHD: f64 = 27.0;    // 網かけ (a = 前景の COLORREF・b = 背景・c = 模様)
+const OP_CSHD80: f64 = 28.0;  // 網かけ (Word 97 より前の形 2 バイト)
+const OP_FE_LAYOUT: f64 = 29.0;   // 組文字・割注・括弧 (2 バイト)
+const OP_SYM: f64 = 30.0;     // 記号 (a = 書体の番号・b = 文字)
+// ---- 段落の書式 ----
+const OP_JC: f64 = 40.0;
+const OP_IND_L: f64 = 41.0;
+const OP_IND_R: f64 = 42.0;
+const OP_IND_F: f64 = 43.0;
+const OP_SP_B: f64 = 44.0;
+const OP_SP_A: f64 = 45.0;
+const OP_LINE: f64 = 46.0;    // 行間 (a = 値・b = 倍数か 1/0)
+const OP_IN_TABLE: f64 = 47.0;
+const OP_TTP: f64 = 48.0;
+const OP_ITAP: f64 = 49.0;
+const OP_INNER_CELL: f64 = 50.0;
+const OP_INNER_TTP: f64 = 51.0;
+const OP_PBB: f64 = 52.0;
+const OP_TDEF: f64 = 53.0;    // 表の行の書式 (a〜b はバイトの範囲。中を読むのは今は JS の readTap)
+const OP_ROW_H: f64 = 54.0;
+const OP_SHD80: f64 = 55.0;   // 範囲
+const OP_SHD: f64 = 56.0;     // 範囲
+const OP_TBRC: f64 = 57.0;    // 範囲
+const OP_TBRC80: f64 = 58.0;  // 範囲
+const OP_TSETBRC: f64 = 59.0; // 範囲と罫線の大きさ (c = 8 か 4)
+const OP_TJC: f64 = 61.0;
+const OP_ILFO: f64 = 62.0;
+const OP_ILVL: f64 = 63.0;
+// ---- セクション ----
+const OP_PG_W: f64 = 80.0;
+const OP_PG_H: f64 = 81.0;
+const OP_M_L: f64 = 82.0;
+const OP_M_R: f64 = 83.0;
+const OP_M_T: f64 = 84.0;     // 絶対値にしてある
+const OP_M_B: f64 = 85.0;     // 絶対値にしてある
+const OP_COLS: f64 = 86.0;    // 段の数 (足した後)
+const OP_PITCH: f64 = 87.0;
+const OP_CLM: f64 = 88.0;
+const OP_VERTICAL: f64 = 89.0;    // 縦書き 1/0
+const OP_TITLE_PG: f64 = 90.0;    // 1/0
+const OP_HDR_TOP: f64 = 91.0;
+const OP_FTR_BOTTOM: f64 = 92.0;
+const OP_IHDT6: f64 = 93.0;   // Word 6.0 / 95 のセクションのヘッダー・フッターの印
+
+const MODE_W6: u32 = 1;
+const MODE_CJK95: u32 = 2;
+
+/// Word 6.0 / 95 の番号 → (長さ。-1 は次の 1 バイトが長さ、-2 は次の 2 バイト, 同じ意味の Word 97 の番号。0 は読まない)。
+/// 番号と長さは Word 6.0 / 95 のファイル形式の資料による。表に無い番号に出会ったら、そこで読むのをやめる
+fn w6_entry(n: u8, cjk: bool) -> Option<(i32, u16)> {
+    if cjk {
+        match n { 111 => return Some((2, 0x4A4F)), 112 => return Some((2, 0x4A50)), 113..=116 => return Some((2, 0)), _ => {} }
+    }
+    Some(match n {
+        2 => (2, 0), 3 => (-1, 0), 4 => (1, 0), 5 => (1, 0x2403), 6 | 7 | 8 => (1, 0), 9 => (1, 0x2407), 10 | 11 => (1, 0), 12 => (-1, 0),
+        13 | 14 => (1, 0), 15 => (-1, 0), 16 => (2, 0x840E), 17 => (2, 0x840F), 18 => (2, 0), 19 => (2, 0x8411), 20 => (4, 0x6412), 21 => (2, 0xA413),
+        22 => (2, 0xA414), 23 => (-1, 0), 24 => (1, 0x2416), 25 => (1, 0x2417), 26 | 27 | 28 => (2, 0), 29 => (1, 0), 30..=36 => (2, 0),
+        37 => (1, 0), 38..=43 => (2, 0), 44 => (1, 0), 45..=49 => (2, 0), 50 | 51 => (1, 0), 52 => (-1, 0),
+        65 => (1, 0x0800), 66 | 67 => (1, 0), 68 => (-1, 0x6A03), 69 => (2, 0), 70 => (4, 0), 71 => (1, 0), 72 => (2, 0), 73 => (3, 0), 74 => (-1, 0x6A09), 75 => (1, 0),
+        80 => (2, 0x4A30), 81 | 82 => (-1, 0), 83 => (0, 0), 85 => (1, 0x0835), 86 => (1, 0x0836), 87 => (1, 0x0837), 88..=91 => (1, 0),
+        92 => (1, 0x083C), 93 => (2, 0x4A4F), 94 => (1, 0x2A3E), 95 => (3, 0), 96 | 97 => (2, 0), 98 => (1, 0x2A42),
+        99 => (2, 0x4A43), 100 => (1, 0), 101 => (2, 0), 102 => (1, 0), 103 => (-1, 0), 104 => (1, 0x2A48), 105 | 106 => (-1, 0), 107 => (2, 0),
+        108 => (-1, 0), 109 | 110 => (2, 0), 117 => (1, 0x0855), 118 | 119 => (1, 0), 120 => (12, 0), 121..=124 => (2, 0),
+        131 | 132 => (1, 0), 133 => (-1, 0), 136 | 137 => (3, 0), 138 | 139 => (1, 0), 140 | 141 => (2, 0),
+        142 => (1, 0), 143 => (1, 0x300A), 144 => (2, 0x500B), 145 => (2, 0), 146 | 147 => (1, 0), 148 | 149 => (2, 0), 150 | 151 => (1, 0),
+        152 => (1, 0), 153 => (1, 0x3014), 154 | 155 => (2, 0), 156 => (2, 0xB017), 157 => (2, 0xB018), 158 | 159 => (1, 0), 160 | 161 => (2, 0),
+        162 => (1, 0), 164 => (2, 0xB01F), 165 => (2, 0xB020), 166 => (2, 0xB021), 167 => (2, 0xB022), 168 => (2, 0x9023), 169 => (2, 0x9024), 170 => (2, 0),
+        171 => (2, 0), 182 | 183 | 184 => (2, 0), 185 | 186 => (1, 0), 187 => (12, 0), 188 => (-2, 0), 189 => (2, 0x9407), 190 => (-2, 0xD608),
+        191 => (-1, 0xD609), 192 => (4, 0), 193 => (5, 0), 194 => (4, 0), 195 => (2, 0), 196 => (4, 0), 197 | 198 => (2, 0), 199 => (5, 0), 200 => (4, 0),
+        _ => return None,
+    })
+}
+
+/// 書式の指定 1 つ (Word 97 の番号・値の位置・値の長さ) を並べる
+fn sprms(b: &[u8], mut p: usize, end: usize, mode: u32, out: &mut Vec<(u16, usize, usize)>) {
+    let end = end.min(b.len());
+    if mode & MODE_W6 == 0 {
+        while p + 2 <= end {
+            let sprm = u16::from_le_bytes([b[p], b[p + 1]]);
+            p += 2;
+            let len: i64 = match sprm >> 13 {
+                0 | 1 => 1,
+                2 | 4 | 5 => 2,
+                3 => 4,
+                7 => 3,
+                _ => {
+                    if sprm == 0xD608 || sprm == 0xD606 {
+                        if p + 2 > end { return; }
+                        let l = u16::from_le_bytes([b[p], b[p + 1]]) as i64 - 1;
+                        p += 2;
+                        l
+                    } else {
+                        if p >= end { return; }
+                        let l = b[p] as i64;
+                        p += 1;
+                        l
+                    }
+                }
+            };
+            if len < 0 || p + len as usize > end { return; }
+            out.push((sprm, p, len as usize));
+            p += len as usize;
+        }
+    } else {
+        let cjk = mode & MODE_CJK95 != 0;
+        while p < end {
+            let Some((l0, w97)) = w6_entry(b[p], cjk) else { return };
+            p += 1;
+            let len: i64 = match l0 {
+                -1 => { if p >= end { return; } let l = b[p] as i64; p += 1; l }
+                -2 => { if p + 2 > end { return; } let l = u16::from_le_bytes([b[p], b[p + 1]]) as i64 - 1; p += 2; l }
+                n => n as i64,
+            };
+            if len < 0 || p + len as usize > end { return; }
+            let len = len as usize;
+            if w97 == 0x6A03 { if len >= 4 { out.push((w97, p, 4)); } }   // 図の位置 (Word 6 は長さの付いた形)
+            else if w97 != 0 {
+                out.push((w97, p, len));
+                if w97 == 0x4A4F && !cjk { out.push((0x4A50, p, len)); }   // 欧文の Word 6.0 / 95 は書体 1 つ (CJK は 112 が和文)
+            }
+            p += len;
+        }
+    }
+}
+
+/// 書式の指定の並び (ptr〜ptr+len。JS はファイルの s〜e だけを写して渡す) を指図にする (mode: 1 = Word 6.0 / 95、2 を足すと
+/// 日本語などの Word 95)。指図の中のバイトの範囲はファイルの位置 (base = 写した所の頭の位置を足す) で返す
+#[no_mangle]
+pub unsafe extern "C" fn doc_sprm_ops(ptr: *const u8, len: usize, mode: u32, base: f64) -> i32 {
+    let b = bytes(ptr, len);
+    let mut list = Vec::new();
+    sprms(b, 0, len, mode, &mut list);
+    let out = &mut *std::ptr::addr_of_mut!(crate::OUT_F64);
+    out.clear();
+    out.push(0.0);
+    // 値はすべて範囲の中 (長さを確かめた後) にある。範囲の外になりうるものは長さを確かめてから読む
+    let u8v = |o: usize| b[o] as f64;
+    let u16v = |o: usize| u16::from_le_bytes([b[o], b[o + 1]]) as f64;
+    let i16v = |o: usize| i16::from_le_bytes([b[o], b[o + 1]]) as f64;
+    let u32v = |o: usize| u32::from_le_bytes([b[o], b[o + 1], b[o + 2], b[o + 3]]) as f64;
+    let i32v = |o: usize| i32::from_le_bytes([b[o], b[o + 1], b[o + 2], b[o + 3]]) as f64;
+    let rgb = |o: usize| if b[o + 3] == 0xFF { -1.0 } else { (b[o] as u32 | (b[o + 1] as u32) << 8 | (b[o + 2] as u32) << 16) as f64 };
+    let w6 = mode & MODE_W6 != 0;
+    let mut n = 0usize;
+    for (sprm, o, l) in list {
+        let op: [f64; 4] = match sprm {
+            // 文字
+            0x0835 => [OP_B, u8v(o), 0.0, 0.0],
+            0x0836 => [OP_I, u8v(o), 0.0, 0.0],
+            0x0837 => [OP_STRIKE, u8v(o), 0.0, 0.0],
+            0x083C => [OP_VANISH, u8v(o), 0.0, 0.0],
+            0x0800 => [OP_DEL, u8v(o), 0.0, 0.0],
+            0x2A53 => [OP_DSTRIKE, u8v(o), 0.0, 0.0],
+            0x2A3E => [OP_U, u8v(o), 0.0, 0.0],
+            0x4A43 => [OP_SZ, u16v(o), 0.0, 0.0],
+            0x2A42 => [OP_ICO, u8v(o), 0.0, 0.0],
+            0x6870 => if b[o + 3] == 0xFF { [OP_CV, -1.0, 0.0, 0.0] } else { [OP_CV, u8v(o), u8v(o + 1), u8v(o + 2)] },
+            0x2A48 => [OP_VA, u8v(o), 0.0, 0.0],
+            0x2A0C => [OP_HL, u8v(o), 0.0, 0.0],
+            0x0855 => [OP_SPEC, u8v(o), 0.0, 0.0],
+            0x6A03 => [OP_PIC, u32v(o), 0.0, 0.0],
+            0x4A4F => [OP_FA, u16v(o), 0.0, 0.0],
+            0x4A50 => [OP_FE, u16v(o), 0.0, 0.0],
+            0x4A51 => [OP_FO, u16v(o), 0.0, 0.0],
+            0x4A30 => [OP_ISTDC, u16v(o), 0.0, 0.0],
+            0x2A34 => [OP_KCD, u8v(o), 0.0, 0.0],
+            0x4852 => [OP_SCALE, u16v(o), 0.0, 0.0],
+            0x8840 => [OP_SPC, i16v(o), 0.0, 0.0],
+            0xCA72 => if l >= 8 { [OP_CBRC, u8v(o + 4), u8v(o + 5), rgb(o)] } else { continue },
+            0x6865 => [OP_CBRC80, u8v(o), u8v(o + 1), u8v(o + 2)],
+            0xCA71 => if l >= 10 { [OP_CSHD, u32v(o), u32v(o + 4), u16v(o + 8)] } else { continue },
+            0x4866 => [OP_CSHD80, u16v(o), 0.0, 0.0],
+            0xCA78 => if l >= 2 { [OP_FE_LAYOUT, u16v(o), 0.0, 0.0] } else { continue },
+            0x6A09 => if l >= 3 { [OP_SYM, u16v(o), if l >= 4 { u16v(o + 2) } else { u8v(o + 2) }, 0.0] } else { continue },
+            // 段落
+            0x2403 | 0x2461 => [OP_JC, u8v(o), 0.0, 0.0],
+            0x840F | 0x845E => [OP_IND_L, i16v(o), 0.0, 0.0],
+            0x840E | 0x845D => [OP_IND_R, i16v(o), 0.0, 0.0],
+            0x8411 | 0x8460 => [OP_IND_F, i16v(o), 0.0, 0.0],
+            0xA413 => [OP_SP_B, u16v(o), 0.0, 0.0],
+            0xA414 => [OP_SP_A, u16v(o), 0.0, 0.0],
+            0x6412 => [OP_LINE, i16v(o), (u16v(o + 2) == 1.0) as u8 as f64, 0.0],
+            0x2416 => [OP_IN_TABLE, u8v(o), 0.0, 0.0],
+            0x2417 => [OP_TTP, u8v(o), 0.0, 0.0],
+            0x6649 => [OP_ITAP, i32v(o), 0.0, 0.0],
+            0x244B => [OP_INNER_CELL, u8v(o), 0.0, 0.0],
+            0x244C => [OP_INNER_TTP, u8v(o), 0.0, 0.0],
+            0x2407 => [OP_PBB, u8v(o), 0.0, 0.0],
+            0xD608 => [OP_TDEF, base + o as f64, base + (o + l) as f64, 0.0],
+            0x9407 => [OP_ROW_H, i16v(o), 0.0, 0.0],
+            0xD609 => [OP_SHD80, base + o as f64, base + (o + l) as f64, 0.0],
+            0xD612 => [OP_SHD, base + o as f64, base + (o + l) as f64, 0.0],
+            0xD613 => [OP_TBRC, base + o as f64, base + (o + l) as f64, 0.0],
+            0xD605 => [OP_TBRC80, base + o as f64, base + (o + l) as f64, 0.0],
+            0xD62F => [OP_TSETBRC, base + o as f64, base + (o + l) as f64, 8.0],
+            0xD620 => [OP_TSETBRC, base + o as f64, base + (o + l) as f64, 4.0],
+            0x5400 | 0x548A => [OP_TJC, u16v(o), 0.0, 0.0],
+            0x460B => [OP_ILFO, i16v(o), 0.0, 0.0],
+            0x260A => [OP_ILVL, u8v(o), 0.0, 0.0],
+            // セクション
+            0xB01F => [OP_PG_W, u16v(o), 0.0, 0.0],
+            0xB020 => [OP_PG_H, u16v(o), 0.0, 0.0],
+            0xB021 => [OP_M_L, u16v(o), 0.0, 0.0],
+            0xB022 => [OP_M_R, u16v(o), 0.0, 0.0],
+            0x9023 => [OP_M_T, i16v(o).abs(), 0.0, 0.0],
+            0x9024 => [OP_M_B, i16v(o).abs(), 0.0, 0.0],
+            0x500B => [OP_COLS, u16v(o) + 1.0, 0.0, 0.0],
+            0x9031 => [OP_PITCH, i16v(o), 0.0, 0.0],
+            0x5032 => [OP_CLM, u16v(o), 0.0, 0.0],
+            // 1・3・5 は行の中を上から下へ、次の行は左へ ([MS-DOC] sprmSTextFlow・[MS-ODRAW] MSOTXFL)
+            0x5033 => { let f = u16v(o); [OP_VERTICAL, (f == 1.0 || f == 3.0 || f == 5.0) as u8 as f64, 0.0, 0.0] }
+            0x300A => [OP_TITLE_PG, (b[o] != 0) as u8 as f64, 0.0, 0.0],
+            0xB017 => [OP_HDR_TOP, u16v(o), 0.0, 0.0],
+            0xB018 => [OP_FTR_BOTTOM, u16v(o), 0.0, 0.0],
+            0x3014 => if w6 { [OP_IHDT6, u8v(o), 0.0, 0.0] } else { continue },
+            _ => continue,
+        };
+        out.extend_from_slice(&op);
+        n += 1;
+    }
+    out[0] = n as f64;
+    0
+}
