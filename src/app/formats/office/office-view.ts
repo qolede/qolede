@@ -1,4 +1,4 @@
-import { errMessage, errName, errorDetail, errorKind, failText } from '../../../common/errors';   // 【追加 0.846】【変更 0.1971】errorDetail 【変更 0.3861】errorKind
+import { FormatError, errMessage, errName, errorDetail, errorKind, failText } from '../../../common/errors';   // 【追加 0.846】【変更 0.1971】errorDetail 【変更 0.3861】errorKind   // 【変更 0.8781】FormatError
 import { devLog, ignored } from '../../../common/ignore';   // 【追加 0.562】
 import { DOCX_LIB_MAIN_BYTES, OFFICE_PART_BYTES } from '../../../common/limits';   // 【変更 0.516】上限は台帳から 【変更 0.3861】OFFICE_PART_BYTES
 import { ZipReader } from '../../../common/zip';   // 【追加 0.3861】
@@ -312,7 +312,7 @@ const OfficeView_ = {
         if (libKind === 'pptx' && !legacy && !odf) {   // 【変更 0.1115】odp は内蔵の読み取りがあるので戻る
           // 【追加 0.3861】ライブラリが種類の分からない文 (英語) で断ったときは、ZIP の中身の CRC を確かめ、壊れていればそれを伝える。
           //   0.3851 までは中身の壊れた pptx が「ビューワの不具合かもしれません (Image effect preparation or evaluation failed)」と出た (59 回目のレビュー)
-          const broken = !missing && errorKind(e) === 'internal' ? await zipBrokenError(buf) : null;
+          const broken = !missing && errorKind(e) === 'internal' ? (await zipBrokenError(buf)) || libFormatError(e) : null;   // 【変更 0.8781】libFormatError
           if (stale()) return;
           if (!missing && await retryBroken(broken || e)) return;   // 【追加 0.8471】
           OfficeView.fail(new OfficeCore.OfficeError(missing
@@ -327,7 +327,7 @@ const OfficeView_ = {
           : (errName(e) === 'LibTimeout' || errName(e) === 'LibTooBig') ? '表示用ライブラリでは時間がかかるため、簡易表示で表示しています。'   // 【追加 0.394】
           : missing ? '表示用ライブラリを読み込めなかったため、簡易表示で表示しています。'   // 【変更 0.279】
           : legacy ? OfficeView.LEGACY_CORE_NOTE
-          : '表示用ライブラリで開けなかったため、簡易表示で表示しています (' + (errMessage(e) ? errorDetail(e, 80) : '') + ')。';
+          : '表示用ライブラリで開けなかったため、簡易表示で表示しています (' + (libFormatError(e)?.message || (errMessage(e) ? errorDetail(e, 80) : '')) + ')。';   // 【変更 0.8781】作りの断りは日本語で
       }
     }
     await OfficeView.openCore(fileData, flatOdf || buf, note, stale, flatOdf ? '' : flat, retryBroken);   // 【変更 0.3381】1 つの XML の OpenDocument は元のまま内蔵の読み取りへ。【変更 0.8471】retryBroken
@@ -765,6 +765,18 @@ export const JtdSheetSource = {
 };
 /** 【追加 0.3861】ZIP の書庫の中身を全部展開して CRC を確かめ、壊れていればその FormatError を返す (壊れていない・確かめられないときは null)。
  *  暗号化したもの・OFFICE_PART_BYTES を超えるものは見ない。表示用ライブラリが断った後にだけ呼ぶ */
+/** 【追加 0.8781】表示用ライブラリが文書の作りを断った英語の文 (部品の一覧 [Content_Types].xml が無い・本文の部品が無い・ZIP の見出しの食い違い) を、
+ *  壊れたファイルの知らせ (FormatError) にする。0.8771 までは部品の一覧の名前の壊れた pptx が
+ *  「ビューワの不具合かもしれません (This file is not an Office Open XML document: the ZIP archive is not an OPC package (missing [Content_Types].xml))」と出た */
+export function libFormatError(e: unknown): Error | null {
+  const m = String(errMessage(e) || '');
+  if (/missing \[Content_Types\]\.xml|not an OPC package/i.test(m)) return new FormatError('部品の一覧 ([Content_Types].xml) がありません', { cause: e });
+  if (/has no main document part/i.test(m)) return new FormatError('本文の部品がありません', { cause: e });
+  if (/not a readable ZIP package/i.test(m)) return new FormatError('ZIP の中の部品を読めません (名前や見出しが壊れています)', { cause: e });
+  if (/header inconsistency detected/i.test(m)) return new FormatError('ZIP の見出しが食い違っています', { cause: e });
+  if (/not an Office Open XML document|not an OOXML \(ZIP\) document/i.test(m)) return new FormatError('Office Open XML の文書の作りになっていません', { cause: e });
+  return null;
+}
 export async function zipBrokenError(buf: ArrayBuffer): Promise<Error | null> {
   try {
     for (const en of ZipReader.listEntries(buf)) if (!en.encrypted && en.uSize <= OFFICE_PART_BYTES) await ZipReader.extract(buf, en, 0, OFFICE_PART_BYTES);
