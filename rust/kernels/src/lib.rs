@@ -72,6 +72,7 @@ mod mpp;    // 【追加 0.9825】MS Project の計画 (.mpp) の作業・リソ
 mod doc;    // 【追加 0.9826】Word 97-2003・6.0/95 の本文の並び (ピース表) と書式の表 (FKP)
 mod xls_book;   // 【追加 0.9827】Excel 97-2003・5.0/95 のブックの全体部 (書体・書式・共有文字列・シートの一覧)
 mod doc_sprm;   // 【追加 0.9828】Word の書式の指定 (sprm) を値を取り出した指図に
+mod doc_tables;   // 【追加 0.9830】Word の書体・スタイル・箇条書きの表
 
 pub(crate) static mut RESULT: Vec<u8> = Vec::new();   // 計算の結果を JS に渡す置き場。result_ptr・result_len で読み、result_clear で放す (呼ぶのは 1 つずつなので 1 つで足りる)
 pub(crate) static mut CONSUMED: usize = 0;   // 展開で使った入力のバイト数 (inflate_raw などが置き、consumed() で読む)
