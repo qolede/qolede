@@ -1665,16 +1665,18 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
    * 仕切り線が無ければ決まった升目に分ける。
    */
   static createPageLayouts(entities: CadEntity[], paperW: number, paperH: number) {
+    // 【変更 0.9521】図形の範囲は 1 度だけ求めて並びに持ち、用紙ごとの振り分けで使い回す。0.9511 までは升目・仕切りごとに
+    //   図形の bounds() を作り直し、決まった升目 (最大 400) では 図形の数 × 升目の数 だけ範囲を作っていた
+    const bb = JwwReader.boxes(entities);
     let minX = Infinity,
       maxX = -Infinity,
       minY = Infinity,
       maxY = -Infinity;
-    for (const e of entities) {
-      const b = e.bounds();
-      if (b.minX < minX) minX = b.minX;
-      if (b.maxX > maxX) maxX = b.maxX;
-      if (b.minY < minY) minY = b.minY;
-      if (b.maxY > maxY) maxY = b.maxY;
+    for (let k = 0; k < bb.length; k += 4) {
+      if (bb[k] < minX) minX = bb[k];
+      if (bb[k + 2] > maxX) maxX = bb[k + 2];
+      if (bb[k + 1] < minY) minY = bb[k + 1];
+      if (bb[k + 3] > maxY) maxY = bb[k + 3];
     }
     // 中身が 1 枚の用紙に収まれば、中央に置いた 1 枚のレイアウトを返す
     if (maxX - minX <= paperW * 1.1 && maxY - minY <= paperH * 1.1) {
@@ -1684,9 +1686,18 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
       return [new PaperLayout(entities, fb, fb, [], paperW, paperH, 0)];
     }
     const sep = JwwReader.detectPageSeparators(entities, paperW);
-    const lays = sep ? JwwReader.createPagesFromSeparators(entities, paperW, paperH, sep)
-      : JwwReader.createPagesWithFixedGrid(entities, paperW, paperH, minX, maxX, minY, maxY);
-    return JwwReader.assignLeftovers(entities, lays);
+    const lays = sep ? JwwReader.createPagesFromSeparators(entities, paperW, paperH, sep, bb)
+      : JwwReader.createPagesWithFixedGrid(entities, paperW, paperH, minX, maxX, minY, maxY, bb);
+    return JwwReader.assignLeftovers(entities, lays, bb);
+  }
+  /** 【追加 0.9521】図形ごとの範囲 [minX, minY, maxX, maxY] を並べたもの (図形の順) */
+  static boxes(entities: CadEntity[]) {
+    const bb = new Float64Array(entities.length * 4);
+    for (let i = 0; i < entities.length; i++) {
+      const b = entities[i].bounds();
+      bb[i * 4] = b.minX; bb[i * 4 + 1] = b.minY; bb[i * 4 + 2] = b.maxX; bb[i * 4 + 3] = b.maxY;
+    }
+    return bb;
   }
   // -------------------------------------------------------------------------------------------------
   /**
@@ -1694,17 +1705,17 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
    * 0.7430 までは用紙を作ると残りの図形を捨てていた (仕切りの外・升目の 1 割に届かない所の図形が描かれなかった。
    * OSS の見本で 9 万 4 千個のうち 8 万個、Jw_cad 付属の見本でも 2 個)。用紙ごとの並びは元の順 (描く順) のまま
    */
-  static assignLeftovers(entities: CadEntity[], lays: PaperLayout[]) {
+  static assignLeftovers(entities: CadEntity[], lays: PaperLayout[], bb = JwwReader.boxes(entities)) {
     if (!lays.length) return lays;
     const used = new Set<CadEntity>();
     for (const l of lays) for (const e of l.entitiesArr) used.add(e);
     if (used.size === entities.length) return lays;
     const extra: CadEntity[][] = lays.map(() => []);
-    for (const e of entities) {
+    for (let n = 0; n < entities.length; n++) {
+      const e = entities[n];
       if (used.has(e)) continue;
-      const b = e.bounds(),
-        cx = (b.minX + b.maxX) / 2,
-        cy = (b.minY + b.maxY) / 2;
+      const cx = (bb[n * 4] + bb[n * 4 + 2]) / 2,
+        cy = (bb[n * 4 + 1] + bb[n * 4 + 3]) / 2;
       let best = 0,
         bestD = Infinity;
       for (let i = 0; i < lays.length; i++) {
@@ -1788,11 +1799,11 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     };
   }
   // -------------------------------------------------------------------------------------------------
-  static createPagesFromSeparators(entities: CadEntity[], paperW: number, paperH: number, sep: NonNullable<ReturnType<typeof JwwReader.detectPageSeparators>>) {
+  static createPagesFromSeparators(entities: CadEntity[], paperW: number, paperH: number, sep: NonNullable<ReturnType<typeof JwwReader.detectPageSeparators>>, bb = JwwReader.boxes(entities)) {
     // 【追加 0.7431】用紙が縦にも並ぶ (横の枠線が用紙の高さおきにある) ときは、行ごとに分ける。
     // 0.7430 までは真ん中の 1 行だけを用紙にし、ほかの行の図形を捨てていた
     const rows = JwwReader.detectRowSeparators(entities, paperW, paperH);
-    if (rows) return JwwReader.createPagesFromGrid(entities, paperW, paperH, sep.splits, rows);
+    if (rows) return JwwReader.createPagesFromGrid(entities, paperW, paperH, sep.splits, rows, bb);
     const cy = (sep.fMinY + sep.fMaxY) / 2,
       yMin = cy - paperH / 2,
       yMax = cy + paperH / 2;
@@ -1801,10 +1812,9 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
       const sC = (sep.splits[i] + sep.splits[i + 1]) / 2;
       const xMin = sC - paperW / 2,
         xMax = sC + paperW / 2;
-      const pEnts = entities.filter(e => {
-        const b = e.bounds(),
-          ecx = (b.minX + b.maxX) / 2;
-        return ecx >= sep.splits[i] && ecx <= sep.splits[i + 1] && b.maxY >= yMin && b.minY <= yMax;
+      const pEnts = entities.filter((_e, n) => {
+        const ecx = (bb[n * 4] + bb[n * 4 + 2]) / 2;
+        return ecx >= sep.splits[i] && ecx <= sep.splits[i + 1] && bb[n * 4 + 3] >= yMin && bb[n * 4 + 1] <= yMax;
       });
       if (pEnts.length) lays.push(new PaperLayout(pEnts, new Bounds2D(xMin, yMin, xMax, yMax), new Bounds2D(xMin, yMin, xMax, yMax), [], paperW, paperH, 0));
     }
@@ -1855,21 +1865,21 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
   /**
    * 【追加 0.7431】縦と横の仕切りで分けた升目ごとに用紙を作る (上の行から、左から)。図形は中心の入る升目へ
    */
-  static createPagesFromGrid(entities: CadEntity[], paperW: number, paperH: number, xs: number[], ys: number[]) {
+  static createPagesFromGrid(entities: CadEntity[], paperW: number, paperH: number, xs: number[], ys: number[], bb = JwwReader.boxes(entities)) {
     const nx = xs.length - 1,
       ny = ys.length - 1;
     const cells: CadEntity[][] = Array.from({ length: nx * ny }, () => []);
+    const at: number[][] = Array.from({ length: nx * ny }, () => []);   // 【追加 0.9521】升目の図形の番号 (範囲の並びを引く)
     const find = (v: number, s: number[]) => {
       if (!(v >= s[0] && v <= s[s.length - 1])) return -1;
       let k = 0;
       while (k < s.length - 2 && v > s[k + 1]) k++;
       return k;
     };
-    for (const e of entities) {
-      const b = e.bounds(),
-        i = find((b.minX + b.maxX) / 2, xs),
-        j = find((b.minY + b.maxY) / 2, ys);
-      if (i >= 0 && j >= 0) cells[j * nx + i].push(e);
+    for (let n = 0; n < entities.length; n++) {
+      const i = find((bb[n * 4] + bb[n * 4 + 2]) / 2, xs),
+        j = find((bb[n * 4 + 1] + bb[n * 4 + 3]) / 2, ys);
+      if (i >= 0 && j >= 0) { cells[j * nx + i].push(entities[n]); at[j * nx + i].push(n); }
     }
     // 用紙は升目の中の図形の範囲 (升目で切った所) の中央に置く。範囲が用紙の 1 割に届かない升目は用紙にしない
     // (はみ出した線の端だけの升目。その図形は後で近い用紙に足す)
@@ -1879,10 +1889,9 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
         const pEnts = cells[j * nx + i];
         if (!pEnts.length) continue;
         let x1 = Infinity, x2 = -Infinity, y1 = Infinity, y2 = -Infinity;
-        for (const e of pEnts) {
-          const b = e.bounds();
-          x1 = Math.min(x1, Math.max(b.minX, xs[i])); x2 = Math.max(x2, Math.min(b.maxX, xs[i + 1]));
-          y1 = Math.min(y1, Math.max(b.minY, ys[j])); y2 = Math.max(y2, Math.min(b.maxY, ys[j + 1]));
+        for (const n of at[j * nx + i]) {
+          x1 = Math.min(x1, Math.max(bb[n * 4], xs[i])); x2 = Math.max(x2, Math.min(bb[n * 4 + 2], xs[i + 1]));
+          y1 = Math.min(y1, Math.max(bb[n * 4 + 1], ys[j])); y2 = Math.max(y2, Math.min(bb[n * 4 + 3], ys[j + 1]));
         }
         if (!((x2 - x1) * (y2 - y1) >= paperW * paperH * 0.10)) continue;
         const cx = (x1 + x2) / 2,
@@ -1897,7 +1906,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
   /**
    * 予備: 決まった升目に用紙を並べ、中身が十分に入った升目だけ使う
    */
-  static createPagesWithFixedGrid(entities: CadEntity[], paperW: number, paperH: number, minX: number, maxX: number, minY: number, maxY: number) {
+  static createPagesWithFixedGrid(entities: CadEntity[], paperW: number, paperH: number, minX: number, maxX: number, minY: number, maxY: number, bb = JwwReader.boxes(entities)) {
     const iMin = Math.floor((minX + paperW / 2) / paperW),
       iMax = Math.floor((maxX + paperW / 2 - 0.001) / paperW);
     const jMin = Math.floor((minY + paperH / 2) / paperH),
@@ -1914,21 +1923,20 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
           pMinY = j * paperH - paperH / 2,
           pMaxX = pMinX + paperW,
           pMaxY = pMinY + paperH;
-        const pEnts = entities.filter(e => {
-          const b = e.bounds();
-          return b.maxX >= pMinX && b.minX <= pMaxX && b.maxY >= pMinY && b.minY <= pMaxY;
-        });
+        const pEnts: CadEntity[] = [], pAt: number[] = [];
+        for (let n = 0; n < entities.length; n++) {
+          if (bb[n * 4 + 2] >= pMinX && bb[n * 4] <= pMaxX && bb[n * 4 + 3] >= pMinY && bb[n * 4 + 1] <= pMaxY) { pEnts.push(entities[n]); pAt.push(n); }
+        }
         if (pEnts.length) {
           let emx = Infinity,
             eMx = -Infinity,
             emy = Infinity,
             eMy = -Infinity;
-          for (const e of pEnts) {
-            const b = e.bounds(),
-              cx1 = Math.max(b.minX, pMinX),
-              cy1 = Math.max(b.minY, pMinY),
-              cx2 = Math.min(b.maxX, pMaxX),
-              cy2 = Math.min(b.maxY, pMaxY);
+          for (const n of pAt) {
+            const cx1 = Math.max(bb[n * 4], pMinX),
+              cy1 = Math.max(bb[n * 4 + 1], pMinY),
+              cx2 = Math.min(bb[n * 4 + 2], pMaxX),
+              cy2 = Math.min(bb[n * 4 + 3], pMaxY);
             if (cx1 <= cx2 && cy1 <= cy2) {
               if (cx1 < emx) emx = cx1;
               if (cx2 > eMx) eMx = cx2;
