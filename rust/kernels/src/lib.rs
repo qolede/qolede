@@ -54,6 +54,7 @@ mod jsutil;   // 【追加 0.9741】JS と同じ結果を出す道具 (Shift_JIS
 mod dm_codes;   // 【追加 0.9741】DM の分類コードの名前
 mod dm;   // 【追加 0.9741】数値地形図データ (DM) の読み取り
 mod sima;   // 【追加 0.9741】SIMA の読み取り
+mod metafile;   // 【追加 0.9771】EMF・WMF の図を SVG の文字にする (一太郎・RTF・Office・DynaCAD・SXF の図)
 
 pub(crate) static mut RESULT: Vec<u8> = Vec::new();   // 計算の結果を JS に渡す置き場。result_ptr・result_len で読み、result_clear で放す (呼ぶのは 1 つずつなので 1 つで足りる)
 pub(crate) static mut CONSUMED: usize = 0;   // 展開で使った入力のバイト数 (inflate_raw などが置き、consumed() で読む)
