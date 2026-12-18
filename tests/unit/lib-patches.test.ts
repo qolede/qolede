@@ -155,6 +155,7 @@ describe('台帳の外で書き換えない', () => {
   test('ライブラリの本文の文字列 (?raw・?pack) は、決まった所からだけ読む', () => {
     const raw = sources.flatMap(f => (code(f).match(/from '[^']+\?(raw|pack)'/g) || []).map(m => path.basename(f) + ' ' + m)).sort();
     expect(raw).toEqual([
+      "brotli.ts from '../vendor/brotli/brotli.wasm.gz.b64.txt?pack'",   // 【追加 0.9471】rust/brotli (brotli-decompressor) の wasm。ほかの部品を Brotli から広げる (自分は gzip)
       "doc-fallback.ts from '../../../vendor/docjs/docjs.mjs.gz.b64.txt?pack'",   // 【追加 0.1085】@file-viewer/doc (書き換えない)
       "draco.ts from '../vendor/draco/draco.glue.gz.b64.txt?raw'",   // 【追加 0.1423】Draco (末尾に export default を足すだけ)
       "draco.ts from '../vendor/draco/draco.wasm.gz.b64.txt?raw'",

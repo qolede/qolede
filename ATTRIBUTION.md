@@ -106,6 +106,7 @@ This document lists the specifications, libraries, code and data that Qolédé u
 | libmpeg2 (mpeg2dec) 0.5.1 | GPL-2.0 以降 | [libmpeg2.sourceforge.io](https://libmpeg2.sourceforge.io/) | MPEG-2 の動画 (.mpg・.vob・.m2v) の映像の復号 (中心の 8 本を `rust/mpeg2` で WebAssembly に組む。音の MP2 は pl_mpeg。0.3461 から。全文は `rust/mpeg2/LICENSE-libmpeg2.txt`) |
 | EZPZ File XDW (ezpzxdw-core 0.4.0、コミット dfd9896) | MIT | [github.com/ezpzfile/ezpzfile-xdw](https://github.com/ezpzfile/ezpzfile-xdw) | DocuWorks の文書 (.xdw)・バインダー (.xbd) の読み取り (`rust/xdw/ezpzxdw-core` に写し、`rust/xdw` で WebAssembly に組む)。ページを canvas に描く所 (`src/app/formats/xdw/xdw-paint.ts`) は同じ作者のエディタから写した。0.2662 から |
 | そのほか ezpzxdw-core が使う Rust の crate (serde・serde_json・encoding_rs など) | MIT (MIT と Apache-2.0 から選択)・BSD-3-Clause (encoding_rs の中の WHATWG の表) | [crates.io](https://crates.io/) | 全文は `rust/xdw/LICENSES.txt` |
+| brotli-decompressor 6.4.2 (と alloc-no-stdlib・alloc-stdlib) | BSD-3-Clause (BSD-3-Clause と MIT から選択) | [github.com/dropbox/rust-brotli-decompressor](https://github.com/dropbox/rust-brotli-decompressor) | 同梱の部品を Brotli から広げる (`rust/brotli` で WebAssembly に組む。全文は `rust/brotli/LICENSES.txt`。0.9471 から) |
 | jxrlib (@kreijstal/jxrlib-wasm) | BSD-2-Clause | [github.com/4creators/jxrlib](https://github.com/4creators/jxrlib) | JPEG XR (HD Photo) の復号 |
 | Leaflet | BSD-2-Clause | [github.com/Leaflet/Leaflet](https://github.com/Leaflet/Leaflet) | GeoJSON・KML・GML・Shapefile などの地図 |
 | Animated Glowing Gradient Border | MIT | [codepen.io/StarKnightt/pen/qBvXKwx](https://codepen.io/StarKnightt/pen/qBvXKwx) | 起動画面のボタンの光る縁 |
