@@ -228,7 +228,14 @@ export abstract class DgnReplay {
             if (f && !f.dead) { ParseWarn.skip(f.label, new Error(dgnMessage(code, data, num).msg)); f.dead = true; this.onFail(f); }
             break;
           }
-          case DGN_OP.NOTE: { const label = this.n(), code = this.n(), num = this.n(); if (!this.dead()) ParseWarn.skip(label === 1 ? 'DGN' : 'DGN V8', new Error(dgnMessage(code, new Uint8Array(0), num).msg)); break; }
+          case DGN_OP.NOTE: {
+            const label = this.n(), code = this.n(), num = this.n();
+            if (this.dead()) break;
+            const where = label === 1 ? 'DGN' : 'DGN V8', e = new Error(dgnMessage(code, new Uint8Array(0), num).msg);
+            // 【変更 0.9631】レコードの見出し・レコードが途中で切れている (40・41) は、状態の欄にも「途中で切れている」と出す (ParseWarn.cut)
+            if (code === 40 || code === 41) ParseWarn.cut(where, e); else ParseWarn.skip(where, e);
+            break;
+          }
           case DGN_OP.PROPS: this.p4(); break;
           case DGN_OP.LINE: { const x1 = this.n(), y1 = this.n(), x2 = this.n(), y2 = this.n(), p = this.p4(); if (p) this.out.push(new CadLine(new Point2D(x1, y1), new Point2D(x2, y2), p)); break; }
           case DGN_OP.POINT: { const x = this.n(), y = this.n(), p = this.p4(); if (p) this.out.push(new CadPoint(new Point2D(x, y), p)); break; }

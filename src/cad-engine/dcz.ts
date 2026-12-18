@@ -274,7 +274,7 @@ export const DczReader = {
     const { truncated, end: bodyEnd, bytes: bodyBytes } = K.unpack(best, declared ? Math.min(declared, DCZ_EXPANDED_BYTES) : DCZ_EXPANDED_BYTES, declared);
     // 書いてある大きさで止めたとき (後ろに設定や画像が続く) は打ち切りではない
     if (declared > DCZ_EXPANDED_BYTES || (truncated && !(declared && bodyBytes === declared))) ParseWarn.skip('図形の本体', new Error('戻した大きさが上限を超えたので途中まで読んだ'));
-    else if (declared && bodyBytes < declared) ParseWarn.skip('図形の本体', new Error('ファイルが途中で切れている (書いてある大きさ ' + declared + '、戻せたのは ' + bodyBytes + ')'));
+    else if (declared && bodyBytes < declared) ParseWarn.cut('図形の本体', new Error('ファイルが途中で切れている (書いてある大きさ ' + declared + '、戻せたのは ' + bodyBytes + ')'));
     // 【変更 0.1676】色は 256 色の表から (palette)。無いときは 0.1675 までの 16 色
     const pal = paletteAt(u8, k.dcz_find(0, 0, 0, best));
     const pens = pal ? pal.colors : pensAt(u8, k.dcz_find(0, 0, 1, best));

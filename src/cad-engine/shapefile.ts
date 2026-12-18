@@ -105,7 +105,11 @@ export const ShpReader = {
       k.text_free();
       return { err, meta };
     });
-    for (const [where, why] of warns) ParseWarn.skip(where, new Error(why));
+    // 【変更 0.9631】ファイルの終わりで切れた記録は「途中で切れている」として状態の欄にも出す (ParseWarn.cut)
+    for (const [where, why] of warns) {
+      if (why === 'ファイルの終わりで切れている') ParseWarn.cut(where, new Error(why));
+      else ParseWarn.skip(where, new Error(why));
+    }
     if (r.err) throw r.err.kind === 2 ? new UserError(r.err.text) : new FormatError(r.err.text);
     const meta = r.meta!;
     const layers: Record<string, CadLayer> = {};
