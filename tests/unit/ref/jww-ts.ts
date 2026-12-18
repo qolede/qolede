@@ -86,6 +86,11 @@ export interface JwwHeaderInfo {
 interface JwwDrawOrder { first: number; solidOrder: number; textLast: boolean }
 /** 【追加 0.1034】見出しの線種 1 つ (ビットの形・単位のドット数・画面のピッチ・プリンタのピッチ) */
 export interface JwwLinePattern { pattern: number; unit: number; pitch: number; printerPitch: number }
+/** 【0.9641 の jww.ts と同じ】ファイルの終わりを越えて読んだときは ParseWarn.cut */
+function jwwSkip(where: string, e: unknown, reader: JwwBinaryReader) {
+  if (e instanceof RangeError && reader.position() + 8 >= reader.view.byteLength) ParseWarn.cut(where, new Error('ファイルが途中で切れている (読めた所までを表示)'));
+  else ParseWarn.skip(where, e);
+}
 export class JwwBinaryReader { // mathacad/reader/jww/JwwBinaryReader.java
   // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)
   declare view: DataView<any>;
@@ -733,12 +738,12 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     for (let i = 0; i < entityCount; i++) {
       // 【修正 0.185】途中で切れたファイルでは、ここで例外になり全部の図形を失っていた。読めた分で止める。
       let className;
-      try { className = JwwReader.readMfcClassTag(reader, mfc); } catch (e) { ParseWarn.skip("JwwReader.readMfcClassTag", e); listDone = false; break; }
+      try { className = JwwReader.readMfcClassTag(reader, mfc); } catch (e) { jwwSkip("JwwReader.readMfcClassTag", e, reader); listDone = false; break; }
       if (!className) continue;   // 【変更 0.1030】空のオブジェクトは番号を使わない (0.1029 までは 1 つ進めていた)
       try {
         JwwReader.parseEntityInto(reader, className, version, entities);
       } catch (e) {
-        ParseWarn.skip("JwwReader.parseEntityInto", e);   // 【追加 0.858】途中で打ち切ったことを記録する (0.857 までは黙って止めた)
+        jwwSkip("JwwReader.parseEntityInto", e, reader);   // 【追加 0.858】途中で打ち切ったことを記録する (0.857 までは黙って止めた)
         listDone = false;
         break;
       }
@@ -1461,7 +1466,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
           try {
             JwwReader.parseEntityInto(reader, nCls, version, bEnts);
           } catch (e) {
-            ParseWarn.skip("JwwReader.blockEntity", e);
+            jwwSkip("JwwReader.blockEntity", e, reader);
             done = false;
             break;
           }
@@ -1476,7 +1481,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
       }
       return true;
     } catch (e) {
-      ParseWarn.skip("JwwReader.parseBlockDefinitions", e);   // 【変更 0.1030】読めた部分図は残す (console.warn だけだった)
+      jwwSkip("JwwReader.parseBlockDefinitions", e, reader);   // 【変更 0.1030】読めた部分図は残す (console.warn だけだった)
       return false;
     }
   }
