@@ -1,4 +1,4 @@
-// 【凍結 0.9381】0.9380 までの src/common/disc-image.ts (TypeScript の目次の読み)。rust/kernels の disc.rs を使うものと同じ結果かを wasm-kernels-9381-disc が比べる
+// 【凍結 0.9381】(0.9383 で目次を読む所を全部 Rust に移したときも、これと比べる)0.9380 までの src/common/disc-image.ts (TypeScript の目次の読み)。rust/kernels の disc.rs を使うものと同じ結果かを wasm-kernels-9381-disc が比べる
 // =================================================================================================
 // 【追加 0.4843】CD・DVD・BD のイメージ (.iso・.udf) の目次と中身。作者の依頼 (2026-12-15、CD・DVD・BD のイメージファイルを開く)。
 // 電子納品の媒体の形式 (電子納品運用ガイドライン): CD-R は ISO 9660 (レベル 1) → Joliet、DVD-R は UDF (UDF Bridge = UDF と ISO 9660 の両方)、
