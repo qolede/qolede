@@ -92,6 +92,7 @@ if (!quick && built) {
   run('EPUB の表示 (Edge)', node, ['tests/regress/epub-smoke.mjs', html], (code, out) => ({ ok: code === 0 && /すべて ok/.test(out), show: tail(out, 4) }));   // 【追加 0.9031】
   run('EPUB の XML を部品と DOMParser で (Edge)', node, ['tests/regress/epub-wasm-compare.mjs', '20000'], (code, out) => ({ ok: code === 0 && /すべて ok/.test(out), show: tail(out, 4) }));   // 【追加 0.9031】
   run('ZIP の展開を部品と内蔵の展開で (Edge)', node, ['tests/regress/zip-wasm-compare.mjs', '20000'], (code, out) => ({ ok: code === 0 && /すべて ok/.test(out), show: tail(out, 4) }));   // 【追加 0.9401】
+  run('IFC の流し読みの部品と前の道 (Edge)', node, ['tests/regress/ifc-wasm-compare.mjs', '2000'], (code, out) => ({ ok: code === 0 && /すべて ok/.test(out), show: tail(out, 6) }));   // 【追加 0.9441】
 }
 
 console.log('\n-- まとめ');
