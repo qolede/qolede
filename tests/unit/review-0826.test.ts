@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // 【追加 0.826】0.755 の再レビュー (reports/コードレビュー_全体_0755_Claude.md) の P4 の残りの試験。
 import { describe, expect, test } from 'vitest';
-import { IfcModel, IfcScanner } from '../../src/app/formats/ifc/ifc-read';
+import { IfcModel, scanIfcText } from '../../src/app/formats/ifc/ifc-read';
 import { IfcView } from '../../src/app/formats/ifc/ifc-view';
 import { IFC_TREE_PAGE } from '../../src/common/limits';
 
@@ -20,9 +20,7 @@ const ifc = (n: number) => {
     asm.push('#' + a);
   }
   t += "#5=IFCRELCONTAINEDINSPATIALSTRUCTURE('c',$,$,$,(" + asm.join(',') + '),#12);\nENDSEC;\nEND-ISO-10303-21;\n';
-  const s = new IfcScanner();
-  s.feed(t);
-  return new IfcModel(s);
+  return new IfcModel(scanIfcText(t));
 };
 
 describe('IFC の木', () => {

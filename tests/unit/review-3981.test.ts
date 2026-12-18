@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // 【追加 0.3981】59 回目のコード全体レビュー (速さ 1/2: IFC の形状・長い文書の縮小画像) で直した所の試験
 import { afterAll, afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { IfcModel, IfcScanner } from '../../src/app/formats/ifc/ifc-read';
+import { IfcModel, scanIfcText } from '../../src/app/formats/ifc/ifc-read';
 import type { IfcBatch, IfcElem } from '../../src/app/formats/ifc/ifc-geom';
 import { ifcGeomParts, type IfcGeomMsg, readIfcGeometry, readIfcGeometryOffMain } from '../../src/app/formats/ifc/ifc-geom-run';
 import { IfcView } from '../../src/app/formats/ifc/ifc-view';
@@ -11,7 +11,7 @@ import { IFC_YIELD_BYTES } from '../../src/common/limits';
 // @ts-ignore 試験用の見本を作る道具 (.mjs)
 import { IFC_GEOM_TEXT } from '../fixtures/ifc-geom-make.mjs';
 
-const model = () => { const s = new IfcScanner(); s.feed(IFC_GEOM_TEXT); return new IfcModel(s); };
+const model = () => new IfcModel(scanIfcText(IFC_GEOM_TEXT));
 const bytes = new TextEncoder().encode(IFC_GEOM_TEXT);
 // web-ifc の接続部は Node を見つけると起動を断る (tests/unit/ifc-geom.test.ts と同じ)
 beforeEach(() => { vi.stubGlobal('process', undefined); vi.stubGlobal('window', globalThis); });
