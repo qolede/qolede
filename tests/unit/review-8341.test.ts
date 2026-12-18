@@ -1,10 +1,10 @@
 // 【追加 0.8341】速さのレビュー 16 巡目の 4 回目の試験。
 //   R1 IFC の流し読み (IfcScanner.feed) を、1 字ずつでなく次の ; ' / まで跳んで読む。文を断片の位置のまま読む。区切り方は前と同じ
 import { describe, expect, test } from 'vitest';
-import { IfcScanner } from '../../src/app/formats/ifc/ifc-read';
+import { type IfcScan, scanIfcText } from '../../src/app/formats/ifc/ifc-read';
 
-const dump = (sc: IfcScanner) => JSON.stringify([[...sc.ents], [...sc.counts], [...sc.shapes], sc.head, sc.total, sc.over]);
-const feedAll = (text: string, cuts: number[]) => { const sc = new IfcScanner(); let p = 0; for (const c of cuts) { sc.feed(text.slice(p, c)); p = c; } sc.feed(text.slice(p)); return dump(sc); };
+const dump = (sc: IfcScan) => JSON.stringify([[...sc.ents], [...sc.counts], [...sc.shapes], sc.head, sc.total, sc.over]);
+const feedAll = (text: string, cuts: number[]) => { const parts: string[] = []; let p = 0; for (const c of cuts) { parts.push(text.slice(p, c)); p = c; } parts.push(text.slice(p)); return dump(scanIfcText(parts)); };
 
 describe('R1 IfcScanner の区切り', () => {
   const text = [
@@ -24,8 +24,7 @@ describe('R1 IfcScanner の区切り', () => {
     }
   });
   test('読んだ中身', () => {
-    const sc = new IfcScanner();
-    sc.feed(text);
+    const sc = scanIfcText(text);
     expect(sc.head.schema).toBe('IFC4');
     expect(sc.ents.get(1)!.raw).toBe("'0YvctVUKr0kugbFTf53O9L',$,'名前;です','it''s; ok',$,$,$,$,$");
     expect(sc.ents.get(2)).toEqual({ type: 'IFCWALL', raw: " 'x' , $ , ( #3 , #4 ) " });
@@ -41,7 +40,7 @@ describe('R1 IfcScanner の区切り', () => {
     const t = '#1=IFCA(1);/' + '* ; */#2=IFCB(2);*/#3=IFCC(3);';
     const one = feedAll(t, []);
     for (let c = 1; c < t.length; c++) expect(feedAll(t, [c])).toBe(one);
-    const sc = new IfcScanner(); sc.feed(t);
+    const sc = scanIfcText(t);
     expect([...sc.ents.keys()]).toEqual([1, 2]);   // */#3=… は注釈の外の * と / なので注釈にならない
   });
 });

@@ -10,7 +10,7 @@ import { odfNumber } from '../../src/office-core/odt';
 import { soilKind } from '../../src/app/formats/geotech/boring-draw';
 import { GeoMap } from '../../src/app/formats/geo/geo-map';
 import { PointRead } from '../../src/app/formats/points/point-read';
-import { IfcModel, IfcScanner, parseIfcArgs } from '../../src/app/formats/ifc/ifc-read';
+import { IfcModel, parseIfcArgs, scanIfcText } from '../../src/app/formats/ifc/ifc-read';
 
 (globalThis as unknown as { window: unknown }).window = globalThis;
 const file = (bytes: Uint8Array | string, name: string) => new File([bytes as BlobPart], name);
@@ -132,7 +132,7 @@ describe('点群', () => {
 });
 
 describe('IFC', () => {
-  const model = (text: string) => { const s = new IfcScanner(); s.feed(text); return new IfcModel(s); };
+  const model = (text: string) => new IfcModel(scanIfcText(text));
   test('S20 括弧の入れ子が深くても、例外にならず読める', () => {
     const t = performance.now();
     expect(() => parseIfcArgs('('.repeat(200000))).not.toThrow();
@@ -153,10 +153,8 @@ describe('IFC', () => {
     expect(rows).toBeLessThan(6000);
   });
   test('S21 残した行は元の断片と切り離す (内容は変わらない)', () => {
-    const s = new IfcScanner();
     const chunk = "#1=IFCWALL('g',$,'W',$,$,$,$,$,$);\n#2=IFCCARTESIANPOINT((1.,2.,3.));\n";
-    s.feed('ISO-10303-21;\nHEADER;\nFILE_SCHEMA((\'IFC4\'));\nENDSEC;\nDATA;\n' + chunk + 'ENDSEC;\nEND-ISO-10303-21;\n');
-    const m = new IfcModel(s);
+    const m = new IfcModel(scanIfcText('ISO-10303-21;\nHEADER;\nFILE_SCHEMA((\'IFC4\'));\nENDSEC;\nDATA;\n' + chunk + 'ENDSEC;\nEND-ISO-10303-21;\n'));
     expect(m.detail(1).title).toBeTruthy();
   });
 });

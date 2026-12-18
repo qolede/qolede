@@ -89,6 +89,7 @@ if (!quick && built) {
   run('点群の拡大ボタン (Edge)', node, ['tests/regress/review-1891.mjs', html], (code, out) => ({ ok: code === 0 && /すべて合格/.test(out), show: tail(out, 4) }));   // 【追加 0.1891】
   run('右回転・左回転 (Edge)', node, ['tests/regress/rotate-smoke.mjs', html], (code, out) => ({ ok: code === 0 && /すべて ok/.test(out), show: tail(out, 4) }));   // 【追加 0.2221】
   run('Office の数式・新しいグラフ (Edge)', node, ['tests/regress/ooxml-extras-smoke.mjs', html], (code, out) => ({ ok: code === 0 && /エラーなし/.test(out), show: tail(out, 4) }));   // 【追加 0.1106】
+  run('IFC の流し読みの部品と前の道 (Edge)', node, ['tests/regress/ifc-wasm-compare.mjs', '2000'], (code, out) => ({ ok: code === 0 && /すべて ok/.test(out), show: tail(out, 6) }));   // 【追加 0.9131】
 }
 
 console.log('\n-- まとめ');

@@ -137,6 +137,26 @@ export interface KernelsExports {
   dwg_handles(data: number, len: number): number;
   // 【追加 0.7551】Argon2id (argon2.rs。合言葉つきの OpenDocument の鍵)
   argon2id(pw: number, pwLen: number, salt: number, saltLen: number, secret: number, secretLen: number, ad: number, adLen: number, t: number, mKib: number, lanes: number, tagLen: number): number;
+  // 【追加 0.9131】IFC (STEP の文字) の流し読みと引数の読み (rust/kernels/src/ifc.rs。formats/ifc/ifc-read の IfcBytesScanner・parseIfcArgs が呼ぶ)
+  ifc_begin(bom: number, typeLimit: number): void;
+  ifc_buf(len: number): number;
+  ifc_feed(len: number): void;
+  ifc_finish(): void;
+  ifc_full(): void;
+  ifc_total(): number;
+  ifc_counts(): number;
+  ifc_counts_ptr(): number;
+  ifc_out_ptr(): number;
+  ifc_out_len(): number;
+  ifc_keep_ptr(): number;
+  ifc_keep_len(): number;
+  ifc_keep2_ptr(): number;
+  ifc_keep2_len(): number;
+  ifc_tape_ptr(): number;   // 【追加 0.9131】関係の行の引数を読んだもの
+  ifc_tape_len(): number;
+  ifc_free(): void;
+  ifc_args_buf(len: number): number;   // JS の文字 1 つ (UTF-8) の引数を読む (parseIfcArgs)
+  ifc_args(len: number): void;
 }
 
 let mod: WebAssembly.Module | null = null;

@@ -10,7 +10,7 @@ import { SplineEvaluator } from '../../src/cad-engine/transform';
 import { CAD_EXPAND_DOC_ENTITIES, DXF_LTYPE_DASHES, RTF_GROUP_DEPTH } from '../../src/common/limits';
 import { OfficeCore } from '../../src/office-core/index';
 import { Svgz } from '../../src/app/formats/image/svgz';
-import { IfcModel, IfcScanner } from '../../src/app/formats/ifc/ifc-read';
+import { IfcModel, scanIfcText } from '../../src/app/formats/ifc/ifc-read';
 import { LandXmlDraw } from '../../src/app/formats/landxml/landxml-draw';
 import { TiffPdf } from '../../src/tiff/tiff-pdf';
 import { rehydrateCadDocument } from '../../src/app/formats/cad/cad-worker-pool';
@@ -147,8 +147,7 @@ describe('画像・データ', () => {
       "#10=IFCWALL('g',$,'W',$,$,$,$,$,$);\n#5=IFCMATERIALLIST((" + self + "));\n#6=IFCRELASSOCIATESMATERIAL('g',$,$,$,(#10),#5);\n" +
       "#7=IFCMATERIAL('コンクリート');\n#8=IFCMATERIALLIST((#7,#7));\n#11=IFCWALL('h',$,'V',$,$,$,$,$,$);\n#9=IFCRELASSOCIATESMATERIAL('g',$,$,$,(#11),#8);\n" +
       'ENDSEC;\nEND-ISO-10303-21;\n';
-    const s = new IfcScanner(); s.feed(text);
-    const m = new IfcModel(s);
+    const m = new IfcModel(scanIfcText(text));
     const t0 = performance.now();
     m.detail(10);
     expect(performance.now() - t0).toBeLessThan(2000);   // 0.802 は 30^7 回
