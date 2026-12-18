@@ -5,7 +5,6 @@ import { gunzip, gunzipMembers } from '../../src/common/archive';
 import { inflate64 } from '../../src/common/inflate64';
 import { UserError, errorKind } from '../../src/common/errors';
 import { DwgReader, JwwReader, P21Reader } from '../../src/cad-engine/index';
-import { DwgR12Reader } from '../../src/cad-engine/dwg-r12';
 import { gpsLeapSeconds } from '../../src/app/formats/points/point-read';
 
 const enc = (s: string) => new TextEncoder().encode(s);
@@ -53,14 +52,8 @@ describe('R2 メンバーが 2 つ以上の gzip・後ろが 0 の詰め物の .
   });
 });
 
-describe('R3 ENDREP の無い REPEAT の後ろに図形が多い R12 以前の DWG', () => {
-  it('20 万件でも RangeError にならない', () => {
-    const recs: any[] = [[{ code: 0, value: 'REPEAT' }]];
-    for (let i = 0; i < 200000; i++) recs.push([{ code: 0, value: 'LINE' }]);
-    const top = DwgR12Reader.prototype.repeats.call({}, recs, []);
-    expect(top.length).toBe(200000);
-  });
-});
+// R3 (ENDREP の無い REPEAT の後ろに図形が 20 万件): 【変更 0.9411】読み取りを rust/kernels (dwg_r12.rs) に移したので、
+// 試験は wasm-kernels-9411.test.ts の「ENDREP の無い REPEAT の後ろに図形が 20 万件あっても読める」に移した
 
 describe('R4 LAS の計測の日時の閏秒 (1999 年より前)', () => {
   it('時期ごとの GPS − UTC', () => {

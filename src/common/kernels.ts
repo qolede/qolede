@@ -147,6 +147,7 @@ export interface KernelsExports {
   lx_n(): number;
   lx_skipped(): number;
   lx_range(i: number): number;
+  dwg_r12(data: number, len: number, gen: number, itemMax: number): number;   // 【追加 0.9411】R12 以前の DWG の読み取り (dwg_r12.rs)
   // 【追加 0.7551】Argon2id (argon2.rs。合言葉つきの OpenDocument の鍵)
   argon2id(pw: number, pwLen: number, salt: number, saltLen: number, secret: number, secretLen: number, ad: number, adLen: number, t: number, mKib: number, lanes: number, tagLen: number): number;
   // 【追加 0.9031】EPUB の XML の読み (epub.rs。目録・目次の要素の木と、本文で探す章の文字)
