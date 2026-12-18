@@ -10,7 +10,7 @@ const ORDER: [usize; 19] = [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 
 const FAST: u32 = 10;
 const FAST_SIZE: usize = 1 << FAST;
 
-enum E { Broken, TooBig }   // 壊れの種類: Broken = データが壊れている、TooBig = 出力が上限を超えた
+pub(crate) enum E { Broken, TooBig }   // 壊れの種類: Broken = データが壊れている、TooBig = 出力が上限を超えた
 
 struct Huff { count: [i32; 16], symbol: [u16; 288], fast: Option<Vec<u16>> }   // ハフマンの符号表。count = 長さごとの符号の数、symbol = 長さ・符号の順に並べた記号、 fast = 先頭 FAST ビットで引く早見表 (値は 記号 << 4 | 長さ、0 は早見表に無い長い符号)。符号が多すぎる表では作らない
 
@@ -99,7 +99,7 @@ impl<'a> St<'a> {
     }
 }
 
-fn run(input: &[u8], start: usize, prefix: &[u8], limit: usize) -> Result<(Vec<u8>, usize), E> {   // DEFLATE の展開の本体。start から読み、辞書 prefix の後に出力を足す。返すのは (辞書を含めた出力, 使った入力のバイト数)
+pub(crate) fn run(input: &[u8], start: usize, prefix: &[u8], limit: usize) -> Result<(Vec<u8>, usize), E> {   // DEFLATE の展開の本体。start から読み、辞書 prefix の後に出力を足す。返すのは (辞書を含めた出力, 使った入力のバイト数)
     let end = input.len();
     let s0 = start.min(end);
     let mut st = St { input, end, p: s0, bits: 0, nb: 0, past: 0 };
