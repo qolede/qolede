@@ -27,8 +27,8 @@ describe('R1・RF1 XML の読み取りの誤り', () => {
     setXmlErrorNsForTest(XHTML);
     const doc = chromiumError('Entity too big');
     expect(pe(doc).textContent).toContain('Below is a rendering');
-    expect(Xml.errorOf(doc)).toBe('3 行 13 桁: Entity too big');
-    expect(xmlErrorText(xmlParserError(doc), 120)).toBe('3 行 13 桁: Entity too big');
+    expect(Xml.errorOf(doc)).toBe('3 行 13 桁: 実体の展開が大きすぎます (Entity too big)');   // 【変更 0.8771】日本語を添える
+    expect(xmlErrorText(xmlParserError(doc), 120)).toBe('3 行 13 桁: 実体の展開が大きすぎます (Entity too big)');
   });
   test('行・桁が無い文は決まり文句だけを外す。長い文は切る', () => {
     const doc = document.implementation.createDocument(null, 'root', null);
