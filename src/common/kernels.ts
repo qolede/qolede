@@ -152,6 +152,7 @@ export interface KernelsExports {
   /** 【追加 0.9501】面の F の要素の数 (見えない三角形も) */
   lx_f_seen(): number;
   lx_range(i: number): number;
+  dwg_r12(data: number, len: number, gen: number, itemMax: number): number;   // 【追加 0.9731】R12 以前の DWG の読み取り (dwg_r12.rs)
   // 【追加 0.7551】Argon2id (argon2.rs。合言葉つきの OpenDocument の鍵)
   // 【追加 0.9481】DWG・DXF の ACIS (acis.rs) と代理図形 (proxy_gfx.rs)。結果は f64 の置き場
   acis_wire(data: number, len: number, mode: number, maxRecs: number, maxEdges: number, maxKnots: number, maxCtrl: number): number;
