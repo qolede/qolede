@@ -179,6 +179,12 @@ export interface SxfCutHandlers {
   complexRead?(id: number, c: SxfComplex): void;
   /** SFC の読めなかったフィーチャ記述 */
   skip?(): void;
+  /**
+   * 【追加 0.9401】mode 4 (SFC) で、数の多い形の図形 (rust/kernels/src/sxf_sfc.rs の SFC_FAST の kind 番目) の引数の数も部品が読んだもの。
+   * np は引数の数、text.substring(a, b) が引数の並び (p21ParamList(…, true) で inst の params と同じ文字になる)、vals[v0 …] の nv 個が値。
+   * vals は切り分けの 1 回ごとの写し (取っておいてよい)
+   */
+  fast?(id: number, name: string, kind: number, np: number, a: number, b: number, vals: Float64Array, v0: number, nv: number): void;
 }
 /** 【追加 0.6951】複合インスタンスの中身 (P21Ap202Parser._ap202Complex が読むもの)。repeat は繰り返しのベクトルの 2 つの参照 ('#n')、styled は STYLED_ITEM の引数 */
 export interface SxfComplex {
@@ -192,15 +198,15 @@ export const sxfCutTuning = { step: 1 << 16 };
  * mode: 0 = P21 の AP202 の形 (P21Ap202Parser.parseAp202Instances の DATA 節)、1 = P21 のフィーチャの形 (P21Reader.parseInstances の
  * DATA 節)、2 = SFC (SfcReader.extractFeatures の 'DATA;' から)。0.6950 までの TypeScript の読み (tests/unit/ref/sxf-cut-ts.ts) を
  * rust/kernels/src/sxf_text.rs にそのまま写した。引数の文字は text の部分 (substring) か、書き換えた文字 (注釈を除いた・'' を ' にした・
- * 空白を詰めた) で、前の版と同じ文字になる
+ * 空白を詰めた) で、前の版と同じ文字になる。【追加 0.9401】4 = SFC で、数の多い形の図形は引数の数も部品が読んで h.fast に渡す (第 2 段)
  */
-export function sxfCut(text: string, mode: 0 | 1 | 2, h: SxfCutHandlers): void;
+export function sxfCut(text: string, mode: 0 | 1 | 2 | 4, h: SxfCutHandlers): void;
 /**
  * 【追加 0.6952】mode 3 = AP202 の形を部品に蓄える (第 2 段)。ふつうのインスタンスは h.inst に渡さず部品に置き、複合は complexMeta の印だけ渡す。
  * 部品は放さずに返す (sxf_ap202_finish で表を作り、番号でインスタンスを引く。使い終われば捨てる)。names は型の名前の表
  */
 export function sxfCut(text: string, mode: 3, h: SxfCutHandlers): { k: KernelsExports; names: string[] };
-export function sxfCut(text: string, mode: 0 | 1 | 2 | 3, h: SxfCutHandlers): { k: KernelsExports; names: string[] } | void {
+export function sxfCut(text: string, mode: 0 | 1 | 2 | 3 | 4, h: SxfCutHandlers): { k: KernelsExports; names: string[] } | void {
   const k = openKernels();   // 文字ごと置くので専用の部品 (使い終われば捨てる)
   if (mode === 3) k.sxf_store_clear();
   // UTF-8 にして置く (ほとんど ASCII なので文字の数 + 少しで取り、入りきらなければ広げて続ける)
@@ -226,6 +232,7 @@ export function sxfCut(text: string, mode: 0 | 1 | 2 | 3, h: SxfCutHandlers): { 
     const n = k.sxf_out_len() >>> 0, o = new Uint32Array(buf, k.sxf_out_ptr() >>> 0, n);
     const sl = k.sxf_str_len() >>> 0;
     const str = sl ? dec.decode(new Uint8Array(buf, k.sxf_str_ptr() >>> 0, sl)) : '';
+    let vals: Float64Array | null = null;   // 【追加 0.9401】記録 7 の値 (この回の写し。使うときに 1 回だけ写す)
     for (let i = 0; i < n;) {
       const tag = o[i];
       if (tag === 3) { names.push(str.substring(o[i + 1], o[i + 2])); i += 3; continue; }
@@ -254,6 +261,12 @@ export function sxfCut(text: string, mode: 0 | 1 | 2 | 3, h: SxfCutHandlers): { 
         for (let q = o[j++]; q > 0; q--, j += 2) { const a = o[j]; styled.push(a & 0x80000000 ? str.substring(a & 0x7fffffff, o[j + 1]) : text.substring(a, o[j + 1])); }
         h.complexRead?.(id, { types, calloutRefs, mappedItem: hasMap ? [m0, m1] : null, textStyle, textSpacing, textSlant, termOf, repeat, styled: hasStyled ? styled : null });
         i = j;
+        continue;
+      }
+      if (tag === 7) {   // 【追加 0.9401】[7, 印, w1, w2, 名前の番号, 引数の数, a, b, 形の番号, 値の始め, 値の数] (mode 4)
+        if (!vals) { const vl = k.sxf_vals_len() >>> 0; vals = new Float64Array(buf, k.sxf_vals_ptr() >>> 0, vl).slice(); }
+        h.fast!(id, names[o[i + 4]], o[i + 8], o[i + 5], o[i + 6], o[i + 7], vals, o[i + 9], o[i + 10]);
+        i += 11;
         continue;
       }
       const name = names[o[i + 4]], np = o[i + 5];

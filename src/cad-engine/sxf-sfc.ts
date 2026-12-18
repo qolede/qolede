@@ -13,12 +13,98 @@ import type { SxfFeature, SxfLookup } from './sxf-hatch';
 type SxfVertex = InstanceType<typeof CadPolyline.Vertex>;
 /** 【追加 0.974】形を描けない既定義シンボルの名前の文字の高さ (実装規約 1-10: 任意。できるだけ小さく) */
 const SXF_SYMBOL_TEXT_MM = 1;
+/**
+ * 【追加 0.9401】SFC の第 2 段 (処理全般の WASM 化 5 の SFC の残り)。true なら、数の多い形の図形 (線・折れ線・円・円弧・スプライン・楕円・楕円弧・文字) の
+ * 引数の数を部品 (rust/kernels/src/sxf_sfc.rs) が切り分けと一緒に読み、JS は引数の文字を作らずに数から図形を作る。false は 0.9391 までの道
+ * (試験で両方の図面を比べる)。last は最後に読んだ道 ('kernel' = 部品の道、'plain' = 前の道)
+ */
+export const sxfSfcTuning = { kernel: true, last: '' as '' | 'kernel' | 'plain' };
+/** 【追加 0.9401】形の並びと引数ごとの読み方 (rust/kernels/src/sxf_sfc.rs の SFC_FAST と同じ順・同じ文字)。I = parseInt、F = parseFloat、L = parseDoubleList、S = 文字、- = 使わない */
+const SFC_FAST_SPEC = ['IIIIFFFF', 'IIII-LL', 'IIIIFFF', 'IIIIFFFIFF', 'IIII--LL', 'IIIIFFFFF', 'IIIIFFFFIFFF', 'IIISFFFFFFFII'];
+/** 【追加 0.9401】フィーチャの引数の読み方。前の道 (引数の文字から読む SxfStrArgs) と部品の道 (部品が読んだ数 SfcNumArgs) で同じ値を返す */
+export interface SxfArgs {
+  /** 引数の数 */
+  readonly n: number;
+  /** SxfFeatureParser.parseInt(引数) */
+  I(k: number): number;
+  /** SxfFeatureParser.parseDouble(引数) */
+  D(k: number): number;
+  /** SxfFeatureParser.parseDoubleList(引数) */
+  DL(k: number): number[];
+  /** 引数の文字 */
+  S(k: number): string;
+}
+/** 【追加 0.9401】引数の文字から読む (0.9391 までと同じ) */
+class SxfStrArgs implements SxfArgs {
+  private readonly ps: string[];
+  constructor(ps: string[]) { this.ps = ps; }
+  get n() { return this.ps.length; }
+  I(k: number) { return SxfFeatureParser.parseInt(this.ps[k]); }
+  D(k: number) { return SxfFeatureParser.parseDouble(this.ps[k]); }
+  DL(k: number) { return SxfFeatureParser.parseDoubleList(this.ps[k]); }
+  S(k: number) { return this.ps[k]; }
+}
+/**
+ * 【追加 0.9401】部品が数を読んだフィーチャ。params は使われたときに初めて、引数の並びの文字 text[a, b) を p21ParamList で分けて作る
+ * (部品の分け方と同じで、前と同じ文字になる)。図形にするのは SfcNumArgs で数を読む (SxfFeatureParser._sfcFeatures)。
+ * ほかの所 (複合曲線の構成要素のレイヤなど) は params を読む
+ */
+export class SfcFastFeature implements SxfFeature {
+  readonly id: number;
+  readonly name: string;
+  readonly kind: number;   // SFC_FAST_SPEC の番号
+  readonly np: number;   // 引数の数
+  readonly vals: Float64Array;   // 部品が読んだ値 (切り分けの 1 回ごとの写し)
+  readonly v: number;   // 値の始め
+  private readonly text: string;
+  private readonly a: number;
+  private readonly b: number;
+  private ps: string[] | null = null;
+  constructor(id: number, name: string, kind: number, np: number, text: string, a: number, b: number, vals: Float64Array, v: number) {
+    this.id = id; this.name = name; this.kind = kind; this.np = np; this.text = text; this.a = a; this.b = b; this.vals = vals; this.v = v;
+  }
+  get params(): string[] { return this.ps ??= SfcReader.parseParams(this.text.substring(this.a, this.b)); }
+}
+/** 【追加 0.9401】部品が読んだ数から読む。読み方の合わない引数 (形の並びに無いもの) を問われたときは、前の道 (引数の文字) で読む */
+class SfcNumArgs implements SxfArgs {
+  private f!: SfcFastFeature;
+  private readonly off = new Int32Array(16);
+  private readonly cv = new Uint8Array(16);
+  bind(f: SfcFastFeature) {
+    this.f = f;
+    const spec = SFC_FAST_SPEC[f.kind], vals = f.vals;
+    let v = f.v;
+    const m = Math.min(spec.length, f.np, 16);
+    for (let k = 0; k < 16; k++) this.cv[k] = 0;
+    for (let k = 0; k < m; k++) {
+      const c = spec.charCodeAt(k);
+      this.cv[k] = c;
+      this.off[k] = v;
+      if (c === 73 /* I */ || c === 70 /* F */) v++;
+      else if (c === 76 /* L */) v += 1 + vals[v];
+    }
+    return this;
+  }
+  get n() { return this.f.np; }
+  I(k: number) { return k < 16 && this.cv[k] === 73 ? this.f.vals[this.off[k]] : SxfFeatureParser.parseInt(this.f.params[k]); }
+  D(k: number) { return k < 16 && this.cv[k] === 70 ? this.f.vals[this.off[k]] : SxfFeatureParser.parseDouble(this.f.params[k]); }
+  DL(k: number) {
+    if (!(k < 16 && this.cv[k] === 76)) return SxfFeatureParser.parseDoubleList(this.f.params[k]);
+    const vals = this.f.vals, at = this.off[k], c = vals[at];
+    const out: number[] = [];
+    for (let q = 1; q <= c; q++) out.push(vals[at + q]);
+    return out;
+  }
+  S(k: number) { return this.f.params[k]; }
+}
 // =================================================================================================
 export class SfcReader { // mathacad/reader/sfc/SfcReader.java
   // -------------------------------------------------------------------------------------------------
   static async parse(buffer: ArrayBuffer, _fileName: string | null) {
     const text = SfcReader.decodeText(buffer);
-    const features = SfcReader.extractFeatures(text);
+    // 【変更 0.9401】形の図形の引数の数も部品で読む (第 2 段)。sxfSfcTuning.kernel が false なら 0.9391 までの道
+    const features = sxfSfcTuning.kernel ? SfcReader.extractFeaturesFast(text) : SfcReader.extractFeatures(text);
+    sxfSfcTuning.last = sxfSfcTuning.kernel ? 'kernel' : 'plain';
     // SfcReaderは内部でSxfFeatureParserを呼び出し完結させる
     const doc = SxfFeatureParser.convert(features, undefined, SxfFeatureParser.headerVersion(text));
     const bg = SxfCheck.backgroundNote(text);   // 【追加 0.2544】
@@ -65,6 +151,22 @@ export class SfcReader { // mathacad/reader/sfc/SfcReader.java
         features.push({ id, name: SfcReader.FEATURE_ALIASES[name] || name, params });
       },
       // 【追加 0.109】一致しなかったフィーチャ記述 (手持ちの実データ 12 件・のべ 236,649 コメントでは 0 件。増えれば「読めていない」の信号)
+      skip: () => ParseWarn.skip('SfcReader.extractFeatures', '未対応のフィーチャ記述'),
+    });
+    return features;
+  }
+  /**
+   * 【追加 0.9401】extractFeatures と同じフィーチャを返す。ただし数の多い形の図形 (線・折れ線・円・円弧・スプライン・楕円・楕円弧・文字) で、
+   * 引数がどれも確かに同じ値に読める書き方のものは、部品 (sxfCut の mode 4) が引数の数も読み、SfcFastFeature (params は使うときに作る) にする
+   */
+  static extractFeaturesFast(text: string): SxfFeature[] {
+    const features: SxfFeature[] = [];
+    const dataStart = text.indexOf('DATA;');
+    if (dataStart < 0) return features;
+    const dataSection = text.substring(dataStart);
+    sxfCut(dataSection, 4, {
+      inst: (id, name, params) => { features.push({ id, name: SfcReader.FEATURE_ALIASES[name] || name, params }); },
+      fast: (id, name, kind, np, a, b, vals, v0) => { features.push(new SfcFastFeature(id, name, kind, np, dataSection, a, b, vals, v0)); },
       skip: () => ParseWarn.skip('SfcReader.extractFeatures', '未対応のフィーチャ記述'),
     });
     return features;
@@ -298,6 +400,7 @@ export class SxfFeatureParser {
     const sfigOrgs = [],
       sfigLocates = [],
       compositeCurveOrgs = [];
+    const numArgs = new SfcNumArgs();   // 【追加 0.9401】
     const featureIds = features.map(f => f.id ?? -1);   // 【変更 0.381】番号の無いフィーチャは -1 (SFC では必ずある)
     // 【性能改善 0.104】フィーチャID → 出現位置 の索引。
     // 以前は featureIds.indexOf() で 5 万件の配列を毎回走査しており、
@@ -325,6 +428,10 @@ export class SxfFeatureParser {
           }
         } else if (f.name === 'composite_curve_org_feature') {
           compositeCurveOrgs.push(f);
+        } else if (f instanceof SfcFastFeature) {
+          // 【追加 0.9401】部品が数を読んだ形の図形 (寸法などの表記要素ではないので parseAnnotation は null。引数の文字は作らない)
+          const ent = SxfFeatureParser.geometricOf(f.name, numArgs.bind(f), layerNames, userColors);
+          if (ent) entityMap[f.id] = ent;
         } else {
           // 【変更 0.974】寸法・引出線・バルーン・点マーカ・既定義シンボル・クロソイドは、線・矢印・文字などの図形の組にする (先頭を本体、残りを一緒に置く図形)
           const list = SxfFeatureParser.parseAnnotation(f.name, f.params, layerNames, userColors);
@@ -588,14 +695,19 @@ export class SxfFeatureParser {
   // 文字フィーチャ (text_string_feature の 3 番目から) と、寸法・引出線・バルーンの文字 (後ろの 10 個) で同じものを使う。
   // 0.973 までは寸法の文字が高さと回転角しか読まず、配置基点 (中央・右寄せ)・幅・間隔を捨て、引出線・バルーンの文字は左下に置いていた
   static textAt(ps: string[], i: number, layer: number, color: number, font: number, layerNames: SxfLookup, userColors: SxfLookup): CadText | null {
-    if (ps.length < i + 7) return null;
+    return SxfFeatureParser.textOf(new SxfStrArgs(ps), i, layer, color, font, layerNames, userColors);
+  }
+  // 【変更 0.9401】引数の読み方 A (SxfArgs) で読む。前の道は引数の文字 (SxfStrArgs)、SFC の部品の道は部品が読んだ数 (SfcNumArgs) で、同じ値になる。
+  //   0.9391 までは textAt が引数の文字の並び ps を直に読んでいた (中身は同じ)
+  static textOf(A: SxfArgs, i: number, layer: number, color: number, font: number, layerNames: SxfLookup, userColors: SxfLookup): CadText | null {
+    if (A.n < i + 7) return null;
     {
-      const str = SxfFeatureParser.unquote(ps[i]);
+      const str = SxfFeatureParser.unquote(A.S(i));
       if (!str) return null;
-      const x = SxfFeatureParser.parseDouble(ps[i + 1]);
-      const y = SxfFeatureParser.parseDouble(ps[i + 2]);
+      const x = A.D(i + 1);
+      const y = A.D(i + 2);
       if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
-      const angleDeg = ps.length > i + 6 ? SxfFeatureParser.parseDouble(ps[i + 6]) || 0 : 0;
+      const angleDeg = A.n > i + 6 ? A.D(i + 6) || 0 : 0;
       // 【修正 0.103】text_string_feature のパラメータは
       //   [0]レイヤ [1]色 [2]フォント [3]文字列 [4]X [5]Y [6]文字高
       //   [7]文字列長 [8]文字間隔 [9]回転角 [10]スラント角
@@ -606,19 +718,19 @@ export class SxfFeatureParser {
       // 文字幅のぶん右にずれてセル外へはみ出していた。
       // 配置基点(SXF): 1=左下 2=中下 3=右下 / 4=左中 5=中中 6=右中 / 7=左上 8=中上 9=右上
       // CadText(DXF準拠): ha 0=左 1=中央 2=右 / va 0=ベースライン 1=下 2=中央 3=上
-      const bPnt = ps.length > i + 8 ? SxfFeatureParser.parseInt(ps[i + 8]) : 1;
+      const bPnt = A.n > i + 8 ? A.I(i + 8) : 1;
       const bIdx = (bPnt >= 1 && bPnt <= 9) ? bPnt : 1;
       const ha = (bIdx - 1) % 3; // 0=左 1=中 2=右
       const va = [1, 2, 3][Math.floor((bIdx - 1) / 3)]; // 1=下 2=中 3=上
-      const dPnt = ps.length > i + 9 ? SxfFeatureParser.parseInt(ps[i + 9]) : 1;
+      const dPnt = A.n > i + 9 ? A.I(i + 9) : 1;
       // 【修正 0.103】文字書出し方向が縦書き(2)のとき、[6]と[7]の意味が入れ替わり
       // [6]=文字列長(縦方向の全長)・[7]=文字高 になる。実データで確認:
       //   C0PL002Z.SFC #49250 'ゲートボール場'(7文字) → [6]=22.7416 [7]=3.2488
       //   (22.7416 = 7 × 3.2488)
       // 従来は常に[6]を文字高として読んでいたため、地名注記が文字数倍
       // (この例で7倍)の巨大な文字として横書きで描かれていた。
-      const p6 = SxfFeatureParser.parseDouble(ps[i + 3]);
-      const p7 = SxfFeatureParser.parseDouble(ps[i + 4]);
+      const p6 = A.D(i + 3);
+      const p7 = A.D(i + 4);
       const isVert = (dPnt === 2);
       const h = isVert ? p7 : p6;
       const fitLen = isVert ? p6 : p7;
@@ -628,10 +740,10 @@ export class SxfFeatureParser {
       if (Number.isFinite(fitLen) && fitLen > 0) t.fitW = fitLen;
       t.literal = true;   // 【追加 0.475】書式の除去をしない (SXF・JWW の文字)
       // 文字間隔([8])。「元設計図」のように字間を空けた表題文字で必要。
-      const fitSp = ps.length > i + 5 ? SxfFeatureParser.parseDouble(ps[i + 5]) : 0;
+      const fitSp = A.n > i + 5 ? A.D(i + 5) : 0;
       if (Number.isFinite(fitSp) && fitSp !== 0) t.fitSp = fitSp;
       // 【追加 0.974】スラント角 (度。0 が垂直で、反時計回りが負 = 右へ傾くのが正)。0.973 までは読まず、斜体の文字がまっすぐ出た
-      const slant = ps.length > i + 7 ? SxfFeatureParser.parseDouble(ps[i + 7]) : 0;
+      const slant = A.n > i + 7 ? A.D(i + 7) : 0;
       if (Number.isFinite(slant) && Math.abs(slant) > 1e-9 && Math.abs(slant) < 90) t.oblique = slant;
       // 【追加 0.974】文字フォント (text_font_feature の定義の順に 1 から)。名前を持たせる (描くときは今までどおり MS ゴシック。実装規約 1-3 (1))
       const fn = SxfFeatureParser.fontNames[font - 1];
@@ -845,22 +957,25 @@ export class SxfFeatureParser {
   }
   // 線・円・円弧・折線・スプライン・点などの幾何のフィーチャを、図形にする
   static parseGeometricFeature(name: string, ps: string[], layerNames: SxfLookup, userColors: SxfLookup) {
-    const n = name.toLowerCase();
+    return SxfFeatureParser.geometricOf(name.toLowerCase(), new SxfStrArgs(ps), layerNames, userColors);
+  }
+  // 【変更 0.9401】引数の読み方 A で読む (textOf と同じ)。n は小文字にした名前。0.9391 までは parseGeometricFeature が引数の文字を直に読んでいた (中身は同じ)
+  static geometricOf(n: string, A: SxfArgs, layerNames: SxfLookup, userColors: SxfLookup) {
     // 【変更 0.1671】線・円などの先頭 4 つ (レイヤ・色・線種・線幅) から属性を作る。0.1670 までは同じ 5 行が 7 つの図形にあった。
     // 作るのは今までと同じく図形を返すときだけ (点の無い折線・スプラインでは作らない)
-    const props = () => SxfConstants.propsForEntity(SxfFeatureParser.parseInt(ps[0]), SxfFeatureParser.parseInt(ps[1]),
-      SxfFeatureParser.parseInt(ps[2]), SxfFeatureParser.parseInt(ps[3]), layerNames, userColors);
-    if (n === 'line_feature' && ps.length >= 8) {
-      const x0 = SxfFeatureParser.parseDouble(ps[4]);
-      const y0 = SxfFeatureParser.parseDouble(ps[5]);
-      const x1 = SxfFeatureParser.parseDouble(ps[6]);
-      const y1 = SxfFeatureParser.parseDouble(ps[7]);
+    const props = () => SxfConstants.propsForEntity(A.I(0), A.I(1),
+      A.I(2), A.I(3), layerNames, userColors);
+    if (n === 'line_feature' && A.n >= 8) {
+      const x0 = A.D(4);
+      const y0 = A.D(5);
+      const x1 = A.D(6);
+      const y1 = A.D(7);
       return new CadLine(new Point2D(x0, y0), new Point2D(x1, y1),
         props());
     }
-    if (n === 'polyline_feature' && ps.length >= 7) {
-      const vx = SxfFeatureParser.parseDoubleList(ps[5]);
-      const vy = SxfFeatureParser.parseDoubleList(ps[6]);
+    if (n === 'polyline_feature' && A.n >= 7) {
+      const vx = A.DL(5);
+      const vy = A.DL(6);
       const vertices = [];
       for (let i = 0; i < Math.min(vx.length, vy.length); i++) {
         vertices.push(new CadPolyline.Vertex(new Point2D(vx[i], vy[i])));
@@ -868,17 +983,17 @@ export class SxfFeatureParser {
       if (vertices.length) return new CadPolyline(vertices, false,
         props());
     }
-    if (n === 'circle_feature' && ps.length >= 7) {
-      const cx = SxfFeatureParser.parseDouble(ps[4]);
-      const cy = SxfFeatureParser.parseDouble(ps[5]);
-      const r = SxfFeatureParser.parseDouble(ps[6]);
+    if (n === 'circle_feature' && A.n >= 7) {
+      const cx = A.D(4);
+      const cy = A.D(5);
+      const r = A.D(6);
       return new CadCircle(new Point2D(cx, cy), r,
         props());
     }
-    if (n === 'arc_feature' && ps.length >= 10) {
-      const cx = SxfFeatureParser.parseDouble(ps[4]);
-      const cy = SxfFeatureParser.parseDouble(ps[5]);
-      const r = SxfFeatureParser.parseDouble(ps[6]);
+    if (n === 'arc_feature' && A.n >= 10) {
+      const cx = A.D(4);
+      const cy = A.D(5);
+      const r = A.D(6);
       // 【訂正】以前「ps[7]はmathacadが読んでいないので無視すべき」と判断したが、
       // 実データ(SFC/P21)で検証した結果、ps[7]は実在する方向フラグだった:
       // ps[7]='0'は154件全てが自然に180°以下のスイープ、ps[7]='1'は17件中13件が
@@ -889,21 +1004,21 @@ export class SxfFeatureParser {
       // それでは円弧の始点・終点が逆になり、複合曲線(composite_curve)の連結や
       // 破線位相の連続判定が壊れる。CadArc は isClockwise を持つので、
       // 角度はそのままに方向フラグで表現する(描画結果は同一)。
-      const dir = SxfFeatureParser.parseInt(ps[7]);
-      const sa = SxfFeatureParser.parseDouble(ps[8]);
-      const ea = SxfFeatureParser.parseDouble(ps[9]);
+      const dir = A.I(7);
+      const sa = A.D(8);
+      const ea = A.D(9);
       return new CadArc(new Point2D(cx, cy), r, sa, ea,
         props(), dir === 1);
     }
-    if (n === 'text_string_feature' && ps.length >= 10) {
-      return SxfFeatureParser.textAt(ps, 3, SxfFeatureParser.parseInt(ps[0]), SxfFeatureParser.parseInt(ps[1]), SxfFeatureParser.parseInt(ps[2]), layerNames, userColors);
+    if (n === 'text_string_feature' && A.n >= 10) {
+      return SxfFeatureParser.textOf(A, 3, A.I(0), A.I(1), A.I(2), layerNames, userColors);
     }
     // 【欠落補完】mathacadのSxfFeatureParser.javaにあるspline_featureがここに存在せず、
     // SFC/SXFファイルのスプラインが常に無視されていた。knotsは空のまま渡す
     // (SplineEvaluatorのフォールバックにより制御点を直線で結ぶ挙動がmathacadの実際の処理)。【変更 0.816】3n+1 個ならベジェのノットを付ける (下)
-    if (n === 'spline_feature' && ps.length >= 8) {
-      const vx = SxfFeatureParser.parseDoubleList(ps[6]);
-      const vy = SxfFeatureParser.parseDoubleList(ps[7]);
+    if (n === 'spline_feature' && A.n >= 8) {
+      const vx = A.DL(6);
+      const vy = A.DL(7);
       const ctrlPts = [];
       for (let i = 0; i < Math.min(vx.length, vy.length); i++) ctrlPts.push(new Point2D(vx[i], vy[i]));
       if (ctrlPts.length) {
@@ -918,28 +1033,28 @@ export class SxfFeatureParser {
     // SFC経路のJS実装にだけ無く、SFCファイルでは楕円・半径/直径寸法・角度寸法・
     // 引出線が丸ごと欠落していた(P21経路にはあり、同じデータでも形式で結果が
     // 変わってしまっていた)。mathacadのパラメータ位置に合わせて移植する。
-    if (n === 'ellipse_feature' && ps.length >= 9) {
-      const cx = SxfFeatureParser.parseDouble(ps[4]);
-      const cy = SxfFeatureParser.parseDouble(ps[5]);
-      const rx = SxfFeatureParser.parseDouble(ps[6]);
-      const ry = SxfFeatureParser.parseDouble(ps[7]);
-      const rot = SxfFeatureParser.parseDouble(ps[8]) * Math.PI / 180;
+    if (n === 'ellipse_feature' && A.n >= 9) {
+      const cx = A.D(4);
+      const cy = A.D(5);
+      const rx = A.D(6);
+      const ry = A.D(7);
+      const rot = A.D(8) * Math.PI / 180;
       return new CadEllipse(new Point2D(cx, cy),
         new Point2D(rx * Math.cos(rot), rx * Math.sin(rot)),
         rx > 0 ? ry / rx : 1.0, 0, 2 * Math.PI,
         props());
     }
-    if (n === 'ellipse_arc_feature' && ps.length >= 12) {
-      const cx = SxfFeatureParser.parseDouble(ps[4]);
-      const cy = SxfFeatureParser.parseDouble(ps[5]);
-      const rx = SxfFeatureParser.parseDouble(ps[6]);
-      const ry = SxfFeatureParser.parseDouble(ps[7]);
-      const rot = SxfFeatureParser.parseDouble(ps[9]) * Math.PI / 180;
-      let sp = SxfFeatureParser.parseDouble(ps[10]) * Math.PI / 180;
-      let ep = SxfFeatureParser.parseDouble(ps[11]) * Math.PI / 180;
+    if (n === 'ellipse_arc_feature' && A.n >= 12) {
+      const cx = A.D(4);
+      const cy = A.D(5);
+      const rx = A.D(6);
+      const ry = A.D(7);
+      const rot = A.D(9) * Math.PI / 180;
+      let sp = A.D(10) * Math.PI / 180;
+      let ep = A.D(11) * Math.PI / 180;
       // 【修正 0.769】8 番目は向き (0 反時計回り・1 時計回り。円弧の ps[7] と同じ)。時計回りの始角→終角は、反時計回りの終角→始角と同じ弧。
       // 0.766 までは向きを読まず、時計回りの弧を反対側 (補区間) の弧として描いた (0.723 のレビューの SXF 楕円弧方向)
-      if (SxfFeatureParser.parseInt(ps[8]) === 1) { const t = sp; sp = ep; ep = t; }
+      if (A.I(8) === 1) { const t = sp; sp = ep; ep = t; }
       return new CadEllipse(new Point2D(cx, cy),
         new Point2D(rx * Math.cos(rot), rx * Math.sin(rot)),
         rx > 0 ? ry / rx : 1.0, sp, ep,
