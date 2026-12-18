@@ -253,6 +253,36 @@ export interface KernelsExports {
   exif_raw(data: number, len: number): number;
   exif_date(data: number, len: number): number;
   exif_orient(data: number, len: number): number;
+  // 【追加 0.9701】グリッドデータ (grid.rs。formats/geo/grid-read・grid-view): 値の読み・X Y Z の行・段彩・3D の網
+  grid_z_new(n: number): number;
+  grid_z_ptr(): number;
+  grid_z_len(): number;
+  grid_z_free(): void;
+  grid_in(len: number): number;
+  grid_out(i: number): number;
+  grid_k(): number;
+  grid_stats(): void;
+  grid_asc(len: number, nod: number): void;
+  grid_tuples_begin(startK: number, n1: number, n2: number, innerX: number, s1p: number, s2p: number, nx: number, csLen: number, tsLen: number): void;
+  grid_tuples(len: number): void;
+  grid_tuples_end(): void;
+  grid_label_ptr(i: number): number;
+  grid_label_len(i: number): number;
+  grid_label_count(i: number): number;
+  grid_xyz_begin(limit: number): void;
+  grid_xyz_feed(len: number, skipBom: number): void;
+  grid_xyz_scan(last: number): void;
+  grid_xyz_idcol(): number;
+  grid_xyz_sniff(len: number, mode: number): number;
+  grid_xyz_count(i: number): number;
+  grid_xyz_steps(swap: number): void;
+  grid_xyz_fill(nx: number, ny: number, swap: number, sxlo: number, sxd: number, syhi: number, syd: number): number;
+  grid_shade(z: number, nx: number, ny: number, lo: number, hi: number, shade: number, contour: number, s: number, mx: number, my: number): number;
+  grid_mesh(z: number, nx: number, ny: number, s: number, mx: number, my: number, zb: number): number;
+  grid_mesh_pos(): number;
+  grid_mesh_idx(): number;
+  grid_mesh_free(): void;
+  grid_ramp(t: number): void;
 }
 
 let mod: WebAssembly.Module | null = null;

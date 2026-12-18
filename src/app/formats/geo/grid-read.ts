@@ -12,12 +12,17 @@
 // 格子の値は、北の行から南へ、各行は西から東へ (row 0 が北の端) にそろえて持つ。升の位置は Affine (formats/geo/geo-overlay と同じ形。
 // u・v は升の縁で数える。x は東、y は北)。値の無い升は NaN。
 // 読んだ中身は DOM に触れない (単体試験は Node の上で動かす)。
+// 【変更 0.9701】数の読み (ESRI ASCII の値・JPGIS の値の並び・X Y Z の行と、頭が X Y Z の格子かの見分け) と X Y Z の格子づくり・値の範囲は
+// rust/kernels の grid.rs (作者の依頼 2026-12-18)。作者の方針「直すときに TS と Rust の両方を触らなくて済むように」で、TS の読み方は残さない
+// (数の読みを直すのは grid.rs だけ)。ここに残るのは XML・見出しの形を見る所と、知らせ・属性の文を作る所。
+// 0.9692 までの TypeScript は tests/unit/ref/grid-read-ts.ts に凍結し、wasm-kernels-9701.test.ts が同じ結果かを比べる。
 // =================================================================================================
-import { numberAt } from '../../../common/num-text';   // 【追加 0.986】
 import { FormatError } from '../../../common/errors';
 import { GRID_CELLS, GRID_TEXT_POINTS } from '../../../common/limits';
 import type { Affine } from './geo-overlay';
 import { planeOfSrs } from './geo-map';
+import { openKernels, withKernels } from '../../../common/kernels';   // 【追加 0.9701】
+import type { KernelsExports } from '../../../common/kernels';
 
 export type GridCrs =
   | { kind: 'geo'; label: string }                                 // 経緯度 (度)
@@ -37,23 +42,32 @@ export interface GridData {
 }
 export type GridKind = 'jpgis' | 'asc' | 'xyz';
 
-const NODATA_JPGIS = -9999;
-const XYZ_NODATA = -9999;   // 【追加 0.5561】X・Y・Z の格子の値なしの印 (ESRI ASCII グリッドの既定と同じ)
-const isNumTok = (s: string) => /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/.test(s);
 
-/** 値の範囲と数を数える。【修正 0.5561】32 ビットに収まらず無限大になった値 (1e39 など) は値なしにする。0.5551 までは値と数え、
- *  高さの範囲が無限大になって段彩が一色・3D の面が描けなかった */
-function stats(z: Float32Array): { zmin: number; zmax: number; valid: number } {
-  let lo = Infinity, hi = -Infinity, n = 0;
-  for (let i = 0; i < z.length; i++) {
-    const v = z[i];
-    if (v === Infinity || v === -Infinity) { z[i] = NaN; continue; }
-    if (v === v) { n++; if (v < lo) lo = v; if (v > hi) hi = v; }
-  }
-  return n ? { zmin: lo, zmax: hi, valid: n } : { zmin: NaN, zmax: NaN, valid: 0 };
+// ---- 【追加 0.9701】部品 (rust/kernels の grid.rs) に文字を渡す ----
+const CHUNK_CHARS = 4 << 20;   // 1 回に渡す文字の数 (区切りの字の所まで延ばす)
+/** text の p から CHUNK_CHARS ほど先の、区切りの字 (isSep) の位置 (無ければ終わり) */
+function cutAt(text: string, p: number, isSep: (c: number) => boolean): number {
+  let e = Math.min(text.length, p + CHUNK_CHARS);
+  while (e < text.length && !isSep(text.charCodeAt(e))) e++;
+  return e;
+}
+/** s を UTF-8 にして部品の受け皿に置き、バイト数を返す (対になっていないサロゲートは U+FFFD になる。TextDecoder で読んだ文字には無い) */
+function placeText(k: KernelsExports, s: string): number {
+  const cap = s.length * 3;
+  const ptr = k.grid_in(cap) >>> 0;
+  return new TextEncoder().encodeInto(s, new Uint8Array(k.memory.buffer, ptr, cap)).written;
+}
+/** 部品の格子の値を写して返し、値の範囲と数も返す。【修正 0.5561】32 ビットに収まらず無限大になった値 (1e39 など) は値なしにする
+ *  (0.5551 までは値と数え、高さの範囲が無限大になって段彩が一色・3D の面が描けなかった) */
+function takeGrid(k: KernelsExports, n: number): { z: Float32Array; zmin: number; zmax: number; valid: number } {
+  k.grid_stats();
+  const z = new Float32Array(k.memory.buffer, k.grid_z_ptr() >>> 0, n).slice();
+  const valid = k.grid_out(2);
+  return { z, zmin: k.grid_out(0), zmax: k.grid_out(1), valid };
 }
 function checkSize(nx: number, ny: number) {
-  if (!(nx >= 1 && ny >= 1) || !Number.isFinite(nx * ny)) throw new FormatError('格子の大きさ (列・行の数) を読めません');
+  // 【修正 0.9701】列・行の数は整数だけ (0.9692 までは「2.5」も通り、値の置き場の大きさが整数にならず例外 (RangeError) になるか、升に入らない値が出た)
+  if (!(nx >= 1 && ny >= 1) || !Number.isSafeInteger(nx) || !Number.isSafeInteger(ny)) throw new FormatError('格子の大きさ (列・行の数) を読めません');
   if (nx * ny > GRID_CELLS) throw new FormatError('格子が大きすぎます (' + nx.toLocaleString('ja-JP') + ' 列 × ' + ny.toLocaleString('ja-JP') + ' 行。' + GRID_CELLS.toLocaleString('ja-JP') + ' 升まで)');
 }
 /** 行の並びを南北で入れ替え、列を東西で入れ替えて、row 0 を北・col 0 を西にそろえる (升の向きが東・北の軸にそろっているとき) */
@@ -110,6 +124,51 @@ const attrOf = (attrs: string, name: string) => { const m = new RegExp('(?:^|\\s
 const nums = (s: string) => s.trim().split(/[\s,]+/).filter(Boolean).map(Number);
 const plain = (s: string) => s.replace(/<[^>]*>/g, '').trim();
 
+// -------------------------------------------------------------------------------------------------
+// 【追加 0.9701】JPGIS の値の並び (gml:tupleList) を部品 (grid.rs の grid_tuples) で格子に入れる。0.9692 までの読み方は ref/grid-read-ts.ts
+// 組 (「種別,値」か値だけ) を区切り (ts の字か 32 以下の字) で分け、種別は最初の cs の前、値は最後の cs の後。-9999 以下・「データなし」は値なし
+// -------------------------------------------------------------------------------------------------
+interface TupleParams { nx: number; n1: number; n2: number; inner1: string; s1: string; s2: string; startK: number; cs: string; ts: string }
+interface TupleResult { z: Float32Array; kinds: Map<string, number>; k: number; extra: number; zmin: number; zmax: number; valid: number }
+const tupleSep = (ts: string) => (c: number) => c <= 32 || ts.includes(String.fromCharCode(c));
+function readTuples(body: string, o: TupleParams): TupleResult {
+  const k = openKernels();
+  k.grid_z_new(o.n1 * o.n2);
+  const head = new TextEncoder().encode(o.cs + o.ts), csLen = new TextEncoder().encode(o.cs).length;
+  const hp = k.grid_in(head.length) >>> 0;   // 受け皿を先にもらう (メモリーが増えると前の buffer は使えなくなる)
+  new Uint8Array(k.memory.buffer, hp, head.length).set(head);
+  k.grid_tuples_begin(o.startK, o.n1, o.n2, o.inner1 === 'x' ? 1 : 0, o.s1 === '+' ? 1 : 0, o.s2 === '+' ? 1 : 0, o.nx, csLen, head.length - csLen);
+  const isSep = tupleSep(o.ts);
+  for (let p = 0; p < body.length;) {
+    let e = cutAt(body, p, isSep);
+    const c = body.charCodeAt(e - 1);
+    if (e < body.length && c >= 0xD800 && c <= 0xDBFF) e--;   // サロゲートの対の間では切らない (ts が対の後ろ半分のときだけ起きうる)
+    k.grid_tuples(placeText(k, body.slice(p, e)));
+    p = e;
+  }
+  k.grid_tuples_end();
+  const extra = k.grid_out(0), nl = k.grid_out(1);
+  const kinds = new Map<string, number>();
+  const dec = new TextDecoder();
+  for (let i = 0; i < nl; i++) kinds.set(dec.decode(new Uint8Array(k.memory.buffer, k.grid_label_ptr(i) >>> 0, k.grid_label_len(i))), k.grid_label_count(i));
+  const kk = k.grid_k();
+  return { ...takeGrid(k, o.n1 * o.n2), kinds, k: kk, extra };
+}
+
+// 【追加 0.9701】ESRI ASCII グリッドの値 (text の p から n 個) を部品 (grid.rs の grid_asc) で格子にする。区切りは 32 以下の字とカンマ。
+// 値なしの印 nod (32 ビットに丸めた値) と同じか、有限でない値は値なし。0.9692 までの読み方は ref/grid-read-ts.ts
+const ascSep = (c: number) => c <= 32 || c === 44;
+function readAscValues(text: string, p: number, n: number, nod: number): { z: Float32Array; k: number; zmin: number; zmax: number; valid: number } {
+  const k = openKernels();
+  k.grid_z_new(n);
+  while (p < text.length && k.grid_k() < n) {
+    const e = cutAt(text, p, ascSep);
+    k.grid_asc(placeText(k, text.slice(p, e)), nod);
+    p = e;
+  }
+  return { ...takeGrid(k, n), k: k.grid_k() };
+}
+
 export const GridRead = {
   /** 中身の頭を見て、グリッドデータの形か。xml・gml は JPGIS の格子、asc は ESRI の見出し、文字は X・Y・Z が格子に並んでいるか */
   sniff(ext: string, head: string): GridKind | null {
@@ -125,39 +184,12 @@ export const GridRead = {
     const h = head.slice(0, 2048).toLowerCase();
     return /^\s*ncols\s+\d+/m.test(h) && /^\s*nrows\s+\d+/m.test(h) && /^\s*(xllcorner|xllcenter)\s/m.test(h);
   },
-  /** X・Y・Z の並びが等間隔の格子に乗っているか (頭の 300 行で、隣の点との差が片方の軸だけ・いつも同じ幅か) */
-  looksGridXyz(head: string): boolean {
-    const lines = head.split(/\r?\n/).slice(0, 301);
-    lines.pop();   // 途中で切れた最後の行
-    const pts: number[][] = [];
-    for (const l of lines) { const p = xyzOfLine(l, null); if (p) pts.push(p); }
-    if (pts.length < 8) return false;
-    let same = 0, n = 0;
-    const steps = new Map<string, number>();
-    for (let i = 1; i < pts.length; i++) {
-      const dx = pts[i][0] - pts[i - 1][0], dy = pts[i][1] - pts[i - 1][1];
-      n++;
-      const ax = Math.abs(dx) < 1e-9, ay = Math.abs(dy) < 1e-9;
-      if (ax === ay) continue;   // 両方動いた (行の変わり目) か、同じ点
-      const k = (ax ? 'y' : 'x') + Math.abs(ax ? dy : dx).toPrecision(6);
-      steps.set(k, (steps.get(k) || 0) + 1);
-      same++;
-    }
-    const top = Math.max(0, ...steps.values());
-    return n > 0 && same >= n * 0.8 && top >= same * 0.8;
-  },
+  /** X・Y・Z の並びが等間隔の格子に乗っているか (頭の 300 行で、隣の点との差が片方の軸だけ・いつも同じ幅か)。【変更 0.9701】部品の grid_xyz_sniff */
+  looksGridXyz(head: string): boolean { return xyzSniff(head, 0); },
 
   /** 【追加 0.964】頭の点が X・Y の両方の向きに並んでいるか (格子の 2 行目まで見えているか)。片方の向きだけなら、時刻・番号と値の
-   *  表 (0,1,3.00 / 10,1,3.01 …) と見分けられないので、段彩から始めない (0.963 のレビュー G-11) */
-  xyzTwoAxes(head: string): boolean {
-    const xs = new Set<number>(), ys = new Set<number>();
-    for (const l of head.split(/\r?\n/).slice(0, 300)) {
-      const p = xyzOfLine(l, null);
-      if (p) { xs.add(p[0]); ys.add(p[1]); }
-      if (xs.size > 1 && ys.size > 1) return true;
-    }
-    return false;
-  },
+   *  表 (0,1,3.00 / 10,1,3.01 …) と見分けられないので、段彩から始めない (0.963 のレビュー G-11)。【変更 0.9701】部品の grid_xyz_sniff */
+  xyzTwoAxes(head: string): boolean { return xyzSniff(head, 1); },
   /** 文字全体から読む (kind は sniff の結果) */
   parse(text: string, kind: GridKind): GridData {
     if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1);
@@ -235,7 +267,6 @@ export const GridRead = {
     const en = (p: number[]) => [p[1], p[0]];
     let aff: Affine;
     const nCell = nx * ny;
-    const z = new Float32Array(nCell).fill(NaN);
     // 値の並び (tuple の何番目か k) → 格子の位置 (i 列, j 行。格子の番号で)
     const inner1 = om[2].toLowerCase(), s1 = om[1], s2 = om[3];
     const n1 = inner1 === 'x' ? nx : ny, n2 = inner1 === 'x' ? ny : nx;
@@ -256,37 +287,12 @@ export const GridRead = {
     if (!blk) throw new FormatError('値の並び (gml:tupleList) がありません');
     const cs = attrOf(blk.attrs, 'cs') || ',';
     const ts = attrOf(blk.attrs, 'ts');
-    const kinds = new Map<string, number>();
-    let k = 0, extra = 0;
     // 並べ方の何番目 k → 格子 (i, j)。始まりの升 (startPoint) は並べ方の始まりから数える (基盤地図情報の数値標高モデルの決まり: "13 0" は最初の行の 14 升目)
     const startK = inner1 === 'x' ? start[1] * n1 + start[0] : start[0] * n1 + start[1];
-    const put = (val: number) => {
-      const kk = startK + k++;
-      if (kk >= nCell) { extra++; return; }
-      const q1 = kk % n1, q2 = (kk - q1) / n1;
-      const a1 = s1 === '+' ? q1 : n1 - 1 - q1, a2 = s2 === '+' ? q2 : n2 - 1 - q2;
-      const i = inner1 === 'x' ? a1 : a2, j = inner1 === 'x' ? a2 : a1;
-      z[j * nx + i] = val;
-    };
-    const body = blk.body;
-    // 大きな値の並びでも配列を作り過ぎないよう、区切りを順に探す
-    const len = body.length;
-    let p = 0;
-    const isSep = ts ? (c: string) => ts.includes(c) || c <= ' ' : (c: string) => c <= ' ';
-    while (p < len) {
-      while (p < len && isSep(body[p])) p++;
-      if (p >= len) break;
-      let q = p;
-      while (q < len && !isSep(body[q])) q++;
-      const tup = body.slice(p, q);
-      p = q;
-      const c = tup.lastIndexOf(cs);
-      const label = c >= 0 ? tup.slice(0, tup.indexOf(cs)) : '';
-      let v = Number(c >= 0 ? tup.slice(c + cs.length) : tup);
-      if (label) kinds.set(label, (kinds.get(label) || 0) + 1);
-      if (!Number.isFinite(v) || v <= NODATA_JPGIS || /データなし|nodata|missing/i.test(label)) v = NaN;
-      put(v);
-    }
+    const vp = { nx, n1, n2, inner1, s1, s2, startK, cs, ts };
+    // 【変更 0.9701】値の並びは部品で読む (grid.rs)
+    const r = readTuples(blk.body, vp);
+    const { z, kinds, k, extra } = r;
     if (k === 0) throw new FormatError('値の並び (gml:tupleList) に値がありません');
     const filled = startK + k;
     if (startK > 0) notes.push('値は ' + (startK + 1).toLocaleString('ja-JP') + ' 升目から始まります (gml:startPoint。前の升は値なし)');
@@ -301,7 +307,7 @@ export const GridRead = {
     if (kinds.size) meta.push(['値の種別', [...kinds].sort((a, b) => b[1] - a[1]).map(([a, b]) => a + ' ' + b.toLocaleString('ja-JP')).join('、')]);
     meta.push(['並べ方', order + (startK ? ' (始まり ' + start.join(' ') + ')' : '')]);
     if (srs) meta.push(['srsName', srs]);
-    const g: GridData = { nx, ny, z, aff, crs, ...stats(z), format: rectified ? 'JPGIS (GML) の格子 (RectifiedGridCoverage)' : 'JPGIS (GML) の格子 (GridCoverage)', notes, meta };
+    const g: GridData = { nx, ny, z, aff, crs, zmin: r.zmin, zmax: r.zmax, valid: r.valid, format: rectified ? 'JPGIS (GML) の格子 (RectifiedGridCoverage)' : 'JPGIS (GML) の格子 (GridCoverage)', notes, meta };
     return normalize(g);
   },
 
@@ -333,175 +339,79 @@ export const GridRead = {
     // 見出しが「-3.402823466e+38」で値が「-3.4028234663852886e+38」(どちらも 32 ビットの最小) のように桁数が違うと値なしにならず、
     // 高さの範囲が -3.4×10^38 m からになって段彩・3D が潰れた
     const nod = Math.fround(head.nodata_value ?? -9999);
-    const z = new Float32Array(nx * ny).fill(NaN);
-    let k = 0;
-    const len = text.length;
-    while (p < len && k < z.length) {
-      let c = text.charCodeAt(p);
-      while (p < len && (c <= 32 || c === 44)) c = text.charCodeAt(++p);
-      if (p >= len) break;
-      let q = p;
-      while (q < len && (c = text.charCodeAt(q)) > 32 && c !== 44) q++;
-      const v = numberAt(text, p, q);   // 【変更 0.986】部分文字列を作らずに読む (値は Number(text.slice(p, q)) と同じ。common/num-text)
-      z[k++] = Number.isFinite(v) && Math.fround(v) !== nod ? v : NaN;
-      p = q;
-    }
+    // 【変更 0.9701】値は部品で読む (grid.rs)
+    const r = readAscValues(text, p, nx * ny, nod);
+    const { z, k } = r;
     const notes: string[] = [];
     if (k < z.length) notes.push('値の数が升の数より ' + (z.length - k).toLocaleString('ja-JP') + ' 少ないため、残りは値なしにしました');
     const crs: GridCrs = (x0 >= 122 && x0 <= 154 && y0 >= 20 && y0 <= 46) ? { kind: 'geo', label: '経緯度 (値の大きさから推定)' } : { kind: 'unknown', label: '座標系の記述なし (.prj があればそれを使います)' };
     const meta: [string, string][] = Object.entries(head).map(([a, b]) => [a, String(b)]);
-    return { nx, ny, z, aff: { a: dx, b: 0, c: x0, d: 0, e: -dy, f: y0 + dy * ny }, crs, ...stats(z), format: 'ESRI ASCII グリッド', notes, meta };
+    return { nx, ny, z, aff: { a: dx, b: 0, c: x0, d: 0, e: -dy, f: y0 + dy * ny }, crs, zmin: r.zmin, zmax: r.zmax, valid: r.valid, format: 'ESRI ASCII グリッド', notes, meta };
   },
 };
 
 // -------------------------------------------------------------------------------------------------
 // X・Y・Z の文字 → 格子。1 行に 1 点 (区切りは空白・カンマ・タブ・セミコロン)。先頭が通し番号の列なら飛ばす
 // -------------------------------------------------------------------------------------------------
-/** 行から [x, y, z]。idCol: 先頭の列を飛ばすか (null は数で決める: 数が 4 つ以上あり 1 つ目が整数なら飛ばす) */
-function xyzOfLine(line: string, idCol: boolean | null): number[] | null {
-  const t = line.trim();
-  if (!t || t[0] === '#') return null;
-  const tok = t.split(/[\s,;]+/);
-  const n: number[] = [];
-  let lead = 0;
-  for (const s of tok) { if (isNumTok(s)) n.push(Number(s)); else if (!n.length) lead++; else break; }
-  if (n.length < 3) return null;
-  const skip = idCol === null ? (n.length === 4 && lead === 0 && /^\d+$/.test(tok[0]) && tok.slice(1, 4).some(x => x.includes('.'))) : idCol;
-  return skip && n.length >= 4 ? [n[1], n[2], n[3]] : [n[0], n[1], n[2]];
-}
-
-/** 【追加 0.3811】s の [a, b) が isNumTok と同じ形の数か (正規表現を使わずに見る) */
-function numTokAt(s: string, a: number, b: number): boolean {
-  let i = a, c = s.charCodeAt(i);
-  if (c === 43 || c === 45) i++;
-  let d1 = 0, d2 = 0;
-  while (i < b && (c = s.charCodeAt(i)) >= 48 && c <= 57) { i++; d1++; }
-  if (i < b && s.charCodeAt(i) === 46) { i++; while (i < b && (c = s.charCodeAt(i)) >= 48 && c <= 57) { i++; d2++; } }
-  if (d1 === 0 && d2 === 0) return false;
-  if (i < b && ((c = s.charCodeAt(i)) === 101 || c === 69)) {
-    i++;
-    if (i < b && ((c = s.charCodeAt(i)) === 43 || c === 45)) i++;
-    let d3 = 0;
-    while (i < b && (c = s.charCodeAt(i)) >= 48 && c <= 57) { i++; d3++; }
-    if (d3 === 0) return false;
-  }
-  return i === b;
-}
-/** 【追加 0.3811】xyzOfLine (idCol が決まっているとき) の速い道。行が数字・符号・小数点・e・区切り (空白・タブ・CR・カンマ・セミコロン) だけなら、
- *  split と正規表現をせずに読み、out に x・y・z を入れて 1 を返す。点にならない行は 0。それ以外の文字 (# など) があれば -1 (今までの読み方に回す)。
- *  値・取る列は xyzOfLine と同じ (55 回目のレビュー、速さ。100 万点の文字の格子で 0.76 → 0.48 秒) */
-function xyzFast(l: string, skip: boolean, out: Float64Array): number {
-  const n = l.length;
-  let cnt = 0, i = 0, v0 = 0, v1 = 0, v2 = 0, v3 = 0;
-  // 4 つ目の数までの文字だけを見る (その後ろは値に関わらない)
-  while (i < n && cnt < 4) {
-    let c = l.charCodeAt(i);
-    while (c === 32 || c === 44 || c === 9 || c === 13 || c === 59) { if (++i >= n) break; c = l.charCodeAt(i); }
-    if (i >= n) break;
-    const a = i;
-    for (; i < n; i++) {
-      c = l.charCodeAt(i);
-      if (c === 32 || c === 44 || c === 9 || c === 13 || c === 59) break;
-      if (!((c >= 48 && c <= 57) || c === 46 || c === 45 || c === 43 || c === 101 || c === 69)) return -1;
-    }
-    if (numTokAt(l, a, i)) {
-      const x = numberAt(l, a, i);
-      if (cnt === 0) v0 = x; else if (cnt === 1) v1 = x; else if (cnt === 2) v2 = x; else v3 = x;
-      cnt++;
-    } else if (cnt) break;
-  }
-  if (cnt < 3) {
-    // 点にならない行。後ろに読めない文字 (# の見出しなど) があれば今までの読み方に任せる
-    for (; i < n; i++) { const c = l.charCodeAt(i); if (!((c >= 48 && c <= 57) || c === 32 || c === 44 || c === 46 || c === 45 || c === 43 || c === 9 || c === 13 || c === 59 || c === 101 || c === 69)) return -1; }
-    return 0;
-  }
-  if (skip && cnt >= 4) { out[0] = v1; out[1] = v2; out[2] = v3; } else { out[0] = v0; out[1] = v1; out[2] = v2; }
-  return 1;
+/** 【追加 0.9701】ファイルの頭 (文字) を部品で見る。mode 0 = looksGridXyz、1 = xyzTwoAxes */
+function xyzSniff(head: string, mode: number): boolean {
+  return withKernels(k => k.grid_xyz_sniff(placeText(k, head), mode) === 1);
 }
 
 // 点の並び (X Y Z の文字) を少しずつ読んで溜め、後で格子にする
+// 【変更 0.9701】行を読み (区切りは空白・カンマ・タブ・セミコロン。先頭が通し番号の列なら飛ばす。# の行・読めない行は飛ばす)、点を溜め、
+// 格子にするのは部品 (rust/kernels の grid.rs。1 つの XyzGrid に 1 つの部品)。ここは塊を渡し、知らせの文を作るだけ
 export class XyzGrid {
-  private xs: Float64Array = new Float64Array(1 << 16);
-  private ys: Float64Array = new Float64Array(1 << 16);
-  private zs: Float32Array = new Float32Array(1 << 16);
-  n = 0;
-  lines = 0;
-  skipped = 0;
+  private k: KernelsExports = openKernels();
   why = '';
-  private rest = '';
-  private idCol: boolean | null = null;
-  private tmp = new Float64Array(3);
+  private enc = new TextEncoder();
   swap = false;   // X・Y を入れ替える (測量の X 北・Y 東の順のとき)
+  constructor() { this.k.grid_xyz_begin(GRID_TEXT_POINTS); }
+  get n(): number { return this.k.grid_xyz_count(0); }
+  get lines(): number { return this.k.grid_xyz_count(1); }
+  get skipped(): number { return this.k.grid_xyz_count(2); }
   /** 文字の塊を足す (途中で切れた行は次の塊とつなぐ) */
   push(chunk: string, last = true) {
-    const s = this.rest + chunk;
-    let p = 0;
-    for (;;) {
-      const e = s.indexOf('\n', p);
-      if (e < 0) break;
-      this.line(s.slice(p, e));
-      p = e + 1;
+    for (let p = 0; p < chunk.length;) {
+      let e = Math.min(chunk.length, p + CHUNK_CHARS);
+      const c = chunk.charCodeAt(e - 1);
+      if (e < chunk.length && c >= 0xD800 && c <= 0xDBFF) e--;   // サロゲートの対の間では切らない
+      const cap = (e - p) * 3, ptr = this.k.grid_in(cap) >>> 0;
+      const n = this.enc.encodeInto(chunk.slice(p, e), new Uint8Array(this.k.memory.buffer, ptr, cap)).written;
+      this.k.grid_xyz_feed(n, 0);
+      this.k.grid_xyz_scan(0);
+      p = e;
     }
-    this.rest = s.slice(p);
-    if (last && this.rest) { this.line(this.rest); this.rest = ''; }
+    if (last) this.k.grid_xyz_scan(1);
   }
-  // 1 行を読んで点を足す。最初の行で、先頭が通し番号の列かを決める
-  private line(l: string) {
-    this.lines++;
-    if (this.idCol === null) {
-      // 先頭が小数点の無い整数で、残り 3 つのどれかに小数点があれば、先頭は通し番号の列
-      const t = l.trim().split(/[\s,;]+/).filter(isNumTok);
-      if (t.length >= 4) this.idCol = t.length === 4 && /^\d+$/.test(t[0]) && t.slice(1).some(x => x.includes('.'));
-      else if (t.length === 3) this.idCol = false;
+  /** 【追加 0.9701】バイト (UTF-8) の塊を足す。最初の塊の頭の BOM は除く (TextDecoder と同じ) */
+  pushBytes(chunk: Uint8Array, last = true) {
+    for (let p = 0; p < chunk.length; p += 8 << 20) {
+      const part = chunk.subarray(p, p + (8 << 20));
+      const ptr = this.k.grid_in(part.length) >>> 0;   // 受け皿を先にもらう (メモリーが増えると前の buffer は使えなくなる)
+      new Uint8Array(this.k.memory.buffer, ptr, part.length).set(part);
+      this.k.grid_xyz_feed(part.length, 1);
+      this.k.grid_xyz_scan(0);
     }
-    const skip = this.idCol === null ? false : this.idCol;
-    const T = this.tmp, r = xyzFast(l, skip, T);   // 【変更 0.3811】速い道で読めない行だけ xyzOfLine
-    const p = r === 1 ? T : r === 0 ? null : xyzOfLine(l, skip);
-    if (!p) { if (l.trim()) this.skipped++; return; }
-    if (this.n >= GRID_TEXT_POINTS) { this.skipped++; return; }
-    if (this.n === this.xs.length) {
-      const m = Math.min(GRID_TEXT_POINTS, this.n * 2);
-      const gx = new Float64Array(m); gx.set(this.xs); this.xs = gx;
-      const gy = new Float64Array(m); gy.set(this.ys); this.ys = gy;
-      const gz = new Float32Array(m); gz.set(this.zs); this.zs = gz;
-    }
-    this.xs[this.n] = p[0]; this.ys[this.n] = p[1]; this.zs[this.n] = p[2];
-    this.n++;
+    if (last) this.k.grid_xyz_scan(1);
   }
   /** 等間隔の格子にする。格子に乗っていなければ null (理由は why) */
   finish(): GridData | null {
-    if (this.rest) { this.line(this.rest); this.rest = ''; }
+    const k = this.k;
+    k.grid_xyz_scan(1);
     const n = this.n;
     if (n < 4) { this.why = '点が少なすぎます (' + n + ' 点)'; return null; }
-    const X = this.swap ? this.ys : this.xs, Y = this.swap ? this.xs : this.ys;
-    const step = (a: Float64Array) => {
-      // 値を小さい順に並べ、隣との差のいちばん多いもの (0 を除く) を升の幅とする
-      const u = Float64Array.from(a.subarray(0, n)).sort();
-      const cnt = new Map<number, number>();
-      for (let i = 1; i < n; i++) { const d = u[i] - u[i - 1]; if (d > 1e-9) { const r = Number(d.toPrecision(6)); cnt.set(r, (cnt.get(r) || 0) + 1); } }
-      let best = 0, bc = 0;
-      for (const [d, c] of cnt) if (c > bc || (c === bc && d < best)) { best = d; bc = c; }
-      return { lo: u[0], hi: u[n - 1], d: best };
-    };
-    const sx = step(X), sy = step(Y);
+    // 値を小さい順に並べ、隣との差のいちばん多いもの (0 を除く) を升の幅とする (部品の grid_xyz_steps)
+    k.grid_xyz_steps(this.swap ? 1 : 0);
+    const o = (i: number) => k.grid_out(i);
+    const sx = { lo: o(0), hi: o(1), d: o(2) }, sy = { lo: o(3), hi: o(4), d: o(5) };
     if (!(sx.d > 0 && sy.d > 0)) { this.why = '点が一直線に並んでいるため、格子になりません'; return null; }
     const nx = Math.round((sx.hi - sx.lo) / sx.d) + 1, ny = Math.round((sy.hi - sy.lo) / sy.d) + 1;
     if (nx * ny > GRID_CELLS) { this.why = '格子が大きすぎます (' + nx.toLocaleString('ja-JP') + ' 列 × ' + ny.toLocaleString('ja-JP') + ' 行。等間隔に並んでいない点かもしれません)'; return null; }
     if (n < nx * ny * 0.2) { this.why = '格子の升のうち点のあるものが少なすぎます (' + Math.round(n / (nx * ny) * 100) + ' %)。等間隔に並んでいない点かもしれません'; return null; }
-    const z = new Float32Array(nx * ny).fill(NaN);
-    let off = 0, dup = 0, nod = 0;
-    for (let k = 0; k < n; k++) {
-      const fi = (X[k] - sx.lo) / sx.d, fj = (sy.hi - Y[k]) / sy.d;
-      const i = Math.round(fi), j = Math.round(fj);
-      if (Math.abs(fi - i) > 0.05 || Math.abs(fj - j) > 0.05) { off++; continue; }
-      const at = j * nx + i;
-      if (z[at] === z[at]) dup++;
-      // 【追加 0.5561】値なしの印 (-9999 と、32 ビットの浮動小数の最小 -3.4×10^38 ほど) は値なしにする。GDAL などで書き出した
-      // X・Y・Z の格子は値なしの升もこの値で並ぶ。0.5551 までは高さと読み、高さの範囲が -9999 m からになって段彩が潰れた
-      const v = this.zs[k];
-      if (v === XYZ_NODATA || v < -1e38) { nod++; z[at] = NaN; continue; }
-      z[at] = v;
-    }
+    // 点を升に入れる (部品の grid_xyz_fill)。値なしの印 (-9999 と、32 ビットの浮動小数の最小 -3.4×10^38 ほど) は値なし (【追加 0.5561】)
+    k.grid_xyz_fill(nx, ny, this.swap ? 1 : 0, sx.lo, sx.d, sy.hi, sy.d);
+    const off = o(0), dup = o(1), nod = o(2);
     if (off > n * 0.02) { this.why = '格子の点に乗らない点が ' + Math.round(off / n * 100) + ' % あります。等間隔に並んでいない点かもしれません'; return null; }
     const notes: string[] = [];
     if (off) notes.push('格子の点に乗らない点 ' + off.toLocaleString('ja-JP') + ' 点は使いませんでした');
@@ -512,7 +422,9 @@ export class XyzGrid {
     const x0 = sx.lo - sx.d / 2, y1 = sy.hi + sy.d / 2;
     const inJp = sx.lo >= 122 && sx.hi <= 154 && sy.lo >= 20 && sy.hi <= 46;
     const crs: GridCrs = inJp ? { kind: 'geo', label: '経緯度 (値の大きさから推定)' } : { kind: 'unknown', label: '座標系の記述なし' };
-    const meta: [string, string][] = [['点の数', n.toLocaleString('ja-JP')], ['列 (' + (this.swap ? '2' : '1') + ' 列目を東)', this.idCol ? '先頭の通し番号の列を飛ばしました' : '']];
-    return { nx, ny, z, aff: { a: sx.d, b: 0, c: x0, d: 0, e: -sy.d, f: y1 }, crs, ...stats(z), format: 'X・Y・Z の文字 (格子に並んだ点)', notes, meta: meta.filter(m => m[1]) };
+    const meta: [string, string][] = [['点の数', n.toLocaleString('ja-JP')], ['列 (' + (this.swap ? '2' : '1') + ' 列目を東)', k.grid_xyz_idcol() === 1 ? '先頭の通し番号の列を飛ばしました' : '']];
+    const st = takeGrid(k, nx * ny);
+    k.grid_z_free();
+    return { nx, ny, z: st.z, aff: { a: sx.d, b: 0, c: x0, d: 0, e: -sy.d, f: y1 }, crs, zmin: st.zmin, zmax: st.zmax, valid: st.valid, format: 'X・Y・Z の文字 (格子に並んだ点)', notes, meta: meta.filter(m => m[1]) };
   }
 }
