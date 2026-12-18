@@ -69,7 +69,8 @@ export class DwgReader { //mathacad/reader/dwg/DwgReader.java
   /** 【追加 0.995】範囲の外を読んだ RangeError (DataView・型付き配列) を FormatError にする。ほかの例外はそのまま (R1) */
   static asFormatError(e: unknown): unknown {
     if (e instanceof RangeError && /outside the bounds|out of bounds|Invalid typed array length|Invalid DataView length|offset is out of bounds/i.test(e.message)) {
-      return new FormatError('DWG の記録がファイルの範囲の外を指しています: ' + e.message);   // 画面では「ファイルが壊れているか、形式が違うようです (…)」と添えて出る
+      // 【変更 0.9601】英語の元の文 (Offset is outside the bounds of the DataView) は画面に出さず、cause に残す
+      return new FormatError('DWG の記録がファイルの範囲の外を指しています (途中で切れているか、壊れています)', { cause: e });   // 画面では「ファイルが壊れているか、形式が違うようです (…)」と添えて出る
     }
     return e;
   }
