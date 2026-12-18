@@ -236,6 +236,8 @@ export interface KernelsExports {
   w2d_begin(data: number, len: number, colors: number, colorsLen: number, zdict: number, zdictLen: number, lz: number, lzLen: number, limit: number, nest: number, depth: number): void;
   w2d_step(max: number): number;
   w2d_end(): void;
+  // 【追加 0.9461】PDF の簡易な確かめの文字探し (pdf_facts.rs。formats/pdf/pdf-facts-scan)
+  pdf_facts(data: number, len: number, check: number): number;
 }
 
 let mod: WebAssembly.Module | null = null;
