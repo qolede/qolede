@@ -68,6 +68,8 @@ pub(crate) fn js_num_push(out: &mut String, v: f64) {
     if v.is_infinite() { out.push_str(if v > 0.0 { "Infinity" } else { "-Infinity" }); return; }
     if v < 0.0 { out.push('-'); }
     let a = v.abs();
+    // 【追加 0.9811】小数 3 桁までの数 (m / 1000 にちょうど当たる倍精度、1e9 未満) は m の桁をそのまま (最短の桁はそれしかない。点群の CSV・ASCII グリッドを速く)
+    if let Some(m) = exact_dec(a, 3) { push_dec(out, m, 3, true); return; }
     // 【変更 0.9771】桁の数は「元に戻る最も短い桁」(Rust の {:e})、桁そのものはその桁数で値にいちばん近いもの ({:.*e} は正しく丸める)。
     // ECMAScript の Number::toString はこの 2 つを求める。0.9741〜0.9761 は Rust の {} と {:e} の桁をそのまま使い、桁数は同じでも
     // いちばん近い桁でないことがあった (例 879.5320434570312 を 879.5320434570313 と書く)
@@ -85,6 +87,54 @@ pub(crate) fn js_num_push(out: &mut String, v: f64) {
     let ex = n - 1;
     let sign = if ex < 0 { '-' } else { '+' };
     if k == 1 { let _ = write!(out, "{}e{}{}", digits, sign, ex.abs()); } else { let _ = write!(out, "{}.{}e{}{}", &digits[..1], &digits[1..], sign, ex.abs()); }
+}
+/// 【追加 0.9811】x (0 以上) が m / 10^f (m は整数、x < 1e9、f は 0〜6) にちょうど当たる倍精度なら m
+#[inline]
+fn exact_dec(x: f64, f: usize) -> Option<u64> {
+    if !(x < 1e9) || f > 6 { return None; }
+    let p = [1.0, 10.0, 100.0, 1e3, 1e4, 1e5, 1e6][f];
+    let m = (x * p).round();
+    if m / p == x { Some(m as u64) } else { None }
+}
+/// m / 10^f を小数 f 桁 (strip なら末尾の 0 と小数点を落とす) で書く
+fn push_dec(out: &mut String, m: u64, f: usize, strip: bool) {
+    let p = [1u64, 10, 100, 1000, 10_000, 100_000, 1_000_000][f];
+    let _ = write!(out, "{}", m / p);
+    if f == 0 { return; }
+    let mut d = format!("{:0w$}", m % p, w = f);
+    if strip { while d.ends_with('0') { d.pop(); } if d.is_empty() { return; } }
+    out.push('.'); out.push_str(&d);
+}
+/// (x).toFixed(f) (f は 0〜20。正確な 10 進で丸め、真ん中は大きい方へ。1e21 以上は String(x))
+/// 【変更 0.9811】sima.rs から移した (点群の CSV も使う)。小数 f 桁にちょうど当たる数は桁をそのまま書く早道
+pub(crate) fn js_to_fixed(x: f64, f: usize) -> String { let mut s = String::new(); js_to_fixed_push(&mut s, x, f); s }
+/// (x).toFixed(f) を out の後ろに書く
+pub(crate) fn js_to_fixed_push(out: &mut String, x: f64, f: usize) {
+    if x.is_nan() { out.push_str("NaN"); return; }
+    if x.abs() >= 1e21 || x.is_infinite() { js_num_push(out, x); return; }
+    let neg = x < 0.0;
+    let ax = x.abs();
+    if neg { out.push('-'); }
+    if let Some(m) = exact_dec(ax, f) { push_dec(out, m, f, false); return; }
+    let long = format!("{:.*}", f + 30, ax);   // Rust の桁は正確な 10 進 (30 桁足せば真ん中かどうかが分かる)
+    let cut = long.len() - 30;
+    let (head, tail) = long.split_at(cut);
+    // 捨てる桁が 5 以上なら繰り上げる (ちょうど真ん中も JS は大きい方)
+    let mut s = if tail.as_bytes()[0] >= b'5' { inc_decimal(head) } else { head.to_string() };
+    if s.ends_with('.') { s.pop(); }
+    out.push_str(&s);
+}
+/// 10 進の字の最後の桁に 1 を足す ("9.99" → "10.00")
+fn inc_decimal(s: &str) -> String {
+    let mut b: Vec<u8> = s.as_bytes().to_vec();
+    let mut i = b.len();
+    loop {
+        if i == 0 { b.insert(0, b'1'); break; }
+        i -= 1;
+        if b[i] == b'.' { continue; }
+        if b[i] == b'9' { b[i] = b'0'; } else { b[i] += 1; break; }
+    }
+    String::from_utf8(b).unwrap()
 }
 /// 速い表引きの鍵の散らし方 (FxHash と同じ。表は部品の中だけで使い、外から鍵を選ばれる心配は無いので SipHash でなくてよい)
 #[derive(Default, Clone, Copy)]

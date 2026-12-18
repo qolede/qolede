@@ -28,7 +28,7 @@ describe('帯の点を取り出す', () => {
     expect(Math.max(...b.t)).toBeCloseTo(Math.hypot(4, 4));
   });
   test('隠した点は入れない・長さ 0 や幅 0 は空', () => {
-    expect(extractBand(pos, n, [0, 5, 0], [10, 5, 0], 1, i => pos[i * 3] < 5).n).toBe(5);
+    expect(extractBand(pos, n, [0, 5, 0], [10, 5, 0], 1, Uint8Array.from({ length: n }, (_, i) => +(pos[i * 3] < 5))).n).toBe(5);
     expect(extractBand(pos, n, [1, 1, 0], [1, 1, 0], 1).n).toBe(0);
     expect(extractBand(pos, n, [0, 5, 0], [10, 5, 0], 0).n).toBe(0);
   });
@@ -44,7 +44,8 @@ describe('線をずらす・CSV', () => {
   });
   test('CSV は距離の順で、座標に原点を足す', () => {
     const b = extractBand(pos, n, [10, 5, 0], [0, 5, 0], 1);
-    const rows = bandCsv(b, pos, [1000, 2000, 50], 'm').trim().split('\r\n');
+    const p = bandCsv(b, pos, [1000, 2000, 50], 'm');   // 【変更 0.9811】見出しの文字と行のバイト
+    const rows = (p[0] as string + new TextDecoder().decode(p[1] as Uint8Array)).trim().split('\r\n');
     expect(rows.length).toBe(12);
     expect(rows[1]).toBe('0.000,60.000,1010.000,2005.000,60.000,0.000');
     expect(rows[11].startsWith('10.000,50.000,1000.000')).toBe(true);

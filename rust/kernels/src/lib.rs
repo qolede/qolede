@@ -63,6 +63,7 @@ mod ply;   // 【追加 0.9801】PLY の面の読みの芯
 mod tds;   // 【追加 0.9801】3DS の物ごとの法線と三角形
 mod fbx;   // 【追加 0.9801】FBX の形の多角形を材質ごとの三角形に
 mod gltf;   // 【追加 0.9801】glTF の accessor の読み・帯と扇・線
+mod pts_view;   // 【追加 0.9811】点群の画面の操作 (描く点の選び・断面の帯・格子・切り出し・選ぶ点・LAS と CSV の書き出し)
 
 pub(crate) static mut RESULT: Vec<u8> = Vec::new();   // 計算の結果を JS に渡す置き場。result_ptr・result_len で読み、result_clear で放す (呼ぶのは 1 つずつなので 1 つで足りる)
 pub(crate) static mut CONSUMED: usize = 0;   // 展開で使った入力のバイト数 (inflate_raw などが置き、consumed() で読む)

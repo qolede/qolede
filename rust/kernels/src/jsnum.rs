@@ -169,3 +169,26 @@ impl<K: Copy + PartialEq> OpenMap<K> {
         None
     }
 }
+
+// ---- 【追加 0.9811】JS の数を文字にする (点群の CSV・ASCII グリッドの書き出し) ----
+
+/// JS の Math.round
+#[inline]
+pub(crate) fn js_round(v: f64) -> f64 {
+    if !v.is_finite() { return v; }
+    let f = v.floor();
+    let r = if v - f >= 0.5 { f + 1.0 } else { f };
+    if r == 0.0 && v.is_sign_negative() { -0.0 } else { r }
+}
+
+// String(x)・x.toFixed(f) は jsutil.rs の js_num_push・js_to_fixed_push (1 か所)
+
+/// 試験用: String(x) (k = 0) と x.toFixed(3) (k = 1) の文字 (jsutil.rs) を RESULT に
+#[no_mangle]
+pub extern "C" fn js_num_text(x: f64, k: u32) -> usize {
+    let mut v = String::new();
+    if k == 0 { crate::jsutil::js_num_push(&mut v, x) } else { crate::jsutil::js_to_fixed_push(&mut v, x, 3) }
+    let n = v.len();
+    crate::set_result(v.into_bytes());
+    n
+}
