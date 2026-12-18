@@ -19,7 +19,7 @@ ODA 資料のとおりに読めた所 (ビットの読み方 B・BS・BL・BD・
 
 | 略号 | 出典 |
 |---|---|
-| ソース | Qolédé の src/cad-engine/dwg-*.ts・proxy-graphics.ts・acis.ts・sortents.ts・xclip.ts・geodata.ts・cad-thumb.ts |
+| ソース | Qolédé の src/cad-engine/dwg-*.ts・proxy-graphics.ts・acis.ts・sortents.ts・xclip.ts・geodata.ts・cad-thumb.ts (【変更 0.9801】読みは rust/kernels/src/cad_thumb.rs) |
 | ODA 資料 | Open Design Specification for .dwg files 5.4.1 (2026-12-05 時点で最新) |
 | LibreDWG | LibreDWG 0.15 (GPL-3.0 以降) の dwg.spec・dwg2.spec・decode_r2007.c・decode_r11.c・summaryinfo.spec・appinfo.spec など。0.1145〜0.1150・0.1211〜0.1215 で照合 |
 | acad-ts | acad-ts 3.10 (MIT)。0.1179〜0.1185 で照合 |
