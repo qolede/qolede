@@ -6,6 +6,8 @@ import { ParseWarn } from './model';
 import { expandLz, expandZlib } from './inflate';
 import { w2dDefaultColors } from './w2d-dict';   // 【変更 0.1009】0.1008 までは inflate
 import { decodeShortText } from '../common/text-encoding';   // 【追加 0.2501】
+import { withKernels } from '../common/kernels';   // 【追加 0.8911】
+import { w2dLzHistory, w2dZlibDictionary } from './w2d-dict';   // 【追加 0.8911】部品に渡す展開の辞書
 
 export interface W2dStyle { color: number[] | null; layer: string; weight: number; pattern: string; fontH: number; fontRot: number; fontWidth: number; }
 export type W2dShape =
@@ -113,8 +115,157 @@ const W2D_IMAGE_FORMATS: Record<number, string> = { 2: 'bitonal_mapped', 3: 'gro
 /** images は描けない画像の数 (【変更 0.1091】0.1090 までは画像の数) */
 export interface W2dResult { shapes: W2dShape[]; version: string; images: number; complete: boolean; }
 
+// 【追加 0.8911】W2D の読み取りは rust/kernels (w2d.rs) で行う。下の decodeW2dTs (0.8910 までの decodeW2d) をそのまま写したもので、
+//   形・書式・誤り (種類・文・止めた位置)・途中で読めない記録があればそこまでの形を残す所まで同じ。JS がするのは文字を作る所
+//   (ASCII でないバイトを decodeBytes で読む・Math.hypot) と形の物を作る所だけ。文字の中身で動きが変わる所 (数として読む・
+//   命令の名前と比べるなど) に ASCII でない文字が来たときと、部品が使えないときは decodeW2dTs で読む。
+//   試験 tests/unit/wasm-kernels-8911.test.ts が凍結した tests/unit/ref/dwf-w2d-ts.ts と比べる (乱数と実物)。
+/** 【追加 0.8911】部品を使うか (試験で切り替える)。last は最後の読みで使った道 ('kernel'・'ts'・'fallback' = 部品が JS の版に回した)。
+ *  step は部品が 1 度に返す並びの数の目安 (2 MB。試験では小さくして区切りをまたぐ所を確かめる) */
+export const w2dKernelTuning = { kernel: true, last: '', step: 1 << 18 };
+/** 【追加 0.8911】部品の誤りの番号 → 投げる誤り (w2d.rs の E_*) */
+const W2D_ERRORS: Record<number, [string, boolean]> = {
+  1: ['W2D の括弧の入れ子が深すぎる', false], 2: ['W2D の文字列が途中で切れている', false], 3: ['W2D の文字列の長さが正しくない', false],
+  4: ['W2D が途中で切れている', false], 5: ['W2D の数が読めない', false], 6: ['W2D の文字の指定が正しくない', false],
+  7: ['W2D の見出しがありません。', false], 8: ['W2D の圧縮の入れ子が多すぎます。', true], 9: ['W2D の圧縮の後ろの閉じかっこが無い', false],
+  10: ['W2D の展開後の大きさが上限を超えました。', true], 11: ['W2D の拡張レコードの長さが正しくない', false], 12: ['W2D の画像の色表が切れている', false],
+  14: ['W2D の zlib の見出しが正しくありません。', false], 15: ['W2D の zlib が知らない辞書を求めています。', false], 16: ['W2D の圧縮データが壊れています。', false],
+};
+const W2D_PATTERNS = ['', 'DWF_DOT', 'DWF_DASHDOT', 'DWF_DASH'];
+const W2D_ARRAY_KINDS = ['line', 'poly', 'tri', 'mark', 'bez'] as const;
+let w2dDicts: { colors: Uint8Array; zdict: Uint8Array; lz: Uint8Array } | null = null;
+
 // W2D (DWF の 2D の描画の流れ) を頭から読み、形 (線・折れ線・塗り・楕円・文字・画像) の並びにする。色・画層・太さ・線の模様は読んだ時点の状態を形に持たせる
 export function decodeW2d(input: Uint8Array): W2dResult {
+  if (w2dKernelTuning.kernel) {
+    w2dKernelTuning.last = 'ts';
+    let out: W2dKernelOut | null = null;
+    try {
+      out = decodeW2dKernels(input);
+    } catch (e) {
+      ParseWarn.skip('decodeW2dKernels', e);   // 部品が使えない (読み込めない・メモリー不足)。JS の版で読む
+    }
+    if (out) {
+      w2dKernelTuning.last = 'kernel';
+      const { result, error } = out;
+      if (error) {
+        if (error.header || !result.shapes.length) throw error.e;
+        ParseWarn.skip('W2D (' + error.start + ')', error.e);
+      }
+      return result;
+    }
+    return decodeW2dTs(input);   // last は 'fallback' (部品が回した) か 'ts'
+  }
+  w2dKernelTuning.last = 'ts';
+  return decodeW2dTs(input);
+}
+
+interface W2dKernelOut { result: W2dResult; error: { e: Error; start: number; header: boolean } | null }
+/** 【追加 0.8911】部品 (w2d_begin・w2d_step) で読み、並びから形を作る。部品が JS の版に回したときは null (last = 'fallback') */
+function decodeW2dKernels(input: Uint8Array): W2dKernelOut | null {
+  w2dDicts ??= { colors: Uint8Array.from(w2dDefaultColors()), zdict: w2dZlibDictionary(), lz: w2dLzHistory() };
+  const d = w2dDicts;
+  return withKernels((k, put) => {
+    const i = put(input), c = put(d.colors), z = put(d.zdict), l = put(d.lz);
+    try {
+      if (k.w2d_begin(i.ptr, i.len, c.ptr, c.len, z.ptr, z.len, l.ptr, l.len, W2D_EXPANDED_BYTES, W2D_NEST, W2D_ASCII_DEPTH) === 3) { w2dKernelTuning.last = 'fallback'; return null; }
+      const r = new W2dOutReader();
+      for (;;) {
+        const st = k.w2d_step(w2dKernelTuning.step);   // 区切って受け取り、部品のメモリーを膨らませない (一度に受けると 2 倍ほど遅い)
+        if (st === 3) { w2dKernelTuning.last = 'fallback'; return null; }
+        if (st !== 0 && st !== 1) throw new Error('w2d_step: ' + st);
+        const done = r.chunk(new Float64Array(k.memory.buffer, k.f64_ptr() >>> 0, k.f64_len() >>> 0), new Uint8Array(k.memory.buffer, k.result_ptr() >>> 0, k.result_len() >>> 0));
+        k.result_clear();
+        if (done) return done;
+      }
+    } finally {
+      k.w2d_end();
+    }
+  });
+}
+/** 【追加 0.8911】w2d.rs の並び (区切りごと) を形にする。書式と文字の表は区切りをまたいで持つ */
+class W2dOutReader {
+  styles: W2dStyle[] = [];
+  shapes: W2dShape[] = [];
+  strs: string[] = [];
+  /** 区切り 1 つを読む。終わりなら結果を返す */
+  chunk(f: Float64Array, pool: Uint8Array): W2dKernelOut | null {
+    const { styles, shapes, strs } = this;
+    const end = f[0];
+    let t = end;
+    const done = f[t++] === 1;
+    let tail: number[] = [];
+    if (done) { tail = [f[t], f[t + 1], f[t + 2], f[t + 3], f[t + 4], f[t + 5]]; t += 6; }
+    // 新しい文字 (切れ端: 0 = UTF-16 の符号、1 = decodeBytes で読むバイト)
+    for (let s = f[t++]; s > 0; s--) {
+      let text = '';
+      for (let n = f[t++]; n > 0; n--) {
+        const kind = f[t++], off = f[t++], len = f[t++];
+        if (kind === 1) text += decodeBytes(pool.slice(off, off + len));
+        else for (let a = 0; a < len; a += 8192) text += String.fromCharCode.apply(null, Array.from(new Uint16Array(pool.slice(off + a * 2, off + Math.min(len, a + 8192) * 2).buffer)));
+      }
+      strs.push(text);
+    }
+    const nums = (p: number, n: number) => { const v: number[] = []; for (let j = p; j < p + n; j++) v.push(f[j]); return v; };   // Array.from(subarray) より速い
+    let p = 1;
+    while (p < end) {
+      const kind = f[p++];
+      if (kind === 1) {
+        const cl = f[p++];
+        const color = cl < 0 ? null : nums(p, cl);
+        if (cl > 0) p += cl;
+        const lk = f[p++], lv = f[p++];
+        styles.push({ color, layer: lk === 0 ? strs[lv] : 'Layer ' + lv, weight: f[p + 1], pattern: W2D_PATTERNS[f[p]], fontH: f[p + 2], fontRot: f[p + 3], fontWidth: f[p + 4] });   // 番号は出した順
+        p += 5;
+        continue;
+      }
+      const s = styles[f[p++]];
+      switch (kind) {
+        case 10: case 11: case 12: case 13: case 14: {
+          const n = f[p++], v = nums(p, n);
+          p += n;
+          shapes.push({ k: W2D_ARRAY_KINDS[kind - 10], p: v, s });
+          break;
+        }
+        case 15: {
+          const loops: number[][] = [];
+          for (let m = f[p++]; m > 0; m--) { const n = f[p++]; loops.push(nums(p, n)); p += n; }
+          shapes.push({ k: 'fill', loops, s });
+          break;
+        }
+        case 16: shapes.push({ k: 'ell', c: [f[p], f[p + 1]], a: f[p + 2], b: f[p + 3], start: f[p + 4], end: f[p + 5], tilt: f[p + 6], s }); p += 7; break;
+        case 17: {
+          const text = strs[f[p + 2]];
+          if (text) shapes.push({ k: 'text', p: [f[p], f[p + 1]], text, h: Math.hypot(f[p + 3], f[p + 4]), s });   // 高さは外枠の左辺の長さ (無ければ 0)
+          p += 5;
+          break;
+        }
+        case 18: {
+          const v = nums(p, 4), format = strs[f[p + 4]], cols = f[p + 5], rows = f[p + 6], ml = f[p + 7];
+          p += 8;
+          const map = nums(p, ml);
+          p += ml;
+          const off = f[p++], len = f[p++];
+          shapes.push({ k: 'image', p: v, format, cols, rows, map, data: pool.slice(off, off + len), s });
+          break;
+        }
+        default: throw new Error('w2d_step の並びが正しくない (' + kind + ')');
+      }
+    }
+    if (!done) return null;
+    const [images, complete, code, start, op, version] = tail;
+    let error: W2dKernelOut['error'] = null;
+    if (code) {
+      const known = W2D_ERRORS[code];
+      const e = code === 13 ? new FormatError('W2D の知らない命令 0x' + op.toString(16)) : known[1] ? new UserError(known[0]) : new FormatError(known[0]);
+      error = { e, start, header: start < 0 };
+    }
+    return { result: { shapes, version: strs[version], images, complete: complete === 1 }, error };
+  }
+}
+
+/** 【変更 0.8911】0.8910 までの decodeW2d (TypeScript の版)。部品が使えないときと、部品が JS の版に回したときに使う */
+export function decodeW2dTs(input: Uint8Array): W2dResult {
   let b = input, p = 0;
   const shapes: W2dShape[] = [];
   let images = 0, complete = true, cx = 0, cy = 0;
