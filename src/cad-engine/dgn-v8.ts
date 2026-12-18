@@ -47,16 +47,20 @@ function fmtDimValue(v: number) {
  * ほかの図形の広がりの 1000 倍より長い線だけ外す。それより短い離れた図形は、ファイルにあるとおりに描く。
  */
 function dropInfiniteLines(ents: CadEntity[]) {
-  // 図形が長さ limit を超える線か
-  const isLong = (e: CadEntity, limit: number) => { const b = e.bounds(); return e instanceof CadLine && Math.max(b.width(), b.height()) > limit; };
-  const sizes = ents.map(e => { const b = e.bounds(); return Math.max(b.width(), b.height()); }).filter(isFinite).sort((a, b) => a - b);
-  if (sizes.length < 2 || !(sizes[sizes.length - 1] > DGN_INFINITE_LINE)) return ents;
+  // 【変更 0.9501】図形の広がり (範囲の幅と高さの大きいほう) は 1 度だけ求める。0.9491 までは広がりの並びのほか、長い線かを見るたびに
+  //   (線でない図形も) 範囲を求め直し、補助線のある図面ではすべての図形の範囲を 3 回求めていた (曲線は頂点を作り直す)
+  const size = ents.map(e => { const b = e.bounds(); return Math.max(b.width(), b.height()); });
+  // 図形 i が長さ limit を超える線か
+  const isLong = (i: number, limit: number) => ents[i] instanceof CadLine && size[i] > limit;
+  let top = -Infinity, finite = 0;
+  for (const v of size) if (isFinite(v)) { finite++; if (v > top) top = v; }
+  if (finite < 2 || !(top > DGN_INFINITE_LINE)) return ents;
   let lim = DGN_INFINITE_LINE;
-  const rest = ents.filter(e => !isLong(e, lim));
+  const rest = ents.filter((_, i) => !isLong(i, lim));
   if (!rest.length) return ents;
   const bd = new CadDocument({}, {}, {}, rest, [], {}).bounds();
   lim = Math.max(lim, 1000 * Math.max(bd.width(), bd.height()));
-  const kept = ents.filter(e => !isLong(e, lim));
+  const kept = ents.filter((_, i) => !isLong(i, lim));
   if (kept.length < ents.length) ParseWarn.skip('DGN V8', new Error('無限に伸びた補助線 ' + (ents.length - kept.length) + ' 本は描いていません'));
   return kept;
 }

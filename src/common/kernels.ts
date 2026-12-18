@@ -147,6 +147,8 @@ export interface KernelsExports {
   lx_out_free(): void;
   lx_n(): number;
   lx_skipped(): number;
+  /** 【追加 0.9501】面の F の要素の数 (見えない三角形も) */
+  lx_f_seen(): number;
   lx_range(i: number): number;
   // 【追加 0.7551】Argon2id (argon2.rs。合言葉つきの OpenDocument の鍵)
   // 【追加 0.9481】DWG・DXF の ACIS (acis.rs) と代理図形 (proxy_gfx.rs)。結果は f64 の置き場
