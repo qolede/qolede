@@ -225,7 +225,11 @@ export abstract class DgnReplay {
           case DGN_OP.FAIL: {
             const code = this.n(), data = this.bytes(), num = this.n();
             const f = this.frames[this.frames.length - 1];
-            if (f && !f.dead) { ParseWarn.skip(f.label, new Error(dgnMessage(code, data, num).msg)); f.dead = true; this.onFail(f); }
+            if (f && !f.dead) {
+              // 【変更 0.9681】範囲の外 (cls 'range') は RangeError で渡す (ParseWarn.skip が英語の文でなく「範囲の外」の日本語にする。0.9601 の直しと同じ)
+              const m = dgnMessage(code, data, num);
+              ParseWarn.skip(f.label, m.cls === 'range' ? new RangeError(m.msg) : new Error(m.msg)); f.dead = true; this.onFail(f);
+            }
             break;
           }
           case DGN_OP.NOTE: {

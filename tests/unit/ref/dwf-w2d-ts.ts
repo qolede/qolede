@@ -11,6 +11,8 @@ import { decodeShortText } from '../../../src/common/text-encoding';   // 【追
 export interface W2dStyle { color: number[] | null; layer: string; weight: number; pattern: string; fontH: number; fontRot: number; fontWidth: number; }
 export type W2dShape =
   | { k: 'line'; p: number[]; s: W2dStyle }       // p は x, y の並び
+  // 【追加 0.9541】同じ書式で続く線をまとめたもの。p は線ごとの x1, y1, x2, y2 の並び (4 つずつ)
+  | { k: 'lines'; p: number[]; s: W2dStyle }
   | { k: 'poly'; p: number[]; s: W2dStyle }
   | { k: 'fill'; loops: number[][]; s: W2dStyle }
   | { k: 'tri'; p: number[]; s: W2dStyle }
@@ -159,6 +161,21 @@ export function decodeW2d(input: Uint8Array): W2dResult {
   const asciiPts = (n: number) => { const o: number[] = []; for (let i = 0; i < n * 2; i++) o.push(asciiInt()); return o; };
   // emit は見える (V) ときだけ図形を足す。poly は塗りが入なら塗った面、切なら折れ線にする
   const emit = (shape: W2dShape) => { if (visible) shapes.push(shape); };
+  // 【追加 0.9541】線 (x1, y1, x2, y2 を 4 つずつ並べた v の from から) を足す。前の形が同じ書式の線なら、その並びに続ける
+  //   (形の物と座標の並びを線ごとに作らない。0.9531 までは線 1 本ごとに作り、線 120 万の DWF で読みの時間の大半がごみ集めだった)
+  const lines = (v: number[], from = 0) => {
+    if (!visible || from + 3 >= v.length) return;
+    const last = shapes.length ? shapes[shapes.length - 1] : null;
+    if (last && (last.k === 'line' || last.k === 'lines') && last.s === st) {
+      (last as { k: string }).k = 'lines';
+      for (let i = from; i + 3 < v.length; i += 4) last.p.push(v[i], v[i + 1], v[i + 2], v[i + 3]);
+      return;
+    }
+    if (from === 0 && v.length === 4) { shapes.push({ k: 'line', p: v, s: st }); return; }
+    const p: number[] = [];
+    for (let i = from; i + 3 < v.length; i += 4) p.push(v[i], v[i + 1], v[i + 2], v[i + 3]);
+    shapes.push(p.length === 4 ? { k: 'line', p, s: st } : { k: 'lines', p, s: st });
+  };
   const poly = (points: number[]) => emit(fill ? { k: 'fill', loops: [points], s: st } : { k: 'poly', p: points, s: st });
   // 文字の形の命令の文字列を読む。'…' は \ の次のバイトをそのまま、"…" は 16 進の文字、{…} は 2 進の文字、
   // 囲みが無ければ次の空白・括弧まで
@@ -250,7 +267,7 @@ export function decodeW2d(input: Uint8Array): W2dResult {
         set(patch);
         return;
       }
-      case 'Line': { const v = flatNums(rest); if (v.length === 4) emit({ k: 'line', p: v, s: st }); return; }
+      case 'Line': { const v = flatNums(rest); if (v.length === 4) lines(v); return; }
       case 'Polyline': case 'Polygon': {
         const v = flatNums(rest.slice(1));
         if (name === 'Polygon') emit({ k: 'fill', loops: [v], s: st }); else emit({ k: 'poly', p: v, s: st });
@@ -367,14 +384,10 @@ export function decodeW2d(input: Uint8Array): W2dResult {
       case 0xac: { const n = count(); set({ layer: layers.get(n) ?? 'Layer ' + n }); return; }
       case 0xcc: set({ pattern: patternOf(count()) }); return;
       case 0x4f: cx = i32(); cy = i32(); return;    // O
-      case 0x0c: emit({ k: 'line', p: pts(2, false), s: st }); return;
-      case 0x6c: emit({ k: 'line', p: pts(2, true), s: st }); return;   // l
-      case 0x8c: {
-        const v = pts(count() * 2, false);
-        for (let i = 0; i + 3 < v.length; i += 4) emit({ k: 'line', p: v.slice(i, i + 4), s: st });
-        return;
-      }
-      case 0x4c: emit({ k: 'line', p: asciiPts(2), s: st }); return;   // L
+      case 0x0c: lines(pts(2, false)); return;   // 【変更 0.9541】線は lines で (同じ書式で続く線をまとめる)
+      case 0x6c: lines(pts(2, true)); return;   // l
+      case 0x8c: lines(pts(count() * 2, false)); return;
+      case 0x4c: lines(asciiPts(2)); return;   // L
       case 0x10: poly(pts(count(), false)); return;
       case 0x14: emit({ k: 'tri', p: pts(count(), false), s: st }); return;
       case 0x70: poly(pts(count(), true)); return;   // p

@@ -75,7 +75,8 @@ function shxFor(shp: Uint8Array): Uint8Array | null {
 
 /** 記録の外を読んだときの知らせ・例外の文 (前の版は DataView の RangeError) */
 const OUT_OF_FILE = 'ファイルの終わりを越えて読もうとした';
-const fixRange = (s: string) => s.replace('Offset is outside the bounds of the DataView', OUT_OF_FILE).replace(/^RangeError: /, 'Error: ');
+// 【変更 0.9601】ParseWarn.skip は範囲の外の RangeError を日本語の文にするので、それも部品の文に合わせる
+const fixRange = (s: string) => s.replace('Offset is outside the bounds of the DataView', OUT_OF_FILE).replace('ファイルの範囲の外を読もうとしました (途中で切れているか、壊れています)', OUT_OF_FILE).replace(/^RangeError: /, 'Error: ');
 /** 部品の版 (a) と前の TypeScript の版 (b) で f を呼び、結果・知らせ・例外を並べる */
 function both<T>(f: (kernel: boolean) => T) {
   const run = (kernel: boolean) => {
