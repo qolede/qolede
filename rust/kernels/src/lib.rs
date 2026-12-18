@@ -48,6 +48,7 @@ mod exif;   // 【追加 0.9471】写真の Exif の読み (属性の欄・信�
 mod acis;   // 【追加 0.9481】DWG・DXF の ACIS (3D のソリッドの形) の読みと上から見た辺
 mod proxy_gfx;   // 【追加 0.9481】DWG・DXF の代理図形 (proxy entity graphics)
 mod grid;   // 【追加 0.9701】グリッドデータの数の読み・段彩・3D の網
+mod shp_view;   // 【追加 0.9721】Shapefile の本体の側の座標系の定義 (.prj)・文字コードの決め方・地物の選び方
 
 pub(crate) static mut RESULT: Vec<u8> = Vec::new();   // 計算の結果を JS に渡す置き場。result_ptr・result_len で読み、result_clear で放す (呼ぶのは 1 つずつなので 1 つで足りる)
 pub(crate) static mut CONSUMED: usize = 0;   // 展開で使った入力のバイト数 (inflate_raw などが置き、consumed() で読む)
@@ -71,6 +72,15 @@ pub(crate) fn text_push(s: &str) -> (f64, f64) {
         let t = &mut *std::ptr::addr_of_mut!(OUT_TEXT);
         let at = t.len();
         t.extend(s.encode_utf16());
+        (at as f64, (t.len() - at) as f64)
+    }
+}
+/// 【追加 0.9721】UTF-16 の単位のまま足す (JS の文字列から切り出した所をそのまま返すとき)
+pub(crate) fn text_push_u16(u: &[u16]) -> (f64, f64) {
+    unsafe {
+        let t = &mut *std::ptr::addr_of_mut!(OUT_TEXT);
+        let at = t.len();
+        t.extend_from_slice(u);
         (at as f64, (t.len() - at) as f64)
     }
 }
