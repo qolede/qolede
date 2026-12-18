@@ -35,6 +35,7 @@ mod avi;   // 【追加 0.9381】AVI の見出し (hdrl) とチャンクの位�
 mod disc;   // 【追加 0.9381】CD・DVD・BD のイメージ (ISO 9660・UDF) の目次のバイトをなめる所
 mod landxml;   // 【追加 0.9391】大きな LandXML の面 (Pnts・Faces) の点・三角形を読む
 mod zip_inflate;   // 【追加 0.9401】ZIP の Deflate の展開 (libdeflate と同じ作りの速い展開)
+mod dwg_r12;   // 【追加 0.9411】R12 以前の DWG (AutoCAD 1.x〜R11/R12) の読み取り
 
 pub(crate) static mut RESULT: Vec<u8> = Vec::new();   // 計算の結果を JS に渡す置き場。result_ptr・result_len で読み、result_clear で放す (呼ぶのは 1 つずつなので 1 つで足りる)
 pub(crate) static mut CONSUMED: usize = 0;   // 展開で使った入力のバイト数 (inflate_raw などが置き、consumed() で読む)
