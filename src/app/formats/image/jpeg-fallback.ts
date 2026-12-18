@@ -16,6 +16,7 @@ import type { JpegImage } from '../../../common/jpeg-decode';
 import { FormatError } from '../../../common/errors';
 import { ignored } from '../../../common/ignore';
 import { JPEG_FALLBACK_PIXELS, JPEG_SNIFF_BYTES } from '../../../common/limits';
+import { exifOrientOf } from '../../../common/exif-kernels';   // 【追加 0.9471】
 
 /** 先頭の印から分かる JPEG の作り */
 export interface JpegKind { sof: number; precision: number; components: number; width: number; height: number; arithmetic: boolean; lossless: boolean; orientation: number }
@@ -44,16 +45,9 @@ export function jpegKindOf(b: Uint8Array): JpegKind | null {
   }
   return null;
 }
-function exifOrientation(t: Uint8Array): number {
-  if (t.length < 8) return 0;
-  const le = t[0] === 0x49;
-  // TIFF の並び (II は小さい方から、MM は大きい方から) で 2・4 バイトの数を読む (外は 0)
-  const u16 = (o: number) => o + 2 <= t.length ? (le ? t[o] | (t[o + 1] << 8) : (t[o] << 8) | t[o + 1]) : 0;
-  const u32 = (o: number) => o + 4 <= t.length ? (le ? (t[o] | (t[o + 1] << 8) | (t[o + 2] << 16) | (t[o + 3] << 24)) >>> 0 : ((t[o] << 24) | (t[o + 1] << 16) | (t[o + 2] << 8) | t[o + 3]) >>> 0) : 0;
-  const ifd = u32(4), n = u16(ifd);
-  for (let i = 0; i < n; i++) { const e = ifd + 2 + i * 12; if (u16(e) === 0x0112) return u16(e + 8); }
-  return 0;
-}
+// 【変更 0.9471】Exif の向きは計算の芯 (rust/kernels の exif.rs の exif_orient、common/exif-kernels)。0.9350 までは TypeScript
+// (控えは tests/unit/ref/exif-ts.ts の exifOrientTs)
+const exifOrientation = exifOrientOf;
 /** 読み取り結果に残す作りの名前 */
 export const jpegKindLabel = (k: JpegKind) => [k.arithmetic ? '算術符号' : '', k.lossless ? '可逆' : '', k.precision !== 8 ? k.precision + ' ビット' : ''].filter(Boolean).join('・') || 'SOF' + k.sof;
 /** ブラウザが描けないかもしれない JPEG (算術符号・可逆・8 ビットでない) */

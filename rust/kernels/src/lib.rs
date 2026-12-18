@@ -43,6 +43,7 @@ mod dbf;   // 【追加 0.9431】dBASE の表 (.dbf) のヘッダー・行の値
 mod ifc;   // 【追加 0.9441】IFC (STEP の文字) の流し読み (文に切り、番号・種類・残す行を JS に渡す)
 mod w2d;   // 【追加 0.9451】DWF の W2D の読み取り (dwf-w2d.ts の decodeW2d)
 mod pdf_facts;   // 【追加 0.9461】PDF の簡易な確かめの文字探し
+mod exif;   // 【追加 0.9471】写真の Exif の読み (属性の欄・信憑性・簡易整合確認・JPEG の予備の向き)
 
 pub(crate) static mut RESULT: Vec<u8> = Vec::new();   // 計算の結果を JS に渡す置き場。result_ptr・result_len で読み、result_clear で放す (呼ぶのは 1 つずつなので 1 つで足りる)
 pub(crate) static mut CONSUMED: usize = 0;   // 展開で使った入力のバイト数 (inflate_raw などが置き、consumed() で読む)
