@@ -25,6 +25,7 @@ mod tiff_page;   // 【追加 0.6931】TIFF の 1 ページの復号 (JPEG の�
 mod dcz_doc;   // 【追加 0.6941】DynaCAD の読み取り (本体の直し・表・画像・縮小画像との見比べ)
 mod sxf_text;   // 【追加 0.6951】SXF (P21・SFC) の文字をインスタンス・フィーチャに切り分ける
 mod sxf_ap202;   // 【追加 0.6952】SXF (P21 AP202) のインスタンスを蓄えて表を作る (第 2 段)
+mod sxf_sfc;   // 【追加 0.9291】SFC の第 2 段 (形の図形の引数の数を読む)
 mod jww;   // 【追加 0.6961】Jw_cad の JWW・JWS のバイトをなめる所 (読んだ値のテープ)
 mod argon2;   // 【追加 0.7551】Argon2id (合言葉つきの OpenDocument の鍵)
 mod epub;   // 【追加 0.9031】EPUB の XML の読み (目録・目次の木と本文で探す文字)
