@@ -7,10 +7,10 @@ import { ignored } from '../../../src/common/ignore';   // 【追加 0.3528】  
 import { takeResult, withKernels } from '../../../src/common/kernels';   // 【追加 0.9826】本文の並びと書式の表は rust/kernels/src/doc.rs
 import { UTF16 } from '../../../src/office-core/xls';
 import { TWIPS_PER_PT, twPx } from '../../../src/office-core/units';
-import { dibToBmp } from '../../../src/office-core/dib';
+import { dibToBmp } from './dib-ts';
 import { drawShape } from '../../../src/office-core/rtf-shape';
 import { metafileSvgSized as metafileSvg } from '../../../src/office-core/metafile';
-import { docArtBlips, readDocShapes } from '../../../src/office-core/doc-art';   // 【追加 0.3533】浮動する図・図形
+import { docArtBlips, readDocShapes } from './doc-art-ts';   // 【追加 0.3533】浮動する図・図形
 import { fmtListNum, mapSymbol } from '../../../src/office-core/docx';   // 【追加 0.3524】記号の文字 (0.3529 番号の書式)   // 【追加 0.3522】Word 6.0 / 95 の WMF の図
 import type { Cfb } from '../../../src/office-core/cfb';
 import { decryptDocCfb } from '../../../src/office-core/doc-crypt';   // 【追加 0.8512】暗号化された .doc
@@ -1005,7 +1005,7 @@ const docPicCache = new WeakMap<OfficeUrls, Map<number, ReturnType<typeof docPic
 // Data の流れにある図 (PICF + OfficeArt) から画像を取り出す
 // 【変更 0.3522】Word 6.0 / 95 (word6) の図も描く。PICF (58 バイト) のすぐ後に WMF (頭 18 バイト + 命令) がそのまま入っている
 // (写像モード mm が 1〜8。大きさは mfp の xExt・yExt で 0.01 mm)。0.3521 までは OfficeArt として読み、図を出さなかった
-function docPicture(data: Uint8Array | null, off: number, urls: OfficeUrls, word6 = false) {
+export function docPicture(data: Uint8Array | null, off: number, urls: OfficeUrls, word6 = false) {
   if (!data || off + (word6 ? 58 : 68) > data.length) return null;
   const dv = new DataView(data.buffer, data.byteOffset, data.byteLength);
   const lcb = dv.getUint32(off, true), cbHeader = dv.getUint16(off + 4, true), mm = dv.getUint16(off + 6, true);
@@ -1059,12 +1059,12 @@ function artWalk(data: Uint8Array, dv: DataView, s: number, e: number, depth: nu
   }
   return null;
 }
-function artBlip(data: Uint8Array, s: number, e: number, urls: OfficeUrls): DocMedia | null {
+export function artBlip(data: Uint8Array, s: number, e: number, urls: OfficeUrls): DocMedia | null {
   return artWalk(data, new DataView(data.buffer, data.byteOffset, data.byteLength), s, e, 0, urls);
 }
 
 // 【追加 0.3528】Deflate (zlib の形) を展開する。cap を超えたらやめて null
-async function inflateZlibBytes(src: Uint8Array, cap: number): Promise<Uint8Array | null> {
+export async function inflateZlibBytes(src: Uint8Array, cap: number): Promise<Uint8Array | null> {
   const reader = new Blob([src as Uint8Array<ArrayBuffer>]).stream().pipeThrough(new DecompressionStream('deflate')).getReader();
   const parts: Uint8Array[] = [];
   let n = 0;

@@ -443,6 +443,11 @@ export interface KernelsExports {
   doc_tables(ptr: number, len: number, mode: number, ffFc: number, ffLcb: number, stFc: number, stLcb: number, plFc: number, plLcb: number, pfFc: number, pfLcb: number): number;
   /** 【追加 0.9832】Word の文字位置の表 (セクション・脚注・ヘッダー・コメント。rust/kernels/src/doc_tables.rs) */
   doc_plcs(ptr: number, len: number, w6: number, prm: number, nPrm: number): number;
+  /** 【追加 0.9834】Word の図 (rust/kernels/src/doc_art.rs)。doc_pics = 本文の図 (PICF、図ごとの切れ端を続けて置き spans に (始め, 長さ))、doc_art_blip = 浮動する図の BLIP、doc_shapes = 浮動する図形、dib_to_bmp = DIB に BMP の頭 */
+  doc_pics(ptr: number, len: number, spans: number, n: number, word6: number, cap: number): number;
+  doc_art_blip(ptr: number, len: number, cap: number): number;
+  doc_shapes(tbl: number, tblLen: number, wdLen: number, spaFc: number, spaLcb: number, dggFc: number, dggLcb: number): number;
+  dib_to_bmp(ptr: number, len: number): number;
 }
 
 let mod: WebAssembly.Module | null = null;
