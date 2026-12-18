@@ -6,7 +6,7 @@
 //   ・共有セル (型 34 の定義・型 35 の配置) だけは部品が原点からの相対なので、配置ごとに変換して描く。
 import { FormatError } from '../common/errors';
 import { CAD_EXPAND_DOC_ENTITIES } from '../common/limits';   // 【追加 0.760】
-import { CadArc, CadColor, CadDocument, CadEntity, CadHatch, CadHeader, CadLayer, CadLine, CadPoint, CadPolyline, CadText, EntityProperties, ParseWarn, Point2D } from './model';
+import { Bounds2D, CadArc, CadColor, CadDocument, CadEntity, CadHatch, CadHeader, CadLayer, CadLine, CadPoint, CadPolyline, CadText, EntityProperties, ParseWarn, Point2D } from './model';
 import { cadCurvePoints, cadEllipseEntity, cadEllipsePoints } from './cad-curves';   // 【変更 0.1010】0.1009 まではこのファイルにあった
 
 /** レコード 1 件。bytes は 4 バイトの見出しを含む */
@@ -73,25 +73,54 @@ export const dgnDefaultColors = () => DEFAULT_COLORS;
  * 円弧の本当の広がりで図面の範囲を求め、そこからはみ出す円弧だけ折線に直す。
  * 【注 0.1362】CadArc.bounds が円弧の通る範囲だけになったので、今はほとんど折線にならない (残しておく)。
  */
-export function tightenDgnArcs(ents: CadEntity[]) {
-  const pts = (a: CadArc) => {
-    const c = a.center(), r = a.radius(), n = Math.max(4, Math.ceil((a.endAngle() - a.startAngle()) / 360 * 128)), o: Xy[] = [];
-    for (let i = 0; i <= n; i++) { const t = (a.startAngle() + (a.endAngle() - a.startAngle()) * i / n) * Math.PI / 180; o.push([c.x + r * Math.cos(t), c.y + r * Math.sin(t)]); }
-    return o;
+export function tightenDgnArcs(ents: CadEntity[], bb: Float64Array = dgnBoxes(ents)) {
+  // 【変更 0.8651】円弧の点は並びを作らずにたどる (折線に直すときだけ並べる)。図形の範囲は bb (dgnBoxes) を使い、
+  //   折線に直した円弧の所は bb を書き直す (呼んだ側が直した後の範囲として使い回せる)。0.8641 までは円弧ごとに点の並びを作り、
+  //   ほかの図形の範囲も図面全体の範囲と別に求め直していた
+  const each = (a: CadArc, f: (x: number, y: number) => void) => {
+    const c = a.center(), r = a.radius(), n = Math.max(4, Math.ceil((a.endAngle() - a.startAngle()) / 360 * 128));
+    for (let i = 0; i <= n; i++) { const t = (a.startAngle() + (a.endAngle() - a.startAngle()) * i / n) * Math.PI / 180; f(c.x + r * Math.cos(t), c.y + r * Math.sin(t)); }
   };
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   const add = (x: number, y: number) => { if (Number.isFinite(x) && Number.isFinite(y)) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); } };
-  for (const e of ents) {
-    if (e instanceof CadArc) for (const p of pts(e)) add(p[0], p[1]);
-    else { const b = e.bounds(); add(b.minX, b.minY); add(b.maxX, b.maxY); }
+  for (let i = 0; i < ents.length; i++) {
+    const e = ents[i];
+    if (e instanceof CadArc) each(e, add);
+    else { add(bb[i * 4], bb[i * 4 + 1]); add(bb[i * 4 + 2], bb[i * 4 + 3]); }
   }
   const m = Math.max(x1 - x0, y1 - y0) * 0.25;   // 普通の円弧は描き方を変えない
-  return ents.map(e => {
+  return ents.map((e, i) => {
     if (!(e instanceof CadArc)) return e;
-    const b = e.bounds();
-    if (b.minX >= x0 - m && b.minY >= y0 - m && b.maxX <= x1 + m && b.maxY <= y1 + m) return e;
-    return new CadPolyline(pts(e).map(p => new CadPolyline.Vertex(new Point2D(p[0], p[1]))), false, e.properties());
+    if (bb[i * 4] >= x0 - m && bb[i * 4 + 1] >= y0 - m && bb[i * 4 + 2] <= x1 + m && bb[i * 4 + 3] <= y1 + m) return e;
+    const vs: CadPolyline['verticesArr'] = [];
+    each(e, (x, y) => { vs.push(new CadPolyline.Vertex(new Point2D(x, y))); });
+    const pl = new CadPolyline(vs, false, e.properties());
+    const b = pl.bounds();
+    bb[i * 4] = b.minX; bb[i * 4 + 1] = b.minY; bb[i * 4 + 2] = b.maxX; bb[i * 4 + 3] = b.maxY;
+    return pl;
   });
+}
+
+/** 【追加 0.8651】図形ごとの範囲 [minX, minY, maxX, maxY] を並べたもの (図形の順) */
+export function dgnBoxes(ents: CadEntity[]) {
+  const bb = new Float64Array(ents.length * 4);
+  for (let i = 0; i < ents.length; i++) {
+    const b = ents[i].bounds();
+    bb[i * 4] = b.minX; bb[i * 4 + 1] = b.minY; bb[i * 4 + 2] = b.maxX; bb[i * 4 + 3] = b.maxY;
+  }
+  return bb;
+}
+
+/** 【追加 0.8651】dgnBoxes の範囲を合わせたもの。CadDocument.bounds と同じ決まり (数でない範囲は除き、何も無ければ 0,0 の点)。keep で図形を選ぶ */
+export function dgnBoxesUnion(bb: Float64Array, keep: (i: number) => boolean = () => true) {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, any = false;
+  for (let i = 0; i * 4 < bb.length; i++) {
+    const a = bb[i * 4], b = bb[i * 4 + 1], c = bb[i * 4 + 2], d = bb[i * 4 + 3];
+    if (!(Number.isFinite(a) && Number.isFinite(b) && Number.isFinite(c) && Number.isFinite(d)) || !keep(i)) continue;
+    if (!any) { any = true; x0 = a; y0 = b; x1 = c; y1 = d; continue; }
+    x0 = Math.min(x0, a); y0 = Math.min(y0, b); x1 = Math.max(x1, c); y1 = Math.max(y1, d);   // Bounds2D.expand と同じ (-0 も)
+  }
+  return any ? new Bounds2D(x0, y0, x1, y1) : new Bounds2D(0, 0, 0, 0);
 }
 
 // DGN V7 の読み取り。read が記録を頭から読み、要素ごとの関数 (line・shape・text など) が図形にして out に足す
