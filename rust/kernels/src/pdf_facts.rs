@@ -311,3 +311,233 @@ pub unsafe extern "C" fn pdf_facts(data: *const u8, len: usize, check: u32) -> u
         None => 3,
     }
 }
+
+// =================================================================================================
+// 【追加 0.9412】1 ページ目の見た目の大きさ (前の pdf-facts.ts の PdfFacts.pageSizeOf。標準PDFを「全体」で開くとき、幅に合わせるか
+// 高さに合わせるかを決める)。ページの木 (/Root → /Pages → /Kids の先頭) をたどり、/MediaBox・/CropBox・/Rotate を親から受け継ぐ。
+// 木が無ければページが 1 つだけのときにそのページと親から。前の正規表現と同じ結果にする決まりは上と同じ
+// (数は [+-]?(\d+(\.\d*)?|\.\d+)、JS の Number と同じに f64 に)。
+// 受け渡し: JS が先頭 (2 MB) と末尾 (1 MB) を改行のバイトでつないで置き、pdf_page_size(data, len) を呼ぶ。
+// 状態: 0 = 分かった (RESULT に幅・高さの f64 を 2 つ、リトル エンディアン)、1 = 分からない (JS は null)
+// =================================================================================================
+type Rect = [f64; 4];
+
+/// key の名前が続く字で終わるか ((?![a-zA-Z]))
+#[inline]
+fn not_alpha(s: &[u8], p: usize) -> bool { p >= s.len() || !s[p].is_ascii_alphabetic() }
+/// PDF の数 [+-]?(?:\d+(?:\.\d*)?|\.\d+) の終わり
+fn num_end(s: &[u8], p: usize) -> Option<usize> {
+    let mut q = p;
+    if q < s.len() && (s[q] == b'+' || s[q] == b'-') { q += 1; }
+    if let Some(e) = digits(s, q) {
+        let mut e = e;
+        if e < s.len() && s[e] == b'.' { e += 1; while e < s.len() && s[e].is_ascii_digit() { e += 1; } }
+        Some(e)
+    } else if q < s.len() && s[q] == b'.' { digits(s, q + 1) } else { None }
+}
+/// \[\s*NUM\s+NUM\s+NUM\s+NUM\s*\] の 4 つの数の範囲
+fn num4(s: &[u8], p: usize) -> Option<[(usize, usize); 4]> {
+    if !at(s, p, b"[") { return None; }
+    let mut q = skip_ws(s, p + 1);
+    let mut out = [(0, 0); 4];
+    for (i, o) in out.iter_mut().enumerate() {
+        if i > 0 { q = ws1(s, q)?; }
+        let e = num_end(s, q)?;
+        *o = (q, e);
+        q = e;
+    }
+    if at(s, skip_ws(s, q), b"]") { Some(out) } else { None }
+}
+/// 4 つの数を四角に (JS の Number。どれかが有限でなければ None)
+fn rect_of_nums(s: &[u8], n: [(usize, usize); 4]) -> Option<Rect> {
+    let mut v = [0f64; 4];
+    for (i, &(a, b)) in n.iter().enumerate() { v[i] = parse_num(&s[a..b]); if !v[i].is_finite() { return None; } }
+    Some([v[0].min(v[2]), v[1].min(v[3]), v[0].max(v[2]), v[1].max(v[3])])
+}
+/// 番号 n・世代 g のオブジェクトの中身 (前の objOf: 最後の「(?:^|[^0-9])n\s+g\s+obj\b」の所から endobj まで、無ければ 65536 字)
+fn obj_of<'a>(s: &'a [u8], n: &[u8], g: &[u8]) -> Option<&'a [u8]> {
+    let mut found: Option<usize> = None;
+    let mut i = 0;
+    while let Some(q) = find(s, b"obj", i) {
+        i = q + 1;
+        if !word_end(s, q + 3) { continue; }
+        // 後ろから: 空白の並び・g・空白の並び・n・数字でない字か先頭
+        let mut e = q;
+        while e > 0 && is_ws(s[e - 1]) { e -= 1; }
+        if e == q || e < g.len() || &s[e - g.len()..e] != g { continue; }
+        let gs = e - g.len();
+        if gs == 0 || !is_ws(s[gs - 1]) { continue; }
+        let mut k = gs;
+        while k > 0 && is_ws(s[k - 1]) { k -= 1; }
+        if k < n.len() || &s[k - n.len()..k] != n { continue; }
+        let ns = k - n.len();
+        if ns > 0 && s[ns - 1].is_ascii_digit() { continue; }
+        found = Some(if ns == 0 { 0 } else { ns - 1 });
+    }
+    let a = found?;
+    let end = find(s, b"endobj", a).unwrap_or((a + 65536).min(s.len()));
+    Some(&s[a..end.max(a)])
+}
+/// 辞書の中で key が指す参照の最初のもの (/key\s*(\[\s*)?(\d+)\s+(\d+)\s+R)
+fn ref_of<'a>(t: &'a [u8], key: &[u8]) -> Option<(&'a [u8], &'a [u8])> {
+    let mut i = 0;
+    while let Some(p) = find(t, key, i) {
+        i = p + 1;
+        let mut q = skip_ws(t, p + key.len());
+        if at(t, q, b"[") { q = skip_ws(t, q + 1); }
+        if ref_at(t, q, false) {
+            let d1 = digits(t, q).unwrap();
+            let q2 = skip_ws(t, d1);
+            let d2 = digits(t, q2).unwrap();
+            return Some((&t[q..d1], &t[q2..d2]));
+        }
+    }
+    None
+}
+/// 辞書 t の key (/MediaBox・/CropBox) の四角。直書きの配列か、配列だけを持つオブジェクトへの参照 (前の rectOf)
+fn rect_key(s: &[u8], t: &[u8], key: &[u8]) -> Option<Rect> {
+    let mut i = 0;
+    while let Some(p) = find(t, key, i) {
+        i = p + 1;
+        let e = p + key.len();
+        if !not_alpha(t, e) { continue; }
+        let q = skip_ws(t, e);
+        if let Some(n) = num4(t, q) { return rect_of_nums(t, n); }
+        if ref_at(t, q, false) {
+            let d1 = digits(t, q).unwrap();
+            let q2 = skip_ws(t, d1);
+            let d2 = digits(t, q2).unwrap();
+            let o = obj_of(s, &t[q..d1], &t[q2..d2])?;
+            // obj\s*NUM4 の最初の一致
+            let mut j = 0;
+            while let Some(r) = find(o, b"obj", j) {
+                j = r + 1;
+                if let Some(n) = num4(o, skip_ws(o, r + 3)) { return rect_of_nums(o, n); }
+            }
+            return None;
+        }
+    }
+    None
+}
+fn size_of(media: Option<Rect>, crop: Option<Rect>) -> Option<(f64, f64)> {
+    let mut r = media;
+    if let (Some(m), Some(c)) = (media, crop) {
+        let x = [m[0].max(c[0]), m[1].max(c[1]), m[2].min(c[2]), m[3].min(c[3])];
+        if x[2] > x[0] && x[3] > x[1] { r = Some(x); }
+    }
+    let r = r?;
+    let (w, h) = (r[2] - r[0], r[3] - r[1]);
+    if w > 0.0 && h > 0.0 && w.is_finite() && h.is_finite() { Some((w, h)) } else { None }
+}
+/// 子の /Kids の配列を除いた、自分の辞書の値 (前の own: /Kids\s*\[[^\]]*\] の最初の一致を除く)
+fn own(o: &[u8]) -> std::borrow::Cow<'_, [u8]> {
+    let mut i = 0;
+    while let Some(p) = find(o, b"/Kids", i) {
+        i = p + 1;
+        let q = skip_ws(o, p + 5);
+        if !at(o, q, b"[") { continue; }
+        return match o[q + 1..].iter().position(|&c| c == b']') {
+            Some(k) => { let mut v = o[..p].to_vec(); v.extend_from_slice(&o[q + 2 + k..]); std::borrow::Cow::Owned(v) }
+            None => std::borrow::Cow::Borrowed(o),   // ] が後ろに無ければ、後ろの /Kids にも無い
+        };
+    }
+    std::borrow::Cow::Borrowed(o)
+}
+/// /Rotate\s+(-?\d+) の最初の一致を 0〜359 に (JS の % と同じ f64 の余り)
+fn rot_of(t: &[u8]) -> Option<f64> {
+    let mut i = 0;
+    while let Some(p) = find(t, b"/Rotate", i) {
+        i = p + 1;
+        if let Some(q) = ws1(t, p + 7) {
+            let d0 = if at(t, q, b"-") { q + 1 } else { q };
+            if let Some(d) = digits(t, d0) {
+                let v = parse_num(&t[q..d]);
+                return Some(((v % 360.0) + 360.0) % 360.0);
+            }
+        }
+    }
+    None
+}
+/// /Type\s*/name(?![a-zA-Z]) があるか
+fn is_type(t: &[u8], name: &[u8]) -> bool {
+    any_key(t, b"/Type", |s, p| { let q = skip_ws(s, p); at(s, q, b"/") && at(s, q + 1, name) && not_alpha(s, q + 1 + name.len()) })
+}
+/// /Type\s*/name(?![a-zA-Z]) の所 (最初のもの)
+fn type_at(t: &[u8], name: &[u8], from: usize) -> Option<usize> {
+    let mut i = from;
+    while let Some(p) = find(t, b"/Type", i) {
+        i = p + 1;
+        let q = skip_ws(t, p + 5);
+        if at(t, q, b"/") && at(t, q + 1, name) && not_alpha(t, q + 1 + name.len()) { return Some(p); }
+    }
+    None
+}
+fn shape(size: Option<(f64, f64)>, rot: Option<f64>) -> Option<(f64, f64)> {
+    let (w, h) = size?;
+    if rot == Some(90.0) || rot == Some(270.0) { Some((h, w)) } else { Some((w, h)) }
+}
+/// JS の lastIndexOf(w, from) (from 以前に始まる最後の所)
+fn rfind_from(s: &[u8], w: &[u8], from: usize) -> Option<usize> {
+    if s.len() < w.len() { return None; }
+    let hi = from.min(s.len() - w.len());
+    (0..=hi).rev().find(|&i| &s[i..i + w.len()] == w)
+}
+/// name の所を含むオブジェクトの切れ端 (前の obj の lastIndexOf から endobj、無ければ 4096 字まで)
+fn around(s: &[u8], at_: usize) -> &[u8] {
+    let st = rfind_from(s, b"obj", at_).unwrap_or(at_);
+    let en = find(s, b"endobj", at_).unwrap_or((at_ + 4096).min(s.len()));
+    if st <= en { &s[st..en] } else { &s[0..0] }
+}
+
+fn page_size(s: &[u8]) -> Option<(f64, f64)> {
+    // ページの木の根: 最後の /Root\s+(\d+)\s+(\d+)\s+R のオブジェクト、無ければ /Type /Catalog の所
+    let mut root: Option<(&[u8], &[u8])> = None;
+    let mut i = 0;
+    while let Some(p) = find(s, b"/Root", i) {
+        i = p + 1;
+        if let Some(q) = ws1(s, p + 5) {
+            if ref_at(s, q, false) { let d1 = digits(s, q).unwrap(); let q2 = skip_ws(s, d1); root = Some((&s[q..d1], &s[q2..digits(s, q2).unwrap()])); }
+        }
+    }
+    let mut catalog = root.and_then(|(n, g)| obj_of(s, n, g));
+    if catalog.is_none() { if let Some(c) = type_at(s, b"Catalog", 0) { catalog = Some(around(s, c)); } }
+    let pages_ref = catalog.filter(|c| !c.is_empty()).and_then(|c| ref_of(c, b"/Pages"));
+    if let Some(mut r) = pages_ref {
+        let (mut media, mut crop, mut rot): (Option<Rect>, Option<Rect>, Option<f64>) = (None, None, None);
+        for _ in 0..64 {
+            let o = obj_of(s, r.0, r.1)?;
+            let d = own(o);
+            media = rect_key(s, &d, b"/MediaBox").or(media);
+            crop = rect_key(s, &d, b"/CropBox").or(crop);
+            if let Some(x) = rot_of(o) { rot = Some(x); }
+            if is_type(o, b"Page") { return shape(size_of(media, crop), rot); }
+            if !is_type(o, b"Pages") { return None; }
+            r = ref_of(o, b"/Kids")?;
+        }
+        return None;
+    }
+    // 木が見つからないとき: ページが 1 つだけなら、そのページと親から
+    let first = type_at(s, b"Page", 0)?;
+    if type_at(s, b"Page", first + 1).is_some() { return None; }
+    let mut obj: Option<&[u8]> = Some(around(s, first));
+    let (mut media, mut crop, mut rot): (Option<Rect>, Option<Rect>, Option<f64>) = (None, None, None);
+    for _ in 0..64 {
+        let Some(o) = obj.filter(|o| !o.is_empty()) else { break; };
+        let d = own(o);
+        if media.is_none() { media = rect_key(s, &d, b"/MediaBox"); }
+        if crop.is_none() { crop = rect_key(s, &d, b"/CropBox"); }
+        if rot.is_none() { rot = rot_of(o); }
+        if media.is_some() && crop.is_some() && rot.is_some() { break; }
+        obj = ref_of(o, b"/Parent").and_then(|(n, g)| obj_of(s, n, g));
+    }
+    shape(size_of(media.or_else(|| rect_key(s, s, b"/MediaBox")), crop), rot)
+}
+
+/// 1 ページ目の見た目の大きさ (上の説明)。状態 0 = 分かった、1 = 分からない
+#[no_mangle]
+pub unsafe extern "C" fn pdf_page_size(data: *const u8, len: usize) -> u32 {
+    match page_size(crate::bytes(data, len)) {
+        Some((w, h)) => { let mut v = w.to_le_bytes().to_vec(); v.extend_from_slice(&h.to_le_bytes()); crate::set_result(v); 0 }
+        None => 1,
+    }
+}
