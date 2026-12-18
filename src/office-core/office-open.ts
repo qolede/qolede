@@ -200,7 +200,7 @@ export async function openOfficeFile(file: File, buf0?: ArrayBuffer | null, opt?
       // 【追加 0.3502】Visio 2000〜2010 の図面 (.vsd・.vss・.vst)。0.3503 から図形を描く (版 5 などは縮小画像)
       // 【追加 0.3504】MS Project の計画 (.mpp・.mpt)。根の「   114」(2010 以降) を読み、古い版は版の名前を添えて断る
       const has = (n: string) => cfb.has(n);
-      if (has('   114') || oldProjectVersion(has)) return openMpp(new Uint8Array(buf), has, props, destroy);
+      if (has('   114') || oldProjectVersion(has)) return openMpp(cfb, props, destroy);   // 【変更 0.9825】器を渡す
       if (cfb.has('VisioDocument')) return openVsd(cfb.stream('VisioDocument'), cfb.stream('\u0005SummaryInformation'), 'vsd', props, urls, destroy);
       if (cfb.has('PowerPoint Document')) throw new OfficeError('PowerPoint 97-2003 形式 (.ppt) のファイルには対応していません。');
       // 【追加 0.247】一太郎文書 (本文は DocumentText)
