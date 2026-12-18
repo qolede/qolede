@@ -213,6 +213,17 @@ function jaScore(t: string, enc: 'euc' | 'sjis'): number {
   return n;
 }
 
+/** 【追加 0.9621】ASCII の外の字が半角カナだけで、1 つはあるか */
+function halfKanaOnly(t: string): boolean {
+  let n = 0;
+  for (let i = 0; i < t.length; i++) { const c = t.charCodeAt(i); if (c < 0x80) continue; if (c >= 0xFF61 && c <= 0xFF9F) n++; else return false; }
+  return n > 0;
+}
+/** 【追加 0.9621】ひらがな・カタカナ (全角) を含むか */
+function hasKana(t: string): boolean {
+  for (let i = 0; i < t.length; i++) { const c = t.charCodeAt(i); if (c >= 0x3041 && c <= 0x30FF) return true; }
+  return false;
+}
 /** 【追加 0.2501】BOM の無い UTF-16 か (P4。0 のバイトが少ない、日本語だけの文も)。違えば null */
 function utf16Plausible(s: Uint8Array): 'utf-16le' | 'utf-16be' | null {
   const m = Math.min(s.length, 65536) & ~1;
@@ -276,7 +287,10 @@ export function detectTextEncoding(u8: Uint8Array): TextEncodingGuess {
   // 途中で切った分の文字の欠けで誤らないよう、最後の改行までで見る
   if (cut) { const n = s.lastIndexOf(0x0A); if (n > 0) s = s.subarray(0, n + 1); }
   const raw = s;
-  const s8 = trimUtf8Tail(s);
+  // 【修正 0.9621】末尾の切れた UTF-8 の字を除いたら ASCII の外の字が無くなるときは除かない (末尾の 1 字だけが ASCII の外の
+  //   Shift_JIS のファイル「jjﾁ」などを、ASCII だけの UTF-8 と見て化かした。下の Shift_JIS・EUC-JP の見分けで決める)
+  const t8 = trimUtf8Tail(s);
+  const s8 = t8.length < s.length && firstHigh(t8, 0) >= t8.length ? s : t8;
   // 0 のバイトの偏り (半角の多い BOM 無し UTF-16。0.2500 までの TextView.detect と同じ)
   let zEven = 0, zOdd = 0;
   const m = Math.min(s8.length, 8192) & ~1;
@@ -318,7 +332,14 @@ export function detectTextEncoding(u8: Uint8Array): TextEncodingGuess {
   // ならない) があれば、EUC-JP として読まずに Shift_JIS と決める (下の比べと同じ答え。大きな Shift_JIS の CSV で 4 MB の復号を 1 回減らす)
   if (!sj.bad && eucNever(raw, cut)) return { enc: 'shift_jis', why: '推定' };
   const eu = dec('euc-jp');
-  if (!sj.bad && !eu.bad) return jaScore(eu.t, 'euc') > jaScore(sj.t, 'sjis') ? { enc: 'euc-jp', why: '推定' } : { enc: 'shift_jis', why: '推定' };
+  if (!sj.bad && !eu.bad) {
+    // 【追加 0.9621】Shift_JIS として読むと半角カナと ASCII だけになり、EUC-JP として読むとかなが 1 つも無いときは Shift_JIS
+    //   (半角カナだけの短い Shift_JIS「ｺｳｼﾞ」は、偶数個の半角カナが EUC-JP の漢字 1 字に読めて「嚇宜」と化けた。20 字以下の半角カナの文で 4 割。
+    //   EUC-JP の日本語の文は、かな (0xA4・0xA5 の行) をまず含む。かなを含まない漢字だけの EUC-JP は Shift_JIS では半角カナに読めるので、
+    //   こちらに入るが、電子納品の既定の Shift_JIS を採る)
+    if (halfKanaOnly(sj.t) && !hasKana(eu.t)) return { enc: 'shift_jis', why: '推定' };
+    return jaScore(eu.t, 'euc') > jaScore(sj.t, 'sjis') ? { enc: 'euc-jp', why: '推定' } : { enc: 'shift_jis', why: '推定' };
+  }
   if (!sj.bad) return { enc: 'shift_jis', why: '推定' };
   if (!eu.bad) return { enc: 'euc-jp', why: '推定' };
   // どちらも壊れた字がある: 少ない方が 1% 未満ならそれ
