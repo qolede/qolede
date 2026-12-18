@@ -5,6 +5,7 @@ import { NumFmt } from './numfmt';
 import { defaultXf } from './xlsx';
 import type { Cfb } from './cfb';
 import { decryptXlsWorkbook, findFilePass } from './xls-crypt';
+import { withKernels } from '../common/kernels';   // 【追加 0.9083】シートのセルの値は rust/kernels の xls_sheet
 import { codepageDecoder } from './ansi-codepage';   // 【追加 0.1083】BIFF5 の文字
 import type { XlBorderSide, XlCell, XlFont, XlRow, XlRun, XlSheet, XlWorkbook, XlXf } from './xlsx';
 // 【追加 0.322】型。BIFF のレコード (conts は続きの CONTINUE レコードの中身)
@@ -31,19 +32,24 @@ const BIFF_ERR: Record<number, string> = { 0: '#NULL!', 7: '#DIV/0!', 15: '#VALU
 function* biffRecords(u8: Uint8Array, start: number): Generator<BiffRecord> {
   let p = start;
   while (p + 4 <= u8.length) {
-    const type = u8[p] | (u8[p + 1] << 8);
-    const len = u8[p + 2] | (u8[p + 3] << 8);
-    const data = u8.subarray(p + 4, Math.min(u8.length, p + 4 + len));
-    let q = p + 4 + len;
-    const conts: Uint8Array[] = [];
-    while (q + 4 <= u8.length && (u8[q] | (u8[q + 1] << 8)) === 0x003C) {
-      const l2 = u8[q + 2] | (u8[q + 3] << 8);
-      conts.push(u8.subarray(q + 4, Math.min(u8.length, q + 4 + l2)));
-      q += 4 + l2;
-    }
-    yield { type, data, conts };
-    p = q;
+    const rec = biffRecordAt(u8, p);
+    yield rec;
+    p = rec.next;
   }
+}
+// 【追加 0.9083】p から始まるレコード 1 つ (続きの CONTINUE も)。next は次のレコードの位置 (rust/kernels の xls_sheet が返した位置を読むのにも使う)
+function biffRecordAt(u8: Uint8Array, p: number): BiffRecord & { next: number } {
+  const type = u8[p] | (u8[p + 1] << 8);
+  const len = u8[p + 2] | (u8[p + 3] << 8);
+  const data = u8.subarray(p + 4, Math.min(u8.length, p + 4 + len));
+  let q = p + 4 + len;
+  const conts: Uint8Array[] = [];
+  while (q + 4 <= u8.length && (u8[q] | (u8[q + 1] << 8)) === 0x003C) {
+    const l2 = u8[q + 2] | (u8[q + 3] << 8);
+    conts.push(u8.subarray(q + 4, Math.min(u8.length, q + 4 + l2)));
+    q += 4 + l2;
+  }
+  return { type, data, conts, next: q };
 }
 
 // CONTINUE をまたいで読むための読み手。文字の途中で分かれ目に来ると、
@@ -111,17 +117,7 @@ function biffString(data: Uint8Array, off: number, shortLen: boolean, conts?: Ui
   const s = r.chars(cch, flags & 1);
   return { s, nRun, ext, r };
 }
-// RK の値 (詰めた数) を数にする。2 のビットで整数か浮動小数点か、1 のビットで 100 で割るか
-function decodeRk(v: number) {
-  let x;
-  if (v & 2) x = (v | 0) >> 2;
-  else {
-    const dv = new DataView(new ArrayBuffer(8));
-    dv.setUint32(4, (v & 0xFFFFFFFC) >>> 0, true);
-    x = dv.getFloat64(0, true);
-  }
-  return (v & 1) ? x / 100 : x;
-}
+// 【削除 0.9083】RK の値 (詰めた数) を数にする decodeRk は rust/kernels/src/xls.rs の rk に移した
 
 // 【追加 0.1083】Excel 5.0 / 95 (BIFF5) の文字列。長さ (1 か 2 バイト) の後にコードページの文字が並ぶ (Unicode の印は無い)
 type Biff5Str = (d: Uint8Array, off: number, shortLen: boolean) => string;
@@ -318,18 +314,33 @@ function readXlsSheet(u8: Uint8Array, pos: number, sst: BiffSst[], fontObjAt: (i
     }
     return runs;
   };
-  let pendingStr = null;   // 文字列を返す数式は、直後の STRING レコードに値がある
-  let frozen = false, pane = null;
-  let first = true, depth = 0;
-  for (const rec of biffRecords(u8, pos)) {
+  let pendingStr: { r: number; c: number; s: number } | null = null;   // 文字列を返す数式は、直後の STRING レコードに値がある
+  let frozen = false, pane: { cols: number; rows: number } | null = null;
+  // 【変更 0.9083】セルの値 (数・空・共有文字列・真偽・エラー・数式の値) は rust/kernels の xls_sheet がレコードをなめて並べ、JS はそれを置くだけ。
+  // 文字を作るレコードと行・列・結合などは、xls_sheet が返した位置のレコードをここで読む (0.9082 までの TypeScript は tests/unit/ref/xls-ts.ts)
+  withKernels((k, place) => {
+    const src = u8.subarray(pos), w = place(src);
+    const n = k.xls_sheet(w.ptr, w.len, 0) >>> 0;
+    const ev = new Float64Array(k.memory.buffer, k.f64_ptr() >>> 0, n);   // 写さずに読む (この後は部品を呼ばない)
+    try {
+      for (let i = 0; i < n; i += 5) {
+        const kind = ev[i], r = ev[i + 1], c = ev[i + 2], s = ev[i + 3];
+        switch (kind) {
+          case 0: put(r, c, ev[i + 4], 'n', s); break;
+          case 1: put(r, c, null, 'n', s); break;
+          case 2: { const e = sst[ev[i + 4]]; put(r, c, e ? e.text : '', 's', s, richOf(e)); break; }
+          case 3: put(r, c, ev[i + 4] !== 0, 'b', s); break;
+          case 4: put(r, c, BIFF_ERR[ev[i + 4]] || '#N/A', 'e', s); break;
+          case 5: pendingStr = { r, c, s }; put(r, c, '', 's', s); break;
+          case 6: put(r, c, '', 's', s); break;
+          default: record(biffRecordAt(src, c));
+        }
+      }
+    } finally { k.f64_free(); }
+  });
+  function record(rec: BiffRecord) {
     const d = rec.data;
     const dv = new DataView(d.buffer, d.byteOffset, d.byteLength);
-    if (first) { first = false; if (rec.type !== 0x0809) break; continue; }
-    // 【修正 0.209】シートに貼ったグラフは、シートの中に入れ子の BOF … EOF で入っている。0.208 はその EOF で
-    // 読むのをやめていたので、後ろにある結合セル・枠線の有無・固定した行と列・リンクが無くなっていた。
-    if (rec.type === 0x0809) { depth++; continue; }
-    if (rec.type === 0x000A) { if (depth) { depth--; continue; } break; }
-    if (depth) continue;
     try {
       switch (rec.type) {
         case 0x0208: {                                              // ROW
@@ -365,53 +376,9 @@ function readXlsSheet(u8: Uint8Array, pos: number, sst: BiffSst[], fontObjAt: (i
           break;
         }
         case 0x0041: pane = { cols: dv.getUint16(0, true), rows: dv.getUint16(2, true) }; break;   // PANE
-        case 0x00FD: {                                              // LABELSST
-          const e = sst[dv.getUint32(6, true)];
-          put(dv.getUint16(0, true), dv.getUint16(2, true), e ? e.text : '', 's', dv.getUint16(4, true), richOf(e));
-          break;
-        }
         case 0x0204: case 0x00D6:                                   // LABEL / RSTRING
           put(dv.getUint16(0, true), dv.getUint16(2, true), str5 ? str5(d, 6, false) : biffString(d, 6, false, rec.conts).s, 's', dv.getUint16(4, true));
           break;
-        case 0x0203:                                                // NUMBER
-          put(dv.getUint16(0, true), dv.getUint16(2, true), dv.getFloat64(6, true), 'n', dv.getUint16(4, true));
-          break;
-        case 0x027E:                                                // RK
-          put(dv.getUint16(0, true), dv.getUint16(2, true), decodeRk(dv.getUint32(6, true)), 'n', dv.getUint16(4, true));
-          break;
-        case 0x00BD: {                                              // MULRK
-          const r = dv.getUint16(0, true), c0 = dv.getUint16(2, true);
-          const n = Math.floor((d.length - 6) / 6);
-          for (let i = 0; i < n; i++) put(r, c0 + i, decodeRk(dv.getUint32(4 + i * 6 + 2, true)), 'n', dv.getUint16(4 + i * 6, true));
-          break;
-        }
-        case 0x0201:                                                // BLANK
-          put(dv.getUint16(0, true), dv.getUint16(2, true), null, 'n', dv.getUint16(4, true));
-          break;
-        case 0x00BE: {                                              // MULBLANK
-          const r = dv.getUint16(0, true), c0 = dv.getUint16(2, true);
-          const n = Math.floor((d.length - 6) / 2);
-          for (let i = 0; i < n; i++) put(r, c0 + i, null, 'n', dv.getUint16(4 + i * 2, true));
-          break;
-        }
-        case 0x0205: {                                              // BOOLERR
-          const v = d[6], isErr = d[7];
-          put(dv.getUint16(0, true), dv.getUint16(2, true), isErr ? (BIFF_ERR[v] || '#N/A') : !!v, isErr ? 'e' : 'b', dv.getUint16(4, true));
-          break;
-        }
-        // 【変更 0.3523】Excel 4.0 の番号 (0x0406) の FORMULA も同じに読む。中身の並びは同じで、BIFF8 のブックでもこの番号で書く
-        // ソフトがある (LibreOffice・POI・xlrd も同じに読む)。0.3522 までは読み飛ばし、そのセルが空になっていた
-        case 0x0006: case 0x0406: {                                 // FORMULA (計算済みの値だけ使う)
-          const r = dv.getUint16(0, true), c = dv.getUint16(2, true), s = dv.getUint16(4, true);
-          if (dv.getUint16(12, true) === 0xFFFF) {
-            const k = d[6];
-            if (k === 0) { pendingStr = { r, c, s }; put(r, c, '', 's', s); }
-            else if (k === 1) put(r, c, !!d[8], 'b', s);
-            else if (k === 2) put(r, c, BIFF_ERR[d[8]] || '#N/A', 'e', s);
-            else put(r, c, '', 's', s);
-          } else put(r, c, dv.getFloat64(6, true), 'n', s);
-          break;
-        }
         case 0x0207:                                                // STRING
           if (pendingStr) {
             put(pendingStr.r, pendingStr.c, str5 ? str5(d, 0, false) : biffString(d, 0, false, rec.conts).s, 's', pendingStr.s);

@@ -29,6 +29,7 @@ mod jww;   // 【追加 0.6961】Jw_cad の JWW・JWS のバイトをなめる�
 mod argon2;   // 【追加 0.7551】Argon2id (合言葉つきの OpenDocument の鍵)
 mod cfb;   // 【追加 0.9081】OLE 複合文書 (CFB) のセクタの鎖をたどる
 mod office_crypt;   // 【追加 0.9082】Office の暗号 (MD5・SHA-1・RC4・XOR 難読化・Blowfish CFB)
+mod xls;    // 【追加 0.9083】Excel 97-2003 のシートのセルの値を並べる
 
 pub(crate) static mut RESULT: Vec<u8> = Vec::new();   // 計算の結果を JS に渡す置き場。result_ptr・result_len で読み、result_clear で放す (呼ぶのは 1 つずつなので 1 つで足りる)
 pub(crate) static mut CONSUMED: usize = 0;   // 展開で使った入力のバイト数 (inflate_raw などが置き、consumed() で読む)

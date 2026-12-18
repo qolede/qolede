@@ -148,6 +148,8 @@ export interface KernelsExports {
   office_rc4(data: number, len: number, mark: number, skip: number, block: number, mode: number, base: number, baseLen: number, keyBits: number): void;
   xls_xor(wb: number, mark: number, out: number, len: number, xor: number): void;
   blowfish_cfb(key: number, klen: number, iv: number, data: number, len: number, decrypt: number): void;
+  // 【追加 0.9083】Excel 97-2003 のシート 1 枚のセルの値 (xls.rs)。結果は f64 の置き場に 5 つずつ (種類・行・列・書式・値)。戻り値は f64 の数
+  xls_sheet(data: number, len: number, start: number): number;
 }
 
 let mod: WebAssembly.Module | null = null;
