@@ -153,3 +153,159 @@ pub unsafe extern "C" fn avi_movi(data: *const u8, len: usize, win_start: f64, e
     crate::set_result(r);
     st
 }
+
+// ---- 【追加 0.9382】一番上のたどり・Motion JPEG のハフマン表・PCM の音 (0.9381 までの avi.ts の parseAvi・withHuffman・audioToS16 を写した。
+// 前の版は tests/unit/ref/avi-ts.ts) ----
+
+const RIFF: u32 = u32::from_le_bytes(*b"RIFF");
+const AVI_: u32 = u32::from_le_bytes(*b"AVI ");
+const HDRL: u32 = u32::from_le_bytes(*b"hdrl");
+const MOVI: u32 = u32::from_le_bytes(*b"movi");
+const IDX1: u32 = u32::from_le_bytes(*b"idx1");
+// 状態 (JS の Float64Array 10 個。呼ぶたびに渡して書き戻す)
+const T_PHASE: usize = 0;   // 0 = RIFF の見出し、1 = RIFF の中の並び
+const T_RIFF: usize = 1;
+const T_RIFF_END: usize = 2;
+const T_P: usize = 3;
+const T_N: usize = 4;       // 読んだ RIFF の数 (64 まで)
+const T_K: usize = 5;       // RIFF の中の項目の数 (4096 まで)
+const T_HAVE: usize = 6;    // 流れが読めた (JS が hdrl を読んで書く)
+const T_A: usize = 7;       // 窓を読む位置か、hdrl の中身の位置
+const T_B: usize = 8;       // hdrl の中身の長さ (負もある。JS の slice は空)
+const T_IDX1: usize = 9;    // idx1 を見つけた
+
+/// RIFF の AVI の一番上 (RIFF・AVIX の並び、その中の hdrl・movi・idx1) をたどる。win はファイルの win_start からの窓。
+/// movi は [1, 始め, 終わり]、idx1 は [2, 中身の位置, 大きさ] を f64 の置き場に置く。返す値: 0 = たどり終えた、1 = 状態の T_A から窓を読んで呼び直す、
+/// 2 = hdrl を読む (位置 T_A・長さ T_B。読んで流れがあれば T_HAVE を 1 にして呼び直す)、3 = hdrl が header_max より大きい、4 = AVI でない
+#[no_mangle]
+pub unsafe extern "C" fn avi_top(data: *const u8, len: usize, win_start: f64, file_size: f64, header_max: f64, state: *mut f64) -> u32 {
+    let w = bytes(data, len);
+    let st = std::slice::from_raw_parts_mut(state, 10);
+    let ws = win_start as u64;
+    let we = ws + w.len() as u64;
+    let size = file_size as u64;
+    let out = &mut *std::ptr::addr_of_mut!(OUT_F64);
+    out.clear();
+    if size < 12 { return 4; }
+    loop {
+        // 見出しを読む位置と長さ (ファイルの終わりで切れる)
+        let q = if st[T_PHASE] == 0.0 { st[T_RIFF] as u64 } else { st[T_P] as u64 };
+        if st[T_PHASE] == 0.0 {
+            if !(q + 12 <= size && st[T_N] < 64.0) { return 0; }
+        } else if !(q + 8 <= st[T_RIFF_END] as u64 && st[T_K] < 4096.0) {
+            let (riff, end) = (st[T_RIFF] as u64, st[T_RIFF_END] as u64);
+            st[T_RIFF] = (end + ((end - riff) & 1)) as f64;
+            st[T_N] += 1.0;
+            st[T_PHASE] = 0.0;
+            continue;
+        }
+        let need = 12.min(size - q);
+        if q < ws || q + need > we { st[T_A] = q as f64; return 1; }
+        let c = &w[(q - ws) as usize..(q - ws + need) as usize];
+        if st[T_PHASE] == 0.0 {
+            if st[T_N] == 0.0 && !(u32le(c, 0) == RIFF && u32le(c, 8) == AVI_) { return 4; }
+            if u32le(c, 0) != RIFF { return 0; }
+            st[T_RIFF_END] = (size.min(q + 8 + u32le(c, 4) as u64)) as f64;
+            st[T_P] = (q + 12) as f64;
+            st[T_K] = 0.0;
+            st[T_PHASE] = 1.0;
+            continue;
+        }
+        let id = u32le(c, 0);
+        let sz = u32le(c, 4) as u64;
+        let riff_end = st[T_RIFF_END] as u64;
+        st[T_K] += 1.0;
+        st[T_P] = (q + 8 + sz + (sz & 1)) as f64;
+        if id == LIST && u32le(c, 8) == HDRL && st[T_HAVE] == 0.0 {
+            if sz as f64 > header_max { return 3; }
+            st[T_A] = (q + 12) as f64;
+            st[T_B] = sz as f64 - 4.0;
+            return 2;
+        } else if id == LIST && u32le(c, 8) == MOVI {
+            out.extend_from_slice(&[1.0, (q + 12) as f64, riff_end.min(q + 8 + sz) as f64]);
+        } else if id == IDX1 && st[T_IDX1] == 0.0 {
+            st[T_IDX1] = 1.0;
+            out.extend_from_slice(&[2.0, (q + 8) as f64, sz.min(riff_end - q - 8) as f64]);
+        }
+    }
+}
+
+/// JPEG の付録 K.3 の標準のハフマン表 (DHT の区切り 1 つ。輝度・色の DC と AC)
+fn std_dht() -> Vec<u8> {
+    const DC_BITS_L: [u8; 16] = [0, 1, 5, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0];
+    const DC_BITS_C: [u8; 16] = [0, 3, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0];
+    const AC_BITS_L: [u8; 16] = [0, 2, 1, 3, 3, 2, 4, 3, 5, 5, 4, 4, 0, 0, 1, 0x7d];
+    const AC_BITS_C: [u8; 16] = [0, 2, 1, 2, 4, 4, 3, 4, 7, 5, 4, 4, 0, 1, 2, 0x77];
+    const DC_VALS: [u8; 12] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
+    const AC_VALS_L: [u8; 162] = [
+        0x01, 0x02, 0x03, 0x00, 0x04, 0x11, 0x05, 0x12, 0x21, 0x31, 0x41, 0x06, 0x13, 0x51, 0x61, 0x07, 0x22, 0x71, 0x14, 0x32, 0x81, 0x91, 0xa1, 0x08,
+        0x23, 0x42, 0xb1, 0xc1, 0x15, 0x52, 0xd1, 0xf0, 0x24, 0x33, 0x62, 0x72, 0x82, 0x09, 0x0a, 0x16, 0x17, 0x18, 0x19, 0x1a, 0x25, 0x26, 0x27, 0x28,
+        0x29, 0x2a, 0x34, 0x35, 0x36, 0x37, 0x38, 0x39, 0x3a, 0x43, 0x44, 0x45, 0x46, 0x47, 0x48, 0x49, 0x4a, 0x53, 0x54, 0x55, 0x56, 0x57, 0x58, 0x59,
+        0x5a, 0x63, 0x64, 0x65, 0x66, 0x67, 0x68, 0x69, 0x6a, 0x73, 0x74, 0x75, 0x76, 0x77, 0x78, 0x79, 0x7a, 0x83, 0x84, 0x85, 0x86, 0x87, 0x88, 0x89,
+        0x8a, 0x92, 0x93, 0x94, 0x95, 0x96, 0x97, 0x98, 0x99, 0x9a, 0xa2, 0xa3, 0xa4, 0xa5, 0xa6, 0xa7, 0xa8, 0xa9, 0xaa, 0xb2, 0xb3, 0xb4, 0xb5, 0xb6,
+        0xb7, 0xb8, 0xb9, 0xba, 0xc2, 0xc3, 0xc4, 0xc5, 0xc6, 0xc7, 0xc8, 0xc9, 0xca, 0xd2, 0xd3, 0xd4, 0xd5, 0xd6, 0xd7, 0xd8, 0xd9, 0xda, 0xe1, 0xe2,
+        0xe3, 0xe4, 0xe5, 0xe6, 0xe7, 0xe8, 0xe9, 0xea, 0xf1, 0xf2, 0xf3, 0xf4, 0xf5, 0xf6, 0xf7, 0xf8, 0xf9, 0xfa];
+    const AC_VALS_C: [u8; 162] = [
+        0x00, 0x01, 0x02, 0x03, 0x11, 0x04, 0x05, 0x21, 0x31, 0x06, 0x12, 0x41, 0x51, 0x07, 0x61, 0x71, 0x13, 0x22, 0x32, 0x81, 0x08, 0x14, 0x42, 0x91,
+        0xa1, 0xb1, 0xc1, 0x09, 0x23, 0x33, 0x52, 0xf0, 0x15, 0x62, 0x72, 0xd1, 0x0a, 0x16, 0x24, 0x34, 0xe1, 0x25, 0xf1, 0x17, 0x18, 0x19, 0x1a, 0x26,
+        0x27, 0x28, 0x29, 0x2a, 0x35, 0x36, 0x37, 0x38, 0x39, 0x3a, 0x43, 0x44, 0x45, 0x46, 0x47, 0x48, 0x49, 0x4a, 0x53, 0x54, 0x55, 0x56, 0x57, 0x58,
+        0x59, 0x5a, 0x63, 0x64, 0x65, 0x66, 0x67, 0x68, 0x69, 0x6a, 0x73, 0x74, 0x75, 0x76, 0x77, 0x78, 0x79, 0x7a, 0x82, 0x83, 0x84, 0x85, 0x86, 0x87,
+        0x88, 0x89, 0x8a, 0x92, 0x93, 0x94, 0x95, 0x96, 0x97, 0x98, 0x99, 0x9a, 0xa2, 0xa3, 0xa4, 0xa5, 0xa6, 0xa7, 0xa8, 0xa9, 0xaa, 0xb2, 0xb3, 0xb4,
+        0xb5, 0xb6, 0xb7, 0xb8, 0xb9, 0xba, 0xc2, 0xc3, 0xc4, 0xc5, 0xc6, 0xc7, 0xc8, 0xc9, 0xca, 0xd2, 0xd3, 0xd4, 0xd5, 0xd6, 0xd7, 0xd8, 0xd9, 0xda,
+        0xe2, 0xe3, 0xe4, 0xe5, 0xe6, 0xe7, 0xe8, 0xe9, 0xea, 0xf2, 0xf3, 0xf4, 0xf5, 0xf6, 0xf7, 0xf8, 0xf9, 0xfa];
+    let mut body: Vec<u8> = Vec::with_capacity(420);
+    for (cls, bits, vals) in [(0x00u8, &DC_BITS_L[..], &DC_VALS[..]), (0x10, &AC_BITS_L[..], &AC_VALS_L[..]), (0x01, &DC_BITS_C[..], &DC_VALS[..]), (0x11, &AC_BITS_C[..], &AC_VALS_C[..])] {
+        body.push(cls);
+        body.extend_from_slice(bits);
+        body.extend_from_slice(vals);
+    }
+    let n = body.len() + 2;
+    let mut out = vec![0xFF, 0xC4, (n >> 8) as u8, (n & 0xff) as u8];
+    out.extend_from_slice(&body);
+    out
+}
+/// 標準のハフマン表 (試験が中身を確かめる) を RESULT に置く
+#[no_mangle]
+pub extern "C" fn jpeg_std_dht() { crate::set_result(std_dht()); }
+
+/// ハフマン表 (DHT) の無い JPEG に標準の表を足す。足したら 1 で、足した JPEG を RESULT に置く。表がある・JPEG でない・走査の頭が無ければ 0
+#[no_mangle]
+pub unsafe extern "C" fn mjpeg_huffman(data: *const u8, len: usize) -> u32 {
+    let j = bytes(data, len);
+    if j.len() < 4 || j[0] != 0xFF || j[1] != 0xD8 { return 0; }
+    let mut p = 2usize;
+    while p + 4 <= j.len() && j[p] == 0xFF {
+        let m = j[p + 1];
+        if m == 0xFF { p += 1; continue; }   // 埋め草の FF
+        if m == 0xC4 { return 0; }
+        if m == 0xDA {
+            let t = std_dht();
+            let mut out = Vec::with_capacity(j.len() + t.len());
+            out.extend_from_slice(&j[..p]);
+            out.extend_from_slice(&t);
+            out.extend_from_slice(&j[p..]);
+            crate::set_result(out);
+            return 1;
+        }
+        if m == 0xD8 || (0xD0..=0xD7).contains(&m) || m == 0x01 { p += 2; continue; }
+        p += 2 + (((j[p + 2] as usize) << 8) | j[p + 3] as usize);
+    }
+    0
+}
+
+/// PCM の音のチャンク (8 ビットは 128 が 0 の符号なし、16 ビットは符号つきのリトルエンディアン) を 16 ビットの標本 (リトルエンディアン) にして RESULT に置く。
+/// 16 ビットの終わりの半端な 1 バイトは捨てる。bits が 8・16 でなければ 0
+#[no_mangle]
+pub unsafe extern "C" fn pcm_s16(data: *const u8, len: usize, bits: u32) -> u32 {
+    let d = bytes(data, len);
+    match bits {
+        16 => { crate::set_result(d[..d.len() & !1].to_vec()); 1 }
+        8 => {
+            let mut out = Vec::with_capacity(d.len() * 2);
+            for &b in d { out.extend_from_slice(&(((b as i32 - 128) << 8) as i16).to_le_bytes()); }
+            crate::set_result(out);
+            1
+        }
+        _ => 0,
+    }
+}
