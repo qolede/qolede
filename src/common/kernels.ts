@@ -161,12 +161,13 @@ export interface KernelsExports {
   avi_hdrl(data: number, len: number): number;
   avi_idx1(data: number, len: number, n: number, base: number, count: number, max: number): number;
   avi_movi(data: number, len: number, winStart: number, eof: number, stack: number, nstack: number, n: number, count: number, max: number): number;
-  // 【追加 0.9381】CD・DVD・BD のイメージの目次 (disc.rs)
-  iso_records(data: number, len: number, suSkip: number): number;
-  rr_area(data: number, len: number, maxCe: number): void;
-  udf_fids(data: number, len: number): number;
-  udf_icb(data: number, len: number): number;
-  udf_ads(data: number, len: number, adType: number, part: number): number;
+  // 【追加 0.9381】【変更 0.9383】CD・DVD・BD のイメージの目次 (disc.rs。呼ぶ所は src/common/disc-image.ts。0.9381 の iso_records・rr_area・udf_* は中に入れた)
+  disc_open(size: number, chunk: number, keep: number, limit: number, dirMax: number, suspMax: number): void;
+  disc_step(): number;
+  disc_feed(data: number, len: number): void;
+  disc_feed_fail(id: number): void;
+  disc_items(): void;
+  disc_is_head(data: number, len: number): number;
   // 【追加 0.9382】MPEG の形の見分け (demux.rs。呼ぶ所は src/app/formats/media/mpeg-kind.ts)
   mpeg_video_kind(data: number, len: number): number;
   ts_packet_size(data: number, len: number): number;
