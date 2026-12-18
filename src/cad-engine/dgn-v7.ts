@@ -4,21 +4,17 @@
 //   ・座標は 32 ビットの中端 (16 ビットの語を入れ替えた並び)、実数は VAX の D 浮動小数。
 //   ・セルの部品・複合の部品は、見出しの後ろに設計座標 (展開済み) で並ぶ。だから見出しは読み飛ばし、部品を普通の図形として描く。
 //   ・共有セル (型 34 の定義・型 35 の配置) だけは部品が原点からの相対なので、配置ごとに変換して描く。
-import { FormatError } from '../common/errors';
+// 【変更 0.9411】記録を切り分けて数を求める所 (記録の切り分け・先頭の設定・色の表・共有セル・座標・楕円・文字の置き場・B スプラインの点) は
+//   rust/kernels (dgn.rs の dgn7_read) に移した (作者の依頼「DGN V7/V8 の処理を Rust/WebAssembly に安全に移す」、2026-12-18)。
+//   部品は「手順の並び」を返し、ここ (DgnReplay) が手順の順に図形・属性・文字・知らせを作る。0.9410 までの TypeScript をそのまま写したので、
+//   図面は 1 ビットも同じ (tests/unit/ref/dgn-v7-ts.ts に凍結し、tests/unit/wasm-kernels-9411.test.ts が比べる)。
+import { FormatError, UserError } from '../common/errors';
 import { CAD_EXPAND_DOC_ENTITIES } from '../common/limits';   // 【追加 0.760】
 import { CadArc, CadColor, CadDocument, CadEntity, CadHatch, CadHeader, CadLayer, CadLine, CadPoint, CadPolyline, CadText, EntityProperties, ParseWarn, Point2D } from './model';
-import { cadCurvePoints, cadEllipseEntity, cadEllipsePoints } from './cad-curves';   // 【変更 0.1010】0.1009 まではこのファイルにあった
+import { cadCurvePoints, cadEllipseEntity, cadEllipsePoints, type CadEllipseGeom } from './cad-curves';   // 【変更 0.1010】0.1009 まではこのファイルにあった
+import { takeResult, withKernels, type KernelsExports } from '../common/kernels';   // 【追加 0.9411】
 
-/** レコード 1 件。bytes は 4 バイトの見出しを含む */
-interface DgnRecord { off: number; level: number; type: number; deleted: boolean; component: boolean; bytes: Uint8Array; }
-/** 平面の 1 次変換と平行移動 (共有セルの配置) */
-interface DgnXf { ox: number; oy: number; a: number; b: number; c: number; d: number; }
 type Xy = [number, number];
-
-const TCB = 9, CELL = 2, LINE = 3, LINE_STRING = 4, GROUP_DATA = 5, SHAPE = 6, TEXT_NODE = 7, CURVE = 11, COMPLEX_CHAIN = 12, COMPLEX_SHAPE = 14,
-  ELLIPSE = 15, ARC = 16, TEXT = 17, BS_POLE = 21, BS_KNOT = 26, BS_CURVE = 27, BS_WEIGHT = 28, DIMENSION = 33, SC_DEF = 34, SC_INST = 35;
-const ANGLE_UNIT = 360000;     // 角度の 1 度
-const INT_UNIT = 2147483647;   // B スプラインの節点・重みの 1
 // 色表が無いファイルの色 (MicroStation の V7 の既定の 256 色。値は ezdgn の表と同じ)
 function defaultColors(): Xy3[] {
   const c: Xy3[] = [[255, 255, 255], [0, 0, 255], [0, 255, 0], [255, 0, 0], [255, 255, 0], [255, 0, 255], [255, 127, 0], [0, 255, 255],
@@ -40,7 +36,6 @@ const LINE_TYPES: Record<string, number[]> = {
 };
 
 export function dgnReadI32(b: Uint8Array, o: number) { return (b[o + 2] | (b[o + 3] << 8) | (b[o] << 16) | (b[o + 1] << 24)) | 0; }
-function dgnReadU16(b: Uint8Array, o: number) { return b[o] | (b[o + 1] << 8); }
 /** VAX D 浮動小数を IEEE に直す */
 export function dgnReadVax(b: Uint8Array, o: number) {
   const hi0 = (b[o + 2] | (b[o + 3] << 8) | (b[o] << 16) | (b[o + 1] << 24)) >>> 0;
@@ -94,94 +89,202 @@ export function tightenDgnArcs(ents: CadEntity[]) {
   });
 }
 
-// DGN V7 の読み取り。read が記録を頭から読み、要素ごとの関数 (line・shape・text など) が図形にして out に足す
-export class DgnV7Reader {
-  declare b: Uint8Array;
-  declare three: boolean;
-  declare stride: number;
-  declare scale: number;
-  declare origin: Xy;
-  declare colors: Xy3[];
-  declare out: CadEntity[];
-  declare levels: Set<number>;
-  declare propsCache: Map<number, EntityProperties>;
+// ---- 【追加 0.9411】部品 (rust/kernels の dgn.rs) が返す手順を図形にする所 (V7・V8 で共用) -------------------------------
+/** 手順の番号 (dgn.rs の BEGIN など)。引数の並びは dgn.rs の定義の注釈のとおり。P4 は属性の 4 つの数 (V7: 段・色・線種・太さ、V8: レベルの番号・色・線種・太さ) */
+export const DGN_OP = {
+  BEGIN: 1, END: 2, FAIL: 3, NOTE: 4, PROPS: 10, LINE: 11, POINT: 12, POLY: 13, CURVE: 14, ELLIPSE: 15, HATCH: 16, FILL: 17, HOLE: 18,
+  H7B: 19, H7P: 20, H7E: 21, H7END: 22, TEXT: 23, TAG: 24, DIMTEXT: 25, COLORS: 26, LEVEL: 27, MODEL_OK: 28, INFO7: 29, INFO8: 30, MODEL: 31
+} as const;
+// 知らせ・例外の文 (0.9410 までの TypeScript の文のまま)
+const CFB_MSG = ['短すぎる', 'セクタの大きさ', 'DIFAT が輪になっている', 'DIFAT', '鎖が壊れている', '流れの大きさがファイルより大きい', '流れが途中で切れている',
+  '流れが足りない', '小さな流れの大きさがルートの流れより大きい', '小さな流れが切れている'];
+/** 番号から文と例外の種類を返す。data は名前などのバイト列、num は位置などの数 */
+export function dgnMessage(code: number, data: Uint8Array, num: number): { msg: string; cls: 'format' | 'user' | 'range' } {
+  if (code >= 20 && code < 30) return { msg: 'DGN V8 の複合文書が読めません: ' + CFB_MSG[code - 20], cls: 'format' };
+  switch (code) {
+    case 1: return { msg: '短い', cls: 'format' };
+    case 2: return { msg: '頂点が足りない', cls: 'format' };
+    case 3: return { msg: '文字が足りない', cls: 'format' };
+    case 4: return { msg: 'B スプラインの極の数が合わない', cls: 'format' };
+    case 5: return { msg: '3D の共有セルは未対応', cls: 'format' };
+    case 6: { let s = ''; for (const c of data) s += String.fromCharCode(c); return { msg: '定義が無い: ' + s, cls: 'format' }; }
+    case 7: return { msg: '変換の行列が壊れている', cls: 'format' };
+    case 8: return { msg: 'Offset is outside the bounds of the DataView', cls: 'range' };   // JS の DataView の範囲の外 (V8 の文)
+    case 9: return { msg: 'モデルの見出しが見つかりません', cls: 'format' };
+    case 10: return { msg: 'DGN V8 の zlib の見出しが正しくありません。', cls: 'format' };
+    case 11: return { msg: 'W2D の圧縮データが壊れています。', cls: 'format' };
+    case 12: return { msg: 'W2D の展開後の大きさが上限を超えました。', cls: 'user' };
+    case 30: return { msg: 'DGN V8 の複合文書が読めません: ファイルが途中で切れていて、目次 (FAT・ディレクトリ) の後ろが欠けています。', cls: 'format' };
+    case 31: return { msg: 'この複合文書は DGN V8 ではありません。', cls: 'user' };
+    case 32: return { msg: 'DGN の先頭の設定 (TCB) がありません。', cls: 'format' };
+    case 33: return { msg: 'offset is out of bounds', cls: 'range' };   // JS の TypedArray の set の位置が負 (V8 の文)
+    case 40: return { msg: 'レコードの見出しが途中で切れている: ' + num, cls: 'format' };
+    case 41: return { msg: 'レコードが途中で切れている: ' + num, cls: 'format' };
+    case 42: return { msg: 'TCB が短いので単位を読めない', cls: 'format' };
+    case 43: return { msg: '頁が途中で切れている', cls: 'format' };
+    case 44: return { msg: 'オブジェクトの長さが正しくない', cls: 'format' };
+    default: return { msg: 'DGN の読み取りの部品の不明な知らせ ' + code, cls: 'format' };
+  }
+}
+/** 全体が読めないときの例外 (0.9410 までと同じ種類) */
+export function dgnError(code: number): Error {
+  const m = dgnMessage(code, new Uint8Array(0), 0);
+  return m.cls === 'user' ? new UserError(m.msg) : m.cls === 'range' ? new RangeError(m.msg) : new FormatError(m.msg);
+}
+/** UTF-16LE のバイト列 (部品が TextDecoder と同じに直したもの) を文字にする。BOM は外さない */
+export function dgnUnits(b: Uint8Array): string {
+  let s = '';
+  for (let i = 0; i + 1 < b.length; i += 2048) s += String.fromCharCode(...new Uint16Array(b.slice(i, Math.min(b.length, i + 2048)).buffer));
+  return s;
+}
 
-  /** レコードに切る。途中で壊れていたら読めた分で止める */
-  static scan(b: Uint8Array) {
-    const records: DgnRecord[] = [];
-    const push = (off: number, bytes: Uint8Array) => records.push({
-      off, bytes, level: bytes[0] & 0x3f, component: (bytes[0] & 0x80) !== 0, type: bytes[1] & 0x7f, deleted: (bytes[1] & 0x80) !== 0
-    });
-    const three = b[0] === 0xc8;
-    let p = 0;
-    while (p + 2 <= b.length) {
-      if (b[p] === 0xff && b[p + 1] === 0xff) break;   // 終わりの印。後ろは余り
-      if (p + 4 > b.length) { ParseWarn.skip('DGN', new Error('レコードの見出しが途中で切れている: ' + p)); break; }
-      const len = (dgnReadU16(b, p + 2) + 2) * 2;
-      if (p + len > b.length) { ParseWarn.skip('DGN', new Error('レコードが途中で切れている: ' + p)); break; }
-      const rec = b.subarray(p, p + len);
-      const nested = DgnV7Reader.nestedTextNode(rec, three);
-      if (nested) {
-        // 文字列を文字ノードのレコードの中に持つ書き手がある。ノードと文字を別々のレコードに分ける
-        push(p, rec.subarray(0, nested));
-        let q = nested;
-        while (q < len) { const n = (dgnReadU16(rec, q + 2) + 2) * 2; push(p + q, rec.subarray(q, q + n)); q += n; }
-      } else push(p, rec);
-      p += len;
-    }
-    return records;
+interface DgnFrame { kind: number; label: string; dead: boolean; }
+/**
+ * 手順の並びを頭から行う。区切り (BEGIN〜END) は 0.9410 までの try〜catch に当たり、部品の中で止まった (FAIL) か、ここで例外が出たら、
+ * 区切りの名前で知らせて、その区切りの残りを飛ばす。V7・V8 の違い (属性・文字・モデル) は継いだ側が持つ
+ */
+export abstract class DgnReplay {
+  out: CadEntity[] = [];
+  declare t: Float64Array;
+  declare pool: Uint8Array;
+  i = 0;
+  frames: DgnFrame[] = [];
+  fillTarget: CadHatch | null = null;
+  abstract props(a: number, b: number, c: number, d: number): EntityProperties;
+  abstract decode(raw: Uint8Array): string;
+  /** 文字の角度 (部品の数) を度に */
+  abstract textDeg(rot: number): number;
+  /** 区切りの名前。kind 5・6 は名前のバイト列 (UTF-16) を持つ */
+  abstract frameLabel(kind: number, a: number, b: number, name: Uint8Array | null): string;
+  /** V8 だけの手順 (TAG・DIMTEXT・LEVEL・MODEL・MODEL_OK・INFO8) と V7 の COLORS・INFO7。引数を読んで行う (dead なら読むだけ) */
+  abstract extra(op: number, dead: boolean): void;
+  /** 区切りの始まりと終わり (V7 の共有セルの上限・V8 のモデル) */
+  onBegin(_f: DgnFrame): void { /* 継いだ側 */ }
+  onEnd(_f: DgnFrame): void { /* 継いだ側 */ }
+  onFail(_f: DgnFrame): void { /* 継いだ側 */ }
+
+  n() { return this.t[this.i++]; }
+  bytes(): Uint8Array { const o = this.n(), l = this.n(); return l < 0 ? new Uint8Array(0) : this.pool.subarray(o, o + l); }
+  pts(): Xy[] { const n = this.n(), out: Xy[] = new Array(n); for (let k = 0; k < n; k++) out[k] = [this.t[this.i + 2 * k], this.t[this.i + 2 * k + 1]]; this.i += 2 * n; return out; }
+  skipPts() { const n = this.n(); this.i += 2 * n; }
+  p4(): EntityProperties | null { const a = this.n(), b = this.n(), c = this.n(), d = this.n(); return this.dead() ? null : this.props(a, b, c, d); }
+  /** 4 つの数を読むだけ (属性は後で求める) */
+  raw4(): [number, number, number, number] { return [this.n(), this.n(), this.n(), this.n()]; }
+  geom(): CadEllipseGeom { const c: Xy = [this.n(), this.n()]; return { c, ux: this.n(), uy: this.n(), vx: this.n(), vy: this.n(), start: this.n(), sweep: this.n() }; }
+  dead() { const f = this.frames[this.frames.length - 1]; return !!f && f.dead; }
+  poly(pts: Xy[], closed: boolean, props: EntityProperties) {
+    const c = pts.filter(p => Number.isFinite(p[0]) && Number.isFinite(p[1]));
+    if (c.length >= 2) this.out.push(new CadPolyline(c.map(p => new CadPolyline.Vertex(new Point2D(p[0], p[1]))), closed, props));
   }
 
-  /** 文字ノードの中に文字列のレコードが入っているなら、ノードの見出しの長さを返す。形が完全に合うときだけ */
-  static nestedTextNode(rec: Uint8Array, three: boolean) {
-    if ((rec[1] & 0x7f) !== TEXT_NODE) return 0;
-    const head = three ? 86 : 70;
-    if (rec.length < head + 36) return 0;
-    const total = dgnReadU16(rec, 36), want = dgnReadU16(rec, 38);
-    if (want === 0 || 38 + total * 2 !== rec.length) return 0;
-    let q = head, n = 0;
-    while (q < rec.length) {
-      if (q + 4 > rec.length) return 0;
-      const len = (dgnReadU16(rec, q + 2) + 2) * 2;
-      if ((rec[q + 1] & 0x7f) !== TEXT || !(rec[q] & 0x80) || len < 36 || q + len > rec.length) return 0;
-      q += len; n++;
+  run(t: Float64Array, pool: Uint8Array) {
+    this.t = t; this.pool = pool; this.i = 0;
+    let h7: { p: [number, number, number, number]; loop: Point2D[] } | null = null;
+    while (this.i < t.length) {
+      const op = this.n(), at = this.i;
+      try {
+        switch (op) {
+          case DGN_OP.BEGIN: {
+            const kind = this.n(), a = this.n(), b = this.n(), name = kind === 5 || kind === 6 ? this.bytes() : null;
+            const up = this.dead();
+            const f: DgnFrame = { kind, label: up ? '' : this.frameLabel(kind, a, b, name), dead: up };
+            this.frames.push(f);
+            if (!up) this.onBegin(f);
+            break;
+          }
+          case DGN_OP.END: { const f = this.frames.pop(); if (f && !f.dead) this.onEnd(f); break; }
+          case DGN_OP.FAIL: {
+            const code = this.n(), data = this.bytes(), num = this.n();
+            const f = this.frames[this.frames.length - 1];
+            if (f && !f.dead) { ParseWarn.skip(f.label, new Error(dgnMessage(code, data, num).msg)); f.dead = true; this.onFail(f); }
+            break;
+          }
+          case DGN_OP.NOTE: { const label = this.n(), code = this.n(), num = this.n(); if (!this.dead()) ParseWarn.skip(label === 1 ? 'DGN' : 'DGN V8', new Error(dgnMessage(code, new Uint8Array(0), num).msg)); break; }
+          case DGN_OP.PROPS: this.p4(); break;
+          case DGN_OP.LINE: { const x1 = this.n(), y1 = this.n(), x2 = this.n(), y2 = this.n(), p = this.p4(); if (p) this.out.push(new CadLine(new Point2D(x1, y1), new Point2D(x2, y2), p)); break; }
+          case DGN_OP.POINT: { const x = this.n(), y = this.n(), p = this.p4(); if (p) this.out.push(new CadPoint(new Point2D(x, y), p)); break; }
+          case DGN_OP.POLY: { const closed = this.n() === 1, pts = this.pts(), p = this.p4(); if (p) this.poly(pts, closed, p); break; }
+          case DGN_OP.CURVE: { const pts = this.pts(), p = this.p4(); if (p) this.poly(cadCurvePoints(pts), false, p); break; }
+          case DGN_OP.ELLIPSE: { const g = this.geom(), p = this.p4(); if (p) { const e = cadEllipseEntity(g, p); if (e) this.out.push(e); } break; }
+          case DGN_OP.HATCH: { const pts = this.pts(), p = this.p4(); if (p) this.out.push(new CadHatch([pts.map(q => new Point2D(q[0], q[1]))], CadHatch.HatchType.SOLID, 'SOLID', 0, 1, p)); break; }
+          case DGN_OP.FILL: {
+            const set = this.n() === 1, pts = this.pts(), p = this.p4();
+            if (p) { const h = new CadHatch([pts.map(q => new Point2D(q[0], q[1]))], CadHatch.HatchType.SOLID, 'SOLID', 0, 1, p); this.out.push(h); if (set) this.fillTarget = h; }
+            break;
+          }
+          case DGN_OP.HOLE: { const pts = this.pts(); if (!this.dead()) (this.fillTarget as CadHatch).boundariesArr.push(pts.map(q => new Point2D(q[0], q[1]))); break; }
+          case DGN_OP.H7B: { const p = this.raw4(); h7 = this.dead() ? null : { p, loop: [] }; break; }
+          case DGN_OP.H7P: { const pts = this.pts(); if (h7) for (const q of pts) h7.loop.push(new Point2D(q[0], q[1])); break; }
+          case DGN_OP.H7E: { const g = this.geom(); if (h7) for (const q of cadEllipsePoints(g)) h7.loop.push(new Point2D(q[0], q[1])); break; }
+          case DGN_OP.H7END: { const h = h7; h7 = null; if (h && h.loop.length >= 3) this.out.push(new CadHatch([h.loop], CadHatch.HatchType.SOLID, 'SOLID', 0, 1, this.props(...h.p))); break; }
+          case DGN_OP.TEXT: {
+            const raw = this.bytes(), x = this.n(), y = this.n(), hh = this.n(), rot = this.n(), wf = this.n(), p = this.raw4();
+            if (this.dead()) break;
+            const str = this.decode(raw);
+            if (!str || !(hh > 0)) break;
+            const t = new CadText(new Point2D(x, y), hh, str, this.textDeg(rot), wf, '', 0, 0, null, false, this.props(...p));
+            t.literal = true;
+            this.out.push(t);
+            break;
+          }
+          default: this.extra(op, this.dead());
+        }
+      } catch (e) {
+        // 手順の途中で JS が止まった: 0.9410 までもそこで止まっていた。いちばん内の区切りの名前で知らせ、その区切りの残りを飛ばす
+        const f = this.frames[this.frames.length - 1];
+        if (!f || f.dead) throw e;
+        ParseWarn.skip(f.label, e);
+        f.dead = true;
+        this.onFail(f);
+        this.i = Math.max(this.i, at);
+        this.skipOp(op, at);
+      }
     }
-    return n === want ? head : 0;
   }
+  /** 例外の後、その手順の引数を読み飛ばす (どこまで読んだか分からないので、頭から数え直す) */
+  skipOp(op: number, at: number) {
+    this.i = at;
+    const t = this.t;
+    const pts = () => { const n = t[this.i++]; this.i += 2 * n; };
+    switch (op) {
+      case DGN_OP.LINE: this.i += 8; break;
+      case DGN_OP.POINT: this.i += 6; break;
+      case DGN_OP.POLY: this.i++; pts(); this.i += 4; break;
+      case DGN_OP.CURVE: case DGN_OP.HATCH: pts(); this.i += 4; break;
+      case DGN_OP.FILL: this.i++; pts(); this.i += 4; break;
+      case DGN_OP.HOLE: case DGN_OP.H7P: pts(); break;
+      case DGN_OP.ELLIPSE: this.i += 12; break;
+      case DGN_OP.H7E: this.i += 8; break;
+      case DGN_OP.TEXT: this.i += 2 + 5 + 4; break;
+      default: this.extraSkip(op);
+    }
+  }
+  abstract extraSkip(op: number): void;
+}
+
+// DGN V7 の読み取り。【変更 0.9411】部品 (dgn7_read) の手順を図形にして out に足す
+export class DgnV7Reader extends DgnReplay {
+  three = false;
+  colors: Xy3[] = DEFAULT_COLORS;
+  levels = new Set<number>();
+  propsCache = new Map<number, EntityProperties>();
+  info: number[] = [];
 
   static parse(buffer: ArrayBuffer) { return new DgnV7Reader().read(new Uint8Array(buffer)); }
 
-  // 記録の並びを読み、先頭の設定 (TCB) で単位と原点を決め、色表・共有セルの定義を先に集めてから要素を図形にする。最後に図面 (CadDocument) にして返す
+  // 部品に記録を読ませ、手順を図形にし、最後に図面 (CadDocument) にして返す
   read(b: Uint8Array) {
-    this.b = b;
-    this.three = b[0] === 0xc8;
-    this.stride = this.three ? 12 : 8;
-    this.out = [];
-    this.levels = new Set();
-    this.propsCache = new Map();
-    this.colors = DEFAULT_COLORS;
-    const records = DgnV7Reader.scan(b);
-    if (!records.length || records[0].type !== TCB) throw new FormatError('DGN の先頭の設定 (TCB) がありません。');
-    const unit = this.readSettings(records[0].bytes);
-    // 色表は描く前に読む (ファイルの後ろにあることが多い)
-    for (const r of records) {
-      if (!r.deleted && r.type === GROUP_DATA && r.level === 1 && r.bytes.length >= 806) this.readColors(r.bytes);
-    }
-    const defs = this.collectSharedCells(records);
-    let unsupportedDim = 0;
-    for (let i = 1; i < records.length; i++) {
-      const r = records[i];
-      if (r.deleted) continue;
-      try {
-        if (r.type === SC_DEF) { i = defs.endIndex.get(i) ?? i; continue; }
-        if (r.type === COMPLEX_SHAPE) { this.fillComplexShape(records, i, null); continue; }
-        if (r.type === BS_CURVE) { i = this.bsplineCurve(records, i, null); continue; }
-        // 【追加 0.760】共有セルの配置を数えきれないほど並べた細工で、図形が際限なく増えた (DGN V8 は CAD_EXPAND_DOC_ENTITIES で止めている)。V7 も同じ上限にする
-        if (r.type === SC_INST) { if (this.out.length <= CAD_EXPAND_DOC_ENTITIES) this.sharedCellInstance(r, defs.map); continue; }
-        if (r.type === DIMENSION) { unsupportedDim++; continue; }
-        this.element(r, null);
-      } catch (e) { ParseWarn.skip('DGN 型 ' + r.type + ' (' + r.off + ')', e); }
-    }
+    const { st, t, pool } = withKernels((k: KernelsExports, put) => {
+      const d = put(b);
+      const st = k.dgn7_read(d.ptr, d.len) >>> 0;
+      const t = new Float64Array(k.memory.buffer, k.f64_ptr() >>> 0, k.f64_len() >>> 0).slice();
+      k.f64_free();
+      return { st, t, pool: takeResult(k) };
+    });
+    this.run(t, pool);
+    if (st) throw dgnError(st);
+    const [three, u0, u1, hasUnit, unsupportedDim] = this.info;
+    this.three = three === 1;
     if (unsupportedDim) ParseWarn.skip('DGN', new Error('寸法の要素 (型 33) ' + unsupportedDim + ' 件は描いていません'));
     const layers: Record<string, CadLayer> = {};
     for (const lv of Array.from(this.levels).sort((x, y) => x - y)) {
@@ -191,6 +294,7 @@ export class DgnV7Reader {
     const doc = new CadDocument(new CadHeader({}), layers, {}, tightenDgnArcs(this.out), [], LINE_TYPES);
     // 線幅は mm。DGN の座標はマスター単位 (m のことも mm のこともある) なので、図面の広がりを A1 の紙に当てて換算する
     const bd = doc.bounds(), span = Math.max(bd.width(), bd.height());
+    const unit = hasUnit ? String.fromCharCode(u0, u1).replace(/[^\x20-\x7e]/g, '').trim() : '';
     (doc.header() as CadHeader).variables = {
       $DGNVERSION: this.three ? 'V7 3D (XY へ投影)' : 'V7 2D',
       $DGNMASTERUNIT: unit,
@@ -203,360 +307,36 @@ export class DgnV7Reader {
 
   static levelName(lv: number) { return 'Lv' + String(lv).padStart(2, '0'); }
 
-  // 先頭の設定 (TCB) から、マスター単位あたりの座標の数 (換算の倍率) と全体の原点を読む。返すのはマスター単位の名前 (2 字)
-  readSettings(t: Uint8Array) {
-    this.scale = 1;
-    this.origin = [0, 0];
-    if (t.length < 1264) { ParseWarn.skip('DGN', new Error('TCB が短いので単位を読めない')); return ''; }
-    const su = dgnReadI32(t, 1112) >>> 0, uor = dgnReadI32(t, 1116) >>> 0;
-    if (su > 0 && uor > 0) this.scale = 1 / (su * uor);
-    this.origin = [dgnReadVax(t, 1240) * this.scale, dgnReadVax(t, 1248) * this.scale];
-    return String.fromCharCode(t[1120], t[1121]).replace(/[^\x20-\x7e]/g, '').trim();
-  }
-
-  readColors(r: Uint8Array) {
-    const c: Xy3[] = new Array(256);
-    c[255] = [r[38], r[39], r[40]];
-    for (let i = 0; i < 255; i++) { const o = 41 + i * 3; c[i] = [r[o], r[o + 1], r[o + 2]]; }
-    this.colors = c;
-  }
-
-  /** 共有セルの定義を集める。名前 → 部品のレコード。endIndex は定義の最後の部品の番号 */
-  collectSharedCells(records: DgnRecord[]) {
-    const map = new Map<string, DgnRecord[]>(), endIndex = new Map<number, number>();
-    if (this.three) return { map, endIndex };   // 3D の共有セルの形は未確認
-    for (let i = 1; i < records.length; i++) {
-      const r = records[i];
-      if (r.type !== SC_DEF || r.deleted || r.bytes.length < 164) continue;
-      const end = r.off + 38 + dgnReadU16(r.bytes, 36) * 2;
-      const name = DgnV7Reader.sharedCellName(r.bytes);
-      const parts: DgnRecord[] = [];
-      let j = i + 1;
-      for (; j < records.length && records[j].off < end; j++) parts.push(records[j]);
-      if (j < records.length ? records[j].off !== end : end !== this.b.length && end < records[records.length - 1].off) continue;   // 長さがレコードの境に落ちないものは信用しない
-      if (name) map.set(name, parts);
-      endIndex.set(i, j - 1);
-      i = j - 1;
-    }
-    return { map, endIndex };
-  }
-
-  static sharedCellName(b: Uint8Array) {
-    let s = '';
-    for (let i = 164; i < Math.min(b.length, 180) && b[i]; i++) s += String.fromCharCode(b[i]);
-    return s;
-  }
-
-  // 共有セルの配置 (型 35) 1 つを描く: 定義 (型 34) の部品を、配置の回転・倍率の行列と原点で動かして描く (2D だけ)
-  sharedCellInstance(r: DgnRecord, defs: Map<string, DgnRecord[]>) {
-    if (this.three) throw new Error('3D の共有セルは未対応');
-    if (r.bytes.length < 164) throw new Error('短い');
-    const parts = defs.get(DgnV7Reader.sharedCellName(r.bytes));
-    if (!parts) throw new Error('定義が無い: ' + DgnV7Reader.sharedCellName(r.bytes));
-    const dv = new DataView(r.bytes.buffer, r.bytes.byteOffset, r.bytes.byteLength);
-    const m = [76, 84, 92, 100].map(o => dgnReadVax(r.bytes, o));
-    if (m.some(v => !Number.isFinite(v) || Math.abs(v) > 1e12)) throw new Error('変換の行列が壊れている');
-    const o = this.master(dv.getInt32(148, true), dv.getInt32(152, true), null);
-    const xf: DgnXf = { ox: o[0], oy: o[1], a: m[0], b: m[1], c: m[2], d: m[3] };
-    for (let i = 0; i < parts.length; i++) {
-      const p = parts[i];
-      if (p.deleted) continue;
-      if (p.type === COMPLEX_SHAPE) this.fillComplexShape(parts, i, xf);
-      else if (p.type === BS_CURVE) i = this.bsplineCurve(parts, i, xf);
-      else this.element(p, xf);
-    }
-  }
-
-  // ---- 座標 --------------------------------------------------------------------------------------
-  /** UOR の点をマスター単位へ。共有セルの部品は原点からの相対なので全体の原点を引かない */
-  master(x: number, y: number, xf: DgnXf | null): Xy {
-    if (!xf) return [x * this.scale - this.origin[0], y * this.scale - this.origin[1]];
-    const lx = x * this.scale, ly = y * this.scale;
-    return [xf.ox + xf.a * lx + xf.b * ly, xf.oy + xf.c * lx + xf.d * ly];
-  }
-  /** 属性の領域の始まり。無ければ -1 */
-  static attrOffset(b: Uint8Array) {
-    if (!(dgnReadU16(b, 32) & 0x0800)) return -1;
-    const o = 32 + dgnReadU16(b, 30) * 2;
-    return o >= 36 && o < b.length ? o : -1;
-  }
-  /** 属性を順に見る。fn が真を返したら止める */
-  static eachLinkage(b: Uint8Array, fn: (type: number, raw: Uint8Array) => boolean | void) {
-    let p = DgnV7Reader.attrOffset(b);
-    if (p < 0) return;
-    while (p + 4 <= b.length) {
-      let size;
-      if (b[p] === 0 && (b[p + 1] === 0 || b[p + 1] === 0x80)) size = 8;    // データベースの結び付け
-      else if (b[p + 1] & 0x10) size = b[p] * 2 + 2;
-      else return;
-      if (size < 4 || p + size > b.length) return;
-      if (fn(size === 8 && !(b[p + 1] & 0x10) ? 0 : dgnReadU16(b, p + 2), b.subarray(p, p + size))) return;
-      p += size;
-    }
-  }
-  /** 高い精度の補正 (型 0x51A9。1 UOR より細かい部分)。2D だけ */
-  deltas(b: Uint8Array) {
-    let out: Int16Array | null = null;
-    if (this.three) return out;
-    DgnV7Reader.eachLinkage(b, (type, raw) => {
-      if (type !== 0x51a9 || raw.length < 8) return false;
-      const words = dgnReadU16(raw, 4);
-      if (words * 2 > raw.length - 8 || words % 2) return false;
-      const a = new Int16Array(words);
-      for (let i = 0; i < words; i++) a[i] = dgnReadU16(raw, 8 + i * 2) << 16 >> 16;
-      out = a;
-      return true;
-    });
-    return out as Int16Array | null;
-  }
-  /** 頂点の並びを読む */
-  verts(r: DgnRecord, xf: DgnXf | null): Xy[] {
-    const b = r.bytes, n = dgnReadU16(b, 36);
-    const end = DgnV7Reader.attrOffset(b);
-    if (38 + n * this.stride > (end >= 0 ? end : b.length)) throw new Error('頂点が足りない');
-    const d = this.deltas(b), pts: Xy[] = new Array(n);
-    for (let i = 0; i < n; i++) {
-      const o = 38 + i * this.stride;
-      let x = dgnReadI32(b, o), y = dgnReadI32(b, o + 4);
-      if (d && d.length >= (i + 1) * 2) { x += d[i * 2] / 32767; y += d[i * 2 + 1] / 32767; }
-      pts[i] = this.master(x, y, xf);
-    }
-    return pts;
-  }
-
-  // ---- 属性 --------------------------------------------------------------------------------------
-  props(r: DgnRecord, colorOverride = -1) {
-    const b = r.bytes, sym = dgnReadU16(b, 34);
-    const color = colorOverride >= 0 ? colorOverride : sym >> 8, style = sym & 7, weight = (sym >> 3) & 31;
-    const key = (r.level << 16) | (color << 8) | (weight << 3) | style;
+  props(level: number, color: number, style: number, weight: number) {
+    const key = (level << 16) | (color << 8) | (weight << 3) | style;
     let p = this.propsCache.get(key);
     if (!p) {
       const c = this.colors[color];
-      p = EntityProperties.of(DgnV7Reader.levelName(r.level), new CadColor(CadColor.RGB, c[0], c[1], c[2]), style ? 'DGN_' + style : '', dgnWeightMm(weight));
+      p = EntityProperties.of(DgnV7Reader.levelName(level), new CadColor(CadColor.RGB, c[0], c[1], c[2]), style ? 'DGN_' + style : '', dgnWeightMm(weight));
       this.propsCache.set(key, p);
-      this.levels.add(r.level);
+      this.levels.add(level);
     }
     return p;
   }
-  // 要素に付いた塗りの色 (連結データの 0x0041) の色番号。無ければ -1
-  fillColor(b: Uint8Array) {
-    let c = -1;
-    DgnV7Reader.eachLinkage(b, (type, raw) => {
-      if (type === 0x0041 && raw.length >= 9) { c = raw[8]; return true; }
-      return false;
-    });
-    return c;
+  decode(raw: Uint8Array) { return DgnV7Reader.decodeText(raw); }
+  textDeg(rot: number) { return rot; }
+  frameLabel(_kind: number, a: number, b: number) { return 'DGN 型 ' + a + ' (' + b + ')'; }
+  // 【追加 0.760】共有セルの配置を数えきれないほど並べた細工で、図形が際限なく増えた (DGN V8 は CAD_EXPAND_DOC_ENTITIES で止めている)。V7 も同じ上限にする
+  override onBegin(f: { kind: number; dead: boolean }) { if (f.kind === 2 && !(this.out.length <= CAD_EXPAND_DOC_ENTITIES)) f.dead = true; }
+  extra(op: number, dead: boolean) {
+    if (op === DGN_OP.COLORS) {
+      const c: Xy3[] = new Array(256);
+      for (let k = 0; k < 256; k++) c[k] = [this.t[this.i + 3 * k], this.t[this.i + 3 * k + 1], this.t[this.i + 3 * k + 2]];
+      this.i += 768;
+      if (!dead) this.colors = c;
+    } else if (op === DGN_OP.INFO7) { this.info = [this.n(), this.n(), this.n(), this.n(), this.n()]; }
+    else throw new Error('DGN V7 の手順が分かりません: ' + op);
   }
-
-  // ---- 図形 --------------------------------------------------------------------------------------
-  polyline(pts: Xy[], closed: boolean, props: EntityProperties) {
-    const clean = pts.filter(p => Number.isFinite(p[0]) && Number.isFinite(p[1]));
-    if (clean.length < 2) return;
-    this.out.push(new CadPolyline(clean.map(p => new CadPolyline.Vertex(new Point2D(p[0], p[1]))), closed, props));
-  }
-
-  // 要素 1 つを型ごとの関数に振り分ける。xf は共有セルの配置の変換 (無ければ null)
-  element(r: DgnRecord, xf: DgnXf | null) {
-    if (r.bytes.length < 36) return;
-    switch (r.type) {
-      case LINE: return this.line(r, xf);
-      case LINE_STRING: case BS_POLE: if (r.type === LINE_STRING) this.polyline(this.verts(r, xf), false, this.props(r)); return;
-      case SHAPE: return this.shape(r, xf);
-      case CURVE: return this.curve(r, xf);
-      case ELLIPSE: case ARC: return this.ellipseArc(r, xf);
-      case TEXT: return this.text(r, xf);
-      // 見出しだけのもの: 部品は後ろのレコードにある
-      case CELL: case TEXT_NODE: case COMPLEX_CHAIN: return;
-      default: return;
-    }
-  }
-
-  // 線 (型 3)。始点と終点が同じなら点にする
-  line(r: DgnRecord, xf: DgnXf | null) {
-    const b = r.bytes;
-    if (b.length < 36 + 2 * this.stride) throw new Error('短い');
-    const d = this.deltas(b), s = this.stride;
-    // 端点の高い精度の補正 (1 UOR より細かい部分。無ければ 0)
-    const dx = (i: number) => d && d.length >= (i + 1) * 2 ? d[i * 2] / 32767 : 0, dy = (i: number) => d && d.length >= (i + 1) * 2 ? d[i * 2 + 1] / 32767 : 0;
-    const p = this.master(dgnReadI32(b, 36) + dx(0), dgnReadI32(b, 40) + dy(0), xf);
-    const q = this.master(dgnReadI32(b, 36 + s) + dx(1), dgnReadI32(b, 40 + s) + dy(1), xf);
-    const props = this.props(r);
-    // 始点と終点が同じ線は DGN の「点」
-    if (p[0] === q[0] && p[1] === q[1]) this.out.push(new CadPoint(new Point2D(p[0], p[1]), props));
-    else this.out.push(new CadLine(new Point2D(p[0], p[1]), new Point2D(q[0], q[1]), props));
-  }
-
-  // 形 (型 6、閉じた多角形)。塗りの色があり穴 (H ビット) でなければ塗りも描く
-  shape(r: DgnRecord, xf: DgnXf | null) {
-    const pts = this.verts(r, xf);
-    const fill = this.fillColor(r.bytes);
-    // H ビットが立つ形は穴 (塗らない)
-    if (fill >= 0 && !(dgnReadU16(r.bytes, 32) & 0x8000)) this.out.push(new CadHatch([pts.map(p => new Point2D(p[0], p[1]))], CadHatch.HatchType.SOLID, 'SOLID', 0, 1, this.props(r, fill)));
-    this.polyline(pts, true, this.props(r));
-  }
-
-  curve(r: DgnRecord, xf: DgnXf | null) {
-    this.polyline(cadCurvePoints(this.verts(r, xf)), false, this.props(r));
-  }
-
-  /** 楕円・円弧の幾何: 中心 c、t=0 の方向 u (主軸)、t=90° の方向 v (副軸)、t は度の始めと掃引 */
-  ellipseGeom(r: DgnRecord, xf: DgnXf | null) {
-    const b = r.bytes, isArc = r.type === ARC, base = isArc ? 44 : 36;
-    if (b.length < (this.three ? (isArc ? 100 : 92) : (isArc ? 80 : 72))) throw new Error('短い');
-    const prim = dgnReadVax(b, base) * this.scale, sec = dgnReadVax(b, base + 8) * this.scale;
-    let ux, uy, vx, vy, cOff;
-    if (this.three) {
-      const ax = DgnV7Reader.quatAxes(b, base + 16);
-      ux = prim * ax[0]; uy = prim * ax[1]; vx = sec * ax[2]; vy = sec * ax[3];
-      cOff = base + 32;
-    } else {
-      const rot = dgnReadI32(b, base + 16) / ANGLE_UNIT * Math.PI / 180;
-      ux = prim * Math.cos(rot); uy = prim * Math.sin(rot); vx = -sec * Math.sin(rot); vy = sec * Math.cos(rot);
-      cOff = base + 20;
-    }
-    const c = this.master(dgnReadVax(b, cOff), dgnReadVax(b, cOff + 8), xf);
-    if (xf) {
-      const nu: Xy = [xf.a * ux + xf.b * uy, xf.c * ux + xf.d * uy], nv: Xy = [xf.a * vx + xf.b * vy, xf.c * vx + xf.d * vy];
-      ux = nu[0]; uy = nu[1]; vx = nv[0]; vy = nv[1];
-    }
-    let start = 0, sweep = 360;
-    if (isArc) {
-      start = dgnReadI32(b, 36) / ANGLE_UNIT;
-      const se = dgnReadI32(b, 40) >>> 0, mag = (se & 0x7fffffff) / ANGLE_UNIT;
-      sweep = mag === 0 ? 360 : (se & 0x80000000 ? -mag : mag);
-    }
-    return { c, ux, uy, vx, vy, start, sweep };
-  }
-
-  /** 3D の向きの四元数から、X 軸・Y 軸の XY 成分を返す */
-  static quatAxes(b: Uint8Array, o: number): [number, number, number, number] {
-    let w = dgnReadI32(b, o), x = dgnReadI32(b, o + 4), y = dgnReadI32(b, o + 8), z = dgnReadI32(b, o + 12);
-    const n = Math.hypot(w, x, y, z);
-    if (!(n > 2147.483648)) return [1, 0, 0, 1];   // 向きの指定なし
-    w /= n; x /= n; y /= n; z /= n;
-    return [1 - 2 * (y * y + z * z), 2 * (x * y + z * w), 2 * (x * y - z * w), 1 - 2 * (x * x + z * z)];
-  }
-
-  ellipseArc(r: DgnRecord, xf: DgnXf | null) {
-    const e = cadEllipseEntity(this.ellipseGeom(r, xf), this.props(r));
-    if (e) this.out.push(e);
-  }
-
-  // 文字 (型 17)。高さと幅の比は文字の大きさの値から、角度は 2D は数で、3D は向きの四元数から読む
-  text(r: DgnRecord, xf: DgnXf | null) {
-    const b = r.bytes, off = this.three ? 76 : 60;
-    if (b.length < off) throw new Error('短い');
-    const n = b[off - 2];
-    if (off + n > b.length) throw new Error('文字が足りない');
-    const str = DgnV7Reader.decodeText(b.subarray(off, off + n));
-    if (!str) return;
-    const lm = dgnReadI32(b, 38), hm = dgnReadI32(b, 42);
-    let h = hm * this.scale * 6 / 1000;
-    let rot, o;
-    if (this.three) {
-      const ax = DgnV7Reader.quatAxes(b, 46);
-      rot = Math.atan2(ax[1], ax[0]) * 180 / Math.PI;
-      o = this.master(dgnReadI32(b, 62), dgnReadI32(b, 66), xf);
-    } else {
-      rot = dgnReadI32(b, 46) / ANGLE_UNIT;
-      o = this.master(dgnReadI32(b, 50), dgnReadI32(b, 54), xf);
-    }
-    if (xf) {
-      h *= Math.hypot(xf.c, xf.d) || 1;
-      rot += Math.atan2(xf.c, xf.a) * 180 / Math.PI;
-    }
-    if (!(h > 0)) return;
-    // 文字の要素の原点は文字枠の左下 (配置の指定は編集のときのもの)
-    const t = new CadText(new Point2D(o[0], o[1]), h, str, rot, hm > 0 && lm > 0 ? lm / hm : 1, '', 0, 0, null, false, this.props(r));
-    t.literal = true;
-    this.out.push(t);
-  }
+  extraSkip(op: number) { this.i += op === DGN_OP.COLORS ? 768 : op === DGN_OP.INFO7 ? 5 : 0; }
 
   /** 文字。ff fd で始まれば 16 ビット (UTF-16LE)、ほかは日本語の DGN の習慣で cp932 */
   static decodeText(raw: Uint8Array) {
     if (raw.length >= 2 && raw[0] === 0xff && raw[1] === 0xfd) return new TextDecoder('utf-16le').decode(raw.subarray(2)).replace(/\0+$/, '');
     return new TextDecoder('shift_jis').decode(raw).replace(/\0+$/, '');
-  }
-
-  // ---- 複合の形の塗り ------------------------------------------------------------------------------
-  /** 複合の形。部品は後ろのレコードで普通に描かれるので、ここでは塗りだけ足す */
-  fillComplexShape(records: DgnRecord[], i: number, xf: DgnXf | null) {
-    const h = records[i], fill = this.fillColor(h.bytes);
-    if (fill < 0 || (dgnReadU16(h.bytes, 32) & 0x8000)) return;
-    const loop: Point2D[] = [], want = dgnReadU16(h.bytes, 38);
-    for (let j = i + 1, n = 0; j < records.length && n < want && records[j].component; j++, n++) {
-      const c = records[j];
-      if (c.type === LINE_STRING || c.type === SHAPE || c.type === CURVE) for (const p of this.verts(c, xf)) loop.push(new Point2D(p[0], p[1]));
-      else if (c.type === LINE) {
-        const s = this.stride;
-        for (const o of [36, 36 + s]) { const p = this.master(dgnReadI32(c.bytes, o), dgnReadI32(c.bytes, o + 4), xf); loop.push(new Point2D(p[0], p[1])); }
-      } else if (c.type === ARC) for (const p of cadEllipsePoints(this.ellipseGeom(c, xf))) loop.push(new Point2D(p[0], p[1]));
-    }
-    if (loop.length >= 3) this.out.push(new CadHatch([loop], CadHatch.HatchType.SOLID, 'SOLID', 0, 1, this.props(h, fill)));
-  }
-
-  // ---- B スプライン ------------------------------------------------------------------------------
-  /** 型 27 の見出しと、続く節点 (26)・極 (21)・重み (28) を読んで折線で描く。最後に読んだレコードの番号を返す */
-  bsplineCurve(records: DgnRecord[], i: number, xf: DgnXf | null) {
-    const h = records[i], b = h.bytes;
-    if (b.length < 46) throw new Error('短い');
-    const order = (b[40] & 0x0f) + 2, propsBits = b[40] & 0xf0, numPoles = dgnReadU16(b, 42);
-    let knots: number[] = [], poles: Xy[] = [], weights: number[] = [];
-    let j = i + 1;
-    for (; j < records.length; j++) {
-      const c = records[j];
-      if (c.type === BS_KNOT) knots = DgnV7Reader.scalars(c.bytes);
-      else if (c.type === BS_POLE) poles = this.verts(c, xf);
-      else if (c.type === BS_WEIGHT) weights = DgnV7Reader.scalars(c.bytes);
-      else break;
-    }
-    if (poles.length !== numPoles || numPoles < 2) throw new Error('B スプラインの極の数が合わない');
-    const closed = (propsBits & 0x80) !== 0, rational = (propsBits & 0x40) !== 0 && weights.length === poles.length;
-    const props = this.props(h);
-    if (propsBits & 0x20 || !(propsBits & 0x10)) this.polyline(poles, closed, props);   // 制御多角形の表示 (曲線の表示の印が無いものも)
-    if (propsBits & 0x10) this.polyline(DgnV7Reader.evalBspline(poles, rational ? weights : null, Math.min(order, poles.length), knots, closed), closed, props);
-    return j - 1;
-  }
-  static scalars(b: Uint8Array) {
-    const end = DgnV7Reader.attrOffset(b) >= 0 ? DgnV7Reader.attrOffset(b) : b.length, out: number[] = [];
-    for (let o = 36; o + 4 <= end; o += 4) out.push(dgnReadI32(b, o) / INT_UNIT);
-    return out;
-  }
-  /** de Boor の算法。knots は内側の節点だけ (無ければ等間隔) */
-  static evalBspline(poles: Xy[], weights: number[] | null, order: number, inner: number[], closed: boolean): Xy[] {
-    const deg = order - 1;
-    let P = poles.map((p, i) => { const w = weights ? weights[i] : 1; return [p[0] * w, p[1] * w, w]; });
-    let T: number[];
-    if (closed) {
-      const n = poles.length;
-      const base = inner.length === n - 1 ? [0, ...inner, 1] : Array.from({ length: n + 1 }, (_, i) => i / n);
-      T = [];
-      for (let i = -deg; i <= n + deg; i++) {
-        const q = Math.floor(i / n), m = i - q * n;
-        T.push(base[m] + q);
-      }
-      P = P.concat(P.slice(0, deg));
-    } else {
-      const n = poles.length, mid = n - order;
-      const interior = inner.length === mid ? inner : Array.from({ length: mid }, (_, i) => (i + 1) / (mid + 1));
-      T = [...new Array(order).fill(0), ...interior, ...new Array(order).fill(1)];
-    }
-    const lo = T[deg], hi = T[P.length];
-    const steps = Math.min(4000, Math.max(16, poles.length * 16)), out: Xy[] = [];
-    for (let s = 0; s <= steps; s++) {
-      const u = lo + (hi - lo) * s / steps;
-      let k = deg;
-      while (k < P.length - 1 && u >= T[k + 1]) k++;
-      const d = [];
-      for (let i = 0; i <= deg; i++) d.push(P[k - deg + i].slice());
-      for (let r = 1; r <= deg; r++) {
-        for (let i = deg; i >= r; i--) {
-          const l = T[k - deg + i], den = T[k + 1 + i - r] - l, a = den > 0 ? (u - l) / den : 0;
-          for (let c = 0; c < 3; c++) d[i][c] = (1 - a) * d[i - 1][c] + a * d[i][c];
-        }
-      }
-      out.push([d[deg][0] / d[deg][2], d[deg][1] / d[deg][2]]);
-    }
-    return out;
   }
 }

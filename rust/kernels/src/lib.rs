@@ -30,6 +30,7 @@ mod argon2;   // 【追加 0.7551】Argon2id (合言葉つきの OpenDocument �
 mod epub;   // 【追加 0.9031】EPUB の XML の読み (目録・目次の木と本文で探す文字)
 mod jtd;   // 【追加 0.9371】一太郎の読み取りのうち、バイトをなめる所
 mod cfb;   // 【追加 0.9371】複合文書のセクタの鎖
+mod dgn;   // 【追加 0.9411】DGN V7・V8 の読み取りのうちバイトをなめる所 (手順の並びを返す)
 
 pub(crate) static mut RESULT: Vec<u8> = Vec::new();   // 計算の結果を JS に渡す置き場。result_ptr・result_len で読み、result_clear で放す (呼ぶのは 1 つずつなので 1 つで足りる)
 pub(crate) static mut CONSUMED: usize = 0;   // 展開で使った入力のバイト数 (inflate_raw などが置き、consumed() で読む)
