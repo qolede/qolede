@@ -450,7 +450,7 @@ const TextView_ = {
           const dk = tree && (tree as { dup?: { n: number; first: string } | null }).dup;
           if (dk) notes.push('同じ名前のキーが ' + dk.n.toLocaleString('ja-JP') + ' か所あり、木には後の値だけを出しています (最初: ' + dk.first + ')');
         } catch (e) {
-          notes.push('読み取れないため、文字のまま表示しています (' + ((e as Error).message || e) + ')');
+          notes.push('読み取れないため、文字のまま表示しています (' + ((e as Error).message || e) + ')' + (TextView.isLx ? '。「図」では誤りの所までを描きます' : ''));   // 【変更 0.8801】LandXML は lxSalvage
           mode = 'text';
         }
       }

@@ -25,7 +25,7 @@ import type { CsInfo } from '../geo/plane-coords';
 import { WheelZoomDir } from '../../base/view-prefs';
 import { ViewTurn } from '../../base/view-turn';   // 【追加 0.2221】表示の欄ごと回したときの位置の直し
 import { GlNote } from '../../shell/gl-note';   // 【追加 0.1017】WebGL2 が使えない・止まったときの知らせ
-import { xmlParserError } from '../../../common/xml-error';   // 【追加 0.1931】parsererror の見分けを 1 つに (36 回目のレビュー RF1)
+import { xmlErrorText, xmlParserError } from '../../../common/xml-error';   // 【追加 0.1931】parsererror の見分けを 1 つに (36 回目のレビュー RF1)
 import { mbText } from '../../../common/size-text';   // 【追加 0.1991】
 
 type P2 = [number, number];
@@ -1063,6 +1063,21 @@ const Thumb = {
   }
 };
 
+/**
+ * 【追加 0.8801】XML の書き方の誤りがある LandXML は、ブラウザーが残した誤りの所までの木で図を描く (切れた・1 字壊れた LandXML)。
+ * 誤りが無ければ ''、誤りの所までを使うなら知らせの文 (doc から誤りの印を取り除く)、根が LandXML でなければ null (描かない)。
+ * 0.8791 までは 1 字壊れただけでも「図にできません」で、平面・縦断・横断を何も出せなかった
+ */
+export function lxSalvage(doc: Document): string | null {
+  const pe = xmlParserError(doc);
+  if (!pe) return '';
+  const root = doc.documentElement;
+  if (!root || !/^LandXML$/i.test(root.localName || '')) return null;
+  const why = xmlErrorText(pe, 160);
+  for (const e of Array.from(doc.getElementsByTagName('parsererror'))) if (e.namespaceURI === pe.namespaceURI) e.remove();
+  if (!root.firstElementChild) return null;
+  return 'XML の書き方に誤りがあるため、誤りの所までを図にしています (' + why + ')';
+}
 export const LandXmlDraw = {
   model: null as Model | null,
   stage: null as Stage | null,
@@ -1115,13 +1130,15 @@ export const LandXmlDraw = {
     LandXmlDraw.host = host;
     if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1);
     const doc = new DOMParser().parseFromString(text, 'application/xml');
-    if (xmlParserError(doc)) {
+    const cut = lxSalvage(doc);   // 【追加 0.8801】
+    if (cut === null) {
       LandXmlDraw.message(host, '図にできません', 'XML として読み取れませんでした。「文字」で中身を確かめてください。');
       return [];
     }
     // 【修正 0.506】読み取りや図の組み立てが投げても、理由を出す (0.503 までは TextView まで例外が抜け、帯も図も出ないままになった)
     try {
-      return LandXmlDraw.finish(host, Read.model(doc));
+      const notes = LandXmlDraw.finish(host, Read.model(doc));
+      return cut ? [cut, ...notes] : notes;
     } catch (e) {
       LandXmlDraw.stopStage();
       host.textContent = '';
@@ -1175,7 +1192,8 @@ export const LandXmlDraw = {
       if (!r || !alive()) return;
       if ('over' in r) { host.textContent = ''; LandXmlDraw.message(host, '図にできません', r.over + ' 文字としては表示できます。'); return; }   // 【追加 0.857】
       const doc = new DOMParser().parseFromString(r.rest, 'application/xml');
-      if (xmlParserError(doc)) { host.textContent = ''; LandXmlDraw.message(host, '図にできません', 'XML として読み取れませんでした。'); return; }
+      const cut = lxSalvage(doc);   // 【追加 0.8801】
+      if (cut === null) { host.textContent = ''; LandXmlDraw.message(host, '図にできません', 'XML として読み取れませんでした。'); return; }
       const m = Read.model(doc, r.box);
       let lo = Infinity, hi = -Infinity;
       for (const t of r.tins) {
@@ -1194,6 +1212,7 @@ export const LandXmlDraw = {
       host.textContent = '';
       host.classList.add('md-map');
       const notes = LandXmlDraw.finish(host, m);
+      if (cut) notes.unshift(cut);
       if (notes.length && onNotes) onNotes(notes);
     } catch (e) {
       if (!alive()) return;
