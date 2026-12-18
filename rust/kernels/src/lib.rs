@@ -57,6 +57,12 @@ mod sima;   // 【追加 0.9741】SIMA の読み取り
 mod metafile;   // 【追加 0.9771】EMF・WMF の図を SVG の文字にする (一太郎・RTF・Office・DynaCAD・SXF の図)
 mod pts;   // 【追加 0.9781】点群の読み取りの芯 (間引き・決まった長さの記録・PCD の LZF)
 mod mesh;   // 【追加 0.9791】3D メッシュの組み立て (addMesh・倍率と範囲・目立つ辺・2 進の STL)
+mod jsnum;   // 【追加 0.9801】JS の文字の扱い (空白・Number・parseInt) を UTF-8 のバイトで
+mod obj;   // 【追加 0.9801】Wavefront OBJ の読みの芯
+mod ply;   // 【追加 0.9801】PLY の面の読みの芯
+mod tds;   // 【追加 0.9801】3DS の物ごとの法線と三角形
+mod fbx;   // 【追加 0.9801】FBX の形の多角形を材質ごとの三角形に
+mod gltf;   // 【追加 0.9801】glTF の accessor の読み・帯と扇・線
 
 pub(crate) static mut RESULT: Vec<u8> = Vec::new();   // 計算の結果を JS に渡す置き場。result_ptr・result_len で読み、result_clear で放す (呼ぶのは 1 つずつなので 1 つで足りる)
 pub(crate) static mut CONSUMED: usize = 0;   // 展開で使った入力のバイト数 (inflate_raw などが置き、consumed() で読む)
@@ -157,4 +163,7 @@ pub extern "C" fn result_clear() { unsafe { RESULT = Vec::new(); } }   // 結果
 #[no_mangle]
 pub extern "C" fn consumed() -> usize { unsafe { CONSUMED } }   // 展開で使った入力のバイト数を返す
 
+/// 【追加 0.9801】部品のメモリーを先に n バイト伸ばしておく (取って放すと、dlmalloc が空きとして持ち、後の確保で memory.grow を呼ばない)。
+/// V8 は memory.grow のたびにごみ集めをすることがあり、伸びる並びを少しずつ伸ばすと遅かった (OBJ の 46 MB で 3 秒あまり)
+pub(crate) fn reserve_heap(n: usize) { let v: Vec<u8> = Vec::with_capacity(n); drop(std::hint::black_box(v)); }   // black_box: 使わない確保を消されないように
 pub(crate) unsafe fn bytes<'a>(p: *const u8, n: usize) -> &'a [u8] { if n == 0 { &[] } else { std::slice::from_raw_parts(p, n) } }   // JS から渡された位置と長さを Rust の切れ端にする (長さ 0 は位置が何でも空)
