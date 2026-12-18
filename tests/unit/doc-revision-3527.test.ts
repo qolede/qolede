@@ -5,13 +5,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { readCfb } from '../../src/office-core/cfb';
-import { docSprms6, readDoc } from '../../src/office-core/doc';
+import { docSprmReader, readDoc } from '../../src/office-core/doc';
+const ops6 = (u8: Uint8Array) => { const v = docSprmReader(1)(u8, 0, u8.length); const out: number[][] = []; for (let i = 0; i < v.length; i += 4) out.push([...v.subarray(i, i + 4)]); return out; };   // 【変更 0.9089】指図 (種類, a, b, c)
 
 const FX = path.resolve(__dirname, '../fixtures/poi-old');
 const has = fs.existsSync(path.join(FX, 'MarkAuthorsTable.doc'));
 
 it('Word 6.0 / 95 の削除の印 (65) は Word 97 の 0x0800 に直す', () => {
-  expect([...docSprms6(new Uint8Array([65, 1]), 0, 2)].map(x => x.sprm)).toEqual([0x0800]);
+  expect(ops6(new Uint8Array([65, 1]))).toEqual([[5, 1, 0, 0]]);
 });
 describe.skipIf(!has)('POI の見本', () => {
   it('MarkAuthorsTable.doc: 削除した文字を出さない', () => {

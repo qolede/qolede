@@ -5,8 +5,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { readCfb } from '../../src/office-core/cfb';
-import { byteText, decodeByteText, docSprms6, readDoc, word6Codepage } from '../../src/office-core/doc';
+import { byteText, decodeByteText, docSprmReader, readDoc, word6Codepage } from '../../src/office-core/doc';
 import { codepageDecoder } from '../../src/office-core/ansi-codepage';
+const ops6 = (u8: Uint8Array) => { const v = docSprmReader(1)(u8, 0, u8.length); const out: number[][] = []; for (let i = 0; i < v.length; i += 4) out.push([...v.subarray(i, i + 4)]); return out; };   // 【変更 0.9089】指図 (種類, a, b, c)
 
 const FX = path.resolve(__dirname, '../fixtures/poi-old');
 const has = fs.existsSync(path.join(FX, 'Word95.doc'));
@@ -14,13 +15,13 @@ const open = (f: string) => { const b = fs.readFileSync(path.join(FX, f)); retur
 const textOf = (m: ReturnType<typeof readDoc>) => m.blocks.filter(b => b.para).map(b => b.para!.items.map(i => i.text || '').join(''));
 
 describe('小道具', () => {
-  it('Word 6 の書式の指定を Word 97 の番号に直す (太字・色・大きさ・書体・揃え・用紙)', () => {
+  it('Word 6 の書式の指定を指図にする (太字・色・大きさ・書体・揃え・用紙)', () => {
     const u8 = new Uint8Array([85, 1, 98, 6, 99, 28, 0, 93, 2, 0, 5, 1, 164, 0x34, 0x2E, 52, 2, 9, 9, 86, 1]);
-    const got = [...docSprms6(u8, 0, u8.length)].map(x => [x.sprm, x.p, x.len]);
-    expect(got).toEqual([[0x0835, 1, 1], [0x2A42, 3, 1], [0x4A43, 5, 2], [0x4A4F, 8, 2], [0x4A50, 8, 2], [0x2403, 11, 1], [0xB01F, 13, 2], [0x0836, 20, 1]]);
+    // 太字 1・色 6・大きさ 28・欧文と和文の書体 2・揃え 1・用紙の幅 0x2E34・斜体 1 (52 は読まない番号)
+    expect(ops6(u8)).toEqual([[1, 1, 0, 0], [12, 6, 0, 0], [11, 28, 0, 0], [18, 2, 0, 0], [19, 2, 0, 0], [40, 1, 0, 0], [80, 0x2E34, 0, 0], [2, 1, 0, 0]]);
   });
   it('知らない番号に出会ったら、そこでやめる', () => {
-    expect([...docSprms6(new Uint8Array([85, 1, 250, 1, 86, 1]), 0, 6)].map(x => x.sprm)).toEqual([0x0835]);
+    expect(ops6(new Uint8Array([85, 1, 250, 1, 86, 1]))).toEqual([[1, 1, 0, 0]]);
   });
   it('バイトのままの文字をコードページで読む (Shift_JIS)', () => {
     const s = byteText(new Uint8Array([0x93, 0xFA, 0x96, 0x7B, 0x41]));
