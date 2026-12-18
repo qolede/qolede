@@ -1,0 +1,1297 @@
+// 【追加 0.9421】MicroStation の DGN V7 (ISFF) と V8 (OLE 複合文書) の読み取りのうち、バイトをなめて数を求める所。
+// 作者の方針「速さが同等なら Rust/WebAssembly にする」と 2026-12-18 の依頼「DGN V7/V8 の処理を Rust/WebAssembly に安全に移す」による。
+// 0.9420 までの TypeScript (src/cad-engine/dgn-v7.ts・dgn-v8.ts。tests/unit/ref/dgn-v7-ts.ts・dgn-v8-ts.ts に凍結) をそのまま写した。
+// ここは記録・頁・複合文書・zlib を読み、座標の換算・共有セルの変換・寸法・タグ・B スプラインの点まで求めて「手順の並び」(f64 の並びと
+// バイトの置き場) にする。図形の物 (CadLine など)・属性 (EntityProperties)・文字の変換 (cp932・UTF-8・UTF-16)・知らせ (ParseWarn)・
+// 型 11 の曲線と楕円の図形 (cad-curves) は TypeScript (dgn-v7.ts・dgn-v8.ts の replay) が手順の順に行う。
+//   ・三角関数と Math.hypot は JS の Math を呼ぶ (js_sin など)。値を前と 1 ビットも同じにするため。
+//   ・JS の読み (b[o] が範囲の外なら undefined → 0、DataView は範囲の外で RangeError) をそのまま写した (b8・f64le など)。
+//   ・V8 の名前 (共有セルの定義と配置) は JS が文字にして比べる (js_dgn_name。同じ文字になる別のバイト列を同じ名前とみなす)。
+// 手順の並び (OUT_F64) の形は dgn-v7.ts の replayDgn に書いた。バイトの置き場 (RESULT) は文字と名前のバイト列。
+use crate::bytes;
+use crate::inflate_raw::{run as inflate, E as IE};
+use std::collections::HashMap;
+use std::rc::Rc;
+
+#[link(wasm_import_module = "env")]
+extern "C" {
+    fn js_atan2(y: f64, x: f64) -> f64;
+    fn js_sin(x: f64) -> f64;
+    fn js_cos(x: f64) -> f64;
+    fn js_hypot(a: f64, b: f64) -> f64;
+    fn js_hypot4(a: f64, b: f64, c: f64, d: f64) -> f64;
+    fn js_dgn_name(p: *const u8, n: usize) -> f64;   // 名前のバイト列を JS が文字にし、同じ文字に同じ番号を返す (空なら -1)
+}
+fn atan2(y: f64, x: f64) -> f64 { unsafe { js_atan2(y, x) } }
+fn sin(x: f64) -> f64 { unsafe { js_sin(x) } }
+fn cos(x: f64) -> f64 { unsafe { js_cos(x) } }
+fn hypot(a: f64, b: f64) -> f64 { unsafe { js_hypot(a, b) } }
+fn hypot4(a: f64, b: f64, c: f64, d: f64) -> f64 { unsafe { js_hypot4(a, b, c, d) } }
+const PI: f64 = std::f64::consts::PI;
+
+// ---- 手順 (dgn-v7.ts の DGN_OP と同じ番号) ----------------------------------------------------------
+const BEGIN: f64 = 1.0;      // (種類, a, b) 例外を受ける区切りの始まり。種類 1 = V7 の記録 (型, 位置)、2 = V7 の共有セルの配置 (型, 位置。JS が図形の数の上限を見る)、
+                             //   3 = V8 の要素 (型)、4 = V8 の共有セルの部品 (名前の番号)、5 = V8 の名前の頁 (名前)、6 = V8 のモデル (名前)、7 = V8 のモデルの目次
+const END: f64 = 2.0;
+const FAIL: f64 = 3.0;       // (知らせの番号, 置き場の位置, 長さ, 数) 区切りの中で止まった (区切りの名前で知らせる)
+const NOTE: f64 = 4.0;       // (名前の番号 1 = 'DGN'・2 = 'DGN V8', 知らせの番号, 数) 止まらずに知らせる
+const PROPS: f64 = 10.0;     // (P4) 属性を求める (画層を使ったことにする)
+const LINE: f64 = 11.0;      // (x1, y1, x2, y2, P4)
+const POINT: f64 = 12.0;     // (x, y, P4)
+const POLY: f64 = 13.0;      // (閉じる, 点, P4) 有限の点が 2 つ以上なら折れ線
+const CURVE: f64 = 14.0;     // (点, P4) 型 11 の曲線 (cadCurvePoints) を折れ線に
+const ELLIPSE: f64 = 15.0;   // (cx, cy, ux, uy, vx, vy, start, sweep, P4) cadEllipseEntity
+const HATCH: f64 = 16.0;     // (点, P4) 塗り 1 つ (点はそのまま)
+const FILL: f64 = 17.0;      // (的にする, 点, P4) V8 の塗り
+const HOLE: f64 = 18.0;      // (点) V8 の穴 (的の塗りに輪を足す)
+const H7B: f64 = 19.0;       // (P4) V7 の複合の形の塗りの始まり
+const H7P: f64 = 20.0;       // (点)
+const H7E: f64 = 21.0;       // (cx, cy, ux, uy, vx, vy, start, sweep) 楕円の点 (cadEllipsePoints)
+const H7END: f64 = 22.0;     // 点が 3 つ以上なら塗る
+const TEXT: f64 = 23.0;      // (置き場の位置, 長さ, x, y, h, 角度 (V7 は度・V8 はラジアン), 幅の比, P4)
+const TAG: f64 = 24.0;       // (種類, 位置, 長さ, 数, x, y, h, 角度 (ラジアン), 幅の比, 水平, 垂直, 揃えの点あり, P4)
+const DIMTEXT: f64 = 25.0;   // (cx, cy, upx, upy, 角度, 高さ, すき間, 離した, 長さ, 切れ端の数, (位置, 長さ)…, 末尾の数, (位置, 長さ)…, P4)
+const COLORS: f64 = 26.0;    // (256 × 3) V7 の色の表
+const LEVEL: f64 = 27.0;     // (番号, 名前の位置, 長さ (無ければ -1), 印) V8 のレベル
+const MODEL_OK: f64 = 28.0;  // (共有セル, 寸法, 隠した, タグ) V8 のモデルを読み終えた
+const INFO7: f64 = 29.0;     // (3D, 単位の 2 字, 単位あり, 寸法の数)
+const INFO8: f64 = 30.0;     // (次元 0 = 無し・1 = 2D・2 = 3D)
+const MODEL: f64 = 31.0;     // (名前の位置, 長さ (無ければ -1), 換算) V8 のモデルの見出しを読めた
+
+// 知らせ・例外の番号 (dgn-v7.ts の DGN_MSG)
+const E_SHORT: u32 = 1; const E_VERTS: u32 = 2; const E_TEXT: u32 = 3; const E_POLES: u32 = 4; const E_SC3D: u32 = 5; const E_NODEF: u32 = 6;
+const E_MATRIX: u32 = 7; const E_DV: u32 = 8; const E_MHEAD: u32 = 9; const E_ZHEAD: u32 = 10; const E_ZBROKEN: u32 = 11; const E_ZBIG: u32 = 12;
+const E_CFB: u32 = 20;   // 20〜29 は複合文書 (CFB_MSG の順)
+const E_CUT: u32 = 30; const E_NOTV8: u32 = 31; const E_NOTCB: u32 = 32; const E_SETOFF: u32 = 33;
+const N_RECHEAD: u32 = 40; const N_REC: u32 = 41; const N_TCB: u32 = 42; const N_PAGE: u32 = 43; const N_OBJ: u32 = 44;
+
+pub(crate) struct Er { code: u32, data: Vec<u8> }
+type R<T> = Result<T, Er>;
+fn er<T>(code: u32) -> R<T> { Err(Er { code, data: Vec::new() }) }
+
+struct Tape { t: Vec<f64>, pool: Vec<u8> }
+type Xy = (f64, f64);
+type P4 = [f64; 4];
+impl Tape {
+    #[inline] fn n(&mut self, v: f64) { self.t.push(v); }
+    fn bytes(&mut self, b: &[u8]) { let o = self.pool.len(); self.pool.extend_from_slice(b); self.t.push(o as f64); self.t.push(b.len() as f64); }
+    fn pts(&mut self, p: &[Xy]) { self.t.push(p.len() as f64); for q in p { self.t.push(q.0); self.t.push(q.1); } }
+    fn p4(&mut self, p: P4) { self.t.extend_from_slice(&p); }
+    fn begin(&mut self, kind: f64, a: f64, b: f64) { self.t.extend_from_slice(&[BEGIN, kind, a, b]); }
+    fn fail(&mut self, e: &Er, num: f64) { self.n(FAIL); self.n(e.code as f64); let d = e.data.clone(); self.bytes(&d); self.n(num); }
+    fn note(&mut self, label: f64, code: u32, num: f64) { self.t.extend_from_slice(&[NOTE, label, code as f64, num]); }
+    fn ellipse(&mut self, g: &Geom) { self.t.extend_from_slice(&[g.c.0, g.c.1, g.ux, g.uy, g.vx, g.vy, g.start, g.sweep]); }
+}
+
+// ---- JS の読みを写したもの -----------------------------------------------------------------------
+#[inline] fn b8(b: &[u8], i: u64) -> u32 { if i < b.len() as u64 { b[i as usize] as u32 } else { 0 } }   // b[i] (範囲の外は undefined → ビット演算で 0)
+#[inline] fn u16le(b: &[u8], o: u64) -> u32 { b8(b, o) | b8(b, o + 1) << 8 }
+#[inline] fn u32le(b: &[u8], o: u64) -> u32 { b8(b, o) | b8(b, o + 1) << 8 | b8(b, o + 2) << 16 | b8(b, o + 3) << 24 }
+fn f64le(b: &[u8], o: u64) -> R<f64> {   // DataView.getFloat64 (範囲の外は RangeError)
+    if o + 8 > b.len() as u64 { return er(E_DV); }
+    let o = o as usize;
+    let mut a = [0u8; 8];
+    a.copy_from_slice(&b[o..o + 8]);
+    Ok(f64::from_le_bytes(a))
+}
+fn u32dv(b: &[u8], o: u64) -> R<u32> { if o + 4 > b.len() as u64 { er(E_DV) } else { Ok(u32le(b, o)) } }   // DataView.getUint32
+fn sub(b: &[u8], s: u64, e: u64) -> &[u8] { let n = b.len() as u64; let s = s.min(n); let e = e.min(n).max(s); &b[s as usize..e as usize] }   // subarray (負でない位置)
+
+/** TextDecoder('utf-16le') と同じに UTF-16 の単位にする (対にならない代理は U+FFFD、先頭の BOM は外す) */
+fn utf16le(b: &[u8]) -> Vec<u16> {
+    let mut out: Vec<u16> = Vec::with_capacity(b.len() / 2 + 1);
+    let mut lead_sur: Option<u16> = None;
+    let mut i = 0;
+    while i + 1 < b.len() {
+        let mut cu = b[i] as u16 | (b[i + 1] as u16) << 8;
+        i += 2;
+        loop {
+            if let Some(ls) = lead_sur {
+                lead_sur = None;
+                if (0xdc00..=0xdfff).contains(&cu) { out.push(ls); out.push(cu); break; }
+                out.push(0xfffd);
+                continue;   // cu を改めて読む
+            }
+            if (0xd800..=0xdbff).contains(&cu) { lead_sur = Some(cu); break; }
+            if (0xdc00..=0xdfff).contains(&cu) { out.push(0xfffd); break; }
+            out.push(cu);
+            break;
+        }
+        let _ = &mut cu;
+    }
+    if i < b.len() || lead_sur.is_some() { out.push(0xfffd); }
+    if out.first() == Some(&0xfeff) { out.remove(0); }
+    out
+}
+fn units_bytes(u: &[u16]) -> Vec<u8> { let mut v = Vec::with_capacity(u.len() * 2); for &c in u { v.push(c as u8); v.push((c >> 8) as u8); } v }
+
+// ---- V7 ----------------------------------------------------------------------------------------
+const TCB: u32 = 9; const CELL: u32 = 2; const LINE_T: u32 = 3; const LINE_STRING: u32 = 4; const GROUP_DATA: u32 = 5; const SHAPE: u32 = 6;
+const TEXT_NODE: u32 = 7; const CURVE_T: u32 = 11; const COMPLEX_CHAIN: u32 = 12; const COMPLEX_SHAPE: u32 = 14; const ELLIPSE_T: u32 = 15;
+const ARC: u32 = 16; const TEXT_T: u32 = 17; const BS_POLE: u32 = 21; const BS_KNOT: u32 = 26; const BS_CURVE: u32 = 27; const BS_WEIGHT: u32 = 28;
+const DIMENSION: u32 = 33; const SC_DEF: u32 = 34; const SC_INST: u32 = 35;
+const ANGLE_UNIT: f64 = 360000.0;
+const INT_UNIT: f64 = 2147483647.0;
+
+fn i32mid(b: &[u8], o: u64) -> f64 { (b8(b, o + 2) | b8(b, o + 3) << 8 | b8(b, o) << 16 | b8(b, o + 1) << 24) as i32 as f64 }   // dgnReadI32 (中端)
+fn vax(b: &[u8], o: u64) -> f64 {   // dgnReadVax
+    let hi0 = b8(b, o + 2) | b8(b, o + 3) << 8 | b8(b, o) << 16 | b8(b, o + 1) << 24;
+    let lo0 = b8(b, o + 6) | b8(b, o + 7) << 8 | b8(b, o + 4) << 16 | b8(b, o + 5) << 24;
+    let exp = (hi0 >> 23) & 0xff;
+    if exp == 0 { return 0.0; }
+    let sign = if hi0 & 0x80000000 != 0 { -1.0 } else { 1.0 };
+    let frac = (hi0 & 0x7fffff) as f64 * 4294967296.0 + lo0 as f64;
+    let p2 = f64::from_bits(((exp as i64 - 129 + 1023) as u64) << 52);   // 2 ** (exp - 129) (exp は 1〜255 なのでいつも正規の数)
+    sign * (1.0 + frac / 36028797018963968.0) * p2
+}
+
+#[derive(Clone, Copy)]
+struct Rec { off: usize, s: usize, e: usize, level: u32, typ: u32, deleted: bool, component: bool }
+#[derive(Clone, Copy)]
+struct Xf { ox: f64, oy: f64, a: f64, b: f64, c: f64, d: f64 }
+struct Geom { c: Xy, ux: f64, uy: f64, vx: f64, vy: f64, start: f64, sweep: f64 }
+
+struct V7<'a> { b: &'a [u8], three: bool, stride: u64, scale: f64, origin: Xy, recs: Vec<Rec>, t: Tape }
+impl<'a> V7<'a> {
+    fn rb(&self, r: &Rec) -> &'a [u8] { &self.b[r.s..r.e] }
+    fn scan(&mut self) {
+        let b = self.b;
+        let three = b.first() == Some(&0xc8);
+        let mut p: usize = 0;
+        while p + 2 <= b.len() {
+            if b[p] == 0xff && b[p + 1] == 0xff { break; }
+            if p + 4 > b.len() { self.t.note(1.0, N_RECHEAD, p as f64); break; }
+            let len = (u16le(b, p as u64 + 2) as usize + 2) * 2;
+            if p + len > b.len() { self.t.note(1.0, N_REC, p as f64); break; }
+            let rec = &b[p..p + len];
+            let nested = Self::nested_text_node(rec, three);
+            if nested > 0 {
+                self.push(p, p, p + nested);
+                let mut q = nested;
+                while q < len { let n = (u16le(rec, q as u64 + 2) as usize + 2) * 2; self.push(p + q, p + q, p + q + n); q += n; }
+            } else { self.push(p, p, p + len); }
+            p += len;
+        }
+    }
+    fn push(&mut self, off: usize, s: usize, e: usize) {
+        let b0 = self.b[s] as u32; let b1 = self.b[s + 1] as u32;
+        self.recs.push(Rec { off, s, e, level: b0 & 0x3f, component: b0 & 0x80 != 0, typ: b1 & 0x7f, deleted: b1 & 0x80 != 0 });
+    }
+    fn nested_text_node(rec: &[u8], three: bool) -> usize {
+        if (b8(rec, 1) & 0x7f) != TEXT_NODE { return 0; }
+        let head: usize = if three { 86 } else { 70 };
+        if rec.len() < head + 36 { return 0; }
+        let total = u16le(rec, 36) as usize; let want = u16le(rec, 38) as usize;
+        if want == 0 || 38 + total * 2 != rec.len() { return 0; }
+        let (mut q, mut n) = (head, 0usize);
+        while q < rec.len() {
+            if q + 4 > rec.len() { return 0; }
+            let len = (u16le(rec, q as u64 + 2) as usize + 2) * 2;
+            if (rec[q + 1] & 0x7f) as u32 != TEXT_T || rec[q] & 0x80 == 0 || len < 36 || q + len > rec.len() { return 0; }
+            q += len; n += 1;
+        }
+        if n == want { head } else { 0 }
+    }
+    fn master(&self, x: f64, y: f64, xf: Option<&Xf>) -> Xy {
+        match xf {
+            None => (x * self.scale - self.origin.0, y * self.scale - self.origin.1),
+            Some(f) => { let lx = x * self.scale; let ly = y * self.scale; (f.ox + f.a * lx + f.b * ly, f.oy + f.c * lx + f.d * ly) }
+        }
+    }
+    fn attr_offset(b: &[u8]) -> i64 {
+        if u16le(b, 32) & 0x0800 == 0 { return -1; }
+        let o = 32 + u16le(b, 30) as i64 * 2;
+        if o >= 36 && o < b.len() as i64 { o } else { -1 }
+    }
+    /** eachLinkage。f が真を返したら止める */
+    fn each_linkage(b: &[u8], f: &mut dyn FnMut(u32, &[u8]) -> bool) {
+        let p0 = Self::attr_offset(b);
+        if p0 < 0 { return; }
+        let mut p = p0 as usize;
+        while p + 4 <= b.len() {
+            let size = if b[p] == 0 && (b[p + 1] == 0 || b[p + 1] == 0x80) { 8 } else if b[p + 1] & 0x10 != 0 { b[p] as usize * 2 + 2 } else { return; };
+            if size < 4 || p + size > b.len() { return; }
+            let typ = if size == 8 && b[p + 1] & 0x10 == 0 { 0 } else { u16le(b, p as u64 + 2) };
+            if f(typ, &b[p..p + size]) { return; }
+            p += size;
+        }
+    }
+    fn deltas(&self, b: &[u8]) -> Option<Vec<i16>> {
+        if self.three { return None; }
+        let mut out = None;
+        Self::each_linkage(b, &mut |typ, raw| {
+            if typ != 0x51a9 || raw.len() < 8 { return false; }
+            let words = u16le(raw, 4) as usize;
+            if words as i64 * 2 > raw.len() as i64 - 8 || words % 2 != 0 { return false; }
+            out = Some((0..words).map(|i| u16le(raw, 8 + i as u64 * 2) as u16 as i16).collect());
+            true
+        });
+        out
+    }
+    fn verts(&self, r: &Rec, xf: Option<&Xf>) -> R<Vec<Xy>> {
+        let b = self.rb(r);
+        let n = u16le(b, 36) as u64;
+        let end = Self::attr_offset(b);
+        if 38 + n * self.stride > (if end >= 0 { end as u64 } else { b.len() as u64 }) { return er(E_VERTS); }
+        let d = self.deltas(b);
+        let mut pts = Vec::with_capacity(n as usize);
+        for i in 0..n {
+            let o = 38 + i * self.stride;
+            let (mut x, mut y) = (i32mid(b, o), i32mid(b, o + 4));
+            if let Some(d) = &d { if d.len() as u64 >= (i + 1) * 2 { x += d[(i * 2) as usize] as f64 / 32767.0; y += d[(i * 2 + 1) as usize] as f64 / 32767.0; } }
+            pts.push(self.master(x, y, xf));
+        }
+        Ok(pts)
+    }
+    fn props(&self, r: &Rec, color_override: i32) -> P4 {
+        let sym = u16le(self.rb(r), 34);
+        let color = if color_override >= 0 { color_override as u32 } else { sym >> 8 };
+        [r.level as f64, color as f64, (sym & 7) as f64, ((sym >> 3) & 31) as f64]
+    }
+    fn fill_color(b: &[u8]) -> i32 {
+        let mut c = -1;
+        Self::each_linkage(b, &mut |typ, raw| { if typ == 0x0041 && raw.len() >= 9 { c = raw[8] as i32; return true; } false });
+        c
+    }
+    fn polyline(&mut self, pts: &[Xy], closed: bool, p: P4) { self.t.n(POLY); self.t.n(if closed { 1.0 } else { 0.0 }); self.t.pts(pts); self.t.p4(p); }
+
+    fn element(&mut self, r: &Rec, xf: Option<&Xf>) -> R<()> {
+        if r.e - r.s < 36 { return Ok(()); }
+        match r.typ {
+            LINE_T => self.line(r, xf),
+            LINE_STRING => { let v = self.verts(r, xf)?; let p = self.props(r, -1); self.polyline(&v, false, p); Ok(()) }
+            BS_POLE => Ok(()),
+            SHAPE => self.shape(r, xf),
+            CURVE_T => { let v = self.verts(r, xf)?; let p = self.props(r, -1); self.t.n(CURVE); self.t.pts(&v); self.t.p4(p); Ok(()) }
+            ELLIPSE_T | ARC => { let g = self.ellipse_geom(r, xf)?; let p = self.props(r, -1); self.t.n(ELLIPSE); self.t.ellipse(&g); self.t.p4(p); Ok(()) }
+            TEXT_T => self.text(r, xf),
+            CELL | TEXT_NODE | COMPLEX_CHAIN => Ok(()),
+            _ => Ok(()),
+        }
+    }
+    fn line(&mut self, r: &Rec, xf: Option<&Xf>) -> R<()> {
+        let b = self.rb(r);
+        let s = self.stride;
+        if (b.len() as u64) < 36 + 2 * s { return er(E_SHORT); }
+        let d = self.deltas(b);
+        let dx = |i: usize| match &d { Some(d) if d.len() >= (i + 1) * 2 => d[i * 2] as f64 / 32767.0, _ => 0.0 };
+        let dy = |i: usize| match &d { Some(d) if d.len() >= (i + 1) * 2 => d[i * 2 + 1] as f64 / 32767.0, _ => 0.0 };
+        let p = self.master(i32mid(b, 36) + dx(0), i32mid(b, 40) + dy(0), xf);
+        let q = self.master(i32mid(b, 36 + s) + dx(1), i32mid(b, 40 + s) + dy(1), xf);
+        let pr = self.props(r, -1);
+        if p.0 == q.0 && p.1 == q.1 { self.t.n(POINT); self.t.n(p.0); self.t.n(p.1); } else { self.t.n(LINE); self.t.n(p.0); self.t.n(p.1); self.t.n(q.0); self.t.n(q.1); }
+        self.t.p4(pr);
+        Ok(())
+    }
+    fn shape(&mut self, r: &Rec, xf: Option<&Xf>) -> R<()> {
+        let pts = self.verts(r, xf)?;
+        let b = self.rb(r);
+        let fill = Self::fill_color(b);
+        if fill >= 0 && u16le(b, 32) & 0x8000 == 0 { let p = self.props(r, fill); self.t.n(HATCH); self.t.pts(&pts); self.t.p4(p); }
+        let p = self.props(r, -1);
+        self.polyline(&pts, true, p);
+        Ok(())
+    }
+    fn ellipse_geom(&self, r: &Rec, xf: Option<&Xf>) -> R<Geom> {
+        let b = self.rb(r);
+        let is_arc = r.typ == ARC;
+        let base: u64 = if is_arc { 44 } else { 36 };
+        let need = if self.three { if is_arc { 100 } else { 92 } } else if is_arc { 80 } else { 72 };
+        if b.len() < need { return er(E_SHORT); }
+        let prim = vax(b, base) * self.scale; let sec = vax(b, base + 8) * self.scale;
+        let (mut ux, mut uy, mut vx, mut vy, c_off);
+        if self.three {
+            let ax = Self::quat_axes(b, base + 16);
+            ux = prim * ax[0]; uy = prim * ax[1]; vx = sec * ax[2]; vy = sec * ax[3];
+            c_off = base + 32;
+        } else {
+            let rot = i32mid(b, base + 16) / ANGLE_UNIT * PI / 180.0;
+            ux = prim * cos(rot); uy = prim * sin(rot); vx = -sec * sin(rot); vy = sec * cos(rot);
+            c_off = base + 20;
+        }
+        let c = self.master(vax(b, c_off), vax(b, c_off + 8), xf);
+        if let Some(f) = xf {
+            let nu = (f.a * ux + f.b * uy, f.c * ux + f.d * uy); let nv = (f.a * vx + f.b * vy, f.c * vx + f.d * vy);
+            ux = nu.0; uy = nu.1; vx = nv.0; vy = nv.1;
+        }
+        let (mut start, mut sweep) = (0.0, 360.0);
+        if is_arc {
+            start = i32mid(b, 36) / ANGLE_UNIT;
+            let se = i32mid(b, 40) as i32 as u32;
+            let mag = (se & 0x7fffffff) as f64 / ANGLE_UNIT;
+            sweep = if mag == 0.0 { 360.0 } else if se & 0x80000000 != 0 { -mag } else { mag };
+        }
+        Ok(Geom { c, ux, uy, vx, vy, start, sweep })
+    }
+    fn quat_axes(b: &[u8], o: u64) -> [f64; 4] {
+        let (mut w, mut x, mut y, mut z) = (i32mid(b, o), i32mid(b, o + 4), i32mid(b, o + 8), i32mid(b, o + 12));
+        let n = hypot4(w, x, y, z);
+        if !(n > 2147.483648) { return [1.0, 0.0, 0.0, 1.0]; }
+        w /= n; x /= n; y /= n; z /= n;
+        [1.0 - 2.0 * (y * y + z * z), 2.0 * (x * y + z * w), 2.0 * (x * y - z * w), 1.0 - 2.0 * (x * x + z * z)]
+    }
+    fn text(&mut self, r: &Rec, xf: Option<&Xf>) -> R<()> {
+        let b = self.rb(r);
+        let off: usize = if self.three { 76 } else { 60 };
+        if b.len() < off { return er(E_SHORT); }
+        let n = b[off - 2] as usize;
+        if off + n > b.len() { return er(E_TEXT); }
+        let lm = i32mid(b, 38); let hm = i32mid(b, 42);
+        let mut h = hm * self.scale * 6.0 / 1000.0;
+        let (mut rot, o);
+        if self.three {
+            let ax = Self::quat_axes(b, 46);
+            rot = atan2(ax[1], ax[0]) * 180.0 / PI;
+            o = self.master(i32mid(b, 62), i32mid(b, 66), xf);
+        } else {
+            rot = i32mid(b, 46) / ANGLE_UNIT;
+            o = self.master(i32mid(b, 50), i32mid(b, 54), xf);
+        }
+        if let Some(f) = xf {
+            let k = hypot(f.c, f.d);
+            h *= if k == 0.0 || k.is_nan() { 1.0 } else { k };
+            rot += atan2(f.c, f.a) * 180.0 / PI;
+        }
+        let pr = self.props(r, -1);
+        self.t.n(TEXT); self.t.bytes(&b[off..off + n]);
+        self.t.n(o.0); self.t.n(o.1); self.t.n(h); self.t.n(rot); self.t.n(if hm > 0.0 && lm > 0.0 { lm / hm } else { 1.0 });
+        self.t.p4(pr);
+        Ok(())
+    }
+    fn fill_complex_shape(&mut self, i: usize, recs: &[Rec], xf: Option<&Xf>) -> R<()> {
+        let h = recs[i];
+        let hb = self.rb(&h);
+        let fill = Self::fill_color(hb);
+        if fill < 0 || u16le(hb, 32) & 0x8000 != 0 { return Ok(()); }
+        let want = u16le(hb, 38) as usize;
+        let mut seg = Tape { t: Vec::new(), pool: Vec::new() };
+        let (mut j, mut n) = (i + 1, 0usize);
+        while j < recs.len() && n < want && recs[j].component {
+            let c = recs[j];
+            if c.typ == LINE_STRING || c.typ == SHAPE || c.typ == CURVE_T { let v = self.verts(&c, xf)?; seg.n(H7P); seg.pts(&v); }
+            else if c.typ == LINE_T {
+                let cb = self.rb(&c);
+                let s = self.stride;
+                let mut v = Vec::with_capacity(2);
+                for o in [36, 36 + s] { v.push(self.master(i32mid(cb, o), i32mid(cb, o + 4), xf)); }
+                seg.n(H7P); seg.pts(&v);
+            } else if c.typ == ARC { let g = self.ellipse_geom(&c, xf)?; seg.n(H7E); seg.ellipse(&g); }
+            j += 1; n += 1;
+        }
+        let p = self.props(&h, fill);
+        self.t.n(H7B); self.t.p4(p);
+        self.t.t.extend_from_slice(&seg.t);
+        self.t.n(H7END);
+        Ok(())
+    }
+    /** 型 27 と続く節点・極・重み。最後に読んだ記録の番号を返す */
+    fn bspline_curve(&mut self, i: usize, recs: &[Rec], xf: Option<&Xf>) -> R<usize> {
+        let h = recs[i];
+        let b = self.rb(&h);
+        if b.len() < 46 { return er(E_SHORT); }
+        let order = (b[40] & 0x0f) as usize + 2; let pb = (b[40] & 0xf0) as u32; let num_poles = u16le(b, 42) as usize;
+        let (mut knots, mut poles, mut weights): (Vec<f64>, Vec<Xy>, Vec<f64>) = (vec![], vec![], vec![]);
+        let mut j = i + 1;
+        while j < recs.len() {
+            let c = recs[j];
+            if c.typ == BS_KNOT { knots = Self::scalars(self.rb(&c)); }
+            else if c.typ == BS_POLE { poles = self.verts(&c, xf)?; }
+            else if c.typ == BS_WEIGHT { weights = Self::scalars(self.rb(&c)); }
+            else { break; }
+            j += 1;
+        }
+        if poles.len() != num_poles || num_poles < 2 { return er(E_POLES); }
+        let closed = pb & 0x80 != 0; let rational = pb & 0x40 != 0 && weights.len() == poles.len();
+        let p = self.props(&h, -1);
+        self.t.n(PROPS); self.t.p4(p);
+        if pb & 0x20 != 0 || pb & 0x10 == 0 { self.polyline(&poles, closed, p); }
+        if pb & 0x10 != 0 {
+            let e = eval_bspline(&poles, if rational { Some(&weights) } else { None }, order.min(poles.len()), &knots, closed);
+            self.polyline(&e, closed, p);
+        }
+        Ok(j - 1)
+    }
+    fn scalars(b: &[u8]) -> Vec<f64> {
+        let a = Self::attr_offset(b);
+        let end = if a >= 0 { a as u64 } else { b.len() as u64 };
+        let mut out = Vec::new();
+        let mut o = 36u64;
+        while o + 4 <= end { out.push(i32mid(b, o) / INT_UNIT); o += 4; }
+        out
+    }
+    fn shared_cell_name(b: &[u8]) -> &[u8] {
+        let mut e = 164;
+        while e < b.len().min(180) && b[e] != 0 { e += 1; }
+        if e <= 164 { &[] } else { &b[164..e] }
+    }
+    fn shared_cell_instance(&mut self, r: &Rec, defs: &HashMap<Vec<u8>, Vec<usize>>) -> R<()> {
+        if self.three { return er(E_SC3D); }
+        let b = self.rb(r);
+        if b.len() < 164 { return er(E_SHORT); }
+        let name = Self::shared_cell_name(b);
+        let parts: Vec<Rec> = match defs.get(name) { Some(v) => v.iter().map(|&k| self.recs[k]).collect(), None => return Err(Er { code: E_NODEF, data: name.to_vec() }) };
+        let m = [76u64, 84, 92, 100].map(|o| vax(b, o));
+        if m.iter().any(|v| !v.is_finite() || v.abs() > 1e12) { return er(E_MATRIX); }
+        let gi = |o: usize| i32::from_le_bytes([b[o], b[o + 1], b[o + 2], b[o + 3]]) as f64;
+        let o = self.master(gi(148), gi(152), None);
+        let xf = Xf { ox: o.0, oy: o.1, a: m[0], b: m[1], c: m[2], d: m[3] };
+        let mut i = 0;
+        while i < parts.len() {
+            let p = parts[i];
+            if !p.deleted {
+                if p.typ == COMPLEX_SHAPE { self.fill_complex_shape(i, &parts, Some(&xf))?; }
+                else if p.typ == BS_CURVE { i = self.bspline_curve(i, &parts, Some(&xf))?; }
+                else { self.element(&p, Some(&xf))?; }
+            }
+            i += 1;
+        }
+        Ok(())
+    }
+    fn collect_shared_cells(&self) -> (HashMap<Vec<u8>, Vec<usize>>, HashMap<usize, usize>) {
+        let (mut map, mut end_index) = (HashMap::new(), HashMap::new());
+        if self.three { return (map, end_index); }
+        let recs = &self.recs;
+        let mut i = 1;
+        while i < recs.len() {
+            let r = recs[i];
+            if r.typ != SC_DEF || r.deleted || r.e - r.s < 164 { i += 1; continue; }
+            let rb = self.rb(&r);
+            let end = r.off + 38 + u16le(rb, 36) as usize * 2;
+            let name = Self::shared_cell_name(rb).to_vec();
+            let mut parts = Vec::new();
+            let mut j = i + 1;
+            while j < recs.len() && recs[j].off < end { parts.push(j); j += 1; }
+            let bad = if j < recs.len() { recs[j].off != end } else { end != self.b.len() && end < recs[recs.len() - 1].off };
+            if bad { i += 1; continue; }
+            if !name.is_empty() { map.insert(name, parts); }
+            end_index.insert(i, j - 1);
+            i = j;   // i = j - 1 の後の i++
+        }
+        (map, end_index)
+    }
+    fn run(&mut self, limit_doc: f64) -> u32 {
+        let _ = limit_doc;
+        self.three = self.b.first() == Some(&0xc8);
+        self.stride = if self.three { 12 } else { 8 };
+        self.scan();
+        if self.recs.is_empty() || self.recs[0].typ != TCB { return E_NOTCB; }
+        // 先頭の設定 (readSettings)
+        self.scale = 1.0; self.origin = (0.0, 0.0);
+        let t = self.rb(&self.recs[0].clone());
+        let (mut u0, mut u1, mut has_unit) = (0.0, 0.0, 0.0);
+        if t.len() < 1264 { self.t.note(1.0, N_TCB, 0.0); } else {
+            let su = i32mid(t, 1112) as i32 as u32; let uor = i32mid(t, 1116) as i32 as u32;
+            if su > 0 && uor > 0 { self.scale = 1.0 / (su as f64 * uor as f64); }
+            self.origin = (vax(t, 1240) * self.scale, vax(t, 1248) * self.scale);
+            u0 = t[1120] as f64; u1 = t[1121] as f64; has_unit = 1.0;
+        }
+        // 色の表 (後のものが勝つ)
+        let mut colors: Option<usize> = None;
+        for (k, r) in self.recs.iter().enumerate() { if !r.deleted && r.typ == GROUP_DATA && r.level == 1 && r.e - r.s >= 806 { colors = Some(k); } }
+        if let Some(k) = colors {
+            let r = self.rb(&self.recs[k].clone());
+            let mut c = [0f64; 768];
+            c[765] = r[38] as f64; c[766] = r[39] as f64; c[767] = r[40] as f64;
+            for i in 0..255 { let o = 41 + i * 3; c[i * 3] = r[o] as f64; c[i * 3 + 1] = r[o + 1] as f64; c[i * 3 + 2] = r[o + 2] as f64; }
+            self.t.n(COLORS); self.t.t.extend_from_slice(&c);
+        }
+        let (defs, end_index) = self.collect_shared_cells();
+        let mut dims = 0.0;
+        let recs = std::mem::take(&mut self.recs);
+        self.recs = recs.clone();
+        let mut i = 1;
+        while i < recs.len() {
+            let r = recs[i];
+            if r.deleted { i += 1; continue; }
+            if r.typ == DIMENSION { dims += 1.0; i += 1; continue; }
+            let kind = if r.typ == SC_INST { 2.0 } else { 1.0 };
+            if r.typ == SC_DEF { i = *end_index.get(&i).unwrap_or(&i) + 1; continue; }
+            self.t.begin(kind, r.typ as f64, r.off as f64);
+            let res = match r.typ {
+                COMPLEX_SHAPE => self.fill_complex_shape(i, &recs, None),
+                BS_CURVE => match self.bspline_curve(i, &recs, None) { Ok(j) => { i = j; Ok(()) } Err(e) => Err(e) },
+                SC_INST => self.shared_cell_instance(&r, &defs),
+                _ => self.element(&r, None),
+            };
+            if let Err(e) = res { self.t.fail(&e, 0.0); }
+            self.t.n(END);
+            i += 1;
+        }
+        self.t.n(INFO7); self.t.n(if self.three { 1.0 } else { 0.0 }); self.t.n(u0); self.t.n(u1); self.t.n(has_unit); self.t.n(dims);
+        0
+    }
+}
+
+/** de Boor の算法 (DgnV7Reader.evalBspline)。JS の配列の外 (undefined) は NaN として読む */
+fn eval_bspline(poles: &[Xy], weights: Option<&Vec<f64>>, order: usize, inner: &[f64], closed: bool) -> Vec<Xy> {
+    let deg = order - 1;
+    let mut pp: Vec<[f64; 3]> = poles.iter().enumerate().map(|(i, p)| { let w = match weights { Some(w) => w[i], None => 1.0 }; [p.0 * w, p.1 * w, w] }).collect();
+    let mut t: Vec<f64> = Vec::new();
+    if closed {
+        let n = poles.len();
+        let base: Vec<f64> = if inner.len() + 1 == n { let mut v = vec![0.0]; v.extend_from_slice(inner); v.push(1.0); v } else { (0..=n).map(|i| i as f64 / n as f64).collect() };
+        let deg_i = deg as i64; let ni = n as i64;
+        for i in -deg_i..=ni + deg_i {
+            let q = (i as f64 / n as f64).floor();
+            let m = (i as f64 - q * n as f64) as usize;
+            t.push(base.get(m).copied().unwrap_or(f64::NAN) + q);
+        }
+        let head: Vec<[f64; 3]> = pp[..deg].to_vec();
+        pp.extend(head);
+    } else {
+        let n = poles.len(); let mid = n - order;
+        let interior: Vec<f64> = if inner.len() == mid { inner.to_vec() } else { (0..mid).map(|i| (i + 1) as f64 / (mid + 1) as f64).collect() };
+        t.extend(std::iter::repeat(0.0).take(order)); t.extend_from_slice(&interior); t.extend(std::iter::repeat(1.0).take(order));
+    }
+    let tt = |i: usize| t.get(i).copied().unwrap_or(f64::NAN);
+    let lo = tt(deg); let hi = tt(pp.len());
+    let steps = 4000usize.min(16usize.max(poles.len() * 16));
+    let mut out = Vec::with_capacity(steps + 1);
+    let mut d: Vec<[f64; 3]> = vec![[0.0; 3]; deg + 1];
+    for s in 0..=steps {
+        let u = lo + (hi - lo) * s as f64 / steps as f64;
+        let mut k = deg;
+        while k < pp.len() - 1 && u >= tt(k + 1) { k += 1; }
+        for i in 0..=deg { d[i] = pp[k - deg + i]; }
+        for r in 1..=deg {
+            let mut i = deg;
+            while i >= r {
+                let l = tt(k - deg + i); let den = tt(k + 1 + i - r) - l;
+                let a = if den > 0.0 { (u - l) / den } else { 0.0 };
+                for c in 0..3 { d[i][c] = (1.0 - a) * d[i - 1][c] + a * d[i][c]; }
+                i -= 1;
+            }
+        }
+        out.push((d[deg][0] / d[deg][2], d[deg][1] / d[deg][2]));
+    }
+    out
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn dgn7_read(data: *const u8, len: usize) -> u32 {
+    let b = bytes(data, len);
+    let mut r = V7 { b, three: false, stride: 8, scale: 1.0, origin: (0.0, 0.0), recs: Vec::new(), t: Tape { t: Vec::new(), pool: Vec::new() } };
+    let st = r.run(0.0);
+    crate::OUT_F64 = std::mem::take(&mut r.t.t);
+    crate::set_result(std::mem::take(&mut r.t.pool));
+    st
+}
+
+// ---- V8 ----------------------------------------------------------------------------------------
+/** 読むだけの複合文書 (readCompound) */
+struct Cfb<'a> { u: &'a [u8], ss: u64, ms: f64, fat: Vec<u32>, mini_fat: Vec<u32>, mini: Vec<u8>, names: Vec<Vec<u16>>, files: HashMap<Vec<u16>, (u32, u32)>, cut: bool }
+fn bad<T>(k: u32) -> R<T> { er(E_CFB + k) }
+fn chain(start: u32, table: &[u32]) -> R<Vec<u32>> {
+    let mut out = Vec::new();
+    let lim = table.len() + 1;
+    let mut s = start;
+    while s < 0xfffffffc {
+        if s as usize >= table.len() || out.len() > lim { return bad(4); }
+        out.push(s);
+        s = table[s as usize];
+    }
+    Ok(out)
+}
+impl<'a> Cfb<'a> {
+    fn sector(&self, n: u32) -> u64 { (n as u64 + 1) * self.ss }
+    fn big(&self, start: u32, size: u64) -> R<Vec<u8>> {
+        let u = self.u;
+        if size > u.len() as u64 { return bad(5); }
+        let mut out = vec![0u8; size as usize];
+        let mut at = 0u64;
+        for s in chain(start, &self.fat)? {
+            if at >= size { break; }
+            let o = self.sector(s); let n = self.ss.min(size - at);
+            if o + n > u.len() as u64 { return bad(6); }
+            out[at as usize..(at + n) as usize].copy_from_slice(&u[o as usize..(o + n) as usize]);
+            at += n;
+        }
+        if at < size { return bad(7); }
+        Ok(out)
+    }
+    fn open(u: &'a [u8], difat_max: f64, tree_depth: f64) -> R<Cfb<'a>> {
+        if u.len() < 512 { return bad(0); }
+        let ss = 1u64.wrapping_shl(u16le(u, 30) & 31) as i32 as i64;
+        let ms = (1i32.wrapping_shl(u16le(u, 32) & 31)) as f64;
+        if ss != 512 && ss != 4096 { return bad(1); }
+        let mut c = Cfb { u, ss: ss as u64, ms, fat: Vec::new(), mini_fat: Vec::new(), mini: Vec::new(), names: Vec::new(), files: HashMap::new(), cut: false };
+        let len = u.len() as u64;
+        let n_fat_max = (len as f64 / ss as f64).ceil() as usize + 1;
+        let mut fat_secs: Vec<u32> = Vec::new();
+        let mut i = 0;
+        while i < 109 && fat_secs.len() < n_fat_max { let v = u32le(u, 76 + i * 4); if v < 0xfffffffc { fat_secs.push(v); } i += 1; }
+        let mut di = u32le(u, 68);
+        let mut guard = 0f64;
+        let mut seen = std::collections::HashSet::new();
+        while di < 0xfffffffc && fat_secs.len() < n_fat_max && { let g = guard; guard += 1.0; g < difat_max } {
+            if !seen.insert(di) { return bad(2); }
+            let o = c.sector(di); let n = c.ss / 4 - 1;
+            if o + c.ss > len { return bad(3); }
+            let mut k = 0;
+            while k < n && fat_secs.len() < n_fat_max { let v = u32le(u, o + k * 4); if v < 0xfffffffc { fat_secs.push(v); } k += 1; }
+            di = u32le(u, o + n * 4);
+        }
+        let per = (c.ss / 4) as usize;
+        let mut fat = vec![0xffffffffu32; fat_secs.len() * per];
+        for (i, &s) in fat_secs.iter().enumerate() {
+            let o = c.sector(s);
+            if o + c.ss <= len { for k in 0..per { fat[i * per + k] = u32le(u, o + k as u64 * 4); } } else { c.cut = true; }
+        }
+        c.fat = fat;
+        let dir_secs = chain(u32le(u, 48), &c.fat)?;
+        let mut dir = vec![0u8; dir_secs.len() * c.ss as usize];
+        for (i, &s) in dir_secs.iter().enumerate() {
+            let o = c.sector(s);
+            if o + c.ss <= len { let ssz = c.ss as usize; dir[i * ssz..(i + 1) * ssz].copy_from_slice(&u[o as usize..(o + c.ss) as usize]); } else { c.cut = true; }
+        }
+        let count = (dir.len() >> 7) as u64;
+        let entry = |i: u64| {
+            let o = i * 128;
+            let name_len = u16le(&dir, o + 64) as u64;
+            let name = if name_len >= 2 { utf16le(sub(&dir, o, o + name_len - 2)) } else { Vec::new() };
+            (name, b8(&dir, o + 66), u32le(&dir, o + 68), u32le(&dir, o + 72), u32le(&dir, o + 76), u32le(&dir, o + 116), u32le(&dir, o + 120))
+        };
+        let root = entry(0);
+        let first = u32le(u, 60);
+        if first < 0xfffffffc {
+            let n = chain(first, &c.fat)?.len() as u64;
+            let bytes = c.big(first, n * c.ss)?;
+            c.mini_fat = (0..bytes.len() / 4).map(|i| u32le(&bytes, i as u64 * 4)).collect();
+        }
+        if root.6 != 0 { c.mini = c.big(root.5, root.6 as u64)?; }
+        // 目次の木をたどる (左・右・自分・子の順。見た項目には 2 度入らない)
+        let mut visited = std::collections::HashSet::new();
+        let max_depth = tree_depth * 64.0;
+        // 手で積む: (項目, 前置き, 深さ, 段階)
+        let mut stack: Vec<(u64, Rc<Vec<u16>>, f64, u8, Option<(Vec<u16>, u32, u32, u32, u32, u32, u32)>)> = Vec::new();
+        if (root.4 as u64) < count { stack.push((root.4 as u64, Rc::new(Vec::new()), 0.0, 0, None)); }
+        while let Some(top) = stack.last_mut() {
+            let (i, depth) = (top.0, top.2);
+            match top.3 {
+                0 => {
+                    if i >= count || depth > max_depth || visited.contains(&i) { stack.pop(); continue; }
+                    visited.insert(i);
+                    let e = entry(i);
+                    top.3 = 1;
+                    let left = e.2;
+                    let prefix = top.1.clone();
+                    top.4 = Some(e);
+                    if (left as u64) < count { stack.push((left as u64, prefix, depth + 1.0, 0, None)); }
+                }
+                1 => {
+                    top.3 = 2;
+                    let right = top.4.as_ref().unwrap().3;
+                    let prefix = top.1.clone();
+                    if (right as u64) < count { stack.push((right as u64, prefix, depth + 1.0, 0, None)); }
+                }
+                2 => {
+                    top.3 = 3;
+                    let e = top.4.as_ref().unwrap();
+                    let mut path: Vec<u16> = (*top.1).clone();
+                    path.push(b'/' as u16);
+                    path.extend_from_slice(&e.0);
+                    let (typ, child, start, size) = (e.1, e.4, e.5, e.6);
+                    if typ == 2 {
+                        if !c.files.contains_key(&path) { c.names.push(path.clone()); }
+                        c.files.insert(path, (start, size));
+                    } else if typ == 1 && (child as u64) < count {
+                        stack.push((child as u64, Rc::new(path), depth + 1.0, 0, None));
+                    }
+                }
+                _ => { stack.pop(); }
+            }
+        }
+        Ok(c)
+    }
+    fn read(&self, path: &[u16]) -> R<Option<Vec<u8>>> {
+        let (start, size) = match self.files.get(path) { Some(&f) => f, None => return Ok(None) };
+        if size >= 4096 { return self.big(start, size as u64).map(Some); }
+        if size as usize > self.mini.len() { return bad(8); }
+        let mut out = vec![0u8; size as usize];
+        let ml = self.mini.len() as f64;
+        let mut at = 0f64;
+        let sz = size as f64;
+        for s in chain(start, &self.mini_fat)? {
+            if at >= sz { break; }
+            let o = s as f64 * self.ms; let n = self.ms.min(sz - at);
+            if o + n > ml { return bad(9); }
+            // subarray (負は後ろから) と set (負の位置は RangeError)
+            let rel = |x: f64| if x < 0.0 { (ml + x).max(0.0) } else { x.min(ml) };
+            let (bs, be) = (rel(o), rel(o + n));
+            if at < 0.0 { return er(E_SETOFF); }
+            if be > bs {
+                let (bs, be) = (bs as usize, be as usize);
+                let a = at as usize;
+                if a + (be - bs) > out.len() { return er(E_SETOFF); }
+                out[a..a + (be - bs)].copy_from_slice(&self.mini[bs..be]);
+            }
+            at += n;
+        }
+        Ok(Some(out))
+    }
+}
+fn units(s: &str) -> Vec<u16> { s.encode_utf16().collect() }
+fn starts(a: &[u16], p: &[u16]) -> bool { a.len() >= p.len() && &a[..p.len()] == p }
+
+fn zlib(b: &[u8], off: u64, limit: usize) -> R<Vec<u8>> {
+    if ((b8(b, off) << 8) | b8(b, off + 1)) % 31 != 0 || (b8(b, off) & 0x0f) != 8 { return er(E_ZHEAD); }
+    let start = ((off + 2).min(b.len() as u64)) as usize;
+    match inflate(b, start, &[], limit) {
+        Ok((v, _)) => Ok(v),
+        Err(IE::Broken) => er(E_ZBROKEN),
+        Err(IE::TooBig) => er(E_ZBIG),
+    }
+}
+#[derive(Clone, Copy)]
+struct Obj { typ: u32, role: u32, s: usize, e: usize, attr: u64 }
+/** 1 頁を展開してオブジェクトに分ける */
+fn page_objects(stream: &[u8], t: &mut Tape, limit: usize) -> R<(Vec<u8>, Vec<Obj>)> {
+    if stream.len() < 16 { return Ok((Vec::new(), Vec::new())); }
+    let n = u32le(stream, 0);
+    if n == 0 || stream.len() == 16 { return Ok((Vec::new(), Vec::new())); }
+    let b = zlib(stream, 16, limit)?;
+    let mut out = Vec::new();
+    let mut p = 0u64;
+    let bl = b.len() as u64;
+    for _ in 0..n {
+        let r = p + 4;
+        if r + 12 > bl { t.note(2.0, N_PAGE, 0.0); break; }
+        let tf = u32le(&b, r); let words = u32le(&b, r + 4) as u64; let attr = u32le(&b, r + 8) as u64 * 2; let len = words * 2;
+        if len < 12 || r + len > bl { t.note(2.0, N_OBJ, 0.0); break; }
+        out.push(Obj { typ: tf & 0xffff, role: tf & 0x60000000, s: r as usize, e: (r + len) as usize, attr });
+        p = r + len;
+    }
+    Ok((b, out))
+}
+fn sorted_pages(names: &[Vec<u16>], prefix: &[u16]) -> Vec<Vec<u16>> {
+    let mut v: Vec<(f64, Vec<u16>)> = Vec::new();
+    for n in names {
+        if !starts(n, prefix) { continue; }
+        // /\/\$\d+$/
+        let mut k = n.len();
+        while k > 0 && (b'0' as u16..=b'9' as u16).contains(&n[k - 1]) { k -= 1; }
+        if k == n.len() || k < 2 || n[k - 1] != b'$' as u16 || n[k - 2] != b'/' as u16 { continue; }
+        let digits: String = n[k..].iter().map(|&c| c as u8 as char).collect();
+        v.push((digits.parse::<f64>().unwrap_or(f64::NAN), n.clone()));
+    }
+    v.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
+    v.into_iter().map(|x| x.1).collect()
+}
+/** eachLinkage (V8) */
+fn each_linkage8(b: &[u8], attr: u64, f: &mut dyn FnMut(u32, u64, u64) -> bool) {
+    let mut p = attr;
+    let bl = b.len() as u64;
+    while p + 4 <= bl {
+        let size = 2 * (b8(b, p) as u64 + 1);
+        if size < 4 || p + size > bl { return; }
+        if f(u16le(b, p + 2), p, size) { return; }
+        p += size;
+    }
+}
+fn name_linkage(b: &[u8], attr: u64) -> Option<Vec<u8>> {
+    let mut out = None;
+    each_linkage8(b, attr, &mut |typ, p, _| {
+        if typ != 0x56d2 { return false; }
+        let bl = b.len() as u64;
+        if p + 12 <= bl { let n = u32le(b, p + 8) as u64; if p + 12 + n <= bl { out = Some(b[(p + 12) as usize..(p + 12 + n) as usize].to_vec()); } }
+        true
+    });
+    out
+}
+fn fill_linkage(b: &[u8], attr: u64) -> f64 {
+    let mut c = -1.0;
+    each_linkage8(b, attr, &mut |typ, p, size| { if typ == 0x0041 && size >= 12 { c = u32le(b, p + 8) as f64; return true; } false });
+    c
+}
+const PROP_HIDDEN: u32 = 0x0080; const PROP_HOLE: u32 = 0x8000;
+
+#[derive(Clone, Copy)]
+struct Level { style: u32, weight: u32, color: u32 }
+type Def = (Rc<Vec<u8>>, Vec<Obj>);
+struct Names { cache: HashMap<Vec<u8>, f64> }
+impl Names {
+    fn id(&mut self, raw: Option<Vec<u8>>) -> f64 {
+        let raw = match raw { Some(r) => r, None => return -1.0 };
+        if let Some(&v) = self.cache.get(&raw) { return v; }
+        let v = unsafe { js_dgn_name(raw.as_ptr(), raw.len()) };
+        self.cache.insert(raw, v);
+        v
+    }
+}
+#[derive(Clone, Copy)]
+struct Xf8 { a: f64, b: f64, c: f64, d: f64, ox: f64, oy: f64 }
+
+struct Mr<'d> {
+    t: &'d mut Tape, levels: &'d HashMap<u32, Level>, defs: &'d HashMap<i64, Def>, names: &'d mut Names,
+    scale: f64, origin: Xy, xf: Option<Xf8>, cell_sym: Option<[u32; 3]>, depth: f64, count: f64, fill_target: bool,
+    sk_shared: f64, sk_dim: f64, sk_hidden: f64, sk_tags: f64, lim_depth: f64, lim_ents: f64,
+}
+impl<'d> Mr<'d> {
+    fn pt(&self, b: &[u8], o: u64) -> R<Xy> {
+        let x = f64le(b, o)?; let y = f64le(b, o + 8)?;
+        Ok(match &self.xf {
+            Some(m) => (m.ox + (m.a * x + m.b * y) * self.scale, m.oy + (m.c * x + m.d * y) * self.scale),
+            None => ((x - self.origin.0) * self.scale, (y - self.origin.1) * self.scale),
+        })
+    }
+    fn vec(&self, x: f64, y: f64) -> Xy { match &self.xf { Some(m) => (m.a * x + m.b * y, m.c * x + m.d * y), None => (x, y) } }
+    fn xf_scale(&self) -> f64 { match &self.xf { Some(m) => hypot(m.a, m.c), None => 1.0 } }
+    fn props(&self, b: &[u8], color_index: Option<f64>) -> P4 {
+        let lv = u32le(b, 0x0c);
+        let level = self.levels.get(&lv);
+        let mut style = u32le(b, 0x2c) as f64; let mut weight = u32le(b, 0x30) as f64;
+        let mut color = match color_index { Some(c) => c, None => u32le(b, 0x34) as f64 };
+        if let Some(cs) = &self.cell_sym {
+            if style == 4294967294.0 { style = cs[0] as f64; }
+            if weight == 4294967294.0 { weight = cs[1] as f64; }
+            if color == 4294967294.0 { color = cs[2] as f64; }
+        }
+        if style == 4294967295.0 { style = level.map_or(0.0, |l| l.style as f64); }
+        if weight == 4294967295.0 { weight = level.map_or(0.0, |l| l.weight as f64); }
+        if color == 4294967295.0 { color = level.map_or(0.0, |l| l.color as f64); }
+        if style >= 4294967294.0 || style > 7.0 { style = 0.0; }
+        if weight > 31.0 { weight = 0.0; }
+        [lv as f64, color, style, weight]
+    }
+    fn poly(&mut self, pts: &[Xy], closed: bool, p: P4) { self.t.n(POLY); self.t.n(if closed { 1.0 } else { 0.0 }); self.t.pts(pts); self.t.p4(p); }
+    fn vertices(&self, b: &[u8], three: bool) -> R<Vec<Xy>> {
+        let n = u32dv(b, 0x68)? as u64; let w: u64 = if three { 24 } else { 16 };
+        if 0x70 + n * w > b.len() as u64 { return er(E_VERTS); }
+        let mut pts = Vec::with_capacity(n as usize);
+        for i in 0..n { pts.push(self.pt(b, 0x70 + i * w)?); }
+        Ok(pts)
+    }
+    fn fill_loop(&mut self, b: &[u8], attr: u64, pts: &[Xy], in_cell: bool) {
+        let lp: Vec<Xy> = pts.iter().copied().filter(|p| p.0.is_finite() && p.1.is_finite()).collect();
+        if lp.len() < 3 { return; }
+        let hole = u32le(b, 0x28) & PROP_HOLE != 0;
+        if hole && in_cell && self.fill_target { self.t.n(HOLE); self.t.pts(&lp); return; }
+        let fill = fill_linkage(b, attr);
+        if fill < 0.0 { return; }
+        let p = self.props(b, if fill < 256.0 || fill >= 4294967294.0 { Some(fill) } else { None });
+        let set = in_cell && !hole;
+        self.t.n(FILL); self.t.n(if set { 1.0 } else { 0.0 }); self.t.pts(&lp); self.t.p4(p);
+        if set { self.fill_target = true; }
+    }
+    fn element(&mut self, buf: &[u8], objs: &[Obj], i: usize) -> R<()> {
+        let o = objs[i];
+        let b = &buf[o.s..o.e];
+        let in_cell = o.role == 0x40000000 || self.depth > 0.0;
+        if !in_cell { self.fill_target = false; }
+        if b.len() < 0x68 { return Ok(()); }
+        if o.typ != 34 && u32le(b, 0x28) & PROP_HIDDEN != 0 { self.sk_hidden += 1.0; return Ok(()); }
+        let three = u32le(b, 0x28) & 0x800 != 0; let w: u64 = if three { 24 } else { 16 };
+        let bl = b.len() as u64;
+        match o.typ {
+            3 => {
+                if bl < 0x68 + 2 * w { return er(E_SHORT); }
+                let p = self.pt(b, 0x68)?; let q = self.pt(b, 0x68 + w)?; let pr = self.props(b, None);
+                if p.0 == q.0 && p.1 == q.1 { self.t.n(POINT); self.t.n(p.0); self.t.n(p.1); } else { self.t.n(LINE); self.t.n(p.0); self.t.n(p.1); self.t.n(q.0); self.t.n(q.1); }
+                self.t.p4(pr);
+            }
+            4 | 21 => { let v = self.vertices(b, three)?; let p = self.props(b, None); self.poly(&v, false, p); }
+            6 => { let pts = self.vertices(b, three)?; self.fill_loop(b, o.attr, &pts, in_cell); let p = self.props(b, None); self.poly(&pts, true, p); }
+            14 => self.complex_shape_fill(buf, objs, i, in_cell)?,
+            11 => { let v = self.vertices(b, three)?; let p = self.props(b, None); self.t.n(CURVE); self.t.pts(&v); self.t.p4(p); }
+            22 => {
+                let p = self.props(b, None);
+                self.t.n(PROPS); self.t.p4(p);
+                for q in self.vertices(b, three)? { self.t.n(POINT); self.t.n(q.0); self.t.n(q.1); self.t.p4(p); }
+            }
+            15 | 16 => {
+                let arc = o.typ == 16; let base: u64 = if arc { 0x78 } else { 0x68 };
+                if bl < base + if three { 72 } else { 40 } { return er(E_SHORT); }
+                let prim = f64le(b, base)? * self.scale; let sec = f64le(b, base + 8)? * self.scale;
+                let (ax, c_off);
+                if three { ax = quat_axes8(b, base + 16)?; c_off = base + 48; }
+                else { let r = f64le(b, base + 16)?; ax = [cos(r), sin(r), -sin(r), cos(r)]; c_off = base + 24; }
+                let start = if arc { f64le(b, 0x68)? * 180.0 / PI } else { 0.0 };
+                let mut sweep = if arc { f64le(b, 0x70)? * 180.0 / PI } else { 360.0 };
+                if sweep == 0.0 { sweep = 360.0; }
+                let u = self.vec(prim * ax[0], prim * ax[1]); let v = self.vec(sec * ax[2], sec * ax[3]);
+                let c = self.pt(b, c_off)?;
+                if !arc && sweep.abs() >= 360.0 {
+                    let mut ring = Vec::with_capacity(72);
+                    for k in 0..72 { let t = k as f64 * PI / 36.0; ring.push((c.0 + u.0 * cos(t) + v.0 * sin(t), c.1 + u.1 * cos(t) + v.1 * sin(t))); }
+                    self.fill_loop(b, o.attr, &ring, in_cell);
+                }
+                let p = self.props(b, None);
+                self.t.n(ELLIPSE); self.t.ellipse(&Geom { c, ux: u.0, uy: u.1, vx: v.0, vy: v.1, start, sweep }); self.t.p4(p);
+            }
+            17 => {
+                let edit: u64 = if three { 0xc8 } else { 0xa8 }; let start = edit + 2; let n = u16le(b, 0x6e) as u64;
+                if start + n > bl { return er(E_TEXT); }
+                let wm = f64le(b, 0x70)?; let hm = f64le(b, 0x78)?;
+                let k = match &self.xf { Some(m) => hypot(m.b, m.d), None => 1.0 };
+                let h = hm * 6.0 / 1000.0 * self.scale * k;
+                let rot = (if three { atan2(f64le(b, 0x88)?, f64le(b, 0x80)?) } else { f64le(b, 0x90)? }) + match &self.xf { Some(m) => atan2(m.c, m.a), None => 0.0 };
+                let p = self.pt(b, if three { 0xb0 } else { 0x98 })?;
+                let pr = self.props(b, None);
+                self.t.n(TEXT); self.t.bytes(&b[start as usize..(start + n) as usize]);
+                self.t.n(p.0); self.t.n(p.1); self.t.n(h); self.t.n(rot); self.t.n(if hm > 0.0 && wm > 0.0 { wm / hm } else { 1.0 });
+                self.t.p4(pr);
+            }
+            34 => {}
+            35 => self.shared_cell(buf, &o)?,
+            33 => { if !self.dimension(b, o.attr)? { self.sk_dim += 1.0; } }
+            36 => self.sk_dim += 1.0,
+            37 => self.tag(b, three)?,
+            105 => self.mesh(buf, objs, i)?,
+            _ => {}
+        }
+        Ok(())
+    }
+    fn complex_shape_fill(&mut self, buf: &[u8], objs: &[Obj], i: usize, in_cell: bool) -> R<()> {
+        let o = objs[i]; let ob = &buf[o.s..o.e];
+        let hole = u32le(ob, 0x28) & PROP_HOLE != 0;
+        if !hole && fill_linkage(ob, o.attr) < 0.0 { return Ok(()); }
+        if hole && !(in_cell && self.fill_target) && fill_linkage(ob, o.attr) < 0.0 { return Ok(()); }
+        let n = u32le(ob, 0x68) as u64;
+        let mut pts: Vec<Xy> = Vec::new();
+        let mut j = i + 1;
+        while j < objs.len() && (j as u64) <= i as u64 + n && objs[j].role == 0x40000000 {
+            let c = objs[j]; let b = &buf[c.s..c.e];
+            if b.len() < 0x70 { return Ok(()); }
+            let three = u32le(b, 0x28) & 0x800 != 0; let w: u64 = if three { 24 } else { 16 };
+            if c.typ == 3 && b.len() as u64 >= 0x68 + 2 * w { pts.push(self.pt(b, 0x68)?); pts.push(self.pt(b, 0x68 + w)?); }
+            else if c.typ == 4 { pts.extend(self.vertices(b, three)?); }
+            else { return Ok(()); }
+            j += 1;
+        }
+        self.fill_loop(ob, o.attr, &pts, in_cell);
+        Ok(())
+    }
+    fn shared_cell(&mut self, buf: &[u8], o: &Obj) -> R<()> {
+        let b = &buf[o.s..o.e];
+        let id = self.names.id(name_linkage(b, o.attr));
+        let defs = self.defs;
+        let def = defs.get(&(id as i64)).filter(|_| id >= 0.0);
+        let def = match def { Some(d) if !(o.attr < 0xa0 + 72 + 24 || o.attr > b.len() as u64) => d, _ => { self.sk_shared += 1.0; return Ok(()); } };
+        if self.depth >= self.lim_depth || self.count >= self.lim_ents { self.sk_shared += 1.0; return Ok(()); }
+        let r = [0u64, 1, 3, 4].map(|i| f64le(b, 0xa0 + i * 8));
+        let mut rv = [0f64; 4];
+        for k in 0..4 { rv[k] = match &r[k] { Ok(v) => *v, Err(_) => return er(E_DV) }; }
+        if !rv.iter().all(|v| v.is_finite()) { self.sk_shared += 1.0; return Ok(()); }
+        let at = self.pt(b, o.attr - 24)?;
+        let saved = self.xf; let saved_sym = self.cell_sym;
+        let lin = |x: f64, y: f64| -> Xy { match &saved { Some(s) => (s.a * x + s.b * y, s.c * x + s.d * y), None => (x, y) } };
+        let c0 = lin(rv[0], rv[2]); let c1 = lin(rv[1], rv[3]);
+        self.xf = Some(Xf8 { a: c0.0, c: c0.1, b: c1.0, d: c1.1, ox: at.0, oy: at.1 });
+        self.cell_sym = Some([u32le(b, 0x2c), u32le(b, 0x30), u32le(b, 0x34)]);
+        self.depth += 1.0;
+        let (pbuf, parts) = (def.0.clone(), &def.1);
+        for i in 0..parts.len() {
+            self.t.begin(4.0, id, 0.0);
+            if let Err(e) = self.element(&pbuf, parts, i) { self.t.fail(&e, 0.0); }
+            self.t.n(END);
+            self.count += 1.0;
+        }
+        self.depth -= 1.0;
+        self.xf = saved; self.cell_sym = saved_sym;
+        Ok(())
+    }
+    fn arrow_head(&mut self, tip: Xy, from: Xy, len: f64, wid: f64, p: P4) {
+        let dx = tip.0 - from.0; let dy = tip.1 - from.1; let l = hypot(dx, dy);
+        if !(len > 0.0) || !(l > 0.0) { return; }
+        let ux = dx / l; let uy = dy / l; let bx = tip.0 - ux * len; let by = tip.1 - uy * len; let hw = wid / 2.0;
+        self.t.n(HATCH); self.t.pts(&[tip, (bx - uy * hw, by + ux * hw), (bx + uy * hw, by - ux * hw)]); self.t.p4(p);
+    }
+    fn dimension(&mut self, b: &[u8], attr: u64) -> R<bool> {
+        if b.len() <= 0x85 { return Ok(false); }   // 種類 (b[0x85]) が undefined
+        let kind = b8(b, 0x85); let n = b8(b, 0x87) as u64;
+        if kind != 1 && kind != 0x35 { return Ok(false); }
+        if b.len() <= 0x87 {   // 点の数 (b[0x87]) が undefined: JS は点を読まずに属性を求め、0xe8 を DataView で読んで RangeError
+            let props = self.props(b, None);
+            self.t.n(PROPS); self.t.p4(props);
+            return er(E_DV);
+        }
+        if (kind != 1 && kind != 0x35) || n < 2 || n > 64 || 0x130 + n * 0x30 > attr { return Ok(false); }
+        let mut pts: Vec<Xy> = Vec::new(); let mut vals: Vec<[f64; 2]> = Vec::new();
+        for k in 0..n {
+            let q = 0x130 + k * 0x30; let p = self.pt(b, q)?;
+            let v = [f64le(b, q + 0x18)?, f64le(b, q + 0x20)?];
+            if !p.0.is_finite() || !p.1.is_finite() || !v.iter().all(|x| x.is_finite()) { return Ok(false); }
+            pts.push(p); vals.push(v);
+        }
+        let props = self.props(b, None);
+        self.t.n(PROPS); self.t.p4(props);
+        let u = |s: &Self, off: u64| -> R<f64> { let v = f64le(b, off)? * s.scale * s.xf_scale(); Ok(if v.is_finite() && v > 0.0 { v } else { 0.0 }) };
+        let arrow_l = u(self, 0xe8)?; let aw = u(self, 0xf0)?; let arrow_w = if aw != 0.0 { aw } else { arrow_l / 3.0 };
+        if kind == 0x35 {
+            self.poly(&pts, false, props);
+            self.arrow_head(pts[0], pts[1], arrow_l, arrow_w, props);
+            return Ok(true);
+        }
+        let n = n as usize;
+        let (w, x, y, z) = (f64le(b, 0x110)?, f64le(b, 0x118)?, f64le(b, 0x120)?, f64le(b, 0x128)?);
+        let sq = w * w + x * x + y * y + z * z;
+        let (mut xv, mut yv);
+        if (sq - 1.0).abs() < 1e-6 { xv = self.vec(1.0 - 2.0 * (y * y + z * z), 2.0 * (x * y - z * w)); yv = self.vec(2.0 * (x * y + z * w), 1.0 - 2.0 * (x * x + z * z)); }
+        else if (sq - 2.0).abs() < 1e-6 { xv = self.vec(w, y); yv = self.vec(x, z); }
+        else { return Ok(false); }
+        let xl = hypot(xv.0, xv.1); let yl = hypot(yv.0, yv.1);
+        if !(xl > 1e-12) || !(yl > 1e-12) { return Ok(false); }
+        xv.0 /= xl; xv.1 /= xl; yv.0 /= yl; yv.1 /= yl;
+        if (pts[n - 1].0 - pts[0].0) * xv.0 + (pts[n - 1].1 - pts[0].1) * xv.1 < 0.0 { xv.0 = -xv.0; xv.1 = -xv.1; }
+        let s = self.scale * self.xf_scale(); let h = vals[0][0] * s;
+        let dot = |a: Xy, v: Xy| a.0 * v.0 + a.1 * v.1;
+        let base: Xy = (pts[0].0 + yv.0 * h, pts[0].1 + yv.1 * h);
+        let on: Vec<Xy> = pts.iter().map(|p| { let t = dot((p.0 - base.0, p.1 - base.1), xv); (base.0 + xv.0 * t, base.1 + xv.1 * t) }).collect();
+        let ext_off = u(self, 0xc0)?; let ext_ext = u(self, 0xc8)?;
+        for k in 0..n {
+            let dy = dot((on[k].0 - pts[k].0, on[k].1 - pts[k].1), yv); let sg = if dy >= 0.0 { 1.0 } else { -1.0 };
+            if dy.abs() <= ext_off { continue; }
+            self.t.n(LINE);
+            self.t.n(pts[k].0 + yv.0 * sg * ext_off); self.t.n(pts[k].1 + yv.1 * sg * ext_off);
+            self.t.n(on[k].0 + yv.0 * sg * ext_ext); self.t.n(on[k].1 + yv.1 * sg * ext_ext);
+            self.t.p4(props);
+        }
+        for k in 1..n {
+            let a = on[k - 1]; let c = on[k];
+            if hypot(c.0 - a.0, c.1 - a.1) < 1e-12 { continue; }
+            self.t.n(LINE); self.t.n(a.0); self.t.n(a.1); self.t.n(c.0); self.t.n(c.1); self.t.p4(props);
+            self.arrow_head(a, c, arrow_l, arrow_w, props);
+            self.arrow_head(c, a, arrow_l, arrow_w, props);
+        }
+        // 文字 (dimTexts の切れ目を求め、文字にするのは JS)
+        let mut runs: Vec<(u64, u64)> = Vec::new();
+        each_linkage8(b, attr, &mut |typ, p, size| {
+            if typ == 0x56de && size > 71 && u32le(b, p + 4) == 5 {
+                let mut q = p + 70;
+                if b8(b, q) == 0xff && b8(b, q + 1) == 0xfd { q += 2; while q + 1 < p + size && (b8(b, q) != 0 || b8(b, q + 1) != 0) { q += 2; } }
+                else { while q < p + size && b8(b, q) != 0 { q += 1; } }
+                runs.push((p + 70, q));
+            }
+            false
+        });
+        let mut tail: Vec<(u64, u64)> = Vec::new();
+        let lo = 0x130 + b8(b, 0x87) as i64 * 0x30; let end = (attr as i64).min(b.len() as i64);
+        let mut p = lo;
+        while p + 4 <= end {
+            let pu = p as u64;
+            if b8(b, pu) == 0xff && b8(b, pu + 1) == 0xfe && b8(b, pu + 2) == 1 && b8(b, pu + 3) == 0 {
+                let mut q = p + 4;
+                while q < end && b8(b, q as u64) != 0 { q += 1; }
+                tail.push(((p + 4) as u64, q as u64));
+                p = q;
+            }
+            p += 1;
+        }
+        if tail.is_empty() {
+            let mut e = end - 1;
+            while e > lo && b8(b, e as u64) != 0 { e -= 1; }
+            if e > lo && end - e <= 2 {
+                let mut s0 = e;
+                while s0 > lo && { let c = b8(b, (s0 - 1) as u64); (0x20..0x7f).contains(&c) } { s0 -= 1; }
+                if e - s0 >= 2 { tail.push((s0 as u64, e as u64)); }
+            }
+        }
+        let meas = { let v = dot((on[n - 1].0 - on[0].0, on[n - 1].1 - on[0].1), xv).abs(); let xs = self.xf_scale(); v / if xs == 0.0 || xs.is_nan() { 1.0 } else { xs } };
+        let th = u(self, 0x98)?; let gap = u(self, 0xd8)?;
+        if !(th > 0.0) { return Ok(true); }
+        let mut ang = atan2(xv.1, xv.0);
+        let mut up: Xy = (yv.0, yv.1);
+        if ang > PI / 2.0 + 1e-9 || ang <= -PI / 2.0 + 1e-9 { ang += PI; }
+        let up_n: Xy = (-sin(ang), cos(ang));
+        if dot(up, up_n) < 0.0 { up = (-up.0, -up.1); }
+        let cx = base.0 + xv.0 * vals[1][0] * s + yv.0 * vals[1][1] * s; let cy = base.1 + xv.1 * vals[1][0] * s + yv.1 * vals[1][1] * s;
+        self.t.n(DIMTEXT);
+        for v in [cx, cy, up.0, up.1, ang, th, gap, if vals[1][1] != 0.0 { 1.0 } else { 0.0 }, meas] { self.t.n(v); }
+        self.t.n(runs.len() as f64); for (s0, e0) in &runs { self.t.bytes(sub(b, *s0, *e0)); }
+        self.t.n(tail.len() as f64); for (s0, e0) in &tail { self.t.bytes(sub(b, *s0, *e0)); }
+        self.t.p4(props);
+        Ok(true)
+    }
+    fn tag(&mut self, b: &[u8], three: bool) -> R<()> {
+        if b.len() < 0x140 { self.sk_tags += 1.0; return Ok(()); }
+        let typ = u16le(b, 0xd2); let len = u32le(b, 0x138) as u64;
+        if 0x140 + len > b.len() as u64 { self.sk_tags += 1.0; return Ok(()); }
+        let raw = &b[0x140..(0x140 + len) as usize];
+        let num = if typ == 3 && len >= 4 { i32::from_le_bytes([b[0x140], b[0x141], b[0x142], b[0x143]]) as f64 } else if typ == 4 && len >= 8 { f64le(b, 0x140)? } else { 0.0 };
+        let hm = f64le(b, 0xf8)?; let wm = f64le(b, 0xf0)?;
+        let k = match &self.xf { Some(m) => hypot(m.b, m.d), None => 1.0 };
+        let h = hm * 6.0 / 1000.0 * self.scale * k;
+        let org = self.pt(b, 0xa0)?; let off = self.vec(f64le(b, 0xb8)? * self.scale, f64le(b, 0xc0)? * self.scale);
+        let p: Xy = (org.0 + off.0, org.1 + off.1);
+        let q = [f64le(b, 0x100)?, f64le(b, 0x108)?, f64le(b, 0x110)?, f64le(b, 0x118)?];
+        let falsy = |v: f64| v == 0.0 || v.is_nan();
+        let mut rot = if three || (q[0] == -1.0 && falsy(q[1]) && falsy(q[2]) && falsy(q[3])) { let ax = quat_axes8(b, 0x100)?; atan2(ax[1], ax[0]) } else { q[0] };
+        if let Some(m) = &self.xf { rot += atan2(m.c, m.a); }
+        let j = u32le(b, 0x130);
+        let (mut ha, mut va, mut has_at) = (0.0, 0.0, 0.0);
+        if j <= 14 && j % 6 <= 2 { ha = (j / 6) as f64; va = (3 - j % 6) as f64; has_at = 1.0; }
+        let pr = self.props(b, None);
+        self.t.n(TAG); self.t.n(typ as f64);
+        if typ == 1 { self.t.bytes(raw); } else { self.t.n(0.0); self.t.n(0.0); }
+        for v in [len as f64, num, p.0, p.1, h, rot, if hm > 0.0 && wm > 0.0 { wm / hm } else { 1.0 }, ha, va, has_at] { self.t.n(v); }
+        self.t.p4(pr);
+        Ok(())
+    }
+    fn mesh(&mut self, buf: &[u8], objs: &[Obj], i: usize) -> R<()> {
+        let (mut dbl, mut int) = (None, None);
+        let mut j = i + 1;
+        while j < objs.len() && j <= i + 4 { if objs[j].typ == 103 { dbl = Some(objs[j]); } if objs[j].typ == 102 { int = Some(objs[j]); } j += 1; }
+        let o = objs[i]; let ob = &buf[o.s..o.e];
+        let (dbl, int) = match (dbl, int) { (Some(d), Some(n)) if u32le(ob, 0x6c) == 1 => (d, n), _ => return Ok(()) };
+        let db = &buf[dbl.s..dbl.e]; let ib = &buf[int.s..int.e];
+        let n = u32le(db, 0x68) as u64;
+        let mut pts: Vec<Xy> = Vec::new();
+        let mut k = 0u64;
+        while k + 2 < n && 0x78 + (k + 3) * 8 <= db.len() as u64 { pts.push(self.pt(db, 0x78 + k * 8)?); k += 3; }
+        let props = self.props(ob, None);
+        self.t.n(PROPS); self.t.p4(props);
+        let m = u32le(ib, 0x68) as u64;
+        let mut lp: Vec<Xy> = Vec::new();
+        let mut k = 0u64;
+        while k < m && 0x78 + (k + 1) * 4 <= ib.len() as u64 {
+            let v = u32le(ib, 0x78 + k * 4) as i32 as i64;
+            k += 1;
+            if v == 0 { if lp.len() >= 3 { self.poly(&lp, true, props); } lp.clear(); continue; }
+            let idx = v.abs() - 1;
+            if idx >= 0 && (idx as usize) < pts.len() { lp.push(pts[idx as usize]); }
+        }
+        if lp.len() >= 3 { self.poly(&lp, true, props); }
+        Ok(())
+    }
+}
+fn quat_axes8(b: &[u8], o: u64) -> R<[f64; 4]> {
+    let (mut w, mut x, mut y, mut z) = (f64le(b, o)?, f64le(b, o + 8)?, f64le(b, o + 16)?, f64le(b, o + 24)?);
+    let n = hypot4(w, x, y, z);
+    if !(n > 1e-9) || !n.is_finite() { return Ok([1.0, 0.0, 0.0, 1.0]); }
+    w /= n; x /= n; y /= n; z /= n;
+    Ok([1.0 - 2.0 * (y * y + z * z), 2.0 * (x * y + z * w), 2.0 * (x * y - z * w), 1.0 - 2.0 * (x * x + z * z)])
+}
+
+/** params: [W2D_EXPANDED_BYTES, CFB_DIFAT_SECTORS, CFB_TREE_DEPTH, CAD_EXPAND_DEPTH, CAD_EXPAND_DOC_ENTITIES] */
+fn v8_run(u: &[u8], prm: &[f64], t: &mut Tape) -> R<()> {
+    let limit = prm[0] as usize;
+    let cf = Cfb::open(u, prm[1], prm[2])?;
+    let has = |s: &str| cf.files.contains_key(&units(s));
+    let md = units("/Dgn-Md/");
+    if !has("/Dgn~H") || !cf.names.iter().any(|n| starts(n, &md)) {
+        return er(if cf.cut { E_CUT } else { E_NOTV8 });
+    }
+    let mut names = Names { cache: HashMap::new() };
+    let mut levels: HashMap<u32, Level> = HashMap::new();
+    let mut defs: HashMap<i64, Def> = HashMap::new();
+    for n in sorted_pages(&cf.names, &units("/Dgn^Nm/")) {
+        t.begin(5.0, 0.0, 0.0); t.bytes(&units_bytes(&n));
+        let res = (|| -> R<()> {
+            let page = cf.read(&n)?.unwrap_or_default();
+            let (buf, objs) = page_objects(&page, t, limit)?;
+            let buf = Rc::new(buf);
+            for i in 0..objs.len() {
+                let o = objs[i]; let b = &buf[o.s..o.e];
+                if o.typ == 34 {
+                    let raw = name_linkage(b, o.attr);
+                    let mut parts = Vec::new();
+                    let mut j = i + 1;
+                    while j < objs.len() && objs[j].role == 0x40000000 { parts.push(objs[j]); j += 1; }
+                    let id = names.id(raw);
+                    if id >= 0.0 { defs.insert(id as i64, (buf.clone(), parts)); }
+                    continue;
+                }
+                if o.typ != 95 || b.len() < 0x60 || u32le(b, 0x0c) != 1 { continue; }
+                let id = u32le(b, 0x20);
+                if !levels.contains_key(&id) {
+                    levels.insert(id, Level { style: u32le(b, 0x40), weight: u32le(b, 0x44), color: u32le(b, 0x48) });
+                    t.n(LEVEL); t.n(id as f64);
+                    match name_linkage(b, o.attr) { Some(r) => t.bytes(&r), None => { t.n(0.0); t.n(-1.0); } }
+                    t.n(u32le(b, 0x28) as f64);
+                }
+            }
+            Ok(())
+        })();
+        if let Err(e) = res { t.fail(&e, 0.0); }
+        t.n(END);
+    }
+    // モデルの名前
+    let mut model_names: HashMap<Vec<u16>, Vec<u16>> = HashMap::new();
+    if let Some(ix) = cf.read(&units("/Dgn^Ix/Dgn~Mix"))? {
+        t.begin(7.0, 0.0, 0.0);
+        match zlib(&ix, 0, limit) {
+            Ok(b) => {
+                let cnt = u32le(&b, 8);
+                let mut p = 16u64;
+                let mut i = 0u32;
+                while i < cnt && p + 32 <= b.len() as u64 {
+                    let id = u32le(&b, p + 4); let len = u16le(&b, p + 0x10) as u64; let nl = u16le(&b, p + 0x12) as u64;
+                    if len < 32 || p + len > b.len() as u64 { break; }
+                    model_names.insert(units(&format!("/Dgn-Md/#{:06x}", id)), utf16le(sub(&b, p + 32, p + 32 + nl)));
+                    p += len; i += 1;
+                }
+            }
+            Err(e) => t.fail(&e, 0.0),
+        }
+        t.n(END);
+    }
+    let mut storages: Vec<Vec<u16>> = Vec::new();
+    let pre = units("/Dgn-Md/#");
+    for n in &cf.names {
+        if !starts(n, &pre) { continue; }
+        // /^(\/Dgn-Md\/#[^/]+)\//
+        let mut k = pre.len();
+        while k < n.len() && n[k] != b'/' as u16 { k += 1; }
+        if k == pre.len() || k >= n.len() { continue; }
+        storages.push(n[..k].to_vec());
+    }
+    storages.sort(); storages.dedup();
+    let mut dim = 0.0;   // 0 = まだ、1 = 2D、2 = 3D
+    for st in &storages {
+        let mut mh_path = st.clone(); mh_path.extend(units("/Dgn~Mh"));
+        let mh = match cf.read(&mh_path)? { Some(m) => m, None => continue };
+        t.begin(6.0, 0.0, 0.0); t.bytes(&units_bytes(st));
+        let res = (|| -> R<(f64, f64, f64, f64)> {
+            let h = zlib(&mh, 0, limit)?;
+            let hl = h.len() as u64;
+            let mut off: i64 = -1;
+            let mut q = 0u64;
+            while q + 12 <= hl && off < 0 { if u16le(&h, q) == 66 && q + 2 * u32le(&h, q + 4) as u64 == hl { off = q as i64; } q += 2; }
+            if off < 0 { return er(E_MHEAD); }
+            let off = off as u64;
+            let uor = if off + 0xe8 <= hl { f64le(&h, off + 0xe0)? } else { 1.0 };
+            let origin = if off + 0xe0 <= hl { (f64le(&h, off + 0xc8)?, f64le(&h, off + 0xd0)?) } else { (0.0, 0.0) };
+            let scale = if uor > 0.0 && uor.is_finite() { 1.0 / uor } else { 1.0 };
+            let is2d = u32le(&h, off) & 0x00800000 != 0;
+            if dim == 0.0 || !is2d { dim = if is2d { 1.0 } else { 2.0 }; }
+            t.n(MODEL);
+            match model_names.get(st) { Some(nm) => t.bytes(&units_bytes(nm)), None => { t.n(0.0); t.n(-1.0); } }
+            t.n(scale);
+            let mut m = Mr { t: &mut *t, levels: &levels, defs: &defs, names: &mut names, scale,
+                origin: if origin.0.is_finite() && origin.1.is_finite() { origin } else { (0.0, 0.0) },
+                xf: None, cell_sym: None, depth: 0.0, count: 0.0, fill_target: false,
+                sk_shared: 0.0, sk_dim: 0.0, sk_hidden: 0.0, sk_tags: 0.0, lim_depth: prm[3], lim_ents: prm[4] };
+            let mut gp = st.clone(); gp.extend(units("/Dgn^G/"));
+            for page in sorted_pages(&cf.names, &gp) {
+                let raw = cf.read(&page)?.unwrap_or_default();
+                let (buf, objs) = page_objects(&raw, m.t, limit)?;
+                for i in 0..objs.len() {
+                    m.t.begin(3.0, objs[i].typ as f64, 0.0);
+                    if let Err(e) = m.element(&buf, &objs, i) { m.t.fail(&e, 0.0); }
+                    m.t.n(END);
+                }
+            }
+            Ok((m.sk_shared, m.sk_dim, m.sk_hidden, m.sk_tags))
+        })();
+        match res {
+            Ok(s) => { t.n(MODEL_OK); t.n(s.0); t.n(s.1); t.n(s.2); t.n(s.3); }
+            Err(e) => t.fail(&e, 0.0),
+        }
+        t.n(END);
+    }
+    t.n(INFO8); t.n(dim);
+    Ok(())
+}
+
+/** DGN V8 を読む。返すのは 0 (手順は OUT_F64・バイトは RESULT) か、全体が読めない理由の番号 (手順はそこまで) */
+#[no_mangle]
+pub unsafe extern "C" fn dgn8_read(data: *const u8, len: usize, params: *const f64, n_params: usize) -> u32 {
+    let u = bytes(data, len);
+    let prm = if n_params == 0 { &[][..] } else { std::slice::from_raw_parts(params, n_params) };
+    if prm.len() < 5 { return E_CFB; }
+    let mut t = Tape { t: Vec::new(), pool: Vec::new() };
+    let st = match v8_run(u, prm, &mut t) { Ok(()) => 0, Err(e) => e.code };
+    crate::OUT_F64 = std::mem::take(&mut t.t);
+    crate::set_result(std::mem::take(&mut t.pool));
+    st
+}

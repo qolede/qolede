@@ -37,6 +37,7 @@ mod landxml;   // 【追加 0.9391】大きな LandXML の面 (Pnts・Faces) の
 mod zip_inflate;   // 【追加 0.9401】ZIP の Deflate の展開 (libdeflate と同じ作りの速い展開)
 mod geo_photo;   // 【追加 0.9411】写真地図の重ねの GeoTIFF の座標のタグとワールドファイル
 mod plane;   // 【追加 0.9411】平面直角座標と緯度経度の変換 (三角関数は JS の Math を import)
+mod dgn;   // 【追加 0.9421】DGN V7・V8 の読み取りのうちバイトをなめる所 (手順の並びを返す)
 
 pub(crate) static mut RESULT: Vec<u8> = Vec::new();   // 計算の結果を JS に渡す置き場。result_ptr・result_len で読み、result_clear で放す (呼ぶのは 1 つずつなので 1 つで足りる)
 pub(crate) static mut CONSUMED: usize = 0;   // 展開で使った入力のバイト数 (inflate_raw などが置き、consumed() で読む)

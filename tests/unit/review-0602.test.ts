@@ -10,7 +10,7 @@ import { CadPoint, CadPolyline, CadText } from '../../src/cad-engine/model';
 import { JwwBinaryReader, JwwReader } from '../../src/cad-engine/jww';
 import { DwfReader, xmlTags } from '../../src/cad-engine/dwf';
 import { decodeW2d } from '../../src/cad-engine/dwf-w2d';
-import { readCompound } from '../../src/cad-engine/dgn-v8';
+import { DgnReader } from '../../src/cad-engine/dgn-v8';   // 【変更 0.9421】複合文書の読み (readCompound) は rust/kernels の dgn.rs に移ったので、DGN として開いて確かめる
 import { base64ToBytes } from '../../src/common/base64';
 // @ts-ignore 試験用の書庫を作る道具 (.mjs)
 import { buildZip } from '../fixtures/zip-make.mjs';
@@ -122,21 +122,38 @@ function cfb(o: { left?: number; right?: number; size: number; miniCut?: number 
   return u;
 }
 
+/** 【追加 0.9421】DGN V8 として開ける形にする (/Dgn~H と /Dgn-Md/ を足し、項目 1 を目次の流れ /Dgn^Ix/Dgn~Mix にする) */
+function cfbV8(o: Parameters<typeof cfb>[0]) {
+  const u = cfb(o), v = new DataView(u.buffer);
+  u.set([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]);
+  const put = (i: number, name: string, right: number) => {
+    const o2 = 1024 + i * 128; u.fill(0, o2, o2 + 128);
+    for (let k = 0; k < name.length; k++) v.setUint16(o2 + k * 2, name.charCodeAt(k), true);
+    v.setUint16(o2 + 64, (name.length + 1) * 2, true); u[o2 + 66] = 2;
+    v.setUint32(o2 + 68, 0xffffffff, true); v.setUint32(o2 + 72, right, true); v.setUint32(o2 + 76, 0xffffffff, true); v.setUint32(o2 + 116, 0xfffffffe, true);
+  };
+  const n1 = 1024 + 128; for (let k = 0; k < 64; k++) u[n1 + k] = 0;
+  const nm = 'Dgn^Ix/Dgn~Mix'; for (let k = 0; k < nm.length; k++) v.setUint16(n1 + k * 2, nm.charCodeAt(k), true); v.setUint16(n1 + 64, (nm.length + 1) * 2, true);
+  put(2, 'Dgn-Md/x', 3); put(3, 'Dgn~H', 1);
+  v.setUint32(1024 + 76, 2, true);   // 根の子は項目 2 → 3 → 1
+  return u;
+}
+const openV8 = (o: Parameters<typeof cfb>[0]) => DgnReader.parse(cfbV8(o).buffer);
+
 describe('D1・D2 DGN V8 の複合文書', () => {
-  test('D1 目次の項目の左右が自分を指しても、すぐに終わる', () => {
+  test('D1 目次の項目の左右が自分を指しても、すぐに終わる', async () => {
     const t0 = Date.now();
-    const c = readCompound(cfb({ left: 1, right: 1, size: 512 }));
-    expect([...c.files.keys()]).toEqual(['/Dgn~H']);
+    await expect(openV8({ left: 1, right: 1, size: 512 })).rejects.toThrow(FormatError);
     expect(Date.now() - t0).toBeLessThan(2000);
   }, 10000);
-  test('D2 ファイルより大きい流れは確保せずに壊れているとする', () => {
-    expect(() => readCompound(cfb({ size: 0xf0000000 })).read('/Dgn~H')).toThrow(FormatError);
+  test('D2 ファイルより大きい流れは確保せずに壊れているとする', async () => {
+    await expect(openV8({ size: 0xf0000000 })).rejects.toThrow(/ファイルより大きい/);
   });
-  test('D2 小さな流れの境がファイルの値 (0xffffffff) でも 4096 とみなす', () => {
-    expect(() => readCompound(cfb({ size: 0xf0000000, miniCut: 0xffffffff })).read('/Dgn~H')).toThrow(/ファイルより大きい/);
+  test('D2 小さな流れの境がファイルの値 (0xffffffff) でも 4096 とみなす', async () => {
+    await expect(openV8({ size: 0xf0000000, miniCut: 0xffffffff })).rejects.toThrow(/ファイルより大きい/);
   });
-  test('D2 小さな流れはルートの流れより大きければ壊れているとする', () => {
-    expect(() => readCompound(cfb({ size: 100 })).read('/Dgn~H')).toThrow(/ルートの流れより大きい/);
+  test('D2 小さな流れはルートの流れより大きければ壊れているとする', async () => {
+    await expect(openV8({ size: 100 })).rejects.toThrow(/ルートの流れより大きい/);
   });
 });
 
