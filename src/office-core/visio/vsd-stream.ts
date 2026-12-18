@@ -4,36 +4,22 @@
 //   ・指し (pointer) は 型 u32・(4 バイト飛ばす)・位置 u32・長さ u32・書式 u16。書式の 2 の bit が立てば中身が LZ77 風に縮めてある。
 //   ・書式の上位 4 bit が 4・5・0 ならひとかたまり (blob、5 は中にさらに指しの一覧)、8・c・d ならチャンクの並び。
 //   ・チャンクの頭は 型 u32・番号 u32・リスト u32・長さ u32・段 u16・不明 u8 の 19 バイト。型によって後ろに 4〜12 バイトの添え物が付く。
+import { takeResult, withKernels } from '../../common/kernels';   // 【追加 0.9823】
+
 export interface VsdPointer { type: number; offset: number; length: number; format: number; }
 export interface VsdChunk { type: number; id: number; level: number; data: Uint8Array; trailer: number; list: number; }
 export interface VsdStream { ptr: VsdPointer; idx: number; data: Uint8Array; shift: number; chunks: VsdChunk[] | null; blob: Uint8Array | null; children: VsdStream[]; }
 
-/** 縮めたストリームをほどく (4096 バイトの輪の窓、1 バイトの印で 8 つの「そのまま / 写し」) */
+/**
+ * 縮めたストリームをほどく (4096 バイトの輪の窓、1 バイトの印で 8 つの「そのまま / 写し」)。
+ * 【変更 0.9823】rust/kernels の vsd_inflate (0.9822 までの TypeScript は tests/unit/ref/vsd-stream-ts.ts)。上限 (limit と 64 の大きい方) を超えたら RangeError
+ */
 export function vsdInflate(src: Uint8Array, limit: number): Uint8Array {
-  const win = new Uint8Array(4096);
-  let out = new Uint8Array(Math.max(64, Math.min(limit, src.length * 4)));
-  let n = 0, pos = 0, o = 0;
-  const put = (b: number) => {
-    if (n >= out.length) { if (n >= limit) throw new RangeError('ほどいた大きさが上限を超えました'); const t = new Uint8Array(Math.min(limit, out.length * 2)); t.set(out); out = t; }
-    out[n++] = b;
-  };
-  while (o < src.length) {
-    const flag = src[o++];
-    if (o > src.length - 1) break;
-    for (let bit = 0, mask = 1; bit < 8 && o < src.length; bit++, mask <<= 1) {
-      if (flag & mask) { const b = src[o++]; win[pos & 4095] = b; put(b); pos++; }
-      else {
-        if (o > src.length - 2) { o = src.length; break; }
-        const a1 = src[o++], a2 = src[o++];
-        const len = (a2 & 15) + 3;
-        let p = ((a2 & 0xf0) << 4) | a1;
-        p = p > 4078 ? p - 4078 : p + 18;
-        for (let j = 0; j < len; j++) { const b = win[(p + j) & 4095]; win[(pos + j) & 4095] = b; put(b); }
-        pos += len;
-      }
-    }
-  }
-  return out.subarray(0, n);
+  return withKernels((k, put) => {
+    const s = put(src);
+    if (k.vsd_inflate(s.ptr, s.len, Math.min(limit, 0xFFFFFFFF) >>> 0) === 1) throw new RangeError('ほどいた大きさが上限を超えました');
+    return takeResult(k);
+  });
 }
 
 // vsd のチャンクの中身を頭から読む (リトルエンディアン。終わりを超えると RangeError)
@@ -56,37 +42,17 @@ export class VsdReader {
   rgba() { return [this.u8at(), this.u8at(), this.u8at(), this.u8at()] as [number, number, number, number]; }
 }
 
-const TRAILER8_11 = new Set([0x71, 0x70, 0x6b, 0x6a, 0x69, 0x66, 0x65, 0x2c]);
-const TRAILER4_11 = new Set([0x64, 0x65, 0x66, 0x69, 0x6a, 0x6b, 0x6f, 0x71, 0x92, 0xa9, 0xb4, 0xb6, 0xb9, 0xc7]);
-const NO_TRAILER_11 = new Set([0x1f, 0xc9, 0x2d, 0xd1]);
-const TRAILER8_6 = new Set([0x76, 0x73, 0x72, 0x71, 0x70, 0x6f, 0x6e, 0x6d, 0x6c, 0x6b, 0x6a, 0x69, 0x68, 0x67, 0x66, 0x65, 0x64, 0x2c, 0xd]);
-
-/** チャンクの並びを分ける (版 6・11) */
+/** チャンクの並びを分ける (版 6・11)。【変更 0.9823】頭を読んで添え物の長さを決めるのは rust/kernels の vsd_chunks */
 export function vsdChunks(u8: Uint8Array, version: number, maxChunks: number): VsdChunk[] {
-  const out: VsdChunk[] = [];
-  const r = new VsdReader(u8);
-  while (r.pos < u8.length && out.length < maxChunks) {
-    while (r.pos < u8.length && u8[r.pos] === 0) r.pos++;
-    if (r.left < 19) break;
-    const type = r.u32(), id = r.u32(), list = r.u32(), len = r.u32(), level = r.u16(), unk = r.u8at();
-    let trailer = 0;
-    if (version >= 11) {
-      if (list !== 0 || TRAILER8_11.has(type)) trailer += 8;
-      if (list !== 0 || (level === 2 && unk === 0x55) || (level === 2 && unk === 0x54 && type === 0xaa) || (level === 3 && unk !== 0x50 && unk !== 0x54)) trailer += 4;
-      if (TRAILER4_11.has(type) && trailer !== 12 && trailer !== 4) trailer += 4;
-      if (NO_TRAILER_11.has(type)) trailer = 0;
-    } else {
-      if (list !== 0 || TRAILER8_6.has(type)) trailer += 8;
-      if (type === 0x1f || type === 0xc9) trailer = 0;
-    }
-    const start = r.pos;
-    const end = Math.min(u8.length, start + len);
-    // 添え物 (trailer) はリストの子の順を持つことがある。中身と続けて渡す
-    out.push({ type, id, level, list, trailer, data: u8.subarray(start, Math.min(u8.length, end + trailer)) });
-    if (len > u8.length - start) break;
-    r.pos = Math.min(u8.length, start + len + trailer);
-  }
-  return out;
+  return withKernels((k, put) => {
+    const s = put(u8);
+    const n = k.vsd_chunks(s.ptr, s.len, version >>> 0, Math.min(maxChunks, 0xFFFFFFFF) >>> 0) >>> 0;
+    const v = new Float64Array(k.memory.buffer, k.f64_ptr() >>> 0, n * 7);   // 写さずに読む (この後は部品を呼ばない)
+    const out: VsdChunk[] = [];
+    for (let i = 0; i < n * 7; i += 7) out.push({ type: v[i], id: v[i + 1], level: v[i + 3], list: v[i + 2], trailer: v[i + 4], data: u8.subarray(v[i + 5], v[i + 6]) });
+    k.f64_free();
+    return out;
+  });
 }
 
 export interface VsdDoc { version: number; root: VsdStream; streams: number; }
