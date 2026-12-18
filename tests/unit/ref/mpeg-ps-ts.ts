@@ -12,7 +12,7 @@
 // 区切りの中身を順に返す (PES の見出しは区切りの頭にある所だけ読み、時刻もそこから)。音は MPEG Audio・AC-3 と、日本のデジタル放送の AAC (ADTS)。
 // =================================================================================================
 
-import { tsPacketSize, tsPayload, tsPmtPid, tsPmtStreams } from '../../../src/app/formats/media/mpeg-kind';
+import { tsPacketSize, tsPayload, tsPmtPid, tsPmtStreams } from './mpeg-kind-ts';   // 【変更 0.9805】mpeg-kind.ts の読みを rust/kernels に移したので、凍結した版を使う
 
 export type PsAudioKind = 'mpa' | 'ac3' | 'lpcm' | 'aac';
 export interface PsLpcm { bits: number; rate: number; channels: number }

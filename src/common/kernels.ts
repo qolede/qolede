@@ -205,6 +205,7 @@ export interface KernelsExports {
   ps_parse(data: number, len: number, ts: number, last: number, state: number): number;
   audio_frames(data: number, len: number, kind: number): number;
   lpcm_f32(data: number, len: number, bits: number, channels: number): void;
+  mpeg_kind(data: number, len: number, mode: number, limit: number): number;   // 【追加 0.9805】
   // 【追加 0.9381】AVI の見出しとチャンクの位置の並び (avi.rs)
   avi_hdrl(data: number, len: number): number;
   avi_idx1(data: number, len: number, n: number, base: number, count: number, max: number): number;

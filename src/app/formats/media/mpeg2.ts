@@ -30,6 +30,8 @@ interface Mpeg2Mod {
   v_width(): number; v_height(): number; v_picture_width(): number; v_picture_height(): number;
   v_chroma_width(): number; v_chroma_height(): number; v_pixel_width(): number; v_pixel_height(): number;
   v_frame_period(): number; v_seq_flags(): number; v_matrix(): number; v_fields(): number; v_pic_flags(): number; v_plane(k: number): number;
+  /** 【追加 0.9805】1 コマを I420 にして out に並べる (rust/mpeg2/src/lib.rs) */
+  v_i420(y: number, cb: number, cr: number, stride: number, sh: number, cw: number, ch: number, codedH: number, w: number, h: number, interlaced: number, out: number, outLen: number): void;
   a_open(): number; a_close(): void; a_push(p: number, n: number): number; a_end(): void; a_decode(): number; a_samplerate(): number; a_samples(): number;
 }
 let modPromise: Promise<Mpeg2Mod> | null = null;
@@ -86,6 +88,7 @@ async function transcodeOne(file: Blob, opts: { progress?: (f: number) => void; 
     QUALITY_HIGH, getFirstEncodableAudioCodec, getFirstEncodableVideoCodec } = await mediabunny();
   const notes: string[] = [];
   let output: Output | null = null;
+  let imgPtr = 0, imgLen = 0;   // 【追加 0.9805】部品の中の 1 コマの受け皿
   try {
     if (!m.v_open() || !m.a_open()) throw new FormatError('MPEG-2 の動画を読むメモリーが足りません。');
     // ---- 分けたものを溜める所 (1 MB 読むごとに使い切る) ----
@@ -239,32 +242,20 @@ async function transcodeOne(file: Blob, opts: { progress?: (f: number) => void; 
     };
     // ---- 映像 ----
     const img = new Uint8Array(evenW * evenH * 3 / 2);
+    // 【変更 0.9805】画素を写す所 (飛び越し走査の混ぜ・色差の間引き) は部品の v_i420。部品の中の受け皿に作らせ、img に写す
+    // (部品のメモリーは復号の途中で増えて前の見え方が使えなくなるので、VideoSample には部品のメモリーを渡さない)
+    imgLen = img.length;
+    imgPtr = m.alloc(imgLen) >>> 0;
+    new Uint8Array(m.memory.buffer, imgPtr, imgLen).fill(0);
     let n = 0, t = 0;
     // 映像の 1 枚ができたとき: 中止を見てから、絵を偶数の大きさに切って MP4 の映像に足す
     const onFrame = async () => {
       if (opts.stale && opts.stale()) throw abortErr();
       const sq = st.seq || s0;
       const w = Math.min(evenW, sq.w & ~1), h = Math.min(evenH, sq.h & ~1);
-      const mem = new Uint8Array(m.memory.buffer);
-      const Y = m.v_plane(0) >>> 0, Cb = m.v_plane(1) >>> 0, Cr = m.v_plane(2) >>> 0;
       const interlaced = !sq.progressive && !(m.v_pic_flags() & PIC_FLAG_PROGRESSIVE);
-      if (interlaced) {
-        // 上下の行を 1:2:1 で混ぜる (2 つの場の時刻のずれが横縞に見えるのを和らげる)
-        for (let y = 0; y < h; y++) {
-          const a = Y + Math.max(0, y - 1) * sq.stride, b = Y + y * sq.stride, c = Y + Math.min(sq.h - 1, y + 1) * sq.stride, o = y * w;
-          for (let x = 0; x < w; x++) img[o + x] = (mem[a + x] + 2 * mem[b + x] + mem[c + x] + 2) >> 2;
-        }
-      } else for (let y = 0; y < h; y++) img.set(mem.subarray(Y + y * sq.stride, Y + y * sq.stride + w), y * w);
-      // 色差: 4:2:0 はそのまま、4:2:2・4:4:4 は間引いて 4:2:0 に
-      const cw = w >> 1, ch = h >> 1, o1 = w * h, o2 = o1 + cw * ch;
-      const sy = Math.max(1, Math.round(sq.ch * 2 / sq.codedH)), sx = Math.max(1, Math.round(sq.cw * 2 / sq.stride));
-      for (let y = 0; y < ch; y++) {
-        const r = y * sy * sq.cw;
-        if (sx === 1) {
-          img.set(mem.subarray(Cb + r, Cb + r + cw), o1 + y * cw);
-          img.set(mem.subarray(Cr + r, Cr + r + cw), o2 + y * cw);
-        } else for (let x = 0; x < cw; x++) { img[o1 + y * cw + x] = mem[Cb + r + x * sx]; img[o2 + y * cw + x] = mem[Cr + r + x * sx]; }
-      }
+      m.v_i420(m.v_plane(0) >>> 0, m.v_plane(1) >>> 0, m.v_plane(2) >>> 0, sq.stride, sq.h, sq.cw, sq.ch, sq.codedH, w, h, interlaced ? 1 : 0, imgPtr, imgLen);
+      img.set(new Uint8Array(m.memory.buffer, imgPtr, imgLen));
       const dur = (m.v_fields() / 2) * sq.period / CLOCK_HZ;
       const hd = sq.matrix === 1 || (sq.matrix !== 5 && sq.matrix !== 6 && sq.h > 576);
       // 画素の縦横比 (DVD の 4:3・16:9 など) は、見せる幅で伝える
@@ -310,6 +301,6 @@ async function transcodeOne(file: Blob, opts: { progress?: (f: number) => void; 
     if (e instanceof WebAssembly.RuntimeError) { modPromise = null; throw new FormatError('MPEG-2 の動画を復号できません (' + String(e.message).slice(0, 120) + ')。', { cause: e }); }
     throw e;
   } finally {
-    try { m.v_close(); m.a_close(); } catch (e) { devLog('MPEG-2 の部品を閉じる', e); }
+    try { if (imgPtr) m.free(imgPtr, imgLen); m.v_close(); m.a_close(); } catch (e) { devLog('MPEG-2 の部品を閉じる', e); }
   }
 }

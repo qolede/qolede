@@ -66,14 +66,14 @@ fn pes_header(p: &[u8]) -> Option<(usize, Option<u64>)> {
 }
 
 /// MPEG-TS の区切りの中身 (payload) の始まり。中身が無ければ None
-fn ts_payload(b: &[u8], i: usize) -> Option<usize> {
+pub(crate) fn ts_payload(b: &[u8], i: usize) -> Option<usize> {
     let afc = (b[i + 3] >> 4) & 3;
     if afc & 1 == 0 { return None; }
     let k = if afc == 3 { i + 5 + b[i + 4] as usize } else { i + 4 };
     if k < i + 188 { Some(k) } else { None }
 }
 /// PAT の中身から最初の番組の PMT の PID。読めなければ -1 (読むのは end の手前まで)
-fn ts_pmt_pid(b: &[u8], k: usize, end: usize) -> i32 {
+pub(crate) fn ts_pmt_pid(b: &[u8], k: usize, end: usize) -> i32 {
     let s = k + 1 + b[k] as usize;
     if s + 8 > end || b[s] != 0x00 { return -1; }
     let sec_end = end.min(s + 3 + ((((b[s + 1] & 0x0F) as usize) << 8) | b[s + 2] as usize) - 4);   // s は 1 以上なので負にならない
@@ -85,12 +85,13 @@ fn ts_pmt_pid(b: &[u8], k: usize, end: usize) -> i32 {
     }
     -1
 }
-/// PMT の中身から映像と音の PID と音の種類 (映像の PID, 音の PID, 音の種類)。読めなければ None
-fn ts_pmt_streams(b: &[u8], k: usize, end: usize) -> Option<(i32, i32, i32)> {
+/// PMT の中身から映像と音の PID と音の種類 (映像の PID, 音の PID, 音の種類, 映像の種類)。読めなければ None
+/// 【変更 0.9805】映像の種類 (stream_type) も返す (mpeg_kind.rs の ts_probe が使う)
+pub(crate) fn ts_pmt_streams(b: &[u8], k: usize, end: usize) -> Option<(i32, i32, i32, i32)> {
     let s = k + 1 + b[k] as usize;
     if s + 12 > end || b[s] != 0x02 { return None; }
     let sec_end = end.min(s + 3 + ((((b[s + 1] & 0x0F) as usize) << 8) | b[s + 2] as usize) - 4);
-    let (mut vpid, mut apid, mut akind) = (-1i32, -1i32, 0i32);
+    let (mut vpid, mut apid, mut akind, mut vtype) = (-1i32, -1i32, 0i32, 0i32);
     let mut j = s + 12 + ((((b[s + 10] & 0x0F) as usize) << 8) | b[s + 11] as usize);
     while j + 5 <= sec_end {
         let ty = b[j];
@@ -104,12 +105,12 @@ fn ts_pmt_streams(b: &[u8], k: usize, end: usize) -> Option<(i32, i32, i32)> {
             d += 2 + b[d + 1] as usize;
         }
         let is_video = matches!(ty, 0x01 | 0x02 | 0x1B | 0x24 | 0x10 | 0xEA);
-        if is_video && vpid < 0 { vpid = pid; }
+        if is_video && vpid < 0 { vpid = pid; vtype = ty as i32; }
         let ak = if ty == 0x03 || ty == 0x04 { K_MPA } else if ty == 0x81 || (ty == 0x06 && has_ac3) { K_AC3 } else if ty == 0x0F { K_AAC } else { 0 };
         if ak != 0 && apid < 0 { apid = pid; akind = ak; }
         j += 5 + es_len;
     }
-    Some((vpid, apid, akind))
+    Some((vpid, apid, akind, vtype))
 }
 
 impl Demux<'_> {
@@ -141,7 +142,7 @@ impl Demux<'_> {
             }
             if pid == self.st[S_PMT_PID] {
                 if start && self.st[S_TS_VIDEO] < 0 && self.st[S_TS_AUDIO] < 0 {
-                    if let Some((v, a, ak)) = ts_pmt_streams(b, k, end) {
+                    if let Some((v, a, ak, _)) = ts_pmt_streams(b, k, end) {
                         self.st[S_TS_VIDEO] = v;
                         self.st[S_TS_AUDIO] = a;
                         self.st[S_AUDIO_KIND] = ak;
