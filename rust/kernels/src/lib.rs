@@ -40,6 +40,8 @@ mod plane;   // 【追加 0.9411】平面直角座標と緯度経度の変換 (�
 mod dgn;   // 【追加 0.9421】DGN V7・V8 の読み取りのうちバイトをなめる所 (手順の並びを返す)
 mod shp;   // 【追加 0.9431】ESRI Shapefile の図形 (.shp)・索引 (.shx) の読み取り
 mod dbf;   // 【追加 0.9431】dBASE の表 (.dbf) のヘッダー・行の値・メモ
+mod metafile;   // 【追加 0.9441】EMF・WMF の図を SVG の文字にする (一太郎・RTF・Office・DynaCAD・SXF の図)
+mod sjis_table;   // 【追加 0.9441】Shift_JIS の 2 バイト文字の表 (WHATWG の index jis0208)
 
 pub(crate) static mut RESULT: Vec<u8> = Vec::new();   // 計算の結果を JS に渡す置き場。result_ptr・result_len で読み、result_clear で放す (呼ぶのは 1 つずつなので 1 つで足りる)
 pub(crate) static mut CONSUMED: usize = 0;   // 展開で使った入力のバイト数 (inflate_raw などが置き、consumed() で読む)
