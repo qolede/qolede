@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 // 【追加 0.1137】Excel の XML スプレッドシート 2003 (src/office-core/xmlss.ts)。見本はここで組み立てる。
 import { describe, expect, it } from 'vitest';
-import { isSpreadsheetMl, readSpreadsheetMl, xmlssBorder, xmlssDateSerial, xmlssFormulaText } from '../../src/office-core/xmlss';
+import { isSpreadsheetMl, readSpreadsheetMl } from '../../src/office-core/xmlss';
+import { xmlssBorder, xmlssDateSerial, xmlssFormulaText } from './ref/xmlss-ts';   // 【変更 0.9839】小さな読みは rust/kernels に移した (凍結した TS と突き合わせるのは wasm-kernels-9839)
 import { officeXmlKindOf } from '../../src/office-core/flat-opc';
 import { openOfficeFile } from '../../src/office-core/office-open';
 
