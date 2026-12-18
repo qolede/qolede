@@ -145,9 +145,9 @@ export class DgnV7Reader {
     let p = 0;
     while (p + 2 <= b.length) {
       if (b[p] === 0xff && b[p + 1] === 0xff) break;   // 終わりの印。後ろは余り
-      if (p + 4 > b.length) { ParseWarn.skip('DGN', new Error('レコードの見出しが途中で切れている: ' + p)); break; }
+      if (p + 4 > b.length) { ParseWarn.cut('DGN', new Error('レコードの見出しが途中で切れている: ' + p)); break; }
       const len = (dgnReadU16(b, p + 2) + 2) * 2;
-      if (p + len > b.length) { ParseWarn.skip('DGN', new Error('レコードが途中で切れている: ' + p)); break; }
+      if (p + len > b.length) { ParseWarn.cut('DGN', new Error('レコードが途中で切れている: ' + p)); break; }
       const rec = b.subarray(p, p + len);
       const nested = DgnV7Reader.nestedTextNode(rec, three);
       if (nested) {
