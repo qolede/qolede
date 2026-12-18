@@ -59,7 +59,7 @@ const TOKENS = ['<', '>', '&', '&amp;', '&lt;', '&#x41;', '&#65;', '&nbsp;', '&c
   'a:', ':b', '"', "'", '\r', '\r\n', '\n', '\t', '\u0001', '\u000B', '\uFFFE', '\uFFFD', '=', ' ', '/', '</p>', '<p>', '<br/>', '<rt>r</rt>', '<body>', '</body>', 'é', '日本',
   '\u3000', '\u00A0', '<!DOCTYPE x>', '<?xml version="1.0"?>', 'epub:type="toc"', ' x="1"', '&#xFFFF;', '&#9;', '\\', '<script>', '</script>', '\uFEFF', '<a:b>', '</a:b>'];
 let seed = Number((process.argv.find(a => a.startsWith('--seed=')) || '--seed=12345').slice(7));
-const rnd = (n) => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed % n; };
+const rnd = (n) => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t ^= t + Math.imul(t ^ (t >>> 7), 61 | t); return ((t ^ (t >>> 14)) >>> 0) % n; };   // mulberry32
 const mutate = (s) => {
   const k = 1 + rnd(4);
   for (let i = 0; i < k; i++) {
