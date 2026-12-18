@@ -21,13 +21,17 @@ describe('xmlReasonJa', () => {
     ['Extra content at the end of the document', '根の要素の外に'],
     ["Entity 'foo' not defined", '定義されていない実体参照'],
     ['Document is empty', '要素がありません'],
+    // 【追加 0.9671】
+    ['Unexpected token: <', '書き方の誤りです'],
+    ['Unexpected token inside qualified name: 1', '書き方の誤りです'],
+    ["Unexpected token '--' before ' '", '書き方の誤りです'],
+    ['StartTag: invalid element name', '書き方の誤りです'],
   ])('%s', (en, ja) => {
     const t = xmlReasonJa(en);
     expect(t.startsWith(ja)).toBe(true);
     expect(t.endsWith('(' + en + ')')).toBe(true);   // 原文は括弧の中に残す
   });
   test('知らない理由はそのまま', () => {
-    expect(xmlReasonJa('Unexpected token: <')).toBe('Unexpected token: <');
     expect(xmlReasonJa('x')).toBe('x');
   });
 });
