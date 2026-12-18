@@ -30,6 +30,43 @@ export function run(f: () => unknown): string {
   try { return 'ok ' + fp(f()); } catch (e) { return 'err ' + (e as Error)?.constructor?.name + ': ' + (e as Error)?.message; }
 }
 
+// 【追加 0.9381】Node の TextDecoder('shift_jis') は、2 バイト目が ASCII の読めない組で ASCII の字を捨てる (WHATWG Encoding と Chrome・Edge は
+// 捨てずに読み直す)。部品 (rust/kernels の metafile.rs) は WHATWG のとおりなので、比べる間だけ前の TypeScript の側の Shift_JIS を
+// WHATWG のとおりにする (2 バイトの字の表は Node のものを使う。Node と Chrome の表は同じ)。返り値は元に戻す関数
+class WhatwgSjis {
+  private one = new Native!('shift_jis');
+  constructor(private fatal: boolean) {}
+  decode(input?: ArrayBufferView | ArrayBuffer): string {
+    const a = input instanceof ArrayBuffer ? new Uint8Array(input) : input ? new Uint8Array(input.buffer, input.byteOffset, input.byteLength) : new Uint8Array(0);
+    let out = '';
+    const err = () => { if (this.fatal) throw new TypeError('The encoded data was not valid for encoding shift_jis'); out += '\uFFFD'; };
+    for (let i = 0; i < a.length;) {
+      const c = a[i];
+      if (c <= 0x80) { out += String.fromCharCode(c); i++; continue; }
+      if (c >= 0xa1 && c <= 0xdf) { out += String.fromCharCode(0xff61 - 0xa1 + c); i++; continue; }
+      if ((c >= 0x81 && c <= 0x9f) || (c >= 0xe0 && c <= 0xfc)) {
+        if (i + 1 >= a.length) { err(); i++; continue; }
+        const t = a[i + 1];
+        const s = this.one.decode(new Uint8Array([c, t]));
+        if (s.length === 1 && s !== '\uFFFD') { out += s; i += 2; continue; }
+        err(); i += t < 0x80 ? 1 : 2; continue;
+      }
+      err(); i++;
+    }
+    return out;
+  }
+}
+let Native: typeof TextDecoder | null = null;
+export function whatwgSjis(): () => void {
+  const orig = globalThis.TextDecoder;
+  Native = orig;
+  globalThis.TextDecoder = function (label?: string, opts?: TextDecoderOptions) {
+    if (/^(shift_jis|sjis|shift-jis)$/i.test(label || '')) return new WhatwgSjis(!!opts?.fatal);
+    return new orig(label, opts);
+  } as unknown as typeof TextDecoder;
+  return () => { globalThis.TextDecoder = orig; };
+}
+
 interface Found { path: string[]; bytes: Uint8Array }
 const LIMIT_ENTRIES = 20000;
 /** 複合文書の中を全部たどって、新旧の目次・中身・切れた知らせを比べる。流れの一覧 (新しい版で読んだもの) を返す */
@@ -79,8 +116,10 @@ function compareStreams(found: Found[], bad: string[]) {
       cmp('layoutBoxes ' + at, () => Jtd.layoutBoxes(d), () => RefJtd.Jtd.layoutBoxes(d));
     } else if (name === '\u0003EmbeddedPress') {
       cmp('wmfSvg ' + at, () => Jtd.wmfSvg(d), () => RefJtd.Jtd.wmfSvg(d));
+      cmp('parseEmbeddedPress ' + at, () => Jtd.parseEmbeddedPress(d), () => RefJtd.Jtd.parseEmbeddedPress(d));   // 【追加 0.9381】
       cmp('gciSvg ' + at, () => Jtd.gciSvg(d), () => RefJtd.Jtd.gciSvg(d));
     }
+    if (/embed/i.test(at)) cmp('embeddedImage ' + at, () => Jtd.embeddedImage(d), () => RefJtd.Jtd.embeddedImage(d));   // 【追加 0.9381】EMF の絵
   }
 }
 

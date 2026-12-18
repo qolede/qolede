@@ -5,7 +5,7 @@
 // 回数は KERNELS_FUZZ (既定 1500)、種は KERNELS_SEED。KERNELS_JTD=フォルダー (; 区切り) で実物の一太郎の文書も比べる (見本はリポジトリに入れない)。
 import fs from 'node:fs';
 import path from 'node:path';
-import { describe, expect, test } from 'vitest';
+import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { Jtd } from '../../src/office-core/jtd';
 import { JtdX } from '../../src/office-core/jtdx';
 import { jtdB64 } from '../../src/office-core/jtd-kernels';
@@ -13,7 +13,7 @@ import { readCfb } from '../../src/office-core/cfb';
 import * as RefCfb from './ref/cfb-ts';
 import * as RefJtd from './ref/jtd-ts';
 import * as RefJtdx from './ref/jtdx-ts';
-import { compareJtdFile, run } from './jtd-compare';
+import { compareJtdFile, run, whatwgSjis } from './jtd-compare';
 
 const N = Number(process.env.KERNELS_FUZZ || 1500);
 let seed = Number(process.env.KERNELS_SEED || 9371) >>> 0;
@@ -269,6 +269,9 @@ describe('0.9371 本文の流れの字句 (Jtd.parse・fragments)', () => {
 // ---- 実物 (KERNELS_JTD=フォルダー) ----
 const dirs = (process.env.KERNELS_JTD || '').split(';').filter(Boolean);
 describe.skipIf(!dirs.length)('実物の一太郎の文書', () => {
+  let restore = () => {};
+  beforeAll(() => { restore = whatwgSjis(); });   // 【追加 0.9381】図の文字の Shift_JIS を WHATWG のとおりに (jtd-compare の説明)
+  afterAll(() => restore());
   test('前の版と同じ', () => {
     const files: string[] = [];
     const walk = (d: string) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else if (/\.(jtd|jtdc|jtt|jttc)$/i.test(e.name)) files.push(p); } };
