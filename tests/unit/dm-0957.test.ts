@@ -2,7 +2,7 @@
 // 【追加 0.957】数値地形図データ (DM・拡張 DM) の読み取り・属性の欄・要素を押す・地図に重ねる候補
 //   見本はここで作る (手元の見本ファイルはリポジトリに入れない)。図郭番号・名前はどれも架空のもの
 import { describe, expect, test } from 'vitest';
-import { CadArc, CadCircle, CadLine, CadPoint, CadPolyline, CadText, DmReader, ParseWarn, dmCodeName, dmIsHead, dmRecords, dmZoneFromSheet, looksLikeDm } from '../../src/cad-engine/index';
+import { CadArc, CadCircle, CadLine, CadPoint, CadPolyline, CadText, DmReader, ParseWarn, dmCodeName, looksLikeDm } from '../../src/cad-engine/index';
 import { DmView, dmYm } from '../../src/app/formats/geo/dm-view';
 import { GeoOverlay } from '../../src/app/formats/geo/geo-overlay';
 import { AppState } from '../../src/app/base/app-state';
@@ -69,14 +69,13 @@ const SAMPLE = FILE([...M_LINES, ...DATA]);
 
 describe('レコードに分ける・見分ける', () => {
   test('CRLF・LF・改行なし (84 バイトずつ)・末尾の空白を削った行・末尾の 0x1A', () => {
+    // 【変更 0.9451】レコードの分けは rust/kernels/src/dm.rs に移したので、読んだ行の数 (meta.lines) で見る
     const lines = [...M_LINES, ...DATA];
-    expect(dmRecords(SAMPLE).length).toBe(lines.length);
-    expect(dmRecords(FILE(lines, '\n')).length).toBe(lines.length);
-    expect(dmRecords(FILE(lines, '')).length).toBe(lines.length);
+    expect(DmReader.read(SAMPLE).meta.lines).toBe(lines.length);
+    expect(DmReader.read(FILE(lines, '\n')).meta.lines).toBe(lines.length);
+    expect(DmReader.read(FILE(lines, '')).meta.lines).toBe(lines.length);
     const trimmed = new Uint8Array([...enc('M 09LD123\r\n'), ...enc(' -40000 -20000\r\n'), 0x1A]);
-    const rs = dmRecords(trimmed);
-    expect(rs.length).toBe(2);
-    expect(rs.every(r => r.length === 84)).toBe(true);
+    expect(DmReader.read(trimmed).meta.lines).toBe(2);
   });
   test('DM らしさ: M の次が図郭座標、または I で始まる。SIMA・CSV は違う', () => {
     expect(looksLikeDm(SAMPLE)).toBe(true);
@@ -85,20 +84,22 @@ describe('レコードに分ける・見分ける', () => {
     expect(looksLikeDm(enc('M 1,2,3\r\nfoo\r\n'))).toBe(false);
   });
   test('データの始まりのレコード: 決まった桁が数でない行 (撮影コースの行など) は見出しにしない', () => {
-    expect(dmIsHead(new Uint8Array(E('E2', 2101, 1, 2, 7, 2)))).toBe('E2');
-    expect(dmIsHead(new Uint8Array(rec([0, 'E1  0302 1000 0101  10'])))).toBe('');
-    expect(dmIsHead(new Uint8Array(rec([0, 'H '], [2, '2100'], [18, '    1'])))).toBe('H ');
+    // 【変更 0.9451】見分けは dm.rs に移したので、読んだ要素の数で見る
+    const c = DmReader.read(FILE([...M_LINES, E('E2', 2101, 1, 2, 1, 1), XY([0, 0]), rec([0, 'E1  0302 1000 0101  10'])])).meta.counts;
+    expect(c.E2).toBe(1);
+    expect(c.E1).toBeUndefined();
   });
 });
 
 describe('DmReader', () => {
   ParseWarn.reset();
   const doc = DmReader.parse(buf(SAMPLE), 'a.dm');
+  const parseWarns = ParseWarn.snapshot().count;   // 【変更 0.9451】ほかの試験の read の知らせが混ざらないように、読んだ直後の数
   const m = doc._dm!;
   const ents = doc.entities();
   const byH = (h: number) => ents.filter(e => e.properties().handle === String(h));
   test('図郭: 番号・名称・レベル・単位・端数込みの範囲・隣接・履歴', () => {
-    expect(ParseWarn.snapshot().count).toBe(0);
+    expect(parseWarns).toBe(0);
     expect(m.sheets.length).toBe(1);
     const s = m.sheets[0];
     expect([s.id, s.name, s.level, s.title, s.mods, s.unit]).toEqual(['09LD123', 'テスト', 2500, 'テスト', 1, 10]);
@@ -170,10 +171,14 @@ describe('DmReader', () => {
     expect(r.meta.index!.planner).toBe('TEST');
   });
   test('図郭番号から系: 区画と座標が合うときだけ', () => {
-    expect(dmZoneFromSheet('09LD123', [-40000, -20000], [-38500, -18000])).toBe(9);
-    expect(dmZoneFromSheet('09AA123', [-40000, -20000], [-38500, -18000])).toBeNull();
-    expect(dmZoneFromSheet('Samp1000', [0, 0], [600, 800])).toBeNull();
-    expect(dmZoneFromSheet('20LD123', [-40000, -20000], [-38500, -18000])).toBeNull();
+    // 【変更 0.9451】決め方は dm.rs に移したので、インデックスの無いファイルを読んだ系で見る
+    const zone = (id: string, ll: [number, number], ur: [number, number]) => DmReader.read(FILE([
+      rec([0, 'M '], [2, id.padEnd(8, ' ')], [30, ' 2500']),
+      rec([0, I(ll[0], 7)], [7, I(ll[1], 7)], [14, I(ur[0], 7)], [21, I(ur[1], 7)], [44, '  1'])])).meta.zone;
+    expect(zone('09LD123', [-40000, -20000], [-38500, -18000])).toBe(9);
+    expect(zone('09AA123', [-40000, -20000], [-38500, -18000])).toBeNull();
+    expect(zone('Samp1000', [0, 0], [600, 800])).toBeNull();
+    expect(zone('20LD123', [-40000, -20000], [-38500, -18000])).toBeNull();
   });
   test('分類コードの名前', () => {
     expect(dmCodeName(3001)).toBe('普通建物');

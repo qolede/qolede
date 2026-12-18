@@ -230,6 +230,15 @@ export interface KernelsExports {
   ifc_free(): void;
   ifc_args_buf(len: number): number;   // JS の文字 1 つ (UTF-8) の引数を読む (parseIfcArgs)
   ifc_args(len: number): void;
+  // 【追加 0.9451】DM の読み (dm.rs)・SIMA の読み (sima.rs)
+  dm_read(data: number, len: number, mode: number, limit: number): number;
+  dm_looks(data: number, len: number): number;
+  dmi_zone(data: number, len: number): number;
+  dm_code_name(code: number): void;
+  sima_read(data: number, len: number, mode: number, limit: number): number;
+  sima_decode(data: number, len: number): number;
+  sima_looks(data: number, len: number): number;
+  sima_has_points(data: number, len: number): number;
 }
 
 let mod: WebAssembly.Module | null = null;
@@ -249,6 +258,7 @@ export function kernelsModule(): WebAssembly.Module {
 }
 /** 【追加 0.6952】部品が呼ぶ JS の関数。SXF の第 2 段の三角関数は JS の Math と 1 ビットも同じ値にするため JS のものを使う */
 // 【変更 0.9411】平面直角座標の変換 (plane.rs) も、前の TypeScript と同じ値にするため sinh・cosh・asin・atan・atanh・pow (** と同じ) を JS のものを使う
+// 【追加 0.9451】DM・SIMA の読み取り (dm.rs・sima.rs) も Math.hypot と Math.atan2 を使う
 // 【追加 0.9421】DGN の読み取り (dgn.rs) は Math.hypot (2 つと 4 つの引数) と、名前を JS の文字にして番号にする所 (setNameHook) も呼ぶ
 let nameHook: ((ptr: number, len: number) => number) | null = null;
 /** 【追加 0.9431】部品が名前のバイト列 (部品のメモリーの ptr・len) を渡してくる所を差し替える。null なら -1 を返す */

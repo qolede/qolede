@@ -2,7 +2,7 @@
 // 【追加 0.956】SIMA (測量データ共通フォーマット) の読み取り・属性の欄・点や画地を押す・地図に重ねる候補
 //   見本はここで作る (手元の見本ファイルはリポジトリに入れない)
 import { describe, expect, test } from 'vitest';
-import { ParseWarn, SimaReader, looksLikeSima, simaArea, simaDecode, simaProfileK } from '../../src/cad-engine/index';
+import { ParseWarn, SimaReader, looksLikeSima, simaDecode } from '../../src/cad-engine/index';
 import { SimaView } from '../../src/app/formats/geo/sima-view';
 import { GeoOverlay } from '../../src/app/formats/geo/geo-overlay';
 import { AppState } from '../../src/app/base/app-state';
@@ -70,18 +70,21 @@ describe('SimaReader.read (記録を読む)', () => {
     expect(m.parcels[2].refs).toEqual([0]);
   });
   test('面積は点の向き (右回り・左回り) によらない', () => {
-    const sq = [{ x: 0, y: 0 }, { x: 0, y: 3 }, { x: 4, y: 3 }, { x: 4, y: 0 }];
-    expect(simaArea(sq).area).toBe(12);
-    expect(simaArea(sq.toReversed()).area).toBe(12);
-    expect(simaArea(sq).perim).toBe(14);
+    // 【変更 0.9451】面積の計算は rust/kernels/src/sima.rs に移したので、読んだ画地で見る
+    const pts = 'A01,1,a,0,0,\nA01,2,b,0,3,\nA01,3,c,4,3,\nA01,4,d,4,0,\n';
+    const t = SimaReader.read('G00,01,,\n' + pts + 'D00,4,P1,1,\nB01,1,a,\nB01,2,b,\nB01,3,c,\nB01,4,d,\nD99,\nD00,4,P2,1,\nB01,4,d,\nB01,3,c,\nB01,2,b,\nB01,1,a,\nD99,\n');
+    expect(t.parcels.map(p => p.area)).toEqual([12, 12]);
+    expect(t.parcels[0].perim).toBe(14);
   });
   test('縦断 (H01): 追加距離・地盤高・区分。高さの倍率は 1・2・5 の並び', () => {
     const t = SimaReader.read('G00,02,,\nH00,,,\nH01,NO.0,0.000,8.22,,1,\nH01,,2.500,8.38,,2,\nH01,NO.1,20.000,8.59,,1,\nH99,\n');
     expect(t.profile).toEqual([{ name: 'NO.0', dist: 0, h: 8.22, kind: '1' }, { name: '', dist: 2.5, h: 8.38, kind: '2' }, { name: 'NO.1', dist: 20, h: 8.59, kind: '1' }]);
-    expect(t.profileK).toBe(simaProfileK(20, 0.37));
-    expect(simaProfileK(20, 0.37)).toBe(10);   // 0.37 × 10 = 3.7 ≥ 20 / 8
-    expect(simaProfileK(100, 50)).toBe(1);
-    expect(simaProfileK(0, 1)).toBe(1);
+    // 【変更 0.9451】倍率の計算は sima.rs に移したので、読んだ縦断で見る
+    const k = (d: number, h: number) => SimaReader.read('G00,02,,\nH01,a,0,0,,1,\nH01,b,' + d + ',' + h + ',,1,\n').profileK;
+    expect(t.profileK).toBe(10);
+    expect(k(20, 0.37)).toBe(10);   // 0.37 × 10 = 3.7 ≥ 20 / 8
+    expect(k(100, 50)).toBe(1);
+    expect(k(0, 1)).toBe(1);
   });
   test('横断 (I01・I02): 左右の印。正で書いた左は負に直す', () => {
     const t = SimaReader.read('G00,02,,\nI00,,,\nI01,BP,,10.000,,\nI02,左,-5.000,9.5,\nI02,左,3.000,9.8,\nI02,右,4.000,9.0,\nI99,\n');

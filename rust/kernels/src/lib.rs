@@ -41,6 +41,10 @@ mod dgn;   // 【追加 0.9421】DGN V7・V8 の読み取りのうちバイト�
 mod shp;   // 【追加 0.9431】ESRI Shapefile の図形 (.shp)・索引 (.shx) の読み取り
 mod dbf;   // 【追加 0.9431】dBASE の表 (.dbf) のヘッダー・行の値・メモ
 mod ifc;   // 【追加 0.9441】IFC (STEP の文字) の流し読み (文に切り、番号・種類・残す行を JS に渡す)
+mod jsutil;   // 【追加 0.9451】JS と同じ結果を出す道具 (Shift_JIS の字・空白・数の字・JSON)
+mod dm_codes;   // 【追加 0.9451】DM の分類コードの名前
+mod dm;   // 【追加 0.9451】数値地形図データ (DM) の読み取り
+mod sima;   // 【追加 0.9451】SIMA の読み取り
 
 pub(crate) static mut RESULT: Vec<u8> = Vec::new();   // 計算の結果を JS に渡す置き場。result_ptr・result_len で読み、result_clear で放す (呼ぶのは 1 つずつなので 1 つで足りる)
 pub(crate) static mut CONSUMED: usize = 0;   // 展開で使った入力のバイト数 (inflate_raw などが置き、consumed() で読む)
