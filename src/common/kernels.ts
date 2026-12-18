@@ -189,6 +189,7 @@ export interface KernelsExports {
   doc_sects(wd: number, wdLen: number, prm: number, nPrm: number): number;
   doc_field(ptr: number, len: number): number;   // 【追加 0.9098】
   rtf_read(ptr: number, len: number): number;   // 【追加 0.9099】
+  xmlss_read(ptr: number, len: number, lim: number): number;   // 【追加 0.9100】
 }
 
 let mod: WebAssembly.Module | null = null;
