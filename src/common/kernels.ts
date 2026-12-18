@@ -181,6 +181,15 @@ export interface KernelsExports {
   udf_ads(data: number, len: number, adType: number, part: number): number;
   // 【追加 0.9401】ZIP の Deflate の展開 (zip_inflate.rs)。0 = できた、1 = 壊れている、2 = limit に届いた (先頭の limit バイト)
   zip_inflate(data: number, len: number, hint: number, limit: number): number;
+  // 【追加 0.9411】DM の読み (dm.rs)・SIMA の読み (sima.rs)
+  dm_read(data: number, len: number, mode: number, limit: number): number;
+  dm_looks(data: number, len: number): number;
+  dmi_zone(data: number, len: number): number;
+  dm_code_name(code: number): void;
+  sima_read(data: number, len: number, mode: number, limit: number): number;
+  sima_decode(data: number, len: number): number;
+  sima_looks(data: number, len: number): number;
+  sima_has_points(data: number, len: number): number;
 }
 
 let mod: WebAssembly.Module | null = null;
@@ -199,7 +208,7 @@ export function kernelsModule(): WebAssembly.Module {
   return mod;
 }
 /** 【追加 0.6952】部品が呼ぶ JS の関数。SXF の第 2 段の三角関数は JS の Math と 1 ビットも同じ値にするため JS のものを使う */
-const KERNELS_IMPORTS: WebAssembly.Imports = { env: { js_atan2: Math.atan2, js_sin: Math.sin, js_cos: Math.cos } };
+const KERNELS_IMPORTS: WebAssembly.Imports = { env: { js_atan2: Math.atan2, js_sin: Math.sin, js_cos: Math.cos, js_hypot: Math.hypot } };   // 【変更 0.9411】DM の円の半径・SIMA の周長と図の大きさに hypot
 /** 【追加 0.1596】部品を新しく起こす (メモリーは別。呼んだ側が持ち、要らなくなれば捨てる = JS のごみ集めで放される) */
 export function openKernels(): KernelsExports {
   return new WebAssembly.Instance(kernelsModule(), KERNELS_IMPORTS).exports as unknown as KernelsExports;

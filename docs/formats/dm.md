@@ -5,7 +5,7 @@
 | 項目 | 内容 |
 |---|---|
 | 仕様書 | 作業規程の準則 付録 7 公共測量標準図式 (数値地形図データファイル仕様、取得分類コード表) |
-| Qolédé の読み手 | src/cad-engine/dm.ts (DmReader)、分類コードの名前 src/cad-engine/dm-codes.ts、画面 src/app/formats/geo/dm-view.ts |
+| Qolédé の読み手 | src/cad-engine/dm.ts (DmReader)、読み・分類コードの名前 rust/kernels/src/dm.rs・dm_codes.rs (0.9411 から)、画面 src/app/formats/geo/dm-view.ts |
 | 見本 | 作者の手元の DM 5 つ (国土基本図 4、架空 1)。公開していない |
 | 参考の OSS | dmconverter (GPL-2.0) の .dmi の系の読み方を情報として参考にした (コードは写していない) |
 

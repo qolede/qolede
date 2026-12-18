@@ -92,6 +92,7 @@ if (!quick && built) {
   run('EPUB の表示 (Edge)', node, ['tests/regress/epub-smoke.mjs', html], (code, out) => ({ ok: code === 0 && /すべて ok/.test(out), show: tail(out, 4) }));   // 【追加 0.9031】
   run('EPUB の XML を部品と DOMParser で (Edge)', node, ['tests/regress/epub-wasm-compare.mjs', '20000'], (code, out) => ({ ok: code === 0 && /すべて ok/.test(out), show: tail(out, 4) }));   // 【追加 0.9031】
   run('ZIP の展開を部品と内蔵の展開で (Edge)', node, ['tests/regress/zip-wasm-compare.mjs', '20000'], (code, out) => ({ ok: code === 0 && /すべて ok/.test(out), show: tail(out, 4) }));   // 【追加 0.9401】
+  run('Shift_JIS の表を部品とブラウザで (Edge)', node, ['tests/regress/sjis-compare.mjs', '20000'], (code, out) => ({ ok: code === 0 && /すべて ok/.test(out), show: tail(out, 2) }));   // 【追加 0.9411】DM・SIMA
 }
 
 console.log('\n-- まとめ');
