@@ -428,6 +428,8 @@ export interface KernelsExports {
   /** 【追加 0.9825】MS Project の計画 (rust/kernels/src/mpp.rs) */
   mpp_read(ptr: number, len: number): number;
   /** 【追加 0.9826】Word の本文の並びと書式の表 (rust/kernels/src/doc.rs) */
+  /** 【追加 0.9827】Excel 97-2003・5.0/95 のブックの全体部 (rust/kernels/src/xls_book.rs) */
+  xls_book(ptr: number, len: number, b5: number): number;
   doc_layout(wd: number, wdLen: number, tbl: number, tblLen: number, mode: number, clxFc: number, clxLcb: number, fcMin: number, fcMac: number, chpFc: number, chpLcb: number, papFc: number, papLcb: number): number;
 }
 
