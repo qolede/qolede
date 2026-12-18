@@ -124,10 +124,18 @@ export function shapesToEntities(   // 【変更 0.812】試験から使うの�
   const tr = (p: number[]) => { const o = new Array(p.length); for (let i = 0; i + 1 < p.length; i += 2) { o[i] = ma * p[i] + mc * p[i + 1] + me; o[i + 1] = mb * p[i] + md * p[i + 1] + mf; } return o; };
   const vec = (x: number, y: number) => [ma * x + mc * y, mb * x + md * y];
   const propsOf = (s: W2dStyle) => b.props(s.layer, s.color, s.pattern, Math.abs(s.weight) * nominal);
+  // 【追加 0.8611】書式は変わるまで同じ物を分け合う (dwf-w2d の set が変わるたびに作り直す)。続く形が同じ書式なら属性を引き直さない。
+  //   0.8601 までは形ごとに鍵の文字 (画層・色・模様・太さ) を作って表を引き、1 MB の DWF (24 万の形) で読みの半分以上がその文字とごみ集めだった
+  let lastStyle: W2dStyle | null = null, lastProps: EntityProperties | null = null;
   for (const s of shapes) {
-    const props = propsOf(s.s);
+    if (s.s !== lastStyle) { lastStyle = s.s; lastProps = propsOf(s.s); }
+    const props = lastProps!;
     switch (s.k) {
-      case 'line': { const p = tr(s.p); b.entities.push(new CadLine(new Point2D(p[0], p[1]), new Point2D(p[2], p[3]), props)); break; }
+      case 'line': {   // 【変更 0.8611】写した座標の並びを作らずに直に写す (線は形の 9 割ほどを占める)
+        const p = s.p;
+        b.entities.push(new CadLine(new Point2D(ma * p[0] + mc * p[1] + me, mb * p[0] + md * p[1] + mf), new Point2D(ma * p[2] + mc * p[3] + me, mb * p[2] + md * p[3] + mf), props));
+        break;
+      }
       case 'poly': b.poly(tr(s.p), false, props); break;
       case 'bez': b.poly(bezierSample(tr(s.p)), false, props); break;
       case 'fill': if (!isWhite(s.s.color)) b.fill(s.loops.map(tr), props); break;
