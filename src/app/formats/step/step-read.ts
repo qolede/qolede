@@ -15,6 +15,7 @@ import type { ThumbPixels } from '../../../common/geom-thumb';   // 【追加 0.
 import { parseIfcArgs, ifcValueText } from '../ifc/ifc-read';
 import { unpackGzipBase64 } from '../../../common/base64';   // 【追加 0.1241】
 import { streamBytes } from '../../../common/reader-context';   // 【追加 0.1632】
+import { kernelsModule } from '../../../common/kernels';   // 【追加 0.8861】
 
 // 【変更 0.1168】3D メッシュの形式 (gltf・glb・obj・stl・fbx・3ds) も同じ「3D・部品」の画面で見る。読むのは src/mesh (ezpzfile-cad の写し)
 export type MeshFileFormat = 'gltf' | 'glb' | 'obj' | 'stl' | 'fbx' | '3ds' | 'ply';   // 【変更 0.6073】ply (面のある PLY を点群の画面から「面」で開く。拡張子の振り分けは点群のまま)
@@ -192,7 +193,7 @@ async function runMeshWorker(file: Blob, alive: () => boolean, extras?: MeshExtr
   const buf = await readBlobAlive(file, alive);
   if (!buf || !alive()) return null;
   return runWorker<{ geom?: StepGeom; notes?: string[]; info?: Record<string, string | number>; thumb?: ThumbPixels | null }>(new MeshWorker(), alive,
-    { buffer: buf, mtl: extras?.mtl ?? null, externals: extras?.externals ?? null, thumb, hint: hint ?? null }, [buf]);
+    { buffer: buf, mtl: extras?.mtl ?? null, externals: extras?.externals ?? null, thumb, hint: hint ?? null, kernels: kernelsModule() }, [buf]);   // 【変更 0.8861】kernels = 計算の部品 (メッシュの組み立て)
 }
 
 /**

@@ -3,7 +3,8 @@
 // (元のファイルの説明) 3D メッシュの読み手 (glTF・OBJ・STL・3DS・FBX) が分け合う道具。
 // ezpzfile.com のために一から書いたもの。出力の形は RvtGeometry (types.ts。元はサイトのものをそのまま写した)。
 // Web Worker の中で動く (DOM も Node の API も使わない)。
-import { MESH_DEDUP_TRIS, MESH_TRIS } from '../common/limits';
+import { MESH_DEDUP_TRIS, MESH_KERNEL_FLOATS, MESH_KERNEL_TRIS, MESH_TRIS } from '../common/limits';
+import { openKernels, type KernelsExports } from '../common/kernels';   // 【追加 0.8861】
 import { detectTextEncoding } from '../common/text-encoding';   // 【追加 0.2501】
 
 import type { BBox3, GeomBucket, GeomElement, MeshTexture, RvtGeometry, RvtMaterial } from './types';
@@ -38,6 +39,7 @@ export class GrowF32 {
   }
   push3(x: number, y: number, z: number) { this.reserve(3); const a = this.a, n = this.n; a[n] = x; a[n + 1] = y; a[n + 2] = z; this.n = n + 3; }
   push(v: number) { this.reserve(1); this.a[this.n++] = v; }
+  append(src: Float32Array) { this.reserve(src.length); this.a.set(src, this.n); this.n += src.length; }   // 【追加 0.8861】
   take(): Float32Array { return this.a.slice(0, this.n); }
 }
 /** 【追加 0.5421】倍精度の数を足していく配列 (値は number[] と同じ。OBJ の面の頂点を number[] に伸ばす手間が 100 万面で 0.5 秒あった) */
@@ -61,6 +63,7 @@ class GrowU32 {
   }
   push3(x: number, y: number, z: number) { this.reserve(3); const a = this.a, n = this.n; a[n] = x; a[n + 1] = y; a[n + 2] = z; this.n = n + 3; }
   push(v: number) { this.reserve(1); this.a[this.n++] = v; }
+  append(src: Uint32Array) { this.reserve(src.length); this.a.set(src, this.n); this.n += src.length; }   // 【追加 0.8861】
   take(): Uint32Array { return this.a.slice(0, this.n); }
 }
 
@@ -246,85 +249,115 @@ export class GeomBuilder {
    */
   addMesh(elementId: number, bucketIdx: number, pos: ArrayLike<number>, nrm: ArrayLike<number> | null, idx: ArrayLike<number> | null, m: Mat4 | null, uv: ArrayLike<number> | null = null) {
     const nv = Math.floor(pos.length / 3);
-    let ntri = idx ? Math.floor(idx.length / 3) : Math.floor(nv / 3);
+    const ntri = idx ? Math.floor(idx.length / 3) : Math.floor(nv / 3);
     if (ntri === 0 || nv === 0) return;
+    if (!this.room(ntri)) return;
+    // 【変更 0.8861】三角形を出力の座標にして入れ物に足す所 (下の 2 つの道) を計算の部品 (rust/kernels の mesh.rs の mesh_add) に移した。
+    //   0.8860 までの TypeScript は tests/unit/ref/mesh-common-ts.ts (試験 wasm-kernels-8861 が結果を比べる)。
+    //   ・頂点ごとの法線があれば: 頂点をそのまま並べ、数でない位置 (NaN・無限大・単精度に入らない) の頂点を使う三角形は描かない (【変更 0.5531】)。
+    //     長さが数でない・0 の向きは上向き
+    //   ・無ければ面ごとの法線 (平らな陰): 添字を外して並べ直す
+    //   添字の無い平らなメッシュは三角形 MESH_KERNEL_TRIS 個ずつ渡す (部品のメモリーを小さく保つ)
+    const b = this.buckets[bucketIdx];
+    const k = this.kern();
+    const call = this.callOf(elementId, m, !!b.uv && !!uv && uv.length >= nv * 2);
+    const start = b.idx.n;
+    let added = 0;
+    if (!(nrm && nrm.length >= nv * 3) && !idx && ntri > MESH_KERNEL_TRIS) {
+      for (let t0 = 0; t0 < ntri; t0 += MESH_KERNEL_TRIS) {
+        const t1 = Math.min(ntri, t0 + MESH_KERNEL_TRIS);
+        added += this.kAdd(k, b, call, part(pos, t0 * 9, t1 * 9), null, null, call.uvOk ? part(uv!, t0 * 6, t1 * 6) : null);
+      }
+    } else added = this.kAdd(k, b, call, pos, nrm && nrm.length >= nv * 3 ? nrm : null, idx, call.uvOk ? uv : null);
+    this.addRange(b, elementId, start, added);
+  }
+
+  /** 【追加 0.8861】2 進の STL の三角形 n 個 (bytes の 84 バイト目から 50 バイトずつ) を、色の無い 1 つのメッシュとして足す (addMesh(…, null, null, null) と同じ)。
+   *  0.8860 までは stl.ts が Float32Array に読んでから addMesh に渡した。ここでは部品が記録から直に読む */
+  addStlBinary(elementId: number, bucketIdx: number, bytes: Uint8Array, n: number, onProgress?: Progress) {
+    if (n === 0 || !this.room(n)) return;
+    const b = this.buckets[bucketIdx];
+    const k = this.kern();
+    const call = this.callOf(elementId, null, false);
+    const start = b.idx.n;
+    let added = 0;
+    for (let t0 = 0; t0 < n; t0 += MESH_KERNEL_TRIS) {
+      const t1 = Math.min(n, t0 + MESH_KERNEL_TRIS), len = (t1 - t0) * 50;
+      const p = k.alloc8(len) >>> 0;
+      new Uint8Array(k.memory.buffer, p, len).set(bytes.subarray(84 + t0 * 50, 84 + t1 * 50));
+      const pp = k.mesh_stl(p, t1 - t0) >>> 0;
+      k.free8(p, len);
+      added += this.kAddPlaced(k, b, call, pp, 0, (t1 - t0) * 9, 0, 0, 0, 0, 0, 0, 0);
+      if (onProgress) onProgress('triangles', t1 / n);
+    }
+    this.addRange(b, elementId, start, added);
+  }
+
+  // 三角形の上限を超えるなら知らせて false
+  private room(ntri: number): boolean {
     if (this.triangles + ntri > this.maxTriangles) {
       if (!this.capped) this.warn(`三角形の数が上限 (${this.maxTriangles.toLocaleString('ja-JP')}) に達したので、残りは描いていません`);
       this.capped = true;
       this.skippedFaces += ntri;
-      return;
+      return false;
     }
-    const b = this.buckets[bucketIdx];
-    const flip = m ? det3(m) < 0 : false;
-    // 法線の行列 (左上の 3×3 の逆行列の転置)
-    let nm: Mat4 | null = null;
-    if (m) { const inv = invert(m); nm = new Float64Array(16); for (let c = 0; c < 3; c++) for (let r = 0; r < 3; r++) nm[c * 4 + r] = inv[r * 4 + c]; }
+    return true;
+  }
+  // 【追加 0.8861】この GeomBuilder の計算の部品 (finish で捨てる)
+  private k: KernelsExports | null = null;
+  private kern(): KernelsExports { return (this.k ??= openKernels()); }
+  // 1 回の addMesh の分の行列 (m と法線の行列 = 左上の 3×3 の逆行列の転置)・裏返し・要素の範囲
+  private callOf(elementId: number, m: Mat4 | null, uvOk: boolean) {
+    let mat: Float64Array | null = null;
+    if (m) {
+      mat = new Float64Array(32); mat.set(m.subarray(0, 16));
+      const inv = invert(m); for (let c = 0; c < 3; c++) for (let r = 0; r < 3; r++) mat[16 + c * 4 + r] = inv[r * 4 + c];
+    }
     let box = this.elBox.get(elementId);
     if (!box) { box = { min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity] }; this.elBox.set(elementId, box); }
-    const tp = (i: number, out: number[]) => {
-      const x = pos[i * 3], y = pos[i * 3 + 1], z = pos[i * 3 + 2];
-      if (m) { out[0] = m[0] * x + m[4] * y + m[8] * z + m[12]; out[1] = m[1] * x + m[5] * y + m[9] * z + m[13]; out[2] = m[2] * x + m[6] * y + m[10] * z + m[14]; }
-      else { out[0] = x; out[1] = y; out[2] = z; }
+    return { mat, flip: m ? det3(m) < 0 : false, box, uvOk };
+  }
+  // 入力を部品のメモリーに置いて mesh_add を呼ぶ (位置は Float32Array ならそのまま、ほかは f64。添字は Uint32Array ならそのまま、ほかは f64)
+  private kAdd(k: KernelsExports, b: BucketAcc, call: ReturnType<GeomBuilder['callOf']>, pos: ArrayLike<number>, nrm: ArrayLike<number> | null, idx: ArrayLike<number> | null, uv: ArrayLike<number> | null): number {
+    const held: Array<[number, number]> = [];
+    const place = (a: ArrayLike<number>, f32: boolean, u32: boolean): number => {
+      const bytes = a.length * (f32 || u32 ? 4 : 8), p = k.alloc8(bytes) >>> 0;
+      held.push([p, bytes]);
+      if (f32) new Float32Array(k.memory.buffer, p, a.length).set(a);
+      else if (u32) new Uint32Array(k.memory.buffer, p, a.length).set(a);
+      else new Float64Array(k.memory.buffer, p, a.length).set(a);
+      return p;
     };
-    const start = b.idx.n;
-    const P = [0, 0, 0];
-    const growBox = () => {
-      if (P[0] < box!.min[0]) box!.min[0] = P[0]; if (P[1] < box!.min[1]) box!.min[1] = P[1]; if (P[2] < box!.min[2]) box!.min[2] = P[2];
-      if (P[0] > box!.max[0]) box!.max[0] = P[0]; if (P[1] > box!.max[1]) box!.max[1] = P[1]; if (P[2] > box!.max[2]) box!.max[2] = P[2];
-    };
-    let added = 0;
-    const U = b.uv, uvOk = !!uv && uv.length >= nv * 2;
-    // 頂点 i のテクスチャー座標を足す (数でない値・座標の無いメッシュは 0)
-    const pushUv = (i: number) => { if (!U) return; if (uvOk) { const u0 = +uv![i * 2], v0 = +uv![i * 2 + 1]; U.push(Number.isFinite(u0) ? u0 : 0); U.push(Number.isFinite(v0) ? v0 : 0); } else { U.push(0); U.push(0); } };
-    if (nrm && nrm.length >= nv * 3) {
-      const base = b.pos.n / 3;
-      b.pos.reserve(nv * 3); b.nrm.reserve(nv * 3);
-      // 【変更 0.5531】数でない位置 (NaN・無限大。倍精度で読んだ 1e39 なども単精度の入れ物で無限大になる) の頂点は、その頂点を使う三角形ごと描かない
-      //   (下の flat の道と同じ)。0.5521 までは位置を 0, 0, 0 に置き換えて描いたので、壊れた頂点から原点へ伸びる三角形が出た (範囲には入れないので画面の外へも)
-      let badV: Uint8Array | null = null;
-      for (let i = 0; i < nv; i++) {
-        tp(i, P);
-        if (!Number.isFinite(P[0]) || !Number.isFinite(P[1]) || !Number.isFinite(P[2]) || !f32Fits(P)) { P[0] = P[1] = P[2] = 0; (badV ??= new Uint8Array(nv))[i] = 1; }
-        else growBox();
-        b.pos.push3(P[0], P[1], P[2]);
-        let nx = nrm[i * 3], ny = nrm[i * 3 + 1], nz = nrm[i * 3 + 2];
-        if (nm) { const a = nm[0] * nx + nm[4] * ny + nm[8] * nz, bb = nm[1] * nx + nm[5] * ny + nm[9] * nz, c = nm[2] * nx + nm[6] * ny + nm[10] * nz; nx = a; ny = bb; nz = c; }
-        // 【変更 0.5531】長さが数でない・0 の向き (ファイルの vn 0 0 1e309 など) は上向きにする。0.5521 までは NaN の向きのまま渡し、その面の明るさが崩れた
-        const l = Math.hypot(nx, ny, nz);
-        if (l > 0 && l < Infinity) b.nrm.push3(nx / l, ny / l, nz / l); else b.nrm.push3(0, 0, 1);
-        pushUv(i);
-      }
-      b.idx.reserve(ntri * 3);
-      for (let t = 0; t < ntri; t++) {
-        let i0 = idx ? idx[t * 3] : t * 3, i1 = idx ? idx[t * 3 + 1] : t * 3 + 1, i2 = idx ? idx[t * 3 + 2] : t * 3 + 2;
-        if (i0 >= nv || i1 >= nv || i2 >= nv || i0 < 0 || i1 < 0 || i2 < 0 || i0 === i1 || i1 === i2 || i0 === i2) { this.skippedFaces++; continue; }
-        if (badV && (badV[i0] || badV[i1] || badV[i2])) { this.skippedFaces++; continue; }
-        if (flip) { const s = i1; i1 = i2; i2 = s; }
-        b.idx.push3(base + i0, base + i1, base + i2);
-        added++;
-      }
-    } else {
-      // 面ごとの法線 (平らな陰): 添字を外して並べ直す
-      const A = [0, 0, 0], B = [0, 0, 0], C = [0, 0, 0];
-      b.pos.reserve(ntri * 9); b.nrm.reserve(ntri * 9); b.idx.reserve(ntri * 3);
-      for (let t = 0; t < ntri; t++) {
-        let i0 = idx ? idx[t * 3] : t * 3, i1 = idx ? idx[t * 3 + 1] : t * 3 + 1, i2 = idx ? idx[t * 3 + 2] : t * 3 + 2;
-        if (i0 >= nv || i1 >= nv || i2 >= nv || i0 < 0 || i1 < 0 || i2 < 0 || i0 === i1 || i1 === i2 || i0 === i2) { this.skippedFaces++; continue; }
-        if (flip) { const s = i1; i1 = i2; i2 = s; }
-        tp(i0, A); tp(i1, B); tp(i2, C);
-        // 【変更 0.5531】単精度の入れ物に入らない大きさ (無限大になる) も描かない
-        if (!Number.isFinite(A[0] + A[1] + A[2] + B[0] + B[1] + B[2] + C[0] + C[1] + C[2]) || !f32Fits(A) || !f32Fits(B) || !f32Fits(C)) { this.skippedFaces++; continue; }
-        const ux = B[0] - A[0], uy = B[1] - A[1], uz = B[2] - A[2], vx = C[0] - A[0], vy = C[1] - A[1], vz = C[2] - A[2];
-        let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
-        const l = Math.hypot(nx, ny, nz);
-        if (l > 0) { nx /= l; ny /= l; nz /= l; } else { nx = 0; ny = 0; nz = 1; }
-        const base = b.pos.n / 3;
-        for (const Q of [A, B, C]) { b.pos.push3(Q[0], Q[1], Q[2]); b.nrm.push3(nx, ny, nz); P[0] = Q[0]; P[1] = Q[1]; P[2] = Q[2]; growBox(); }
-        if (U) { pushUv(i0); pushUv(i1); pushUv(i2); }
-        b.idx.push3(base, base + 1, base + 2);
-        added++;
-      }
+    try {
+      const pf32 = pos instanceof Float32Array, iu32 = idx instanceof Uint32Array;
+      const pp = place(pos, pf32, false);
+      const np = nrm ? place(nrm, false, false) : 0;
+      const ip = idx ? place(idx, false, iu32) : 0;
+      const up = uv ? place(uv, false, false) : 0;
+      return this.kAddPlaced(k, b, call, pp, pf32 ? 0 : 1, pos.length, np, nrm ? nrm.length : 0, ip, idx ? (iu32 ? 2 : 1) : 0, idx ? idx.length : 0, up, uv ? uv.length : 0);
+    } finally {
+      for (const [p, n] of held) k.free8(p, n);
     }
+  }
+  private kAddPlaced(k: KernelsExports, b: BucketAcc, call: ReturnType<GeomBuilder['callOf']>, pp: number, pt: number, pn: number, np: number, nn: number, ip: number, it: number, inn: number, up: number, un: number): number {
+    const mp = call.mat ? k.alloc8(256) >>> 0 : 0, bp = k.alloc8(48) >>> 0;
+    if (call.mat) new Float64Array(k.memory.buffer, mp, 32).set(call.mat);
+    const B = call.box, bx = new Float64Array(k.memory.buffer, bp, 6);
+    bx[0] = B.min[0]; bx[1] = B.min[1]; bx[2] = B.min[2]; bx[3] = B.max[0]; bx[4] = B.max[1]; bx[5] = B.max[2];
+    const added = k.mesh_add(pp, pt, pn, np, nn, ip, it, inn, up, un, b.uv ? 1 : 0, mp, call.flip ? 1 : 0, b.pos.n / 3, bp) >>> 0;
+    const mem = k.memory.buffer, r = new Float64Array(mem, bp, 6);
+    B.min[0] = r[0]; B.min[1] = r[1]; B.min[2] = r[2]; B.max[0] = r[3]; B.max[1] = r[4]; B.max[2] = r[5];
+    if (mp) k.free8(mp, 256);
+    k.free8(bp, 48);
+    this.skippedFaces += k.mesh_skipped();
+    const f32 = (kind: number) => new Float32Array(mem, k.mesh_out_ptr(kind) >>> 0, k.mesh_out_len(kind) >>> 0);
+    b.pos.append(f32(0)); b.nrm.append(f32(1));
+    if (b.uv) b.uv.append(f32(2));
+    b.idx.append(new Uint32Array(mem, k.mesh_out_ptr(3) >>> 0, k.mesh_out_len(3) >>> 0));
+    return added;
+  }
+  // 足した三角形を要素の範囲 (ranges) に
+  private addRange(b: BucketAcc, elementId: number, start: number, added: number) {
     if (added === 0) return;
     this.triangles += added;
     const last = b.ranges[b.ranges.length - 1];
@@ -339,6 +372,37 @@ export class GeomBuilder {
     return Number.isFinite(bb.min[0]) ? bb : null;
   }
 
+  /** 【追加 0.8861】位置に倍率 s を掛け (1 なら掛けない)、範囲 bbox を広げる。cosLim があれば目立つ辺も作って返す (無ければ null)。
+   *  輪郭線を作らないときは数 MESH_KERNEL_FLOATS 個ずつ渡す */
+  private scaleBox(positions: Float32Array, idx: GrowU32, s: number, bbox: BBox3, cosLim: number | null): Float32Array | null {
+    const k = this.kern();
+    const bp = k.alloc8(48) >>> 0;
+    const bx = new Float64Array(k.memory.buffer, bp, 6);
+    bx[0] = bbox.min[0]; bx[1] = bbox.min[1]; bx[2] = bbox.min[2]; bx[3] = bbox.max[0]; bx[4] = bbox.max[1]; bx[5] = bbox.max[2];
+    const step = cosLim === null ? MESH_KERNEL_FLOATS : Math.max(positions.length, 1);
+    let edges: Float32Array | null = null;
+    for (let i0 = 0; i0 < positions.length; i0 += step) {
+      const sub = positions.subarray(i0, Math.min(positions.length, i0 + step)), pb = sub.length * 4;
+      const pp = k.alloc8(pb) >>> 0;
+      new Float32Array(k.memory.buffer, pp, sub.length).set(sub);
+      k.mesh_scale_box(pp, sub.length, s, bp);
+      sub.set(new Float32Array(k.memory.buffer, pp, sub.length));
+      if (cosLim !== null) {
+        const ib = idx.n * 4, ip = k.alloc8(ib) >>> 0;
+        new Uint32Array(k.memory.buffer, ip, idx.n).set(idx.a.subarray(0, idx.n));
+        const n = k.mesh_edges(pp, sub.length, ip, idx.n, cosLim) >>> 0;
+        edges = new Float32Array(n);
+        edges.set(new Float32Array(k.memory.buffer, k.mesh_out_ptr(4) >>> 0, n));
+        k.free8(ip, ib);
+      }
+      k.free8(pp, pb);
+    }
+    const r = new Float64Array(k.memory.buffer, bp, 6);
+    bbox.min[0] = r[0]; bbox.min[1] = r[1]; bbox.min[2] = r[2]; bbox.max[0] = r[3]; bbox.max[1] = r[4]; bbox.max[2] = r[5];
+    k.free8(bp, 48);
+    return edges;
+  }
+
   // 溜めた三角形を表示の形 (入れ物・材料・テクスチャー・範囲・稜線) にまとめる
   finish(opts: { postScale?: number; edges?: boolean; edgeAngleDeg?: number } = {}): RvtGeometry {
     const s = opts.postScale ?? 1;
@@ -346,13 +410,14 @@ export class GeomBuilder {
     const materials: RvtMaterial[] = [];
     const textures: MeshTexture[] = [], texIdx = new Map<MeshTexture, number>();   // 【追加 0.2062】
     const bbox: BBox3 = { min: [Infinity, Infinity, Infinity], max: [-Infinity, -Infinity, -Infinity] };
+    const withEdges = opts.edges !== false && this.triangles <= MESH_DEDUP_TRIS;   // 【追加 0.8861】
+    const cosLim = Math.cos(((opts.edgeAngleDeg ?? 35) * Math.PI) / 180);
+    const featured: Array<Float32Array | null> = [];
     for (const b of this.buckets) {
       if (b.idx.n === 0) continue;
       const positions = b.pos.take();
-      if (s !== 1) for (let i = 0; i < positions.length; i++) positions[i] *= s;
-      for (let i = 0; i < positions.length; i += 3) for (let k = 0; k < 3; k++) {
-        const v = positions[i + k]; if (v < bbox.min[k]) bbox.min[k] = v; if (v > bbox.max[k]) bbox.max[k] = v;
-      }
+      // 【変更 0.8861】倍率・範囲・目立つ辺は計算の部品 (mesh.rs の mesh_scale_box・mesh_edges)
+      const ed = this.scaleBox(positions, b.idx, s, bbox, withEdges ? cosLim : null);
       const materialId = materials.length + 1;
       const mat = b.mat;
       materials.push({
@@ -377,7 +442,9 @@ export class GeomBuilder {
         bucket.texture = t;
       }
       buckets.push(bucket);
+      featured.push(ed);
     }
+    this.k = null;   // 【追加 0.8861】部品を捨てる (メモリーを放す)
     for (const e of this.elements) {
       const b = this.elBox.get(e.id);
       if (b && Number.isFinite(b.min[0])) e.bbox = { min: [b.min[0] * s, b.min[1] * s, b.min[2] * s], max: [b.max[0] * s, b.max[1] * s, b.max[2] * s] };
@@ -390,9 +457,8 @@ export class GeomBuilder {
     let edges: RvtGeometry['edges'];
     if (opts.edges !== false) {
       edges = [];
-      if (this.triangles <= MESH_DEDUP_TRIS) {
-        const cosLim = Math.cos(((opts.edgeAngleDeg ?? 35) * Math.PI) / 180);
-        for (const b of buckets) { const e = featureEdges(b.positions, b.indices, cosLim); if (e.length) edges.push({ category: null, categoryName: b.categoryName, positions: e }); }
+      if (withEdges) {
+        for (let i = 0; i < buckets.length; i++) { const e = featured[i]; if (e && e.length) edges.push({ category: null, categoryName: buckets[i].categoryName, positions: e }); }
       } else this.warn('形が大きいので、輪郭の線は作っていません');
       if (this.lines.n) edges.push({ category: null, positions: this.lines.take() });
     }
@@ -407,86 +473,15 @@ export class GeomBuilder {
   }
 }
 
-// ------------------------------------------------------------------ 目立つ辺
-/** 位置で頂点をまとめ、境界の辺と、面どうしの角度が限りより鋭い辺を残す。 */
-function featureEdges(pos: Float32Array, idx: Uint32Array, cosLim: number): Float32Array {
-  const nv = pos.length / 3;
-  if (nv === 0) return new Float32Array(0);
-  // 範囲をもとに座標を整数に丸める
-  let mnx = Infinity, mny = Infinity, mnz = Infinity, mxx = -Infinity, mxy = -Infinity, mxz = -Infinity;
-  for (let i = 0; i < pos.length; i += 3) {
-    const x = pos[i], y = pos[i + 1], z = pos[i + 2];
-    if (x < mnx) mnx = x; if (y < mny) mny = y; if (z < mnz) mnz = z; if (x > mxx) mxx = x; if (y > mxy) mxy = y; if (z > mxz) mxz = z;
-  }
-  const size = Math.max(mxx - mnx, mxy - mny, mxz - mnz) || 1;
-  const q = 1e6 / size; // 升の大きさのおよそ 100 万分の 1
-  // 頂点をまとめるための、開番地法のハッシュ表
-  let cap = 1; while (cap < nv * 2) cap <<= 1;
-  const keys = new Int32Array(cap * 3), slot = new Int32Array(cap).fill(-1);
-  const weld = new Uint32Array(nv);
-  let nu = 0;
-  for (let i = 0; i < nv; i++) {
-    const a = Math.round((pos[i * 3] - mnx) * q) | 0, b = Math.round((pos[i * 3 + 1] - mny) * q) | 0, c = Math.round((pos[i * 3 + 2] - mnz) * q) | 0;
-    let h = (Math.imul(a, 73856093) ^ Math.imul(b, 19349663) ^ Math.imul(c, 83492791)) & (cap - 1);
-    for (;;) {
-      const s = slot[h];
-      if (s < 0) { slot[h] = nu; keys[nu * 3] = a; keys[nu * 3 + 1] = b; keys[nu * 3 + 2] = c; weld[i] = nu++; break; }
-      if (keys[s * 3] === a && keys[s * 3 + 1] === b && keys[s * 3 + 2] === c) { weld[i] = s; break; }
-      h = (h + 1) & (cap - 1);
-    }
-  }
-  const ntri = idx.length / 3;
-  const fn = new Float32Array(ntri * 3);
-  for (let t = 0; t < ntri; t++) {
-    const i0 = idx[t * 3] * 3, i1 = idx[t * 3 + 1] * 3, i2 = idx[t * 3 + 2] * 3;
-    const ux = pos[i1] - pos[i0], uy = pos[i1 + 1] - pos[i0 + 1], uz = pos[i1 + 2] - pos[i0 + 2];
-    const vx = pos[i2] - pos[i0], vy = pos[i2 + 1] - pos[i0 + 1], vz = pos[i2 + 2] - pos[i0 + 2];
-    let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
-    const l = Math.hypot(nx, ny, nz) || 1; fn[t * 3] = nx / l; fn[t * 3 + 1] = ny / l; fn[t * 3 + 2] = nz / l;
-  }
-  // 【変更 0.3811】辺の表を Map (鍵 = lo * nu + hi) から、型付き配列の開番地法の表に替えた (55 回目のレビュー、速さ)。
-  //   100 万の三角形で Map の get・set が 1 秒あまりかかっていた。辺は見つけた順に番号を振り、最後の「境界の辺」も
-  //   Map と同じく見つけた順に出すので、出す線の並びは今までと同じ
-  let ecap = 1024; while (ecap < ntri * 3) ecap <<= 1;   // 埋まりが半分を超えたら倍にする
-  let eslot = new Int32Array(ecap).fill(-1);
-  let eLo = new Int32Array(ecap >> 1), eHi = new Int32Array(ecap >> 1), eFace = new Int32Array(ecap >> 1);   // 最初の面。鋭い・3 面以上が接すると決まったら -2
-  let ne = 0;
-  const ehash = (lo: number, hi: number) => { let h = Math.imul(lo, 0x9E3779B1) ^ Math.imul(hi + 0x7F4A7C15, 0x85EBCA77); h ^= h >>> 15; return h; };
-  const egrow = () => {
-    ecap <<= 1;
-    eslot = new Int32Array(ecap).fill(-1);
-    for (let k = 0; k < ne; k++) { let h = ehash(eLo[k], eHi[k]) & (ecap - 1); while (eslot[h] >= 0) h = (h + 1) & (ecap - 1); eslot[h] = k; }
-    const lo2 = new Int32Array(ecap >> 1), hi2 = new Int32Array(ecap >> 1), f2 = new Int32Array(ecap >> 1);
-    lo2.set(eLo.subarray(0, ne)); hi2.set(eHi.subarray(0, ne)); f2.set(eFace.subarray(0, ne));
-    eLo = lo2; eHi = hi2; eFace = f2;
-  };
-  const out = new GrowF32(1024);
-  const emit = (va: number, vb: number) => {
-    out.push3(keys[va * 3] / q + mnx, keys[va * 3 + 1] / q + mny, keys[va * 3 + 2] / q + mnz);
-    out.push3(keys[vb * 3] / q + mnx, keys[vb * 3 + 1] / q + mny, keys[vb * 3 + 2] / q + mnz);
-  };
-  const smooth = -3;
-  for (let t = 0; t < ntri; t++) {
-    for (let e = 0; e < 3; e++) {
-      const a = weld[idx[t * 3 + e]], b = weld[idx[t * 3 + ((e + 1) % 3)]];
-      if (a === b) continue;
-      const lo = a < b ? a : b, hi = a < b ? b : a;
-      let h = ehash(lo, hi) & (ecap - 1), k = eslot[h];
-      while (k >= 0 && (eLo[k] !== lo || eHi[k] !== hi)) { h = (h + 1) & (ecap - 1); k = eslot[h]; }
-      if (k < 0) {
-        eslot[h] = ne; eLo[ne] = lo; eHi[ne] = hi; eFace[ne] = t; ne++;
-        if (ne * 2 >= ecap) egrow();
-        continue;
-      }
-      const f = eFace[k];
-      if (f >= 0) {
-        const d = fn[f * 3] * fn[t * 3] + fn[f * 3 + 1] * fn[t * 3 + 1] + fn[f * 3 + 2] * fn[t * 3 + 2];
-        if (d < cosLim) { emit(lo, hi); eFace[k] = -2; } else eFace[k] = smooth;
-      }
-    }
-  }
-  for (let k = 0; k < ne; k++) if (eFace[k] >= 0) emit(eLo[k], eHi[k]);
-  return out.take();
+// 【削除 0.8861】目立つ辺 (featureEdges: 位置で頂点をまとめ、境界の辺と、面どうしの角度が限りより鋭い辺を残す) は rust/kernels の mesh.rs の mesh_edges に移した
+//   (0.8860 までの TypeScript は tests/unit/ref/mesh-common-ts.ts)
+
+/** 【追加 0.8861】ArrayLike の [from, to) (型付き配列は写さずに、ほかは数の並びに写す) */
+function part(a: ArrayLike<number>, from: number, to: number): ArrayLike<number> {
+  if (a instanceof Float32Array || a instanceof Float64Array || a instanceof Uint32Array) return a.subarray(from, to);
+  const out = new Float64Array(Math.max(0, Math.min(to, a.length) - from));
+  for (let i = 0; i < out.length; i++) out[i] = a[from + i];
+  return out;
 }
 
 // ------------------------------------------------------------------ 単位の無い形式 (OBJ・STL) の単位の見当
