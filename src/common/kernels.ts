@@ -189,6 +189,12 @@ export interface KernelsExports {
   plane_from_ll(zone: number, lat: number, lon: number): number;
   plane_out1(): number;
   plane_origin(zone: number, i: number): number;
+  // 【追加 0.9421】写真の Exif の読み (exif.rs。呼ぶ所は common/exif-kernels.ts)
+  exif_read(data: number, len: number, kind: number): number;
+  exif_finish(data: number, len: number): number;
+  exif_raw(data: number, len: number): number;
+  exif_date(data: number, len: number): number;
+  exif_orient(data: number, len: number): number;
 }
 
 let mod: WebAssembly.Module | null = null;

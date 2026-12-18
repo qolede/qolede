@@ -9,6 +9,7 @@ import type { FileRec } from '../base/file-rec';
 import { TreeAuth } from './tree-auth';
 import { base64ToBytes } from '../../common/base64';   // 【追加 0.1241】
 import { sha256Stream, type Sha256Stream } from '../../common/sha256-wasm';   // 【追加 0.1891】
+import { exifRawOf } from '../../common/exif-kernels';   // 【追加 0.9421】
 import { xmlParserError } from '../../common/xml-error';   // 【追加 0.1931】parsererror の見分けを 1 つに (36 回目のレビュー RF1)
 import { fileExt } from '../../common/file-ext';   // 【追加 0.2261】拡張子の式を 1 つに (47 回目のレビュー RF1)
 // 【追加 0.338】型。信憑性確認・改ざん検知の結果 (status: ok・ng・ng-img・ng-date・partial・none・error。
@@ -125,40 +126,14 @@ export const PhotoAuth = {
     return first || { found: false };
   },
   // Exif の ASCII 項目を、ファイルに入っているままのバイト列で取り出す
+  // 【変更 0.9421】IFD の読みは計算の芯 (rust/kernels の exif.rs の exif_raw、common/exif-kernels)。0.9350 までは TypeScript
+  // (控えは tests/unit/ref/exif-ts.ts の exifRawTs)。Exif の最初の区画だけを読む (前と同じ)
   exifRaw(app1: Uint8Array[]) {
     for (const seg of app1) {
-      if (seg.length < 14 || String.fromCharCode(...seg.subarray(0, 4)) !== 'Exif') continue;
-      const t = seg.subarray(6);
-      const dv = new DataView(t.buffer, t.byteOffset, t.byteLength);
-      const le = t[0] === 0x49;
-      const u16 = (o: number) => dv.getUint16(o, le), u32 = (o: number) => dv.getUint32(o, le);
-      const readIfd = (o: number) => {
-        const tags = new Map<number, { type: number; count: number; at: number }>();
-        if (o < 8 || o + 2 > t.length) return tags;
-        const cnt = u16(o);
-        for (let i = 0; i < cnt; i++) {
-          const e = o + 2 + i * 12;
-          if (e + 12 > t.length) break;
-          tags.set(u16(e), { type: u16(e + 2), count: u32(e + 4), at: e + 8 });
-        }
-        return tags;
-      };
-      const bytesOf = (tg: { type: number; count: number; at: number } | undefined) => {
-        if (!tg || tg.type !== 2) return null;
-        const p = tg.count <= 4 ? tg.at : u32(tg.at);
-        if (p + tg.count > t.length) return null;
-        return t.slice(p, p + tg.count);
-      };
-      try {
-        const ifd0 = readIfd(u32(4));
-        const ex = ifd0.get(0x8769);
-        const exif = ex ? readIfd(u32(ex.at)) : new Map();
-        const sw = bytesOf(ifd0.get(0x0131));
-        const or = ifd0.get(0x0112);   // 【追加 0.786】向き (SHORT 1 個)
-        return { dto: bytesOf(exif.get(0x9003)), sub: bytesOf(exif.get(0x9291)),
-          software: sw ? new TextDecoder().decode(sw).replace(/\0+$/, '') : '',
-          orient: or && or.type === 3 && or.count === 1 ? u16(or.at) : 0 };
-      } catch { return null; }
+      const r = exifRawOf(seg);
+      if (r === 'skip') continue;
+      if (!r) return null;
+      return r;
     }
     return null;
   },
