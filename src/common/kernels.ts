@@ -179,6 +179,8 @@ export interface KernelsExports {
   udf_fids(data: number, len: number): number;
   udf_icb(data: number, len: number): number;
   udf_ads(data: number, len: number, adType: number, part: number): number;
+  // 【追加 0.9401】ZIP の Deflate の展開 (zip_inflate.rs)。0 = できた、1 = 壊れている、2 = limit に届いた (先頭の limit バイト)
+  zip_inflate(data: number, len: number, hint: number, limit: number): number;
 }
 
 let mod: WebAssembly.Module | null = null;
