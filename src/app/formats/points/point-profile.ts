@@ -7,6 +7,7 @@
 //   ・画像 (PNG) と、帯の点の CSV (A からの距離・高さ・座標) を保存する
 // 点の位置は PointSet と同じ「原点からの差」。画面の部品 (shell など) は読まない。
 // =================================================================================================
+import { withPts } from './point-kernels';   // 【追加 0.9811】
 import { downloadBlob } from '../../../common/dispose';
 import { niceTick, percentileRange } from './point-style';
 import { fmtPointLen } from './point-measure';
@@ -22,36 +23,14 @@ export interface Band {
 
 /**
  * 線 a → b (原点からの差の x, y) に沿った、幅 width (線から左右に width / 2 ずつ) の帯の点を取り出す。
- * 線の両端より外の点は入れない。shown が false を返す点 (隠した分類など) は入れない
+ * 線の両端より外の点は入れない。shown の印が 0 の点 (隠した分類など) は入れない (null は全部)。
+ * 【変更 0.9811】計算の部品 (rust/kernels の pts_view.rs の pv_band)。0.9810 までの TypeScript は tests/unit/ref/point-ops-ts.ts
  */
-export function extractBand(pos: Float32Array, n: number, a: number[], b: number[], width: number, shown?: ((i: number) => boolean) | null): Band {
-  const dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy);
-  const empty: Band = { n: 0, t: new Float32Array(0), z: new Float32Array(0), off: new Float32Array(0), idx: new Uint32Array(0) };
-  if (!(L > 0) || !(width > 0)) return empty;
-  const ux = dx / L, uy = dy / L, hw = width / 2;
-  // 先に数えてから入れる (配列を伸ばさない)
-  let cnt = 0;
-  for (let i = 0; i < n; i++) {
-    const rx = pos[i * 3] - a[0], ry = pos[i * 3 + 1] - a[1];
-    const t = rx * ux + ry * uy;
-    if (t < 0 || t > L) continue;
-    const o = -rx * uy + ry * ux;
-    if (o < -hw || o > hw) continue;
-    if (shown && !shown(i)) continue;
-    cnt++;
-  }
-  const out: Band = { n: cnt, t: new Float32Array(cnt), z: new Float32Array(cnt), off: new Float32Array(cnt), idx: new Uint32Array(cnt) };
-  let k = 0;
-  for (let i = 0; i < n && k < cnt; i++) {
-    const rx = pos[i * 3] - a[0], ry = pos[i * 3 + 1] - a[1];
-    const t = rx * ux + ry * uy;
-    if (t < 0 || t > L) continue;
-    const o = -rx * uy + ry * ux;
-    if (o < -hw || o > hw) continue;
-    if (shown && !shown(i)) continue;
-    out.t[k] = t; out.z[k] = pos[i * 3 + 2]; out.off[k] = o; out.idx[k] = i; k++;
-  }
-  return out;
+export function extractBand(pos: Float32Array, n: number, a: number[], b: number[], width: number, shown?: Uint8Array | null): Band {
+  return withPts((q) => {
+    const cnt = q.k.pv_band(n, q.hold(pos), a[0], a[1], b[0], b[1], width, q.put(shown));
+    return { n: cnt, t: q.f32(1), z: q.f32(2), off: q.f32(3), idx: q.u32() };
+  }, pos);
 }
 
 /** 線 a → b を、左 (a から b を見て左) へ d だけずらす */
@@ -61,16 +40,14 @@ export function shiftLine(a: number[], b: number[], d: number): [number[], numbe
   return [[a[0] + nx, a[1] + ny, a[2]], [b[0] + nx, b[1] + ny, b[2]]];
 }
 
-/** 帯の点の CSV (A からの距離・高さ・座標・線からのずれ)。org を足して座標にする */
-export function bandCsv(band: Band, pos: Float32Array, org: number[], unit: string): string {
-  const rows = ['A からの距離 (' + unit + '),高さ (' + unit + '),x,y,z,線からのずれ (' + unit + '、左が正)'];
-  // 距離の順に並べる
-  const order = Array.from({ length: band.n }, (_, k) => k).sort((p, q) => band.t[p] - band.t[q]);
-  for (const k of order) {
-    const i = band.idx[k];
-    rows.push([band.t[k].toFixed(3), (band.z[k] + org[2]).toFixed(3), (pos[i * 3] + org[0]).toFixed(3), (pos[i * 3 + 1] + org[1]).toFixed(3), (pos[i * 3 + 2] + org[2]).toFixed(3), band.off[k].toFixed(3)].join(','));
-  }
-  return rows.join('\r\n') + '\r\n';
+/** 帯の点の CSV (A からの距離・高さ・座標・線からのずれ)。org を足して座標にする。距離の順 (同じ距離は元の順)。
+ *  【変更 0.9811】行は計算の部品 (pts_view.rs の pv_band_csv)。UTF-8 のバイトで返す (Blob にそのまま渡す) */
+export function bandCsv(band: Band, pos: Float32Array, org: number[], unit: string): BlobPart[] {
+  const head = 'A からの距離 (' + unit + '),高さ (' + unit + '),x,y,z,線からのずれ (' + unit + '、左が正)\r\n';
+  return [head, withPts((q) => {
+    q.k.pv_band_csv(band.n, q.put(band.t), q.put(band.z), q.put(band.off), q.put(band.idx), pos.length / 3, q.hold(pos), org[0], org[1], org[2]);
+    return q.u8();
+  }, pos)];
 }
 
 export interface ProfileOpts {

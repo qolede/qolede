@@ -20,7 +20,7 @@
 // sima_looks(data, len) → looksLikeSima(UTF-8 の文字)
 // sima_has_points(data, len) → /^\s*A01\s*,/m が simaDecode の字に当たるか (地図に重ねる候補を選ぶ)
 use crate::dm::{js_num, Num};
-use crate::jsutil::{ja_int, js_num_str, js_trim, js_ws, sjis_decode, FxMap, Json};
+use crate::jsutil::{ja_int, js_num_str, js_to_fixed, js_trim, js_ws, sjis_decode, FxMap, Json};
 use crate::{bytes, set_result, OUT_F64};
 
 #[link(wasm_import_module = "env")]
@@ -46,32 +46,7 @@ fn js_max(a: f64, b: f64) -> f64 {
 fn arr_min(a: impl Iterator<Item = f64>) -> f64 { let mut m = f64::INFINITY; for x in a { if x < m { m = x; } } m }
 fn arr_max(a: impl Iterator<Item = f64>) -> f64 { let mut m = f64::NEG_INFINITY; for x in a { if x > m { m = x; } } m }
 
-/// (x).toFixed(f) (f は 0〜20。正確な 10 進で丸め、真ん中は大きい方へ。1e21 以上は String(x))
-pub(crate) fn js_to_fixed(x: f64, f: usize) -> String {
-    if x.is_nan() { return "NaN".into(); }
-    if x.abs() >= 1e21 || x.is_infinite() { return js_num_str(x); }
-    let neg = x < 0.0;
-    let ax = x.abs();
-    let long = format!("{:.*}", f + 30, ax);   // Rust の桁は正確な 10 進 (30 桁足せば真ん中かどうかが分かる)
-    let cut = long.len() - 30;
-    let (head, tail) = long.split_at(cut);
-    // 捨てる桁が 5 以上なら繰り上げる (ちょうど真ん中も JS は大きい方)
-    let mut s = if tail.as_bytes()[0] >= b'5' { inc_decimal(head) } else { head.to_string() };
-    if s.ends_with('.') { s.pop(); }
-    if neg { format!("-{}", s) } else { s }
-}
-/// 10 進の字の最後の桁に 1 を足す ("9.99" → "10.00")
-fn inc_decimal(s: &str) -> String {
-    let mut b: Vec<u8> = s.as_bytes().to_vec();
-    let mut i = b.len();
-    loop {
-        if i == 0 { b.insert(0, b'1'); break; }
-        i -= 1;
-        if b[i] == b'.' { continue; }
-        if b[i] == b'9' { b[i] = b'0'; } else { b[i] += 1; break; }
-    }
-    String::from_utf8(b).unwrap()
-}
+// 【変更 0.9811】(x).toFixed(f) (js_to_fixed) は jsutil.rs に移した (点群の CSV も使う)
 
 /// text.split(/\r\n|\r|\n/)
 fn split_lines(t: &str) -> Vec<&str> {

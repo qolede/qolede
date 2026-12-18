@@ -15,7 +15,7 @@ const crs = { kind: 'plane' as const, zone: 9, label: '' };
 
 describe('点群から格子', () => {
   const ps = set();
-  const hole = (i: number) => !(ps.pos[i * 3] >= 2 && ps.pos[i * 3] < 3 && ps.pos[i * 3 + 1] >= 1 && ps.pos[i * 3 + 1] < 2);
+  const hole = Uint8Array.from({ length: ps.n }, (_, i) => +!(ps.pos[i * 3] >= 2 && ps.pos[i * 3] < 3 && ps.pos[i * 3 + 1] >= 1 && ps.pos[i * 3 + 1] < 2));   // 【変更 0.9811】印の並び
   test('升 1 m: 4 × 3、北の行が先、平均の高さ', () => {
     const g = cloudToGrid(ps, 1, 'mean', null, false, crs)!;
     expect([g.nx, g.ny]).toEqual([4, 3]);
@@ -47,12 +47,12 @@ describe('点群から格子', () => {
     expect(g.nx * g.ny).toBeLessThanOrEqual(20);
   });
   test('点が無ければ null', () => {
-    expect(cloudToGrid(ps, 1, 'mean', () => false, false, crs)).toBeNull();
+    expect(cloudToGrid(ps, 1, 'mean', new Uint8Array(ps.n), false, crs)).toBeNull();
   });
   test('ESRI ASCII グリッド', () => {
     const g = cloudToGrid(ps, 1, 'mean', null, false, crs)!;
     g.z[5] = NaN;
-    const t = gridAsc(g).join('').split('\r\n');
+    const t = new TextDecoder().decode(gridAsc(g)[0] as Uint8Array).split('\r\n');   // 【変更 0.9811】バイトで返す
     expect(t.slice(0, 6)).toEqual(['ncols 4', 'nrows 3', 'xllcorner 100', 'yllcorner 200', 'cellsize 1', 'NODATA_value -9999']);
     expect(t[6]).toBe('0.5 1.5 2.5 3.5');
     expect(t[7]).toBe('0.5 -9999 2.5 3.5');

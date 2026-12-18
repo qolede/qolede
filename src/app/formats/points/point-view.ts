@@ -29,8 +29,8 @@ import type { MeasureKind, MeasureResult } from './point-measure';
 import { ProfileView, bandCsv, extractBand, shiftLine } from './point-profile';   // 【追加 0.1073】
 import { NO_DIFF, diffRgb } from './point-compare';   // 【追加 0.1074】
 import { ComparePanel } from './point-compare-panel';
-import { isNoDiff } from './point-compare';
-import { epsgOf, lasBytes, pointsCsv, polygonMask } from './point-crop';   // 【追加 0.1076】
+import { cropKeep, epsgOf, lasBytes, pointsCsv } from './point-crop';   // 【追加 0.1076】【変更 0.9811】cropKeep
+import { classBits, releasePts, withPts } from './point-kernels';   // 【追加 0.9811】
 import { GRID_STAT_LABEL, cloudToGrid, gridAsc } from './point-grid';   // 【追加 0.1077】
 import type { GridStat } from './point-grid';
 import { autoCell } from './point-compare';
@@ -612,21 +612,25 @@ export const PointView = {
   },
   /** 描いている点か (断面は見ない)。隠した分類も範囲の外を隠すことも無ければ null (全部描く) */
   shownTest(): ((i: number) => boolean) | null {
+    const m = PointView.shownMask();
+    return m ? (i: number) => m[i] !== 0 : null;
+  },
+  /** 【追加 0.9811】描いている点の印 (0 で描かない。断面は見ない)。隠した分類も範囲の外を隠すことも切り出しも無ければ null (全部描く)。
+   *  隠した分類・範囲の外・切り出しで外した点の決まりは計算の部品 (rust/kernels の pts_view.rs の pv_shown。0.9810 までの TypeScript は tests/unit/ref/point-ops-ts.ts) */
+  shownMask(): Uint8Array | null {
     const P = PointView, ps = P.ps;
     if (!ps) return null;
-    const hid = P.hidden, cls = ps.cls;
+    const hid = P.hidden;
     const byRange = P.hideOut && (P.mode === 'height' || P.mode === 'inten');
     const keep = P.keep;   // 【追加 0.1076】切り出しで外した点
     if (!hid.size && !byRange && !keep) return null;
     const [lo, hi] = P.colorRange();
-    const pos = ps.pos, inten = ps.inten, oz = ps.org[2], height = P.mode === 'height';
-    const c0 = hid.has(0);
-    return (i: number) => {
-      if (keep && !keep[i]) return false;
-      if (hid.size && (cls ? hid.has(cls[i]) : c0)) return false;
-      if (byRange) { const v = height ? pos[i * 3 + 2] + oz : inten ? inten[i] : 0.5; if (v < lo || v > hi) return false; }
-      return true;
-    };
+    return withPts((q) => {
+      const height = P.mode === 'height';
+      q.k.pv_shown(ps.n, byRange && height ? q.hold(ps.pos) : 0, q.put(keep), q.hold(ps.cls), q.put(classBits(hid)), hid.size ? 1 : 0, hid.has(0) ? 1 : 0,
+        byRange ? 1 : 0, lo, hi, height ? 1 : 0, ps.org[2], byRange && !height ? q.hold(ps.inten) : 0);
+      return q.u8();
+    }, ps.pos);
   },
   togglePanel(open?: boolean) {
     const P = PointView;
@@ -1106,29 +1110,9 @@ export const PointView = {
     // 【変更 0.813】描いた点の上 (点の半径の内) にある点のうち一番手前を選ぶ。その中に無ければ、カーソルに一番近い点 (同じ近さなら手前)。
     // 0.766 までは 14 px の内で一番手前を選び、カーソルの真下の点より、離れた手前の点を測った (0.680 のレビューの点群測定のクリック位置)
     const hit = Math.max(1, P.size) / 2 + 1, H2 = hit * hit;
-    let best = -1, bw = Infinity, bd = Infinity, under = false;
-    const pos = ps.pos;
-    const shown = P.shownTest();   // 【追加 0.1071】隠した分類・範囲の外の点は選ばない
-    for (let i = 0; i < ps.n; i++) {
-      let x = pos[i * 3], y = pos[i * 3 + 1];
-      const z = pos[i * 3 + 2];
-      if (ca >= 0) { const v = ca === 0 ? x : ca === 1 ? y : z; if (v < cl[0] || v > cl[1]) continue; }
-      if (shown && !shown(i)) continue;
-      if (P.swap) { const t = x; x = y; y = t; }
-      const w = vp[3] * x + vp[7] * y + vp[11] * z + vp[15];
-      if (w <= 0) continue;
-      // 【追加 0.813】描くときと同じく、近い・遠いの切り取り面 (-w <= z <= w) の外の点は選ばない。0.766 までは近い面より手前の、
-      // 画面に出ていない点を選んだ (0.680 のレビューの点群測定のクリップ)
-      const zc = vp[2] * x + vp[6] * y + vp[10] * z + vp[14];
-      if (zc < -w || zc > w) continue;
-      const sx = (vp[0] * x + vp[4] * y + vp[8] * z + vp[12]) / w, sy = (vp[1] * x + vp[5] * y + vp[9] * z + vp[13]) / w;
-      const dx = (sx * 0.5 + 0.5) * W - px, dy = (0.5 - sy * 0.5) * H - py;
-      const d2 = dx * dx + dy * dy;
-      if (d2 > R2) continue;
-      if (d2 <= H2) {   // 点の上
-        if (!under || w < bw) { under = true; bw = w; best = i; }
-      } else if (!under && (d2 < bd || (d2 === bd && w < bw))) { bd = d2; bw = w; best = i; }
-    }
+    // 【変更 0.9811】点を探す回りは計算の部品 (pts_view.rs の pv_pick)。隠した分類・範囲の外の点は選ばない (0.1071)
+    const shown = P.shownMask();
+    const best = withPts((q) => q.k.pv_pick(ps.n, q.hold(ps.pos), ca, cl[0], cl[1], q.put(shown), P.swap ? 1 : 0, q.f64(vp), W, H, px, py, R2, H2), ps.pos);
     if (best < 0) return;
     if (P.profPicking) { P.profPick(best); return; }   // 【追加 0.1073】断面図の線の端
     P.addPick(best);
@@ -1353,11 +1337,7 @@ export const PointView = {
   applyCrop(inside: boolean) {
     const P = PointView, ps = P.ps, vp = P.vp, cv = P.canvas;
     if (!ps || !vp || !cv || !P.cropClosed) return;
-    const m = polygonMask(ps.pos, ps.n, vp, P.swap, cv.clientWidth, cv.clientHeight, P.cropPoly);
-    const keep = P.keep || new Uint8Array(ps.n).fill(1);
-    const want = inside ? 1 : 0;
-    for (let i = 0; i < ps.n; i++) if (m[i] !== want) keep[i] = 0;
-    P.setKeep(keep);
+    P.setKeep(cropKeep(ps.pos, ps.n, vp, P.swap, cv.clientWidth, cv.clientHeight, P.cropPoly, P.keep, inside));   // 【変更 0.9811】計算の部品
     P.startCropPoly();
   },
   /** 残す点を描画部品に渡す (null は全部に戻す) */
@@ -1400,12 +1380,11 @@ export const PointView = {
     P.schedule();
   },
   /** 残した点の数 (use があればそれも満たす点) */
-  countKept(use?: ((i: number) => boolean) | null): number {
+  countKept(use?: Uint8Array | null): number {   // 【変更 0.9811】use は印の並び。数えるのは計算の部品 (pv_count)
     const P = PointView, ps = P.ps;
     if (!ps) return 0;
-    let k = 0;
-    for (let i = 0; i < ps.n; i++) if ((!P.keep || P.keep[i]) && (!use || use(i))) k++;
-    return k;
+    const keep = P.keep;
+    return withPts((q) => q.k.pv_count(ps.n, q.put(keep), q.put(use)), ps.pos);
   },
   syncCrop() {
     const P = PointView, ps = P.ps;
@@ -1447,7 +1426,7 @@ export const PointView = {
     const hc = htmlEl('input'); hc.type = 'checkbox'; hc.checked = true;
     hl.append(hc, document.createTextNode('隠した分類・範囲の外の点は書き出さない'));
     // 書き出す点を選ぶ関数。「隠した点は書き出さない」なら表示中の点、そうでなければ切り出した点 (無ければ全部)
-    const use = () => { const sh = hc.checked ? P.shownTest() : null; const k = P.keep; return sh || (k ? (i: number) => !!k[i] : () => true); };
+    const use = () => (hc.checked ? P.shownMask() : null) || P.keep;   // 【変更 0.9811】印の並び (null は全部)
     const base = (P.file ? P.file.name : '点群').replace(/\.[^.]+$/, '') + (P.keep ? '_切り出し' : '');
     const r3 = htmlEl('div', 'pv-row');
     r3.append(
@@ -1459,7 +1438,7 @@ export const PointView = {
       b('CSV', '残した点を CSV で保存する (座標・強度・分類・色、比べているときは差も)', () => {
         const u = use();
         if (!P.countKept(u)) { stat.textContent = '書き出す点がありません'; return; }
-        P.download(new Blob(['\ufeff', ...pointsCsv(ps, u, P.unit, P.diff, isNoDiff)], { type: 'text/csv' }), base + (P.keep ? '' : '_書き出し') + '.csv');
+        P.download(new Blob(['\ufeff', ...pointsCsv(ps, u, P.unit, P.diff)], { type: 'text/csv' }), base + (P.keep ? '' : '_書き出し') + '.csv');
       }));
     s2.append(hl, r3);
     box.append(s1, s2);
@@ -1573,7 +1552,7 @@ export const PointView = {
     const note = htmlEl('div', 'pv-cmp-status', '地表の格子 (DEM) にするときは、「色・分類」で地表 (2) だけを出してから作ってください');
     const stat = htmlEl('div', 'pv-cmp-status', ''); stat.setAttribute('role', 'status');
     const make = () => {
-      const use = hc.checked ? P.shownTest() : null;
+      const use = hc.checked ? P.shownMask() : null;
       const g = cloudToGrid(ps, Number(cellSel.value), statSel.value as GridStat, use, P.swap, P.gridCrs());
       if (!g) stat.textContent = '格子にする点がありません';
       return g;
@@ -1675,7 +1654,7 @@ export const PointView = {
   updateProfile(keep: boolean) {
     const P = PointView, ps = P.ps;
     if (!ps || !P.prof || !P.profA || !P.profB) return;
-    const band = extractBand(ps.pos, ps.n, P.profA, P.profB, P.profW, P.shownTest());
+    const band = extractBand(ps.pos, ps.n, P.profA, P.profB, P.profW, P.shownMask());
     P.prof.setBand(band, Math.hypot(P.profB[0] - P.profA[0], P.profB[1] - P.profA[1]), keep);
   },
   /** 色・分類を変えたとき、断面図も描き直す */
@@ -1683,7 +1662,7 @@ export const PointView = {
   saveProfileCsv() {
     const P = PointView, ps = P.ps, pr = P.prof;
     if (!ps || !pr || !pr.band) return;
-    const blob = new Blob(['\ufeff' + bandCsv(pr.band, ps.pos, ps.org, P.unit)], { type: 'text/csv' });
+    const blob = new Blob(['\ufeff', ...bandCsv(pr.band, ps.pos, ps.org, P.unit)], { type: 'text/csv' });
     downloadBlob(blob, '断面図の点.csv');   // 【変更 0.1249】共通の downloadBlob に
   },
   closeProfile() {
@@ -1812,6 +1791,7 @@ export const PointView = {
       if (ext) ext.loseContext();
     }
     P.bufs = []; P.vao = null; P.prog = null; P.gl = null; P.canvas = null; P.ps = null;
+    releasePts();   // 【追加 0.9811】点群の並びを置いた計算の部品を放す
     if (P.host) { P.host.classList.remove('pv-host'); P.host.textContent = ''; }
     P.host = null; P.info = null; P.hint = null; P.modeSel = null; P.measBtn = null; P.clipInfo = null; P.measInfo = null; P.ov = null; P.vp = null;
     P.sideEl = null; P.toolsEl = null;
