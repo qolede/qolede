@@ -12,7 +12,7 @@ import { DataRead } from '../../src/app/formats/data/data-read';
 import { PointRead, PointSet, splitQuoted } from '../../src/app/formats/points/point-read';
 import { pointUnit, wktRootEpsg } from '../../src/app/formats/points/point-view';
 import { readStepHead } from '../../src/app/formats/step/step-read';
-import { IfcModel, IfcScanner } from '../../src/app/formats/ifc/ifc-read';
+import { IfcModel, scanIfcText } from '../../src/app/formats/ifc/ifc-read';
 
 const fmt = (v: number, code: string) => NumFmt.format(v, code).text;
 const NS = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" ' +
@@ -195,9 +195,7 @@ describe('IFC の単位・属性', () => {
     "ENDSEC;", "END-ISO-10303-21;"
   ].join('\n');
   test('プロジェクトの単位の集まり・接頭辞・集合・複合数量・範囲の設定値', () => {
-    const s = new IfcScanner();
-    s.feed(ifc + '\n');
-    const m = new IfcModel(s);
+    const m = new IfcModel(scanIfcText(ifc + '\n'));
     expect(m.unitOf('LENGTHUNIT')).toBe('hm');
     const d = m.detail(20);
     const pset = d.sections.find(x => x.title.startsWith('PsetA'))!;

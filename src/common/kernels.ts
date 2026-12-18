@@ -210,6 +210,26 @@ export interface KernelsExports {
   // 【追加 0.9421】DGN V7・V8 の読み取り (dgn.rs)。手順の並びは f64_ptr・f64_len、文字のバイト列は result_ptr・result_len
   dgn7_read(data: number, len: number): number;
   dgn8_read(data: number, len: number, params: number, nParams: number): number;
+  // 【追加 0.9441】IFC (STEP の文字) の流し読みと引数の読み (rust/kernels/src/ifc.rs。formats/ifc/ifc-read の IfcBytesScanner・parseIfcArgs が呼ぶ)
+  ifc_begin(bom: number, typeLimit: number): void;
+  ifc_buf(len: number): number;
+  ifc_feed(len: number): void;
+  ifc_finish(): void;
+  ifc_full(): void;
+  ifc_total(): number;
+  ifc_counts(): number;
+  ifc_counts_ptr(): number;
+  ifc_out_ptr(): number;
+  ifc_out_len(): number;
+  ifc_keep_ptr(): number;
+  ifc_keep_len(): number;
+  ifc_keep2_ptr(): number;
+  ifc_keep2_len(): number;
+  ifc_tape_ptr(): number;   // 【追加 0.9441】関係の行の引数を読んだもの
+  ifc_tape_len(): number;
+  ifc_free(): void;
+  ifc_args_buf(len: number): number;   // JS の文字 1 つ (UTF-8) の引数を読む (parseIfcArgs)
+  ifc_args(len: number): void;
 }
 
 let mod: WebAssembly.Module | null = null;

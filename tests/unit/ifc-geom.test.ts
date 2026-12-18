@@ -1,13 +1,13 @@
 // 【追加 0.590】IFC の形状の取り出し (src/app/formats/ifc/ifc-geom.ts)。同梱の wasm をそのまま動かす。画面は煙試験 (tests/regress/ifc-geom-smoke.mjs) で見る
 import { readFileSync } from 'node:fs';
 import { afterAll, beforeEach, describe, expect, test, vi } from 'vitest';
-import { IfcModel, IfcScanner } from '../../src/app/formats/ifc/ifc-read';
+import { IfcModel, scanIfcText } from '../../src/app/formats/ifc/ifc-read';
 import { IFC_VERTEX_BYTES, IfcBatch, IfcElem, ifcNormalMatrix, mainBox } from '../../src/app/formats/ifc/ifc-geom';
 import { readIfcGeometry } from '../../src/app/formats/ifc/ifc-geom-run';
 // @ts-ignore 試験用の見本を作る道具 (.mjs)
 import { IFC_GEOM_TEXT } from '../fixtures/ifc-geom-make.mjs';
 
-const model = () => { const s = new IfcScanner(); s.feed(IFC_GEOM_TEXT); return new IfcModel(s); };
+const model = () => new IfcModel(scanIfcText(IFC_GEOM_TEXT));
 const bytes = new TextEncoder().encode(IFC_GEOM_TEXT);
 
 // 接続部は Web 用の組み立てで、Node を見つけると起動を断る。process を隠し、window があるふりをする
