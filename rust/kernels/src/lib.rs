@@ -28,6 +28,7 @@ mod sxf_ap202;   // 【追加 0.6952】SXF (P21 AP202) のインスタンスを�
 mod jww;   // 【追加 0.6961】Jw_cad の JWW・JWS のバイトをなめる所 (読んだ値のテープ)
 mod argon2;   // 【追加 0.7551】Argon2id (合言葉つきの OpenDocument の鍵)
 mod epub;   // 【追加 0.9031】EPUB の XML の読み (目録・目次の木と本文で探す文字)
+mod landxml;   // 【追加 0.9451】大きな LandXML の面 (Pnts・Faces) の点・三角形を読む
 
 pub(crate) static mut RESULT: Vec<u8> = Vec::new();   // 計算の結果を JS に渡す置き場。result_ptr・result_len で読み、result_clear で放す (呼ぶのは 1 つずつなので 1 つで足りる)
 pub(crate) static mut CONSUMED: usize = 0;   // 展開で使った入力のバイト数 (inflate_raw などが置き、consumed() で読む)

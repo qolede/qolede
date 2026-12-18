@@ -27,6 +27,7 @@ import { ViewTurn } from '../../base/view-turn';   // 【追加 0.2221】表示�
 import { GlNote } from '../../shell/gl-note';   // 【追加 0.1017】WebGL2 が使えない・止まったときの知らせ
 import { xmlParserError } from '../../../common/xml-error';   // 【追加 0.1931】parsererror の見分けを 1 つに (36 回目のレビュー RF1)
 import { mbText } from '../../../common/size-text';   // 【追加 0.1991】
+import { openKernels, type KernelsExports } from '../../../common/kernels';   // 【追加 0.9451】
 
 type P2 = [number, number];
 interface Box { x0: number; y0: number; x1: number; y1: number }
@@ -606,83 +607,30 @@ class Chunks<T extends Float64Array | Uint32Array> {
     this.cur[this.at++] = v;
     this.n++;
   }
+  /** 【追加 0.9451】並びをまとめて足す (部品が読んだ点・三角形を写す) */
+  pushAll(v: Float64Array | Uint32Array) {
+    let i = 0;
+    while (i < v.length) {
+      if (this.at === this.size) { this.cur = this.make(this.size); this.list.push(this.cur); this.at = 0; }
+      const m = Math.min(this.size - this.at, v.length - i);
+      this.cur.set(v.subarray(i, i + m), this.at);
+      this.at += m; i += m;
+    }
+    this.n += v.length;
+  }
   get(i: number): number { return this.list[Math.floor(i / this.size)][i % this.size]; }
 }
-interface RawTin { pts: Chunks<Float64Array>; faces: Chunks<Uint32Array>; ids: Map<string, number> | null; n: number; skipped: number; name?: string }
+// 【変更 0.9451】番号の表 (ids) は部品の中に持つ (0.8521 までは Map)
+interface RawTin { pts: Chunks<Float64Array>; faces: Chunks<Uint32Array>; n: number; skipped: number; name?: string }
 
-// 【追加 0.897】点・面の数を、trim().split(/\s+/) の配列を作らずに切り出す (309 MB の LandXML で、split と配列が時間の 4 分の 1 ほど)。
-// 区切りは正規表現の \s と同じ文字。切り出した語の始めと終わりを tok に入れ、語の数を返す (max 個まで)
-// ほとんどの文字は 33〜159 なので、そこを先に「空白でない」と決める
-const isWs = (c: number) => c > 32 && c < 0xa0 ? false : c === 32 || (c >= 9 && c <= 13) || c === 0xa0 || c === 0x1680 || (c >= 0x2000 && c <= 0x200a) ||
-  c === 0x2028 || c === 0x2029 || c === 0x202f || c === 0x205f || c === 0x3000 || c === 0xfeff;
-const tok = new Int32Array(6);
-function words(s: string, max: number, from = 0, len = s.length) {
-  let n = 0, i = from;
-  while (n < max) {
-    while (i < len && isWs(s.charCodeAt(i))) i++;
-    if (i >= len) break;
-    const st = i;
-    while (i < len && !isWs(s.charCodeAt(i))) i++;
-    tok[n * 2] = st; tok[n * 2 + 1] = i; n++;
-  }
-  return n;
-}
-// 【追加 0.897】<P …>…</P> (<F>) を、正規表現 /<(?:[\w.-]+:)?P\b([^>]*)>([^<]*)<\/(?:[\w.-]+:)?P>/g と同じ規則で探す。
-// 正規表現で要素を探してから語を切り出すと、同じ文字を 2 回見るので、手で 1 回にした。当たったら elm に
-// 属性の始め・終わり、本文の始め・終わりを入れて、次に探す位置を返す。無ければ -1
-const elm = new Int32Array(4);
-const isWordC = (c: number) => (c >= 48 && c <= 57) || (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c === 95;
-/** at から [\w.-]+: と見なせる接頭辞の長さ (無ければ 0) */
-function prefixLen(s: string, at: number) {
-  let i = at;
-  for (;;) { const c = s.charCodeAt(i); if (isWordC(c) || c === 46 || c === 45) i++; else break; }
-  return i > at && s.charCodeAt(i) === 58 ? i + 1 - at : 0;
-}
-/** at の「<」から、名前 name (1 文字) の開きタグ + 本文 + 閉じタグとして読めるか。読めれば終わりの次の位置 */
-function elemAt(s: string, at: number, name: number) {
-  const len = s.length;
-  // 接頭辞つきで読めなければ、接頭辞なしでも試す (正規表現の (?:…)? の後戻りと同じ)
-  for (const pre of [prefixLen(s, at + 1), 0]) {
-    let i = at + 1 + pre;
-    if (s.charCodeAt(i) !== name) continue;
-    i++;
-    if (i < len && isWordC(s.charCodeAt(i))) continue;   // \b
-    const gt = s.indexOf('>', i);
-    if (gt < 0) return -1;
-    const lt = s.indexOf('<', gt + 1);
-    if (lt < 0) return -1;
-    if (s.charCodeAt(lt + 1) !== 47) continue;   // </
-    let j = lt + 2;
-    j += prefixLen(s, j);
-    if (s.charCodeAt(j) !== name || s.charCodeAt(j + 1) !== 62) {
-      // 閉じタグの接頭辞の後戻り: 接頭辞なしで P> と読めるか
-      if (!(s.charCodeAt(lt + 2) === name && s.charCodeAt(lt + 3) === 62)) continue;
-      j = lt + 2;
-    }
-    elm[0] = i; elm[1] = gt; elm[2] = gt + 1; elm[3] = lt;
-    return j + 2;
-  }
-  return -2;   // ここでは当たらない (次の「<」から探す)
-}
-function nextElem(s: string, from: number, name: number) {
-  for (let at = s.indexOf('<', from); at >= 0; at = s.indexOf('<', at + 1)) {
-    const r = elemAt(s, at, name);
-    if (r >= 0) return r;
-    if (r === -1) return -1;
-  }
-  return -1;
-}
-/** parseInt(語, 10) と同じ値。15 桁を超えるものは丸めを同じにするため parseInt に任せる */
-function wordInt(s: string, st: number, en: number) {
-  let i = st, neg = false;
-  const c0 = s.charCodeAt(i);
-  if (c0 === 45 || c0 === 43) { neg = c0 === 45; i++; }
-  const d0 = i;
-  let v = 0;
-  for (; i < en; i++) { const d = s.charCodeAt(i) - 48; if (d < 0 || d > 9) break; v = v * 10 + d; }
-  if (i === d0) return NaN;
-  if (i - d0 > 15) return parseInt(s.slice(st, en), 10);
-  return neg ? -v : v;
+// 【変更 0.9451】点・面の切り出し (0.897 の words・elemAt・nextElem・wordInt。0.482〜0.8521) は rust/kernels/src/landxml.rs に移した
+// (作者「LandXML の処理を Rust/WebAssembly に」)。0.8521 までの TS は tests/unit/ref/landxml-scan-ts.ts に凍結し、同じ点と面になることを確かめている
+const enc = new TextEncoder();
+/** 【追加 0.9451】面の中の片を UTF-8 にして部品の受け皿に置き、そのバイト数を返す */
+function putPart(k: KernelsExports, part: string): number {
+  const cap = part.length * 3;   // UTF-16 の 1 単位は UTF-8 で 3 バイトまで
+  const ptr = k.lx_buf(cap) >>> 0;
+  return enc.encodeInto(part, new Uint8Array(k.memory.buffer, ptr, cap)).written;
 }
 
 const Large = {
@@ -708,43 +656,19 @@ const Large = {
     // 【追加 0.796】注釈 (<!-- -->) の中の点・面は読まない。0.762 までは注釈の中の <P> も点として読んだ (0.680 のレビューの XML の注釈)
     const noComment = (part: string) => !part.includes('<!--') ? part : part.replace(/<!--[\s\S]*?-->/g, '');
     let closeTag = '';
-    const mk = (): RawTin => ({ pts: new Chunks(n => new Float64Array(n), 1 << 21), faces: new Chunks(n => new Uint32Array(n), 1 << 21), ids: null, n: 0, skipped: 0 });
+    // 【変更 0.9451】点・三角形は部品 (rust/kernels の landxml.rs) が読む。番号の表と範囲を部品に持つので、流し読み 1 回ごとに部品を起こす
+    const k = openKernels();
+    k.lx_begin(LANDXML_COORD_ABS);
+    const mk = (): RawTin => { k.lx_tin_begin(); return { pts: new Chunks(n => new Float64Array(n), 1 << 21), faces: new Chunks(n => new Uint32Array(n), 1 << 21), n: 0, skipped: 0 }; };
     const takePoints = (t: RawTin, part0: string) => {
-      const s = noComment(part0);
-      // 【変更 0.897】要素は nextElem で探し、語は配列にせず位置だけ取って parseFloat に渡す (値は正規表現と split のときと同じ)
-      for (let at = nextElem(s, 0, 80); at >= 0; at = nextElem(s, at, 80)) {
-        const attr0 = elm[0], attr1 = elm[1], k = words(s, 3, elm[2], elm[3]);
-        const north = k > 0 ? parseFloat(s.slice(tok[0], tok[1])) : NaN;
-        const east = k > 1 ? parseFloat(s.slice(tok[2], tok[3])) : NaN;
-        const z = k > 2 ? parseFloat(s.slice(tok[4], tok[5])) : NaN;
-        if (!crd(north) || !crd(east)) continue;
-        // 【変更 0.506】単一引用符の属性と、uuid="…" のように id で終わる別の属性を見分ける
-        // 【変更 0.897】属性が無いときは番号の文字を作らない (id は必ず t.n + 1 なので、表を作るかの判定も要らない)
-        const im = attr1 > attr0 ? /(?:^|\s)id\s*=\s*(?:"([^"]*)"|'([^']*)')/.exec(s.slice(attr0, attr1)) : null;
-        const id = im ? unent(im[1] ?? im[2]) : '';
-        if (!t.ids && im && id !== String(t.n + 1)) {          // 番号が 1, 2, 3 … と並ばないときは、番号の表を作る
-          t.ids = new Map();
-          for (let i = 1; i <= t.n; i++) t.ids.set(String(i), i - 1);
-        }
-        if (t.ids) t.ids.set(im ? id : String(t.n + 1), t.n);
-        t.pts.push(east); t.pts.push(north); t.pts.push(crd(z) ? z : NaN);   // 【変更 0.506】高さの無い点は NaN (toGl で最低の高さにする)
-        t.n++;
-        box = grow(box, east, north);
-        if (crd(z)) { if (z < zmin) zmin = z; if (z > zmax) zmax = z; }
-      }
+      const added = k.lx_points(putPart(k, noComment(part0)));
+      if (added) t.pts.pushAll(new Float64Array(k.memory.buffer, k.lx_out_p() >>> 0, added * 3));
+      t.n = k.lx_n();
     };
     const takeFaces = (t: RawTin, part0: string) => {
-      const s = noComment(part0);
-      // 【変更 0.897】要素は nextElem で探し、語は配列にせず位置から読む (値は正規表現・split・parseInt のときと同じ)
-      for (let at = nextElem(s, 0, 70); at >= 0; at = nextElem(s, at, 70)) {
-        if (elm[1] > elm[0] && /\bi\s*=\s*["']1["']/.test(s.slice(elm[0], elm[1]))) continue;     // 見えない三角形
-        if (words(s, 3, elm[2], elm[3]) < 3) continue;
-        let i0: number, i1: number, i2: number;
-        if (t.ids) { i0 = t.ids.get(unent(s.slice(tok[0], tok[1]))) ?? -1; i1 = t.ids.get(unent(s.slice(tok[2], tok[3]))) ?? -1; i2 = t.ids.get(unent(s.slice(tok[4], tok[5]))) ?? -1; }
-        else { i0 = wordInt(s, tok[0], tok[1]) - 1; i1 = wordInt(s, tok[2], tok[3]) - 1; i2 = wordInt(s, tok[4], tok[5]) - 1; }
-        if (!(i0 >= 0 && i0 < t.n && i1 >= 0 && i1 < t.n && i2 >= 0 && i2 < t.n)) { t.skipped++; continue; }
-        t.faces.push(i0); t.faces.push(i1); t.faces.push(i2);
-      }
+      const added = k.lx_faces(putPart(k, noComment(part0)));
+      if (added) t.faces.pushAll(new Uint32Array(k.memory.buffer, k.lx_out_f() >>> 0, added * 3));
+      t.skipped = k.lx_skipped();
     };
     // 【追加 0.857】面以外の部分 (rest) の長さの上限。0.802 までは上限が無く、面以外が大半のファイル (座標点が数百万点、横断が数万断面、
     // 接頭辞つきの Pnts で面として見つからないもの) では、ファイルとほぼ同じ長さの文字列をそのまま DOMParser に渡してタブが落ちた。
@@ -832,6 +756,9 @@ const Large = {
     run();
     addRest(buf);
     if (over) return { over };
+    // 【変更 0.9451】範囲と高さの最小・最大は部品が数えたもの (0.8521 までは点ごとに grow)
+    box = k.lx_range(6) ? { x0: k.lx_range(0), y0: k.lx_range(1), x1: k.lx_range(2), y1: k.lx_range(3) } : null;
+    zmin = k.lx_range(4); zmax = k.lx_range(5);
     // 【修正 0.506】高さの無い面 (2 次元の TIN) では zmin が Infinity のままで、頂点の高さも色も無限大になり何も描けなかった
     if (!Number.isFinite(zmin)) { zmin = 0; zmax = 0; }
     return { rest, tins, box, zmin, zmax };
