@@ -108,7 +108,7 @@ const ALLOW: [string, string | null, string][] = [
   ['app/shell/preview-strategies.ts', '(px / 1e8)', '文言の単位 (億画素。0.688)'],
   ['app/shell/preview-strategies.ts', '(limit / 1e8)', '文言の単位 (億画素。0.688)'],
   ['app/formats/image/jpx.ts', 'JPX_PIXELS / 1e8', '文言の単位 (億画素。0.688 で百万画素から)'],
-  ['mesh/common.ts', 'const q = 1e6 / size', '頂点を重ねる格子の細かさ (大きさの 100 万分の 1。上限ではない。0.1168)'],
+  // 【削除 0.9791】mesh/common.ts の const q = 1e6 / size (頂点を重ねる格子の細かさ) は featureEdges ごと rust/kernels の mesh.rs に移した
   ['cad-engine/jww.ts', 'v.scale < 1e6', '保存時の表示・マークジャンプの倍率と座標の値の確かめ (0.1233)'],
   ['app/formats/cad/cad-renderer.ts', 'total / pitch > 20000', 'ランダム線を波にする点の数の目安 (超えたら直線のまま描く。読み込みの上限ではない。0.1233)'],
   ['office-core/odt.ts', 'n < 1e8', '漢数字の番号を万の位取りで書く範囲 (億の手前まで。読み込みの上限ではない。0.3383)'],
