@@ -293,6 +293,15 @@ export interface KernelsExports {
   grid_mesh_idx(): number;
   grid_mesh_free(): void;
   grid_ramp(t: number): void;
+  // 【追加 0.9741】DM の読み (dm.rs)・SIMA の読み (sima.rs)
+  dm_read(data: number, len: number, mode: number, limit: number): number;
+  dm_looks(data: number, len: number): number;
+  dmi_zone(data: number, len: number): number;
+  dm_code_name(code: number): void;
+  sima_read(data: number, len: number, mode: number, limit: number): number;
+  sima_decode(data: number, len: number): number;
+  sima_looks(data: number, len: number): number;
+  sima_has_points(data: number, len: number): number;
 }
 
 let mod: WebAssembly.Module | null = null;
@@ -320,6 +329,7 @@ export function setNameHook(f: ((ptr: number, len: number) => number) | null): v
  *   js_text_decode(p, n): p から n バイトを decodeShortText (読めなければ Shift_JIS) で読み、UTF-16 の符号の数を返す。
  * 【変更 0.9411】平面直角座標の変換 (plane.rs) も、前の TypeScript と同じ値にするため sinh・cosh・asin・atan・atanh・pow (** と同じ) を JS のものを使う
  *   js_text_take(dst): 直前に読んだ文字の符号を dst に写す。js_hypot は Math.hypot (W2D の文字の高さ)
+ * 【追加 0.9741】DM・SIMA の読み取り (dm.rs・sima.rs) も Math.hypot と Math.atan2 を使う
  */
 function kernelsImports(): { imports: WebAssembly.Imports; bind: (k: KernelsExports) => void } {
   let k: KernelsExports | null = null;
