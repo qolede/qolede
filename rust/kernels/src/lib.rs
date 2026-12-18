@@ -70,6 +70,7 @@ mod vsd;    // 【追加 0.9823】Visio (.vsd) の縮めたストリームをほ
 mod mdb;    // 【追加 0.9824】Access のデータベースのページ・行・長い値 (mdb-reader の読み方を写した)
 mod mpp;    // 【追加 0.9825】MS Project の計画 (.mpp) の作業・リソース・割り当て・関係 (mppwriter の読み方を写した)
 mod doc;    // 【追加 0.9826】Word 97-2003・6.0/95 の本文の並び (ピース表) と書式の表 (FKP)
+mod xls_book;   // 【追加 0.9827】Excel 97-2003・5.0/95 のブックの全体部 (書体・書式・共有文字列・シートの一覧)
 
 pub(crate) static mut RESULT: Vec<u8> = Vec::new();   // 計算の結果を JS に渡す置き場。result_ptr・result_len で読み、result_clear で放す (呼ぶのは 1 つずつなので 1 つで足りる)
 pub(crate) static mut CONSUMED: usize = 0;   // 展開で使った入力のバイト数 (inflate_raw などが置き、consumed() で読む)
