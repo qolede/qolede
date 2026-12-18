@@ -520,6 +520,11 @@ export function textTable(text: string, opts?: { delimiter?: string | null; name
     showGrid: true, showZeros: true, defRowHt: null, defColW: null, baseColW: 8, zeroHeight: false
   };
   const NUM = /^\s*[-+]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?:[eE][-+]?\d+)?%?\s*$/;
+  // 【変更 0.8671】数の形の正規表現は、最初の字が数字・符号・空白 (正規表現の \s) のときだけ試す (ほかの字で始まる欄は数でない)。
+  //   欄の中の改行は「"」で囲んだ欄にしか無いので、文書に「"」が 1 つも無ければ調べない。30 万行の CSV で欄ごとに 2 回の正規表現だった
+  const maybeNum = (c: number) => (c >= 48 && c <= 57) || c === 43 || c === 45 || c <= 32 || c === 0xA0 || c === 0x1680 || (c >= 0x2000 && c <= 0x200A) ||
+    c === 0x2028 || c === 0x2029 || c === 0x202F || c === 0x205F || c === 0x3000 || c === 0xFEFF;
+  const quoted = text.indexOf('"') >= 0;
   const widths: number[] = [];
   rows.forEach((r, ri) => {
     const cells = new Map<number, XlCell>();
@@ -528,8 +533,8 @@ export function textTable(text: string, opts?: { delimiter?: string | null; name
       let v = r[ci];
       if (v === '') continue;
       // 欄の中の改行は、折り返し・上揃えにして、行をその行数分の高さにする
-      let s = NUM.test(v) ? 1 : 0;
-      if (/[\r\n]/.test(v)) {
+      let s = maybeNum(v.charCodeAt(0)) && NUM.test(v) ? 1 : 0;
+      if (quoted && /[\r\n]/.test(v)) {
         v = v.replace(/\r\n?/g, '\n');
         // 【変更 0.781】行の高さは 200 行ぶんまで取る。0.760 までは 10 行で止め、30 行の欄の後ろが隠れた (0.680 のレビューの CSV の複数行のセル)
         lines = Math.max(lines, Math.min(200, v.split('\n').length));

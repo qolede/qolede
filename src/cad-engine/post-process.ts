@@ -443,7 +443,9 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
     const resolveByBlock = (p: EntityProperties) => {
       if (!p) return p;
       const cBy = !!(p.color?.isByBlock && p.color.isByBlock());
-      const ltBy = String(p.lineTypeName || '').toUpperCase() === 'BYBLOCK';
+      // 【変更 0.8671】線種の名前は 7 字のときだけ大文字にして比べる (図形ごとに大文字の文字を作らない)
+      const ltn = p.lineTypeName;
+      const ltBy = !!ltn && ltn.length === 7 && String(ltn).toUpperCase() === 'BYBLOCK';
       const lwBy = p.lineWeightMm === EntityProperties.LW_BY_BLOCK;
       const l0 = p.layerName === '0' && !!ip && !!ip.layerName && ip.layerName !== '0';
       const aBy = p.alpha === -1;   // 【追加 0.1182】透明度の ByBlock
@@ -465,7 +467,12 @@ export class DocumentPostProcessor { // mathacad/reader/DocumentPostProcessor.ja
     const isxU = insert.xScale(), isyU = insert.yScale();
     const nonUni = Math.abs(Math.abs(isxU) - Math.abs(isyU)) > 1e-9 * Math.max(Math.abs(isxU), Math.abs(isyU));
     const LA = cos * isxU, LB = -sin * isyU, LC = sin * isxU, LD = cos * isyU;
-        const tp = (pt: Point2D) => CadDocument.transformPt(pt, block.basePoint().x, block.basePoint().y, insert.xScale(), insert.yScale(), cos, sin, insert.position().x, insert.position().y);
+    // 【変更 0.8671】基点・倍率・挿入点は置き方ごとに 1 度だけ読む (0.8661 までは点ごとに読み直した)。式は CadDocument.transformPt と同じ
+    const bpx = block.basePoint().x, bpy = block.basePoint().y, tsx = insert.xScale(), tsy = insert.yScale(), ipx = insert.position().x, ipy = insert.position().y;
+    const tp = (pt: Point2D) => {
+      const dx = (pt.x - bpx) * tsx, dy = (pt.y - bpy) * tsy;
+      return new Point2D(dx * cos - dy * sin + ipx, dx * sin + dy * cos + ipy);
+    };
     // 【変更 0.706】図形 1 つを置く先へ変える (0.701 まではループの中にあった。入れ子の展開の後にも使う)
     const emit = (e: CadEntity) => {
         // 【追加 0.4681】図形でないもの (用紙のブロックに入っている CadViewport など) は写さない。壊れた DWG でモデルからそのブロックを
