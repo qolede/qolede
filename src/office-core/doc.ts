@@ -668,7 +668,7 @@ export function readDoc(cfb0: Cfb, password?: string): DocModel {   // 【変更
         // 行の終わり: 行の書式 (列の幅・結合・罫線) を読む
         // 【修正 0.900】文書全体で作る行の書式のセルの数に上限を置く。0.887 までは、段落の書式 1 つが本文の全部を覆う文書で、
         // 行の終わりの印 1 バイトごとに 200 セルの行を作り、37 KB で 750 MB 使った (0.877 のレビュー R5)
-        const tap = readTap(P, wd, dv, w6);
+        const tap = readDocTap(P, wd, w6);
         tapCells += tap.cells ? tap.cells.length : 0;
         if (tapCells > DOC_TABLE_CELLS) throw new OfficeError(TABLE_CELLS_MSG);
         blocks.push({ row: true, cells: rowCells, tap });
@@ -895,78 +895,56 @@ export function eqItems(instr: string, R: DocChp): DocItem[] | null {
 
 const NO_BRC: DocBrc = { w: 0, type: 0, ico: 0 };   // 【追加 0.3526】罫線なし
 
-// 【追加 0.3522】Word 6.0 / 95 の罫線 (BRC 2 バイト): 太さ 3 ビット (0.75 pt 単位。6・7 は破線・点線の太さ 1)、種類 2 ビット、
-// 影 1 ビット、色 5 ビット、間隔 5 ビット。Word 97 の形 (太さ 1/8 pt・種類・色) に直す (LibreOffice の WW8_BRC(WW8_BRCVer6) と同じ)
-export function brcWord6(v: number): DocBrc {
-  let w = v & 7, type = (v >> 3) & 3;
-  if (w > 5) { type = w; w = 1; }
-  return { w: w * 6, type, ico: (v >> 6) & 0x1F };
-}
-
 // 表の行の書式 (sprmTDefTable): 列の境目・結合・罫線・塗り
 // 【変更 0.3522】Word 6.0 / 95 (sprm 190) も読む。セルの書式 (TC) は 10 バイト (印 2 + 罫線 2 バイト × 4) で、Word 97 の 20 バイトと違う。
 // 0.3521 までは Word 6.0 / 95 の行の書式を読まず、どの表も列を同じ幅にしていた
-function readTap(P: DocPap, wd: Uint8Array, dv: DataView, w6 = false): DocTap {
+// 【変更 0.9829】読むのは rust/kernels/src/doc_sprm.rs の doc_tap (列の境目・セルの印と罫線・塗り・表全体とセルの範囲の罫線を当てる所まで。
+// Word 6.0 / 95 の罫線 (brcWord6) も)。ここは返った数から物を組むだけ (色の番号の表・RGB の文字)。0.9828 までは tests/unit/ref/doc-ts.ts
+export function readDocTap(P: DocPap, wd: Uint8Array, w6 = false): DocTap {
   if (!P.tdef) return { rowH: P.rowH || 0 };
-  const [s] = P.tdef;
-  const n = wd[s];
-  const x: number[] = [];
-  for (let i = 0; i <= n; i++) x.push(dv.getInt16(s + 1 + i * 2, true));
-  const cells: DocTapCell[] = [];
-  const tcBase = s + 1 + (n + 1) * 2;
-  const brc80 = (o: number): DocBrc => ({ w: wd[o], type: wd[o + 1], ico: wd[o + 2] });
-  const brc6 = (o: number): DocBrc => brcWord6(dv.getUint16(o, true));
-  const tcSize = w6 ? 10 : 20;
-  for (let i = 0; i < n; i++) {
-    const o = tcBase + i * tcSize;
-    const ok = o + tcSize <= P.tdef[1];
-    const f = ok ? dv.getUint16(o, true) : 0;
-    cells.push(w6 ? {
-      w: x[i + 1] - x[i], merged: !!(f & 2), first: !!(f & 1), vmerge: false, vrestart: false, valign: 0, vertical: false,
-      brc: ok ? { t: brc6(o + 2), l: brc6(o + 4), b: brc6(o + 6), r: brc6(o + 8) } : null
-    } : {
-      w: x[i + 1] - x[i], merged: !!(f & 2), first: !!(f & 1), vmerge: !!(f & 0x20), vrestart: !!(f & 0x40),
-      valign: (f >> 7) & 3, vertical: !!(f & 4),
-      brc: ok ? { t: brc80(o + 4), l: brc80(o + 8), b: brc80(o + 12), r: brc80(o + 16) } : null
-    });
-  }
-  // 塗り (Shd: 前景 4 + 背景 4 + 模様 2 バイト)
-  if (P.shd) {
-    const [a, b] = P.shd;
-    for (let i = 0, o = a; o + 10 <= b && i < cells.length; i++, o += 10) {
-      if (wd[o + 7] !== 0xFF && !(wd[o + 4] === 0 && wd[o + 5] === 0 && wd[o + 6] === 0 && wd[o + 7] === 0 && dv.getUint16(o + 8, true) === 0)) {
-        cells[i].shd = toHex(wd[o + 4], wd[o + 5], wd[o + 6]);
-      }
-    }
-  } else if (P.shd80) {
-    const [a, b] = P.shd80;
-    for (let i = 0, o = a; o + 2 <= b && i < cells.length; i++, o += 2) {
-      const v = dv.getUint16(o, true);
-      const back = DOC_ICO[(v >> 5) & 0x1F];
-      if (back && ((v >> 10) & 0x3F)) cells[i].shd = back;
-    }
-  }
-  // 【追加 0.3526】表全体の罫線 (Brc 8 バイト × 6 か Brc80 4 バイト × 6: 上・左・下・右・内の横・内の縦)
-  const brc8 = (o: number): DocBrc => ({ w: wd[o + 4], type: wd[o + 5], ico: 0, color: wd[o + 3] === 0xFF ? null : toHex(wd[o], wd[o + 1], wd[o + 2]) });
-  let tb: DocTap['tb'] = null;
-  const six = (r: number[] | undefined, size: number, f: (o: number) => DocBrc) => {
-    if (!r || r[1] - r[0] < size * 6) return null;
-    const b = [0, 1, 2, 3, 4, 5].map(i => f(r[0] + i * size));
-    return { t: b[0], l: b[1], b: b[2], r: b[3], h: b[4], v: b[5] };
+  const r = (x: number[] | undefined) => x ? [x[0], x[1]] : [NaN, NaN];
+  const sets = P.tsetbrc || [];
+  const prm = [0, w6 ? 1 : 0, ...r(P.tdef), ...r(P.shd), ...r(P.shd80), ...r(P.tbrc), ...r(P.tbrc80), sets.length, ...sets.flatMap(t => [t[0], t[1], t[2]])];
+  // 部品へ写すのは、範囲のすべてと列の境目の表 (最大 1 + 256 × 2 バイト) を含む所だけ
+  let lo = Infinity, hi = P.tdef[0] + 513;
+  for (let k = 2; k < 12; k += 2) if (!Number.isNaN(prm[k])) { lo = Math.min(lo, prm[k]); hi = Math.max(hi, prm[k + 1]); }
+  for (const t of sets) { lo = Math.min(lo, t[0]); hi = Math.max(hi, t[1]); }
+  lo = Math.max(0, Math.min(wd.length, lo)); hi = Math.max(lo, Math.min(wd.length, hi));
+  prm[0] = lo;
+  const v = withKernels((k, put) => {
+    const pp = put(new Uint8Array(Float64Array.from(prm).buffer)), dp = put(wd.subarray(lo, hi));
+    if (k.doc_tap(pp.ptr, prm.length, dp.ptr, dp.len) !== 0) throw new RangeError('Word 文書の表の行の書式がファイルの外を指しています');
+    const out = new Float64Array(k.memory.buffer, k.f64_ptr() >>> 0, k.f64_len() >>> 0).slice();
+    k.f64_free();
+    return out;
+  });
+  const hex = (c: number) => toHex(c & 0xFF, (c >> 8) & 0xFF, (c >> 16) & 0xFF);
+  // 罫線 5 個 (0 無い・1 色の欄なし・2 色は自動・3 色あり, 太さ, 種類, 色の番号, RGB)
+  const brc = (i: number): DocBrc | null => {
+    const kind = v[i];
+    if (kind === 0) return null;
+    if (kind === 1) return { w: v[i + 1], type: v[i + 2], ico: v[i + 3] };
+    return { w: v[i + 1], type: v[i + 2], ico: 0, color: kind === 2 ? null : hex(v[i + 4]) };
   };
-  tb = six(P.tbrc, 8, brc8) || six(P.tbrc80, 4, brc80);
-  // セルの範囲の罫線 (始めのセル・終わりのセル (含まない)・当てる辺の印 (上 1・左 2・下 4・右 8)・罫線)
-  for (const [a, e, size] of P.tsetbrc || []) {
-    if (e - a < 3 + size) continue;
-    const first = wd[a], lim = Math.min(wd[a + 1], cells.length), bits = wd[a + 2];
-    const b = size === 8 ? brc8(a + 3) : brc80(a + 3);
-    for (let i = first; i < lim; i++) {
-      const c = cells[i];
-      const cur = c.brc || { t: null, l: null, b: null, r: null };
-      c.brc = { t: bits & 1 ? b : cur.t, l: bits & 2 ? b : cur.l, b: bits & 4 ? b : cur.b, r: bits & 8 ? b : cur.r } as DocTapCell['brc'];
-    }
+  const nCells = v[1];
+  let i = 3;
+  const six = [0, 1, 2, 3, 4, 5].map(q => brc(i + q * 5));
+  const tb: DocTap['tb'] = v[2] ? { t: six[0], l: six[1], b: six[2], r: six[3], h: six[4], v: six[5] } : null;
+  i += 30;
+  const cells: DocTapCell[] = [];
+  for (let c = 0; c < nCells; c++, i += 30) {
+    const cell: DocTapCell = w6 ? {
+      w: v[i], merged: !!v[i + 1], first: !!v[i + 2], vmerge: false, vrestart: false, valign: 0, vertical: false,
+      brc: v[i + 7] ? { t: brc(i + 8), l: brc(i + 13), b: brc(i + 18), r: brc(i + 23) } as DocTapCell['brc'] : null
+    } : {
+      w: v[i], merged: !!v[i + 1], first: !!v[i + 2], vmerge: !!v[i + 3], vrestart: !!v[i + 4], valign: v[i + 5], vertical: !!v[i + 6],
+      brc: v[i + 7] ? { t: brc(i + 8), l: brc(i + 13), b: brc(i + 18), r: brc(i + 23) } as DocTapCell['brc'] : null
+    };
+    if (v[i + 28] === 1) cell.shd = hex(v[i + 29]);
+    else if (v[i + 28] === 2) cell.shd = DOC_ICO[v[i + 29]]!;
+    cells.push(cell);
   }
-  return { left: x[0], cells, rowH: P.rowH || 0, tb, jc: P.tjc };
+  return { left: Number.isNaN(v[0]) ? undefined : v[0], cells, rowH: P.rowH || 0, tb, jc: P.tjc };
 }
 
 // 【追加 0.860】図の位置 → 取り出した結果 (表示 1 回ぶんの URL の入れ物ごと。入れ物が捨てられれば一緒に消える)
