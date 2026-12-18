@@ -21,7 +21,7 @@ function make(name: string, args: string[]) {
 
 describe('ハフマン表', () => {
   test('標準の表は 4 つで、AC の値は 162 個ずつ', () => {
-    const t = STD_DHT_FOR_TEST;
+    const t = STD_DHT_FOR_TEST();
     expect([t[0], t[1]]).toEqual([0xFF, 0xC4]);
     expect((t[2] << 8) | t[3]).toBe(t.length - 2);
     let p = 4; const counts: number[] = [];
@@ -31,9 +31,9 @@ describe('ハフマン表', () => {
   test('表の無い JPEG には SOS の前に足し、ある JPEG はそのまま', () => {
     const noDht = new Uint8Array([0xFF, 0xD8, 0xFF, 0xDB, 0, 4, 1, 2, 0xFF, 0xDA, 0, 2, 9, 0xFF, 0xD9]);
     const w = withHuffman(noDht);
-    expect(w.length).toBe(noDht.length + STD_DHT_FOR_TEST.length);
+    expect(w.length).toBe(noDht.length + STD_DHT_FOR_TEST().length);
     expect([w[8], w[9]]).toEqual([0xFF, 0xC4]);
-    expect([w[8 + STD_DHT_FOR_TEST.length], w[9 + STD_DHT_FOR_TEST.length]]).toEqual([0xFF, 0xDA]);
+    expect([w[8 + STD_DHT_FOR_TEST().length], w[9 + STD_DHT_FOR_TEST().length]]).toEqual([0xFF, 0xDA]);
     const has = new Uint8Array([0xFF, 0xD8, 0xFF, 0xC4, 0, 2, 0xFF, 0xDA, 0, 2, 0xFF, 0xD9]);
     expect(withHuffman(has)).toBe(has);
   });

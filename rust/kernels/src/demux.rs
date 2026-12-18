@@ -86,11 +86,11 @@ fn ts_pmt_pid(b: &[u8], k: usize, end: usize) -> i32 {
     -1
 }
 /// PMT の中身から映像と音の PID と音の種類 (映像の PID, 音の PID, 音の種類)。読めなければ None
-fn ts_pmt_streams(b: &[u8], k: usize, end: usize) -> Option<(i32, i32, i32)> {
+fn ts_pmt_streams(b: &[u8], k: usize, end: usize) -> Option<(i32, i32, i32, i32)> {
     let s = k + 1 + b[k] as usize;
     if s + 12 > end || b[s] != 0x02 { return None; }
     let sec_end = end.min(s + 3 + ((((b[s + 1] & 0x0F) as usize) << 8) | b[s + 2] as usize) - 4);
-    let (mut vpid, mut apid, mut akind) = (-1i32, -1i32, 0i32);
+    let (mut vpid, mut vtype, mut apid, mut akind) = (-1i32, 0i32, -1i32, 0i32);
     let mut j = s + 12 + ((((b[s + 10] & 0x0F) as usize) << 8) | b[s + 11] as usize);
     while j + 5 <= sec_end {
         let ty = b[j];
@@ -104,12 +104,12 @@ fn ts_pmt_streams(b: &[u8], k: usize, end: usize) -> Option<(i32, i32, i32)> {
             d += 2 + b[d + 1] as usize;
         }
         let is_video = matches!(ty, 0x01 | 0x02 | 0x1B | 0x24 | 0x10 | 0xEA);
-        if is_video && vpid < 0 { vpid = pid; }
+        if is_video && vpid < 0 { vpid = pid; vtype = ty as i32; }
         let ak = if ty == 0x03 || ty == 0x04 { K_MPA } else if ty == 0x81 || (ty == 0x06 && has_ac3) { K_AC3 } else if ty == 0x0F { K_AAC } else { 0 };
         if ak != 0 && apid < 0 { apid = pid; akind = ak; }
         j += 5 + es_len;
     }
-    Some((vpid, apid, akind))
+    Some((vpid, apid, akind, vtype))
 }
 
 impl Demux<'_> {
@@ -141,7 +141,7 @@ impl Demux<'_> {
             }
             if pid == self.st[S_PMT_PID] {
                 if start && self.st[S_TS_VIDEO] < 0 && self.st[S_TS_AUDIO] < 0 {
-                    if let Some((v, a, ak)) = ts_pmt_streams(b, k, end) {
+                    if let Some((v, a, ak, _)) = ts_pmt_streams(b, k, end) {
                         self.st[S_TS_VIDEO] = v;
                         self.st[S_TS_AUDIO] = a;
                         self.st[S_AUDIO_KIND] = ak;
@@ -358,4 +358,81 @@ pub unsafe extern "C" fn lpcm_f32(data: *const u8, len: usize, bits: u32, channe
         }
     }
     crate::set_result(out);
+}
+
+// ---- 【追加 0.9751】形の見分け (0.9741 までの src/app/formats/media/mpeg-kind.ts を写した。前の版は tests/unit/ref/mpeg-kind-ts.ts) ----
+
+/// 頭の部分から映像の種類を見分ける。系列の見出し (00 00 01 B3) の後ろ、次の開始符号が系列の拡張 (00 00 01 B5 で、続く 4 ビットが 1) なら
+/// MPEG-2 (2)、そうでなければ MPEG-1 (1)。見出しが見つからない・読んだ頭が見出しの途中で切れていて次の開始符号まで見えないときは 0
+#[no_mangle]
+pub unsafe extern "C" fn mpeg_video_kind(data: *const u8, len: usize) -> u32 {
+    let h = bytes(data, len);
+    let n = h.len();
+    let mut i = 0usize;
+    while i + 12 < n {
+        if !(h[i] == 0 && h[i + 1] == 0 && h[i + 2] == 1 && h[i + 3] == 0xB3) { i += 1; continue; }
+        let lim = n.min(i + 12 + 160);
+        let mut j = i + 12;
+        while j + 4 < lim {
+            if h[j] == 0 && h[j + 1] == 0 && h[j + 2] == 1 { return if h[j + 3] == 0xB5 && (h[j + 4] >> 4) == 1 { 2 } else { 1 }; }
+            j += 1;
+        }
+        return if i + 12 + 160 <= n { 1 } else { 0 };
+    }
+    0
+}
+
+/// MPEG-TS の区切りの長さ (188 か 192)。頭から 3 つ続けて同期のバイト 0x47 が並ばなければ 0
+fn packet_size(h: &[u8]) -> usize {
+    for (size, off) in [(188usize, 0usize), (192, 4)] {
+        if h.len() >= off + size * 2 + 1 && h[off] == 0x47 && h[off + size] == 0x47 && h[off + size * 2] == 0x47 { return size; }
+    }
+    0
+}
+#[no_mangle]
+pub unsafe extern "C" fn ts_packet_size(data: *const u8, len: usize) -> u32 { packet_size(bytes(data, len)) as u32 }
+
+/// 頭の部分から MPEG-TS の映像と音を読む (PAT と PMT が頭の部分にあるときだけ)。読めたら 1 で、f64 の置き場に
+/// [映像の PID, 映像の種類, 音の PID, 音の種類 (0 なし、1 mpa、2 ac3、4 aac)]。TS でない・読めなければ 0
+#[no_mangle]
+pub unsafe extern "C" fn ts_probe(data: *const u8, len: usize) -> u32 {
+    let h = bytes(data, len);
+    let size = packet_size(h);
+    if size == 0 { return 0; }
+    let mut pmt = -1i32;
+    let mut i = size - 188;
+    while i + 188 <= h.len() {
+        let p = i;
+        i += size;
+        if h[p] != 0x47 || h[p + 1] & 0x40 == 0 { continue; }
+        let pid = (((h[p + 1] & 0x1F) as i32) << 8) | h[p + 2] as i32;
+        let Some(k) = ts_payload(h, p) else { continue };
+        if pid == 0 && pmt < 0 { pmt = ts_pmt_pid(h, k, p + 188); }
+        else if pid == pmt && pmt > 0 {
+            if let Some((v, a, ak, vt)) = ts_pmt_streams(h, k, p + 188) {
+                let out = &mut *std::ptr::addr_of_mut!(OUT_F64);
+                out.clear();
+                out.extend_from_slice(&[v as f64, vt as f64, a as f64, ak as f64]);
+                return 1;
+            }
+        }
+    }
+    0
+}
+
+/// 頭が切れたプログラムストリームの最初の包みの位置。頭から limit バイトの中に MPEG-2 の包みの見出し (00 00 01 BA、続くバイトの上 2 ビットが 01)
+/// があり、その包みの後ろにもう 1 つ包みか PES が続くときだけ。無ければ -1
+#[no_mangle]
+pub unsafe extern "C" fn mpeg_ps_start(data: *const u8, len: usize, limit: f64) -> i32 {
+    let h = bytes(data, len);
+    let n = if (h.len() as f64) < limit { h.len() } else { limit.max(0.0).ceil() as usize };
+    let mut i = 0usize;
+    while i + 24 < n {
+        if h[i] == 0 && h[i + 1] == 0 && h[i + 2] == 1 && h[i + 3] == 0xBA && (h[i + 4] >> 6) == 1 {
+            let j = i + 14 + (h[i + 13] & 7) as usize;
+            if j + 4 <= h.len() && h[j] == 0 && h[j + 1] == 0 && h[j + 2] == 1 && h[j + 3] >= 0xBA { return i as i32; }
+        }
+        i += 1;
+    }
+    -1
 }
