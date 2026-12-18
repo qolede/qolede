@@ -19,7 +19,7 @@ import { ODT_BLOCKS, ODT_DEPTH, ODT_ROW_REPEAT, ODT_SPAN, ODT_TABLE_CELLS, ODT_T
 import { ignored } from '../common/ignore';
 import { base64ToBytes } from '../common/base64';   // 【追加 0.1821】
 import { OfficeError, cleanFont, hex6, makeMedia, mediaFromBytes, ooxmlNum, parseXml } from './prelude';
-import { attrsOf, odfKindOfMime, odfUnsupported, readOdfMeta } from './ods';
+import { odfKindOfMime, odfUnsupported, readOdfMeta } from './ods';
 import { odfLocalName, odfAttr, odfDescendants, odfLenPx, odfChild, odfChildren, odfPath } from './odf-xml';   // 【変更 0.1012】0.1011 までは ods が中継して出していた
 import { embeddedImage } from './odf-math';   // 【変更 0.855】グラフと数式
 import type { OfficeMedia, OfficeMediaRef, OfficeUrls, OfficeZip } from './prelude';
@@ -799,4 +799,18 @@ export async function readFlatOdt(text: string, urls: OfficeUrls, notes?: string
   if (kind && kind !== 'odt' && kind !== 'odm') throw new OfficeError(odfUnsupported(kind));   // 【変更 0.856】マスター文書も
   const m = await readOdt({ content: doc, styles: doc, media: null, urls });
   return Object.assign(m, { info: readOdfMeta(doc) });
+}
+
+// 【変更 0.9841】ods.ts から移した (ODS の書式の重ね合わせは rust/kernels/src/ods.rs に移り、使うのは odt だけになった)
+// 要素の属性を、名前空間を外した名前 → 値で into に重ねる
+function attrsOf(el: Element | null, into: Record<string, string>) {
+  if (!el || !el.attributes) return;
+  for (let i = 0; i < el.attributes.length; i++) {
+    let n = el.attributes[i].localName || el.attributes[i].name;
+    const k = n.indexOf(':');
+    if (k >= 0) n = n.slice(k + 1);
+    // 4 辺まとめての罫線 (fo:border) は、親の書式の辺ごとの罫線を上書きする
+    if (n === 'border') for (const side of ['border-left', 'border-right', 'border-top', 'border-bottom']) delete into[side];
+    into[n] = el.attributes[i].value;
+  }
 }

@@ -3,7 +3,8 @@
 // 表示形式の XML は LibreOffice 24.2 が書いたもの、期待の値は LibreOffice 24.2 が出したもの (CSV に書き出して確かめた)
 import { describe, expect, it } from 'vitest';
 import { NumFmt } from '../../src/office-core/numfmt';
-import { odfFormatCode, readFlatOds } from '../../src/office-core/ods';
+import { readFlatOds } from '../../src/office-core/ods';
+import { odfFormatCode } from './ods-fmt-live';   // 【変更 0.9841】書式記号は rust/kernels で作る
 import { readFlatOdt } from '../../src/office-core/odt';
 
 const NS = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" ' +

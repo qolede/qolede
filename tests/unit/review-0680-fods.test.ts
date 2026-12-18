@@ -3,7 +3,8 @@
 // 入力はレビューの台本 (reports/review-0680-fods-*-check.cjs など) と同じ形の、平らな FODS
 import { describe, expect, test } from 'vitest';
 import { OfficeCore } from '../../src/office-core/index';
-import { odfDateSerial, odfFormatCode, odfFormulaText } from '../../src/office-core/ods';
+import { odfDateSerial, odfFormulaText } from './ref/ods-ts';   // 【変更 0.9841】ods.ts から rust/kernels に移した (凍結した TS と突き合わせる: wasm-kernels-9841)
+import { odfFormatCode } from './ods-fmt-live';
 import { NumFmt } from '../../src/office-core/numfmt';
 
 const NS = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" ' +

@@ -2,7 +2,8 @@
 // 【追加 0.769】未対策事項統合 (reports/コードレビュー結果_未対策事項統合_20261115.md) から採った指摘の直しを確かめる
 import { describe, expect, test } from 'vitest';
 import { NumFmt } from '../../src/office-core/numfmt';
-import { odfDateSerial, odfFormatCode, odfFormulaText } from '../../src/office-core/ods';
+import { odfDateSerial, odfFormulaText } from './ref/ods-ts';   // 【変更 0.9841】ods.ts から rust/kernels に移した (凍結した TS と突き合わせる: wasm-kernels-9841)
+import { odfFormatCode } from './ods-fmt-live';
 import { flatOdfKind } from '../../src/office-core/odt';
 import { oemText } from '../../src/office-core/rtf';
 import { parseDelimited } from '../../src/office-core/office-open';
