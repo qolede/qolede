@@ -91,6 +91,7 @@ if (!quick && built) {
   run('Office の数式・新しいグラフ (Edge)', node, ['tests/regress/ooxml-extras-smoke.mjs', html], (code, out) => ({ ok: code === 0 && /エラーなし/.test(out), show: tail(out, 4) }));   // 【追加 0.1106】
   run('EPUB の表示 (Edge)', node, ['tests/regress/epub-smoke.mjs', html], (code, out) => ({ ok: code === 0 && /すべて ok/.test(out), show: tail(out, 4) }));   // 【追加 0.9031】
   run('EPUB の XML を部品と DOMParser で (Edge)', node, ['tests/regress/epub-wasm-compare.mjs', '20000'], (code, out) => ({ ok: code === 0 && /すべて ok/.test(out), show: tail(out, 4) }));   // 【追加 0.9031】
+  run('標準PDFの「全体」と 1 ページ目の大きさ (Edge)', node, ['tests/regress/pdf-fit-smoke.mjs', html], (code, out) => ({ ok: code === 0 && /すべて ok/.test(out), show: tail(out, 4) }));   // 【追加 0.9332】
 }
 
 console.log('\n-- まとめ');

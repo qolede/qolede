@@ -5,6 +5,8 @@ import { describe, expect, it } from 'vitest';
 import * as ref from './ref/pdf-facts-scan-ts';
 import { readPdfFacts, scanPdfFacts, scanPdfFactsBytes } from '../../src/app/formats/pdf/pdf-facts-scan';
 import { PDF_FACTS_SCAN_BYTES } from '../../src/common/limits';
+import * as refPage from './ref/pdf-page-size-ts';   // 【追加 0.9332】
+import { PdfFacts } from '../../src/app/formats/pdf/pdf-facts';
 
 const latin1 = (u8: Uint8Array) => new TextDecoder('latin1').decode(u8);
 const bytesOf = (s: string) => Uint8Array.from(s, c => c.charCodeAt(0));
@@ -27,7 +29,13 @@ const PIECES = [
   '\xe9', '\xff', '\x80', '\x9f', '\x00', ...WS,
 ];
 let seed = 9331;
-const rnd = (n: number) => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed % n; };
+// mulberry32 (掛け算を 32 ビットで。浮動小数点の掛け算の線形合同法は下の桁が潰れて偏る)
+const rnd = (n: number) => {
+  seed = (seed + 0x6D2B79F5) | 0;
+  let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+  return (((t ^ (t >>> 14)) >>> 0) % n);
+};
 const randomText = (n: number) => {
   let s = '';
   for (let i = 0; i < n; i++) {
@@ -99,13 +107,69 @@ describe('部品 (pdf_facts) と前の TypeScript が同じ事実を拾う', () 
   });
 });
 
+// 【追加 0.9332】1 ページ目の大きさ (pdf_page_size) を前の PdfFacts.pageSizeOf と比べる
+const NUMS = ['0', '300', '600', '-0', '+320', '.5', '4.', '-.5', '1e3', '00012', '9'.repeat(400), '7.25', '+', '-', '.', '12a'];
+const pick = <T,>(a: T[]) => a[rnd(a.length)];
+const box = () => rnd(8) ? '[' + pick(WS) + [0, 1, 2, 3].map(() => pick(NUMS)).join(pick([' ', '\n', '\xa0', '  ', ''])) + pick(WS) + (rnd(10) ? ']' : '') : (1 + rnd(6)) + ' 0 R';
+const pageObj = () => {
+  const parts = ['<<'];
+  for (let k = rnd(7); k > 0; k--) parts.push(pick([
+    '/Type /Page', '/Type/Pages', '/Type /Catalog', '/Type /PageX', '/MediaBox ' + box(), '/MediaBoxX ' + box(), '/CropBox' + pick(WS) + box(), '/Rotate ' + pick(['90', '270', '-90', '450', '-0', '- 9', '0090', '180']),
+    '/Kids [' + (1 + rnd(6)) + ' 0 R ' + (1 + rnd(6)) + ' 0 R]', '/Kids [' + (1 + rnd(6)) + ' 0 R', '/Kids ' + (1 + rnd(6)) + ' 0 R', '/Pages ' + (1 + rnd(6)) + ' 0 R', '/Pages [' + (1 + rnd(6)) + ' 0 R',
+    '/Parent ' + (1 + rnd(6)) + ' 0 R', '/Root ' + (1 + rnd(6)) + ' 0 R', ' ' + pick(PIECES) + ' ']));
+  return parts.join(' ') + ' >>';
+};
+// 形の整った木 (目録 1・根 2・中の段 5・ページ 3 と 4) を作り、値を乱数で変え、切れ端を差し込む
+const treeDoc = () => {
+  const objs: Record<number, string> = {
+    1: '<< /Type /Catalog /Pages 2 0 R >>',
+    2: '<< /Type /Pages /Kids [' + pick(['5 0 R 4 0 R', '3 0 R 4 0 R', '4 0 R 3 0 R']) + '] /Count 2 ' + (rnd(2) ? '/MediaBox ' + box() : '') + (rnd(3) ? '' : ' /Rotate ' + pick(['90', '270', '-90'])) + ' >>',
+    5: '<< /Type /Pages /Parent 2 0 R /Kids [3 0 R] ' + (rnd(2) ? '/CropBox ' + box() : '') + ' >>',
+    3: '<< /Type /Page /Parent ' + pick(['2', '5']) + ' 0 R ' + (rnd(3) ? '/MediaBox ' + box() : '') + (rnd(3) ? '' : ' /CropBox ' + box()) + (rnd(3) ? '' : ' /Rotate ' + pick(['90', '270', '0', '-270'])) + ' >>',
+    4: '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 800 300] >>',
+    6: '[0 0 ' + pick(NUMS) + ' ' + pick(NUMS) + ']',
+  };
+  const order = [1, 2, 3, 4, 5, 6].sort(() => rnd(3) - 1).filter(() => rnd(12));
+  let s = '%PDF-1.7\n';
+  for (const n of order) s += n + ' 0 obj\n' + objs[n] + '\nendobj\n';
+  if (rnd(4)) s += 'trailer\n<< /Size 7 /Root 1 0 R >>\n%%EOF\n';
+  if (!rnd(4)) s += '2 0 obj\n<< /Type /Pages /Kids [4 0 R 3 0 R] >>\nendobj\n';   // 追記
+  // 切れ端を差し込む
+  for (let k = rnd(4); k > 0; k--) { const at = rnd(s.length); s = s.slice(0, at) + pick([...PIECES, ' 0 R', '/Kids [', ']', '[', '/MediaBox', '/Rotate 90', '/Parent 2 0 R']) + s.slice(at); }
+  return s;
+};
+const pageDoc = () => {
+  if (rnd(2)) return treeDoc();
+  let s = rnd(3) ? '%PDF-1.7\n' : '';
+  for (let n = rnd(9); n > 0; n--) {
+    const num = rnd(10) ? String(1 + rnd(6)) : pick(['01', '1 1', 'x1', '11']);
+    s += num + pick([' 0 obj', ' 0 obj\n', '\t0\xa0obj', ' 0 objx', ' 1 obj']) + '\n' + (rnd(6) ? pageObj() : '[' + [0, 1, 2, 3].map(() => pick(NUMS)).join(' ') + ']') + (rnd(8) ? '\nendobj\n' : '\n');
+  }
+  if (rnd(3)) s += 'trailer\n<< /Size 9 /Root ' + (1 + rnd(6)) + ' 0 R >>\n';
+  if (!rnd(5)) s += 'x'.repeat(rnd(70000));   // 65536 字・4096 字の切り詰め
+  return s;
+};
+describe('1 ページ目の大きさ (pdf_page_size) が前と同じ', () => {
+  it(`乱数のページの木 ${Math.floor(Number(process.env.QD_PDF_FACTS_N || 20000) / 2)} 個`, () => {
+    const N = Math.floor(Number(process.env.QD_PDF_FACTS_N || 20000) / 2);
+    let found = 0;
+    for (let t = 0; t < N; t++) {
+      const s = pageDoc();
+      const a = refPage.pageSizeOf(s);
+      if (a) found++;
+      expect(PdfFacts.pageSizeOf(s), JSON.stringify(s.length > 600 ? s.slice(0, 600) + '…' : s)).toEqual(a);
+    }
+    expect(found).toBeGreaterThan(N / 20);   // 大きさの分かるものも十分に混ざる
+  });
+});
+
 // 実物の PDF (QD_PDF_LIST = 1 行に 1 つのパスを書いたファイル)。無ければ飛ばす。そのままのものと、壊したもの (切れ端を差し込む・バイトを変える) を比べ、速さも測る
 const LIST = process.env.QD_PDF_LIST;
 describe.skipIf(!LIST)('実物の PDF', () => {
   it('前と同じ事実 (そのまま・壊したもの) と速さ', async () => {
     const fs = await import('node:fs');
     const files = fs.readFileSync(LIST!, 'utf8').split('\n').filter(Boolean);
-    let tOld = 0, tNew = 0, bytes = 0, found = 0;
+    let tOld = 0, tNew = 0, bytes = 0, found = 0, tPageOld = 0, tPageNew = 0, pageFound = 0;
     for (const f of files) {
       const u8 = new Uint8Array(fs.readFileSync(f));
       for (let v = 0; v < 6; v++) {
@@ -130,9 +194,20 @@ describe.skipIf(!LIST)('実物の PDF', () => {
         const b = scanPdfFactsBytes(x, true);
         const t2 = performance.now();
         expect(b, f + ' #' + v).toEqual(a);
+        // 【追加 0.9332】1 ページ目の大きさ (先頭 2 MB と末尾 1 MB を改行でつなぐ。前の firstPageSize と同じ)
+        const head = x.subarray(0, PdfFacts.PAGE_HEAD_BYTES), from = Math.max(PdfFacts.PAGE_HEAD_BYTES, x.length - PdfFacts.PAGE_TAIL_BYTES);
+        const s2 = latin1(head) + (x.length > from ? '\n' + latin1(x.subarray(from)) : '');
+        const t3 = performance.now();
+        const pa = /%PDF-/.test(s2.slice(0, 1024)) ? refPage.pageSizeOf(s2) : null;
+        const t4 = performance.now();
+        const pb = await PdfFacts.firstPageSize(new Blob([x]));
+        const t5 = performance.now();
+        expect(pb, f + ' #' + v + ' 大きさ').toEqual(pa);
+        if (!v) { tPageOld += t4 - t3; tPageNew += t5 - t4; if (pa) pageFound++; }
         if (!v) { tOld += t1 - t0; tNew += t2 - t1; bytes += x.length; if (a && (a.fonts || a.external.length || a.pdfa)) found++; }
       }
     }
     console.log(`実物 ${files.length} 本 ${(bytes / 1e6).toFixed(1)} MB (事実のあるもの ${found} 本): 前 ${tOld.toFixed(0)} ms、部品 ${tNew.toFixed(0)} ms`);
+    console.log(`1 ページ目の大きさ (分かったもの ${pageFound} 本): 前 ${tPageOld.toFixed(0)} ms (読む時間を除く)、部品 ${tPageNew.toFixed(0)} ms (読む時間を含む)`);
   }, 600000);
 });

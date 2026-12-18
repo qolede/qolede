@@ -142,6 +142,7 @@ export interface KernelsExports {
   epub_text(data: number, len: number): number;
   // 【追加 0.9331】PDF の簡易な確かめの文字探し (pdf_facts.rs。formats/pdf/pdf-facts-scan)
   pdf_facts(data: number, len: number, check: number): number;
+  pdf_page_size(data: number, len: number): number;   // 【追加 0.9332】1 ページ目の大きさ
 }
 
 let mod: WebAssembly.Module | null = null;
