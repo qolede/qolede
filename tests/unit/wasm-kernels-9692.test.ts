@@ -1,20 +1,22 @@
-// 【追加 0.9691】SFC の第 2 段 (rust/kernels の sxf_sfc.rs が、線・折れ線・円・円弧・スプライン・楕円・楕円弧・文字の引数の数を切り分けと一緒に読み、
-// JS は引数の文字を作らずに数から図形を作る道) が、0.9681 までの道 (引数の文字を JS が parseInt・parseFloat・parseDoubleList で読む) と同じ図面を作るかを比べる。
-// 図面全体 (SfcReader.parse) の図形・レイヤ・ブロック・線種・表題・図面確認・知らせを全部比べ、フィーチャの番号・名前・引数の文字 (使うときに作るもの) も比べる。
-// 乱数の図面は、定義 (レイヤ・色・線種・線幅・文字フォント・用紙・表題) と形の図形・複合曲線・塗り・部分図・寸法を並べ、数の書き方
-// (引用符の有無・空白・全角の空白・'1.'・'.5'・'-0'・'1e400'・長い桁・16 進・数でない文字・空)、並び (空白・空・括弧の無いもの・入れ子)、
-// 引数の数 (足りない・多い)、文字 (\'…\'・''・\X2\・日本語) を混ぜる。回数は KERNELS_FUZZ (既定 400)、種は KERNELS_SEED。
-// 実物は KERNELS_SXF (; で区切ったファイルかフォルダー。.sfc) で比べる (見本はリポジトリに入れない)。
+// 【追加 0.9692】SFC の第 2 段の続き。どのフィーチャのどの引数の数も rust/kernels の sxf_sfc.rs が JS の parseInt・parseFloat と同じ決まりで読み
+// (SxfArgs の I・D・DL・IL)、JS の数読み (SxfFeatureParser.parseInt・parseDouble・parseDoubleList と、0.9691 の前の道) は消した。
+// 0.9691 の JS の読み (tests/unit/ref/sxf-sfc-ts.ts に凍結) と同じ図面を作るかを比べる。SFC (SfcReader.parse) と P21 のフィーチャの形
+// (P21Reader.parseInstances → SxfFeatureParser.convert) の両方。図形・レイヤ・ブロック・線種・表題・図面確認と、知らせの数・種類を比べる
+// (読めない引数の例外の文は JS の内部の文だったので比べない)。引数 1 つずつの値も、凍結した parseInt などと比べる (JS の空白・16 進・Infinity・長い桁)。
+// 乱数の図面の作り方は 0.9691 の試験と同じ。回数は KERNELS_FUZZ (既定 400)、種は KERNELS_SEED。実物は KERNELS_SXF (; で区切ったファイルかフォルダー。
+// .sfc と .p21。見本はリポジトリに入れない)。0.9691 の試験 (wasm-kernels-9691) は前の道を消したのでこれに替えた
 import crypto from 'node:crypto';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
-import { SfcFastFeature, SfcReader, sxfSfcTuning } from '../../src/cad-engine/sxf-sfc';
+import { SfcReader, SxfFeatureParser } from '../../src/cad-engine/sxf-sfc';
+import { P21Reader } from '../../src/cad-engine/sxf-p21';
 import { ParseWarn } from '../../src/cad-engine/model';
 import { sxfCutTuning } from '../../src/cad-engine/p21-text';
+import * as R from './ref/sxf-sfc-ts';
 
 const N = Number(process.env.KERNELS_FUZZ || 400);
-let seed = Number(process.env.KERNELS_SEED || 9691) >>> 0;
+let seed = Number(process.env.KERNELS_SEED || 9692) >>> 0;
 const rnd = (n: number) => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return (seed >>> 8) % n; };
 const pick = <T>(a: T[]): T => a[rnd(a.length)];
 
@@ -40,27 +42,48 @@ function fingerprint(doc: object): string {
   h.update(JSON.stringify(rest, rep));
   return h.digest('hex');
 }
-async function run(ab: ArrayBuffer, kernel: boolean): Promise<string> {
-  sxfSfcTuning.kernel = kernel;
+async function wrap(f: () => Promise<object> | object): Promise<string> {
   ParseWarn.reset();
   let out: string;
-  try { out = 'ok ' + fingerprint(await SfcReader.parse(ab, 'x.sfc')); } catch (e) { out = 'err ' + (e as Error).constructor.name + ': ' + (e as Error).message; }
-  return out + ' | ' + JSON.stringify({ samples: ParseWarn.samples.map(String), count: ParseWarn.count, kinds: ParseWarn.kinds });
+  try { out = 'ok ' + fingerprint(await f()); } catch (e) { out = 'err ' + (e as Error).constructor.name + ': ' + (e as Error).message; }
+  return out + ' | ' + JSON.stringify({ count: ParseWarn.count, kinds: ParseWarn.kinds });
 }
-afterEach(() => { sxfSfcTuning.kernel = true; sxfCutTuning.step = 1 << 16; });
-/** フィーチャの番号・名前・引数の文字 (部品の道は使うときに作る) */
-function feats(text: string, fast: boolean) {
-  const fs = fast ? SfcReader.extractFeaturesFast(text) : SfcReader.extractFeatures(text);
-  return { list: fs.map(f => ({ id: f.id, name: f.name, params: f.params })), fast: fs.filter(f => f instanceof SfcFastFeature).length };
+afterEach(() => { sxfCutTuning.step = 1 << 16; });
+/** 0.9691 の P21 のフィーチャの形の道 (P21Reader.parse と同じ版・ヘッダーの値で) */
+function p21Pair(text: string) {
+  const hv = P21Reader.extractHeaderMetadata(text);
+  return [
+    () => SxfFeatureParser.convert(P21Reader.parseInstances(text), hv, SxfFeatureParser.headerVersion(text)),
+    () => R.SxfFeatureParser.convert(R.refP21Features(text), hv, R.SxfFeatureParser.headerVersion(text)),
+  ] as const;
 }
-const stats = { fast: 0, all: 0 };
+let checkedArgs = 0;
+/** 引数 1 つずつ: 文字が同じで、数が凍結した読みと同じ */
+function sameArgs(text: string, tag: string) {
+  const a = SfcReader.extractFeatures(text), b = R.SfcReader.extractFeatures(text);
+  expect(a.length, tag).toBe(b.length);
+  const P = R.SxfFeatureParser;
+  const num = (v: number) => (Object.is(v, -0) ? '-0' : String(v));
+  for (let i = 0; i < a.length; i++) {
+    const f = a[i], g = b[i];
+    expect([f.id, f.name, f.n], tag).toEqual([g.id, g.name, g.params.length]);
+    expect(f.params, tag).toEqual(g.params);
+    for (let k = 0; k < f.n; k++) {
+      const s = g.params[k];
+      const got = [num(f.I(k)), num(f.D(k)), f.DL(k).map(num), f.IL(k).map(num)];
+      const want = [num(P.parseInt(s)), num(P.parseDouble(s)), P.parseDoubleList(s).map(num), P.parseIntList(s).map(num)];
+      expect(got, tag + ' ' + JSON.stringify(s)).toEqual(want);
+      checkedArgs++;
+    }
+  }
+}
 async function same(text: string, tag: string) {
   const ab = new TextEncoder().encode(text).buffer as ArrayBuffer;
-  expect(await run(ab, true), tag).toBe(await run(ab, false));
-  const t = SfcReader.decodeText(ab);
-  const a = feats(t, true), b = feats(t, false);
-  expect(a.list, tag + ' 引数').toEqual(b.list);
-  stats.fast += a.fast; stats.all += a.list.length;
+  expect(await wrap(() => SfcReader.parse(ab, 'x.sfc')), tag).toBe(await wrap(() => R.SfcReader.parse(ab, 'x.sfc')));
+  sameArgs(SfcReader.decodeText(ab), tag);
+  // 同じフィーチャを P21 のフィーチャの形 (注釈) としても読む
+  const [x, y] = p21Pair(text);
+  expect(await wrap(x), tag + ' P21').toBe(await wrap(y));
 }
 
 // ---- 乱数の SFC ----
@@ -159,18 +182,29 @@ function drawing(): string {
   return "ISO-10303-21;\nHEADER;\nFILE_NAME('x.sfc','2026-12-18',(''),(''),'SCADEC_API_Ver3.10$$3.1','','');\nENDSEC;\nDATA;\n" + out.join('') + 'ENDSEC;\nEND-ISO-10303-21;\n';
 }
 
-describe('0.9691 SFC の第 2 段 (Rust) と 0.9681 の道', () => {
-  test('乱数の図面', async () => {
+// ---- 引数 1 つの書き方 (JS の空白・16 進・Infinity・長い桁など) ----
+const WS = [' ', '\t', '\u00a0', '\u1680', '\u2000', '\u200a', '\u2028', '\u2029', '\u202f', '\u205f', '\u3000', '\ufeff', '\u200b', '\u180e', '\u0085'];
+const PIECES = ['0', '1', '9', '.', 'e', 'E', '+', '-', 'x', 'X', '0x', '0X', 'a', 'f', 'F', 'g', 'Infinity', 'Inf', 'NaN', '#', '(', ')', ',', "'", '_', '1e400', '9'.repeat(25),
+  '0x' + 'f'.repeat(20), '0x1' + '0'.repeat(14) + '1', '0x' + '1'.repeat(40), '0x20000000000001', '0x20000000000003', '0x' + '8'.repeat(33), '00', '漢', '😀', '\\'];
+function arg(): string {
+  let s = '';
+  for (let k = 1 + rnd(6); k > 0; k--) s += rnd(5) ? pick(PIECES) : pick(WS);
+  const r = rnd(6);
+  if (r === 0) return "'" + s + "'";
+  if (r === 1) return "'(" + s + ',' + s + ")'";
+  return s;
+}
+
+describe('0.9692 SFC の第 2 段の続き (読みは Rust だけ) と 0.9691 の JS の読み', () => {
+  test('乱数の図面 (SFC と P21 のフィーチャの形)', async () => {
     for (let i = 0; i < N; i++) {
       const t = drawing();
       sxfCutTuning.step = rnd(4) ? 1 << 16 : 1 + rnd(60);   // 記録の区切りをまたぐ所 (値の写しが回ごと)
       try { await same(t, `#${i}`); } catch (e) { console.log(JSON.stringify(t)); throw e; }
     }
-    // 部品の道と前の道の両方を十分に通ったこと (試験が空回りしていないこと)
-    expect(stats.fast).toBeGreaterThan(N * 3);
-    expect(stats.all - stats.fast).toBeGreaterThan(N * 3);
+    expect(checkedArgs).toBeGreaterThan(N * 30);   // 試験が空回りしていないこと
   }, 600000);
-  test('数の書き方 1 つずつ (parseInt・parseFloat と同じ値)', async () => {
+  test('数の書き方 1 つずつ', async () => {
     for (const n of NUMS) for (const q of [n, "'" + n + "'", " '" + n + "' ", "'\u3000" + n + "'"]) {
       const ps = [q, q, q, q, q, q, q, q];
       const t = 'DATA;\n/*SXF\n#10 = line_feature(' + ps.join(',') + ')\nSXF*/\n/*SXF\n#20 = polyline_feature(' + [q, q, q, q, "'2'", "'(" + n + ',' + n + ")'", '(' + n + ', 1)'].join(',') +
@@ -178,19 +212,34 @@ describe('0.9691 SFC の第 2 段 (Rust) と 0.9681 の道', () => {
       await same(t, JSON.stringify(q));
     }
   });
+  test('引数 1 つの値 (乱数の文字)', () => {
+    const before = checkedArgs;
+    for (let i = 0; i < N * 10; i++) {
+      const ps = Array.from({ length: 1 + rnd(6) }, arg);
+      const t = 'DATA;\n/*SXF\n#10 = line_feature(' + ps.join(',') + ')\nSXF*/\n';
+      try { sameArgs(t, `#${i}`); } catch (e) { console.log(JSON.stringify(t)); throw e; }
+    }
+    expect(checkedArgs - before).toBeGreaterThan(N * 10);
+  }, 600000);
   const dirs = (process.env.KERNELS_SXF || '').split(';').filter(Boolean);
   test.skipIf(!dirs.length)('実物 (KERNELS_SXF)', async () => {
     const files: string[] = [];
     for (const d of dirs) {
-      if (statSync(d).isDirectory()) for (const f of readdirSync(d)) { if (/\.sfc$/i.test(f)) files.push(join(d, f)); }
+      if (statSync(d).isDirectory()) for (const f of readdirSync(d)) { if (/\.(sfc|p21)$/i.test(f)) files.push(join(d, f)); }
       else files.push(d);
     }
     for (const f of files) {
       const b = readFileSync(f);
       const ab = b.buffer.slice(b.byteOffset, b.byteOffset + b.length);
-      expect(await run(ab, true), f).toBe(await run(ab, false));
-      const t = SfcReader.decodeText(ab);
-      expect(feats(t, true).list, f + ' 引数').toEqual(feats(t, false).list);
+      if (/\.sfc$/i.test(f)) {
+        expect(await wrap(() => SfcReader.parse(ab, 'x.sfc')), f).toBe(await wrap(() => R.SfcReader.parse(ab, 'x.sfc')));
+        sameArgs(SfcReader.decodeText(ab), f);
+      } else {
+        const t = P21Reader.decodeText(ab);
+        if (t.includes('AP202_mode')) continue;   // AP202 は別の道 (0.6952)
+        const [x, y] = p21Pair(t);
+        expect(await wrap(x), f).toBe(await wrap(y));
+      }
       console.log('一致', f, b.length);
     }
   }, 600000);
