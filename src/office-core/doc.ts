@@ -198,7 +198,6 @@ export function readDoc(cfb0: Cfb, password?: string): DocModel {   // 【変更
   }
   const tbl = w6 ? wd : cfb.stream(flags & 0x0200 ? '1Table' : '0Table');
   if (!tbl) throw new OfficeError('Word 文書として読めませんでした (表の流れが見つかりません)。');
-  const tdv = new DataView(tbl.buffer, tbl.byteOffset, tbl.byteLength);
   const data = w6 ? wd : cfb.stream('Data');   // Word 6.0 / 95 の図は WordDocument の中にある
   const sprmOps = docSprmReader(w6 ? (cjk95 ? 3 : 1) : 0);   // 【変更 0.9089】
   const csw = w6 ? 0 : dv.getUint16(32, true);
@@ -271,6 +270,12 @@ export function readDoc(cfb0: Cfb, password?: string): DocModel {   // 【変更
   type DocLvl = { start: number; nfc: number; follow: number; xst: string; font: string | null; papx: [number, number] | null };
   const lists = new Map<number, DocLvl[]>();   // lsid → 段ごとの書式
   const lfoLsid: number[] = [];                 // LFO の番号 (0 から) → lsid
+  // 【追加 0.9093】文字位置の表 (セクション・脚注・ヘッダー・コメント) も同じ表の流れから doc_plcs で読む
+  let pOw = { fc: NaN, lcb: 0 };
+  try { pOw = pair(36); } catch (e) { ignored('コメントの作者の表が読めなければコメントを出さない', e); }
+  const plcPrm = [...Object.values(pair(6)), ccp(1) > 0 ? 1 : 0, ...Object.values(pair(3)), ccp(2) > 0 ? 1 : 0, ...Object.values(pair(11)),
+    ccp(4) > 0 ? 1 : 0, ...Object.values(pair(4)), ...Object.values(pair(5)), pOw.fc, pOw.lcb];
+  let sedV: Float64Array = new Float64Array(1), plcBlob: Uint8Array = new Uint8Array(0);
   withKernels((k, put) => {
     const p = put(tbl);
     if (k.doc_tables(p.ptr, p.len, sprmOps.mode | 16, ff.fc, ff.lcb, st.fc, st.lcb, lp.fc, lp.lcb, lf.fc, lf.lcb) !== 0) throw new RangeError('Word 文書の書体・スタイルの表がファイルの外を指しています');
@@ -302,7 +307,16 @@ export function readDoc(cfb0: Cfb, password?: string): DocModel {   // 【変更
     // 【追加 0.9092】スタイルの書式の指定の指図 (段落・文字の順)
     for (const st of styles) for (const r of st ? [st.pap, st.chp] : []) if (r) { const n = v[i]; sprmOps.seed(tbl, r[0], r[1], v.slice(i + 1, i + 1 + n * 4)); i += 1 + n * 4; }
     if (v[7]) ignored('箇条書きの表が読めなければ番号を出さない', new RangeError('箇条書きの表の外'));
+    const pp = put(new Uint8Array(Float64Array.from(plcPrm).buffer));
+    if (k.doc_plcs(p.ptr, p.len, w6 ? 1 : 0, pp.ptr, plcPrm.length) !== 0) throw new RangeError('Word 文書のセクションの表がファイルの外を指しています');
+    plcBlob = takeResult(k);
+    sedV = new Float64Array(k.memory.buffer, k.f64_ptr() >>> 0, k.f64_len() >>> 0).slice();
+    k.f64_free();
   });
+  // doc_plcs の結果を順に読む
+  let plcI = 0;
+  const plcNext = () => sedV[plcI++];
+  const plcUnits = (off: number, len: number) => { let x = ''; for (let i = off; i + 1 < off + len; i += 2) x += String.fromCharCode(plcBlob[i] | plcBlob[i + 1] << 8); return x; };
   // 番号の数え: lsid ごとに 9 段
   const listCount = new Map<number, number[]>();
   const NFC = ['decimal', 'upperRoman', 'lowerRoman', 'upperLetter', 'lowerLetter', 'ordinal', 'decimal', 'decimal', 'decimal', 'decimal',
@@ -431,12 +445,10 @@ export function readDoc(cfb0: Cfb, password?: string): DocModel {   // 【変更
   // ---- セクション (用紙) ----
   const sects: DocSect[] = [];
   const ihdt6: number[] = [];
-  const sed = pair(6);
-  if (sed.lcb >= 16) {
-    const n = Math.floor((sed.lcb - 4) / 16);
+  {
+    const n = plcNext();
     for (let i = 0; i < n; i++) {
-      const cpEnd = tdv.getUint32(sed.fc + (i + 1) * 4, true);
-      const fcSepx = tdv.getUint32(sed.fc + (n + 1) * 4 + i * 12 + 2, true);
+      const cpEnd = plcNext(), fcSepx = plcNext();
       const s: DocSect = { cpEnd, pgW: 11906, pgH: 16838, mT: 1985, mB: 1701, mL: 1701, mR: 1701, cols: 1, pitch: null, vertical: false };
       if (fcSepx !== 0xFFFFFFFF && fcSepx + 2 < wd.length) {
         const cb = dv.getUint16(fcSepx, true);
@@ -467,6 +479,15 @@ export function readDoc(cfb0: Cfb, password?: string): DocModel {   // 【変更
     }
   }
   if (!sects.length) sects.push({ cpEnd: Infinity, pgW: 11906, pgH: 16838, mT: 1985, mB: 1701, mL: 1701, mR: 1701, cols: 1, pitch: null });
+  // 【追加 0.9093】脚注・ヘッダー・コメントの位置 (doc_plcs が読んだもの。使うのは後ろ)
+  const noteAB: number[] = [];
+  for (let n = plcNext(); n > 0; n--) noteAB.push(plcNext(), plcNext());
+  const hddState = plcNext(), hddCps: number[] = [];
+  for (let n = plcNext(); n > 0; n--) hddCps.push(plcNext());
+  const cmtState = plcNext(), cmtOwners: [number, number][] = [];
+  for (let n = plcNext(); n > 0; n--) cmtOwners.push([plcNext(), plcNext()]);
+  const cmtRecs: number[][] = [];
+  for (let n = plcNext(); n > 0; n--) cmtRecs.push([plcNext(), plcNext(), plcNext(), plcNext(), plcNext(), plcNext()]);
 
   // ---- 段落と文字の組み立て ----
   const mainLen = Math.min(ccp(0), allText.length);   // 【修正 0.506】FIB の値を本文の文字数で抑える (細工した値で 21 億回まわった)
@@ -486,39 +507,25 @@ export function readDoc(cfb0: Cfb, password?: string): DocModel {   // 【変更
   // GrpXstAtnOwners (36 番目) の並び。0.3533 までは読まず、コメントが出なかった。Word 6.0 / 95 はまだ
   const cmtAt = new Map<number, number>();
   const comments: { author: string; initials: string; text: string }[] = [];
-  const andRef = pair(4), andTxt = pair(5);
   // 【追加 0.8513】Word 6.0 / 95 も読む: 記録は 20 バイト (頭文字は長さ 1 バイト + 9 バイト、作者の番号は 10 バイト目)、作者の名前は
   // 長さ 1 バイトの文字列の並び (どちらも文書のコードページ)。litchi (Apache-2.0) の Word 6 の読み方を参考に自前で書いた
-  const atrd = w6 ? 20 : 30;
-  if (ccp(4) > 0 && andRef.lcb >= 4 + atrd && andTxt.lcb >= 8) {
-    try {
-      const owners: string[] = [];
-      const ow = pair(36);
-      for (let q = ow.fc, k = 0; q + (w6 ? 1 : 2) <= ow.fc + ow.lcb && k < 0x10000; k++) {
-        if (w6) { const n = tbl[q]; owners.push(cp6!.decode(tbl.subarray(q + 1, Math.min(ow.fc + ow.lcb, q + 1 + n)))); q += 1 + n; continue; }
-        const n = tdv.getUint16(q, true);
-        owners.push(UTF16.decode(tbl.subarray(q + 2, q + 2 + n * 2)));
-        q += 2 + n * 2;
+  // 【変更 0.9093】表を読むのは rust/kernels/src/doc_tables.rs の doc_plcs。ここは文字にして本文から切り出すだけ
+  if (cmtState) {
+    const str = (off: number, len: number) => w6 ? cp6!.decode(plcBlob.subarray(off, off + len)) : plcUnits(off, len);
+    const owners = cmtOwners.map(([o, l]) => str(o, l));
+    const base = Math.min(allText.length, ccp(0) + ccp(1) + ccp(2) + ccp(3));
+    for (const [cp, io, il, who, a, b] of cmtRecs) {
+      const ini = str(io, il).trim();
+      const author = (owners[who] || '').trim();
+      let text = '';
+      if (!Number.isNaN(a)) {
+        text = allText.slice(base + a, Math.min(allText.length, base + b)).replace(/^\x05/, '');
+        text = text.replace(/[\x13][^\x14\x15]*[\x14]?/g, '').replace(/[\x00-\x08\x0E-\x1F\x15]/g, '').split(/[\r\x07]/).map(x => x.trim()).filter(Boolean).join('\n');
       }
-      const n = Math.floor((andRef.lcb - 4) / (atrd + 4));
-      const nt = Math.floor(andTxt.lcb / 4) - 1;
-      const base = Math.min(allText.length, ccp(0) + ccp(1) + ccp(2) + ccp(3));
-      for (let i = 0; i < n; i++) {
-        const cp = tdv.getUint32(andRef.fc + i * 4, true);
-        const o = andRef.fc + (n + 1) * 4 + i * atrd;
-        const ini = (w6 ? cp6!.decode(tbl.subarray(o + 1, o + 1 + Math.min(9, tbl[o])))
-          : UTF16.decode(tbl.subarray(o + 2, o + 2 + Math.min(9, tdv.getUint16(o, true)) * 2))).trim();
-        const author = (owners[tdv.getUint16(o + (w6 ? 10 : 20), true)] || '').trim();
-        let text = '';
-        if (i < nt) {
-          const a = tdv.getUint32(andTxt.fc + i * 4, true), b = tdv.getUint32(andTxt.fc + (i + 1) * 4, true);
-          text = allText.slice(base + a, Math.min(allText.length, base + b)).replace(/^\x05/, '');
-          text = text.replace(/[\x13][^\x14\x15]*[\x14]?/g, '').replace(/[\x00-\x08\x0E-\x1F\x15]/g, '').split(/[\r\x07]/).map(x => x.trim()).filter(Boolean).join('\n');
-        }
-        comments.push({ author, initials: ini, text });
-        cmtAt.set(cp, comments.length);
-      }
-    } catch (e) { console.warn('doc のコメント:', e); }
+      comments.push({ author, initials: ini, text });
+      cmtAt.set(cp, comments.length);
+    }
+    if (cmtState !== 1) console.warn('doc のコメント:', new RangeError('コメントの表の外'));
   }
   // 【追加 0.3533】I5: 浮動する図・図形 (本文の錨 0x08 の位置 → 図形)。Word 6.0 / 95 は形が違うのでまだ
   let spaMap = new Map<number, DocShape[]>();
@@ -660,18 +667,10 @@ export function readDoc(cfb0: Cfb, password?: string): DocModel {   // 【変更
   // 脚注・テキストボックスの文字 (書式なし)
   const plain = (s: string) => s.replace(/[\x13][^\x14\x15]*[\x14]?/g, '').replace(/[\x00-\x08\x0E-\x1F\x15]/g, '').split(/[\r\x07]/);
   const notes: string[] = [];
-  const ftnTxt = pair(3);
-  if (ccp(1) > 0 && ftnTxt.lcb >= 8) {
-    const n = Math.floor(ftnTxt.lcb / 4) - 1;
-    const base = mainLen;
-    // 【修正 0.506】脚注の表が表の流れの外を指していても、本文は開く (脚注だけを諦める)
-    try {
-      for (let i = 0; i < n; i++) {
-        const a = tdv.getUint32(ftnTxt.fc + i * 4, true), b = tdv.getUint32(ftnTxt.fc + (i + 1) * 4, true);
-        const t = allText.slice(base + a, base + b).replace(/^\x02/, '');
-        notes.push(plain(t).filter(x => x.trim()).join('\n'));
-      }
-    } catch (e) { console.warn('doc の脚注:', e); }
+  // 【修正 0.506】脚注の表が表の流れの外を指していても、本文は開く (脚注だけを諦める。読めた所までは doc_plcs が返す)
+  for (let i = 0; i + 1 < noteAB.length; i += 2) {
+    const t = allText.slice(mainLen + noteAB[i], mainLen + noteAB[i + 1]).replace(/^\x02/, '');
+    notes.push(plain(t).filter(x => x.trim()).join('\n'));
   }
   // 【追加 0.3531】I4: ヘッダー・フッター。ヘッダーの文字は脚注の後ろ (ccpHdd)、区切りは Plcfhdd (FIB の 11 番目の組) で、先頭の 6 つは
   // 脚注の区切り線など、その後ろはセクションごとに 6 つ (偶数ページのヘッダー・奇数ページのヘッダー・偶数のフッター・奇数のフッター・
@@ -679,11 +678,10 @@ export function readDoc(cfb0: Cfb, password?: string): DocModel {   // 【変更
   // 0.3530 までは読まず、ページ番号・文書名などが出なかった。Word 6.0 / 95 は並びが違う (sprmSGprfIhdt で有るものだけ) のでまだ
   // 【追加 0.8513】Word 6.0 / 95 の表は、文書 (DOP の 2 バイト目: 区切り線など) とセクション (sprmSGprfIhdt) の印が立つものだけを並べる。
   // 印の順に当てはめて Word 97 と同じ並び (6 + セクションごとに 6) に広げる (litchi (Apache-2.0) の Word 6 の読み方を参考に自前で書いた)
-  const hdd = pair(11);
-  if (ccp(2) > 0 && hdd.lcb >= (w6 ? 8 : 8 + 6 * 4)) {
+  if (hddState === 2) console.warn('doc のヘッダー・フッター:', new RangeError('ヘッダーの表の外'));
+  if (hddState === 1) {
     try {
-      let cps: number[] = [];
-      for (let i = 0; i < Math.floor(hdd.lcb / 4); i++) cps.push(tdv.getUint32(hdd.fc + i * 4, true));
+      let cps: number[] = hddCps;   // 【変更 0.9093】区切りの表は doc_plcs が読んだもの
       if (w6) cps = expandHdd6(cps, ccp(2), pair(31).lcb >= 2 ? wd[pair(31).fc + 1] : 0, sects.map((_, i) => ihdt6[i] || 0));
       const n = cps.length;
       const base = mainLen + ccp(1), end = Math.min(allText.length, base + ccp(2));

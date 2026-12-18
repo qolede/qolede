@@ -175,6 +175,8 @@ export interface KernelsExports {
   doc_ffn6(ptr: number, len: number, fc: number, lcb: number): number;
   /** 【追加 0.9091】Word の書体・スタイル・箇条書きの表 (rust/kernels/src/doc_tables.rs) */
   doc_tables(ptr: number, len: number, mode: number, ffFc: number, ffLcb: number, stFc: number, stLcb: number, plFc: number, plLcb: number, pfFc: number, pfLcb: number): number;
+  /** 【追加 0.9093】Word の文字位置の表 (セクション・脚注・ヘッダー・コメント。rust/kernels/src/doc_tables.rs) */
+  doc_plcs(ptr: number, len: number, w6: number, prm: number, nPrm: number): number;
 }
 
 let mod: WebAssembly.Module | null = null;
