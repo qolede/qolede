@@ -137,6 +137,9 @@ export interface KernelsExports {
   dwg_handles(data: number, len: number): number;
   // 【追加 0.7551】Argon2id (argon2.rs。合言葉つきの OpenDocument の鍵)
   argon2id(pw: number, pwLen: number, salt: number, saltLen: number, secret: number, secretLen: number, ad: number, adLen: number, t: number, mKib: number, lanes: number, tagLen: number): number;
+  // 【追加 0.9031】EPUB の XML の読み (epub.rs。目録・目次の要素の木と、本文で探す章の文字)
+  epub_tree(data: number, len: number): number;
+  epub_text(data: number, len: number): number;
 }
 
 let mod: WebAssembly.Module | null = null;
