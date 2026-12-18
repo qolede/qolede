@@ -103,7 +103,8 @@ describe('E5 SFC の別の名前', () => {
 });
 
 describe('E6 SFC の文字の引数を省いた寸法・引出線', () => {
-  const ann = (n: string, s: string) => SxfFeatureParser.parseAnnotation(n, s.split(/,(?![^(]*\))/), {} as any, {} as any)!;
+  // 【変更 0.9692】引数の数は部品が読む (SxfArgs)。フィーチャの文字を部品に切り分けさせて渡す
+  const ann = (n: string, s: string) => SxfFeatureParser.parseAnnotation(n, SfcReader.extractFeatures('DATA;\n/*SXF\n#1 = ' + n + '(' + s + ')\nSXF*/\n')[0], {} as any, {} as any)!;
   test('直径寸法・引出線で矢印の数を文字にしない', () => {
     const d = ann('diameter_dim_feature', "'2','6','1','1','270','120','290','120','11','1','270','120','1.0','2','2','290','120','1.0','0'");
     const l = ann('label_feature', "'2','2','1','1','2','(50,60)','(90,100)','0','1.0','0'");

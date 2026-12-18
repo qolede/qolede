@@ -180,16 +180,77 @@ export interface SxfCutHandlers {
   /** SFC の読めなかったフィーチャ記述 */
   skip?(): void;
   /**
-   * 【追加 0.9691】mode 4 (SFC) で、数の多い形の図形 (rust/kernels/src/sxf_sfc.rs の SFC_FAST の kind 番目) の引数の数も部品が読んだもの。
-   * np は引数の数、text.substring(a, b) が引数の並び (p21ParamList(…, true) で inst の params と同じ文字になる)、vals[v0 …] の nv 個が値。
-   * vals は切り分けの 1 回ごとの写し (取っておいてよい)
+   * 【追加 0.9691】【変更 0.9692】mode 4 (SFC)・5 (P21 のフィーチャの形) で、引数の数も部品が読んだフィーチャ (inst の代わり)。comment は inst と同じ
    */
-  fast?(id: number, name: string, kind: number, np: number, a: number, b: number, vals: Float64Array, v0: number, nv: number): void;
+  feat?(f: SxfFeat, comment: boolean): void;
 }
 /** 【追加 0.6951】複合インスタンスの中身 (P21Ap202Parser._ap202Complex が読むもの)。repeat は繰り返しのベクトルの 2 つの参照 ('#n')、styled は STYLED_ITEM の引数 */
 export interface SxfComplex {
   types: string[]; calloutRefs: number[]; mappedItem: [number, number] | null; textStyle: number; textSpacing: number; textSlant: number; termOf: number;
   repeat: [string, string] | null; styled: string[] | null;
+}
+/**
+ * 【追加 0.9691】【変更 0.9692】フィーチャの引数の読み方。数は部品 (rust/kernels/src/sxf_sfc.rs) が JS の parseInt・parseFloat と同じ決まりで読んだもの。
+ * 0.9691 までは SxfFeatureParser.parseInt(引数の文字) などを JS が読んでいた (0.9691 の写しは tests/unit/ref/sxf-sfc-ts.ts)
+ */
+export interface SxfArgs {
+  /** 引数の数 */
+  readonly n: number;
+  /** parseInt(p21StripQuotes(引数)) */
+  I(k: number): number;
+  /** parseFloat(p21StripQuotes(引数)) */
+  D(k: number): number;
+  /** 並びの数 (0.9691 までの SxfFeatureParser.parseDoubleList(引数)) */
+  DL(k: number): number[];
+  /** 並びの整数 (0.9691 までの SxfFeatureParser.parseIntList(引数)) */
+  IL(k: number): number[];
+  /** 引数の文字 (無い番号は undefined) */
+  S(k: number): string;
+}
+/**
+ * 【追加 0.9692】部品が切り分けて数も読んだフィーチャ (sxfCut の mode 4・5 の記録 8)。引数の文字 (params・S) は使うときに作る。
+ * 値は引数ごとに vals[v0 + 3k …] の [I, D, L] (L は並びの位置か -1。sxf_sfc.rs)。番号の外の引数の数を問うと、前と同じく例外にする
+ */
+export class SxfFeat implements SxfArgs {
+  readonly id: number;
+  name: string;
+  readonly n: number;
+  private readonly o: Uint32Array;   // この回の記録の写し
+  private readonly at: number;   // 引数の区間の始め (o の中)
+  private readonly vals: Float64Array;   // この回の値の写し
+  private readonly v0: number;
+  private readonly text: string;
+  private readonly str: string;
+  private ps: string[] | null = null;
+  constructor(id: number, name: string, n: number, o: Uint32Array, at: number, vals: Float64Array, v0: number, text: string, str: string) {
+    this.id = id; this.name = name; this.n = n; this.o = o; this.at = at; this.vals = vals; this.v0 = v0; this.text = text; this.str = str;
+  }
+  get params(): string[] {
+    if (!this.ps) { const ps: string[] = []; for (let k = 0; k < this.n; k++) ps.push(this.S(k)); this.ps = ps; }
+    return this.ps;
+  }
+  S(k: number): string {
+    if (!(k >= 0 && k < this.n)) return undefined as unknown as string;
+    const j = this.at + 2 * k, a = this.o[j];
+    return a & 0x80000000 ? this.str.substring(a & 0x7fffffff, this.o[j + 1]) : this.text.substring(a, this.o[j + 1]);
+  }
+  private v(k: number, q: number) {
+    if (!(k >= 0 && k < this.n)) throw new TypeError('SXF のフィーチャの ' + (k + 1) + ' 番目の引数がありません');
+    return this.vals[this.v0 + 3 * k + q];
+  }
+  I(k: number) { return this.v(k, 0); }
+  D(k: number) { return this.v(k, 1); }
+  DL(k: number): number[] {
+    const L = this.v(k, 2);
+    if (L < 0) { const d = this.vals[this.v0 + 3 * k + 1]; return Number.isNaN(d) ? [] : [d]; }
+    return Array.from(this.vals.subarray(L + 1, L + 1 + this.vals[L]));
+  }
+  IL(k: number): number[] {
+    const L = this.v(k, 2);
+    if (L < 0) return [this.vals[this.v0 + 3 * k]];
+    const at = L + 1 + this.vals[L];
+    return Array.from(this.vals.subarray(at + 1, at + 1 + this.vals[at]));
+  }
 }
 /** 1 回の切り分けで作る記録の語の数 (受け取るたびに物にして次を呼ぶ)。試験は小さくして区切りをまたぐ所を見る */
 export const sxfCutTuning = { step: 1 << 16 };
@@ -198,15 +259,16 @@ export const sxfCutTuning = { step: 1 << 16 };
  * mode: 0 = P21 の AP202 の形 (P21Ap202Parser.parseAp202Instances の DATA 節)、1 = P21 のフィーチャの形 (P21Reader.parseInstances の
  * DATA 節)、2 = SFC (SfcReader.extractFeatures の 'DATA;' から)。0.6950 までの TypeScript の読み (tests/unit/ref/sxf-cut-ts.ts) を
  * rust/kernels/src/sxf_text.rs にそのまま写した。引数の文字は text の部分 (substring) か、書き換えた文字 (注釈を除いた・'' を ' にした・
- * 空白を詰めた) で、前の版と同じ文字になる。【追加 0.9691】4 = SFC で、数の多い形の図形は引数の数も部品が読んで h.fast に渡す (第 2 段)
+ * 空白を詰めた) で、前の版と同じ文字になる。【追加 0.9691】【変更 0.9692】4 = SFC、5 = P21 のフィーチャの形で、引数の数も部品が読んで
+ * h.feat に渡す (SFC の第 2 段)
  */
-export function sxfCut(text: string, mode: 0 | 1 | 2 | 4, h: SxfCutHandlers): void;
+export function sxfCut(text: string, mode: 0 | 1 | 2 | 4 | 5, h: SxfCutHandlers): void;
 /**
  * 【追加 0.6952】mode 3 = AP202 の形を部品に蓄える (第 2 段)。ふつうのインスタンスは h.inst に渡さず部品に置き、複合は complexMeta の印だけ渡す。
  * 部品は放さずに返す (sxf_ap202_finish で表を作り、番号でインスタンスを引く。使い終われば捨てる)。names は型の名前の表
  */
 export function sxfCut(text: string, mode: 3, h: SxfCutHandlers): { k: KernelsExports; names: string[] };
-export function sxfCut(text: string, mode: 0 | 1 | 2 | 3 | 4, h: SxfCutHandlers): { k: KernelsExports; names: string[] } | void {
+export function sxfCut(text: string, mode: 0 | 1 | 2 | 3 | 4 | 5, h: SxfCutHandlers): { k: KernelsExports; names: string[] } | void {
   const k = openKernels();   // 文字ごと置くので専用の部品 (使い終われば捨てる)
   if (mode === 3) k.sxf_store_clear();
   // UTF-8 にして置く (ほとんど ASCII なので文字の数 + 少しで取り、入りきらなければ広げて続ける)
@@ -232,7 +294,7 @@ export function sxfCut(text: string, mode: 0 | 1 | 2 | 3 | 4, h: SxfCutHandlers)
     const n = k.sxf_out_len() >>> 0, o = new Uint32Array(buf, k.sxf_out_ptr() >>> 0, n);
     const sl = k.sxf_str_len() >>> 0;
     const str = sl ? dec.decode(new Uint8Array(buf, k.sxf_str_ptr() >>> 0, sl)) : '';
-    let vals: Float64Array | null = null;   // 【追加 0.9691】記録 7 の値 (この回の写し。使うときに 1 回だけ写す)
+    let vals: Float64Array | null = null, oc: Uint32Array | null = null;   // 【追加 0.9692】記録 8 の値と記録 (この回の写し。使うときに 1 回だけ写す)
     for (let i = 0; i < n;) {
       const tag = o[i];
       if (tag === 3) { names.push(str.substring(o[i + 1], o[i + 2])); i += 3; continue; }
@@ -263,10 +325,11 @@ export function sxfCut(text: string, mode: 0 | 1 | 2 | 3 | 4, h: SxfCutHandlers)
         i = j;
         continue;
       }
-      if (tag === 7) {   // 【追加 0.9691】[7, 印, w1, w2, 名前の番号, 引数の数, a, b, 形の番号, 値の始め, 値の数] (mode 4)
-        if (!vals) { const vl = k.sxf_vals_len() >>> 0; vals = new Float64Array(buf, k.sxf_vals_ptr() >>> 0, vl).slice(); }
-        h.fast!(id, names[o[i + 4]], o[i + 8], o[i + 5], o[i + 6], o[i + 7], vals, o[i + 9], o[i + 10]);
-        i += 11;
+      if (tag === 8) {   // 【追加 0.9692】[8, 印, w1, w2, 名前の番号, 引数の数, 区間 …, 値の始め] (mode 4・5)
+        if (!vals) { const vl = k.sxf_vals_len() >>> 0; vals = new Float64Array(buf, k.sxf_vals_ptr() >>> 0, vl).slice(); oc = o.slice(); }
+        const np = o[i + 5];
+        h.feat!(new SxfFeat(id, names[o[i + 4]], np, oc!, i + 6, vals, o[i + 6 + 2 * np], text, str), (fl & 0x100) !== 0);
+        i += 7 + 2 * np;
         continue;
       }
       const name = names[o[i + 4]], np = o[i + 5];

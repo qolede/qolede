@@ -4,6 +4,7 @@ import { DocumentPostProcessor } from './post-process';
 import { SxfFeatureParser, sxfNoteCut } from './sxf-sfc';   // 【変更 0.9601】sxfNoteCut
 import { SxfConstants } from './sxf-constants';   // 【変更 0.446】0.445 までは 02-sxf から
 import { p21DecodeStepString, p21ParamList, p21RefList, p21StripQuotes, p21Unquote, sxfCut } from './p21-text';   // 【変更 0.1671】p21ParamList
+import type { SxfFeat } from './p21-text';   // 【追加 0.9692】
 import { SxfAnnot } from './sxf-annot';
 import { SxfCheck } from './sxf-check';   // 【追加 0.1096】
 import { SxfHatchParser } from './sxf-hatch';   // 【追加 0.977】既定義ハッチングの角度   // 【追加 0.974】矢印・点マーカの形
@@ -126,8 +127,8 @@ export class P21Reader { // mathacad/reader/p21/P21Reader.java
     return vars;
   }
   // -------------------------------------------------------------------------------------------------
-  static parseInstances(text: string): P21Instance[] {
-    const instances = new Map();
+  static parseInstances(text: string): SxfFeat[] {
+    const instances = new Map<number, SxfFeat>();
     const dataStart = text.indexOf("DATA;");
     if (dataStart < 0) throw new FormatError("P21 ファイルに DATA の部 (DATA;) がありません");   // 【変更 0.1301】0.1282 までは英語
     const dataSection = text.substring(dataStart + 5);
@@ -158,12 +159,14 @@ export class P21Reader { // mathacad/reader/p21/P21Reader.java
     //    優先する) はそのまま保つ。
     // 【変更 0.6951】下の 1 回の前進走査 (注釈のフィーチャと素のインスタンスを拾う) は rust/kernels の sxf_text (p21-text の sxfCut) に移した。
     //   中身は 0.6950 のまま (tests/unit/ref/sxf-cut-ts.ts と突き合わせる)。素のインスタンスは先に出た番号を残し、注釈のフィーチャは後のもので上書き
-    const fromComment = new Map();
-    const plain = new Map();
-    sxfCut(dataSection, 1, {
-      inst: (id, name, params, comment) => {
-        if (comment) fromComment.set(id, { id: id, name: name, params: params });
-        else if (!plain.has(id)) plain.set(id, { id: id, name: name, params: params });
+    // 【変更 0.9692】mode 5: 引数の数も部品が読む (rust/kernels/src/sxf_sfc.rs。SFC の第 2 段と同じ SxfFeatureParser.convert が使う)
+    const fromComment = new Map<number, SxfFeat>();
+    const plain = new Map<number, SxfFeat>();
+    sxfCut(dataSection, 5, {
+      inst: () => { /* mode 5 は feat だけ */ },
+      feat: (f, comment) => {
+        if (comment) fromComment.set(f.id, f);
+        else if (!plain.has(f.id)) plain.set(f.id, f);
       },
     });
     for (const [id, v] of plain) instances.set(id, v);
