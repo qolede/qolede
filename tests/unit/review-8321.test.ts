@@ -3,6 +3,9 @@
 //   R2 Worker から渡す前に属性の表を作る所 (TransferPack): 同じ値の属性を文字の鍵でなく、名前と値の木で探す。
 import { describe, expect, test } from 'vitest';
 import { acisWireframe, parseSab, parseSat } from '../../src/cad-engine/acis';
+// 【変更 0.9171】記録そのもの (recs・at) は部品 (rust/kernels の acis.rs) の中で使い終わるので、記録を見る試験は凍結した 0.9170 までの TypeScript で見る。
+//   部品が同じ記録を読むことは wasm-kernels-9171.test.ts が図形と記録の数で比べる
+import * as Ref from './ref/acis-ts';
 import { EntityProperties } from '../../src/cad-engine/model';
 import { TransferPack } from '../../src/cad-engine/transfer-share';
 
@@ -30,18 +33,22 @@ function sab(recs: (put: Record<string, (...a: any[]) => void>) => void) {
 
 describe('R1 ACIS の SAB', () => {
   test('同じ長さ・同じ札の数になる別の文字 (Aa と BB) を取り違えない', () => {
-    const doc = parseSab(sab(({ name, p, end, id, str }) => {
+    const bytes = sab(({ name, p, end, id, str }) => {
       name('body'); p(-1); id('Aa'); id('BB'); str('Aa'); str('BB'); id('Aa'); end();
-    }))!;
+    });
+    expect(parseSab(bytes)!.count).toBe(1);
+    const doc = Ref.parseSab(bytes)!;
     expect(doc.recs.length).toBe(1);
     expect(doc.recs[0].toks.filter(t => t.k !== 'p').map(t => t.v)).toEqual(['Aa', 'BB', 'Aa', 'BB', 'Aa']);
   });
   test('記録を番号で引く (前置きのある型の名前・範囲の外の番号)', () => {
-    const doc = parseSab(sab(({ name, p, i, end, v3 }) => {
+    const bytes = sab(({ name, p, i, end, v3 }) => {
       name('body'); p(-1); i(-1); end();
       name('straight-curve'); p(-1); v3(0, 0, 0); v3(1, 0, 0); end();
       name('tedge-edge'); p(-1); end();
-    }))!;
+    });
+    expect(parseSab(bytes)!.count).toBe(3);
+    const doc = Ref.parseSab(bytes)!;
     expect(doc.recs.map(r => [r.no, r.type, r.b])).toEqual([[0, 'body', 'body'], [1, 'straight-curve', 'curve'], [2, 'tedge-edge', 'edge']]);
     expect(doc.at(1)?.type).toBe('straight-curve');
     expect(doc.at(-1)).toBeUndefined();
@@ -49,12 +56,16 @@ describe('R1 ACIS の SAB', () => {
     expect(doc.at(2 ** 31 - 1)).toBeUndefined();
   });
   test('SAT の「-番号」の記録も番号で引く', () => {
-    const doc = parseSat(['700 0 1 0', '@7 unknown 14 ACIS 7.0 NT 24 Mon Jan 01 00:00:00 2000', '1 1e-06 1e-10',
-      '-5 body $-1 -1 $-1 $-1 $-1 $-1 #', '-7 point $-1 -1 $-1 1 2 3 #', 'point $-1 -1 $-1 4 5 6 #', 'End-of-ACIS-data '].join('\n'))!;
+    const text = ['700 0 1 0', '@7 unknown 14 ACIS 7.0 NT 24 Mon Jan 01 00:00:00 2000', '1 1e-06 1e-10',
+      '-5 body $-1 -1 $-1 $-1 $-1 $-1 #', '-7 point $-1 -1 $-1 1 2 3 #', 'point $-1 -1 $-1 4 5 6 #', 'End-of-ACIS-data '].join('\n');
+    const doc = Ref.parseSat(text)!;
     expect(doc.recs.map(r => r.no)).toEqual([5, 7, 8]);
     expect(doc.at(7)?.type).toBe('point');
     expect(doc.at(6)).toBeUndefined();
-    expect(acisWireframe(doc, new EntityProperties())).toEqual([]);
+    expect(Ref.acisWireframe(doc, new EntityProperties())).toEqual([]);
+    const now = parseSat(text)!;
+    expect([now.version, now.count]).toEqual([700, 3]);
+    expect(acisWireframe(now, new EntityProperties())).toEqual([]);
   });
   test('曲線の端の近い点を選ぶ (B スプラインの辺を端から端まで切る)', () => {
     // 次数 1 の nubs (折れ線) (0,0)→(10,0)→(10,10) の辺を、頂点 (10,0) から (10,10) まで描く
