@@ -316,11 +316,5 @@ function frameFigures(frames: JtdxFrame[], stores: [number | null, Uint8Array, U
   return out;
 }
 
-/** 文字枠の文字 (TextV.01 の単位) の中の枠の目印 (クラス 0000 のレコード [28, 0, 14, 0, 0x30, …, 0x507, …, 枠の番号]) の枠の番号を順に */
-function anchorIds(u: Uint16Array): number[] {
-  const out: number[] = [];
-  for (let i = 0; i + 8 < u.length; i++) if (u[i] === 28 && u[i + 4] === 0x30 && u[i + 6] === 0x507) out.push(u[i + 8]);
-  return out;
-}
-
-export const JtdFig = { figures, frameFigures, anchorIds };
+// 【変更 0.9821】文字枠の文字の中の枠の目印の番号 (anchorIds) は rust/kernels (jtdx.rs の text_boxes) に移した
+export const JtdFig = { figures, frameFigures };
