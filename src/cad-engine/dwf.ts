@@ -136,6 +136,11 @@ export function shapesToEntities(   // 【変更 0.812】試験から使うの�
         b.entities.push(new CadLine(new Point2D(ma * p[0] + mc * p[1] + me, mb * p[0] + md * p[1] + mf), new Point2D(ma * p[2] + mc * p[3] + me, mb * p[2] + md * p[3] + mf), props));
         break;
       }
+      case 'lines': {   // 【追加 0.9541】同じ書式で続く線 (4 つずつ)
+        const p = s.p;
+        for (let i = 0; i + 3 < p.length; i += 4) b.entities.push(new CadLine(new Point2D(ma * p[i] + mc * p[i + 1] + me, mb * p[i] + md * p[i + 1] + mf), new Point2D(ma * p[i + 2] + mc * p[i + 3] + me, mb * p[i + 2] + md * p[i + 3] + mf), props));
+        break;
+      }
       case 'poly': b.poly(tr(s.p), false, props); break;
       case 'bez': b.poly(bezierSample(tr(s.p)), false, props); break;
       case 'fill': if (!isWhite(s.s.color)) b.fill(s.loops.map(tr), props); break;
