@@ -6,105 +6,21 @@ import { SxfConstants } from './sxf-constants';   // 【変更 0.446】0.445 ま
 import { SxfAnnot, sxfFixedProps } from './sxf-annot';   // 【追加 0.974】
 import { SxfCheck } from './sxf-check';   // 【追加 0.974】
 import type { SxfDimFact } from './sxf-check';   // 【追加 0.7902】
-import { p21DecodeStepString, p21ParamList, p21StripQuotes, p21Unquote, sxfCut } from './p21-text';   // 【追加 0.475】【変更 0.948】sxfFeatureMatch (0.6951 から sxfCut)【変更 0.1671】p21ParamList・p21StripQuotes・p21Unquote
+import { p21DecodeStepString, p21StripQuotes, p21Unquote, sxfCut, SxfFeat } from './p21-text';   // 【追加 0.475】【変更 0.948】sxfFeatureMatch (0.6951 から sxfCut)【変更 0.1671】p21ParamList・p21StripQuotes・p21Unquote
 import type { SxfAttrName, SxfRaster } from './model';   // 【追加 0.575】
-import type { SxfFeature, SxfLookup } from './sxf-hatch';
+import type { SxfLookup } from './sxf-hatch';
+import type { SxfArgs } from './p21-text';
 /** 複合曲線を折れ線にするときの頂点 (【追加 0.317】型) */
 type SxfVertex = InstanceType<typeof CadPolyline.Vertex>;
 /** 【追加 0.974】形を描けない既定義シンボルの名前の文字の高さ (実装規約 1-10: 任意。できるだけ小さく) */
 const SXF_SYMBOL_TEXT_MM = 1;
-/**
- * 【追加 0.9401】SFC の第 2 段 (処理全般の WASM 化 5 の SFC の残り)。true なら、数の多い形の図形 (線・折れ線・円・円弧・スプライン・楕円・楕円弧・文字) の
- * 引数の数を部品 (rust/kernels/src/sxf_sfc.rs) が切り分けと一緒に読み、JS は引数の文字を作らずに数から図形を作る。false は 0.9391 までの道
- * (試験で両方の図面を比べる)。last は最後に読んだ道 ('kernel' = 部品の道、'plain' = 前の道)
- */
-export const sxfSfcTuning = { kernel: true, last: '' as '' | 'kernel' | 'plain' };
-/** 【追加 0.9401】形の並びと引数ごとの読み方 (rust/kernels/src/sxf_sfc.rs の SFC_FAST と同じ順・同じ文字)。I = parseInt、F = parseFloat、L = parseDoubleList、S = 文字、- = 使わない */
-const SFC_FAST_SPEC = ['IIIIFFFF', 'IIII-LL', 'IIIIFFF', 'IIIIFFFIFF', 'IIII--LL', 'IIIIFFFFF', 'IIIIFFFFIFFF', 'IIISFFFFFFFII'];
-/** 【追加 0.9401】フィーチャの引数の読み方。前の道 (引数の文字から読む SxfStrArgs) と部品の道 (部品が読んだ数 SfcNumArgs) で同じ値を返す */
-export interface SxfArgs {
-  /** 引数の数 */
-  readonly n: number;
-  /** SxfFeatureParser.parseInt(引数) */
-  I(k: number): number;
-  /** SxfFeatureParser.parseDouble(引数) */
-  D(k: number): number;
-  /** SxfFeatureParser.parseDoubleList(引数) */
-  DL(k: number): number[];
-  /** 引数の文字 */
-  S(k: number): string;
-}
-/** 【追加 0.9401】引数の文字から読む (0.9391 までと同じ) */
-class SxfStrArgs implements SxfArgs {
-  private readonly ps: string[];
-  constructor(ps: string[]) { this.ps = ps; }
-  get n() { return this.ps.length; }
-  I(k: number) { return SxfFeatureParser.parseInt(this.ps[k]); }
-  D(k: number) { return SxfFeatureParser.parseDouble(this.ps[k]); }
-  DL(k: number) { return SxfFeatureParser.parseDoubleList(this.ps[k]); }
-  S(k: number) { return this.ps[k]; }
-}
-/**
- * 【追加 0.9401】部品が数を読んだフィーチャ。params は使われたときに初めて、引数の並びの文字 text[a, b) を p21ParamList で分けて作る
- * (部品の分け方と同じで、前と同じ文字になる)。図形にするのは SfcNumArgs で数を読む (SxfFeatureParser._sfcFeatures)。
- * ほかの所 (複合曲線の構成要素のレイヤなど) は params を読む
- */
-export class SfcFastFeature implements SxfFeature {
-  readonly id: number;
-  readonly name: string;
-  readonly kind: number;   // SFC_FAST_SPEC の番号
-  readonly np: number;   // 引数の数
-  readonly vals: Float64Array;   // 部品が読んだ値 (切り分けの 1 回ごとの写し)
-  readonly v: number;   // 値の始め
-  private readonly text: string;
-  private readonly a: number;
-  private readonly b: number;
-  private ps: string[] | null = null;
-  constructor(id: number, name: string, kind: number, np: number, text: string, a: number, b: number, vals: Float64Array, v: number) {
-    this.id = id; this.name = name; this.kind = kind; this.np = np; this.text = text; this.a = a; this.b = b; this.vals = vals; this.v = v;
-  }
-  get params(): string[] { return this.ps ??= SfcReader.parseParams(this.text.substring(this.a, this.b)); }
-}
-/** 【追加 0.9401】部品が読んだ数から読む。読み方の合わない引数 (形の並びに無いもの) を問われたときは、前の道 (引数の文字) で読む */
-class SfcNumArgs implements SxfArgs {
-  private f!: SfcFastFeature;
-  private readonly off = new Int32Array(16);
-  private readonly cv = new Uint8Array(16);
-  bind(f: SfcFastFeature) {
-    this.f = f;
-    const spec = SFC_FAST_SPEC[f.kind], vals = f.vals;
-    let v = f.v;
-    const m = Math.min(spec.length, f.np, 16);
-    for (let k = 0; k < 16; k++) this.cv[k] = 0;
-    for (let k = 0; k < m; k++) {
-      const c = spec.charCodeAt(k);
-      this.cv[k] = c;
-      this.off[k] = v;
-      if (c === 73 /* I */ || c === 70 /* F */) v++;
-      else if (c === 76 /* L */) v += 1 + vals[v];
-    }
-    return this;
-  }
-  get n() { return this.f.np; }
-  I(k: number) { return k < 16 && this.cv[k] === 73 ? this.f.vals[this.off[k]] : SxfFeatureParser.parseInt(this.f.params[k]); }
-  D(k: number) { return k < 16 && this.cv[k] === 70 ? this.f.vals[this.off[k]] : SxfFeatureParser.parseDouble(this.f.params[k]); }
-  DL(k: number) {
-    if (!(k < 16 && this.cv[k] === 76)) return SxfFeatureParser.parseDoubleList(this.f.params[k]);
-    const vals = this.f.vals, at = this.off[k], c = vals[at];
-    const out: number[] = [];
-    for (let q = 1; q <= c; q++) out.push(vals[at + q]);
-    return out;
-  }
-  S(k: number) { return this.f.params[k]; }
-}
 // =================================================================================================
 export class SfcReader { // mathacad/reader/sfc/SfcReader.java
   // -------------------------------------------------------------------------------------------------
   static async parse(buffer: ArrayBuffer, _fileName: string | null) {
     const text = SfcReader.decodeText(buffer);
-    // 【変更 0.9401】形の図形の引数の数も部品で読む (第 2 段)。sxfSfcTuning.kernel が false なら 0.9391 までの道
-    const features = sxfSfcTuning.kernel ? SfcReader.extractFeaturesFast(text) : SfcReader.extractFeatures(text);
-    sxfSfcTuning.last = sxfSfcTuning.kernel ? 'kernel' : 'plain';
+    // 【変更 0.9401】【変更 0.9402】引数の数も部品 (rust/kernels/src/sxf_sfc.rs) が切り分けと一緒に読む (第 2 段)
+    const features = SfcReader.extractFeatures(text);
     // SfcReaderは内部でSxfFeatureParserを呼び出し完結させる
     const doc = SxfFeatureParser.convert(features, undefined, SxfFeatureParser.headerVersion(text));
     const bg = SxfCheck.backgroundNote(text);   // 【追加 0.2544】
@@ -137,43 +53,28 @@ export class SfcReader { // mathacad/reader/sfc/SfcReader.java
     fill_area_style_tiles_hatching_feature: 'fill_area_style_tiles_feature'
   };
   // SFC の DATA 節から、/*SXF … SXF*/ の注釈に書かれたフィーチャ (名前と値の並び) を順に取り出す
-  static extractFeatures(text: string): SxfFeature[] {
-    const features: SxfFeature[] = [];
+  static extractFeatures(text: string): SxfFeat[] {
+    const features: SxfFeat[] = [];
     const dataStart = text.indexOf('DATA;');
     if (dataStart < 0) return features;
     const dataSection = text.substring(dataStart);
     // 【変更 0.6951】注釈 (/*SXF … SXF*/) を探してフィーチャ (番号・名前・引数の並び) にする所は rust/kernels の sxf_text (p21-text の sxfCut) に
     //   移した (処理全般の WASM 化 5 の第 1 段)。0.6950 までの TypeScript は tests/unit/ref/sxf-cut-ts.ts に凍結し、結果が同じことを確かめる。
     //   【重大な性能バグ修正 0.103】(終わりの印は直近の '*/' の手前を後ろ向きに照合)・【重要修正】(引数が複数行) も同じ読み方で写した
-    sxfCut(dataSection, 2, {
-      inst: (id, name, params) => {
+    // 【変更 0.9402】mode 4: 引数の数も部品が読む (第 2 段。sxf_sfc.rs)。0.9401 までの JS の読みは tests/unit/ref/sxf-sfc-ts.ts
+    sxfCut(dataSection, 4, {
+      inst: () => { /* mode 4 は feat だけ */ },
+      feat: f => {
         // 【追加 0.4171】SFC 編の一覧の表 (1-1) にある別の名前は、本文の名前に直して読む (ezsxf はこの名前で書く。zumen・ezsxf は両方を読む)
-        features.push({ id, name: SfcReader.FEATURE_ALIASES[name] || name, params });
+        f.name = SfcReader.FEATURE_ALIASES[f.name] || f.name;
+        features.push(f);
       },
       // 【追加 0.109】一致しなかったフィーチャ記述 (手持ちの実データ 12 件・のべ 236,649 コメントでは 0 件。増えれば「読めていない」の信号)
       skip: () => ParseWarn.skip('SfcReader.extractFeatures', '未対応のフィーチャ記述'),
     });
     return features;
   }
-  /**
-   * 【追加 0.9401】extractFeatures と同じフィーチャを返す。ただし数の多い形の図形 (線・折れ線・円・円弧・スプライン・楕円・楕円弧・文字) で、
-   * 引数がどれも確かに同じ値に読める書き方のものは、部品 (sxfCut の mode 4) が引数の数も読み、SfcFastFeature (params は使うときに作る) にする
-   */
-  static extractFeaturesFast(text: string): SxfFeature[] {
-    const features: SxfFeature[] = [];
-    const dataStart = text.indexOf('DATA;');
-    if (dataStart < 0) return features;
-    const dataSection = text.substring(dataStart);
-    sxfCut(dataSection, 4, {
-      inst: (id, name, params) => { features.push({ id, name: SfcReader.FEATURE_ALIASES[name] || name, params }); },
-      fast: (id, name, kind, np, a, b, vals, v0) => { features.push(new SfcFastFeature(id, name, kind, np, dataSection, a, b, vals, v0)); },
-      skip: () => ParseWarn.skip('SfcReader.extractFeatures', '未対応のフィーチャ記述'),
-    });
-    return features;
-  }
-  // -------------------------------------------------------------------------------------------------
-  // 【変更 0.1671】P21 と同じ処理 (p21-text の p21ParamList。SXF の \'…\' の囲みを読む) を使う。0.1670 まではここに同じ 60 行の写しがあった
-  static parseParams(s: string): string[] { return p21ParamList(s, true); }
+  // 【削除 0.9402】parseParams (p21ParamList(s, true)) は使う所が無くなった (引数は部品が分ける)
 }
 // =================================================================================================
 /**
@@ -195,6 +96,9 @@ export class SxfFeatureParser {
     'user_defined_colour_feature', 'user_defined_font_feature', 'width_feature',
     'pre_defined_colour_feature', 'pre_defined_font_feature', 'pre_defined_colour']);   // 既定義の色・線種の宣言 (番号で決まっているので読まない) // mathacad/reader/sxf/SxfFeatureParser.java
   static ARC_SEGMENTS = 32;
+  /** 【追加 0.9402】parseAnnotation が読む表記要素の名前 (下の n === '…' と同じもの) */
+  static ANNOTATIONS = new Set(['linear_dim_feature', 'angular_dim_feature', 'curve_dim_feature', 'radius_dim_feature', 'diameter_dim_feature', 'label_feature',
+    'balloon_feature', 'point_marker_feature', 'clothoid_feature', 'externally_defined_symbol_feature']);
   // -------------------------------------------------------------------------------------------------
   static fontNames: string[] = [];   // 【追加 0.974】この図面の文字フォント (text_font_feature の定義の順。フォントコードは 1 から)
   // 【追加 0.974】ヘッダーの FILE_NAME の 5 番目 ('SCADEC_API_Ver3.10$$3.1') の $$ の後ろが SXF の版 (SFC 編 1-5 の見本)
@@ -205,7 +109,7 @@ export class SxfFeatureParser {
   }
   static facts = { vertHoriz: 0, nonJis: 0, dims: [] as SxfDimFact[] };   // 【追加 0.974】文字の確認 (textAt が数える)。【変更 0.7902】dims は長さ寸法の数字と測った長さ
   // SFC の要素の並びを図形にする。定義の表・図形の表・複合曲線・複合図形の順に読んで図形を組み立て、そのあと部品の挿入などを足す
-  static convert(features: SxfFeature[], headerVars?: Record<string, any>, version = '') {
+  static convert(features: SxfFeat[], headerVars?: Record<string, any>, version = '') {
     // 【変更 0.1731】0.1714 までは 1 本の 359 行だった。読む順はそのままに、定義の表・図形の表・複合曲線と塗り・複合図形・図形の一覧の関数に分けた
     const D = SxfFeatureParser._sfcDefs(features);
     const F = SxfFeatureParser._sfcFeatures(features, D);
@@ -218,7 +122,7 @@ export class SxfFeatureParser {
     // ブロック挿入(sfig_locate_feature)からCadInsertを追加(空ブロック参照はスキップ)
     const locatedBlockNames = new Set<string>();
     for (const loc of sfigLocates) {
-      try { if (loc.params.length >= 7) locatedBlockNames.add(SxfFeatureParser.unquote(loc.params[1])); } catch (e) { ParseWarn.skip("SxfFeatureParser.convert", e); }
+      try { if (loc.n >= 7) locatedBlockNames.add(SxfFeatureParser.unquote(loc.S(1))); } catch (e) { ParseWarn.skip("SxfFeatureParser.convert", e); }
     }
     // 【機能改善】mathacad自身にも同じ制約があることをJavaソースで確認したが、
     // sfig_org_featureで定義されたブロックのうち、どのsfig_locate_featureからも
@@ -270,7 +174,7 @@ export class SxfFeatureParser {
     return sxfDoc;
   }
   // 【変更 0.1731】色・線種・線幅・用紙・表題欄・フォント・レイヤの定義を読む (convert の 1 回目の読み。中身はそのまま)
-  static _sfcDefs(features: SxfFeature[]) {
+  static _sfcDefs(features: SxfFeat[]) {
     const layers: Record<string, CadLayer> = {
       '0': CadLayer.defaultLayer()
     };
@@ -294,41 +198,41 @@ export class SxfFeatureParser {
           // 【修正 0.872】ユーザ定義色 (0.848 のレビュー C8)。実際のフィーチャは user_defined_colour_feature('R','G','B') で、色コードは 17 から定義の順。
           // 0.871 までは下の 'pre_defined_colour' (実物に無い名前と並び) しか読まず、色コード 17 以上の図形・塗りがすべて黒になった
           case 'user_defined_colour_feature':
-            if (f.params.length >= 3) {
-              userColors[++userColorNo] = SxfConstants.rgbToHex(SxfFeatureParser.parseInt(f.params[0]), SxfFeatureParser.parseInt(f.params[1]), SxfFeatureParser.parseInt(f.params[2]));
+            if (f.n >= 3) {
+              userColors[++userColorNo] = SxfConstants.rgbToHex(f.I(0), f.I(1), f.I(2));
             }
             break;
           // 【追加 0.872】ユーザ定義線種 user_defined_font_feature('名前','区間の数','(線, 空き, 線, 空き…)')。線種コードは 17 から定義の順 (0.848 のレビュー C7・C14)。
           // 実物: ('dot9','4','(0.124000,0.876000,0.124000,0.876000)')、('破線A','2','(1.500000,1.000000)')。0.871 までは読まず実線だった
           case 'user_defined_font_feature': {
             const code = ++userFontNo;
-            const pat = f.params.length >= 3 ? SxfConstants.userFontPattern(SxfFeatureParser.parseDoubleList(f.params[2])) : null;
-            userFontNames.push(f.params.length ? SxfFeatureParser.unquote(f.params[0]) : '');
+            const pat = f.n >= 3 ? SxfConstants.userFontPattern(f.DL(2)) : null;
+            userFontNames.push(f.n ? SxfFeatureParser.unquote(f.S(0)) : '');
             if (pat) SxfConstants.userFonts[code] = { name: 'SXF_USER_' + code, pattern: pat };
             break;
           }
           // 【修正 0.872】ユーザ定義線幅 (0.848 のレビュー C14)。width_feature('幅') のうち、既定義の 9 つの幅でないものが、コード 11 から定義の順
           // (実物: 既定義 9 個のあとの width_feature('0.084667') を、図形は線幅 11 で使う。既定義は使うものだけを書くファイルもある)
           case 'width_feature':
-            if (f.params.length >= 1) {
-              const w = SxfFeatureParser.parseDouble(f.params[0]);
+            if (f.n >= 1) {
+              const w = f.D(0);
               if (w > 0 && Number.isFinite(w)) usedWidths.push(w);
               if (w > 0 && Number.isFinite(w) && !SxfConstants.LINE_WIDTHS.some(v => Math.abs(v - w) < 1e-6)) SxfConstants.userWidths[++userWidthNo] = w;
             }
             break;
           case 'drawing_sheet_feature':
-            if (f.params.length >= 5) {
-              const sz = SxfFeatureParser.sheetSize(SxfFeatureParser.parseInt(f.params[1]), SxfFeatureParser.parseInt(f.params[2]), SxfFeatureParser.parseDouble(f.params[3]), SxfFeatureParser.parseDouble(f.params[4]));
+            if (f.n >= 5) {
+              const sz = SxfFeatureParser.sheetSize(f.I(1), f.I(2), f.D(3), f.D(4));
               sheetWidth = sz[0];
               sheetHeight = sz[1];
               sheetSeen = true;
-              sheetType = SxfFeatureParser.parseInt(f.params[1]);
-              sheetOrient = SxfFeatureParser.parseInt(f.params[2]);
+              sheetType = f.I(1);
+              sheetOrient = f.I(2);
             }
             break;
           case 'drawing_attribute_feature':   // 【追加 0.578】表題欄の値 (SXF Ver.3.1 フィーチャ仕様編。12 個の並び)
-            if (f.params.length >= 12) {
-              const q = (i: number) => SxfFeatureParser.stripQuotes(f.params[i]).trim();
+            if (f.n >= 12) {
+              const q = (i: number) => SxfFeatureParser.stripQuotes(f.S(i)).trim();
               const n = (i: number) => parseInt(q(i), 10) || 0;   // 数も引用符付きで書かれる
               const [num, total] = q(4).split('$$');
               sxfTitle.push(['事業名', q(0)], ['工事名', q(1)], ['契約区分', q(2)], ['図面名', q(3)], ['図面番号', total ? num + ' / ' + total : num],
@@ -336,12 +240,12 @@ export class SxfFeatureParser {
             }
             break;
           case 'text_font_feature':   // 【追加 0.974】文字フォント。フォントコードは定義の順に 1 から
-            SxfFeatureParser.fontNames.push(f.params.length ? SxfFeatureParser.unquote(f.params[0]) : '');
+            SxfFeatureParser.fontNames.push(f.n ? SxfFeatureParser.unquote(f.S(0)) : '');
             break;
           case 'layer_feature':
-            if (f.params.length >= 2) {
-              const p0 = SxfFeatureParser.stripQuotes(f.params[0]);
-              const p1 = SxfFeatureParser.stripQuotes(f.params[1]);
+            if (f.n >= 2) {
+              const p0 = SxfFeatureParser.stripQuotes(f.S(0));
+              const p1 = SxfFeatureParser.stripQuotes(f.S(1));
               // 【重大修正 v0.89】JavaScriptの parseInt() は数値でない文字列に対して
               // 例外ではなく NaN を返すため、この try/catch は決して機能していなかった。
               // 実運用のSXFは layer_feature('レイヤ名', 表示状態) という「名前が先」の
@@ -369,11 +273,11 @@ export class SxfFeatureParser {
             }
             break;
           case 'pre_defined_colour':
-            if (f.params.length >= 4) {
-              const code = SxfFeatureParser.parseInt(f.params[0]);
-              const r = SxfFeatureParser.parseInt(f.params[1]);
-              const g = SxfFeatureParser.parseInt(f.params[2]);
-              const b = SxfFeatureParser.parseInt(f.params[3]);
+            if (f.n >= 4) {
+              const code = f.I(0);
+              const r = f.I(1);
+              const g = f.I(2);
+              const b = f.I(3);
               userColors[code] = SxfConstants.rgbToHex(r, g, b);
             }
             break;
@@ -384,7 +288,7 @@ export class SxfFeatureParser {
     return { layers, blocks, layerNames, layerNameList, userColors, sxfTitle, sheetWidth, sheetHeight, sheetSeen, userFontNames, usedWidths, sheetType, sheetOrient, userColorNo, geoNames };
   }
   // 【変更 0.1731】図形・配置の表を作り、複合図形定義・配置・複合曲線定義を集める (convert の 2 回目の読み)
-  static _sfcFeatures(features: SxfFeature[], D: ReturnType<typeof SxfFeatureParser._sfcDefs>) {
+  static _sfcFeatures(features: SxfFeat[], D: ReturnType<typeof SxfFeatureParser._sfcDefs>) {
     const { layerNames, userColors } = D;
     // 【重大修正】以下、sfig_org(ブロック定義)・sfig_locate(ブロック挿入)・
     // composite_curve_org(複合曲線)・ハッチングの処理を追加。
@@ -400,7 +304,6 @@ export class SxfFeatureParser {
     const sfigOrgs = [],
       sfigLocates = [],
       compositeCurveOrgs = [];
-    const numArgs = new SfcNumArgs();   // 【追加 0.9401】
     const featureIds = features.map(f => f.id ?? -1);   // 【変更 0.381】番号の無いフィーチャは -1 (SFC では必ずある)
     // 【性能改善 0.104】フィーチャID → 出現位置 の索引。
     // 以前は featureIds.indexOf() で 5 万件の配列を毎回走査しており、
@@ -419,23 +322,20 @@ export class SxfFeatureParser {
           //  ・SFC では、複合図形定義の手前に並ぶフィーチャがその複合図形の中身で、土木の図面は「部分図 (1/1000 など) の中に、作図グループ・作図部品の配置が並ぶ」
           //    形がふつう。0.871 までは配置を全部図面の直下に置いたので、部分図の中の配置が部分図の尺度・回転・位置を受けず、中身が用紙のはるか外に出た
           //  ・回転角は度で書かれている (実物: '212.416666666667')。0.871 までは弧度として度に直していて (× 180/π)、回した部分図が別の向きに出た
-          const ps = f.params;
-          if (ps.length >= 7 && f.id !== undefined) {
-            const layerCode = SxfFeatureParser.resolveLayerCode(SxfFeatureParser.stripQuotes(ps[0]), layerNames);
+          const ps = f;
+          if (ps.n >= 7 && f.id !== undefined) {
+            const layerCode = SxfFeatureParser.resolveLayerCode(SxfFeatureParser.stripQuotes(ps.S(0)), layerNames);
             const props = SxfConstants.propsForEntity(layerCode, 1, 1, 1, layerNames, userColors);
-            entityMap[f.id] = new CadInsert(SxfFeatureParser.unquote(ps[1]), new Point2D(SxfFeatureParser.parseDouble(ps[2]), SxfFeatureParser.parseDouble(ps[3])),
-              SxfFeatureParser.parseDouble(ps[5]), SxfFeatureParser.parseDouble(ps[6]), SxfFeatureParser.parseDouble(ps[4]), props);
+            entityMap[f.id] = new CadInsert(SxfFeatureParser.unquote(ps.S(1)), new Point2D(ps.D(2), ps.D(3)),
+              ps.D(5), ps.D(6), ps.D(4), props);
           }
         } else if (f.name === 'composite_curve_org_feature') {
           compositeCurveOrgs.push(f);
-        } else if (f instanceof SfcFastFeature) {
-          // 【追加 0.9401】部品が数を読んだ形の図形 (寸法などの表記要素ではないので parseAnnotation は null。引数の文字は作らない)
-          const ent = SxfFeatureParser.geometricOf(f.name, numArgs.bind(f), layerNames, userColors);
-          if (ent) entityMap[f.id] = ent;
         } else {
           // 【変更 0.974】寸法・引出線・バルーン・点マーカ・既定義シンボル・クロソイドは、線・矢印・文字などの図形の組にする (先頭を本体、残りを一緒に置く図形)
-          const list = SxfFeatureParser.parseAnnotation(f.name, f.params, layerNames, userColors);
-          const ent = list ? list[0] : SxfFeatureParser.parseGeometricFeature(f.name, f.params, layerNames, userColors);
+          // 【変更 0.9402】引数の数は部品が読んだもの (f は SxfArgs)。0.9401 までは引数の文字を JS が読んでいた
+          const list = SxfFeatureParser.parseAnnotation(f.name, f, layerNames, userColors);
+          const ent = list ? list[0] : SxfFeatureParser.geometricOf(f.name.toLowerCase(), f, layerNames, userColors);
           if (ent) {
             if (f.id !== undefined) entityMap[f.id] = ent;
             const ex = list ? list.slice(1) : [];
@@ -447,7 +347,7 @@ export class SxfFeatureParser {
     return { entityMap, extraEntities, attached, curveOutline, sfigOrgs, sfigLocates, compositeCurveOrgs, featureIds, featureIdxOf };
   }
   // 【変更 0.1731】複合曲線の外形と、それを使う塗り・ハッチング (convert の 3・4 回目の読み)。返すのは構成要素 (描かない図形) の番号
-  static _sfcCurves(features: SxfFeature[], D: ReturnType<typeof SxfFeatureParser._sfcDefs>, F: ReturnType<typeof SxfFeatureParser._sfcFeatures>) {
+  static _sfcCurves(features: SxfFeat[], D: ReturnType<typeof SxfFeatureParser._sfcDefs>, F: ReturnType<typeof SxfFeatureParser._sfcFeatures>) {
     const { layerNames, userColors } = D;
     const { entityMap, attached, curveOutline, compositeCurveOrgs, featureIds, featureIdxOf } = F;
     // 【変更 0.858】複合曲線 (composite_curve_org_feature) と塗り・ハッチングを、実物の SFC の書き方に合わせて読み直した (0.802 のレビューの C1)。
@@ -465,12 +365,12 @@ export class SxfFeatureParser {
     for (const org of compositeCurveOrgs) {
       curveNo++;
       try {
-        const ps = org.params;
-        if (ps.length < 4) continue;
-        const color = SxfFeatureParser.parseInt(ps[0]);
-        const lt = SxfFeatureParser.parseInt(ps[1]);
-        const lw = SxfFeatureParser.parseInt(ps[2]);
-        const shown = SxfFeatureParser.parseInt(ps[3]) !== 0;
+        const ps = org;
+        if (ps.n < 4) continue;
+        const color = ps.I(0);
+        const lt = ps.I(1);
+        const lw = ps.I(2);
+        const shown = ps.I(3) !== 0;
         const orgIdx = featureIdxOf(org.id ?? -1);
         if (orgIdx < 0) continue;
         const members: { id: number; pts: Point2D[] }[] = [];
@@ -493,7 +393,7 @@ export class SxfFeatureParser {
         if (shown && org.id !== undefined) {
           // 表示する外形は、複合曲線の色・線種・線幅で 1 本の折線にする (レイヤは構成要素のもの)
           const first = features[featureIdxOf(members[0].id)];
-          const layer = SxfFeatureParser.resolveLayerCode(SxfFeatureParser.stripQuotes(first.params[0] || '0'), layerNames);
+          const layer = SxfFeatureParser.resolveLayerCode(SxfFeatureParser.stripQuotes(first.S(0) || '0'), layerNames);
           const props = SxfConstants.propsForEntity(layer, color, lt, lw, layerNames, userColors);
           curveOutline.set(curveNo, new CadPolyline(loop.map(p => new CadPolyline.Vertex(p)), false, props));
         }
@@ -509,8 +409,8 @@ export class SxfFeatureParser {
           entityMap[f.id] = hatch;
           if (hs!.length > 1) attached.set(f.id, hs!.slice(1));
           // 【修正 0.872】表示する外形は、それを使う塗りと同じ所 (同じ部分図) に置く。定義は先頭にまとめて書かれ、塗りは後ろの部分図の中にあることがある (0.848 のレビュー C11)
-          const q = (i: number) => SxfFeatureParser.stripQuotes(f.params[i] ?? '');
-          const nos = [parseInt(q(f.params.length - 3), 10), ...SxfFeatureParser.parseIntList(q(f.params.length - 1))];
+          const q = (i: number) => SxfFeatureParser.stripQuotes(f.S(i) ?? '');
+          const nos = [parseInt(q(f.n - 3), 10), ...SxfFeatureParser.parseIntList(q(f.n - 1))];
           for (const no of nos) { const o = curveOutline.get(no); if (o) { curveOutline.delete(no); attached.set(f.id, [...(attached.get(f.id) || []), o]); } }
         }
       } catch (e) { ParseWarn.skip("SxfFeatureParser.convert", e); }
@@ -532,15 +432,15 @@ export class SxfFeatureParser {
     sfigOrgs.sort((a, b) => featureIdxOf(a.id ?? -1) - featureIdxOf(b.id ?? -1));
     for (const org of sfigOrgs) {
       try {
-        const ps = org.params;
-        if (ps.length < 2) continue;
-        const blockName = SxfFeatureParser.unquote(ps[0]);
+        const ps = org;
+        if (ps.n < 2) continue;
+        const blockName = SxfFeatureParser.unquote(ps.S(0));
         const blockEntities = [];
-        if (ps.length >= 6 && ps[5].trim().startsWith('(')) {
+        if (ps.n >= 6 && ps.S(5).trim().startsWith('(')) {
           // 形式(a): 明示的な参照リスト
-          const bx = SxfFeatureParser.parseDouble(ps[2]);
-          const by = SxfFeatureParser.parseDouble(ps[3]);
-          for (const ref of SxfFeatureParser.parseIntList(ps[5])) {
+          const bx = ps.D(2);
+          const by = ps.D(3);
+          for (const ref of ps.IL(5)) {
             if (entityMap[ref] !== undefined) {
               blockEntities.push(entityMap[ref]);
               for (const x of attached.get(ref) || []) blockEntities.push(x);
@@ -584,7 +484,7 @@ export class SxfFeatureParser {
             prevOrgIdx = orgIdx;
             blocks[blockName] = new CadBlock(blockName, new Point2D(bx, by), blockEntities);
             // 【追加 0.7901】測地座標系の部分図 (種別 2) は、中の座標が平面直角座標 (mm)。地図に重ねるのに名前を控える
-            if (SxfFeatureParser.parseInt(ps[1]) === 2 && blockEntities.length && !D.geoNames.includes(blockName)) D.geoNames.push(blockName);
+            if (ps.I(1) === 2 && blockEntities.length && !D.geoNames.includes(blockName)) D.geoNames.push(blockName);
           }
         }
       } catch (e) { ParseWarn.skip("SxfFeatureParser.convert", e); }
@@ -694,11 +594,8 @@ export class SxfFeatureParser {
   // 【変更 0.974】文字要素 (文字列・X・Y・高さ・幅・間隔・回転角・スラント角・配置基点・書出し方向の 10 個) を i 番目から読む。
   // 文字フィーチャ (text_string_feature の 3 番目から) と、寸法・引出線・バルーンの文字 (後ろの 10 個) で同じものを使う。
   // 0.973 までは寸法の文字が高さと回転角しか読まず、配置基点 (中央・右寄せ)・幅・間隔を捨て、引出線・バルーンの文字は左下に置いていた
-  static textAt(ps: string[], i: number, layer: number, color: number, font: number, layerNames: SxfLookup, userColors: SxfLookup): CadText | null {
-    return SxfFeatureParser.textOf(new SxfStrArgs(ps), i, layer, color, font, layerNames, userColors);
-  }
-  // 【変更 0.9401】引数の読み方 A (SxfArgs) で読む。前の道は引数の文字 (SxfStrArgs)、SFC の部品の道は部品が読んだ数 (SfcNumArgs) で、同じ値になる。
-  //   0.9391 までは textAt が引数の文字の並び ps を直に読んでいた (中身は同じ)
+  // 【変更 0.9401】【変更 0.9402】引数の読み方 A (SxfArgs) で読む。数は部品 (sxf_sfc.rs) が読んだもの。
+  //   0.9391 までは textAt が引数の文字の並び ps を直に読んでいた。0.9402 で文字を読む textAt をやめた
   static textOf(A: SxfArgs, i: number, layer: number, color: number, font: number, layerNames: SxfLookup, userColors: SxfLookup): CadText | null {
     if (A.n < i + 7) return null;
     {
@@ -766,10 +663,12 @@ export class SxfFeatureParser {
   // 0.973 までは、角度寸法を 1 つずれた位置 (中心 = 5・6 番目) で読み、半径・直径寸法の中心と半径も別の値を読んでいた。補助線は基点から引いていて
   // (仕様: 始点から終点まで)、矢印は描かず (描く側が寸法の向きから推した小さな矢じりだけ)、引出線・バルーンの矢印・文字の配置基点・回転角は読まなかった。
   // 点マーカは種類と大きさを読まず、どれも点だった。弧長寸法 (curve_dim)・クロソイド・既定義シンボルは読まなかった
-  static parseAnnotation(name: string, ps: string[], layerNames: SxfLookup, userColors: SxfLookup): CadEntity[] | null {
+  // 【変更 0.9402】ps は引数の読み方 (SxfArgs。数は部品が読んだもの)。0.9401 までは引数の文字の並び
+  static parseAnnotation(name: string, ps: SxfArgs, layerNames: SxfLookup, userColors: SxfLookup): CadEntity[] | null {
     const n = name.toLowerCase();
-    const I = (k: number) => SxfFeatureParser.parseInt(ps[k]);
-    const D = (k: number) => SxfFeatureParser.parseDouble(ps[k]);
+    if (!SxfFeatureParser.ANNOTATIONS.has(n)) return null;   // 【追加 0.9402】ほかのフィーチャで下の関数を作らない (速さ。返す値は同じ)
+    const I = (k: number) => ps.I(k);
+    const D = (k: number) => ps.D(k);
     const P = (k: number) => new Point2D(D(k), D(k + 1));
     const ok = (p: Point2D) => Number.isFinite(p.x) && Number.isFinite(p.y);
     const props = () => SxfConstants.propsForEntity(I(0), I(1), I(2), I(3), layerNames, userColors);
@@ -778,8 +677,8 @@ export class SxfFeatureParser {
     //   (zumen の試験の図面の直径寸法・引出線) で矢印の数を文字と読み、「1」などが出た。文字はその後ろのフォント・文字列・… の 11 個
     const tail = (out: CadEntity[], kf: number) => {
       const i = kf + 2;
-      if (ps.length < kf + 12 || I(kf) === 0) return;
-      const t = SxfFeatureParser.textAt(ps, i, I(0), I(1), I(kf + 1), layerNames, userColors);
+      if (ps.n < kf + 12 || I(kf) === 0) return;
+      const t = SxfFeatureParser.textOf(ps, i, I(0), I(1), I(kf + 1), layerNames, userColors);
       if (t) out.push(t);
     };
     // 矢印 (種類, 内外, x, y, 倍率) を k 番目から。内外が 0 (または種類が 0) は矢印なし。
@@ -836,12 +735,12 @@ export class SxfFeatureParser {
       if (ok(s) && ok(e) && (s.x !== e.x || s.y !== e.y)) out.push(new CadLine(s, e, props()));
     };
     const verts = (kx: number, ky: number) => {
-      const vx = SxfFeatureParser.parseDoubleList(ps[kx]), vy = SxfFeatureParser.parseDoubleList(ps[ky]);
+      const vx = ps.DL(kx), vy = ps.DL(ky);
       const out: Point2D[] = [];
       for (let i = 0; i < Math.min(vx.length, vy.length); i++) out.push(new Point2D(vx[i], vy[i]));
       return out;
     };
-    if (n === 'linear_dim_feature' && ps.length >= 32) {
+    if (n === 'linear_dim_feature' && ps.n >= 32) {
       const a = P(4), b = P(6);
       if (!ok(a) || !ok(b)) return null;
       const out: CadEntity[] = [new CadLine(a, b, props())];
@@ -860,7 +759,7 @@ export class SxfFeatureParser {
       }
       return out;
     }
-    if ((n === 'angular_dim_feature' || n === 'curve_dim_feature') && ps.length >= 33) {
+    if ((n === 'angular_dim_feature' || n === 'curve_dim_feature') && ps.n >= 33) {
       const cx = D(4), cy = D(5), r = D(6), a0 = D(7), a1 = D(8);
       if (![cx, cy, r, a0, a1].every(isFinite) || !(r > 0)) return null;
       const out: CadEntity[] = [SxfAnnot.arc(cx, cy, r, a0, a1, props())];
@@ -869,7 +768,7 @@ export class SxfFeatureParser {
       tail(out, 33);
       return out;
     }
-    if (n === 'radius_dim_feature' && ps.length >= 13) {
+    if (n === 'radius_dim_feature' && ps.n >= 13) {
       const a = P(4), b = P(6);
       if (!ok(a) || !ok(b)) return null;
       const out: CadEntity[] = [new CadLine(a, b, props())];
@@ -877,7 +776,7 @@ export class SxfFeatureParser {
       tail(out, 13);
       return out;
     }
-    if (n === 'diameter_dim_feature' && ps.length >= 18) {
+    if (n === 'diameter_dim_feature' && ps.n >= 18) {
       const a = P(4), b = P(6);
       if (!ok(a) || !ok(b)) return null;
       const out: CadEntity[] = [new CadLine(a, b, props())];
@@ -885,13 +784,13 @@ export class SxfFeatureParser {
       tail(out, 18);
       return out;
     }
-    if ((n === 'label_feature' || n === 'balloon_feature') && ps.length >= 9) {
+    if ((n === 'label_feature' || n === 'balloon_feature') && ps.n >= 9) {
       const v = verts(5, 6);
       const balloon = n === 'balloon_feature';
       const ka = balloon ? 10 : 7;   // 矢印の種類の位置
       const out: CadEntity[] = [];
       if (v.length >= 2) out.push(new CadPolyline(v.map(q => new CadPolyline.Vertex(q)), false, props()));
-      if (balloon && ps.length >= 10) {
+      if (balloon && ps.n >= 10) {
         const c = P(7), r = D(9);
         if (ok(c) && r > 0) out.push(new CadCircle(c, r, props()));
       }
@@ -901,22 +800,22 @@ export class SxfFeatureParser {
       tail(out, balloon ? 12 : 9);
       return out.length ? out : null;
     }
-    if (n === 'point_marker_feature' && ps.length >= 4) {
+    if (n === 'point_marker_feature' && ps.n >= 4) {
       // レイヤ・色・x・y・記号の番号・回転の角度・倍率
       const pr = SxfConstants.propsForEntity(I(0), I(1), 1, 1, layerNames, userColors);
-      const out = SxfAnnot.marker(ps.length > 4 ? I(4) : 3, D(2), D(3), ps.length > 5 ? D(5) : 0, ps.length > 6 ? D(6) : 1, pr);
+      const out = SxfAnnot.marker(ps.n > 4 ? I(4) : 3, D(2), D(3), ps.n > 5 ? D(5) : 0, ps.n > 6 ? D(6) : 1, pr);
       return out.length ? out : null;
     }
-    if (n === 'clothoid_feature' && ps.length >= 11) {
+    if (n === 'clothoid_feature' && ps.n >= 11) {
       const c = SxfAnnot.clothoid(D(4), D(5), D(6), I(7), D(8), D(9), D(10), props());
       return c ? [c] : null;
     }
-    if (n === 'externally_defined_symbol_feature' && ps.length >= 8) {
+    if (n === 'externally_defined_symbol_feature' && ps.n >= 8) {
       // layer, color_flag, color, name, x, y, angle, scale。形を持たないので、名前を中央に小さな文字で置く (実装規約 1-10 (1))
       const x = D(4), y = D(5);
       if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
       const color = I(1) === 1 ? I(2) : 1;
-      return [SxfFeatureParser.symbolNameText(SxfFeatureParser.unquote(ps[3]), x, y, SxfConstants.propsForEntity(I(0), color, 1, 1, layerNames, userColors))];
+      return [SxfFeatureParser.symbolNameText(SxfFeatureParser.unquote(ps.S(3)), x, y, SxfConstants.propsForEntity(I(0), color, 1, 1, layerNames, userColors))];
     }
     return null;
   }
@@ -956,9 +855,8 @@ export class SxfFeatureParser {
     return t;
   }
   // 線・円・円弧・折線・スプライン・点などの幾何のフィーチャを、図形にする
-  static parseGeometricFeature(name: string, ps: string[], layerNames: SxfLookup, userColors: SxfLookup) {
-    return SxfFeatureParser.geometricOf(name.toLowerCase(), new SxfStrArgs(ps), layerNames, userColors);
-  }
+  // 【削除 0.9402】引数の文字から読む parseGeometricFeature をやめた (geometricOf に部品が読んだ数を渡す)
+
   // 【変更 0.9401】引数の読み方 A で読む (textOf と同じ)。n は小文字にした名前。0.9391 までは parseGeometricFeature が引数の文字を直に読んでいた (中身は同じ)
   static geometricOf(n: string, A: SxfArgs, layerNames: SxfLookup, userColors: SxfLookup) {
     // 【変更 0.1671】線・円などの先頭 4 つ (レイヤ・色・線種・線幅) から属性を作る。0.1670 までは同じ 5 行が 7 つの図形にあった。
@@ -1066,13 +964,7 @@ export class SxfFeatureParser {
   // 【変更 0.1671】p21-text の p21StripQuotes と同じ中身の写しだった
   static stripQuotes(s: string) { return p21StripQuotes(s); }
   // -------------------------------------------------------------------------------------------------
-  static parseInt(s: string) {
-    return parseInt(SxfFeatureParser.stripQuotes(s));
-  }
-  // -------------------------------------------------------------------------------------------------
-  static parseDouble(s: string) {
-    return parseFloat(SxfFeatureParser.stripQuotes(s));
-  }
+  // 【削除 0.9402】parseInt・parseDouble (引数の文字の数読み) は部品 (rust/kernels/src/sxf_sfc.rs) に移した (SxfArgs の I・D)
   // -------------------------------------------------------------------------------------------------
   /**
    * 引用符を外し、STEP のエスケープを戻す。
@@ -1090,13 +982,9 @@ export class SxfFeatureParser {
   // P21 側だけ直した不具合 (\X2\ の中が 16 進でないと例外になり、その文字が丸ごと消える) が SFC 側に残っていた
   static decodeStepString(s: string) { return p21DecodeStepString(s); }
   // -------------------------------------------------------------------------------------------------
-  static parseDoubleList(s: string) {
-    s = SxfFeatureParser.stripQuotes(s.trim());
-    if (s.startsWith('(')) s = s.slice(1);
-    if (s.endsWith(')')) s = s.slice(0, -1);
-    return s.split(',').map(p => parseFloat(p.trim())).filter(v => !Number.isNaN(v));
-  }
+  // 【削除 0.9402】parseDoubleList は部品に移した (SxfArgs の DL)
   // -------------------------------------------------------------------------------------------------
+  // 【変更 0.9402】残るのは塗り・ハッチングの外形の番号だけ (引用符を外した後の文字を読む。ハッチングの読みと一緒に次の段で部品へ)。ほかは SxfArgs の IL
   static parseIntList(s: string) {
     s = SxfFeatureParser.stripQuotes(s.trim());
     if (s.startsWith('(')) s = s.slice(1);
