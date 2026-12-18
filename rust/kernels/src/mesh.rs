@@ -8,7 +8,7 @@
 /// JS の Math.hypot(x, y, z) (V8 の builtins の math.tq と同じ手順: 一番大きい絶対値で割り、Kahan の足し方で 2 乗を足して sqrt して掛ける)。
 /// 1 ビットも同じ値になることは試験 wasm-kernels-9791 の hypot の比べで確かめる (0.9791 の作り始めは JS の Math.hypot を呼んでいたが、呼ぶ手間で遅かった)
 #[inline]
-fn hypot3(x: f64, y: f64, z: f64) -> f64 {
+pub(crate) fn hypot3(x: f64, y: f64, z: f64) -> f64 {
     let a = [x.abs(), y.abs(), z.abs()];
     let mut max = 0.0f64;
     for v in a { if v > max { max = v; } }
@@ -35,7 +35,7 @@ fn fits(p: &[f64; 3]) -> bool { p[0].abs() <= F32_MAX && p[1].abs() <= F32_MAX &
 
 /// JS の ToUint32 (Uint32Array に入れるとき)
 #[inline]
-fn to_u32(v: f64) -> u32 {
+pub(crate) fn to_u32(v: f64) -> u32 {
     if v >= 0.0 && v < 4294967296.0 { return v as u32; }   // よくある所は割り算なしで (as は 0 の方へ切る)
     if !v.is_finite() { return 0; }
     v.trunc().rem_euclid(4294967296.0) as u64 as u32
@@ -265,6 +265,7 @@ pub unsafe extern "C" fn mesh_edges(pos: *const f32, npos: usize, idx: *const u3
     out.edges.clear();
     let nv = npos / 3;
     if nv == 0 { return 0; }
+    crate::reserve_heap(nv * 28 + nidx * 24 + (1 << 16));   // 【0.9801】表の分を先に伸ばす (memory.grow のごみ集めを減らす)
     let pos = std::slice::from_raw_parts(pos, npos);
     let idx = if nidx == 0 { &[][..] } else { std::slice::from_raw_parts(idx, nidx) };
     let p = |i: usize| pos[i] as f64;
