@@ -12,6 +12,9 @@ use crate::{bytes, set_result};
 const W6: u32 = 1;     // Word 6.0 / 95
 const EXT6: u32 = 2;   // Word 95 の 2 バイトの単位 (fExtChar)
 const SIMPLE6: u32 = 4;   // Word 6.0 / 95 の「複雑な保存」でないもの (本文は fcMin〜fcMac)
+const KEEP: u32 = 64;   // 【追加 0.9836】本文の文字を DOC_TEXT に残す (doc_fmt.rs の doc_paras が文字の種類を見る。readDoc の文書ごとの部品だけ)
+/// 【追加 0.9836】本文の文字 (KEEP のとき)。Word 6.0 / 95 の 2 バイトの単位はそのまま
+pub(crate) static mut DOC_TEXT: Vec<u16> = Vec::new();
 // 【変更 0.9835】0.9831〜0.9834 の 16 (書式の表の書式の指定も指図にして返す)・32 はやめた (書式を当てるのは doc_fmt.rs)
 
 struct Oob;
@@ -179,5 +182,6 @@ pub unsafe extern "C" fn doc_layout(wd_ptr: *const u8, wd_len: usize, tbl_ptr: *
     for r in chp.iter().chain(pap.iter()) { out.extend_from_slice(&[r.f0, r.f1, r.s, r.e, r.istd]); }
     *std::ptr::addr_of_mut!(crate::OUT_F64) = out;
     set_result(text.iter().flat_map(|c| c.to_le_bytes()).collect());
+    if mode & KEEP != 0 { *std::ptr::addr_of_mut!(DOC_TEXT) = text; }
     0
 }
