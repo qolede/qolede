@@ -24,8 +24,7 @@ export interface PdfFactsData {
   outlines: boolean;      // 【追加 0.1044】しおり (/Outlines) の指定が見つかった (簡易整合確認 #21)
 }
 
-// 【変更 0.873】TextDecoder で文字列にする。latin1 の名前は windows-1252 として読まれる。【変更 0.9461】文字探しでは使わない (pdf-facts の 1 ページ目の大きさで使う)
-export const latin1Text = (u8: Uint8Array) => new TextDecoder('latin1').decode(u8);
+// 【削除 0.9462】latin1Text (TextDecoder('latin1') で文字列にする)。文字探しも 1 ページ目の大きさも部品がバイトのまま読む
 
 // 動作の名前 (並びは「動作・スクリプト」に出す順。部品の結果の 6 バイト目の 1・2・4…128 の順)
 const ACTIONS = ['Launch', 'GoToR', 'GoToE', 'URI', 'SubmitForm', 'ImportData', 'JavaScript', 'RichMedia'];
@@ -62,16 +61,39 @@ export function scanPdfFactsBytes(u8: Uint8Array, whole: boolean, check = true):
 }
 
 const WS_RE = /\s/;
-/** 文字列から事実を拾う (PdfFacts.scan。試験で直接呼ぶ)。【変更 0.9461】字をバイトにして部品に渡す。0x00〜0xFF の字はその値
- *  (latin1 で読んだ文字と同じ)。それより上の字 (latin1 で読んだ文字には無い) は、空白なら 0x20、ほかは 0x80 にする
- *  (どちらも探す式の上で同じ扱いになる字)。PDF かどうかは見ない (0.9460 までと同じ) */
-export function scanPdfFacts(s: string, whole: boolean): PdfFactsData {
+/** 【追加 0.9462】文字列 (試験が渡す) を部品に渡すバイトにする。0x00〜0xFF の字はその値 (latin1 で読んだ文字と同じ)。
+ *  それより上の字 (latin1 で読んだ文字には無い) は、空白なら 0x20、ほかは 0x80 にする (どちらも探す式の上で同じ扱いになる字) */
+export function stringBytes(s: string): Uint8Array {
   const u8 = new Uint8Array(s.length);
   for (let i = 0; i < s.length; i++) {
     const c = s.charCodeAt(i);
     u8[i] = c < 256 ? c : WS_RE.test(s[i]) ? 0x20 : 0x80;
   }
-  return scanPdfFactsBytes(u8, whole, false)!;
+  return u8;
+}
+/** 文字列から事実を拾う (PdfFacts.scan。試験で直接呼ぶ)。【変更 0.9461】字をバイトにして部品に渡す (stringBytes)。
+ *  PDF かどうかは見ない (0.9460 までと同じ) */
+export function scanPdfFacts(s: string, whole: boolean): PdfFactsData {
+  return scanPdfFactsBytes(stringBytes(s), whole, false)!;
+}
+
+/** 【追加 0.9462】先頭 1024 バイトに %PDF- があるか (0.9461 までの /%PDF-/.test(文字.slice(0, 1024)) と同じ) */
+export function hasPdfMark(u8: Uint8Array): boolean {
+  const n = Math.min(u8.length, 1024) - 5;
+  for (let i = 0; i <= n; i++) if (u8[i] === 0x25 && u8[i + 1] === 0x50 && u8[i + 2] === 0x44 && u8[i + 3] === 0x46 && u8[i + 4] === 0x2D) return true;
+  return false;
+}
+
+/** 【追加 0.9462】1 ページ目の見た目の大きさ (pt。部品 pdf_page_size。0.9461 までは pdf-facts の PdfFacts.pageSizeOf が正規表現で探した)。
+ *  ページの木 (/Root → /Pages → /Kids の先頭) をたどり、/MediaBox・/CropBox・/Rotate を親から受け継ぐ。分からなければ null */
+export function pageSizeBytes(u8: Uint8Array): { w: number; h: number } | null {
+  const r = withKernels((k, put) => {
+    const d = put(u8);
+    return k.pdf_page_size(d.ptr, d.len) === 0 ? takeResult(k) : null;
+  });
+  if (!r) return null;
+  const dv = new DataView(r.buffer, r.byteOffset, r.byteLength);
+  return { w: dv.getFloat64(0, true), h: dv.getFloat64(8, true) };
 }
 
 /** 【追加 0.3781】ファイルを読んで事実を拾う (PdfFacts.inspect の中身。大きなファイルは先頭と末尾を半分ずつ)。PDF でなければ null
