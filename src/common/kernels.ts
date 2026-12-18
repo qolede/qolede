@@ -149,6 +149,24 @@ export interface KernelsExports {
   lx_range(i: number): number;
   // 【追加 0.7551】Argon2id (argon2.rs。合言葉つきの OpenDocument の鍵)
   argon2id(pw: number, pwLen: number, salt: number, saltLen: number, secret: number, secretLen: number, ad: number, adLen: number, t: number, mKib: number, lanes: number, tagLen: number): number;
+  // 【追加 0.9431】ESRI Shapefile の図形・索引 (shp.rs)。結果は f64_ptr・f64_len、文は text_ptr・text_len (kernelsText で読む)
+  shp_shx(shp: number, shpLen: number, shx: number, shxLen: number): number;
+  shp_parse(data: number, len: number, shx: number, shxLen: number, hasShx: number, budget: number): number;
+  shp_read3d(data: number, len: number, offs: number, nOffs: number, useOffs: number, max: number): number;
+  shp_record_zm(data: number, len: number, off: number): number;
+  shp_shx_max(shpBytes: number): number;
+  shp_base_type(t: number): number;
+  // 【追加 0.9431】dBASE の表 (dbf.rs)。行の値は i32_ptr・i32_len、文は text_ptr・text_len
+  dbf_head(data: number, len: number): number;
+  dbf_text_bytes(rows: number, len: number, recordLen: number, fields: number, nf: number, hidden: number): number;
+  dbf_rows(data: number, len: number, start: number, recordLen: number, count: number, fields: number, nf: number, nullsOff: number, nullsLen: number, vfp: number,
+    memo: number, memoLen: number, memoKind: number, version: number, ascii: number): number;
+  i32_ptr(): number;
+  i32_len(): number;
+  i32_free(): void;
+  text_ptr(): number;   // 【追加 0.9431】文の置き場 (UTF-16)
+  text_len(): number;
+  text_free(): void;
   // 【追加 0.9031】EPUB の XML の読み (epub.rs。目録・目次の要素の木と、本文で探す章の文字)
   epub_tree(data: number, len: number): number;
   epub_text(data: number, len: number): number;
@@ -213,7 +231,7 @@ export function kernelsModule(): WebAssembly.Module {
 // 【変更 0.9411】平面直角座標の変換 (plane.rs) も、前の TypeScript と同じ値にするため sinh・cosh・asin・atan・atanh・pow (** と同じ) を JS のものを使う
 // 【追加 0.9421】DGN の読み取り (dgn.rs) は Math.hypot (2 つと 4 つの引数) と、名前を JS の文字にして番号にする所 (setNameHook) も呼ぶ
 let nameHook: ((ptr: number, len: number) => number) | null = null;
-/** 【追加 0.9421】部品が名前のバイト列 (部品のメモリーの ptr・len) を渡してくる所を差し替える。null なら -1 を返す */
+/** 【追加 0.9431】部品が名前のバイト列 (部品のメモリーの ptr・len) を渡してくる所を差し替える。null なら -1 を返す */
 export function setNameHook(f: ((ptr: number, len: number) => number) | null): void { nameHook = f; }
 const KERNELS_IMPORTS: WebAssembly.Imports = { env: { js_atan2: Math.atan2, js_sin: Math.sin, js_cos: Math.cos, js_sinh: Math.sinh, js_cosh: Math.cosh, js_asin: Math.asin, js_atan: Math.atan, js_atanh: Math.atanh, js_pow: Math.pow, js_hypot: Math.hypot, js_hypot4: Math.hypot,
   js_dgn_name: (ptr: number, len: number) => (nameHook ? nameHook(ptr >>> 0, len >>> 0) : -1) } };
@@ -272,4 +290,15 @@ export function takeResult(k: KernelsExports): Uint8Array {
   out.set(new Uint8Array(k.memory.buffer, p, n));
   k.result_clear();
   return out;
+}
+
+/** 【追加 0.9431】部品の f64 の結果の置き場を写さずに読む (この後に部品を呼ぶとメモリーが動きうるので、読み終えるまで呼ばないこと) */
+export function kernelsF64(k: KernelsExports): Float64Array {
+  return new Float64Array(k.memory.buffer, k.f64_ptr() >>> 0, k.f64_len() >>> 0);
+}
+/** 【追加 0.9431】部品の文の置き場 (UTF-16) をまとめて文字列にし、(位置, 長さ) で切り出す関数を返す */
+export function kernelsText(k: KernelsExports): (pos: number, len: number) => string {
+  const n = k.text_len() >>> 0;
+  const all = n ? new TextDecoder('utf-16le').decode(new Uint16Array(k.memory.buffer, k.text_ptr() >>> 0, n)) : '';
+  return (pos, len) => all.slice(pos, pos + len);
 }
