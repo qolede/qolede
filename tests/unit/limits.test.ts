@@ -74,6 +74,7 @@ describe('確保の前に弾くヘルパー', () => {
 
 // src に上限らしいリテラルが残っていないかを見る。残すものは下の表に理由と一緒に書く (上限でないもの・別の理由で動かさないもの)。
 // [ファイル (src からの位置), 行に含まれる文字 (省略でそのファイルの全部), 理由]
+// 【変更 0.9821】office-core/jtdx.ts の 2 つ (文字枠の文字の大きさの範囲・開始ページの値の確かめ) は rust/kernels/src/jtdx.rs に移ったので消した
 const ALLOW: [string, string | null, string][] = [
   ['cad-engine/dwg-hatch.ts', 'Math.abs(v) <= 1e8', '接線らしい実数の範囲 (形式の見分け)'],
   ['app/formats/points/point-read.ts', '64 * 1024 + 375', 'LAS の先頭だけ読む長さ'],
@@ -83,7 +84,6 @@ const ALLOW: [string, string | null, string][] = [
   ['app/formats/points/point-read.ts', 'val < 32767', 'GeoTIFF の EPSG の番号の範囲 (形式の決まり)'],
   ['app/formats/points/point-read.ts', '16 * 1024 * 1024', 'LAZ を少しずつ写す 1 回の長さ'],
   ['app/formats/cad/cad-renderer.ts', '7: 1e6', '単位の換算の表'],
-  ['office-core/jtdx.ts', 'v >= 100 && v <= 10000', '文字枠の文字の大きさ (1/100 mm) として読める範囲 (形式の見分け。0.1020)'],
   ['common/num-text.ts', 'const P10 = [1e0', '10 のべき (double で正確な 10^22 まで) の表。上限ではない'],   // 【追加 0.986】
   ['app/shell/thumbnails.ts', 'HEAD: 24 * 1024', '先頭だけ読む長さ'],
   ['app/formats/text/text-view.ts', 't.length >= 65536', '先頭だけ読んだかの目印'],
@@ -103,7 +103,6 @@ const ALLOW: [string, string | null, string][] = [
   ['cad-engine/dwg-info.ts', 'edit < 1e6', '編集時間 (日) の範囲'],
   ['cad-engine/dwg-info.ts', 'cre < 3e6', 'ユリウス日の範囲 (日付が書かれているか)'],
   ['cad-engine/dwg-info.ts', 'upd < 3e6', 'ユリウス日の範囲 (日付が書かれているか)'],
-  ['office-core/jtdx.ts', 'Math.abs(s.pageStart) < 100000', '開始ページの値の確かめ'],
   ['tiff/check-memory.ts', 'pixels / 1e8', '文言の単位 (億画素。0.688 で百万画素から)'],
   ['app/shell/preview-strategies.ts', '(px / 1e8)', '文言の単位 (億画素。0.688)'],
   ['app/shell/preview-strategies.ts', '(limit / 1e8)', '文言の単位 (億画素。0.688)'],

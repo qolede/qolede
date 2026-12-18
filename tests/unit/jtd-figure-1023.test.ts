@@ -5,6 +5,7 @@ import { describe, expect, test } from 'vitest';
 import { JtdFig } from '../../src/office-core/jtd-figure';
 import { renderJtd } from '../../src/office-core/jtd-layout';
 import type { JtdxFrame } from '../../src/office-core/jtdx';
+import { JtdX } from '../../src/office-core/jtdx';
 
 const be16 = (v: number) => [v >> 8 & 255, v & 255];
 const le16 = (v: number) => [v & 255, v >> 8 & 255];
@@ -73,8 +74,12 @@ describe('一太郎の図形 (FDMVector)', () => {
     expect(out.map(o => [o.frame.id, o.layout])).toEqual([[2, 3], [1, null]]);
   });
   test('文字枠の文字の中の目印 (クラス 0000 のレコード) から枠の番号を拾う', () => {
-    const u = new Uint16Array([0x3042, 28, 0, 14, 0, 0x30, 0xffff, 0x507, 0x12, 41, 0, 31, 28, 0, 14, 0, 0x30, 0xffff, 0x507, 0x12, 7, 0, 0]);
-    expect(JtdFig.anchorIds(u)).toEqual([41, 7]);
+    // 【変更 0.9821】拾うのは rust/kernels (jtdx.rs)。文字枠の並び (textBoxes) の anchors で確かめる
+    const u = [0x3042, 28, 0, 14, 0, 0x30, 0xffff, 0x507, 0x12, 41, 0, 31, 28, 0, 14, 0, 0x30, 0xffff, 0x507, 0x12, 7, 0, 0];
+    const be = (n: number) => [n >>> 24 & 255, n >>> 16 & 255, n >>> 8 & 255, n & 255];
+    const sub = new Uint8Array([...Array.from('TextV.01', c => c.charCodeAt(0)), ...be(u.length), ...u.flatMap(w => [w >> 8, w & 255])]);
+    const ssmg = new Uint8Array([...Array.from('SsmgV.01', c => c.charCodeAt(0)), ...be(1), ...be(256), ...be(1), ...sub, ...new Array(256 - sub.length).fill(0), ...be(0), ...be(0), ...be(sub.length), ...be(1), ...be(1), ...be(0)]);
+    expect(JtdX.textBoxes(ssmg, null, null)[0].anchors).toEqual([41, 7]);
   });
   test('用紙に置く: 本文の目印の図形と、文字枠の文字の目印の図形・文字枠', async () => {
     const page = { paperMm: [210, 297], marginsMm: [30, 30, 30, 30], charsPerLine: 40, linesPerPage: 40, fontPt: 10.5, columns: 1, colGapMm: 0, vertical: false, pageStart: 1, headers: [] };

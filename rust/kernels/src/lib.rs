@@ -54,6 +54,7 @@ mod jsutil;   // 【追加 0.9741】JS と同じ結果を出す道具 (Shift_JIS
 mod dm_codes;   // 【追加 0.9741】DM の分類コードの名前
 mod dm;   // 【追加 0.9741】数値地形図データ (DM) の読み取り
 mod sima;   // 【追加 0.9741】SIMA の読み取り
+mod jtdx;   // 【追加 0.9821】一太郎 2004 以降の書式付きの本文 (段落・表・用紙・柱・枠・文字枠・脚注・背景・書体) を JSON に
 mod metafile;   // 【追加 0.9771】EMF・WMF の図を SVG の文字にする (一太郎・RTF・Office・DynaCAD・SXF の図)
 mod pts;   // 【追加 0.9781】点群の読み取りの芯 (間引き・決まった長さの記録・PCD の LZF)
 mod mesh;   // 【追加 0.9791】3D メッシュの組み立て (addMesh・倍率と範囲・目立つ辺・2 進の STL)
