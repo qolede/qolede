@@ -18,7 +18,12 @@ const files = {
   'PHOTO/PHOTO05.DTD': B('<!ELEMENT photodata (写真情報+)>\n<!ELEMENT 写真情報 (シリアル番号,写真ファイル名,撮影年月日)>\n<!ELEMENT シリアル番号 (#PCDATA)>\n<!ELEMENT 写真ファイル名 (#PCDATA)>\n<!ELEMENT 撮影年月日 (#PCDATA)>'),
   'PHOTO/PIC/P0000001.PNG': PNG,
   'PHOTO/PIC/P0000009.PNG': PNG,
-  'OTHER/INDEX_C.XLM': B('x')   // 【追加 0.989】管理ファイルの名前の打ち間違い (別の根)
+  'OTHER/INDEX_C.XLM': B('x'),   // 【追加 0.989】管理ファイルの名前の打ち間違い (別の根)
+  // 【追加 0.9331】埋め込んだフォントと埋め込んでいない Helvetica が混ざった PDF (文字探しは rust/kernels の pdf_facts。Worker で動く)
+  'DOC/A.PDF': B('%PDF-1.4\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n' +
+    '3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << /Font << /F1 4 0 R /F2 6 0 R >> >> >>\nendobj\n' +
+    '4 0 obj\n<< /Type /Font /Subtype /TrueType /BaseFont /AAAAAA+DejaVuSans /FontDescriptor 5 0 R >>\nendobj\n' +
+    '5 0 obj\n<< /Type /FontDescriptor /FontName /AAAAAA+DejaVuSans /FontFile2 9 0 R >>\nendobj\n6 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\ntrailer\n<< /Root 1 0 R /Size 7 >>\n%%EOF')
 };
 const data = Object.fromEntries(Object.entries(files).map(([n, b]) => [n, b.toString('base64')]));
 if (shots) fs.mkdirSync(shots, { recursive: true });
@@ -49,7 +54,7 @@ const open = async (names) => {
   return { ctx, page };
 };
 try {
-  const { ctx, page } = await open(Object.keys(files));
+  const { ctx, page } = await open(Object.keys(files).filter(n => n !== 'DOC/A.PDF'));   // 【変更 0.9331】PDF は下の別の回で
   await page.waitForFunction(() => { const b = document.getElementById('sb-spec'); return b && !b.hidden && !/調べています/.test(b.textContent); }, null, { timeout: 15000 }).catch(() => {});
   const label = await page.evaluate(() => document.getElementById('sb-spec')?.textContent || '');
   check('状態表示に簡易整合確認の件数が出る', /簡易整合確認: 誤り 3・注意 [1-9]/.test(label), label);   // 【変更 0.989】工期の前後・INDEX_C.XLM で誤り 3
@@ -81,6 +86,14 @@ try {
   await o2.page.waitForTimeout(1500);
   check('管理ファイルの無いフォルダでは出さない', await o2.page.evaluate(() => document.getElementById('sb-spec').hidden));
   await o2.ctx.close();
+  // 【追加 0.9331】PDF のフォントの埋め込み (文字探しは rust/kernels の pdf_facts。Worker に部品を渡して動く)
+  const o3 = await open(['INDEX_C.XML', 'INDE_C08.DTD', 'DOC/A.PDF']);
+  await o3.page.waitForFunction(() => { const b = document.getElementById('sb-spec'); return b && !b.hidden && !/調べています/.test(b.textContent); }, null, { timeout: 15000 }).catch(() => {});
+  await o3.page.click('#sb-spec');
+  await o3.page.waitForSelector('#overlay-readlog:not([hidden])', { timeout: 5000 });
+  const all3 = await o3.page.evaluate(() => [...document.querySelectorAll('#readlog-tbody tr')].map(tr => tr.textContent).join('\n'));
+  check('PDF のフォントの埋め込み (部品の文字探し)', /A\.PDF.*PDF のフォントが埋め込まれていません \(1 個。ほかは埋め込み済み\)/.test(all3), all3.slice(0, 300));
+  await o3.ctx.close();
 } catch (e) {
   check('例外', false, e && e.stack || String(e));
 } finally {

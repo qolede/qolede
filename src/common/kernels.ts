@@ -140,6 +140,8 @@ export interface KernelsExports {
   // 【追加 0.9031】EPUB の XML の読み (epub.rs。目録・目次の要素の木と、本文で探す章の文字)
   epub_tree(data: number, len: number): number;
   epub_text(data: number, len: number): number;
+  // 【追加 0.9331】PDF の簡易な確かめの文字探し (pdf_facts.rs。formats/pdf/pdf-facts-scan)
+  pdf_facts(data: number, len: number, check: number): number;
 }
 
 let mod: WebAssembly.Module | null = null;
