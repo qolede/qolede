@@ -49,6 +49,12 @@ export function cadEllipseEntity(g: CadEllipseGeom, props: EntityProperties): Ca
     return new CadEllipse(center, major, Math.min(lu, lv) / big, 0, TAU, props);
   }
   // 楕円弧と、斜めに潰れた楕円は折線で描く
-  const clean = cadEllipsePoints(g).filter(p => Number.isFinite(p[0]) && Number.isFinite(p[1]));
-  return clean.length < 2 ? null : new CadPolyline(clean.map(p => new CadPolyline.Vertex(new Point2D(p[0], p[1]))), full, props);
+  // 【変更 0.9531】点は cadEllipsePoints と同じ式で、座標の組の並びを作らずに頂点にする (0.9521 までは並び・選り分けの写し・頂点と 3 回作った)
+  const n = Math.max(4, Math.ceil(Math.abs(g.sweep) / 360 * 128)), vs: CadPolyline['verticesArr'] = [];
+  for (let i = 0; i <= n; i++) {
+    const t = (g.start + g.sweep * i / n) * Math.PI / 180, cs = Math.cos(t), sn = Math.sin(t);
+    const x = g.c[0] + g.ux * cs + g.vx * sn, y = g.c[1] + g.uy * cs + g.vy * sn;
+    if (Number.isFinite(x) && Number.isFinite(y)) vs.push(new CadPolyline.Vertex(new Point2D(x, y)));
+  }
+  return vs.length < 2 ? null : new CadPolyline(vs, full, props);
 }
