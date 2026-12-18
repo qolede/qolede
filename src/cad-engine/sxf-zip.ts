@@ -2,6 +2,7 @@ import { FormatError } from '../common/errors';   // 【追加 0.567】
 import { CAD_FILE_BYTES } from '../common/limits';   // 【追加 0.948】
 import { SfcReader } from './sxf-sfc';
 import { P21Reader } from './sxf-p21';
+import { ParseWarn } from './model';   // 【追加 0.8721】
 import { ZipReader } from '../common/zip';
 import type { ZipEntry } from '../common/zip';
 // =================================================================================================
@@ -32,7 +33,15 @@ export class SxfZipReader {
       if (kind === 'p21') return await P21Reader.parse(buffer, providedFileName);
       return await SfcReader.parse(buffer, providedFileName);
     }
-    const entries = SxfZipReader.listEntries(buffer);
+    // 【追加 0.8721】後ろが欠けた (終端レコードの無い) SFZ・P2Z は、頭から拾った中身を読めた所まで読み、「途中で切れている」と知らせる
+    //   (DWF の 0.8711 と同じ。中の SFC・P21 も終わりの印が無いと知らせる)。0.8711 までは「ZIP 書庫として読めませんでした」で何も出せなかった
+    let entries: ZipEntry[], cut = false;
+    try { entries = SxfZipReader.listEntries(buffer); } catch (e) {
+      if (!(e instanceof FormatError)) throw e;
+      entries = ZipReader.salvageEntries(buffer, true);
+      if (!entries.length) throw e;
+      cut = true;
+    }
     if (entries.length === 0) {
       throw new FormatError('ZIP 書庫の中にファイルが見つかりませんでした。');
     }
@@ -43,7 +52,22 @@ export class SxfZipReader {
     }
     // 【修正 0.948】書庫の中の図面も、そのままの図面と同じ大きさ (CAD_FILE_BYTES) までに抑える。0.946 までは上限が ZIP の 1 GB だけで、
     // 300 KB の SFZ が 300 MB に膨らみ、写しと文字への直しで 2 GB を超えた。展開したものは写さずにそのまま渡す
-    const bytes = await SxfZipReader.extract(buffer, target, 0, CAD_FILE_BYTES);
+    let bytes: Uint8Array;
+    if (cut || target.partial) {
+      bytes = target.partial ? await ZipReader.extractPrefix(buffer, target, CAD_FILE_BYTES) : await SxfZipReader.extract(buffer, target, 0, CAD_FILE_BYTES);
+      if (!bytes.length) throw new FormatError('ZIP 書庫が途中で切れていて、中の図面を展開できません (' + target.name + ')。');
+      ParseWarn.truncated = true;
+      ParseWarn.skip('SFZ', 'ZIP 書庫の後ろが欠けています (読めた所までを表示)');
+    } else {
+      try { bytes = await SxfZipReader.extract(buffer, target, 0, CAD_FILE_BYTES); } catch (e) {
+        // 【追加 0.8721】中の図面の圧縮が壊れている (大きさ・CRC が合わない・展開の途中で失敗) ときも、展開できた所までを読む
+        if (!(e instanceof FormatError)) throw e;
+        bytes = await ZipReader.extractPrefix(buffer, target, CAD_FILE_BYTES);
+        if (!bytes.length) throw e;
+        ParseWarn.truncated = true;
+        ParseWarn.skip('SFZ', '中の図面の圧縮が壊れています (展開できた所までを表示): ' + e.message);
+      }
+    }
     const inner = (bytes.byteOffset === 0 && bytes.byteLength === bytes.buffer.byteLength ? bytes.buffer
       : bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)) as ArrayBuffer;
     const kind = SxfZipReader.sniffKind(bytes, target.name);

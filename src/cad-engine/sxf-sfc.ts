@@ -6,9 +6,15 @@ import { SxfConstants } from './sxf-constants';   // 【変更 0.446】0.445 ま
 import { SxfAnnot, sxfFixedProps } from './sxf-annot';   // 【追加 0.974】
 import { SxfCheck } from './sxf-check';   // 【追加 0.974】
 import type { SxfDimFact } from './sxf-check';   // 【追加 0.7902】
-import { p21DecodeStepString, p21ParamList, p21StripQuotes, p21Unquote, sxfCut } from './p21-text';   // 【追加 0.475】【変更 0.948】sxfFeatureMatch (0.6951 から sxfCut)【変更 0.1671】p21ParamList・p21StripQuotes・p21Unquote
+import { p21DecodeStepString, p21ParamList, p21StripQuotes, p21Unquote, sxfCut, sxfEndMissing } from './p21-text';   // 【追加 0.475】【変更 0.948】sxfFeatureMatch (0.6951 から sxfCut)【変更 0.1671】p21ParamList・p21StripQuotes・p21Unquote
 import type { SxfAttrName, SxfRaster } from './model';   // 【追加 0.575】
 import type { SxfFeature, SxfLookup } from './sxf-hatch';
+/** 【追加 0.8721】SXF が後ろで切れていれば、読めた所までを表示していると知らせる (ParseWarn.truncated。状態の欄に「途中で切れている」) */
+export function sxfNoteCut(text: string) {
+  if (!sxfEndMissing(text)) return;
+  ParseWarn.truncated = true;
+  ParseWarn.skip('SXF', 'ファイルの終わりの印 (END-ISO-10303-21;) がありません (途中で切れている。読めた所までを表示)');
+}
 /** 複合曲線を折れ線にするときの頂点 (【追加 0.317】型) */
 type SxfVertex = InstanceType<typeof CadPolyline.Vertex>;
 /** 【追加 0.974】形を描けない既定義シンボルの名前の文字の高さ (実装規約 1-10: 任意。できるだけ小さく) */
@@ -18,6 +24,7 @@ export class SfcReader { // mathacad/reader/sfc/SfcReader.java
   // -------------------------------------------------------------------------------------------------
   static async parse(buffer: ArrayBuffer, _fileName: string | null) {
     const text = SfcReader.decodeText(buffer);
+    sxfNoteCut(text);   // 【追加 0.8721】
     const features = SfcReader.extractFeatures(text);
     // SfcReaderは内部でSxfFeatureParserを呼び出し完結させる
     const doc = SxfFeatureParser.convert(features, undefined, SxfFeatureParser.headerVersion(text));

@@ -48,7 +48,11 @@ export const ParseWarn = {
   skip(where: string, err: unknown) {
     ParseWarn.count++;
     if (ParseWarn.samples.length < ParseWarn.MAX_SAMPLES) {
-      ParseWarn.samples.push(where + ': ' + ((err && (err as Error).message) || err || '不明'));
+      // 【変更 0.8721】範囲の外を読んだ (DataView・型付き配列の RangeError) ときは英語の文でなく、切れている・壊れていると出す
+      //   (0.8711 までは切れた JWW で「Offset is outside the bounds of the DataView」が状態の欄に出た)
+      const msg = err instanceof RangeError && /outside the bounds|out of bounds|out of range/i.test(err.message)
+        ? 'ファイルの範囲の外を読もうとしました (途中で切れているか、壊れています)' : (err && (err as Error).message) || err || '不明';
+      ParseWarn.samples.push(where + ': ' + msg);
     }
   },
   snapshot() { return { count: ParseWarn.count, samples: ParseWarn.samples.slice(), solids: ParseWarn.solids, proxies: ParseWarn.proxies, shapes: ParseWarn.shapes, xrefs: ParseWarn.xrefs.slice(), truncated: ParseWarn.truncated, kinds: { ...ParseWarn.kinds } }; }
