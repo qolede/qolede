@@ -179,6 +179,12 @@ export interface KernelsExports {
   udf_fids(data: number, len: number): number;
   udf_icb(data: number, len: number): number;
   udf_ads(data: number, len: number, adType: number, part: number): number;
+  // 【追加 0.9401】写真の Exif の読み (exif.rs。呼ぶ所は common/exif-kernels.ts)
+  exif_read(data: number, len: number, kind: number): number;
+  exif_finish(data: number, len: number): number;
+  exif_raw(data: number, len: number): number;
+  exif_date(data: number, len: number): number;
+  exif_orient(data: number, len: number): number;
 }
 
 let mod: WebAssembly.Module | null = null;
