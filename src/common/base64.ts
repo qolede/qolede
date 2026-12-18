@@ -28,11 +28,29 @@ export function bytesToBase64(b: Uint8Array): string {
   return btoa(out);
 }
 
+/** 【追加 0.9471】Brotli の部品の頭 ("QDBR"・広げた後の大きさ・広げた後の CRC-32。数は 4 バイト LE で、頭は 12 バイト)。tools/pack-codec.mjs が付ける */
+export const BROTLI_PACK_MAGIC = [0x51, 0x44, 0x42, 0x52];
+/** 【追加 0.9471】Brotli を広げる関数 (入力は頭を外した Brotli、size・crc は広げた後の大きさと CRC-32)。本体の画面だけが src/common/brotli.ts で渡す */
+type BrotliDecoder = (br: Uint8Array<ArrayBuffer>, size: number, crc: number) => Promise<Uint8Array<ArrayBuffer>>;
+let brotliDecoder: BrotliDecoder | null = null;
+/** 【追加 0.9471】Brotli を広げる関数を渡す (src/common/brotli.ts が読み込まれたときに呼ぶ)。
+ * ここから直に import しないのは、Worker (occt・3D メッシュ) もこのファイルを使い、Worker には部品を置く HTML が無いため */
+export function setBrotliDecoder(f: BrotliDecoder): void { brotliDecoder = f; }
+
 /**
- * 【追加 0.1562】同梱部品の束 (gzip + base64。src/vendor/packs など) を解いてバイト列にする。ブラウザ内蔵の DecompressionStream を使う。
- * 0.1561 までは 15 か所 (PDFium・ooxml・OCCT・web-ifc・laz-perf・JPEG XL・Draco・7z など) が同じ 1 行をそれぞれ書いていた
+ * 【追加 0.1562】同梱部品の束 (src/vendor/packs など) を解いてバイト列にする。
+ * 0.1561 までは 15 か所 (PDFium・ooxml・OCCT・web-ifc・laz-perf・JPEG XL・Draco・7z など) が同じ 1 行をそれぞれ書いていた。
+ * 【変更 0.9471】名前は 0.1562 からのままだが、中身は gzip か Brotli を頭で見分ける。
+ *   ・gzip (1f 8b): ブラウザ内蔵の DecompressionStream。Worker の中で読む部品 (occt の接続部・Draco) は gzip のまま。
+ *   ・Brotli ("QDBR" + 大きさ + CRC-32): 本体の画面の部品。Chrome・Edge の DecompressionStream は Brotli を広げられないので、
+ *     rust/brotli (brotli-decompressor) の WebAssembly で広げる (src/common/brotli.ts)。gzip より 3 割ほど小さい (HTML 約 −10 MB)。
  */
 export async function unpackGzipBase64(b64: string): Promise<Uint8Array<ArrayBuffer>> {
-  const gz = base64ToBytes(b64);
-  return new Uint8Array(await new Response(new Blob([gz]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+  const packed = base64ToBytes(b64);
+  if (packed.length >= 12 && BROTLI_PACK_MAGIC.every((c, i) => packed[i] === c)) {
+    if (!brotliDecoder) throw new Error('Brotli の部品を広げる所が読み込まれていません (Worker の中では広げられません)。');
+    const u32 = (at: number) => (packed[at] | (packed[at + 1] << 8) | (packed[at + 2] << 16) | (packed[at + 3] << 24)) >>> 0;
+    return brotliDecoder(packed.subarray(12), u32(4), u32(8));
+  }
+  return new Uint8Array(await new Response(new Blob([packed]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
 }
