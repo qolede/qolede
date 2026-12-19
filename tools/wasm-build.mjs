@@ -30,6 +30,8 @@ const MODULES = [
   { name: 'brotli', pack: 'brotli/brotli.wasm.gz.b64.txt', gzip: true },
   // 【追加 0.10141】LAZ の点の記録の展開 (laz 0.14 = laz-rs、Apache-2.0)。common/laszip.ts が ?pack で読む。0.10140 までは laz-perf (C++、src/vendor/lazperf)
   { name: 'laszip', pack: 'laszip/laszip.wasm.br.b64.txt' },
+  // 【追加 0.10142】glTF の Draco 圧縮 (draco-core)。mesh/draco.ts が 3D メッシュの Worker の中で ?raw で読む。Worker の中では Brotli を広げられないので gzip + base64
+  { name: 'draco', pack: 'draco/draco.wasm.gz.b64.txt', gzip: true },
   // 【追加 0.1591】計算の芯 (展開・照合値など)。呼ぶ所が同期なので gzip にせず base64 だけにする (new WebAssembly.Module で同期に組み立てる)。
   // 【変更 0.1601】HTML に 1 回だけ埋め込む (src/manifest.json、id="qd-kernels-pack")。0.1600 までは common/kernels.ts が ?raw で読んでいた
   { name: 'kernels', pack: 'kernels/kernels.wasm.b64.txt', raw: true },
