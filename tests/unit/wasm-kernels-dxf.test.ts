@@ -1,0 +1,176 @@
+// 【追加 0.10051】DXF の図形の読みを rust/kernels に移す (段 D1〜D6) 前の TypeScript (tests/unit/ref/dxf-ts に凍結) と、今の src の
+//   DxfReader が同じ図面を返すかを比べる。図形・ブロック・画層・線種・用紙・ヘッダー・知らせ (ParseWarn) を全部比べる。
+//   ・乱数で作った図面 (dxf-make の道具。テキスト・バイナリ・R14 より前のバイナリ、Shift_JIS・UTF-8、壊れた値)
+//   ・KERNELS_DXF=フォルダー (; 区切り) の実物の .dxf と、それを壊したもの (見本はリポジトリに入れない)
+//   回数は KERNELS_FUZZ (既定 600)、種は KERNELS_SEED。KERNELS_DUMP=ファイル で違った図面を書き出す。
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { describe, expect, test } from 'vitest';
+import { DxfReader } from '../../src/cad-engine/dxf';
+import { DwgHelpers } from '../../src/cad-engine/dwg-helpers';
+import { ParseWarn } from '../../src/cad-engine/model';
+import * as Ref from './ref/dxf-ts/dxf';
+import { DxfMaker, toBinary, toText } from './dxf-make';
+
+const N = Number(process.env.KERNELS_FUZZ || 600);
+let seed = Number(process.env.KERNELS_SEED || 9961) >>> 0;
+const rnd = (n: number) => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return n <= 0 ? 0 : Math.floor((seed / 4294967296) * n); };
+const sha = (s: string | Uint8Array) => crypto.createHash('sha256').update(s).digest('hex');
+
+// ---- 図面の指紋 (数は -0・NaN・Infinity も区別して文字にする。同じ物を 2 度指すのも区別する) ----
+function fingerprint(doc: object): string {
+  const h = crypto.createHash('sha256');
+  const seen = new Map<object, number>();
+  const rep = (_k: string, v: unknown) => {
+    if (typeof v === 'number') return Object.is(v, -0) ? '-0' : String(v);
+    if (typeof v === 'bigint') return String(v);
+    if (typeof v === 'function') return 'fn';
+    if (v instanceof Uint8Array || v instanceof Uint8ClampedArray) return 'bytes:' + sha(new Uint8Array(v.buffer, v.byteOffset, v.byteLength));
+    if (v && typeof v === 'object') {
+      const s = seen.get(v);
+      if (s !== undefined) return '[seen ' + s + ']';
+      seen.set(v, seen.size);
+      if (v instanceof Map) return { map: [...v] };
+      if (v instanceof Set) return { set: [...v] };
+      if (v instanceof WeakMap || v instanceof WeakSet) return 'weak';
+      if (!Array.isArray(v)) return { cls: v.constructor?.name, ...v };
+    }
+    return v;
+  };
+  const dd = doc as Record<string, unknown>;
+  const ents = (dd._entities as object[]) || [];
+  for (const e of ents) h.update(JSON.stringify(e, rep) + '\n');
+  const rest: Record<string, unknown> = {};
+  for (const k of Object.keys(dd)) if (k !== '_entities') rest[k] = dd[k];
+  h.update(JSON.stringify(rest, rep));
+  return h.digest('hex');
+}
+async function run(f: () => Promise<object>): Promise<string> {
+  ParseWarn.reset();
+  let out: string;
+  try { out = 'ok ' + fingerprint(await f()); } catch (e) { out = 'err ' + (e as Error).constructor.name + ': ' + (e as Error).message; }
+  return out + ' | ' + JSON.stringify({ samples: ParseWarn.samples.map(String), count: ParseWarn.count, kinds: ParseWarn.kinds, proxies: ParseWarn.proxies, truncated: ParseWarn.truncated });
+}
+const stats = { ok: 0, err: 0, ents: 0 };
+async function same(u8: Uint8Array, tag: string, name = 'x.dxf') {
+  const t0 = performance.now();
+  if (process.env.KERNELS_TRACE) process.stderr.write('start ' + tag + '\n');
+  const a = await run(() => DxfReader.parse(u8.slice().buffer, name));
+  const b = await run(() => Ref.DxfReader.parse(u8.slice().buffer, name));
+  if (a !== b && process.env.KERNELS_DUMP) fs.writeFileSync(process.env.KERNELS_DUMP, u8);   // 違った図面を書き出す (調べる用)
+  expect(a, tag).toBe(b);
+  if (a.startsWith('ok')) stats.ok++; else stats.err++;
+  if (performance.now() - t0 > 3000) process.stderr.write(`slow ${tag}: ${Math.round(performance.now() - t0)} ms\n`);
+}
+
+/** 乱数の図面 1 つ (書き方も選ぶ) */
+function makeDoc(i: number): Uint8Array {
+  const kind = rnd(10);
+  const m = new DxfMaker(rnd, { sjis: kind === 1 || kind === 2, utf8: kind === 3, weird: [3, 8, 30][rnd(3)] });
+  const pairs = m.doc();
+  if (kind === 4) return toBinary(pairs);
+  if (kind === 5) return toBinary(pairs, true);
+  const u8 = toText(pairs, rnd, { nl: ['\n', '\r\n', '\r\n', '\n'][i & 3], pad: rnd(3) === 0, lower: rnd(4) === 0 });
+  return mutate(u8, kind === 6 ? 2 : 0);
+}
+/** バイトを壊す (切る・1 バイト変える・行を消す) */
+function mutate(u8: Uint8Array, times: number): Uint8Array {
+  let b = u8;
+  for (let t = 0; t < times; t++) {
+    const k = rnd(3);
+    if (k === 0 && b.length > 10) b = b.subarray(0, rnd(b.length));
+    else if (k === 1 && b.length) { b = b.slice(); b[rnd(b.length)] = rnd(256); }
+    else if (b.length > 4) { const s = rnd(b.length), e = Math.min(b.length, s + rnd(64)); const c = new Uint8Array(b.length - (e - s)); c.set(b.subarray(0, s)); c.set(b.subarray(e), s); b = c; }
+  }
+  return b;
+}
+
+
+/** 【追加 0.10051】文字コードの決め方を狙った小さな図面 (コードページの書き方・BOM・字の並び・壊れた UTF-8・バイナリの $ACADVER) */
+const CP = ['ANSI_932', 'ansi_932', 'ANSI_ANSI_932', 'DOS932', 'dos936', '0932', '00000000000000000000950', '932', 'ANSI_1252', 'ASCII', 'ascii', 'X3.4-1968', 'US-ASCII', 'UTF8',
+  'utf-8', ' UTF8 ', 'ANSI_1250', 'ANSI_1251', 'ANSI_874', 'ANSI_936', 'ANSI_949', 'ANSI_950', 'ANSI_1361', 'ISO8859-1', 'ISO_8859_5', 'iso-8859-9', 'ISO88599', 'ISO8859-0',
+  'MAC-ROMAN', 'MACINTOSH', 'DOS866', 'SJIS', 'Shift-JIS', 'EUC-JP', 'GB2312', 'BIG5', 'JOHAB', 'KSC5601', 'xx', '', ' ', '\u00a0ANSI_932\u3000', 'ansı_932', 'ſjis', 'ß', '１２５２', '1e3', '-932'];
+const BODY: number[][] = [[0x41, 0x42], [0xe9], [0xe3, 0x81, 0x82], [0xe3, 0x81], [0x93, 0xb9, 0x98, 0x48], [0x82, 0xa0, 0x82, 0xa2], [0xb1], [0xef, 0xbf, 0xbd], [0xf0, 0x9f, 0x98, 0x80],
+  [0xed, 0xa0, 0x80], [0xc0, 0xaf], [0xf4, 0x90, 0x80, 0x80], [0x80], [0xff], [0x81, 0x7f], [0xa0], [0xe2, 0x80, 0xa8], [0xc2, 0x85], [0xef, 0xbb, 0xbf], [0x8a, 0xbf, 0x5c]];
+function encDoc(): Uint8Array {
+  const out: number[] = [];
+  const asc = (t: string) => { for (const b of new TextEncoder().encode(t)) out.push(b); };
+  const ws = () => ['', ' ', '  ', '\t', '\u00a0', '\u3000', '\ufeff'][rnd(7)];
+  const nl = ['\n', '\r\n'][rnd(2)];
+  if (rnd(6) === 0) out.push(0xef, 0xbb, 0xbf);
+  if (rnd(4)) {
+    asc('  0' + nl + 'SECTION' + nl + '  2' + nl + 'HEADER' + nl);
+    const n = 1 + rnd(3);
+    for (let i = 0; i < n; i++) {
+      asc(ws() + '9' + ws() + nl + ws() + ['$DWGCODEPAGE', '$dwgcodepage', '$DwgCodePage', '$DWGCODEPAGEX', 'x$DWGCODEPAGE'][rnd(5)] + ws() + nl);
+      asc(ws() + ['3', '3', '1', '30'][rnd(4)] + ws() + nl + ws() + CP[rnd(CP.length)] + ws() + nl);
+      if (rnd(2)) asc('  9' + nl + '$ACADVER' + nl + '  1' + nl + ['AC1015', 'AC1021', 'AC1032', 'ac1024'][rnd(4)] + nl);
+    }
+    asc('  0' + nl + 'ENDSEC' + nl);
+  }
+  asc('  0' + nl + 'SECTION' + nl + '  2' + nl + 'ENTITIES' + nl + '  0' + nl + 'TEXT' + nl + '  8' + nl + '0' + nl + ' 10' + nl + '1' + nl + ' 20' + nl + '2' + nl + ' 40' + nl + '1' + nl + '  1' + nl);
+  const m = rnd(4);
+  for (let i = 0; i < m; i++) out.push(...BODY[rnd(BODY.length)]);
+  asc(nl + '  0' + nl + 'ENDSEC' + nl + '  0' + nl + 'EOF' + nl);
+  return Uint8Array.from(out);
+}
+/** バイナリ DXF の HEADER の $ACADVER・$DWGCODEPAGE */
+function encBinary(): Uint8Array {
+  const m = new DxfMaker(rnd, { sjis: rnd(2) === 0 });
+  const head = [{ c: 0, v: 'SECTION' }, { c: 2, v: 'HEADER' }];
+  const n = rnd(4);
+  for (let i = 0; i < n; i++) {
+    const k = rnd(4);
+    if (k === 0) head.push({ c: 9, v: '$ACADVER' }, { c: 1, v: ['AC1015', 'AC1021', ' ac1027 ', 'AC10211', 'AC1009'][rnd(5)] });
+    else if (k === 1) head.push({ c: 9, v: ' $DWGCODEPAGE' }, { c: 3, v: CP[rnd(CP.length)] });
+    else if (k === 2) head.push({ c: 9, v: '$DWGCODEPAGE' }, { c: [70, 40, 160, 290, 310][rnd(5)], v: String(rnd(2000)) });
+    else head.push({ c: 9, v: '$X' }, { c: 1, v: 'y' });
+  }
+  const pairs = [...head, { c: 0, v: 'ENDSEC' }, ...m.entities(), { c: 0, v: 'EOF' }];
+  return toBinary(pairs, rnd(3) === 0);
+}
+
+describe('DXF の読み (src) が凍結した TS (ref/dxf-ts) と同じ図面を返す', () => {
+  test(`乱数の図面 ${N} 個`, async () => {
+    for (let i = 0; i < N; i++) await same(makeDoc(i), 'fuzz #' + i);
+    process.stderr.write(`dxf fuzz: ok ${stats.ok} err ${stats.err}\n`);
+    expect(stats.ok).toBeGreaterThan(N / 2);
+  }, 600_000);
+
+  test('円弧に沿う文字の角度が壊れていても読み終わる (0.10041 までは止まった)', async () => {
+    for (const a of ['1e300', '-1e300', '1e20', 'inf', '1e400']) {
+      const t = ['0', 'SECTION', '2', 'ENTITIES', '0', 'ARCALIGNEDTEXT', '8', '0', '1', 'ABC', '10', '0', '20', '0', '40', '5', '42', '1', '50', a, '51', '10', '0', 'ENDSEC', '0', 'EOF', ''].join('\n');
+      await same(new TextEncoder().encode(t), 'arc ' + a);
+    }
+  });
+  test('コードページの名前 → 文字コード (dxfCharset) が凍結した TS と同じ', () => {
+    const bits = [...CP, 'ANSI_', 'DOS', 'ISO', '8859', '-', '_', '0', '9', '1', ' ', '\u00a0', 'ı', 'ß', 'a', 'X', '\ud800'];
+    for (let i = 0; i < N * 5; i++) {
+      let t = '';
+      for (let n = 1 + rnd(4); n > 0; n--) t += bits[rnd(bits.length)];
+      expect(DwgHelpers.dxfCharset(t), JSON.stringify(t)).toBe(Ref.dxfCharset(t));
+    }
+    for (const v of [null, undefined, 0, 932, 1252, 1361, ''] as const) expect(DwgHelpers.dxfCharset(v)).toBe(Ref.dxfCharset(v));
+  });
+  test(`文字コードの決め方 ${N * 2} 個`, async () => {
+    for (let i = 0; i < N * 2; i++) await same(i & 3 ? encDoc() : encBinary(), 'enc #' + i);
+  }, 600_000);
+
+  const dirs = (process.env.KERNELS_DXF || '').split(';').filter(Boolean);
+  test.skipIf(!dirs.length)('実物の DXF (KERNELS_DXF) と、それを壊したもの', async () => {
+    const files: string[] = [];
+    const walk = (d: string) => { for (const f of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, f.name); if (f.isDirectory()) walk(p); else if (/\.dxf$/i.test(f.name)) files.push(p); } };
+    for (const d of dirs) walk(d);
+    files.sort();
+    const M = Number(process.env.KERNELS_DXF_MUT || 2);
+    for (const f of files) {
+      const u8 = new Uint8Array(fs.readFileSync(f));
+      await same(u8, f, path.basename(f));
+      if (u8.length > 4 << 20) continue;   // 大きなものは壊さない (時間)
+      for (let k = 0; k < M; k++) await same(mutate(u8, 1 + rnd(3)), f + ' 壊した ' + k, path.basename(f));
+    }
+    process.stderr.write(`dxf files: ${files.length}\n`);
+    expect(files.length).toBeGreaterThan(0);
+  }, 3_600_000);
+});

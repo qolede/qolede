@@ -3,6 +3,9 @@
 //   R2 置換文字の無い DXF は Shift_JIS で読み直さない (文字コードの決め方は前と同じ)
 import { describe, expect, test } from 'vitest';
 import { DxfReader } from '../../src/cad-engine/dxf';
+import { takeResult, withKernels } from '../../src/common/kernels';
+// 【変更 0.10051】findCodePage は rust/kernels (dxf_enc.rs の find_code_page) に移した。試験用の dxf_code_page で確かめる
+const kFind = (t: string): string | null => withKernels((k, put) => { const d = put(new TextEncoder().encode(t)); const f = k.dxf_code_page(d.ptr, d.len); const r = new TextDecoder().decode(takeResult(k)); return f ? r : null; });
 
 const oldFind = (text: string) => { const m = /(?:^|\n)[^\S\n]*9[^\S\n]*\n[^\S\n]*\$DWGCODEPAGE[^\S\n]*\n[^\S\n]*3[^\S\n]*\n([^\n]*)/i.exec(text); return m ? m[1] : null; };
 let seed = 7;
@@ -15,12 +18,12 @@ describe('R1 findCodePage', () => {
       let t = '';
       const n = 1 + rnd(30);
       for (let i = 0; i < n; i++) t += parts[rnd(parts.length)];
-      expect(DxfReader.findCodePage(t)).toBe(oldFind(t));
+      expect(kFind(t)).toBe(oldFind(t));
     }
   });
   test('ふつうの頭・行頭の空白・CRLF・小文字・無いとき', () => {
     for (const t of ['0\nSECTION\n2\nHEADER\n9\n$DWGCODEPAGE\n3\nANSI_932\n', '  9\r\n$DWGCODEPAGE\r\n  3\r\nANSI_1252\r\n', '9\n$dwgcodepage\n3\nutf8', '9\n$DWGCODEPAGE\n1\nX\n9\n$DWGCODEPAGE\n3\nY\n', '0\nSECTION\n2\nENTITIES\n0\nLINE\n', 'x9\n$DWGCODEPAGE\n3\nZ\n'])
-      expect(DxfReader.findCodePage(t)).toBe(oldFind(t));
+      expect(kFind(t)).toBe(oldFind(t));
   });
 });
 

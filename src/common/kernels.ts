@@ -62,6 +62,9 @@ export interface KernelsExports {
   tiff_gray(data: number, n: number, spp: number, flags: number): number;
   dxf_lines(data: number, len: number, last: number, mode: number, maxPairs: number, skipBom: number): number;   // 【追加 0.6346】
   dxf_sjis_units(data: number, len: number, last: number): number;
+  dxf_enc(data: number, len: number): number;   // 【追加 0.10051】DXF の文字コードの決め方 (結果は JSON)
+  dxf_code_page(data: number, len: number): number;   // 【追加 0.10051】試験用 ($DWGCODEPAGE の値の行)
+  dxf_charset_name(data: number, len: number): number;   // 【追加 0.10051】$DWGCODEPAGE の値 → TextDecoder の名前
   tiff_block(data: number, len: number, params: number, wide: number, nWide: number): number;   // 【追加 0.6931】TIFF の 1 ページの復号 (rust/kernels/src/tiff_page.rs)
   tiff_reverse(data: number, len: number): number;
   tiff_thunder(data: number, len: number, w: number, h: number): number;

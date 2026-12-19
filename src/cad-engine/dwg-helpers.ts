@@ -9,7 +9,7 @@ import type { DwgMLeader } from './dwg-annot';   // 【追加 0.973】
 import { annotRawColor } from './annot';   // 【追加 0.973】
 import { FormatError, UserError } from '../common/errors';   // 【追加 0.970】
 import { DWG_SECTION_BYTES } from '../common/limits';   // 【追加 0.970】
-import { withKernels } from '../common/kernels';   // 【追加 0.6991】
+import { takeResult, withKernels } from '../common/kernels';   // 【追加 0.6991】【変更 0.10051】takeResult
 
 /** 【追加 0.6991】部品を使うか (試験で切り替える)。last は最後のオブジェクトの表の読みで部品を使ったか ('kernel'・'ts') */
 export const dwgKernelTuning = { kernel: true, last: '' };
@@ -120,26 +120,10 @@ export class DwgHelpers {
   }
   // -------------------------------------------------------------------------------------------------
   // 【追加 0.209】DXF の $DWGCODEPAGE (ANSI_932 のような Windows のコードページ) から文字コードの名前へ
-  static dxfCharset(v: string | number | null | undefined) {
-    let cp = String(v || '').trim().toUpperCase().replace('ANSI_', '');
-    if (cp === 'UTF8' || cp === 'UTF-8') return 'utf-8';
-    // 【追加 0.944】DOS932 のような書き方と、名前で書かれたもの (Q42-02)
-    const dos = /^DOS(932|936|949|950)$/.exec(cp);
-    if (dos) cp = dos[1];
-    const named: Record<string, string> = { SJIS: 'shift_jis', SHIFT_JIS: 'shift_jis', 'SHIFT-JIS': 'shift_jis', 'EUC-JP': 'euc-jp', EUCJP: 'euc-jp',
-      GBK: 'gbk', GB2312: 'gbk', BIG5: 'big5', 'EUC-KR': 'euc-kr', KSC5601: 'euc-kr', JOHAB: 'euc-kr' };
-    if (named[cp]) return named[cp];
-    // 【追加 0.971】$DWGCODEPAGE の名前 (DWG のコードページの並びと同じもの): ISO8859-1〜9・MAC-ROMAN・DOS866・ANSI_1361。
-    // 0.970 までは windows-1252 として読み、ISO 8859-5 (キリル文字) などが化けた
-    const iso = /^ISO[-_]?8859[-_]?([1-9])$/.exec(cp);
-    if (iso) return iso[1] === '1' ? 'windows-1252' : 'iso-8859-' + iso[1];
-    if (cp === 'MAC-ROMAN' || cp === 'MACINTOSH' || cp === 'MACROMAN') return 'macintosh';
-    if (cp === 'DOS866') return 'ibm866';
-    if (cp === '1361') return 'euc-kr';
-    const win: Record<number, string> = { 874: 'windows-874', 932: 'shift_jis', 936: 'gbk', 949: 'euc-kr', 950: 'big5', 1250: 'windows-1250', 1251: 'windows-1251',
-      1252: 'windows-1252', 1253: 'windows-1253', 1254: 'windows-1254', 1255: 'windows-1255', 1256: 'windows-1256', 1257: 'windows-1257', 1258: 'windows-1258' };
-    if (/^\d+$/.test(cp)) return win[parseInt(cp, 10)] || 'windows-1252';
-    return 'windows-1252';
+  // 【変更 0.10051】決め方は rust/kernels (dxf_enc.rs の dxf_charset。DXF の文字コードの決め方と同じ 1 か所)。0.10041 まではここに表があった
+  static dxfCharset(v: string | number | null | undefined): string {
+    const s = String(v || '');
+    return withKernels((k, put) => { const d = put(new TextEncoder().encode(s)); k.dxf_charset_name(d.ptr, d.len); return new TextDecoder().decode(takeResult(k)); });
   }
   static getCharset(cp: string | number) {
     // 【変更 0.970】番号の表を足した (ANSI_936・949・950・1253〜1258・874、ISO 8859、DOS の各ページ)。仕様書 3.2.5 は「0x13 の RS が

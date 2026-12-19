@@ -70,6 +70,8 @@ interface DxfVertexRec { x: number; y: number; b: number; flags: number; idx: nu
 /** 【追加 0.971】寸法スタイルの値 (DIMTXT 140・DIMSCALE 40・DIMGAP 147・DIMASZ 41・DIMLDRBLK 341 の矢印のブロックの名前) */
 // 【変更 0.3432】寸法のブロックの無い寸法を組み立てるために、延長線・矢印・色・値の書き方の変数も読む (cad-engine/dim-build の DimStyleVars)
 type DxfDimVars = DimStyleVars;
+/** 【追加 0.10051】dxf_enc (rust/kernels/src/dxf_enc.rs) の結果。ask: 1 = Shift_JIS として日本語らしければ、2 = Shift_JIS として置換文字が出なければ shift_jis */
+interface DxfEnc { bin: number; enc: string | null; valid: number; ask: number; mode: number; modeAsk: number; }
 /** OBJECTS の LAYOUT から拾った用紙の大きさ */
 interface DxfPaperSize { tab: number; w: number; h: number; rot: number; name: string; units: number; margins: number[]; bName: string | null; }
 // =================================================================================================
@@ -103,103 +105,21 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
   // -------------------------------------------------------------------------------------------------
   // 【修正】引数を buffer に変更し、最初の2行を書き換え
   static async parse(buffer: ArrayBuffer, _providedFileName: string | null = null) {
+    // 【変更 0.10051】バイナリかどうかと文字コードは rust/kernels (dxf_enc.rs) が決める。0.10041 まではここで TypeScript が決めていた
+    //   (頭の 22 バイト・HEADER の $ACADVER と $DWGCODEPAGE・UTF-8 としての正しさ・$DWGCODEPAGE の行・ASCII でない字と置換文字の数)。
+    //   字を読む所 (TextDecoder) と、部品が頼む確かめ (Shift_JIS として日本語らしいか・置換文字が出ないか) はここ
     const u8 = new Uint8Array(buffer);
-    const sentinel = "AutoCAD Binary DXF\r\n\x1A\x00";
-    let isBinary = true;
-    if (u8.length < 22) isBinary = false;
-    else {
-      for (let i = 0; i < 22; i++) {
-        if (u8[i] !== sentinel.charCodeAt(i)) {
-          isBinary = false;
-          break;
-        }
-      }
-    }
+    const enc = withKernels((k, put) => { const d = put(u8); k.dxf_enc(d.ptr, d.len); return JSON.parse(new TextDecoder().decode(takeResult(k))) as DxfEnc; });
     let codes: DxfCode[] = [];
-    if (isBinary) {
-      let encoding = 'windows-1252';
-      try {
-        // 【変更 0.598】文字コードは HEADER にある。全体を読むと、大きなファイルで 2 回分の時間とメモリがかかっていた
-        const testCodes = this.tokenizeBinary(buffer, encoding, true);
-        // 【変更 0.968】$ACADVER が AC1021 (R2007) 以降なら、文字はいつも UTF-8 ($DWGCODEPAGE は元の図面のコードページの記録)。
-        // 0.967 までは $DWGCODEPAGE で読み、R2007 以降のバイナリ DXF の日本語が化けた (0.967 のレビューの C-2。テキストの DXF は
-        // 中身が UTF-8 として正しいかで決めているので起きない)
-        let cp: string | null = null, ver = '';
-        for (let i = 0; i < testCodes.length - 1; i++) {
-          const nm = testCodes[i].code === 9 ? testCodes[i].value.trim() : '';
-          if (nm === "$DWGCODEPAGE") cp = testCodes[i + 1].value;
-          else if (nm === "$ACADVER") ver = testCodes[i + 1].value.trim().toUpperCase();
-          if (testCodes[i].code === 0 && testCodes[i].value.trim() === "ENDSEC") break;
-        }
-        if (/^AC\d{4}$/.test(ver) && Number(ver.slice(2)) >= 1021) encoding = 'utf-8';
-        else if (cp !== null) encoding = DwgHelpers.dxfCharset(cp);   // 【修正 0.209】
-      } catch (e) { ParseWarn.skip("DxfReader.parse", e); }
-      codes = this.tokenizeBinary(buffer, encoding);
-    } else {
+    if (enc.bin) codes = this.tokenizeBinary(buffer, enc.enc as string);
+    else {
       let text = new TextDecoder('utf-8').decode(buffer);
-      // 【追加 0.106】バイト列として正しい UTF-8 かどうかを先に確かめる。
-      // 多バイト文字を含む列がたまたま正しい UTF-8 になることはまず無いので、
-      // 成功したら UTF-8 とみなしてよい。
-      // 【変更 0.598】正しくないバイトは必ず置換文字 U+FFFD になるので、それが無ければ確かめ直さない
-      // 【変更 0.1181】正しくない UTF-8 は Shift_JIS などのふつうの DXF なので、読み込みの記録には出さない。0.1180 までは
-      // Shift_JIS の DXF・コードページの無い R12 の DXF を開くたびに「The encoded data was not valid for encoding utf-8」を問題として 1 件出した
-      let isValidUtf8 = !text.includes('�');
-      if (!isValidUtf8) try {
-        new TextDecoder('utf-8', { fatal: true }).decode(buffer);
-        isValidUtf8 = true;   // 中身に U+FFFD そのものを書いた UTF-8
-      } catch { /* UTF-8 ではない */ }
-      let encoding = null;
-      // 【変更 0.598】行に分けずに探す。14 MB で 170 万行の配列を、これだけのために作っていた
-      const cpLine = this.findCodePage(text);
-      if (cpLine !== null) {
-        const cp = cpLine.trim().toUpperCase().replace('ANSI_', '');
-        // 【修正 0.106】getCharset() は DWG の数値コードページ用で、
-        // DXF が書く 'ASCII' 'UTF8' のような名前は表に無く、既定の
-        // windows-1252 に落ちていた。実データ entities.dxf は
-        // $DWGCODEPAGE=ASCII だが中身は UTF-8 で、直径記号 ⌀ が
-        // "âŒ€" に化けていた。名前で分かるものは名前で判定し、
-        // ASCII 宣言でも中身が UTF-8 として正しければ UTF-8 を使う。
-        if (cp === 'UTF8' || cp === 'UTF-8') encoding = 'utf-8';
-        else if (cp === 'ASCII' || cp === 'X3.4-1968' || cp === 'US-ASCII') encoding = isValidUtf8 ? 'utf-8' : 'windows-1252';
-        // 【修正 0.209】DXF の数字は Windows のコードページ (ANSI_932 = Shift_JIS)。0.208 は DWG の番号の表
-        // (22 = Shift_JIS など) で引いていたので、ANSI_932 の日本語がすべて windows-1252 として化けていた。
-        // 【修正 0.944】数字でない名前も dxfCharset で引く (Q42-02)。0.943 までは最後に getCharset (DWG の番号の表) へ名前を渡していて、
-        // DOS932・GBK・BIG5 などは必ず windows-1252 になった。届かない '932' の比べも外した
-        else encoding = DwgHelpers.dxfCharset(cp);
-      }
-      // コードページの指定が windows-1252 相当でも、中身が UTF-8 として
-      // 妥当で非 ASCII を含むなら UTF-8 を優先する。
-      // 【変更 0.580】宣言が何であっても同じ。ANSI_932 や ANSI_1250 と宣言した UTF-8 の DXF がある (R2007 以降の書き出し)。
-      // Shift_JIS の日本語が UTF-8 として正しい並びになることは、まず無い
-      // 途中が欠けて少しだけ正しくない UTF-8 も同じに扱う。本当の Shift_JIS を UTF-8 として読むと、大半が置換文字になる
-      // 【変更 0.8311】正しい UTF-8 なら置換文字は無い (bad = 0) ので、ASCII でない字が 1 つでもあるかだけを正規表現で見る (数は使わない)。
-      //   0.8310 までは正しい UTF-8 でも全部の字を 1 字ずつ数え、14 MB の DXF で約 35 ms かかった。正しくない UTF-8 は今までどおり数える
-      let nonAscii = 0, bad = 0;
-      if (isValidUtf8) nonAscii = /[^\0-\x7f]/.test(text) ? 1 : 0;
-      else for (let i = 0; i < text.length; i++) {
-        const c = text.charCodeAt(i);
-        if (c >= 0x80) { nonAscii++; if (c === 0xFFFD) bad++; }
-      }
-      if (nonAscii > 0 && (isValidUtf8 || bad * 100 < nonAscii)) encoding = 'utf-8';
-      // 【追加 0.2501】宣言が Windows-1252 (ANSI_1252・ASCII) でも、中身が UTF-8 でなく Shift_JIS として日本語らしく読めるなら Shift_JIS。
-      // 日本のソフトが既定の ANSI_1252 のまま Shift_JIS で書き出したもの (.dbf の言語ドライバ ID の 0.972 と同じ考え)。0.2500 までは
-      // 「道路平面図」が「“¹˜H•½–Ê}」になった (文字コード判別の OSS との突き合わせの P6・E5)
-      if (encoding === 'windows-1252' && nonAscii > 0 && sjisLooksJapanese(new Uint8Array(buffer))) encoding = 'shift_jis';
-      // 【変更 0.8381】置換文字が無い (正しい UTF-8 の) ときは Shift_JIS で読み直さない (読み直しても下の条件は成り立たない)。
-      //   0.8371 までは、コードページの無い ASCII だけの DXF (R12・3DFACE だけの 10 MB など) を毎回 Shift_JIS でも丸ごと読み、捨てていた
-      if (!encoding && text.includes('\ufffd')) {
-        try {
-          const sjisText = new TextDecoder('shift-jis', {
-            fatal: false
-          }).decode(buffer);
-          if (!sjisText.includes('\ufffd')) encoding = 'shift-jis';
-        } catch (e) { ParseWarn.skip("DxfReader.parse", e); }
-      }
-      if (encoding && encoding !== 'utf-8') text = new TextDecoder(encoding).decode(buffer);   // 【変更 0.598】UTF-8 は読み直さない
-      // 【変更 0.6346】行を探して空白を落とし群コードを数にする所は rust/kernels (WebAssembly) の dxf_lines。文字コードが 1 バイト 1 文字・
-      //   正しい UTF-8・Shift_JIS (1 文字 1 単位になるもの) のときだけで、ほか (GBK など・壊れた UTF-8) は下の TypeScript の版 (tokenizeText)
-      const mode = DxfReader.kernelsMode(encoding, isValidUtf8);
-      if (mode < 0 || !this.tokenizeTextKernels(new Uint8Array(buffer), text, mode, codes)) { codes.length = 0; this.tokenizeText(text, codes); }
+      let encoding = enc.enc, mode = enc.mode;
+      if ((enc.ask === 1 && sjisLooksJapanese(u8)) || (enc.ask === 2 && !new TextDecoder('shift-jis').decode(buffer).includes('\ufffd'))) { encoding = 'shift_jis'; mode = enc.modeAsk; }
+      if (encoding && encoding !== 'utf-8') text = new TextDecoder(encoding).decode(buffer);   // UTF-8 は読み直さない
+      // 行を探して空白を落とし群コードを数にする所は rust/kernels の dxf_lines (文字コードが 1 バイト 1 文字・正しい UTF-8・Shift_JIS のとき)。
+      //   ほか (GBK など・壊れた UTF-8) は TypeScript の版 (tokenizeText)
+      if (mode < 0 || !this.tokenizeTextKernels(u8, text, mode, codes)) { codes.length = 0; this.tokenizeText(text, codes); }
     }
     ParseProgress.report(0.7);
     return this.parseCodes(codes);
@@ -235,14 +155,6 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
       if (code === 0 && value.toUpperCase() === "EOF") break;
       if ((codes.length & 0xffff) === 0) ParseProgress.report(0.7 * at / text.length);   // 【追加 0.3961】行を切り出す所を 7 割とみる (大きな DXF の待ちの表示に割合を出す)
     }
-  }
-  /** 【追加 0.6346】dxf_lines (rust/kernels) に渡す文字コードの印。0 = 1 バイト 1 文字、1 = UTF-8 (正しい並び)、2 = Shift_JIS。使えなければ -1 */
-  static kernelsMode(encoding: string | null, isValidUtf8: boolean): number {
-    let name = 'utf-8';
-    try { if (encoding) name = new TextDecoder(encoding).encoding; } catch { return -1; }
-    if (name === 'utf-8') return isValidUtf8 ? 1 : -1;
-    if (name === 'shift_jis') return 2;
-    return /^(ibm866|iso-8859-\d+|koi8-[ru]|macintosh|windows-(874|125\d)|x-mac-cyrillic)$/.test(name) ? 0 : -1;
   }
   /** 【追加 0.6346】行の位置と群コードを dxf_lines (rust/kernels) で求め、値の文字列を text から切り出して codes に積む (結果は tokenizeText と同じ)。
    *  ファイルは 4 MB ずつ区切って渡す。Shift_JIS で文字の数え方が食い違った (全体の長さが合わない) ときは false (呼ぶ側が TypeScript の版で読み直す) */
@@ -430,29 +342,6 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     });
   }
   // -------------------------------------------------------------------------------------------------
-  /** 【追加 0.598】$DWGCODEPAGE の値の行。無ければ null */
-  // 【変更 0.8381】名前 ($DWGCODEPAGE) を先に探し、見つかった所ごとに前後の形 (前の行が 9、後ろの行が 3 と値) を確かめる。
-  //   0.8371 までは形ごとの正規表現 (/(?:^|\n)[^\S\n]*9…\$DWGCODEPAGE…/i) で文書の頭から探し、名前の無い DXF (HEADER の無い R12 など) では
-  //   10 MB を 14 ms ほどかけて読み通した。見つかるものは前と同じ (いちばん前の形の合う所)
-  static findCodePage(text: string) {
-    const name = /\$DWGCODEPAGE/ig, ws = /[^\S\n]/, tail = /[^\S\n]*\n[^\S\n]*3[^\S\n]*\n([^\n]*)/y;
-    for (let m = name.exec(text); m; m = name.exec(text)) {
-      // 前: 空白* \n 空白* 9 空白* (\n か文書の頭)
-      let i = m.index - 1;
-      while (i >= 0 && ws.test(text[i])) i--;
-      if (i < 0 || text[i] !== '\n') continue;
-      i--;
-      while (i >= 0 && ws.test(text[i])) i--;
-      if (i < 0 || text[i] !== '9') continue;
-      i--;
-      while (i >= 0 && ws.test(text[i])) i--;
-      if (i >= 0 && text[i] !== '\n') continue;
-      tail.lastIndex = m.index + m[0].length;
-      const t = tail.exec(text);
-      if (t) return t[1];
-    }
-    return null;
-  }
   // -------------------------------------------------------------------------------------------------
   /**
    * 【変更 0.6991】バイナリ DXF を群コードと値の組に分ける。バイトを読む所 (群コードの幅・値の型・長さつきのバイト列・途中で切れた所) は
