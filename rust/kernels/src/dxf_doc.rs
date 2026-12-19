@@ -404,15 +404,40 @@ fn put_geom(d: &Doc, t: usize, idx: &[u32], out: &mut Vec<f64>) {
             spline(d, &idx[..k], out);
         }
         b"INSERT" => {
-            let arr = 1f64.max(g(70, 1.0)) * 1f64.max(g(71, 1.0)) > 1.0;
+            let (n0, m0) = (1f64.max(g(70, 1.0)), 1f64.max(g(71, 1.0)));
             let name = first(d, idx, 2).map_or(-1.0, |k| idx.iter().position(|&x| x as usize == k).unwrap() as f64);
-            out.extend_from_slice(&[if arr { 1.0 } else { 0.0 }, g(10, 0.0), g(20, 0.0), g(41, 1.0), g(42, 1.0), g(50, 0.0), name]);
+            out.extend_from_slice(&[if n0 * m0 > 1.0 { 1.0 } else { 0.0 }, g(10, 0.0), g(20, 0.0), g(41, 1.0), g(42, 1.0), g(50, 0.0), name]);
+            out.extend_from_slice(&[n0, m0, g(44, 0.0), g(45, 0.0)]);   // 【追加 0.10634】列・行に並べる数と間隔 (insertArrayOf)
+        }
+        b"TEXT" | b"ATTRIB" => text_vals(d, idx, ty == b"ATTRIB", out),
+        b"ATTDEF" => {
+            // 【追加 0.10634】属性の定義 (attdefOf): [70, 1 の位置, 2 の位置, 文字の値…]。文字の値は 101 より前の組から 1・2 を除いたもので読む
+            //   (JS はその組に 1 の値を足して ATTRIB として作る。7 の位置はその組の中の番号)
+            let pos = |c: i32| first(d, idx, c).map_or(-1.0, |k| idx.iter().position(|&x| x as usize == k).unwrap() as f64);
+            out.extend_from_slice(&[g(70, 0.0), pos(1), pos(2)]);
+            let k101 = idx.iter().position(|&x| d.toks[x as usize].code == 101).unwrap_or(idx.len());
+            let head: Vec<u32> = idx[..k101].iter().copied().filter(|&x| { let c = d.toks[x as usize].code; c != 1 && c != 2 }).collect();
+            text_vals(d, &head, true, out);
         }
         _ => {}
     }
     out[at] = (out.len() - at - 1) as f64;
 }
 
+/// 【追加 0.10634】1 行の文字 (dxf.ts の textOf と ATTRIB の 70)。[10, 20, 40, 50, 41, 72, 73 (属性は 74), 11 (無ければ 10), 21 (無ければ 20),
+///   鏡像 (71 の 2・4), 斜体 (51 を -180〜180 にし、0 に近いか 85 度以上なら NaN), 70, 1 の位置, 7 の位置]
+fn text_vals(d: &Doc, idx: &[u32], attrib: bool, out: &mut Vec<f64>) {
+    let g = |c: i32, def: f64| get_num(d, idx, c, def);
+    let pos = |c: i32| first(d, idx, c).map_or(-1.0, |k| idx.iter().position(|&x| x as usize == k).unwrap() as f64);
+    let (px, py) = (g(10, 0.0), g(20, 0.0));
+    let mir = (crate::dxf_tables::to_i32(g(71, 0.0)) & 6) as f64;
+    // obliqueDeg (annot.ts): -180〜180 に
+    let o = g(51, 0.0);
+    let r = ((o % 360.0) + 360.0) % 360.0;
+    let obl = if r > 180.0 { r - 360.0 } else { r };
+    let obl = if obl.abs() > 1e-6 && obl.abs() < 85.0 { obl } else { f64::NAN };
+    out.extend_from_slice(&[px, py, g(40, 2.5), g(50, 0.0), g(41, 1.0), g(72, 0.0), g(if attrib { 74 } else { 73 }, 0.0), g(11, px), g(21, py), mir, obl, g(70, 0.0), pos(1), pos(7)]);
+}
 /// 【追加 0.10633】LWPOLYLINE (dxf.ts の lwpolylineOf)。[閉じる, 頂点ごとに模様を始め直す, 頂点の数, (x, y, ふくらみ, 始めの幅, 終わりの幅)…]。
 ///   x・y・ふくらみは parseFloat (NaN のこともある)。y は前の頂点のものを持ち越す。幅は頂点の 40・41 (どちらかが正ならその頂点の値、でなければ全体の 43)
 fn lwpolyline(d: &Doc, idx: &[u32], out: &mut Vec<f64>) {
