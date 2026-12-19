@@ -1,22 +1,70 @@
-import { OfficeError, ooxmlAll, ooxmlAttr, fontStack, hex6, mixHex, ooxmlChild, ooxmlChildren, makeMedia, ooxmlNum, onOff, parseTheme, ooxmlPath, ptToPx, readRels, relOfType } from './prelude';
+import { OfficeError, elTree, parseXml, ooxmlAll, ooxmlAttr, fontStack, ooxmlChild, ooxmlChildren, makeMedia, ooxmlNum, onOff, parseTheme, ooxmlPath, ptToPx, readRels, relOfType } from './prelude';
 import type { OfficeMedia, OfficeRel, OfficeTheme, OfficeUrls, OfficeZip } from './prelude';
 import { TWIPS_PER_PT } from './units';
+import { takeResult, utf16Bytes, withKernels } from '../common/kernels';
 /** 【追加 0.857】番号の階層 (w:ilvl) を 0〜8 の整数にして返す。0.802 までは範囲を見なかったので、w:ilvl="-1000000000000" の docx を内蔵の表示で開くと、
  * nextNumber の「これより深い階層を戻す」輪が 10^12 回まわり、画面が止まったままになった (0.802 のレビューの D2) */
+// 【変更 0.10681】段落の書式の中の番号の階層は rust/kernels/src/docx.rs の ilvl_of。ここは番号の定義 (numbering.xml) の読みだけが使う
 function ilvlOf(v: string | null | undefined): number {
   const n = Math.trunc(ooxmlNum(v, 0));
   return n >= 0 && n <= 8 ? n : n > 8 ? 8 : 0;
 }   // 【変更 0.442】0.441 まではここで決めていた
-/** 【追加 0.953】w:shd (網掛け) の塗りの色。w:val が solid なら w:color (auto は黒) で塗り、pctNN なら w:fill に w:color を NN % 混ぜる。
- * そのほかは w:fill。0.952 までは w:fill だけを見たので、solid の黒地に白い字の見出しが白地に白い字になった (0.952 のレビュー F-6) */
+// 【変更 0.10681】書式の要素 (w:pPr・w:rPr・罫線・w:shd) の読みは rust/kernels/src/docx.rs の docx_prop。ここは部品が返す「重ね方の並び」を
+//   受け継いだ書式に順に当てるだけ (同じ要素は 1 度だけ部品に渡す)。0.10672 までの readPPr・readRPr・readBorder・shdFill は tests/unit/ref/docx-props-ts.ts
+type PropOp = [string, unknown];
+const propCache: WeakMap<Element, unknown>[] = [new WeakMap(), new WeakMap(), new WeakMap(), new WeakMap()];
+function propOf(el: Element, kind: 0 | 1 | 2 | 3): unknown {
+  const cache = propCache[kind];
+  if (cache.has(el)) return cache.get(el);
+  const text = elTree(el).join('');
+  const v = withKernels((k, put) => {
+    const t = put(utf16Bytes(text));
+    k.docx_prop(t.ptr, text.length, kind);
+    return JSON.parse(new TextDecoder().decode(takeResult(k)));
+  });
+  cache.set(el, v);
+  return v;
+}
+/** 部品 1 つの書式の要素を、部品にまとめて読ませておく (text は doc を読んだ元の文字)。要素の順は DOM の順 (ブラウザーが足す parsererror は飛ばす)。
+ *  部品と数が合わなければ何もしない (そのときは要素ごとに読む) */
+export function docxPropsOf(doc: Document, text: string) {
+  const r = withKernels((k, put) => {
+    const t = put(utf16Bytes(text));
+    k.docx_props(t.ptr, text.length);
+    return JSON.parse(new TextDecoder().decode(takeResult(k))) as { n: number; e: [number, 0 | 1 | 2 | 3, unknown][] };
+  });
+  const els: Element[] = [];
+  const skip = (e: Element) => e.localName === 'parsererror' && e.namespaceURI === 'http://www.w3.org/1999/xhtml';
+  let e: Element | null = doc.documentElement;
+  while (e) {
+    if (!skip(e)) els.push(e);
+    let nx: Element | null = skip(e) ? null : e.firstElementChild;
+    for (let x: Element | null = e; !nx && x; x = x.parentElement) nx = x.nextElementSibling;
+    e = nx;
+  }
+  if (els.length !== r.n) return;
+  for (const [i, kind, v] of r.e) propCache[kind].set(els[i], v);
+}
+/** 重ね方の並びを当てる (["k", 値] は置く、["=", k] は受け継いだ値のまま [無ければ null]、tabs はタブ位置の表、bdr は段落の罫線) */
+function applyOps<T extends Record<string, any>>(X0: T, ops: PropOp[]): T {
+  const X: Record<string, any> = { ...X0 };
+  for (const [k, v] of ops) {
+    if (k === '=') X[v as string] = X[v as string] === undefined ? null : X[v as string];   // ooxmlNum(読めない値, R.sz) の既定 (undefined は null)
+    else if (k === 'tabs') {
+      const t = new Map<number, WTab>(X.tabs || []);
+      for (const e of v as (number | string | null)[][]) { if (e.length === 1) t.delete(e[0] as number); else t.set(e[0] as number, { pos: e[0] as number, val: e[1] as string | null, leader: e[2] as string | null }); }
+      X.tabs = t;
+    } else if (k === 'bdr' && Array.isArray(v)) {
+      const b: Record<string, WBorder> = { ...X.bdr };
+      for (const [side, x] of v as [string, WBorder][]) b[side] = { ...x };   // 呼ぶたびに別の物 (0.10672 までと同じ)
+      X.bdr = b;
+    } else X[k] = v && typeof v === 'object' ? { ...v } : v;
+  }
+  return X as T;
+}
+/** w:shd (網掛け) の塗りの色 */
 export function shdFill(c: Element): string | null {
-  const fl = ooxmlAttr(c, 'fill'), val = ooxmlAttr(c, 'val') || '', col = ooxmlAttr(c, 'color');
-  const fill = fl && fl !== 'auto' ? hex6(fl) : null;
-  const fore = col && col !== 'auto' ? hex6(col) : null;
-  if (val === 'solid') return fore || '#000000';
-  const m = /^pct(\d{1,3})$/.exec(val);
-  if (m && Number(m[1]) > 0 && Number(m[1]) <= 100) return mixHex(fill || '#FFFFFF', fore || '#000000', Number(m[1]) / 100);
-  return fill;
+  return propOf(c, 3) as string | null;
 }
 // 【追加 0.324】型。罫線 1 本 (none は「線なし」の指定。sz は 1/8 pt)
 export interface WBorder { none?: boolean; val?: string; sz?: number; color?: string; space?: number; }   // none でなければ val・sz・color・space がそろう
@@ -68,9 +116,6 @@ export interface WFlow { cur: { notes: any[] } | null; append(el: Node, keep?: b
 // Word で保存した文書には最後の印が入っているので、だいたい Word と同じ
 // 位置で用紙が分かれる。用紙からあふれる分は、用紙を縦に伸ばして見せる。
 // -------------------------------------------------------------------------------------------------
-const HIGHLIGHT: Record<string, string> = { yellow: '#FFFF00', green: '#00FF00', cyan: '#00FFFF', magenta: '#FF00FF', blue: '#0000FF', red: '#FF0000',
-  darkBlue: '#000080', darkCyan: '#008080', darkGreen: '#008000', darkMagenta: '#800080', darkRed: '#800000',
-  darkYellow: '#808000', darkGray: '#808080', lightGray: '#C0C0C0', black: '#000000', white: '#FFFFFF' };
 // Symbol / Wingdings の私用領域の文字 → 見た目の近い Unicode
 const SYM_MAP: Record<string, Record<number, string>> = {
   symbol: { 0xB7: '•', 0xA7: '♣', 0xA8: '♦', 0xA9: '♥', 0xAA: '♠', 0xAE: '→', 0xAC: '←', 0xAD: '↑', 0xAF: '↓', 0xB0: '°', 0xB1: '±',
@@ -167,73 +212,17 @@ export function fmtListNum(n: number, fmt: string) {   // 【変更 0.3528】.do
 }
 
 // ---- 書式の読み取り ------------------------------------------------------------------------------
+/** 段落の書式 (w:pPr) を読み、受け継いだ書式 P0 に重ねる */
 export function readPPr(el: Element | null, P0: WPPr): WPPr {
   if (!el) return P0;
-  const P: WPPr = { ...P0 };
-  for (const c of ooxmlChildren(el)) {
-    switch (c.localName) {
-      case 'jc': P.jc = ooxmlAttr(c, 'val'); break;
-      case 'ind': {
-        const l = ooxmlAttr(c, 'left') ?? ooxmlAttr(c, 'start'); if (l !== null) P.indL = ooxmlNum(l, 0);
-        const r = ooxmlAttr(c, 'right') ?? ooxmlAttr(c, 'end'); if (r !== null) P.indR = ooxmlNum(r, 0);
-        const hg = ooxmlAttr(c, 'hanging'), fl = ooxmlAttr(c, 'firstLine');
-        if (hg !== null) P.indF = -ooxmlNum(hg, 0); else if (fl !== null) P.indF = ooxmlNum(fl, 0);
-        const lc = ooxmlAttr(c, 'leftChars') ?? ooxmlAttr(c, 'startChars'); if (lc !== null) P.indLC = ooxmlNum(lc, 0);
-        const hc = ooxmlAttr(c, 'hangingChars'), fc = ooxmlAttr(c, 'firstLineChars');
-        if (hc !== null) P.indFC = -ooxmlNum(hc, 0); else if (fc !== null) P.indFC = ooxmlNum(fc, 0);
-        const rc = ooxmlAttr(c, 'rightChars') ?? ooxmlAttr(c, 'endChars'); if (rc !== null) P.indRC = ooxmlNum(rc, 0);
-        break;
-      }
-      case 'spacing': {
-        const g = (n: string) => ooxmlAttr(c, n);
-        if (g('before') !== null) P.spB = ooxmlNum(g('before'), 0);
-        if (g('after') !== null) P.spA = ooxmlNum(g('after'), 0);
-        if (g('beforeLines') !== null) P.spBL = ooxmlNum(g('beforeLines'), 0);
-        if (g('afterLines') !== null) P.spAL = ooxmlNum(g('afterLines'), 0);
-        if (g('line') !== null) { P.line = ooxmlNum(g('line'), 240); P.lineRule = g('lineRule') || 'auto'; }
-        if (g('beforeAutospacing') !== null) P.autoB = g('beforeAutospacing') === '1' || g('beforeAutospacing') === 'true';
-        if (g('afterAutospacing') !== null) P.autoA = g('afterAutospacing') === '1' || g('afterAutospacing') === 'true';
-        break;
-      }
-      case 'numPr': {
-        const il = ooxmlChild(c, 'ilvl'), ni = ooxmlChild(c, 'numId');
-        if (ni) P.numId = ooxmlAttr(ni, 'val');
-        if (il) P.ilvl = ilvlOf(ooxmlAttr(il, 'val'));   // 【変更 0.857】0〜8 に収める
-        break;
-      }
-      case 'pageBreakBefore': P.pbb = onOff(c); break;
-      case 'contextualSpacing': P.ctxSp = onOff(c); break;
-      case 'snapToGrid': P.snap = onOff(c); break;
-      case 'shd': P.shd = shdFill(c); break;
-      case 'pBdr': {
-        const b: Record<string, WBorder> = { ...P.bdr };
-        for (const k of ooxmlChildren(c)) b[k.localName] = readBorder(k);
-        P.bdr = b;
-        break;
-      }
-      case 'tabs': {
-        const t = new Map<number, WTab>(P.tabs || []);
-        for (const tb of ooxmlChildren(c, 'tab')) {
-          const pos = ooxmlNum(ooxmlAttr(tb, 'pos'), 0), v = ooxmlAttr(tb, 'val');
-          if (v === 'clear') t.delete(pos); else t.set(pos, { pos, val: v, leader: ooxmlAttr(tb, 'leader') });
-        }
-        P.tabs = t;
-        break;
-      }
-      case 'outlineLvl': P.outline = ooxmlNum(ooxmlAttr(c, 'val'), null); break;
-      case 'textDirection': P.textDir = ooxmlAttr(c, 'val'); break;
-    }
-  }
-  return P;
+  return applyOps(P0, propOf(el, 0) as PropOp[]);
 }
 // 罫線の指定 (w:val・sz・color・space) を読む。none・nil は「線なし」
 export function readBorder(el: Element): WBorder;
 export function readBorder(el: Element | null): WBorder | null;
 export function readBorder(el: Element | null): WBorder | null {
   if (!el) return null;
-  const v = ooxmlAttr(el, 'val');
-  if (!v || v === 'nil' || v === 'none') return { none: true };
-  return { val: v, sz: ooxmlNum(ooxmlAttr(el, 'sz'), 4), color: hex6(ooxmlAttr(el, 'color')) || '#000000', space: ooxmlNum(ooxmlAttr(el, 'space'), 0) };
+  return { ...(propOf(el, 2) as WBorder) };
 }
 // 罫線を CSS の border の値にする (太さは 1/8 pt、二重線などは double)
 export function wBorderCss(b: WBorder | null | undefined) {
@@ -247,54 +236,10 @@ export function wBorderCss(b: WBorder | null | undefined) {
   else if (b.val === 'thick') w = Math.max(w, 1.5);
   return w + 'pt ' + style + ' ' + (b.color || '#000000');
 }
-// XML スキーマの真偽の値 (1・true・on) が真か
-const xsdOn = (v: string | null) => v === '1' || v === 'true' || v === 'on';
 // 文字の書式 (w:rPr) を読み、受け継いだ書式 R0 に重ねる
 export function readRPr(el: Element | null, R0: WRPr): WRPr {
   if (!el) return R0;
-  const R: WRPr = { ...R0 };
-  for (const c of ooxmlChildren(el)) {
-    switch (c.localName) {
-      case 'rFonts': {
-        const g = (n: string) => ooxmlAttr(c, n);
-        if (g('ascii')) { R.fA = g('ascii'); R.fAT = null; }
-        if (g('hAnsi')) { R.fH = g('hAnsi'); R.fHT = null; }
-        if (g('eastAsia')) { R.fE = g('eastAsia'); R.fET = null; }
-        if (g('asciiTheme')) R.fAT = g('asciiTheme');
-        if (g('hAnsiTheme')) R.fHT = g('hAnsiTheme');
-        if (g('eastAsiaTheme')) R.fET = g('eastAsiaTheme');
-        if (g('hint')) R.hintEa = g('hint') === 'eastAsia';   // 【追加 0.3485】
-        break;
-      }
-      // 【追加 0.3485】文字の幅を合わせる・縦中横・割注 (I6)
-      case 'fitText': { const v = ooxmlNum(ooxmlAttr(c, 'val'), 0); R.fitW = v > 0 ? v : 0; R.fitId = ooxmlAttr(c, 'id'); break; }
-      case 'eastAsianLayout': {
-        const on = (n: string) => xsdOn(ooxmlAttr(c, n));
-        R.eaVert = on('vert');
-        R.eaCombine = on('combine') ? (ooxmlAttr(c, 'combineBrackets') || 'none') : null;
-        break;
-      }
-      case 'b': R.b = onOff(c); break;
-      case 'i': R.i = onOff(c); break;
-      case 'caps': R.caps = onOff(c); break;
-      case 'smallCaps': R.smallCaps = onOff(c); break;
-      case 'strike': R.strike = onOff(c); break;
-      case 'dstrike': R.dstrike = onOff(c); break;
-      case 'vanish': R.vanish = onOff(c); break;
-      case 'color': { const v = ooxmlAttr(c, 'val'); R.color = v && v !== 'auto' ? hex6(v) : null; break; }
-      case 'sz': R.sz = ooxmlNum(ooxmlAttr(c, 'val'), R.sz); break;
-      case 'highlight': R.hl = HIGHLIGHT[ooxmlAttr(c, 'val')!] || null; break;
-      case 'u': { const v = ooxmlAttr(c, 'val'); R.u = v && v !== 'none' ? v : null; R.uColor = hex6(ooxmlAttr(c, 'color')); break; }
-      case 'shd': R.shd = shdFill(c); break;
-      case 'vertAlign': { const v = ooxmlAttr(c, 'val'); R.va = v === 'superscript' || v === 'subscript' ? v : null; break; }
-      case 'em': { const v = ooxmlAttr(c, 'val'); R.em = v && v !== 'none' ? v : null; break; }
-      case 'spacing': R.spacing = ooxmlNum(ooxmlAttr(c, 'val'), 0); break;
-      case 'position': R.pos = ooxmlNum(ooxmlAttr(c, 'val'), 0); break;
-      case 'bdr': R.bdr = readBorder(c); break;
-      case 'w': R.w = ooxmlNum(ooxmlAttr(c, 'val'), 100); break;
-    }
-  }
-  return R;
+  return applyOps(R0, propOf(el, 1) as PropOp[]);
 }
 
 // Word (docx) の文書: 部品 (document.xml・styles・numbering・図など) を読み、HTML にする
@@ -334,13 +279,21 @@ export class DocxDoc {
     this.urls = info.urls;
     this.partCache = new Map();
   }
+  /** 【追加 0.10681】部品の XML を読み、中の書式の要素を部品 (rust/kernels/src/docx.rs) にまとめて読ませておく */
+  async xml(name: string): Promise<Document | null> {
+    const t = await this.z.text(name);
+    if (t === null) return null;
+    const doc = parseXml(t, name);
+    docxPropsOf(doc, t);
+    return doc;
+  }
   // 文書の部品を読む: 本体 (document.xml) の場所を関係から引き、スタイル・番号・テーマ・脚注・節の設定などを読み込む
   async load() {
     const z = this.z;
     const rootRels = await readRels(z, '');
     const off = relOfType(rootRels, 'officeDocument');
     this.part = off ? off.target : 'word/document.xml';
-    const doc = await z.xml(this.part);
+    const doc = await this.xml(this.part);
     if (!doc) throw new OfficeError('文書の本体 (document.xml) が見つかりませんでした。');
     this.doc = doc;
     this.rels = await readRels(z, this.part);
@@ -348,9 +301,9 @@ export class DocxDoc {
     const thr = rel('theme');
     this.theme = parseTheme(thr ? await z.text(thr.target) : null, thr?.target);   // 【変更 0.9914】テーマの読みは部品 (ooxml.rs)
     const st = rel('styles');
-    this.parseStyles(st ? await z.xml(st.target) : null);
+    this.parseStyles(st ? await this.xml(st.target) : null);
     const nu = rel('numbering');
-    this.parseNumbering(nu ? await z.xml(nu.target) : null);
+    this.parseNumbering(nu ? await this.xml(nu.target) : null);
     const se = rel('settings');
     const sd = se ? await z.xml(se.target) : null;
     this.defTab = 720;
@@ -368,7 +321,7 @@ export class DocxDoc {
     for (const [k, type] of [['fn', 'footnotes'], ['en', 'endnotes']] as ['fn' | 'en', string][]) {
       const r = rel(type);
       if (!r) continue;
-      const nd = await z.xml(r.target);
+      const nd = await this.xml(r.target);
       if (!nd) continue;
       for (const n of ooxmlChildren(nd.documentElement)) { const id = ooxmlAttr(n, 'id'); if (id) this.notes[k].set(id, n); }
       this.notes[(k + 'Rels') as 'fnRels' | 'enRels'] = await readRels(z, r.target);
