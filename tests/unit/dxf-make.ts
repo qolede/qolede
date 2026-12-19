@@ -180,6 +180,7 @@ export class DxfMaker {
   /** 群コードの並び codes に沿って 1 つの記録を作る (ときどき抜く・重ねる・入れ替える・点を繰り返す) */
   record(type: string, codes: number[]): Pair[] {
     const r = this.rnd, out: Pair[] = [{ c: 0, v: type }];
+    if ((type === 'MULTILEADER' || type === 'MLEADER') && r(3) > 0) return this.mleader(type);   // 【追加 0.10694】CONTEXT_DATA{ の入れ子の並び
     let list = codes.length ? codes.slice() : GENERIC;
     if (r(6) === 0) list = list.filter(() => r(3) > 0);
     // 点を繰り返す図形 (折れ線・スプライン・ハッチング・引出線など)
@@ -194,6 +195,39 @@ export class DxfMaker {
     }
     if (r(this.weird * 2) === 0 && out.length > 3) { const i = 1 + r(out.length - 1), j = 1 + r(out.length - 1); [out[i], out[j]] = [out[j], out[i]]; }
     if (r(8) === 0) out.push({ c: 1001, v: this.pick(['ACAD', 'AcadAnnotative', 'DSTYLE']) }, { c: 1000, v: 'DSTYLE' }, { c: 1002, v: '{' }, { c: 1070, v: this.numText(this.pick([40, 140, 147, 41, 77, 271, 173, 342])) }, { c: this.pick([1040, 1070, 1005]), v: this.numText(this.num()) }, { c: 1002, v: '}' });
+    return out;
+  }
+  /** 【追加 0.10694】MULTILEADER: 外の群・CONTEXT_DATA{ (文字・ブロック・LEADER{・LEADER_LINE{ の入れ子)・外の群 (ときどき抜く・重ねる・入れ替える) */
+  mleader(type: string): Pair[] {
+    const r = this.rnd, out: Pair[] = [{ c: 0, v: type }, { c: 5, v: this.handle() }, { c: 8, v: this.pick(this.layers) }, { c: 100, v: 'AcDbMLeader' }];
+    const put = (c: number, v?: string) => { if (r(this.weird * 3) === 0) return; out.push({ c, v: v ?? String(this.value(c, type)) }); if (r(this.weird * 6) === 0) out.push({ c, v: v ?? String(this.value(c, type)) }); };
+    const outer = () => {
+      put(170, this.numText(this.pick([0, 1, 2, 2, 1, 7]))); put(91, this.numText(this.pick([-1056964608, -1023410176, 0, 5, 256])));
+      put(291, this.numText(r(2))); put(342, this.handle()); put(42, this.numText(this.num()));
+    };
+    if (r(2)) outer();
+    put(300, r(8) ? 'CONTEXT_DATA{' : 'x');
+    for (const c of [40, 10, 20, 41, 140, 145]) put(c, this.numText(this.num()));
+    put(290, this.numText(r(3) ? 1 : 0)); put(304, String(this.value(1, 'MTEXT')));
+    for (const c of [12, 22, 13, 23, 42, 43]) put(c, this.numText(c === 13 || c === 23 ? this.pick([0, 1, -1, 0.5, this.num()]) : this.num()));
+    put(171, this.numText(this.pick([1, 2, 5, 9, 0, 12])));
+    put(90, this.numText(this.pick([-1056964608, -1023410176, 0, 5])));
+    put(296, this.numText(r(2))); put(341, this.handle());
+    for (const c of [15, 25, 16, 46]) put(c, this.numText(this.num()));
+    for (let n = r(4); n > 0; n--) {
+      put(302, r(10) ? 'LEADER{' : 'x');
+      for (const c of [290, 291, 10, 20, 11, 21, 40, 90]) put(c, this.numText(c === 11 || c === 21 ? this.pick([0, 1, -1, this.num()]) : this.num()));
+      for (let m = r(4); m > 0; m--) {
+        put(304, r(10) ? 'LEADER_LINE{' : 'x');
+        for (let k = r(5); k > 0; k--) { put(10, this.numText(this.num())); put(20, this.numText(this.num())); put(30, '0'); }
+        put(91, this.numText(r(3)));
+        put(305, '}');
+      }
+      put(303, '}');
+    }
+    put(301, '}');
+    if (r(2)) outer();
+    if (r(this.weird * 2) === 0 && out.length > 3) { const i = 1 + r(out.length - 1), j = 1 + r(out.length - 1); [out[i], out[j]] = [out[j], out[i]]; }
     return out;
   }
   entity(): Pair[] {
