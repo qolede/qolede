@@ -1,13 +1,28 @@
     <!-- =================================================================================================
      【追加 0.1423】glTF の Draco 圧縮 (KHR_draco_mesh_compression) を戻す部品。その glTF を開いたとき (src/mesh/draco.ts、3D メッシュの Worker の中)
-     に初めて展開する。起動時には読まない。作り方は tools/draco-pack.mjs。
+     に初めて展開する。起動時には読まない。作り方は npm run wasm -- --only draco、使用許諾の文は node tools/jxl-licenses.mjs draco (このファイルもそれが書く)。
+     【変更 0.10142】0.10141 までは draco3dgltf 1.5.9 (Google の Draco の C++ を Emscripten で WASM にしたもの、Apache-2.0)。
 
-     ・draco3dgltf 1.5.9 (Apache-2.0。The Draco Authors、https://github.com/google/draco)。glTF 向けの復号だけの版
-       (draco_decoder_gltf.wasm、183,697 バイト、SHA-256 39b78cec9398af525d76f7eecf336ccf829891cec9524905e55fe686499834bf、と接続の JS の draco_decoder_gltf_nodejs.js)。
-       接続の JS の末尾に export default を 1 行足しただけで、ほかは書き換えずに gzip + base64 にして src/vendor/draco に置く。
-     使用許諾は次のとおり (Draco の LICENSE。末尾の文書用のファイルの許諾は Draco のリポジトリの文書のもので、この部品には入っていない)。
+     ・draco-core 2.6.0 (Apache-2.0。https://github.com/Filyus/draco-rust。Google の Draco 1.5.9 (The Draco Authors、Apache-2.0、
+       https://github.com/google/draco) を純 Rust に写したもの。crate の包みに許諾の文が無いので、リポジトリの LICENSE を rust/draco/licenses に写した) の
+       復号だけと、その依存を、rust/draco の接続部と一緒に Rust で WebAssembly にしたもの (draco.wasm、244,462 バイト、
+       SHA-256 63e9656828acb3eff3333d2a72e89f1c0d5689c4778377a4dc5b0bccdfa0e6d5。使う crate の版は rust/Cargo.lock)。二つ以上から選べる許諾は、GPL-3.0 と両立する MIT を選んだ。
 
- ---- Draco (LICENSE) ----
+     使用許諾の全文 (同じ文のものはまとめた):
+
+---- bytemuck 1.25.2 (Zlib OR Apache-2.0 OR MIT。作者: Lokathor。MIT を選ぶ) ----
+
+MIT License
+
+Copyright (c) 2019 Daniel "Lokathor" Gee.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice (including the next paragraph) shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+---- draco-core 2.6.0 (Apache-2.0) ----
 
 Apache License
                            Version 2.0, January 2004
@@ -262,4 +277,15 @@ OTHER DEALINGS IN THE SOFTWARE.
 
 For more information, please refer to <http://unlicense.org>
 
-     ================================================================================================= -->
+---- Rust の標準ライブラリ (core・alloc・std と、その中のメモリーの割り当て dlmalloc。MIT OR Apache-2.0。MIT を選ぶ。The Rust Project Contributors) ----
+
+MIT License
+
+Copyright (c) <year> <copyright holders>
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+    ================================================================================================= -->
