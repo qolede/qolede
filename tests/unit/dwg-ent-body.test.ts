@@ -59,6 +59,7 @@ const KINDS: [number, string][] = [
   [1011, '_entMesh'], [33, '_entShape'],   // 【追加 0.10762】
   [74, '_entOleFrame'], [43, '_entOleFrameR13'],   // 【追加 0.10763】
   [1014, '_entArcText'],   // 【追加 0.10801】
+  [1015, '_entPositionMarker'],   // 【追加 0.10802】
 ];
 
 function rng(seed: number) { let s = seed >>> 0 || 1; return () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s; }; }
@@ -610,6 +611,43 @@ describe.skipIf(!has)('円弧に沿う文字の並び (0.10801)', () => {
         if (end >= n && !a.startsWith('"E:') && !a.startsWith('[null')) full++;
       }
       expect(full).toBeGreaterThan(1);
+    });
+  }
+});
+
+// 【追加 0.10802】地理位置の印も、並びどおりに書いて終わりを 1 ビットずつ縮めながら比べる (埋め込みの MTEXT の途中で止まる所も)
+function markerBits(ver: number, framed: boolean) {
+  const w = new W();
+  w.bl(0).p3(100, 200, 0).bd(5).text('MEMO', ver).bd(1).b(1).rc(0).b(framed);
+  if (framed) {
+    w.n(0, 2).bl(0).b(1).b(0).bs(256).bd(1).n(0, 2).n(0, 2).rc(0).n(0, 2).b(0).b(0).b(0).bs(0).rc(29);
+    w.p3(110, 210, 0).p3(0, 0, 1).p3(1, 0, 0).bd(40).bd(10).bd(3).bs(5).bs(1).bd(9).bd(30).text('GEO', ver);
+  }
+  return bitsOf(w);
+}
+describe.skipIf(!has)('地理位置の印の並び (0.10802)', () => {
+  for (const ver of [15, 18]) {
+    test('版 ' + ver, async () => {
+      const M = { ...(await import('./ref/dwg-ts/dwg-2000')), ...(await import('./ref/dwg-ts/dwg-2004')) };
+      const { DwgBitReader: RefReader } = await import('./ref/dwg-ts/dwg-bits');
+      const Ref = pick(M, ver), Now = pick({ Dwg2000Parser, Dwg2004Parser }, ver);
+      let full = 0;
+      for (const framed of [true, false]) {
+        const { u, n } = markerBits(ver, framed);
+        const one = (P: any, Rd: any, end: number) => {
+          const p = make(P, ver, u);
+          const r = new Rd(u, 0, end);
+          let ent: unknown;
+          try { ent = p._entPositionMarker({ r, type: 1015, info: {} }); } catch (e) { ent = 'E:' + (e as Error).name + ':' + (e as Error).message; }
+          return show([ent, r.position()]);
+        };
+        for (let end = 0; end <= n + 8; end++) {
+          const a = one(Ref, RefReader, end), b = one(Now, DwgBitReader, end);
+          expect(b, framed + ' 終わり ' + end).toBe(a);
+          if (end >= n && !a.startsWith('"E:') && !a.startsWith('[null')) full++;
+        }
+      }
+      expect(full).toBeGreaterThan(3);
     });
   }
 });

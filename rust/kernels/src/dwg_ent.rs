@@ -41,6 +41,7 @@ pub extern "C" fn dwg_ent_body_s(kind: i32, pos: f64, end: f64, ver: i32, spos: 
         78 => hatch(&mut r, sr.as_mut(), ver),   // 【追加 0.10722】HATCH
         1006 => mpolygon(&mut r, sr.as_mut(), ver),   // 【追加 0.10723】MPOLYGON
         1014 => arc_text(&mut r, sr.as_mut(), ver),   // 【追加 0.10801】ARCALIGNEDTEXT
+        1015 => position_marker(&mut r, sr.as_mut(), ver),   // 【追加 0.10802】地理位置の印 (POSITIONMARKER)
         _ => Err(-1),
     };
     let o = rec();
@@ -1128,6 +1129,58 @@ fn arc_text(r: &mut Bits, mut sr: Option<&mut Bits>, v: i32) -> R<()> {
     let o = rec();
     o[2] = c[0]; o[3] = c[1]; o[4] = c[2]; o[5] = radius; o[6] = sa; o[7] = ea;
     o[8] = align as f64; o[9] = reverse as f64; o[40] = position as f64; o[41] = direction as f64;
+    Ok(())
+}
+
+/// 【追加 0.10802】埋め込まれた複数行の文字 (地理位置の印・R2018 の複数行の属性)。図形の共通の部分 (データの流れの分だけ) と MTEXT の欄
+/// (20.4.46 と同じ並び、R2007 からの四角の高さを含む)。REC at〜at+2 = 挿入点、at+3 = 幅、at+4 = 文字の高さ、at+5 = 付け位置、
+/// 文字は REC tat (ent_t)。dwg-annot.ts の readDwgEmbeddedMtext (0.10801 まで) と同じ並び
+fn embedded_mtext(r: &mut Bits, sr: Option<&mut Bits>, v: i32, out: &mut Vec<u8>, at: usize, tat: usize) -> R<()> {
+    r.bb()?; r.bl()?; r.bit()?; r.bit()?; r.bs()?; r.bd()?;
+    r.bb()?; r.bb()?; r.ub()?; r.bb()?;
+    r.bit()?; r.bit()?; r.bit()?;
+    r.bs()?; r.ub()?;
+    let ins = r.bd3()?;
+    r.bd3()?;
+    r.bd3()?;
+    let width = r.bd()?;
+    r.bd()?;
+    let height = r.bd()?;
+    let attachment = r.bs()?;
+    r.bs()?;
+    r.bd()?; r.bd()?;
+    ent_t(r, sr, v, out, tat)?;
+    let o = rec();
+    o[at] = ins[0]; o[at + 1] = ins[1]; o[at + 2] = ins[2]; o[at + 3] = width; o[at + 4] = height; o[at + 5] = attachment as f64;
+    Ok(())
+}
+
+/// 【追加 0.10802】地理位置の印 (GEOPOSITIONMARKER、R2014 から)。並びは LibreDWG の dwg2.spec: 版 BL・位置 3BD・半径 BD・メモ T・
+/// 引出しの隙間 BD・文字を見せる B・揃え RC・枠の文字 B (立てば埋め込みの MTEXT)。REC 2〜4 = 位置、5 = 半径、6 = 文字を見せる、
+/// 7 = 枠の文字、8 = 埋め込みの MTEXT (0 無し・1 読めた・2 途中で止まった)、9 = 止まったときの状態、10〜12 = メモ (ent_t)、
+/// 13〜15 = 埋め込みの文字 (ent_t)、16〜21 = 埋め込みの数 (embedded_mtext)。文字のバイトは RESULT
+fn position_marker(r: &mut Bits, mut sr: Option<&mut Bits>, v: i32) -> R<()> {
+    let mut out: Vec<u8> = Vec::new();
+    let o = rec();
+    o[13] = 0.0; o[14] = 0.0; o[15] = 0.0;
+    r.bl()?;
+    let p = r.bd3()?; let rad = r.bd()?;
+    ent_t(r, sr.as_deref_mut(), v, &mut out, 10)?;
+    r.bd()?;
+    let visible = r.bit()?;
+    r.ub()?;
+    let framed = r.bit()?;
+    let (mut em, mut est) = (0.0, 0);
+    if framed {
+        match embedded_mtext(r, sr.as_deref_mut(), v, &mut out, 16, 13) {
+            Ok(()) => em = 1.0,
+            Err(e) => { em = 2.0; est = e; }
+        }
+    }
+    crate::set_result(out);
+    let o = rec();
+    o[2] = p[0]; o[3] = p[1]; o[4] = p[2]; o[5] = rad;
+    o[6] = visible as i32 as f64; o[7] = framed as i32 as f64; o[8] = em; o[9] = est as f64;
     Ok(())
 }
 
