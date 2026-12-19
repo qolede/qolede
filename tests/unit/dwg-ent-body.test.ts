@@ -42,6 +42,7 @@ const KINDS: [number, string][] = [
   [7, '_entInsert'],   // 【追加 0.9925】
   [8, '_entInsert'],
   [1005, '_entInsert'],
+  [34, '_entViewport'],   // 【追加 0.9981】
 ];
 
 function rng(seed: number) { let s = seed >>> 0 || 1; return () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s; }; }
