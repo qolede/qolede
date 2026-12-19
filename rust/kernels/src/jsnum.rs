@@ -26,7 +26,7 @@ pub(crate) fn ws_len(s: &[u8], i: usize) -> usize {
 }
 /// 末尾が空白ならその文字のバイト数 (違えば 0)。UTF-8 の文字の頭へ戻って ws_len で見る
 #[inline]
-fn ws_len_back(s: &[u8], end: usize) -> usize {
+pub(crate) fn ws_len_back(s: &[u8], end: usize) -> usize {
     if end == 0 { return 0; }
     let mut a = end - 1;
     let lim = end.saturating_sub(4);
@@ -79,7 +79,7 @@ pub(crate) fn js_number(t: &[u8]) -> f64 {
     if i != body.len() { return f64::NAN; }
     match std::str::from_utf8(t).ok().and_then(|x| x.parse::<f64>().ok()) { Some(v) => v, None => f64::NAN }
 }
-fn radix_number(d: &[u8], radix: u32) -> f64 {
+pub(crate) fn radix_number(d: &[u8], radix: u32) -> f64 {
     if d.is_empty() { return f64::NAN; }
     let bits = match radix { 16 => 4, 8 => 3, _ => 1 };
     let mut v: u128 = 0;
