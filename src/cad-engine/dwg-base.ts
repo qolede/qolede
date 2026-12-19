@@ -1461,18 +1461,19 @@ export class BaseDwgParser {
   _underlayDefName(h: bigint) {
     if (!h || !this.objectMap.has(h)) return '';
     const info = this.getObjectReaderAndType(this.objectMap.get(h));
-    this._objHead(info);
-    return this.readNameString(info.reader, info.stringReader);
+    // 【変更 0.10898】読み (見出しと名前) は rust/kernels の dwg_tbl.rs (dwg_tbl の 0)
+    const { R, st, b } = this._kernOf(info.reader).tbl(0, info, this.ver);
+    if (st) throw DwgKernel.error(st);
+    return DwgKernel.text(R, 5, b, info.reader);
   }
   // 画像の定義 (IMAGEDEF) のファイル名を読む
   _imageDefName(h: bigint) {
     if (!h || !this.objectMap.has(h)) return '';
     const info = this.getObjectReaderAndType(this.objectMap.get(h));
-    this._objHead(info);
-    const r = info.reader;
-    r.readBL();    // クラスの版
-    r.readRD(); r.readRD();   // 画像の大きさ
-    return this.readNameString(r, info.stringReader);
+    // 【変更 0.10898】読み (見出し・クラスの版・画像の大きさ・ファイル名) は rust/kernels の dwg_tbl.rs (dwg_tbl の 2002)
+    const { R, st, b } = this._kernOf(info.reader).tbl(2002, info, this.ver);
+    if (st) throw DwgKernel.error(st);
+    return DwgKernel.text(R, 5, b, info.reader);
   }
   // -------------------------------------------------------------------------------------------------
   // 【追加 0.580】線種の表を読む。0.579 まで DWG の lineTypes は空で、破線の図形がすべて実線で描かれていた。
