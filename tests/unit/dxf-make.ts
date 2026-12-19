@@ -110,6 +110,7 @@ export class DxfMaker {
   layers = ['0', 'A', 'WALL', 'Defpoints', 'L-1', 'x'];
   blocks = ['B1', 'B2', '*D1', '*D2', '*U3', '*Model_Space', '*Paper_Space', '*Paper_Space0', 'DOOR'];
   handles: string[] = [];
+  layerH: string[] = []; brH: string[] = [];   // 【追加 0.11301】表の LAYER・BLOCK_RECORD のハンドル
   styles = ['STANDARD', 'Standard', 'TATE', 'ROMANS', '@MS'];
   ltypes = ['CONTINUOUS', 'DASHED', 'CENTER', 'ByLayer', 'ByBlock', 'HIDDEN'];
   dimstyles = ['STANDARD', 'ISO-25', 'D1'];
@@ -198,6 +199,26 @@ export class DxfMaker {
     if (r(this.weird * 2) === 0 && out.length > 3) { const i = 1 + r(out.length - 1), j = 1 + r(out.length - 1); [out[i], out[j]] = [out[j], out[i]]; }
     if (type === 'MTEXT' && r(3) === 0) out.push(...this.mtextCols());   // 【追加 0.10695】段組み
     if (r(8) === 0) out.push({ c: 1001, v: this.pick(['ACAD', 'AcadAnnotative', 'DSTYLE']) }, { c: 1000, v: 'DSTYLE' }, { c: 1002, v: '{' }, { c: 1070, v: this.numText(this.pick([40, 140, 147, 41, 77, 271, 173, 342])) }, { c: this.pick([1040, 1070, 1005]), v: this.numText(this.num()) }, { c: 1002, v: '}' });
+    return out;
+  }
+  /** 【追加 0.11301】VIEWPORT: 中心・大きさ・番号・見る中心と高さ・傾き・状態・凍結した画層 (331)・切り抜き (340)、ときどき R12 の拡張データ MVIEW */
+  viewport(): Pair[] {
+    const r = this.rnd, out: Pair[] = [{ c: 0, v: 'VIEWPORT' }, { c: 5, v: this.handle() }, { c: 8, v: this.pick(this.layers) }];
+    const put = (c: number, v: string) => { if (r(this.weird * 3)) out.push({ c, v }); };
+    const n = () => this.numText(this.num()), pos = () => this.numText(this.pick([100, 50, 297, 1, 0, -5]));
+    put(100, 'AcDbViewport'); put(10, n()); put(20, n()); put(40, pos()); put(41, pos());
+    put(68, this.numText(this.pick([1, 1, 2, 0, -1]))); put(69, this.numText(this.pick([1, 2, 3, 0, 4])));
+    put(12, n()); put(22, n()); put(17, n()); put(27, n()); put(45, pos()); put(51, this.numText(this.pick([0, 0, 90, 360, 30, 720])));
+    put(90, this.numText(this.pick([0, 0x10000, 0x20000, 0x18000, 32768])));
+    if (r(3) === 0) put(340, this.handle());
+    for (let k = r(3); k > 0; k--) put(331, this.layerH.length && r(3) ? this.pick(this.layerH) : this.handle());
+    if (r(3) === 0) {
+      out.push({ c: 1001, v: this.pick(['ACAD', 'acad', 'OTHER']) }, { c: 1000, v: this.pick(['MVIEW', 'mvıew', 'X']) }, { c: 1002, v: '{' }, { c: 1070, v: '16' });
+      put(1010, n()); put(1020, n()); put(1030, '0');
+      for (let k = 0; k < 4; k++) put(1040, n());
+      for (let k = r(3); k > 0; k--) put(1003, this.pick(this.layers));
+      out.push({ c: 1002, v: '}' });
+    }
     return out;
   }
   /** 【追加 0.10697】HATCH・MPOLYGON: 境界の道 (折れ線・線・円弧・楕円弧・スプライン)・模様の線・シードポイント・段階の色 (数はときどき合わない) */
@@ -366,6 +387,7 @@ export class DxfMaker {
         // 名前 (2) は表ごとの名前の一覧から
         const pool = t === 'LAYER' ? this.layers : t === 'LTYPE' ? this.ltypes : t === 'STYLE' ? this.styles : t === 'DIMSTYLE' ? this.dimstyles : t === 'BLOCK_RECORD' ? this.blocks : ['*ACTIVE', 'ACAD'];
         for (const p of rec) if (p.c === 2) p.v = this.pick(pool);
+        if (t === 'LAYER' || t === 'BLOCK_RECORD') for (const p of rec) if (p.c === 5) (t === 'LAYER' ? this.layerH : this.brH).push(String(p.v));   // 【追加 0.11301】ビューポート・用紙が指すハンドル
         if (t === 'STYLE' && r(3) === 0) rec.push({ c: 70, v: this.pick(['4', '0', '1']) }, { c: 3, v: this.pick(['msgothic.ttc', 'romans.shx', 'arial.ttf', '']) }, { c: 1001, v: 'ACAD' }, { c: 1000, v: this.pick(['ＭＳ ゴシック', 'Arial', '@MS Mincho']) });
         out.push(...rec);
       }
@@ -382,6 +404,7 @@ export class DxfMaker {
       if (r(3) === 0) out.push({ c: 67, v: '1' });
       const m = r(6);
       for (let j = 0; j < m; j++) { const e = this.entity(); if (name.toLowerCase().startsWith('*paper') && r(2)) e.push({ c: 67, v: '1' }); out.push(...e); }
+      if (name.startsWith('*Paper_Space') && r(2)) for (let j = r(4); j > 0; j--) out.push(...this.viewport());   // 【追加 0.11301】用紙のブロックのビューポート
       if (r(12)) out.push({ c: 0, v: 'ENDBLK' }, { c: 5, v: this.handle() }, { c: 8, v: '0' });
     }
     return this.section('BLOCKS', out);
@@ -397,6 +420,7 @@ export class DxfMaker {
     }
     // 用紙空間のビューポート
     if (r(3) === 0) for (let i = 0; i < 1 + r(3); i++) out.push(...this.record('VIEWPORT', ENT_CODES.VIEWPORT || GENERIC), { c: 67, v: '1' });
+    if (r(3) === 0) for (let i = r(4); i > 0; i--) out.push(...this.viewport(), { c: 67, v: '1' });   // 【追加 0.11301】値のそろったビューポート
     return this.section('ENTITIES', out);
   }
   objects(): Pair[] {
@@ -409,6 +433,14 @@ export class DxfMaker {
       if (t === 'XRECORD' && r(2)) rec.splice(1, 0, { c: 1, v: this.pick(['DWGPROPS COOKIE', 'ACAD_INVERTEDCLIP_ROUNDTRIP']) });
       if (t === 'SORTENTSTABLE' && r(2)) { rec.push({ c: 330, v: this.handle() }, { c: 100, v: 'AcDbSortentsTable' }); for (let k = 0; k < 4; k++) rec.push({ c: 331, v: this.handle() }, { c: 5, v: this.handle() }); }
       if (t === 'LAYOUT' && r(2)) rec.push({ c: 1, v: this.pick(['Model', 'Layout1', '配置1']) }, { c: 71, v: String(r(3)) }, { c: 330, v: this.handle() });
+      if (t === 'LAYOUT' && r(2)) {   // 【追加 0.11301】AcDbPlotSettings と AcDbLayout の並び
+        rec.length = 0;
+        rec.push({ c: 0, v: 'LAYOUT' }, { c: 5, v: this.handle() }, { c: 100, v: 'AcDbPlotSettings' });
+        for (const c of [40, 41, 42, 43, 44, 45]) if (r(8)) rec.push({ c, v: this.numText(c >= 44 ? this.pick([420, 297, 0, -1, 841]) : this.pick([0, 5, 7.5])) });
+        if (r(2)) rec.push({ c: 72, v: this.numText(r(3)) }); if (r(2)) rec.push({ c: 73, v: this.numText(r(4)) });
+        rec.push({ c: 100, v: 'AcDbLayout' }, { c: 1, v: this.pick(['Model', 'Layout1', '配置1', 'mOdel', 'Layout2']) }, { c: 70, v: '1' }, { c: 71, v: this.numText(this.pick([0, 1, 2, 3, -1, NaN])) });
+        rec.push({ c: 330, v: this.brH.length && r(3) ? this.pick(this.brH) : this.handle() });
+      }
       out.push(...rec);
     }
     return this.section('OBJECTS', out);
