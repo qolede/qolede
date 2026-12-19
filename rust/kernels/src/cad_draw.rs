@@ -47,6 +47,8 @@ pub(crate) const K_TEXT: u32 = 11;
 pub(crate) const K_MTEXT: u32 = 12;
 /// 【追加 0.10909】寸法の頭 (線の太さ・線種・色だけ。後に *D ブロックの子が続く)。値は子の数
 pub(crate) const K_GROUP: u32 = 13;
+/// 【追加 0.10910】ハッチング (塗り・SOLID・1 組の実線の模様)。文字の枠・グラデーション・複数の組や破線の模様は JS のまま
+pub(crate) const K_HATCH: u32 = 14;
 /// 図形の見出しの長さ: 種類・印・外接矩形 4 (最小 x・y、最大 x・y。外接矩形が無ければ NaN)・線幅 (mm)・線種の模様の番号 (-1 は実線)・
 /// 線種の尺度 (ltScale || 1)・線種の名前の番号 (破線の続きを見る。名前が無いのも 1 つの番号)。色の番号は別の並び
 pub(crate) const HEAD: usize = 10;
@@ -85,6 +87,17 @@ const O_MTBEGIN: f64 = 27.0;   // 図形の番号、レイヤの番号 (JS が�
 const O_MTCOL: f64 = 28.0;     // 字の色の書式の番号
 const O_RAWLW: f64 = 29.0;     // 線の太さ (save の中なので控えは変えない)
 const O_MTEND: f64 = 30.0;     // 色を図形の色に戻す
+// 【追加 0.10910】ハッチングの輪の道 (JS の LoopPath。番号 0 は塗り、1 は輪郭)
+const O_PBEGIN: f64 = 31.0;    // 番号 (新しく作り、足し先にする)
+const O_PMOVE: f64 = 32.0;
+const O_PLINE: f64 = 33.0;
+const O_PCLOSE: f64 = 34.0;
+const O_PDONE: f64 = 35.0;     // 番号 (書きかけを足して閉じる)
+const O_PFILL: f64 = 36.0;     // 番号 (evenodd で塗る)
+const O_PSTROKE: f64 = 37.0;   // 番号
+const O_PCLIP: f64 = 38.0;     // 番号 (evenodd で切り抜く)
+const O_ALPHA: f64 = 39.0;     // globalAlpha
+const O_PSEL: f64 = 40.0;      // 番号 (足し先を替える)
       // 文字の番号、UTF-16 の始め・終わり、x・y   // 【追加 0.10906】ctx.ellipse (中心 x・y、長径・短径、傾き、始め・終わり、反時計回り)
 
 const POLY_SKIP_PX: f64 = 0.4;
@@ -162,6 +175,7 @@ pub unsafe extern "C" fn cad_draw_scene(data: *const f64, len: usize, n: usize, 
             K_SPLINE => { if g + 2 > d.len() { return -1; } 2 + 2 * (d[g + 1] as usize) }
             K_TEXT => { if g + 17 > d.len() { return -1; } 17 + (d[g + 16] as usize) }
             K_GROUP => 1,
+            K_HATCH => { if g + 1 > d.len() { return -1; } let m = d[g] as usize; if m < 11 { return -1; } m }
             K_MTEXT => { if g + 9 > d.len() { return -1; } 9 + MT_ITEM * (d[g + 8] as usize) }
             _ => 0,
         };
@@ -255,7 +269,7 @@ pub extern "C" fn cad_draw_step(h: usize, budget: usize) -> i32 {
         }
         r.last_layer = r.layer as i64;
         let k = e[0] as u32;
-        if k == K_JS || k > K_GROUP {
+        if k == K_JS || k > K_HATCH {
             o.push(O_JS); o.push(i as f64); o.push(r.layer as f64);
             // JS の renderEntity が状態を変えるので、次は線の太さ・模様・色を出し直す。破線の続きも JS の図形 (線・円弧でない) で切れる
             r.out_lw = None; r.out_dash = None; r.out_color = None; r.ctx_doff = 0.0;
@@ -421,6 +435,7 @@ fn paint(r: &mut Run, s: &Scene, memo: &mut [DashMemo], i: usize, e: &[f64], o: 
         }
         K_TEXT => paint_text(r, g, o),
         K_MTEXT => paint_mtext(r, i, g, o),
+        K_HATCH => paint_hatch(r, g, o),
         K_XLINE => {
             // _paintXline と同じ: 画面の外まで伸ばして引く (g は 基点 x・y、向き x・y、RAY か)
             let d = hypot(g[2], g[3]);
@@ -553,6 +568,78 @@ fn paint_text(r: &mut Run, g: &[f64], o: &mut Vec<f64>) {
         let total_h = line_h * ((lines.len() - 1) as f64);
         let start_y = if va == 1.0 { -total_h } else if va == 2.0 { -total_h / 2.0 } else { 0.0 };
         for (i, &(a, b)) in lines.iter().enumerate() { text_op(o, idx, a, b, 0.0, start_y + (i as f64) * line_h); }
+    }
+    o.push(O_RESTORE);
+}
+
+/// 【追加 0.10910】矩形の 4 隅を点 (px,py) からの向き (vx,vy) へ写した値の [最小, 最大] (JS の projRange)
+fn proj_range(rc: &[f64; 4], px: f64, py: f64, vx: f64, vy: f64) -> (f64, f64) {
+    let a = (rc[0] - px) * vx; let c = (rc[2] - px) * vx; let d = (rc[1] - py) * vy; let e = (rc[3] - py) * vy;
+    (jmin(a, c) + jmin(d, e), jmax(a, c) + jmax(d, e))
+}
+
+/// 【追加 0.10910】ハッチング (_paintHatch の、文字の枠・グラデーション・模様の線の組を除く所と同じ手順)。g は
+/// [長さ, 方式 (0 濃く塗る・1 SOLID・2 線), 塗りと輪郭が同じ輪か, 外接矩形 4, 角度 (度), 間隔, 輪郭の輪の数, 塗りの輪の数] と、
+/// 輪ごとに [点の数, x・y…] (塗りの輪が別なら先に塗りの輪、後に輪郭の輪)
+fn paint_hatch(r: &mut Run, g: &[f64], o: &mut Vec<f64>) {
+    let mode = g[1];
+    let same = g[2] != 0.0;
+    let nl = g[9] as usize;
+    let nf = g[10] as usize;
+    if nl == 0 { return; }
+    let mut p = 11usize;
+    let mut put = |o: &mut Vec<f64>, n: usize, p: &mut usize| {
+        for _ in 0..n {
+            let m = g[*p] as usize;
+            *p += 1;
+            for j in 0..m {
+                let (x, y) = to_screen(r, g[*p + 2 * j], g[*p + 2 * j + 1]);
+                o.extend_from_slice(&[if j == 0 { O_PMOVE } else { O_PLINE }, x, y]);
+            }
+            o.push(O_PCLOSE);
+            *p += 2 * m;
+        }
+    };
+    o.extend_from_slice(&[O_PBEGIN, 1.0]);
+    if !same { o.extend_from_slice(&[O_PBEGIN, 0.0]); put(o, nf, &mut p); o.extend_from_slice(&[O_PSEL, 1.0]); }
+    put(o, nl, &mut p);
+    let fl = if same { 1.0 } else { 0.0 };
+    o.extend_from_slice(&[O_PDONE, 1.0, O_PDONE, fl]);
+    if mode == 0.0 { o.extend_from_slice(&[O_PFILL, fl]); return; }
+    if mode == 1.0 { o.extend_from_slice(&[O_SAVE, O_ALPHA, 0.3, O_PFILL, fl, O_RESTORE, O_PSTROKE, 1.0]); return; }
+    o.extend_from_slice(&[O_PSTROKE, 1.0, O_SAVE, O_PCLIP, fl]);
+    // 1 組の実線: 真ん中から間隔ごとに、引く範囲 (囲みと画面の近くの重なり) に掛かる本だけを引く
+    let b = [g[3], g[4], g[5], g[6]];
+    let ar = g[7] * PI / 180.0;
+    let (cs, sn) = (cos(ar), sin(ar));
+    let cx = (b[0] + b[2]) / 2.0;
+    let cy = (b[1] + b[3]) / 2.0;
+    let dx = b[2] - b[0];
+    let dy = b[3] - b[1];
+    let diag = (dx * dx + dy * dy).sqrt();
+    let spacing = jmax(if g[8] > 0.0 { g[8] } else { 5.0 }, diag / 2000.0);
+    let count = (diag / spacing).floor() + 1.0;
+    let rc: Option<[f64; 4]> = match r.cull {
+        Some(c) => { let q = [jmax(b[0], c[0]), jmax(b[1], c[1]), jmin(b[2], c[2]), jmin(b[3], c[3])]; if q[0] <= q[2] && q[1] <= q[3] { Some(q) } else { None } }
+        None => if b[0] <= b[2] && b[1] <= b[3] { Some(b) } else { None },
+    };
+    let k = r.scale.abs();
+    let pad = if k > 0.0 { 2.0 / k } else { 0.0 };
+    let (n0, n1) = match rc { Some(q) => proj_range(&q, cx, cy, -sn, cs), None => (0.0, 0.0) };
+    let ia = jmax(-count, (n0 / spacing).floor());
+    let ib = match rc { Some(_) => jmin(count, (n1 / spacing).ceil()), None => ia - 1.0 };
+    if let Some(q) = rc {
+        let mut i = ia;
+        while i <= ib {
+            let off = i * spacing;
+            let px = cx + off * (-sn);
+            let py = cy + off * cs;
+            let (ta, tb) = proj_range(&q, px, py, cs, sn);
+            let w1 = to_screen(r, px + (ta - pad) * cs, py + (ta - pad) * sn);
+            let w2 = to_screen(r, px + (tb + pad) * cs, py + (tb + pad) * sn);
+            o.extend_from_slice(&[O_BEGIN, O_MOVE, w1.0, w1.1, O_LINE, w2.0, w2.1, O_STROKE]);
+            i += 1.0;
+        }
     }
     o.push(O_RESTORE);
 }

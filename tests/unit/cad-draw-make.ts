@@ -112,7 +112,25 @@ export function makeDxf(seed: number, n: number): string {
       // 【追加 0.10906】XLINE・RAY
       g(0, R() < 0.5 ? 'XLINE' : 'RAY'); common(); g(10, P()); g(20, P()); g(11, (R() * 2 - 1).toFixed(3)); g(21, (R() * 2 - 1).toFixed(3));
     }
-    else if (t < 0.97) { g(0, 'POINT'); common(); g(10, P()); g(20, P()); }
+    else if (t < 0.96) { g(0, 'POINT'); common(); g(10, P()); g(20, P()); }
+    else if (t < 0.97) {
+      // 【追加 0.10910】ハッチング: 塗り (SOLID)・1 組の実線の模様・島のある輪・方式 (75)・2 組で破線の模様 (JS で描く)
+      const kind = Math.floor(R() * 4), solid = kind === 0;
+      const x = R() * 1600 - 800, y = R() * 1600 - 800, w = 20 + R() * 300, h = 20 + R() * 300, isl = R() < 0.5;
+      g(0, 'HATCH'); common(); g(10, 0); g(20, 0); g(30, 0); g(210, 0); g(220, 0); g(230, 1); g(2, solid ? 'SOLID' : 'ANSI31'); g(70, solid ? 1 : 0); g(71, 0);
+      g(91, isl ? 2 : 1);
+      const loop = (a: number, b: number, c: number, d: number) => { g(92, 2); g(72, 0); g(73, 1); g(93, 4); g(10, a); g(20, b); g(10, c); g(20, b); g(10, c); g(20, d); g(10, a); g(20, d); g(97, 0); };
+      loop(x, y, x + w, y + h);
+      if (isl) loop(x + w * 0.3, y + h * 0.3, x + w * 0.6, y + h * 0.6);
+      g(75, Math.floor(R() * 3)); g(76, 1);
+      if (!solid) {
+        const ang = (R() * 180).toFixed(1), sp = (R() < 0.2 ? 0.01 : 1 + R() * 20).toFixed(3);
+        g(52, ang); g(41, sp); g(77, 0);
+        if (kind === 3) { g(78, 2); g(53, ang); g(43, 0); g(44, 0); g(45, 0); g(46, sp); g(79, 2); g(49, 3); g(49, -1); g(53, 90); g(43, 0); g(44, 0); g(45, 0); g(46, sp); g(79, 0); }
+        else { g(78, 1); g(53, ang); g(43, 0); g(44, 0); g(45, 0); g(46, sp); g(79, 0); }
+      }
+      g(98, 0);
+    }
     else if (t < 0.98) {
       // 【追加 0.10909】寸法 (*D0〜*D5 はブロック、*D6・*D7 は無いので測った点から描く)
       g(0, 'DIMENSION'); common(); g(2, '*D' + Math.floor(R() * 8)); g(10, P()); g(20, P()); g(11, P()); g(21, P()); g(70, 32); g(1, '');
