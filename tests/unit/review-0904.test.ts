@@ -14,7 +14,8 @@ import { OfficeView } from '../../src/app/formats/office/office-view';
 import { AuthList } from '../../src/app/delivery/auth-list';
 import { PhotoAuth } from '../../src/app/delivery/photo-auth';
 import { ReadLogView } from '../../src/app/shell/read-log-view';
-import { defaultXf, readXlsxSheet, splitSheetData } from '../../src/office-core/xlsx';
+import { defaultXf, readXlsxSheet } from '../../src/office-core/xlsx';
+import { splitSheetData } from './ref/xlsx-ts';   // 【変更 0.9915】塊に分ける所は部品 (xlsx.rs) に移した。0.9914 までのもので試す
 import { parseTheme } from '../../src/office-core/prelude';
 
 // delivery/folder-scan は、読み込むときに画面の部品 (#loading-status) を探すので、置いてから読み込む

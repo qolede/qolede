@@ -8,23 +8,11 @@ import { readXlsx, readXlsxStyles } from '../../src/office-core/xlsx';
 import { parseTheme, parseXml, readRels } from '../../src/office-core/prelude';
 import * as Ref from './ref/xlsx-ts';
 import * as RefP from './ref/ooxml-prelude-ts';
-import { bookOf, plain, xlsxGen, zipOf } from './xlsx-gen';
+import { bookOf, patchHappyDom, plain, xlsxGen, zipOf } from './xlsx-gen';
 
 const N = Number(process.env.KERNELS_FUZZ || 300);
 
-// happy-dom の getElementsByTagNameNS('*', 名前) は何も返さない (名前空間の無い要素も) ので、0.9913 までの読み (ooxmlAll) のために局所名で探すものに替える
-const sample = new DOMParser().parseFromString('<a><b/></a>', 'application/xml');
-const owner = (o: object) => { let p = Object.getPrototypeOf(o); while (p && !Object.prototype.hasOwnProperty.call(p, 'getElementsByTagNameNS')) p = Object.getPrototypeOf(p); return p; };
-for (const P of [...new Set([owner(sample), owner(sample.documentElement)])] as { getElementsByTagNameNS(ns: string | null, n: string): unknown }[]) {
-  const orig = P.getElementsByTagNameNS;
-  P.getElementsByTagNameNS = function (this: Document | Element, ns: string | null, name: string) {
-    if (ns !== '*') return orig.call(this, ns, name);
-    const out: Element[] = [];
-    const walk = (e: Element) => { for (let c = e.firstElementChild; c; c = c.nextElementSibling) { if (c.localName === name) out.push(c); walk(c); } };
-    if ('documentElement' in this) { const r = this.documentElement; if (r) { if (r.localName === name) out.push(r); walk(r); } } else walk(this);
-    return out;
-  };
-}
+patchHappyDom();
 
 describe('xlsx のブックの全体の読みを rust/kernels に (0.9914)', () => {
   test('作ったブックで 0.9913 の TypeScript と同じ', async () => {
