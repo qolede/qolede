@@ -64,7 +64,7 @@ impl U {
     }
 }
 /// JSON の文字列 (UTF-8。片方だけのサロゲートと制御文字は \uXXXX)
-fn json_u16(o: &mut Vec<u8>, s: &[u16]) {
+pub(crate) fn json_u16(o: &mut Vec<u8>, s: &[u16]) {
     o.push(b'"');
     let mut i = 0;
     while i < s.len() {

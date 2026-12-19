@@ -130,6 +130,7 @@ function compareStreams(found: Found[], bad: string[]) {
       cmp('parse ' + at, () => Jtd.parse(d), () => RefJtd.Jtd.parse(d));
       cmp('normalize ' + at, () => JtdX.normalize(d), () => RefJtdx.JtdX.normalize(d));
       cmp('parse(normalize) ' + at, () => Jtd.parse(JtdX.normalize(d)), () => RefJtd.Jtd.parse(RefJtdx.JtdX.normalize(d)));
+      cmp('paragraphs ' + at, () => Jtd.paragraphs(Jtd.parse(JtdX.normalize(d))), () => RefJtd.Jtd.paragraphs(RefJtd.Jtd.parse(RefJtdx.JtdX.normalize(d))));   // 【追加 0.10501】
       const lm = sib(f, 'LineMark');
       cmp('parseBlocks ' + at, () => JtdX.parseBlocks(d, lm), () => RefJtdx.JtdX.parseBlocks(d, lm));
     } else if (/^Header$/i.test(name)) cmp('headerTexts ' + at, () => JtdX.headerTexts(d), () => RefJtdx.JtdX.headerTexts(d));
@@ -172,6 +173,7 @@ export function compareJtdFile(bytes: Uint8Array): { bad: string[]; streams: num
     let fr: Uint8Array[] = [];
     try { fr = Jtd.fragments(bytes); } catch { fr = []; }
     fr.forEach((d, i) => { if (run(() => Jtd.parse(d)) !== run(() => RefJtd.Jtd.parse(d))) bad.push('parse fragment ' + i); });
+    if (run(() => Jtd.paragraphs(fr.flatMap(d => Jtd.parse(d)))) !== run(() => RefJtd.Jtd.paragraphs(fr.flatMap(d => RefJtd.Jtd.parse(d))))) bad.push('paragraphs fragments');   // 【追加 0.10501】
     return { bad, streams: fr.length };
   }
   const open = (f: (buf: ArrayBuffer) => Cfb): Cfb | string => { try { return f(bytes.slice().buffer); } catch (e) { return 'err ' + (e as Error)?.message; } };
