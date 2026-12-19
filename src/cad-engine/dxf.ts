@@ -794,80 +794,43 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
   static ocsApply(e: CadEntity, a: number, b: number, c: number, d: number, tx: number, ty: number): CadEntity { return DwgHelpers.ocsApply(e, a, b, c, d, tx, ty); }
   // -------------------------------------------------------------------------------------------------
   // -------------------------------------------------------------------------------------------------
-  // 【追加 0.580】HATCH の境界を順に読む。91 (境界の数) の後に、92 (種類)・折れ線または辺の列が続く。
-  // 0.579 は 10・20 の組を全部頂点として拾っていたので、円弧の辺の中心やスプラインの制御点まで線でつないでいた
-  static readHatchPaths(codes: DxfCode[], flags?: number[]) {
-    const i91 = codes.findIndex(gc => gc.code === 91);
-    if (i91 < 0) return null;
+  // 【変更 0.10857】HATCH の境界の道。値の読み (91 の後の 92・折れ線・辺の列) は部品 (dxf_doc.rs の hatch の B)、辺を点にするのは DWG と共通の
+  //   dwg-hatch.ts。g の o から [輪の数, (92 の印, 辺の数, 辺…)…] を読み、[輪, …] と読み終えた位置を返す。点の無い輪は数えない (flags も)
+  static hatchPathsOf(g: Float64Array, o: number, flags: number[]): { loops: Point2D[][]; o: number } {
     const loops: Point2D[][] = [];
-    let i = i91 + 1;
-    const n = parseInt(codes[i91].value) || 0;
-    const num = () => parseFloat(codes[i++].value);
-    const is = (c: number) => i < codes.length && codes[i].code === c;
-    const pt = (cx: number) => {
-      let x = 0, y = 0;
-      if (is(cx)) x = num();
-      if (is(cx + 10)) y = num();
-      return new Point2D(x, y);
-    };
-    for (let k = 0; k < n; k++) {
-      while (i < codes.length && codes[i].code !== 92) { if (codes[i].code === 75 || codes[i].code === 98) return loops; i++; }
-      if (i >= codes.length) break;
-      const flag = parseInt(codes[i++].value) || 0;
-      const loop: Point2D[] = [];
-      if (flag & 2) {
-        let hasB = false, closed = false, cnt = 0;
-        while (i < codes.length && codes[i].code !== 10) {
-          const c = codes[i].code;
-          if (c === 72) hasB = parseInt(codes[i].value) !== 0;
-          else if (c === 73) closed = parseInt(codes[i].value) !== 0;
-          else if (c === 93) cnt = parseInt(codes[i].value) || 0;
-          else if (c === 97 || c === 92) break;
-          i++;
-        }
-        const pts: Point2D[] = [], bs: number[] = [];
-        for (let j = 0; j < cnt && is(10); j++) {
-          pts.push(pt(10));
-          bs.push(is(42) ? num() : 0);
-        }
-        appendEdge(loop, hasB ? bulgePathPoints(pts, bs, closed) : pts);
-      } else {
-        const ne = is(93) ? parseInt(codes[i++].value) || 0 : 0;
-        for (let j = 0; j < ne; j++) {
-          while (i < codes.length && codes[i].code !== 72 && codes[i].code !== 97) i++;
-          if (!is(72)) break;
-          const ty = parseInt(codes[i++].value) || 0;
-          if (ty === 1) {
-            const p = pt(10), q = pt(11);
-            appendEdge(loop, [p, q]);
-          } else if (ty === 2) {
-            const c = pt(10), r = is(40) ? num() : 0, sa = is(50) ? num() : 0, ea = is(51) ? num() : 360, ccw = is(73) ? num() !== 0 : true;
-            appendEdge(loop, arcEdgePoints(c.x, c.y, r, sa * Math.PI / 180, ea * Math.PI / 180, ccw));
-          } else if (ty === 3) {
-            const c = pt(10), m = pt(11), ra = is(40) ? num() : 1, sa = is(50) ? num() : 0, ea = is(51) ? num() : 360, ccw = is(73) ? num() !== 0 : true;
-            appendEdge(loop, ellipseEdgePoints(c.x, c.y, m.x, m.y, ra, sa * Math.PI / 180, ea * Math.PI / 180, ccw));
-          } else if (ty === 4) {
-            const deg = is(94) ? num() : 3;
-            while (i < codes.length && ![40, 10].includes(codes[i].code) && codes[i].code !== 97) i++;
-            const knots: number[] = [], ctrl: Point2D[] = [], ws: number[] = [], fit: Point2D[] = [];
-            while (is(40)) knots.push(num());
-            while (is(10)) { ctrl.push(pt(10)); if (is(42)) ws.push(num()); }
-            if (is(97)) { const c97 = i; const nf = parseInt(codes[i].value) || 0; if (i + 1 < codes.length && codes[i + 1].code === 11) { i++; for (let q = 0; q < nf && is(11); q++) fit.push(pt(11)); }
-              // 【変更 0.953】通過点 0 個の 97 (AutoCAD 2010 以降はいつも書く) は、この辺のものとして読み進める。0.952 までは境界の元の図形の数
-              // (境界の終わりの 97) とみなして戻り、後ろの辺が全部落ちて、塗りの境界がまっすぐな弦で閉じた (0.952 のレビュー G-1)。
-              // 最後の辺では、すぐ後ろにもう 1 つ 97 があるときだけ、この辺のものとする
-              else if (j < ne - 1 || (i + 1 < codes.length && codes[i + 1].code === 97)) i++;
-              else i = c97; }
-            if (is(12)) pt(12);
-            if (is(13)) pt(13);
-            appendEdge(loop, splineEdgePoints(deg, knots, ctrl, ws.length === ctrl.length ? ws : null) || (fit.length >= 2 ? fit : ctrl));
-          } else break;
+    const P = () => { const q = new Point2D(g[o], g[o + 1]); o += 2; return q; };
+    const pts = () => { const a: Point2D[] = []; for (let n = g[o++]; n > 0; n--) a.push(P()); return a; };
+    const nums = () => { const n = g[o++], a = Array.from(g.subarray(o, o + n)); o += n; return a; };
+    for (let nl = g[o++]; nl > 0; nl--) {
+      const flag = g[o++], loop: Point2D[] = [];
+      for (let ne = g[o++]; ne > 0; ne--) {
+        const ty = g[o++];
+        if (ty === 0) {
+          const hasB = g[o] === 1, closed = g[o + 1] === 1, ps: Point2D[] = [], bs: number[] = [];
+          o += 2;
+          for (let n = g[o++]; n > 0; n--) { ps.push(P()); bs.push(g[o++]); }
+          appendEdge(loop, hasB ? bulgePathPoints(ps, bs, closed) : ps);
+        } else if (ty === 1) {
+          const p = P(), q = P();
+          appendEdge(loop, [p, q]);
+        } else if (ty === 2) {
+          const c = P(), r = g[o], sa = g[o + 1], ea = g[o + 2], ccw = g[o + 3] === 1;
+          o += 4;
+          appendEdge(loop, arcEdgePoints(c.x, c.y, r, sa * Math.PI / 180, ea * Math.PI / 180, ccw));
+        } else if (ty === 3) {
+          const c = P(), m = P(), ra = g[o], sa = g[o + 1], ea = g[o + 2], ccw = g[o + 3] === 1;
+          o += 4;
+          appendEdge(loop, ellipseEdgePoints(c.x, c.y, m.x, m.y, ra, sa * Math.PI / 180, ea * Math.PI / 180, ccw));
+        } else {
+          const deg = g[o++], knots = nums(), ctrl = pts(), ws = nums(), fit = pts();
+          appendEdge(loop, splineEdgePoints(deg, knots, ctrl, ws.length === ctrl.length ? ws : null) || (fit.length >= 2 ? fit : ctrl));
         }
       }
-      if (loop.length) { loops.push(loop); flags?.push(flag); }
+      if (loop.length) { loops.push(loop); flags.push(flag); }
     }
-    return loops;
+    return { loops, o };
   }
+
   // -------------------------------------------------------------------------------------------------
   /** 【追加 0.971】$PDMODE の下 3 ビット: 0 = 点、1 = 何も出さない、2 = +、3 = ×、4 = 上へ短い線。32 = 円を足す、64 = 四角を足す。
    * $PDSIZE: 正 = 図面の単位の大きさ、0 = 図面の高さの 5%、負 = 図面の高さに対する割合 (%)。図面の高さは点以外の図形の範囲から出す。
@@ -1460,157 +1423,86 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     return sp;
   }
   /** 【変更 0.1672】ハッチング (HATCH) と MPOLYGON。0.1671 までは handleEntity0 の中にあった (中身は同じ) */
+  /** 【変更 0.10857】値の読みは部品 (dxf_doc.rs の hatch。並びは hatch の注)。ここは境界を点にし (DWG と共通の dwg-hatch.ts)、物を作るだけ。
+   *  境界は 91 の後の道で読む (0.580)。道が無ければ前の読み (91 の後の 10・20 を 93 で区切る。0.131: 基準点・シードポイントを拾わない) */
   static hatchOf(type: string, codes: DxfCode[], p: EntityProperties): CadEntity | CadEntity[] | null {
     const isMP = type === "MPOLYGON";
     const lineProps = isMP ? this.extractProps(codes) : null;
-    // 【バグ修正 0.131】境界の頂点として 10/20 を無条件に拾っていた。
-    // DXF の HATCH では 10/20 は境界の頂点以外にも使われる:
-    //   ・基準点 (elevation point) … 100:AcDbHatch の直後、91 より前
-    //   ・シードポイント            … 98 (個数) の後ろ
-    // 実データ (ODA File Converter が書いた pumping_station) で、
-    // 1 つの HATCH に 10/20 が 50 組あり、その内訳が
-    // 基準点 1 + 境界頂点 42 (7 パス) + シードポイント 7 であることを
-    // グループコード列で直接確認した。
-    //
-    // 実害は 2 つあった。
-    //  ・基準点は必ず (0,0) なので、1 点だけのループとして紛れ込む。
-    //    描画自体はされない (3 点未満のループは描画側で除外される) が、
-    //    CadHatch.bounds() は数えるため、ハッチの外接矩形が必ず原点まで
-    //    広がる。実測では A1 用紙の枠が [5,5,821,549] であるべきところ
-    //    [0,-662,821,549] に膨らみ、図面が用紙の上半分へ押し上げられて
-    //    いた。モデル空間側でも 1 つのハッチが y=-239,799 まで伸びていた。
-    //  ・シードポイントは 98 の後ろに続くため、区切り (93) が来ないまま
-    //    最後のループへ足されてしまう。こちらは実在するループに混ざるので
-    //    実際に描画され、図面を斜めに横切る 1 本の線として見えていた。
-    //
-    // 境界データは 91 (境界パスの数) から始まり、75 (ハッチスタイル) /
-    // 76 / 47 / 98 のいずれかで終わる。その区間の 10/20 だけを拾う。
-    // 91 を持たない書き出しでは区間を判断できないので、その場合だけ
-    // 従来どおり全部拾う (取りこぼすより従来の挙動のままの方が安全)。
-    const gated = codes.some(gc => gc.code === 91);
-    const loops = [];
-    let cL = [];
-    let x = 0,
-      y = 0,
-      inB = !gated;
-    for (const gc of codes) {
-      if (gated) {
-        if (gc.code === 91) { inB = true; continue; }
-        if (inB && (gc.code === 75 || gc.code === 76 || gc.code === 47 || gc.code === 98)) {
-          inB = false;
-          if (cL.length) {
-            loops.push(cL);
-            cL = [];
-          }
-          continue;
-        }
-        if (!inB) continue;
-      }
-      if (gc.code === 93) {
-        if (cL.length) loops.push(cL);
-        cL = [];
-      }
-      if (gc.code === 10) x = parseFloat(gc.value);
-      if (gc.code === 20) {
-        y = parseFloat(gc.value);
-        cL.push(new Point2D(x, y));
-      }
-    }
-    if (cL.length) loops.push(cL);
-    // 【変更 0.580】辺の種類どおりに読めれば、そちらを使う (読めなければ上の拾い方のまま)
+    const g = geomRec.get(codes)!;
+    let o = 0;
+    const loops: Point2D[][] = [];
+    for (let nl = g[o++]; nl > 0; nl--) { const l: Point2D[] = []; for (let n = g[o++]; n > 0; n--, o += 2) l.push(new Point2D(g[o], g[o + 1])); loops.push(l); }
     let paths: Point2D[][] | null = null;
     const pFlags: number[] = [];
-    try { paths = this.readHatchPaths(codes, pFlags); } catch (e) { ParseWarn.skip("DxfReader.readHatchPaths", e); }
+    if (g[o++] === 1) {
+      try { const r = this.hatchPathsOf(g, o, pFlags); paths = r.loops; o = r.o; } catch (e) { ParseWarn.skip("DxfReader.readHatchPaths", e); }
+    }
+    if (paths === null && g[o - 1] === 1) o = DxfReader.skipHatchPaths(g, o);
     if (paths?.length) { loops.length = 0; for (const l of paths) loops.push(l); }
-    // 【追加 0.3435】文字の枠の境界 (92 の 8) は、どこにあっても塗らない (中の文字を見せる)。不透明に塗るようにしたので、穴の中の文字の枠が
-    //   1 つおきの規則で塗られて文字が隠れた (ezdxf の hatch_text_box_in_hole.dxf)
+    // 【追加 0.4163】文字の枠の島 (92 の 8) は、外側だけ (75 = 1・2) なら除く。全部が枠なら描かない
     let tb = paths?.length === pFlags.length ? pFlags.flatMap((f, k) => (f & 8 ? [k] : [])) : [];
-    // 【追加 0.8203】方式 (75) が外側だけ (1)・無視 (2) のときは、文字の枠の境界を捨てて塗り通す (枠だけのハッチングは描かない)。
-    //   AutoCAD の印刷と同じ (omd-test-drawings の textbox-cells: 通常 (0) では普通の境界、外側・無視では無いものとする)。
-    //   0.8202 までは方式によらず枠の所を抜き、枠だけのものは塗った
-    if (tb.length && !isMP && [1, 2].includes(this.getNum(codes, 75, 0))) {
+    const pat = g[o] >= 0 ? codes[g[o]].value.trim() : "SOLID", fl = g[o + 1], hs = g[o + 2];
+    let hAng = g[o + 3], hSp = g[o + 4];
+    const s41 = g[o + 5], has450 = g[o + 6] === 1;
+    o += 7;
+    if (tb.length && !isMP && (hs === 1 || hs === 2)) {
       const drop = new Set(tb), rest = loops.filter((_, k) => !drop.has(k));
       if (!rest.length) return null;
       loops.length = 0; for (const l of rest) loops.push(l);
       tb = [];
     }
-    // 【追加 0.3437】MPOLYGON のずらし (模様の種類 76 の後の 11・21。OCS の 2D のずれ) だけ境界と模様をずらす (ezdxf 開発版 2026-12 の
-    //   描き方と同じ。AutoCAD の DXF Reference の HATCH に「For MPolygon, offset vector」。libdxfrw も境界の 11 と区別して読む)。0.3436 までは読まず、ずらした MPOLYGON がずれる前の所に出た (dxf-oss-1212 の E10)
+    // 【追加 0.4163】MPOLYGON のずらし (76 の後の 11・21) を輪と模様に足す
     let mpOff: Point2D | null = null;
-    if (isMP) {
-      const i76 = codes.findIndex(gc => gc.code === 76);
-      const k11 = i76 < 0 ? -1 : codes.findIndex((gc, k) => k > i76 && gc.code === 11);
-      if (k11 >= 0) {
-        const ox = parseFloat(codes[k11].value), oy = k11 + 1 < codes.length && codes[k11 + 1].code === 21 ? parseFloat(codes[k11 + 1].value) : 0;
-        if (Number.isFinite(ox) && Number.isFinite(oy) && (ox !== 0 || oy !== 0)) {
-          mpOff = new Point2D(ox, oy);
-          for (let k = 0; k < loops.length; k++) loops[k] = loops[k].map(q => new Point2D(q.x + ox, q.y + oy));
-        }
-      }
+    if (g[o]) {
+      const ox = g[o + 1], oy = g[o + 2];
+      mpOff = new Point2D(ox, oy);
+      for (let k = 0; k < loops.length; k++) loops[k] = loops[k].map(q => new Point2D(q.x + ox, q.y + oy));
     }
-    // 【修正 0.209】塗りつぶし (70 の 1 ビット目、または模様の名前が SOLID) は塗りとして描く。0.208 は全部を線のハッチにしていた。
-    // 線の向きと間隔は 1 本目の模様の線 (53 = 角度、45・46 = 次の線へのずれ) から取る。0.208 は 53 (角度) を間隔にしていた。
-    const hPat = this.getStr(codes, 2, "SOLID");
-    const hSolid = (this.getNum(codes, isMP ? 71 : 70, 0) & 1) === 1 || hPat.trim().toUpperCase() === 'SOLID';
-    if (isMP) {
-      const i76 = codes.findIndex(gc => gc.code === 76), i450 = codes.findIndex(gc => gc.code === 450);
-      for (let k = Math.max(i76, 0); k < codes.length && (i450 < 0 || k < i450); k++) {
-        const c = codes[k].code;
-        if (c === 421) { const v = parseInt(codes[k].value); if (Number.isFinite(v)) { p.color = new CadColor(CadColor.RGB, (v >> 16) & 255, (v >> 8) & 255, v & 255); break; } }
-        if (c === 63) { const v = parseInt(codes[k].value); if (v > 0 && v < 256) p.color = CadColor.byIndex(v); }
-      }
+    o += 3;
+    const hSolid = (fl & 1) === 1 || pat.toUpperCase() === 'SOLID';
+    const rawColor = (kind: number, v: number) => kind === 1 ? new CadColor(CadColor.RGB, (v >> 16) & 255, (v >> 8) & 255, v & 255) : CadColor.byIndex(v);
+    if (g[o]) p.color = rawColor(g[o], g[o + 1]);   // MPOLYGON の塗りの色
+    o += 2;
+    if (!(hSp > 0)) hSp = 3.175 * (s41 || 1);
+    if (has450 && g[o]) p.color = rawColor(g[o], g[o + 1]);   // 【追加 0.706】段階の塗りの最初の色
+    o += 2;
+    const hatch = new CadHatch(loops, hSolid ? CadHatch.HatchType.SOLID : CadHatch.HatchType.PREDEFINED, pat, hAng, hSp, p);
+    const cols: CadColor[] = [];
+    for (let n = g[o++]; n > 0; n--, o += 2) cols.push(rawColor(g[o], g[o + 1]));
+    if (has450) {
+      const name = g[o + 4] >= 0 ? codes[g[o + 4]].value : '';
+      const gr = hatchGradient(name, g[o], g[o + 1], g[o + 3] === 1, g[o + 2], cols);
+      if (gr) hatch.grad = gr;
     }
-    let hAng = this.getNum(codes, 52, 0), hSp = NaN;
-    const pa = this.getNum(codes, 53, NaN), pdx = this.getNum(codes, 45, NaN), pdy = this.getNum(codes, 46, NaN);
-    if (Number.isFinite(pa) && Number.isFinite(pdx) && Number.isFinite(pdy)) {
-      const ar = pa * Math.PI / 180;
-      const d = Math.abs(-Math.sin(ar) * pdx + Math.cos(ar) * pdy);
-      if (d > 0) { hSp = d; hAng = pa; }
-    }
-    if (!(hSp > 0)) hSp = 3.175 * (this.getNum(codes, 41, 1) || 1);
-    // 【追加 0.971】グラデーション (450 = 1) は 1 つ目の色で塗る (【変更 0.4164】グラデーションが描けないとき・白黒の印刷の色) (仕様書の HATCH 450〜470。色は 453 の後の 63・421)。0.970 までは図形の色で塗った
-    if (this.getNum(codes, 450, 0) === 1) {
-      const i453 = codes.findIndex(gc => gc.code === 453);
-      for (let k = i453 + 1; i453 >= 0 && k < codes.length; k++) {
-        const c = codes[k].code;
-        if (c === 421) { const v = parseInt(codes[k].value); p.color = new CadColor(CadColor.RGB, (v >> 16) & 255, (v >> 8) & 255, v & 255); break; }
-        if (c === 63) { const v = parseInt(codes[k].value); if (v > 0 && v < 256) p.color = CadColor.byIndex(v); }
-        if (c === 470) break;
-      }
-    }
-    const hatch = new CadHatch(loops, hSolid ? CadHatch.HatchType.SOLID : CadHatch.HatchType.PREDEFINED, hPat, hAng, hSp, p);
-    // 【追加 0.4164】グラデーション (450 = 1): 452 1 色・453 色の数 (の後に 463・63・421)・460 向き (rad)・461 ずれ・462 色合い・470 名前。
-    //   0.4163 までは 1 つ目の色だけで塗った
-    if (this.getNum(codes, 450, 0) === 1) {
-      const i450 = codes.findIndex(gc => gc.code === 450), cols: CadColor[] = [];
-      let cur: CadColor | null = null, ang = 0, shift = 0, tint = 0.5, one = false, name = '';
-      for (let k = i450 + 1; k < codes.length; k++) {
-        const c = codes[k].code, v = codes[k].value;
-        if (c === 452) one = parseInt(v) === 1;
-        else if (c === 463) { if (cur) cols.push(cur); cur = null; }
-        else if (c === 63) { const n = parseInt(v); cur = n > 0 && n < 256 ? CadColor.byIndex(n) : cur; }
-        else if (c === 421) { const n = parseInt(v); cur = new CadColor(CadColor.RGB, (n >> 16) & 255, (n >> 8) & 255, n & 255); }
-        else if (c === 460) ang = parseFloat(v);
-        else if (c === 461) shift = parseFloat(v);
-        else if (c === 462) tint = parseFloat(v);
-        else if (c === 470) { name = v; break; }
-      }
-      if (cur) cols.push(cur);
-      const g = hatchGradient(name, ang, shift, one, tint, cols);
-      if (g) hatch.grad = g;
-    }
-    // 【追加 0.706】ハッチングの方式 (75) と、模様の線の組すべて (78 の後)。0.701 までは方式を読まずにいつも 1 つおきに塗り
-    // (内側も塗る指定で穴が開いた)、模様は 1 本目の線の組だけを描いた (0.680 のレビューの DXF ハッチング方式・複数線ハッチング)
-    const hs = this.getNum(codes, 75, 0);
+    o += 5;
     if (hs === 1 || hs === 2) hatch.style = hs;
-    // 【追加 0.3435】塗りつぶしは図面どおり不透明に塗り、境界の線は引かない (AutoCAD・ezdxf・dxf-viewer と同じ。透明度 440 は色に入る)。
-    //   0.3434 までは 30% の薄さで塗って境界を引き、凡例の色や黒い塗りが薄く、境界の図形を消した図面で無い線が出た (dxf-oss-1212 の I7)
     if (hSolid) hatch.opaque = true;
     if (tb.length && tb.length < loops.length) hatch.textBoxes = tb;
-    if (!hSolid) { const pl = DxfReader.hatchPatLines(codes); if (pl.length) hatch.patLines = mpOff ? pl.map(l => ({ ...l, x: l.x + mpOff.x, y: l.y + mpOff.y })) : pl; }
+    if (!hSolid) {
+      // 【追加 0.706】模様の線 (78 の組: 53 角度・43/44 基準点・45/46 ずれ・49 破線)。値は尺度と角度を掛けた後のもの
+      const pl: HatchPatLine[] = [];
+      for (let n = g[o++]; n > 0; n--) { const l: HatchPatLine = { a: g[o], x: g[o + 1], y: g[o + 2], dx: g[o + 3], dy: g[o + 4], dash: [] }; o += 5; for (let m = g[o++]; m > 0; m--) l.dash.push(g[o++]); pl.push(l); }
+      if (pl.length) hatch.patLines = mpOff ? pl.map(l => ({ ...l, x: l.x + mpOff.x, y: l.y + mpOff.y })) : pl;
+    }
     if (isMP && lineProps) return mpolygonParts(hatch, loops, lineProps).map(e => this.flipByCodes(e, codes));
     return hatch;
   }
+  /** 【追加 0.10857】hatchPathsOf が途中で投げたときに、境界の道の並びを飛ばす */
+  static skipHatchPaths(g: Float64Array, o: number): number {
+    for (let nl = g[o++]; nl > 0; nl--) {
+      o++;
+      for (let ne = g[o++]; ne > 0; ne--) {
+        const ty = g[o++];
+        if (ty === 0) { o += 2; o += 1 + 3 * g[o]; }
+        else if (ty === 1) o += 4;
+        else if (ty === 2) o += 6;
+        else if (ty === 3) o += 8;
+        else { o++; o += 1 + g[o]; o += 1 + 2 * g[o]; o += 1 + g[o]; o += 1 + 2 * g[o]; }
+      }
+    }
+    return o;
+  }
+
   // -------------------------------------------------------------------------------------------------
   static parsePaperSpaceViewports(codes: DxfCode[]) {
     const res: Record<string, CadViewport[]> = {};
@@ -1757,25 +1649,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     if ((sf & 0x10000) && clipH && clipH !== '0') vp.clipHandle = clipH;
     return vp;
   }
-  // 【追加 0.706】HATCH の模様の線の組 (78 = 組の数、各組は 53 角度・43/44 基準点・45/46 ずれ・79 破線の数・49 破線の長さ)。値は尺度と角度を掛けた後のもの
-  static hatchPatLines(codes: DxfCode[]): HatchPatLine[] {
-    const out: HatchPatLine[] = [];
-    const i78 = codes.findIndex(gc => gc.code === 78);
-    if (i78 < 0) return out;
-    const want = parseInt(codes[i78].value) || 0;
-    let cur: HatchPatLine | null = null;
-    for (let i = i78 + 1; i < codes.length && out.length <= want; i++) {
-      const gc = codes[i], v = parseFloat(gc.value);
-      if (gc.code === 53) { if (cur) out.push(cur); cur = { a: v, x: 0, y: 0, dx: 0, dy: 0, dash: [] }; }
-      else if (!cur) { if (gc.code === 98 || gc.code === 47) break; }
-      else if (gc.code === 43) cur.x = v; else if (gc.code === 44) cur.y = v;
-      else if (gc.code === 45) cur.dx = v; else if (gc.code === 46) cur.dy = v;
-      else if (gc.code === 49) cur.dash.push(v);
-      else if (gc.code === 98 || gc.code === 47 || gc.code === 1001) break;
-    }
-    if (cur) out.push(cur);
-    return out.slice(0, Math.max(0, want)).filter(l => [l.a, l.x, l.y, l.dx, l.dy].every(Number.isFinite) && l.dash.every(Number.isFinite));
-  }
+
   // -------------------------------------------------------------------------------------------------
   // -------------------------------------------------------------------------------------------------
   static parseLayoutPaperSizes(codes: DxfCode[], brMap: Record<string, string>) {

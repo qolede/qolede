@@ -420,6 +420,7 @@ fn put_geom(d: &Doc, t: usize, idx: &[u32], out: &mut Vec<f64>) {
         b"GEOPOSITIONMARKER" => { out.extend_from_slice(&[g(10, 0.0), g(20, 0.0), g(40, 0.0)]); emb_mtext(d, idx, out); }
         b"SECTION" => section(d, idx, out),
         b"MESH" => mesh(d, idx, out),   // 【追加 0.10856】段 D5 の 6
+        b"HATCH" | b"MPOLYGON" => hatch(d, idx, ty == b"MPOLYGON", out),   // 【追加 0.10857】
         b"PDFUNDERLAY" | b"DWFUNDERLAY" | b"DGNUNDERLAY" => {
             out.extend_from_slice(&[g(10, 0.0), g(20, 0.0), g(41, 1.0), g(42, 1.0), g(50, 0.0), pos_of(d, idx, 340)]);
             let mut pts: Vec<f64> = Vec::new();
@@ -510,6 +511,8 @@ fn mtext_vals(d: &Doc, idx: &[u32], out: &mut Vec<f64>) {
 extern "C" {
     fn js_atan2(y: f64, x: f64) -> f64;
     fn js_hypot(a: f64, b: f64) -> f64;
+    fn js_sin(x: f64) -> f64;
+    fn js_cos(x: f64) -> f64;
 }
 #[inline] fn atan2(y: f64, x: f64) -> f64 { unsafe { js_atan2(y, x) } }
 #[inline] fn hypot(a: f64, b: f64) -> f64 { unsafe { js_hypot(a, b) } }
@@ -615,6 +618,245 @@ fn mleader(d: &Doc, idx: &[u32], out: &mut Vec<f64>) {
         _ => out.extend_from_slice(&[0.0; 7]),
     }
 }
+/// 【追加 0.10857】HATCH・MPOLYGON (dxf.ts の hatchOf・readHatchPaths・hatchPatLines) の読み。辺の点にする所 (arcEdgePoints など) は DWG と共通の
+///   dwg-hatch.ts のまま (JS)。並び:
+///   A 前の読み (91 の後の 10・20 を 93 で区切る。91 が無ければ全部): [輪の数, (点の数, (x, y)…)…]
+///   B 境界の道 (91 が無ければ [0]): [1, 輪の数, (92 の印, 辺の数, 辺…)…]。辺は 0 折れ線 [ふくらみがあるか, 閉じるか, 点の数, (x, y, ふくらみ)…]・
+///     1 線 [x1, y1, x2, y2]・2 円弧 [cx, cy, r, 始め, 終わり (度), 左回りか]・3 楕円弧 [cx, cy, mx, my, 比, 始め, 終わり, 左回りか]・
+///     4 スプライン [次数, 節点の数, 節点…, 制御点の数, (x, y)…, 重みの数, 重み…, 通過点の数, (x, y)…]
+///   C [2 の位置, 70 (MPOLYGON は 71), 75, 52 と 53・45・46 から決めた角度, 間隔 (NaN = 41 から), 41, 450,
+///      MPOLYGON のずらし (あるか, x, y), MPOLYGON の色 (0 無し・1 RGB・2 番号, 値), 453 の後の色 (同じ), 段階の色の数, (種類, 値)…, 460, 461, 462, 452 が 1 か, 470 の位置]
+///   D 模様の線 (78): [数, (角度, x, y, dx, dy, 破線の数, 破線…)…]
+fn hatch(d: &Doc, idx: &[u32], is_mp: bool, out: &mut Vec<f64>) {
+    let n = idx.len();
+    let code = |j: usize| d.toks[idx[j] as usize].code;
+    let num = |j: usize| parse_float(d.val(idx[j] as usize));
+    let int = |j: usize| parse_int_auto(d.tval(idx[j] as usize));
+    let int0 = |j: usize| { let v = int(j); if v.is_nan() { 0.0 } else { v } };
+    let find = |c: i32| (0..n).find(|&j| code(j) == c);
+    let g = |c: i32, def: f64| get_num(d, idx, c, def);
+    // ---- A 前の読み ----
+    {
+        let gated = find(91).is_some();
+        let mut loops: Vec<Vec<f64>> = Vec::new();
+        let mut cl: Vec<f64> = Vec::new();
+        let (mut x, mut in_b) = (0f64, !gated);
+        for j in 0..n {
+            let c = code(j);
+            if gated {
+                if c == 91 { in_b = true; continue; }
+                if in_b && matches!(c, 75 | 76 | 47 | 98) { in_b = false; if !cl.is_empty() { loops.push(std::mem::take(&mut cl)); } continue; }
+                if !in_b { continue; }
+            }
+            if c == 93 { if !cl.is_empty() { loops.push(std::mem::take(&mut cl)); } cl.clear(); }
+            if c == 10 { x = num(j); }
+            if c == 20 { cl.push(x); cl.push(num(j)); }
+        }
+        if !cl.is_empty() { loops.push(cl); }
+        out.push(loops.len() as f64);
+        for l in &loops { out.push((l.len() / 2) as f64); out.extend_from_slice(l); }
+    }
+    // ---- B 境界の道 ----
+    match find(91) {
+        None => out.push(0.0),
+        Some(i91) => {
+            out.push(1.0);
+            let n_at = out.len();
+            out.push(0.0);
+            let mut i = i91 + 1;
+            let nl = int0(i91);
+            let is = |i: usize, c: i32| i < n && code(i) == c;
+            let pt = |i: &mut usize, cx: i32, out: &mut Vec<f64>| {
+                let (mut x, mut y) = (0f64, 0f64);
+                if is(*i, cx) { x = num(*i); *i += 1; }
+                if is(*i, cx + 10) { y = num(*i); *i += 1; }
+                out.push(x); out.push(y);
+            };
+            let mut k = 0f64;
+            'loops: while k < nl {
+                k += 1.0;
+                while i < n && code(i) != 92 { if code(i) == 75 || code(i) == 98 { break 'loops; } i += 1; }
+                if i >= n { break; }
+                let flag = int0(i); i += 1;
+                out.push(flag);
+                let ne_at = out.len();
+                out.push(0.0);
+                let mut ne_out = 0;
+                if crate::dxf_tables::to_i32(flag) & 2 != 0 {
+                    let (mut has_b, mut closed, mut cnt) = (false, false, 0f64);
+                    while i < n && code(i) != 10 {
+                        match code(i) { 72 => has_b = int(i) != 0.0, 73 => closed = int(i) != 0.0, 93 => cnt = int0(i), 97 | 92 => break, _ => {} }
+                        i += 1;
+                    }
+                    out.extend_from_slice(&[0.0, has_b as u8 as f64, closed as u8 as f64, 0.0]);
+                    let c_at = out.len() - 1;
+                    let mut j = 0f64;
+                    while j < cnt && is(i, 10) {
+                        pt(&mut i, 10, out);
+                        if is(i, 42) { out.push(num(i)); i += 1; } else { out.push(0.0); }
+                        j += 1.0;
+                    }
+                    out[c_at] = j;
+                    ne_out = 1;
+                } else {
+                    let ne = if is(i, 93) { let v = int0(i); i += 1; v } else { 0.0 };
+                    let mut j = 0f64;
+                    while j < ne {
+                        while i < n && code(i) != 72 && code(i) != 97 { i += 1; }
+                        if !is(i, 72) { break; }
+                        let ty = int0(i); i += 1;
+                        let opt = |i: &mut usize, c: i32, def: f64| if is(*i, c) { let v = num(*i); *i += 1; v } else { def };
+                        if ty == 1.0 {
+                            out.push(1.0); pt(&mut i, 10, out); pt(&mut i, 11, out);
+                        } else if ty == 2.0 {
+                            out.push(2.0); pt(&mut i, 10, out);
+                            let r = opt(&mut i, 40, 0.0); let sa = opt(&mut i, 50, 0.0); let ea = opt(&mut i, 51, 360.0);
+                            let ccw = if is(i, 73) { let v = num(i); i += 1; v != 0.0 } else { true };
+                            out.extend_from_slice(&[r, sa, ea, ccw as u8 as f64]);
+                        } else if ty == 3.0 {
+                            out.push(3.0); pt(&mut i, 10, out); pt(&mut i, 11, out);
+                            let ra = opt(&mut i, 40, 1.0); let sa = opt(&mut i, 50, 0.0); let ea = opt(&mut i, 51, 360.0);
+                            let ccw = if is(i, 73) { let v = num(i); i += 1; v != 0.0 } else { true };
+                            out.extend_from_slice(&[ra, sa, ea, ccw as u8 as f64]);
+                        } else if ty == 4.0 {
+                            out.push(4.0);
+                            let deg = opt(&mut i, 94, 3.0);
+                            out.push(deg);
+                            while i < n && !matches!(code(i), 40 | 10) && code(i) != 97 { i += 1; }
+                            let cnt_list = |c: i32, i: &mut usize, out: &mut Vec<f64>| { let at = out.len(); out.push(0.0); while is(*i, c) { out.push(num(*i)); *i += 1; } out[at] = (out.len() - at - 1) as f64; };
+                            cnt_list(40, &mut i, out);
+                            let mut ctrl: Vec<f64> = Vec::new();
+                            let mut ws: Vec<f64> = Vec::new();
+                            while is(i, 10) { pt(&mut i, 10, &mut ctrl); if is(i, 42) { ws.push(num(i)); i += 1; } }
+                            out.push((ctrl.len() / 2) as f64); out.extend_from_slice(&ctrl);
+                            out.push(ws.len() as f64); out.extend_from_slice(&ws);
+                            let mut fit: Vec<f64> = Vec::new();
+                            if is(i, 97) {
+                                let c97 = i;
+                                let nf = int0(i);
+                                if i + 1 < n && code(i + 1) == 11 { i += 1; let mut q = 0f64; while q < nf && is(i, 11) { pt(&mut i, 11, &mut fit); q += 1.0; } }
+                                else if j < ne - 1.0 || (i + 1 < n && code(i + 1) == 97) { i += 1; }
+                                else { i = c97; }
+                            }
+                            out.push((fit.len() / 2) as f64); out.extend_from_slice(&fit);
+                            if is(i, 12) { let mut t = Vec::new(); pt(&mut i, 12, &mut t); }
+                            if is(i, 13) { let mut t = Vec::new(); pt(&mut i, 13, &mut t); }
+                        } else { break; }
+                        ne_out += 1;
+                        j += 1.0;
+                    }
+                }
+                out[ne_at] = ne_out as f64;
+                out[n_at] += 1.0;
+            }
+        }
+    }
+    // ---- C 値 ----
+    let fl = g(if is_mp { 71 } else { 70 }, 0.0);
+    let mut h_ang = g(52, 0.0);
+    let mut h_sp = f64::NAN;
+    let (pa, pdx, pdy) = (g(53, f64::NAN), g(45, f64::NAN), g(46, f64::NAN));
+    if pa.is_finite() && pdx.is_finite() && pdy.is_finite() {
+        let ar = pa * std::f64::consts::PI / 180.0;
+        let dd = (-unsafe { js_sin(ar) } * pdx + unsafe { js_cos(ar) } * pdy).abs();
+        if dd > 0.0 { h_sp = dd; h_ang = pa; }
+    }
+    out.extend_from_slice(&[pos_of(d, idx, 2), fl, g(75, 0.0), h_ang, h_sp, g(41, 1.0), g(450, 0.0)]);
+    // MPOLYGON のずらし (76 の後の最初の 11 と、すぐ後の 21)
+    let i76 = find(76);
+    let mut off = [0.0, 0.0, 0.0];
+    if is_mp {
+        if let Some(k11) = i76.and_then(|a| (a + 1..n).find(|&k| code(k) == 11)) {
+            let ox = num(k11);
+            let oy = if k11 + 1 < n && code(k11 + 1) == 21 { num(k11 + 1) } else { 0.0 };
+            if ox.is_finite() && oy.is_finite() && (ox != 0.0 || oy != 0.0) { off = [1.0, ox, oy]; }
+        }
+    }
+    out.extend_from_slice(&off);
+    // MPOLYGON の色 (76 から 450 の前まで: 421 (数なら決めて終わり)・63 (1〜255))
+    let mut col = [0.0, 0.0];
+    if is_mp {
+        let i450 = find(450);
+        let mut k = i76.unwrap_or(0);
+        while k < n && i450.map_or(true, |e| k < e) {
+            match code(k) {
+                421 => { let v = int(k); if v.is_finite() { col = [1.0, v]; break; } }
+                63 => { let v = int(k); if v > 0.0 && v < 256.0 { col = [2.0, v]; } }
+                _ => {}
+            }
+            k += 1;
+        }
+    }
+    out.extend_from_slice(&col);
+    // 段階の色 (450 が 1): 453 の後の色 (421 は数でなくても決めて終わり)、450 の後の色の並び・460・461・462・452・470
+    let grad = g(450, 0.0) == 1.0;
+    let mut col2 = [0.0, 0.0];
+    if grad {
+        if let Some(i453) = find(453) {
+            for k in i453 + 1..n {
+                match code(k) {
+                    421 => { col2 = [1.0, int(k)]; break; }
+                    63 => { let v = int(k); if v > 0.0 && v < 256.0 { col2 = [2.0, v]; } }
+                    470 => break,
+                    _ => {}
+                }
+            }
+        }
+    }
+    out.extend_from_slice(&col2);
+    let cols_at = out.len();
+    out.push(0.0);
+    let (mut ang, mut shift, mut tint, mut one, mut name) = (0f64, 0f64, 0.5f64, false, -1f64);
+    if grad {
+        let i450 = find(450).unwrap();
+        let mut cur: Option<(f64, f64)> = None;
+        let mut cnt = 0;
+        for k in i450 + 1..n {
+            match code(k) {
+                452 => one = int(k) == 1.0,
+                463 => { if let Some(c) = cur { out.extend_from_slice(&[c.0, c.1]); cnt += 1; } cur = None; }
+                63 => { let v = int(k); if v > 0.0 && v < 256.0 { cur = Some((2.0, v)); } }
+                421 => cur = Some((1.0, int(k))),
+                460 => ang = num(k),
+                461 => shift = num(k),
+                462 => tint = num(k),
+                470 => { name = k as f64; break; }
+                _ => {}
+            }
+        }
+        if let Some(c) = cur { out.extend_from_slice(&[c.0, c.1]); cnt += 1; }
+        out[cols_at] = cnt as f64;
+    }
+    out.extend_from_slice(&[ang, shift, tint, one as u8 as f64, name]);
+    // ---- D 模様の線 ----
+    let at = out.len();
+    out.push(0.0);
+    if let Some(i78) = find(78) {
+        let want = int0(i78);
+        struct L { v: [f64; 5], dash: Vec<f64> }
+        let mut ls: Vec<L> = Vec::new();
+        let mut cur: Option<L> = None;
+        let mut i = i78 + 1;
+        while i < n && (ls.len() as f64) <= want {
+            let c = code(i);
+            let v = num(i);
+            if c == 53 { if let Some(l) = cur.take() { ls.push(l); } cur = Some(L { v: [v, 0.0, 0.0, 0.0, 0.0], dash: Vec::new() }); }
+            else if let Some(l) = cur.as_mut() {
+                match c { 43 => l.v[1] = v, 44 => l.v[2] = v, 45 => l.v[3] = v, 46 => l.v[4] = v, 49 => l.dash.push(v), 98 | 47 | 1001 => break, _ => {} }
+            } else if c == 98 || c == 47 { break; }
+            i += 1;
+        }
+        if let Some(l) = cur { ls.push(l); }
+        let keep = if want > 0.0 { want.min(ls.len() as f64) as usize } else { 0 };
+        let mut cnt = 0;
+        for l in &ls[..keep] {
+            if l.v.iter().all(|x| x.is_finite()) && l.dash.iter().all(|x| x.is_finite()) {
+                out.extend_from_slice(&l.v); out.push(l.dash.len() as f64); out.extend_from_slice(&l.dash); cnt += 1;
+            }
+        }
+        out[at] = cnt as f64;
+    }
+}
 /// 【追加 0.10856】MESH (dxf.ts の meshOf)。100 AcDbSubDMesh の後の 92 (頂点の数、代理図形の長さの 92 と分ける) から頂点 (10・20、30 は飛ばす)、
 ///   続く 93 (面の並びの長さ) の後の 90 の並び、94 (辺の数) の後の 90 の並び (辺ごとに 2 つ)。[読めたか, 頂点の数, (x, y)…, 面の数, 値…, 辺の値の数, 値…]
 ///   (92 が無ければ [0])。数は JS の parseInt (基数なし) と同じ
@@ -644,7 +886,7 @@ fn mesh(d: &Doc, idx: &[u32], out: &mut Vec<f64>) {
     }
     out[at] = cnt;
     // 94 は辺の数で、辺ごとに 90 が 2 つ (93 は並びの長さそのもの)
-    let mut ints = |c: i32, per: f64, i: usize, out: &mut Vec<f64>| -> usize {
+    let ints = |c: i32, per: f64, i: usize, out: &mut Vec<f64>| -> usize {
         let at = out.len();
         out.push(0.0);
         let Some(k) = (i..n).find(|&j| code(j) == c) else { return i };
