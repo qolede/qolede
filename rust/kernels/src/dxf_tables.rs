@@ -14,7 +14,7 @@ fn num(j: &mut Json, v: f64) {
     else { j.num(v); }
 }
 /// JS の ToInt32
-fn to_i32(v: f64) -> i32 {
+pub(crate) fn to_i32(v: f64) -> i32 {
     if !v.is_finite() { return 0; }
     let t = v.trunc() % 4294967296.0;
     let u = if t < 0.0 { t + 4294967296.0 } else { t };

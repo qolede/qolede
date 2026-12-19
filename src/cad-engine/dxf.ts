@@ -663,11 +663,15 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
       propsRec.set(polyHdrs, v.subarray(i + 6, i + 6 + DXF_PROPS_N));
       i = ni;
       const verts: InstanceType<typeof CadPolyline.Vertex>[] = [], vrecs: DxfVertexRec[] = [];
+      // 【変更 0.10683】見出しの 40・41 と頂点の値は部品 (dxf_doc.rs の put_vertex) が読む: [40, 41, 頂点の数, (x, y, ふくらみ, 70, 40, 41, 番号の数, 番号…)…]
+      const dsw = v[i], dew = v[i + 1];
+      i += 2;
       for (let nv = v[i++]; nv > 0; nv--) {
-        const [vc, n2] = this.planCodes(codes, plan!, i);
-        i = n2;
-        verts.push(this.extractVertex(vc));
-        vrecs.push(this.extractVertexRecord(vc));
+        const [x, y, b, flags, sw, ew, ni2] = v.subarray(i, i + 7);
+        const idx = Array.from(v.subarray(i + 7, i + 7 + ni2));
+        i += 7 + ni2;
+        verts.push(new CadPolyline.Vertex(new Point2D(x, y), b));
+        vrecs.push({ x, y, b, flags, idx, sw, ew });
       }
       // 【追加 0.953】60 が 1 (表示しない) の POLYLINE は描かない。ほかの図形は 0.698 から見ているが、POLYLINE は別の道を通るので
       // 抜けていた (0.952 のレビュー G-3)
@@ -695,7 +699,6 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
         // 【追加 0.580】曲線にしたポリラインの制御点 (頂点のフラグ 16) は描かない
         const shown = verts.filter((_, i) => (vrecs[i].flags & 16) === 0);
         // 【追加 0.616】幅のある 2D ポリライン。見出しの 40・41 が既定の幅、頂点の 40・41 がそれを上書きする
-        const dsw = this.getNum(polyHdrs, 40, 0) || 0, dew = this.getNum(polyHdrs, 41, 0) || 0;
         const recs = vrecs.filter(r => (r.flags & 16) === 0);
         if ((dsw > 0 || dew > 0 || recs.some(r => (r.sw || 0) > 0 || (r.ew || 0) > 0)) && (polyFlags & 8) === 0 && (polyFlags & 64) === 0) {
           const wv: WideVertex[] = recs.map(r => { const own = (r.sw || 0) > 0 || (r.ew || 0) > 0; return { x: r.x, y: r.y, bulge: r.b, sw: own ? r.sw || 0 : dsw, ew: own ? r.ew || 0 : dew }; });
@@ -729,40 +732,6 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     const out: DxfCode[] = [];
     for (let k = 0; k < n; k++, i += 2) for (let j = v[i] - b; j < v[i + 1] - b; j++) out.push(codes[j]);
     return [out, i];
-  }
-  // -------------------------------------------------------------------------------------------------
-  static extractVertex(codes: DxfCode[]) {
-    let x = 0,
-      y = 0,
-      b = 0;
-    for (const gc of codes) {
-      if (gc.code === 10) x = parseFloat(gc.value);
-      else if (gc.code === 20) y = parseFloat(gc.value);
-      else if (gc.code === 42) b = parseFloat(gc.value);
-    }
-    return new CadPolyline.Vertex(new Point2D(x, y), b);
-  }
-  // -------------------------------------------------------------------------------------------------
-  // 【追加 0.106】VERTEX を「種別つき」で取り出す。
-  // メッシュの判定に 70(種別) と 71〜74(面を構成する頂点番号)が要る。
-  static extractVertexRecord(codes: DxfCode[]): DxfVertexRec {
-    let x = 0,
-      y = 0,
-      b = 0,
-      sw = 0,
-      ew = 0,
-      flags = 0;
-    const idx = [];
-    for (const gc of codes) {
-      if (gc.code === 10) x = parseFloat(gc.value);
-      else if (gc.code === 20) y = parseFloat(gc.value);
-      else if (gc.code === 42) b = parseFloat(gc.value);
-      else if (gc.code === 70) flags = parseInt(gc.value) || 0;
-      else if (gc.code === 40) sw = parseFloat(gc.value) || 0;   // 【追加 0.616】幅
-      else if (gc.code === 41) ew = parseFloat(gc.value) || 0;
-      else if (gc.code >= 71 && gc.code <= 74) idx.push(parseInt(gc.value) || 0);
-    }
-    return { x: x, y: y, b: b, flags: flags, idx: idx, sw: sw, ew: ew };
   }
   // -------------------------------------------------------------------------------------------------
   static extractProps(codes: DxfCode[]) {
@@ -1323,8 +1292,11 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     if (type === "ARC_DIMENSION" || type === "LARGE_RADIAL_DIMENSION") return this.handleEntity0("DIMENSION", codes);   // 寸法の絵はブロック (2) にある
     if (type === "HELIX") {
       // 前半は SPLINE と同じ群コード (AcDbSpline)、100 AcDbHelix から後ろは軸などの値
+      // 【変更 0.10683】前半の値は部品 (dxf_doc.rs) が SPLINE と同じに読む。属性は前半の組で読む (前と同じ)
       const k = codes.findIndex(gc => gc.code === 100 && gc.value.trim() === 'AcDbHelix');
-      return this.handleEntity0("SPLINE", k >= 0 ? codes.slice(0, k) : codes);
+      const head = k >= 0 ? codes.slice(0, k) : codes;
+      geomRec.set(head, geomRec.get(codes)!);
+      return this.handleEntity0("SPLINE", head);
     }
     if (type === "WIPEOUT") return this.wipeoutOf(codes, p);
     if (type === "TOLERANCE") {
@@ -1579,79 +1551,41 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
   }
   /** 【変更 0.1672】軽量ポリライン (LWPOLYLINE)。0.1671 までは handleEntity0 の中にあった (中身は同じ) */
   static lwpolylineOf(codes: DxfCode[], p: EntityProperties): CadEntity | CadEntity[] | null {
+    // 【変更 0.10683】頂点・ふくらみ・幅 (40・41、全体の 43) と 70 の読みは部品 (dxf_doc.rs の lwpolyline): [閉じる, 模様を始め直す, 頂点の数, (x, y, ふくらみ, 幅, 幅)…]
+    const g = geomRec.get(codes)!;
     const verts: InstanceType<typeof CadPolyline.Vertex>[] = [];
-    const wv: WideVertex[] = [];   // 【追加 0.616】幅 (40・41、全体の 43)
-    let x = 0,
-      y = 0,
-      b = 0,
-      sw = 0,
-      ew = 0,
-      hasP = false;
-    const cw = this.getNum(codes, 43, 0) || 0;
-    const pushV = () => {
-      verts.push(new CadPolyline.Vertex(new Point2D(x, y), b));
-      const own = sw > 0 || ew > 0;
-      wv.push({ x, y, bulge: b, sw: own ? sw : cw, ew: own ? ew : cw });
-    };
-    for (const gc of codes) {
-      if (gc.code === 10) {
-        if (hasP) pushV();
-        x = parseFloat(gc.value);
-        b = 0;
-        sw = 0;
-        ew = 0;
-        hasP = true;
-      }
-      if (gc.code === 20) y = parseFloat(gc.value);
-      if (gc.code === 40) sw = Math.max(0, parseFloat(gc.value) || 0);
-      if (gc.code === 41) ew = Math.max(0, parseFloat(gc.value) || 0);
-      if (gc.code === 42) b = parseFloat(gc.value);
+    const wv: WideVertex[] = [];   // 【追加 0.616】幅
+    for (let k = 0, o = 3; k < g[2]; k++, o += 5) {
+      verts.push(new CadPolyline.Vertex(new Point2D(g[o], g[o + 1]), g[o + 2]));
+      wv.push({ x: g[o], y: g[o + 1], bulge: g[o + 2], sw: g[o + 3], ew: g[o + 4] });
     }
-    if (hasP) pushV();
-    const closedL = (this.getNum(codes, 70, 0) & 1) !== 0;
+    const closedL = g[0] === 1;
     const wide = expandWidePolyline(wv, closedL, p);
     if (wide) {
       return wide.map(w => this.flipByCodes(w, codes));
     }
     const lw = new CadPolyline(verts, closedL, p);
-    if (!(this.getNum(codes, 70, 0) & 128)) lw.segDash = true;   // 【追加 0.2841】線種の生成 (128) が無ければ頂点ごとに模様を始め直す
+    if (g[1] === 1) lw.segDash = true;   // 【追加 0.2841】線種の生成 (128) が無ければ頂点ごとに模様を始め直す
     return lw;
   }
   /** 【変更 0.1672】スプライン (SPLINE)。0.1671 までは handleEntity0 の中にあった (中身は同じ) */
   static splineOf(codes: DxfCode[], p: EntityProperties): CadEntity | CadEntity[] | null {
-    const deg = this.getNum(codes, 71, 3),
-      flags = this.getNum(codes, 70, 0),
-      cpts = [],
-      knts = [],
-      fpts = [],
-      wts: number[] = [];
-    let x = 0,
-      y = 0;
-    for (const gc of codes) {
-      if (gc.code === 10) x = parseFloat(gc.value);
-      if (gc.code === 20) {
-        y = parseFloat(gc.value);
-        cpts.push(new Point2D(x, y));
-      }
-      if (gc.code === 11) x = parseFloat(gc.value);
-      if (gc.code === 21) {
-        y = parseFloat(gc.value);
-        fpts.push(new Point2D(x, y));
-      }
-      if (gc.code === 40) knts.push(parseFloat(gc.value));
-      if (gc.code === 41) wts.push(parseFloat(gc.value));
-    }
+    // 【変更 0.10683】値の読みは部品 (dxf_doc.rs の spline): [71, 70, 制御点, 通過点, 節点, 重みを使う, 重み, 12 の接線, 13 の接線]
+    const g = geomRec.get(codes)!;
+    let o = 2;
+    const pts = () => { const n = g[o++], a: Point2D[] = []; for (let k = 0; k < n; k++, o += 2) a.push(new Point2D(g[o], g[o + 1])); return a; };
+    const list = () => { const n = g[o++], a = Array.from(g.subarray(o, o + n)); o += n; return a; };
+    const deg = g[0], flags = g[1], cpts = pts(), fpts = pts(), knts = list(), useW = g[o++] === 1, wts = list();
+    const tan = (k: number) => Number.isFinite(g[k]) && Number.isFinite(g[k + 1]) ? new Point2D(g[k], g[k + 1]) : null;
     // 【追加 0.968】制御点が無く通過点だけのスプラインは、通過点を通る 3 次の曲線の制御点を作る (12・22 と 13・23 は両端の接線)。
     // 0.967 までは通過点を直線でつないだ (0.967 のレビューの C-1)
     if (cpts.length === 0 && fpts.length >= 2) {
-      const tan = (c: number) => { const x = this.getNum(codes, c, NaN), y = this.getNum(codes, c + 10, NaN); return Number.isFinite(x) && Number.isFinite(y) ? new Point2D(x, y) : null; };
-      const fit = SplineEvaluator.fromFitPoints(fpts, tan(12), tan(13), (flags & 1) !== 0);
+      const fit = SplineEvaluator.fromFitPoints(fpts, tan(o), tan(o + 2), (flags & 1) !== 0);
       if (fit) return new CadSpline(3, flags & ~4, fit.knots, fit.ctrl, fpts, p);
     }
     const sp = new CadSpline(deg, flags, knts, cpts, fpts, p);
-    // 【追加 0.706】有理スプライン (70 の 4) の重み (41)。0.701 までは捨てて、重みの違う曲線もすべて重み 1 の形で描いた
-    // (0.680 のレビューの DXF の有理スプライン)。制御点と同じ数で、どれかが 1 でなければ持つ
-    if (wts.length === cpts.length && wts.every(w => w > 0 && Number.isFinite(w)) && wts.some(w => w !== 1)) sp.weights = wts;
+    // 【追加 0.706】有理スプライン (70 の 4) の重み (41)。制御点と同じ数で、どれかが 1 でなければ持つ (決めるのは部品)
+    if (useW) sp.weights = wts;
     return sp;
   }
   /** 【変更 0.1672】ハッチング (HATCH) と MPOLYGON。0.1671 までは handleEntity0 の中にあった (中身は同じ) */
