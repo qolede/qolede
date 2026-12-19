@@ -396,6 +396,13 @@ fn put_geom(d: &Doc, t: usize, idx: &[u32], out: &mut Vec<f64>) {
             let nz = if g(210, 0.0).abs() < 1e-6 && g(220, 0.0).abs() < 1e-6 { g(230, 1.0) } else { 1.0 };
             out.extend_from_slice(&[g(10, 0.0), g(20, 0.0), g(11, 0.0), g(21, 0.0), g(40, 1.0), g(41, 0.0), g(42, std::f64::consts::TAU), nz]);
         }
+        b"LWPOLYLINE" => lwpolyline(d, idx, out),
+        b"SPLINE" => spline(d, idx, out),
+        b"HELIX" => {
+            // 前半 (100 AcDbHelix より前) は SPLINE と同じ (dxf.ts は前半の組で SPLINE を読む)
+            let k = idx.iter().position(|&x| d.toks[x as usize].code == 100 && d.tval(x as usize) == b"AcDbHelix").unwrap_or(idx.len());
+            spline(d, &idx[..k], out);
+        }
         b"INSERT" => {
             let arr = 1f64.max(g(70, 1.0)) * 1f64.max(g(71, 1.0)) > 1.0;
             let name = first(d, idx, 2).map_or(-1.0, |k| idx.iter().position(|&x| x as usize == k).unwrap() as f64);
@@ -404,6 +411,88 @@ fn put_geom(d: &Doc, t: usize, idx: &[u32], out: &mut Vec<f64>) {
         _ => {}
     }
     out[at] = (out.len() - at - 1) as f64;
+}
+
+/// 【追加 0.10633】LWPOLYLINE (dxf.ts の lwpolylineOf)。[閉じる, 頂点ごとに模様を始め直す, 頂点の数, (x, y, ふくらみ, 始めの幅, 終わりの幅)…]。
+///   x・y・ふくらみは parseFloat (NaN のこともある)。y は前の頂点のものを持ち越す。幅は頂点の 40・41 (どちらかが正ならその頂点の値、でなければ全体の 43)
+fn lwpolyline(d: &Doc, idx: &[u32], out: &mut Vec<f64>) {
+    let cw = int_or0(get_num(d, idx, 43, 0.0));
+    let f70 = crate::dxf_tables::to_i32(get_num(d, idx, 70, 0.0));
+    out.push(if f70 & 1 != 0 { 1.0 } else { 0.0 });
+    out.push(if f70 & 128 == 0 { 1.0 } else { 0.0 });
+    let at = out.len();
+    out.push(0.0);
+    let (mut x, mut y, mut b, mut sw, mut ew, mut has) = (0f64, 0f64, 0f64, 0f64, 0f64, false);
+    let mut n = 0usize;
+    let mut push = |out: &mut Vec<f64>, x: f64, y: f64, b: f64, sw: f64, ew: f64| {
+        let own = sw > 0.0 || ew > 0.0;
+        out.extend_from_slice(&[x, y, b, if own { sw } else { cw }, if own { ew } else { cw }]);
+        n += 1;
+    };
+    // Math.max(0, parseFloat(v) || 0)
+    let wid = |k: usize| { let v = int_or0(parse_float(d.val(k))); if v > 0.0 { v } else { 0.0 } };
+    for &k in idx {
+        let k = k as usize;
+        match d.toks[k].code {
+            10 => { if has { push(out, x, y, b, sw, ew); } x = parse_float(d.val(k)); b = 0.0; sw = 0.0; ew = 0.0; has = true; }
+            20 => y = parse_float(d.val(k)),
+            40 => sw = wid(k),
+            41 => ew = wid(k),
+            42 => b = parse_float(d.val(k)),
+            _ => {}
+        }
+    }
+    if has { push(out, x, y, b, sw, ew); }
+    out[at] = n as f64;
+}
+/// 【追加 0.10633】SPLINE (dxf.ts の splineOf)。[71, 70, 制御点の数, (x, y)…, 通過点の数, (x, y)…, 節点の数, 節点…, 重みを使う, 重みの数, 重み…,
+///   12 の x, y, 13 の x, y]。x は 10 と 11 で同じ入れ物、y は 20 と 21 で同じ入れ物 (前と同じ)。接線は読めなければ NaN
+fn spline(d: &Doc, idx: &[u32], out: &mut Vec<f64>) {
+    out.push(get_num(d, idx, 71, 3.0));
+    out.push(get_num(d, idx, 70, 0.0));
+    let (mut cp, mut fp, mut kn, mut wt): (Vec<f64>, Vec<f64>, Vec<f64>, Vec<f64>) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    let (mut x, mut y) = (0f64, 0f64);
+    for &k in idx {
+        let k = k as usize;
+        match d.toks[k].code {
+            10 | 11 => x = parse_float(d.val(k)),
+            20 => { y = parse_float(d.val(k)); cp.push(x); cp.push(y); }
+            21 => { y = parse_float(d.val(k)); fp.push(x); fp.push(y); }
+            40 => kn.push(parse_float(d.val(k))),
+            41 => wt.push(parse_float(d.val(k))),
+            _ => {}
+        }
+    }
+    let _ = y;
+    for v in [&cp, &fp] { out.push((v.len() / 2) as f64); out.extend_from_slice(v); }
+    out.push(kn.len() as f64); out.extend_from_slice(&kn);
+    // 有理スプラインの重み: 制御点と同じ数で、どれも正の有限、どれかが 1 でなければ使う
+    let use_w = wt.len() == cp.len() / 2 && wt.iter().all(|w| *w > 0.0 && w.is_finite()) && wt.iter().any(|w| *w != 1.0);
+    out.push(if use_w { 1.0 } else { 0.0 });
+    out.push(wt.len() as f64); out.extend_from_slice(&wt);
+    let tan = |c: i32| { let (a, b) = (get_num(d, idx, c, f64::NAN), get_num(d, idx, c + 10, f64::NAN)); [a, b] };
+    out.extend_from_slice(&tan(12)); out.extend_from_slice(&tan(13));
+}
+/// 【追加 0.10633】POLYLINE の VERTEX (dxf.ts の extractVertex・extractVertexRecord)。[x, y, ふくらみ, 70, 40, 41, 番号の数, 71〜74 の番号…]。
+///   x・y・ふくらみは後の 10・20・42 (parseFloat)、70 は parseInt || 0、40・41 は parseFloat || 0、番号は parseInt || 0 を順に
+fn put_vertex(d: &Doc, idx: &[u32], out: &mut Vec<f64>) {
+    let (mut x, mut y, mut b, mut fl, mut sw, mut ew) = (0f64, 0f64, 0f64, 0f64, 0f64, 0f64);
+    let mut ix: Vec<f64> = Vec::new();
+    for &k in idx {
+        let k = k as usize;
+        match d.toks[k].code {
+            10 => x = parse_float(d.val(k)),
+            20 => y = parse_float(d.val(k)),
+            42 => b = parse_float(d.val(k)),
+            70 => fl = int_or0(parse_int_auto(d.val(k))),
+            40 => sw = int_or0(parse_float(d.val(k))),
+            41 => ew = int_or0(parse_float(d.val(k))),
+            71..=74 => ix.push(int_or0(parse_int_auto(d.val(k)))),
+            _ => {}
+        }
+    }
+    out.extend_from_slice(&[x, y, b, fl, sw, ew, ix.len() as f64]);
+    out.extend_from_slice(&ix);
 }
 
 fn ents_plan(d: &Doc, s: usize, e: usize, out: &mut Vec<f64>) {
@@ -438,8 +527,10 @@ fn ents_plan(d: &Doc, s: usize, e: usize, out: &mut Vec<f64>) {
                     out.push(2.0); out.push(if pps { 1.0 } else { 0.0 }); out.push(pflags); out.push(pm); out.push(pn); out.push(if hidden { 1.0 } else { 0.0 });
                     put_props(d, &poly_hdrs, out);   // 【追加 0.10631】見出しの共通の値
                     put_ranges(out, &poly_hdrs);
+                    // 【変更 0.10633】見出しの 40・41 (getNum || 0) と、頂点は範囲でなく読んだ値
+                    out.push(int_or0(get_num(d, &poly_hdrs, 40, 0.0))); out.push(int_or0(get_num(d, &poly_hdrs, 41, 0.0)));
                     out.push(verts.len() as f64);
-                    for v in &verts { put_ranges(out, v); }
+                    for v in &verts { put_vertex(d, v, out); }
                     in_poly = false; cur_type = None; cur_is_vertex = false; cur_is_poly = false; cur.clear();
                 } else {
                     // 中の VERTEX・SEQEND でない図形は捨てる。名前が POLYLINE なら currentType === "POLYLINE" になり、続く組を見出しに足す (前と同じ)
