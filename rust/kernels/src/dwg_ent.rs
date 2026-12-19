@@ -35,6 +35,7 @@ pub extern "C" fn dwg_ent_body_s(kind: i32, pos: f64, end: f64, ver: i32, spos: 
     let st = match kind {
         1 | 2 | 3 => text(&mut r, sr.as_mut(), ver, kind),
         44 => mtext(&mut r, sr.as_mut(), ver),   // 【追加 0.10601】
+        46 => tolerance(&mut r, sr.as_mut(), ver),   // 【追加 0.10641】
         _ => Err(-1),
     };
     let o = rec();
@@ -61,6 +62,7 @@ pub extern "C" fn dwg_ent_body(kind: i32, pos: f64, end: f64, ver: i32) -> i32 {
         MESH => mesh(&mut r, ver),
         INSERT | MINSERT | ACAD_TABLE => insert(&mut r, ver, kind == MINSERT),
         VIEWPORT => viewport(&mut r, ver),
+        40 | 41 => xline(&mut r),   // 【追加 0.10641】RAY・XLINE
         _ => Err(-1),
     };
     rec()[1] = r.pos as f64;
@@ -529,5 +531,30 @@ fn mtext(r: &mut Bits, mut sr: Option<&mut Bits>, v: i32) -> R<()> {
         Ok(())
     })();
     match cols { Ok(()) => rec()[26] = 0.0, Err(e) => rec()[26] = e as f64 }
+    Ok(())
+}
+
+/// 【追加 0.10641】RAY・XLINE (仕様書 20.4.42・20.4.43): REC 2〜4 = 点、5〜7 = 向き
+fn xline(r: &mut Bits) -> R<()> {
+    let p = r.bd3()?;
+    let d = r.bd3()?;
+    let o = rec();
+    o[2] = p[0]; o[3] = p[1]; o[4] = p[2]; o[5] = d[0]; o[6] = d[1]; o[7] = d[2];
+    Ok(())
+}
+
+/// 【追加 0.10641】TOLERANCE (仕様書 20.4.49): R14 までは 2 = 高さ・3 = 隙間 (前に BS を 1 つ読み飛ばす)。R2000 からは 2 = 0・3 = -1。
+/// 4〜6 = 挿入点、7〜9 = X の向き、10〜12 = 文字 (ent_t)。押し出しは読み飛ばす。文字のバイトは RESULT
+fn tolerance(r: &mut Bits, sr: Option<&mut Bits>, v: i32) -> R<()> {
+    let (mut h, mut gap) = (0.0, -1.0);
+    if v <= 14 { r.bs()?; h = r.bd()?; gap = r.bd()?; }
+    let ins = r.bd3()?;
+    let xd = r.bd3()?;
+    r.bd3()?;
+    let mut out: Vec<u8> = Vec::new();
+    ent_t(r, sr, v, &mut out, 10)?;
+    crate::set_result(out);
+    let o = rec();
+    o[2] = h; o[3] = gap; o[4] = ins[0]; o[5] = ins[1]; o[6] = ins[2]; o[7] = xd[0]; o[8] = xd[1]; o[9] = xd[2];
     Ok(())
 }
