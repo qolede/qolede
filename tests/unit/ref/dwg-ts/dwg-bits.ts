@@ -474,7 +474,7 @@ export class DwgDecompressor { // mathacad/reader/dwg/DwgDecompressor.java
       return st === 0 ? takeResult(k) : null;
     });
     for (let i = 0; i < warns; i++) ParseWarn.skip("DwgDecompressor.decompress", new FormatError("DWG の圧縮の写す元が展開済みより前を指しています"));
-    if (!out) throw new FormatError("DwgDecompressor: 圧縮データが途中で終わっています");
+    if (!out) throw new FormatError("DWG の圧縮データが途中で終わっています");
     return out;
   }
 }

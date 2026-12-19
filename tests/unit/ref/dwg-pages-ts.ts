@@ -19,7 +19,7 @@ export function decompress(comp: Uint8Array, decSize: number) {
   // nextByte() 経由で読み、バッファ終端に達したら例外にして呼び出し元の
   // try/catch (ParseWarn.skip 等)に処理を委ねる。
   const nextByte = () => {
-    if (inPos >= comp.length) throw new FormatError("DwgDecompressor: 圧縮データが途中で終わっています");
+    if (inPos >= comp.length) throw new FormatError("DWG の圧縮データが途中で終わっています");
     return comp[inPos++];
   };
   // Read initial literal run
@@ -29,7 +29,7 @@ export function decompress(comp: Uint8Array, decSize: number) {
    */
   const getLitLen = () => {
     let op = comp[inPos];
-    if (op === undefined) throw new FormatError("DwgDecompressor: 圧縮データが途中で終わっています");
+    if (op === undefined) throw new FormatError("DWG の圧縮データが途中で終わっています");
     if (op > 0x0F) return 0;
     inPos++;
     let run = 0;

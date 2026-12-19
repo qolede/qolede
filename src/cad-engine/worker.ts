@@ -3,7 +3,7 @@
 // 【変更 0.1481】0.1480 までは JWC の読み取りの接続部 (ezjww-glue.js、ezjww の WASM を動かすクラシックなスクリプト) も持ち、
 // blob: から importScripts で読んで JwcReader を取り出していた。JWC は TypeScript の読み取り (./jwc.ts) になった。
 import { errMessage, errorKind } from '../common/errors';   // 【追加 0.846】
-import { UserError } from '../common/errors';   // 【追加 0.567】
+import { FormatError, UserError } from '../common/errors';   // 【追加 0.567】【変更 0.10911】FormatError
 import * as E from './index';
 import { ZipReader } from '../common/zip';   // 【追加 0.819】
 import { provideKernels } from '../common/kernels';   // 【追加 0.1601】
@@ -71,7 +71,12 @@ self.onmessage = async (e) => {
     let moves: ArrayBuffer[] = [];
     try { if (E.TransferPack.apply(doc)) moves = E.TransferPack.transferList(doc); } catch (e) { void e; }   // 【追加 0.2181】線を数の並びにまとめて渡す (本体の受け取りを軽く。値は変えない)
     (self as unknown as Worker).postMessage({ job, success: true, doc, warn: E.ParseWarn.snapshot() }, moves);
-  } catch (err) {
+  } catch (err0) {
+    // 【追加 0.10911】範囲の外を読んだ (DataView・型付き配列・部品の RangeError) まま上がってきたものは、ファイルの切れ・壊れとして知らせる
+    //   (DWG の DwgReader.asFormatError・ParseWarn.skip と同じ見分け)。0.10910 までは頭の切れた JWW などが
+    //   「ビューワの不具合かもしれません (Offset is outside the bounds of the DataView)」と出た
+    const err = err0 instanceof RangeError && /outside the bounds|out of bounds|out of range/i.test(err0.message)
+      ? new FormatError('ファイルの範囲の外を読もうとしました (途中で切れているか、壊れています)', { cause: err0 }) : err0;
     // 【変更 0.3541】Error でない物 (文字・null) が投げられても知らせの文を作る (0.3540 までは空か、null で TypeError。0.418 のレビューの C9)
     self.postMessage({ job, success: false, error: String(errMessage(err) ?? err), kind: errorKind(err) });   // 【変更 0.846】クラスは渡らないので種類を一緒に渡す 【変更 0.852】job も返す
   }

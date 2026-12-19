@@ -191,7 +191,7 @@ export async function openOfficeFile(file: File, buf0?: ArrayBuffer | null, opt?
         const cut = () => { const c = (cfb.short?.() || []).map(n => n.replace(/^\((.*)\)$/, '$1')); return c.length ? 'ファイルが途中で切れているため、一部しか表示していません (' + c.slice(0, 3).join('・') + (c.length > 3 ? ' ほか' : '') + ')。' : ''; };
         let wb: XlWorkbook;
         try { wb = readXls(cfb, opt?.password); }   // 【変更 0.8512】opt.password
-        catch (e) { if (cut()) throw new FormatError('ファイルが途中で切れているため、Excel のブックとして読めませんでした (' + (errMessage(e) || e) + ')。', { cause: e }); throw e; }
+        catch (e) { if (cut()) throw new FormatError('ファイルが途中で切れているため、Excel のブックとして読めませんでした (' + String(errMessage(e) || e).replace(/。$/, '') + ')。', { cause: e }); throw e; }   // 【変更 0.10911】理由の終わりの「。」を外す (0.10910 までは「…でした。)。」)
         if (cut() && !wb.sheets.length) throw new FormatError('ファイルが途中で切れているため、Excel のブックとして読めませんでした (シートがありません)。');
         const d = sheetDoc('xls', wb, props, destroy);
         // 【追加 0.1081】既定のパスワードで暗号化を解いたブックは、そのことを知らせる (中身は変えていない)
