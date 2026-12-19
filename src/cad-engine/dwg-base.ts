@@ -2278,23 +2278,17 @@ export class BaseDwgParser {
     return P0();   // 後で _entityTail が _pend から組み立てる (属性だけを返す)
   }
   _entMesh(o: DwgEntityHead): DwgEntityBody {
-    const r = o.r, P0 = entityP0;
     // 【追加 0.1214】MESH (細分割メッシュ)。LibreDWG (GPLv3+、Copyright (C) Free Software Foundation, Inc.) の dwg2.spec の並び:
-    // 版 BS・水密 B・細分割の頂点数 BL、頂点数 BL と頂点 3BD、面の並びの長さ BL と並び BL、辺の数 BL と両端 BL×2。DXF (0.971) と同じく線で描く
-    r.readBS(); r.readBit(); r.readBL();
-    const nv = r.readBL();
-    if (!(nv >= 1 && nv <= DWG_POLY_POINTS)) return null;
+    // 版 BS・水密 B・細分割の頂点数 BL、頂点数 BL と頂点 3BD、面の並びの長さ BL と並び BL、辺の数 BL と両端 BL×2。DXF (0.971) と同じく線で描く。
+    // 【変更 0.10762】読みは dwg_ent.rs (mesh_sub)。ここは読んだ数から線を作るだけ
+    const K = this._kernOf(o.r), R = K.body(1011, o.r, this.ver);
+    if (R[2] !== 0) return null;
+    const nv = R[3], nf = R[4], ne = R[5], F = kernelsF64(K.k);
     const pts: Point2D[] = [];
-    for (let i = 0; i < nv; i++) { const q = r.read3BD(); pts.push(new Point2D(q[0], q[1])); }
-    const nf = r.readBL();
-    if (!(nf >= 0 && nf <= DWG_POLY_POINTS)) return null;
-    const faces: number[] = [];
-    for (let i = 0; i < nf; i++) faces.push(r.readBL());
-    const ne = r.readBL();
-    if (!(ne >= 0 && ne <= DWG_POLY_POINTS)) return null;
-    const edges: number[] = [];
-    for (let i = 0; i < ne; i++) { edges.push(r.readBL()); edges.push(r.readBL()); }
-    return buildMesh(pts, faces, edges, P0());
+    for (let i = 0; i < nv; i++) pts.push(new Point2D(F[2 * i], F[2 * i + 1]));
+    const faces: number[] = Array.from(F.subarray(2 * nv, 2 * nv + nf));
+    const edges: number[] = Array.from(F.subarray(2 * nv + nf, 2 * nv + nf + 2 * ne));
+    return buildMesh(pts, faces, edges, entityP0());
   }
   /**
    * 【追加 0.4143】円弧に沿う文字 (ARCALIGNEDTEXT、Express Tools の ARCTEXT)。0.4142 までは代理図形が頼りで、代理図形の無い図面では
@@ -2326,10 +2320,9 @@ export class BaseDwgParser {
   }
   /** 【追加 0.4144】形 (SHAPE、仕様書 20.4.32): 挿入点 3BD・大きさ BD・向き BD (弧度)・幅 BD・斜め BD・厚さ BD・形の番号 BS・押し出し 3BD。
    * 形の絵は図面の外の .shx にあるので、四角の印だけを描き、数を読み取りの記録に出す。0.4143 までは何も出さず、数も出さなかった */
-  _entShape(o: DwgEntityHead): DwgEntityBody {
-    const r = o.r;
-    const p = r.read3BD(), size = r.readBD(), rot = r.readBD();
-    const out = buildShapeMark(new Point2D(p[0], p[1]), size, rot * 180 / Math.PI, entityP0());
+  _entShape(o: DwgEntityHead): DwgEntityBody {   // 【変更 0.10762】読みは dwg_ent.rs (shape)
+    const R = this._kernOf(o.r).body(33, o.r, this.ver);
+    const out = buildShapeMark(new Point2D(R[2], R[3]), R[5], R[6] * 180 / Math.PI, entityP0());
     if (out) ParseWarn.shapes++;
     return out;
   }
