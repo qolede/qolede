@@ -4,34 +4,52 @@
 //   ・Word (docx): 段落の文字。前後の同じ所を除き、違う段落を並べる
 //   ・Excel (xlsx): シートの有無と、セルの値 (共有文字列・数式の結果の値)。数式そのものは比べない
 // ここは文字 (XML) と数だけを受け取る純粋な関数。書庫・PDF を開くのは呼ぶ側 (app/delivery/delivery-compare)
+// 【変更 0.10713】違いの文を作る所 (pdfDiff・seqDiff・xlsxDiff と delivery-diff の xmlDiff の比べ) は rust/kernels/src/office_diff.rs。
+//   ここは文字と数を DiffArgs で並べて渡し、返った文を受け取るだけ。XML から文字を取り出す所 (正規表現) は今までどおりここ。
+//   0.10712 までの TypeScript は tests/unit/ref/office-diff-ts.ts・delivery-diff-ts.ts (試験 wasm-kernels-10713 が比べる)。
 import { decodeXmlEntities, xmlParagraphs } from './fulltext';   // 【変更 0.1151】0.1150 までは写しがあり、範囲の外の文字参照 (&#x110000; など) で RangeError になった
-import { clipText } from './text-clip';   // 【追加 0.1971】
 import { resolvePart, unescapeX } from './ooxml-escape';   // 【追加 0.3481】
+import { kernelsF64, kernelsTextExact, withKernels, type KernelsExports } from './kernels';
 
-const DIFF_MAX = 8;   // 1 つのファイルで並べる違いの数
-
-const clip = (s: string, n = 40) => clipText(s, n);   // 【変更 0.1971】common/text-clip
-const q = (s: string | null) => (s === null ? '(無い)' : '「' + clip(s) + '」');
+// 【追加 0.10713】部品に渡す文字と数の並び。文字は UTF-16 の単位をつないだ 1 つの並び (pool) に入れ、形 (shape) には長さ (null は -1) を置く
+export class DiffArgs {
+  private pool: string[] = [];
+  private poolLen = 0;
+  readonly shape: number[] = [];
+  num(v: number): this { this.shape.push(v); return this; }
+  str(v: string | null): this {
+    if (v === null) { this.shape.push(-1); return this; }
+    this.pool.push(v); this.poolLen += v.length; this.shape.push(v.length);
+    return this;
+  }
+  list(a: string[]): this { this.num(a.length); for (const x of a) this.str(x); return this; }
+  /** 部品の fn を呼び、返った (位置, 長さ) の並びと文を read に渡す */
+  call<T>(fn: (k: KernelsExports, pool: number, poolLen: number, shape: number, shapeLen: number) => number | void, read: (r: number | void, f: Float64Array, text: (p: number, n: number) => string) => T): T {
+    const u = new Uint16Array(this.poolLen);
+    let at = 0;
+    for (const s of this.pool) { for (let i = 0; i < s.length; i++) u[at + i] = s.charCodeAt(i); at += s.length; }
+    return withKernels((k, put) => {
+      const p = put(new Uint8Array(u.buffer)), sh = put(new Uint8Array(Float64Array.from(this.shape).buffer));
+      const r = fn(k, p.ptr, u.length, sh.ptr, this.shape.length);
+      try { return read(r, kernelsF64(k).slice(), kernelsTextExact(k)); } finally { k.f64_free(); k.text_free(); }
+    });
+  }
+}
+/** 部品が返した文の並び */
+const lines = (_r: number | void, f: Float64Array, text: (p: number, n: number) => string): string[] => {
+  const out: string[] = [];
+  for (let i = 0; i + 1 < f.length; i += 2) out.push(text(f[i]!, f[i + 1]!));
+  return out;
+};
 
 // ---- PDF -----------------------------------------------------------------------------------------------
 export interface PdfSummary { pages: number; papers: string[]; info: Record<string, string>; }
-const PDF_INFO: [string, string][] = [['Title', '表題'], ['Author', '作成者'], ['Creator', '作成ソフト'], ['Producer', 'PDF 変換'], ['CreationDate', '作成日時'], ['ModDate', '更新日時']];
-// 2 つの PDF のページ数・用紙・文書の情報の違いを文にする
+const PDF_INFO: [string, string][] = [['Title', '表題'], ['Author', '作成者'], ['Creator', '作成ソフト'], ['Producer', 'PDF 変換'], ['CreationDate', '作成日時'], ['ModDate', '更新日時']];   // 見出しの名前は rust の office_diff.rs の PDF_INFO と同じ順
+// 2 つの PDF のページ数・用紙・文書の情報の違いを文にする (【変更 0.10713】文は Rust の diff_pdf)
 export function pdfDiff(a: PdfSummary, b: PdfSummary): string[] {
-  const out: string[] = [];
-  if (a.pages !== b.pages) out.push('ページ数: こちら ' + a.pages + '・相手 ' + b.pages);
-  let paperDiff = 0;
-  for (let i = 0; i < Math.min(a.papers.length, b.papers.length); i++) {
-    if (a.papers[i] === b.papers[i]) continue;
-    if (++paperDiff <= 3) out.push((i + 1) + ' ページの用紙: こちら ' + a.papers[i] + '・相手 ' + b.papers[i]);
-  }
-  if (paperDiff > 3) out.push('(用紙の違うページは、ほかに ' + (paperDiff - 3) + ' ページあります)');
-  for (const [k, label] of PDF_INFO) {
-    const x = a.info[k] || '', y = b.info[k] || '';
-    if (x !== y) out.push(label + ': ' + q(x || null) + ' ← 相手 ' + q(y || null));
-  }
-  if (a.pages === b.pages && !paperDiff) out.push('ページ数・用紙は同じです (ページの中の文字・絵は比べていません。「開く」で見比べてください)');
-  return out;
+  const g = new DiffArgs().num(a.pages).num(b.pages).list(a.papers).list(b.papers);
+  for (const x of [a, b]) for (const [k] of PDF_INFO) g.str(x.info[k] || '');
+  return g.call((k, ...v) => k.diff_pdf(...v), lines);
 }
 
 // ---- Word (docx) -------------------------------------------------------------------------------------
@@ -51,21 +69,9 @@ export function docxParagraphs(xml: string): string[] {
     .replace(/<mc:Fallback\b[^>]*?(?:\/>|>[\s\S]*?<\/mc:Fallback>)/g, '');
   return xmlParagraphs(body, 'w', true);
 }
-/** 2 つの並び (段落など) の違い。前と後ろの同じ所を除いた残りを、何番目かとともに並べる */
+/** 2 つの並び (段落など) の違い。前と後ろの同じ所を除いた残りを、何番目かとともに並べる (【変更 0.10713】文は Rust の diff_seq) */
 export function seqDiff(a: string[], b: string[], what: string): string[] {
-  let s = 0;
-  while (s < a.length && s < b.length && a[s] === b[s]) s++;
-  let ea = a.length, eb = b.length;
-  while (ea > s && eb > s && a[ea - 1] === b[eb - 1]) { ea--; eb--; }
-  const out: string[] = [];
-  const n = Math.max(ea - s, eb - s);
-  if (a.length !== b.length) out.push(what + 'の数: こちら ' + a.length + '・相手 ' + b.length);
-  for (let i = 0; i < n && out.length < DIFF_MAX; i++) {
-    const x = s + i < ea ? a[s + i] : null, y = s + i < eb ? b[s + i] : null;
-    if (x !== y) out.push((s + i + 1) + ' 番目の' + what + ': ' + q(x) + ' ← 相手 ' + q(y));
-  }
-  if (n > DIFF_MAX) out.push('(違いは ' + (s + 1) + '〜' + (s + n) + ' 番目の' + what + 'のあたりに、ほかにもあります)');
-  return out;
+  return new DiffArgs().list(a).list(b).str(what).call((k, ...v) => k.diff_seq(...v), lines);
 }
 
 // ---- Excel (xlsx) -------------------------------------------------------------------------------------
@@ -169,33 +175,21 @@ export function xlsxCommentTexts(xml: string): string[] {
   for (const m of xml.matchAll(tagRe('text', '(?:\\s[^>]*)?>([^<]*)'))) { const t = decodeXmlEntities(m[2]).trim(); if (t) out.push(t); }
   return out;
 }
-// セルの番地 (A1 の形) を [行, 列] の番号に
-const colNum = (ref: string) => { const m = /^([A-Z]+)(\d+)$/.exec(ref)!; let c = 0; for (const ch of m[1]) c = c * 26 + ch.charCodeAt(0) - 64; return [Number(m[2]), c]; };
 /** 【変更 0.3481】extra: シートの図形の文字・コメント (あれば、出てくる順に比べる。I2) */
 export interface XlsxSheetText { name: string; cells: Map<string, string>; extra?: string[]; }
-// 2 つのブックのシートとセルの違いを文にする (多ければ数だけ)
+// 2 つのブックのシートとセルの違いを文にする (多ければ数だけ)。【変更 0.10713】文は Rust の diff_xlsx (番地の並べ方・図形とコメントの文字の並びも)
 export function xlsxDiff(a: XlsxSheetText[], b: XlsxSheetText[]): string[] {
-  const out: string[] = [];
-  const bn = new Map(b.map(s => [s.name, s])), an = new Set(a.map(s => s.name));
-  for (const s of a) if (!bn.has(s.name)) out.push('シート「' + s.name + '」はこちらだけにあります');
-  for (const s of b) if (!an.has(s.name)) out.push('シート「' + s.name + '」は相手だけにあります');
-  let more = 0;
-  for (const s of a) {
-    const o = bn.get(s.name);
-    if (!o) continue;
-    const refs = [...new Set([...s.cells.keys(), ...o.cells.keys()])].sort((x, y) => { const [r1, c1] = colNum(x), [r2, c2] = colNum(y); return r1 - r2 || c1 - c2; });
-    for (const r of refs) {
-      const x = s.cells.get(r) ?? null, y = o.cells.get(r) ?? null;
-      if (x === y) continue;
-      if (out.length < DIFF_MAX) out.push(s.name + '!' + r + ': ' + q(x) + ' ← 相手 ' + q(y));
-      else more++;
+  const g = new DiffArgs();
+  for (const side of [a, b]) {
+    g.num(side.length);
+    for (const s of side) {
+      g.str(s.name).num(s.cells.size);
+      for (const [r, v] of s.cells) g.str(r).str(v);
+      g.list(s.extra || []);
     }
   }
-  if (more) out.push('(セルの違いは、ほかに ' + more + ' か所あります)');
-  for (const s of a) {
-    const o = bn.get(s.name);
-    if (o && (s.extra?.length || o.extra?.length)) for (const d of seqDiff(s.extra || [], o.extra || [], 'シート「' + s.name + '」の図形・コメントの文字')) if (out.length < DIFF_MAX + 4) out.push(d);
-  }
-  if (!out.length) out.push('シートとセルの値は同じです (書式・数式・図などだけが違います)');
-  return out;
+  return g.call((k, ...v) => k.diff_xlsx(...v), (r, f, text) => {
+    if (r === -1) throw new TypeError('セルの番地が A1 の形ではありません');
+    return lines(r, f, text);
+  });
 }
