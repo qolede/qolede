@@ -94,8 +94,8 @@ describe('D1 BUILD.md の見取り図', () => {
 });
 
 describe('D2 同梱の部品の使用許諾の一覧', () => {
-  test('@file-viewer/ppt・@file-viewer/doc が画面の一覧・ATTRIBUTION.md・ソースの入手先にある', () => {
-    for (const k of ['@file-viewer/ppt', '@file-viewer/doc']) {
+  test('@file-viewer/doc が画面の一覧・ATTRIBUTION.md・ソースの入手先にある (【変更 0.10808】@file-viewer/ppt は外した)', () => {
+    for (const k of ['@file-viewer/doc']) {
       expect(read('src/html/02-start-screen.html')).toContain(k);
       expect(read('ATTRIBUTION.md')).toContain(k);
       expect(read('src/html/30-licenses-end.html')).toContain(k);

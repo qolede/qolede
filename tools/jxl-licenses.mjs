@@ -254,6 +254,32 @@ ${body}    =====================================================================
 `);
   console.log('src/html/23-laszip-note.html を書きました');
 }
+// 【追加 0.10808】.ppt の読み取りの部品も注釈 (src/html/23-ppt-note.html) をここで書く
+if (NAME === 'ppt') {
+  const rec = fs.readFileSync(path.join(root, 'docs', 'wasm.txt'), 'utf8').split('\n').find(l => l.startsWith('ppt '));
+  if (!rec) { console.error('docs/wasm.txt に ppt の行がありません (npm run wasm -- --only ppt を先に)'); process.exit(1); }
+  const [, bytes, , sha] = rec.split(' ');
+  const list = pkgs.map(p => `${p.name} ${p.version} (${p.license})`).join('・');
+  const safe = (s) => s.replaceAll('-->', '-- >').replaceAll('<!--', '< !--');
+  const body = safe(out.slice(3).join('\n').trim()) + '\n';
+  fs.writeFileSync(path.join(root, 'src', 'html', '23-ppt-note.html'), `    <!-- =================================================================================================
+     【追加 0.10808】PowerPoint 97-2003 (.ppt・.pps・.pot) の予備の読み取り。表示用ライブラリ (@silurus/ooxml-legacy-office) が開けなかった
+     .ppt を開くとき (src/app/formats/office/ppt-fallback.ts・ppt-wasm.ts) に初めて展開する。起動時には読まない。
+     作り方は npm run wasm -- --only ppt、使用許諾の文は node tools/jxl-licenses.mjs ppt (このファイルもそれが書く)。
+
+     ・rust/ppt は、公開の仕様 ([MS-PPT]・[MS-ODRAW]・[MS-CFB]・[MS-OFFCRYPTO]・Inside Macintosh の QuickDraw の PICT) から自前で書いた
+       読み取りと描き手 (スライドを SVG にする) で、Qolédé の一部 (GPL-3.0)。WebAssembly にしたもの (ppt.wasm、${Number(bytes).toLocaleString()} バイト、
+       SHA-256 ${sha}。使う crate の版は rust/Cargo.lock)。図形の形の定義は rust/kernels の preset_shapes.txt (23-kernels-crates の注釈) を使う。
+     ・組み込んだ crate: ${list}
+     ・0.10807 までは @file-viewer/ppt 1.0.2 (Apache-2.0、0.1082 から) と @web-ppt/core 0.9.0-beta.6 (MIT、0.8511 から) を同梱していた。
+       今は同梱しない (作るときの見比べ tools/ppt-yardstick.mjs にだけ使う)。
+
+     使用許諾の全文 (同じ文のものはまとめた):
+
+${body}    ================================================================================================= -->
+`);
+  console.log('src/html/23-ppt-note.html を書きました');
+}
 // 【追加 0.10012】Draco の部品も注釈 (src/html/23-draco-note.html) をここで書く
 if (NAME === 'draco') {
   const rec = fs.readFileSync(path.join(root, 'docs', 'wasm.txt'), 'utf8').split('\n').find(l => l.startsWith('draco '));

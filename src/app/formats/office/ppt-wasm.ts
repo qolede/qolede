@@ -12,6 +12,7 @@
 //   段 5 (0.10805〜): 描き足し。PICT は部品が SVG にする (ppt_pict)、TIFF は Qolédé の TIFF の読み (tiff/tiff-decoder) で BMP に
 //   段 3 (0.10803): 図形の木 (グループ・位置・形の番号・性質)・背景の図形・配置と配色・図 (BLIP。Pictures の流れの暗号も解き、
 //                   EMF・WMF・PICT は展開、DIB は BMP の頭を付ける)・リンクの先
+//   段 6 (0.10807): 画面 (ppt-fallback.ts) の予備の読み取りの 1 番目にした。段 7 (0.10808): 2 つの部品を外し、これだけにした
 // 部品は .ppt を開いたときに初めて展開する (src/vendor/ppt、Brotli)。読み方を直すときは rust/ppt だけを直す。
 // =================================================================================================
 import pptWasmPack from '../../../vendor/ppt/ppt.wasm.br.b64.txt?pack';
