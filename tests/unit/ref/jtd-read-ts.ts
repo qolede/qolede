@@ -1,6 +1,9 @@
 // 【追加 0.10652】0.10651 までの TypeScript の src/office-core/jtd-read.ts を凍結したもの (wasm-kernels-10652.test.ts が rust/kernels (jtd_sheets.rs) に移した新しい版と比べる)。import の置き場だけ直した
+// 【変更 0.10661】readJtd も wasm-kernels-10661.test.ts が rust/kernels (jtd_read.rs) に移した新しい版と比べる。src から消した textOf・blank・linkAnchors は凍結 (jtd-ts.ts) のものを使う
 import { OfficeError } from '../../../src/office-core/prelude';
-import { Jtd } from '../../../src/office-core/jtd';
+import { Jtd as CurJtd } from '../../../src/office-core/jtd';
+import { Jtd as OldJtd } from './jtd-ts';
+const Jtd = { ...CurJtd, textOf: OldJtd.textOf, blank: OldJtd.blank, linkAnchors: OldJtd.linkAnchors };
 import type { JtdToken } from '../../../src/office-core/jtd';
 import { JtdX } from '../../../src/office-core/jtdx';
 import type { JtdxBlocks, JtdxHeader, JtdxTextBox } from '../../../src/office-core/jtdx';

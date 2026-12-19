@@ -32,6 +32,8 @@ fn cos(x: f64) -> f64 { unsafe { js_cos(x) } }
 struct Limits { font_height: f64, poly_items: f64, poly_points: f64, draw_side: f64, image_pixels: f64, emf_wrap: f64, wmf_wrap: f64, dib_bytes: f64, wmf_extent: f64, wmf_records: f64, svg_parts: f64, emf_records_jtd: f64 }
 static mut LIMITS: Limits = Limits { font_height: 0.0, poly_items: 0.0, poly_points: 0.0, draw_side: 0.0, image_pixels: 0.0, emf_wrap: 0.0, wmf_wrap: 0.0, dib_bytes: 0.0, wmf_extent: 0.0, wmf_records: 0.0, svg_parts: 0.0, emf_records_jtd: 0.0 };
 fn lim() -> Limits { unsafe { *std::ptr::addr_of!(LIMITS) } }
+/// 【追加 0.10661】一太郎の図の EMF の命令の数の上限 (jtd_read.rs が埋め込みの EMF の絵に使う)
+pub(crate) fn emf_records_jtd() -> f64 { lim().emf_records_jtd }
 
 /// 上限を受け取る (EMF_FONT_HEIGHT, EMF_POLY_ITEMS, EMF_POLY_POINTS, JTD_DRAW_SIDE, JTD_IMAGE_PIXELS, METAFILE_EMF_WRAP_BYTES,
 /// METAFILE_WMF_WRAP_BYTES, WMF_DIB_BYTES, WMF_EXTENT, WMF_RECORDS, WMF_SVG_PARTS, EMF_RECORDS_JTD の順)
@@ -42,8 +44,8 @@ pub unsafe extern "C" fn meta_limits(a: f64, b: f64, c: f64, d: f64, e: f64, f: 
 }
 
 /// 前の TypeScript で例外 (DataView の範囲の外の読み) になった所
-struct Throw;
-type R<T> = Result<T, Throw>;
+pub(crate) struct Throw;
+pub(crate) type R<T> = Result<T, Throw>;
 
 // ---------------------------------------------------------------------------------------------
 // 数の文字 (JS の Number.prototype.toString と同じ形) と Math.round
@@ -104,14 +106,16 @@ impl V<'_> {
 fn matchs(b: &[u8], p: usize, s: &[u8]) -> bool { p + s.len() <= b.len() && &b[p..p + s.len()] == s }
 
 /// 図の値 (SVG 以外の JSON) と SVG
-struct Vector { json: String, svg: String }
+pub(crate) struct Vector { json: String, pub(crate) svg: String, pub(crate) w: f64, pub(crate) h: f64 }   // 【変更 0.10661】w・h: 幅・高さ (jtd_read.rs が EMF の絵の大きさに使う)
 /// 結果の置き場: [SVG (UTF-8)][JSON][JSON の長さ u32]。SVG は写さずにそのまま置く (大きな画像の入った図で写しを減らすため)
-fn put_result(v: Vector) {
+fn put_result(v: Vector) { set_result(vector_bytes(v)); }
+/// 【追加 0.10661】put_result の置き場の形のバイト列 (jtd_read.rs も使う)
+pub(crate) fn vector_bytes(v: Vector) -> Vec<u8> {
     let mut out = v.svg.into_bytes();
     out.reserve_exact(v.json.len() + 4);
     out.extend_from_slice(v.json.as_bytes());
     out.extend_from_slice(&(v.json.len() as u32).to_le_bytes());
-    set_result(out);
+    out
 }
 fn finish(r: R<Option<Vector>>) -> u32 {
     match r { Err(_) => 2, Ok(None) => 0, Ok(Some(v)) => { put_result(v); 1 } }
@@ -134,7 +138,7 @@ struct EState { matrix: [f64; 6], brush: String, pen: String, pen_width: i64, fo
 
 fn emf_color(n: u32) -> String { format!("#{}{}{}", hex2(n), hex2(n >> 8), hex2(n >> 16)) }
 
-fn emf(b: &[u8], start: i64, length: i64, max_records: f64, more: bool) -> R<Option<Vector>> {
+pub(crate) fn emf(b: &[u8], start: i64, length: i64, max_records: f64, more: bool) -> R<Option<Vector>> {
     let l = lim();
     let end = start + length;
     if length < 108 || start < 0 || end > b.len() as i64 { return Ok(None); }
@@ -331,7 +335,7 @@ fn emf(b: &[u8], start: i64, length: i64, max_records: f64, more: bool) -> R<Opt
     j.push_str("],\"unsupportedRecords\":[");
     j.push_str(&unsupported.iter().map(|v| v.to_string()).collect::<Vec<_>>().join(","));
     j.push_str("],\"approximate\":true}");
-    Ok(Some(Vector { json: j, svg }))
+    Ok(Some(Vector { json: j, svg, w: width as f64, h: height as f64 }))
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -349,7 +353,7 @@ enum WObj { Pen(WPen), Brush(WBrush), Font(WFont), Other }
 struct WState { org: [i64; 2], ext: Option<[i64; 2]>, vorg: [i64; 2], vext: Option<[i64; 2]>, pen: WPen, brush: WBrush, font: Option<WFont>, align: u32, text: String, fill: &'static str, pos: [i64; 2] }
 struct Img { at: usize, len: usize, hdr: [u8; 14], w: i64, h: i64, up: bool }   // at・len: DIB の範囲 (BMP の頭 hdr を付けて base64 にする)
 
-fn wmf(b: &[u8]) -> R<Option<Vector>> {
+pub(crate) fn wmf(b: &[u8]) -> R<Option<Vector>> {
     let l = lim();
     if b.len() < 72 || b.len() as f64 > l.wmf_wrap || !matchs(b, 0, b"METAFILE") { return Ok(None); }
     let v = V { b, base: 0, len: b.len() };
@@ -556,7 +560,7 @@ fn wmf(b: &[u8]) -> R<Option<Vector>> {
     j.push_str("],\"unsupportedRecords\":[");
     j.push_str(&unsupported.iter().map(|v| format!("\"0x{:x}\"", v)).collect::<Vec<_>>().join(","));
     let _ = write!(j, "],\"approximate\":true,\"truncated\":{}}}", truncated || full);
-    Ok(Some(Vector { json: j, svg }))
+    Ok(Some(Vector { json: j, svg, w: w_px, h: h_px }))
 }
 
 #[allow(clippy::type_complexity)]
@@ -656,7 +660,7 @@ fn split_wmfc(b: &[u8]) -> (Option<Vec<u8>>, Option<Vec<u8>>) {
     (emf, Some(wmf))
 }
 
-fn press(b: &[u8]) -> R<Option<Vector>> {
+pub(crate) fn press(b: &[u8]) -> R<Option<Vector>> {
     let l = lim();
     if b.len() >= 140 && b.len() as f64 <= l.emf_wrap && matchs(b, 0, b"ENHMETA\0") && matchs(b, 72, b" EMF") { return emf(b, 32, b.len() as i64 - 32, l.emf_records_jtd, true); }
     if b.len() < 218 || b.len() as f64 > l.emf_wrap || !matchs(b, 0, b"METAFILE") { return Ok(None); }

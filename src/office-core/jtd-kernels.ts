@@ -9,15 +9,17 @@
 //   0.9861 jtdxJson: 一太郎 2004 以降の書式付きの本文の読み全部 (段落・表・用紙・柱・枠・文字枠・脚注・背景・書体。jtdx.rs)。0.9371 の
 //     jtdxSubs・jtdxDoc・jtdxSpans・jtdxTokens (書式の範囲・字句の区切りを JS に渡す口) はこの中に入れて消した
 //   0.9371 jtdParse・jtdFragments: 本文の流れの字句 (jtd.ts の parse・fragments)
-//   0.9891 jtdPic・jtdGci・jtdLinks: 埋め込みの画像 (JPEG・PNG・GIF・DIB)・JSSnapShot32 の画像と文字・図の SVG・埋め込みと枠の組 (jtd_pic.rs)
+//   0.9891 jtdPic・jtdGci・jtdLinks (0.10661 jtdLinkMatch): 埋め込みの画像 (JPEG・PNG・GIF・DIB)・JSSnapShot32 の画像と文字・図の SVG・埋め込みと枠の組 (jtd_pic.rs)
+//   0.10661 jtdRead: 文書 1 枚の読みの段取り (jtd-read.ts の readJtd の読む順・図の見分けの順・図形と画像の置き場・数え・注意書き。jtd_read.rs)
 //   0.10652 jtdSheets: シート (複数の文書) の並び (jtd-read.ts の readJtdSheets・sheetsByInfo。jtd_sheets.rs)
 //   0.10651 jtdFigures・jtdFrameFigures: 図形 (/FigureData の FDMVector) の SVG と枠に結ぶ所 (jtd-figure.ts の figures・frameFigures。jtd_fig.rs)
 //   0.10611 jtdParagraphs・jtdLayoutBoxes: 字句を段落・表・改ページ・画像の参照の組 (blocks) にする所と枠の文字 (jtd.ts の paragraphs・layoutBoxes。jtd_blocks.rs)
 // 画面に触らない。
 // =================================================================================================
-import { takeResult, withKernels } from '../common/kernels';
+import { openKernels, takeResult, withKernels, type KernelsExports } from '../common/kernels';
+import { metaLimits, metaVectorOf } from '../common/metafile-kernels';   // 【追加 0.10661】
 import { JTD_DRAW_SIDE, JTD_FIGURES, JTD_FIGURE_CMDS, JTD_FIGURE_DEPTH, JTD_FIGURE_SIDE, JTD_FIGURE_SVG_CHARS, JTD_FRAMES, JTD_IMAGE_PIXELS, JTD_LAYOUT_BOXES, JTD_SNAPSHOT_RECORDS, JTD_TEXTURE_PIXELS, PARA_HEAD_SCAN } from '../common/limits';   // 【追加 0.9891】(0.10611 JTD_LAYOUT_BOXES・PARA_HEAD_SCAN、0.10651 図形の上限)
-import type { JtdBlock, JtdBox, JtdToken } from './jtd';
+import type { JtdBlock, JtdBox, JtdImage, JtdToken, JtdVector } from './jtd';
 
 const ascii = new TextDecoder('latin1');   // base64 の文字は ASCII だけ (windows-1252 でも同じ)
 // 【追加 0.9371】字句の字 (UTF-16)。Rust の側で使えない符号は U+FFFD にしてあるので、整った UTF-16 だけが来る。先頭の U+FEFF も字として残す
@@ -54,7 +56,10 @@ export function jtdxJson(kind: number, a: Uint8Array | null | undefined, b?: Uin
 
 /** 【追加 0.9371】Jtd.parse の字句。kind ごとの値は jtd.ts の JtdToken と同じ */
 export function jtdParse(data: Uint8Array, scan: number): JtdToken[] {
-  const r = withKernels((k, put) => { const d = put(data); k.jtd_parse(d.ptr, d.len, scan); return takeResult(k); });
+  return tokensOf(withKernels((k, put) => { const d = put(data); k.jtd_parse(d.ptr, d.len, scan); return takeResult(k); }));
+}
+/** 【変更 0.10661】jtd_parse の結果の形 (字句の数 n、字の数 m、字句ごとに u32 の 4 つ組、字 (u16 LE) × m) を字句にする (jtdRead も使う) */
+function tokensOf(r: Uint8Array): JtdToken[] {
   const w = new Uint32Array(r.buffer, r.byteOffset, r.byteLength >> 2);
   const n = w[0], t = w[1], base = 8 + n * 16;
   const all = utf16.decode(r.subarray(base, base + t * 2));
@@ -89,9 +94,12 @@ export function jtdGci(data: Uint8Array): unknown {
   if (s === 2) throw new RangeError('Offset is outside the bounds of the DataView');
   return r ? JSON.parse(utf8.decode(r)) : null;
 }
-/** 【追加 0.9891】/EmbeddingInfo と /Frame から埋め込みと枠の組 (jtd_pic.rs の jtd_links)。[埋め込みの番号, 枠の番号, x, y, 幅, 高さ, 図形か] の並び。読めなければ null */
-export function jtdLinks(info: Uint8Array, frame: Uint8Array): [number, number, number, number, number, number, boolean | null][] | null {
-  const r = withKernels((k, put) => { const a = put(info), b = put(frame); return k.jtd_links(a.ptr, a.len, b.ptr, b.len, JTD_FRAMES) === 1 ? takeResult(k) : null; });
+/** 【変更 0.10661】/EmbeddingInfo と /Frame の組と本文の目印を結ぶ (jtd_read.rs の jtd_link_match。0.9891〜0.10652 の jtdLinks は組を返すだけだった)。
+ *  images・vectors は埋め込みの番号 (無ければ undefined)、anchors は本文の目印の [frameRef, byteStart]。
+ *  結果は [0 画像・1 図, 何番目, index, frameRef, x, y, width, height, anchorByte] の並び。組が読めなければ null */
+export function jtdLinkMatch(info: Uint8Array, frame: Uint8Array, images: (number | undefined)[], vectors: (number | undefined)[], anchors: [number, number][]): number[][] | null {
+  const nums = [images.length, ...images.map(n => n ?? NaN), vectors.length, ...vectors.map(n => n ?? NaN), anchors.length, ...anchors.flat()];
+  const r = withKernels((k, put) => { const a = put(info), b = put(frame), c = put(new Uint8Array(new Float64Array(nums).buffer)); return k.jtd_link_match(a.ptr, a.len, b.ptr, b.len, JTD_FRAMES, c.ptr, c.len) === 1 ? takeResult(k) : null; });
   return r ? JSON.parse(utf8.decode(r)) : null;
 }
 
@@ -113,8 +121,10 @@ export function jtdParagraphs(tokens: JtdToken[]): JtdBlock[] {
     else { w[q] = 5; w[q + 1] = t.frameRef ?? 0; w[q + 2] = t.byteStart ?? 0; }
   });
   const r = withKernels((k, put2) => { const d = put2(new Uint8Array(buf)); return k.jtd_paragraphs(d.ptr, d.len) === 1 ? takeResult(k) : null; });
-  if (!r) return [];
-  // jtd_blocks.rs の put_blocks の並びを物にする。文字は字句の文字から切り出し、画像の参照は字句の物を指す
+  return r ? blocksOf(r, tokens) : [];
+}
+/** 【変更 0.10661】jtd_blocks.rs の put_blocks の並びを物にする。文字は字句の文字から切り出し、画像の参照は字句の物を指す (jtdRead も使う) */
+function blocksOf(r: Uint8Array, tokens: JtdToken[]): JtdBlock[] {
   const v = new Uint32Array(r.buffer, r.byteOffset, r.byteLength >> 2);
   let at = 0;
   const blocks = (): JtdBlock[] => {
@@ -190,4 +200,98 @@ export function jtdSheets(info: Uint8Array | null, items: Uint8Array | null, oi:
   const e = new Uint8Array(0), has = (info ? 1 : 0) | (items ? 2 : 0) | (oi ? 4 : 0);
   const r = withKernels((k, put) => { const a = put(info ?? e), b = put(items ?? e), c = put(oi ?? e), d = put(buf); k.jtd_sheets(a.ptr, a.len, b.ptr, b.len, c.ptr, c.len, has, d.ptr, d.len); return takeResult(k); });
   return JSON.parse(utf8.decode(r));
+}
+
+/** 【変更 0.10661】JSSnapShot32 の結果 (jtd_pic の kind 4 の形) を画像 (BMP) と文字にする (jtd.ts の snapshot32 と jtdRead) */
+export function snapOf(r: Uint8Array): { images: JtdImage[]; texts: { s: string; font: string | null }[] } {
+  const jl = new DataView(r.buffer, r.byteOffset, r.byteLength).getUint32(r.length - 4, true);
+  const j = JSON.parse(utf8.decode(r.subarray(0, jl))) as { i: [number, number, number, number][]; t: [string, string | null][] };
+  const images: JtdImage[] = j.i.map(([width, height, o, n]) => ({ width, height, data: r.slice(jl + o, jl + o + n), mime: 'image/bmp' }));
+  return { images, texts: j.t.map(([s, font]) => ({ s, font })) };
+}
+
+/** 【追加 0.10661】jtdRead の流れ (readJtd の引数)。無いものは null・undefined */
+export interface JtdReadInput {
+  body: Uint8Array | null; fragments: boolean; boxText?: Uint8Array | null; info?: Uint8Array | null; frame?: Uint8Array | null; box?: Uint8Array | null;
+  bg?: Uint8Array | null; note?: Uint8Array | null; view?: Uint8Array | null; font?: Uint8Array | null; header?: Uint8Array | null; lineMark?: Uint8Array | null;
+  embeds: number[]; presses: number[];   // 埋め込みと図の番号 (渡した順)
+}
+/** 図 1 つの結果 (jtd_read_press) */
+export type JtdPressResult = { vector: JtdVector } | { image: JtdImage } | { snap: { images: JtdImage[] | null; vector: JtdVector | null; texts: { s: string; font: string | null }[] | null } } | null;
+/** 図形 1 つ (jtd_read_figs): [svg, 枠の番号, x, y, w, h, fixed, 幅, 高さ, 置き方 (1 本文の位置・2 文字枠の中・0 末尾の一覧), 目印の位置] */
+export type JtdFigRow = [string, number, number, number, number, number, boolean, number, number, number, number];
+/** 段取りの終わり (jtd_read_end) */
+export interface JtdReadEnd { place: [number, number, number, number, number, number, number, number, number][]; warnings: string[]; stats: Record<string, number>; anchors: number[] }
+
+/**
+ * 【追加 0.10661】一太郎の文書 1 枚の読みの段取りを rust/kernels (jtd_read.rs) で行う。部品は 1 枚ごとに借りる (読みの途中の状態を部品の中に置く。終わったら小さいものは次に使い回す)。
+ * begin の後に、返った順で埋め込み (embed)・図 (press) を 1 つずつ渡し、図形 (figs)、終わり (end) を呼ぶ。本文が無ければ { error }
+ */
+let idle: KernelsExports | null = null;   // 使い終えた部品 (小さいものだけ次の 1 枚に使い回す。起こすのに約 1 ms かかるので)
+const release = (k: KernelsExports) => { if (k.memory.buffer.byteLength <= 32 << 20) idle = k; };
+export function jtdRead(x: JtdReadInput) {
+  const k = idle ?? openKernels();
+  idle = null;
+  metaLimits(k);
+  const put = (b: Uint8Array) => { const ptr = k.alloc8(b.length) >>> 0; new Uint8Array(k.memory.buffer, ptr, b.length).set(b); return { ptr, len: b.length }; };
+  const call = <T>(ins: Uint8Array[], f: (p: { ptr: number; len: number }[]) => T): T => {
+    const ps = ins.map(put);
+    try { return f(ps); } finally { for (const p of ps) k.free8(p.ptr, p.len); }
+  };
+  const streams = [x.body, x.boxText, x.info, x.frame, x.box, x.bg, x.note, x.view, x.font, x.header, x.lineMark];
+  const cfg = [x.fragments ? 1 : 0, PARA_HEAD_SCAN, JTD_LAYOUT_BOXES, JTD_IMAGE_PIXELS, JTD_SNAPSHOT_RECORDS, JTD_DRAW_SIDE, JTD_FRAMES,
+    ...streams.map(b => (b ? b.length : -1)), x.embeds.length, ...x.embeds, x.presses.length, ...x.presses];
+  let size = 0;
+  for (const b of streams) if (b) size += b.length;
+  const data = new Uint8Array(size);
+  let p = 0;
+  for (const b of streams) if (b) { data.set(b, p); p += b.length; }
+  const [code, r] = call([new Uint8Array(new Float64Array(cfg).buffer), data], ([c, d]) => { const code = k.jtd_read_begin(c.ptr, c.len, d.ptr, d.len); return [code, takeResult(k)] as const; });
+  if (code === 1) { release(k); return { error: utf8.decode(r) }; }
+  const w = new DataView(r.buffer, r.byteOffset, r.byteLength);
+  let at = 0;
+  const u32 = () => { const v = w.getUint32(at, true); at += 4; return v; };
+  const list = () => { const out: number[] = []; for (let n = u32(); n > 0; n--) out.push(u32()); return out; };
+  const embedOrder = list(), pressOrder = list();
+  const tl = u32(), tokens = tokensOf(r.slice(at, at + tl)); at += tl;
+  const bl = u32(), blocks = blocksOf(r.slice(at, at + bl), tokens); at += bl;
+  const j = JSON.parse(utf8.decode(r.subarray(at))) as { formatted: unknown; boxes: JtdBox[] };
+  const words = (b: Uint8Array, n: number) => { const d = new DataView(b.buffer, b.byteOffset, b.byteLength); return Array.from({ length: n }, (_, i) => d.getUint32(i * 4, true)); };
+  return {
+    embedOrder, pressOrder, tokens, blocks, formatted: j.formatted, boxes: j.boxes,
+    /** 埋め込みの Contents (b の中の画像は b から写す)。読めなければ null */
+    embed(n: number, b: Uint8Array): JtdImage | null {
+      const q = call([b], ([d]) => { k.jtd_read_embed(n, d.ptr, d.len); return takeResult(k); });
+      const t = words(q, 1)[0];
+      if (t === 2) { const v = new DataView(q.buffer, q.byteOffset); return { width: v.getFloat64(4, true), height: v.getFloat64(12, true), mime: 'image/svg+xml', data: new Uint8Array(0), svg: utf8.decode(q.subarray(20)) }; }
+      if (t !== 1) return null;
+      const [, kind, width, height, start, end] = words(q, 6);
+      if (kind === 1) return { width, height, data: b.slice(start, end), mime: 'image/jpeg' };
+      return { width, height, mime: kind === 2 ? 'image/png' : 'image/gif', data: b.slice(start, end) };
+    },
+    /** 図 (\x03EmbeddedPress) */
+    press(n: number, b: Uint8Array): JtdPressResult {
+      const q = call([b], ([d]) => { k.jtd_read_press(n, d.ptr, d.len); return takeResult(k); });
+      const t = words(q, 1)[0];
+      if (t === 1) return { vector: metaVectorOf(q.subarray(4)) as JtdVector };
+      if (t === 2) { const [, width, height] = words(q, 3); return { image: { width, height, data: q.slice(12), mime: 'image/bmp' } }; }
+      if (t !== 3) return null;
+      const [, add, kind, sl] = words(q, 4);
+      const sn = snapOf(q.subarray(16, 16 + sl));
+      return { snap: { images: add ? sn.images : null, vector: kind === 1 ? JSON.parse(utf8.decode(q.subarray(16 + sl))) as JtdVector : null, texts: kind === 2 ? sn.texts : null } };
+    },
+    /** 図形 (/FigureData の FDMVector ごとに [layout_data の番号 (main_data は null), FDMVector, FDMBitmap])。/Frame が無ければ null */
+    figs(stores: [number | null, Uint8Array, Uint8Array | null][]): JtdFigRow[] | null {
+      const nums: number[] = [stores.length];
+      let size = 0;
+      for (const [layout, vec, bm] of stores) { nums.push(layout === null ? 0 : 1, layout ?? 0, vec.length, bm ? bm.length : 0); size += vec.length + (bm ? bm.length : 0); }
+      const d = new Uint8Array(size);
+      let o = 0;
+      for (const [, vec, bm] of stores) { d.set(vec, o); o += vec.length; if (bm) { d.set(bm, o); o += bm.length; } }
+      const q = call([new Uint8Array(new Float64Array(nums).buffer), d, FIG_LIMITS], ([a, c, l]) => { k.jtd_read_figs(a.ptr, a.len, c.ptr, c.len, l.ptr); return takeResult(k); });
+      return JSON.parse(utf8.decode(q)) as JtdFigRow[] | null;
+    },
+    /** 終わり: 画像・図と本文の目印の結び付け・注意書き・数え */
+    end(): JtdReadEnd { k.jtd_read_end(); const e = JSON.parse(utf8.decode(takeResult(k))) as JtdReadEnd; release(k); return e; },
+  };
 }

@@ -15,7 +15,8 @@ export interface MetaVector { format: string; width: number; height: number; svg
   approximate: boolean; frame?: number[]; byteStart?: number; byteEnd?: number; truncated?: boolean; }
 
 const utf8 = new TextDecoder();
-const limits = (k: KernelsExports) => k.meta_limits(EMF_FONT_HEIGHT, EMF_POLY_ITEMS, EMF_POLY_POINTS, JTD_DRAW_SIDE, JTD_IMAGE_PIXELS, METAFILE_EMF_WRAP_BYTES,
+/** 【変更 0.10661】部品に上限を渡す (一太郎の読みの部品 (jtd-kernels.ts の jtdRead) も使う) */
+export const metaLimits = (k: KernelsExports) => k.meta_limits(EMF_FONT_HEIGHT, EMF_POLY_ITEMS, EMF_POLY_POINTS, JTD_DRAW_SIDE, JTD_IMAGE_PIXELS, METAFILE_EMF_WRAP_BYTES,
   METAFILE_WMF_WRAP_BYTES, WMF_DIB_BYTES, WMF_EXTENT, WMF_RECORDS, WMF_SVG_PARTS, EMF_RECORDS_JTD);
 
 /**
@@ -25,20 +26,24 @@ const limits = (k: KernelsExports) => k.meta_limits(EMF_FONT_HEIGHT, EMF_POLY_IT
  */
 function vector(run: (k: KernelsExports, ptr: number, len: number) => number, b: Uint8Array, wants = 0): MetaVector | null {
   const r = withKernels((k, put) => {
-    limits(k);
+    metaLimits(k);
     if (wants) { const h = put(b.subarray(0, 80)); if (!k.meta_wants(wants, h.ptr, h.len, b.length)) return 0; }
     const d = put(b);
     const s = run(k, d.ptr, d.len);
     if (s !== 1) return s;
-    const p = k.result_ptr() >>> 0, n = k.result_len() >>> 0, mem = new Uint8Array(k.memory.buffer, p, n);
-    const jn = new DataView(k.memory.buffer, p + n - 4, 4).getUint32(0, true);
-    const head = JSON.parse(utf8.decode(mem.subarray(n - 4 - jn, n - 4))), svg = utf8.decode(mem.subarray(0, n - 4 - jn));
+    const p = k.result_ptr() >>> 0, n = k.result_len() >>> 0;
+    const v = metaVectorOf(new Uint8Array(k.memory.buffer, p, n));
     k.result_clear();
-    return { head, svg };
+    return v;
   });
   if (r === 0) return null;
   if (r === 2) throw new RangeError('Offset is outside the bounds of the DataView');   // 0.9371 までと同じ (呼ぶ側の try が受ける)
-  const { head, svg } = r as { head: Record<string, unknown>; svg: string };
+  return r as MetaVector;
+}
+/** 【変更 0.10661】結果の置き場 [SVG][JSON][JSON の長さ] を図の値にする (一太郎の読みの部品 (jtd-kernels.ts の jtdRead) も使う) */
+export function metaVectorOf(mem: Uint8Array): MetaVector {
+  const n = mem.length, jn = new DataView(mem.buffer, mem.byteOffset + n - 4, 4).getUint32(0, true);
+  const head = JSON.parse(utf8.decode(mem.subarray(n - 4 - jn, n - 4))) as Record<string, unknown>, svg = utf8.decode(mem.subarray(0, n - 4 - jn));
   const out: Record<string, unknown> = {};   // 値の並びは 0.9371 までと同じ (svg は texts の後)
   for (const key of Object.keys(head)) { out[key] = head[key]; if (key === 'texts') out.svg = svg; }
   return out as unknown as MetaVector;

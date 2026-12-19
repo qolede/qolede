@@ -24,14 +24,14 @@ fn rgb(c: u32) -> String { let mut s = String::with_capacity(7); s.push('#'); he
 fn jsround(x: f64) -> f64 { if !x.is_finite() { return x; } let f = x.floor(); if x - f >= 0.5 { f + 1.0 } else { f } }
 
 // ---- JSON を書く道具
-struct J(Vec<u8>);
+pub(crate) struct J(pub(crate) Vec<u8>);
 impl J {
-    fn s(&mut self, t: &str) { self.0.extend_from_slice(t.as_bytes()); }
-    fn num(&mut self, v: f64) { if v.is_nan() { self.s("null"); return; } let mut t = String::new(); js_num_push(&mut t, v); self.s(&t); }
-    fn int(&mut self, v: i64) { self.s(&v.to_string()); }
-    fn b(&mut self, v: bool) { self.s(if v { "true" } else { "false" }); }
+    pub(crate) fn s(&mut self, t: &str) { self.0.extend_from_slice(t.as_bytes()); }
+    pub(crate) fn num(&mut self, v: f64) { if v.is_nan() { self.s("null"); return; } let mut t = String::new(); js_num_push(&mut t, v); self.s(&t); }
+    pub(crate) fn int(&mut self, v: i64) { self.s(&v.to_string()); }
+    pub(crate) fn b(&mut self, v: bool) { self.s(if v { "true" } else { "false" }); }
     /// UTF-16 の単位の並びを JSON の文字列に (サロゲートは \uXXXX のまま。JSON.parse が元の単位に戻す)
-    fn u16s(&mut self, u: &[u16]) {
+    pub(crate) fn u16s(&mut self, u: &[u16]) {
         self.0.push(b'"');
         for &c in u {
             match c {
@@ -44,9 +44,9 @@ impl J {
         }
         self.0.push(b'"');
     }
-    fn str(&mut self, t: &str) { let u: Vec<u16> = t.encode_utf16().collect(); self.u16s(&u); }
-    fn ostr(&mut self, t: &Option<String>) { match t { Some(x) => self.str(x), None => self.s("null") } }
-    fn oint(&mut self, v: Option<i64>) { match v { Some(x) => self.int(x), None => self.s("null") } }
+    pub(crate) fn str(&mut self, t: &str) { let u: Vec<u16> = t.encode_utf16().collect(); self.u16s(&u); }
+    pub(crate) fn ostr(&mut self, t: &Option<String>) { match t { Some(x) => self.str(x), None => self.s("null") } }
+    pub(crate) fn oint(&mut self, v: Option<i64>) { match v { Some(x) => self.int(x), None => self.s("null") } }
 }
 
 // ---- 2. 文字の書式 (書式の同じ範囲と、字の位置からその字の書式を引く所)
@@ -645,7 +645,7 @@ fn text_sub(data: &[u8]) -> Option<(Vec<u16>, Styles)> {
 }
 
 /// parseBlocks。読めなければ None
-fn parse_blocks(dt: &[u8], line_mark: &[u8], j: &mut J) -> bool {
+pub(crate) fn parse_blocks(dt: &[u8], line_mark: &[u8], j: &mut J) -> bool {
     let Some(ps) = pieces(dt) else { return false; };
     let mut st = Styles::new();
     let mut units: Vec<u16> = Vec::new();
@@ -658,7 +658,8 @@ fn parse_blocks(dt: &[u8], line_mark: &[u8], j: &mut J) -> bool {
 }
 
 /// pageSetup
-fn page_setup(b: &[u8], j: &mut J) -> bool {
+/// 【変更 0.10661】hdr: /Header の中身。Some なら柱 (headers) のうち /Header に place − 1 番の中身のあるものだけを残し、中身を blocks に書く (readJtd の柱。jtd_read.rs)
+pub(crate) fn page_setup(b: &[u8], j: &mut J, hdr: Option<&[u8]>) -> bool {
     if b.len() < 10 || b[0] != 0 || b[1] != 1 || b[2] != 0 || b[3] != 2 || b[4] != 0x10 || b[5] != 0 { return false; }
     let end = (10u64 + be32(b, 6).unwrap_or(0) as u64).min(b.len() as u64) as usize;
     let mut recs: Vec<(u32, &[u8])> = Vec::new();
@@ -761,9 +762,15 @@ fn page_setup(b: &[u8], j: &mut J) -> bool {
     j.s(",\"colGapRawMm\":"); j.num(match col_gap3 { Some(v) => v.min(10000) as f64 / 100.0, None => 0.0 });
     j.s(",\"vertical\":"); j.b(vertical);
     j.s(",\"headers\":[");
-    for (k, hd) in headers.iter().enumerate() {
+    let texts = match hdr { Some(hb) if !headers.is_empty() => Some(header_graphs(hb)), _ => None };
+    let mut k = 0usize;
+    for hd in headers.iter() {
+        let g = match &texts { Some(t) => match t.iter().find(|x| x.0 as i64 == hd.0 as i64 - 1) { Some(x) => Some(&x.1), None => continue }, None => None };
         if k > 0 { j.s(","); }
-        j.s("{\"place\":"); j.int(hd.0 as i64); j.s(",\"align\":"); j.int(hd.1 as i64); j.s(",\"distMm\":"); j.num(hd.2); j.s("}");
+        k += 1;
+        j.s("{\"place\":"); j.int(hd.0 as i64); j.s(",\"align\":"); j.int(hd.1 as i64); j.s(",\"distMm\":"); j.num(hd.2);
+        if let Some(g) = g { j.s(",\"blocks\":"); w_graph(j, g); }
+        j.s("}");
     }
     j.s("],\"pageStart\":"); j.int(ps);
     if let Some(v) = default_font { j.s(",\"defaultFont\":"); j.int(v as i64); }
@@ -774,25 +781,31 @@ fn page_setup(b: &[u8], j: &mut J) -> bool {
 /// headerTexts: [[番号, 組み立て], …]
 fn header_texts(b: &[u8], j: &mut J) {
     j.s("[");
-    let mut seen: Vec<u32> = Vec::new();
+    for (k, (id, g)) in header_graphs(b).iter().enumerate() {
+        if k > 0 { j.s(","); }
+        j.s("["); j.int(*id as i64); j.s(","); w_graph(j, g); j.s("]");
+    }
+    j.s("]");
+}
+/// 【変更 0.10661】headerTexts の中身 (サブの番号と組み立て)。page_setup の柱にも使う
+fn header_graphs(b: &[u8]) -> Vec<(u32, Graph)> {
+    let mut out: Vec<(u32, Graph)> = Vec::new();
     if let Some(list) = subs(b) {
         for (id, data) in list.iter().take(16) {
-            if seen.contains(id) { continue; }
+            if out.iter().any(|x| x.0 == *id) { continue; }
             let Some((units, st)) = text_sub(data) else { continue; };
             let g = build(&units, At { st: &st, off: 0 }, None);
             let keep = g.blocks.iter().any(|bl| match bl { Blk::T(_) => true, Blk::P(p) => g.paras[*p].runs.iter().any(|r| r.text.iter().any(|&c| !js_ws(char::from_u32(c as u32).unwrap_or('x')))) });
             if !keep { continue; }
-            if !seen.is_empty() { j.s(","); }
-            seen.push(*id);
-            j.s("["); j.int(*id as i64); j.s(","); w_graph(j, &g); j.s("]");
+            out.push((*id, g));
         }
     }
-    j.s("]");
+    out
 }
 
 /// frames
-struct Frame { id: u32, kind: u32, item: u32, x: i32, y: i32, w: u32, h: u32, fixed: bool, on_text: bool, wrap: u32, h_align: u32 }
-fn frames_of(b: &[u8]) -> Vec<Frame> {
+pub(crate) struct Frame { pub(crate) id: u32, pub(crate) kind: u32, pub(crate) item: u32, pub(crate) x: i32, pub(crate) y: i32, pub(crate) w: u32, pub(crate) h: u32, pub(crate) fixed: bool, pub(crate) on_text: bool, pub(crate) wrap: u32, pub(crate) h_align: u32 }
+pub(crate) fn frames_of(b: &[u8]) -> Vec<Frame> {
     let mut out: Vec<Frame> = Vec::new();
     let mut o = 8usize;
     while o + 4 <= b.len() && out.len() < 4096 {
@@ -821,7 +834,7 @@ fn w_frame(j: &mut J, f: &Frame) {
 }
 
 /// footnotes: [[番号, 組み立て], …]
-fn footnotes(b: &[u8], j: &mut J) {
+pub(crate) fn footnotes(b: &[u8], j: &mut J) {
     j.s("[");
     let mut count = 0usize;
     if let Some(list) = subs(b) {
@@ -849,7 +862,7 @@ fn footnotes(b: &[u8], j: &mut J) {
 }
 
 /// background: {"color", "pic": {"mime", "at", "len"}} か null
-fn background(b: &[u8], j: &mut J) {
+pub(crate) fn background(b: &[u8], j: &mut J) {
     let none = |j: &mut J| j.s("null");
     if b.len() < 14 { return none(j); }
     let mut o = 8usize;
@@ -988,19 +1001,23 @@ fn w_border(j: &mut J, s: &BoxStyle) {
         if matches!(line, Some(4) | Some(5) | Some(8)) { Some((clamp(sx / 100.0, 0.0, 5.0), clamp(sy / 100.0, 0.0, 5.0))) } else { None });
 }
 
-/// textBoxes
-fn text_boxes(text: &[u8], style: &[u8], frame: &[u8], j: &mut J) {
+/// textBoxes。【変更 0.10661】shown: 用紙に置く文字枠だけ (位置と大きさが読めて、線か文字のあるもの。readJtd の formatted.textBoxes。jtd_read.rs)
+pub(crate) fn text_boxes(text: &[u8], style: &[u8], frame: &[u8], j: &mut J, shown: bool) {
     j.s("[");
     let Some(list) = subs(text) else { j.s("]"); return; };
     let styles = box_styles(style);
     let fr: Vec<Frame> = frames_of(frame).into_iter().filter(|f| f.kind == 2).collect();
+    let out = j;
+    let mut first = true;
     for (i, (id, data)) in list.iter().take(2048).enumerate() {
-        if i > 0 { j.s(","); }
+        let j = &mut J(Vec::new());
+        let mut nblocks = 0usize;
         j.s("{\"layout\":"); j.int(*id as i64); j.s(",\"blocks\":");
         let mut anchors: Vec<u16> = Vec::new();
         match text_sub(data) {
             Some((units, st)) => {
                 let g = build(&units, At { st: &st, off: 0 }, None);
+                nblocks = g.blocks.len();
                 w_graph(j, &g);
                 let mut k = 0usize;
                 while k + 8 < units.len() { if units[k] == 28 && units[k + 4] == 0x30 && units[k + 6] == 0x507 { anchors.push(units[k + 8]); } k += 1; }
@@ -1016,17 +1033,38 @@ fn text_boxes(text: &[u8], style: &[u8], frame: &[u8], j: &mut J) {
         j.s(",\"lineGap\":"); j.oint(s.and_then(|s| s.gap).map(|v| v as i64));
         j.s(",\"halfChars\":"); j.oint(s.and_then(|s| s.half_chars).map(|v| v as i64));
         j.s(",\"textColor\":"); j.ostr(&s.and_then(|s| s.text_color.clone()));
-        j.s(",\"border\":"); match s { Some(s) => w_border(j, s), None => j.s("null") }
+        j.s(",\"border\":");
+        let at = j.0.len();
+        match s { Some(s) => w_border(j, s), None => j.s("null") }
+        let border = &j.0[at..] != b"null";
         j.s(",\"frame\":"); match fr.get(i) { Some(f) => w_frame(j, f), None => j.s("null") }
+        let placed = fr.get(i).is_some_and(|f| f.w > 0 && f.h > 0);
         j.s(",\"anchors\":[");
         for (k, a) in anchors.iter().enumerate() { if k > 0 { j.s(","); } j.int(*a as i64); }
         j.s("]}");
+        if shown && !(placed && (border || nblocks > 0)) { continue; }
+        if !first { out.s(","); }
+        first = false;
+        out.0.extend_from_slice(&j.0);
     }
-    j.s("]");
+    out.s("]");
+}
+/// 【追加 0.10661】文字枠ごとの [番号, 文字の中の目印の枠の番号] (text_boxes の anchors と同じ。目印の無い文字枠は除く。readJtd の図形。jtd_read.rs)
+pub(crate) fn box_anchors(text: &[u8]) -> Vec<(u32, Vec<u16>)> {
+    let mut out = Vec::new();
+    let Some(list) = subs(text) else { return out; };
+    for (id, data) in list.iter().take(2048) {
+        let Some((units, _)) = text_sub(data) else { continue; };
+        let mut anchors: Vec<u16> = Vec::new();
+        let mut k = 0usize;
+        while k + 8 < units.len() { if units[k] == 28 && units[k + 4] == 0x30 && units[k + 6] == 0x507 { anchors.push(units[k + 8]); } k += 1; }
+        if !anchors.is_empty() { out.push((*id, anchors)); }
+    }
+    out
 }
 
 /// fonts: [[番号, 名前], …]
-fn fonts(b: &[u8], j: &mut J) {
+pub(crate) fn fonts(b: &[u8], j: &mut J) {
     j.s("[");
     if b.len() >= 10 && &b[0..8] == b"FontV.01" {
         let count = be16(b, 8).unwrap_or(0);
@@ -1065,12 +1103,12 @@ pub unsafe extern "C" fn jtdx_json(kind: u32, a: *const u8, al: usize, b: *const
     let mut j = J(Vec::with_capacity((al + bl + cl).saturating_mul(4) + 256));
     let ok = match kind {
         1 => parse_blocks(a, b, &mut j),
-        2 => page_setup(a, &mut j),
+        2 => page_setup(a, &mut j, None),
         3 => { header_texts(a, &mut j); true }
         4 => { let f = frames_of(a); j.s("["); for (k, x) in f.iter().enumerate() { if k > 0 { j.s(","); } w_frame(&mut j, x); } j.s("]"); true }
         5 => { footnotes(a, &mut j); true }
         6 => { background(a, &mut j); true }
-        7 => { text_boxes(a, b, c, &mut j); true }
+        7 => { text_boxes(a, b, c, &mut j, false); true }
         8 => { fonts(a, &mut j); true }
         _ => false,
     };
