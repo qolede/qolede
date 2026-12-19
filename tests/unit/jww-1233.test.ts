@@ -11,9 +11,10 @@ const DEF_RAND: Array<[number, number, number, number, number]> = [[0xccb2b32a, 
 
 describe('保存時の表示・マークジャンプ', () => {
   test('既定 (倍率 1・中心 0,0) と空の欄は出さない。ほかは用紙 ÷ 倍率の範囲', () => {
-    const m = JwwReader.viewMarks([{ scale: 1, x: 0, y: 0 }, { scale: 0, x: 0, y: 0 }, { scale: 2, x: 10, y: -20 }, { scale: 1, x: 0, y: 0 }, { scale: NaN, x: 0, y: 0 }], 420, 297);
+    // 【変更 0.10022】範囲にする所は部品 (jww_image.rs の view_marks)。決まりは凍結した前の TypeScript で確かめる (部品と同じかは wasm-kernels-9901 が比べる)
+    const m = JwwRef.viewMarks([{ scale: 1, x: 0, y: 0 }, { scale: 0, x: 0, y: 0 }, { scale: 2, x: 10, y: -20 }, { scale: 1, x: 0, y: 0 }, { scale: NaN, x: 0, y: 0 }], 420, 297);
     expect(m).toEqual([{ label: 'マーク 1', box: [10 - 105, -20 - 74.25, 10 + 105, -20 + 74.25] }]);
-    expect(JwwReader.viewMarks([{ scale: 1.5, x: 1, y: 2 }], 420, 297)[0].label).toBe('保存時の表示');
+    expect(JwwRef.viewMarks([{ scale: 1.5, x: 1, y: 2 }], 420, 297)[0].label).toBe('保存時の表示');
   });
   test('見出しから読み、図面の doc._jww.marks に入る (版 700・版 230)', async () => {
     const views: Array<[number, number, number]> = [[1, 0, 0], [1, 0, 0], [1.8, 19, -116.6]];

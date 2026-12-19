@@ -8,7 +8,7 @@
 //
 // 返すもの (jww_read):
 //   ・結果の置き場 (RESULT) に JSON: 誤り・知らせ・見出しから決めたもの・レイヤ・図形の属性の表・画像の一覧
-//   ・f64 の置き場 (OUT_F64) に図形の並び (下の OP_*)。先頭は見出しの数 (保存時の表示・JWS の基準点と縮尺)
+//   ・f64 の置き場 (OUT_F64) に図形の並び (下の OP_*)。先頭は文字の高さの直しの倍率 (【変更 0.10022】0.10021 までは保存時の表示)、JWS は続けて基準点と縮尺
 //   ・文の置き場 (OUT_TEXT) に文字列 (UTF-16。並びには位置と長さ)
 use crate::bytes;
 use crate::jsutil::{js_num_str, js_trim, sjis_decode, FxMap, Json};
@@ -840,7 +840,7 @@ fn json_keys(j: &mut Json, d: &Doc, ids: &[u32]) { j.raw("["); for &i in ids { j
 fn pass_jws(b: &[u8], utf8: bool) -> Pass<'_> {
     let mut d = new_doc(b, utf8);
     let mut meta = Json::new();
-    let mut head = vec![0.0; 1];   // 保存時の表示は無し
+    let mut head = vec![0.0; 1];   // 【変更 0.10022】文字の高さの直しの倍率 (0.10021 までは保存時の表示の数 0)
     let r: R<()> = (|| {
         if b.len() < 452 { return Err(E::Fmt("JWS: 見出し (452 バイト) の途中で終わっています".into())); }
         d.r.pos = 200;
@@ -865,6 +865,7 @@ fn pass_jws(b: &[u8], utf8: bool) -> Pass<'_> {
         let images = d.body(version, count, false);
         let _ = images;
         d.ops = crate::jww_image::place_images(std::mem::take(&mut d.ops), &[]);   // 【追加 0.10021】
+        head[0] = crate::jww_image::text_scale(&d.ops);   // 【追加 0.10022】文字の高さの直しの倍率 (0 は直さない)
         Ok(())
     })();
     let err = r.err().map(err_of);
@@ -902,10 +903,8 @@ fn pass_jww(b: &[u8], utf8: bool) -> Pass<'_> {
         for (n, v) in &hdr.line_types { meta.key(&n.to_string()).raw("["); for x in v { meta.sep().num(*x); } meta.raw("]"); }
         meta.raw("}");
         meta.raw("}");
-        if let Some(v) = &hdr.views {
-            head[0] = v.len() as f64;
-            for (s, x, y, g) in v { head.extend_from_slice(&[*s, *x, *y, g.map(|g| g as f64).unwrap_or(f64::NAN)]); }
-        } else { head[0] = -1.0; }
+        // 【変更 0.10022】保存時の表示などは並びの頭に置かず、用紙の範囲にして JSON の marks で返す (jww_image.rs の view_marks)
+        let views: Option<Vec<(f64, f64, f64)>> = hdr.views.as_ref().map(|v| v.iter().map(|&(s, x, y, _)| (s, x, y)).collect());
         let hdr_end = hdr.end;
         d.hdr = Some(hdr);
         let magic = d.r.bytes(8)?;
@@ -916,6 +915,7 @@ fn pass_jww(b: &[u8], utf8: bool) -> Pass<'_> {
         let paper = d.r.i32()?;
         let write_group = d.r.i32()?;
         meta.k("version").num(version as f64).k("paper").num(paper as f64).k("memo").str(&String::from_utf16_lossy(&memo));
+        if let (Some(v), Some((w, h))) = (&views, crate::jww_image::paper_size(paper)) { meta.k("marks"); crate::jww_image::view_marks(&mut meta, v, w, h); }
         let base = d.r.pos;
         let mut scales = [1.0f64; 16];
         let mut hidden: Vec<u32> = Vec::new();
@@ -963,6 +963,7 @@ fn pass_jww(b: &[u8], utf8: bool) -> Pass<'_> {
         // 【追加 0.10021】画像を置く文字を画像の枠に (同梱画像の名前で中身を引く)
         let names: Vec<Vec<u16>> = images.iter().map(|x| x.0.clone()).collect();
         d.ops = crate::jww_image::place_images(std::mem::take(&mut d.ops), &names);
+        head[0] = crate::jww_image::text_scale(&d.ops);   // 【追加 0.10022】文字の高さの直しの倍率 (0 は直さない)
         meta.k("images").raw("[");
         for (name, at, n) in &images { let (p, l) = d.text(name); meta.sep().raw("[").num(p).raw(",").num(l).raw(",").num(*at as f64).raw(",").num(*n as f64).raw("]"); }
         meta.raw("]");
