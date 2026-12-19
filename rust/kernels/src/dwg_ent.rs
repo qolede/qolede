@@ -3,7 +3,7 @@
 // JS (src/cad-engine/dwg-kernel.ts の body) は、読んだ数から図形の物 (CadLine など) を作るだけ。
 // 受け渡し: dwg_ent_body(種類, 位置, 終わり, 版)。REC[1] は読み終えた位置、REC[2..] は種類ごとの数 (下の各関数の説明)。
 // 状態の値は dwg_bits の E_* (0 = できた)。段ごとに 1〜2 種ずつ足す。
-use crate::dwg_bits::{Bits, R, E_LWPL_COUNT, E_SPL_COUNT, E_ML_COUNT, E_HATCH_COUNT, E_HATCH_EDGE};
+use crate::dwg_bits::{Bits, R, E_LWPL_COUNT, E_SPL_COUNT, E_ML_COUNT, E_HATCH_COUNT, E_HATCH_EDGE, E_ATT_SCALE, E_ATT_COLS};
 use crate::dwg_obj::{data, rec};
 
 /// 本体を読む種類 (DWG の図形の型の番号と同じ)
@@ -377,8 +377,54 @@ fn text(r: &mut Bits, mut sr: Option<&mut Bits>, v: i32, kind: i32) -> R<()> {
             crate::set_result(out);
             return res;
         }
+        // 【追加 0.10803】R2018 の複数行の属性 (種類 2 = ATTRIB・4 = ATTDEF)。埋め込みの MTEXT (embedded_mtext) → 後ろの欄 (att_tail) →
+        // タグ・BS・属性の旗。REC 26 = 埋め込み (1 読めた・2 止まった)、27 = その状態、28〜36 = 埋め込みの数 (embedded_mtext、xdir は 34〜36)、
+        // 37〜39 = 埋め込みの文字、40 = 後ろ (0 読まない・1 読めた・2 止まった)、41 = その状態、43〜45 = タグ (ent_t)、46 = 属性の旗。
+        // dwg-base.ts の _entText と dwg-annot.ts の readDwgEmbeddedMtext・skipDwgEmbeddedMtextTail (0.10802 まで) と同じ
+        let o = rec();
+        o[26] = 0.0; o[27] = 0.0; o[37] = 0.0; o[38] = 0.0; o[39] = 0.0; o[40] = 0.0; o[41] = 0.0; o[43] = 0.0; o[44] = 0.0; o[45] = 0.0; o[46] = 0.0;
+        match embedded_mtext(r, sr.as_deref_mut(), v, &mut out, 28, 37) {
+            Ok(()) => {
+                rec()[26] = 1.0;
+                let res = (|| -> R<i32> {
+                    att_tail(r, sr.as_deref_mut(), v)?;
+                    ent_t(r, sr.as_deref_mut(), v, &mut out, 43)?;
+                    r.bs()?;
+                    r.ub()
+                })();
+                match res { Ok(af) => { rec()[40] = 1.0; rec()[46] = af as f64; } Err(e) => { rec()[40] = 2.0; rec()[41] = e as f64; } }
+            }
+            Err(e) => { rec()[26] = 2.0; rec()[27] = e as f64; }
+        }
     }
     crate::set_result(out);
+    Ok(())
+}
+
+/// 【追加 0.10803】埋め込まれた複数行の文字の後ろ (文字の後から属性のタグの前まで) を読み飛ばす (0.10802 までの dwg-annot.ts の
+/// skipDwgEmbeddedMtextTail と同じ並び)。行間・背景 (17 のビットで 倍率・色・透過)・注釈の尺度 (版が 10 を越えれば E_ATT_SCALE、
+/// 段の数が 0〜5000 の外なら E_ATT_COLS)・注釈のデータ
+fn att_tail(r: &mut Bits, mut sr: Option<&mut Bits>, v: i32) -> R<()> {
+    r.bs()?; r.bd()?; r.bit()?;
+    let bg = r.bl()?;
+    if bg & 17 != 0 { r.bd()?; cmc_rec(r, sr.as_deref_mut(), v, 47)?; r.bl()?; }
+    if r.bit()? {
+        if r.bs()? > 10 { return Err(E_ATT_SCALE); }
+        r.bit()?; r.bl()?; r.bd3()?; r.bd3()?;
+        r.bd()?; r.bd()?; r.bd()?; r.bd()?;
+        let mut ct = r.bs()?;
+        if ct > 2 { ct = 0; }
+        if ct != 0 {
+            let n = r.bl()?;
+            if !(n >= 0 && n <= ML_MAX) { rec()[42] = n as f64; return Err(E_ATT_COLS); }
+            r.bd()?; r.bd()?;
+            let auto = r.bit()?;
+            r.bit()?;
+            if !auto && ct == 2 { for _ in 0..n { r.bd()?; } }
+        }
+    }
+    let sz = r.bs()?;
+    if sz > 0 { r.skip((sz * 8) as f64); r.bs()?; }
     Ok(())
 }
 
@@ -1133,7 +1179,7 @@ fn arc_text(r: &mut Bits, mut sr: Option<&mut Bits>, v: i32) -> R<()> {
 }
 
 /// 【追加 0.10802】埋め込まれた複数行の文字 (地理位置の印・R2018 の複数行の属性)。図形の共通の部分 (データの流れの分だけ) と MTEXT の欄
-/// (20.4.46 と同じ並び、R2007 からの四角の高さを含む)。REC at〜at+2 = 挿入点、at+3 = 幅、at+4 = 文字の高さ、at+5 = 付け位置、
+/// (20.4.46 と同じ並び、R2007 からの四角の高さを含む)。REC at〜at+2 = 挿入点、at+3 = 幅、at+4 = 文字の高さ、at+5 = 付け位置、at+6〜at+8 = X の向き、
 /// 文字は REC tat (ent_t)。dwg-annot.ts の readDwgEmbeddedMtext (0.10801 まで) と同じ並び
 fn embedded_mtext(r: &mut Bits, sr: Option<&mut Bits>, v: i32, out: &mut Vec<u8>, at: usize, tat: usize) -> R<()> {
     r.bb()?; r.bl()?; r.bit()?; r.bit()?; r.bs()?; r.bd()?;
@@ -1142,7 +1188,7 @@ fn embedded_mtext(r: &mut Bits, sr: Option<&mut Bits>, v: i32, out: &mut Vec<u8>
     r.bs()?; r.ub()?;
     let ins = r.bd3()?;
     r.bd3()?;
-    r.bd3()?;
+    let xdir = r.bd3()?;
     let width = r.bd()?;
     r.bd()?;
     let height = r.bd()?;
@@ -1152,13 +1198,14 @@ fn embedded_mtext(r: &mut Bits, sr: Option<&mut Bits>, v: i32, out: &mut Vec<u8>
     ent_t(r, sr, v, out, tat)?;
     let o = rec();
     o[at] = ins[0]; o[at + 1] = ins[1]; o[at + 2] = ins[2]; o[at + 3] = width; o[at + 4] = height; o[at + 5] = attachment as f64;
+    o[at + 6] = xdir[0]; o[at + 7] = xdir[1]; o[at + 8] = xdir[2];
     Ok(())
 }
 
 /// 【追加 0.10802】地理位置の印 (GEOPOSITIONMARKER、R2014 から)。並びは LibreDWG の dwg2.spec: 版 BL・位置 3BD・半径 BD・メモ T・
 /// 引出しの隙間 BD・文字を見せる B・揃え RC・枠の文字 B (立てば埋め込みの MTEXT)。REC 2〜4 = 位置、5 = 半径、6 = 文字を見せる、
 /// 7 = 枠の文字、8 = 埋め込みの MTEXT (0 無し・1 読めた・2 途中で止まった)、9 = 止まったときの状態、10〜12 = メモ (ent_t)、
-/// 13〜15 = 埋め込みの文字 (ent_t)、16〜21 = 埋め込みの数 (embedded_mtext)。文字のバイトは RESULT
+/// 13〜15 = 埋め込みの文字 (ent_t)、16〜24 = 埋め込みの数 (embedded_mtext)。文字のバイトは RESULT
 fn position_marker(r: &mut Bits, mut sr: Option<&mut Bits>, v: i32) -> R<()> {
     let mut out: Vec<u8> = Vec::new();
     let o = rec();

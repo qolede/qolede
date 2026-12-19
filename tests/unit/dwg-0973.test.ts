@@ -1,7 +1,7 @@
 // 【追加 0.973】DWG の注記の図形の読み取り (仕様書 20.4.48 MLEADER・20.4.86・20.4.4 の埋め込みの MTEXT・20.4.68 DIMSTYLE・2.11 CMC)
 import { describe, expect, test } from 'vitest';
 import { DwgBitReader } from '../../src/cad-engine/dwg-bits';
-import { readDwgCmc, readDwgDimStyleSizes, readDwgEmbeddedMtext } from '../../src/cad-engine/dwg-annot';
+import { readDwgCmc, readDwgDimStyleSizes } from '../../src/cad-engine/dwg-annot';
 import type { DwgMLeader } from '../../src/cad-engine/dwg-annot';
 import { Dwg2007Parser } from '../../src/cad-engine/dwg-2007';
 import { Dwg2010Parser } from '../../src/cad-engine/dwg-2010';
@@ -44,12 +44,16 @@ describe('CMC (仕様書 2.11)', () => {
   });
 });
 
-describe('埋め込みの複数行の文字 (R2018 の複数行の属性)', () => {
-  test('図形の共通の部分を飛ばして、挿入点・向き・幅・高さ・付き方・文字を読む', () => {
-    const w = new W().bb(0).bl(0).b(1).b(0).bs(256).bd(1).bb(0).bb(0).rc(0).bb(0).b(0).b(0).b(0).bs(0).rc(29)
+// 【変更 0.10803】埋め込みの複数行の文字の読みは rust/kernels の dwg_ent.rs (readDwgEmbeddedMtext は消した)。地理位置の印の読み手を通す
+describe('埋め込みの複数行の文字 (地理位置の印・R2018 の複数行の属性)', () => {
+  test('図形の共通の部分を飛ばして、挿入点・幅・高さ・付き方・文字を読む', () => {
+    const w = new W().bl(0).p3(1, 2).bd(0).t('メモ').bd(0).b(1).rc(0).b(1)
+      .bb(0).bl(0).b(1).b(0).bs(256).bd(1).bb(0).bb(0).rc(0).bb(0).b(0).b(0).b(0).bs(0).rc(29)
       .p3(10, 20).p3(0, 0, 1).p3(1, 0).bd(50).bd(12).bd(2.5).bs(1).bs(1).bd(5).bd(48).t('一行目\\P二行目');
-    const m = readDwgEmbeddedMtext(w.reader(), w.T());
-    expect(m).toEqual({ ins: [10, 20, 0], xdir: [1, 0, 0], width: 50, height: 2.5, attachment: 1, text: '一行目\\P二行目' });
+    const { out } = runEnt(w, 32, '_entPositionMarker', 1015);
+    const mt = out.find((e: any) => e.txt !== undefined);
+    expect(mt.txt).toBe('一行目\\P二行目');
+    expect([mt.pos.x, mt.pos.y, mt.h, mt.refW, mt.ap]).toEqual([10, 20, 2.5, 50, 1]);
   });
 });
 
@@ -78,7 +82,7 @@ describe('寸法スタイル (仕様書 20.4.68) の文字の高さ', () => {
 
 // 【変更 0.10721】MULTILEADER の読みは rust/kernels の dwg_ent.rs (readDwgMLeader は消した)。図形の読み手 _entMultiLeader を通し、
 // 文字は R2007 からの文字の流れ (UTF-16) に置く
-function readMLeader(w: W, v: number): DwgMLeader {
+function runEnt(w: W, v: number, method: string, type: number): { p: any; out: any } {
   const sw = new W();
   for (const s of w.strs) { sw.bs(s.length); for (const c of s) { const k = c.charCodeAt(0); sw.rc(k & 255); sw.rc(k >> 8); } }
   const at = Math.ceil(w.bits.length / 8) + 8, u = new Uint8Array(at + Math.ceil(sw.bits.length / 8) + 8);
@@ -91,9 +95,10 @@ function readMLeader(w: W, v: number): DwgMLeader {
   const r = new DwgBitReader(u, 0, at * 8), sr = new DwgBitReader(u, 0, u.length * 8);
   sr.positionSet(at * 8);
   p._pend = null;
-  p._entMultiLeader({ r, type: 1004, sr, info: {} });
-  return p._pend.ml;
+  const out = p[method]({ r, type, sr, info: {} });
+  return { p, out };
 }
+function readMLeader(w: W, v: number): DwgMLeader { return runEnt(w, v, '_entMultiLeader', 1004).p._pend.ml; }
 describe('MULTILEADER (仕様書 20.4.48・20.4.86)', () => {
   /** 根 1 つ・線 1 本 (点 1 つ)・文字の内容の R2010 の並び */
   const make = (v: number) => {
