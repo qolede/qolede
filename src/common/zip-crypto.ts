@@ -54,19 +54,7 @@ export function winzipAesCtr(key: Uint8Array, data: Uint8Array): Uint8Array {
 // ---- WinZip AES の鍵と確かめ ----
 /** 拡張フィールド 0x9901 の中身。strength 1・2・3 = 鍵 128・192・256 ビット。method は元の圧縮方式 */
 export interface AesInfo { version: number; strength: number; method: number }
-// 拡張フィールドの並びから AES の印 (0x9901、'AE') を探して読む。無ければ null
-export function aesInfoOf(extra: Uint8Array): AesInfo | null {
-  for (let p = 0; p + 4 <= extra.length;) {
-    const id = extra[p] | (extra[p + 1] << 8), len = extra[p + 2] | (extra[p + 3] << 8);
-    if (id === 0x9901 && len >= 7 && p + 4 + 7 <= extra.length) {
-      const q = p + 4;
-      if (extra[q + 2] !== 0x41 || extra[q + 3] !== 0x45) return null;   // 'AE'
-      return { version: extra[q] | (extra[q + 1] << 8), strength: extra[q + 4], method: extra[q + 5] | (extra[q + 6] << 8) };
-    }
-    p += 4 + len;
-  }
-  return null;
-}
+// 【削除 0.9962】aesInfoOf (拡張フィールドの並びから AES の印 0x9901・'AE' を探して読む) は rust/kernels の zip_toc.rs (aes_info) に移した
 const SALT = [0, 8, 12, 16], KEY = [0, 16, 24, 32];
 async function aesKeys(pw: Uint8Array, salt: Uint8Array, keyLen: number) {
   const subtle = globalThis.crypto?.subtle;
