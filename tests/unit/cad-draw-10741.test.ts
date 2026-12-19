@@ -12,6 +12,16 @@ const enc = (s: string) => { const u = new TextEncoder().encode(s); return u.buf
 
 /** 記録する canvas。lineDashOffset は本物と同じく有限の値だけ受け付ける */
 function recCanvas(log: string[]) {
+  // 【追加 0.10910】ハッチングの輪の道 (Path2D) も記録する (番号で、どの道を塗る・引く・切り抜くか分かる)
+  let pid = 0;
+  (globalThis as any).Path2D = class {
+    id = ++pid;
+    constructor() { log.push('P new ' + this.id); }
+    moveTo(x: number, y: number) { log.push('P' + this.id + ' M ' + x + ' ' + y); }
+    lineTo(x: number, y: number) { log.push('P' + this.id + ' L ' + x + ' ' + y); }
+    closePath() { log.push('P' + this.id + ' Z'); }
+    addPath(p: { id: number }) { log.push('P' + this.id + ' add ' + p.id); }
+  };
   const st: Record<string, unknown> = { lineDashOffset: 0, lineWidth: 1, strokeStyle: '#000', fillStyle: '#000', globalAlpha: 1, font: '10px sans-serif' };
   const ctx: any = new Proxy(st, {
     get: (t: any, k: string) => {
@@ -61,7 +71,7 @@ async function record(dxf: string, opt: { thumb?: boolean; enabled: boolean; vie
   if (opt.wipe) { r._seqOf = new WeakMap(); spy.mockClear(); log.push('--- no seq'); r.draw(); }
   for (const v of opt.views ?? []) { r.view.scale = v.scale; r.view.tx = v.tx; r.view.ty = v.ty; log.push('--- view'); r.draw(); }
   const names = spy.mock.calls.map(c => (c[0] as object).constructor.name);
-  return { log, js: spy.mock.calls.length, kinds: new Set(names), mtext: names.filter(n => n === 'CadMtext').length, dim: names.filter(n => n === 'CadDimension').length };
+  return { log, js: spy.mock.calls.length, kinds: new Set(names), mtext: names.filter(n => n === 'CadMtext').length, dim: names.filter(n => n === 'CadDimension').length, hatch: names.filter(n => n === 'CadHatch').length };
 }
 
 afterEach(() => { CadDrawKernel.enabled = true; });
@@ -82,9 +92,12 @@ describe('0.10741 図面を Rust の命令の束で描く', () => {
       // 【変更 0.10907】文字も (JS で描くのは字の幅を測る両端揃え・フィット・下線の文字だけ)
       // 【変更 0.10908】複数行の文字も (JS で描くのは積み上げと字間のある複数行の文字だけ)
       // 【変更 0.10909】寸法も (JS で描くのはブロックの無い寸法と、ブロックの中の無いブロックの印だけ)
-      for (const c of b.kinds) expect(['CadText', 'CadMtext', 'CadDimension', 'CadInsert']).toContain(c);
+      for (const c of b.kinds) expect(['CadText', 'CadMtext', 'CadDimension', 'CadInsert', 'CadHatch']).toContain(c);
       expect(a.dim).toBeGreaterThan(0);
       expect(b.dim).toBeLessThan(a.dim * 0.5);
+      // 【追加 0.10910】ハッチングも (JS で描くのは模様の線の組が 2 つ以上か破線のものだけ)
+      expect(a.hatch).toBeGreaterThan(0);
+      expect(b.hatch).toBeLessThan(a.hatch);
       expect(b.js).toBeLessThan(a.js * 0.15);
       expect(a.mtext).toBeGreaterThan(0);
       expect(b.mtext).toBeLessThan(a.mtext * 0.7);

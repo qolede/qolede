@@ -9,10 +9,11 @@
 //     ブロックの切り抜き (XCLIP) のある図形を含む仕分け先。これらは今までどおり _renderGen の JS で描く (次の段で移す)。
 import { openKernels } from '../../../common/kernels';
 import type { KernelsExports } from '../../../common/kernels';
-import { CadArc, CadCircle, CadDimension, CadEllipse, CadInsert, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadWipeout, CadXline, DocumentPostProcessor, SplineEvaluator } from '../../../cad-engine/index';
+import { CadArc, CadCircle, CadDimension, CadEllipse, CadHatch, CadInsert, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadWipeout, CadXline, DocumentPostProcessor, SplineEvaluator } from '../../../cad-engine/index';
 import type { CadEntity } from '../../../cad-engine/index';
 import { JwwColor } from '../../base/view-prefs';
 import { ttfFamily } from '../../../cad-engine/text-font';
+import { LoopPath } from '../../../common/loop-path';
 import type { MtLayout } from '../../../cad-engine/mtext-layout';
 
 // 図形の種類 (cad_draw.rs の K_… と同じ番号)
@@ -20,14 +21,17 @@ const K_JS = 0, K_LINE = 1, K_CIRCLE = 2, K_ARC = 3, K_POLY = 4, K_SOLID = 5, K_
   K_ELLIPSE = 7, K_SPLINE = 8, K_POINT = 9, K_XLINE = 10,   // 【追加 0.10906】
   K_TEXT = 11,   // 【追加 0.10907】
   K_MTEXT = 12,   // 【追加 0.10908】
-  K_GROUP = 13;   // 【追加 0.10909】寸法の頭 (線の太さ・線種・色だけ決める。描くのは後に続く *D ブロックの子)
+  K_GROUP = 13,
+  K_HATCH = 14;   // 【追加 0.10910】   // 【追加 0.10909】寸法の頭 (線の太さ・線種・色だけ決める。描くのは後に続く *D ブロックの子)
 // 命令 (cad_draw.rs の O_… と同じ番号)
 const O_LW = 1, O_COLOR = 2, O_DASH = 3, O_DOFF = 4, O_BEGIN = 5, O_MOVE = 6, O_LINE = 7, O_ARC = 8, O_CLOSE = 9, O_STROKE = 10, O_FILL = 11,
   O_WIPEFILL = 12, O_JS = 13, O_CIRCLE = 14, O_ELLIPSE = 15,
   // 【追加 0.10907】文字
   O_SAVE = 16, O_RESTORE = 17, O_FONT = 18, O_ALIGN = 19, O_BASE = 20, O_NODASH = 21, O_TRANSLATE = 22, O_ROTATE = 23, O_SCALE = 24, O_TRANSFORM = 25, O_TEXT = 26,
   // 【追加 0.10908】複数行の文字 (MTEXT)
-  O_MTBEGIN = 27, O_MTCOL = 28, O_RAWLW = 29, O_MTEND = 30;
+  O_MTBEGIN = 27, O_MTCOL = 28, O_RAWLW = 29, O_MTEND = 30,
+  // 【追加 0.10910】ハッチング: 輪の道 (LoopPath) を作り、塗る・線を引く・切り抜く
+  O_PBEGIN = 31, O_PMOVE = 32, O_PLINE = 33, O_PCLOSE = 34, O_PDONE = 35, O_PFILL = 36, O_PSTROKE = 37, O_PCLIP = 38, O_ALPHA = 39, O_PSEL = 40;
 const ALIGNS: CanvasTextAlign[] = ['left', 'center', 'right'];
 const BASES: CanvasTextBaseline[] = ['alphabetic', 'bottom', 'middle', 'top'];
 /** 1 回に命令にする図形の数 (この数ごとに描く時間の持ち時間を見る) */
@@ -107,6 +111,7 @@ function build(r: any, cache: Cache): CadDrawScene | null {
         else if (ent instanceof CadPoint) k = K_POINT;
         else if (ent instanceof CadXline) k = K_XLINE;
         else if (ent instanceof CadText && textByKernel(ent)) k = K_TEXT;   // 【追加 0.10907】
+        else if (ent instanceof CadHatch && hatchByKernel(ent)) k = K_HATCH;   // 【追加 0.10910】
         let lay: MtLayout | null = null;
         if (ent instanceof CadMtext) { lay = R.mtextLayout(ent, r._styleFamily(ent.style)) as MtLayout; if (mtextByKernel(lay)) k = K_MTEXT; }   // 【追加 0.10908】
         const b = tb;
@@ -178,6 +183,18 @@ function build(r: any, cache: Cache): CadDrawScene | null {
             texts.push(s);
           }
         } else if (k === K_GROUP) data.push(kids!.length);
+        else if (k === K_HATCH) {
+          // 塗りと模様に使う輪 (方式 75 で選ぶ) と輪郭の輪。線の位置を決める外接矩形・角度・間隔 (並べ方は cad_draw.rs の paint_hatch)
+          const e = ent as CadHatch, loops = e.boundaries().filter(l => l.length >= 3);
+          const fill = e.style ? R.hatchLoopsForStyle(e, loops) as typeof loops : loops;
+          const mode = e.opaque ? 0 : e.hType === CadHatch.HatchType.SOLID ? 1 : 2;
+          const bb = mode === 2 && loops.length ? e.bounds() : null;
+          const at = data.length;
+          data.push(0, mode, fill === loops ? 1 : 0, bb ? bb.minX : NaN, bb ? bb.minY : NaN, bb ? bb.maxX : NaN, bb ? bb.maxY : NaN, e.ang || 0, e.scl,
+            loops.length, fill === loops ? 0 : fill.length);
+          for (const l of fill === loops ? loops : [...fill, ...loops]) { data.push(l.length); for (const q of l) data.push(q.x, q.y); }
+          data[at] = data.length - at;
+        }
       }
     }
     layerEnd.push(ents.length);
@@ -285,6 +302,17 @@ function dimKids(r: any, ent: CadEntity): CadEntity[] | null {
   return out;
 }
 
+/**
+ * 【追加 0.10910】ハッチングを命令の束で描けるか。文字の枠を切り抜くもの・グラデーション・模様の線の組が 2 つ以上か破線のあるものは
+ * 今までどおり JS の _paintHatch で描く
+ */
+function hatchByKernel(e: CadHatch): boolean {
+  if (e.textBoxes && e.textBoxes.length) return false;
+  if (e.opaque) return !e.grad;
+  if (e.hType === CadHatch.HatchType.SOLID) return true;
+  return !(e.patLines && (e.patLines.length > 1 || e.patLines.some(l => l.dash.length > 0)));
+}
+
 /** 【追加 0.10908】複数行の文字を命令の束で描けるか。字を測って置く積み上げ (分数・公差) と字間のある字は今までどおり JS の _paintMtext */
 function mtextByKernel(lay: MtLayout): boolean {
   for (const p of lay.items) {
@@ -365,6 +393,8 @@ export function* drawGen(r: any, cache: Cache, compositionScale: number): Genera
 function replay(r: any, ctx: CanvasRenderingContext2D, o: Float64Array, sc: CadDrawScene, layers: any[], compositionScale: number, bg: string) {
   const n = o.length;
   let i = 0;
+  const paths: (LoopPath | null)[] = [null, null], done: (Path2D | null)[] = [null, null];
+  let cur: LoopPath | null = null;
   let mt: { base: string | CanvasGradient | CanvasPattern; alpha: number; color: any } | null = null;
   while (i < n) {
     switch (o[i]) {
@@ -421,6 +451,17 @@ function replay(r: any, ctx: CanvasRenderingContext2D, o: Float64Array, sc: CadD
       }
       case O_RAWLW: ctx.lineWidth = o[i + 1]; i += 2; break;   // save の中で使うので線の太さの控えは変えない
       case O_MTEND: ctx.fillStyle = mt!.base; ctx.strokeStyle = mt!.base; i += 1; break;
+      // 【追加 0.10910】ハッチングの輪 (_paintHatch と同じく LoopPath に足す)
+      case O_PBEGIN: cur = paths[o[i + 1]] = new LoopPath(); i += 2; break;
+      case O_PSEL: cur = paths[o[i + 1]]; i += 2; break;
+      case O_PMOVE: cur!.moveTo(o[i + 1], o[i + 2]); i += 3; break;
+      case O_PLINE: cur!.lineTo(o[i + 1], o[i + 2]); i += 3; break;
+      case O_PCLOSE: cur!.closePath(); i += 1; break;
+      case O_PDONE: { const s = o[i + 1]; done[s] = paths[s]!.done(); i += 2; break; }
+      case O_PFILL: ctx.fill(done[o[i + 1]]!, 'evenodd'); i += 2; break;
+      case O_PSTROKE: ctx.stroke(done[o[i + 1]]!); i += 2; break;
+      case O_PCLIP: ctx.clip(done[o[i + 1]]!, 'evenodd'); i += 2; break;
+      case O_ALPHA: ctx.globalAlpha = o[i + 1]; i += 2; break;
       case O_JS: {
         const ent = sc.ents[o[i + 1]], layer = layers[o[i + 2]];
         r._layerAlpha = layer.alpha;
