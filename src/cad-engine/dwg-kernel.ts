@@ -97,6 +97,18 @@ export class DwgKernel {
     this.args.set(a);
     return this.k.dwg_ent_handles(pos, end, ver, this.argP);
   }
+  /** 【追加 0.11819】図形の中の形 (ACIS、dwg_acis)。読み手の位置は読み終えた所へ動かす。kind は 0 空・1 SAT の文字 (隠しを戻したバイト)・2 SAB・
+   * 3 知らない版。止まれば投げる (合計の上限を越えたら RangeError) */
+  acis(r: BodyReader, start: number, ds: number, max: number): { kind: number; b: Uint8Array } {
+    if (r.data !== this.data) throw new Error('DwgKernel.acis: 読み手のデータが部品に置いた区画と違います');
+    const st = this.k.dwg_acis(r.position(), r.endBit, start, ds, max);
+    const R = this.R(), kind = R[8];
+    r.positionSet(R[1]);
+    const b = this.takeBytes();
+    if (st === 13) throw new RangeError('ACIS が大きすぎる');   // 0.11818 までの _inlineAcis と同じ文
+    if (st) throw DwgKernel.error(st);
+    return { kind, b };
+  }
   /** 【追加 0.11818】図形のハンドルの区画の続きから n 個のハンドルを読む (dwg_hseq)。読み手の位置は読み終えた所 (止まったときは止まった所) へ動かす。
    * F = 読めたハンドル (5 つの数ずつ、ref で開く)、got = 読めた数、st = 止まった状態、over = room の確かめで外れた (何も読まない) */
   hseq(r: BodyReader, n: number, room = false): { F: Float64Array; got: number; st: number; over: boolean } {
