@@ -6,7 +6,7 @@ import type { DimGeom, DimStyleVars } from './dim-build';
 import { hatchGradient, CadArc, CadBlock, CadCircle, CadColor, CadDimension, CadDocument, CadEllipse, CadHatch, CadHeader, CadInsert, CadLayer, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadViewport, CadWipeout, CadXline, decodeCadTextCodes, EntityProperties, PaperLayout, ParseProgress, ParseWarn, Point2D } from './model';
 import type { HatchPatLine, SxfRaster } from './model';   // 【追加 0.706】
 import { DocumentPostProcessor } from './post-process';
-import { CAD_EXPAND_DOC_ENTITIES, DWG_ITEM_COUNT, DXF_LTYPE_DASHES } from '../common/limits';   // 【追加 0.760】【変更 0.857】【変更 0.4161】DWG_ITEM_COUNT
+import { CAD_EXPAND_DOC_ENTITIES, DXF_LTYPE_DASHES } from '../common/limits';   // 【追加 0.760】【変更 0.857】【変更 0.10691】DWG_ITEM_COUNT は dxf_doc.rs の ITEM_COUNT
 import { sjisLooksJapanese } from '../common/text-encoding';   // 【追加 0.2501】宣言が Windows-1252 の Shift_JIS (P6)
 import { expandWidePolyline } from './wide-polyline';
 import type { WideVertex } from './wide-polyline';
@@ -953,25 +953,12 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
   // -------------------------------------------------------------------------------------------------
   /** 【追加 0.971】IMAGE・WIPEOUT の切り抜きの輪 (14・24、画素の座標。左上が 0,0 で下向き) を WCS の点にする (仕様書の IMAGE・WIPEOUT の 14)。
    * 2 点なら向かい合う角の長方形。無ければ画像の全体 */
-  static imageClipPath(codes: DxfCode[]) {
-    const P = (c: number) => new Point2D(this.getNum(codes, c, 0), this.getNum(codes, c + 10, 0));
-    const ins = P(10), u = P(11), v = P(12), size = P(13);
-    let pts: Point2D[] = [];
-    let x = NaN;
-    for (const gc of codes) {
-      if (gc.code === 14) x = parseFloat(gc.value);
-      else if (gc.code === 24 && Number.isFinite(x)) pts.push(new Point2D(x, parseFloat(gc.value)));
-    }
-    if (pts.length === 2) { const [a, b] = pts; pts = [a, new Point2D(b.x, a.y), b, new Point2D(a.x, b.y)]; }
-    if (pts.length < 3) pts = [new Point2D(-0.5, -0.5), new Point2D(size.x - 0.5, -0.5), new Point2D(size.x - 0.5, size.y - 0.5), new Point2D(-0.5, size.y - 0.5)];
-    // 画素の (0,0) の中心は挿入点から u/2・v/2 の所。y は下向きなので画像の高さから引く (ezdxf の boundary_path_wcs と同じ式)
-    const ox = ins.x + u.x * 0.5 - v.x * 0.5, oy = ins.y + u.y * 0.5 - v.y * 0.5, hgt = size.y;
-    return pts.map(q => new Point2D(ox + u.x * q.x + v.x * (hgt - q.y), oy + u.y * q.x + v.y * (hgt - q.y)));
-  }
-  /** 【追加 0.971】WIPEOUT。切り抜きの輪で背景の色の面を作る。枠は WIPEOUTVARIABLES の 70 に従う */
-  static wipeoutOf(codes: DxfCode[], p: EntityProperties) {
-    const pts = this.imageClipPath(codes);
-    if (pts.length < 3 || !pts.every(q => Number.isFinite(q.x) && Number.isFinite(q.y))) return null;
+  /** 【変更 0.10691】WIPEOUT。切り抜きの輪 (図面の座標にするのは部品の clip_path: [点の数 (使えなければ 0), (x, y)…]) で背景の色の面を作る。
+   *  枠は WIPEOUTVARIABLES の 70 に従う */
+  static wipeoutOf(g: Float64Array, p: EntityProperties) {
+    if (!g[0]) return null;
+    const pts: Point2D[] = [];
+    for (let k = 0, o = 1; k < g[0]; k++, o += 2) pts.push(new Point2D(g[o], g[o + 1]));
     return new CadWipeout(pts, this._wipeoutFrame !== false, p);
   }
   /** 【追加 0.971】MULTILEADER (仕様書の MLEADER の 4 つの表)。CONTEXT_DATA{ の中の文字 (290・304・12・41・13・43・171)、ブロック (296・341・15・16・46)、
@@ -1088,37 +1075,32 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
   }
   /** 【追加 0.4144】形 (SHAPE): 10・20 = 挿入点、40 = 大きさ、50 = 向き (度)。形のファイル (.shx) は図面の外なので四角の印だけ。
    * 【変更 0.4163】印に形の名前 (2) を添える (DXF のみ) */
-  static shapeOf(codes: DxfCode[], P: (c: number) => Point2D, p: EntityProperties): CadEntity[] | null {
-    const out = buildShapeMark(P(10), this.getNum(codes, 40, 1), this.getNum(codes, 50, 0), p);
+  /** 【変更 0.10691】値は部品 (dxf_doc.rs): [10, 20, 40, 50, 2 の位置, 41 (0 は 1)] */
+  static shapeOf(g: Float64Array, nm: string, p: EntityProperties): CadEntity[] | null {
+    const at = () => new Point2D(g[0], g[1]), h = g[2];   // 点は使う所ごとに別の物 (裏返しで動かす)
+    const out = buildShapeMark(at(), h, g[3], p);
     if (out) {
       ParseWarn.shapes++;
       // 【追加 0.4163】印に形の名前 (2) を添える。高さは大きさ (40) の半分、幅の倍率は 41
-      const nm = this.getStr(codes, 2, ""), h = this.getNum(codes, 40, 1);
-      if (nm && h > 0) out.push(new CadText(P(10), h * 0.5, nm, this.getNum(codes, 50, 0), this.getNum(codes, 41, 1) || 1, "", 0, 0, P(10), p));
+      if (nm && h > 0) out.push(new CadText(at(), h * 0.5, nm, g[3], g[5], "", 0, 0, at(), p));
     }
     return out;
   }
   /** 【追加 0.4163】位置の印 (AcDbGeoPositionMarker): 10 位置・40 半径・1 メモ。印は半径の円、文字は埋め込みの MTEXT (101 の後) を描く */
-  static geoMarkerOf(codes: DxfCode[], P: (c: number) => Point2D, p: EntityProperties): CadEntity[] | null {
+  static geoMarkerOf(codes: DxfCode[], g: Float64Array, p: EntityProperties): CadEntity[] | null {
     const out: CadEntity[] = [];
-    const r = this.getNum(codes, 40, 0);
-    if (r > 0) out.push(new CadCircle(P(10), r, p));
+    if (g[2] > 0) out.push(new CadCircle(new Point2D(g[0], g[1]), g[2], p));   // 【変更 0.10691】10・20・40 は部品
     const mt = this.embeddedMtextOf(codes);
     if (mt) out.push(...(Array.isArray(mt) ? mt : [mt]));
     return out.length ? out : null;
   }
   /** 【追加 0.4163】断面の図形 (SECTION、AcDbSection)。92 の数の 11 (断面の線の頂点) を線で、93 の数の 12 (奥の線) があればそれと両端を
    *  つないだ線で描く (DXF Reference の SECTION。点は WCS) */
-  static sectionOf(codes: DxfCode[], p: EntityProperties): CadEntity | CadEntity[] | null {
-    const a: Point2D[] = [], b: Point2D[] = [];
-    let x = NaN;
-    for (const gc of codes) {
-      if (gc.code === 11 || gc.code === 12) x = parseFloat(gc.value);
-      else if (gc.code === 21 && a.length < DWG_ITEM_COUNT) a.push(new Point2D(x, parseFloat(gc.value)));
-      else if (gc.code === 22 && b.length < DWG_ITEM_COUNT) b.push(new Point2D(x, parseFloat(gc.value)));
-    }
-    const ok = (l: Point2D[]) => l.filter(q => Number.isFinite(q.x) && Number.isFinite(q.y));
-    const A = ok(a), B = ok(b), V = CadPolyline.Vertex, out: CadEntity[] = [];
+  static sectionOf(g: Float64Array, p: EntityProperties): CadEntity | CadEntity[] | null {
+    // 【変更 0.10691】点の読み (数でない点を除く) は部品 (dxf_doc.rs の section): [A の数, (x, y)…, B の数, (x, y)…]
+    let o = 0;
+    const pts = () => { const n = g[o++], a: Point2D[] = []; for (let k = 0; k < n; k++, o += 2) a.push(new Point2D(g[o], g[o + 1])); return a; };
+    const A = pts(), B = pts(), V = CadPolyline.Vertex, out: CadEntity[] = [];
     if (A.length >= 2) out.push(new CadPolyline(A.map(q => new V(q, 0)), false, p));
     if (A.length >= 2 && B.length >= 2) {
       out.push(new CadPolyline(B.map(q => new V(q, 0)), false, p));
@@ -1128,16 +1110,13 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
   }
   /** 【追加 0.971】下敷き (PDF・DWF・DGN)。中身は別のファイルなので、切り抜きの輪 (11・21、OCS。2 点なら長方形) を
    * 挿入点 (10)・尺度 (41・42)・角度 (50) で置いて枠にし、ファイル名を添える。輪が無ければファイル名だけ */
-  static underlayOf(type: string, codes: DxfCode[], p: EntityProperties) {
+  static underlayOf(type: string, g: Float64Array, h340: string, p: EntityProperties) {
+    // 【変更 0.10691】値は部品 (dxf_doc.rs): [10, 20, 41, 42, 50, 340 の位置, 輪の点の数, (x, y)…]
     const pts: Point2D[] = [];
-    let x = NaN;
-    for (const gc of codes) {
-      if (gc.code === 11) x = parseFloat(gc.value);
-      else if (gc.code === 21 && Number.isFinite(x)) pts.push(new Point2D(x, parseFloat(gc.value)));
-    }
-    const file = (this._underlayFiles?.get(this.getStr(codes, 340, "").toUpperCase())) || '';
+    for (let k = 0, o = 7; k < g[6]; k++, o += 2) pts.push(new Point2D(g[o], g[o + 1]));
+    const file = (this._underlayFiles?.get(h340.toUpperCase())) || '';
     // 【変更 0.1225】DWG と分け合う buildUnderlay に移した
-    return buildUnderlay(type, new Point2D(this.getNum(codes, 10, 0), this.getNum(codes, 20, 0)), this.getNum(codes, 41, 1), this.getNum(codes, 42, 1), this.getNum(codes, 50, 0), pts, file, p);
+    return buildUnderlay(type, new Point2D(g[0], g[1]), g[2], g[3], g[4], pts, file, p);
   }
   // -------------------------------------------------------------------------------------------------
   static handleEntity(type: string, codes: DxfCode[]): CadEntity | CadEntity[] | null {
@@ -1263,6 +1242,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     // 【変更 0.10682】LINE・CIRCLE・ARC・POINT・SOLID・TRACE・3DFACE・XLINE・RAY・ELLIPSE・INSERT の値は部品 (dxf_doc.rs の put_geom) が読む
     const g = geomRec.get(codes) || new Float64Array(16);
     const G = (k: number) => new Point2D(g[k], g[k + 1]);
+    const S = (k: number) => k >= 0 ? codes[k].value.trim() : "";   // 【追加 0.10691】部品が返した組の位置の文字 (getStr と同じく前後を詰める)
     if (type === "SOLID" || type === "TRACE") return new CadSolid(G(0), G(2), G(4), G(6), p);
     if (type === "3DFACE") return DwgHelpers.faceEdges([G(0), G(2), G(4), G(6)].map(q => [q.x, q.y, 0]), g[8], p);
     // 【変更 0.971】属性の表示は $ATTMODE にも従う (仕様書のヘッダー変数 ATTMODE: 0 = None・1 = Normal・2 = All)。0.970 までは 70 の 1 (隠す) だけを見た
@@ -1275,8 +1255,8 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     }
     // 【追加 0.971】表 (ACAD_TABLE) は無名のブロック (*T…) を挿入点に置いたもの (仕様書の TABLE: AcDbBlockReference の 2 と 10)。0.970 までは描かなかった
     if (type === "ACAD_TABLE") {
-      const bn = this.getStr(codes, 2, "");
-      return bn ? new CadInsert(bn, P(10), 1, 1, 0, p) : null;
+      const bn = S(g[2]);   // 【変更 0.10691】値は部品
+      return bn ? new CadInsert(bn, G(0), 1, 1, 0, p) : null;
     }
     if (type === "INSERT" && g[0] === 1) return this.insertArrayOf(codes, p);
     if (type === "LEADER") return this.leaderOf(codes, p);
@@ -1298,7 +1278,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
       geomRec.set(head, geomRec.get(codes)!);
       return this.handleEntity0("SPLINE", head);
     }
-    if (type === "WIPEOUT") return this.wipeoutOf(codes, p);
+    if (type === "WIPEOUT") return this.wipeoutOf(g, p);
     if (type === "TOLERANCE") {
       const dv = this.dimVarsOf(codes, 3);
       const xd = P(11);
@@ -1306,8 +1286,8 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     }
     if (type === "MULTILEADER" || type === "MLEADER") return this.mleaderOf(codes, p);
     if (type === "MESH") return this.meshOf(codes, p);
-    if (type === "OLE2FRAME") return buildOleFrame(P(10), P(11), this.getStr(codes, 3, ""), p);   // 10 = 左上、11 = 右下 (WCS)。【変更 0.1214】DWG と共通
-    if (type === "PDFUNDERLAY" || type === "DWFUNDERLAY" || type === "DGNUNDERLAY") return this.underlayOf(type, codes, p);
+    if (type === "OLE2FRAME") return buildOleFrame(G(0), G(2), S(g[4]), p);   // 10 = 左上、11 = 右下 (WCS)。【変更 0.1214】DWG と共通
+    if (type === "PDFUNDERLAY" || type === "DWFUNDERLAY" || type === "DGNUNDERLAY") return this.underlayOf(type, g, S(g[5]), p);
     if (type === "ARCALIGNEDTEXT") {
       // 【追加 0.1224】円弧に沿う文字 (Express Tools の ARCTEXT)。0.1223 までは何も出なかった。
       // 10・20 = 円の中心、40 = 半径、50・51 = 始めと終わりの角度 (度)、42 = 文字の高さ、41 = 幅の倍率、43 = 字間、44 = 円弧からの離れ、
@@ -1323,9 +1303,9 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
       return t.length ? t : null;
     }
     // ---- 【追加 0.4163】0.4162 まで描かなかった図形 ----
-    if (type === "SHAPE") return this.shapeOf(codes, P, p);   // 【追加 0.4144】形の印 (【変更 0.4163】名前を添える)
-    if (type === "SECTION") return this.sectionOf(codes, p);
-    if (type === "GEOPOSITIONMARKER") return this.geoMarkerOf(codes, P, p);
+    if (type === "SHAPE") return this.shapeOf(g, S(g[4]), p);   // 【追加 0.4144】形の印 (【変更 0.4163】名前を添える)
+    if (type === "SECTION") return this.sectionOf(g, p);
+    if (type === "GEOPOSITIONMARKER") return this.geoMarkerOf(codes, g, p);
     if (type === "LINE") return new CadLine(G(0), G(2), p);
     if (type === "CIRCLE") return new CadCircle(G(0), g[2], p);
     if (type === "ARC") return new CadArc(G(0), g[2], g[3], g[4], p);
@@ -1414,25 +1394,22 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
   }
   /** 【変更 0.1672】多重線 (MLINE)。0.1671 までは handleEntity0 の中にあった (中身は同じ) */
   static mlineOf(codes: DxfCode[], p: EntityProperties): CadEntity | CadEntity[] | null {
-    // 【修正 0.760】要素数 (73) は 0〜64 に切る (DWG 側と同じ)。20 億と書いた MLINE で空の配列を 20 億個作ろうとした
-    // 【変更 0.4161】頂点ごとに 11 位置・12 線の向き・13 留め継ぎの向き、要素ごとに 74 の数の 41・75 の数の 42 を読み、
-    // 多重線スタイル (340 のハンドル、無ければ 2 の名前) どおりに組み立てる (mline.ts)。0.4160 までは 41 の 1 つ目だけを読み、図形の色の実線にした
-    const nl = Math.max(0, Math.min(64, Math.floor(this.getNum(codes, 73, 0) || 0)));
+    // 【修正 0.760】要素数 (73) は 0〜64 に切る (DWG 側と同じ)。【変更 0.4161】頂点ごとに 11 位置・12 線の向き・13 留め継ぎの向き、要素ごとに
+    // 74 の数の 41・75 の数の 42 を読み、多重線スタイル (340 のハンドル、無ければ 2 の名前) どおりに組み立てる (mline.ts)。
+    // 【変更 0.10691】読みは部品 (dxf_doc.rs の mline): [要素の数, 71, 340 の位置, 2 の位置, 頂点の数, (x, y, 向き, 留め継ぎ, 要素の数, (値の数, 値…)…)…]
+    const g = geomRec.get(codes)!;
+    const S = (k: number) => k >= 0 ? codes[k].value.trim() : "";
     const verts: MlineVertex[] = [];
-    let cur: MlineVertex | null = null, x = 0, el = -1, left = 0, mode = 0;
-    for (const gc of codes) {
-      const c = gc.code;
-      if (c === 11 || c === 12 || c === 13) x = parseFloat(gc.value);
-      else if (c === 21) { cur = { pos: new Point2D(x, parseFloat(gc.value)), dir: new Point2D(1, 0), miter: new Point2D(0, 1), params: [] }; verts.push(cur); el = -1; left = 0; mode = 0; if (verts.length > DWG_ITEM_COUNT) break; }
-      else if (c === 22 && cur) cur.dir = new Point2D(x, parseFloat(gc.value));
-      else if (c === 23 && cur) cur.miter = new Point2D(x, parseFloat(gc.value));
-      else if (c === 74 && cur) { el++; left = Math.max(0, Math.min(1024, parseInt(gc.value) || 0)); mode = 41; if (el < nl) cur.params[el] = []; }
-      else if (c === 41 && cur && mode === 41 && left > 0) { left--; if (el >= 0 && el < nl) cur.params[el].push(parseFloat(gc.value)); }
-      else if (c === 75) mode = 0;
+    let o = 5;
+    for (let n = g[4]; n > 0; n--) {
+      const v: MlineVertex = { pos: new Point2D(g[o], g[o + 1]), dir: new Point2D(g[o + 2], g[o + 3]), miter: new Point2D(g[o + 4], g[o + 5]), params: [] };
+      o += 6;
+      for (let e = g[o++], k = 0; k < e; k++) { const m = g[o++]; v.params.push(Array.from(g.subarray(o, o + m))); o += m; }
+      verts.push(v);
     }
-    const sh = this.getStr(codes, 340, '').toUpperCase(), sn = this.getStr(codes, 2, '').toUpperCase();
+    const sh = S(g[2]).toUpperCase(), sn = S(g[3]).toUpperCase();
     const st = (sh && this._mlineStyles?.get('#' + sh)) || (sn && this._mlineStyles?.get(sn)) || null;
-    const out = buildMline(verts, nl, this.getNum(codes, 71, 0), st, p);
+    const out = buildMline(verts, g[0], g[1], st, p);
     return out.length ? out : null;
   }
   /** 【追加 0.4161】多重線スタイル (MLINESTYLE)。ハンドルは '#' を付けて、名前は大文字で引く。
@@ -1450,26 +1427,23 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
   }
   // 画像 (IMAGE) を、四隅の座標と画像の定義のファイル名・切り抜きの輪を持つラスタの枠にする
   static imageOf(codes: DxfCode[], p: EntityProperties): CadEntity | CadEntity[] | null {
-    const P = (c: number) => new Point2D(this.getNum(codes, c, 0), this.getNum(codes, c + 10, 0));
-    const ins = P(10), u = P(11), v = P(12), size = P(13);
-    const name = (this._imageDefs?.get(this.getStr(codes, 340, "").toUpperCase())) || "";
-    const fl = this.getNum(codes, 70, 1);
+    // 【変更 0.10691】値は部品 (dxf_doc.rs): [10, 20, 11, 21, 12, 22, 13, 23, 340 の位置, 70, 切り抜く, (14・24 の数, 点…, 図面の座標の輪の数, 点…)]
+    const g = geomRec.get(codes)!;
+    const name = (this._imageDefs?.get((g[8] >= 0 ? codes[g[8]].value.trim() : "").toUpperCase())) || "";
+    const fl = g[9];
     // 【追加 0.971】切り抜いた画像 (70 の 4 と 280 = 1) の切り抜きの輪 (仕様書の IMAGE の 14・71・91)
-    const clipped = (fl & 4) && this.getNum(codes, 280, 0) === 1 && codes.some(gc => gc.code === 14);
-    let clipPx: number[][] | null = null;
+    const clipped = g[10] === 1;
+    let clipPx: number[][] | null = null, clip: Point2D[] = [];
     if (clipped) {
+      let o = 11;
       clipPx = [];
-      let x = NaN;
-      for (const gc of codes) {
-        if (gc.code === 14) x = parseFloat(gc.value);
-        else if (gc.code === 24 && Number.isFinite(x)) clipPx.push([x, parseFloat(gc.value)]);
-      }
+      for (let n = g[o++]; n > 0; n--, o += 2) clipPx.push([g[o], g[o + 1]]);
+      for (let n = g[o++]; n > 0; n--, o += 2) clip.push(new Point2D(g[o], g[o + 1]));
     }
     // 【変更 0.4162】画像の本体を図面と同じフォルダー・ZIP から探して描く (DwgHelpers.imageEntities)。70 の 1 が無ければ画像を隠す (枠だけ)
-    const out = DwgHelpers.imageEntities([ins.x, ins.y], [u.x, u.y], [v.x, v.y], [size.x, size.y], name, clipPx, (fl & 1) !== 0, p, this._rasters || null);
+    const out = DwgHelpers.imageEntities([g[0], g[1]], [g[2], g[3]], [g[4], g[5]], [g[6], g[7]], name, clipPx, (fl & 1) !== 0, p, this._rasters || null);
     // 四角でない切り抜きは、今までどおり枠を切り抜きの輪にする (0.970 までは画像の全体の枠だった)
     if (clipped && out[0] instanceof CadPolyline && out[0].properties().rasterIdx === undefined) {
-      const clip = this.imageClipPath(codes);
       if (clip.length >= 3) out[0] = new CadPolyline(clip.map(q => new CadPolyline.Vertex(q, 0)), true, p);
     }
     return out;
