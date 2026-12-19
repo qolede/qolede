@@ -97,6 +97,15 @@ export class DwgKernel {
     this.args.set(a);
     return this.k.dwg_ent_handles(pos, end, ver, this.argP);
   }
+  /** 【追加 0.10891】表のオブジェクトの共通の見出し (dwg_obj_tbl_head)。読み手の位置は読み終えた所へ動かす (止まったときも)。
+   * 止まっても結果 (読めた所まで、ds は REC[2]) を返し、状態は st で (投げるのは呼ぶ側) */
+  tblHead(r: BodyReader, ver: number, flags: number): { R: Float64Array; st: number } {
+    if (r.data !== this.data) throw new Error('DwgKernel.tblHead: 読み手のデータが部品に置いた区画と違います');
+    const st = this.k.dwg_obj_tbl_head(r.position(), r.endBit, ver, flags);
+    const R = this.R();
+    r.positionSet(R[1]);
+    return { R, st };
+  }
   /** 【追加 0.9871】図形ごとの本体 (dwg_ent_body)。読み手の位置は読み終えた所へ動かす (止まったときも)。止まれば FormatError */
   body(kind: number, r: BodyReader, ver: number): Float64Array {
     if (r.data !== this.data) throw new Error('DwgKernel.body: 読み手のデータが部品に置いた区画と違います');

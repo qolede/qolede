@@ -220,23 +220,13 @@ export class BaseDwgParser {
   }
   // 【追加 0.580】表のオブジェクトの共通の見出し (0.579 までは同じ処理が 6 か所にあった)。
   // R13・R14 は自己ハンドルの後に大きさ (RL) があり、R2004 より前は外部辞書の有無のビットが無い (いつも持つ)
+  // 【変更 0.10891】読みは rust/kernels の dwg_obj.rs (dwg_obj_tbl_head)。読み手の位置は読み終えた所へ動かす (止まったときも)
   _objHead(info: DwgObjInfo) {
     const r = info.reader;
-    if (!info.dsAlreadyConsumed && this.ver >= 15) info.ds = r.readRL();
-    if (!info.selfHandleAndEedConsumed) {
-      r.readHandle();
-      let eed = r.readBS();
-      while (eed > 0) {
-        r.readHandle();
-        r.skip(eed * 8);
-        eed = r.readBS();
-      }
-    }
-    if (this.ver <= 14) info.ds = r.readRL();
-    const numReactors = r.readBL();
-    const xDicMissing = this.ver >= 18 ? r.readBit() : false;
-    if (this.ver >= 27) r.readBit();   // has_ds_data
-    return { numReactors, xDicMissing };
+    const { R, st } = this._kernOf(r).tblHead(r, this.ver, (info.dsAlreadyConsumed ? 1 : 0) | (info.selfHandleAndEedConsumed ? 2 : 0));
+    if (!Number.isNaN(R[2])) info.ds = R[2];   // 止まったときも、読めた大きさは控える (0.10821 までと同じ)
+    if (st) throw DwgKernel.error(st);
+    return { numReactors: R[3], xDicMissing: R[4] !== 0 };
   }
   // -------------------------------------------------------------------------------------------------
   /** 【追加 0.1223】色見本の色 (DBCOLOR、LibreDWG の dwg.spec の DBCOLOR = CMC 1 つ) の RGB。CMC は R2004 から BS 索引・BL RGB の順。
