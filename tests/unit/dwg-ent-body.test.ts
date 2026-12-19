@@ -47,6 +47,8 @@ const KINDS: [number, string][] = [
   [40, '_entXline'],   // 【追加 0.10641】RAY
   [41, '_entXline'],   // 【追加 0.10641】XLINE
   [46, '_entTolerance'],   // 【追加 0.10641】
+  [36, '_entSpline'],   // 【追加 0.10642】
+  [1012, '_entSpline'],   // 【追加 0.10642】HELIX
 ];
 
 function rng(seed: number) { let s = seed >>> 0 || 1; return () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s; }; }
@@ -172,6 +174,54 @@ describe.skipIf(!has)('MTEXT の後ろの欄 (0.10601)', () => {
         }
       }
       if (ver >= 32) expect(full).toBeGreaterThan(0);   // 段組みまで読めた場合を通した
+    });
+  }
+});
+
+// 【追加 0.10642】SPLINE の制御点・重み (場合 1) と通過点・接線 (場合 2) も、乱数ではまず件数が合わないので、並びどおりに書いて
+// 終わりを 1 ビットずつ縮めながら比べる。R2013 からは旗と媒介変数の取り方で場合が決まる
+function splineBits(v: number, sc: number, flags: number, kp: number) {
+  const w = new W();
+  w.bl(sc);
+  if (v >= 27) w.bl(flags).bl(kp);
+  w.bl(3);
+  const two = v >= 27 ? (flags & 1 ? true : kp === 15 ? false : sc === 2) : sc === 2;
+  if (two) {
+    w.bd(1e-10).p3(1, 0.5, 0).p3(0, 1, 0.25).bl(4);
+    for (const [x, y, z] of [[0, 0, 0], [3, 1, 0.5], [6, -1, 1], [9, 0, 0]]) w.p3(x, y, z);
+  } else {
+    w.b(1).b(0).b(1).bd(1e-10).bd(1e-10).bl(8).bl(4).b(1);
+    for (const k of [0, 0, 0, 0, 1, 1, 1, 1]) w.bd(k);
+    for (const [x, y, z, wt] of [[0, 0, 0, 1], [1, 2, 0, 0.7071], [3, 2, 0, 0.7071], [4, 0, 0, 1]]) w.p3(x, y, z).bd(wt);
+  }
+  const u = new Uint8Array(Math.ceil(w.bits.length / 8) + 16);
+  w.bits.forEach((x, i) => { if (x) u[i >> 3] |= 0x80 >> (i & 7); });
+  return { u, n: w.bits.length };
+}
+describe.skipIf(!has)('SPLINE の場合 1・2 (0.10642)', () => {
+  for (const ver of [14, 15, 24, 27, 32]) {
+    test('版 ' + ver, async () => {
+      const M = { ...(await import('./ref/dwg-ts/dwg-2000')), ...(await import('./ref/dwg-ts/dwg-2004')), ...(await import('./ref/dwg-ts/dwg-2007')), ...(await import('./ref/dwg-ts/dwg-2010')) };
+      const { DwgBitReader: RefReader } = await import('./ref/dwg-ts/dwg-bits');
+      const Ref = pick(M, ver), Now = pick({ Dwg2000Parser, Dwg2004Parser, Dwg2007Parser, Dwg2010Parser }, ver);
+      let full = 0;
+      for (const [sc, fl, kp] of [[1, 0, 0], [2, 0, 0], [2, 5, 1], [1, 0, 15], [2, 4, 2]]) {
+        const { u, n } = splineBits(ver, sc, fl, kp);
+        const one = (P: any, Rd: any, end: number) => {
+          const p = make(P, ver, u);
+          const r = new Rd(u, 0, end);
+          r.preR2000 = ver <= 14;
+          let ent: unknown;
+          try { ent = p._entSpline({ r, type: 36, info: {} }); } catch (e) { ent = 'E:' + (e as Error).name + ':' + (e as Error).message; }
+          return show([ent, r.position()]);
+        };
+        for (let end = 0; end <= n + 8; end++) {
+          const a = one(Ref, RefReader, end), b = one(Now, DwgBitReader, end);
+          expect(b, '場合 ' + sc + ' 旗 ' + fl + ' 終わり ' + end).toBe(a);
+          if (end >= n && !a.startsWith('"E:')) full++;
+        }
+      }
+      expect(full).toBeGreaterThan(0);
     });
   }
 });

@@ -2032,73 +2032,38 @@ export class BaseDwgParser {
     const [eSa, eEa] = DwgHelpers.ellipseParams(R[10], R[11], Math.abs(R[6]) < 1e-6 && Math.abs(R[7]) < 1e-6 ? R[8] : 1);   // 【変更 0.953】G-9
     return new CadEllipse(new Point2D(R[2], R[3]), new Point2D(R[4], R[5]), R[9], eSa, eEa, entityP0());
   }
+  // 【変更 0.10642】SPLINE の読みは dwg_ent.rs (通過点・ノット・制御点・重みは f64 の置き場)。ここは読んだ数から曲線を作るだけ
   _entSpline(o: DwgEntityHead): DwgEntityBody {   // CadSpline (20.4.37 SPLINE)。【追加 0.1214】つる巻き (HELIX) も前半は SPLINE と同じ並び (LibreDWG の dwg2.spec)。軸などの後半は使わない (DXF も同じ)
-    const r = o.r, v = this.ver, P0 = entityP0;
-    let ent = null;
-    let scenario = r.readBL();
-    let fitClosed = false;   // 【追加 0.970】
-    // 【バグ修正 0.580】R2013 以降はフラグとパラメータ化の BL が 2 つ増え、種類もこの 2 つで決まる
-    let kp = 0;   // 【追加 0.8206】媒介変数の取り方 (0 弦の長さ・1 平方根・2 等間隔・15 自分で決めた)
-    if (v >= 27) {
-      const fl = r.readBL();
-      kp = r.readBL();
-      if (fl & 1) scenario = 2;
-      if (kp === 15) scenario = 1;
-      fitClosed = (fl & 4) !== 0;   // 【追加 0.970】閉じた曲線 (仕様書 20.4.40 の Spline flags 1 の 4)。通過点だけの閉じた曲線を閉じて作る
-    }
-    const degree = r.readBL();
-    const knots = [],
-      controlPoints = [],
-      fitPoints = [];
+    const K = this._kernOf(o.r), R = K.body(36, o.r, this.ver), P0 = entityP0;
+    const scenario = R[2], fitClosed = R[3] !== 0, kp = R[4], degree = R[5], flags = R[6];
+    const numFit = R[13], numKnots = R[14], numCtrl = R[15], weightPresent = R[16] !== 0;
+    const F = kernelsF64(K.k);
+    const knots: number[] = [], controlPoints: Point2D[] = [], fitPoints: Point2D[] = [];
     const weights: number[] = [];   // 【追加 0.857】
-    let flags = 0;
-    let tan0: Point2D | null = null, tan1: Point2D | null = null, tz = [0, 0];
     const fitZ: number[] = [];
+    let tan0: Point2D | null = null, tan1: Point2D | null = null, tz = [0, 0];
     if (scenario === 2) {
-      r.readBD(); // フィットの許容差
-      const bt = r.read3BD(), et = r.read3BD();   // 【変更 0.968】両端の接線 (通過点を通る曲線を作るのに使う。C-1)
-      tan0 = new Point2D(bt[0], bt[1]); tan1 = new Point2D(et[0], et[1]);
-      tz = [bt[2], et[2]];
-      const numFitPts = r.readBL();
-      if (!(numFitPts <= DWG_POLY_POINTS)) throw new RangeError('SPLINE の件数が大きすぎます');   // 【追加 0.857】上の LWPOLYLINE と同じ
-      for (let i = 0; i < numFitPts; i++) {
-        const fx = r.readBD(),
-          fy = r.readBD();
-        fitZ.push(r.readBD());   // 【変更 0.8206】高さも弦の長さに使う
-        fitPoints.push(new Point2D(fx, fy));
+      tan0 = new Point2D(R[7], R[8]); tan1 = new Point2D(R[10], R[11]); tz = [R[9], R[12]];   // 【変更 0.968】両端の接線 (C-1)
+      for (let i = 0; i < numFit; i++) {
+        fitPoints.push(new Point2D(F[3 * i], F[3 * i + 1]));
+        fitZ.push(F[3 * i + 2]);   // 【変更 0.8206】高さも弦の長さに使う
       }
-    } else { // 場合 1 (scenario 1)
-      const rational = r.readBit(),
-        closed = r.readBit(),
-        periodic = r.readBit();
-      r.readBD(); // ノットの許容差
-      r.readBD(); // 制御点の許容差
-      const numKnots = r.readBL(),
-        numCtrlPts = r.readBL(),
-        weightPresent = r.readBit();
-      if (!(numKnots <= DWG_POLY_POINTS && numCtrlPts <= DWG_POLY_POINTS)) throw new RangeError('SPLINE の件数が大きすぎます');   // 【追加 0.857】
-      if (closed) flags |= 1;
-      if (periodic) flags |= 2;
-      if (rational) flags |= 4;
-      for (let i = 0; i < numKnots; i++) knots.push(r.readBD());
-      for (let i = 0; i < numCtrlPts; i++) {
-        const px = r.readBD(),
-          py = r.readBD();
-        r.readBD(); // pz
-        controlPoints.push(new Point2D(px, py));
-        // 【バグ修正 0.580】重みは制御点ごとに続けて入る (0.579 は全部の制御点の後ろとして読み、有理スプラインの点が壊れた)
-        if (weightPresent) weights.push(r.readBD());
+    } else {
+      for (let i = 0; i < numKnots; i++) knots.push(F[i]);
+      const step = weightPresent ? 3 : 2;
+      for (let i = 0, at = numKnots; i < numCtrl; i++, at += step) {
+        controlPoints.push(new Point2D(F[at], F[at + 1]));
+        if (weightPresent) weights.push(F[at + 2]);   // 【バグ修正 0.580】重みは制御点ごとに続けて入る
       }
     }
     // 【追加 0.968】通過点だけのスプライン (AutoCAD の「通過点」で描いたもの) は、通過点を通る 3 次の曲線の制御点を作る。
     // 0.967 までは通過点を直線でつないだ (0.967 のレビューの C-1)
     const fit = scenario === 2 && controlPoints.length === 0 && fitPoints.length >= 2 ? SplineEvaluator.fromFitPoints(fitPoints, tan0, tan1, fitClosed, { z: fitZ, t0z: tz[0], t1z: tz[1], param: kp }) : null;
     const sp = fit ? new CadSpline(3, flags, fit.knots, fit.ctrl, fitPoints, P0()) : new CadSpline(degree, flags, knots, controlPoints, fitPoints, P0());
-    ent = sp;
     // 【追加 0.857】有理スプラインの重みを持つ (DXF の 0.706 と同じ条件)。0.802 までは読み捨てたので、同じ図面でも DWG では
     // 重みが 1 でない区間 (円弧・楕円を表す曲線など) の形が DXF と違った (0.802 のレビューの C7)
     if (weights.length === controlPoints.length && weights.every(w => w > 0 && Number.isFinite(w)) && weights.some(w => w !== 1)) sp.weights = weights;
-    return ent;
+    return sp;
   }
   _entDimension(o: DwgEntityHead): DwgEntityBody {   // CadDimension各種(ORDINATE/LINEAR/ALIGNED/ANG3PT/ANG2LN/RADIUS/DIAMETER)・【追加 0.973】ARC_DIMENSION
     const r = o.r, type = o.type, v = this.ver, T = () => this._entT(o), P0 = entityP0;
