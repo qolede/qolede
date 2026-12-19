@@ -1,7 +1,6 @@
 // 【追加 0.973】DWG の注記の図形の読み取り (仕様書 20.4.48 MLEADER・20.4.86・20.4.4 の埋め込みの MTEXT・20.4.68 DIMSTYLE・2.11 CMC)
 import { describe, expect, test } from 'vitest';
 import { DwgBitReader } from '../../src/cad-engine/dwg-bits';
-import { readDwgCmc } from '../../src/cad-engine/dwg-annot';
 import type { DwgMLeader } from '../../src/cad-engine/dwg-annot';
 import { Dwg2000Parser } from '../../src/cad-engine/dwg-2000';
 import { Dwg2007Parser } from '../../src/cad-engine/dwg-2007';
@@ -30,20 +29,7 @@ class W {
   T() { let i = 0; const s = this.strs; return () => s[i++] ?? ''; }
 }
 
-describe('CMC (仕様書 2.11)', () => {
-  test('R2004 からは 番号・値・種類 (1 色の名前・2 色見本の名前が続く)。実 RGB (0xC2) は RGB', () => {
-    const w = new W().bs(0).bl(0xC2102030 | 0).rc(3).t('名前').t('見本').bd(9.5);
-    const r = w.reader(), T = w.T();
-    expect(readDwgCmc(r, T, 24)).toEqual({ index: 0, rgb: 0x102030, raw: 0xC2102030 });
-    expect(r.readBD()).toBe(9.5);
-  });
-  test('番号の色 (0xC3) は下の 1 バイトが番号。R2000 までは BS だけ', () => {
-    const w = new W().bs(0).bl(0xC3000005 | 0).rc(0).bs(3);
-    const r = w.reader(), T = w.T();
-    expect(readDwgCmc(r, T, 18)).toEqual({ index: 5, rgb: null, raw: 0xC3000005 });
-    expect(readDwgCmc(r, T, 15)).toEqual({ index: 3, rgb: null });
-  });
-});
+// 【変更 0.10896】CMC の読み (readDwgCmc) は rust/kernels に移した。値は表のオブジェクトの比べ合わせ (dwg-ent-body.test.ts の多重線スタイル) で確かめる
 
 // 【変更 0.10821】埋め込みの複数行の文字の読みは rust/kernels の dwg_ent.rs (readDwgEmbeddedMtext は消した)。地理位置の印の読み手を通す
 describe('埋め込みの複数行の文字 (地理位置の印・R2018 の複数行の属性)', () => {
