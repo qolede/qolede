@@ -7,7 +7,9 @@ mod art;
 mod cfb;
 mod crypt;
 mod doc;
+mod geom;
 mod rec;
+mod render;
 mod slide;
 mod text;
 
@@ -16,6 +18,7 @@ use std::fmt::Write as _;
 static mut BUF: Vec<u8> = Vec::new();
 static mut OUT: Vec<u8> = Vec::new();
 static mut DOC: Option<doc::Doc> = None;
+static mut TODAY: Vec<String> = Vec::new();
 
 #[allow(static_mut_refs)]
 #[no_mangle]
@@ -111,3 +114,27 @@ pub extern "C" fn ppt_blip(pib: usize) -> i32 {
     unsafe { OUT = v; }
     k as i32
 }
+/// 【追加 0.10804】今日の日付の文字 (日付の形 0〜12 の順に改行で区切ったもの。BUF の先頭 len バイト) を置く。日付の欄に使う
+#[allow(static_mut_refs)]
+#[no_mangle]
+pub extern "C" fn ppt_today(len: usize) {
+    unsafe { let n = len.min(BUF.len()); TODAY = String::from_utf8_lossy(&BUF[..n]).split('\n').map(|x| x.to_string()).collect(); }
+}
+/// 【追加 0.10804】開いた文書のスライド (kind 0) かマスター (kind 1) の i 番目を SVG にする。無ければ 0
+#[allow(static_mut_refs)]
+#[no_mangle]
+pub extern "C" fn ppt_svg(kind: i32, i: usize) -> i32 {
+    let o = unsafe {
+        let Some(d) = DOC.as_ref() else { OUT.clear(); return 0 };
+        let list = if kind == 1 { &d.masters } else { &d.slides };
+        let Some(sr) = list.get(i) else { OUT.clear(); return 0 };
+        render::svg(d, sr, kind as u8, i + 1, &TODAY)
+    };
+    unsafe { OUT = o.into_bytes(); }
+    1
+}
+/// 【追加 0.10804】最後に ppt_blip で読んだ EMF・WMF・PICT の幅・高さ (EMU。無ければ 0)
+#[no_mangle]
+pub extern "C" fn ppt_blip_w() -> u32 { unsafe { art::LAST_EXT.0 } }
+#[no_mangle]
+pub extern "C" fn ppt_blip_h() -> u32 { unsafe { art::LAST_EXT.1 } }

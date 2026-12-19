@@ -59,13 +59,12 @@ pub fn read_props(s: &[u8], r: &Rec, out: &mut Vec<Prop>) {
 }
 /// 配列の性質 ([MS-ODRAW] 2.3.6 Geometry・2.3.7 Fill・2.3.8 Line ほか)
 fn is_array(id: u16) -> bool {
-    matches!(id, 0x0145 | 0x0146 | 0x0151 | 0x0152 | 0x0155 | 0x0156 | 0x0157 | 0x0158 | 0x0197 | 0x01C5)
+    matches!(id, 0x0145 | 0x0146 | 0x0151 | 0x0152 | 0x0155 | 0x0156 | 0x0157 | 0x0158 | 0x0197 | 0x01CF)
 }
 /// 文字の性質 (UTF-16、終わりの 0 まで)
 fn is_text(id: u16) -> bool {
-    matches!(id, 0x00C0 | 0x00C5 | 0x0105 | 0x0186 | 0x0380 | 0x0381 | 0x038D)
+    matches!(id, 0x00C0 | 0x00C5 | 0x0105 | 0x0187 | 0x0380 | 0x0381 | 0x038D)
 }
-#[allow(dead_code)]
 pub fn prop<'a>(ps: &'a [Prop], id: u16) -> Option<&'a Prop> { ps.iter().find(|p| p.id == id) }
 
 /// 図形 1 つ (グループなら kids に中の図形)
@@ -206,7 +205,10 @@ pub fn blip_store(s: &[u8], doc: Option<Rec>) -> Vec<Bse> {
     out
 }
 /// 図の種類: 1 PNG・2 JPEG・3 BMP (DIB に頭を付けた)・4 TIFF・5 EMF・6 WMF・7 PICT・0 読めない
+/// 【追加 0.10804】最後に読んだ EMF・WMF・PICT の大きさ (EMU、メタファイルの頭の ptSize)
+pub static mut LAST_EXT: (u32, u32) = (0, 0);
 pub fn blip_bytes(d: &[u8], off: usize, cap: usize) -> (u8, Vec<u8>) {
+    unsafe { LAST_EXT = (0, 0); }
     let Some(r) = rec_at(d, off) else { return (0, vec![]) };
     let uid2 = |base: u16| if r.inst == base + 1 { 32 } else { 16 };
     let (kind, meta, base) = match r.typ {
@@ -219,6 +221,7 @@ pub fn blip_bytes(d: &[u8], off: usize, cap: usize) -> (u8, Vec<u8>) {
     if meta {
         if p + 34 > r.end { return (0, vec![]); }
         let raw = u32le(d, p) as usize;
+        unsafe { LAST_EXT = (u32le(d, p + 20), u32le(d, p + 24)); }
         let comp = d[p + 32];
         let body = &d[p + 34..r.end];
         let mut out = if comp == 0 {
