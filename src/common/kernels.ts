@@ -470,6 +470,7 @@ export interface KernelsExports {
   /** 【追加 0.9914】Office Open XML の部品の関係・テーマ (rust/kernels/src/ooxml.rs)、Excel ブックの全体 (xlsx.rs)。結果は JSON */
   ooxml_rels(tp: number, tn: number, pp: number, pn: number): number;
   ooxml_theme(tp: number, tn: number, has: number): number;
+  xlsx_sheet(tp: number, tn: number, big: number, rp: number, rn: number, hasRels: number, pp: number, pn: number, cp: number, cn: number, lim: number): number;   // 【追加 0.9915】
   xlsx_book(wp: number, wn: number, rp: number, rn: number, pp: number, pn: number, tp: number, tn: number, sp: number, sn: number, yp: number, yn: number, has: number): number;
 }
 

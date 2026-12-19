@@ -3,7 +3,8 @@
 // 入力はレビューの台本 (reports/review-0630-wide-check.cjs) と同じ形。
 import { describe, expect, test } from 'vitest';
 import { parseTheme } from '../../src/office-core/prelude';
-import { defaultXf, readXlsxSheet, xsdBool } from '../../src/office-core/xlsx';
+import { defaultXf, readXlsxSheet } from '../../src/office-core/xlsx';
+import { xsdBool } from './ref/xlsx-ts';   // 【変更 0.9915】読みは部品 (xlsx.rs の xsd_bool) に移した。0.9914 までのもので試す
 import { parseDelimited } from '../../src/office-core/office-open';
 
 const xml = (s: string) => new DOMParser().parseFromString(s, 'application/xml');
@@ -24,7 +25,7 @@ function zipOf(sheet: string, rels: Record<string, string>[] = []): any {
   };
   return {
     xml: async (p: string) => (p.endsWith('.rels') ? relDoc : p === 'xl/worksheets/sheet1.xml' ? sheetDoc() : null),
-    text: async (p: string) => (p.endsWith('.rels') ? relsText(rels) : null),
+    text: async (p: string) => (p.endsWith('.rels') ? relsText(rels) : p === 'xl/worksheets/sheet1.xml' ? sheet : null),
     bytes: async () => null,
     size: () => 0,   // 【追加 0.904】シートの大きさ (小さなシートは丸ごと解析する)
   };

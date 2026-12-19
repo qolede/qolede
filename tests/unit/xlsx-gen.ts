@@ -231,7 +231,7 @@ export function xlsxGen(seed: number, browser = false): Record<string, string> {
 
 // ---- 突き合わせの道具 (vitest と Chromium の両方で使う) ----
 /** happy-dom が付けない属性の名前空間を付け直す (r:id など) */
-function fixNs(d: Document) {
+export function fixNs(d: Document) {
   const nsOf = (e: Element | null, p: string): string | null => {
     for (; e; e = e.parentElement) { const v = e.getAttribute('xmlns:' + p); if (v !== null) return v; }
     return p === 'xml' ? 'http://www.w3.org/XML/1998/namespace' : null;
@@ -283,3 +283,95 @@ export async function bookOf(read: typeof readXlsx, z: OfficeZip): Promise<unkno
   return { wb: plain(wb), sheets };
 }
 
+
+/** 【追加 0.9915】シート 1 枚 (行・セルの種類・列・結合・リンク・表示・図) とその関係の文字。big なら行を多くする */
+export function sheetGen(seed: number, browser = false, rowsN = 30): { sheet: string; rels: string | null } {
+  let s = (seed * 2246822519 + 777) >>> 0;
+  const r = () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
+  const ri = (n: number) => Math.floor(r() * n);
+  const pick = <T>(a: T[]): T => a[ri(a.length)];
+  const esc = (t: string) => t.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('"', '&quot;');
+  const R_NS = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+  const ref = () => pick(['A1', 'B2', '$C$3', 'aa10', 'Z', '7', '', 'A0', 'XFD1048576', 'XFE1', 'A1048577', 'ıA1', 'B 2', 'A-1', 'A+3', '$A$1:$B$2', 'A1:C3', 'C3:A1', 'A1:XFD1048576', 'A9007199254740993', 'A1:', ':B2', 'A1:B2:C3', 'A1e2', 'A0x10']);
+  const num = () => pick(['0', '1', '2.5', '-3', '1e3', '', 'x', '0x10', ' 4 ', '-0', '15', '1e400']);
+  const bool = () => pick(['1', '0', 'true', 'false', ' true', 'yes', '']);
+  const text = () => pick(['a', '出来形', 'x_x000D_y', 'A & B', '', ' sp ', '😀', '_x0041_']);
+  const font = () => {
+    let o = '<rPr>';
+    for (let n = ri(4); n > 0; n--) o += pick(['<b/>', '<i val="0"/>', '<sz val="9"/>', '<rFont val="Meiryo"/>', '<u/>', '<u val="none"/>', '<color theme="4" tint="0.4"/>', '<color indexed="10"/>', '<color rgb="FF112233"/>', '<vertAlign val="subscript"/>', '<strike/>']);
+    return o + '</rPr>';
+  };
+  const ws = browser && r() < 0.7 ? ' xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"' : '';
+  let o = '<?xml version="1.0" encoding="UTF-8"?><worksheet' + ws + ' xmlns:r="' + R_NS + '">';
+  if (r() < 0.6) {
+    o += '<sheetViews><sheetView' + (r() < 0.4 ? ' showGridLines="' + pick(['0', 'false', '1', 'False']) + '"' : '') + (r() < 0.3 ? ' showZeros="' + pick(['0', 'false', '1']) + '"' : '') + '>';
+    if (r() < 0.6) o += '<pane' + (r() < 0.8 ? ' state="' + pick(['frozen', 'frozenSplit', 'split', 'xfrozen', '']) + '"' : '') + (r() < 0.7 ? ' ySplit="' + num() + '"' : '') + (r() < 0.7 ? ' xSplit="' + num() + '"' : '') + '/>';
+    o += '</sheetView></sheetViews>';
+  }
+  if (r() < 0.6) o += '<sheetFormatPr' + (r() < 0.6 ? ' defaultRowHeight="' + num() + '"' : '') + (r() < 0.4 ? ' defaultColWidth="' + num() + '"' : '') + (r() < 0.4 ? ' baseColWidth="' + num() + '"' : '') + (r() < 0.3 ? ' zeroHeight="' + bool() + '"' : '') + '/>';
+  if (r() < 0.6) { o += '<cols>'; for (let n = ri(4); n > 0; n--) o += '<col min="' + num() + '" max="' + pick(['1', '3', '16384', '20000', '', 'x']) + '"' + (r() < 0.7 ? ' width="' + num() + '"' : '') + (r() < 0.3 ? ' hidden="' + bool() + '"' : '') + (r() < 0.4 ? ' s="' + pick(['', '1', '2']) + '"' : '') + (r() < 0.3 ? ' style="3"' : '') + '/>'; o += '</cols>'; }
+  o += '<sheetData>';
+  let rowNo = 0;
+  for (let i = 0; i < rowsN; i++) {
+    rowNo += 1 + (r() < 0.2 ? ri(5) : 0);
+    const ra = r() < 0.85 ? ' r="' + (r() < 0.05 ? pick(['x', '', '1.5', '-2', '0x3']) : rowNo) + '"' : '';
+    const extra = (r() < 0.2 ? ' ht="' + num() + '"' : '') + (r() < 0.1 ? ' hidden="' + bool() + '"' : '') + (r() < 0.15 ? ' s="' + num() + '" customFormat="' + bool() + '"' : '');
+    if (r() < 0.05) { o += '<row' + ra + extra + '/>'; continue; }
+    o += '<row' + ra + extra + '>';
+    for (let c = ri(6); c > 0; c--) {
+      const t = pick(['', 'n', 's', 's', 'str', 'inlineStr', 'b', 'e', 'd', 'x', 'S']);
+      const at = (r() < 0.8 ? ' r="' + (r() < 0.8 ? 'ABCDEFGH'[ri(8)] + rowNo : ref()) + '"' : '') + (r() < 0.5 ? ' s="' + pick(['0', '1', '2', '', 'x', '1.5']) + '"' : '') + (t ? ' t="' + t + '"' : '');
+      let body = '';
+      if (t === 'inlineStr') body = r() < 0.1 ? '' : '<is>' + (r() < 0.5 ? '<t>' + esc(text()) + '</t>' : (r() < 0.5 ? '<t>前</t>' : '') + '<r>' + (r() < 0.7 ? font() : '') + '<t>' + esc(text()) + '</t></r><r><t>後</t></r>') + '</is>';
+      else if (r() < 0.9) body = (r() < 0.2 ? '<f>SUM(A1)</f>' : '') + '<v>' + esc(t === 'd' ? pick(['2024-01-02', '2024-01-02T03:04:05', '2024-01-02T03:04:05Z', '2024-01-02T03:04:05+09:00', '1899-12-31', '1900-02-28T12:00', 'x', ' 2024-03-04 ', '2024/05/06']) : t === 'b' ? pick(['1', '0', ' 1 ', 'true']) : t === 's' ? pick(['0', '1', '2', '3', '9', '-1', 'x', '1.5']) : pick(['1', '2.5', '-0', 'x', '1e5', '', ' 3 ', '#N/A', 'a_x0041_b'])) + '</v>';
+      o += '<c' + at + '>' + body + '</c>';
+    }
+    o += '</row>';
+  }
+  o += '</sheetData>';
+  if (r() < 0.5) { o += '<mergeCells>'; for (let n = ri(4); n > 0; n--) o += r() < 0.1 ? '<mergeCell/>' : '<mergeCell ref="' + ref() + '"/>'; o += '</mergeCells>'; }
+  const rels: string[] = [];
+  if (r() < 0.6) {
+    o += '<hyperlinks>';
+    for (let n = ri(5); n > 0; n--) {
+      const a: string[] = [];
+      if (r() < 0.9) a.push('ref="' + ref() + '"');
+      if (r() < 0.6) { const id = 'h' + n; a.push(pick(['r:id', 'r:id', 'id']) + '="' + id + '"'); if (r() < 0.9) rels.push('<Relationship Id="' + id + '" Type="http://x/hyperlink" Target="' + esc(pick(['https://e.invalid/a', ' http://e.invalid/#x ', 'javascript:alert(1)', 'MAILTO:a@e.invalid', 'file:///c', ''])) + '"' + (r() < 0.9 ? ' TargetMode="External"' : '') + '/>'); }
+      if (r() < 0.5) a.push('location="' + esc(pick(['Sheet2!A1', "'a b'!B3", '', 'top'])) + '"');
+      o += '<hyperlink ' + a.join(' ') + '/>';
+    }
+    o += '</hyperlinks>';
+  }
+  if (r() < 0.2) { o += '<drawing r:id="d1"/>'; if (r() < 0.8) rels.push('<Relationship Id="d1" Type="http://x/drawing" Target="../drawings/none.xml"' + (r() < 0.2 ? ' TargetMode="External"' : '') + '/>'); }
+  o += '</worksheet>';
+  const relsText = rels.length || r() < 0.3 ? '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' + rels.join('') + '</Relationships>' : null;
+  return { sheet: o, rels: relsText };
+}
+
+/**
+ * 【追加 0.9915】happy-dom で 0.9914 までの読み (DOMParser) を Chromium と同じに動かすための差し替え (試験だけ)。
+ * getElementsByTagNameNS('*', 名前) が何も返さない (名前空間の無い要素も) ので局所名で探すものに替え、DOMParser の結果の
+ * 接頭辞の付いた属性 (r:id など) に名前空間を付け直す (happy-dom は属性の名前空間を持たない)
+ */
+export function patchHappyDom() {
+  const sample = new DOMParser().parseFromString('<a><b/></a>', 'application/xml');
+  const owner = (o: object) => { let p = Object.getPrototypeOf(o); while (p && !Object.prototype.hasOwnProperty.call(p, 'getElementsByTagNameNS')) p = Object.getPrototypeOf(p); return p; };
+  for (const P of [...new Set([owner(sample), owner(sample.documentElement)])] as { getElementsByTagNameNS(ns: string | null, n: string): unknown; __qd?: boolean }[]) {
+    if (P.__qd) continue;
+    P.__qd = true;
+    const orig = P.getElementsByTagNameNS;
+    P.getElementsByTagNameNS = function (this: Document | Element, ns: string | null, name: string) {
+      if (ns !== '*') return orig.call(this, ns, name);
+      const out: Element[] = [];
+      const walk = (e: Element) => { for (let c = e.firstElementChild; c; c = c.nextElementSibling) { if (c.localName === name) out.push(c); walk(c); } };
+      if ('documentElement' in this) { const r = this.documentElement; if (r) { if (r.localName === name) out.push(r); walk(r); } } else walk(this);
+      return out;
+    };
+  }
+  const DP = DOMParser.prototype as DOMParser & { __qd?: boolean };
+  if (!DP.__qd) {
+    DP.__qd = true;
+    const parse = DP.parseFromString;
+    DP.parseFromString = function (this: DOMParser, t: string, type: DOMParserSupportedType) { const d = parse.call(this, t, type); return type === 'application/xml' ? fixNs(d) : d; } as typeof parse;
+  }
+}

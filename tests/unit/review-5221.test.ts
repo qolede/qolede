@@ -4,7 +4,7 @@
 //      そのままの制御文字) を読まずに null を返す (呼ぶ側が今までどおり DOMParser で読む)
 //   S2 MTEXT の背景の枠の幅 (mtextBackground) で、行が十数万あっても RangeError にならない
 import { describe, expect, test } from 'vitest';
-import { scanSheetRows } from '../../src/office-core/xlsx';
+import { scanSheetRows } from './ref/xlsx-ts';   // 【変更 0.9915】0.9914 までのもの (部品 [xlsx.rs] は XML の読み手で読む)
 import { CadMtext, EntityProperties, Point2D, mtextBackground } from '../../src/cad-engine/index';
 
 describe('S1 scanSheetRows は DOMParser が誤りにする形を読まない', () => {

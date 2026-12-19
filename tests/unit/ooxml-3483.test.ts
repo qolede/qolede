@@ -45,7 +45,7 @@ describe('I4 ブックの中へのリンク', () => {
     const relDoc = { getElementsByTagNameNS: () => rels.map(rel), getElementsByTagName: () => rels.map(rel) };
     const sheet = '<worksheet xmlns:r="' + R_NS + '"><sheetData/><hyperlinks><hyperlink ref="A1" location="Sheet2!B3"/><hyperlink ref="A2" r:id="r1" location="top"/></hyperlinks></worksheet>';
     const sheetDoc = () => { const d = xml(sheet); for (const h of Array.from(d.getElementsByTagName('hyperlink'))) { const v = h.getAttribute('r:id'); if (v !== null) { h.removeAttribute('r:id'); h.setAttributeNS(R_NS, 'r:id', v); } } return d; };
-    const z: any = { xml: async (p: string) => (p.endsWith('.rels') ? relDoc : sheetDoc()), text: async (p: string) => (p.endsWith('.rels') ? relsText(rels) : null), bytes: async () => null, size: () => 0 };
+    const z: any = { xml: async (p: string) => (p.endsWith('.rels') ? relDoc : sheetDoc()), text: async (p: string) => (p.endsWith('.rels') ? relsText(rels) : sheet), bytes: async () => null, size: () => 0 };
     const styles = { xfs: [defaultXf()], defaultFont: { name: 'x', sz: 11 }, indexed: null };
     const sh = await readXlsxSheet(z, 'xl/worksheets/sheet1.xml', [], parseTheme(null), styles, { get: async () => null }, false);
     expect(sh.links.get('1,1')).toBe('#Sheet2!B3');
