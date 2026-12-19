@@ -689,30 +689,35 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
    * 仕切り線が無ければ決まった升目に分ける。
    */
   static createPageLayouts(entities: CadEntity[], paperW: number, paperH: number) {
-    // 【変更 0.9521】図形の範囲は 1 度だけ求めて並びに持ち、用紙ごとの振り分けで使い回す。0.9511 までは升目・仕切りごとに
-    //   図形の bounds() を作り直し、決まった升目 (最大 400) では 図形の数 × 升目の数 だけ範囲を作っていた
+    // 【変更 0.9943】並べ方 (1 枚に収まるか・縦横の仕切り線・決まった升目・はみ出した図形の振り分け) は部品 (jww_pages.rs) が決める。
+    //   図形の範囲 (bounds) と線の端だけを渡し、用紙の枠と図形の番号を受け取る。0.9942 までの TypeScript は tests/unit/ref/jww-9851-ts.ts
     const bb = JwwReader.boxes(entities);
-    let minX = Infinity,
-      maxX = -Infinity,
-      minY = Infinity,
-      maxY = -Infinity;
-    for (let k = 0; k < bb.length; k += 4) {
-      if (bb[k] < minX) minX = bb[k];
-      if (bb[k + 2] > maxX) maxX = bb[k + 2];
-      if (bb[k + 1] < minY) minY = bb[k + 1];
-      if (bb[k + 3] > maxY) maxY = bb[k + 3];
+    const n = entities.length;
+    const v = new Float64Array(n * 9);
+    for (let i = 0; i < n; i++) {
+      v.set(bb.subarray(i * 4, i * 4 + 4), i * 9);
+      const e = entities[i];
+      if (e instanceof CadLine) { v[i * 9 + 4] = 1; v[i * 9 + 5] = e.startPt.x; v[i * 9 + 6] = e.startPt.y; v[i * 9 + 7] = e.endPt.x; v[i * 9 + 8] = e.endPt.y; }
     }
-    // 中身が 1 枚の用紙に収まれば、中央に置いた 1 枚のレイアウトを返す
-    if (maxX - minX <= paperW * 1.1 && maxY - minY <= paperH * 1.1) {
-      const cx = (minX + maxX) / 2,
-        cy = (minY + maxY) / 2;
-      const fb = new Bounds2D(cx - paperW / 2, cy - paperH / 2, cx + paperW / 2, cy + paperH / 2);
-      return [new PaperLayout(entities, fb, fb, [], paperW, paperH, 0)];
+    const o = withKernels((k, put) => {
+      const d = put(new Uint8Array(v.buffer));
+      k.jww_pages(d.ptr, n, paperW, paperH);
+      const o = kernelsF64(k).slice();
+      k.f64_free();
+      return o;
+    });
+    const lays: PaperLayout[] = [];
+    let at = 1;
+    for (let p = 0; p < o[0]; p++) {
+      const fb = new Bounds2D(o[at], o[at + 1], o[at + 2], o[at + 3]);
+      const two = o[at + 4] !== 0, m = o[at + 5];
+      at += 6;
+      const ents: CadEntity[] = [];
+      for (let q = 0; q < m; q++) ents.push(entities[o[at + q]]);
+      at += m;
+      lays.push(new PaperLayout(ents, fb, two ? new Bounds2D(o[at - m - 6], o[at - m - 5], o[at - m - 4], o[at - m - 3]) : fb, [], paperW, paperH, 0));
     }
-    const sep = JwwReader.detectPageSeparators(entities, paperW);
-    const lays = sep ? JwwReader.createPagesFromSeparators(entities, paperW, paperH, sep, bb)
-      : JwwReader.createPagesWithFixedGrid(entities, paperW, paperH, minX, maxX, minY, maxY, bb);
-    return JwwReader.assignLeftovers(entities, lays, bb);
+    return lays;
   }
   /** 【追加 0.9521】図形ごとの範囲 [minX, minY, maxX, maxY] を並べたもの (図形の順) */
   static boxes(entities: CadEntity[]) {
@@ -722,258 +727,5 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
       bb[i * 4] = b.minX; bb[i * 4 + 1] = b.minY; bb[i * 4 + 2] = b.maxX; bb[i * 4 + 3] = b.maxY;
     }
     return bb;
-  }
-  // -------------------------------------------------------------------------------------------------
-  /**
-   * 【追加 0.7431】どの用紙にも入らなかった図形を、いちばん近い用紙に足す (図形を消さない)。
-   * 0.7430 までは用紙を作ると残りの図形を捨てていた (仕切りの外・升目の 1 割に届かない所の図形が描かれなかった。
-   * OSS の見本で 9 万 4 千個のうち 8 万個、Jw_cad 付属の見本でも 2 個)。用紙ごとの並びは元の順 (描く順) のまま
-   */
-  static assignLeftovers(entities: CadEntity[], lays: PaperLayout[], bb = JwwReader.boxes(entities)) {
-    if (!lays.length) return lays;
-    const used = new Set<CadEntity>();
-    for (const l of lays) for (const e of l.entitiesArr) used.add(e);
-    if (used.size === entities.length) return lays;
-    const extra: CadEntity[][] = lays.map(() => []);
-    for (let n = 0; n < entities.length; n++) {
-      const e = entities[n];
-      if (used.has(e)) continue;
-      const cx = (bb[n * 4] + bb[n * 4 + 2]) / 2,
-        cy = (bb[n * 4 + 1] + bb[n * 4 + 3]) / 2;
-      let best = 0,
-        bestD = Infinity;
-      for (let i = 0; i < lays.length; i++) {
-        const f = lays[i].frameBds!;
-        const dx = Math.max(f.minX - cx, 0, cx - f.maxX),
-          dy = Math.max(f.minY - cy, 0, cy - f.maxY),
-          dd = dx * dx + dy * dy;
-        if (dd < bestD) { bestD = dd; best = i; }   // NaN の座標は最初の用紙へ
-      }
-      extra[best].push(e);
-    }
-    const order = new Map<CadEntity, number>();
-    entities.forEach((e, i) => order.set(e, i));
-    lays.forEach((l, i) => {
-      if (!extra[i].length) return;
-      const all = l.entitiesArr.concat(extra[i]);
-      all.sort((a, b) => order.get(a)! - order.get(b)!);
-      l.entitiesArr = all;
-    });
-    return lays;
-  }
-  // -------------------------------------------------------------------------------------------------
-  /**
-   * 用紙の境目を決める縦の仕切り線を探す。
-   * 分ける位置 (外の端と、内側の仕切り線の中点) と、枠線の Y の範囲を返す。
-   * 仕切り線が足りなければ null
-   */
-  static detectPageSeparators(entities: CadEntity[], paperW: number) {
-    let maxVSpan = 0;
-    for (const e of entities) {
-      if (e instanceof CadLine) {
-        const dx = Math.abs(e.endPt.x - e.startPt.x),
-          dy = Math.abs(e.endPt.y - e.startPt.y);
-        if (dx < 1.0 && dy > maxVSpan) maxVSpan = dy;
-      }
-    }
-    if (maxVSpan < 100) return null;
-    const minYSpan = maxVSpan * 0.9;
-    let xPos = [],
-      fMinY = Infinity,
-      fMaxY = -Infinity;
-    for (const e of entities) {
-      if (e instanceof CadLine) {
-        const dx = Math.abs(e.endPt.x - e.startPt.x),
-          dy = Math.abs(e.endPt.y - e.startPt.y);
-        if (dx < 1.0 && dy >= minYSpan) {
-          xPos.push((e.startPt.x + e.endPt.x) / 2);
-          const yMin = Math.min(e.startPt.y, e.endPt.y),
-            yMax = Math.max(e.startPt.y, e.endPt.y);
-          if (yMin < fMinY) fMinY = yMin;
-          if (yMax > fMaxY) fMaxY = yMax;
-        }
-      }
-    }
-    if (xPos.length < 3) return null;
-    xPos.sort((a, b) => a - b);
-    let clusters = [
-      [xPos[0]]
-    ];
-    for (let i = 1; i < xPos.length; i++) {
-      const x = xPos[i],
-        cur = clusters[clusters.length - 1];
-      if (x - cur[cur.length - 1] <= 15.0) cur.push(x);
-      else clusters.push([x]);
-    }
-    const merged = [
-      [...clusters[0]]
-    ];
-    for (let i = 1; i < clusters.length; i++) {
-      const cur = clusters[i],
-        prev = merged[merged.length - 1];
-      if (cur[0] - prev[prev.length - 1] < paperW * 0.25) { for (const x of cur) prev.push(x); }   // 【修正 0.5361】push(...cur) は縦線が 12 万本を超えるまとまりで RangeError (図面ごと開けなかった)
-      else merged.push([...cur]);
-    }
-    if (merged.length < 3) return null;
-    const splits = merged.map(c => c.reduce((a, b) => a + b, 0) / c.length);
-    return {
-      splits,
-      fMinY,
-      fMaxY
-    };
-  }
-  // -------------------------------------------------------------------------------------------------
-  static createPagesFromSeparators(entities: CadEntity[], paperW: number, paperH: number, sep: NonNullable<ReturnType<typeof JwwReader.detectPageSeparators>>, bb = JwwReader.boxes(entities)) {
-    // 【追加 0.7431】用紙が縦にも並ぶ (横の枠線が用紙の高さおきにある) ときは、行ごとに分ける。
-    // 0.7430 までは真ん中の 1 行だけを用紙にし、ほかの行の図形を捨てていた
-    const rows = JwwReader.detectRowSeparators(entities, paperW, paperH);
-    if (rows) return JwwReader.createPagesFromGrid(entities, paperW, paperH, sep.splits, rows, bb);
-    const cy = (sep.fMinY + sep.fMaxY) / 2,
-      yMin = cy - paperH / 2,
-      yMax = cy + paperH / 2;
-    const lays = [];
-    for (let i = 0; i < sep.splits.length - 1; i++) {
-      const sC = (sep.splits[i] + sep.splits[i + 1]) / 2;
-      const xMin = sC - paperW / 2,
-        xMax = sC + paperW / 2;
-      const pEnts = entities.filter((_e, n) => {
-        const ecx = (bb[n * 4] + bb[n * 4 + 2]) / 2;
-        return ecx >= sep.splits[i] && ecx <= sep.splits[i + 1] && bb[n * 4 + 3] >= yMin && bb[n * 4 + 1] <= yMax;
-      });
-      if (pEnts.length) lays.push(new PaperLayout(pEnts, new Bounds2D(xMin, yMin, xMax, yMax), new Bounds2D(xMin, yMin, xMax, yMax), [], paperW, paperH, 0));
-    }
-    return lays;
-  }
-  // -------------------------------------------------------------------------------------------------
-  /**
-   * 【追加 0.7431】用紙の行の境目を決める横の枠線を探す (縦の仕切りと同じ決まり)。
-   * 長い横線の Y を寄せ、間が用紙の高さの 0.6〜1.4 倍で 2 行以上あれば、分ける Y (下から) を返す。無ければ null
-   */
-  static detectRowSeparators(entities: CadEntity[], paperW: number, paperH: number) {
-    let maxHSpan = 0;
-    for (const e of entities) {
-      if (e instanceof CadLine) {
-        const dx = Math.abs(e.endPt.x - e.startPt.x),
-          dy = Math.abs(e.endPt.y - e.startPt.y);
-        if (dy < 1.0 && dx > maxHSpan) maxHSpan = dx;
-      }
-    }
-    if (maxHSpan < paperW * 0.5) return null;
-    const minXSpan = maxHSpan * 0.9;
-    const yPos: number[] = [];
-    for (const e of entities) {
-      if (e instanceof CadLine) {
-        const dx = Math.abs(e.endPt.x - e.startPt.x),
-          dy = Math.abs(e.endPt.y - e.startPt.y);
-        if (dy < 1.0 && dx >= minXSpan) yPos.push((e.startPt.y + e.endPt.y) / 2);
-      }
-    }
-    if (yPos.length < 3) return null;
-    yPos.sort((a, b) => a - b);
-    const merged: number[][] = [[yPos[0]]];
-    for (let i = 1; i < yPos.length; i++) {
-      const y = yPos[i],
-        cur = merged[merged.length - 1];
-      if (y - cur[cur.length - 1] < paperH * 0.25) cur.push(y);
-      else merged.push([y]);
-    }
-    if (merged.length < 3) return null;
-    const splits = merged.map(c => c.reduce((a, b) => a + b, 0) / c.length);
-    for (let j = 0; j < splits.length - 1; j++) {
-      const h = splits[j + 1] - splits[j];
-      if (!(h >= paperH * 0.6 && h <= paperH * 1.4)) return null;
-    }
-    return splits;
-  }
-  // -------------------------------------------------------------------------------------------------
-  /**
-   * 【追加 0.7431】縦と横の仕切りで分けた升目ごとに用紙を作る (上の行から、左から)。図形は中心の入る升目へ
-   */
-  static createPagesFromGrid(entities: CadEntity[], paperW: number, paperH: number, xs: number[], ys: number[], bb = JwwReader.boxes(entities)) {
-    const nx = xs.length - 1,
-      ny = ys.length - 1;
-    const cells: CadEntity[][] = Array.from({ length: nx * ny }, () => []);
-    const at: number[][] = Array.from({ length: nx * ny }, () => []);   // 【追加 0.9521】升目の図形の番号 (範囲の並びを引く)
-    const find = (v: number, s: number[]) => {
-      if (!(v >= s[0] && v <= s[s.length - 1])) return -1;
-      let k = 0;
-      while (k < s.length - 2 && v > s[k + 1]) k++;
-      return k;
-    };
-    for (let n = 0; n < entities.length; n++) {
-      const i = find((bb[n * 4] + bb[n * 4 + 2]) / 2, xs),
-        j = find((bb[n * 4 + 1] + bb[n * 4 + 3]) / 2, ys);
-      if (i >= 0 && j >= 0) { cells[j * nx + i].push(entities[n]); at[j * nx + i].push(n); }
-    }
-    // 用紙は升目の中の図形の範囲 (升目で切った所) の中央に置く。範囲が用紙の 1 割に届かない升目は用紙にしない
-    // (はみ出した線の端だけの升目。その図形は後で近い用紙に足す)
-    const lays = [];
-    for (let j = ny - 1; j >= 0; j--) {
-      for (let i = 0; i < nx; i++) {
-        const pEnts = cells[j * nx + i];
-        if (!pEnts.length) continue;
-        let x1 = Infinity, x2 = -Infinity, y1 = Infinity, y2 = -Infinity;
-        for (const n of at[j * nx + i]) {
-          x1 = Math.min(x1, Math.max(bb[n * 4], xs[i])); x2 = Math.max(x2, Math.min(bb[n * 4 + 2], xs[i + 1]));
-          y1 = Math.min(y1, Math.max(bb[n * 4 + 1], ys[j])); y2 = Math.max(y2, Math.min(bb[n * 4 + 3], ys[j + 1]));
-        }
-        if (!((x2 - x1) * (y2 - y1) >= paperW * paperH * 0.10)) continue;
-        const cx = (x1 + x2) / 2,
-          cy = (y1 + y2) / 2;
-        const fb = new Bounds2D(cx - paperW / 2, cy - paperH / 2, cx + paperW / 2, cy + paperH / 2);
-        lays.push(new PaperLayout(pEnts, fb, fb, [], paperW, paperH, 0));
-      }
-    }
-    return lays;
-  }
-  // -------------------------------------------------------------------------------------------------
-  /**
-   * 予備: 決まった升目に用紙を並べ、中身が十分に入った升目だけ使う
-   */
-  static createPagesWithFixedGrid(entities: CadEntity[], paperW: number, paperH: number, minX: number, maxX: number, minY: number, maxY: number, bb = JwwReader.boxes(entities)) {
-    const iMin = Math.floor((minX + paperW / 2) / paperW),
-      iMax = Math.floor((maxX + paperW / 2 - 0.001) / paperW);
-    const jMin = Math.floor((minY + paperH / 2) / paperH),
-      jMax = Math.floor((maxY + paperH / 2 - 0.001) / paperH);
-    const lays = [];
-    // 【追加 0.475】升目が多すぎるとき (遠く離れた図形が 1 つあるなど) は割り付けない (呼び出し側がモデル空間に残す)。
-    // 0.474 までは升目の数 (離れた距離の 2 乗) × 図形の数だけ調べ、(1e6, 1e6) の線 1 本で 1 分を超えた
-    if (!((iMax - iMin + 1) * (jMax - jMin + 1) <= 400)) return [];
-    // 【追加 0.6961】升目の番号が 2^53 を超える遠い図形 (座標が 1e18 mm を超える壊れた値) では i++ で番号が変わらず止まっていた。番号は安全な整数 (2^53 未満) だけ
-    if (![iMin, iMax, jMin, jMax].every(Number.isSafeInteger)) return [];
-    for (let j = jMax; j >= jMin; j--) {
-      for (let i = iMin; i <= iMax; i++) {
-        const pMinX = i * paperW - paperW / 2,
-          pMinY = j * paperH - paperH / 2,
-          pMaxX = pMinX + paperW,
-          pMaxY = pMinY + paperH;
-        const pEnts: CadEntity[] = [], pAt: number[] = [];
-        for (let n = 0; n < entities.length; n++) {
-          if (bb[n * 4 + 2] >= pMinX && bb[n * 4] <= pMaxX && bb[n * 4 + 3] >= pMinY && bb[n * 4 + 1] <= pMaxY) { pEnts.push(entities[n]); pAt.push(n); }
-        }
-        if (pEnts.length) {
-          let emx = Infinity,
-            eMx = -Infinity,
-            emy = Infinity,
-            eMy = -Infinity;
-          for (const n of pAt) {
-            const cx1 = Math.max(bb[n * 4], pMinX),
-              cy1 = Math.max(bb[n * 4 + 1], pMinY),
-              cx2 = Math.min(bb[n * 4 + 2], pMaxX),
-              cy2 = Math.min(bb[n * 4 + 3], pMaxY);
-            if (cx1 <= cx2 && cy1 <= cy2) {
-              if (cx1 < emx) emx = cx1;
-              if (cx2 > eMx) eMx = cx2;
-              if (cy1 < emy) emy = cy1;
-              if (cy2 > eMy) eMy = cy2;
-            }
-          }
-          if (((eMx - emx) * (eMy - emy)) / (paperW * paperH) >= 0.10) {
-            lays.push(new PaperLayout(pEnts, new Bounds2D(pMinX, pMinY, pMaxX, pMaxY), new Bounds2D(pMinX, pMinY, pMaxX, pMaxY), [], paperW, paperH, 0));
-          }
-        }
-      }
-    }
-    return lays;
   }
 }
