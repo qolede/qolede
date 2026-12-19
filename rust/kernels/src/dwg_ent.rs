@@ -24,7 +24,7 @@ const MINSERT: i32 = 8;   // 【追加 0.9925】
 const ACAD_TABLE: i32 = 1005;   // 【追加 0.9925】先頭は INSERT と同じ並び
 const VIEWPORT: i32 = 34;   // 【追加 0.9981】
 /// LWPOLYLINE などの点の数の上限 (src/common/limits.ts の DWG_POLY_POINTS と同じ)
-const POLY_POINTS: i32 = 2_000_000;
+pub(crate) const POLY_POINTS: i32 = 2_000_000;
 
 /// 【追加 0.9924】文字の流れ (R2007 から、図形の文字列はここ) の位置と終わり。spos が NaN なら無し。読み終えた位置は REC[63]
 #[no_mangle]
@@ -778,7 +778,7 @@ fn mleader(r: &mut Bits, mut sr: Option<&mut Bits>, v: i32) -> R<()> {
 }
 
 /// 1 つの図形の中の件数の上限 (src/common/limits.ts の DWG_ITEM_COUNT と同じ)
-const ITEM_COUNT: i32 = 200_000;
+pub(crate) const ITEM_COUNT: i32 = 200_000;
 
 /// 【追加 0.10722】HATCH の数の確かめ (0.10721 までの dwg-hatch.ts の checkCount)。what は JS の文の表の番号
 /// (0 境界・1 頂点・2 辺・3 結び目・4 制御点・5 フィットポイント・6 グラデーションの色・7 模様の線・8 破線)
