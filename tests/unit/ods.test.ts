@@ -6,7 +6,9 @@ import path from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { ODS_CELLS } from '../../src/common/limits';
 import { OfficeCore } from '../../src/office-core/index';
-import { readOds, odfBorder, odfCellAddress, odfDateSerial, odfFormatCode, odfFormulaText, odfTimeFraction } from '../../src/office-core/ods';
+import { readOds, odfCellAddress } from '../../src/office-core/ods';
+import { odfBorder, odfDateSerial, odfFormulaText, odfTimeFraction } from './ref/ods-ts';   // 【変更 0.9911】rust/kernels に移した (突き合わせは wasm-kernels-9911)
+import { odfFormatCode } from './ods-fmt-live';
 import { odfLenPx } from '../../src/office-core/odf-xml';   // 【変更 0.1012】0.1011 までは ods が中継して出していた
 import { NumFmt } from '../../src/office-core/numfmt';
 // @ts-ignore 試験用の書庫を作る道具 (.mjs)
@@ -178,8 +180,7 @@ describe('ods を開く', () => {
     } finally { doc.destroy(); }
   });
   test('セルの書式 (塗り・罫線・揃え・太字・色) と既定の書体', async () => {
-    const parse = (x: string) => new DOMParser().parseFromString(x, 'application/xml');
-    const wb = await readOds({ content: parse(CONTENT), styles: parse(STYLES_XML), settings: null, media: null, urls: [], format: 'ods' });
+    const { wb } = readOds({ content: CONTENT, styles: STYLES_XML, settings: null, meta: null, flat: false, media: null, urls: [], format: 'ods' });
     expect(wb.defaultFont).toEqual({ name: 'Calibri', sz: 11 });
     const load = wb.sheets[0].load;
     if (!load) throw new Error('シートが読めない');
@@ -244,7 +245,7 @@ describe('細工した表 (N1)', () => {
       '</table:table></office:spreadsheet></office:body>';
     const content = '<?xml version="1.0" encoding="UTF-8"?><office:document-content ' + NS + '>' + body + '</office:document-content>';
     const t0 = Date.now();
-    const wb = await readOds({ content: new DOMParser().parseFromString(content, 'application/xml'), styles: null, settings: null, media: null, urls: [], format: 'ods' });
+    const { wb } = readOds({ content, styles: null, settings: null, meta: null, flat: false, media: null, urls: [], format: 'ods' });
     const load = wb.sheets[0].load;
     if (!load) throw new Error('シートが読めない');
     const sh: any = await load();

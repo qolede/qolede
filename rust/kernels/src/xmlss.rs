@@ -21,9 +21,9 @@ fn sa(d: &Doc, e: Option<usize>, name: &str) -> Option<S> {
 }
 fn on(v: Option<&S>) -> bool { v.is_some_and(|v| eq(v, "1") || eq(v, "true") || eq(v, "True")) }
 /// prelude.ts の ooxmlNum (空・無ければ d、有限の数でなければ d)
-fn num(v: Option<&[u16]>, d: f64) -> f64 { match v { None => d, Some(v) if v.is_empty() => d, Some(v) => { let n = js_number(v); if n.is_finite() { n } else { d } } } }
+pub(crate) fn num(v: Option<&[u16]>, d: f64) -> f64 { match v { None => d, Some(v) if v.is_empty() => d, Some(v) => { let n = js_number(v); if n.is_finite() { n } else { d } } } }
 /// prelude.ts の hex6
-fn hex6(s: Option<&[u16]>) -> Option<S> {
+pub(crate) fn hex6(s: Option<&[u16]>) -> Option<S> {
     let s = trim(s?);
     let hx = |x: &[u16]| x.iter().all(|&c| (c as u8 as char).is_ascii_hexdigit() && c < 0x80);
     let up = |x: &[u16]| -> S { let mut o = u("#"); o.extend(x.iter().map(|&c| if (0x61..=0x7A).contains(&c) { c - 32 } else { c })); o };
@@ -33,7 +33,7 @@ fn hex6(s: Option<&[u16]>) -> Option<S> {
     None
 }
 /// prelude.ts の cleanFont
-fn clean_font(n: Option<&[u16]>) -> Option<S> {
+pub(crate) fn clean_font(n: Option<&[u16]>) -> Option<S> {
     let n = n.filter(|n| !n.is_empty())?;
     let f: S = n.iter().copied().filter(|&c| !matches!(c, 0x22 | 0x27 | 0x5C | 0x3B | 0x7B | 0x7D | 0x3C | 0x3E | 0x28 | 0x29)).collect();
     let mut s = trim(&f).to_vec();
@@ -41,9 +41,9 @@ fn clean_font(n: Option<&[u16]>) -> Option<S> {
     if s.is_empty() { None } else { Some(s) }
 }
 /// JS の Math.round
-fn js_round(x: f64) -> f64 { if x.is_nan() || x.is_infinite() { return x; } if (-0.5..0.0).contains(&x) || (x == 0.0 && x.is_sign_negative()) { return -0.0; } let f = x.floor(); if x - f >= 0.5 { f + 1.0 } else { f } }
-fn jmax(a: f64, b: f64) -> f64 { if a.is_nan() || b.is_nan() { f64::NAN } else if a == b { if a.is_sign_positive() { a } else { b } } else if a > b { a } else { b } }
-fn jmin(a: f64, b: f64) -> f64 { if a.is_nan() || b.is_nan() { f64::NAN } else if a == b { if a.is_sign_negative() { a } else { b } } else if a < b { a } else { b } }
+pub(crate) use crate::jsnum::js_round;   // 【変更 0.9911】JS の Math.round は jsnum.rs (1 か所)
+pub(crate) fn jmax(a: f64, b: f64) -> f64 { if a.is_nan() || b.is_nan() { f64::NAN } else if a == b { if a.is_sign_positive() { a } else { b } } else if a > b { a } else { b } }
+pub(crate) fn jmin(a: f64, b: f64) -> f64 { if a.is_nan() || b.is_nan() { f64::NAN } else if a == b { if a.is_sign_negative() { a } else { b } } else if a < b { a } else { b } }
 
 #[derive(Clone, PartialEq)]
 struct Border { style: &'static str, color: S }
@@ -180,7 +180,7 @@ fn xf_json(s: &mut String, x: &Xf) {
 }
 
 // ---- 値 ----
-fn days_from_civil(y: f64, m: f64, d: f64) -> f64 {
+pub(crate) fn days_from_civil(y: f64, m: f64, d: f64) -> f64 {
     // ECMAScript の MakeDay (月は 0 始まり、はみ出した月は年へ)
     let ym = y + (m / 12.0).floor();
     let mn = m.rem_euclid(12.0);
@@ -235,9 +235,8 @@ fn col_name(c: f64) -> S {
     while n > 0.0 { let k = (n - 1.0) % 26.0; out.insert(0, ((65.0 + k) as i64).rem_euclid(65536) as u16); n = ((n - 1.0) / 26.0).floor(); }
     out
 }
-fn js_num_str(x: f64) -> S {
-    if x.fract() == 0.0 && x.abs() < 1e21 { u(&format!("{}", x as i64)) } else { u(&format!("{}", x)) }
-}
+/// String(数) (【変更 0.9911】jsutil.rs の js_num_str を UTF-16 に)
+fn js_num_str(x: f64) -> S { u(&crate::jsutil::js_num_str(x)) }
 /// parseInt(数字の並び, 10)
 fn parse_int(s: &[u16]) -> f64 { s.iter().fold(0.0, |v, &c| v * 10.0 + (c - 0x30) as f64) }
 /// R1C1 の数式を、見せるための A1 の形に (r・c はそのセルの行・列)

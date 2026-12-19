@@ -5,7 +5,7 @@ import { describe, expect, test } from 'vitest';
 import { DxfReader } from '../../src/cad-engine/index';
 import { DwgDecompressor } from '../../src/cad-engine/dwg-bits';
 import { parseXpsData } from '../../src/cad-engine/dwf';
-import { odfFormatCode } from '../../src/office-core/ods';
+import { odfFormatCode } from './ods-fmt-live';   // 【変更 0.9911】書式記号は rust/kernels で作る
 import { odfNumber } from '../../src/office-core/odt';
 import { soilKind } from '../../src/app/formats/geotech/boring-draw';
 import { GeoMap } from '../../src/app/formats/geo/geo-map';

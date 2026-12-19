@@ -22,7 +22,7 @@ describe('ODS のセル', () => {
     ['ce1', 'ce2', 'ce3'].map(s => `<table:table-cell table:style-name="${s}" office:value-type="string"><text:p>縦</text:p></table:table-cell>`).join('') +
     '</table:table-row></table:table></office:spreadsheet></office:body></office:document>';
   test('bt-lr は左へ 90 度、tb-rl は縦積み、lr-tb は回さない', async () => {
-    const wb = await readOds({ content: new DOMParser().parseFromString(xml, 'application/xml'), styles: null, settings: null, media: null, urls: [], format: 'ods' });
+    const { wb } = readOds({ content: xml, styles: null, settings: null, meta: null, flat: false, media: null, urls: [], format: 'ods' });
     const sh: any = await wb.sheets[0].load!();
     const rot = (c: number) => { const xf = wb.xfs[sh.rows.get(1).cells.get(c).s]; return (xf && xf.align && xf.align.rot) || 0; };
     expect([rot(1), rot(2), rot(3)]).toEqual([90, 255, 0]);
@@ -65,7 +65,7 @@ describe('ODS の漢数字の書式 (LibreOffice が [DBNum] を書く形)', () 
     [1, 2, 3, 4].map(i => `<table:table-cell table:style-name="ce${i}" office:value-type="float" office:value="1234"><text:p>1234</text:p></table:table-cell>`).join('') +
     '</table:table-row></table:table></office:spreadsheet></office:body></office:document>';
   test('long は位取り、short は 1 字ずつ', async () => {
-    const wb = await readOds({ content: new DOMParser().parseFromString(xml, 'application/xml'), styles: null, settings: null, media: null, urls: [], format: 'ods' });
+    const { wb } = readOds({ content: xml, styles: null, settings: null, meta: null, flat: false, media: null, urls: [], format: 'ods' });
     const sh: any = await wb.sheets[0].load!();
     const txt = (c: number) => NumFmt.format(1234, wb.xfs[sh.rows.get(1).cells.get(c).s].fmt).text;
     expect([txt(1), txt(2), txt(3), txt(4)]).toEqual(['千二百三十四', '壱阡弐百参拾四', '１,２３４', '一二三四.〇〇']);
@@ -82,7 +82,7 @@ describe('小数の桁の指定の無い number:number (LibreOffice の「標準
       '</office:automatic-styles><office:body><office:spreadsheet><table:table table:name="S"><table:table-row>' +
       '<table:table-cell table:style-name="ce1" office:value-type="float" office:value="1.5"/><table:table-cell table:style-name="ce2" office:value-type="float" office:value="1.5"/>' +
       '</table:table-row></table:table></office:spreadsheet></office:body></office:document>';
-    const wb = await readOds({ content: new DOMParser().parseFromString(xml, 'application/xml'), styles: null, settings: null, media: null, urls: [], format: 'ods' });
+    const { wb } = readOds({ content: xml, styles: null, settings: null, meta: null, flat: false, media: null, urls: [], format: 'ods' });
     const sh: any = await wb.sheets[0].load!();
     const txt = (c: number) => NumFmt.format(1.5, wb.xfs[sh.rows.get(1).cells.get(c).s].fmt).text;
     expect([txt(1), txt(2)]).toEqual(['1.5', '2']);

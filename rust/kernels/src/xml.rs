@@ -11,7 +11,8 @@ pub(crate) const XML_NS: &str = "http://www.w3.org/XML/1998/namespace";
 
 pub(crate) struct Attr { pub qname: Vec<u16>, pub local: Vec<u16>, pub ns: Option<usize>, pub value: Vec<u16> }
 pub(crate) enum Child { E(usize), T(Vec<u16>), C(Vec<u16>) }   // 要素・文字・CDATA
-pub(crate) struct Elem { pub qname: Vec<u16>, pub local: Vec<u16>, pub ns: Option<usize>, pub attrs: Vec<Attr>, pub kids: Vec<Child> }
+/// span は元の文字の中の位置 (< から終わりのタグの > の後ろまで。閉じないまま終わった要素は終わりが usize::MAX)、parent は親の要素
+pub(crate) struct Elem { pub qname: Vec<u16>, pub local: Vec<u16>, pub ns: Option<usize>, pub attrs: Vec<Attr>, pub kids: Vec<Child>, pub parent: Option<usize>, pub span: (usize, usize) }
 pub(crate) struct Doc { pub els: Vec<Elem>, pub root: Option<usize>, pub broken: bool, pub nss: Vec<Vec<u16>> }
 
 pub(crate) fn u(s: &str) -> Vec<u16> { s.encode_utf16().collect() }
@@ -237,6 +238,7 @@ fn run(ps: &mut Ps, d: &mut Doc) -> Result<(), Bad> {
             let Some(&e) = open.last() else { return Err(Bad) };
             if d.els[e].qname != n { return Err(Bad); }
             flush(d, &open, &mut text);
+            d.els[e].span.1 = ps.p;
             open.pop();
             let depth = open.len() + 1;
             while scope.last().is_some_and(|x| x.2 >= depth) { scope.pop(); }
@@ -244,6 +246,7 @@ fn run(ps: &mut Ps, d: &mut Doc) -> Result<(), Bad> {
         }
         // 始めのタグ
         if open.is_empty() && d.root.is_some() { return Err(Bad); }   // 根の後ろの要素
+        let start = ps.p;
         ps.p += 1;
         let qname = ps.name()?;
         let mut raw: Vec<(Vec<u16>, Vec<u16>)> = Vec::new();
@@ -304,7 +307,7 @@ fn run(ps: &mut Ps, d: &mut Doc) -> Result<(), Bad> {
         // 名前空間の付いた属性は、接頭辞が違っても名前空間と局所名が同じなら重なり
         for (k, a) in attrs.iter().enumerate() { if a.ns.is_some() && attrs[..k].iter().any(|b| b.ns == a.ns && b.local == a.local) { return Err(Bad); } }
         if bad_ns { return Err(Bad); }   // 宣言の無い接頭辞・空の xmlns:p (ブラウザーはこの要素を入れずに止まる)
-        d.els.push(Elem { qname, local, ns, attrs, kids: Vec::new() });
+        d.els.push(Elem { qname, local, ns, attrs, kids: Vec::new(), parent: open.last().copied(), span: (start, if empty { ps.p } else { usize::MAX }) });
         let id = d.els.len() - 1;
         match open.last() { Some(&p) => d.els[p].kids.push(Child::E(id)), None => d.root = Some(id) }
         if empty { while scope.last().is_some_and(|x| x.2 >= depth) { scope.pop(); } } else { open.push(id); }
