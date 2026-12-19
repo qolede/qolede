@@ -3,7 +3,8 @@
 // 経路 (d・塗り・線) が 0.9991 の TypeScript (tests/unit/ref/dml-geom-ts.ts・preset-shapes-ts.ts・dml-shape-geom-ts.ts に凍結) と同じになるかを、
 // 既定図形すべてと作った形 (tests/unit/dml-geom-gen.ts) で比べる。回数は KERNELS_FUZZ
 import { describe, expect, test } from 'vitest';
-import { presetNames, shapeParts } from '../../src/office-core/dml-geom';
+import { presetNames } from '../../src/office-core/dml-geom';
+import { shapePartsK as shapeParts } from './dml-node-help';   // 【変更 0.10671】図の読み dml_node で
 import { PRESET_SHAPES } from './ref/preset-shapes-ts';
 import { refShapeParts } from './ref/dml-shape-geom-ts';
 import { geomGen } from './dml-geom-gen';
@@ -12,7 +13,9 @@ import { canon } from './dml-chart-gen';
 const N = Number(process.env.KERNELS_FUZZ || 1500);
 const A = 'http://schemas.openxmlformats.org/drawingml/2006/main';
 const el = (x: string) => new DOMParser().parseFromString(x.replace(/^<a:(\w+)/, '<a:$1 xmlns:a="' + A + '"'), 'application/xml').documentElement;
-const both = (x: string, w: number, h: number) => {
+// 【変更 0.10671】形は図形の箱の大きさで計算する (図を描くときは負の大きさを 0 にする。0.10403 までの renderShape と同じ)
+const both = (x: string, w0: number, h0: number) => {
+  const w = Math.max(0, w0), h = Math.max(0, h0);
   const e = el(x), c = e.localName === 'custGeom';
   const a = (() => { try { return canon(refShapeParts(c ? null : e, c ? e : null, w, h)); } catch (er) { return 'ERR'; } })();
   const b = canon(shapeParts(c ? null : e, c ? e : null, w, h));

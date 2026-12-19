@@ -1,14 +1,14 @@
 // @vitest-environment happy-dom
 // 0.3484 DrawingML の線・色・既定図形 (OOXML を OSS と比べた結果_20261212 の E4・E11・I7・I8)
 import { describe, expect, it } from 'vitest';
-import { geomParts, presetNames, shapeParts } from '../../src/office-core/dml-geom';   // 【変更 0.9992】形の計算は rust/kernels/src/dml_geom.rs
+import { geomParts, presetNames } from '../../src/office-core/dml-geom';   // 【変更 0.9992】形の計算は rust/kernels/src/dml_geom.rs
+import { shapePartsK as shapeParts, spPropsK } from './dml-node-help';   // 【変更 0.10671】図の読み dml_node で
 import { dashArray } from '../../src/office-core/dml';
-import { dmlSp, SP_FILL } from '../../src/office-core/dml-sp';
 import type { OfficeTheme } from '../../src/office-core/prelude';
 
 // 【変更 0.10402】色は rust/kernels/src/ooxml.rs の dml_color (図形の単色の塗りとして dml_sp.rs で読む)
 const el = (s: string) => new DOMParser().parseFromString('<a:spPr xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:solidFill>' + s + '</a:solidFill></a:spPr>', 'application/xml').documentElement;
-const dmlColor = (sp: Element, th: OfficeTheme | null) => dmlSp(sp, null, th, SP_FILL).fill as { color: string; alpha: number } | null;
+const dmlColor = (sp: Element, th: OfficeTheme | null) => spPropsK(sp, null, th).fill as { color: string; alpha: number } | null;
 
 describe('I7 既定図形 187 種を定義の式で', () => {
   // 【変更 0.9992】形の計算は rust/kernels/src/dml_geom.rs。名前と調整値 (prstGeom)・自由曲線 (custGeom) の XML の要素から経路を作る

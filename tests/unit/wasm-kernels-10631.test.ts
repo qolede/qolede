@@ -6,6 +6,7 @@ import { beforeAll, describe, expect, test } from 'vitest';
 import { Dml } from '../../src/office-core/dml';
 import { fillImage as refFillImage } from './ref/dml-blip-ts';
 import { blipGen } from './dml-blip-gen';
+import { DML_A } from './dml-sp-gen';
 import { fixNs, patchHappyDom } from './xlsx-gen';
 import type { OfficeMedia, OfficeRel, OfficeTheme } from '../../src/office-core/prelude';
 
@@ -25,7 +26,12 @@ describe('DrawingML の画像の塗りを rust/kernels に (0.10631)', () => {
       const xf = i % 3 ? null : { flipH: i % 2 === 0, flipV: i % 4 === 0 } as Parameters<typeof refFillImage>[3];
       const a = document.createElement('div'), b = document.createElement('div');
       await refFillImage(a, bf, { rels, media }, xf);
-      await Dml.fillImage(b, bf, { rels, media, theme: null as unknown as OfficeTheme }, xf);
+      // 【変更 0.10671】画像の図 (a:pic) にして描く (位置の xfrm に反転を書く)
+      const pd = new DOMParser().parseFromString('<a:pic xmlns:a="' + DML_A + '"><a:spPr>' + (xf ? '<a:xfrm' + (xf.flipH ? ' flipH="1"' : '') + (xf.flipV ? ' flipV="1"' : '') + '/>' : '') + '</a:spPr></a:pic>', 'application/xml');
+      const pic = pd.documentElement;
+      pic.appendChild(pd.importNode(bf, true));
+      const w = await Dml.render(pic, { x: 0, y: 0, w: 10, h: 10 }, { rels, media, theme: null as unknown as OfficeTheme });
+      b.innerHTML = w ? w.innerHTML : '';
       if (b.innerHTML.includes('<img')) imgs++;
       if (b.innerHTML.includes('blob:b')) ids++;
       if (a.innerHTML !== b.innerHTML) { fails++; if (ex.length < 3) ex.push('i=' + i + '\n' + a.innerHTML + '\n≠\n' + b.innerHTML + '\n' + xml); }
