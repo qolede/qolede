@@ -1,7 +1,5 @@
 // 【追加 0.379】06-dwg.ts から分けた (中身は 0.378 のまま)。
-import { FormatError } from '../common/errors';   // 【追加 0.567】
 import { DwgR2004Container } from './dwg-container';   // 【変更 0.1512】入れ物の読みは R2010 と共通
-import { DwgBitReader } from './dwg-bits';
 import { DwgHelpers } from './dwg-helpers';
 // =================================================================================================
 // ====== DWG R2004 の読み取り ======
@@ -75,19 +73,7 @@ export class Dwg2004Parser extends DwgR2004Container { // mathacad/reader/dwg/Dw
     this.scanObjectTypes();
   }
   // -------------------------------------------------------------------------------------------------
-  override createObjReader(offset: number) {
-    // 【重大バグ修正】offsetがundefined/NaNの場合の無限ループを防止
-    // (2007/2010版のcreateObjCtxと同じ原因)
-    if (!Number.isInteger(offset) || offset < 0) {
-      throw new FormatError("createObjReader: 無効なoffset(" + offset + ")");
-    }
-    // 【修正 0.1145】大きさ (MS) は 3 語まで (DwgHelpers.objectSize)。0.1144 までは 0x8000 の立った語が続く限り読み進み、全部のハンドルで
-    // 区画の終わりまで数え直した (LibreDWG 0.15 の GHSA-w5cw・qr3r と同じ「2 乗に重くなる」型)
-    const [size, pos] = DwgHelpers.objectSize(this.objectsData, offset);
-    const r = new DwgBitReader(this.objectsData, pos * 8, (pos + size) * 8);
-    if (this.textDecoder) r.setDecoder(this.textDecoder);
-    return r;
-  }
+  // 【削除 0.9851】createObjReader。オブジェクトを開く読みは計算の部品 (rust/kernels の dwg_obj.rs) に移した (BaseDwgParser.getObjectReaderAndType)
   // -------------------------------------------------------------------------------------------------
   /** 【追加 0.600】拡張データ (EED) を読み飛ばす。0.599 までは、あると定義を捨てるか読むのをやめていた (AutoCAD の注釈のブロックなど) */
   static skipEed(r: { readBS(): number; readHandle(): unknown; skip(n: number): void }) {

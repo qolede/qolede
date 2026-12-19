@@ -18,6 +18,8 @@ mod jpeg;
 mod jwc;
 mod sha256;   // 【追加 0.1631】0.1630 までは別の部品 rust/sha256
 mod dwg;   // 【追加 0.6341】DWG の区画のページの展開
+mod dwg_bits;   // 【追加 0.9851】DWG のオブジェクトのビット読み (DwgBitReader と同じ振る舞い)
+mod dwg_obj;   // 【追加 0.9851】DWG のオブジェクトを開く所・図形の共通の見出しと共通のハンドル
 mod adpcm;   // 【追加 0.6343】ADPCM の音
 mod dcz;   // 【追加 0.6344】DynaCAD の図形の本体を戻す
 mod dxf;   // 【追加 0.6346】テキストの DXF の行分け

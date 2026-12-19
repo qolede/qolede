@@ -49,7 +49,11 @@ describe('拡張データのあるブロック', () => {
     p.blockCtrl = 1n;
     p.objectMap = new Map([[1n, 1], [10n, 10], [11n, 11]]);
     p.psBlockKeyByHandle = new Map();
-    p.createObjReader = (off: number) => readers.get(off);
+    // 【変更 0.9851】オブジェクトを開く読み (createObjReader) は計算の部品に移したので、開いた結果 (型を読んだ後の読み手) を台本で渡す
+    p.getObjectReaderAndType = (off: number) => {
+      const reader = readers.get(off)!;
+      return { reader, type: reader.readBS(), dsAlreadyConsumed: false, selfHandleAndEedConsumed: false, stringReader: null, handleReader: null, start: 0, ds: 0 };
+    };
     p.parseEntity = () => new CadLine(new Point2D(0, 0), new Point2D(1, 0), EntityProperties.defaults());
     const blocks = p.parseBlocks();
     expect(Object.keys(blocks).sort()).toEqual(['PLAIN', '_ArchTick']);

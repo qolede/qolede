@@ -4,7 +4,6 @@ import { takeResult, withKernels } from '../common/kernels';   // 【追加 0.63
 import { DWG_SECTION_BYTES } from '../common/limits';   // 【追加 0.760】
 import { ParseWarn } from './model';
 import { BaseDwgParser } from './dwg-base';
-import { DwgBitReader } from './dwg-bits';
 import { DwgHelpers } from './dwg-helpers';
 // =================================================================================================
 // ====== DWG R2007 の読み取り ======
@@ -222,78 +221,7 @@ export class Dwg2007Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg200
     return DwgHelpers.assemblePages(bufs, secSize);
   }
   // -------------------------------------------------------------------------------------------------
-  // 【機能追加】resolveLayerName等のオブジェクト検査用に、type/dsを一切
-  // 読み進めない「素の」リーダーを返す。createObjCtxはtype+dsまで読み進めて
-  // しまうため(エンティティ解析フローでは都合が良いが)、オブジェクト種別を
-  // 自分で読みたい呼び出し元には不向き。サイズデコード処理のみを共有する。
-  createRawObjectReader(offset: number) {
-    if (!Number.isInteger(offset) || offset < 0) {
-      throw new FormatError("createRawObjectReader: 無効なoffset(" + offset + ")");
-    }
-    // 【修正 0.1145】大きさ (MS) は 3 語まで (DwgHelpers.objectSize)。0.1144 までは 0x8000 の立った語が続く限り読み進み、全部のハンドルで
-    // 区画の終わりまで数え直した (LibreDWG 0.15 の GHSA-w5cw・qr3r と同じ「2 乗に重くなる」型)
-    const [size, pos] = DwgHelpers.objectSize(this.objectsData, offset);
-    return new DwgBitReader(this.objectsData, pos * 8, (pos + size) * 8);
-  }
-  // -------------------------------------------------------------------------------------------------
-  override createObjCtx(offset: number) {
-    // 【重大バグ修正】offsetがundefined/NaNの場合、DataView.getUint16等が
-    // 暗黙的に0へ変換してしまい、pos(=offset+2など)がNaNになっても
-    // 同じ理由で常にオフセット0を読み続けるため、サイズ用の
-    // do...whileループが終了条件(高位ビット)を満たす限り無限ループに陥る。
-    // (実データで確認: 無効ハンドル0を誤って解決しようとして発生)
-    if (!Number.isInteger(offset) || offset < 0) {
-      throw new FormatError("createObjCtx: 無効なoffset(" + offset + ")");
-    }
-    // 【修正 0.1145】大きさ (MS) は 3 語まで (DwgHelpers.objectSize)。0.1144 までは 0x8000 の立った語が続く限り読み進み、全部のハンドルで
-    // 区画の終わりまで数え直した (LibreDWG 0.15 の GHSA-w5cw・qr3r と同じ「2 乗に重くなる」型)
-    const [size, pos] = DwgHelpers.objectSize(this.objectsData, offset);
-    const dataStartBit = pos * 8,
-      dataEndBit = (pos + size) * 8;
-    const r = new DwgBitReader(this.objectsData, dataStartBit, dataEndBit);
-    const type = r.readBS();
-    const ds = r.readRL();
-    // 【重大バグ修正】以前は境界チェックを一切行わずhasStringsBitPosの
-    // ビットを読んでいたため、ds(dataSizeBits)が実際のオブジェクトサイズと
-    // 矛盾する場合に範囲外のビット位置を参照し、文字列ストリームの検出が
-    // 誤動作していた(実データ: BLOCK_HEADER等のstringReaderが常にnullに
-    // なり、ブロック名が解決できなかった)。mathacad Dwg2007Parser.java の
-    // 完全な境界チェック(hasStringsBitPos/rsBitPos/hiRsBitPos/
-    // stringStreamStartBitそれぞれ)を移植する。
-    let str = null;
-    const hasStringsBitPos = dataStartBit + ds - 1;
-    if (hasStringsBitPos > dataStartBit && hasStringsBitPos < dataEndBit) {
-      const hasStringStream = ((this.objectsData[hasStringsBitPos >> 3] >> (7 - (hasStringsBitPos & 7))) & 1) === 1;
-      if (hasStringStream) {
-        const rsBitPos = hasStringsBitPos - 16;
-        if (rsBitPos >= dataStartBit) {
-          const sizeReader = new DwgBitReader(this.objectsData, rsBitPos, hasStringsBitPos);
-          let strDataSize = sizeReader.readUnsignedRS();
-          let sizeInfoBits = 17; // 16ビットRS + フラグ1ビット
-          if (strDataSize & 0x8000) {
-            const hiRsBitPos = rsBitPos - 16;
-            if (hiRsBitPos >= dataStartBit) {
-              const hiReader = new DwgBitReader(this.objectsData, hiRsBitPos, rsBitPos);
-              const hiSize = hiReader.readUnsignedRS();
-              strDataSize = (strDataSize & 0x7FFF) | (hiSize << 15);
-              sizeInfoBits += 16;
-            }
-          }
-          const stringStreamEndBit = dataStartBit + ds - sizeInfoBits;
-          const stringStreamStartBit = stringStreamEndBit - strDataSize;
-          if (stringStreamStartBit >= dataStartBit && stringStreamStartBit < stringStreamEndBit) {
-            str = new DwgBitReader(this.objectsData, stringStreamStartBit, stringStreamEndBit);
-          }
-        }
-      }
-    }
-    return {
-      reader: r,
-      stringReader: str,
-      type,
-      ds,
-      start: pos * 8
-    };
-  }
+  // 【削除 0.9851】createRawObjectReader (使う所が無かった)・createObjCtx。オブジェクトを開く読み (大きさ・型・文字列の流れ) は
+  // 計算の部品 (rust/kernels の dwg_obj.rs) に移した (BaseDwgParser.getObjectReaderAndType)
   // 【変更 0.1512】parseBlocks・parseModelSpaceEntities は BaseDwgParser に 1 つにした (R2004・R2007・R2010 で共通)
 }

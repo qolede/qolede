@@ -1,0 +1,100 @@
+// =================================================================================================
+// 【追加 DWG を Rust へ 段 1 (0.9851)】DWG のオブジェクトの読みを計算の部品 (rust/kernels の dwg_bits.rs・dwg_obj.rs) で行う所。
+// 計画 (作者の決定 2026-12-19): 読みは Rust だけ、TypeScript は読んだ値から物を作るだけ。直しは Rust の 1 か所で済むようにする。
+// パーサー 1 つにつき部品を 1 つ起こし (openKernels)、オブジェクトの区画を 1 度だけ置く。読んだ結果は f64 の並び (dwg_rec_ptr) で受け取る。
+// 部品の状態の値は、0.9811 までの TypeScript と同じ文の FormatError にする。
+// =================================================================================================
+import { FormatError } from '../common/errors';
+import { openKernels, takeResult } from '../common/kernels';
+import type { KernelsExports } from '../common/kernels';
+import type { DwgHandleRef } from './dwg-base';
+
+const MESSAGES = [
+  '',
+  'DWG の記録が区画の終わりを越えています',
+  'MC: 継続バイトが多すぎます',
+  'DWG のオブジェクトの大きさの記録が正しくありません',
+  'DWG のオブジェクトの位置がオブジェクトの区画の外です',
+  'DWG のオブジェクトのハンドルの流れの大きさの記録が正しくありません',
+];
+
+export class DwgKernel {
+  readonly k: KernelsExports;
+  readonly data: Uint8Array;
+  private rec: Float64Array;
+  private args: Float64Array;
+  private readonly recP: number;
+  private readonly argP: number;
+  private mtextOf: unknown = undefined;   // 拡張データを控える型を作った元 (classMap。まだ渡していなければ undefined)。変われば作り直す
+
+  constructor(data: Uint8Array) {
+    const n = data.length;   // 区画が無い (undefined) ときは、0.9811 までの DwgHelpers.objectSize と同じ TypeError になる
+    this.data = data;
+    const k = this.k = openKernels();
+    const p = k.alloc8(n) >>> 0;   // 先に場所を取る (取るときにメモリーが伸びると、先に読んだ buffer は使えなくなる)
+    new Uint8Array(k.memory.buffer, p, n).set(data);
+    k.dwg_obj_set(p, n);
+    this.argP = k.alloc8(16 * 8) >>> 0;
+    this.recP = k.dwg_rec_ptr() >>> 0;
+    this.rec = new Float64Array(k.memory.buffer, this.recP, 64);
+    this.args = new Float64Array(k.memory.buffer, this.argP, 16);
+  }
+  /** 結果の並び (部品のメモリーが伸びたら見直す) */
+  R(): Float64Array {
+    if (this.rec.buffer !== this.k.memory.buffer) {
+      this.rec = new Float64Array(this.k.memory.buffer, this.recP, 64);
+      this.args = new Float64Array(this.k.memory.buffer, this.argP, 16);
+    }
+    return this.rec;
+  }
+  static error(st: number): FormatError { return new FormatError(MESSAGES[st] || ('DWG の読み取りの部品の状態が正しくありません (' + st + ')')); }
+  /** rec[at..at+5] のハンドル (code が負なら null) */
+  static ref(R: Float64Array, at: number): DwgHandleRef | null {
+    const code = R[at];
+    if (code < 0) return null;
+    const v = R[at + 1];
+    return { code, offset: v >= 0 ? BigInt(v) : (BigInt(R[at + 2]) << 80n) | (BigInt(R[at + 3]) << 40n) | BigInt(R[at + 4]) };
+  }
+  /** 拡張データを控える型 (クラス番号を寄せると MTEXT = 44 になる生の番号) を部品に渡す */
+  setMtextTypes(classMap: Map<number, number> | null | undefined) {
+    if (this.mtextOf === (classMap ?? null)) return;
+    this.mtextOf = classMap ?? null;
+    const t = [44];
+    if (classMap) for (const [raw, c] of classMap) if (raw >= 500 && c === 44) t.push(raw);
+    const p = this.k.alloc8(t.length * 4) >>> 0;
+    new Int32Array(this.k.memory.buffer, p, t.length).set(t);
+    this.k.dwg_obj_mtext_types(p, t.length);
+    this.k.free8(p, t.length * 4);
+  }
+  /** オブジェクトを開く (dwg_obj_open)。止まれば FormatError */
+  open(offset: number, mode: number): Float64Array {
+    const st = this.k.dwg_obj_open(offset, mode);
+    if (st) throw DwgKernel.error(st);
+    return this.R();
+  }
+  /** 図形の共通の見出し (dwg_ent_head)。止まれば FormatError */
+  head(pos: number, end: number, ver: number, flags: number, gfxMax: number): Float64Array {
+    const st = this.k.dwg_ent_head(pos, end, ver, flags, gfxMax);
+    if (st) throw DwgKernel.error(st);
+    return this.R();
+  }
+  /** 図形の共通のハンドル (dwg_ent_handles)。止まっても結果 (読めた所まで) を返し、状態は戻り値で */
+  handles(pos: number, end: number, ver: number, a: number[]): number {
+    this.R();
+    this.args.set(a);
+    return this.k.dwg_ent_handles(pos, end, ver, this.argP);
+  }
+  /** 部品の RESULT (代理図形・拡張データのバイト) を写して受け取る */
+  takeBytes(): Uint8Array { return takeResult(this.k); }
+  /** RESULT の拡張データの塊 (長さ u32 LE とバイト) を n 個、at から読む */
+  static eedChunks(b: Uint8Array, at: number, n: number): Uint8Array[] {
+    const out: Uint8Array[] = [];
+    for (let i = 0; i < n; i++) {
+      const len = (b[at] | (b[at + 1] << 8) | (b[at + 2] << 16) | (b[at + 3] << 24)) >>> 0;
+      at += 4;
+      out.push(b.subarray(at, at + len));
+      at += len;
+    }
+    return out;
+  }
+}
