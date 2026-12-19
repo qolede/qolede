@@ -1559,3 +1559,20 @@ fn split_dd(s: &[u16]) -> Vec<&[u16]> {
 /// 蓄えを放す (読み取りを途中でやめたとき)
 #[no_mangle]
 pub extern "C" fn sxf_feat_free() { clear(); }
+
+/// 【追加 0.11503】Jw_cad の点コードの付いた点 (矢印 1〜11・点マーカー −1〜−7) を SXF と同じ形にする (0.11502 までは TS の SxfAnnot.arrow・marker)。
+///   (x, y) が置き場所、(ux, uy) が矢印の先の向き、deg が点マーカーの回転、scale が大きさの倍率。属性 0 は JS の点の属性 (結果では仮の物) で、
+///   形は属性 0 を実線にして置き場所を付けた属性 (Prop::Fixed) を使う。返り値は図形の数 (0 なら JS は点として描く)。並びは sxfFeatOut と同じ
+#[no_mangle]
+pub extern "C" fn sxf_mark(code: f64, x: f64, y: f64, ux: f64, uy: f64, deg: f64, scale: f64) -> u32 {
+    let s = empty_store();
+    let mut c = Ctx::empty(&s, Lim { curve_members: 0.0, ellipse_max: 0.0, tile_max: 0.0, tile_segs: 0.0 });
+    let e = c.sid(&[]);
+    c.props.push(Prop::Plain { layer: e, color: e, lt: e, lw: 0.0 });
+    let n = if (1.0..=11.0).contains(&code) { let mut v = Vec::new(); c.arrow(&mut v, code, x, y, ux, uy, scale, 0); v.len() }
+        else if (-7.0..=-1.0).contains(&code) { c.marker(-code, x, y, deg, scale, 0).len() } else { 0 };
+    let mut o = Vec::new();
+    c.put_ents(&mut o);
+    c.finish(o);
+    n as u32
+}
