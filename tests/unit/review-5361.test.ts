@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { CadLine, EntityProperties, JwwReader, Point2D } from '../../src/cad-engine/index';
+import { JwwReader as JwwRef } from './ref/jww-9851-ts';   // 【変更 0.9913】仕切りの見つけ方は部品 (jww_pages.rs) に移したので、決まりは控えで確かめる
 
 const ROOT = path.resolve(__dirname, '../..');
 describe('S1 JWW の用紙の仕切り線の見つけ方で、縦線の多いまとまりでも落ちない', () => {
@@ -11,12 +12,12 @@ describe('S1 JWW の用紙の仕切り線の見つけ方で、縦線の多いま
     const es = [new CadLine(new Point2D(-100, 0), new Point2D(-100, 300), p)];
     for (let i = 0; i < 200000; i++) es.push(new CadLine(new Point2D(i * 0.001, 0), new Point2D(i * 0.001, 300), p));
     es.push(new CadLine(new Point2D(500, 0), new Point2D(500, 300), p));
-    expect(() => JwwReader.detectPageSeparators(es, 420)).not.toThrow();
+    expect(() => JwwRef.detectPageSeparators(es, 420)).not.toThrow();
   });
   test('普通の仕切り線は今までどおり', () => {
     const p = EntityProperties.of('0', '0', '#000000', 'CONTINUOUS', 0.25);
     const es = [0, 420, 840, 1260].map(x => new CadLine(new Point2D(x, 0), new Point2D(x, 297), p));
-    const r: any = JwwReader.detectPageSeparators(es, 420);
+    const r: any = JwwRef.detectPageSeparators(es, 420);
     expect(r).not.toBeNull();
   });
 });

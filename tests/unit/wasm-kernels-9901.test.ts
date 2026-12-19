@@ -278,3 +278,37 @@ describe('wasm-kernels-9911 JWC・JWK', () => {
     }
   }, 600000);
 });
+
+// ---- 【追加 0.9913】用紙への並べ方 (jww_pages.rs) が 0.9912 の TypeScript (控えの createPageLayouts) と同じか ----
+import { CadLine as Ln, CadPoint as Pt, CadText as Tx, EntityProperties as EP, Point2D as P2 } from '../../src/cad-engine/model';
+describe('wasm-kernels-9913 用紙への並べ方', () => {
+  const pr = () => EP.of('0', null as never, '', 0.18);
+  const lays = (ls: Array<{ entitiesArr: object[]; pBds?: object; frameBds?: object }>, es: object[]) =>
+    JSON.stringify(ls.map((l: any) => ({ e: l.entitiesArr.map((x: object) => es.indexOf(x)), b: [l.pBds ?? l.bds ?? null, l.frameBds], same: (() => { const v = Object.values(l).filter(v => v && typeof v === 'object' && 'minX' in (v as object)); return v.length + ':' + (v[0] === v[1]); })(), keys: Object.keys(l), rest: JSON.stringify(l, (k, v) => k === 'entitiesArr' ? undefined : (typeof v === 'number' && Object.is(v, -0) ? '-0' : v)) })));
+  test('乱数の図形', () => {
+    const n = Number(process.env.KERNELS_FUZZ || 300);
+    const sizes: Array<[number, number]> = [[420, 297], [297, 210], [1189, 841]];
+    const multi = [0, 0, 0, 0];   // 用紙 0・1・2・3 枚以上の数
+    for (let f = 0; f < n; f++) {
+      const [W, H] = pick(sizes);
+      const es: object[] = [];
+      const cols = 1 + rnd(5), rows = 1 + rnd(3), gx = W * pick([1, 1.02, 0.8]), gy = H * pick([1, 1.05, 0.7]);
+      const frame = rnd(3) !== 0;
+      for (let c = 0; c <= cols && frame; c++) es.push(new Ln(new P2(c * gx + rnd(3), 0), new P2(c * gx, rows * gy), pr()));
+      for (let r = 0; r <= rows && frame && rnd(2); r++) es.push(new Ln(new P2(0, r * gy), new P2(cols * gx, r * gy + rnd(2) * 0.5), pr()));
+      for (let k = rnd(40); k > 0; k--) {
+        const x = rnd(Math.ceil(cols * gx + 400)) - 200, y = rnd(Math.ceil(rows * gy + 400)) - 200;
+        const t = rnd(5);
+        if (t === 0) es.push(new Pt(new P2(x, y), pr()));
+        else if (t === 1) es.push(new Tx(new P2(x, y), 3, 'A', 0, 1, '', 0, 0, null, pr()));
+        else if (t === 2 && !rnd(20)) es.push(new Pt(new P2(pick([NaN, 1e300, -1e7, Infinity]), y), pr()));
+        else es.push(new Ln(new P2(x, y), new P2(x + rnd(300) - 150, y + pick([0, rnd(300), 0.4])), pr()));
+      }
+      const a = JwwReader.createPageLayouts(es as never, W, H), b = Ref.JwwReader.createPageLayouts(es as never, W, H);
+      expect(lays(a as never, es), 'pages ' + f).toBe(lays(b as never, es));
+      multi[Math.min(a.length, 3)]++;
+    }
+    process.stderr.write(`用紙の数 0/1/2/3+: ${multi.join('/')}\n`);
+    expect(multi[2] + multi[3]).toBeGreaterThan(n / 10);
+  });
+});

@@ -31,6 +31,7 @@ mod sxf_text;   // 【追加 0.6951】SXF (P21・SFC) の文字をインスタ�
 mod sxf_ap202;   // 【追加 0.6952】SXF (P21 AP202) のインスタンスを蓄えて表を作る (第 2 段)
 mod sxf_sfc;   // 【追加 0.9691】SFC の第 2 段 (形の図形の引数の数を読む)
 mod jww;   // 【追加 0.6961】Jw_cad の JWW・JWS のバイトをなめる所 (読んだ値のテープ)
+mod jww_pages;   // 【追加 0.9913】Jw_cad の図面を用紙に並べる
 mod jww_text;   // 【追加 0.9911】Jw_cad の文字の形 (特殊文字・字送り・縦字)
 mod argon2;   // 【追加 0.7551】Argon2id (合言葉つきの OpenDocument の鍵)
 mod epub;   // 【追加 0.9031】EPUB の XML の読み (目録・目次の木と本文で探す文字)
