@@ -14,7 +14,8 @@ import * as RefJtdx from './ref/jtdx-ts';
 import * as RefFig from './ref/jtd-figure-ts';   // 【追加 0.10651】
 import { JtdFig } from '../../src/office-core/jtd-figure';   // 【追加 0.10651】
 import type { JtdxFrame } from '../../src/office-core/jtdx';
-import { readJtdSheets } from '../../src/office-core/jtd-read';   // 【追加 0.10652】
+import { readJtd, readJtdSheets } from '../../src/office-core/jtd-read';   // 【追加 0.10652】(0.10661 readJtd)
+import { JTD_FRAMES, OFFICE_MEDIA_TOTAL_BYTES } from '../../src/common/limits';   // 【追加 0.10661】
 import * as RefRead from './ref/jtd-read-ts';   // 【追加 0.10652】
 
 const sha = (b: Uint8Array) => crypto.createHash('sha256').update(b).digest('hex');
@@ -187,6 +188,53 @@ function compareStreams(found: Found[], bad: string[]) {
   }
 }
 
+/** 【追加 0.10661】readJtd を新旧で比べる。引数は office-open.ts の partsOf と同じ集め方 (埋め込みの数・大きさの上限は文書 1 つで数える) */
+function compareReadJtd(cfb: Cfb, bad: string[]) {
+  let embedCount = 0, embedBytes = 0;
+  const figsOf = (...base: string[]) => {
+    const out: [number | null, Uint8Array, Uint8Array | null][] = [];
+    for (const nm of cfb.sub(...base, 'FigureData')) {
+      const m = /^layout_data (\d+)$/.exec(nm);
+      if (!m && nm !== 'main_data') continue;
+      if (embedBytes > OFFICE_MEDIA_TOTAL_BYTES || out.length >= JTD_FRAMES) break;
+      const vec = cfb.at(...base, 'FigureData', nm, 'FDMVector');
+      if (!vec) continue;
+      const bm = cfb.at(...base, 'FigureData', nm, 'FDMBitmap');
+      embedBytes += vec.length + (bm ? bm.length : 0);
+      out.push([m ? +m[1] : null, vec, bm]);
+    }
+    return out;
+  };
+  const partsOf = (...base: string[]) => {
+    const embeds = [], presses = [];
+    for (const nm of cfb.sub(...base, 'EmbedItems')) {
+      const m = /^Embedding (\d+)$/.exec(nm);
+      if (!m) continue;
+      if (++embedCount > JTD_FRAMES || embedBytes > OFFICE_MEDIA_TOTAL_BYTES) break;
+      const bytes = cfb.at(...base, 'EmbedItems', nm, 'Contents');
+      if (bytes) { embeds.push({ n: +m[1], bytes }); embedBytes += bytes.length; }
+      const press = cfb.at(...base, 'EmbedItems', nm, '\u0003EmbeddedPress');
+      if (press) { presses.push({ n: +m[1], bytes: press }); embedBytes += press.length; }
+    }
+    return { embeds, presses, boxes: cfb.at(...base, 'LayoutBoxText'), view: cfb.at(...base, 'DocumentViewStyles'), font: cfb.at(...base, 'Font'), header: cfb.at(...base, 'Header'),
+      lineMark: cfb.at(...base, 'LineMark'),
+      link: { info: cfb.at(...base, 'EmbedItems', 'EmbeddingInfo'), frame: cfb.at(...base, 'Frame'), box: cfb.at(...base, 'LayoutBox'), figs: figsOf(...base), bg: cfb.at(...base, 'HtmlAdditionalData'), note: cfb.at(...base, 'Footnote') } };
+  };
+  const one = (name: string, text: Uint8Array | null, q: ReturnType<typeof partsOf>, font: Uint8Array | null, header: Uint8Array | null) => {
+    const args = [text, false, q.boxes, q.embeds, q.link, q.presses, q.view, font, header, q.lineMark] as const;
+    if (run(() => readJtd(...args)) !== run(() => RefRead.readJtd(...args))) bad.push('readJtd ' + name);
+  };
+  const rp = partsOf();
+  const root = cfb.at('DocumentText');
+  if (root) one('root', root, rp, rp.font, rp.header);
+  for (const d of cfb.sub('ObjectSheets', 'DocSheet')) {
+    const text = cfb.at('ObjectSheets', 'DocSheet', d, 'DocumentText');
+    if (!text) continue;
+    const q = partsOf('ObjectSheets', 'DocSheet', d);
+    one('sheet ' + d, text, q, q.font || rp.font, q.header || rp.header);
+  }
+}
+
 /** 1 つのファイル (一太郎・圧縮した一太郎・そのほかの複合文書) を新旧で比べ、食い違いの説明を返す */
 export function compareJtdFile(bytes: Uint8Array): { bad: string[]; streams: number } {
   const bad: string[] = [];
@@ -199,6 +247,7 @@ export function compareJtdFile(bytes: Uint8Array): { bad: string[]; streams: num
     try { fr = Jtd.fragments(bytes); } catch { fr = []; }
     fr.forEach((d, i) => { if (run(() => Jtd.parse(d)) !== run(() => RefJtd.Jtd.parse(d))) bad.push('parse fragment ' + i); });
     if (run(() => Jtd.paragraphs(fr.flatMap(d => Jtd.parse(d)))) !== run(() => RefJtd.Jtd.paragraphs(fr.flatMap(d => RefJtd.Jtd.parse(d))))) bad.push('paragraphs fragments');   // 【追加 0.10611】
+    if (run(() => readJtd(bytes, true)) !== run(() => RefRead.readJtd(bytes, true))) bad.push('readJtd fragments');   // 【追加 0.10661】
     return { bad, streams: fr.length };
   }
   const open = (f: (buf: ArrayBuffer) => Cfb): Cfb | string => { try { return f(bytes.slice().buffer); } catch (e) { return 'err ' + (e as Error)?.message; } };
@@ -206,6 +255,7 @@ export function compareJtdFile(bytes: Uint8Array): { bad: string[]; streams: num
   if (typeof a === 'string' || typeof b === 'string') { if (a !== b) bad.push('readCfb ' + (typeof a === 'string' ? a : 'ok') + ' / ' + (typeof b === 'string' ? b : 'ok')); return { bad, streams: 0 }; }
   found = walkCfb(a, b, bad);
   if (run(() => readJtdSheets(a)) !== run(() => RefRead.readJtdSheets(a))) bad.push('readJtdSheets');   // 【追加 0.10652】シートの並び
+  compareReadJtd(a, bad);   // 【追加 0.10661】文書 1 枚の読みの段取り
   // 圧縮した一太郎文書は中の文書も
   const packed = found.find(f => f.path.length === 1 && /^JSCompDocument$/i.test(f.path[0]));
   if (packed) {

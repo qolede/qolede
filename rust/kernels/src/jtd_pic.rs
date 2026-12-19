@@ -3,9 +3,9 @@
 //   Rust/WebAssembly で。直すときに TypeScript と Rust の両方を触らずに済むように」)。0.9861 までは src/office-core/jtd.ts の
 //   embeddedJpeg・embeddedImage・embeddedDib・snapshot32・gciSvg と linkAnchors のバイトを読む所 (TypeScript)。読み方・結果は前と同じ。
 //   前の TypeScript は tests/unit/ref/jtd-ts.ts に凍結し、tests/unit/wasm-kernels-9891.test.ts が同じ結果かを比べる。呼ぶ所は
-//   src/office-core/jtd-kernels.ts (jtdPic・jtdGci・jtdLinks)。
+//   src/office-core/jtd-kernels.ts (jtdPic・jtdGci。【変更 0.10661】jtdLinks は jtd_read.rs の jtd_link_match に替えた)。
 //   jtd_pic (kind 1 JPEG・2 画像 (JPEG・PNG・GIF・EMF の位置)・3 DIB を BMP に・4 JSSnapShot32 の画像と文字)、jtd_gci (JSSnapShot32 の線・
-//   図形・文字を SVG に)、jtd_links (/EmbeddingInfo と /Frame から埋め込みと枠の組)。返り値: 0 = 前の null、1 = 値あり、2 = 前の TypeScript で
+//   図形・文字を SVG に)、links (/EmbeddingInfo と /Frame から埋め込みと枠の組。【変更 0.10661】jtd_read.rs が使う)。返り値: 0 = 前の null、1 = 値あり、2 = 前の TypeScript で
 //   例外 (DataView の範囲の外の読み) になった入力。
 //   文字は UTF-16 の単位のまま扱い (JS の String.fromCharCode と同じ。片方だけのサロゲートも残す)、JSON の \uXXXX で JS に渡す。
 //   数の文字は jsutil.rs の String(数)・toFixed。三角関数は JS の Math を呼ぶ
@@ -20,8 +20,8 @@ extern "C" {
 }
 
 /// 前の TypeScript で例外 (DataView の範囲の外の読み) になった所
-struct Throw;
-type R<T> = Result<T, Throw>;
+pub(crate) struct Throw;
+pub(crate) type R<T> = Result<T, Throw>;
 
 fn le16(b: &[u8], p: usize) -> u32 { u16::from_le_bytes([b[p], b[p + 1]]) as u32 }
 fn le32(b: &[u8], p: usize) -> u32 { u32::from_le_bytes([b[p], b[p + 1], b[p + 2], b[p + 3]]) }
@@ -134,7 +134,7 @@ fn embedded_jpeg(b: &[u8], pix: f64) -> Option<(u32, u32, usize, usize)> {
     Some((width, height, start, end))
 }
 /// 画像の種類 (1 JPEG・2 PNG・3 GIF・4 EMF (幅・高さは無く、始まりと長さ))
-fn embedded_image(b: &[u8], pix: f64) -> Option<(u32, u32, u32, usize, usize)> {
+pub(crate) fn embedded_image(b: &[u8], pix: f64) -> Option<(u32, u32, u32, usize, usize)> {
     if let Some((w, h, s, e)) = embedded_jpeg(b, pix) { return Some((1, w, h, s, e)); }
     let mut start = picture_start(b)?;
     let mut length = le32(b, start - 4) as usize;
@@ -200,7 +200,7 @@ fn embedded_image(b: &[u8], pix: f64) -> Option<(u32, u32, u32, usize, usize)> {
     Some((kind, width, height, start, end))
 }
 /// 先頭が「DIB\0」の画像を BMP に: (幅, 高さ, BMP)
-fn embedded_dib(b: &[u8], pix: f64) -> Option<(u32, u32, Vec<u8>)> {
+pub(crate) fn embedded_dib(b: &[u8], pix: f64) -> Option<(u32, u32, Vec<u8>)> {
     if b.len() < 72 || &b[0..4] != b"DIB\0" { return None; }
     let hs = le32(b, 32);
     let w = le32(b, 36) as i32 as i64;
@@ -230,8 +230,8 @@ fn name_at(b: &[u8], at: usize, end: usize) -> Option<Vec<u16>> {
     for i in 0..32 { if at + i * 2 + 2 > end { break; } let c = le16(b, at + i * 2) as u16; if c == 0 { break; } s.push(c); }
     if !s.is_empty() && s.iter().all(|&c| c >= 0x20 && c != 0x3c && c != 0x3e && c != 0x22) { Some(s) } else { None }
 }
-struct Snap { images: Vec<(u32, u32, Vec<u8>)>, texts: Vec<(Vec<u16>, Option<Vec<u16>>)> }
-fn snapshot32(b: &[u8], pix: f64, max_records: f64) -> Option<Snap> {
+pub(crate) struct Snap { pub(crate) images: Vec<(u32, u32, Vec<u8>)>, pub(crate) texts: Vec<(Vec<u16>, Option<Vec<u16>>)> }
+pub(crate) fn snapshot32(b: &[u8], pix: f64, max_records: f64) -> Option<Snap> {
     if b.len() < 136 || &b[0..12] != b"JSSnapShot32" || &b[44..48] != b"GCI\0" { return None; }
     let u = |p: usize| le32(b, p) as usize;
     if u(36) != b.len() - 32 || u(60) != b.len() - 128 { return None; }
@@ -475,8 +475,8 @@ fn gci(b: &[u8], side: f64) -> R<Option<Gci>> {
 }
 
 // ---- /EmbeddingInfo と /Frame の組 (jtd.ts の linkAnchors のバイトを読む所) ----
-struct Link { index: u32, frame_ref: u32, x: i64, y: i64, width: u32, height: u32, vector: Option<bool> }
-fn links(info: &[u8], frame: &[u8], max_frames: f64) -> Option<Vec<Link>> {
+pub(crate) struct Link { pub(crate) index: u32, pub(crate) frame_ref: u32, pub(crate) x: i64, pub(crate) y: i64, pub(crate) width: u32, pub(crate) height: u32, pub(crate) vector: Option<bool> }
+pub(crate) fn links(info: &[u8], frame: &[u8], max_frames: f64) -> Option<Vec<Link>> {
     if info.len() < 16 || frame.len() < 16 { return None; }
     let count = le32(info, 0) as u64;
     let frames = be16(frame, 14) as usize;
@@ -531,41 +531,45 @@ pub unsafe extern "C" fn jtd_pic(kind: u32, data: *const u8, len: usize, pix: f6
         1 => match embedded_jpeg(b, pix) { Some((w, h, s, e)) => { crate::set_result(words(&[w, h, s as u32, e as u32])); 1 } None => 0 },
         2 => match embedded_image(b, pix) { Some((k, w, h, s, e)) => { crate::set_result(words(&[k, w, h, s as u32, e as u32])); 1 } None => 0 },
         3 => match embedded_dib(b, pix) { Some((w, h, d)) => { let mut o = words(&[w, h]); o.extend_from_slice(&d); crate::set_result(o); 1 } None => 0 },
-        4 => match snapshot32(b, pix, recs) {
-            Some(s) => {
-                let mut j: Vec<u8> = b"{\"i\":[".to_vec();
-                let mut at = 0usize;
-                for (k, im) in s.images.iter().enumerate() {
-                    if k > 0 { j.push(b','); }
-                    j.push(b'['); json_num(&mut j, im.0 as f64); j.push(b','); json_num(&mut j, im.1 as f64); j.push(b','); json_num(&mut j, at as f64); j.push(b','); json_num(&mut j, im.2.len() as f64); j.push(b']');
-                    at += im.2.len();
-                }
-                j.extend_from_slice(b"],\"t\":[");
-                for (k, t) in s.texts.iter().enumerate() {
-                    if k > 0 { j.push(b','); }
-                    j.push(b'['); json_u16(&mut j, &t.0); j.push(b',');
-                    match &t.1 { Some(f) => json_u16(&mut j, f), None => j.extend_from_slice(b"null") }
-                    j.push(b']');
-                }
-                j.extend_from_slice(b"]}");
-                let jl = j.len() as u32;
-                for im in &s.images { j.extend_from_slice(&im.2); }
-                j.extend_from_slice(&jl.to_le_bytes());
-                crate::set_result(j);
-                1
-            }
+        4 => match snapshot32(b, pix, recs) { Some(s) => { crate::set_result(snap_bytes(&s)); 1 }
             None => 0,
         },
         _ => 0,
     }
 }
+/// 【追加 0.10661】JSSnapShot32 の結果の置き場 (jtd_pic の kind 4。jtd_read.rs も使う)
+pub(crate) fn snap_bytes(s: &Snap) -> Vec<u8> {
+    let mut j: Vec<u8> = b"{\"i\":[".to_vec();
+    let mut at = 0usize;
+    for (k, im) in s.images.iter().enumerate() {
+        if k > 0 { j.push(b','); }
+        j.push(b'['); json_num(&mut j, im.0 as f64); j.push(b','); json_num(&mut j, im.1 as f64); j.push(b','); json_num(&mut j, at as f64); j.push(b','); json_num(&mut j, im.2.len() as f64); j.push(b']');
+        at += im.2.len();
+    }
+    j.extend_from_slice(b"],\"t\":[");
+    for (k, t) in s.texts.iter().enumerate() {
+        if k > 0 { j.push(b','); }
+        j.push(b'['); json_u16(&mut j, &t.0); j.push(b',');
+        match &t.1 { Some(f) => json_u16(&mut j, f), None => j.extend_from_slice(b"null") }
+        j.push(b']');
+    }
+    j.extend_from_slice(b"]}");
+    let jl = j.len() as u32;
+    for im in &s.images { j.extend_from_slice(&im.2); }
+    j.extend_from_slice(&jl.to_le_bytes());
+    j
+}
 /// gciSvg: JSON {"format":"gci","width","height","texts","unsupportedRecords":[],"approximate":true,"svg"} (前の TypeScript と同じ鍵の順)。side は幅・高さの上限
 #[no_mangle]
 pub unsafe extern "C" fn jtd_gci(data: *const u8, len: usize, side: f64) -> u32 {
     let b = crate::bytes(data, len);
+    match gci_json(b, side) { Err(_) => 2, Ok(None) => 0, Ok(Some(j)) => { crate::set_result(j); 1 } }
+}
+/// 【追加 0.10661】jtd_gci の JSON (jtd_read.rs も使う)
+pub(crate) fn gci_json(b: &[u8], side: f64) -> R<Option<Vec<u8>>> {
     match gci(b, side) {
-        Err(_) => 2,
-        Ok(None) => 0,
+        Err(e) => Err(e),
+        Ok(None) => Ok(None),
         Ok(Some(g)) => {
             let mut j: Vec<u8> = Vec::with_capacity(g.svg.0.len() + 256);
             j.extend_from_slice(b"{\"format\":\"gci\",\"width\":"); json_num(&mut j, g.w as f64);
@@ -580,27 +584,7 @@ pub unsafe extern "C" fn jtd_gci(data: *const u8, len: usize, side: f64) -> u32 
             head.s("</svg>");
             json_u16(&mut j, &head.0);
             j.push(b'}');
-            crate::set_result(j);
-            1
-        }
-    }
-}
-/// linkAnchors のバイトを読む所: JSON [[埋め込みの番号, 枠の番号, x, y, 幅, 高さ, 図形か (true・false・null)]…]。前の TypeScript が途中で戻る形なら 0
-#[no_mangle]
-pub unsafe extern "C" fn jtd_links(info: *const u8, il: usize, frame: *const u8, fl: usize, max_frames: f64) -> u32 {
-    match links(crate::bytes(info, il), crate::bytes(frame, fl), max_frames) {
-        None => 0,
-        Some(ls) => {
-            let mut j: Vec<u8> = b"[".to_vec();
-            for (k, l) in ls.iter().enumerate() {
-                if k > 0 { j.push(b','); }
-                j.push(b'[');
-                for (i, x) in [l.index as f64, l.frame_ref as f64, l.x as f64, l.y as f64, l.width as f64, l.height as f64].iter().enumerate() { if i > 0 { j.push(b','); } json_num(&mut j, *x); }
-                j.extend_from_slice(match l.vector { Some(true) => b",true]", Some(false) => b",false]", None => b",null]" });
-            }
-            j.push(b']');
-            crate::set_result(j);
-            1
+            Ok(Some(j))
         }
     }
 }

@@ -68,6 +68,7 @@ mod jtd_pic;   // 【追加 0.9891】一太郎の埋め込みの画像 (JPEG・P
 mod jtd_blocks;   // 【追加 0.10611】一太郎の本文の字句を段落・表・改ページ・画像の参照の組 (blocks) にする所と枠 (LayoutBoxText) の文字
 mod jtd_fig;   // 【追加 0.10651】一太郎の図形 (/FigureData の FDMVector) を SVG にする所と /Frame の種類 4 の枠に結ぶ所
 mod jtd_sheets;   // 【追加 0.10652】一太郎のシート (複数の文書) の並び (/ObjectSheets の SheetInfo・DocItemInfo・OleSheet/ItemInfo)
+mod jtd_read;   // 【追加 0.10661】一太郎の文書 1 枚の読みの段取り (jtd-read.ts の readJtd。読む順・図の見分けの順・図形と画像の置き場・数え・注意書き)
 mod metafile;   // 【追加 0.9771】EMF・WMF の図を SVG の文字にする (一太郎・RTF・Office・DynaCAD・SXF の図)
 mod pts;   // 【追加 0.9781】点群の読み取りの芯 (間引き・決まった長さの記録・PCD の LZF)
 mod mesh;   // 【追加 0.9791】3D メッシュの組み立て (addMesh・倍率と範囲・目立つ辺・2 進の STL)

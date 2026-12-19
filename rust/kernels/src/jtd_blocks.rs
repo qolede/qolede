@@ -13,14 +13,14 @@ use crate::jtd_pic::json_u16;
 use crate::{bytes, set_result};
 
 /// 段落の中の 1 つ。Text は字句 k の文字の s から l 字 (改行で分けた片)、Whole は字句 k (インライン) の文字そのまま、Ruby は字句 k (親文字) と k + 1 (読み)
-enum Item { Text(u32, u32, u32), Whole(u32), Ruby(u32) }
-enum Block { Para(Vec<Item>), Page, Table(Vec<Vec<Vec<Block>>>), Anchors(Vec<u32>) }
+pub(crate) enum Item { Text(u32, u32, u32), Whole(u32), Ruby(u32) }
+pub(crate) enum Block { Para(Vec<Item>), Page, Table(Vec<Vec<Vec<Block>>>), Anchors(Vec<u32>) }
 
 /// jtd.ts の space (\s とは少し違う: 0x1C〜0x1F を含み、0xA0・0x2007・0x202F・0xFEFF を含まない)。サロゲートは空白でない
 fn space(c: u16) -> bool {
     matches!(c, 9..=13 | 0x1c..=0x20 | 0x1680 | 0x2000..=0x2006 | 0x2008..=0x200a | 0x2028 | 0x2029 | 0x205f | 0x3000)
 }
-fn blank(s: &[u16]) -> bool { s.iter().all(|&c| space(c)) }
+pub(crate) fn blank(s: &[u16]) -> bool { s.iter().all(|&c| space(c)) }
 /// 本文の後ろに付く書式領域のかけら: /^[\sЀҐ︔​]*$/ (JS の \s と Ѐ・Ґ・︔・ゼロ幅の空白)
 fn junk(s: &[u16]) -> bool {
     s.iter().all(|&c| matches!(c, 9..=13 | 0x20 | 0xa0 | 0x1680 | 0x2000..=0x200a | 0x2028 | 0x2029 | 0x202f | 0x205f | 0x3000 | 0xfeff | 0x400 | 0x490 | 0xfe14 | 0x200b))
@@ -33,11 +33,11 @@ fn table_blank(rows: &[Vec<Vec<Block>>], toks: &[Tok]) -> bool {
     })))
 }
 /// 項目の見えている文字 (ルビは親文字)
-fn item_text<'a>(x: &Item, toks: &[Tok<'a>]) -> &'a [u16] {
+pub(crate) fn item_text<'a>(x: &Item, toks: &[Tok<'a>]) -> &'a [u16] {
     match *x { Item::Text(k, s, l) => &toks[k as usize].text[s as usize..(s + l) as usize], Item::Whole(k) | Item::Ruby(k) => toks[k as usize].text }
 }
 
-struct Tok<'a> { kind: u32, a: u32, b: u32, text: &'a [u16] }
+pub(crate) struct Tok<'a> { pub(crate) kind: u32, pub(crate) a: u32, pub(crate) b: u32, pub(crate) text: &'a [u16] }
 
 struct State { out: Vec<Block>, cur: Vec<Item>, table: Option<Vec<Vec<Vec<Block>>>>, row: Option<Vec<Vec<Block>>>, cell: Option<Vec<Block>> }
 impl State {
@@ -61,7 +61,7 @@ impl State {
 }
 
 /// jtd.ts の paragraphs
-fn paragraphs(toks: &[Tok]) -> Vec<Block> {
+pub(crate) fn paragraphs(toks: &[Tok]) -> Vec<Block> {
     let mut s = State { out: Vec::new(), cur: Vec::new(), table: None, row: None, cell: None };
     let mut k = 0;
     while k < toks.len() {
@@ -128,7 +128,7 @@ fn paragraphs(toks: &[Tok]) -> Vec<Block> {
 }
 
 /// blocks の JSON (枠の文字)。画像の参照は字句の物 ({ kind, frameRef, byteStart }) で書く
-fn write_blocks(o: &mut Vec<u8>, blocks: &[Block], toks: &[Tok]) {
+pub(crate) fn write_blocks(o: &mut Vec<u8>, blocks: &[Block], toks: &[Tok]) {
     o.push(b'[');
     for (i, b) in blocks.iter().enumerate() {
         if i > 0 { o.push(b','); }
@@ -169,7 +169,7 @@ fn write_blocks(o: &mut Vec<u8>, blocks: &[Block], toks: &[Tok]) {
     o.push(b']');
 }
 
-fn toks_of<'a>(raw: &[[u32; 4]], text: &'a [u16]) -> Vec<Tok<'a>> {
+pub(crate) fn toks_of<'a>(raw: &[[u32; 4]], text: &'a [u16]) -> Vec<Tok<'a>> {
     let sl = |s: u32, n: u32| -> &'a [u16] { let s = (s as usize).min(text.len()); &text[s..(s + n as usize).min(text.len())] };
     raw.iter().map(|t| match t[0] {
         0 => Tok { kind: 0, a: 0, b: 0, text: sl(t[1], t[2]) },
@@ -200,7 +200,7 @@ pub unsafe extern "C" fn jtd_paragraphs(data: *const u8, len: usize) -> u32 {
 /// blocks を u32 の並びにする (jtd-kernels.ts の jtdParagraphs が物にする)。[ブロックの数, ブロック…]。
 /// 段落 [0, 項目の数, 項目…] (項目 [0, 字句, 始まり, 長さ] 文字の片・[1, 字句] インラインの文字そのまま・[2, 字句] ルビ (字句と次の字句))、
 /// 改ページ [1]、表 [2, 行の数, 行ごとに [セルの数, セルごとに blocks]]、画像の参照の組 [3, 数, 字句…]
-fn put_blocks(o: &mut Vec<u32>, blocks: &[Block]) {
+pub(crate) fn put_blocks(o: &mut Vec<u32>, blocks: &[Block]) {
     o.push(blocks.len() as u32);
     for b in blocks {
         match b {
@@ -223,11 +223,16 @@ fn put_blocks(o: &mut Vec<u32>, blocks: &[Block]) {
 /// 結果は [{ index, truncated, blocks }] の JSON。scan は PARA_HEAD_SCAN、limit は JTD_LAYOUT_BOXES (枠の数がこれを超えたら止める)
 #[no_mangle]
 pub unsafe extern "C" fn jtd_layout_boxes(data: *const u8, len: usize, scan: u32, limit: u32) -> u32 {
+    set_result(layout_boxes(bytes(data, len), scan, limit, false).0);
+    1
+}
+/// 【追加 0.10661】jtd_layout_boxes の本体 (JSON と書いた枠の数)。shown: 見えている文字がすべて空白の枠を除く (readJtd の boxes。jtd_read.rs)。index は除く前の番号のまま
+pub(crate) fn layout_boxes(d: &[u8], scan: u32, limit: u32, shown: bool) -> (Vec<u8>, usize) {
     const SEGMENT: &[u8] = b"TextV.01";
-    let d = bytes(data, len);
     let at = |p: usize| p + 8 <= d.len() && &d[p..p + 8] == SEGMENT;
     let mut o: Vec<u8> = vec![b'['];
     let mut count_boxes: u64 = 0;
+    let mut written = 0usize;
     let mut p: usize = 0;
     while p + 12 <= d.len() {
         if !at(p) { p += 1; continue; }
@@ -246,15 +251,32 @@ pub unsafe extern "C" fn jtd_layout_boxes(data: *const u8, len: usize, scan: u32
         let (raw, text) = parse_tokens(&wrapped, scan);
         let toks = toks_of(&raw, &text);
         let blocks = paragraphs(&toks);
-        if count_boxes > 0 { o.push(b','); }
-        o.extend_from_slice(format!("{{\"index\":{},\"truncated\":{},\"blocks\":", count_boxes, (end as u64) < declared_end).as_bytes());
-        write_blocks(&mut o, &blocks, &toks);
-        o.push(b'}');
+        if !shown || !blank(&text_of(&blocks, &toks)) {
+            if o.len() > 1 { o.push(b','); }
+            o.extend_from_slice(format!("{{\"index\":{},\"truncated\":{},\"blocks\":", count_boxes, (end as u64) < declared_end).as_bytes());
+            write_blocks(&mut o, &blocks, &toks);
+            o.push(b'}');
+            written += 1;
+        }
         count_boxes += 1;
         p = end.max(p + 12);
         if count_boxes > limit as u64 { break; }
     }
     o.push(b']');
-    set_result(o);
-    1
+    (o, written)
+}
+/// 【追加 0.10661】段落・表から見えている文字だけ (jtd.ts の textOf。ルビは親文字)
+pub(crate) fn text_of(blocks: &[Block], toks: &[Tok]) -> Vec<u16> {
+    let mut s: Vec<u16> = Vec::new();
+    fn walk(s: &mut Vec<u16>, blocks: &[Block], toks: &[Tok]) {
+        for b in blocks {
+            match b {
+                Block::Para(items) => for x in items { s.extend_from_slice(item_text(x, toks)); },
+                Block::Table(rows) => for r in rows { for c in r { walk(s, c, toks); } },
+                _ => {}
+            }
+        }
+    }
+    walk(&mut s, blocks, toks);
+    s
 }
