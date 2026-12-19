@@ -409,12 +409,14 @@ fn put_geom(d: &Doc, t: usize, idx: &[u32], out: &mut Vec<f64>) {
             out.extend_from_slice(&[if n0 * m0 > 1.0 { 1.0 } else { 0.0 }, g(10, 0.0), g(20, 0.0), g(41, 1.0), g(42, 1.0), g(50, 0.0), name]);
             out.extend_from_slice(&[n0, m0, g(44, 0.0), g(45, 0.0)]);   // 【追加 0.10684】列・行に並べる数と間隔 (insertArrayOf)
         }
-        b"TEXT" | b"ATTRIB" => text_vals(d, idx, ty == b"ATTRIB", out),
+        b"TEXT" => text_vals(d, idx, false, out),
+        b"ATTRIB" => { text_vals(d, idx, true, out); emb_mtext(d, idx, out); }   // 【変更 0.10853】後ろに埋め込みの MTEXT
+        b"MTEXT" => mtext_vals(d, idx, out),   // 【追加 0.10853】段 D5 の 3
         // ---- 【追加 0.10851】段 D5 の 1 ----
         b"ACAD_TABLE" => out.extend_from_slice(&[g(10, 0.0), g(20, 0.0), pos_of(d, idx, 2)]),
         b"OLE2FRAME" => out.extend_from_slice(&[g(10, 0.0), g(20, 0.0), g(11, 0.0), g(21, 0.0), pos_of(d, idx, 3)]),
         b"SHAPE" => { let w = g(41, 1.0); out.extend_from_slice(&[g(10, 0.0), g(20, 0.0), g(40, 1.0), g(50, 0.0), pos_of(d, idx, 2), if w == 0.0 { 1.0 } else { w }]); }
-        b"GEOPOSITIONMARKER" => out.extend_from_slice(&[g(10, 0.0), g(20, 0.0), g(40, 0.0)]),
+        b"GEOPOSITIONMARKER" => { out.extend_from_slice(&[g(10, 0.0), g(20, 0.0), g(40, 0.0)]); emb_mtext(d, idx, out); }
         b"SECTION" => section(d, idx, out),
         b"PDFUNDERLAY" | b"DWFUNDERLAY" | b"DGNUNDERLAY" => {
             out.extend_from_slice(&[g(10, 0.0), g(20, 0.0), g(41, 1.0), g(42, 1.0), g(50, 0.0), pos_of(d, idx, 340)]);
@@ -468,12 +470,56 @@ fn put_geom(d: &Doc, t: usize, idx: &[u32], out: &mut Vec<f64>) {
             let k101 = idx.iter().position(|&x| d.toks[x as usize].code == 101).unwrap_or(idx.len());
             let head: Vec<u32> = idx[..k101].iter().copied().filter(|&x| { let c = d.toks[x as usize].code; c != 1 && c != 2 }).collect();
             text_vals(d, &head, true, out);
+            emb_mtext(d, idx, out);   // 【追加 0.10853】
         }
         _ => {}
     }
     out[at] = (out.len() - at - 1) as f64;
 }
 
+/// 【追加 0.10853】複数行の文字 (dxf.ts の mtextOf)。[10, 20, 40, 向き (度), 41, 71, 7 の位置, 44, 裏から見るか, 90, 421, 63, 45,
+///   3 の数, 3 の位置…, 1 の数, 1 の位置…]。向きは 101・75 より前の 50 と 11・21 の後に書かれた方 (11・21 は atan2 で度に)
+fn mtext_vals(d: &Doc, idx: &[u32], out: &mut Vec<f64>) {
+    let g = |c: i32, def: f64| get_num(d, idx, c, def);
+    let (mut mrot, mut mx) = (0f64, f64::NAN);
+    for &k in idx {
+        let k = k as usize;
+        match d.toks[k].code {
+            101 | 75 => break,
+            50 => { let v = parse_float(d.val(k)); if v.is_finite() { mrot = v; } }
+            11 => mx = parse_float(d.val(k)),
+            21 => { let dy = parse_float(d.val(k)); if mx.is_finite() && dy.is_finite() && (mx != 0.0 || dy != 0.0) { mrot = dy.atan2(mx) * 180.0 / std::f64::consts::PI; } }
+            _ => {}
+        }
+    }
+    let back = g(210, 0.0).abs() < 1e-6 && g(220, 0.0).abs() < 1e-6 && g(230, 1.0) < 0.0;
+    out.extend_from_slice(&[g(10, 0.0), g(20, 0.0), g(40, 2.5), mrot, g(41, 0.0), g(71, 1.0), pos_of(d, idx, 7), g(44, 1.0), if back { 1.0 } else { 0.0 },
+        g(90, 0.0), g(421, f64::NAN), g(63, f64::NAN), g(45, 1.5)]);
+    for c in [3, 1] {
+        let at = out.len();
+        out.push(0.0);
+        for (j, &k) in idx.iter().enumerate() { if d.toks[k as usize].code == c { out.push(j as f64); } }
+        out[at] = (out.len() - at - 1) as f64;
+    }
+}
+/// 【追加 0.10853】属性 (ATTRIB・ATTDEF、R2018 から)・位置の印の埋め込みの MTEXT (dxf.ts の embeddedMtextOf)。[値の数, mtext_vals…] (無ければ [0])。
+///   組は JS と同じ並び: 最初の 100 AcDbText・AcDbAttribute… より前の共通の組 (0・100 を除く) + (埋め込みに 7 が無ければ最初の 7) + 101 の後から次の 100 の前まで。
+///   位置はこの並びの中の番号
+fn emb_mtext(d: &Doc, idx: &[u32], out: &mut Vec<f64>) {
+    let at = out.len();
+    out.push(0.0);
+    let Some(k) = idx.iter().position(|&x| d.toks[x as usize].code == 101 && d.tval(x as usize) == b"Embedded Object") else { return };
+    let mut e = k + 1;
+    while e < idx.len() && d.toks[idx[e] as usize].code != 100 { e += 1; }
+    let emb = &idx[k + 1..e];
+    if !emb.iter().any(|&x| { let c = d.toks[x as usize].code; c == 1 || c == 3 }) { return; }
+    let f = idx.iter().position(|&x| d.toks[x as usize].code == 100 && { let v = d.tval(x as usize); v.starts_with(b"AcDbText") || v.starts_with(b"AcDbAttribute") });
+    let mut syn: Vec<u32> = idx[..f.unwrap_or(0)].iter().copied().filter(|&x| { let c = d.toks[x as usize].code; c != 0 && c != 100 }).collect();
+    if !emb.iter().any(|&x| d.toks[x as usize].code == 7) { if let Some(&s7) = idx.iter().find(|&&x| d.toks[x as usize].code == 7) { syn.push(s7); } }
+    syn.extend_from_slice(emb);
+    mtext_vals(d, &syn, out);
+    out[at] = (out.len() - at - 1) as f64;
+}
 /// 【追加 0.10851】群コード c の最初の組の、図形の組の中の番号 (-1 = 無し)
 fn pos_of(d: &Doc, idx: &[u32], c: i32) -> f64 { idx.iter().position(|&x| d.toks[x as usize].code == c).map_or(-1.0, |k| k as f64) }
 /// DWG_ITEM_COUNT (src/common/limits.ts)
