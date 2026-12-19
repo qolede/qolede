@@ -32,7 +32,7 @@ const OP_LINE: f64 = 1.0;     // 属性, x1, y1, x2, y2
 // 【変更 0.9902】文字は形を決めた値: 属性, sx, sy, 高さ, 角度, ex, ey, 幅 (絶対値), 字間, 始点から終点までの長さ, 裏返し (2 左右・4 上下),
 //   斜体と太字 (1・2), 縦字 (0・1), 均等割付の字数 (UTF-16、-1 は無し), 均等割付の幅の係数, 2.5D の文字 (0・1), 書体 (位置, 長さ), 文字 (位置, 長さ),
 //   寸法の文字 (1 なら空の文字は足さない)
-const OP_TEXT: f64 = 2.0;
+const OP_TEXT: f64 = 2.0;   // 【変更 0.9911】属性, sx, sy, 高さ, 角度, 2.5D の文字, 書体 (位置, 長さ), 文字 (位置, 長さ), 寸法の文字, 代入の数, (欄の番号, 値 …) … (jww_text.rs)
 const OP_CIRCLE: f64 = 3.0;   // 属性, cx, cy, r
 const OP_INSERT: f64 = 4.0;   // 属性, x, y, 倍率 x, y, 角度 (度), 部分図の番号
 const OP_POINT: f64 = 5.0;    // 属性, x, y, 実点の半径 (mm、0 は無し)
@@ -541,8 +541,25 @@ impl<'a> Doc<'a> {
         let end = crate::acis::hypot2(ex - sx, ey - sy);
         let (fp, fl) = self.text(&font);
         let (tp, tl) = self.text(&text);
-        self.ops.extend_from_slice(&[OP_TEXT, p as f64, sx, sy, h, rot, ex, ey, ax, spacing, end, mirror, style, if vert { 1.0 } else { 0.0 },
-            match fit { Some(n) => n as f64, None => -1.0 }, wf, if flag & 0x8000 != 0 { 1.0 } else { 0.0 }, fp, fl, tp, tl, if sunpou { 1.0 } else { 0.0 }]);
+        // 【変更 0.9911】文字の形は代入の欄の並びで返す (前の TS と同じ順。jww_text.rs)
+        use crate::jww_text::*;
+        let mut sets: Vec<f64> = Vec::new();
+        let mut n = 0u32;
+        if mirror != 0.0 { sets.extend_from_slice(&[SET_MIRROR, mirror]); n += 1; }
+        if style as u32 & 1 != 0 { sets.extend_from_slice(&[SET_OBLIQUE, 15.0]); n += 1; }
+        if style as u32 & 2 != 0 { sets.push(SET_BOLD); n += 1; }
+        if let Some(k) = fit {
+            let (fp2, fl2) = self.text(&text[..k]);
+            sets.extend_from_slice(&[SET_TXT, fp2, fl2, SET_HA, 5.0, SET_ALIGN, ex, ey, SET_WF, wf]);
+            n += 4;
+        } else {
+            let (print, screen) = self.palette();
+            let mut push = |u: &[u16]| crate::text_push_u16(u);
+            n += shape(&mut sets, &text, ax, h, spacing, end, rot, vert, true, &|p| print.get(p as usize).cloned().filter(|c| !c.is_empty()).unwrap_or_else(|| "#000000".into()),
+                &|p| screen.get(p as usize).cloned(), &mut push);
+        }
+        self.ops.extend_from_slice(&[OP_TEXT, p as f64, sx, sy, h, rot, if flag & 0x8000 != 0 { 1.0 } else { 0.0 }, fp, fl, tp, tl, if sunpou { 1.0 } else { 0.0 }, n as f64]);
+        self.ops.extend_from_slice(&sets);
         Ok(())
     }
     /// parseCDataTen。描く点なら並びに足す (仮点は足さない)。印つきでない点を足さないなら only_marker
@@ -618,6 +635,13 @@ impl<'a> Doc<'a> {
             }
             _ => Err(E::Fmt(format!("JWW の知らない図形の種類です: {}", self.class_name(name)))),
         }
+    }
+    /// penPalette: 線色 0〜9 の印刷向けの色 (カラー印刷ならプリンタ出力色) と画面の色 (見出しの画面の色)
+    fn palette(&self) -> (Vec<String>, Vec<String>) {
+        let mut print: Vec<String> = PRINT_COLORS.iter().map(|s| s.to_string()).collect();
+        if let Some((true, _, _, pc)) = self.hdr.as_ref().and_then(|h| h.print.as_ref()) { for n in 1..=8 { if pc.get(n).map(|c| !c.is_empty()).unwrap_or(false) { print[n] = pc[n].clone(); } } }
+        let screen = match self.hdr.as_ref().and_then(|h| h.screen.as_ref()) { Some(s) => s.clone(), None => SCREEN_COLORS.iter().map(|s| s.to_string()).collect() };
+        (print, screen)
     }
     /// 属性に jw_cad の画面の色を持たせた属性 (ソリッドの任意色)
     fn prop_screen(&mut self, id: u32, hex: String) -> u32 {
