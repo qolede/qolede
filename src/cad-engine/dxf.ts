@@ -76,6 +76,9 @@ const DIM_VAR_CODES: Array<[keyof DimStyleVars, string, number]> = [
 /** 【追加 0.3432】寸法のブロックが無いときに組み立てる材料 (読んだ DIMENSION → 点と寸法スタイル)。buildMissingDimBlocks が使って消す */
 const dimBuild = new WeakMap<CadDimension, { geom: DimGeom; vars: DimStyleVars }>();
 const DIM_CODE_KEY = new Map<number, keyof DimStyleVars>([...DIM_VAR_CODES.map(([k, , c]) => [c, k] as [number, keyof DimStyleVars]), [5, 'blk'], [6, 'blk1'], [7, 'blk2']]);
+/** 【追加 0.10063】図形の組の並び → 部品 (dxf_doc.rs の put_props) が読んだ共通の値 (計画の中の 14 個) */
+const DXF_PROPS_N = 14;
+const propsRec = new WeakMap<DxfCode[], Float64Array>();
 /** 【追加 0.5651】数として読めた値 (有限) ならそのまま、NaN・無限大なら既定の値 */
 const finiteOr = (v: number, d: number) => Number.isFinite(v) ? v : d;
 /** VERTEX を種別つきで取り出したもの (メッシュの判定用) */
@@ -640,18 +643,20 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     };
     while (i < v.length) {
       if (v[i] === 1) {
-        // [1, 種類の組, 用紙空間, 範囲…]
+        // [1, 種類の組, 用紙空間, 共通の値 (DXF_PROPS_N 個、【追加 0.10063】), 範囲…]
         const currentType = codes[v[i + 1] - plan!.base].value.trim(), paperSpace = v[i + 2] === 1;
-        const [currentCodes, ni] = this.planCodes(codes, plan!, i + 3);
+        const [currentCodes, ni] = this.planCodes(codes, plan!, i + 3 + DXF_PROPS_N);
+        propsRec.set(currentCodes, v.subarray(i + 3, i + 3 + DXF_PROPS_N));
         i = ni;
         if (currentType) flush(currentType, currentCodes, paperSpace);   // 種類が空の図形は作らない (前と同じ)
         continue;
       }
       if (v[i] !== 2) break;
-      // [2, 用紙空間, 70, 71, 72, 隠す, 見出しの範囲…, 頂点の数, (頂点の範囲…)…]
+      // [2, 用紙空間, 70, 71, 72, 隠す, 見出しの共通の値 (【追加 0.10063】), 見出しの範囲…, 頂点の数, (頂点の範囲…)…]
       const polyPS = v[i + 1] === 1, polyFlags = v[i + 2], polyM = v[i + 3], polyN = v[i + 4], hidden = v[i + 5] === 1;
       const polyClosed = (polyFlags & 1) !== 0;
-      const [polyHdrs, ni] = this.planCodes(codes, plan!, i + 6);
+      const [polyHdrs, ni] = this.planCodes(codes, plan!, i + 6 + DXF_PROPS_N);
+      propsRec.set(polyHdrs, v.subarray(i + 6, i + 6 + DXF_PROPS_N));
       i = ni;
       const verts: InstanceType<typeof CadPolyline.Vertex>[] = [], vrecs: DxfVertexRec[] = [];
       for (let nv = v[i++]; nv > 0; nv--) {
@@ -757,6 +762,9 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
   }
   // -------------------------------------------------------------------------------------------------
   static extractProps(codes: DxfCode[]) {
+    const pr = propsRec.get(codes);
+    if (pr) return this.propsOf(pr, codes);   // 【追加 0.10063】
+    // 部品の計画から来ない組 (中に埋め込んだ MTEXT・属性・HELIX の前半) は、ここで読む
     let h = "0",
       l = "0",
       c = 256,
@@ -791,6 +799,17 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     if (a !== undefined && a !== 1) p.alpha = a;
     return p;
   }
+  /** 【追加 0.10063】部品 (dxf_doc.rs の put_props) が読んだ共通の値から属性を作る。文字は図形の組の位置で引く */
+  static propsOf(pr: Float64Array, codes: DxfCode[]) {
+    const str = (k: number, d: string) => k >= 0 ? codes[k].value.trim() : d;
+    const c = pr[3], tc = pr[4];
+    const color = tc >= 0 ? new CadColor(CadColor.RGB, (tc >> 16) & 255, (tc >> 8) & 255, tc & 255) : CadColor.byIndex(c < 0 ? -c : c);
+    const p = EntityProperties.of(str(pr[1], "0"), str(pr[2], "0"), color, str(pr[5], ""), pr[6]);
+    if (pr[7] !== 1) p.ltScale = pr[7];
+    const a = EntityProperties.alphaOf(pr[8] ? pr[9] : null);
+    if (a !== undefined && a !== 1) p.alpha = a;
+    return p;
+  }
   // -------------------------------------------------------------------------------------------------
   // 【変更 0.5651】数として読めない値 (空・nan・inf・1e999 など) は、その群コードが無いときと同じ既定の値にする。0.5641 までは NaN・無限大を
   //   そのまま返したので、たとえば挿入 (INSERT) の角度 (50) が空なら、ブロックの中の図形がすべて数でない座標になって消え、
@@ -818,7 +837,8 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
   // 0.970 までは Z が負で X・Y が 0 のときだけ裏返し、傾いた押し出しの図形 (斜めの面に描いた円など) は OCS の座標のまま描いていた。
   // 円・円弧は投影すると楕円になるので、新しい図形を返すことがある (呼ぶ側は戻り値を使う)
   static flipByCodes(e: CadEntity, codes: DxfCode[]): CadEntity {
-    const nx0 = this.getNum(codes, 210, 0), ny0 = this.getNum(codes, 220, 0), nz0 = this.getNum(codes, 230, 1);
+    const pr = propsRec.get(codes);   // 【追加 0.10063】部品が読んだ押し出しと高さ
+    const nx0 = pr ? pr[10] : this.getNum(codes, 210, 0), ny0 = pr ? pr[11] : this.getNum(codes, 220, 0), nz0 = pr ? pr[12] : this.getNum(codes, 230, 1);
     const len = Math.hypot(nx0, ny0, nz0);
     if (!(len > 0)) return e;
     const nx = nx0 / len, ny = ny0 / len, nz = nz0 / len;
@@ -827,7 +847,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
       return e;
     }
     const m = DxfReader.ocsMatrix(nx, ny, nz);
-    const elev = this.getNum(codes, 38, this.getNum(codes, 30, 0)) || 0;
+    const elev = pr ? pr[13] : this.getNum(codes, 38, this.getNum(codes, 30, 0)) || 0;
     return DxfReader.ocsApply(e, m.a, m.b, m.c, m.d, elev * nx, elev * ny);
   }
   // 【追加 0.971】任意軸のアルゴリズム。N が Z 軸に近い (|Nx| と |Ny| が 1/64 未満) ときは Ax = Wy × N、それ以外は Ax = Wz × N。Ay = N × Ax。
@@ -1149,7 +1169,9 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
   // -------------------------------------------------------------------------------------------------
   static handleEntity(type: string, codes: DxfCode[]): CadEntity | CadEntity[] | null {
     // 【追加 0.698】60 が 1 の図形は「表示しない」(DXF の共通の群コード)。0.680 までは見ずに描いていた (0.653 のレビューの X53)
-    for (const gc of codes) if (gc.code === 60 && parseInt(gc.value) === 1) return null;
+    // 【変更 0.10063】部品 (dxf_doc.rs の put_props) が読んだ値があればそれを使う
+    const pr = propsRec.get(codes);
+    if (pr ? pr[0] === 1 : codes.some(gc => gc.code === 60 && parseInt(gc.value) === 1)) return null;
     let e = this.handleEntity0(type, codes);
     // 【追加 0.1086】描き方を知らない図形 (ACAD_PROXY_ENTITY・Civil 3D の AECC_* など) は、代理図形 (92 の大きさと 310 の行) があればそれで描く。
     // 代理図形は WCS (図面の座標) なので押し出しで裏返さない
