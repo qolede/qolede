@@ -1,6 +1,6 @@
 import { FormatError, UserError, errName } from '../common/errors';   // 【追加 0.567】
 import { TIFF_DECODE_BYTES, TIFF_IFD_PAGES, TIFF_LZW_CODES, TIFF_PIXELS, TIFF_REDUCE_PIXELS, TIFF_TAG_VALUES, TIFF_TAG_VALUE_BUDGET } from '../common/limits';   // 【変更 0.516】上限は台帳から
-import { takeResult, withKernels } from '../common/kernels';   // 【追加 0.1598】CCITT・LZW の展開
+import { takeF64, takeResult, withKernels } from '../common/kernels';   // 【追加 0.1598】CCITT・LZW の展開
 import type { KernelsExports, Placed } from '../common/kernels';   // 【追加 0.6345】色の変換
 import { decodeJpeg } from '../common/jpeg-decode';   // 【追加 0.7972】ブラウザーが読めない JPEG (12 ビット・可逆・算術符号・印の無い CMYK)
 import { jxlDecodeWith, JxlTrap, type JxlMod } from '../common/jxl-core';   // 【追加 0.8521】JPEG XL 圧縮 (50002・52546)
@@ -146,78 +146,13 @@ function reverseBits(u8: Uint8Array) {
   return withKernels((k, put) => { const d = put(u8); k.tiff_reverse(d.ptr, d.len); return takeResult(k); });
 }
 // ---- IFD 解析 --------------------------------------------------------------------
-// 【変更 0.975】型 13 (IFD。TIFF Technical Note 1 の SubIFDs など、LONG と同じ 4 バイト) を足した。0.974 までは 1 バイトと数え、
-// 値の置き場 (項目の中か外か) を取り違えていた
-const TYPE_SIZE: Record<number, number> = { 1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 6: 1, 7: 1, 8: 2, 9: 4, 10: 8, 11: 4, 12: 8, 13: 4 };
+// 【変更 0.11504】IFD (タグの一覧) とページの一覧 (readIfd・readBigIfd・u64・attachSub・attachSubIfds・listBigPages・listPages の中身) は
+//   rust/kernels の tiff_ifd.rs (tiff_pages) で読む。値の型 (13 = IFD、BigTIFF の 16〜18)・値の数の予算・縮小版とマスクの付け方・
+//   寸法の無いページの扱いは 0.11503 までと同じ (tests/unit/ref/tiff-11504/tiff-decoder.ts に凍結し、wasm-kernels-11504 が比べる)。
+//   JS は返った並びからタグの表とページの物を作るだけ
 
 /** 【追加 0.1124】埋め込みの ICC (InterColorProfile)。tags[ICC_TAG] は値でなく [ファイルの中の位置, バイト数] */
 export const ICC_TAG = 34675;
-// budget: 1 つのファイルで読む値の数の残り (【追加 0.185】listPages が全 IFD で共有する)。
-// 0.184 は 1 項目あたり 10 万個までの上限しか無く、全項目が同じ場所を指す細工した
-// 100 KB ほどのファイルで、何十秒も止まり何 GB も使った。
-function readIfd(dv: DataView, off: number, le: boolean, budget?: { left: number }): { tags: TiffTags; next: number } {
-  budget = budget || { left: TIFF_TAG_VALUE_BUDGET };
-  // 【バグ修正】count・エントリ・次IFDオフセットはすべてファイル由来の値で、
-  // 壊れた/末尾を切り詰めたTIFFでは実際のバッファ長を超えうる。以前は
-  // 数値型(ASCII以外)の読み取りだけ dv.byteLength と突き合わせていたが、
-  // ASCII(type===2)の読み取りとエントリ自体の読み取りには無く、
-  // DataView の getUint8/getUint16/getUint32 は範囲外だと例外を投げるため
-  // 未捕捉の RangeError になりうる。他の箇所と同じく、範囲外なら
-  // 静かに打ち切る方針に揃える。
-  if (off + 2 > dv.byteLength) return { tags: {}, next: 0 };
-  const count = dv.getUint16(off, le);
-  const tags: TiffTags = {};
-  for (let i = 0; i < count; i++) {
-    const e = off + 2 + i * 12;
-    if (e + 12 > dv.byteLength) break;
-    // 【修正 0.209】項目の数も予算から引く (重なった IFD を何千もつないだファイルで、数十秒止まっていた)
-    if (budget.left <= 0) break;
-    budget.left--;
-    const tag = dv.getUint16(e, le);
-    const type = dv.getUint16(e + 2, le);
-    const num = dv.getUint32(e + 4, le);
-    const size = (TYPE_SIZE[type] || 1) * num;
-    const p = (size > 4) ? dv.getUint32(e + 8, le) : (e + 8);
-    let vals = [];
-    // 【追加 0.1124】ICC (InterColorProfile、34675) は値を読まず、[位置, バイト数] だけを覚える (数百 KB あり、値の数の上限で切れる)。
-    // 読むのは PDF に包むとき (tiff-pdf の iccOf) だけ
-    if (tag === ICC_TAG) { tags[tag] = [p, num]; continue; }
-    if (type === 2) {
-      let s = '';
-      for (let k = 0; k < num && budget.left > 0; k++, budget.left--) {
-        if (p + k >= dv.byteLength) break;
-        const c = dv.getUint8(p + k);
-        if (c === 0) break;
-        s += String.fromCharCode(c);
-      }
-      vals = [s];
-    } else {
-      const limit = Math.max(0, Math.min(num, TIFF_TAG_VALUES, budget.left));
-      budget.left -= limit;
-      for (let j = 0; j < limit; j++) {
-        const q = p + j * (TYPE_SIZE[type] || 1);
-        if (q + (TYPE_SIZE[type] || 1) > dv.byteLength) break;
-        switch (type) {
-          case 1: case 7: vals.push(dv.getUint8(q)); break;
-          case 3: vals.push(dv.getUint16(q, le)); break;
-          case 4: case 13: vals.push(dv.getUint32(q, le)); break;   // 【変更 0.975】13 (IFD)
-          case 5: vals.push(dv.getUint32(q, le) / (dv.getUint32(q + 4, le) || 1)); break;
-          case 6: vals.push(dv.getInt8(q)); break;
-          case 8: vals.push(dv.getInt16(q, le)); break;
-          case 9: vals.push(dv.getInt32(q, le)); break;
-          case 10: vals.push(dv.getInt32(q, le) / (dv.getInt32(q + 4, le) || 1)); break;
-          case 11: vals.push(dv.getFloat32(q, le)); break;   // 【追加 0.766】SMinSampleValue などの浮動小数点
-          case 12: vals.push(dv.getFloat64(q, le)); break;
-          default: vals.push(dv.getUint8(q)); break;
-        }
-      }
-    }
-    tags[tag] = vals;
-  }
-  const nextOffPos = off + 2 + count * 12;
-  const nextOff = (nextOffPos + 4 <= dv.byteLength) ? dv.getUint32(nextOffPos, le) : 0;
-  return { tags: tags, next: nextOff };
-}
 
 // IFD タグの「最初の 1 個」を取り出す小さな補助。
 // TIFF のタグ値は常に配列 (要素数 1 のことが多い) だが、単一値として
@@ -228,147 +163,36 @@ function t1(tags: TiffTags, tag: number, dflt: number | null): any {   // 値は
   return (v?.length) ? v[0] : dflt;
 }
 
-// ---- BigTIFF の IFD -----------------------------------------------------------------------------
-// 【変更 0.870】0.685 で PDF に包む関数 (tiff-pdf.ts) に書いたものを、ここに移して共通にした。0.869 までは自前は BigTIFF を
-// 「BigTIFF形式には対応していません」と断っていた (GIS の標高データなど、BigTIFF の浮動小数点が開けなかった)。
-// 64 ビットの位置・個数を読む。上限 (値の数・IFD の数・画素数・展開の大きさ) は普通の TIFF と同じ
-const BIG_TYPE_SIZE: Record<number, number> = { 1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 6: 1, 7: 1, 8: 2, 9: 4, 10: 8, 11: 4, 12: 8, 13: 4, 16: 8, 17: 8, 18: 8 };   // 【変更 0.975】13 (IFD)
-function u64(dv: DataView, p: number, le: boolean) {
-  const lo = dv.getUint32(p + (le ? 0 : 4), le), hi = dv.getUint32(p + (le ? 4 : 0), le);
-  return hi * 4294967296 + lo;   // 2^53 を超える位置はファイルの外なので、下で弾かれる
-}
-// BigTIFF の IFD (8 バイトの数と位置) を読む
-function readBigIfd(dv: DataView, off: number, le: boolean, budget: { left: number }) {
-  const tags: TiffTags = {};
-  if (off + 8 > dv.byteLength) return { tags, next: 0 };
-  const count = u64(dv, off, le);
-  let i = 0;
-  for (; i < count; i++) {
-    const e = off + 8 + i * 20;
-    if (e + 20 > dv.byteLength || budget.left <= 0) break;
-    budget.left--;
-    const tag = dv.getUint16(e, le), type = dv.getUint16(e + 2, le), num = u64(dv, e + 4, le);
-    const unit = BIG_TYPE_SIZE[type] || 1;
-    const p = unit * num > 8 ? u64(dv, e + 12, le) : e + 12;
-    const vals: any[] = [];
-    if (tag === ICC_TAG) { tags[tag] = [p, num]; continue; }   // 【追加 0.1124】readIfd と同じ (位置とバイト数だけ)
-    if (type === 2) {
-      let s = '';
-      for (let k = 0; k < num && budget.left > 0; k++, budget.left--) {
-        if (p + k >= dv.byteLength) break;
-        const c = dv.getUint8(p + k);
-        if (c === 0) break;
-        s += String.fromCharCode(c);
-      }
-      vals.push(s);
-    } else {
-      const limit = Math.max(0, Math.min(num, TIFF_TAG_VALUES, budget.left));
-      budget.left -= limit;
-      for (let j = 0; j < limit; j++) {
-        const q = p + j * unit;
-        if (q + unit > dv.byteLength) break;
-        switch (type) {
-          case 3: vals.push(dv.getUint16(q, le)); break;
-          case 4: case 13: vals.push(dv.getUint32(q, le)); break;
-          case 5: vals.push(dv.getUint32(q, le) / (dv.getUint32(q + 4, le) || 1)); break;
-          case 8: vals.push(dv.getInt16(q, le)); break;
-          case 9: vals.push(dv.getInt32(q, le)); break;
-          case 10: vals.push(dv.getInt32(q, le) / (dv.getInt32(q + 4, le) || 1)); break;
-          case 11: vals.push(dv.getFloat32(q, le)); break;
-          case 12: vals.push(dv.getFloat64(q, le)); break;
-          case 16: case 18: vals.push(u64(dv, q, le)); break;
-          case 17: vals.push(Number(dv.getBigInt64(q, le))); break;   // 【追加 0.975】SLONG8 (0.974 までは 1 バイト目だけを読んでいた)
-          case 1: case 7: vals.push(dv.getUint8(q)); break;
-          case 6: vals.push(dv.getInt8(q)); break;
-          default: vals.push(dv.getUint8(q)); break;
-        }
-      }
-    }
-    tags[tag] = vals;
-  }
-  const np = off + 8 + count * 20;
-  return { tags, next: np + 8 <= dv.byteLength ? u64(dv, np, le) : 0 };
-}
-// 【追加 0.7971】縮小版・マスクの IFD を前のページに付ける (ページに数えないもの)。寸法の無いものは付けない
-function attachSub(last: TiffPage | null, page: TiffPage) {
-  if (!last || !(page.width > 0 && page.height > 0)) return;
-  const sub = t1(page.tags, 254, 0);
-  if (sub & 4) (last.masks ??= []).push(page);
-  else if ((sub & 1) || t1(page.tags, 255, 1) === 2) (last.ovr ??= []).push(page);
-}
-// 【追加 0.7971】SubIFDs (330。TIFF Technical Note 1。Photoshop・DNG・OME-TIFF などが縮小版を置く) の IFD を読んで付ける (16 個まで)
-function attachSubIfds(dv: DataView, page: TiffPage, le: boolean, big: boolean, budget: { left: number }, seen: Set<number>) {
-  const subs: number[] | undefined = page.tags[330];
-  if (!subs?.length) return;
-  for (const so of subs.slice(0, 16)) {
-    if (!(so > 0 && so < dv.byteLength) || seen.has(so)) continue;
-    seen.add(so);
-    try {
-      const r = big ? readBigIfd(dv, so, le, budget) : readIfd(dv, so, le, budget);
-      const w = t1(r.tags, 256, 0), h = t1(r.tags, 257, 0);
-      const sp: TiffPage = { tags: r.tags, width: w, height: h, le };
-      if (!(w > 0 && h > 0)) continue;
-      if (t1(r.tags, 254, 0) & 4) (page.masks ??= []).push(sp); else (page.ovr ??= []).push(sp);
-    } catch { /* 壊れた SubIFD は使わない */ }
-  }
-}
-// BigTIFF のページの一覧を作る (同じ IFD を 2 度たどらない)
-function listBigPages(buffer: ArrayBuffer, le: boolean): TiffPage[] {
-  const dv = new DataView(buffer);
-  if (dv.byteLength < 16 || dv.getUint16(4, le) !== 8) return [];
-  let off = u64(dv, 8, le), guard = 0;
-  const pages: TiffPage[] = [], all: TiffPage[] = [], seen = new Set<number>();
-  const budget = { left: TIFF_TAG_VALUE_BUDGET };
-  while (off > 0 && off < dv.byteLength && guard++ < TIFF_IFD_PAGES && !seen.has(off)) {
-    seen.add(off);
-    const r = readBigIfd(dv, off, le, budget);
-    const w = t1(r.tags, 256, 0), h = t1(r.tags, 257, 0);
-    const page: TiffPage = { tags: r.tags, width: w, height: h, le };
-    all.push(page);
-    if (w > 0 && h > 0 && !(t1(r.tags, 254, 0) & 5) && t1(r.tags, 255, 1) !== 2) { pages.push(page); attachSubIfds(dv, page, le, true, budget, seen); }   // 【変更 0.870】0.860 と同じく、縮小版 (bit0) と透明のマスク (bit2) はページに数えない
-    else attachSub(pages.length ? pages[pages.length - 1] : null, page);   // 【追加 0.7971】
-    off = r.next;
-  }
-  // 【修正 0.3541】全部が縮小版のときも、寸法 0 の IFD は除いて返す (残らなければ今までどおり全部)。0.3540 までは先頭が 0×0 だと、後ろに正しい
-  // 縮小版があっても「画像サイズが不正です」で開けなかった (0.418 のレビューの T5)
-  const sized = all.filter(p => p.width > 0 && p.height > 0);
-  return pages.length ? pages : (sized.length ? sized : all);
-}
-
-/** ページ(IFD)の一覧を返す。SubIFD(縮小版)は除外する。 */
+/** ページ(IFD)の一覧を返す。SubIFD(縮小版)は除外する。【変更 0.11504】読むのは部品 (tiff_pages) */
 function listPages(buffer: ArrayBuffer) {
-  const dv = new DataView(buffer);
-  if (dv.byteLength < 8) throw new FormatError('TIFFとして短すぎます。');
-  const b0 = dv.getUint8(0), b1 = dv.getUint8(1);
-  let le;
-  if (b0 === 0x49 && b1 === 0x49) le = true;
-  else if (b0 === 0x4D && b1 === 0x4D) le = false;
-  else throw new FormatError('TIFFのバイト順マーク(II/MM)がありません。');
-  const magic = dv.getUint16(2, le);
-  if (magic === 43) return listBigPages(buffer, le);   // 【変更 0.870】BigTIFF も読む (0.869 までは断っていた)
-  if (magic !== 42) throw new FormatError('TIFFのマジックナンバーが不正です。');
-
-  let off = dv.getUint32(4, le);
-  let pages: TiffPage[] = [], all: TiffPage[] = [], guard = 0;
-  const seen: Record<number, boolean> = {};
-  const seenSet = new Set<number>();   // 【追加 0.7971】SubIFDs で読んだ位置
-  const budget = { left: TIFF_TAG_VALUE_BUDGET };
-  while (off > 0 && off < dv.byteLength && guard++ < TIFF_IFD_PAGES && !seen[off]) {
-    seen[off] = true;
-    const r = readIfd(dv, off, le, budget);
-    const w = t1(r.tags, 256, 0), h = t1(r.tags, 257, 0);
-    const sub = t1(r.tags, 254, 0);
-    const page: TiffPage = { tags: r.tags, width: w, height: h, le: le };
-    all.push(page);
-    // 【変更 0.975】古い SubfileType (255) が 2 (縮小版) のものもページに数えない (TIFF 6.0 の 8 章。0.974 までは NewSubfileType だけを見ていた)
-    if (w > 0 && h > 0 && !(sub & 1) && !(sub & 4) && t1(r.tags, 255, 1) !== 2) { pages.push(page); attachSubIfds(dv, page, le, false, budget, seenSet); }   // 【変更 0.860】透明のマスク (bit2) もページに数えない (0.680 のレビュー 680-052)
-    else attachSub(pages.length ? pages[pages.length - 1] : null, page);   // 【追加 0.7971】
-    off = r.next;
-  }
-  // 【修正 0.3541】全部が縮小版のときも、寸法 0 の IFD は除いて返す (残らなければ今までどおり全部)。0.3540 までは先頭が 0×0 だと、後ろに正しい
-  // 縮小版があっても「画像サイズが不正です」で開けなかった (0.418 のレビューの T5)
-  const sized = all.filter(p => p.width > 0 && p.height > 0);
-  return pages.length ? pages : (sized.length ? sized : all);
+  const u8 = new Uint8Array(buffer);
+  const r = withKernels((k, put) => {
+    const d = put(u8);
+    const st = k.tiff_pages(d.ptr, d.len, TIFF_TAG_VALUE_BUDGET, TIFF_TAG_VALUES, TIFF_IFD_PAGES);
+    return st ? st : { o: takeF64(k), pool: takeResult(k) };
+  });
+  if (r === 1) throw new FormatError('TIFFとして短すぎます。');
+  if (r === 2) throw new FormatError('TIFFのバイト順マーク(II/MM)がありません。');
+  if (typeof r === 'number') throw new FormatError('TIFFのマジックナンバーが不正です。');
+  const { o, pool } = r;
+  const le = u8[0] === 0x49;
+  let i = 0;
+  // ページ = [タグの数, (番号, 種類 0 数・1 文字, …)…, 子の数, (0 マスク・1 縮小版, ページ)…]
+  const page = (): TiffPage => {
+    const tags: TiffTags = {};
+    for (let n = o[i++]; n > 0; n--) {
+      const tag = o[i], kind = o[i + 1], m = o[i + 2];
+      i += 3;
+      if (kind === 1) { let s = ''; for (let q = 0; q < o[i]; q++) s += String.fromCharCode(pool[m + q]); tags[tag] = [s]; i++; }
+      else { tags[tag] = Array.from(o.subarray(i, i + m)); i += m; }
+    }
+    const pg: TiffPage = { tags, width: t1(tags, 256, 0), height: t1(tags, 257, 0), le };
+    for (let n = o[i++]; n > 0; n--) { const kind = o[i++]; (kind ? (pg.ovr ??= []) : (pg.masks ??= [])).push(page()); }
+    return pg;
+  };
+  const pages: TiffPage[] = [];
+  for (let n = o[i++]; n > 0; n--) pages.push(page());
+  return pages;
 }
 
 // TIFF の Predictor=2 (水平差分) を元に戻す。
@@ -408,19 +232,7 @@ function applyPredictor(bytes: Uint8Array, predictor: number, width: number, spp
 // =================================================================================================
 
 // YCbCr (8 ビット) の 1 画素を RGB にする。係数 (529) と黒白の基準 (532) は規格の既定を使える
-function yccConverter(tags: TiffTags) {
-  const co = tags[529] && tags[529].length >= 3 ? tags[529] : [0.299, 0.587, 0.114];
-  const rbw = tags[532] && tags[532].length >= 6 ? tags[532] : [0, 255, 128, 255, 128, 255];
-  const lr = co[0], lg = co[1], lb = co[2];
-  const code = (c: number, rb: number, rw: number, cr: number) => rw !== rb ? (c - rb) * cr / (rw - rb) : 0;
-  const clamp = (v: number) => { v = Math.round(v); return v < 0 ? 0 : v > 255 ? 255 : v; };
-  return (Y: number, Cb: number, Cr: number, out: Uint8Array, o: number) => {
-    const y = code(Y, rbw[0], rbw[1], 255), cb = code(Cb, rbw[2], rbw[3], 127), cr = code(Cr, rbw[4], rbw[5], 127);
-    const r = y + cr * (2 - 2 * lr), b = y + cb * (2 - 2 * lb);
-    const g = lg ? (y - lb * b - lr * r) / lg : y;
-    out[o] = clamp(r); out[o + 1] = clamp(g); out[o + 2] = clamp(b);
-  };
-}
+// 【削除 0.11504】yccConverter (YCbCr → RGB の画素ごとの変換) は部品 (tiff_page.rs の Ycc。tiff_block・tiff_ycc_merge・tiff_ycc_rgba・tiff_ycc_row) に
 
 // 【追加 0.6931】yccConverter と同じ係数を、rust/kernels (tiff_block・tiff_ycc_merge) に渡す 13 個の数にする:
 //   lr・lg・lb、lg が真か、黒白の基準 6 つ、「白 ≠ 黒」の 3 つ (JS の !== で比べた結果)
@@ -897,7 +709,7 @@ async function decodeJpegBlocks(u8all: Uint8Array, tags: TiffTags, width: number
     }
   }
   let jDone = 0, jErr: unknown = null;   // 【追加 0.506】展開できたブロックの数と、最後の失敗
-  const jRawYcc = yccConverter(tags);
+  const jYccP = yccParams(tags);   // 【変更 0.11504】YCbCr の変換は部品 (tiff_ycc_rgba・tiff_ycc_row)。0.11503 までは yccConverter
   for (let ji = 0; ji < jobs.length; ji++) {
     const job = jobs[ji];
     let jbytes = job.bytes;
@@ -945,6 +757,11 @@ async function decodeJpegBlocks(u8all: Uint8Array, tags: TiffTags, width: number
     }
     if (!px) continue;
     jDone++;
+    if (jRaw && !jPlanar) {   // 【変更 0.11504】色を変えずに読んだ YCbCr を RGB に (透明度は 255)
+      const d = px.data;
+      const rgb = withKernels((k, put) => { const a = put(new Uint8Array(d.buffer, d.byteOffset, d.byteLength)), q = put(new Uint8Array(jYccP.buffer)); k.tiff_ycc_rgba(a.ptr, a.len, q.ptr); return takeResult(k); });
+      px = { width: px.width, height: px.height, data: rgb };
+    }
     if (jPlanar) {
       // 面順次: 1 成分の JPEG なので赤の値を面に置く
       const pl0 = jPlanes[job.plane], pw0 = jPlaneW(job.plane), ph0 = jPlaneH(job.plane);
@@ -962,7 +779,6 @@ async function decodeJpegBlocks(u8all: Uint8Array, tags: TiffTags, width: number
         if (gx >= width) break;
         if (gx % red) continue;
         let si = (yy * px.width + xx) * 4, di = ((gy / red) * outW + gx / red) * 4;
-        if (jRaw) { jRawYcc(px.data[si], px.data[si + 1], px.data[si + 2], out, di); out[di + 3] = 255; continue; }
         out[di] = px.data[si]; out[di + 1] = px.data[si + 1];
         out[di + 2] = px.data[si + 2]; out[di + 3] = px.data[si + 3];
       }
@@ -976,15 +792,26 @@ async function decodeJpegBlocks(u8all: Uint8Array, tags: TiffTags, width: number
     if (photometric !== 2 && photometric !== 6 && photometric !== 0 && photometric !== 1) throw new UserError('面順次 (PlanarConfiguration 2) の JPEG 圧縮の、この色の形式 (Photometric ' + photometric + ') には対応していません。');
     if (spp < nCol) throw new FormatError('面の数が足りません。');
     const jAlphaPlane = spp > nCol && (extraSamples[0] === 1 || extraSamples[0] === 2) ? nCol : -1;
-    const jycc = photometric === 6 ? yccConverter(tags) : null;
+    const jycc = photometric === 6;
     const cw0 = jPlaneW(1);
     for (let y3 = 0; y3 < height; y3++) {
+      if (jycc) {
+        // 【変更 0.11504】YCbCr の 1 行は部品 (tiff_ycc_row) が RGBA にする。0.11503 までは yccConverter を画素ごとに
+        const c0 = jChromaSmall ? ((y3 / jSub[1]) | 0) * cw0 : y3 * width, cn = jChromaSmall ? cw0 : width;
+        const row = withKernels((k, put) => {
+          const yr = put(jPlanes[0].subarray(y3 * width, y3 * width + width));
+          const cbr = put(jPlanes[1].subarray(c0, c0 + cn)), crr = put(jPlanes[2].subarray(c0, c0 + cn));
+          const ar = put(jAlphaPlane >= 0 ? jPlanes[jAlphaPlane].subarray(y3 * width, y3 * width + width) : new Uint8Array(0));
+          const q = put(new Uint8Array(jYccP.buffer));
+          k.tiff_ycc_row(yr.ptr, cbr.ptr, crr.ptr, ar.ptr, ar.len, width, Math.min(cn, Math.max(0, jPlanes[1].length - c0)), jSub[0], jChromaSmall ? 1 : 0, jAlphaPlane >= 0 ? 1 : 0, q.ptr);
+          return takeResult(k);
+        });
+        out.set(row, y3 * width * 4);
+        continue;
+      }
       for (let x3 = 0; x3 < width; x3++) {
         let o4 = (y3 * width + x3) * 4, i3 = y3 * width + x3;
-        if (jycc) {
-          const ci3 = jChromaSmall ? ((y3 / jSub[1]) | 0) * cw0 + ((x3 / jSub[0]) | 0) : i3;
-          jycc(jPlanes[0][i3], jPlanes[1][ci3], jPlanes[2][ci3], out, o4);
-        } else if (nCol === 3) {
+        if (nCol === 3) {
           out[o4] = jPlanes[0][i3]; out[o4 + 1] = jPlanes[1][i3]; out[o4 + 2] = jPlanes[2][i3];
         } else {
           const gv = jPlanes[0][i3];

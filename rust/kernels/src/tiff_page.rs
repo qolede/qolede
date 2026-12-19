@@ -646,3 +646,36 @@ pub unsafe extern "C" fn tiff_thunder(data: *const u8, len: usize, w: usize, h: 
 /// NeXT (2 ビット) を展開する (試験の入口)
 #[no_mangle]
 pub unsafe extern "C" fn tiff_next(data: *const u8, len: usize, w: usize, h: usize) -> u32 { set_result(next2(bytes(data, len), w, h)); 0 }
+
+/// 【追加 0.11504】JPEG 圧縮の YCbCr (圧縮 6 の色を変えずに読んだブロック) の RGBA を RGB にする (透明度は 255)。
+/// 0.11503 までは tiff-decoder.ts の yccConverter (係数は yccParams の 13 個、prm)。結果は書き換えた RGBA
+#[no_mangle]
+pub unsafe extern "C" fn tiff_ycc_rgba(data: *const u8, len: usize, prm: *const f64) -> u32 {
+    let mut s = bytes(data, len).to_vec();
+    let ycc = Ycc::from(std::slice::from_raw_parts(prm, 13));
+    for px in s.chunks_exact_mut(4) {
+        let c = ycc.rgb(px[0] as f64, px[1] as f64, px[2] as f64);
+        px[0] = c[0]; px[1] = c[1]; px[2] = c[2]; px[3] = 255;
+    }
+    set_result(s);
+    0
+}
+/// 【追加 0.11504】面順次の JPEG 圧縮の YCbCr の 1 行: Y (w 個)・その行の Cb・Cr (cw 個)・透明度 (has_a なら w 個) から RGBA の行。
+/// alen は透明度の行の長さ (面の外は 0)。small なら Cb・Cr は横 sub 個ごとに 1 つ (0.11503 までは tiff-decoder.ts の面を合わせる繰り返しの yccConverter)
+#[no_mangle]
+pub unsafe extern "C" fn tiff_ycc_row(y: *const u8, cb: *const u8, cr: *const u8, a: *const u8, alen: usize, w: usize, cw: usize, sub: f64, small: u32, has_a: u32, prm: *const f64) -> u32 {
+    let (ys, cbs, crs) = (bytes(y, w), bytes(cb, cw), bytes(cr, cw));
+    let al = if has_a != 0 { bytes(a, alen) } else { &[] };   // 面の外 (透明度の面が間引いた大きさのとき) は undefined → 0
+    let ycc = Ycc::from(std::slice::from_raw_parts(prm, 13));
+    let mut o = vec![0u8; w * 4];
+    for x in 0..w {
+        // (x / sub) | 0 (JS の ToInt32)。面の外 (負・長さの外) は undefined と同じく NaN
+        let ci = if small != 0 { let q = x as f64 / sub; if q.is_finite() { q.trunc().rem_euclid(4294967296.0) as u64 as u32 as i32 as i64 } else { 0 } } else { x as i64 };
+        let at = |s: &[u8]| if ci >= 0 { s.get(ci as usize).map(|&v| v as f64).unwrap_or(f64::NAN) } else { f64::NAN };
+        let c = ycc.rgb(ys[x] as f64, at(cbs), at(crs));
+        o[x * 4] = c[0]; o[x * 4 + 1] = c[1]; o[x * 4 + 2] = c[2];
+        o[x * 4 + 3] = if has_a != 0 { al.get(x).copied().unwrap_or(0) } else { 255 };
+    }
+    set_result(o);
+    0
+}
