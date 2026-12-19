@@ -1025,7 +1025,7 @@ const TouchUi_ = {
       const sel = document.createElement('select');
       sel.id = 'set-draw-engine';
       sel.setAttribute('aria-label', '図面の描き方');
-      for (const [v, t] of [['auto', '自動 (既定)'], ['webgl2', 'GPU (WebGL2)'], ['canvas', 'canvas (GPU を使わない)']]) {
+      for (const [v, t] of [['auto', '自動 (既定)'], ['webgpu', 'GPU (WebGPU)'], ['webgl2', 'GPU (WebGL2)'], ['canvas', 'canvas (GPU を使わない)']]) {
         const o = document.createElement('option');
         o.value = v;
         o.textContent = t;
@@ -1034,7 +1034,7 @@ const TouchUi_ = {
       sel.value = DrawEngine.current;
       sel.addEventListener('change', () => DrawEngine.apply(sel.value));
       g.appendChild(sel);
-      row('図面の描き方', g, '自動 (既定) は、使えれば GPU で線・円・円弧・折れ線・塗りを描き、拡大や移動を速くします。表示が崩れる・かえって遅いときは canvas を選んでください');
+      row('図面の描き方', g, '自動 (既定) は、使えれば GPU (WebGL2) で線・円・円弧・折れ線・塗りを描き、拡大や移動を速くします。WebGPU を選ぶと、使える環境では WebGPU で描きます (使えなければ WebGL2)。表示が崩れる・かえって遅いときは canvas を選んでください');
     }
     // 【追加 0.3405】JWW の埋め込み文字
     {

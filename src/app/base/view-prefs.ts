@@ -292,17 +292,18 @@ export const JwwColor = {
 };
 // =================================================================================================
 // 【追加 0.10742】図面の描き方 (作者の依頼 2026-12-19「設定で選べるのはいい」)。auto (既定) は使えれば GPU (WebGL2)、無ければ canvas。
-// webgl2 は GPU を使う (使えないときは canvas)。canvas は GPU を使わない (表示が崩れる・遅いときの逃げ道)。WebGPU を足したら選択肢を加える
+// webgl2 は GPU を使う (使えないときは canvas)。canvas は GPU を使わない (表示が崩れる・遅いときの逃げ道)。
+// 【追加 0.10743】webgpu は WebGPU で描く (準備ができるまでと、使えないときは WebGL2)。自動は今は WebGL2 (作者の PC で比べてから決める)
 export const DrawEngine = {
-  current: 'auto' as 'auto' | 'webgl2' | 'canvas',
+  current: 'auto' as 'auto' | 'webgpu' | 'webgl2' | 'canvas',
   KEY: 'edeliv-viewer-draw-engine',
   init() {
     let v = null;
     try { v = localStorage.getItem(DrawEngine.KEY); } catch (e) { ignored('保存した設定を読めなければ既定のまま', e); }
-    DrawEngine.current = v === 'webgl2' || v === 'canvas' ? v : 'auto';
+    DrawEngine.current = v === 'webgpu' || v === 'webgl2' || v === 'canvas' ? v : 'auto';
   },
   apply(v: string) {
-    const next = v === 'webgl2' || v === 'canvas' ? v : 'auto';
+    const next = v === 'webgpu' || v === 'webgl2' || v === 'canvas' ? v : 'auto';
     if (next === DrawEngine.current) return;
     DrawEngine.current = next;
     try { localStorage.setItem(DrawEngine.KEY, next); } catch (e) { ignored('保存できない環境でも今のセッションは使える', e); }
