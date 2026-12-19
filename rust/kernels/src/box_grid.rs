@@ -38,6 +38,10 @@ impl Grid {
 #[no_mangle]
 pub unsafe extern "C" fn grid_build(bb: *const f64, n: usize, per_cell: f64, max_side: f64, big_cells: f64, mode: i32) {
     let bb: Vec<f64> = if n == 0 { Vec::new() } else { std::slice::from_raw_parts(bb, n * 4).to_vec() };
+    build(bb, n, per_cell, max_side, big_cells, mode);
+}
+/// 索引を作って部品に置く (cad_pick.rs の形の索引も)
+pub(crate) unsafe fn build(bb: Vec<f64>, n: usize, per_cell: f64, max_side: f64, big_cells: f64, mode: i32) {
     let (mut ex0, mut ey0, mut ex1, mut ey1) = (f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY);
     for i in 0..n {
         let o = i * 4;
@@ -83,7 +87,14 @@ fn jmin(a: f64, b: f64) -> f64 { if a.is_nan() || b.is_nan() { f64::NAN } else {
 /// 矩形にかかる図形の番号を OUT_I32 に。数を返す (索引が無ければ -1)
 #[no_mangle]
 pub unsafe extern "C" fn grid_query(min_x: f64, min_y: f64, max_x: f64, max_y: f64) -> i32 {
-    let g = match (*std::ptr::addr_of_mut!(GRID)).as_mut() { Some(g) => g, None => return -1 };
+    match query(min_x, min_y, max_x, max_y) {
+        None => -1,
+        Some(out) => { let c = out.len() as i32; OUT_I32 = out; c }
+    }
+}
+/// 矩形にかかる番号 (索引が無ければ None)
+pub(crate) unsafe fn query(min_x: f64, min_y: f64, max_x: f64, max_y: f64) -> Option<Vec<i32>> {
+    let g = match (*std::ptr::addr_of_mut!(GRID)).as_mut() { Some(g) => g, None => return None };
     g.gen = g.gen.wrapping_add(1);
     if g.gen == 0 { g.stamp.fill(0); g.gen = 1; }
     let gen = g.gen;
@@ -116,7 +127,5 @@ pub unsafe extern "C" fn grid_query(min_x: f64, min_y: f64, max_x: f64, max_y: f
     }
     for &i in &g.big { if hit(i as usize) { out.push(i); } }
     if mode == 0 { out.sort_unstable(); }
-    let c = out.len() as i32;
-    OUT_I32 = out;
-    c
+    Some(out)
 }

@@ -7,12 +7,15 @@
 //   1 つの形は Float64Array に 8 つの数で持つ (図形の多い図面で小さな物を何百万も作らないため)。
 //     [種類, a, b, c, d, e, 実寸の倍率 f, 印]   種類 0 = 線分 (a,b)→(c,d)、1 = 円弧 中心 (a,b)・半径 c・始まりの角 d・回る角 e (ラジアン、正は反時計回り)
 //     印 1 = 押して調べるだけ (文字の枠・ハッチングの境界・寸法の線。交点は求めない)、2 = 文字の枠の対角線 (0.1352。枠の中を引くため)
+// 【変更 0.10714】形の計算 (点との離れ・交点・近い形・押して調べる候補・多角形の中・折れ線の長さと面積) は rust/kernels/src/cad_pick.rs。
+//   形の並びと格子の索引は 1 つの部品 (PieceGrid) に置いたままにし、ここはカーソルの位置を渡して番号・交点を受け取るだけ。
+//   図形から形の並びを作る所 (addEntityPieces) と、押した図形の説明の文は今までどおりここ。0.10713 までの TypeScript は tests/unit/ref/cad-pick-ts.ts。
 // =================================================================================================
 import { CadArc, CadCircle, CadColor, CadDimension, CadEllipse, CadEntity, CadHatch, CadInsert, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadWipeout, CadXline, EntityProperties, Point2D } from './model';
 import type { CadLayer } from './model';
 import { fmtArea, fmtLen, plainMtext, textFrame } from './cad-measure';
 import { SplineEvaluator } from './transform';
-import { BoxGrid } from './box-grid';
+import { openKernels, withKernels, kernelsF64, type KernelsExports } from '../common/kernels';
 import { clipText } from '../common/text-clip';   // 【追加 0.1971】
 
 const TAU = Math.PI * 2;
@@ -49,48 +52,19 @@ export class PieceSet {
     for (let i = 1; i < pts.length; i++) this.seg(e, pts[i - 1].x, pts[i - 1].y, pts[i].x, pts[i].y, f, flag);
     if (closed && pts.length > 2) this.seg(e, pts[pts.length - 1].x, pts[pts.length - 1].y, pts[0].x, pts[0].y, f, flag);
   }
-  /** i 番目の形の外接矩形を out に (minX, minY, maxX, maxY) */
-  box(i: number, out: Float64Array, o: number) {
-    const d = this.d, p = i * PIECE_STRIDE;
-    if (d[p] === PIECE_SEG) {
-      out[o] = Math.min(d[p + 1], d[p + 3]); out[o + 1] = Math.min(d[p + 2], d[p + 4]);
-      out[o + 2] = Math.max(d[p + 1], d[p + 3]); out[o + 3] = Math.max(d[p + 2], d[p + 4]);
-    } else {
-      const r = d[p + 3];
-      out[o] = d[p + 1] - r; out[o + 1] = d[p + 2] - r; out[o + 2] = d[p + 1] + r; out[o + 3] = d[p + 2] + r;
-    }
-  }
-  /** 点 (x, y) から i 番目の形までの距離 */
-  dist(i: number, x: number, y: number): number {
-    const d = this.d, p = i * PIECE_STRIDE;
-    if (d[p] === PIECE_SEG) return segDist(x, y, d[p + 1], d[p + 2], d[p + 3], d[p + 4]);
-    return arcDist(x, y, d[p + 1], d[p + 2], d[p + 3], d[p + 4], d[p + 5]);
-  }
   kind(i: number) { return this.d[i * PIECE_STRIDE]; }
   flag(i: number) { return this.d[i * PIECE_STRIDE + 7]; }
   factor(i: number) { return this.d[i * PIECE_STRIDE + 6]; }
 }
 
-/** 点 (px, py) と線分 a–b の離れ。【変更 0.1733】export (0.1732 までは sxf-attr-pick・地図の DM と Shapefile の表示に同じ式が写してあった) */
+/** 点 (px, py) と線分 a–b の離れ。【変更 0.1733】export (0.1732 までは sxf-attr-pick・地図の DM と Shapefile の表示に同じ式が写してあった)。
+ *  【変更 0.10714】計算は Rust の seg_dist */
 export function segDist(px: number, py: number, ax: number, ay: number, bx: number, by: number): number {
-  const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy;
-  let t = l2 > 0 ? ((px - ax) * dx + (py - ay) * dy) / l2 : 0;
-  t = t < 0 ? 0 : t > 1 ? 1 : t;
-  return Math.hypot(px - ax - t * dx, py - ay - t * dy);
+  return withKernels(k => k.seg_dist(px, py, ax, ay, bx, by));
 }
-/** 角 a が、a0 から sw (正は反時計回り) 回る範囲に入るか */
+/** 角 a が、a0 から sw (正は反時計回り) 回る範囲に入るか (【変更 0.10714】Rust の in_sweep) */
 export function inSweep(a: number, a0: number, sw: number, eps = 1e-9): boolean {
-  if (Math.abs(sw) >= TAU - eps) return true;
-  const s = sw >= 0 ? a0 : a0 + sw, w = Math.abs(sw);
-  let t = (a - s) % TAU;
-  if (t < 0) t += TAU;
-  return t <= w + eps || t >= TAU - eps;
-}
-function arcDist(px: number, py: number, cx: number, cy: number, r: number, a0: number, sw: number): number {
-  const a = Math.atan2(py - cy, px - cx);
-  if (inSweep(a, a0, sw)) return Math.abs(Math.hypot(px - cx, py - cy) - r);
-  const e1x = cx + r * Math.cos(a0), e1y = cy + r * Math.sin(a0), e2x = cx + r * Math.cos(a0 + sw), e2y = cy + r * Math.sin(a0 + sw);
-  return Math.min(Math.hypot(px - e1x, py - e1y), Math.hypot(px - e2x, py - e2y));
+  return withKernels(k => k.in_sweep(a, a0, sw, eps)) === 1;
 }
 
 /** 図形を形の列に足す。blockEnts は寸法のブロックの中身 (寸法の線を押せるように)。f は実寸の倍率 */
@@ -180,110 +154,81 @@ function textBox(e: CadText | CadMtext): { x: number; y: number }[] | null {
 }
 
 // ---- 交点 ----
+// 【変更 0.10714】形 2 つを部品に渡して交点を求める (Rust の pieces_isect2)。試験と道具のため。図面で測るときは pieces_cross が索引の中で求める
+function isect2(a: number[], b: number[], out: number[]) {
+  withKernels((k, put) => {
+    const pa = put(new Uint8Array(Float64Array.from(a).buffer)), pb = put(new Uint8Array(Float64Array.from(b).buffer));
+    const c = k.pieces_isect2(pa.ptr, pb.ptr);
+    const f = kernelsF64(k);
+    for (let i = 0; i < c * 2; i++) out.push(f[i]!);
+    k.f64_free();
+  });
+}
 /** 線分どうし。重なる (平行な) 線分は交点にしない */
 export function segSeg(ax: number, ay: number, bx: number, by: number, cx: number, cy: number, dx: number, dy: number, out: number[]) {
-  const rx = bx - ax, ry = by - ay, sx = dx - cx, sy = dy - cy;
-  const den = rx * sy - ry * sx;
-  const scale = Math.hypot(rx, ry) * Math.hypot(sx, sy);
-  if (!(scale > 0) || Math.abs(den) <= scale * 1e-12) return;
-  const qx = cx - ax, qy = cy - ay;
-  const t = (qx * sy - qy * sx) / den, u = (qx * ry - qy * rx) / den;
-  const e = 1e-9;
-  if (t < -e || t > 1 + e || u < -e || u > 1 + e) return;
-  out.push(ax + t * rx, ay + t * ry);
+  isect2([PIECE_SEG, ax, ay, bx, by, 0, 0, 0], [PIECE_SEG, cx, cy, dx, dy, 0, 0, 0], out);
 }
 /** 線分と円弧 */
 export function segArc(ax: number, ay: number, bx: number, by: number, cx: number, cy: number, r: number, a0: number, sw: number, out: number[]) {
-  const dx = bx - ax, dy = by - ay, fx = ax - cx, fy = ay - cy;
-  const A = dx * dx + dy * dy;
-  if (!(A > 0)) return;
-  const B = 2 * (fx * dx + fy * dy), C = fx * fx + fy * fy - r * r;
-  let disc = B * B - 4 * A * C;
-  if (disc < 0) {
-    if (disc > -1e-12 * B * B) disc = 0; else return;   // 接する線は丸めの誤差を許す
-  }
-  const sq = Math.sqrt(disc), e = 1e-9;
-  const ts = disc === 0 ? [-B / (2 * A)] : [(-B - sq) / (2 * A), (-B + sq) / (2 * A)];
-  for (const t of ts) {
-    if (t < -e || t > 1 + e) continue;
-    const x = ax + t * dx, y = ay + t * dy;
-    if (inSweep(Math.atan2(y - cy, x - cx), a0, sw, 1e-9)) out.push(x, y);
-  }
+  isect2([PIECE_SEG, ax, ay, bx, by, 0, 0, 0], [PIECE_ARC, cx, cy, r, a0, sw, 0, 0], out);
 }
 /** 円弧どうし。同じ円 (中心と半径が同じ) は交点にしない */
 export function arcArc(c1x: number, c1y: number, r1: number, s1: number, w1: number, c2x: number, c2y: number, r2: number, s2: number, w2: number, out: number[]) {
-  const dx = c2x - c1x, dy = c2y - c1y, d = Math.hypot(dx, dy);
-  const tol = Math.max(r1, r2) * 1e-12;
-  if (d <= tol || d > r1 + r2 + tol || d < Math.abs(r1 - r2) - tol) return;
-  const a = (r1 * r1 - r2 * r2 + d * d) / (2 * d);
-  const h = Math.sqrt(Math.max(0, r1 * r1 - a * a));
-  const mx = c1x + a * dx / d, my = c1y + a * dy / d;
-  const pts = h <= tol ? [[mx, my]] : [[mx + h * dy / d, my - h * dx / d], [mx - h * dy / d, my + h * dx / d]];
-  for (const [x, y] of pts) {
-    if (inSweep(Math.atan2(y - c1y, x - c1x), s1, w1) && inSweep(Math.atan2(y - c2y, x - c2x), s2, w2)) out.push(x, y);
-  }
-}
-/** i 番目と j 番目の形の交点を out に (x, y の並び) */
-function pieceIntersections(ps: PieceSet, i: number, j: number, out: number[]) {
-  const d = ps.d, p = i * PIECE_STRIDE, q = j * PIECE_STRIDE;
-  const ki = d[p], kj = d[q];
-  if (ki === PIECE_SEG && kj === PIECE_SEG) segSeg(d[p + 1], d[p + 2], d[p + 3], d[p + 4], d[q + 1], d[q + 2], d[q + 3], d[q + 4], out);
-  else if (ki === PIECE_SEG) segArc(d[p + 1], d[p + 2], d[p + 3], d[p + 4], d[q + 1], d[q + 2], d[q + 3], d[q + 4], d[q + 5], out);
-  else if (kj === PIECE_SEG) segArc(d[q + 1], d[q + 2], d[q + 3], d[q + 4], d[p + 1], d[p + 2], d[p + 3], d[p + 4], d[p + 5], out);
-  else arcArc(d[p + 1], d[p + 2], d[p + 3], d[p + 4], d[p + 5], d[q + 1], d[q + 2], d[q + 3], d[q + 4], d[q + 5], out);
+  isect2([PIECE_ARC, c1x, c1y, r1, s1, w1, 0, 0], [PIECE_ARC, c2x, c2y, r2, s2, w2, 0, 0], out);
 }
 
-/** 形の列の格子の索引 */
-export function pieceGrid(ps: PieceSet): BoxGrid {
-  const bb = new Float64Array(ps.n * 4);
-  for (let i = 0; i < ps.n; i++) ps.box(i, bb, i * 4);
-  return new BoxGrid(bb, ps.n);
+/** 【追加 0.10714】形の並びと格子の索引を置いた部品 (図面ごとに 1 つ) */
+export class PieceGrid {
+  readonly k: KernelsExports;
+  constructor(ps: PieceSet) {
+    const k = this.k = openKernels();
+    const bytes = ps.n * PIECE_STRIDE * 8, p = k.alloc8(Math.max(bytes, 1)) >>> 0;
+    if (bytes) new Float64Array(k.memory.buffer, p, ps.n * PIECE_STRIDE).set(ps.d.subarray(0, ps.n * PIECE_STRIDE));
+    k.pieces_grid(p, ps.n);
+    k.free8(p, Math.max(bytes, 1));
+  }
 }
+/** 形の列の格子の索引 */
+export function pieceGrid(ps: PieceSet): PieceGrid { return new PieceGrid(ps); }
 
 /** (x, y) から r までにある形の番号 (近い順、多くて max 個) */
-export function piecesNear(ps: PieceSet, grid: BoxGrid, x: number, y: number, r: number, max: number): number[] {
-  const found: [number, number][] = [];
-  grid.query(x - r, y - r, x + r, y + r, i => { const d = ps.dist(i, x, y); if (d <= r) found.push([d, i]); });
-  found.sort((a, b) => a[0] - b[0]);
-  return found.slice(0, max).map(a => a[1]);
+export function piecesNear(_ps: PieceSet, grid: PieceGrid, x: number, y: number, r: number, max: number): number[] {
+  const k = grid.k, c = k.pieces_near(x, y, r, max);
+  const out = Array.from(new Int32Array(k.memory.buffer, k.i32_ptr() >>> 0, Math.max(c, 0)));
+  k.i32_free();
+  return out;
 }
 /** (x, y) から r までにある交点のうち、いちばん近いもの。押して調べるだけの形 (文字の枠など) は使わない */
-export function nearestIntersection(ps: PieceSet, grid: BoxGrid, x: number, y: number, r: number, max = 48): { x: number; y: number; f: number; d: number } | null {
-  const near = piecesNear(ps, grid, x, y, r, max * 2).filter(i => ps.flag(i) === 0).slice(0, max);
-  let best: { x: number; y: number; f: number; d: number } | null = null;
-  const out: number[] = [];
-  for (let a = 0; a < near.length; a++) for (let b = a + 1; b < near.length; b++) {
-    out.length = 0;
-    pieceIntersections(ps, near[a], near[b], out);
-    for (let k = 0; k < out.length; k += 2) {
-      const d = Math.hypot(out[k] - x, out[k + 1] - y);
-      if (d <= r && (!best || d < best.d)) best = { x: out[k], y: out[k + 1], f: ps.factor(near[a]), d };
-    }
-  }
-  return best;
+export function nearestIntersection(_ps: PieceSet, grid: PieceGrid, x: number, y: number, r: number, max = 48): { x: number; y: number; f: number; d: number } | null {
+  const k = grid.k;
+  if (k.pieces_cross(x, y, r, max) !== 1) return null;
+  const f = kernelsF64(k), out = { x: f[0]!, y: f[1]!, f: f[2]!, d: f[3]! };
+  k.f64_free();
+  return out;
 }
 
 // ---- 【追加 0.1352】図形を押して調べる (dxf-viewer の「線を押すと画層を出す」を広げたもの) ----
-function inPoly(x: number, y: number, pts: { x: number; y: number }[]): boolean {
-  let inside = false;
-  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
-    const a = pts[i], b = pts[j];
-    if ((a.y > y) !== (b.y > y) && x < (b.x - a.x) * (y - a.y) / (b.y - a.y) + a.x) inside = !inside;
-  }
-  return inside;
+// 点が多角形の中か (Rust の poly_in)
+function inPoly(k: KernelsExports, x: number, y: number, pts: { x: number; y: number }[]): boolean {
+  const n = pts.length, bytes = n * 16, p = k.alloc8(Math.max(bytes, 1)) >>> 0;
+  const v = new Float64Array(k.memory.buffer, p, n * 2);
+  pts.forEach((q, i) => { v[i * 2] = q.x; v[i * 2 + 1] = q.y; });
+  try { return k.poly_in(x, y, p, n) === 1; } finally { k.free8(p, Math.max(bytes, 1)); }
 }
 /** (x, y) の近く (r まで) でいちばん近い図形と、その図形の形の番号 (光らせるため)。文字は枠の中を押しても当たる。
  * 同じ近さなら、文字・寸法・ハッチングより線などを先にする */
-export function pickEntity(ps: PieceSet, grid: BoxGrid, x: number, y: number, r: number): { e: CadEntity; idx: number[] } | null {
+export function pickEntity(ps: PieceSet, grid: PieceGrid, x: number, y: number, r: number): { e: CadEntity; idx: number[] } | null {
   let best: CadEntity | null = null, bd = Infinity;
-  grid.query(x - r, y - r, x + r, y + r, i => {
-    const e = ps.ents[i], fl = ps.flag(i);
-    let d = fl === PIECE_AREA ? Infinity : ps.dist(i, x, y);
-    if (fl === PIECE_AREA && (e instanceof CadText || e instanceof CadMtext)) { const b = textBox(e); if (b && inPoly(x, y, b)) d = 0; }
-    if (d > r) return;
+  const kk = grid.k, c = kk.pieces_pick(x, y, r), cand = kernelsF64(kk).slice(0, Math.max(c, 0) * 3);
+  kk.f64_free();
+  for (let j = 0; j < cand.length; j += 3) {   // 索引で引いた形 (番号・離れ・印。【変更 0.10714】離れは Rust の pieces_pick)
+    const i = cand[j]!, fl = cand[j + 2]!, e = ps.ents[i]!;
+    let d = cand[j + 1]!;
+    if (fl === PIECE_AREA && (e instanceof CadText || e instanceof CadMtext)) { const b = textBox(e); if (b && inPoly(kk, x, y, b)) d = 0; }
+    if (d > r) continue;
     const k = d + (fl !== 0 ? r * 0.25 : 0);   // 押して調べるだけの形は少し遠いとみなす
     if (k < bd) { bd = k; best = e; }
-  });
+  }
   if (!best) return null;
   const idx: number[] = [];
   for (let i = 0; i < ps.n; i++) if (ps.ents[i] === best && ps.flag(i) !== PIECE_AREA) idx.push(i);
@@ -321,23 +266,17 @@ function weightText(w: number, layer: CadLayer | null): string {
   return w.toFixed(2) + ' mm';
 }
 const deg = (a: number) => (Math.round(a * 1000) / 1000).toLocaleString('ja-JP', { maximumFractionDigits: 3 }) + '°';
-/** 折れ線の長さ (ふくらみの円弧も) と、閉じていれば面積 (ふくらみの弓形も足し引きする)。図面の単位 */
+/** 折れ線の長さ (ふくらみの円弧も) と、閉じていれば面積 (ふくらみの弓形も足し引きする)。図面の単位 (【変更 0.10714】Rust の poly_measure) */
 export function polylineMeasure(e: CadPolyline): { len: number; area: number | null } {
-  const vs = e.vertices(), n = vs.length, closed = e.closed();
-  let len = 0, a2 = 0;
-  const last = closed ? n : n - 1;
-  for (let i = 0; i < last; i++) {
-    const v = vs[i], w = vs[(i + 1) % n];
-    const p = v.point || (v as unknown as Point2D), q = w.point || (w as unknown as Point2D);
-    const c = Math.hypot(q.x - p.x, q.y - p.y), b = v.bulge || 0;
-    a2 += p.x * q.y - q.x * p.y;
-    if (Math.abs(b) > 1e-10 && c > 0) {
-      const th = 4 * Math.atan(b), r = c / (2 * Math.abs(Math.sin(th / 2)));
-      len += Math.abs(th) * r;
-      a2 += Math.sign(th) * r * r * (Math.abs(th) - Math.sin(Math.abs(th)));   // 弓形 (×2)
-    } else len += c;
-  }
-  return { len, area: closed && (n >= 3 || (n === 2 && vs.some(v => Math.abs(v.bulge || 0) > 1e-10))) ? Math.abs(a2) / 2 : null };
+  const vs = e.vertices(), n = vs.length, v = new Float64Array(n * 3);
+  vs.forEach((w, i) => { const p = w.point || (w as unknown as Point2D); v[i * 3] = p.x; v[i * 3 + 1] = p.y; v[i * 3 + 2] = w.bulge || 0; });
+  return withKernels((k, put) => {
+    const p = put(new Uint8Array(v.buffer));
+    k.poly_measure(p.ptr, n, e.closed() ? 1 : 0);
+    const f = kernelsF64(k), out = { len: f[0]!, area: f[2] ? f[1]! : null };
+    k.f64_free();
+    return out;
+  });
 }
 /** 押した図形の説明 (1 行ずつ)。f は実寸の倍率 (実寸 mm / 図面の 1 単位) */
 export function describeEntity(e: CadEntity, o: { layer: CadLayer | null; block: string; f: number }): string[] {
