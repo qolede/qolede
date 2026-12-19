@@ -388,6 +388,49 @@ pub(crate) fn run_items(s: &mut String, d: &Doc, r: usize) {
     }
     s.push(']');
 }
+// ---- 【追加 0.10832】図の置き方 (wp:inline・wp:anchor。page-flow.ts の drawing が読んでいた所。0.10831 までは tests/unit/ref/docx-anchor-ts.ts) ----
+const EMU_PX: f64 = 9525.0;
+/// 文字の前後の空白を除く (JS の trim)
+fn trim16(v: &[u16]) -> &[u16] {
+    let mut a = 0; let mut b = v.len();
+    while a < b && js_ws16(v[a]) { a += 1; }
+    while b > a && js_ws16(v[b - 1]) { b -= 1; }
+    &v[a..b]
+}
+/// wp:inline・wp:anchor → {w, h, f: 浮動の置き方 (anchor のときだけ。WFloatSpec と同じ欄)}
+pub(crate) fn anchor_json(s: &mut String, d: &Doc, el: usize) {
+    let ext = kid(d, Some(el), "extent");
+    s.push_str("{\"w\":"); json_num(s, num_or(oa(d, ext, "cx"), 0.0) / EMU_PX);
+    s.push_str(",\"h\":"); json_num(s, num_or(oa(d, ext, "cy"), 0.0) / EMU_PX);
+    if eq(&d.els[el].local, "anchor") {
+        let pos_h = kid(d, Some(el), "positionH");
+        let pos_v = kid(d, Some(el), "positionV");
+        let sp = if attr(d, el, "simplePos").is_some_and(|v| eq(v, "1")) { kid(d, Some(el), "simplePos") } else { None };
+        let off = |s: &mut String, p: Option<usize>| match kid(d, p, "posOffset") { Some(o) => json_num(s, num_or(Some(&d.text(o)), 0.0) / EMU_PX), None => s.push_str("null") };
+        let al = |s: &mut String, p: Option<usize>| { let t = kid(d, p, "align").map(|a| d.text(a)).unwrap_or_default(); let t = trim16(&t); if t.is_empty() { s.push_str("null") } else { json_str(s, t) } };
+        s.push_str(",\"f\":{\"rH\":");
+        match sp { Some(_) => s.push_str("\"page\""), None => json_str(s, truthy(oa(d, pos_h, "relativeFrom")).unwrap_or(&u("column"))) }
+        s.push_str(",\"offH\":"); match sp { Some(p) => json_num(s, num_or(attr(d, p, "x"), 0.0) / EMU_PX), None => off(s, pos_h) }
+        s.push_str(",\"alH\":"); al(s, pos_h);
+        s.push_str(",\"rV\":");
+        match sp { Some(_) => s.push_str("\"page\""), None => json_str(s, truthy(oa(d, pos_v, "relativeFrom")).unwrap_or(&u("paragraph"))) }
+        s.push_str(",\"offV\":"); match sp { Some(p) => json_num(s, num_or(attr(d, p, "y"), 0.0) / EMU_PX), None => off(s, pos_v) }
+        s.push_str(",\"alV\":"); al(s, pos_v);
+        let wrap = kids(d, Some(el), None).into_iter().find(|&k| { let l = &d.els[k].local; l.len() >= 4 && eq(&l[..4], "wrap") });
+        let wn = wrap.map(|k| &d.els[k].local[..]);
+        s.push_str(",\"wrap\":");
+        s.push_str(match wn { None => "\"none\"", Some(n) if eq(n, "wrapNone") => "\"none\"", Some(n) if eq(n, "wrapTopAndBottom") => "\"topBottom\"", _ => "\"square\"" });
+        let bd = attr(d, el, "behindDoc");
+        s.push_str(",\"behind\":"); s.push_str(if bd.is_some_and(|v| eq(v, "1") || eq(v, "true")) { "true" } else { "false" });
+        s.push_str(",\"dist\":{");
+        for (i, (k, a)) in [("l", "distL"), ("r", "distR"), ("t", "distT"), ("b", "distB")].iter().enumerate() {
+            if i > 0 { s.push(','); }
+            s.push('"'); s.push_str(k); s.push_str("\":"); json_num(s, num_or(attr(d, el, a), 0.0) / EMU_PX);
+        }
+        s.push_str("}}");
+    }
+    s.push('}');
+}
 fn prop_json(s: &mut String, d: &Doc, e: usize, kind: u32) {
     match kind {
         0 => ppr_ops(s, d, e),
@@ -398,12 +441,13 @@ fn prop_json(s: &mut String, d: &Doc, e: usize, kind: u32) {
         5 => tcpr_json(s, d, e),
         6 => trpr_json(s, d, e),
         7 => sect_json(s, d, e),
-        _ => run_items(s, d, e),
+        8 => run_items(s, d, e),
+        _ => anchor_json(s, d, e),
     }
 }
 
 /// 書式の要素 1 つを読む。tp・tn は elTree の字、kind: 0 = 段落の書式 (ops)、1 = 文字の書式 (ops)、2 = 罫線、3 = 網掛けの色 (文字か null)、
-/// 【追加 0.10784】4 = 表の設定 w:tblPr、5 = セルの設定 w:tcPr、6 = 行の設定 w:trPr、7 = セクションの設定 w:sectPr、【追加 0.10831】8 = ランの中身 w:r
+/// 【追加 0.10784】4 = 表の設定 w:tblPr、5 = セルの設定 w:tcPr、6 = 行の設定 w:trPr、7 = セクションの設定 w:sectPr、【追加 0.10831】8 = ランの中身 w:r、【追加 0.10832】9 = 図の置き方 wp:inline・wp:anchor
 #[no_mangle]
 pub unsafe extern "C" fn docx_prop(tp: *const u16, tn: usize, kind: u32) -> i32 {
     let (d, tops) = tree_doc(slice(tp, tn));
@@ -435,6 +479,7 @@ pub unsafe extern "C" fn docx_props(tp: *const u16, tn: usize) -> i32 {
         let ln = &d.els[e].local;
         let kind = if eq(ln, "pPr") { 0 } else if eq(ln, "rPr") { 1 } else if eq(ln, "shd") { 3 }
             else if eq(ln, "tblPr") { 4 } else if eq(ln, "tcPr") { 5 } else if eq(ln, "trPr") { 6 } else if eq(ln, "sectPr") { 7 } else if eq(ln, "r") && d.els[e].ns.is_some_and(|n| d.nss[n] == u("http://schemas.openxmlformats.org/wordprocessingml/2006/main")) { 8 }
+            else if (eq(ln, "anchor") || eq(ln, "inline")) && d.els[e].ns.is_some_and(|n| d.nss[n] == u("http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing")) { 9 }
             else if d.els[e].parent.is_some_and(|p| { let pl = &d.els[p].local; eq(pl, "pBdr") || eq(pl, "tblBorders") || eq(pl, "tcBorders") }) { 2 } else { continue };
         if n > 0 { s.push(','); }
         n += 1;
