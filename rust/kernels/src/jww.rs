@@ -1,49 +1,127 @@
-// 【追加 0.6961】Jw_cad の JWW・JWS の読み取りのうち、バイトをなめる所 (src/cad-engine/jww.ts の JwwBinaryReader の読み)。
-// 作者の方針「速さが同等なら Rust/WebAssembly にする」による (処理全般の WASM 化 4)。
-// JWW は MFC の CArchive の書き方で、どこを何として読むかは前に読んだ値で決まる (版・クラスの印・線種 100 の点・線色 10 のソリッドなど)。
-// ここは jww.ts と同じ順に読み進め、読んだ値を「テープ」(鍵 = 位置 × 8 + 種類 の u32 の並びと、値の f64 の並び) にして返す。
-// jww.ts の読み手はテープの次の組が今の位置と種類に合えばその値を使い、合わなければ以後はファイルから読む (どこで食い違っても結果は同じ)。
-// 図形・レイヤ・色・文字 (CP932・UTF-8) を作るのはこれまでどおり TypeScript。
-//   jww_tape(mode 0): 見出し (JwwReader.readHeader の並び)
-//   jww_tape(mode 1): 図形の一覧 (start から count 個) → 部分図の一覧 → 同梱画像の一覧 (JwwReader.readBody・parseBlockDefinitions・readImageList)
-//   jww_first_class: 図形のクラスの印 (FF FF・スキーマ・名前) を前から探し、一番前の位置 (JwwBinaryReader.findMfcClassTag を 7 つの名前で)
-// 種類: 1 = BYTE、2 = WORD、3 = DWORD (符号つき)、4 = 実数。
-
+// 【変更 0.9941】Jw_cad の JWW・JWS の読み取り全部 (src/cad-engine/jww.ts の JwwReader・JwwBinaryReader の読み)。
+// 作者の依頼「1から6まで、実装してください」の 1 (2026-12-19)。方針「読み・計算は Rust の 1 か所、TS は物を作るだけ」による。
+// 0.6961〜0.9940 はバイトをなめる所だけ (読んだ値の「テープ」) を Rust で読み、どこを何として読むかと値の意味は TypeScript も持っていた。
+// ここは見出し (色の表・線色の線幅・線種の形・レイヤ名・描く順など)・レイヤの状態・図形の一覧の始まりと件数・MFC のクラスの印・
+// 図形の値・部分図・同梱画像・文字列 (CP932 か UTF-8。図面ごとに見分ける) と、図形の属性 (レイヤの名前・色・線種・線幅) を決める。
+// JWW の形 (MFC の CArchive の書き方、jwdatafmt.txt) と、これまで直してきた読み方の説明は、凍結した前の TypeScript
+// (tests/unit/ref/jww-9851-ts.ts) の注釈にある。直すときはここだけを直す。
+//
+// 返すもの (jww_read):
+//   ・結果の置き場 (RESULT) に JSON: 誤り・知らせ・見出しから決めたもの・レイヤ・図形の属性の表・画像の一覧
+//   ・f64 の置き場 (OUT_F64) に図形の並び (下の OP_*)。先頭は見出しの数 (保存時の表示・JWS の基準点と縮尺)
+//   ・文の置き場 (OUT_TEXT) に文字列 (UTF-16。並びには位置と長さ)
 use crate::bytes;
-use std::collections::HashMap;
+use crate::jsutil::{js_num_str, js_trim, sjis_decode, FxMap, Json};
+use std::collections::BTreeMap;
+use std::fmt::Write;
 
 const KINDS: [&[u8]; 7] = [b"CDataSen", b"CDataMoji", b"CDataEnko", b"CDataTen", b"CDataBlock", b"CDataSolid", b"CDataSunpou"];
-const IMAGE_ENTRIES: u32 = 10000;   // jww.ts の JWW_IMAGE_ENTRIES と同じ
+const IMAGE_ENTRIES: u32 = 10000;   // limits.ts の JWW_IMAGE_ENTRIES
+const PEN_WIDTH_MAX: f64 = 10000.0;   // limits.ts の JWW_PEN_WIDTH_MAX
+const PEN_MM: [f64; 10] = [0.13, 0.13, 0.18, 0.25, 0.35, 0.50, 0.70, 1.00, 0.40, 0.13];   // JwwReader.JWW_PEN_MM
+const PRINT_COLORS: [&str; 10] = ["#000000", "#000000", "#000000", "#000000", "#000000", "#000000", "#000000", "#000000", "#808080", "#c0c0c0"];
+const SCREEN_COLORS: [&str; 10] = ["#ffffff", "#00c0c0", "#000000", "#00c000", "#c0c000", "#c000c0", "#0000ff", "#008080", "#ff0080", "#c0c0c0"];
+const SXF_COLORS: [&str; 16] = ["#000000", "#ff0000", "#00ff00", "#0000ff", "#ffff00", "#ff00ff", "#00ffff", "#ffffff", "#c00080", "#c08040", "#ff8000", "#80c080", "#0080ff", "#8040ff", "#c0c0c0", "#808080"];   // SxfConstants.colorByIndex 1〜16
+const MSG_EOF: &str = "JWW の記録がファイルの終わりを越えています (途中で切れています)";
+const MSG_RANGE: &str = "ファイルの範囲の外を読もうとしました (途中で切れているか、壊れています)";   // ParseWarn.skip が範囲の外の RangeError に出す文
+const MSG_CUT: &str = "ファイルが途中で切れている (読めた所までを表示)";
 
-struct T<'a> { b: &'a [u8], pos: usize, keys: Vec<u32>, vals: Vec<f64> }   // 読み手 (keys・vals がテープ)
-type R<V> = Result<V, ()>;   // 失敗 = ファイルの終わり・壊れ (テープはそこまで)
+// 図形の並びの種類 (jww.ts の JwwReader.build が読む)
+const OP_LINE: f64 = 1.0;     // 属性, x1, y1, x2, y2
+const OP_TEXT: f64 = 2.0;     // 属性, フラグ, sx, sy, ex, ey, 文字種, 幅, 高さ, 字間, 角度, 書体 (位置, 長さ), 文字 (位置, 長さ), 寸法の文字 (1 なら空の文字は足さない)
+const OP_ENKO: f64 = 3.0;     // 属性, cx, cy, r, 始まりの角, 開き, 傾き, 扁平率, 全周 (0・1)
+const OP_INSERT: f64 = 4.0;   // 属性, x, y, 倍率 x, y, 角度 (ラジアン), 部分図の番号
+const OP_TEN: f64 = 5.0;      // 属性, x, y, 印つき (0・1), 点コード, 表示角, 表示倍率, 実点の半径 (mm、0 は無し)
+const OP_SOLID: f64 = 6.0;    // 属性, p1, p2, p4, p3 (x, y), 任意色 (COLORREF、-1 は無し)
+const OP_BLOCK: f64 = 7.0;    // 部分図の始まり: 名前 (位置, 長さ), 番号
+const OP_BLOCK_END: f64 = 8.0;   // 部分図の終わり (ここまで読めた部分図だけを登録する)
+const OP_MAIN_END: f64 = 9.0;    // 図形の一覧の終わり
 
-impl<'a> T<'a> {
-    fn need(&self, n: usize) -> R<()> { if self.pos + n > self.b.len() { Err(()) } else { Ok(()) } }
-    fn put(&mut self, kind: u8, v: f64) { self.keys.push((self.pos * 8 + kind as usize) as u32); self.vals.push(v); }
-    fn u8(&mut self) -> R<u32> { self.need(1)?; let v = self.b[self.pos] as u32; self.put(1, v as f64); self.pos += 1; Ok(v) }
-    fn u16(&mut self) -> R<u32> { self.need(2)?; let v = u16::from_le_bytes([self.b[self.pos], self.b[self.pos + 1]]) as u32; self.put(2, v as f64); self.pos += 2; Ok(v) }
-    fn i32(&mut self) -> R<i32> {
-        self.need(4)?;
-        let p = self.pos;
-        let v = i32::from_le_bytes([self.b[p], self.b[p + 1], self.b[p + 2], self.b[p + 3]]);
-        self.put(3, v as f64);
-        self.pos += 4;
-        Ok(v)
+/// 読みの誤り。Range は DataView の範囲の外 (JS の RangeError)、Fmt は FormatError、User は UserError
+enum E { Range, Fmt(String), User(String) }
+type R<V> = Result<V, E>;
+
+#[derive(Default, Clone, Copy)]
+struct Ev { non_ascii: u32, utf8_valid: u32, seq: u32, anomalies: u32 }
+impl Ev { fn add(&mut self, o: &Ev) { self.non_ascii += o.non_ascii; self.utf8_valid += o.utf8_valid; self.seq += o.seq; self.anomalies += o.anomalies; } }
+/// prefersUtf8: すべての非 ASCII の文字列が UTF-8 として正しく、複数バイトの文字 3 つ以上か CP932 で読めない所がある
+fn prefers_utf8(ev: &Ev) -> bool { ev.non_ascii > 0 && ev.utf8_valid == ev.non_ascii && (ev.seq >= 3 || ev.anomalies > 0) }
+
+/// UTF-8 として正しい先頭の長さ (jww.ts の utf8Prefix)。全体が正しければ全長、終わりの 1 文字だけが切れていればその前まで、ほかは -1
+pub(crate) fn utf8_prefix(b: &[u8]) -> i64 {
+    let mut i = 0usize;
+    while i < b.len() {
+        let c = b[i];
+        if c < 0x80 { i += 1; continue; }
+        let (n, mut lo, mut hi) = (0usize, 0x80u8, 0xBFu8);
+        let n = if (0xC2..=0xDF).contains(&c) { 1 } else if (0xE0..=0xEF).contains(&c) {
+            if c == 0xE0 { lo = 0xA0; } else if c == 0xED { hi = 0x9F; }
+            2
+        } else if (0xF0..=0xF4).contains(&c) {
+            if c == 0xF0 { lo = 0x90; } else if c == 0xF4 { hi = 0x8F; }
+            3
+        } else { let _ = n; return -1; };
+        for k in 1..=n {
+            if i + k >= b.len() { return if i > 0 { i as i64 } else { -1 }; }
+            let x = b[i + k];
+            if if k == 1 { x < lo || x > hi } else { !(0x80..=0xBF).contains(&x) } { return -1; }
+        }
+        i += n + 1;
     }
-    fn f64(&mut self) -> R<f64> {
-        self.need(8)?;
-        let mut a = [0u8; 8];
-        a.copy_from_slice(&self.b[self.pos..self.pos + 8]);
-        let v = f64::from_le_bytes(a);
-        self.put(4, v);
-        self.pos += 8;
-        Ok(v)
+    b.len() as i64
+}
+
+/// 字を UTF-16 の単位にして trimNul (終わりの NUL を除く)
+fn trim_nul(mut u: Vec<u16>) -> Vec<u16> { while u.last() == Some(&0) { u.pop(); } u }
+/// TextDecoder('utf-8') (壊れた所は U+FFFD、頭の BOM は除く)
+fn utf8_decode(b: &[u8]) -> Vec<u16> {
+    let s = String::from_utf8_lossy(b);
+    let s = s.strip_prefix('\u{FEFF}').unwrap_or(&s);
+    s.encode_utf16().collect()
+}
+/// TextDecoder('utf-16le') (対の無いサロゲートは U+FFFD、頭の BOM は除く)
+fn utf16_decode(b: &[u8]) -> Vec<u16> {
+    let units = b.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]]));
+    let mut out: Vec<u16> = Vec::with_capacity(b.len() / 2);
+    for r in char::decode_utf16(units) {
+        let c = r.unwrap_or('\u{FFFD}');
+        let mut buf = [0u16; 2];
+        out.extend_from_slice(c.encode_utf16(&mut buf));
     }
-    fn skip(&mut self, n: usize) -> R<()> { self.need(n)?; self.pos += n; Ok(()) }   // readBytes (テープには載せない)
-    fn remaining(&self) -> usize { self.b.len().saturating_sub(self.pos) }
-    /// readCString (長さの規則は MFC の AfxReadStringLength。中身は TypeScript が位置から読む)
-    fn cstring(&mut self) -> R<()> {
+    if out.first() == Some(&0xFEFF) { out.remove(0); }
+    out
+}
+
+/// 低い段の読み手 (JwwBinaryReader)
+struct Rd<'a> {
+    b: &'a [u8],
+    pos: i64,
+    utf8: bool,          // ANSI の文字列を UTF-8 で読む (2 回目の読み)
+    ev: Ev,              // CP932 で読む間に集める、UTF-8 らしさの証拠
+    flag: u32,           // 直前に読んだ図形の属性のフラグ (lastFlag)
+}
+impl<'a> Rd<'a> {
+    fn len(&self) -> i64 { self.b.len() as i64 }
+    fn remaining(&self) -> i64 { self.len() - self.pos }
+    fn at(&self, p: i64, n: i64) -> R<usize> { if p < 0 || p + n > self.len() { Err(E::Range) } else { Ok(p as usize) } }
+    fn u8(&mut self) -> R<u32> { let p = self.at(self.pos, 1)?; self.pos += 1; Ok(self.b[p] as u32) }
+    fn peek_u16(&self, p: i64) -> R<u32> { let p = self.at(p, 2)?; Ok(u16::from_le_bytes([self.b[p], self.b[p + 1]]) as u32) }
+    fn peek_u32(&self, p: i64) -> R<u32> { let p = self.at(p, 4)?; Ok(u32::from_le_bytes([self.b[p], self.b[p + 1], self.b[p + 2], self.b[p + 3]])) }
+    fn peek_f64(&self, p: i64) -> R<f64> { let p = self.at(p, 8)?; let mut a = [0u8; 8]; a.copy_from_slice(&self.b[p..p + 8]); Ok(f64::from_le_bytes(a)) }
+    fn u16(&mut self) -> R<u32> { let v = self.peek_u16(self.pos)?; self.pos += 2; Ok(v) }
+    fn i32(&mut self) -> R<i32> { let v = self.peek_u32(self.pos)? as i32; self.pos += 4; Ok(v) }
+    fn f64(&mut self) -> R<f64> { let v = self.peek_f64(self.pos)?; self.pos += 8; Ok(v) }
+    /// readBytes (長さが負か終わりを越えれば FormatError)
+    fn bytes(&mut self, len: i64) -> R<&'a [u8]> {
+        if len < 0 || self.pos + len > self.len() { return Err(E::Fmt(MSG_EOF.into())); }
+        let p = self.pos as usize;
+        self.pos += len;
+        Ok(&self.b[p..p + len as usize])
+    }
+    /// readCount (WORD、0xFFFF なら DWORD)
+    fn count(&mut self) -> R<u32> { let w = self.u16()?; if w == 0xFFFF { Ok(self.i32()? as u32) } else { Ok(w) } }
+    /// readCString。長さは MFC の AfxReadStringLength の規則。system は Jw_cad が自分の表から写す文字列 (書体名など。証拠にしない)
+    fn cstring(&mut self, system: bool) -> R<Vec<u16>> {
         let mut unicode = false;
         let mut len = self.u8()? as u64;
         if len == 0xFF {
@@ -55,215 +133,689 @@ impl<'a> T<'a> {
             }
             if word >= 0 { len = if word == 0xFFFF { self.i32()? as u32 as u64 } else { word as u64 }; }
         }
-        if len == 0 { return Ok(()); }
+        if len == 0 { return Ok(Vec::new()); }
         let byte_len = if unicode { len * 2 } else { len };
-        if byte_len > self.remaining() as u64 { return Err(()); }
-        self.skip(byte_len as usize)
-    }
-    /// readCount (WORD、0xFFFF なら DWORD)
-    fn count(&mut self) -> R<u32> { let w = self.u16()?; if w == 0xFFFF { Ok(self.i32()? as u32) } else { Ok(w) } }
-}
-
-/// クラスの番号の表 (MfcClassTracker)。名前は KINDS の番号、CDataList は 7、ほかは 8
-struct Mfc { count: u32, at: HashMap<u32, u8> }
-const LIST: u8 = 7;
-const OTHER: u8 = 8;
-const EMPTY: u8 = 255;   // 空のオブジェクト
-
-/// readMfcClassTag。クラスの番号 (EMPTY は空のオブジェクト)。覚えていない番号・既出の参照は失敗
-fn class_tag(t: &mut T, mfc: &mut Mfc) -> R<u8> {
-    let tag = t.u16()?;
-    if tag == 0xFFFF {
-        t.u16()?;
-        let n = t.u16()? as usize;
-        t.need(n)?;
-        let name = &t.b[t.pos..t.pos + n];
-        let k = KINDS.iter().position(|x| *x == name).map(|i| i as u8).unwrap_or(if name == b"CDataList" { LIST } else { OTHER });
-        t.pos += n;
-        mfc.at.insert(mfc.count, k);
-        mfc.count += 2;   // registerClass と registerObject
-        return Ok(k);
-    }
-    let big: u32 = if tag == 0x7FFF { t.i32()? as u32 } else { ((tag & 0x8000) << 16) | (tag & 0x7FFF) };
-    if big & 0x8000_0000 != 0 {
-        let pid = big & 0x7FFF_FFFF;
-        if pid == 0 { return Ok(EMPTY); }
-        let k = *mfc.at.get(&pid).ok_or(())?;
-        mfc.count += 1;
-        return Ok(k);
-    }
-    if big == 0 { return Ok(EMPTY); }
-    Err(())
-}
-
-/// readCDataBase。(線種の BYTE, 線色の WORD)
-fn base(t: &mut T, version: i32) -> R<(u32, u32)> {
-    t.i32()?;
-    let style = t.u8()?;
-    let color = t.u16()?;
-    if version >= 351 { t.u16()?; }
-    t.u16()?; t.u16()?; t.u16()?;
-    Ok((style, color))
-}
-fn sen(t: &mut T, v: i32) -> R<()> { base(t, v)?; for _ in 0..4 { t.f64()?; } Ok(()) }
-fn moji(t: &mut T, v: i32) -> R<()> {
-    base(t, v)?;
-    for _ in 0..4 { t.f64()?; }
-    t.i32()?;
-    for _ in 0..4 { t.f64()?; }
-    t.cstring()?;
-    t.cstring()
-}
-fn ten(t: &mut T, v: i32) -> R<()> {
-    let (style, _) = base(t, v)?;
-    t.f64()?; t.f64()?; t.i32()?;
-    if style == 100 { t.i32()?; t.f64()?; t.f64()?; }
-    Ok(())
-}
-/// parseEntityInto
-fn entity(t: &mut T, k: u8, v: i32) -> R<()> {
-    match k {
-        0 => sen(t, v),
-        1 => moji(t, v),
-        2 => { base(t, v)?; for _ in 0..7 { t.f64()?; } t.i32()?; Ok(()) }   // CDataEnko
-        3 => ten(t, v),
-        4 => { base(t, v)?; for _ in 0..5 { t.f64()?; } t.i32()?; Ok(()) }   // CDataBlock
-        5 => { let (_, color) = base(t, v)?; for _ in 0..8 { t.f64()?; } if color == 10 { t.i32()?; } Ok(()) }   // CDataSolid
-        6 => {   // CDataSunpou
-            base(t, v)?;
-            sen(t, v)?;
-            moji(t, v)?;
-            if v >= 420 {
-                t.u16()?;
-                sen(t, v)?; sen(t, v)?;
-                for _ in 0..4 { ten(t, v)?; }
+        if byte_len as i64 > self.remaining() { return Err(E::Fmt(format!("JWW の文字列の長さがファイルの残りを超えています: {}", js_num_str(byte_len as f64)))); }
+        if unicode { let b = self.bytes(byte_len as i64)?; return Ok(trim_nul(utf16_decode(b))); }
+        let b = self.bytes(len as i64)?;
+        if self.utf8 && (!system || utf8_prefix(b) == b.len() as i64) {
+            let n = utf8_prefix(b);
+            return Ok(trim_nul(utf8_decode(if n > 0 { &b[..n as usize] } else { b })));
+        }
+        let text = sjis_decode(b);
+        if !system && b.iter().any(|&x| x >= 0x80) {   // observeText
+            self.ev.non_ascii += 1;
+            let n = utf8_prefix(b);
+            if n >= 0 {
+                self.ev.utf8_valid += 1;
+                for &c in &b[..n as usize] { if (0xC2..=0xF4).contains(&c) { self.ev.seq += 1; } }
             }
-            Ok(())
+            if text.chars().any(|c| matches!(c as u32, 0x80..=0x9F | 0xE000..=0xF8FF | 0xFFFD)) { self.ev.anomalies += 1; }
         }
-        _ => Err(()),
+        Ok(trim_nul(text.encode_utf16().collect()))
     }
 }
 
-/// readBody の図形の一覧・parseBlockDefinitions・readImageList の並び
-fn body(t: &mut T, version: i32, n: u32) {
-    let mut mfc = Mfc { count: 1, at: HashMap::new() };
-    let mut list_done = true;
-    for _ in 0..n {
-        let k = match class_tag(t, &mut mfc) { Ok(k) => k, Err(()) => { list_done = false; break; } };
-        if k == EMPTY { continue; }
-        if entity(t, k, version).is_err() { list_done = false; break; }
+// ---- 見出し (JwwReader.readHeader) ----
+#[derive(Clone, Copy)]
+struct Pat { pattern: u32, unit: i32, printer_pitch: i32 }
+/// patternMm: 線種のビットの形を用紙の mm の線と空きにする (一番長い線を先頭に)
+fn pattern_mm(x: &Pat) -> Vec<f64> {
+    let unit = x.unit;
+    if !((1..=32).contains(&unit)) || !(x.printer_pitch > 0) { return Vec::new(); }
+    let u = unit as u32;
+    let bit = |i: u32| ((x.pattern >> ((i % u) & 31)) & 1) == 1;
+    let mut start: i64 = -1;
+    for i in 0..u { if bit(i) && !bit(i + u - 1) { start = i as i64; break; } }
+    if start < 0 { return Vec::new(); }
+    let mut runs: Vec<u32> = Vec::new();
+    let (mut cur, mut len) = (true, 0u32);
+    for k in 0..u {
+        let v = bit(start as u32 + k);
+        if v == cur { len += 1; } else { runs.push(len); cur = v; len = 1; }
     }
-    let blocks_done = blocks(t, &mut mfc, version).unwrap_or(false);
-    if version >= 700 && list_done && blocks_done { let _ = images(t); }
+    runs.push(len);
+    let mut longest = 0;
+    let mut i = 0;
+    while i < runs.len() { if runs[i] > runs[longest] { longest = i; } i += 2; }
+    let mut rot: Vec<u32> = runs[longest..].to_vec();
+    rot.extend_from_slice(&runs[..longest]);
+    let mm = x.printer_pitch as f64 / 32.0;
+    rot.iter().enumerate().map(|(i, &r)| (if i % 2 == 1 { -(r as f64) } else { r as f64 }) * mm).collect()
 }
-fn blocks(t: &mut T, mfc: &mut Mfc, version: i32) -> R<bool> {
-    if t.remaining() < 2 { return Ok(false); }
-    let b_cnt = t.count()?;
-    if b_cnt > 0 && b_cnt < 0xFFFF && t.remaining() >= 4 && u32::from_le_bytes([t.b[t.pos], t.b[t.pos + 1], t.b[t.pos + 2], t.b[t.pos + 3]]) == 0xFFFF_0000 { t.pos += 2; }
-    for _ in 0..b_cnt {
-        let k = class_tag(t, mfc)?;
-        if k == EMPTY { continue; }
-        if k != LIST { return Ok(false); }
-        base(t, version)?;
-        t.i32()?; t.i32()?; t.i32()?;
-        t.cstring()?;
-        let n = t.count()?;
-        for _ in 0..n {
-            let c = class_tag(t, mfc)?;
-            if c == EMPTY { continue; }
-            if entity(t, c, version).is_err() { return Ok(false); }
-        }
-    }
-    Ok(true)
-}
-fn images(t: &mut T) -> R<()> {
-    if t.remaining() < 4 { return Ok(()); }
-    let n = t.i32()? as u32;
-    if n > IMAGE_ENTRIES { return Err(()); }
-    for _ in 0..n {
-        t.cstring()?;
-        let size = t.i32()? as u32 as usize;
-        t.skip(size)?;
-    }
-    Ok(())
+fn hex(c: u32) -> String { format!("#{:02x}{:02x}{:02x}", c & 255, (c >> 8) & 255, (c >> 16) & 255) }   // colorrefHex
+
+#[derive(Default)]
+struct Hdr {
+    screen: Option<Vec<String>>,   // colors.screen (色の表が読めたとき)
+    ext: Option<Vec<String>>,      // colors.ext
+    width100: bool,
+    width_div: f64,
+    layer_names: Vec<Vec<u16>>,
+    group_names: Vec<Vec<u16>>,
+    end: i64,
+    ev: Ev,
+    pen_mm: Option<Vec<f64>>,
+    pen_ext_mm: Option<Vec<f64>>,
+    line_types: BTreeMap<u32, Vec<f64>>,
+    order: Option<(i32, i32, bool)>,
+    text_bg: Option<(i32, f64)>,
+    views: Option<Vec<(f64, f64, f64, Option<i32>)>>,
+    random: Option<Vec<(u32, i32, i32)>>,
+    point_mm: Option<Vec<f64>>,
+    point_ext_mm: Option<Vec<f64>>,
+    print: Option<(bool, bool, bool, Vec<String>)>,   // カラー印刷・グレー出力・表示のみレイヤを出力しない・プリンタ出力色 (読めない色は "")
+    d25mm: Option<bool>,
 }
 
-/// readHeader の並び (値で並びが変わる所は jww.ts と同じに決める)
-fn header(t: &mut T) -> R<()> {
-    t.pos = 8;
-    let ver = t.i32()?;
-    t.cstring()?;
-    t.i32()?; t.i32()?;
-    t.pos += 16 * 148;   // setPosition (読まずに進める)
-    for _ in 0..20 { t.i32()?; }
-    t.i32()?;
-    for _ in 0..3 { t.f64()?; }
-    t.i32()?; t.i32()?;
-    for _ in 0..5 { t.f64()?; }
-    for _ in 0..(16 * 16 + 16) { t.cstring()?; }
-    t.f64()?; t.f64()?; t.i32()?; t.f64()?;
-    if ver >= 300 { t.f64()?; t.f64()?; }
-    t.i32()?;
-    for _ in 0..2 { t.f64()?; t.f64()?; t.f64()?; }
-    if ver >= 300 { for _ in 0..8 { t.f64()?; t.f64()?; t.f64()?; t.i32()?; } } else { for _ in 0..4 { t.f64()?; t.f64()?; t.f64()?; } }
-    if ver >= 300 { for _ in 0..3 { t.f64()?; } t.i32()?; for _ in 0..3 { t.f64()?; } t.i32()?; }
-    for _ in 0..11 { t.f64()?; }
+fn read_header(b: &[u8], utf8: bool, warns: &mut Vec<(String, String, bool)>) -> Hdr {
+    let mut info = Hdr { end: -1, ..Default::default() };
+    let mut r = Rd { b, pos: 0, utf8, ev: Ev::default(), flag: 0 };
+    if let Err(e) = header_body(&mut r, &mut info) { warn(warns, "JwwReader.readHeader", &e, false); }
+    info
+}
+fn header_body(r: &mut Rd, info: &mut Hdr) -> R<()> {
+    r.pos = 8;
+    let ver = r.i32()?;
+    r.cstring(true)?;
+    r.i32()?; r.i32()?;
+    r.pos += 16 * 148;
+    for _ in 0..20 { r.i32()?; }
+    let max_draw = r.i32()?;
+    let width100 = max_draw < 0;
+    let width_div = if max_draw < 0 { if max_draw >= -100 { -(max_draw as f64) } else { 100.0 } } else { 0.0 };
+    for _ in 0..3 { r.f64()?; }
+    r.i32()?; r.i32()?;
+    for _ in 0..5 { r.f64()?; }
+    let mut names: Vec<Vec<u16>> = Vec::with_capacity(272);
+    for _ in 0..(16 * 16 + 16) { names.push(r.cstring(false)?); }
+    r.f64()?; r.f64()?; r.i32()?; r.f64()?;
+    if ver >= 300 { r.f64()?; r.f64()?; }
+    info.d25mm = Some(r.i32()? != 0);
+    let mut views: Vec<(f64, f64, f64, Option<i32>)> = Vec::new();
+    for _ in 0..2 { let s = r.f64()?; let x = r.f64()?; let y = r.f64()?; views.push((s, x, y, None)); }
+    if ver >= 300 { for _ in 0..8 { let s = r.f64()?; let x = r.f64()?; let y = r.f64()?; let g = r.i32()?; views.push((s, x, y, Some(g))); } }
+    else { for _ in 0..4 { let s = r.f64()?; let x = r.f64()?; let y = r.f64()?; views.push((s, x, y, None)); } }
+    info.views = Some(views);
+    let (mut moji_bg, mut moji_pad) = (0i32, 0f64);
+    if ver >= 300 { r.f64()?; r.f64()?; r.f64()?; r.i32()?; r.f64()?; r.f64()?; moji_pad = r.f64()?; moji_bg = r.i32()?; }
+    for _ in 0..11 { r.f64()?; }
     let ok = |c: i32| (c as u32) <= 0xFF_FFFF;
-    for _ in 0..=9 { let c = t.i32()?; t.i32()?; if !ok(c) { return Ok(()); } }
-    let pattern = |t: &mut T| -> R<i32> { t.i32()?; let unit = t.i32()?; t.i32()?; t.i32()?; Ok(unit) };
-    for _ in 0..=9 { t.i32()?; t.i32()?; t.f64()?; }
-    let mut plausible = true;
-    for _ in 0..8 { let u = pattern(t)?; if !(1..=32).contains(&u) { plausible = false; } }
-    for _ in 0..5 { for _ in 0..5 { t.i32()?; } }
-    for _ in 0..4 { let u = pattern(t)?; if !(1..=32).contains(&u) { plausible = false; } }
-    let _ = plausible;
-    for _ in 0..11 { t.i32()?; }
+    let mut screen: Vec<String> = Vec::new();
+    for _ in 0..=9 {
+        let c = r.i32()?; r.i32()?;
+        if !ok(c) { return Ok(()); }
+        screen.push(hex(c as u32));
+    }
+    info.screen = Some(screen);
+    info.width100 = width100;
+    info.width_div = width_div;
+    info.layer_names = names[..256].to_vec();
+    info.group_names = names[256..].to_vec();
+    info.ev = r.ev;
+    let mut dpi = 0.0f64;
+    let mut flags: Vec<i32> = Vec::new();
+    let pattern = |r: &mut Rd| -> R<Pat> { let p = r.i32()? as u32; let unit = r.i32()?; r.i32()?; let pp = r.i32()?; Ok(Pat { pattern: p, unit, printer_pitch: pp }) };
+    let mut ten_mm: Vec<f64> = Vec::new();
+    let mut pens: Option<Vec<i32>> = Some(Vec::new());
+    {
+        let mut prt: Vec<String> = Vec::new();
+        for _ in 0..=9 { let c = r.i32()?; pens.as_mut().unwrap().push(r.i32()?); ten_mm.push(r.f64()?); prt.push(if ok(c) { hex(c as u32) } else { String::new() }); }
+        let mut std: Vec<Pat> = Vec::new();
+        for _ in 0..8 { std.push(pattern(r)?); }
+        let mut rand: Vec<(u32, i32, i32)> = Vec::new();
+        for _ in 0..5 { let p = r.i32()? as u32; let wide = r.i32()?; let pitch = r.i32()?; r.i32()?; r.i32()?; rand.push((p, wide, pitch)); }
+        let mut dbl: Vec<Pat> = Vec::new();
+        for _ in 0..4 { dbl.push(pattern(r)?); }
+        let plausible = std.iter().chain(dbl.iter()).all(|x| (1..=32).contains(&x.unit));
+        if !plausible { pens = None; }
+        if plausible {
+            for (i, x) in std.iter().enumerate() { info.line_types.insert(2 + i as u32, pattern_mm(x)); }
+            for (i, x) in dbl.iter().enumerate() { info.line_types.insert(16 + i as u32, pattern_mm(x)); }
+            if rand.iter().all(|x| x.1 >= 0 && x.1 <= 50 && x.2 >= 1 && x.2 <= 200) { info.random = Some(rand); }
+        }
+        for _ in 0..11 { flags.push(r.i32()?); }
+        if plausible { info.print = Some((flags[5] == 1, flags[9] == 1, (flags[10] as u32) % 10 == 1, prt)); }
+        if plausible && (flags[2] as u32) < 100 && (moji_bg as u32) < 100 {
+            info.order = Some((flags[2] % 10, flags[2] / 10, (moji_bg / 10) % 10 == 1));
+            let bg = moji_bg % 10;
+            if (bg == 2 || bg == 3) && moji_pad.is_finite() && moji_pad >= 0.0 && moji_pad < 100.0 { info.text_bg = Some((bg, moji_pad)); }
+            if flags[1] != 0 && ten_mm.iter().all(|v| v.is_finite() && *v >= 0.0 && *v <= 100.0) { info.point_mm = Some(ten_mm.clone()); }
+        }
+    }
+    let mut ext: Option<Vec<String>> = None;
     if ver >= 420 {
-        for _ in 0..5 { t.i32()?; }
-        for _ in 0..9 { t.f64()?; }
-        t.i32()?; t.i32()?;
-        for _ in 0..=256 { let c = t.i32()?; t.i32()?; if !ok(c) { return Ok(()); } }
-        for _ in 0..=256 { t.cstring()?; t.i32()?; t.i32()?; t.f64()?; }
-        for _ in 0..33 { pattern(t)?; }
+        dpi = if (10..=19).contains(&flags[10]) { 300.0 } else if (20..=29).contains(&flags[10]) { 600.0 } else { 0.0 };
+        for _ in 0..5 { r.i32()?; }
+        for _ in 0..9 { r.f64()?; }
+        r.i32()?; r.i32()?;
+        let mut e: Vec<String> = Vec::new();
+        let mut good = true;
+        for _ in 0..=256 {
+            let c = r.i32()?; r.i32()?;
+            if !ok(c) { good = false; break; }
+            e.push(hex(c as u32));
+        }
+        ext = if good { Some(e) } else { None };
+        info.ext = ext.clone();
+    }
+    let to_mm = |w: i32| -> f64 {
+        let w = w as f64;
+        if w > 0.0 && w <= PEN_WIDTH_MAX { if width100 { w / width_div } else if dpi != 0.0 { w * 25.4 / dpi } else { 0.0 } } else { 0.0 }
+    };
+    if let Some(p) = &pens { info.pen_mm = Some(p.iter().map(|&w| to_mm(w)).collect()); }
+    if ver >= 420 && ext.is_some() {
+        let mut ext_w: Vec<i32> = Vec::new();
+        let mut ext_ten: Vec<f64> = Vec::new();
+        for _ in 0..=256 { r.cstring(true)?; r.i32()?; ext_w.push(r.i32()?); ext_ten.push(r.f64()?); }
+        if info.point_mm.is_some() && ext_ten.iter().all(|v| v.is_finite() && *v >= 0.0 && *v <= 100.0) { info.point_ext_mm = Some(ext_ten); }
+        let mut sxf_p: Vec<Pat> = Vec::new();
+        for _ in 0..33 { sxf_p.push(pattern(r)?); }
+        let mut sxf: Vec<Vec<f64>> = Vec::new();
         for _ in 0..33 {
-            t.cstring()?;
-            let segs = t.i32()?;
-            let mut bad = segs > 10;
-            for _ in 0..10 { let v = t.f64()?; if !v.is_finite() || v < 0.0 { bad = true; } }
-            if bad { return Err(()); }
+            r.cstring(true)?;
+            let segs = r.i32()?;
+            let mut len: Vec<f64> = Vec::new();
+            for _ in 0..10 { len.push(r.f64()?); }
+            if segs > 10 || len.iter().any(|v| !v.is_finite() || *v < 0.0) { return Err(E::Fmt("JWW: SXF 対応線種の定義が読めません".into())); }
+            let take = if segs >= 0 { segs as usize } else { (10 + segs).max(0) as usize };   // slice(0, segs) (負は後ろから)
+            sxf.push(len[..take].to_vec());
+        }
+        info.pen_ext_mm = Some(ext_w.iter().map(|&w| to_mm(w)).collect());
+        for (n, mm) in sxf.iter().enumerate() {
+            let seg: Vec<f64> = if mm.len() >= 2 { mm.clone() } else if (1..=32).contains(&sxf_p[n].unit) { pattern_mm(&sxf_p[n]).iter().map(|v| v.abs()).collect() } else { Vec::new() };
+            if seg.len() >= 2 && seg.iter().any(|v| *v > 0.0) { info.line_types.insert(30 + n as u32, seg.iter().enumerate().map(|(i, &v)| if i % 2 == 1 { -v } else { v }).collect()); }
+        }
+        if ver >= 700 {
+            let n = (10 * 28 + 32 + 16 + 4 + 48) as i64;
+            if n > r.remaining() { return Err(E::Fmt(MSG_EOF.into())); }
+            r.pos += n;
+            info.end = r.pos;
         }
     }
     Ok(())
 }
 
-static mut KEYS: Vec<u32> = Vec::new();   // 最後に作ったテープ (jww_keys_ptr・jww_vals_ptr・jww_tape_len で読み、jww_tape_free で放す)
-static mut VALS: Vec<f64> = Vec::new();
-
-/// テープを作る (mode 0 = 見出し、1 = 図形・部分図・画像)。返す値は mode 0 なら jww_first_class (同じファイルを 2 度置かないため)、1 なら 0。
-/// 鍵が u32 に収まる 512 MB までのファイルだけ (それより大きければ空のテープ)
-#[no_mangle]
-pub unsafe extern "C" fn jww_tape(p: *const u8, n: usize, mode: u32, start: usize, version: i32, count: u32) -> f64 {
-    let b = bytes(p, n);
-    let cap = if mode == 0 { 4096 } else { n / 6 };
-    let mut t = T { b, pos: start.min(n), keys: Vec::with_capacity(cap), vals: Vec::with_capacity(cap) };
-    if n < (1 << 29) { if mode == 0 { let _ = header(&mut t); } else { body(&mut t, version, count); } }
-    KEYS = t.keys;
-    VALS = t.vals;
-    if mode == 0 { jww_first_class(p, n) } else { 0.0 }
+/// ParseWarn.skip・cut に渡す知らせ (where, 文, 切れているか)
+fn warn(warns: &mut Vec<(String, String, bool)>, where_: &str, e: &E, cut: bool) {
+    let msg = match e { E::Range => MSG_RANGE.to_string(), E::Fmt(m) | E::User(m) => m.clone() };
+    warns.push((where_.into(), msg, cut));
 }
-#[no_mangle]
-pub unsafe extern "C" fn jww_keys_ptr() -> *const u32 { (*std::ptr::addr_of!(KEYS)).as_ptr() }   // テープの鍵の先頭
-#[no_mangle]
-pub unsafe extern "C" fn jww_vals_ptr() -> *const f64 { (*std::ptr::addr_of!(VALS)).as_ptr() }   // テープの値の先頭
-#[no_mangle]
-pub unsafe extern "C" fn jww_tape_len() -> usize { (*std::ptr::addr_of!(KEYS)).len() }   // テープの組の数
-#[no_mangle]
-pub unsafe extern "C" fn jww_tape_free() { KEYS = Vec::new(); VALS = Vec::new(); }   // テープを放す (JS が写し終えたら呼ぶ)
 
-/// findMfcClassTag を 7 つの名前で呼んで一番前 (0 より後ろ) の位置。無ければ -1
-#[no_mangle]
-pub unsafe extern "C" fn jww_first_class(p: *const u8, n: usize) -> f64 {
-    let b = bytes(p, n);
+// ---- 図形 (JwwReader.readBody・parseEntityInto・readCDataBase) ----
+/// 図形の属性 (EntityProperties にするもの)
+#[derive(Clone, PartialEq)]
+struct Prop { layer: u32, color: String, lt: String, lw: f64, screen: Option<String>, pen_attr: u32, pen: u32 }
+
+struct Doc<'a> {
+    r: Rd<'a>,
+    hdr: Option<Hdr>,
+    layer_keys: Vec<Vec<u16>>,       // 見出しのレイヤ名から作ったレイヤの名前 (256 個。JWS は空)
+    keys: Vec<Vec<u16>>,             // 図形が使うレイヤの名前 (番号で引く)
+    key_at: FxMap<Vec<u16>, u32>,
+    lg: Vec<(u32, u32)>,             // layerGroupOf (名前の番号 → グループ、最初に出た順)
+    lg_seen: Vec<bool>,
+    props: Vec<Prop>,
+    prop_at: FxMap<(u32, String, String, u64, Option<String>, u32, u32), u32>,
+    ops: Vec<f64>,
+    warns: Vec<(String, String, bool)>,
+    mfc_count: u32,
+    mfc_at: FxMap<u32, Vec<u8>>,     // クラスの番号 → 名前 (MfcClassTracker)
+}
+fn hex_up(n: u32) -> String { format!("{:X}", n) }
+fn push_str_u16(out: &mut Vec<u16>, s: &str) { out.extend(s.encode_utf16()); }
+
+impl<'a> Doc<'a> {
+    fn key_id(&mut self, k: Vec<u16>) -> u32 {
+        if let Some(&i) = self.key_at.get(&k) { return i; }
+        let i = self.keys.len() as u32;
+        self.key_at.insert(k.clone(), i);
+        self.keys.push(k);
+        i
+    }
+    /// layerKey: 図形のレイヤの名前 (見出しの名前が無ければ 16 進の番号)。layerGroupOf に覚える
+    fn layer_key(&mut self, g: u32, l: u32) -> u32 {
+        let k = if g < 16 && l < 16 && !self.layer_keys.get((g * 16 + l) as usize).map(|x| x.is_empty()).unwrap_or(true) {
+            self.layer_keys[(g * 16 + l) as usize].clone()
+        } else {
+            let mut v = Vec::new();
+            push_str_u16(&mut v, &format!("{}-{}", hex_up(g), hex_up(l)));
+            v
+        };
+        let id = self.key_id(k);
+        if self.lg_seen.len() <= id as usize { self.lg_seen.resize(id as usize + 1, false); }
+        if !self.lg_seen[id as usize] { self.lg_seen[id as usize] = true; self.lg.push((id, g)); }
+        id
+    }
+    fn text(&self, u: &[u16]) -> (f64, f64) { crate::text_push_u16(u) }
+    fn class_name(&self, k: &[u8]) -> String { k.iter().map(|&c| c as char).collect() }   // String.fromCharCode(...bytes)
+    /// readMfcClassTag。Some(名前) か None (空のオブジェクト)
+    fn class_tag(&mut self) -> R<Option<Vec<u8>>> {
+        let tag = self.r.u16()?;
+        if tag == 0xFFFF {
+            self.r.u16()?;
+            let n = self.r.u16()? as i64;
+            let name = self.r.bytes(n)?.to_vec();
+            self.mfc_at.insert(self.mfc_count, name.clone());
+            self.mfc_count += 2;
+            return Ok(if name.is_empty() { None } else { Some(name) });   // 名前の空のクラスは空のオブジェクトと同じに飛ばす (前の TS の !className)
+        }
+        let big: u32 = if tag == 0x7FFF { self.r.i32()? as u32 } else { ((tag & 0x8000) << 16) | (tag & 0x7FFF) };
+        if big & 0x8000_0000 != 0 {
+            let pid = big & 0x7FFF_FFFF;
+            if pid == 0 { return Ok(None); }
+            let name = match self.mfc_at.get(&pid) { Some(n) if !n.is_empty() => n.clone(), _ => return Err(E::Fmt(format!("JWW: 覚えていないクラスの番号 {}", pid))) };
+            self.mfc_count += 1;
+            return Ok(Some(name));
+        }
+        if big == 0 { return Ok(None); }
+        Err(E::Fmt(format!("JWW: 既に読んだオブジェクトへの参照 {} (Jw_cad は書かない)", big)))
+    }
+    /// readCDataBase。属性の表の番号と (線種の BYTE, 線色の番号)
+    fn base(&mut self, version: i32, is_text: bool) -> R<(u32, u32, u32)> {
+        self.r.i32()?;
+        let line_style = self.r.u8()?;
+        let color_num = self.r.u16()?;
+        let width = if version >= 351 { self.r.u16()? } else { 0 };
+        let layer_num = self.r.u16()?;
+        let group_num = self.r.u16()?;
+        self.r.flag = self.r.u16()?;
+        let pen = if color_num >= 100 { color_num - 100 } else { color_num };
+        let mut lw = PEN_MM.get(pen as usize).copied().unwrap_or(0.18);
+        if let Some(h) = &self.hdr {
+            let hp = if color_num >= 100 { h.pen_ext_mm.as_ref().and_then(|v| v.get((color_num - 100) as usize)).copied() } else { h.pen_mm.as_ref().and_then(|v| v.get(color_num as usize)).copied() };
+            if let Some(hp) = hp { if hp > 0.0 { lw = hp; } }
+            if !is_text && width > 0 && h.screen.is_some() && h.width100 { lw = width as f64 / if h.width_div != 0.0 { h.width_div } else { 100.0 }; }
+        }
+        let lt = self.line_type_name(line_style);
+        let mut screen: Option<String> = None;
+        let color: String = if color_num >= 100 {
+            let ext = self.hdr.as_ref().and_then(|h| if h.screen.is_some() { h.ext.as_ref() } else { None });
+            match ext.and_then(|e| e.get(pen as usize)) {
+                Some(c) if !c.is_empty() => c.clone(),
+                _ => if (1..=16).contains(&pen) { SXF_COLORS[pen as usize - 1].to_string() } else { "#000000".to_string() },
+            }
+        } else {
+            let mut c = PRINT_COLORS.get(pen as usize).map(|s| s.to_string()).unwrap_or_else(|| "#000000".into());
+            if let Some((true, _, _, pc)) = self.hdr.as_ref().and_then(|h| h.print.as_ref()) { if (1..=8).contains(&pen) && !pc[pen as usize].is_empty() { c = pc[pen as usize].clone(); } }
+            let sc = self.hdr.as_ref().and_then(|h| h.screen.as_ref());
+            screen = match sc { Some(s) => s.get(pen as usize).cloned(), None => SCREEN_COLORS.get(pen as usize).map(|s| s.to_string()) };
+            c
+        };
+        let layer = self.layer_key(group_num, layer_num);
+        let screen = match screen { Some(s) if s != color => Some(s), _ => None };
+        let lt = if is_text { String::new() } else { lt };
+        let key = (layer, color.clone(), lt.clone(), lw.to_bits(), screen.clone(), line_style, color_num);
+        let id = match self.prop_at.get(&key) {
+            Some(&i) => i,
+            None => {
+                let i = self.props.len() as u32;
+                self.props.push(Prop { layer, color, lt, lw, screen, pen_attr: line_style, pen: color_num });
+                self.prop_at.insert(key, i);
+                i
+            }
+        };
+        Ok((id, line_style, color_num))
+    }
+    /// lineTypeName: 線種の番号から名前 (SXF 対応線種 30〜62 は見出しに形があるものだけ)
+    fn line_type_name(&self, n: u32) -> String {
+        let base = match n { 2 => "JWW_DOT1", 3 => "JWW_DOT2", 4 => "JWW_DOT3", 5 => "JWW_CHAIN1", 6 => "JWW_CHAIN2", 7 => "JWW_CHAIN3", 8 => "JWW_CHAIN4", 9 => "JWW_AUX", 16 => "JWW_W6", 17 => "JWW_W7", 18 => "JWW_W8", 19 => "JWW_W9", _ => "" };
+        if !base.is_empty() { return base.into(); }
+        if (30..=62).contains(&n) { if let Some(h) = &self.hdr { if h.line_types.contains_key(&n) { return format!("JWW_SXF{}", n - 30); } } }
+        String::new()
+    }
+    fn sen(&mut self, v: i32) -> R<[f64; 5]> {
+        let (p, _, _) = self.base(v, false)?;
+        let a = self.r.f64()?; let b = self.r.f64()?; let c = self.r.f64()?; let d = self.r.f64()?;
+        Ok([p as f64, a, b, c, d])
+    }
+    fn moji(&mut self, v: i32, sunpou: bool) -> R<()> {
+        let (p, _, _) = self.base(v, true)?;
+        let flag = self.r.flag;
+        let mut nums = [0f64; 9];
+        for i in 0..4 { nums[i] = self.r.f64()?; }
+        nums[4] = self.r.i32()? as f64;
+        for i in 5..9 { nums[i] = self.r.f64()?; }
+        let font = self.r.cstring(true)?;
+        let text = self.r.cstring(false)?;
+        let (fp, fl) = self.text(&font);
+        let (tp, tl) = self.text(&text);
+        self.ops.extend_from_slice(&[OP_TEXT, p as f64, flag as f64]);
+        self.ops.extend_from_slice(&nums);
+        self.ops.extend_from_slice(&[fp, fl, tp, tl, if sunpou { 1.0 } else { 0.0 }]);
+        Ok(())
+    }
+    /// parseCDataTen。描く点なら並びに足す (仮点は足さない)。印つきでない点を足さないなら only_marker
+    fn ten(&mut self, v: i32, only_marker: bool) -> R<()> {
+        let (p, style, pen) = self.base(v, false)?;
+        let x = self.r.f64()?; let y = self.r.f64()?;
+        let kariten = self.r.i32()?;
+        let mut pmm = 0.0;
+        if let Some(h) = &self.hdr { if let Some(pm) = &h.point_mm {
+            let mm = if pen >= 100 { h.point_ext_mm.as_ref().and_then(|v| v.get((pen - 100) as usize)).copied() } else { pm.get(pen as usize).copied() };
+            if let Some(mm) = mm { if mm > 0.0 { pmm = mm; } }
+        } }
+        if style == 100 {
+            let code = self.r.i32()?;
+            let rad = self.r.f64()?;
+            let scale = self.r.f64()?;
+            if kariten != 0 { return Ok(()); }
+            self.ops.extend_from_slice(&[OP_TEN, p as f64, x, y, 1.0, code as f64, rad, scale, pmm]);
+            return Ok(());
+        }
+        if kariten == 0 && !only_marker { self.ops.extend_from_slice(&[OP_TEN, p as f64, x, y, 0.0, 0.0, 0.0, 0.0, pmm]); }
+        Ok(())
+    }
+    /// parseEntityInto
+    fn entity(&mut self, name: &[u8], v: i32) -> R<()> {
+        match name {
+            b"CDataSunpou" => {
+                self.base(v, false)?;
+                let l = self.sen(v)?;
+                self.ops.push(OP_LINE); self.ops.extend_from_slice(&l);
+                self.moji(v, true)?;
+                if v >= 420 {
+                    self.r.u16()?;
+                    for _ in 0..2 {
+                        let l = self.sen(v)?;
+                        if l[1] != l[3] || l[2] != l[4] { self.ops.push(OP_LINE); self.ops.extend_from_slice(&l); }
+                    }
+                    for i in 0..4 { if i < 2 { self.ten(v, true)?; } else { let n = self.ops.len(); self.ten(v, true)?; self.ops.truncate(n); } }
+                }
+                Ok(())
+            }
+            b"CDataSen" => { let l = self.sen(v)?; self.ops.push(OP_LINE); self.ops.extend_from_slice(&l); Ok(()) }
+            b"CDataMoji" => self.moji(v, false),
+            b"CDataEnko" => {
+                let (p, _, _) = self.base(v, false)?;
+                let mut a = [0f64; 7];
+                for x in a.iter_mut() { *x = self.r.f64()?; }
+                let full = self.r.i32()?;
+                self.ops.extend_from_slice(&[OP_ENKO, p as f64]);
+                self.ops.extend_from_slice(&a);
+                self.ops.push(if full != 0 { 1.0 } else { 0.0 });
+                Ok(())
+            }
+            b"CDataBlock" => {
+                let (p, _, _) = self.base(v, false)?;
+                let mut a = [0f64; 5];
+                for x in a.iter_mut() { *x = self.r.f64()?; }
+                let idx = self.r.i32()?;
+                self.ops.extend_from_slice(&[OP_INSERT, p as f64]);
+                self.ops.extend_from_slice(&a);
+                self.ops.push(idx as f64);
+                Ok(())
+            }
+            b"CDataTen" => self.ten(v, false),
+            b"CDataSolid" => {
+                let (p, _, pen) = self.base(v, false)?;
+                let mut a = [0f64; 8];
+                for x in a.iter_mut() { *x = self.r.f64()?; }
+                let mut sc = -1.0;
+                if pen == 10 { let c = self.r.i32()? as u32; if c <= 0xFF_FFFF { sc = c as f64; } }
+                self.ops.extend_from_slice(&[OP_SOLID, p as f64]);
+                self.ops.extend_from_slice(&a);
+                self.ops.push(sc);
+                Ok(())
+            }
+            _ => Err(E::Fmt(format!("JWW の知らない図形の種類です: {}", self.class_name(name)))),
+        }
+    }
+    /// jwwSkip: ファイルの終わりを越えて読もうとした (切れた JWW) ときは「途中で切れている」
+    fn skip(&mut self, where_: &str, e: &E) {
+        let cut = matches!(e, E::Range) && self.r.pos + 8 >= self.r.len();
+        if cut { self.warns.push((where_.into(), MSG_CUT.into(), true)); } else { warn(&mut self.warns, where_, e, false); }
+    }
+    /// readBody の読み (図形の一覧・部分図・画像)。画像は (名前, 位置, 長さ)
+    fn body(&mut self, version: i32, count: u32, with_images: bool) -> Vec<(Vec<u16>, usize, usize)> {
+        let mut list_done = true;
+        for _ in 0..count {
+            let name = match self.class_tag() { Ok(n) => n, Err(e) => { self.skip("JwwReader.readMfcClassTag", &e); list_done = false; break; } };
+            let name = match name { Some(n) => n, None => continue };
+            if let Err(e) = self.entity(&name, version) { self.skip("JwwReader.parseEntityInto", &e); list_done = false; break; }
+        }
+        self.ops.push(OP_MAIN_END);
+        let blocks_done = self.blocks(version);
+        let mut images = Vec::new();
+        if version >= 700 && list_done && blocks_done && with_images {
+            if let Err(e) = self.images(&mut images) { warn(&mut self.warns, "JwwReader.readImageList", &e, false); }
+        }
+        images
+    }
+    fn blocks(&mut self, version: i32) -> bool {
+        if self.r.remaining() < 2 { return false; }
+        match self.blocks_body(version) { Ok(d) => d, Err(e) => { self.skip("JwwReader.parseBlockDefinitions", &e); false } }
+    }
+    fn blocks_body(&mut self, version: i32) -> R<bool> {
+        let b_cnt = self.r.count()?;
+        if b_cnt > 0 && b_cnt < 0xFFFF && self.r.remaining() >= 4 && self.r.peek_u32(self.r.pos)? == 0xFFFF_0000 { self.r.pos += 2; }
+        for _ in 0..b_cnt {
+            let cls = match self.class_tag()? { Some(c) => c, None => continue };
+            if cls != b"CDataList" { return Ok(false); }
+            self.base(version, false)?;
+            let b_num = self.r.i32()?;
+            self.r.i32()?; self.r.i32()?;
+            let name = self.r.cstring(false)?;
+            let n_cnt = self.r.count()?;
+            let (np, nl) = self.text(&name);
+            let mark = self.ops.len();
+            self.ops.extend_from_slice(&[OP_BLOCK, np, nl, b_num as f64]);
+            let mut done = true;
+            for _ in 0..n_cnt {
+                let c = match self.class_tag() { Ok(c) => c, Err(e) => { self.ops.truncate(mark); return Err(e); } };
+                let c = match c { Some(c) => c, None => continue };
+                if let Err(e) = self.entity(&c, version) { self.skip("JwwReader.blockEntity", &e); done = false; break; }
+            }
+            self.ops.push(OP_BLOCK_END);
+            if !done { return Ok(false); }
+        }
+        Ok(true)
+    }
+    fn images(&mut self, out: &mut Vec<(Vec<u16>, usize, usize)>) -> R<()> {
+        if self.r.remaining() < 4 { return Ok(()); }
+        let n = self.r.i32()? as u32;
+        if n > IMAGE_ENTRIES { return Err(E::Fmt(format!("JWW: 同梱画像の個数がありえません: {}", n))); }
+        for _ in 0..n {
+            let name = self.r.cstring(false)?;
+            let size = self.r.i32()? as u32 as i64;
+            let at = self.r.pos as usize;
+            self.r.bytes(size)?;
+            out.push((name, at, size as usize));
+        }
+        Ok(())
+    }
+}
+
+/// layerKeys: 見出しのレイヤ名・グループ名からレイヤの名前 (「0-1 外形線 (平面)」)
+fn layer_keys(layer_names: &[Vec<u16>], group_names: &[Vec<u16>]) -> Vec<Vec<u16>> {
+    let mut out: Vec<Vec<u16>> = Vec::with_capacity(256);
+    let mut seen: FxMap<Vec<u16>, ()> = FxMap::default();
+    let trim = |u: Option<&Vec<u16>>| -> String { u.map(|x| js_trim(&String::from_utf16_lossy(x)).to_string()).unwrap_or_default() };
+    for g in 0..16u32 {
+        for l in 0..16u32 {
+            let ln = trim(layer_names.get((g * 16 + l) as usize));
+            let gn = trim(group_names.get(g as usize));
+            let mut k = format!("{}-{}", hex_up(g), hex_up(l));
+            if !ln.is_empty() { k.push(' '); k.push_str(&ln); }
+            if !gn.is_empty() { let _ = write!(k, " ({})", gn); }
+            let mut u: Vec<u16> = k.encode_utf16().collect();
+            if seen.contains_key(&u) { push_str_u16(&mut u, &format!(" #{}", g * 16 + l)); }
+            seen.insert(u.clone(), ());
+            out.push(u);
+        }
+    }
+    out
+}
+
+/// 1 回の読み (parseAs・parseJwsAs) の結果
+struct Pass<'a> { d: Doc<'a>, ev: Ev, meta: Json, err: Option<(&'static str, String)> }
+
+fn new_doc(b: &[u8], utf8: bool) -> Doc<'_> {
+    Doc { r: Rd { b, pos: 0, utf8, ev: Ev::default(), flag: 0 }, hdr: None, layer_keys: Vec::new(), keys: Vec::new(), key_at: FxMap::default(), lg: Vec::new(), lg_seen: Vec::new(), props: Vec::new(), prop_at: FxMap::default(), ops: Vec::new(), warns: Vec::new(), mfc_count: 1, mfc_at: FxMap::default() }
+}
+fn err_of(e: E) -> (&'static str, String) {
+    match e { E::Range => ("RangeError", "Offset is outside the bounds of the DataView".into()), E::Fmt(m) => ("FormatError", m), E::User(m) => ("UserError", m) }
+}
+fn json_strs(j: &mut Json, v: &[Vec<u16>]) { j.raw("["); for s in v { j.sep(); j.str(&String::from_utf16_lossy(s)); } j.raw("]"); }
+fn json_keys(j: &mut Json, d: &Doc, ids: &[u32]) { j.raw("["); for &i in ids { j.sep(); j.str(&String::from_utf16_lossy(&d.keys[i as usize])); } j.raw("]"); }
+
+/// parseJwsAs
+fn pass_jws(b: &[u8], utf8: bool) -> Pass<'_> {
+    let mut d = new_doc(b, utf8);
+    let mut meta = Json::new();
+    let mut head = vec![0.0; 1];   // 保存時の表示は無し
+    let r: R<()> = (|| {
+        if b.len() < 452 { return Err(E::Fmt("JWS: 見出し (452 バイト) の途中で終わっています".into())); }
+        d.r.pos = 200;
+        let hv = d.r.i32()?;
+        if ![351, 420, 600, 700].contains(&hv) { return Err(E::User(format!("この版の JWS (図形登録のファイル) は読めません: {}", hv))); }
+        let ox = d.r.f64()?; let oy = d.r.f64()?;
+        let mut scales = [0f64; 16];
+        for s in scales.iter_mut() { *s = d.r.f64()?; }
+        let mut version = hv;
+        let mut at: i64 = 452;
+        if d.r.peek_u16(at)? == 0xFFFF { at += 4; }
+        at += 2;
+        if at + 6 <= d.r.len() && d.r.peek_u16(at)? == 0xFFFF {
+            let sch = d.r.peek_u16(at + 2)? as i32;
+            if [351, 420, 600, 700].contains(&sch) { version = sch; }
+        }
+        d.r.pos = 452;
+        let count = d.r.count()?;
+        head.push(ox); head.push(oy);
+        head.extend_from_slice(&scales);
+        meta.k("jws").num(hv as f64).k("version").num(version as f64);
+        let images = d.body(version, count, false);
+        let _ = images;
+        Ok(())
+    })();
+    let err = r.err().map(err_of);
+    let mut ops = head;
+    ops.append(&mut d.ops);
+    d.ops = ops;
+    let ev = d.r.ev;
+    Pass { d, ev, meta, err }
+}
+
+/// parseAs
+fn pass_jww(b: &[u8], utf8: bool) -> Pass<'_> {
+    let mut d = new_doc(b, utf8);
+    let mut meta = Json::new();
+    let mut head: Vec<f64> = vec![0.0];
+    let r: R<()> = (|| {
+        let hdr = read_header(b, utf8, &mut d.warns);
+        d.r.ev.add(&hdr.ev);
+        d.layer_keys = layer_keys(&hdr.layer_names, &hdr.group_names);
+        // 見出しから決めたもの (描く側・属性の欄が使う)
+        meta.k("hdr").raw("{");
+        meta.k("groupNames"); json_strs(&mut meta, &hdr.group_names);
+        meta.k("screen");
+        match &hdr.screen { Some(s) => { meta.raw("["); for c in s { meta.sep().str(c); } meta.raw("]"); } None => { meta.raw("null"); } }
+        if let Some((color, gray, nod, pc)) = &hdr.print {
+            meta.k("print").raw("{").k("color").raw(if *color { "true" } else { "false" }).k("gray").raw(if *gray { "true" } else { "false" }).k("noDispOnly").raw(if *nod { "true" } else { "false" }).k("printColors").raw("[");
+            for c in pc { meta.sep().str(c); }
+            meta.raw("]}");
+        }
+        if let Some((f, s, t)) = hdr.order { meta.k("order").raw("{").k("first").num(f as f64).k("solidOrder").num(s as f64).k("textLast").raw(if t { "true" } else { "false" }).raw("}"); }
+        if let Some((m, p)) = hdr.text_bg { meta.k("textBg").raw("{").k("mode").num(m as f64).k("pad").num(p).raw("}"); }
+        if let Some(rl) = &hdr.random { meta.k("randomLines").raw("["); for (p, w, pi) in rl { meta.sep().raw("{").k("pattern").num(*p as f64).k("wide").num(*w as f64).k("pitch").num(*pi as f64).raw("}"); } meta.raw("]"); }
+        if let Some(x) = hdr.d25mm { meta.k("d25mm").raw(if x { "true" } else { "false" }); }
+        meta.k("lineTypes").raw("{");
+        for (n, v) in &hdr.line_types { meta.key(&n.to_string()).raw("["); for x in v { meta.sep().num(*x); } meta.raw("]"); }
+        meta.raw("}");
+        meta.raw("}");
+        if let Some(v) = &hdr.views {
+            head[0] = v.len() as f64;
+            for (s, x, y, g) in v { head.extend_from_slice(&[*s, *x, *y, g.map(|g| g as f64).unwrap_or(f64::NAN)]); }
+        } else { head[0] = -1.0; }
+        let hdr_end = hdr.end;
+        d.hdr = Some(hdr);
+        let magic = d.r.bytes(8)?;
+        if magic != b"JwwData." { return Err(E::Fmt("JWW ファイルではありません (頭が JwwData. ではない)".into())); }
+        let version = d.r.i32()?;
+        if version < 200 { return Err(E::User("JWW の版が古すぎて読めません (版 2.00 より前)".into())); }
+        let memo = d.r.cstring(false)?;
+        let paper = d.r.i32()?;
+        let write_group = d.r.i32()?;
+        meta.k("version").num(version as f64).k("paper").num(paper as f64).k("memo").str(&String::from_utf16_lossy(&memo));
+        let base = d.r.pos;
+        let mut scales = [1.0f64; 16];
+        let mut hidden: Vec<u32> = Vec::new();
+        let mut disp_only: Vec<u32> = Vec::new();
+        for g in 0..16u32 {
+            let gp = base + g as i64 * 148;
+            if let Ok(s) = d.r.peek_f64(gp + 8) { scales[g as usize] = if s > 0.0 && s < 1_000_000.0 && !s.is_nan() { s } else { 1.0 }; }
+            let st: R<()> = (|| {
+                let g_state = d.r.peek_u32(gp)?;
+                let write_lay = d.r.peek_u32(gp + 4)?;
+                for l in 0..16u32 {
+                    let l_state = d.r.peek_u32(gp + 20 + l as i64 * 8)?;
+                    let is_write = g as i32 == write_group && l == write_lay;
+                    if (g_state == 0 && g as i32 != write_group) || (l_state == 0 && !is_write) { let k = d.layer_key(g, l); if !hidden.contains(&k) { hidden.push(k); } }
+                    else if !is_write && ((g_state == 1 && g as i32 != write_group) || l_state == 1) { let k = d.layer_key(g, l); disp_only.push(k); }
+                }
+                Ok(())
+            })();
+            if let Err(e) = st { warn(&mut d.warns, "JwwReader.layerState", &e, false); }
+        }
+        meta.k("scales").raw("["); for s in &scales { meta.sep().num(*s); } meta.raw("]");
+        meta.k("hidden"); json_keys(&mut meta, &d, &hidden);
+        meta.k("dispOnly"); json_keys(&mut meta, &d, &disp_only);
+        d.r.pos = base + 16 * 148;
+        let entity_start = jww_first_class_of(b);
+        let mut entity_count: i64 = -1;
+        let len = d.r.len();
+        if hdr_end > 0 && hdr_end + 2 <= len && (entity_start < 0 || entity_start >= hdr_end + 2) {
+            d.r.pos = hdr_end;
+            let n = d.r.count()?;
+            let class_next = |r: &Rd| r.remaining() >= 2 && r.peek_u16(r.pos).map(|w| w == 0xFFFF).unwrap_or(false);
+            if n > 0 && class_next(&d.r) { entity_count = n as i64; }
+            else if n == 0 && d.r.remaining() >= 2 {
+                let at = d.r.pos;
+                let m = d.r.count()?;
+                if m == 0 || class_next(&d.r) { entity_count = 0; }
+                d.r.pos = at;
+            }
+        }
+        if entity_count < 0 {
+            if entity_start < 0 { return Err(E::Fmt("JWW の図形の記録の始まりが見つかりません".into())); }
+            entity_count = read_mfc_count(&mut d.r, entity_start)? as i64;
+        }
+        let images = d.body(version, entity_count as u32, true);
+        meta.k("images").raw("[");
+        for (name, at, n) in &images { let (p, l) = d.text(name); meta.sep().raw("[").num(p).raw(",").num(l).raw(",").num(*at as f64).raw(",").num(*n as f64).raw("]"); }
+        meta.raw("]");
+        Ok(())
+    })();
+    let err = r.err().map(err_of);
+    let mut ops = head;
+    ops.append(&mut d.ops);
+    d.ops = ops;
+    let ev = d.r.ev;
+    Pass { d, ev, meta, err }
+}
+
+/// readMfcCount: クラスの印の前の件数 (WORD か、FF FF に続く DWORD)
+fn read_mfc_count(r: &mut Rd, tag_pos: i64) -> R<u32> {
+    if tag_pos >= 6 {
+        r.pos = tag_pos;
+        let rest = r.remaining() as f64;
+        r.pos = tag_pos - 6;
+        let escape = r.u16()?;
+        let wide = r.i32()? as u32;
+        if escape == 0xFFFF && wide >= 0xFFFF && wide as f64 <= rest / 16.0 { return Ok(wide); }
+        if escape == 0xFFFF && wide > 0 && wide < 0xFFFF && wide as f64 <= rest / 16.0 && (wide >> 16) == 0 {
+            r.pos = tag_pos - 2;
+            if r.u16()? == 0 { return Ok(wide); }
+        }
+    }
+    r.pos = tag_pos - 2;
+    r.u16()
+}
+
+/// 図形のクラスの印 (FF FF・スキーマ・名前) の一番前 (0 より後ろ) の位置 (findMfcClassTag を 7 つの名前で)。無ければ -1
+fn jww_first_class_of(b: &[u8]) -> i64 {
+    let n = b.len();
     let mut best: i64 = -1;
     for name in KINDS.iter() {
         let limit = n as i64 - 6 - name.len() as i64;
@@ -276,5 +828,40 @@ pub unsafe extern "C" fn jww_first_class(p: *const u8, n: usize) -> f64 {
         }
         if found > 0 && (best == -1 || found < best) { best = found; }
     }
-    best as f64
+    best
+}
+
+/// JWW・JWS を読む (JwwReader.parse)。まず CP932 で読み、文字列がどれも UTF-8 らしければ UTF-8 で読み直す。
+/// 結果は RESULT (JSON)・OUT_F64 (図形の並び)・OUT_TEXT (文字列)
+#[no_mangle]
+pub unsafe extern "C" fn jww_read(p: *const u8, n: usize) {
+    let b = bytes(p, n);
+    let is_jws = b.len() >= 8 && &b[..8] == b"JwsData.";
+    let run = |utf8: bool| { crate::text_clear(); if is_jws { pass_jws(b, utf8) } else { pass_jww(b, utf8) } };
+    let mut pass = run(false);
+    let mut utf8 = false;
+    if pass.err.is_none() && prefers_utf8(&pass.ev) {
+        let again = run(true);
+        if again.err.is_none() { pass = again; utf8 = true; }
+    }
+    let d = &pass.d;
+    let mut j = Json::new();
+    j.raw("{");
+    if let Some((c, m)) = &pass.err { j.k("err").raw("[").str(c).raw(",").str(m).raw("]"); }
+    j.k("utf8").raw(if utf8 { "true" } else { "false" });
+    j.k("warns").raw("[");
+    for (w, m, c) in &d.warns { j.sep().raw("[").str(w).raw(",").str(m).raw(",").raw(if *c { "true" } else { "false" }).raw("]"); }
+    j.raw("]");
+    j.raw(&pass.meta.s);   // meta は「,"名前":値」の並び
+    j.k("keys"); json_strs(&mut j, &d.keys);
+    j.k("lg").raw("["); for (k, g) in &d.lg { j.sep().raw("[").num(*k as f64).raw(",").num(*g as f64).raw("]"); } j.raw("]");
+    j.k("props").raw("[");
+    for p in &d.props {
+        j.sep().raw("[").num(p.layer as f64).raw(",").str(&p.color).raw(",").str(&p.lt).raw(",").num(p.lw).raw(",");
+        match &p.screen { Some(s) => { j.str(s); } None => { j.raw("null"); } }
+        j.raw(",").num(p.pen_attr as f64).raw(",").num(p.pen as f64).raw("]");
+    }
+    j.raw("]}");
+    crate::set_result(j.s.into_bytes());
+    crate::OUT_F64 = std::mem::take(&mut pass.d.ops);
 }

@@ -1,17 +1,18 @@
-// 【追加 0.6961】JWW・JWS の読み取りのうちバイトをなめる所を rust/kernels (jww.rs) に移したもの (読んだ値のテープ・クラスの印を探す) が、
-// 0.6960 までの TypeScript (tests/unit/ref/jww-ts.ts に凍結) と同じ図面を返すかを比べる。図形・部分図・レイヤ・用紙・_jww・知らせを全部比べる。
+// 【追加 0.9941】JWW・JWS のバイトの読みを全部 rust/kernels (jww.rs の jww_read) に移したもの が、
+// 0.9851 までの TypeScript (tests/unit/ref/jww-9851-ts.ts に凍結。部品のテープを使わない前の読み) と同じ図面を返すかを比べる。
+// 0.6961 の試験 (wasm-kernels-6961) の作りを使い回した。図形・部分図・レイヤ・用紙・_jww・知らせを全部比べる。
 // 回数は KERNELS_FUZZ (既定 1500)、種は KERNELS_SEED。KERNELS_JWW=フォルダー (; 区切り) で実物の .jww・.jws も比べる (見本はリポジトリに入れない)。
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { JwwReader, jwwKernelTuning } from '../../src/cad-engine/jww';
+import { JwwReader } from '../../src/cad-engine/jww';
 import { ParseWarn } from '../../src/cad-engine/model';
-import * as Ref from './ref/jww-ts';
+import * as Ref from './ref/jww-9851-ts';
 import { ascii, base, count, cs, d, dw, fullHeader, header, line, newClass, text, w } from './jww-make';
 
 const N = Number(process.env.KERNELS_FUZZ || 1500);
-let seed = Number(process.env.KERNELS_SEED || 6961) >>> 0;
+let seed = Number(process.env.KERNELS_SEED || 9941) >>> 0;
 const rnd = (n: number) => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return n <= 0 ? 0 : Math.floor((seed / 4294967296) * n); };
 const pick = <T>(a: T[]): T => a[rnd(a.length)];
 const sha = (s: string | Uint8Array) => crypto.createHash('sha256').update(s).digest('hex');
@@ -40,26 +41,27 @@ function fingerprint(doc: object): string {
   h.update(JSON.stringify(rest, rep));
   return h.digest('hex');
 }
+let utf8Docs = 0;
 async function run(f: () => Promise<object>): Promise<string> {
   ParseWarn.reset();
   let out: string;
-  try { out = 'ok ' + fingerprint(await f()); } catch (e) { out = 'err ' + (e as Error).constructor.name + ': ' + (e as Error).message; }
+  try { const doc = await f(); if ((doc as { header(): { variables: Record<string, string> } }).header().variables.$JWWTEXTENC === 'UTF-8') utf8Docs++; out = 'ok ' + fingerprint(doc); } catch (e) { out = 'err ' + (e as Error).constructor.name + ': ' + (e as Error).message; }
   return out + ' | ' + JSON.stringify({ samples: ParseWarn.samples.map(String), count: ParseWarn.count, kinds: ParseWarn.kinds, truncated: ParseWarn.truncated });
 }
-let kernelRuns = 0;
 async function same(u8: Uint8Array, tag: string, name = 'x.jww') {
-  const missed = jwwKernelTuning.missed;
   const a = await run(() => JwwReader.parse(u8.slice().buffer, name));
-  if (jwwKernelTuning.last === 'kernel') kernelRuns++;
   const b = await run(() => Ref.JwwReader.parse(u8.slice().buffer, name));
   expect(a, tag).toBe(b);
-  return { out: a, missed: jwwKernelTuning.missed - missed };
+  return { out: a };
 }
 
 // ---- 見本の作り (jww-make の道具で、図形・部分図・画像を混ぜる) ----
 const VERSIONS = [230, 300, 351, 420, 600, 700];
 const num = () => [0, 1, -1, 12.5, 300, -841.5, 1e6, 1e-9, NaN, Infinity, 1e300, 2 * Math.PI][rnd(12)] * (rnd(3) ? Math.random() : 1);
-const sjText = () => pick([ascii('ABC'), [0x83, 0x65, 0x83, 0x58, 0x83, 0x67], ascii('^@BMa.bmp,10,20'), ascii('1,000'), [], ascii('x'.repeat(260)), [0x81, 0x45, 0x81, 0x45], [0xe3, 0x81, 0x82]]);
+// 【追加 0.9941】UTF-8 の図面 (文字列がどれも UTF-8 なら読み直す) と、Unicode の印 (FF FF FE) の文字列も混ぜる
+let utf8Mode = false;
+const u8s = (t: string) => Array.from(new TextEncoder().encode(t));
+const sjText = () => utf8Mode ? pick([ascii('ABC'), u8s('日本語の文字'), u8s('あ'), u8s('①ｱ'), [0xe3, 0x81], u8s('\uFEFFx'), []]) : pick([ascii('ABC'), [0x83, 0x65, 0x83, 0x58, 0x83, 0x67], ascii('^@BMa.bmp,10,20'), ascii('1,000'), [], ascii('x'.repeat(260)), [0x81, 0x45, 0x81, 0x45], [0xe3, 0x81, 0x82]]);
 function cbase(v: number, style = pick([1, 2, 5, 100, 101, 105, 0]), color = pick([1, 2, 10, 100, 110, 9])) {
   const b = base({ style, color, layer: rnd(16), group: rnd(16), width: rnd(3) ? 0 : rnd(200) });
   if (v < 351) b.splice(8, 2);   // 線色幅の WORD は Ver3.51 から
@@ -67,7 +69,11 @@ function cbase(v: number, style = pick([1, 2, 5, 100, 101, 105, 0]), color = pic
   return b;
 }
 const sen = (v: number) => [...cbase(v), ...d(num()), ...d(num()), ...d(num()), ...d(num())];
-const moji = (v: number) => text(sjText(), { base: cbase(v), x: num(), y: pick([num(), -1000]), ex: num(), ey: num(), kind: pick([1, 10001, 20002, 30003]), sx: pick([2.5, -3, 0, num()]), sy: pick([2.5, -3, 0, num()]), rot: num(), font: pick(['MS Gothic', '@MS Mincho', '']) });
+/** Unicode の印つきの文字列 (FF FE FF のあとに長さと UTF-16) */
+const uniStr = () => { const t = pick(['漢字', '\uFEFF頭', '\uD800x', 'a\u0000\u0000', '']); const u: number[] = []; for (let i = 0; i < t.length; i++) u.push(...w(t.charCodeAt(i))); return [0xff, ...w(0xfffe), t.length, ...u]; };
+const mojiU = (v: number) => { const b = text(ascii('Z'), { base: cbase(v), x: num(), y: num(), ex: num(), ey: num(), font: pick(['MS Gothic', '@MS Mincho']) }); b.splice(b.length - 2, 2, ...uniStr()); return b; };
+const moji0 = (v: number) => (rnd(6) === 0 ? mojiU(v) : text(sjText(), { base: cbase(v), x: num(), y: pick([num(), -1000]), ex: num(), ey: num(), kind: pick([1, 10001, 20002, 30003]), sx: pick([2.5, -3, 0, num()]), sy: pick([2.5, -3, 0, num()]), rot: num(), font: pick(['MS Gothic', '@MS Mincho', '']) }));
+const moji = moji0;
 function ten(v: number) {
   const style = pick([1, 100, 100, 2]);
   const b = [...cbase(v, style), ...d(num()), ...d(num()), ...dw(rnd(3) ? 0 : 1)];
@@ -113,6 +119,7 @@ function objects(v: number, n: number, mfc: { count: number; at: Map<string, num
   return b;
 }
 function makeJww(): Uint8Array {
+  utf8Mode = rnd(4) === 0;
   const v = pick(VERSIONS);
   const full = rnd(3) > 0;
   const b: number[] = full ? fullHeader({ version: v, maxDraw: pick([0, -1, 100]), pens: [0, 13, 18, 25, 35, 50, 70, 100, 40, 13], dpiFlag: pick([0, 13, 25]), flags: { 5: rnd(2), 1: rnd(2) }, lineTypes: rnd(2) ? { 2: [0x0f0f0f0f, 8, 1, 32] } : undefined }) : header(v);
@@ -155,37 +162,36 @@ function makeJws(): Uint8Array {
   return Uint8Array.from(b);
 }
 
-describe('wasm-kernels-6961 JWW', () => {
-  test('乱数の図面で 0.6960 と同じ', async () => {
-    kernelRuns = 0;
-    let missed = 0;
+describe('wasm-kernels-9941 JWW', () => {
+  test('乱数の図面で 0.9851 と同じ', async () => {
+    let ok = 0;
     for (let i = 0; i < N; i++) {
       const jws = rnd(8) === 0;
       const u8 = jws ? makeJws() : makeJww();
-      missed += (await same(u8, 'fuzz ' + i, jws ? 'x.jws' : 'x.jww')).missed;
+      if ((await same(u8, 'fuzz ' + i, jws ? 'x.jws' : 'x.jww')).out.startsWith('ok')) ok++;
     }
-    expect(kernelRuns).toBeGreaterThan(N * 0.5);
-    process.stderr.write(`jww fuzz: ${N} 個、部品 ${kernelRuns}、食い違い ${missed}\n`);
+    expect(ok).toBeGreaterThan(N * 0.3);
+    expect(utf8Docs).toBeGreaterThan(0);
+    process.stderr.write(`jww fuzz: ${N} 個、読めた ${ok}、UTF-8 で読み直した ${utf8Docs / 2}\n`);
   }, 600000);
-  test('壊れていない図面はテープを終わりまで使う', async () => {
+  test('壊れていない小さな図面', async () => {
     const v = 700;
     const b = [...fullHeader({ version: v }), ...count(3), ...newClass('CDataSen', v), ...line(0, 0, 10, 10), ...newClass('CDataMoji', v), ...text(ascii('ABC')), ...w(0x8001), ...line(1, 1, 2, 2), ...count(0), ...dw(0)];
     const r = await same(Uint8Array.from(b), 'small');
     expect(r.out.startsWith('ok')).toBe(true);
-    expect(r.missed).toBe(0);
   });
   const dirs = (process.env.KERNELS_JWW || '').split(';').filter(Boolean);
   test.skipIf(!dirs.length)('実物の JWW・JWS (KERNELS_JWW)', async () => {
-    let n = 0, missed = 0;
+    let n = 0;
     for (const dir of dirs) {
       for (const f of fs.readdirSync(dir, { recursive: true }) as string[]) {
         if (!/\.jw[ws]$/i.test(f)) continue;
         const u8 = new Uint8Array(fs.readFileSync(path.join(dir, f)));
-        missed += (await same(u8, 'file ' + n, 'x' + path.extname(f))).missed;
+        await same(u8, 'file ' + n + ' ' + f, 'x' + path.extname(f));
         n++;
       }
     }
-    process.stderr.write(`jww 実物: ${n} 個、食い違い ${missed}\n`);
+    process.stderr.write(`jww 実物: ${n} 個\n`);
     expect(n).toBeGreaterThan(0);
   }, 600000);
 });

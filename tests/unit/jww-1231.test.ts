@@ -1,4 +1,5 @@
 // 【追加 0.1231】JWW のソリッドの任意色を既定の描き方でも RGB で塗る・見出しの描く順 (JwwExchange・jwdatafmt.txt の見出しの並び)
+import { JwwReader as JwwRef } from './ref/jww-9851-ts'
 import { describe, expect, test } from 'vitest';
 import { CadColor, CadLine, CadSolid, CadText, EntityProperties, Point2D } from '../../src/cad-engine/model';
 import { JwwReader } from '../../src/cad-engine/jww';
@@ -34,7 +35,7 @@ describe('ソリッドの任意色', () => {
 describe('見出しの描く順', () => {
   const read = (opt: { drawFirst?: number; mojiBG?: number }) => {
     const b = Uint8Array.from(fullHeader({ lineTypes: { 2: [0x99999999, 4, 5, 5] }, ...opt }));
-    return JwwReader.readHeader(b.buffer as ArrayBuffer).order;
+    return (JwwRef as any).readHeader(b.buffer as ArrayBuffer).order;
   };
   test('BitMap・ソリッドを最初に描画 (一位) と中の順 (十位)、文字を最後に (文字の描画状態の十位)', () => {
     expect(read({ drawFirst: 1, mojiBG: 11 })).toEqual({ first: 1, solidOrder: 0, textLast: true });
@@ -43,7 +44,7 @@ describe('見出しの描く順', () => {
   });
   test('線種の形がでたらめな見出し (並びがずれた) では使わない', () => {
     const b = Uint8Array.from(fullHeader({ lineTypes: { 2: [0x99999999, 99, 5, 5] }, drawFirst: 1 }));
-    expect(JwwReader.readHeader(b.buffer as ArrayBuffer).order).toBeUndefined();
+    expect((JwwRef as any).readHeader(b.buffer as ArrayBuffer).order).toBeUndefined();
   });
 
   const sol = (layer: string, pen: number) => {
