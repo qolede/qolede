@@ -2112,79 +2112,61 @@ export class BaseDwgParser {
     const p = (i: number) => [R[2 + 3 * i], R[3 + 3 * i], R[4 + 3 * i]];
     return DwgHelpers.faceEdges([p(0), p(1), p(2), p(3)], R[14], entityP0());
   }
-  _entLeader(o: DwgEntityHead): DwgEntityBody {   // 【追加 0.580】LEADER。【変更 0.1211】矢印とスプラインの引出線も描く
-    const r = o.r, v = this.ver, P0 = entityP0;
-    let ent = null;
-    // 並び (LibreDWG の dwg.spec の LEADER と照らした): 不明 B・注記の種類 BS・線の種類 BS (0 直線・1 スプライン)・点の数 BL・点 3BD…・
-    // 原点・押し出し・X の向き・挿入点のずれ 3BD×4・(R13c3 以降) 端の投影 3BD・(R13・R14) DIMGAP BD・(R2007 まで) 枠の高さ・幅 BD×2・
-    // 引っかけ線の向き B・矢印あり B・矢印の種類 BS・(R13・R14) DIMASZ BD。0.1210 までは点だけ読んで折れ線にし、矢印を描かなかった (DXF は 0.971 から描く)
-    r.readBit();
-    const annType = r.readBS();   // 【変更 0.8204】注記の種類 (DXF の 73: 0 文字・1 公差・2 ブロック・3 無し) も使う
-    const pathType = r.readBS();
-    const n = r.readBL();
-    if (!(n >= 0 && n <= DWG_ITEM_COUNT)) return null;
+  // 【変更 0.10662】LEADER の読みは dwg_ent.rs (LibreDWG の dwg.spec の並び。不明 B・注記の種類 BS・線の種類 BS・点の数 BL・点 3BD…・
+  // 原点・押し出し・X の向き・挿入点のずれ・(R13c3 以降) 端の投影・(R13・R14) DIMGAP・(R2007 まで) 枠の高さ・幅・引っかけ線の向き B・矢印あり B・
+  // 矢印の種類 BS・(R13・R14) DIMASZ)。ここは読んだ数から折れ線と引っかけ線を作るだけ。【変更 0.1211】矢印とスプラインの引出線も描く
+  _entLeader(o: DwgEntityHead): DwgEntityBody {   // 【追加 0.580】LEADER
+    const v = this.ver, K = this._kernOf(o.r), R = K.body(45, o.r, v), P0 = entityP0;
+    if (R[4] !== 0) return null;   // 点の数が範囲の外か、2 つ未満
+    const annType = R[2], pathType = R[3], n = R[12];   // 【変更 0.8204】注記の種類 (DXF の 73: 0 文字・1 公差・2 ブロック・3 無し) も使う
+    const F = kernelsF64(K.k);
     const verts = [];
-    for (let i = 0; i < n; i++) { const q = r.read3BD(); verts.push(new CadPolyline.Vertex(new Point2D(q[0], q[1]), 0)); }
-    if (verts.length < 2) return null;
-    ent = new CadPolyline(verts, false, P0());
-    try {
-      r.read3BD(); r.read3BD();
-      const xd = r.read3BD();
-      r.read3BD();
-      if (v >= 14) r.read3BD();      // 端の投影 (R13c3 から。AC1012 には無い)
-      if (v <= 14) r.readBD();       // DIMGAP
-      if (v <= 21) { r.readBD(); r.readBD(); }   // 枠の高さ・幅 (R2010 からは無い)
-      const same = r.readBit();
-      const arrow = r.readBit();
-      const arrowType = r.readBS();
-      const asz = v <= 14 ? r.readBD() : 0;
-      const pts = verts.map(x => x.point);
+    for (let i = 0; i < n; i++) verts.push(new CadPolyline.Vertex(new Point2D(F[2 * i], F[2 * i + 1]), 0));
+    const ent = new CadPolyline(verts, false, P0());
+    if (R[5] !== 0) { ParseWarn.skip("BaseDwgParser.leader", DwgKernel.error(R[5])); return ent; }
+    const xd = [R[6], R[7]], same = R[8] !== 0, arrow = R[9] !== 0, arrowType = R[10], asz = R[11];
+    const pts = verts.map(x => x.point);
       // 【追加 0.8204】引っかけ線 (文字へ水平に折れる短い線)。DWG は頂点に持たず、AutoCAD は描くときに足す (DXF には足した頂点を書く)。
       //   R2000 からは印が無く、文字・公差の直線の引出線で最後の区間と X の向きの角度が 15° を超えるときに付く (acadrust の
       //   derived_hookline_enabled、MPL-2.0 の情報)。R13・R14 は矢印の種類の 8。足す頂点は最後の頂点から X の逆向き (引っかけ線の向きの印が 1 なら X の向き) に矢印の大きさだけ離れた所。
       //   0.8203 までは足さず、omd-test-drawings の ldrhook などで文字の前の短い水平の線が無かった
-      let hook: Point2D | null = null;
-      if (pathType !== 1 && pts.length >= 2 && (annType === 0 || annType === 1)) {
-        const a = pts[pts.length - 2], b = pts[pts.length - 1], sx = b.x - a.x, sy = b.y - a.y;
-        const xl = Math.hypot(xd[0], xd[1]), sl = Math.hypot(sx, sy);
-        if (xl > 1e-12 && sl > 1e-12) {
-          const ux = xd[0] / xl, uy = xd[1] / xl;
-          let ang = Math.acos(Math.max(-1, Math.min(1, (sx * ux + sy * uy) / sl))) * 180 / Math.PI;
-          if (ang > 90) ang = 180 - ang;
-          const on = v <= 14 ? (arrowType & 8) !== 0 : ang > 15 + 1e-8;
-          if (on) hook = same ? new Point2D(-ux, -uy) : new Point2D(ux, uy);
-        }
+    let hook: Point2D | null = null;
+    if (pathType !== 1 && pts.length >= 2 && (annType === 0 || annType === 1)) {
+      const a = pts[pts.length - 2], b = pts[pts.length - 1], sx = b.x - a.x, sy = b.y - a.y;
+      const xl = Math.hypot(xd[0], xd[1]), sl = Math.hypot(sx, sy);
+      if (xl > 1e-12 && sl > 1e-12) {
+        const ux = xd[0] / xl, uy = xd[1] / xl;
+        let ang = Math.acos(Math.max(-1, Math.min(1, (sx * ux + sy * uy) / sl))) * 180 / Math.PI;
+        if (ang > 90) ang = 180 - ang;
+        const on = v <= 14 ? (arrowType & 8) !== 0 : ang > 15 + 1e-8;
+        if (on) hook = same ? new Point2D(-ux, -uy) : new Point2D(ux, uy);
       }
-      this._pend = { kind: 'leader', leader: { pts, spline: pathType === 1, arrow, asz, hook } };
-    } catch (e) { ParseWarn.skip("BaseDwgParser.leader", e); }
+    }
+    this._pend = { kind: 'leader', leader: { pts, spline: pathType === 1, arrow, asz, hook } };
     return ent;
   }
+  // 【変更 0.10662】MLINE の読みは dwg_ent.rs。ここは頂点と線ごとの媒介変数から控えを作るだけ (組み立ては mline.ts)
   _entMline(o: DwgEntityHead): DwgEntityBody {   // 【追加 0.580】MLINE。【変更 0.4161】多重線スタイルどおりに組み立てる (mline.ts)
-    const r = o.r, P0 = entityP0;
-    r.readBD();   // 尺度
-    r.readUnsignedByte();   // 揃え
-    r.read3BD(); r.read3BD();   // 基点・押し出し
-    const oc = r.readBS(), ls = r.readUnsignedByte(), nv = r.readBS();
-    if (!(ls <= 64 && nv <= DWG_ITEM_COUNT)) return null;
+    const K = this._kernOf(o.r), R = K.body(47, o.r, this.ver);
+    if (R[5] !== 0) return null;   // 線の数・頂点の数・媒介変数の数が上限を越えた
+    const oc = R[2], ls = R[3], nv = R[4], F = kernelsF64(K.k);
     const verts: MlineVertex[] = [];
+    let at = 0;
     for (let i = 0; i < nv; i++) {
-      const q = r.read3BD(), dv = r.read3BD(), mi = r.read3BD();
+      const pos = new Point2D(F[at], F[at + 1]), dir = new Point2D(F[at + 2], F[at + 3]), miter = new Point2D(F[at + 4], F[at + 5]);
+      at += 6;
       const params: number[][] = [];
       for (let j = 0; j < ls; j++) {
-        const ns = r.readBS();
-        if (ns > 1024) return null;
+        const ns = F[at++];
         const list: number[] = [];
-        for (let k = 0; k < ns; k++) list.push(r.readBD());
+        for (let k = 0; k < ns; k++) list.push(F[at++]);
         params.push(list);
-        const na = r.readBS();
-        if (na > 1024) return null;
-        for (let k = 0; k < na; k++) r.readBD();
       }
-      verts.push({ pos: new Point2D(q[0], q[1]), dir: new Point2D(dv[0], dv[1]), miter: new Point2D(mi[0], mi[1]), params });
+      verts.push({ pos, dir, miter, params });
     }
     // DWG の 71 の印: 1 頂点あり・2 閉じる (DXF と同じ)。0.4160 までは 3 のときだけ閉じた
     this._pend = { kind: 'mline', mline: { verts, n: ls, flags: oc } };
-    return P0();
+    return entityP0();
   }
 
   _entHatch(o: DwgEntityHead): DwgEntityBody {   // 【追加 0.580】HATCH
