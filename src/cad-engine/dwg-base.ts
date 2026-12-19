@@ -1802,29 +1802,16 @@ export class BaseDwgParser {
     const R = this._dwgK!.body(19, o.r, this.ver);
     return new CadLine(new Point2D(R[2], R[3]), new Point2D(R[4], R[5]), entityP0());
   }
+  // 【変更 0.9872】CIRCLE・ARC の読みは dwg_ent.rs。押し出しの向きで傾ける所 (applyOcs) と角度を度にする所は JS のまま
   _entCircle(o: DwgEntityHead): DwgEntityBody {   // CadCircle
-    const r = o.r, P0 = entityP0;
-    let ent = null;
-    const cx = r.readBD(),
-      cy = r.readBD();
-    const cz = r.readBD();
-    const rad = r.readBD();
-    r.readBT();
-    const ex = r.readBE();
-    ent = new CadCircle(new Point2D(cx, cy), rad, P0());
-    return DwgHelpers.applyOcs(ent, ex, cz);   // 【変更 0.8202】傾いた押し出しも (楕円になる)
+    const R = this._dwgK!.body(18, o.r, this.ver);
+    const ent = new CadCircle(new Point2D(R[2], R[3]), R[5], entityP0());
+    return DwgHelpers.applyOcs(ent, [R[6], R[7], R[8]], R[4]);   // 【変更 0.8202】傾いた押し出しも (楕円になる)
   }
   _entArc(o: DwgEntityHead): DwgEntityBody {   // CadArc
-    const r = o.r, P0 = entityP0;
-    let ent = null;
-    const cx = r.readBD(),
-      cy = r.readBD();
-    const cz = r.readBD();
-    const rad = r.readBD();
-    r.readBT();
-    const ex = r.readBE();
-    ent = new CadArc(new Point2D(cx, cy), rad, r.readBD() * 180 / Math.PI, r.readBD() * 180 / Math.PI, P0());
-    return DwgHelpers.applyOcs(ent, ex, cz);   // 【変更 0.8202】傾いた押し出しも (楕円の弧になる)
+    const R = this._dwgK!.body(17, o.r, this.ver);
+    const ent = new CadArc(new Point2D(R[2], R[3]), R[5], R[9] * 180 / Math.PI, R[10] * 180 / Math.PI, entityP0());
+    return DwgHelpers.applyOcs(ent, [R[6], R[7], R[8]], R[4]);   // 【変更 0.8202】傾いた押し出しも (楕円の弧になる)
   }
   _entLwPolyline(o: DwgEntityHead): DwgEntityBody {   // CadPolyline
     const r = o.r, v = this.ver, pre = this.ver <= 14, P0 = entityP0;

@@ -9,6 +9,8 @@ use crate::dwg_obj::{data, rec};
 /// 本体を読む種類 (DWG の図形の型の番号と同じ)
 const LINE: i32 = 19;
 const POINT: i32 = 27;
+const CIRCLE: i32 = 18;   // 【追加 0.9872】
+const ARC: i32 = 17;   // 【追加 0.9872】
 
 #[no_mangle]
 pub extern "C" fn dwg_ent_body(kind: i32, pos: f64, end: f64, ver: i32) -> i32 {
@@ -16,6 +18,8 @@ pub extern "C" fn dwg_ent_body(kind: i32, pos: f64, end: f64, ver: i32) -> i32 {
     let st = match kind {
         LINE => line(&mut r, ver),
         POINT => point(&mut r),
+        CIRCLE => circle(&mut r, ver, false),
+        ARC => circle(&mut r, ver, true),
         _ => Err(-1),
     };
     rec()[1] = r.pos as f64;
@@ -50,5 +54,26 @@ fn point(r: &mut Bits) -> R<()> {
     let y = r.bd()?;
     let o = rec();
     o[2] = x; o[3] = y;
+    Ok(())
+}
+
+/// 【追加 0.9872】CIRCLE・ARC (仕様書 20.4.18・20.4.19): REC 2〜4 = 中心 X・Y・Z、5 = 半径、6〜8 = 押し出しの向き、
+/// ARC は 9・10 = 始まりと終わりの角度 (ラジアンのまま。度にするのは JS)。厚さは読み飛ばす
+fn circle(r: &mut Bits, v: i32, arc: bool) -> R<()> {
+    let pre = v <= 14;
+    let cx = r.bd()?;
+    let cy = r.bd()?;
+    let cz = r.bd()?;
+    let rad = r.bd()?;
+    r.bt(pre)?;
+    let ex = r.be(pre)?;
+    let o = rec();
+    o[2] = cx; o[3] = cy; o[4] = cz; o[5] = rad; o[6] = ex[0]; o[7] = ex[1]; o[8] = ex[2];
+    if arc {
+        let sa = r.bd()?;
+        let ea = r.bd()?;
+        let o = rec();
+        o[9] = sa; o[10] = ea;
+    }
     Ok(())
 }
