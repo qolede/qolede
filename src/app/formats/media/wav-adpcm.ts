@@ -10,7 +10,7 @@ import { FormatError } from '../../../common/errors';
 import { WAV_ADPCM_BYTES } from '../../../common/limits';
 import type { RemuxResult } from './ts-remux';
 import { yieldToMain } from '../../../common/yield-main';   // 【追加 0.3756】K9
-import { takeResult, withKernels } from '../../../common/kernels';   // 【追加 0.6343】
+import { kernelsTextExact, takeResult, withKernels } from '../../../common/kernels';   // 【追加 0.6343】
 
 /** WAV の見出し (fmt と data の位置) */
 export interface WavHead {
@@ -37,14 +37,9 @@ export const WAVE_IMA_ADPCM = 0x11;
 export const WAVE_MS_ADPCM = 0x02;
 const MS_COEFS = [[256, 0], [512, -256], [0, 0], [192, 64], [240, 0], [460, -208], [392, -232]];
 
-/** 方式の番号からの名前 (再生できないときの知らせに出す)。知らない番号は 16 進で */
+/** 方式の番号からの名前 (再生できないときの知らせに出す)。知らない番号は 16 進で。【変更 0.9810】名前の表は rust/kernels/src/audio_tags.rs (音声の情報の読みと共通) */
 export function wavCodecName(tag: number): string {
-  const names: Record<number, string> = {
-    0x01: 'PCM', 0x02: 'Microsoft ADPCM', 0x03: '浮動小数の PCM', 0x06: 'A-law', 0x07: 'μ-law', 0x11: 'IMA ADPCM', 0x22: 'TrueSpeech',
-    0x31: 'GSM 6.10', 0x40: 'G.721 ADPCM', 0x42: 'G.723.1', 0x45: 'G.726 ADPCM', 0x50: 'MPEG 音声', 0x55: 'MP3', 0x64: 'G.726 ADPCM', 0x65: 'G.722 ADPCM',
-    0x0161: 'WMA', 0x0162: 'WMA Pro', 0x2000: 'AC-3', 0x2001: 'DTS',
-  };
-  return names[tag] || '方式 0x' + tag.toString(16).toUpperCase().padStart(4, '0');
+  return withKernels((k) => { const n = k.wav_codec_name(tag); return kernelsTextExact(k)(0, n); });
 }
 
 /** RIFF WAVE の頭 (先頭から読んだ分) から fmt と data を探す。WAV でないか、見出しが足りなければ null。fileSize は data の長さの切り詰めに使う */
