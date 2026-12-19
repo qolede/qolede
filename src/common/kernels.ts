@@ -548,6 +548,9 @@ export interface KernelsExports {
   /** 【追加 0.11515】Visio (.vsd) の VisioDocument を読む (lims は 7 つの f64 の位置。takeResult = JSON)。vsd_doc_bytes で貼った画像のバイト (takeResult) */
   vsd_doc(p: number, n: number, lims: number): void;
   vsd_doc_bytes(): void;
+  /** 【追加 0.11516】Visio (.vsdx) の XML の部品 1 つを読む (t は elTree の字の UTF-16、n は字数。kind 0 文書・1 マスターの一覧・2 図形・3 ページの一覧)。takeResult = JSON。vsdx_bytes で base64 の画像のバイト */
+  vsdx_part(t: number, n: number, kind: number, count: number, limit: number): void;
+  vsdx_bytes(): void;
   gltf_arr_ptr(id: number): number;
   gltf_arr_len(id: number): number;
   gltf_arr_kind(id: number): number;
