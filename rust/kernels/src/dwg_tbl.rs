@@ -37,6 +37,8 @@ pub extern "C" fn dwg_tbl(kind: i32, pos: f64, end: f64, ver: i32, flags: i32, s
         49 => block_name(&mut r, sr.as_mut(), ver, flags, &mut out),   // 【追加 0.11806】
         0 => block_name(&mut r, sr.as_mut(), ver, flags, &mut out),    // 【追加 0.11807】見出しと名前だけ (画層の名前など)
         2001 => db_color(&mut r, ver, flags),                         // 【追加 0.11807】色見本 (DBCOLOR)
+        2003 => owner(&mut r, hr.as_mut(), ver, flags, start, ds_in, sr.is_some()),   // 【追加 0.11809】持ち主
+        2004 => wipeout_vars(&mut r, ver, flags),                     // 【追加 0.11809】WIPEOUTVARIABLES
         2002 => image_def(&mut r, sr.as_mut(), ver, flags, &mut out),  // 【追加 0.11808】画像の定義 (IMAGEDEF) のファイル名
         73 => mline_style(&mut r, sr.as_mut(), hr.as_mut(), ver, flags, start, ds_in, &mut out),   // 【追加 0.11806】
         69 => dimstyle(&mut r, sr.as_mut(), hr.as_mut(), ver, flags, start, ds_in, &mut out),   // 【追加 0.11805】
@@ -318,4 +320,23 @@ fn image_def(r: &mut Bits, mut sr: Option<&mut Bits>, v: i32, flags: i32, out: &
     r.bl()?;
     r.rd()?; r.rd()?;
     name(r, sr.as_deref_mut(), out, 5)
+}
+
+/// 【追加 0.11809】オブジェクトの持ち主 (0.11808 までの _ownerOf): 見出しのすぐ後でハンドルの区画を決め、先頭のハンドルを読む。REC 14〜18 = ハンドル
+fn owner(r: &mut Bits, hr: Option<&mut Bits>, v: i32, flags: i32, start: f64, ds_in: f64, has_sr: bool) -> R<()> {
+    tbl_head(r, v, flags)?;
+    let ds = if rec()[2].is_nan() { ds_in } else { rec()[2] };
+    let x = match hr {
+        Some(h) => h.handle()?,
+        None => { handle_section(r, v, start, ds, has_sr)?; r.handle()? }
+    };
+    put_h(14, Some(x));
+    Ok(())
+}
+
+/// 【追加 0.11809】WIPEOUT の枠の表示 (WIPEOUTVARIABLES、仕様書 20.4.81。0.11808 までの applyWipeoutFrame)。見出しの後の BS。REC 8 = その値
+fn wipeout_vars(r: &mut Bits, v: i32, flags: i32) -> R<()> {
+    tbl_head(r, v, flags)?;
+    rec()[8] = r.bs()? as f64;
+    Ok(())
 }
