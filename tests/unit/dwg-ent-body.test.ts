@@ -813,6 +813,11 @@ describe.skipIf(!has)('表のオブジェクト (0.11802〜)', () => {
       try { for (let i = 0; i < Math.min(Math.max(c.nEnt, 0), 500) + 2; i++) out.push(next()); } catch (e) { out.push('E:' + (e as Error).message); }
       return out;
     }],
+    [82, 'レイアウト', p => {   // 【追加 0.11815】用紙空間のブロックは、ハンドルが 3 で割り切れるものを「あり」とする
+      class Keys extends Map<bigint, string> { get(k: bigint) { return k % 3n === 0n ? 'K' + k.toString(16) : undefined; } }
+      p.layoutHandles = [0x10n];
+      return [...p.parseLayoutInfos(new Keys([[0n, '']]))];
+    }],
     [65, '保存時の画面', p => { p.vportHandles = [0x10n]; return p.activeView(); }],   // 【追加 0.11812】
     [604, 'WIPEOUT の枠', p => { const w = Object.create(CadWipeout.prototype); w.frame = null; p.wipeoutVarsHandle = 0x10n; p.applyWipeoutFrame([w], {}); return w.frame; }],   // 【追加 0.11809】
   ];
