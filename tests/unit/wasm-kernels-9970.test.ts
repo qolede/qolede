@@ -8,6 +8,11 @@ import { describe, expect, test } from 'vitest';
 import { AudioTags, mpaHeader } from '../../src/app/formats/media/audio-tags';
 import { wavCodecName } from '../../src/app/formats/media/wav-adpcm';
 import * as Ref from './ref/audio-tags-ts';
+import { afterAll, beforeAll } from 'vitest';
+import { restoreTextDecoder, useBrowserTextDecoder } from './ref/textdecoder-whatwg';
+// 【追加 0.10023】部品の文字コードは encoding_rs (ブラウザと同じ字)。凍結した TS の TextDecoder も Node (ICU) でなくブラウザと同じ字にして比べる (ref/textdecoder-whatwg.ts)
+beforeAll(useBrowserTextDecoder);
+afterAll(restoreTextDecoder);
 
 const N = Number(process.env.KERNELS_FUZZ || 3000);
 let seed = Number(process.env.KERNELS_SEED || 9970) >>> 0;

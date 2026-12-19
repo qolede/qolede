@@ -1,4 +1,5 @@
-// 【追加 0.9741】rust/kernels の Shift_JIS の表 (rust/kernels/src/sjis_jis0208.bin。dm.rs・sima.rs が使う) と変換の決まりが、
+// 【追加 0.9741】試験の Shift_JIS の表 (tests/unit/ref/sjis_jis0208.bin) と変換の決まり (ref/sjis-whatwg.ts と同じ) が、
+// 【変更 0.10023】部品は encoding_rs (textdec.rs) に換えた。部品とこの決まりが同じかは wasm-kernels-9741.test.ts が確かめる。
 // ブラウザの TextDecoder('shift_jis') と同じ字になるかを確かめる。1 バイトの字・2 バイトの全部の組 (表に無い組も)・
 // 乱数の並び (壊れた 2 バイトの字・ASCII の 2 バイト目など) を比べる。
 //   node tests/regress/sjis-compare.mjs [乱数の数 (既定 20000)]
@@ -9,9 +10,9 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const raw = fs.readFileSync(path.join(here, '../../rust/kernels/src/sjis_jis0208.bin'));
+const raw = fs.readFileSync(path.join(here, '../unit/ref/sjis_jis0208.bin'));
 const T = new Uint16Array(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length));
-// sjis_decode (rust/kernels/src/jsutil.rs) と同じ決まり
+// ref/sjis-whatwg.ts の sjisDecode と同じ決まり
 function decode(b) {
   let s = '';
   for (let i = 0; i < b.length;) {

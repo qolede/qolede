@@ -630,6 +630,7 @@ dependencies = [
  "cfb-mode",
  "crc32fast",
  "deflate64",
+ "encoding_rs",
  "md-5",
  "saphyr-parser",
  "sha1",

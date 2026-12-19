@@ -3,35 +3,17 @@
 // 推し量りの本体 (見る範囲の選び方・0 のバイトの偏り・JIS のエスケープ・UTF-8 として読めない所の数・日本語だけの BOM 無し UTF-16・
 // Shift_JIS と EUC-JP の比べ (かな・漢字の点))・短い文字列の UTF-8 か Shift_JIS か・Shift_JIS として日本語らしいか。
 // UTF-8・UTF-16 の正しさと読めない所の数は Encoding Standard の決まりのとおりに部品の中で数える。Shift_JIS・EUC-JP・ISO-2022-JP の
-// 字にする所と、文字コードの名前を TextDecoder が知っているか (と本当の名前) は JS の TextDecoder を呼ぶ (js_td・js_td_enc)。
+// 字にする所と、文字コードの名前を TextDecoder が知っているか (と本当の名前) は【変更 0.10023】encoding_rs (textdec.rs。0.10012 までは JS の TextDecoder を呼んだ)。
 // 受け渡し: te_detect (推し量り。見る範囲を部品が JS に頼み、JS がその切れ端を置いて呼び直す) と te_op (小さな確かめ)。
 use std::vec::Vec;
 use crate::{bytes, text_clear, text_push, text_push_u16, OUT_F64};
 use crate::mime::{js_space, lower, td, trim};
 
-#[link(wasm_import_module = "env")]
-extern "C" {
-    /// new TextDecoder(label).encoding の UTF-16 の単位の数 (作れなければ -1)。文字は js_text_take で受け取る
-    fn js_td_enc(lp: *const u16, ln: usize) -> i32;
-    /// p から n バイトを new TextDecoder(label).decode で文字にし、UTF-8 にして dst (cap バイト) に書く (TextEncoder.encodeInto)。
-    /// 書いたバイトの数を返す。TextDecoder が投げたら -1
-    fn js_td8(p: *const u8, n: usize, lp: *const u16, ln: usize, dst: *mut u8, cap: usize) -> i32;
-    fn js_text_take(dst: *mut u16);
-}
-
 type S = Vec<u16>;
 fn s(a: &str) -> S { a.encode_utf16().collect() }
 
-/// TextDecoder が label を知っていれば、その本当の名前 (encoding)
-fn td_enc(label: &[u16]) -> Option<S> {
-    unsafe {
-        let n = js_td_enc(label.as_ptr(), label.len());
-        if n < 0 { return None; }
-        let mut u: S = vec![0; n as usize];
-        if n > 0 { js_text_take(u.as_mut_ptr()); }
-        Some(u)
-    }
-}
+/// TextDecoder が label を知っていれば、その本当の名前 (encoding)。【変更 0.10023】encoding_rs (textdec.rs)
+use crate::textdec::td_enc;
 /// new TextDecoder(label) が作れるか
 fn td_ok(label: &[u16]) -> bool { td(&[], label, false).is_some() }
 
@@ -315,10 +297,8 @@ fn sjis8e() -> &'static [u16] {
 struct Cnt { bad: usize, wide: usize, ja: i64, half_only: bool, kana: bool }
 /// TextDecoder(label) で読んだ字を数える。字は UTF-8 で受け取る (JS の 1 字ずつの写しより速い)。BMP の外の字は 2 単位 (どの範囲にも入らない)
 fn count_dec(b: &[u8], label: &[u16], sjis: bool) -> Cnt {
-    let cap = b.len() * 3 + 4;
-    let mut buf: Vec<u8> = Vec::with_capacity(cap);
-    let n = unsafe { js_td8(b.as_ptr(), b.len(), label.as_ptr(), label.len(), buf.as_mut_ptr(), cap) };
-    unsafe { buf.set_len(n.max(0) as usize); }
+    let s8 = crate::textdec::td8(b, label).unwrap_or_default();   // 【変更 0.10023】encoding_rs (0.10012 までは JS の js_td8)
+    let buf = s8.as_bytes();
     let k8e = if sjis { sjis8e() } else { &[] };
     let (mut bad, mut wide, mut ja, mut half, mut other, mut kana) = (0, 0, 0i64, 0, false, false);
     let mut i = 0;
