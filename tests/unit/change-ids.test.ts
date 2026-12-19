@@ -34,7 +34,7 @@ describe('照合', () => {
 });
 
 test('リポジトリの変更点を読める (例外にならない)', () => {
-  const changes = changeIds(readDir('docs/changes', (n: string) => /^\d{4}\.md$/.test(n)));
+  const changes = changeIds(readDir('docs/changes', (n: string) => /^\d{4,5}\.md$/.test(n)));
   expect(changes.get(630)?.has('W04')).toBe(true);
   expect(fs.existsSync('tools/change-ids.mjs')).toBe(true);
 });

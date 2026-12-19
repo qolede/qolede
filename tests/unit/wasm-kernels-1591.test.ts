@@ -1,5 +1,6 @@
 // 【追加 0.1591】rust/kernels (WebAssembly) の展開が、0.1590 までの TypeScript の版 (tests/unit/ref に凍結) と同じ結果を返すかを
 // 作った流れ・壊した流れで比べる。結果 (中身・consumed) も例外 (種類と文言) も同じであること。
+// 【変更 0.10021】展開は zlib-rs と deflate64 crate に換えた (rust/kernels/src/inflate.rs)。凍結した前の TypeScript と同じ結果になることをここで確かめる。
 // 回数は KERNELS_FUZZ (既定 1500)。移す前の確かめは 10 万回で行った。
 import crypto from 'node:crypto';
 import { constants, deflateRawSync } from 'node:zlib';
@@ -60,8 +61,16 @@ describe('kernels の inflate64 (Deflate64・gzip の続き)', () => {
     const a = { consumed: -1 }, b = { consumed: -1 };
     const x = show(() => ({ bytes: inflate64(c, cap, d64, a), consumed: a.consumed }));
     const y = show(() => ({ bytes: inflate64Ts(c, cap, d64, b), consumed: b.consumed }));
-    return [x, y];
+    // 【変更 0.10021】上限 (cap) で止めたときの consumed は決まりが無い (zlib-rs は先まで読む。呼ぶ側は上限に届いたら大きすぎとして捨てる) ので比べない
+    const atCap = (s: string) => { const m = /^ok (\d+) (\d+) /.exec(s); return m && Number(m[2]) === cap ? s.replace(/^ok \d+/, 'ok -') : s; };
+    return [atCap(x), atCap(y)];
   };
+  // 【変更 0.10021】Deflate64 は deflate64 crate (.NET の展開を写したもの)。前の作りより壊れの見分けがゆるく、出力の前を指す距離を誤りにせず
+  // 0 として読み進める (ZIP の方式 9 は展開の後に CRC-32 を確かめるので、そこで壊れと分かる)。前の作りが壊れとした流れは、どちらでもよい。
+  // 前の作りが読めた流れは、同じ中身であること (使った入力のバイト数は先読みの分だけ違うことがある。ZIP の方式 9 では使わない)
+  const noUsed = (s: string) => s.replace(/^ok \S+/, 'ok -');
+  const same64 = (x: string, y: string, d64: boolean) => (!d64 ? x : y.startsWith('FormatError') && x.startsWith('ok ') ? y : noUsed(x));
+  const want64 = (y: string, d64: boolean) => (d64 ? noUsed(y) : y);
   test('作った流れ (Deflate・Deflate64)・上限で止める', () => {
     const r = Buffer.alloc(70000);
     for (let i = 0; i < r.length; i++) r[i] = rnd(256);
@@ -69,14 +78,15 @@ describe('kernels の inflate64 (Deflate64・gzip の続き)', () => {
       deflate64Fixed(Buffer.concat([r.subarray(0, 1000), r.subarray(0, 1000), r.subarray(0, 1000), r.subarray(0, 1000)]), [{ lit: 1000 }, { len: 3000, dist: 1000 }])];
     for (const z of [...sources, ...d64]) for (const d of [true, false]) for (const cap of [1 << 24, 5000, 0, 1]) {
       const [x, y] = both(z, cap, d);
-      expect(x).toBe(y);
+      expect(same64(x, y, d)).toBe(want64(y, d));
     }
   });
   test(`壊した流れ ${N} 回`, () => {
     for (let i = 0; i < N; i++) {
       const c = corrupt(sources[rnd(sources.length)]);
-      const [x, y] = both(c, rnd(3) ? 1 << 24 : rnd(30000), rnd(2) === 0);
-      expect(x, 'i=' + i).toBe(y);
+      const d = rnd(2) === 0;
+      const [x, y] = both(c, rnd(3) ? 1 << 24 : rnd(30000), d);
+      expect(same64(x, y, d), 'i=' + i).toBe(want64(y, d));
     }
   });
 });

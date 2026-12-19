@@ -6,3 +6,7 @@ publish = false
 
 [lib]
 crate-type = ["cdylib"]
+
+[dependencies]
+zlib-rs = { version = "=0.6.10", default-features = false, features = ["rust-allocator"] }
+deflate64 = "=0.1.12"

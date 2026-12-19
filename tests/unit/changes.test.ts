@@ -10,13 +10,13 @@ const MOVED = 192;   // 0.563 までの版の数 (head から移した分)
 
 describe('変更履歴のファイル', () => {
   test('0.563 までの版は、移した数と同じだけある', () => {
-    expect(names.filter(f => Number(f.slice(0, 4)) <= 563).length).toBe(MOVED);
+    expect(names.filter(f => Number(f.replace(/\.md$/, '')) <= 563).length).toBe(MOVED);
     expect(names[0]).toBe('0281.md');
   });
   test('ファイルの名前と中身の版が合い、HTML の注釈を閉じる記号が無い', () => {
     for (const f of names) {
       const t = fs.readFileSync(path.join(dir, f), 'utf8');
-      const v = Number(f.slice(0, 4));
+      const v = Number(f.replace(/\.md$/, ''));
       expect(t.startsWith(' Qolédé 0.' + v + ' ('), f).toBe(true);
       expect(t.includes('-->'), f).toBe(false);
     }

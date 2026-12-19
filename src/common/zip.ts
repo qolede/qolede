@@ -16,7 +16,8 @@ import { ignored } from './ignore';   // 【追加 0.9591】
 //
 // 【変更 0.9401】Deflate は rust/kernels の zip_inflate (libdeflate と同じ作り、壊れの見分けは zlib と同じ) だけで展開する
 // (作者の依頼「ZIP の展開も Rust/WebAssembly に移す」2026-12-18)。0.9400 までは DecompressionStream('deflate-raw') に任せていた。
-// 展開の直しは Rust の 1 か所 (rust/kernels/src/zip_inflate.rs) で済む。Deflate64 はまだ common/inflate64 (TS)。
+// 展開の直しは Rust の 1 か所 (rust/kernels/src/inflate.rs) で済む。【変更 0.10021】展開そのものは OSS の zlib-rs (zlib を Rust に移したもの)、
+// Deflate64 (方式 9) は common/inflate64 から deflate64 crate。
 // =================================================================================================
 /** ZIP の中央ディレクトリの 1 件 (【追加 0.309】型) */
 export interface ZipEntry { name: string; method: number; cSize: number; uSize: number; lho: number; encrypted: boolean; crc?: number; mtime?: number;
@@ -346,7 +347,7 @@ export class ZipReader {
     return ZipReader._inflateKernels(raw, entry, want, maxBytes);
   }
   /**
-   * 【追加 0.9401】Deflate を rust/kernels の zip_inflate (libdeflate と同じ作り。壊れの見分けは zlib と同じ) で展開する。
+   * 【追加 0.9401】Deflate を rust/kernels の zip_inflate (【変更 0.10021】zlib-rs。壊れの見分けは zlib と同じ) で展開する。
    * 上限・大きさの記録・CRC の確かめと誤りの文は 0.9400 までの DecompressionStream の道 (凍結 tests/unit/ref/zip-inflate-ts.ts) と同じ。
    * 部品は本体と、本体が部品を渡す Worker (CAD・TIFF) で使える。部品の中で止まった (メモリーが足りないなど) ときは展開できない知らせ
    */
