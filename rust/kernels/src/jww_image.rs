@@ -26,7 +26,7 @@ fn op_end(o: &[f64], i: usize) -> Option<usize> {
     let op = o[i];
     Some(if op == OP_LINE { i + 6 } else if op == OP_TEXT { text_end(o, i) } else if op == OP_CIRCLE { i + 5 } else if op == OP_ARC { i + 7 }
     else if op == OP_ELLIPSE { i + 9 } else if op == OP_INSERT { i + 8 } else if op == OP_POINT { i + 5 } else if op == OP_MARK { i + 10 }
-    else if op == OP_SOLID { i + 10 } else if op == OP_D25 { i + 6 }
+    else if op == OP_SOLID { i + 10 } else if op == OP_D25 { i + 6 } else if op == OP_IMAGE { i + 27 }
     else if op == OP_HATCH {
         let mut k = i + 3;
         let mut n = o[i + 2];
@@ -140,21 +140,23 @@ fn array_index(k: &[u16]) -> Option<u64> {
 }
 
 /// 図形の並び (図形の一覧・OP_MAIN_END・部分図) の「^@」の文字を画像の枠にした並びを返す。names は同梱画像の名前 (読んだ順)
-pub(crate) fn place_images(o: Vec<f64>, names: &[Vec<u16>]) -> Vec<f64> {
-    // 並びの切れ目 (jww.ts の buildBody と同じ読み方)
-    let main_end = list_end(&o, 0);
+/// 並びの切れ目 (jww.ts の buildBody と同じ読み方): 図形の一覧と登録できた部分図の範囲、部分図の名前の表 (JS のオブジェクトに入れた順。同じ名前は後の物)
+pub(crate) struct Lists { pub lists: Vec<(usize, usize)>, pub keys: Vec<(Vec<u16>, usize)>, at: crate::jsutil::FxMap<Vec<u16>, usize> }
+pub(crate) fn lists_of(o: &[f64]) -> Lists {
+    let main_end = list_end(o, 0);
     let mut lists: Vec<(usize, usize)> = vec![(0, main_end)];
     let mut i = main_end;
     if i < o.len() && o[i] == OP_MAIN_END { i += 1; }
     let mut keys: Vec<(Vec<u16>, usize)> = Vec::new();
-    let put = |keys: &mut Vec<(Vec<u16>, usize)>, k: Vec<u16>, id: usize| {
-        if let Some(e) = keys.iter_mut().find(|e| e.0 == k) { e.1 = id; } else { keys.push((k, id)); }
+    let mut at: crate::jsutil::FxMap<Vec<u16>, usize> = Default::default();
+    let mut put = |keys: &mut Vec<(Vec<u16>, usize)>, k: Vec<u16>, id: usize| {
+        match at.get(&k) { Some(&n) => keys[n].1 = id, None => { at.insert(k.clone(), keys.len()); keys.push((k, id)); } }
     };
     while i < o.len() && o[i] == OP_BLOCK {
         let name = pool(o[i + 1], o[i + 2]);
         let num = o[i + 3];
         let s = i + 4;
-        let e = list_end(&o, s);
+        let e = list_end(o, s);
         if !(e < o.len() && o[e] == OP_BLOCK_END) { break; }
         let id = lists.len();
         lists.push((s, e));
@@ -165,6 +167,16 @@ pub(crate) fn place_images(o: Vec<f64>, names: &[Vec<u16>]) -> Vec<f64> {
         if !same { put(&mut keys, alias, id); }
         i = e + 1;
     }
+    drop(put);
+    Lists { lists, keys, at }
+}
+impl Lists {
+    /// blocks[name] の並びの番号
+    pub(crate) fn get(&self, name: &[u16]) -> Option<usize> { self.at.get(name).map(|&n| self.keys[n].1) }
+}
+
+pub(crate) fn place_images(o: Vec<f64>, names: &[Vec<u16>]) -> Vec<f64> {
+    let Lists { lists, keys, .. } = lists_of(&o);
     // 直す順: 図形の一覧、部分図を Object.keys の順に (同じ並びは 1 度だけ)
     let mut order: Vec<usize> = vec![0];
     let mut idx: Vec<(u64, usize)> = keys.iter().filter_map(|(k, id)| array_index(k).map(|v| (v, *id))).collect();
@@ -258,4 +270,127 @@ pub(crate) fn has_embed(t: &[u16]) -> bool {
         if hit { return true; }
     }
     false
+}
+
+// =================================================================================================
+// 【追加 0.10022】文字の高さの直し (0.10021 までの jww.ts の applyTextHeightCorrection・isDimensionLikeBlock の決め方)。
+//   図形の一覧の寸法でない部分図の参照 (CadInsert) がいくつか (2 つ以上) あり、どれも同じ 1 より大きい縦の倍率なら、その倍率を返す
+//   (TypeScript が図形の一覧の文字の高さに掛ける)。直さないなら 0。数え方は TypeScript が並びから作る図形 (点の印は形の数) のとおり
+// =================================================================================================
+/// 並びの 1 つから TypeScript が作る図形の (数, 文字か, 線か, 円・円弧か)
+fn kinds(o: &[f64], i: usize) -> (usize, usize, usize, usize) {
+    let op = o[i];
+    if op == OP_LINE { return (1, 0, 1, 0); }
+    if op == OP_TEXT { return if o[i + 11] != 0.0 && final_text(o, i).is_empty() { (0, 0, 0, 0) } else { (1, 1, 0, 0) }; }
+    if op == OP_CIRCLE || op == OP_ARC { return (1, 0, 0, 1); }
+    if op == OP_D25 { return (0, 0, 0, 0); }
+    if op == OP_MARK {
+        // tenMarker (SxfAnnot.arrow・marker。描けなければ点)
+        let (x, y, code, ux, uy) = (o[i + 2], o[i + 3], o[i + 4], o[i + 5], o[i + 6]);
+        if (1.0..=11.0).contains(&code) {
+            if !(crate::acis::hypot2(ux, uy) > 0.0) || !x.is_finite() || !y.is_finite() { return (1, 0, 0, 0); }
+            return if code == 10.0 { (1, 0, 1, 0) } else { (1, 0, 0, 0) };
+        }
+        if (-7.0..=-1.0).contains(&code) {
+            if !x.is_finite() || !y.is_finite() { return (1, 0, 0, 0); }
+            let m = -code;
+            return if m == 1.0 { (3, 0, 3, 0) } else if m == 2.0 { (1, 0, 0, 1) } else if m == 4.0 || m == 7.0 { (2, 0, 2, 0) } else { (1, 0, 0, 0) };
+        }
+        return (1, 0, 0, 0);
+    }
+    (1, 0, 0, 0)
+}
+pub(crate) fn text_scale(o: &[f64]) -> f64 {
+    let l = lists_of(o);
+    // 部分図ごとの (図形の数, 文字の数, 線の数, 円・円弧の数)
+    let sums: Vec<(usize, usize, usize, usize)> = l.lists.iter().map(|&(s, e)| {
+        let mut t = (0, 0, 0, 0);
+        let mut k = s;
+        while k < e { let q = kinds(o, k); t = (t.0 + q.0, t.1 + q.1, t.2 + q.2, t.3 + q.3); k = op_end(o, k).unwrap(); }
+        t
+    }).collect();
+    let dim_like = |id: usize| { let t = sums[id]; t.0 <= 15 && t.1 > 0 && t.2 > 0 && t.3 == 0 };
+    let (mut unan_scale, mut count) = (0.0f64, 0usize);
+    let (s, e) = l.lists[0];
+    let mut k = s;
+    while k < e {
+        if o[k] == OP_INSERT {
+            let name: Vec<u16> = format!("BLOCK_{}", crate::jsutil::js_num_str(o[k + 7])).encode_utf16().collect();
+            if let Some(id) = l.get(&name) {
+                if !dim_like(id) {
+                    let ys = if o[k + 5].is_finite() { o[k + 5].abs() } else { 1.0 };   // CadInsert は数でない倍率を 1 にする
+                    count += 1;
+                    if unan_scale == 0.0 { unan_scale = ys; } else if (unan_scale - ys).abs() > 0.001 { return 0.0; }
+                }
+            }
+        }
+        k = op_end(o, k).unwrap();
+    }
+    if count < 2 || unan_scale <= 1.001 { 0.0 } else { unan_scale }
+}
+
+// =================================================================================================
+// 【追加 0.10022】保存時の表示・範囲記憶・マークジャンプ (0.10021 までの jww.ts の viewMarks)。用紙の大きさ ÷ 倍率の範囲で、中心は記録した原点。
+//   既定 (倍率 1・原点 0,0) と、でたらめな値は外す
+// =================================================================================================
+pub(crate) fn view_marks(j: &mut crate::jsutil::Json, views: &[(f64, f64, f64)], paper_w: f64, paper_h: f64) {
+    j.raw("[");
+    for (i, &(sc, x, y)) in views.iter().enumerate() {
+        if !(sc > 0.001 && sc < 1e6) || !x.is_finite() || !y.is_finite() || x.abs() > 1e7 || y.abs() > 1e7 { continue; }
+        if (sc - 1.0).abs() < 1e-9 && x == 0.0 && y == 0.0 { continue; }
+        let (hw, hh) = (paper_w / sc / 2.0, paper_h / sc / 2.0);
+        let label = match i { 0 => "保存時の表示".to_string(), 1 => "範囲記憶".to_string(), _ => format!("マーク {}", i - 1) };
+        j.sep().raw("[").str(&label).raw(",").num(x - hw).raw(",").num(y - hh).raw(",").num(x + hw).raw(",").num(y + hh).raw("]");
+    }
+    j.raw("]");
+}
+/// paperSize の幅と高さ (A0〜A4・2A〜5A、横長)
+pub(crate) fn paper_size(code: i32) -> Option<(f64, f64)> {
+    Some(match code { 0 => (1189.0, 841.0), 1 => (841.0, 594.0), 2 => (594.0, 420.0), 3 => (420.0, 297.0), 4 => (297.0, 210.0), 8 => (1682.0, 1189.0), 9 => (2378.0, 1682.0), 10 => (3364.0, 2378.0), 11 => (4756.0, 3364.0), _ => return None })
+}
+
+// =================================================================================================
+// 【追加 0.10022】同じ位置に置かれた違う文字 (0.10021 までの jww.ts の overlappingTexts)。同じレイヤで、位置 (始点、用紙の mm) と角度が同じで、
+//   中身 (前後の空白を除く) が違う文字の組を数える。空の文字は数えない。text は文字をつないだ UTF-16、prm は文字ごとに
+//   (レイヤの位置, 長さ, 文字の位置, 長さ, x, y, 角度) の 7 つ。結果は JSON {"count":数,"samples":[[[位置, 長さ], …], …]}
+//   (見本は 5 組・3 つまで。前後の空白を除いた文字の text の中の位置)
+// =================================================================================================
+fn js_round_key(v: f64) -> u64 {
+    // String(Math.round(v)) が同じなら同じ鍵 (-0 は 0、NaN は 1 つ)
+    if v.is_nan() { return f64::NAN.to_bits(); }
+    let r = v.floor();
+    let r = if v - r >= 0.5 { r + 1.0 } else { r };
+    (if r == 0.0 { 0.0 } else { r }).to_bits()
+}
+#[no_mangle]
+pub unsafe extern "C" fn jww_overlaps(text: *const u16, tlen: usize, prm: *const f64, n: usize) {
+    let t = if tlen == 0 { &[][..] } else { std::slice::from_raw_parts(text, tlen) };
+    let p = if n == 0 { &[][..] } else { std::slice::from_raw_parts(prm, n * 7) };
+    let sl = |a: f64, l: f64| -> (usize, usize) { let a = (a as usize).min(t.len()); (a, (a + l as usize).min(t.len())) };
+    let mut at: crate::jsutil::FxMap<(Vec<u16>, u64, u64, u64), usize> = Default::default();
+    let mut sets: Vec<Vec<(usize, usize)>> = Vec::new();
+    for q in p.chunks(7) {
+        let (a, b) = sl(q[2], q[3]);
+        let mut a = a;
+        let mut b = b;
+        while a < b && js_space(t[a]) { a += 1; }
+        while b > a && js_space(t[b - 1]) { b -= 1; }
+        if a == b { continue; }
+        let rot = if q[6].is_nan() || q[6] == 0.0 { 0.0 } else { q[6] };
+        let (la, lb) = sl(q[0], q[1]);
+        let key = (t[la..lb].to_vec(), js_round_key(q[4] * 1000.0), js_round_key(q[5] * 1000.0), js_round_key(rot * 1000.0));
+        let id = match at.get(&key) { Some(&i) => i, None => { at.insert(key, sets.len()); sets.push(Vec::new()); sets.len() - 1 } };
+        if !sets[id].iter().any(|&(x, y)| t[x..y] == t[a..b]) { sets[id].push((a, b)); }
+    }
+    // 見本は文字の位置と長さ (text の中) で返す
+    let many: Vec<&Vec<(usize, usize)>> = sets.iter().filter(|s| s.len() >= 2).collect();
+    let mut j = crate::jsutil::Json::new();
+    j.raw("{").k("count").num(many.len() as f64).k("samples").raw("[");
+    for set in many.iter().take(5) {
+        j.sep().raw("[");
+        for &(x, y) in set.iter().take(3) { j.sep().raw("[").num(x as f64).raw(",").num((y - x) as f64).raw("]"); }
+        j.raw("]");
+    }
+    j.raw("]}");
+    crate::set_result(j.s.into_bytes());
 }

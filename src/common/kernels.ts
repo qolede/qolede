@@ -128,6 +128,7 @@ export interface KernelsExports {
   jww_read(data: number, len: number): void;
   jwc_doc(data: number, len: number, kind: number, poolMax: number, recordsMax: number, textBytes: number): void;   // 【追加 0.9942】JWC・JWK を図形の並びに (jwc_doc.rs)
   jww_pages(v: number, n: number, paperW: number, paperH: number): void;   // 【追加 0.9943】Jw_cad の図面を用紙に並べる (jww_pages.rs)
+  jww_overlaps(text: number, len: number, prm: number, n: number): void;   // 【追加 0.10022】Jw_cad の同じ位置の違う文字を数える (jww_image.rs)
   f64_ptr(): number;   // 【追加 0.6991】f64 の結果の置き場 (写さずに Float64Array で読む)
   f64_len(): number;
   f64_free(): void;
