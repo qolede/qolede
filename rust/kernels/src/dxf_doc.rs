@@ -326,6 +326,47 @@ fn put_ranges(out: &mut Vec<f64>, idx: &[u32]) {
 }
 fn int_or0(v: f64) -> f64 { if v.is_nan() || v == 0.0 { 0.0 } else { v } }
 
+/// 【追加 0.10631】図形の共通の値 (dxf.ts の extractProps・handleEntity の 60・flipByCodes の押し出しと高さ) を置く。idx は図形の組の番号の並び。
+///   [60 が 1 の組がある, 5 の位置, 8 の位置, 62, 420, 6 の位置, 線の太さ (mm、-1 = ByLayer・-2 = ByBlock・-3 = 既定), 線種の尺度 (使わないなら 1),
+///    440 がある, 440, 210, 220, 230, 高さ (38、無ければ 30)]
+///   位置は図形の組の並び (JS の codes) の中の番号 (-1 = 無し)。5・8・6・62・420・370・48 は後のもの、440・210・220・230・38・30 は先のもの。
+///   数は parseInt・parseFloat の値 (62・420 は NaN のこともある。色にするのは JS)
+fn put_props(d: &Doc, idx: &[u32], out: &mut Vec<f64>) {
+    let (mut hidden, mut h, mut l, mut lt) = (false, -1f64, -1f64, -1f64);
+    let (mut c, mut tc, mut lw, mut lts) = (256f64, -1f64, -1f64, 1f64);
+    let (mut tr, mut has_tr) = (f64::NAN, false);
+    let (mut nx, mut ny, mut nz, mut e38, mut e30): (Option<f64>, Option<f64>, Option<f64>, Option<f64>, Option<f64>) = (None, None, None, None, None);
+    let num = |k: usize| { let v = parse_float(d.val(k)); if v.is_finite() { v } else { f64::NAN } };
+    for (pos, &k) in idx.iter().enumerate() {
+        let k = k as usize;
+        let code = d.toks[k].code;
+        match code {
+            60 => { if parse_int_auto(d.val(k)) == 1.0 { hidden = true; } }
+            5 => h = pos as f64,
+            440 => { if !has_tr { tr = parse_int_auto(d.val(k)); has_tr = true; } }
+            48 => lts = parse_float(d.val(k)),
+            8 => l = pos as f64,
+            6 => lt = pos as f64,
+            62 => c = parse_int_auto(d.val(k)),
+            420 => tc = parse_int_auto(d.val(k)),
+            370 => lw = parse_int_auto(d.val(k)),
+            210 => { if nx.is_none() { nx = Some(num(k)); } }
+            220 => { if ny.is_none() { ny = Some(num(k)); } }
+            230 => { if nz.is_none() { nz = Some(num(k)); } }
+            38 => { if e38.is_none() { e38 = Some(num(k)); } }
+            30 => { if e30.is_none() { e30 = Some(num(k)); } }
+            _ => {}
+        }
+    }
+    let lw_mm = if lw == -1.0 { -1.0 } else if lw == -2.0 { -2.0 } else if lw >= 0.0 { lw / 100.0 } else { -3.0 };
+    let lts = if lts.is_finite() && lts > 0.0 && lts != 1.0 { lts } else { 1.0 };
+    // getNum: 読めない値は既定 (NaN にしたものを既定に替える)
+    let or = |v: Option<f64>, def: f64| match v { Some(x) if !x.is_nan() => x, _ => def };
+    let elev = int_or0(or(e38, or(e30, 0.0)));
+    // 14 個 (dxf.ts の DXF_PROPS_N)
+    out.extend_from_slice(&[if hidden { 1.0 } else { 0.0 }, h, l, c, tc, lt, lw_mm, lts, if has_tr { 1.0 } else { 0.0 }, tr, or(nx, 0.0), or(ny, 0.0), or(nz, 1.0), elev]);
+}
+
 fn ents_plan(d: &Doc, s: usize, e: usize, out: &mut Vec<f64>) {
     let mut cur_type: Option<usize> = None;   // 種類の組の番号
     let mut cur: Vec<u32> = Vec::new();
@@ -340,6 +381,7 @@ fn ents_plan(d: &Doc, s: usize, e: usize, out: &mut Vec<f64>) {
     let flush = |out: &mut Vec<f64>, t: Option<usize>, cur: &Vec<u32>, paper: bool| {
         let Some(t) = t else { return };
         out.push(1.0); out.push(t as f64); out.push(if paper { 1.0 } else { 0.0 });
+        put_props(d, cur, out);   // 【追加 0.10631】
         put_ranges(out, cur);
     };
     for gi in s..e {
@@ -354,6 +396,7 @@ fn ents_plan(d: &Doc, s: usize, e: usize, out: &mut Vec<f64>) {
                     if cur_is_vertex { verts.push(std::mem::take(&mut cur)); }
                     let hidden = poly_hdrs.iter().any(|&k| d.is(k as usize, 60) && parse_int_auto(d.val(k as usize)) == 1.0);
                     out.push(2.0); out.push(if pps { 1.0 } else { 0.0 }); out.push(pflags); out.push(pm); out.push(pn); out.push(if hidden { 1.0 } else { 0.0 });
+                    put_props(d, &poly_hdrs, out);   // 【追加 0.10631】見出しの共通の値
                     put_ranges(out, &poly_hdrs);
                     out.push(verts.len() as f64);
                     for v in &verts { put_ranges(out, v); }
