@@ -46,6 +46,7 @@ pub extern "C" fn dwg_tbl(kind: i32, pos: f64, end: f64, ver: i32, flags: i32, s
         2008 => control(&mut r, hr.as_mut(), ver, flags, start, ds_in, sr.is_some()),   // 【追加 0.11814】表の管理 (LAYER_CONTROL・BLOCK_CONTROL など)
         82 => layout(&mut r, sr.as_mut(), hr.as_mut(), ver, flags, start, ds_in, &mut out),   // 【追加 0.11815】レイアウト (LAYOUT)
         2009 | 2010 => block_header(&mut r, sr.as_mut(), hr.as_mut(), ver, flags, start, ds_in, kind == 2010, &mut out),   // 【追加 0.11816】ブロックの見出し
+        2011 => block_header_r2000(&mut r, hr.as_mut(), ver, flags, start, ds_in, sr.is_some(), &mut out),   // 【追加 0.11817】R2000 までのブロックの見出し
         2002 => image_def(&mut r, sr.as_mut(), ver, flags, &mut out),  // 【追加 0.11808】画像の定義 (IMAGEDEF) のファイル名
         73 => mline_style(&mut r, sr.as_mut(), hr.as_mut(), ver, flags, start, ds_in, &mut out),   // 【追加 0.11806】
         69 => dimstyle(&mut r, sr.as_mut(), hr.as_mut(), ver, flags, start, ds_in, &mut out),   // 【追加 0.11805】
@@ -581,5 +582,39 @@ fn bh_handles(h: &mut Bits, reac: i32, xdm: bool, ocnt: i32, f: &mut Vec<f64>) -
     if !xdm { h.handle()?; }
     h.handle()?; h.handle()?;
     for _ in 0..ocnt.max(0) { let x = h.handle()?; push_h(f, x); }
+    Ok(())
+}
+
+/// 【追加 0.11817】R2000 までのブロックの見出し (BLOCK_HEADER、型 49。0.11816 までの dwg-2000.ts の readBlockHeader)。見出しの後の 名前 T・64 の旗・
+/// 外部参照の番号 BS・依存・無名・属性・外部参照・上書き・(R2000 から) 読み込み済みの旗・基点 3BD、ハンドルの区画 (handleSectionReader と同じ) の
+/// 親・反応・外部辞書・NULL・BLOCK・(外部参照でなければ) 最初と最後の図形。どこで止まっても状態を返す。
+/// REC 5〜7 = 名前、8 = 最初と最後を読んだか、13〜15 = 基点、18〜22 = 最初、23〜27 = 最後
+#[allow(clippy::too_many_arguments)]
+fn block_header_r2000(r: &mut Bits, hr: Option<&mut Bits>, v: i32, flags: i32, start: f64, ds_in: f64, has_sr: bool, out: &mut Vec<u8>) -> R<()> {
+    let (reac, xdm) = tbl_head(r, v, flags)?;
+    let ds = if rec()[2].is_nan() { ds_in } else { rec()[2] };
+    name(r, None, out, 5)?;
+    r.bit()?; r.bs()?; r.bit()?; r.bit()?; r.bit()?;
+    let xref = r.bit()?; let over = r.bit()?;
+    if v >= 15 { r.bit()?; }
+    let bp = r.bd3()?;
+    { let o = rec(); o[8] = 0.0; o[13] = bp[0]; o[14] = bp[1]; o[15] = bp[2]; }
+    let both = !xref && !over;
+    match hr {
+        Some(h) => bh2000_handles(h, reac, xdm, both),
+        None => { handle_section(r, v, start, ds, has_sr)?; bh2000_handles(r, reac, xdm, both) }
+    }
+}
+
+fn bh2000_handles(h: &mut Bits, reac: i32, xdm: bool, both: bool) -> R<()> {
+    h.handle()?;
+    for _ in 0..reac.max(0) { h.handle()?; }
+    if !xdm { h.handle()?; }
+    h.handle()?; h.handle()?;
+    if both {
+        let a = h.handle()?; let b = h.handle()?;
+        put_h(18, Some(a)); put_h(23, Some(b));
+        rec()[8] = 1.0;
+    }
     Ok(())
 }
