@@ -28,6 +28,7 @@ import jxrWasmGz from '../../../vendor/jxr/jxrlib.wasm.br.b64.txt?pack';
 import { unpackGzipBase64 } from '../../../common/base64';   // 【追加 0.1241】
 import { mbText } from '../../../common/size-text';   // 【追加 0.1991】
 import { jxlDecodeWith, JxlTrap, type JxImage, type JxlMod } from '../../../common/jxl-core';   // 【追加 0.2161】
+import { takeF64, takeResult, withKernels } from '../../../common/kernels';   // 【追加 0.9968】
 
 export type JxKind = 'jxl' | 'jxr';
 const NAME_RE = /\.(jxl|jxr|hdp|wdp)$/i;
@@ -50,85 +51,53 @@ export function sniffJxlJxr(h: Uint8Array): JxKind | null {
 }
 
 // ---- 先頭の欄 (幅と高さ) ----
-// JPEG XL のコードストリームの SizeHeader (ISO/IEC 18181-1 の D.2)。ビットは下位から読む
-class Bits {
-  p = 0;
-  private b: Uint8Array;   // 【変更 0.3751】constructor の引数のプロパティをやめた (erasableSyntaxOnly、K6)
-  constructor(b: Uint8Array) { this.b = b;}
-  u(n: number): number {
-    let v = 0;
-    for (let i = 0; i < n; i++, this.p++) {
-      const byte = this.b[this.p >> 3];
-      if (byte === undefined) throw new FormatError('JPEG XL の先頭の欄が途中で切れています。');
-      v += ((byte >> (this.p & 7)) & 1) * 2 ** i;
-    }
-    return v;
-  }
-  u32(d: [number, number][]): number { const [o, n] = d[this.u(2)]; return o + this.u(n); }
-}
-const JXL_DIM: [number, number][] = [[1, 9], [1, 13], [1, 18], [1, 30]];
-const JXL_RATIO: [number, number][] = [[1, 1], [12, 10], [4, 3], [3, 2], [16, 9], [5, 4], [2, 1]];
+// 【変更 0.9968】読むのは rust/kernels の jxl_jxr.rs (jxl_size・jxl_boxes・jxr_head・jxr_cs_size。0.9967 までの TypeScript を写したもの。
+// 前の版は tests/unit/ref/jxl-jxr-ts.ts)。ここはファイルを読む所と誤りの文だけ
+/** JPEG XL のコードストリームの SizeHeader (ISO/IEC 18181-1 の D.2) から幅・高さ */
 export function jxlSize(cs: Uint8Array): { width: number; height: number } {
-  if (cs[0] !== 0xFF || cs[1] !== 0x0A) throw new FormatError('JPEG XL のコードストリームの印 (FF 0A) がありません。');
-  const r = new Bits(cs.subarray(2));
-  const small = r.u(1);
-  const height = small ? (r.u(5) + 1) * 8 : r.u32(JXL_DIM);
-  const ratio = r.u(3);
-  let width: number;
-  if (ratio) { const [a, b] = JXL_RATIO[ratio - 1]; width = Math.floor(height * a / b); }
-  else width = small ? (r.u(5) + 1) * 8 : r.u32(JXL_DIM);
-  return { width, height };
+  const r = withKernels((k, put) => { const d = put(cs); return { code: k.jxl_size(d.ptr, d.len), v: takeF64(k) }; });
+  if (r.code === 1) throw new FormatError('JPEG XL のコードストリームの印 (FF 0A) がありません。');
+  if (r.code === 2) throw new FormatError('JPEG XL の先頭の欄が途中で切れています。');
+  return { width: r.v[0], height: r.v[1] };
 }
 // 箱の形 (ISO/IEC 18181-2) なら、jxlc の中身か、jxlp の中身を通し番号の順につないだもの (§5) の先頭を返す。箱の頭だけを読んで進む。
 // 【変更 0.800】0.799 までは最初の jxlp の中身だけを見たので、1 つ目の jxlp が短いと、適合するファイルでも大きさの欄が
 // 「途中で切れています」となった (0.755 のレビューの P2)。jxlp の先頭 4 バイトは通し番号 (最上位ビットは最後の箱の印)。
 // 番号が 0 から 1 つずつ増えているかを確かめ、間に別の箱 (Exif など) があっても飛ばして、JXL_CS_HEAD バイトに届くまでつなぐ。
 // ファイル全体は写さない (読むのは箱の頭と、つなぐ分だけ)。
-const JXL_CS_HEAD = 64;   // 大きさの欄 (SizeHeader) は印の 2 バイト + 最大 9 バイト。余裕をみて 64 バイト
+// 集めるのは 64 バイト (大きさの欄 (SizeHeader) は印の 2 バイト + 最大 9 バイト。余裕をみて。jxl_boxes の HEAD)
 // JPEG XL の大きさの欄を読むための、符号の頭の数十バイトを取る (箱に入っていれば jxlc・jxlp の箱をつなぐ)
 async function jxlCodestreamHead(file: Blob): Promise<{ cs: Uint8Array; container: boolean }> {
-  const first = new Uint8Array(await file.slice(0, JXL_CS_HEAD).arrayBuffer());
-  if (first[0] === 0xFF && first[1] === 0x0A) return { cs: first, container: false };
+  // 【変更 0.9968】箱をたどる所は部品の jxl_boxes。部品が次に読む所を返し、ここはファイルから読んで渡すだけ
+  const state = new Float64Array(12);
   const parts: Uint8Array[] = [];
-  let at = 0, got = 0, next = 0, last = false;
-  const joined = () => {
-    const cs = new Uint8Array(got);
-    let o = 0;
-    for (const p of parts) { cs.set(p, o); o += p.length; }
-    return { cs, container: true };
-  };
-  for (let n = 0; n < 4096 && at + 8 <= file.size; n++) {
-    const h = new DataView(await file.slice(at, at + 16).arrayBuffer());
-    let size = h.getUint32(0), head = 8;
-    const type = String.fromCharCode(h.getUint8(4), h.getUint8(5), h.getUint8(6), h.getUint8(7));
-    if (size === 1) {
-      if (h.byteLength < 16) break;
-      size = Number(h.getBigUint64(8)); head = 16;
-    } else if (size === 0) size = file.size - at;
-    if (size < head) break;
-    const end = Math.min(at + size, file.size);
-    if (type === 'jxlc') {
-      if (next) throw new FormatError('JPEG XL の箱に jxlp と jxlc が混ざっています。');
-      return { cs: new Uint8Array(await file.slice(at + head, Math.min(at + head + JXL_CS_HEAD, end)).arrayBuffer()), container: true };
-    }
-    if (type === 'jxlp') {
-      if (end < at + head + 4) throw new FormatError('JPEG XL の jxlp の箱が短すぎます (通し番号がありません)。');
-      if (last) throw new FormatError('JPEG XL の最後の jxlp の後に、さらに jxlp があります。');
-      const word = new DataView(await file.slice(at + head, at + head + 4).arrayBuffer()).getUint32(0);
-      const index = word & 0x7FFFFFFF;
-      if (index !== next) {
-        throw new FormatError('JPEG XL の jxlp の通し番号が' + (index < next ? '重なっているか逆順です' : '抜けています') + ' (' + next + ' のはずが ' + index + ')。');
+  let got = new Uint8Array(0), first = got;
+  const read = async (v: Float64Array) => new Uint8Array(await file.slice(v[0], v[1]).arrayBuffer());
+  for (;;) {
+    const r = withKernels((k, put) => {
+      const s = put(new Uint8Array(state.buffer)), d = put(got);
+      const code = k.jxl_boxes(s.ptr, d.len ? d.ptr : 0, d.len, file.size);
+      state.set(new Float64Array(k.memory.buffer, s.ptr, 12));
+      return { code, v: takeF64(k) };
+    });
+    switch (r.code) {
+      case 1: got = await read(r.v); if (!first.length && state[0] === 1) first = got; continue;
+      case 2: return { cs: first, container: false };
+      case 3: return { cs: await read(r.v), container: true };
+      case 4: parts.push(await read(r.v)); got = new Uint8Array(0); continue;
+      case 5: {
+        const cs = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+        let o = 0;
+        for (const p of parts) { cs.set(p, o); o += p.length; }
+        return { cs, container: true };
       }
-      next++;
-      last = (word >>> 31) === 1;
-      const from = at + head + 4, take = Math.min(end - from, JXL_CS_HEAD - got);
-      if (take > 0) { parts.push(new Uint8Array(await file.slice(from, from + take).arrayBuffer())); got += take; }
-      if (got >= JXL_CS_HEAD || last) return joined();
+      case -1: throw new FormatError('JPEG XL の箱に jxlp と jxlc が混ざっています。');
+      case -2: throw new FormatError('JPEG XL の jxlp の箱が短すぎます (通し番号がありません)。');
+      case -3: throw new FormatError('JPEG XL の最後の jxlp の後に、さらに jxlp があります。');
+      case -4: throw new FormatError('JPEG XL の jxlp の通し番号が' + (r.v[1] < r.v[0] ? '重なっているか逆順です' : '抜けています') + ' (' + r.v[0] + ' のはずが ' + r.v[1] + ')。');
+      default: throw new FormatError('JPEG XL の箱の中にコードストリーム (jxlc・jxlp) が見つかりません。');
     }
-    at += size;
   }
-  if (next) return joined();   // 最後の印の前にファイルが終わった: つないだ分で読む (足りなければ jxlSize が「途中で切れています」)
-  throw new FormatError('JPEG XL の箱の中にコードストリーム (jxlc・jxlp) が見つかりません。');
 }
 // JPEG XR の先頭の IFD (TIFF に似た形。ITU-T T.832 の A.5) の幅 (BC80)・高さ (BC81)
 const JXR_PIXFMT_NAMES: Record<number, string> = {
@@ -141,38 +110,18 @@ const JXR_PIXFMT_NAMES: Record<number, string> = {
 };
 // JPEG XR (TIFF に似た形) の IFD から幅・高さ・画素の形式・画像の位置を読む
 export function jxrHead(u8: Uint8Array): { width: number; height: number; format: string; imageOffset: number } {
-  if (u8.length < 8) throw new FormatError('JPEG XR の先頭の欄が短すぎます。');
-  const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
-  const ifd = dv.getUint32(4, true);
-  if (ifd + 2 > u8.length) throw new FormatError('JPEG XR の先頭の欄 (IFD) の位置が壊れています。');
-  const n = dv.getUint16(ifd, true);
-  let width = 0, height = 0, format = '', imageOffset = -1;
-  for (let i = 0; i < n; i++) {
-    const e = ifd + 2 + i * 12;
-    if (e + 12 > u8.length) break;
-    const tag = dv.getUint16(e, true), type = dv.getUint16(e + 2, true);
-    // 【修正 0.886】BYTE (型 1) は 1 バイトだけ読む。0.885 までは BYTE も 4 バイトで読み、使わない後ろのバイトが 0 でないと幅・高さを
-    // 取り違えた (0.800 の追加レビューの JPEG XR の BYTE 型の寸法)
-    const val = type === 1 ? dv.getUint8(e + 8) : type === 3 ? dv.getUint16(e + 8, true) : dv.getUint32(e + 8, true);   // BYTE・SHORT・LONG
-    if (tag === 0xBC80) width = val;
-    else if (tag === 0xBC81) height = val;
-    else if (tag === 0xBC01 && dv.getUint32(e + 4, true) === 16 && val + 16 <= u8.length) format = JXR_PIXFMT_NAMES[u8[val + 15]] || '';
-    else if (tag === 0xBCC0) imageOffset = val;   // 【追加 0.825】符号列 (IMAGE_OFFSET) の位置
-  }
-  if (!width || !height) throw new FormatError('JPEG XR の先頭の欄に画像の大きさがありません。');
-  return { width, height, format, imageOffset };
+  const r = withKernels((k, put) => { const d = put(u8); return { code: k.jxr_head(d.ptr, d.len), v: takeF64(k) }; });
+  if (r.code === 1) throw new FormatError('JPEG XR の先頭の欄が短すぎます。');
+  if (r.code === 2) throw new FormatError('JPEG XR の先頭の欄 (IFD) の位置が壊れています。');
+  if (r.code === 3) throw new FormatError('JPEG XR の先頭の欄に画像の大きさがありません。');
+  return { width: r.v[0], height: r.v[1], format: r.v[2] >= 0 ? JXR_PIXFMT_NAMES[r.v[2]] || '' : '', imageOffset: r.v[3] };
 }
 // 【追加 0.825】符号列の頭 (ITU-T T.832 の IMAGE_HEADER) から幅・高さを読む。読めなければ null。
 // 「WMPHOTO\0」(8 バイト) の後に、版 (4 ビット・1) などの印が 4 バイト続き、3 バイト目の最上位ビットが SHORT_HEADER_FLAG。
-// その後に IMAGE_WIDTH_MINUS1・IMAGE_HEIGHT_MINUS1 が、SHORT_HEADER_FLAG なら 16 ビット、でなければ 32 ビットずつ (ビッグエンディアン) 並ぶ。
-// 手元の見本 12 種 (jxrlib で作ったもの) で、IFD の大きさと一致することを確かめた
+// その後に IMAGE_WIDTH_MINUS1・IMAGE_HEIGHT_MINUS1 が、SHORT_HEADER_FLAG なら 16 ビット、でなければ 32 ビットずつ (ビッグエンディアン) 並ぶ
 export function jxrCodestreamSize(cs: Uint8Array): { width: number; height: number } | null {
-  if (cs.length < 20) return null;
-  const SIG = [0x57, 0x4D, 0x50, 0x48, 0x4F, 0x54, 0x4F, 0x00];   // WMPHOTO\0
-  for (let i = 0; i < 8; i++) if (cs[i] !== SIG[i]) return null;
-  if ((cs[8] >> 4) !== 1) return null;   // 版が 1 でなければ並びが分からないので読まない
-  const dv = new DataView(cs.buffer, cs.byteOffset, cs.byteLength);
-  return (cs[10] & 0x80) ? { width: dv.getUint16(12) + 1, height: dv.getUint16(14) + 1 } : { width: dv.getUint32(12) + 1, height: dv.getUint32(16) + 1 };
+  const r = withKernels((k, put) => { const d = put(cs); return { code: k.jxr_cs_size(d.ptr, d.len), v: takeF64(k) }; });
+  return r.code ? { width: r.v[0], height: r.v[1] } : null;
 }
 
 /** 先頭の欄を読む。JPEG XL・JPEG XR でなければ null。欄が壊れていれば FormatError */
@@ -237,106 +186,28 @@ function jxrMod() { if (!jxrPromise) { jxrPromise = startJxr(); jxrPromise.catch
 export interface JxrPixInfo { width: number; height: number; stride: number; bpp: number; ch: number; cf: number; bd: number; grBit: number; bw: number }
 const jxrInfoOf = (w: ArrayLike<number>): JxrPixInfo =>
   ({ width: w[1], height: w[2], stride: w[3], bpp: w[4], ch: w[5], cf: w[6], bd: w[7], grBit: w[8], bw: w[9] });
-const CF = { Y_ONLY: 0, YUV_420: 1, YUV_422: 2, YUV_444: 3, CMYK: 4, CMYKDIRECT: 5, NCOMPONENT: 6, RGB: 7, RGBE: 8 };
-const BD = { B1: 0, B8: 1, B16: 2, B16S: 3, B16F: 4, B32: 5, B32S: 6, B32F: 7, B5: 8, B10: 9, B565: 10, B1ALT: 15 };
-const HAS_ALPHA = 0x10, PREMUL = 0x20, BGR = 0x40;
-const toSrgb = (v: number) => (v <= 0 ? 0 : v >= 1 ? 1 : v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055);
-const half = (h: number) => {
-  const e = (h >> 10) & 0x1F, f = h & 0x3FF, s = h & 0x8000 ? -1 : 1;
-  if (e === 0) return s * f * 2 ** -24;
-  if (e === 31) return f ? NaN : s * Infinity;
-  return s * (1 + f / 1024) * 2 ** (e - 15);
-};
-// 0〜1 の値を 0〜255 に (NaN と範囲の外は端に)
-const to8 = (v: number) => Math.round((v !== v ? 0 : v <= 0 ? 0 : v >= 1 ? 1 : v) * 255);
-
-/** jxr_decode が返した画素 (px から stride × height バイト) を 8 ビットの RGBA にする */
+/**
+ * jxr_decode が返した画素 (px から stride × height バイト) を 8 ビットの RGBA にする。
+ * 【変更 0.9968】変換は rust/kernels の jxr_rgba (整数の形式は縮め、固定小数点・半精度・単精度と RGBE は sRGB の曲線に。CMYK は TIFF と同じ式)
+ */
 export function jxrToRgba(px: Uint8Array, p: JxrPixInfo): JxImage {
-  const { width: w, height: h, stride, bpp, ch, cf, bd, grBit } = p;
-  if (cf === CF.YUV_420 || cf === CF.YUV_422 || cf === CF.YUV_444) throw new UserError('この JPEG XR の画素の形式 (YUV のまま) には対応していません。');
-  const out = new Uint8ClampedArray(w * h * 4);
-  const dv = new DataView(px.buffer, px.byteOffset, px.byteLength);
-  const hasAlpha = (grBit & HAS_ALPHA) !== 0, premul = (grBit & PREMUL) !== 0, bgr = (grBit & BGR) !== 0;
-  let alphaSeen = false, gray = cf === CF.Y_ONLY;
-  // 詰めた形式 (1 画素がビットの並び)
-  if (bd === BD.B1 || bd === BD.B1ALT) {
-    // 白黒。jxrlib の BlackWhite は 1 が白 (bBlackWhite が立っていれば 0 が白)
-    const oneIsWhite = !p.bw;
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-      const bit = (px[y * stride + (x >> 3)] >> (7 - (x & 7))) & 1;
-      const v = (bit === 1) === oneIsWhite ? 255 : 0, o = (y * w + x) * 4;
-      out[o] = out[o + 1] = out[o + 2] = v; out[o + 3] = 255;
-    }
-    return { width: w, height: h, rgba: out, alpha: false, gray: true };
+  const n = p.width * p.height * 4;
+  if (!(n >= 0)) void new Uint8ClampedArray(n);   // 壊れた大きさは前と同じ RangeError に
+  const r = withKernels((k, put) => {
+    const d = put(px), inf = put(new Uint8Array(new Float64Array([p.width, p.height, p.stride, p.bpp, p.ch, p.cf, p.bd, p.grBit, p.bw]).buffer));
+    const code = k.jxr_rgba(d.ptr, d.len, inf.ptr);
+    const v = takeF64(k);
+    return { code, v, rgba: code >= 0 ? takeResult(k) : null };
+  });
+  switch (r.code) {
+    case -1: throw new UserError('この JPEG XR の画素の形式 (YUV のまま) には対応していません。');
+    case -2: throw new UserError('この JPEG XR の画素の深さ (' + r.v[0] + ') には対応していません。');
+    case -3: throw new FormatError('JPEG XR の画素の形式が壊れています (' + p.bpp + ' ビット・' + p.ch + ' 成分)。');
+    case -4: throw new UserError('この JPEG XR の色の形式 (' + r.v[0] + ') には対応していません。');
+    case -5: throw new RangeError('Offset is outside the bounds of the DataView');
   }
-  if (bd === BD.B5 || bd === BD.B565 || bd === BD.B10) {
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-      const o = (y * w + x) * 4;
-      let r: number, g: number, b: number;
-      if (bd === BD.B10) { const v = dv.getUint32(y * stride + x * 4, true); r = ((v >> 20) & 0x3FF) / 1023; g = ((v >> 10) & 0x3FF) / 1023; b = (v & 0x3FF) / 1023; }
-      else {
-        const v = dv.getUint16(y * stride + x * 2, true);
-        if (bd === BD.B5) { r = ((v >> 10) & 31) / 31; g = ((v >> 5) & 31) / 31; b = (v & 31) / 31; }
-        else { r = ((v >> 11) & 31) / 31; g = ((v >> 5) & 63) / 63; b = (v & 31) / 31; }
-      }
-      out[o] = to8(r); out[o + 1] = to8(g); out[o + 2] = to8(b); out[o + 3] = 255;
-    }
-    return { width: w, height: h, rgba: out, alpha: false, gray: false };
-  }
-  if (cf === CF.RGBE) {
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-      const i = y * stride + x * 4, o = (y * w + x) * 4, e = px[i + 3];
-      const k = e ? 2 ** (e - 136) : 0;   // (仮数 / 256) × 2^(e − 128)
-      out[o] = to8(toSrgb(px[i] * k)); out[o + 1] = to8(toSrgb(px[i + 1] * k)); out[o + 2] = to8(toSrgb(px[i + 2] * k)); out[o + 3] = 255;
-    }
-    return { width: w, height: h, rgba: out, alpha: false, gray: false };
-  }
-  // 1 サンプルずつの形式
-  const bits = bd === BD.B8 ? 8 : (bd === BD.B16 || bd === BD.B16S || bd === BD.B16F) ? 16 : (bd === BD.B32 || bd === BD.B32S || bd === BD.B32F) ? 32 : 0;
-  if (!bits) throw new UserError('この JPEG XR の画素の深さ (' + bd + ') には対応していません。');
-  const bytes = bits / 8, slots = Math.floor(bpp / bits);
-  if (ch < 1 || slots < ch) throw new FormatError('JPEG XR の画素の形式が壊れています (' + bpp + ' ビット・' + ch + ' 成分)。');
-  const linear = bd === BD.B16S || bd === BD.B16F || bd === BD.B32S || bd === BD.B32F;
-  const read = (i: number): number => {
-    switch (bd) {
-      case BD.B8: return px[i] / 255;
-      case BD.B16: return dv.getUint16(i, true) / 65535;
-      case BD.B16S: return dv.getInt16(i, true) / 8192;          // 固定小数点 (小数 13 ビット)
-      case BD.B16F: return half(dv.getUint16(i, true));
-      case BD.B32: return dv.getUint32(i, true) / 4294967295;
-      case BD.B32S: return dv.getInt32(i, true) / 16777216;      // 固定小数点 (小数 24 ビット)
-      default: return dv.getFloat32(i, true);
-    }
-  };
-  const isCmyk = cf === CF.CMYK || cf === CF.CMYKDIRECT;
-  const colorCh = isCmyk ? 4 : cf === CF.Y_ONLY ? 1 : (cf === CF.RGB || (cf === CF.NCOMPONENT && ch >= 3)) ? 3 : cf === CF.NCOMPONENT ? 1 : 0;
-  if (!colorCh) throw new UserError('この JPEG XR の色の形式 (' + cf + ') には対応していません。');
-  const ai = hasAlpha ? ch - 1 : -1;
-  if (cf === CF.NCOMPONENT && ch < 3) gray = true;
-  for (let y = 0; y < h; y++) {
-    const row = y * stride;
-    for (let x = 0; x < w; x++) {
-      const base = row + x * slots * bytes, o = (y * w + x) * 4;
-      const s = (k: number) => read(base + k * bytes);
-      let a = ai >= 0 ? s(ai) : 1;
-      if (!(a >= 0)) a = 0; else if (a > 1) a = 1;
-      if (isCmyk) {
-        const c8 = to8(s(0)), m8 = to8(s(1)), y8 = to8(s(2)), k8 = to8(s(3));
-        out[o] = 255 - Math.min(255, c8 + k8); out[o + 1] = 255 - Math.min(255, m8 + k8); out[o + 2] = 255 - Math.min(255, y8 + k8);
-      } else {
-        let r: number, g: number, b: number;
-        if (colorCh === 1) r = g = b = s(0);
-        else if (bgr) { b = s(0); g = s(1); r = s(2); }
-        else { r = s(0); g = s(1); b = s(2); }
-        if (premul && a > 0) { r /= a; g /= a; b /= a; }
-        if (linear) { r = toSrgb(r); g = toSrgb(g); b = toSrgb(b); }
-        out[o] = to8(r); out[o + 1] = to8(g); out[o + 2] = to8(b);
-      }
-      out[o + 3] = to8(a);
-      if (out[o + 3] !== 255) alphaSeen = true;
-    }
-  }
-  return { width: w, height: h, rgba: out, alpha: alphaSeen, gray };
+  const rgba = new Uint8ClampedArray(r.rgba!.buffer, r.rgba!.byteOffset, r.rgba!.length);
+  return { width: p.width, height: p.height, rgba, alpha: (r.code & 1) !== 0, gray: (r.code & 2) !== 0 };
 }
 
 const JXR_ERRORS: Record<number, string> = {
