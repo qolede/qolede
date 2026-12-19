@@ -21,7 +21,7 @@ import { readDwgAppInfo, readDwgSummaryInfo } from './dwg-info';   // 【追加 
 import type { DwgFileInfo } from './dwg-info';
 import { SplineEvaluator } from './transform';   // 【追加 0.968】通過点だけのスプライン (C-1)
 import { ttfFamily } from './text-font';   // 【追加 0.4062】
-import { readDwgCmc, readDwgDimStyleSizes, readDwgEmbeddedMtext, skipDwgEmbeddedMtextTail } from './dwg-annot';   // 【追加 0.973】
+import { readDwgCmc, readDwgDimStyleSizes } from './dwg-annot';   // 【追加 0.973】
 import type { DwgMLeader } from './dwg-annot';
 import { CadWipeout, CadXline } from './model';   // 【追加 0.973】
 import { buildArcText, buildShapeMark, buildMesh, leaderArrow, buildMLeader, buildOleFrame, buildTolerance, buildUnderlay, mtextBackground, mtextColumnsOf, obliqueDeg } from './annot';   // 【追加 0.973】DXF (0.971) と共通の組み立て
@@ -1913,7 +1913,7 @@ export class BaseDwgParser {
   }
 
   _entText(o: DwgEntityHead): DwgEntityBody {   // CadText と ATTRIB (【追加 0.580】ATTRIB は文字の値を持つ)・【追加 0.973】ATTDEF
-    const r = o.r, type = o.type, v = this.ver, T = () => this._entT(o), P0 = entityP0;
+    const r = o.r, type = o.type, v = this.ver, P0 = entityP0;
     let ent = null;
     // 【最重要バグ修正】以前はip=read3BD()で挿入点のみ読み、height・rotation等はスタブ値だった。
     // mathacad Dwg2004Parser.readText()(20.4.3 TEXT (1))の完全な実装を移植する。
@@ -1935,14 +1935,14 @@ export class BaseDwgParser {
         // 【変更 0.2842】埋め込みの後ろ (注釈の欄) を読み飛ばしてタグ・印まで読み、1 行の属性と同じく隠す印 (1)・$ATTMODE・定数 (2) に従う。
         //   0.2841 までは並びが決まっていなかったので後ろを読まず、隠した属性も $ATTMODE = 0 の図面でも出し、ブロックの中の定数の属性は
         //   出さなかった。並びは LibreDWG 8a704bc (ODA に合わせた)。読めない・タグが妥当でないときは今までどおり (出す) にする
-        let em = null, tag: string | null = null, af = 0;
-        try { em = readDwgEmbeddedMtext(r, T); } catch (e) { ParseWarn.skip("BaseDwgParser.attribMtext", e); }
-        if (em) {
-          try {
-            skipDwgEmbeddedMtextTail(r, T, v);
-            const tg = T(); r.readBS(); const f = r.readUnsignedByte();
-            if (/^[^\s\x00-\x1f]{1,255}$/.test(tg)) { tag = tg; af = f; }
-          } catch (e) { ParseWarn.skip("BaseDwgParser.attribMtextTail", e); }
+        // 【変更 0.10821】埋め込みの MTEXT・後ろの欄・タグの読みは dwg_ent.rs (text の続き)。止まった所は知らせの数に入れる (前は try)
+        if (R[26] === 2) ParseWarn.skip("BaseDwgParser.attribMtext", DwgKernel.error(R[27], R));
+        if (R[40] === 2) ParseWarn.skip("BaseDwgParser.attribMtextTail", DwgKernel.error(R[41], R));
+        const em = R[26] === 1 ? { ins: [R[28], R[29], R[30]], width: R[31], height: R[32], attachment: R[33], xdir: [R[34], R[35], R[36]], text: DwgKernel.text(R, 37, b, r) } : null;
+        let tag: string | null = null, af = 0;
+        if (R[40] === 1) {
+          const tg = DwgKernel.text(R, 43, b, r);
+          if (/^[^\s\x00-\x1f]{1,255}$/.test(tg)) { tag = tg; af = R[46]; }
         }
         const layoutOwned = type === 3 && this._isLayoutOwned(o);
         if (tag !== null) {
