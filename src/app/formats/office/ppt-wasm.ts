@@ -9,6 +9,7 @@
 //                   描く側はまだ無いので、値は仕様の数のまま返す (色の配色の番号・書体の番号などは描く段で解く)
 //   段 4 (0.10754): スライドを SVG にする (pptSvg。形・塗り・線・図・文字。文字は foreignObject の XHTML で、折り返しはブラウザ)。
 //                   図は部品が href="qd-blip:番号" と書き、ここで data: URL に差し替える (EMF・WMF は Qolédé の描き手で SVG に)
+//   段 5 (0.10755〜): 描き足し。PICT は部品が SVG にする (ppt_pict)、TIFF は Qolédé の TIFF の読み (tiff/tiff-decoder) で BMP に
 //   段 3 (0.10753): 図形の木 (グループ・位置・形の番号・性質)・背景の図形・配置と配色・図 (BLIP。Pictures の流れの暗号も解き、
 //                   EMF・WMF・PICT は展開、DIB は BMP の頭を付ける)・リンクの先
 // 部品は .ppt を開いたときに初めて展開する (src/vendor/ppt、Brotli)。読み方を直すときは rust/ppt だけを直す。
@@ -16,6 +17,9 @@
 import pptWasmPack from '../../../vendor/ppt/ppt.wasm.br.b64.txt?pack';
 import { bytesToBase64, unpackGzipBase64 } from '../../../common/base64';
 import { metafileSvg, metafileSvgSized } from '../../../office-core/metafile';
+import { TiffDecoder } from '../../../tiff/tiff-decoder';
+import { rgbaToBmp } from '../../../tiff/bmp';
+import { OFFICE_TIFF_PIXELS } from '../../../common/limits';
 
 interface PptMod {
   memory: WebAssembly.Memory;
@@ -28,6 +32,8 @@ interface PptMod {
   ppt_blip_h(): number;
   ppt_svg(kind: number, i: number): number;
   ppt_today(len: number): void;
+  ppt_pict(): number;
+  ppt_pict_buf(len: number): number;
   out_ptr(): number;
   out_len(): number;
 }
@@ -132,9 +138,10 @@ function todayStrings(d: Date): string[] {
 }
 const IMG_MIME: Record<number, string> = { 1: 'image/png', 2: 'image/jpeg', 3: 'image/bmp' };
 /** 図の番号 → data: URL (描けない図は空。<img> の中の SVG からは blob: を読めないので data: にする) */
-function blipUrl(m: PptMod, pib: number): string {
+async function blipUrl(m: PptMod, pib: number): Promise<string> {
   const k = m.ppt_blip(pib);
   if (!k) return '';
+  if (k === 7) return m.ppt_pict() ? 'data:image/svg+xml;base64,' + bytesToBase64(new TextEncoder().encode(outText(m))) : '';   // 【追加 0.10755】
   const b = new Uint8Array(m.memory.buffer, m.out_ptr() >>> 0, m.out_len() >>> 0).slice();
   if (IMG_MIME[k]) return 'data:' + IMG_MIME[k] + ';base64,' + bytesToBase64(b);
   if (k === 5 || k === 6) {
@@ -145,7 +152,13 @@ function blipUrl(m: PptMod, pib: number): string {
     if (!svg) { try { svg = metafileSvg(b, kind); } catch { svg = null; } }
     return svg ? 'data:image/svg+xml;base64,' + bytesToBase64(new TextEncoder().encode(svg)) : '';
   }
-  return '';   // TIFF・PICT はまだ描かない (段 5)
+  if (k === 4) {   // 【追加 0.10755】TIFF は BMP にする (大きなものは画素を間引く)
+    try {
+      const pg = await TiffDecoder.decode(b.buffer, 0, { maxOut: OFFICE_TIFF_PIXELS });
+      if (pg && pg.width > 0 && pg.height > 0) return 'data:image/bmp;base64,' + bytesToBase64(rgbaToBmp(pg.rgba, pg.width, pg.height, 24));
+    } catch { /* 描けない */ }
+  }
+  return '';
 }
 /** 開いた文書のスライド (kind 0) かマスター (kind 1) の i 番目を SVG の文字にする (pptOpen の後に呼ぶ)。無ければ null。
  *  <img> の中身として出す前提 (スクリプトも外への読み込みも動かない) */
@@ -159,9 +172,13 @@ export async function pptSvg(kind: 0 | 1, i: number, now = new Date()): Promise<
   if (!m.ppt_svg(kind, i)) return null;
   const svg = outText(m);
   const cache = new Map<string, string>();
-  return svg.replace(/qd-blip:(\d+)/g, (_, n: string) => {
-    let u = cache.get(n);
-    if (u === undefined) { u = blipUrl(m, Number(n)); cache.set(n, u); }
-    return u;
-  });
+  for (const [, n] of svg.matchAll(/qd-blip:(\d+)/g)) if (!cache.has(n)) cache.set(n, await blipUrl(m, Number(n)));
+  return svg.replace(/qd-blip:(\d+)/g, (_, n: string) => cache.get(n) ?? '');
+}
+/** 【追加 0.10755】試験用: PICT のバイト列 (先頭 512 バイトの頭があってもよい) を SVG に。描けなければ null */
+export async function pptPictForTest(b: Uint8Array): Promise<string | null> {
+  const m = await pptWasm();
+  const p = m.alloc(b.length) >>> 0;
+  new Uint8Array(m.memory.buffer).set(b, p);
+  return m.ppt_pict_buf(b.length) ? outText(m) : null;
 }
