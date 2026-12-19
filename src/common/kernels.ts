@@ -554,6 +554,9 @@ export interface KernelsExports {
   dml_text(tp: number, tn: number, hp: number, hn: number, paras: number): number;   // 【追加 0.10402】
   // 【追加 0.10711】ZIP を書く所 (zip_write.rs。呼ぶ所は common/zip-write.ts)
   zip_heads(names: number, namesLen: number, meta: number, n: number): number;
+  // 【追加 0.10712】外接矩形の格子の索引 (box_grid.rs。部品 1 つに 1 つ。呼ぶ所は cad-engine/box-grid.ts)
+  grid_build(bb: number, n: number, perCell: number, maxSide: number, bigCells: number, mode: number): void;
+  grid_query(minX: number, minY: number, maxX: number, maxY: number): number;
   zip_dos(y: number, mo: number, d: number, h: number, mi: number, s: number): number;
 }
 
