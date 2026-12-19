@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { describe, expect, test } from 'vitest';
-import { BUILD_GROUPS, BUILD_PATCHES, LAZPERF, LINK_GUARD, MATH_ENGINE_URL, OOXML, RUNTIME_PATCHES, WEBIFC, applyLinkGuard, applyMathEngineUrl, lazGlueModule, resolveOoxmlRefs } from '../../src/common/lib-patches.mjs';
+import { BUILD_GROUPS, BUILD_PATCHES, LINK_GUARD, MATH_ENGINE_URL, OOXML, RUNTIME_PATCHES, WEBIFC, applyLinkGuard, applyMathEngineUrl, resolveOoxmlRefs } from '../../src/common/lib-patches.mjs';
 import { decodePackBytes } from '../../tools/pack-codec.mjs';   // 【変更 0.9712】部品は Brotli (gzip も広げる)
 
 function packParts(): Record<string, string> {
@@ -116,16 +116,11 @@ describe('実行時の書き換え', () => {
     for (const s of all) if (/@@QD:/.test(resolveOoxmlRefs(s, () => 'blob:x'))) left++;
     expect(left).toBe(0);
   });
-  test('laz-perf の付け足しが指す名前は、接続部にある', () => {   // 【変更 0.1481】ezjww の接続部は無くなった
-    const laz = decodePackBytes(Buffer.from(fs.readFileSync('src/vendor/lazperf/laz-perf.glue.br.b64.txt', 'utf8').trim(), 'base64')).toString('utf8');
-    expect(laz).toMatch(/\bcreateLazPerf\b/);
-    expect(lazGlueModule(laz).endsWith('\n;export default createLazPerf;')).toBe(true);
-  });
   test('台帳に書いた版は、同梱の注記の版と同じ', () => {
     const lic = fs.readFileSync('src/html/26-ooxml-license.html', 'utf8');
     expect(lic).toContain('data-lib="' + OOXML.name + ' ' + OOXML.version + '"');
     expect(lic).toContain(OOXML.legacy + ' ' + OOXML.version);
-    expect(fs.readFileSync('src/html/23-lazperf-note.html', 'utf8')).toContain(LAZPERF.name + ' ' + LAZPERF.version);
+    // 【変更 0.10011】laz-perf (接続部の書き換えがあった) をやめ、rust/laszip (laz-rs) にした。注記は node tools/jxl-licenses.mjs laszip が書く
     expect(fs.readFileSync('src/html/23-webifc-note.html', 'utf8')).toContain(WEBIFC.name + ' ' + WEBIFC.version);
     expect(fs.readFileSync('src/html/18-ezjww-note.html', 'utf8')).not.toContain('<script');   // 【変更 0.1481】ezjww は移したコードの使用許諾だけ
   });
@@ -177,12 +172,11 @@ describe('台帳の外で書き換えない', () => {
       "jxl-jxr.ts from '../../../vendor/jxl/jxl.wasm.br.b64.txt?pack'",   // 【追加 0.736】【変更 0.1018】rust/jxl (jxl-oxide) の wasm だけになった
       "jxl-jxr.ts from '../../../vendor/jxr/jxrlib.glue.br.b64.txt?pack'",
       "jxl-jxr.ts from '../../../vendor/jxr/jxrlib.wasm.br.b64.txt?pack'",
+      "laszip.ts from '../vendor/laszip/laszip.wasm.br.b64.txt?pack'",   // 【追加 0.10011】rust/laszip (laz-rs) の wasm (書き換えない)
       "md-render.ts from '../../../vendor/md/md.wasm.br.b64.txt?pack'",   // 【追加 0.10001】
       "mediabunny.ts from '../../../vendor/mediabunny/mediabunny.mjs.br.b64.txt?pack'",   // 【追加 0.3362】mediabunny (npm の束ねた版を書き換えない)
       "mpeg1.ts from '../../../vendor/mpeg1/mpeg1.wasm.br.b64.txt?pack'",   // 【追加 0.1713】pl_mpeg (自前で組んだ wasm、書き換えない)
       "mpeg2.ts from '../../../vendor/mpeg2/mpeg2.wasm.br.b64.txt?pack'",   // 【追加 0.3461】libmpeg2・pl_mpeg (自前で組んだ wasm、書き換えない)
-      "point-read.ts from '../../../vendor/lazperf/laz-perf.glue.br.b64.txt?pack'",   // 【変更 0.1492】gzip + base64 にした
-      "point-read.ts from '../../../vendor/lazperf/laz-perf.wasm.br.b64.txt?pack'",
       "ppt-fallback.ts from '../../../vendor/pptjs/pptjs.mjs.br.b64.txt?pack'",
       "ppt-fallback.ts from '../../../vendor/webppt/webppt.mjs.br.b64.txt?pack'",   // 【追加 0.8511】@web-ppt/core (書き換えない。Vite で 1 つにまとめるだけ)
       "rar.ts from '../vendor/rar/rar.wasm.br.b64.txt?pack'",   // 【追加 0.4842】libarchive の RAR・RAR5 の読み取り (自前で組んだ wasm、書き換えない)

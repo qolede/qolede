@@ -1,7 +1,7 @@
 // 【追加 0.3911】64 回目のコード全体レビュー (誤り・安定 6/10: 点群・表・文書を laspy・openpyxl・python-docx と突き合わせ) で直した所の試験
 import { describe, expect, test } from 'vitest';
-import { LAZ_POINT_FORMATS, PointRead, lazFail } from '../../src/app/formats/points/point-read';
-import { FormatError, UserError } from '../../src/common/errors';
+import { PointRead, lazFail } from '../../src/app/formats/points/point-read';
+import { FormatError } from '../../src/common/errors';
 
 /** 点の無い LAZ の見出し (LAS 1.2・laszip の VLR 1 つ)。pdrf は点形式 (圧縮の印 0x80 を付けて書く) */
 function lazHead(pdrf: number, recLen: number): File {
@@ -19,15 +19,14 @@ function lazHead(pdrf: number, recLen: number): File {
 }
 
 describe('LAZ の点形式', () => {
-  test('波形の欄を持つ点形式 4・5・9・10 は、展開を始める前に分かる言葉で断る (0.3901 までは WASM の読み外しで「不具合かもしれません」)', async () => {
+  // 【変更 0.10011】展開を laz-rs (rust/laszip) にしたので、波形の欄を持つ点形式 4・5・9・10 も展開する (0.10010 までは laz-perf が対応せず断っていた)。
+  // ここの見出しは VLR の中身が空なので、断らずに「壊れている」と知らせる
+  test('波形の欄を持つ点形式 4・5・9・10 も断らない (VLR が壊れていれば壊れたデータ)', async () => {
     for (const [f, len] of [[4, 57], [5, 63], [9, 59], [10, 67]]) {
       const e = await PointRead.read(lazHead(f, len)).catch(x => x);
-      expect(e).toBeInstanceOf(UserError);
-      expect(String(e.message)).toContain('点形式 ' + f + ' の LAZ は展開できません');
+      expect(e).toBeInstanceOf(FormatError);
+      expect(String(e.message)).not.toContain('展開できません');
     }
-  });
-  test('展開できる点形式は 0〜3・6〜8', () => {
-    expect([...LAZ_POINT_FORMATS].sort((a, b) => a - b)).toEqual([0, 1, 2, 3, 6, 7, 8]);
   });
   test('WASM の読み外し (RuntimeError) は壊れたデータとして知らせる', () => {
     expect(lazFail(new WebAssembly.RuntimeError('memory access out of bounds'))).toBeInstanceOf(FormatError);

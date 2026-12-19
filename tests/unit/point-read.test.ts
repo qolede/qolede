@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'vitest';
 import { PointRead } from '../../src/app/formats/points/point-read';
 
-// laz-perf の Web 用の組み立ては、ブラウザーの外では動かない。Node の上では window があるふりをする
+// 凍結の laz-perf (tests/unit/ref) の Web 用の組み立ては、ブラウザーの外では動かない。Node の上では window があるふりをする
 (globalThis as unknown as { window: unknown }).window = globalThis;
 
 const file = (bytes: Uint8Array | string, name: string) => new File([bytes as BlobPart], name);
@@ -127,7 +127,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 const fx = (n: string) => { const b = fs.readFileSync(path.join(__dirname, '..', 'fixtures', 'points', n)); return new File([new Uint8Array(b)], n); };
 // 【変更 0.910】見本 (tests/fixtures/points) はリポジトリに入れない。手元で作ってあるときだけ試す
-describe.skipIf(!fs.existsSync(path.join(__dirname, '..', 'fixtures', 'points', 'plain1.laz')))('LAZ (laz-perf)', () => {
+describe.skipIf(!fs.existsSync(path.join(__dirname, '..', 'fixtures', 'points', 'plain1.laz')))('LAZ', () => {   // 【変更 0.10011】展開は laz-rs (rust/laszip)
   test.each(['plain1.laz', 'rgb3.laz', 'rgb7.laz'])('%s を展開して座標を取る', async name => {
     const ps = await PointRead.read(fx(name));
     expect(ps).not.toBeNull();
