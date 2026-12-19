@@ -2233,37 +2233,29 @@ export class BaseDwgParser {
     this._pend = { kind: 'mleader', ml };
     return entityP0();   // 後で _entityTail が _pend から組み立てる (属性だけを返す)
   }
+  // 【変更 0.10761】下敷きの読みは dwg_ent.rs (underlay。並びは libdxfrw の DRW_Underlay::parseDwg)。ここは読んだ数から控えを作るだけ。
+  // ハンドル部に定義 (ファイル名)
   _entUnderlay(o: DwgEntityHead): DwgEntityBody {   // 【追加 0.1225】PDF・DWF・DGN の下敷き。0.1224 までは代理図形 (たいてい空) だけで何も出なかった
-    const r = o.r, type = o.type, P0 = entityP0;
-    // 並び (libdxfrw の DRW_Underlay::parseDwg): 押し出し 3BD、挿入点 3BD、回転 BD (ラジアン)、尺度 3BD、印 RC、明るさ RC、薄め RC、
-    // 切り抜きの点の数 BL と 2RD の列。R2010 から印の 0x10 (内側を抜く) があれば BS と 2RD の列が続く。ハンドル部に定義 (ファイル名)
-    r.read3BD();
-    const ins = r.read3BD(), rot = r.readBD(), sx = r.readBD(), sy = r.readBD();
-    r.readBD();
-    r.readUnsignedByte(); r.readUnsignedByte(); r.readUnsignedByte();
-    const n = r.readBL();
-    if (!(n >= 0 && n <= DWG_POLY_POINTS)) return null;
+    const type = o.type, K = this._kernOf(o.r), R = K.body(type, o.r, this.ver);
+    if (R[8] !== 0) return null;
+    const ins = [R[2], R[3], R[4]], rot = R[5], sx = R[6], sy = R[7], F = kernelsF64(K.k);
     const clip: number[][] = [];
-    for (let i = 0; i < n; i++) clip.push(r.read2RD());
+    for (let i = 0, n = R[9]; i < n; i++) clip.push([F[2 * i], F[2 * i + 1]]);
     if (![...ins, rot, sx, sy].every(Number.isFinite) || !clip.every(q => Number.isFinite(q[0]) && Number.isFinite(q[1]))) return null;
     this._pend = { kind: 'underlay', ul: { type: ['PDFUNDERLAY', 'DWFUNDERLAY', 'DGNUNDERLAY'][type - 1007], ins, sx, sy, rot, clip } };
-    return P0();   // 後で _entityTail が _pend から組み立てる (属性だけを返す)
+    return entityP0();   // 後で _entityTail が _pend から組み立てる (属性だけを返す)
   }
+  // 【変更 0.10761】IMAGE・WIPEOUT の読みは dwg_ent.rs (image_frame)。ここは読んだ数から枠・切り抜きを作るだけ
   _entImageFrame(o: DwgEntityHead): DwgEntityBody {   // 【追加 0.580】IMAGE・WIPEOUT。画像の本体は DWG の中に無いので枠だけを描く
-    const r = o.r, type = o.type, v = this.ver, P0 = entityP0;
-    r.readBL();
-    const ins = r.read3BD(), u = r.read3BD(), vv = r.read3BD();
-    const size = r.read2RD();
+    const type = o.type, K = this._kernOf(o.r), R = K.body(type, o.r, this.ver), P0 = entityP0;
+    const ins = [R[2], R[3], R[4]], u = [R[5], R[6], R[7]], vv = [R[8], R[9], R[10]], size = [R[11], R[12]];
+    const F = kernelsF64(K.k), raw: number[][] = [];
+    for (let i = 0, n = R[18]; i < n; i++) raw.push([F[2 * i], F[2 * i + 1]]);
     if (type === 1002) {
       // 【変更 0.973】WIPEOUT は下を隠す多角形 (仕様書 20.4.80 の切り抜きの境界)。点は画素の座標 (-0.5〜0.5) で、
       // 世界の座標は 挿入点 + u×(x + 0.5) + v×(高さ − 0.5 − y) (見本の DXF と比べて確かめた)。0.972 までは描かなかった
-      const dp = r.readBS();
-      r.readBit(); r.readUnsignedByte(); r.readUnsignedByte(); r.readUnsignedByte();
-      if (v >= 24) r.readBit();
-      const ct = r.readBS();
-      const raw: number[][] = [];
-      if (ct === 1) { const a = r.read2RD(), b = r.read2RD(); raw.push(a, [b[0], a[1]], b, [a[0], b[1]]); }
-      else { const n = r.readBL(); if (!(n >= 3 && n <= DWG_POLY_POINTS)) return null; for (let i = 0; i < n; i++) raw.push(r.read2RD()); }
+      if (R[15] !== 0) return null;
+      const dp = R[13];
       const sy = size[1] > 0 ? size[1] : 1;
       const pts = raw.map(q => new Point2D(ins[0] + u[0] * (q[0] + 0.5) + vv[0] * (sy - 0.5 - q[1]), ins[1] + u[1] * (q[0] + 0.5) + vv[1] * (sy - 0.5 - q[1])));
       if (pts.length > 1 && pts[0].x === pts[pts.length - 1].x && pts[0].y === pts[pts.length - 1].y) pts.pop();
@@ -2272,25 +2264,16 @@ export class BaseDwgParser {
     }
     // 【追加 0.1180】切り抜いた画像は、枠を切り抜きの輪にする (WIPEOUT と同じ並び。DXF は 0.971 から)。読めなければ今までどおり全体の枠
     let clip: number[][] | undefined, clipPx: number[][] | undefined, show = true;
-    try {
-      const dp = r.readBS();
-      show = (dp & 1) !== 0;   // 【追加 0.4162】画像を見せる印 (DXF の 70 の 1)
-      const clipping = r.readBit();
-      r.readUnsignedByte(); r.readUnsignedByte(); r.readUnsignedByte();   // 明るさ・コントラスト・淡色
-      if (v >= 24) r.readBit();   // 切り抜きの内外
-      const ct = r.readBS();
-      const raw: number[][] = [];
-      if (ct === 1) { const a = r.read2RD(), b = r.read2RD(); raw.push(a, [b[0], a[1]], b, [a[0], b[1]]); }
-      else { const n = r.readBL(); if (n >= 3 && n <= DWG_POLY_POINTS) for (let i = 0; i < n; i++) raw.push(r.read2RD()); }
-      if ((dp & 4) && clipping && raw.length >= 3) {
-        clipPx = raw.map(q => [q[0], q[1]]);   // 【追加 0.4162】画素の座標のまま (四角なら画像のその部分を描く)
-        const sy = size[1] > 0 ? size[1] : 1;
-        clip = raw.map(q => [ins[0] + u[0] * (q[0] + 0.5) + vv[0] * (sy - 0.5 - q[1]), ins[1] + u[1] * (q[0] + 0.5) + vv[1] * (sy - 0.5 - q[1])]);
-        const f = clip[0], l = clip[clip.length - 1];
-        if (clip.length > 3 && f[0] === l[0] && f[1] === l[1]) clip.pop();
-        if (!clip.every(q => Number.isFinite(q[0]) && Number.isFinite(q[1]))) clip = undefined;
-      }
-    } catch (e) { ParseWarn.skip('BaseDwgParser.image', e); }
+    if (R[17] !== 0) show = (R[13] & 1) !== 0;   // 【追加 0.4162】画像を見せる印 (DXF の 70 の 1)
+    if (R[16] !== 0) ParseWarn.skip('BaseDwgParser.image', DwgKernel.error(R[16]));
+    else if ((R[13] & 4) && R[14] !== 0 && raw.length >= 3) {
+      clipPx = raw.map(q => [q[0], q[1]]);   // 【追加 0.4162】画素の座標のまま (四角なら画像のその部分を描く)
+      const sy = size[1] > 0 ? size[1] : 1;
+      clip = raw.map(q => [ins[0] + u[0] * (q[0] + 0.5) + vv[0] * (sy - 0.5 - q[1]), ins[1] + u[1] * (q[0] + 0.5) + vv[1] * (sy - 0.5 - q[1])]);
+      const f = clip[0], l = clip[clip.length - 1];
+      if (clip.length > 3 && f[0] === l[0] && f[1] === l[1]) clip.pop();
+      if (!clip.every(q => Number.isFinite(q[0]) && Number.isFinite(q[1]))) clip = undefined;
+    }
     this._pend = { kind: 'image', ins, uPx: u, vPx: vv, size, clip, clipPx, show };
     return P0();   // 後で _entityTail が _pend から組み立てる (属性だけを返す)
   }
