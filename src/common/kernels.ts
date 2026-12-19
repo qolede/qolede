@@ -527,6 +527,12 @@ export interface KernelsExports {
   gltf_walk(): number;
   gltf_end(): number;
   gltf_close(): void;
+  /** 【追加 0.11512】材質のファイル (.mtl) の読み (文字は UTF-16、takeResult = JSON {m, t}) */
+  obj_mtl_read(text: number, len: number): void;
+  /** 【追加 0.11512】TGA の見出しの画素数 */
+  tga_pixels(p: number, n: number): number;
+  /** 【追加 0.11512】TGA を RGBA に (takeResult)。返り値は 幅 << 16 | 高さ、読めなければ 0 */
+  tga_decode(p: number, n: number, limit: number): number;
   gltf_arr_ptr(id: number): number;
   gltf_arr_len(id: number): number;
   gltf_arr_kind(id: number): number;
