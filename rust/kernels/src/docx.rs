@@ -378,3 +378,132 @@ pub unsafe extern "C" fn docx_numfmt(kind: u32, n: f64, tp: *const u16, tn: usiz
     set_result(r.iter().flat_map(|c| c.to_le_bytes()).collect());
     0
 }
+
+// ---- 【追加 0.10783】スタイル (styles.xml) と番号の定義 (numbering.xml) の読み (docx.ts の parseStyles・chain・parseNumbering・readLvl・
+//      ilvlOf から移した。0.10782 までの TypeScript は tests/unit/ref/docx-defs-ts.ts) ----
+fn ops_or_null(s: &mut String, d: &Doc, e: Option<usize>, p: bool) { match e { None => s.push_str("null"), Some(e) => if p { ppr_ops(s, d, e) } else { rpr_ops(s, d, e) } } }
+/// 子の中の、局所名の合う子の番号 (ooxmlChildren(el, name) の何番目か)
+fn nth_of(d: &Doc, el: usize, name: &str, k: usize) -> usize { kids(d, Some(el), Some(name)).iter().position(|&x| x == k).unwrap_or(0) }
+fn lvl_json(s: &mut String, d: &Doc, l: usize) {
+    let c = |n: &str| kid(d, Some(l), n);
+    let a = |n: &str| c(n).and_then(|e| attr(d, e, "val"));
+    s.push_str("{\"start\":"); json_num(s, num_or(a("start"), 1.0));
+    s.push_str(",\"fmt\":"); json_str(s, &truthy(a("numFmt")).map(|x| x.to_vec()).unwrap_or_else(|| u("decimal")));
+    s.push_str(",\"text\":"); json_str(s, if c("lvlText").is_some() { a("lvlText").unwrap_or(&[]) } else { &[] });
+    s.push_str(",\"suff\":"); json_str(s, &truthy(a("suff")).map(|x| x.to_vec()).unwrap_or_else(|| u("tab")));
+    s.push_str(",\"restart\":"); match c("lvlRestart") { Some(_) => match onum(a("lvlRestart")) { Some(v) => json_num(s, v), None => s.push_str("null") }, None => s.push_str("null") }
+    s.push_str(",\"isLgl\":"); s.push_str(if c("isLgl").is_some_and(|e| on_off(d, e)) { "true" } else { "false" });
+    s.push_str(",\"jc\":"); opt_str(s, a("lvlJc"));
+    s.push_str(",\"pPr\":"); ops_or_null(s, d, c("pPr"), true);
+    s.push_str(",\"rPr\":"); ops_or_null(s, d, c("rPr"), false);
+    s.push('}');
+}
+/// styles・numbering の文字 (無ければ has_s・has_n が 0) を読む。numbering が根から壊れていれば -2。結果は JSON
+/// {"dd": docDefaults があるか, "defR", "defP": 重ね方の並びか null, "styles": [[styleId, type, basedOn, name, 番号 (style の子の何番目か), pPr, rPr,
+///   [[tblStylePr の type, 何番目か, pPr, rPr]…]]…] (styleId の無いものも入れない), "chains": {styleId: [styles の番号…] (継承の元から)}, "defPara", "defTable",
+///   "abs": [[abstractNumId, numStyleLink, [[階層, 段]…]]…], "nums": [[numId, abstractNumId, [[階層, startOverride, 段か null]…]]…]}
+#[no_mangle]
+pub unsafe extern "C" fn docx_defs(sp: *const u16, sn: usize, has_s: u32, np: *const u16, nn: usize, has_n: u32) -> i32 {
+    let mut s = String::from("{");
+    if has_s != 0 {
+        let d = crate::xml::parse(slice(sp, sn));
+        let root = d.root;
+        let dd = crate::ooxml::first(&d, "docDefaults");
+        s.push_str("\"dd\":"); s.push_str(if dd.is_some() { "true" } else { "false" });
+        if let Some(dd) = dd {
+            s.push_str(",\"defR\":"); ops_or_null(&mut s, &d, kid(&d, kid(&d, Some(dd), "rPrDefault"), "rPr"), false);
+            s.push_str(",\"defP\":"); ops_or_null(&mut s, &d, kid(&d, kid(&d, Some(dd), "pPrDefault"), "pPr"), true);
+        }
+        s.push_str(",\"styles\":[");
+        let mut ids: Vec<(S, Option<S>)> = Vec::new();   // 入れたスタイルの (styleId, basedOn)
+        let (mut def_para, mut def_table): (Option<S>, Option<S>) = (None, None);
+        let sts = kids(&d, root, Some("style"));
+        for (k, &st) in sts.iter().enumerate() {
+            let Some(id) = truthy(attr(&d, st, "styleId")) else { continue };
+            let ty = attr(&d, st, "type");
+            let based = kid(&d, Some(st), "basedOn").and_then(|e| attr(&d, e, "val"));
+            if !ids.is_empty() { s.push(','); }
+            s.push('['); json_str(&mut s, id); s.push(','); opt_str(&mut s, ty); s.push(','); opt_str(&mut s, based); s.push(',');
+            json_str(&mut s, truthy(kid(&d, Some(st), "name").and_then(|e| attr(&d, e, "val"))).unwrap_or(&[]));
+            s.push(','); json_num(&mut s, k as f64);
+            s.push(','); ops_or_null(&mut s, &d, kid(&d, Some(st), "pPr"), true);
+            s.push(','); ops_or_null(&mut s, &d, kid(&d, Some(st), "rPr"), false);
+            s.push_str(",[");
+            for (j, c) in kids(&d, Some(st), Some("tblStylePr")).into_iter().enumerate() {
+                if j > 0 { s.push(','); }
+                s.push('['); json_str(&mut s, attr(&d, c, "type").unwrap_or(&[])); s.push(','); json_num(&mut s, nth_of(&d, st, "tblStylePr", c) as f64);
+                s.push(','); ops_or_null(&mut s, &d, kid(&d, Some(c), "pPr"), true);
+                s.push(','); ops_or_null(&mut s, &d, kid(&d, Some(c), "rPr"), false);
+                s.push(']');
+            }
+            s.push_str("]]");
+            ids.push((id.to_vec(), based.map(|x| x.to_vec())));
+            let def = attr(&d, st, "default").is_some_and(|v| eq(v, "1") || eq(v, "true"));
+            if def && ty.is_some_and(|t| eq(t, "paragraph")) { def_para = Some(id.to_vec()); }
+            if def && ty.is_some_and(|t| eq(t, "table")) { def_table = Some(id.to_vec()); }
+        }
+        s.push_str("],\"chains\":{");
+        // chain: 同じ styleId は後のものが効く (Map.set)。継承は元から順、循環と 32 段で止める
+        let last = |id: &[u16]| ids.iter().rposition(|x| x.0 == id);
+        let mut done: Vec<&S> = Vec::new();
+        for (i, (id, _)) in ids.iter().enumerate() {
+            if last(id) != Some(i) || done.contains(&id) { continue; }
+            done.push(id);
+            if done.len() > 1 { s.push(','); }
+            json_str(&mut s, id); s.push_str(":[");
+            let mut out: Vec<usize> = Vec::new();
+            let mut seen: Vec<S> = Vec::new();
+            let mut cur: Option<S> = Some(id.clone());
+            while let Some(c) = cur.take() {
+                if c.is_empty() || out.len() >= 32 || seen.contains(&c) { break; }
+                let Some(k) = last(&c) else { break };
+                seen.push(c);
+                out.insert(0, k);
+                cur = ids[k].1.clone();
+            }
+            for (j, k) in out.iter().enumerate() { if j > 0 { s.push(','); } json_num(&mut s, *k as f64); }
+            s.push(']');
+        }
+        s.push_str("},\"defPara\":"); opt_str(&mut s, def_para.as_deref());
+        s.push_str(",\"defTable\":"); opt_str(&mut s, def_table.as_deref());
+        s.push(',');
+    }
+    s.push_str("\"abs\":[");
+    let mut nums = String::from("[");
+    if has_n != 0 {
+        let d = crate::xml::parse(slice(np, nn));
+        if crate::ooxml::root_ok(&d).is_none() { return -2; }   // 根から壊れた numbering.xml (parseXml が投げたもの)
+        let mut n = 0;
+        for a in kids(&d, d.root, Some("abstractNum")) {
+            let Some(aid) = truthy(attr(&d, a, "abstractNumId")) else { continue };
+            if n > 0 { s.push(','); }
+            n += 1;
+            s.push('['); json_str(&mut s, aid); s.push(','); opt_str(&mut s, kid(&d, Some(a), "numStyleLink").and_then(|e| attr(&d, e, "val"))); s.push_str(",[");
+            for (j, l) in kids(&d, Some(a), Some("lvl")).into_iter().enumerate() {
+                if j > 0 { s.push(','); }
+                s.push('['); json_num(&mut s, ilvl_of(attr(&d, l, "ilvl"))); s.push(','); lvl_json(&mut s, &d, l); s.push(']');
+            }
+            s.push_str("]]");
+        }
+        let mut m = 0;
+        for x in kids(&d, d.root, Some("num")) {
+            let Some(nid) = truthy(attr(&d, x, "numId")) else { continue };
+            if m > 0 { nums.push(','); }
+            m += 1;
+            nums.push('['); json_str(&mut nums, nid); nums.push(','); opt_str(&mut nums, kid(&d, Some(x), "abstractNumId").and_then(|e| attr(&d, e, "val"))); nums.push_str(",[");
+            for (j, o) in kids(&d, Some(x), Some("lvlOverride")).into_iter().enumerate() {
+                if j > 0 { nums.push(','); }
+                nums.push('['); json_num(&mut nums, ilvl_of(attr(&d, o, "ilvl"))); nums.push(',');
+                match kid(&d, Some(o), "startOverride") { Some(so) => match onum(attr(&d, so, "val")) { Some(v) => json_num(&mut nums, v), None => nums.push_str("null") }, None => nums.push_str("null") }
+                nums.push(',');
+                match kid(&d, Some(o), "lvl") { Some(l) => lvl_json(&mut nums, &d, l), None => nums.push_str("null") }
+                nums.push(']');
+            }
+            nums.push_str("]]");
+        }
+    }
+    nums.push(']');
+    s.push_str("],\"nums\":"); s.push_str(&nums); s.push('}');
+    set_result(s.into_bytes());
+    0
+}

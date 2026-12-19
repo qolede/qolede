@@ -7,18 +7,10 @@ import { docxPropsOf, readBorder, readPPr, readRPr, shdFill } from '../../src/of
 import * as Ref from './ref/docx-props-ts';
 import { propsGen } from './docx-props-gen';
 import { fixNs, patchHappyDom } from './xlsx-gen';
+import { canonProps } from './wasm-kernels-10781-help';
 
 const N = Number(process.env.KERNELS_FUZZ || 3000);
 beforeAll(() => patchHappyDom());
-/** 欄の順・-0・undefined・Map の順まで見える文字にする */
-export function canonProps(x: unknown): string {
-  return JSON.stringify(x, function (_k, v) {
-    if (Object.is(v, -0)) return '-0';
-    if (v === undefined) return 'undefined';
-    if (v instanceof Map) return { map: [...v.entries()] };
-    return v;
-  }, 0).replace(/"undefined"/g, 'U');
-}
 function bases(i: number) {
   const P0s: any[] = [{}, { jc: 'left', tabs: new Map([[720, { pos: 720, val: 'left', leader: null }], [0, { pos: 0, val: 'right', leader: 'dot' }]]), bdr: { top: { none: true } }, indF: 5 }];
   const R0s: any[] = [{}, { sz: 20 }, { sz: 21, b: true, bdr: { val: 'single', sz: 4, color: '#000000', space: 0 }, u: 'single' }];

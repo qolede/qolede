@@ -3,7 +3,7 @@ import { htmlEl } from '../common/html';   // 【変更 0.1674】0.1673 まで�
 import { ommlParaMaths, ommlToMath } from './omml';
 import { mathDom } from './odf-math';
 import { Dml } from './dml';
-import { DocxDoc, fieldKind, mapSymbol, readBorder, readPPr, readRPr, roman, shdFill, simpleFlow, vmlColor, vmlLen, vmlStyle, wBorderCss } from './docx';
+import { DocxDoc, applyProps, fieldKind, mapSymbol, readBorder, readPPr, readRPr, roman, shdFill, simpleFlow, vmlColor, vmlLen, vmlStyle, wBorderCss } from './docx';
 import { TWIPS_PER_PT, twPx } from './units';
 import type { OfficeRel } from './prelude';
 import type { DmlCtx } from './dml';
@@ -261,7 +261,7 @@ const docxFlow = {
     if (numId && numId !== '0') {
       const L = this.lvlOf(numId, ilvl);
       if (L) {
-        if (L.lvl.pPr) P = readPPr(L.lvl.pPr, P);
+        if (L.lvl.pPr) P = applyProps(P, L.lvl.pPr);   // 【変更 0.10783】段の書式は部品が読んだ重ね方の並び
         numInfo = { numId, ilvl, lvl: L.lvl };
       }
     }
@@ -353,7 +353,7 @@ const docxFlow = {
     if (numInfo) {
       const nt = this.nextNumber(numInfo.numId, numInfo.ilvl);
       if (nt?.text) {
-        const nr = readRPr(nt.lvl.rPr, { ...markR, u: null, hl: null, shd: null });
+        const nr = applyProps({ ...markR, u: null, hl: null, shd: null } as WRPr, nt.lvl.rPr);
         const s = htmlEl('span', 'ofd-num', nt.text);
         s.style.cssText = this.runCss(nr, P, ctx);
         const indF = P.indFC ? P.indFC / 100 * this.charPt() : (P.indF || 0) / TWIPS_PER_PT;
