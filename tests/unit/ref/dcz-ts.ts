@@ -44,7 +44,7 @@ import { CadArc, CadCircle, CadColor, CadDocument, CadEllipse, CadHatch, CadHead
 import type { CadEntity, SxfRaster } from '../../../src/cad-engine/model';
 import type { DczPaperScore } from './dcz-paper-ts';   // 【追加 0.1781】
 import { sjisDecode } from './sjis-whatwg';
-const SJIS_WHATWG = { decode: (b: Uint8Array) => sjisDecode(b) };   // 【追加 0.11321】Rust に移した所 (レイヤ・部品の表・画像の名前) の字はブラウザと同じ変換で比べる
+const SJIS_WHATWG = { decode: (b: Uint8Array) => sjisDecode(b) };   // 【追加 0.11321】Rust に移した所 (レイヤ・部品の表・画像の名前、0.11322 から図形の字も) の字はブラウザと同じ変換で比べる
 
 const ROW = 32;
 const DCZ_CHUNK_ROWS = 1 << 18;   // 【追加 0.6344】本体を戻すとき WebAssembly に 1 度に渡す行の数 (8 MB。入力と合わせて部品のメモリーが 32 MB を超えないように)
@@ -408,7 +408,7 @@ export const DczReader = {
     const { data, truncated, end: bodyEnd } = DczReader.unpack(u8, best, declared ? Math.min(declared, DCZ_EXPANDED_BYTES) : DCZ_EXPANDED_BYTES);
     // 書いてある大きさで止めたとき (後ろに設定や画像が続く) は打ち切りではない
     if (declared > DCZ_EXPANDED_BYTES || (truncated && !(declared && data.length === declared))) ParseWarn.skip('図形の本体', new Error('戻した大きさが上限を超えたので途中まで読んだ'));
-    else if (declared && data.length < declared) ParseWarn.skip('図形の本体', new Error('ファイルが途中で切れている (書いてある大きさ ' + declared + '、戻せたのは ' + data.length + ')'));
+    else if (declared && data.length < declared) ParseWarn.cut('図形の本体', new Error('ファイルが途中で切れている (書いてある大きさ ' + declared + '、戻せたのは ' + data.length + ')'));   // 【変更 0.11322】本体は 0.9631 から cut (乱数の図面で見つけた食い違い)
     // 【変更 0.1692】本体の行を読む小道具・表の読み取り・図形にする所を、この下の関数 (dczRows・readLayers・readLayerSections・
     //   readPartTable・findGroupTable・listRecords・reachGroups・assignParts・readImageNames・dczEmitter) に分けた
     //   (5 回目のリファクタリング。0.1691 までは 571 行の 1 つの関数。中身は字下げ以外そのまま)
@@ -761,9 +761,8 @@ function dczRows(data: Uint8Array): DczRows {
   const Y = (r: number) => dv.getFloat64(r * ROW + 24, true);
   const ok = (v: number) => Number.isFinite(v) && Math.abs(v) < 1e12;
   const pt = (r: number) => { const x = X(r), y = Y(r); return ok(x) && ok(y) ? new Point2D(x, y) : null; };
-  const sjis = new TextDecoder('shift_jis');
   /** r 行目の from バイト目からの文字 (Shift_JIS、NUL まで)。続きの行は 8 バイト目から 24 バイトずつ */
-  const str = (r: number, from = 8, rowsN = 1, dec: { decode(b: Uint8Array): string } = sjis) => {
+  const str = (r: number, from = 8, rowsN = 1, dec: { decode(b: Uint8Array): string } = SJIS_WHATWG) => {   // 【変更 0.11322】図形の字も Rust に移したのでブラウザと同じ変換で比べる
     // 【変更 0.1691】NUL で読むのをやめる (0.1690 までは行の数だけ全部を数の配列に写してから NUL を探していた)
     const rowsIn = Math.max(0, Math.min(rowsN, Math.floor(data.length / ROW) - r));
     const out = new Uint8Array(rowsIn * ROW);
