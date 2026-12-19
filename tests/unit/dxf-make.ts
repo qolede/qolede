@@ -111,6 +111,8 @@ export class DxfMaker {
   blocks = ['B1', 'B2', '*D1', '*D2', '*U3', '*Model_Space', '*Paper_Space', '*Paper_Space0', 'DOOR'];
   handles: string[] = [];
   layerH: string[] = []; brH: string[] = [];   // 【追加 0.11301】表の LAYER・BLOCK_RECORD のハンドル
+  entH: string[] = []; insH: string[] = [];   // 【追加 0.11302】図形・INSERT のハンドル (描く順・切り抜きが指す)
+  noteEnt(e: Pair[]) { const h = e.find(p => p.c === 5); if (!h) return; this.entH.push(String(h.v)); if (String(e[0].v).trim() === 'INSERT') this.insH.push(String(h.v)); }
   styles = ['STANDARD', 'Standard', 'TATE', 'ROMANS', '@MS'];
   ltypes = ['CONTINUOUS', 'DASHED', 'CENTER', 'ByLayer', 'ByBlock', 'HIDDEN'];
   dimstyles = ['STANDARD', 'ISO-25', 'D1'];
@@ -403,7 +405,7 @@ export class DxfMaker {
       out.push({ c: 0, v: 'BLOCK' }, { c: 5, v: this.handle() }, { c: 8, v: '0' }, { c: 2, v: name }, { c: 70, v: String(this.pick([0, 0, 1, 2, 4])) }, { c: 10, v: this.numText(this.num()) }, { c: 20, v: this.numText(this.num()) }, { c: 30, v: '0' }, { c: 3, v: name });
       if (r(3) === 0) out.push({ c: 67, v: '1' });
       const m = r(6);
-      for (let j = 0; j < m; j++) { const e = this.entity(); if (name.toLowerCase().startsWith('*paper') && r(2)) e.push({ c: 67, v: '1' }); out.push(...e); }
+      for (let j = 0; j < m; j++) { const e = this.entity(); this.noteEnt(e); if (name.toLowerCase().startsWith('*paper') && r(2)) e.push({ c: 67, v: '1' }); out.push(...e); }
       if (name.startsWith('*Paper_Space') && r(2)) for (let j = r(4); j > 0; j--) out.push(...this.viewport());   // 【追加 0.11301】用紙のブロックのビューポート
       if (r(12)) out.push({ c: 0, v: 'ENDBLK' }, { c: 5, v: this.handle() }, { c: 8, v: '0' });
     }
@@ -414,6 +416,7 @@ export class DxfMaker {
     const n = r(25);
     for (let i = 0; i < n; i++) {
       const e = this.entity();
+      this.noteEnt(e);
       if (r(6) === 0) e.push({ c: 67, v: '1' });
       if (r(10) === 0) e.splice(1, 0, { c: 102, v: '{ACAD_REACTORS' }, { c: 330, v: this.handle() }, { c: 10, v: '99' }, { c: 102, v: '}' });
       out.push(...e);
@@ -443,7 +446,78 @@ export class DxfMaker {
       }
       out.push(...rec);
     }
+    // 【追加 0.11302】描く順・切り抜き・地理的位置・図面のプロパティ (dxf_objects.rs) を狙った記録
+    for (let i = 1 + r(3); i > 0; i--) out.push(...this.pick([() => this.sortents(), () => this.xclip(), () => this.geodata(), () => this.dwgprops()])());
     return this.section('OBJECTS', out);
+  }
+  /** 【追加 0.11302】16 進らしいハンドル (大文字・小文字・空白・ı・ﬀ・長すぎるもの) */
+  hexish(): string { return this.rnd(4) ? this.pick(this.entH.length && this.rnd(3) ? this.entH : this.handles) : this.pick(['ff', ' 1a ', 'ﬀ', 'ı', '', '0', '12345678901234567', '1234567890ABCDEF', 'g1', '\u00a01F']); }
+  sortents(): Pair[] {
+    const r = this.rnd, o: Pair[] = [{ c: 0, v: this.pick(['SORTENTSTABLE', 'SORTENTSTABLE', 'sortentstable', ' SORTENTSTABLE ']) }, { c: 5, v: this.handle() }];
+    if (r(2)) o.push({ c: 102, v: '{ACAD_REACTORS' }, { c: 330, v: this.handle() }, { c: 102, v: '}' });
+    o.push({ c: 330, v: this.handle() }, { c: 100, v: this.pick(['AcDbSortentsTable', 'AcDbSortentsTable', ' AcDbSortentsTable', 'AcDbX']) });
+    if (r(8)) o.push({ c: 330, v: this.brH.length && r(4) ? this.pick(this.brH) : this.hexish() });
+    for (let k = r(8); k > 0; k--) { if (r(6)) o.push({ c: 331, v: this.hexish() }); if (r(6)) o.push({ c: 5, v: this.hexish() }); if (!r(10)) o.push({ c: 330, v: this.hexish() }); }
+    return o;
+  }
+  xclip(): Pair[] {
+    const r = this.rnd, H = () => this.handle(), o: Pair[] = [];
+    const P = () => r(5) ? this.pick([0, 10, -5, 100, 2.5, 30]) : this.num();
+    const ins = this.insH.length && r(4) ? this.pick(this.insH) : H(), d1 = H(), d2 = H(), f = H(), d3 = H(), x = H();
+    const grp = () => (r(3) ? [] : [{ c: 102, v: '{ACAD_REACTORS' }, { c: 330, v: H() }, { c: 102, v: '}' }]);
+    o.push({ c: 0, v: 'DICTIONARY' }, { c: 5, v: d1 }, ...grp(), { c: 330, v: ins }, { c: 100, v: 'AcDbDictionary' }, { c: 3, v: 'ACAD_FILTER' }, { c: 360, v: d2 });
+    o.push({ c: 0, v: 'DICTIONARY' }, { c: 5, v: d2 }, ...grp(), { c: 330, v: d1 }, { c: 100, v: 'AcDbDictionary' }, { c: 3, v: 'SPATIAL' }, { c: 360, v: f });
+    o.push({ c: 0, v: this.pick(['SPATIAL_FILTER', 'SPATIAL_FILTER', 'spatial_filter']) }, { c: 5, v: f }, ...grp(), { c: 330, v: d2 }, { c: 100, v: 'AcDbFilter' }, { c: 100, v: this.pick(['AcDbSpatialFilter', 'AcDbSpatialFilter', 'AcDbX']) });
+    const np = this.pick([1, 2, 2, 3, 4, 5]);
+    o.push({ c: 70, v: String(np) });
+    for (let k = 0; k < np; k++) { o.push({ c: 10, v: this.numText(P()) }); if (r(10)) o.push({ c: 20, v: this.numText(P()) }); }
+    o.push({ c: 71, v: '1' }, { c: 72, v: String(r(2)) });
+    if (r(3) === 0) o.push({ c: 40, v: this.numText(this.num()) });
+    const m = this.pick([24, 24, 24, 23, 25, 12]);
+    for (let k = 0; k < m; k++) o.push({ c: 40, v: this.numText(r(5) ? this.pick([1, 0, 0, 0.5, 2, -3]) : this.num()) });
+    if (r(2)) {   // 反転の記録
+      o.push({ c: 0, v: 'DICTIONARY' }, { c: 5, v: d3 }, { c: 330, v: f }, { c: 100, v: 'AcDbDictionary' }, { c: 3, v: 'ACAD_XREC_ROUNDTRIP' }, { c: 360, v: x });
+      o.push({ c: 0, v: 'XRECORD' }, { c: 5, v: x }, ...grp(), { c: 330, v: d3 }, { c: 100, v: 'AcDbXrecord' }, { c: 280, v: '1' }, { c: 102, v: this.pick(['ACAD_INVERTEDCLIP_ROUNDTRIP', 'ACAD_INVERTEDCLIP_ROUNDTRIP', 'X']) });
+      for (let k = this.pick([1, 2, 2, 3, 4]); k > 0; k--) { o.push({ c: 10, v: this.numText(P()) }); if (r(10)) o.push({ c: 20, v: this.numText(P()) }); o.push({ c: 30, v: '0' }); }
+      if (r(3) === 0) { o.push({ c: 102, v: '{ACAD_X' }, { c: 330, v: H() }, { c: 102, v: '}' }); o.push({ c: 10, v: this.numText(P()) }, { c: 20, v: this.numText(P()) }); }
+      if (r(2)) o.push({ c: 102, v: 'ACAD_INVERTEDCLIP_ROUNDTRIP_COMPARE' }, { c: 10, v: '0' }, { c: 20, v: '0' });
+    }
+    return o;
+  }
+  geodata(): Pair[] {
+    const r = this.rnd, o: Pair[] = [{ c: 0, v: this.pick(['GEODATA', 'GEODATA', 'geodata']) }, { c: 5, v: this.handle() }, { c: 330, v: this.handle() }];
+    o.push({ c: 100, v: this.pick(['AcDbGeoData', 'AcDbGeoData', 'AcDbX']) }, { c: 90, v: this.pick(['1', '2', '3', '0x1', '', '0', '1.5']) }, { c: 70, v: this.pick(['0', '1', '2', 'x']) });
+    const nums = [10, 20, 11, 21, 40, 41, 46, 91, 12, 22, 52, 30, 31];
+    for (let k = 6 + r(14); k > 0; k--) {
+      const c = this.pick(nums.concat([303, 301, 302, 90]));
+      if (c === 303 || c === 301 || c === 302) o.push({ c, v: this.pick(['<?xml ', 'Japan^J', 'a^Ib', '^ x', ' sp ', '日本']) });
+      else if (c === 91) o.push({ c, v: this.pick(['6', '1', '4', '0', '21', '99', '0x6']) });
+      else if (c === 90) o.push({ c, v: this.pick(['1', '2']) });
+      else o.push({ c, v: this.numText(r(4) ? this.pick([0, 1, 0.5, 100000, 30, -45, 1e-13]) : this.num()) });
+    }
+    if (r(4) === 0) o.push({ c: 93, v: '1' }, { c: 40, v: '7' });
+    return o;
+  }
+  dwgprops(): Pair[] {
+    const r = this.rnd, o: Pair[] = [{ c: 0, v: 'XRECORD' }, { c: 5, v: this.handle() }, { c: 330, v: this.handle() }, { c: 100, v: 'AcDbXrecord' }];
+    if (r(5)) o.push({ c: 1, v: this.pick(['DWGPROPS COOKIE', 'DWGPROPS COOKIE', ' DWGPROPS COOKIE ', 'x']) });
+    for (let k = 2 + r(12); k > 0; k--) {
+      const c = this.pick([2, 3, 4, 5, 6, 7, 8, 9, 300, 301, 309, 310, 40, 41, 42, 1]);
+      if (c >= 40 && c <= 42) o.push({ c, v: this.numText(r(3) ? this.pick([2460000.5, 0.25, 0, -1, 3]) : this.num()) });
+      else o.push({ c, v: this.pick(['表題', ' Key = Val ', '=x', 'K=', '\\U+0041B', '%%c10', '  ', '', 'A=B=C', '\\M+18140']) });
+    }
+    return o;
+  }
+  /** 【追加 0.11302】ACDSDATA の節 (ASM_Data の 94 と 310、ハンドル 320) */
+  acds(): Pair[] {
+    const r = this.rnd, out: Pair[] = [];
+    for (let i = r(4); i > 0; i--) {
+      out.push({ c: 0, v: 'ACDSRECORD' }, { c: 90, v: '1' }, { c: 2, v: 'AcDbDs::ID' }, { c: 280, v: '10' }, { c: 320, v: this.pick([this.handle(), this.handle(), 'a1', ' 2b ']) });
+      out.push({ c: 2, v: this.pick(['ASM_Data', 'ASM_Data', 'X']) }, { c: 280, v: '15' });
+      if (r(4)) out.push({ c: 94, v: this.pick(['0', '3', '10', '200', 'x', '0x4', '-0', r(40) ? '5' : '-2']) });
+      for (let k = r(4); k > 0; k--) out.push({ c: 310, v: this.pick(['00FFab10', '414349532042696E61727946696C65', ' 1-1+1', 'ZZ7f', '１２AB', '', '0', 'abc', '0x12']) });
+    }
+    return this.section('ACDSDATA', out);
   }
   /** 図面 1 つ (組の並び) */
   doc(): Pair[] {
@@ -454,6 +528,7 @@ export class DxfMaker {
     if (r(3)) parts.push(this.blocksSec());
     parts.push(this.entities());
     if (r(3)) parts.push(this.objects());
+    if (r(4) === 0) parts.push(this.acds());   // 【追加 0.11302】
     if (r(10) === 0) parts.reverse();
     const out = parts.flat();
     if (r(15)) out.push({ c: 0, v: 'EOF' });

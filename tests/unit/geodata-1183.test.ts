@@ -11,6 +11,8 @@ import { DwgReader, DxfReader, GeoDataReader } from '../../src/cad-engine/index'
 import { CadBlock, CadInsert, CadLayer, CadLine, CadColor, CadDocument, EntityProperties, Point2D } from '../../src/cad-engine/model';
 import { CadGeo } from '../../src/app/formats/geo/cad-geo';
 import { PlaneCoords } from '../../src/app/formats/geo/plane-coords';
+/** 【追加 0.11302】OBJECTS などの読み (dxf_objects.rs) を、節 sec の群コードだけの図面で受け取る */
+const objectsOf = (codes: { code: number; value: string }[], sec = 'OBJECTS') => (DxfReader.splitCodes([{ code: 0, value: 'SECTION' }, { code: 2, value: sec }, ...codes, { code: 0, value: 'ENDSEC' }, { code: 0, value: 'EOF' }]) as any).objects;
 
 const XML9 = (opts: { alias?: boolean; datum?: string; lon?: string } = {}) => `<?xml version="1.0" encoding="UTF-16" standalone="no" ?>
 <Dictionary version="1.0" xmlns="http://www.osgeo.org/mapguide/coordinatesystem">
@@ -51,14 +53,14 @@ describe('DXF の GEODATA', () => {
     const codes = [90, 1, 70, 2, 10, 5, 20, 6, 40, -35000, 41, -6000, 46, 0.001, 52, -30].map(String);
     const list: { code: number; value: string }[] = [{ code: 0, value: 'GEODATA' }, { code: 100, value: 'AcDbGeoData' }];
     for (let k = 0; k < codes.length; k += 2) list.push({ code: Number(codes[k]), value: codes[k + 1] });
-    const g = GeoDataReader.fromDxf(list)!;
+    const g = DxfReader.geoDataOf(objectsOf(list))!;
     expect(g.ref).toEqual([-6000, -35000]);
     expect(g.design).toEqual([5, 6]);
     expect(g.hScale).toBe(0.001);
     expect(g.north[0]).toBeCloseTo(-S, 9); expect(g.north[1]).toBeCloseTo(C, 9);
   });
   test('尺度が無ければ単位から (91 = 6 は m)。北の向きが 0 なら真上。位置が数でなければ読まない', () => {
-    const mk = (extra: (string | number)[]) => { const l: { code: number; value: string }[] = [{ code: 0, value: 'GEODATA' }, { code: 100, value: 'AcDbGeoData' }]; for (let k = 0; k < extra.length; k += 2) l.push({ code: Number(extra[k]), value: String(extra[k + 1]) }); return GeoDataReader.fromDxf(l); };
+    const mk = (extra: (string | number)[]) => { const l: { code: number; value: string }[] = [{ code: 0, value: 'GEODATA' }, { code: 100, value: 'AcDbGeoData' }]; for (let k = 0; k < extra.length; k += 2) l.push({ code: Number(extra[k]), value: String(extra[k + 1]) }); return DxfReader.geoDataOf(objectsOf(l)); };
     const g = mk([90, 3, 10, 0, 20, 0, 11, 1, 21, 2, 40, 0, 91, 6, 12, 0, 22, 0])!;
     expect(g.hScale).toBe(1);
     expect(g.north).toEqual([0, 1]);

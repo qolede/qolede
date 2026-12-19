@@ -157,6 +157,32 @@ describe('DXF の読み (src) が凍結した TS (ref/dxf-ts) と同じ図面を
     }
   });
 
+  test(`OBJECTS の描く順・切り抜き・地理的位置・図面のプロパティと ACDSDATA ${N} 個`, async () => {
+    // 【追加 0.11302】乱数の図面では表が図形・挿入・空間を指すことがまれなので、空間とブロックと挿入をそろえた図面で比べる
+    for (let i = 0; i < N; i++) {
+      const m = new DxfMaker(rnd, { sjis: false, utf8: rnd(4) === 0, weird: 8 });
+      m.brH = ['1F', '1E', '30']; m.entH = ['40', '41', '42', '43', '31', '32']; m.insH = ['42', '43'];
+      m.handles.push(...m.entH, ...m.brH);
+      const P = (c: number, v: string | number) => ({ c, v: String(v) });
+      const solid = (h: string, x: number) => [P(0, 'SOLID'), P(5, h), P(8, 'L' + x), P(10, x), P(20, 0), P(11, x + 10), P(21, 0), P(12, x), P(22, 10), P(13, x + 10), P(23, 10)];
+      const ins = (h: string, x: number) => [P(0, 'INSERT'), P(5, h), P(8, '0'), P(2, 'BK'), P(10, x), P(20, 0), P(41, 2), P(42, 2)];
+      const objs = [];
+      for (let k = 1 + rnd(5); k > 0; k--) objs.push(...pick([() => m.sortents(), () => m.xclip(), () => m.xclip(), () => m.geodata(), () => m.dwgprops()])());
+      const pairs = [
+        ...m.section('TABLES', [P(0, 'TABLE'), P(2, 'BLOCK_RECORD'), P(0, 'BLOCK_RECORD'), P(5, '1F'), P(2, pick(['*Model_Space', '*MODEL_SPACE'])), P(0, 'BLOCK_RECORD'), P(5, '1E'), P(2, '*Paper_Space'),
+          P(0, 'BLOCK_RECORD'), P(5, '30'), P(2, pick(['BK', 'bk'])), P(0, 'ENDTAB')]),
+        ...m.section('BLOCKS', [P(0, 'BLOCK'), P(8, '0'), P(2, 'BK'), P(70, 0), P(10, 0), P(20, 0), ...solid('31', 0), ...solid('32', 5), P(0, 'ENDBLK')]),
+        ...m.section('ENTITIES', [...solid('40', 0), ...solid('41', 5), ...ins('42', 100), ...ins('43', 200), ...(rnd(3) ? [] : solid('44', 9).concat([P(67, 1)]))]),
+        ...m.section('OBJECTS', objs),
+        ...(rnd(3) ? [] : m.acds()), P(0, 'EOF')];
+      const u8 = rnd(5) === 0 ? toBinary(pairs) : toText(pairs, rnd, {});
+      await same(rnd(8) === 0 ? mutate(u8, 1) : u8, 'objects #' + i);
+      // ACDSDATA の中身は 3D のソリッドが指すときだけ図面に出るので、引ける表も比べる
+      const acds = (R: unknown) => { const m = (R as { _acds: Map<string, Uint8Array> | null })._acds; return m ? [...m].map(([h, b]) => h + ':' + sha(b)).join(',') : 'null'; };
+      expect(acds(DxfReader), 'acds #' + i).toBe(acds(Ref.DxfReader));
+    }
+  }, 600_000);
+
   test('円弧に沿う文字の角度が壊れていても読み終わる (0.10041 までは止まった)', async () => {
     for (const a of ['1e300', '-1e300', '1e20', 'inf', '1e400']) {
       const t = ['0', 'SECTION', '2', 'ENTITIES', '0', 'ARCALIGNEDTEXT', '8', '0', '1', 'ABC', '10', '0', '20', '0', '40', '5', '42', '1', '50', a, '51', '10', '0', 'ENDSEC', '0', 'EOF', ''].join('\n');
