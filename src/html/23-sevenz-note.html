@@ -4,7 +4,7 @@
 
      ・zesven 3.2.0 (MIT OR Apache-2.0。Andrey Akinshin、https://github.com/AndreyAkinshin/zesven) と、その中の LZMA・LZMA2 (lzma-rust2、Apache-2.0)・
        PPMd (ppmd-rust、MIT-0)・BZip2 (libbz2-rs-sys、bzip2-1.0.6)・Deflate (flate2 + zlib-rs、MIT・Zlib) を、rust/sevenz の接続部と一緒に Rust で
-       WebAssembly にしたもの (sevenz.wasm、530,749 バイト、SHA-256 35a38c35e576fa45dd6d31cdf8692a39dab0360aaf6c34f5955014a0a352d609。使う crate の版は rust/Cargo.lock)。
+       WebAssembly にしたもの (sevenz.wasm、513,081 バイト、SHA-256 1f158d3ff232d384f9f1539fbf0e337664d9c0fdea935c6cd6a05dbb4ac98446。使う crate の版は rust/Cargo.lock)。
        並列 (rayon)・AES (暗号化)・wasm-bindgen の部分は使っていない。二つ以上から選べる許諾は、GPL-3.0 と両立する MIT などを選んだ。
 
      使用許諾の全文 (同じ文のものはまとめた):
@@ -547,7 +547,11 @@ HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTIO
 OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
----- proc-macro2 1.0.107 (MIT OR Apache-2.0。作者: David Tolnay, Alex Crichton。MIT を選ぶ) / quote 1.0.47 (MIT OR Apache-2.0。作者: David Tolnay。MIT を選ぶ) / syn 3.0.10 (MIT OR Apache-2.0。作者: David Tolnay。MIT を選ぶ) / thiserror 2.0.21 (MIT OR Apache-2.0。作者: David Tolnay。MIT を選ぶ) / thiserror-impl 2.0.21 (MIT OR Apache-2.0。作者: David Tolnay。MIT を選ぶ) / unicode-ident 1.0.27 ((MIT OR Apache-2.0) AND Unicode-3.0。作者: David Tolnay。MIT を選ぶ) ----
+---- sha2 0.10.9 (MIT OR Apache-2.0。作者: RustCrypto Developers。MIT を選ぶ) ----
+
+Copyright (c) 2006-2009 Graydon Hoare
+Copyright (c) 2009-2013 Mozilla Foundation
+Copyright (c) 2016 Artyom Pavlov
 
 Permission is hereby granted, free of charge, to any
 person obtaining a copy of this software and associated
@@ -573,11 +577,7 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
----- sha2 0.10.9 (MIT OR Apache-2.0。作者: RustCrypto Developers。MIT を選ぶ) ----
-
-Copyright (c) 2006-2009 Graydon Hoare
-Copyright (c) 2009-2013 Mozilla Foundation
-Copyright (c) 2016 Artyom Pavlov
+---- thiserror 2.0.21 (MIT OR Apache-2.0。作者: David Tolnay。MIT を選ぶ) ----
 
 Permission is hereby granted, free of charge, to any
 person obtaining a copy of this software and associated

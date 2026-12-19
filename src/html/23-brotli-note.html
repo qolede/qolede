@@ -3,7 +3,7 @@
      (src/common/brotli.ts)。起動時には読まない。作り方は npm run wasm -- --only brotli、使用許諾の文は node tools/jxl-licenses.mjs brotli (このファイルもそれが書く)。
 
      ・brotli-decompressor 6.4.2 (BSD-3-Clause OR MIT。Dropbox, Inc.、https://github.com/dropbox/rust-brotli-decompressor) を、rust/brotli の接続部と
-       一緒に Rust で WebAssembly にしたもの (brotli.wasm、224,852 バイト、SHA-256 769dbe381a40c91721f7509cdd2d4e956cdf349682959a955982e63b64645766。使う crate の版は rust/Cargo.lock)。
+       一緒に Rust で WebAssembly にしたもの (brotli.wasm、226,405 バイト、SHA-256 b3c610277e0acc9ba1eb2ddc2be479c647635f137a3290ef8cc74d225865a132。使う crate の版は rust/Cargo.lock)。
        Brotli の形式は RFC 7932。二つ以上から選べる許諾は、GPL-3.0 と両立する BSD-3-Clause などを選んだ。
 
      使用許諾の全文 (同じ文のものはまとめた):
