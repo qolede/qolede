@@ -136,6 +136,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "deflate64"
+version = "0.1.12"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ac6b926516df9c60bfa16e107b21086399f8285a44ca9711344b9e553c5146e2"
+
+[[package]]
 name = "digest"
 version = "0.10.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -390,6 +396,10 @@ dependencies = [
 [[package]]
 name = "kernels"
 version = "0.0.0"
+dependencies = [
+ "deflate64",
+ "zlib-rs",
+]
 
 [[package]]
 name = "libbz2-rs-sys"

@@ -16,6 +16,7 @@
 // 【変更 0.1591】展開は rust/kernels (WebAssembly) の inflate_raw で行う (0.1491〜0.1590 の TypeScript をそのまま写した。
 //   出力・壊れの見分け・consumed・上限の数え方は同じ。試験 tests/unit/wasm-kernels-1591.test.ts が TypeScript の版
 //   tests/unit/ref/inflate-raw-ts.ts と比べる)。作者の基準「速さが同程度以上なら WebAssembly」で戻した (W2D で 272 → 229 ms)。
+// 【変更 0.10021】展開そのものは OSS の zlib-rs (zlib を Rust に移したもの) に換えた (rust/kernels/src/inflate.rs)。結果は前と同じ。
 // =================================================================================================
 import { FormatError, UserError } from '../common/errors';
 import { W2D_EXPANDED_BYTES } from '../common/limits';

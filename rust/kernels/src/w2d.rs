@@ -464,10 +464,10 @@ impl W {
         }
         let s = p.max(0).min(self.len()) as usize;
         let lim = self.limit.min(0xffff_ffff) as usize;
-        match crate::inflate_raw::run(&self.b, s, dict, lim) {
+        match crate::inflate::run(&self.b, s, dict, lim) {
             Ok((mut buf, used)) => { buf.drain(..dict.len()); Ok((buf, p - start + used as i64 + 4)) }
-            Err(crate::inflate_raw::E::Broken) => er(E_BROKEN),
-            Err(crate::inflate_raw::E::TooBig) => er(E_TOO_BIG),
+            Err(crate::inflate::E::Broken) => er(E_BROKEN),
+            Err(crate::inflate::E::TooBig) => er(E_TOO_BIG),
         }
     }
     fn expand_lz(&self, start: i64) -> R<(Vec<u8>, i64)> {

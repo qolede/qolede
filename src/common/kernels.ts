@@ -222,7 +222,7 @@ export interface KernelsExports {
   disc_feed_fail(id: number): void;
   disc_items(): void;
   disc_is_head(data: number, len: number): number;
-  // 【追加 0.9401】ZIP の Deflate の展開 (zip_inflate.rs)。0 = できた、1 = 壊れている、2 = limit に届いた (先頭の limit バイト)
+  // 【追加 0.9401】ZIP の Deflate の展開 (【変更 0.10021】inflate.rs、zlib-rs)。0 = できた、1 = 壊れている、2 = limit に届いた (先頭の limit バイト)
   zip_inflate(data: number, len: number, hint: number, limit: number): number;
   // 【追加 0.9411】写真地図の重ねの GeoTIFF の座標のタグから幅・高さと位置・座標系 (切れ端を渡し、足りなければ位置と長さが返る)・ワールドファイル (geo_photo.rs)
   geo_tiff_read(data: number, len: number, size: number): number;

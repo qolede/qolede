@@ -9,7 +9,7 @@
 //   ・V8 の名前 (共有セルの定義と配置) は JS が文字にして比べる (js_dgn_name。同じ文字になる別のバイト列を同じ名前とみなす)。
 // 手順の並び (OUT_F64) の形は dgn-v7.ts の replayDgn に書いた。バイトの置き場 (RESULT) は文字と名前のバイト列。
 use crate::bytes;
-use crate::inflate_raw::{run as inflate, E as IE};
+use crate::inflate::{run as inflate, E as IE};
 use std::collections::HashMap;
 use std::rc::Rc;
 

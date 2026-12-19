@@ -10,7 +10,7 @@ import { root } from './assemble.mjs';
 
 // 【追加 0.1193】部品の名前を渡せる (node tools/jxl-licenses.mjs sevenz で rust/sevenz/LICENSES.txt)。既定は jxl
 const NAME = process.argv[2] || 'jxl';
-const WHAT = { jxl: 'JPEG XL の復号', sevenz: '7z 書庫の展開', xdw: 'DocuWorks の文書の読み取り', brotli: '同梱の部品を Brotli から広げる所' }[NAME];   // 【変更 0.2662】xdw 【変更 0.9711】brotli
+const WHAT = { jxl: 'JPEG XL の復号', sevenz: '7z 書庫の展開', xdw: 'DocuWorks の文書の読み取り', brotli: '同梱の部品を Brotli から広げる所', kernels: '計算の芯' }[NAME];   // 【追加 0.10021】kernels (zlib-rs などの OSS を使い始めた)   // 【変更 0.2662】xdw 【変更 0.9711】brotli
 if (!WHAT) { console.error('部品の名前が違います: ' + NAME); process.exit(1); }
 
 // rust/ で cargo を走らせて出力を返す (失敗したら止まる)
@@ -63,7 +63,8 @@ const stdMit = fs.readFileSync(path.join(sysroot, 'share', 'doc', 'rust', 'licen
 if (!groups.has(stdMit)) groups.set(stdMit, []);
 groups.get(stdMit).push('Rust の標準ライブラリ (core・alloc・std と、その中のメモリーの割り当て dlmalloc。MIT OR Apache-2.0。MIT を選ぶ。The Rust Project Contributors)');
 
-const out = [NAME === 'jxl' ? '# 【追加 0.1018】rust/jxl (JPEG XL の復号) が使う crate の使用許諾。tools/jxl-licenses.mjs が書き、tools/jxl-jxr-pack.mjs が src/html/23-jxl-jxr-note.html に写す。'
+const out = [NAME === 'kernels' ? '# 【追加 0.10021】rust/kernels (計算の芯) が使う crate の使用許諾。node tools/jxl-licenses.mjs kernels が書き、src/html/19-kernels-crates-note.html にも同じ文を書く。'
+  : NAME === 'jxl' ? '# 【追加 0.1018】rust/jxl (JPEG XL の復号) が使う crate の使用許諾。tools/jxl-licenses.mjs が書き、tools/jxl-jxr-pack.mjs が src/html/23-jxl-jxr-note.html に写す。'
   : `# 【追加 0.1193】rust/${NAME} (${WHAT}) が使う crate の使用許諾。node tools/jxl-licenses.mjs ${NAME} が書き、src/html/23-${NAME}-note.html にも同じ文を書く。`,
   '# 版は rust/Cargo.lock のとおり。二つ以上から選べるものは、GPL-3.0 と両立する MIT か BSD-3-Clause を選んだ。同じ文のものはまとめた。', ''];
 for (const [text, names] of groups) out.push('---- ' + names.join(' / ') + ' ----', '', text);
@@ -116,6 +117,22 @@ if (NAME === 'xdw') {
 ${body}    ================================================================================================= -->
 `);
   console.log('src/html/23-xdw-note.html を書きました');
+}
+// 【追加 0.10021】計算の芯 (kernels) が使う OSS の crate の注釈 (src/html/19-kernels-crates-note.html)。Qolédé 自身のソースの部分は 19-kernels-note
+if (NAME === 'kernels') {
+  const safe = (s) => s.replaceAll('-->', '-- >').replaceAll('<!--', '< !--');
+  const body = safe(out.slice(3).join('\n').trim()) + '\n';
+  const list = pkgs.map(p => p.name + ' ' + p.version + ' (' + p.license + ')').join('、');
+  fs.writeFileSync(path.join(root, 'src', 'html', '19-kernels-crates-note.html'), `    <!-- =================================================================================================
+     【追加 0.10021】計算の芯 (rust/kernels、下の qd-kernels-pack) が使う OSS の crate。公開の仕様で広く使われる処理 (Deflate の展開など) は
+     自前で書かず、成熟した crate を使う (作者の決定 2026-12-19)。使う crate: ${list}。版は rust/Cargo.lock。
+     使用許諾の文は node tools/jxl-licenses.mjs kernels (このファイルもそれが書く)。二つ以上から選べる許諾は、GPL-3.0 と両立する MIT などを選んだ。
+
+     使用許諾の全文 (同じ文のものはまとめた):
+
+${body}    ================================================================================================= -->
+`);
+  console.log('src/html/19-kernels-crates-note.html を書きました');
 }
 // 【追加 0.9711】Brotli を広げる部品も注釈 (src/html/23-brotli-note.html) をここで書く
 if (NAME === 'brotli') {
