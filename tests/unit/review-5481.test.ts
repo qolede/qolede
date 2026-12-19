@@ -2,7 +2,8 @@
 // 「前向きの参照があるか」を見る。前の書き方と並びが同じになることを、乱数のインスタンスの表で確かめる。
 // R2 CARTESIAN_POINT の座標を、括弧を消した写しと split の配列を作らずに読む (前の書き方と同じ値)
 import { describe, expect, test } from 'vitest';
-import { P21Ap202Parser } from '../../src/cad-engine/sxf-p21';
+// 【変更 0.11502】AP202 の読みは Rust (sxf_ap202/doc.rs) に移した。前の書き方の関数は凍結した控えで確かめる
+import { P21Ap202Parser } from './ref/sxf-11502/sxf-p21';
 
 type Inst = { id: number; name: string; params: string[] };
 /** 0.5471 までの書き方 (前向きの参照を見る所。並べ直しは同じ) */

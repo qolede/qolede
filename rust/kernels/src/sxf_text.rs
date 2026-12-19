@@ -699,7 +699,8 @@ pub(crate) fn js_int(t: &[u8]) -> Option<f64> {
         let mut v = 0f64;
         while i < n && t[i].is_ascii_hexdigit() { v = v * 16.0 + (t[i] as char).to_digit(16).unwrap() as f64; i += 1; }
         if i == s0 { return Some(f64::NAN); }
-        if i - s0 > 13 { return None; }
+        // 【変更 0.11502】13 桁を超える 16 進も JS (V8) と同じく、上の 53 ビットに丸め (偶数への丸め) 2 の累乗を掛ける。0.11501 までは JS に任せた (None)
+        if i - s0 > 13 { v = hex_round(&t[s0..i]); }
         return Some(if neg { -v } else { v });
     }
     let s0 = i;
@@ -708,6 +709,21 @@ pub(crate) fn js_int(t: &[u8]) -> Option<f64> {
     if i == s0 { return Some(f64::NAN); }
     if i - s0 > 15 { v = std::str::from_utf8(&t[s0..i]).unwrap().parse::<f64>().unwrap(); }
     Some(if neg { -v } else { v })
+}
+/// 【追加 0.11502】長い 16 進の数 (V8 の InternalStringToIntDouble と同じく、53 ビットに最も近い値。ちょうど半分なら偶数へ)
+fn hex_round(d: &[u8]) -> f64 {
+    let mut bits: Vec<bool> = Vec::with_capacity(d.len() * 4);
+    for &c in d { let v = (c as char).to_digit(16).unwrap(); for k in (0..4).rev() { let b = (v >> k) & 1 == 1; if b || !bits.is_empty() { bits.push(b); } } }
+    let n = bits.len();
+    if n <= 53 { return bits.iter().fold(0f64, |a, &b| a * 2.0 + if b { 1.0 } else { 0.0 }); }
+    let mut m: u64 = 0;
+    for &b in &bits[..53] { m = m * 2 + b as u64; }
+    let round = bits[53];
+    let sticky = bits[54..].iter().any(|&b| b);
+    if round && (sticky || m & 1 == 1) { m += 1; }
+    let e = (n - 53) as i32;
+    if e > 1100 { return f64::INFINITY; }
+    m as f64 * 2f64.powi(e)
 }
 /// parseFloat (文字は [-+0-9.eE] だけ)。最も長い 10 進の数の頭を読む
 pub(crate) fn js_float(t: &[u8]) -> f64 {
@@ -882,10 +898,8 @@ fn complex(s: &[u8], id: &Id, ae: usize, cp: usize) -> bool {
                         let mut e = k + 1;
                         while e < bb && b[e].is_ascii_digit() { e += 1; }
                         if e > k + 1 {
-                            if e - k - 1 > 15 { return false; }
-                            let mut v = 0f64;
-                            for &c in &b[k + 1..e] { v = v * 10.0 + (c - b'0') as f64; }
-                            term = v;
+                            // 【変更 0.11502】16 桁以上も parseInt(…, 10) と同じ値 (0.11501 までは JS に任せた)
+                            term = js_int(&b[k + 1..e]).unwrap_or(f64::NAN);
                             break;
                         }
                     }
@@ -931,6 +945,8 @@ fn complex(s: &[u8], id: &Id, ae: usize, cp: usize) -> bool {
     push_f64(slant);
     push_f64(term);
     if st().mode == 3 {
+        // 【追加 0.11502】中身の印 (complexMeta) も部品に置く (図形を作る所 sxf_ap202::doc が使う)
+        if !tids.is_empty() { crate::sxf_ap202::meta(id, &tids, &callouts, mapped, text_style, spacing, slant, term); }
         // 蓄える: 繰り返しのベクトルと STYLED_ITEM はインスタンスとして部品に置き、JS には中身の印 (complexMeta) だけ渡す
         out().extend_from_slice(&[0, 0, 0, 0, 0, 0, 0]);
         if let (Some(a), Some(c)) = (r1, r2) {

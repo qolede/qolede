@@ -128,9 +128,25 @@ pub(crate) fn store(id: &Id, name: u32, ps: &[P], own: &[u8]) {
     match st.map.get(&k) { Some(&slot) => st.order[slot as usize] = ix, None => { st.map.insert(k, st.order.len() as u32); st.order.push(ix); } }
 }
 
+/// 【追加 0.11502】複合インスタンスの中身の印 (JS の complexMeta。型の名前の番号・吹き出しの参照・写像・文字の様式・字間・斜体・端末記号)
+struct Meta { types: Vec<u32>, callouts: Vec<f64>, mapped: Option<(f64, f64)>, text_style: f64, spacing: f64, slant: f64, term: f64 }
+/// 番号 → 位置 (並びは最初に入れた所、中身は後のもので上書き。JS の Map と同じ)
+static mut M: Option<(FxMap<u32>, Vec<(f64, Meta)>)> = None;
+fn metas() -> &'static mut (FxMap<u32>, Vec<(f64, Meta)>) { unsafe { (*std::ptr::addr_of_mut!(M)).get_or_insert_with(|| (FxMap::default(), Vec::new())) } }
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn meta(id: &Id, types: &[u32], callouts: &[f64], mapped: Option<(f64, f64)>, text_style: f64, spacing: f64, slant: f64, term: f64) {
+    let idv = match *id { Id::Num(v) => v, Id::Text(..) => f64::NAN };
+    let m = Meta { types: types.to_vec(), callouts: callouts.to_vec(), mapped, text_style, spacing, slant, term };
+    let (map, v) = metas();
+    match map.get(&key(idv)) { Some(&k) => v[k as usize].1 = m, None => { map.insert(key(idv), v.len() as u32); v.push((idv, m)); } }
+}
+fn meta_of(id: f64) -> Option<&'static Meta> { let (map, v) = metas(); map.get(&key(id)).map(|&k| &v[k as usize].1) }
+
+mod doc;
+
 /// 蓄えを空にする (切り分けの始めと終わり)
 #[no_mangle]
-pub extern "C" fn sxf_store_clear() { unsafe { *std::ptr::addr_of_mut!(S) = None; } unsafe { *std::ptr::addr_of_mut!(T) = None; } }
+pub extern "C" fn sxf_store_clear() { unsafe { *std::ptr::addr_of_mut!(S) = None; } unsafe { *std::ptr::addr_of_mut!(T) = None; } unsafe { *std::ptr::addr_of_mut!(M) = None; } }
 /// 読みきれない形があったか
 #[no_mangle]
 pub extern "C" fn sxf_store_failed() -> u32 { s().failed as u32 }

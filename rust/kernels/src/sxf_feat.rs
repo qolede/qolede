@@ -57,7 +57,7 @@ fn to_int32(v: f64) -> i32 {
 
 // ---- 蓄え ----
 struct Feat { id: f64, name: u32, p0: u32, np: u32, v0: u32, comment: bool }
-struct Store { feats: Vec<Feat>, pars: Vec<(u32, u32)>, bytes: Vec<u8>, vals: Vec<f64>, names: Vec<Vec<u8>> }
+pub(crate) struct Store { feats: Vec<Feat>, pars: Vec<(u32, u32)>, bytes: Vec<u8>, vals: Vec<f64>, names: Vec<Vec<u8>> }
 static mut ST: Option<Store> = None;
 fn st() -> &'static mut Store {
     unsafe { (*std::ptr::addr_of_mut!(ST)).get_or_insert_with(|| Store { feats: Vec::new(), pars: Vec::new(), bytes: Vec::new(), vals: Vec::new(), names: Vec::new() }) }
@@ -89,8 +89,8 @@ pub(crate) fn store(flags: u32, id: &Id, name: u32, ps: &[P], buf: &[u8], own: &
 }
 
 // ---- 文字 (UTF-16) ----
-type U16s = Vec<u16>;
-fn u16s(s: &str) -> U16s { s.encode_utf16().collect() }
+pub(crate) type U16s = Vec<u16>;
+pub(crate) fn u16s(s: &str) -> U16s { s.encode_utf16().collect() }
 fn is_ws16(c: u16) -> bool { matches!(c, 9..=13 | 32 | 0xa0 | 0x1680 | 0x2000..=0x200a | 0x2028 | 0x2029 | 0x202f | 0x205f | 0x3000 | 0xfeff) }
 fn trim16(s: &[u16]) -> &[u16] {
     let (mut a, mut b) = (0, s.len());
@@ -174,7 +174,7 @@ fn pint10(s: &[u16]) -> f64 {
 fn pfloat(s: &[u16]) -> f64 { parse_float(&to_string16(s)) }
 
 // ---- JS の物 (鍵は String(番号)) ----
-struct JsObj<V> { m: HashMap<u64, (f64, V, u64)>, seq: u64 }
+pub(crate) struct JsObj<V> { m: HashMap<u64, (f64, V, u64)>, seq: u64 }
 impl<V: Clone> JsObj<V> {
     fn new() -> Self { JsObj { m: HashMap::new(), seq: 0 } }
     fn set(&mut self, k: f64, v: V) {
@@ -203,9 +203,16 @@ impl<V: Clone> JsObj<V> {
 
 // ---- 結果に出すもの ----
 #[derive(Clone)]
-enum Prop { Base { layer: u32, color: u32, code: f64, lt: u32, lw: Option<f64> }, Fixed { base: u32, x: f64, y: f64 } }
+pub(crate) enum Prop {
+    Base { layer: u32, color: u32, code: f64, lt: u32, lw: Option<f64> },
+    Fixed { base: u32, x: f64, y: f64 },
+    /// 【追加 0.11502】AP202 の属性 EntityProperties.of(画層, 色, 線種, 太さ) (sxfColorCode なし)
+    Plain { layer: u32, color: u32, lt: u32, lw: f64 },
+    /// 【追加 0.11502】AP202 のレイヤの割り当て (replaceEntityProps): 元の属性の色 (同じ物)・線種・太さ・fixAt で、画層だけ替えた属性
+    Relayer { from: u32, layer: u32 },
+}
 #[derive(Clone)]
-enum Ent {
+pub(crate) enum Ent {
     Line { p: u32, a: u32, b: u32 },
     Poly { p: u32, closed: bool, v: Vec<u32> },
     PolyLoop { p: u32, closed: bool, l: u32 },
@@ -214,6 +221,8 @@ enum Ent {
     Ellipse { p: u32, c: u32, m: u32, ratio: f64, sp: f64, ep: f64 },
     Text { p: u32, pos: u32, h: f64, s: u32, rot: f64, ha: f64, va: f64, al: u32, vert: bool, fit_w: Option<f64>, fit_sp: Option<f64>, obl: Option<f64>, style: Option<u32> },
     Spline { p: u32, knots: Vec<f64>, c: Vec<u32> },
+    /// 【追加 0.11502】制御点の並びを輪 (loops) の配列と同じ物にするスプライン (AP202 の同じ曲線を何度も描くとき)
+    SplineLoop { p: u32, knots: Vec<f64>, l: u32 },
     Insert { p: u32, name: u32, pos: u32, sx: f64, sy: f64, rot: f64 },
     /// ty: 0 塗り・1 線の模様 (patLines)・2 既定義
     Hatch { p: u32, ty: u8, loops: Vec<u32>, pat: u32, ang: f64, scl: f64, line: Option<([f64; 5], Vec<f64>)>, share: bool },   // share: 前のハッチングと同じ輪の配列 (JS で同じ物)
@@ -225,7 +234,7 @@ enum Ent {
 struct Thrown(String);
 type R<T> = Result<T, Thrown>;
 
-const SXF_FONTS: [(&str, &str); 15] = [
+pub(crate) const SXF_FONTS: [(&str, &str); 15] = [
     ("continuous", "CONTINUOUS"), ("dashed", "DASHED"), ("dashed spaced", "SXF_DASHED_SPACED"), ("long dashed dotted", "SXF_LONG_DASHED_DOTTED"),
     ("long dashed double-dotted", "SXF_LONG_DASHED_DOUBLE_DOTTED"), ("long dashed triplicate-dotted", "SXF_LONG_DASHED_TRIPLICATE_DOTTED"), ("dotted", "DOT"),
     ("chain", "CENTER"), ("chain double dash", "PHANTOM"), ("dashed dotted", "SXF_DASHED_DOTTED"), ("double-dashed dotted", "SXF_DOUBLE_DASHED_DOTTED"),
@@ -233,7 +242,7 @@ const SXF_FONTS: [(&str, &str); 15] = [
     ("dashed triplicate-dotted", "SXF_DASHED_TRIPLICATE_DOTTED"), ("double-dashed triplicate-dotted", "SXF_DOUBLE_DASHED_TRIPLICATE_DOTTED"),
 ];
 /// 既定義の線種の形 (mm。正 = 線、負 = 空き)。実線は無し
-fn font_pattern(i: usize) -> &'static [f64] {
+pub(crate) fn font_pattern(i: usize) -> &'static [f64] {
     match i {
         1 => &[6.0, -1.5], 2 => &[6.0, -6.0], 3 => &[12.0, -1.5, 0.25, -1.5], 4 => &[12.0, -1.5, 0.25, -1.5, 0.25, -1.5],
         5 => &[12.0, -1.5, 0.25, -1.5, 0.25, -1.5, 0.25, -1.5], 6 => &[0.25, -1.5], 7 => &[12.0, -1.5, 3.5, -1.5], 8 => &[12.0, -1.5, 3.5, -1.5, 3.5, -1.5],
@@ -255,7 +264,7 @@ const ANNOTATIONS: [&str; 10] = ["linear_dim_feature", "angular_dim_feature", "c
     "balloon_feature", "point_marker_feature", "clothoid_feature", "externally_defined_symbol_feature"];
 
 /// 限り (common/limits.ts)
-struct Lim { curve_members: f64, ellipse_max: f64, tile_max: f64, tile_segs: f64 }
+pub(crate) struct Lim { pub(crate) curve_members: f64, pub(crate) ellipse_max: f64, pub(crate) tile_max: f64, pub(crate) tile_segs: f64 }
 
 /// 1 つのフィーチャの引数の読み方 (SxfFeat の I・D・DL・IL・S)
 #[derive(Clone, Copy)]
@@ -296,42 +305,42 @@ impl<'a> F<'a> {
     fn s(&self, k: usize) -> U16s { self.s_(k as isize).unwrap_or_default() }
 }
 
-struct Ctx<'a> {
-    s: &'a Store,
-    feats: Vec<usize>,
-    lim: Lim,
-    pts: Vec<(f64, f64)>,
-    loops: Vec<Vec<u32>>,
-    props: Vec<Prop>,
-    ents: Vec<Ent>,
-    strs: Vec<U16s>,
-    smap: HashMap<U16s, u32>,
-    layer_names: JsObj<U16s>,
-    user_colors: HashMap<u64, U16s>,
-    user_fonts: HashMap<u64, (U16s, Vec<f64>)>,
-    user_font_list: Vec<(f64, Vec<f64>)>,
-    user_widths: HashMap<u64, f64>,
-    user_width_list: Vec<(f64, f64)>,
-    font_names: Vec<U16s>,
-    vert_horiz: f64,
-    non_jis: f64,
-    dims: Vec<(f64, u32)>,
-    skips: Vec<String>,
+pub(crate) struct Ctx<'a> {
+    pub(crate) s: &'a Store,
+    pub(crate) feats: Vec<usize>,
+    pub(crate) lim: Lim,
+    pub(crate) pts: Vec<(f64, f64)>,
+    pub(crate) loops: Vec<Vec<u32>>,
+    pub(crate) props: Vec<Prop>,
+    pub(crate) ents: Vec<Ent>,
+    pub(crate) strs: Vec<U16s>,
+    pub(crate) smap: HashMap<U16s, u32>,
+    pub(crate) layer_names: JsObj<U16s>,
+    pub(crate) user_colors: HashMap<u64, U16s>,
+    pub(crate) user_fonts: HashMap<u64, (U16s, Vec<f64>)>,
+    pub(crate) user_font_list: Vec<(f64, Vec<f64>)>,
+    pub(crate) user_widths: HashMap<u64, f64>,
+    pub(crate) user_width_list: Vec<(f64, f64)>,
+    pub(crate) font_names: Vec<U16s>,
+    pub(crate) vert_horiz: f64,
+    pub(crate) non_jis: f64,
+    pub(crate) dims: Vec<(f64, u32)>,
+    pub(crate) skips: Vec<String>,
 }
 
 impl<'a> Ctx<'a> {
     fn fe(&self, k: usize) -> F<'a> { F { s: self.s, i: self.feats[k] } }
-    fn pt(&mut self, x: f64, y: f64) -> u32 { self.pts.push((x, y)); (self.pts.len() - 1) as u32 }
-    fn xy(&self, p: u32) -> (f64, f64) { self.pts[p as usize] }
-    fn ent(&mut self, e: Ent) -> u32 { self.ents.push(e); (self.ents.len() - 1) as u32 }
-    fn sid(&mut self, s: &[u16]) -> u32 {
+    pub(crate) fn pt(&mut self, x: f64, y: f64) -> u32 { self.pts.push((x, y)); (self.pts.len() - 1) as u32 }
+    pub(crate) fn xy(&self, p: u32) -> (f64, f64) { self.pts[p as usize] }
+    pub(crate) fn ent(&mut self, e: Ent) -> u32 { self.ents.push(e); (self.ents.len() - 1) as u32 }
+    pub(crate) fn sid(&mut self, s: &[u16]) -> u32 {
         if let Some(&i) = self.smap.get(s) { return i; }
         let i = self.strs.len() as u32;
         self.strs.push(s.to_vec());
         self.smap.insert(s.to_vec(), i);
         i
     }
-    fn sid_str(&mut self, s: &str) -> u32 { let u = u16s(s); self.sid(&u) }
+    pub(crate) fn sid_str(&mut self, s: &str) -> u32 { let u = u16s(s); self.sid(&u) }
     fn skip(&mut self, e: Thrown) { self.skips.push(e.0); }
 
     // ---- SxfConstants ----
@@ -373,7 +382,7 @@ impl<'a> Ctx<'a> {
         Ok((self.props.len() - 1) as u32)
     }
     /// sxfFixedProps
-    fn fixed(&mut self, base: u32, x: f64, y: f64) -> u32 { self.props.push(Prop::Fixed { base, x, y }); (self.props.len() - 1) as u32 }
+    pub(crate) fn fixed(&mut self, base: u32, x: f64, y: f64) -> u32 { self.props.push(Prop::Fixed { base, x, y }); (self.props.len() - 1) as u32 }
     /// resolveLayerCode
     fn resolve_layer_code(&self, s: &[u16]) -> f64 {
         let n = pint(s);
@@ -419,7 +428,7 @@ impl<'a> Ctx<'a> {
         Ok(Some(self.ent(Ent::Text { p, pos, h, s, rot: angle, ha, va, al, vert, fit_w, fit_sp, obl, style })))
     }
     /// symbolNameText (用紙の上の 1 mm の文字)
-    fn symbol_name_text(&mut self, name: &[u16], x: f64, y: f64, base: u32) -> u32 {
+    pub(crate) fn symbol_name_text(&mut self, name: &[u16], x: f64, y: f64, base: u32) -> u32 {
         let pos = self.pt(x, y);
         let al = self.pt(x, y);
         let p = self.fixed(base, x, y);
@@ -427,7 +436,7 @@ impl<'a> Ctx<'a> {
         self.ent(Ent::Text { p, pos, h: 1.0, s, rot: 0.0, ha: 1.0, va: 2.0, al, vert: false, fit_w: None, fit_sp: None, obl: None, style: None })
     }
     /// bezierSpline
-    fn bezier_spline(&mut self, c: Vec<u32>, p: u32) -> u32 {
+    pub(crate) fn bezier_spline(&mut self, c: Vec<u32>, p: u32) -> u32 {
         let m = (c.len() as f64 - 1.0) / 3.0;
         let mut knots = Vec::new();
         if c.len() >= 4 && m.fract() == 0.0 {
@@ -441,7 +450,7 @@ impl<'a> Ctx<'a> {
 
     // ---- SxfAnnot ----
     /// SxfAnnot.arrow (props は呼ぶ側が先に作った属性)
-    fn arrow(&mut self, out: &mut Vec<u32>, code: f64, x: f64, y: f64, ux: f64, uy: f64, r: f64, props: u32) {
+    pub(crate) fn arrow(&mut self, out: &mut Vec<u32>, code: f64, x: f64, y: f64, ux: f64, uy: f64, r: f64, props: u32) {
         let k = if r > 0.0 && fin(r) { r } else { 1.0 };
         let len = hypot(ux, uy);
         if !(len > 0.0) || !fin(x) || !fin(y) { return; }
@@ -476,7 +485,7 @@ impl<'a> Ctx<'a> {
         }
     }
     /// 塗った丸 (24 角形の塗り)
-    fn disc(&mut self, cx: f64, cy: f64, r: f64, p: u32) -> u32 {
+    pub(crate) fn disc(&mut self, cx: f64, cy: f64, r: f64, p: u32) -> u32 {
         let mut v = Vec::with_capacity(24);
         for i in 0..24 { let a = 2.0 * PI * i as f64 / 24.0; v.push(self.pt(cx + r * cos(a), cy + r * sin(a))); }
         self.loops.push(v);
@@ -485,7 +494,7 @@ impl<'a> Ctx<'a> {
         self.ent(Ent::Hatch { p, ty: 0, loops: vec![l], pat, ang: 0.0, scl: 1.0, line: None, share: false })
     }
     /// SxfAnnot.marker (props はそのまま点に使うか、固定した属性の元)
-    fn marker(&mut self, code: f64, x: f64, y: f64, rot_deg: f64, scale: f64, props: u32) -> Vec<u32> {
+    pub(crate) fn marker(&mut self, code: f64, x: f64, y: f64, rot_deg: f64, scale: f64, props: u32) -> Vec<u32> {
         let mut out = Vec::new();
         if !fin(x) || !fin(y) { return out; }
         if code == 3.0 || !(code >= 1.0 && code <= 7.0) { let pos = self.pt(x, y); out.push(self.ent(Ent::Point { p: props, pos })); return out; }
@@ -509,7 +518,13 @@ impl<'a> Ctx<'a> {
         out
     }
     /// SxfAnnot.clothoid
-    fn clothoid(&mut self, bx: f64, by: f64, a: f64, dir: f64, ang_deg: f64, l0: f64, l1: f64, props: u32) -> Option<u32> {
+    pub(crate) fn clothoid(&mut self, bx: f64, by: f64, a: f64, dir: f64, ang_deg: f64, l0: f64, l1: f64, props: u32) -> Option<u32> {
+        let pts = self.clothoid_pts(bx, by, a, dir, ang_deg, l0, l1)?;
+        Some(self.ent(Ent::Poly { p: props, closed: false, v: pts }))
+    }
+    /// 【追加 0.11502】クロソイドの点 (AP202 の複合曲線の区間でも使う)
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn clothoid_pts(&mut self, bx: f64, by: f64, a: f64, dir: f64, ang_deg: f64, l0: f64, l1: f64) -> Option<Vec<u32>> {
         if !(a > 0.0) || !(a * a > 0.0) || !fin(a * a) || !fin(l0) || !fin(l1) || l0 == l1 { return None; }
         let (lo, hi) = (jmin(l0, l1), jmax(l0, l1));
         let n = jmax(8.0, jmin(512.0, ((hi - lo) / a * 64.0).ceil()));
@@ -549,7 +564,7 @@ impl<'a> Ctx<'a> {
             i += 1.0;
         }
         if l1 < l0 { pts.reverse(); }
-        Some(self.ent(Ent::Poly { p: props, closed: false, v: pts }))
+        Some(pts)
     }
 
     // ---- 表記要素 (parseAnnotation)。None = 表記要素でない (null) ----
@@ -962,7 +977,7 @@ impl<'a> Ctx<'a> {
     }
     /// tileSegments (知らないシンボルは None、多すぎれば空)
     #[allow(clippy::too_many_arguments)]
-    fn tile_segments(&self, name: &str, ox: f64, oy: f64, v1: f64, a1: f64, v2: f64, a2: f64, sx: f64, sy: f64, ang: f64, loops: &[u32]) -> Option<Vec<((f64, f64), (f64, f64))>> {
+    pub(crate) fn tile_segments(&self, name: &str, ox: f64, oy: f64, v1: f64, a1: f64, v2: f64, a2: f64, sx: f64, sy: f64, ang: f64, loops: &[u32]) -> Option<Vec<((f64, f64), (f64, f64))>> {
         let sym: Vec<[f64; 4]> = match name {
             "sxf_hatch_style_7_symbol" => vec![[0.0, 0.0, 200.0, 0.0], [0.0, 100.0, 200.0, 100.0], [200.0, 0.0, 200.0, 100.0], [100.0, 100.0, 100.0, 200.0]],
             "sxf_hatch_style_8_symbol" => {
@@ -1079,7 +1094,7 @@ fn ellipse_params(mut sp: f64, mut ep: f64, max: f64) -> (f64, f64) {
     (sp, ep)
 }
 /// resolvePredefHatchAngle
-fn predef_hatch_angle(n: &str) -> f64 {
+pub(crate) fn predef_hatch_angle(n: &str) -> f64 {
     match n { "sxf_hatch_style_1" => 45.0, "sxf_hatch_style_2" => 135.0, "sxf_hatch_style_3" => 0.0, "sxf_hatch_style_4" => 90.0, "sxf_hatch_style_5" => 45.0,
         "sxf_hatch_style_6" => 0.0, "sxf_hatch_style_7" => 30.0, "sxf_hatch_style_8" => 60.0, _ => 45.0 }
 }
@@ -1112,7 +1127,7 @@ fn int_list16(s: &[u16]) -> Vec<f64> {
     out
 }
 /// SxfCheck.nonJis
-fn non_jis(s: &[u16]) -> bool {
+pub(crate) fn non_jis(s: &[u16]) -> bool {
     for c in char::decode_utf16(s.iter().copied()) {
         let c = match c { Ok(c) => c as u32, Err(e) => e.unpaired_surrogate() as u32 };
         if c < 0x80 || (0xFF61..=0xFF9F).contains(&c) { continue; }
@@ -1127,12 +1142,12 @@ fn sheet_size(ty: f64, orient: f64, w: f64, h: f64) -> (f64, f64) {
     (if w > 0.0 && fin(w) { w } else { 0.0 }, if h > 0.0 && fin(h) { h } else { 0.0 })
 }
 /// rgbToHex
-fn rgb_hex(r: f64, g: f64, b: f64) -> U16s {
+pub(crate) fn rgb_hex(r: f64, g: f64, b: f64) -> U16s {
     let c = |v: f64| { let x = to_int32(v).clamp(0, 255); format!("{:02x}", x) };
     u16s(&format!("#{}{}{}", c(r), c(g), c(b)))
 }
 /// userFontPattern
-fn user_font_pattern(p: &[f64]) -> Option<Vec<f64>> {
+pub(crate) fn user_font_pattern(p: &[f64]) -> Option<Vec<f64>> {
     if p.len() < 2 || p.len() > 8 || p.len() % 2 != 0 || p.iter().any(|v| !(*v > 0.0) || !fin(*v)) { return None; }
     Some(p.iter().enumerate().map(|(i, v)| if i % 2 == 0 { *v } else { -*v }).collect())
 }
@@ -1417,47 +1432,8 @@ pub extern "C" fn sxf_feat_convert(kind: u32, curve_members: f64, ellipse_max: f
     }
     // ---- 書き出す ----
     let mut o: Vec<f64> = Vec::with_capacity(c.pts.len() * 2 + c.ents.len() * 12 + 64);
-    o.push(c.pts.len() as f64);
-    for &(x, y) in &c.pts { o.push(x); o.push(y); }
-    o.push(c.loops.len() as f64);
-    for l in &c.loops { o.push(l.len() as f64); o.extend(l.iter().map(|&v| v as f64)); }
-    o.push(c.props.len() as f64);
-    for p in &c.props {
-        match *p {
-            Prop::Base { layer, color, code, lt, lw } => { o.extend_from_slice(&[0.0, layer as f64, color as f64, code, lt as f64]); match lw { Some(w) => { o.push(1.0); o.push(w); } None => { o.push(0.0); o.push(0.0); } } }
-            Prop::Fixed { base, x, y } => o.extend_from_slice(&[1.0, base as f64, x, y]),
-        }
-    }
-    o.push(c.ents.len() as f64);
+    c.put_ents(&mut o);
     let b = |v: bool| if v { 1.0 } else { 0.0 };
-    for e in &c.ents {
-        match e {
-            Ent::Line { p, a, b: q } => o.extend_from_slice(&[1.0, *p as f64, *a as f64, *q as f64]),
-            Ent::Poly { p, closed, v } => { o.extend_from_slice(&[2.0, *p as f64, b(*closed), v.len() as f64]); o.extend(v.iter().map(|&x| x as f64)); }
-            Ent::PolyLoop { p, closed, l } => o.extend_from_slice(&[3.0, *p as f64, b(*closed), *l as f64]),
-            Ent::Circle { p, c: cc, r } => o.extend_from_slice(&[4.0, *p as f64, *cc as f64, *r]),
-            Ent::Arc { p, c: cc, r, sa, ea, cw } => o.extend_from_slice(&[5.0, *p as f64, *cc as f64, *r, *sa, *ea, b(*cw)]),
-            Ent::Ellipse { p, c: cc, m, ratio, sp, ep } => o.extend_from_slice(&[6.0, *p as f64, *cc as f64, *m as f64, *ratio, *sp, *ep]),
-            Ent::Text { p, pos, h, s, rot, ha, va, al, vert, fit_w, fit_sp, obl, style } => {
-                let fl = b(fit_w.is_some()) + 2.0 * b(fit_sp.is_some()) + 4.0 * b(obl.is_some()) + 8.0 * b(style.is_some());
-                o.extend_from_slice(&[7.0, *p as f64, *pos as f64, *h, *s as f64, *rot, *ha, *va, *al as f64, b(*vert), fl,
-                    fit_w.unwrap_or(0.0), fit_sp.unwrap_or(0.0), obl.unwrap_or(0.0), style.map(|v| v as f64).unwrap_or(0.0)]);
-            }
-            Ent::Spline { p, knots, c: cc } => { o.extend_from_slice(&[8.0, *p as f64, knots.len() as f64]); o.extend_from_slice(knots); o.push(cc.len() as f64); o.extend(cc.iter().map(|&x| x as f64)); }
-            Ent::Insert { p, name, pos, sx, sy, rot } => o.extend_from_slice(&[9.0, *p as f64, *name as f64, *pos as f64, *sx, *sy, *rot]),
-            Ent::Hatch { p, ty, loops, pat, ang, scl, line, share } => {
-                if *share { o.extend_from_slice(&[10.0, *p as f64, *ty as f64, -1.0]); } else {
-                    o.extend_from_slice(&[10.0, *p as f64, *ty as f64, loops.len() as f64]);
-                    o.extend(loops.iter().map(|&x| x as f64));
-                }
-                o.extend_from_slice(&[*pat as f64, *ang, *scl]);
-                if let Some((v, dash)) = line { o.extend_from_slice(v); o.push(dash.len() as f64); o.extend_from_slice(dash); }
-            }
-            Ent::Wipeout { p, v } => { o.extend_from_slice(&[11.0, *p as f64, v.len() as f64]); o.extend(v.iter().map(|&x| x as f64)); }
-            Ent::Solid { p, q } => o.extend_from_slice(&[12.0, *p as f64, q[0] as f64, q[1] as f64, q[2] as f64, q[3] as f64]),
-            Ent::Point { p, pos } => o.extend_from_slice(&[13.0, *p as f64, *pos as f64]),
-        }
-    }
     // 図面の表
     let put_s = |c: &mut Ctx, o: &mut Vec<f64>, s: &[u16]| { let i = c.sid(s); o.push(i as f64); };
     o.push(layers.len() as f64);
@@ -1493,6 +1469,72 @@ pub extern "C" fn sxf_feat_convert(kind: u32, curve_members: f64, ellipse_max: f
     let skips = std::mem::take(&mut c.skips);
     o.push(skips.len() as f64);
     for m in &skips { let u = u16s(m); put_s(&mut c, &mut o, &u); }
+    c.finish(o);
+    clear();
+    0
+}
+/// 【追加 0.11502】空の蓄え (AP202 の図形を作るとき)
+pub(crate) fn empty_store() -> Store { Store { feats: Vec::new(), pars: Vec::new(), bytes: Vec::new(), vals: Vec::new(), names: Vec::new() } }
+impl<'a> Ctx<'a> {
+    /// 【追加 0.11502】AP202 の図形を作るための空の入れ物 (フィーチャは無い)
+    pub(crate) fn empty(s: &'a Store, lim: Lim) -> Self {
+        Ctx {
+            s, feats: Vec::new(), lim, pts: Vec::new(), loops: Vec::new(), props: Vec::new(), ents: Vec::new(),
+            strs: Vec::new(), smap: HashMap::new(), layer_names: JsObj::new(), user_colors: HashMap::new(), user_fonts: HashMap::new(), user_font_list: Vec::new(),
+            user_widths: HashMap::new(), user_width_list: Vec::new(), font_names: Vec::new(), vert_horiz: 0.0, non_jis: 0.0, dims: Vec::new(), skips: Vec::new(),
+        }
+    }
+    /// 点・輪・属性・図形を書く (並べ方は src/cad-engine/sxf-sfc.ts の sxfFeatOut)
+    pub(crate) fn put_ents(&self, o: &mut Vec<f64>) {
+    let c = self;
+    o.push(c.pts.len() as f64);
+    for &(x, y) in &c.pts { o.push(x); o.push(y); }
+    o.push(c.loops.len() as f64);
+    for l in &c.loops { o.push(l.len() as f64); o.extend(l.iter().map(|&v| v as f64)); }
+    o.push(c.props.len() as f64);
+    for p in &c.props {
+        match *p {
+            Prop::Base { layer, color, code, lt, lw } => { o.extend_from_slice(&[0.0, layer as f64, color as f64, code, lt as f64]); match lw { Some(w) => { o.push(1.0); o.push(w); } None => { o.push(0.0); o.push(0.0); } } }
+            Prop::Fixed { base, x, y } => o.extend_from_slice(&[1.0, base as f64, x, y]),
+            Prop::Plain { layer, color, lt, lw } => o.extend_from_slice(&[2.0, layer as f64, color as f64, lt as f64, lw]),
+            Prop::Relayer { from, layer } => o.extend_from_slice(&[3.0, from as f64, layer as f64]),
+        }
+    }
+    o.push(c.ents.len() as f64);
+    let b = |v: bool| if v { 1.0 } else { 0.0 };
+    for e in &c.ents {
+        match e {
+            Ent::Line { p, a, b: q } => o.extend_from_slice(&[1.0, *p as f64, *a as f64, *q as f64]),
+            Ent::Poly { p, closed, v } => { o.extend_from_slice(&[2.0, *p as f64, b(*closed), v.len() as f64]); o.extend(v.iter().map(|&x| x as f64)); }
+            Ent::PolyLoop { p, closed, l } => o.extend_from_slice(&[3.0, *p as f64, b(*closed), *l as f64]),
+            Ent::Circle { p, c: cc, r } => o.extend_from_slice(&[4.0, *p as f64, *cc as f64, *r]),
+            Ent::Arc { p, c: cc, r, sa, ea, cw } => o.extend_from_slice(&[5.0, *p as f64, *cc as f64, *r, *sa, *ea, b(*cw)]),
+            Ent::Ellipse { p, c: cc, m, ratio, sp, ep } => o.extend_from_slice(&[6.0, *p as f64, *cc as f64, *m as f64, *ratio, *sp, *ep]),
+            Ent::Text { p, pos, h, s, rot, ha, va, al, vert, fit_w, fit_sp, obl, style } => {
+                let fl = b(fit_w.is_some()) + 2.0 * b(fit_sp.is_some()) + 4.0 * b(obl.is_some()) + 8.0 * b(style.is_some());
+                o.extend_from_slice(&[7.0, *p as f64, *pos as f64, *h, *s as f64, *rot, *ha, *va, *al as f64, b(*vert), fl,
+                    fit_w.unwrap_or(0.0), fit_sp.unwrap_or(0.0), obl.unwrap_or(0.0), style.map(|v| v as f64).unwrap_or(0.0)]);
+            }
+            Ent::Spline { p, knots, c: cc } => { o.extend_from_slice(&[8.0, *p as f64, knots.len() as f64]); o.extend_from_slice(knots); o.push(cc.len() as f64); o.extend(cc.iter().map(|&x| x as f64)); }
+            Ent::SplineLoop { p, knots, l } => { o.extend_from_slice(&[14.0, *p as f64, knots.len() as f64]); o.extend_from_slice(knots); o.push(*l as f64); }
+            Ent::Insert { p, name, pos, sx, sy, rot } => o.extend_from_slice(&[9.0, *p as f64, *name as f64, *pos as f64, *sx, *sy, *rot]),
+            Ent::Hatch { p, ty, loops, pat, ang, scl, line, share } => {
+                if *share { o.extend_from_slice(&[10.0, *p as f64, *ty as f64, -1.0]); } else {
+                    o.extend_from_slice(&[10.0, *p as f64, *ty as f64, loops.len() as f64]);
+                    o.extend(loops.iter().map(|&x| x as f64));
+                }
+                o.extend_from_slice(&[*pat as f64, *ang, *scl]);
+                if let Some((v, dash)) = line { o.extend_from_slice(v); o.push(dash.len() as f64); o.extend_from_slice(dash); }
+            }
+            Ent::Wipeout { p, v } => { o.extend_from_slice(&[11.0, *p as f64, v.len() as f64]); o.extend(v.iter().map(|&x| x as f64)); }
+            Ent::Solid { p, q } => o.extend_from_slice(&[12.0, *p as f64, q[0] as f64, q[1] as f64, q[2] as f64, q[3] as f64]),
+            Ent::Point { p, pos } => o.extend_from_slice(&[13.0, *p as f64, *pos as f64]),
+        }
+    }
+    }
+    /// 文字の表を頭に付けて結果にする (OUT_F64・RESULT)
+    pub(crate) fn finish(&mut self, o: Vec<f64>) {
+    let c = self;
     // 文字の表 (終わりの位置の並び。並びの頭に置く) と中身 (UTF-16LE)
     let mut head: Vec<f64> = Vec::with_capacity(c.strs.len() + 1 + o.len());
     head.push(c.strs.len() as f64);
@@ -1503,8 +1545,7 @@ pub extern "C" fn sxf_feat_convert(kind: u32, curve_members: f64, ellipse_max: f
     head.push(-1.0);   // 終わりの印 (JS が読み終えた位置を確かめる)
     unsafe { *std::ptr::addr_of_mut!(crate::OUT_F64) = head; }
     crate::set_result(bytes);
-    clear();
-    0
+    }
 }
 /// split('$$') の最初の 2 つ (残りは使わない)
 fn split_dd(s: &[u16]) -> Vec<&[u16]> {
