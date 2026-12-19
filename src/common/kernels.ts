@@ -474,6 +474,8 @@ export interface KernelsExports {
   xlsx_book(wp: number, wn: number, rp: number, rn: number, pp: number, pn: number, tp: number, tn: number, sp: number, sn: number, yp: number, yn: number, has: number): number;
   dml_chart(tp: number, tn: number, hp: number, hn: number, hasTheme: number, values: number, series: number, points: number): number;   // 【追加 0.10101】
   ooxml_chart_ref(tp: number, tn: number, mode: number): number;   // 【追加 0.10101】
+  dml_geom(tp: number, tn: number, w: number, h: number): number;   // 【追加 0.10102】
+  dml_geom_names(): number;   // 【追加 0.10102】
 }
 
 let mod: WebAssembly.Module | null = null;
@@ -511,7 +513,7 @@ function kernelsImports(): { imports: WebAssembly.Imports; bind: (k: KernelsExpo
   let k: KernelsExports | null = null;
   let pending = '';
   const env = {
-    js_atan2: Math.atan2, js_sin: Math.sin, js_cos: Math.cos, js_hypot: Math.hypot,
+    js_atan2: Math.atan2, js_sin: Math.sin, js_cos: Math.cos, js_hypot: Math.hypot, js_tan: Math.tan,   // 【変更 0.10102】js_tan (DrawingML の形の計算 dml_geom.rs)
     js_sinh: Math.sinh, js_cosh: Math.cosh, js_asin: Math.asin, js_atan: Math.atan, js_atanh: Math.atanh, js_pow: Math.pow, js_hypot4: Math.hypot,
     js_hypot2: Math.hypot, js_hypot3: Math.hypot,   // 【追加 0.9481】ACIS・代理図形 (acis.rs・proxy_gfx.rs)
     js_dgn_name: (ptr: number, len: number) => (nameHook ? nameHook(ptr >>> 0, len >>> 0) : -1),

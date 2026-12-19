@@ -1,39 +1,45 @@
 // @vitest-environment happy-dom
 // 0.3484 DrawingML の線・色・既定図形 (OOXML を OSS と比べた結果_20261212 の E4・E11・I7・I8)
 import { describe, expect, it } from 'vitest';
-import { geomParts, presetParts } from '../../src/office-core/dml-geom';
-import { PRESET_SHAPES } from '../../src/office-core/preset-shapes';
+import { geomParts, presetNames, shapeParts } from '../../src/office-core/dml-geom';   // 【変更 0.10102】形の計算は rust/kernels/src/dml_geom.rs
 import { dashArray } from '../../src/office-core/dml';
 import { dmlColor } from '../../src/office-core/prelude';
 
 const el = (s: string) => new DOMParser().parseFromString('<a:solidFill xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">' + s + '</a:solidFill>', 'application/xml').documentElement;
 
 describe('I7 既定図形 187 種を定義の式で', () => {
+  // 【変更 0.10102】形の計算は rust/kernels/src/dml_geom.rs。名前と調整値 (prstGeom)・自由曲線 (custGeom) の XML の要素から経路を作る
+  const A = 'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"';
+  const geom = (x: string) => new DOMParser().parseFromString(x.replace('<a:prstGeom', '<a:prstGeom ' + A).replace('<a:custGeom', '<a:custGeom ' + A), 'application/xml').documentElement;
+  const prst = (name: string, w: number, h: number, av = '') => shapeParts(geom('<a:prstGeom prst="' + name + '"><a:avLst>' + av + '</a:avLst></a:prstGeom>'), null, w, h);
   it('187 種すべてが数の入った経路になる', () => {
-    expect(Object.keys(PRESET_SHAPES).length).toBe(187);
-    for (const [name, def] of Object.entries(PRESET_SHAPES)) {
-      const parts = geomParts(def, 120, 80, null);
+    const names = presetNames();
+    expect(names.length).toBe(187);
+    for (const name of names) {
+      const parts = prst(name, 120, 80);
       expect(parts.length, name).toBeGreaterThan(0);
       for (const p of parts) { expect(p.d, name).not.toMatch(/NaN|Infinity/); expect(p.d, name).toMatch(/^M/); }
     }
   });
   it('rect・調整値の付いた roundRect', () => {
-    expect(presetParts('rect', 100, 50, null)![0].d).toBe('M0,0 L100,0 L100,50 L0,50 Z');
-    const rr = presetParts('roundRect', 100, 50, new Map([['adj', 'val 50000']]))![0].d;
+    expect(prst('rect', 100, 50)[0].d).toBe('M0,0 L100,0 L100,50 L0,50 Z');
+    const rr = prst('roundRect', 100, 50, '<a:gd name="adj" fmla="val 50000"/>')[0].d;
     expect(rr.startsWith('M0,25 ')).toBe(true);   // 角の丸みが短い辺の半分
-    expect(presetParts('noSuchShape', 10, 10, null)).toBeNull();
+    expect(prst('noSuchShape', 10, 10)).toEqual([{ d: 'M0,0 L10,0 L10,10 L0,10 Z', fill: 'norm', stroke: true }]);   // 定義に無い名前は四角
   });
   it('円柱 (can) は上面を明るく塗り、線だけの経路を分ける', () => {
-    const ps = presetParts('can', 100, 100, null)!;
+    const ps = prst('can', 100, 100);
     expect(ps.map(p => [p.fill, p.stroke])).toEqual([['norm', false], ['lighten', false], ['none', true]]);
   });
   it('自由曲線の計算式 (gdLst) と経路の大きさ', () => {
-    const parts = geomParts({ g: [['x1', '*/ w 1 4'], ['y1', '+- h 0 10']], p: [[{ w: '200', h: '100' }, 'M 0 0;L 200 0'], ['M x1 y1;L r b']] }, 100, 50, null);
+    const parts = shapeParts(null, geom('<a:custGeom><a:gdLst><a:gd name="x1" fmla="*/ w 1 4"/><a:gd name="y1" fmla="+- h 0 10"/></a:gdLst><a:pathLst>'
+      + '<a:path w="200" h="100"><a:moveTo><a:pt x="0" y="0"/></a:moveTo><a:lnTo><a:pt x="200" y="0"/></a:lnTo></a:path>'
+      + '<a:path><a:moveTo><a:pt x="x1" y="y1"/></a:moveTo><a:lnTo><a:pt x="r" y="b"/></a:lnTo></a:path></a:pathLst></a:custGeom>'), 100, 50);
     expect(parts[0].d).toBe('M0,0 L100,0');
     expect(parts[1].d).toBe('M25,40 L100,50');
   });
   it('arcTo は今の点から中心へ戻って弧を描く (半円)', () => {
-    const d = geomParts({ p: [['M 0 50;A 50 50 cd2 cd2']] }, 100, 100, null)[0].d;
+    const d = geomParts('p\u0001\u0003\u0001\u0003\u0001\u0003\u0001\u0003\u0002c\u0001moveTo\u0001\u0003\u0001\u0003\u0001\u0003\u0001\u0003\u00010\u000150\u0002c\u0001arcTo\u000150\u000150\u0001cd2\u0001cd2', 100, 100)[0].d;
     expect(d).toBe('M0,50 A50,50 0 0 1 100,50');
   });
 });
