@@ -60,7 +60,8 @@ describe.skipIf(!has)('POI の見本 (1 番目の予備も断るもの)', () => 
   it('41246-2.ppt・53446.ppt を 2 番目の予備で開く', async () => {
     for (const [f, pages] of [['41246-2.ppt', 16], ['53446.ppt', 29]] as const) {
       // スライドの数は LibreOffice 24.2 で PDF にしたときのページ数と同じ
-      const doc = await PptFallback.open(read(f), null);
+      // 【変更 0.10807】open は自前の読み取り (rust/ppt) を先に使うので、これまでの部品の道は openLegacy で確かめる
+      const doc = await PptFallback.openLegacy(read(f), null);
       expect(doc.format, f).toBe('ppt');
       expect(doc.spare, f).toBe('@web-ppt/core');
       expect(doc.pages, f).toBe(pages);
@@ -69,8 +70,16 @@ describe.skipIf(!has)('POI の見本 (1 番目の予備も断るもの)', () => 
   }, 60000);
   it('1 番目の予備で開けるものは、これまでどおり 1 番目の予備で開く', async () => {
     if (!fs.existsSync(path.join(FX, '42486.ppt'))) return;
-    const doc = await PptFallback.open(read('42486.ppt'), null);
+    const doc = await PptFallback.openLegacy(read('42486.ppt'), null);
     expect(doc.spare).toBe('@file-viewer/ppt');
     doc.destroy();
   }, 30000);
+  it('【追加 0.10807】open は自前の読み取り (rust/ppt) で開く。スライドの数は同じ', async () => {
+    for (const [f, pages] of [['41246-2.ppt', 16], ['53446.ppt', 29]] as const) {
+      const doc = await PptFallback.open(read(f), null);
+      expect(doc.spare, f).toBe('Qolédé (rust/ppt)');
+      expect(doc.pages, f).toBe(pages);
+      doc.destroy();
+    }
+  }, 60000);
 });
