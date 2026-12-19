@@ -78,6 +78,7 @@ mod tds;   // 【追加 0.9801】3DS の物ごとの法線と三角形
 mod fbx;   // 【追加 0.9801】FBX の形の多角形を材質ごとの三角形に
 mod gltf;   // 【追加 0.9801】glTF の accessor の読み・帯と扇・線
 mod pts_view;   // 【追加 0.9811】点群の画面の操作 (描く点の選び・断面の帯・格子・切り出し・選ぶ点・LAS と CSV の書き出し)
+mod mesh_cut;   // 【追加 0.11102】3D の形の断面 (切り口の線・ふた) と光線 (IFC・STEP・3D メッシュの画面)
 mod office_crypt;   // 【追加 0.9821】Office の暗号 (MD5・SHA-1・RC4・XOR 難読化・Blowfish CFB)
 mod xls;    // 【追加 0.9822】Excel 97-2003 のシートのセルの値を並べる
 mod vsd;    // 【追加 0.9823】Visio (.vsd) の縮めたストリームをほどく・チャンクに分ける

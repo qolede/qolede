@@ -178,6 +178,8 @@ if (NAME === 'kernels') {
        (rust/kernels/src/textdec.rs)。WHATWG Encoding の表を含む (BSD-3-Clause)。0.10031 までは Shift_JIS だけ自前の表、ほかはブラウザの TextDecoder を呼んでいた。
      ・【追加 0.10715】座標系の名前の全角の字を直す NFKC に unicode-normalization (https://github.com/unicode-rs/unicode-normalization) を使う
        (rust/kernels/src/cs_name.rs)。Unicode の表を含む (Unicode License)。0.10714 までは JS の String.prototype.normalize を使っていた。
+     ・【追加 0.11102】3D の切り口のふた (閉じた輪を三角形にする) に earcut (https://github.com/georust/earcut、mapbox の earcut の Rust 版) を使う
+       (rust/kernels/src/mesh_cut.rs)。
      ・組み込んだ crate: ${list}
        (kernels.wasm、${Number(bytes).toLocaleString()} バイト、SHA-256 ${sha}。使う crate の版は rust/Cargo.lock)。
        組み立てのときだけ動く proc-macro (thiserror-impl・syn など) は wasm に入らないので除いた。二つ以上から選べる許諾は、GPL-3.0 と両立する MIT を選んだ。

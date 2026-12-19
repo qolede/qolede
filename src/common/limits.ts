@@ -377,6 +377,7 @@ export const IFC_GEOM_AUTO_BYTES = mb(200);         // これより大きい IFC
 export const IFC_RESERVE_FILE_BYTES = mb(200);      // 【追加 0.1128】web-ifc で形が取れなかった物を IfcOpenShell で取り直すファイルの大きさ (もう一度全体を解析する)
 export const IFC_GEOM_TRIS = 30_000_000;             // IFC の形状で持つ三角形の数
 export const IFC_GEOM_BATCH_VERTS = 1_000_000;       // 1 つの頂点バッファの頂点の数
+export const MESH_CUT_TRIS = 12_000_000;            // 【追加 0.11102】断面のふた・切り口の線・押した所の光線のために計算の部品に写して持つ三角形の数 (超えた分は切り口を作らない)
 export const IFC_GLASS_SORT_PIECES = 4096;            // 【追加 0.787】半透明の面を奥から描くために物ごとに分ける数 (超えたらバッチごとに並べる。1 回の描画の呼び出しの数)
 export const IFC_GEOM_SLICE_MS = 30;                 // IFC の形状を取り出すとき、画面に手を離すまでの時間
 // 【追加 0.756】STEP・IGES・BREP (occt-import-js。Worker の中の WASM が全体を一度に読む。途中で止めるには Worker ごと捨てる)

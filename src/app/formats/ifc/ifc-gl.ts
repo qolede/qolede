@@ -9,10 +9,16 @@
 //     上の操作の帯の欄で向き・位置・どちら側を残すかを選ぶ。クリックで物を選ぶときも、切って消した側の物は選ばない
 //   ・【追加 0.11101】物を隠す: 物ごとの印 (見出しの R8 テクスチャー) を「選んだ = 1」「隠した = 2」のビットにし、隠した物の頂点は
 //     画面の外へ出して描かない (描く回数・バッファーは変えない)。クリックでも選ばない。帯の「隠す」「選んだ物だけ」「全部出す」
+//   ・【追加 0.11102】断面を作り直した: 切る面は 6 つまで (uClips。残す側は n·x <= d)。向きは X・Y・高さ・押した面 (3D で面を押すと、
+//     その面の向きで切る)・箱 (X・Y・高さの始めと終わりの 6 面)。切り口のふた (物の色を暗くして斜線) と切り口の線 (太い線) は、
+//     計算の Worker (formats/ifc/mesh-tools、芯は rust/kernels の mesh_cut.rs) が三角形の写しから作る。閉じていない形はふたを作らず線だけ。
+//     面を動かしている間も頼むが、Worker が前の答えを返すまでは最後の頼みだけを残す
 // =================================================================================================
 import { compileGlProgram, Gl3d, mat4LookAt, mat4MulF32, mat4Perspective, type Scene } from '../landxml/landxml-gl';
 import { IFC_VERTEX_BYTES, type IfcBatch } from './ifc-geom';
 import { IFC_GLASS_SORT_PIECES } from '../../../common/limits';   // 【追加 0.787】
+import { GlLines, MAX_CLIPS, setClipUniforms } from './gl-lines';   // 【追加 0.11102】
+import { MeshTools, type CutResult } from './mesh-tools';   // 【追加 0.11102】
 
 const SEL_W = 4096;
 const SEL = 1, HID = 2;   // 【追加 0.11101】物ごとの印のビット (選んだ・隠した)
@@ -47,14 +53,15 @@ in vec4 vC;
 in vec2 vUv;
 in vec3 vP;
 flat in float vS;
-uniform vec4 uClip;   // 断面: 残す側は dot(位置, xyz) <= w。xyz が 0 なら切らない
+uniform vec4 uClips[${MAX_CLIPS}];   // 【変更 0.11102】断面の面 (uNC 個。残す側は dot(位置, xyz) <= w)。0.11101 までは 1 つの uClip
+uniform int uNC;
 uniform float uXray;
 uniform sampler2D uTex;
 uniform float uUseTex;
 uniform float uCut;
 out vec4 o;
 void main() {
-  if (dot(uClip.xyz, uClip.xyz) > 0.0 && dot(vP, uClip.xyz) > uClip.w) discard;
+  for (int i = 0; i < ${MAX_CLIPS}; i++) { if (i >= uNC) break; if (dot(vP, uClips[i].xyz) > uClips[i].w) discard; }
   if (uXray > 0.5) {
     if (vS < 0.5) discard;
     o = vec4(1.0, 0.55, 0.1, 0.3);
@@ -71,7 +78,7 @@ void main() {
   float s = 0.58 + 0.27 * abs(dot(n, normalize(vec3(-0.5, 0.5, 0.75)))) + 0.15 * abs(n.x);
   vec3 c = base * s;
   if (vS > 0.5) c = mix(c, vec3(1.0, 0.55, 0.1), 0.7);
-  if (dot(uClip.xyz, uClip.xyz) > 0.0 && !gl_FrontFacing) c = mix(base, vec3(0.75, 0.2, 0.2), 0.55) * 0.8;   // 切り口から見える奥の面
+  if (uNC > 0 && !gl_FrontFacing) c = mix(base, vec3(0.75, 0.2, 0.2), 0.55) * 0.8;   // 切り口から見える奥の面 (ふたの無い開いた形)
   o = vec4(c, vS > 0.5 ? max(vC.a, 0.85) : vC.a);
 }`;
 const VSP = `#version 300 es
@@ -94,11 +101,47 @@ const FSP = `#version 300 es
 precision highp float;
 flat in vec4 vC;
 in vec3 vP;
-uniform vec4 uClip;
+uniform vec4 uClips[${MAX_CLIPS}];
+uniform int uNC;
 out vec4 o;
 void main() {
-  if (dot(uClip.xyz, uClip.xyz) > 0.0 && dot(vP, uClip.xyz) > uClip.w) discard;
+  for (int i = 0; i < ${MAX_CLIPS}; i++) { if (i >= uNC) break; if (dot(vP, uClips[i].xyz) > uClips[i].w) discard; }
   o = vC;
+}`;
+// 【追加 0.11102】切り口のふた: 頂点は位置・通し番号・面の番号と物の色。自分の面では切らず (面の上にあるので)、ほかの面の外は描かない。
+//   色は物の色を暗くして、画面に 8 画素おきの斜線
+const VSC = `#version 300 es
+layout(location = 0) in vec3 aPos;
+layout(location = 1) in float aOrd;
+layout(location = 2) in float aPl;
+layout(location = 3) in vec4 aCol;
+uniform mat4 uM;
+uniform highp sampler2D uSel;
+out vec3 vP;
+flat out vec4 vC;
+flat out float vPl;
+flat out float vS;
+void main() {
+  int e = int(aOrd);
+  int f = int(texelFetch(uSel, ivec2(e & ${SEL_W - 1}, e >> 12), 0).r * 255.0 + 0.5);
+  vP = aPos; vC = aCol; vPl = aPl; vS = float(f & 1);
+  gl_Position = (f & 2) != 0 ? vec4(2.0, 2.0, 2.0, 1.0) : uM * vec4(aPos, 1.0);
+}`;
+const FSC = `#version 300 es
+precision highp float;
+in vec3 vP;
+flat in vec4 vC;
+flat in float vPl;
+flat in float vS;
+uniform vec4 uClips[${MAX_CLIPS}];
+uniform int uNC;
+out vec4 o;
+void main() {
+  for (int i = 0; i < ${MAX_CLIPS}; i++) { if (i >= uNC) break; if (float(i) == vPl) continue; if (dot(vP, uClips[i].xyz) > uClips[i].w) discard; }
+  vec3 c = vC.rgb * 0.62 + 0.08;
+  if (mod(gl_FragCoord.x + gl_FragCoord.y, 8.0) < 1.25) c *= 0.55;
+  if (vS > 0.5) c = mix(c, vec3(1.0, 0.55, 0.1), 0.6);
+  o = vec4(c, 1.0);
 }`;
 
 type Part = { vao: WebGLVertexArrayObject | null; vb: WebGLBuffer | null; ib: WebGLBuffer | null; n: number; ub?: WebGLBuffer | null; tex?: number };
@@ -159,8 +202,23 @@ export class IfcGl extends Gl3d {
   onPick: ((ord: number) => void) | null = null;
   // 【追加 0.2062】貼る画像 (番号は束の tex)。cut は透明な所を描かない
   texs: { t: WebGLTexture; cut: boolean }[] = [];
-  /** 【追加 0.2661】断面: 軸 (-1 なし・0 X・1 Y・2 高さ)、位置 (範囲の中の割合 0〜1)、flip は残す側を逆に (ふつうは小さい側を残す) */
-  cut = { axis: -1, at: 0.5, flip: false };
+  /**
+   * 【追加 0.2661】断面: 軸 (-1 なし・0 X・1 Y・2 高さ・【追加 0.11102】3 押した面・4 箱)、位置 (範囲の中の割合 0〜1)、
+   * flip は残す側を逆に (ふつうは小さい側を残す)。face は押した面 (法線は目の側・押した点)、box は箱の X・Y・高さの始めと終わり (割合)、
+   * caps は切り口のふたを作るか
+   */
+  cut = { axis: -1, at: 0.5, flip: false, face: null as { n: number[]; p: number[] } | null, box: [0, 1, 0, 1, 0, 1], caps: true };
+  /** 【追加 0.11102】次に 3D を押したら、その面で切る */
+  awaitFace = false;
+  /** 【追加 0.11102】選んだ物の範囲 (箱で切るときに使う。見る側が入れる) */
+  selBox: (() => number[] | null) | null = null;
+  tools: MeshTools | null = null;
+  progC: WebGLProgram | null = null;
+  lineGl: GlLines | null = null;
+  capPart: { vao: WebGLVertexArrayObject | null; vb: WebGLBuffer | null; cb: WebGLBuffer | null; n: number } | null = null;
+  cutLines: ReturnType<GlLines['add']> = null;
+  private cutTimer = 0;
+  private cutNote = '';
   cutPanel: HTMLElement | null = null;
   private downAt: [number, number] | null = null;
   // 3D の表示を作る (形が来るまでは空の場面)
@@ -174,6 +232,8 @@ export class IfcGl extends Gl3d {
     try {
       this.prog = compileGlProgram(gl, VS, FS);
       this.progP = compileGlProgram(gl, VSP, FSP);
+      this.progC = compileGlProgram(gl, VSC, FSC);   // 【追加 0.11102】
+      this.lineGl = new GlLines(gl);
     } catch (e) { this.err = (e as Error).message; return; }
     this.selTex = gl.createTexture();
     this.allocSel();
@@ -189,8 +249,10 @@ export class IfcGl extends Gl3d {
     c.addEventListener('pointerup', e => {
       const d = this.downAt;
       this.downAt = null;
-      if (!d || Math.hypot(e.clientX - d[0], e.clientY - d[1]) > 4 || !this.onPick) return;
+      if (!d || Math.hypot(e.clientX - d[0], e.clientY - d[1]) > 4) return;
       const r = c.getBoundingClientRect();
+      if (this.awaitFace) { void this.faceAt(e.clientX - r.left, e.clientY - r.top); return; }   // 【追加 0.11102】押した面で切る
+      if (!this.onPick) return;
       this.onPick(this.pick(e.clientX - r.left, e.clientY - r.top));
     });
   }
@@ -236,6 +298,10 @@ export class IfcGl extends Gl3d {
     gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, b.idx, gl.STATIC_DRAW);
     gl.bindVertexArray(null);
     const part: Part = { vao, vb, ib, n: b.idx.length, ...(ub ? { ub, tex: b.tex } : {}) };
+    // 【追加 0.11102】断面のふた・線・押した面のために、三角形の写しを計算の Worker へ (Worker は初めの束で起こす)
+    this.tools ??= new MeshTools();
+    this.tools.add(b.data, b.idx);
+    if (this.cut.axis >= 0) this.requestCut();
     (b.alpha ? this.glass : this.parts).push(part);
     if (b.alpha) {   // 【追加 0.787】
       const ps = glassPieces(part, b.data, b.idx);
@@ -324,6 +390,7 @@ export class IfcGl extends Gl3d {
     this.hasSel = ords.length > 0;
     this.upload();
     this.syncVisPanel();
+    this.syncCutPanel();   // 【追加 0.11102】「選んだ物の範囲」のボタン
   }
   /** 【追加 0.11101】印を GPU に送り直して描く */
   private upload() {
@@ -355,7 +422,7 @@ export class IfcGl extends Gl3d {
   }
   /** 【追加 0.11101】隠した物を全部出す */
   showAll() { const d = this.selData; for (let i = 0; i < d.length; i++) d[i] &= ~HID; this.visChanged(); }
-  private visChanged() { this.upload(); this.syncVisPanel(); this.onVis?.(); }
+  private visChanged() { this.upload(); this.syncVisPanel(); this.onVis?.(); if (this.cut.axis >= 0) this.requestCut(); }
   // 【追加 0.11101】隠す・選んだ物だけ・全部出すのボタン
   private makeVisPanel(): HTMLElement {
     const box = document.createElement('span');
@@ -388,14 +455,50 @@ export class IfcGl extends Gl3d {
     const near = Math.max(this.dist - this.radius * 1.6, this.dist * 0.01), far = this.dist + this.radius * 3;
     return mat4MulF32(mat4Perspective(Math.PI / 4, w / h, near, far), mat4LookAt(this.eye(), this.target, [0, 0, 1]));
   }
-  /** 【追加 0.2661】断面の面 (残す側は dot(位置, n) <= d)。切っていない・範囲がまだ無いときは null */
+  /** 【追加 0.2661】断面の面 (残す側は dot(位置, n) <= d)。切っていない・範囲がまだ無いときは null。【変更 0.11102】面が 2 つ以上 (箱) なら最初の面 */
   cutPlane(): [number, number, number, number] | null {
+    const ps = this.clipPlanes();
+    return ps.length ? ps[0] as [number, number, number, number] : null;
+  }
+  /** 【追加 0.11102】範囲の角を向き n に当てた最小と最大 */
+  private spanOn(n: number[]): [number, number] {
+    const b = this.bounds;
+    let lo = Infinity, hi = -Infinity;
+    for (let c = 0; c < 8; c++) {
+      const v = (c & 1 ? b[3] : b[0]) * n[0] + (c & 2 ? b[4] : b[1]) * n[1] + (c & 4 ? b[5] : b[2]) * n[2];
+      lo = Math.min(lo, v); hi = Math.max(hi, v);
+    }
+    return [lo, hi];
+  }
+  /** 【追加 0.11102】切る面の並び (1 つ 4 つの数 nx ny nz d、残す側は n·x <= d)。切っていなければ空 */
+  clipPlanes(): number[][] {
     const a = this.cut.axis, b = this.bounds;
-    if (a < 0 || a > 2 || !(b[a + 3] >= b[a])) return null;
-    const v = b[a] + (b[a + 3] - b[a]) * Math.min(1, Math.max(0, this.cut.at));
-    const n: [number, number, number, number] = [0, 0, 0, v];
-    n[a] = 1;
-    return this.cut.flip ? [-n[0], -n[1], -n[2], -v] : n;
+    if (!(b[3] >= b[0])) return [];
+    const at = Math.min(1, Math.max(0, this.cut.at));
+    if (a >= 0 && a <= 2) {
+      const v = b[a] + (b[a + 3] - b[a]) * at;
+      const n = [0, 0, 0, v];
+      n[a] = 1;
+      return [this.cut.flip ? [-n[0], -n[1], -n[2], -v] : n];
+    }
+    if (a === 3) {
+      const f = this.cut.face;
+      if (!f) return [];
+      const [lo, hi] = this.spanOn(f.n);
+      const v = lo + (hi - lo) * at;
+      return [this.cut.flip ? [-f.n[0], -f.n[1], -f.n[2], -v] : [f.n[0], f.n[1], f.n[2], v]];
+    }
+    if (a === 4) {
+      const x = this.cut.box, out: number[][] = [];
+      for (let k = 0; k < 3; k++) {
+        const lo = b[k] + (b[k + 3] - b[k]) * Math.min(x[k * 2], x[k * 2 + 1]), hi = b[k] + (b[k + 3] - b[k]) * Math.max(x[k * 2], x[k * 2 + 1]);
+        const n = [0, 0, 0];
+        if (lo > b[k]) { n[k] = -1; out.push([...n, -lo]); }
+        if (hi < b[k + 3]) { const m = [0, 0, 0]; m[k] = 1; out.push([...m, hi]); }
+      }
+      return out;
+    }
+    return [];
   }
   /** 【追加 0.2661】断面の位置 (モデルの座標)。切っていなければ NaN */
   cutValue(): number {
@@ -405,14 +508,79 @@ export class IfcGl extends Gl3d {
   /** 断面の向き・位置・残す側を変える */
   setCut(c: Partial<IfcGl['cut']>) {
     Object.assign(this.cut, c);
+    if (this.cut.axis !== 3) this.awaitFace = false;
     this.syncCutPanel();
+    this.requestCut();
     this.schedule();
   }
   private setClip(prog: WebGLProgram) {
-    const gl = this.gl as WebGL2RenderingContext, p = this.cutPlane();
-    gl.uniform4f(gl.getUniformLocation(prog, 'uClip'), p ? p[0] : 0, p ? p[1] : 0, p ? p[2] : 0, p ? p[3] : 0);
+    setClipUniforms(this.gl as WebGL2RenderingContext, prog, this.clipPlanes());   // 【変更 0.11102】6 つまで
   }
-  // 断面の欄: 向き (なし・X・Y・高さ)・位置 (つまみ)・残す側 (反転)・位置の値
+  /** 【追加 0.11102】切り口の線とふたを計算の Worker に頼む (少し待ってまとめる) */
+  requestCut() {
+    clearTimeout(this.cutTimer);
+    this.cutTimer = window.setTimeout(() => {
+      const ps = this.clipPlanes(), t = this.tools;
+      if (!ps.length || !t) { this.setCutResult(null); return; }
+      t.cut(ps, this.selData, this.cut.caps, r => { if (r) this.setCutResult(r); else if (!t.ok) { this.cutNote = '切り口は作れません (' + t.broken + ')'; this.syncCutPanel(); } });
+    }, 40);
+  }
+  /** 【追加 0.11102】切り口の線とふたを GPU に置き換える */
+  private setCutResult(r: CutResult | null) {
+    const gl = this.gl;
+    if (!gl || !this.ready) return;
+    if (this.cutLines && this.lineGl) { this.lineGl.sets = this.lineGl.sets.filter(x => x !== this.cutLines); gl.deleteBuffer(this.cutLines.vb); gl.deleteVertexArray(this.cutLines.vao); this.cutLines = null; }
+    if (this.capPart) { gl.deleteBuffer(this.capPart.vb); gl.deleteBuffer(this.capPart.cb); gl.deleteVertexArray(this.capPart.vao); this.capPart = null; }
+    if (r && this.clipPlanes().length) {
+      this.cutLines = this.lineGl?.add(r.lines) ?? null;
+      const n = Math.floor(r.caps.length / 5);
+      if (n) {
+        const vao = gl.createVertexArray(), vb = gl.createBuffer(), cb = gl.createBuffer();
+        gl.bindVertexArray(vao);
+        gl.bindBuffer(gl.ARRAY_BUFFER, vb);
+        gl.bufferData(gl.ARRAY_BUFFER, r.caps, gl.STATIC_DRAW);
+        gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 20, 0);
+        gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 1, gl.FLOAT, false, 20, 12);
+        gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 1, gl.FLOAT, false, 20, 16);
+        gl.bindBuffer(gl.ARRAY_BUFFER, cb);
+        gl.bufferData(gl.ARRAY_BUFFER, r.cols, gl.STATIC_DRAW);
+        gl.enableVertexAttribArray(3); gl.vertexAttribPointer(3, 4, gl.UNSIGNED_BYTE, true, 0, 0);
+        gl.bindVertexArray(null);
+        this.capPart = { vao, vb, cb, n };
+      }
+      this.cutNote = this.tools?.full ? '形が多いので、後から読んだ物には切り口を作っていません' : '';
+    }
+    this.syncCutPanel();
+    this.schedule();
+  }
+  /** 【追加 0.11102】切り口の線分とふたの三角形の数 (試験と知らせに) */
+  cutStats() { return { lines: this.cutLines?.n ?? 0, caps: (this.capPart?.n ?? 0) / 3 }; }
+  /** 【追加 0.11102】画面の点 (CSS の画素) から奥へ向かう光線 (始点と向き) */
+  rayAt(x: number, y: number): { o: number[]; dir: number[] } {
+    const e = this.eye(), t = this.target;
+    const nrm = (a: number[]) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+    const crs = (a: number[], b: number[]) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+    const f = nrm([t[0] - e[0], t[1] - e[1], t[2] - e[2]]), r = nrm(crs(f, [0, 0, 1])), u = crs(r, f);
+    const k = Math.tan(Math.PI / 8), asp = this.W / Math.max(1, this.H);
+    const nx = (2 * x / Math.max(1, this.W) - 1) * k * asp, ny = (1 - 2 * y / Math.max(1, this.H)) * k;
+    return { o: [e[0], e[1], e[2]], dir: nrm([f[0] + r[0] * nx + u[0] * ny, f[1] + r[1] * nx + u[1] * ny, f[2] + r[2] * nx + u[2] * ny]) };
+  }
+  /** 【追加 0.11102】押した所の面 (光線が当たった一番近い三角形) で切る */
+  async faceAt(x: number, y: number) {
+    const t = this.tools;
+    if (!t) return;
+    const { o, dir } = this.rayAt(x, y);
+    const hit = await t.ray(o, dir, [], this.selData);
+    if (!hit) { this.cutNote = t.ok ? '面に当たりませんでした。物の上を押してください' : '面を選べません (' + t.broken + ')'; this.syncCutPanel(); return; }
+    // 法線は目の側。残す側は法線の逆 (押した面の奥) で、押した面の少し奥から始める
+    const [lo, hi] = this.spanOn(hit.n);
+    const v = hit.p[0] * hit.n[0] + hit.p[1] * hit.n[1] + hit.p[2] * hit.n[2];
+    const at = hi > lo ? (v - lo) / (hi - lo) : 0.5;
+    this.awaitFace = false;
+    this.cutNote = '';
+    this.setCut({ axis: 3, face: { n: hit.n, p: hit.p }, at: Math.min(1, Math.max(0, at - 0.002)), flip: false });
+  }
+  // 断面の欄: 向き (なし・高さ・X・Y・押した面・箱)・位置 (つまみ)・残す側 (反転)・ふた・位置の値。箱は 3 つの向きの始めと終わりのつまみ
   private makeCutPanel(): HTMLElement {
     const box = document.createElement('div');
     box.className = 'ifc-cut';
@@ -422,38 +590,101 @@ export class IfcGl extends Gl3d {
     const sel = document.createElement('select');
     sel.title = '断面: 切る向き (切った片側を描かない)';
     sel.setAttribute('aria-label', '断面の向き');
-    for (const [v, t] of [['-1', '断面なし'], ['2', '断面 高さ'], ['0', '断面 X'], ['1', '断面 Y']]) { const o = document.createElement('option'); o.value = v; o.textContent = t; sel.appendChild(o); }
-    const at = document.createElement('input');
-    at.type = 'range'; at.min = '0'; at.max = '1000'; at.value = '500';
-    at.title = '断面の位置'; at.setAttribute('aria-label', '断面の位置');
+    for (const [v, t] of [['-1', '断面なし'], ['2', '断面 高さ'], ['0', '断面 X'], ['1', '断面 Y'], ['3', '断面 押した面'], ['4', '断面 箱']]) { const o = document.createElement('option'); o.value = v; o.textContent = t; sel.appendChild(o); }
+    const range = (title: string, v: number) => { const r = document.createElement('input'); r.type = 'range'; r.min = '0'; r.max = '1000'; r.value = String(v); r.title = title; r.setAttribute('aria-label', title); stop(r); return r; };
+    const at = range('断面の位置', 500);
     const flip = document.createElement('button');
     flip.type = 'button'; flip.textContent = '反転';
     flip.title = '残す側を逆にする (高さなら、下を残す ↔ 上を残す)';
+    const again = document.createElement('button');
+    again.type = 'button'; again.textContent = '面を選び直す';
+    again.title = '次に 3D で押した面の向きで切る';
+    const capL = document.createElement('label');
+    const cap = document.createElement('input');
+    cap.type = 'checkbox'; cap.checked = this.cut.caps;
+    capL.title = '切り口を物の色の斜線で塗る (閉じていない形は塗らず、切り口の線だけ)';
+    capL.append(cap, 'ふた');
+    // 箱: X・Y・高さの始めと終わり
+    const boxEl = document.createElement('span');
+    boxEl.className = 'ifc-cut-box';
+    const bx: HTMLInputElement[] = [];
+    ['X', 'Y', '高さ'].forEach((n, k) => {
+      const l = document.createElement('span');
+      l.textContent = n;
+      const a = range('箱の ' + n + ' の始め', 0), b = range('箱の ' + n + ' の終わり', 1000);
+      bx.push(a, b);
+      l.append(a, b);
+      boxEl.appendChild(l);
+      const on = () => { const v = [...this.cut.box]; v[k * 2] = Number(a.value) / 1000; v[k * 2 + 1] = Number(b.value) / 1000; this.setCut({ box: v }); };
+      a.addEventListener('input', on); b.addEventListener('input', on);
+    });
+    const fromSel = document.createElement('button');
+    fromSel.type = 'button'; fromSel.textContent = '選んだ物の範囲';
+    fromSel.title = '選んだ物を囲む箱で切る (少し広げる)';
+    boxEl.appendChild(fromSel);
     const val = document.createElement('span');
     val.className = 'ifc-cut-val';
-    stop(sel); stop(at); stop(flip);
-    sel.addEventListener('change', () => this.setCut({ axis: Number(sel.value) }));
+    stop(sel); stop(flip); stop(again); stop(cap); stop(fromSel);
+    sel.addEventListener('change', () => {
+      const a = Number(sel.value);
+      if (a === 3) { this.awaitFace = true; this.cutNote = ''; this.setCut({ axis: 3, face: null, flip: false }); return; }
+      this.setCut({ axis: a, at: a === this.cut.axis ? this.cut.at : 0.5 });
+    });
     at.addEventListener('input', () => this.setCut({ at: Number(at.value) / 1000 }));
     flip.addEventListener('click', () => this.setCut({ flip: !this.cut.flip }));
-    box.append(sel, at, flip, val);
-    this.cutEls = { sel, at, flip, val };
+    again.addEventListener('click', () => { this.awaitFace = true; this.syncCutPanel(); });
+    cap.addEventListener('change', () => this.setCut({ caps: cap.checked }));
+    fromSel.addEventListener('click', () => {
+      const s = this.selBox?.(), b = this.bounds;
+      if (!s || !(b[3] >= b[0])) return;
+      const v: number[] = [];
+      for (let k = 0; k < 3; k++) {
+        const w = b[k + 3] - b[k] || 1, m = (s[k + 3] - s[k]) * 0.05 + w * 0.002;
+        v.push(Math.max(0, (s[k] - m - b[k]) / w), Math.min(1, (s[k + 3] + m - b[k]) / w));
+      }
+      this.setCut({ box: v });
+    });
+    box.append(sel, at, again, boxEl, flip, capL, val);
+    this.cutEls = { sel, at, flip, val, again, boxEl, bx, cap, fromSel };
     this.syncCutPanel();
     return box;
   }
-  private cutEls: { sel: HTMLSelectElement; at: HTMLInputElement; flip: HTMLButtonElement; val: HTMLElement } | null = null;
+  private cutEls: { sel: HTMLSelectElement; at: HTMLInputElement; flip: HTMLButtonElement; val: HTMLElement; again: HTMLButtonElement; boxEl: HTMLElement; bx: HTMLInputElement[]; cap: HTMLInputElement; fromSel: HTMLButtonElement } | null = null;
   private syncCutPanel() {
     const e = this.cutEls;
     if (!e) return;
-    const on = this.cut.axis >= 0;
-    e.sel.value = String(this.cut.axis);
+    const a = this.cut.axis, on = a >= 0;
+    e.sel.value = String(a);
     e.at.value = String(Math.round(this.cut.at * 1000));
-    e.at.hidden = e.flip.hidden = e.val.hidden = !on;
+    e.at.hidden = !(a >= 0 && a <= 2 || a === 3 && !!this.cut.face);
+    e.flip.hidden = !(a >= 0 && a <= 3) || a === 3 && !this.cut.face;
+    e.again.hidden = a !== 3 || this.awaitFace;
+    e.boxEl.hidden = a !== 4;
+    e.fromSel.disabled = !this.hasSel;
+    this.cut.box.forEach((v, i) => { e.bx[i].value = String(Math.round(v * 1000)); });
+    (e.cap.parentElement as HTMLElement).hidden = !on;
+    e.cap.checked = this.cut.caps;
+    e.val.hidden = !on;
     e.flip.setAttribute('aria-pressed', String(this.cut.flip));
-    const v = this.cutValue();
-    // 位置はモデルの端からの距離で出す (読み込みで原点を寄せることがあり、座標そのものは図面の値と合わないため)
-    const d = on && Number.isFinite(v) ? v - this.bounds[this.cut.axis] : NaN;
-    e.val.textContent = Number.isFinite(d) ? ['X', 'Y', '高さ'][this.cut.axis] + ': ' + (this.cut.axis === 2 ? '下端' : '端') + 'から ' +
-      d.toLocaleString('ja-JP', { maximumFractionDigits: 3 }) + (this.cut.flip ? ' より先を表示' : ' までを表示') : '';
+    const fmt = (d: number) => d.toLocaleString('ja-JP', { maximumFractionDigits: 3 });
+    let t = '';
+    if (a >= 0 && a <= 2) {
+      const v = this.cutValue();
+      // 位置はモデルの端からの距離で出す (読み込みで原点を寄せることがあり、座標そのものは図面の値と合わないため)
+      const d = Number.isFinite(v) ? v - this.bounds[a] : NaN;
+      if (Number.isFinite(d)) t = ['X', 'Y', '高さ'][a] + ': ' + (a === 2 ? '下端' : '端') + 'から ' + fmt(d) + (this.cut.flip ? ' より先を表示' : ' までを表示');
+    } else if (a === 3) {
+      const f = this.cut.face, p = this.clipPlanes()[0];
+      if (this.awaitFace || !f) t = '3D で切りたい面を押してください';
+      else if (p) {
+        const d = (this.cut.flip ? -p[3] : p[3]) - (f.p[0] * f.n[0] + f.p[1] * f.n[1] + f.p[2] * f.n[2]);
+        t = '押した面から ' + fmt(-d) + ' 奥' + (this.cut.flip ? ' より手前を表示' : ' から先を表示');
+      }
+    } else if (a === 4) {
+      const b = this.bounds, x = this.cut.box;
+      if (b[3] >= b[0]) t = '箱 ' + [0, 1, 2].map(k => fmt((b[k + 3] - b[k]) * Math.abs(x[k * 2 + 1] - x[k * 2]))).join(' × ');
+    }
+    e.val.textContent = this.cutNote ? (t ? t + ' ・ ' : '') + this.cutNote : t;
   }
   override draw() {
     const gl = this.gl, prog = this.prog, progF = this.progF;
@@ -500,7 +731,27 @@ export class IfcGl extends Gl3d {
         gl.drawElements(gl.TRIANGLES, p.n, gl.UNSIGNED_INT, p.start * 4);
       }
     };
+    // 【追加 0.11102】面は少し奥へずらして描き、同じ所の線 (切り口の線) が面に沈まないようにする
+    gl.enable(gl.POLYGON_OFFSET_FILL);
+    gl.polygonOffset(1, 1);
     each(this.parts);
+    const clips = this.clipPlanes();
+    if (this.capPart && this.progC && clips.length) {   // 【追加 0.11102】切り口のふた
+      const pc = this.progC;
+      gl.useProgram(pc);
+      gl.uniformMatrix4fv(gl.getUniformLocation(pc, 'uM'), false, m);
+      setClipUniforms(gl, pc, clips);
+      gl.uniform1i(gl.getUniformLocation(pc, 'uSel'), 0);
+      gl.disable(gl.CULL_FACE);
+      gl.bindVertexArray(this.capPart.vao);
+      gl.drawArrays(gl.TRIANGLES, 0, this.capPart.n);
+      gl.useProgram(prog);
+    }
+    gl.disable(gl.POLYGON_OFFSET_FILL);
+    if (this.lineGl && this.cutLines && clips.length) {   // 【追加 0.11102】切り口の線 (太さ 2 画素)
+      this.lineGl.draw(m, [w, h], 2 * dpr, [0.08, 0.08, 0.08, 1], [0.9, 0.4, 0.05, 1], clips, this.selTex, [this.cutLines]);
+      gl.useProgram(prog);
+    }
     gl.enable(gl.BLEND);
     gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.depthMask(false);
@@ -567,6 +818,9 @@ export class IfcGl extends Gl3d {
   override dispose() {
     this.cutPanel?.remove();   // 【追加 0.2661】
     this.visPanel?.remove();   // 【追加 0.11101】
+    clearTimeout(this.cutTimer);   // 【追加 0.11102】
+    this.tools?.dispose();
+    this.tools = null;
     const gl = this.gl;
     if (gl) {
       for (const p of this.glass) { gl.deleteBuffer(p.vb); gl.deleteBuffer(p.ib); gl.deleteVertexArray(p.vao); }
@@ -575,6 +829,9 @@ export class IfcGl extends Gl3d {
       this.texs = [];
       if (this.prog) gl.deleteProgram(this.prog);
       if (this.progP) gl.deleteProgram(this.progP);
+      if (this.progC) gl.deleteProgram(this.progC);   // 【追加 0.11102】
+      if (this.capPart) { gl.deleteBuffer(this.capPart.vb); gl.deleteBuffer(this.capPart.cb); gl.deleteVertexArray(this.capPart.vao); }
+      this.lineGl?.dispose();
       if (this.selTex) gl.deleteTexture(this.selTex);
       if (this.fbo) { gl.deleteFramebuffer(this.fbo); gl.deleteTexture(this.fboTex); gl.deleteRenderbuffer(this.fboDepth); }
     }
