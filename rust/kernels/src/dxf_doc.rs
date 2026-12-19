@@ -20,22 +20,23 @@ struct Tok { code: i32, b0: u32, bl: u32, u0: u32, ul: u32 }
 const ODD: i32 = i32::MIN;
 const XBIT: u32 = 1 << 31;
 
-struct Doc { s: Vec<u8>, x8: Vec<u8>, x16: Vec<u16>, toks: Vec<Tok>, odd: Vec<(u32, f64)> }
+pub(crate) struct Doc { s: Vec<u8>, x8: Vec<u8>, x16: Vec<u16>, toks: Vec<Tok>, odd: Vec<(u32, f64)> }
 static mut DOC: Option<Doc> = None;
-fn doc() -> &'static mut Doc { unsafe { (*std::ptr::addr_of_mut!(DOC)).get_or_insert_with(|| Doc { s: Vec::new(), x8: Vec::new(), x16: Vec::new(), toks: Vec::new(), odd: Vec::new() }) } }
+pub(crate) fn doc() -> &'static mut Doc { unsafe { (*std::ptr::addr_of_mut!(DOC)).get_or_insert_with(|| Doc { s: Vec::new(), x8: Vec::new(), x16: Vec::new(), toks: Vec::new(), odd: Vec::new() }) } }
 
 impl Doc {
-    fn code(&self, i: usize) -> f64 {
+    pub(crate) fn code(&self, i: usize) -> f64 {
         let c = self.toks[i].code;
         if c != ODD && c != 0 { return c as f64; }
         match self.odd.binary_search_by(|p| p.0.cmp(&(i as u32))) { Ok(k) => self.odd[k].1, Err(_) => c as f64 }
     }
-    #[inline] fn is(&self, i: usize, c: i32) -> bool { self.toks[i].code == c }
-    fn val(&self, i: usize) -> &[u8] {
+    pub(crate) fn toks_len(&self) -> usize { self.toks.len() }
+    #[inline] pub(crate) fn is(&self, i: usize, c: i32) -> bool { self.toks[i].code == c }
+    pub(crate) fn val(&self, i: usize) -> &[u8] {
         let t = self.toks[i];
         if t.bl & XBIT != 0 { let n = (t.bl & !XBIT) as usize; &self.x8[t.b0 as usize..t.b0 as usize + n] } else { &self.s[t.b0 as usize..(t.b0 + t.bl) as usize] }
     }
-    fn tval(&self, i: usize) -> &[u8] { trim(self.val(i)) }
+    pub(crate) fn tval(&self, i: usize) -> &[u8] { trim(self.val(i)) }
     fn push(&mut self, code: f64, b0: u32, bl: u32, u0: u32, ul: u32) {
         let c = if code == code.trunc() && code.is_finite() && code > i32::MIN as f64 && code <= i32::MAX as f64 { code as i32 } else { ODD };
         if c == ODD || (c == 0 && code.is_sign_negative()) { self.odd.push((self.toks.len() as u32, code)); }
@@ -59,7 +60,7 @@ fn units(s: &[u8]) -> u32 {
     n
 }
 /// 値の文字 (置き場は TextEncoder が書いた正しい UTF-8)
-#[inline] fn st(b: &[u8]) -> &str { std::str::from_utf8(b).unwrap_or("") }
+#[inline] pub(crate) fn st(b: &[u8]) -> &str { std::str::from_utf8(b).unwrap_or("") }
 /// 数字だけ (前に - も) の 1〜9 桁なら、その数 (多くの群コードの近道。-0 は外す)
 #[inline]
 fn small_int(t: &[u8]) -> Option<f64> {
@@ -70,11 +71,11 @@ fn small_int(t: &[u8]) -> Option<f64> {
     if neg { if v == 0 { None } else { Some(-v as f64) } } else { Some(v as f64) }
 }
 /// JS の parseInt(s) (基数なし: 0x・0X は 16 進)
-#[inline] fn parse_int_auto(s: &[u8]) -> f64 { crate::sxf_sfc::parse_int(st(s)) }
+#[inline] pub(crate) fn parse_int_auto(s: &[u8]) -> f64 { crate::sxf_sfc::parse_int(st(s)) }
 /// JS の parseInt(s, 10)
-#[inline] fn parse_int10(s: &[u8]) -> f64 { crate::jsnum::js_parse_int(st(s).trim_start_matches(crate::jsutil::js_ws).as_bytes()) }
+#[inline] pub(crate) fn parse_int10(s: &[u8]) -> f64 { crate::jsnum::js_parse_int(st(s).trim_start_matches(crate::jsutil::js_ws).as_bytes()) }
 /// JS の parseFloat(s)
-#[inline] fn parse_float(s: &[u8]) -> f64 { crate::sxf_sfc::parse_float(st(s)) }
+#[inline] pub(crate) fn parse_float(s: &[u8]) -> f64 { crate::sxf_sfc::parse_float(st(s)) }
 
 // ---- 字句 (テキストの DXF) ----
 

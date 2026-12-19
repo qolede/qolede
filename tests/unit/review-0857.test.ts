@@ -66,7 +66,9 @@ describe('CAD', () => {
     const codes = [{ code: 0, value: 'TABLE' }, { code: 2, value: 'LTYPE' }, { code: 0, value: 'LTYPE' }, { code: 2, value: 'BIG' }];
     for (let i = 0; i < 200000; i++) codes.push({ code: 49, value: '1.0' });
     codes.push({ code: 0, value: 'ENDTAB' });
-    expect((DxfReader as any).parseLineTypes(codes).BIG.length).toBe(DXF_LTYPE_DASHES);
+    // 【変更 0.10061】表の読みは部品 (dxf_tables.rs)。節に包んで splitCodes に渡す
+    const all = [{ code: 0, value: 'SECTION' }, { code: 2, value: 'TABLES' }, ...codes, { code: 0, value: 'ENDSEC' }];
+    expect(DxfReader.lineTypesOf(DxfReader.splitCodes(all).tables).BIG.length).toBe(DXF_LTYPE_DASHES);
   });
   test('C5 押し出しが負の文字は、位置合わせ点も鏡像にする', async () => {
     const mk = (z: number) => ents(`0\nTEXT\n8\n0\n10\n-100\n20\n50\n40\n5\n1\nABC\n72\n2\n11\n-80\n21\n50\n230\n${z}\n`);
