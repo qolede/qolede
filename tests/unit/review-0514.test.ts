@@ -73,8 +73,7 @@ describe('M2: 文字からコードを作る所', () => {
     expect(src).toContain('runBundledScript(bundled(occtScriptSource(');
     expect(fs.readFileSync('src/cad-engine/worker.ts', 'utf8')).not.toMatch(/runBundledScript\(|\?raw'/);
   });
-  test('laz-perf の接続部も、埋め込みの ooxml の部品も Function・eval を使わない', () => {
-    expect(decodePackBytes(Buffer.from(fs.readFileSync('src/vendor/lazperf/laz-perf.glue.br.b64.txt', 'utf8').trim(), 'base64')).toString('utf8')).not.toMatch(/new Function\(|\beval\(/);
+  test('埋め込みの ooxml の部品は Function・eval を使わない', () => {   // 【変更 0.10141】laz-perf の接続部は無くなった (LAZ は rust/laszip の wasm だけ)
     for (const [name, s] of Object.entries(packParts())) expect(/new Function\(|\beval\(/.test(s), name).toBe(false);
   });
   test('CSP に object-src none がある', () => {

@@ -27,7 +27,7 @@ const RECHECK = /再確認|再検証|既報/;   // 前のレビューの ID を�
 export function reviewIds(files) {
   const out = new Map();
   for (const { name, text } of files) {
-    const m = /Qolédé0?(\d{3,4})/.exec(name.normalize('NFC'));
+    const m = /Qolédé0?(\d{3,5})/.exec(name.normalize('NFC'));
     if (!m || RECHECK.test(name.normalize('NFC'))) continue;
     const ver = Number(m[1]);
     if (ver < MIN_REVIEW) continue;
@@ -51,7 +51,7 @@ export function changeIds(files) {
     m.get(id).add(from);
   };
   for (const { name, text } of files) {
-    const from = Number(name.slice(0, 4));
+    const from = Number(name.replace(/\.md$/, ''))   // 【変更 0.10021】0.10000 から 5 桁;
     const lines = text.split('\n');
     const head = (lines.find(l => /での変更点/.test(l)) || '');
     const versOf = (l) => [...l.matchAll(/0\.(\d{3})(?:〜0\.\d{3})?\s*の[^。、)]*?レビュー/g)].map(x => Number(x[1]));
@@ -87,7 +87,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
   const reportsDir = path.resolve(root, '..', 'reports');
   const reviews = reviewIds(readDir(reportsDir, n => /^コードレビュー_Qolédé\d+.*\.md$/.test(n.normalize('NFC'))));
-  const changes = changeIds(readDir(path.join(root, 'docs', 'changes'), n => /^\d{4}\.md$/.test(n)));
+  const changes = changeIds(readDir(path.join(root, 'docs', 'changes'), n => /^\d{4,5}\.md$/.test(n)));
   if (!reviews.size) { console.log('レビューの報告が見つかりません (' + reportsDir + ')。照合を飛ばします'); process.exit(0); }
   if (process.argv.includes('--list')) {
     for (const [ver, ids] of [...reviews].sort((a, b) => a[0] - b[0])) {

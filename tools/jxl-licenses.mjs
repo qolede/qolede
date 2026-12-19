@@ -10,7 +10,7 @@ import { root } from './assemble.mjs';
 
 // 【追加 0.1193】部品の名前を渡せる (node tools/jxl-licenses.mjs sevenz で rust/sevenz/LICENSES.txt)。既定は jxl
 const NAME = process.argv[2] || 'jxl';
-const WHAT = { jxl: 'JPEG XL の復号', sevenz: '7z 書庫の展開', xdw: 'DocuWorks の文書の読み取り', brotli: '同梱の部品を Brotli から広げる所', kernels: '計算の芯' }[NAME];   // 【変更 0.2662】xdw 【変更 0.9711】brotli 【変更 0.9931】kernels
+const WHAT = { jxl: 'JPEG XL の復号', sevenz: '7z 書庫の展開', xdw: 'DocuWorks の文書の読み取り', brotli: '同梱の部品を Brotli から広げる所', kernels: '計算の芯', laszip: 'LAZ の点の記録の展開' }[NAME];   // 【変更 0.2662】xdw 【変更 0.9711】brotli 【変更 0.9931】kernels 【変更 0.10141】laszip
 if (!WHAT) { console.error('部品の名前が違います: ' + NAME); process.exit(1); }
 
 // rust/ で cargo を走らせて出力を返す (失敗したら止まる)
@@ -52,6 +52,13 @@ for (const p of pkgs) {
   const label = `${p.name} ${p.version} (${lic}${authors ? '。作者: ' + authors : ''}${multi ? '。' + chosen + ' を選ぶ' : ''}${patched})`;
   if (!groups.has(text)) groups.set(text, []);
   groups.get(text).push(label);
+  // 【追加 0.10141】laz (laz-rs) は LICENSE.txt に著作権の表示と Apache-2.0 の短い文、COPYING に Apache-2.0 の全文がある。両方を載せる
+  const copying = path.join(dir, 'COPYING');
+  if (/Apache-2\.0/.test(lic) && !multi && fs.existsSync(copying)) {
+    const t = fs.readFileSync(copying, 'utf8').replaceAll('\r\n', '\n').trim() + '\n';
+    if (!groups.has(t)) groups.set(t, []);
+    groups.get(t).push(p.name + ' ' + p.version + ' の Apache License 2.0 の全文 (COPYING)');
+  }
   // 【追加 0.2662】encoding_rs は文字コードの表が WHATWG の Encoding Standard (BSD-3-Clause) から来ていて、その文も要る
   const wg = path.join(dir, 'LICENSE-WHATWG');
   if (fs.existsSync(wg)) {
@@ -164,4 +171,27 @@ if (NAME === 'kernels') {
 ${body}    ================================================================================================= -->
 `);
   console.log('src/html/23-kernels-crates-note.html を書きました');
+}
+// 【追加 0.10141】LAZ の部品も注釈 (src/html/23-laszip-note.html) をここで書く
+if (NAME === 'laszip') {
+  const rec = fs.readFileSync(path.join(root, 'docs', 'wasm.txt'), 'utf8').split('\n').find(l => l.startsWith('laszip '));
+  if (!rec) { console.error('docs/wasm.txt に laszip の行がありません (npm run wasm -- --only laszip を先に)'); process.exit(1); }
+  const [, bytes, , sha] = rec.split(' ');
+  const laz = pkgs.find(p => p.name === 'laz');
+  const safe = (s) => s.replaceAll('-->', '-- >').replaceAll('<!--', '< !--');
+  const body = safe(out.slice(3).join('\n').trim()) + '\n';
+  fs.writeFileSync(path.join(root, 'src', 'html', '23-laszip-note.html'), `    <!-- =================================================================================================
+     【追加 0.10141】LAZ (LASzip で圧縮した LAS) の点群を展開する部品。LAZ・COPC を開くとき (src/common/laszip.ts、src/app/formats/points/point-read.ts) に
+     初めて展開する。起動時には読まない。作り方は npm run wasm -- --only laszip、使用許諾の文は node tools/jxl-licenses.mjs laszip (このファイルもそれが書く)。
+     0.10140 までは laz-perf 0.0.7 (Apache-2.0、C++ を Emscripten で WASM にしたもの)。
+
+     ・laz ${laz.version} (laz-rs。Apache-2.0。Thomas Montaigu、https://github.com/tmontaigu/laz-rs。LASzip (rapidlasso GmbH、Martin Isenburg) を Rust に写したもの) と
+       その依存を、rust/laszip の接続部と一緒に Rust で WebAssembly にしたもの (laszip.wasm、${Number(bytes).toLocaleString()} バイト、SHA-256 ${sha}。
+       使う crate の版は rust/Cargo.lock)。並列 (rayon) の部分は使っていない。二つ以上から選べる許諾は、GPL-3.0 と両立する MIT を選んだ。
+
+     使用許諾の全文 (同じ文のものはまとめた):
+
+${body}    ================================================================================================= -->
+`);
+  console.log('src/html/23-laszip-note.html を書きました');
 }

@@ -1,0 +1,14 @@
+[package]
+name = "laszip"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[lib]
+name = "laszip"
+crate-type = ["cdylib"]
+
+# 【追加 0.10141】LAZ (LASzip で圧縮した LAS) の点の記録を広げる。laz 0.14 (laz-rs、Apache-2.0、純 Rust の LASzip の写し) と
+# その依存 (byteorder、MIT OR Unlicense) だけを使う。版は Cargo.lock で固定する。0.10140 までは laz-perf 0.0.7 (C++ を Emscripten で WASM)
+[dependencies]
+laz = { version = "=0.14.0", default-features = false }

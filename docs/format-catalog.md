@@ -96,7 +96,7 @@ Qolédé での扱い: 3D 点群・3D 形状として回転して表示。csv・
 | 拡張子 | 形式名 | 簡単な説明 | 規格・仕様 | 参考URL |
 |---|---|---|---|---|
 | las | LAS | LiDAR（レーザ測量）の点群交換用バイナリ形式。座標のほか反射強度・分類・色などを持てる点群の業界標準。 | ASPRS LAS 1.4 仕様 | https://en.wikipedia.org/wiki/LAS_file_format https://lasformat.org/ |
-| laz | LAZ | LAS を LASzip で可逆圧縮した形式。中身は LAS と等価で、ファイルサイズが大幅に小さい。 | LASzip による可逆圧縮（LAS 1.4 ベース） | https://en.wikipedia.org/wiki/LAS_file_format https://laszip.org/ https://github.com/hobuinc/laz-perf |
+| laz | LAZ | LAS を LASzip で可逆圧縮した形式。中身は LAS と等価で、ファイルサイズが大幅に小さい。 | LASzip による可逆圧縮（LAS 1.4 ベース） | https://en.wikipedia.org/wiki/LAS_file_format https://laszip.org/ https://github.com/tmontaigu/laz-rs |
 | ply | PLY（Polygon File Format） | 研究用に作られた 3D 形状形式。頂点・面に色や法線などの属性を持て、ASCII とバイナリの両形式がある。点群の格納にも使われる。 | 公開されている形式（Polygon File Format。正式な規格なし） | https://ja.wikipedia.org/wiki/PLY_(%E3%83%95%E3%82%A1%E3%82%A4%E3%83%AB%E5%BD%A2%E5%BC%8F) https://paulbourke.net/dataformats/ply/ |
 | pcd | PCD（Point Cloud Data） | Point Cloud Library（PCL）の点群形式。テキストヘッダで各点のフィールドを宣言し、ASCII／バイナリで点列を格納する。 | Point Cloud Library（PCL）の形式仕様 | https://en.wikipedia.org/wiki/Point_Cloud_Library https://pointclouds.org/documentation/tutorials/pcd_file_format.html |
 | ptx | PTX | Leica Geosystems の ASCII 点群形式。スキャンごとにスキャナ位置や変換行列のヘッダを持ち、格子状に並んだ点を記録する。 | Leica Geosystems の形式（Cyclone の ASCII 交換形式） | https://en.wikipedia.org/wiki/Point_cloud |

@@ -230,6 +230,8 @@ describe('点群の読み取り (rust/kernels の pts.rs) が 0.9780 までの T
       const u = new Uint8Array(fs.readFileSync(path.join(d, f)));
       for (const cap of [undefined, 1000, 37]) {
         const [a, b] = await both(() => PointRead.read(file(u, f), { cap }), () => Ref.PointRead.read(file(u, f), { cap }));
+        // 【変更 0.10141】laz-perf が読めなかった LAZ (波形つき・塊の表が無いもの) は laz-rs で読めるようになった。それは wasm-laszip-10141 で同じ点の LAS と比べる
+        if (b.startsWith('ERR') && !a.startsWith('ERR') && /\.laz$/i.test(f)) continue;
         expect({ f, cap, a }).toEqual({ f, cap, a: b });
       }
       n++;

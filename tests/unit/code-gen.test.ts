@@ -31,7 +31,6 @@ const ALLOW: [string, string, string][] = [
 const SOURCES: [string, string][] = [
   ['occt/worker.ts', 'bundled(occtScriptSource(await unpack(glueGz)))'],
   ['ios/worker.ts', 'bundled(text)'],   // 【追加 0.1128】IfcOpenShell の接続部 (iosGlueSource で new Function を置き換えた本文) と口。本体が展開して渡す
-  ['app/formats/points/point-read.ts', 'bundled(lazGlueModule(lazGlue))'],
   ['app/formats/ifc/ifc-geom.ts', 'bundled(webIfcGlueModule(parts.glue))'],   // 【変更 0.3981】本体が展開した文字 (Worker でも動く)
   ['app/formats/ifc/ifc-geom.ts', 'bundled(webIfcGeokernelModule(src))'],   // 【追加 0.1112】予備の形の計算部品 geokernel
   ['app/formats/image/jxl-jxr.ts', 'bundled(new TextDecoder().decode(g))'],   // 【追加 0.736】JPEG XR の接続部
