@@ -9,7 +9,7 @@
 //     ブロックの切り抜き (XCLIP) のある図形を含む仕分け先。これらは今までどおり _renderGen の JS で描く (次の段で移す)。
 import { openKernels } from '../../../common/kernels';
 import type { KernelsExports } from '../../../common/kernels';
-import { CadArc, CadCircle, CadEllipse, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadWipeout, CadXline, DocumentPostProcessor, SplineEvaluator } from '../../../cad-engine/index';
+import { CadArc, CadCircle, CadDimension, CadEllipse, CadInsert, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadWipeout, CadXline, DocumentPostProcessor, SplineEvaluator } from '../../../cad-engine/index';
 import type { CadEntity } from '../../../cad-engine/index';
 import { JwwColor } from '../../base/view-prefs';
 import { ttfFamily } from '../../../cad-engine/text-font';
@@ -19,7 +19,8 @@ import type { MtLayout } from '../../../cad-engine/mtext-layout';
 const K_JS = 0, K_LINE = 1, K_CIRCLE = 2, K_ARC = 3, K_POLY = 4, K_SOLID = 5, K_WIPEOUT = 6,
   K_ELLIPSE = 7, K_SPLINE = 8, K_POINT = 9, K_XLINE = 10,   // 【追加 0.10841】
   K_TEXT = 11,   // 【追加 0.10842】
-  K_MTEXT = 12;   // 【追加 0.10843】
+  K_MTEXT = 12,   // 【追加 0.10843】
+  K_GROUP = 13;   // 【追加 0.10844】寸法の頭 (線の太さ・線種・色だけ決める。描くのは後に続く *D ブロックの子)
 // 命令 (cad_draw.rs の O_… と同じ番号)
 const O_LW = 1, O_COLOR = 2, O_DASH = 3, O_DOFF = 4, O_BEGIN = 5, O_MOVE = 6, O_LINE = 7, O_ARC = 8, O_CLOSE = 9, O_STROKE = 10, O_FILL = 11,
   O_WIPEFILL = 12, O_JS = 13, O_CIRCLE = 14, O_ELLIPSE = 15,
@@ -83,92 +84,100 @@ function build(r: any, cache: Cache): CadDrawScene | null {
   };
   for (const ln in cache) {
     layers.push(ln);
-    for (const ent of cache[ln]) {
-      if (DocumentPostProcessor.clips.get(ent)) return null;
-      ents.push(ent);
-      const pr = ent.properties();
-      let k = K_JS;
-      if (ent instanceof CadLine) k = K_LINE;
-      else if (ent instanceof CadCircle) k = K_CIRCLE;
-      else if (ent instanceof CadArc) k = K_ARC;
-      else if (ent instanceof CadPolyline) k = K_POLY;
-      else if (ent instanceof CadSolid) k = K_SOLID;
-      else if (ent instanceof CadWipeout) k = K_WIPEOUT;
-      else if (ent instanceof CadEllipse) k = K_ELLIPSE;   // 【追加 0.10841】
-      else if (ent instanceof CadSpline) k = K_SPLINE;
-      else if (ent instanceof CadPoint) k = K_POINT;
-      else if (ent instanceof CadXline) k = K_XLINE;
-      else if (ent instanceof CadText && textByKernel(ent)) k = K_TEXT;   // 【追加 0.10842】
-      let lay: MtLayout | null = null;
-      if (ent instanceof CadMtext) { lay = R.mtextLayout(ent, r._styleFamily(ent.style)) as MtLayout; if (mtextByKernel(lay)) k = K_MTEXT; }   // 【追加 0.10843】
-      const b = R.cullBounds(ent);
-      let pat = -1, lts = 1, lt = 0;
-      if (k !== K_JS) {
-        const dp: number[] | null = r.resolveDashArray(ent);
-        if (dp) {
-          let i = pats.get(dp);
-          if (i === undefined) { i = patList.length; pats.set(dp, i); patList.push(dp); }
-          pat = i;
-          lts = pr.ltScale || 1;
+    for (const top of cache[ln]) {
+      if (DocumentPostProcessor.clips.get(top)) return null;
+      // 【追加 0.10844】寸法は頭 (K_GROUP) の後に *D ブロックの子を並べる (_paintDimension と同じ順と色・線の太さ)。画面の外かは寸法の外接矩形で見る
+      const kids = dimKids(r, top);
+      const list = kids ? [top, ...kids] : [top];
+      const tb = R.cullBounds(top), tgap = r._gapBefore?.has(top) ? 1 : 0;
+      for (let q = 0; q < list.length; q++) {
+        const ent = list[q];
+        ents.push(ent);
+        const pr = ent.properties();
+        let k = K_JS;
+        if (kids && q === 0) k = K_GROUP;
+        else if (ent instanceof CadLine) k = K_LINE;
+        else if (ent instanceof CadCircle) k = K_CIRCLE;
+        else if (ent instanceof CadArc) k = K_ARC;
+        else if (ent instanceof CadPolyline) k = K_POLY;
+        else if (ent instanceof CadSolid) k = K_SOLID;
+        else if (ent instanceof CadWipeout) k = K_WIPEOUT;
+        else if (ent instanceof CadEllipse) k = K_ELLIPSE;   // 【追加 0.10841】
+        else if (ent instanceof CadSpline) k = K_SPLINE;
+        else if (ent instanceof CadPoint) k = K_POINT;
+        else if (ent instanceof CadXline) k = K_XLINE;
+        else if (ent instanceof CadText && textByKernel(ent)) k = K_TEXT;   // 【追加 0.10842】
+        let lay: MtLayout | null = null;
+        if (ent instanceof CadMtext) { lay = R.mtextLayout(ent, r._styleFamily(ent.style)) as MtLayout; if (mtextByKernel(lay)) k = K_MTEXT; }   // 【追加 0.10843】
+        const b = tb;
+        let pat = -1, lts = 1, lt = 0;
+        if (k !== K_JS) {
+          const dp: number[] | null = r.resolveDashArray(ent);
+          if (dp) {
+            let i = pats.get(dp);
+            if (i === undefined) { i = patList.length; pats.set(dp, i); patList.push(dp); }
+            pat = i;
+            lts = pr.ltScale || 1;
+          }
+          const name = pr.lineTypeName;
+          let li = ltIds.get(name);
+          if (li === undefined) { li = ltIds.size; ltIds.set(name, li); }
+          lt = li;
         }
-        const name = pr.lineTypeName;
-        let li = ltIds.get(name);
-        if (li === undefined) { li = ltIds.size; ltIds.set(name, li); }
-        lt = li;
-      }
-      data.push(k, r._gapBefore?.has(ent) ? 1 : 0, b ? b.minX : NaN, b ? b.minY : NaN, b ? b.maxX : NaN, b ? b.maxY : NaN,
-        k === K_JS ? 0 : r.resolveStrokeWidth(ent), pat, lts, lt);
-      if (k === K_LINE) { const e = ent as CadLine, s = e.start(), t = e.end(); data.push(s.x, s.y, t.x, t.y); }
-      else if (k === K_CIRCLE) { const e = ent as CadCircle, c = e.center(); data.push(c.x, c.y, e.radius()); }
-      else if (k === K_ARC) { const e = ent as CadArc, c = e.center(); data.push(c.x, c.y, e.radius(), e.startAngle(), e.endAngle(), e.isCw ? 1 : 0); }
-      else if (k === K_POLY) {
-        const e = ent as CadPolyline, v = e.vertices();
-        data.push(e.closed() ? 1 : 0, e.segDash === true ? 1 : 0, v.length);
-        for (const q of v) data.push(q.point.x, q.point.y, q.hasBulge() ? q.bulge : 0);
-      } else if (k === K_SOLID) { const e = ent as CadSolid; data.push(e.p1.x, e.p1.y, e.p2.x, e.p2.y, e.p4.x, e.p4.y, e.p3.x, e.p3.y); }
-      else if (k === K_WIPEOUT) {
-        const e = ent as CadWipeout;
-        data.push(e.frame ? 1 : 0, e.boundary.length);
-        for (const q of e.boundary) data.push(q.x, q.y);
-      } else if (k === K_ELLIPSE) {
-        const e = ent as CadEllipse, c = e.center(), m = e.majorAxisEndpoint();
-        data.push(c.x, c.y, m.x, m.y, e.minorRatio(), e.startParam(), e.endParam());
-      } else if (k === K_SPLINE) {
-        // 曲線を折れ線にするのは今までどおり SplineEvaluator (図形に覚える)
-        const e = ent as CadSpline, pts = SplineEvaluator.evaluate(e);
-        data.push(e.isClosed() ? 1 : 0, pts.length);
-        for (const q of pts) data.push(q.x, q.y);
-      } else if (k === K_POINT) {
-        // 半径: 線色ごとの半径 (JWW、用紙の mm) か、Shapefile・SIMA・DM の点は 2.5 画素、ほかは 0.75 画素 (_paintPoint と同じ)
-        const e = ent as CadPoint, pm = e._props?.pointMm;
-        data.push(e.pos.x, e.pos.y, pm && pm > 0 ? pm : 0, r.doc && (r.doc._shp || r.doc._sima || r.doc._dm) ? 2.5 : 0.75);
-      } else if (k === K_XLINE) {
-        const e = ent as CadXline;
-        data.push(e.base.x, e.base.y, e.dir.x, e.dir.y, e.ray ? 1 : 0);
-      } else if (k === K_TEXT) {
-        // 文字の値 (並べ方は cad_draw.rs の paint_text)。書体は文字スタイルの TrueType の書体 (cadFace)、文字は書式を除いた plainText
-        const e = ent as CadText, pos = e.effectivePosition(), face = R.cadFace(r._styleFamily(e.style));
-        const fi = faceOf(face.css);
-        const t = e.plainText();
-        const num = (v: unknown) => (typeof v === 'number' ? v : NaN);
-        data.push(pos.x, pos.y, e.height(), face.k, fi, e.bold ? 1 : 0, e.ha || 0, e.va || 0, e.isVert ? 1 : 0, num(e.rot), num(e.wf), e.mirror || 0, e.oblique || 0,
-          num(e.fitW), num(e.fitSp), texts.length, t.length);
-        texts.push(t);
-        for (let j = 0; j < t.length; j++) data.push(t.charCodeAt(j));
-      } else if (k === K_MTEXT && lay) {
-        // 組み版 (字の幅を量って折り返す所) は今までどおり JS の mtextLayout。置いた字を描く手順は cad_draw.rs の paint_mtext
-        const e = ent as CadMtext, pos = e.position();
-        data.push(pos.x, pos.y, e.ap, e.rotation(), e.back ? 1 : 0, lay.width, lay.height, e.h, lay.items.length);
-        for (const p of lay.items) {
-          const it = p.it, st = it.st, face = R.cadFace(ttfFamily(st.font, true));
-          const ck = String(st.rgb) + ',' + String(st.aci);
-          let ci = mtColIds.get(ck);
-          if (ci === undefined) { ci = mtCols.length; mtColIds.set(ck, ci); mtCols.push([st.rgb, st.aci]); }
-          const s = it.k === 'text' ? it.s : '';
-          data.push(p.x, p.y, p.w, st.h, face.k, faceOf(face.css), st.wf, st.obl, (st.bold ? 1 : 0) + (st.italic ? 2 : 0),
-            st.ul ? 1 : 0, st.ol ? 1 : 0, st.st ? 1 : 0, ci, it.k === 'text' ? 1 : 0, texts.length, s.length);
-          texts.push(s);
-        }
+        data.push(k, q === 0 ? tgap : 0, b ? b.minX : NaN, b ? b.minY : NaN, b ? b.maxX : NaN, b ? b.maxY : NaN,
+          k === K_JS ? 0 : r.resolveStrokeWidth(ent), pat, lts, lt);
+        if (k === K_LINE) { const e = ent as CadLine, s = e.start(), t = e.end(); data.push(s.x, s.y, t.x, t.y); }
+        else if (k === K_CIRCLE) { const e = ent as CadCircle, c = e.center(); data.push(c.x, c.y, e.radius()); }
+        else if (k === K_ARC) { const e = ent as CadArc, c = e.center(); data.push(c.x, c.y, e.radius(), e.startAngle(), e.endAngle(), e.isCw ? 1 : 0); }
+        else if (k === K_POLY) {
+          const e = ent as CadPolyline, v = e.vertices();
+          data.push(e.closed() ? 1 : 0, e.segDash === true ? 1 : 0, v.length);
+          for (const q of v) data.push(q.point.x, q.point.y, q.hasBulge() ? q.bulge : 0);
+        } else if (k === K_SOLID) { const e = ent as CadSolid; data.push(e.p1.x, e.p1.y, e.p2.x, e.p2.y, e.p4.x, e.p4.y, e.p3.x, e.p3.y); }
+        else if (k === K_WIPEOUT) {
+          const e = ent as CadWipeout;
+          data.push(e.frame ? 1 : 0, e.boundary.length);
+          for (const q of e.boundary) data.push(q.x, q.y);
+        } else if (k === K_ELLIPSE) {
+          const e = ent as CadEllipse, c = e.center(), m = e.majorAxisEndpoint();
+          data.push(c.x, c.y, m.x, m.y, e.minorRatio(), e.startParam(), e.endParam());
+        } else if (k === K_SPLINE) {
+          // 曲線を折れ線にするのは今までどおり SplineEvaluator (図形に覚える)
+          const e = ent as CadSpline, pts = SplineEvaluator.evaluate(e);
+          data.push(e.isClosed() ? 1 : 0, pts.length);
+          for (const q of pts) data.push(q.x, q.y);
+        } else if (k === K_POINT) {
+          // 半径: 線色ごとの半径 (JWW、用紙の mm) か、Shapefile・SIMA・DM の点は 2.5 画素、ほかは 0.75 画素 (_paintPoint と同じ)
+          const e = ent as CadPoint, pm = e._props?.pointMm;
+          data.push(e.pos.x, e.pos.y, pm && pm > 0 ? pm : 0, r.doc && (r.doc._shp || r.doc._sima || r.doc._dm) ? 2.5 : 0.75);
+        } else if (k === K_XLINE) {
+          const e = ent as CadXline;
+          data.push(e.base.x, e.base.y, e.dir.x, e.dir.y, e.ray ? 1 : 0);
+        } else if (k === K_TEXT) {
+          // 文字の値 (並べ方は cad_draw.rs の paint_text)。書体は文字スタイルの TrueType の書体 (cadFace)、文字は書式を除いた plainText
+          const e = ent as CadText, pos = e.effectivePosition(), face = R.cadFace(r._styleFamily(e.style));
+          const fi = faceOf(face.css);
+          const t = e.plainText();
+          const num = (v: unknown) => (typeof v === 'number' ? v : NaN);
+          data.push(pos.x, pos.y, e.height(), face.k, fi, e.bold ? 1 : 0, e.ha || 0, e.va || 0, e.isVert ? 1 : 0, num(e.rot), num(e.wf), e.mirror || 0, e.oblique || 0,
+            num(e.fitW), num(e.fitSp), texts.length, t.length);
+          texts.push(t);
+          for (let j = 0; j < t.length; j++) data.push(t.charCodeAt(j));
+        } else if (k === K_MTEXT && lay) {
+          // 組み版 (字の幅を量って折り返す所) は今までどおり JS の mtextLayout。置いた字を描く手順は cad_draw.rs の paint_mtext
+          const e = ent as CadMtext, pos = e.position();
+          data.push(pos.x, pos.y, e.ap, e.rotation(), e.back ? 1 : 0, lay.width, lay.height, e.h, lay.items.length);
+          for (const p of lay.items) {
+            const it = p.it, st = it.st, face = R.cadFace(ttfFamily(st.font, true));
+            const ck = String(st.rgb) + ',' + String(st.aci);
+            let ci = mtColIds.get(ck);
+            if (ci === undefined) { ci = mtCols.length; mtColIds.set(ck, ci); mtCols.push([st.rgb, st.aci]); }
+            const s = it.k === 'text' ? it.s : '';
+            data.push(p.x, p.y, p.w, st.h, face.k, faceOf(face.css), st.wf, st.obl, (st.bold ? 1 : 0) + (st.italic ? 2 : 0),
+              st.ul ? 1 : 0, st.ol ? 1 : 0, st.st ? 1 : 0, ci, it.k === 'text' ? 1 : 0, texts.length, s.length);
+            texts.push(s);
+          }
+        } else if (k === K_GROUP) data.push(kids!.length);
       }
     }
     layerEnd.push(ents.length);
@@ -254,6 +263,26 @@ function textByKernel(e: CadText): boolean {
   if ((e.ha === 3 || e.ha === 5) && e.alignPt && e.pos && !e.isVert) return false;
   if (e.decoLines()) return false;
   return true;
+}
+
+/**
+ * 【追加 0.10844】寸法の *D ブロックの子 (入れ子の INSERT は展開する。_paintDimension と同じ)。ブロックの無い寸法 (測った点から描く)、
+ * 子に寸法や切り抜きのあるものは null (今までどおり JS の _paintDimension で描く)
+ */
+function dimKids(r: any, ent: CadEntity): CadEntity[] | null {
+  if (!(ent instanceof CadDimension)) return null;
+  const blocks = r.doc.blocks(), block = blocks[ent.blockName()];
+  if (!block) return null;
+  const out: CadEntity[] = [];
+  for (const bEnt of block.entities()) {
+    if (bEnt instanceof CadInsert) {
+      const nested = blocks[bEnt.blockName()];
+      if (nested) { for (const ex of DocumentPostProcessor.transformInsertEntities(bEnt, nested, blocks, 0)) out.push(ex); continue; }
+    }
+    out.push(bEnt);
+  }
+  for (const e of out) if (e instanceof CadDimension || DocumentPostProcessor.clips.get(e)) return null;
+  return out;
 }
 
 /** 【追加 0.10843】複数行の文字を命令の束で描けるか。字を測って置く積み上げ (分数・公差) と字間のある字は今までどおり JS の _paintMtext */

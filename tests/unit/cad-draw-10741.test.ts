@@ -61,7 +61,7 @@ async function record(dxf: string, opt: { thumb?: boolean; enabled: boolean; vie
   if (opt.wipe) { r._seqOf = new WeakMap(); spy.mockClear(); log.push('--- no seq'); r.draw(); }
   for (const v of opt.views ?? []) { r.view.scale = v.scale; r.view.tx = v.tx; r.view.ty = v.ty; log.push('--- view'); r.draw(); }
   const names = spy.mock.calls.map(c => (c[0] as object).constructor.name);
-  return { log, js: spy.mock.calls.length, kinds: new Set(names), mtext: names.filter(n => n === 'CadMtext').length };
+  return { log, js: spy.mock.calls.length, kinds: new Set(names), mtext: names.filter(n => n === 'CadMtext').length, dim: names.filter(n => n === 'CadDimension').length };
 }
 
 afterEach(() => { CadDrawKernel.enabled = true; });
@@ -81,7 +81,10 @@ describe('0.10741 図面を Rust の命令の束で描く', () => {
       // 【追加 0.10841】楕円・スプライン・点・XLINE も Rust が描く (JS で描くのは文字だけ)
       // 【変更 0.10842】文字も (JS で描くのは字の幅を測る両端揃え・フィット・下線の文字だけ)
       // 【変更 0.10843】複数行の文字も (JS で描くのは積み上げと字間のある複数行の文字だけ)
-      for (const c of b.kinds) expect(['CadText', 'CadMtext']).toContain(c);
+      // 【変更 0.10844】寸法も (JS で描くのはブロックの無い寸法と、ブロックの中の無いブロックの印だけ)
+      for (const c of b.kinds) expect(['CadText', 'CadMtext', 'CadDimension', 'CadInsert']).toContain(c);
+      expect(a.dim).toBeGreaterThan(0);
+      expect(b.dim).toBeLessThan(a.dim * 0.5);
       expect(b.js).toBeLessThan(a.js * 0.15);
       expect(a.mtext).toBeGreaterThan(0);
       expect(b.mtext).toBeLessThan(a.mtext * 0.7);
