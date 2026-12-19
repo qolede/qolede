@@ -2362,34 +2362,10 @@ export class BaseDwgParser {
    * データの中は仕様書に書かれていないので、OLE2FRAME と同じ頭 (RS・左上・右上・右下・左下の 3RD) とみなし、4 つの角が軸に沿った
    * 長方形をなすときだけ枠を描く (違う形のデータなら何も出さない)。0.4144 までは何も出さなかった。見本が無く、実物では確かめていない
    */
-  _entOleFrameR13(o: DwgEntityHead): DwgEntityBody {
-    const r = o.r;
-    r.readBS();
-    if (this.ver >= 15) r.readBS();
-    const size = r.readBL();
-    if (!(size >= 128)) return null;
-    r.readRS();
-    const c: number[][] = [];
-    for (let i = 0; i < 4; i++) c.push([r.readRD(), r.readRD(), r.readRD()]);
-    const [ul, ur, lr, ll] = c;
-    const ok = c.every(q => q.every(x => Number.isFinite(x) && Math.abs(x) < 1e12));
-    const tol = 1e-9 * Math.max(1, ...c.flat().map(Math.abs));
-    const eq = (a: number, b: number) => Math.abs(a - b) <= tol;
-    if (!ok || !eq(ul[1], ur[1]) || !eq(ll[1], lr[1]) || !eq(ul[0], ll[0]) || !eq(ur[0], lr[0])) return null;
-    return buildOleFrame(new Point2D(ul[0], ul[1]), new Point2D(lr[0], lr[1]), "OLE", entityP0());
-  }
+  _entOleFrameR13(o: DwgEntityHead): DwgEntityBody { return this._entOleFrame(o); }   // 【変更 0.10763】読みと長方形の確かめは dwg_ent.rs (ole)
+  /** 【追加 0.1214】OLE2FRAME。中身 (OLE) は描けないので、DXF (0.971) と同じく枠と名前。【変更 0.10763】読みは dwg_ent.rs (ole) */
   _entOleFrame(o: DwgEntityHead): DwgEntityBody {
-    const r = o.r, v = this.ver, P0 = entityP0;
-    // 【追加 0.1214】OLE2FRAME。中身 (OLE) は描けないので、DXF (0.971) と同じく枠と名前。LibreDWG の dwg.spec の並び:
-    // 種類 BS・(R2000 から) 空間 BS・データの長さ BL、データの頭 128 バイト = RS・左上 3RD・右上 3RD・右下 3RD・左下 3RD…
-    r.readBS();
-    if (v >= 15) r.readBS();
-    const size = r.readBL();
-    if (!(size >= 128)) return null;
-    r.readRS();
-    const a = [r.readRD(), r.readRD(), r.readRD()];
-    r.readRD(); r.readRD(); r.readRD();
-    const b = [r.readRD(), r.readRD(), r.readRD()];
-    return buildOleFrame(new Point2D(a[0], a[1]), new Point2D(b[0], b[1]), "OLE", P0());
+    const R = this._kernOf(o.r).body(o.type, o.r, this.ver);
+    return R[2] ? buildOleFrame(new Point2D(R[3], R[4]), new Point2D(R[5], R[6]), "OLE", entityP0()) : null;
   }
 }
