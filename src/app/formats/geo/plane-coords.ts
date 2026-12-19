@@ -7,7 +7,7 @@
 //     旧日本測地系 (Tokyo Datum) は数百 m ずれるので、重ねない (datum が 'tokyo' のとき)。
 //   ・系の見つけ方: EPSG 番号 (6669〜6687・2443〜2461、0.1107 から JGD2024 の複合の座標系も。zoneOfEpsg)・座標系の名前 ("Japan Plane Rectangular CS VII"・第 7 系・7(X,Y)) の順。
 // =================================================================================================
-import { withKernels } from '../../../common/kernels';   // 【追加 0.9411】変換の式は rust/kernels の plane.rs
+import { kernelsF64, kernelsTextExact, utf16Bytes, withKernels } from '../../../common/kernels';   // 【追加 0.9411】変換の式は rust/kernels の plane.rs
 
 // 【追加 0.1107】EPSG の番号から平面直角座標系の系 (1〜19) と、旧日本測地系かどうか。合わない番号は null。
 //   6669〜6687 は 2025 年から EPSG の名前が「JGD2024 / Japan Plane Rectangular CS …」(番号は JGD2011 の時と同じ)。
@@ -22,7 +22,6 @@ export function zoneOfEpsg(e: number): { zone: number; tokyo: boolean } | null {
 export const GEOGRAPHIC_EPSG = [4326, 4612, 6668, 4019, 6667, 4258, 6697];
 // 【変更 0.9411】変換の式 (楕円体・級数の係数・系の原点) は rust/kernels の plane.rs に移した (0.9401 までの TypeScript は
 //   tests/unit/ref/plane-coords-ts.ts)。三角関数は JS の Math を部品が呼ぶので、値は前と 1 ビットも同じ。式を直すときは plane.rs だけを直す
-const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII', 'XIII', 'XIV', 'XV', 'XVI', 'XVII', 'XVIII', 'XIX'];
 let origins: [number, number][] | null = null;
 /** 系が 1〜19 の整数でなければ、前と同じく TypeError (ORIGIN[zone - 1] が undefined) */
 function checkZone(zone: number) {
@@ -47,32 +46,18 @@ export const PlaneCoords = {
     checkZone(zone);
     return withKernels(k => { const x = k.plane_from_ll(zone, lat, lon); return [x, k.plane_out1()]; });
   },
+  /** 【変更 0.10715】見分けは Rust (rust/kernels/src/cs_name.rs の plane_info。名前の NFKC・正規表現の写し・EPSG の表)。
+   *  0.10714 までの TypeScript は tests/unit/ref/plane-coords-info-ts.ts */
   info(attrs: { name?: string | null; desc?: string | null; horizontalDatum?: string | null; horizontalCoordinateSystemName?: string | null; epsgCode?: string | null }): CsInfo {
-    const name = attrs.name || '', desc = attrs.desc || '', hcs = attrs.horizontalCoordinateSystemName || '', epsg = (attrs.epsgCode || '').replace(/^EPSG:/i, '').trim();
-    const dt = (attrs.horizontalDatum || '').normalize('NFKC').toLowerCase();
-    // 【修正 0.506】測地系の見分け。0.503 までは (1) 測地系の欄が空で名前が Tokyo のとき「分からない」になり、世界測地系として数百 m ずらして重ねた
-    // (2) 日本測地系 2000・2011 (JGD の日本語の名前) を旧日本測地系と取り違えて断った (3) 説明 (desc) を見なかった
-    // 【変更 0.1107】JGD2024 (測地成果2024、2025-04 から) の日本語の名前「日本測地系2024」と、全角の数字 (日本測地系２０１１) を、
-    // 旧日本測地系と取り違えていた (地図に重ならなかった)。年の 4 桁を問わず、NFKC で半角にしてから見る
-    const JGD = /jgd|wgs|itrf|世界測地系|日本測地系\s*\(?\s*20\d\d|測地成果\s*20\d\d/i, TOKYO = /tokyo|旧日本測地系|日本測地系/i;
-    const others = (name + ' ' + desc + ' ' + hcs).normalize('NFKC');
-    let datum: CsInfo['datum'] = dt ? (JGD.test(dt) ? 'jgd' : /^td$/.test(dt) || TOKYO.test(dt) ? 'tokyo' : 'unknown')
-      : (!JGD.test(others) && TOKYO.test(others) ? 'tokyo' : 'jgd');
-    let zone: number | null = null;
-    const ez = epsg ? zoneOfEpsg(Number(epsg.normalize('NFKC'))) : null;   // 【変更 0.1107】JGD2024 の複合の座標系も
-    if (ez) { zone = ez.zone; if (ez.tokyo) datum = 'tokyo'; }
-    const fromRoman = (r: string) => { const i = ROMAN.indexOf(r.toUpperCase()); return i >= 0 ? i + 1 : null; };
-    if (zone === null) {
-      // 【変更 0.506】名前・説明・系の名前のどれに書いてあっても読む。全角 (第９系・Ⅸ) と「第 9 座標系」「IX(X,Y)」も
-      const num = (t: string) => (/^\d+$/.test(t) ? Number(t) : fromRoman(t));
-      const txt = (name + ' ' + desc + ' ' + hcs).normalize('NFKC');
-      let m = /Plane Rectangular(?: CS)?\s+(?:Zone\s+)?([IVX]+|\d+)\b/i.exec(txt);
-      if (m) zone = num(m[1]);
-      if (zone === null && (m = /第\s*(\d+|[IVX]+)\s*(?:座標)?系/.exec(txt))) zone = num(m[1]);
-      if (zone === null && (m = /平面直角座標系?\s*([IVX]+)\s*系?/.exec(txt))) zone = fromRoman(m[1]);
-      if (zone === null && (m = /^\s*(\d{1,2}|[IVX]+)\s*(?:\(\s*[XY]\s*,\s*[XY]\s*\))?\s*$/.exec(hcs.normalize('NFKC')))) zone = num(m[1]);
-    }
-    if (zone !== null && (zone < 1 || zone > 19)) zone = null;
-    return { zone, datum, text: [name, hcs, attrs.horizontalDatum].filter(Boolean).join(' ・ ') };
+    const vals = [attrs.name, attrs.desc, attrs.horizontalDatum, attrs.horizontalCoordinateSystemName, attrs.epsgCode].map(v => (v ? String(v) : null));
+    return withKernels((k, put) => {
+      const all = vals.map(v => v ?? '').join('');
+      const p = put(utf16Bytes(all)), l = put(new Uint8Array(Float64Array.from(vals.map(v => (v === null ? -1 : v.length))).buffer));
+      k.plane_info(p.ptr, l.ptr);
+      const f = kernelsF64(k), zone = Number.isNaN(f[0]!) ? null : f[0]!, datum = (['jgd', 'tokyo', 'unknown'] as const)[f[1]!]!;
+      const text = kernelsTextExact(k)(0, k.text_len() >>> 0);
+      k.f64_free(); k.text_free();
+      return { zone, datum, text };
+    });
   }
 };
