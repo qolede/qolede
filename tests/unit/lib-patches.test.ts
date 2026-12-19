@@ -152,8 +152,7 @@ describe('台帳の外で書き換えない', () => {
     expect(raw).toEqual([
       "brotli.ts from '../vendor/brotli/brotli.wasm.gz.b64.txt?pack'",   // 【追加 0.9711】rust/brotli (brotli-decompressor) の wasm。ほかの部品を Brotli から広げる (自分は gzip)
       "doc-fallback.ts from '../../../vendor/docjs/docjs.mjs.br.b64.txt?pack'",   // 【追加 0.1085】@file-viewer/doc (書き換えない)
-      "draco.ts from '../vendor/draco/draco.glue.gz.b64.txt?raw'",   // 【追加 0.1423】Draco (末尾に export default を足すだけ)
-      "draco.ts from '../vendor/draco/draco.wasm.gz.b64.txt?raw'",
+      "draco.ts from '../vendor/draco/draco.wasm.gz.b64.txt?raw'",   // 【追加 0.1423】Draco 【変更 0.10012】rust/draco (draco-core) の wasm だけ (書き換えない)
       "ifc-geom-run.ts from '../../../vendor/webifc/web-ifc.geokernel.br.b64.txt?pack'",   // 【追加 0.1112】予備の形の計算部品。【変更 0.3981】ifc-geom から ifc-geom-run へ (Worker で回すため)
       "ifc-geom-run.ts from '../../../vendor/webifc/web-ifc.glue.br.b64.txt?pack'",   // 【変更 0.999】置き場が app/formats/<形式>/ になった
       "ifc-geom-run.ts from '../../../vendor/webifc/web-ifc.wasm.br.b64.txt?pack'",
