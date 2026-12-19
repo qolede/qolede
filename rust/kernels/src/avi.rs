@@ -100,6 +100,24 @@ fn want(b: &[u8], p: u64, n: u32) -> bool {
 #[no_mangle]
 pub unsafe extern "C" fn avi_idx1(data: *const u8, len: usize, n: u32, base: f64, count: f64, max: f64) -> u32 {
     let ix = bytes(data, len);
+    idx1_list(ix, n, base, count, max)
+}
+/// 【追加 0.9966】idx1 の最初の項目の位置の欄 (movi からの相対か、ファイルの頭からかを JS が確かめるために読む所)。項目が無ければ -1
+#[no_mangle]
+pub unsafe extern "C" fn avi_idx1_first(data: *const u8, len: usize) -> f64 {
+    let ix = bytes(data, len);
+    if ix.len() < 16 { -1.0 } else { u32le(ix, 8) as f64 }
+}
+/// 【追加 0.9966】avi_idx1 の起点を部品で決める版。rel は「movi の位置 + 最初の項目の位置の欄」から読んだ 4 バイト。
+/// それが最初の項目の名前と同じなら位置は movi からの相対 (起点 movi_pos)、違えばファイルの頭から (起点 0)
+#[no_mangle]
+pub unsafe extern "C" fn avi_idx1_rel(data: *const u8, len: usize, n: u32, rel: *const u8, rel_len: usize, movi_pos: f64, count: f64, max: f64) -> u32 {
+    let ix = bytes(data, len);
+    let r = bytes(rel, rel_len);
+    let base = if r.len() == 4 && ix.len() >= 4 && r == &ix[..4] { movi_pos } else { 0.0 };
+    idx1_list(ix, n, base, count, max)
+}
+unsafe fn idx1_list(ix: &[u8], n: u32, base: f64, count: f64, max: f64) -> u32 {
     let mut out = std::mem::take(&mut *std::ptr::addr_of_mut!(OUT_F64));
     out.clear();
     let mut k = count;
@@ -308,4 +326,61 @@ pub unsafe extern "C" fn pcm_s16(data: *const u8, len: usize, bits: u32) -> u32 
         }
         _ => 0,
     }
+}
+
+// ---- 【追加 0.9966】前の 2 つの音・MP4 の箱 (0.9965 までの avi.ts の downmix・mp4SampleCodes を写した) ----
+/// 3 つ以上の音の 16 ビットの標本 (n 個、ch ずつ) から前の 2 つだけを取る。RESULT に置く
+#[no_mangle]
+pub unsafe extern "C" fn pcm_downmix(data: *const u8, len: usize, ch: u32) {
+    let s = bytes(data, len);
+    let ch = ch as usize;
+    let count = len / 2;
+    let n = if ch == 0 { 0 } else { count / ch };
+    let mut o = Vec::with_capacity(n * 4);
+    for i in 0..n {
+        o.extend_from_slice(&s[i * ch * 2..i * ch * 2 + 2]);
+        o.extend_from_slice(&s[(i * ch + 1) * 2..(i * ch + 1) * 2 + 2]);
+    }
+    crate::set_result(o);
+}
+
+/// MP4・3GP の一番上の箱の頭 (位置 p から読んだ 16 バイトまで) を読む。返す値と f64 の置き場:
+/// -1 = 読めない (null)、0 = ほかの箱 [次の位置]、1 = ftyp [次の位置, brand の 4 バイト]、2 = moov [中身の位置, 長さ]
+#[no_mangle]
+pub unsafe extern "C" fn mp4_box(data: *const u8, len: usize, p: f64, fsize: f64) -> i32 {
+    let h = bytes(data, len);
+    let at = |i: usize| -> u32 { if i < h.len() { h[i] as u32 } else { 0 } };
+    let be = |i: usize| (at(i) << 24) | (at(i + 1) << 16) | (at(i + 2) << 8) | at(i + 3);
+    let mut size = be(0) as f64;
+    let mut hl = 8.0;
+    let t = [at(4), at(5), at(6), at(7)];
+    if size == 1.0 && h.len() >= 16 { size = (be(8) as i32 as f64) * 4294967296.0 + be(12) as f64; hl = 16.0; }
+    else if size == 0.0 { size = fsize - p; }
+    if size < hl { return -1; }
+    if t == [0x66, 0x74, 0x79, 0x70] { OUT_F64 = vec![p + size, at(8) as f64, at(9) as f64, at(10) as f64, at(11) as f64]; return 1; }
+    if t == [0x6d, 0x6f, 0x6f, 0x76] {
+        if size > 64.0 * 1048576.0 { return -1; }
+        OUT_F64 = vec![p + hl, size - hl];
+        return 2;
+    }
+    OUT_F64 = vec![p + size];
+    0
+}
+
+/// moov の中身から、標本の記述 (stsd) ごとに最初の記述の 4 文字 (表示できない字は _) を RESULT に並べる。数を返す
+#[no_mangle]
+pub unsafe extern "C" fn mp4_stsd(data: *const u8, len: usize) -> u32 {
+    let m = bytes(data, len);
+    let mut out = Vec::new();
+    let mut n = 0;
+    let mut i = 0usize;
+    while i + 20 <= m.len() {
+        if &m[i..i + 4] == b"stsd" {
+            for &c in &m[i + 16..i + 20] { out.push(if (0x21..=0x7e).contains(&c) { c } else { b'_' }); }
+            n += 1;
+        }
+        i += 1;
+    }
+    crate::set_result(out);
+    n
 }

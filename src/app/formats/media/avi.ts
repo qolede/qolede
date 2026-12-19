@@ -108,9 +108,10 @@ export async function aviChunks(f: Blob, info: AviInfo, n: number): Promise<AviC
     if (ix.length >= 16) {
       // 位置が movi からの相対か、ファイルの頭からかを、最初の項目で確かめる
       const moviPos = info.movi[0].start - 4;   // 'movi' の 4 文字の位置
-      const rel = await readAt(f, moviPos + u32(ix, 8), 4);
-      const base = rel.length === 4 && fourcc(rel, 0) === fourcc(ix, 0) ? moviPos : 0;
-      const r = withKernels((k, put) => { const d = put(ix); const st = k.avi_idx1(d.ptr, d.len, n, base, 0, AVI_FRAMES); return { st, v: takeF64(k) }; });
+      // 【変更 0.9966】最初の項目の位置の欄を読むのと起点を決めるのも部品 (avi_idx1_first・avi_idx1_rel)
+      const first = withKernels((k, put) => { const d = put(ix); return k.avi_idx1_first(d.ptr, d.len); });
+      const rel = await readAt(f, moviPos + first, 4);
+      const r = withKernels((k, put) => { const d = put(ix), e = put(rel); const st = k.avi_idx1_rel(d.ptr, d.len, n, e.ptr, e.len, moviPos, 0, AVI_FRAMES); return { st, v: takeF64(k) }; });
       if (r.st === 2) throw tooMany();
       take(r.v);
     }
@@ -198,26 +199,24 @@ const MP4_CODES: Record<string, ['v' | 'a', string]> = {
   hvc1: ['v', 'H.265 (HEVC)'], hev1: ['v', 'H.265 (HEVC)'], jpeg: ['v', 'Motion JPEG'], mjpa: ['v', 'Motion JPEG'], av01: ['v', 'AV1'], vp09: ['v', 'VP9'],
   samr: ['a', 'AMR'], sawb: ['a', 'AMR-WB'], sevc: ['a', 'EVRC'], sqcp: ['a', 'QCELP'], mp4a: ['a', 'AAC'], 'ac-3': ['a', 'AC-3'],
 };
-// MP4・MOV の ftyp の銘柄と、moov の中の映像・音声の方式の名前を読む (再生できないときの説明に使う)
+// MP4・MOV の ftyp の銘柄と、moov の中の映像・音声の方式の名前を読む (再生できないときの説明に使う)。
+// 【変更 0.9966】箱の頭の読みと stsd 探しは rust/kernels の mp4_box・mp4_stsd (0.9965 までの TypeScript を写したもの)。ここは読む所と文字にする所だけ
 export async function mp4SampleCodes(f: Blob): Promise<{ brand: string; codes: string[] } | null> {
   let brand = '', moov: Uint8Array | null = null;
   // 一番上の箱をたどって ftyp と moov を探す (moov は終わりにあることがある)
   for (let p = 0, n = 0; p + 8 <= f.size && n < 64; n++) {
     const h = await readAt(f, p, 16);
-    let size = ((h[0] << 24) | (h[1] << 16) | (h[2] << 8) | h[3]) >>> 0, hl = 8;
-    const t = fourcc(h, 4);
-    if (size === 1 && h.length >= 16) { size = ((h[8] << 24) | (h[9] << 16) | (h[10] << 8) | h[11]) * 2 ** 32 + (((h[12] << 24) | (h[13] << 16) | (h[14] << 8) | h[15]) >>> 0); hl = 16; }
-    else if (size === 0) size = f.size - p;
-    if (size < hl) return null;
-    if (t === 'ftyp') brand = fourcc(h, 8);
-    else if (t === 'moov') { if (size > 64 * 2 ** 20) return null; moov = await readAt(f, p + hl, size - hl); break; }
-    p += size;
+    const r = withKernels((k, put) => { const d = put(h); return { code: k.mp4_box(d.ptr, d.len, p, f.size), v: takeF64(k) }; });
+    if (r.code < 0) return null;
+    if (r.code === 2) { moov = await readAt(f, r.v[0], r.v[1]); break; }
+    if (r.code === 1) brand = String.fromCharCode(r.v[1], r.v[2], r.v[3], r.v[4]);
+    p = r.v[0];
   }
   if (!moov) return null;
-  const codes: string[] = [];
-  for (let i = 0; i + 20 <= moov.length; i++) {
-    if (moov[i] === 0x73 && moov[i + 1] === 0x74 && moov[i + 2] === 0x73 && moov[i + 3] === 0x64) codes.push(fourcc(moov, i + 16).replace(/[^\x21-\x7e]/g, '_'));   // 'stsd' の最初の記述
-  }
+  const m = moov;
+  const t = withKernels((k, put) => { const d = put(m); k.mp4_stsd(d.ptr, d.len); return takeResult(k); });
+  const all = String.fromCharCode(...t), codes: string[] = [];
+  for (let i = 0; i + 4 <= all.length; i += 4) codes.push(all.slice(i, i + 4));
   return { brand, codes };
 }
 
@@ -344,8 +343,10 @@ export async function transcodeMjpegAvi(file: Blob, opts: { progress?: (f: numbe
   if (opts.progress) opts.progress(1);
   return { blob: sink.blob('video/mp4'), notes };
 }
+// 3 つ以上の音から前の 2 つだけを取る。【変更 0.9966】rust/kernels の pcm_downmix
 function downmix(s: Int16Array, ch: number) {
-  const n = Math.floor(s.length / ch), o = new Int16Array(n * 2);
-  for (let i = 0; i < n; i++) { o[2 * i] = s[i * ch]; o[2 * i + 1] = s[i * ch + 1]; }
-  return o;
+  const r = withKernels((k, put) => { const p = put(new Uint8Array(s.buffer, s.byteOffset, s.byteLength)); k.pcm_downmix(p.ptr, p.len, ch); return takeResult(k); });
+  return new Int16Array(r.buffer, r.byteOffset, r.length >> 1);
 }
+/** 試験から呼ぶ (audioToS16・downmix を 0.9965 の TypeScript と比べる) */
+export const _audioToS16 = audioToS16, _downmix = downmix;

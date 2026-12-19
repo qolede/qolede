@@ -215,6 +215,12 @@ export interface KernelsExports {
   ps_parse(data: number, len: number, ts: number, last: number, state: number): number;
   audio_frames(data: number, len: number, kind: number): number;
   lpcm_f32(data: number, len: number, bits: number, channels: number): void;
+  // 【追加 0.9966】AVI の idx1 の起点・前の 2 つの音・MP4 の箱 (avi.rs)
+  avi_idx1_first(data: number, len: number): number;
+  avi_idx1_rel(data: number, len: number, n: number, rel: number, relLen: number, moviPos: number, count: number, max: number): number;
+  pcm_downmix(data: number, len: number, ch: number): void;
+  mp4_box(data: number, len: number, p: number, fsize: number): number;
+  mp4_stsd(data: number, len: number): number;
   // 【追加 0.9381】AVI の見出しとチャンクの位置の並び (avi.rs)
   avi_hdrl(data: number, len: number): number;
   avi_idx1(data: number, len: number, n: number, base: number, count: number, max: number): number;
