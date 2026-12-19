@@ -180,6 +180,7 @@ export interface KernelsExports {
   lx_points(len: number): number;
   lx_plan(p: number, n: number, mode: number, abs: number): number;   // 【追加 0.11331】平面線形 (lx_align.rs)
   lx_clothoid(p: number, n: number, sx: number, sy: number, px: number, py: number, ex: number, ey: number): number;   // 【追加 0.11331】
+  soil_read(ptr: number, len: number): number;   // 【追加 0.11341】土質試験の表 (soil.rs)
   lx_prof(p: number, n: number, mode: number, abs: number): number;   // 【追加 0.11332】縦断・横断・測点の付け替え (lx_prof.rs)
   lx_faces(len: number): number;
   lx_out_p(): number;

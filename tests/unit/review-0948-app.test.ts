@@ -2,7 +2,9 @@
 // 【追加 0.948】コード全体のレビュー (0.946 が対象) の直しのうち、本体 (src/app) の分を確かめる。
 import { describe, expect, test } from 'vitest';
 import { PointRead } from '../../src/app/formats/points/point-read';
-import { soilUnit } from '../../src/app/formats/geotech/soil-table';
+import { readSoil } from '../../src/app/formats/geotech/soil-table';
+// 【変更 0.11341】単位は rust/kernels の soil.rs が付ける (一覧表を読んで列の単位を見る)
+const soilUnit = (name: string, ver: number) => { const r = readSoil('<SOILTESTLIST DTD_version="' + ver + '"><試験情報><一般><' + name + '>1</' + name + '></一般></試験情報></SOILTESTLIST>'); return r && r.kind === 'list' ? r.cols[0].unit : null; };
 import { DataRead } from '../../src/app/formats/data/data-read';
 import { PdfFacts } from '../../src/app/formats/pdf/pdf-facts';
 import { printCssStr } from '../../src/app/shell/print';
