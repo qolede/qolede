@@ -236,27 +236,3 @@ pub(crate) fn shape(ops: &mut Vec<f64>, text: &[u16], size_x: f64, h: f64, spaci
     }
     n
 }
-
-const PRINT_DEFAULT: [&str; 10] = ["#000000", "#000000", "#000000", "#000000", "#000000", "#000000", "#000000", "#000000", "#808080", "#c0c0c0"];
-const SCREEN_DEFAULT: [&str; 10] = ["#ffffff", "#00c0c0", "#000000", "#00c000", "#c0c000", "#c000c0", "#0000ff", "#008080", "#ff0080", "#c0c0c0"];
-/// 【追加 0.9941】DOS 版 Jw_cad (JWC) の文字の形をまとめて決める (色は既定の表)。text は文字をつないだ UTF-16、prm は文字ごとに
-/// (位置, 長さ, 幅, 高さ, 字間, 終点までの長さ, 角度, 特殊文字を効かせるか) の 8 つ。OUT_F64 に文字ごとの (代入の数, 欄 …)、OUT_TEXT に文字列
-#[no_mangle]
-pub unsafe extern "C" fn jww_texts(text: *const u16, tlen: usize, prm: *const f64, n: usize) {
-    let t = if tlen == 0 { &[][..] } else { std::slice::from_raw_parts(text, tlen) };
-    let p = if n == 0 { &[][..] } else { std::slice::from_raw_parts(prm, n * 8) };
-    crate::text_clear();
-    let mut out: Vec<f64> = Vec::new();
-    let print = |k: u32| PRINT_DEFAULT.get(k as usize).map(|s| s.to_string()).unwrap_or_else(|| "#000000".into());
-    let screen = |k: u32| SCREEN_DEFAULT.get(k as usize).map(|s| s.to_string());
-    let mut push = |u: &[u16]| crate::text_push_u16(u);
-    for q in p.chunks(8) {
-        let (a, l) = (q[0] as usize, q[1] as usize);
-        let s = &t[a.min(t.len())..(a + l).min(t.len())];
-        let at = out.len();
-        out.push(0.0);
-        let k = shape(&mut out, s, q[2], q[3], q[4], q[5], q[6], false, q[7] != 0.0, &print, &screen, &mut push);
-        out[at] = k as f64;
-    }
-    crate::OUT_F64 = out;
-}

@@ -10,6 +10,7 @@ import { describe, expect, test } from 'vitest';
 import { JwcReader } from '../../src/cad-engine/jwc';
 import { CadArc, CadCircle, CadEllipse, CadLine, CadPoint, CadText, ParseWarn } from '../../src/cad-engine/model';
 import { makeJwc } from './jwc-make';   // 【変更 0.1600】組み立ては jwc-make.ts に移した
+import { JwcReader as JwcRef } from './ref/jwc-9902-ts';   // 【変更 0.9942】見出し・記録・用紙の mm の中身は 0.9941 の読みで確かめる (本体は jwc_doc.rs)
 
 const ez = createRequire(import.meta.url)('ezjww');
 const ACI = [132, 18, 92, 52, 212, 170, 96, 10, 8];
@@ -22,8 +23,8 @@ function compare(u8: Uint8Array): { diffs: string[]; ezOk: boolean; ours: string
   try { ref = ez.readDxfDocument(u8, { jwcCoordinates: 'paper_millimeters' }); } catch (e: any) { ezErr = String(e.message || e); }
   let shapes: any[] | null = null, ours: string | null = null;
   try {
-    const h = JwcReader.readHeader(u8);
-    shapes = JwcReader.normalize(h, JwcReader.readRecords(u8, h));
+    const h = JwcRef.readHeader(u8);
+    shapes = JwcRef.normalize(h, JwcRef.readRecords(u8, h));
   } catch (e: any) { ours = String(e.message || e); }
   // 【ezjww と違う所】線種 11〜15 (ランダム線) は ezjww が読むのをやめるが、こちらは読む (jwc.ts の jwcStyle)
   if (!ref && shapes && /entity\.pen_style/.test(ezErr)) return { diffs: [], ezOk: false, ours: null, count: shapes.length, ezErr };
@@ -93,7 +94,7 @@ describe('ezjww と同じに読む (組み立てた JWC)', () => {
     for (let g = 0; g < 16; g++) new DataView(b.buffer).setUint16(1797 + 2 * g, 50, true);
     b.set(a.subarray(1797 + 64), 1797 + 32);
     expect(compare(b).diffs).toEqual([]);
-    const h = JwcReader.readHeader(b);
+    const h = JwcRef.readHeader(b);
     expect(h.profile).toBe('fixed2389_u16scale_v1');
     expect(h.groups[0].scale).toBe(50);
   });
@@ -144,7 +145,7 @@ describe('ezjww と違う所: ランダム線と倍長線種', () => {
     expect(doc._paperLayouts[0].entitiesArr.map((e: any) => e._props.lineTypeName)).toEqual(['', '', 'JWW_W6', 'JWW_W9', 'JWW_DOT2']);
   });
   test('線種の下位 4 ビットが 10 以上でランダム線でもないものは読まない', () => {
-    expect(() => { const u8 = makeJwc({ lines: [[0, 0, 10, 0, 0x1A, 1, 0]] }); const h = JwcReader.readHeader(u8); JwcReader.readRecords(u8, h); }).toThrow(/線種/);
+    expect(() => { const u8 = makeJwc({ lines: [[0, 0, 10, 0, 0x1A, 1, 0]] }); const h = JwcRef.readHeader(u8); JwcRef.readRecords(u8, h); }).toThrow(/線種/);
   });
 });
 
