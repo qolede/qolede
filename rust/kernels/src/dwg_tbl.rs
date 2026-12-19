@@ -39,6 +39,7 @@ pub extern "C" fn dwg_tbl(kind: i32, pos: f64, end: f64, ver: i32, flags: i32, s
         2001 => db_color(&mut r, ver, flags),                         // 【追加 0.10897】色見本 (DBCOLOR)
         2003 => owner(&mut r, hr.as_mut(), ver, flags, start, ds_in, sr.is_some()),   // 【追加 0.10899】持ち主
         2004 => wipeout_vars(&mut r, ver, flags),                     // 【追加 0.10899】WIPEOUTVARIABLES
+        2005 => sortents(&mut r, hr.as_mut(), ver, flags, start, ds_in, sr.is_some()),   // 【追加 0.10900】描く順の表
         2002 => image_def(&mut r, sr.as_mut(), ver, flags, &mut out),  // 【追加 0.10898】画像の定義 (IMAGEDEF) のファイル名
         73 => mline_style(&mut r, sr.as_mut(), hr.as_mut(), ver, flags, start, ds_in, &mut out),   // 【追加 0.10896】
         69 => dimstyle(&mut r, sr.as_mut(), hr.as_mut(), ver, flags, start, ds_in, &mut out),   // 【追加 0.10895】
@@ -338,5 +339,31 @@ fn owner(r: &mut Bits, hr: Option<&mut Bits>, v: i32, flags: i32, start: f64, ds
 fn wipeout_vars(r: &mut Bits, v: i32, flags: i32) -> R<()> {
     tbl_head(r, v, flags)?;
     rec()[8] = r.bs()? as f64;
+    Ok(())
+}
+
+/// 【追加 0.10900】描く順の表 (SORTENTSTABLE。0.10899 までの applySortents)。見出しの後の 数 BL・並べ替えのハンドル (本体)、ハンドルの区画の
+/// 持ち主 (辞書)・反応・外部辞書・ブロックの見出し・図形のハンドル。REC 8 = 数、9 = 数が範囲の外で読まなかった (1)。
+/// OUT_F64 = 並べ替えのハンドル 数 × 5・ブロックの見出し 5・図形のハンドル 数 × 5 (どれも put_h と同じ 5 つの数)
+fn sortents(r: &mut Bits, hr: Option<&mut Bits>, v: i32, flags: i32, start: f64, ds_in: f64, has_sr: bool) -> R<()> {
+    let (reac, xdm) = tbl_head(r, v, flags)?;
+    let ds = if rec()[2].is_nan() { ds_in } else { rec()[2] };
+    let f = unsafe { &mut *std::ptr::addr_of_mut!(crate::OUT_F64) };
+    f.clear();
+    let n = r.bl()?;
+    { let o = rec(); o[8] = n as f64; o[9] = 0.0; }
+    if !(n > 0 && n <= crate::dwg_ent::ITEM_COUNT) { rec()[9] = 1.0; return Ok(()); }
+    for _ in 0..n { let x = r.handle()?; push_h(f, x); }
+    match hr {
+        Some(h) => sort_handles(h, reac, xdm, n, f),
+        None => { handle_section(r, v, start, ds, has_sr)?; sort_handles(r, reac, xdm, n, f) }
+    }
+}
+
+fn sort_handles(h: &mut Bits, reac: i32, xdm: bool, n: i32, f: &mut Vec<f64>) -> R<()> {
+    h.handle()?;
+    for _ in 0..reac.max(0) { h.handle()?; }
+    if !xdm { h.handle()?; }
+    for _ in 0..=n { let x = h.handle()?; push_h(f, x); }
     Ok(())
 }

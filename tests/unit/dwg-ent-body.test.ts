@@ -786,6 +786,14 @@ describe.skipIf(!has)('表のオブジェクト (0.10892〜)', () => {
     [601, '下敷きの定義の名前', p => p._underlayDefName(0x10n)],   // 【追加 0.10898】
     [602, '画像の定義の名前', p => p._imageDefName(0x10n)],   // 【追加 0.10898】
     [603, '持ち主', p => p._ownerOf(0x10n)],   // 【追加 0.10899】
+    [605, '描く順の表', p => {   // 【追加 0.10900】空間の名前を引いたハンドルと、並べ替えた後の図形の順を比べる
+      const list: any[] = Array.from({ length: 40 }, (_, i) => ({ _props: { handle: (i * 7 % 40).toString(16) } }));
+      let owner: unknown = null;
+      p.sortHandles = [0x10n];
+      p.readBlockHeaderName = (o: bigint) => { owner = o; return '*MODEL_SPACE'; };
+      const changed = p.applySortents(list, {});
+      return [changed, owner, list.map(e => e._props.handle).join(',')];
+    }],
     [604, 'WIPEOUT の枠', p => { const w = Object.create(CadWipeout.prototype); w.frame = null; p.wipeoutVarsHandle = 0x10n; p.applyWipeoutFrame([w], {}); return w.frame; }],   // 【追加 0.10899】
   ];
   for (const ver of [14, 15, 18, 21, 24, 27, 32]) {
