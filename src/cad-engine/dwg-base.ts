@@ -1797,27 +1797,10 @@ export class BaseDwgParser {
   _entT(o: DwgEntityHead): string { return this.ver >= 21 ? (o.sr ? o.sr.readTU() : "") : o.r.readText(); }
   // 【変更 0.1634】parseEntityBody (0.1633 まで 626 行の if の並び) を図形の種類ごとの読み手 _ent… に分けた。中身は 0.1633 のまま (字下げだけ 2 つ浅く)。
   // r・v (版)・pre (R14 まで)・stringReader (R2007 からの文字列のストリーム) は o と this から取る。T は文字列を読む、P0 は仮の属性
+  // 【変更 0.9871】LINE・POINT の読みは計算の部品 (rust/kernels の dwg_ent.rs)。ここは読んだ数から物を作るだけ
   _entLine(o: DwgEntityHead): DwgEntityBody {   // CadLine
-    const r = o.r, pre = this.ver <= 14, P0 = entityP0;
-    let ent = null;
-    if (pre) {
-      const a = r.read3BD(), b = r.read3BD();
-      ent = new CadLine(new Point2D(a[0], a[1]), new Point2D(b[0], b[1]), P0());
-    } else {
-      const z = r.readBit(),
-        sx = r.readRD(),
-        ex = r.readDD(sx),
-        sy = r.readRD(),
-        ey = r.readDD(sy);
-      if (!z) {
-        r.readRD();
-        r.readDD(0);
-      }
-      r.readBT();
-      r.readBE();
-      ent = new CadLine(new Point2D(sx, sy), new Point2D(ex, ey), P0());
-    }
-    return ent;
+    const R = this._dwgK!.body(19, o.r, this.ver);
+    return new CadLine(new Point2D(R[2], R[3]), new Point2D(R[4], R[5]), entityP0());
   }
   _entCircle(o: DwgEntityHead): DwgEntityBody {   // CadCircle
     const r = o.r, P0 = entityP0;
@@ -2137,13 +2120,9 @@ export class BaseDwgParser {
     }
     return ent;
   }
-  _entPoint(o: DwgEntityHead): DwgEntityBody {   // CadPoint (20.4.28 POINT)
-    const r = o.r, P0 = entityP0;
-    let ent = null;
-    const px = r.readBD(),
-      py = r.readBD();
-    ent = new CadPoint(new Point2D(px, py), P0());
-    return ent;
+  _entPoint(o: DwgEntityHead): DwgEntityBody {   // CadPoint (20.4.28 POINT)。【変更 0.9871】読みは dwg_ent.rs
+    const R = this._dwgK!.body(27, o.r, this.ver);
+    return new CadPoint(new Point2D(R[2], R[3]), entityP0());
   }
   _entSolid(o: DwgEntityHead): DwgEntityBody {   // CadSolid (20.4.30 SOLID)・TRACE (【追加 0.580】同じ並び)
     const r = o.r, P0 = entityP0;

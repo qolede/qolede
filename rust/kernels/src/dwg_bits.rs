@@ -141,6 +141,41 @@ impl<'a> Bits<'a> {
         if c & 0x4200 == 0x4200 { self.skip_text()?; }
         Ok(c & 0x1FF)
     }
+    /// 【追加 0.9871】DD: 既定の値つきの実数 (readDD)。1 は下の 4 バイト、2 は下の 6 バイトを入れ替える (並びは Java 版と同じ)
+    pub fn dd(&mut self, def: f64) -> R<f64> {
+        match self.bits(2)? {
+            0 => Ok(def),
+            3 => self.rd(),
+            1 => {
+                let mut v = def.to_bits() & !0xFFFF_FFFFu64;
+                for i in 0..4 { v |= (self.ub()? as u64) << (8 * i); }
+                Ok(f64::from_bits(v))
+            }
+            _ => {
+                let mut b = [0u64; 6];
+                for x in b.iter_mut() { *x = self.ub()? as u64; }
+                let low = (b[1] << 40) | (b[0] << 32) | (b[5] << 24) | (b[4] << 16) | (b[3] << 8) | b[2];
+                Ok(f64::from_bits(low | (def.to_bits() & 0xFFFF_0000_0000_0000)))
+            }
+        }
+    }
+    /// 【追加 0.9871】3BD
+    #[inline]
+    pub fn bd3(&mut self) -> R<[f64; 3]> { Ok([self.bd()?, self.bd()?, self.bd()?]) }
+    /// 【追加 0.9871】2RD (SOLID の段で使う)
+    #[allow(dead_code)]
+    #[inline]
+    pub fn rd2(&mut self) -> R<[f64; 2]> { Ok([self.rd()?, self.rd()?]) }
+    /// 【追加 0.9871】BE: 押し出しの向き (R14 までは 3BD、R2000 からは 1 ビットで 0,0,1)
+    pub fn be(&mut self, pre: bool) -> R<[f64; 3]> {
+        if pre { return self.bd3(); }
+        if self.bit()? { Ok([0.0, 0.0, 1.0]) } else { self.bd3() }
+    }
+    /// 【追加 0.9871】BT: 厚さ (R14 までは BD、R2000 からは 1 ビットで 0)
+    pub fn bt(&mut self, pre: bool) -> R<f64> {
+        if pre { return self.bd(); }
+        if self.bit()? { Ok(0.0) } else { self.bd() }
+    }
     /// skip(n) (確かめない)。JS の数で表せないほど遠くへ動くときは、次の読みが必ず止まる所へ置く
     #[inline]
     pub fn skip(&mut self, n: f64) {
