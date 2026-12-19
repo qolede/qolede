@@ -11,6 +11,7 @@ import { CAD_ACIS_BYTES, CAD_EXPAND_DOC_ENTITIES, CAD_PROXY_GFX_BYTES, DWG_ITEM_
 import { CadArc, CadBlock, CadCircle, CadColor, CadDimension, CadEllipse, CadInsert, CadLayer, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadViewport, EntityProperties, ParseProgress, ParseWarn, Point2D } from './model';
 import type { CadEntity, SxfRaster } from './model';
 import { DwgBitReader } from './dwg-bits';
+import { DwgKernel } from './dwg-kernel';   // 【追加 0.9851】オブジェクトの読みは計算の部品 (rust/kernels の dwg_obj.rs)
 import { mpolygonParts, readDwgHatch, readDwgMPolygon } from './dwg-hatch';
 import type { MPolygonTail } from './dwg-hatch';
 import { DwgHelpers } from './dwg-helpers';
@@ -30,12 +31,7 @@ import { acisWireframe, parseAcis, parseSab } from './acis';   // 【追加 0.10
 // 【追加 0.319】型。ハンドルの参照 (readHandle の結果)
 export interface DwgHandleRef { code: number; offset: bigint; }
 /** オブジェクトを読むリーダーと、型・大きさ (getObjectReaderAndType の結果) */
-/** 【追加 0.1561】createObjCtx (R2007・R2010) が返すもの。R2010 は handleReader・selfH を持ち、start・ds を持たない */
-export interface DwgObjCtx {
-  reader: DwgBitReader; stringReader: DwgBitReader | null; handleReader?: DwgBitReader; type: number;
-  start?: number; ds?: number; selfH?: bigint;
-  eed?: { code: number; value: string }[] | null;   // 【追加 0.8205】R2010 からの読み手が控えた拡張データ (MTEXT だけ)
-}
+// 【削除 0.9851】DwgObjCtx (R2007・R2010 の createObjCtx が返したもの)。オブジェクトを開く読みは計算の部品 (dwg_obj.rs) に移した
 export interface DwgObjInfo {
   reader: DwgBitReader; type: number; dsAlreadyConsumed: boolean; selfHandleAndEedConsumed: boolean;
   stringReader: DwgBitReader | null; handleReader: DwgBitReader | null; start: number; ds: number; selfH?: bigint;
@@ -137,10 +133,14 @@ export class BaseDwgParser {
   // 【追加 0.1561】版ごとの読み手が持つもの。0.1560 までは宣言が無く、(this as any) で呼んでいた
   /** ファイルの頭と区画を読み、objectMap などを埋める (Dwg2000Parser・Dwg2004Parser・Dwg2007Parser・Dwg2010Parser) */
   readFileHeader(): void { throw new Error((this.parserName || 'BaseDwgParser') + ' は readFileHeader を持っていません'); }
-  /** 位置 offset のオブジェクトを読むリーダー (種類・大きさはまだ読んでいない)。R13〜R2000・R2004 */
-  createObjReader?(offset: number): DwgBitReader;
-  /** 位置 offset のオブジェクトの種類・大きさ (R2010 は自己ハンドル・EED まで) を読んだ所。R2007・R2010 */
-  createObjCtx?(offset: number): DwgObjCtx;
+  // 【削除 0.9851】createObjReader (R13〜R2000・R2004)・createObjCtx (R2007・R2010)。版ごとの開き方は計算の部品 (dwg_obj.rs の obj_open) が読む
+  /** 【追加 0.9851】オブジェクトの読みの部品 (パーサー 1 つに 1 つ、オブジェクトの区画を置いたもの) */
+  _dwgK: DwgKernel | null = null;
+  _kern(): DwgKernel {
+    const d = this.objectsData;
+    if (!this._dwgK || this._dwgK.data !== d) this._dwgK = new DwgKernel(d);
+    return this._dwgK;
+  }
   // -------------------------------------------------------------------------------------------------
   // 【追加 0.1561】図面を読む流れ。0.1560 までは R13〜R2000・R2004・R2007・R2010 の 4 つの読み手が同じ parse() をそれぞれ持ち、
   // 描く順 (0.1184)・ブロックの切り抜き (0.1185)・WIPEOUT の枠 (0.1341) を足すたびに 4 か所を直していた。
@@ -169,49 +169,39 @@ export class BaseDwgParser {
   // this.createObjCtx(offset)は内部で既にtype+dsの両方を読み進めてしまう
   // (エンティティ解析フローの都合上)。この違いをdsAlreadyConsumedで
   // 呼び出し側に伝え、二重読み取りによるビット位置ずれを防ぐ。
+  // 【変更 0.9851】版ごとの開き方 (大きさ・型・R2007 の大きさと文字列の流れ・R2010 のハンドルの流れ・自己ハンドル・拡張データ) は
+  // 計算の部品 (rust/kernels の dwg_obj.rs、obj_open) が読む。0.9811 までは Dwg2000Parser・Dwg2004Parser の createObjReader、
+  // Dwg2007Parser・Dwg2010Parser の createObjCtx が読んでいた (凍結した写しは tests/unit/ref/dwg-ts/)。ここは結果の位置で読み手を作るだけ。
+  // 開き方: R13〜R2004 は型 (BS) だけを読んだ所、R2007 は型と大きさ (RL) まで、R2010 からは型 (OT)・自己ハンドル・拡張データまで
   getObjectReaderAndType(offset: number): DwgObjInfo {
-    if (this.createObjReader) {
-      const r = this.createObjReader(offset);   // 【変更 0.294】派生クラス (Dwg2000Parser・Dwg2004Parser) が持つ   // 【変更 0.1561】型を宣言した (0.1560 までは any で呼んでいた)
-      // 【v0.91】ハンドルセクションへジャンプできるよう、type を読む前の
-      // ビット位置(objectDataStart 相当)を控えておく。
-      const start0 = r.position();
-      return {
-        reader: r,
-        type: this._canonType(r.readBS()),
-        dsAlreadyConsumed: false,
-        selfHandleAndEedConsumed: false,
-        stringReader: null,
-        handleReader: null,
-        start: start0,
-        ds: 0
-      };
+    const v = this.ver, mode = v <= 18 ? 0 : v === 21 ? 1 : 2;
+    if (!Number.isInteger(offset) || offset < 0) throw new FormatError(BaseDwgParser.BAD_OFFSET[mode] + offset + ")");
+    const K = this._kern();
+    K.setMtextTypes(this.classMap);
+    const R = K.open(offset, mode), d = K.data;
+    const reader = new DwgBitReader(d, R[2], R[3]);
+    reader.positionSet(R[4]);
+    const type = this._canonType(R[1]);
+    if (mode === 0) {
+      if (this.textDecoder) reader.setDecoder(this.textDecoder);
+      reader.preR2000 = v <= 14;
+      return { reader, type, dsAlreadyConsumed: false, selfHandleAndEedConsumed: false, stringReader: null, handleReader: null, start: R[5], ds: 0 };
     }
-    const ctx = this.createObjCtx!(offset);   // 【変更 0.294】派生クラス (Dwg2007/2010Parser) が持つ (createObjReader が無ければ必ずある)
-    // 【重大バグ修正】Dwg2010ParserのcreateObjCtxは、type+dsだけでなく
-    // selfHandle(自己ハンドル)とEED(拡張エンティティデータ)のスキップまで
-    // 内部で既に消費している(2007版はtype+dsのみ)。この違いを区別しないと、
-    // 呼び出し側がselfHandle/EEDを二重に読んでビット位置がずれ、EOF例外に
-    // なる(実データ: visualization_-_conference_room.dwg等のR2010ファイルで
-    // 全てのブロック名が解決できなかった原因)。
-    // 【変更 0.1512】0.1511 まではクラスの名前 (constructor.name === 'Dwg2010Parser') で見分けていた。名前は縮めると変わるので、
-    // R2010 の createObjCtx だけが返す自己ハンドル (selfH) の有無で見分ける
-    const isR2010 = 'selfH' in ctx;
-    return {
-      reader: ctx.reader,
-      type: this._canonType(ctx.type),
-      dsAlreadyConsumed: true,
-      selfHandleAndEedConsumed: isR2010,
-      stringReader: ctx.stringReader,
-      // 【v0.91】R2010 はハンドルセクションが本体とは別のリーダー
-      // (handleReader)になっている。R2007 は本体リーダーを start+ds へ
-      // 移動して読む。両者の違いをここで吸収する。
-      handleReader: ctx.handleReader || null,
-      start: ctx.start as number,   // R2010 の createObjCtx は返さない (undefined のまま。0.1560 までと同じ)
-      ds: ctx.ds as number,
-      selfH: ctx.selfH,
-      eed: ctx.eed
-    };
+    const stringReader = R[7] ? new DwgBitReader(d, R[8], R[9]) : null;
+    if (mode === 1) return { reader, type, dsAlreadyConsumed: true, selfHandleAndEedConsumed: false, stringReader, handleReader: null, start: R[5], ds: R[6] };
+    const handleReader = new DwgBitReader(d, R[11], R[12]);
+    const selfH = DwgHelpers.resolveHandle(DwgKernel.ref(R, 13)!, 0n);
+    const n = R[18];
+    let eed: { code: number; value: string }[] | null = null;
+    if (n >= 0) {
+      eed = [];
+      if (n > 0) for (const b of DwgKernel.eedChunks(K.takeBytes(), 0, n)) DwgHelpers.decodeEed(b, v, eed);
+    }
+    // R2010 からは start・ds を持たない (undefined のまま。0.1560 までと同じ)
+    return { reader, type, dsAlreadyConsumed: true, selfHandleAndEedConsumed: true, stringReader, handleReader, start: undefined as unknown as number, ds: undefined as unknown as number, selfH, eed };
   }
+  /** 【追加 0.9851】位置の値が正しくないときの文 (0.9811 までの createObjReader・createObjCtx と同じ) */
+  static BAD_OFFSET = ["createObjReader: 無効なoffset(", "createObjCtx: 無効なoffset(", "createObjCtx: 無効なbyteOffset("];
   // -------------------------------------------------------------------------------------------------
   // 【追加 0.580】クラス番号の図形を、固定の番号と同じ読み方に寄せる。R2000 までの LWPOLYLINE・HATCH はクラス番号で書かれる
   _canonType(t: number) {
@@ -887,82 +877,59 @@ export class BaseDwgParser {
   //   大きさ RL … R2000 以降は型の直後、R13・R14 は代理図形の後。  外部辞書の有無 … R2004 から
   //   画層が ByLayer の線種か (B) … R13・R14 だけ。  前後のリンクの省略 (B) … R2000 まで
   //   色 … R2004 から ENC、その前は BS。  線種・印刷スタイルのフラグ … R2000 から。  線幅 … R2000 から
+  // 【変更 0.9851】読みは計算の部品 (rust/kernels の dwg_obj.rs、ent_head)。0.9811 までの TypeScript と同じ順・同じ止まり方。
+  // ここは読んだ値を並べるだけ (自己ハンドルの解決・拡張データの文字・代理図形のバイトの受け取り)
   _openEntity(off: number): DwgEntityHead {
     const info = this.getObjectReaderAndType(off);
-    const r = info.reader, v = this.ver;
-    if (!info.dsAlreadyConsumed && v >= 15) info.ds = r.readRL();
+    const r = info.reader, v = this.ver, K = this._dwgK!;
+    const flags = (info.dsAlreadyConsumed ? 1 : 0) | (info.selfHandleAndEedConsumed ? 2 : 0) | (info.type === 44 ? 4 : 0);   // 【変更 0.8205】MTEXT の拡張データ (段組み) は控える
+    const R = K.head(r.position(), r.endBit, v, flags, CAD_PROXY_GFX_BYTES);
+    r.positionSet(R[1]);
+    if (!Number.isNaN(R[2])) info.ds = R[2];
+    const gLen = R[9], nEed = R[8];
     let selfH: bigint;
     if (info.selfHandleAndEedConsumed) selfH = info.selfH as bigint;
-    else {
-      selfH = DwgHelpers.resolveHandle(r.readHandle(), 0n);
-      info.eed = DwgHelpers.readEed(r, v, info.type === 44);   // 【変更 0.8205】MTEXT の拡張データ (段組み) は控える
-    }
-    // 【バグ修正 0.580】R2010 以降の代理図形の大きさは BLL (0.579 は RL で読み、代理図形を持つ図形が落ちていた)
-    // 【変更 0.1086】代理図形を読み捨てずに控える (上限より大きいもの・ファイルに残りが足りないものは今までどおり飛ばす)
+    else selfH = DwgHelpers.resolveHandle(DwgKernel.ref(R, 3)!, 0n);
+    // 代理図形 (【変更 0.1086】控える。上限より大きいもの・残りが足りないものは部品が読み飛ばす) と拡張データのバイト
     let gfx: Uint8Array | null = null;
-    if (r.readBit()) {
-      const gSize = v >= 24 ? r.readBLL() : r.readRL();
-      if (gSize >= 8 && gSize <= CAD_PROXY_GFX_BYTES && r.position() + gSize * 8 <= r.endBit) {
-        gfx = new Uint8Array(gSize);
-        for (let i = 0; i < gSize; i++) gfx[i] = r.readUnsignedByte();
-      } else r.skip(gSize * 8);
+    if (gLen >= 0 || nEed > 0) {
+      const b = K.takeBytes();
+      if (gLen >= 0) gfx = b.slice(0, gLen);
+      if (nEed > 0) { const eed: { code: number; value: string }[] = []; for (const c of DwgKernel.eedChunks(b, Math.max(gLen, 0), nEed)) DwgHelpers.decodeEed(c, v, eed); info.eed = eed; }
     }
-    if (v <= 14) info.ds = r.readRL();
-    const mode = r.readBB(), reac = r.readBL();
-    const xDicMissing = v >= 18 ? r.readBit() : false;
-    if (v >= 27) r.readBit();   // has_ds_data
-    const byLayerLt = v <= 14 ? r.readBit() : false;
-    const noLinks = v <= 15 ? r.readBit() : true;
-    const col = v >= 18 ? r.readENC() : r.readBS() & 0x1FF;
-    const rgb = v >= 18 ? r.lastRgb : null, hasBook = v >= 18 ? r.lastHasBook : false;
-    const tr = v >= 18 ? r.lastTransp : null;   // 【追加 0.1182】透明度
-    // 【変更 0.970】図形の線種の尺度 (仕様書 20.4.1 の Ltype scale、DXF の 48)。0.969 までは読み捨て、DXF (0.952 から) と違って
-    // 尺度を変えた破線が既定の細かさで出た
-    const ltScale = r.readBD();
-    const ltF = v >= 15 ? r.readBB() : 0, plF = v >= 15 ? r.readBB() : 0;
-    const matF = v >= 21 ? r.readBB() : 0, shF = v >= 21 ? r.readUnsignedByte() : 0;
-    let vis = 0;
-    if (v >= 24) vis = (r.readBit() ? 1 : 0) + (r.readBit() ? 1 : 0) + (r.readBit() ? 1 : 0);
-    const invis = r.readBS();   // 非表示 (1 のビットが立てば表示しない)
-    const lw = v >= 15 ? r.readUnsignedByte() : 29;
-    return { info, r, sr: info.stringReader, type: info.type, selfH, mode, reac, xDicMissing, col, rgb, hasBook, ltF, plF, matF, shF, vis, lw, noLinks, byLayerLt, invis, ltScale, gfx, tr };
+    if (!info.selfHandleAndEedConsumed && nEed <= 0) info.eed = nEed < 0 ? null : [];
+    return {
+      info, r, sr: info.stringReader, type: info.type, selfH, mode: R[10], reac: R[11], xDicMissing: R[12] !== 0, col: R[15],
+      rgb: Number.isNaN(R[16]) ? null : R[16], hasBook: R[17] !== 0, ltF: R[20], plF: R[21], matF: R[22], shF: R[23], vis: R[24], lw: R[26],
+      noLinks: R[14] !== 0, byLayerLt: R[13] !== 0, invis: R[25], ltScale: R[19], gfx, tr: Number.isNaN(R[18]) ? null : R[18],
+    };
   }
   // -------------------------------------------------------------------------------------------------
   // 【追加 0.580】共通のハンドルを読み、画層の名前と線種の名前を返す。hr は続きを読むリーダー。
   // R13〜R2000 は同じブロックの図形が前後のリンクでつながっているので、次の図形を this._next に控える
+  // 【変更 0.9851】ハンドルの読みは計算の部品 (rust/kernels の dwg_obj.rs、ent_handles)。読めた所までの控え (所有者・前後・色見本) は
+  // 0.9811 までと同じに付けてから、止まった文で FormatError にする。ハンドルの解決・色見本の色・名前は JS (ほかのオブジェクトを読む)
   _commonHandles(o: DwgEntityHead) {
-    const hr = this.handleSectionReader(o.info), v = this.ver;
-    if (o.mode === 0) o.owner = DwgHelpers.resolveHandle(hr.readHandle(), o.selfH);   // 所有者 (【変更 0.973】属性の定義の描き方に使う)
-    for (let i = 0; i < o.reac; i++) hr.readHandle();
-    if (!o.xDicMissing) hr.readHandle();
-    let layerRef = null, ltRef = null;
-    if (v <= 14) {
-      layerRef = hr.readHandle();
-      if (!o.byLayerLt) ltRef = hr.readHandle();
-    }
-    if (v <= 15) {
-      this._next = o.selfH + 1n;   // リンクが省略されているときは、次のハンドルが次の図形
+    const hr = this.handleSectionReader(o.info), v = this.ver, K = this._kern();
+    const st = K.handles(hr.position(), hr.endBit, v, [o.mode, o.reac, o.xDicMissing ? 1 : 0, o.byLayerLt ? 1 : 0, o.noLinks ? 1 : 0, o.hasBook ? 1 : 0, o.ltF, o.matF, o.shF, o.plF, o.vis]);
+    const R = K.R(), fl = R[2];
+    hr.positionSet(R[1]);
+    // 読めなかったハンドルは code が -1 (ref は null)。ほかの部品を呼ぶ前 (色見本の色) に並びから取り出しておく
+    const owner = DwgKernel.ref(R, 3), layerRef = DwgKernel.ref(R, 8), ltRef = DwgKernel.ref(R, 13);
+    const prev = DwgKernel.ref(R, 18), next = DwgKernel.ref(R, 23), book = DwgKernel.ref(R, 28);
+    if (fl & 1) o.owner = DwgHelpers.resolveHandle(owner!, o.selfH);   // 所有者 (種類 0 のとき。【変更 0.973】属性の定義の描き方に使う)
+    if (fl & 2) {   // R13〜R2000 の前後のリンク。省略されているときは、次のハンドルが次の図形
+      this._next = o.selfH + 1n;
       this._prev = o.selfH - 1n;
-      if (!o.noLinks) {
-        this._prev = DwgHelpers.resolveHandle(hr.readHandle(), o.selfH);   // 前
-        this._next = DwgHelpers.resolveHandle(hr.readHandle(), o.selfH);
-      }
+      if (fl & 4) this._prev = DwgHelpers.resolveHandle(prev!, o.selfH);
+      if (fl & 8) this._next = DwgHelpers.resolveHandle(next!, o.selfH);
     }
-    if (o.hasBook) {   // 【追加 0.580】色見本
+    if (fl & 16) {   // 【追加 0.580】色見本
       // 【追加 0.1223】色見本の色 (DBCOLOR) の RGB で描く。0.1222 までは読み捨て、0x4000 の図形は索引の色 (多くは ByLayer) で出た
-      const bh = DwgHelpers.resolveHandle(hr.readHandle(), o.selfH);
+      const bh = DwgHelpers.resolveHandle(book!, o.selfH);
       if (o.rgb === null) { const rgb = this._dbColorRgb(bh); if (rgb !== null) o.rgb = rgb; }
     }
-    if (v >= 15) {
-      layerRef = hr.readHandle();
-      if (o.ltF === 3) ltRef = hr.readHandle();
-      if (o.matF === 3) hr.readHandle();
-      // 【変更 0.970】影の参照は材質の次・印刷スタイルの前 (仕様書 20.4.2 は影の参照を書いていない。実物の読み取りで知られた並び)。
-      // 0.969 までは印刷スタイルの後ろに読んでいて、両方を持つ図形では後ろのハンドル (ブロック・寸法のスタイルなど) を取り違えた
-      if (v >= 21 && o.shF === 3) hr.readHandle();
-      if (o.plF === 3) hr.readHandle();
-      for (let i = 0; i < o.vis; i++) hr.readHandle();
-    }
+    if (st) throw DwgKernel.error(st);
     const layerName = this.resolveLayerName(DwgHelpers.resolveHandle(layerRef!, o.selfH));
     // 【変更 0.580】線種のフラグ: 0 = ByLayer、1 = ByBlock、2 = Continuous、3 = 線種を参照。
     // 0.579 は 1・2 も ByLayer と同じに扱っていて、実線を指定した図形が破線の画層で破線になった

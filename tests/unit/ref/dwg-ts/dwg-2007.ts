@@ -1,0 +1,300 @@
+// 【凍結】55e928e の src/cad-engine/dwg-2007.ts の写し (tools/dwg-freeze.mjs が作った。import の置き場以外そのまま)。本体からは使わず、直さない。
+// 【追加 0.379】06-dwg.ts から分けた (中身は 0.378 のまま)。
+import { FormatError } from '../../../../src/common/errors';   // 【追加 0.567】
+import { takeResult, withKernels } from '../../../../src/common/kernels';   // 【追加 0.6341】
+import { DWG_SECTION_BYTES } from '../../../../src/common/limits';   // 【追加 0.760】
+import { ParseWarn } from '../../../../src/cad-engine/model';
+import { BaseDwgParser } from './dwg-base';
+import { DwgBitReader } from './dwg-bits';
+import { DwgHelpers } from './dwg-helpers';
+// =================================================================================================
+// ====== DWG R2007 の読み取り ======
+/**
+ * DWG R2007 (AC1021) の形式を読む。
+ * <p>
+ * R2007 だけの入れ物の形を、LibreDWG の decode_r2007.c をもとに実装した:
+ * (箇条書き)
+ * ・0x80 のファイルの頭は Reed-Solomon の並べ替えで戻す (XOR の値ではない)
+ * ・R2007 だけの LZ77 の展開 (バイトの並べ替えつき)
+ * ・ページは 0x480 から始まる
+ * ・システムのページは RS(255,239)、データのページは RS(255,251)
+ * ・節の名前は UTF-16LE
+ * (ここまで)
+ * <p>
+ * 図形・オブジェクトの書き方 (仕様書の 20 章):
+ * (箇条書き)
+ * ・種類は BS (bitshort) で持つ (OT ではない)
+ * ・データの中に RL (ハンドルの前までのビット数) がある
+ * ・文字列は TU (UTF-16LE)。T (コードページの文字) ではない
+ * ・文字列はデータの終わりの側の別の流れ (文字列の流れ) に入れる (下の readObject で読む)
+ * ・図形の共通部分に materialFlags (BB) と shadowFlags (RC) がある
+ * (ここまで)
+ */
+export class Dwg2007Parser extends BaseDwgParser { // mathacad/reader/dwg/Dwg2007Parser.java
+  // 【追加 0.294】TypeScript のための値の宣言 (JS から推し量った型)
+  declare fileBuffer: DataView<any>;
+  declare data: Uint8Array<any>;
+  declare pagesMap: Map<any, any>;
+  declare sectionInfos: any[];
+  declare objectMap: Map<any, any>;
+  declare blockCtrl: bigint;
+  declare layerCtrl: bigint;
+  declare objectsData: Uint8Array<ArrayBuffer>;   // 読み始めるまでは null (読み始めてからしか使わない)
+  // -------------------------------------------------------------------------------------------------
+  constructor(buffer: ArrayBuffer) {
+    super();
+    this.parserName = 'Dwg2007Parser';   // 【追加 0.1512】読み飛ばしの記録に出す名前
+    this.fileBuffer = new DataView(buffer);
+    this.data = new Uint8Array(buffer);
+    this.pagesMap = new Map();
+    this.sectionInfos = [];
+    this.objectMap = new Map();
+    this.blockCtrl = 0n;   // 【変更 0.131】ハンドルは BigInt
+    this.layerCtrl = 0n; // 【v0.91】
+
+    // 【追加 0.134】用紙空間ブロックの「ハンドル → blocks{} のキー」。
+    // parseBlocks() が埋め、parseLayoutInfos() が引く。
+    this.psBlockKeyByHandle = new Map();
+    this.objectsData = null!;
+    this.ver = 21;
+  }
+  // -------------------------------------------------------------------------------------------------
+  // 【変更 0.1561】parse() は BaseDwgParser に 1 つにした (R13〜R2000・R2004・R2007・R2010 で同じだった)
+  // -------------------------------------------------------------------------------------------------
+  // ==== R2007 の入れ物の形 ====
+  // ---- RS の並べ替えを戻す ----
+  /**
+   * Reed-Solomon の並べ替えを戻す (誤りの訂正はしない。バイトを並べ替えるだけ)。
+   * dst[i × size + j] = src[i + j × blocks]
+   */
+  static decodeRs(src: Uint8Array, blocks: number, size: number) {
+    // 【追加 0.760】節の大きさの記録を信じて 2 GB 近くを確保・並べ替えしない
+    if (!(blocks >= 0 && size > 0 && blocks * size <= DWG_SECTION_BYTES)) throw new FormatError('DWG の節の大きさの記録が正しくありません');
+    // 【変更 0.6341】並べ替えは rust/kernels (WebAssembly) の dwg_rs で行う (0.6340 までの TypeScript をそのまま写した)
+    return withKernels((k, put) => { const d = put(src); k.dwg_rs(d.ptr, d.len, blocks, size); return takeResult(k); });
+  }
+  // -------------------------------------------------------------------------------------------------
+  // ---- R2007 の展開 (LibreDWG の decode_r2007.c から移した) ----
+  /**
+   * R2007 だけの LZ77 の展開 (バイトの並べ替えつき)。
+   * LibreDWG の decode_r2007.c の decompress_r2007() をそのまま移した。
+   * <p>
+   * 読む位置 (si) と書く位置 (di) は数の変数で持ち、C のポインターの進め方をまねる。
+   */
+  static decompressR2007(src: Uint8Array, dstSize: number) {
+    if (!(dstSize >= 0) || dstSize > DWG_SECTION_BYTES || dstSize > src.length * 1024 + 65536) throw new FormatError('DWG の展開後の大きさの記録が正しくありません');   // 【追加 0.760】
+    // 【変更 0.6341】展開は rust/kernels (WebAssembly) の dwg_r2007 で行う (0.6340 までの TypeScript をそのまま写した。範囲の外を読んだときの
+    //   振る舞い (ビット演算では 0、写す元の位置は NaN で 0 を書く) も同じ)。TS より約 2 倍速い (reports/WASM化の再検討3_6341.md)
+    return withKernels((k, put) => { const d = put(src); k.dwg_r2007(d.ptr, d.len, dstSize); return takeResult(k); });
+  }
+  // -------------------------------------------------------------------------------------------------
+  // ---- R2007 のファイルの頭 ----
+  override readFileHeader() {
+    // 【追加 0.970】0x18 の SecurityType の 1 は「データを暗号化した」(パスワードの保護。仕様書 5.2 は R2004 の 4.1 と同じ)
+    if (this.data.length >= 0x1C && (this.fileBuffer.getUint32(0x18, true) & 1)) throw DwgHelpers.encryptedError();
+    // 0x80 から 0x3D8 バイトを読む
+    // RS の並べ替えを戻す (blocks = 3、size = 239 で 717 バイト)
+    const rsDec = Dwg2007Parser.decodeRs(this.data.subarray(0x80, 0x80 + 0x3D8), 3, 239);
+    // 戻したデータの初めの 32 バイト:
+    // seqCrc (8)・seqKey (8)・comprCrc (8)・comprLen (4)・len2 (4)
+    const hdr = new DataView(rsDec.buffer, rsDec.byteOffset, rsDec.byteLength);
+    const compL = hdr.getInt32(24, true);
+    const fhData = compL > 0 ? Dwg2007Parser.decompressR2007(rsDec.subarray(32, 32 + compL), 272) : rsDec.subarray(32, 304);
+    const fh = new DataView(fhData.buffer, fhData.byteOffset, fhData.byteLength);
+    const pMapOff = fh.getBigInt64(56, true),
+      pMapC = fh.getBigInt64(80, true),
+      pMapU = fh.getBigInt64(88, true);
+    const pMapCorr = fh.getBigInt64(24, true);
+    const secMapId = fh.getBigInt64(192, true),
+      secMapC = fh.getBigInt64(176, true),
+      secMapU = fh.getBigInt64(200, true),
+      secMapCorr = fh.getBigInt64(216, true);
+    const pMapData = this.readSystemPage(pMapC, pMapU, pMapCorr, 0x480 + Number(pMapOff));
+    const pb = new DataView(pMapData.buffer, pMapData.byteOffset, pMapData.byteLength);
+    let cOff = 0x480;
+    for (let i = 0; i < pb.byteLength; i += 16) {
+      const s = pb.getBigInt64(i, true),
+        id = pb.getBigInt64(i + 8, true);
+      // 【修正 0.1149】大きさが 0 以下のページ・ファイルの終わりより後ろのページで表を打ち切る。0.1148 までは番号が正なら負の大きさも足し、
+      // 位置が負になったページを「ファイルの終わりから数えた位置」として黙って読んだ (LibreDWG 0.15 の GHSA-pcp5 = R2007 のページの位置を
+      // 確かめず、引き算があふれて範囲の外を読んだのと同じ型)
+      if (s <= 0n || cOff >= this.data.length) break;
+      if (id > 0) this.pagesMap.set(Number(id), {
+        s,
+        off: cOff
+      });
+      cOff += Number(s);
+    }
+    const secMapPage = this.pagesMap.get(Number(secMapId));
+    if (!secMapPage) throw new FormatError("DWG の区画の表のページが見つかりません");   // 【追加 0.944】Q42-03
+    const secMapData = this.readSystemPage(secMapC, secMapU, secMapCorr, secMapPage.off);
+    const sb = new DataView(secMapData.buffer, secMapData.byteOffset, secMapData.byteLength);
+    let p = 0;
+    let headerData = null; // 【重大バグ修正】ループ外のif(headerData)で参照するため、ここで宣言する
+    let classData = null;
+    while (p + 64 <= sb.byteLength) {
+      const nLen = sb.getBigInt64(p + 32, true),
+        pCnt = sb.getBigInt64(p + 56, true);
+      // 【追加 0.970】区画の大きさ (0x00) と暗号化 (0x10。1 = パスワードで暗号化)。仕様書 5 の区画の表
+      const secSize = Number(sb.getBigInt64(p, true)), encrypted = sb.getBigInt64(p + 16, true);
+      const encoded = Number(sb.getBigInt64(p + 48, true));   // 【追加 0.1215】4 = Reed-Solomon の符号、1 = そのまま (LibreDWG の decode_r2007.c の注)
+      p += 64;
+      if (nLen < 0 || nLen > 1024) break; // 明らかに不正な値のみ本当に打ち切る
+      if ((nLen as any) === 0) continue;   // 【注 0.294】nLen は BigInt なので、この比べ方は成り立たない (0.293 までと同じ動きのまま)。 // 【重大バグ修正】name長0・ページ数0の空(未使用)エントリは
+      // リストの終端ではなくスキップ対象。実データ(building.dwg)で、この空エントリの
+      // 直後にAcDb:Header等の本来のセクションが続くケースを確認した。
+      const nameBytes = new Uint8Array(secMapData.buffer, secMapData.byteOffset + p, Number(nLen));
+      const sName = new TextDecoder('utf-16le').decode(nameBytes).replaceAll('\0', '');
+      p += Number(nLen);
+      const pages = [];
+      for (let k = 0; k < Number(pCnt); k++) {
+        pages.push({
+          start: Number(sb.getBigInt64(p, true)),   // 【追加 0.970】区画の中の位置 (0 だけのページは書かれないので、間を 0 で埋める)
+          pId: Number(sb.getBigInt64(p + 16, true)),
+          uSize: Number(sb.getBigInt64(p + 24, true)),
+          cSize: Number(sb.getBigInt64(p + 32, true))
+        });
+        p += 56;
+      }
+      const want = sName === "AcDb:AcDbObjects" || sName === "AcDb:Handles" || sName === "AcDb:Header" || sName === "AcDb:Classes";
+      if (want && encrypted === 1n) throw DwgHelpers.encryptedError();   // 【追加 0.970】
+      if (sName === "AcDb:AcDbObjects") this.objectsData = this.readDataSection(pages, secSize);
+      else if (sName === "AcDb:Handles") DwgHelpers.parseHandlesSection(this.readDataSection(pages, secSize), this.objectMap);
+      else if (sName === "AcDb:Header") headerData = this.readDataSection(pages, secSize);
+      else if (sName === "AcDb:Classes") classData = this.readDataSection(pages, secSize);
+      else if ((sName === "AcDb:SummaryInfo" || sName === "AcDb:AppInfo") && encrypted !== 1n) {
+        // 【追加 0.1215】図面のプロパティと保存したアプリ。読めなくても図面は開く
+        try { (this.infoSections ||= {})[sName === "AcDb:AppInfo" ? "app" : "summary"] = this.readDataSection(pages, secSize, encoded === 1); } catch (e) { ParseWarn.skip("Dwg2007Parser.infoSections", e); }
+      }
+    }
+    // 【重大バグ修正】以前はblockCtrlを探すオブジェクトスキャンがif(headerData)の
+    // 中に誤って入れ子になっており、AcDb:Headerセクションが読み取れない場合に
+    // スキャン自体が実行されなかった(実データ: building.dwgでentities=0になる
+    // 原因だった)。ヘッダー本体の解析(未使用のセンチネル検索)とは無関係な
+    // ので、スキャンは常に実行する。
+    if (headerData) {
+      const hd = headerData;
+      const sentinel = new Uint8Array([0xCF, 0x7B, 0x1F, 0x23, 0xFD, 0xDE, 0x38, 0xA9, 0x5F, 0x7C, 0x68, 0xB8, 0x4E, 0x6D, 0x33, 0x5F]);
+      let sPos = DwgHelpers.findSentinel(hd, sentinel);
+      if (sPos < 0) sPos = 0;
+      else sPos += 16;
+    }
+    this.maintRelease = this.data[0x0B];
+    this.headerVars = DwgHelpers.readHeaderVars(headerData, this.ver, this.maintRelease || 0, null);   // 【追加 0.970】
+    this.readClasses(classData);
+    // 【v0.91】LAYER_CONTROL(型 50)を探していなかったため、
+    // R2007/R2010 では parseLayers() が起動すらできなかった。
+    this.scanObjectTypes();
+  }
+  // -------------------------------------------------------------------------------------------------
+  readSystemPage(sComp: number | bigint, sUncomp: number | bigint, repeat: number | bigint, fileOff: number) {
+    const peSize = ((Number(sComp) + 7) & ~7) * Number(repeat);
+    const bc = Math.floor((peSize + 238) / 239);
+    const rsSize = (bc * 255 + 7) & ~7;
+    if (!(fileOff >= 0x480 && fileOff < this.data.length)) throw new FormatError('DWG のページの表の位置がファイルの範囲の外です');   // 【追加 0.1149】
+    const rsData = this.data.subarray(fileOff, fileOff + rsSize);
+    const peData = Dwg2007Parser.decodeRs(rsData, bc, 239);
+    return Number(sComp) < Number(sUncomp) ? Dwg2007Parser.decompressR2007(peData.subarray(0, Number(sComp)), Number(sUncomp)) : peData.subarray(0, Number(sUncomp));
+  }
+  // -------------------------------------------------------------------------------------------------
+  // 【変更 0.970】ページを区画の中の位置 (start) に置く。0.969 までは並んだ順につなぎ、0 だけのページ (ファイルに書かれない) の後ろがずれた
+  // 【変更 0.1215】raw = 符号なしで書いた区画 (区画の表の encoded が 1。AcDb:AppInfo など)。0.1214 までは使わなかった
+  readDataSection(pages: { pId: number; cSize: number; uSize: number; start?: number }[], secSize = 0, raw = false) {
+    const bufs: { data: Uint8Array; start: number }[] = [];
+    let tot = 0;
+    // 【修正 0.948】同じページを何度も並べた区画は 1 度だけ読み、つないだ大きさを DWG_SECTION_BYTES で抑える (0802 のレビューの C8 の (b) の残り)。
+    // 記録の圧縮後の大きさがファイルに残る分より大きいページも断る (0.946 までは記録どおりに Reed-Solomon の表を確保した)
+    const used = new Set<number>();
+    for (const p of pages) {
+      const phys = this.pagesMap.get(p.pId);
+      if (!phys) continue;
+      if (used.has(p.pId)) continue;   // 二度目は読まない
+      used.add(p.pId);
+      if (!(p.uSize >= 0 && p.cSize >= 0) || tot + p.uSize > DWG_SECTION_BYTES) throw new FormatError('DWG の区画が大きすぎます');
+      const peSize = (p.cSize + 7) & ~7;
+      const bc = Math.floor((peSize + 250) / 251);
+      const rsSize = (bc * 255 + 7) & ~7;
+      if (!(phys.off >= 0x480) || phys.off + peSize > this.data.length) throw new FormatError('DWG のページがファイルの範囲の外です');   // 【変更 0.1149】負の位置も
+      const peData = raw ? this.data.subarray(phys.off, phys.off + peSize) : Dwg2007Parser.decodeRs(this.data.subarray(phys.off, phys.off + rsSize), bc, 251);
+      const d = p.cSize < p.uSize ? Dwg2007Parser.decompressR2007(peData.subarray(0, p.cSize), p.uSize) : peData.subarray(0, p.uSize);
+      bufs.push({ data: d, start: p.start === undefined ? NaN : p.start });
+      tot += d.length;
+    }
+    return DwgHelpers.assemblePages(bufs, secSize);
+  }
+  // -------------------------------------------------------------------------------------------------
+  // 【機能追加】resolveLayerName等のオブジェクト検査用に、type/dsを一切
+  // 読み進めない「素の」リーダーを返す。createObjCtxはtype+dsまで読み進めて
+  // しまうため(エンティティ解析フローでは都合が良いが)、オブジェクト種別を
+  // 自分で読みたい呼び出し元には不向き。サイズデコード処理のみを共有する。
+  createRawObjectReader(offset: number) {
+    if (!Number.isInteger(offset) || offset < 0) {
+      throw new FormatError("createRawObjectReader: 無効なoffset(" + offset + ")");
+    }
+    // 【修正 0.1145】大きさ (MS) は 3 語まで (DwgHelpers.objectSize)。0.1144 までは 0x8000 の立った語が続く限り読み進み、全部のハンドルで
+    // 区画の終わりまで数え直した (LibreDWG 0.15 の GHSA-w5cw・qr3r と同じ「2 乗に重くなる」型)
+    const [size, pos] = DwgHelpers.objectSize(this.objectsData, offset);
+    return new DwgBitReader(this.objectsData, pos * 8, (pos + size) * 8);
+  }
+  // -------------------------------------------------------------------------------------------------
+  override createObjCtx(offset: number) {
+    // 【重大バグ修正】offsetがundefined/NaNの場合、DataView.getUint16等が
+    // 暗黙的に0へ変換してしまい、pos(=offset+2など)がNaNになっても
+    // 同じ理由で常にオフセット0を読み続けるため、サイズ用の
+    // do...whileループが終了条件(高位ビット)を満たす限り無限ループに陥る。
+    // (実データで確認: 無効ハンドル0を誤って解決しようとして発生)
+    if (!Number.isInteger(offset) || offset < 0) {
+      throw new FormatError("createObjCtx: 無効なoffset(" + offset + ")");
+    }
+    // 【修正 0.1145】大きさ (MS) は 3 語まで (DwgHelpers.objectSize)。0.1144 までは 0x8000 の立った語が続く限り読み進み、全部のハンドルで
+    // 区画の終わりまで数え直した (LibreDWG 0.15 の GHSA-w5cw・qr3r と同じ「2 乗に重くなる」型)
+    const [size, pos] = DwgHelpers.objectSize(this.objectsData, offset);
+    const dataStartBit = pos * 8,
+      dataEndBit = (pos + size) * 8;
+    const r = new DwgBitReader(this.objectsData, dataStartBit, dataEndBit);
+    const type = r.readBS();
+    const ds = r.readRL();
+    // 【重大バグ修正】以前は境界チェックを一切行わずhasStringsBitPosの
+    // ビットを読んでいたため、ds(dataSizeBits)が実際のオブジェクトサイズと
+    // 矛盾する場合に範囲外のビット位置を参照し、文字列ストリームの検出が
+    // 誤動作していた(実データ: BLOCK_HEADER等のstringReaderが常にnullに
+    // なり、ブロック名が解決できなかった)。mathacad Dwg2007Parser.java の
+    // 完全な境界チェック(hasStringsBitPos/rsBitPos/hiRsBitPos/
+    // stringStreamStartBitそれぞれ)を移植する。
+    let str = null;
+    const hasStringsBitPos = dataStartBit + ds - 1;
+    if (hasStringsBitPos > dataStartBit && hasStringsBitPos < dataEndBit) {
+      const hasStringStream = ((this.objectsData[hasStringsBitPos >> 3] >> (7 - (hasStringsBitPos & 7))) & 1) === 1;
+      if (hasStringStream) {
+        const rsBitPos = hasStringsBitPos - 16;
+        if (rsBitPos >= dataStartBit) {
+          const sizeReader = new DwgBitReader(this.objectsData, rsBitPos, hasStringsBitPos);
+          let strDataSize = sizeReader.readUnsignedRS();
+          let sizeInfoBits = 17; // 16ビットRS + フラグ1ビット
+          if (strDataSize & 0x8000) {
+            const hiRsBitPos = rsBitPos - 16;
+            if (hiRsBitPos >= dataStartBit) {
+              const hiReader = new DwgBitReader(this.objectsData, hiRsBitPos, rsBitPos);
+              const hiSize = hiReader.readUnsignedRS();
+              strDataSize = (strDataSize & 0x7FFF) | (hiSize << 15);
+              sizeInfoBits += 16;
+            }
+          }
+          const stringStreamEndBit = dataStartBit + ds - sizeInfoBits;
+          const stringStreamStartBit = stringStreamEndBit - strDataSize;
+          if (stringStreamStartBit >= dataStartBit && stringStreamStartBit < stringStreamEndBit) {
+            str = new DwgBitReader(this.objectsData, stringStreamStartBit, stringStreamEndBit);
+          }
+        }
+      }
+    }
+    return {
+      reader: r,
+      stringReader: str,
+      type,
+      ds,
+      start: pos * 8
+    };
+  }
+  // 【変更 0.1512】parseBlocks・parseModelSpaceEntities は BaseDwgParser に 1 つにした (R2004・R2007・R2010 で共通)
+}

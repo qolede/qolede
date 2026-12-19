@@ -6,7 +6,6 @@ import { CAD_EXPAND_DOC_ENTITIES } from '../common/limits';   // 【追加 0.948
 import { CadBlock, ParseWarn, Point2D } from './model';
 import type { CadEntity } from './model';
 import { BaseDwgParser } from './dwg-base';
-import { DwgBitReader } from './dwg-bits';
 import { DwgHelpers } from './dwg-helpers';
 
 // R13〜R2000 の DWG (AC1012〜AC1015) を読む。区切り (セクション) の位置の表から図面の変数・クラス・オブジェクトの位置の表を読み、図形は BaseDwgParser の共通の読み方で読む
@@ -56,15 +55,7 @@ export class Dwg2000Parser extends BaseDwgParser {
     this.scanObjectTypes();
   }
   // -------------------------------------------------------------------------------------------------
-  override createObjReader(offset: number) {
-    if (!Number.isInteger(offset) || offset < 0) throw new FormatError("createObjReader: 無効なoffset(" + offset + ")");
-    const d = this.data;
-    const [size, pos] = DwgHelpers.objectSize(d, offset);   // 【変更 0.1145】R2004 以降と同じ読み方 (3 語まで)
-    const r = new DwgBitReader(d, pos * 8, (pos + size) * 8);
-    if (this.textDecoder) r.setDecoder(this.textDecoder);
-    r.preR2000 = this.ver <= 14;
-    return r;
-  }
+  // 【削除 0.9851】createObjReader。オブジェクトを開く読みは計算の部品 (rust/kernels の dwg_obj.rs) に移した (BaseDwgParser.getObjectReaderAndType)
   // -------------------------------------------------------------------------------------------------
   // BLOCK_HEADER を読む。中身は最初・最後の図形のハンドルと、図形ごとの「次」でたどる
   readBlockHeader(h: bigint) {

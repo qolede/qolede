@@ -1,8 +1,6 @@
 // 【追加 0.379】06-dwg.ts から分けた (中身は 0.378 のまま)。
-import { FormatError } from '../common/errors';   // 【追加 0.567】
 import { ParseWarn } from './model';
 import { DwgR2004Container } from './dwg-container';   // 【変更 0.1512】入れ物の読みは R2004 と共通
-import { DwgBitReader } from './dwg-bits';
 import { DwgHelpers } from './dwg-helpers';
 import { readAcDsSolids } from './dwg-acds';   // 【追加 0.1090】
 // =================================================================================================
@@ -73,72 +71,7 @@ export class Dwg2010Parser extends DwgR2004Container { // mathacad/reader/dwg/Dw
     this.scanObjectTypes();
   }
   // -------------------------------------------------------------------------------------------------
-  override createObjCtx(byteOffset: number) {
-    // 【重大バグ修正】2007版と同じ理由で、無効なbyteOffset(undefined/NaN)は
-    // 無限ループを引き起こすため、事前に検出して例外を投げる
-    if (!Number.isInteger(byteOffset) || byteOffset < 0) {
-      throw new FormatError("createObjCtx: 無効なbyteOffset(" + byteOffset + ")");
-    }
-    // 【修正 0.1145】大きさ (MS) は 3 語まで (DwgHelpers.objectSize)。0.1144 までは 0x8000 の立った語が続く限り読み進み、全部のハンドルで
-    // 区画の終わりまで数え直した (LibreDWG 0.15 の GHSA-w5cw・qr3r と同じ「2 乗に重くなる」型)
-    let [size, pos] = DwgHelpers.objectSize(this.objectsData, byteOffset);
-    let handleStreamBits = 0,
-      hShift = 0,
-      b;
-    do {
-      // 【修正 0.1145】ハンドルの流れのビット数 (MC) は 5 バイト (35 ビット) まで。0.1144 までは 0x80 が続く限り読み進んだ (大きさの MS と同じ)
-      if (hShift >= 35) throw new FormatError('DWG のオブジェクトのハンドルの流れの大きさの記録が正しくありません');
-      b = this.objectsData[pos++];
-      handleStreamBits |= (b & 0x7F) << hShift;
-      hShift += 7;
-    } while (b & 0x80);
-    const dataStartBit = pos * 8,
-      bitsize = size * 8 - handleStreamBits;
-    const handleStartBit = dataStartBit + bitsize;
-    // 【重大バグ修正】以前は境界チェックを一切行わずhsBitのビットを読んで
-    // いたため、bitsizeが実際のオブジェクトサイズと矛盾する場合に範囲外の
-    // ビット位置を参照し、文字列ストリームの範囲が不正になっていた(実データ:
-    // architectural_example-imperial.dwgでブロック名が"*U"のように途中で
-    // 切れる原因になっていた)。mathacad Dwg2010Parser.java の完全な
-    // 境界チェックを移植する。
-    let strStart = handleStartBit,
-      strEnd = handleStartBit;
-    const hsBit = handleStartBit - 1;
-    const hasStringStream = hsBit >= dataStartBit &&
-      ((this.objectsData[hsBit >> 3] >> (7 - (hsBit & 7))) & 1) === 1;
-    if (hasStringStream) {
-      const rsBitPos = hsBit - 16;
-      if (rsBitPos >= dataStartBit) {
-        const sizeR = new DwgBitReader(this.objectsData, rsBitPos, hsBit);
-        let strDataSize = sizeR.readUnsignedRS();
-        let infoBits = 17;
-        if (strDataSize & 0x8000) {
-          const hiRsBitPos = rsBitPos - 16;
-          if (hiRsBitPos >= dataStartBit) {
-            const hiR = new DwgBitReader(this.objectsData, hiRsBitPos, rsBitPos);
-            strDataSize = (strDataSize & 0x7FFF) | (hiR.readUnsignedRS() << 15);
-            infoBits += 16;
-          }
-        }
-        strEnd = handleStartBit - infoBits;
-        strStart = strEnd - strDataSize;
-        if (strStart < dataStartBit) strStart = strEnd; // 不正な場合は空範囲にする
-      }
-    }
-    const dR = new DwgBitReader(this.objectsData, dataStartBit, strStart);
-    const type = dR.readOT();
-    const selfH = DwgHelpers.resolveHandle(dR.readHandle(), 0n);
-    const eed = DwgHelpers.readEed(dR, this.ver, this._canonType(type) === 44);   // 【変更 0.8205】MTEXT の拡張データ (段組み) は控える
-    const sR = strStart < strEnd ? new DwgBitReader(this.objectsData, strStart, strEnd) : null;
-    const hR = new DwgBitReader(this.objectsData, handleStartBit, (pos + size) * 8);
-    return {
-      reader: dR,
-      stringReader: sR,
-      handleReader: hR,
-      type,
-      selfH,
-      eed
-    };
-  }
+  // 【削除 0.9851】createObjCtx。オブジェクトを開く読み (ハンドルの流れ・文字列の流れ・型・自己ハンドル・拡張データ) は
+  // 計算の部品 (rust/kernels の dwg_obj.rs) に移した (BaseDwgParser.getObjectReaderAndType)
   // 【変更 0.1512】parseBlocks・parseModelSpaceEntities は BaseDwgParser に 1 つにした (R2004・R2007・R2010 で共通)
 }

@@ -90,9 +90,14 @@ describe.skipIf(!HAS_REF)('DWG: 凍結した TS と今の読み取り', async ()
       const u8 = new Uint8Array(fs.readFileSync(f));
       const k = 1 + rnd(16);
       for (let j = 0; j < k; j++) { const p = rnd(u8.length); u8[p] ^= 1 << rnd(8); }
+      // 時間は凍結した TS と比べる (壊れ方によっては凍結した TS も 1 分を超える。0.9851 で R2007 の 2 件を見た)
       const t0 = performance.now();
-      const { a, b } = await both(u8, path.basename(f));
-      if (performance.now() - t0 > 60000) bad.push(`${f} (種 ${seed}) が 60 秒を超えた`);
+      const a = await run(() => RefReader.parse(u8.slice().buffer, path.basename(f)));
+      const t1 = performance.now();
+      const b = await run(() => DwgReader.parse(u8.slice().buffer, path.basename(f)));
+      const t2 = performance.now();
+      if (t2 - t1 > 2 * (t1 - t0) + 5000) bad.push(`${f} (種 ${seed}) が凍結した TS (${Math.round(t1 - t0)} ms) より遅い (${Math.round(t2 - t1)} ms)`);
+      else if (t1 - t0 > 30000) process.stderr.write(`遅い壊れ方 (凍結した TS も): ${f} (種 ${seed}) ${Math.round(t1 - t0)} ms → ${Math.round(t2 - t1)} ms\n`);
       if (a !== b) bad.push(`${f} (種 ${seed})\n` + firstDiff(a, b));
     }
     process.stderr.write(`DWG 反転: ${flips} 回、違い ${bad.length} 回\n`);

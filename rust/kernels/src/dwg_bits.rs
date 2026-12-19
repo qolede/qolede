@@ -1,0 +1,165 @@
+// 【追加 DWG を Rust へ 段 1 (0.9851)】DWG のオブジェクトのビット読み (src/cad-engine/dwg-bits.ts の DwgBitReader と同じ振る舞い)。
+// 計画: /mnt/project-files/dwg-bits-wasm-plan/ の改訂 3 (読みは Rust だけ、TS は物を作るだけ)。
+// 位置はビットで数え、JS の数と同じに扱えるよう i64 で持つ (区画の外・負の位置へ動くこともある)。止まり方も TS と同じ:
+//   1 ビット読み … 位置が終わり以上か負なら E_END (位置は動かさない)
+//   8 ビット読み … 位置が負か、8 ビット先が終わりを越えるなら E_END (位置は動かさない)
+//   読み飛ばし (skip) … 確かめずに動かす
+// 数の型も JS と同じにする (RL は符号つき 32 ビット、BS の 0 番は符号つき 16 ビット、BLL は f64 に足し込む)。
+
+/// DWG の記録が区画の終わりを越えています
+pub(crate) const E_END: i32 = 1;
+/// MC: 継続バイトが多すぎます (段 2 から使う)
+#[allow(dead_code)]
+pub(crate) const E_MC: i32 = 2;
+/// DWG のオブジェクトの大きさの記録が正しくありません
+pub(crate) const E_SIZE: i32 = 3;
+/// DWG のオブジェクトの位置がオブジェクトの区画の外です
+pub(crate) const E_OUTSIDE: i32 = 4;
+/// DWG のオブジェクトのハンドルの流れの大きさの記録が正しくありません
+pub(crate) const E_HSTREAM: i32 = 5;
+
+pub(crate) type R<T> = Result<T, i32>;
+
+/// ハンドルの参照 (readHandle の結果)。offset は 15 バイト (120 ビット) まで
+#[derive(Clone, Copy, Default)]
+pub(crate) struct HRef { pub code: i32, pub offset: u128 }
+
+/// JS の `x >> 3` などのための ToInt32 (整数の値だけを扱う。2^31 以上は回り込む)
+#[inline]
+pub(crate) fn js_i32(x: i64) -> i32 { x as i32 }
+
+/// データの bit 番目のビット (JS の `(d[bit >> 3] >> (7 - (bit & 7))) & 1`。配列の外は undefined → 0)
+#[inline]
+pub(crate) fn bit_at(d: &[u8], bit: i64) -> u32 {
+    let i = js_i32(bit) >> 3;
+    if i < 0 { return 0; }
+    match d.get(i as usize) { Some(&b) => ((b as u32) >> (7 - (js_i32(bit) & 7) as u32)) & 1, None => 0 }
+}
+
+pub(crate) struct Bits<'a> {
+    pub d: &'a [u8],
+    pub pos: i64,
+    pub end: i64,
+    pub last_rgb: Option<i32>,
+    pub last_transp: Option<i32>,
+    pub last_has_book: bool,
+}
+
+impl<'a> Bits<'a> {
+    /// new DwgBitReader(data, startBit, endBit)。終わりはデータの長さを超えない
+    pub fn new(d: &'a [u8], start: i64, end: i64) -> Self {
+        let len8 = d.len() as i64 * 8;
+        Bits { d, pos: start, end: if end < len8 { end } else { len8 }, last_rgb: None, last_transp: None, last_has_book: false }
+    }
+    #[inline]
+    pub fn bit(&mut self) -> R<bool> {
+        let p = self.pos;
+        if p >= self.end || p < 0 { return Err(E_END); }
+        let b = (self.d[(p >> 3) as usize] >> (7 - (p & 7))) & 1;
+        self.pos = p + 1;
+        Ok(b == 1)
+    }
+    /// readBits(n) (JS の 32 ビットの左シフト)
+    #[inline]
+    pub fn bits(&mut self, n: u32) -> R<i32> {
+        let mut r: i32 = 0;
+        for _ in 0..n { r = (r.wrapping_shl(1)) | (self.bit()? as i32); }
+        Ok(r)
+    }
+    #[inline]
+    pub fn ub(&mut self) -> R<i32> {
+        let p = self.pos;
+        if p < 0 || p + 8 > self.end { return Err(E_END); }
+        let i = (p >> 3) as usize;
+        let s = (p & 7) as u32;
+        self.pos = p + 8;
+        if s == 0 { return Ok(self.d[i] as i32); }
+        // p + 8 <= end <= 長さ × 8 なので、s > 0 のとき d[i + 1] はある
+        Ok((((self.d[i] as i32) << s) | ((self.d[i + 1] as i32) >> (8 - s))) & 0xFF)
+    }
+    #[inline]
+    pub fn rs(&mut self) -> R<i32> { let v = self.ub()? | (self.ub()? << 8); Ok(if v >= 0x8000 { v - 0x10000 } else { v }) }
+    #[inline]
+    pub fn urs(&mut self) -> R<i32> { Ok(self.ub()? | (self.ub()? << 8)) }
+    #[inline]
+    pub fn rl(&mut self) -> R<i32> {
+        let a = self.ub()?; let b = self.ub()?; let c = self.ub()?; let d = self.ub()?;
+        Ok(a | (b << 8) | (c << 16) | d.wrapping_shl(24))
+    }
+    #[inline]
+    pub fn rd(&mut self) -> R<f64> {
+        let mut b = [0u8; 8];
+        for x in b.iter_mut() { *x = self.ub()? as u8; }
+        Ok(f64::from_le_bytes(b))
+    }
+    #[inline]
+    pub fn bb(&mut self) -> R<i32> { self.bits(2) }
+    #[inline]
+    pub fn bs(&mut self) -> R<i32> {
+        Ok(match self.bits(2)? { 0 => self.rs()?, 1 => self.ub()?, 2 => 0, _ => 256 })
+    }
+    #[inline]
+    pub fn bl(&mut self) -> R<i32> {
+        Ok(match self.bits(2)? { 0 => self.rl()?, 1 => self.ub()?, _ => 0 })
+    }
+    #[inline]
+    pub fn bd(&mut self) -> R<f64> {
+        Ok(match self.bits(2)? { 0 => self.rd()?, 1 => 1.0, _ => 0.0 })
+    }
+    /// BLL: 長さは 3 ビットの数、値は f64 に足し込む (JS と同じ丸め)
+    pub fn bll(&mut self) -> R<f64> {
+        let n = self.bits(3)?;
+        let (mut r, mut mul) = (0f64, 1f64);
+        for _ in 0..n { r += self.ub()? as f64 * mul; mul *= 256.0; }
+        Ok(r)
+    }
+    #[inline]
+    pub fn ot(&mut self) -> R<i32> {
+        Ok(match self.bits(2)? { 0 => self.ub()?, 1 => self.ub()? + 0x1F0, _ => self.urs()? })
+    }
+    pub fn handle(&mut self) -> R<HRef> {
+        let code = self.bits(4)?;
+        let counter = self.bits(4)?;
+        let mut off: u128 = 0;
+        for _ in 0..counter { off = off * 256 + self.ub()? as u128; }
+        Ok(HRef { code, offset: off })
+    }
+    /// readText の読み進め (文字にはしない。長さ 0 以下なら読まない)
+    pub fn skip_text(&mut self) -> R<()> {
+        let n = self.bs()?;
+        for _ in 0..n.max(0) { self.ub()?; }
+        Ok(())
+    }
+    /// readENC (R2004 から)。色の番号を返し、実 RGB・透明度・色見本の有無を控える
+    pub fn enc(&mut self) -> R<i32> {
+        let c = self.bs()?;
+        self.last_rgb = None;
+        self.last_has_book = c & 0x4000 != 0;
+        if c & 0x4000 == 0 && c & 0x8000 != 0 { self.last_rgb = Some(self.bl()? & 0xFFFFFF); }
+        if c & 0x2000 != 0 { self.last_transp = Some(self.bl()?); }
+        if c & 0x4100 == 0x4100 { self.skip_text()?; }
+        if c & 0x4200 == 0x4200 { self.skip_text()?; }
+        Ok(c & 0x1FF)
+    }
+    /// skip(n) (確かめない)。JS の数で表せないほど遠くへ動くときは、次の読みが必ず止まる所へ置く
+    #[inline]
+    pub fn skip(&mut self, n: f64) {
+        let p = self.pos as f64 + n;
+        self.pos = if p >= 4.0e18 { i64::MAX / 2 } else if p <= -4.0e18 { i64::MIN / 2 } else { p as i64 };
+    }
+}
+
+/// DwgHelpers.objectSize: オブジェクトの大きさ (MS、3 語まで) と本体の始まりのバイト位置
+pub(crate) fn object_size(u: &[u8], mut pos: i64) -> R<(i64, i64)> {
+    let (mut size, mut mul) = (0i64, 1i64);
+    for k in 0.. {
+        if k >= 3 { return Err(E_SIZE); }
+        if !(pos >= 0 && pos + 2 <= u.len() as i64) { return Err(E_OUTSIDE); }
+        let w = u[pos as usize] as i64 | ((u[pos as usize + 1] as i64) << 8);
+        pos += 2;
+        size += (w & 0x7FFF) * mul;
+        mul *= 0x8000;
+        if w & 0x8000 == 0 { return Ok((size, pos)); }
+    }
+    unreachable!()
+}
