@@ -43,6 +43,7 @@ const KINDS: [number, string][] = [
   [8, '_entInsert'],
   [1005, '_entInsert'],
   [34, '_entViewport'],   // 【追加 0.9981】
+  [44, '_entMtext'],   // 【追加 0.10601】
 ];
 
 function rng(seed: number) { let s = seed >>> 0 || 1; return () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s; }; }
@@ -104,6 +105,70 @@ describe.skipIf(!has)('DWG の図形ごとの本体を Rust に (0.9871〜)', ()
         }
       }
       expect(same).toBeGreaterThan(KINDS.length * 4 * N);
+    });
+  }
+});
+
+// 【追加 0.10601】MTEXT の後ろの欄 (行送り・背景の色・R2018 の段組みと段ごとの高さ) は乱数ではまず通らないので、並びどおりに書いた
+// バイト列を、終わりを 1 ビットずつ縮めながら (どこで止まっても) 凍結した TypeScript と比べる
+class W {
+  bits: number[] = [];
+  b(v: number | boolean) { this.bits.push(v ? 1 : 0); return this; }
+  n(v: number, c: number) { for (let i = c - 1; i >= 0; i--) this.bits.push((v >> i) & 1); return this; }
+  rc(v: number) { return this.n(v & 255, 8); }
+  bs(v: number) { this.n(0, 2); this.rc(v & 255); return this.rc((v >> 8) & 255); }
+  bl(v: number) { this.n(0, 2); for (let i = 0; i < 4; i++) this.rc((v >>> (8 * i)) & 255); return this; }
+  rd(v: number) { const u = new Uint8Array(new Float64Array([v]).buffer); for (const x of u) this.rc(x); return this; }
+  bd(v: number) { this.n(0, 2); return this.rd(v); }
+  p3(x: number, y: number, z: number) { return this.bd(x).bd(y).bd(z); }
+  text(s: string, v: number) { if (v >= 21) return this; this.bs(s.length); for (const c of s) this.rc(c.charCodeAt(0)); return this; }
+}
+function mtextBits(v: number, cmFlags: number) {
+  const w = new W();
+  w.p3(1, 2, 0).p3(0, 0, 1).p3(1, 0, 0).bd(50);
+  if (v >= 21) w.bd(12);
+  w.bd(2.5).bs(1).bs(1).bd(0).bd(0).text('ab', v);
+  w.bs(1).bd(2);   // 行送り
+  w.b(0).bl(v >= 32 ? 17 : 1).bd(1.25).bs(5).bl(0xC2112233).rc(cmFlags).text('BOOK', v).text('NAME', v).bl(0);   // 背景と色
+  if (cmFlags & 1) { /* 名前は上で書いた */ }
+  if (v >= 32) {
+    w.b(1).bs(1).b(0).bl(0).p3(1, 0, 0).p3(0, 0, 0).bd(30).bd(40).bd(0).bd(0).bs(2).bl(3).bd(10).bd(2).b(0).b(1).bd(5).bd(-1).bd(7);
+  }
+  const u = new Uint8Array(Math.ceil(w.bits.length / 8) + 64);
+  w.bits.forEach((x, i) => { if (x) u[i >> 3] |= 0x80 >> (i & 7); });
+  // 文字の流れ (R2007 から): 先頭の文字列と、色見本の名前 2 つ (UTF-16)
+  const at = Math.ceil(w.bits.length / 8) + 8;
+  const sw = new W();
+  for (const s of ['ab', 'BOOK', 'NAME']) { sw.bs(s.length); for (const c of s) { sw.rc(c.charCodeAt(0)); sw.rc(0); } }
+  sw.bits.forEach((x, i) => { if (x) u[at + (i >> 3)] |= 0x80 >> (i & 7); });
+  return { u, n: w.bits.length, sAt: at * 8, sN: sw.bits.length };
+}
+describe.skipIf(!has)('MTEXT の後ろの欄 (0.10601)', () => {
+  for (const ver of [15, 18, 21, 24, 32]) {
+    test('版 ' + ver, async () => {
+      const M = { ...(await import('./ref/dwg-ts/dwg-2000')), ...(await import('./ref/dwg-ts/dwg-2004')), ...(await import('./ref/dwg-ts/dwg-2007')), ...(await import('./ref/dwg-ts/dwg-2010')) };
+      const { DwgBitReader: RefReader } = await import('./ref/dwg-ts/dwg-bits');
+      const Ref = pick(M, ver), Now = pick({ Dwg2000Parser, Dwg2004Parser, Dwg2007Parser, Dwg2010Parser }, ver);
+      let full = 0;
+      for (const cm of [0, 3]) {
+        const { u, n, sAt, sN } = mtextBits(ver, cm);
+        const one = (P: any, Rd: any, end: number, send: number) => {
+          const p = make(P, ver, u);
+          const r = new Rd(u, 0, end), sr = new Rd(u, 0, send);
+          sr.positionSet(sAt);
+          p._pend = null;
+          let ent: unknown;
+          try { ent = p._entMtext({ r, type: 44, sr, info: {} }); } catch (e) { ent = 'E:' + (e as Error).message; }
+          return show([ent, p._pend, r.position(), sr.position()]);
+        };
+        for (let end = 0; end <= n + 8; end++) {
+          const send = end >= n ? sAt + sN : sAt + Math.min(sN, end);
+          const a = one(Ref, RefReader, end, send), b = one(Now, DwgBitReader, end, send);
+          expect(b, 'cm ' + cm + ' 終わり ' + end).toBe(a);
+          if (end >= n && a.includes('"cols"')) full++;
+        }
+      }
+      if (ver >= 32) expect(full).toBeGreaterThan(0);   // 段組みまで読めた場合を通した
     });
   }
 });
