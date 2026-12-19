@@ -231,6 +231,12 @@ export interface KernelsExports {
   // 【追加 0.9969】MIME (mime.rs)。mime_parse は OUT_F64・OUT_TEXT・RESULT、mime_str は op ごとに OUT_TEXT か RESULT
   mime_parse(data: number, len: number): number;
   mime_str(op: number, data: number, len: number, s: number, sn: number, a: number, b: number, c: number): number;
+  // 【追加 0.9970】音声の情報 (audio_tags.rs)。audio_feed で読んだ切れ端を積み、audio_run が 0 読めた・1 次を読む・2 分からない
+  audio_feed(data: number, len: number): void;
+  audio_reset(): void;
+  audio_run(size: number, name: number, nameLen: number): number;
+  wav_codec_name(tag: number): number;
+  mpa_header(data: number, len: number, from: number): number;
   // 【追加 0.9381】AVI の見出しとチャンクの位置の並び (avi.rs)
   avi_hdrl(data: number, len: number): number;
   avi_idx1(data: number, len: number, n: number, base: number, count: number, max: number): number;
