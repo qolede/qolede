@@ -10,7 +10,7 @@ import { root } from './assemble.mjs';
 
 // 【追加 0.1193】部品の名前を渡せる (node tools/jxl-licenses.mjs sevenz で rust/sevenz/LICENSES.txt)。既定は jxl
 const NAME = process.argv[2] || 'jxl';
-const WHAT = { jxl: 'JPEG XL の復号', sevenz: '7z 書庫の展開', xdw: 'DocuWorks の文書の読み取り', brotli: '同梱の部品を Brotli から広げる所', kernels: '計算の芯', md: 'Markdown の整形', laszip: 'LAZ の点の記録の展開' }[NAME];   // 【変更 0.2662】xdw 【変更 0.9711】brotli 【変更 0.9931】kernels 【変更 0.10001】md 【変更 0.10011】laszip
+const WHAT = { jxl: 'JPEG XL の復号', sevenz: '7z 書庫の展開', xdw: 'DocuWorks の文書の読み取り', brotli: '同梱の部品を Brotli から広げる所', kernels: '計算の芯', md: 'Markdown の整形', laszip: 'LAZ の点の記録の展開', draco: 'glTF の Draco 圧縮の復号' }[NAME];   // 【変更 0.2662】xdw 【変更 0.9711】brotli 【変更 0.9931】kernels 【変更 0.10001】md 【変更 0.10011】laszip 【変更 0.10012】draco
 if (!WHAT) { console.error('部品の名前が違います: ' + NAME); process.exit(1); }
 
 // rust/ で cargo を走らせて出力を返す (失敗したら止まる)
@@ -30,7 +30,7 @@ while (stack.length) {
   for (const d of nodes.get(id).deps) {
     if (!d.dep_kinds.some(k => k.kind == null)) continue;
     // 【追加 0.9931】kernels では、組み立てのときだけ動く proc-macro (thiserror-impl など) とその先は wasm に入らないので数えない
-    if ((NAME === 'kernels' || NAME === 'md') && byId.get(d.pkg).targets.some(t => t.kind.includes('proc-macro'))) continue;
+    if ((NAME === 'kernels' || NAME === 'md' || NAME === 'draco') && byId.get(d.pkg).targets.some(t => t.kind.includes('proc-macro'))) continue;   // 【変更 0.10012】draco (bytemuck_derive) も
     if (!seen.has(d.pkg)) { seen.add(d.pkg); stack.push(d.pkg); }
   }
 }
@@ -40,7 +40,8 @@ const groups = new Map();
 for (const p of pkgs) {
   let dir = path.dirname(p.manifest_path);
   if (p.name === 'alloc-stdlib' && pkgs.some(q => q.name === 'alloc-no-stdlib')) dir = path.dirname(pkgs.find(q => q.name === 'alloc-no-stdlib').manifest_path);
-  const f = FILES.map(n => path.join(dir, n)).find(x => fs.existsSync(x));
+  // 【追加 0.10012】crate の包みに許諾の文が入っていないもの (draco-core 2.6.0) は、リポジトリの LICENSE を rust/<部品>/licenses/<crate>-LICENSE に写して置く
+  const f = FILES.map(n => path.join(dir, n)).find(x => fs.existsSync(x)) ?? [path.join(root, 'rust', NAME, 'licenses', p.name + '-LICENSE')].find(x => fs.existsSync(x));
   if (!f) { console.error(p.name + ' の許諾の文が見つかりません'); process.exit(1); }
   const text = fs.readFileSync(f, 'utf8').replaceAll('\r\n', '\n').trim() + '\n';
   const lic = p.license || '';
@@ -250,4 +251,28 @@ if (NAME === 'laszip') {
 ${body}    ================================================================================================= -->
 `);
   console.log('src/html/23-laszip-note.html を書きました');
+}
+// 【追加 0.10012】Draco の部品も注釈 (src/html/23-draco-note.html) をここで書く
+if (NAME === 'draco') {
+  const rec = fs.readFileSync(path.join(root, 'docs', 'wasm.txt'), 'utf8').split('\n').find(l => l.startsWith('draco '));
+  if (!rec) { console.error('docs/wasm.txt に draco の行がありません (npm run wasm -- --only draco を先に)'); process.exit(1); }
+  const [, bytes, , sha] = rec.split(' ');
+  const dc = pkgs.find(p => p.name === 'draco-core');
+  const safe = (s) => s.replaceAll('-->', '-- >').replaceAll('<!--', '< !--');
+  const body = safe(out.slice(3).join('\n').trim()) + '\n';
+  fs.writeFileSync(path.join(root, 'src', 'html', '23-draco-note.html'), `    <!-- =================================================================================================
+     【追加 0.1423】glTF の Draco 圧縮 (KHR_draco_mesh_compression) を戻す部品。その glTF を開いたとき (src/mesh/draco.ts、3D メッシュの Worker の中)
+     に初めて展開する。起動時には読まない。作り方は npm run wasm -- --only draco、使用許諾の文は node tools/jxl-licenses.mjs draco (このファイルもそれが書く)。
+     【変更 0.10012】0.10011 までは draco3dgltf 1.5.9 (Google の Draco の C++ を Emscripten で WASM にしたもの、Apache-2.0)。
+
+     ・draco-core ${dc.version} (Apache-2.0。https://github.com/Filyus/draco-rust。Google の Draco 1.5.9 (The Draco Authors、Apache-2.0、
+       https://github.com/google/draco) を純 Rust に写したもの。crate の包みに許諾の文が無いので、リポジトリの LICENSE を rust/draco/licenses に写した) の
+       復号だけと、その依存を、rust/draco の接続部と一緒に Rust で WebAssembly にしたもの (draco.wasm、${Number(bytes).toLocaleString()} バイト、
+       SHA-256 ${sha}。使う crate の版は rust/Cargo.lock)。二つ以上から選べる許諾は、GPL-3.0 と両立する MIT を選んだ。
+
+     使用許諾の全文 (同じ文のものはまとめた):
+
+${body}    ================================================================================================= -->
+`);
+  console.log('src/html/23-draco-note.html を書きました');
 }

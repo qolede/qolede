@@ -1,15 +1,14 @@
 // 【追加 0.1461】22 回目のコード全体レビューの直しの試験。見本の glTF (GLB) は、ここで draco3dgltf (開発用) の書き出しで組み立てる
 // (見本のファイルはリポジトリに入れない決まりなので、試験の中で作る)
-import { describe, expect, it, beforeAll, afterAll } from 'vitest';
+import { describe, expect, it, beforeAll } from 'vitest';
 import { createRequire } from 'node:module';
 import { readMesh } from '../../src/mesh/index';
-import { setDracoFactoryForTest } from '../../src/mesh/draco';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const draco = createRequire(import.meta.url)('draco3dgltf');
 let E: any;
-beforeAll(async () => { E = await draco.createEncoderModule({}); setDracoFactoryForTest(() => draco.createDecoderModule({})); });
-afterAll(() => setDracoFactoryForTest(null));
+// 【変更 0.10012】復号は rust/draco (draco-core) の wasm を Node でもそのまま起こす (0.10011 までは npm の draco3dgltf の復号を渡していた)
+beforeAll(async () => { E = await draco.createEncoderModule({}); });
 
 /** GLB を組み立てる (JSON と 1 つの BIN) */
 function glb(json: any, bin: Uint8Array): Uint8Array {
