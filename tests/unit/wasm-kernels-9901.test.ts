@@ -42,10 +42,11 @@ function fingerprint(doc: object): string {
   return h.digest('hex');
 }
 let utf8Docs = 0;
+const seenKinds = { rasters: 0, crop: 0, data: 0 };   // 【追加 0.9951】画像の枠の出た図面の数 (偏りを見る)
 async function run(f: () => Promise<object>): Promise<string> {
   ParseWarn.reset();
   let out: string;
-  try { const doc = await f(); if ((doc as { header(): { variables: Record<string, string> } }).header().variables.$JWWTEXTENC === 'UTF-8') utf8Docs++; out = 'ok ' + fingerprint(doc); } catch (e) { out = 'err ' + (e as Error).constructor.name + ': ' + (e as Error).message; }
+  try { const doc = await f(); if ((doc as { header(): { variables: Record<string, string> } }).header().variables.$JWWTEXTENC === 'UTF-8') utf8Docs++; const rs = (doc as { _sxfRasters?: Array<{ crop?: object; data?: object }> })._sxfRasters; if (rs?.length) { seenKinds.rasters++; if (rs.some(r => r.crop)) seenKinds.crop++; if (rs.some(r => r.data)) seenKinds.data++; } out = 'ok ' + fingerprint(doc); } catch (e) { out = 'err ' + (e as Error).constructor.name + ': ' + (e as Error).message; }
   return out + ' | ' + JSON.stringify({ samples: ParseWarn.samples.map(String), count: ParseWarn.count, kinds: ParseWarn.kinds, truncated: ParseWarn.truncated });
 }
 async function same(u8: Uint8Array, tag: string, name = 'x.jww') {
@@ -66,7 +67,11 @@ const sjText = () => utf8Mode ? pick([ascii('ABC'), u8s('日本語の文字'), u
   // 【追加 0.9902】均等割付 (末尾の「・」)・jw_cad の設定の文字 (y=-1000 なら除く)
   [0x41, 0x81, 0x40, 0x42, 0x81, 0x45, 0x81, 0x45], [0x81, 0x40, 0x81, 0x45], ascii('Printer_Orientation = 0'), ascii('View_Direct2d=-1.5'), [...ascii('A = 1'), 0x81, 0x45], ascii('A1 =\t.'), ascii('_A = 1'), ascii('A = 1x'),
   // 【追加 0.9941】特殊文字 (上付き・重ね・書体の途中変更・文字色・効かせない・末尾の縮小)
-  ascii('m^u2'), ascii('^oA^wAB^nC'), ascii('^$3R^!B^/I^_U^-X^#^\\G^&^%N'), ascii('^*^u2^^^d3'), ascii('AB^5'), ascii('3.4^2*2'), ascii('^w1'), ascii('x^c'), [0x5e, 0x81, 0x9b, 0x5e, 0x24, 0x39], [0x83, 0x65, 0x5e, 0x6f, 0x81, 0x9b, 0x5e, 0x77, 0x31, 0x32], ascii('^@BM^ux'), [0xb1, 0x5e, 0x75, 0xb2]]);
+  ascii('m^u2'), ascii('^oA^wAB^nC'), ascii('^$3R^!B^/I^_U^-X^#^\\G^&^%N'), ascii('^*^u2^^^d3'), ascii('AB^5'), ascii('3.4^2*2'), ascii('^w1'), ascii('x^c'), [0x5e, 0x81, 0x9b, 0x5e, 0x24, 0x39], [0x83, 0x65, 0x5e, 0x6f, 0x81, 0x9b, 0x5e, 0x77, 0x31, 0x32], ascii('^@BM^ux'), [0xb1, 0x5e, 0x75, 0xb2],
+  // 【追加 0.9951】画像を置く文字 (同梱・トリミング・壊れた値・画像でない指示) と埋め込み文字の記号
+  ascii('^@BM%temp%a.bmp,10,20,0.25,0.1,0.5,0,255,255,255'), ascii('^@BM%TEMP%sub\\A.BMP.gz, 5 ,-3'), ascii('^@BM%temp%b.png,1e1,0x10,,x,2'), ascii('^@BMc:\\img\\p.jpg,10,0'), ascii('^@BM,1,1'), ascii('^@BMa.bmp,24'), ascii('^@XX,1,2'),
+  ascii('^@BM%temp%,3,4'), ascii('^@BMd/,3,4,0,0,1'), ascii('^@BM%temp%a.bmp,Infinity,2'), ascii('^@BM%temp%a.bmp,2,2,-0,0,1'), [0x5e, 0x40, 0x42, 0x4d, 0x83, 0x65, 0x2c, 0x31, 0x2c, 0x32, 0x81, 0x45, 0x81, 0x45],
+  ascii('S=%SS'), ascii('&F'), ascii('&fs'), ascii('&f'), ascii('%mm'), ascii('_mm'), ascii('=ma'), ascii('$m'), ascii('%s'), ascii('%S'), ascii('=J3'), ascii('&j'), ascii('m%'), ascii('x_')]);
 function cbase(v: number, style = pick([1, 2, 5, 100, 101, 105, 0]), color = pick([1, 2, 10, 100, 110, 9])) {
   const b = base({ style, color, layer: rnd(16), group: rnd(16), width: rnd(3) ? 0 : rnd(200) });
   if (v < 351) b.splice(8, 2);   // 線色幅の WORD は Ver3.51 から
@@ -144,14 +149,14 @@ function makeJww(): Uint8Array {
   for (let i = 0; i < nb; i++) {
     const at = mfc.at.get('CDataList');
     if (at === undefined || rnd(3) === 0) { b.push(...newClass('CDataList', v)); mfc.at.set('CDataList', mfc.count); mfc.count += 2; } else { b.push(...w(0x8000 | at)); mfc.count++; }
-    b.push(...cbase(v), ...dw(i), ...dw(0), ...dw(0), ...cs(rnd(2) ? ascii('BLK' + i) : []));
+    b.push(...cbase(v), ...dw(rnd(4) ? i : pick([0, 1, 5])), ...dw(0), ...dw(0), ...cs(pick([ascii('BLK' + i), [], [], ascii('BLK0'), ascii('5'), ascii('BLOCK_1'), ascii('01'), ascii('2')])));   // 【変更 0.9951】同じ名前・数の名前も
     const m = rnd(6);
     b.push(...count(m), ...objects(v, m, mfc));
   }
   if (v >= 700) {
-    const ni = pick([0, 1, 2, 20000]);
+    const ni = pick([0, 1, 2, 2, 2, 20000]);
     b.push(...dw(ni));
-    for (let i = 0; i < Math.min(ni, 2); i++) { b.push(...cs(ascii('a.bmp')), ...dw(4), 1, 2, 3, 4); }
+    for (let i = 0; i < Math.min(ni, 2); i++) { b.push(...cs(ascii(pick(['a.bmp', 'A.BMP.gz', 'x/sub\\a.bmp', 'b.png', 'p.jpg.GZ']))), ...dw(4), 1, 2, 3, 4); }   // 【変更 0.9951】名前を混ぜる
   }
   let u8 = Uint8Array.from(b);
   // 壊す: 途中で切る・バイトを替える
@@ -183,8 +188,22 @@ describe('wasm-kernels-9901 JWW', () => {
     }
     expect(ok).toBeGreaterThan(N * 0.3);
     expect(utf8Docs).toBeGreaterThan(0);
-    process.stderr.write(`jww fuzz: ${N} 個、読めた ${ok}、UTF-8 で読み直した ${utf8Docs / 2}\n`);
+    process.stderr.write(`jww fuzz: ${N} 個、読めた ${ok}、UTF-8 で読み直した ${utf8Docs / 2}、画像の枠 ${seenKinds.rasters / 2} (トリミング ${seenKinds.crop / 2}・同梱の中身 ${seenKinds.data / 2})\n`);
   }, 600000);
+  test('埋め込み文字の記号の見分け (乱数の字の並び、0.9951)', async () => {
+    const A = '&%$_=FfSsPpmM12aJj3GEYydwhHnNx.';
+    const v = 700;
+    for (let k = 0; k < 200; k++) {
+      const b = [...fullHeader({ version: v }), ...count(20)];
+      for (let i = 0; i < 20; i++) {
+        let t = '';
+        for (let n = 1 + rnd(6); n > 0; n--) t += A[rnd(A.length)];
+        b.push(...(i ? w(0x8001) : newClass('CDataMoji', v)), ...text(ascii(t)));
+      }
+      b.push(...count(0), ...dw(0));
+      expect((await same(Uint8Array.from(b), 'embed ' + k)).out.startsWith('ok')).toBe(true);
+    }
+  });
   test('壊れていない小さな図面', async () => {
     const v = 700;
     const b = [...fullHeader({ version: v }), ...count(3), ...newClass('CDataSen', v), ...line(0, 0, 10, 10), ...newClass('CDataMoji', v), ...text(ascii('ABC')), ...w(0x8001), ...line(1, 1, 2, 2), ...count(0), ...dw(0)];
@@ -228,7 +247,7 @@ describe('wasm-kernels-9941 JWC・JWK', () => {
     expect(a, tag).toBe(b);
     return a;
   };
-  const texts = [ascii('m^u2'), ascii('^oA^wAB^nC'), ascii('^$3R^!B^/I^_U^-X^#^\\G^&^%N'), ascii('^*^u2^^^d3'), ascii('AB^5'), ascii('3.4^2*2'), ascii('^@BMa.bmp,10,20'), ascii('^@xyz'),
+  const texts = [ascii('m^u2'), ascii('^oA^wAB^nC'), ascii('^$3R^!B^/I^_U^-X^#^\\G^&^%N'), ascii('^*^u2^^^d3'), ascii('AB^5'), ascii('3.4^2*2'), ascii('^@BMa.bmp,10,20'), ascii('^@xyz'), ascii('^@BM%temp%a.bmp,10,20,0.25,0.1,0.5'),
     [0x83, 0x65, 0x5e, 0x6f, 0x81, 0x9b], ascii('A\r\nB^u2'), ascii('A\rB\n\nC'), ascii('\r\n'), ascii('x'), [0xb1, 0xb2], ascii('ABC DEF'), ascii('%SS'), [0x82, 0xa0], []];
   const ang = () => pick([0, 90, 45.5, 283.5, 359.99, -30, 720, 360]);
   test('乱数の JWC で 0.9902 と同じ', async () => {

@@ -63,8 +63,10 @@ describe('読み取りと描き方', () => {
 
 describe('画像のトリミング', () => {
   test('4〜6 番目の値 (左・下・幅) を読む。0,0,1 や値が無ければトリミングなし', async () => {
-    const { jwwImageTrim } = await import('../../src/cad-engine/jww-image');
-    const parse = (s: string) => JwwReader.parseImageText(s)!;
+    // 【変更 0.9951】読みは部品 (jww_image.rs)。ここは凍結した前の TypeScript の決まり (部品と同じかは wasm-kernels-9901 が比べる)
+    const { jwwImageTrim } = await import('./ref/jww-image-ts');
+    const { JwwReader: RefJww } = await import('./ref/jww-9851-ts');
+    const parse = (s: string) => RefJww.parseImageText(s)!;
     expect(jwwImageTrim(parse('^@BM%temp%a.bmp,100,50'))).toBeNull();
     expect(jwwImageTrim(parse('^@BM%temp%a.bmp,100,50,0,0,1,0,255,255,255'))).toBeNull();
     expect(jwwImageTrim(parse('^@BM%temp%a.bmp,50,20,0.25,0.1,0.5,0,255,255,255'))).toEqual({ left: 0.25, bottom: 0.1, width: 0.5, aspect: 0.4 });
