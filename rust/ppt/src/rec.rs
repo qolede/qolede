@@ -17,7 +17,6 @@ pub fn rec_at(d: &[u8], p: usize) -> Option<Rec> {
     Some(Rec { ver: a & 0xF, inst: a >> 4, typ: u16le(d, p + 2) as u16, pos: p, start, end: end.min(d.len()), cut })
 }
 impl Rec {
-    pub fn is_container(&self) -> bool { self.ver == 0xF }
     pub fn len(&self) -> usize { self.end - self.start }
 }
 /// 入れ物の子の記録 (順に)

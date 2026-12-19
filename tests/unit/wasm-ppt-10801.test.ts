@@ -3,7 +3,7 @@
 //   1. POI の見本 (tests/fixtures/poi-ppt-fetch.mjs が取ってくる。無ければ飛ばす) のスライドの数と大きさ
 //   2. 見本を壊したもの (途中で切る・バイトを乱す、KERNELS_FUZZ 件、種 KERNELS_SEED) で部品が止まらない (例外・trap にならない)
 //   3. QD_PPT_YARD (tools/ppt-yardstick.mjs の出力) があれば、2 つのどちらかが開けるものは全部開け、スライドの数がどちらかと同じ。
-//      違ってよいのは下の EXPECT_DIFF だけ (壊れたファイルで数え方が分かれるもの・段 2 で入れる「文字だけのスライドの一覧」)
+//      違ってよいのは下の EXPECT_DIFF だけ (壊れたファイルで数え方が分かれるもの。文字だけのスライドの一覧は 0.10802 で入れた)
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
@@ -57,8 +57,6 @@ describe('合言葉', () => {
 
 // 壊れたファイルで、2 つの部品と数え方が分かれるもの (名前 → 理由)
 const EXPECT_DIFF: Record<string, string> = {
-  'ofz21531-1.ppt': '文字だけのスライドの一覧 (段 2)',
-  'clusterfuzz-testcase-minimized-POIHSLFFuzzer-6710128412590080.ppt': '文字だけのスライドの一覧 (段 2)',
   '57272_corrupted_usereditatom.ppt': 'UserEdit が壊れ、表を全部読むと 6 枚 (@web-ppt/core は 5 枚)',
   'clusterfuzz-testcase-minimized-POIFileHandlerFuzzer-5802475696488448.ppt': '鎖では 5 枚 (@web-ppt/core は表を全部読んで 12 枚)',
 };
