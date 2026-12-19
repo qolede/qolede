@@ -1,11 +1,14 @@
-// 【追加 0.3471】ZIP を書く (圧縮しない「格納」だけ)。ほかの分野を import しない (crc32・reader-context だけ)。
+// 【追加 0.3471】ZIP を書く (圧縮しない「格納」だけ)。ほかの分野を import しない (crc32・reader-context・kernels だけ)。
 //   ・名前は UTF-8 (汎用フラグのビット 11)。Windows 7 以降のエクスプローラー・7-Zip・Lhaplus などが読める。
 //   ・大きなファイルは中身を写さず、Blob の部品としてつなぐ (検査用の書類の抜き出し、delivery/extract-files)。
 //     CRC は先に少しずつ読んで計算する (zipCrcOf)。
 //   ・ZIP64 は書かない。全体が 4 GB 近く・65,535 件を超えるときは zipFits が false を返し、使う側が絞ってもらう。
+//   ・【変更 0.10711】見出し・中央の一覧・終わりの記録を組むのと DOS の日時を詰めるのは rust/kernels/src/zip_write.rs。0.10601 までの
+//     TypeScript は tests/unit/ref/zip-write-ts.ts (試験 wasm-kernels-10711 が比べる)。
 //   ・0.3470 までは office-core/flat-opc の partsToZip が同じ見出しを自分で組んでいた (バイトは同じ)。
 import { crc32, crc32Next } from './crc32';
 import { streamBytes } from './reader-context';
+import { takeResult, withKernels } from './kernels';
 
 export const ZIP_WRITE_MAX_ENTRIES = 0xFFFF;
 export const ZIP_WRITE_MAX_BYTES = 0xFFFFFFFF - 0x1000000;   // 見出しと中央の一覧の分 (16 MB) を残す
@@ -18,13 +21,12 @@ export interface ZipWriteEntry {
   mtime?: number;
 }
 
-/** 日時を DOS の形 (時刻・日付の 16 ビットずつ) に。1980〜2107 年の外は 0 */
+/** 日時を DOS の形 (時刻・日付の 16 ビットずつ) に。1980〜2107 年の外は 0。【変更 0.10711】地方時にするのは Date、詰めるのは Rust の zip_dos */
 export function dosDateTime(ms: number | undefined): [number, number] {
   if (!ms) return [0, 0];
   const d = new Date(ms);
-  const y = d.getFullYear();
-  if (!(y >= 1980 && y <= 2107)) return [0, 0];
-  return [(d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1), ((y - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate()];
+  const v = withKernels(k => k.zip_dos(d.getFullYear(), d.getMonth() + 1, d.getDate(), d.getHours(), d.getMinutes(), d.getSeconds())) >>> 0;
+  return [v & 0xFFFF, v >>> 16];
 }
 
 /** 件数と大きさが ZIP64 なしで書けるか */
@@ -32,32 +34,30 @@ export function zipFits(count: number, bytes: number): boolean {
   return count <= ZIP_WRITE_MAX_ENTRIES && bytes <= ZIP_WRITE_MAX_BYTES;
 }
 
-/** ZIP の部品 (ローカルの見出し・中身・中央の一覧・終わりの記録) を並べる */
+/** ZIP の部品 (ローカルの見出し・中身・…・中央の一覧と終わりの記録) を並べる。【変更 0.10711】見出しと一覧は Rust の zip_heads が組み、
+ *  ここは見出しの間に中身を挟むだけ (0.10601 までは中央の一覧を項目ごとの部品にしていた。つないだバイトは同じ) */
 export function zipParts(entries: ZipWriteEntry[]): (Uint8Array | Blob)[] {
   const enc = new TextEncoder();
-  const local: (Uint8Array | Blob)[] = [], central: Uint8Array[] = [];
-  let off = 0;
-  for (const f of entries) {
-    const nm = enc.encode(f.name), n = f.data instanceof Uint8Array ? f.data.length : f.data.size;
+  const nms = entries.map(f => enc.encode(f.name));
+  const names = new Uint8Array(nms.reduce((s, b) => s + b.length, 0));
+  const meta = new Float64Array(entries.length * 5);
+  let at = 0;
+  entries.forEach((f, i) => {
+    names.set(nms[i]!, at); at += nms[i]!.length;
     const [tm, dt] = dosDateTime(f.mtime);
-    const h = new Uint8Array(30 + nm.length), hv = new DataView(h.buffer);
-    hv.setUint32(0, 0x04034b50, true); hv.setUint16(4, 20, true); hv.setUint16(6, 0x0800, true);   // UTF-8 の名前
-    hv.setUint16(10, tm, true); hv.setUint16(12, dt, true);
-    hv.setUint32(14, f.crc >>> 0, true); hv.setUint32(18, n, true); hv.setUint32(22, n, true); hv.setUint16(26, nm.length, true);
-    h.set(nm, 30);
-    const c = new Uint8Array(46 + nm.length), cv = new DataView(c.buffer);
-    cv.setUint32(0, 0x02014b50, true); cv.setUint16(4, 20, true); cv.setUint16(6, 20, true); cv.setUint16(8, 0x0800, true);
-    cv.setUint16(12, tm, true); cv.setUint16(14, dt, true);
-    cv.setUint32(16, f.crc >>> 0, true); cv.setUint32(20, n, true); cv.setUint32(24, n, true); cv.setUint16(28, nm.length, true); cv.setUint32(42, off, true);
-    c.set(nm, 46);
-    local.push(h, f.data); central.push(c);
-    off += h.length + n;
-  }
-  const cdSize = central.reduce((s, c) => s + c.length, 0);
-  const e = new Uint8Array(22), ev = new DataView(e.buffer);
-  ev.setUint16(8, entries.length, true); ev.setUint16(10, entries.length, true);
-  ev.setUint32(0, 0x06054b50, true); ev.setUint32(12, cdSize, true); ev.setUint32(16, off, true);
-  return [...local, ...central, e];
+    meta.set([nms[i]!.length, f.data instanceof Uint8Array ? f.data.length : f.data.size, f.crc, tm, dt], i * 5);
+  });
+  const { heads, starts } = withKernels((k, put) => {
+    const nm = put(names), m = put(new Uint8Array(meta.buffer));
+    k.zip_heads(nm.ptr, nm.len, m.ptr, entries.length);
+    const st = new Int32Array(k.memory.buffer, k.i32_ptr() >>> 0, k.i32_len() >>> 0).slice();
+    k.i32_free();
+    return { heads: takeResult(k), starts: st };
+  });
+  const out: (Uint8Array | Blob)[] = [];
+  entries.forEach((f, i) => { out.push(heads.subarray(starts[i]!, starts[i + 1]!), f.data); });
+  out.push(heads.subarray(starts[entries.length]!));
+  return out;
 }
 
 /** 中身がすべて手元にあるときの ZIP (バイト列) */

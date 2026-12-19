@@ -552,6 +552,9 @@ export interface KernelsExports {
   dml_geom_names(): number;   // 【追加 0.9992】
   dml_sp(tp: number, tn: number, hp: number, hn: number, want: number): number;   // 【追加 0.10401】
   dml_text(tp: number, tn: number, hp: number, hn: number, paras: number): number;   // 【追加 0.10402】
+  // 【追加 0.10711】ZIP を書く所 (zip_write.rs。呼ぶ所は common/zip-write.ts)
+  zip_heads(names: number, namesLen: number, meta: number, n: number): number;
+  zip_dos(y: number, mo: number, d: number, h: number, mi: number, s: number): number;
 }
 
 let mod: WebAssembly.Module | null = null;
