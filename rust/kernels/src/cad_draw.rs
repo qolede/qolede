@@ -13,11 +13,13 @@ extern "C" {
     fn js_sin(x: f64) -> f64;
     fn js_cos(x: f64) -> f64;
     fn js_hypot(a: f64, b: f64) -> f64;
+    fn js_tan(x: f64) -> f64;
 }
 fn atan2(y: f64, x: f64) -> f64 { unsafe { js_atan2(y, x) } }
 fn sin(x: f64) -> f64 { unsafe { js_sin(x) } }
 fn cos(x: f64) -> f64 { unsafe { js_cos(x) } }
 fn hypot(a: f64, b: f64) -> f64 { unsafe { js_hypot(a, b) } }
+fn tan(x: f64) -> f64 { unsafe { js_tan(x) } }
 const PI: f64 = std::f64::consts::PI;
 
 /// JS の Math.min・Math.max (どちらかが NaN なら NaN)
@@ -39,6 +41,8 @@ pub(crate) const K_ELLIPSE: u32 = 7;
 pub(crate) const K_SPLINE: u32 = 8;
 pub(crate) const K_POINT: u32 = 9;
 pub(crate) const K_XLINE: u32 = 10;
+/// 【追加 0.10907】1 行の文字 (TEXT・ATTRIB)。字の幅を測る所 (両端揃え・フィット・飾りの線) と JWW の文字は JS のまま
+pub(crate) const K_TEXT: u32 = 11;
 /// 図形の見出しの長さ: 種類・印・外接矩形 4 (最小 x・y、最大 x・y。外接矩形が無ければ NaN)・線幅 (mm)・線種の模様の番号 (-1 は実線)・
 /// 線種の尺度 (ltScale || 1)・線種の名前の番号 (破線の続きを見る。名前が無いのも 1 つの番号)。色の番号は別の並び
 pub(crate) const HEAD: usize = 10;
@@ -59,7 +63,19 @@ const O_FILL: f64 = 11.0;
 const O_WIPEFILL: f64 = 12.0;
 const O_JS: f64 = 13.0;
 const O_CIRCLE: f64 = 14.0;
-const O_ELLIPSE: f64 = 15.0;   // 【追加 0.10906】ctx.ellipse (中心 x・y、長径・短径、傾き、始め・終わり、反時計回り)
+const O_ELLIPSE: f64 = 15.0;
+// 【追加 0.10907】文字の命令 (ctx の save・restore・font・textAlign・textBaseline・setLineDash([])・translate・rotate・scale・transform・fillText)
+const O_SAVE: f64 = 16.0;
+const O_RESTORE: f64 = 17.0;
+const O_FONT: f64 = 18.0;      // 大きさ (px)、書体の番号、太字か
+const O_ALIGN: f64 = 19.0;     // 0 left・1 center・2 right
+const O_BASE: f64 = 20.0;      // 0 alphabetic・1 bottom・2 middle・3 top
+const O_NODASH: f64 = 21.0;    // setLineDash([]) (save の中なので模様の控えは変えない)
+const O_TRANSLATE: f64 = 22.0;
+const O_ROTATE: f64 = 23.0;
+const O_SCALE: f64 = 24.0;
+const O_TRANSFORM: f64 = 25.0;
+const O_TEXT: f64 = 26.0;      // 文字の番号、UTF-16 の始め・終わり、x・y   // 【追加 0.10906】ctx.ellipse (中心 x・y、長径・短径、傾き、始め・終わり、反時計回り)
 
 const POLY_SKIP_PX: f64 = 0.4;
 
@@ -82,6 +98,8 @@ struct Run {
     thumb: bool, px_per_mm: f64, px_base: f64, show: bool, cap: f64, lw_scale: f64, thin_ok: bool,
     /// 【追加 0.10905】印刷の「すべて細線」の線の太さ (mm)。0 は図形ごとの太さ
     lw_force: f64,
+    /// 【追加 0.10907】文字の最小の大きさ (px。_minFontPx(4))
+    min_font: f64,
     /// 【追加 0.10906】仮の画面の中心の図面の座標と、仮の画面の対角線の長さ (XLINE を伸ばす長さ)
     vc_x: f64, vc_y: f64, vdiag: f64,
     cull: Option<[f64; 4]>,
@@ -132,6 +150,7 @@ pub unsafe extern "C" fn cad_draw_scene(data: *const f64, len: usize, n: usize, 
             K_WIPEOUT => { if g + 2 > d.len() { return -1; } 2 + 2 * (d[g + 1] as usize) }
             K_ELLIPSE => 7, K_POINT => 4, K_XLINE => 5,
             K_SPLINE => { if g + 2 > d.len() { return -1; } 2 + 2 * (d[g + 1] as usize) }
+            K_TEXT => { if g + 17 > d.len() { return -1; } 17 + (d[g + 16] as usize) }
             _ => 0,
         };
     }
@@ -162,15 +181,15 @@ pub extern "C" fn cad_draw_free(id: usize) {
 }
 
 /// 1 コマを描き始める。p は [倍率, ずらし x, ずらし y, 用紙合成の倍率, 縮小画像か, 線幅の画素/mm (0 は使わない), 基準の線幅,
-/// 線幅を出すか, 線幅の上限, 線幅の換算, 間引いてよいか, 画面の範囲があるか, 範囲 4, 【追加 0.10905】決めた線の太さ (mm、0 は使わない), 【追加 0.10906】仮の画面の中心の図面の x・y, 仮の画面の対角線]、vis はレイヤごとの表示 (1 = 描く)。返すのは手順の番号
+/// 線幅を出すか, 線幅の上限, 線幅の換算, 間引いてよいか, 画面の範囲があるか, 範囲 4, 【追加 0.10905】決めた線の太さ (mm、0 は使わない), 【追加 0.10906】仮の画面の中心の図面の x・y, 仮の画面の対角線, 【追加 0.10907】文字の最小の大きさ]、vis はレイヤごとの表示 (1 = 描く)。返すのは手順の番号
 #[no_mangle]
 pub unsafe extern "C" fn cad_draw_begin(id: usize, p: *const f64, vis: *const u8, nv: usize) -> i32 {
     let ok = scenes().get(id).map(|s| s.is_some()).unwrap_or(false);
     if !ok { return -1; }
-    let p = std::slice::from_raw_parts(p, 20);
+    let p = std::slice::from_raw_parts(p, 21);
     let r = Run {
         scene: id, scale: p[0], tx: p[1], ty: p[2], comp: p[3], thumb: p[4] != 0.0, px_per_mm: p[5], px_base: p[6], show: p[7] != 0.0,
-        cap: p[8], lw_scale: p[9], thin_ok: p[10] != 0.0, lw_force: p[16], vc_x: p[17], vc_y: p[18], vdiag: p[19],
+        cap: p[8], lw_scale: p[9], thin_ok: p[10] != 0.0, lw_force: p[16], vc_x: p[17], vc_y: p[18], vdiag: p[19], min_font: p[20],
         cull: if p[11] != 0.0 { Some([p[12], p[13], p[14], p[15]]) } else { None },
         vis: if nv == 0 { Vec::new() } else { std::slice::from_raw_parts(vis, nv).to_vec() },
         layer: 0, ent: 0, layer_started: false, last_pt: None, last_lt: -1.0, phase: 0.0, ctx_doff: 0.0,
@@ -224,7 +243,7 @@ pub extern "C" fn cad_draw_step(h: usize, budget: usize) -> i32 {
         }
         r.last_layer = r.layer as i64;
         let k = e[0] as u32;
-        if k == K_JS || k > K_XLINE {
+        if k == K_JS || k > K_TEXT {
             o.push(O_JS); o.push(i as f64); o.push(r.layer as f64);
             // JS の renderEntity が状態を変えるので、次は線の太さ・模様・色を出し直す。破線の続きも JS の図形 (線・円弧でない) で切れる
             r.out_lw = None; r.out_dash = None; r.out_color = None; r.ctx_doff = 0.0;
@@ -388,6 +407,7 @@ fn paint(r: &mut Run, s: &Scene, memo: &mut [DashMemo], i: usize, e: &[f64], o: 
             let rad = if truthy(pm) && pm > 0.0 { jmax(0.75, pm * eff) } else { g[3] };
             o.extend_from_slice(&[O_BEGIN, O_CIRCLE, c.0, c.1, rad, O_FILL]);
         }
+        K_TEXT => paint_text(r, g, o),
         K_XLINE => {
             // _paintXline と同じ: 画面の外まで伸ばして引く (g は 基点 x・y、向き x・y、RAY か)
             let d = hypot(g[2], g[3]);
@@ -403,6 +423,125 @@ fn paint(r: &mut Run, s: &Scene, memo: &mut [DashMemo], i: usize, e: &[f64], o: 
         }
         _ => {}
     }
+}
+
+/// 【追加 0.10907】JS の isFullWidthChar と同じ (全角の字か)
+fn full_width(c: u32) -> bool {
+    if c < 0x1100 { return false; }
+    (0x1100..=0x115F).contains(&c) || (0x2E80..=0x303E).contains(&c) || (0x3041..=0x33FF).contains(&c) || (0x3400..=0x4DBF).contains(&c) ||
+    (0x4E00..=0x9FFF).contains(&c) || (0xA000..=0xA4CF).contains(&c) || (0xAC00..=0xD7A3).contains(&c) || (0xF900..=0xFAFF).contains(&c) ||
+    (0xFE10..=0xFE19).contains(&c) || (0xFE30..=0xFE6F).contains(&c) || (0xFF00..=0xFF60).contains(&c) || (0xFFE0..=0xFFE6).contains(&c) ||
+    (0x20000..=0x3FFFD).contains(&c)
+}
+
+/// 【追加 0.10907】UTF-16 の並びを JS の Array.from と同じ字 (符号位置) に分ける: (始め, 終わり, 符号位置)
+fn code_points(u: &[f64], from: usize, to: usize) -> Vec<(usize, usize, u32)> {
+    let mut v = Vec::new();
+    let mut i = from;
+    while i < to {
+        let a = u[i] as u32;
+        if (0xD800..0xDC00).contains(&a) && i + 1 < to {
+            let b = u[i + 1] as u32;
+            if (0xDC00..0xE000).contains(&b) { v.push((i, i + 2, 0x10000 + ((a - 0xD800) << 10) + (b - 0xDC00))); i += 2; continue; }
+        }
+        v.push((i, i + 1, a));
+        i += 1;
+    }
+    v
+}
+
+fn text_op(o: &mut Vec<f64>, idx: f64, a: usize, b: usize, x: f64, y: f64) { o.extend_from_slice(&[O_TEXT, idx, a as f64, b as f64, x, y]); }
+fn base_of(va: f64) -> f64 { if va == 1.0 { 1.0 } else if va == 2.0 { 2.0 } else if va == 3.0 { 3.0 } else { 0.0 } }
+
+/// 【追加 0.10907】1 行の文字 (_paintText の、字の幅を測らない所と同じ手順)。g は
+/// [位置 x・y, 高さ, 書体の倍率, 書体の番号, 太字, 横の揃え, 縦の揃え, 縦書き, 回転 (度), 幅の比, 鏡像, 斜体 (度), 字の並びの長さ, 字間, 文字の番号, UTF-16 の数, UTF-16…]
+fn paint_text(r: &mut Run, g: &[f64], o: &mut Vec<f64>) {
+    let (sx, sy) = to_screen(r, g[0], g[1]);
+    let fs = jmax(r.min_font, (g[2] * r.scale).abs() * g[3]);
+    o.extend_from_slice(&[O_FONT, fs, g[4], g[5]]);
+    let ha = g[6];
+    let is_vert = g[8] != 0.0;
+    let va = if ha == 4.0 { 2.0 } else { g[7] };
+    o.push(O_SAVE);
+    o.push(O_ALIGN); o.push(if ha == 1.0 || ha == 4.0 { 1.0 } else if ha == 2.0 { if is_vert { 1.0 } else { 2.0 } } else { 0.0 });
+    o.push(O_NODASH);
+    o.extend_from_slice(&[O_TRANSLATE, sx, sy]);
+    let rot = g[9];
+    if rot.abs() > 0.01 { o.extend_from_slice(&[O_ROTATE, -rot * PI / 180.0]); }
+    let wf = g[10];
+    if (wf - 1.0).abs() > 0.01 { o.extend_from_slice(&[O_SCALE, wf, 1.0]); }
+    let mirror = g[11] as i64;
+    if mirror != 0 { o.extend_from_slice(&[O_SCALE, if mirror & 2 != 0 { -1.0 } else { 1.0 }, if mirror & 4 != 0 { -1.0 } else { 1.0 }]); }
+    let obl = g[12];
+    if truthy(obl) { o.extend_from_slice(&[O_TRANSFORM, 1.0, 0.0, -tan(obl * PI / 180.0), 1.0, 0.0, 0.0]); }
+    let fit_w = g[13];
+    let fit_sp = g[14];
+    let idx = g[15];
+    let n = g[16] as usize;
+    let u = &g[17..17 + n];
+    // 行 (\n で分ける)
+    let mut lines: Vec<(usize, usize)> = Vec::new();
+    let mut st = 0;
+    for i in 0..n { if u[i] == 10.0 { lines.push((st, i)); st = i + 1; } }
+    lines.push((st, n));
+    let one = lines.len() <= 1;
+    let (l0a, l0b) = lines[0];
+    let sp = (if fit_sp.is_finite() { fit_sp } else { 0.0 }) * r.scale;
+    if is_vert && one && l0b > l0a {
+        let s = code_points(u, l0a, l0b);
+        let m = s.len();
+        let gaps: Vec<f64> = (0..m).map(|i| if i == m - 1 { 0.0 } else { sp }).collect();
+        let mut unit_sum = 0.0; for _ in 0..m { unit_sum += 1.0; }
+        let mut gap_sum = 0.0; for &x in &gaps { gap_sum += x; }
+        let mut cell = fs;
+        if fit_w.is_finite() && fit_w > 0.0 && unit_sum > 0.0 {
+            let c = ((fit_w * r.scale).abs() - gap_sum) / unit_sum;
+            if c > fs * 0.5 && c < fs * 2.0 { cell = c; }
+        }
+        let total = cell * unit_sum + gap_sum;
+        let mut cy = if va == 3.0 { 0.0 } else if va == 2.0 { -total / 2.0 } else { -total };
+        let cx_off = if ha == 0.0 { fs / 2.0 } else if ha == 2.0 { -fs / 2.0 } else { 0.0 };
+        o.extend_from_slice(&[O_ALIGN, 1.0, O_BASE, 2.0]);
+        for (i, &(a, b, c)) in s.iter().enumerate() {
+            let adv = cell * 1.0;
+            if c != 0x20 && c != 0x3000 { text_op(o, idx, a, b, cx_off, cy + adv / 2.0); }
+            cy += adv + gaps[i];
+        }
+        o.push(O_RESTORE);
+        return;
+    }
+    if fit_w.is_finite() && fit_w > 0.0 && !is_vert && one && l0b > l0a {
+        let s = code_points(u, l0a, l0b);
+        let m = s.len();
+        let cells: Vec<f64> = s.iter().map(|&(_, _, c)| (if full_width(c) { 1.0 } else { 0.5 }) * fs).collect();
+        let gaps: Vec<f64> = (0..m).map(|i| if i == m - 1 { 0.0 } else { sp }).collect();
+        let mut sum = 0.0;
+        for i in 0..m { sum += cells[i] + gaps[i]; }
+        let total = (fit_w * r.scale).abs();
+        let mut k = if sum > 0.01 && total > 0.01 { total / sum } else { 1.0 };
+        if !(k > 0.5 && k < 2.0) { k = 1.0; }
+        let drawn = sum * k;
+        let mut cursor = if ha == 1.0 || ha == 4.0 { -drawn / 2.0 } else if ha == 2.0 { -drawn } else { 0.0 };
+        o.extend_from_slice(&[O_ALIGN, 1.0, O_BASE, base_of(va)]);
+        for (i, &(a, b, c)) in s.iter().enumerate() {
+            let cell = cells[i] * k;
+            if c != 0x20 && c != 0x3000 { text_op(o, idx, a, b, cursor + cell / 2.0, 0.0); }
+            cursor += cell + gaps[i] * k;
+        }
+        o.push(O_RESTORE);
+        return;
+    }
+    if one {
+        o.extend_from_slice(&[O_BASE, base_of(va)]);
+        text_op(o, idx, l0a, l0b, 0.0, 0.0);
+    } else {
+        o.extend_from_slice(&[O_BASE, 0.0]);
+        let line_h = fs * 1.2;
+        let total_h = line_h * ((lines.len() - 1) as f64);
+        let start_y = if va == 1.0 { -total_h } else if va == 2.0 { -total_h / 2.0 } else { 0.0 };
+        for (i, &(a, b)) in lines.iter().enumerate() { text_op(o, idx, a, b, 0.0, start_y + (i as f64) * line_h); }
+    }
+    o.push(O_RESTORE);
 }
 
 /// ふくらみのある折れ線 (_paintPolyline と同じ手順)
