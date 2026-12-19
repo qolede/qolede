@@ -39,6 +39,9 @@ const KINDS: [number, string][] = [
   [1, '_entText'],   // 【追加 0.9924】TEXT・ATTRIB・ATTDEF (R2007 からは文字の流れも乱数の位置に置く)
   [2, '_entText'],
   [3, '_entText'],
+  [7, '_entInsert'],   // 【追加 0.9925】
+  [8, '_entInsert'],
+  [1005, '_entInsert'],
 ];
 
 function rng(seed: number) { let s = seed >>> 0 || 1; return () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s; }; }

@@ -1994,34 +1994,13 @@ export class BaseDwgParser {
     return DwgHelpers.applyOcs(ent, ex, elev);   // 【変更 0.8202】傾いた押し出しも (高さ・幅係数・向きを合わせる)
   }
   _entInsert(o: DwgEntityHead): DwgEntityBody {   // CadInsert・MINSERT・【追加 0.973】ACAD_TABLE (仕様書 20.4.96: 先頭は INSERT と同じ並び)
-    const r = o.r, type = o.type, v = this.ver, pre = this.ver <= 14, P0 = entityP0;
+    // 【変更 0.9925】読みは dwg_ent.rs (insert)。【バグ修正 0.580】INSERT の押し出しは 3BD (BE ではない)。【変更 0.580】R2004 以降の属性の数は、属性があるときだけ入る
+    const type = o.type, P0 = entityP0;
+    const R = this._kernOf(o.r).body(type === 8 ? 8 : 7, o.r, this.ver);
     let ent = null;
-    const ip = r.read3BD();
-    let sx = 1,
-      sy = 1;
-    if (pre) {
-      sx = r.readBD(); sy = r.readBD(); r.readBD();
-    } else {
-      const d = r.readBB();
-      if (d === 0) {
-        sx = r.readRD();
-        sy = r.readDD(sx);
-        r.readDD(sx);
-      } else if (d === 1) {
-        sy = r.readDD(1);
-        r.readDD(1);
-      } else if (d === 2) {
-        sx = r.readRD();
-        sy = sx;
-      }
-    }
-    const rot = r.readBD();
-    const ex = r.read3BD();   // 【バグ修正 0.580】INSERT の押し出しは 3BD (BE ではない)。0.579 までの読み方では「属性あり」が必ず偽になっていた
-    const hasAttribs = r.readBit();
-    // 【変更 0.580】R2004 以降の属性の数は、属性があるときだけ入る
-    const owned = (v >= 18 && hasAttribs) ? r.readBL() : 0;
-    const p: DwgPending = { kind: type === 8 ? 'minsert' : 'insert', hasAttribs, owned };
-    if (type === 8) { p.cols = r.readBS(); p.rows = r.readBS(); p.dx = r.readBD(); p.dy = r.readBD(); }
+    const ip = [R[2], R[3], R[4]], sx = R[5], sy = R[6], rot = R[7], ex = [R[8], R[9], R[10]], hasAttribs = R[11] !== 0;
+    const p: DwgPending = { kind: type === 8 ? 'minsert' : 'insert', hasAttribs, owned: R[12] };
+    if (type === 8) { p.cols = R[13]; p.rows = R[14]; p.dx = R[15]; p.dy = R[16]; }
     this._pend = p;
     // 【追加 0.973】表は、表の形を描いた無名ブロック (*T) を挿入点へ平行移動して置く (ブロックの中身は回転・尺度を含んだ形。DXF の 0.971 と同じ)
     if (type === 1005) { ent = new CadInsert("", new Point2D(ip[0], ip[1]), 1, 1, 0, P0()); p.table = true; return ent; }
