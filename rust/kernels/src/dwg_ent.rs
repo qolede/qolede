@@ -74,6 +74,7 @@ pub extern "C" fn dwg_ent_body(kind: i32, pos: f64, end: f64, ver: i32) -> i32 {
         1007..=1009 => underlay(&mut r),   // 【追加 0.10724】PDF・DWF・DGN の下敷き
         1011 => mesh_sub(&mut r),   // 【追加 0.10725】MESH (細分割メッシュ)
         33 => shape(&mut r),   // 【追加 0.10725】SHAPE
+        74 | 43 => ole(&mut r, ver, kind == 43),   // 【追加 0.10726】OLE2FRAME・OLEFRAME (R13・R14)
         _ => Err(-1),
     };
     rec()[1] = r.pos as f64;
@@ -1076,6 +1077,36 @@ fn shape(r: &mut Bits) -> R<()> {
     let p = r.bd3()?; let size = r.bd()?; let rot = r.bd()?;
     let o = rec();
     o[2] = p[0]; o[3] = p[1]; o[4] = p[2]; o[5] = size; o[6] = rot;
+    Ok(())
+}
+
+/// 【追加 0.10726】OLE2FRAME (74) と R13・R14 の OLEFRAME (43)。並びは 種類 BS・(R2000 から) 空間 BS・データの長さ BL、データの頭 = RS・
+/// 左上・右上・右下・左下の 3RD (LibreDWG の dwg.spec)。REC 2 = 枠を描くか (0 / 1)、3・4 = 左上 X・Y、5・6 = 右下 X・Y。
+/// データが 128 バイトより短ければ角を読まない。OLEFRAME は中身が仕様書に無いので、4 つの角が軸に沿った長方形をなすときだけ描く
+fn ole(r: &mut Bits, v: i32, r13: bool) -> R<()> {
+    let o = rec();
+    o[2] = 0.0;
+    r.bs()?;
+    if v >= 15 { r.bs()?; }
+    let size = r.bl()?;
+    if !(size >= 128) { return Ok(()); }
+    r.rs()?;
+    let mut c = [[0f64; 3]; 4];
+    for (i, q) in c.iter_mut().enumerate() {
+        if !r13 && i == 3 { break; }   // OLE2FRAME は右下まで
+        for x in q.iter_mut() { *x = r.rd()?; }
+    }
+    let (ul, lr) = (c[0], c[2]);
+    if r13 {
+        let ok = c.iter().all(|q| q.iter().all(|x| x.is_finite() && x.abs() < 1e12));
+        if !ok { return Ok(()); }
+        let mx = c.iter().flatten().fold(1f64, |m, x| m.max(x.abs()));
+        let tol = 1e-9 * mx;
+        let eq = |a: f64, b: f64| (a - b).abs() <= tol;
+        let [ul, ur, lr, ll] = c;
+        if !eq(ul[1], ur[1]) || !eq(ll[1], lr[1]) || !eq(ul[0], ll[0]) || !eq(ur[0], lr[0]) { return Ok(()); }
+    }
+    o[2] = 1.0; o[3] = ul[0]; o[4] = ul[1]; o[5] = lr[0]; o[6] = lr[1];
     Ok(())
 }
 
