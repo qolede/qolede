@@ -20,7 +20,7 @@ import { ODS_LIB_NUMFMT_BYTES } from '../common/limits';
 import { base64ToBytes, bytesToBase64 } from '../common/base64';
 import { ZipReader } from '../common/zip';
 import { storedZip } from './flat-opc';
-import { takeResult, withKernels } from '../common/kernels';   // 【追加 0.9911】
+import { takeResult, withKernels, utf16Bytes } from '../common/kernels';   // 【追加 0.9911】
 import { NumFmt } from './numfmt';
 import { openZip } from './prelude';
 
@@ -43,13 +43,12 @@ export function odfLibUnmark(formatCode: string): string | null {
  */
 export function odfLibNumFmtFixes(stylesXml: string, head: string): Map<string, string> {
   return withKernels((k, put) => {
-    const part = (t: string) => t ? { ptr: put(u16Of(t)).ptr, len: t.length } : { ptr: 0, len: 0 };
+    const part = (t: string) => t ? { ptr: put(utf16Bytes(t)).ptr, len: t.length } : { ptr: 0, len: 0 };
     const s = part(stylesXml), h = part(head);
     k.odf_numfmt_fixes(s.ptr, s.len, h.ptr, h.len, 0);
     return new Map(JSON.parse(new TextDecoder().decode(takeResult(k))) as [string, string][]);
   });
 }
-const u16Of = (s: string) => { const u = new Uint16Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return new Uint8Array(u.buffer); };
 
 /** 文字の中の表示形式の要素 (名前が fixes にあるもの) の中身を、印の number:text 1 つにする。属性はそのまま */
 export function rewriteDataStyles(text: string, fixes: Map<string, string>): string {
