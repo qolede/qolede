@@ -6,7 +6,7 @@
 // Python の cryptography で作った値と、LibreOffice が書いた文書で確かめる。
 // =================================================================================================
 import { takeResult, withKernels } from './kernels';
-// 【変更 0.9821】計算は rust/kernels/src/office_crypt.rs の blowfish_cfb (円周率の 1,042 語もそこに置いた)。0.9811 までの TypeScript は
+// 【変更 0.9821】計算は rust/kernels/src/office_crypt.rs の blowfish_cfb (【変更 0.9952】中は OSS の blowfish・cfb-mode crate)。0.9811 までの TypeScript は
 // tests/unit/ref/blowfish-ts.ts
 
 /** Blowfish の CFB (64 ビットの送り) の復号。iv は 8 バイト */
