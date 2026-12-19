@@ -36,6 +36,9 @@ const KINDS: [number, string][] = [
   [28, '_entFace3d'],   // 【追加 0.9923】
   [29, '_entPolyFaceMesh'],   // 【追加 0.9923】
   [30, '_entPolygonMesh'],   // 【追加 0.9923】
+  [1, '_entText'],   // 【追加 0.9924】TEXT・ATTRIB・ATTDEF (R2007 からは文字の流れも乱数の位置に置く)
+  [2, '_entText'],
+  [3, '_entText'],
 ];
 
 function rng(seed: number) { let s = seed >>> 0 || 1; return () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s; }; }
@@ -54,15 +57,18 @@ function run(p: any, R: any, ver: number, method: string, type: number, data: Ui
     const r = new R(data, 0, end);
     r.positionSet(pos);
     r.preR2000 = ver <= 14;
+    // 【追加 0.9924】文字の流れ (R2007 から)。位置は本体の位置から決める (乱数を進めないので、前の版の試験の並びは変わらない)
+    const sp = (pos * 7 + 13) % (data.length * 8), sr = new R(data, 0, (pos & 3) === 0 ? sp + 40 : data.length * 8);
+    sr.positionSet(sp);
     let ent: unknown;
     p._pend = null;
     try {
       if (method === '_readVertex') {   // 【追加 0.9922】開く所・共通のハンドル・位置の確かめを差し替えて、本体の読みだけを通す
-        Object.assign(p, { objectMap: new Map([[1n, 0]]), _claimOffset: () => true, _openEntity: () => ({ r, type, sr: null }), _commonHandles: () => ({}) });
+        Object.assign(p, { objectMap: new Map([[1n, 0]]), _claimOffset: () => true, _openEntity: () => ({ r, type, sr }), _commonHandles: () => ({}) });
         ent = p._readVertex(1n);
-      } else ent = p[method]({ r, type, sr: null });
+      } else ent = p[method]({ r, type, sr, mode: pos & 1, owner: 0n });
     } catch (e) { ent = 'E:' + (e as Error).name + ':' + (e as Error).message; }
-    out.push(show([ent, p._pend, r.position()]));   // 【変更 0.9921】後で組み立てる控え (_pend) と、止まったときの種類 (FormatError・RangeError) も比べる
+    out.push(show([ent, p._pend, r.position(), sr.position()]));   // 【変更 0.9921】後で組み立てる控え (_pend) と、止まったときの種類 (FormatError・RangeError) も比べる
   }
   return out;
 }

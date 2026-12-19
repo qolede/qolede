@@ -8,6 +8,11 @@ import { FormatError } from '../common/errors';
 import { openKernels, takeResult } from '../common/kernels';
 import type { KernelsExports } from '../common/kernels';
 import type { DwgHandleRef } from './dwg-base';
+import { trimEndChars } from '../common/text-clip';
+
+/** 【追加 0.9924】本体を読む読み手 (DwgBitReader のうち使う所) */
+type BodyReader = { data: Uint8Array; position(): number; positionSet(p: number): void; endBit: number };
+const UTF16 = new TextDecoder('utf-16le');
 
 const MESSAGES = [
   '',
@@ -88,13 +93,32 @@ export class DwgKernel {
     return this.k.dwg_ent_handles(pos, end, ver, this.argP);
   }
   /** 【追加 0.9871】図形ごとの本体 (dwg_ent_body)。読み手の位置は読み終えた所へ動かす (止まったときも)。止まれば FormatError */
-  body(kind: number, r: { data: Uint8Array; position(): number; positionSet(p: number): void; endBit: number }, ver: number): Float64Array {
+  body(kind: number, r: BodyReader, ver: number): Float64Array {
     if (r.data !== this.data) throw new Error('DwgKernel.body: 読み手のデータが部品に置いた区画と違います');
     const st = this.k.dwg_ent_body(kind, r.position(), r.endBit, ver);
     const R = this.R();
     r.positionSet(R[1]);
     if (st) throw DwgKernel.error(st);
     return R;
+  }
+  /** 【追加 0.9924】文字の流れも使う図形の本体 (dwg_ent_body_s)。r と sr (無ければ null) の位置を読み終えた所へ動かす。文字のバイトは RESULT */
+  bodyS(kind: number, r: BodyReader, sr: BodyReader | null, ver: number): Float64Array {
+    if (r.data !== this.data || (sr && sr.data !== this.data)) throw new Error('DwgKernel.bodyS: 読み手のデータが部品に置いた区画と違います');
+    const st = this.k.dwg_ent_body_s(kind, r.position(), r.endBit, ver, sr ? sr.position() : NaN, sr ? sr.endBit : 0);
+    const R = this.R();
+    r.positionSet(R[1]);
+    if (sr) sr.positionSet(R[63]);
+    if (st) throw DwgKernel.error(st);
+    return R;
+  }
+  /** 【追加 0.9924】R[at] の種類の文字を b (RESULT) から作る。1 は r の文字コード (無ければ windows-1252 を r に置く。readText と同じ)、2 は UTF-16LE (readTU と同じ) */
+  static text(R: Float64Array, at: number, b: Uint8Array, r: { textDecoder: TextDecoder | null }): string {
+    const k = R[at], len = R[at + 2];
+    if (k === 0 || len <= 0) return '';
+    const bytes = b.subarray(R[at + 1], R[at + 1] + len);
+    if (k === 2) return UTF16.decode(bytes).replaceAll('\0', '');
+    if (!r.textDecoder) r.textDecoder = new TextDecoder('windows-1252');
+    return trimEndChars(r.textDecoder.decode(bytes), '\0');
   }
   /** 部品の RESULT (代理図形・拡張データのバイト) を写して受け取る */
   takeBytes(): Uint8Array { return takeResult(this.k); }

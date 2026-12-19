@@ -1927,45 +1927,23 @@ export class BaseDwgParser {
     } catch (e) { ParseWarn.skip("BaseDwgParser.mtextColumns", e); }
   }
   _entText(o: DwgEntityHead): DwgEntityBody {   // CadText と ATTRIB (【追加 0.580】ATTRIB は文字の値を持つ)・【追加 0.973】ATTDEF
-    const r = o.r, type = o.type, v = this.ver, pre = this.ver <= 14, T = () => this._entT(o), P0 = entityP0;
+    const r = o.r, type = o.type, v = this.ver, T = () => this._entT(o), P0 = entityP0;
     let ent = null;
     // 【最重要バグ修正】以前はip=read3BD()で挿入点のみ読み、height・rotation等はスタブ値だった。
     // mathacad Dwg2004Parser.readText()(20.4.3 TEXT (1))の完全な実装を移植する。
     // dataFlagsビットフラグは「1の場合はデフォルト値を使い読み飛ばす、0の場合は値がストリームに存在する」という向きに注意。
-    let insertPt, alignPt = null, rotationAngle = 0, oblique = 0, height, widthFactor = 1.0, hAlign = 0, vAlign = 0, gen = 0, textVal, ex: number[] | null = null, elev = 0;   // 【変更 0.8202】elev: 高さ (傾いた押し出しで使う)
-    if (pre) {   // 【追加 0.580】R13・R14 は省略の無い並び
-      elev = r.readBD();
-      insertPt = r.read2RD();
-      alignPt = r.read2RD();
-      ex = r.read3BD();
-      r.readBD(); oblique = r.readBD();   // 厚み・斜体の角度 (【変更 0.971】0.970 までは読み捨てた)
-      rotationAngle = r.readBD();
-      height = r.readBD();
-      widthFactor = r.readBD();
-      textVal = T();
-      gen = r.readBS();   // 【変更 0.952】文字の向きの印 (2 左右の鏡像・4 上下の鏡像)。0.951 までは読み捨てていた
-      hAlign = r.readBS();
-      vAlign = r.readBS();
-    } else {
-      const dataFlags = r.readUnsignedByte();
-      if ((dataFlags & 0x01) === 0) elev = r.readRD();
-      insertPt = r.read2RD();
-      if ((dataFlags & 0x02) === 0) alignPt = r.read2DD(insertPt[0], insertPt[1]);
-      ex = r.readBE(); // 押し出しの向き (extrusion)
-      r.readBT(); // 厚さ (thickness)
-      if ((dataFlags & 0x04) === 0) oblique = r.readRD();   // 斜体の角度 (【変更 0.971】0.970 までは読み捨てた)
-      if ((dataFlags & 0x08) === 0) rotationAngle = r.readRD();
-      height = r.readRD();
-      if ((dataFlags & 0x10) === 0) widthFactor = r.readRD();
-      textVal = T();
-      if ((dataFlags & 0x20) === 0) gen = r.readBS();
-      if ((dataFlags & 0x40) === 0) hAlign = r.readBS();
-      if ((dataFlags & 0x80) === 0) vAlign = r.readBS();
-    }
+    // 【変更 0.9924】読みは計算の部品 (rust/kernels の dwg_ent.rs の text)。R14 までは省略の無い並び、R2000 からは旗で省いた値は既定の値
+    // (dataFlags の 1 は「既定の値で読まない」)。文字のバイトは部品が集め、文字にするのは JS (読み手の文字コード・UTF-16)。
+    // 値はほかの部品の呼び出し (_isLayoutOwned) の前に写しておく
+    const K = this._kernOf(o.r), sr = v >= 21 ? (o.sr || null) : null;
+    const R = K.bodyS(type, r, sr, v), b = K.takeBytes();
+    const elev = R[2], insertPt = [R[3], R[4]], alignPt = R[5] ? [R[6], R[7]] : null, ex: number[] | null = [R[8], R[9], R[10]];   // 【変更 0.8202】elev: 高さ (傾いた押し出しで使う)
+    const oblique = R[11], rotationAngle = R[12], height = R[13], widthFactor = R[14], gen = R[15], hAlign = R[16], vAlign = R[17];   // 【変更 0.971】斜体の角度・【変更 0.952】文字の向きの印 (2 左右の鏡像・4 上下の鏡像)
+    let textVal = DwgKernel.text(R, 18, b, r);
+    const mtType = type === 2 || type === 3 ? R[21] : 1, tagRead = mtType <= 1 && (type === 2 || type === 3) ? DwgKernel.text(R, 22, b, r) : '', afRead = R[25];
     if (type === 2 || type === 3) {
       // 属性: R2010 以降は版 (R2018 は加えて種類)。隠す印 (フラグ 1) が立っていれば描かない
-      if (v >= 24) r.readUnsignedByte();
-      const mtType = v >= 32 ? r.readUnsignedByte() : 1;
+      // 属性の版 (R2010 から)・種類 (R2018 から) は部品が読んだ (mtType)
       if (mtType > 1) {
         // 【追加 0.973】R2018 の複数行の属性 (種類 2 = ATTRIB・4 = ATTDEF)。仕様書 20.4.4: 埋め込みの MTEXT の欄が続く。
         // 【変更 0.2842】埋め込みの後ろ (注釈の欄) を読み飛ばしてタグ・印まで読み、1 行の属性と同じく隠す印 (1)・$ATTMODE・定数 (2) に従う。
@@ -1994,9 +1972,7 @@ export class BaseDwgParser {
         DwgHelpers.flipOcs(mt, ex);
         return mt;
       }
-      const tag = T();   // タグ
-      r.readBS();
-      const af = r.readUnsignedByte();
+      const tag = tagRead, af = afRead;   // タグ・属性の旗 (【変更 0.9924】部品が読んだ)
       // 【変更 0.1212】図面の $ATTMODE (0 = 属性を出さない、1 = ふつう、2 = 隠す属性も出す) にも従う (DXF は 0.971 から)
       const am = this.headerVars && this.headerVars.attMode;
       if (am === 0 || (am !== 2 && (af & 1))) return null;
