@@ -777,6 +777,8 @@ describe.skipIf(!has)('表のオブジェクト (0.10892〜)', () => {
     [57, '線種', p => [p.parseLineTypes(), p.resolveLineTypeName(0x10n)]],   // 【追加 0.10893】
     [53, '文字スタイル', p => [p.resolveTextStyle(0x10n), p._textFonts || null]],   // 【追加 0.10894】
     [69, '寸法スタイル', p => p._dimStyleSizes(0x10n)],   // 【追加 0.10895】
+    [49, 'ブロックの見出しの名前', p => p.readBlockHeaderName(0x10n)],   // 【追加 0.10896】
+    [73, '多重線スタイル', p => p._mlineStyle(0x10n)],   // 【追加 0.10896】
   ];
   for (const ver of [14, 15, 18, 21, 24, 27, 32]) {
     test('版 ' + ver, async () => {

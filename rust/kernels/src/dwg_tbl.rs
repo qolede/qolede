@@ -1,7 +1,7 @@
 //! 【追加 0.10892】DWG の表のオブジェクト (画層・線種・文字スタイルなど) の読み。1 回の呼び出しで、表の共通の見出し・種類ごとのデータ・
 //! ハンドルの区画の位置決め (BaseDwgParser.handleSectionReader と同じ) とハンドルの並びを読み、JS は名前の解決と物作りだけをする。
 //! 並びは 0.10891 までの dwg-base.ts と同じ (凍結した TypeScript と tests/unit/dwg-ent-body.test.ts で比べる)
-use crate::dwg_bits::{Bits, R};
+use crate::dwg_bits::{Bits, HRef, R};
 use crate::dwg_obj::{data, put_h, rec, tbl_head};
 
 /// 名前 (readNameString): 文字の流れがあれば TU、無ければ本体の流れの T。REC at = 1 (T) か 2 (TU)、at+1 = 位置、at+2 = 長さ
@@ -34,6 +34,8 @@ pub extern "C" fn dwg_tbl(kind: i32, pos: f64, end: f64, ver: i32, flags: i32, s
         51 => layer(&mut r, sr.as_mut(), hr.as_mut(), ver, flags, start, ds_in, &mut out),
         57 => ltype(&mut r, sr.as_mut(), ver, flags, &mut out),   // 【追加 0.10893】
         53 => style(&mut r, sr.as_mut(), ver, flags, &mut out),   // 【追加 0.10894】
+        49 => block_name(&mut r, sr.as_mut(), ver, flags, &mut out),   // 【追加 0.10896】
+        73 => mline_style(&mut r, sr.as_mut(), hr.as_mut(), ver, flags, start, ds_in, &mut out),   // 【追加 0.10896】
         69 => dimstyle(&mut r, sr.as_mut(), hr.as_mut(), ver, flags, start, ds_in, &mut out),   // 【追加 0.10895】
         _ => Err(-1),
     };
@@ -220,5 +222,77 @@ fn dim_handles(h: &mut Bits, reac: i32, xdm: bool) -> R<()> {
     let x = h.handle()?;
     put_h(14, Some(x));
     rec()[12] = 1.0;
+    Ok(())
+}
+
+/// 【追加 0.10896】ブロックの見出し (BLOCK_HEADER、型 49) の名前だけ (0.10895 までの readBlockHeaderName)。REC 5〜7 = 名前
+fn block_name(r: &mut Bits, mut sr: Option<&mut Bits>, v: i32, flags: i32, out: &mut Vec<u8>) -> R<()> {
+    let (reac, xdm) = tbl_head(r, v, flags)?;
+    { let o = rec(); o[3] = reac as f64; o[4] = xdm as i32 as f64; }
+    name(r, sr.as_deref_mut(), out, 5)
+}
+
+/// CMC (0.10895 までの dwg-annot.ts の readDwgCmc と同じ並び)。(番号, RGB (無ければ NaN), 値 (R2000 までは NaN))。名前は読み飛ばす
+fn cmc(r: &mut Bits, mut sr: Option<&mut Bits>, v: i32) -> R<(f64, f64, f64)> {
+    let idx = r.bs()?;
+    if v < 18 { return Ok((idx as f64, f64::NAN, f64::NAN)); }
+    let val = r.bl()?;
+    let fl = r.ub()?;
+    if fl & 1 != 0 { skip_t(r, sr.as_deref_mut())?; }
+    if fl & 2 != 0 { skip_t(r, sr.as_deref_mut())?; }
+    let u = val as u32;
+    let kind = (u >> 24) & 0xFF;
+    Ok((if kind == 0xC3 { (u & 0xFF) as f64 } else { idx as f64 }, if kind == 0xC2 { (u & 0xFFFFFF) as f64 } else { f64::NAN }, u as f64))
+}
+
+/// ハンドルを OUT_F64 に 5 つの数で積む (put_h と同じ形)
+fn push_h(f: &mut Vec<f64>, h: HRef) {
+    if h.offset < (1u128 << 53) { f.extend_from_slice(&[h.code as f64, h.offset as f64, 0.0, 0.0, 0.0]); } else {
+        let m = (1u128 << 40) - 1;
+        f.extend_from_slice(&[h.code as f64, -1.0, (h.offset >> 80) as f64, ((h.offset >> 40) & m) as f64, (h.offset & m) as f64]);
+    }
+}
+
+/// 【追加 0.10896】多重線スタイル (MLINESTYLE、型 73。0.10895 までの _mlineStyle)。並びは 名前 T・説明 T・印 BS・塗りの色 CMC・
+/// 始め・終わりの角度 BD・線の数 RC、線ごとに 離れ BD・色 CMC・線種の番号 BS (R2018 より前)。R2018 からは線ごとの線種がハンドルの区画
+/// (親・反応・外部辞書の後)。どこで止まっても状態を返す (JS は何も作らない)。
+/// REC 5〜7 = 名前、8 = 印、9〜11 = 塗りの色 (番号・RGB・値)、12 = 線の数。OUT_F64 = 線ごとに 離れ・番号・RGB・値・線種の番号 (R2018 からは NaN)、
+/// R2018 からはその後に線ごとの線種のハンドル (5 つの数)
+#[allow(clippy::too_many_arguments)]
+fn mline_style(r: &mut Bits, mut sr: Option<&mut Bits>, hr: Option<&mut Bits>, v: i32, flags: i32, start: f64, ds_in: f64, out: &mut Vec<u8>) -> R<()> {
+    let (reac, xdm) = tbl_head(r, v, flags)?;
+    let ds = if rec()[2].is_nan() { ds_in } else { rec()[2] };
+    { let o = rec(); o[3] = reac as f64; o[4] = xdm as i32 as f64; o[12] = 0.0; }
+    let f = unsafe { &mut *std::ptr::addr_of_mut!(crate::OUT_F64) };
+    f.clear();
+    name(r, sr.as_deref_mut(), out, 5)?;
+    skip_t(r, sr.as_deref_mut())?;   // 説明
+    let fl = r.bs()?;
+    let fill = cmc(r, sr.as_deref_mut(), v)?;
+    { let o = rec(); o[8] = fl as f64; o[9] = fill.0; o[10] = fill.1; o[11] = fill.2; }
+    r.bd()?; r.bd()?;
+    let nl = r.ub()?;
+    for _ in 0..nl {
+        let off = r.bd()?;
+        let c = cmc(r, sr.as_deref_mut(), v)?;
+        let lt = if v < 32 { r.bs()? as f64 } else { f64::NAN };
+        f.extend_from_slice(&[off, c.0, c.1, c.2, lt]);
+    }
+    rec()[12] = nl as f64;
+    if v >= 32 {
+        let has_sr = sr.is_some();
+        match hr {
+            Some(h) => mline_handles(h, reac, xdm, nl, f)?,
+            None => { handle_section(r, v, start, ds, has_sr)?; mline_handles(r, reac, xdm, nl, f)?; }
+        }
+    }
+    Ok(())
+}
+
+fn mline_handles(h: &mut Bits, reac: i32, xdm: bool, nl: i32, f: &mut Vec<f64>) -> R<()> {
+    h.handle()?;
+    for _ in 0..reac.max(0) { h.handle()?; }
+    if !xdm { h.handle()?; }
+    for _ in 0..nl { let x = h.handle()?; push_h(f, x); }
     Ok(())
 }
