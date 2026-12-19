@@ -35,6 +35,8 @@ pub extern "C" fn dwg_tbl(kind: i32, pos: f64, end: f64, ver: i32, flags: i32, s
         57 => ltype(&mut r, sr.as_mut(), ver, flags, &mut out),   // 【追加 0.11803】
         53 => style(&mut r, sr.as_mut(), ver, flags, &mut out),   // 【追加 0.11804】
         49 => block_name(&mut r, sr.as_mut(), ver, flags, &mut out),   // 【追加 0.11806】
+        0 => block_name(&mut r, sr.as_mut(), ver, flags, &mut out),    // 【追加 0.11807】見出しと名前だけ (画層の名前など)
+        2001 => db_color(&mut r, ver, flags),                         // 【追加 0.11807】色見本 (DBCOLOR)
         73 => mline_style(&mut r, sr.as_mut(), hr.as_mut(), ver, flags, start, ds_in, &mut out),   // 【追加 0.11806】
         69 => dimstyle(&mut r, sr.as_mut(), hr.as_mut(), ver, flags, start, ds_in, &mut out),   // 【追加 0.11805】
         _ => Err(-1),
@@ -225,7 +227,8 @@ fn dim_handles(h: &mut Bits, reac: i32, xdm: bool) -> R<()> {
     Ok(())
 }
 
-/// 【追加 0.11806】ブロックの見出し (BLOCK_HEADER、型 49) の名前だけ (0.11805 までの readBlockHeaderName)。REC 5〜7 = 名前
+/// 【追加 0.11806】ブロックの見出し (BLOCK_HEADER、型 49) の名前だけ (0.11805 までの readBlockHeaderName)。REC 5〜7 = 名前。
+/// 【追加 0.11807】kind 0 でほかの表の名前だけにも使う (0.11806 までの resolveLayerName)
 fn block_name(r: &mut Bits, mut sr: Option<&mut Bits>, v: i32, flags: i32, out: &mut Vec<u8>) -> R<()> {
     let (reac, xdm) = tbl_head(r, v, flags)?;
     { let o = rec(); o[3] = reac as f64; o[4] = xdm as i32 as f64; }
@@ -294,5 +297,15 @@ fn mline_handles(h: &mut Bits, reac: i32, xdm: bool, nl: i32, f: &mut Vec<f64>) 
     for _ in 0..reac.max(0) { h.handle()?; }
     if !xdm { h.handle()?; }
     for _ in 0..nl { let x = h.handle()?; push_h(f, x); }
+    Ok(())
+}
+
+/// 【追加 0.11807】色見本 (DBCOLOR、LibreDWG の dwg.spec の DBCOLOR = CMC 1 つ。0.11806 までの _dbColorRgb)。見出しの後の 番号 BS・値 BL。
+/// REC 8 = 値 (u32)
+fn db_color(r: &mut Bits, v: i32, flags: i32) -> R<()> {
+    tbl_head(r, v, flags)?;
+    r.bs()?;
+    let x = r.bl()?;
+    rec()[8] = (x as u32) as f64;
     Ok(())
 }
