@@ -72,7 +72,7 @@ fn carry(d: &mut Vec<u8>) -> i32 {
         if d[i] == b'9' { d[i] = b'0'; } else { d[i] += 1; return 0; }
     }
 }
-fn to_precision(x: f64, p: usize) -> String {
+pub(crate) fn to_precision(x: f64, p: usize) -> String {
     if !x.is_finite() { return ns(x); }
     if x == 0.0 { return if p > 1 { format!("0.{}", "0".repeat(p - 1)) } else { "0".into() }; }
     let neg = x < 0.0;
