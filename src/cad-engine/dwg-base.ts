@@ -7,7 +7,7 @@ import type { CadActiveView, CadGeoData } from './model';
 import { FormatError } from '../common/errors';   // 【追加 0.995】
 import { expandWidePolyline, hasWidth } from './wide-polyline';
 import type { WideVertex } from './wide-polyline';
-import { CAD_ACIS_BYTES, CAD_EXPAND_DOC_ENTITIES, CAD_PROXY_GFX_BYTES, DWG_LAYER_ENTRIES, DWG_POLY_POINTS } from '../common/limits';   // 【変更 0.516】上限は台帳から
+import { CAD_ACIS_BYTES, CAD_EXPAND_DOC_ENTITIES, CAD_PROXY_GFX_BYTES, DWG_LAYER_ENTRIES } from '../common/limits';   // 【変更 0.516】上限は台帳から
 import { CadArc, CadBlock, CadCircle, CadColor, CadDimension, CadEllipse, CadInsert, CadLayer, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadViewport, EntityProperties, ParseProgress, ParseWarn, Point2D } from './model';
 import type { CadEntity, SxfRaster } from './model';
 import { DwgBitReader } from './dwg-bits';
@@ -1517,19 +1517,15 @@ export class BaseDwgParser {
     for (const h of this.xclipHandles || []) {
       try {
         const info = this.getObjectReaderAndType(this.objectMap.get(h));
-        this._objHead(info);
-        const r = info.reader;
-        const n = r.readBS();
-        if (!(n >= 2) || n > DWG_POLY_POINTS) continue;
+        // 【変更 0.10901】読み (見出し・点・向き・原点・前後の面・逆の行列・ハンドルの区画の先頭) は rust/kernels の dwg_tbl.rs (dwg_tbl の 2006)
+        const K = this._kernOf(info.reader), { R, st } = K.tbl(2006, info, this.ver);
+        if (st) throw DwgKernel.error(st);
+        if (R[9]) continue;
+        const n = R[8], F = kernelsF64(K.k).slice(0, 2 * n + 12);
+        const d1 = DwgHelpers.resolveHandle(DwgKernel.ref(R, 14)!, h);
         const pts: Array<[number, number]> = [];
-        for (let i = 0; i < n; i++) { const p = r.read2RD(); pts.push([p[0], p[1]]); }
-        r.read3BD(); r.read3BD();   // 向き・原点
-        r.readBS();   // 枠を出すか
-        if (r.readBS()) r.readBD();   // 前の面
-        if (r.readBS()) r.readBD();   // 後ろの面
-        const inv: number[] = [];
-        for (let i = 0; i < 12; i++) inv.push(r.readBD());
-        const d1 = DwgHelpers.resolveHandle(this.handleSectionReader(info).readHandle(), h);
+        for (let i = 0; i < n; i++) pts.push([F[2 * i], F[2 * i + 1]]);
+        const inv: number[] = Array.from(F.subarray(2 * n, 2 * n + 12));
         const ins = this._ownerOf(this._ownerOf(d1));
         const poly = ins ? xclipPolygon(pts, inv) : null;
         if (poly) clips.set(ins.toString(16).toUpperCase(), poly);

@@ -40,6 +40,7 @@ pub extern "C" fn dwg_tbl(kind: i32, pos: f64, end: f64, ver: i32, flags: i32, s
         2003 => owner(&mut r, hr.as_mut(), ver, flags, start, ds_in, sr.is_some()),   // 【追加 0.10899】持ち主
         2004 => wipeout_vars(&mut r, ver, flags),                     // 【追加 0.10899】WIPEOUTVARIABLES
         2005 => sortents(&mut r, hr.as_mut(), ver, flags, start, ds_in, sr.is_some()),   // 【追加 0.10900】描く順の表
+        2006 => xclip(&mut r, hr.as_mut(), ver, flags, start, ds_in, sr.is_some()),   // 【追加 0.10901】ブロックの切り抜き
         2002 => image_def(&mut r, sr.as_mut(), ver, flags, &mut out),  // 【追加 0.10898】画像の定義 (IMAGEDEF) のファイル名
         73 => mline_style(&mut r, sr.as_mut(), hr.as_mut(), ver, flags, start, ds_in, &mut out),   // 【追加 0.10896】
         69 => dimstyle(&mut r, sr.as_mut(), hr.as_mut(), ver, flags, start, ds_in, &mut out),   // 【追加 0.10895】
@@ -365,5 +366,30 @@ fn sort_handles(h: &mut Bits, reac: i32, xdm: bool, n: i32, f: &mut Vec<f64>) ->
     for _ in 0..reac.max(0) { h.handle()?; }
     if !xdm { h.handle()?; }
     for _ in 0..=n { let x = h.handle()?; push_h(f, x); }
+    Ok(())
+}
+
+/// 【追加 0.10901】ブロックの切り抜き (SPATIAL_FILTER。0.10900 までの applyXclips の読み、acad-ts の _readSpatialFilter と同じ並び)。
+/// 見出しの後の 点の数 BS・点 2RD・向き 3BD・原点 3BD・枠を出すか BS・前の面 (BS が 0 でなければ BD)・後ろの面 (同じ)・逆の行列 12 BD、
+/// ハンドルの区画の先頭 (辞書)。REC 8 = 点の数、9 = 数が範囲の外で読まなかった (1)、14〜18 = ハンドル。OUT_F64 = 点 X・Y と行列 12
+fn xclip(r: &mut Bits, hr: Option<&mut Bits>, v: i32, flags: i32, start: f64, ds_in: f64, has_sr: bool) -> R<()> {
+    tbl_head(r, v, flags)?;
+    let ds = if rec()[2].is_nan() { ds_in } else { rec()[2] };
+    let f = unsafe { &mut *std::ptr::addr_of_mut!(crate::OUT_F64) };
+    f.clear();
+    let n = r.bs()?;
+    { let o = rec(); o[8] = n as f64; o[9] = 0.0; }
+    if !(n >= 2) || n > crate::dwg_ent::POLY_POINTS { rec()[9] = 1.0; return Ok(()); }
+    for _ in 0..n { let p = r.rd2()?; f.push(p[0]); f.push(p[1]); }
+    r.bd3()?; r.bd3()?;
+    r.bs()?;
+    if r.bs()? != 0 { r.bd()?; }
+    if r.bs()? != 0 { r.bd()?; }
+    for _ in 0..12 { let x = r.bd()?; f.push(x); }
+    let x = match hr {
+        Some(h) => h.handle()?,
+        None => { handle_section(r, v, start, ds, has_sr)?; r.handle()? }
+    };
+    put_h(14, Some(x));
     Ok(())
 }
