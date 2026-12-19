@@ -11,7 +11,6 @@
 // (レビュー指摘 F2) ので、同梱の版に合わせた。0.828 で 0.90.0 に、0.949 で 0.91.0 に、0.976 で 0.91.1 に、0.1166 で 0.91.2 に合わせた。その名前のフォルダは電子成果品ビューワーのフォルダには無い (0.88.0 のフォルダだけがある)。
 
 export const OOXML = { name: '@silurus/ooxml', legacy: '@silurus/ooxml-legacy-office', odf: '@silurus/ooxml-opendocument', version: '0.91.2' };   // 【変更 0.1115】odf を足した (版は 3 つとも同じでなければ読めない)
-export const LAZPERF = { name: 'laz-perf', version: '0.0.7' };
 // 【削除 0.1481】EZJWW (ezjww 0.7.14 の WASM と接続部)。JWC は TypeScript の読み取り (src/cad-engine/jwc.ts) になった
 export const WEBIFC = { name: 'web-ifc', version: '0.0.81' };   // 【追加 0.590】
 export const JXL_OXIDE = { name: 'jxl-oxide', version: '0.12.6' };   // 【変更 0.1018】JPEG XL の復号 (rust/jxl で WASM にする。版は rust/Cargo.lock)。0.1017 までは @jsquash/jxl 1.3.0
@@ -61,7 +60,6 @@ export const RUNTIME_PATCHES = [
   MATH_ENGINE_URL,
   { id: 'ooxml-dynamic-import', lib: OOXML, find: 'import("@@QD:名前@@")', replace: 'import(self.QdOoxmlUrl("名前"))', expected: '部品ごとに違う (BUILD_PATCHES の ooxml-refs の中)', onMismatch: '同梱していない部品は OoxmlLib.url が例外を投げる小さなモジュールにする' },
   { id: 'ooxml-ref-url', lib: OOXML, find: '@@QD:名前@@', replace: 'Blob URL・data: URL', expected: '部品ごとに違う (BUILD_PATCHES の ooxml-refs の中)', onMismatch: '同上' },
-  { id: 'lazperf-export', lib: LAZPERF, find: '(末尾に付け足す)', replace: ';export default createLazPerf;', expected: 1, onMismatch: 'createLazPerf が無ければ読み込みの例外。試験で確かめる' },
   { id: 'webifc-export', lib: WEBIFC, find: '(末尾に付け足す)', replace: ';export default WebIFCWasm2;', expected: 1, onMismatch: 'WebIFCWasm2 が無ければ読み込みの例外。試験で確かめる' },
   // 【追加 0.1112】geokernel の即時関数は globalThis.geokernel に置く。グローバルを汚さないよう、置き場を渡す引数だけを差し替えて export する
   GEOKERNEL_EXPORT,
@@ -105,10 +103,6 @@ export function resolveOoxmlRefs(src, urlOf) {
   const s = src.replace(/\bimport\(\s*"@@QD:([^@"'`]+)@@"\s*\)/g, (_m, n) => 'import(self.QdOoxmlUrl(' + JSON.stringify(n) + '))');
   return s.replace(/@@QD:([^@"'`]+)@@/g, (_m, n) => urlOf(n));
 }
-/** laz-perf の接続部を、data: URL で読めるモジュールの本文にする
- * @param {string} glue
- * @returns {string} */
-export function lazGlueModule(glue) { return glue + '\n;export default createLazPerf;'; }
 /** 【追加 0.590】web-ifc の接続部を、data: URL で読めるモジュールの本文にする
  * @param {string} glue
  * @returns {string} */

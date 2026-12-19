@@ -28,6 +28,8 @@ const MODULES = [
   { name: 'rar', pack: 'rar/rar.wasm.br.b64.txt', c: true },
   // 【追加 0.9711】同梱の部品を Brotli から広げる (brotli-decompressor)。common/brotli.ts が ?pack で読む。自分は Brotli にできないので gzip + base64
   { name: 'brotli', pack: 'brotli/brotli.wasm.gz.b64.txt', gzip: true },
+  // 【追加 0.10141】LAZ の点の記録の展開 (laz 0.14 = laz-rs、Apache-2.0)。common/laszip.ts が ?pack で読む。0.10140 までは laz-perf (C++、src/vendor/lazperf)
+  { name: 'laszip', pack: 'laszip/laszip.wasm.br.b64.txt' },
   // 【追加 0.1591】計算の芯 (展開・照合値など)。呼ぶ所が同期なので gzip にせず base64 だけにする (new WebAssembly.Module で同期に組み立てる)。
   // 【変更 0.1601】HTML に 1 回だけ埋め込む (src/manifest.json、id="qd-kernels-pack")。0.1600 までは common/kernels.ts が ?raw で読んでいた
   { name: 'kernels', pack: 'kernels/kernels.wasm.b64.txt', raw: true },

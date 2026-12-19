@@ -3,7 +3,7 @@
 //
 // 数百 MB〜GB 級の点群を、ファイルを少しずつ読みながら画面に出せる数 (既定 500 万点) まで間引く。
 //   ・LAS は点が固定長なので、ブロックごとに読んで、等間隔 (N 点に 1 点) で取る。
-//   ・LAZ は laz-perf (Apache-2.0。WASM 214 KB) で展開する。ファイル全体を WASM のメモリに置くので、約 1.5 GB まで。
+//   ・LAZ は rust/laszip (laz-rs、Apache-2.0) で塊ごとに展開する (【変更 0.10141】0.10140 までは laz-perf で、ファイル全体を WASM のメモリに置くので約 1.5 GB まで)。
 //   ・XYZ・PTS・CSV・TXT は行ごとに流し読みする。行の数は大きさから見積もり、見積もりが外れても 500 万点に収める。
 //   ・PLY (ASCII・binary)・PCD (ASCII・binary・binary_compressed) は頂点だけを読む。
 // 座標は、最初に取った点を原点にして Float32 で持つ (平面直角座標の 6〜7 桁の値をそのまま Float32 にすると崩れるため)。
@@ -11,14 +11,10 @@
 // =================================================================================================
 import { chunkedRead, readerContext, streamBytes, streamText } from '../../../common/reader-context';   // 【追加 0.568】
 import type { ReaderContext } from '../../../common/reader-context';
-import { bundled, bundledDataUrl, importBundled } from '../../../common/bundled-code';   // 【追加 0.566】
 import { FormatError, UserError } from '../../../common/errors';   // 【追加 0.563】
-import { COPC_HIERARCHY_PAGES, COPC_NODES, E57_IMAGE_BYTES, E57_XML_BYTES, LAS_BLOCK_BYTES, LAS_COLOR_PROBE_POINTS, LAS_EVLR_CS_BYTES, LAS_EVLR_SCAN, LAS_HEAD_BYTES, LAZ_FILE_BYTES, PCD_COMPRESSED_BYTES, PCD_LZF_RATIO, PCD_UNPACKED_BYTES, POINT_CLOUD_POINTS, POINT_REC_BATCH_BYTES } from '../../../common/limits';   // 【変更 0.522】上限は台帳から
-import { lazGlueModule } from '../../../common/lib-patches.mjs';   // 【追加 0.529】
-// 【変更 0.1492】0.1491 までは WASM を gzip せずに base64 (286 KB)、接続部を素の文字 (87 KB) で埋めていた。ほかの部品と同じく gzip + base64 にした (130 KB)
-import lazGlueGz from '../../../vendor/lazperf/laz-perf.glue.br.b64.txt?pack';
-import lazWasmGz from '../../../vendor/lazperf/laz-perf.wasm.br.b64.txt?pack';
-import { unpackGzipBase64 } from '../../../common/base64';   // 【追加 0.1241】
+import { COPC_HIERARCHY_PAGES, COPC_NODES, E57_IMAGE_BYTES, E57_XML_BYTES, LAS_BLOCK_BYTES, LAS_COLOR_PROBE_POINTS, LAS_EVLR_CS_BYTES, LAS_EVLR_SCAN, LAS_HEAD_BYTES, LAZ_FILE_BYTES, LAZ_TABLE_BYTES, PCD_COMPRESSED_BYTES, PCD_LZF_RATIO, PCD_UNPACKED_BYTES, POINT_CLOUD_POINTS, POINT_REC_BATCH_BYTES } from '../../../common/limits';   // 【変更 0.522】上限は台帳から
+import { Laszip } from '../../../common/laszip';   // 【追加 0.10141】LAZ の展開 (rust/laszip = laz-rs)。0.10140 までは laz-perf
+import type { LazChunk } from '../../../common/laszip';
 import { openKernels, takeResult, withKernels } from '../../../common/kernels';   // 【追加 0.1595】E57 の整数の取り出し・【追加 0.1597】文字の点群・【追加 0.9781】間引き (openKernels)
 import type { KernelsExports } from '../../../common/kernels';
 import { xmlParserError } from '../../../common/xml-error';   // 【追加 0.1931】parsererror の見分けを 1 つに (36 回目のレビュー RF1)
@@ -441,30 +437,17 @@ export async function sampleLas(file: File, cap: number, blocks: number): Promis
   return sp.finish(h.count, 'LAS ' + h.ver + ' (点形式 ' + h.pdrf + ')', []);
 }
 
-// ---- LAZ (laz-perf) ----
-type LazPerfMod = {
-  HEAPU8: Uint8Array; _malloc(n: number): number; _free(p: number): void;
-  ChunkDecoder: new () => { open(fmt: number, len: number, p: number): void; getPoint(dest: number): void; delete(): void };
-  LASZip: new () => { open(p: number, n: number): void; getPoint(dest: number): void; getCount(): number; getPointLength(): number; getPointFormat(): number; delete(): void };
-};
-let lazPromise: Promise<LazPerfMod> | null = null;
-// LAZ を解く WebAssembly (laz-perf) を一度だけ起こす
-function loadLazPerf(): Promise<LazPerfMod> {
-  if (!lazPromise) {
-    lazPromise = (async () => {
-      const unpack = unpackGzipBase64;   // 【変更 0.1562】common/base64 の 1 つを使う
-      const [bin, glueBytes] = await Promise.all([unpack(await lazWasmGz()), unpack(await lazGlueGz())]);
-      const lazGlue = new TextDecoder().decode(glueBytes);
-      // 【変更 0.515】new Function をやめ、同梱の接続部をモジュールとして読む (本体で文字からコードを作らない。接続部の中にも Function・eval は無い)。
-      // Blob URL でなく data: URL にしたのは、単体試験の Node でも同じ道を通すため
-      const m = await importBundled(bundledDataUrl(bundled(lazGlueModule(lazGlue))));
-      return (m.default as (o: object) => Promise<LazPerfMod>)({ wasmBinary: bin });
-    })();
-    // 【追加 0.1735】起こせなかった (メモリーが取れないなど) ときは覚えず、次の LAZ で起こし直す。0.1734 までは失敗した Promise を持ち続け、
-    // 一度失敗すると開き直すまで LAZ・COPC が全部同じ失敗になった (ほかの部品 jxl・jxr・7z・MPEG-1・Draco・JPEG 2000 などは忘れていた)
-    lazPromise.catch(() => { lazPromise = null; });
-  }
-  return lazPromise;
+// ---- LAZ ----
+// 【変更 0.10141】展開は rust/laszip (laz 0.14 = laz-rs、Apache-2.0) の部品 (src/common/laszip.ts)。0.10140 までは laz-perf 0.0.7 (C++ を
+//   Emscripten で WASM にしたもの、tests/unit/ref/point-read-ts.ts に凍結した読み方)。変わった所:
+//   ・波形 (ウェーブフォーム) の欄を持つ点形式 4・5・9・10 も広げる (laz-perf はメモリーの外を読んで止まるので断っていた)。
+//   ・塊の表 (chunk table) があれば、塊を 1 つずつファイルから切り出して広げる (ファイル全体を部品のメモリーに置かない。
+//     0.10140 までは約 1.5 GB までだった)。塊の表の無い LAZ だけは、前と同じくファイル全体を置いて頭から広げる (LAZ_FILE_BYTES まで)。
+/** 【追加 0.10141】見出しの VLR の並びから laszip の VLR (user "laszip encoded"・id 22204) の中身を取り出す */
+function laszipVlr(head: ArrayBuffer, h: LasHeader): Uint8Array {
+  const v = h.vlrs.find(x => x.user === 'laszip encoded' && x.id === 22204);
+  if (!v || v.at + v.len > head.byteLength) throw new FormatError('LAZ の圧縮の情報 (laszip の VLR) が見つかりません');
+  return new Uint8Array(head, v.at, v.len);
 }
 // 【追加 0.515】点のレコードを一度に置くバイト列の上限。点数もレコード長もファイルの値なので、積を確かめてから確保する。
 // 上限 500 万点でも、1 点 200 バイトまでは収まる (レコード長そのものは追加の項目があるので絞らない)
@@ -509,119 +492,134 @@ async function readCopc(file: File, h: LasHeader, head: ArrayBuffer, info: { at:
   for (const nd of nodes) total += nd.n;
   for (const nd of nodes) { if (sum + nd.n > o.cap) continue; pick.push(nd); sum += nd.n; if (nd.d > maxD) maxD = nd.d; }
   if (!pick.length) throw new UserError('上限 ' + o.cap.toLocaleString('ja-JP') + ' 点では最初の節も入りません');
-  const lp = await loadLazPerf();
-  const recLen = h.recLen, pdrf = h.pdrf;
-  const sp = new Sampler(o.cap, sum, POINT_RGB_AT[pdrf] !== undefined, true, true);
+  const lz = await Laszip.open(laszipVlr(head, h));
+  // 【変更 0.10141】記録の長さは laszip の VLR の項目の大きさの和 (laz-perf も同じ値を使っていた。見出しの値と違えば壊れている)
+  if (lz.recLen !== h.recLen) throw new FormatError('LAZ の圧縮の情報と点のレコード長が合いません');
+  const sp = new Sampler(o.cap, sum, POINT_RGB_AT[h.pdrf] !== undefined, true, true);
   let desc: Float64Array | null = null;
   let done = 0;
-  const dest = lp._malloc(recLen);
-  try {
-    for (let q = 0; q < pick.length; q++) {
-      if (!o.alive()) return null;
-      const nd = pick[q];
-      const recBytes = lasBlockBytes(nd.n, recLen);
-      const buf = new Uint8Array(await file.slice(nd.off, nd.off + nd.size).arrayBuffer());
-      const ptr = lp._malloc(buf.length);
-      const dec = new lp.ChunkDecoder();
-      const recs = new Uint8Array(recBytes);
-      try {
-        lp.HEAPU8.set(buf, ptr);
-        dec.open(pdrf, recLen, ptr);
-        for (let i = 0; i < nd.n; i++) { dec.getPoint(dest); recs.set(lp.HEAPU8.subarray(dest, dest + recLen), i * recLen); }
-      } catch (e) { throw lazFail(e); }   // 【修正 0.900】R3
-      finally { try { dec.delete(); } catch { /* 無視 */ } lp._free(ptr); }
-      desc ??= lasDesc(h, colScaleOf(recs.buffer, h));   // 色の枠 (8 ビットか 16 ビットか) は先頭の節で見分ける
-      lasRecords(sp, recs, nd.n, desc, h, 0, 1);
-      done += nd.n;
-      o.progress(done / sum, done.toLocaleString('ja-JP') + ' / ' + sum.toLocaleString('ja-JP') + ' 点 (深さ ' + nd.d + ')');
-      await o.yield();
-    }
-  } finally { lp._free(dest); }
+  for (let q = 0; q < pick.length; q++) {
+    if (!o.alive()) return null;
+    const nd = pick[q];
+    lasBlockBytes(nd.n, h.recLen);
+    const recs = lz.chunk(new Uint8Array(await file.slice(nd.off, nd.off + nd.size).arrayBuffer()), nd.n);
+    desc ??= lasDesc(h, colScaleOf(recs.buffer, h));   // 色の枠 (8 ビットか 16 ビットか) は先頭の節で見分ける
+    lasRecords(sp, recs, nd.n, desc, h, 0, 1);
+    done += nd.n;
+    o.progress(done / sum, done.toLocaleString('ja-JP') + ' / ' + sum.toLocaleString('ja-JP') + ' 点 (深さ ' + nd.d + ')');
+    await o.yield();
+  }
   sp.useHeaderRange(dv);
   const notes = sum < total ? ['COPC の浅い階層 (深さ 0〜' + maxD + ') だけを読みました (全体 ' + total.toLocaleString('ja-JP') + ' 点のうち ' + sum.toLocaleString('ja-JP') + ' 点)'] : [];
-  const ps = sp.finish(total, 'COPC (点形式 ' + pdrf + ')', notes.concat(lasWithheldNote(h, sum)));   // 【変更 0.1712】
+  const ps = sp.finish(total, 'COPC (点形式 ' + h.pdrf + ')', notes.concat(lasWithheldNote(h, sum)));   // 【変更 0.1712】
   if (!ps) allWithheld(h);
   if (ps) ps.cs = lasCs(head, h.vlrs) || await lasEvlrCs(file, head);   // 【変更 0.769】EVLR も
   return ps;
 }
 const LAZ_MAX_BYTES = LAZ_FILE_BYTES;
-/** 【追加 0.900】laz-perf (WASM) の中の C++ の例外は、Error ではなく文字列・数で投げられる。そのまま出すと「ビューワの不具合かもしれません
- * (… Exception catching is disabled …)」と出たので、形式の誤り (壊れたファイル) に替える。Error はそのまま通す (0.877 のレビュー R3) */
-// 【変更 0.3911】WASM の中の読み外し (WebAssembly.RuntimeError の memory access out of bounds) も同じ扱いにする。0.3901 までは Error として
-//   そのまま通し、「ビューワの不具合かもしれません」と出た (64 回目のレビュー、laspy・lazrs で作った LAZ と突き合わせて見つけた)
+/** 【追加 0.900】展開の部品の中で止まった (WebAssembly.RuntimeError: panic・メモリーの外) ときは、形式の誤り (壊れたファイル) に替える。
+ *  Error でない値もそう扱う。Error はそのまま通す (0.877 のレビュー R3)。【変更 0.10141】部品は laz-rs (Rust) になった */
 export function lazFail(e: unknown): unknown {
   const wasmTrap = typeof WebAssembly !== 'undefined' && typeof WebAssembly.RuntimeError === 'function' && e instanceof WebAssembly.RuntimeError;
   return e instanceof Error && !wasmTrap ? e : new FormatError('LAZ の圧縮データが壊れているか、途中で切れています');
 }
-/** 【追加 0.3911】laz-perf が展開できる点形式 (0〜3・6〜8)。波形 (ウェーブフォーム) の欄を持つ 4・5・9・10 は展開の途中で WASM の
- *  メモリの外を読んで止まる (laspy (lazrs) で作った LAZ で確かめた)。展開を始める前に、分かる言葉で断る */
-export const LAZ_POINT_FORMATS: ReadonlySet<number> = new Set([0, 1, 2, 3, 6, 7, 8]);
-function lazFormatCheck(pdrf: number) {
-  if (!LAZ_POINT_FORMATS.has(pdrf)) throw new UserError('波形 (ウェーブフォーム) の欄を持つ点形式 ' + pdrf + ' の LAZ は展開できません (展開の部品 laz-perf が対応していません)。LAS に直すと表示できます');
+/** 【追加 0.10141】塊の表の位置 (点の記録の始まりの 8 バイト。書き手が書き戻せなかったときはファイルの最後の 8 バイト。LASzip と laz-rs の決まり)。無ければ -1 */
+async function lazTableAt(file: File, dataOff: number): Promise<number> {
+  const at = async (a: number) => (a >= 0 && a + 8 <= file.size ? Number(new DataView(await file.slice(a, a + 8).arrayBuffer()).getBigInt64(0, true)) : -1);
+  let t = await at(dataOff);
+  if (t <= dataOff) t = await at(file.size - 8);
+  return t > dataOff && t < file.size ? t : -1;
 }
-// LAZ を読む (COPC なら readCopc)。点の形式を確かめ、塊ごとに解く
+/** 【追加 0.10141】塊の表を読み、塊ごとの [始まり, バイト数, 点の数] にする。表が読めない・つじつまが合わなければ null */
+async function lazChunks(file: File, lz: Laszip, h: LasHeader, tableAt: number): Promise<{ at: number; bytes: number; points: number }[] | null> {
+  if (lz.compressor === 1 || tableAt < 0) return null;   // 点ごと (塊なし) の古い LAZ・表の無い LAZ
+  let t: LazChunk[];
+  try { t = lz.table(new Uint8Array(await file.slice(tableAt, Math.min(file.size, tableAt + LAZ_TABLE_BYTES)).arrayBuffer())); }
+  catch (e) { if (e instanceof FormatError) return null; throw e; }
+  const out: { at: number; bytes: number; points: number }[] = [];
+  let at = h.dataOff + 8, left = h.count;
+  for (const c of t) {
+    if (left <= 0) break;
+    if (at + c.bytes > tableAt || !(c.points > 0)) return null;
+    out.push({ at, bytes: c.bytes, points: Math.min(c.points, left) });
+    at += c.bytes; left -= c.points;
+  }
+  return out.length ? out : null;
+}
+// LAZ を読む (COPC なら readCopc)。塊の表があれば塊ごとに、無ければファイル全体を置いて頭から広げる
 async function readLaz(file: File, o: PointCtx): Promise<PointSet | null> {
   const { head, h } = await lasHeadOf(file);   // 【変更 0.689】X16
   if (!h.laszip) throw new FormatError('LAZ の圧縮の情報 (laszip の VLR) が見つかりません');
-  lazFormatCheck(h.pdrf);   // 【追加 0.3911】
   const copc = h.vlrs.find(v => v.user === 'copc' && v.id === 1 && v.len >= 56);
-  if (copc) return readCopc(file, h, head, copc, o);
-  if (file.size > LAZ_MAX_BYTES) throw new UserError('LAZ が大きすぎます (' + mbText(file.size) + '。展開できるのは約 1,500 MB まで)。LAS に直してください');
-  if (!h.count) throw new FormatError('点がありません');
-  const lp = await loadLazPerf();
-  let ptr = 0, dest = 0;
-  let z: InstanceType<LazPerfMod['LASZip']> | null = null;
   try {
-    ptr = lp._malloc(file.size);
-    if (!ptr) throw new UserError('メモリが足りません');
-    for (let a = 0; a < file.size; a += 16 * 1024 * 1024) {
-      if (!o.alive()) return null;
-      const buf = new Uint8Array(await file.slice(a, Math.min(file.size, a + 16 * 1024 * 1024)).arrayBuffer());
-      lp.HEAPU8.set(buf, ptr + a);          // メモリが増えると HEAPU8 が作り直されるので、そのつど取り直す
-      o.progress(0.1 * Math.min(1, (a + buf.length) / file.size), 'LAZ を読んでいます');
-    }
-    z = new lp.LASZip();
-    z.open(ptr, file.size);
-    const recLen = z.getPointLength();
-    const count = Math.min(h.count, z.getCount() || h.count);
-    const hh: LasHeader = { ...h, recLen, pdrf: z.getPointFormat() & 0x3f };
-    dest = lp._malloc(recLen);
-    // 色の枠 (8 ビットか 16 ビットか) は、先頭の 2 万点で見分ける
-    const probe = Math.min(count, LAS_COLOR_PROBE_POINTS);
-    const sample = new Uint8Array(lasBlockBytes(probe, recLen));
-    for (let i = 0; i < probe; i++) { z.getPoint(dest); sample.set(lp.HEAPU8.subarray(dest, dest + recLen), i * recLen); }
-    z.delete(); z = new lp.LASZip(); z.open(ptr, file.size);
-    const shift = colScaleOf(sample.buffer, hh);
-    const sp = new Sampler(o.cap, count, POINT_RGB_AT[hh.pdrf] !== undefined, true, true);
-    const desc = lasDesc(hh, shift);
-    const k = sp.step;
-    // 【変更 0.9781】取る点の記録を溜めて、まとめて部品 (pts_records) に渡す
-    const per = Math.max(1, Math.floor(POINT_REC_BATCH_BYTES / recLen));
-    const stage = new Uint8Array(per * recLen);
-    let ns = 0;
-    const flush = () => { if (ns) { lasRecords(sp, stage, ns, desc, hh, 0, 1); ns = 0; } };
-    for (let i = 0; i < count; i++) {
-      z.getPoint(dest);
-      if (i % k === 0) { stage.set(lp.HEAPU8.subarray(dest, dest + recLen), ns * recLen); if (++ns === per) flush(); }
-      if ((i & 0xFFFF) === 0xFFFF) {
+    if (copc) return await readCopc(file, h, head, copc, o);
+    if (!h.count) throw new FormatError('点がありません');
+    const lz = await Laszip.open(laszipVlr(head, h));
+    if (lz.recLen !== h.recLen) throw new FormatError('LAZ の圧縮の情報と点のレコード長が合いません');
+    const count = h.count, recLen = h.recLen;
+    const chunks = await lazChunks(file, lz, h, await lazTableAt(file, h.dataOff));
+    // 次の n 点を広げる関数 (塊の表があれば塊ごと、無ければ頭から順に)
+    let next: () => Promise<{ recs: Uint8Array; n: number } | null>;
+    if (chunks) {
+      let ci = 0;
+      next = async () => {
+        if (ci >= chunks.length) return null;
+        const c = chunks[ci++];
+        lasBlockBytes(c.points, recLen);
+        return { recs: lz.chunk(new Uint8Array(await file.slice(c.at, c.at + c.bytes).arrayBuffer()), c.points), n: c.points };
+      };
+    } else {
+      if (file.size > LAZ_MAX_BYTES) throw new UserError('LAZ が大きすぎます (' + mbText(file.size) + '。塊の表の無い LAZ を展開できるのは約 1,500 MB まで)。LAS に直してください');
+      const whole = lz.wholeFile(file.size);
+      for (let a = 0; a < file.size; a += 16 * 1024 * 1024) {
         if (!o.alive()) return null;
-        o.progress(0.1 + 0.9 * i / count, i.toLocaleString('ja-JP') + ' / ' + count.toLocaleString('ja-JP') + ' 点');
-        await o.yield();
+        whole.write(a, new Uint8Array(await file.slice(a, Math.min(file.size, a + 16 * 1024 * 1024)).arrayBuffer()));
+        o.progress(0.1 * Math.min(1, (a + 16 * 1024 * 1024) / file.size), 'LAZ を読んでいます');
       }
+      whole.start(h.dataOff);
+      const per = Math.max(1, Math.floor(POINT_REC_BATCH_BYTES / recLen));
+      let left = count;
+      next = async () => {
+        if (left <= 0) return null;
+        const n = Math.min(per, left);
+        left -= n;
+        return { recs: lz.next(n), n };
+      };
     }
-    flush();
+    // 色の枠 (8 ビットか 16 ビットか) は、先頭の 2 万点で見分ける。見分けに広げた記録は、そのまま点にも使う
+    const probe = Math.min(count, LAS_COLOR_PROBE_POINTS);
+    const held: { recs: Uint8Array; n: number }[] = [];
+    let got = 0;
+    while (got < probe) {
+      const b = await next();
+      if (!b) break;
+      held.push(b); got += b.n;
+    }
+    const sample = new Uint8Array(lasBlockBytes(Math.min(probe, got), recLen));
+    for (let i = 0, at = 0; i < held.length && at < sample.length; i++) { const r = held[i].recs.subarray(0, sample.length - at); sample.set(r, at); at += r.length; }
+    const shift = colScaleOf(sample.buffer, h);
+    const sp = new Sampler(o.cap, count, POINT_RGB_AT[h.pdrf] !== undefined, true, true);
+    const desc = lasDesc(h, shift);
+    const k = sp.step;
+    let i0 = 0;
+    const feed = (b: { recs: Uint8Array; n: number }) => { lasRecords(sp, b.recs, b.n, desc, h, i0, k); i0 += b.n; };
+    for (const b of held) feed(b);
+    held.length = 0;
+    for (;;) {
+      if (!o.alive()) return null;
+      const b = await next();
+      if (!b) break;
+      feed(b);
+      o.progress(0.1 + 0.9 * Math.min(1, i0 / count), Math.min(i0, count).toLocaleString('ja-JP') + ' / ' + count.toLocaleString('ja-JP') + ' 点');
+      await o.yield();
+    }
     const dv = new DataView(head);
     sp.useHeaderRange(dv);
-    const ps = sp.finish(count, 'LAZ ' + h.ver + ' (点形式 ' + hh.pdrf + ')', lasNotes(head).concat(lasWithheldNote(hh, count)));   // 【変更 0.1191】LAS 1.5【変更 0.1712】
-    if (!ps) allWithheld(hh);
+    const ps = sp.finish(count, 'LAZ ' + h.ver + ' (点形式 ' + h.pdrf + ')', lasNotes(head).concat(lasWithheldNote(h, count)));   // 【変更 0.1191】LAS 1.5【変更 0.1712】
+    if (!ps) allWithheld(h);
     if (ps) ps.cs = lasCs(head, h.vlrs) || await lasEvlrCs(file, head);   // 【変更 0.769】EVLR も
     return ps;
   } catch (e) { throw lazFail(e); }   // 【修正 0.900】R3
-  finally {
-    try { if (z) z.delete(); } catch { /* 無視 */ }
-    if (dest) lp._free(dest);
-    if (ptr) lp._free(ptr);
-  }
 }
 
 // ---- 文字の点群 (XYZ・PTS・CSV・TXT) ----

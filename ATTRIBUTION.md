@@ -28,7 +28,7 @@ This document lists the specifications, libraries, code and data that Qolédé u
 | [IFC (buildingSMART、ISO 16739)](https://technical.buildingsmart.org/standards/ifc/ifc-formats/) | IFC の属性と階層の読み取り | 形状は web-ifc |
 | [ISO 10303-21](https://www.iso.org/standard/63141.html) | P21 (SXF)・STEP の読み取り | |
 | [OCCT BRep Format](https://dev.opencascade.org/doc/overview/html/specification__brep_format.html) | BREP の見分け | 形状は occt-import-js |
-| ASPRS LAS Specification、[COPC](https://copc.io/)、[E57 (ASTM E2807)](http://www.libe57.org/)、[PCD](https://pointclouds.org/documentation/tutorials/pcd_file_format.html) | 点群の読み取り | LAZ の展開は laz-perf |
+| ASPRS LAS Specification、[COPC](https://copc.io/)、[E57 (ASTM E2807)](http://www.libe57.org/)、[PCD](https://pointclouds.org/documentation/tutorials/pcd_file_format.html) | 点群の読み取り | LAZ の展開は laz-rs |
 | [ECMA-376 (Office Open XML)](https://ecma-international.org/publications-and-standards/standards/ecma-376/)、[Microsoft Office File Formats ([MS-DOC] など)](https://learn.microsoft.com/en-us/openspecs/office_file_formats/) | Word・Excel・PowerPoint の表示の補い | 表示の本体は @silurus/ooxml |
 | [OpenDocument 1.3 (OASIS)](https://docs.oasis-open.org/office/OpenDocument/v1.3/) | ods・odt・odp の読み取り | |
 | [RFC 9106 Argon2](https://www.rfc-editor.org/rfc/rfc9106)・[RFC 7693 BLAKE2](https://www.rfc-editor.org/rfc/rfc7693)・[XML Encryption 1.1 (W3C)](https://www.w3.org/TR/xmlenc-core1/) | 合言葉つきの OpenDocument の暗号を解く (Argon2id の鍵・AES-256-GCM・AES-256-CBC の W3C の詰め物) | RFC 9106 の試験値と照合。0.7551 から |
@@ -92,7 +92,7 @@ This document lists the specifications, libraries, code and data that Qolédé u
 | @mediabunny/ac3 (FFmpeg の AC-3 の部分) | MPL-2.0 (FFmpeg は LGPL-2.1 以降) | [github.com/Vanilagy/mediabunny](https://github.com/Vanilagy/mediabunny)、[ffmpeg.org](https://ffmpeg.org/) | AVCHD の音 (AC-3・E-AC-3) を読む (0.1125 から) |
 | mediabunny | MPL-2.0 | [github.com/Vanilagy/mediabunny](https://github.com/Vanilagy/mediabunny) | AVCHD の .mts・.m2ts (MPEG-TS) を MP4 に詰め替えて再生 |
 | @sunbox/occt-import-js (occt-import-js のフォーク、Open CASCADE Technology 8.0) | LGPL-2.1 (OCCT は LGPL-2.1 と Open CASCADE の例外) | [github.com/SunboX/occt-import-js](https://github.com/SunboX/occt-import-js)、[github.com/kovacsv/occt-import-js](https://github.com/kovacsv/occt-import-js)、[github.com/Open-Cascade-SAS/OCCT](https://github.com/Open-Cascade-SAS/OCCT) | STEP・IGES・BREP の形状の取り出し (0.1127 から OCCT 8.0 のフォーク。接続部の読み込み方だけ直す) |
-| laz-perf | Apache-2.0 | [github.com/hobuinc/laz-perf](https://github.com/hobuinc/laz-perf) | LAZ の点群の展開 |
+| laz-rs (laz 0.14、依存の byteorder・num-traits) | Apache-2.0 (依存は MIT を選択) | [github.com/tmontaigu/laz-rs](https://github.com/tmontaigu/laz-rs) | LAZ の点群の展開 (`rust/laszip` で WebAssembly に組む。0.10141 から。0.10140 までは laz-perf) |
 | jxl-oxide | MIT (MIT と Apache-2.0 から選択) | [github.com/tirr-c/jxl-oxide](https://github.com/tirr-c/jxl-oxide) | JPEG XL の復号 (`rust/jxl` で WebAssembly に組む) |
 | moxcms・pxfm (jxl-oxide の中) | BSD-3-Clause (BSD-3-Clause と Apache-2.0 から選択) | [github.com/awxkee/moxcms](https://github.com/awxkee/moxcms) | JPEG XL の色の変換 |
 | そのほか jxl-oxide が使う Rust の crate (brotli-decompressor・bytemuck・num-traits・tracing など 9 個と Rust の標準ライブラリ) | MIT・BSD-3-Clause | [crates.io](https://crates.io/) | |
