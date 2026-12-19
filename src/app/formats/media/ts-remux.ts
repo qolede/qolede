@@ -12,7 +12,6 @@
 //     (Chrome は大きな Blob を必要に応じてディスクに置く)。MP4 の頭 (mdat の大きさ) だけが最後に書き直されるので、最初の部品は持っておく。
 //   ・どこへも送らない (ファイルを読んで、手元で詰め替えるだけ)。
 // =================================================================================================
-import type { StreamTargetChunk } from 'mediabunny';
 import { TS_REMUX_BYTES } from '../../../common/limits';
 import { FormatError } from '../../../common/errors';
 import { ffmpegRemux } from './ffmpeg';   // 【追加 0.10771】
@@ -22,24 +21,7 @@ export interface RemuxResult { blob: Blob; notes: string[] }
 /** 詰め替える拡張子 (MPEG-TS の動画) */
 export const TS_VIDEO_EXT = /^(mts|m2ts)$/i;
 
-/** 位置つきの書き出しを受けて Blob にまとめる。最初の部品だけはメモリに持ち、後からの書き直し (頭の大きさの欄) を受ける */
-export class BlobSink {
-  head: Uint8Array | null = null;
-  parts: Blob[] = [];
-  end = 0;
-  write(c: StreamTargetChunk) {
-    const d = c.data, p = c.position;
-    if (p === this.end) {
-      if (!this.head) this.head = d.slice();
-      else this.parts.push(new Blob([d]));
-      this.end += d.length;
-      return;
-    }
-    if (this.head && p >= 0 && p + d.length <= this.head.length) { this.head.set(d, p); return; }
-    throw new Error('MP4 の書き出しの位置が想定と違います (' + p + ')');
-  }
-  blob(type: string) { return new Blob(this.head ? [this.head as BlobPart, ...this.parts] : this.parts, { type }); }
-}
+// 【削除 0.10772】BlobSink (mediabunny の書き出しを受けて Blob にまとめる所)。FFmpeg の部品の書き出しは formats/media/ffmpeg-remux の PosSink
 
 /**
  * MPEG-TS の動画を MP4 に詰め替える。progress は 0〜1。stale が true を返したら途中でやめる (AbortError)

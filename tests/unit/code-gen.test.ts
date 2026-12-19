@@ -38,7 +38,7 @@ const SOURCES: [string, string][] = [
   ['app/formats/image/jpx-reduce.ts', 'bundled(new TextDecoder().decode(g))'],
   // 【追加 0.1123】OpenJPEG の接続部 (末尾に export default を足しただけ)。【削除 0.10012】Draco の接続部 (rust/draco の wasm だけになった)
   // 【削除 0.10771】app/formats/media/ts-remux.ts の @mediabunny/ac3 (FFmpeg の部品に替えた)
-  ['app/formats/media/mediabunny.ts', 'bundled(code)'],   // 【追加 0.3362】mediabunny (npm の束ねた版を書き換えない)   // 【追加 0.1125】@mediabunny/ac3 (mediabunny の import 3 か所だけを本体に向けた)
+  // 【削除 0.10772】app/formats/media/mediabunny.ts (mediabunny を外し、MP4 のまとめは FFmpeg の部品に替えた)
   ['app/formats/office/doc-fallback.ts', 'bundled(new TextDecoder().decode(g))'],   // 【追加 0.1085】@file-viewer/doc
   ['pdfium/loader.ts', 'bundled(p.script)'],
   ['app/formats/office/ooxml-lib.ts', 'bundled(f.s)'],   // wasm

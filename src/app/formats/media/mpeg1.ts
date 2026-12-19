@@ -3,20 +3,19 @@
 //
 // 2000 年前後のデジカメ・ビデオ CD の動画の多くは、MPEG プログラムストリームに MPEG-1 の映像と MPEG-1 Audio Layer II (MP2) の音を
 // 入れたもので、Chrome・Edge の video 要素は開かない。復号は pl_mpeg (MIT。rust/mpeg1 で WebAssembly にした) で 1 コマずつ行い、
-// AVI (Motion JPEG) と同じく、ブラウザーの符号化 (WebCodecs) で H.264 (無ければ VP9・VP8) に直して mediabunny で MP4 にまとめる。
+// AVI (Motion JPEG) と同じく、ブラウザーの符号化 (WebCodecs) で H.264 (無ければ VP9) に直して MP4 にまとめる (【変更 0.10772】まとめるのは
+// FFmpeg の部品、formats/media/mp4-writer。0.10771 までは mediabunny 1.66.8 で、VP8 も候補にしていた)。
 //   ・ファイルは 1 MB ずつ部品に渡す (全体をメモリーに持たない)。B コマの並べ替えも部品が行う。
 //   ・音は MP2 を 48 kHz の AAC か Opus に。音の無いものは映像だけ。
 //   ・MPEG-2 の映像 (DVD など。見出しの後ろに系列の拡張 00 00 01 B5 がある) は作り直せないので、今までどおり案内を出す。
 //   ・どこへも送らない (ファイルを読んで、手元で作り直すだけ)。
 // =================================================================================================
-import type { AudioSampleSource, Output, StreamTargetChunk } from 'mediabunny';
-import { mediabunny } from './mediabunny';   // 【変更 0.3362】使うときに読む (本体のスクリプトに束ねない)
 import { FormatError } from '../../../common/errors';
 import { devLog, ignored } from '../../../common/ignore';
 import { MPEG1_PROBE_BYTES, TS_REMUX_BYTES } from '../../../common/limits';
 import { unpackGzipBase64 } from '../../../common/base64';
 import mpeg1WasmGz from '../../../vendor/mpeg1/mpeg1.wasm.br.b64.txt?pack';
-import { BlobSink } from './ts-remux';
+import { AudioTrackEncoder, Mp4Writer, pickAudioEncoder, pickVideoEncoder, VideoTrackEncoder } from './mp4-writer';   // 【追加 0.10772】
 import { isMpegPs, mpegVideoKind } from './mpeg-kind';
 import type { RemuxResult } from './ts-remux';
 
@@ -64,8 +63,6 @@ async function transcodeOne(file: Blob, opts: { progress?: (f: number) => void; 
   const abort = () => { const e = new Error('中止しました'); e.name = 'AbortError'; return e; };
   if (opts.stale && opts.stale()) throw abort();   // 【追加 0.1714】順番を待つ間に別のファイルへ移った
   const m = await mpeg1Mod();
-  const { AudioSample, AudioSampleSource, Mp4OutputFormat, Output, StreamTarget, VideoSample, VideoSampleSource, QUALITY_HIGH,
-    getFirstEncodableAudioCodec, getFirstEncodableVideoCodec } = await mediabunny();
   let pos = 0;
   /** ファイルの続きを部品に渡す。終わりなら end() を呼んで false */
   const feed = async () => {
@@ -78,7 +75,8 @@ async function transcodeOne(file: Blob, opts: { progress?: (f: number) => void; 
     pos += u8.length;
     return true;
   };
-  let output: Output | null = null;
+  let mp4: Mp4Writer | null = null;
+  let venc: VideoTrackEncoder | null = null, asrc: AudioTrackEncoder | null = null;
   try {
     if (!m.open(CHUNK)) throw new FormatError('MPEG-1 の動画を読むメモリーが足りません。');
     while (!m.headers() && pos < Math.min(file.size, MPEG1_PROBE_BYTES * 4)) await feed();
@@ -88,22 +86,16 @@ async function transcodeOne(file: Blob, opts: { progress?: (f: number) => void; 
     if (!(fps > 0 && fps < 1000)) throw new FormatError('MPEG-1 のコマの速さが読めません。');
     const notes: string[] = [];
     const evenW = w & ~1, evenH = h & ~1;   // 符号化は偶数の大きさ。面は 16 の倍数で持つので、奇数なら 1 画素落とす
-    const vcodec = await getFirstEncodableVideoCodec(['avc', 'vp9', 'vp8'], { width: evenW, height: evenH });
+    const vcodec = await pickVideoEncoder(evenW, evenH, fps, 'high');
     if (!vcodec) throw new FormatError('このブラウザーでは動画を符号化できないため、再生できる形に直せません。');
-    const sink = new BlobSink();
-    output = new Output({ format: new Mp4OutputFormat({ fastStart: false }), target: new StreamTarget(new WritableStream<StreamTargetChunk>({ write: c => sink.write(c) }), { chunked: true }) });
-    const vsrc = new VideoSampleSource({ codec: vcodec, quality: QUALITY_HIGH, sizeChangeBehavior: 'contain' });
-    output.addVideoTrack(vsrc, { frameRate: fps });
+    mp4 = await Mp4Writer.create();
+    venc = new VideoTrackEncoder(mp4, vcodec.kind, vcodec.config);
     const sr = m.audio_streams() ? m.samplerate() : 0;
-    let asrc: AudioSampleSource | null = null;
     if (sr > 0) {
-      const acodec = await getFirstEncodableAudioCodec(['aac', 'opus'], { numberOfChannels: 2, sampleRate: 48000 });
-      if (acodec) {
-        asrc = new AudioSampleSource({ codec: acodec, quality: QUALITY_HIGH, transform: { sampleRate: 48000, numberOfChannels: 2 } });
-        output.addAudioTrack(asrc);
-      } else notes.push('音 (MP2) は、このブラウザーで直せないため省き、無音で再生します。');
+      const acodec = await pickAudioEncoder(2, 'high');
+      if (acodec) asrc = new AudioTrackEncoder(mp4, acodec.kind, acodec.config);
+      else notes.push('音 (MP2) は、このブラウザーで直せないため省き、無音で再生します。');
     }
-    await output.start();
     // 音は 1 秒ほどずつまとめて渡す (1 区切り 1152 標本、左右交互)
     const SPF = 1152;
     let aParts: Float32Array[] = [], aStart = -1, aNext = 0;
@@ -111,9 +103,7 @@ async function transcodeOne(file: Blob, opts: { progress?: (f: number) => void; 
       if (!asrc || !aParts.length) return;
       const all = new Float32Array(aParts.length * SPF * 2);
       aParts.forEach((x, i) => all.set(x, i * SPF * 2));
-      const smp = new AudioSample({ data: all, format: 'f32', numberOfChannels: 2, sampleRate: sr, timestamp: aStart });
-      await asrc.add(smp);
-      smp.close();   // 放さないと mediabunny がコンソールに警告を出す
+      await asrc.add(all, 2, sr, aStart);   // 48 kHz にするのは mp4-writer
       aParts = []; aStart = -1;
     };
     // 【変更 0.1714】音を MP4 に入れないとき (このブラウザーで音を符号化できない) も、音は読んで捨てる。pl_mpeg は音を読まないと
@@ -146,10 +136,7 @@ async function transcodeOne(file: Blob, opts: { progress?: (f: number) => void; 
           img.set(mem.subarray(Cr.p + y * Cr.w, Cr.p + y * Cr.w + cw), o2 + y * cw);
         }
         const t = n / fps;
-        const s = new VideoSample(img, { format: 'I420', codedWidth: evenW, codedHeight: evenH, timestamp: t, duration: 1 / fps,
-          colorSpace: { matrix: 'smpte170m', primaries: 'smpte170m', transfer: 'smpte170m', fullRange: false } });   // MPEG-1 は BT.601・狭い範囲
-        await vsrc.add(s);
-        s.close();
+        await venc.add({ i420: img, w: evenW, h: evenH, colorSpace: { matrix: 'smpte170m', primaries: 'smpte170m', transfer: 'smpte170m', fullRange: false } }, t, 1 / fps);   // MPEG-1 は BT.601・狭い範囲
         n++;
         await takeAudio(t + 1 / fps);
         if (opts.progress && (n & 15) === 0) opts.progress(Math.min(0.99, pos / file.size));
@@ -163,16 +150,18 @@ async function transcodeOne(file: Blob, opts: { progress?: (f: number) => void; 
     if (!n) throw new FormatError('MPEG-1 の映像のコマを 1 枚も復号できませんでした (壊れているかもしれません)。');
     await takeAudio(Infinity);
     await flushAudio();
-    if (asrc) asrc.close();
-    vsrc.close();
-    await output.finalize();
+    if (asrc) await asrc.close();
+    await venc.close();
+    const blob = mp4.finish();
     if (opts.progress) opts.progress(1);
-    return { blob: sink.blob('video/mp4'), notes };
+    return { blob, notes };
   } catch (e) {
-    if (output) await output.cancel().catch(e2 => devLog('作り直しの取り消し', e2));
     if (e instanceof WebAssembly.RuntimeError) { modPromise = null; throw new FormatError('MPEG-1 の動画を復号できません (' + String(e.message).slice(0, 120) + ')。', { cause: e }); }
     throw e;
   } finally {
+    venc?.dispose();
+    asrc?.dispose();
+    mp4?.close();
     try { m.close(); } catch (e) { devLog('MPEG-1 の部品を閉じる', e); }
   }
 }

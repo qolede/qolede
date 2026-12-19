@@ -89,6 +89,6 @@ FOR ANY DAMAGES OR OTHER LIABILITY, WHETHER IN CONTRACT, TORT OR OTHERWISE,
 ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
- ---- Eigen: Mozilla Public License 2.0 (全文は mediabunny の注釈 23-mediabunny-note.html に載せている) ----
+ ---- Eigen: Mozilla Public License 2.0 (全文は web-ifc の注釈 23-webifc-note.html に載せている。【変更 0.10772】0.10771 までは mediabunny の注釈) ----
      ================================================================================================= -->
 `);
