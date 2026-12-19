@@ -794,24 +794,23 @@ export class BaseDwgParser {
     try {
       const info = this.getObjectReaderAndType(this.objectMap.get(handle));
       if (info.type === 53) {
-        const r = info.reader;
-        this._objHead(info);
-        const name = this.readNameString(r, info.stringReader);
-        if (this.ver <= 18) { r.readBit(); r.readBS(); r.readBit(); } else r.readBS();
-        r.readBit();   // 形 (シェイプ) の印
-        const vertical = !!r.readBit();
-        result = { name: name || "", vertical };
+        // 【変更 0.10894】読み (見出し・名前・縦書き・幅係数・斜体の角度・書体のファイル名) は rust/kernels の dwg_tbl.rs (dwg_tbl の 53)
+        const r = info.reader, { R, st, b } = this._kernOf(r).tbl(53, info, this.ver);
+        if (st) throw DwgKernel.error(st);
+        const name = DwgKernel.text(R, 5, b, r);
+        result = { name: name || "", vertical: R[8] !== 0 };
         // 【追加 0.4062】書体のファイル名 (高さ・幅係数・斜体の角度 BD・文字の向き RC・前の高さ BD の後の T)。TrueType の書体なら覚え、図面に付ける
         // 【追加 0.8205】幅係数と斜体の角度 (ラジアン) も覚え、MTEXT に使う (DXF の 0.3434 と同じ)
-        try {
-          r.readBD();
-          const wf = r.readBD(), obl = r.readBD() * 180 / Math.PI;
+        if (R[10]) {
+          const wf = R[11], obl = R[12] * 180 / Math.PI;
           if (wf > 0 && wf < 100) result.wf = wf;
           if (Number.isFinite(obl) && Math.abs(obl) < 85) result.obl = obl;
-          r.readUnsignedByte(); r.readBD();
-          const fam = ttfFamily(this.readNameString(r, info.stringReader));
+        }
+        if (R[9]) ParseWarn.skip("BaseDwgParser.textFont", DwgKernel.error(R[9]));
+        else {
+          const fam = ttfFamily(DwgKernel.text(R, 13, b, r));
           if (fam && name) (this._textFonts ||= {})[name.toUpperCase()] = fam;
-        } catch (e) { ParseWarn.skip("BaseDwgParser.textFont", e); }
+        }
       }
     } catch (e) { ParseWarn.skip("BaseDwgParser.resolveTextStyle", e); }
     this._textStyleCache.set(handle, result);

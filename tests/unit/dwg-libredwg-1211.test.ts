@@ -84,16 +84,27 @@ describe('0.1213 文字スタイル (STYLE) の名前と縦書き', () => {
   }, 60000);
   test('形の印 (1 つ目) と縦書きの印 (2 つ目) の順', async () => {
     // LibreDWG の dwg.spec の注 (「ODA の文書は誤り」) どおり、形の印が先。見本 (R14〜R2018 の Leader) の ltypeshp.shx のスタイルで確かめた
+    // 【変更 0.10894】読みは rust/kernels (dwg_tbl の 53) なので、R2000 の並びどおりのビット列を書いて読ませる
     const { BaseDwgParser } = await import('../../src/cad-engine/dwg-base');
-    const bits = [false, true];
-    const fake: any = {
+    const { DwgBitReader } = await import('../../src/cad-engine/dwg-bits');
+    const bits: number[] = [];
+    const n = (v: number, c: number) => { for (let i = c - 1; i >= 0; i--) bits.push((v >> i) & 1); };
+    const rc = (v: number) => n(v & 255, 8);
+    const bs = (v: number) => { n(0, 2); rc(v); rc(v >> 8); };
+    n(0, 32);              // 大きさ RL
+    n(0, 4); n(1, 4); rc(1);   // 自分のハンドル
+    bs(0);                 // 拡張データ無し
+    n(0, 2); n(0, 32);     // 反応子の数 BL
+    bs(4); for (const c of 'TATE') rc(c.charCodeAt(0));
+    n(0, 1); bs(0); n(0, 1);   // 64 の印 B・番号 BS・外部参照 B
+    n(0, 1); n(1, 1);      // 形 (0)・縦書き (1)
+    const u = new Uint8Array(Math.ceil(bits.length / 8) + 8);
+    bits.forEach((x, i) => { if (x) u[i >> 3] |= 0x80 >> (i & 7); });
+    const fake: any = Object.assign(Object.create(BaseDwgParser.prototype), {
       objectMap: new Map([[1n, 0]]), ver: 15,
-      getObjectReaderAndType: () => ({ type: 53, stringReader: null, reader: { readBit: () => bits.shift() ?? false, readBS: () => 0, readText: () => 'TATE' } }),
-      _objHead: () => ({}), readNameString: (r: any) => r.readText(),
-    };
-    // 名前の後ろの 64 の印 B・番号 BS・外部参照 B を読み飛ばしてから 形・縦書き
-    bits.unshift(false, false);
-    expect(BaseDwgParser.prototype.resolveTextStyle.call(fake, 1n)).toEqual({ name: 'TATE', vertical: true });
+      getObjectReaderAndType: () => ({ type: 53, stringReader: null, reader: new DwgBitReader(u) }),
+    });
+    expect(fake.resolveTextStyle(1n)).toEqual({ name: 'TATE', vertical: true });
   });
   test.skipIf(!has('example_2000'))('縦書きの文字スタイルの文字は縦に組む', async () => {
     const { BaseDwgParser } = await import('../../src/cad-engine/dwg-base');

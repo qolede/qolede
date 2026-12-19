@@ -766,6 +766,7 @@ describe.skipIf(!has)('表のオブジェクト (0.10892〜)', () => {
   const TABLES: [number, string, (p: any) => unknown][] = [
     [51, '画層', p => p.parseLayerObject(0x10n)],
     [57, '線種', p => [p.parseLineTypes(), p.resolveLineTypeName(0x10n)]],   // 【追加 0.10893】
+    [53, '文字スタイル', p => [p.resolveTextStyle(0x10n), p._textFonts || null]],   // 【追加 0.10894】
   ];
   for (const ver of [14, 15, 18, 21, 24, 27, 32]) {
     test('版 ' + ver, async () => {
