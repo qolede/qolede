@@ -96,6 +96,11 @@ export interface KernelsExports {
   stl_sniff(data: number, len: number): number;   // 【追加 0.11508】STL (mesh_stl.rs)
   stl_plan(data: number, len: number): number;
   stl_ascii(p: number, n: number): number;
+  tds_sniff(data: number, len: number, total: number): number;   // 【追加 0.11509】3DS の塊の木 (tds_read.rs)
+  tds_read(data: number, len: number): number;
+  tds_use(i: number): number;
+  tds_emit_group(g: number, want: number, x0: number, x1: number, x2: number, x3: number): void;
+  tds_read_free(): void;
   tiff_pages(data: number, len: number, budget: number, values: number, pagesMax: number): number;
   /** 【追加 0.11504】JPEG 圧縮の YCbCr のブロック (RGBA) を RGB に (takeResult) */
   tiff_ycc_rgba(data: number, len: number, prm: number): number;
