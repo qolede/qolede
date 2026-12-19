@@ -92,6 +92,7 @@ export interface KernelsExports {
   ply_head(data: number, len: number): number;
   ply_face_count(data: number, len: number): number;
   pcd_head(data: number, len: number): number;
+  e57_xml(p: number, n: number): number;   // 【追加 0.11507】E57 の XML の見出し (UTF-16 を置く。結果は RESULT の JSON)
   tiff_pages(data: number, len: number, budget: number, values: number, pagesMax: number): number;
   /** 【追加 0.11504】JPEG 圧縮の YCbCr のブロック (RGBA) を RGB に (takeResult) */
   tiff_ycc_rgba(data: number, len: number, prm: number): number;
@@ -706,6 +707,7 @@ function kernelsImports(): { imports: WebAssembly.Imports; bind: (k: KernelsExpo
     js_sinh: Math.sinh, js_cosh: Math.cosh, js_asin: Math.asin, js_atan: Math.atan, js_atanh: Math.atanh, js_pow: Math.pow, js_hypot4: Math.hypot,
     js_hypot2: Math.hypot, js_hypot3: Math.hypot,   // 【追加 0.9481】ACIS・代理図形 (acis.rs・proxy_gfx.rs)
     js_log10: Math.log10,   // 【追加 0.10718】Excel の表示形式の指数 (numfmt.rs)
+    js_log2: Math.log2,   // 【追加 0.11507】E57 の整数の幅 (e57.rs の e57_xml)
     js_dgn_name: (ptr: number, len: number) => (nameHook ? nameHook(ptr >>> 0, len >>> 0) : -1),
     js_rtf_font: (p: number, n: number, cp: number, cpn: number, semi: number) => (rtfFont ? rtfFont(p, n, cp, cpn, semi) : 1),   // 【追加 0.9838】
     // 【変更 0.10041】js_td・js_td_enc・js_td8・js_text_take (文字コードの名前とバイトを文字にする所を JS の TextDecoder で) はやめた。

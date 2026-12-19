@@ -15,9 +15,8 @@ import { FormatError, UserError } from '../../../common/errors';   // 【追加 
 import { COPC_HIERARCHY_PAGES, COPC_NODES, E57_IMAGE_BYTES, E57_XML_BYTES, LAS_BLOCK_BYTES, LAS_COLOR_PROBE_POINTS, LAS_EVLR_CS_BYTES, LAS_EVLR_SCAN, LAS_HEAD_BYTES, LAZ_FILE_BYTES, LAZ_TABLE_BYTES, PCD_COMPRESSED_BYTES, PCD_LZF_RATIO, PCD_UNPACKED_BYTES, POINT_CLOUD_POINTS, POINT_REC_BATCH_BYTES } from '../../../common/limits';   // 【変更 0.522】上限は台帳から
 import { Laszip } from '../../../common/laszip';   // 【追加 0.10011】LAZ の展開 (rust/laszip = laz-rs)。0.10010 までは laz-perf
 import type { LazChunk } from '../../../common/laszip';
-import { openKernels, takeF64, takeResult, withKernels } from '../../../common/kernels';   // 【追加 0.1595】E57 の整数の取り出し・【追加 0.1597】文字の点群・【追加 0.9781】間引き (openKernels)
+import { openKernels, takeF64, takeResult, utf16Bytes, withKernels } from '../../../common/kernels';   // 【追加 0.1595】E57 の整数の取り出し・【追加 0.1597】文字の点群・【追加 0.9781】間引き (openKernels)
 import type { KernelsExports } from '../../../common/kernels';
-import { xmlParserError } from '../../../common/xml-error';   // 【追加 0.1931】parsererror の見分けを 1 つに (36 回目のレビュー RF1)
 import { mbText } from '../../../common/size-text';   // 【追加 0.1991】
 import { fileExt } from '../../../common/file-ext';   // 【追加 0.2261】拡張子の式を 1 つに (47 回目のレビュー RF1)
 import { WsFields } from '../../../common/num-text';   // 【追加 0.5431】
@@ -1071,93 +1070,31 @@ async function e57Read(file: File, a: number, len: number): Promise<Uint8Array> 
 }
 /** 【追加 0.1426】E57 の写真 (images2D の 1 枚)。at は CRC を除いた並びでの中身の先頭、len はバイト数 */
 export interface E57Image { name: string; type: 'jpeg' | 'png'; rep: string; w: number; h: number; at: number; len: number }
-const E57_REP_NAMES: Record<string, string> = { pinholeRepresentation: 'ピンホール', sphericalRepresentation: '全天球', cylindricalRepresentation: '円筒', visualReferenceRepresentation: '参考の写真' };
-/** 【追加 0.1426】XML (読んだ文書) の images2D から写真 (JPEG・PNG の Blob) の一覧を作る。並び・名前は libE57Format (BSL-1.0) と ASTM E2807 の決まりのとおり。
- *  Blob の fileOffset は物理の位置で、そこに 16 バイトの見出し (種類・予備・長さ) があり、その後ろが中身。マスク (maskImage) は出さない */
-function e57Images(doc: Document): E57Image[] {
-  const kid = (e: Element, n: string) => Array.from(e.children).find(c => c.localName === n) || null;
-  const im = kid(doc.documentElement, 'images2D');
-  if (!im) return [];
-  const out: E57Image[] = [];
-  Array.from(im.children).forEach((c, i) => {
-    const nm = (kid(c, 'name')?.textContent || '').trim() || '写真 ' + (i + 1);
-    for (const rep of Object.keys(E57_REP_NAMES)) {
-      const r = kid(c, rep);
-      if (!r) continue;
-      for (const [tag, type] of [['jpegImage', 'jpeg'], ['pngImage', 'png']] as const) {
-        const b = kid(r, tag);
-        if (!b) continue;
-        const off = attrNum(b, 'fileOffset', -1), len = attrNum(b, 'length', -1);
-        if (!Number.isSafeInteger(off) || !Number.isSafeInteger(len) || off < 0 || len <= 0) continue;
-        const num = (n: string) => { const x = kid(r, n); return x ? Number(x.textContent) || 0 : 0; };
-        out.push({ name: nm, type, rep: E57_REP_NAMES[rep], w: num('imageWidth'), h: num('imageHeight'), at: e57Logical(off) + 16, len });
-      }
-      break;
-    }
-  });
-  return out;
-}
+const E57_REP_NAMES = ['ピンホール', '全天球', '円筒', '参考の写真'];   // e57.rs の REPS の順 (pinhole・spherical・cylindrical・visualReference の Representation)
 interface E57Field { name: string; kind: 'f32' | 'f64' | 'int'; bits: number; min: number; max: number; scale: number; offset: number; scaled: boolean }
 interface E57Scan { fileOffset: number; count: number; fields: E57Field[]; t: [number, number, number]; q: [number, number, number, number] | null; cl: Record<string, [number, number]> | null }
-const attrNum = (e: Element, k: string, d: number) => { const v = e.getAttribute(k); return v === null || v === '' ? d : Number(v); };
-function e57Doc(xml: string): Document {
-  const doc = new DOMParser().parseFromString(xml, 'application/xml');
-  if (xmlParserError(doc)) throw new FormatError('E57 の XML を読めません: ' + xml.slice(0, 60));
-  return doc;
-}
-// E57 の XML から走査 (data3D) ごとの点の数・項目・変換を読む
-function e57Scans(doc: Document): E57Scan[] {
-  // 子の要素のうち、名前 n の最初のもの
-  const kid = (e: Element, n: string) => Array.from(e.children).find(c => c.localName === n) || null;
-  const d3 = kid(doc.documentElement, 'data3D');
-  if (!d3) throw new FormatError('E57 に 3D の点 (data3D) がありません');
-  const out: E57Scan[] = [];
-  for (const sc of Array.from(d3.children)) {
-    const pts = kid(sc, 'points');
-    const proto = pts && kid(pts, 'prototype');
-    if (!pts || !proto) continue;
-    const fields: E57Field[] = [];
-    for (const f of Array.from(proto.children)) {
-      const type = f.getAttribute('type');
-      const name = f.localName;
-      if (type === 'Float') {
-        const single = f.getAttribute('precision') === 'single';
-        fields.push({ name, kind: single ? 'f32' : 'f64', bits: single ? 32 : 64, min: 0, max: 0, scale: 1, offset: 0, scaled: false });
-      } else if (type === 'Integer' || type === 'ScaledInteger') {
-        // 【修正 0.769】minimum・maximum が書かれていなければ、決まりの既定 (64 ビットの全範囲) なので読めないと断る。0.766 までは 0 とみなし、
-        // 幅 0 ビットの定数 0 として読んで、全部の値を 0 にした (0.740 のレビューの E57 整数境界省略)
-        if (f.getAttribute('minimum') === null || f.getAttribute('maximum') === null) {
-          throw new UserError('E57 の整数の欄 (' + name + ') に最小・最大が書かれていません (64 ビットの整数)。この形には対応していません');
-        }
-        const mn = attrNum(f, 'minimum', 0), mx = attrNum(f, 'maximum', 0);
-        const bits = mx > mn ? Math.ceil(Math.log2(mx - mn + 1)) : 0;
-        if (bits > 45) throw new UserError('E57 の整数の幅 ' + bits + ' ビットには対応していません');
-        const sc2 = type === 'ScaledInteger';
-        fields.push({ name, kind: 'int', bits, min: mn, max: mx, scale: sc2 ? attrNum(f, 'scale', 1) : 1, offset: sc2 ? attrNum(f, 'offset', 0) : 0, scaled: sc2 });
-      }
-    }
-    const num = (e: Element | null, n: string) => { const c = e && kid(e, n); return c ? Number(c.textContent) || 0 : 0; };
-    const pose = kid(sc, 'pose');
-    const tr = pose && kid(pose, 'translation'), ro = pose && kid(pose, 'rotation');
-    // 【追加 0.769】センサーの色の範囲 (colorLimits)。あれば色をこの範囲で 0〜255 にする (0.720 のレビューの E57 色範囲)
-    const lim = kid(sc, 'colorLimits');
-    let cl: Record<string, [number, number]> | null = null;
-    if (lim) {
-      cl = {};
-      for (const c of ['Red', 'Green', 'Blue']) {
-        const lo = kid(lim, 'color' + c + 'Minimum'), hi = kid(lim, 'color' + c + 'Maximum');
-        const a = lo ? Number(lo.textContent) : NaN, b = hi ? Number(hi.textContent) : NaN;
-        if (Number.isFinite(a) && Number.isFinite(b) && b > a) cl['color' + c] = [a, b];
-      }
-    }
-    out.push({
-      fileOffset: attrNum(pts, 'fileOffset', 0), count: attrNum(pts, 'recordCount', 0), fields,
-      t: [num(tr, 'x'), num(tr, 'y'), num(tr, 'z')],
-      q: ro ? [num(ro, 'w'), num(ro, 'x'), num(ro, 'y'), num(ro, 'z')] : null, cl
-    });
+/**
+ * 【変更 0.11507】E57 の XML の見出し (走査 data3D ごとの点の区画・数・項目・位置と向き・色の範囲と、写真 images2D の一覧) は部品
+ * (rust/kernels の e57.rs の e57_xml。XML は xml.rs で読み、DOMParser を使わない) が読む。0.11506 までの e57Doc・e57Scans・e57Images の
+ * TypeScript は tests/unit/ref/points-11507/point-read.ts。数は文字で受けて Number で戻す (NaN・-0・Infinity も同じ)
+ */
+function e57Head(xml: string): { scans: E57Scan[]; images: E57Image[] } {
+  type Raw = { err?: [number, string]; scans: { fo: string; count: string; fields: [string, number, number, string, string, string, string, number][]; t: string[]; q: string[] | null; cl: Record<string, string[]> | null }[];
+    images: [string, number, number, string, string, string, string][] };
+  const r = withKernels((k, put) => { const d = put(utf16Bytes(xml)); k.e57_xml(d.ptr, d.len >>> 1); return JSON.parse(new TextDecoder().decode(takeResult(k))) as Raw; });
+  if (r.err) {
+    if (r.err[0] === 2) throw new FormatError('E57 の XML を読めません: ' + xml.slice(0, 60));
+    throw r.err[0] ? new UserError(r.err[1]) : new FormatError(r.err[1]);
   }
-  if (!out.length) throw new FormatError('E57 に点の並び (CompressedVector) がありません');
-  return out;
+  const N = (a: string[]) => a.map(Number);
+  const scans = r.scans.map(s => ({
+    fileOffset: Number(s.fo), count: Number(s.count),
+    fields: s.fields.map(([name, kind, bits, mn, mx, scale, offset, scaled]) => ({ name, kind: (['f32', 'f64', 'int'] as const)[kind], bits, min: Number(mn), max: Number(mx), scale: Number(scale), offset: Number(offset), scaled: !!scaled })),
+    t: N(s.t) as [number, number, number], q: s.q ? N(s.q) as [number, number, number, number] : null,
+    cl: s.cl ? Object.fromEntries(Object.entries(s.cl).map(([k, v]) => [k, N(v) as [number, number]])) : null,
+  }));
+  const images = r.images.map(([name, ty, rep, w, h, at, len]) => ({ name, type: ty ? 'png' as const : 'jpeg' as const, rep: E57_REP_NAMES[rep], w: Number(w), h: Number(h), at: Number(at), len: Number(len) }));
+  return { scans, images };
 }
 // 1 本のバイトストリームから値を取り出す (整数は下の桁から詰めてある。組をまたぐので、途中の桁は覚えておく)
 /** 1 項目分のビットで詰めた値を取り出す (【変更 0.1502】試験から使うため export) */
@@ -1209,9 +1146,7 @@ async function readE57(file: File, o: PointCtx): Promise<PointSet | null> {
   const xmlOff = Number(hd.getBigUint64(24, true)), xmlLen = Number(hd.getBigUint64(32, true));
   if (xmlLen > E57_XML_BYTES) throw new UserError('E57 の XML が大きすぎます');
   const xml = new TextDecoder('utf-8').decode(await e57Read(file, e57Logical(xmlOff), xmlLen));
-  const doc = e57Doc(xml);
-  const scans = e57Scans(doc);
-  const images = e57Images(doc);   // 【追加 0.1426】
+  const { scans, images } = e57Head(xml);   // 【変更 0.11507】部品 (e57_xml)。写真は 0.1426 から
   let total = 0;
   // 【追加 0.875】点の数 (recordCount) は 0 以上の整数だけ。0.874 までは検めず、1e400 (無限大) などもそのまま回す数にした (0.848 のレビュー B6)
   for (const s of scans) if (!Number.isSafeInteger(s.count) || s.count < 0) throw new FormatError('E57 の点の数 (recordCount) が正しくありません');
