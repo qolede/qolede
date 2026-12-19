@@ -31,7 +31,7 @@ export interface OfficeInfo {
   lib?: boolean; lite?: boolean; note?: string; stats?: any; pagesDone?: boolean; jtdSheets?: string[]; jtdActive?: number; jtdCurrent?: number;
   visio?: { pages: number; masters: number; thumbOnly: boolean } | null;   // 【追加 0.3502】Visio の図面
   project?: { tasks: number; resources: number; start: Date | null; finish: Date | null } | null;   // 【追加 0.3504】MS Project
-  spare?: string | null;   // 【追加 0.8511】.ppt を予備の読み取りで開いたときの部品の名前 (@file-viewer/ppt・@web-ppt/core)
+  spare?: string | null;   // 【追加 0.8511】.ppt を予備の読み取りで開いたときの部品の名前 (【変更 0.10758】自前の Qolédé (rust/ppt) だけ。0.10757 までは @file-viewer/ppt・@web-ppt/core も)
 }
 // =================================================================================================
 // 【追加 0.178】Excel・Word・PowerPoint の表示 (閲覧のみ)
@@ -320,7 +320,7 @@ const OfficeView_ = {
             : failText('この PowerPoint のファイル', broken || e)));   // 【変更 0.848】文の言い回しは種類で揃える (N5)
           return;
         }
-        // 【変更 0.1082】.ppt は予備の読み取り (@file-viewer/ppt) で開くので、その知らせを出す
+        // 【変更 0.1082】.ppt は予備の読み取り (【変更 0.10758】自前の rust/ppt。0.10757 までは @file-viewer/ppt) で開くので、その知らせを出す
         // 【変更 0.3523】.doc・.xls を内蔵の読み取りで開くときも知らせる (0.3522 までは何も出さず、書式・図の一部が抜けても
         // 表示用ライブラリで開いたときと見分けられなかった)。ライブラリの断りの文 (英語) は出さない
         note = legacy === 'ppt' ? OfficeView.PPT_FALLBACK_NOTE : OfficeView.isLibLimit(e) ? OfficeView.LIMIT_NOTE   // 【追加 0.904】(P5)
@@ -732,7 +732,7 @@ const OfficeView_ = {
     // 【変更 0.839】表示の経路 (改良案 U18)。ライブラリで出したか、内蔵の簡易表示か。簡易表示の理由はツールチップに
     // 【追加 0.1082】.ppt の予備の読み取り
     // 【変更 0.1085】.doc の 3 番目の予備の読み取り (@file-viewer/doc) も
-    const spare = c.format === 'ppt' ? (c.spare || '@file-viewer/ppt') :   // 【変更 0.8511】2 番目の予備 (@web-ppt/core) も
+    const spare = c.format === 'ppt' ? (c.spare || 'Qolédé (rust/ppt)') :   // 【変更 0.8511】2 番目の予備 (@web-ppt/core) も。【変更 0.10758】自前の rust/ppt だけ
       c.note === OfficeView.DOC_FALLBACK_NOTE ? '@file-viewer/doc' : null;
     if (c.lite && spare) s += '<span class="sb-sep">│</span><span class="sb-k sb-warn sb-route" title="' + escapeHtml((c.note || '') + '予備の読み取り (' + spare + ') で表示しています') + '">予備の読み取り</span>';
     else if (c.lite) s += '<span class="sb-sep">│</span><span class="sb-k sb-warn sb-route" title="' + escapeHtml((c.note || '') + '内蔵の読み取りで表示しているので、図や細かな書式は出ないことがあります') + '">簡易表示</span>';

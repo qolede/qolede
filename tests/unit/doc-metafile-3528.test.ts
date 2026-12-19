@@ -8,7 +8,6 @@ import { describe, expect, it, vi } from 'vitest';
 import { readCfb } from '../../src/office-core/cfb';
 import { readDoc, renderDoc } from '../../src/office-core/doc';
 import { wmfExtent } from '../../src/office-core/metafile';
-import { dataUrl } from '../../src/app/formats/office/ppt-fallback';
 import type { OfficeUrls } from '../../src/office-core/prelude';
 
 const FX = path.resolve(__dirname, '../fixtures/poi-old');
@@ -25,13 +24,7 @@ describe('WMF の大きさと、.ppt の予備の図', () => {
   it('SETWINDOWEXT から幅・高さ', () => {
     expect(wmfExtent(wmf)).toEqual([200, 100]);
   });
-  it('「対応しない」とされた WMF を SVG の data: URL にする。PNG などはこれまでどおり、知らない形式は出さない', () => {
-    const u = dataUrl({ id: 'a', mimeType: 'image/wmf', bytes: wmf, unsupported: true });
-    expect(u).toMatch(/^data:image\/svg\+xml;base64,/);
-    expect(atob(u!.split(',')[1])).toMatch(/<svg[^>]*viewBox="0 0 200 100"/);
-    expect(dataUrl({ id: 'b', mimeType: 'image/png', bytes: new Uint8Array([1, 2]) })).toBe('data:image/png;base64,AQI=');
-    expect(dataUrl({ id: 'c', mimeType: 'application/x-ole-storage', bytes: new Uint8Array([1]), unsupported: true })).toBeUndefined();
-  });
+  // 【削除 0.10758】.ppt の予備 (@file-viewer/ppt) の「対応しない」WMF を data: URL にする試験 (部品を外した。自前の rust/ppt は ppt-wasm.ts で metafileSvg を使う)
 });
 
 describe.skipIf(!has)('POI の見本 (.doc)', () => {

@@ -190,8 +190,8 @@ git commit -m "Qolédé 0.NNN: 何を変えたか"
 | delivery/catalog-print | 成果品の目録 (総括表) の印刷 (組み方は common/delivery-catalog)。0.1067 から |
 | delivery/delivery-map | 成果品の地図 (管理ファイルの境界座標と写真の GPS。求め方は common/delivery-geo)。0.1066 から |
 | shell/second-window | 別の窓に写真・PDF を出す (SecondWindow)。0.1068 から |
-| formats/office/doc-fallback・formats/office/ppt-fallback | .doc の 3 番目の予備 (@file-viewer/doc) と .ppt の予備 (@file-viewer/ppt)。0.1082・0.1085 から |
-| formats/office/ppt-wasm | .ppt の予備の読み取りの自前の Rust/WebAssembly (rust/ppt) を呼ぶ所。0.10751 から段を踏んで作り、2 つの予備 (@file-viewer/ppt・@web-ppt/core) と置き換える (それまでは試験だけが使う) |
+| formats/office/doc-fallback・formats/office/ppt-fallback | .doc の 3 番目の予備 (@file-viewer/doc) と .ppt の予備 (0.10758 から自前の rust/ppt だけ。0.10757 までは @file-viewer/ppt・@web-ppt/core)。0.1082・0.1085 から |
+| formats/office/ppt-wasm | .ppt の予備の読み取りの自前の Rust/WebAssembly (rust/ppt) を呼ぶ所。0.10751 から段を踏んで作り、0.10758 で 2 つの予備 (@file-viewer/ppt・@web-ppt/core) と置き換えた。物差しは tools/ppt-yardstick.mjs |
 | formats/media/ts-remux・formats/media/avi | AVCHD (.mts・.m2ts) を MP4 に詰め替える所と、AVI (Motion JPEG) を MP4 に作り直す所 (mediabunny)、再生できない動画の中の方式の名前 (0.3112 から MP4・3GP の標本の記述も読む)。0.1117・0.1121 から |
 | formats/media/mpeg-kind・formats/media/mpeg1 | MPEG のプログラムストリームと MPEG-1・MPEG-2 の見分け、MPEG-1 (.mpg) を pl_mpeg (WebAssembly) で読んで MP4 に作り直す所。0.1713 から |
 | formats/media/mpeg-ps・formats/media/mpeg2 | MPEG のプログラムストリームを映像と音 (MP2・AC-3・LPCM) に分ける所、MPEG-2 (.mpg・.vob・.m2v) を libmpeg2 (WebAssembly) で読んで MP4 に作り直す所。0.3461 から。0.3931 から映像が MPEG-2 の MPEG-TS (.mts・.m2ts。音は MP2・AC-3・AAC) と頭が切れたプログラムストリームも (TS の番組の表は mpeg-kind)。【変更 0.9381】分ける所は rust/kernels の demux.rs (mpeg-ps は持ち越しと sink への受け渡し) |
