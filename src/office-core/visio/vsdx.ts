@@ -3,106 +3,74 @@
 // ページ (visio/pages/pageN.xml)・マスター (visio/masters/masterN.xml)・スタイル (visio/document.xml の StyleSheets)・
 // 色の表 (Colors)・貼った画像 (ForeignData の r:id → visio/media) を読み、model.ts の形 (VDoc) にする。
 // セルの値は V (Visio が計算して保存した結果) を使う。式 (F) は計算しない (THEMEVAL などは V に結果がある)。
+//
+// 【変更 0.11516】XML の部品の中身の読み (スタイル・色・書体・マスターとページの一覧・シートのセルと行・図形の木・文字の区切り・
+//   .vdx の base64 の画像) は計算の部品 (rust/kernels の vsdx_doc.rs の vsdx_part) に移した。XML は DOMParser が読んだ木を elTree の字にして渡す。
+//   ここは ZIP から部品と関係を読み、部品の結果 (JSON) から模型の物を作り、貼った画像のバイトを ZIP から読むだけ。
+//   0.11515 までの TypeScript は tests/unit/ref/visio-11516/vsdx.ts。
 // =================================================================================================
-import { ooxmlAttr, ooxmlChild, ooxmlRelId, readRels, sniffImage } from '../prelude';
+import { elTree, readRels, sniffImage } from '../prelude';
 import type { OfficeZip } from '../prelude';
 import { VISIO_MASTERS, VISIO_PAGES, VISIO_SHAPES } from '../../common/limits';
+import { takeResult, withKernels } from '../../common/kernels';
 import { readTheme } from './theme';
-import type { VDoc, VMaster, VPage, VSection, VShape, VStyle, VTextRun, VRow } from './model';
+import type { VDoc, VMaster, VPage, VRow, VSection, VShape, VStyle } from './model';
 
-const intOrNull = (v: string | null) => { if (v === null || v === '') return null; const n = Number(v); return Number.isInteger(n) ? n : null; };
-function* kids(el: Element | null, name?: string) {
-  if (!el) return;
-  for (let c = el.firstElementChild; c; c = c.nextElementSibling) if (!name || c.localName === name) yield c;
-}
-/** Cell・Section・Row を読む (シェイプ・スタイル・ページのシートで共通) */
-function readSheet(el: Element, cells: Map<string, string>, sections: Map<string, VSection>) {
-  for (const c of kids(el)) {
-    if (c.localName === 'Cell') {
-      const n = ooxmlAttr(c, 'N'), v = ooxmlAttr(c, 'V');
-      if (n !== null && v !== null) cells.set(n, v);
-    } else if (c.localName === 'Section') {
-      const n = ooxmlAttr(c, 'N') || '', ix = ooxmlAttr(c, 'IX') ?? '';
-      const sec: VSection = { n, ix, del: ooxmlAttr(c, 'Del') === '1', cells: new Map(), rows: new Map() };
-      for (const r of kids(c)) {
-        if (r.localName === 'Cell') { const cn = ooxmlAttr(r, 'N'), cv = ooxmlAttr(r, 'V'); if (cn !== null && cv !== null) sec.cells.set(cn, cv); continue; }
-        if (r.localName !== 'Row') continue;
-        const row: VRow = { t: ooxmlAttr(r, 'T') || '', del: ooxmlAttr(r, 'Del') === '1', cells: new Map() };
-        for (const rc of kids(r, 'Cell')) {
-          const cn = ooxmlAttr(rc, 'N'), cv = ooxmlAttr(rc, 'V');
-          if (cn === null) continue;
-          // NURBSTo の E・PolylineTo の A は値ではなく式 (NURBS(…)・POLYLINE(…)) に点が入る
-          const f = ooxmlAttr(rc, 'F');
-          if (f && /^\s*(NURBS|POLYLINE)\s*\(/i.test(f)) row.cells.set(cn, f);
-          else if (cv !== null) row.cells.set(cn, cv);
-          else if (f !== null && f !== 'Inh' && f !== 'No Formula') row.cells.set(cn, f);
-        }
-        sec.rows.set(ooxmlAttr(r, 'IX') ?? ooxmlAttr(r, 'N') ?? String(sec.rows.size), row);
-      }
-      sections.set(n + ':' + ix, sec);
-    }
-  }
-}
-/** <Text> の中身を、Character (cp)・Paragraph (pp) の印ごとに分ける。fld は表示の値がそのまま入っている */
-function readText(el: Element): VTextRun[] {
-  const out: VTextRun[] = [];
-  let cp = '0', pp = '0';
-  const walk = (n: Node) => {
-    for (let c = n.firstChild; c; c = c.nextSibling) {
-      if (c.nodeType === 3 || c.nodeType === 4) { if (c.nodeValue) out.push({ text: c.nodeValue, cp, pp }); continue; }
-      if (c.nodeType !== 1) continue;
-      const e = c as Element;
-      if (e.localName === 'cp') cp = ooxmlAttr(e, 'IX') ?? '0';
-      else if (e.localName === 'pp') pp = ooxmlAttr(e, 'IX') ?? '0';
-      else if (e.localName === 'fld') { if (e.textContent) out.push({ text: e.textContent, cp, pp }); }
-      else walk(e);
-    }
-  };
-  walk(el);
-  return out;
+type Cells = [string, string][];
+type Secs = [string, string, string, 0 | 1, Cells, [string, string, 0 | 1, Cells][]][];
+type Foreign = [string | null, [number, number] | -1 | null, string | null];
+type ShapeRow = [number, string, number | null, number | null, number | null, number | null, number | null, Cells, Secs,
+  [string, string, string][] | null, ShapeRow[], Foreign | null];
+
+const cellsOf = (c: Cells) => new Map(c);
+const secsOf = (s: Secs) => new Map(s.map(([k, n, ix, del, cells, rows]): [string, VSection] =>
+  [k, { n, ix, del: del === 1, cells: cellsOf(cells), rows: new Map(rows.map(([rk, t, rd, rc]): [string, VRow] => [rk, { t, del: rd === 1, cells: cellsOf(rc) }])) }]));
+
+/** XML の部品 (DOM) を部品に渡して読む */
+function part<T>(root: Element | null | undefined, kind: number, count = 0, limit = 0): [T, Uint8Array] {
+  const t = elTree(root ?? null).join('');
+  return withKernels((k, put) => {
+    const u = new Uint16Array(t.length);
+    for (let i = 0; i < t.length; i++) u[i] = t.charCodeAt(i);
+    const p = put(new Uint8Array(u.buffer));
+    k.vsdx_part(p.ptr, t.length, kind, count, limit);
+    const r = JSON.parse(new TextDecoder().decode(takeResult(k))) as T;
+    if (kind !== 2) return [r, new Uint8Array(0)];
+    k.vsdx_bytes();
+    return [r, takeResult(k)];
+  });
 }
 
 interface ReadCtx { z: OfficeZip; rels: Map<string, { target: string }>; count: { n: number }; notes: string[]; }
-// vsdx の Shape 要素 1 つを読む (セル・セクション・文字・中のグループ・貼った画像)。数が VISIO_SHAPES を超えたら止める
-async function readShape(el: Element, ctx: ReadCtx, depth: number): Promise<VShape | null> {
-  if (++ctx.count.n > VISIO_SHAPES) return null;
-  const s: VShape = {
-    id: intOrNull(ooxmlAttr(el, 'ID')) ?? -1, type: ooxmlAttr(el, 'Type') || 'Shape',
-    master: intOrNull(ooxmlAttr(el, 'Master')), masterShape: intOrNull(ooxmlAttr(el, 'MasterShape')),
-    lineStyle: intOrNull(ooxmlAttr(el, 'LineStyle')), fillStyle: intOrNull(ooxmlAttr(el, 'FillStyle')), textStyle: intOrNull(ooxmlAttr(el, 'TextStyle')),
-    cells: new Map(), sections: new Map(), text: null, children: [], foreign: null,
-  };
-  readSheet(el, s.cells, s.sections);
-  const t = ooxmlChild(el, 'Text');
-  if (t) s.text = readText(t);
-  const fd = ooxmlChild(el, 'ForeignData');
-  if (fd) {
-    const rel = ooxmlChild(fd, 'Rel');
-    const id = rel ? ooxmlRelId(rel) : null;
-    const r = id ? ctx.rels.get(id) : null;
-    if (r) {
-      try {
-        const b = await ctx.z.bytes(r.target);
-        if (b) s.foreign = { bytes: b, kind: sniffImage(b) || (/\.emf$/i.test(r.target) ? 'emf' : /\.wmf$/i.test(r.target) ? 'wmf' : 'unknown') };
-      } catch { ctx.notes.push('貼った画像を読めませんでした (' + r.target + ')。'); }
-    } else if (fd.textContent && /^[A-Za-z0-9+/=\s]+$/.test(fd.textContent.trim())) {   // .vdx の形 (中身を base64 で持つ)
-      try {
-        const bin = atob(fd.textContent.replace(/\s+/g, ''));
-        const b = new Uint8Array(bin.length);
-        for (let i = 0; i < bin.length; i++) b[i] = bin.charCodeAt(i);
-        s.foreign = { bytes: b, kind: sniffImage(b) || (ooxmlAttr(fd, 'ForeignType') === 'EnhMetaFile' ? 'emf' : ooxmlAttr(fd, 'ForeignType') === 'MetaFile' ? 'wmf' : 'unknown') };
-      } catch { ctx.notes.push('貼った画像を読めませんでした。'); }
-    }
-  }
-  if (depth < 32) {
-    const sh = ooxmlChild(el, 'Shapes');
-    for (const c of kids(sh, 'Shape')) { const k = await readShape(c, ctx, depth + 1); if (k) s.children.push(k); }
-  }
-  return s;
-}
+/** 図形の部品 (マスター・ページの中身) を読む。数が VISIO_SHAPES を超えたら止める */
 async function readShapes(root: Element | null, ctx: ReadCtx): Promise<VShape[]> {
+  const [r, bytes] = part<{ n: number; s: ShapeRow[] }>(root, 2, ctx.count.n, VISIO_SHAPES);
+  ctx.count.n = r.n;
+  const make = async (row: ShapeRow): Promise<VShape> => {
+    const [id, type, master, masterShape, lineStyle, fillStyle, textStyle, cells, secs, text, kids, fd] = row;
+    const s: VShape = {
+      id, type, master, masterShape, lineStyle, fillStyle, textStyle, cells: cellsOf(cells), sections: secsOf(secs),
+      text: text ? text.map(([t, cp, pp]) => ({ text: t, cp, pp })) : null, children: [], foreign: null,
+    };
+    if (fd) {
+      const [rid, b64, ftype] = fd;
+      const rel = rid ? ctx.rels.get(rid) : null;
+      if (rel) {
+        try {
+          const b = await ctx.z.bytes(rel.target);
+          if (b) s.foreign = { bytes: b, kind: sniffImage(b) || (/\.emf$/i.test(rel.target) ? 'emf' : /\.wmf$/i.test(rel.target) ? 'wmf' : 'unknown') };
+        } catch { ctx.notes.push('貼った画像を読めませんでした (' + rel.target + ')。'); }
+      } else if (b64 === -1) ctx.notes.push('貼った画像を読めませんでした。');
+      else if (b64) {   // .vdx の形 (中身を base64 で持つ)
+        const b = bytes.slice(b64[0], b64[0] + b64[1]);
+        s.foreign = { bytes: b, kind: sniffImage(b) || (ftype === 'EnhMetaFile' ? 'emf' : ftype === 'MetaFile' ? 'wmf' : 'unknown') };
+      }
+    }
+    for (const k of kids) s.children.push(await make(k));
+    return s;
+  };
   const out: VShape[] = [];
-  for (const c of kids(ooxmlChild(root, 'Shapes'), 'Shape')) { const s = await readShape(c, ctx, 0); if (s) out.push(s); }
+  for (const row of r.s) out.push(await make(row));
   return out;
 }
 function indexShapes(shapes: VShape[], m: Map<number, VShape>) {
@@ -118,27 +86,15 @@ export async function readVsdx(z: OfficeZip): Promise<VsdxResult> {
   const docPart = docRel ? docRel.target : 'visio/document.xml';
   const doc: VDoc = { pages: [], masters: new Map(), styles: new Map(), colors: [], fonts: new Map(), theme: null };
   const count = { n: 0 };
-  // スタイル・色
+  // スタイル・色・書体
   const dx = await z.xml(docPart);
-  const droot = dx?.documentElement || null;
-  for (const st of kids(ooxmlChild(droot, 'StyleSheets'), 'StyleSheet')) {
-    const id = intOrNull(ooxmlAttr(st, 'ID'));
-    if (id === null) continue;
-    const s: VStyle = { id, lineStyle: intOrNull(ooxmlAttr(st, 'LineStyle')), fillStyle: intOrNull(ooxmlAttr(st, 'FillStyle')), textStyle: intOrNull(ooxmlAttr(st, 'TextStyle')), cells: new Map(), sections: new Map() };
-    readSheet(st, s.cells, s.sections);
+  const [d] = part<{ st: [number, number | null, number | null, number | null, Cells, Secs][]; co: [number, string][]; fo: [number, string][] }>(dx?.documentElement, 0);
+  for (const [id, lineStyle, fillStyle, textStyle, cells, secs] of d.st) {
+    const s: VStyle = { id, lineStyle, fillStyle, textStyle, cells: cellsOf(cells), sections: secsOf(secs) };
     doc.styles.set(id, s);
   }
-  for (const c of kids(ooxmlChild(droot, 'Colors'), 'ColorEntry')) {
-    const ix = intOrNull(ooxmlAttr(c, 'IX')), rgb = ooxmlAttr(c, 'RGB');
-    if (ix !== null && ix >= 0 && ix < 4096 && rgb) doc.colors[ix] = rgb;
-  }
-  let fi = 0;
-  for (const f of kids(ooxmlChild(droot, 'FaceNames'), 'FaceName')) {
-    const id = intOrNull(ooxmlAttr(f, 'ID')) ?? fi;
-    fi++;
-    const nm = ooxmlAttr(f, 'NameU') || ooxmlAttr(f, 'Name');
-    if (nm) doc.fonts.set(id, nm);
-  }
+  for (const [ix, rgb] of d.co) doc.colors[ix] = rgb;
+  for (const [id, nm] of d.fo) doc.fonts.set(id, nm);
   const drels = await readRels(z, docPart);
   // テーマ
   const tRel = [...drels.values()].find(r => r.type === 'theme');
@@ -149,17 +105,14 @@ export async function readVsdx(z: OfficeZip): Promise<VsdxResult> {
     const mx = await z.xml(mRel.target);
     const mrels = await readRels(z, mRel.target);
     let n = 0;
-    for (const m of kids(mx?.documentElement || null, 'Master')) {
+    for (const [id, name, rid] of part<[number | null, string, string | null][]>(mx?.documentElement, 1, 0, VISIO_MASTERS)[0]) {
       if (++n > VISIO_MASTERS) { notes.push('マスターが多いため、' + VISIO_MASTERS + ' 個までを読みました。'); break; }
-      const id = intOrNull(ooxmlAttr(m, 'ID'));
-      const rel = ooxmlChild(m, 'Rel');
-      const rid = rel ? ooxmlRelId(rel) : null;
-      const part = rid ? mrels.get(rid) : null;
-      if (id === null || !part) continue;
-      const px = await z.xml(part.target);
-      const prels = await readRels(z, part.target);
+      const prt = rid ? mrels.get(rid) : null;
+      if (id === null || !prt) continue;
+      const px = await z.xml(prt.target);
+      const prels = await readRels(z, prt.target);
       const shapes = await readShapes(px?.documentElement || null, { z, rels: prels, count, notes });
-      const vm: VMaster = { id, name: ooxmlAttr(m, 'NameU') || ooxmlAttr(m, 'Name') || '', shapes, byId: new Map() };
+      const vm: VMaster = { id, name, shapes, byId: new Map() };
       indexShapes(shapes, vm.byId);
       doc.masters.set(id, vm);
     }
@@ -170,21 +123,13 @@ export async function readVsdx(z: OfficeZip): Promise<VsdxResult> {
   const px = await z.xml(pRel.target);
   const prels = await readRels(z, pRel.target);
   let pn = 0;
-  for (const p of kids(px?.documentElement || null, 'Page')) {
+  for (const [id, name, background, backPage, cells, secs, rid] of part<[number | null, string, boolean, number | null, Cells, Secs, string | null][]>(px?.documentElement, 3, 0, VISIO_PAGES)[0]) {
     if (++pn > VISIO_PAGES) { notes.push('ページが多いため、' + VISIO_PAGES + ' 枚までを表示しています。'); break; }
-    const rel = ooxmlChild(p, 'Rel');
-    const rid = rel ? ooxmlRelId(rel) : null;
-    const part = rid ? prels.get(rid) : null;
-    const page: VPage = {
-      id: intOrNull(ooxmlAttr(p, 'ID')) ?? pn, name: ooxmlAttr(p, 'Name') || ooxmlAttr(p, 'NameU') || ('ページ ' + pn),
-      background: ooxmlAttr(p, 'Background') === '1', backPage: intOrNull(ooxmlAttr(p, 'BackPage')),
-      cells: new Map(), sections: new Map(), shapes: [],
-    };
-    const sheet = ooxmlChild(p, 'PageSheet');
-    if (sheet) readSheet(sheet, page.cells, page.sections);
-    if (part) {
-      const cx = await z.xml(part.target);
-      const crels = await readRels(z, part.target);
+    const prt = rid ? prels.get(rid) : null;
+    const page: VPage = { id: id ?? pn, name: name || ('ページ ' + pn), background, backPage, cells: cellsOf(cells), sections: secsOf(secs), shapes: [] };
+    if (prt) {
+      const cx = await z.xml(prt.target);
+      const crels = await readRels(z, prt.target);
       page.shapes = await readShapes(cx?.documentElement || null, { z, rels: crels, count, notes });
     }
     doc.pages.push(page);
