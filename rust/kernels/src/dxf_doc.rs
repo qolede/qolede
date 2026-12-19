@@ -367,6 +367,45 @@ fn put_props(d: &Doc, idx: &[u32], out: &mut Vec<f64>) {
     out.extend_from_slice(&[if hidden { 1.0 } else { 0.0 }, h, l, c, tc, lt, lw_mm, lts, if has_tr { 1.0 } else { 0.0 }, tr, or(nx, 0.0), or(ny, 0.0), or(nz, 1.0), elev]);
 }
 
+/// 【追加 0.10682】図形の組の中で群コード code の最初の組 (dxf.ts の getNum・getStr が見る組)
+fn first(d: &Doc, idx: &[u32], code: i32) -> Option<usize> { idx.iter().map(|&k| k as usize).find(|&k| d.toks[k].code == code) }
+/// getNum: 最初の組の値 (parseFloat)。無いか有限でなければ既定
+fn get_num(d: &Doc, idx: &[u32], code: i32, def: f64) -> f64 {
+    match first(d, idx, code) { Some(k) => { let v = parse_float(d.val(k)); if v.is_finite() { v } else { def } } None => def }
+}
+/// 【追加 0.10682】簡単な図形の値 (dxf.ts の handleEntity0 の各図形の getNum・getStr)。[数, 値…] を置く (知らない種類は 0 個)。
+///   LINE・XLINE・RAY: 10, 20, 11, 21 / CIRCLE: 10, 20, 40 / ARC: 10, 20, 40, 50, 51 / POINT: 10, 20 /
+///   SOLID・TRACE: 4 つの角 (13 が無ければ 4 つ目は 12) / 3DFACE: 4 つの角, 70 / ELLIPSE: 10, 20, 11, 21, 40, 41, 42, 法線の Z (向きを返すか) /
+///   INSERT: 列・行に並べるか, 10, 20, 41, 42, 50, 2 の位置 (図形の組の中の番号、-1 = 無し)
+fn put_geom(d: &Doc, t: usize, idx: &[u32], out: &mut Vec<f64>) {
+    let at = out.len();
+    out.push(0.0);
+    let g = |c: i32, def: f64| get_num(d, idx, c, def);
+    let ty = d.tval(t);
+    match ty {
+        b"LINE" | b"XLINE" | b"RAY" => out.extend_from_slice(&[g(10, 0.0), g(20, 0.0), g(11, 0.0), g(21, 0.0)]),
+        b"CIRCLE" => out.extend_from_slice(&[g(10, 0.0), g(20, 0.0), g(40, 1.0)]),
+        b"ARC" => out.extend_from_slice(&[g(10, 0.0), g(20, 0.0), g(40, 1.0), g(50, 0.0), g(51, 360.0)]),
+        b"POINT" => out.extend_from_slice(&[g(10, 0.0), g(20, 0.0)]),
+        b"SOLID" | b"TRACE" | b"3DFACE" => {
+            let c4 = if first(d, idx, 13).is_some() { 13 } else { 12 };
+            out.extend_from_slice(&[g(10, 0.0), g(20, 0.0), g(11, 0.0), g(21, 0.0), g(12, 0.0), g(22, 0.0), g(c4, 0.0), g(c4 + 10, 0.0)]);
+            if ty == b"3DFACE" { out.push(g(70, 0.0)); }
+        }
+        b"ELLIPSE" => {
+            let nz = if g(210, 0.0).abs() < 1e-6 && g(220, 0.0).abs() < 1e-6 { g(230, 1.0) } else { 1.0 };
+            out.extend_from_slice(&[g(10, 0.0), g(20, 0.0), g(11, 0.0), g(21, 0.0), g(40, 1.0), g(41, 0.0), g(42, std::f64::consts::TAU), nz]);
+        }
+        b"INSERT" => {
+            let arr = 1f64.max(g(70, 1.0)) * 1f64.max(g(71, 1.0)) > 1.0;
+            let name = first(d, idx, 2).map_or(-1.0, |k| idx.iter().position(|&x| x as usize == k).unwrap() as f64);
+            out.extend_from_slice(&[if arr { 1.0 } else { 0.0 }, g(10, 0.0), g(20, 0.0), g(41, 1.0), g(42, 1.0), g(50, 0.0), name]);
+        }
+        _ => {}
+    }
+    out[at] = (out.len() - at - 1) as f64;
+}
+
 fn ents_plan(d: &Doc, s: usize, e: usize, out: &mut Vec<f64>) {
     let mut cur_type: Option<usize> = None;   // 種類の組の番号
     let mut cur: Vec<u32> = Vec::new();
@@ -382,6 +421,7 @@ fn ents_plan(d: &Doc, s: usize, e: usize, out: &mut Vec<f64>) {
         let Some(t) = t else { return };
         out.push(1.0); out.push(t as f64); out.push(if paper { 1.0 } else { 0.0 });
         put_props(d, cur, out);   // 【追加 0.10681】
+        put_geom(d, t, cur, out);   // 【追加 0.10682】
         put_ranges(out, cur);
     };
     for gi in s..e {
