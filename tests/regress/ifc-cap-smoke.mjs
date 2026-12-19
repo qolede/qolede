@@ -37,6 +37,9 @@ try {
   await page.evaluate(() => window.EDelivViewer.jumpToFileName('geom.ifc'));
   await page.waitForFunction(() => { const i = document.querySelector('#view-md .ifc-gl-info'); return i && /三角形/.test(i.textContent); }, null, { timeout: 120000 });
   await page.waitForTimeout(300);
+  // 【追加 0.10813】縁の線が Worker から届くのを待つ (届く前と後で絵が変わる)
+  await page.waitForFunction(() => Number(document.querySelector('#view-md .ifc-gl canvas')?.dataset.edges) > 0, null, { timeout: 30000 });
+  await page.waitForTimeout(200);
   const shot = () => page.evaluate(() => {
     const c = document.querySelector('#view-md .ifc-gl canvas');
     const g = c.getContext('webgl2'), w = c.width, h = c.height, px = new Uint8Array(w * h * 4);

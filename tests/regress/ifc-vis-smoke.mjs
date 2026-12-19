@@ -42,6 +42,9 @@ try {
   await page.evaluate(() => window.EDelivViewer.jumpToFileName('geom.ifc'));
   await page.waitForFunction(() => { const i = document.querySelector('#view-md .ifc-gl-info'); return i && /三角形/.test(i.textContent); }, null, { timeout: 120000 });
   await page.waitForTimeout(300);
+  // 【追加 0.10813】縁の線が Worker から届くのを待つ (届く前と後で絵が変わる)
+  await page.waitForFunction(() => Number(document.querySelector('#view-md .ifc-gl canvas')?.dataset.edges) > 0, null, { timeout: 30000 });
+  await page.waitForTimeout(200);
   const shot = () => page.evaluate(() => {
     const c = document.querySelector('#view-md .ifc-gl canvas');
     const g = c.getContext('webgl2'), w = c.width, h = c.height, px = new Uint8Array(w * h * 4);
@@ -92,6 +95,17 @@ try {
   await tyEye.click();
   await page.waitForTimeout(300);
   check('種類の表の印で戻る', (await shot()).sum === p0.sum);
+  // 【追加 0.10813】縁の線
+  const edge = page.locator('#view-md .ifc-vis label', { hasText: '縁の線' }).locator('input');
+  check('縁の線の欄 (最初は描く)', await edge.isChecked());
+  if (shots) await page.screenshot({ path: path.join(shots, 'vis-edge.png') });
+  await edge.uncheck();
+  await page.waitForTimeout(300);
+  const pe = await shot();
+  check('縁の線を消すと絵が変わる', pe.sum !== p0.sum, JSON.stringify([p0, pe]));
+  await edge.check();
+  await page.waitForTimeout(300);
+  check('縁の線を戻すと同じ絵', (await shot()).sum === p0.sum);
   // OBJ の部品の行
   await page.evaluate(() => window.EDelivViewer.jumpToFileName('box.obj'));
   await page.waitForFunction(() => { const i = document.querySelector('#view-md .ifc-gl-info'); return i && /三角形/.test(i.textContent); }, null, { timeout: 120000 });
