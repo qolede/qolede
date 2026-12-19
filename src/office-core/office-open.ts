@@ -1,6 +1,7 @@
 import { CSV_BUILD_SLICE_MS, CSV_CELLS, JTD_FRAMES, OFFICE_FILE_MAX_BYTES, OFFICE_MEDIA_TOTAL_BYTES } from '../common/limits';   // 【変更 0.516】上限は台帳から【変更 0.857】
 import { ignored } from '../common/ignore';
 import { yieldToMain } from '../common/yield-main';   // 【追加 0.9561】
+import { takeF64, withKernels } from '../common/kernels';   // 【追加 0.9814】CSV の区切り・セルの見分け (csv.rs)
 import { FormatError, errMessage } from '../common/errors';   // 【追加 0.874】
 import { OfficeError, OfficePasswordError, ooxmlAll, ooxmlAttr, openZip, parseXml, readRels, relOfType } from './prelude';
 import { htmlEl } from '../common/html';   // 【変更 0.1674】0.1673 までは office-core/prelude
@@ -455,110 +456,89 @@ function wordDoc(format: string, d: DocxDoc, props: DocProps, destroy: () => voi
 // -------------------------------------------------------------------------------------------------
 // RFC 4180 の CSV: 「"」で囲んだ欄の中の区切り文字・改行・「""」(引用符そのもの) を扱う
 // 【変更 0.651】セルの数の上限は、セルを足すたびに確かめる。上限を超える行は入れずに止め、cut を立てる (0.630 の広範囲詳細レビューの W02)。
-// 0.640 までは行の終わりでしか数えず、1 行の中・最後の行では上限が効かなかった (カンマ 300 万個の 1 行で 300 万 1 セル、cut は false)
-export function parseDelimited(text: string, delim: string, maxCells: number) {
-  const rows: string[][] = [];
-  const n = text.length;
-  let row: string[] = [], i = 0, cells = 0;
-  let unclosed = 0;   // 【追加 0.769】閉じ引用符が無いまま終わった欄の行 (1 始まり。0 なら無い)
-  // add は欄を今の行に足す (欄の数の上限を超えるなら false)。fieldEnd は区切り・改行の手前まで進める
-  const add = (v: string) => { if (cells + row.length >= maxCells) return false; row.push(v); return true; };
-  // 【変更 0.5631】区切り・改行は文字の番号で見る (速さのレビュー 1/2 の R2)。0.5621 までは text[e] で 1 字ずつ文字を取り出して比べ、
-  //   25 MB・40 万行の CSV で区切りを探すだけで 0.25 秒ほどかかった。区切りが 2 字以上のときは今までどおりどこでも区切らない (-1)
-  const dc = delim.length === 1 ? delim.charCodeAt(0) : -1;
-  const fieldEnd = (e: number) => { let c; while (e < n && (c = text.charCodeAt(e)) !== dc && c !== 10 && c !== 13) e++; return e; };
-  while (i < n) {
-    let v;
-    if (text.charCodeAt(i) === 34) {                 // " で始まる欄
-      let j = i + 1, s = '';
-      for (;;) {
-        const k = text.indexOf('"', j);
-        if (k < 0) { s += text.slice(j); j = n; unclosed = rows.length + 1; break; }
-        s += text.slice(j, k);
-        if (text.charCodeAt(k + 1) === 34) { s += '"'; j = k + 2; continue; }
-        j = k + 1;
-        break;
-      }
-      // 閉じた引用符の後ろに残った文字 (崩れた CSV) は、そのまま足す
-      const e = fieldEnd(j);
-      v = s + text.slice(j, e);
-      i = e;
-    } else {
-      const e = fieldEnd(i);
-      v = text.slice(i, e);
-      i = e;
-    }
-    if (!add(v)) return { rows, cut: true, unclosed: unclosed || undefined };
-    if (i >= n) break;
-    const c = text.charCodeAt(i);
-    if (c === dc) { i++; if (i >= n && !add('')) return { rows, cut: true, unclosed: unclosed || undefined }; continue; }
-    // 行の終わり (\r\n・\n・\r)
-    if (c === 13 && text.charCodeAt(i + 1) === 10) i++;
-    i++;
-    rows.push(row);
-    cells += row.length;
-    row = [];
-  }
-  if (row.length) rows.push(row);
-  return { rows, cut: false, unclosed: unclosed || undefined };
+// 【変更 0.9814】区切り・引用・セルの数の上限・区切りの当て方・セルの見分け (数・欄の中の改行・列の幅) は Rust (rust/kernels/src/csv.rs の csv_parse)。
+//   0.9813 までの TypeScript は tests/unit/ref/csv-ts.ts に凍結した。文字は TextEncoder.encodeInto で UTF-8 にして渡し、Rust は欄ごとに
+//   この文字列 (UTF-16) の位置を返す。JS はその位置で切り出すだけ (値の文字は元の文字列のまま)
+interface CsvCells {
+  /** 欄ごとに [頭, 引用の中の終わり (引用でなければ -1), 終わり, 見分け (1 数・2 欄の中の改行・4「""」がある、8 ビットから上は行の数)] */
+  cells: Int32Array;
+  rowLens: Float64Array; widths: Float64Array; cut: boolean; unclosed: number; delim: string;
 }
-// 先頭 30 行のタブ・カンマ・セミコロンの数で区切り文字を当てる
-function guessDelimiter(text: string) {
-  const head = text.slice(0, 20000).split(/\r\n|\n|\r/).slice(0, 30).join('\n');
-  const count = (ch: string) => head.split(ch).length - 1;
-  const t = count('\t'), c = count(','), s = count(';');
-  if (t > c && t >= s) return '\t';
-  if (s > c * 2) return ';';
-  return ',';
+const csvEnc = new TextEncoder();
+function csvCells(text: string, delim: string | null, skipBom: boolean, maxCells: number, info: boolean): CsvCells {
+  return withKernels((k) => {
+    const cap = Math.max(1, text.length * 3);
+    const ptr = k.alloc8(cap) >>> 0;
+    const n = csvEnc.encodeInto(text, new Uint8Array(k.memory.buffer, ptr, cap)).written;
+    const dc = k.csv_parse(ptr, n, skipBom ? 1 : 0, delim === null ? -2 : delim.length === 1 ? delim.charCodeAt(0) : -1, maxCells, info ? 1 : 0);
+    const cells = new Int32Array(k.memory.buffer, k.i32_ptr() >>> 0, k.i32_len() >>> 0).slice();
+    k.i32_free();
+    const f = takeF64(k);
+    k.free8(ptr, cap);
+    const nw = f[3];
+    return { cells, widths: f.subarray(4, 4 + nw), rowLens: f.subarray(4 + nw, 4 + nw + f[0]), cut: f[1] === 1, unclosed: f[2], delim: delim ?? String.fromCharCode(dc) };
+  });
+}
+/** 欄 c (cells の 4 つ組の頭の番号) の値 */
+function csvValue(text: string, cells: Int32Array, c: number) {
+  const s = cells[c], ie = cells[c + 1], e = cells[c + 2];
+  if (ie < 0) return text.slice(s, e);
+  const inner = cells[c + 3] & 4 ? text.slice(s + 1, ie).replaceAll('""', '"') : text.slice(s + 1, ie);
+  return ie + 1 < e ? inner + text.slice(ie + 1, e) : inner;
+}
+export function parseDelimited(text: string, delim: string, maxCells: number) {
+  // 縮小画像のようにセルが少しで足りるときは、頭の方だけを渡す (上限で止まり、閉じない引用も無ければ、全部を渡したときと同じ。
+  //   そうでなければ 4 倍にして渡し直す)。25 MB の CSV の 4,000 セルのために全部を UTF-8 にしない
+  let end = Math.min(text.length, Math.max(65536, maxCells * 16));
+  for (;;) {
+    if (end < text.length && (text.charCodeAt(end - 1) & 0xFC00) === 0xD800) end--;
+    const part = end < text.length ? text.slice(0, end) : text;
+    const r = csvCells(part, delim, false, maxCells, false);
+    if (end >= text.length || (r.cut && !r.unclosed)) return csvRows(text, r);
+    end = Math.min(text.length, end * 4);
+  }
+}
+function csvRows(text: string, { cells, rowLens, cut, unclosed }: CsvCells) {
+  const rows: string[][] = new Array(rowLens.length);
+  let c = 0;
+  for (let ri = 0; ri < rowLens.length; ri++) {
+    const row: string[] = new Array(rowLens[ri]);
+    for (let j = 0; j < row.length; j++, c += 4) row[j] = csvValue(text, cells, c);
+    rows[ri] = row;
+  }
+  return { rows, cut, unclosed: unclosed || undefined };
 }
 // CSV・TSV の文字を 1 枚のシートにする (区切りが無ければ当てる。先頭の BOM は外す)
 export function textTable(text: string, opts?: { delimiter?: string | null; name?: string }) {
   const o = opts || {};
-  const delim = o.delimiter || guessDelimiter(text);
-  const { rows, cut, unclosed } = parseDelimited(text.charCodeAt(0) === 0xFEFF ? text.slice(1) : text, delim, CSV_CELLS);
+  const { cells, rowLens, widths, cut, unclosed, delim } = csvCells(text, o.delimiter || null, true, CSV_CELLS, true);
   const sh: XlSheet = {
     rows: new Map(), cols: [], merges: [], links: new Map(), drawings: [], freeze: null,
     showGrid: true, showZeros: true, defRowHt: null, defColW: null, baseColW: 8, zeroHeight: false
   };
-  const NUM = /^\s*[-+]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?:[eE][-+]?\d+)?%?\s*$/;
-  // 【変更 0.9551】数の形の正規表現は、最初の字が数字・符号・空白 (正規表現の \s) のときだけ試す (ほかの字で始まる欄は数でない)。
-  //   欄の中の改行は「"」で囲んだ欄にしか無いので、文書に「"」が 1 つも無ければ調べない。30 万行の CSV で欄ごとに 2 回の正規表現だった
-  const maybeNum = (c: number) => (c >= 48 && c <= 57) || c === 43 || c === 45 || c <= 32 || c === 0xA0 || c === 0x1680 || (c >= 0x2000 && c <= 0x200A) ||
-    c === 0x2028 || c === 0x2029 || c === 0x202F || c === 0x205F || c === 0x3000 || c === 0xFEFF;
-  const quoted = text.indexOf('"') >= 0;
-  const widths: number[] = [];
   // 【変更 0.9561】欄の物と行の表は、シートを開くとき (load) に作り、CSV_BUILD_SLICE_MS ごとに画面へ手を離す。0.9551 までは表にする所で
   //   いちどに作り、30 万行の CSV で本体が 1 回 1.3〜1.7 秒止まった (その間は進み具合も押した操作も通らなかった)。中身は同じ
-  const one = (r: string[], ri: number) => {
-    const cells = new Map<number, XlCell>();
+  // 【変更 0.9814】数に見えるか・欄の中の改行と行の数・列の幅 (先頭 2,000 行) は Rust が決めた (csv_parse の見分け)
+  let c = 0;
+  const one = (n: number, ri: number) => {
+    const map = new Map<number, XlCell>();
     let lines = 1;
-    for (let ci = 0; ci < r.length; ci++) {
-      let v = r[ci];
+    for (let ci = 0; ci < n; ci++, c += 4) {
+      let v = csvValue(text, cells, c);
       if (v === '') continue;
-      // 欄の中の改行は、折り返し・上揃えにして、行をその行数分の高さにする
-      let s = maybeNum(v.charCodeAt(0)) && NUM.test(v) ? 1 : 0;
-      if (quoted && /[\r\n]/.test(v)) {
-        v = v.replace(/\r\n?/g, '\n');
-        // 【変更 0.781】行の高さは 200 行ぶんまで取る。0.760 までは 10 行で止め、30 行の欄の後ろが隠れた (0.680 のレビューの CSV の複数行のセル)
-        lines = Math.max(lines, Math.min(200, v.split('\n').length));
-        s = 2;
-      }
-      cells.set(ci + 1, { v, t: 's', s, rich: null });
-      if (ri < 2000) {
-        let w = 0;
-        for (let k = 0; k < v.length && w < 80; k++) w += v.charCodeAt(k) > 0xFF ? 2 : 1;
-        if (!(widths[ci] >= w)) widths[ci] = w;
-      }
+      const kind = cells[c + 3];
+      let s = kind & 1;
+      // 欄の中の改行は、折り返し・上揃えにして、行をその行数分の高さにする (行の数は 200 行ぶんまで)
+      if (kind & 2) { v = v.replace(/\r\n?/g, '\n'); lines = Math.max(lines, kind >> 8); s = 2; }
+      map.set(ci + 1, { v, t: 's', s, rich: null });
     }
-    sh.rows.set(ri + 1, { ht: lines > 1 ? lines * 13.5 : null, hidden: false, s: null, cells });
+    sh.rows.set(ri + 1, { ht: lines > 1 ? lines * 13.5 : null, hidden: false, s: null, cells: map });
   };
-  let pending: string[][] | null = rows, built: Promise<XlSheet> | null = null;
+  let built: Promise<XlSheet> | null = null;
   const build = async () => {
-    const rs = pending!;
-    pending = null;
     let since = performance.now();
-    for (let ri = 0; ri < rs.length; ri++) {
-      one(rs[ri], ri);
+    for (let ri = 0; ri < rowLens.length; ri++) {
+      one(rowLens[ri], ri);
       if ((ri & 1023) === 1023 && performance.now() - since > CSV_BUILD_SLICE_MS) { await yieldToMain(); since = performance.now(); }
     }
     widths.forEach((w, ci) => {
@@ -573,9 +553,9 @@ export function textTable(text: string, opts?: { delimiter?: string | null; name
     sheets: [{ name: o.name || 'CSV', state: 'visible', kind: 'sheet', load: () => (built ??= build()) }]
   };
   const doc: ReturnType<typeof sheetDoc> & { rowCount?: number; cut?: boolean; delimiter?: string; unclosed?: number } = sheetDoc('csv', wb, {}, () => {});
-  doc.rowCount = rows.length;
+  doc.rowCount = rowLens.length;
   doc.cut = cut;
-  doc.unclosed = unclosed;
+  doc.unclosed = unclosed || undefined;
   doc.delimiter = delim;
   return doc;
 }
