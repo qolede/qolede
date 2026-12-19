@@ -1,5 +1,5 @@
 // 【追加 0.9962】DXF の群コードの並びを部品の中に持ち、字句・節の切り分け・図形とブロックの記録の切り分けをする所
-// (src/cad-engine/dxf.ts の tokenizeText・tokenizeTextKernels・splitSections。0.9961 までは TypeScript と dxf_lines)。
+// (src/cad-engine/dxf.ts の tokenizeText・tokenizeTextKernels・splitSections と、parseEntitiesSplit・parseBlocks の記録の切り分け。0.9961 までは TypeScript と dxf_lines)。
 //
 // 図面 1 つにつき部品を 1 つ起こして (openKernels) 使う。並びは 2 通りで作る:
 //   ・テキストの DXF: JS が TextDecoder で読んだ文字を UTF-8 にして dxf_doc_buf の置き場に書き、dxf_doc_text が字句に分ける
@@ -7,9 +7,9 @@
 //     別の置き場 (X) に足し、JS は dxf_doc_extra で 1 度だけ文字列にする。
 //   ・群コードの並び (バイナリの DXF・R12 の DWG): JS が値を UTF-8 でつないで置き、dxf_doc_codes が群コードと長さで区切る。
 //     JS は元の DxfCode の配列を持ったままで、番号で引く。
-// 値の文字列を JS に返すことはせず、位置 (dxf_doc_toks) と節の切り分け (dxf_doc_split) を返す。
+// 値の文字列を JS に返すことはせず、位置 (dxf_doc_toks) と、節・記録の切り分けの計画 (dxf_doc_split・dxf_doc_ents・dxf_doc_blocks) を返す。
 // 文字の扱い (trim・parseInt・parseFloat) は JS と同じにする (jsnum.rs)。
-use crate::jsnum::{radix_number, ws_len, ws_len_back};
+use crate::jsnum::{ws_len, ws_len_back};
 use crate::jsutil::Json;
 
 /// 群コードと値の 1 組。code は i32 に入る整数ならそのまま、ほか (NaN・小数・大きな数) は ODD を入れて odd 表に f64 を持つ。
@@ -53,34 +53,29 @@ pub(crate) fn trim(s: &[u8]) -> &[u8] {
 /// UTF-8 のバイト列の UTF-16 の単位の数
 #[inline]
 fn units(s: &[u8]) -> u32 {
+    if s.is_ascii() { return s.len() as u32; }
     let mut n = 0u32;
     for &c in s { if c & 0xC0 != 0x80 { n += 1; } if c >= 0xF0 { n += 1; } }
     n
 }
-/// 先頭の JS の空白を飛ばした位置
-fn skip_ws(s: &[u8]) -> usize { let mut a = 0; while a < s.len() { let n = ws_len(s, a); if n == 0 { break; } a += n; } a }
-
+/// 値の文字 (置き場は TextEncoder が書いた正しい UTF-8)
+#[inline] fn st(b: &[u8]) -> &str { std::str::from_utf8(b).unwrap_or("") }
+/// 数字だけ (前に - も) の 1〜9 桁なら、その数 (多くの群コードの近道。-0 は外す)
+#[inline]
+fn small_int(t: &[u8]) -> Option<f64> {
+    let (neg, b) = if t.first() == Some(&b'-') { (true, &t[1..]) } else { (false, t) };
+    if b.is_empty() || b.len() > 9 { return None; }
+    let mut v = 0i64;
+    for &c in b { if !c.is_ascii_digit() { return None; } v = v * 10 + (c - b'0') as i64; }
+    if neg { if v == 0 { None } else { Some(-v as f64) } } else { Some(v as f64) }
+}
 /// JS の parseInt(s) (基数なし: 0x・0X は 16 進)
-pub(crate) fn parse_int_auto(s: &[u8]) -> f64 {
-    let t = &s[skip_ws(s)..];
-    let (neg, mut b) = match t.first() { Some(b'+') => (false, &t[1..]), Some(b'-') => (true, &t[1..]), _ => (false, t) };
-    let v;
-    if b.len() >= 2 && b[0] == b'0' && (b[1] == b'x' || b[1] == b'X') {
-        b = &b[2..];
-        let n = b.iter().take_while(|c| c.is_ascii_hexdigit()).count();
-        if n == 0 { return f64::NAN; }
-        v = radix_number(&b[..n], 16);
-    } else {
-        let n = b.iter().take_while(|c| c.is_ascii_digit()).count();
-        if n == 0 { return f64::NAN; }
-        v = dec(&b[..n]);
-    }
-    if neg { -v } else { v }
-}
-fn dec(d: &[u8]) -> f64 {
-    if d.len() <= 15 { let mut x = 0u64; for &c in d { x = x * 10 + (c - b'0') as u64; } return x as f64; }
-    std::str::from_utf8(d).ok().and_then(|x| x.parse::<f64>().ok()).unwrap_or(f64::NAN)
-}
+#[inline] fn parse_int_auto(s: &[u8]) -> f64 { crate::sxf_sfc::parse_int(st(s)) }
+/// JS の parseInt(s, 10)
+#[inline] fn parse_int10(s: &[u8]) -> f64 { crate::jsnum::js_parse_int(st(s).trim_start_matches(crate::jsutil::js_ws).as_bytes()) }
+/// JS の parseFloat(s)
+#[inline] fn parse_float(s: &[u8]) -> f64 { crate::sxf_sfc::parse_float(st(s)) }
+
 // ---- 字句 (テキストの DXF) ----
 
 /// JS の文字列の UTF-8 を置く場所を作る (len バイト)。前の並びは捨てる
@@ -114,6 +109,7 @@ pub unsafe extern "C" fn dxf_doc_text() -> u32 {
     let d = doc();
     let s = std::mem::take(&mut d.s);
     let n = s.len();
+    d.toks.reserve(n / 12);       // 1 組はおよそ 12 バイト以上 (伸ばすたびの写しを減らす)
     let mut at = 0usize;          // バイトの位置
     let mut au = 0u32;            // その UTF-16 の位置
     // 1 行: (始め, 終わり (CR を除く), 次の行の始め, 行の UTF-16 の単位の数 (LF を除く全部))
@@ -135,7 +131,7 @@ pub unsafe extern "C" fn dxf_doc_text() -> u32 {
         }
         let cs = trim(&s[c0..c1]);
         if cs.is_empty() { continue; }
-        let code = parse_int_auto(cs);
+        let code = small_int(cs).unwrap_or_else(|| parse_int_auto(cs));
         let (mut b0, mut b1, mut u0, mut ul) = (0usize, 0usize, 0u32, 0u32);
         if let Some((v0, v1, vu0, vul)) = val {
             if code == 1.0 || code == 3.0 { b0 = v0; b1 = v1; u0 = vu0; ul = vul; }
@@ -303,5 +299,141 @@ pub unsafe extern "C" fn dxf_doc_split() -> u32 {
     for w in &warns { j.sep().str(w); }
     j.raw("]").k("trunc").num(if trunc { 1.0 } else { 0.0 }).raw("}");
     crate::set_result(j.s.into_bytes());
+    0
+}
+
+// ---- 図形の記録の切り分け (parseEntitiesSplit) ----
+//   計画 (OUT_F64) の記録:
+//   ・1 = 図形: [1, 種類の組, 用紙空間 (67 が 1), 範囲の数, (始め, 終わり)…]
+//   ・2 = POLYLINE: [2, 用紙空間, 70 (parseInt || 0), 71, 72, 隠す (60 が 1), 見出しの範囲の数, (始め, 終わり)…, 頂点の数, (範囲の数, (始め, 終わり)…)…]
+//   102 の「{名前」から「}」までの組は範囲から外す。範囲は続いた組をまとめたもの
+
+/// 並べた組の番号を範囲にまとめる
+fn put_ranges(out: &mut Vec<f64>, idx: &[u32]) {
+    let at = out.len();
+    out.push(0.0);
+    let mut k = 0;
+    let mut cnt = 0;
+    while k < idx.len() {
+        let s = idx[k];
+        let mut e = s + 1;
+        k += 1;
+        while k < idx.len() && idx[k] == e { e += 1; k += 1; }
+        out.push(s as f64); out.push(e as f64); cnt += 1;
+    }
+    out[at] = cnt as f64;
+}
+fn int_or0(v: f64) -> f64 { if v.is_nan() || v == 0.0 { 0.0 } else { v } }
+
+fn ents_plan(d: &Doc, s: usize, e: usize, out: &mut Vec<f64>) {
+    let mut cur_type: Option<usize> = None;   // 種類の組の番号
+    let mut cur: Vec<u32> = Vec::new();
+    let mut paper = false;
+    let mut in_poly = false;
+    let mut poly_hdrs: Vec<u32> = Vec::new();
+    let mut verts: Vec<Vec<u32>> = Vec::new();
+    let (mut pflags, mut pm, mut pn, mut pps) = (0f64, 0f64, 0f64, false);
+    let mut cur_is_poly = false;   // currentType === "POLYLINE"
+    let mut cur_is_vertex = false; // currentType === "VERTEX"
+    let mut in102 = false;
+    let flush = |out: &mut Vec<f64>, t: Option<usize>, cur: &Vec<u32>, paper: bool| {
+        let Some(t) = t else { return };
+        out.push(1.0); out.push(t as f64); out.push(if paper { 1.0 } else { 0.0 });
+        put_ranges(out, cur);
+    };
+    for gi in s..e {
+        if d.is(gi, 0) {
+            in102 = false;
+            let nt = d.tval(gi);
+            if in_poly {
+                if nt == b"VERTEX" {
+                    if cur_is_vertex { verts.push(std::mem::take(&mut cur)); }
+                    cur_type = Some(gi); cur_is_vertex = true; cur_is_poly = false; cur.clear();
+                } else if nt == b"SEQEND" {
+                    if cur_is_vertex { verts.push(std::mem::take(&mut cur)); }
+                    let hidden = poly_hdrs.iter().any(|&k| d.is(k as usize, 60) && parse_int_auto(d.val(k as usize)) == 1.0);
+                    out.push(2.0); out.push(if pps { 1.0 } else { 0.0 }); out.push(pflags); out.push(pm); out.push(pn); out.push(if hidden { 1.0 } else { 0.0 });
+                    put_ranges(out, &poly_hdrs);
+                    out.push(verts.len() as f64);
+                    for v in &verts { put_ranges(out, v); }
+                    in_poly = false; cur_type = None; cur_is_vertex = false; cur_is_poly = false; cur.clear();
+                } else {
+                    // 中の VERTEX・SEQEND でない図形は捨てる。名前が POLYLINE なら currentType === "POLYLINE" になり、続く組を見出しに足す (前と同じ)
+                    cur_type = Some(gi); cur_is_vertex = false; cur_is_poly = nt == b"POLYLINE"; cur.clear();
+                }
+                continue;
+            }
+            if cur_type.is_some() && !cur_is_poly { flush(out, cur_type, &cur, paper); }
+            if nt == b"POLYLINE" {
+                in_poly = true; poly_hdrs.clear(); verts.clear();
+                pflags = 0.0; pm = 0.0; pn = 0.0; pps = false;
+                cur_type = Some(gi); cur_is_poly = true; cur_is_vertex = false; cur.clear(); paper = false;
+            } else {
+                cur_type = Some(gi); cur_is_poly = false; cur_is_vertex = false; cur.clear(); paper = false;
+            }
+        } else {
+            if d.is(gi, 102) { in102 = d.tval(gi).starts_with(b"{"); continue; }
+            if in102 { continue; }
+            cur.push(gi as u32);
+            if d.is(gi, 67) && parse_int_auto(d.val(gi)) == 1.0 { paper = true; }
+            if in_poly && cur_is_poly {
+                poly_hdrs.push(gi as u32);
+                if d.is(gi, 70) { pflags = int_or0(parse_int_auto(d.val(gi))); }
+                if d.is(gi, 71) { pm = int_or0(parse_int_auto(d.val(gi))); }
+                if d.is(gi, 72) { pn = int_or0(parse_int_auto(d.val(gi))); }
+                if d.is(gi, 67) && parse_int_auto(d.val(gi)) == 1.0 { pps = true; }
+            }
+        }
+    }
+    if cur_type.is_some() && !in_poly { flush(out, cur_type, &cur, paper); }
+}
+
+/// 組 [s, e) (ENTITIES の節) の図形の記録の計画を OUT_F64 に置く
+#[no_mangle]
+pub unsafe extern "C" fn dxf_doc_ents(s: usize, e: usize) -> u32 {
+    let d = doc();
+    let out = &mut *std::ptr::addr_of_mut!(crate::OUT_F64);
+    out.clear();
+    ents_plan(d, s, e.min(d.toks.len()), out);
+    0
+}
+
+/// 組 [s, e) (BLOCKS の節) のブロックの計画を OUT_F64 に置く (parseBlocks)。記録:
+///   ・3 = 見出しの終わり: [3, 名前の組 (-1 = 無し), 10 の X, 20 の Y, 70 (parseInt(, 10) || 0), 1 の組 (-1 = 無し)] (JS は外部参照なら知らせる)
+///   ・4 = 中身の無いブロック (見出しの次が ENDBLK): [4]
+///   ・5 = 中身の始め: [5] の後に図形の記録 (1・2)、終わりに [6] (ENDBLK まであったものだけ出す)
+#[no_mangle]
+pub unsafe extern "C" fn dxf_doc_blocks(s: usize, e: usize) -> u32 {
+    let d = doc();
+    let out = &mut *std::ptr::addr_of_mut!(crate::OUT_F64);
+    out.clear();
+    let e = e.min(d.toks.len());
+    let (mut in_hdr, mut in_ents) = (false, false);
+    let (mut name, mut xref): (i64, i64) = (-1, -1);
+    let (mut bx, mut by, mut bflag) = (0f64, 0f64, 0f64);
+    let mut body_start = 0usize;
+    let fin = |v: f64| if v.is_finite() { v } else { 0.0 };
+    for i in s..e {
+        if !in_hdr && !in_ents {
+            if d.is(i, 0) && d.tval(i) == b"BLOCK" { in_hdr = true; name = -1; xref = -1; bx = 0.0; by = 0.0; bflag = 0.0; }
+        } else if in_hdr {
+            if d.is(i, 0) {
+                out.extend_from_slice(&[3.0, name as f64, bx, by, bflag, xref as f64]);
+                if d.tval(i) == b"ENDBLK" { out.push(4.0); in_hdr = false; }
+                else { in_hdr = false; in_ents = true; body_start = i; }
+            } else if d.is(i, 2) { name = i as i64; }
+            else if d.is(i, 70) { bflag = int_or0(parse_int10(d.val(i))); }
+            else if d.is(i, 1) { xref = i as i64; }
+            else if d.is(i, 10) { bx = fin(parse_float(d.val(i))); }
+            else if d.is(i, 20) { by = fin(parse_float(d.val(i))); }
+        } else if in_ents {
+            if d.is(i, 0) && d.tval(i) == b"ENDBLK" {
+                out.push(5.0);
+                ents_plan(d, body_start, i, out);
+                out.push(6.0);
+                in_ents = false;
+            }
+        }
+    }
     0
 }

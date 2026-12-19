@@ -68,6 +68,8 @@ export interface KernelsExports {
   dxf_doc_codes(meta: number, n: number): number;
   dxf_doc_toks(s: number, e: number): number;
   dxf_doc_split(): number;
+  dxf_doc_ents(s: number, e: number): number;
+  dxf_doc_blocks(s: number, e: number): number;
   dxf_enc(data: number, len: number): number;   // 【追加 0.9961】DXF の文字コードの決め方 (結果は JSON)
   dxf_code_page(data: number, len: number): number;   // 【追加 0.9961】試験用 ($DWGCODEPAGE の値の行)
   dxf_charset_name(data: number, len: number): number;   // 【追加 0.9961】$DWGCODEPAGE の値 → TextDecoder の名前
