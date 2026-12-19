@@ -12,7 +12,7 @@
 // ・版 5 (Visio 5) は読まない (呼ぶ側が縮小画像にする)。
 // =================================================================================================
 import type { VDoc, VMaster, VPage, VRow, VSection, VShape, VStyle, VTextRun } from '../../../../src/office-core/visio/model';
-import { DEFAULT_COLORS } from '../../../../src/office-core/visio/model';
+import { DEFAULT_COLORS } from '../visio-11518/model';   // 【変更 0.11518】model.ts から消えたので凍結したものから
 import { VsdReader, vsdTree } from './vsd-stream';
 import type { VsdChunk, VsdStream } from './vsd-stream';
 import { VISIO_MASTERS, VISIO_PAGES, VISIO_SHAPES, VISIO_VSD_BYTES, VISIO_VSD_CHUNKS, VISIO_VSD_POINTS, VISIO_VSD_STREAMS } from '../../../../src/common/limits';
