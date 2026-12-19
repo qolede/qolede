@@ -13,6 +13,7 @@ import { FormatError, UserError } from '../../src/common/errors';
 import { makeJwc } from './jwc-make';
 // @ts-expect-error 型の無い .mjs
 import { lh1Encode, lhEncode } from '../fixtures/lzh-make.mjs';
+import { JwcReader as JwcRef } from './ref/jwc-9902-ts';   // 【変更 0.9942】見出し・記録・用紙の mm の中身は 0.9941 の読みで確かめる (本体は jwc_doc.rs)
 
 /** 例外の種類 (できたら 'ok')。FormatError・UserError でない例外はその名前と文 */
 const kind = (f: () => unknown) => {
@@ -81,7 +82,7 @@ describe('R2 ほかの計算の芯も壊れた入力で止まらない', () => {
     expect(check(lh1Encode(txt, true), c => lh1Decode(c, txt.length))).toEqual([]);
   });
   test('JWC (組み立てたもの・見本)', () => {
-    const read = (c: Uint8Array) => JwcReader.readRecords(c, JwcReader.readHeader(c));
+    const read = (c: Uint8Array) => JwcRef.readRecords(c, JwcRef.readHeader(c));
     expect(check(makeJwc(), read)).toEqual([]);
     const f = 'tests/fixtures/cgts/jww/q070.jwc';
     if (fs.existsSync(f)) expect(check(new Uint8Array(fs.readFileSync(f)), read)).toEqual([]);

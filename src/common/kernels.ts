@@ -127,7 +127,7 @@ export interface KernelsExports {
   sxf_axis_angle(): number;
   // 【変更 0.9901】Jw_cad の JWW・JWS の読み取り全部 (rust/kernels/src/jww.rs)。結果は result (JSON)・f64 (図形の並び)・text (文字列)
   jww_read(data: number, len: number): void;
-  jww_texts(text: number, len: number, prm: number, n: number): void;   // 【追加 0.9941】JWC の文字の形 (jww_text.rs)
+  jwc_doc(data: number, len: number, kind: number, poolMax: number, recordsMax: number, textBytes: number): void;   // 【追加 0.9942】JWC・JWK を図形の並びに (jwc_doc.rs)
   f64_ptr(): number;   // 【追加 0.6991】f64 の結果の置き場 (写さずに Float64Array で読む)
   f64_len(): number;
   f64_free(): void;

@@ -207,29 +207,74 @@ describe('wasm-kernels-9901 JWW', () => {
   }, 600000);
 });
 
-// ---- 【追加 0.9941】JWC (文字の形を部品で決める。0.9902 の jwc.ts と比べる) ----
+// ---- 【追加 0.9941】JWC (文字の形を部品で決める。0.9902 の jwc.ts と比べる)。【変更 0.9942】JWC・JWK の図形化を全部部品 (jwc_doc.rs) に ----
 import { JwcReader } from '../../src/cad-engine/jwc';
+import { JwkReader } from '../../src/cad-engine/jwk';
 import { JwcReader as JwcRef } from './ref/jwc-9902-ts';
-import { makeJwc } from './jwc-make';
-describe('wasm-kernels-9941 JWC', () => {
+import { JwkReader as JwkRef } from './ref/jwk-9911-ts';
+import { jwkF32, jwkI32, makeJwc, makeJwk } from './jwc-make';
+describe('wasm-kernels-9941 JWC・JWK', () => {
   const sameJwc = async (u8: Uint8Array, tag: string) => {
     const a = await run(() => JwcReader.parse(u8.slice().buffer, 'x.jwc'));
     const b = await run(() => JwcRef.parse(u8.slice().buffer, 'x.jwc'));
     if (a !== b && process.env.KERNELS_DUMP) fs.writeFileSync(process.env.KERNELS_DUMP, u8);
     expect(a, tag).toBe(b);
+    return a;
   };
-  test('乱数の文字の JWC で 0.9902 と同じ', async () => {
-    const texts = [ascii('m^u2'), ascii('^oA^wAB^nC'), ascii('^$3R^!B^/I^_U^-X^#^\\G^&^%N'), ascii('^*^u2^^^d3'), ascii('AB^5'), ascii('3.4^2*2'), ascii('^@BMa.bmp,10,20'),
-      [0x83, 0x65, 0x5e, 0x6f, 0x81, 0x9b], ascii('A\r\nB^u2'), ascii('x'), [0xb1, 0xb2], ascii('ABC DEF')];
+  const sameJwk = async (u8: Uint8Array, tag: string) => {
+    const a = await run(() => JwkReader.parse(u8.slice().buffer, 'x.jwk'));
+    const b = await run(() => JwkRef.parse(u8.slice().buffer, 'x.jwk'));
+    if (a !== b && process.env.KERNELS_DUMP) fs.writeFileSync(process.env.KERNELS_DUMP, u8);
+    expect(a, tag).toBe(b);
+    return a;
+  };
+  const texts = [ascii('m^u2'), ascii('^oA^wAB^nC'), ascii('^$3R^!B^/I^_U^-X^#^\\G^&^%N'), ascii('^*^u2^^^d3'), ascii('AB^5'), ascii('3.4^2*2'), ascii('^@BMa.bmp,10,20'), ascii('^@xyz'),
+    [0x83, 0x65, 0x5e, 0x6f, 0x81, 0x9b], ascii('A\r\nB^u2'), ascii('A\rB\n\nC'), ascii('\r\n'), ascii('x'), [0xb1, 0xb2], ascii('ABC DEF'), ascii('%SS'), [0x82, 0xa0], []];
+  const ang = () => pick([0, 90, 45.5, 283.5, 359.99, -30, 720, 360]);
+  test('乱数の JWC で 0.9902 と同じ', async () => {
     const n = Number(process.env.KERNELS_FUZZ || 300);
+    let ok = 0;
     for (let f = 0; f < n; f++) {
-      const ts = Array.from({ length: 1 + rnd(6) }, () => ({ s: [rnd(4000), rnd(4000)] as [number, number], e: pick([[rnd(4000), rnd(4000)], [0, 0]]) as [number, number], preset: rnd(11), layer: rnd(16), bytes: pick(texts) }));
-      await sameJwc(makeJwc({ texts: ts, lines: [[1, 2, 3, 4, 1, 1, 0]] }), 'jwc ' + f);
+      const ts = Array.from({ length: rnd(6) }, () => ({ s: [rnd(4000), rnd(4000)] as [number, number], e: pick([[rnd(4000), rnd(4000)], [0, 0]]) as [number, number], preset: rnd(11), layer: rnd(256), bytes: pick(texts) }));
+      const color = () => pick([1, 2, 5, 9, 1, 3, 0, 10]);
+      const lines = Array.from({ length: rnd(5) }, () => [rnd(500) - 50, rnd(500), rnd(500), rnd(500), pick([1, 2, 3, 9, 11, 15, 16, 19, 0x23, 0x40, 0x12]), color(), rnd(256)] as [number, number, number, number, number, number, number]);
+      const arcs = Array.from({ length: rnd(4) }, () => { const s = ang(); return { c: [rnd(500), rnd(500)] as [number, number], r: pick([10, 0.5, 100]), fl: pick([10000, 5000, 20000, 10000, 1]), s, e: pick([s, ang(), s + 360]), t: ang(), style: pick([1, 2, 5, 17]), color: color(), layer: rnd(256) }; });
+      const points = Array.from({ length: rnd(3) }, () => [rnd(500), rnd(500), rnd(256), color()] as [number, number, number, number]);
+      const temps = Array.from({ length: rnd(3) }, () => [rnd(500), rnd(500), rnd(256)] as [number, number, number]);
+      const u8 = makeJwc({ texts: ts, lines, arcs, points, temps, paper: pick([0, 1, 2, 3, 4, 8, 9, 10, 11, 12, 13, 14]), write: rnd(256), hiddenLayer: rnd(3) ? undefined : rnd(256), layerName: rnd(2) ? [rnd(256), pick(['ABC', '  x ', '\x83\x65'])] : undefined });
+      // 編集・表示の状態を少し乱す (表示のみのレイヤ)
+      for (let k = rnd(4); k > 0; k--) u8[1861 + rnd(544)] = pick([0, 1, 2, 3]);
+      if (!rnd(8)) u8[2421 + rnd(Math.max(1, u8.length - 2421 - 2304))] ^= 1 << rnd(8);
+      if ((await sameJwc(u8, 'jwc ' + f)).startsWith('ok')) ok++;
     }
+    expect(ok).toBeGreaterThan(n / 3);
   });
-  test('実物の JWC (KERNELS_JWC)', async () => {
-    const dir = process.env.KERNELS_JWC;
-    if (!dir) return;
-    for (const f of fs.readdirSync(dir).filter(f => /\.jw[cw]$/i.test(f))) await sameJwc(new Uint8Array(fs.readFileSync(path.join(dir, f))), f);
+  test('乱数の JWK で 0.9941 と同じ', async () => {
+    const n = Number(process.env.KERNELS_FUZZ || 300);
+    let ok = 0;
+    const v = () => pick([0, 1, -1, 1800, 12.5, NaN, Infinity, 3e38 * 10]);
+    for (let f = 0; f < n; f++) {
+      const st = () => [pick([1, 2, 3, 11, 17, 0x23]), pick([1, 2, 5, 9, 0, 12]), rnd(256), 0, rnd(256), 0];
+      const lines = Array.from({ length: rnd(4) }, () => [...jwkF32(v(), v(), v(), v()), ...st()]);
+      const arcs = Array.from({ length: rnd(4) }, () => { const s = ang(); return [...jwkF32(v(), v(), pick([100, 0, -5, NaN])), ...[pick([10000, 0, 5000, 20000]), 0].map((x, i) => i ? x >> 8 : x & 255), ...jwkI32(Math.round(s * 65536), Math.round(pick([s, ang(), s + 360, 0]) * 65536), Math.round(ang() * 65536)), ...st()]; });
+      const points = Array.from({ length: rnd(3) }, () => [...jwkF32(v(), v()), rnd(256), pick([1, 5, 0, 30]), 0, 0]);
+      const tx = Array.from({ length: rnd(5) }, () => ({ rec: (ref: number) => [...jwkF32(v(), v(), v(), v()), ...jwkI32(rnd(5) ? ref : rnd(9999)), pick([0, 1, 2, 5, 10, 11, 200]), rnd(256), 2, 0], bytes: pick(texts) }));
+      let u8 = makeJwk({ lines, arcs, points, texts: tx, scale: pick(['100', '1', '0', '-5', 'x', '1e2', '50.5', '']), name: pick([[], [0x83, 0x65, 0x20], [0x41, 0x42]]), trailing: rnd(4) ? [] : [1, 2, 3] });
+      const cut = rnd(10);
+      if (cut === 0) u8 = u8.slice(0, 400 + rnd(Math.max(1, u8.length - 400)));
+      else if (cut === 1) u8[200 + rnd(30)] = pick([0x2c, 0x41, 0x2d, 0x2e, 0x20, 0x65, 0x09]);
+      else if (cut === 2) u8 = u8.slice(0, rnd(400));
+      if ((await sameJwk(u8, 'jwk ' + f)).startsWith('ok')) ok++;
+    }
+    expect(ok).toBeGreaterThan(n / 4);
   });
+  test('実物の JWC (KERNELS_JWC)・JWK (KERNELS_JWK)', async () => {
+    for (const [env, re, fn] of [['KERNELS_JWC', /\.jw[cw]$/i, sameJwc], ['KERNELS_JWK', /\.jwk$/i, sameJwk]] as const) {
+      const dir = process.env[env];
+      if (!dir) continue;
+      let n = 0;
+      for (const f of fs.readdirSync(dir).filter(f => re.test(f))) { await fn(new Uint8Array(fs.readFileSync(path.join(dir, f))), f); n++; }
+      process.stderr.write(`${env}: ${n} 個\n`);
+    }
+  }, 600000);
 });
