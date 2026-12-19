@@ -6,7 +6,8 @@ import { describe, expect, test } from 'vitest';
 import { CadHatch, CadPolyline, CadText, DwgReader, DxfReader, EntityProperties, Point2D } from '../../src/cad-engine/index';
 import { DwgBitReader } from '../../src/cad-engine/dwg-bits';
 import { DwgHelpers } from '../../src/cad-engine/dwg-helpers';
-import { arcEdgePoints, bulgePathPoints, readDwgHatch, splineEdgePoints } from '../../src/cad-engine/dwg-hatch';
+import { arcEdgePoints, bulgePathPoints, splineEdgePoints } from '../../src/cad-engine/dwg-hatch';
+import { readHatchViaKernel } from './dwg-hatch-kernel';   // 【変更 0.10664】HATCH の読みは dwg_ent.rs
 import { BaseDwgParser } from '../../src/cad-engine/dwg-base';
 
 /** ビットを順に書く道具 */
@@ -71,7 +72,7 @@ describe('HATCH', () => {
   };
   test('R2004 は模様の名前をデータから読む', () => {
     const w = body(new W(), 'ANSI31', 18).b(0).b(0).bl(1).bl(2).b(0).b(1).bl(3).p2(0, 0).p2(10, 0).p2(10, 10).bl(0).bs(0).bs(1).bd(0).bd(1).b(0).bs(1).bd(0.5).bd(0).bd(0).bd(-1).bd(2).bs(0);
-    const h = readDwgHatch(w.reader(), null, 18, props());
+    const h = readHatchViaKernel(w.reader(), null, 18);
     expect(h.patternName()).toBe('ANSI31');
     expect(h.boundaries()[0].length).toBe(3);
     expect(h.hatchType()).toBe(CadHatch.HatchType.PREDEFINED);
@@ -79,7 +80,7 @@ describe('HATCH', () => {
   test('R2007 以降の名前は文字列のストリーム。データのビットを使わない', () => {
     const w = body(new W(), null, 21).b(1).b(0).bl(1).bl(2).b(0).b(1).bl(3).p2(1, 1).p2(2, 1).p2(2, 2).bl(0).bs(0).bs(1);
     const sr = new W(); for (const s of ['', 'SOLID']) { sr.bs(s.length); for (const c of s) { sr.rc(c.charCodeAt(0)); sr.rc(0); } }
-    const h = readDwgHatch(w.reader(), sr.reader(), 21, props());
+    const h = readHatchViaKernel(w.reader(), sr.reader(), 21);
     expect(h.patternName()).toBe('SOLID');
     expect(h.boundaries()[0][2]).toEqual(new Point2D(2, 2));
   });
@@ -97,14 +98,14 @@ describe('HATCH', () => {
   };
   const sr = () => { const s = new W(); s.bs(0); s.bs(0); return s.reader(); };
   test('R2010 以降: フィットポイント 0 個で接線が無くても、次の辺が崩れない', () => {
-    const h = readDwgHatch(splineThenLine(false, 0).reader(), sr(), 24, props());
+    const h = readHatchViaKernel(splineThenLine(false, 0).reader(), sr(), 24);
     const l = h.boundaries()[0];
     expect(l[0]).toEqual(new Point2D(0, 0));
     expect(l[l.length - 1]).toEqual(new Point2D(0, 0));
     expect(l.every(p => p.x >= -1e-9 && p.x <= 3 + 1e-9)).toBe(true);
   });
   test('R2010 以降: フィットポイントがあれば接線の組を読む', () => {
-    const h = readDwgHatch(splineThenLine(true, 2).reader(), sr(), 24, props());
+    const h = readHatchViaKernel(splineThenLine(true, 2).reader(), sr(), 24);
     const l = h.boundaries()[0];
     expect(l[l.length - 1]).toEqual(new Point2D(0, 0));
   });
