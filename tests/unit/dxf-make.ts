@@ -181,7 +181,8 @@ export class DxfMaker {
   record(type: string, codes: number[]): Pair[] {
     const r = this.rnd, out: Pair[] = [{ c: 0, v: type }];
     if ((type === 'MULTILEADER' || type === 'MLEADER') && r(3) > 0) return this.mleader(type);
-    if (type === 'MESH' && r(3) > 0) return this.mesh();   // 【追加 0.10696】頂点・面・辺の並び   // 【追加 0.10694】CONTEXT_DATA{ の入れ子の並び
+    if (type === 'MESH' && r(3) > 0) return this.mesh();
+    if ((type === 'HATCH' || type === 'MPOLYGON') && r(3) > 0) return this.hatch(type);   // 【追加 0.10697】境界の道・模様・段階の色の並び   // 【追加 0.10696】頂点・面・辺の並び   // 【追加 0.10694】CONTEXT_DATA{ の入れ子の並び
     let list = codes.length ? codes.slice() : GENERIC;
     if (r(6) === 0) list = list.filter(() => r(3) > 0);
     // 点を繰り返す図形 (折れ線・スプライン・ハッチング・引出線など)
@@ -197,6 +198,58 @@ export class DxfMaker {
     if (r(this.weird * 2) === 0 && out.length > 3) { const i = 1 + r(out.length - 1), j = 1 + r(out.length - 1); [out[i], out[j]] = [out[j], out[i]]; }
     if (type === 'MTEXT' && r(3) === 0) out.push(...this.mtextCols());   // 【追加 0.10695】段組み
     if (r(8) === 0) out.push({ c: 1001, v: this.pick(['ACAD', 'AcadAnnotative', 'DSTYLE']) }, { c: 1000, v: 'DSTYLE' }, { c: 1002, v: '{' }, { c: 1070, v: this.numText(this.pick([40, 140, 147, 41, 77, 271, 173, 342])) }, { c: this.pick([1040, 1070, 1005]), v: this.numText(this.num()) }, { c: 1002, v: '}' });
+    return out;
+  }
+  /** 【追加 0.10697】HATCH・MPOLYGON: 境界の道 (折れ線・線・円弧・楕円弧・スプライン)・模様の線・シードポイント・段階の色 (数はときどき合わない) */
+  hatch(type: string): Pair[] {
+    const r = this.rnd, mp = type === 'MPOLYGON', out: Pair[] = [{ c: 0, v: type }, { c: 5, v: this.handle() }, { c: 8, v: this.pick(this.layers) }];
+    const put = (c: number, v: string) => { if (r(this.weird * 4)) out.push({ c, v }); };
+    const n = () => this.numText(this.num()), cnt = (k: number) => this.numText(r(6) ? k : this.pick([k + 1, k - 1, -1, 0, NaN, 0x10]));
+    const pt = (c: number) => { put(c, n()); put(c + 10, n()); };
+    if (r(3)) put(62, this.numText(this.pick([1, 5, 256])));
+    put(100, mp ? 'AcDbMPolygon' : 'AcDbHatch'); put(10, '0'); put(20, '0'); put(30, '0');
+    if (r(4) === 0) { put(210, '0'); put(220, '0'); put(230, '-1'); }
+    put(2, this.pick(['SOLID', 'ANSI31', 'solid ', 'NET', 'USER', '']));
+    put(mp ? 71 : 70, this.numText(r(2))); if (!mp) put(71, this.numText(r(2)));
+    const nl = r(4); put(91, cnt(nl));
+    for (let l = 0; l < nl; l++) {
+      const flag = this.pick([2, 3, 0, 1, 8, 10, 16, 7, 0x10]); put(92, this.numText(flag));
+      if (flag & 2) {
+        put(72, this.numText(r(2))); put(73, this.numText(r(2)));
+        const m = r(6); put(93, cnt(m));
+        for (let k = 0; k < m; k++) { pt(10); if (r(2)) put(42, this.numText(this.pick([0, 0.5, -1, 1, this.num()]))); }
+      } else {
+        const ne = r(5); put(93, cnt(ne));
+        for (let e = 0; e < ne; e++) {
+          const ty = this.pick([1, 1, 2, 3, 4, 5]); put(72, this.numText(ty));
+          if (ty === 1) { pt(10); pt(11); }
+          else if (ty === 2) { pt(10); put(40, n()); put(50, n()); put(51, n()); put(73, this.numText(r(2))); }
+          else if (ty === 3) { pt(10); pt(11); put(40, this.numText(this.pick([0.5, 1, 0.25]))); put(50, n()); put(51, n()); put(73, this.numText(r(2))); }
+          else if (ty === 4) {
+            put(94, this.numText(this.pick([3, 2, 1]))); put(73, this.numText(r(2))); put(74, '0');
+            const nc = 2 + r(5), deg = 3, nk = nc + deg + 1; put(95, cnt(nk)); put(96, cnt(nc));
+            for (let k = 0; k < nk; k++) put(40, this.numText(Math.min(Math.max(k - deg, 0), nc - deg)));
+            const w = r(3) === 0; for (let k = 0; k < nc; k++) { pt(10); if (w) put(42, this.numText(this.pick([1, 0.5, 2]))); }
+            if (r(2)) { const nf = r(4); put(97, cnt(nf)); for (let k = 0; k < nf; k++) pt(11); if (r(2)) { pt(12); pt(13); } }
+          }
+        }
+      }
+      if (r(2)) { put(97, '1'); put(330, this.handle()); }
+    }
+    put(75, this.numText(this.pick([0, 1, 2, 3]))); put(76, this.numText(r(3)));
+    if (mp) { if (r(2)) { put(11, n()); put(21, n()); } put(this.pick([63, 421]), this.numText(this.pick([1, 5, 300, 0xff8800, -1]))); }
+    put(52, n()); put(41, this.numText(this.pick([1, 0, 2.5, this.num()]))); put(77, '0');
+    const npl = r(4); put(78, cnt(npl));
+    for (let k = 0; k < npl; k++) { put(53, n()); put(43, n()); put(44, n()); put(45, n()); put(46, n()); const nd = r(4); put(79, cnt(nd)); for (let q = 0; q < nd; q++) put(49, n()); }
+    if (r(2)) put(47, n());
+    const ns = r(3); put(98, cnt(ns)); for (let k = 0; k < ns; k++) pt(10);
+    if (r(2)) {
+      put(450, this.numText(this.pick([1, 1, 0]))); put(451, '0'); put(452, this.numText(r(2))); put(453, this.numText(r(3)));
+      put(460, n()); put(461, n());
+      for (let k = r(3); k > 0; k--) { put(463, n()); put(this.pick([63, 421, 421]), this.numText(this.pick([1, 5, 300, 0xff8800, -1, 0x00ff00]))); }
+      put(462, n()); put(470, this.pick(['LINEAR', 'CYLINDER', 'INVSPHERICAL', 'x']));
+    }
+    if (r(3) === 0) { const k = 1 + r(out.length - 1), j = 1 + r(out.length - 1); [out[k], out[j]] = [out[j], out[k]]; }
     return out;
   }
   /** 【追加 0.10696】MESH: 代理図形の 92 (ときどき)・100 AcDbSubDMesh・92 頂点の数と頂点・93 と面の並び・94 と辺の並び (数はときどき合わない) */
