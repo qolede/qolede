@@ -17,6 +17,7 @@ import { FormatError } from '../../../common/errors';
 import { ignored } from '../../../common/ignore';
 import type { JpxInfo } from './jpx';
 import { unpackGzipBase64 } from '../../../common/base64';   // 【追加 0.1241】
+import { takeResult, withKernels } from '../../../common/kernels';   // 【追加 0.10717】
 
 interface OjDecoder {
   getEncodedBuffer(n: number): Uint8Array;
@@ -51,36 +52,15 @@ export function pickLevel(i: JpxInfo, target: number): number {
   return i.levels;
 }
 
-/** 復号した画素 (成分を並べた形。8 ビット以下は 1 バイト、それより上は 2 バイトのリトルエンディアン) を RGBA にする */
+/** 復号した画素 (成分を並べた形。8 ビット以下は 1 バイト、それより上は 2 バイトのリトルエンディアン) を RGBA にする。
+ *  【変更 0.10717】計算は Rust (rust/kernels/src/jpx.rs の jpx_rgba)。0.10716 までの TypeScript は tests/unit/ref/jpx-ts.ts */
 export function jpxToRgba(d: Uint8Array, w: number, h: number, comps: number, bits: number, signed: boolean, enumcs: number): Uint8ClampedArray {
-  const n = w * h, out = new Uint8ClampedArray(n * 4);
-  const wide = bits > 8;
-  const v16 = wide ? new DataView(d.buffer, d.byteOffset, d.byteLength) : null;
-  const max = 2 ** bits - 1, half = signed ? 2 ** (bits - 1) : 0;
-  const k = 255 / max;
-  const at = (j: number) => {
-    let v = wide ? (signed ? v16!.getInt16(2 * j, true) : v16!.getUint16(2 * j, true)) : (signed ? (d[j] << 24) >> 24 : d[j]);
-    v += half;
-    return v * k;
-  };
-  for (let i = 0, j = 0; i < n; i++, j += comps) {
-    let r: number, g: number, b: number, a = 255;
-    if (comps <= 2) { r = g = b = at(j); if (comps === 2) a = at(j + 1); }
-    else {
-      r = at(j); g = at(j + 1); b = at(j + 2);
-      if (comps === 4) {
-        if (enumcs === 12) { const kk = 255 - at(j + 3); r = (255 - r) * kk / 255; g = (255 - g) * kk / 255; b = (255 - b) * kk / 255; }
-        else a = at(j + 3);
-      }
-      if (enumcs === 18) {   // sYCC → sRGB (色差は 128 が中心)
-        const y = r, cb = g - 128, cr = b - 128;
-        r = y + 1.402 * cr; g = y - 0.344136 * cb - 0.714136 * cr; b = y + 1.772 * cb;
-      }
-    }
-    if (a < 255) { const t = a / 255; r = r * t + 255 * (1 - t); g = g * t + 255 * (1 - t); b = b * t + 255 * (1 - t); }
-    out[4 * i] = r; out[4 * i + 1] = g; out[4 * i + 2] = b; out[4 * i + 3] = 255;
-  }
-  return out;
+  return withKernels((k, put) => {
+    const p = put(d);
+    if (!k.jpx_rgba(p.ptr, p.len, w, h, comps, bits, signed ? 1 : 0, enumcs)) throw new RangeError('Offset is outside the bounds of the DataView');
+    const b = takeResult(k);
+    return new Uint8ClampedArray(b.buffer, b.byteOffset, b.length);
+  });
 }
 
 export const JpxReduce = {

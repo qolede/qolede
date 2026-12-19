@@ -1,6 +1,7 @@
 import { FormatError, UserError } from '../../../common/errors';   // 【追加 0.846】
 import { JPX_FILE_BYTES, JPX_HEAD_BYTES, JPX_PIXELS, JPX_VIEW_PIXELS } from '../../../common/limits';
 import { ignored } from '../../../common/ignore';
+import { kernelsF64, takeResult, withKernels } from '../../../common/kernels';
 import { canReduce, JpxReduce, pickLevel, sizeAt } from './jpx-reduce';
 // =================================================================================================
 // 【追加 0.606】JPEG 2000 (.jp2 .j2k .j2c .jpx .jpf .jpc) を表示する (Jpx)
@@ -16,9 +17,6 @@ import { canReduce, JpxReduce, pickLevel, sizeAt } from './jpx-reduce';
 //     直接復号する (jpx-reduce.ts)。元が JPX_PIXELS を超えても、縮めた段が JPX_PIXELS 以下なら表示できる。
 // =================================================================================================
 const NAME_RE = /\.(jp2|j2k|j2c|jpx|jpf|jpc)$/i;
-const SIG_JP2 = [0x00, 0x00, 0x00, 0x0C, 0x6A, 0x50, 0x20, 0x20, 0x0D, 0x0A, 0x87, 0x0A];
-const SIG_J2K = [0xFF, 0x4F, 0xFF, 0x51];
-
 export interface JpxInfo {
   container: 'jp2' | 'j2k';
   width: number; height: number;
@@ -37,104 +35,30 @@ export interface JpxInfo {
   /** jp2 の色空間 (colr の EnumCS。16 = sRGB・17 = 灰色・18 = sYCC・12 = CMYK。無ければ 0) */
   enumcs: number;
 }
-// ビッグエンディアンの 4 バイト・2 バイトの数と、頭のバイトの並びの見比べ
-const u32 = (b: Uint8Array, o: number) => ((b[o] << 24) | (b[o + 1] << 16) | (b[o + 2] << 8) | b[o + 3]) >>> 0;
-const u16 = (b: Uint8Array, o: number) => (b[o] << 8) | b[o + 1];
-const startsWith = (b: Uint8Array, sig: number[]) => b.length >= sig.length && sig.every((v, i) => b[i] === v);
-
 export const Jpx = {
   isName(name: string | null | undefined) { return NAME_RE.test(String(name || '')); },
 
-  /** 先頭の印と SIZ (画像と大きさ) を読む。JPEG 2000 でなければ null */
+  /** 先頭の印と SIZ (画像と大きさ) を読む。JPEG 2000 でなければ null。
+   *  【変更 0.10717】読みは Rust (rust/kernels/src/jpx.rs の jpx_parse)。0.10716 までの TypeScript は tests/unit/ref/jpx-ts.ts */
   parse(u8: Uint8Array): JpxInfo | null {
-    const container = startsWith(u8, SIG_JP2) ? 'jp2' : startsWith(u8, SIG_J2K) ? 'j2k' : null;
-    if (!container) return null;
-    // コードストリームの先頭 (FF4F FF51) を探す。jp2 では jp2c の箱の中。
-    let at = -1, palette = false, enumcs = 0;
-    if (container === 'j2k') at = 0;
-    else {
-      // 箱をたどって jp2c を探す (箱が壊れていれば先頭から FF4F FF51 を探す)
-      let p = 0;
-      while (p + 8 <= u8.length) {
-        let len = u32(u8, p);
-        const type = String.fromCharCode(u8[p + 4], u8[p + 5], u8[p + 6], u8[p + 7]);
-        let head = 8;
-        if (len === 1) { if (p + 16 > u8.length || u32(u8, p + 8) !== 0) break; len = u32(u8, p + 12); head = 16; }
-        else if (len === 0) len = u8.length - p;
-        if (len < head) break;
-        if (type === 'jp2c') { at = p + head; break; }
-        if (type === 'jp2h') {   // 【追加 0.1123】中の箱 (colr・pclr) を見る
-          for (let q = p + head; q + 8 <= Math.min(u8.length, p + len);) {
-            const l2 = u32(u8, q), t2 = String.fromCharCode(u8[q + 4], u8[q + 5], u8[q + 6], u8[q + 7]);
-            if (t2 === 'pclr') palette = true;
-            if (t2 === 'colr' && !enumcs && q + 15 <= u8.length && u8[q + 8] === 1) enumcs = u32(u8, q + 11);
-            if (l2 < 8) break;
-            q += l2;
-          }
-        }
-        p += len;
-      }
-      if (at < 0 || !startsWith(u8.subarray(at), SIG_J2K)) {
-        at = -1;
-        for (let i = 0; i + 4 <= u8.length; i++) {
-          if (u8[i] === 0xFF && u8[i + 1] === 0x4F && u8[i + 2] === 0xFF && u8[i + 3] === 0x51) { at = i; break; }
-        }
-      }
-    }
-    if (at < 0 || at + 41 > u8.length) return null;
-    const s = at + 4;   // FF51 の次: Lsiz(2) Rsiz(2) Xsiz Ysiz XOsiz YOsiz ... Csiz(2) Ssiz(1)...
-    const width = u32(u8, s + 4) - u32(u8, s + 12);
-    const height = u32(u8, s + 8) - u32(u8, s + 16);
-    const components = u16(u8, s + 36);
-    const bits = (u8[s + 38] & 0x7F) + 1;
-    if (!(width > 0 && height > 0 && components > 0)) return null;
-    // 【追加 0.1123】成分ごとの符号・間引きと、主見出しの COD (分解の段数)
-    let signed = false, subsampled = false;
-    for (let c = 0; c < components && s + 40 + 3 * c < u8.length; c++) {
-      if (u8[s + 38 + 3 * c] & 0x80) signed = true;
-      if (u8[s + 39 + 3 * c] !== 1 || u8[s + 40 + 3 * c] !== 1) subsampled = true;
-    }
-    let levels = 0;
-    for (let p = at + 4 + u16(u8, at + 4); p + 4 <= u8.length;) {
-      if (u8[p] !== 0xFF) break;
-      const m = u8[p + 1];
-      if (m === 0x90 || m === 0x93 || m === 0xD9) break;   // SOT・SOD・EOC (主見出しの終わり)
-      const len = u16(u8, p + 2);
-      if (m === 0x52 && p + 9 < u8.length) { levels = u8[p + 9]; break; }   // COD: Lcod Scod 進み方 層 MCT 段数
-      if (len < 2) break;
-      p += 2 + len;
-    }
-    return { container, width, height, components, bits, codestream: at, levels, signed, subsampled, palette, enumcs };
+    return withKernels((k, put) => {
+      const p = put(u8);
+      if (!k.jpx_parse(p.ptr, p.len)) return null;
+      const v = kernelsF64(k);
+      const r: JpxInfo = { container: v[0] ? 'j2k' : 'jp2', width: v[1]!, height: v[2]!, components: v[3]!, bits: v[4]!, codestream: v[5]!, levels: v[6]!,
+        signed: v[7] === 1, subsampled: v[8] === 1, palette: v[9] === 1, enumcs: v[10]! };
+      k.f64_free();
+      return r;
+    });
   },
 
-  /** 画像 1 枚だけの PDF を作る (1 画素 = 1 pt) */
+  /** 画像 1 枚だけの PDF を作る (1 画素 = 1 pt)。【変更 0.10717】中身の前と後ろは Rust の jpx_pdf が組み、ここは中身を挟むだけ */
   wrapPdf(data: Uint8Array, w: number, h: number): Uint8Array<ArrayBuffer> {
-    const enc = new TextEncoder();
-    const parts: Uint8Array[] = [];
-    const xref: number[] = [];
-    let off = 0;
-    const push = (x: string | Uint8Array) => { const b = typeof x === 'string' ? enc.encode(x) : x; parts.push(b); off += b.length; };
-    const content = 'q ' + w + ' 0 0 ' + h + ' 0 0 cm /Im0 Do Q';
-    push('%PDF-1.5\n');
-    const objs: Array<string | Array<string | Uint8Array>> = [
-      '<< /Type /Catalog /Pages 2 0 R >>',
-      '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
-      '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ' + w + ' ' + h + '] /Resources << /XObject << /Im0 5 0 R >> >> /Contents 4 0 R >>',
-      ['<< /Length ' + content.length + ' >>\nstream\n', content, '\nendstream'],
-      ['<< /Type /XObject /Subtype /Image /Width ' + w + ' /Height ' + h + ' /SMaskInData 1 /Filter /JPXDecode /Length ' + data.length + ' >>\nstream\n', data, '\nendstream'],
-    ];
-    objs.forEach((o, i) => {
-      xref.push(off);
-      push((i + 1) + ' 0 obj\n');
-      (Array.isArray(o) ? o : [o]).forEach(push);
-      push('\nendobj\n');
-    });
-    const xrefAt = off;
-    push('xref\n0 ' + (objs.length + 1) + '\n0000000000 65535 f \n' + xref.map(v => String(v).padStart(10, '0') + ' 00000 n \n').join(''));
-    push('trailer\n<< /Size ' + (objs.length + 1) + ' /Root 1 0 R >>\nstartxref\n' + xrefAt + '\n%%EOF\n');
-    const out = new Uint8Array(off);
-    let p = 0;
-    for (const b of parts) { out.set(b, p); p += b.length; }
+    const [parts, head] = withKernels(k => { const n = k.jpx_pdf(w, h, data.length) >>> 0; return [takeResult(k), n] as const; });
+    const out = new Uint8Array(parts.length + data.length);
+    out.set(parts.subarray(0, head), 0);
+    out.set(data, head);
+    out.set(parts.subarray(head), head + data.length);
     return out;
   },
 
