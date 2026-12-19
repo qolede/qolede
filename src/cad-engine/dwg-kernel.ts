@@ -97,6 +97,14 @@ export class DwgKernel {
     this.args.set(a);
     return this.k.dwg_ent_handles(pos, end, ver, this.argP);
   }
+  /** 【追加 0.11820】クラスの表の項目 (dwg_classes)。本体は部品に置いたデータの start〜end、文字の流れ sr があればそこから TU で。
+   * F = 項目ごとに 番号・名前の種類・位置・長さ (text で開く)、n = 読めた項目の数、st = 止まった状態 (止まる前の項目は F にある)、b = 名前のバイト */
+  classes(start: number, end: number, sr: BodyReader | null, ver: number): { F: Float64Array; n: number; st: number; b: Uint8Array } {
+    if (sr && sr.data !== this.data) throw new Error('DwgKernel.classes: 読み手のデータが部品に置いた区画と違います');
+    const st = this.k.dwg_classes(start, end, sr ? sr.position() : NaN, sr ? sr.endBit : 0, ver);
+    const n = this.R()[8];
+    return { F: kernelsF64(this.k).slice(0, 4 * n), n, st, b: this.takeBytes() };
+  }
   /** 【追加 0.11819】図形の中の形 (ACIS、dwg_acis)。読み手の位置は読み終えた所へ動かす。kind は 0 空・1 SAT の文字 (隠しを戻したバイト)・2 SAB・
    * 3 知らない版。止まれば投げる (合計の上限を越えたら RangeError) */
   acis(r: BodyReader, start: number, ds: number, max: number): { kind: number; b: Uint8Array } {

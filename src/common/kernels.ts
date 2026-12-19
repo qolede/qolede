@@ -195,8 +195,9 @@ export interface KernelsExports {
   dwg_obj_open(offset: number, mode: number): number;
   dwg_ent_head(pos: number, end: number, ver: number, flags: number, gfxMax: number): number;
   dwg_ent_handles(pos: number, end: number, ver: number, a: number): number;
-  dwg_hseq(pos: number, end: number, n: number, room: number): number;
-  dwg_acis(pos: number, end: number, start: number, ds: number, max: number): number;   // 【追加 0.11819】図形の中の ACIS (版 1 の SAT・版 2 の SAB)   // 【追加 0.11818】図形のハンドルの区画の続きを n 個
+  dwg_hseq(pos: number, end: number, n: number, room: number): number;   // 【追加 0.11818】図形のハンドルの区画の続きを n 個
+  dwg_acis(pos: number, end: number, start: number, ds: number, max: number): number;   // 【追加 0.11819】図形の中の ACIS (版 1 の SAT・版 2 の SAB)
+  dwg_classes(start: number, end: number, spos: number, send: number, ver: number): number;   // 【追加 0.11820】クラスの表の項目
   /** 【追加 0.9871】DWG の図形ごとの本体 (dwg_ent.rs)。REC[1] は読み終えた位置、REC[2..] は種類ごとの数 */
   dwg_ent_body(kind: number, pos: number, end: number, ver: number): number;
   /** 【追加 0.9924】文字の流れも使う本体 (TEXT・ATTRIB・ATTDEF)。REC[63] は文字の流れの読み終えた位置、文字のバイトは RESULT */
