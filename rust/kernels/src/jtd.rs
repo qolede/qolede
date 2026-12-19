@@ -150,8 +150,11 @@ pub(crate) fn pieces(b: &[u8]) -> Option<Vec<(Vec<u16>, Vec<u8>)>> {
 /// 【jtdx_normalize】normalize: Jtd.parse にそのまま渡せる一続きの DocumentText。形が合わなければ 1 (JS は元のバイト列を使う)
 #[no_mangle]
 pub unsafe extern "C" fn jtdx_normalize(data: *const u8, len: usize) -> u32 {
-    let b = bytes(data, len);
-    let Some(ps) = pieces(b) else { return 1; };
+    match normalize(bytes(data, len)) { Some(out) => { set_result(out); 0 } None => 1 }
+}
+/// 【追加 0.10731】jtdx_normalize の本体 (jtd_read.rs も使う)。形が合わなければ None
+pub(crate) fn normalize(b: &[u8]) -> Option<Vec<u8>> {
+    let Some(ps) = pieces(b) else { return None; };
     let n: usize = ps.iter().map(|p| p.0.len()).sum();
     let style: &[u8] = if ps.len() == 1 { &ps[0].1 } else { &[] };
     let mut out = Vec::with_capacity(32 + n * 2 + style.len());
@@ -162,8 +165,7 @@ pub unsafe extern "C" fn jtdx_normalize(data: *const u8, len: usize) -> u32 {
     out.extend_from_slice(&(n as u32).to_be_bytes());
     for (u, _) in &ps { for &x in u { out.extend_from_slice(&x.to_be_bytes()); } }
     out.extend_from_slice(style);
-    set_result(out);
-    0
+    Some(out)
 }
 
 /// 【変更 0.9861】styleSpans の中身 (jtdx.rs の段落の組み立ても使う)。(範囲の並び (始まり, 長さ, 書式の番号), 書式の表)
@@ -457,18 +459,22 @@ pub(crate) fn parse_tokens(d: &[u8], scan: u32) -> (Vec<[u32; 4]>, Vec<u16>) {
 /// 【jtd_fragments】OLE 複合文書でない一太郎文書の本文の断片 (SsmgV.01 + TextV.01) の (始まり, 終わり) の並び (jtd.ts の fragments)
 #[no_mangle]
 pub unsafe extern "C" fn jtd_fragments(data: *const u8, len: usize) -> u32 {
-    let d = bytes(data, len);
+    let mut out = Vec::new();
+    for (p, end) in fragments(bytes(data, len)) { out.extend_from_slice(&(p as f64).to_le_bytes()); out.extend_from_slice(&(end as f64).to_le_bytes()); }
+    set_result(out);
+    0
+}
+/// 【追加 0.10731】jtd_fragments の本体 (jtd_read.rs も使う)
+pub(crate) fn fragments(d: &[u8]) -> Vec<(usize, usize)> {
     let mut out = Vec::new();
     let mut p = 0usize;
     while p + 32 <= d.len() {
         if d[p] == 0x53 && &d[p..p + 8] == b"SsmgV.01" && &d[p + 20..p + 28] == b"TextV.01" {
             let l = u32::from_be_bytes([d[p + 28], d[p + 29], d[p + 30], d[p + 31]]) as u64;
             let end = (d.len() as u64).min(p as u64 + 32 + l * 2) as usize;
-            out.extend_from_slice(&(p as f64).to_le_bytes());
-            out.extend_from_slice(&(end as f64).to_le_bytes());
+            out.push((p, end));
             p = end;
         } else { p += 1; }
     }
-    set_result(out);
-    0
+    out
 }
