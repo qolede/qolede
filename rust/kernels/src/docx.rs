@@ -204,18 +204,176 @@ pub(crate) fn rpr_ops(s: &mut String, d: &Doc, el: usize) {
     s.push(']');
 }
 
-/// 書式の要素 1 つを読む。tp・tn は elTree の字、kind: 0 = 段落の書式 (ops)、1 = 文字の書式 (ops)、2 = 罫線、3 = 網掛けの色 (文字か null)
+// ---- 【追加 0.10784】表・行・セル・セクションの設定の要素 (page-flow.ts の renderTable の readTblPr・tcPr・trPr の読みと parseSect から移した。
+//      0.10783 までの TypeScript は tests/unit/ref/docx-table-ts.ts)。どれも JSON の物で、JS (docx.ts の tblPrInto など) が前と同じ順に当てる ----
+
+/// 辺の名前 (start → left、end → right)
+fn side_json(s: &mut String, ln: &[u16]) { if eq(ln, "start") { s.push_str("\"left\""); } else if eq(ln, "end") { s.push_str("\"right\""); } else { json_str(s, ln); } }
+/// 子の罫線の並び [[辺, 罫線]…]
+fn side_borders(s: &mut String, d: &Doc, box_: Option<usize>) {
+    s.push('[');
+    for (i, k) in kids(d, box_, None).into_iter().enumerate() {
+        if i > 0 { s.push(','); }
+        s.push('['); side_json(s, &d.els[k].local); s.push(','); border_json(s, d, k); s.push(']');
+    }
+    s.push(']');
+}
+/// 子の余白の並び [[辺, w]…]
+fn side_mar(s: &mut String, d: &Doc, box_: Option<usize>) {
+    s.push('[');
+    for (i, k) in kids(d, box_, None).into_iter().enumerate() {
+        if i > 0 { s.push(','); }
+        s.push('['); side_json(s, &d.els[k].local); s.push(','); json_num(s, num_or(attr(d, k, "w"), 0.0)); s.push(']');
+    }
+    s.push(']');
+}
+fn js_ws16(c: u16) -> bool { char::from_u32(c as u32).is_some_and(crate::jsutil::js_ws) }
+/// parseInt(v, 16)
+fn parse_hex(v: &[u16]) -> f64 {
+    let mut i = 0;
+    while i < v.len() && js_ws16(v[i]) { i += 1; }
+    let neg = i < v.len() && v[i] == 0x2D;
+    if i < v.len() && (v[i] == 0x2B || v[i] == 0x2D) { i += 1; }
+    if i + 1 < v.len() && v[i] == 0x30 && (v[i + 1] == 0x78 || v[i + 1] == 0x58) { i += 2; }
+    let dig = |c: u16| match c { 0x30..=0x39 => Some(c - 0x30), 0x41..=0x46 => Some(c - 0x37), 0x61..=0x66 => Some(c - 0x57), _ => None };
+    let a = i;
+    while i < v.len() && dig(v[i]).is_some() { i += 1; }
+    if i == a { return f64::NAN; }
+    let mut j = a;
+    while j < i && v[j] == 0x30 { j += 1; }
+    let r = if i - j <= 32 {
+        let mut x: u128 = 0; for &c in &v[j..i] { x = x * 16 + dig(c).unwrap() as u128; } x as f64
+    } else {
+        // 32 桁を超えると 2^128 以上 (ToInt32 の下の 32 ビットは 0)。値は丸めて足す
+        let mut x = 0f64; for &c in &v[j..i] { x = x * 16.0 + dig(c).unwrap() as f64; } x
+    };
+    if neg { -r } else { r }
+}
+/// ToInt32
+fn to_int32(v: f64) -> i32 {
+    if !v.is_finite() { return 0; }
+    let t = v.trunc() % 4294967296.0;
+    let t = if t < 0.0 { t + 4294967296.0 } else { t };
+    t as u64 as u32 as i32
+}
+/// w:tblPr → {sid, bdr, mar, jc?, ind?, w?, rowBand?, colBand?, layout?, look}
+pub(crate) fn tblpr_json(s: &mut String, d: &Doc, el: usize) {
+    let c = |n: &str| kid(d, Some(el), n);
+    s.push_str("{\"sid\":"); opt_str(s, truthy(c("tblStyle").and_then(|e| attr(d, e, "val"))));
+    s.push_str(",\"bdr\":"); side_borders(s, d, c("tblBorders"));
+    s.push_str(",\"mar\":"); side_mar(s, d, c("tblCellMar"));
+    if let Some(j) = c("jc") { s.push_str(",\"jc\":"); opt_str(s, attr(d, j, "val")); }
+    if let Some(e) = c("tblInd") { s.push_str(",\"ind\":"); json_num(s, num_or(attr(d, e, "w"), 0.0)); }
+    if let Some(tw) = c("tblW") {
+        let raw = attr(d, tw, "w").unwrap_or(&[]);
+        let mut k = raw.len();
+        while k > 0 && js_ws16(raw[k - 1]) { k -= 1; }
+        s.push_str(",\"w\":");
+        if k > 0 && raw[k - 1] == 0x25 {
+            let f = crate::ods::parse_float(&String::from_utf16_lossy(raw));
+            s.push_str("{\"w\":0,\"type\":\"pct\",\"pct\":"); json_num(s, if f.is_nan() || f == 0.0 { 0.0 } else { f }); s.push('}');
+        } else {
+            s.push_str("{\"w\":"); json_num(s, num_or(Some(raw), 0.0)); s.push_str(",\"type\":"); opt_str(s, attr(d, tw, "type")); s.push('}');
+        }
+    }
+    if let Some(e) = c("tblStyleRowBandSize") { s.push_str(",\"rowBand\":"); json_num(s, crate::xmlss::jmax(1.0, num_or(attr(d, e, "val"), 1.0))); }
+    if let Some(e) = c("tblStyleColBandSize") { s.push_str(",\"colBand\":"); json_num(s, crate::xmlss::jmax(1.0, num_or(attr(d, e, "val"), 1.0))); }
+    if let Some(e) = c("tblLayout") { s.push_str(",\"layout\":"); opt_str(s, attr(d, e, "type")); }
+    // 表の見た目の選び (w:tblLook)。属性があれば属性、無ければ val のビット
+    let lk = c("tblLook");
+    let lv = match lk { Some(e) => { let v = parse_hex(attr(d, e, "val").unwrap_or(&[0x30])); if v.is_nan() || v == 0.0 { 0 } else { to_int32(v) } }, None => 0x04A0 };
+    s.push_str(",\"look\":{");
+    for (i, (key, name, bit)) in [("firstRow", "firstRow", 0x20), ("lastRow", "lastRow", 0x40), ("firstCol", "firstColumn", 0x80), ("lastCol", "lastColumn", 0x100), ("noH", "noHBand", 0x200), ("noV", "noVBand", 0x400)].iter().enumerate() {
+        if i > 0 { s.push(','); }
+        let a = lk.and_then(|e| attr(d, e, name));
+        let on = match a { Some(a) => eq(a, "1"), None => lv & bit != 0 };
+        s.push('"'); s.push_str(key); s.push_str("\":"); s.push_str(if on { "true" } else { "false" });
+    }
+    s.push_str("}}");
+}
+/// w:tcPr → {bdr, shd?, va?, dir?, mar, span, vm}
+pub(crate) fn tcpr_json(s: &mut String, d: &Doc, el: usize) {
+    let c = |n: &str| kid(d, Some(el), n);
+    s.push_str("{\"bdr\":"); side_borders(s, d, c("tcBorders"));
+    if let Some(e) = c("shd") { s.push_str(",\"shd\":"); shd_json(s, d, e); }
+    if let Some(e) = c("vAlign") { s.push_str(",\"va\":"); opt_str(s, attr(d, e, "val")); }
+    if let Some(e) = c("textDirection") { s.push_str(",\"dir\":"); opt_str(s, attr(d, e, "val")); }
+    s.push_str(",\"mar\":"); side_mar(s, d, c("tcMar"));
+    s.push_str(",\"span\":"); json_num(s, crate::xmlss::jmax(1.0, num_or(c("gridSpan").and_then(|e| attr(d, e, "val")), 1.0)));
+    s.push_str(",\"vm\":");
+    match c("vMerge") { None => s.push_str("null"), Some(e) => s.push_str(if attr(d, e, "val").is_some_and(|v| eq(v, "restart")) { "\"restart\"" } else { "\"cont\"" }) }
+    s.push('}');
+}
+/// w:trPr → {del, before, after, h: [高さ, exact] | null}
+pub(crate) fn trpr_json(s: &mut String, d: &Doc, el: usize) {
+    let c = |n: &str| kid(d, Some(el), n);
+    s.push_str("{\"del\":"); s.push_str(if c("del").is_some() { "true" } else { "false" });
+    s.push_str(",\"before\":"); json_num(s, num_or(c("gridBefore").and_then(|e| attr(d, e, "val")), 0.0));
+    s.push_str(",\"after\":"); json_num(s, num_or(c("gridAfter").and_then(|e| attr(d, e, "val")), 0.0));
+    s.push_str(",\"h\":");
+    match c("trHeight") {
+        None => s.push_str("null"),
+        Some(e) => { s.push('['); json_num(s, num_or(attr(d, e, "val"), 0.0)); s.push(','); s.push_str(if attr(d, e, "hRule").is_some_and(|v| eq(v, "exact")) { "true" } else { "false" }); s.push(']'); }
+    }
+    s.push('}');
+}
+/// w:sectPr → WSect (page-flow.ts の parseSect。ヘッダー・フッターは [種類, 関係 Id] の並び hdrs・ftrs で、JS が順に入れる)
+pub(crate) fn sect_json(s: &mut String, d: &Doc, sp: usize) {
+    let c = |n: &str| kid(d, Some(sp), n);
+    let (mut pg_w, mut pg_h, mut m_t, mut m_b, mut m_l, mut m_r, mut hdr, mut ftr, mut cols, mut col_sp) = (11906.0, 16838.0, 1985.0, 1701.0, 1701.0, 1701.0, 851.0, 992.0, 1.0, 425.0);
+    if let Some(pz) = c("pgSz") { pg_w = num_or(attr(d, pz, "w"), pg_w); pg_h = num_or(attr(d, pz, "h"), pg_h); }
+    if let Some(pm) = c("pgMar") {
+        m_t = num_or(attr(d, pm, "top"), m_t).abs(); m_b = num_or(attr(d, pm, "bottom"), m_b).abs();
+        m_l = num_or(attr(d, pm, "left").or(attr(d, pm, "start")), m_l); m_r = num_or(attr(d, pm, "right").or(attr(d, pm, "end")), m_r);
+        hdr = num_or(attr(d, pm, "header"), hdr); ftr = num_or(attr(d, pm, "footer"), ftr);
+    }
+    if let Some(cl) = c("cols") { cols = crate::xmlss::jmax(1.0, crate::xmlss::jmin(6.0, num_or(attr(d, cl, "num"), 1.0))); col_sp = num_or(attr(d, cl, "space"), 425.0); }
+    for (k, v) in [("pgW", pg_w), ("pgH", pg_h), ("mT", m_t), ("mB", m_b), ("mL", m_l), ("mR", m_r), ("hdr", hdr), ("ftr", ftr), ("cols", cols), ("colSp", col_sp)] {
+        s.push(if k == "pgW" { '{' } else { ',' }); s.push('"'); s.push_str(k); s.push_str("\":"); json_num(s, v);
+    }
+    s.push_str(",\"type\":");
+    match c("type") { Some(e) => json_str(s, truthy(attr(d, e, "val")).unwrap_or(&u("nextPage"))), None => s.push_str("\"nextPage\"") }
+    s.push_str(",\"titlePg\":"); s.push_str(if c("titlePg").is_some_and(|e| on_off(d, e)) { "true" } else { "false" });
+    let vert = c("textDirection").and_then(|e| attr(d, e, "val")).is_some_and(|v| { let t = u("tbRl"); let t2 = u("tbV"); v.windows(4).any(|w| w == &t[..]) || v.windows(3).any(|w| w == &t2[..]) });
+    s.push_str(",\"vertical\":"); s.push_str(if vert { "true" } else { "false" });
+    s.push_str(",\"grid\":");
+    match c("docGrid") {
+        None => s.push_str("null"),
+        Some(e) => { s.push_str("{\"type\":"); json_str(s, truthy(attr(d, e, "type")).unwrap_or(&u("default"))); s.push_str(",\"pitch\":"); json_num(s, num_or(attr(d, e, "linePitch"), 360.0) / 20.0); s.push('}'); }
+    }
+    for (key, name) in [("hdrs", "headerReference"), ("ftrs", "footerReference")] {
+        s.push_str(",\""); s.push_str(key); s.push_str("\":[");
+        for (i, r) in kids(d, Some(sp), Some(name)).into_iter().enumerate() {
+            if i > 0 { s.push(','); }
+            s.push('['); json_str(s, truthy(attr(d, r, "type")).unwrap_or(&u("default"))); s.push(','); opt_str(s, crate::ooxml::rel_id(d, Some(r), "id")); s.push(']');
+        }
+        s.push(']');
+    }
+    s.push_str(",\"pgStart\":");
+    match c("pgNumType") { Some(e) if attr(d, e, "start").is_some() => json_num(s, num_or(attr(d, e, "start"), 1.0)), _ => s.push_str("null") }
+    s.push('}');
+}
+fn prop_json(s: &mut String, d: &Doc, e: usize, kind: u32) {
+    match kind {
+        0 => ppr_ops(s, d, e),
+        1 => rpr_ops(s, d, e),
+        2 => border_json(s, d, e),
+        3 => shd_json(s, d, e),
+        4 => tblpr_json(s, d, e),
+        5 => tcpr_json(s, d, e),
+        6 => trpr_json(s, d, e),
+        _ => sect_json(s, d, e),
+    }
+}
+
+/// 書式の要素 1 つを読む。tp・tn は elTree の字、kind: 0 = 段落の書式 (ops)、1 = 文字の書式 (ops)、2 = 罫線、3 = 網掛けの色 (文字か null)、
+/// 【追加 0.10784】4 = 表の設定 w:tblPr、5 = セルの設定 w:tcPr、6 = 行の設定 w:trPr、7 = セクションの設定 w:sectPr
 #[no_mangle]
 pub unsafe extern "C" fn docx_prop(tp: *const u16, tn: usize, kind: u32) -> i32 {
     let (d, tops) = tree_doc(slice(tp, tn));
     let Some(Some(e)) = tops.first().copied() else { return -1 };
     let mut s = String::new();
-    match kind {
-        0 => ppr_ops(&mut s, &d, e),
-        1 => rpr_ops(&mut s, &d, e),
-        2 => border_json(&mut s, &d, e),
-        _ => shd_json(&mut s, &d, e),
-    }
+    prop_json(&mut s, &d, e, kind);
     set_result(s.into_bytes());
     0
 }
@@ -240,11 +398,12 @@ pub unsafe extern "C" fn docx_props(tp: *const u16, tn: usize) -> i32 {
     for (ord, &e) in order.iter().enumerate() {
         let ln = &d.els[e].local;
         let kind = if eq(ln, "pPr") { 0 } else if eq(ln, "rPr") { 1 } else if eq(ln, "shd") { 3 }
+            else if eq(ln, "tblPr") { 4 } else if eq(ln, "tcPr") { 5 } else if eq(ln, "trPr") { 6 } else if eq(ln, "sectPr") { 7 }
             else if d.els[e].parent.is_some_and(|p| { let pl = &d.els[p].local; eq(pl, "pBdr") || eq(pl, "tblBorders") || eq(pl, "tcBorders") }) { 2 } else { continue };
         if n > 0 { s.push(','); }
         n += 1;
         s.push('['); json_num(&mut s, ord as f64); s.push(','); json_num(&mut s, kind as f64); s.push(',');
-        match kind { 0 => ppr_ops(&mut s, &d, e), 1 => rpr_ops(&mut s, &d, e), 2 => border_json(&mut s, &d, e), _ => shd_json(&mut s, &d, e) }
+        prop_json(&mut s, &d, e, kind);
         s.push(']');
     }
     s.push_str("]}");
@@ -383,6 +542,8 @@ pub unsafe extern "C" fn docx_numfmt(kind: u32, n: f64, tp: *const u16, tn: usiz
 //      ilvlOf から移した。0.10782 までの TypeScript は tests/unit/ref/docx-defs-ts.ts) ----
 fn ops_or_null(s: &mut String, d: &Doc, e: Option<usize>, p: bool) { match e { None => s.push_str("null"), Some(e) => if p { ppr_ops(s, d, e) } else { rpr_ops(s, d, e) } } }
 /// 子の中の、局所名の合う子の番号 (ooxmlChildren(el, name) の何番目か)
+/// 【追加 0.10784】表のスタイルの tblPr・tcPr (無ければ null)
+fn tbl_or_null(s: &mut String, d: &Doc, e: Option<usize>, kind: u32) { match e { None => s.push_str("null"), Some(e) => prop_json(s, d, e, kind) } }
 fn nth_of(d: &Doc, el: usize, name: &str, k: usize) -> usize { kids(d, Some(el), Some(name)).iter().position(|&x| x == k).unwrap_or(0) }
 fn lvl_json(s: &mut String, d: &Doc, l: usize) {
     let c = |n: &str| kid(d, Some(l), n);
@@ -407,6 +568,7 @@ pub unsafe extern "C" fn docx_defs(sp: *const u16, sn: usize, has_s: u32, np: *c
     let mut s = String::from("{");
     if has_s != 0 {
         let d = crate::xml::parse(slice(sp, sn));
+        if crate::ooxml::root_ok(&d).is_none() { return -3; }   // 【追加 0.10784】根から壊れた styles.xml (0.10783 までは parseXml が投げた)
         let root = d.root;
         let dd = crate::ooxml::first(&d, "docDefaults");
         s.push_str("\"dd\":"); s.push_str(if dd.is_some() { "true" } else { "false" });
@@ -428,12 +590,16 @@ pub unsafe extern "C" fn docx_defs(sp: *const u16, sn: usize, has_s: u32, np: *c
             s.push(','); json_num(&mut s, k as f64);
             s.push(','); ops_or_null(&mut s, &d, kid(&d, Some(st), "pPr"), true);
             s.push(','); ops_or_null(&mut s, &d, kid(&d, Some(st), "rPr"), false);
+            s.push(','); tbl_or_null(&mut s, &d, kid(&d, Some(st), "tblPr"), 4);
+            s.push(','); tbl_or_null(&mut s, &d, kid(&d, Some(st), "tcPr"), 5);
             s.push_str(",[");
             for (j, c) in kids(&d, Some(st), Some("tblStylePr")).into_iter().enumerate() {
                 if j > 0 { s.push(','); }
                 s.push('['); json_str(&mut s, attr(&d, c, "type").unwrap_or(&[])); s.push(','); json_num(&mut s, nth_of(&d, st, "tblStylePr", c) as f64);
                 s.push(','); ops_or_null(&mut s, &d, kid(&d, Some(c), "pPr"), true);
                 s.push(','); ops_or_null(&mut s, &d, kid(&d, Some(c), "rPr"), false);
+                s.push(','); tbl_or_null(&mut s, &d, kid(&d, Some(c), "tblPr"), 4);
+                s.push(','); tbl_or_null(&mut s, &d, kid(&d, Some(c), "tcPr"), 5);
                 s.push(']');
             }
             s.push_str("]]");
