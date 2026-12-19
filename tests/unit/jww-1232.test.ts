@@ -1,5 +1,6 @@
 // 【追加 0.1232】JWW の文字の背景・斜体太字・実点の半径・版 3.00 前の線幅・交わるソリッドの角の並べ直し・FF FF + 小さい件数
 //   (JwwExchange・jwwkit の観察と jwdatafmt.txt の見出しの並び)
+import { JwwReader as JwwRef } from './ref/jww-9851-ts'
 import { describe, expect, test } from 'vitest';
 import { Point2D } from '../../src/cad-engine/model';
 import { JwwReader } from '../../src/cad-engine/jww';
@@ -7,7 +8,7 @@ import { ascii, base, buf, d, dw, fullHeader, header, line, newClass, text, w } 
 
 const LT = { 2: [0x99999999, 4, 5, 5] as [number, number, number, number] };
 const allEntities = (doc: any): any[] => doc._paperLayouts?.length ? doc._paperLayouts.flatMap((p: any) => p.entitiesArr) : doc._entities;
-const hdrOf = (opt: Parameters<typeof fullHeader>[0]) => JwwReader.readHeader(buf(fullHeader({ lineTypes: LT, ...opt })));
+const hdrOf = (opt: Parameters<typeof fullHeader>[0]) => (JwwRef as any).readHeader(buf(fullHeader({ lineTypes: LT, ...opt })));
 
 describe('見出し', () => {
   test('文字の背景 (一位 2 輪郭・3 範囲) と増寸法', () => {

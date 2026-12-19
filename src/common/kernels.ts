@@ -125,13 +125,8 @@ export interface KernelsExports {
   sxf_point_of(id: number): number;
   sxf_axis_of(id: number): number;
   sxf_axis_angle(): number;
-  // 【追加 0.6961】Jw_cad の JWW・JWS のバイトをなめる所 (rust/kernels/src/jww.rs)
-  jww_tape(data: number, len: number, mode: number, start: number, version: number, count: number): number;   // mode 0 は jww_first_class の値を返す
-  jww_first_class(data: number, len: number): number;
-  jww_keys_ptr(): number;
-  jww_vals_ptr(): number;
-  jww_tape_len(): number;
-  jww_tape_free(): void;
+  // 【変更 0.9901】Jw_cad の JWW・JWS の読み取り全部 (rust/kernels/src/jww.rs)。結果は result (JSON)・f64 (図形の並び)・text (文字列)
+  jww_read(data: number, len: number): void;
   f64_ptr(): number;   // 【追加 0.6991】f64 の結果の置き場 (写さずに Float64Array で読む)
   f64_len(): number;
   f64_free(): void;
