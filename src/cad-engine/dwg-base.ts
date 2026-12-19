@@ -239,9 +239,10 @@ export class BaseDwgParser {
       if (h && this.objectMap.has(h) && this.ver >= 18) {
         const info = this.getObjectReaderAndType(this.objectMap.get(h));
         if ((this.classNames?.get(info.type)) === 'DBCOLOR') {
-          this._objHead(info);
-          info.reader.readBS();
-          const v = info.reader.readBL() >>> 0;
+          // 【変更 0.10897】読み (見出し・番号・値) は rust/kernels の dwg_tbl.rs (dwg_tbl の 2001)
+          const { R, st } = this._kernOf(info.reader).tbl(2001, info, this.ver);
+          if (st) throw DwgKernel.error(st);
+          const v = R[8];
           if ((v >>> 24) === 0xC2) rgb = v & 0xFFFFFF;
         }
       }
@@ -276,10 +277,12 @@ export class BaseDwgParser {
     let result = "0";
     try {
       const info = this.getObjectReaderAndType(this.objectMap.get(handle));
-      const { reader: r, type, stringReader } = info;
+      const { reader: r, type } = info;
       if (type === 51) { // LAYERオブジェクトである場合のみ
-        this._objHead(info);
-        const name = this.readNameString(r, stringReader);
+        // 【変更 0.10897】読み (見出しと名前) は rust/kernels の dwg_tbl.rs (dwg_tbl の 0)
+        const { R, st, b } = this._kernOf(r).tbl(0, info, this.ver);
+        if (st) throw DwgKernel.error(st);
+        const name = DwgKernel.text(R, 5, b, r);
         result = name || "0";
       }
     } catch (e) { ParseWarn.skip("BaseDwgParser.resolveLayerName", e); }
