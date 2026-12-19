@@ -33,6 +33,7 @@ pub extern "C" fn dwg_tbl(kind: i32, pos: f64, end: f64, ver: i32, flags: i32, s
     let st = match kind {
         51 => layer(&mut r, sr.as_mut(), hr.as_mut(), ver, flags, start, ds_in, &mut out),
         57 => ltype(&mut r, sr.as_mut(), ver, flags, &mut out),   // 【追加 0.10893】
+        53 => style(&mut r, sr.as_mut(), ver, flags, &mut out),   // 【追加 0.10894】
         _ => Err(-1),
     };
     crate::set_result(out);
@@ -119,5 +120,27 @@ fn ltype(r: &mut Bits, mut sr: Option<&mut Bits>, v: i32, flags: i32, out: &mut 
     let o = rec();
     o[9] = f.len() as f64;
     if let Err(e) = res { o[8] = e as f64; }
+    Ok(())
+}
+
+/// 【追加 0.10894】文字スタイル (STYLE、型 53。0.10893 までの resolveTextStyle)。REC 5〜7 = 名前、8 = 縦書き。ここまでで止まれば状態を返す。
+/// 続き (高さ・幅係数・斜体の角度・向き・前の高さ・書体のファイル名) は止まっても上を返し、REC 9 = 続きで止まった状態、
+/// 10 = 幅係数と斜体の角度まで読めたか (0 / 1)、11 = 幅係数、12 = 斜体の角度 (弧度)、13〜15 = 書体のファイル名
+fn style(r: &mut Bits, mut sr: Option<&mut Bits>, v: i32, flags: i32, out: &mut Vec<u8>) -> R<()> {
+    let (reac, xdm) = tbl_head(r, v, flags)?;
+    { let o = rec(); o[3] = reac as f64; o[4] = xdm as i32 as f64; o[9] = 0.0; o[10] = 0.0; o[13] = 0.0; o[14] = 0.0; o[15] = 0.0; }
+    name(r, sr.as_deref_mut(), out, 5)?;
+    if v <= 18 { r.bit()?; r.bs()?; r.bit()?; } else { r.bs()?; }
+    r.bit()?;   // 形 (シェイプ) の印
+    let vertical = r.bit()?;
+    rec()[8] = vertical as i32 as f64;
+    let res = (|| -> R<()> {
+        r.bd()?;
+        let wf = r.bd()?; let obl = r.bd()?;
+        { let o = rec(); o[10] = 1.0; o[11] = wf; o[12] = obl; }
+        r.ub()?; r.bd()?;
+        name(r, sr.as_deref_mut(), out, 13)
+    })();
+    if let Err(e) = res { rec()[9] = e as f64; }
     Ok(())
 }
