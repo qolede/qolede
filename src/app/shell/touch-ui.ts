@@ -1034,7 +1034,7 @@ const TouchUi_ = {
       sel.value = DrawEngine.current;
       sel.addEventListener('change', () => DrawEngine.apply(sel.value));
       g.appendChild(sel);
-      row('図面の描き方', g, '自動 (既定) は、使えれば GPU (WebGL2) で線・円・円弧・折れ線・塗りを描き、拡大や移動を速くします。WebGPU を選ぶと、使える環境では WebGPU で描きます (使えなければ WebGL2)。表示が崩れる・かえって遅いときは canvas を選んでください');
+      row('図面の描き方', g, '自動 (既定) は、GPU で線・円・円弧・折れ線・塗りを描き、拡大や移動を速くします (WebGPU が使えればそれで、使えなければ WebGL2、どちらも使えなければ canvas)。表示が崩れる・かえって遅いときは WebGL2 か canvas を選んでください');
     }
     // 【追加 0.3405】JWW の埋め込み文字
     {
