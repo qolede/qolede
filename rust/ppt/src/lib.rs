@@ -3,6 +3,7 @@
 // JS からの呼び方 (src/app/formats/office/ppt-wasm.ts):
 //   alloc(n) → 置き場の位置。そこにファイルのバイト、続けて合言葉 (UTF-8) を置き、ppt_open(ファイルの長さ, 合言葉の長さ (無ければ -1)) を呼ぶ。
 //   結果は JSON (out_ptr・out_len)。{"ok":1,"w":…,"h":…,"slides":[…],…} か {"ok":0,"err":"…"}。
+mod art;
 mod cfb;
 mod crypt;
 mod doc;
@@ -94,4 +95,19 @@ pub extern "C" fn ppt_info() -> i32 {
     let o = unsafe { let Some(d) = DOC.as_ref() else { OUT.clear(); return 0 }; slide::info_json(d) };
     unsafe { OUT = o.into_bytes(); }
     1
+}
+/// 【追加 0.10803】図の番号 (1 から、図形の性質 pib) の中身を OUT に置き、種類 (1 PNG・2 JPEG・3 BMP・4 TIFF・5 EMF・6 WMF・7 PICT) を返す。無ければ 0
+#[allow(static_mut_refs)]
+#[no_mangle]
+pub extern "C" fn ppt_blip(pib: usize) -> i32 {
+    let (k, v) = unsafe {
+        let Some(d) = DOC.as_ref() else { OUT.clear(); return 0 };
+        let store = art::blip_store(&d.s, d.doc);
+        match pib.checked_sub(1).and_then(|i| store.get(i)) {
+            Some(b) if b.off != usize::MAX => if b.embedded { art::blip_bytes(&d.s, b.off, 256 << 20) } else { art::blip_bytes(&d.pics, b.off, 256 << 20) },
+            _ => (0, vec![]),
+        }
+    };
+    unsafe { OUT = v; }
+    k as i32
 }

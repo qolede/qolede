@@ -6,7 +6,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
-import { pptInfo, pptOpen, pptSlide, type PptSlide } from '../../src/app/formats/office/ppt-wasm';
+import { pptInfo, pptOpen, pptSlide, type PptArt, type PptSlide } from '../../src/app/formats/office/ppt-wasm';
 
 const FX = path.resolve(__dirname, '../fixtures/poi-ppt');
 const N = Number(process.env.KERNELS_FUZZ || 300);
@@ -15,7 +15,9 @@ const rnd = () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (se
 const NAMES = ['41246-2.ppt', '53446.ppt', '42486.ppt', 'backgrounds.ppt', 'bug55902-mixedFontChineseCharacters.ppt'];
 const has = NAMES.every((f) => fs.existsSync(path.join(FX, f)));
 
-const textOf = (s: PptSlide | null) => (s ? s.shapes.map((x) => x.body?.text ?? '').join('\n') : '');
+// 図形の木の本文を順に (0.10803 で図形を木にした)
+const arts = (a: PptArt | null | undefined, out: PptArt[] = []): PptArt[] => { if (a) { out.push(a); for (const k of a.kids || []) arts(k, out); } return out; };
+const textOf = (s: PptSlide | null) => (s ? arts(s.tree).map((x) => x.body?.text ?? '').join('\n') : '');
 async function slides(kind: 0 | 1, n: number) { const out: (PptSlide | null)[] = []; for (let i = 0; i < n; i++) out.push(await pptSlide(kind, i)); return out; }
 
 describe.skipIf(!has)('POI の見本', () => {
@@ -29,7 +31,7 @@ describe.skipIf(!has)('POI の見本', () => {
       if (!o.ok) throw new Error(f);
       for (const [kind, list] of [[0, o.slides], [1, o.masters]] as const) {
         for (const sl of await slides(kind, list.length)) {
-          for (const sh of sl!.shapes) {
+          for (const sh of arts(sl!.tree)) {
             const b = sh.body;
             if (!b || !b.paras.length) continue;
             expect(b.paras.reduce((a, x) => a + x[0], 0), f).toBeGreaterThanOrEqual(b.text.length + 1);
@@ -46,7 +48,7 @@ describe.skipIf(!has)('POI の見本', () => {
     const r = await pptOpen(fs.readFileSync(path.join(FX, '41246-2.ppt')));
     if (!r.ok) throw new Error('open');
     const m = await pptSlide(1, 0);
-    expect(m!.shapes.some((x) => x.ph && x.body)).toBe(true);
+    expect(arts(m!.tree).some((x) => x.ph && x.body)).toBe(true);
     const inf = await pptInfo();
     expect(Object.keys(inf!.env).length).toBeGreaterThan(0);
     expect(inf!.masters.some((x) => Object.keys(x.styles).length > 0)).toBe(true);
