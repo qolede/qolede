@@ -155,6 +155,8 @@ if (NAME === 'kernels') {
 
      ・YAML の字句と構文の読み取りに saphyr-parser (Ethiraric ほか、https://github.com/saphyr-rs/saphyr) を使う (src/app/formats/data/yaml-kernels.ts →
        rust/kernels/src/yaml.rs)。0.9925 までは js-yaml (MIT) を使っていた。
+     ・【追加 0.9951】Deflate・Deflate64 の展開に zlib-rs (zlib を Rust に移したもの、https://github.com/trifectatechfoundation/zlib-rs) と
+       deflate64 (https://github.com/anatawa12/deflate64-rs) を使う (rust/kernels/src/inflate.rs)。0.9943 までは自前の展開だった。
      ・組み込んだ crate: ${list}
        (kernels.wasm、${Number(bytes).toLocaleString()} バイト、SHA-256 ${sha}。使う crate の版は rust/Cargo.lock)。
        組み立てのときだけ動く proc-macro (thiserror-impl・syn など) は wasm に入らないので除いた。二つ以上から選べる許諾は、GPL-3.0 と両立する MIT を選んだ。
