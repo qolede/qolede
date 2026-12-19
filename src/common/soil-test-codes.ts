@@ -177,15 +177,4 @@ export function soilStdKey(v: string): string {
   return m ? m[1].replace(/\s+/g, '').toUpperCase() + m[2] : '';
 }
 
-/** 【追加 0.3442】地質・土質の測地系のコードの名前 (要領 R8.2 の 00〜03 と、それより前の版の「1 = 世界測地系」)。分からないコードはそのまま */
-export function geodeticName(code: string): string {
-  const c = String(code || '').trim();
-  if (!c) return '';
-  const two: Record<string, string> = { '00': '日本測地系 (旧)', '01': '世界測地系 (JGD2000)', '02': '世界測地系 (JGD2011)', '03': '世界測地系 (JGD2024)' };
-  if (two[c]) return two[c] + ' [' + c + ']';
-  if (c === '0') return '日本測地系 (旧) [0]';
-  if (c === '1') return '世界測地系 [1]';
-  if (c === '2') return '世界測地系 (JGD2011) [2]';
-  if (c === '3') return '世界測地系 (JGD2024) [3]';
-  return 'コード ' + c + ' (要領の表にありません)';
-}
+// 【変更 0.11342】地質・土質の測地系のコードの名前 (geodeticName) は rust/kernels の geotech.rs の geodetic_name に移した (土質試験の表・柱状図が使う)

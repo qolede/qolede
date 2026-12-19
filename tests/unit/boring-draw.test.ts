@@ -2,7 +2,7 @@
 // 【追加 0.536】ボーリング柱状図の読み取り (BED0500 の要素名)。表示は試さない (煙試験 tests/regress/boring-smoke.mjs で見る)
 import fs from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { BoringDraw, buildSvg, readBoring, soilKind } from '../../src/app/formats/geotech/boring-draw';
+import { BoringDraw, buildSvg, readBoring } from '../../src/app/formats/geotech/boring-draw';
 
 const XML = `<?xml version="1.0" encoding="Shift_JIS"?>
 <!DOCTYPE ボーリング情報 SYSTEM "BED0500.DTD">
@@ -33,7 +33,9 @@ const XML = `<?xml version="1.0" encoding="Shift_JIS"?>
     <孔内水位><孔内水位_測定年月日>2001-05-21</孔内水位_測定年月日><孔内水位_削孔状況コード>1</孔内水位_削孔状況コード><孔内水位_孔内水位>3.20</孔内水位_孔内水位></孔内水位>
   </コア情報>
 </ボーリング情報>`;
-const parse = (s: string) => new DOMParser().parseFromString(s, 'application/xml');
+const parse = (s: string) => s;   // 【変更 0.11342】readBoring は XML の文字を読む (rust/kernels の boring.rs)
+// 模様の種類は、地層 1 つの BED を読んで見る
+const soilKind = (name: string, sym: string) => { const L = '工学的地質区分名現場土質名'; return readBoring('<ボーリング情報><コア情報><' + L + '><' + L + '_下端深度>1</' + L + '_下端深度><' + L + '_' + L + '>' + name + '</' + L + '_' + L + '><' + L + '_' + L + '記号>' + sym + '</' + L + '_' + L + '記号></' + L + '></コア情報></ボーリング情報>')!.layers[0].kind; };
 
 describe('ボーリング柱状図', () => {
   it('BED の見分け', () => {

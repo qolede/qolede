@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { readBoring } from '../../src/app/formats/geotech/boring-draw';
 
-const parse = (s: string) => new DOMParser().parseFromString(s, 'application/xml');
+const parse = (s: string) => s;   // 【変更 0.11342】readBoring は字を受け取る (Rust の boring.rs で読む)
 const V110 = `<ボーリング情報 DTD_version="1.10"><標題情報>
 <調査基本情報><調査名>試験</調査名></調査基本情報>
 <調査期間><調査期間_開始年>2002</調査期間_開始年><調査期間_開始月>02</調査期間_開始月><調査期間_開始日>06</調査期間_開始日>
