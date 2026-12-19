@@ -88,6 +88,10 @@ export interface KernelsExports {
   las_col_scale(data: number, len: number, pdrf: number, recLen: number, probe: number): number;
   /** 【追加 0.11505】LAS 1.5 の知らせ (takeResult = JSON の文字の並び) */
   las_notes(data: number, len: number): number;
+  // 【追加 0.11506】点群の PLY・PCD の見出し (pts_text_head.rs。結果は RESULT の JSON)
+  ply_head(data: number, len: number): number;
+  ply_face_count(data: number, len: number): number;
+  pcd_head(data: number, len: number): number;
   tiff_pages(data: number, len: number, budget: number, values: number, pagesMax: number): number;
   /** 【追加 0.11504】JPEG 圧縮の YCbCr のブロック (RGBA) を RGB に (takeResult) */
   tiff_ycc_rgba(data: number, len: number, prm: number): number;
