@@ -546,6 +546,7 @@ fn out_str(t: Option<&str>) -> i32 { out(t.map(s)) }
 ///   0 bomEncoding 1 xmlUtf16NoBom 2 xmlHeadEncoding 3 htmlMetaEncoding 4 trimUtf8Tail (末尾から落とすバイトの数。p は末尾の 4 バイトまで)
 ///   5 decodeShortText 6 sjisStrict 7 sjisLooksJapanese (0・1) 8 xmlDeclEncoding 9 xmlDeclRawEncoding 10 encodingLabel
 ///   11 encodingDisplayName 12 utf8LooksLikeSjisKana (0・1) 13 jisEscapes (0・1・2) 14 firstHigh (最初の 0x80 以上の位置)
+///   15 cp437 (ZIP の名前の既定の文字コード) 16 nameText (書庫の名前 1 つ: decodeShortText、読めなければ Shift_JIS)
 #[no_mangle]
 pub unsafe extern "C" fn te_op(op: u32, p: *const u8, n: usize) -> i32 {
     if (8..=12).contains(&op) {
@@ -570,6 +571,96 @@ pub unsafe extern "C" fn te_op(op: u32, p: *const u8, n: usize) -> i32 {
         7 => sjis_looks_japanese(b) as i32,
         13 => jis_escapes(b) as i32,
         14 => first_high(b, 0) as i32,
+        15 => out(Some(cp437(b))),
+        16 => out(Some(name_text(b))),
         _ => -1,
     }
+}
+
+// ---- 【追加 0.9972】書庫の中の名前 (ZIP の _nameAll、LZH・tar・ISO・RAR の archiveNameMode) ----
+/// TextDecoder('utf-8').decode (置換文字は Encoding Standard と同じ所に。先頭の BOM は落とす)
+fn utf8_lossy(b: &[u8]) -> S {
+    let t: S = String::from_utf8_lossy(b).encode_utf16().collect();
+    if b.len() >= 3 && b[0] == 0xEF && b[1] == 0xBB && b[2] == 0xBF { t[1..].to_vec() } else { t }
+}
+const CP437_HI: &str = "ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜ¢£¥₧ƒáíóúñÑªº¿⌐¬½¼¡«»░▒▓│┤╡╢╖╕╣║╗╝╜╛┐└┴┬├─┼╞╟╚╔╩╦╠═╬╧╨╤╥╙╘╒╓╫╪┘┌█▄▌▐▀αßΓπΣσµτΦΘΩδ∞φε∩≡±≥≤⌠⌡÷≈°∙·√ⁿ²■\u{A0}";
+fn cp437(b: &[u8]) -> S {
+    let hi: Vec<u16> = CP437_HI.encode_utf16().collect();
+    b.iter().map(|&c| if c < 0x80 { c as u16 } else { hi[(c - 0x80) as usize] }).collect()
+}
+/// 名前を 0x0A でつないで 1 回で Shift_JIS にし、名前ごとに切る (どの名前にも 0x0A が無いときだけ。書きかけの字の終わりは、
+/// 1 つずつ読んだときの終わりと同じく置換文字 1 つになり、0x0A は ASCII として残る)。fatal で読めなければ None。
+/// 0x0A のある名前があれば 1 つずつ読む
+fn sjis_many(names: &[&[u8]], fatal: bool) -> Option<Vec<S>> {
+    let label = s("shift_jis");
+    if names.iter().any(|b| b.contains(&0x0A)) {
+        return names.iter().map(|b| td(b, &label, fatal)).collect();
+    }
+    let mut all = Vec::with_capacity(names.iter().map(|b| b.len() + 1).sum());
+    for b in names { all.extend_from_slice(b); all.push(0x0A); }
+    let t = td(&all, &label, fatal)?;
+    let mut out: Vec<S> = t.split(|&c| c == 0x0A).map(|x| x.to_vec()).collect();
+    out.pop();
+    if out.len() != names.len() { return names.iter().map(|b| td(b, &label, fatal)).collect(); }
+    Some(out)
+}
+/// どの名前も sjisStrict で読めるか (まとめて 1 回で読む。私用領域の字は名前の区切りにまたがらない)
+fn sjis_strict_all(names: &[&[u8]]) -> bool {
+    sjis_many(names, true).map_or(false, |v| v.iter().all(|t| !t.iter().any(|&c| (0xE000..=0xF8FF).contains(&c))))
+}
+/// nameText: ASCII だけならそのまま、decodeShortText、読めなければ Shift_JIS
+fn name_text(b: &[u8]) -> S {
+    short_text(b).unwrap_or_else(|| td(b, &s("shift_jis"), false).unwrap_or_else(|| b.iter().map(|&c| c as u16).collect()))
+}
+/// 名前をまとめて文字にする。data は名前をつないだもの、meta は名前ごとに [長さ, 旗] (旗は ZIP だけ: 1 UTF-8 の印、2 Unicode Path あり)。
+/// mode 0 は LZH・tar・ISO・RAR (archiveNameMode)、1 は ZIP (_nameAll。Unicode Path のある名前は空にする。JS がそれを使う)。
+/// 名前は OUT_TEXT につなぎ、OUT_F64 に名前ごとの長さ
+#[no_mangle]
+pub unsafe extern "C" fn te_names(mode: u32, data: *const u8, n: usize, meta: *const f64, count: usize) -> u32 {
+    let d = bytes(data, n);
+    let m: &[f64] = if count == 0 { &[] } else { std::slice::from_raw_parts(meta, count * 2) };
+    let mut names: Vec<&[u8]> = Vec::with_capacity(count);
+    let mut flags: Vec<u32> = Vec::with_capacity(count);
+    let mut p = 0usize;
+    for i in 0..count { let l = m[2 * i] as usize; names.push(&d[p..p + l]); flags.push(m[2 * i + 1] as u32); p += l; }
+    let high = |b: &[u8]| b.iter().any(|&c| c >= 0x80);
+    let plain = |b: &[u8]| b.iter().all(|&c| (0x20..=0x7E).contains(&c));
+    let out: Vec<S> = if mode == 1 {
+        let legacy: Vec<&[u8]> = names.iter().zip(&flags).filter(|(b, f)| **f & 3 == 0 && high(b)).map(|(b, _)| *b).collect();
+        let u_ok = legacy.iter().all(|b| utf8_fatal(b).is_some());
+        let kana_like = !legacy.is_empty() && u_ok && sjis_strict_all(&legacy) && legacy.iter().all(|b| utf8_looks_sjis_kana(&utf8_lossy(b)));
+        let utf8 = !legacy.is_empty() && u_ok && !kana_like;
+        let sjis = !utf8 && (legacy.is_empty() || sjis_many(&legacy, true).is_some());
+        // Shift_JIS で読む名前はまとめて読む (0x20〜0x7E だけの名前はどの読み方でも同じ字なので読まない。Node の TextDecoder (ICU) の
+        // Shift_JIS は 0x1A・0x1C・0x7F などの制御の字をブラウザーと違う字にするので、それは TextDecoder に任せる)
+        let sj_idx: Vec<usize> = (0..count).filter(|&i| flags[i] & 2 == 0 && !(flags[i] & 1 == 1 || utf8) && sjis && !plain(names[i])).collect();
+        let mut sj = sjis_many(&sj_idx.iter().map(|&i| names[i]).collect::<Vec<_>>(), false).unwrap_or_default().into_iter();
+        (0..count).map(|i| {
+            if flags[i] & 2 != 0 { S::new() }
+            else if flags[i] & 1 == 1 || utf8 { if high(names[i]) { utf8_lossy(names[i]) } else { names[i].iter().map(|&c| c as u16).collect() } }
+            else if sjis { if plain(names[i]) { names[i].iter().map(|&c| c as u16).collect() } else { sj.next().unwrap_or_default() } }
+            else { cp437(names[i]) }
+        }).collect()
+    } else {
+        let legacy: Vec<&[u8]> = names.iter().copied().filter(|b| high(b)).collect();
+        if legacy.is_empty() { names.iter().map(|b| name_text(b)).collect() }
+        else {
+            let u8s: Vec<Option<S>> = legacy.iter().map(|b| utf8_fatal(b)).collect();
+            let all_u = u8s.iter().all(|t| t.is_some());
+            let all_s = sjis_strict_all(&legacy);
+            let ascii = |b: &[u8]| -> S { b.iter().map(|&c| c as u16).collect() };
+            if all_u && !(all_s && u8s.iter().all(|t| utf8_looks_sjis_kana(t.as_ref().unwrap()))) { names.iter().map(|b| if high(b) { utf8_lossy(b) } else { ascii(b) }).collect() }
+            else if all_s {
+                let odd: Vec<&[u8]> = names.iter().copied().filter(|b| !plain(b)).collect();
+                let mut sj = sjis_many(&odd, false).unwrap_or_default().into_iter();
+                names.iter().map(|b| if plain(b) { ascii(b) } else { sj.next().unwrap_or_default() }).collect()
+            }
+            else { names.iter().map(|b| name_text(b)).collect() }
+        }
+    };
+    text_clear();
+    let mut lens = Vec::with_capacity(count);
+    for t in &out { text_push_u16(t); lens.push(t.len() as f64); }
+    OUT_F64 = lens;
+    0
 }

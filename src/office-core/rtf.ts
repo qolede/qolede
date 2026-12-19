@@ -1,6 +1,6 @@
 import { EMF_RECORDS_RTF } from '../common/limits';   // 【変更 0.9838】ほかの上限 (入れ子・セル) は rust/kernels/src/rtf.rs
 import { setRtfFont, takeResult, withKernels } from '../common/kernels';   // 【追加 0.9838】
-import { cp437 } from '../common/zip';   // 【追加 0.769】RTF の 437 (DOS) の符号
+import { cp437 } from '../common/text-encoding';   // 【追加 0.769】RTF の 437 (DOS) の符号【変更 0.9972】common/zip から
 import { OfficeError, IMG_MIME, TABLE_CELLS_MSG, mediaFromBytes } from './prelude';
 import { dibToBmp } from './dib';
 import { alignGrid } from './doc';   // 【変更 0.953】.doc でも使うので doc へ移した

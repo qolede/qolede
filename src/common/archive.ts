@@ -18,7 +18,7 @@
 // 【変更 0.9963】LZH の頭・tar の見出し・pax の path・gzip の名前とメンバーをバイトから読む所は rust/kernels (archive_toc.rs)。
 //   ここに残すのは名前を文字にする所・DOS の日時を Date にする所・ファイルから読む所。0.9962 までの TypeScript は tests/unit/ref/archive-toc-ts.ts
 // =================================================================================================
-import { decodeShortText, sjisStrict, textDecoder, utf8LooksLikeSjisKana } from './text-encoding';   // 【追加 0.2501】書庫の名前の文字コード (P7)
+import { archiveNames, archiveNameText } from './text-encoding';   // 【追加 0.2501】書庫の名前の文字コード (P7)【変更 0.9972】決め方は text_encoding.rs
 import { FormatError, UserError } from './errors';
 import { ignored } from './ignore';
 import { ARCHIVE_COPY_BYTES, ARCHIVE_COPY_CHUNK, ARCHIVE_COPY_TOTAL, ARCHIVE_HEAD_BYTES, ARCHIVE_READ_BYTES, ARCHIVE_YIELD_MS, LZH_L3_HEADER_BYTES, ZIP_DELIVERY_BYTES, ZIP_ENTRIES, ZIP_EXPAND_BYTES, ZIP_PATH_DEPTH } from './limits';
@@ -64,31 +64,19 @@ export function archiveKind(name: string): ArchiveKind | null {
   return null;
 }
 
-let sjis: TextDecoder | null = null;
-/** 名前のバイト列を文字にする (1 つずつ)。UTF-8 か Shift_JIS (短い文字列の見方。common/text-encoding の decodeShortText) */
-function nameText(b: Uint8Array): string {
-  let ascii = true;
-  for (let i = 0; i < b.length; i++) if (b[i] >= 0x80) { ascii = false; break; }
-  if (ascii) return String.fromCharCode(...b);
-  const t = decodeShortText(b);
-  if (t !== null) return t;
-  try { return (sjis || (sjis = new TextDecoder('shift_jis'))).decode(b); } catch (e) { ignored('Shift_JIS を読めない環境では 1 バイトずつ', e); return String.fromCharCode(...b); }
-}
+/** 名前のバイト列を文字にする (1 つずつ)。【変更 0.9972】中身は common/text-encoding の archiveNameText (text_encoding.rs) */
+const nameText = archiveNameText;
 /**
- * 【追加 0.2501】書庫の中の名前の文字コードを、書庫ごとにまとめて決める (ZIP の 0.692・0.948 と同じ考え。P7)。0.2500 までの LZH・tar は
- * 名前 1 つずつ UTF-8 か見たので、半角カナだけの短い名前 (「ﾃｽ」) が UTF-8 の欧文字になり、同じ書庫の中で読み方が揃わないことがあった。
- * どれも UTF-8 として正しく、Shift_JIS の半角カナの見間違いらしくないなら UTF-8、どれも Shift_JIS として正しければ Shift_JIS、
- * どちらでもなければ 1 つずつ (nameText)
+ * 【追加 0.2501】書庫の中の名前の文字コードを、書庫ごとにまとめて決める (P7)。どれも UTF-8 として正しく、Shift_JIS の半角カナの
+ * 見間違いらしくないなら UTF-8、どれも Shift_JIS として正しければ Shift_JIS、どちらでもなければ 1 つずつ。
+ * 【変更 0.9972】決めて文字にするのは text_encoding.rs (te_names) でまとめて 1 回。渡した名前 (同じ物) はその答えを返し、ほかは 1 つずつ読む。
+ *   0.9971 までの TypeScript は tests/unit/ref/archive-names-ts.ts
  */
 function archiveNameMode(names: Uint8Array[]): (b: Uint8Array) => string {
-  const legacy = names.filter(b => b.some(c => c >= 0x80));
-  if (!legacy.length) return nameText;
-  const u8s = legacy.map(b => { try { return textDecoder('utf-8', true).decode(b); } catch { return null; } });   // 【変更 0.5631】読み手は使い回す
-  const sjs = legacy.map(sjisStrict);
-  const allU = u8s.every(t => t !== null), allS = sjs.every(t => t !== null);
-  if (allU && !(allS && u8s.every(t => utf8LooksLikeSjisKana(t as string)))) { const u8 = new TextDecoder('utf-8'); return b => u8.decode(b); }   // 【変更 0.4961】読み手は 1 つ
-  if (allS) return b => (sjis || (sjis = new TextDecoder('shift_jis'))).decode(b);
-  return nameText;
+  const t = archiveNames(names);
+  const m = new Map<Uint8Array, string>();
+  names.forEach((b, i) => m.set(b, t[i]!));
+  return b => m.get(b) ?? nameText(b);
 }
 
 /** MS-DOS の日時 (LZH のレベル 0・1) を、その土地の時刻のミリ秒に。【変更 0.9963】欄に分けて月・日を確かめるのは rust/kernels (archive_toc.rs) */
