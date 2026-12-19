@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'vitest';
 import { CadHatch, CadMtext, CadText, CadEllipse, CadPolyline, CadInsert, DxfReader, P21Reader, EntityProperties } from '../../src/cad-engine/index';
 import { DwgBitReader } from '../../src/cad-engine/dwg-bits';
-import { readDwgHatch } from '../../src/cad-engine/dwg-hatch';
+import { readHatchViaKernel } from './dwg-hatch-kernel';   // 【変更 0.10664】HATCH の読みは dwg_ent.rs
 import { BaseDwgParser } from '../../src/cad-engine/dwg-base';
 import { DwgHelpers } from '../../src/cad-engine/dwg-helpers';
 import { NumFmt } from '../../src/office-core/numfmt';
@@ -113,7 +113,7 @@ describe('G-5 DWG の HATCH: 方式と、模様の線の組の全部', () => {
     w.bd(Math.PI / 4).bd(0).bd(0).bd(-1).bd(1).bs(0);
     w.bd(3 * Math.PI / 4).bd(0).bd(0).bd(-1).bd(-1).bs(2).bd(2).bd(-1);
     w.bs(0);
-    const h: any = readDwgHatch(w.reader(), null, 18, EntityProperties.of('1', '0', '#000', '', -1));
+    const h: any = readHatchViaKernel(w.reader(), null, 18);
     expect(h.style).toBe(2);
     expect(h.patLines.length).toBe(2);
     expect(h.patLines[1].a).toBeCloseTo(135);

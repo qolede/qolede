@@ -53,6 +53,7 @@ const KINDS: [number, string][] = [
   [24, '_entDimension'], [25, '_entDimension'], [26, '_entDimension'], [1003, '_entDimension'], [1013, '_entDimension'],
   [45, '_entLeader'], [47, '_entMline'],   // 【追加 0.10662】
   [1004, '_entMultiLeader'],   // 【追加 0.10663】
+  [78, '_entHatch'],   // 【追加 0.10664】
 ];
 
 function rng(seed: number) { let s = seed >>> 0 || 1; return () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s; }; }
@@ -342,6 +343,63 @@ describe.skipIf(!has)('MULTILEADER の並び (0.10663)', () => {
         }
       }
       expect(full).toBeGreaterThan(1);
+    });
+  }
+});
+
+// 【追加 0.10664】HATCH のグラデーション・折れ線と辺 (線・円弧・楕円の弧・スプライン) の境界・文字の枠・模様の線の組も、
+// 並びどおりに書いて終わりを 1 ビットずつ縮めながら比べる
+function hatchBits(v: number, solid: boolean, hs: number) {
+  const w = new W(), sw = new W();
+  const T = (s: string) => { if (v >= 21) { sw.bs(s.length); for (const c of s) { sw.rc(c.charCodeAt(0)); sw.rc(0); } } else w.text(s, v); };
+  const cmc = (val: number, fl: number) => { w.bs(0); w.bl(val).rc(fl); if (fl & 1) T('CN'); };
+  if (v >= 18) { w.bl(1).bl(0).bd(0.5).bd(0.1).bl(0).bd(0.3).bl(2); w.bd(0); cmc(0xC2FF8000, 1); w.bd(1); cmc(0xC3000005, 0); T('LINEAR'); }
+  w.bd(1.5).p3(0, 0, 1); T(solid ? 'SOLID' : 'ANSI31');
+  w.b(solid).b(0).bl(3);
+  w.bl(2 | 1).b(1).b(1).bl(3).rd(0).rd(0).bd(0.5).rd(10).rd(0).bd(0).rd(10).rd(10).bd(0).bl(0);
+  w.bl(8).bl(1).rc(1).rd(2).rd(2).rd(4).rd(4).bl(0);
+  w.bl(0).bl(4);
+  w.rc(1).rd(0).rd(0).rd(5).rd(0);
+  w.rc(2).rd(5).rd(2).bd(2).bd(-Math.PI / 2).bd(Math.PI / 2).b(1);
+  w.rc(3).rd(3).rd(4).rd(2).rd(0).bd(0.5).bd(0).bd(Math.PI).b(0);
+  w.rc(4).bl(3).b(1).b(0).bl(8).bl(4);
+  for (const k of [0, 0, 0, 0, 1, 1, 1, 1]) w.bd(k);
+  for (const [x, y, wt] of [[0, 4], [1, 6], [3, 6], [3, 4]].map(([x, y], i) => [x, y, i === 1 || i === 2 ? 0.7 : 1])) w.rd(x).rd(y).bd(wt);
+  if (v >= 24) w.bl(0).rd(1).rd(0).rd(0).rd(1);
+  w.bl(0);
+  w.bs(hs).bs(1);
+  if (!solid) { w.bd(0.25).bd(2).b(0).bs(2); w.bd(Math.PI / 4).bd(0).bd(0).bd(-1).bd(1).bs(2).bd(1).bd(-0.5); w.bd(-Math.PI / 4).bd(0).bd(0).bd(1).bd(1).bs(0); }
+  const { u: u0, n } = bitsOf(w);
+  const at = u0.length + 8, u = new Uint8Array(at + Math.ceil(sw.bits.length / 8) + 16);
+  u.set(u0);
+  sw.bits.forEach((x, i) => { if (x) u[at + (i >> 3)] |= 0x80 >> (i & 7); });
+  return { u, n, sAt: at * 8, sN: sw.bits.length };
+}
+describe.skipIf(!has)('HATCH の並び (0.10664)', () => {
+  for (const ver of [15, 18, 21, 24, 32]) {
+    test('版 ' + ver, async () => {
+      const M = { ...(await import('./ref/dwg-ts/dwg-2000')), ...(await import('./ref/dwg-ts/dwg-2004')), ...(await import('./ref/dwg-ts/dwg-2007')), ...(await import('./ref/dwg-ts/dwg-2010')) };
+      const { DwgBitReader: RefReader } = await import('./ref/dwg-ts/dwg-bits');
+      const Ref = pick(M, ver), Now = pick({ Dwg2000Parser, Dwg2004Parser, Dwg2007Parser, Dwg2010Parser }, ver);
+      let full = 0;
+      for (const [solid, hs] of [[false, 0], [true, 0], [false, 1]] as [boolean, number][]) {
+        const { u, n, sAt, sN } = hatchBits(ver, solid, hs);
+        const one = (P: any, Rd: any, end: number, send: number) => {
+          const p = make(P, ver, u);
+          const r = new Rd(u, 0, end), sr = new Rd(u, 0, send);
+          sr.positionSet(sAt);
+          let ent: unknown;
+          try { ent = p._entHatch({ r, type: 78, sr, info: {} }); } catch (e) { ent = 'E:' + (e as Error).name + ':' + (e as Error).message; }
+          return show([ent, r.position(), sr.position()]);
+        };
+        for (let end = 0; end <= n + 8; end++) {
+          const send = end >= n ? sAt + sN : sAt + Math.min(sN, end);
+          const a = one(Ref, RefReader, end, send), b = one(Now, DwgBitReader, end, send);
+          expect(b, (solid ? '塗り' : '模様') + ' 方式 ' + hs + ' 終わり ' + end).toBe(a);
+          if (end >= n && !a.startsWith('"E:')) full++;
+        }
+      }
+      expect(full).toBeGreaterThan(2);
     });
   }
 });
