@@ -3,7 +3,6 @@
 // office-core/dib.ts の dibToBmp) は tests/unit/ref/doc-ts.ts・doc-art-ts.ts に凍結し、試験 wasm-kernels-9834 で突き合わせる。
 // JS は返った数と文字から物 (画像の URL・図形) を組むだけ。EMF・WMF を SVG にする所 (一太郎の部品) は JS のまま
 use crate::{bytes, set_result};
-use crate::inflate_raw;
 
 fn u16le(d: &[u8], p: usize) -> u32 { d[p] as u32 | (d[p + 1] as u32) << 8 }
 fn u32le(d: &[u8], p: usize) -> u32 { u16le(d, p) | u16le(d, p + 2) << 16 }
@@ -37,7 +36,7 @@ pub(crate) fn zlib(src: &[u8], cap: usize) -> Option<Vec<u8>> {
     if src.len() < 2 { return None; }
     let (cmf, flg) = (src[0] as u32, src[1] as u32);
     if cmf & 0x0F != 8 || cmf >> 4 > 7 || (cmf << 8 | flg) % 31 != 0 || flg & 0x20 != 0 { return None; }
-    let (out, used) = match inflate_raw::run(src, 2, &[], cap) { Ok(v) => v, Err(_) => return None };
+    let (out, used) = match crate::inflate::run(src, 2, &[], cap) { Ok(v) => v, Err(_) => return None };
     let tail = 2 + used;
     if tail + 4 != src.len() { return None; }
     let (mut a, mut b) = (1u32, 0u32);

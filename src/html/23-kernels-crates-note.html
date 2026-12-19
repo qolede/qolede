@@ -4,8 +4,10 @@
 
      ・YAML の字句と構文の読み取りに saphyr-parser (Ethiraric ほか、https://github.com/saphyr-rs/saphyr) を使う (src/app/formats/data/yaml-kernels.ts →
        rust/kernels/src/yaml.rs)。0.9925 までは js-yaml (MIT) を使っていた。
-     ・組み込んだ crate: arraydeque 0.5.1 (MIT/Apache-2.0)・saphyr-parser 0.4.1 (MIT OR Apache-2.0)・thiserror 2.0.21 (MIT OR Apache-2.0)
-       (kernels.wasm、3,225,811 バイト、SHA-256 b274c7b61cc2a7e65c03b8d5847eb3a76b84646f4612cc854cd597318296b32b。使う crate の版は rust/Cargo.lock)。
+     ・【追加 0.9951】Deflate・Deflate64 の展開に zlib-rs (zlib を Rust に移したもの、https://github.com/trifectatechfoundation/zlib-rs) と
+       deflate64 (https://github.com/anatawa12/deflate64-rs) を使う (rust/kernels/src/inflate.rs)。0.9943 までは自前の展開だった。
+     ・組み込んだ crate: arraydeque 0.5.1 (MIT/Apache-2.0)・deflate64 0.1.12 (MIT)・saphyr-parser 0.4.1 (MIT OR Apache-2.0)・thiserror 2.0.21 (MIT OR Apache-2.0)・zlib-rs 0.6.10 (Zlib)
+       (kernels.wasm、3,349,134 バイト、SHA-256 3a264c3d4f0f6422ad20a8f8f009fc0191ff1a6607670c8c17d576e973ce2c38。使う crate の版は rust/Cargo.lock)。
        組み立てのときだけ動く proc-macro (thiserror-impl・syn など) は wasm に入らないので除いた。二つ以上から選べる許諾は、GPL-3.0 と両立する MIT を選んだ。
 
      使用許諾の全文 (同じ文のものはまとめた):
@@ -15,6 +17,33 @@
 The MIT License (MIT)
 
 Copyright (c) 2018 Andy Lok <andylokandy@hotmail.com>
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+---- deflate64 0.1.12 (MIT。作者: anatawa12) ----
+
+The MIT License (MIT)
+
+Copyright (c) .NET Foundation and Contributors
+Copyright (c) anatawa12 2023
+
+All rights reserved.
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -71,6 +100,28 @@ CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
 OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
+
+---- zlib-rs 0.6.10 (Zlib) ----
+
+(C) 2024 Trifecta Tech Foundation 
+
+This software is provided 'as-is', without any express or implied
+warranty. In no event will the authors be held liable for any damages
+arising from the use of this software.
+
+Permission is granted to anyone to use this software for any purpose,
+including commercial applications, and to alter it and redistribute it
+freely, subject to the following restrictions:
+
+1. The origin of this software must not be misrepresented; you must not
+   claim that you wrote the original software. If you use this software
+   in a product, an acknowledgment in the product documentation would be
+   appreciated but is not required.
+
+2. Altered source versions must be plainly marked as such, and must not be
+   misrepresented as being the original software.
+
+3. This notice may not be removed or altered from any source distribution.
 
 ---- Rust の標準ライブラリ (core・alloc・std と、その中のメモリーの割り当て dlmalloc。MIT OR Apache-2.0。MIT を選ぶ。The Rust Project Contributors) ----
 

@@ -10,3 +10,6 @@ crate-type = ["cdylib"]
 # 【追加 0.9931】第三者の crate を使い始めた (作者の依頼「同梱の JS 部品を Rust の OSS に換える」)。版は rust/Cargo.lock で固定
 [dependencies]
 saphyr-parser = "=0.4.1"   # YAML の字句と構文 (MIT OR Apache-2.0)
+# 【追加 0.9951】Deflate・Deflate64 の展開 (inflate.rs)
+zlib-rs = { version = "=0.6.10", default-features = false, features = ["rust-allocator"] }
+deflate64 = "=0.1.12"

@@ -1,12 +1,11 @@
 // 【追加 0.1591】計算の芯を集めた WebAssembly (作者の基準「TypeScript と速さが同程度以上なら WebAssembly にする」、
-// reports/WASM化の再検討2_1541.md)。crate は使わない (標準ライブラリだけ)。TypeScript の版をそのまま写し、出力・壊れの見分けを同じにした。
+// reports/WASM化の再検討2_1541.md)。【変更 0.9951】crate は原則使わず、公開の仕様で広く使われる処理だけ成熟した OSS の crate を使う (rust/kernels/Cargo.toml)。TypeScript の版をそのまま写し、出力・壊れの見分けを同じにした。
 // JS との受け渡し: alloc(n) で受け皿をもらってデータを置き、計算の関数を呼ぶ。出力は result_ptr()・result_len() から写して
 // result_clear() で放す。受け皿は free(p, n) で放す。状態の値: 0 = できた、1 = 壊れている、2 = 上限を超えた。
 // 呼ぶ所は src/common/kernels.ts。
 use std::vec::Vec;
 
-mod inflate_raw;
-mod inflate64;
+mod inflate;   // 【変更 0.9951】Deflate・Deflate64 の展開は zlib-rs と deflate64 (0.1591〜0.9943 の自前の inflate_raw・inflate64・zip_inflate は消した)
 mod lzh;
 mod zip_crypto;
 mod crc32;
@@ -41,7 +40,6 @@ mod demux;   // 【追加 0.9381】MPEG のプログラムストリーム・MPEG
 mod avi;   // 【追加 0.9381】AVI の見出し (hdrl) とチャンクの位置の並び (idx1・movi)
 mod disc;   // 【追加 0.9381】CD・DVD・BD のイメージ (ISO 9660・UDF) の目次のバイトをなめる所
 mod landxml;   // 【追加 0.9391】大きな LandXML の面 (Pnts・Faces) の点・三角形を読む
-mod zip_inflate;   // 【追加 0.9401】ZIP の Deflate の展開 (libdeflate と同じ作りの速い展開)
 mod geo_photo;   // 【追加 0.9411】写真地図の重ねの GeoTIFF の座標のタグとワールドファイル
 mod plane;   // 【追加 0.9411】平面直角座標と緯度経度の変換 (三角関数は JS の Math を import)
 mod dgn;   // 【追加 0.9421】DGN V7・V8 の読み取りのうちバイトをなめる所 (手順の並びを返す)
@@ -96,7 +94,7 @@ mod xlsx;   // 【追加 0.9914】Excel ブック (xlsx) の全体 (シートの
 mod yaml;   // 【追加 0.9931】YAML の読み (saphyr-parser の出来事から js-yaml の Core Schema と同じ値に)
 
 pub(crate) static mut RESULT: Vec<u8> = Vec::new();   // 計算の結果を JS に渡す置き場。result_ptr・result_len で読み、result_clear で放す (呼ぶのは 1 つずつなので 1 つで足りる)
-pub(crate) static mut CONSUMED: usize = 0;   // 展開で使った入力のバイト数 (inflate_raw などが置き、consumed() で読む)
+pub(crate) static mut CONSUMED: usize = 0;   // 展開で使った入力のバイト数 (inflate.rs の展開が置き、consumed() で読む)
 
 pub(crate) fn set_result(v: Vec<u8>) { unsafe { RESULT = v; } }   // 結果を置き場に入れる (前の結果は放す)
 /// 【追加 0.6991】f64 の結果の置き場。JS は写さずに f64_ptr・f64_len から Float64Array で読む (RESULT は u8 で 8 バイトの区切りに並ばない)。

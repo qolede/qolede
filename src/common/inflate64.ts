@@ -8,6 +8,8 @@
 // 【変更 0.1591】展開は rust/kernels (WebAssembly) の inflate64 で行う (0.1118〜0.1590 の TypeScript をそのまま写した。
 //   出力・壊れの見分け・consumed は同じ。試験 tests/unit/wasm-kernels-1591.test.ts が TypeScript の版 tests/unit/ref/inflate64-ts.ts と比べる)。
 //   1.15 MB の Deflate64 で TypeScript 469 ms → WebAssembly 229 ms (reports/WASM化の再検討2_1541.md)。
+//   【変更 0.9951】展開は OSS に換えた: Deflate64 は deflate64 crate (.NET の展開を写したもの、MIT)、Deflate は zlib-rs (Zlib)。
+//   deflate64 crate は出力の前を指す距離を誤りにしない (ZIP では後の CRC-32 で壊れと分かる)。上限で止めたときの consumed は決まりが無い。
 // =================================================================================================
 import { FormatError } from './errors';
 import { takeResult, withKernels } from './kernels';
