@@ -57,6 +57,7 @@ mod tiff_pdf;   // 【追加 0.9804】TIFF を圧縮したままのデータで 
 mod mpeg_kind;   // 【追加 0.9805】MPEG の映像の種類・MPEG-TS の区切りと番組の表・頭が切れたプログラムストリームの見分け
 mod dwf_image;   // 【追加 0.9807】DWF の W2D の画像の記録を PNG・TIFF にする所
 mod jxl_jxr;   // 【追加 0.9808】JPEG XL・JPEG XR の先頭の欄と JPEG XR の画素を RGBA にする所
+mod mime;   // 【追加 0.9809】MIME (メール・MHT) の読み取り (見出し・引数・multipart・base64・quoted-printable・format=flowed)
 
 pub(crate) static mut RESULT: Vec<u8> = Vec::new();   // 計算の結果を JS に渡す置き場。result_ptr・result_len で読み、result_clear で放す (呼ぶのは 1 つずつなので 1 つで足りる)
 pub(crate) static mut CONSUMED: usize = 0;   // 展開で使った入力のバイト数 (inflate_raw などが置き、consumed() で読む)

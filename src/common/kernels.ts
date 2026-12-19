@@ -222,6 +222,9 @@ export interface KernelsExports {
   jxr_head(data: number, len: number): number;
   jxr_cs_size(data: number, len: number): number;
   jxr_rgba(data: number, len: number, info: number): number;
+  // 【追加 0.9809】MIME (mime.rs)。mime_parse は OUT_F64・OUT_TEXT・RESULT、mime_str は op ごとに OUT_TEXT か RESULT
+  mime_parse(data: number, len: number): number;
+  mime_str(op: number, data: number, len: number, s: number, sn: number, a: number, b: number, c: number): number;
   // 【追加 0.9381】AVI の見出しとチャンクの位置の並び (avi.rs)
   avi_hdrl(data: number, len: number): number;
   avi_idx1(data: number, len: number, n: number, base: number, count: number, max: number): number;
@@ -380,6 +383,13 @@ function kernelsImports(): { imports: WebAssembly.Imports; bind: (k: KernelsExpo
       pending = decodeShortText(b) ?? new TextDecoder('shift_jis').decode(b);
       return pending.length;
     },
+    // 【追加 0.9809】MIME の文字 (mime.rs): new TextDecoder(label).decode。投げたら -1。文字は js_text_take で渡す
+    js_td(p: number, n: number, lp: number, ln: number, fatal: number): number {
+      const m = k!.memory.buffer;
+      const label = u16String(new Uint16Array(m, lp >>> 0, ln >>> 0));
+      try { pending = new TextDecoder(label, fatal ? { fatal: true } : undefined).decode(new Uint8Array(m, p >>> 0, n >>> 0)); } catch { return -1; }
+      return pending.length;
+    },
     js_text_take(dst: number): void {
       const u = new Uint16Array(k!.memory.buffer, dst >>> 0, pending.length);
       for (let i = 0; i < pending.length; i++) u[i] = pending.charCodeAt(i);
@@ -457,6 +467,17 @@ export function utf16Bytes(s: string): Uint8Array {
 /** 【追加 0.9431】部品の f64 の結果の置き場を写さずに読む (この後に部品を呼ぶとメモリーが動きうるので、読み終えるまで呼ばないこと) */
 export function kernelsF64(k: KernelsExports): Float64Array {
   return new Float64Array(k.memory.buffer, k.f64_ptr() >>> 0, k.f64_len() >>> 0);
+}
+/** 【追加 0.9809】UTF-16 の単位をそのまま文字列に (対になっていないサロゲートも変えない。TextDecoder('utf-16le') は U+FFFD にする) */
+export function u16String(u: Uint16Array): string {
+  let s = '';
+  for (let i = 0; i < u.length; i += 8192) s += String.fromCharCode(...u.subarray(i, i + 8192));
+  return s;
+}
+/** 【追加 0.9809】部品の文の置き場 (UTF-16) を単位のまま文字列にし (u16String)、(位置, 長さ) で切り出す関数を返す */
+export function kernelsTextExact(k: KernelsExports): (pos: number, len: number) => string {
+  const all = u16String(new Uint16Array(k.memory.buffer, k.text_ptr() >>> 0, k.text_len() >>> 0));
+  return (pos, len) => all.slice(pos, pos + len);
 }
 /** 【追加 0.9431】部品の文の置き場 (UTF-16) をまとめて文字列にし、(位置, 長さ) で切り出す関数を返す */
 export function kernelsText(k: KernelsExports): (pos: number, len: number) => string {
