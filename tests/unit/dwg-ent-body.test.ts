@@ -22,6 +22,9 @@ const KINDS: [number, string][] = [
   [27, '_entPoint'],   // 【追加 0.9871】
   [18, '_entCircle'],   // 【追加 0.9872】
   [17, '_entArc'],   // 【追加 0.9872】
+  [31, '_entSolid'],   // 【追加 0.9873】
+  [32, '_entSolid'],   // 【追加 0.9873】TRACE
+  [35, '_entEllipse'],   // 【追加 0.9873】
 ];
 
 function rng(seed: number) { let s = seed >>> 0 || 1; return () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s; }; }

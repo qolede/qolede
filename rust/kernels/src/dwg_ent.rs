@@ -11,6 +11,8 @@ const LINE: i32 = 19;
 const POINT: i32 = 27;
 const CIRCLE: i32 = 18;   // 【追加 0.9872】
 const ARC: i32 = 17;   // 【追加 0.9872】
+const SOLID: i32 = 31;   // 【追加 0.9873】TRACE (32) も同じ並び
+const ELLIPSE: i32 = 35;   // 【追加 0.9873】
 
 #[no_mangle]
 pub extern "C" fn dwg_ent_body(kind: i32, pos: f64, end: f64, ver: i32) -> i32 {
@@ -20,6 +22,8 @@ pub extern "C" fn dwg_ent_body(kind: i32, pos: f64, end: f64, ver: i32) -> i32 {
         POINT => point(&mut r),
         CIRCLE => circle(&mut r, ver, false),
         ARC => circle(&mut r, ver, true),
+        SOLID | 32 => solid(&mut r, ver),
+        ELLIPSE => ellipse(&mut r),
         _ => Err(-1),
     };
     rec()[1] = r.pos as f64;
@@ -75,5 +79,40 @@ fn circle(r: &mut Bits, v: i32, arc: bool) -> R<()> {
         let o = rec();
         o[9] = sa; o[10] = ea;
     }
+    Ok(())
+}
+
+/// 【追加 0.9873】SOLID・TRACE (仕様書 20.4.30・20.4.31): REC 2 = 高さ、3〜10 = 4 つの角の X・Y、11〜13 = 押し出しの向き。厚さは読み飛ばす
+fn solid(r: &mut Bits, v: i32) -> R<()> {
+    let pre = v <= 14;
+    r.bt(pre)?;
+    let elev = r.bd()?;
+    let c1 = r.rd2()?;
+    let c2 = r.rd2()?;
+    let c3 = r.rd2()?;
+    let c4 = r.rd2()?;
+    let ex = r.be(pre)?;
+    let o = rec();
+    o[2] = elev;
+    o[3] = c1[0]; o[4] = c1[1]; o[5] = c2[0]; o[6] = c2[1]; o[7] = c3[0]; o[8] = c3[1]; o[9] = c4[0]; o[10] = c4[1];
+    o[11] = ex[0]; o[12] = ex[1]; o[13] = ex[2];
+    Ok(())
+}
+
+/// 【追加 0.9873】ELLIPSE (仕様書 20.4.36): REC 2・3 = 中心 X・Y、4・5 = 長軸の端 (中心から) X・Y、6〜8 = 押し出しの向き、
+/// 9 = 短軸と長軸の比、10・11 = 始まりと終わりのパラメーター (向きで直すのは JS の DwgHelpers.ellipseParams)。中心と長軸の Z は読み飛ばす
+fn ellipse(r: &mut Bits) -> R<()> {
+    let cx = r.bd()?;
+    let cy = r.bd()?;
+    r.bd()?;
+    let mx = r.bd()?;
+    let my = r.bd()?;
+    r.bd()?;
+    let ex = r.bd3()?;
+    let ratio = r.bd()?;
+    let sa = r.bd()?;
+    let ea = r.bd()?;
+    let o = rec();
+    o[2] = cx; o[3] = cy; o[4] = mx; o[5] = my; o[6] = ex[0]; o[7] = ex[1]; o[8] = ex[2]; o[9] = ratio; o[10] = sa; o[11] = ea;
     Ok(())
 }
