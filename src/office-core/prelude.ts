@@ -2,6 +2,7 @@
 // (0.295 までは window から名前で使っていた)
 import { DOC_TABLE_CELLS, OFFICE_MEDIA_TOTAL_BYTES, OFFICE_PART_BYTES, OFFICE_TIFF_PIXELS } from '../common/limits';   // 【変更 0.516】上限は台帳から
 import { UserError } from '../common/errors';
+import { takeResult, utf16Bytes, withKernels } from '../common/kernels';   // 【追加 0.9844】
 import { ZipReader } from '../common/zip';
 import { decodeXmlBytes } from '../common/text-encoding';   // 【追加 0.1563】
 import type { ZipEntry } from '../common/zip';
@@ -243,42 +244,29 @@ export async function openZip(buffer: ArrayBuffer): Promise<OfficeZip> {
 function normPart(n: string) {
   return String(n).replaceAll('\\', '/').replace(/^\/+/, '').toLowerCase();
 }
-function relsPathFor(part: string) {
+// 【変更 0.9844】部品の関係 (rels) の読み (Target を元の部品の場所から見た書庫の中の名前にする所も) は rust/kernels/src/ooxml.rs の ooxml_rels
+//   (xlsx のブックの読み [xlsx.rs] と同じもの)。0.9843 までの TypeScript は tests/unit/ref/ooxml-prelude-ts.ts
+/** 関係の XML の文字 (text) を読む。part は関係の元の部品、name は知らせに出す名前 (根から壊れていれば OfficeError) */
+export function relsFromText(text: string, part: string, name: string): Map<string, OfficeRel> {
+  const list = withKernels((k, put) => {
+    const t = put(utf16Bytes(text)), p = put(utf16Bytes(part));
+    if (k.ooxml_rels(t.ptr, text.length, p.ptr, part.length) < 0) throw new OfficeError(name + ' を読めませんでした (XML として壊れています)。');
+    return JSON.parse(new TextDecoder().decode(takeResult(k))) as [string, string, string, boolean][];
+  });
+  const m = new Map<string, OfficeRel>();
+  for (const [id, type, target, external] of list) m.set(id, { type, target, external });
+  return m;
+}
+/** 部品 part の関係の部品の名前 (xl/workbook.xml → xl/_rels/workbook.xml.rels) */
+export function relsPathFor(part: string) {
   const i = part.lastIndexOf('/');
   return part.slice(0, i + 1) + '_rels/' + part.slice(i + 1) + '.rels';
 }
-// 関係 (rels) の Target を、元の部品の場所から見た書庫の中の名前にする (../ と / 始まりを解く)
-function resolvePart(base: string, target: string) {
-  let t = target;
-  try { t = decodeURIComponent(t); } catch {}
-  t = t.replaceAll('\\', '/');
-  if (t.startsWith('/')) return t.slice(1);
-  const parts = base.split('/');
-  parts.pop();
-  for (const seg of t.split('/')) {
-    if (seg === '..') parts.pop();
-    else if (seg !== '.' && seg !== '') parts.push(seg);
-  }
-  return parts.join('/');
-}
 // 部品の関係 (rels) を読む。Map: id → { type (末尾の語), target, external }
 export async function readRels(z: OfficeZip, part: string) {
-  const m = new Map<string, OfficeRel>();
-  const doc = await z.xml(relsPathFor(part));
-  if (!doc) return m;
-  for (const r of ooxmlAll(doc, 'Relationship')) {
-    const type = r.getAttribute('Type') || '';
-    const target = r.getAttribute('Target') || '';
-    const ext = (r.getAttribute('TargetMode') || '') === 'External';
-    const id = r.getAttribute('Id');
-    if (!id) continue;   // 【修正 0.374】Id の無い関係は引けないので入れない (0.373 までは null のキーで入れていた)
-    m.set(id, {
-      type: type.slice(type.lastIndexOf('/') + 1),
-      target: ext ? target : resolvePart(part, target),
-      external: ext
-    });
-  }
-  return m;
+  const name = relsPathFor(part);
+  const t = await z.text(name);
+  return t === null ? new Map<string, OfficeRel>() : relsFromText(t, part, name);
 }
 export function relOfType(rels: Map<string, OfficeRel>, type: string) {
   for (const r of rels.values()) if (r.type === type) return r;
@@ -476,35 +464,14 @@ export const XL_INDEXED = ('000000,FFFFFF,FF0000,00FF00,0000FF,FFFF00,FF00FF,00F
   '99CCFF,FF99CC,CC99FF,FFCC99,3366FF,33CCCC,99CC00,FFCC00,FF9900,FF6600,666699,969696,' +
   '003366,339966,003300,333300,993300,993366,333399,333333').split(',').map(s => '#' + s);
 
-// テーマ (色・書体・線の太さ)
-export function parseTheme(doc: Document | null): OfficeTheme {
-  const th: OfficeTheme = {
-    colors: { dk1: '#000000', lt1: '#FFFFFF', dk2: '#44546A', lt2: '#E7E6E6', accent1: '#4472C4', accent2: '#ED7D31',
-      accent3: '#A5A5A5', accent4: '#FFC000', accent5: '#5B9BD5', accent6: '#70AD47', hlink: '#0563C1', folHlink: '#954F72' },
-    fonts: { majorLatin: null, majorEa: null, minorLatin: null, minorEa: null },
-    lineW: [9525, 19050, 28575]
-  };
-  if (!doc) return th;
-  const cs = ooxmlAll(doc, 'clrScheme')[0];
-  for (const c of ooxmlChildren(cs)) {
-    const v = ooxmlChild(c, 'srgbClr'), sys = ooxmlChild(c, 'sysClr');
-    const hex = v ? hex6(ooxmlAttr(v, 'val')) : (sys ? hex6(ooxmlAttr(sys, 'lastClr')) : null);
-    if (hex) th.colors[c.localName] = hex;
-  }
-  const fs = ooxmlAll(doc, 'fontScheme')[0];
-  const pick = (f: Element | null): [string | null, string | null] => {
-    if (!f) return [null, null];
-    const lat = ooxmlAttr(ooxmlChild(f, 'latin'), 'typeface') || null;
-    let ea = ooxmlAttr(ooxmlChild(f, 'ea'), 'typeface') || null;
-    if (!ea) for (const x of ooxmlChildren(f, 'font')) if (ooxmlAttr(x, 'script') === 'Jpan') ea = ooxmlAttr(x, 'typeface');
-    return [lat, ea];
-  };
-  [th.fonts.majorLatin, th.fonts.majorEa] = pick(ooxmlChild(fs, 'majorFont'));
-  [th.fonts.minorLatin, th.fonts.minorEa] = pick(ooxmlChild(fs, 'minorFont'));
-  const ls = ooxmlAll(doc, 'lnStyleLst')[0];
-  const ws = ooxmlChildren(ls, 'ln').map(l => ooxmlNum(ooxmlAttr(l, 'w'), 9525));
-  if (ws.length) th.lineW = ws;
-  return th;
+// テーマ (色・書体・線の太さ)。【変更 0.9844】読みは rust/kernels/src/ooxml.rs の ooxml_theme (xlsx のブックの読みと同じもの)。
+//   text は theme1.xml の文字 (null なら既定のテーマ)、name は知らせに出す名前 (根から壊れていれば OfficeError)
+export function parseTheme(text: string | null, name = 'XML'): OfficeTheme {
+  return withKernels((k, put) => {
+    const t = text ? put(utf16Bytes(text)).ptr : 0;
+    if (k.ooxml_theme(t, text ? text.length : 0, text === null ? 0 : 1) < 0) throw new OfficeError(name + ' を読めませんでした (XML として壊れています)。');
+    return JSON.parse(new TextDecoder().decode(takeResult(k))) as OfficeTheme;
+  });
 }
 // Excel の色指定 (<color rgb|theme|indexed tint>) → #RRGGBB
 export function xlColor(el: Element | null, theme: OfficeTheme | null, indexed: (string | null)[] | null): string | null {
