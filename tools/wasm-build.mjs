@@ -21,6 +21,7 @@ const MODULES = [
   { name: 'jxl', pack: 'jxl/jxl.wasm.br.b64.txt', simd: true },
   { name: 'sevenz', pack: 'sevenz/sevenz.wasm.br.b64.txt' },   // 【追加 0.1193】7z 書庫 (zesven)。common/sevenz.ts が ?pack で読む (0.1810 までは ?raw)
   { name: 'mpeg1', pack: 'mpeg1/mpeg1.wasm.br.b64.txt' },   // 【追加 0.1713】MPEG-1 の動画 (pl_mpeg、C を clang で組む)。formats/media/mpeg1.ts が ?pack で読む (0.1810 までは ?raw)
+  { name: 'md', pack: 'md/md.wasm.br.b64.txt' },   // 【追加 0.10001】Markdown の整形 (comrak 1.4.0 を rust/patches/comrak で手直し)。formats/text/md-render.ts が ?pack で読む
   { name: 'xdw', pack: 'xdw/xdw.wasm.br.b64.txt' },   // 【追加 0.2662】DocuWorks の文書 (ezpzfile-xdw の ezpzxdw-core、MIT)。formats/xdw/xdw-read.ts が ?pack で読む (0.1810 までは ?raw)
   { name: 'mpeg2', pack: 'mpeg2/mpeg2.wasm.br.b64.txt' },   // 【追加 0.3461】MPEG-2 の動画 (libmpeg2・pl_mpeg の音、C を clang で組む)。formats/media/mpeg2.ts が ?pack で読む
   // 【追加 0.4842】RAR 書庫 (libarchive 3.8.11 の RAR・RAR5 の読み取り、BSD-2-Clause)。Rust を使わず、C を wasi-sdk の clang で組む (下の buildC)。

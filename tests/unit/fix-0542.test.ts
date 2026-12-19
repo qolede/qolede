@@ -1,11 +1,13 @@
 // @vitest-environment happy-dom
 // 【追加 0.542】危なそうな出口 3 つの直しの単体試験。#view-doc の種類の固定、Markdown の消毒、レイヤの色。
 // 試験用の DOM では DOMPurify が正しく動かないので、ここでは内蔵の予備で見る。本物の DOMPurify は tests/regress/sanitize-browser.mjs が Edge で見る。
-import { describe, expect, test } from 'vitest';
-import '../../src/common/vendor';   // window.QdMarkdownIt・DOMPurify を置く
+import { beforeAll, describe, expect, test } from 'vitest';
+import '../../src/common/vendor';   // DOMPurify を置く
 import '../../src/common/sanitize';
 import { safeCssColor } from '../../src/app/base/prelude';
 import { MdRender } from '../../src/app/formats/text/md-render';
+
+beforeAll(async () => { await MdRender.ready(); });   // 【追加 0.10001】整形の部品 (rust/md) を読む
 import { PdfDisplay } from '../../src/app/formats/pdf/pdf-view';
 
 delete (window as any).EDelivViewer.DOMPurify;

@@ -1,0 +1,14 @@
+[package]
+name = "md"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+# 【追加 0.10001】Markdown を HTML にする。comrak (BSD-2-Clause、CommonMark・GFM の読み取り) で木にし、
+# HTML は src/lib.rs が 0.9992 までの markdown-it と同じ印で書く。版は Cargo.lock で固定する。
+# comrak は rust/patches/comrak に写して直したもの (rust/Cargo.toml の [patch.crates-io])。
+[dependencies]
+comrak = { version = "=1.4.0", default-features = false }

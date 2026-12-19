@@ -9,7 +9,7 @@
      ・【追加 0.9952】SHA-256・MD5・SHA-1・Blowfish CFB・Argon2id に RustCrypto の crate (sha2・md-5・sha1・blowfish・cfb-mode・argon2、https://github.com/RustCrypto)、
        CRC-32 に crc32fast (https://github.com/srijs/rust-crc32fast) を使う。0.9951 までは自前の計算だった (RC4 と Excel の XOR は今も自前)。
      ・組み込んだ crate: argon2 0.6.0 (MIT OR Apache-2.0)・arraydeque 0.5.1 (MIT/Apache-2.0)・base64ct 1.8.3 (Apache-2.0 OR MIT)・blake2 0.11.0 (MIT OR Apache-2.0)・block-buffer 0.12.3 (MIT OR Apache-2.0)・blowfish 0.10.0 (MIT OR Apache-2.0)・byteorder 1.5.1 (Unlicense OR MIT)・cfb-mode 0.9.1 (MIT OR Apache-2.0)・cfg-if 1.0.5 (MIT OR Apache-2.0)・cipher 0.5.2 (MIT OR Apache-2.0)・cmov 0.5.4 (Apache-2.0 OR MIT)・crc32fast 1.5.6 (MIT OR Apache-2.0)・crypto-common 0.2.2 (MIT OR Apache-2.0)・ctutils 0.4.9 (Apache-2.0 OR MIT)・deflate64 0.1.12 (MIT)・digest 0.11.3 (MIT OR Apache-2.0)・hybrid-array 0.4.16 (MIT OR Apache-2.0)・inout 0.2.6 (MIT OR Apache-2.0)・md-5 0.11.0 (MIT OR Apache-2.0)・password-hash 0.6.1 (MIT OR Apache-2.0)・phc 0.6.1 (Apache-2.0 OR MIT)・saphyr-parser 0.4.1 (MIT OR Apache-2.0)・sha1 0.11.0 (MIT OR Apache-2.0)・sha2 0.11.3 (MIT OR Apache-2.0)・thiserror 2.0.21 (MIT OR Apache-2.0)・typenum 1.20.1 (MIT OR Apache-2.0)・zlib-rs 0.6.10 (Zlib)
-       (kernels.wasm、3,385,867 バイト、SHA-256 ef416fde3ecad7aa1116fb4c9993ee6e07b008216512a665a15e392813e5d10c。使う crate の版は rust/Cargo.lock)。
+       (kernels.wasm、3,873,011 バイト、SHA-256 a599773cde12046c19ddf896ed714f8008dd29c2de6bd283c9d961e79b45f86b。使う crate の版は rust/Cargo.lock)。
        組み立てのときだけ動く proc-macro (thiserror-impl・syn など) は wasm に入らないので除いた。二つ以上から選べる許諾は、GPL-3.0 と両立する MIT を選んだ。
 
      使用許諾の全文 (同じ文のものはまとめた):
