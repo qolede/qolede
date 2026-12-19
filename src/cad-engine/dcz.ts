@@ -49,14 +49,6 @@ const DCZ_STEP_ROWS = 1 << 19;   // 【追加 0.6941】本体を戻すとき 1 �
 const SIG = 'DynaCAD';
 /** 【追加 0.1343】版ごとの、本体を戻した後の大きさが書いてある位置 (初期行から何バイト前か) */
 const DCZ_SIZE_BACK: Record<string, number> = { '7': 152, '9': 152, '12': 152, '16': 154, '21': 162 };
-/** 部品の表の終わりの行 (縮尺の文字「1:100」など) */
-// 【変更 0.1737】前に縮尺の種類の字が付くもの (「測1:50000」など) も。0.1736 までは数字で始まるものだけを見たので、01　位置図の部品
-//   (1:50000 の道路の線 137 本) を部品と分からず、配置されていないのに用紙の上に描いていた
-const SCALE_LABEL = /^[^\d:]{0,4}\d+(\.\d+)?:\d+(\.\d+)?$/;
-// 【追加 0.6732】縮尺の後ろに空白と角度らしい数の付いた表の行 (「測1:3000 -60.388611」)。部品ではない (中身は図面の本体。部品にすると
-//   作者の見本の地図などが消えた) が、部品の番号はこれも数える。0.6731 までは数えなかったので、後ろの部品の番号がずれ、作者の見本の 1 つで
-//   記号 2,477 個を「部品の表に無い」として描かなかった
-const SCALE_ANGLE_LABEL = /^[^\d:]{0,4}\d+(\.\d+)?:\d+(\.\d+)? -?\d+(\.\d+)?$/;
 /** ペンの色の既定 (見本の先頭の表と同じ。表が見つからないときに使う) */
 const DEFAULT_PENS: number[][] = [[0, 0, 0], [255, 0, 0], [0, 255, 0], [0, 0, 255], [255, 255, 0], [255, 0, 255], [0, 255, 255], [255, 255, 255],
   [192, 0, 128], [192, 128, 64], [255, 128, 0], [128, 192, 128], [0, 128, 255], [128, 64, 255], [192, 192, 192], [128, 128, 128]];
@@ -89,7 +81,8 @@ export interface DczMeta {
   paper?: { width: number; height: number; score: DczPaperScore | null; used: 'paper' | 'corner' | null };
 }
 
-interface Def { base: Point2D; min: Point2D; max: Point2D; ents: { t: number; rows: number; n: number; viaInsert?: boolean }[]; flagged: boolean; row: number; prefixed?: boolean }
+/** 部品 (基点と中身の記録)。【変更 0.11321】範囲・表の行・印は dcz_layout の中だけで使う */
+interface Def { base: Point2D; ents: { t: number; rows: number; n: number; viaInsert?: boolean }[] }
 
 export const DczReader = {
   isDcz(u8: Uint8Array): boolean {
@@ -291,10 +284,12 @@ export const DczReader = {
     const fix = repairResult(k, k.dcz_repair(DCZ_SANE_COORD));
     if (fix.fixes) ParseWarn.skip('図形の本体', new Error('壊れた所を ' + fix.fixes + ' か所見つけ、その後ろを読み直した (' + fix.rows.map(r => r + ' 行目').join('・') + '。読めなかった ' + fix.dropped + ' 行は描かない)'));
     // 【変更 0.6941】レイヤの区分の表・まとまりの表・部品の表の候補・記録の並びは rust/kernels の dcz_tables。ここから後は部品を呼ばない (本体を写さずに読むため)
-    const tab = K.tables();
+    // 【変更 0.11321】レイヤ・部品の表・版 7 の部分図・部品の中身・辿れるまとまり・画像の名前は rust/kernels の dcz_layout (dcz_layout.rs) が決める
+    //   (0.11311 までの readLayers・readPartTable・dczMarkSubViews・assignParts・reachGroups・readImageNames をそのまま写した)
+    const tab = K.tables(head.version === '7', DczReader.isPartFile(u8));
     const rows = dczRows(tab.data);
     const { nRows } = rows;
-    const { layerNames, layerPens, layerLts, layerShown } = readLayers(rows);
+    const { layerNames, layerPens, layerLts, layerShown, defs, byNo, subViews, groupsDrawn, reached, owner, members, imgNames } = tab.layout;
     /** 線種の番号 → 名前 (実線・レイヤのとおり・表に無い番号は '') */
     const ltName = (n: number) => (lt.names[n] ? 'DCZ_' + n : '');
     const color = (pen: number) => {
@@ -315,7 +310,6 @@ export const DczReader = {
     };
     layerNames.forEach((_, i) => layerOf(i + 1));
     const { secLayer, secRows } = tab;
-    const { defs, defsEnd, byNo, rowsAll } = readPartTable(rows, tab.partRows);
     // 【追加 0.6732】部品の番号 (1 から) → defs の位置
     const defAt = (no: number) => byNo ? (byNo[no - 1] ?? -1) : no - 1;
 
@@ -325,11 +319,8 @@ export const DczReader = {
     if (grp) meta.groups = grp.starts.length;
     meta.extraRows = tab.extraRows;
     const groupOf = groupIndex(grp);
-    meta.subViews = dczMarkSubViews(rows, recs, defs, head.version);   // 【追加 0.4501】
-    // 【変更 0.6733】部品の中身を先に決める (部品の中のまとまりへの参照は、その場ではなく部品を置いた所に描く)
-    assignParts(rows, recs, defs, defsEnd, meta.partFile, defAt, rowsAll);
-    const { reached, owner, members } = reachGroups(rows, grp, groupOf, recs, meta);
-    const imgNames = readImageNames(rows, recs);
+    meta.subViews = subViews;   // 【追加 0.4501】
+    if (grp) meta.groupsDrawn = groupsDrawn;
     const imgData = recs.some(rec => rec.t === 0x97 && !rec.hidden) ? imagesAt(u8, imgFound) : [];
     const oleData = recs.some(rec => rec.t === 0x96 && !rec.hidden) ? oleImagesAt(u8, oleFound) : new Map<number, Uint8Array>();
     const rasters: SxfRaster[] = [];
@@ -420,6 +411,45 @@ function u32View(k: KernelsExports, _call: number): Uint32Array {
   const b = takeResult(k);
   return new Uint32Array(b.buffer, b.byteOffset, b.byteLength >> 2);
 }
+/** 【追加 0.11321】dcz_layout の結果: レイヤ・部品・まとまりの辿り・画像の名前 */
+interface DczLayout {
+  layerNames: string[]; layerPens: number[]; layerLts: number[]; layerShown: boolean[];
+  defs: Def[]; byNo: number[] | null; subViews: number; groupsDrawn: number;
+  reached: Set<number>; owner: Map<number, number>; members: Map<number, DczRec[]>; imgNames: Map<number, string>;
+}
+/** dcz_tables の後に dcz_layout を呼び、記録に印 (部品の中身・部分図・部品の中のまとまりへの参照) を付けて結果を物にする */
+function layoutResult(k: KernelsExports, recs: DczRec[], v7: boolean, partFile: boolean): DczLayout {
+  if (k.dcz_layout(v7 ? 1 : 0, partFile ? 1 : 0, DCZ_LAYERS) === 1) { takeResult(k); throw new RangeError('Offset is outside the bounds of the DataView'); }
+  const j = JSON.parse(new TextDecoder().decode(takeResult(k))) as {
+    layers: [string, number, number, number][]; defs: [number, number, [number, number, number, number][]][]; byNo: number[] | null; flags: number[];
+    sub: number; drawn: number; reached: number[]; owner: [number, number][]; members: [number, number[]][]; img: [number, string][];
+  };
+  j.flags.forEach((f, i) => {
+    const rec = recs[i];
+    rec.part = (f & 1) !== 0;
+    if (f & 2) rec.sub = true;
+    if (f & 4) rec.viaInsert = true;
+  });
+  const imgNames = new Map<number, string>();
+  for (const [no, name] of j.img) imgNames.set(no, name);
+  return {
+    layerNames: j.layers.map(l => l[0]), layerPens: j.layers.map(l => l[1]), layerLts: j.layers.map(l => l[2]), layerShown: j.layers.map(l => l[3] === 1),
+    defs: j.defs.map(([x, y, es]) => ({ base: new Point2D(x, y), ents: es.map(([t, rows, n, via]) => (via ? { t, rows, n, viaInsert: true } : { t, rows, n })) })),
+    byNo: j.byNo, subViews: j.sub, groupsDrawn: j.drawn,
+    reached: new Set(j.reached), owner: new Map(j.owner), members: new Map(j.members.map(([g, is]) => [g, is.map(i => recs[i])])), imgNames,
+  };
+}
+/** 【追加 0.11321】試験の入口: 戻した本体 data から表と振り分け (dcz_tables・dcz_layout) を読む */
+export function dczLayout(data: Uint8Array, version: string, partFile = false): { recs: DczRec[]; layout: DczLayout } {
+  const k = openKernels();
+  const p = k.dcz_body_set(data.length) >>> 0;
+  new Uint8Array(k.memory.buffer, p, data.length).set(data);
+  const r = u32View(k, k.dcz_tables(DCZ_LAYERS, DCZ_RECORD_ROWS));
+  const o = 8 + r[4] + r[5], nr = r[6];
+  const recs: DczRec[] = [];
+  for (let i = 0; i < nr; i++) { const tf = r[o + 3 * i]; recs.push({ t: tf & 0xff, r: r[o + 3 * i + 1], n: r[o + 3 * i + 2], part: (tf & 0x100) !== 0, hidden: (tf & 0x200) !== 0 }); }
+  return { recs, layout: layoutResult(k, recs, version === '7', partFile) };
+}
 function repairResult(k: KernelsExports, call: number) {
   const r = u32Result(k, call);
   return { fixes: r[0], dropped: r[1], rows: r.slice(2) };
@@ -506,20 +536,21 @@ class DczBody {
     return { truncated: end + 4 <= n && bytes / ROW >= maxRows, end, bytes };
   }
   /** 表を読み (dcz_tables)、本体とレイヤの区分を写さずに見る。この後は部品を呼ばない (メモリーが広がると見る所が外れる) */
-  tables(): { data: Uint8Array; secLayer: Int32Array; secRows: number; grp: DczGroups | null; partRows: number[]; recs: DczRec[]; extraRows: number } {
+  tables(v7: boolean, partFile: boolean): { data: Uint8Array; secLayer: Int32Array; secRows: number; grp: DczGroups | null; recs: DczRec[]; extraRows: number; layout: DczLayout } {
     const { k } = this;
     const r = u32View(k, k.dcz_tables(DCZ_LAYERS, DCZ_RECORD_ROWS));
     const [secRows, gq, gb, gt, ns, np, nr, extraRows] = r;
     let o = 8;
     const starts = Array.from(r.subarray(o, o += ns));
-    const partRows = Array.from(r.subarray(o, o += np));
+    o += np;   // 部品の表の候補 (dcz_layout が使う)
     const recs: DczRec[] = new Array(nr);
     for (let i = 0; i < nr; i++, o += 3) { const tf = r[o]; recs[i] = { t: tf & 0xff, r: r[o + 1], n: r[o + 2], part: (tf & 0x100) !== 0, hidden: (tf & 0x200) !== 0 }; }
     const grp = gq === 0xffffffff ? null : { q: gq, base: gb, tot: gt, starts };
+    const layout = layoutResult(k, recs, v7, partFile);
     const len = k.dcz_body_len() >>> 0;
     const data = new Uint8Array(k.memory.buffer, k.dcz_body_ptr() >>> 0, len);
     const secLayer = new Int32Array(k.memory.buffer, k.dcz_sec_ptr() >>> 0, len / ROW);
-    return { data, secLayer, secRows, grp, partRows, recs, extraRows };
+    return { data, secLayer, secRows, grp, recs, extraRows, layout };
   }
 }
 
@@ -571,72 +602,6 @@ function dczRows(data: Uint8Array): DczRows {
   return { data, nRows, U32, B, X, Y, ok, pt, str, isHead };
 }
 
-/** レイヤ (3 行で 1 つ) */
-function readLayers({ nRows, U32, B, str }: DczRows) {
-  // ---- レイヤ (最初の組。名前がまた出てきたら終わり) ----
-  const layerNames: string[] = [], layerPens: number[] = [], layerLts: number[] = [], layerShown: boolean[] = [];
-  for (let r = 0; r + 1 < nRows && r < 3 * DCZ_LAYERS; r += 3) {
-    if (U32(r, 0) !== 0 || U32(r, 4) !== 3) break;
-    const name = str(r + 1).trim();
-    if (layerNames.length && name && name === layerNames[0]) break;
-    layerNames.push(name || 'ﾚｲﾔ' + (layerNames.length + 1));
-    layerPens.push(B(r, 8));
-    layerLts.push(B(r, 10));
-    // 【追加 0.1362】15 バイト目の最上位ビット = 表示する (0x60 = 表示しない。DEFPOINTS・補助線など。縮小画像にも出ない)
-    layerShown.push((B(r, 15) & 0x80) !== 0);
-  }
-  return { layerNames, layerPens, layerLts, layerShown };
-}
-
-/** 【追加 0.1771】「u32 0、行数 n、合計 tot」の頭の行 (q 行目) に続く n − 1 行が「種類、始まり、行数」の並び (始まりは 0 から前の行の
- *  始まり + 行数、行数の合計 = tot、種類は kinds のビットだけ) なら、始まりの並びを返す。レイヤの区分の表・まとまりの表・部品の中身の前の表が
- *  この形 (0.1770 までは 3 か所にそれぞれ書いていた) */
-function runTable({ U32 }: Pick<DczRows, 'U32'>, q: number, n: number, tot: number, kinds = 0): number[] | null {
-  const starts: number[] = [];
-  let sum = 0;
-  for (let k = 1; k < n; k++) {
-    if (U32(q + k, 4) !== sum || (U32(q + k, 0) & ~kinds) !== 0) return null;
-    starts.push(sum); sum += U32(q + k, 8);
-  }
-  return sum === tot ? starts : null;
-}
-
-/** 【追加 0.1771】区分の表 (q 行目が頭、n − 1 行) の 4 つ目の数がレイヤの番号の並びか: 各行の種類が 0 で、番号が 1〜DCZ_LAYERS の互いに違う数。
- *  増える順とは限らない (版 7・12 の 001・D0PL002Z・Kim_10m3・SAMPLE_4・A-2 など)。0.1677〜0.1739 の findGroupTable は「増える順」で見分けていたので、
- *  増える順でないレイヤの区分の表をまとまりの表と見て、図面のほとんど全部を「どこからも指されないまとまり」として描かず、白紙や
- *  「図形が見つかりません」になっていた。まとまりの表は 4 つ目が 0 や同じ数の繰り返し (0x200 の種類の行もある) */
-function layerColumn({ U32 }: Pick<DczRows, 'U32'>, q: number, n: number): boolean {
-  const seen = new Set<number>();
-  for (let k = 1; k < n; k++) {
-    const ly = U32(q + k, 12);
-    if (U32(q + k, 0) !== 0 || ly < 1 || ly > DCZ_LAYERS || seen.has(ly)) return false;
-    seen.add(ly);
-  }
-  return true;
-}
-
-// 【変更 0.6941】数の条件 (u32 0・0、8 バイト目が 0 でない、前の 5 行が u32 0) で行を選ぶのは rust/kernels の dcz_tables (partRows)。縮尺の文字を見るのはここ
-function readPartTable({ nRows, pt, str }: DczRows, partRows: number[]) {
-  // ---- 部品の表 (縮尺の文字で終わる 7 行: 範囲の最小・最大、基点、…、倍率 2 行、縮尺) ----
-  const defs: Def[] = [];
-  // 【追加 0.6732】部品の番号 − 1 → defs の位置 (角度の付いた行は -1)。角度の付いた行が無ければ null (番号 − 1 がそのまま位置)
-  const byNo: number[] = [], rowsAll: number[] = [];
-  let angled = false;
-  let defsEnd = nRows;   // 部品の表の最後の行
-  for (const r of partRows) {
-    const lab = str(r);
-    const angle = !SCALE_LABEL.test(lab) && SCALE_ANGLE_LABEL.test(lab);
-    if (!SCALE_LABEL.test(lab) && !angle) continue;
-    rowsAll.push(r);
-    if (angle) { byNo.push(-1); angled = true; continue; }
-    byNo.push(defs.length);
-    const mn = pt(r - 6), mx = pt(r - 5), base = pt(r - 4);
-    defs.push({ base: base || new Point2D(0, 0), min: mn || new Point2D(Infinity, Infinity), max: mx || new Point2D(-Infinity, -Infinity), ents: [], flagged: false, row: r, prefixed: !/^\d/.test(lab) });
-    defsEnd = r;
-  }
-  return { defs, defsEnd, byNo: angled ? byNo : null, rowsAll: angled ? rowsAll : null };
-}
-
 /** r 行目が入っているまとまりの番号 (1 から。まとまりの中身でなければ 0) を返す関数 */
 function groupIndex(grp: DczGroups | null) {
   return (r: number) => {
@@ -646,212 +611,6 @@ function groupIndex(grp: DczGroups | null) {
     while (lo < hi) { const m = (lo + hi + 1) >> 1; if (st[m] <= off) lo = m; else hi = m - 1; }
     return lo + 1;
   };
-}
-
-// まとまり (グループ) のうち、どのまとまりにも属さない記録の参照 (0x20・0x21・0x90・0x94) から辿れるものを集める。辿れないまとまりは描かない。owner はまとまりを最初に指した記録の行
-function reachGroups({ U32 }: DczRows, grp: DczGroups | null, groupOf: (r: number) => number, recs: DczRec[], meta: DczMeta) {
-  // 【追加 0.1677】参照から辿れるまとまり
-  const reached = new Set<number>();
-  /** まとまりを最初に指した記録の行 (色・線種・レイヤを受け継ぐ元) */
-  const owner = new Map<number, number>();
-  const members = new Map<number, typeof recs>();
-  if (grp) {
-    for (const rec of recs) { const g = groupOf(rec.r); if (g) { const m = members.get(g); if (m) m.push(rec); else members.set(g, [rec]); } }
-    const refsOf = (rec: { t: number; r: number; n: number; hidden: boolean }) => {
-      if (rec.hidden || rec.n < 3) return [];
-      if (rec.t === 0x20 || rec.t === 0x21 || rec.t === 0x90) return [U32(rec.r + 2, 4)];
-      // 【変更 0.1678】ハッチングは A (境界と模様の線分) だけ辿り、A の中の 0x21 (境界の元の図形) と B は辿らない。
-      //   DynaCAD は境界の元の図形を描かない (p3-2 の用紙の外の小さな四角は、模様の線が無いハッチングの境界だった)
-      if (rec.t === 0x94) return [U32(rec.r + 2, 4)];
-      return [];
-    };
-    const stack: [number, number][] = [];
-    const hatchGroups = new Set<number>();
-    const refer = (rec: { t: number; r: number; n: number; hidden: boolean }) => {
-      for (const g of refsOf(rec)) { stack.push([g, rec.r]); if (rec.t === 0x94) hatchGroups.add(g); }
-    };
-    // 【変更 0.6733】印の無い、配置される部品の中のまとまりへの参照 (viaInsert) は、その場には描かない (部品を置いた所に drawInsert が描く)。
-    //   色を受け継ぐ元 (owner) だけ覚える。0.6732 までは部品の元の位置に描き、作者の見本の 1 つで、置かれた車の代わりに用紙の別の所へ
-    //   車を 1 台描いていた。印の付いた部品の中身からの参照は今までどおりその場に描く (縮小画像にも出ている。作者の見本の 2 つ)
-    const walk = (seed: boolean, into: Set<number>) => {
-      stack.reverse();
-      while (stack.length) {
-        const [g, from] = stack.pop()!;
-        if (g < 1 || g > grp.starts.length || into.has(g) || (!seed && reached.has(g))) continue;
-        into.add(g);
-        if (!owner.has(g)) owner.set(g, from);
-        if (!hatchGroups.has(g)) for (const rec of members.get(g) || []) refer(rec);
-      }
-    };
-    for (const rec of recs) if (!groupOf(rec.r) && !rec.sub && !rec.viaInsert) refer(rec);   // 【変更 0.4501】部分図の中身からは辿らない (写しのまとまりは本体から辿れる)
-    walk(true, reached);
-    for (const rec of recs) if (!groupOf(rec.r) && !rec.sub && rec.viaInsert) refer(rec);
-    walk(false, new Set<number>());
-    meta.groupsDrawn = reached.size;
-  }
-  return { reached, owner, members };
-}
-
-/** 【追加 0.4501】版 7 の部分図の中身に印 (sub) を付け、描かないようにする。返すのは印を付けた部分図の数。
- *  版 7 は部品の表 (縮尺の文字で終わる 7 行) に、部品のほかに名前付きの部分図 (「基本図」「D0PL001Z_部分図」など) も並び、名前の行
- *  (u32 1) の後にレイヤの区分の表 (区分 2 つ以上、4 つ目がレイヤの番号) と中身が続く。中身は図面の本体 (レイヤの表の直後の区分の表) と
- *  まとまりに描かれた絵の元で、座標の原点・色が違うことがある (平面図（Ｈ１９）は用紙の左下が原点・ペン 6 の赤紫、本体は用紙の中心が原点・
- *  ペン 1 の黒)。DynaCAD ビューアと図面に入っている縮小画像は本体だけを描く。0.4500 までは部分図の中身も本体として描いたので、
- *  平面図・一般図（Ｈ１９）は用紙の左下と外に同じ図が、全パターン一覧図は中央に縮尺の違う写しが出ていた (作者の知らせ)。
- *  部品の中身 (2 バイト目 0x20) は除く (002 の COIL1 は区分 2 つの部品で、配置して描く)。中身は部品の中身にも入れる。
- *  図面に見える配置 (0x10) が 1 つでもあれば印を付けない: 工法図 (-完成) は部品の表に無い番号 2 の配置で部分図「展開図」を置き、
- *  縮小画像にも出ている (置く位置の決まりは未解明なので、0.4500 までどおり中身をその場に描く)。版 9 以降の部分図 (p3-12 の「SGW1-SGW3_部分図」、Viewport-1 など) は
- *  中身が図面そのもの (本体はほぼ空) なので今までどおり描く */
-export function dczMarkSubViews({ U32, B }: DczRows, recs: DczRec[], defs: Def[], version: string): number {
-  if (version !== '7') return 0;
-  if (recs.some(rec => rec.t === 0x10 && !rec.part && !rec.hidden)) return 0;
-  let marked = 0;
-  for (const d of defs) {
-    const nameRow = d.row + 1, q = d.row + 2;
-    if (U32(nameRow, 0) !== 0 || U32(nameRow, 4) !== 1 || B(nameRow, 8) === 0) continue;
-    const m = U32(q, 4), tot = U32(q, 8);
-    if (U32(q, 0) !== 0 || m < 3 || tot < 1 || (B(q, 3) & 0x80) || !runTable({ U32 }, q, m, tot) || !layerColumn({ U32 }, q, m)) continue;
-    const from = q + m, to = from + tot;
-    let lo = 0, hi = recs.length;
-    while (lo < hi) { const mid = (lo + hi) >> 1; if (recs[mid].r < from) lo = mid + 1; else hi = mid; }
-    let any = false;
-    for (let i = lo; i < recs.length && recs[i].r < to; i++) {
-      const rec = recs[i];
-      if (rec.part) continue;
-      rec.sub = true; any = true;
-      if (!rec.hidden) d.ents.push({ t: rec.t, rows: rec.r, n: rec.n });
-    }
-    if (any) marked++;
-  }
-  return marked;
-}
-
-// 部品 (ブロック) の中身の記録を、部品の表 (defs) のそれぞれに振り分ける
-function assignParts({ nRows, U32, B, pt }: DczRows, recs: DczRec[], defs: Def[], defsEnd: number, partFile: boolean, defAt: (no: number) => number = no => no - 1, rowsAll: number[] | null = null) {
-  // 部品の中身。版 7 は中身に印 (2 バイト目 0x20) があり、範囲に入る部品の表に振り分ける。
-  // 版 9 は印が無く、部品の表の後ろに「名前の行、u32 2 と 0 の 2 行 (8 バイト目 = 中身の行数)、中身」が表の順に並ぶ
-  const inside = (rec: { r: number; n: number }, d: Def) => {
-    if (rec.n < 2) return false;
-    const a = pt(rec.r), b = pt(rec.r + 1), e = 1e-6;
-    return !!a && !!b && a.x >= d.min.x - e && a.y >= d.min.y - e && b.x <= d.max.x + e && b.y <= d.max.y + e;
-  };
-  // 【追加 0.1677】部品のファイル (.pzd) は部品の中身 (2 バイト目 0x20) しか無いので、その場に描く。DynaCAD ビューアは .pzd を開けない
-  if (partFile) for (const rec of recs) rec.part = false;
-  else if (defs.length) {
-    // 【変更 0.1371】部品の表の 1 行目 (範囲の最小の行) の 4 バイト目 = 中身の始まり、8 バイト目 = 中身の行数 (中身の並びの頭から数える。
-    //   部品の順に隙間なく並ぶ)。2 行目の 4 バイト目は配置の数。版 7 は中身が表の後ろにこの順で並ぶので、行の位置で部品に振り分ける。
-    //   0.1370 までは範囲に入る最初の部品にしていたので、範囲が同じ部品 (見本 001 の 3・8・14) や、範囲から 0.01 mm はみ出す中身が
-    //   振り分けられず、配置 429 個のうち 154 個を描いていなかった (003 は 8 個のうち 5 個)。表が揃わないときは今までどおり範囲で振り分ける
-    let pos = 0;
-    // 【変更 0.6732】角度の付いた表の行 (SCALE_ANGLE_LABEL) があれば、その行の中身の範囲も順に数えてから部品の分を取る
-    const spanAt = (row: number) => { const s = U32(row - 6, 4), n = U32(row - 6, 8), ok = s === pos && n > 0; pos += n; return ok ? [s, n] : null; };
-    const spanByRow = rowsAll ? new Map(rowsAll.map(row => [row, spanAt(row)])) : null;
-    const span = defs.map(d => spanByRow ? spanByRow.get(d.row) ?? null : spanAt(d.row));
-    // 【変更 0.6212】印の付いた最初の記録を頭にすると、図面に配置される部品の中身が空になるときは、表のすぐ後の「名前の行 (u32 0・1)」を
-    //   頭にする (名前の行が表のとおりの位置に全部あり、そのほうが空の部品が少ないか、印の付いた最初の記録からでは表の行数が収まらないとき)。印の無い図面の本体が部品の表の 1 つ目に
-    //   入っているもの (作者の見本の 1 つ) は、0.6211 までは本体の行数だけずれて、部品の中身が全部 1 つ目に振り分けられていた。
-    //   空にならない図面 (DynaCAD ビューアと突き合わせ済みの見本など) は今までどおり
-    const top = defsEnd + 1, first = recs.find(rec => rec.part && rec.r > defsEnd)?.r ?? -1;
-    const placed = new Set<number>();
-    for (const rec of recs) if (rec.t === 0x10 && !rec.part && rec.n >= 7) placed.add(defAt(U32(rec.r + 2, 4)));
-    // 【変更 0.6732】角度の付いた表の行のある図面は、印の付いた記録が無くても表のすぐ後を頭にしてよい (作者の見本の 1 つは印が 1 つも無い)
-    const topOk = (first >= 0 || !!rowsAll) && top + pos <= nRows && span.every(sp => sp && U32(top + sp[0], 0) === 0 && U32(top + sp[0], 4) === 1);
-    const emptyFrom = (b: number) => {
-      let n = 0;
-      for (const k of placed) {
-        const sp = span[k];
-        if (!sp || !recs.some(rec => rec.part && !rec.hidden && rec.r >= b + sp[0] && rec.r < b + sp[0] + sp[1])) n++;
-      }
-      return n;
-    };
-    const base = topOk && (first + pos > nRows || emptyFrom(top) < emptyFrom(first)) ? top : first;
-    const bySpan = base >= 0 && span.every(s => s) && base + pos <= nRows;
-    // 【変更 0.3771】範囲 (始まりの順に隙間なく並ぶ) は二分探索で引く。0.3761 までは記録ごとに部品の表を頭から探し、
-    //   部品の多い図面 (p1-2 など) で記録の数 × 部品の数の手間だった
-    const spanOf = (r: number) => {
-      let lo = 0, hi = defs.length - 1, k = -1;
-      while (lo <= hi) { const mid = (lo + hi) >> 1; if (base + span[mid]![0] <= r) { k = mid; lo = mid + 1; } else hi = mid - 1; }
-      return k >= 0 && r < base + span[k]![0] + span[k]![1] ? defs[k] : undefined;
-    };
-    for (const rec of recs) {
-      if (!rec.part) continue;
-      const d = bySpan ? spanOf(rec.r) : defs.find(dd => inside(rec, dd));
-      if (d) { d.flagged = true; if (!rec.hidden) d.ents.push({ t: rec.t, rows: rec.r, n: rec.n }); }
-    }
-    // 【追加 0.6212】図面に配置される部品は、その部品の範囲の印 (2 バイト目 0x20) の無い記録も中身にする。中身に印の無い記録が
-    //   混じることがあり (作者の見本の平面の図面の机・椅子・扉など。名前が 3 行の部品は全部に印が無い)、0.6211 までは印の無い記録を
-    //   図面の本体として部品の形で 1 つずつ描き、全部に印の無い部品は配置を描かずに「部品 N の中身が見つからない」と出していた。
-    //   配置の無い部品の範囲は図面の本体のことがある (作者の見本の 1 つ) ので触らない。印の無い記録は 0.6211 までは用紙の
-    //   部品の元の位置あたりに 1 つだけ描いていた (用紙の上の端に散らばる短い線など)。まとまりへの参照 (0x20〜0x22) は部品の中では描けないので除く
-    if (topOk && first < top + pos) {
-      defs.forEach((d, k) => {
-        if (!placed.has(k)) return;
-        const from = top + span[k]![0], to = from + span[k]![1];
-        let lo = 0, hi = recs.length;
-        while (lo < hi) { const mid = (lo + hi) >> 1; if (recs[mid].r < from) lo = mid + 1; else hi = mid; }
-        for (let i = lo; i < recs.length && recs[i].r < to; i++) {
-          const rec = recs[i];
-          if (rec.part || rec.t === 0x98 || rec.t === 0x21 || rec.t === 0x22) continue;   // 【変更 0.6733】0x20 (まとまりへの参照) は部品を置いた所に描く
-          rec.part = true; d.flagged = true;
-          if (rec.t === 0x20) rec.viaInsert = true;
-          if (!rec.hidden) d.ents.push({ t: rec.t, rows: rec.r, n: rec.n, viaInsert: rec.viaInsert });
-        }
-      });
-    }
-    if (!defs.some(d => d.flagged)) {
-      // 【追加 0.6212】部品の表のとおりなら、部品 k の中身の塊 (名前の行から) は表のすぐ後から順に、blk[k] 行目から span の行数だけ並ぶ
-      const sp = defs.map(d => { const n = U32(d.row - 6, 8); return n > 0 ? [0, n] as [number, number] : null; });
-      const blk: number[] = [];
-      { let at = defsEnd + 1; for (const x of sp) { blk.push(at); at += x ? x[1] : 0; } }
-      let k = 0;
-      for (let q = defsEnd + 1; q + 1 < nRows && k < defs.length; q++) {
-        // 【変更 0.1737】中身の前の表は「u32 0、表の行数 m、中身の行数の合計」の行と、m − 1 行の「0、始まり、行数、レイヤ」(レイヤごとの区分)。
-        //   0.1736 までは区分が 1 つ (m = 2) のものしか見分けなかったので、区分が 2 つ以上の部品 (01　位置図) の中身を図面に描いていた
-        const m = U32(q, 4), tot = U32(q, 8);
-        if (U32(q, 0) !== 0 || m < 2 || m > 64 || tot < 1 || q + m + tot > nRows) continue;
-        // 区分が 2 つ以上の表は図面全体のレイヤの区分の表と同じ形で、部品の表のすぐ後のもの (見本 40 個ほど) は DynaCAD が描く図面の本体。
-        //   なので、縮尺の前に字が付く部品 (0.1737 で見分けるようにしたもの) で、すぐ前に名前の行 (u32 1) があるものだけ部品の中身にする
-        // 【変更 0.1771】さらに、表の頭の 12 バイト目の u32 (中身のうち生きている図形の数) が 0 のものだけ。縮尺の前に字の付く表 (「測1:500」など) は
-        //   座標系・レイヤグループの表で、多くの図面ではその後の区分の表が図面の本体 (NO.1〜12・本流 No,1・11_位置図・参考図など。図面に
-        //   埋め込まれた縮小画像に写っている)。0.1737〜0.1739 はそれも部品の中身としたので、図面が白紙・枠だけになっていた。
-        //   01　位置図の描かれない中身はこの数が 0 (ほかに 0 なのは 参考図の「横断図」・本流NO.20 の「500」など、縮小画像に写っていない表)
-        // 【追加 0.6212】区分が 2 つ以上でも、部品の表の行数 (1 行目の 8 バイト目) が「名前の行から中身の終わりまで」とちょうど合うものは、
-        //   この部品の中身 (作者の見本の 2 つ: 名前の行 2 行・区分の表 3 行・中身 98 行 = 103 行。縮尺の前に字が無いので 0.6211 までは
-        //   読まず、配置 7 か所を描かずに「中身が見つからない」と出し、中身を部品の形で図面の右上に 1 つ描いていた)。配置されない部品の
-        //   塊は、次の部品へ進むだけで中身は図面の本体のままにする (同じ形の塊が図面の本体のことがある。作者の見本の数個)
-        const exact = sp[k] !== null && q > blk[k] && q < blk[k] + 8 && q + m + tot === blk[k] + sp[k]![1] && U32(q, 12) === 0;
-        if (!runTable({ U32 }, q, m, tot) || (m > 2 && !exact && !(defs[k].prefixed && U32(q - 1, 0) === 0 && U32(q - 1, 4) === 1 && B(q - 1, 8) !== 0 && U32(q, 12) === 0))) continue;
-        const from = q + m, to = from + tot, d = defs[k++];
-        if (m > 2 && exact && !placed.has(k - 1) && !(defs[k - 1].prefixed && U32(q - 1, 4) === 1)) { q = Math.max(q, to - 1); continue; }
-        // 【変更 0.3771】記録は行の順に並ぶので、from 以上の最初の記録を二分探索で探し、to までだけ見る (0.3761 までは表ごとに記録の全部を見た)
-        let lo = 0, hi = recs.length;
-        while (lo < hi) { const mid = (lo + hi) >> 1; if (recs[mid].r < from) lo = mid + 1; else hi = mid; }
-        for (let i = lo; i < recs.length && recs[i].r < to; i++) {
-          const rec = recs[i];
-          if (rec.t !== 0x98) { if (!rec.hidden) d.ents.push({ t: rec.t, rows: rec.r, n: rec.n }); rec.part = true; }
-        }
-        q = Math.max(q, to - 1);
-      }
-    }
-  }
-}
-
-function readImageNames({ U32, B, str }: DczRows, recs: DczRec[]) {
-  // 【追加 0.1361】画像。0x9b = 画像の名前 (SXF と同じ形の「$$ATRU$$番号$$JPEG$$画像$$ファイル名」)、
-  //   0x97 = 画像の枠 (2 行目の 4 バイト目の u32 = 4、8 バイト目の u32 = 番号、2〜5 行目 = 左下・右下・右上・左上)。
-  //   画像の中身は本体の後ろ (表示の設定の後) に番号の順に入っている (見本 03・04)
-  const imgNames = new Map<number, string>();
-  for (const rec of recs) {
-    if (rec.t !== 0x9b || rec.n < 4) continue;
-    for (let q = rec.r + 2; q < rec.r + rec.n; q++) {
-      // 【変更 0.1691】名前は「$$」で始まる行だけ読む。0.1690 までは全部の行で、その行から記録の終わりまで (最大 20 万行) を
-      //   文字にしてから調べていたので、行の数が壊れた大きな記録で行の数の 2 乗の手間になり、読み込みが止まった (26 回目のレビュー R1)
-      if (B(q, 8) !== 0x24 || B(q, 9) !== 0x24) continue;
-      const m =/^\$\$ATRU\$\$(\d+)\$\$[^$]*\$\$[^$]*\$\$(.+)$/.exec(str(q, 8, Math.min(U32(q, 4) || 1, rec.r + rec.n - q)).trim());
-      if (m) { imgNames.set(+m[1], m[2]); break; }
-    }
-  }
-  return imgNames;
 }
 
 /** 【追加 0.1692】矢じりの折れ線の 3 点 (羽・先・羽)。先 tip から向き (ux, uy) へ長さ len、羽は ±half (ラジアン) 開く。

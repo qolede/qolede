@@ -54,6 +54,7 @@ function run(f: () => object): string {
 const res = (f: () => unknown) => { try { return 'ok ' + JSON.stringify(f()); } catch (e) { return 'err ' + (e as Error).constructor.name + ': ' + (e as Error).message; } };
 const sameParse = (u8: Uint8Array, tag: string) => {
   const a = run(() => DczReader.parse(u8.slice().buffer, 'x.dcz')), b = run(() => Ref.DczReader.parse(u8.slice().buffer, 'x.dcz'));
+  if (a !== b && process.env.KERNELS_DUMP) fs.writeFileSync(process.env.KERNELS_DUMP, u8);
   expect(a, tag).toBe(b);
   return a;
 };
@@ -68,17 +69,19 @@ const SJ: Record<string, number[]> = { 'テ': [0x83, 0x65], 'ス': [0x83, 0x58],
 const sj = (s: string) => { const out: number[] = []; for (const ch of s) out.push(...(SJ[ch] || [ch.charCodeAt(0) & 0x7f])); return out; };
 const coord = () => [0, 1, -1, 12.5, 300, -841.5, 1e6, 2e7, 1e-9, NaN, Infinity, 1e300][rnd(12)] * (rnd(4) ? Math.random() : 1);
 const TYPES: [number, number[]][] = [[0x81, [2, 3]], [0x82, [0]], [0x83, [0]], [0x85, [6, 7]], [0x8a, [4]], [0x8b, [7, 9]], [0x8c, [5]], [0x8d, [8]], [0x88, [6]], [0x89, [9]], [0x8e, [0]],
-  [0x95, [5]], [0x96, [6]], [0x97, [6]], [0x10, [7]], [0x20, [3]], [0x21, [3]], [0x22, [3]], [0x90, [0]], [0x94, [7, 8]], [0x86, [5]], [0x98, [0]], [0x93, [0]], [0x91, [0]], [0xa5, [0]], [0x9b, [4]]];
+  [0x95, [5]], [0x96, [6]], [0x97, [6]], [0x10, [7]], [0x20, [3]], [0x21, [3]], [0x22, [3]], [0x90, [0]], [0x94, [7, 8]], [0x86, [5]], [0x98, [0]], [0x93, [0]], [0x91, [0]], [0xa5, [0]], [0x9b, [3, 4, 5]]];
 /** 記録 1 つ (見出しの行と中身の行) */
+let noInsert = false, noMark = false;   // noMark: 部品の中身に印 (0x20) を付けない   // 【追加 0.11321】図面に見える配置 (0x10) を作らない (版 7 の部分図に印を付ける図面)
 function record(groups: number, parts: number): Row[] {
-  const [t, ns] = pick(TYPES);
+  let [t, ns] = pick(TYPES);
+  if (t === 0x10 && noInsert) [t, ns] = [0x81, [2, 3]];
   let n = pick(ns);
   if (n === 0) n = 4 + rnd(12);
   if (rnd(30) === 0) n = 1 + rnd(5);
   const hd = row();
   hd.set([t, rnd(8) === 0 ? 0x80 : 0, pick([0, 0, 1, 0x20, 0x21]), pick([0xc0, 0xc0, 0xe0, 0x80, 0x88, 0xc4, 0x00])], 0);
   u32(hd, 4, n);
-  hd.set([rnd(20), 0, pick([1, 2, 255, 3]), rnd(4), rnd(4)], 8);
+  hd.set([rnd(20), pick([0, 0, 1]), pick([1, 2, 255, 3]), rnd(4), rnd(4)], 8);   // 【変更 0.11321】9 バイト目 = 1 (色などを指した記録から受け継ぐ) も
   f64(hd, 16, coord()); f64(hd, 24, coord());
   const rs: Row[] = [hd];
   for (let k = 1; k < n; k++) {
@@ -92,8 +95,15 @@ function record(groups: number, parts: number): Row[] {
   if (n >= 3 && (t === 0x20 || t === 0x21 || t === 0x90 || t === 0x94)) u32(rs[2], 4, 1 + rnd(groups + 1));
   if (n >= 3 && t === 0x10) u32(rs[2], 4, 1 + rnd(parts + 1));
   if (t === 0x8e && n >= 4) { u32(rs[n - 1], 4, 1); rs[n - 1].set(sj('テスト図' + rnd(100)).slice(0, 24), 8); }
-  if (t === 0x9b && n >= 4) { const r = rs[2]; u32(r, 4, 1); r.set(sj('$$ATRU$$1$$J$$P$$a.jpg').slice(0, 24), 8); }
-  if (t === 0x97 && n >= 2) { u32(rs[1], 4, 4); u32(rs[1], 8, 1 + rnd(2)); }
+  if (t === 0x9b && n >= 3) {   // 【変更 0.11321】名前の形を色々に (番号の 0・空の欄・合わない形・2 行にまたがる名前)
+    const q = 2 + rnd(n - 2), r = rs[q];
+    const nm = pick(['$$ATRU$$1$$J$$P$$a.jpg', '$$ATRU$$01$$$$$$b', '$$ATRU$$2$$J$$P$$', '$$ATRU$$$$J$$P$$c', '$ATRU$$1$$J$$P$$d', '$$ATRU$$3$$J$P$$e', '$$ATRU$$1$$J$$P$$ a ', '$$ATRU$$99999999999999999999$$J$$P$$f', '$$ATRU$$2$$J$$P$$\r', '$$ATRU$$1$$J$$P$$x$$y']);
+    const b = sj(nm);
+    u32(r, 4, pick([0, 1, 2, 3]));
+    r.set(b.slice(0, 24), 8);
+    if (b.length > 24 && q + 1 < n) rs[q + 1].set(b.slice(24, 48), 8);
+  }
+  if (t === 0x97 && n >= 3) { const r = rs[rnd(4) ? 2 : 1]; u32(r, 4, 4); u32(r, 8, 1 + rnd(2)); for (let k = 2; k < Math.min(n, 6); k++) if (rnd(3)) { f64(rs[k], 16, rnd(100)); f64(rs[k], 24, rnd(100)); } }   // 【変更 0.11321】枠の数は 3 行目 (2 行目にしていた)、四隅は読める数を多めに
   if (rs[0][2] === 1 && rnd(2)) { const e = row(); e[0] = t; rs[n - 1] = e; }   // 終わりの印
   return rs;
 }
@@ -119,6 +129,8 @@ function runTable(counts: number[], kind: () => number, fourth: (k: number) => n
 const recordsOf = (n: number, groups: number, parts: number) => { const rs: Row[] = []; for (let i = 0; i < n; i++) rs.push(...record(groups, parts)); return rs; };
 function body(): Row[] {
   const rows: Row[] = [];
+  noInsert = rnd(3) === 0;
+  noMark = rnd(4) === 0;
   const nl = rnd(10) === 0 ? 0 : 1 + rnd(4);
   rows.push(...layerRows(nl));
   if (nl && rnd(3)) rows.push(...layerRows(1).map((r, i) => (i === 1 ? rows[1] : r)));   // 名前がまた出る (表の繰り返し)
@@ -141,13 +153,20 @@ function body(): Row[] {
   let pos = 0;
   for (let p = 0; p < parts; p++) {
     const c = recordsOf(1 + rnd(4), groups, parts);
-    c.forEach(r => { if (rnd(2)) r[2] |= 0x20; });
+    c.forEach(r => { if (!noMark && rnd(2)) r[2] |= 0x20; });
     const t: Row[] = [];
-    const a = f64(f64(u32(u32(row(), 4, pos), 8, c.length + (rnd(2) ? 2 : 0)), 16, -10), 24, -10);
+    const a = f64(f64(u32(u32(row(), 4, pos + (rnd(12) === 0 ? 1 : 0)), 8, rnd(10) === 0 ? 0 : c.length + (rnd(2) ? 2 : 0)), 16, -10), 24, -10);
     t.push(a, f64(f64(row(), 16, 1e4), 24, 1e4), f64(f64(row(), 16, coord()), 24, coord()), row(), row(), row());
-    const lab = row(); lab.set(sj(pick(['1:100', '1:1', '測1:500', 'ABC', '1:2.5'])), 8);
+    const lab = row(); lab.set(sj(pick(['1:100', '1:1', '測1:500', 'ABC', '1:2.5', '測1:3000 -60.5', '1:30 7', '1:30 -', 'ABCDE1:1', 'ABCD1:1', ' 1:2', '1:1.', '1.:2', '1:2.x', '1.5:2.25', ':1:1', '1:2 -3.', '1:2 -3.25'])), 8);
     t.push(lab);
     rows.push(...t);
+    // 【追加 0.11321】版 7 の部分図 (名前の行 u32 1 の後にレイヤの区分の表と中身)
+    if (rnd(3) === 0) {
+      rows.push(u32(row(), 4, rnd(5) ? 1 : 0)); rows[rows.length - 1][8] = rnd(5) ? 0x8a : 0;
+      const ch = Array.from({ length: 1 + rnd(3) }, () => recordsOf(1 + rnd(3), groups, parts));
+      rows.push(...runTable(ch.map(c => c.length), () => 0, k => (rnd(10) === 0 ? 1 : k + 1), rnd(15) === 0));
+      for (const c of ch) rows.push(...c);
+    }
     pos += c.length;
     contents.push(c);
   }
@@ -156,6 +175,8 @@ function body(): Row[] {
     if (rnd(2)) rows.push(...runTable([c.length], () => 0, () => 1));
     rows.push(...c);
   }
+  // 【追加 0.11321】最後の行が部品の表 (部分図を見る所が表の外を読む)
+  if (rnd(12) === 0) rows.push(...[0, 0, 0, 0, 0, 0].map(() => row()), (() => { const l = row(); l.set(sj('1:1'), 8); return l; })());
   // 後ろの索引
   if (rnd(3) === 0) rows.push(u32(row(), 4, 5), u32(row(), 0, 0x200), u32(row(), 0, 0x200), u32(row(), 0, 0x200), ...recordsOf(rnd(5), 0, 0));
   // でたらめな行

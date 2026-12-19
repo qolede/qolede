@@ -43,6 +43,8 @@ import { CAD_EXPAND_DOC_ENTITIES, DCZ_DECLARED_BYTES, DCZ_EXPANDED_BYTES, DCZ_IM
 import { CadArc, CadCircle, CadColor, CadDocument, CadEllipse, CadHatch, CadHeader, CadLayer, CadLine, CadPolyline, CadText, EntityProperties, PaperLayout, ParseProgress, ParseWarn, Point2D, Bounds2D } from '../../../src/cad-engine/model';
 import type { CadEntity, SxfRaster } from '../../../src/cad-engine/model';
 import type { DczPaperScore } from './dcz-paper-ts';   // 【追加 0.1781】
+import { sjisDecode } from './sjis-whatwg';
+const SJIS_WHATWG = { decode: (b: Uint8Array) => sjisDecode(b) };   // 【追加 0.11321】Rust に移した所 (レイヤ・部品の表・画像の名前) の字はブラウザと同じ変換で比べる
 
 const ROW = 32;
 const DCZ_CHUNK_ROWS = 1 << 18;   // 【追加 0.6344】本体を戻すとき WebAssembly に 1 度に渡す行の数 (8 MB。入力と合わせて部品のメモリーが 32 MB を超えないように)
@@ -745,7 +747,7 @@ interface DczRows {
   Y(r: number): number;
   ok(v: number): boolean;
   pt(r: number): Point2D | null;
-  str(r: number, from?: number, rowsN?: number): string;
+  str(r: number, from?: number, rowsN?: number, dec?: { decode(b: Uint8Array): string }): string;
   isHead(r: number): boolean;
 }
 
@@ -761,16 +763,16 @@ function dczRows(data: Uint8Array): DczRows {
   const pt = (r: number) => { const x = X(r), y = Y(r); return ok(x) && ok(y) ? new Point2D(x, y) : null; };
   const sjis = new TextDecoder('shift_jis');
   /** r 行目の from バイト目からの文字 (Shift_JIS、NUL まで)。続きの行は 8 バイト目から 24 バイトずつ */
-  const str = (r: number, from = 8, rowsN = 1) => {
+  const str = (r: number, from = 8, rowsN = 1, dec: { decode(b: Uint8Array): string } = sjis) => {
     // 【変更 0.1691】NUL で読むのをやめる (0.1690 までは行の数だけ全部を数の配列に写してから NUL を探していた)
     const rowsIn = Math.max(0, Math.min(rowsN, Math.floor(data.length / ROW) - r));
     const out = new Uint8Array(rowsIn * ROW);
     let len = 0;
     for (let k = 0; k < rowsIn; k++) {
       const s = (r + k) * ROW + (k === 0 ? from : 8), e = (r + k + 1) * ROW;
-      for (let i = s; i < e; i++) { if (data[i] === 0) return sjis.decode(out.subarray(0, len)); out[len++] = data[i]; }
+      for (let i = s; i < e; i++) { if (data[i] === 0) return dec.decode(out.subarray(0, len)); out[len++] = data[i]; }
     }
-    return sjis.decode(out.subarray(0, len));
+    return dec.decode(out.subarray(0, len));
   };
   const isHead = (r: number) => (B(r, 3) & 0x80) !== 0 && U32(r, 4) > 0 && U32(r, 4) < DCZ_RECORD_ROWS && r + U32(r, 4) <= nRows;
   return { data, nRows, U32, B, X, Y, ok, pt, str, isHead };
@@ -782,7 +784,7 @@ function readLayers({ nRows, U32, B, str }: DczRows) {
   const layerNames: string[] = [], layerPens: number[] = [], layerLts: number[] = [], layerShown: boolean[] = [];
   for (let r = 0; r + 1 < nRows && r < 3 * DCZ_LAYERS; r += 3) {
     if (U32(r, 0) !== 0 || U32(r, 4) !== 3) break;
-    const name = str(r + 1).trim();
+    const name = str(r + 1, 8, 1, SJIS_WHATWG).trim();
     if (layerNames.length && name && name === layerNames[0]) break;
     layerNames.push(name || 'ﾚｲﾔ' + (layerNames.length + 1));
     layerPens.push(B(r, 8));
@@ -850,7 +852,7 @@ function readPartTable({ nRows, U32, B, pt, str }: DczRows) {
   let defsEnd = nRows;   // 部品の表の最後の行
   for (let r = 6; r < nRows; r++) {
     if (U32(r, 0) !== 0 || U32(r, 4) !== 0 || B(r, 8) === 0) continue;
-    const lab = str(r);
+    const lab = str(r, 8, 1, SJIS_WHATWG);
     const angle = !SCALE_LABEL.test(lab) && SCALE_ANGLE_LABEL.test(lab);
     if (!SCALE_LABEL.test(lab) && !angle) continue;
     let all = true;
@@ -1129,7 +1131,7 @@ function readImageNames({ U32, B, str }: DczRows, recs: DczRec[]) {
       // 【変更 0.1691】名前は「$$」で始まる行だけ読む。0.1690 までは全部の行で、その行から記録の終わりまで (最大 20 万行) を
       //   文字にしてから調べていたので、行の数が壊れた大きな記録で行の数の 2 乗の手間になり、読み込みが止まった (26 回目のレビュー R1)
       if (B(q, 8) !== 0x24 || B(q, 9) !== 0x24) continue;
-      const m =/^\$\$ATRU\$\$(\d+)\$\$[^$]*\$\$[^$]*\$\$(.+)$/.exec(str(q, 8, Math.min(U32(q, 4) || 1, rec.r + rec.n - q)).trim());
+      const m =/^\$\$ATRU\$\$(\d+)\$\$[^$]*\$\$[^$]*\$\$(.+)$/.exec(str(q, 8, Math.min(U32(q, 4) || 1, rec.r + rec.n - q), SJIS_WHATWG).trim());
       if (m) { imgNames.set(+m[1], m[2]); break; }
     }
   }
