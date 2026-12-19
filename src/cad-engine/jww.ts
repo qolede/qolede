@@ -33,6 +33,7 @@ interface JwwJson {
   hdr?: JwwHdrJson;
   jws?: number; version?: number; paper?: number; memo?: string; scales?: number[]; hidden?: string[]; dispOnly?: string[];
   images?: Array<[number, number, number, number]>;
+  marks?: Array<[string, number, number, number, number]>;   // 【追加 0.9952】保存時の表示・範囲記憶・マークジャンプの範囲 (jww_image.rs の view_marks)
   keys: string[]; lg: Array<[number, number]>;
   props: JwwPropRow[];
 }
@@ -128,24 +129,19 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
   // -------------------------------------------------------------------------------------------------
   /** 【変更 0.9901】JWW の図面を作る (0.9851 までの parseAs の読んだ後の所) */
   static buildJww(buffer: ArrayBuffer, ctx: JwwCtx) {
-    const { j, ops, str } = ctx;
+    const { j, str } = ctx;
     const hdr = j.hdr!;
     const version = j.version!, paperSizeCode = j.paper!, memo = j.memo!, groupScales = j.scales!;
     const hidden = new Set(j.hidden!), dispOnly = j.dispOnly!;
     const layerGroupOf = new Map(j.lg.map(([k, g]) => [j.keys[k], g]));
-    // 保存時の表示・範囲記憶・マークジャンプ (見出しが読めたとき。版 3.00 からはレイヤグループも)
-    let at = 1;
-    let views: Array<{ scale: number; x: number; y: number; g?: number }> | undefined;
-    if (ops[0] >= 0) {
-      views = [];
-      for (let n = 0; n < ops[0]; n++, at += 4) views.push(Number.isNaN(ops[at + 3]) ? { scale: ops[at], x: ops[at + 1], y: ops[at + 2] } : { scale: ops[at], x: ops[at + 1], y: ops[at + 2], g: ops[at + 3] });
-    }
+    // 【変更 0.9952】並びの頭は文字の高さの直しの倍率 (buildBody が使う)。保存時の表示などは部品が範囲にした (j.marks)
+    const at = 1;
     // 版 700 の同梱画像 (名前と中身。図面の全体を Worker から渡さないよう写す)
     const images: JwwImage[] = (j.images || []).map(([p, l, off, n]) => ({ name: str(p, l), data: new Uint8Array(buffer, off, n).slice() }));
     const body = JwwReader.buildBody(ctx, at, hidden, images);
     let entities = body.entities;
     const { blocks, rasters, layers } = body;
-    const overlaps = JwwReader.overlappingTexts(entities, hidden);   // 【追加 0.4302】用紙に並べる前に数える
+    const overlaps = JwwReader.overlappingTexts(entities, hidden);   // 【追加 0.4302】用紙に並べる前に数える (【変更 0.9952】数えるのは部品)
     // 【追加 0.4303】2.5D の高さ・奥行の文字から立体の線を作る (用紙に並べる前の位置で)
     let d25 = null;
     try { d25 = Jww25dBuilder.build(entities, body.d25, layerGroupOf, groupScales, hdr.d25mm ? 1 : 1000); } catch (e) { ParseWarn.skip('Jww25dBuilder.build', e); }
@@ -191,10 +187,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     const screenGray = hdr.screen?.[9] || JwwReader.JWW_SCREEN_COLORS[9];
     if (dispOnly.length) doc._jww.dispOnly = { layers: dispOnly, screenGray, printGray: (hdr.print?.printColors[9]) || '#c0c0c0', gray: !!hdr.print?.gray, noPrint: !!hdr.print?.noDispOnly };
     // 【追加 0.1233】保存時の表示・範囲記憶・マークジャンプのうち、既定 (倍率 1・中心 0,0 = 用紙の全体) でないもの。用紙 1 枚の図面だけ
-    if (views && paper && paperLayouts.length <= 1) {
-      const marks = JwwReader.viewMarks(views, paper.w, paper.h);
-      if (marks.length) doc._jww.marks = marks;
-    }   // 【追加 0.1232】文字の背景   // 【追加 0.1231】描く順 (描く側の cad-renderer が使う。変えるときだけ)
+    if (j.marks && paperLayouts.length <= 1 && j.marks.length) doc._jww.marks = j.marks.map(([label, x0, y0, x1, y1]) => ({ label, box: [x0, y0, x1, y1] as [number, number, number, number] }));   // 【変更 0.9952】範囲は部品 (view_marks)   // 【追加 0.1232】文字の背景   // 【追加 0.1231】描く順 (描く側の cad-renderer が使う。変えるときだけ)
     if (overlaps.count) doc._jww.overlaps = overlaps;
     if (d25) doc._jww.d25 = d25;   // 【追加 0.4303】
     if (rasters.length) doc._sxfRasters = rasters;   // 【追加 0.1031】SXF のラスタと同じ経路で描く (app の formats/cad/sxf-raster)
@@ -279,7 +272,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     // 【追加 0.1031】画像。版 700 からは部分図の後ろに同梱の画像ファイルが続く。画像を置く「^@BM」の文字は枠に替え、本体は表示のときに描く
     // 【変更 0.9951】画像を置く「^@BM」の文字は部品が枠 (OP.IMAGE) に替えた。並べた枠の画像は ctx.rasters (部品が決めた番号の所)
     const rasters = ctx.rasters!;
-    JwwReader.applyTextHeightCorrection(entities, blocks);
+    JwwReader.scaleTexts(entities, ops[0]);   // 【変更 0.9952】倍率は部品 (text_scale) が並びの頭に置いた
     const expanded = [];
     const toRemove = new Set();
     const expand = DocumentPostProcessor.expandBudget();   // 【変更 0.439】図面全体で数える
@@ -418,25 +411,29 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
    * 違うレイヤの同じ位置は数えない (レイヤを切り替えて見せる図面がある。ezjww の見本 Test5.jww はレイヤごとに違う文字を同じ位置に置く)
    */
   static overlappingTexts(entities: CadEntity[], hidden: Set<string>): { count: number; samples: string[][] } {
-    const at = new Map<string, Set<string>>();
+    // 【変更 0.9952】組を数えるのは部品 (jww_image.rs の jww_overlaps)。ここは隠さないレイヤの文字のレイヤ名・文字・位置・角度を渡すだけ
+    const parts: string[] = [];
+    const prm: number[] = [];
+    let at = 0;
+    const add = (t: string) => { parts.push(t); prm.push(at, t.length); at += t.length; };
     for (const e of entities) {
       if (!(e instanceof CadText) || hidden.has(e._props.layerName)) continue;
-      const t = e.text().trim();
-      if (!t) continue;
+      add(e._props.layerName);
+      add(e.text());
       const p = e.position();
-      const key = e._props.layerName + '|' + Math.round(p.x * 1000) + ',' + Math.round(p.y * 1000) + ',' + Math.round((e.rotation() || 0) * 1000);
-      let set = at.get(key);
-      if (!set) at.set(key, set = new Set());
-      set.add(t);
+      prm.push(p.x, p.y, e.rotation() || 0);
     }
-    const samples: string[][] = [];
-    let count = 0;
-    for (const set of at.values()) {
-      if (set.size < 2) continue;
-      count++;
-      if (samples.length < 5) samples.push([...set].slice(0, 3));
-    }
-    return { count, samples };
+    if (!prm.length) return { count: 0, samples: [] };
+    const all = parts.join('');
+    const r = withKernels((k, put) => {
+      const u = new Uint16Array(all.length);
+      for (let i = 0; i < all.length; i++) u[i] = all.charCodeAt(i);
+      const t = put(new Uint8Array(u.buffer));
+      const v = put(new Uint8Array(new Float64Array(prm).buffer));
+      k.jww_overlaps(t.ptr, all.length, v.ptr, prm.length / 7);
+      return JSON.parse(UTF8.decode(takeResult(k))) as { count: number; samples: Array<Array<[number, number]>> };
+    });
+    return { count: r.count, samples: r.samples.map(g => g.map(([p, l]) => all.slice(p, p + l))) };
   }
   // -------------------------------------------------------------------------------------------------
   /**
@@ -543,98 +540,32 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     return out;
   }
   // -------------------------------------------------------------------------------------------------
-  /**
-   * 【追加 0.1233】見出しの保存時の表示 (0)・範囲記憶 (1)・マークジャンプ (2〜) を、寄せる範囲 (図面の座標 = 用紙の mm、中心が原点) にする。
-   * Jw_cad の画面倍率 1 は用紙の全体が画面に入る大きさなので、範囲は用紙の大きさ ÷ 倍率で、中心は記録した原点。
-   * 既定 (倍率 1・原点 0,0) と、でたらめな値は外す
-   */
-  static viewMarks(views: Array<{ scale: number; x: number; y: number }>, paperW: number, paperH: number) {
-    const out: Array<{ label: string; box: [number, number, number, number] }> = [];
-    views.forEach((v, i) => {
-      if (!(v.scale > 0.001 && v.scale < 1e6) || !Number.isFinite(v.x) || !Number.isFinite(v.y) || Math.abs(v.x) > 1e7 || Math.abs(v.y) > 1e7) return;
-      if (Math.abs(v.scale - 1) < 1e-9 && v.x === 0 && v.y === 0) return;
-      const hw = paperW / v.scale / 2, hh = paperH / v.scale / 2;
-      out.push({ label: i === 0 ? '保存時の表示' : i === 1 ? '範囲記憶' : 'マーク ' + (i - 1), box: [v.x - hw, v.y - hh, v.x + hw, v.y + hh] });
-    });
-    return out;
-  }
+  // 【変更 0.9952】保存時の表示・範囲記憶・マークジャンプの範囲 (0.1233〜0.9951 の viewMarks) は部品 (jww_image.rs の view_marks) に移した
   // -------------------------------------------------------------------------------------------------
   /**
-   * 文字をブロックの定義の縮尺 (用紙の mm の高さの半分など) で持つ JWW の、
-   * 文字の高さを見分けて直す。
-   * <p>
-   * JWW には、すべての図形 (じかに置いた文字も) を縮めた縮尺で持ち、
-   * CadInsert をそろった倍率で置いてブロックの中身を用紙の大きさに
-   * 戻すものがある。じかに置いた文字はこの INSERT で広がらないので、
-   * 同じ倍率をじかに掛ける。
-   * <p>
-   * 見分け方: 図形の並びの寸法でない CadInsert がすべて同じ yScale (>1) なら、
-   * その倍率を図形の並びの CadText の高さに掛ける。
-   * (下のとおり、ブロックの中の文字には掛けない)
+   * 文字をブロックの定義の縮尺 (用紙の mm の高さの半分など) で持つ JWW の、文字の高さを直す。
+   * JWW には、すべての図形 (じかに置いた文字も) を縮めた縮尺で持ち、CadInsert をそろった倍率で置いてブロックの中身を用紙の大きさに
+   * 戻すものがある。じかに置いた文字はこの INSERT で広がらないので、同じ倍率をじかに掛ける (ブロックの中の文字には掛けない。
+   * 描くときに INSERT の yScale が掛かる)。
+   * 【変更 0.9952】見分け (寸法でない INSERT がどれも同じ 1 より大きい倍率か、0.9951 までの applyTextHeightCorrection・isDimensionLikeBlock) は
+   * 部品 (jww_image.rs の text_scale) が決め、倍率 k (直さないなら 0) を並びの頭に返す。ここは図形の一覧の文字を作り直すだけ
    */
-  static applyTextHeightCorrection(entities: CadEntity[], blocks: Record<string, CadBlock>) {
-    // 寸法でない INSERT の yScale を集める
-    let unanScale = 0,
-      unan = true,
-      count = 0,
-      hasText = false;
-    for (const e of entities) {
-      if (e instanceof CadInsert) {
-        const b = blocks[e.blockName()];
-        if (b && !JwwReader.isDimensionLikeBlock(b)) {
-          const ys = Math.abs(e.sy);
-          count++;
-          if (unanScale === 0) unanScale = ys;
-          else if (Math.abs(unanScale - ys) > 0.001) {
-            unan = false;
-            break;
-          }
-          // 倍率のある INSERT が、文字を含むブロックを参照しているか
-          if (Math.abs(ys - 1.0) > 0.001 && !hasText)
-            if (b.entities().some((be: CadEntity) => be instanceof CadText)) hasText = true;
-        }
-      }
-    }
-    // 寸法でない INSERT がいくつか (2 つ以上) あり、
-    // そろって 1 より大きい倍率のときだけ直す
-    if (!unan || count < 2 || unanScale <= 1.001) return;
-    // じかに置いた文字の高さをその倍率だけ大きくする (縮めた縮尺で持っているので)。
-    // ブロックの中の文字はここでは掛けない。描くときに INSERT の
-    // yScale が掛かり、自然に用紙の mm の大きさになる。
+  static scaleTexts(entities: CadEntity[], k: number) {
+    if (k === 0) return;
     for (let i = 0; i < entities.length; i++) {
       if (entities[i] instanceof CadText) {
         const t = entities[i] as CadText;
-        // 【修正 0.131】以前は引数 10 個で呼んでおり、縦書きフラグ(isVert)が
-        // 常に false へ戻り、文字列長(fitW)・字間(fitSp)も落ちていた。
-        // 0.117 で replaceEntityProps() に入れたのと同じ手当てを揃える。
-        // fitW/fitSp は文字高と同じ「用紙上の長さ」なので、文字高に掛けるのと
-        // 同じ倍率で拡大する(掛けないと等幅組版だけ縮小前の寸法で行われる)。
-        // 現状の JWW 経路はこの 3 つを一度も設定しないため、この変更で
-        // 挙動が変わるファイルは無い(引数 10 個でも props は正しく渡っており、
-        // 属性が消えていたわけではない)。
-        const nt = new CadText(t.pos, t.h * unanScale, t.txt, t.rot, t.wf, t.style,
+        // 【修正 0.131】縦書きの印・文字列長 (fitW)・字間 (fitSp) も写す。fitW/fitSp は文字高と同じ「用紙上の長さ」なので同じ倍率で拡大する
+        const nt = new CadText(t.pos, t.h * k, t.txt, t.rot, t.wf, t.style,
           t.ha, t.va, t.alignPt, !!t.isVert, t._props);
-        if (Number.isFinite(t.fitW) && t.fitW > 0) nt.fitW = t.fitW * unanScale;
-        if (Number.isFinite(t.fitSp) && t.fitSp !== 0) nt.fitSp = t.fitSp * unanScale;
+        if (Number.isFinite(t.fitW) && t.fitW > 0) nt.fitW = t.fitW * k;
+        if (Number.isFinite(t.fitSp) && t.fitSp !== 0) nt.fitSp = t.fitSp * k;
         if (t.literal) nt.literal = true;   // 【追加 0.475】
         if (t.halfSp) nt.halfSp = true;   // 【追加 0.616】
         if (t.mirror) nt.mirror = t.mirror;   // 【追加 0.1030】裏返した文字
         entities[i] = nt;
       }
     }
-  }
-  // -------------------------------------------------------------------------------------------------
-  static isDimensionLikeBlock(block: CadBlock) {
-    if (block.entities().length > 15) return false;
-    let hT = false,
-      hL = false,
-      hC = false;
-    for (const e of block.entities()) {
-      if (e instanceof CadText) hT = true;
-      if (e instanceof CadLine) hL = true;
-      if (e instanceof CadCircle || e instanceof CadArc) hC = true;
-    }
-    return hT && hL && !hC;
   }
   // -------------------------------------------------------------------------------------------------
   // ---- 用紙のレイアウトを作る ----
