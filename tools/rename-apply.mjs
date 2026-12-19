@@ -15,7 +15,7 @@ import { root } from './assemble.mjs';
 import { HISTORY_LINE, readRenames, rewriteBareNames, rewriteImports, rewritePathStrings } from './rename-lib.mjs';
 
 const args = process.argv.slice(2);
-const ver = (args.find(a => /^\d{3,4}$/.test(a)) || '').padStart(4, '0');
+const ver = (args.find(a => /^\d{3,5}$/.test(a)) || '').padStart(4, '0');
 const dry = args.includes('--dry');
 if (ver === '0000') { console.error('usage: node tools/rename-apply.mjs <版 0NNN> [--dry]'); process.exit(2); }
 

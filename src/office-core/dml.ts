@@ -1,11 +1,11 @@
-import { EMU_PER_PX, ooxmlAll, ooxmlAttr, dmlColor, fontStack, imagePlaceholder, mixHex, ooxmlChild, ooxmlChildren, ooxmlNum, ooxmlPath, readRels, ooxmlRelId, svgEl } from './prelude';
+import { EMU_PER_PX, OfficeError, ooxmlAll, ooxmlAttr, dmlColor, fontStack, imagePlaceholder, mixHex, ooxmlChild, ooxmlChildren, ooxmlNum, ooxmlPath, readRels, ooxmlRelId, svgEl } from './prelude';
 import { geomParts, presetParts } from './dml-geom';   // 【追加 0.3484】
 import type { PresetDef } from './dml-geom';
 import { htmlEl } from '../common/html';   // 【変更 0.1674】0.1673 までは office-core/prelude
 import type { OfficeMedia, OfficeRel, OfficeTheme, OfficeZip } from './prelude';
 import { ignored } from '../common/ignore';
 import { chartSvg } from './odf-chart';
-import { dmlChartLabel, readDmlChart } from './dml-chart';
+import { dmlChartRead } from './dml-chart';
 // 【追加 0.323】型。図を置く箱 (親の座標系での位置と大きさ、px)
 export interface DmlBox { x: number; y: number; w: number; h: number; }
 /** 描くときの手がかり (Excel の図と Word の図形で共通。Word は他にも持たせて渡す) */
@@ -505,11 +505,15 @@ async function renderFrame(node: Element, box: DmlBox, ctx: DmlCtx) {
 // グラフ: 【変更 0.961】グラフの部品 (c:chartSpace) を読んで描く (dml-chart → odf-chart の chartSvg)。
 // 0.960 までは種類と表題を示す枠だけだった。読めないグラフは今までどおり枠にする。box は描く大きさ (px)
 async function chartBox(id: string | null, ctx: DmlCtx, box?: { w: number; h: number }) {
-  let doc: Document | null = null;
+  // 【変更 0.10101】部品の読みは rust/kernels/src/dml_chart.rs (dmlChartRead)。部品が無い・根から壊れているときの枠は「グラフ」
+  let lb = { kind: 'グラフ', title: '' };
   try {
     const rel = id && ctx.rels ? ctx.rels.get(id) : null;
-    doc = rel && !rel.external && ctx.z ? await ctx.z.xml(rel.target) : null;
-    const c = doc ? readDmlChart(doc, ctx.theme || null, !!ctx.date1904) : null;
+    const text = rel && !rel.external && ctx.z ? await ctx.z.text(rel.target) : null;
+    const r = dmlChartRead(text, ctx.theme || null, !!ctx.date1904);
+    lb = r;
+    if (r.bad) throw new OfficeError('グラフを読めませんでした。');
+    const c = r.chart;
     if (c?.series.length) {
       const w = Math.max(80, Math.round(box && box.w > 0 ? box.w : 480)), hh = Math.max(60, Math.round(box && box.h > 0 ? box.h : 320));
       const img = htmlEl('img', 'oc-chart-img');
@@ -521,7 +525,6 @@ async function chartBox(id: string | null, ctx: DmlCtx, box?: { w: number; h: nu
     }
   } catch (e) { ignored('読めないグラフは種類と表題の枠にする', e); }
   const d = htmlEl('div', 'oc-ph oc-chart');
-  const lb = dmlChartLabel(doc);
   d.textContent = '📊 ' + lb.kind + (lb.title ? '「' + lb.title + '」' : '') + ' (グラフを描けませんでした)';
   return d;
 }

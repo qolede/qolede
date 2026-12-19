@@ -5,7 +5,7 @@ import { NumFmt } from './numfmt';
 import type { OfficeMedia, OfficeMediaRef, OfficeRel, OfficeTheme, OfficeUrls, OfficeZip } from './prelude';
 import type { DmlCtx } from './dml';
 import type { OdfChart } from './odf-chart';
-import { chartPartOfDrawing, readDmlChart } from './dml-chart';
+import { chartRelId, readDmlChart } from './dml-chart';
 // 【追加 0.185】書式の処理で例外が出ても、そのセルを書式なしで出して表の描画を続ける
 export function safeFormat(v: unknown, fmt: string, o?: { width?: number; date1904?: boolean }) {
   try { return NumFmt.format(v, fmt, o); } catch {
@@ -288,14 +288,14 @@ async function readSheetDrawing(z: OfficeZip, part: string, theme: OfficeTheme, 
 // 【追加 0.961】グラフシート (xl/chartsheets/sheetN.xml): 描画の部品 (drawing) の中のグラフ 1 つを読む。読めなければ null
 async function readChartSheet(z: OfficeZip, part: string, theme: OfficeTheme, date1904: boolean): Promise<OdfChart | null> {
   const rels = await readRels(z, part);
-  const ws = await z.xml(part);
-  const dr = ooxmlChild(ws ? ws.documentElement : null, 'drawing');
-  const id = ooxmlRelId(dr);
+  // 【変更 0.10101】関係 Id を探すのとグラフの読みは rust/kernels/src/dml_chart.rs (ooxml_chart_ref・dml_chart)
+  const ws = await z.text(part);
+  const id = ws === null ? null : chartRelId(ws, 0, part);
   const drRel = id ? rels.get(id) : null;
   if (!drRel || drRel.external) return null;
-  const chartEl = chartPartOfDrawing(await z.xml(drRel.target));
-  const cid = ooxmlRelId(chartEl);
+  const dw = await z.text(drRel.target);
+  const cid = dw === null ? null : chartRelId(dw, 1, drRel.target);
   const cRel = cid ? (await readRels(z, drRel.target)).get(cid) : null;
   if (!cRel || cRel.external) return null;
-  return readDmlChart(await z.xml(cRel.target), theme, date1904);
+  return readDmlChart(await z.text(cRel.target), theme, date1904);
 }

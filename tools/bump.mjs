@@ -17,7 +17,7 @@ let max = cur;
 for (const d of dirs) {
   if (!fs.existsSync(d)) continue;
   for (const f of fs.readdirSync(d)) {
-    const m = /^Qol(?:édé|ede)(\d{4})\.html$/.exec(f.normalize('NFC'));
+    const m = /^Qol(?:édé|ede)(\d{4,})\.html$/.exec(f.normalize('NFC'));
     if (m) max = Math.max(max, Number(m[1]));
   }
 }
