@@ -11,6 +11,7 @@ import type { CadEntity } from '../../../cad-engine/index';
 import { broken, canDraw, kern, kernGen, sceneFor } from './cad-draw-kernel';
 import type { Cache, CadDrawScene } from './cad-draw-kernel';
 import { DrawEngine } from '../../base/view-prefs';
+import { webgpuBackend } from './cad-gpu';
 
 const STRIDE = 16;
 /** 線種の模様の値の上限の数 */
@@ -155,11 +156,31 @@ void main() {
   o = vec4(vColor.rgb * a, a);
 }`;
 
-interface GlScene { gen: number; sceneId: number; lod: number; ox: number; oy: number; buf: WebGLBuffer; vao: WebGLVertexArrayObject; count: number;
-  // hatch: 描く順を守る図形 (ハッチングと、後に GPU の塗りがある図形)
-  breaks: { at: number; ent: number; hatch: boolean }[]; colKey: string; colTex: WebGLTexture; dashTex: WebGLTexture; runs: number }
+/**
+ * 【追加 0.10903】GPU の描き方 (WebGL2・WebGPU) の共通の口。かけらの並び・色の表・模様の表を場面ごとに置き、
+ * 1 コマの値とレイヤの表示を渡して、かけらの範囲 [from, to) を透明な画面の外の canvas に描く
+ */
+export interface GpuBackend {
+  kind: 'webgl2' | 'webgpu';
+  /** 描き場を作り直した回数 (失われたら変わる。場面は置き直す) */
+  gen(): number;
+  canvas(): HTMLCanvasElement;
+  makeScene(inst: Float32Array, dash: Float32Array, dashRows: number): unknown;
+  freeScene(h: unknown): void;
+  setColors(h: unknown, rgba: Uint8Array, n: number): void;
+  /** 1 コマを始める。u は [倍率, ずらし x, ずらし y, k, a, b, c, d, e, f, 幅, 高さ, 画素/mm, 基準, 出すか, 上限, 換算, 表示の倍率×用紙合成, 背景 r, g, b] */
+  begin(h: unknown, W: number, H: number, u: Float32Array, vis: Uint8Array): void;
+  draw(h: unknown, from: number, to: number): void;
+  end(h: unknown): void;
+}
 
-let GL: { gl: WebGL2RenderingContext; cv: HTMLCanvasElement | OffscreenCanvas; prog: WebGLProgram; u: Record<string, WebGLUniformLocation | null>; visTex: WebGLTexture } | null = null;
+interface GlScene { be: GpuBackend; gen: number; kgen: number; sceneId: number; lod: number; ox: number; oy: number; h: unknown; count: number;
+  // hatch: 描く順を守る図形 (ハッチングと、後に GPU の塗りがある図形)
+  breaks: { at: number; ent: number; hatch: boolean }[]; colKey: string; runs: number }
+
+// ---------------------------------------------------------------------------------------------------
+// WebGL2 の描き場
+let GL: { gl: WebGL2RenderingContext; cv: HTMLCanvasElement; prog: WebGLProgram; u: Record<string, WebGLUniformLocation | null>; visTex: WebGLTexture } | null = null;
 let glDead = false;
 let glGen = 0;
 const GLS = new WeakMap<Cache, GlScene | null>();
@@ -216,17 +237,81 @@ function tex2d(gl: WebGL2RenderingContext, t: WebGLTexture, ifmt: number, w: num
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
 }
 
-function freeGl(g: GlScene) {
-  if (!GL || g.gen !== glGen) return;
-  const gl = GL.gl;
-  gl.deleteBuffer(g.buf); gl.deleteVertexArray(g.vao); gl.deleteTexture(g.colTex); gl.deleteTexture(g.dashTex);
+interface GlHandle { buf: WebGLBuffer; vao: WebGLVertexArrayObject; colTex: WebGLTexture; dashTex: WebGLTexture }
+const webgl2: GpuBackend = {
+  kind: 'webgl2',
+  gen: () => glGen,
+  canvas: () => GL!.cv,
+  makeScene(inst, dash, rows) {
+    const gl = GL!.gl;
+    const buf = gl.createBuffer()!, vao = gl.createVertexArray()!;
+    gl.bindVertexArray(vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.bufferData(gl.ARRAY_BUFFER, inst, gl.STATIC_DRAW);
+    for (let a = 0; a < 4; a++) {
+      gl.enableVertexAttribArray(a);
+      gl.vertexAttribPointer(a, 4, gl.FLOAT, false, STRIDE * 4, a * 16);
+      gl.vertexAttribDivisor(a, 1);
+    }
+    gl.bindVertexArray(null);
+    const dashTex = gl.createTexture()!;
+    tex2d(gl, dashTex, gl.R32F, MAX_DASH + 2, rows, gl.RED, gl.FLOAT, dash);
+    const h: GlHandle = { buf, vao, colTex: gl.createTexture()!, dashTex };
+    return h;
+  },
+  freeScene(h) {
+    if (!GL) return;
+    const gl = GL.gl, g = h as GlHandle;
+    gl.deleteBuffer(g.buf); gl.deleteVertexArray(g.vao); gl.deleteTexture(g.colTex); gl.deleteTexture(g.dashTex);
+  },
+  setColors(h, cols, n) { const gl = GL!.gl; tex2d(gl, (h as GlHandle).colTex, gl.RGBA8, n, 1, gl.RGBA, gl.UNSIGNED_BYTE, cols); },
+  begin(h, W, H, u, vis) {
+    const G = GL!, gl = G.gl, g = h as GlHandle;
+    if (G.cv.width !== W) G.cv.width = W;
+    if (G.cv.height !== H) G.cv.height = H;
+    gl.viewport(0, 0, W, H);
+    gl.useProgram(G.prog);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    tex2d(gl, G.visTex, gl.R8, Math.max(1, vis.length), 1, gl.RED, gl.UNSIGNED_BYTE, vis.length ? vis : new Uint8Array(1));
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, G.visTex); gl.uniform1i(G.u.uVis, 0);
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, g.colTex); gl.uniform1i(G.u.uCol, 1);
+    gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, g.dashTex); gl.uniform1i(G.u.uDash, 2);
+    gl.uniform3f(G.u.uView, u[0], u[1], u[2]);
+    gl.uniform1f(G.u.uK, u[3]);
+    gl.uniformMatrix3fv(G.u.uDev, false, [u[4], u[5], 0, u[6], u[7], 0, u[8], u[9], 1]);
+    gl.uniform2f(G.u.uSize, u[10], u[11]);
+    gl.uniform4f(G.u.uLw, u[12], u[13], u[14], u[15]);
+    gl.uniform2f(G.u.uLw2, u[16], u[17]);
+    gl.uniform4f(G.u.uBg, u[18], u[19], u[20], 1);
+    gl.bindVertexArray(g.vao);
+  },
+  draw(h, from, to) {
+    const gl = GL!.gl, g = h as GlHandle;
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    // 区切りの頭から描く: 属性の位置をずらす
+    gl.bindBuffer(gl.ARRAY_BUFFER, g.buf);
+    for (let a = 0; a < 4; a++) gl.vertexAttribPointer(a, 4, gl.FLOAT, false, STRIDE * 4, from * STRIDE * 4 + a * 16);
+    gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, to - from);
+  },
+  end() { GL!.gl.bindVertexArray(null); },
+};
+
+/** 使う GPU の描き方 (設定「図面の描き方」と、使えるかで決める)。null は canvas */
+function pickBackend(): GpuBackend | null {
+  const want = DrawEngine.current;
+  if (want === 'canvas') return null;
+  if (want === 'webgpu') {
+    const be = webgpuBackend();
+    if (be) return be;
+  }
+  if (glDead) return null;
+  return glCtx() ? webgl2 : null;
 }
 
 /** 場面を GPU に送る (倍率 lod で円弧を割る) */
-function upload(r: any, sc: CadDrawScene, cache: Cache, lod: number): GlScene | null {
-  const G = glCtx();
-  if (!G) return null;
-  const gl = G.gl;
+function upload(be: GpuBackend, r: any, sc: CadDrawScene, lod: number): GlScene | null {
   const k = kern();
   const vb = r._viewBounds || r.doc?.effectiveBounds?.();
   const ox = vb && Number.isFinite(vb.minX + vb.maxX) ? (vb.minX + vb.maxX) / 2 : 0;
@@ -236,16 +321,6 @@ function upload(r: any, sc: CadDrawScene, cache: Cache, lod: number): GlScene | 
   if (n < 0 || n > MAX_INST) { try { k.cad_gl_release(); } catch (e) { broken(e); } return null; }
   const inst = new Float32Array(k.memory.buffer, k.cad_gl_inst_ptr() >>> 0, k.cad_gl_inst_len() >>> 0);
   const jsl = new Uint32Array(k.memory.buffer, k.cad_gl_js_ptr() >>> 0, k.cad_gl_js_len() >>> 0).slice();
-  const buf = gl.createBuffer()!, vao = gl.createVertexArray()!;
-  gl.bindVertexArray(vao);
-  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
-  gl.bufferData(gl.ARRAY_BUFFER, inst, gl.STATIC_DRAW);
-  for (let a = 0; a < 4; a++) {
-    gl.enableVertexAttribArray(a);
-    gl.vertexAttribPointer(a, 4, gl.FLOAT, false, STRIDE * 4, a * 16);
-    gl.vertexAttribDivisor(a, 1);
-  }
-  gl.bindVertexArray(null);
   // GPU の塗り (SOLID・WIPEOUT) の最後の位置。その前にある JS の図形は、後の塗りに隠れることがあるので描く順を守る
   let lastFill = -1;
   for (let i = n - 1; i >= 0; i--) if (inst[i * STRIDE] >= 1.5) { lastFill = i; break; }
@@ -258,7 +333,6 @@ function upload(r: any, sc: CadDrawScene, cache: Cache, lod: number): GlScene | 
     if (hatch && at !== prevAt) { runs++; prevAt = at; }
     breaks.push({ at, ent: jsl[i + 1], hatch });
   }
-  try { k.cad_gl_release(); } catch (e) { broken(e); }
   // 線種の模様の表 ([数, 最大の値, 値…])
   const pats: number[][] = sc.dashes;
   const dw = MAX_DASH + 2, dh = Math.max(1, pats.length);
@@ -269,90 +343,74 @@ function upload(r: any, sc: CadDrawScene, cache: Cache, lod: number): GlScene | 
     dd[i * dw] = Math.min(p.length, MAX_DASH); dd[i * dw + 1] = mx;
     for (let j = 0; j < Math.min(p.length, MAX_DASH); j++) dd[i * dw + 2 + j] = Math.abs(p[j]);
   });
-  const dashTex = gl.createTexture()!;
-  tex2d(gl, dashTex, gl.R32F, dw, dh, gl.RED, gl.FLOAT, dd);
-  const g: GlScene = { gen: glGen, sceneId: sc.id, lod, ox, oy, buf, vao, count: n, breaks, colKey: '', colTex: gl.createTexture()!, dashTex, runs };
-  void cache;
-  return g;
+  let h: unknown;
+  try { h = be.makeScene(inst, dd, dh); } finally { try { k.cad_gl_release(); } catch (e) { broken(e); } }
+  return { be, gen: be.gen(), kgen: kernGen(), sceneId: sc.id, lod, ox, oy, h, count: n, breaks, colKey: '', runs };
 }
 
-/** 【追加 0.10902】GPU で描くかの切り替え (試験・比べるため) */
-export const CadGl = { enabled: true, lastMs: 0, /** 区切りの上限 (描く順を守る図形の所で GPU の絵を重ねる回数。超えたら canvas で描く) */ maxRuns: 64 };
+/** 【追加 0.10902】GPU で描くかの切り替え (試験・比べるため)。【追加 0.10903】used は最後に描いた GPU の描き方 */
+export const CadGl = { enabled: true, lastMs: 0, /** 区切りの上限 (描く順を守る図形の所で GPU の絵を重ねる回数。超えたら canvas で描く) */ maxRuns: 64, used: '' as '' | 'webgl2' | 'webgpu' };
 
 /**
  * 仕分け先を GPU で描く (_renderGen の代わり)。描けたら真。描けない図面・状態なら偽 (呼んだ側が命令の束か JS で描く)
  */
 export function glDraw(r: any, cache: Cache, compositionScale: number): boolean {
-  if (!CadGl.enabled || DrawEngine.current === 'canvas' || glDead || r.isThumbnail || !canDraw(r, cache)) return false;
+  CadGl.used = '';
+  if (!CadGl.enabled || r.isThumbnail || !canDraw(r, cache)) return false;
   const ctx: CanvasRenderingContext2D = r.ctx;
   const W = ctx.canvas.width, H = ctx.canvas.height;
   if (!(W > 0 && H > 0)) return false;
-  const G = glCtx();
-  if (!G) return false;
+  const be = pickBackend();
+  if (!be) return false;
   let sc: CadDrawScene | null;
   try { sc = sceneFor(r, cache); } catch (e) { broken(e); return false; }
   if (!sc) return false;
   if (sc.dashes.some(p => p.length > MAX_DASH)) return false;
   const scale = r.view.scale;
-  // 円弧の割りは倍率の 1/2〜2 倍の間で使い回す (割るときは 2 倍の細かさで)
+  // 円弧の割りは倍率の 1/4〜1 倍の間で使い回す (割るときは 2 倍の細かさで)
   let g = GLS.get(cache);
   if (g === null && GLS.has(cache)) return false;
-  if (!g || g.gen !== glGen || g.sceneId !== sc.id || !(scale <= g.lod && scale >= g.lod / 4) || (g as any).kgen !== kernGen()) {
-    if (g) freeGl(g);
-    g = upload(r, sc, cache, scale * 2);
-    if (g) (g as any).kgen = kernGen();
+  if (!g || g.be !== be || g.gen !== be.gen() || g.sceneId !== sc.id || !(scale <= g.lod && scale >= g.lod / 4) || g.kgen !== kernGen()) {
+    if (g && g.gen === g.be.gen()) g.be.freeScene(g.h);
+    g = upload(be, r, sc, scale * 2);
     GLS.set(cache, g);
     if (!g) return false;
   }
   if (g.runs > CadGl.maxRuns) return false;
-  // 図面の原点を引いた座標で、f32 の桁が足りるか (画面の上で 1/8 画素より粗くならない)
+  // 図面の原点を引いた座標で、f32 の桁が足りるか
   const vb = r._viewBounds;
   if (vb) {
     const span = Math.max(Math.abs(vb.maxX - g.ox), Math.abs(vb.minX - g.ox), Math.abs(vb.maxY - g.oy), Math.abs(vb.minY - g.oy));
     if (span * scale > (1 << 20)) return false;
   }
   const t0 = performance.now();
-  const gl = G.gl;
-  const cv = G.cv as HTMLCanvasElement;
-  if (cv.width !== W) cv.width = W;
-  if (cv.height !== H) cv.height = H;
-  gl.viewport(0, 0, W, H);
-  gl.useProgram(G.prog);
-  gl.enable(gl.BLEND);
-  gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
   // 色の表 (テーマ・レイヤの色が変わったら送り直す)
   if (g.colKey !== sc.colorKey) {
-    const cols = new Uint8Array(Math.max(1, sc.colors.length) * 4);
+    const n = Math.max(1, sc.colors.length);
+    const cols = new Uint8Array(n * 4);
     sc.colors.forEach((s, i) => cols.set(rgba(s), i * 4));
-    tex2d(gl, g.colTex, gl.RGBA8, Math.max(1, sc.colors.length), 1, gl.RGBA, gl.UNSIGNED_BYTE, cols);
+    be.setColors(g.h, cols, n);
     g.colKey = sc.colorKey;
   }
   const layers = sc.layers.map(ln => r.doc.layer(ln));
   const vis = new Uint8Array(layers.map(l => (l.visible && l.plottable) ? 255 : 0));
-  tex2d(gl, G.visTex, gl.R8, Math.max(1, vis.length), 1, gl.RED, gl.UNSIGNED_BYTE, vis.length ? vis : new Uint8Array(1));
-  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, G.visTex); gl.uniform1i(G.u.uVis, 0);
-  gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, g.colTex); gl.uniform1i(G.u.uCol, 1);
-  gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, g.dashTex); gl.uniform1i(G.u.uDash, 2);
   // 1 コマの値
   const dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1;
   const c = r._csize();
   const m = r._rotMatrix(dpr, c.w, c.h);   // [a, b, c, d, e, f]
-  gl.uniform3f(G.u.uView, scale, g.ox * scale + r.view.tx, -g.oy * scale + r.view.ty);
-  gl.uniformMatrix3fv(G.u.uDev, false, [m[0], m[1], 0, m[2], m[3], 0, m[4], m[5], 1]);
-  gl.uniform2f(G.u.uSize, W, H);
-  gl.uniform1f(G.u.uK, Math.hypot(m[0], m[1]));
   const pol = r._lwPolicy();
   const effectiveScale = scale * compositionScale;
   const unitMm = pol.mmPerUnit === 1 ? (r._paperMmPerUnit || 1) : pol.mmPerUnit;
   const lwScale = (r.scaleLineWeight ? effectiveScale : (r.fitScale * compositionScale)) / unitMm;
   const cap = Math.max(2, Math.min(6, (r.canvas.width || 900) * 0.004));
   const pxPerMm = pol.pxPerMm && !r.scaleLineWeight ? pol.pxPerMm : 0;
-  gl.uniform4f(G.u.uLw, pxPerMm, pol.pxBaseMm || 0, pol.show ? 1 : 0, cap);
-  gl.uniform2f(G.u.uLw2, lwScale, effectiveScale);
   const bg = rgba(r.constructor.themeBg(r.theme));
-  gl.uniform4f(G.u.uBg, bg[0] / 255, bg[1] / 255, bg[2] / 255, 1);
-  gl.bindVertexArray(g.vao);
-  // 区切りごとに GPU で描いて重ね、ハッチングを描く。ほかの JS の図形は最後にまとめて描く
+  const u = new Float32Array([scale, g.ox * scale + r.view.tx, -g.oy * scale + r.view.ty, Math.hypot(m[0], m[1]),
+    m[0], m[1], m[2], m[3], m[4], m[5], W, H, pxPerMm, pol.pxBaseMm || 0, pol.show ? 1 : 0, cap, lwScale, effectiveScale,
+    bg[0] / 255, bg[1] / 255, bg[2] / 255]);
+  be.begin(g.h, W, H, u, vis);
+  const cv = be.canvas();
+  // 区切りごとに GPU で描いて重ね、描く順を守る図形を描く。ほかの JS の図形は最後にまとめて描く
   const late: { ent: number; layer: number }[] = [];
   const layerOfEnt = (i: number) => { let s = 0; for (let l = 0; l < sc!.layerCounts.length; l++) { s += sc!.layerCounts[l]; if (i < s) return l; } return sc!.layerCounts.length - 1; };
   const cull = r._cullRect;
@@ -371,11 +429,7 @@ export function glDraw(r: any, cache: Cache, compositionScale: number): boolean 
   };
   const flush = (from: number, to: number) => {
     if (to <= from) return;
-    gl.clearColor(0, 0, 0, 0);
-    gl.clear(gl.COLOR_BUFFER_BIT);
-    // 区切りの頭から描く: 属性の位置をずらして描く
-    for (let a = 0; a < 4; a++) { gl.bindBuffer(gl.ARRAY_BUFFER, g!.buf); gl.vertexAttribPointer(a, 4, gl.FLOAT, false, STRIDE * 4, from * STRIDE * 4 + a * 16); }
-    gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, to - from);
+    be.draw(g!.h, from, to);
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.drawImage(cv, 0, 0);
@@ -391,8 +445,9 @@ export function glDraw(r: any, cache: Cache, compositionScale: number): boolean 
     drawJs(b.ent, li);
   }
   flush(from, g.count);
-  gl.bindVertexArray(null);
+  be.end(g.h);
   for (const l of late) drawJs(l.ent, l.layer);
   CadGl.lastMs = performance.now() - t0;
+  CadGl.used = be.kind;
   return true;
 }
