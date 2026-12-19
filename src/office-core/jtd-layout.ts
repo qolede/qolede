@@ -519,6 +519,11 @@ export async function renderJtd(model: JtdModel, host: HTMLElement, stale: (() =
         if (st.bold) sp.style.fontWeight = 'bold';
         if (st.italic) sp.style.fontStyle = 'italic';
         if (st.sizePt) sp.style.fontSize = st.sizePt + 'pt';
+        // 【追加 0.10862】標準より大きな字の行は、行送りに字の大きさの差を足した高さにする (行間を同じに保つ)。一太郎の PDF で、
+        // 行送り 5.60 mm・標準 10.5 pt の文書の 20 pt の行は 8.96 mm、15 pt の行は 7.19 mm (= 行送り + 大きさの差) だった。
+        // 0.10861 までは字の大きさ (1em) を上限にしていたので、大きな字の行が一太郎より 1 mm ほど低く、後ろの行が上へずれていた。
+        // 改行幅を決めた段落 (表の行の改行幅を受けたセルの段落も) は、大きな字があっても決めた幅のまま (年次計画の表で確かめた)
+        if (st.sizePt && ps && lh === null && st.sizePt > ps.fontPt + 0.01) sp.style.lineHeight = 'calc(var(--jtd-plh, var(--jtd-lh)) + ' + ((st.sizePt - ps.fontPt) * 25.4 / 72).toFixed(2) + 'mm)';
         if (st.color) sp.style.color = st.color;
         if (st.underline) { sp.style.textDecoration = 'underline'; if (st.underline === 2) sp.style.textDecorationThickness = '2px'; sp.classList.add('jtd-ul'); }   // 【変更 0.414】jtd-ul: 横の倍率の箱 (.jtd-sx) にも下線を引く (CSS)
         if (st.emphasis) { sp.style.textEmphasis = 'filled dot'; sp.style.textEmphasisPosition = st.emphasis + ' right'; }
