@@ -60,6 +60,8 @@ pub struct Cf {
     pub mask: u32,
     pub style: Option<u16>, pub font: Option<u16>, pub ea_font: Option<u16>, pub ansi_font: Option<u16>, pub sym_font: Option<u16>,
     pub size: Option<i16>, pub color: Option<Color>, pub pos: Option<i16>,
+    /// 【追加 0.10805】pp10runid (StyleTextProp9Atom の何番目の書式か)
+    pub pp10: Option<u8>,
 }
 pub struct Rd<'a> { pub d: &'a [u8], pub p: usize, pub end: usize, pub bad: bool }
 impl<'a> Rd<'a> {
@@ -103,7 +105,38 @@ pub fn read_cf(r: &mut Rd) -> Cf {
     if m & 0x2_0000 != 0 { f.size = Some(r.u16() as i16); }
     if m & 0x4_0000 != 0 { f.color = Some(r.color()); }
     if m & 0x8_0000 != 0 { f.pos = Some(r.u16() as i16); }
+    // 【追加 0.10805】位置の後の拡張: pp10ext (runid 4 ビット)・newEA・cs の書体・pp11ext
+    if m & 0x10_0000 != 0 { f.pp10 = Some((r.u32() & 0xF) as u8); }
+    if m & 0x100_0000 != 0 { r.u16(); }
+    if m & 0x200_0000 != 0 { r.u16(); }
+    if m & 0x400_0000 != 0 { r.u32(); }
     f
+}
+
+/// 【追加 0.10805】PowerPoint 2000 の段落の拡張 (TextPFException9): 自動の番号を使うか・番号の形と始まり
+#[derive(Clone, Default, Debug)]
+pub struct Pf9 { pub auto: Option<bool>, pub scheme: Option<(u16, u16)> }
+/// StyleTextProp9Atom (0x0FAC) の並び (TextPFException9・TextCFException9・TextSIException の組)
+pub fn read_pf9(d: &[u8], r: &Rec) -> Vec<Pf9> {
+    let mut rd = Rd { d, p: r.start, end: r.end, bad: false };
+    let mut v = Vec::new();
+    while rd.p + 12 <= rd.end && v.len() < 4096 {
+        let m = rd.u32();
+        let mut x = Pf9::default();
+        if m & 0x80_0000 != 0 { rd.u16(); }
+        if m & 0x200_0000 != 0 { x.auto = Some(rd.u16() != 0); }
+        if m & 0x100_0000 != 0 { let a = rd.u16(); let b = rd.u16(); x.scheme = Some((a, b)); }
+        let cm = rd.u32();
+        if cm & 0x10_0000 != 0 { rd.u32(); }
+        let sm = rd.u32();
+        for b in [0x1, 0x2, 0x4] { if sm & b != 0 { rd.u16(); } }
+        if sm & 0x20 != 0 { rd.u32(); }
+        if sm & 0x40 != 0 { rd.u16(); }
+        if sm & 0x200 != 0 { let n = rd.u32() as usize; for _ in 0..n.min(10_000) { rd.u32(); } }
+        if rd.bad { break; }
+        v.push(x);
+    }
+    v
 }
 
 /// 欄の印 (位置と種類。kind: 1 スライド番号・2 日付 (書式 fmt)・3 日付 (汎用)・4 ヘッダー・5 フッター・6 RTF の日付)
@@ -122,6 +155,8 @@ pub struct Body {
     pub links: Vec<Link>,
     pub outline: Option<u32>,
     pub ruler: Option<Ruler>,
+    /// 【追加 0.10805】段落の拡張の並び (runid で引く)
+    pub pf9: Vec<Pf9>,
 }
 
 /// 記録の並び (図形の ClientTextbox の中身、または SlideListWithText の 1 組) から本文を組む
