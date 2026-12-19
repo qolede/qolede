@@ -2327,17 +2327,13 @@ export class BaseDwgParser {
    * (立てば埋め込みの MTEXT。R2018 の複数行の属性と同じ欄)。LibreDWG でも見本で確かめていない (debugging の扱い) ので、値が壊れていれば
    * 描かない。描くのは 位置の円 (半径)・文字 (埋め込みの MTEXT か、無ければメモ)・位置から文字への線
    */
-  _entPositionMarker(o: DwgEntityHead): DwgEntityBody {
-    const r = o.r, T = () => this._entT(o);
-    r.readBL();
-    const p = r.read3BD(), rad = r.readBD();
-    const notes = T();
-    r.readBD();
-    const visible = r.readBit();
-    r.readUnsignedByte();
-    const framed = r.readBit();
-    let em: ReturnType<typeof readDwgEmbeddedMtext> | null = null;
-    if (framed) { try { em = readDwgEmbeddedMtext(r, T); } catch (e) { ParseWarn.skip('BaseDwgParser.positionMarker', e); } }
+  _entPositionMarker(o: DwgEntityHead): DwgEntityBody {   // 【変更 0.10765】読みは dwg_ent.rs (position_marker・embedded_mtext)。ここは読んだ数と文字から作るだけ
+    const r = o.r, v = this.ver, K = this._kernOf(r);
+    const R = K.bodyS(1015, r, v >= 21 ? (o.sr || null) : null, v), b = K.takeBytes();
+    const notes = DwgKernel.text(R, 10, b, r), visible = R[6] !== 0;
+    if (R[8] === 2) ParseWarn.skip('BaseDwgParser.positionMarker', DwgKernel.error(R[9]));
+    const em = R[8] === 1 ? { ins: [R[16], R[17], R[18]], width: R[19], height: R[20], attachment: R[21], text: DwgKernel.text(R, 13, b, r) } : null;
+    const p = [R[2], R[3], R[4]], rad = R[5];
     if (!p.every(x => Number.isFinite(x) && Math.abs(x) < 1e12) || !(rad >= 0 && rad < 1e12)) return null;
     const P0 = entityP0, at = new Point2D(p[0], p[1]);
     const out: CadEntity[] = [new CadPoint(at, P0())];
