@@ -421,7 +421,7 @@ export const MESH_FBX_NODES = 100_000_000;           // FBX の節の木をた�
 export const MESH_FBX_DEPTH = 256;                   // 【追加 0.1281】FBX の節の入れ子の深さ (ふつうは 10 段に満たない)
 export const MESH_FBX_ARRAY_BYTES = mb(1024);        // 【追加 0.1281】FBX の配列 1 つを展開した大きさ (頂点 2,000 万 × 3 × 8 バイトで約 460 MB)
 // 【変更 0.11510】上の FBX の 3 つは rust/kernels/src/fbx_read.rs (NODES_MAX・DEPTH_MAX・ARRAY_BYTES) が使う。変えるときは両方を (ここは凍結した前の TS の試験が使う)
-export const MESH_MESHOPT_BYTES = mb(1024);         // 【追加 0.1422】glTF の meshopt の bufferView 1 つを戻した大きさ (count × byteStride)
+export const MESH_MESHOPT_BYTES = mb(1024);         // 【追加 0.1422】glTF の meshopt の bufferView 1 つを戻した大きさ (count × byteStride)。【変更 0.11511】rust/kernels の gltf_read.rs にも同じ値 (MESH_TRIS も)
 export const MESH_SIDE_BYTES = mb(64);              // 同じフォルダの関係ファイル (OBJ の .mtl・glTF の .bin) を読む大きさ (1 つあたり)
 export const MESH_SIDE_HEAD_BYTES = mb(1);          // OBJ の mtllib を探す先頭の範囲
 export const MESH_TEXTURE_BYTES = mb(64);           // 【追加 0.2062】3D メッシュに貼る画像 1 つのファイルの大きさ
