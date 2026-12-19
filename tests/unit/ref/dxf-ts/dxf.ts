@@ -1,6 +1,6 @@
-import { GeoDataReader } from '../../../../src/cad-engine/geodata';   // 【追加 0.1183】
-import { SortEnts } from '../../../../src/cad-engine/sortents';   // 【追加 0.1184】
-import { XClip } from '../../../../src/cad-engine/xclip';   // 【追加 0.1185】
+import { GeoDataReader } from './objects';   // 【追加 0.1183】
+import { SortEnts } from './objects';   // 【追加 0.1184】
+import { XClip } from './objects';   // 【追加 0.1185】
 import { buildDimension } from './dim-build';   // 【追加 0.3432】
 import type { DimGeom, DimStyleVars } from './dim-build';
 import { hatchGradient, CadArc, CadBlock, CadCircle, CadColor, CadDimension, CadDocument, CadEllipse, CadHatch, CadHeader, CadInsert, CadLayer, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadViewport, CadWipeout, CadXline, decodeCadTextCodes, EntityProperties, PaperLayout, ParseProgress, ParseWarn, Point2D } from '../../../../src/cad-engine/model';

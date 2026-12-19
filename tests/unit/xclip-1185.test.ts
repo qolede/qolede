@@ -7,6 +7,8 @@ import { DwgReader, DxfReader } from '../../src/cad-engine/index';
 import { CadBlock, CadInsert, CadSolid, EntityProperties, Point2D } from '../../src/cad-engine/model';
 import { DocumentPostProcessor } from '../../src/cad-engine/post-process';
 import { XClip, xclipPolygon } from '../../src/cad-engine/xclip';
+/** 【追加 0.11302】OBJECTS などの読み (dxf_objects.rs) を、節 sec の群コードだけの図面で受け取る */
+const objectsOf = (codes: { code: number; value: string }[], sec = 'OBJECTS') => (DxfReader.splitCodes([{ code: 0, value: 'SECTION' }, { code: 2, value: sec }, ...codes, { code: 0, value: 'ENDSEC' }, { code: 0, value: 'EOF' }]) as any).objects;
 
 const enc = (lines: (string | number)[]) => new TextEncoder().encode(lines.join('\n') + '\n').buffer;
 const solid = (x: number) => [0, 'SOLID', 8, '0', 10, x, 20, 0, 11, x + 10, 21, 0, 12, x, 22, 10, 13, x + 10, 23, 10];
@@ -37,7 +39,7 @@ describe('読み取り', () => {
     const codes = [c(0, 'DICTIONARY'), c(5, 'D1'), c(330, 'AA'), c(0, 'DICTIONARY'), c(5, 'D2'), c(330, 'D1'),
       c(0, 'SPATIAL_FILTER'), c(5, 'F'), c(330, 'D2'), c(100, 'AcDbSpatialFilter'), c(70, 3), c(10, 0), c(20, 0), c(10, 4), c(20, 0), c(10, 0), c(20, 4),
       c(72, 1), c(40, 9), c(73, 1), c(40, 8), ...[1, 0, 0, 1, 0, 1, 0, 2, 0, 0, 1, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0].map(v => c(40, v)), c(0, 'ENDSEC')];
-    expect(xy(XClip.fromDxf(codes).get('AA')!)).toEqual([[1, 2], [5, 2], [1, 6]]);
+    expect(xy(DxfReader.xclipOf(objectsOf(codes)).get('AA')!)).toEqual([[1, 2], [5, 2], [1, 6]]);
   });
   test('xclipPolygon: 点が 1 つ・行列が足りない・数でないときは null', () => {
     const I = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0];

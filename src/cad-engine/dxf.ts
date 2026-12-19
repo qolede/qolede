@@ -1,5 +1,6 @@
 import { GeoDataReader } from './geodata';   // 【追加 0.1183】
 import { SortEnts } from './sortents';   // 【追加 0.1184】
+import type { SortTable } from './sortents';
 import { XClip } from './xclip';   // 【追加 0.1185】
 import { buildDimension } from './dim-build';   // 【追加 0.3432】
 import type { DimGeom, DimStyleVars } from './dim-build';
@@ -63,8 +64,6 @@ const DXF_BINARY_PAIRS = 1 << 18;
 /** 【追加 0.6991】部品を使うか (試験で切り替える)。last は最後のバイナリ DXF の読みで部品を使ったか ('kernel'・'ts') */
 export const dxfKernelTuning = { kernel: true, last: '' };
 const HEX2 = Array.from({ length: 256 }, (_, i) => (i | 0x100).toString(16).slice(1).toUpperCase());
-/** 【追加 0.3771】文字の符号 (0〜127) → 16 進の数字の値。数字でなければ -1 */
-const HEXVAL = Int8Array.from({ length: 128 }, (_, c) => c >= 48 && c <= 57 ? c - 48 : c >= 65 && c <= 70 ? c - 55 : c >= 97 && c <= 102 ? c - 87 : -1);
 // 【変更 0.10692】寸法スタイルの群コード → 変数の表 (DIM_VAR_CODES・DIM_CODE_KEY) は rust/kernels の dxf_tables.rs に移した
 /** 【追加 0.3432】寸法のブロックが無いときに組み立てる材料 (読んだ DIMENSION → 点と寸法スタイル)。buildMissingDimBlocks が使って消す */
 const dimBuild = new WeakMap<CadDimension, { geom: DimGeom; vars: DimStyleVars }>();
@@ -85,7 +84,15 @@ interface DxfEnc { bin: number; enc: string | null; valid: number; ask: number; 
 /** 【追加 0.10052】部品 (dxf_doc.rs) が作った記録の切り分けの計画 (v) と、その節の始めの組の番号 (base) */
 interface DxfPlan { base: number; v: Float64Array }
 /** 【追加 0.10052】節 (名前 → 組) と、ENTITIES・BLOCKS の計画 */
-interface DxfSections { sections: Record<string, DxfCode[]>; plans: { ents: DxfPlan | null; blocks: DxfPlan | null }; tables: DxfTablesJson; paper: DxfPaperRead }
+interface DxfSections { sections: Record<string, DxfCode[]>; plans: { ents: DxfPlan | null; blocks: DxfPlan | null }; tables: DxfTablesJson; paper: DxfPaperRead; objects: DxfObjectsRead }
+/** 【追加 0.11302】OBJECTS の残りと ACDSDATA の読み (dxf_objects.rs の dxf_doc_objects・dxf_doc_acds)。数の null は NaN */
+interface DxfObjectsRead {
+  sort: [string, [string, string][]][];   // 描く順の表: 持ち主, [図形, 並べ替え] (大文字の 16 進)
+  xclip: [string, (number | null)[], (number | null)[], (number | null)[] | null][];   // 切り抜き: 挿入, 境界の x, y…, 4×3 の行列, 反転の内側
+  geo: [number | null, number | null, number | null, number | null, number | null, number | null, number | null, number | null, number | null, number | null, string, string] | null;
+  info: [number, string | number][];   // 図面のプロパティ: [群コード, 生の文字 (2〜9・300〜309) か正の数 (40〜42)]
+  acds: Map<string, Uint8Array> | null;
+}
 /** 【追加 0.11301】用紙空間の組み立ての読み (dxf_doc.rs の dxf_doc_paper)。ビューポートは値と、組の中の番号の文字を引く関数 */
 interface DxfPaperRead { vps: { name: string; sub: boolean; g: Float64Array; str: (k: number) => string }[]; sizes: { g: Float64Array; name: string; br: string | null }[] }
 /** 【追加 0.10621】部品 (dxf_tables.rs の dxf_doc_tables) が読んだ HEADER と表。数の null は NaN (parseInt・parseFloat の NaN) */
@@ -270,10 +277,23 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
       const g = pv.subarray(q, q + 11);
       paper.sizes.push({ g, name: g[4] >= 0 ? at1(g[4]).trim() : '', br: g[10] >= 0 ? at1(g[10]).trim() : null });
     }
-    return { sections, plans, tables, paper };
+    // 【追加 0.11302】OBJECTS の描く順・切り抜き・地理的位置・図面のプロパティと ACDSDATA の ASM_Data
+    k.dxf_doc_objects(o[0], o[1]);
+    const objects = JSON.parse(new TextDecoder().decode(takeResult(k))) as DxfObjectsRead;
+    objects.acds = null;
+    const ac = at.get('ACDSDATA');
+    if (ac) {
+      const bad = k.dxf_doc_acds(ac[0], ac[1]) < 0;
+      const bytes = takeResult(k), v = takeF64(k);
+      if (bad) new Uint8Array(v[0]);   // 長さが負: 0.11301 までと同じ RangeError
+      const map = new Map<string, Uint8Array>(), td = new TextDecoder();
+      for (let n = 0, q = 1, p = 0; n < v[0]; n++, q += 2) { const h = td.decode(bytes.subarray(p, p + v[q])); p += v[q]; map.set(h, bytes.slice(p, p + v[q + 1])); p += v[q + 1]; }
+      if (map.size) objects.acds = map;
+    }
+    return { sections, plans, tables, paper, objects };
   }
   /** 【変更 0.10052】節から図面を作る (0.10051 までの parseCodes の後半) */
-  static parseSections({ sections, plans, tables: tj, paper }: DxfSections) {
+  static parseSections({ sections, plans, tables: tj, paper, objects }: DxfSections) {
     this._imageDefs = new Map(tj.imageDefs);   // 【変更 0.10622】IMAGEDEF の読みは dxf_tables.rs (0.10621 までは parseImageDefs)
     const header = this.headerOf(tj);
     const layers = this.layersOf(tj);
@@ -295,14 +315,13 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     this._mtextLinks = new Map();
     this._layerHandles = new Map(tj.layerHandles);
     this._blockRecHandles = this.blockRecordsOf(tj);
-    this._acds = this.parseAcds(sections['ACDSDATA'] || []);   // 【追加 0.1089】
+    this._acds = objects.acds;   // 【追加 0.1089】【変更 0.11302】読みは dxf_objects.rs の dxf_doc_acds (0.11301 までは parseAcds)
     // 【変更 0.10622】ヘッダーの寸法の変数の既定 ($DIMTXT など、【追加 0.3432】寸法のブロックの無い寸法の組み立てに使う変数も) と DIMSTYLE の表・
     // WIPEOUTVARIABLES の枠・下敷きの定義・多重線スタイルの読みは dxf_tables.rs (0.10621 までは parseDimStyles・parseWipeoutFrame・
     // parseUnderlayDefs・parseMlineStyles)
     this._dimDefault = tj.dimDefault;
     this._dimStyles = new Map(tj.dimStyles);
     this._dimVarList = tj.dimVars || [];   // 【追加 0.10692】
-    const objs = sections['OBJECTS'] || [];
     this._wipeoutFrame = !!tj.wipeoutFrame;
     this._underlayFiles = new Map(tj.underlays);
     this._mlineStyles = this.mlineStylesOf(tj);   // 【追加 0.4161】
@@ -314,7 +333,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     // 【追加 0.1184】描く順 (SORTENTSTABLE) で、空間・ブロックの図形を並べ替える
     let drawOrder = false;
     try {
-      for (const t of SortEnts.fromDxf(objs)) {
+      for (const t of this.sortTablesOf(objects)) {
         const name = (this._blockRecHandles || {})[t.owner] || '';
         const list = /^\*model_space$/i.test(name) ? modelEntities : /^\*paper_space$/i.test(name) ? entResult.paperEntities
           : name ? (blocks[name] || blocks[Object.keys(blocks).find(k => k.toUpperCase() === name.toUpperCase()) || ''])?.entities() : null;
@@ -322,7 +341,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
       }
     } catch (e) { ParseWarn.skip('DxfReader.sortEnts', e); }
     // 【追加 0.1185】ブロックの切り抜き (XCLIP)
-    try { XClip.attach([modelEntities, entResult.paperEntities, ...Object.values(blocks).map(b => b.entities())], XClip.fromDxf(objs)); } catch (e) { ParseWarn.skip('DxfReader.xclip', e); }
+    try { XClip.attach([modelEntities, entResult.paperEntities, ...Object.values(blocks).map(b => b.entities())], this.xclipOf(objects)); } catch (e) { ParseWarn.skip('DxfReader.xclip', e); }
     // 【追加 0.971】点の表示の形と大きさ ($PDMODE・$PDSIZE、仕様書のヘッダー変数)。0.970 までは見ずに、いつも小さな丸で描いた
     this.applyPointDisplay(header, modelEntities, entResult.paperEntities, blocks);
     const blockViewports = this.paperViewportsOf(paper);
@@ -346,9 +365,9 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     if (drawOrder) doc._drawOrder = true;   // 【追加 0.1184】
     try { const tf = this.textFontsOf(tj); if (Object.keys(tf).length) doc._textFonts = tf; } catch (e) { ParseWarn.skip('DxfReader.textFonts', e); }   // 【追加 0.4062】
     // 【追加 0.1183】地理的位置 (GEODATA)。地図に重ねるときに使う
-    try { const g = GeoDataReader.fromDxf(objs); if (g) doc._geo = g; } catch (e) { ParseWarn.skip('DxfReader.geoData', e); }
+    try { const g = this.geoDataOf(objects); if (g) doc._geo = g; } catch (e) { ParseWarn.skip('DxfReader.geoData', e); }
     // 【追加 0.4611】図面のプロパティ (DWGPROPS) とヘッダーの最終保存者・編集時間を、DWG と同じ形 (doc._dwgInfo) にする (作者の依頼)
-    try { const info = this.parseFileInfo(objs, header); if (info) doc._dwgInfo = info; } catch (e) { ParseWarn.skip('DxfReader.fileInfo', e); }
+    try { const info = this.fileInfoOf(objects, header); if (info) doc._dwgInfo = info; } catch (e) { ParseWarn.skip('DxfReader.fileInfo', e); }
     return doc;
   }
   /**
@@ -359,30 +378,18 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
    *   ・無ければヘッダーの $LASTSAVEDBY・$TDINDWG・$HYPERLINKBASE (作成・更新日時はヘッダーの $TDUCREATE などを DwgInfo が読む)
    *   文字は \U+XXXX・\M+ を戻す。何も無ければ null
    */
-  static parseFileInfo(objs: DxfCode[], header: CadHeader): DwgFileInfo | null {
+  static fileInfoOf(objects: DxfObjectsRead, header: CadHeader): DwgFileInfo | null {   // 【変更 0.11302】XRECORD を探して組を拾うのは dxf_objects.rs (0.11301 までは parseFileInfo)
     const info: DwgFileInfo = {};
     const txt = (v: string) => decodeCadTextCodes(v).trim();
-    for (let i = 0; i < objs.length; i++) {
-      if (objs[i].code !== 0 || objs[i].value.trim() !== 'XRECORD') continue;
-      let j = i + 1;
-      while (j < objs.length && objs[j].code !== 0 && objs[j].code !== 1) j++;
-      if (j >= objs.length || objs[j].code !== 1 || objs[j].value.trim() !== 'DWGPROPS COOKIE') continue;
-      const keys: Record<number, keyof DwgFileInfo> = { 2: 'title', 3: 'subject', 4: 'author', 6: 'comments', 7: 'keywords', 8: 'lastSavedBy', 9: 'revision' };
-      for (j++; j < objs.length && objs[j].code !== 0; j++) {
-        const { code, value } = objs[j];
-        const k = keys[code];
-        if (k) { const v = txt(value); if (v) (info as Record<string, unknown>)[k] = v; }
-        else if (code >= 300 && code <= 309) {
-          const v = txt(value), eq = v.indexOf('=');
-          if (eq > 0 && v.slice(eq + 1).trim()) (info.custom ||= []).push([v.slice(0, eq).trim(), v.slice(eq + 1).trim()]);
-        } else if (code === 40 || code === 41 || code === 42) {
-          const n = parseFloat(value);
-          if (!Number.isFinite(n)) continue;
-          if (code === 40) { if (n > 0) info.editDays = n; }
-          else if (n > 0) { if (code === 41) info.created = n; else info.updated = n; }
-        }
+    const keys: Record<number, keyof DwgFileInfo> = { 2: 'title', 3: 'subject', 4: 'author', 6: 'comments', 7: 'keywords', 8: 'lastSavedBy', 9: 'revision' };
+    for (const [code, value] of objects.info) {
+      const k = keys[code];
+      if (typeof value === 'number') { if (code === 40) info.editDays = value; else if (code === 41) info.created = value; else info.updated = value; }
+      else if (k) { const v = txt(value); if (v) (info as Record<string, unknown>)[k] = v; }
+      else {
+        const v = txt(value), eq = v.indexOf('=');
+        if (eq > 0 && v.slice(eq + 1).trim()) (info.custom ||= []).push([v.slice(0, eq).trim(), v.slice(eq + 1).trim()]);
       }
-      break;
     }
     const hv = (k: string) => { const v = header.variable(k); return typeof v === 'string' ? txt(v) : ''; };
     if (!info.lastSavedBy && hv('$LASTSAVEDBY')) info.lastSavedBy = hv('$LASTSAVEDBY');
@@ -1051,45 +1058,19 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     return out;
   }
   // -------------------------------------------------------------------------------------------------
-  /** 【追加 0.1089】ACDSDATA (R2013 以降) の ASM_Data を、図形のハンドルで引けるようにする。記録は 320 (ハンドル)・2 ASM_Data・94 (大きさ)・310 (16 進) */
-  static parseAcds(codes: DxfCode[]): Map<string, Uint8Array> | null {
-    if (!codes.length) return null;
-    const map = new Map<string, Uint8Array>();
-    let handle = '', inAsm = false, size = 0, hex: string[] = [];
-    let bins: Uint8Array[] = [];   // 【追加 0.8311】バイナリ DXF の 310 (DxfBinCode) のバイト
-    const flush = () => {
-      if (handle && bins.length && !hex.length) {
-        // 【追加 0.8311】バイナリ DXF はバイトをつなぐだけ (16 進の文字を経ない)
-        let total = 0;
-        for (const b of bins) total += b.length;
-        const n = Math.min(size || total, total), u = new Uint8Array(n);
-        for (let o = 0, k = 0; k < bins.length && o < n; k++) { const b = bins[k].subarray(0, n - o); u.set(b, o); o += b.length; }
-        map.set(handle, u);
-      } else if (handle && (hex.length || bins.length)) {
-        for (const b of bins) hex.push(new DxfBinCode(310, b).value);   // 混ざったとき (ふつうは無い) は文字にして今までどおり
-        bins = [];
-        const h = hex.join(''), n = Math.min(size || h.length / 2, h.length >> 1);
-        const u = new Uint8Array(n);
-        // 【変更 0.3771】2 字とも 16 進の数字なら表で引く (0.3761 までは 1 バイトごとに substr と parseInt。3D Gas station.dxf で読みの 4 割)。
-        //   ほかの字が混じるときだけ parseInt で今までと同じ値にする
-        for (let i = 0; i < n; i++) {
-          const c0 = h.charCodeAt(2 * i), c1 = h.charCodeAt(2 * i + 1);
-          const a = c0 < 128 ? HEXVAL[c0] : -1, b = c1 < 128 ? HEXVAL[c1] : -1;
-          u[i] = a >= 0 && b >= 0 ? a << 4 | b : parseInt(h.slice(2 * i, 2 * i + 2), 16);
-        }
-        map.set(handle, u);
-      }
-      inAsm = false; hex = []; bins = []; size = 0;
-    };
-    for (const gc of codes) {
-      if (gc.code === 0) { flush(); handle = ''; continue; }
-      if (gc.code === 320) handle = gc.value.trim().toUpperCase();
-      else if (gc.code === 2) { if (inAsm) flush(); inAsm = gc.value.trim() === 'ASM_Data'; }
-      else if (inAsm && gc.code === 94) size = parseInt(gc.value, 10) || 0;
-      else if (inAsm && gc.code === 310) { if (gc.bin) bins.push(gc.bin); else hex.push(gc.value.trim()); }
-    }
-    flush();
-    return map.size ? map : null;
+  /** 【追加 0.11302】描く順の表 (読みは dxf_objects.rs。0.11301 までは sortents.ts の SortEnts.fromDxf) */
+  static sortTablesOf(objects: DxfObjectsRead): SortTable[] {
+    return objects.sort.map(([owner, pairs]) => ({ owner, sort: new Map(pairs.map(([e, s]) => [e, BigInt('0x' + s)])) }));
+  }
+  /** 【追加 0.11302】ブロックの切り抜き (読みは dxf_objects.rs。0.11301 までは xclip.ts の XClip.fromDxf)。境界の多角形にするのは DWG と同じ xclip.ts */
+  static xclipOf(objects: DxfObjectsRead) {
+    return XClip.fromRead(objects.xclip.map(([h, p, m, q]) => [h, p.map(num), m.map(num), q && q.map(num)]));
+  }
+  /** 【追加 0.11302】地理的位置 (読みは dxf_objects.rs。0.11301 までは geodata.ts の GeoDataReader.fromDxf)。値を整えるのは DWG と同じ norm */
+  static geoDataOf(objects: DxfObjectsRead) {
+    const g = objects.geo;
+    if (!g) return null;
+    return GeoDataReader.norm({ ver: num(g[0]), type: num(g[1]), design: [num(g[2]), num(g[3])], ref: [num(g[4]), num(g[5])], hScale: num(g[6]), hUnits: num(g[7]), north: [num(g[8]), num(g[9])], cs: g[10], rss: g[11] });
   }
   // -------------------------------------------------------------------------------------------------
   /** 【追加 0.1221】複数行の属性 (ATTRIB・ATTDEF、R2018 から) の埋め込みの MTEXT を描く。無ければ null。

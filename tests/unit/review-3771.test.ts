@@ -4,6 +4,8 @@ import { DwgBitReader } from '../../src/cad-engine/dwg-bits';
 import { P21Ap202Parser } from '../../src/cad-engine/sxf-p21';
 import { DxfReader } from '../../src/cad-engine/dxf';
 import { FormatError } from '../../src/common/errors';
+/** 【追加 0.11302】OBJECTS などの読み (dxf_objects.rs) を、節 sec の群コードだけの図面で受け取る */
+const objectsOf = (codes: { code: number; value: string }[], sec = 'OBJECTS') => (DxfReader.splitCodes([{ code: 0, value: 'SECTION' }, { code: 2, value: sec }, ...codes, { code: 0, value: 'ENDSEC' }, { code: 0, value: 'EOF' }]) as any).objects;
 
 const rnd = (seed: number) => () => (seed = (seed * 1103515245 + 12345) >>> 0) / 4294967296;
 
@@ -79,9 +81,9 @@ describe('R4 DXF の ACDSDATA の 16 進', () => {
   const old = (h: string, size: number) => { const n = Math.min(size || h.length / 2, h.length >> 1); const u = new Uint8Array(n); for (let i = 0; i < n; i++) u[i] = parseInt(h.substr(2 * i, 2), 16); return Array.from(u); };
   it('大文字・小文字・16 進でない字が混じるときも parseInt と同じ', () => {
     for (const h of [['00FFab10'], ['0g1G'], [' 1-1+1'], ['ZZ', '7f'], ['１２AB']]) {
-      const m = DxfReader.parseAcds(codes(h))!;
+      const m = (objectsOf(codes(h), 'ACDSDATA').acds as Map<string, Uint8Array>);
       expect(Array.from(m.get('A1')!)).toEqual(old(h.map(s => s.trim()).join(''), 0));
     }
-    expect(Array.from(DxfReader.parseAcds(codes(['0102030405'], 3))!.get('A1')!)).toEqual([1, 2, 3]);
+    expect(Array.from((objectsOf(codes(['0102030405'], 3), 'ACDSDATA').acds as Map<string, Uint8Array>).get('A1')!)).toEqual([1, 2, 3]);
   });
 });

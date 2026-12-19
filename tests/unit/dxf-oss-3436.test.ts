@@ -1,8 +1,10 @@
 // 【追加 0.3436】DXF の OSS との突き合わせ (dxf-oss-1212) の I8: 反転した XCLIP (境界の内を消して外を残す)
 import { describe, expect, test } from 'vitest';
 import fs from 'node:fs';
-import { CadInsert, DocumentPostProcessor, Point2D } from '../../src/cad-engine/index';
+import { CadInsert, DocumentPostProcessor, DxfReader, Point2D } from '../../src/cad-engine/index';
 import { XClip } from '../../src/cad-engine/xclip';
+/** 【追加 0.11302】OBJECTS などの読み (dxf_objects.rs) を、節 sec の群コードだけの図面で受け取る */
+const objectsOf = (codes: { code: number; value: string }[], sec = 'OBJECTS') => (DxfReader.splitCodes([{ code: 0, value: 'SECTION' }, { code: 2, value: sec }, ...codes, { code: 0, value: 'ENDSEC' }, { code: 0, value: 'EOF' }]) as any).objects;
 
 const I = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0];
 const mtx = [...I, ...I].map(v => `40\n${v}\n`).join('');
@@ -19,7 +21,7 @@ const objs = (inv: boolean) => {
 };
 describe('I8 反転した XCLIP', () => {
   test('反転の記録があれば内側 (2 点は長方形) を境界にし、挿入を反転にする', () => {
-    const clips = XClip.fromDxf(objs(true));
+    const clips = DxfReader.xclipOf(objectsOf(objs(true)));
     const poly = clips.get('A1')!;
     expect(poly.map(p => [p.x, p.y])).toEqual([[10, 10], [20, 10], [20, 20], [10, 20]]);
     const ins = new CadInsert('B', new Point2D(0, 0), 1, 1, 0, undefined as any);
@@ -29,7 +31,7 @@ describe('I8 反転した XCLIP', () => {
     expect(ins.clipInv).toBe(true);
   });
   test('反転の記録が無ければ今までどおり', () => {
-    const clips = XClip.fromDxf(objs(false));
+    const clips = DxfReader.xclipOf(objectsOf(objs(false)));
     expect(clips.get('A1')!.length).toBe(4);
     expect(XClip.inverted.has(clips.get('A1')!)).toBe(false);
   });

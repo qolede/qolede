@@ -3,6 +3,8 @@
 import { describe, expect, test } from 'vitest';
 import { DxfReader, DxfBinCode } from '../../src/cad-engine/dxf';
 import { proxyBytesFromDxf } from '../../src/cad-engine/proxy-graphics';
+/** 【追加 0.11302】OBJECTS などの読み (dxf_objects.rs) を、節 sec の群コードだけの図面で受け取る */
+const objectsOf = (codes: { code: number; value: string }[], sec = 'OBJECTS') => (DxfReader.splitCodes([{ code: 0, value: 'SECTION' }, { code: 2, value: sec }, ...codes, { code: 0, value: 'ENDSEC' }, { code: 0, value: 'EOF' }]) as any).objects;
 
 const SENTINEL = 'AutoCAD Binary DXF\r\n\x1a\0';
 class Bin {
@@ -45,8 +47,8 @@ describe('バイナリ DXF の 310 (0.8311)', () => {
       const c310 = (u: number[]) => bin ? new DxfBinCode(310, Uint8Array.from(u)) : { code: 310, value: hexOf(u) };
       return [{ code: 0, value: 'ACDSRECORD' }, { code: 320, value: 'a1' }, { code: 2, value: 'ASM_Data' }, { code: 94, value: '190' }, c310(a), c310(z), { code: 0, value: 'ACDSRECORD' }];
     };
-    const want = DxfReader.parseAcds(mk(false))!;
-    const got = DxfReader.parseAcds(mk(true))!;
+    const want = (objectsOf(mk(false) as any, 'ACDSDATA').acds as Map<string, Uint8Array>);
+    const got = (objectsOf(mk(true) as any, 'ACDSDATA').acds as Map<string, Uint8Array>);
     expect([...got.keys()]).toEqual(['A1']);
     expect(got.get('A1')).toEqual(want.get('A1'));
     expect(got.get('A1')!.length).toBe(190);
