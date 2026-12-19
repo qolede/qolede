@@ -94,7 +94,8 @@ if (!quick && built) {
   run('ZIP の展開を部品と内蔵の展開で (Edge)', node, ['tests/regress/zip-wasm-compare.mjs', '20000'], (code, out) => ({ ok: code === 0 && /すべて ok/.test(out), show: tail(out, 4) }));   // 【追加 0.9401】
   run('IFC の流し読みの部品と前の道 (Edge)', node, ['tests/regress/ifc-wasm-compare.mjs', '2000'], (code, out) => ({ ok: code === 0 && /すべて ok/.test(out), show: tail(out, 6) }));   // 【追加 0.9441】
   run('標準PDFの「全体」と 1 ページ目の大きさ (Edge)', node, ['tests/regress/pdf-fit-smoke.mjs', html], (code, out) => ({ ok: code === 0 && /すべて ok/.test(out), show: tail(out, 4) }));   // 【追加 0.9462】
-  run('Shift_JIS の表を部品とブラウザで (Edge)', node, ['tests/regress/sjis-compare.mjs', '20000'], (code, out) => ({ ok: code === 0 && /すべて ok/.test(out), show: tail(out, 2) }));   // 【追加 0.9741】DM・SIMA
+  run('試験の Shift_JIS の表とブラウザ (Edge)', node, ['tests/regress/sjis-compare.mjs', '20000'], (code, out) => ({ ok: code === 0 && /すべて ok/.test(out), show: tail(out, 2) }));   // 【追加 0.9741】DM・SIMA 【変更 0.10041】表は試験だけのもの
+  run('部品の文字コード (encoding_rs) とブラウザ (Edge)', node, ['tests/regress/textdec-compare.mjs', '5000'], (code, out) => ({ ok: code === 0 && /すべて ok/.test(out), show: tail(out, 2) }));   // 【追加 0.10041】
 }
 
 console.log('\n-- まとめ');

@@ -174,6 +174,8 @@ if (NAME === 'kernels') {
        deflate64 (https://github.com/anatawa12/deflate64-rs) を使う (rust/kernels/src/inflate.rs)。0.9943 までは自前の展開だった。
      ・【追加 0.9952】SHA-256・MD5・SHA-1・Blowfish CFB・Argon2id に RustCrypto の crate (sha2・md-5・sha1・blowfish・cfb-mode・argon2、https://github.com/RustCrypto)、
        CRC-32 に crc32fast (https://github.com/srijs/rust-crc32fast) を使う。0.9951 までは自前の計算だった (RC4 と Excel の XOR は今も自前)。
+     ・【追加 0.10041】文字コードの読み (Shift_JIS・EUC-JP・ISO-2022-JP・UTF-16 ほか) に encoding_rs (Mozilla、https://github.com/hsivonen/encoding_rs) を使う
+       (rust/kernels/src/textdec.rs)。WHATWG Encoding の表を含む (BSD-3-Clause)。0.10031 までは Shift_JIS だけ自前の表、ほかはブラウザの TextDecoder を呼んでいた。
      ・組み込んだ crate: ${list}
        (kernels.wasm、${Number(bytes).toLocaleString()} バイト、SHA-256 ${sha}。使う crate の版は rust/Cargo.lock)。
        組み立てのときだけ動く proc-macro (thiserror-impl・syn など) は wasm に入らないので除いた。二つ以上から選べる許諾は、GPL-3.0 と両立する MIT を選んだ。

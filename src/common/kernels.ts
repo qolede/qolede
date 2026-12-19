@@ -559,7 +559,6 @@ export function kernelsModule(): WebAssembly.Module {
 }
 // 【追加 0.9421】DGN の読み取り (dgn.rs) は Math.hypot (2 つと 4 つの引数) と、名前を JS の文字にして番号にする所 (setNameHook) も呼ぶ
 let nameHook: ((ptr: number, len: number) => number) | null = null;
-const enc8 = new TextEncoder();   // 【追加 0.9971】js_td8
 /** 【追加 0.9431】部品が名前のバイト列 (部品のメモリーの ptr・len) を渡してくる所を差し替える。null なら -1 を返す */
 export function setNameHook(f: ((ptr: number, len: number) => number) | null): void { nameHook = f; }
 /**
@@ -575,48 +574,16 @@ export type RtfFontHook = (p: number, n: number, cp: number, cpn: number, semi: 
 let rtfFont: RtfFontHook | null = null;
 export function setRtfFont(f: RtfFontHook | null) { rtfFont = f; }
 function kernelsImports(): { imports: WebAssembly.Imports; bind: (k: KernelsExports) => void } {
-  let k: KernelsExports | null = null;
-  let pending = '';
-  const decoders = new Map<string, TextDecoder>();   // 【追加 0.9971】js_td の TextDecoder を名前ごとに使い回す (作るのが重い)
   const env = {
     js_atan2: Math.atan2, js_sin: Math.sin, js_cos: Math.cos, js_hypot: Math.hypot, js_tan: Math.tan,   // 【変更 0.9992】js_tan (DrawingML の形の計算 dml_geom.rs)
     js_sinh: Math.sinh, js_cosh: Math.cosh, js_asin: Math.asin, js_atan: Math.atan, js_atanh: Math.atanh, js_pow: Math.pow, js_hypot4: Math.hypot,
     js_hypot2: Math.hypot, js_hypot3: Math.hypot,   // 【追加 0.9481】ACIS・代理図形 (acis.rs・proxy_gfx.rs)
     js_dgn_name: (ptr: number, len: number) => (nameHook ? nameHook(ptr >>> 0, len >>> 0) : -1),
     js_rtf_font: (p: number, n: number, cp: number, cpn: number, semi: number) => (rtfFont ? rtfFont(p, n, cp, cpn, semi) : 1),   // 【追加 0.9838】
-    // 【追加 0.9969】MIME の文字 (mime.rs): new TextDecoder(label).decode。投げたら -1。文字は js_text_take で渡す
-    js_td(p: number, n: number, lp: number, ln: number, fatal: number): number {
-      const m = k!.memory.buffer;
-      const label = u16String(new Uint16Array(m, lp >>> 0, ln >>> 0));
-      const key = (fatal ? '1' : '0') + label;
-      try {
-        let td = decoders.get(key);
-        if (!td) { td = new TextDecoder(label, fatal ? { fatal: true } : undefined); if (decoders.size < 64) decoders.set(key, td); }
-        pending = td.decode(new Uint8Array(m, p >>> 0, n >>> 0));
-      } catch { return -1; }
-      return pending.length;
-    },
-    // 【追加 0.9971】new TextDecoder(label).encoding (文字コードの名前の本当の名前。text_encoding.rs)。作れなければ -1
-    js_td_enc(lp: number, ln: number): number {
-      try { pending = new TextDecoder(u16String(new Uint16Array(k!.memory.buffer, lp >>> 0, ln >>> 0))).encoding; } catch { return -1; }
-      return pending.length;
-    },
-    // 【追加 0.9971】new TextDecoder(label).decode の字を UTF-8 にして dst に書く (text_encoding.rs が字を数える)。投げたら -1
-    js_td8(p: number, n: number, lp: number, ln: number, dst: number, cap: number): number {
-      const m = k!.memory.buffer;
-      const label = u16String(new Uint16Array(m, lp >>> 0, ln >>> 0));
-      let td = decoders.get('0' + label);
-      try { if (!td) { td = new TextDecoder(label); if (decoders.size < 64) decoders.set('0' + label, td); } } catch { return -1; }
-      const t = td.decode(new Uint8Array(m, p >>> 0, n >>> 0));
-      return enc8.encodeInto(t, new Uint8Array(m, dst >>> 0, cap >>> 0)).written;
-    },
-    js_text_take(dst: number): void {
-      const u = new Uint16Array(k!.memory.buffer, dst >>> 0, pending.length);
-      for (let i = 0; i < pending.length; i++) u[i] = pending.charCodeAt(i);
-      pending = '';
-    },
+    // 【変更 0.10041】js_td・js_td_enc・js_td8・js_text_take (文字コードの名前とバイトを文字にする所を JS の TextDecoder で) はやめた。
+    //   部品の textdec.rs (encoding_rs、TextDecoder と同じ WHATWG の決まり) が受け持つ
   };
-  return { imports: { env }, bind: (x) => { k = x; } };
+  return { imports: { env }, bind: () => {} };   // 【変更 0.10041】部品のメモリーを読む関数が無くなったので、受け取るだけ
 }
 /** 【追加 0.1596】部品を新しく起こす (メモリーは別。呼んだ側が持ち、要らなくなれば捨てる = JS のごみ集めで放される) */
 export function openKernels(): KernelsExports {

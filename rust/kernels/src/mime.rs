@@ -2,18 +2,10 @@
 // 0.9968 までの TypeScript (src/common/mime.ts。tests/unit/ref/mime-ts.ts に凍結) をそのまま写した: 見出しの行・折り返し、
 // =?charset?B/Q?…?= の戻し、引数 (RFC 2231 の name*・name*0*=)、multipart の境界での切り分けと入れ子、base64・quoted-printable、
 // format=flowed、文字コードの名前の読み替えと推し量りの順。文字は JS の文字列と同じ UTF-16 の単位で扱い、JS の正規表現・trim・
-// toLowerCase の決まりを写した。バイトを文字にする所だけは JS の TextDecoder を呼ぶ (js_td。ブラウザーの持つ文字コードの表を使う)。
+// toLowerCase の決まりを写した。バイトを文字にする所は【変更 0.10041】encoding_rs (textdec.rs。0.10031 までは JS の TextDecoder を呼んだ)。
 use std::rc::Rc;
 use std::vec::Vec;
 use crate::{bytes, set_result, text_clear, text_push_u16, OUT_F64};
-
-#[link(wasm_import_module = "env")]
-extern "C" {
-    /// p から n バイトを new TextDecoder(label, fatal ? { fatal: true } : undefined).decode で文字にし、UTF-16 の単位の数を返す。
-    /// TextDecoder が投げたら -1。文字は js_text_take で受け取る
-    fn js_td(p: *const u8, n: usize, lp: *const u16, ln: usize, fatal: u32) -> i32;
-    fn js_text_take(dst: *mut u16);
-}
 
 const MIME_DEPTH: u32 = 20;
 const MIME_PARTS: u32 = 2000;
@@ -21,16 +13,8 @@ const MIME_PARTS: u32 = 2000;
 type S = Vec<u16>;
 fn s(a: &str) -> S { a.encode_utf16().collect() }
 
-/// JS の TextDecoder を呼ぶ。投げたら None
-pub(crate) fn td(b: &[u8], label: &[u16], fatal: bool) -> Option<S> {
-    unsafe {
-        let n = js_td(b.as_ptr(), b.len(), label.as_ptr(), label.len(), fatal as u32);
-        if n < 0 { return None; }
-        let mut u: S = vec![0; n as usize];
-        if n > 0 { js_text_take(u.as_mut_ptr()); }
-        Some(u)
-    }
-}
+/// new TextDecoder(label, { fatal }).decode。作れない・壊れていたら None (【変更 0.10041】encoding_rs、textdec.rs。0.10031 までは JS の TextDecoder を呼んだ)
+pub(crate) use crate::textdec::td;
 
 /// JS の \s と trim の空白 (行の終わりも)
 pub(crate) fn js_space(c: u16) -> bool {
