@@ -50,8 +50,7 @@ const CM = 96 / 2.54;
 
 describe('odp を読む', () => {
   test('スライドの大きさ・背景・図形・文字・箇条書き・回転・プレースホルダーとノートを除く', async () => {
-    const parse = (x: string) => new DOMParser().parseFromString(x, 'application/xml');
-    const m = await readOdp({ content: parse(CONTENT), styles: parse(STYLES_XML), media: null, urls: [] });
+    const m = await readOdp({ content: CONTENT, styles: STYLES_XML, meta: null, flat: false, media: null, urls: [] });   // 【変更 0.9843】部品に文字で渡す
     expect(m.w).toBeCloseTo(25.4 * CM, 3);
     expect(m.h).toBeCloseTo(19.05 * CM, 3);
     expect(m.slides.length).toBe(2);

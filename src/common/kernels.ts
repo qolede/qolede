@@ -458,6 +458,7 @@ export interface KernelsExports {
   ods_read(cp: number, cn: number, sp: number, sn: number, gp: number, gn: number, mp: number, mn: number, flat: number, lim: number): number;   // 【追加 0.9841】
   /** 【追加 0.9842】OpenDocument の文書 (rust/kernels/src/odt.rs)。結果は JSON */
   odt_read(cp: number, cn: number, sp: number, sn: number, mp: number, mn: number, flat: number, lim: number): number;
+  odp_read(cp: number, cn: number, sp: number, sn: number, mp: number, mn: number, flat: number, lim: number): number;   // 【追加 0.9843】
   odf_numfmt_fixes(sp: number, sn: number, hp: number, hn: number, all: number): number;   // 【追加 0.9841】
 }
 

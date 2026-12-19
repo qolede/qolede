@@ -6,7 +6,7 @@ import { DxfReader } from '../../src/cad-engine/index';
 import { DwgDecompressor } from '../../src/cad-engine/dwg-bits';
 import { parseXpsData } from '../../src/cad-engine/dwf';
 import { odfFormatCode } from './ods-fmt-live';   // 【変更 0.9841】書式記号は rust/kernels で作る
-import { odfNumber } from '../../src/office-core/odt';
+import { odfNumber } from './odf-number-live';   // 【変更 0.9843】番号の字は部品で作る
 import { soilKind } from '../../src/app/formats/geotech/boring-draw';
 import { GeoMap } from '../../src/app/formats/geo/geo-map';
 import { PointRead } from '../../src/app/formats/points/point-read';

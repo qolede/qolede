@@ -1,3 +1,5 @@
 # 【追加 0.594】スタックは既定の 1 MB も要らない。表は 2 KB ほどで、再帰もしない。
 [target.wasm32-unknown-unknown]
-rustflags = ["-C", "link-arg=-zstack-size=65536"]
+# 【変更 0.9843】64 KB → 128 KB。OpenDocument の文書・プレゼンテーションの読み (odt.rs・odp.rs) は入れ子の表・リスト・まとまりを
+# ODT_DEPTH (64) 段まで再帰でたどり、64 KB では余裕が少なかった (1 段のスタックは小さくしてある)
+rustflags = ["-C", "link-arg=-zstack-size=131072"]
