@@ -33,6 +33,7 @@ mod dxf_objects;   // 【追加 0.10860】DXF の OBJECTS の残り (描く順�
 mod geom_thumb;   // 【追加 0.10871】3D の形と点群の一覧の縮小画像 (z バッファーの小さな描き手)
 mod tiff_page;   // 【追加 0.6931】TIFF の 1 ページの復号 (JPEG のほか全部)
 mod dcz_doc;   // 【追加 0.6941】DynaCAD の読み取り (本体の直し・表・画像・縮小画像との見比べ)
+mod dcz_layout;   // 【追加 0.10941】DynaCAD の部品・まとまり・部分図・画像の名前の振り分け
 mod sxf_text;   // 【追加 0.6951】SXF (P21・SFC) の文字をインスタンス・フィーチャに切り分ける
 mod sxf_ap202;   // 【追加 0.6952】SXF (P21 AP202) のインスタンスを蓄えて表を作る (第 2 段)
 mod sxf_sfc;   // 【追加 0.9691】SFC の第 2 段 (形の図形の引数の数を読む)

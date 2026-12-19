@@ -8,17 +8,22 @@
 // 本体の受け皿は戻す前に行の数を数えて (または書いてある大きさで) ちょうどの大きさを取る (倍々に広げて写し直さない)。
 use crate::{bytes, set_result, CONSUMED};
 
-const ROW: usize = 32;
+pub(crate) const ROW: usize = 32;
 
 static mut FILE: Vec<u8> = Vec::new();
 static mut BODY: Vec<u8> = Vec::new();
 static mut SEC: Vec<i32> = Vec::new();
+/// 【追加 0.10941】dcz_tables の結果 (dcz_layout が部品・まとまり・部分図・画像の名前を決めるのに使う)
+static mut TAB: Vec<u32> = Vec::new();
 static mut UNPACK: (usize, usize, usize) = (0, 0, 0);   // 戻している途中: 読む位置・戻した行・行の上限
 
 #[allow(static_mut_refs)]
 fn file() -> &'static [u8] { unsafe { &FILE } }
 #[allow(static_mut_refs)]
 fn body() -> &'static mut Vec<u8> { unsafe { &mut BODY } }
+/// 【追加 0.10941】戻した本体と dcz_tables の結果 (dcz_layout.rs)
+#[allow(static_mut_refs)]
+pub(crate) fn body_and_tables() -> (&'static [u8], &'static [u32]) { unsafe { (&BODY, &TAB) } }
 
 fn put_u32s(v: &[u32]) { let mut o = Vec::with_capacity(v.len() * 4); for x in v { o.extend_from_slice(&x.to_le_bytes()); } set_result(o); }
 #[inline] fn rd32(s: &[u8], k: usize) -> u32 { u32::from_le_bytes([s[k], s[k + 1], s[k + 2], s[k + 3]]) }
@@ -672,6 +677,7 @@ pub unsafe extern "C" fn dcz_tables(layers: u32, rec_rows: u32) -> u32 {
     out.extend(recs);
     SEC = sec;
     put_u32s(&out);
+    TAB = out;
     0
 }
 #[no_mangle]
