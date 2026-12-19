@@ -42,6 +42,7 @@ pub extern "C" fn dwg_tbl(kind: i32, pos: f64, end: f64, ver: i32, flags: i32, s
         2005 => sortents(&mut r, hr.as_mut(), ver, flags, start, ds_in, sr.is_some()),   // 【追加 0.10900】描く順の表
         2006 => xclip(&mut r, hr.as_mut(), ver, flags, start, ds_in, sr.is_some()),   // 【追加 0.10901】ブロックの切り抜き
         65 => vport(&mut r, sr.as_mut(), ver, flags, &mut out),       // 【追加 0.10902】ビューポートの表 (保存時の画面)
+        2007 => geodata(&mut r, sr.as_mut(), ver, flags, &mut out),    // 【追加 0.10903】地理位置 (GEODATA)
         2002 => image_def(&mut r, sr.as_mut(), ver, flags, &mut out),  // 【追加 0.10898】画像の定義 (IMAGEDEF) のファイル名
         73 => mline_style(&mut r, sr.as_mut(), hr.as_mut(), ver, flags, start, ds_in, &mut out),   // 【追加 0.10896】
         69 => dimstyle(&mut r, sr.as_mut(), hr.as_mut(), ver, flags, start, ds_in, &mut out),   // 【追加 0.10895】
@@ -414,5 +415,37 @@ fn vport(r: &mut Bits, mut sr: Option<&mut Bits>, v: i32, flags: i32, out: &mut 
         Ok(())
     })();
     if let Err(e) = res { rec()[8] = e as f64; }
+    Ok(())
+}
+
+/// 【追加 0.10903】地理位置 (GEODATA。0.10902 までの geodata.ts の GeoDataReader.fromDwg と同じ並び)。見出しの後の 版 BL・種類 BS、
+/// 版 1: 参照点 3BD・水平の単位 BL・設計点 3BD・3BD・上の向き 3BD・北の角度 BD・3BD・座標系 T・参照系 T・水平の尺度 BD。
+/// 版 2・3: 設計点 3BD・参照点 3BD・水平の尺度 BD・水平の単位 BL・縦の尺度 BD・縦の単位 BL・上の向き 3BD・北の向き 2RD・BL・BD・B・BD・BD・
+/// 座標系 T・参照系 T。REC 8 = 版、9 = 種類、10・11 = 参照点、12 = 水平の単位、13・14 = 設計点、15 = 北の角度 (版 1)、16〜18 = 座標系、
+/// 19〜21 = 参照系、22 = 水平の尺度、23・24 = 北の向き (版 2・3)。ほかの版は版と種類だけ
+fn geodata(r: &mut Bits, mut sr: Option<&mut Bits>, v: i32, flags: i32, out: &mut Vec<u8>) -> R<()> {
+    tbl_head(r, v, flags)?;
+    let gv = r.bl()?;
+    let ty = r.bs()?;
+    { let o = rec(); o[8] = gv as f64; o[9] = ty as f64; }
+    if gv == 1 {
+        let rf = r.bd3()?; let hu = r.bl()?; let d = r.bd3()?;
+        r.bd3()?; r.bd3()?;
+        let a = r.bd()?;
+        r.bd3()?;
+        { let o = rec(); o[10] = rf[0]; o[11] = rf[1]; o[12] = hu as f64; o[13] = d[0]; o[14] = d[1]; o[15] = a; }
+        name(r, sr.as_deref_mut(), out, 16)?;
+        name(r, sr.as_deref_mut(), out, 19)?;
+        rec()[22] = r.bd()?;
+    } else if gv == 2 || gv == 3 {
+        let d = r.bd3()?; let rf = r.bd3()?; let hs = r.bd()?; let hu = r.bl()?;
+        r.bd()?; r.bl()?;
+        r.bd3()?;
+        let n = r.rd2()?;
+        r.bl()?; r.bd()?; r.bit()?; r.bd()?; r.bd()?;
+        { let o = rec(); o[10] = rf[0]; o[11] = rf[1]; o[12] = hu as f64; o[13] = d[0]; o[14] = d[1]; o[22] = hs; o[23] = n[0]; o[24] = n[1]; }
+        name(r, sr.as_deref_mut(), out, 16)?;
+        name(r, sr.as_deref_mut(), out, 19)?;
+    }
     Ok(())
 }
