@@ -12,6 +12,7 @@
 // =================================================================================================
 import { IFC_GEOM_BATCH_VERTS, STEP_TREE_NODES, STEP_TRIS } from '../common/limits';
 import type { MeshTexture } from '../mesh/types';
+import { takeF64, withKernels } from '../common/kernels';   // 【追加 0.11513】
 
 export const STEP_VERTEX_BYTES = 32;
 
@@ -38,152 +39,81 @@ export interface StepGeom {
   textures?: MeshTexture[]; // 【追加 0.2062】batches[].tex の番号で引く貼る画像 (3D メッシュだけ)
 }
 
-/** 【追加 0.2062】貼る画像ごとの束を作る入れ物 (tex が -1 なら画像の無い面。uv を持たない束になる) */
-class TexAcc {
-  cap = 1 << 12; nV = 0; nI = 0;
-  data = new ArrayBuffer(this.cap * STEP_VERTEX_BYTES); f = new Float32Array(this.data); u = new Uint8Array(this.data);
-  uv = new Float32Array(this.cap * 2); idx = new Uint32Array(this.cap * 3);
-  tex: number;
-  private out: StepBatch[];   // 【変更 0.3751】constructor の引数のプロパティをやめた (erasableSyntaxOnly、K6)
-  constructor(tex: number, out: StepBatch[]) { this.tex = tex; this.out = out;}
-  flush() {
-    if (!this.nV) return;
-    this.out.push({ data: this.data.slice(0, this.nV * STEP_VERTEX_BYTES), nV: this.nV, idx: this.idx.slice(0, this.nI), alpha: false,
-      ...(this.tex >= 0 ? { uv: this.uv.slice(0, this.nV * 2), tex: this.tex } : {}) });
-    this.nV = 0; this.nI = 0;
-  }
-  /** 頂点を v 個・番号を i 個足せるようにする。束の頂点の上限を超えるなら先に書き出す (true を返す: 頂点の番号の対応は捨てる) */
-  room(v: number, i: number): boolean {
-    let flushed = false;
-    if (this.nV && this.nV + v > IFC_GEOM_BATCH_VERTS) { this.flush(); flushed = true; }
-    if (this.nV + v > this.cap) {
-      this.cap = Math.max(this.cap * 2, this.nV + v);
-      const d = new ArrayBuffer(this.cap * STEP_VERTEX_BYTES);
-      new Uint8Array(d).set(this.u.subarray(0, this.nV * STEP_VERTEX_BYTES));
-      this.data = d; this.f = new Float32Array(d); this.u = new Uint8Array(d);
-      const w = new Float32Array(this.cap * 2); w.set(this.uv.subarray(0, this.nV * 2)); this.uv = w;
-    }
-    if (this.nI + i > this.idx.length) { const x = new Uint32Array(Math.max(this.idx.length * 2, this.nI + i)); x.set(this.idx.subarray(0, this.nI)); this.idx = x; }
-    return flushed;
-  }
-}
-
-const STEP_DEFAULT_RGB: [number, number, number] = [0.72, 0.74, 0.78];
-// 色の並びの頭の 3 つが数なら [R, G, B]、そうでなければ null
-const rgbOf = (c: number[] | null | undefined): [number, number, number] | null =>
-  Array.isArray(c) && c.length >= 3 && c.slice(0, 3).every(v => typeof v === 'number' && Number.isFinite(v)) ? [c[0], c[1], c[2]] : null;
-// 真っ黒 (多くの CAD の既定の書き出し) は背景や陰と見分けられないので、暗い灰色まで持ち上げる
-const lift = (v: number) => Math.round(Math.max(0.16, Math.min(1, v)) * 255);
+// 【変更 0.11513】頂点の束を作る所 (頂点の 32 バイトの形・面の色と部品の色・真っ黒を持ち上げる所・貼る画像ごとの束・束の頂点の上限・
+//   三角形の上限・部品の箱) は計算の部品 (rust/kernels の step_geom.rs の sg_begin・sg_mesh・sg_end) に移した。
+//   0.11512 までの TypeScript (TexAcc・rgbOf・lift を含む) は tests/unit/ref/occt-11513/convert.ts。
+//   JS は値を数の並び (Float64Array。+値 と同じ Number の決まり) にして部品に置き、返った束を写して物を作るだけ。木 (nodeOf) は JS
+const num = (v: unknown) => (typeof v === 'number' ? v : NaN);
+/** 色を部品に渡す形 [配列なら長さ・でなければ -1, 頭の 3 つ (数でなければ NaN)] */
+const colorArg = (c: unknown, out: Float64Array, o: number) => {
+  const ok = Array.isArray(c);
+  out[o] = ok ? c.length : -1;
+  for (let i = 0; i < 3; i++) out[o + 1 + i] = ok ? num(c[i]) : NaN;
+};
 
 // OCCT (STEP・IGES など) の三角形を STEP の表示の形 (部品・バッチ) にする
 export function convertOcct(res: OcctResult): StepGeom {
   const meshes = res.meshes || [];
-  const parts: StepPart[] = [];
-  const batches: StepBatch[] = [];
-  let tris = 0, rest = 0;
-  let cap = 1 << 14, data = new ArrayBuffer(cap * STEP_VERTEX_BYTES), f = new Float32Array(data), u = new Uint8Array(data);
-  let idx = new Uint32Array(cap * 3), nV = 0, nI = 0;
-  const texAcc = new Map<number, TexAcc>();   // 【追加 0.2062】
-  const flush = () => {
-    if (!nV) return;
-    batches.push({ data: data.slice(0, nV * STEP_VERTEX_BYTES), nV, idx: idx.slice(0, nI), alpha: false });
-    nV = 0; nI = 0;
-  };
-  const room = (v: number, i: number) => {
-    if (nV && nV + v > IFC_GEOM_BATCH_VERTS) flush();
-    if (nV + v > cap) {
-      cap = Math.max(cap * 2, nV + v);
-      const d = new ArrayBuffer(cap * STEP_VERTEX_BYTES);
-      new Uint8Array(d).set(u.subarray(0, nV * STEP_VERTEX_BYTES));
-      data = d; f = new Float32Array(d); u = new Uint8Array(d);
-    }
-    if (nI + i > idx.length) { const x = new Uint32Array(Math.max(idx.length * 2, nI + i)); x.set(idx.subarray(0, nI)); idx = x; }
-  };
-  for (let ord = 0; ord < meshes.length; ord++) {
-    const m = meshes[ord];
-    const color = rgbOf(m.color);
-    const part: StepPart = { ord, name: m.name || '', tris: 0, box: [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity], color, faces: (m.brep_faces || []).length };
-    parts.push(part);
-    const pos = m.attributes?.position ? m.attributes.position.array : null;
-    const ix = m.index ? m.index.array : null;
-    if (!pos || !ix) continue;
-    const nv = Math.floor(pos.length / 3), ni = ix.length - ix.length % 3;
-    if (!nv || !ni) continue;
-    if (tris + ni / 3 > STEP_TRIS) { rest = meshes.length - ord; parts.pop(); break; }
-    const nor = m.attributes.normal && m.attributes.normal.array.length >= nv * 3 ? m.attributes.normal.array : null;
-    const uvs = m.attributes.uv && m.attributes.uv.array.length >= nv * 2 ? m.attributes.uv.array : null;
-    if (uvs && m.brep_faces?.some(fc => typeof fc.tex === 'number')) {   // 【追加 0.2062】貼る画像のある部品
-      const box = part.box;
-      for (const fc of m.brep_faces) {
-        const tk = typeof fc.tex === 'number' && fc.tex >= 0 ? fc.tex : -1;
-        let a = texAcc.get(tk);
-        if (!a) texAcc.set(tk, a = new TexAcc(tk, batches));
-        const c = rgbOf(fc.color) || color || STEP_DEFAULT_RGB;
-        const cr = lift(c[0]), cg = lift(c[1]), cb = lift(c[2]);
-        let map = new Map<number, number>();
-        const lo = Math.max(0, fc.first | 0), hi = Math.min(ni / 3 - 1, fc.last | 0);
-        for (let t = lo; t <= hi; t++) {
-          const i0 = ix[t * 3], i1 = ix[t * 3 + 1], i2 = ix[t * 3 + 2];
-          if (!(i0 < nv && i1 < nv && i2 < nv)) continue;
-          if (a.room(3, 3)) map = new Map();
-          for (const v of [i0, i1, i2]) {
-            let w = map.get(v);
-            if (w === undefined) {
-              w = a.nV++;
-              map.set(v, w);
-              const o = w * 8, b = w * STEP_VERTEX_BYTES + 24;
-              const x = +pos[v * 3], y = +pos[v * 3 + 1], z = +pos[v * 3 + 2];
-              a.f[o] = x; a.f[o + 1] = y; a.f[o + 2] = z;
-              if (nor) { a.f[o + 3] = nor[v * 3]; a.f[o + 4] = nor[v * 3 + 1]; a.f[o + 5] = nor[v * 3 + 2]; } else { a.f[o + 3] = 0; a.f[o + 4] = 0; a.f[o + 5] = 0; }
-              a.u[b] = cr; a.u[b + 1] = cg; a.u[b + 2] = cb; a.u[b + 3] = 255;
-              a.f[o + 7] = ord;
-              a.uv[w * 2] = +uvs[v * 2]; a.uv[w * 2 + 1] = +uvs[v * 2 + 1];
-              if (x < box[0]) box[0] = x; if (y < box[1]) box[1] = y; if (z < box[2]) box[2] = z;
-              if (x > box[3]) box[3] = x; if (y > box[4]) box[4] = y; if (z > box[5]) box[5] = z;
-            }
-            a.idx[a.nI++] = w;
-          }
-        }
+  return withKernels((k) => {
+    const held: [number, number][] = [];
+    // 数の並びを部品に置く。Float32Array・Uint32Array はそのまま (種類 1・2)、ほかは Float64Array (種類 0) にする
+    const place = (a: ArrayLike<number> | null | undefined): [number, number, number] => {
+      if (!a) return [0, -1, 0];
+      const f = a instanceof Float64Array || a instanceof Float32Array || a instanceof Uint32Array ? a : Float64Array.from(a);
+      const ptr = k.alloc8(f.byteLength) >>> 0;
+      new Uint8Array(k.memory.buffer, ptr, f.byteLength).set(new Uint8Array(f.buffer, f.byteOffset, f.byteLength));
+      held.push([ptr, f.byteLength]);
+      return [ptr, f.length, f instanceof Float32Array ? 1 : f instanceof Uint32Array ? 2 : 0];
+    };
+    k.sg_begin(IFC_GEOM_BATCH_VERTS, STEP_TRIS);
+    let rest = 0;
+    try {
+      for (let ord = 0; ord < meshes.length; ord++) {
+        const m = meshes[ord];
+        const at = m.attributes;
+        const fcs = m.brep_faces || [];
+        const fa = new Float64Array(fcs.length * 8), col = new Float64Array(4);
+        fcs.forEach((fc, i) => {
+          fa[i * 8] = fc.first | 0; fa[i * 8 + 1] = fc.last | 0;
+          colorArg(fc.color, fa, i * 8 + 2);
+          const tn = typeof fc.tex === 'number';
+          fa[i * 8 + 6] = tn ? 1 : 0; fa[i * 8 + 7] = tn ? fc.tex! : 0;
+        });
+        colorArg(m.color, col, 0);
+        const P = place(at?.position ? at.position.array : null), I = place(m.index ? m.index.array : null);
+        const has = !!(at?.position && m.index);
+        const N = place(has && at.normal ? at.normal.array : null), U = place(has && at.uv ? at.uv.array : null);
+        const F = place(fa), C = place(col);
+        const r = k.sg_mesh(ord, P[0], P[1], N[0], N[1], U[0], U[1], I[0], I[1], P[2] | N[2] << 2 | U[2] << 4 | I[2] << 6, F[0], fcs.length, C[0]);
+        for (const [p, n] of held) k.free8(p, n);
+        held.length = 0;
+        if (r === 2) { rest = meshes.length - ord; break; }
       }
-      part.tris = ni / 3;
-      tris += ni / 3;
-      continue;
-    }
-    room(nv, ni);
-    const base = nV, box = part.box;
-    // 頂点ごとの色 (面の色で塗り分ける。面に入らない頂点は部品の色)
-    const col = new Uint8Array(nv * 3);
-    const c0 = color || STEP_DEFAULT_RGB;
-    for (let v = 0; v < nv; v++) { col[v * 3] = lift(c0[0]); col[v * 3 + 1] = lift(c0[1]); col[v * 3 + 2] = lift(c0[2]); }
-    for (const fc of m.brep_faces || []) {
-      const c = rgbOf(fc.color);
-      if (!c) continue;
-      const a = Math.max(0, fc.first | 0), b = Math.min(ni / 3 - 1, fc.last | 0);
-      for (let t = a; t <= b; t++) for (let k = 0; k < 3; k++) {
-        const v = ix[t * 3 + k];
-        if (v < nv) { col[v * 3] = lift(c[0]); col[v * 3 + 1] = lift(c[1]); col[v * 3 + 2] = lift(c[2]); }
+      k.sg_end();
+      const o = takeF64(k);
+      const mem = k.memory.buffer;
+      const parts: StepPart[] = [];
+      let i = 0;
+      const np = o[i++];
+      for (let j = 0; j < np; j++, i += 12) {
+        const m = meshes[o[i]];
+        parts.push({ ord: o[i], name: m.name || '', tris: o[i + 1], box: [o[i + 2], o[i + 3], o[i + 4], o[i + 5], o[i + 6], o[i + 7]],
+          color: o[i + 8] ? [o[i + 9], o[i + 10], o[i + 11]] : null, faces: (m.brep_faces || []).length });
       }
+      const tris = o[i++], nb = o[i++];
+      const batches: StepBatch[] = [];
+      for (let j = 0; j < nb; j++, i += 6) {
+        const nV = o[i + 1];
+        const b: StepBatch = { data: mem.slice(o[i], o[i] + nV * STEP_VERTEX_BYTES), nV, idx: new Uint32Array(mem, o[i + 2], o[i + 3]).slice(), alpha: false };
+        if (o[i + 4]) { b.uv = new Float32Array(mem, o[i + 4], nV * 2).slice(); b.tex = o[i + 5]; }
+        batches.push(b);
+      }
+      const ok = new Set(parts.filter(p => p.tris > 0).map(p => p.ord));
+      return { parts, tree: nodeOf(res.root || { meshes: meshes.map((_, i) => i) }, ok, { n: 0 }), batches, tris, rest };
+    } finally {
+      try { for (const [p, n] of held) k.free8(p, n); k.sg_free(); } catch { /* 部品が止まった後 (withKernels が起こし直す) */ }
     }
-    for (let v = 0; v < nv; v++) {
-      const o = (base + v) * 8, b = (base + v) * STEP_VERTEX_BYTES + 24;
-      const x = +pos[v * 3], y = +pos[v * 3 + 1], z = +pos[v * 3 + 2];
-      f[o] = x; f[o + 1] = y; f[o + 2] = z;
-      if (nor) { f[o + 3] = nor[v * 3]; f[o + 4] = nor[v * 3 + 1]; f[o + 5] = nor[v * 3 + 2]; } else { f[o + 3] = 0; f[o + 4] = 0; f[o + 5] = 0; }
-      u[b] = col[v * 3]; u[b + 1] = col[v * 3 + 1]; u[b + 2] = col[v * 3 + 2]; u[b + 3] = 255;
-      f[o + 7] = ord;
-      if (x < box[0]) box[0] = x; if (y < box[1]) box[1] = y; if (z < box[2]) box[2] = z;
-      if (x > box[3]) box[3] = x; if (y > box[4]) box[4] = y; if (z > box[5]) box[5] = z;
-    }
-    let bad = 0;
-    for (let k = 0; k < ni; k++) { const v = ix[k]; idx[nI + k] = v < nv ? base + v : (bad++, base); }
-    nI += ni; nV += nv;
-    part.tris = ni / 3;
-    tris += ni / 3;
-  }
-  flush();
-  for (const a of texAcc.values()) a.flush();   // 【追加 0.2062】
-  const ok = new Set(parts.filter(p => p.tris > 0).map(p => p.ord));
-  return { parts, tree: nodeOf(res.root || { meshes: meshes.map((_, i) => i) }, ok, { n: 0 }), batches, tris, rest };
+  });
 }
 
 // 木の行の数に上限を設ける (壊れた組み立てで、同じ部品が何十万回も並ぶことがある)
