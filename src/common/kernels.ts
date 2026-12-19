@@ -622,6 +622,8 @@ export interface KernelsExports {
   numfmt_general(v: number, width: number): number;
   numfmt_buf(): number;   // 【追加 0.10715】座標系の名前・番号の見分け (cs_name.rs。PlaneCoords.info)
   zip_dos(y: number, mo: number, d: number, h: number, mi: number, s: number): number;
+  docx_props(tp: number, tn: number): number;   // 【追加 0.10781】部品 1 つの書式の要素をまとめて
+  docx_prop(tp: number, tn: number, kind: number): number;   // 【追加 0.10781】Word の書式の要素 (0 段落・1 文字・2 罫線・3 網掛け)
 }
 
 let mod: WebAssembly.Module | null = null;
