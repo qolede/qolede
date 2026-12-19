@@ -34,6 +34,7 @@ pub extern "C" fn dwg_tbl(kind: i32, pos: f64, end: f64, ver: i32, flags: i32, s
         51 => layer(&mut r, sr.as_mut(), hr.as_mut(), ver, flags, start, ds_in, &mut out),
         57 => ltype(&mut r, sr.as_mut(), ver, flags, &mut out),   // 【追加 0.10893】
         53 => style(&mut r, sr.as_mut(), ver, flags, &mut out),   // 【追加 0.10894】
+        69 => dimstyle(&mut r, sr.as_mut(), hr.as_mut(), ver, flags, start, ds_in, &mut out),   // 【追加 0.10895】
         _ => Err(-1),
     };
     crate::set_result(out);
@@ -142,5 +143,82 @@ fn style(r: &mut Bits, mut sr: Option<&mut Bits>, v: i32, flags: i32, out: &mut 
         name(r, sr.as_deref_mut(), out, 13)
     })();
     if let Err(e) = res { rec()[9] = e as f64; }
+    Ok(())
+}
+
+/// 文字 (T): 文字の流れがあれば TU、無ければ本体の流れの T。読み飛ばすだけ
+fn skip_t(r: &mut Bits, sr: Option<&mut Bits>) -> R<()> {
+    let mut skip: Vec<u8> = Vec::new();
+    match sr { Some(s) => { s.tu_raw(&mut skip)?; } None => { r.text_raw(&mut skip)?; } }
+    Ok(())
+}
+
+/// 【追加 0.10895】寸法スタイル (DIMSTYLE、型 69。0.10894 までの _dimStyleSizes と dwg-annot.ts の readDwgDimStyleSizes)。
+/// 並びは仕様書 20.4.68。REC 5〜7 = 名前、8 = DIMSCALE、9 = DIMTXT、10 = DIMGAP、11 = DIMASZ (データの所で止まれば状態を返す)。
+/// R2000 からは、値が使えるとき (DIMTXT > 0 など、JS と同じ条件) だけハンドルの区画で 親・反応・外部辞書・外部参照・DIMTXSTY を読み飛ばし、
+/// DIMLDRBLK を読む。REC 12 = 読めたか (0 / 1)、13 = 止まったときの状態、14〜18 = DIMLDRBLK のハンドル
+#[allow(clippy::too_many_arguments)]
+fn dimstyle(r: &mut Bits, mut sr: Option<&mut Bits>, hr: Option<&mut Bits>, v: i32, flags: i32, start: f64, ds_in: f64, out: &mut Vec<u8>) -> R<()> {
+    let (reac, xdm) = tbl_head(r, v, flags)?;
+    let ds = if rec()[2].is_nan() { ds_in } else { rec()[2] };
+    { let o = rec(); o[3] = reac as f64; o[4] = xdm as i32 as f64; o[12] = 0.0; o[13] = 0.0; }
+    name(r, sr.as_deref_mut(), out, 5)?;
+    r.bit()?;
+    if flags & 1 == 0 { r.bs()?; }
+    r.bit()?;
+    let (scale, txt, gap, asz);
+    if v <= 14 {
+        for _ in 0..11 { r.bit()?; }
+        r.ub()?; r.ub()?;
+        r.bit()?; r.bit()?;
+        for _ in 0..3 { r.ub()?; }
+        r.bit()?;
+        for _ in 0..4 { r.ub()?; }
+        for _ in 0..6 { r.bs()?; }
+        scale = r.bd()?;
+        asz = r.bd()?;
+        for _ in 0..7 { r.bd()?; }
+        txt = r.bd()?;
+        for _ in 0..6 { r.bd()?; }
+        gap = r.bd()?;
+    } else {
+        skip_t(r, sr.as_deref_mut())?; skip_t(r, sr.as_deref_mut())?;   // DIMPOST・DIMAPOST
+        scale = r.bd()?;
+        asz = r.bd()?;
+        for _ in 0..7 { r.bd()?; }
+        if v >= 21 {
+            r.bd()?; r.bd()?; r.bs()?;   // DIMFXL・DIMJOGANG・DIMTFILL
+            r.bs()?; r.bl()?;            // DIMTFILLCLR (CMC: 番号・値・種類、1 色の名前・2 色見本の名前)
+            let fl = r.ub()?;
+            if fl & 1 != 0 { skip_t(r, sr.as_deref_mut())?; }
+            if fl & 2 != 0 { skip_t(r, sr.as_deref_mut())?; }
+        }
+        for _ in 0..6 { r.bit()?; }
+        r.bs()?; r.bs()?; r.bs()?;
+        if v >= 21 { r.bs()?; }
+        txt = r.bd()?;
+        for _ in 0..6 { r.bd()?; }
+        gap = r.bd()?;
+    }
+    { let o = rec(); o[8] = scale; o[9] = txt; o[10] = gap; o[11] = asz; }
+    if v >= 15 && txt.is_finite() && txt > 0.0 && scale.is_finite() && gap.is_finite() {
+        let has_sr = sr.is_some();
+        let res = match hr {
+            Some(h) => dim_handles(h, reac, xdm),
+            None => handle_section(r, v, start, ds, has_sr).and_then(|_| dim_handles(r, reac, xdm)),
+        };
+        if let Err(e) = res { rec()[13] = e as f64; }
+    }
+    Ok(())
+}
+
+fn dim_handles(h: &mut Bits, reac: i32, xdm: bool) -> R<()> {
+    h.handle()?;
+    for _ in 0..reac.max(0) { h.handle()?; }
+    if !xdm { h.handle()?; }
+    h.handle()?; h.handle()?;
+    let x = h.handle()?;
+    put_h(14, Some(x));
+    rec()[12] = 1.0;
     Ok(())
 }

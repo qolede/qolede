@@ -21,7 +21,7 @@ import { readDwgAppInfo, readDwgSummaryInfo } from './dwg-info';   // 【追加 
 import type { DwgFileInfo } from './dwg-info';
 import { SplineEvaluator } from './transform';   // 【追加 0.968】通過点だけのスプライン (C-1)
 import { ttfFamily } from './text-font';   // 【追加 0.4062】
-import { readDwgCmc, readDwgDimStyleSizes } from './dwg-annot';   // 【追加 0.973】
+import { readDwgCmc } from './dwg-annot';   // 【追加 0.973】
 import type { DwgMLeader } from './dwg-annot';
 import { CadWipeout, CadXline } from './model';   // 【追加 0.973】
 import { buildArcText, buildShapeMark, buildMesh, leaderArrow, buildMLeader, buildOleFrame, buildTolerance, buildUnderlay, mtextBackground, mtextColumnsOf, obliqueDeg } from './annot';   // 【追加 0.973】DXF (0.971) と共通の組み立て
@@ -1381,28 +1381,19 @@ export class BaseDwgParser {
     try {
       const info = this.getObjectReaderAndType(this.objectMap.get(h));
       if (info.type === 69) {
-        const { numReactors, xDicMissing } = this._objHead(info);
-        const r = info.reader, sr = info.stringReader;
-        this.readNameString(r, sr);
-        r.readBit();
-        if (!info.dsAlreadyConsumed) r.readBS();
-        r.readBit();
-        const T = () => (sr ? sr.readTU() : r.readText());
-        const d = readDwgDimStyleSizes(r, T, this.ver);
+        // 【変更 0.10895】読み (見出し・名前・DIMSCALE・DIMASZ・DIMTXT・DIMGAP・ハンドルの区画の DIMLDRBLK) は rust/kernels の dwg_tbl.rs (dwg_tbl の 69)
+        const { R, st } = this._kernOf(info.reader).tbl(69, info, this.ver);
+        if (st) throw DwgKernel.error(st);
+        const d = { scale: R[8], txt: R[9], gap: R[10], asz: R[11] };
         if (Number.isFinite(d.txt) && d.txt > 0 && Number.isFinite(d.scale) && Number.isFinite(d.gap)) {
           out = { ...d, ldrBlk: null };
           // 【追加 0.1211】引出線の矢印のブロック (DIMLDRBLK、R2000 から)。ハンドル部: 親・リアクタ・拡張辞書・外部参照・DIMTXSTY・DIMLDRBLK
           // (LibreDWG の dwg.spec の DIMSTYLE と同じ並び)。無ければ既定の塗りつぶした矢印
           if (this.ver >= 15) {
-            try {
-              const hr = this.handleSectionReader(info);
-              hr.readHandle();
-              for (let i = 0; i < numReactors; i++) hr.readHandle();
-              if (!xDicMissing) hr.readHandle();
-              hr.readHandle(); hr.readHandle();
-              const bh = DwgHelpers.resolveHandle(hr.readHandle(), h);
+            if (R[12]) {
+              const bh = DwgHelpers.resolveHandle(DwgKernel.ref(R, 14)!, h);
               if (bh) out.ldrBlk = this.readBlockHeaderName(bh) || null;
-            } catch (e) { ParseWarn.skip("BaseDwgParser.dimStyle", e); }
+            } else ParseWarn.skip("BaseDwgParser.dimStyle", DwgKernel.error(R[13]));
           }
         }
       }

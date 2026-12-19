@@ -10,6 +10,7 @@ import { Dwg2004Parser } from '../../src/cad-engine/dwg-2004';
 import { Dwg2007Parser } from '../../src/cad-engine/dwg-2007';
 import { Dwg2010Parser } from '../../src/cad-engine/dwg-2010';
 import { DwgBitReader } from '../../src/cad-engine/dwg-bits';
+import { DwgKernel } from '../../src/cad-engine/dwg-kernel';
 
 const REF = path.resolve(__dirname, 'ref/dwg-ts/dwg-base.ts');
 const has = fs.existsSync(REF);
@@ -749,9 +750,17 @@ function tblInfo(R: any, data: Uint8Array, ver: number, rnd: () => number, type:
   const ds = mode === 2 ? undefined : mode === 1 ? rnd() % 4000 : 0;
   return { reader, type, dsAlreadyConsumed: mode >= 1, selfHandleAndEedConsumed: mode === 2, stringReader: sr, handleReader: hr, start, ds };
 }
+// 部品 (WebAssembly のインスタンス) はバイト列ごとに 1 つを使い回す (呼ぶたびに起こすと 1 つの版で 1 分を越える)
+const tblKern = new WeakMap<Uint8Array, DwgKernel>();
 function tblRun(P: any, Rd: any, ver: number, data: Uint8Array, seed: number, type: number, call: (p: any) => unknown) {
   const rnd = rng(seed);
-  const p = make(P, ver, data);
+  const p = Object.create(P.prototype);
+  Object.assign(p, { ver, objectsData: data, data, objectMap: new Map(), textDecoder: null, _prev: 0n, _next: 0n });
+  if (typeof p._kern === 'function') {
+    let K = tblKern.get(data);
+    if (!K) tblKern.set(data, K = new DwgKernel(data));
+    p._dwgK = K;
+  }
   p.objectMap = new Map([[0x10n, 1]]);
   p.getObjectReaderAndType = () => tblInfo(Rd, data, ver, rnd, type);
   const names = (h: bigint) => (h % 3n === 0n ? 'N' + h : '');
@@ -767,6 +776,7 @@ describe.skipIf(!has)('表のオブジェクト (0.10892〜)', () => {
     [51, '画層', p => p.parseLayerObject(0x10n)],
     [57, '線種', p => [p.parseLineTypes(), p.resolveLineTypeName(0x10n)]],   // 【追加 0.10893】
     [53, '文字スタイル', p => [p.resolveTextStyle(0x10n), p._textFonts || null]],   // 【追加 0.10894】
+    [69, '寸法スタイル', p => p._dimStyleSizes(0x10n)],   // 【追加 0.10895】
   ];
   for (const ver of [14, 15, 18, 21, 24, 27, 32]) {
     test('版 ' + ver, async () => {
