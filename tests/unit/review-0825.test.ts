@@ -50,8 +50,7 @@ describe('ODT の番号', () => {
       '<text:list-style style:name="L"><text:list-level-style-number text:level="1" style:num-suffix="." style:num-format="1" text:start-value="' + start + '"/></text:list-style>' +
       '</office:styles></office:document-styles>';
     const content = '<?xml version="1.0" encoding="UTF-8"?><office:document-content ' + NS + '><office:body><office:text>' + body + '</office:text></office:body></office:document-content>';
-    const parse = (x: string) => new DOMParser().parseFromString(x, 'application/xml');
-    return readOdt({ content: parse(content), styles: parse(styles), media: null, urls: [] });
+    return readOdt({ content, styles, meta: null, flat: false, media: null, urls: [] });
   };
   const labels = (m: any) => m.blocks.filter((b: any) => b.para).map((b: any) => b.para.items.map((it: any) => it.text || '').join(''));
   test('項目の start-value="1" で、レベルの開始値 (5) からでなく 1 からやり直す', async () => {

@@ -15,16 +15,17 @@
 //   odf-kit (GitHubNewbie0/odf-kit、Apache-2.0) の読みの部分。
 // 長さの単位: 模型は twip (1/20 pt)。ODF の長さは odfLenPx で px (96 dpi) にしてから 15 倍する。
 // =================================================================================================
-import { ODT_BLOCKS, ODT_DEPTH, ODT_ROW_REPEAT, ODT_SPAN, ODT_TABLE_CELLS, ODT_TABLE_COLS } from '../common/limits';
+import { ODT_BLOCKS, ODT_DEPTH, ODT_ROW_REPEAT, ODT_SPAN, ODT_TABLE_CELLS, ODT_NEST_TEXT, ODT_TABLE_COLS } from '../common/limits';
 import { ignored } from '../common/ignore';
 import { base64ToBytes } from '../common/base64';   // 【追加 0.1821】
-import { OfficeError, cleanFont, hex6, makeMedia, mediaFromBytes, ooxmlNum, parseXml } from './prelude';
-import { odfKindOfMime, odfUnsupported, readOdfMeta } from './ods';
-import { odfLocalName, odfAttr, odfDescendants, odfLenPx, odfChild, odfChildren, odfPath } from './odf-xml';   // 【変更 0.1012】0.1011 までは ods が中継して出していた
+import { takeResult, withKernels } from '../common/kernels';   // 【追加 0.9842】
+import { OfficeError, XML_BROKEN_NOTE, cleanFont, hex6, makeMedia, mediaFromBytes, ooxmlNum, parseXml } from './prelude';
+import { metaProps, odfKindOfMime, odfUnsupported } from './ods';
+import { odfLocalName, odfAttr, odfLenPx, odfChild, odfChildren, odfPath } from './odf-xml';   // 【変更 0.1012】0.1011 までは ods が中継して出していた
 import { embeddedImage } from './odf-math';   // 【変更 0.855】グラフと数式
 import type { OfficeMedia, OfficeMediaRef, OfficeUrls, OfficeZip } from './prelude';
 import type { DocProps } from './cfb';
-import type { DocBrc, DocChp, DocImg, DocItem, DocModel, DocPap, DocPara, DocSect, DocTapCell } from './word-model';
+import type { DocChp, DocImg, DocItem, DocModel, DocPap, DocPara, DocSect, DocTapCell } from './word-model';
 
 const pxTw = (px: number) => Math.round(px * 15);
 const lenTw = (s: string | null | undefined) => { const px = odfLenPx(s); return px === null ? null : pxTw(px); };
@@ -78,27 +79,6 @@ export function collectOdtStyles(st: OdtStyles, root: Element | null | undefined
 // スタイルの性質を種類ごと (段落・文字・セル・表・列・行・図形・スタイル自身) に分けて持つ
 export interface OdtProps { para: Record<string, string>; text: Record<string, string>; cell: Record<string, string>; table: Record<string, string>; col: Record<string, string>; row: Record<string, string>; graphic: Record<string, string>; style: Record<string, string>; }
 export function newProps(): OdtProps { return { para: {}, text: {}, cell: {}, table: {}, col: {}, row: {}, graphic: {}, style: {} }; }
-/** スタイルの継承をたどって、性質を既定 → 親 → 子の順に重ねる */
-function propsOf(st: OdtStyles, family: string, name: string | null, withDefault = true): OdtProps {
-  const p = newProps();
-  const fam = st.byFamily.get(family);
-  const chain: Element[] = [];
-  const seen = new Set<string>();
-  let cur = name;
-  while (cur && fam && !seen.has(cur) && chain.length < 16) {
-    seen.add(cur);
-    const s = fam.get(cur);
-    if (!s) break;
-    chain.unshift(s);
-    cur = odfAttr(s, 'parent-style-name');
-  }
-  const def = withDefault ? st.defaults.get(family) : undefined;
-  for (const s of def ? [def, ...chain] : chain) addProps(p, s);
-  // 自分のスタイルの属性 (master-page-name・list-style-name は継承しない)
-  const own = name && fam ? fam.get(name) : undefined;
-  if (own) attrsOf(own, p.style);
-  return p;
-}
 // スタイル要素の各性質 (段落・文字・セル・表・列・行・図形) を p に重ねる
 export function addProps(p: OdtProps, s: Element) {
   attrsOf(odfChild(s, 'paragraph-properties'), p.para);
@@ -283,506 +263,118 @@ export function odfNumber(n: number, fmt: string): string {
   }
 }
 
-/** URL の % の書き方を戻す (壊れた書き方ならそのまま) */
-const safeDecode = (s: string) => { try { return decodeURIComponent(s); } catch (e) { ignored('壊れた % の書き方はそのまま出す', e); return s; } };
-
-// ---- 用紙 ---------------------------------------------------------------------------------------
-function sectOf(st: OdtStyles, masterName: string | null): DocSect {
-  const s: DocSect = { cpEnd: Infinity, pgW: 11906, pgH: 16838, mT: 1440, mB: 1440, mL: 1440, mR: 1440, cols: 1, pitch: null };
-  const mp = st.masters.get(masterName || st.firstMaster || 'Standard') || (st.firstMaster ? st.masters.get(st.firstMaster) : undefined);
-  const lay = mp ? st.layouts.get(odfAttr(mp, 'page-layout-name') || '') : undefined;
-  const pp = odfChild(lay, 'page-layout-properties');
-  if (!pp) return s;
-  const v = (k: string) => lenTw(odfAttr(pp, k));
-  s.pgW = v('page-width') || s.pgW;
-  s.pgH = v('page-height') || s.pgH;
-  const m = v('margin');
-  s.mT = v('margin-top') ?? m ?? s.mT;
-  s.mB = v('margin-bottom') ?? m ?? s.mB;
-  s.mL = v('margin-left') ?? m ?? s.mL;
-  s.mR = v('margin-right') ?? m ?? s.mR;
-  // ヘッダー・フッターは描かないが、その分だけ本文が下がる (ODF の余白はヘッダーの外側)
-  const hdr = mp && odfChild(mp, 'header') ? odfPath(lay, 'header-style', 'header-footer-properties') : null;
-  if (hdr) s.mT += (lenTw(odfAttr(hdr, 'min-height')) || 0) + (lenTw(odfAttr(hdr, 'margin-bottom')) || 0);
-  const ftr = mp && odfChild(mp, 'footer') ? odfPath(lay, 'footer-style', 'header-footer-properties') : null;
-  if (ftr) s.mB += (lenTw(odfAttr(ftr, 'min-height')) || 0) + (lenTw(odfAttr(ftr, 'margin-top')) || 0);
-  const cols = ooxmlNum(odfAttr(odfChild(pp, 'columns'), 'column-count'), 1);
-  if (cols > 1) s.cols = cols;
-  if (/^tb/.test(odfAttr(pp, 'writing-mode') || '')) s.vertical = true;
-  const grid = odfAttr(pp, 'layout-grid-mode');
-  if (grid === 'line' || grid === 'both') {
-    const h = odfLenPx(odfAttr(pp, 'layout-grid-base-height')), rb = odfLenPx(odfAttr(pp, 'layout-grid-ruby-height'));
-    if (h) s.pitch = (h + (rb || 0)) * 0.75;
-  }
-  return s;
+// ---- 本文 (【変更 0.9842】rust/kernels/src/odt.rs の odt_read に移した) -------------------------------------------
+// スタイルの継承・文字と段落の書式・箇条書きと章番号・表・用紙・脚注・テキストボックスの文字は部品が読み、doc・RTF と同じ文書の模型の形の
+// JSON を返す。ここは、その JSON を模型 (DocModel) にし、画像・グラフ・数式の枠 (draw:frame) を取り出すだけ (ZIP の中の画像・グラフを描くのは JS)。
+// 0.9841 までの TypeScript は tests/unit/ref/odt-ts.ts。上の applyText・papOf・listLevel・odfNumber などは、プレゼンテーション (odp.ts) が
+// まだ使うので残す (odp を移す段で消す)。
+interface OdtSrc {
+  content: string; styles: string | null; meta: string | null;   // XML の文字 (fodt は content だけ)
+  flat: boolean; media: OfficeMedia | null; urls: OfficeUrls;
+  z?: OfficeZip | null;   // 埋め込みのグラフ (Object N/content.xml) を読む器
+  notes?: string[];       // 途中で壊れた XML の知らせ (fodt)
 }
-
-// ---- 本文 ---------------------------------------------------------------------------------------
-interface OdtSrc { content: Document; styles: Document | null; media: OfficeMedia | null; urls: OfficeUrls; z?: OfficeZip | null; }   // 【変更 0.854】z: 埋め込みのグラフを読む器
-// OpenDocument の文書 (odt・fodt) を読み、Word と同じ形の文書 (DocModel) にする。本文の段落・表・図・脚注・ヘッダーとフッター
-export async function readOdt(src: OdtSrc): Promise<DocModel & { stats: Record<string, number> }> {
-  const st: OdtStyles = { byFamily: new Map(), defaults: new Map(), lists: new Map(), layouts: new Map(), masters: new Map(), fonts: new Map(), firstMaster: null };
-  const sroot = src.styles ? src.styles.documentElement : null, croot = src.content.documentElement;
-  if (sroot && sroot !== croot) collectOdtStyles(st, sroot);
-  collectOdtStyles(st, croot);
-  const textEl = odfPath(croot, 'body', 'text');
-  if (!textEl) throw new OfficeError('OpenDocument の文書として読めませんでした (本文がありません)。');
-  const blocks: DocModel['blocks'] = [];
-  const sects: DocSect[] = [];
-  const notes: string[] = [];
-  const txbx: string[] = [];
-  let paraCount = 0, chars = 0, rows = 0, images = 0, tables = 0, subDocs = 0;   // 【変更 0.856】subDocs: マスター文書のサブ文書の節
-  let cellWork = 0;   // 【追加 0.760】表のセルの中で作った段落の延べ数 (繰り返しも数える。上限は ODT_BLOCKS)
-  // 段落のスタイル → 文字の書式・段落の書式 (覚えておく)
-  const paraCache = new Map<string, { R: DocChp; P: DocPap; master: string | null; list: string | null }>();
-  const paraStyle = (name: string | null) => {
-    const key = name || '';
-    const hit = paraCache.get(key);
-    if (hit) return hit;
-    const p = propsOf(st, 'paragraph', name || 'Standard');
-    const R = baseOdtRun();
-    applyText(st, R, p.text);
-    const P = papOf(p.para);
-    // マスターページ (このスタイルの段落から用紙が変わる) とリストのスタイル。どちらも自分のスタイルに書かれたものだけ
-    const r = { R, P, master: p.style['master-page-name'] || null, list: p.style['list-style-name'] || null };
-    paraCache.set(key, r);
-    return r;
-  };
-  const textCache = new Map<string, Record<string, string>>();
-  const textProps = (name: string): Record<string, string> => {
-    const hit = textCache.get(name);
-    if (hit) return hit;
-    const p = propsOf(st, 'text', name, false).text;
-    textCache.set(name, p);
-    return p;
-  };
-  // 用紙: 最初の段落のスタイルのマスターページ (無ければ最初のマスターページ)
-  let curSect = sectOf(st, null);
-  let firstSeen = false;
-  const media = async (fr: Element): Promise<DocImg | null> => {
-    const img = odfChild(fr, 'image');
-    const w = odfLenPx(odfAttr(fr, 'width')) || 0, hh = odfLenPx(odfAttr(fr, 'height')) || 0;
-    // 【追加 0.854】埋め込みのグラフは SVG の絵にする (代わりの画像 [ObjectReplacements の SVM] は表示できないので、こちらを先に)
-    const obj = odfChild(fr, 'object');
-    if (obj) {
-      const m = await embeddedImage(obj, src.z || null, w, hh, src.urls);   // 【変更 0.855】数式も
-      if (m) { images++; return { url: m.url, kind: m.kind, w: w || 480, h: hh || 320 }; }
+/** 部品の返す枠の手がかり: 大きさ (px)、draw:object の元の文字の範囲と名前空間の宣言、OLE か、画像ごとの [参照, base64 の文字] */
+interface RawFrame { w: number; h: number; ole: boolean; obj: [number, number | null, string] | null; imgs: [string | null, string | null][] }
+type RawItem = { text: string; R: number } | { br: true } | { note: number; R: number } | { img: number };
+interface RawDoc {
+  broken: boolean; err?: { count?: number; len?: number };
+  chps: DocChp[]; paras: { P: DocPap & { line?: number | string }; items: RawItem[] }[];
+  blocks: ({ p: number; cpEnd: number } | { row: number[][]; left: number; rowH: number; cells: DocTapCell[] })[];
+  sects: (Omit<DocSect, 'cpEnd'> & { cpEnd: number | null })[]; notes: string[]; txbx: string[]; frames: RawFrame[];
+  stats: Record<string, number>; meta: Record<string, string>;
+}
+const u16Of = (s: string) => { const u = new Uint16Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return new Uint8Array(u.buffer); };
+/** OpenDocument の文書 (odt・fodt) を読み、Word と同じ形の文書 (DocModel) と文書の情報にする */
+export async function readOdt(src: OdtSrc): Promise<OdtDoc> {
+  const raw = withKernels((k, put) => {
+    const part = (t: string | null) => t ? { ptr: put(u16Of(t)).ptr, len: t.length } : { ptr: 0, len: 0 };
+    const c = part(src.content), s = part(src.styles), m = part(src.meta);
+    const lim = put(new Uint8Array(new Float64Array([ODT_BLOCKS, ODT_SPAN, ODT_DEPTH, ODT_TABLE_COLS, ODT_ROW_REPEAT, ODT_TABLE_CELLS, ODT_NEST_TEXT]).buffer));
+    const rc = k.odt_read(c.ptr, c.len, s.ptr, s.len, m.ptr, m.len, src.flat ? 1 : 0, lim.ptr);
+    if (rc === -1) throw new OfficeError(src.flat ? 'fodt を読めませんでした (XML として壊れています)。' : 'content.xml を読めませんでした (XML として壊れています)。');
+    if (rc === -4) throw new OfficeError('OpenDocument のフラット XML として読めませんでした。');
+    if (rc === -6) throw new OfficeError(odfUnsupported(new TextDecoder().decode(takeResult(k))));
+    if (rc === -2) throw new OfficeError('OpenDocument の文書として読めませんでした (本文がありません)。');
+    return JSON.parse(new TextDecoder().decode(takeResult(k))) as RawDoc;
+  });
+  if (raw.broken && src.flat && src.notes && !src.notes.includes(XML_BROKEN_NOTE)) src.notes.push(XML_BROKEN_NOTE);
+  // 0.9841 までと同じく、空白の数 (text:s の text:c) が負・番号の段が小数のときは RangeError (同じ操作をしてブラウザーのものを投げる)
+  if (raw.err) {
+    if (raw.err.count !== undefined) ' '.repeat(raw.err.count);
+    if (raw.err.len !== undefined) [].length = raw.err.len;
+    throw new RangeError('Invalid count value');
+  }
+  // 枠を順に取り出す (0.9841 までと同じ順に、1 つずつ)
+  let images = 0;
+  const imgs: (DocImg | null)[] = [];
+  for (const f of raw.frames) imgs.push(await frameImg(f));
+  async function frameImg(f: RawFrame): Promise<DocImg | null> {
+    // 埋め込みのグラフ・数式は SVG の絵にする (代わりの画像 [ObjectReplacements の SVM] は表示できないので、こちらを先に)
+    if (f.obj) {
+      const el = fragment(f.obj);
+      const m = el ? await embeddedImage(el, src.z || null, f.w, f.h, src.urls) : null;
+      if (m) { images++; return { url: m.url, kind: m.kind, w: f.w || 480, h: f.h || 320 }; }
     }
-    if (!img) return odfChild(fr, 'object') || odfChild(fr, 'object-ole') ? { url: null, kind: 'unknown', w: w || 160, h: hh || 80 } : null;
-    // 【追加 0.3384】1 つの枠に画像が 2 つ以上あるとき (1 つ目が SVG・2 つ目がその PNG など。ODF 1.3 の 10.4.2) は、出せる最初のものを使う。
-    // 0.3383 までは 1 つ目だけを見て、出せない形式 (SVM など) なら枠だけにした (OpenDocument を読むオープンソースとの突き合わせ E8)
+    if (!f.imgs.length) return { url: null, kind: 'unknown', w: f.w || 160, h: f.h || 80 };
+    // 1 つの枠に画像が 2 つ以上あるとき (1 つ目が SVG・2 つ目がその PNG など) は、出せる最初のもの
     let m: OfficeMediaRef | null = null;
-    for (const im of odfChildren(fr, 'image')) {
-      m = await oneImage(im);
+    for (const [href, bin] of f.imgs) {
+      m = await oneImage(href, bin);
       if (m && m.url) break;
     }
     images++;
-    return { url: m ? m.url : null, kind: m ? m.kind : 'unknown', w, h: hh };
-  };
-  const oneImage = async (img: Element): Promise<OfficeMediaRef | null> => {
-    let m: OfficeMediaRef | null = null;
-    const href = odfAttr(img, 'href');
-    // 【変更 0.784】パッケージの中の参照は、先頭の ./ を繰り返し外し、IRI の %xx を戻した名前でも探す (ODF 1.3 Part 2 の 3.7)。
-    // 0.762 までは ./ を 1 度だけ外した文字のまま探し、%20 などで書かれた画像を「不明な形式」にした (0.740 のレビューの ODT の画像の IRI)
+    return { url: m ? m.url : null, kind: m ? m.kind : 'unknown', w: f.w, h: f.h };
+  }
+  async function oneImage(href: string | null, bin: string | null): Promise<OfficeMediaRef | null> {
+    // パッケージの中の参照は、先頭の ./ を繰り返し外し、IRI の %xx を戻した名前でも探す (ODF 1.3 Part 2 の 3.7)
     if (href && src.media && !/^[a-z][a-z0-9+.-]*:/i.test(href)) {
       const rel = href.replace(/^(?:\.\/)+/, '');
-      m = await src.media.get(rel);
+      let m = await src.media.get(rel);
       if (!m) { let dec = rel; try { dec = decodeURIComponent(rel); } catch { dec = rel; } if (dec !== rel) m = await src.media.get(dec); }
+      return m;
     }
-    else {
-      const bin = odfChild(img, 'binary-data');
-      if (bin?.textContent) {
-        try {
-          m = mediaFromBytes(base64ToBytes(bin.textContent), src.urls, null);   // 【変更 0.1821】common/base64 (F1)
-        } catch (e) { ignored('壊れた base64 の画像は代わりの枠にする', e); m = null; }
-      }
-    }
-    return m;
-  };
-  // 脚注の中・テキストボックスの中の文字 (平たい文字にする)
-  const flatText = (el: Element, depth = 0): string => {
-    if (depth > ODT_DEPTH) return '';
-    let s = '';
-    for (let n = el.firstChild; n; n = n.nextSibling) {
-      if (n.nodeType === 3) { s += (n.nodeValue || '').replace(/[ \t\r\n]+/g, ' '); continue; }
-      if (n.nodeType !== 1) continue;
-      const e = n as Element, k = odfLocalName(e);
-      if (k === 's') s += ' '.repeat(Math.min(1000, ooxmlNum(odfAttr(e, 'c'), 1)));
-      else if (k === 'tab') s += '\t';
-      else if (k === 'line-break') s += '\n';
-      else if (k === 'p' || k === 'h') s += (s && !s.endsWith('\n') ? '\n' : '') + flatText(e, depth + 1);
-      else if (k === 'note-citation' || k === 'annotation' || k === 'tracked-changes' || k === 'ruby-text') continue;
-      else s += flatText(e, depth + 1);
-    }
-    return s;
-  };
-  /** 段落 1 つ (text:p・text:h) を DocPara にする。label は箇条書きの記号・番号 */
-  const paragraph = async (el: Element, label: string | null, lv: ListLevel | null): Promise<DocPara> => {
-    const ps = paraStyle(odfAttr(el, 'style-name'));
-    const P: DocPap = { ...ps.P };
-    if (lv) {
-      // 箇条書きの字下げ (段落のスタイルに字下げが書いてあっても、リストの字下げが優先される)
-      if (lv.indL !== null) P.indL = lv.indL;
-      if (lv.indF !== null) P.indF = lv.indF;
-    }
+    if (!bin) return null;
+    try { return mediaFromBytes(base64ToBytes(bin), src.urls, null); } catch (e) { ignored('壊れた base64 の画像は代わりの枠にする', e); return null; }
+  }
+  // draw:object の要素は、元の文字のその範囲を、効いている名前空間の宣言を付けた包みの中で読む (グラフ・数式の読みを移すまでの橋)
+  function fragment([a, b, decls]: [number, number | null, string]): Element | null {
+    try {
+      const doc = parseXml('<qd-frame' + decls + '>' + src.content.slice(a, b ?? src.content.length) + '</qd-frame>', 'odt の枠');
+      return Array.from(doc.documentElement?.children ?? []).find(e => e.localName !== 'parsererror') ?? null;
+    } catch (e) { ignored('odt の枠の小片を読めない', e); return null; }
+  }
+  const chps = raw.chps;
+  const paras: DocPara[] = raw.paras.map(p => {
+    if (typeof p.P.line === 'string') p.P.line = Number(p.P.line);   // NaN (割合の行間が数でないもの)
     const items: DocItem[] = [];
-    let lastR: DocChp | null = null;
-    const push = (s: string, R: DocChp) => {
-      if (!s || R.vanish) return;
-      chars += s.length;
-      const last = items[items.length - 1];
-      if (lastR === R && last && last.text !== undefined) last.text += s;
-      else { items.push({ text: s, R }); lastR = R; }
-    };
-    if (label) push(label + ' ', ps.R);
-    // 段落の中身 (文字・空白・タブ・改行・書式・リンク・注など) を順に読む
-    const walk = async (e: Element, R: DocChp, depth: number) => {
-      if (depth > ODT_DEPTH) return;
-      for (let n = e.firstChild; n; n = n.nextSibling) {
-        if (n.nodeType === 3) { push((n.nodeValue || '').replace(/[ \t\r\n]+/g, ' '), R); continue; }
-        if (n.nodeType !== 1) continue;
-        const c = n as Element, k = odfLocalName(c);
-        switch (k) {
-          case 's': push(' '.repeat(Math.min(1000, ooxmlNum(odfAttr(c, 'c'), 1))), R); break;
-          case 'tab': push('\t', R); break;
-          case 'line-break': items.push({ br: true }); lastR = null; break;
-          case 'span': {
-            const sn = odfAttr(c, 'style-name');
-            let R2 = R;
-            if (sn) { R2 = { ...R }; applyText(st, R2, textProps(sn)); }
-            await walk(c, R2, depth + 1);
-            break;
-          }
-          case 'a': case 'meta': case 'ruby': case 'ruby-base': case 'span-text': await walk(c, R, depth + 1); break;
-          case 'ruby-text': break;   // ふりがなは本文に入れない
-          case 'note': {
-            const body = odfChild(c, 'note-body');
-            notes.push(body ? flatText(body).trim() : '');
-            items.push({ note: notes.length, R }); lastR = null;
-            break;
-          }
-          case 'frame': {
-            const img = await media(c);
-            if (img) { items.push({ img }); lastR = null; }
-            const tb = odfChild(c, 'text-box');
-            if (tb) {
-              // 【追加 0.953】テキストボックスの中の絵 (図の説明を付けた絵は、枠 → テキストボックス → 段落 → 絵の枠の形で入る) も出す。
-              // 0.952 までは中の文字だけを拾い、絵が消えた (0.952 のレビュー F-2)
-              for (const inner of odfDescendants(tb, 'frame')) {
-                const im2 = await media(inner);
-                if (im2) { items.push({ img: im2 }); lastR = null; }
-              }
-              const t = flatText(tb).trim(); if (t) txbx.push(t);
-            }
-            break;
-          }
-          case 'a-frame': break;
-          case 'annotation': case 'annotation-end': case 'bookmark': case 'bookmark-start': case 'bookmark-end':
-          case 'reference-mark': case 'reference-mark-start': case 'reference-mark-end': case 'soft-page-break':
-          case 'change': case 'change-start': case 'change-end': case 'toc-mark': case 'alphabetical-index-mark':
-          case 'custom-shape': case 'rect': case 'ellipse': case 'line': case 'g': case 'polygon': case 'polyline': case 'path': case 'connector': {
-            // 図形の文字はテキストボックスと同じく末尾に
-            if (/^(custom-shape|rect|ellipse|g|polygon|path)$/.test(k)) { const t = flatText(c).trim(); if (t) txbx.push(t); }
-            break;
-          }
-          default: await walk(c, R, depth + 1);   // フィールド (ページ番号・日付など) は書かれた文字を出す
-        }
-      }
-    };
-    await walk(el, ps.R, 0);
-    return { P, items };
-  };
-  // リストの番号 (リストのスタイルと深さごと)
-  const counters = new Map<string, number[]>();
-  const listIds = new Map<string, number[]>();   // 【追加 0.784】xml:id → そのリストを終えたときの番号
-  // 番号を 1 つ進めて、表に出す文字 (前後の文字と上の段の番号を付けたもの) を返す
-  const numberLabel = (key: string, level: number, lv: ListLevel) => {
-    const c = countOnly(key, level, lv.start);
-    const parts: string[] = [];
-    for (let d = Math.max(1, level - lv.display + 1); d <= level; d++) {
-      const l2 = d === level ? lv : listLevel(st, key, d);
-      parts.push(odfNumber(c[d - 1] ?? 1, l2 ? l2.fmt : '1'));   // 【変更 0.825】0 番も 0 と出す
+    for (const it of p.items) {
+      if ('img' in it) items.push({ img: imgs[it.img] as DocImg });
+      else if ('note' in it) items.push({ note: it.note, R: chps[it.R] });
+      else if ('br' in it) items.push({ br: true });
+      else items.push({ text: it.text, R: chps[it.R] });
     }
-    return lv.prefix + parts.join('.') + lv.suffix;
-  };
-  // 番号を 1 つ進める (番号を出さない段も、深い段を 1 からにするために数える)
-  const countOnly = (key: string, level: number, start = 1) => {
-    const c = counters.get(key) || [];
-    // 【修正 0.825】0 も数として扱う (start-value="1" で 0 にした「やり直し」が、|| で lv.start - 1 に置き換わっていた)
-    c[level - 1] = (c[level - 1] ?? (start - 1)) + 1;
-    c.length = level;   // 深いものは次に 1 から
-    counters.set(key, c);
-    return c;
-  };
-  const pushPara = (para: DocPara) => {
-    if (blocks.length > ODT_BLOCKS) return;
-    blocks.push({ para, cpEnd: paraCount });
-    paraCount++;
-  };
-  // マスターページが変わる段落で、セクションを分ける
-  const masterAt = (el: Element) => {
-    const ps = paraStyle(odfAttr(el, 'style-name'));
-    if (!ps.master) return;
-    if (!firstSeen) { curSect = sectOf(st, ps.master); return; }
-    curSect.cpEnd = paraCount;
-    sects.push(curSect);
-    curSect = sectOf(st, ps.master);
-  };
-  // 本文の段落・見出し・箇条書き・表・節などの塊を 1 つ読む (list は箇条書きの中のときのスタイルと段)
-  const block = async (el: Element, depth: number, list: { style: string | null; level: number; cont?: boolean } | null): Promise<void> => {
-    if (depth > ODT_DEPTH || blocks.length > ODT_BLOCKS) return;
-    const k = odfLocalName(el);
-    if (k === 'p' || k === 'h') {
-      masterAt(el);
-      firstSeen = true;
-      let label: string | null = null, lv: ListLevel | null = null;
-      if (list) {
-        const ownList = paraStyle(odfAttr(el, 'style-name')).list;
-        lv = listLevel(st, list.style || ownList, list.level);
-        // 【追加 0.953】項目の 2 つ目からの段落は、記号も番号も付けず、リストの左の字下げだけにする (番号も進めない)。0.952 までは
-        // リストの字下げごと外れ、項目の外 (左端) に出た (0.952 のレビュー F-7)
-        if (list.cont) lv = lv ? { ...lv, indF: lv.indF !== null ? 0 : null } : null;
-        else if (lv && lv.kind === 'bullet') label = lv.bullet;
-        else if (lv && lv.kind === 'number') label = numberLabel(list.style || ownList || '', list.level, lv);
-      } else if (k === 'h' && odfAttr(el, 'is-list-header') !== 'true' && !paraStyle(odfAttr(el, 'style-name')).list) {
-        // 【追加 0.3383】見出しの章番号 (text:outline-style)。0.3382 までは読まず、「第1章」「1.1」などが出なかった
-        // (OpenDocument を読むオープンソースとの突き合わせ E2。LibreOffice・@silurus/ooxml-opendocument は出す)
-        const level = Math.max(1, Math.min(10, ooxmlNum(odfAttr(el, 'outline-level'), 1)));
-        const olv = listLevel(st, OUTLINE_STYLE, level);
-        if (olv && olv.kind === 'number') {
-          if (odfAttr(el, 'restart-numbering') === 'true') {
-            const c = counters.get(OUTLINE_STYLE) || [];
-            c[level - 1] = ooxmlNum(odfAttr(el, 'start-value'), olv.start) - 1;
-            counters.set(OUTLINE_STYLE, c);
-          }
-          label = numberLabel(OUTLINE_STYLE, level, olv);
-          lv = { ...olv, indL: null, indF: null };   // 字下げは見出しのスタイルのまま
-        } else if (olv) countOnly(OUTLINE_STYLE, level);
-      }
-      pushPara(await paragraph(el, label, lv));
-      return;
-    }
-    // 【追加 0.784】番号付きの段落 (text:numbered-paragraph。番号のリストの別の書き方)。0.762 までは読まず、段落の本文ごと落とした
-    // (0.723 のレビューの ODT の番号付きの段落。ODF 1.3 の 5.3.6)
-    if (k === 'numbered-paragraph') {
-      const style = odfAttr(el, 'style-name');
-      const level = Math.max(1, Math.min(10, ooxmlNum(odfAttr(el, 'level'), 1)));
-      const sv = odfAttr(el, 'start-value');
-      if (sv && style) { const c = counters.get(style) || []; c[level - 1] = ooxmlNum(sv, 1) - 1; counters.set(style, c); }
-      for (const c of odfChildren(el)) await block(c, depth + 1, { style, level });
-      return;
-    }
-    if (k === 'list') {
-      const style = odfAttr(el, 'style-name') || (list ? list.style : null);
-      const level = list ? list.level + 1 : 1;
-      // 【変更 0.784】text:continue-list は、その xml:id のリストの番号から続ける (ODF 1.3 の 19.785)。0.762 までは同じ書式の直前のリストから
-      // 続けたので、別のリストの番号を引き継いだ (0.720 のレビューの ODT の番号の継続元)
-      const cont = odfAttr(el, 'continue-list');
-      if (!list && cont && style && listIds.has(cont)) counters.set(style, (listIds.get(cont) as number[]).slice());
-      if (!list && odfAttr(el, 'continue-numbering') !== 'true' && !cont && style) counters.delete(style);
-      for (const item of odfChildren(el)) {
-        const ik = odfLocalName(item);
-        if (ik !== 'list-item' && ik !== 'list-header') continue;
-        const sv = odfAttr(item, 'start-value');
-        if (sv && style) { const c = counters.get(style) || []; c[level - 1] = ooxmlNum(sv, 1) - 1; counters.set(style, c); }
-        let first = true;
-        for (const c of odfChildren(item)) {
-          // 2 つ目からの段落 (と list-header) は記号を付けずに字下げだけ
-          if (odfLocalName(c) === 'list') await block(c, depth + 1, { style, level });
-          else if (first && ik === 'list-item') { await block(c, depth + 1, { style, level }); first = false; }
-          else await block(c, depth + 1, odfLocalName(c) === 'p' || odfLocalName(c) === 'h' ? { style, level, cont: true } : null);
-        }
-      }
-      const xid = odfAttr(el, 'id');   // xml:id
-      if (!list && xid && style) listIds.set(xid, (counters.get(style) || []).slice());
-      return;
-    }
-    if (k === 'table') { await table(el, depth); return; }
-    if (k === 'section' || k === 'index-body' || k === 'table-of-content' || k === 'illustration-index' || k === 'table-index' ||
-      k === 'object-index' || k === 'user-index' || k === 'alphabetical-index' || k === 'bibliography' || k === 'change-start' || k === 'deletion') {
-      if (k === 'deletion') return;
-      // 【追加 0.856】マスター文書 (odm) のサブ文書へのリンク (text:section-source)。LibreOffice はふつう中身の控えも書くので、
-      // 控えがあればそれを出し、控えの無い (リンクだけの) 節は、どのファイルを読み込む節かを 1 行で出す
-      const srcEl = k === 'section' ? odfChild(el, 'section-source') : null;
-      const content = odfChildren(el).filter(c => odfLocalName(c) !== 'index-title-template' && !/-source$/.test(odfLocalName(c)));
-      // LibreOffice はリンクを更新しないで保存すると、控えの代わりに空の見出し (text:h) だけを書く。文字・表・枠の無い節もリンクだけとみなす
-      const hasBody = content.some(c => (c.textContent || '').trim() !== '' || odfLocalName(c) === 'table' || odfDescendants(c, 'frame').length > 0);
-      if (srcEl && !hasBody) {
-        const href = (odfAttr(srcEl, 'href') || '').replace(/^\.\.\//, '');
-        const R = baseOdtRun();
-        R.color = '#666666';
-        pushPara({ P: { istd: 0 }, items: [{ text: '[サブ文書: ' + (safeDecode(href) || odfAttr(el, 'name') || '名前なし') + ' (中身はこのファイルに無いため表示できません)]', R }] });
-        subDocs++;
-        return;
-      }
-      if (srcEl) subDocs++;
-      for (const c of content) await block(c, depth + 1, null);
-      return;
-    }
-    if (k === 'index-title') { for (const c of odfChildren(el)) await block(c, depth + 1, null); return; }
-    if (k === 'frame') {   // 段落の外の枠 (ページに付いた画像)
-      const img = await media(el);
-      if (img) pushPara({ P: { istd: 0 }, items: [{ img }] });
-      return;
-    }
-  };
-  // 表
-  const table = async (el: Element, depth: number) => {
-    tables++;
-    const tp = propsOf(st, 'table', odfAttr(el, 'style-name'));
-    const left = lenTw(tp.table['margin-left']) || 0;
-    // 列の幅 (twip)
-    const widths: number[] = [];
-    const readCols = (p: Element) => {
-      for (const c of odfChildren(p)) {
-        const k = odfLocalName(c);
-        if (k === 'table-columns' || k === 'table-header-columns' || k === 'table-column-group') { readCols(c); continue; }
-        if (k !== 'table-column') continue;
-        const rep = Math.max(1, Math.min(ODT_TABLE_COLS, ooxmlNum(odfAttr(c, 'number-columns-repeated'), 1)));
-        const cp = propsOf(st, 'table-column', odfAttr(c, 'style-name'));
-        const w = lenTw(cp.col['column-width']) || 0;
-        for (let i = 0; i < rep && widths.length < ODT_TABLE_COLS; i++) widths.push(w);
-      }
-    };
-    readCols(el);
-    // 行を集める (見出しの行・行のグループも)
-    const rowEls: Element[] = [];
-    const readRows = (p: Element) => {
-      for (const c of odfChildren(p)) {
-        const k = odfLocalName(c);
-        if (k === 'table-rows' || k === 'table-header-rows' || k === 'table-row-group') readRows(c);
-        else if (k === 'table-row') { const rep = Math.max(1, Math.min(ODT_ROW_REPEAT, ooxmlNum(odfAttr(c, 'number-rows-repeated'), 1))); for (let i = 0; i < rep; i++) rowEls.push(c); }
-      }
-    };
-    readRows(el);
-    const nCols = Math.max(widths.length, 1);
-    if (!widths.length || widths.every(w => !w)) {
-      const total = lenTw(tp.table['width']) || 9000;
-      for (let i = 0; i < nCols; i++) widths[i] = Math.round(total / nCols);
-    }
-    // 縦の結合で覆われるところ: 列 → 残りの行数と、結合の左端の列か (左端でなければ横の結合の続きでもある)
-    const vCover = new Map<number, { left: number; head: boolean }>();
-    let cellCount = 0;   // 【追加 0.824】1 つの表のセルの数 (ODT_TABLE_CELLS まで)
-    for (const row of rowEls) {
-      if (blocks.length > ODT_BLOCKS || cellWork > ODT_BLOCKS || cellCount > ODT_TABLE_CELLS) return;   // 【変更 0.760】セルの中の段落の延べ数も見る。【変更 0.824】1 つの表のセルの数も
-      const rp = propsOf(st, 'table-row', odfAttr(row, 'style-name'));
-      const rowH = lenTw(rp.row['row-height']) || lenTw(rp.row['min-row-height']) || 0;
-      const cells: DocTapCell[] = [];
-      const paras: DocPara[][] = [];
-      const nextV: [number, { left: number; head: boolean }][] = [];
-      let col = 0;
-      for (const ce of odfChildren(row)) {
-        const k = odfLocalName(ce);
-        if (k !== 'table-cell' && k !== 'covered-table-cell') continue;
-        const rep = Math.max(1, Math.min(ODT_TABLE_COLS, ooxmlNum(odfAttr(ce, 'number-columns-repeated'), 1)));
-        // 【追加 0.760】繰り返しのセルの中身は 1 回だけ作って使い回す。0.755 までは繰り返しのたびに作り直し、段落は blocks に入れてすぐ取り除くので
-        // blocks.length の上限をすり抜け、「行 ×100・セル ×1024」の繰り返しで数 KB の文書が数百万〜数千万段落を作った
-        let repCps: DocPara[] | null = null;
-        for (let r = 0; r < rep && col < ODT_TABLE_COLS && cellWork <= ODT_BLOCKS; r++) {
-          const w = widths[col] || widths[widths.length - 1] || 1440;
-          if (k === 'covered-table-cell') {
-            const vc = vCover.get(col);
-            const vm = !!vc && vc.left > 0;
-            if (vc && vm) vc.left--;
-            // 縦に覆われたセルは縦の結合の続き。結合の左端でない列と、横だけに覆われたセルは横の結合の続き (merged)
-            const prev = cells[cells.length - 1];
-            const horiz = vm ? !vc?.head : !!(prev && (prev.first || prev.merged));
-            cells.push({ w, merged: horiz, first: false, vmerge: vm && !!vc?.head, vrestart: false, valign: 0, vertical: false, brc: null });
-            paras.push([]);
-            col++;
-            continue;
-          }
-          const cp = propsOf(st, 'table-cell', odfAttr(ce, 'style-name'));
-          // 【変更 0.784】結合の数は ODT_SPAN (1,024) までにする。0.762 までは上限が無く、縦の結合の予約を巨大な数だけ積んで固まった
-          // (0.721 のレビューの N1。ODS の読み取りは結合の数を切っていた)。【変更 0.824】横の結合は、表の残りの列の数でも切る
-          const cs = Math.max(1, Math.min(ODT_SPAN, ODT_TABLE_COLS - col, ooxmlNum(odfAttr(ce, 'number-columns-spanned'), 1)));
-          const rs = Math.max(1, Math.min(ODT_SPAN, ooxmlNum(odfAttr(ce, 'number-rows-spanned'), 1)));
-          if (rs > 1) for (let j = 0; j < cs; j++) nextV.push([col + j, { left: rs - 1, head: j === 0 }]);   // 次の行から
-          const all4 = cp.cell['border'];
-          const side = (s: string) => docBorder(cp.cell['border-' + s] ?? all4);
-          const bg = cp.cell['background-color'];
-          const va = cp.cell['vertical-align'];
-          const cell: DocTapCell = {
-            w, merged: false, first: cs > 1, vmerge: rs > 1, vrestart: rs > 1,
-            valign: va === 'middle' ? 1 : (va === 'bottom' ? 2 : 0),
-            // 【変更 0.1119】ODF 1.4 の下から上へ読む縦書き (bt-lr) も縦にする
-            vertical: /^(tb|bt)/.test(cp.para['writing-mode'] || cp.cell['writing-mode'] || ''),
-            btlr: (cp.para['writing-mode'] || cp.cell['writing-mode']) === 'bt-lr',
-            brc: { t: side('top'), l: side('left'), b: side('bottom'), r: side('right') }
-          };
-          if (bg && bg !== 'transparent') { const c = hex6(bg); if (c) cell.shd = c; }
-          cells.push(cell);
-          // セルの中身 (段落・リスト。入れ子の表は段落に並べ直す)
-          const cps: DocPara[] = [];
-          const save = blocks.length;
-          if (repCps) {
-            for (const p of repCps) cps.push(p);
-            cellWork += cps.length + 1;
-            paras.push(cps);
-            col++;
-            continue;
-          }
-          for (const c of odfChildren(ce)) {
-            if (odfLocalName(c) === 'table') {
-              await table(c, depth + 1);
-              // 入れ子の表は、行ごとにセルの文字をタブでつないだ段落にする
-              const inner = blocks.splice(save);
-              for (const b of inner) {
-                if (b.para) cps.push(b.para);
-                else if (b.cells) cps.push({ P: { istd: 0 }, items: [{ text: b.cells.map(cc => cc.map(p => p.items.map(it => it.text || '').join('')).join(' ')).join('\t'), R: baseOdtRun() }] });
-              }
-              continue;
-            }
-            const before = blocks.length;
-            await block(c, depth + 1, null);
-            for (const b of blocks.splice(before)) if (b.para) { cps.push(b.para); paraCount--; }
-          }
-          paras.push(cps);
-          if (rep > 1) repCps = cps;
-          cellWork += cps.length + 1;
-          col++;
-        }
-      }
-      for (const [c, v] of nextV) vCover.set(c, v);
-      cellCount += cells.length;
-      blocks.push({ row: true, cells: paras, tap: { left, cells, rowH } });
-      rows++;
-    }
-  };
-  for (const c of odfChildren(textEl)) {
-    const k = odfLocalName(c);
-    if (k === 'sequence-decls' || k === 'variable-decls' || k === 'user-field-decls' || k === 'tracked-changes' || k === 'forms') continue;
-    await block(c, 0, null);
-  }
-  curSect.cpEnd = Infinity;
-  sects.push(curSect);
-  return { blocks, sects, notes, txbx, data: null, mainLen: chars, stats: { chars, paragraphs: paraCount, rows, tables, images, notes: notes.length, sections: sects.length, subDocs } };
-}
-/** セルの罫線 ("0.5pt solid #000000") → DocBrc (w は 1/8 pt) */
-export function docBorder(s: string | undefined): DocBrc {
-  if (!s || /^\s*(none|hidden)\s*$/i.test(s)) return { w: 0, type: 0, ico: 0 };
-  let w = 0.5, type = 1, color: string | null = '#000000';
-  for (const x of s.trim().split(/\s+/)) {
-    if (/^#/.test(x)) { color = hex6(x) || color; continue; }
-    if (x === 'double') { type = 3; continue; }
-    const px = odfLenPx(x);
-    if (px !== null && /\d/.test(x)) w = px * 0.75;
-  }
-  if (w <= 0) return { w: 0, type: 0, ico: 0 };
-  return { w: Math.max(1, Math.round(w * 8)), type, ico: 0, color };
+    return { P: p.P as DocPap, items };
+  });
+  const blocks: DocModel['blocks'] = raw.blocks.map(b => 'p' in b ? { para: paras[b.p], cpEnd: b.cpEnd }
+    : { row: true, cells: b.row.map(c => c.map(i => paras[i])), tap: { left: b.left, cells: b.cells, rowH: b.rowH } });
+  const sects: DocSect[] = raw.sects.map(x => ({ ...x, cpEnd: x.cpEnd ?? Infinity }));
+  const stats: Record<string, number> = raw.stats;
+  return { blocks, sects, notes: raw.notes, txbx: raw.txbx, data: null, mainLen: stats.chars, stats: {
+    chars: stats.chars, paragraphs: stats.paragraphs, rows: stats.rows, tables: stats.tables, images, notes: stats.notes, sections: stats.sections, subDocs: stats.subDocs
+  }, info: metaProps(raw.meta) };
 }
 
 // ---- 入口 ---------------------------------------------------------------------------------------
 export type OdtDoc = DocModel & { stats: Record<string, number>; info: DocProps };
 // odt の書庫を開いて content.xml・styles.xml・meta.xml を読み、文書と文書の情報を返す
 export async function readOdtZip(z: OfficeZip, urls: OfficeUrls): Promise<OdtDoc> {
-  const content = await z.xml('content.xml');
-  if (!content) throw new OfficeError('OpenDocument の文書として読めませんでした (content.xml がありません)。');
-  const optional = (n: string) => z.xml(n).catch((e: unknown) => { ignored('odt の ' + n + ' は無くても本文を出せる', e); return null; });
+  const content = await z.text('content.xml');
+  if (content === null) throw new OfficeError('OpenDocument の文書として読めませんでした (content.xml がありません)。');
+  const optional = (n: string) => z.text(n).catch((e: unknown) => { ignored('odt の ' + n + ' は無くても本文を出せる', e); return null; });
   const styles = await optional('styles.xml');
   const meta = await optional('meta.xml');
-  const m = await readOdt({ content, styles, media: makeMedia(z, urls), urls, z });
-  return Object.assign(m, { info: readOdfMeta(meta) });
+  return readOdt({ content, styles, meta, flat: false, media: makeMedia(z, urls), urls, z });
 }
 /** 1 つの XML の OpenDocument (.fods・.fodt) の種類 (office:mimetype)。先頭の 8 KB から見る */
 export function flatOdfKind(head: string): string | null {
@@ -792,13 +384,7 @@ export function flatOdfKind(head: string): string | null {
   return m ? odfKindOfMime(m[2]) : null;
 }
 export async function readFlatOdt(text: string, urls: OfficeUrls, notes?: string[]): Promise<OdtDoc> {   // 【変更 0.900】notes: 途中で壊れた XML の知らせを受ける (R6)
-  const doc = parseXml(text, 'fodt', notes);
-  const root = doc.documentElement;
-  if (odfLocalName(root) !== 'document') throw new OfficeError('OpenDocument のフラット XML として読めませんでした。');
-  const kind = odfKindOfMime(odfAttr(root, 'mimetype'));
-  if (kind && kind !== 'odt' && kind !== 'odm') throw new OfficeError(odfUnsupported(kind));   // 【変更 0.856】マスター文書も
-  const m = await readOdt({ content: doc, styles: doc, media: null, urls });
-  return Object.assign(m, { info: readOdfMeta(doc) });
+  return readOdt({ content: text, styles: null, meta: null, flat: true, media: null, urls, notes });
 }
 
 // 【変更 0.9841】ods.ts から移した (ODS の書式の重ね合わせは rust/kernels/src/ods.rs に移り、使うのは odt だけになった)

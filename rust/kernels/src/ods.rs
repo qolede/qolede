@@ -11,39 +11,39 @@ use std::collections::HashMap;
 
 type S = Vec<u16>;
 #[inline(never)]
-fn st(s: &[u16]) -> String { String::from_utf16_lossy(s) }
+pub(crate) fn st(s: &[u16]) -> String { String::from_utf16_lossy(s) }
 #[inline(never)]
-fn u16s(s: &str) -> S { s.encode_utf16().collect() }
+pub(crate) fn u16s(s: &str) -> S { s.encode_utf16().collect() }
 
 struct Lim { rows: f64, cols: f64, cells: f64, links: f64, repeat: f64 }
 
 // ---- XML の小道具 (局所名で見る) ----
 /// 属性の値 (局所名で引く。最初のもの)
 #[inline(never)]
-fn oa<'a>(d: &'a Doc, e: Option<usize>, name: &str) -> Option<&'a [u16]> {
+pub(crate) fn oa<'a>(d: &'a Doc, e: Option<usize>, name: &str) -> Option<&'a [u16]> {
     let e = e?;
     d.els[e].attrs.iter().find(|a| eq(&a.local, name)).map(|a| &a.value[..])
 }
 #[inline(never)]
-fn oas(d: &Doc, e: Option<usize>, name: &str) -> Option<String> { oa(d, e, name).map(st) }
+pub(crate) fn oas(d: &Doc, e: Option<usize>, name: &str) -> Option<String> { oa(d, e, name).map(st) }
 #[inline(never)]
-fn lname(d: &Doc, e: usize) -> String { st(&d.els[e].local) }
+pub(crate) fn lname(d: &Doc, e: usize) -> String { st(&d.els[e].local) }
 #[inline(never)]
-fn kids(d: &Doc, e: Option<usize>) -> Vec<usize> { d.kids(e, None) }
+pub(crate) fn kids(d: &Doc, e: Option<usize>) -> Vec<usize> { d.kids(e, None) }
 #[inline(never)]
-fn kids_n(d: &Doc, e: Option<usize>, n: &str) -> Vec<usize> { d.kids(e, Some(n)) }
+pub(crate) fn kids_n(d: &Doc, e: Option<usize>, n: &str) -> Vec<usize> { d.kids(e, Some(n)) }
 #[inline(never)]
-fn kid(d: &Doc, e: Option<usize>, n: &str) -> Option<usize> { d.kid(e, n) }
+pub(crate) fn kid(d: &Doc, e: Option<usize>, n: &str) -> Option<usize> { d.kid(e, n) }
 #[inline(never)]
 fn text(d: &Doc, e: usize) -> String { st(&d.text(e)) }
 #[inline(never)]
-fn numo(v: Option<&[u16]>) -> Option<f64> { match v { None => None, Some(v) if v.is_empty() => None, Some(v) => { let n = crate::xml::js_number(v); if n.is_finite() { Some(n) } else { None } } } }
+pub(crate) fn numo(v: Option<&[u16]>) -> Option<f64> { match v { None => None, Some(v) if v.is_empty() => None, Some(v) => { let n = crate::xml::js_number(v); if n.is_finite() { Some(n) } else { None } } } }
 #[inline(never)]
-fn nums(v: Option<&str>, d: f64) -> f64 { num(v.map(u16s).as_deref(), d) }
+pub(crate) fn nums(v: Option<&str>, d: f64) -> f64 { num(v.map(u16s).as_deref(), d) }
 
 /// ODF の長さ → px (96 dpi)。読めなければ None
 #[inline(never)]
-fn len_px(s: Option<&str>) -> Option<f64> {
+pub(crate) fn len_px(s: Option<&str>) -> Option<f64> {
     let s = s?;
     if s.is_empty() { return None; }
     let w: Vec<char> = s.chars().collect();
@@ -74,11 +74,11 @@ fn len_px(s: Option<&str>) -> Option<f64> {
     if !v.is_finite() { return None; }
     Some(match unit { "in" => v * 96.0, "cm" => v * 96.0 / 2.54, "mm" => v * 96.0 / 25.4, "pc" => v * 16.0, "px" => v, _ => v * 96.0 / 72.0 })
 }
-fn px_to_pt(px: f64) -> f64 { px * 72.0 / 96.0 }
+pub(crate) fn px_to_pt(px: f64) -> f64 { px * 72.0 / 96.0 }
 
 /// JS の parseFloat
 #[inline(never)]
-fn parse_float(s: &str) -> f64 {
+pub(crate) fn parse_float(s: &str) -> f64 {
     let w: Vec<char> = s.chars().collect();
     let mut i = 0;
     while i < w.len() && (w[i] as u32) < 0x10000 && js_ws(w[i] as u32 as u16) { i += 1; }
@@ -194,7 +194,7 @@ fn time_fraction(s: Option<&str>) -> Option<f64> {
 #[inline(never)]
 fn digits(v: f64) -> f64 { if v.is_finite() { jmax(0.0, jmin(30.0, v.floor())) } else { 0.0 } }
 #[inline(never)]
-fn rep(s: &str, n: f64) -> String { if n.is_finite() && n >= 1.0 { s.repeat(n.floor() as usize) } else { String::new() } }
+pub(crate) fn rep(s: &str, n: f64) -> String { if n.is_finite() && n >= 1.0 { s.repeat(n.floor() as usize) } else { String::new() } }
 #[inline(never)]
 fn quote_lit(s: &str) -> String { if s.is_empty() { String::new() } else { format!("\"{}\"", s.replace('"', "")) } }
 const FMT_COLORS: [(&str, &str); 8] = [("#FF0000", "[Red]"), ("#0000FF", "[Blue]"), ("#00FF00", "[Green]"), ("#000000", "[Black]"), ("#FFFFFF", "[White]"), ("#FFFF00", "[Yellow]"), ("#FF00FF", "[Magenta]"), ("#00FFFF", "[Cyan]")];
@@ -412,11 +412,11 @@ fn collect_styles(d: &Doc, set: &mut Set, root: usize) {
     }
 }
 /// 属性を名前空間を外した名前 → 値で重ねる (並びは JS の物と同じく最初に入れた順)
-type Rec = Vec<(String, String)>;
+pub(crate) type Rec = Vec<(String, String)>;
 #[inline(never)]
-fn rget<'a>(r: &'a Rec, k: &str) -> Option<&'a str> { r.iter().find(|x| x.0 == k).map(|x| x.1.as_str()) }
+pub(crate) fn rget<'a>(r: &'a Rec, k: &str) -> Option<&'a str> { r.iter().find(|x| x.0 == k).map(|x| x.1.as_str()) }
 #[inline(never)]
-fn attrs_into(d: &Doc, e: Option<usize>, into: &mut Rec) {
+pub(crate) fn attrs_into(d: &Doc, e: Option<usize>, into: &mut Rec) {
     let Some(e) = e else { return };
     for a in &d.els[e].attrs {
         let n = st(&a.local);
@@ -526,11 +526,11 @@ fn xf_of(set: &Set, p: &Props, code: Option<String>) -> Xf {
 }
 
 #[inline(never)]
-fn jstr(s: &mut String, v: &str) { json_str(s, &u16s(v)); }
+pub(crate) fn jstr(s: &mut String, v: &str) { json_str(s, &u16s(v)); }
 #[inline(never)]
-fn jopt(s: &mut String, v: Option<&str>) { match v { Some(x) => jstr(s, x), None => s.push_str("null") } }
+pub(crate) fn jopt(s: &mut String, v: Option<&str>) { match v { Some(x) => jstr(s, x), None => s.push_str("null") } }
 #[inline(never)]
-fn jnum_opt(s: &mut String, v: Option<f64>) { match v { Some(x) => json_num(s, x), None => s.push_str("null") } }
+pub(crate) fn jnum_opt(s: &mut String, v: Option<f64>) { match v { Some(x) => json_num(s, x), None => s.push_str("null") } }
 #[inline(never)]
 fn font_json(s: &mut String, f: &Font) {
     s.push_str("{\"name\":"); jopt(s, f.name.as_deref());
@@ -631,7 +631,7 @@ fn formula_text(f: &str) -> String {
 // ---- セルの文字 ----
 struct CellText { text: String, runs: Option<Vec<(String, Option<usize>)>>, link: Option<String>, bad: bool }
 #[inline(never)]
-fn safe_url(s: Option<&str>) -> Option<String> {
+pub(crate) fn safe_url(s: Option<&str>) -> Option<String> {
     let s = s.filter(|x| !x.is_empty())?;
     let t = st(trim(&u16s(s)));
     let l = t.to_ascii_lowercase();
@@ -758,7 +758,7 @@ fn read_settings(d: &Doc) -> Settings {
     }
     out
 }
-fn desc(d: &Doc, root: usize, name: &str) -> Vec<usize> {
+pub(crate) fn desc(d: &Doc, root: usize, name: &str) -> Vec<usize> {
     let mut out = Vec::new();
     let mut stk: Vec<(usize, usize)> = vec![(root, 0)];
     while let Some((e, k)) = stk.pop() {
@@ -769,7 +769,7 @@ fn desc(d: &Doc, root: usize, name: &str) -> Vec<usize> {
     out
 }
 /// meta.xml の項目 (文字のまま。日時は JS の propDate で読む)
-fn meta_json(d: &Doc) -> String {
+pub(crate) fn meta_json(d: &Doc) -> String {
     let mut s = String::from("{");
     let Some(root) = d.root else { s.push('}'); return s };
     let meta = kid(d, Some(root), "meta");
@@ -788,7 +788,7 @@ fn meta_json(d: &Doc) -> String {
     s
 }
 /// 要素で効いている名前空間の宣言 (祖先の xmlns・xmlns:p。近いものが勝つ) を属性の並びの文字に
-fn ns_decls(d: &Doc, e: usize) -> String {
+pub(crate) fn ns_decls(d: &Doc, e: usize) -> String {
     let mut seen: Vec<S> = Vec::new();
     let mut out = String::new();
     let mut cur = d.els[e].parent;
@@ -1068,7 +1068,7 @@ impl Book<'_> {
     }
 }
 
-fn kind_of_mime(mt: &str) -> Option<String> {
+pub(crate) fn kind_of_mime(mt: &str) -> Option<String> {
     let t = st(trim(&u16s(mt)));
     let rest = t.strip_prefix("application/vnd.oasis.opendocument.")?;
     let n: String = rest.chars().take_while(|c| c.is_ascii_lowercase()).collect();
@@ -1077,7 +1077,7 @@ fn kind_of_mime(mt: &str) -> Option<String> {
     Some(match n.as_str() { "spreadsheet" => "ods", "text" => "odt", "presentation" => "odp", "graphics" => "odg", "formula" => "odf", "chart" => "odc", "image" => "odi", "text-master" => "odm", "database" => "odb", _ => "odf" }.into())
 }
 
-unsafe fn slice<'a>(p: *const u16, n: usize) -> &'a [u16] { if n == 0 { &[] } else { std::slice::from_raw_parts(p, n) } }
+pub(crate) unsafe fn slice<'a>(p: *const u16, n: usize) -> &'a [u16] { if n == 0 { &[] } else { std::slice::from_raw_parts(p, n) } }
 
 /// OpenDocument の表計算を読む。flat = 1 なら content が 1 つの XML (fods) で、styles・settings・meta も同じ文書から読む。
 /// styles・settings・meta は長さ 0 なら無い。lim = [行・列・セル・リンクの上限, 並べる繰り返しの上限]。
@@ -1160,8 +1160,8 @@ pub unsafe extern "C" fn ods_read(cp: *const u16, cn: usize, sp: *const u16, sn:
     0
 }
 /// prelude.ts の parseXml が失敗とする根 (根の無い文書はブラウザーでは html・parsererror の根になる)
-fn bad_root(d: &Doc, r: usize) -> bool { eq(&d.els[r].local, "html") || eq(&d.els[r].local, "parsererror") }
-static EMPTY_DOC: Doc = Doc { els: Vec::new(), root: None, broken: false, nss: Vec::new() };
+pub(crate) fn bad_root(d: &Doc, r: usize) -> bool { eq(&d.els[r].local, "html") || eq(&d.els[r].local, "parsererror") }
+pub(crate) static EMPTY_DOC: Doc = Doc { els: Vec::new(), root: None, broken: false, nss: Vec::new() };
 fn is_1904(s: &str) -> bool {
     let w: Vec<char> = s.chars().collect();
     let isws = |c: char| (c as u32) < 0x10000 && js_ws(c as u32 as u16);
@@ -1177,7 +1177,7 @@ fn is_1904(s: &str) -> bool {
     match rc.first() { None => true, Some('T') | Some('Z') => true, Some('+') | Some('-') => rc.get(1).is_some_and(|c| c.is_ascii_digit()), Some(&c) if isws(c) => rc.iter().all(|&c| isws(c)), _ => false }
 }
 /// sd の要素を c の後ろに足す (番号をずらす)。足した sd の根の番号を返す
-fn append_doc(c: &mut Doc, sd: Doc) -> Option<usize> {
+pub(crate) fn append_doc(c: &mut Doc, sd: Doc) -> Option<usize> {
     let off = c.els.len();
     let mut nmap = Vec::new();
     for n in &sd.nss { match c.nss.iter().position(|x| x == n) { Some(k) => nmap.push(k), None => { c.nss.push(n.clone()); nmap.push(c.nss.len() - 1); } } }

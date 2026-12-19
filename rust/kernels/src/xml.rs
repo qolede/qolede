@@ -288,9 +288,15 @@ fn run(ps: &mut Ps, d: &mut Doc) -> Result<(), Bad> {
         // 名前空間の宣言
         let mut bad_ns = false;
         for (an, v) in &raw {
-            if eq(an, "xmlns") { let id = if v.is_empty() { None } else { Some(ns_id(d, v)) }; scope.push((Vec::new(), id, depth)); }
+            if eq(an, "xmlns") {
+                // 【変更 0.9842】既定の名前空間に xml・xmlns の名前空間は付けられない (Chromium は止まる)
+                if eq(v, XML_NS) || eq(v, XMLNS_NS) { bad_ns = true; continue; }
+                let id = if v.is_empty() { None } else { Some(ns_id(d, v)) }; scope.push((Vec::new(), id, depth));
+            }
             else if an.len() > 6 && eq(&an[..6], "xmlns:") {
                 if v.is_empty() { bad_ns = true; continue; }
+                // 【変更 0.9842】xmlns:xmlns は宣言できず、xmlns:xml は xml の名前空間のときだけ (Chromium と同じ)
+                if eq(&an[6..], "xmlns") || (eq(&an[6..], "xml") && !eq(v, XML_NS)) { bad_ns = true; continue; }
                 let id = ns_id(d, v);
                 scope.push((an[6..].to_vec(), Some(id), depth));
             }
