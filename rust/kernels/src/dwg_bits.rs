@@ -20,6 +20,8 @@ pub(crate) const E_HSTREAM: i32 = 5;
 
 /// 【追加 0.9921】LWPOLYLINE の件数が大きすぎます (JS は RangeError にする)
 pub(crate) const E_LWPL_COUNT: i32 = 6;
+/// 【追加 0.10603】SPLINE の件数が大きすぎます (JS は RangeError にする)
+pub(crate) const E_SPL_COUNT: i32 = 7;
 
 pub(crate) type R<T> = Result<T, i32>;
 
