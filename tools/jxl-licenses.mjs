@@ -10,7 +10,7 @@ import { root } from './assemble.mjs';
 
 // 【追加 0.1193】部品の名前を渡せる (node tools/jxl-licenses.mjs sevenz で rust/sevenz/LICENSES.txt)。既定は jxl
 const NAME = process.argv[2] || 'jxl';
-const WHAT = { jxl: 'JPEG XL の復号', sevenz: '7z 書庫の展開', xdw: 'DocuWorks の文書の読み取り', brotli: '同梱の部品を Brotli から広げる所' }[NAME];   // 【変更 0.2662】xdw 【変更 0.9711】brotli
+const WHAT = { jxl: 'JPEG XL の復号', sevenz: '7z 書庫の展開', xdw: 'DocuWorks の文書の読み取り', brotli: '同梱の部品を Brotli から広げる所', kernels: '計算の芯' }[NAME];   // 【変更 0.2662】xdw 【変更 0.9711】brotli 【変更 0.9991】kernels
 if (!WHAT) { console.error('部品の名前が違います: ' + NAME); process.exit(1); }
 
 // rust/ で cargo を走らせて出力を返す (失敗したら止まる)
@@ -29,6 +29,8 @@ while (stack.length) {
   const id = stack.pop();
   for (const d of nodes.get(id).deps) {
     if (!d.dep_kinds.some(k => k.kind == null)) continue;
+    // 【追加 0.9991】kernels では、組み立てのときだけ動く proc-macro (thiserror-impl など) とその先は wasm に入らないので数えない
+    if (NAME === 'kernels' && byId.get(d.pkg).targets.some(t => t.kind.includes('proc-macro'))) continue;
     if (!seen.has(d.pkg)) { seen.add(d.pkg); stack.push(d.pkg); }
   }
 }
@@ -138,4 +140,28 @@ if (NAME === 'brotli') {
 ${body}    ================================================================================================= -->
 `);
   console.log('src/html/23-brotli-note.html を書きました');
+}
+// 【追加 0.9991】計算の芯 (rust/kernels) が使う第三者の crate の注釈 (src/html/23-kernels-crates-note.html) もここで書く
+if (NAME === 'kernels') {
+  const rec = fs.readFileSync(path.join(root, 'docs', 'wasm.txt'), 'utf8').split('\n').find(l => l.startsWith('kernels '));
+  if (!rec) { console.error('docs/wasm.txt に kernels の行がありません (npm run wasm -- --only kernels を先に)'); process.exit(1); }
+  const [, bytes, , sha] = rec.split(' ');
+  const list = pkgs.map(p => `${p.name} ${p.version} (${p.license})`).join('・');
+  const safe = (s) => s.replaceAll('-->', '-- >').replaceAll('<!--', '< !--');
+  const body = safe(out.slice(3).join('\n').trim()) + '\n';
+  fs.writeFileSync(path.join(root, 'src', 'html', '23-kernels-crates-note.html'), `    <!-- =================================================================================================
+     【追加 0.9991】計算の芯 (rust/kernels、id="qd-kernels-pack"。19-kernels-note) に組み込んだ第三者の Rust の crate の使用許諾。
+     作り方は npm run wasm -- --only kernels、使用許諾の文は node tools/jxl-licenses.mjs kernels (このファイルもそれが書く)。
+
+     ・YAML の字句と構文の読み取りに saphyr-parser (Ethiraric ほか、https://github.com/saphyr-rs/saphyr) を使う (src/app/formats/data/yaml-kernels.ts →
+       rust/kernels/src/yaml.rs)。0.9990 までは js-yaml (MIT) を使っていた。
+     ・組み込んだ crate: ${list}
+       (kernels.wasm、${Number(bytes).toLocaleString()} バイト、SHA-256 ${sha}。使う crate の版は rust/Cargo.lock)。
+       組み立てのときだけ動く proc-macro (thiserror-impl・syn など) は wasm に入らないので除いた。二つ以上から選べる許諾は、GPL-3.0 と両立する MIT を選んだ。
+
+     使用許諾の全文 (同じ文のものはまとめた):
+
+${body}    ================================================================================================= -->
+`);
+  console.log('src/html/23-kernels-crates-note.html を書きました');
 }
