@@ -11,7 +11,7 @@ import type { CadEntity } from '../../../cad-engine/index';
 import { broken, canDraw, kern, kernGen, sceneFor } from './cad-draw-kernel';
 import type { Cache, CadDrawScene } from './cad-draw-kernel';
 import { DrawEngine } from '../../base/view-prefs';
-import { webgpuBackend } from './cad-gpu';
+import { webgpuBackend, webgpuFail } from './cad-gpu';
 
 const STRIDE = 16;
 /** 線種の模様の値の上限の数 */
@@ -302,7 +302,8 @@ const webgl2: GpuBackend = {
 function pickBackend(): GpuBackend | null {
   const want = DrawEngine.current;
   if (want === 'canvas') return null;
-  if (want === 'webgpu') {
+  // 【変更 0.10744】自動 (既定) も WebGPU から試す (作者の決定 2026-12-19)。WebGPU → WebGL2 → canvas (命令の束) の順に落ちる
+  if (want === 'webgpu' || want === 'auto') {
     const be = webgpuBackend();
     if (be) return be;
   }
@@ -408,45 +409,55 @@ export function glDraw(r: any, cache: Cache, compositionScale: number): boolean 
   const u = new Float32Array([scale, g.ox * scale + r.view.tx, -g.oy * scale + r.view.ty, Math.hypot(m[0], m[1]),
     m[0], m[1], m[2], m[3], m[4], m[5], W, H, pxPerMm, pol.pxBaseMm || 0, pol.show ? 1 : 0, cap, lwScale, effectiveScale,
     bg[0] / 255, bg[1] / 255, bg[2] / 255]);
-  be.begin(g.h, W, H, u, vis);
-  const cv = be.canvas();
-  // 区切りごとに GPU で描いて重ね、描く順を守る図形を描く。ほかの JS の図形は最後にまとめて描く
-  const late: { ent: number; layer: number }[] = [];
-  const layerOfEnt = (i: number) => { let s = 0; for (let l = 0; l < sc!.layerCounts.length; l++) { s += sc!.layerCounts[l]; if (i < s) return l; } return sc!.layerCounts.length - 1; };
-  const cull = r._cullRect;
-  const R = r.constructor;
-  const drawJs = (ei: number, li: number) => {
-    const layer = layers[li];
-    if (!layer.visible || !layer.plottable) return;
-    const ent: CadEntity = sc!.ents[ei];
-    if (cull) {
-      const b = R.cullBounds(ent);
-      if (b && (b.maxX < cull.minX || b.minX > cull.maxX || b.maxY < cull.minY || b.minY > cull.maxY)) return;
+  // 【追加 0.10744】GPU が描く途中で例外を出したら、その描き方をやめて偽を返す (呼んだ側が canvas で描き直す)
+  let gpuErr = false;
+  const gpu = (f: () => void) => { try { f(); } catch (e) { gpuErr = true; throw e; } };
+  try {
+    gpu(() => be.begin(g!.h, W, H, u, vis));
+    const cv = be.canvas();
+    // 区切りごとに GPU で描いて重ね、描く順を守る図形を描く。ほかの JS の図形は最後にまとめて描く
+    const late: { ent: number; layer: number }[] = [];
+    const layerOfEnt = (i: number) => { let s = 0; for (let l = 0; l < sc!.layerCounts.length; l++) { s += sc!.layerCounts[l]; if (i < s) return l; } return sc!.layerCounts.length - 1; };
+    const cull = r._cullRect;
+    const R = r.constructor;
+    const drawJs = (ei: number, li: number) => {
+      const layer = layers[li];
+      if (!layer.visible || !layer.plottable) return;
+      const ent: CadEntity = sc!.ents[ei];
+      if (cull) {
+        const b = R.cullBounds(ent);
+        if (b && (b.maxX < cull.minX || b.minX > cull.maxX || b.maxY < cull.minY || b.minY > cull.maxY)) return;
+      }
+      r._dashLastPoint = null; r._dashLastLineType = null;
+      r._layerAlpha = layer.alpha;
+      r.renderEntity(ent, layer.color, compositionScale);
+    };
+    const flush = (from: number, to: number) => {
+      if (to <= from) return;
+      gpu(() => be.draw(g!.h, from, to));
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.drawImage(cv, 0, 0);
+      ctx.restore();
+    };
+    r._lastLineWidth = undefined; r._lastColor = undefined; r._lastDashKey = undefined;
+    let from = 0;
+    for (const b of g.breaks) {
+      const li = layerOfEnt(b.ent);
+      if (!b.hatch) { late.push({ ent: b.ent, layer: li }); continue; }
+      flush(from, b.at);
+      from = b.at;
+      drawJs(b.ent, li);
     }
-    r._dashLastPoint = null; r._dashLastLineType = null;
-    r._layerAlpha = layer.alpha;
-    r.renderEntity(ent, layer.color, compositionScale);
-  };
-  const flush = (from: number, to: number) => {
-    if (to <= from) return;
-    be.draw(g!.h, from, to);
-    ctx.save();
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.drawImage(cv, 0, 0);
-    ctx.restore();
-  };
-  r._lastLineWidth = undefined; r._lastColor = undefined; r._lastDashKey = undefined;
-  let from = 0;
-  for (const b of g.breaks) {
-    const li = layerOfEnt(b.ent);
-    if (!b.hatch) { late.push({ ent: b.ent, layer: li }); continue; }
-    flush(from, b.at);
-    from = b.at;
-    drawJs(b.ent, li);
+    flush(from, g.count);
+    gpu(() => be.end(g!.h));
+    for (const l of late) drawJs(l.ent, l.layer);
+  } catch (e) {
+    if (!gpuErr) throw e;   // 図形を描く所 (renderEntity) の例外は今までどおり
+    if (be.kind === 'webgpu') webgpuFail(e); else { console.debug('WebGL2 をやめて canvas で描く', e); glDead = true; }
+    GLS.delete(cache);
+    return false;
   }
-  flush(from, g.count);
-  be.end(g.h);
-  for (const l of late) drawJs(l.ent, l.layer);
   CadGl.lastMs = performance.now() - t0;
   CadGl.used = be.kind;
   return true;

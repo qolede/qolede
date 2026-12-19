@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 // 【追加 0.10741】図面の 1 コマを Rust の命令の束で描く (cad-draw-kernel.ts・rust/kernels/src/cad_draw.rs) と、
-// 0.10900 までの JS (_renderGen・renderEntity) と canvas への命令の並びが同じことを確かめる。
+// 0.10731 までの JS (_renderGen・renderEntity) と canvas への命令の並びが同じことを確かめる。
 // canvas の代わりに、呼んだ関数と引数・設定した値を全部記録する物を渡し、2 つの描き方の記録を比べる。
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { CadColor, CadWipeout, DxfReader, EntityProperties, Point2D } from '../../src/cad-engine/index';
