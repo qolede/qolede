@@ -55,6 +55,7 @@ const KINDS: [number, string][] = [
   [1004, '_entMultiLeader'],   // 【追加 0.10721】
   [78, '_entHatch'],   // 【追加 0.10722】
   [1006, '_entMPolygon'],   // 【追加 0.10723】
+  [1001, '_entImageFrame'], [1002, '_entImageFrame'], [1007, '_entUnderlay'], [1008, '_entUnderlay'], [1009, '_entUnderlay'],   // 【追加 0.10724】
 ];
 
 function rng(seed: number) { let s = seed >>> 0 || 1; return () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s; }; }
@@ -452,6 +453,52 @@ describe.skipIf(!has)('MPOLYGON の並び (0.10723)', () => {
         }
       }
       expect(full).toBeGreaterThan(1);
+    });
+  }
+});
+
+// 【追加 0.10724】IMAGE・WIPEOUT の切り抜き (四角と多角形) と下敷きの切り抜きも、並びどおりに書いて終わりを 1 ビットずつ縮めながら比べる
+function imageBits(v: number, ct: number, dp: number) {
+  const w = new W();
+  w.bl(0).p3(10, 20, 0).p3(0.5, 0, 0).p3(0, 0.5, 0).rd(200).rd(100);
+  w.bs(dp).b(1).rc(50).rc(50).rc(0);
+  if (v >= 24) w.b(0);
+  w.bs(ct);
+  if (ct === 1) w.rd(-0.5).rd(-0.5).rd(99.5).rd(49.5);
+  else { w.bl(4); for (const [x, y] of [[0, 0], [100, 0], [50, 80], [0, 0]]) w.rd(x).rd(y); }
+  return bitsOf(w);
+}
+function underlayBits() {
+  const w = new W();
+  w.p3(0, 0, 1).p3(5, 6, 0).bd(0.3).bd(2).bd(3).bd(1).rc(0).rc(80).rc(0).bl(3).rd(0).rd(0).rd(1).rd(0).rd(1).rd(1);
+  return bitsOf(w);
+}
+describe.skipIf(!has)('IMAGE・WIPEOUT・下敷きの並び (0.10724)', () => {
+  for (const ver of [15, 21, 24]) {
+    test('版 ' + ver, async () => {
+      const M = { ...(await import('./ref/dwg-ts/dwg-2000')), ...(await import('./ref/dwg-ts/dwg-2004')), ...(await import('./ref/dwg-ts/dwg-2007')), ...(await import('./ref/dwg-ts/dwg-2010')) };
+      const { DwgBitReader: RefReader } = await import('./ref/dwg-ts/dwg-bits');
+      const Ref = pick(M, ver), Now = pick({ Dwg2000Parser, Dwg2004Parser, Dwg2007Parser, Dwg2010Parser }, ver);
+      let full = 0;
+      const cases: [string, number, { u: Uint8Array; n: number }][] = [
+        ['_entImageFrame', 1001, imageBits(ver, 1, 7)], ['_entImageFrame', 1001, imageBits(ver, 2, 5)], ['_entImageFrame', 1001, imageBits(ver, 2, 2)],
+        ['_entImageFrame', 1002, imageBits(ver, 1, 2)], ['_entImageFrame', 1002, imageBits(ver, 2, 0)], ['_entUnderlay', 1007, underlayBits()], ['_entUnderlay', 1009, underlayBits()]];
+      for (const [method, type, { u, n }] of cases) {
+        const one = (P: any, Rd: any, end: number) => {
+          const p = make(P, ver, u);
+          const r = new Rd(u, 0, end);
+          p._pend = null;
+          let ent: unknown;
+          try { ent = p[method]({ r, type, info: {} }); } catch (e) { ent = 'E:' + (e as Error).name + ':' + (e as Error).message; }
+          return show([ent, p._pend, r.position()]);
+        };
+        for (let end = 0; end <= n + 8; end++) {
+          const a = one(Ref, RefReader, end), b = one(Now, DwgBitReader, end);
+          expect(b, method + ' ' + type + ' 終わり ' + end).toBe(a);
+          if (end >= n && !a.startsWith('"E:') && !a.startsWith('[null')) full++;
+        }
+      }
+      expect(full).toBeGreaterThan(5);
     });
   }
 });
