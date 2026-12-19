@@ -9,8 +9,8 @@ import { takeResult, utf16Bytes, withKernels } from '../common/kernels';
 type PropOp = [string, unknown];
 /** 部品が読んだ書式の重ね方の並び */
 export type PropOps = PropOp[];
-type PropKind = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;
-const propCache: WeakMap<Element, unknown>[] = Array.from({ length: 9 }, () => new WeakMap());
+type PropKind = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
+const propCache: WeakMap<Element, unknown>[] = Array.from({ length: 10 }, () => new WeakMap());
 function propOf(el: Element, kind: PropKind): unknown {
   const cache = propCache[kind];
   if (cache.has(el)) return cache.get(el);
@@ -97,6 +97,12 @@ export function readSectPr(el: Element): SectProps { return propOf(el, 7) as Sec
 /** 【追加 0.10831】ラン (w:r) の中身の並び (読みは rust/kernels/src/docx.rs の run_items。e は子の要素の何番目か) */
 export type RunItem = ['f', string | null] | ['i' | 't' | 'x', string] | ['tab' | 'cr' | 'lrpb' | 'nr' | 'pg' | 'sep'] | ['br', boolean] | ['e', number];
 export function runItems(r: Element): RunItem[] { return propOf(r, 8) as RunItem[]; }
+/** 【追加 0.10832】図の置き方 (wp:inline・wp:anchor。読みは rust/kernels/src/docx.rs の anchor_json。w・h は px、f は anchor の浮動の置き方) */
+export interface AnchorProps {
+  w: number; h: number;
+  f?: { rH: string; offH: number | null; alH: string | null; rV: string; offV: number | null; alV: string | null; wrap: string; behind: boolean; dist: { l: number; r: number; t: number; b: number } };
+}
+export function readAnchor(el: Element): AnchorProps { return propOf(el, 9) as AnchorProps; }
 /** 【追加 0.10783】重ね方の並びを当てる (並びが無ければ X0 のまま) */
 export function applyProps<T extends Record<string, any>>(X0: T, ops: PropOps | null | undefined): T { return ops ? applyOps(X0, ops) : X0; }
 /** 重ね方の並びを当てる (["k", 値] は置く、["=", k] は受け継いだ値のまま [無ければ null]、tabs はタブ位置の表、bdr は段落の罫線) */
