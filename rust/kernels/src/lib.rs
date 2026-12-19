@@ -61,6 +61,7 @@ mod mime;   // 【追加 0.9809】MIME (メール・MHT) の読み取り (見出
 mod audio_tags;   // 【追加 0.9810】音声ファイルの方式と中の情報 (WAV・MP3・FLAC)
 mod jwk;   // 【追加 0.9811】DOS 版 Jw_cad の図形 (JWK) の見出しと記録
 mod csv;   // 【追加 0.9814】CSV・TSV を表にする所 (区切り・引用・セルの見分け・列の幅)
+mod svgz;   // 【追加 0.9815】SVG・SVGZ の文字を見る所 (SVG らしいか・長い値を空にした下見の文字)
 mod text_encoding;   // 【追加 0.9812】文字コードの見分け (BOM・XML と HTML の宣言・推し量り・短い文字列)
 
 pub(crate) static mut RESULT: Vec<u8> = Vec::new();   // 計算の結果を JS に渡す置き場。result_ptr・result_len で読み、result_clear で放す (呼ぶのは 1 つずつなので 1 つで足りる)

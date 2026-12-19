@@ -238,6 +238,8 @@ export interface KernelsExports {
   te_op(op: number, p: number, n: number): number;
   te_names(mode: number, data: number, n: number, meta: number, count: number): number;
   csv_parse(p: number, n: number, skipBom: number, delim: number, maxCells: number, info: number): number;   // 【追加 0.9814】CSV・TSV (csv.rs)。OUT_I32 = 欄ごとの位置と見分け、OUT_F64 = 行の数・cut・unclosed・列の幅・行ごとの欄の数
+  svg_looks(p: number, n: number): number;   // 【追加 0.9815】SVG の文書らしいか (svgz.rs。先頭 64 KB)
+  svg_skim(p: number, n: number, utf16: number, min: number): number;   // 【追加 0.9815】下見の文字の空にする値 (OUT_I32 = [頭, 終わり, data:,])
   // 【追加 0.9381】AVI の見出しとチャンクの位置の並び (avi.rs)
   avi_hdrl(data: number, len: number): number;
   avi_idx1(data: number, len: number, n: number, base: number, count: number, max: number): number;
