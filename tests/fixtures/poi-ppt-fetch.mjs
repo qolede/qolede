@@ -23,8 +23,16 @@ const FILES2 = {
   '53446.ppt': 'a324c8db7fd6244b6f7fc5034bc3a870584406caddfac22b4d7b74b67fb0d95f',
 };
 
+// 【追加 0.10805】自前の .ppt の描き (rust/ppt) の試験: Mac の PICT の図・Symbol の字・円弧 (POI のコミット e34e5aa)
+const BASE3 = 'https://raw.githubusercontent.com/apache/poi/e34e5aa20f91862c692afa6f5da86c5f1f32083f/test-data/slideshow/';
+const FILES3 = {
+  'pictures.ppt': '5318e8486f47c7d9e838eaa4edfe385ba27d7d0ce145364792df53488430e98c',
+  'bug60345_paperfigures.ppt': 'c588a4d9a6b7f657be7c06aa7f087218e60ce2c99799f36c2ad298b17452584b',
+  '23884_defense_FINAL_OOimport_edit.ppt': 'bdfdb2d76c352fff3ac922a8c56cfd9ba7ed166d9e5a9e88fe43f818ff7b7a2b',
+};
+
 export async function fetchPoiPpt() {
-  for (const [base, name, sum] of [...Object.entries(FILES).map(([n, h]) => [BASE, n, h]), ...Object.entries(FILES2).map(([n, h]) => [BASE2, n, h])]) {
+  for (const [base, name, sum] of [...Object.entries(FILES).map(([n, h]) => [BASE, n, h]), ...Object.entries(FILES2).map(([n, h]) => [BASE2, n, h]), ...Object.entries(FILES3).map(([n, h]) => [BASE3, n, h])]) {
     const to = path.join(OUT, name);
     if (fs.existsSync(to)) continue;
     const res = await fetch(base + name, { signal: AbortSignal.timeout(20000) });

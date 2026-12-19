@@ -113,6 +113,13 @@ impl<'a> Ctx<'a> {
         if c.idx == 0xFE { c.r as u32 | (c.g as u32) << 8 | (c.b as u32) << 16 } else if c.idx < 8 { self.scheme[c.idx as usize] & 0xFFFFFF } else { c.r as u32 | (c.g as u32) << 8 | (c.b as u32) << 16 }
     }
     fn id(&mut self) -> usize { self.ids += 1; self.ids }
+    /// 文字の性質 (UTF-16、NUL まで)
+    fn str_prop(&self, ps: &[Prop], id: u16) -> Option<String> {
+        let (a, e) = art::prop(ps, id)?.data?;
+        let d = self.d.s.get(a..e)?;
+        let u: Vec<u16> = d.chunks_exact(2).map(|c| c[0] as u16 | (c[1] as u16) << 8).take_while(|&c| c != 0).collect();
+        Some(String::from_utf16_lossy(&u))
+    }
 
     /// 本文の種類 t・段 lv の書式 (既定 → マスター → 親の種類)
     fn level(&self, t: u32, lv: usize) -> (Pf, Cf) {
@@ -331,6 +338,9 @@ fn shape_body(c: &mut Ctx, n: &Node, bx: Bx, flip: &str) {
     let (w, h) = (bx.w.max(0.0), bx.h.max(0.0));
     let local = Bx { x: 0.0, y: 0.0, w, h };
     // 図 (形 75 の絵の枠、または pib のあるもの)
+    // 【変更 0.10805】絵は塗りの上、線の下に置く (先に作っておき、塗りの後に書く)
+    let save = std::mem::take(&mut c.o);
+    let has_img = art::prop(ps, 0x0104).is_some_and(|p| p.val > 0);
     if let Some(pib) = art::prop(ps, 0x0104).filter(|p| p.val > 0).map(|p| p.val) {
         let crop = |id: u16| c.pi(ps, id).map_or(0.0, |v| v as f64 / 65536.0);
         let (ct, cb, cl, cr) = (crop(0x100), crop(0x101), crop(0x102), crop(0x103));
@@ -341,13 +351,22 @@ fn shape_body(c: &mut Ctx, n: &Node, bx: Bx, flip: &str) {
         f(&mut c.o, cl * 1000.0); c.o.push(' '); f(&mut c.o, ct * 1000.0); c.o.push(' '); f(&mut c.o, vw * 1000.0); c.o.push(' '); f(&mut c.o, vh * 1000.0);
         let _ = write!(c.o, "\" preserveAspectRatio=\"none\"{}><image width=\"1000\" height=\"1000\" preserveAspectRatio=\"none\" href=\"qd-blip:{}\"/></svg>", flip, pib);
     }
+    let img = std::mem::replace(&mut c.o, save);
     let t = a.typ;
-    if t == 75 && art::prop(ps, 0x0104).is_some() && art::prop(ps, 0x01C0).is_none() { return; }
+    if t == 75 && has_img && art::prop(ps, 0x01C0).is_none() { c.o.push_str(&img); return; }
+    // 【追加 0.10805】ワードアート (形 136〜175 の文字の形、gtextUNICODE): 文字を枠いっぱいに伸ばして塗りと線で描く (曲げは付けない)
+    if (136..=175).contains(&t) || (t != 0 && c.str_prop(ps, 0x00C0).is_some() && c.flag(ps, 0xFF, 14, false)) {
+        c.o.push_str(&img);
+        word_art(c, ps, local, flip);
+        return;
+    }
     let parts = if t == 0 {
         let verts = array_pts(c, ps, 0x0145);
         let segs: Vec<u16> = array_vals(c, ps, 0x0146).into_iter().map(|v| v as u16).collect();
         let geo = [c.pi(ps, 0x140).unwrap_or(0) as f64, c.pi(ps, 0x141).unwrap_or(0) as f64, c.pi(ps, 0x142).unwrap_or(21600) as f64, c.pi(ps, 0x143).unwrap_or(21600) as f64];
         if verts.is_empty() { geom::rect(w, h) } else { geom::custom(&verts, &segs, geo, w, h) }
+    } else if t == 19 {
+        geom::arc_fit(c.pi(ps, 0x147), c.pi(ps, 0x148), w, h)
     } else if t == 1 || t == 202 || t == 75 {
         geom::rect(w, h)
     } else {
@@ -359,15 +378,23 @@ fn shape_body(c: &mut Ctx, n: &Node, bx: Bx, flip: &str) {
     let filled = !line_shape && c.flag(ps, 0x1BF, 4, t != 202 && !(t == 0 && false));
     let fill = if filled { fill_attr(c, ps, local) } else { None };
     let line = if c.flag(ps, 0x1FF, 3, t != 202) { line_attr(c, ps) } else { None };
-    if fill.is_none() && line.is_none() { return; }
-    for p in parts {
-        c.o.push_str("<path d=\"");
-        c.o.push_str(p.d.trim());
-        c.o.push('"');
-        match (&fill, p.fill) { (Some(fl), true) => { c.o.push(' '); c.o.push_str(fl); } _ => c.o.push_str(" fill=\"none\"") }
-        match (&line, p.stroke) { (Some(l), true) => { c.o.push(' '); c.o.push_str(&l.0); } _ => {} }
-        c.o.push_str(flip);
-        c.o.push_str("/>");
+    if fill.is_none() && line.is_none() { c.o.push_str(&img); return; }
+    // 絵のあるときは塗り → 絵 → 線の順に重ねる
+    let passes: &[(bool, bool)] = if has_img { &[(true, false), (false, true)] } else { &[(true, true)] };
+    for (k, &(pf, pl)) in passes.iter().enumerate() {
+        if k == 1 { c.o.push_str(&img); }
+        for p in &parts {
+            let fl = if pf && p.fill { fill.as_ref() } else { None };
+            let ln = if pl && p.stroke { line.as_ref() } else { None };
+            if fl.is_none() && ln.is_none() { continue; }
+            c.o.push_str("<path d=\"");
+            c.o.push_str(p.d.trim());
+            c.o.push('"');
+            match fl { Some(fl) => { c.o.push(' '); c.o.push_str(fl); } None => c.o.push_str(" fill=\"none\"") }
+            if let Some(l) = ln { c.o.push(' '); c.o.push_str(&l.0); }
+            c.o.push_str(flip);
+            c.o.push_str("/>");
+        }
     }
     // 矢印 (線の形の終わり)
     if let Some((_, col, wd)) = &line {
@@ -388,6 +415,40 @@ fn shape_body(c: &mut Ctx, n: &Node, bx: Bx, flip: &str) {
                 c.o.push_str("\"/>");
             }
         }
+    }
+}
+/// ワードアートの文字 (行ごとに枠の高さを分け、各行を枠の幅に伸ばす)
+fn word_art(c: &mut Ctx, ps: &[Prop], bx: Bx, flip: &str) {
+    let Some(txt) = c.str_prop(ps, 0x00C0) else { return };
+    let lines: Vec<&str> = txt.split(['\r', '\n']).filter(|l| !l.trim().is_empty()).collect();
+    if lines.is_empty() || bx.w <= 0.0 || bx.h <= 0.0 { return; }
+    let font = c.str_prop(ps, 0x00C5).unwrap_or_default();
+    // GeometryTextBooleanProperties: 下位 16 ビットが値、上位が「使う」印 (5 太字、4 斜体、3 下線、13 縦書き)
+    let bits = c.p(ps, 0xFF).unwrap_or(0);
+    let on = |b: u32| bits & (1 << (b + 16)) != 0 && bits & (1 << b) != 0;
+    let fill = if c.flag(ps, 0x1BF, 4, true) { fill_attr(c, ps, bx) } else { None };
+    let line = if c.flag(ps, 0x1FF, 3, true) { line_attr(c, ps) } else { None };
+    let lh = bx.h / lines.len() as f64;
+    for (i, l) in lines.iter().enumerate() {
+        c.o.push_str("<text x=\"");
+        f(&mut c.o, bx.w / 2.0);
+        c.o.push_str("\" y=\"");
+        f(&mut c.o, lh * (i as f64 + 0.82));
+        c.o.push_str("\" text-anchor=\"middle\" font-size=\"");
+        f(&mut c.o, lh);
+        c.o.push_str("\" textLength=\"");
+        f(&mut c.o, bx.w);
+        c.o.push_str("\" lengthAdjust=\"spacingAndGlyphs\" font-family=\"");
+        if !font.is_empty() { c.o.push('\''); esc(&mut c.o, &font.replace(['\'', '"'], "")); c.o.push_str("',"); }
+        c.o.push_str("sans-serif\"");
+        if on(5) { c.o.push_str(" font-weight=\"bold\""); }
+        if on(4) { c.o.push_str(" font-style=\"italic\""); }
+        match &fill { Some(fl) => { c.o.push(' '); c.o.push_str(fl); } None => c.o.push_str(" fill=\"none\"") }
+        if let Some(ln) = &line { c.o.push(' '); c.o.push_str(&ln.0); }
+        c.o.push_str(flip);
+        c.o.push_str(" xml:space=\"preserve\">");
+        esc(&mut c.o, l);
+        c.o.push_str("</text>");
     }
 }
 fn array_vals(c: &Ctx, ps: &[Prop], id: u16) -> Vec<i32> {
@@ -519,6 +580,9 @@ fn text_box(c: &mut Ctx, n: &Node, b: &Body, bx: Bx) {
     c.o.push_str(";padding:"); f(&mut c.o, mt); c.o.push_str("px "); f(&mut c.o, mr); c.o.push_str("px "); f(&mut c.o, mb); c.o.push_str("px "); f(&mut c.o, ml);
     c.o.push_str("px;overflow:visible;font-family:sans-serif;line-height:1.2;");
     if nowrap { c.o.push_str("white-space:pre;"); } else { c.o.push_str("white-space:pre-wrap;overflow-wrap:break-word;"); }
+    // 【追加 0.10805】タブの幅: 定規の既定のタブ (無ければ 1 インチ = 576)。決まったタブ位置は最初の位置で近く
+    let tab = b.ruler.as_ref().and_then(|r| r.tabs.first().map(|t| t.0).filter(|&v| v > 0).or(r.tab).filter(|&v| v > 0)).unwrap_or(576);
+    let _ = write!(c.o, "tab-size:{}px;", tab);
     if vert { c.o.push_str("writing-mode:vertical-rl;"); }
     c.o.push_str("\">");
     // 段落ごと
@@ -604,6 +668,31 @@ fn text_box(c: &mut Ctx, n: &Node, b: &Body, bx: Bx) {
     c.o.push_str("</div></foreignObject>");
 }
 /// Symbol・Wingdings の字 (箇条書きの印に使う所だけ) を Unicode の近い字に。私用の領域 (F0xx) も同じに読む
+/// Symbol 書体の字の番号 (0x20〜0xFE) → Unicode (Adobe の Symbol の符号の表)
+fn sym_uni(v: u32) -> u32 {
+    const T: [u16; 95] = [
+        0x0020, 0x0021, 0x2200, 0x0023, 0x2203, 0x0025, 0x0026, 0x220B, 0x0028, 0x0029, 0x2217, 0x002B, 0x002C, 0x2212, 0x002E, 0x002F,
+        0x0030, 0x0031, 0x0032, 0x0033, 0x0034, 0x0035, 0x0036, 0x0037, 0x0038, 0x0039, 0x003A, 0x003B, 0x003C, 0x003D, 0x003E, 0x003F,
+        0x2245, 0x0391, 0x0392, 0x03A7, 0x0394, 0x0395, 0x03A6, 0x0393, 0x0397, 0x0399, 0x03D1, 0x039A, 0x039B, 0x039C, 0x039D, 0x039F,
+        0x03A0, 0x0398, 0x03A1, 0x03A3, 0x03A4, 0x03A5, 0x03C2, 0x03A9, 0x039E, 0x03A8, 0x0396, 0x005B, 0x2234, 0x005D, 0x22A5, 0x005F,
+        0x203E, 0x03B1, 0x03B2, 0x03C7, 0x03B4, 0x03B5, 0x03C6, 0x03B3, 0x03B7, 0x03B9, 0x03D5, 0x03BA, 0x03BB, 0x03BC, 0x03BD, 0x03BF,
+        0x03C0, 0x03B8, 0x03C1, 0x03C3, 0x03C4, 0x03C5, 0x03D6, 0x03C9, 0x03BE, 0x03C8, 0x03B6, 0x007B, 0x007C, 0x007D, 0x223C,
+    ];
+    const H: [u16; 95] = [
+        0x20AC, 0x03D2, 0x2032, 0x2264, 0x2044, 0x221E, 0x0192, 0x2663, 0x2666, 0x2665, 0x2660, 0x2194, 0x2190, 0x2191, 0x2192, 0x2193,
+        0x00B0, 0x00B1, 0x2033, 0x2265, 0x00D7, 0x221D, 0x2202, 0x2022, 0x00F7, 0x2260, 0x2261, 0x2248, 0x2026, 0x23D0, 0x23AF, 0x21B5,
+        0x2135, 0x2111, 0x211C, 0x2118, 0x2297, 0x2295, 0x2205, 0x2229, 0x222A, 0x2283, 0x2287, 0x2284, 0x2282, 0x2286, 0x2208, 0x2209,
+        0x2220, 0x2207, 0x00AE, 0x00A9, 0x2122, 0x220F, 0x221A, 0x22C5, 0x00AC, 0x2227, 0x2228, 0x21D4, 0x21D0, 0x21D1, 0x21D2, 0x21D3,
+        0x25CA, 0x2329, 0x00AE, 0x00A9, 0x2122, 0x2211, 0x239B, 0x239C, 0x239D, 0x23A1, 0x23A2, 0x23A3, 0x23A7, 0x23A8, 0x23A9, 0x23AA,
+        0x0020, 0x232A, 0x222B, 0x2320, 0x23AE, 0x2321, 0x239E, 0x239F, 0x23A0, 0x23A4, 0x23A5, 0x23A6, 0x23AB, 0x23AC, 0x23AD,
+    ];
+    match v { 0x20..=0x7E => T[(v - 0x20) as usize] as u32, 0xA0..=0xFE => H[(v - 0xA0) as usize] as u32, _ => v }
+}
+/// 記号の書体 (Symbol・Wingdings・Monotype Sorts など) か
+fn symbol_font(font: &str) -> bool {
+    let lf = font.to_ascii_lowercase();
+    lf == "symbol" || lf.starts_with("wingdings") || lf.starts_with("monotype sorts") || lf.starts_with("zapf")
+}
 fn map_symbol(s: &str, font: &str) -> String {
     let lf = font.to_ascii_lowercase();
     let wing = lf.starts_with("wingdings");
@@ -617,7 +706,7 @@ fn map_symbol(s: &str, font: &str) -> String {
             match v { 0x48 => 0x2605, 0x6C => 0x25CF, 0x6E => 0x25A0, 0x6F => 0x274F, 0x70 => 0x2750, 0x71 => 0x2751, 0x72 => 0x2752, 0x73 => 0x25B2,
                 0x74 => 0x25BC, 0x75 => 0x25C6, 0x76 => 0x2756, 0x77 => 0x25D7, 0x21..=0x7E => 0x2700 + v - 0x20, _ => 0x2022 }
         } else if sym {
-            match v { 0xB7 => 0x2022, 0xA7 => 0x2663, 0xA8 => 0x2666, 0xA9 => 0x2665, 0xAA => 0x2660, 0xDE => 0x21D2, 0xAE => 0x2192, 0xD7 => 0x22C5, 0xE0 => 0x25CA, 0x2D => 0x2212, _ => v }
+            sym_uni(v)
         } else {
             match v { 0x6C => 0x25CF, 0x6D => 0x274D, 0x6E => 0x25A0, 0x6F => 0x25A1, 0x70 => 0x25FB, 0x71 => 0x2751, 0x72 => 0x2752, 0x73 => 0x2B27,
                 0x74 => 0x29EB, 0x75 => 0x25C6, 0x76 => 0x2756, 0x77 => 0x2B25, 0x78 => 0x2327, 0x9E | 0x9F => 0x00B7, 0xA1 => 0x25CB, 0xA7 => 0x25AA,
@@ -636,6 +725,12 @@ fn span(c: &mut Ctx, cf: &Cf, t: &[u16], at: usize, b: &Body) {
     hex(&mut c.o, col);
     let mut fam: Vec<String> = vec![];
     for i in [cf.font, cf.ea_font].into_iter().flatten() { if let Some(n) = c.fonts.get(i as usize) { if !n.is_empty() && !fam.contains(n) { fam.push(n.clone()); } } }
+    // 【追加 0.10805】記号の書体の字は Unicode の字にして書体の名前は外す (その書体の無い環境でも同じ字に)
+    //   U+F000〜U+F0FF の字は記号の書体 (sym_font) の字
+    //   書体が Symbol の字は全部 (表がそろっている)。Wingdings などの ASCII の字は書体の名前のまま (表に無い字が多い)
+    let sym = cf.font.and_then(|i| c.fonts.get(i as usize)).filter(|n| n.eq_ignore_ascii_case("symbol")).cloned();
+    if let Some(n) = &sym { fam.retain(|x| x != n); }
+    let pua = cf.sym_font.and_then(|i| c.fonts.get(i as usize)).cloned().or_else(|| cf.font.and_then(|i| c.fonts.get(i as usize)).filter(|n| symbol_font(n)).cloned()).unwrap_or_else(|| "Symbol".into());
     if !fam.is_empty() {
         c.o.push_str(";font-family:");
         for (k, n) in fam.iter().enumerate() { if k > 0 { c.o.push(','); } c.o.push('\''); esc(&mut c.o, &n.replace(['\'', '"'], "")); c.o.push('\''); }
@@ -669,6 +764,7 @@ fn span(c: &mut Ctx, cf: &Cf, t: &[u16], at: usize, b: &Body) {
         if ch == '\t' { s.push('\t'); continue; }
         let mut one = String::new();
         one.push(ch);
+        if let Some(n) = &sym { one = map_symbol(&one, n); } else if (0xF000..0xF100).contains(&(ch as u32)) { one = map_symbol(&one, &pua); }
         esc(&mut s, &one);
     }
     c.o.push_str(&s);
