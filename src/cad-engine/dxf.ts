@@ -42,6 +42,8 @@ export class DxfBinCode implements DxfCode {
   }
 }
 /** 【追加 0.1089】バイトの 16 進 2 桁 (大文字) */
+/** 【追加 0.10621】部品が JSON に書いた数 (null は NaN) */
+const num = (v: number | null) => v === null ? NaN : v;
 /** 【追加 0.10052】部品から組の位置を 1 度に受け取る数 (26 万組 = 8 MB) */
 const DXF_DOC_CHUNK = 1 << 18;
 /** 【追加 0.10052】文字列を UTF-8 にしたときのバイト数 (TextEncoder と同じ。対でない代理は U+FFFD の 3 バイト) */
@@ -86,7 +88,16 @@ interface DxfEnc { bin: number; enc: string | null; valid: number; ask: number; 
 /** 【追加 0.10052】部品 (dxf_doc.rs) が作った記録の切り分けの計画 (v) と、その節の始めの組の番号 (base) */
 interface DxfPlan { base: number; v: Float64Array }
 /** 【追加 0.10052】節 (名前 → 組) と、ENTITIES・BLOCKS の計画 */
-interface DxfSections { sections: Record<string, DxfCode[]>; plans: { ents: DxfPlan | null; blocks: DxfPlan | null } }
+interface DxfSections { sections: Record<string, DxfCode[]>; plans: { ents: DxfPlan | null; blocks: DxfPlan | null }; tables: DxfTablesJson }
+/** 【追加 0.10621】部品 (dxf_tables.rs の dxf_doc_tables) が読んだ HEADER と表。数の null は NaN (parseInt・parseFloat の NaN) */
+interface DxfTablesJson {
+  header: [string, string][];
+  layers: [string, number | null, number | null, number, string, number | null, number, number | null | 'none'][];   // 名前, 62, 420, 290, 6, 370, 凍結, 1071
+  ltypes: [string, (number | null)[]][];
+  layerHandles: [string, string][];
+  styles: [string, number | null, number | null, number, string, string][];   // 名前, 幅係数, 斜体, 縦書き, 書体のファイル, 書体名
+  blockRecords: [string, string][];
+}
 /** OBJECTS の LAYOUT から拾った用紙の大きさ */
 interface DxfPaperSize { tab: number; w: number; h: number; rot: number; name: string; units: number; margins: number[]; bName: string | null; }
 // =================================================================================================
@@ -179,6 +190,44 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     k.dxf_doc_codes(mp, n);
     return this.splitDoc(k, (s, e) => codes.slice(s, e));
   }
+  /** 【変更 0.10621】HEADER の変数 (読みは dxf_tables.rs。0.10053 までは parseHeader) */
+  static headerOf(t: DxfTablesJson) {
+    const vars: Record<string, string> = {};
+    for (const [n, v] of t.header) vars[n] = v;
+    return new CadHeader(vars);
+  }
+  /** 【変更 0.10621】画層 (LAYER の表の読みは dxf_tables.rs。0.10053 までは parseLayers)。【修正 0.209】370 は 1/100 mm。
+   *  【追加 0.209】凍結した画層は描かない。【追加 0.698】420 の実 RGB。【追加 0.1182】拡張データ AcCmTransparency の 1071 の透明度 */
+  static layersOf(t: DxfTablesJson) {
+    const layers: Record<string, CadLayer> = { "0": CadLayer.defaultLayer() };
+    for (const [n, c, tcRaw, plot, lt, lwRaw, frozen, ltrRaw] of t.layers) {
+      const color = num(c), tc = num(tcRaw), lw = num(lwRaw), ltr = ltrRaw === 'none' ? null : num(ltrRaw);
+      const ly = new CadLayer(n, tc >= 0 ? new CadColor(CadColor.RGB, (tc >> 16) & 255, (tc >> 8) & 255, tc & 255) : CadColor.byIndex(Math.abs(color)), color >= 0 && !frozen, !!plot && n.toUpperCase() !== "DEFPOINTS", lt, lw >= 0 ? lw / 100 : DwgHelpers.dwgLineWeightToMm(lw));
+      const a = EntityProperties.alphaOf(ltr);
+      if (a !== undefined && a >= 0 && a < 1) ly.alpha = a;
+      layers[n] = ly;
+    }
+    return layers;
+  }
+  /** 【変更 0.10621】線種の要素 (LTYPE の表の読みは dxf_tables.rs。0.10053 までは parseLineTypes) */
+  static lineTypesOf(t: DxfTablesJson) {
+    const ltypes: Record<string, number[]> = {};
+    for (const [n, d] of t.ltypes) ltypes[n] = d.map(num);
+    return ltypes;
+  }
+  /** 【変更 0.10621】BLOCK_RECORD のハンドル (大文字) → ブロックの名前 (読みは dxf_tables.rs。0.10053 までは parseBlockRecordHandles) */
+  static blockRecordsOf(t: DxfTablesJson) {
+    const m: Record<string, string> = {};
+    for (const [h, n] of t.blockRecords) m[h] = n;
+    return m;
+  }
+  /** 【変更 0.10621】文字スタイルの TrueType の書体名。名前 (大文字) → 書体名 (text-font の ttfFamily)。書体名は拡張データ ACAD の 1000 を先に、
+   *  無ければ書体のファイル名 (3)。SHX・日本語の書体のスタイルは入れない (STYLE の表の読みは dxf_tables.rs。0.10053 までは parseTextFonts) */
+  static textFontsOf(t: DxfTablesJson) {
+    const out: Record<string, string> = {};
+    for (const [n, , , , file, family] of t.styles) { const f = family ? ttfFamily(family, true) : ttfFamily(file); if (f) out[n.toUpperCase()] = f; }
+    return out;
+  }
   /** 【追加 0.10052】部品 (dxf_doc.rs) が分けた節を、名前 → 組の並び にする (0.10051 までの splitSections と同じ順・同じ知らせ)。切り出しは cut */
   static splitDoc(k: KernelsExports, cut: (s: number, e: number) => DxfCode[]): DxfSections {
     k.dxf_doc_split();
@@ -189,15 +238,20 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     for (const w of r.warn) ParseWarn.skip('DxfReader', new Error(w));
     // 図形とブロックの記録の切り分けの計画 (組の番号は並び全体の番号、base は節の始め)
     const plan = (nm: string, f: (s: number, e: number) => void): DxfPlan | null => { const x = at.get(nm); if (!x) return null; f(x[0], x[1]); return { base: x[0], v: takeF64(k) }; };
-    return { sections, plans: { ents: plan('ENTITIES', (s, e) => k.dxf_doc_ents(s, e)), blocks: plan('BLOCKS', (s, e) => k.dxf_doc_blocks(s, e)) } };
+    const plans = { ents: plan('ENTITIES', (s, e) => k.dxf_doc_ents(s, e)), blocks: plan('BLOCKS', (s, e) => k.dxf_doc_blocks(s, e)) };
+    // 【追加 0.10621】HEADER の変数と表 (LAYER・LTYPE・STYLE・BLOCK_RECORD) も部品が読む (dxf_tables.rs)
+    const h = at.get('HEADER') || [0, 0], t = at.get('TABLES') || [0, 0];
+    k.dxf_doc_tables(h[0], h[1], t[0], t[1], DXF_LTYPE_DASHES);
+    const tables = JSON.parse(new TextDecoder().decode(takeResult(k))) as DxfTablesJson;
+    return { sections, plans, tables };
   }
   /** 【変更 0.10052】節から図面を作る (0.10051 までの parseCodes の後半) */
-  static parseSections({ sections, plans }: DxfSections) {
+  static parseSections({ sections, plans, tables: tj }: DxfSections) {
     this._imageDefs = this.parseImageDefs(sections['OBJECTS'] || []);
-    const header = this.parseHeader(sections['HEADER'] || []);
+    const header = this.headerOf(tj);
     const tables = sections['TABLES'] || [];
-    const layers = this.parseLayers(tables);
-    const lineTypes = this.parseLineTypes(tables);
+    const layers = this.layersOf(tj);
+    const lineTypes = this.lineTypesOf(tj);
     // 【追加 0.952】全体の線種の尺度 ($LTSCALE)。0.951 までは読まず、1/500 の mm の図面の一点鎖線が 500 分の 1 の細かさで実線のように見えた
     const ltScale = parseFloat(header.variable('$LTSCALE') || '');
     if (Number.isFinite(ltScale) && ltScale > 0 && ltScale !== 1) for (const k of Object.keys(lineTypes)) lineTypes[k] = lineTypes[k].map(d => d * ltScale);
@@ -210,11 +264,11 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     { const av = /^AC10(\d\d)$/i.exec(String(header.variable('$ACADVER') || '').trim()); this._proxyVer = av ? Number(av[1]) : 15; }
     const am = parseInt(header.variable('$ATTMODE') || '');
     this._attMode = am === 0 || am === 2 ? am : 1;
-    this._verticalStyles = this.parseVerticalStyles(tables);
-    this._textStyles = this.parseTextStyles(tables);   // 【追加 0.3434】
+    this._verticalStyles = new Set(tj.styles.filter(x => x[3]).map(x => x[0].toUpperCase()));
+    this._textStyles = new Map(tj.styles.map(x => [x[0].toUpperCase(), { wf: num(x[1]), obl: num(x[2]) }]));   // 【追加 0.3434】
     this._mtextLinks = new Map();
-    this._layerHandles = this.parseTableHandles(tables, 'LAYER');
-    this._blockRecHandles = this.parseBlockRecordHandles(tables);
+    this._layerHandles = new Map(tj.layerHandles);
+    this._blockRecHandles = this.blockRecordsOf(tj);
     this._acds = this.parseAcds(sections['ACDSDATA'] || []);   // 【追加 0.1089】
     const hv = (n: string, d: number) => { const v = parseFloat(header.variable(n) || ''); return Number.isFinite(v) ? v : d; };
     this._dimDefault = { txt: hv('$DIMTXT', 2.5), scale: hv('$DIMSCALE', 1), gap: hv('$DIMGAP', 0.625), asz: hv('$DIMASZ', 2.5), ldrBlk: null };
@@ -256,7 +310,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     const expanded = [...modelEntities];
     DocumentPostProcessor.expandOrphanedDimensionBlocks(expanded, blocks, referenced);
     DocumentPostProcessor.deduplicateDimensionTexts(expanded, modelEntities.length);   // 【修正 0.872】展開して足した文字だけが対象 (0.848 のレビュー C3)
-    const blockRecordHandles = this.parseBlockRecordHandles(tables);
+    const blockRecordHandles = this.blockRecordsOf(tj);
     const layoutPaperSizes = this.parseLayoutPaperSizes(sections['OBJECTS'] || [], blockRecordHandles);
     let paperLayouts = this.buildPaperSpaceLayouts(blocks, blockViewports, entResult.paperEntities, entResult.paperViewports, layoutPaperSizes);
     if (paperLayouts.length === 0) {
@@ -267,7 +321,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     if (this._rasters?.length) doc._sxfRasters = this._rasters;   // 【追加 0.4162】画像の本体を SXF・JWW のラスタと同じ経路で描く
     this._rasters = null;
     if (drawOrder) doc._drawOrder = true;   // 【追加 0.1184】
-    try { const tf = this.parseTextFonts(tables); if (Object.keys(tf).length) doc._textFonts = tf; } catch (e) { ParseWarn.skip('DxfReader.textFonts', e); }   // 【追加 0.4062】
+    try { const tf = this.textFontsOf(tj); if (Object.keys(tf).length) doc._textFonts = tf; } catch (e) { ParseWarn.skip('DxfReader.textFonts', e); }   // 【追加 0.4062】
     // 【追加 0.1183】地理的位置 (GEODATA)。地図に重ねるときに使う
     try { const g = GeoDataReader.fromDxf(objs); if (g) doc._geo = g; } catch (e) { ParseWarn.skip('DxfReader.geoData', e); }
     // 【追加 0.4611】図面のプロパティ (DWGPROPS) とヘッダーの最終保存者・編集時間を、DWG と同じ形 (doc._dwgInfo) にする (作者の依頼)
@@ -450,112 +504,8 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
   }
   // -------------------------------------------------------------------------------------------------
   // -------------------------------------------------------------------------------------------------
-  static parseHeader(codes: DxfCode[]) {
-    const vars: Record<string, string> = {};
-    let currentVar: string | null = null;
-    for (const gc of codes) {
-      if (gc.code === 9) currentVar = gc.value.trim();
-      else if (currentVar) vars[currentVar] = gc.value.trim();
-    }
-    return new CadHeader(vars);
-  }
   // -------------------------------------------------------------------------------------------------
-  static parseLayers(codes: DxfCode[]) {
-    const layers: Record<string, CadLayer> = {
-      "0": CadLayer.defaultLayer()
-    };
-    // 【修正 v0.89】TABLE直後の「2 LAYER」(テーブル名)をレイヤ名として拾ってしまい、
-    // どの図面にも "LAYER" という実在しないレイヤが1件必ず生成されていた。
-    // LTYPEテーブル側と同じ inEntry 方式にして、最初の「0 LAYER」以降のみを
-    // レイヤ定義として扱う。
-    let inTable = false,
-      inEntry = false,
-      name: string | null = null,
-      color = 7,
-      visible = true,
-      plot = true,
-      lt = "",
-      lw = -1,
-      frozen = false,   // 【追加 0.209】凍結した画層 (70 の 1 ビット目) は描かない (DWG と同じ)
-      tc = -1,   // 【追加 0.698】画層の実 RGB (420)。0.680 までは読まず、62 の色番号の色で描いていた (0.653 のレビューの X52)
-      xApp = '', ltr: number | null = null;   // 【追加 0.1182】画層の透明度 (拡張データ 1001 AcCmTransparency の 1071)
-    const mk = (n: string) => {
-      const ly = new CadLayer(n, tc >= 0 ? new CadColor(CadColor.RGB, (tc >> 16) & 255, (tc >> 8) & 255, tc & 255) : CadColor.byIndex(Math.abs(color)), visible && !frozen, plot && n.toUpperCase() !== "DEFPOINTS", lt, lw >= 0 ? lw / 100 : DwgHelpers.dwgLineWeightToMm(lw));
-      const a = EntityProperties.alphaOf(ltr);
-      if (a !== undefined && a >= 0 && a < 1) ly.alpha = a;
-      layers[n] = ly;
-    };
-    // 【修正 0.209】370 は 1/100 mm (DWG の番号ではない)。0.208 は DWG の表で引いていたので 0.13 mm が 0.6 mm になっていた
-    for (let i = 0; i < codes.length; i++) {
-      const gc = codes[i];
-      if (gc.code === 0 && gc.value.trim() === "TABLE") {
-        if (i + 1 < codes.length && codes[i + 1].value.trim() === "LAYER") inTable = true;
-      } else if (gc.code === 0 && gc.value.trim() === "ENDTAB") {
-        if (inTable && inEntry && name) mk(name);
-        inTable = false;
-        inEntry = false;
-        name = null;
-      } else if (inTable) {
-        if (gc.code === 0 && gc.value.trim() === "LAYER") {
-          if (inEntry && name) mk(name);
-          inEntry = true;
-          name = null;
-          color = 7;
-          visible = true;
-          plot = true;
-          lt = "";
-          lw = -1;
-          frozen = false;
-          tc = -1;
-          xApp = '';
-          ltr = null;
-        } else if (inEntry) {
-          if (gc.code === 1001) xApp = gc.value.trim().toUpperCase();
-          else if (gc.code === 1071 && xApp === 'ACCMTRANSPARENCY') ltr = parseInt(gc.value);
-          else if (gc.code >= 1000) { /* ほかの拡張データ */ }
-          else if (gc.code === 2) name = gc.value.trim();
-          else if (gc.code === 70) frozen = (parseInt(gc.value) & 1) === 1;
-          else if (gc.code === 6) lt = gc.value.trim();
-          else if (gc.code === 62) {
-            color = parseInt(gc.value);
-            visible = color >= 0;
-          } else if (gc.code === 420) tc = parseInt(gc.value);   // 【追加 0.698】X52
-          else if (gc.code === 290) plot = parseInt(gc.value) !== 0;
-          else if (gc.code === 370) lw = parseInt(gc.value);
-        }
-      }
-    }
-    return layers;
-  }
   // -------------------------------------------------------------------------------------------------
-  static parseLineTypes(codes: DxfCode[]) {
-    const ltypes: Record<string, number[]> = {};
-    let inTable = false,
-      inEntry = false,
-      name: string | null = null,
-      dashes: number[] = [];
-    for (let i = 0; i < codes.length; i++) {
-      const gc = codes[i];
-      if (gc.code === 0 && gc.value.trim() === "TABLE") {
-        if (i + 1 < codes.length && codes[i + 1].value.trim() === "LTYPE") inTable = true;
-      } else if (gc.code === 0 && gc.value.trim() === "ENDTAB") {
-        if (inTable && inEntry && name && dashes.length > 0) ltypes[name] = dashes;
-        inTable = false;
-        inEntry = false;
-      } else if (inTable) {
-        if (gc.code === 0 && gc.value.trim() === "LTYPE") {
-          if (inEntry && name && dashes.length > 0) ltypes[name] = dashes;
-          inEntry = true;
-          name = null;
-          dashes = [];
-        } else if (inEntry) {
-          if (gc.code === 2) name = gc.value.trim();
-          else if (gc.code === 49 && dashes.length < DXF_LTYPE_DASHES) dashes.push(parseFloat(gc.value));   // 【変更 0.857】個数を切る (DXF の線種の要素は 12 個まで)
-        }
-      }
-    }
-    return ltypes;
-  }
   // -------------------------------------------------------------------------------------------------
   /** 【追加 0.971】DIMSTYLE の表。名前 (大文字) → 値。無い値はヘッダーの値 */
   static parseDimStyles(codes: DxfCode[]) {
@@ -659,106 +609,12 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     done();
     return m;
   }
-  /** 【追加 0.971】表 (LAYER など) の項目のハンドル (大文字) → 名前 */
-  static parseTableHandles(codes: DxfCode[], table: string) {
-    const m = new Map<string, string>();
-    let inTable = false, inEntry = false, h = '', name = '';
-    const done = () => { if (inEntry && h && name) m.set(h.toUpperCase(), name); };
-    for (let i = 0; i < codes.length; i++) {
-      const gc = codes[i];
-      if (gc.code === 0) {
-        const v = gc.value.trim();
-        done();
-        inEntry = false;
-        if (v === 'TABLE') inTable = i + 1 < codes.length && codes[i + 1].code === 2 && codes[i + 1].value.trim() === table;
-        else if (v === 'ENDTAB') inTable = false;
-        else if (inTable && v === table) { inEntry = true; h = ''; name = ''; }
-      } else if (inEntry) {
-        if (gc.code === 2) name = gc.value.trim();
-        else if (gc.code === 5 || gc.code === 105) h = gc.value.trim();
-      }
-    }
-    done();
-    return m;
-  }
   // -------------------------------------------------------------------------------------------------
-  /** 【追加 0.971】STYLE の表から、縦書き (70 の 4「Vertical text」) の文字スタイルの名前 (大文字) を集める */
-  /** 【追加 0.3434】文字スタイル (STYLE) の幅係数 (41) と斜体の角度 (50、度)。名前 (大文字) → 値 */
-  static parseTextStyles(codes: DxfCode[]) {
-    const out = new Map<string, { wf: number; obl: number }>();
-    let inTable = false, inEntry = false, name = '', wf = 1, obl = 0;
-    const done = () => { if (inEntry && name) out.set(name.toUpperCase(), { wf, obl }); };
-    for (let i = 0; i < codes.length; i++) {
-      const gc = codes[i];
-      if (gc.code === 0) {
-        const v = gc.value.trim();
-        done();
-        inEntry = false;
-        if (v === 'TABLE') inTable = i + 1 < codes.length && codes[i + 1].code === 2 && codes[i + 1].value.trim() === 'STYLE';
-        else if (v === 'ENDTAB') inTable = false;
-        else if (inTable && v === 'STYLE') { inEntry = true; name = ''; wf = 1; obl = 0; }
-      } else if (inEntry) {
-        const f = parseFloat(gc.value);
-        if (gc.code === 2) name = gc.value.trim();
-        else if (gc.code === 41 && f > 0 && f < 100) wf = f;
-        else if (gc.code === 50 && Number.isFinite(f) && Math.abs(f) < 85) obl = f;
-      }
-    }
-    done();
-    return out;
-  }
-  /** 【追加 0.4062】文字スタイル (STYLE) の TrueType の書体名。名前 (大文字) → 書体名 (text-font の ttfFamily)。書体名は拡張データ ACAD の
-   * 1000 (TrueType の書体名、R2000 以降) を先に、無ければ書体のファイル名 (3)。SHX・日本語の書体のスタイルは入れない */
-  static parseTextFonts(codes: DxfCode[]) {
-    const out: Record<string, string> = {};
-    let inTable = false, inEntry = false, name = '', file = '', family = '', app = '';
-    const done = () => { if (inEntry && name) { const f = family ? ttfFamily(family, true) : ttfFamily(file); if (f) out[name.toUpperCase()] = f; } };
-    for (let i = 0; i < codes.length; i++) {
-      const gc = codes[i];
-      if (gc.code === 0) {
-        const v = gc.value.trim();
-        done();
-        inEntry = false;
-        if (v === 'TABLE') inTable = i + 1 < codes.length && codes[i + 1].code === 2 && codes[i + 1].value.trim() === 'STYLE';
-        else if (v === 'ENDTAB') inTable = false;
-        else if (inTable && v === 'STYLE') { inEntry = true; name = ''; file = ''; family = ''; app = ''; }
-      } else if (inEntry) {
-        if (gc.code === 2) name = gc.value.trim();
-        else if (gc.code === 3) file = gc.value.trim();
-        else if (gc.code === 1001) app = gc.value.trim().toUpperCase();
-        else if (gc.code === 1000 && app === 'ACAD' && !family) family = gc.value.trim();
-      }
-    }
-    done();
-    return out;
-  }
   /** 【追加 0.3434】MTEXT の段組み。R2007 以降は 75 (種類 0 無し・1 固定・2 動的)・76 (数)・78 (逆向き)・79 (高さを自動)・48 (段の幅)・
    * 49 (段の間)・50 (段の高さ) の並び (101 の後は埋め込みの物なので読まない)。R2000 は拡張データ ACAD の
    * ACAD_MTEXT_COLUMN_INFO_BEGIN の後の「1070 番号・値」の組。図形の高さ (46) も R2000 は ACAD_MTEXT_DEFINED_HEIGHT_BEGIN の後 */
   static mtextColumnsOf(codes: DxfCode[], mt: CadMtext) {
     mtextColumnsOf(codes, mt, this._mtextLinks);   // 【変更 0.8205】annot.ts に移した (DWG の R2013 までの拡張データの段組みでも使う)
-  }
-  // 文字スタイルの表から縦書きの印 (70 の 4) の立ったスタイルの名前を集める (形のファイルのスタイル 70 の 1 は除く)
-  static parseVerticalStyles(codes: DxfCode[]) {
-    const out = new Set<string>();
-    let inTable = false, inEntry = false, name = '', flags = 0;
-    const done = () => { if (inEntry && name && (flags & 4) && !(flags & 1)) out.add(name.toUpperCase()); };
-    for (let i = 0; i < codes.length; i++) {
-      const gc = codes[i];
-      if (gc.code === 0) {
-        const v = gc.value.trim();
-        done();
-        inEntry = false;
-        if (v === 'TABLE') inTable = i + 1 < codes.length && codes[i + 1].code === 2 && codes[i + 1].value.trim() === 'STYLE';
-        else if (v === 'ENDTAB') inTable = false;
-        else if (inTable && v === 'STYLE') { inEntry = true; name = ''; flags = 0; }
-      } else if (inEntry) {
-        if (gc.code === 2) name = gc.value.trim();
-        else if (gc.code === 70) flags = parseInt(gc.value) || 0;
-      }
-    }
-    done();
-    return out;
   }
   // -------------------------------------------------------------------------------------------------
   /** 【変更 0.10052】BLOCKS の節のブロックを作る。見出しと中身の区切り・名前・基点・フラグの読みは rust/kernels の dxf_doc.rs の計画 (dxf_doc_blocks)。
@@ -2165,36 +2021,6 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     return out.slice(0, Math.max(0, want)).filter(l => [l.a, l.x, l.y, l.dx, l.dy].every(Number.isFinite) && l.dash.every(Number.isFinite));
   }
   // -------------------------------------------------------------------------------------------------
-  static parseBlockRecordHandles(codes: DxfCode[]) {
-    const m: Record<string, string> = {};
-    let inT = false,
-      inE = false,
-      h: string | null = null,
-      n: string | null = null;
-    for (let i = 0; i < codes.length; i++) {
-      const gc = codes[i];
-      if (gc.code === 0 && gc.value.trim() === "TABLE") {
-        if (i + 1 < codes.length && codes[i + 1].value.trim() === "BLOCK_RECORD") inT = true;
-      } else if (gc.code === 0 && gc.value.trim() === "ENDTAB") {
-        if (inT) {
-          if (inE && h && n) m[h] = n;
-          inT = false;
-          inE = false;
-        }
-      } else if (inT) {
-        if (gc.code === 0 && gc.value.trim() === "BLOCK_RECORD") {
-          if (inE && h && n) m[h] = n;
-          inE = true;
-          h = null;
-          n = null;
-        } else if (inE) {
-          if (gc.code === 5) h = gc.value.trim().toUpperCase();
-          else if (gc.code === 2) n = gc.value.trim();
-        }
-      }
-    }
-    return m;
-  }
   // -------------------------------------------------------------------------------------------------
   static parseLayoutPaperSizes(codes: DxfCode[], brMap: Record<string, string>) {
     const sz: DxfPaperSize[] = [];
