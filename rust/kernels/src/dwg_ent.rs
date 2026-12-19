@@ -72,6 +72,8 @@ pub extern "C" fn dwg_ent_body(kind: i32, pos: f64, end: f64, ver: i32) -> i32 {
         47 => mline(&mut r),   // 【追加 0.10662】
         1001 | 1002 => image_frame(&mut r, ver, kind == 1002),   // 【追加 0.10761】IMAGE・WIPEOUT
         1007..=1009 => underlay(&mut r),   // 【追加 0.10761】PDF・DWF・DGN の下敷き
+        1011 => mesh_sub(&mut r),   // 【追加 0.10762】MESH (細分割メッシュ)
+        33 => shape(&mut r),   // 【追加 0.10762】SHAPE
         _ => Err(-1),
     };
     rec()[1] = r.pos as f64;
@@ -1044,6 +1046,36 @@ fn underlay(r: &mut Bits) -> R<()> {
     if !(n >= 0 && n <= POLY_POINTS) { o[8] = 1.0; return Ok(()); }
     for _ in 0..n { let q = r.rd2()?; out.extend_from_slice(&q); }
     rec()[9] = n as f64;
+    Ok(())
+}
+
+/// 【追加 0.10762】MESH (細分割メッシュ。LibreDWG の dwg2.spec の並び: 版 BS・水密 B・細分割の頂点数 BL、頂点数 BL と頂点 3BD、
+/// 面の並びの長さ BL と並び BL、辺の数 BL と両端 BL×2)。REC 2 = 図形にしない (数が範囲の外)、3 = 頂点の数、4 = 面の並びの長さ、5 = 辺の数。
+/// OUT_F64: 頂点 X・Y、面の並び、辺の両端
+fn mesh_sub(r: &mut Bits) -> R<()> {
+    let out = unsafe { &mut *std::ptr::addr_of_mut!(crate::OUT_F64) };
+    out.clear();
+    { let o = rec(); o[2] = 1.0; o[3] = 0.0; o[4] = 0.0; o[5] = 0.0; }
+    r.bs()?; r.bit()?; r.bl()?;
+    let nv = r.bl()?;
+    if !(nv >= 1 && nv <= POLY_POINTS) { return Ok(()); }
+    for _ in 0..nv { let q = r.bd3()?; out.push(q[0]); out.push(q[1]); }
+    let nf = r.bl()?;
+    if !(nf >= 0 && nf <= POLY_POINTS) { return Ok(()); }
+    for _ in 0..nf { let x = r.bl()?; out.push(x as f64); }
+    let ne = r.bl()?;
+    if !(ne >= 0 && ne <= POLY_POINTS) { return Ok(()); }
+    for _ in 0..ne { let a = r.bl()?; let b = r.bl()?; out.push(a as f64); out.push(b as f64); }
+    let o = rec();
+    o[2] = 0.0; o[3] = nv as f64; o[4] = nf as f64; o[5] = ne as f64;
+    Ok(())
+}
+
+/// 【追加 0.10762】SHAPE (仕様書 20.4.32 の前半): REC 2〜4 = 挿入点、5 = 大きさ、6 = 回転 (弧度)
+fn shape(r: &mut Bits) -> R<()> {
+    let p = r.bd3()?; let size = r.bd()?; let rot = r.bd()?;
+    let o = rec();
+    o[2] = p[0]; o[3] = p[1]; o[4] = p[2]; o[5] = size; o[6] = rot;
     Ok(())
 }
 
