@@ -412,6 +412,7 @@ fn put_geom(d: &Doc, t: usize, idx: &[u32], out: &mut Vec<f64>) {
         b"TEXT" => text_vals(d, idx, false, out),
         b"ATTRIB" => { text_vals(d, idx, true, out); emb_mtext(d, idx, out); }   // 【変更 0.10853】後ろに埋め込みの MTEXT
         b"MTEXT" => mtext_vals(d, idx, out),   // 【追加 0.10853】段 D5 の 3
+        b"MULTILEADER" | b"MLEADER" => mleader(d, idx, out),   // 【追加 0.10854】
         // ---- 【追加 0.10851】段 D5 の 1 ----
         b"ACAD_TABLE" => out.extend_from_slice(&[g(10, 0.0), g(20, 0.0), pos_of(d, idx, 2)]),
         b"OLE2FRAME" => out.extend_from_slice(&[g(10, 0.0), g(20, 0.0), g(11, 0.0), g(21, 0.0), pos_of(d, idx, 3)]),
@@ -488,7 +489,7 @@ fn mtext_vals(d: &Doc, idx: &[u32], out: &mut Vec<f64>) {
             101 | 75 => break,
             50 => { let v = parse_float(d.val(k)); if v.is_finite() { mrot = v; } }
             11 => mx = parse_float(d.val(k)),
-            21 => { let dy = parse_float(d.val(k)); if mx.is_finite() && dy.is_finite() && (mx != 0.0 || dy != 0.0) { mrot = dy.atan2(mx) * 180.0 / std::f64::consts::PI; } }
+            21 => { let dy = parse_float(d.val(k)); if mx.is_finite() && dy.is_finite() && (mx != 0.0 || dy != 0.0) { mrot = atan2(dy, mx) * 180.0 / std::f64::consts::PI; } }
             _ => {}
         }
     }
@@ -500,6 +501,115 @@ fn mtext_vals(d: &Doc, idx: &[u32], out: &mut Vec<f64>) {
         out.push(0.0);
         for (j, &k) in idx.iter().enumerate() { if d.toks[k as usize].code == c { out.push(j as f64); } }
         out[at] = (out.len() - at - 1) as f64;
+    }
+}
+#[link(wasm_import_module = "env")]
+extern "C" {
+    fn js_atan2(y: f64, x: f64) -> f64;
+    fn js_hypot(a: f64, b: f64) -> f64;
+}
+#[inline] fn atan2(y: f64, x: f64) -> f64 { unsafe { js_atan2(y, x) } }
+#[inline] fn hypot(a: f64, b: f64) -> f64 { unsafe { js_hypot(a, b) } }
+/// 【追加 0.10854】MULTILEADER (dxf.ts の mleaderOf)。CONTEXT_DATA{ の中の文字・ブロック・LEADER{・LEADER_LINE{ と外の 170・91・291・342・42 を読み、
+///   線を組み立てる。[線の数, (矢印か, 点の数, (x, y)…)…, 矢印の大きさ, 342 の位置, スプラインか, 91 があるか, 91 の値,
+///   文字があるか, 挿入点 x, y, 高さ, 304 の位置, 幅 43, 揃え 171, 向き (度), 90 があるか, 90 の値,
+///   ブロックがあるか, 341 の位置, 挿入点 x, y, 尺度 x, y, 向き (度)]。位置は図形の組の中の番号 (ブロックの名前を引くのは JS)
+fn mleader(d: &Doc, idx: &[u32], out: &mut Vec<f64>) {
+    struct Node { last: Option<(f64, f64)>, dog: Option<(f64, f64)>, dog_len: f64, lines: Vec<usize> }
+    let (mut depth, mut in_ctx) = (0, false);
+    let (mut has_text, mut has_block, mut ctx_arrow, mut ctx_scale) = (false, false, f64::NAN, 1f64);
+    let (mut t_ins, mut t_dir, mut t_h, mut t_w, mut t_att, mut t_str, mut t_rot) = (None::<(f64, f64)>, None::<(f64, f64)>, f64::NAN, 0f64, 1f64, -1f64, f64::NAN);
+    let (mut b_name, mut b_ins, mut b_sx, mut b_sy, mut b_rot) = (-1f64, None::<(f64, f64)>, 1f64, 1f64, 0f64);
+    let (mut line_type, mut arrow_blk, mut arrow_sz, mut dogleg) = (1f64, -1f64, f64::NAN, true);
+    let (mut line_color, mut text_color) = (None::<f64>, None::<f64>);
+    let mut nodes: Vec<Node> = Vec::new();
+    let mut lines: Vec<Vec<(f64, f64)>> = Vec::new();
+    let (mut cur, mut line): (Option<usize>, Option<usize>) = (None, None);
+    let mut x = f64::NAN;
+    for (j, &k) in idx.iter().enumerate() {
+        let k = k as usize;
+        let c = d.toks[k].code;
+        let v = d.tval(k);
+        let num = || parse_float(d.val(k));
+        let int = || parse_int_auto(v);   // JS の parseInt (基数なし、0x は 16 進)
+        if c == 300 && v == b"CONTEXT_DATA{" { in_ctx = true; depth = 0; continue; }
+        if c == 301 { in_ctx = false; continue; }
+        if in_ctx && c == 302 && v == b"LEADER{" { nodes.push(Node { last: None, dog: None, dog_len: 0.0, lines: Vec::new() }); cur = Some(nodes.len() - 1); depth = 1; continue; }
+        if in_ctx && c == 303 { cur = None; depth = 0; continue; }
+        if in_ctx && c == 304 && v == b"LEADER_LINE{" { lines.push(Vec::new()); line = Some(lines.len() - 1); if let Some(n) = cur { nodes[n].lines.push(lines.len() - 1); } depth = 2; continue; }
+        if in_ctx && c == 305 { line = None; depth = 1; continue; }
+        if in_ctx {
+            if depth == 2 && line.is_some() {
+                if c == 10 { x = num(); } else if c == 20 { let y = num(); lines[line.unwrap()].push((x, y)); }
+            } else if depth == 1 && cur.is_some() {
+                let n = &mut nodes[cur.unwrap()];
+                match c { 10 | 11 => x = num(), 20 => n.last = Some((x, num())), 21 => n.dog = Some((x, num())), 40 => n.dog_len = num(), _ => {} }
+            } else if depth == 0 {
+                match c {
+                    40 => ctx_scale = num(),
+                    140 => ctx_arrow = num(),
+                    41 => t_h = num(),
+                    290 => has_text = int() != 0.0,
+                    304 => t_str = j as f64,
+                    12 | 13 | 15 => x = num(),
+                    22 => t_ins = Some((x, num())),
+                    23 => t_dir = Some((x, num())),
+                    42 => t_rot = num(),
+                    43 => t_w = num(),
+                    171 => { let a = int(); t_att = if a.is_nan() || a == 0.0 { 1.0 } else { a }; }
+                    90 => text_color = Some(int()),
+                    296 => has_block = int() != 0.0,
+                    341 => b_name = j as f64,
+                    25 => b_ins = Some((x, num())),
+                    16 => { b_sx = num(); b_sy = b_sx; }
+                    46 => b_rot = num(),
+                    _ => {}
+                }
+            }
+            continue;
+        }
+        match c { 170 => line_type = int(), 91 => line_color = Some(int()), 291 => dogleg = int() != 0.0, 342 => arrow_blk = j as f64, 42 => arrow_sz = num(), _ => {} }
+    }
+    // 線: 各線の頂点の後に着地点、折れがあれば着地点から折れの向きに長さの分 (矢印なし)。着地点は線どうしで同じ点 (JS も 1 つの物を使う)。
+    //   [着地点の組の数, (着地点があるか, x, y, 線の数, (種類 (1 = 頂点 + 着地点・2 = 頂点だけ・0 = 着地点から折れの先), 点の数, (x, y)…)…)…]
+    let at = out.len();
+    out.push(0.0);
+    if line_type != 0.0 {
+        for n in &nodes {
+            let (lx, ly) = n.last.unwrap_or((0.0, 0.0));
+            out.extend_from_slice(&[n.last.is_some() as u8 as f64, lx, ly, 0.0]);
+            let cnt_at = out.len() - 1;
+            let mut cnt = 0;
+            for &li in &n.lines {
+                let l = &lines[li];
+                if l.len() + n.last.is_some() as usize >= 2 {
+                    out.extend_from_slice(&[if n.last.is_some() { 1.0 } else { 2.0 }, l.len() as f64]);
+                    for &(px, py) in l { out.push(px); out.push(py); }
+                    cnt += 1;
+                }
+            }
+            if let (Some(lp), true, Some(dg)) = (n.last, dogleg, n.dog) {
+                if n.dog_len > 0.0 {
+                    let dd = hypot(dg.0, dg.1);
+                    if dd > 0.0 { out.extend_from_slice(&[0.0, 1.0, lp.0 + dg.0 / dd * n.dog_len, lp.1 + dg.1 / dd * n.dog_len]); cnt += 1; }
+                }
+            }
+            out[cnt_at] = cnt as f64;
+            out[at] += 1.0;
+        }
+    }
+    let size = if ctx_arrow > 0.0 { ctx_arrow } else if arrow_sz > 0.0 { arrow_sz * if ctx_scale > 0.0 { ctx_scale } else { 1.0 } } else { 0.0 };
+    out.extend_from_slice(&[size, arrow_blk, if line_type == 2.0 { 1.0 } else { 0.0 }, line_color.is_some() as u8 as f64, line_color.unwrap_or(0.0)]);
+    let text = has_text && t_str >= 0.0 && !d.val(idx[t_str as usize] as usize).is_empty() && t_ins.is_some();
+    if text {
+        let ins = t_ins.unwrap();
+        let mut rot = if t_rot.is_finite() { t_rot * 180.0 / std::f64::consts::PI } else { 0.0 };
+        if let Some((dx, dy)) = t_dir { if dx != 0.0 || dy != 0.0 { rot = atan2(dy, dx) * 180.0 / std::f64::consts::PI; } }
+        out.extend_from_slice(&[1.0, ins.0, ins.1, if t_h > 0.0 { t_h } else { 2.5 }, t_str, t_w, t_att, rot, text_color.is_some() as u8 as f64, text_color.unwrap_or(0.0)]);
+    } else { out.extend_from_slice(&[0.0; 10]); }
+    match (has_block && b_name >= 0.0, b_ins) {
+        (true, Some(bi)) => out.extend_from_slice(&[1.0, b_name, bi.0, bi.1, b_sx, b_sy, b_rot * 180.0 / std::f64::consts::PI]),
+        _ => out.extend_from_slice(&[0.0; 7]),
     }
 }
 /// 【追加 0.10853】属性 (ATTRIB・ATTDEF、R2018 から)・位置の印の埋め込みの MTEXT (dxf.ts の embeddedMtextOf)。[値の数, mtext_vals…] (無ければ [0])。
