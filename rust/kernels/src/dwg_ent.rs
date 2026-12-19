@@ -3,7 +3,7 @@
 // JS (src/cad-engine/dwg-kernel.ts の body) は、読んだ数から図形の物 (CadLine など) を作るだけ。
 // 受け渡し: dwg_ent_body(種類, 位置, 終わり, 版)。REC[1] は読み終えた位置、REC[2..] は種類ごとの数 (下の各関数の説明)。
 // 状態の値は dwg_bits の E_* (0 = できた)。段ごとに 1〜2 種ずつ足す。
-use crate::dwg_bits::{Bits, R};
+use crate::dwg_bits::{Bits, R, E_LWPL_COUNT};
 use crate::dwg_obj::{data, rec};
 
 /// 本体を読む種類 (DWG の図形の型の番号と同じ)
@@ -13,6 +13,9 @@ const CIRCLE: i32 = 18;   // 【追加 0.9872】
 const ARC: i32 = 17;   // 【追加 0.9872】
 const SOLID: i32 = 31;   // 【追加 0.9873】TRACE (32) も同じ並び
 const ELLIPSE: i32 = 35;   // 【追加 0.9873】
+const LWPOLYLINE: i32 = 77;   // 【追加 0.9921】
+/// LWPOLYLINE などの点の数の上限 (src/common/limits.ts の DWG_POLY_POINTS と同じ)
+const POLY_POINTS: i32 = 2_000_000;
 
 #[no_mangle]
 pub extern "C" fn dwg_ent_body(kind: i32, pos: f64, end: f64, ver: i32) -> i32 {
@@ -24,6 +27,7 @@ pub extern "C" fn dwg_ent_body(kind: i32, pos: f64, end: f64, ver: i32) -> i32 {
         ARC => circle(&mut r, ver, true),
         SOLID | 32 => solid(&mut r, ver),
         ELLIPSE => ellipse(&mut r),
+        LWPOLYLINE => lwpolyline(&mut r, ver),
         _ => Err(-1),
     };
     rec()[1] = r.pos as f64;
@@ -114,5 +118,40 @@ fn ellipse(r: &mut Bits) -> R<()> {
     let ea = r.bd()?;
     let o = rec();
     o[2] = cx; o[3] = cy; o[4] = mx; o[5] = my; o[6] = ex[0]; o[7] = ex[1]; o[8] = ex[2]; o[9] = ratio; o[10] = sa; o[11] = ea;
+    Ok(())
+}
+
+/// 【追加 0.9921】LWPOLYLINE (仕様書 20.4.85): REC 2 = 旗、3 = 全体の幅、4 = 高さ、5 = 押し出しの有無 (1/0)、6〜8 = 押し出しの向き、
+/// 9 = 点の数、10 = ふくらみの数、11 = 幅の数。OUT_F64 = 点 (X・Y) を点の数だけ、ふくらみ、幅 (始め・終わり) を幅の数だけ。
+/// 2 点目からは前の点を既定にした DD (R14 までは RD)。頂点の番号 (R2010 から) は読み飛ばす。数が上限を越えれば E_LWPL_COUNT
+fn lwpolyline(r: &mut Bits, v: i32) -> R<()> {
+    let pre = v <= 14;
+    let f = r.bs()?;
+    let has_b = f & 0x10 != 0;
+    let has_w = f & 0x20 != 0;
+    let has_v = v >= 24 && f & 0x400 != 0;
+    let cw = if f & 0x04 != 0 { r.bd()? } else { 0.0 };
+    let elev = if f & 0x08 != 0 { r.bd()? } else { 0.0 };
+    if f & 0x02 != 0 { r.bd()?; }
+    let ex = if f & 0x01 != 0 { Some(r.bd3()?) } else { None };
+    let np = r.bl()?;
+    let nb = if has_b { r.bl()? } else { 0 };
+    let nv = if has_v { r.bl()? } else { 0 };
+    let nw = if has_w { r.bl()? } else { 0 };
+    if !(np <= POLY_POINTS && nb <= POLY_POINTS && nv <= POLY_POINTS && nw <= POLY_POINTS) { return Err(E_LWPL_COUNT); }
+    let out = unsafe { &mut *std::ptr::addr_of_mut!(crate::OUT_F64) };
+    out.clear();
+    let (mut px, mut py) = (0.0, 0.0);
+    for i in 0..np.max(0) {
+        if i == 0 || pre { px = r.rd()?; py = r.rd()?; } else { px = r.dd(px)?; py = r.dd(py)?; }
+        out.push(px); out.push(py);
+    }
+    for _ in 0..nb.max(0) { let b = r.bd()?; out.push(b); }
+    for _ in 0..nv.max(0) { r.bl()?; }
+    for _ in 0..nw.max(0) { let a = r.bd()?; let b = r.bd()?; out.push(a); out.push(b); }
+    let o = rec();
+    o[2] = f as f64; o[3] = cw; o[4] = elev;
+    match ex { Some(e) => { o[5] = 1.0; o[6] = e[0]; o[7] = e[1]; o[8] = e[2]; } None => { o[5] = 0.0; } }
+    o[9] = np.max(0) as f64; o[10] = nb.max(0) as f64; o[11] = nw.max(0) as f64;
     Ok(())
 }

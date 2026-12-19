@@ -47,7 +47,10 @@ export class DwgKernel {
     }
     return this.rec;
   }
-  static error(st: number): FormatError { return new FormatError(MESSAGES[st] || ('DWG の読み取りの部品の状態が正しくありません (' + st + ')')); }
+  static error(st: number): Error {
+    if (st === 6) return new RangeError('LWPOLYLINE の件数が大きすぎます');   // 【追加 0.9921】0.9873 までの TypeScript と同じ RangeError
+    return new FormatError(MESSAGES[st] || ('DWG の読み取りの部品の状態が正しくありません (' + st + ')'));
+  }
   /** rec[at..at+5] のハンドル (code が負なら null) */
   static ref(R: Float64Array, at: number): DwgHandleRef | null {
     const code = R[at];

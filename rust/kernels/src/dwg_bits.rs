@@ -18,6 +18,9 @@ pub(crate) const E_OUTSIDE: i32 = 4;
 /// DWG のオブジェクトのハンドルの流れの大きさの記録が正しくありません
 pub(crate) const E_HSTREAM: i32 = 5;
 
+/// 【追加 0.9921】LWPOLYLINE の件数が大きすぎます (JS は RangeError にする)
+pub(crate) const E_LWPL_COUNT: i32 = 6;
+
 pub(crate) type R<T> = Result<T, i32>;
 
 /// ハンドルの参照 (readHandle の結果)。offset は 15 バイト (120 ビット) まで

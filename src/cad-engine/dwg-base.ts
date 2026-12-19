@@ -11,6 +11,7 @@ import { CAD_ACIS_BYTES, CAD_EXPAND_DOC_ENTITIES, CAD_PROXY_GFX_BYTES, DWG_ITEM_
 import { CadArc, CadBlock, CadCircle, CadColor, CadDimension, CadEllipse, CadInsert, CadLayer, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadViewport, EntityProperties, ParseProgress, ParseWarn, Point2D } from './model';
 import type { CadEntity, SxfRaster } from './model';
 import { DwgBitReader } from './dwg-bits';
+import { kernelsF64 } from '../common/kernels';   // 【追加 0.9921】
 import { DwgKernel } from './dwg-kernel';   // 【追加 0.9851】オブジェクトの読みは計算の部品 (rust/kernels の dwg_obj.rs)
 import { mpolygonParts, readDwgHatch, readDwgMPolygon } from './dwg-hatch';
 import type { MPolygonTail } from './dwg-hatch';
@@ -1821,35 +1822,19 @@ export class BaseDwgParser {
     const ent = new CadArc(new Point2D(R[2], R[3]), R[5], R[9] * 180 / Math.PI, R[10] * 180 / Math.PI, entityP0());
     return DwgHelpers.applyOcs(ent, [R[6], R[7], R[8]], R[4]);   // 【変更 0.8202】傾いた押し出しも (楕円の弧になる)
   }
+  // 【変更 0.9921】LWPOLYLINE の読みは dwg_ent.rs (点・ふくらみ・幅は f64 の置き場)。ここは読んだ数から頂点・幅の帯を作るだけ
   _entLwPolyline(o: DwgEntityHead): DwgEntityBody {   // CadPolyline
-    const r = o.r, v = this.ver, pre = this.ver <= 14, P0 = entityP0;
-    let ent = null;
-    const f = r.readBS(),
-      hasB = (f & 0x10),
-      hasW = (f & 0x20),
-      hasV = v >= 24 && (f & 0x400); // 2010用。【修正 0.970】頂点の番号は R2010 から (仕様書 20.4.85)。R2007 までは 0x400 が立っていても読まない
-    const cwDwg = (f & 0x04) ? r.readBD() : 0;   // 【追加 0.616】全体の幅
-    const elev = (f & 0x08) ? r.readBD() : 0;
-    if (f & 0x02) r.readBD();   // 【修正 0.580】厚みは BD
-    const ex = (f & 0x01) ? r.read3BD() : null;   // 【バグ修正 0.580】フラグ 1 は押し出しを持つ印 (閉じた印は 0x200)
-    const numP = r.readBL(),
-      numB = hasB ? r.readBL() : 0,
-      numV = hasV ? r.readBL() : 0, // 2010用
-      numW = hasW ? r.readBL() : 0;
-    // 【追加 0.857】件数の上限。0.802 までは BL をそのまま回した。点 1 つは 4 ビットで書けるので、展開後 256 MB まで許す中身から数億個の点を作れた (0.802 のレビューの C9)
-    if (!(numP <= DWG_POLY_POINTS && numB <= DWG_POLY_POINTS && numV <= DWG_POLY_POINTS && numW <= DWG_POLY_POINTS)) throw new RangeError('LWPOLYLINE の件数が大きすぎます');
+    const K = this._kernOf(o.r), R = K.body(77, o.r, this.ver), P0 = entityP0;
+    const f = R[2], cwDwg = R[3], elev = R[4], ex = R[5] ? [R[6], R[7], R[8]] : null;
+    const numP = R[9], numB = R[10], numW = R[11];
+    const F = kernelsF64(K.k);   // 点 (X・Y) が numP 組、ふくらみが numB 個、幅 (始め・終わり) が numW 組
     const pts: number[][] = [];
-    for (let i = 0; i < numP; i++) {
-      if (i === 0 || pre) pts.push([r.readRD(), r.readRD()]);
-      else pts.push(r.read2DD(pts[i - 1][0], pts[i - 1][1]));
-    }
+    for (let i = 0; i < numP; i++) pts.push([F[2 * i], F[2 * i + 1]]);
     const bulges: number[] = [];
-    for (let i = 0; i < numB; i++) bulges.push(r.readBD());
-    for (let i = 0; i < numV; i++) r.readBL();
+    for (let i = 0, at = 2 * numP; i < numB; i++) bulges.push(F[at + i]);
     const widths: number[][] = [];
-    for (let i = 0; i < numW; i++) {
-      widths.push([r.readBD(), r.readBD()]);
-    }
+    for (let i = 0, at = 2 * numP + numB; i < numW; i++) widths.push([F[at + 2 * i], F[at + 2 * i + 1]]);
+    let ent = null;
     const verts = pts.map((p, i) => new CadPolyline.Vertex(new Point2D(p[0], p[1]), bulges[i] || 0));
     // 【追加 0.616】幅 (頂点ごと、なければ全体の幅) があれば、ハンドル部のあとで塗りの帯にする
     const wvs: WideVertex[] = pts.map((p, i) => {
