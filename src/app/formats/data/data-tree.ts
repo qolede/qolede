@@ -1,7 +1,7 @@
 // =================================================================================================
 // 【追加 0.389】JSON・YAML・XML を木の形で見る (DataTree)
 //
-// TextView の「整形」で使う。読み取りは JSON.parse・js-yaml (同梱)・DOMParser (application/xml)。
+// TextView の「整形」で使う。読み取りは JSON.parse・yaml-kernels (rust/kernels の saphyr-parser。0.9931 から)・DOMParser (application/xml)。
 //   ・木はすべて textContent で作る (中身を HTML として読まない)。DOMParser は外部の DTD・XSL・実体を読みに行かない。
 //   ・開いた枝の子だけを作る (遅延)。子が多い枝は CHUNK 件ずつ出し、「続き」のボタンを置く。
 //   ・検索は画面ではなく読み取った中身を辿り、当たった所の枝を開いて印を付ける (閉じた枝は Ctrl+F では見つからないため)。
