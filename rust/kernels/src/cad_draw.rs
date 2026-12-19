@@ -74,6 +74,8 @@ struct Run {
     // 1 コマの値
     scale: f64, tx: f64, ty: f64, comp: f64,
     thumb: bool, px_per_mm: f64, px_base: f64, show: bool, cap: f64, lw_scale: f64, thin_ok: bool,
+    /// 【追加 0.10905】印刷の「すべて細線」の線の太さ (mm)。0 は図形ごとの太さ
+    lw_force: f64,
     cull: Option<[f64; 4]>,
     vis: Vec<u8>,
     // なめている所
@@ -150,15 +152,15 @@ pub extern "C" fn cad_draw_free(id: usize) {
 }
 
 /// 1 コマを描き始める。p は [倍率, ずらし x, ずらし y, 用紙合成の倍率, 縮小画像か, 線幅の画素/mm (0 は使わない), 基準の線幅,
-/// 線幅を出すか, 線幅の上限, 線幅の換算, 間引いてよいか, 画面の範囲があるか, 範囲 4]、vis はレイヤごとの表示 (1 = 描く)。返すのは手順の番号
+/// 線幅を出すか, 線幅の上限, 線幅の換算, 間引いてよいか, 画面の範囲があるか, 範囲 4, 【追加 0.10905】決めた線の太さ (mm、0 は使わない)]、vis はレイヤごとの表示 (1 = 描く)。返すのは手順の番号
 #[no_mangle]
 pub unsafe extern "C" fn cad_draw_begin(id: usize, p: *const f64, vis: *const u8, nv: usize) -> i32 {
     let ok = scenes().get(id).map(|s| s.is_some()).unwrap_or(false);
     if !ok { return -1; }
-    let p = std::slice::from_raw_parts(p, 16);
+    let p = std::slice::from_raw_parts(p, 17);
     let r = Run {
         scene: id, scale: p[0], tx: p[1], ty: p[2], comp: p[3], thumb: p[4] != 0.0, px_per_mm: p[5], px_base: p[6], show: p[7] != 0.0,
-        cap: p[8], lw_scale: p[9], thin_ok: p[10] != 0.0,
+        cap: p[8], lw_scale: p[9], thin_ok: p[10] != 0.0, lw_force: p[16],
         cull: if p[11] != 0.0 { Some([p[12], p[13], p[14], p[15]]) } else { None },
         vis: if nv == 0 { Vec::new() } else { std::slice::from_raw_parts(vis, nv).to_vec() },
         layer: 0, ent: 0, layer_started: false, last_pt: None, last_lt: -1.0, phase: 0.0, ctx_doff: 0.0,
@@ -230,7 +232,7 @@ fn paint(r: &mut Run, s: &Scene, memo: &mut [DashMemo], i: usize, e: &[f64], o: 
     let k = e[0] as u32;
     let g = &e[HEAD..];
     // 線の太さ (renderEntity と同じ式)
-    let lw = e[6];
+    let lw = if r.lw_force > 0.0 { r.lw_force } else { e[6] };   // 【追加 0.10905】印刷の「すべて細線」 (print.ts が resolveStrokeWidth を替えるのと同じ)
     let fixed = if truthy(r.px_per_mm) { jmin(8.0, 1.0 + (lw - r.px_base) * r.px_per_mm) } else { 0.0 };
     let nlw = if r.thumb { 1.0 } else if truthy(fixed) { fixed } else if r.show { jmin(r.cap, jmax(0.6, lw * r.lw_scale)) } else { 1.0 };
     if r.out_lw.map(|v| v.to_bits()) != Some(nlw.to_bits()) { o.push(O_LW); o.push(nlw); r.out_lw = Some(nlw); }
