@@ -25,3 +25,8 @@ export function spPropsK(spPr: Element | null, style: Element | null, theme: Off
   const n = dmlNode(sp, { x: 0, y: 0, w: 10, h: 10 }, theme, false) as DmlNode & { k: 'sp' };
   return { xf: n.xf, fill: n.fill, line: n.line };
 }
+/** 【追加 0.10672】SVG の id (ocg・ocm の番号) を出た順に付け直す (wasm-kernels-10671 から移した) */
+export function canonIds(h: string) {
+  const m = new Map<string, string>();
+  return h.replace(/oc[gm]\d+/g, x => { if (!m.has(x)) m.set(x, 'id' + m.size); return m.get(x)!; });
+}

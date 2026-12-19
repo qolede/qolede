@@ -28,7 +28,9 @@ function plain(x: unknown): unknown {
   }
   if (x && typeof x === 'object') {
     const o: Record<string, unknown> = {};
-    for (const k of Object.keys(x).sort()) { const v = (x as Record<string, unknown>)[k]; o[k] = k === 'url' && typeof v === 'string' ? 'url' : plain(v); }
+    // 【変更 0.10672】シートの図 (pic を持つもの) の node・ctx は 0.10672 から持たない (描くのに使わない) ので外して比べる
+    const drawing = 'pic' in x && 'kind' in x;
+    for (const k of Object.keys(x).sort()) { if (drawing && (k === 'node' || k === 'ctx')) continue; const v = (x as Record<string, unknown>)[k]; o[k] = k === 'url' && typeof v === 'string' ? 'url' : plain(v); }
     return o;
   }
   return x;

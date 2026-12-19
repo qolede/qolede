@@ -4,7 +4,7 @@ import type { OfficeMedia, OfficeRel, OfficeTheme, OfficeZip } from './prelude';
 import { ignored } from '../common/ignore';
 import { chartSvg } from './odf-chart';
 import { dmlChartRead } from './dml-chart';
-import { dmlNode, dmlNodes } from './dml-sp';   // 【変更 0.10671】図の読みは rust/kernels/src/dml_sp.rs の dml_node
+import { dmlNode, dmlNodeOfTree, dmlNodes } from './dml-sp';   // 【変更 0.10671】図の読みは rust/kernels/src/dml_sp.rs の dml_node
 import type { DmlBlip, DmlColor, DmlLineEnd, DmlNode, DmlSpFill, DmlText, DmlXfrm } from './dml-sp';
 // 【追加 0.323】型。図を置く箱 (親の座標系での位置と大きさ、px)
 export interface DmlBox { x: number; y: number; w: number; h: number; }
@@ -89,7 +89,11 @@ async function render(node0: Element | null, box: DmlBox, ctx: DmlCtx): Promise<
   if (!node0) return null;
   return await renderNode(node0, dmlNode(node0, box, ctx.theme, !!ctx.renderTxbx), ctx);
 }
-async function renderNode(top: Element, n: DmlNode | null, ctx: DmlCtx): Promise<HTMLElement | null> {
+/** 【追加 0.10672】図 1 つを、部品が読んだ要素の木の字 (xlsx のシートの図) から描く。Word の文字枠 (要素が要る) は無い */
+async function renderTree(tree: string, box: DmlBox, ctx: DmlCtx): Promise<HTMLElement | null> {
+  return await renderNode(null, dmlNodeOfTree(tree, box, ctx.theme, false), ctx);
+}
+async function renderNode(top: Element | null, n: DmlNode | null, ctx: DmlCtx): Promise<HTMLElement | null> {
   if (!n) return null;
   switch (n.k) {
     case 'pic': return await renderPic(n, ctx);
@@ -215,7 +219,7 @@ async function diagramBox(dmId: string | null, ctx: DmlCtx) {   // 【変更 0.1
 
 // 【変更 0.1152】async にして、塗りの画像 (fillImage) と Word の文字枠の中身 (renderTxbx) を待つ。0.1151 までは待たずに返したので、
 //   文字枠の中の画像の後ろの段落が文書を描き終えた後に足され、その段落のタブの幅が決まらず (layoutTabs の後)、失敗は画面の隅の知らせになった
-async function renderShape(top: Element, sp: DmlNode & { k: 'sp' }, ctx: DmlCtx) {
+async function renderShape(top: Element | null, sp: DmlNode & { k: 'sp' }, ctx: DmlCtx) {
   const xf = sp.xf, box = sp.box;
   const el = htmlEl('div', 'oc-shape');
   place(el, box, xf);
@@ -280,7 +284,7 @@ async function renderShape(top: Element, sp: DmlNode & { k: 'sp' }, ctx: DmlCtx)
   if (t) {
     // 【修正 0.948】SmartArt の深さ (dgDepth) をテキストボックスの中の Word の図まで引き継ぐ。0.946 までは Word の側で 0 に戻り、
     // SmartArt → テキストボックス → 同じ SmartArt … が終わらなかった (0.185 の上限のすり抜け)
-    const txbx = sp.txbx ? elAt(top, sp.txbx) : null;
+    const txbx = sp.txbx && top ? elAt(top, sp.txbx) : null;
     if (txbx && ctx.renderTxbx) await ctx.renderTxbx(t, ooxmlChild(txbx, 'txbxContent'), ctx.dgDepth || 0);
     el.appendChild(t);
   }
@@ -325,4 +329,4 @@ function shapeText(r: DmlText, txbx: boolean, ctx: DmlCtx): HTMLElement | null {
 }
 
 // 【変更 0.1734】即時関数 (export const Dml = (() => { … return { … }; })()) をやめ、中の関数をモジュールの直下に置いた (中身はそのまま、字下げだけ)
-export const Dml = { render, chartBox, diagramBox };   // 【変更 0.10671】choose・xfrmOf・fillImage は部品 (rust/kernels/src/dml_sp.rs) に
+export const Dml = { render, renderTree, chartBox, diagramBox };   // 【変更 0.10671】choose・xfrmOf・fillImage は部品 (rust/kernels/src/dml_sp.rs) に
