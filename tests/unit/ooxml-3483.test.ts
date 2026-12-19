@@ -7,11 +7,12 @@ import { diagonalCss } from '../../src/office-core/sheet-view';
 
 const xml = (s: string) => new DOMParser().parseFromString(s, 'application/xml');
 const R_NS = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+const relsText = (rels: Record<string, string>[]) => '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' + rels.map(a => '<Relationship' + Object.entries(a).map(([k, v]) => ' ' + k + '="' + v.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;') + '"').join('') + '/>').join('') + '</Relationships>';   // 【追加 0.9844】関係は部品が文字で読む
 
 describe('I5 斜線', () => {
   it('xlsx の diagonalUp・diagonalDown', () => {
-    const st = readXlsxStyles(xml('<styleSheet><borders count="2"><border/><border diagonalUp="true" diagonalDown="1"><left/><right/><top/><bottom/><diagonal style="thin"><color rgb="FFFF0000"/></diagonal></border></borders>'
-      + '<cellXfs count="2"><xf borderId="0"/><xf borderId="1"><alignment shrinkToFit="true" horizontal="distributed"/></xf></cellXfs></styleSheet>'), parseTheme(null));
+    const st = readXlsxStyles(('<styleSheet><borders count="2"><border/><border diagonalUp="true" diagonalDown="1"><left/><right/><top/><bottom/><diagonal style="thin"><color rgb="FFFF0000"/></diagonal></border></borders>'
+      + '<cellXfs count="2"><xf borderId="0"/><xf borderId="1"><alignment shrinkToFit="true" horizontal="distributed"/></xf></cellXfs></styleSheet>'));
     const b = st.xfs[1].border!;
     expect(b.up).toEqual({ style: 'thin', color: '#FF0000' });
     expect(b.down).toEqual({ style: 'thin', color: '#FF0000' });
@@ -20,7 +21,7 @@ describe('I5 斜線', () => {
     expect(st.xfs[1].align!.shrink).toBe(true);
   });
   it('向きだけで斜線の無い枠は引かない', () => {
-    const st = readXlsxStyles(xml('<styleSheet><borders count="1"><border diagonalUp="1"><diagonal/></border></borders><cellXfs count="1"><xf borderId="0"/></cellXfs></styleSheet>'), parseTheme(null));
+    const st = readXlsxStyles(('<styleSheet><borders count="1"><border diagonalUp="1"><diagonal/></border></borders><cellXfs count="1"><xf borderId="0"/></cellXfs></styleSheet>'));
     expect(st.xfs[0].border!.up).toBeUndefined();
   });
   it('背景の線: up は to bottom right、down は to top right', () => {
@@ -44,7 +45,7 @@ describe('I4 ブックの中へのリンク', () => {
     const relDoc = { getElementsByTagNameNS: () => rels.map(rel), getElementsByTagName: () => rels.map(rel) };
     const sheet = '<worksheet xmlns:r="' + R_NS + '"><sheetData/><hyperlinks><hyperlink ref="A1" location="Sheet2!B3"/><hyperlink ref="A2" r:id="r1" location="top"/></hyperlinks></worksheet>';
     const sheetDoc = () => { const d = xml(sheet); for (const h of Array.from(d.getElementsByTagName('hyperlink'))) { const v = h.getAttribute('r:id'); if (v !== null) { h.removeAttribute('r:id'); h.setAttributeNS(R_NS, 'r:id', v); } } return d; };
-    const z: any = { xml: async (p: string) => (p.endsWith('.rels') ? relDoc : sheetDoc()), bytes: async () => null, size: () => 0 };
+    const z: any = { xml: async (p: string) => (p.endsWith('.rels') ? relDoc : sheetDoc()), text: async (p: string) => (p.endsWith('.rels') ? relsText(rels) : null), bytes: async () => null, size: () => 0 };
     const styles = { xfs: [defaultXf()], defaultFont: { name: 'x', sz: 11 }, indexed: null };
     const sh = await readXlsxSheet(z, 'xl/worksheets/sheet1.xml', [], parseTheme(null), styles, { get: async () => null }, false);
     expect(sh.links.get('1,1')).toBe('#Sheet2!B3');

@@ -36,7 +36,7 @@ const LEFT: Record<string, number> = {
   'app/formats/geo/geo-map.ts': 2,
   'cad-engine/model.ts': 1,
   // 【削除 0.9401】common/zip.ts (3 つ): 内蔵の展開 (DecompressionStream) の道を消した
-  'office-core/prelude.ts': 1,
+  // 【削除 0.9844】office-core/prelude.ts (1 つ): 関係の行き先の decodeURIComponent は部品 (ooxml.rs) に移した
   'office-core/cfb.ts': 2,
   'office-core/dml.ts': 1,   // 【変更 0.961】グラフの枠の catch を ignored にした
   'pdfium/loader.ts': 7,

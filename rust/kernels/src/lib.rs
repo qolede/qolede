@@ -83,6 +83,8 @@ mod wordml;   // 【追加 0.9840】Word 2003 の XML 文書を docx の部品�
 mod ods;   // 【追加 0.9841】OpenDocument の表計算 (ods・fods)
 mod odt;   // 【追加 0.9842】OpenDocument の文書 (odt・fodt)
 mod odp;   // 【追加 0.9843】OpenDocument のプレゼンテーション・図形描画 (odp・odg・odi・fodp)
+mod ooxml;   // 【追加 0.9844】Office Open XML の共通の読み (部品の関係・テーマ・Excel の色)
+mod xlsx;   // 【追加 0.9844】Excel ブック (xlsx) の全体 (シートの一覧・書式・共有文字列)
 
 pub(crate) static mut RESULT: Vec<u8> = Vec::new();   // 計算の結果を JS に渡す置き場。result_ptr・result_len で読み、result_clear で放す (呼ぶのは 1 つずつなので 1 つで足りる)
 pub(crate) static mut CONSUMED: usize = 0;   // 展開で使った入力のバイト数 (inflate_raw などが置き、consumed() で読む)
