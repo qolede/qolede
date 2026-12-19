@@ -1,5 +1,6 @@
 // 【追加 0.11203】Word のスタイル (styles.xml) と番号の定義 (numbering.xml) を乱数で作る (wasm-kernels-11203 と Chromium での突き合わせの道具が使う)
-import { applyProps, DocxDoc } from '../../src/office-core/docx';
+import { applyProps, DocxDoc, tblPrInto, tcPrInto } from '../../src/office-core/docx';
+import { refTblPrInto, refTcPrInto } from './ref/docx-table-ts';
 import { RefDefs } from './ref/docx-defs-ts';
 import { readPPr, readRPr } from './ref/docx-props-ts';
 import { canonProps } from './wasm-kernels-11201-help';
@@ -70,6 +71,9 @@ export function defsGen(seed: number): { styles: string | null; numbering: strin
   return { styles, numbering, ids: [...IDS, 'Z', 'missing'], numIds: [...NUMS, '9', 'x'] };
 }
 
+// 【変更 0.11204】表のスタイルの tblPr・tcPr は部品が読んだ物。0.11203 の要素は ref/docx-table-ts で読んで、同じ状態に重ねて比べる
+const tblOf = (xs: any[], ref: boolean) => { const tp: any = { borders: {}, mar: { top: 0, bottom: 0, left: 108, right: 108 }, jc: null, ind: 0, w: null, layout: null, rowBand: 1, colBand: 1 }; for (const x of xs) ref ? refTblPrInto(tp, x) : tblPrInto(tp, x); return [xs.length, tp]; };
+const tcOf = (xs: any[], ref: boolean) => { const st: any = { tb: {}, shd: null, va: null, dirV: null, mar: {} }; for (const x of xs) ref ? refTcPrInto(st, x) : tcPrInto(st, x); return [xs.length, st]; };
 export function compareDefs(i: number, parseDoc: (t: string) => Document): string | null {
   const g = defsGen(i);
   const sdoc = g.styles === null ? null : parseDoc(g.styles);
@@ -78,7 +82,7 @@ export function compareDefs(i: number, parseDoc: (t: string) => Document): strin
   ref.parseStyles(sdoc);
   ref.parseNumbering(ndoc);
   const d = Object.create(DocxDoc.prototype) as DocxDoc;
-  d.parseDefs(sdoc && g.styles !== null ? { doc: sdoc, text: g.styles } : null, g.numbering, 'n');
+  d.parseDefs(sdoc ? g.styles : null, 's', g.numbering, 'n');
   const out: string[] = [];
   const eq = (what: string, a: unknown, b: unknown) => { const x = canonProps(a), y = canonProps(b); if (x !== y) out.push(what + ': ' + x + ' ≠ ' + y); };
   eq('defP', ref.defP, d.defP); eq('defR', ref.defR, d.defR);
@@ -88,8 +92,8 @@ export function compareDefs(i: number, parseDoc: (t: string) => Document): strin
     const a = ref.styleT(id), b = d.styleT(id);
     if (!a || !b) { eq('T ' + id, a, b); continue; }
     eq('T ' + id, { p: a.pPr, r: a.rPr, k: [...a.cond.keys()] }, { p: b.pPr, r: b.rPr, k: [...b.cond.keys()] });
-    if (a.tblPr.length !== b.tblPr.length || a.tblPr.some((e, j) => e !== b.tblPr[j]) || a.tcPr.some((e, j) => e !== b.tcPr[j])) out.push('T 要素 ' + id);
-    for (const [k, v] of a.cond) { const w = b.cond.get(k)!; eq('C ' + id + k, [v.pPr, v.rPr], [w.pPr, w.rPr]); if (v.tblPr.some((e, j) => e !== w.tblPr[j]) || v.tcPr.some((e, j) => e !== w.tcPr[j]) || v.tcPr.length !== w.tcPr.length) out.push('C 要素 ' + id + k); }
+    eq('T 表 ' + id, tblOf(a.tblPr, true), tblOf(b.tblPr, false)); eq('T セル ' + id, tcOf(a.tcPr, true), tcOf(b.tcPr, false));
+    for (const [k, v] of a.cond) { const w = b.cond.get(k)!; eq('C ' + id + k, [v.pPr, v.rPr, tblOf(v.tblPr, true), tcOf(v.tcPr, true)], [w.pPr, w.rPr, tblOf(w.tblPr, false), tcOf(w.tcPr, false)]); }
   }
   const lv = (l: any, refL: boolean) => l && { ...l, pPr: refL ? readPPr(l.pPr, {}) : applyProps({}, l.pPr), rPr: refL ? readRPr(l.rPr, {}) : applyProps({}, l.rPr) };
   for (const nid of g.numIds) for (let il = 0; il < 9; il++) {

@@ -9,8 +9,9 @@ import { takeResult, utf16Bytes, withKernels } from '../common/kernels';
 type PropOp = [string, unknown];
 /** 部品が読んだ書式の重ね方の並び */
 export type PropOps = PropOp[];
-const propCache: WeakMap<Element, unknown>[] = [new WeakMap(), new WeakMap(), new WeakMap(), new WeakMap()];
-function propOf(el: Element, kind: 0 | 1 | 2 | 3): unknown {
+type PropKind = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
+const propCache: WeakMap<Element, unknown>[] = Array.from({ length: 8 }, () => new WeakMap());
+function propOf(el: Element, kind: PropKind): unknown {
   const cache = propCache[kind];
   if (cache.has(el)) return cache.get(el);
   const text = elTree(el).join('');
@@ -28,7 +29,7 @@ export function docxPropsOf(doc: Document, text: string) {
   const r = withKernels((k, put) => {
     const t = put(utf16Bytes(text));
     k.docx_props(t.ptr, text.length);
-    return JSON.parse(new TextDecoder().decode(takeResult(k))) as { n: number; e: [number, 0 | 1 | 2 | 3, unknown][] };
+    return JSON.parse(new TextDecoder().decode(takeResult(k))) as { n: number; e: [number, PropKind, unknown][] };
   });
   const els: Element[] = [];
   const skip = (e: Element) => e.localName === 'parsererror' && e.namespaceURI === 'http://www.w3.org/1999/xhtml';
@@ -42,6 +43,57 @@ export function docxPropsOf(doc: Document, text: string) {
   if (els.length !== r.n) return;
   for (const [i, kind, v] of r.e) propCache[kind].set(els[i], v);
 }
+// ---- 【追加 0.11204】表・行・セル・セクションの設定の要素 (読みは rust/kernels/src/docx.rs の tblpr_json・tcpr_json・trpr_json・sect_json。
+//      0.11203 までの page-flow.ts の読みは tests/unit/ref/docx-table-ts.ts) ----
+/** 表の見た目の選び (w:tblLook) */
+export interface TblLook { firstRow: boolean; lastRow: boolean; firstCol: boolean; lastCol: boolean; noH: boolean; noV: boolean; }
+/** 表の設定 (w:tblPr) を読んだもの。? の付くものは要素があったときだけ */
+export interface TblProps {
+  sid: string | null; bdr: [string, WBorder][]; mar: [string, number][]; jc?: string | null; ind?: number;
+  w?: { w: number; type: string | null; pct?: number }; rowBand?: number; colBand?: number; layout?: string | null; look: TblLook;
+}
+/** セルの設定 (w:tcPr) を読んだもの */
+export interface TcProps { bdr: [string, WBorder][]; shd?: string | null; va?: string | null; dir?: string | null; mar: [string, number][]; span: number; vm: 'restart' | 'cont' | null; }
+/** 行の設定 (w:trPr) を読んだもの (h は [高さ, 高さちょうど]) */
+export interface TrProps { del: boolean; before: number; after: number; h: [number, boolean] | null; }
+/** 表を描くときに表の設定を重ねる先 */
+export interface TblState { borders: Record<string, WBorder | null>; mar: Record<string, number>; jc: string | null; ind: number; w: { w: number; type: string | null; pct?: number } | null; layout: string | null; rowBand: number; colBand: number; }
+/** セルを描くときにセルの設定を重ねる先 */
+export interface TcState { tb: Record<string, WBorder | null>; shd: string | null; va: string | null; dirV: string | null; mar: Record<string, number>; }
+const TBL_LOOK0: TblLook = { firstRow: true, lastRow: false, firstCol: true, lastCol: false, noH: false, noV: true };
+export function readTblPr(el: Element | null): TblProps | null { return el ? propOf(el, 4) as TblProps : null; }
+export function readTcPr(el: Element | null): TcProps | null { return el ? propOf(el, 5) as TcProps : null; }
+export function readTrPr(el: Element | null): TrProps | null { return el ? propOf(el, 6) as TrProps : null; }
+/** 表の見た目の選び (w:tblPr が無ければ既定 04A0) */
+export function tblLookOf(P: TblProps | null): TblLook { return P ? P.look : { ...TBL_LOOK0 }; }
+/** 表の設定を重ねる (前と同じ順: 罫線・余白・寄せ・字下げ・幅・縞の数・組み方) */
+export function tblPrInto(tp: TblState, P: TblProps | null) {
+  if (!P) return;
+  for (const [k, b] of P.bdr) tp.borders[k] = { ...b };
+  for (const [k, n] of P.mar) tp.mar[k] = n;
+  if ('jc' in P) tp.jc = P.jc!;
+  if (P.ind !== undefined) tp.ind = P.ind;
+  if (P.w) tp.w = { ...P.w };
+  if (P.rowBand !== undefined) tp.rowBand = P.rowBand;
+  if (P.colBand !== undefined) tp.colBand = P.colBand;
+  if ('layout' in P) tp.layout = P.layout!;
+}
+/** セルの設定を重ねる (罫線・塗り・縦位置・文字の向き・余白) */
+export function tcPrInto(st: TcState, P: TcProps | null) {
+  if (!P) return;
+  for (const [k, b] of P.bdr) st.tb[k] = { ...b };
+  if ('shd' in P) st.shd = P.shd!;
+  if ('va' in P) st.va = P.va!;
+  if ('dir' in P) st.dirV = P.dir!;
+  for (const [k, n] of P.mar) st.mar[k] = n;
+}
+/** セクションの設定 (w:sectPr) を読んだもの (長さは twip、ヘッダーとフッターは [種類, 関係 Id] の並び) */
+export interface SectProps {
+  pgW: number; pgH: number; mT: number; mB: number; mL: number; mR: number; hdr: number; ftr: number; cols: number; colSp: number;
+  type: string; titlePg: boolean; vertical: boolean; grid: { type: string; pitch: number } | null;
+  hdrs: [string, string | null][]; ftrs: [string, string | null][]; pgStart: number | null;
+}
+export function readSectPr(el: Element): SectProps { return propOf(el, 7) as SectProps; }
 /** 【追加 0.11203】重ね方の並びを当てる (並びが無ければ X0 のまま) */
 export function applyProps<T extends Record<string, any>>(X0: T, ops: PropOps | null | undefined): T { return ops ? applyOps(X0, ops) : X0; }
 /** 重ね方の並びを当てる (["k", 値] は置く、["=", k] は受け継いだ値のまま [無ければ null]、tabs はタブ位置の表、bdr は段落の罫線) */
@@ -88,13 +140,13 @@ export interface WRPr {
 /** スタイル 1 つ (cond は表の条件付き書式: 見出し行・縞模様など) */
 /** 【変更 0.11203】pPr・rPr は部品 (rust/kernels/src/docx.rs) が読んだ重ね方の並び (無ければ null)。tblPr・tcPr は表を描く所が読む要素 */
 export interface WStyle {
-  type: string | null; basedOn: string | null; pPr: PropOps | null; rPr: PropOps | null; tblPr: Element | null; tcPr: Element | null;
-  cond: Map<string, { pPr: PropOps | null; rPr: PropOps | null; tblPr: Element | null; tcPr: Element | null; trPr: Element | null }>; name: string;
+  type: string | null; basedOn: string | null; pPr: PropOps | null; rPr: PropOps | null; tblPr: TblProps | null; tcPr: TcProps | null;
+  cond: Map<string, { pPr: PropOps | null; rPr: PropOps | null; tblPr: TblProps | null; tcPr: TcProps | null }>; name: string;
 }
 /** 表のスタイルを継承の順に重ねたもの */
 export interface WTableStyle {
-  tblPr: Element[]; tcPr: Element[]; pPr: WPPr; rPr: WRPr;
-  cond: Map<string, { pPr: WPPr; rPr: WRPr; tblPr: Element[]; tcPr: Element[] }>;
+  tblPr: TblProps[]; tcPr: TcProps[]; pPr: WPPr; rPr: WRPr;
+  cond: Map<string, { pPr: WPPr; rPr: WRPr; tblPr: TblProps[]; tcPr: TcProps[] }>;
 }
 /** 箇条書きの 1 段 */
 export interface WLvl {
@@ -204,15 +256,11 @@ export class DocxDoc {
   }
   /** 【追加 0.11201】部品の XML を読み、中の書式の要素を部品 (rust/kernels/src/docx.rs) にまとめて読ませておく */
   async xml(name: string): Promise<Document | null> {
-    return (await this.xmlText(name))?.doc ?? null;
-  }
-  /** 【追加 0.11203】xml と同じで、読んだ元の文字も返す */
-  async xmlText(name: string): Promise<{ doc: Document; text: string } | null> {
     const t = await this.z.text(name);
     if (t === null) return null;
     const doc = parseXml(t, name);
     docxPropsOf(doc, t);
-    return { doc, text: t };
+    return doc;
   }
   // 文書の部品を読む: 本体 (document.xml) の場所を関係から引き、スタイル・番号・テーマ・脚注・節の設定などを読み込む
   async load() {
@@ -229,10 +277,11 @@ export class DocxDoc {
     this.theme = parseTheme(thr ? await z.text(thr.target) : null, thr?.target);   // 【変更 0.9914】テーマの読みは部品 (ooxml.rs)
     // 【変更 0.11203】スタイルと番号の定義の読みは rust/kernels/src/docx.rs の docx_defs (numbering.xml は DOM にしない)
     const st = rel('styles');
-    const sx = st ? await this.xmlText(st.target) : null;
+    // 【変更 0.11204】styles.xml も DOM にしない (表のスタイルの tblPr・tcPr も部品が読む)
+    const sx = st ? await this.z.text(st.target) : null;
     const nu = rel('numbering');
     const nt = nu ? await this.z.text(nu.target) : null;
-    this.parseDefs(sx, nt, nu ? nu.target : '');
+    this.parseDefs(sx, st ? st.target : '', nt, nu ? nu.target : '');
     const se = rel('settings');
     const sd = se ? await z.xml(se.target) : null;
     this.defTab = 720;
@@ -261,7 +310,7 @@ export class DocxDoc {
   // ---- スタイル --------------------------------------------------------------------------------
   /** 【変更 0.11203】スタイル (styles.xml の文字と DOM) と番号の定義 (numbering.xml の文字) を部品に読ませる。0.11202 までの parseStyles・chain・
    *  parseNumbering は tests/unit/ref/docx-defs-ts.ts。表のスタイルの tblPr・tcPr は表を描く所が要素で読むので、style の何番目かから要素を引く */
-  parseDefs(sx: { doc: Document; text: string } | null, nt: string | null, nName: string) {
+  parseDefs(sx: string | null, sName: string, nt: string | null, nName: string) {
     this.defP = {};
     this.defR = { sz: 21 };
     this.styles = new Map();
@@ -276,27 +325,26 @@ export class DocxDoc {
     this.counters = new Map();
     this.numStarted = new Set();
     const r = withKernels((k, put) => {
-      const st = sx ? sx.text : '', nn = nt ?? '';
+      const st = sx ?? '', nn = nt ?? '';
       const a = put(utf16Bytes(st)), b = put(utf16Bytes(nn));
-      if (k.docx_defs(a.ptr, st.length, sx ? 1 : 0, b.ptr, nn.length, nt === null ? 0 : 1) === -2) throw new OfficeError(nName + ' を読めませんでした (XML として壊れています)。');
+      const rc = k.docx_defs(a.ptr, st.length, sx === null ? 0 : 1, b.ptr, nn.length, nt === null ? 0 : 1);
+      if (rc === -3) throw new OfficeError(sName + ' を読めませんでした (XML として壊れています)。');
+      if (rc === -2) throw new OfficeError(nName + ' を読めませんでした (XML として壊れています)。');
       return JSON.parse(new TextDecoder().decode(takeResult(k))) as {
         dd?: boolean; defR?: PropOps | null; defP?: PropOps | null;
-        styles?: [string, string | null, string | null, string, number, PropOps | null, PropOps | null, [string, number, PropOps | null, PropOps | null][]][];
+        styles?: [string, string | null, string | null, string, number, PropOps | null, PropOps | null, TblProps | null, TcProps | null, [string, number, PropOps | null, PropOps | null, TblProps | null, TcProps | null][]][];
         chains?: Record<string, number[]>; defPara?: string | null; defTable?: string | null;
         abs: [string, string | null, [number, WLvl][]][]; nums: [string, string | null, [number, number | null, WLvl | null][]][];
       };
     });
-    if (sx && r.styles) {
+    if (sx !== null && r.styles) {
       this.defR = { sz: 20 };
       if (r.dd) { this.defR = applyProps(this.defR, r.defR); this.defP = applyProps(this.defP, r.defP); }
-      const stEls = ooxmlChildren(sx.doc.documentElement, 'style');
       const list: WStyle[] = [];
-      for (const [id, type, basedOn, name, k, pPr, rPr, conds] of r.styles) {
-        const el = stEls[k];
+      for (const [id, type, basedOn, name, , pPr, rPr, tblPr, tcPr, conds] of r.styles) {
         const cond: WStyle['cond'] = new Map();
-        const cEls = ooxmlChildren(el, 'tblStylePr');
-        for (const [t, j, cp, cr] of conds) { const c = cEls[j]; cond.set(t, { pPr: cp, rPr: cr, tblPr: ooxmlChild(c, 'tblPr'), tcPr: ooxmlChild(c, 'tcPr'), trPr: ooxmlChild(c, 'trPr') }); }
-        const ws: WStyle = { type, basedOn, pPr, rPr, tblPr: ooxmlChild(el, 'tblPr'), tcPr: ooxmlChild(el, 'tcPr'), cond, name };
+        for (const [t, , cp, cr, ctp, ccp] of conds) cond.set(t, { pPr: cp, rPr: cr, tblPr: ctp, tcPr: ccp });
+        const ws: WStyle = { type, basedOn, pPr, rPr, tblPr, tcPr, cond, name };
         list.push(ws);
         this.styles.set(id, ws);
       }
