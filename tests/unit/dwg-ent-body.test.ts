@@ -49,6 +49,8 @@ const KINDS: [number, string][] = [
   [46, '_entTolerance'],   // 【追加 0.10602】
   [36, '_entSpline'],   // 【追加 0.10603】
   [1012, '_entSpline'],   // 【追加 0.10603】HELIX
+  [20, '_entDimension'], [21, '_entDimension'], [22, '_entDimension'], [23, '_entDimension'],   // 【追加 0.10604】
+  [24, '_entDimension'], [25, '_entDimension'], [26, '_entDimension'], [1003, '_entDimension'], [1013, '_entDimension'],
 ];
 
 function rng(seed: number) { let s = seed >>> 0 || 1; return () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s; }; }

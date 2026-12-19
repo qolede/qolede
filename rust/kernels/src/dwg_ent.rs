@@ -36,6 +36,7 @@ pub extern "C" fn dwg_ent_body_s(kind: i32, pos: f64, end: f64, ver: i32, spos: 
         1 | 2 | 3 => text(&mut r, sr.as_mut(), ver, kind),
         44 => mtext(&mut r, sr.as_mut(), ver),   // 【追加 0.10601】
         46 => tolerance(&mut r, sr.as_mut(), ver),   // 【追加 0.10602】
+        20..=26 | 1003 | 1013 => dimension(&mut r, sr.as_mut(), ver, kind),   // 【追加 0.10604】
         _ => Err(-1),
     };
     let o = rec();
@@ -532,6 +533,61 @@ fn mtext(r: &mut Bits, mut sr: Option<&mut Bits>, v: i32) -> R<()> {
         Ok(())
     })();
     match cols { Ok(()) => rec()[26] = 0.0, Err(e) => rec()[26] = e as f64 }
+    Ok(())
+}
+
+/// 【追加 0.10604】DIMENSION の各種 (仕様書 20.4.21〜20.4.28、弧の長さ 1003・折り曲げ半径 1013) の本体。
+/// REC 2・3 = 文字の中点、4 = 実測値 (R2000 から。前は NaN)、5 = 種類ごとの尾部の状態 (0 読めた。読めなければ JS が知らせに数える)、
+/// 6・7 = 定義点 (尾部が読めなければ文字の中点)、8 = 延長線の点があるか、9・10 = 延長線 1、11・12 = 延長線 2、13 = 回転 (LINEAR だけ。ほかは NaN)、
+/// 14〜16 = 利用者の文字 (ent_t)。文字のバイトは RESULT
+fn dimension(r: &mut Bits, sr: Option<&mut Bits>, v: i32, kind: i32) -> R<()> {
+    let mut out: Vec<u8> = Vec::new();
+    if v >= 24 { r.ub()?; }
+    r.bd3()?;
+    let tm = r.rd2()?;
+    r.bd()?;
+    r.ub()?;
+    ent_t(r, sr, v, &mut out, 14)?;
+    crate::set_result(out);
+    r.bd()?; r.bd()?;
+    r.bd()?; r.bd()?; r.bd()?;
+    r.bd()?;
+    let mut actual = f64::NAN;
+    if v >= 15 { r.bs()?; r.bs()?; r.bd()?; actual = r.bd()?; }
+    if v >= 21 { r.bit()?; r.bit()?; r.bit()?; }
+    r.rd2()?;
+    let o = rec();
+    o[2] = tm[0]; o[3] = tm[1]; o[4] = actual;
+    o[6] = tm[0]; o[7] = tm[1]; o[8] = 0.0; o[13] = f64::NAN;
+    for i in 9..=12 { o[i] = 0.0; }
+    o[5] = match dim_tail(r, kind) { Ok(()) => 0.0, Err(e) => e as f64 };
+    Ok(())
+}
+
+fn dim_tail(r: &mut Bits, kind: i32) -> R<()> {
+    let (def, fp, rot): ([f64; 3], Option<([f64; 3], [f64; 3])>, f64);
+    match kind {
+        1013 => { let a = r.bd3()?; r.bd3()?; r.bd()?; r.bd3()?; r.bd3()?; def = a; fp = None; rot = f64::NAN; }
+        1003 => {
+            let c = r.bd3()?; let a = r.bd3()?; let b = r.bd3()?;
+            r.bd3()?;
+            r.bit()?; r.bd()?; r.bd()?; r.bit()?; r.bd3()?; r.bd3()?;
+            def = c; fp = Some((a, b)); rot = f64::NAN;
+        }
+        21 | 22 => {
+            let a = r.bd3()?; let b = r.bd3()?; let c = r.bd3()?;
+            r.bd()?;
+            rot = if kind == 21 { r.bd()? } else { f64::NAN };
+            def = c; fp = Some((a, b));
+        }
+        20 => { let c = r.bd3()?; let a = r.bd3()?; let b = r.bd3()?; r.ub()?; def = c; fp = Some((a, b)); rot = f64::NAN; }
+        23 => { let c = r.bd3()?; let a = r.bd3()?; let b = r.bd3()?; r.bd3()?; def = c; fp = Some((a, b)); rot = f64::NAN; }
+        24 => { r.rd2()?; let a = r.bd3()?; let b = r.bd3()?; r.bd3()?; let c = r.bd3()?; def = c; fp = Some((a, b)); rot = f64::NAN; }
+        _ => { let a = r.bd3()?; let b = r.bd3()?; r.bd()?; def = if kind == 25 { a } else { b }; fp = None; rot = f64::NAN; }
+    }
+    let o = rec();
+    o[6] = def[0]; o[7] = def[1]; o[13] = rot;
+    if let Some((a, b)) = fp { o[8] = 1.0; o[9] = a[0]; o[10] = a[1]; o[11] = b[0]; o[12] = b[1]; }
     Ok(())
 }
 

@@ -2065,29 +2065,12 @@ export class BaseDwgParser {
     if (weights.length === controlPoints.length && weights.every(w => w > 0 && Number.isFinite(w)) && weights.some(w => w !== 1)) sp.weights = weights;
     return sp;
   }
+  // 【変更 0.10604】DIMENSION の読みは dwg_ent.rs (LibreDWG の COMMON_ENTITY_DIMENSION と種類ごとの尾部)。ここは読んだ数から寸法を作るだけ。
+  // 尾部が読めなければ前と同じく知らせに数え、定義点は文字の中点のまま
   _entDimension(o: DwgEntityHead): DwgEntityBody {   // CadDimension各種(ORDINATE/LINEAR/ALIGNED/ANG3PT/ANG2LN/RADIUS/DIAMETER)・【追加 0.973】ARC_DIMENSION
-    const r = o.r, type = o.type, v = this.ver, T = () => this._entT(o), P0 = entityP0;
-    let ent = null;
-    // LibreDWG dwg.spec COMMON_ENTITY_DIMENSION に基づく。
-    // 【バグ修正 0.131】R2010 以降は先頭に class_version (RC) が 1 バイト増える。
-    // R2007 以前には無いフィールドなので、付けると逆に壊れる (実測: house_plan.dwg / AC1021)。
-    if (v >= 24) r.readUnsignedByte(); // class_version (280)。R2010 から
-    r.read3BD(); // 押し出しの向き (210)
-    const textMid = r.read2RD(); // 文字の中点 (11 の x,y)
-    r.readBD(); // 高さ (31)
-    r.readUnsignedByte(); // flag1 (RC)
-    const userText = T(); // user text (1)。【バグ修正 0.580】R2007 以降は文字列のストリームにある。0.579 はデータのビットから読み、値が壊れていた
-    r.readBD(); // 文字の回転 (53)
-    r.readBD(); // 水平の向き (51)
-    r.readBD(); r.readBD(); r.readBD(); // 挿入の倍率 (ins_scale)
-    r.readBD(); // 挿入の回転 (ins_rotation)
-    let actual = NaN;
-    if (v >= 15) {
-      r.readBS(); r.readBS(); r.readBD();
-      actual = r.readBD();
-    }
-    if (v >= 21) { r.readBit(); r.readBit(); r.readBit(); }
-    r.read2RD(); // 12
+    const r = o.r, type = o.type, v = this.ver, K = this._kernOf(r);
+    const R = K.bodyS(type, r, v >= 21 ? (o.sr || null) : null, v);
+    const userText = DwgKernel.text(R, 14, K.takeBytes(), r);   // 【バグ修正 0.580】R2007 以降は文字列のストリームにある
     const dimTypeMap: Record<number, number> = {
       20: 6,
       21: 0,
@@ -2099,48 +2082,9 @@ export class BaseDwgParser {
       1013: 4   // 【追加 0.4142】折り曲げ半径寸法は半径として扱う (絵は寸法のブロック)
     };
     const dimType = dimTypeMap[type] !== undefined ? dimTypeMap[type] : 0;
-    // 【追加 0.580】種類ごとの尾部。寸法のブロックが無い図面でも、定義点から寸法線を引ける
-    let def = textMid, fp1 = null, fp2 = null, rot = NaN;
-    // P3 は 3 次元の点を読む。toP はその x, y を図面の点にする
-    const P3 = () => r.read3BD();
-    const toP = (a: number[]) => new Point2D(a[0], a[1]);
-    try {
-      if (type === 1013) {               // 【追加 0.4142】折り曲げ半径寸法 (LARGE_RADIAL_DIMENSION): 定義点・弦の点・折り曲げの角度・仮の中心・折り曲げの点 (LibreDWG の dwg.spec)
-        const a = P3();
-        P3(); r.readBD(); P3(); P3();
-        def = a;
-      } else if (type === 1003) {               // 【追加 0.973】弧の長さ (仕様書 20.4.19): 寸法線の弧の点・延長線 1・2・中心・部分か・始め・終わりの角度・引出線
-        const c = P3(), a = P3(), b = P3();
-        P3();
-        r.readBit(); r.readBD(); r.readBD(); r.readBit(); P3(); P3();
-        def = c; fp1 = a; fp2 = b;
-      } else if (type === 21 || type === 22) {   // LINEAR・ALIGNED
-        const a = P3(), b = P3(), c = P3();
-        r.readBD();   // 延長線の角度
-        if (type === 21) rot = r.readBD();
-        def = c; fp1 = a; fp2 = b;
-      } else if (type === 20) {           // ORDINATE
-        const c = P3(), a = P3(), b = P3();
-        r.readUnsignedByte();
-        def = c; fp1 = a; fp2 = b;
-      } else if (type === 23) {           // ANG3PT
-        const c = P3(), a = P3(), b = P3();
-        P3();
-        def = c; fp1 = a; fp2 = b;
-      } else if (type === 24) {           // ANG2LN
-        r.read2RD();
-        const a = P3(), b = P3();
-        P3();
-        const c = P3();
-        def = c; fp1 = a; fp2 = b;
-      } else {                            // RADIUS は 10・15、DIAMETER は 15・10 の順 (見本の DXF と比べて確かめた)
-        const a = P3(), b = P3();
-        r.readBD();
-        def = type === 25 ? a : b;
-      }
-    } catch (e) { ParseWarn.skip("BaseDwgParser.dimension", e); }
-    ent = new CadDimension("", toP(def), new Point2D(textMid[0], textMid[1]), fp1 ? toP(fp1) : null, fp2 ? toP(fp2) : null, dimType, userText, actual, rot, P0());
-    return ent;
+    if (R[5] !== 0) ParseWarn.skip("BaseDwgParser.dimension", DwgKernel.error(R[5]));
+    const has = R[8] !== 0;
+    return new CadDimension("", new Point2D(R[6], R[7]), new Point2D(R[2], R[3]), has ? new Point2D(R[9], R[10]) : null, has ? new Point2D(R[11], R[12]) : null, dimType, userText, R[4], R[13], entityP0());
   }
   _entPolyline(o: DwgEntityHead): DwgEntityBody {   // 【追加 0.580】POLYLINE_2D・3D。【変更 0.9922】読みは dwg_ent.rs (polyline)
     const type = o.type, R = this._kernOf(o.r).body(type === 15 ? 15 : 16, o.r, this.ver), P0 = entityP0;
