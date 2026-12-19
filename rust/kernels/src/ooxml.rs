@@ -290,3 +290,92 @@ pub(crate) fn xl_color(d: &Doc, el: Option<usize>, theme: Option<&Theme>, indexe
     let tint = num(oa(d, el, "tint"), 0.0);
     match c { Some(c) if !c.is_empty() && tint != 0.0 => Some(apply_tint(&c, tint)), c => c }
 }
+
+// ---- DrawingML の色 (prelude.ts の dmlColor・lumModOff と同じ。【追加 0.10101】グラフ [dml_chart.rs] が使う。図形の読み [dml.ts] を移したら prelude.ts の方は消す) ----
+#[link(wasm_import_module = "env")]
+extern "C" {
+    fn js_pow(x: f64, y: f64) -> f64;
+}
+fn clamp01(x: f64) -> f64 { jmax(0.0, jmin(1.0, if x.is_finite() { x } else { 0.0 })) }
+fn linear_to_srgb(x: f64) -> f64 { let x = clamp01(x); if x <= 0.0031308 { 12.92 * x } else { 1.055 * unsafe { js_pow(x, 1.0 / 2.4) } - 0.055 } }
+/// hslMod (k: 0 色相・1 彩度・2 明度)
+fn hsl_mod(hex: &[u16], k: usize, f: impl Fn(f64) -> f64) -> S {
+    let [r, g, b] = rgb_of(hex);
+    let mut hsl = rgb_to_hsl(r, g, b);
+    let x = f(hsl[k]);
+    hsl[k] = if k == 0 { ((x % 1.0) + 1.0) % 1.0 } else { clamp01(x) };
+    let [r, g, b] = hsl_to_rgb(hsl[0], hsl[1], hsl[2]);
+    to_hex(r, g, b)
+}
+/// prelude.ts の lumModOff
+pub(crate) fn lum_mod_off(hex: &[u16], m: f64, off: f64) -> S {
+    let [r, g, b] = rgb_of(hex);
+    let [hh, s, l] = rgb_to_hsl(r, g, b);
+    let [r, g, b] = hsl_to_rgb(hh, s, jmax(0.0, jmin(1.0, l * m + off)));
+    to_hex(r, g, b)
+}
+const PRST_CLR: [(&str, &str); 14] = [("black", "#000000"), ("white", "#FFFFFF"), ("red", "#FF0000"), ("green", "#008000"), ("blue", "#0000FF"), ("yellow", "#FFFF00"),
+    ("gray", "#808080"), ("grey", "#808080"), ("orange", "#FFA500"), ("lightGray", "#D3D3D3"), ("darkGray", "#A9A9A9"), ("navy", "#000080"), ("cyan", "#00FFFF"), ("magenta", "#FF00FF")];
+/// prelude.ts の dmlColor (el は solidFill などの親。子の色要素を読み、色の変え方を書いた順に当てる)。(色, 不透明度)
+pub(crate) fn dml_color(d: &Doc, el: Option<usize>, theme: Option<&Theme>, ph_clr: Option<&[u16]>) -> Option<(S, f64)> {
+    el?;
+    let mut c: Option<S> = None;
+    let mut node = None;
+    for k in kids(d, el, None) {
+        let n = &d.els[k].local;
+        let at = |name: &str| oa(d, Some(k), name);
+        if eq(n, "srgbClr") { c = hex6(at("val")); node = Some(k); break; }
+        if eq(n, "scrgbClr") { let g = |x: &str| linear_to_srgb(num(at(x), 0.0) / 100000.0) * 255.0; c = Some(to_hex(g("r"), g("g"), g("b"))); node = Some(k); break; }
+        if eq(n, "hslClr") {
+            let [r, g, b] = hsl_to_rgb(((num(at("hue"), 0.0) / 60000.0 / 360.0) % 1.0 + 1.0) % 1.0, clamp01(num(at("sat"), 0.0) / 100000.0), clamp01(num(at("lum"), 0.0) / 100000.0));
+            c = Some(to_hex(r, g, b)); node = Some(k); break;
+        }
+        if eq(n, "sysClr") { c = Some(hex6(at("lastClr")).unwrap_or_else(|| u(if at("val").is_some_and(|v| eq(v, "window")) { "#FFFFFF" } else { "#000000" }))); node = Some(k); break; }
+        if eq(n, "prstClr") {
+            let v = at("val");
+            c = Some(u(PRST_CLR.iter().find(|p| v.is_some_and(|v| eq(v, p.0))).map(|p| p.1).unwrap_or("#000000")));
+            node = Some(k); break;
+        }
+        if eq(n, "schemeClr") {
+            let v0 = at("val").unwrap_or(&[]);
+            let v: &[u16] = &if eq(v0, "tx1") { u("dk1") } else if eq(v0, "bg1") { u("lt1") } else if eq(v0, "tx2") { u("dk2") } else if eq(v0, "bg2") { u("lt2") } else { v0.to_vec() };
+            c = if eq(v, "phClr") { ph_clr.map(|p| p.to_vec()) } else { theme.and_then(|t| t.colors.iter().find(|e| e.0 == v).map(|e| e.1.clone())).filter(|x| !x.is_empty()) };
+            node = Some(k); break;
+        }
+    }
+    let mut c = c.filter(|x| !x.is_empty())?;
+    let node = node?;
+    let mut alpha = 1.0;
+    for m in kids(d, Some(node), None) {
+        let raw = num(oa(d, Some(m), "val"), 100000.0);
+        let v = raw / 100000.0;
+        let n = &d.els[m].local;
+        let name = String::from_utf16_lossy(n);
+        match name.as_str() {
+            "lumMod" => c = hsl_mod(&c, 2, |l| l * v),
+            "lumOff" => c = hsl_mod(&c, 2, |l| l + v),
+            "satMod" => c = hsl_mod(&c, 1, |x| x * v),
+            "satOff" => c = hsl_mod(&c, 1, |x| x + v),
+            "hueMod" => c = hsl_mod(&c, 0, |x| x * v),
+            "hueOff" => c = hsl_mod(&c, 0, |x| x + raw / 60000.0 / 360.0),
+            "comp" => c = hsl_mod(&c, 0, |x| x + 0.5),
+            "inv" => { let [r, g, b] = rgb_of(&c); c = to_hex(255.0 - r, 255.0 - g, 255.0 - b); }
+            "gray" => { let [r, g, b] = rgb_of(&c); let y = 0.299 * r + 0.587 * g + 0.114 * b; c = to_hex(y, y, y); }
+            "tint" => c = mix_hex(&c, &u("#FFFFFF"), 1.0 - v),
+            "shade" => c = mix_hex(&c, &u("#000000"), 1.0 - v),
+            "alpha" => alpha = clamp01(v),
+            "alphaMod" => alpha = clamp01(alpha * v),
+            "alphaOff" => alpha = clamp01(alpha + v),
+            _ => {}
+        }
+    }
+    Some((c, alpha))
+}
+/// JS の側から渡されたテーマの色 (名前と色を U+0001 で区切って並べたもの) をテーマにする
+pub(crate) fn theme_from_pairs(t: &[u16]) -> Theme {
+    let parts: Vec<&[u16]> = t.split(|&c| c == 1).collect();
+    let mut colors = Vec::new();
+    let mut i = 0;
+    while i + 1 < parts.len() { colors.push((parts[i].to_vec(), parts[i + 1].to_vec())); i += 2; }
+    Theme { colors, fonts: [None, None, None, None], line_w: Vec::new() }
+}

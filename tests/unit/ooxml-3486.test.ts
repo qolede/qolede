@@ -40,7 +40,7 @@ describe('E9・I11 プロパティ', () => {
   });
 });
 
-const chart = (plot: string, extra = '') => xml('<chartSpace xmlns="' + C + '"><chart>' + extra + '<plotArea>' + plot + '</plotArea></chart></chartSpace>');
+const chart = (plot: string, extra = '') => ('<chartSpace xmlns="' + C + '"><chart>' + extra + '<plotArea>' + plot + '</plotArea></chart></chartSpace>');   // 【変更 0.10101】部品の文字のまま
 const ser = (name: string, vals: (number | null)[], more = '') => '<ser><idx val="0"/><tx><strRef><strCache><ptCount val="1"/><pt idx="0"><v>' + name + '</v></pt></strCache></strRef></tx>' + more + '<val><numRef><numCache><ptCount val="' + vals.length + '"/>'
   + vals.map((v, i) => v === null ? '' : '<pt idx="' + i + '"><v>' + v + '</v></pt>').join('') + '</numCache></numRef></val></ser>';
 

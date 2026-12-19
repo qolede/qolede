@@ -472,6 +472,8 @@ export interface KernelsExports {
   ooxml_theme(tp: number, tn: number, has: number): number;
   xlsx_sheet(tp: number, tn: number, big: number, rp: number, rn: number, hasRels: number, pp: number, pn: number, cp: number, cn: number, lim: number): number;   // 【追加 0.9915】
   xlsx_book(wp: number, wn: number, rp: number, rn: number, pp: number, pn: number, tp: number, tn: number, sp: number, sn: number, yp: number, yn: number, has: number): number;
+  dml_chart(tp: number, tn: number, hp: number, hn: number, hasTheme: number, values: number, series: number, points: number): number;   // 【追加 0.10101】
+  ooxml_chart_ref(tp: number, tn: number, mode: number): number;   // 【追加 0.10101】
 }
 
 let mod: WebAssembly.Module | null = null;
