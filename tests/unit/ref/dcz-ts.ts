@@ -406,7 +406,8 @@ export const DczReader = {
     const { data, truncated, end: bodyEnd } = DczReader.unpack(u8, best, declared ? Math.min(declared, DCZ_EXPANDED_BYTES) : DCZ_EXPANDED_BYTES);
     // 書いてある大きさで止めたとき (後ろに設定や画像が続く) は打ち切りではない
     if (declared > DCZ_EXPANDED_BYTES || (truncated && !(declared && data.length === declared))) ParseWarn.skip('図形の本体', new Error('戻した大きさが上限を超えたので途中まで読んだ'));
-    else if (declared && data.length < declared) ParseWarn.skip('図形の本体', new Error('ファイルが途中で切れている (書いてある大きさ ' + declared + '、戻せたのは ' + data.length + ')'));
+    // 【変更 0.12001】本体と同じく「途中で切れている」と知らせる (0.9631 で本体だけ cut にしたので、比べる試験がときどき食い違った)
+    else if (declared && data.length < declared) ParseWarn.cut('図形の本体', new Error('ファイルが途中で切れている (書いてある大きさ ' + declared + '、戻せたのは ' + data.length + ')'));
     // 【変更 0.1692】本体の行を読む小道具・表の読み取り・図形にする所を、この下の関数 (dczRows・readLayers・readLayerSections・
     //   readPartTable・findGroupTable・listRecords・reachGroups・assignParts・readImageNames・dczEmitter) に分けた
     //   (5 回目のリファクタリング。0.1691 までは 571 行の 1 つの関数。中身は字下げ以外そのまま)
@@ -450,7 +451,9 @@ export const DczReader = {
     if (grp) meta.groups = grp.starts.length;
     const groupOf = groupIndex(grp);
     const recs = listRecords(rows, grp, meta);
-    meta.subViews = dczMarkSubViews(rows, recs, defs, head.version);   // 【追加 0.4501】
+    // 【変更 0.12001】部品のファイル (.pzd) は部品の中身をその場に描くので、部分図の中身と見ない (0.4501〜0.12000 は版 7 の .pzd の中身を
+    //   部分図の中身として描かず、「描ける図形が見つかりません」で開けないものがあった)
+    meta.subViews = dczMarkSubViews(rows, recs, defs, head.version, meta.partFile);   // 【追加 0.4501】
     // 【変更 0.6733】部品の中身を先に決める (部品の中のまとまりへの参照は、その場ではなく部品を置いた所に描く)
     assignParts(rows, recs, defs, defsEnd, meta.partFile, defAt, rowsAll);
     const { reached, owner, members } = reachGroups(rows, grp, groupOf, recs, meta);
@@ -984,8 +987,8 @@ function reachGroups({ U32 }: DczRows, grp: DczGroups | null, groupOf: (r: numbe
  *  図面に見える配置 (0x10) が 1 つでもあれば印を付けない: 工法図 (-完成) は部品の表に無い番号 2 の配置で部分図「展開図」を置き、
  *  縮小画像にも出ている (置く位置の決まりは未解明なので、0.4500 までどおり中身をその場に描く)。版 9 以降の部分図 (p3-12 の「SGW1-SGW3_部分図」、Viewport-1 など) は
  *  中身が図面そのもの (本体はほぼ空) なので今までどおり描く */
-export function dczMarkSubViews({ U32, B }: DczRows, recs: DczRec[], defs: Def[], version: string): number {
-  if (version !== '7') return 0;
+export function dczMarkSubViews({ U32, B }: DczRows, recs: DczRec[], defs: Def[], version: string, partFile = false): number {
+  if (version !== '7' || partFile) return 0;   // 【変更 0.12001】部品のファイル (.pzd) は中身をその場に描く
   if (recs.some(rec => rec.t === 0x10 && !rec.part && !rec.hidden)) return 0;
   let marked = 0;
   for (const d of defs) {
