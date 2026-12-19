@@ -7,12 +7,15 @@
 //   段 1 (0.10801): 複合文書・現在の利用者・UserEdit の鎖・持続オブジェクトの表・文書・スライドの一覧・暗号 (RC4 CryptoAPI) → スライドの数と大きさ
 //   段 2 (0.10802): 文字 (図形の本文・一覧の文字・段落と文字の書式・定規・欄・リンク・ヘッダーとフッター・書体の一覧・マスターの書式)。
 //                   描く側はまだ無いので、値は仕様の数のまま返す (色の配色の番号・書体の番号などは描く段で解く)
+//   段 4 (0.10804): スライドを SVG にする (pptSvg。形・塗り・線・図・文字。文字は foreignObject の XHTML で、折り返しはブラウザ)。
+//                   図は部品が href="qd-blip:番号" と書き、ここで data: URL に差し替える (EMF・WMF は Qolédé の描き手で SVG に)
 //   段 3 (0.10803): 図形の木 (グループ・位置・形の番号・性質)・背景の図形・配置と配色・図 (BLIP。Pictures の流れの暗号も解き、
 //                   EMF・WMF・PICT は展開、DIB は BMP の頭を付ける)・リンクの先
 // 部品は .ppt を開いたときに初めて展開する (src/vendor/ppt、Brotli)。読み方を直すときは rust/ppt だけを直す。
 // =================================================================================================
 import pptWasmPack from '../../../vendor/ppt/ppt.wasm.br.b64.txt?pack';
-import { unpackGzipBase64 } from '../../../common/base64';
+import { bytesToBase64, unpackGzipBase64 } from '../../../common/base64';
+import { metafileSvg, metafileSvgSized } from '../../../office-core/metafile';
 
 interface PptMod {
   memory: WebAssembly.Memory;
@@ -21,6 +24,10 @@ interface PptMod {
   ppt_slide(kind: number, i: number): number;
   ppt_info(): number;
   ppt_blip(pib: number): number;
+  ppt_blip_w(): number;
+  ppt_blip_h(): number;
+  ppt_svg(kind: number, i: number): number;
+  ppt_today(len: number): void;
   out_ptr(): number;
   out_len(): number;
 }
@@ -108,4 +115,53 @@ export async function pptBlip(pib: number): Promise<{ kind: number; mime: string
 }
 function outText(m: PptMod): string {
   return new TextDecoder().decode(new Uint8Array(m.memory.buffer, m.out_ptr() >>> 0, m.out_len() >>> 0));
+}
+/** 日付の欄の形 0〜12 ([MS-PPT] 2.13.? DateTimeMCAtom の format) を日本の書き方で */
+function todayStrings(d: Date): string[] {
+  const p2 = (n: number) => String(n).padStart(2, '0');
+  const y = d.getFullYear(), mo = d.getMonth() + 1, da = d.getDate(), h = d.getHours(), mi = d.getMinutes(), se = d.getSeconds();
+  const wd = '日月火水木金土'[d.getDay()];
+  let era = '';
+  try { era = new Intl.DateTimeFormat('ja-JP-u-ca-japanese', { era: 'long', year: 'numeric', month: 'long', day: 'numeric' }).format(d); } catch { era = `${y}年${mo}月${da}日`; }
+  const yy = p2(y % 100);
+  return [
+    `${y}/${p2(mo)}/${p2(da)}`, `${y}年${mo}月${da}日(${wd})`, era, `${y}年${mo}月${da}日`, `${y}/${p2(mo)}/${p2(da)}`,
+    era.replace(/\d+日$/, ''), `${yy}/${p2(mo)}/${p2(da)}`, `${yy}/${p2(mo)}/${p2(da)} ${h}時${p2(mi)}分`, `${yy}/${p2(mo)}/${p2(da)} ${h}時${p2(mi)}分${p2(se)}秒`,
+    `${p2(h)}:${p2(mi)}`, `${p2(h)}:${p2(mi)}:${p2(se)}`, `${h}時${p2(mi)}分`, `${h}時${p2(mi)}分${p2(se)}秒`,
+  ];
+}
+const IMG_MIME: Record<number, string> = { 1: 'image/png', 2: 'image/jpeg', 3: 'image/bmp' };
+/** 図の番号 → data: URL (描けない図は空。<img> の中の SVG からは blob: を読めないので data: にする) */
+function blipUrl(m: PptMod, pib: number): string {
+  const k = m.ppt_blip(pib);
+  if (!k) return '';
+  const b = new Uint8Array(m.memory.buffer, m.out_ptr() >>> 0, m.out_len() >>> 0).slice();
+  if (IMG_MIME[k]) return 'data:' + IMG_MIME[k] + ';base64,' + bytesToBase64(b);
+  if (k === 5 || k === 6) {
+    const kind = k === 5 ? 'emf' : 'wmf';
+    const [w, h] = [m.ppt_blip_w() >>> 0, m.ppt_blip_h() >>> 0];
+    let svg: string | null = null;
+    try { svg = w > 0 && h > 0 ? metafileSvgSized(kind, b, Math.round(w / 360), Math.round(h / 360)) : null; } catch { svg = null; }
+    if (!svg) { try { svg = metafileSvg(b, kind); } catch { svg = null; } }
+    return svg ? 'data:image/svg+xml;base64,' + bytesToBase64(new TextEncoder().encode(svg)) : '';
+  }
+  return '';   // TIFF・PICT はまだ描かない (段 5)
+}
+/** 開いた文書のスライド (kind 0) かマスター (kind 1) の i 番目を SVG の文字にする (pptOpen の後に呼ぶ)。無ければ null。
+ *  <img> の中身として出す前提 (スクリプトも外への読み込みも動かない) */
+export async function pptSvg(kind: 0 | 1, i: number, now = new Date()): Promise<string | null> {
+  const m = await pptWasm();
+  const td = new TextEncoder().encode(todayStrings(now).join('\n'));
+  // 置き場 (alloc) は開いた文書のバイトと別に持つ (部品は文書を写して持っているので上書きしてよい)
+  const p = m.alloc(td.length) >>> 0;
+  new Uint8Array(m.memory.buffer).set(td, p);
+  m.ppt_today(td.length);
+  if (!m.ppt_svg(kind, i)) return null;
+  const svg = outText(m);
+  const cache = new Map<string, string>();
+  return svg.replace(/qd-blip:(\d+)/g, (_, n: string) => {
+    let u = cache.get(n);
+    if (u === undefined) { u = blipUrl(m, Number(n)); cache.set(n, u); }
+    return u;
+  });
 }
