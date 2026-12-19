@@ -157,7 +157,7 @@ async function runStepWorker(file: Blob, format: StepFormat, alive: () => boolea
   const buf = await readBlobAlive(file, alive);
   if (!buf || !alive()) return null;
   const wasm = bin.slice().buffer;
-  return runWorker(new StepWorker(), alive, { wasm, buffer: buf, format, thumb }, [wasm, buf]);
+  return runWorker(new StepWorker(), alive, { wasm, buffer: buf, format, thumb, kernels: thumb ? kernelsModule() : null }, [wasm, buf]);   // 【変更 0.11311】kernels = 縮小画像を描く計算の部品
 }
 /** 【追加 0.2241】読み取りの Worker に頼んで、答え ({ok: true, …}) を返す。alive が偽になったら Worker を止めて null。読めなかったら StepReadError。
  *  0.2240 までは STEP と 3D メッシュに同じ 15 行の写しがあった */
