@@ -7,6 +7,7 @@ import { CadBlock, ParseWarn, Point2D } from './model';
 import type { CadEntity } from './model';
 import { BaseDwgParser } from './dwg-base';
 import { DwgHelpers } from './dwg-helpers';
+import { DwgKernel } from './dwg-kernel';   // 【追加 0.10921】
 
 // R13〜R2000 の DWG (AC1012〜AC1015) を読む。区切り (セクション) の位置の表から図面の変数・クラス・オブジェクトの位置の表を読み、図形は BaseDwgParser の共通の読み方で読む
 export class Dwg2000Parser extends BaseDwgParser {
@@ -61,27 +62,16 @@ export class Dwg2000Parser extends BaseDwgParser {
   readBlockHeader(h: bigint) {
     const info = this.getObjectReaderAndType(this.objectMap.get(h));
     if (info.type !== 49) return null;
-    const { numReactors, xDicMissing } = this._objHead(info);
-    const r = info.reader;
-    const name = r.readText();
-    r.readBit();   // 64 フラグ
-    r.readBS();    // 外部参照の番号
-    r.readBit();   // 外部参照に依存
-    r.readBit();   // 無名
-    r.readBit();   // 属性あり
-    const isXref = r.readBit(), overlaid = r.readBit();
-    if (this.ver >= 15) r.readBit();
-    const basePt = r.read3BD();
-    const hr = this.handleSectionReader(info);
-    hr.readHandle();   // 親
-    for (let i = 0; i < numReactors; i++) hr.readHandle();
-    if (!xDicMissing) hr.readHandle();
-    hr.readHandle();   // NULL
-    hr.readHandle();   // BLOCK
+    // 【変更 0.10921】読み (見出し・名前・旗・基点・ハンドルの区画の最初と最後の図形) は rust/kernels の dwg_tbl.rs (dwg_tbl の 2011)
+    const r = info.reader, { R, st, b } = this._kernOf(r).tbl(2011, info, this.ver);
+    if (!Number.isNaN(R[2])) info.ds = R[2];
+    if (st) throw DwgKernel.error(st);
+    const name = DwgKernel.text(R, 5, b, r);
+    const basePt = [R[13], R[14], R[15]];
     let first = 0n, last = 0n;
-    if (!isXref && !overlaid) {
-      first = DwgHelpers.resolveHandle(hr.readHandle(), h);
-      last = DwgHelpers.resolveHandle(hr.readHandle(), h);
+    if (R[8]) {
+      first = DwgHelpers.resolveHandle(DwgKernel.ref(R, 18)!, h);
+      last = DwgHelpers.resolveHandle(DwgKernel.ref(R, 23)!, h);
     }
     return { name, basePt, first, last };
   }
