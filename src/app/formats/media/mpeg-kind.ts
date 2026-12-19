@@ -18,8 +18,8 @@ export function mpegVideoKind(h: Uint8Array): 'mpeg1' | 'mpeg2' | null {
 }
 
 // 【追加 0.3931】MPEG-TS (188 バイトの区切り、BDAV の .m2ts は頭に 4 バイトの時刻を足した 192 バイト) の見分けと、番組の表 (PAT・PMT) の読み。
-// HDV のビデオカメラ・テレビの録画 (.m2ts・.mts) には映像が MPEG-2 のものがあり、mediabunny (formats/media/ts-remux) は MPEG-2 の映像を
-// 読まないので「映像はなし」と出していた。MPEG-2 なら formats/media/mpeg2 で作り直す
+// HDV のビデオカメラ・テレビの録画 (.m2ts・.mts) には映像が MPEG-2 のものがあり、0.3930 までの mediabunny (formats/media/ts-remux) は MPEG-2 の映像を
+// 読まず「映像はなし」と出していた。MPEG-2 なら formats/media/mpeg2 で作り直す
 /** MPEG-TS の区切りの長さ (188 か 192)。頭から 3 つ続けて同期のバイト 0x47 が並ばなければ 0。【変更 0.9751】rust/kernels の ts_packet_size */
 export function tsPacketSize(h: Uint8Array): 188 | 192 | 0 {
   return withKernels((k, put) => { const d = put(h); return k.ts_packet_size(d.ptr, d.len); }) as 188 | 192 | 0;

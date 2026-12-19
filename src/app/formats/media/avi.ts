@@ -3,21 +3,22 @@
 //
 // 2000 年代のデジカメの動画の多くは AVI に Motion JPEG (1 コマずつの JPEG) と PCM・IMA ADPCM の音を入れたもので、
 // Chrome・Edge の video 要素は AVI を開かない。中の JPEG はブラウザーが読めるので、1 コマずつ画像にしてから、
-// ブラウザーの符号化 (WebCodecs) で H.264 (無ければ VP9・VP8) に直し、mediabunny (0.1117 から同梱、MPL-2.0) で MP4 にまとめる。
-//   ・コマは File から 1 つずつ読む (全体をメモリに持たない)。書き出しは ts-remux の BlobSink で 16 MB ずつ Blob の部品にする。
+// ブラウザーの符号化 (WebCodecs) で H.264 (無ければ VP9) に直し、【変更 0.11002】FFmpeg の部品で MP4 にまとめる (formats/media/mp4-writer。
+// 0.11001 までは mediabunny 1.66.8 で、VP8 も候補にしていた)。
+//   ・コマは File から 1 つずつ読む (全体をメモリに持たない)。書き出しは 16 MB ずつ Blob の部品にする。
 //   ・ハフマン表を省いた Motion JPEG (AVI1 の形) は、標準の表 (JPEG の付録 K.3) を足してから読む。
 //   ・大きさ 0 のコマは「前のコマのまま」(撮影側の落としたコマ)。
 //   ・音: PCM (8・16 ビット) と IMA ADPCM を読み、AAC か Opus (48 kHz に変えて) にする。ほかの音は省いて知らせる。
 //   ・どこへも送らない (ファイルを読んで、手元で作り直すだけ)。
 // 再生できない動画 (AVI の DivX・Xvid、WMV など) は、中の方式の名前を案内に出す (codecHint)。
 // =================================================================================================
-import type { AudioSampleSource, StreamTargetChunk } from 'mediabunny';
-import { mediabunny } from './mediabunny';   // 【変更 0.3362】使うときに読む (本体のスクリプトに束ねない)
 import { FormatError } from '../../../common/errors';
 import { devLog } from '../../../common/ignore';
 import { AVI_FRAMES, AVI_HEADER_BYTES, TS_REMUX_BYTES } from '../../../common/limits';
-import { BlobSink } from './ts-remux';
 import type { RemuxResult } from './ts-remux';
+import { AudioTrackEncoder, Mp4Writer, pickAudioEncoder, pickVideoEncoder, VideoTrackEncoder } from './mp4-writer';   // 【追加 0.11002】
+import { ffmpegProbe } from './ffmpeg';
+import { codecName, formatName } from './ffmpeg-remux';
 import { adpcmBlocks, WAVE_IMA_ADPCM } from './wav-adpcm';   // 【変更 0.6343】imaBlock から
 import { takeF64, takeResult, withKernels } from '../../../common/kernels';   // 【追加 0.9381】
 
@@ -168,6 +169,7 @@ export async function codecHint(f: Blob): Promise<string | null> {
   if (h.length >= 4 && h[0] === 0 && h[1] === 0 && h[2] === 1 && h[3] === 0xBA) return '入れ物は MPEG プログラムストリーム (映像は MPEG-1 か MPEG-2)';
   if (h.length >= 8 && h[0] === 0x30 && h[1] === 0x26 && h[2] === 0xB2 && h[3] === 0x75 && h[4] === 0x8E && h[5] === 0x66 && h[6] === 0xCF && h[7] === 0x11) return '入れ物は ASF (Windows Media。映像は WMV のことが多い)';
   // 【追加 0.3112】MP4・3GP は、見出し (moov) の標本の記述 (stsd) の 4 文字を自前で読む。mediabunny は H.263・AMR を知らず「映像は 不明」と出していた
+  // (FFmpeg は知っているが、部品が読めないときの予備に残す)
   let mp4: { brand: string; codes: string[] } | null = null;
   try { mp4 = await mp4SampleCodes(f); } catch (e) { devLog('MP4 の標本の記述', e); }
   const own = (kind: 'v' | 'a') => {
@@ -175,21 +177,17 @@ export async function codecHint(f: Blob): Promise<string | null> {
     return null;
   };
   const box = mp4 && /^3g/.test(mp4.brand) ? '3GP (携帯電話の動画)' : null;
-  try {
-    const mb = await mediabunny();
-    const input = new mb.Input({ source: new mb.BlobSource(f), formats: mb.ALL_FORMATS });
-    const v = await input.getPrimaryVideoTrack(), a = await input.getPrimaryAudioTrack();
-    const fmt = box || (await input.getFormat()).name;
-    // mp4a.40.* (MPEG-4 の音) は AAC と呼ぶ
-    const known = (s: string | null) => s && /^mp4a\.40\./.test(s) ? 'AAC' : s;
-    const vn = v ? known(await v.getCodecParameterString()) || v.codec || own('v') || '不明' : own('v') || 'なし';
-    const an = a ? known(await a.getCodecParameterString()) || a.codec || own('a') || '不明' : own('a');
+  // 【変更 0.11002】入れ物と方式は FFmpeg の部品で調べる (Worker の中で。0.11001 までは mediabunny の Input)。名前は H.264・AAC などに
+  // (0.11001 までは avc1.64001e・mp4a.40.2 などの文字列のまま出すことがあった)
+  const p = await ffmpegProbe(f).catch(e => { devLog('動画の方式の名前 (FFmpeg)', e); return null; });
+  if (p) {
+    const fmt = box || formatName(p.format);
+    const vn = codecName(p.v) || own('v') || (p.v ? '不明' : 'なし');
+    const an = codecName(p.a) || own('a');
     return '入れ物は ' + fmt + '、映像は ' + vn + (an ? '、音は ' + an : '');
-  } catch (e) {
-    devLog('動画の方式の名前 (mediabunny)', e);
-    if (mp4 && (own('v') || own('a'))) return '入れ物は ' + (box || 'MP4') + '、映像は ' + (own('v') || '不明') + (own('a') ? '、音は ' + own('a') : '');
-    return null;
   }
+  if (mp4 && (own('v') || own('a'))) return '入れ物は ' + (box || 'MP4') + '、映像は ' + (own('v') || '不明') + (own('a') ? '、音は ' + own('a') : '');
+  return null;
 }
 
 /** MP4・3GP の標本の記述 (stsd) の 4 文字の名前と、ファイルの種類 (ftyp の brand)。H.263・AMR など mediabunny が知らない方式の名前を出すのに使う */
@@ -264,35 +262,30 @@ export async function transcodeMjpegAvi(file: Blob, opts: { progress?: (f: numbe
   const notes: string[] = [];
   const w = v.width || 0, h = v.height || 0;
   const evenW = w + (w & 1), evenH = h + (h & 1);
-  const { AudioSample, AudioSampleSource, Mp4OutputFormat, Output, StreamTarget, VideoSample, VideoSampleSource, QUALITY_HIGH, QUALITY_VERY_HIGH,
-    getFirstEncodableAudioCodec, getFirstEncodableVideoCodec } = await mediabunny();
-  const vcodec = await getFirstEncodableVideoCodec(['avc', 'vp9', 'vp8'], { width: evenW, height: evenH });
-  if (!vcodec) throw new FormatError('このブラウザーでは動画を符号化できないため、再生できる形に直せません。');
-  const sink = new BlobSink();
-  const output = new Output({ format: new Mp4OutputFormat({ fastStart: false }), target: new StreamTarget(new WritableStream<StreamTargetChunk>({ write: c => sink.write(c) }), { chunked: true }) });
   // 元が 1 コマずつの JPEG で細かいので、画質は「とても高い」にする (「高い」は始めのコマが粗くなった)
-  const vsrc = new VideoSampleSource({ codec: vcodec, quality: QUALITY_VERY_HIGH, sizeChangeBehavior: 'contain' });
-  output.addVideoTrack(vsrc, { frameRate: fps });
-  // 音
-  const ai = info.streams.findIndex(s => s.type === 'auds');
-  const a = info.streams[ai];
-  let asrc: AudioSampleSource | null = null;
-  let aChunks: AviChunk[] = [];
-  if (a) {
-    const ok = (a.formatTag === 1 && (a.bits === 8 || a.bits === 16)) || (a.formatTag === 0x11 && a.bits === 4);
-    const acodec = ok ? await getFirstEncodableAudioCodec(['aac', 'opus'], { numberOfChannels: Math.min(2, a.channels || 1), sampleRate: 48000 }) : null;
-    if (ok && acodec && a.sampleRate) {
-      asrc = new AudioSampleSource({ codec: acodec, quality: QUALITY_HIGH, transform: { sampleRate: 48000, numberOfChannels: Math.min(2, a.channels || 1) } });
-      output.addAudioTrack(asrc);
-      aChunks = await aviChunks(file, info, ai);
-    } else notes.push('音 (' + aviAudioName(a) + ') は、このブラウザーで直せないため省き、無音で再生します。');
-  }
+  const venc0 = await pickVideoEncoder(evenW, evenH, fps, 'very-high');
+  if (!venc0) throw new FormatError('このブラウザーでは動画を符号化できないため、再生できる形に直せません。');
   // 中止のときに投げる例外 (名前を AbortError に)
   const abort = () => { const e = new Error('中止しました'); e.name = 'AbortError'; return e; };
-  await output.start();
+  const mp4 = await Mp4Writer.create();
+  let venc: VideoTrackEncoder | null = null, aenc: AudioTrackEncoder | null = null;
+  let last: ImageBitmap | null = null;
   try {
-    // 音を先に (短い)。1 秒ほどずつまとめて渡す
-    if (asrc && a) {
+    venc = new VideoTrackEncoder(mp4, venc0.kind, venc0.config);
+    // 音
+    const ai = info.streams.findIndex(s => s.type === 'auds');
+    const a = info.streams[ai];
+    let aChunks: AviChunk[] = [];
+    if (a) {
+      const ok = (a.formatTag === 1 && (a.bits === 8 || a.bits === 16)) || (a.formatTag === 0x11 && a.bits === 4);
+      const aenc0 = ok && a.sampleRate ? await pickAudioEncoder(Math.min(2, a.channels || 1), 'high') : null;
+      if (aenc0) {
+        aenc = new AudioTrackEncoder(mp4, aenc0.kind, aenc0.config);
+        aChunks = await aviChunks(file, info, ai);
+      } else notes.push('音 (' + aviAudioName(a) + ') は、このブラウザーで直せないため省き、無音で再生します。');
+    }
+    // 音を先に (短い)。1 秒ほどずつまとめて渡す (48 kHz にするのは mp4-writer)
+    if (aenc && a) {
       let t = 0, buf: Int16Array[] = [], n = 0;
       const ch = a.channels || 1, sr = a.sampleRate!;
       const flush = async () => {
@@ -300,7 +293,7 @@ export async function transcodeMjpegAvi(file: Blob, opts: { progress?: (f: numbe
         const all = new Int16Array(n); let k = 0; for (const x of buf) { all.set(x, k); k += x.length; }
         const frames2 = Math.floor(all.length / ch);
         const data = ch > 2 ? downmix(all, ch) : all.subarray(0, frames2 * ch);
-        await asrc!.add(new AudioSample({ data, format: 's16', numberOfChannels: Math.min(2, ch), sampleRate: sr, timestamp: t }));
+        await aenc!.add(data, Math.min(2, ch), sr, t);
         t += frames2 / sr; buf = []; n = 0;
       };
       for (const c of aChunks) {
@@ -310,9 +303,9 @@ export async function transcodeMjpegAvi(file: Blob, opts: { progress?: (f: numbe
         if (n >= sr * ch) await flush();
       }
       await flush();
-      asrc.close();
+      await aenc.close();
     }
-    let last: ImageBitmap | null = null, bad = 0;
+    let bad = 0;
     for (let i = 0; i < frames.length; i++) {
       if (opts.stale && opts.stale()) throw abort();
       const fr = frames[i];
@@ -324,23 +317,20 @@ export async function transcodeMjpegAvi(file: Blob, opts: { progress?: (f: numbe
           last = bm;
         } catch (e) { devLog('AVI のコマ ' + i, e); bad++; }
       }
-      if (last) {
-        const s = new VideoSample(last, { timestamp: i / fps, duration: 1 / fps });
-        await vsrc.add(s);
-        s.close();
-      }
+      if (last) await venc.add({ image: last }, i / fps, 1 / fps);
       if (opts.progress && (i & 15) === 0) opts.progress(i / frames.length);
     }
-    if (last) last.close();
     if (bad) notes.push('読めないコマが ' + bad + ' 枚あり、前のコマのままにしました。');
-    vsrc.close();
-    await output.finalize();
-  } catch (e) {
-    await output.cancel().catch(e2 => devLog('作り直しの取り消し', e2));
-    throw e;
+    await venc.close();
+    const blob = mp4.finish();
+    if (opts.progress) opts.progress(1);
+    return { blob, notes };
+  } finally {
+    if (last) last.close();
+    venc?.dispose();
+    aenc?.dispose();
+    mp4.close();
   }
-  if (opts.progress) opts.progress(1);
-  return { blob: sink.blob('video/mp4'), notes };
 }
 // 3 つ以上の音から前の 2 つだけを取る。【変更 0.9966】rust/kernels の pcm_downmix
 function downmix(s: Int16Array, ch: number) {

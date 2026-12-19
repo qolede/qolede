@@ -6,8 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { describe, expect, test } from 'vitest';
-import { ALL_FORMATS, BlobSource, Input } from 'mediabunny';
-import { BlobSink, TS_VIDEO_EXT, remuxTs } from '../../src/app/formats/media/ts-remux';
+import { TS_VIDEO_EXT, remuxTs } from '../../src/app/formats/media/ts-remux';
 
 const hasFfmpeg = spawnSync('ffmpeg', ['-version']).status === 0;
 function make(args: string[], name: string) {
@@ -20,6 +19,13 @@ function make(args: string[], name: string) {
   fs.rmSync(dir, { recursive: true, force: true });
   return b;
 }
+function probe(d: Uint8Array) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'qd-ts-')), f = path.join(dir, 'out.mp4');
+  fs.writeFileSync(f, d);
+  const r = spawnSync('ffprobe', ['-v', 'error', '-print_format', 'json', '-show_format', '-show_streams', f], { encoding: 'utf8' });
+  fs.rmSync(dir, { recursive: true, force: true });
+  return JSON.parse(r.stdout);
+}
 const text = async (b: Blob) => new TextDecoder('latin1').decode(new Uint8Array(await b.arrayBuffer()));
 
 describe('詰め替えの部品', () => {
@@ -27,14 +33,7 @@ describe('詰め替えの部品', () => {
     expect(['mts', 'MTS', 'm2ts'].every(e => TS_VIDEO_EXT.test(e))).toBe(true);
     expect(['ts', 'mp4', 'mpg'].some(e => TS_VIDEO_EXT.test(e))).toBe(false);
   });
-  test('BlobSink: 続けての書き出しは部品に、最初の部品の中の書き直しは受け、ほかの位置は断る', async () => {
-    const s = new BlobSink();
-    s.write({ type: 'write', data: new Uint8Array([1, 2, 3, 4]), position: 0 });
-    s.write({ type: 'write', data: new Uint8Array([5, 6]), position: 4 });
-    s.write({ type: 'write', data: new Uint8Array([9, 9]), position: 1 });
-    expect([...new Uint8Array(await s.blob('video/mp4').arrayBuffer())]).toEqual([1, 9, 9, 4, 5, 6]);
-    expect(() => s.write({ type: 'write', data: new Uint8Array([0]), position: 4 })).toThrow();
-  });
+  // 【削除 0.11002】BlobSink の試験 (BlobSink は mediabunny と一緒に外した。FFmpeg の部品の書き出しは PosSink、試験は ffmpeg-11001)
 });
 
 describe.skipIf(!hasFfmpeg)('MPEG-TS を MP4 に (ffmpeg で作った見本)', () => {
@@ -47,10 +46,11 @@ describe.skipIf(!hasFfmpeg)('MPEG-TS を MP4 に (ffmpeg で作った見本)', (
     expect(s).toContain('avc1');
     expect(s).not.toContain('ac-3');
     expect(r.notes.join()).toMatch(/AC-3.*無音/);
-    const inp = new Input({ source: new BlobSource(r.blob), formats: ALL_FORMATS });
-    expect(await inp.computeDuration()).toBeGreaterThan(1.9);
-    const v = await inp.getPrimaryVideoTrack();
-    expect([v!.displayWidth, v!.displayHeight]).toEqual([320, 240]);
+    // 【変更 0.11002】長さと大きさは ffprobe で確かめる (0.11001 までは mediabunny の Input)
+    const p = probe(new Uint8Array(await r.blob.arrayBuffer()));
+    expect(Number(p.format.duration)).toBeGreaterThan(1.9);
+    const v = p.streams.find((x: { codec_type: string }) => x.codec_type === 'video');
+    expect([v.width, v.height]).toEqual([320, 240]);
   }, 60000);
   test('止める (stale) と AbortError', async () => {
     const src = make(['-an', '-f', 'mpegts'], 'plain.mts');
