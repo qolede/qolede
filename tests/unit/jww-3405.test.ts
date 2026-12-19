@@ -1,6 +1,7 @@
 // 【追加 0.3405】Jw_cad の埋め込み文字 (ファイル名・保存日時・今日の日付・縮尺・メモ) を、設定でオンにしたときに置き換える
 import { describe, expect, test } from 'vitest';
-import { jwwEmbedText, jwwEra, jwwHasEmbed } from '../../src/cad-engine/jww-embed';
+import { jwwEmbedText, jwwEra } from '../../src/cad-engine/jww-embed';
+import { jwwHasEmbed } from './ref/jww-image-ts';   // 【変更 0.10021】見分けは部品 (jww_image.rs の has_embed)。決まりは凍結した前の TypeScript で確かめる
 import { JwwReader } from '../../src/cad-engine/jww';
 import { CadText } from '../../src/cad-engine/model';
 import { ascii, buf, header, newClass, text, w } from './jww-make';

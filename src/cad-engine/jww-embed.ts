@@ -32,13 +32,8 @@ export interface JwwEmbedInfo {
 const DATE = '(?:GEE|GE|G|E|Y|y|ma|m(?![m12])|d|wa|w|h|H|M|S|n|N|J[1-9]?|j)';
 const TOKEN = new RegExp('&F[1-9]?|&f(?!s)|%f[1-9a-f]?|\\$[fF]|%SS|%ss|%SP|%sp|%m[m12]|=[Ff]|[&%$_=]' + DATE, 'g');
 
-/** 埋め込み文字の記号を含むか (読み取りのときの印付け) */
-export function jwwHasEmbed(text: string): boolean {
-  TOKEN.lastIndex = 0;
-  const hit = TOKEN.test(text);
-  TOKEN.lastIndex = 0;   // matchAll は lastIndex から探し始めるので戻しておく
-  return hit;
-}
+// 【変更 0.10021】埋め込み文字の記号を含むかの見分け (読み取りのときの印付け、0.3405〜0.9943 の jwwHasEmbed) は部品 (rust/kernels の jww_image.rs の has_embed) に移した。
+//   前の TypeScript は tests/unit/ref/jww-image-ts.ts
 
 const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
 const WEEK = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
