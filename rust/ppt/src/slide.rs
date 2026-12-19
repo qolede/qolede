@@ -41,7 +41,32 @@ fn hf_json(o: &mut String, s: &[u8], r: &Rec) {
 #[derive(Clone)]
 pub struct Node { pub art: Art, pub ph: Option<(i32, u8, u8)>, pub body: Option<Body>, pub kids: Vec<Node> }
 
-fn node(s: &[u8], mut a: Art, outline: &[Vec<Rec>], refd: &mut Vec<u32>) -> Node {
+/// 【追加 0.10755】ProgTags (0x1388) の中の名前 ___PPT9 の BinaryTagDataBlob (0x138B)
+fn ppt9_blob(s: &[u8], tags: &Rec) -> Option<Rec> {
+    kids(s, tags).filter(|k| k.typ == 0x138A).find_map(|t| {
+        let n = kid(s, &t, CSTRING)?;
+        let u: Vec<u16> = (0..n.len() / 2).map(|i| u16le(s, n.start + i * 2) as u16).collect();
+        if String::from_utf16_lossy(&u) == "___PPT9" { kid(s, &t, 0x138B) } else { None }
+    })
+}
+/// 【追加 0.10755】文書の OutlineTextProps9 (スライドの一覧の文字の段落の拡張): (文字の種類, 並び) をスライドの番号で引く
+fn outline9(d: &Doc, slide_id: u32) -> Vec<(u32, Vec<text::Pf9>)> {
+    let s = &d.s;
+    let mut v = Vec::new();
+    let Some(doc) = d.doc else { return v };
+    let Some(list) = kid(s, &doc, 0x07D0) else { return v };
+    let Some(tags) = kid(s, &list, 0x1388) else { return v };
+    let Some(blob) = ppt9_blob(s, &tags) else { return v };
+    for c in kids(s, &blob).filter(|k| k.typ == 0x0FAE) {
+        let mut head: Option<(u32, u32)> = None;
+        for k in kids(s, &c) {
+            if k.typ == 0x0FAF && k.len() >= 8 { head = Some((u32le(s, k.start), u32le(s, k.start + 4))); }
+            else if k.typ == 0x0FAC { if let Some((id, ty)) = head.take() { if id == slide_id { v.push((ty, text::read_pf9(s, &k))); } } }
+        }
+    }
+    v
+}
+fn node(s: &[u8], mut a: Art, outline: &[Vec<Rec>], refd: &mut Vec<u32>, ol9: &[(u32, Vec<text::Pf9>)]) -> Node {
     let mut ph = None;
     if let Some(c) = a.client { if let Some(p) = kid(s, &c, PLACEHOLDER) { if p.len() >= 6 { ph = Some((i32le(s, p.start), s[p.start + 4], s[p.start + 5])); } } }
     let mut body = None;
@@ -49,12 +74,20 @@ fn node(s: &[u8], mut a: Art, outline: &[Vec<Rec>], refd: &mut Vec<u32>) -> Node
         let recs: Vec<Rec> = kids(s, &c).collect();
         let mut b = text::body_from(s, &recs);
         if b.text.is_empty() {
-            if let Some(i) = b.outline { if let Some(g) = outline.get(i as usize) { refd.push(i); let o = text::body_from(s, g); b = Body { outline: Some(i), ..o }; } }
+            if let Some(i) = b.outline { if let Some(g) = outline.get(i as usize) {
+                refd.push(i);
+                let mut o = text::body_from(s, g);
+                if let Some((_, v)) = ol9.iter().find(|x| x.0 == o.typ) { o.pf9 = v.clone(); }
+                b = Body { outline: Some(i), ..o };
+            } }
+        }
+        if b.pf9.is_empty() {
+            if let Some(c) = a.client { if let Some(t) = kid(s, &c, 0x1388) { if let Some(bl) = ppt9_blob(s, &t) { if let Some(p9) = kid(s, &bl, 0x0FAC) { b.pf9 = text::read_pf9(s, &p9); } } } }
         }
         body = Some(b);
     }
     let ks = std::mem::take(&mut a.kids);
-    let kids = ks.into_iter().map(|k| node(s, k, outline, refd)).collect();
+    let kids = ks.into_iter().map(|k| node(s, k, outline, refd, ol9)).collect();
     Node { art: a, ph, body, kids }
 }
 /// スライド (またはマスター) の図形の木と背景の図形。文字だけのスライドは、一覧の組を本文にした図形 (形の番号 0) を並べる
@@ -66,8 +99,9 @@ pub fn tree(d: &Doc, sr: &SlideRef) -> (Option<Node>, Option<Node>) {
         if let Some(dr) = kid(s, &r, RT_PP_DRAWING) {
             if let Some(dg) = kid(s, &dr, art::DG) {
                 let (a, b) = art::read_drawing(s, &dg);
-                t = a.map(|a| node(s, a, &sr.outline, &mut refd));
-                bg = b.map(|b| node(s, b, &sr.outline, &mut refd));
+                let ol9 = outline9(d, sr.id);
+                t = a.map(|a| node(s, a, &sr.outline, &mut refd, &ol9));
+                bg = b.map(|b| node(s, b, &sr.outline, &mut refd, &ol9));
             }
         }
     }

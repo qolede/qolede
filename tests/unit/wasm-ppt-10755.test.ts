@@ -4,7 +4,8 @@
 //      (版 2 の拡張した頭は元の解像度の viewBox、白黒の画素は PNG に)。スライドの中では data:image/svg+xml で差し込まれる
 //   2. Symbol の字 (U+F0xx と記号の書体の字) は Unicode の字に (↓・β)
 //   3. ワードアート (形 136〜) は枠に伸ばした <text>、円弧 (形 19) は枠に合わせた弧 (A の命令)、絵は枠の塗りの上
-//   4. 壊した PICT で止まらない (KERNELS_FUZZ 件、種 KERNELS_SEED)
+//   4. 自動の番号 (PF9) と模様の塗り
+//   5. 壊した PICT で止まらない (KERNELS_FUZZ 件、種 KERNELS_SEED)
 //   絵の出来は LibreOffice の PDF と並べて目で確かめた (/tmp の道具。リポジトリには入れない)
 import fs from 'node:fs';
 import path from 'node:path';
@@ -97,5 +98,15 @@ describe.skipIf(!has('41246-2.ppt', '23884_defense_FINAL_OOimport_edit.ppt'))('�
     const s6 = (await pptSvg(0, 5, NOW))!;
     // 絵の枠の塗りが絵の前 (下) にある
     expect(s6).toMatch(/<path [^>]*fill="#[0-9a-f]{6}"[^>]*\/><svg x="0" y="0"[^>]*><image [^>]*href="data:image\/png/);
+  });
+});
+
+describe.skipIf(!has('numbers.ppt'))('自動の番号', () => {
+  test('PF9 の番号の形と始まり', async () => {
+    await open('numbers.ppt');
+    const s1 = (await pptSvg(0, 0, NOW))!;
+    for (const n of ['>4.</span>', '>5.</span>', '>c)</span>', '>d)</span>']) expect(s1).toContain(n);
+    const s2 = (await pptSvg(0, 1, NOW))!;
+    for (const n of ['>9)</span>', '>C.</span>', '>D.</span>']) expect(s2).toContain(n);
   });
 });

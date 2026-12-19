@@ -483,6 +483,7 @@ fn fill_attr(c: &mut Ctx, ps: &[Prop], bx: Bx) -> Option<String> {
     let back = c.color(c.p(ps, 0x183).unwrap_or(0xFFFFFF), col, 0);
     let op = c.p(ps, 0x182).map_or(1.0, |v| v as f64 / 65536.0).clamp(0.0, 1.0);
     let mut o = String::new();
+    let pat = if ft == 1 { pattern_def(c, ps, col, back) } else { None };
     match ft {
         2 | 3 => {
             // 図の塗り (並べる 2・伸ばす 3)
@@ -525,8 +526,13 @@ fn fill_attr(c: &mut Ctx, ps: &[Prop], bx: Bx) -> Option<String> {
             let _ = write!(o, "fill=\"url(#qf{})\"", id);
         }
         9 => { o.push_str("fill=\""); hex(&mut o, c.scheme[0] & 0xFFFFFF); o.push('"'); }
+        1 if pat.is_some() => {
+            // 【追加 0.10755】模様: 図 (8×8 の白黒の絵) の明るい点を前の色、暗い点を後ろの色で並べる (LibreOffice と同じ見え方) (1 点 = 画面の 1 px = 6)
+            let id = pat.unwrap_or(0);
+            let _ = write!(o, "fill=\"url(#qf{})\"", id);
+        }
         1 => {
-            // 模様: 前と後ろの色を混ぜて近くする
+            // 模様の図が読めなければ前と後ろの色を混ぜて近くする
             let mix = |a: u32, b: u32| ((a & 0xFF) + (b & 0xFF)) / 2 | ((((a >> 8) & 0xFF) + ((b >> 8) & 0xFF)) / 2) << 8 | ((((a >> 16) & 0xFF) + ((b >> 16) & 0xFF)) / 2) << 16;
             o.push_str("fill=\""); hex(&mut o, mix(col, back)); o.push('"');
         }
@@ -534,6 +540,52 @@ fn fill_attr(c: &mut Ctx, ps: &[Prop], bx: Bx) -> Option<String> {
     }
     if op < 1.0 { let _ = write!(o, " fill-opacity=\"{:.3}\"", op); }
     Some(o)
+}
+/// 模様の図 (pib 0x186) を SVG の pattern にして defs に書き、番号を返す
+fn pattern_def(c: &mut Ctx, ps: &[Prop], col: u32, back: u32) -> Option<usize> {
+    let pib = c.p(ps, 0x186).filter(|&v| v > 0)? as usize;
+    let store = art::blip_store(&c.d.s, c.d.doc);
+    let b = store.get(pib - 1).filter(|b| b.off != usize::MAX)?;
+    let (k, v) = if b.embedded { art::blip_bytes(&c.d.s, b.off, 1 << 16) } else { art::blip_bytes(&c.d.pics, b.off, 1 << 16) };
+    let bits = match k { 3 => bmp_mono(&v)?, _ => return None };
+    let (w, h, px) = bits;
+    let id = c.id();
+    let _ = write!(c.o, "<defs><pattern id=\"qf{}\" patternUnits=\"userSpaceOnUse\" width=\"{}\" height=\"{}\"><rect width=\"{}\" height=\"{}\" fill=\"", id, w * 6, h * 6, w * 6, h * 6);
+    hex(&mut c.o, back);
+    c.o.push_str("\"/><path fill=\"");
+    hex(&mut c.o, col);
+    c.o.push_str("\" d=\"");
+    for y in 0..h { for x in 0..w { if px[y * w + x] { let _ = write!(c.o, "M{} {}h6v6h-6z", x * 6, y * 6); } } }
+    c.o.push_str("\"/></pattern></defs>");
+    Some(id)
+}
+/// 小さな BMP (1・4・8・24 ビット、最大 64×64) を「明るい点か」の並びに (明るい点に前の色を置く)
+fn bmp_mono(b: &[u8]) -> Option<(usize, usize, Vec<bool>)> {
+    if b.len() < 54 || &b[..2] != b"BM" { return None; }
+    let rd32 = |p: usize| -> Option<i32> { Some(i32::from_le_bytes(b.get(p..p + 4)?.try_into().ok()?)) };
+    let off = rd32(10)? as usize;
+    let hs = rd32(14)? as usize;
+    let w = rd32(18)?;
+    let h0 = rd32(22)?;
+    let bpp = u16::from_le_bytes([b[28], b[29]]) as usize;
+    if w <= 0 || w > 64 || h0 == 0 || h0.abs() > 64 || !matches!(bpp, 1 | 4 | 8 | 24) { return None; }
+    let (w, h) = (w as usize, h0.unsigned_abs() as usize);
+    let pal_at = 14 + hs;
+    let lum = |r: u8, g: u8, bb: u8| (r as u32 * 3 + g as u32 * 6 + bb as u32) / 10;
+    let pal = |i: usize| -> Option<u32> { let q = pal_at + i * 4; let e = b.get(q..q + 3)?; Some(lum(e[2], e[1], e[0])) };
+    let stride = (w * bpp).div_ceil(32) * 4;
+    let mut out = vec![false; w * h];
+    for y in 0..h {
+        let row = off + (if h0 > 0 { h - 1 - y } else { y }) * stride;
+        for x in 0..w {
+            let l = match bpp {
+                24 => { let q = row + x * 3; let e = b.get(q..q + 3)?; lum(e[2], e[1], e[0]) }
+                _ => { let bit = x * bpp; let v = (*b.get(row + bit / 8)? >> (8 - bpp - bit % 8)) as usize & ((1 << bpp) - 1); pal(v)? }
+            };
+            out[y * w + x] = l >= 128;
+        }
+    }
+    Some((w, h, out))
 }
 /// 線の属性 (stroke…)・色・太さ。引かないなら None
 fn line_attr(c: &Ctx, ps: &[Prop]) -> Option<(String, u32, f64)> {
@@ -601,7 +653,7 @@ fn text_box(c: &mut Ctx, n: &Node, b: &Body, bx: Bx) {
     let mut st = 0;
     for (i, &ch) in t.iter().enumerate() { if ch == 0x0D { paras.push((st, i)); st = i + 1; } }
     paras.push((st, t.len()));
-    let mut auto_no = 0u32;
+    let mut counters: [Option<(u16, u32)>; 10] = [None; 10];
     for (ps0, pe) in paras {
         // 段落の書式 (この段落の頭の字の PF)
         let (lvl, ppf) = at(&para_at, ps0).and_then(|k| b.paras.get(k)).map_or((0, Pf::default()), |p| (p.1 as usize, p.2.clone()));
@@ -629,7 +681,27 @@ fn text_box(c: &mut Ctx, n: &Node, b: &Body, bx: Bx) {
         c.o.push_str("px\">");
         // 箇条書き
         let bf = pf.bullet_flags.unwrap_or(0);
-        if bf & 1 != 0 && pe > ps0 {
+        // 【追加 0.10755】自動の番号 (段落の拡張 PF9。頭の字の書式の pp9rt (fontStyle の 10〜13 ビット) で引く)。同じ段の続く番号の段落で数え、上の段に出たら下の段を数え直す
+        let p9 = at(&run_at, ps0).and_then(|k| b.runs.get(k)).map(|r| if r.1.mask & 0x3C00 != 0 { ((r.1.style.unwrap_or(0) >> 10) & 0xF) as usize } else { 0 }).and_then(|id| b.pf9.get(id));
+        let auto = p9.and_then(|x| if x.auto == Some(true) { Some(x.scheme.unwrap_or((3, 1))) } else { None });
+        for l in lvl + 1..counters.len() { counters[l] = None; }
+        let num_txt = match auto {
+            Some((sch, start)) if bf & 1 != 0 && pe > ps0 => {
+                let n = match counters[lvl.min(9)] { Some((s0, n)) if s0 == sch => n + 1, _ => start.max(1) as u32 };
+                counters[lvl.min(9)] = Some((sch, n));
+                Some(auto_number(sch, n))
+            }
+            _ => { if pe > ps0 { counters[lvl.min(9)] = None; } None }
+        };
+        if let (Some(nt), true) = (&num_txt, bf & 1 != 0 && pe > ps0) {
+            let bcol = if bf & 4 != 0 { pf.bullet_color.map(|cc| c.text_color(&cc)) } else { None }.or_else(|| first_cf.color.map(|cc| c.text_color(&cc))).unwrap_or(0);
+            c.o.push_str("<span style=\"display:inline-block;text-indent:0;min-width:");
+            f(&mut c.o, (lm - ind).max(0.0));
+            c.o.push_str("px;color:"); hex(&mut c.o, bcol);
+            c.o.push_str("\">");
+            esc(&mut c.o, nt);
+            c.o.push_str("</span>");
+        } else if bf & 1 != 0 && pe > ps0 {
             let ch = pf.bullet_char.unwrap_or(0x2022);
             let ch = if ch == 0 { 0x2022 } else { ch };
             let mut bs = String::new();
@@ -647,9 +719,7 @@ fn text_box(c: &mut Ctx, n: &Node, b: &Body, bx: Bx) {
             esc(&mut bs, &map_symbol(&chs, &symf));
             bs.push_str("</span>");
             c.o.push_str(&bs);
-            auto_no += 1;
         }
-        let _ = auto_no;
         // 文字の続き
         let mut i = ps0;
         if pe == ps0 { c.o.push_str("<br/>"); }
@@ -666,6 +736,36 @@ fn text_box(c: &mut Ctx, n: &Node, b: &Body, bx: Bx) {
         c.o.push_str("</p>");
     }
     c.o.push_str("</div></foreignObject>");
+}
+/// 【追加 0.10755】自動の番号の形 ([MS-PPT] の番号の形 0〜0x1D) で n を書く
+fn auto_number(sch: u16, n: u32) -> String {
+    fn alpha(n: u32, up: bool) -> String {
+        let mut v = Vec::new();
+        let mut k = n.max(1);
+        while k > 0 { k -= 1; v.push((if up { b'A' } else { b'a' } + (k % 26) as u8) as char); k /= 26; }
+        v.iter().rev().collect()
+    }
+    fn roman(mut n: u32, up: bool) -> String {
+        if n == 0 || n > 3999 { return n.to_string(); }
+        let t = [(1000, "m"), (900, "cm"), (500, "d"), (400, "cd"), (100, "c"), (90, "xc"), (50, "l"), (40, "xl"), (10, "x"), (9, "ix"), (5, "v"), (4, "iv"), (1, "i")];
+        let mut o = String::new();
+        for (v, sy) in t { while n >= v { o.push_str(sy); n -= v; } }
+        if up { o.to_uppercase() } else { o }
+    }
+    let wide = |s: String| s.chars().map(|c| if c.is_ascii_digit() { char::from_u32(c as u32 - 0x30 + 0xFF10).unwrap_or(c) } else { c }).collect::<String>();
+    let a = n.to_string();
+    match sch {
+        0 => alpha(n, false) + ".", 1 => alpha(n, true) + ".", 2 => a + ")", 3 => a + ".",
+        4 => format!("({})", roman(n, false)), 5 => roman(n, false) + ")", 6 => roman(n, false) + ".", 7 => roman(n, true) + ".",
+        8 => format!("({})", alpha(n, false)), 9 => alpha(n, false) + ")", 10 => format!("({})", alpha(n, true)), 11 => alpha(n, true) + ")",
+        12 => format!("({})", a), 13 => a, 14 => format!("({})", roman(n, true)), 15 => roman(n, true) + ")",
+        0x12 | 0x13 if (1..=20).contains(&n) => char::from_u32(0x2460 + n - 1).map(String::from).unwrap_or(a),
+        0x14 if (1..=10).contains(&n) => char::from_u32(0x2776 + n - 1).map(String::from).unwrap_or(a),
+        0x14 if (11..=20).contains(&n) => char::from_u32(0x24EB + n - 11).map(String::from).unwrap_or(a),
+        0x17 => format!("{}-", a), 0x18 => format!("- {} -", a),
+        0x1A | 0x1C => wide(a), 0x1B | 0x1D => wide(a) + "．",
+        _ => a + ".",
+    }
 }
 /// Symbol・Wingdings の字 (箇条書きの印に使う所だけ) を Unicode の近い字に。私用の領域 (F0xx) も同じに読む
 /// Symbol 書体の字の番号 (0x20〜0xFE) → Unicode (Adobe の Symbol の符号の表)
