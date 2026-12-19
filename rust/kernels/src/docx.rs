@@ -251,3 +251,130 @@ pub unsafe extern "C" fn docx_props(tp: *const u16, tn: usize) -> i32 {
     set_result(s.into_bytes());
     0
 }
+
+// ---- 【追加 0.11202】番号の書式と記号の書体の文字 (docx.ts の fmtListNum・kanjiNum・roman・letters・mapSymbol から移した。
+//      0.11201 までの TypeScript は tests/unit/ref/docx-numfmt-ts.ts。.doc の箇条書きでも使う) ----
+use crate::jsutil::js_num_push;
+const SYM_SYMBOL: [(u32, &str); 106] = [(0xB7, "•"), (0xA7, "♣"), (0xA8, "♦"), (0xA9, "♥"), (0xAA, "♠"), (0xAE, "→"), (0xAC, "←"), (0xAD, "↑"), (0xAF, "↓"), (0xB0, "°"), (0xB1, "±"), (0xB4, "×"), (0xB8, "÷"), (0xD7, "⋅"), (0xE0, "◊"), (0xA3, "≤"), (0xB3, "≥"), (0xB9, "≠"), (0xBA, "≡"), (0xBB, "≈"), (0xA5, "∞"), (0xD6, "√"), (0xE5, "∑"), (0xF2, "∫"), (0xB6, "∂"), (0xC6, "∅"), (0xCE, "∈"), (0xDE, "⇒"), (0xDB, "⇔"), (0xB2, "″"), (0xA2, "′"), (0x2D, "−"), (0x2A, "∗"), (0x22, "∀"), (0x24, "∃"), (0x27, "∋"), (0x40, "≅"), (0x5C, "∴"), (0x5E, "⊥"), (0x7E, "∼"), (0x6A, "ϕ"), (0x76, "ϖ"), (0x4A, "ϑ"), (0x56, "ς"), (0xA1, "ϒ"), (0xA4, "⁄"), (0xA6, "ƒ"), (0xAB, "↔"), (0xB5, "∝"), (0xBC, "…"), (0xBD, "⏐"), (0xBE, "⎯"), (0xBF, "↵"), (0xC0, "ℵ"), (0xC1, "ℑ"), (0xC2, "ℜ"), (0xC3, "℘"), (0xC4, "⊗"), (0xC5, "⊕"), (0xC7, "∩"), (0xC8, "∪"), (0xC9, "⊃"), (0xCA, "⊇"), (0xCB, "⊄"), (0xCC, "⊂"), (0xCD, "⊆"), (0xCF, "∉"), (0xD0, "∠"), (0xD1, "∇"), (0xD2, "®"), (0xD3, "©"), (0xD4, "™"), (0xD5, "∏"), (0xD8, "¬"), (0xD9, "∧"), (0xDA, "∨"), (0xDC, "⇐"), (0xDD, "⇑"), (0xDF, "⇓"), (0xE1, "〈"), (0xE2, "®"), (0xE3, "©"), (0xE4, "™"), (0xE6, "⎛"), (0xE7, "⎜"), (0xE8, "⎝"), (0xE9, "⎡"), (0xEA, "⎢"), (0xEB, "⎣"), (0xEC, "⎧"), (0xED, "⎨"), (0xEE, "⎩"), (0xEF, "⎪"), (0xF1, "〉"), (0xF3, "⌠"), (0xF4, "⎮"), (0xF5, "⌡"), (0xF6, "⎞"), (0xF7, "⎟"), (0xF8, "⎠"), (0xF9, "⎤"), (0xFA, "⎥"), (0xFB, "⎦"), (0xFC, "⎫"), (0xFD, "⎬"), (0xFE, "⎭")];
+const SYM_WINGDINGS: [(u32, &str); 32] = [(0x9F, "•"), (0xA7, "▪"), (0x6C, "●"), (0x6D, "❍"), (0x6E, "■"), (0x6F, "□"), (0x70, "◻"), (0x71, "❑"), (0x72, "❒"), (0x75, "◆"), (0x76, "❖"), (0x77, "◆"), (0xA1, "○"), (0xA4, "◉"), (0xA8, "◻"), (0xAB, "★"), (0xD8, "➢"), (0xE0, "➔"), (0xE8, "➔"), (0xF0, "⇨"), (0xFB, "✗"), (0xFC, "✓"), (0xFD, "☒"), (0xFE, "☑"), (0x4A, "☺"), (0x4C, "☹"), (0x46, "☞"), (0x2A, "✉"), (0x28, "☎"), (0x3F, "✍"), (0x41, "✌"), (0x43, "👍")];
+const GREEK: &str = "ΑΒΧΔΕΦΓΗΙϑΚΛΜΝΟΠΘΡΣΤΥςΩΞΨΖ";
+const AIUEO: &str = "アイウエオカキクケコサシスセソタチツテトナニヌネノハヒフヘホマミムメモヤユヨラリルレロワヲン";
+const AIUEO_H: &str = "ｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄﾅﾆﾇﾈﾉﾊﾋﾌﾍﾎﾏﾐﾑﾒﾓﾔﾕﾖﾗﾘﾙﾚﾛﾜｦﾝ";
+const IROHA: &str = "イロハニホヘトチリヌルヲワカヨタレソツネナラムウヰノオクヤマケフコエテアサキユメミシヱヒモセス";
+const IROHA_H: &str = "ｲﾛﾊﾆﾎﾍﾄﾁﾘﾇﾙｦﾜｶﾖﾀﾚｿﾂﾈﾅﾗﾑｳヰﾉｵｸﾔﾏｹﾌｺｴﾃｱｻｷﾕﾒﾐｼヱﾋﾓｾｽ";
+
+/// String.fromCharCode (ToUint16)
+fn from_char_code(x: f64) -> u16 {
+    if !x.is_finite() { return 0; }
+    let t = x.trunc() % 65536.0;
+    (if t < 0.0 { t + 65536.0 } else { t }) as u16
+}
+fn num_s(n: f64) -> S { let mut s = String::new(); js_num_push(&mut s, n); u(&s) }
+/// 文字の並びの n 番目 (JS の str[i]。整数で範囲の中でなければ無し)
+fn char_at(t: &str, i: f64) -> Option<u16> {
+    let v: Vec<u16> = t.encode_utf16().collect();
+    if i >= 0.0 && i.fract() == 0.0 && i < v.len() as f64 { Some(v[i as usize]) } else { None }
+}
+fn or_empty(c: Option<u16>) -> S { c.map(|c| vec![c]).unwrap_or_default() }
+/// 数字を別の字に (String(n).replace(/\d/g, …))
+fn map_digits(n: f64, f: impl Fn(u16) -> S) -> S {
+    let mut o = Vec::new();
+    for c in num_s(n) { if (0x30..=0x39).contains(&c) { o.extend(f(c - 0x30)); } else { o.push(c); } }
+    o
+}
+/// 数を漢数字に (legal なら大字)
+fn kanji_num(mut n: f64, legal: bool) -> S {
+    let dd: [&str; 10] = if legal { ["〇", "壱", "弐", "参", "四", "伍", "六", "七", "八", "九"] } else { ["〇", "一", "二", "三", "四", "五", "六", "七", "八", "九"] };
+    let dig = |q: f64| -> S { if q >= 0.0 && q.fract() == 0.0 && q < 10.0 { u(dd[q as usize]) } else { u("undefined") } };
+    if n <= 0.0 { return u(dd[0]); }
+    if n.is_infinite() { return num_s(n); }   // 呼ぶ所からは来ない (JS では終わらない)
+    let units: [(f64, &str); 4] = [(10000.0, "万"), (1000.0, "千"), (100.0, "百"), (10.0, if legal { "拾" } else { "十" })];
+    let mut s = Vec::new();
+    for (un, ch) in units {
+        let q = (n / un).floor();
+        if q != 0.0 && !q.is_nan() {
+            if !(q == 1.0 && un != 10000.0) { if un == 10000.0 { s.extend(kanji_num(q, legal)); } else { s.extend(dig(q)); } }
+            s.extend(u(ch));
+            n %= un;
+        }
+    }
+    if n != 0.0 && !n.is_nan() { s.extend(dig(n)); }
+    s
+}
+/// ローマ数字 (1〜3999。外ならそのままの数)
+pub(crate) fn roman(mut n: f64) -> S {
+    if n <= 0.0 || n >= 4000.0 { return num_s(n); }   // NaN は輪を回らず空 (JS と同じ)
+    let t: [(f64, &str); 13] = [(1000.0, "M"), (900.0, "CM"), (500.0, "D"), (400.0, "CD"), (100.0, "C"), (90.0, "XC"), (50.0, "L"), (40.0, "XL"), (10.0, "X"), (9.0, "IX"), (5.0, "V"), (4.0, "IV"), (1.0, "I")];
+    let mut s = String::new();
+    for (v, c) in t { while n >= v { s.push_str(c); n -= v; } }
+    u(&s)
+}
+fn letters(n: f64) -> S {
+    if n <= 0.0 || n.is_nan() { return Vec::new(); }
+    let n = n.min(780.0);
+    let ch = from_char_code(65.0 + (n - 1.0) % 26.0);
+    let k = ((n - 1.0) / 26.0).floor() + 1.0;
+    vec![ch; if k > 0.0 { k as usize } else { 0 }]
+}
+fn lower(s: S) -> S { String::from_utf16_lossy(&s).to_lowercase().encode_utf16().collect() }
+/// 番号の書式 (docx.ts の fmtListNum)
+pub(crate) fn fmt_list_num(n: f64, fmt: &[u16]) -> S {
+    let f = String::from_utf16_lossy(fmt);
+    let cat = |a: S, b: &str| { let mut a = a; a.extend(u(b)); a };
+    let idx = |t: &str, m: f64| or_empty(char_at(t, (n - 1.0) % m));
+    match f.as_str() {
+        "decimalZero" => if n < 10.0 { cat(u("0"), "").into_iter().chain(num_s(n)).collect() } else { num_s(n) },
+        "upperRoman" => roman(n),
+        "lowerRoman" => lower(roman(n)),
+        "upperLetter" => letters(n),
+        "lowerLetter" => lower(letters(n)),
+        "ordinal" => {
+            let (a, b) = (n % 10.0, n % 100.0);
+            let suf = if a == 1.0 && b != 11.0 { "st" } else if a == 2.0 && b != 12.0 { "nd" } else if a == 3.0 && b != 13.0 { "rd" } else { "th" };
+            cat(num_s(n), suf)
+        }
+        "decimalFullWidth" | "decimalFullWidth2" => map_digits(n, |d| vec![0xFF10 + d]),
+        "decimalEnclosedCircle" | "decimalEnclosedCircleChinese" => {
+            if n >= 1.0 && n <= 20.0 { vec![from_char_code(9312.0 + n - 1.0)] }
+            else if n >= 21.0 && n <= 35.0 { vec![from_char_code(12881.0 + n - 21.0)] }
+            else if n >= 36.0 && n <= 50.0 { vec![from_char_code(12977.0 + n - 36.0)] }
+            else { num_s(n) }
+        }
+        "decimalEnclosedFullstop" => if n >= 1.0 && n <= 20.0 { vec![from_char_code(9352.0 + n - 1.0)] } else { cat(num_s(n), ".") },
+        "decimalEnclosedParen" => if n >= 1.0 && n <= 20.0 { vec![from_char_code(9332.0 + n - 1.0)] } else { cat(cat(u("("), "").into_iter().chain(num_s(n)).collect(), ")") },
+        "aiueo" => idx(AIUEO_H, 46.0),
+        "aiueoFullWidth" => idx(AIUEO, 46.0),
+        "iroha" => idx(IROHA_H, 47.0),
+        "irohaFullWidth" => idx(IROHA, 47.0),
+        "ideographTraditional" => idx("甲乙丙丁戊己庚辛壬癸", 10.0),
+        "ideographZodiac" | "ideographZodiacTraditional" => idx("子丑寅卯辰巳午未申酉戌亥", 12.0),
+        "japaneseCounting" | "chineseCounting" | "chineseCountingThousand" | "taiwaneseCounting" | "taiwaneseCountingThousand" | "ideographEnclosedCircle"
+            | "japaneseDigitalTenThousand" => kanji_num(n, false),
+        "japaneseLegal" | "chineseLegalSimplified" => kanji_num(n, true),
+        "ideographDigital" | "taiwaneseDigital" => map_digits(n, |d| or_empty(char_at("〇一二三四五六七八九", d as f64))),
+        "none" => Vec::new(),
+        _ => num_s(n),
+    }
+}
+/// 記号の書体 (Wingdings・Symbol) の文字の番号を普通の文字に (docx.ts の mapSymbol)
+pub(crate) fn map_symbol(font: &[u16], code: f64) -> S {
+    let fname = String::from_utf16_lossy(font).to_lowercase();
+    let c = if code >= 61440.0 && code <= 61695.0 { code - 61440.0 } else { code };
+    let find = |t: &[(u32, &str)]| -> Option<S> { if c >= 0.0 && c.fract() == 0.0 { t.iter().find(|x| x.0 as f64 == c).map(|x| u(x.1)) } else { None } };
+    if fname.contains("wingdings") { return find(&SYM_WINGDINGS).unwrap_or_else(|| u("•")); }
+    if fname.contains("symbol") {
+        if let Some(v) = find(&SYM_SYMBOL) { return v; }
+        if c >= 65.0 && c <= 90.0 { return or_empty(char_at(GREEK, c - 65.0)); }
+        if c >= 97.0 && c <= 122.0 { return lower(or_empty(char_at(GREEK, c - 97.0))); }
+        return if c >= 32.0 && c < 127.0 { vec![from_char_code(c)] } else { u("•") };
+    }
+    if code >= 61440.0 && code <= 61695.0 { u("•") } else { vec![from_char_code(code)] }
+}
+/// kind 0: fmtListNum(n, 文字)、1: mapSymbol(文字 [書体], n)、2: roman(n)。結果は UTF-16 の字 (JS が文字にする)
+#[no_mangle]
+pub unsafe extern "C" fn docx_numfmt(kind: u32, n: f64, tp: *const u16, tn: usize) -> i32 {
+    let t = slice(tp, tn);
+    let r = match kind { 0 => fmt_list_num(n, t), 1 => map_symbol(t, n), _ => roman(n) };
+    set_result(r.iter().flat_map(|c| c.to_le_bytes()).collect());
+    0
+}
