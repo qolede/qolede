@@ -49,8 +49,7 @@ export type DmlNode =
   | { k: 'pic'; box: DmlNodeBox; xf: DmlXfrm | null; line: DmlLine | null; blip: DmlBlip }
   | { k: 'grp'; box: DmlNodeBox; xf: DmlXfrm | null; fill: DmlSpFill; kids: (DmlNode | null)[] }
   | { k: 'frame'; box: DmlNodeBox; chart?: string | null; diagram?: string | null };
-function nodeCall(el: Element, theme: OfficeTheme | null | undefined, box: DmlNodeBox, flags: number): unknown {
-  const text = elTree(el).join('');
+function nodeCall(text: string, theme: OfficeTheme | null | undefined, box: DmlNodeBox, flags: number): unknown {
   const th = themeOf(theme);
   return withKernels((k, put) => {
     const t = put(utf16Bytes(text)), h = put(utf16Bytes(th));
@@ -61,9 +60,13 @@ function nodeCall(el: Element, theme: OfficeTheme | null | undefined, box: DmlNo
 }
 /** 図 1 つを読む (box は置く箱。txbxJs は Word の文字枠を呼ぶ側が描くか) */
 export function dmlNode(el: Element, box: DmlNodeBox, theme: OfficeTheme | null | undefined, txbxJs: boolean): DmlNode | null {
-  return nodeCall(el, theme, box, txbxJs ? 1 : 0) as DmlNode | null;
+  return nodeCall(elTree(el).join(''), theme, box, txbxJs ? 1 : 0) as DmlNode | null;
+}
+/** 【追加 0.10642】図 1 つを、要素の木の字 (elTree と同じ形。xlsx のシートの図は部品が読んだもの) から読む */
+export function dmlNodeOfTree(tree: string, box: DmlNodeBox, theme: OfficeTheme | null | undefined, txbxJs: boolean): DmlNode | null {
+  return nodeCall(tree, theme, box, txbxJs ? 1 : 0) as DmlNode | null;
 }
 /** SmartArt の描画済みの図の並び (spTree) を読む (子ごとの箱は xfrm から) */
 export function dmlNodes(tree: Element, theme: OfficeTheme | null | undefined, txbxJs: boolean): (DmlNode | null)[] {
-  return nodeCall(tree, theme, { x: 0, y: 0, w: 0, h: 0 }, (txbxJs ? 1 : 0) | 2) as (DmlNode | null)[];
+  return nodeCall(elTree(tree).join(''), theme, { x: 0, y: 0, w: 0, h: 0 }, (txbxJs ? 1 : 0) | 2) as (DmlNode | null)[];
 }

@@ -9,15 +9,12 @@ import { presetNames } from '../../src/office-core/dml-geom';
 import { drawGen } from './dml-draw-gen';
 import { spGen } from './dml-sp-gen';
 import { fixNs, patchHappyDom } from './xlsx-gen';
+import { canonIds } from './dml-node-help';
 import type { OfficeMedia, OfficeRel } from '../../src/office-core/prelude';
 
 const N = Number(process.env.KERNELS_FUZZ || 600);
 const rels = new Map<string, OfficeRel>([['rId1', { type: 'image', target: 'a.png', external: false } as OfficeRel], ['rId2', { type: 'image', target: 'b.svg', external: false } as OfficeRel]]);
 const media = { get: async (t: string) => (t === 'a.png' ? { url: 'blob:a', kind: 'png' } : t === 'b.svg' ? { url: 'blob:b', kind: 'svg' } : null) } as unknown as OfficeMedia;
-export function canonIds(h: string) {
-  const m = new Map<string, string>();
-  return h.replace(/oc[gm]\d+/g, x => { if (!m.has(x)) m.set(x, 'id' + m.size); return m.get(x)!; });
-}
 beforeAll(() => patchHappyDom());
 describe('DrawingML の図 1 つの読みを rust/kernels に (0.10641)', () => {
   test('作った図で 0.10631 の TypeScript と同じ要素', async () => {

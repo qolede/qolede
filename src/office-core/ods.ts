@@ -157,7 +157,6 @@ export function odfCellAddress(s: string | null | undefined): { r: number; c: nu
 async function placeFrames(sh: XlSheet, r: RawSheet, src: OdsSources): Promise<XlSheet> {
   if (!r.anchors.length && !r.shapes.length) return sh;
   const emu = (px: number | null) => Math.round((px || 0) * EMU_PER_PX);
-  const theme = { colors: {}, fonts: { majorLatin: null, majorEa: null, minorLatin: null, minorEa: null }, lineW: [EMU_PER_PX] };
   // 【追加 0.9911】枠の要素は、元の文字のその範囲を、効いている名前空間の宣言を付けた包みの中で読む (枠ごとに 1 回)
   const els = new Map<number, Element | null>();
   const frameEl = (i: number): Element | null => {
@@ -180,7 +179,7 @@ async function placeFrames(sh: XlSheet, r: RawSheet, src: OdsSources): Promise<X
     const pic = await got;
     if (!pic) return;   // 画像の無い枠 (文字の枠など) は描かない
     const w = odfLenPx(odfAttr(fr, 'width')), hh = odfLenPx(odfAttr(fr, 'height'));
-    sh.drawings.push({ kind, from, to, ext: w !== null && hh !== null ? { cx: emu(w), cy: emu(hh) } : null, pos, node: fr, ctx: { theme }, pic });
+    sh.drawings.push({ kind, from, to, ext: w !== null && hh !== null ? { cx: emu(w), cy: emu(hh) } : null, pos, pic });   // 【変更 0.10642】node・ctx は使わないので持たない
   };
   for (const [fi, row, col] of r.anchors.slice(0, ODS_FRAMES)) {
     const el = frameEl(fi);
