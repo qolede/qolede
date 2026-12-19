@@ -561,6 +561,9 @@ export interface KernelsExports {
   dml_geom_names(): number;   // 【追加 0.9992】
   dml_node(tp: number, tn: number, hp: number, hn: number, x: number, y: number, w: number, h: number, flags: number): number;   // 【追加 0.10671】0.10401〜0.10631 の dml_sp・dml_text・dml_blip をまとめた
   xlsx_drawing(tp: number, tn: number): number;   // 【追加 0.10672】Excel のシートの図の部品
+  // 【追加 0.10711】ZIP を書く所 (zip_write.rs。呼ぶ所は common/zip-write.ts)
+  zip_heads(names: number, namesLen: number, meta: number, n: number): number;
+  zip_dos(y: number, mo: number, d: number, h: number, mi: number, s: number): number;
 }
 
 let mod: WebAssembly.Module | null = null;
