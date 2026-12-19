@@ -3,7 +3,7 @@
 // 1 コマごとに表示の倍率・ずらし・画面の範囲・レイヤの表示を渡す。ここはレイヤの順に図形をなめ、画面の外の図形を省き、
 // 線の太さ・破線の模様と位相・色を決め、線・円・円弧・ふくらみのある折れ線・SOLID・WIPEOUT を画面の座標の命令にする。
 // まだ移していない種類の図形 (文字・寸法・ハッチングなど) は「JS で描く」の命令にし、JS の renderEntity が今までどおり描く。
-// 手順と数の計算の順は cad-renderer.ts の _renderGen・renderEntity・_paint… (0.10900) と同じで、JS の canvas への命令の並びも同じ
+// 手順と数の計算の順は cad-renderer.ts の _renderGen・renderEntity・_paint… (0.10731) と同じで、JS の canvas への命令の並びも同じ
 // (tests/unit/cad-draw-10741.test.ts が命令を記録して比べる)。三角関数・hypot は JS の Math を呼び、値を 1 ビットも同じにする。
 use std::vec::Vec;
 
@@ -27,16 +27,16 @@ fn jmax(a: f64, b: f64) -> f64 { if a.is_nan() || b.is_nan() { f64::NAN } else i
 fn truthy(v: f64) -> bool { v != 0.0 && !v.is_nan() }
 
 // 場面の図形の種類 (JS の cad-draw-kernel.ts の K_… と同じ番号)
-const K_JS: u32 = 0;
-const K_LINE: u32 = 1;
-const K_CIRCLE: u32 = 2;
-const K_ARC: u32 = 3;
-const K_POLY: u32 = 4;
-const K_SOLID: u32 = 5;
-const K_WIPEOUT: u32 = 6;
+pub(crate) const K_JS: u32 = 0;
+pub(crate) const K_LINE: u32 = 1;
+pub(crate) const K_CIRCLE: u32 = 2;
+pub(crate) const K_ARC: u32 = 3;
+pub(crate) const K_POLY: u32 = 4;
+pub(crate) const K_SOLID: u32 = 5;
+pub(crate) const K_WIPEOUT: u32 = 6;
 /// 図形の見出しの長さ: 種類・印・外接矩形 4 (最小 x・y、最大 x・y。外接矩形が無ければ NaN)・線幅 (mm)・線種の模様の番号 (-1 は実線)・
 /// 線種の尺度 (ltScale || 1)・線種の名前の番号 (破線の続きを見る。名前が無いのも 1 つの番号)。色の番号は別の並び
-const HEAD: usize = 10;
+pub(crate) const HEAD: usize = 10;
 const F_GAP: u32 = 1;   // ビューポートの窓で省いた図形の後 (_gapBefore)
 
 // 命令 (JS の cad-draw-kernel.ts の O_… と同じ番号)
@@ -57,13 +57,15 @@ const O_CIRCLE: f64 = 14.0;
 
 const POLY_SKIP_PX: f64 = 0.4;
 
-struct Scene {
-    data: Vec<f64>,
-    starts: Vec<u32>,          // 図形ごとの data の位置
-    layer_end: Vec<u32>,       // レイヤごとの図形の番号の終わり (レイヤの順)
-    colors: Vec<i32>,          // 図形ごとの色の番号 (JS の表)
-    dashes: Vec<Vec<f64>>,     // 線種の模様
+pub(crate) struct Scene {
+    pub(crate) data: Vec<f64>,
+    pub(crate) starts: Vec<u32>,          // 図形ごとの data の位置
+    pub(crate) layer_end: Vec<u32>,       // レイヤごとの図形の番号の終わり (レイヤの順)
+    pub(crate) colors: Vec<i32>,          // 図形ごとの色の番号 (JS の表)
+    pub(crate) dashes: Vec<Vec<f64>>,     // 線種の模様
 }
+/// 【追加 0.10742】GPU の再生器 (cad_gl.rs) が場面を読む
+pub(crate) fn scene_ref(id: usize) -> Option<&'static Scene> { scenes().get(id).and_then(|s| s.as_ref()) }
 
 struct DashMemo { scale: f64, lts: f64, arr: Vec<f64>, valid: bool, ver: u64 }
 
