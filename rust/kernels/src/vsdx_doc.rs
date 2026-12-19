@@ -4,6 +4,7 @@
 //! XML は JS の DOMParser が読んだ木を prelude.ts の elTree の字にして渡す (壊れた XML の扱いをブラウザーと同じにするため。dml_sp.rs の tree_doc)。
 //! 部品ごとに 1 回呼び、結果は JSON (RESULT)。ZIP から部品を読む所・関係 (rels) の表・貼った画像のバイトを ZIP から読む所・画像の種類の見分けは JS。
 //! 名前は局所名だけを見る (prelude.ts の ooxmlChild・ooxmlAttr と同じ)。数は JS の Number と Number.isInteger の決まり。
+//! 【追加 0.11517】テーマ (visio/theme/theme1.xml) の読み (theme.ts の readTheme から。kind 4)。
 
 use crate::dml_sp::tree_doc;
 use crate::jsutil::js_num_str;
@@ -206,10 +207,132 @@ fn read_shape(d: &Doc, el: usize, cx: &mut Ctx, depth: u32, o: &mut String) -> b
     true
 }
 
+// ---- テーマ (【追加 0.11517】theme.ts の readTheme から。0.11516 の TypeScript は tests/unit/ref/visio-11517/theme.ts) ----
+/// getElementsByTagNameNS('*', name) の並び (文書の順)。self_too: Document で呼んだとき (根も入る)
+fn desc(d: &Doc, e: Option<usize>, name: &str, self_too: bool, out: &mut Vec<usize>) {
+    let Some(e) = e else { return };
+    if self_too && eq(&d.els[e].local, name) { out.push(e); }
+    for c in &d.els[e].kids { if let Child::E(k) = c { desc(d, Some(*k), name, true, out); } }
+}
+fn all_of(d: &Doc, e: Option<usize>, name: &str, self_too: bool) -> Vec<usize> { let mut v = Vec::new(); desc(d, e, name, self_too, &mut v); v }
+fn first_of(d: &Doc, e: Option<usize>, name: &str, self_too: bool) -> Option<usize> { all_of(d, e, name, self_too).first().copied() }
+fn child_of(d: &Doc, e: usize, names: &[&str]) -> Option<usize> { kids(d, Some(e), None).into_iter().find(|&c| names.iter().any(|n| eq(&d.els[c].local, n))) }
+/// String.prototype.toUpperCase (サロゲートの片割れはそのまま)
+fn js_upper(s: &[u16]) -> S {
+    let mut out = Vec::with_capacity(s.len());
+    for r in char::decode_utf16(s.iter().copied()) {
+        match r {
+            Ok(c) => { let mut b = [0u16; 2]; for u in c.to_uppercase() { out.extend_from_slice(u.encode_utf16(&mut b)); } }
+            Err(e) => out.push(e.unpaired_surrogate()),
+        }
+    }
+    out
+}
+/// Number(属性) (無ければ Number(null) = 0)
+fn attr_num(d: &Doc, e: usize, n: &str) -> f64 { match oa(d, Some(e), n) { Some(v) => js_number(v), None => 0.0 } }
+#[derive(Clone)]
+struct Clr { color: Option<S>, ph: bool, tint: f64, shade: f64, scheme: Option<S> }
+fn read_clr(d: &Doc, el: Option<usize>) -> Clr {
+    let mut out = Clr { color: None, ph: false, tint: 1.0, shade: 1.0, scheme: None };
+    let Some(el) = el else { return out };
+    let Some(c) = child_of(d, el, &["srgbClr", "sysClr", "schemeClr", "prstClr"]) else { return out };
+    let ln = &d.els[c].local;
+    let hash = |v: &[u16]| { let mut h = vec![0x23u16]; h.extend(js_upper(v)); h };
+    if eq(ln, "srgbClr") { out.color = Some(hash(truthy(oa(d, Some(c), "val")).unwrap_or(&crate::xml::u("000000")))); }
+    else if eq(ln, "sysClr") { out.color = Some(hash(truthy(oa(d, Some(c), "lastClr")).unwrap_or(&crate::xml::u("000000")))); }
+    else if eq(ln, "schemeClr") { let v = oa(d, Some(c), "val").unwrap_or(&[]); if eq(v, "phClr") { out.ph = true; } else { out.scheme = Some(v.to_vec()); } }
+    for m in kids(d, Some(c), None) {
+        let v = attr_num(d, m, "val") / 100000.0;
+        if !v.is_finite() { continue; }
+        if eq(&d.els[m].local, "tint") { out.tint = v; } else if eq(&d.els[m].local, "shade") { out.shade = v; }
+    }
+    out
+}
+fn j_fill(o: &mut String, color: &Option<S>, ph: bool, tint: f64, shade: f64) {
+    o.push_str("{\"color\":"); jos(o, color.as_deref()); o.push_str(",\"ph\":"); o.push_str(if ph { "true" } else { "false" });
+    o.push_str(",\"tint\":"); jinf(o, tint); o.push_str(",\"shade\":"); jinf(o, shade);
+}
+/// 数 (±Infinity は ±1e999。JSON.parse で ±Infinity に戻る)
+fn jinf(o: &mut String, v: f64) { if v.is_infinite() { o.push_str(if v > 0.0 { "1e999" } else { "-1e999" }); } else { jn(o, v); } }
+fn theme(d: &Doc, root: Option<usize>, o: &mut String) {
+    let Some(cs) = first_of(d, root, "clrScheme", true) else { o.push_str("null"); return };
+    let names = ["dk1", "lt1", "dk2", "lt2", "accent1", "accent2", "accent3", "accent4", "accent5", "accent6", "hlink", "folHlink"];
+    let mut sch: Vec<(&str, S)> = Vec::new();
+    for n in names {
+        let e = child_of(d, cs, &[n]);
+        if let Some(c) = read_clr(d, e).color.filter(|c| !c.is_empty()) { sch.push((n, c)); }
+    }
+    let get = |k: &str| sch.iter().find(|(n, _)| *n == k).map(|(_, c)| c.clone());
+    let bkc = read_clr(d, first_of(d, Some(cs), "bkgnd", false));
+    // 色の名前 (表に無い名前・Object の名前 (constructor など) は無いもの。【直し】前は Object.prototype の値を引けた)
+    let resolve = |f: &Clr| -> (Option<S>, bool, f64, f64) {
+        let mut color = f.color.clone().filter(|c| !c.is_empty());
+        if color.is_none() { if let Some(sn) = &f.scheme {
+            let s = String::from_utf16_lossy(sn);
+            color = names.iter().find(|n| **n == s).and_then(|n| get(n));
+            if color.is_none() {
+                let alias = match s.as_str() { "tx1" => "dk1", "bg1" => "lt1", "tx2" => "dk2", "bg2" => "lt2", _ => "" };
+                if !alias.is_empty() { color = get(alias); }
+            }
+        } }
+        (color, f.ph, f.tint, f.shade)
+    };
+    o.push_str("{\"colors\":[");
+    let bk = bkc.color.clone().filter(|c| !c.is_empty()).unwrap_or_else(|| crate::xml::u("#FFFFFF"));
+    let cols = [get("dk1"), get("lt1"), get("accent1"), get("accent2"), get("accent3"), get("accent4"), get("accent5"), get("accent6"), Some(bk)];
+    for (i, c) in cols.iter().enumerate() { if i > 0 { o.push(','); } jos(o, c.as_deref().filter(|x| !x.is_empty())); }
+    o.push_str("],\"variations\":[");
+    for (i, v) in all_of(d, Some(cs), "variationClrScheme", false).into_iter().enumerate() {
+        if i > 0 { o.push(','); }
+        o.push('[');
+        for k in 1..=7 {
+            if k > 1 { o.push(','); }
+            let e = child_of(d, v, &[&format!("varColor{}", k)]);
+            let c = resolve(&read_clr(d, e)).0.unwrap_or_else(|| crate::xml::u("#000000"));
+            js(o, &c);
+        }
+        o.push(']');
+    }
+    o.push_str("],\"fills\":[");
+    if let Some(fl) = first_of(d, root, "fillStyleLst", true) {
+        for (i, f) in kids(d, Some(fl), None).into_iter().enumerate() {
+            if i > 0 { o.push(','); }
+            let ln = &d.els[f].local;
+            if eq(ln, "solidFill") { let (c, ph, t, s) = resolve(&read_clr(d, Some(f))); j_fill(o, &c, ph, t, s); }
+            else if eq(ln, "gradFill") { let gs = first_of(d, Some(f), "gs", false); let (c, ph, t, s) = resolve(&read_clr(d, gs)); j_fill(o, &c, ph, t, s); }
+            else { j_fill(o, &None, true, 1.0, 1.0); }
+            o.push('}');
+        }
+    }
+    o.push_str("],\"lines\":[");
+    if let Some(ll) = first_of(d, root, "lnStyleLst", true) {
+        for (i, ln) in all_of(d, Some(ll), "ln", false).into_iter().enumerate() {
+            if i > 0 { o.push(','); }
+            let sf = child_of(d, ln, &["solidFill"]);
+            let (c, ph, t, s) = resolve(&read_clr(d, sf));
+            j_fill(o, &c, ph, t, s);
+            let w = attr_num(d, ln, "w");
+            o.push_str(",\"w\":"); jinf(o, if w == 0.0 || w.is_nan() { 9525.0 } else { w }); o.push('}');
+        }
+    }
+    o.push_str("],\"varStyles\":[");
+    for (i, sc) in all_of(d, root, "variationStyleScheme", true).into_iter().enumerate() {
+        if i > 0 { o.push(','); }
+        o.push('[');
+        for (j, v) in all_of(d, Some(sc), "varStyle", false).into_iter().enumerate() {
+            if j > 0 { o.push(','); }
+            let z = |x: f64| if x == 0.0 || x.is_nan() { 0.0 } else { x };
+            o.push_str("{\"fill\":"); jinf(o, z(attr_num(d, v, "fillIdx"))); o.push_str(",\"line\":"); jinf(o, z(attr_num(d, v, "lineIdx"))); o.push('}');
+        }
+        o.push(']');
+    }
+    o.push_str("]}");
+}
+
 static mut BYTES: Vec<u8> = Vec::new();
 
 /// XML の部品 1 つを読む。t は elTree の字 (UTF-16)。kind: 0 文書 (スタイル・色・書体)、1 マスターの一覧、2 図形の部品 (マスター・ページの中身)、
-/// 3 ページの一覧。count は今までの図形の数、limit は図形の上限 (2)・マスターかページの上限 (1・3。上限 + 1 個まで返す)。
+/// 3 ページの一覧、4 テーマ (無ければ null)。count は今までの図形の数、limit は図形の上限 (2)・マスターかページの上限 (1・3。上限 + 1 個まで返す)。
 #[no_mangle]
 pub unsafe extern "C" fn vsdx_part(t: *const u16, n: usize, kind: u32, count: f64, limit: f64) {
     let t = if n == 0 { &[][..] } else { std::slice::from_raw_parts(t, n) };
@@ -269,6 +392,7 @@ pub unsafe extern "C" fn vsdx_part(t: *const u16, n: usize, kind: u32, count: f6
             }
             o.push(']');
         }
+        4 => theme(&d, root, &mut o),
         _ => {
             let mut cx = Ctx { count, limit, bytes: Vec::new() };
             let mut s = String::from("[");
