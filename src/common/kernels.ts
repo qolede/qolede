@@ -221,6 +221,9 @@ export interface KernelsExports {
   jtd_pic(kind: number, data: number, len: number, pix: number, recs: number): number;
   jtd_gci(data: number, len: number, side: number): number;
   jtd_links(info: number, il: number, frame: number, fl: number, maxFrames: number): number;
+  // 【追加 0.10501】一太郎の本文の段落・表 (jtd_blocks.rs。jtd_paragraphs は jtd_parse の結果と同じ形の字句、jtd_layout_boxes は LayoutBoxText)
+  jtd_paragraphs(data: number, len: number): number;
+  jtd_layout_boxes(data: number, len: number, scan: number, limit: number): number;
   // 【追加 0.9381】MPEG のプログラムストリーム・MPEG-TS の分け方、AC-3・ADTS の区切り、DVD の LPCM (demux.rs)
   ps_parse(data: number, len: number, ts: number, last: number, state: number): number;
   audio_frames(data: number, len: number, kind: number): number;
