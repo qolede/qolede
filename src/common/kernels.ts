@@ -215,6 +215,7 @@ export interface KernelsExports {
   pcm_downmix(data: number, len: number, ch: number): void;
   mp4_box(data: number, len: number, p: number, fsize: number): number;
   mp4_stsd(data: number, len: number): number;
+  dwf_image(kind: number, cols: number, rows: number, map: number, mapLen: number, data: number, len: number, limit: number): number;   // 【追加 0.9807】
   // 【追加 0.9381】AVI の見出しとチャンクの位置の並び (avi.rs)
   avi_hdrl(data: number, len: number): number;
   avi_idx1(data: number, len: number, n: number, base: number, count: number, max: number): number;
