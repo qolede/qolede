@@ -479,7 +479,7 @@ fn put_geom(d: &Doc, t: usize, idx: &[u32], out: &mut Vec<f64>) {
 }
 
 /// 【追加 0.10853】複数行の文字 (dxf.ts の mtextOf)。[10, 20, 40, 向き (度), 41, 71, 7 の位置, 44, 裏から見るか, 90, 421, 63, 45,
-///   3 の数, 3 の位置…, 1 の数, 1 の位置…]。向きは 101・75 より前の 50 と 11・21 の後に書かれた方 (11・21 は atan2 で度に)
+///   3 の数, 3 の位置…, 1 の数, 1 の位置…, 段組み (cad_annot.rs の mtext_cols)]。向きは 101・75 より前の 50 と 11・21 の後に書かれた方 (11・21 は atan2 で度に)
 fn mtext_vals(d: &Doc, idx: &[u32], out: &mut Vec<f64>) {
     let g = |c: i32, def: f64| get_num(d, idx, c, def);
     let (mut mrot, mut mx) = (0f64, f64::NAN);
@@ -501,7 +501,9 @@ fn mtext_vals(d: &Doc, idx: &[u32], out: &mut Vec<f64>) {
         out.push(0.0);
         for (j, &k) in idx.iter().enumerate() { if d.toks[k as usize].code == c { out.push(j as f64); } }
         out[at] = (out.len() - at - 1) as f64;
-    }
+    }    // 【追加 0.10855】段組み (cad_annot.rs の mtext_cols。位置はこの組の中の番号)
+    let pairs: Vec<(i32, &[u8])> = idx.iter().map(|&k| (d.toks[k as usize].code, d.val(k as usize))).collect();
+    crate::cad_annot::mtext_cols(&pairs, f64::NAN, out);
 }
 #[link(wasm_import_module = "env")]
 extern "C" {

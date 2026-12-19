@@ -27,6 +27,7 @@ mod dxf;   // 【追加 0.6346】テキストの DXF の行分け
 mod dxf_enc;   // 【追加 0.10051】DXF の文字コードの決め方
 mod dxf_tables;   // 【追加 0.10621】DXF の HEADER と表 (LAYER・LTYPE・STYLE・BLOCK_RECORD) の読み
 mod dxf_doc;   // 【追加 0.10052】DXF の字句・節の切り分け (群コードの並びを部品の中に持つ)
+mod cad_annot;   // 【追加 0.10855】DXF と DWG で分け合う注記の読み (MTEXT の段組み)
 mod tiff_page;   // 【追加 0.6931】TIFF の 1 ページの復号 (JPEG のほか全部)
 mod dcz_doc;   // 【追加 0.6941】DynaCAD の読み取り (本体の直し・表・画像・縮小画像との見比べ)
 mod sxf_text;   // 【追加 0.6951】SXF (P21・SFC) の文字をインスタンス・フィーチャに切り分ける

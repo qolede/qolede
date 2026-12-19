@@ -194,7 +194,28 @@ export class DxfMaker {
       }
     }
     if (r(this.weird * 2) === 0 && out.length > 3) { const i = 1 + r(out.length - 1), j = 1 + r(out.length - 1); [out[i], out[j]] = [out[j], out[i]]; }
+    if (type === 'MTEXT' && r(3) === 0) out.push(...this.mtextCols());   // 【追加 0.10855】段組み
     if (r(8) === 0) out.push({ c: 1001, v: this.pick(['ACAD', 'AcadAnnotative', 'DSTYLE']) }, { c: 1000, v: 'DSTYLE' }, { c: 1002, v: '{' }, { c: 1070, v: this.numText(this.pick([40, 140, 147, 41, 77, 271, 173, 342])) }, { c: this.pick([1040, 1070, 1005]), v: this.numText(this.num()) }, { c: 1002, v: '}' });
+    return out;
+  }
+  /** 【追加 0.10855】MTEXT の段組み: R2007 の 75〜50 の並び・R2018 の埋め込みの物 (101)・R2000 の拡張データ (ACAD_MTEXT_*) のどれか (重ねることも) */
+  mtextCols(): Pair[] {
+    const r = this.rnd, out: Pair[] = [], n = () => this.numText(this.pick([0, 1, 2, 3, 5, 10, 2.5, -1, 0.5, 100, NaN])), k = r(8);
+    const put = (c: number, v: string) => { if (r(this.weird * 2)) out.push({ c, v }); };
+    if (k & 1) { put(75, this.numText(this.pick([0, 1, 2, 2]))); put(76, n()); put(78, n()); put(79, n()); put(48, n()); put(49, n()); put(50, n()); for (let h = r(4); h > 0; h--) put(50, n()); put(46, n()); }
+    if (k & 2) { put(101, 'Embedded Object'); for (const c of [70, 10, 20, 11, 21, 40, 41, 46, 71, 72, 44, 45, 73, 74, 46, 46]) put(c, n()); }
+    if (k & 4 || k === 0) {
+      out.push({ c: 1001, v: 'ACAD' });
+      if (r(2)) {
+        put(1000, 'ACAD_MTEXT_COLUMN_INFO_BEGIN');
+        for (const c of [75, 76, 78, 79, 48, 49]) { put(1070, String(c)); put(this.pick([1070, 1040, 1070]), c === 75 ? this.numText(this.pick([1, 1, 2, 0])) : c === 48 ? this.numText(this.pick([10, 2.5, 0, -1])) : n()); }
+        put(1070, '50'); const m = r(4); put(1070, String(m)); for (let h = 0; h < m; h++) put(1040, n());
+        if (r(2)) { put(1070, '76'); put(1070, n()); put(1070, '46'); put(1040, n()); }   // 高さの後に続く組
+        put(1000, 'ACAD_MTEXT_COLUMN_INFO_END');
+      }
+      if (r(2)) { put(1000, 'ACAD_MTEXT_COLUMNS_BEGIN'); const m = r(4); put(1070, String(m)); for (let h = 0; h < m; h++) put(1005, this.handle()); put(1000, 'ACAD_MTEXT_COLUMNS_END'); }
+      if (r(2)) { put(1000, 'ACAD_MTEXT_DEFINED_HEIGHT_BEGIN'); put(1070, '46'); put(1040, n()); put(1000, 'ACAD_MTEXT_DEFINED_HEIGHT_END'); }
+    }
     return out;
   }
   /** 【追加 0.10854】MULTILEADER: 外の群・CONTEXT_DATA{ (文字・ブロック・LEADER{・LEADER_LINE{ の入れ子)・外の群 (ときどき抜く・重ねる・入れ替える) */
