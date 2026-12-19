@@ -463,6 +463,8 @@ export interface KernelsExports {
   wordml_parts(ptr: number, len: number): number;   // 【追加 0.9840】
   ods_read(cp: number, cn: number, sp: number, sn: number, gp: number, gn: number, mp: number, mn: number, flat: number, lim: number): number;   // 【追加 0.9911】
   odf_numfmt_fixes(sp: number, sn: number, hp: number, hn: number, all: number): number;   // 【追加 0.9911】
+  /** 【追加 0.9912】OpenDocument の文書 (rust/kernels/src/odt.rs)。結果は JSON */
+  odt_read(cp: number, cn: number, sp: number, sn: number, mp: number, mn: number, flat: number, lim: number): number;
 }
 
 let mod: WebAssembly.Module | null = null;
