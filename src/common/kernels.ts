@@ -535,6 +535,8 @@ export interface KernelsExports {
   tiff_pdf_orient(o: number, w: number, h: number): number;
   tiff_bmp_head(w: number, h: number, bits: number): number;
   tiff_bmp_rows(data: number, len: number, w: number, rows: number, bits: number): number;
+  dml_chart(tp: number, tn: number, hp: number, hn: number, hasTheme: number, values: number, series: number, points: number): number;   // 【追加 0.9991】
+  ooxml_chart_ref(tp: number, tn: number, mode: number): number;   // 【追加 0.9991】
 }
 
 let mod: WebAssembly.Module | null = null;
