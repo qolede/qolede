@@ -958,35 +958,18 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
   }
   /** 【追加 0.971】MESH (仕様書の MESH: 92 頂点の数・10 頂点、93 面の並びの長さ・90 面の並び、94 辺の数・90 辺の両端の番号)。辺を線で描く。
    * 辺が無ければ面の輪郭を描く */
+  /** 【変更 0.10856】読みは部品 (dxf_doc.rs の mesh): [読めたか, 頂点の数, (x, y)…, 面の数, 値…, 辺の値の数, 値…] */
   static meshOf(codes: DxfCode[], p: EntityProperties) {
+    const g = geomRec.get(codes)!;
+    if (!g[0]) return null;
+    let o = 1;
     const pts: Point2D[] = [];
-    // 【バグ修正 0.1214】92 は AcDbEntity の代理図形の長さにも使う。0.1213 までは最初の 92 を頂点の数とみなし、代理図形のある MESH
-    // (LibreDWG の見本 2004/Surface) で頂点を読み違え、辺の代わりに面の輪郭を描いた。100 AcDbSubDMesh の後ろから探す
-    const sub = codes.findIndex(gc => gc.code === 100 && gc.value.trim() === 'AcDbSubDMesh');
-    let i = codes.findIndex((gc, j) => j > sub && gc.code === 92);
-    if (i < 0) return null;
-    const nv = Math.min(parseInt(codes[i].value) || 0, 2000000);
-    i++;
-    let x = NaN;
-    for (; i < codes.length && pts.length < nv; i++) {
-      if (codes[i].code === 10) x = parseFloat(codes[i].value);
-      else if (codes[i].code === 20) pts.push(new Point2D(x, parseFloat(codes[i].value)));
-      else if (codes[i].code !== 30) break;
-    }
-    // 【変更 0.977】94 は辺の数で、辺ごとに 90 が 2 つ (両端) 続く (93 は並びの長さそのもの)。0.976 は 94 の数だけ読み、辺が半分になった
-    const ints = (code: number, per = 1) => {
-      const k = codes.findIndex((gc, j) => j >= i && gc.code === code);
-      if (k < 0) return { at: i, list: [] as number[] };
-      const n = Math.min((parseInt(codes[k].value) || 0) * per, 4000000), list: number[] = [];
-      let j = k + 1;
-      for (; j < codes.length && list.length < n && codes[j].code === 90; j++) list.push(parseInt(codes[j].value));
-      return { at: j, list };
-    };
-    const faces = ints(93);
-    i = faces.at;
-    const edges = ints(94, 2);
-    return buildMesh(pts, faces.list, edges.list, p);   // 【変更 0.1214】DWG と共通
+    for (let n = g[o++]; n > 0; n--, o += 2) pts.push(new Point2D(g[o], g[o + 1]));
+    const list = () => { const n = g[o++], a = Array.from(g.subarray(o, o + n)); o += n; return a; };
+    const faces = list(), edges = list();
+    return buildMesh(pts, faces, edges, p);   // 【変更 0.1214】DWG と共通
   }
+
   /** 【追加 0.4144】形 (SHAPE): 10・20 = 挿入点、40 = 大きさ、50 = 向き (度)。形のファイル (.shx) は図面の外なので四角の印だけ。
    * 【変更 0.4163】印に形の名前 (2) を添える (DXF のみ) */
   /** 【変更 0.10851】値は部品 (dxf_doc.rs): [10, 20, 40, 50, 2 の位置, 41 (0 は 1)] */
