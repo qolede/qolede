@@ -1,0 +1,403 @@
+// 【追加 0.10901】図面の 1 コマを描く手順 (命令の束) を作る所 (作者の依頼「描く所まで Rust に移す」、報告 描画のRust・WASM化の検討_10631.md の ①)。
+// JS (src/app/formats/cad/cad-draw-kernel.ts) が描く前に 1 度だけ、レイヤごとの図形を数の並び (場面) にして置き、
+// 1 コマごとに表示の倍率・ずらし・画面の範囲・レイヤの表示を渡す。ここはレイヤの順に図形をなめ、画面の外の図形を省き、
+// 線の太さ・破線の模様と位相・色を決め、線・円・円弧・ふくらみのある折れ線・SOLID・WIPEOUT を画面の座標の命令にする。
+// まだ移していない種類の図形 (文字・寸法・ハッチングなど) は「JS で描く」の命令にし、JS の renderEntity が今までどおり描く。
+// 手順と数の計算の順は cad-renderer.ts の _renderGen・renderEntity・_paint… (0.10900) と同じで、JS の canvas への命令の並びも同じ
+// (tests/unit/cad-draw-10901.test.ts が命令を記録して比べる)。三角関数・hypot は JS の Math を呼び、値を 1 ビットも同じにする。
+use std::vec::Vec;
+
+#[link(wasm_import_module = "env")]
+extern "C" {
+    fn js_atan2(y: f64, x: f64) -> f64;
+    fn js_sin(x: f64) -> f64;
+    fn js_cos(x: f64) -> f64;
+    fn js_hypot(a: f64, b: f64) -> f64;
+}
+fn atan2(y: f64, x: f64) -> f64 { unsafe { js_atan2(y, x) } }
+fn sin(x: f64) -> f64 { unsafe { js_sin(x) } }
+fn cos(x: f64) -> f64 { unsafe { js_cos(x) } }
+fn hypot(a: f64, b: f64) -> f64 { unsafe { js_hypot(a, b) } }
+const PI: f64 = std::f64::consts::PI;
+
+/// JS の Math.min・Math.max (どちらかが NaN なら NaN)
+fn jmin(a: f64, b: f64) -> f64 { if a.is_nan() || b.is_nan() { f64::NAN } else if a < b { a } else if b < a { b } else if a == 0.0 && b == 0.0 && (a.is_sign_negative() || b.is_sign_negative()) { -0.0 } else { a } }
+fn jmax(a: f64, b: f64) -> f64 { if a.is_nan() || b.is_nan() { f64::NAN } else if a > b { a } else if b > a { b } else if a == 0.0 && b == 0.0 && (a.is_sign_positive() || b.is_sign_positive()) { 0.0 } else { a } }
+/// JS の真偽 (0・NaN は偽)
+fn truthy(v: f64) -> bool { v != 0.0 && !v.is_nan() }
+
+// 場面の図形の種類 (JS の cad-draw-kernel.ts の K_… と同じ番号)
+const K_JS: u32 = 0;
+const K_LINE: u32 = 1;
+const K_CIRCLE: u32 = 2;
+const K_ARC: u32 = 3;
+const K_POLY: u32 = 4;
+const K_SOLID: u32 = 5;
+const K_WIPEOUT: u32 = 6;
+/// 図形の見出しの長さ: 種類・印・外接矩形 4 (最小 x・y、最大 x・y。外接矩形が無ければ NaN)・線幅 (mm)・線種の模様の番号 (-1 は実線)・
+/// 線種の尺度 (ltScale || 1)・線種の名前の番号 (破線の続きを見る。名前が無いのも 1 つの番号)。色の番号は別の並び
+const HEAD: usize = 10;
+const F_GAP: u32 = 1;   // ビューポートの窓で省いた図形の後 (_gapBefore)
+
+// 命令 (JS の cad-draw-kernel.ts の O_… と同じ番号)
+const O_LW: f64 = 1.0;
+const O_COLOR: f64 = 2.0;
+const O_DASH: f64 = 3.0;
+const O_DOFF: f64 = 4.0;
+const O_BEGIN: f64 = 5.0;
+const O_MOVE: f64 = 6.0;
+const O_LINE: f64 = 7.0;
+const O_ARC: f64 = 8.0;
+const O_CLOSE: f64 = 9.0;
+const O_STROKE: f64 = 10.0;
+const O_FILL: f64 = 11.0;
+const O_WIPEFILL: f64 = 12.0;
+const O_JS: f64 = 13.0;
+const O_CIRCLE: f64 = 14.0;
+
+const POLY_SKIP_PX: f64 = 0.4;
+
+struct Scene {
+    data: Vec<f64>,
+    starts: Vec<u32>,          // 図形ごとの data の位置
+    layer_end: Vec<u32>,       // レイヤごとの図形の番号の終わり (レイヤの順)
+    colors: Vec<i32>,          // 図形ごとの色の番号 (JS の表)
+    dashes: Vec<Vec<f64>>,     // 線種の模様
+}
+
+struct DashMemo { scale: f64, lts: f64, arr: Vec<f64>, valid: bool, ver: u64 }
+
+struct Run {
+    scene: usize,
+    // 1 コマの値
+    scale: f64, tx: f64, ty: f64, comp: f64,
+    thumb: bool, px_per_mm: f64, px_base: f64, show: bool, cap: f64, lw_scale: f64, thin_ok: bool,
+    cull: Option<[f64; 4]>,
+    vis: Vec<u8>,
+    // なめている所
+    layer: usize, ent: usize, layer_started: bool,
+    // 破線の続き (_dashLastPoint・_dashLastLineType・_dashPhaseOffset)
+    last_pt: Option<(f64, f64)>, last_lt: f64, phase: f64,
+    ctx_doff: f64,   // canvas の lineDashOffset (有限でない値は canvas が受け付けず前の値のまま)
+    // 最後に出した線の太さ・模様・色 (JS で描いた図形の後は分からない)
+    out_lw: Option<f64>, out_dash: Option<(i64, u64)>, out_color: Option<i32>,
+    last_layer: i64,
+    done: bool,
+}
+
+static mut SCENES: Vec<Option<Scene>> = Vec::new();
+static mut MEMO: Vec<Vec<DashMemo>> = Vec::new();   // 場面ごと・模様ごとの換算の覚え (コマをまたいで使う)
+static mut MEMO_VER: u64 = 0;
+static mut RUNS: Vec<Option<Run>> = Vec::new();
+static mut OUT: Vec<f64> = Vec::new();
+
+fn scenes() -> &'static mut Vec<Option<Scene>> { unsafe { &mut *std::ptr::addr_of_mut!(SCENES) } }
+fn memos() -> &'static mut Vec<Vec<DashMemo>> { unsafe { &mut *std::ptr::addr_of_mut!(MEMO) } }
+fn runs() -> &'static mut Vec<Option<Run>> { unsafe { &mut *std::ptr::addr_of_mut!(RUNS) } }
+fn out() -> &'static mut Vec<f64> { unsafe { &mut *std::ptr::addr_of_mut!(OUT) } }
+
+/// 場面を置く。data は図形の並び (n 個)、layer_end はレイヤごとの終わり (nl 個)、dash は模様の並び ([長さ, 値…] を nd 個)。
+/// 返すのは場面の番号
+#[no_mangle]
+pub unsafe extern "C" fn cad_draw_scene(data: *const f64, len: usize, n: usize, layer_end: *const u32, nl: usize, dash: *const f64, dlen: usize) -> i32 {
+    let d = if len == 0 { Vec::new() } else { std::slice::from_raw_parts(data, len).to_vec() };
+    let le = if nl == 0 { Vec::new() } else { std::slice::from_raw_parts(layer_end, nl).to_vec() };
+    let ds = if dlen == 0 { &[][..] } else { std::slice::from_raw_parts(dash, dlen) };
+    let mut dashes = Vec::new();
+    let mut i = 0;
+    while i < ds.len() { let m = ds[i] as usize; dashes.push(ds[i + 1..(i + 1 + m).min(ds.len())].to_vec()); i += 1 + m; }
+    // 図形ごとの位置
+    let mut starts = Vec::with_capacity(n);
+    let mut p = 0usize;
+    for _ in 0..n {
+        if p + HEAD > d.len() { return -1; }
+        starts.push(p as u32);
+        let k = d[p] as u32;
+        let g = p + HEAD;
+        p = g + match k {
+            K_LINE => 4, K_CIRCLE => 3, K_ARC => 6, K_SOLID => 8,
+            K_POLY => { if g + 3 > d.len() { return -1; } 3 + 3 * (d[g + 2] as usize) }
+            K_WIPEOUT => { if g + 2 > d.len() { return -1; } 2 + 2 * (d[g + 1] as usize) }
+            _ => 0,
+        };
+    }
+    if p > d.len() { return -1; }
+    let sc = Scene { data: d, starts, layer_end: le, colors: vec![0; n], dashes };
+    let nd = sc.dashes.len();
+    let ss = scenes();
+    let id = match ss.iter().position(|s| s.is_none()) { Some(i) => i, None => { ss.push(None); ss.len() - 1 } };
+    ss[id] = Some(sc);
+    let ms = memos();
+    while ms.len() <= id { ms.push(Vec::new()); }
+    ms[id] = (0..nd).map(|_| DashMemo { scale: 0.0, lts: 0.0, arr: Vec::new(), valid: false, ver: 0 }).collect();
+    id as i32
+}
+/// 図形ごとの色の番号 (n 個) を置き直す (表示の色・テーマが変わったとき)
+#[no_mangle]
+pub unsafe extern "C" fn cad_draw_colors(id: usize, colors: *const i32, n: usize) -> i32 {
+    match scenes().get_mut(id).and_then(|s| s.as_mut()) {
+        Some(s) if s.colors.len() == n => { s.colors.copy_from_slice(std::slice::from_raw_parts(colors, n)); 0 }
+        _ => 1,
+    }
+}
+/// 場面を捨てる
+#[no_mangle]
+pub extern "C" fn cad_draw_free(id: usize) {
+    if let Some(s) = scenes().get_mut(id) { *s = None; }
+    if let Some(m) = memos().get_mut(id) { m.clear(); }
+}
+
+/// 1 コマを描き始める。p は [倍率, ずらし x, ずらし y, 用紙合成の倍率, 縮小画像か, 線幅の画素/mm (0 は使わない), 基準の線幅,
+/// 線幅を出すか, 線幅の上限, 線幅の換算, 間引いてよいか, 画面の範囲があるか, 範囲 4]、vis はレイヤごとの表示 (1 = 描く)。返すのは手順の番号
+#[no_mangle]
+pub unsafe extern "C" fn cad_draw_begin(id: usize, p: *const f64, vis: *const u8, nv: usize) -> i32 {
+    let ok = scenes().get(id).map(|s| s.is_some()).unwrap_or(false);
+    if !ok { return -1; }
+    let p = std::slice::from_raw_parts(p, 16);
+    let r = Run {
+        scene: id, scale: p[0], tx: p[1], ty: p[2], comp: p[3], thumb: p[4] != 0.0, px_per_mm: p[5], px_base: p[6], show: p[7] != 0.0,
+        cap: p[8], lw_scale: p[9], thin_ok: p[10] != 0.0,
+        cull: if p[11] != 0.0 { Some([p[12], p[13], p[14], p[15]]) } else { None },
+        vis: if nv == 0 { Vec::new() } else { std::slice::from_raw_parts(vis, nv).to_vec() },
+        layer: 0, ent: 0, layer_started: false, last_pt: None, last_lt: -1.0, phase: 0.0, ctx_doff: 0.0,
+        out_lw: None, out_dash: None, out_color: None, last_layer: -1, done: false,
+    };
+    let rs = runs();
+    let h = match rs.iter().position(|s| s.is_none()) { Some(i) => i, None => { rs.push(None); rs.len() - 1 } };
+    rs[h] = Some(r);
+    h as i32
+}
+/// 手順を捨てる
+#[no_mangle]
+pub extern "C" fn cad_draw_end(h: usize) { if let Some(r) = runs().get_mut(h) { *r = None; } }
+/// 最後に描いた図形のレイヤの番号 (-1 は無し)
+#[no_mangle]
+pub extern "C" fn cad_draw_last_layer(h: usize) -> i32 { runs().get(h).and_then(|r| r.as_ref()).map(|r| r.last_layer as i32).unwrap_or(-1) }
+#[no_mangle]
+pub extern "C" fn cad_draw_out_ptr() -> *const f64 { out().as_ptr() }
+#[no_mangle]
+pub extern "C" fn cad_draw_out_len() -> usize { out().len() }
+
+/// 続きを最大 budget 個の図形ぶん命令にする。返すのは 0 = 続きあり、1 = 終わり、-1 = 手順が無い
+#[no_mangle]
+pub extern "C" fn cad_draw_step(h: usize, budget: usize) -> i32 {
+    let o = out();
+    o.clear();
+    let r = match runs().get_mut(h).and_then(|r| r.as_mut()) { Some(r) => r, None => return -1 };
+    let s = match scenes().get(r.scene).and_then(|s| s.as_ref()) { Some(s) => s, None => return -1 };
+    let memo = &mut memos()[r.scene];
+    let mut used = 0usize;
+    while !r.done && used < budget {
+        if r.layer >= s.layer_end.len() { r.done = true; break; }
+        let end = s.layer_end[r.layer] as usize;
+        let visible = r.vis.get(r.layer).copied().unwrap_or(0) != 0;
+        if !visible || r.ent >= end {
+            r.ent = end; r.layer += 1; r.layer_started = false; continue;
+        }
+        if !r.layer_started {
+            // レイヤが変わるたびに破線の続きを切る
+            r.last_pt = None; r.last_lt = -1.0; r.phase = 0.0; r.layer_started = true;
+        }
+        let i = r.ent;
+        r.ent += 1;
+        used += 1;
+        let p = s.starts[i] as usize;
+        let e = &s.data[p..];
+        let flags = e[1] as u32;
+        if flags & F_GAP != 0 { r.last_pt = None; r.last_lt = -1.0; }
+        if let Some(c) = r.cull {
+            if e[4] < c[0] || e[2] > c[2] || e[5] < c[1] || e[3] > c[3] { r.last_pt = None; r.last_lt = -1.0; continue; }
+        }
+        r.last_layer = r.layer as i64;
+        let k = e[0] as u32;
+        if k == K_JS || k > K_WIPEOUT {
+            o.push(O_JS); o.push(i as f64); o.push(r.layer as f64);
+            // JS の renderEntity が状態を変えるので、次は線の太さ・模様・色を出し直す。破線の続きも JS の図形 (線・円弧でない) で切れる
+            r.out_lw = None; r.out_dash = None; r.out_color = None; r.ctx_doff = 0.0;
+            r.last_pt = None; r.last_lt = -1.0;
+            continue;
+        }
+        paint(r, s, memo, i, e, o);
+    }
+    if r.done { 1 } else { 0 }
+}
+
+fn to_screen(r: &Run, x: f64, y: f64) -> (f64, f64) { (x * r.scale + r.tx, -y * r.scale + r.ty) }
+
+fn paint(r: &mut Run, s: &Scene, memo: &mut [DashMemo], i: usize, e: &[f64], o: &mut Vec<f64>) {
+    let k = e[0] as u32;
+    let g = &e[HEAD..];
+    // 線の太さ (renderEntity と同じ式)
+    let lw = e[6];
+    let fixed = if truthy(r.px_per_mm) { jmin(8.0, 1.0 + (lw - r.px_base) * r.px_per_mm) } else { 0.0 };
+    let nlw = if r.thumb { 1.0 } else if truthy(fixed) { fixed } else if r.show { jmin(r.cap, jmax(0.6, lw * r.lw_scale)) } else { 1.0 };
+    if r.out_lw.map(|v| v.to_bits()) != Some(nlw.to_bits()) { o.push(O_LW); o.push(nlw); r.out_lw = Some(nlw); }
+    // 線種の模様
+    let eff = r.scale * r.comp;
+    let pat = e[7];
+    let mut dash: Option<usize> = None;
+    if pat >= 0.0 {
+        let pi = pat as usize;
+        let lts0 = e[8];
+        let m = &mut memo[pi];
+        if !(m.valid && m.scale == eff && m.lts == lts0) {
+            let src = &s.dashes[pi];
+            let lts = lts0;
+            let scaled: Vec<f64> = src.iter().map(|d| d.abs() * eff * lts).collect();
+            let mut max_seg = 0.0f64;
+            for &d in &scaled { if d > max_seg { max_seg = d; } }
+            let arr: Vec<f64> = if max_seg > 0.0 && max_seg < 1.0 { scaled.iter().map(|d| d * (1.0 / max_seg)).collect() } else { scaled.iter().map(|&d| jmax(0.3, d)).collect() };
+            unsafe { MEMO_VER += 1; m.ver = MEMO_VER; }
+            m.scale = eff; m.lts = lts0; m.arr = arr; m.valid = true;
+        }
+        dash = Some(pi);
+    }
+    let key = match dash { Some(d) => (d as i64, memo[d].ver), None => (-1, 0) };
+    if r.out_dash != Some(key) {
+        match dash {
+            Some(pi) => { let a = &memo[pi].arr; o.push(O_DASH); o.push(a.len() as f64); o.extend_from_slice(a); }
+            None => { o.push(O_DASH); o.push(0.0); }
+        }
+        r.out_dash = Some(key);
+    }
+    let has_dash = dash.is_some();
+    // 破線の位相の続き (線・円弧だけ)
+    let lt_name = e[9];
+    let mut seg_end: Option<(f64, f64)> = None;
+    let mut seg_len = 0.0;
+    let doff;
+    if has_dash && (k == K_LINE || k == K_ARC) {
+        let (sx, sy);
+        if k == K_LINE {
+            sx = g[0]; sy = g[1];
+            let (ex, ey) = (g[2], g[3]);
+            seg_end = Some((ex, ey));
+            seg_len = ((ex - sx) * (ex - sx) + (ey - sy) * (ey - sy)).sqrt() * r.scale;
+        } else {
+            let (cx, cy, rad) = (g[0], g[1], g[2]);
+            let sa = g[3] * PI / 180.0;
+            let ea = g[4] * PI / 180.0;
+            let cw = g[5] != 0.0;
+            sx = cx + rad * cos(sa); sy = cy + rad * sin(sa);
+            seg_end = Some((cx + rad * cos(ea), cy + rad * sin(ea)));
+            let mut sweep = if cw { sa - ea } else { ea - sa };
+            let tau = PI * 2.0;
+            if !sweep.is_finite() { sweep = 0.0; }
+            else if sweep < 0.0 { sweep %= tau; if sweep < 0.0 { sweep += tau; } }
+            else if sweep > tau { sweep %= tau; if sweep == 0.0 { sweep = tau; } }
+            seg_len = rad.abs() * sweep * r.scale;
+        }
+        let connects = match r.last_pt {
+            Some((lx, ly)) => r.last_lt == lt_name && hypot(sx - lx, sy - ly) * r.scale < 1.5,
+            None => false,
+        };
+        let arr = &memo[dash.unwrap()].arr;
+        let mut total = 0.0;
+        for &v in arr { total += v; }
+        doff = if connects && total > 0.0 { r.phase % total } else { 0.0 };
+    } else {
+        doff = 0.0;
+        r.last_pt = None; r.last_lt = -1.0;
+    }
+    o.push(O_DOFF); o.push(doff);
+    if doff.is_finite() { r.ctx_doff = doff; }
+    let col = s.colors[i];
+    if r.out_color != Some(col) { o.push(O_COLOR); o.push(col as f64); r.out_color = Some(col); }
+    match k {
+        K_LINE => {
+            let a = to_screen(r, g[0], g[1]);
+            let b = to_screen(r, g[2], g[3]);
+            o.extend_from_slice(&[O_BEGIN, O_MOVE, a.0, a.1, O_LINE, b.0, b.1, O_STROKE]);
+            if let Some(pe) = seg_end { r.phase = r.ctx_doff + seg_len; r.last_pt = Some(pe); r.last_lt = lt_name; }
+        }
+        K_CIRCLE => {
+            let c = to_screen(r, g[0], g[1]);
+            let rad = (g[2] * r.scale).abs();
+            o.extend_from_slice(&[O_BEGIN, O_CIRCLE, c.0, c.1, rad, O_STROKE]);
+            r.last_pt = None; r.last_lt = -1.0;
+        }
+        K_ARC => {
+            let c = to_screen(r, g[0], g[1]);
+            let rad = (g[2] * r.scale).abs();
+            let a0 = -g[3] * PI / 180.0;
+            let a1 = -g[4] * PI / 180.0;
+            let ccw = if g[5] != 0.0 { 0.0 } else { 1.0 };
+            o.extend_from_slice(&[O_BEGIN, O_ARC, c.0, c.1, rad, a0, a1, ccw, O_STROKE]);
+            if let Some(pe) = seg_end { r.phase = r.ctx_doff + seg_len; r.last_pt = Some(pe); r.last_lt = lt_name; }
+        }
+        K_POLY => paint_poly(r, g, has_dash, o),
+        K_SOLID => {
+            let p1 = to_screen(r, g[0], g[1]);
+            let p2 = to_screen(r, g[2], g[3]);
+            let p4 = to_screen(r, g[4], g[5]);
+            let p3 = to_screen(r, g[6], g[7]);
+            o.extend_from_slice(&[O_BEGIN, O_MOVE, p1.0, p1.1, O_LINE, p2.0, p2.1, O_LINE, p4.0, p4.1, O_LINE, p3.0, p3.1, O_CLOSE, O_FILL]);
+        }
+        K_WIPEOUT => {
+            let frame = g[0] != 0.0;
+            let n = g[1] as usize;
+            if n < 3 { return; }
+            o.push(O_BEGIN);
+            for j in 0..n {
+                let q = to_screen(r, g[2 + 2 * j], g[3 + 2 * j]);
+                o.push(if j > 0 { O_LINE } else { O_MOVE }); o.push(q.0); o.push(q.1);
+            }
+            o.push(O_CLOSE); o.push(O_WIPEFILL);
+            if frame { o.push(O_STROKE); }
+        }
+        _ => {}
+    }
+}
+
+/// ふくらみのある折れ線 (_paintPolyline と同じ手順)
+fn paint_poly(r: &mut Run, g: &[f64], has_dash: bool, o: &mut Vec<f64>) {
+    let closed = g[0] != 0.0;
+    let seg_dash = g[1] != 0.0;
+    let n = g[2] as usize;
+    if n == 0 { return; }
+    let v = &g[3..3 + 3 * n];
+    let px = |j: usize| v[3 * j];
+    let py = |j: usize| v[3 * j + 1];
+    let pb = |j: usize| v[3 * j + 2];
+    o.push(O_BEGIN);
+    let p0 = to_screen(r, px(0), py(0));
+    o.push(O_MOVE); o.push(p0.0); o.push(p0.1);
+    let restart = seg_dash && has_dash;
+    let thin = !restart && !has_dash && r.thin_ok;
+    let (mut lx, mut ly) = p0;
+    let mut held = false;
+    let (mut hx, mut hy) = (0.0, 0.0);
+    for i in 0..n {
+        let next = if i + 1 < n { Some(i + 1) } else if closed { Some(0) } else { None };
+        let j = match next { Some(j) => j, None => break };
+        if restart && i > 0 { let q = to_screen(r, px(i), py(i)); o.push(O_MOVE); o.push(q.0); o.push(q.1); }
+        let b = pb(i);
+        if b.abs() > 1e-10 {
+            if held { o.push(O_LINE); o.push(hx); o.push(hy); held = false; }
+            let dx = px(j) - px(i);
+            let dy = py(j) - py(i);
+            let dist = (dx * dx + dy * dy).sqrt();
+            if dist > 1e-10 {
+                let r_model = (dist * (1.0 + b * b) / (4.0 * b)).abs();
+                let h = dist * (1.0 - b * b) / (4.0 * b);
+                let ca = atan2(dy, dx);
+                let cx = (px(i) + px(j)) / 2.0 - h * sin(ca);
+                let cy = (py(i) + py(j)) / 2.0 + h * cos(ca);
+                let sa = atan2(py(i) - cy, px(i) - cx);
+                let ea = atan2(py(j) - cy, px(j) - cx);
+                let is_cw = b < 0.0;
+                let sc = to_screen(r, cx, cy);
+                o.extend_from_slice(&[O_ARC, sc.0, sc.1, r_model * r.scale, -sa, -ea, if is_cw { 0.0 } else { 1.0 }]);
+                if thin { let q = to_screen(r, px(j), py(j)); lx = q.0; ly = q.1; }
+                continue;
+            }
+        }
+        let p = to_screen(r, px(j), py(j));
+        if thin && (p.0 - lx).abs() < POLY_SKIP_PX && (p.1 - ly).abs() < POLY_SKIP_PX { held = true; hx = p.0; hy = p.1; continue; }
+        o.push(O_LINE); o.push(p.0); o.push(p.1);
+        lx = p.0; ly = p.1; held = false;
+    }
+    if held { o.push(O_LINE); o.push(hx); o.push(hy); }
+    if closed && !restart { o.push(O_CLOSE); }
+    o.push(O_STROKE);
+}

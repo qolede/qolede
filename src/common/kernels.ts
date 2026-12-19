@@ -84,6 +84,16 @@ export interface KernelsExports {
   tiff_lab(samples: number, n: number, spp: number, icc: number, alpha: number): number;
   tiff_ycc_merge(samples: number, w: number, rows: number, spp: number, cb: number, cr: number, clen: number, cw: number, y0: number, c0: number, prm: number): number;
   tiff_orient(src: number, w: number, h: number, y0: number, rows: number, o: number): number;
+  // 【追加 0.10901】図面の 1 コマの描く手順 (rust/kernels/src/cad_draw.rs。呼ぶ所は src/app/formats/cad/cad-draw-kernel.ts)
+  cad_draw_scene(data: number, len: number, n: number, layerEnd: number, nl: number, dash: number, dlen: number): number;
+  cad_draw_colors(id: number, colors: number, n: number): number;
+  cad_draw_free(id: number): void;
+  cad_draw_begin(id: number, params: number, vis: number, nv: number): number;
+  cad_draw_end(h: number): void;
+  cad_draw_step(h: number, budget: number): number;
+  cad_draw_last_layer(h: number): number;
+  cad_draw_out_ptr(): number;
+  cad_draw_out_len(): number;
   dcz_file(len: number): number;   // 【追加 0.6941】DynaCAD の読み取り (rust/kernels/src/dcz_doc.rs)。図面ごとに起こした部品にファイルと戻した本体を置く
   dcz_file_free(): void;
   dcz_candidates(data: number, len: number): number;

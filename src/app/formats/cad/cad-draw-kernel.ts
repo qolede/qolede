@@ -1,0 +1,282 @@
+// 【追加 0.10901】図面の 1 コマを Rust (rust/kernels/src/cad_draw.rs) の命令の束で描く (作者の依頼「描く所まで Rust に移す」、
+// 報告 描画のRust・WASM化の検討_10631.md の ①、段 1)。
+//   ・描く前に 1 度だけ、レイヤごとの図形 (LayerCache) を数の並び (場面) にして部品に置く (sceneFor)。色はテーマなどが変わったら置き直す。
+//   ・1 コマごとに倍率・ずらし・画面の範囲・レイヤの表示を渡し、部品が返す命令を順に canvas に流す (drawGen)。
+//   ・部品はレイヤの順になめ、画面の外の図形を省き、線の太さ・破線の模様と位相・色を決めて、線・円・円弧・折れ線・SOLID・WIPEOUT を
+//     画面の座標の命令にする。まだ移していない図形は「JS で描く」の命令で、renderEntity が今までどおり描く。
+//   ・canvas への命令の並びは 0.10900 の _renderGen と同じ (tests/unit/cad-draw-10901.test.ts)。
+//   ・この段で使わない図面 (canDraw が偽): SXF などの定義の順に描く図面・ラスタ・重ね比べ・色や線種で絞っているとき・Jw_cad・印刷・
+//     ブロックの切り抜き (XCLIP) のある図形を含む仕分け先。これらは今までどおり _renderGen の JS で描く (次の段で移す)。
+import { openKernels } from '../../../common/kernels';
+import type { KernelsExports } from '../../../common/kernels';
+import { CadArc, CadCircle, CadLine, CadPolyline, CadSolid, CadWipeout, DocumentPostProcessor } from '../../../cad-engine/index';
+import type { CadEntity } from '../../../cad-engine/index';
+import { JwwColor } from '../../base/view-prefs';
+
+// 図形の種類 (cad_draw.rs の K_… と同じ番号)
+const K_JS = 0, K_LINE = 1, K_CIRCLE = 2, K_ARC = 3, K_POLY = 4, K_SOLID = 5, K_WIPEOUT = 6;
+// 命令 (cad_draw.rs の O_… と同じ番号)
+const O_LW = 1, O_COLOR = 2, O_DASH = 3, O_DOFF = 4, O_BEGIN = 5, O_MOVE = 6, O_LINE = 7, O_ARC = 8, O_CLOSE = 9, O_STROKE = 10, O_FILL = 11,
+  O_WIPEFILL = 12, O_JS = 13, O_CIRCLE = 14;
+/** 1 回に命令にする図形の数 (この数ごとに描く時間の持ち時間を見る) */
+const STEP_ENTS = 256;
+
+type Cache = Record<string, CadEntity[]>;
+interface Scene { gen: number; id: number; ents: CadEntity[]; layers: string[]; layerCounts: number[]; shapeKey: string; colorKey: string; colors: string[] }
+
+/** 描画で使う部品 (図面をまたいで 1 つ。止まったら起こし直し、場面は作り直す) */
+let K: KernelsExports | null = null;
+let gen = 0;
+function kern(): KernelsExports {
+  if (!K) { K = openKernels(); gen++; }
+  return K;
+}
+/** 部品の中で止まったら捨てる (次に起こし直す) */
+function broken(e: unknown) {
+  if (e instanceof WebAssembly.RuntimeError || e instanceof RangeError) K = null;
+}
+// 仕分け先が要らなくなったら場面を放す
+const reg = typeof FinalizationRegistry === 'function' ? new FinalizationRegistry<{ gen: number; id: number }>(s => { if (K && s.gen === gen) { try { K.cad_draw_free(s.id); } catch (e) { broken(e); } } }) : null;
+
+/** 仕分け先 → 場面 (場面を置けない仕分け先は null) */
+const SCENES = new WeakMap<Cache, Scene | null>();
+const SCENES_KEY = new WeakMap<Cache, string>();
+
+/** 数を部品に置く */
+function put(k: KernelsExports, a: Float64Array | Int32Array | Uint32Array | Uint8Array): number {
+  const n = a.byteLength;
+  const p = k.alloc8(Math.max(8, n)) >>> 0;
+  new Uint8Array(k.memory.buffer, p, n).set(new Uint8Array(a.buffer, a.byteOffset, n));
+  return p;
+}
+
+/** 場面を作って置く。切り抜きのある図形があれば null (この仕分け先は JS で描く) */
+function build(r: any, cache: Cache): Scene | null {
+  const R = r.constructor;
+  const ents: CadEntity[] = [], layers: string[] = [], layerEnd: number[] = [];
+  const data: number[] = [];
+  const pats = new Map<number[], number>(), patList: number[][] = [];
+  const ltIds = new Map<unknown, number>();
+  for (const ln in cache) {
+    layers.push(ln);
+    for (const ent of cache[ln]) {
+      if (DocumentPostProcessor.clips.get(ent)) return null;
+      ents.push(ent);
+      const pr = ent.properties();
+      let k = K_JS;
+      if (ent instanceof CadLine) k = K_LINE;
+      else if (ent instanceof CadCircle) k = K_CIRCLE;
+      else if (ent instanceof CadArc) k = K_ARC;
+      else if (ent instanceof CadPolyline) k = K_POLY;
+      else if (ent instanceof CadSolid) k = K_SOLID;
+      else if (ent instanceof CadWipeout) k = K_WIPEOUT;
+      const b = R.cullBounds(ent);
+      let pat = -1, lts = 1, lt = 0;
+      if (k !== K_JS) {
+        const dp: number[] | null = r.resolveDashArray(ent);
+        if (dp) {
+          let i = pats.get(dp);
+          if (i === undefined) { i = patList.length; pats.set(dp, i); patList.push(dp); }
+          pat = i;
+          lts = pr.ltScale || 1;
+        }
+        const name = pr.lineTypeName;
+        let li = ltIds.get(name);
+        if (li === undefined) { li = ltIds.size; ltIds.set(name, li); }
+        lt = li;
+      }
+      data.push(k, r._gapBefore?.has(ent) ? 1 : 0, b ? b.minX : NaN, b ? b.minY : NaN, b ? b.maxX : NaN, b ? b.maxY : NaN,
+        k === K_JS ? 0 : r.resolveStrokeWidth(ent), pat, lts, lt);
+      if (k === K_LINE) { const e = ent as CadLine, s = e.start(), t = e.end(); data.push(s.x, s.y, t.x, t.y); }
+      else if (k === K_CIRCLE) { const e = ent as CadCircle, c = e.center(); data.push(c.x, c.y, e.radius()); }
+      else if (k === K_ARC) { const e = ent as CadArc, c = e.center(); data.push(c.x, c.y, e.radius(), e.startAngle(), e.endAngle(), e.isCw ? 1 : 0); }
+      else if (k === K_POLY) {
+        const e = ent as CadPolyline, v = e.vertices();
+        data.push(e.closed() ? 1 : 0, e.segDash === true ? 1 : 0, v.length);
+        for (const q of v) data.push(q.point.x, q.point.y, q.hasBulge() ? q.bulge : 0);
+      } else if (k === K_SOLID) { const e = ent as CadSolid; data.push(e.p1.x, e.p1.y, e.p2.x, e.p2.y, e.p4.x, e.p4.y, e.p3.x, e.p3.y); }
+      else if (k === K_WIPEOUT) {
+        const e = ent as CadWipeout;
+        data.push(e.frame ? 1 : 0, e.boundary.length);
+        for (const q of e.boundary) data.push(q.x, q.y);
+      }
+    }
+    layerEnd.push(ents.length);
+  }
+  const dash: number[] = [];
+  for (const p of patList) { dash.push(p.length); for (const v of p) dash.push(Number(v)); }
+  const k = kern();
+  const a = new Float64Array(data), le = new Uint32Array(layerEnd), d = new Float64Array(dash);
+  const pa = put(k, a), pl = put(k, le), pd = put(k, d);
+  let id: number;
+  try { id = k.cad_draw_scene(pa, a.length, ents.length, pl, le.length, pd, d.length); }
+  finally { k.free8(pa, Math.max(8, a.byteLength)); k.free8(pl, Math.max(8, le.byteLength)); k.free8(pd, Math.max(8, d.byteLength)); }
+  if (id < 0) return null;
+  const layerCounts = layerEnd.map((e, i) => e - (i ? layerEnd[i - 1] : 0));
+  const sc: Scene = { gen, id, ents, layers, layerCounts, shapeKey: '', colorKey: '', colors: [] };
+  reg?.register(cache, { gen, id }, sc);
+  return sc;
+}
+
+/** 図形ごとの色 (renderEntity と同じ決め方。テーマ・Jw_cad の色の設定・レイヤの色と不透明度で変わる) */
+function colorsFor(r: any, sc: Scene, layerOf: any[]) {
+  const R = r.constructor;
+  let key = r.theme + '|' + JwwColor.current;
+  for (const l of layerOf) key += '|' + JSON.stringify(l.color) + '/' + String(l.alpha);
+  if (sc.colorKey === key) return;
+  const table = new Map<string, number>(), list: string[] = [];
+  const ids = new Int32Array(sc.ents.length);
+  let pos = 0;
+  for (let i = 0; i < sc.layers.length; i++) {
+    const layer = layerOf[i];
+    for (let j = 0; j < sc.layerCounts[i]; j++, pos++) {
+      const pr = sc.ents[pos].properties();
+      const color = R.entityColor(pr, layer.color, r.theme, JwwColor.current);
+      const pa = pr.alpha, alpha = (pa !== undefined && pa >= 0) ? pa : (layer.alpha ?? 1);
+      const s = R.withAlpha(color || '#000000', alpha);
+      let c = table.get(s);
+      if (c === undefined) { c = list.length; table.set(s, c); list.push(s); }
+      ids[pos] = c;
+    }
+  }
+  const k = kern();
+  const p = put(k, ids);
+  try { k.cad_draw_colors(sc.id, p, ids.length); } finally { k.free8(p, Math.max(8, ids.byteLength)); }
+  sc.colors = list;
+  sc.colorKey = key;
+}
+
+/** 場面を作り直す印 (図形の数と、線の太さ・線種を決めるレイヤの値) */
+function shapeKey(cache: Cache, layerOf: any[]): string {
+  let key = '', i = 0;
+  for (const ln in cache) { const l = layerOf[i++]; key += cache[ln].length + '/' + String(l.lineWeightMm) + '/' + String(l.lineTypeName) + '|'; }
+  return key;
+}
+
+/** 仕分け先の場面 (無ければ作る)。使えなければ null */
+function sceneFor(r: any, cache: Cache): Scene | null {
+  kern();
+  const layerOf: any[] = [];
+  for (const ln in cache) layerOf.push(r.doc.layer(ln));
+  const sk = shapeKey(cache, layerOf);
+  let sc = SCENES.get(cache);
+  if (sc === null && SCENES.has(cache) && (SCENES_KEY.get(cache) === sk)) return null;
+  if (!sc || sc.gen !== gen || sc.shapeKey !== sk) {
+    if (sc) reg?.unregister(sc);
+    if (sc && sc.gen === gen) { try { K!.cad_draw_free(sc.id); } catch (e) { broken(e); } }
+    sc = build(r, cache);
+    if (sc) sc.shapeKey = sk;
+    SCENES.set(cache, sc);
+    SCENES_KEY.set(cache, sk);
+    if (!sc) return null;
+  }
+  colorsFor(r, sc, layerOf);
+  return sc;
+}
+
+/** この仕分け先を命令の束で描けるか (この段で扱わない図面・状態なら偽) */
+export function canDraw(r: any, cache: Cache): boolean {
+  if (!CadDrawKernel.enabled || typeof WebAssembly !== 'object') return false;
+  if (r._printing) return false;
+  if (r._seqOf && r._seqOf.get(cache)) return false;
+  if (r.rasterImgs && r.rasterImgs.size) return false;
+  if (r._diff && r.diffRef) return false;
+  if (r.styleFilter?.active()) return false;
+  if (r.doc && r.doc._jww) return false;
+  return true;
+}
+
+/**
+ * 仕分け先を命令の束で描く (_renderGen の代わり)。区切って描くとき (_sliceDeadline が有限) は STEP_ENTS 個ごとに持ち時間を見て止まる。
+ * 場面を置けなかったら false を返す (呼んだ側が JS で描く)
+ */
+export function* drawGen(r: any, cache: Cache, compositionScale: number): Generator<void, boolean, void> {
+  let sc: Scene | null;
+  try { sc = sceneFor(r, cache); } catch (e) { broken(e); return false; }
+  if (!sc) return false;
+  const ctx = r.ctx;
+  r._lastLineWidth = undefined; r._lastColor = undefined; r._lastDashKey = undefined;
+  // 1 コマの値 (renderEntity の線の太さの式の、図形によらない所)
+  const pol = r._lwPolicy();
+  const effectiveScale = r.view.scale * compositionScale;
+  const unitMm = pol.mmPerUnit === 1 && !r._printing ? (r._paperMmPerUnit || 1) : pol.mmPerUnit;
+  const lwScale = (r.scaleLineWeight ? effectiveScale : (r.fitScale * compositionScale)) / unitMm;
+  const cap = r._printing ? Infinity : Math.max(2, Math.min(6, (r.canvas.width || 900) * 0.004));
+  const pxPerMm = pol.pxPerMm && !r.scaleLineWeight && !r._printing ? pol.pxPerMm : 0;
+  const cull = r._cullRect;
+  const params = new Float64Array([r.view.scale, r.view.tx, r.view.ty, compositionScale, r.isThumbnail ? 1 : 0, pxPerMm, pol.pxBaseMm || 0,
+    pol.show ? 1 : 0, cap, lwScale, r._printing ? 0 : 1, cull ? 1 : 0, cull ? cull.minX : 0, cull ? cull.minY : 0, cull ? cull.maxX : 0, cull ? cull.maxY : 0]);
+  const layers = sc.layers.map(ln => r.doc.layer(ln));
+  const vis = new Uint8Array(layers.map(l => (l.visible && l.plottable) ? 1 : 0));
+  const k = kern();
+  const kgen = gen;
+  let h: number;
+  {
+    const pp = put(k, params), pv = put(k, vis);
+    try { h = k.cad_draw_begin(sc.id, pp, pv, vis.length); }
+    catch (e) { broken(e); return false; }
+    finally { if (K === k) { k.free8(pp, 128); k.free8(pv, Math.max(8, vis.length)); } }
+  }
+  if (h < 0) return false;
+  const bg = r.constructor.themeBg(r.theme);
+  try {
+    for (;;) {
+      if (K !== k || gen !== kgen) return true;   // 部品が替わった (この絵は描きかけのまま)
+      let st: number;
+      try { st = k.cad_draw_step(h, STEP_ENTS); } catch (e) { broken(e); return true; }
+      if (st < 0) return true;
+      const o = new Float64Array(k.memory.buffer, k.cad_draw_out_ptr() >>> 0, k.cad_draw_out_len() >>> 0).slice();
+      replay(r, ctx, o, sc, layers, compositionScale, bg);
+      if (st === 1) break;
+      if (r._sliceDeadline !== Infinity && performance.now() > r._sliceDeadline) yield;
+    }
+    const ll = k.cad_draw_last_layer(h);
+    if (ll >= 0) r._layerAlpha = layers[ll].alpha;
+  } finally {
+    if (K === k) { try { k.cad_draw_end(h); } catch (e) { broken(e); } }
+  }
+  return true;
+}
+
+/** 命令を canvas に流す。線の太さ・模様・色は renderEntity と同じく、控え (_lastLineWidth・_lastDashKey・_lastColor) と違うときだけ設定する */
+function replay(r: any, ctx: CanvasRenderingContext2D, o: Float64Array, sc: Scene, layers: any[], compositionScale: number, bg: string) {
+  const n = o.length;
+  let i = 0;
+  while (i < n) {
+    switch (o[i]) {
+      case O_LW: { const w = o[i + 1]; if (r._lastLineWidth !== w) { ctx.lineWidth = w; r._lastLineWidth = w; } i += 2; break; }
+      case O_DASH: {
+        const m = o[i + 1], arr: number[] = [];
+        for (let j = 0; j < m; j++) arr.push(o[i + 2 + j]);
+        const key = arr.join(',');
+        if (r._lastDashKey !== key) { ctx.setLineDash(arr); r._lastDashKey = key; }
+        i += 2 + m; break;
+      }
+      case O_DOFF: ctx.lineDashOffset = o[i + 1]; i += 2; break;
+      case O_COLOR: {
+        const s = sc.colors[o[i + 1]];
+        if (r._lastColor !== s) { ctx.strokeStyle = s; ctx.fillStyle = s; r._lastColor = s; }
+        i += 2; break;
+      }
+      case O_BEGIN: ctx.beginPath(); i += 1; break;
+      case O_MOVE: ctx.moveTo(o[i + 1], o[i + 2]); i += 3; break;
+      case O_LINE: ctx.lineTo(o[i + 1], o[i + 2]); i += 3; break;
+      case O_ARC: ctx.arc(o[i + 1], o[i + 2], o[i + 3], o[i + 4], o[i + 5], o[i + 6] !== 0); i += 7; break;
+      case O_CIRCLE: ctx.arc(o[i + 1], o[i + 2], o[i + 3], 0, Math.PI * 2); i += 4; break;
+      case O_CLOSE: ctx.closePath(); i += 1; break;
+      case O_STROKE: ctx.stroke(); i += 1; break;
+      case O_FILL: ctx.fill(); i += 1; break;
+      case O_WIPEFILL: ctx.save(); ctx.fillStyle = bg; ctx.fill(); ctx.restore(); i += 1; break;
+      case O_JS: {
+        const ent = sc.ents[o[i + 1]], layer = layers[o[i + 2]];
+        r._layerAlpha = layer.alpha;
+        r.renderEntity(ent, layer.color, compositionScale);
+        i += 3; break;
+      }
+      default: throw new Error('図面の描く命令が分からない: ' + o[i]);
+    }
+  }
+}
+
+/** 【追加 0.10901】命令の束で描くかの切り替え (試験で前の描き方と比べるため) */
+export const CadDrawKernel = { enabled: true };

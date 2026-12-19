@@ -19,6 +19,7 @@ import { FitInsets, JwwColor, JwwEmbed, ViewTheme, WheelZoomDir } from '../../ba
 import { ViewMode } from '../../base/view-mode';   // 【追加 0.514】   // 【変更 0.444】0.443 までは 00-prelude から
 import { yieldToMain } from '../../../common/yield-main';   // 【追加 0.3756】K9
 import { LoopPath } from '../../../common/loop-path';   // 【追加 0.4441】
+import { canDraw as canDrawByKernel, drawGen as drawByKernel } from './cad-draw-kernel';   // 【追加 0.10901】
 /** 【追加 0.4541】実線のポリラインで、前に引いた点から縦横ともこれ未満 (canvas の画素) しか動かない頂点は引かない (_paintPolyline) */
 const POLY_SKIP_PX = 0.4;
 /** 【追加 0.4541】レイヤの一覧を名前で並べる比べ方。localeCompare に言語と numeric を渡すと、呼ぶたびに照合の表を作り直して 15 倍ほど遅い */
@@ -1412,6 +1413,8 @@ export class CadRenderer { // mathacad/renderer/CadRenderer.java ?
   }
   // レイヤごとの図形を順に描く。見えている範囲の外は飛ばし、一定の数ごとに止まる
   *_renderGen(layerCache: LayerCache, compositionScale = 1.0): Generator<void, void, void> {
+    // 【追加 0.10901】扱える図面は Rust の命令の束で描く (cad-draw-kernel.ts。canvas への命令の並びはこの下の JS と同じ)
+    if (canDrawByKernel(this, layerCache) && (yield* drawByKernel(this, layerCache, compositionScale))) return;
     const cull = this._cullRect;
     // 【性能改善 0.120】この呼び出しの外(背景・枠線など)で ctx の状態が
     // 変わっていても、図形を描き始める最初の 1 個は必ず明示的に設定し直す
