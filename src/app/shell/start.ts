@@ -2,7 +2,7 @@ import { ignored } from '../../common/ignore';
 import type { FileRec } from '../base/file-rec';   // 【追加 0.915】
 import { errName, failReason } from '../../common/errors';   // 【追加 0.846】
 import { choiceOwnsKey, global, imeBusy, isTypingTarget, pageEl, pressable, safeSanitize, showToast, trapTab } from '../base/prelude';
-import { FitInsets, GalleryTip, ImgSelf, InitialFit, JwwColor, JwwEmbed, NativePdfBar, ToolbarSize, TreeTip, UiText, ViewTheme, WheelZoomDir } from '../base/view-prefs';
+import { DrawEngine, FitInsets, GalleryTip, ImgSelf, InitialFit, JwwColor, JwwEmbed, NativePdfBar, ToolbarSize, TreeTip, UiText, ViewTheme, WheelZoomDir } from '../base/view-prefs';
 import { NativeImg } from '../formats/image/native-img';   // 【追加 0.802】
 import { ViewMode } from '../base/view-mode';   // 【追加 0.514】   // 【変更 0.444】0.443 までは 00-prelude から
 import { AppState } from '../base/app-state';
@@ -1158,6 +1158,7 @@ ToolbarSize.init();   // 【追加 0.172】
 UiText.init();   // 【追加 0.549】
 JwwColor.onChange = () => { CadBigThumb.forgetMade(); Gallery.rerenderThumbs(true); };   // 【追加 0.758】【変更 0.4721】
 JwwColor.init();
+DrawEngine.init();   // 【追加 0.10742】図面の描き方
 ImgSelf.init();   // 【追加 0.802】
 TreeTip.init();   // 【追加 0.914】
 JwwEmbed.init();   // 【追加 0.3405】
