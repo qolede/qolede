@@ -2296,25 +2296,20 @@ export class BaseDwgParser {
    * 大きな書体・文字・円弧からの離れ・右と左の空き (数を文字で)・中心 3BD・半径 BD・始めと終わりの角度 BD (弧度)・押し出し 3BD・円弧の色 BL・
    * 文字の集合・ピッチ・SHX・太字・斜体・下線・揃え・逆・ウィザード・位置・向き (BS)。描くのは DXF と同じ buildArcText
    */
-  _entArcText(o: DwgEntityHead): DwgEntityBody {
-    const r = o.r, T = () => this._entT(o);
+  _entArcText(o: DwgEntityHead): DwgEntityBody {   // 【変更 0.10727】読みは dwg_ent.rs (arc_text)。ここは読んだ数と文字から作るだけ
+    const r = o.r, v = this.ver, K = this._kernOf(r);
+    const R = K.bodyS(1014, r, v >= 21 ? (o.sr || null) : null, v), b = K.takeBytes();
+    const T = (i: number) => DwgKernel.text(R, 10 + 3 * i, b, r);
     const num = (s: string) => { const x = parseFloat(s); return Number.isFinite(x) ? x : NaN; };
-    const height = num(T()), wf = num(T()), charSp = num(T());
-    const style = T(); T(); T();
-    const text = T();
-    const offArc = num(T()), offRight = num(T()), offLeft = num(T());
-    const c = r.read3BD(), radius = r.readBD(), sa = r.readBD(), ea = r.readBD();
-    r.read3BD(); r.readBL();
-    for (let i = 0; i < 6; i++) r.readBS();   // 文字の集合・ピッチ・SHX・太字・斜体・下線
-    const align = r.readBS(), reverse = r.readBS();
-    r.readBS();
-    const position = r.readBS(), direction = r.readBS();
+    const height = num(T(0)), wf = num(T(1)), charSp = num(T(2));
+    const style = T(3), text = T(6);   // 4・5 は書体と大きな書体 (使わない)
+    const offArc = num(T(7)), offRight = num(T(8)), offLeft = num(T(9));
     const D = 180 / Math.PI;
     const t = buildArcText({
-      text, center: new Point2D(c[0], c[1]), radius, startDeg: sa * D, endDeg: ea * D,
+      text, center: new Point2D(R[2], R[3]), radius: R[5], startDeg: R[6] * D, endDeg: R[7] * D,
       height: height > 0 ? height : 2.5, wf: wf > 0 ? wf : 1, charSp: Number.isFinite(charSp) ? charSp : 0,
       offArc: offArc || 0, offRight: offRight || 0, offLeft: offLeft || 0,
-      reverse: reverse !== 0, direction, align, position, style,
+      reverse: R[9] !== 0, direction: R[41], align: R[8], position: R[40], style,
     }, entityP0());
     return t.length ? t : null;
   }
