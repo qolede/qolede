@@ -82,7 +82,7 @@ This document lists the specifications, libraries, code and data that Qolédé u
 | markdown-it-cjk-friendly | MIT | [github.com/tats-u/markdown-cjk-friendly](https://github.com/tats-u/markdown-cjk-friendly) | Markdown の日本語の強調 |
 | get-east-asian-width (markdown-it-cjk-friendly の中) | MIT | [github.com/sindresorhus/get-east-asian-width](https://github.com/sindresorhus/get-east-asian-width) | 文字の幅の判定 |
 | markdown-it-task-lists | ISC | [github.com/revin/markdown-it-task-lists](https://github.com/revin/markdown-it-task-lists) | Markdown のチェックリスト |
-| js-yaml | MIT | [github.com/nodeca/js-yaml](https://github.com/nodeca/js-yaml) | YAML の読み取り |
+| saphyr-parser 0.4.1 (と arraydeque・thiserror) | MIT (MIT と Apache-2.0 から選択) | [github.com/saphyr-rs/saphyr](https://github.com/saphyr-rs/saphyr) | YAML の読み取り (`rust/kernels` に組み込む。全文は `rust/kernels/LICENSES.txt`。0.9931 から。0.9925 までは js-yaml) |
 | DOMPurify | Apache-2.0 (MPL-2.0 との選択式) | [github.com/cure53/DOMPurify](https://github.com/cure53/DOMPurify) | HTML の安全な表示 |
 | regenerator-runtime (DOMPurify の中) | MIT | [github.com/facebook/regenerator](https://github.com/facebook/regenerator) | |
 | web-ifc | MPL-2.0 | [github.com/ThatOpen/engine_web-ifc](https://github.com/ThatOpen/engine_web-ifc) | IFC の形状の取り出し (書き換えずに使用)。中の予備の形の計算部品 geokernel も使う (0.1112 から) |

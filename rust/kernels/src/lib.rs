@@ -90,6 +90,7 @@ mod odt;   // 【追加 0.9912】OpenDocument の文書 (odt・fodt)
 mod odp;   // 【追加 0.9913】OpenDocument のプレゼンテーション・図形描画 (odp・odg・odi・fodp)
 mod ooxml;   // 【追加 0.9914】Office Open XML の共通の読み (部品の関係・テーマ・Excel の色)
 mod xlsx;   // 【追加 0.9914】Excel ブック (xlsx) の全体 (シートの一覧・書式・共有文字列)
+mod yaml;   // 【追加 0.9931】YAML の読み (saphyr-parser の出来事から js-yaml の Core Schema と同じ値に)
 
 pub(crate) static mut RESULT: Vec<u8> = Vec::new();   // 計算の結果を JS に渡す置き場。result_ptr・result_len で読み、result_clear で放す (呼ぶのは 1 つずつなので 1 つで足りる)
 pub(crate) static mut CONSUMED: usize = 0;   // 展開で使った入力のバイト数 (inflate_raw などが置き、consumed() で読む)

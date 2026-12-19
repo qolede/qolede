@@ -1,5 +1,5 @@
 // 【変更 0.559】24-data-tree.ts から分けた: 木の型と読み取り (中身は同じ)。画面を作らない。
-import { CORE_SCHEMA, NOT_RESOLVED, intCoreTag, loadAll } from 'js-yaml';   // 【変更 0.808】YAML の大きい整数のスキーマ
+import { YamlError, yamlLoadAll } from './yaml-kernels';   // 【変更 0.9931】YAML は rust/kernels の yaml.rs (0.9925 までは js-yaml)
 import { FormatError } from '../../../common/errors';   // 【追加 0.846】
 import { xmlErrorText, xmlParserError } from '../../../common/xml-error';   // 【追加 0.1931】
 import { JSON_PRETTY_EXTRA_BYTES, JSON_PRETTY_GROWTH } from '../../../common/limits';   // 【追加 0.769】
@@ -169,15 +169,9 @@ export function parseJsonExact(text: string, noDup = false): unknown {
   return (JSON.parse as (t: string, r: (k: string, v: unknown, c?: { source?: string }) => unknown) => unknown)(text, reviver);
 }
 // 【追加 0.785】YAML の 10 進の整数で JavaScript の数で表せない (安全な整数の範囲の外の) ものは、字面のまま (JsonNum) にする。0.762 までは
-// 9007199254740993 を 9007199254740992 と出した (0.701 のレビューの YAML の大きい整数)。ほかは js-yaml の Core Schema の整数のまま
-const YAML_SCHEMA = CORE_SCHEMA.withTags({
-  ...intCoreTag,
-  resolve: (src: string, explicit: boolean, tag: string) => {
-    const v = intCoreTag.resolve(src, explicit, tag);
-    return typeof v === 'number' && !Number.isSafeInteger(v) && /^[-+]?\d+$/.test(src.trim()) ? new JsonNum(src.trim().replace(/^\+/, '')) as unknown as number : v;
-  }
-});
-void NOT_RESOLVED;
+// 9007199254740993 を 9007199254740992 と出した (0.701 のレビューの YAML の大きい整数)。
+// 【変更 0.9931】決めるのは rust/kernels の yaml.rs (字面を返す)。0.9925 までは js-yaml の Core Schema の整数の読みを包んでいた
+const yamlBig = (raw: string) => new JsonNum(raw);
 // 【追加 0.785】JSON の同じ名前のキー (JSON.parse は後の値だけを残す) を数える。最初のものの道筋も返す (0.701 のレビューの JSON の重複キー)
 export function jsonDupKeys(src: string): { n: number; first: string } | null {
   // 【変更 0.5101】入れ物の道筋 (a.b[3].c) は、重なった名前が初めて見つかったときにだけ組み立てる (上の入れ物とその時の名前・番号を覚えておく)。
@@ -317,9 +311,10 @@ export const DataRead = {
       return { fmt, xml: false, top: rows };
     } else {
       let docs: unknown[];
-      try { docs = loadAll(text, { schema: YAML_SCHEMA }); } catch (e: any) {
-        const m = e && e.mark;
-        throw new FormatError(m ? (m.line + 1) + ' 行 ' + (m.column + 1) + ' 桁: ' + (e.reason || e.message) : String(e && e.message || e));
+      try { docs = yamlLoadAll(text, yamlBig); } catch (e) {
+        // 【変更 0.9931】知らせは yaml.rs の文 (構文の誤りは saphyr-parser の英語の文、値の誤りは js-yaml と同じ英語の文)
+        if (e instanceof YamlError) throw new FormatError((e.line + 1) + ' 行 ' + (e.column + 1) + ' 桁: ' + e.message, { cause: e });
+        throw e;
       }
       if (docs.length === 1) root = { k: null, v: docs[0], p: '', d: -1 };
       else return { fmt, xml: false, top: docs.map((v, i) => ({ k: '文書 ' + (i + 1), v, p: '文書 ' + (i + 1), d: 0 })) };
