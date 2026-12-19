@@ -65,18 +65,10 @@ export const dxfKernelTuning = { kernel: true, last: '' };
 const HEX2 = Array.from({ length: 256 }, (_, i) => (i | 0x100).toString(16).slice(1).toUpperCase());
 /** 【追加 0.3771】文字の符号 (0〜127) → 16 進の数字の値。数字でなければ -1 */
 const HEXVAL = Int8Array.from({ length: 128 }, (_, c) => c >= 48 && c <= 57 ? c - 48 : c >= 65 && c <= 70 ? c - 55 : c >= 97 && c <= 102 ? c - 87 : -1);
-/** 【追加 0.3432】寸法スタイルの群コード → 変数 (DIMSTYLE の表と拡張データ ACAD の DSTYLE の上書きで同じ番号) */
-const DIM_VAR_CODES: Array<[keyof DimStyleVars, string, number]> = [
-  ['exo', 'DIMEXO', 42], ['exe', 'DIMEXE', 44], ['dle', 'DIMDLE', 46], ['tsz', 'DIMTSZ', 142], ['lfac', 'DIMLFAC', 144], ['rnd', 'DIMRND', 45],
-  ['dec', 'DIMDEC', 271], ['adec', 'DIMADEC', 179], ['zin', 'DIMZIN', 78], ['azin', 'DIMAZIN', 79], ['dsep', 'DIMDSEP', 278], ['post', 'DIMPOST', 3],
-  ['sah', 'DIMSAH', 173], ['blk', 'DIMBLK', 342], ['blk1', 'DIMBLK1', 343], ['blk2', 'DIMBLK2', 344],
-  ['clrd', 'DIMCLRD', 176], ['clre', 'DIMCLRE', 177], ['clrt', 'DIMCLRT', 178], ['se1', 'DIMSE1', 75], ['se2', 'DIMSE2', 76],
-  ['sd1', 'DIMSD1', 281], ['sd2', 'DIMSD2', 282], ['tad', 'DIMTAD', 77],
-];
+// 【変更 0.10692】寸法スタイルの群コード → 変数の表 (DIM_VAR_CODES・DIM_CODE_KEY) は rust/kernels の dxf_tables.rs に移した
 /** 【追加 0.3432】寸法のブロックが無いときに組み立てる材料 (読んだ DIMENSION → 点と寸法スタイル)。buildMissingDimBlocks が使って消す */
 const dimBuild = new WeakMap<CadDimension, { geom: DimGeom; vars: DimStyleVars }>();
-const DIM_CODE_KEY = new Map<number, keyof DimStyleVars>([...DIM_VAR_CODES.map(([k, , c]) => [c, k] as [number, keyof DimStyleVars]), [5, 'blk'], [6, 'blk1'], [7, 'blk2']]);
-/** 【追加 0.10681】図形の組の並び → 部品 (dxf_doc.rs の put_props) が読んだ共通の値 (計画の中の 14 個) */
+/** 【追加 0.10631】図形の組の並び → 部品 (dxf_doc.rs の put_props) が読んだ共通の値 (計画の中の 14 個) */
 const DXF_PROPS_N = 14;
 const propsRec = new WeakMap<DxfCode[], Float64Array>();
 /** 【追加 0.10682】図形の組の並び → 部品 (dxf_doc.rs の put_geom) が読んだ簡単な図形の値 */
@@ -108,6 +100,7 @@ interface DxfTablesJson {
   wipeoutFrame: number;
   imageDefs: [string, string][];
   underlays: [string, string][];
+  dimVars?: DxfDimVars[];   // 【追加 0.10692】図形の寸法の変数 (計画の記録が番号で指す)
   mlineStyles: [string[], string, number | null, number | null, number | null, [number | null, number | null, number | null, string][]][];   // 引く名前, 名前, 70, 塗りの 62・420, 要素 (49・62・420・6)
 }
 /** OBJECTS の LAYOUT から拾った用紙の大きさ */
@@ -128,7 +121,8 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
   declare static _layerHandles: Map<string, string>;   // 【追加 0.971】LAYER のハンドル (大文字) → 名前 (ビューポートの凍結した画層 331 を名前にする)   // 【追加 0.971】縦書きの文字スタイル (STYLE の 70 の 4) の名前 (大文字)
   declare static _blockRecHandles: Record<string, string>;   // 【追加 0.971】BLOCK_RECORD のハンドル (大文字) → ブロックの名前 (MULTILEADER の 341・344・342)
   declare static _dimStyles: Map<string, DxfDimVars>;   // 【追加 0.971】寸法スタイルの名前 (大文字) → 文字の高さ・尺度・すき間・矢印
-  declare static _dimDefault: DxfDimVars;   // 【追加 0.971】ヘッダーの $DIMTXT などの値 (寸法スタイルが無いとき)
+  declare static _dimDefault: DxfDimVars;
+  declare static _dimVarList: DxfDimVars[];   // 【追加 0.10692】図形の寸法の変数 (部品の dim_vars_index の表)   // 【追加 0.971】ヘッダーの $DIMTXT などの値 (寸法スタイルが無いとき)
   declare static _proxyDecoder: TextDecoder | null;   // 【追加 0.1086】代理図形の文字 (型 10・11) のコードページ ($DWGCODEPAGE)
   declare static _proxyVer: number;   // 【追加 0.1086】代理図形の LWPOLYLINE (型 33) の並びの版 ($ACADVER の下 2 桁)
   declare static _acds: Map<string, Uint8Array> | null;   // 【追加 0.1089】R2013 以降の ACDSDATA の ACIS (SAB)。図形のハンドル (大文字) → バイト列
@@ -250,12 +244,15 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     for (const w of r.warn) ParseWarn.skip('DxfReader', new Error(w));
     // 図形とブロックの記録の切り分けの計画 (組の番号は並び全体の番号、base は節の始め)
     const plan = (nm: string, f: (s: number, e: number) => void): DxfPlan | null => { const x = at.get(nm); if (!x) return null; f(x[0], x[1]); return { base: x[0], v: takeF64(k) }; };
-    const plans = { ents: plan('ENTITIES', (s, e) => k.dxf_doc_ents(s, e)), blocks: plan('BLOCKS', (s, e) => k.dxf_doc_blocks(s, e)) };
-    // 【追加 0.10621】HEADER の変数と表 (LAYER・LTYPE・STYLE・BLOCK_RECORD) も部品が読む (dxf_tables.rs)
+    // 【追加 0.10621】HEADER の変数と表 (LAYER・LTYPE・STYLE・BLOCK_RECORD) も部品が読む (dxf_tables.rs)。
+    // 【変更 0.10692】図形の寸法の変数を計画に入れるので、表を先に読む
     const h = at.get('HEADER') || [0, 0], t = at.get('TABLES') || [0, 0];
     const o = at.get('OBJECTS') || [0, 0];   // 【追加 0.10622】
     k.dxf_doc_tables(h[0], h[1], t[0], t[1], o[0], o[1], DXF_LTYPE_DASHES);
     const tables = JSON.parse(new TextDecoder().decode(takeResult(k))) as DxfTablesJson;
+    const plans = { ents: plan('ENTITIES', (s, e) => k.dxf_doc_ents(s, e)), blocks: plan('BLOCKS', (s, e) => k.dxf_doc_blocks(s, e)) };
+    k.dxf_doc_dimvars();   // 【追加 0.10692】計画の記録が指す寸法の変数の表
+    tables.dimVars = JSON.parse(new TextDecoder().decode(takeResult(k))) as DxfDimVars[];
     return { sections, plans, tables };
   }
   /** 【変更 0.10052】節から図面を作る (0.10051 までの parseCodes の後半) */
@@ -287,6 +284,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     // parseUnderlayDefs・parseMlineStyles)
     this._dimDefault = tj.dimDefault;
     this._dimStyles = new Map(tj.dimStyles);
+    this._dimVarList = tj.dimVars || [];   // 【追加 0.10692】
     const objs = sections['OBJECTS'] || [];
     this._wipeoutFrame = !!tj.wipeoutFrame;
     this._underlayFiles = new Map(tj.underlays);
@@ -515,38 +513,11 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
   // -------------------------------------------------------------------------------------------------
   // -------------------------------------------------------------------------------------------------
   // -------------------------------------------------------------------------------------------------
-  /** 【追加 0.3432】寸法の変数 1 つを入れる。矢印のブロック (DIMBLK・DIMBLK1・DIMBLK2) はハンドル (R2000 以降の 342〜344) か名前 (R12 の 5〜7) */
-  static setDimVar(v: DxfDimVars, k: keyof DxfDimVars, raw: string) {
-    const t = raw.trim();
-    const o = v as unknown as Record<string, unknown>;
-    if (k === 'post') { o[k] = t; return; }
-    if (k === 'blk' || k === 'blk1' || k === 'blk2') {
-      const byHandle = (this._blockRecHandles || {})[t.toUpperCase()];
-      o[k] = byHandle || (/^[0-9A-F]+$/i.test(t) && t.length > 4 ? null : t) || null;
-      return;
-    }
-    const f = parseFloat(t);
-    if (Number.isFinite(f)) o[k] = f;
-  }
-  /** 【追加 0.971】図形の寸法スタイル (群コード dsCode の名前) と、拡張データの ACAD の DSTYLE の上書き (1070 の番号の後の値) */
-  static dimVarsOf(codes: DxfCode[], dsCode: number): DxfDimVars {
-    const base = (this._dimStyles?.get(this.getStr(codes, dsCode, 'STANDARD').toUpperCase())) || this._dimDefault || { txt: 2.5, scale: 1, gap: 0.625, asz: 2.5, ldrBlk: null };
-    const v = { ...base };
-    const i = codes.findIndex(gc => gc.code === 1000 && gc.value.trim().toUpperCase() === 'DSTYLE');
-    if (i >= 0) for (let k = i + 1; k + 1 < codes.length && codes[k].code !== 1001; k++) {
-      if (codes[k].code !== 1070) continue;
-      const n = parseInt(codes[k].value), val = codes[k + 1];
-      const f = parseFloat(val.value);
-      if (n === 140 && Number.isFinite(f)) v.txt = f;
-      else if (n === 40 && Number.isFinite(f)) v.scale = f;
-      else if (n === 147 && Number.isFinite(f)) v.gap = f;
-      else if (n === 41 && Number.isFinite(f)) v.asz = f;
-      else if (n === 341 && val.code === 1005) v.ldrBlk = (this._blockRecHandles || {})[val.value.trim().toUpperCase()] || null;
-      else { const key = DIM_CODE_KEY.get(n); if (key) this.setDimVar(v, key, val.value); }   // 【追加 0.3432】
-      k++;
-    }
-    if (!(v.scale > 0)) v.scale = 1;   // DIMSCALE 0 は「用紙に合わせる」。1 として扱う
-    return v;
+  /** 【変更 0.10692】図形の寸法の変数 (寸法スタイルと拡張データ ACAD の DSTYLE の上書き)。作るのは部品 (dxf_tables.rs の dim_vars_index) で、
+   *  ここは表の番号から写しを返すだけ (0.10691 までは dimVarsOf・setDimVar) */
+  static dimVarsAt(i: number): DxfDimVars {
+    const v = this._dimVarList?.[i];
+    return v ? { ...v } : { txt: 2.5, scale: 1, gap: 0.625, asz: 2.5, ldrBlk: null };
   }
   /** 【追加 0.3432】寸法のブロックの無い寸法 (名前が無いか、その名前のブロックが無い) に、組み立てた図形のブロック「*QD_DIM番号」を作って
    * 指させる。名前を *D で始めないのは、どこからも指されない *D のブロックを図面に足す expandOrphanedDimensionBlocks に拾わせないため */
@@ -1280,9 +1251,10 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     }
     if (type === "WIPEOUT") return this.wipeoutOf(g, p);
     if (type === "TOLERANCE") {
-      const dv = this.dimVarsOf(codes, 3);
-      const xd = P(11);
-      return buildTolerance(this.getStr(codes, 1, ""), P(10), Math.hypot(xd.x, xd.y) > 0 ? xd : new Point2D(1, 0), dv.txt * dv.scale, dv.gap * dv.scale, p);
+      // 【変更 0.10692】値は部品: [10, 20, 11, 21, 1 の位置, 寸法の変数]
+      const dv = this.dimVarsAt(g[5]);
+      const xd = G(2);
+      return buildTolerance(S(g[4]), G(0), Math.hypot(xd.x, xd.y) > 0 ? xd : new Point2D(1, 0), dv.txt * dv.scale, dv.gap * dv.scale, p);
     }
     if (type === "MULTILEADER" || type === "MLEADER") return this.mleaderOf(codes, p);
     if (type === "MESH") return this.meshOf(codes, p);
@@ -1320,21 +1292,19 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     }
     if (type === "INSERT") return new CadInsert(g[6] >= 0 ? codes[g[6]].value.trim() : "", G(1), g[3], g[4], g[5], p);
     if (type === "DIMENSION") {
-      const fp1X = this.getNum(codes, 13, NaN),
-        fp1Y = this.getNum(codes, 23, NaN),
-        fp2X = this.getNum(codes, 14, NaN),
-        fp2Y = this.getNum(codes, 24, NaN),
-        rot = this.getNum(codes, 50, NaN);
-      const dim = new CadDimension(this.getStr(codes, 2, ""), new Point2D(this.getNum(codes, 10, 0), this.getNum(codes, 20, 0)), new Point2D(this.getNum(codes, 11, this.getNum(codes, 10, 0)), this.getNum(codes, 21, this.getNum(codes, 20, 0))), Number.isNaN(fp1X) ? null : new Point2D(fp1X, fp1Y), Number.isNaN(fp2X) ? null : new Point2D(fp2X, fp2Y), this.getNum(codes, 70, 0), this.dimTextOf(codes), this.getNum(codes, 42, NaN), Number.isNaN(rot) ? NaN : rot * Math.PI / 180, p);
+      // 【変更 0.10692】値は部品 (dxf_doc.rs): [10, 20, 11, 21, 13, 23, 14, 24, 50 (NaN), 70, 42, 50, 53, 11・13・14・15・16 の点 (使えなければ NaN), 2 の位置, 1 の位置, 寸法の変数]
+      const fp1X = g[4], fp1Y = g[5], fp2X = g[6], fp2Y = g[7], rot = g[8];
+      // 【追加 0.977】寸法の文字 (1)。空白 1 つ (値を出さない) は前後を詰めずに残す
+      const raw1 = g[24] >= 0 ? codes[g[24]] : null;
+      const text = raw1 ? (raw1.value.replace(/[\r\n]+$/, '') === ' ' ? ' ' : raw1.value.trim()) : '';
+      const dim = new CadDimension(S(g[23]), G(0), G(2), Number.isNaN(fp1X) ? null : new Point2D(fp1X, fp1Y), Number.isNaN(fp2X) ? null : new Point2D(fp2X, fp2Y), g[9], text, g[10], Number.isNaN(rot) ? NaN : rot * Math.PI / 180, p);
       // 【追加 0.3432】寸法のブロックが無いときに組み立てる材料 (buildMissingDimBlocks が使い、消す)
-      const pt = (c: number) => { const x = this.getNum(codes, c, NaN), y = this.getNum(codes, c + 10, NaN); return Number.isFinite(x) && Number.isFinite(y) ? new Point2D(x, y) : null; };
-      const raw1 = codes.find(c => c.code === 1);
+      const pt = (k: number) => Number.isNaN(g[k]) ? null : new Point2D(g[k], g[k + 1]);
       const geom: DimGeom = {
-        type: this.getNum(codes, 70, 0), p10: new Point2D(this.getNum(codes, 10, 0), this.getNum(codes, 20, 0)), p11: pt(11), p13: pt(13), p14: pt(14), p15: pt(15), p16: pt(16),
-        rot50: this.getNum(codes, 50, 0), rot53: this.getNum(codes, 53, 0), meas: this.getNum(codes, 42, NaN),
-        text: raw1 ? (raw1.value.replace(/[\r\n]+$/, '') === ' ' ? ' ' : raw1.value.trim()) : '',
+        type: g[9], p10: G(0), p11: pt(13), p13: pt(15), p14: pt(17), p15: pt(19), p16: pt(21),
+        rot50: g[11], rot53: g[12], meas: g[10], text,
       };
-      dimBuild.set(dim, { geom, vars: this.dimVarsOf(codes, 3) });
+      dimBuild.set(dim, { geom, vars: this.dimVarsAt(g[25]) });
       return dim;
     }
     if (type === "SPLINE") return this.splineOf(codes, p);
@@ -1368,16 +1338,14 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
   }
   /** 【変更 0.1672】引出線 (LEADER)。0.1671 までは handleEntity0 の中にあった (中身は同じ) */
   static leaderOf(codes: DxfCode[], p: EntityProperties): CadEntity | CadEntity[] | null {
+    // 【変更 0.10692】値は部品 (dxf_doc.rs): [72, 71, 寸法の変数, 頂点の数, (x, y)…]
+    const g = geomRec.get(codes)!;
     const verts = [];
-    let x = 0;
-    for (const gc of codes) {
-      if (gc.code === 10) x = parseFloat(gc.value);
-      else if (gc.code === 20) verts.push(new CadPolyline.Vertex(new Point2D(x, parseFloat(gc.value)), 0));
-    }
+    for (let k = 0, o = 4; k < g[3]; k++, o += 2) verts.push(new CadPolyline.Vertex(new Point2D(g[o], g[o + 1]), 0));
     if (verts.length < 2) return null;
     // 【追加 0.971】72 = 1 は頂点を通るスプラインの引出線 (仕様書の LEADER「Leader path type: 0 = Straight line segments; 1 = Spline」)。0.970 までは折れ線で描いた
     let line: CadEntity | null = null;
-    if (this.getNum(codes, 72, 0) === 1 && verts.length >= 3) {
+    if (g[0] === 1 && verts.length >= 3) {
       const pts = verts.map(v => v.point);
       const fit = SplineEvaluator.fromFitPoints(pts, null, null, false);
       if (fit) line = new CadSpline(3, 0, fit.knots, fit.ctrl, pts, p);
@@ -1385,8 +1353,8 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     if (!line) line = new CadPolyline(verts, false, p);
     // 【追加 0.971】71 = 1 は矢印あり (仕様書の LEADER「Arrowhead flag」)。大きさは寸法スタイル (3) の DIMASZ × DIMSCALE、形は DIMLDRBLK
     // (無ければ塗りつぶした閉じた矢印)。拡張データの DSTYLE の上書きも見る。0.970 までは矢印を描かなかった
-    if (this.getNum(codes, 71, 1) === 1) {
-      const dv = this.dimVarsOf(codes, 3);
+    if (g[1] === 1) {
+      const dv = this.dimVarsAt(g[2]);
       const arrow = leaderArrow(verts.map(v => v.point), dv.asz * dv.scale, dv.ldrBlk, p);   // 【変更 0.4061】短い線には描かない
       if (arrow.length) return [line, ...arrow];
     }
