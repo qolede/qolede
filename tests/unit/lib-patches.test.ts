@@ -177,6 +177,7 @@ describe('台帳の外で書き換えない', () => {
       "jxl-jxr.ts from '../../../vendor/jxl/jxl.wasm.br.b64.txt?pack'",   // 【追加 0.736】【変更 0.1018】rust/jxl (jxl-oxide) の wasm だけになった
       "jxl-jxr.ts from '../../../vendor/jxr/jxrlib.glue.br.b64.txt?pack'",
       "jxl-jxr.ts from '../../../vendor/jxr/jxrlib.wasm.br.b64.txt?pack'",
+      "md-render.ts from '../../../vendor/md/md.wasm.br.b64.txt?pack'",   // 【追加 0.9992】
       "mediabunny.ts from '../../../vendor/mediabunny/mediabunny.mjs.br.b64.txt?pack'",   // 【追加 0.3362】mediabunny (npm の束ねた版を書き換えない)
       "mpeg1.ts from '../../../vendor/mpeg1/mpeg1.wasm.br.b64.txt?pack'",   // 【追加 0.1713】pl_mpeg (自前で組んだ wasm、書き換えない)
       "mpeg2.ts from '../../../vendor/mpeg2/mpeg2.wasm.br.b64.txt?pack'",   // 【追加 0.3461】libmpeg2・pl_mpeg (自前で組んだ wasm、書き換えない)

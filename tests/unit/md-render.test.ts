@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
 // 【追加 0.443】Markdown を HTML にする部品 (app/formats/text/md-render.ts。0.442 までは 03-thumbnails の中) の試験
-import { expect, test } from 'vitest';
-import '../../src/common/vendor';   // window.QdMarkdownIt を置く
+import { beforeAll, expect, test } from 'vitest';
 import { MdRender } from '../../src/app/formats/text/md-render';
+
+beforeAll(async () => { await MdRender.ready(); });   // 【追加 0.9992】整形の部品 (rust/md) を読む
 
 test('見出し・表・リンク (http だけ新しいタブ)・画像は代わりの文字・HTML は文字のまま', () => {
   const html = MdRender.render('# 見出し\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n[外](https://example.jp/) [危](javascript:alert(1))\n\n' +

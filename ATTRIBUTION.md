@@ -76,12 +76,10 @@ This document lists the specifications, libraries, code and data that Qolédé u
 | cad-viewer-plus | MIT | [github.com/cool0707/cad-viewer-plus](https://github.com/cool0707/cad-viewer-plus) | Jw_cad の特殊文字 (上付き・下付き・重ね文字) の大きさと位置 (0.3401 から、jwwSpecialText.ts の値に合わせた) |
 | EZPZ File JTD (ezpzfile-jtd) | MIT | [github.com/ezpzfile/ezpzfile-jtd](https://github.com/ezpzfile/ezpzfile-jtd) | 一太郎文書の書式・用紙・表の読み取り (コードと形式資料) |
 | EZPZ File CAD (ezpzfile-cad) | MIT | [github.com/ezpzfile/ezpzfile-cad](https://github.com/ezpzfile/ezpzfile-cad) | R9 以前の DWG の読み取り (0.1167 から)・3D メッシュ (glTF・OBJ・STL・FBX・3DS) の読み取り (0.1168 から、コードを写した) |
-| markdown-it, linkify-it, mdurl, uc.micro, markdown-it-footnote | MIT | [github.com/markdown-it](https://github.com/markdown-it) | Markdown の表示 |
-| punycode.js (markdown-it の中) | MIT | [github.com/mathiasbynens/punycode.js](https://github.com/mathiasbynens/punycode.js) | Markdown のリンク |
-| entities (markdown-it の中) | BSD-2-Clause | [github.com/fb55/entities](https://github.com/fb55/entities) | Markdown の文字参照 |
-| markdown-it-cjk-friendly | MIT | [github.com/tats-u/markdown-cjk-friendly](https://github.com/tats-u/markdown-cjk-friendly) | Markdown の日本語の強調 |
-| get-east-asian-width (markdown-it-cjk-friendly の中) | MIT | [github.com/sindresorhus/get-east-asian-width](https://github.com/sindresorhus/get-east-asian-width) | 文字の幅の判定 |
-| markdown-it-task-lists | ISC | [github.com/revin/markdown-it-task-lists](https://github.com/revin/markdown-it-task-lists) | Markdown のチェックリスト |
+| comrak 1.4.0 (と caseless・finl_unicode・unicode-normalization・phf など) | BSD-2-Clause (使う crate は MIT・Unicode License) | [github.com/kivikakk/comrak](https://github.com/kivikakk/comrak) | Markdown の読み取り (`rust/md`。直した所は `rust/patches/comrak/README_qolede.txt`、全文は `rust/md/LICENSES.txt`。0.9992 から。0.9931 までは markdown-it) |
+| markdown-it, linkify-it, mdurl, uc.micro, markdown-it-footnote | MIT | [github.com/markdown-it](https://github.com/markdown-it) | Markdown の HTML の書き方 (0.9992 から、規則を `rust/md` に写した) |
+| punycode.js | MIT | [github.com/mathiasbynens/punycode.js](https://github.com/mathiasbynens/punycode.js) | Markdown のリンク (0.9992 から `rust/md/src/url.rs` に写した) |
+| markdown-it-task-lists | ISC | [github.com/revin/markdown-it-task-lists](https://github.com/revin/markdown-it-task-lists) | Markdown のチェックリスト (0.9992 から、書き方を `rust/md` に写した) |
 | saphyr-parser 0.4.1 (と arraydeque・thiserror) | MIT (MIT と Apache-2.0 から選択) | [github.com/saphyr-rs/saphyr](https://github.com/saphyr-rs/saphyr) | YAML の読み取り (`rust/kernels` に組み込む。全文は `rust/kernels/LICENSES.txt`。0.9931 から。0.9925 までは js-yaml) |
 | DOMPurify | Apache-2.0 (MPL-2.0 との選択式) | [github.com/cure53/DOMPurify](https://github.com/cure53/DOMPurify) | HTML の安全な表示 |
 | regenerator-runtime (DOMPurify の中) | MIT | [github.com/facebook/regenerator](https://github.com/facebook/regenerator) | |

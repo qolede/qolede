@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
 // 【追加 0.803】0.680 のレビューの Markdown 画像代替文字。レビューの台本は 0.762 からの組み立てでは中を取り出せないので、同じ入力をここで試す
-import { expect, test } from 'vitest';
-import '../../src/common/vendor';   // window.QdMarkdownIt を置く
+import { beforeAll, expect, test } from 'vitest';
 import { MdRender } from '../../src/app/formats/text/md-render';
+
+beforeAll(async () => { await MdRender.ready(); });   // 【追加 0.9992】整形の部品 (rust/md) を読む
 
 const alt = (md: string) => {
   const d = document.createElement('div');

@@ -3,7 +3,7 @@
 # 作り直すのは npm run wasm。できた .wasm は src/vendor/packs に置いてコミットするので、Rust が無くても npm run release は通る。
 [workspace]
 resolver = "2"
-members = ["jxl", "sevenz", "kernels", "mpeg1", "mpeg2", "xdw", "brotli"]   # 【追加 0.2662】xdw (DocuWorks、ezpzxdw-core を写して使う)。 【削除 0.1491】inflate (TypeScript にした)。【削除 0.1631】sha256 (kernels に入れた)   # 【追加 0.9711】brotli (同梱の部品を Brotli から広げる、brotli-decompressor)
+members = ["jxl", "sevenz", "kernels", "mpeg1", "mpeg2", "xdw", "brotli", "md"]   # 【追加 0.2662】xdw (DocuWorks、ezpzxdw-core を写して使う)。 【削除 0.1491】inflate (TypeScript にした)。【削除 0.1631】sha256 (kernels に入れた)   # 【追加 0.9711】brotli (同梱の部品を Brotli から広げる、brotli-decompressor)   # 【追加 0.9992】md (Markdown を HTML にする、comrak)
 
 [profile.release]
 opt-level = 3
@@ -23,3 +23,6 @@ opt-level = "s"
 # 壊れた 7z で展開が同じ所を回り続け、ページが固まった (誤り・安定性のレビュー 8 巡目 2 回目)。0.26.1 (最新) も同じ作り
 [patch.crates-io]
 lzma-rust2 = { path = "patches/lzma-rust2" }
+# 【追加 0.9992】comrak 1.4.0 (BSD-2-Clause、rust/md の依存) に、文書の中の HTML を文字のまま読む設定 (qd_text_html) を足したもの
+# (patches/comrak/README_qolede.txt)。markdown-it の html: false と同じ読み方にするため
+comrak = { path = "patches/comrak" }

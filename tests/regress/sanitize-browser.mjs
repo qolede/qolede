@@ -4,6 +4,12 @@
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { chromium } from 'playwright-core';
+// 【変更 0.9992】Markdown の整形は rust/md (comrak) に替え、window.QdMarkdownIt は無くなった。消毒に渡す HTML は、同じ HTML を出す
+// markdown-it (devDependencies に残した比べる用の版) で Node 側で作って渡す (tests/unit/wasm-md-9992.test.ts が同じ HTML になることを確かめている)
+import MarkdownIt from 'markdown-it';
+import cjkFriendly from 'markdown-it-cjk-friendly';
+import taskLists from 'markdown-it-task-lists';
+import footnote from 'markdown-it-footnote';
 
 const html = process.argv[2];
 if (!html) { console.error('使い方: node tests/regress/sanitize-browser.mjs <HTML>'); process.exit(1); }
@@ -12,19 +18,19 @@ const ctx = await browser.newContext();
 await ctx.route(/^https?:/, r => r.abort());
 const page = await ctx.newPage();
 await page.goto(pathToFileURL(path.resolve(html)).href);
-await page.waitForFunction(() => window.EDelivViewer && window.EDelivViewer.sanitizeMarkdown && window.QdMarkdownIt);
+await page.waitForFunction(() => window.EDelivViewer && window.EDelivViewer.sanitizeMarkdown);
+const rich = ['# 見出し', '', '[外](https://example.jp/a) [メール](mailto:a@example.jp) <https://example.jp/b>', '',
+  '- [x] 済み', '- [ ] まだ', '', '本文[^1]', '', '[^1]: 脚注', '',
+  '| 左 | 中 | 右 |', '|:---|:--:|--:|', '| a | b | c |', '', '3. 三', '4. 四', '',
+  '```js', 'const a = 1;', '```', '', '> 引用 **太** *斜* ~~消~~ `符`', '', '---'].join('\n');
+const richHtml = new MarkdownIt({ html: false, linkify: true }).use(cjkFriendly).use(taskLists).use(footnote).render(rich);
 
-const res = await page.evaluate(async () => {
+const res = await page.evaluate(async (richHtml) => {
   const out = {};
-  const S = window.EDelivViewer.HtmlSanitizer, lib = window.QdMarkdownIt;
+  const S = window.EDelivViewer.HtmlSanitizer;
   out.engine = S.engine();
-  const md = new lib.MarkdownIt({ html: false, linkify: true }).use(lib.cjkFriendly).use(lib.taskLists).use(lib.footnote);
-  const rich = ['# 見出し', '', '[外](https://example.jp/a) [メール](mailto:a@example.jp) <https://example.jp/b>', '',
-    '- [x] 済み', '- [ ] まだ', '', '本文[^1]', '', '[^1]: 脚注', '',
-    '| 左 | 中 | 右 |', '|:---|:--:|--:|', '| a | b | c |', '', '3. 三', '4. 四', '',
-    '```js', 'const a = 1;', '```', '', '> 引用 **太** *斜* ~~消~~ `符`', '', '---'].join('\n');
   const dom = (h) => { const d = document.createElement('div'); d.innerHTML = h; return d; };
-  const before = dom(md.render(rich).replaceAll('<a href="http', '<a target="_blank" rel="noopener noreferrer" href="http'));
+  const before = dom(richHtml.replaceAll('<a href="http', '<a target="_blank" rel="noopener noreferrer" href="http'));
   const after = dom(S.sanitizeMarkdown(before.innerHTML));
   out.same = after.innerHTML === before.innerHTML;
   if (!out.same) { out.before = before.innerHTML; out.after = after.innerHTML; }
@@ -60,7 +66,7 @@ const res = await page.evaluate(async () => {
   out.ranEmpty = await probe(() => new Blob(body));                          // 参考 (種類が空のとき)
   out.ranPdf = await probe(() => new File(body, 'a.pdf', { type: '' }).slice(0, body[0].length, 'application/pdf'));
   return out;
-});
+}, richHtml);
 await browser.close();
 console.log(JSON.stringify({ ...res, before: undefined, after: undefined }, null, 1));
 const bad = [];
