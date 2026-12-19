@@ -40,3 +40,25 @@ export function makeJwc(o: { lines?: Array<[number, number, number, number, numb
   out.set(head); out.set(body, 2421); out.set(names, 2421 + body.length);
   return out;
 }
+
+// 【追加 0.9912】試験用の小さな JWK (jwk-4521.test.ts の組み立てと同じ作り。wasm-kernels-9901.test.ts が使う)
+const latin = (s: string) => Array.from(s, c => c.charCodeAt(0) & 255);
+export function makeJwk(o: { lines?: number[][]; arcs?: number[][]; points?: number[][]; texts?: Array<{ rec: (ref: number) => number[]; bytes: number[] }>; csv?: string; scale?: string; name?: number[]; trailing?: number[]; refBase?: number } = {}) {
+  const L = o.lines || [], A = o.arcs || [], P = o.points || [], T = o.texts || [];
+  const pool: number[] = [];
+  const recs: number[] = [];
+  for (const t of T) { recs.push(...t.rec((o.refBase ?? 0x40000000) + pool.length)); pool.push(...t.bytes, 0); }
+  const head = new Array(400).fill(0x20);
+  head.splice(0, 40, ...latin('jw_cad(c)sym' + '.'.repeat(27) + '\0'));
+  const name = o.name || [];
+  for (let i = 40; i < 104; i++) head[i] = 0;
+  head.splice(40, name.length, ...name);
+  head[199] = 0x0A;
+  const csv = latin(o.csv ?? [L.length, A.length, P.length, T.length, '4.000000', '4.000000', '0.048889', pool.length, o.scale ?? '100'].join(','));
+  head.splice(200, csv.length, ...csv);
+  head[200 + csv.length] = 0;
+  head[399] = 0x0A;
+  return new Uint8Array([...head, ...L.flat(), ...A.flat(), ...P.flat(), ...recs, ...pool, ...(o.trailing || [])]);
+}
+export const jwkF32 = (...v: number[]) => { const b = new Uint8Array(4 * v.length); const dv = new DataView(b.buffer); v.forEach((x, i) => dv.setFloat32(4 * i, x, true)); return [...b]; };
+export const jwkI32 = (...v: number[]) => { const b = new Uint8Array(4 * v.length); const dv = new DataView(b.buffer); v.forEach((x, i) => dv.setInt32(4 * i, x, true)); return [...b]; };

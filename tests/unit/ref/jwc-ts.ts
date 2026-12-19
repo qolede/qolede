@@ -28,7 +28,8 @@ import { FormatError, UserError } from '../../../src/common/errors';
 import { JWC_RECORDS, JWC_TEXT_BYTES, JWC_TEXT_POOL_BYTES } from '../../../src/common/limits';
 import { Bounds2D, CadColor, CadDocument, CadEntity, CadHeader, CadLayer, CadLine, CadPoint, CadText, EntityProperties, PaperLayout, Point2D } from '../../../src/cad-engine/model';
 import { JwwReader } from '../../../src/cad-engine/jww';
-import { checkSkips } from '../../../src/cad-engine/jwc';   // 【追加 0.6211】
+import { checkSkips } from './jwc-9902-ts';   // 【追加 0.6211】【変更 0.9912】本体の jwc.ts から消したので控えから
+import { SJIS_WHATWG } from './sjis-whatwg';   // 【試験用】
 
 const FAMILY = 'jw_cad(c)data';
 const FIXED_SIGNATURE = 'jw_cad(c)data.......a.f.m...............';
@@ -100,7 +101,7 @@ class Bytes {
     return this.cp932(at, n < 0 ? width : n, field);
   }
 }
-const sjis = new TextDecoder('shift_jis');
+const sjis = SJIS_WHATWG;   // 【変更 0.9912】【試験用】ブラウザと同じ字 (比べる相手の jwc-9902-ts.ts と同じ)
 
 /** CSV の 1 つの欄 (前後の空白を除いた文字と、ファイルの中の位置) */
 interface Field { text: string; at: number }

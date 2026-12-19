@@ -16,7 +16,7 @@ const NAMES_SIZE: usize = 2304;   // レイヤ名 (8 バイト × 256) とグル
 const SCALES_AT: usize = 1797;   // 見出しの中の位置: SCALES_AT = グループの縮尺の表、PRESETS_AT = 文字の大きさの表 (色・幅・高さ・間隔 × 11)
 const PRESETS_AT: usize = 1709;
 
-type R<T> = Result<T, (u8, String)>;   // 失敗は (状態の値 1 か 2, 知らせの文)
+pub(crate) type R<T> = Result<T, (u8, String)>;   // 失敗は (状態の値 1 か 2, 知らせの文)
 fn unsupported(at: usize, field: &str, why: &str) -> (u8, String) { (1, format!("対応していない作りの JWC です ({}、{} バイト目: {})", field, at, why)) }   // 知らせの文を作る: unsupported = 対応していない作り、invalid = 壊れている、eof = 途中で終わっている
 fn invalid(at: usize, field: &str, why: &str) -> (u8, String) { (2, format!("JWC の記録が壊れています ({}、{} バイト目: {})", field, at, why)) }
 fn eof(at: usize, field: &str) -> (u8, String) { (2, format!("JWC が途中で終わっています ({}、{} バイト目)", field, at)) }
@@ -85,7 +85,7 @@ fn far_pointer(f: &Field, name: &str) -> R<u64> {   // DOS の番地 (段:位置
     }
 }
 
-struct Header {   // 見出しから読んだ値 (記録を読むのに使う)。counts = 線・円弧・文字・点・仮点の数、*_at = それぞれの記録の位置、 ref_base = 文字の記録の番地から引く基 (文字列の置き場の初めの番地)、presets = 文字の大きさの表
+pub(crate) struct Header {   // 見出しから読んだ値 (記録を読むのに使う)。counts = 線・円弧・文字・点・仮点の数、*_at = それぞれの記録の位置、 ref_base = 文字の記録の番地から引く基 (文字列の置き場の初めの番地)、presets = 文字の大きさの表
     u16_scales: bool, header_size: usize, counts: [usize; 5], paper: f64, extent: f64, write: u32,
     lines_at: usize, arcs_at: usize, texts_at: usize, pool_at: usize, pool_len: usize, points_at: usize, names_at: usize, ref_base: u32,
     presets: [[u32; 4]; 11],
@@ -99,7 +99,7 @@ fn layer_state(b: &B, u16_scales: bool, index: usize, out: &mut Vec<f64>) -> R<(
     Ok(())
 }
 
-fn read_header(u8: &[u8], text_pool_max: usize, records_max: usize, text_bytes: usize, out: &mut Vec<f64>) -> R<Header> {   // 見出しを読み、出力に見出し 19 個・グループとレイヤ・文字の大きさ・仮点を足す。 署名 → 3 つの CSV (200・400・600 バイト目) → 記録の並びと大きさの照合 → 文字列の置き場の照合の順に確かめる
+pub(crate) fn read_header(u8: &[u8], text_pool_max: usize, records_max: usize, text_bytes: usize, out: &mut Vec<f64>) -> R<Header> {   // 見出しを読み、出力に見出し 19 個・グループとレイヤ・文字の大きさ・仮点を足す。 署名 → 3 つの CSV (200・400・600 バイト目) → 記録の並びと大きさの照合 → 文字列の置き場の照合の順に確かめる
     let b = B { u8 };
     for i in 0..u8.len().min(FAMILY.len()) {
         if u8[i] != FAMILY[i] { return Err((2, "DOS 版 Jw_cad の JWC 形式として見分けられませんでした (先頭が \"jw_cad(c)data\" ではありません)。".into())); }
@@ -215,7 +215,7 @@ fn skip_bad_color(b: &B, at: usize, out: &mut Vec<f64>) -> R<bool> {
     Ok(true)
 }
 
-fn read_records(u8: &[u8], h: &Header, text_bytes: usize, out: &mut Vec<f64>) -> R<()> {   // 図形の記録を読み、種類の番号 (1 = 線、2 = 円弧、3 = 文字、4 = 点) のあとに種類ごとの値を足す
+pub(crate) fn read_records(u8: &[u8], h: &Header, text_bytes: usize, out: &mut Vec<f64>) -> R<()> {   // 図形の記録を読み、種類の番号 (1 = 線、2 = 円弧、3 = 文字、4 = 点) のあとに種類ごとの値を足す
     let b = B { u8 };
     let _ = (h.u16_scales, h.header_size, h.paper, h.extent, h.write, h.names_at);
     let color = |v: u32, at: usize| -> R<()> { if !(1..=9).contains(&v) { Err(unsupported(at, "entity.pen_color", &format!("知らない線色の番号 {}", v))) } else { Ok(()) } };   // 線色は 1〜9 だけ

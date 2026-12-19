@@ -1039,3 +1039,63 @@ pub unsafe extern "C" fn jww_read(p: *const u8, n: usize) {
     crate::set_result(j.s.into_bytes());
     crate::OUT_F64 = std::mem::take(&mut pass.d.ops);
 }
+
+// =================================================================================================
+// 【追加 0.9912】DOS 版 Jw_cad (JWC・JWK、jwc_doc.rs) の図形を JWW と同じ図形の並び (OP_*)・属性の表・レイヤの名前にする道具。
+//   0.9911 までの jwc.ts の toDocument (props・enkoOutline・文字の組み方) を写した。色・線幅・線種の名前は JWW の既定の表
+// =================================================================================================
+pub(crate) struct JwcOut { d: Doc<'static>, gl: Vec<(u32, u32)> }
+impl JwcOut {
+    /// layer_names はレイヤ名 256 個 (16 × グループ + レイヤ)、group_names はグループ名 16 個 (前後の空白は layerKeys が除く)
+    pub(crate) fn new(layer_names: &[Vec<u16>], group_names: &[Vec<u16>]) -> Self {
+        let mut d = new_doc(&[], false);
+        d.layer_keys = layer_keys(layer_names, group_names);
+        JwcOut { d, gl: Vec::new() }
+    }
+    /// jwc.ts の props (見出しの無い JWW と同じ色・線幅。線種は with_type のときだけ)
+    pub(crate) fn prop(&mut self, g: u32, l: u32, color: u32, style: u32, with_type: bool) -> u32 {
+        let layer = self.d.layer_key(g, l);
+        if self.gl.len() <= layer as usize { self.gl.resize(layer as usize + 1, (0, 0)); }
+        self.gl[layer as usize] = (g, l);
+        let print = PRINT_COLORS.get(color as usize).map(|s| s.to_string()).unwrap_or_else(|| "#000000".into());
+        let lt = if with_type { self.d.line_type_name(style) } else { String::new() };
+        let lw = PEN_MM.get(color as usize).copied().unwrap_or(0.18);
+        let screen = SCREEN_COLORS.get(color as usize).map(|s| s.to_string()).filter(|s| *s != print);
+        let key = (layer, print.clone(), lt.clone(), lw.to_bits(), screen.clone(), style, color, false);
+        if let Some(&i) = self.d.prop_at.get(&key) { return i; }
+        let i = self.d.props.len() as u32;
+        self.d.props.push(Prop { layer, color: print, lt, lw, screen, pen_attr: style, pen: color, late: false });
+        self.d.prop_at.insert(key, i);
+        i
+    }
+    pub(crate) fn line(&mut self, p: u32, x1: f64, y1: f64, x2: f64, y2: f64) { self.d.ops.extend_from_slice(&[OP_LINE, p as f64, x1, y1, x2, y2]); }
+    pub(crate) fn point(&mut self, p: u32, x: f64, y: f64) { self.d.ops.extend_from_slice(&[OP_POINT, p as f64, x, y, 0.0]); }
+    /// enkoOutline (角度は弧度)
+    pub(crate) fn enko(&mut self, p: u32, cx: f64, cy: f64, r: f64, sa: f64, arc: f64, rot: f64, ecc: f64, full: bool) { self.d.enko(p, cx, cy, r, sa, arc, rot, ecc, full); }
+    /// 1 行の文字 (高さ h・角度 rot の度・書体なし)。形は jww_text.rs の shape (色は既定の表)
+    pub(crate) fn text(&mut self, p: u32, x: f64, y: f64, h: f64, rot: f64, line: &[u16], size_x: f64, spacing: f64, end: f64, special: bool) {
+        let (tp, tl) = crate::text_push_u16(line);
+        let mut sets: Vec<f64> = Vec::new();
+        let print = |k: u32| PRINT_COLORS.get(k as usize).map(|s| s.to_string()).unwrap_or_else(|| "#000000".into());
+        let screen = |k: u32| SCREEN_COLORS.get(k as usize).map(|s| s.to_string());
+        let mut push = |u: &[u16]| crate::text_push_u16(u);
+        let n = crate::jww_text::shape(&mut sets, line, size_x, h, spacing, end, rot, false, special, &print, &screen, &mut push);
+        self.d.ops.extend_from_slice(&[OP_TEXT, p as f64, x, y, h, rot, 0.0, 0.0, 0.0, tp, tl, 0.0, n as f64]);
+        self.d.ops.extend_from_slice(&sets);
+    }
+    /// レイヤの名前の番号ごとの (グループ, レイヤ)
+    pub(crate) fn layer_of(&self, id: usize) -> (u32, u32) { self.gl[id] }
+    pub(crate) fn key_count(&self) -> usize { self.d.keys.len() }
+    /// JSON に keys・props を足し (「,"keys":…,"props":…」)、図形の並びを返す
+    pub(crate) fn finish(self, j: &mut Json) -> Vec<f64> {
+        j.k("keys"); json_strs(j, &self.d.keys);
+        j.k("props").raw("[");
+        for p in &self.d.props {
+            j.sep().raw("[").num(p.layer as f64).raw(",").str(&p.color).raw(",").str(&p.lt).raw(",").num(p.lw).raw(",");
+            match &p.screen { Some(s) => { j.str(s); } None => { j.raw("null"); } }
+            j.raw(",").num(p.pen_attr as f64).raw(",").num(p.pen as f64).raw("]");
+        }
+        j.raw("]");
+        self.d.ops
+    }
+}
