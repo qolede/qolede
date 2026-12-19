@@ -1,50 +1,16 @@
 // 【追加 0.9741】JS (ブラウザ) と同じ結果を Rust で出すための道具。DM・SIMA の読み取り (dm.rs・sima.rs) が使う。
 //   ・Shift_JIS の字への変換 (WHATWG Encoding の shift_jis decoder と同じ。ブラウザの TextDecoder('shift_jis') と同じ字になる)。
-//     表 sjis_jis0208.bin は WHATWG の index-jis0208 の pointer 0〜11279 → 字 (UTF-16、0 = 無い) を 2 バイトずつ並べたもの。
-//     encoding_rs 0.8.44 ((Apache-2.0 OR MIT) AND BSD-3-Clause。WHATWG の表から作られている) の SHIFT_JIS で 2 バイトずつ字にして作った。
-//     ブラウザの字と同じかは tests/regress/sjis-compare.mjs が Chrome で全部の組を確かめる。
+//     【変更 0.10041】encoding_rs に任せた (textdec.rs)。ブラウザの字と同じかは tests/regress/sjis-compare.mjs が Chrome で全部の組を確かめる。
 //   ・JS の空白 (String.prototype.trim と正規表現の \s が除く字)
 //   ・JS の Number → 文字 (String(数)) と ja-JP の桁区切り (toLocaleString)
 //   ・JSON を書く (JS が JSON.parse で読む。数は String(数) と同じ書き方で、-0 は "-0")
 use std::fmt::Write;
 
-static JIS0208: &[u8; 22560] = include_bytes!("sjis_jis0208.bin");
-
-/// Shift_JIS の 2 バイトの字 (1 バイト目 c・2 バイト目 t) の符号位置。無ければ 0
-#[inline]
-pub(crate) fn sjis_pair(c: u8, t: u8) -> u32 {
-    if !((0x40..=0x7E).contains(&t) || (0x80..=0xFC).contains(&t)) { return 0; }
-    let lead_off = if c < 0xA0 { 0x81 } else { 0xC1 };
-    let trail_off = if t < 0x7F { 0x40 } else { 0x41 };
-    let p = (c as u32 - lead_off) * 188 + t as u32 - trail_off;
-    if (8836..=10715).contains(&p) { 0xE000 - 8836 + p } else { u16::from_le_bytes([JIS0208[p as usize * 2], JIS0208[p as usize * 2 + 1]]) as u32 }
-}
 /// Shift_JIS のバイトを字にする (TextDecoder('shift_jis') と同じ。壊れた所は U+FFFD)
-#[inline(never)]   // 呼ぶ所が多いので、写して大きくしない
-pub(crate) fn sjis_decode(b: &[u8]) -> String { sjis_decode_opt(b, false).unwrap() }
+/// 【変更 0.10041】encoding_rs の SHIFT_JIS (textdec.rs)。0.9741〜0.10031 の自前の表 sjis_jis0208.bin と変換は消した
+pub(crate) fn sjis_decode(b: &[u8]) -> String { crate::textdec::sjis(b, false).unwrap_or_default() }
 /// 【追加 0.9771】fatal なら壊れた所で None (TextDecoder('shift_jis', { fatal: true }) と同じ。EMF・WMF の図 metafile.rs が使う)
-#[inline(never)]
-pub(crate) fn sjis_decode_opt(b: &[u8], fatal: bool) -> Option<String> {
-    let mut s = String::with_capacity(b.len());
-    let mut i = 0;
-    while i < b.len() {
-        let c = b[i];
-        i += 1;
-        if c <= 0x80 { s.push(c as char); continue; }
-        if (0xA1..=0xDF).contains(&c) { s.push(char::from_u32(0xFF61 - 0xA1 + c as u32).unwrap()); continue; }
-        if fatal { if !((0x81..=0x9F).contains(&c) || (0xE0..=0xFC).contains(&c)) || i >= b.len() { return None; } }
-        if !((0x81..=0x9F).contains(&c) || (0xE0..=0xFC).contains(&c)) { s.push('\u{FFFD}'); continue; }
-        // 2 バイトの字の 1 バイト目
-        if i >= b.len() { s.push('\u{FFFD}'); break; }
-        let t = b[i];
-        let cp = sjis_pair(c, t);
-        if cp != 0 { s.push(char::from_u32(cp).unwrap_or('\u{FFFD}')); i += 1; continue; }
-        if fatal { return None; }
-        s.push('\u{FFFD}');
-        if t >= 0x80 { i += 1; }   // ASCII の 2 バイト目は字として読み直す
-    }
-    Some(s)
-}
+pub(crate) fn sjis_decode_opt(b: &[u8], fatal: bool) -> Option<String> { crate::textdec::sjis(b, fatal) }
 
 /// JS の空白 (trim・\s が除く字)
 pub(crate) fn js_ws(c: char) -> bool {

@@ -7,6 +7,11 @@ import path from 'node:path';
 import { describe, expect, test } from 'vitest';
 import * as New from '../../src/common/mime';
 import * as Ref from './ref/mime-ts';
+import { afterAll, beforeAll } from 'vitest';
+import { restoreTextDecoder, useBrowserTextDecoder } from './ref/textdecoder-whatwg';
+// 【追加 0.10041】部品の文字コードは encoding_rs (ブラウザと同じ字)。凍結した TS の TextDecoder も Node (ICU) でなくブラウザと同じ字にして比べる (ref/textdecoder-whatwg.ts)
+beforeAll(useBrowserTextDecoder);
+afterAll(restoreTextDecoder);
 
 const N = Number(process.env.KERNELS_FUZZ || 3000);
 let seed = Number(process.env.KERNELS_SEED || 9969) >>> 0;

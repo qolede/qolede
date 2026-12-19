@@ -13,6 +13,8 @@ saphyr-parser = "=0.4.1"   # YAML の字句と構文 (MIT OR Apache-2.0)
 # 【追加 0.9951】Deflate・Deflate64 の展開 (inflate.rs)
 zlib-rs = { version = "=0.6.10", default-features = false, features = ["rust-allocator"] }
 deflate64 = "=0.1.12"
+# 【追加 0.10041】バイトを文字にする所 (textdec.rs。WHATWG Encoding、JS の TextDecoder と同じ)
+encoding_rs = "=0.8.44"
 # 【追加 0.9952】ハッシュ・暗号 (RustCrypto) と CRC-32
 md-5 = { version = "=0.11.0", default-features = false }
 sha1 = { version = "=0.11.0", default-features = false }
