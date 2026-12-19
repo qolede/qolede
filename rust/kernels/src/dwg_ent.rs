@@ -34,6 +34,7 @@ pub extern "C" fn dwg_ent_body_s(kind: i32, pos: f64, end: f64, ver: i32, spos: 
     let mut sr = if spos.is_nan() { None } else { Some(Bits::new(d, spos as i64, send as i64)) };
     let st = match kind {
         1 | 2 | 3 => text(&mut r, sr.as_mut(), ver, kind),
+        44 => mtext(&mut r, sr.as_mut(), ver),   // 【追加 0.10601】
         _ => Err(-1),
     };
     let o = rec();
@@ -437,5 +438,96 @@ fn viewport(r: &mut Bits, v: i32) -> R<()> {
     })();
     let o = rec();
     match tail { Ok((fc, st)) => { o[14] = 0.0; o[15] = fc as f64; o[16] = st as f64; } Err(e) => { o[14] = e as f64; } }
+    Ok(())
+}
+
+/// 【追加 0.10601】MTEXT (仕様書 20.4.46)。REC 2〜4 = 挿入点、5〜7 = 押し出し、8〜10 = X の向き、11 = 枠の幅、12 = 決めた高さ (R2007 から、前は 0)、
+/// 13 = 文字の高さ、14 = 揃え、15〜17 = 文字 (ent_t)。書く向き・枠の大きさは読み飛ばす。
+/// 後ろの欄は読めなくても止めずに続ける (0.10600 までの TypeScript の try と同じ。読めなかった所の位置から次を読む):
+///   R2000 から 行送り: 18 = 状態 (-1 読まない・0 読めた・ほかは E_*)、19 = 倍率
+///   R2004 から 背景: 20 = 状態、21 = 背景の旗、22 = 枠の倍率 (既定 1.5)、23 = 色 (CMC) を読んだか、24 = 色の番号、25 = 実 RGB (NaN = 無し)
+///   R2018 から 段組み (背景が読めたときだけ): 26 = 状態 (-1 読まない・0 読めた・ほかは E_*)、27 = 注釈尺度でない印、28 = 決めた高さ、
+///   29 = 段の種類、30 = 段の数、31 = 段の幅、32 = 間、33 = 高さ自動、34 = 逆向き、35 = 段ごとの高さの数 (OUT_F64)。
+///   印が 0 ならそこまで (27 = 0)、段の数が 0〜1000 の外ならそこまで (35 = -1)
+fn mtext(r: &mut Bits, mut sr: Option<&mut Bits>, v: i32) -> R<()> {
+    let mut out: Vec<u8> = Vec::new();
+    let ins = r.bd3()?;
+    let ex = r.bd3()?;
+    let xd = r.bd3()?;
+    let w = r.bd()?;
+    let rh = if v >= 21 { r.bd()? } else { 0.0 };
+    let th = r.bd()?;
+    let att = r.bs()?;
+    r.bs()?;
+    r.bd()?;
+    r.bd()?;
+    ent_t(r, sr.as_deref_mut(), v, &mut out, 15)?;
+    {
+        let o = rec();
+        o[2] = ins[0]; o[3] = ins[1]; o[4] = ins[2]; o[5] = ex[0]; o[6] = ex[1]; o[7] = ex[2]; o[8] = xd[0]; o[9] = xd[1]; o[10] = xd[2];
+        o[11] = w; o[12] = rh; o[13] = th; o[14] = att as f64;
+        o[18] = -1.0; o[20] = -1.0; o[26] = -1.0;
+    }
+    crate::set_result(out);
+    if v < 15 { return Ok(()); }
+    let sp = (|| -> R<f64> { r.bs()?; r.bd() })();
+    match sp { Ok(ls) => { let o = rec(); o[18] = 0.0; o[19] = ls; } Err(e) => rec()[18] = e as f64 }
+    if v < 18 { return Ok(()); }
+    let bg = (|| -> R<()> {
+        r.bit()?;
+        let bf = r.bl()?;
+        let mut sc = 1.5;
+        let o = rec();
+        o[23] = 0.0;
+        if bf & 1 != 0 || (v >= 32 && bf & 16 != 0) {
+            sc = r.bd()?;
+            // CMC (dwg-annot.ts の readDwgCmc): 番号 BS、R2004 からは値 BL・旗 RC と名前 (文字は読み飛ばす)
+            let idx = r.bs()?;
+            let val = r.bl()?;
+            let fl = r.ub()?;
+            let mut skip: Vec<u8> = Vec::new();
+            if fl & 1 != 0 { ent_t(r, sr.as_deref_mut(), v, &mut skip, 60)?; }
+            if fl & 2 != 0 { ent_t(r, sr.as_deref_mut(), v, &mut skip, 60)?; }
+            let kind = ((val as u32) >> 24) & 0xFF;
+            r.bl()?;
+            let o = rec();
+            o[23] = 1.0;
+            o[24] = if kind == 0xC3 { (val & 0xFF) as f64 } else { idx as f64 };
+            o[25] = if kind == 0xC2 { (val & 0xFFFFFF) as f64 } else { f64::NAN };
+        }
+        let o = rec();
+        o[21] = bf as f64; o[22] = sc;
+        Ok(())
+    })();
+    match bg { Ok(()) => rec()[20] = 0.0, Err(e) => { rec()[20] = e as f64; return Ok(()); } }
+    if v < 32 { return Ok(()); }
+    let cols = (|| -> R<()> {
+        let o = rec();
+        o[27] = 0.0; o[35] = 0.0;
+        if !r.bit()? { return Ok(()); }
+        rec()[27] = 1.0;
+        r.bs()?; r.bit()?; r.bl()?; r.bd3()?; r.bd3()?; r.bd()?;
+        let def_h = r.bd()?;
+        r.bd()?; r.bd()?;
+        let ty = r.bs()?;
+        let o = rec();
+        o[28] = def_h; o[29] = ty as f64;
+        if ty > 0 && ty <= 2 {
+            let count = r.bl()?;
+            let width = r.bd()?;
+            let gutter = r.bd()?;
+            let auto = r.bit()?;
+            let rev = r.bit()?;
+            let o = rec();
+            o[30] = count as f64; o[31] = width; o[32] = gutter; o[33] = if auto { 1.0 } else { 0.0 }; o[34] = if rev { 1.0 } else { 0.0 };
+            if !(count >= 0 && count <= 1000) { o[35] = -1.0; return Ok(()); }
+            let f = unsafe { &mut *std::ptr::addr_of_mut!(crate::OUT_F64) };
+            f.clear();
+            if !auto && ty == 2 { for _ in 0..count { let h = r.bd()?; f.push(h); } }
+            rec()[35] = f.len() as f64;
+        }
+        Ok(())
+    })();
+    match cols { Ok(()) => rec()[26] = 0.0, Err(e) => rec()[26] = e as f64 }
     Ok(())
 }

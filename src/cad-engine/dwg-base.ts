@@ -1844,51 +1844,40 @@ export class BaseDwgParser {
     return ex ? DwgHelpers.applyOcs(ent, ex, elev) : ent;   // 【変更 0.8202】傾いた押し出しも
   }
   _entMtext(o: DwgEntityHead): DwgEntityBody {   // CadMtext
-    const r = o.r, v = this.ver, T = () => this._entT(o), P0 = entityP0;
-    let ent = null;
-    // 【最重要バグ修正】以前はtype===1(TEXT)と同一の(誤った)フィールド
-    // レイアウトで処理されており、MTEXT専用の読み取り実装が一度も
-    // 存在しなかった。mathacad Dwg2004Parser.readMText()(20.4.46 MTEXT (44))の実装を移植する。
-    const insertPt = r.read3BD();
-    const mtEx = r.read3BD(); // extrusion (【追加 0.3434】下向きなら裏から見た文字)
-    const xDir = r.read3BD();
-    const rectWidth = r.readBD();
-    // rect_heightはR2007以降のみ存在する追加フィールド
-    const rectH = v >= 21 ? r.readBD() : 0; // rect_height (R2007+のみ)。【変更 0.8205】DXF の 46 (決めた高さ) として使う
-    const textHeight = r.readBD();
-    const attachment = r.readBS();
-    r.readBS(); // drawingDir (書く向き)
-    r.readBD(); // 枠の高さ (extents height)
-    r.readBD(); // 枠の幅 (extents width)
-    const textVal = T();
+    // mathacad Dwg2004Parser.readMText() (20.4.46 MTEXT (44)) の並び。【変更 0.10601】読みは計算の部品 (rust/kernels の dwg_ent.rs の mtext)。
+    // 行送り・背景・段組みの欄は読めなくても文字は出す (読めなかったことは今までどおり知らせの数に入れる)。値は物を作る前に写しておく
+    const r = o.r, v = this.ver, K = this._kernOf(o.r), P0 = entityP0;
+    const R = K.bodyS(44, r, v >= 21 ? (o.sr || null) : null, v), b = K.takeBytes();
+    const insertPt = [R[2], R[3], R[4]], mtEx = [R[5], R[6], R[7]], xDir = [R[8], R[9], R[10]];   // 押し出し (【追加 0.3434】下向きなら裏から見た文字)
+    const rectWidth = R[11], rectH = R[12], textHeight = R[13], attachment = R[14];   // 決めた高さは R2007 から (【変更 0.8205】DXF の 46)
+    const textVal = DwgKernel.text(R, 15, b, r);
+    const spSt = R[18], ls = R[19], bgSt = R[20], bf = R[21], sc = R[22], hasCm = R[23] !== 0, cmIndex = R[24], cmRgb = R[25];
+    const colSt = R[26], col = Array.from(R.subarray(27, 36));
+    const heightsRaw = colSt === 0 && col[8] > 0 ? Array.from(kernelsF64(K.k).subarray(0, col[8])) : [];
     let rotation = 0;
     if (xDir[0] !== 0 || xDir[1] !== 0) rotation = Math.atan2(xDir[1], xDir[0]) * 180 / Math.PI;
-    ent = new CadMtext(new Point2D(insertPt[0], insertPt[1]), textHeight, textVal, rotation, rectWidth, attachment, "", P0());
-    if (Math.abs(mtEx[0]) < 1e-6 && Math.abs(mtEx[1]) < 1e-6 && mtEx[2] < 0) (ent as CadMtext).back = true;
-    if (rectH > 0 && Number.isFinite(rectH)) (ent as CadMtext).defH = rectH;
+    const ent = new CadMtext(new Point2D(insertPt[0], insertPt[1]), textHeight, textVal, rotation, rectWidth, attachment, "", P0());
+    if (Math.abs(mtEx[0]) < 1e-6 && Math.abs(mtEx[1]) < 1e-6 && mtEx[2] < 0) ent.back = true;
+    if (rectH > 0 && Number.isFinite(rectH)) ent.defH = rectH;
     // 【追加 0.953】行送りの倍率 (R2000 以降。文字の後ろに 行送りの方式 BS・倍率 BD の順。DXF の 44 は 0.706 から)。0.952 までは DWG では
     // 読まず、行送り 2 倍の複数行の文字が 1 倍で詰まって出た (0.952 のレビュー G-7)。ここが読めなくても文字は出す
     if (v >= 15) {
-      try { r.readBS(); const ls = r.readBD(); if (ls !== 1 && ls >= 0.25 && ls <= 4) (ent as CadMtext).spacing = ls; }
-      catch (e) { ParseWarn.skip("BaseDwgParser.mtextSpacing", e); }
+      if (spSt !== 0) ParseWarn.skip("BaseDwgParser.mtextSpacing", DwgKernel.error(spSt));
+      else if (ls !== 1 && ls >= 0.25 && ls <= 4) ent.spacing = ls;
       // 【追加 0.1222】背景 (R2004 以降。仕様書 20.4.46: 行送りの後に 1 ビット、背景の印 BL、印の 1 (R2018 からは 16 も) があれば
       // 枠の倍率 BD・色 CMC・透過 BL)。0.1221 までは読まず、DXF (0.971) では塗る背景のマスクが DWG では出なかった。
       // 並びは libdxfrw (GPL-2.0 以降) の DRW_MText::parseDwg とも同じ。読めなければ背景なしで文字だけ出す
       if (v >= 18) {
-        try {
-          r.readBit();
-          const bf = r.readBL();
-          let sc = 1.5, fill: CadColor | null = null;
-          if ((bf & 1) || (v >= 32 && (bf & 16))) {
-            sc = r.readBD();
-            const cm = readDwgCmc(r, T, v);
-            r.readBL();   // 透過 (描かない)
-            if (cm.rgb !== null) fill = new CadColor(CadColor.RGB, (cm.rgb >> 16) & 255, (cm.rgb >> 8) & 255, cm.rgb & 255);
-            else if (cm.index > 0 && cm.index < 256) fill = CadColor.byIndex(cm.index);
+        if (bgSt !== 0) ParseWarn.skip("BaseDwgParser.mtextBackground", DwgKernel.error(bgSt));
+        else {
+          let fill: CadColor | null = null;
+          if (hasCm) {
+            if (!Number.isNaN(cmRgb)) fill = new CadColor(CadColor.RGB, (cmRgb >> 16) & 255, (cmRgb >> 8) & 255, cmRgb & 255);
+            else if (cmIndex > 0 && cmIndex < 256) fill = CadColor.byIndex(cmIndex);
           }
           if (bf & 19) this._pend = { kind: 'mtextbg', bg: { flags: bf, scale: sc, fill } };
-          if (v >= 32) this._mtextColumns(r, ent as CadMtext);
-        } catch (e) { ParseWarn.skip("BaseDwgParser.mtextBackground", e); }
+          if (v >= 32) this._mtextColumns(ent, colSt, col, heightsRaw);
+        }
       }
     }
     // 【追加 0.8205】R2013 までの段組みと決めた高さは拡張データ ACAD の ACAD_MTEXT_COLUMN_INFO・DEFINED_HEIGHT (DXF の R2000〜R2013 と同じ
@@ -1905,27 +1894,24 @@ export class BaseDwgParser {
   //   揃え BL・X の向き 3BD・挿入点 3BD・幅 BD・高さ BD・枠の幅 BD・枠の高さ BD・段の種類 BS、種類が 0 でなければ 段の数 BL・段の幅 BD・
   //   間 BD・高さ自動 B・逆向き B、動的 (2) で高さ自動でなければ段ごとの高さ BD × 段の数。acadrust (MPL-2.0) の read_mtext・LibreDWG の
   //   dwg.spec の情報)。DXF の 0.3434 (101 の埋め込みの物) と同じ値にする。0.8204 までは読まず、DWG の段組みの MTEXT は 1 段で出た
-  _mtextColumns(r: DwgBitReader, mt: CadMtext) {
-    try {
-      if (!r.readBit()) return;   // 注釈尺度の MTEXT はここに無い
-      r.readBS(); r.readBit(); r.readBL(); r.read3BD(); r.read3BD(); r.readBD();
-      const defH = r.readBD();
-      r.readBD(); r.readBD();
-      const type = r.readBS();
-      if (type > 0 && type <= 2) {
-        const count = r.readBL(), width = r.readBD(), gutter = r.readBD(), auto = r.readBit(), reversed = r.readBit();
-        if (!(count >= 0 && count <= 1000)) return;
-        const heights: number[] = [];
-        // 段の高さが負 (文字の範囲の高さを引いた値) のものは、AutoCAD の DXF と同じく 0 とする
-        if (!auto && type === 2) for (let i = 0; i < count; i++) { const h = r.readBD(); heights.push(h > 0 ? h : 0); }
-        if (width > 0 && Number.isFinite(width) && Number.isFinite(gutter)) {
-          const c = { type, count: type === 2 && !(count > 0) ? Math.max(1, heights.length) : count, width, gutter, heights, auto: type === 1 ? true : auto, reversed };
-          mt.cols = c;
-        }
+  _mtextColumns(mt: CadMtext, st: number, c: number[], heightsRaw: number[]) {
+    // 【変更 0.10601】読みは dwg_ent.rs の mtext (st = 状態、c = 印・決めた高さ・種類・段の数・段の幅・間・高さ自動・逆向き・段ごとの高さの数)
+    if (st !== 0) { ParseWarn.skip("BaseDwgParser.mtextColumns", DwgKernel.error(st)); return; }
+    if (!c[0]) return;   // 注釈尺度の MTEXT はここに無い
+    const defH = c[1], type = c[2];
+    if (type > 0 && type <= 2) {
+      const count = c[3], width = c[4], gutter = c[5], auto = c[6] !== 0, reversed = c[7] !== 0;
+      if (c[8] < 0) return;   // 段の数が 0〜1000 の外
+      // 段の高さが負 (文字の範囲の高さを引いた値) のものは、AutoCAD の DXF と同じく 0 とする
+      const heights: number[] = heightsRaw.map(h => h > 0 ? h : 0);
+      if (width > 0 && Number.isFinite(width) && Number.isFinite(gutter)) {
+        const cc = { type, count: type === 2 && !(count > 0) ? Math.max(1, heights.length) : count, width, gutter, heights, auto: type === 1 ? true : auto, reversed };
+        mt.cols = cc;
       }
-      if (defH > 0 && Number.isFinite(defH)) mt.defH = defH;
-    } catch (e) { ParseWarn.skip("BaseDwgParser.mtextColumns", e); }
+    }
+    if (defH > 0 && Number.isFinite(defH)) mt.defH = defH;
   }
+
   _entText(o: DwgEntityHead): DwgEntityBody {   // CadText と ATTRIB (【追加 0.580】ATTRIB は文字の値を持つ)・【追加 0.973】ATTDEF
     const r = o.r, type = o.type, v = this.ver, T = () => this._entT(o), P0 = entityP0;
     let ent = null;
