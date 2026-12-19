@@ -20,6 +20,8 @@ const N = Number(process.env.QD_DWG_BODY_N || 4000);   // 1 つの版・種類�
 const KINDS: [number, string][] = [
   [19, '_entLine'],   // 【追加 0.9871】
   [27, '_entPoint'],   // 【追加 0.9871】
+  [18, '_entCircle'],   // 【追加 0.9872】
+  [17, '_entArc'],   // 【追加 0.9872】
 ];
 
 function rng(seed: number) { let s = seed >>> 0 || 1; return () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s; }; }
