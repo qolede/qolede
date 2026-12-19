@@ -160,6 +160,8 @@ export interface KernelsExports {
   dwg_obj_open(offset: number, mode: number): number;
   dwg_ent_head(pos: number, end: number, ver: number, flags: number, gfxMax: number): number;
   dwg_ent_handles(pos: number, end: number, ver: number, a: number): number;
+  /** 【追加 0.9871】DWG の図形ごとの本体 (dwg_ent.rs)。REC[1] は読み終えた位置、REC[2..] は種類ごとの数 */
+  dwg_ent_body(kind: number, pos: number, end: number, ver: number): number;
   // 【追加 0.7551】Argon2id (argon2.rs。合言葉つきの OpenDocument の鍵)
   // 【追加 0.9481】DWG・DXF の ACIS (acis.rs) と代理図形 (proxy_gfx.rs)。結果は f64 の置き場
   acis_wire(data: number, len: number, mode: number, maxRecs: number, maxEdges: number, maxKnots: number, maxCtrl: number): number;

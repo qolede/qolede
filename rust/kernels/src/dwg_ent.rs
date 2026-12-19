@@ -1,0 +1,54 @@
+// 【追加 DWG を Rust へ 段 2 (0.9871)】DWG の図形ごとの本体の読み。0.9851 までは TypeScript の BaseDwgParser._entLine などが
+// DwgBitReader で読んでいた (凍結した写しは tests/unit/ref/dwg-ts/dwg-base.ts)。読む順・止まり方は同じ。
+// JS (src/cad-engine/dwg-kernel.ts の body) は、読んだ数から図形の物 (CadLine など) を作るだけ。
+// 受け渡し: dwg_ent_body(種類, 位置, 終わり, 版)。REC[1] は読み終えた位置、REC[2..] は種類ごとの数 (下の各関数の説明)。
+// 状態の値は dwg_bits の E_* (0 = できた)。段ごとに 1〜2 種ずつ足す。
+use crate::dwg_bits::{Bits, R};
+use crate::dwg_obj::{data, rec};
+
+/// 本体を読む種類 (DWG の図形の型の番号と同じ)
+const LINE: i32 = 19;
+const POINT: i32 = 27;
+
+#[no_mangle]
+pub extern "C" fn dwg_ent_body(kind: i32, pos: f64, end: f64, ver: i32) -> i32 {
+    let mut r = Bits::new(data(), pos as i64, end as i64);
+    let st = match kind {
+        LINE => line(&mut r, ver),
+        POINT => point(&mut r),
+        _ => Err(-1),
+    };
+    rec()[1] = r.pos as f64;
+    match st { Ok(()) => 0, Err(e) => e }
+}
+
+/// LINE (仕様書 20.4.20): REC 2〜5 = 始点 X・Y、終点 X・Y。R14 までは 3BD を 2 つ、R2000 からは Z の有無と RD・DD
+fn line(r: &mut Bits, v: i32) -> R<()> {
+    let (sx, sy, ex, ey);
+    if v <= 14 {
+        let a = r.bd3()?;
+        let b = r.bd3()?;
+        sx = a[0]; sy = a[1]; ex = b[0]; ey = b[1];
+    } else {
+        let z = r.bit()?;
+        sx = r.rd()?;
+        ex = r.dd(sx)?;
+        sy = r.rd()?;
+        ey = r.dd(sy)?;
+        if !z { r.rd()?; r.dd(0.0)?; }
+        r.bt(false)?;
+        r.be(false)?;
+    }
+    let o = rec();
+    o[2] = sx; o[3] = sy; o[4] = ex; o[5] = ey;
+    Ok(())
+}
+
+/// POINT (仕様書 20.4.28): REC 2・3 = X・Y (後ろの Z・厚さ・押し出し・角度は使わないので読まない)
+fn point(r: &mut Bits) -> R<()> {
+    let x = r.bd()?;
+    let y = r.bd()?;
+    let o = rec();
+    o[2] = x; o[3] = y;
+    Ok(())
+}

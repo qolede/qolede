@@ -1,4 +1,4 @@
-// 【追加 DWG を Rust へ 段 1 (0.9851)】DWG のオブジェクトを開く所 (版ごとの読み手の分け方) と、図形の共通の見出し・共通のハンドル (0.9902)。
+// 【追加 DWG を Rust へ 段 1 (0.9851)】DWG のオブジェクトを開く所 (版ごとの読み手の分け方) と、図形の共通の見出し・共通のハンドル (0.9871)。
 // 0.9811 までは TypeScript の Dwg2000Parser・Dwg2004Parser の createObjReader、Dwg2007Parser・Dwg2010Parser の createObjCtx、
 // BaseDwgParser の _openEntity・_commonHandles が読んでいた (凍結した写しは tests/unit/ref/dwg-ts/)。読む順・止まり方は同じ。
 // JS は結果の位置で DwgBitReader を作り、続き (図形ごとの本体) を読む。ハンドルは解決せずに (code, offset) で返す (解決は JS)。
@@ -12,8 +12,8 @@ static mut MTEXT_TYPES: Vec<i32> = Vec::new();
 /// 結果の並び (JS は Float64Array で読む)。1 回の呼び出しで使うのは 64 まで
 pub(crate) static mut REC: [f64; 64] = [0.0; 64];
 
-fn data<'a>() -> &'a [u8] { unsafe { let (p, n) = DATA; bytes(p, n) } }
-fn rec() -> &'static mut [f64; 64] { unsafe { &mut *std::ptr::addr_of_mut!(REC) } }
+pub(crate) fn data<'a>() -> &'a [u8] { unsafe { let (p, n) = DATA; bytes(p, n) } }
+pub(crate) fn rec() -> &'static mut [f64; 64] { unsafe { &mut *std::ptr::addr_of_mut!(REC) } }
 
 #[no_mangle]
 pub extern "C" fn dwg_rec_ptr() -> *const f64 { std::ptr::addr_of!(REC) as *const f64 }

@@ -84,6 +84,15 @@ export class DwgKernel {
     this.args.set(a);
     return this.k.dwg_ent_handles(pos, end, ver, this.argP);
   }
+  /** 【追加 0.9871】図形ごとの本体 (dwg_ent_body)。読み手の位置は読み終えた所へ動かす (止まったときも)。止まれば FormatError */
+  body(kind: number, r: { data: Uint8Array; position(): number; positionSet(p: number): void; endBit: number }, ver: number): Float64Array {
+    if (r.data !== this.data) throw new Error('DwgKernel.body: 読み手のデータが部品に置いた区画と違います');
+    const st = this.k.dwg_ent_body(kind, r.position(), r.endBit, ver);
+    const R = this.R();
+    r.positionSet(R[1]);
+    if (st) throw DwgKernel.error(st);
+    return R;
+  }
   /** 部品の RESULT (代理図形・拡張データのバイト) を写して受け取る */
   takeBytes(): Uint8Array { return takeResult(this.k); }
   /** RESULT の拡張データの塊 (長さ u32 LE とバイト) を n 個、at から読む */
