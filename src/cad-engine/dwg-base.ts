@@ -358,75 +358,23 @@ export class BaseDwgParser {
       } catch { continue; }
       if (!info || info.type !== 82) continue; // LAYOUT 以外は見ない
       try {
-        const r = info.reader,
-          S = info.stringReader;
-        const { numReactors, xDicMissing } = this._objHead(info);
-        // R2007 以降は文字列が別ストリームなので本体側では読まない
-        const T = () => {
-          if (!S) r.readText();
-        };
-        // --- AcDbPlotSettings (印刷の設定) ---
-        T(); // ページ設定名 (1)
-        T(); // プリンタ / 構成ファイル (2)
-        r.readBS(); // プロット設定フラグ (70)
-        const mLeft = r.readBD(),
-          mBottom = r.readBD(),
-          mRight = r.readBD(),
-          mTop = r.readBD(); // 余白 (40,41,42,43)
-        const pW = r.readBD(),
-          pH = r.readBD(); // 用紙幅 (44) / 用紙高さ (45)
-        T(); // 用紙サイズ名 (4)
-        r.readBD();
-        r.readBD(); // プロット原点 (46,47)
-        const pUnits = r.readBS(); // 用紙単位 (72) 0=inch / 1=mm / 2=pixel
-        const pRot = r.readBS(); // プロット回転 (73)
-        r.readBS(); // プロット種別 (74)
-        r.readBD();
-        r.readBD(); // ウィンドウ最小 (48,49)
-        r.readBD();
-        r.readBD(); // ウィンドウ最大 (140,141)
-        // 【修正 0.634】R13〜R2000 は窓の後ろに、出力するビューの名前 (6) を文字で持つ (R2004 からはハンドルで持つ)。
-        // 0.633 までは読まず、以降の値が 1 つずつずれてファイルの終わりに達していた (data file sample の R14・R2000 の 16 件)
-        if (this.ver < 18) T();
-        r.readBD();
-        r.readBD(); // 実寸 (142) / 図面単位 (143)
-        T(); // 現在のスタイルシート (7)
-        r.readBS(); // 尺度種別 (75)
-        r.readBD(); // 尺度 (147)
-        r.readBD();
-        r.readBD(); // 用紙イメージ原点 (148,149)
-        if (this.ver >= 18) {   // 【変更 0.580】シェード出力は R2004 から
-          r.readBS();
-          r.readBS();
-          r.readBS(); // シェード出力 (76,77,78)
-        }
-        // --- AcDbLayout (レイアウト) ---
-        let name;
-        if (S) {
-          // 文字列ストリームの 5 個目がシート名
-          let s = "";
-          for (let i = 0; i < 5; i++) s = S.readTU();
-          name = s;
-        } else {
-          name = r.readText();
-        }
-        const tab = r.readBL(); // タブ順 (71)
-        // --- ハンドル部から、このレイアウトが使う用紙空間ブロックを引く ---
-        const hr = this.handleSectionReader(info);
-        hr.readHandle(); // 所有者 (ACAD_LAYOUT 辞書)
-        for (let i = 0; i < numReactors; i++) hr.readHandle();
-        if (!xDicMissing) hr.readHandle();
+        // 【変更 0.11815】読み (見出し・印刷の設定・名前・タブの順・ハンドルの区画のハンドル 6 つまで) は rust/kernels の dwg_tbl.rs
+        // (dwg_tbl の 82)。並びは下の説明のとおり。ここはハンドルから用紙空間のブロックを探して控えるだけ
+        const r = info.reader, K = this._kernOf(r), { R, st, b } = K.tbl(82, info, this.ver);
+        if (st) throw DwgKernel.error(st);
+        const name = DwgKernel.text(R, 5, b, r);
+        const mLeft = R[8], mBottom = R[9], mRight = R[10], mTop = R[11], pW = R[12], pH = R[13], pUnits = R[14], pRot = R[15], tab = R[16];
+        const nh = R[17], F = kernelsF64(K.k).slice(0, 5 * nh);
         // 用紙空間ブロックの手前に入るハンドルの数は版によって違う
         // (実測: R2004 は 1 つ、R2007 以降は 2 つ)。数を決め打ちせず、
         // 解析済みの用紙空間ブロックのハンドルと一致するものを前から探す。
         // 版が増えても壊れないうえ、取り違えも起きない。
         // モデル空間の LAYOUT (「Model」タブ) は用紙空間ブロックを持たず、
         // ハンドル列も短いので、途中で終端に当たる。これは異常ではないので
-        // 読み飛ばし件数には数えず、静かに打ち切る。
+        // 読み飛ばし件数には数えず、静かに打ち切る (部品は読めた所までを返す)。
         let key: string | null = null;
-        for (let i = 0; i < 6 && key === null; i++) {
-          let bh;
-          try { bh = DwgHelpers.resolveHandle(hr.readHandle(), h); } catch { break; }
+        for (let i = 0; i < nh && key === null; i++) {
+          const bh = DwgHelpers.resolveHandle(DwgKernel.ref(F, 5 * i)!, h);
           const k = bh ? psBlockKeyByHandle.get(bh) : undefined;
           if (k !== undefined) key = k;
         }

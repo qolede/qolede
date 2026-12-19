@@ -44,6 +44,7 @@ pub extern "C" fn dwg_tbl(kind: i32, pos: f64, end: f64, ver: i32, flags: i32, s
         65 => vport(&mut r, sr.as_mut(), ver, flags, &mut out),       // 【追加 0.11812】ビューポートの表 (保存時の画面)
         2007 => geodata(&mut r, sr.as_mut(), ver, flags, &mut out),    // 【追加 0.11813】地理位置 (GEODATA)
         2008 => control(&mut r, hr.as_mut(), ver, flags, start, ds_in, sr.is_some()),   // 【追加 0.11814】表の管理 (LAYER_CONTROL・BLOCK_CONTROL など)
+        82 => layout(&mut r, sr.as_mut(), hr.as_mut(), ver, flags, start, ds_in, &mut out),   // 【追加 0.11815】レイアウト (LAYOUT)
         2002 => image_def(&mut r, sr.as_mut(), ver, flags, &mut out),  // 【追加 0.11808】画像の定義 (IMAGEDEF) のファイル名
         73 => mline_style(&mut r, sr.as_mut(), hr.as_mut(), ver, flags, start, ds_in, &mut out),   // 【追加 0.11806】
         69 => dimstyle(&mut r, sr.as_mut(), hr.as_mut(), ver, flags, start, ds_in, &mut out),   // 【追加 0.11805】
@@ -477,5 +478,59 @@ fn control_handles(h: &mut Bits, reac: i32, xdm: bool, n: i32, f: &mut Vec<f64>)
         match h.handle() { Ok(x) => { push_h(f, x); k += 1; } Err(e) => { rec()[10] = e as f64; break; } }
     }
     rec()[9] = k as f64;
+    Ok(())
+}
+
+/// 【追加 0.11815】レイアウト (LAYOUT、型 82。0.11814 までの parseLayoutInfos)。印刷の設定 (ページ設定名・プリンタ・旗・余白 4・用紙の幅と高さ・
+/// 用紙の名前・原点・単位・回転・種類・窓・(R2004 より前は出力するビューの名前)・実寸・図面単位・スタイルシート・尺度の種類・尺度・用紙の原点・
+/// (R2004 から) シェード 3) とレイアウトの名前・タブの順。文字は R2007 から文字の流れにあり、名前はその 5 つ目。ハンドルの区画では 親・反応・
+/// 外部辞書の後のハンドルを 6 つまで読む (止まったら静かにやめる)。REC 5〜7 = 名前、8〜11 = 余白 (左・下・右・上)、12・13 = 用紙の幅・高さ、
+/// 14 = 用紙の単位、15 = 回転、16 = タブの順、17 = 読めたハンドルの数。OUT_F64 = ハンドル 5 つの数ずつ
+#[allow(clippy::too_many_arguments)]
+fn layout(r: &mut Bits, mut sr: Option<&mut Bits>, hr: Option<&mut Bits>, v: i32, flags: i32, start: f64, ds_in: f64, out: &mut Vec<u8>) -> R<()> {
+    let (reac, xdm) = tbl_head(r, v, flags)?;
+    let ds = if rec()[2].is_nan() { ds_in } else { rec()[2] };
+    let f = unsafe { &mut *std::ptr::addr_of_mut!(crate::OUT_F64) };
+    f.clear();
+    rec()[17] = 0.0;
+    let has_sr = sr.is_some();
+    let mut skip: Vec<u8> = Vec::new();
+    let mut t = |r: &mut Bits| -> R<()> { if !has_sr { r.text_raw(&mut skip)?; } Ok(()) };
+    t(r)?; t(r)?;
+    r.bs()?;
+    let ml = r.bd()?; let mb = r.bd()?; let mr = r.bd()?; let mt = r.bd()?;
+    let pw = r.bd()?; let ph = r.bd()?;
+    t(r)?;
+    r.bd()?; r.bd()?;
+    let pu = r.bs()?; let pr = r.bs()?;
+    r.bs()?;
+    r.bd()?; r.bd()?; r.bd()?; r.bd()?;
+    if v < 18 { t(r)?; }
+    r.bd()?; r.bd()?;
+    t(r)?;
+    r.bs()?; r.bd()?; r.bd()?; r.bd()?;
+    if v >= 18 { r.bs()?; r.bs()?; r.bs()?; }
+    { let o = rec(); o[8] = ml; o[9] = mb; o[10] = mr; o[11] = mt; o[12] = pw; o[13] = ph; o[14] = pu as f64; o[15] = pr as f64; }
+    match sr.as_deref_mut() {
+        Some(s) => {
+            for _ in 0..4 { let mut k: Vec<u8> = Vec::new(); s.tu_raw(&mut k)?; }
+            name(r, Some(s), out, 5)?;
+        }
+        None => name(r, None, out, 5)?,
+    }
+    rec()[16] = r.bl()? as f64;
+    match hr {
+        Some(h) => layout_handles(h, reac, xdm, f),
+        None => { handle_section(r, v, start, ds, has_sr)?; layout_handles(r, reac, xdm, f) }
+    }
+}
+
+fn layout_handles(h: &mut Bits, reac: i32, xdm: bool, f: &mut Vec<f64>) -> R<()> {
+    h.handle()?;
+    for _ in 0..reac.max(0) { h.handle()?; }
+    if !xdm { h.handle()?; }
+    let mut k = 0;
+    while k < 6 { match h.handle() { Ok(x) => { push_h(f, x); k += 1; } Err(_) => break } }
+    rec()[17] = k as f64;
     Ok(())
 }
