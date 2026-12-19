@@ -74,6 +74,7 @@ describe('確保の前に弾くヘルパー', () => {
 
 // src に上限らしいリテラルが残っていないかを見る。残すものは下の表に理由と一緒に書く (上限でないもの・別の理由で動かさないもの)。
 // [ファイル (src からの位置), 行に含まれる文字 (省略でそのファイルの全部), 理由]
+// 【変更 0.9891】office-core/jtd.ts の「Math.abs(n) < 1e6」(座標の値の確かめ) は rust/kernels/src/jtd_pic.rs に移ったので消した
 // 【変更 0.9861】office-core/jtdx.ts の 2 つ (文字枠の文字の大きさの範囲・開始ページの値の確かめ) は rust/kernels/src/jtdx.rs に移ったので消した
 const ALLOW: [string, string | null, string][] = [
   ['cad-engine/dwg-hatch.ts', 'Math.abs(v) <= 1e8', '接線らしい実数の範囲 (形式の見分け)'],
@@ -96,7 +97,6 @@ const ALLOW: [string, string | null, string][] = [
   ['cad-engine/jww.ts', 's < 1000000', '縮尺の値の確かめ'],
   ['cad-engine/dcz-thumb.ts', 'w <= 20000', '用紙の幅・高さ (mm) の値の確かめ (形式の決まりではない。0.1781)'],
   ['office-core/numfmt.ts', 'ms >= 86400000', '1 日のミリ秒'],
-  ['office-core/jtd.ts', 'Math.abs(n) < 1e6', '座標の値の確かめ'],
   ['cad-engine/dwg-helpers.ts', 'd < 1e7', 'ヘッダーの日時 (ユリウス日) の確かめ'],
   // 【変更 0.9731】dwg-r12.ts の「d < 1e7」(R12 の頭の日時の確かめ) は rust/kernels/src/dwg_r12.rs に移った
   ['app/formats/cad/dwg-info.ts', 'jd < 3e6', 'ユリウス日の範囲 (日付が書かれているか)'],

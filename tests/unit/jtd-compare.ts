@@ -146,6 +146,16 @@ function compareStreams(found: Found[], bad: string[]) {
       cmp('wmfSvg ' + at, () => Jtd.wmfSvg(d), () => RefJtd.Jtd.wmfSvg(d));
       cmp('parseEmbeddedPress ' + at, () => Jtd.parseEmbeddedPress(d), () => RefJtd.Jtd.parseEmbeddedPress(d));   // 【追加 0.9771】
       cmp('gciSvg ' + at, () => Jtd.gciSvg(d), () => RefJtd.Jtd.gciSvg(d));
+      cmp('embeddedDib ' + at, () => Jtd.embeddedDib(d), () => RefJtd.Jtd.embeddedDib(d));   // 【追加 0.9891】
+      cmp('snapshot32 ' + at, () => Jtd.snapshot32(d), () => RefJtd.Jtd.snapshot32(d));   // 【追加 0.9891】
+    }
+    if (/^EmbeddingInfo$/i.test(name) && f.path.length >= 2) {   // 【追加 0.9891】埋め込みと枠の組 (番号 0〜63 の画像・図形と、枠ごとに 1 つの目印で)
+      const frame = by.get([...f.path.slice(0, -2), 'Frame'].join('/').toLowerCase()) ?? null;
+      const mk = () => ({ ims: Array.from({ length: 64 }, (_, n) => ({ width: 1, height: 1, data: new Uint8Array(0), n, placement: null })),
+        vecs: Array.from({ length: 64 }, (_, n) => ({ format: 'emf', width: 1, height: 1, svg: '', texts: [], unsupportedRecords: [], n, geometry: null })),
+        toks: Array.from({ length: 64 }, (_, i) => ({ kind: 'imageAnchor', frameRef: i, byteStart: i * 2 })) });
+      cmp('linkAnchors ' + at, () => { const x = mk(); Jtd.linkAnchors(d, frame, x.ims as never, x.toks as never, x.vecs as never); return x; },
+        () => { const x = mk(); RefJtd.Jtd.linkAnchors(d, frame, x.ims as never, x.toks as never, x.vecs as never); return x; });
     }
     if (/embed/i.test(at)) cmp('embeddedImage ' + at, () => Jtd.embeddedImage(d), () => RefJtd.Jtd.embeddedImage(d));   // 【追加 0.9771】EMF の絵
   }
