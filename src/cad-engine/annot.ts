@@ -278,6 +278,9 @@ export function buildArcText(s: ArcTextSpec, props: EntityProperties): CadText[]
   if (!(rb > 0)) rb = s.radius;
   const D = Math.PI / 180;
   let a0 = s.startDeg * D, a1 = s.endDeg * D;
+  // 【修正 0.10051】とても大きな角度・無限大 (壊れた値) は 2π で割った余りにする。0.10041 までは下の繰り返しが終わらず、
+  //   ARCALIGNEDTEXT の始めの角度が 1e300 などの DXF・DWG で読み込みが止まった (乱数の DXF の試験で見つけた)
+  if (!(Math.abs(a0) < 1e9 && Math.abs(a1) < 1e9)) { a0 %= 2 * Math.PI; a1 %= 2 * Math.PI; }
   while (a1 <= a0) a1 += 2 * Math.PI;
   const span = (a1 - a0) * rb;   // 円弧に沿う長さ (基線)
   const ws = chars.map(ch => arcCharW(ch) * h * wf);

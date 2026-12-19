@@ -1,6 +1,9 @@
 // 【追加 0.598】DXF の字句の読み取り。バイナリの長さつきの値 (310・1004)、文字コードの探し方、改行の扱い。見本はここで作る。
 import { describe, expect, test } from 'vitest';
 import { DxfReader } from '../../src/cad-engine/index';
+import { takeResult, withKernels } from '../../src/common/kernels';
+// 【変更 0.10051】findCodePage は rust/kernels (dxf_enc.rs の find_code_page) に移した。試験用の dxf_code_page で確かめる
+const kFind = (t: string): string | null => withKernels((k, put) => { const d = put(new TextEncoder().encode(t)); const f = k.dxf_code_page(d.ptr, d.len); const r = new TextDecoder().decode(takeResult(k)); return f ? r : null; });
 
 const SENTINEL = 'AutoCAD Binary DXF\r\n\x1a\0';
 class Bin {
@@ -58,7 +61,7 @@ describe('バイナリ DXF', () => {
 
 describe('テキストの DXF', () => {
   test('$DWGCODEPAGE を行に分けずに見つける', () => {
-    const find = (s: string) => DxfReader.findCodePage(s);
+    const find = kFind;
     expect(find('  9\r\n$DWGCODEPAGE\r\n  3\r\nANSI_932\r\n')).toBe('ANSI_932\r');
     expect(find('9\n$dwgcodepage\n3\nUTF8')).toBe('UTF8');
     expect(find(' 0\nX\n 9 \n $DWGCODEPAGE \n 3 \n ASCII \n')).toBe(' ASCII ');
