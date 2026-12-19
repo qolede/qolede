@@ -12,7 +12,7 @@
 // =================================================================================================
 import { IFC_GEOM_BATCH_VERTS, STEP_TREE_NODES, STEP_TRIS } from '../common/limits';
 import type { MeshTexture } from '../mesh/types';
-import { takeF64, withKernels } from '../common/kernels';   // 【追加 0.11513】
+import { takeF64, withKernels, type KernelsExports } from '../common/kernels';   // 【追加 0.11513】
 
 export const STEP_VERTEX_BYTES = 32;
 
@@ -90,30 +90,34 @@ export function convertOcct(res: OcctResult): StepGeom {
         if (r === 2) { rest = meshes.length - ord; break; }
       }
       k.sg_end();
-      const o = takeF64(k);
-      const mem = k.memory.buffer;
-      const parts: StepPart[] = [];
-      let i = 0;
-      const np = o[i++];
-      for (let j = 0; j < np; j++, i += 12) {
-        const m = meshes[o[i]];
-        parts.push({ ord: o[i], name: m.name || '', tris: o[i + 1], box: [o[i + 2], o[i + 3], o[i + 4], o[i + 5], o[i + 6], o[i + 7]],
-          color: o[i + 8] ? [o[i + 9], o[i + 10], o[i + 11]] : null, faces: (m.brep_faces || []).length });
-      }
-      const tris = o[i++], nb = o[i++];
-      const batches: StepBatch[] = [];
-      for (let j = 0; j < nb; j++, i += 6) {
-        const nV = o[i + 1];
-        const b: StepBatch = { data: mem.slice(o[i], o[i] + nV * STEP_VERTEX_BYTES), nV, idx: new Uint32Array(mem, o[i + 2], o[i + 3]).slice(), alpha: false };
-        if (o[i + 4]) { b.uv = new Float32Array(mem, o[i + 4], nV * 2).slice(); b.tex = o[i + 5]; }
-        batches.push(b);
-      }
-      const ok = new Set(parts.filter(p => p.tris > 0).map(p => p.ord));
-      return { parts, tree: nodeOf(res.root || { meshes: meshes.map((_, i) => i) }, ok, { n: 0 }), batches, tris, rest };
+      return takeStepGeom(k, ord => meshes[ord].name || '', res.root || { meshes: meshes.map((_, i) => i) }, rest);
     } finally {
       try { for (const [p, n] of held) k.free8(p, n); k.sg_free(); } catch { /* 部品が止まった後 (withKernels が起こし直す) */ }
     }
   });
+}
+
+/** 【追加 0.11514】sg_end の後の部品と束を写して StepGeom にする (convertOcct と mesh/convert の meshToStepGeom が使う)。nameOf は部品の名前 */
+export function takeStepGeom(k: KernelsExports, nameOf: (ord: number) => string, root: OcctNode, rest: number): StepGeom {
+  const o = takeF64(k);
+  const mem = k.memory.buffer;
+  const parts: StepPart[] = [];
+  let i = 0;
+  const np = o[i++];
+  for (let j = 0; j < np; j++, i += 13) {
+    parts.push({ ord: o[i], name: nameOf(o[i]), tris: o[i + 1], box: [o[i + 2], o[i + 3], o[i + 4], o[i + 5], o[i + 6], o[i + 7]],
+      color: o[i + 8] ? [o[i + 9], o[i + 10], o[i + 11]] : null, faces: o[i + 12] });
+  }
+  const tris = o[i++], nb = o[i++];
+  const batches: StepBatch[] = [];
+  for (let j = 0; j < nb; j++, i += 6) {
+    const nV = o[i + 1];
+    const b: StepBatch = { data: mem.slice(o[i], o[i] + nV * STEP_VERTEX_BYTES), nV, idx: new Uint32Array(mem, o[i + 2], o[i + 3]).slice(), alpha: false };
+    if (o[i + 4]) { b.uv = new Float32Array(mem, o[i + 4], nV * 2).slice(); b.tex = o[i + 5]; }
+    batches.push(b);
+  }
+  const ok = new Set(parts.filter(p => p.tris > 0).map(p => p.ord));
+  return { parts, tree: nodeOf(root, ok, { n: 0 }), batches, tris, rest };
 }
 
 // 木の行の数に上限を設ける (壊れた組み立てで、同じ部品が何十万回も並ぶことがある)
