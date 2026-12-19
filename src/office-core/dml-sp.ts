@@ -64,3 +64,15 @@ export function dmlTextRead(tb: Element | null, style: Element | null, bodyPr: E
     return JSON.parse(new TextDecoder().decode(takeResult(k))) as DmlText;
   });
 }
+
+// 【追加 0.10631】画像の塗り (blipFill) の読みは rust/kernels/src/dml_sp.rs の dml_blip (0.10622 までの dml.ts の fillImage の読みは tests/unit/ref/dml-blip-ts.ts)
+/** id: 画像の関係 Id (SVG があればそちら)、crop: 切り取りの [左, 上, 幅, 高さ] (%)、gray: 灰色、opacity: 不透明度 */
+export interface DmlBlip { id: string | null; crop: [number, number, number, number] | null; gray: boolean; opacity: number | null; }
+export function dmlBlip(bf: Element | null): DmlBlip {
+  const text = elTree(bf).join('');
+  return withKernels((k, put) => {
+    const t = put(utf16Bytes(text));
+    k.dml_blip(t.ptr, text.length);
+    return JSON.parse(new TextDecoder().decode(takeResult(k))) as DmlBlip;
+  });
+}
