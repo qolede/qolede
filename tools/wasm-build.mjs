@@ -7,7 +7,7 @@
 // できた pack はコミットするので、Rust が無くても npm run release は通る。大きさとハッシュは docs/wasm.txt に残す。
 // target は OneDrive の同期を避けて一時フォルダに置く。
 // 【追加 0.1018】Rust の版が違うと wasm のバイトも変わる (jxl・sevenz・kernels は rustc 1.97.0 で作った)。
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -27,6 +27,9 @@ const MODULES = [
   // 【追加 0.4842】RAR 書庫 (libarchive 3.8.11 の RAR・RAR5 の読み取り、BSD-2-Clause)。Rust を使わず、C を wasi-sdk の clang で組む (下の buildC)。
   // common/rar.ts が ?pack で読む
   { name: 'rar', pack: 'rar/rar.wasm.br.b64.txt', c: true },
+  // 【追加 0.11001】FFmpeg 9.1 (LGPL-2.1 以降) の一部 (MPEG-TS・MP4 などの分け方、AC-3 などの音の復号、MP4 へのまとめ)。C を wasi-sdk の clang で組む。
+  // 組む .c は rust/ffmpeg/c/sources.txt (tools/ffmpeg-vendor.mjs が写したもの)。formats/media/ffmpeg.ts が ?pack で読む
+  { name: 'ffmpeg', pack: 'ffmpeg/ffmpeg.wasm.br.b64.txt', c: true },
   // 【追加 0.9711】同梱の部品を Brotli から広げる (brotli-decompressor)。common/brotli.ts が ?pack で読む。自分は Brotli にできないので gzip + base64
   { name: 'brotli', pack: 'brotli/brotli.wasm.gz.b64.txt', gzip: true },
   // 【追加 0.10011】LAZ の点の記録の展開 (laz 0.14 = laz-rs、Apache-2.0)。common/laszip.ts が ?pack で読む。0.10010 までは laz-perf (C++、src/vendor/lazperf)
@@ -53,7 +56,7 @@ for (const simd of [false, true]) {
 // 【追加 0.4842】C だけの部品 (rar) を wasi-sdk の clang で wasm32-wasip1 の reactor に組む。wasi-sdk の置き場は環境変数 QD_WASI_SDK
 // (無ければ 1 つ上のフォルダーの wasi-sdk)。docs/wasm.txt の値は wasi-sdk 30 (clang 22) で作ったもの。標準ライブラリは wasi-libc で、
 // 使う WASI の関数 (environ_get など 8 つ) は common/rar.ts が中身の無い代わりを渡す
-function buildC(m) {
+async function buildC(m) {
   const sdk = process.env.QD_WASI_SDK || path.join(root, '..', 'wasi-sdk');
   const clang = path.join(sdk, 'bin', process.platform === 'win32' ? 'clang.exe' : 'clang');
   if (!fs.existsSync(clang)) { console.error(m.name + ': wasi-sdk の clang が見つかりません (' + clang + ')。QD_WASI_SDK で置き場を指定してください'); process.exit(1); }
@@ -63,18 +66,32 @@ function buildC(m) {
   fs.mkdirSync(outDir, { recursive: true });
   fs.mkdirSync(objDir, { recursive: true });
   const common = ['--target=wasm32-wasip1', '--sysroot=' + path.join(sdk, 'share', 'wasi-sysroot'), '-O2', '-ffile-prefix-map=' + root + '=.'];
-  const srcs = [path.join(dir, 'glue.c'), ...fs.readdirSync(path.join(dir, 'libarchive')).filter(f => f.endsWith('.c')).sort().map(f => path.join(dir, 'libarchive', f))];
-  const objs = [];
-  for (const src of srcs) {
-    const obj = path.join(objDir, path.basename(src, '.c') + '.o');
-    const r = spawnSync(clang, [...common, '-DHAVE_CONFIG_H', '-I' + dir, '-I' + path.join(dir, 'libarchive'), '-c', src, '-o', obj], { stdio: 'inherit' });
-    if (r.status !== 0) { console.error(m.name + ': ' + path.basename(src) + ' を組めませんでした'); process.exit(1); }
-    objs.push(obj);
-  }
-  const r = spawnSync(clang, [...common, '-mexec-model=reactor', '-Wl,--gc-sections', '-Wl,--strip-all', '-Wl,-z,stack-size=1048576', '-o', path.join(outDir, m.name + '.wasm'), ...objs], { stdio: 'inherit' });
+  // 【追加 0.11001】ffmpeg は FFmpeg の make と同じ引数で組む (-Oz。configure の --enable-small など)。ほかは今までどおり
+  const ff = m.name === 'ffmpeg', fd = path.join(dir, 'ffmpeg');
+  const cflags = ff
+    ? ['-Oz', '-I' + fd, '-D_ISOC11_SOURCE', '-D_FILE_OFFSET_BITS=64', '-D_LARGEFILE_SOURCE', '-D_POSIX_C_SOURCE=200112', '-D_XOPEN_SOURCE=600',
+      '-DHAVE_AV_CONFIG_H', '-D_WASI_EMULATED_SIGNAL', '-D_WASI_EMULATED_PROCESS_CLOCKS', '-std=c17', '-fomit-frame-pointer', '-fno-math-errno', '-fno-signed-zeros', '-mstack-alignment=16', '-w']
+    : ['-DHAVE_CONFIG_H', '-I' + dir, '-I' + path.join(dir, 'libarchive')];
+  const srcs = ff
+    ? [path.join(dir, 'glue.c'), ...fs.readFileSync(path.join(dir, 'sources.txt'), 'utf8').split('\n').filter(Boolean).map(f => path.join(fd, ...f.split('/')))]
+    : [path.join(dir, 'glue.c'), ...fs.readdirSync(path.join(dir, 'libarchive')).filter(f => f.endsWith('.c')).sort().map(f => path.join(dir, 'libarchive', f))];
+  // FFmpeg は 300 本あるので、CPU の数だけ並べて組む。.o の名前は置き場の相対パスから作る (同じ名前の .c が別のフォルダーにある)
+  const objs = srcs.map(src => path.join(objDir, path.relative(dir, src).split(path.sep).join('_').replace(/\.c$/, '.o')));
+  let next = 0, bad = null;
+  const run = (args) => new Promise(res => { const p = spawn(clang, args, { stdio: 'inherit' }); p.on('close', res); p.on('error', () => res(1)); });
+  await Promise.all(Array.from({ length: Math.max(1, Math.min(os.cpus().length, 16)) }, async () => {
+    while (next < srcs.length && !bad) {
+      const i = next++;
+      const args = [...common.filter(a => !ff || a !== '-O2'), ...cflags, '-c', srcs[i], '-o', objs[i]];
+      if (await run(args) !== 0) bad = srcs[i];
+    }
+  }));
+  if (bad) { console.error(m.name + ': ' + path.relative(root, bad) + ' を組めませんでした'); process.exit(1); }
+  const libs = ff ? ['-lm', '-lwasi-emulated-signal', '-lwasi-emulated-process-clocks'] : [];
+  const r = spawnSync(clang, [...common, '-mexec-model=reactor', '-Wl,--gc-sections', '-Wl,--strip-all', '-Wl,-z,stack-size=1048576', '-o', path.join(outDir, m.name + '.wasm'), ...objs, ...libs], { stdio: 'inherit' });
   if (r.status !== 0) { console.error(m.name + ': リンクできませんでした'); process.exit(1); }
 }
-for (const m of MODULES) if (m.c && (!only || m.name === only)) buildC(m);
+for (const m of MODULES) if (m.c && (!only || m.name === only)) await buildC(m);
 const lines = ['# rust/ から作った wasm の記録 (tools/wasm-build.mjs が書く)。名前 / wasm のバイト数 / pack のバイト数 / wasm の SHA-256'];
 let same = true;
 const recorded = new Map(fs.existsSync(path.join(root, 'docs', 'wasm.txt')) ? fs.readFileSync(path.join(root, 'docs', 'wasm.txt'), 'utf8').split('\n').filter(l => l && !l.startsWith('#')).map(l => [l.split(' ')[0], l]) : []);

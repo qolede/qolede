@@ -6,7 +6,7 @@
 // 1 コマずつ復号して、ブラウザーの符号化 (WebCodecs) で H.264 (無ければ VP9・VP8) に直し、mediabunny で MP4 にまとめる。
 //   ・分け方 (包み・PES) は formats/media/mpeg-ps。映像の復号は libmpeg2 0.5.1 (GPL-2.0 以降。rust/mpeg2 で WebAssembly にした)。
 //   ・音: MP2 は同じ部品の中の pl_mpeg (MIT)、LPCM はここで直す。AC-3 はいったん MP4 にそのまま入れ、MPEG-TS (AVCHD) と同じ部品
-//     (@mediabunny/ac3、formats/media/ts-remux の fixAc3Mp4) で AAC か Opus に直す。
+//     (【変更 0.11001】FFmpeg の部品と AudioEncoder。0.11000 までは @mediabunny/ac3。formats/media/ts-remux の fixAc3Mp4) で AAC か Opus に直す。
 //   ・飛び越し走査 (インターレース) のコマは、上下の行を混ぜて横縞 (櫛) を目立たなくする。画素の縦横比 (DVD の 16:9 など) は MP4 に書く。
 //   ・ファイルは 1 MB ずつ読む (全体をメモリーに持たない)。どこへも送らない。
 // =================================================================================================

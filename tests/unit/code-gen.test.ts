@@ -22,6 +22,7 @@ const ALLOW: [string, string, string][] = [
   ['app/formats/step/step-read.ts', "worker.ts?worker&inline'", 'Vite が組み立てる STEP・IGES・BREP の Worker (occt-import-js)。同上。0.756 から'],
   ['app/formats/ifc/ifc-reserve.ts', "worker.ts?worker&inline'", 'Vite が組み立てる IfcOpenShell の Worker (形の取り直し)。同上。0.1128 から'],
   ['app/formats/ifc/ifc-geom-run.ts', "worker.ts?worker&inline'", 'Vite が組み立てる IFC の形状の Worker (web-ifc)。同上。0.3981 から'],
+  ['app/formats/media/ffmpeg.ts', "worker.ts?worker&inline'", 'Vite が組み立てる FFmpeg の Worker (動画の詰め替え)。同上。0.11001 から'],
   ['app/formats/pdf/pdf-facts.ts', "worker.ts?worker&inline'", 'Vite が組み立てる PDF の簡易な確かめの Worker (ファイルを読んで文字を探す)。同上。0.3771 から'],
   ['entry/probe.ts', 'new Worker(', '下調べの部品。QD_PROBE=1 のときだけ組み込む (配る HTML には入らない)'],
   ['common/lib-patches.mjs', "'import(self.QdOoxmlUrl('", '埋め込みの部品の import の文字を書き換える台帳 (R2)。動かすのは OoxmlLib'],
@@ -36,7 +37,7 @@ const SOURCES: [string, string][] = [
   ['app/formats/image/jxl-jxr.ts', 'bundled(new TextDecoder().decode(g))'],   // 【追加 0.736】JPEG XR の接続部
   ['app/formats/image/jpx-reduce.ts', 'bundled(new TextDecoder().decode(g))'],
   // 【追加 0.1123】OpenJPEG の接続部 (末尾に export default を足しただけ)。【削除 0.10012】Draco の接続部 (rust/draco の wasm だけになった)
-  ['app/formats/media/ts-remux.ts', 'bundled(code)'],
+  // 【削除 0.11001】app/formats/media/ts-remux.ts の @mediabunny/ac3 (FFmpeg の部品に替えた)
   ['app/formats/media/mediabunny.ts', 'bundled(code)'],   // 【追加 0.3362】mediabunny (npm の束ねた版を書き換えない)   // 【追加 0.1125】@mediabunny/ac3 (mediabunny の import 3 か所だけを本体に向けた)
   ['app/formats/office/ppt-fallback.ts', 'bundled(new TextDecoder().decode(g))'],   // 【追加 0.1082】@file-viewer/ppt
   ['app/formats/office/ppt-fallback.ts', 'bundled(new TextDecoder().decode(g))'],   // 【追加 0.8511】@web-ppt/core (2 番目の予備)
