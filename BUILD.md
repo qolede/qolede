@@ -233,6 +233,7 @@ git commit -m "Qolédé 0.NNN: 何を変えたか"
 | common/zip-crypto・common/inflate64 | 暗号化した ZIP (ZipCrypto・WinZip の AES) を解く所と、Deflate64 の展開。0.1118 から (0.1591・0.1593 から計算は rust/kernels) |
 | common/fulltext・common/office-diff | 本文で探すときの文字の拾い方・比べ方と、2 つの納品の PDF・Word・Excel の違いを文にする所。0.1069・0.1046 から |
 | common/jxl-core | JPEG XL の部品 (rust/jxl) で 1 枚を復号する所 (本体の jxl-jxr・JPEG XL の Worker・TIFF の Worker が分け合う。DOM を使わない)。0.2161 から (0.8521 で src/app/formats/image から移した) |
+| common/gl-common | WebGL2 の小物 (シェーダを組む compileGlProgram・4×4 の行列・色の文字の読み rgba)。3D (landxml-gl・ifc-gl) と 2D の図面の GPU の描き方 (cad-gl) が共に使う。0.10814 から |
 | common/inspect-marks | 検査の印の形・CSV の書き出しと読み戻し。0.1063 から |
 | common/csv | 書き出す CSV のセル (csvCell・csvGuard・csvUnguard)。Excel が式として動かさないよう、半角・全角の = + - などで始まる値の頭に ' を付ける。0.1281 から |
 | common/photo-check・common/chalkboard | 写真の確かめ (Exif の撮影日・画素数・同じ中身) と、小黒板の記入内容 (XMP) の読み取り。0.1062・0.1070 から |

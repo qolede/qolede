@@ -7,7 +7,8 @@
 // =================================================================================================
 import type { CadDocument } from '../../../cad-engine/model';
 import type { Jww25d } from '../../../cad-engine/jww-25d';
-import { Gl3d, compileGlProgram, mat4LookAt, mat4MulF32, mat4Perspective, type Scene } from '../landxml/landxml-gl';
+import { Gl3d, type Scene } from '../landxml/landxml-gl';
+import { compileGlProgram, mat4LookAt, mat4MulF32, mat4Perspective } from '../../../common/gl-common';   // 【変更 0.10814】
 import { GlNote } from '../../shell/gl-note';
 import { htmlButton, htmlEl } from '../../../common/html';
 

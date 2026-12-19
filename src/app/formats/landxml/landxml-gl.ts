@@ -26,24 +26,8 @@ export interface Scene {
   lines: SceneLine[]; cg: SceneCg[]; zone: number | null; datum: string; csText: string;
 }
 
-// WebGL のシェーダを作ってつなぐ (失敗したら理由の文字で投げる)
-export const compileGlProgram = (gl: WebGL2RenderingContext, vs: string, fs: string) => {
-  const sh = (type: number, src: string) => {
-    const s = gl.createShader(type);
-    if (!s) throw new Error('シェーダを作れません');
-    gl.shaderSource(s, src);
-    gl.compileShader(s);
-    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s) || 'シェーダの誤り');
-    return s;
-  };
-  const prog = gl.createProgram();
-  if (!prog) throw new Error('プログラムを作れません');
-  gl.attachShader(prog, sh(gl.VERTEX_SHADER, vs));
-  gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, fs));
-  gl.linkProgram(prog);
-  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog) || 'リンクの誤り');
-  return prog;
-};
+// 【変更 0.10814】シェーダを組む関数 compileGlProgram と 4×4 の行列 (mat4…) は src/common/gl-common.ts に移した (2D の図面の GPU の描き方と共通)
+import { compileGlProgram, mat4LookAt, mat4MulF32, mat4Perspective, type Vec3 } from '../../../common/gl-common';
 
 // 高さの色 (青・緑・黄・茶) と、三角形の向きからの陰影 (北西の光)
 const SHADE = `
@@ -165,29 +149,9 @@ export class TinGl {
 }
 
 // ---- 3D ----
-export type Vec3 = [number, number, number];
 const sub = (a: Vec3, b: Vec3): Vec3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const cross = (a: Vec3, b: Vec3): Vec3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const norm = (a: Vec3): Vec3 => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
-const dot = (a: Vec3, b: Vec3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-// 列を先にした 4×4 (WebGL の並び)
-export const mat4Perspective = (fovy: number, aspect: number, n: number, f: number) => {
-  const t = 1 / Math.tan(fovy / 2);
-  return new Float32Array([t / aspect, 0, 0, 0, 0, t, 0, 0, 0, 0, (f + n) / (n - f), -1, 0, 0, 2 * f * n / (n - f), 0]);
-};
-export const mat4LookAt = (eye: Vec3, c: Vec3, up: Vec3) => {
-  const f = norm(sub(c, eye)), s = norm(cross(f, up)), u = cross(s, f);
-  return new Float32Array([s[0], u[0], -f[0], 0, s[1], u[1], -f[1], 0, s[2], u[2], -f[2], 0, -dot(s, eye), -dot(u, eye), dot(f, eye), 1]);
-};
-export const mat4MulF32 = (a: Float32Array, b: Float32Array) => {
-  const o = new Float32Array(16);
-  for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) {
-    let s = 0;
-    for (let k = 0; k < 4; k++) s += a[k * 4 + r] * b[c * 4 + k];
-    o[c * 4 + r] = s;
-  }
-  return o;
-};
 
 const VS3D = `#version 300 es
 in vec3 aPos;
@@ -321,6 +285,10 @@ export class Gl3d {
     this.schedule();
   }
   zoomBy(f: number) { this.dist = Math.min(this.radius * 30, Math.max(this.radius * 0.02, this.dist / f)); this.schedule(); }
+  /** 【追加 0.10814】ホイールの拡大縮小 (x・y はカーソルの CSS の画素)。ここでは真ん中に向けて。IfcGl はカーソルの所へ寄る */
+  zoomAt(f: number, _x: number, _y: number) { this.zoomBy(f); }
+  /** 【追加 0.10814】ドラッグで回す (向きの角の増し分)。IfcGl は押した所を中心に回す */
+  orbit(dYaw: number, dPitch: number) { this.yaw += dYaw; this.pitch = Math.min(1.5, Math.max(0.05, this.pitch + dPitch)); this.schedule(); }
   eye(): Vec3 {
     const cp = Math.cos(this.pitch);
     return [this.target[0] + this.dist * Math.sin(this.yaw) * cp, this.target[1] - this.dist * Math.cos(this.yaw) * cp, this.target[2] + this.dist * Math.sin(this.pitch)];
@@ -337,7 +305,7 @@ export class Gl3d {
   bind() {
     const c = this.canvas;
     c.addEventListener('contextmenu', e => e.preventDefault());
-    c.addEventListener('wheel', e => { e.preventDefault(); if (!e.deltaY) return; this.zoomBy(WheelZoomDir.isZoomIn(e.deltaY) ? 1.2 : 1 / 1.2); }, { passive: false });   // 【変更 0.506】ホイールの向きの設定に従う
+    c.addEventListener('wheel', e => { e.preventDefault(); if (!e.deltaY) return; this.zoomAt(WheelZoomDir.isZoomIn(e.deltaY) ? 1.2 : 1 / 1.2, e.offsetX, e.offsetY); }, { passive: false });   // 【変更 0.506】ホイールの向きの設定に従う
     c.addEventListener('pointerdown', e => { c.setPointerCapture(e.pointerId); this.down.set(e.pointerId, [e.clientX, e.clientY]); this.lastPinch = 0; });
     c.addEventListener('pointermove', e => {
       const p = this.down.get(e.pointerId);
@@ -346,7 +314,7 @@ export class Gl3d {
       this.down.set(e.pointerId, [e.clientX, e.clientY]);
       if (this.down.size === 1) {
         if (e.shiftKey || e.buttons === 2 || e.buttons === 4) this.pan(dx, dy);
-        else { this.yaw -= dx * 0.005; this.pitch = Math.min(1.5, Math.max(0.05, this.pitch + dy * 0.005)); this.schedule(); }
+        else this.orbit(-dx * 0.005, dy * 0.005);   // 【変更 0.10814】orbit に分けた (回し方は同じ)
       } else if (this.down.size === 2) {       // 2 本指: 広げ縮めで拡大縮小、動かして移動
         const [a, b] = Array.from(this.down.values());
         const d = Math.hypot(a[0] - b[0], a[1] - b[1]);

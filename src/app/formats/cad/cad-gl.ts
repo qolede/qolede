@@ -12,6 +12,7 @@ import { broken, canDraw, kern, kernGen, sceneFor } from './cad-draw-kernel';
 import type { Cache, CadDrawScene } from './cad-draw-kernel';
 import { DrawEngine } from '../../base/view-prefs';
 import { webgpuBackend, webgpuFail } from './cad-gpu';
+import { compileGlProgram, rgba } from '../../../common/gl-common';   // 【追加 0.10814】
 
 const STRIDE = 16;
 /** 線種の模様の値の上限の数 */
@@ -186,13 +187,8 @@ let glGen = 0;
 const GLS = new WeakMap<Cache, GlScene | null>();
 
 function compile(gl: WebGL2RenderingContext): WebGLProgram | null {
-  const sh = (t: number, src: string) => { const s = gl.createShader(t)!; gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) { console.debug('GPU の描き方を作れない', gl.getShaderInfoLog(s)); return null; } return s; };
-  const v = sh(gl.VERTEX_SHADER, VS), f = sh(gl.FRAGMENT_SHADER, FS);
-  if (!v || !f) return null;
-  const p = gl.createProgram()!;
-  gl.attachShader(p, v); gl.attachShader(p, f); gl.linkProgram(p);
-  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) { console.debug('GPU の描き方をつなげない', gl.getProgramInfoLog(p)); return null; }
-  return p;
+  try { return compileGlProgram(gl, VS, FS); }   // 【変更 0.10814】src/common/gl-common.ts の共通の関数で組む
+  catch (e) { console.debug('GPU の描き方を作れない', e); return null; }
 }
 
 /** GPU の描き場 (1 つを使い回す)。使えなければ null */
@@ -215,19 +211,7 @@ function glCtx() {
   } catch (e) { console.debug('WebGL2 を使えない', e); glDead = true; return null; }
 }
 
-/** 色の文字 (#rrggbb・rgba(…)・名前) を 0〜255 の 4 つに */
-let parseCtx: CanvasRenderingContext2D | null = null;
-export function rgba(s: string): [number, number, number, number] {
-  let m = /^#([0-9a-f]{6})$/i.exec(s);
-  if (m) { const v = parseInt(m[1], 16); return [v >> 16, (v >> 8) & 255, v & 255, 255]; }
-  m = /^#([0-9a-f]{3})$/i.exec(s);
-  if (m) { const h = m[1]; return [parseInt(h[0] + h[0], 16), parseInt(h[1] + h[1], 16), parseInt(h[2] + h[2], 16), 255]; }
-  m = /^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)\s*(?:,\s*([\d.]+)\s*)?\)$/i.exec(s);
-  if (m) return [+m[1], +m[2], +m[3], m[4] === undefined ? 255 : Math.round(Math.max(0, Math.min(1, +m[4])) * 255)];
-  if (!parseCtx && typeof document !== 'undefined') parseCtx = document.createElement('canvas').getContext('2d');
-  if (parseCtx) { parseCtx.fillStyle = '#000'; parseCtx.fillStyle = s; const t = String(parseCtx.fillStyle); if (t !== s) return rgba(t); }
-  return [0, 0, 0, 255];
-}
+// 【変更 0.10814】色の文字の読み rgba は src/common/gl-common.ts に移した
 
 function tex2d(gl: WebGL2RenderingContext, t: WebGLTexture, ifmt: number, w: number, h: number, fmt: number, type: number, data: ArrayBufferView) {
   gl.bindTexture(gl.TEXTURE_2D, t);

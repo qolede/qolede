@@ -6,7 +6,7 @@
 //   通し番号の物を隠したら描かない (物ごとの印のテクスチャー uSel のビット 2)。面の番号 pl の面では切らず、ほかの面の外は描かない
 //   (切り口の線はその面の上にあるので、その面で切ると半分消える)。pl が負なら全部の面で切る。
 // =================================================================================================
-import { compileGlProgram } from '../landxml/landxml-gl';
+import { compileGlProgram } from '../../../common/gl-common';   // 【変更 0.10814】
 
 export const MAX_CLIPS = 6;
 const SEL_W = 4096;
