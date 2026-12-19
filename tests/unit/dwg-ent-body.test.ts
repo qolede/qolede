@@ -651,3 +651,52 @@ describe.skipIf(!has)('地理位置の印の並び (0.10802)', () => {
     });
   }
 });
+
+// 【追加 0.10803】R2018 の複数行の属性 (埋め込みの MTEXT・後ろの欄・タグ) も、並びどおりに書いて終わりを 1 ビットずつ縮めながら比べる。
+// 後ろの欄は 段組み 2 (高さを数だけ)・注釈の尺度の版が大きすぎる・段の数が大きすぎる・隠す印を試す
+function attribBits(kind: 'ok' | 'hidden' | 'scale' | 'cols') {
+  const w = new W();
+  w.rc(0xFF).rd(3).rd(4).b(1).b(1).rd(2.5);   // 旗 (既定の値)・挿入点・押し出し・厚さ・高さ・文字 (流れ)
+  w.rc(0).rc(2);   // 属性の版・種類 (2 = 複数行)
+  w.n(0, 2).bl(0).b(1).b(0).bs(256).bd(1).n(0, 2).n(0, 2).rc(0).n(0, 2).b(0).b(0).b(0).bs(0).rc(29);
+  w.p3(10, 20, 0).p3(0, 0, 1).p3(0, 1, 0).bd(50).bd(12).bd(3).bs(5).bs(1).bd(9).bd(30);   // 埋め込みの文字は流れ
+  w.bs(1).bd(1).b(0).bl(17).bd(1.5).bs(0).bl(0xC2112233).rc(0).bl(0);   // 行間・背景
+  w.b(1).bs(kind === 'scale' ? 11 : 1).b(0).bl(0).p3(1, 0, 0).p3(0, 0, 0).bd(1).bd(2).bd(3).bd(4);
+  w.bs(2).bl(kind === 'cols' ? 9999 : 2).bd(10).bd(2).b(0).b(0).bd(5).bd(6);   // 段組み 2・高さ 2 つ
+  w.bs(2).rc(0xAB).rc(0xCD).bs(0);   // 注釈のデータ
+  w.bs(0).rc(kind === 'hidden' ? 1 : 0);   // タグ (流れ)・BS・属性の旗
+  const u0 = Math.ceil(w.bits.length / 8);
+  const at = u0 + 8;
+  const sw = new W();
+  for (const s of ['ONE', 'MULTI', 'TAG']) { sw.bs(s.length); for (const c of s) { sw.rc(c.charCodeAt(0)); sw.rc(0); } }
+  const u = new Uint8Array(at + Math.ceil(sw.bits.length / 8) + 16);
+  w.bits.forEach((x, i) => { if (x) u[i >> 3] |= 0x80 >> (i & 7); });
+  sw.bits.forEach((x, i) => { if (x) u[at + (i >> 3)] |= 0x80 >> (i & 7); });
+  return { u, n: w.bits.length, sAt: at * 8 };
+}
+describe.skipIf(!has)('R2018 の複数行の属性の並び (0.10803)', () => {
+  test('版 32', async () => {
+    const M = { ...(await import('./ref/dwg-ts/dwg-2010')) };
+    const { DwgBitReader: RefReader } = await import('./ref/dwg-ts/dwg-bits');
+    const Ref = pick(M, 32), Now = pick({ Dwg2010Parser }, 32);
+    let full = 0;
+    for (const kind of ['ok', 'hidden', 'scale', 'cols'] as const) {
+      const { u, n, sAt } = attribBits(kind);
+      const one = (P: any, Rd: any, end: number) => {
+        const p = make(P, 32, u);
+        const r = new Rd(u, 0, end), sr = new Rd(u, 0, u.length * 8);
+        sr.positionSet(sAt);
+        let ent: unknown;
+        try { ent = p._entText({ r, type: 2, sr, info: {} }); } catch (e) { ent = 'E:' + (e as Error).name + ':' + (e as Error).message; }
+        return show([ent, r.position(), sr.position()]);
+      };
+      for (let end = 0; end <= n + 8; end++) {
+        const a = one(Ref, RefReader, end), b = one(Now, DwgBitReader, end);
+        expect(b, kind + ' 終わり ' + end).toBe(a);
+        if (end >= n && !a.startsWith('"E:')) full++;
+      }
+      if (kind === 'ok') expect(one(Now, DwgBitReader, n + 8)).toContain('MULTI');
+    }
+    expect(full).toBeGreaterThan(8);
+  });
+});

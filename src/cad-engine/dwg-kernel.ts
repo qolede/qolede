@@ -54,7 +54,9 @@ export class DwgKernel {
     }
     return this.rec;
   }
-  static error(st: number): Error {
+  static error(st: number, R?: Float64Array): Error {
+    if (st === 11) return new RangeError('複数行の属性の注釈の尺度の版が正しくありません');   // 【追加 0.10803】0.10802 までの dwg-annot.ts と同じ文
+    if (st === 12) return new RangeError('複数行の属性の段の数が正しくありません: ' + (R ? R[42] : NaN));   // 【追加 0.10803】
     if (st === 6) return new RangeError('LWPOLYLINE の件数が大きすぎます');   // 【追加 0.9921】0.9873 までの TypeScript と同じ RangeError
     if (st === 7) return new RangeError('SPLINE の件数が大きすぎます');   // 【追加 0.10642】
     return new FormatError(MESSAGES[st] || ('DWG の読み取りの部品の状態が正しくありません (' + st + ')'));
