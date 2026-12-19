@@ -45,6 +45,7 @@ pub extern "C" fn dwg_tbl(kind: i32, pos: f64, end: f64, ver: i32, flags: i32, s
         2007 => geodata(&mut r, sr.as_mut(), ver, flags, &mut out),    // 【追加 0.11813】地理位置 (GEODATA)
         2008 => control(&mut r, hr.as_mut(), ver, flags, start, ds_in, sr.is_some()),   // 【追加 0.11814】表の管理 (LAYER_CONTROL・BLOCK_CONTROL など)
         82 => layout(&mut r, sr.as_mut(), hr.as_mut(), ver, flags, start, ds_in, &mut out),   // 【追加 0.11815】レイアウト (LAYOUT)
+        2009 | 2010 => block_header(&mut r, sr.as_mut(), hr.as_mut(), ver, flags, start, ds_in, kind == 2010, &mut out),   // 【追加 0.11816】ブロックの見出し
         2002 => image_def(&mut r, sr.as_mut(), ver, flags, &mut out),  // 【追加 0.11808】画像の定義 (IMAGEDEF) のファイル名
         73 => mline_style(&mut r, sr.as_mut(), hr.as_mut(), ver, flags, start, ds_in, &mut out),   // 【追加 0.11806】
         69 => dimstyle(&mut r, sr.as_mut(), hr.as_mut(), ver, flags, start, ds_in, &mut out),   // 【追加 0.11805】
@@ -532,5 +533,53 @@ fn layout_handles(h: &mut Bits, reac: i32, xdm: bool, f: &mut Vec<f64>) -> R<()>
     let mut k = 0;
     while k < 6 { match h.handle() { Ok(x) => { push_h(f, x); k += 1; } Err(_) => break } }
     rec()[17] = k as f64;
+    Ok(())
+}
+
+/// 【追加 0.11816】R2004 からのブロックの見出し (BLOCK_HEADER、型 49。0.11815 までの _readBlockHeader)。kind 2010 はモデル空間 (名前を読まない
+/// R2007 から・外部参照でも図形の数を読む)。名前まで読めなければ状態を返す。続き (64 の旗・外部参照の番号 (R2004 まで)・旗 6 つ・図形の数・
+/// 基点・外部参照のパス (R2004 までは本体の T とプレビューの終わりまで、R2007 からは外部参照のときだけ文字の流れ)、ハンドルの区画 (start + ds)
+/// の 親・反応・外部辞書・2 つ・図形のハンドル) は止まっても名前を返し、REC 16 = 続きで止まった状態。
+/// REC 5〜7 = 名前、8 = 図形の数、9 = 外部参照か、10〜12 = 外部参照のパス (読めたら)、13〜15 = 基点。OUT_F64 = 図形のハンドル 5 つの数ずつ
+#[allow(clippy::too_many_arguments)]
+fn block_header(r: &mut Bits, mut sr: Option<&mut Bits>, hr: Option<&mut Bits>, v: i32, flags: i32, start: f64, ds_in: f64, model: bool, out: &mut Vec<u8>) -> R<()> {
+    let (reac, xdm) = tbl_head(r, v, flags)?;
+    let ds = if rec()[2].is_nan() { ds_in } else { rec()[2] };
+    let f = unsafe { &mut *std::ptr::addr_of_mut!(crate::OUT_F64) };
+    f.clear();
+    { let o = rec(); o[5] = 0.0; o[6] = 0.0; o[7] = 0.0; o[8] = 0.0; o[9] = 0.0; o[10] = 0.0; o[11] = 0.0; o[12] = 0.0; o[16] = 0.0; }
+    let r2004 = v <= 18;
+    if r2004 { name(r, None, out, 5)?; } else if !model { if let Some(s) = sr.as_deref_mut() { name(r, Some(s), out, 5)?; } }
+    let res = (|| -> R<()> {
+        r.bit()?;
+        if r2004 { r.bs()?; }
+        let mut fl = [false; 6];
+        for x in fl.iter_mut() { *x = r.bit()?; }
+        let xref = !model && (fl[3] || fl[4]);
+        let ocnt = if xref { 0 } else { r.bl()? };
+        let bp = r.bd3()?;
+        { let o = rec(); o[8] = ocnt as f64; o[9] = xref as i32 as f64; o[13] = bp[0]; o[14] = bp[1]; o[15] = bp[2]; }
+        if r2004 {
+            name(r, None, out, 10)?;
+            let mut c = 0;
+            loop { let b = r.ub()?; c += 1; if !(c < 100 && b != 0) { break; } }
+        } else if xref {
+            if let Some(s) = sr.as_deref_mut() {
+                let mark = out.len();
+                if name(r, Some(s), out, 10).is_err() { out.truncate(mark); let o = rec(); o[10] = 0.0; o[11] = 0.0; o[12] = 0.0; }
+            }
+        }
+        match hr { Some(h) => bh_handles(h, reac, xdm, ocnt, f), None => { r.pos = (start + ds) as i64; bh_handles(r, reac, xdm, ocnt, f) } }
+    })();
+    if let Err(e) = res { rec()[16] = e as f64; }
+    Ok(())
+}
+
+fn bh_handles(h: &mut Bits, reac: i32, xdm: bool, ocnt: i32, f: &mut Vec<f64>) -> R<()> {
+    h.handle()?;
+    for _ in 0..reac.max(0) { h.handle()?; }
+    if !xdm { h.handle()?; }
+    h.handle()?; h.handle()?;
+    for _ in 0..ocnt.max(0) { let x = h.handle()?; push_h(f, x); }
     Ok(())
 }

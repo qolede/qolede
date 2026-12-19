@@ -49,6 +49,7 @@ describe('拡張データのあるブロック', () => {
       const { hr, nEnt } = (Ref.prototype as any)._openBlockControl.call(this);
       return { nEnt, next: () => DwgHelpers.resolveHandle(hr.readHandle(), this.blockCtrl) };
     };
+    p._readBlockHeader = (Ref.prototype as any)._readBlockHeader;   // 【変更 0.11816】ブロックの見出しの読みも部品に移した
     const readers = new Map<number, ReturnType<typeof scripted>>([
       [1, scripted([48, 50, h(0n), 5, h(9n), 0, 0, 1, 2, h(0n), h(10n), h(11n), h(0n), h(0n)])],   // 表 (拡張データつき)。項目 2 つ
       [10, blockHeader('_ArchTick', 31, 100n)],
