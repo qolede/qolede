@@ -102,7 +102,6 @@ const ALLOW: [string, string | null, string][] = [
   // 【変更 0.1107】plane-coords.ts の EPSG の番号 (30161 など) は表 (EPSG_ZONES) にして、比べる形の数が無くなった
   ['cad-engine/dcz-thumb.ts', 'w <= 20000', '用紙の幅・高さ (mm) の値の確かめ (形式の決まりではない。0.1781)'],
   // 【変更 0.10718】numfmt.ts の「ms >= 86400000」(1 日のミリ秒) は rust/kernels/src/numfmt.rs に移った
-  ['cad-engine/dwg-helpers.ts', 'd < 1e7', 'ヘッダーの日時 (ユリウス日) の確かめ'],
   // 【変更 0.9731】dwg-r12.ts の「d < 1e7」(R12 の頭の日時の確かめ) は rust/kernels/src/dwg_r12.rs に移った
   ['app/formats/cad/dwg-info.ts', 'jd < 3e6', 'ユリウス日の範囲 (日付が書かれているか)'],
   ['cad-engine/dwg-info.ts', 'edit < 1e6', '編集時間 (日) の範囲'],
