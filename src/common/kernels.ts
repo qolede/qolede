@@ -222,6 +222,12 @@ export interface KernelsExports {
   mp4_box(data: number, len: number, p: number, fsize: number): number;
   mp4_stsd(data: number, len: number): number;
   dwf_image(kind: number, cols: number, rows: number, map: number, mapLen: number, data: number, len: number, limit: number): number;   // 【追加 0.9967】
+  // 【追加 0.9968】JPEG XL・JPEG XR の先頭の欄と JPEG XR の画素 (jxl_jxr.rs)
+  jxl_size(data: number, len: number): number;
+  jxl_boxes(state: number, data: number, len: number, fsize: number): number;
+  jxr_head(data: number, len: number): number;
+  jxr_cs_size(data: number, len: number): number;
+  jxr_rgba(data: number, len: number, info: number): number;
   // 【追加 0.9381】AVI の見出しとチャンクの位置の並び (avi.rs)
   avi_hdrl(data: number, len: number): number;
   avi_idx1(data: number, len: number, n: number, base: number, count: number, max: number): number;
