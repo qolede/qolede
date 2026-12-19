@@ -7,7 +7,7 @@ import { readSoil } from '../../src/app/formats/geotech/soil-table';
 // 【変更 0.11341】読みは rust/kernels の soil.rs (readSoil が文字から読む。版は ver)
 const readSoilList = (t: string) => { const r = readSoil(t); if (!r || r.kind !== 'list') throw new Error('一覧表でない'); return r; };
 
-const xml = (s: string) => new DOMParser().parseFromString(s, 'application/xml');
+const xml = (s: string) => s;   // 【変更 0.11342】readBoring は XML の文字を読む
 const bed = (ver: string, base: string, core: string) => '<?xml version="1.0"?><!DOCTYPE ボーリング情報 SYSTEM "BED0' + ver.replace('.', '') + '.DTD"><ボーリング情報 DTD_version="' + ver + '">' +
   '<標題情報><ボーリング基本情報>' + base + '</ボーリング基本情報></標題情報><コア情報>' + core + '</コア情報></ボーリング情報>';
 const L = '工学的地質区分名現場土質名';
