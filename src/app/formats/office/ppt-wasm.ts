@@ -7,6 +7,8 @@
 //   段 1 (0.10751): 複合文書・現在の利用者・UserEdit の鎖・持続オブジェクトの表・文書・スライドの一覧・暗号 (RC4 CryptoAPI) → スライドの数と大きさ
 //   段 2 (0.10752): 文字 (図形の本文・一覧の文字・段落と文字の書式・定規・欄・リンク・ヘッダーとフッター・書体の一覧・マスターの書式)。
 //                   描く側はまだ無いので、値は仕様の数のまま返す (色の配色の番号・書体の番号などは描く段で解く)
+//   段 3 (0.10753): 図形の木 (グループ・位置・形の番号・性質)・背景の図形・配置と配色・図 (BLIP。Pictures の流れの暗号も解き、
+//                   EMF・WMF・PICT は展開、DIB は BMP の頭を付ける)・リンクの先
 // 部品は .ppt を開いたときに初めて展開する (src/vendor/ppt、Brotli)。読み方を直すときは rust/ppt だけを直す。
 // =================================================================================================
 import pptWasmPack from '../../../vendor/ppt/ppt.wasm.br.b64.txt?pack';
@@ -18,6 +20,7 @@ interface PptMod {
   ppt_open(len: number, pwLen: number): number;
   ppt_slide(kind: number, i: number): number;
   ppt_info(): number;
+  ppt_blip(pib: number): number;
   out_ptr(): number;
   out_len(): number;
 }
@@ -43,11 +46,24 @@ export interface PptBody {
 }
 /** ヘッダーとフッター (flags: 1 日付・2 今日の日付・4 決めた日付・8 番号・0x10 ヘッダー・0x20 フッター) */
 export interface PptHf { fmt?: number; flags?: number; date?: string; header?: string; footer?: string }
-/** 図形 1 つ (段 2 は文字のある図形と場所取り (ph [位置, 種類, 大きさ]) だけ) */
-export interface PptShape { spid: number; depth: number; ph?: [number, number, number]; body?: PptBody }
-export interface PptSlide { shapes: PptShape[]; hf?: PptHf }
+/** 図形 1 つ ([MS-ODRAW])。t 形の番号 (MSOSPT)・fl FSP の印 (1 グループ・2 子・0x40 反転 H・0x80 反転 V・0x400 背景 ほか)・
+ *  a スライドの上の位置 [左, 上, 右, 下] (マスター単位)・ca グループの中の位置・g グループの座標の範囲・
+ *  p 性質 [番号, 値, (図の印 1 | 0)?, (中身: 文字・配列 (数の並び, 1 つの大きさ)・16 進)?]・ph 場所取り [位置, 種類, 大きさ]・body 本文・kids グループの中 */
+export interface PptArt {
+  spid: number; t: number; fl: number; a?: number[]; ca?: number[]; g?: number[];
+  p?: [number, number, ...unknown[]][]; ph?: [number, number, number]; body?: PptBody; kids?: PptArt[];
+}
+/** スライド・マスター。layout [配置, 場所取り 8 つ]・flags (1 マスターの図形・2 マスターの配色・4 マスターの背景)・scheme 配色 8 色 (0xBBGGRR)・
+ *  tree 図形の木 (一番上のグループ)・bg 背景の図形 */
+export interface PptSlide { layout?: number[]; flags?: number; scheme?: number[]; hf?: PptHf; tree: PptArt | null; bg?: PptArt }
 /** 書体 [番号, 名前, 文字集合, 印, 並び]・既定の書式 (env: 本文の種類 → 段ごとの [PF, CF])・文書のヘッダーとフッター [種類 (3 スライド・4 ノート), …]・マスターごとの書式 */
-export interface PptInfo { fonts: [number, string, number, number, number][]; env: Record<string, [PptPf, PptCf][]>; hf: [number, PptHf][]; masters: { id: number; styles: Record<string, [PptPf, PptCf][]> }[] }
+export interface PptInfo {
+  fonts: [number, string, number, number, number][]; env: Record<string, [PptPf, PptCf][]>; hf: [number, PptHf][];
+  /** リンク [id, 先, 場所, 名前] (本文の links の id から引く) */
+  links: [number, string | null, string | null, string | null][];
+  /** 図の一覧 [種類 (btWin32), 大きさ, 埋め込みか] (図形の性質 pib = 260 が 1 から数えた番号) */
+  blips: [number, number, number][];
+  masters: { id: number; styles: Record<string, [PptPf, PptCf][]> }[] }
 
 let modP: Promise<PptMod> | null = null;
 /** 部品を用意する (初めの 1 回だけ展開する) */
@@ -80,6 +96,15 @@ export async function pptSlide(kind: 0 | 1, i: number): Promise<PptSlide | null>
 export async function pptInfo(): Promise<PptInfo | null> {
   const m = await pptWasm();
   return m.ppt_info() ? JSON.parse(outText(m)) as PptInfo : null;
+}
+/** 図の種類 (ppt_blip の返り値) */
+export const PPT_BLIP_KIND = ['', 'image/png', 'image/jpeg', 'image/bmp', 'image/tiff', 'image/emf', 'image/wmf', 'image/pict'] as const;
+/** 開いた文書の pib 番目 (1 から) の図の中身。無ければ null */
+export async function pptBlip(pib: number): Promise<{ kind: number; mime: string; bytes: Uint8Array } | null> {
+  const m = await pptWasm();
+  const k = m.ppt_blip(pib);
+  if (!k) return null;
+  return { kind: k, mime: PPT_BLIP_KIND[k] || '', bytes: new Uint8Array(m.memory.buffer, m.out_ptr() >>> 0, m.out_len() >>> 0).slice() };
 }
 function outText(m: PptMod): string {
   return new TextDecoder().decode(new Uint8Array(m.memory.buffer, m.out_ptr() >>> 0, m.out_len() >>> 0));

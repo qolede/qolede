@@ -4,17 +4,13 @@
 //   本文に OutlineTextRefAtom があれば、スライドの一覧 (SlideListWithText) の同じ番号の組を使う。
 use crate::doc::{find_deep, Doc, SlideRef};
 use crate::rec::*;
+use crate::art::{self, Art};
 use crate::text::{self, Body};
 use std::fmt::Write as _;
 
 pub const RT_PP_DRAWING: u16 = 0x040C;
 pub const RT_ENVIRONMENT: u16 = 0x03F2;
 pub const RT_FONT_COLLECTION: u16 = 0x07D5;
-const SP: u16 = 0xF004;
-const SPGR: u16 = 0xF003;
-const FSP: u16 = 0xF00A;
-const CLIENT_DATA: u16 = 0xF011;
-const CLIENT_TEXTBOX: u16 = 0xF00D;
 const PLACEHOLDER: u16 = 0x0BC3;
 pub const RT_HEADERS_FOOTERS: u16 = 0x0FD9;
 const HEADERS_FOOTERS_ATOM: u16 = 0x0FDA;
@@ -41,67 +37,82 @@ fn hf_json(o: &mut String, s: &[u8], r: &Rec) {
     o.push('}');
 }
 
-pub struct Shape { pub spid: u32, pub flags: u32, pub ph: Option<(i32, u8, u8)>, pub body: Option<Body>, pub depth: u32 }
+/// 図形の木の 1 つに、場所取りと本文を付けたもの
+pub struct Node { pub art: Art, pub ph: Option<(i32, u8, u8)>, pub body: Option<Body>, pub kids: Vec<Node> }
 
-fn walk(s: &[u8], r: &Rec, depth: u32, out: &mut Vec<Shape>, outline: &[Vec<Rec>]) {
-    if depth > 16 || out.len() > 20000 { return; }
-    for k in kids(s, r) {
-        match k.typ {
-            SP => {
-                let mut sh = Shape { spid: 0, flags: 0, ph: None, body: None, depth };
-                let mut nested = false;
-                for c in kids(s, &k) {
-                    match c.typ {
-                        FSP if c.len() >= 8 => { sh.spid = u32le(s, c.start); sh.flags = u32le(s, c.start + 4); }
-                        CLIENT_DATA => if let Some(p) = kid(s, &c, PLACEHOLDER) { if p.len() >= 6 { sh.ph = Some((i32le(s, p.start), s[p.start + 4], s[p.start + 5])); } },
-                        CLIENT_TEXTBOX => {
-                            let recs: Vec<Rec> = kids(s, &c).collect();
-                            let mut b = text::body_from(s, &recs);
-                            if b.text.is_empty() { if let Some(i) = b.outline { if let Some(g) = outline.get(i as usize) { let o = text::body_from(s, g); b = Body { outline: Some(i), ..o }; } } }
-                            sh.body = Some(b);
-                        }
-                        SPGR => { nested = true; }
-                        _ => {}
-                    }
-                }
-                out.push(sh);
-                if nested { walk(s, &k, depth + 1, out, outline); }
+fn node(s: &[u8], mut a: Art, outline: &[Vec<Rec>], refd: &mut Vec<u32>) -> Node {
+    let mut ph = None;
+    if let Some(c) = a.client { if let Some(p) = kid(s, &c, PLACEHOLDER) { if p.len() >= 6 { ph = Some((i32le(s, p.start), s[p.start + 4], s[p.start + 5])); } } }
+    let mut body = None;
+    if let Some(c) = a.textbox {
+        let recs: Vec<Rec> = kids(s, &c).collect();
+        let mut b = text::body_from(s, &recs);
+        if b.text.is_empty() {
+            if let Some(i) = b.outline { if let Some(g) = outline.get(i as usize) { refd.push(i); let o = text::body_from(s, g); b = Body { outline: Some(i), ..o }; } }
+        }
+        body = Some(b);
+    }
+    let ks = std::mem::take(&mut a.kids);
+    let kids = ks.into_iter().map(|k| node(s, k, outline, refd)).collect();
+    Node { art: a, ph, body, kids }
+}
+/// スライド (またはマスター) の図形の木と背景の図形。文字だけのスライドは、一覧の組を本文にした図形 (形の番号 0) を並べる
+pub fn tree(d: &Doc, sr: &SlideRef) -> (Option<Node>, Option<Node>) {
+    let s = &d.s;
+    let mut refd = Vec::new();
+    let (mut t, mut bg) = (None, None);
+    if let Some(r) = sr.rec {
+        if let Some(dr) = kid(s, &r, RT_PP_DRAWING) {
+            if let Some(dg) = kid(s, &dr, art::DG) {
+                let (a, b) = art::read_drawing(s, &dg);
+                t = a.map(|a| node(s, a, &sr.outline, &mut refd));
+                bg = b.map(|b| node(s, b, &sr.outline, &mut refd));
             }
-            SPGR | 0xF002 => walk(s, &k, depth + 1, out, outline),
-            _ => {}
         }
     }
-}
-/// スライド (またはマスター) の図形と本文
-pub fn shapes(d: &Doc, sr: &SlideRef) -> Vec<Shape> {
-    let s = &d.s;
-    let mut out = Vec::new();
-    if let Some(r) = sr.rec {
-        if let Some(dr) = kid(s, &r, RT_PP_DRAWING) { walk(s, &dr, 0, &mut out, &sr.outline); }
-    }
-    let no_text = out.iter().all(|x| x.body.as_ref().map_or(true, |b| b.text.is_empty() && b.outline.is_none()));
-    if !sr.outline.is_empty() && (sr.rec.is_none() || no_text) {
+    fn has_text(n: &Node) -> bool { n.body.as_ref().map_or(false, |b| !b.text.is_empty() || b.outline.is_some()) || n.kids.iter().any(has_text) }
+    if !sr.outline.is_empty() && (sr.rec.is_none() || !t.as_ref().map_or(false, has_text)) {
         // 文字だけのスライド (スライドの入れ物が無い・図に文字が 1 つも無い・壊れて一覧を指す印が読めない):
         //   一覧の組を順に本文にする (@web-ppt/core の兜底と同じ考え)
-        for g in &sr.outline { out.push(Shape { spid: 0, flags: 0, ph: None, body: Some(text::body_from(s, g)), depth: 0 }); }
+        let root = t.get_or_insert_with(|| Node { art: Art::default(), ph: None, body: None, kids: vec![] });
+        for g in &sr.outline { root.kids.push(Node { art: Art::default(), ph: None, body: Some(text::body_from(s, g)), kids: vec![] }); }
     }
-    out
+    (t, bg)
+}
+fn node_json(o: &mut String, s: &[u8], n: &Node, depth: u32) {
+    art::art_head_json(o, s, &n.art);
+    if let Some((pos, t, sz)) = n.ph { let _ = write!(o, ",\"ph\":[{},{},{}]", pos, t, sz); }
+    if let Some(b) = &n.body { o.push_str(",\"body\":"); text::body_json(o, b); }
+    if !n.kids.is_empty() && depth < 40 {
+        o.push_str(",\"kids\":[");
+        for (i, k) in n.kids.iter().enumerate() { if i > 0 { o.push(','); } node_json(o, s, k, depth + 1); }
+        o.push(']');
+    }
+    o.push('}');
 }
 
 pub fn slide_json(d: &Doc, sr: &SlideRef) -> String {
-    let mut o = String::from("{\"shapes\":[");
-    let mut first = true;
-    for sh in shapes(d, sr) {
-        if sh.body.is_none() && sh.ph.is_none() { continue; }
-        if !first { o.push(','); }
-        first = false;
-        let _ = write!(o, "{{\"spid\":{},\"depth\":{}", sh.spid, sh.depth);
-        if let Some((pos, t, sz)) = sh.ph { let _ = write!(o, ",\"ph\":[{},{},{}]", pos, t, sz); }
-        if let Some(b) = &sh.body { o.push_str(",\"body\":"); text::body_json(&mut o, b); }
-        o.push('}');
+    let s = &d.s;
+    let (t, bg) = tree(d, sr);
+    let mut o = String::from("{");
+    // SlideAtom (0x03EF): 配置 (geom)・場所取りの種類 8 つ・masterIdRef・notesIdRef・印 (1 マスターの図形を使う・2 マスターの配色・4 マスターの背景)
+    if let Some(r) = sr.rec {
+        if let Some(a) = kid(s, &r, RT_SLIDE_ATOM) { if a.len() >= 24 {
+            let _ = write!(o, "\"layout\":[{},", u32le(s, a.start));
+            for k in 0..8 { if k > 0 { o.push(','); } let _ = write!(o, "{}", s[a.start + 4 + k]); }
+            let _ = write!(o, "],\"flags\":{},", u16le(s, a.start + 20));
+        } }
+        // 配色 (ColorSchemeAtom 0x07F0、instance 1 がこのスライドの配色): 背景・文字・影・題の文字・塗り・強調 3 つ
+        if let Some(c) = kids(s, &r).find(|k| k.typ == 0x07F0 && k.inst == 1 && k.len() >= 32) {
+            o.push_str("\"scheme\":[");
+            for k in 0..8 { if k > 0 { o.push(','); } let _ = write!(o, "{}", u32le(s, c.start + k * 4) & 0xFFFFFF); }
+            o.push_str("],");
+        }
+        if let Some(h) = kid(s, &r, RT_HEADERS_FOOTERS) { o.push_str("\"hf\":"); hf_json(&mut o, s, &h); o.push(','); }
     }
-    o.push(']');
-    if let Some(r) = sr.rec { if let Some(h) = kid(&d.s, &r, RT_HEADERS_FOOTERS) { o.push_str(",\"hf\":"); hf_json(&mut o, &d.s, &h); } }
+    o.push_str("\"tree\":");
+    match &t { Some(n) => node_json(&mut o, s, n, 0), None => o.push_str("null") }
+    if let Some(b) = &bg { o.push_str(",\"bg\":"); node_json(&mut o, s, b, 0); }
     o.push('}');
     o
 }
@@ -138,6 +149,29 @@ pub fn info_json(d: &Doc) -> String {
             o.push(']');
         }
     }
+    // リンクの先 (ExObjList 0x0409 → ExHyperlink 0x0FD7: ExHyperlinkAtom 0x0FD3 の id と CString。instance 0 名前・1 先・3 場所)
+    o.push_str("],\"links\":[");
+    if let Some(dr) = d.doc {
+        if let Some(xl) = kid(s, &dr, 0x0409) {
+            let mut first = true;
+            for h in kids(s, &xl).filter(|k| k.typ == 0x0FD7) {
+                let Some(a) = kid(s, &h, 0x0FD3).filter(|a| a.len() >= 4) else { continue };
+                if !first { o.push(','); }
+                first = false;
+                let _ = write!(o, "[{}", u32le(s, a.start));
+                for inst in [1u16, 3, 0] {
+                    o.push(',');
+                    match kids(s, &h).find(|k| k.typ == CSTRING && k.inst == inst) {
+                        Some(c) => { let u: Vec<u16> = (0..c.len() / 2).map(|i| u16le(s, c.start + i * 2) as u16).collect(); text::text_json(&mut o, &u); }
+                        None => o.push_str("null"),
+                    }
+                }
+                o.push(']');
+            }
+        }
+    }
+    o.push_str("],\"blips\":[");
+    for (i, b) in art::blip_store(s, d.doc).iter().enumerate() { if i > 0 { o.push(','); } let _ = write!(o, "[{},{},{}]", b.bt, b.size, b.embedded as u8); }
     o.push_str("],\"masters\":[");
     for (i, m) in d.masters.iter().enumerate() {
         if i > 0 { o.push(','); }
