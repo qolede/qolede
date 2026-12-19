@@ -70,6 +70,7 @@ export interface KernelsExports {
   dxf_doc_ents(s: number, e: number): number;
   dxf_doc_blocks(s: number, e: number): number;
   dxf_doc_tables(hs: number, he: number, ts: number, te: number, os: number, oe: number, maxDashes: number): number;   // 【追加 0.10621】HEADER と表 (dxf_tables.rs、結果は JSON)。【変更 0.10622】OBJECTS の範囲も (寸法スタイル・小さな表)
+  dxf_doc_dimvars(): number;   // 【追加 0.10636】図形の寸法の変数の表 (結果は JSON)
   dxf_enc(data: number, len: number): number;   // 【追加 0.10051】DXF の文字コードの決め方 (結果は JSON)
   dxf_code_page(data: number, len: number): number;   // 【追加 0.10051】試験用 ($DWGCODEPAGE の値の行)
   dxf_charset_name(data: number, len: number): number;   // 【追加 0.10051】$DWGCODEPAGE の値 → TextDecoder の名前
