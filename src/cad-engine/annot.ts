@@ -331,7 +331,13 @@ export function buildUnderlay(type: string, ins: Point2D, sx: number, sy: number
 /** 【追加 0.3434】【変更 0.8205 DxfReader から移し、DWG の拡張データでも使う】MTEXT の段組み。R2007 以降は 75 (種類 0 無し・1 固定・2 動的)・76 (数)・78 (逆向き)・79 (高さを自動)・48 (段の幅)・
  * 49 (段の間)・50 (段の高さ) の並び (101 の後は埋め込みの物なので読まない)。R2000 は拡張データ ACAD の
  * ACAD_MTEXT_COLUMN_INFO_BEGIN の後の「1070 番号・値」の組。図形の高さ (46) も R2000 は ACAD_MTEXT_DEFINED_HEIGHT_BEGIN の後 */
+/** 【変更 0.10695】段組みの読み (前半) と、MTEXT に付ける所 (後半 applyMtextColumns) に分けた。DXF の読みは rust/kernels の cad_annot.rs の
+ *  mtext_cols (DxfReader.mtextOf)。ここの前半は DWG の拡張データ (dwg-base.ts) のためだけに残す (DWG の読みも Rust に移したら消す) */
+export interface MtextColRead { seen: boolean; c: { type: number; count: number; width: number; gutter: number; heights: number[]; auto: boolean; reversed?: boolean }; defH: number; links: string[] }
 export function mtextColumnsOf(codes: { code: number; value: string }[], mt: CadMtext, linkMap: Map<string, { width: number; defH: number }> | null | undefined, handle?: string, defH0 = NaN) {
+  applyMtextColumns(readMtextColumns(codes, defH0), mt, linkMap, handle);
+}
+function readMtextColumns(codes: { code: number; value: string }[], defH0: number): MtextColRead {
   const c: { type: number; count: number; width: number; gutter: number; heights: number[]; auto: boolean; reversed?: boolean } = { type: 0, count: 0, width: 0, gutter: 0, heights: [], auto: false };
   let defH = defH0, seen = false;   // 【変更 0.8205】defH0: DWG の図形が持つ決めた高さ
   const put = (code: number, v: number) => {
@@ -393,6 +399,12 @@ export function mtextColumnsOf(codes: { code: number; value: string }[], mt: Cad
     if (codes[i].code !== 1000 || codes[i].value.trim() !== 'ACAD_MTEXT_COLUMNS_BEGIN') continue;
     for (let k = i + 1; k < codes.length && codes[k].code !== 1000 && codes[k].code !== 1001; k++) if (codes[k].code === 1005) links.push(codes[k].value.trim().toUpperCase());
   }
+  return { seen, c, defH, links };
+}
+/** 【追加 0.10695】読んだ段組みを MTEXT に付ける (続きの段の MTEXT へ段の幅を渡す linkMap も) */
+export function applyMtextColumns(r: MtextColRead, mt: CadMtext, linkMap: Map<string, { width: number; defH: number }> | null | undefined, handle?: string) {
+  const { seen, c, links } = r;
+  let defH = r.defH;
   const own = linkMap?.get(String(handle ?? mt._props?.handle ?? '').toUpperCase());
   if (own) { mt.refW = own.width; if (own.defH > 0 && !(defH > 0)) defH = own.defH; if (defH > 0) mt.colH = defH; }
   if (links.length && seen && c.type === 1 && c.width > 0) {   // 動的な段 (2) は自分が全部の字を持つ (続きの MTEXT は空)
