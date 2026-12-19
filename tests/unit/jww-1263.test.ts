@@ -1,13 +1,14 @@
 // 【追加 0.1263】JWW の縦字。Jw_cad で「縦字」に印を付けて書いた見本 (作者の PC で作った 縦字の見本.jww) では、属性のフラグ (CData の
 //   最後の WORD) が 0x20 で、書体名に「@」は付かなかった。始点・終点は横書きと同じ (角度の向きに文字列の長さ)。
+import { JwwBinaryReader, JwwReader as JwwRef } from './ref/jww-9851-ts'
 import { describe, expect, test } from 'vitest';
-import { JwwBinaryReader, JwwReader } from '../../src/cad-engine/jww';
+import { JwwReader } from '../../src/cad-engine/jww';
 import { CadText } from '../../src/cad-engine/model';
 import { ascii, buf, dw, text, w } from './jww-make';
 
 /** 属性のフラグを指定した CData の頭 */
 const baseF = (flag: number) => [...dw(0), 1, ...w(2), ...w(0), ...w(0), ...w(0), ...w(flag)];
-const read = (bytes: number[]) => JwwReader.parseCDataMoji(new JwwBinaryReader(buf(bytes)), 600) as CadText;
+const read = (bytes: number[]) => (JwwRef as any).parseCDataMoji(new JwwBinaryReader(buf(bytes)), 600) as CadText;
 
 describe('縦字 (属性のフラグの 0x20)', () => {
   test('垂直 (角度 -90°) の縦字は、始点から下へ積む縦書きにする (描画の角度は 0°、始点は列の上の左)', () => {

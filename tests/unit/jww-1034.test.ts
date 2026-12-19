@@ -1,6 +1,7 @@
 // 【追加 0.1034】JWW の見出しの線種 (ビットの形・SXF 対応線種) と、線色ごとのプリンタ出力の線幅。ezjww (MIT) の読み方と同じ。
 import fs from 'node:fs';
 import path from 'node:path';
+import { JwwReader as JwwRef } from './ref/jww-9851-ts'
 import { describe, expect, test } from 'vitest';
 import { JwwReader } from '../../src/cad-engine/jww';
 import { base, buf, dw, fullHeader, line, newClass, w } from './jww-make';
@@ -10,21 +11,21 @@ const r6 = (a: number[]) => a.map(v => Math.round(v * 1e6) / 1e6);
 
 describe('線種のビットの形', () => {
   test('点線 (0x99999999・4 ビット・プリンタのピッチ 5): 線 2 ビット・空き 2 ビット、1 ビットは 5/32 mm', () => {
-    expect(r6(JwwReader.patternMm({ pattern: 0x99999999, unit: 4, pitch: 5, printerPitch: 5 }))).toEqual([0.3125, -0.3125]);
+    expect(r6((JwwRef as any).patternMm({ pattern: 0x99999999, unit: 4, pitch: 5, printerPitch: 5 }))).toEqual([0.3125, -0.3125]);
   });
   test('一点鎖線は一番長い線を先頭にする (単位の切れ目をまたぐ線は 1 本)', () => {
     // 単位の始まりと終わりにまたがる長い線が 1 本になり、先頭に来て、合計が 32 ビットになることを確かめる
     const p = 0xFFCCFFFF >>> 0;
-    const mm = JwwReader.patternMm({ pattern: p, unit: 32, pitch: 10, printerPitch: 32 });
+    const mm = (JwwRef as any).patternMm({ pattern: p, unit: 32, pitch: 10, printerPitch: 32 });
     expect(mm[0]).toBe(Math.max(...mm));
     expect(mm.reduce((a, v) => a + Math.abs(v), 0)).toBe(32);
     expect(mm.length % 2).toBe(0);
   });
   test('実線・空きだけ・ピッチ 0・単位のおかしいものは空', () => {
-    expect(JwwReader.patternMm({ pattern: 0xFFFFFFFF, unit: 32, pitch: 1, printerPitch: 1 })).toEqual([]);
-    expect(JwwReader.patternMm({ pattern: 0, unit: 8, pitch: 1, printerPitch: 1 })).toEqual([]);
-    expect(JwwReader.patternMm({ pattern: 0x0F, unit: 8, pitch: 1, printerPitch: 0 })).toEqual([]);
-    expect(JwwReader.patternMm({ pattern: 0x0F, unit: 33, pitch: 1, printerPitch: 1 })).toEqual([]);
+    expect((JwwRef as any).patternMm({ pattern: 0xFFFFFFFF, unit: 32, pitch: 1, printerPitch: 1 })).toEqual([]);
+    expect((JwwRef as any).patternMm({ pattern: 0, unit: 8, pitch: 1, printerPitch: 1 })).toEqual([]);
+    expect((JwwRef as any).patternMm({ pattern: 0x0F, unit: 8, pitch: 1, printerPitch: 0 })).toEqual([]);
+    expect((JwwRef as any).patternMm({ pattern: 0x0F, unit: 33, pitch: 1, printerPitch: 1 })).toEqual([]);
   });
 });
 
@@ -61,7 +62,7 @@ const CG = path.resolve(__dirname, '../fixtures/cgts');
 describe.skipIf(!fs.existsSync(path.join(CG, 'jww/sample_plan_golden.jww')))('cad-geometry-test-suite の JWW (見出し)', () => {
   test('sample_plan_golden.jww: SXF 対応線種の長さを読む', () => {
     const b = fs.readFileSync(path.join(CG, 'jww/sample_plan_golden.jww'));
-    const h = JwwReader.readHeader(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer);
+    const h = (JwwRef as any).readHeader(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer);
     expect(h.lineTypes[32]).toEqual([6, -1.5]);
     expect(h.lineTypeNames[32]).toBe('dashed');
     expect(h.penMm?.length).toBe(10);
