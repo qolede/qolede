@@ -37,6 +37,7 @@ pub extern "C" fn dwg_tbl(kind: i32, pos: f64, end: f64, ver: i32, flags: i32, s
         49 => block_name(&mut r, sr.as_mut(), ver, flags, &mut out),   // 【追加 0.10896】
         0 => block_name(&mut r, sr.as_mut(), ver, flags, &mut out),    // 【追加 0.10897】見出しと名前だけ (画層の名前など)
         2001 => db_color(&mut r, ver, flags),                         // 【追加 0.10897】色見本 (DBCOLOR)
+        2002 => image_def(&mut r, sr.as_mut(), ver, flags, &mut out),  // 【追加 0.10898】画像の定義 (IMAGEDEF) のファイル名
         73 => mline_style(&mut r, sr.as_mut(), hr.as_mut(), ver, flags, start, ds_in, &mut out),   // 【追加 0.10896】
         69 => dimstyle(&mut r, sr.as_mut(), hr.as_mut(), ver, flags, start, ds_in, &mut out),   // 【追加 0.10895】
         _ => Err(-1),
@@ -308,4 +309,13 @@ fn db_color(r: &mut Bits, v: i32, flags: i32) -> R<()> {
     let x = r.bl()?;
     rec()[8] = (x as u32) as f64;
     Ok(())
+}
+
+/// 【追加 0.10898】画像の定義 (IMAGEDEF) のファイル名 (0.10897 までの _imageDefName)。見出しの後の クラスの版 BL・画像の大きさ 2RD・ファイル名。
+/// REC 5〜7 = ファイル名
+fn image_def(r: &mut Bits, mut sr: Option<&mut Bits>, v: i32, flags: i32, out: &mut Vec<u8>) -> R<()> {
+    tbl_head(r, v, flags)?;
+    r.bl()?;
+    r.rd()?; r.rd()?;
+    name(r, sr.as_deref_mut(), out, 5)
 }
