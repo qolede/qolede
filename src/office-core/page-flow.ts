@@ -3,7 +3,7 @@ import { htmlEl } from '../common/html';   // 【変更 0.1674】0.1673 まで�
 import { ommlParaMaths, ommlToMath } from './omml';
 import { mathDom } from './odf-math';
 import { Dml } from './dml';
-import { DocxDoc, applyProps, fieldKind, mapSymbol, readPPr, readRPr, readSectPr, readTblPr, readTcPr, readTrPr, roman, simpleFlow, tblLookOf, tblPrInto, tcPrInto, vmlColor, vmlLen, vmlStyle, wBorderCss } from './docx';
+import { DocxDoc, applyProps, fieldKind, readPPr, readRPr, readSectPr, readTblPr, readTcPr, readTrPr, roman, runItems, simpleFlow, tblLookOf, tblPrInto, tcPrInto, vmlColor, vmlLen, vmlStyle, wBorderCss } from './docx';
 import { TWIPS_PER_PT, twPx } from './units';
 import type { OfficeRel } from './prelude';
 import type { DmlCtx } from './dml';
@@ -447,11 +447,13 @@ const docxFlow = {
     const rPr = ooxmlChild(r, 'rPr');
     const R = readRPr(rPr, this.runBase(R0, rPr));
     const fld = ctx.fld;
-    for (const c of ooxmlChildren(r)) {
-      const n = c.localName;
-      if (n === 'rPr') continue;
-      if (n === 'fldChar') {
-        const t = ooxmlAttr(c, 'fldCharType');
+    // 【変更 0.11205】子の読み (文字・フィールドの印・記号の字など) は rust/kernels/src/docx.rs の run_items。要素が要るもの (図・脚注の参照・ルビ) だけ子を引く
+    let kids: Element[] | null = null;
+    const kid = (k: number) => (kids ??= ooxmlChildren(r))[k];
+    for (const it of runItems(r)) {
+      const n = it[0];
+      if (n === 'f') {
+        const t = it[1];
         if (t === 'begin') { fld.push({ instr: '', phase: 'instr', R }); fldHidden(fld, 1); }
         else if (t === 'separate') {
           const top = fld[fld.length - 1];
@@ -464,41 +466,44 @@ const docxFlow = {
         }
         continue;
       }
-      if (n === 'instrText') {
+      if (n === 'i') {
         const top = fld[fld.length - 1];
-        if (top && top.phase === 'instr') top.instr += c.textContent;
+        if (top && top.phase === 'instr') top.instr += it[1];
         continue;
       }
       if (fld.length && this.inHiddenField(ctx)) continue;
-      if (R.vanish && n !== 'lastRenderedPageBreak') continue;
+      if (R.vanish && n !== 'lrpb') continue;
       switch (n) {
-        case 't': this.text(pb, c.textContent, R, ctx); break;
-        case 'tab': case 'ptab': this.tab(pb, R, ctx); break;
-        case 'br': if (ooxmlAttr(c, 'type') === 'page' && pb.splitPage) await pb.splitPage(); else pb.add(htmlEl('br')); break;
+        case 't': case 'x': this.text(pb, it[1], R, ctx); break;
+        case 'tab': this.tab(pb, R, ctx); break;
+        case 'br': if (it[1] && pb.splitPage) await pb.splitPage(); else pb.add(htmlEl('br')); break;
         case 'cr': pb.add(htmlEl('br')); break;
-        case 'lastRenderedPageBreak': if (ctx.lrpb && pb.splitPage) await pb.splitPage(); break;
-        case 'noBreakHyphen': this.text(pb, '‑', R, ctx); break;
-        case 'softHyphen': this.text(pb, '­', R, ctx); break;
-        case 'sym': this.text(pb, mapSymbol(ooxmlAttr(c, 'font'), parseInt(ooxmlAttr(c, 'char') || '0', 16)), R, ctx); break;
-        case 'drawing': await this.drawing(c, pb, ctx); break;
-        case 'pict': case 'object': await this.vml(c, pb, ctx); break;
-        case 'AlternateContent': {
-          const ch = ooxmlChild(c, 'Choice');
-          const d = ch ? ooxmlChildren(ch).find(k => k.localName === 'drawing') : null;
-          if (d) await this.drawing(d, pb, ctx);
-          else {
-            const fb = ooxmlChild(c, 'Fallback');
-            for (const k of ooxmlChildren(fb)) if (k.localName === 'pict' || k.localName === 'object') await this.vml(k, pb, ctx);
+        case 'lrpb': if (ctx.lrpb && pb.splitPage) await pb.splitPage(); break;
+        case 'e': {
+          const c = kid(it[1]);
+          switch (c.localName) {
+            case 'drawing': await this.drawing(c, pb, ctx); break;
+            case 'pict': case 'object': await this.vml(c, pb, ctx); break;
+            case 'AlternateContent': {
+              const ch = ooxmlChild(c, 'Choice');
+              const d = ch ? ooxmlChildren(ch).find(k => k.localName === 'drawing') : null;
+              if (d) await this.drawing(d, pb, ctx);
+              else {
+                const fb = ooxmlChild(c, 'Fallback');
+                for (const k of ooxmlChildren(fb)) if (k.localName === 'pict' || k.localName === 'object') await this.vml(k, pb, ctx);
+              }
+              break;
+            }
+            case 'footnoteReference': case 'endnoteReference': this.noteRef(c, pb, ctx, R, c.localName === 'footnoteReference' ? 'fn' : 'en'); break;
+            case 'ruby': this.ruby(c, pb, ctx, R0); break;
           }
           break;
         }
-        case 'footnoteReference': case 'endnoteReference': this.noteRef(c, pb, ctx, R, n === 'footnoteReference' ? 'fn' : 'en'); break;
-        case 'footnoteRef': case 'endnoteRef':
+        case 'nr':
           if (ctx.noteNum) this.text(pb, String(ctx.noteNum), { ...R, va: 'superscript' }, ctx);
           break;
-        case 'ruby': this.ruby(c, pb, ctx, R0); break;
-        case 'pgNum': if (ctx.pageNum !== undefined) this.text(pb, String(ctx.pageNum), R, ctx); break;
-        case 'separator': case 'continuationSeparator': pb.add(htmlEl('span', 'ofd-fnsep'), false); break;
+        case 'pg': if (ctx.pageNum !== undefined) this.text(pb, String(ctx.pageNum), R, ctx); break;
+        case 'sep': pb.add(htmlEl('span', 'ofd-fnsep'), false); break;
       }
     }
   },
