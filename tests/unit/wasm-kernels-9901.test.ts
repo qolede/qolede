@@ -64,7 +64,9 @@ let utf8Mode = false;
 const u8s = (t: string) => Array.from(new TextEncoder().encode(t));
 const sjText = () => utf8Mode ? pick([ascii('ABC'), u8s('日本語の文字'), u8s('あ'), u8s('①ｱ'), [0xe3, 0x81], u8s('\uFEFFx'), []]) : pick([ascii('ABC'), [0x83, 0x65, 0x83, 0x58, 0x83, 0x67], ascii('^@BMa.bmp,10,20'), ascii('1,000'), [], ascii('x'.repeat(260)), [0x81, 0x45, 0x81, 0x45], [0xe3, 0x81, 0x82],
   // 【追加 0.9902】均等割付 (末尾の「・」)・jw_cad の設定の文字 (y=-1000 なら除く)
-  [0x41, 0x81, 0x40, 0x42, 0x81, 0x45, 0x81, 0x45], [0x81, 0x40, 0x81, 0x45], ascii('Printer_Orientation = 0'), ascii('View_Direct2d=-1.5'), [...ascii('A = 1'), 0x81, 0x45], ascii('A1 =\t.'), ascii('_A = 1'), ascii('A = 1x')]);
+  [0x41, 0x81, 0x40, 0x42, 0x81, 0x45, 0x81, 0x45], [0x81, 0x40, 0x81, 0x45], ascii('Printer_Orientation = 0'), ascii('View_Direct2d=-1.5'), [...ascii('A = 1'), 0x81, 0x45], ascii('A1 =\t.'), ascii('_A = 1'), ascii('A = 1x'),
+  // 【追加 0.9911】特殊文字 (上付き・重ね・書体の途中変更・文字色・効かせない・末尾の縮小)
+  ascii('m^u2'), ascii('^oA^wAB^nC'), ascii('^$3R^!B^/I^_U^-X^#^\\G^&^%N'), ascii('^*^u2^^^d3'), ascii('AB^5'), ascii('3.4^2*2'), ascii('^w1'), ascii('x^c'), [0x5e, 0x81, 0x9b, 0x5e, 0x24, 0x39], [0x83, 0x65, 0x5e, 0x6f, 0x81, 0x9b, 0x5e, 0x77, 0x31, 0x32], ascii('^@BM^ux'), [0xb1, 0x5e, 0x75, 0xb2]]);
 function cbase(v: number, style = pick([1, 2, 5, 100, 101, 105, 0]), color = pick([1, 2, 10, 100, 110, 9])) {
   const b = base({ style, color, layer: rnd(16), group: rnd(16), width: rnd(3) ? 0 : rnd(200) });
   if (v < 351) b.splice(8, 2);   // 線色幅の WORD は Ver3.51 から
@@ -203,4 +205,31 @@ describe('wasm-kernels-9901 JWW', () => {
     process.stderr.write(`jww 実物: ${n} 個\n`);
     expect(n).toBeGreaterThan(0);
   }, 600000);
+});
+
+// ---- 【追加 0.9911】JWC (文字の形を部品で決める。0.9902 の jwc.ts と比べる) ----
+import { JwcReader } from '../../src/cad-engine/jwc';
+import { JwcReader as JwcRef } from './ref/jwc-9902-ts';
+import { makeJwc } from './jwc-make';
+describe('wasm-kernels-9911 JWC', () => {
+  const sameJwc = async (u8: Uint8Array, tag: string) => {
+    const a = await run(() => JwcReader.parse(u8.slice().buffer, 'x.jwc'));
+    const b = await run(() => JwcRef.parse(u8.slice().buffer, 'x.jwc'));
+    if (a !== b && process.env.KERNELS_DUMP) fs.writeFileSync(process.env.KERNELS_DUMP, u8);
+    expect(a, tag).toBe(b);
+  };
+  test('乱数の文字の JWC で 0.9902 と同じ', async () => {
+    const texts = [ascii('m^u2'), ascii('^oA^wAB^nC'), ascii('^$3R^!B^/I^_U^-X^#^\\G^&^%N'), ascii('^*^u2^^^d3'), ascii('AB^5'), ascii('3.4^2*2'), ascii('^@BMa.bmp,10,20'),
+      [0x83, 0x65, 0x5e, 0x6f, 0x81, 0x9b], ascii('A\r\nB^u2'), ascii('x'), [0xb1, 0xb2], ascii('ABC DEF')];
+    const n = Number(process.env.KERNELS_FUZZ || 300);
+    for (let f = 0; f < n; f++) {
+      const ts = Array.from({ length: 1 + rnd(6) }, () => ({ s: [rnd(4000), rnd(4000)] as [number, number], e: pick([[rnd(4000), rnd(4000)], [0, 0]]) as [number, number], preset: rnd(11), layer: rnd(16), bytes: pick(texts) }));
+      await sameJwc(makeJwc({ texts: ts, lines: [[1, 2, 3, 4, 1, 1, 0]] }), 'jwc ' + f);
+    }
+  });
+  test('実物の JWC (KERNELS_JWC)', async () => {
+    const dir = process.env.KERNELS_JWC;
+    if (!dir) return;
+    for (const f of fs.readdirSync(dir).filter(f => /\.jw[cw]$/i.test(f))) await sameJwc(new Uint8Array(fs.readFileSync(path.join(dir, f))), f);
+  });
 });

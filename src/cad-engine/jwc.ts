@@ -31,7 +31,7 @@ import { FormatError, UserError } from '../common/errors';
 import { JWC_RECORDS, JWC_TEXT_BYTES, JWC_TEXT_POOL_BYTES } from '../common/limits';
 import { takeResult, withKernels } from '../common/kernels';
 import { Bounds2D, CadColor, CadDocument, CadEntity, CadHeader, CadLayer, CadLine, CadPoint, CadText, EntityProperties, PaperLayout, ParseWarn, Point2D } from './model';
-import { JwwReader } from './jww';
+import { JwwReader, jwwShapeTexts } from './jww';
 
 const FAMILY = 'jw_cad(c)data';
 
@@ -255,6 +255,7 @@ export const JwcReader = {
       return p;
     };
     const entities: CadEntity[] = [];
+    const texts: Parameters<typeof jwwShapeTexts>[0] = [];
     for (const s of shapes) {
       if (s.kind === 'line') entities.push(new CadLine(new Point2D(s.x1, s.y1), new Point2D(s.x2, s.y2), props(s, true)));
       else if (s.kind === 'point') entities.push(new CadPoint(new Point2D(s.x, s.y), props(s, false)));
@@ -270,13 +271,14 @@ export const JwcReader = {
           const x = s.x1 + Math.sin(rad) * pitch * i, y = s.y1 - Math.cos(rad) * pitch * i;   // 2 行目からは基線の下へ
           const t = Object.assign(new CadText(new Point2D(x, y), s.sizeY, line, s.angle, 1.0, '', 0, 0, new Point2D(x, y), p), { literal: true });
           t.jwwCell = true;   // 【追加 0.3403】始点は字の枠の下の端 (JWW と同じ)
-          if (lines.length === 1) JwwReader.applySpecial(t);   // 【追加 0.3401】特殊文字 (JWW と同じ。Jw_cad 10 で JWC に保存した図面にもある)
-          JwwReader.applyTextPitch(t, s.sizeX, s.sizeY, s.spacing, lines.length === 1 ? Math.hypot(s.x2 - s.x1, s.y2 - s.y1) : 0);
+          // 【追加 0.3401】特殊文字 (JWW と同じ。Jw_cad 10 で JWC に保存した図面にもある) と字の幅・字間。【変更 0.9911】形は部品が決める (jwwShapeTexts)
+          texts.push({ t, sizeX: s.sizeX, h: s.sizeY, spacing: s.spacing, end: lines.length === 1 ? Math.hypot(s.x2 - s.x1, s.y2 - s.y1) : 0, special: lines.length === 1 });
           entities.push(t);
         });
       }
       // 仮点 (temp) は描かない
     }
+    jwwShapeTexts(texts);
     // 【追加 0.3402】画像を置く文字「^@BM…」は、JWW と同じく画像の範囲の枠に替える (JWC は画像の中身を持たないので枠だけ)。
     //   0.3401 までは書いたままの文字で描いていた (作者の見本 shadow.jwc に 2 つ)
     const rasters = JwwReader.placeImages(entities, {}, []);

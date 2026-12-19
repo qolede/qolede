@@ -1,6 +1,6 @@
 // 【追加 0.3404】Jw_cad の文字の途中で書体を変える印 (^! ^/ ^_ ^- ^$1〜9 ^# ^\ ^& ^%)
 import { describe, expect, test } from 'vitest';
-import { jwwSpecialLayout } from '../../src/cad-engine/jww-special';
+import { jwwSpecialLayout } from './ref/jww-special-ts';
 import { JwwReader } from '../../src/cad-engine/jww';
 import { CadText } from '../../src/cad-engine/model';
 import { CadRenderer } from '../../src/app/formats/cad/cad-renderer';
