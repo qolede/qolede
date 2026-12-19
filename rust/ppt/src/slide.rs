@@ -38,6 +38,7 @@ fn hf_json(o: &mut String, s: &[u8], r: &Rec) {
 }
 
 /// 図形の木の 1 つに、場所取りと本文を付けたもの
+#[derive(Clone)]
 pub struct Node { pub art: Art, pub ph: Option<(i32, u8, u8)>, pub body: Option<Body>, pub kids: Vec<Node> }
 
 fn node(s: &[u8], mut a: Art, outline: &[Vec<Rec>], refd: &mut Vec<u32>) -> Node {
