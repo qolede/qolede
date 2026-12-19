@@ -40,6 +40,34 @@ export function treeSetOpen(rows: Map<number, HTMLElement>, id: number, open: bo
   }
   if (box) box.hidden = !open;
 }
+/**
+ * 【追加 0.11101】木の行の目の印 (● 出している・○ 隠した・◐ 一部を隠した)。形の無い行は空。IfcView と StepView が使う。
+ * total はその行の配下の形のある物の数、hidden はそのうち隠した数
+ */
+export function setEye(row: HTMLElement | undefined, total: number, hidden: number) {
+  const e = row?.querySelector(':scope > .ifc-h > .ifc-eye') as HTMLElement | null | undefined;
+  if (e) eyeState(e, total, hidden);
+}
+/** 【追加 0.11101】目の印の欄そのものに状態を書く */
+export function eyeState(e: HTMLElement, total: number, hidden: number) {
+  const t = total ? (hidden === 0 ? '●' : hidden >= total ? '○' : '◐') : '';
+  if (e.textContent === t) return;
+  e.textContent = t;
+  e.title = !total ? '' : hidden === 0 ? '表示中 (押すと隠す)' : hidden >= total ? '隠しています (押すと出す)' : '一部を隠しています (押すと全部出す)';
+  if (total) e.setAttribute('aria-label', e.title); else e.removeAttribute('aria-label');
+  e.classList.toggle('ifc-eye-off', !!total && hidden > 0);
+}
+/** 【追加 0.11101】目の印の欄 (押すと隠す・出す。行を選ばない) */
+export function eyeSpan(): HTMLElement {
+  const e = htmlEl('span', 'ifc-eye');
+  e.setAttribute('role', 'button');
+  return e;
+}
+/** 【追加 0.11101】目の印を押したとき: 配下が全部出ていれば隠し、1 つでも隠れていれば全部出す */
+export function toggleHidden(gl: IfcGl, ords: number[]) {
+  if (!ords.length) return;
+  gl.setHidden(ords, ords.every(o => !gl.isHidden(o)));
+}
 /** 【追加 0.2281】属性の表 (名前・値 + 単位。注があれば値の title に)。IfcView と StepView が分け合う (48 回目のレビュー RF2) */
 /** 【追加 0.5141】大きな 3D のファイルの「形状を読む」ボタンを、知らせの文 (info) のすぐ下に置く (IFC・STEP・3D メッシュで使う)。
  *  0.5121 までは文の上から 2.2em の決まった位置に置いたので、欄が狭く文が 2 行以上に折り返すと、2 行目の上にボタンが重なって文が読めなかった
@@ -78,6 +106,7 @@ export const IfcView = {
   count: null as HTMLElement | null,
   model: null as IfcModel | null,
   rows: new Map<number, HTMLElement>(),
+  visCount: new Map<number, [number, number]>(),   // 【追加 0.11101】行 → [配下の形のある物の数, 隠した数]
   sel: null as number | null,
   hits: [] as number[],
   hit: -1,
@@ -203,6 +232,7 @@ export const IfcView = {
     const h = htmlEl('div', 'ifc-h');
     const kids = IfcView.kidsOf(id);
     h.appendChild(htmlEl('span', 'ifc-tg', kids.length ? '▸' : ''));
+    h.appendChild(eyeSpan());   // 【追加 0.11101】
     if (id === LOOSE) {
       h.appendChild(htmlEl('span', 'ifc-name', '階層に入っていない物'));
     } else {
@@ -213,10 +243,72 @@ export const IfcView = {
     if (kids.length) { h.appendChild(htmlEl('span', 'ifc-cnt', String(kids.length))); n.setAttribute('aria-expanded', 'false'); }
     n.appendChild(h);
     IfcView.rows.set(id, n);
+    const c = IfcView.visCount.get(id);   // 【追加 0.11101】
+    if (c) setEye(n, c[0], c[1]);
     return n;
   },
   setOpen(id: number, open: boolean) {
     treeSetOpen(IfcView.rows, id, open, box => IfcView.fill(box, IfcView.kidsOf(id), 0));
+  },
+  /**
+   * 【追加 0.11101】行ごとの「配下の形のある物の数・隠した数」を数え直して、出ている行の目の印を直す。
+   * 木を 1 回だけ下から上へなめる (行ごとに配下をなめると、大きなモデルで行の数 × 物の数になる)
+   */
+  refreshEyes() {
+    const m = IfcView.model, gl = IfcView.gl;
+    if (!m) return;
+    const cnt = new Map<number, [number, number]>();
+    if (gl) {
+      const own = (id: number): [number, number] => { const o = IfcView.ordOf.get(id); return o === undefined ? [0, 0] : [1, gl.isHidden(o) ? 1 : 0]; };
+      const seen = new Set<number>();
+      // 子を全部数え終えてから親を足す (積み木の順)。同じ物が 2 か所に出るときは、先に出た所だけで数える
+      const tops = [...m.roots, ...m.loose];
+      const st: [number, boolean][] = tops.toReversed().map(id => [id, false]);
+      while (st.length) {
+        const [id, done] = st.pop() as [number, boolean];
+        if (done) {
+          const c = own(id);
+          for (const k of m.kids(id)) { const x = cnt.get(k); if (x) { c[0] += x[0]; c[1] += x[1]; } }
+          cnt.set(id, c);
+          continue;
+        }
+        if (seen.has(id)) continue;
+        seen.add(id);
+        st.push([id, true]);
+        const k = m.kids(id);
+        for (let i = k.length - 1; i >= 0; i--) if (!seen.has(k[i])) st.push([k[i], false]);
+      }
+      const lo: [number, number] = [0, 0];
+      for (const id of m.loose) { const x = cnt.get(id); if (x) { lo[0] += x[0]; lo[1] += x[1]; } }
+      cnt.set(LOOSE, lo);
+    }
+    IfcView.visCount = cnt;
+    for (const [id, row] of IfcView.rows) { const c = cnt.get(id) || [0, 0]; setEye(row, c[0], c[1]); }
+    IfcView.syncTypeEyes();
+  },
+  /** 【追加 0.11101】種類 (IFCWALL など) の形のある物の通し番号 */
+  ordsOfType(ty: string) {
+    const m = IfcView.model, out: number[] = [];
+    if (!m) return out;
+    for (const e of IfcView.elems) if (e && m.type(e.id) === ty) out.push(e.ord);
+    return out;
+  },
+  /** 【追加 0.11101】概要の種類ごとの件数の表の目の印を直す */
+  syncTypeEyes() {
+    const side = IfcView.side, gl = IfcView.gl;
+    if (!side) return;
+    const m = IfcView.model, c = new Map<string, [number, number]>();
+    if (gl && m) for (const e of IfcView.elems) {   // 種類ごとの数を 1 回なめて数える
+      if (!e) continue;
+      const ty = m.type(e.id), x = c.get(ty) || [0, 0];
+      x[0]++; if (gl.isHidden(e.ord)) x[1]++;
+      c.set(ty, x);
+    }
+    for (const tr of Array.from(side.querySelectorAll('tr[data-ty]')) as HTMLElement[]) {
+      const e = tr.querySelector('.ifc-eye') as HTMLElement | null;
+      const x = c.get(tr.dataset.ty as string) || [0, 0];
+      if (e) eyeState(e, x[0], x[1]);
+    }
   },
   closeAll() {
     for (const [id, n] of IfcView.rows) if (n.getAttribute('aria-expanded') === 'true') IfcView.setOpen(id, false);
@@ -228,6 +320,10 @@ export const IfcView = {
     const n = h.parentElement as HTMLElement;
     const id = Number(n.dataset.id);
     if (t.classList.contains('ifc-tg')) { IfcView.setOpen(id, n.getAttribute('aria-expanded') !== 'true'); return; }
+    if (t.classList.contains('ifc-eye')) {   // 【追加 0.11101】目の印は隠す・出すだけ (行を選ばない)
+      if (IfcView.gl && t.textContent) toggleHidden(IfcView.gl, id === LOOSE ? (IfcView.model as IfcModel).loose.flatMap(k => IfcView.ordsUnder(k)) : IfcView.ordsUnder(id));
+      return;
+    }
     if (n.hasAttribute('aria-expanded') && (id === LOOSE || IfcView.sel === id)) IfcView.setOpen(id, n.getAttribute('aria-expanded') !== 'true');
     if (id !== LOOSE) IfcView.select(id);
   },
@@ -367,6 +463,7 @@ export const IfcView = {
     IfcView.gl = gl;
     const seq = IfcView.seq, alive = () => seq === IfcView.seq;
     gl.onPick = ord => { const e = IfcView.elems[ord]; IfcView.select(e ? e.id : null); };
+    gl.onVis = () => IfcView.refreshEyes();   // 【追加 0.11101】
     info.textContent = '';
     // 【変更 0.864】待ちの表示を共通の型 (Busy) にした。割合は取り出した数から出す
     const busy = Busy.show(box, '形状の部品を用意しています');
@@ -401,6 +498,7 @@ export const IfcView = {
     if (!res || !alive()) return;
     for (const d of res.lines) gl.addLine(d);
     gl.refit();
+    IfcView.refreshEyes();   // 【追加 0.11101】形のある行に目の印を出す
     const main = gl.touched ? null : mainBox(IfcView.elems);
     if (main) gl.focus(main);
     if (IfcView.sel !== null) IfcView.lightUp(IfcView.sel);
@@ -425,6 +523,7 @@ export const IfcView = {
           if (!add.elems) return;
           r.elems += add.elems; r.tris += add.tris;
           got.add(e.id); IfcView.noShape.delete(e.id);
+          IfcView.refreshEyes();   // 【追加 0.11101】
           if (IfcView.sel === e.id) IfcView.lightUp(e.id);
         });
         if (!rr || !alive()) return;
@@ -518,11 +617,19 @@ export const IfcView = {
       const th = htmlEl('th', '', ifcTypeName(ty) + (ifcTypeJp(ty) ? ' (' + ifcTypeJp(ty) + ')' : '')) as HTMLTableCellElement;
       th.scope = 'row';
       const td = htmlEl('td', 'ifc-num', c.toLocaleString('ja-JP'));
+      // 【追加 0.11101】種類ごとに隠す・出す目の印 (名前の前。形のある種類だけ印が出る)
+      if (IfcView.model?.counts.has(ty)) {
+        tr.dataset.ty = ty;
+        const e = eyeSpan();
+        e.addEventListener('click', () => { if (IfcView.gl && e.textContent) toggleHidden(IfcView.gl, IfcView.ordsOfType(ty)); });
+        th.prepend(e);
+      }
       tr.append(th, td);
       body.appendChild(tr);
     }
     t.appendChild(body);
     side.appendChild(t);
+    IfcView.syncTypeEyes();   // 【追加 0.11101】
   },
   // 木の名前を探して次・前の当たりへ動く (全角半角・大文字小文字・空白を見ない)
   search(q: string, dir: number) {
@@ -574,6 +681,6 @@ export const IfcView = {
     IfcView.glInfo = null; IfcView.elems = []; IfcView.ordOf = new Map(); IfcView.noShape = new Set(); IfcView.file = null; IfcView.note = null;
     if (IfcView.host) IfcView.host.classList.remove('md-map');
     IfcView.host = null; IfcView.wrap = null; IfcView.tree = null; IfcView.side = null; IfcView.count = null; IfcView.model = null;
-    IfcView.rows = new Map(); IfcView.sel = null; IfcView.hits = []; IfcView.hit = -1;
+    IfcView.rows = new Map(); IfcView.visCount = new Map(); IfcView.sel = null; IfcView.hits = []; IfcView.hit = -1;
   }
 };

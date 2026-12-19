@@ -7,12 +7,15 @@
 //     (画像がまだ届いていない間は頂点の色だけ)。画像の向きは glTF の決まり (v が 0 で画像の上の行)。
 //   ・【追加 0.2661】断面: X・Y・高さのどれかの向きの面で切り、片側を描かない (切った所の奥の面は断面の色で塗る)。
 //     上の操作の帯の欄で向き・位置・どちら側を残すかを選ぶ。クリックで物を選ぶときも、切って消した側の物は選ばない
+//   ・【追加 0.11101】物を隠す: 物ごとの印 (見出しの R8 テクスチャー) を「選んだ = 1」「隠した = 2」のビットにし、隠した物の頂点は
+//     画面の外へ出して描かない (描く回数・バッファーは変えない)。クリックでも選ばない。帯の「隠す」「選んだ物だけ」「全部出す」
 // =================================================================================================
 import { compileGlProgram, Gl3d, mat4LookAt, mat4MulF32, mat4Perspective, type Scene } from '../landxml/landxml-gl';
 import { IFC_VERTEX_BYTES, type IfcBatch } from './ifc-geom';
 import { IFC_GLASS_SORT_PIECES } from '../../../common/limits';   // 【追加 0.787】
 
 const SEL_W = 4096;
+const SEL = 1, HID = 2;   // 【追加 0.11101】物ごとの印のビット (選んだ・隠した)
 const VS = `#version 300 es
 layout(location = 0) in vec3 aPos;
 layout(location = 1) in vec3 aNor;
@@ -29,7 +32,9 @@ flat out float vS;
 void main() {
   int e = int(aOrd);
   vP = aPos;
-  vS = texelFetch(uSel, ivec2(e & ${SEL_W - 1}, e >> 12), 0).r;
+  int f = int(texelFetch(uSel, ivec2(e & ${SEL_W - 1}, e >> 12), 0).r * 255.0 + 0.5);   // 【変更 0.11101】印のビット (1 選んだ・2 隠した)
+  vS = float(f & 1);
+  if ((f & 2) != 0) { vN = vec3(0.0); vC = vec4(0.0); vUv = vec2(0.0); gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }   // 隠した物は画面の外へ (三角形ごと省かれる)
   vN = aNor;
   vC = aCol;
   vUv = aUv;
@@ -73,11 +78,15 @@ const VSP = `#version 300 es
 layout(location = 0) in vec3 aPos;
 layout(location = 3) in float aOrd;
 uniform mat4 uM;
+uniform highp sampler2D uSel;
 flat out vec4 vC;
 out vec3 vP;
 void main() {
   vP = aPos;
-  int e = int(aOrd) + 1;
+  int s = int(aOrd);
+  int f = int(texelFetch(uSel, ivec2(s & ${SEL_W - 1}, s >> 12), 0).r * 255.0 + 0.5);
+  if ((f & 2) != 0) { vC = vec4(0.0); gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }   // 【追加 0.11101】隠した物は選ばない
+  int e = s + 1;
   vC = vec4(float(e & 255), float((e >> 8) & 255), float((e >> 16) & 255), 255.0) / 255.0;
   gl_Position = uM * vec4(aPos, 1.0);
 }`;
@@ -132,7 +141,14 @@ export class IfcGl extends Gl3d {
   glassOrder: GlassPiece[] = [];
   glassEye = '';
   selTex: WebGLTexture | null = null;
+  /** 物ごとの印 (通し番号の順)。ビット 1 = 選んだ、2 = 隠した (【変更 0.11101】0.11100 までは選んだ物だけ 255) */
   selData = new Uint8Array(SEL_W);
+  /** 【追加 0.11101】物の数 (通し番号の上限 + 1)。「選んだ物だけ」で残りを隠すのに使う */
+  nOrd = 0;
+  /** 【追加 0.11101】隠した物が変わったとき (木の目の印を直す) */
+  onVis: (() => void) | null = null;
+  visEls: { hide: HTMLButtonElement; only: HTMLButtonElement; all: HTMLButtonElement } | null = null;
+  visPanel: HTMLElement | null = null;
   fbo: WebGLFramebuffer | null = null;
   fboTex: WebGLTexture | null = null;
   fboDepth: WebGLRenderbuffer | null = null;
@@ -165,6 +181,8 @@ export class IfcGl extends Gl3d {
     this.cutPanel = this.makeCutPanel();
     const bar = view.parentElement?.parentElement?.querySelector(':scope > .ifc-bar');
     (bar || view).appendChild(this.cutPanel);
+    this.visPanel = this.makeVisPanel();   // 【追加 0.11101】隠す・選んだ物だけ・全部出す (断面の欄の前)
+    this.cutPanel.before(this.visPanel);
     const c = this.canvas;
     c.addEventListener('wheel', () => { this.touched = true; }, { passive: true });
     c.addEventListener('pointerdown', e => { this.touched = true; this.downAt = e.button === 0 && !e.shiftKey ? [e.clientX, e.clientY] : null; });
@@ -187,6 +205,7 @@ export class IfcGl extends Gl3d {
   }
   /** 物の数が増えても選択の見出しに入るようにする */
   reserve(nElems: number) {
+    if (nElems > this.nOrd) this.nOrd = nElems;   // 【追加 0.11101】
     if (nElems <= this.selData.length || !this.gl) return;
     const h = Math.ceil(Math.max(nElems, this.selData.length * 2) / SEL_W);
     const x = new Uint8Array(h * SEL_W);
@@ -299,13 +318,65 @@ export class IfcGl extends Gl3d {
   setSelected(ords: number[]) {
     const gl = this.gl;
     if (!gl || !this.ready) return;
-    this.selData.fill(0);
-    for (const o of ords) this.selData[o] = 255;
+    const d = this.selData;
+    for (let i = 0; i < d.length; i++) d[i] &= ~SEL;
+    for (const o of ords) if (o >= 0 && o < d.length) d[o] |= SEL;
     this.hasSel = ords.length > 0;
+    this.upload();
+    this.syncVisPanel();
+  }
+  /** 【追加 0.11101】印を GPU に送り直して描く */
+  private upload() {
+    const gl = this.gl;
+    if (!gl || !this.ready) return;
     gl.bindTexture(gl.TEXTURE_2D, this.selTex);
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, SEL_W, this.selData.length / SEL_W, gl.RED, gl.UNSIGNED_BYTE, this.selData);
     this.schedule();
+  }
+  /** 【追加 0.11101】物を隠す・出す (通し番号) */
+  setHidden(ords: Iterable<number>, hide: boolean) {
+    const d = this.selData;
+    for (const o of ords) if (o >= 0 && o < d.length) d[o] = hide ? d[o] | HID : d[o] & ~HID;
+    this.visChanged();
+  }
+  /** 【追加 0.11101】隠した物か */
+  isHidden(o: number) { return o >= 0 && o < this.selData.length && (this.selData[o] & HID) !== 0; }
+  /** 【追加 0.11101】隠した物の数 */
+  hiddenCount() { let n = 0; const d = this.selData; for (let i = 0; i < this.nOrd && i < d.length; i++) if (d[i] & HID) n++; return n; }
+  /** 【追加 0.11101】選んだ物を隠す */
+  hideSelected() { const d = this.selData; for (let i = 0; i < d.length; i++) if (d[i] & SEL) d[i] |= HID; this.visChanged(); }
+  /** 【追加 0.11101】選んだ物だけを出し、ほかは隠す (選んだ物が無ければ何もしない) */
+  showOnlySelected() {
+    if (!this.hasSel) return;
+    const d = this.selData;
+    for (let i = 0; i < d.length; i++) d[i] = d[i] & SEL ? d[i] & ~HID : d[i] | HID;
+    this.visChanged();
+  }
+  /** 【追加 0.11101】隠した物を全部出す */
+  showAll() { const d = this.selData; for (let i = 0; i < d.length; i++) d[i] &= ~HID; this.visChanged(); }
+  private visChanged() { this.upload(); this.syncVisPanel(); this.onVis?.(); }
+  // 【追加 0.11101】隠す・選んだ物だけ・全部出すのボタン
+  private makeVisPanel(): HTMLElement {
+    const box = document.createElement('span');
+    box.className = 'ifc-vis';
+    box.setAttribute('role', 'group');
+    box.setAttribute('aria-label', '表示する物');
+    const b = (t: string, title: string, fn: () => void) => { const x = document.createElement('button'); x.type = 'button'; x.textContent = t; x.title = title; x.addEventListener('click', fn); box.appendChild(x); return x; };
+    const hide = b('隠す', '選んだ物を隠す (木の行の ● を押しても隠せる)', () => this.hideSelected());
+    const only = b('選んだ物だけ', '選んだ物だけを出し、ほかを隠す', () => this.showOnlySelected());
+    const all = b('全部出す', '隠した物を全部出す', () => this.showAll());
+    this.visEls = { hide, only, all };
+    this.syncVisPanel();
+    return box;
+  }
+  private syncVisPanel() {
+    const e = this.visEls;
+    if (!e) return;
+    e.hide.disabled = e.only.disabled = !this.hasSel;
+    const n = this.hiddenCount();
+    e.all.disabled = n === 0;
+    e.all.textContent = n ? '全部出す (' + n.toLocaleString('ja-JP') + ' 物を隠し中)' : '全部出す';
   }
   /** 範囲が画面に入るところまで寄る */
   focus(box: number[]) {
@@ -482,6 +553,9 @@ export class IfcGl extends Gl3d {
     gl.useProgram(prog);
     gl.uniformMatrix4fv(gl.getUniformLocation(prog, 'uM'), false, this.matrix(w, h));
     this.setClip(prog);   // 【追加 0.2661】切って消した側の物は選ばない
+    gl.activeTexture(gl.TEXTURE0);   // 【追加 0.11101】隠した物は選ばない
+    gl.bindTexture(gl.TEXTURE_2D, this.selTex);
+    gl.uniform1i(gl.getUniformLocation(prog, 'uSel'), 0);
     for (const p of [...this.parts, ...this.glass]) { gl.bindVertexArray(p.vao); gl.drawElements(gl.TRIANGLES, p.n, gl.UNSIGNED_INT, 0); }
     gl.bindVertexArray(null);
     const px = new Uint8Array(4);
@@ -492,6 +566,7 @@ export class IfcGl extends Gl3d {
   }
   override dispose() {
     this.cutPanel?.remove();   // 【追加 0.2661】
+    this.visPanel?.remove();   // 【追加 0.11101】
     const gl = this.gl;
     if (gl) {
       for (const p of this.glass) { gl.deleteBuffer(p.vb); gl.deleteBuffer(p.ib); gl.deleteVertexArray(p.vao); }
