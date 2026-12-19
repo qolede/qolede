@@ -22,6 +22,22 @@ const MESH: i32 = 30;   // 【追加 0.9923】
 /// LWPOLYLINE などの点の数の上限 (src/common/limits.ts の DWG_POLY_POINTS と同じ)
 const POLY_POINTS: i32 = 2_000_000;
 
+/// 【追加 0.9924】文字の流れ (R2007 から、図形の文字列はここ) の位置と終わり。spos が NaN なら無し。読み終えた位置は REC[63]
+#[no_mangle]
+pub extern "C" fn dwg_ent_body_s(kind: i32, pos: f64, end: f64, ver: i32, spos: f64, send: f64) -> i32 {
+    let d = data();
+    let mut r = Bits::new(d, pos as i64, end as i64);
+    let mut sr = if spos.is_nan() { None } else { Some(Bits::new(d, spos as i64, send as i64)) };
+    let st = match kind {
+        1 | 2 | 3 => text(&mut r, sr.as_mut(), ver, kind),
+        _ => Err(-1),
+    };
+    let o = rec();
+    o[1] = r.pos as f64;
+    o[63] = match &sr { Some(s) => s.pos as f64, None => f64::NAN };
+    match st { Ok(()) => 0, Err(e) => e }
+}
+
 #[no_mangle]
 pub extern "C" fn dwg_ent_body(kind: i32, pos: f64, end: f64, ver: i32) -> i32 {
     let mut r = Bits::new(data(), pos as i64, end as i64);
@@ -263,5 +279,82 @@ fn mesh(r: &mut Bits, v: i32) -> R<()> {
     let owned = if v >= 18 { r.bl()? } else { 0 };
     let o = rec();
     o[2] = flags as f64; o[3] = m as f64; o[4] = n as f64; o[5] = owned as f64;
+    Ok(())
+}
+
+/// 【追加 0.9924】図形の文字列 (BaseDwgParser._entT): R2007 からは文字の流れの TU (流れが無ければ空)、前は本体の TV。
+/// バイトを out に足し、REC[at] = 種類 (0 空・1 8 ビットの文字コード・2 UTF-16LE)、at+1 = 始まり、at+2 = 長さ
+fn ent_t(r: &mut Bits, sr: Option<&mut Bits>, v: i32, out: &mut Vec<u8>, at: usize) -> R<()> {
+    let (k, span) = if v >= 21 {
+        match sr { Some(s) => (2.0, s.tu_raw(out)?), None => (0.0, (out.len(), 0)) }
+    } else { (1.0, r.text_raw(out)?) };
+    let o = rec();
+    o[at] = k; o[at + 1] = span.0 as f64; o[at + 2] = span.1 as f64;
+    Ok(())
+}
+
+/// 【追加 0.9924】TEXT・ATTRIB・ATTDEF (仕様書 20.4.3〜20.4.5) の本体。
+/// REC 2 = 高さ (elevation)、3・4 = 挿入点、5 = 揃えの点の有無、6・7 = 揃えの点、8〜10 = 押し出し、11 = 斜体の角度、12 = 回転、13 = 文字の高さ、
+/// 14 = 幅の係数、15 = 向きの印、16・17 = 横と縦の揃え、18〜20 = 文字 (ent_t)。ATTRIB・ATTDEF は 21 = 種類 (R2018 から。前は 1)、
+/// 種類が 1 以下なら 22〜24 = タグ (ent_t)、25 = 属性の旗。種類が 2 以上 (複数行の属性) はそこで止め、続きは JS が読む。
+/// 文字のバイトは RESULT
+fn text(r: &mut Bits, mut sr: Option<&mut Bits>, v: i32, kind: i32) -> R<()> {
+    let mut out: Vec<u8> = Vec::new();
+    let (mut elev, ins, mut align, ex, mut oblique, mut rot, height, mut width, mut gen, mut ha, mut va);
+    align = None; elev = 0.0; oblique = 0.0; rot = 0.0; width = 1.0; gen = 0; ha = 0; va = 0;
+    if v <= 14 {
+        elev = r.bd()?;
+        ins = r.rd2()?;
+        align = Some(r.rd2()?);
+        ex = r.bd3()?;
+        r.bd()?;
+        oblique = r.bd()?;
+        rot = r.bd()?;
+        height = r.bd()?;
+        width = r.bd()?;
+        ent_t(r, sr.as_deref_mut(), v, &mut out, 18)?;
+        gen = r.bs()?;
+        ha = r.bs()?;
+        va = r.bs()?;
+    } else {
+        let f = r.ub()?;
+        if f & 0x01 == 0 { elev = r.rd()?; }
+        ins = r.rd2()?;
+        if f & 0x02 == 0 { let x = r.dd(ins[0])?; let y = r.dd(ins[1])?; align = Some([x, y]); }
+        ex = r.be(false)?;
+        r.bt(false)?;
+        if f & 0x04 == 0 { oblique = r.rd()?; }
+        if f & 0x08 == 0 { rot = r.rd()?; }
+        height = r.rd()?;
+        if f & 0x10 == 0 { width = r.rd()?; }
+        ent_t(r, sr.as_deref_mut(), v, &mut out, 18)?;
+        if f & 0x20 == 0 { gen = r.bs()?; }
+        if f & 0x40 == 0 { ha = r.bs()?; }
+        if f & 0x80 == 0 { va = r.bs()?; }
+    }
+    {
+        let o = rec();
+        o[2] = elev; o[3] = ins[0]; o[4] = ins[1];
+        match align { Some(a) => { o[5] = 1.0; o[6] = a[0]; o[7] = a[1]; } None => { o[5] = 0.0; } }
+        o[8] = ex[0]; o[9] = ex[1]; o[10] = ex[2]; o[11] = oblique; o[12] = rot; o[13] = height; o[14] = width;
+        o[15] = gen as f64; o[16] = ha as f64; o[17] = va as f64;
+    }
+    if kind == 2 || kind == 3 {
+        if v >= 24 { r.ub()?; }
+        let mt = if v >= 32 { r.ub()? } else { 1 };
+        rec()[21] = mt as f64;
+        if mt <= 1 {
+            let res = (|| -> R<()> {
+                ent_t(r, sr.as_deref_mut(), v, &mut out, 22)?;
+                r.bs()?;
+                let af = r.ub()?;
+                rec()[25] = af as f64;
+                Ok(())
+            })();
+            crate::set_result(out);
+            return res;
+        }
+    }
+    crate::set_result(out);
     Ok(())
 }

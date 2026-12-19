@@ -178,6 +178,20 @@ impl<'a> Bits<'a> {
         if pre { return self.bd(); }
         if self.bit()? { Ok(0.0) } else { self.bd() }
     }
+    /// 【追加 0.9924】readText のバイト (長さ BS、0 以下なら空)。文字にするのは JS (TextDecoder)。out に足し、(始まり, 長さ) を返す
+    pub fn text_raw(&mut self, out: &mut Vec<u8>) -> R<(usize, usize)> {
+        let n = self.bs()?;
+        let at = out.len();
+        for _ in 0..n.max(0) { let b = self.ub()?; out.push(b as u8); }
+        Ok((at, out.len() - at))
+    }
+    /// 【追加 0.9924】readTU のバイト (字数 BS、0 以下なら空。1 字 2 バイト、UTF-16LE)
+    pub fn tu_raw(&mut self, out: &mut Vec<u8>) -> R<(usize, usize)> {
+        let n = self.bs()?;
+        let at = out.len();
+        for _ in 0..n.max(0) { let a = self.ub()?; let b = self.ub()?; out.push(a as u8); out.push(b as u8); }
+        Ok((at, out.len() - at))
+    }
     /// skip(n) (確かめない)。JS の数で表せないほど遠くへ動くときは、次の読みが必ず止まる所へ置く
     #[inline]
     pub fn skip(&mut self, n: f64) {
