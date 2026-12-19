@@ -3,7 +3,7 @@
 import { describe, it, expect } from 'vitest';
 import { readMesh } from '../../src/mesh/index';
 import { meshToStepGeom } from '../../src/mesh/convert';
-import { parseMapArgs } from '../../src/mesh/obj';
+import { parseMapArgs } from './ref/mesh-11512/mtl';   // 【変更 0.11512】読みは rust/kernels の mesh_tex.rs (前の TypeScript の写し)
 import { convertOcct, STEP_VERTEX_BYTES } from '../../src/occt/convert';
 import { textureScale, textureNotes } from '../../src/app/formats/step/mesh-texture';
 
