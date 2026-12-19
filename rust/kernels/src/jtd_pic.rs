@@ -1,0 +1,606 @@
+// =================================================================================================
+// 【追加 0.9871】一太郎の埋め込みの画像と図のバイトを読む所 (作者の方針 2026-12-18「WebAssembly で処理できない処理を除き、なるべく
+//   Rust/WebAssembly で。直すときに TypeScript と Rust の両方を触らずに済むように」)。0.9861 までは src/office-core/jtd.ts の
+//   embeddedJpeg・embeddedImage・embeddedDib・snapshot32・gciSvg と linkAnchors のバイトを読む所 (TypeScript)。読み方・結果は前と同じ。
+//   前の TypeScript は tests/unit/ref/jtd-ts.ts に凍結し、tests/unit/wasm-kernels-9871.test.ts が同じ結果かを比べる。呼ぶ所は
+//   src/office-core/jtd-kernels.ts (jtdPic・jtdGci・jtdLinks)。
+//   jtd_pic (kind 1 JPEG・2 画像 (JPEG・PNG・GIF・EMF の位置)・3 DIB を BMP に・4 JSSnapShot32 の画像と文字)、jtd_gci (JSSnapShot32 の線・
+//   図形・文字を SVG に)、jtd_links (/EmbeddingInfo と /Frame から埋め込みと枠の組)。返り値: 0 = 前の null、1 = 値あり、2 = 前の TypeScript で
+//   例外 (DataView の範囲の外の読み) になった入力。
+//   文字は UTF-16 の単位のまま扱い (JS の String.fromCharCode と同じ。片方だけのサロゲートも残す)、JSON の \uXXXX で JS に渡す。
+//   数の文字は jsutil.rs の String(数)・toFixed。三角関数は JS の Math を呼ぶ
+// =================================================================================================
+use crate::jsutil::{js_num_push, js_to_fixed};
+
+#[link(wasm_import_module = "env")]
+extern "C" {
+    fn js_atan2(y: f64, x: f64) -> f64;
+    fn js_sin(x: f64) -> f64;
+    fn js_cos(x: f64) -> f64;
+}
+
+/// 前の TypeScript で例外 (DataView の範囲の外の読み) になった所
+struct Throw;
+type R<T> = Result<T, Throw>;
+
+fn le16(b: &[u8], p: usize) -> u32 { u16::from_le_bytes([b[p], b[p + 1]]) as u32 }
+fn le32(b: &[u8], p: usize) -> u32 { u32::from_le_bytes([b[p], b[p + 1], b[p + 2], b[p + 3]]) }
+fn be16(b: &[u8], p: usize) -> u32 { u16::from_be_bytes([b[p], b[p + 1]]) as u32 }
+fn be32(b: &[u8], p: usize) -> u32 { u32::from_be_bytes([b[p], b[p + 1], b[p + 2], b[p + 3]]) }
+/// DataView の読み (範囲の外は例外)
+struct V<'a>(&'a [u8]);
+impl V<'_> {
+    fn ok(&self, p: u64, n: u64) -> R<usize> { if p + n > self.0.len() as u64 { Err(Throw) } else { Ok(p as usize) } }
+    fn u16(&self, p: u64) -> R<u32> { let o = self.ok(p, 2)?; Ok(le16(self.0, o)) }
+    fn u32(&self, p: u64) -> R<u32> { let o = self.ok(p, 4)?; Ok(le32(self.0, o)) }
+    fn i32(&self, p: u64) -> R<i64> { Ok(self.u32(p)? as i32 as i64) }
+}
+fn matchs(b: &[u8], p: usize, s: &[u8]) -> bool { p + s.len() <= b.len() && &b[p..p + s.len()] == s }
+/// JS の Math.max (どちらかが NaN なら NaN)
+fn jmax(a: f64, b: f64) -> f64 { if a.is_nan() || b.is_nan() { f64::NAN } else { a.max(b) } }
+/// JS の空白 (trim が落とす字。UTF-16 の単位で)
+fn ws(c: u16) -> bool { matches!(c, 9..=13 | 0x20 | 0xa0 | 0x1680 | 0x2000..=0x200a | 0x2028 | 0x2029 | 0x202f | 0x205f | 0x3000 | 0xfeff) }
+fn has_text(s: &[u16]) -> bool { s.iter().any(|&c| !ws(c)) }
+/// [...s].length (サロゲートの組は 1 字)
+fn code_points(s: &[u16]) -> usize {
+    let mut n = 0;
+    let mut i = 0;
+    while i < s.len() { if (0xd800..0xdc00).contains(&s[i]) && i + 1 < s.len() && (0xdc00..0xe000).contains(&s[i + 1]) { i += 2; } else { i += 1; } n += 1; }
+    n
+}
+
+/// UTF-16 の単位の文字 (SVG・JSON を組む所)
+#[derive(Default)]
+struct U(Vec<u16>);
+impl U {
+    fn s(&mut self, t: &str) { self.0.extend(t.encode_utf16()); }
+    fn n(&mut self, x: f64) { let mut t = String::new(); js_num_push(&mut t, x); self.s(&t); }
+    fn fx(&mut self, x: f64) { let t = js_to_fixed(x, 2); self.s(&t); }
+    /// 文書の文字を SVG の文字として (& < > " ' を書き換える)
+    fn esc(&mut self, t: &[u16]) {
+        for &c in t {
+            match c { 0x26 => self.s("&amp;"), 0x3c => self.s("&lt;"), 0x3e => self.s("&gt;"), 0x22 => self.s("&quot;"), 0x27 => self.s("&#39;"), _ => self.0.push(c) }
+        }
+    }
+}
+/// JSON の文字列 (UTF-8。片方だけのサロゲートと制御文字は \uXXXX)
+fn json_u16(o: &mut Vec<u8>, s: &[u16]) {
+    o.push(b'"');
+    let mut i = 0;
+    while i < s.len() {
+        let c = s[i];
+        if (0xd800..0xdc00).contains(&c) && i + 1 < s.len() && (0xdc00..0xe000).contains(&s[i + 1]) {
+            let ch = char::from_u32(0x10000 + (((c as u32) - 0xd800) << 10) + (s[i + 1] as u32 - 0xdc00)).unwrap();
+            let mut t = [0u8; 4];
+            o.extend_from_slice(ch.encode_utf8(&mut t).as_bytes());
+            i += 2;
+            continue;
+        }
+        match c {
+            0x22 => o.extend_from_slice(b"\\\""),
+            0x5c => o.extend_from_slice(b"\\\\"),
+            0..=0x1f | 0xd800..=0xdfff => { let _ = std::io::Write::write_fmt(o, format_args!("\\u{:04x}", c)); }
+            _ => { let mut t = [0u8; 4]; o.extend_from_slice(char::from_u32(c as u32).unwrap().encode_utf8(&mut t).as_bytes()); }
+        }
+        i += 1;
+    }
+    o.push(b'"');
+}
+fn json_num(o: &mut Vec<u8>, x: f64) { let mut t = String::new(); js_num_push(&mut t, x); o.extend_from_slice(t.as_bytes()); }
+
+// ---- 埋め込みの画像 (jtd.ts の pictureStart・embeddedJpeg・embeddedImage・embeddedDib) ----
+/// 画像の中身の始まり。合わなければ None
+fn picture_start(b: &[u8]) -> Option<usize> {
+    if b.len() < 42 || b[0] < 4 || b[0] > 9 || b[1] != 0 || b[2] != 1 || b[3] != 0 { return None; }
+    let l = b[16] as usize;
+    let n = if b.len() >= 23 + l { le32(b, 19 + l) } else { 0 };
+    if n > 4 { return None; }
+    let start = 42 + l + 24 * n as usize;
+    if start > b.len() { None } else { Some(start) }
+}
+/// JPEG: (幅, 高さ, 始まり, 終わり)
+fn embedded_jpeg(b: &[u8], pix: f64) -> Option<(u32, u32, usize, usize)> {
+    let start = picture_start(b)?;
+    let length = le32(b, start - 4) as usize;
+    let end = start + length;
+    if length < 4 || end > b.len() || b.get(start) != Some(&255) || b.get(start + 1) != Some(&216) { return None; }
+    let (mut width, mut height, mut p, mut saw) = (0u32, 0u32, start + 2, false);
+    while p + 2 < end {
+        if b[p] != 255 { return None; }
+        p += 1;
+        while p < end && b[p] == 255 { p += 1; }
+        let marker = b.get(p).copied();
+        p += 1;
+        if marker == Some(0xda) {
+            if p + 2 > end { return None; }
+            let size = b[p] as usize * 256 + b[p + 1] as usize;
+            if size < 6 || p + size + 2 > end { return None; }
+            saw = true;
+            break;
+        }
+        if matches!(marker, Some(0) | Some(0xd8) | Some(0xd9)) { return None; }
+        if matches!(marker, Some(1) | Some(0xd0..=0xd7)) { continue; }
+        if p + 2 > end { return None; }
+        let size = b[p] as usize * 256 + b[p + 1] as usize;
+        if size < 2 || p + size > end { return None; }
+        if matches!(marker, Some(0xc0) | Some(0xc1) | Some(0xc2)) {
+            if size < 8 { return None; }
+            height = b[p + 3] as u32 * 256 + b[p + 4] as u32;
+            width = b[p + 5] as u32 * 256 + b[p + 6] as u32;
+        }
+        p += size;
+    }
+    if !saw || width == 0 || height == 0 || width as f64 * height as f64 > pix { return None; }
+    Some((width, height, start, end))
+}
+/// 画像の種類 (1 JPEG・2 PNG・3 GIF・4 EMF (幅・高さは無く、始まりと長さ))
+fn embedded_image(b: &[u8], pix: f64) -> Option<(u32, u32, u32, usize, usize)> {
+    if let Some((w, h, s, e)) = embedded_jpeg(b, pix) { return Some((1, w, h, s, e)); }
+    let mut start = picture_start(b)?;
+    let mut length = le32(b, start - 4) as usize;
+    if length == 0 { if start + 4 > b.len() { return None; } length = le32(b, start) as usize; start += 4; }
+    let end = start + length;
+    if length < 13 || end > b.len() { return None; }
+    if length >= 108 && le32(b, start) == 1 && matchs(b, start + 40, b" EMF") { return Some((4, 0, 0, start, length)); }
+    let (mut width, mut height): (u32, u32);
+    let kind;
+    if matchs(b, start, &[137, 80, 78, 71, 13, 10, 26, 10]) {
+        width = 0; height = 0;
+        let (mut p, mut head, mut pixels, mut ended) = (start + 8, false, false, false);
+        while p + 12 <= end {
+            let n = be32(b, p) as usize;
+            let next = p + 12 + n;
+            if next > end { return None; }
+            let crc = unsafe { crate::crc32::crc32_update(0, b[p + 4..p + 8 + n].as_ptr(), 4 + n) };
+            if crc != be32(b, p + 8 + n) { return None; }
+            if !head {
+                if !matchs(b, p + 4, b"IHDR") || n != 13 { return None; }
+                width = be32(b, p + 8);
+                height = be32(b, p + 12);
+                head = true;
+            } else if matchs(b, p + 4, b"IHDR") { return None; }
+            if matchs(b, p + 4, b"IDAT") { pixels = true; }
+            if matchs(b, p + 4, b"IEND") { if n != 0 || next != end { return None; } ended = true; break; }
+            p = next;
+        }
+        if !ended || !pixels { return None; }
+        kind = 2;
+    } else if matchs(b, start, b"GIF87a") || matchs(b, start, b"GIF89a") {
+        width = le16(b, start + 6);
+        height = le16(b, start + 8);
+        let mut p = start + 13;
+        let (mut frames, mut total, mut ended) = (0u32, 0f64, false);
+        if b[start + 10] & 128 != 0 { p += 3 * (1usize << ((b[start + 10] & 7) + 1)); }
+        // 拡張・画像の小さな塊の並びを 0 の長さまで飛ばす
+        let skip = |p: &mut usize| -> bool { while *p < end { let n = b[*p] as usize; *p += 1; if n == 0 { return true; } if *p + n > end { return false; } *p += n; } false };
+        while p < end {
+            let tag = b[p];
+            p += 1;
+            if tag == 0x3b { ended = p == end; break; }
+            if tag == 0x21 { if p >= end { return None; } p += 1; if !skip(&mut p) { return None; } }
+            else if tag == 0x2c {
+                if p + 9 > end { return None; }
+                let (w, hh) = (le16(b, p + 4), le16(b, p + 6));
+                if w == 0 || hh == 0 || le16(b, p) + w > width || le16(b, p + 2) + hh > height { return None; }
+                total += w as f64 * hh as f64;
+                if total > pix { return None; }
+                let packed = b[p + 8];
+                p += 9;
+                if packed & 128 != 0 { p += 3 * (1usize << ((packed & 7) + 1)); }
+                if p >= end || b[p] < 2 || b[p] > 8 { return None; }
+                p += 1;
+                if !skip(&mut p) { return None; }
+                frames += 1;
+            } else { return None; }
+        }
+        if !ended || frames == 0 { return None; }
+        kind = 3;
+    } else { return None; }
+    if width == 0 || height == 0 || width as f64 * height as f64 > pix { return None; }
+    Some((kind, width, height, start, end))
+}
+/// 先頭が「DIB\0」の画像を BMP に: (幅, 高さ, BMP)
+fn embedded_dib(b: &[u8], pix: f64) -> Option<(u32, u32, Vec<u8>)> {
+    if b.len() < 72 || &b[0..4] != b"DIB\0" { return None; }
+    let hs = le32(b, 32);
+    let w = le32(b, 36) as i32 as i64;
+    let hh = le32(b, 40) as i32 as i64;
+    let (planes, bits, comp, used) = (le16(b, 44), le16(b, 46), le32(b, 48), le32(b, 64));
+    let h = hh.abs();
+    if hs != 40 || planes != 1 || w <= 0 || h == 0 || (w * h) as f64 > pix { return None; }
+    if ![1, 4, 8, 16, 24, 32].contains(&bits) || !(comp == 0 || (comp == 3 && (bits == 16 || bits == 32))) { return None; }
+    let colors: u64 = if bits <= 8 { if used != 0 && used as u64 <= 1u64 << bits { used as u64 } else { 1u64 << bits } } else { 0 };
+    let start = 72 + if comp == 3 { 12 } else { 0 } + colors * 4;
+    let end = start + ((w as u64 * bits as u64 + 31) / 32) * 4 * h as u64;
+    if end > b.len() as u64 { return None; }
+    let end = end as usize;
+    let mut data = Vec::with_capacity(14 + end - 32);
+    data.extend_from_slice(b"BM");
+    data.extend_from_slice(&((14 + end - 32) as u32).to_le_bytes());
+    data.extend_from_slice(&[0, 0, 0, 0]);
+    data.extend_from_slice(&((14 + start - 32) as u32).to_le_bytes());
+    data.extend_from_slice(&b[32..end]);
+    Some((w as u32, h as u32, data))
+}
+
+// ---- JSSnapShot32 (jtd.ts の snapshot32) ----
+/// 書体名 (UTF-16LE、32 字まで、0 で終わる)。/^[^\x00-\x1f<>"]{1,32}$/ に合わなければ None
+fn name_at(b: &[u8], at: usize, end: usize) -> Option<Vec<u16>> {
+    let mut s = Vec::new();
+    for i in 0..32 { if at + i * 2 + 2 > end { break; } let c = le16(b, at + i * 2) as u16; if c == 0 { break; } s.push(c); }
+    if !s.is_empty() && s.iter().all(|&c| c >= 0x20 && c != 0x3c && c != 0x3e && c != 0x22) { Some(s) } else { None }
+}
+struct Snap { images: Vec<(u32, u32, Vec<u8>)>, texts: Vec<(Vec<u16>, Option<Vec<u16>>)> }
+fn snapshot32(b: &[u8], pix: f64, max_records: f64) -> Option<Snap> {
+    if b.len() < 136 || &b[0..12] != b"JSSnapShot32" || &b[44..48] != b"GCI\0" { return None; }
+    let u = |p: usize| le32(b, p) as usize;
+    if u(36) != b.len() - 32 || u(60) != b.len() - 128 { return None; }
+    let mut images = Vec::new();
+    let mut texts: Vec<(Vec<u16>, i64, i64, Option<Vec<u16>>)> = Vec::new();
+    let (mut p, mut count) = (128usize, 0f64);
+    let mut font: Option<Vec<u16>> = None;
+    while p + 8 <= b.len() {
+        let size = u(p);
+        let ty = u(p + 4);
+        count += 1.0;
+        if size < 8 || size % 4 != 0 || p + size > b.len() || count > max_records { return None; }
+        if ty == 155 && size >= 12 + 28 + 2 { if let Some(n) = name_at(b, p + 40, p + size) { font = Some(n); } }
+        else if ty == 148 && size >= 32 && u(p + 28) != 0 {
+            let at = p as u64 + 16 + u(p + 28) as u64 + 28;
+            if at + 2 <= (p + size) as u64 { if let Some(n) = name_at(b, at as usize, p + size) { font = Some(n); } }
+        }
+        if ty == 199 && size >= 92 {
+            let q = p + 28;
+            let data = u(p + 24) as u64;
+            let w = le32(b, q + 16) as i32 as i64;
+            let h = le32(b, q + 20) as i32 as i64;
+            let (stride, bits, po, px) = (u(q + 24) as u64, u(q + 32) as u64, u(q + 44) as u64, u(q + 48) as u64);
+            if w > 0 && h > 0 && (w * h) as f64 <= pix && (bits == 8 || bits == 24 || bits == 32) && 28 + data == size as u64 && px + stride * h as u64 == data
+                && stride as f64 >= ((w as u64 * bits) as f64 / 8.0).ceil() && (bits != 8 || po + 1024 <= px) {
+                // BMP にする (高さを負にして「上から下」、1 行は 4 バイトの倍数にそろえる)
+                let (w, h) = (w as usize, h as usize);
+                let row = (w * bits as usize).div_ceil(32) * 4;
+                let pal = if bits == 8 { 1024 } else { 0 };
+                let total = 54 + pal + row * h;
+                let mut out = vec![0u8; total];
+                out[0] = 0x42; out[1] = 0x4d;
+                out[2..6].copy_from_slice(&(total as u32).to_le_bytes());
+                out[10..14].copy_from_slice(&((54 + pal) as u32).to_le_bytes());
+                out[14..18].copy_from_slice(&40u32.to_le_bytes());
+                out[18..22].copy_from_slice(&(w as i32).to_le_bytes());
+                out[22..26].copy_from_slice(&(-(h as i32)).to_le_bytes());
+                out[26..28].copy_from_slice(&1u16.to_le_bytes());
+                out[28..30].copy_from_slice(&(bits as u16).to_le_bytes());
+                out[34..38].copy_from_slice(&((row * h) as u32).to_le_bytes());
+                if pal != 0 {
+                    out[46..50].copy_from_slice(&256u32.to_le_bytes());
+                    let s = (q as u64 + po) as usize;
+                    out[54..54 + 1024].copy_from_slice(&b[s..s + 1024]);
+                    for i in 0..256 { out[54 + i * 4 + 3] = 0; }
+                }
+                let n = row.min(stride as usize);
+                for y in 0..h {
+                    let s = q + px as usize + y * stride as usize;
+                    out[54 + pal + y * row..54 + pal + y * row + n].copy_from_slice(&b[s..s + n]);
+                }
+                images.push((w as u32, h as u32, out));
+            }
+        } else if ty == 200 && size >= 44 {
+            let (bytes, n, adv) = (u(p + 24) as u64, u(p + 28) as u64, u(p + 32) as u64);
+            if n > 0 && bytes >= n * 2 && 44 + bytes + adv == size as u64 {
+                let s: Vec<u16> = (0..n as usize).map(|i| le16(b, p + 44 + i * 2) as u16).filter(|&c| c >= 0x20).collect();
+                if !s.is_empty() { texts.push((s, le32(b, p + 8) as i32 as i64, le32(b, p + 12) as i32 as i64, font.clone())); }
+            }
+        }
+        p += size;
+    }
+    if p != b.len() || count != u(56) as f64 { return None; }
+    // 同じ Y のものを X の順につないで 1 行にする。行の順は最初に出てきた順
+    let mut ys: Vec<i64> = Vec::new();
+    let mut lines: Vec<Vec<usize>> = Vec::new();
+    for (k, t) in texts.iter().enumerate() {
+        match ys.iter().position(|&y| y == t.2) { Some(i) => lines[i].push(k), None => { ys.push(t.2); lines.push(vec![k]); } }
+    }
+    let mut joined = Vec::new();
+    for mut l in lines {
+        l.sort_by_key(|&k| texts[k].1);
+        let s: Vec<u16> = l.iter().flat_map(|&k| texts[k].0.iter().copied()).collect();
+        if has_text(&s) { joined.push((s, texts[l[0]].3.clone())); }
+    }
+    Some(Snap { images, texts: joined })
+}
+
+// ---- JSSnapShot32 の線・図形・文字を SVG に (jtd.ts の gciSvg) ----
+#[derive(Clone)]
+struct FontObj { font: Option<Vec<u16>>, size: Option<i64>, angle: f64 }
+fn hex(c: u32) -> String { format!("#{:02x}{:02x}{:02x}", c & 255, (c >> 8) & 255, (c >> 16) & 255) }
+fn pen_hex(c: u32) -> String { if c & 0xffffff == 0xffffff { "#000000".to_string() } else { hex(c) } }
+fn ok(n: f64) -> bool { n.is_finite() && n.abs() < 1e6 }
+/// +(x).toFixed(2)
+fn r2(x: f64) -> f64 { js_to_fixed(x, 2).parse::<f64>().unwrap_or(f64::NAN) }
+struct Gci { w: u32, h: u32, svg: U, texts: Vec<Vec<u16>> }
+fn gci(b: &[u8], side: f64) -> R<Option<Gci>> {
+    let v = V(b);
+    let (w, h) = (v.u32(72)?, v.u32(76)?);
+    if !(w > 0 && h > 0 && w as f64 <= side && h as f64 <= side) { return Ok(None); }
+    let (mut ox, mut oy, mut sx, mut sy) = (0f64, 0f64, 1f64, 1f64);
+    let (mut pen_c, mut pen_w, mut dash, mut brush, mut text_c) = ("#000000".to_string(), 1f64, false, "#ffffff".to_string(), "#000000".to_string());
+    let (mut font, mut size, mut angle, mut in_path, mut mark_r): (Option<Vec<u16>>, Option<i64>, f64, bool, i64) = (None, None, 0.0, false, 18);
+    let mut objs: Vec<FontObj> = Vec::new();
+    let mut fmap: crate::jsutil::FxMap<u32, usize> = Default::default();
+    let mut fsel: Option<usize> = None;
+    let name16 = |q: u64, end: u64| -> R<Option<Vec<u16>>> {
+        let mut t = Vec::new();
+        for i in 0..32u64 { if q + 28 + i * 2 + 2 > end { break; } let c = v.u16(q + 28 + i * 2)? as u16; if c == 0 { break; } t.push(c); }
+        Ok(if !t.is_empty() && t.iter().all(|&c| c >= 0x20) { Some(t) } else { None })
+    };
+    let mut parts = 0usize;
+    let mut svg = U::default();
+    let mut texts: Vec<Vec<u16>> = Vec::new();
+    let mut p: u64 = 128;
+    while p + 8 <= b.len() as u64 {
+        let n = v.u32(p)? as u64;
+        let t = v.u32(p + 4)?;
+        if n == 0 { return Err(Throw); }   // 前の TypeScript は止まらない (JSSnapShot32 として正しいもの (snapshot32 が通ったもの) には無い)
+        let st = |s: &mut U, pen_c: &str, pen_w: f64, dash: bool| { s.s(" stroke=\""); s.s(pen_c); s.s("\" stroke-width=\""); s.fx(pen_w); s.s("\""); if dash { s.s(" stroke-dasharray=\"3 2\""); } };
+        let xf = |x: f64| r2((x - ox) * sx);
+        let yf = |y: f64| r2((y - oy) * sy);
+        if t == 36 && n >= 16 { ox = v.i32(p + 8)? as f64; oy = v.i32(p + 12)? as f64; }
+        else if t == 40 && n >= 24 && v.i32(p + 12)? != 0 && v.i32(p + 20)? != 0 { sx *= v.i32(p + 8)? as f64 / v.i32(p + 12)? as f64; sy *= v.i32(p + 16)? as f64 / v.i32(p + 20)? as f64; }
+        else if t == 163 && n >= 24 { pen_c = pen_hex(v.u32(p + 16)?); pen_w = jmax(0.6, v.i32(p + 20)? as f64 * sx); }
+        else if t == 165 && n >= 20 { brush = hex(v.u32(p + 16)?); }
+        else if t == 113 && n >= 12 { text_c = pen_hex(v.u32(p + 8)?); }
+        else if t == 117 && n >= 16 { dash = v.i32(p + 12)? == 1; }
+        else if t == 76 { in_path = true; }
+        else if t == 77 { in_path = false; }
+        else if t == 79 && n >= 16 { mark_r = v.i32(p + 12)?; }
+        else if t == 193 && n >= 24 {
+            let cnt = v.u32(p + 8)? as u64;
+            let r = jmax(0.8, mark_r as f64 * sx);
+            let mut i = 0u64;
+            while i < cnt && 24 + i * 8 <= n {
+                let x = xf(v.i32(p + 16 + i * 8)? as f64);
+                let y = yf(v.i32(p + 20 + i * 8)? as f64);
+                if ok(x) && ok(y) { svg.s("<circle cx=\""); svg.n(x); svg.s("\" cy=\""); svg.n(y); svg.s("\" r=\""); svg.fx(r); svg.s("\" fill=\""); svg.s(&pen_c); svg.s("\"/>"); parts += 1; }
+                i += 1;
+            }
+        }
+        else if t == 148 && n >= 40 {
+            let mut o = FontObj { font: None, size: None, angle: 0.0 };
+            let (fp, mp) = (v.u32(p + 28)? as u64, v.u32(p + 36)? as u64);
+            if fp >= 24 && p + 16 + fp + 92 <= p + n { o.font = name16(p + 16 + fp, p + n)?; }
+            if mp >= 24 && p + 16 + mp + 56 <= p + n { o.size = Some(v.i32(p + 16 + mp + 8)?); o.angle = v.i32(p + 16 + mp + 28)? as f64 / 10.0; }
+            let key = v.u32(p + 12)?;
+            objs.push(o);
+            fmap.insert(key, objs.len() - 1);
+        }
+        else if t == 96 && n >= 12 {
+            if let Some(&k) = fmap.get(&v.u32(p + 8)?) {
+                fsel = Some(k);
+                let o = &objs[k];
+                if let Some(f) = &o.font { font = Some(f.clone()); }
+                if let Some(s) = o.size { size = Some(s); angle = o.angle; }
+            }
+        }
+        else if t == 101 && n >= 12 { let key = v.u32(p + 8)?; let o = fmap.remove(&key); if o.is_some() && o == fsel { fsel = None; } }
+        else if t == 155 && n >= 44 {
+            let mut s = Vec::new();
+            for i in 0..32u64 { if p + 40 + i * 2 + 2 > p + n { break; } let c = v.u16(p + 40 + i * 2)? as u16; if c == 0 { break; } s.push(c); }
+            if !s.is_empty() && s.iter().all(|&c| c >= 0x20) { font = Some(s.clone()); if let Some(k) = fsel { objs[k].font = Some(s); } }
+        }
+        else if t == 159 && n >= 44 { size = Some(v.i32(p + 20)?); angle = v.i32(p + 40)? as f64 / 10.0; if let Some(k) = fsel { objs[k].size = size; objs[k].angle = angle; } }
+        else if t == 194 && n >= 24 {
+            let c = [xf(v.i32(p + 8)? as f64), yf(v.i32(p + 12)? as f64), xf(v.i32(p + 16)? as f64), yf(v.i32(p + 20)? as f64)];
+            if c.iter().all(|&x| ok(x)) {
+                svg.s("<line x1=\""); svg.n(c[0]); svg.s("\" y1=\""); svg.n(c[1]); svg.s("\" x2=\""); svg.n(c[2]); svg.s("\" y2=\""); svg.n(c[3]); svg.s("\"");
+                st(&mut svg, &pen_c, pen_w, dash); svg.s("/>"); parts += 1;
+            }
+        } else if t == 195 && n >= 20 {
+            let cnt = v.u32(p + 8)? as u64;
+            if cnt >= 2 && 20 + cnt * 8 <= n {
+                let mut pts = Vec::with_capacity(cnt as usize);
+                for i in 0..cnt { pts.push((xf(v.i32(p + 20 + i * 8)? as f64), yf(v.i32(p + 24 + i * 8)? as f64))); }
+                if pts.iter().all(|q| ok(q.0) && ok(q.1)) {
+                    let last = pts[pts.len() - 1];
+                    let closed = cnt > 2 && pts[0].0 == last.0 && pts[0].1 == last.1;
+                    svg.s("<polyline points=\"");
+                    for (k, q) in pts.iter().enumerate() { if k > 0 { svg.s(" "); } svg.n(q.0); svg.s(","); svg.n(q.1); }
+                    svg.s("\" fill=\""); svg.s(if in_path || closed { &brush } else { "none" }); svg.s("\"");
+                    if in_path { svg.s(" stroke=\"none\""); } else { st(&mut svg, &pen_c, pen_w, dash); }
+                    svg.s("/>"); parts += 1;
+                }
+            }
+        } else if t == 197 && n >= 48 {
+            let (x0, y0, y1, x1) = (xf(v.i32(p + 8)? as f64), yf(v.i32(p + 12)? as f64), yf(v.i32(p + 20)? as f64), xf(v.i32(p + 24)? as f64));
+            let (cx, cy, rx, ry) = ((x0 + x1) / 2.0, (y0 + y1) / 2.0, (x1 - x0).abs() / 2.0, (y1 - y0).abs() / 2.0);
+            let (a1, b1, a2, b2) = (v.i32(p + 32)?, v.i32(p + 36)?, v.i32(p + 40)?, v.i32(p + 44)?);
+            if [cx, cy, rx, ry].iter().all(|&x| ok(x)) && rx > 0.0 && ry > 0.0 {
+                if a1 == 0 && b1 == 0 && a2 == 0 && b2 == 0 {
+                    svg.s("<ellipse cx=\""); svg.fx(cx); svg.s("\" cy=\""); svg.fx(cy); svg.s("\" rx=\""); svg.fx(rx); svg.s("\" ry=\""); svg.fx(ry); svg.s("\" fill=\""); svg.s(&brush); svg.s("\"");
+                    st(&mut svg, &pen_c, pen_w, dash); svg.s("/>");
+                } else {
+                    let s0 = unsafe { js_atan2(b1 as f64, a1 as f64) };
+                    let e0 = unsafe { js_atan2(b2 as f64, a2 as f64) };
+                    let mut d = e0 - s0;
+                    while d <= 0.0 { d += 2.0 * std::f64::consts::PI; }
+                    let pt = |s: &mut U, a: f64| { s.fx(cx + rx * unsafe { js_cos(a) }); s.s(","); s.fx(cy + ry * unsafe { js_sin(a) }); };
+                    svg.s("<path d=\"M"); pt(&mut svg, s0); svg.s(" A"); svg.fx(rx); svg.s(","); svg.fx(ry); svg.s(if d > std::f64::consts::PI { " 0 1 1 " } else { " 0 0 1 " }); pt(&mut svg, e0);
+                    svg.s("\" fill=\"none\""); st(&mut svg, &pen_c, pen_w, dash); svg.s("/>");
+                }
+                parts += 1;
+            }
+        } else if t == 200 && n >= 44 {
+            let cnt = v.u32(p + 28)? as u64;
+            if cnt > 0 && 44 + cnt * 2 <= n {
+                let (tb, db) = (v.u32(p + 24)? as u64, v.u32(p + 32)? as u64);
+                let has_adv = tb == (cnt * 2).div_ceil(4) * 4 && db == cnt * 4 && 44 + tb + db <= n;
+                let mut adv: Vec<f64> = Vec::new();
+                if has_adv { for i in 0..cnt { adv.push(v.i32(p + 44 + tb + i * 4)? as f64); } }
+                let mut s: Vec<u16> = Vec::new();
+                let mut keep: Vec<usize> = Vec::new();
+                for i in 0..cnt { let c = v.u16(p + 44 + i * 2)? as u16; if c >= 0x20 { s.push(c); keep.push(i as usize); } }
+                let x = xf(v.i32(p + 8)? as f64);
+                let y = yf(v.i32(p + 12)? as f64);
+                let fs = match size { Some(z) if z > 0 => z as f64 * sx, _ => 10.0 };
+                if has_text(&s) && ok(x) && ok(y) && ok(fs) {
+                    texts.push(s.clone());
+                    let cps = code_points(&s);
+                    let one = cps == 1;
+                    let mut xs: Option<Vec<f64>> = None;
+                    if !one && has_adv && s.len() == cps {
+                        let rx = v.i32(p + 8)? as f64;
+                        let mut left = rx - adv[0] / 2.0;
+                        let mut cxs = Vec::with_capacity(cnt as usize);
+                        for a in &adv { cxs.push(xf(left + a / 2.0)); left += a; }
+                        let l: Vec<f64> = keep.iter().map(|&i| cxs[i]).collect();
+                        if l.iter().all(|&q| ok(q)) { xs = Some(l); }
+                    }
+                    svg.s("<text x=\"");
+                    if one { svg.n(x); }
+                    else if let Some(l) = &xs { for (k, q) in l.iter().enumerate() { if k > 0 { svg.s(" "); } svg.n(*q); } }
+                    else { let narrow = matches!(s[0], 0x20..=0x7e | 0xff61..=0xff9f); svg.fx(x - if narrow { fs / 4.0 } else { fs / 2.0 }); }
+                    svg.s("\" y=\""); svg.n(y); svg.s("\" font-size=\""); svg.fx(fs); svg.s("\"");
+                    if let Some(f) = &font { svg.s(" font-family=\""); svg.esc(f); svg.s("\""); }
+                    svg.s(" fill=\""); svg.s(&text_c); svg.s("\" text-anchor=\""); svg.s(if one || xs.is_some() { "middle" } else { "start" }); svg.s("\" dominant-baseline=\"central\"");
+                    if angle != 0.0 && !angle.is_nan() { svg.s(" transform=\"rotate("); svg.n(angle); svg.s(" "); svg.n(x); svg.s(" "); svg.n(y); svg.s(")\""); }
+                    svg.s(">"); svg.esc(&s); svg.s("</text>");
+                    parts += 1;
+                }
+            }
+        }
+        p += n;
+    }
+    if parts == 0 { return Ok(None); }
+    Ok(Some(Gci { w, h, svg, texts }))
+}
+
+// ---- /EmbeddingInfo と /Frame の組 (jtd.ts の linkAnchors のバイトを読む所) ----
+struct Link { index: u32, frame_ref: u32, x: i64, y: i64, width: u32, height: u32, vector: Option<bool> }
+fn links(info: &[u8], frame: &[u8], max_frames: f64) -> Option<Vec<Link>> {
+    if info.len() < 16 || frame.len() < 16 { return None; }
+    let count = le32(info, 0) as u64;
+    let frames = be16(frame, 14) as usize;
+    if count as f64 > max_frames || frame.len() != 16 + frames * 60 { return None; }
+    let mut recs: Vec<(usize, u32)> = Vec::with_capacity(frames);
+    for i in 0..frames {
+        let r = 16 + i * 60;
+        if be16(frame, r) != 0x102 || be16(frame, r + 2) != 56 { return None; }
+        recs.push((r, be16(frame, r + 6)));
+    }
+    let near = |a: f64, b: f64| (a - b).abs() <= 10f64.max(a.max(b) * 0.15);
+    let mut out = Vec::new();
+    let mut p = 16usize;
+    for _ in 0..count {
+        if p + 46 > info.len() { return None; }
+        let n = le32(info, p + 42) as usize;
+        let tail = p + 46 + n;
+        let end = tail + 80;
+        if n % 2 != 0 || end > info.len() { return None; }
+        // 名前 (TextDecoder('utf-16le') は先頭の BOM を落とす。終わりの 0 は外す)
+        let mut name: Vec<u16> = info[p + 46..tail].chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
+        if name.first() == Some(&0xfeff) { name.remove(0); }
+        while name.last() == Some(&0) { name.pop(); }
+        let index = le32(info, p + 8);
+        let rf = le32(info, tail);
+        let cands: Vec<&(usize, u32)> = recs.iter().filter(|f| f.1 == rf).collect();
+        let pre: Vec<u16> = "HANAKO.Document".encode_utf16().collect();
+        let hanako = name.len() >= pre.len() && name[..pre.len()] == pre[..];
+        let pic = name == "JS.PictureCtrl.1".encode_utf16().collect::<Vec<u16>>();
+        if cands.len() == 1 {
+            let r = cands[0].0;
+            let (width, height) = (be32(frame, r + 34), be32(frame, r + 38));
+            if width > 0 && height > 0 && near(width as f64, le32(info, tail + 4) as f64) && near(height as f64, le32(info, tail + 8) as f64) {
+                out.push(Link { index, frame_ref: rf, x: be32(frame, r + 26) as i32 as i64, y: be32(frame, r + 30) as i32 as i64, width, height,
+                    vector: if pic { Some(false) } else if n == 0 || hanako { Some(true) } else { None } });
+            }
+        }
+        p = end;
+    }
+    if p != info.len() { return None; }
+    Some(out)
+}
+
+// ---- 入口 ----
+/// kind 1 JPEG: [幅, 高さ, 始まり, 終わり] (u32)。2 画像: [種類, 幅, 高さ, 始まり, 終わり (EMF は長さ)]。3 DIB: [幅, 高さ, BMP…]。
+/// 4 JSSnapShot32: [JSON {"i":[[幅,高さ,位置,長さ]…],"t":[[文字,書体|null]…]}][BMP…][JSON の長さ u32]。pix は画素の数の上限、recs はレコードの数の上限
+#[no_mangle]
+pub unsafe extern "C" fn jtd_pic(kind: u32, data: *const u8, len: usize, pix: f64, recs: f64) -> u32 {
+    let b = crate::bytes(data, len);
+    let words = |w: &[u32]| { let mut o = Vec::with_capacity(w.len() * 4); for x in w { o.extend_from_slice(&x.to_le_bytes()); } o };
+    match kind {
+        1 => match embedded_jpeg(b, pix) { Some((w, h, s, e)) => { crate::set_result(words(&[w, h, s as u32, e as u32])); 1 } None => 0 },
+        2 => match embedded_image(b, pix) { Some((k, w, h, s, e)) => { crate::set_result(words(&[k, w, h, s as u32, e as u32])); 1 } None => 0 },
+        3 => match embedded_dib(b, pix) { Some((w, h, d)) => { let mut o = words(&[w, h]); o.extend_from_slice(&d); crate::set_result(o); 1 } None => 0 },
+        4 => match snapshot32(b, pix, recs) {
+            Some(s) => {
+                let mut j: Vec<u8> = b"{\"i\":[".to_vec();
+                let mut at = 0usize;
+                for (k, im) in s.images.iter().enumerate() {
+                    if k > 0 { j.push(b','); }
+                    j.push(b'['); json_num(&mut j, im.0 as f64); j.push(b','); json_num(&mut j, im.1 as f64); j.push(b','); json_num(&mut j, at as f64); j.push(b','); json_num(&mut j, im.2.len() as f64); j.push(b']');
+                    at += im.2.len();
+                }
+                j.extend_from_slice(b"],\"t\":[");
+                for (k, t) in s.texts.iter().enumerate() {
+                    if k > 0 { j.push(b','); }
+                    j.push(b'['); json_u16(&mut j, &t.0); j.push(b',');
+                    match &t.1 { Some(f) => json_u16(&mut j, f), None => j.extend_from_slice(b"null") }
+                    j.push(b']');
+                }
+                j.extend_from_slice(b"]}");
+                let jl = j.len() as u32;
+                for im in &s.images { j.extend_from_slice(&im.2); }
+                j.extend_from_slice(&jl.to_le_bytes());
+                crate::set_result(j);
+                1
+            }
+            None => 0,
+        },
+        _ => 0,
+    }
+}
+/// gciSvg: JSON {"format":"gci","width","height","texts","unsupportedRecords":[],"approximate":true,"svg"} (前の TypeScript と同じ鍵の順)。side は幅・高さの上限
+#[no_mangle]
+pub unsafe extern "C" fn jtd_gci(data: *const u8, len: usize, side: f64) -> u32 {
+    let b = crate::bytes(data, len);
+    match gci(b, side) {
+        Err(_) => 2,
+        Ok(None) => 0,
+        Ok(Some(g)) => {
+            let mut j: Vec<u8> = Vec::with_capacity(g.svg.0.len() + 256);
+            j.extend_from_slice(b"{\"format\":\"gci\",\"width\":"); json_num(&mut j, g.w as f64);
+            j.extend_from_slice(b",\"height\":"); json_num(&mut j, g.h as f64);
+            j.extend_from_slice(b",\"texts\":[");
+            for (k, t) in g.texts.iter().enumerate() { if k > 0 { j.push(b','); } json_u16(&mut j, t); }
+            j.extend_from_slice(b"],\"unsupportedRecords\":[],\"approximate\":true,\"svg\":");
+            let mut head = U::default();
+            head.s("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 "); head.n(g.w as f64); head.s(" "); head.n(g.h as f64);
+            head.s("\" width=\""); head.n(g.w as f64); head.s("\" height=\""); head.n(g.h as f64); head.s("\">");
+            head.0.extend_from_slice(&g.svg.0);
+            head.s("</svg>");
+            json_u16(&mut j, &head.0);
+            j.push(b'}');
+            crate::set_result(j);
+            1
+        }
+    }
+}
+/// linkAnchors のバイトを読む所: JSON [[埋め込みの番号, 枠の番号, x, y, 幅, 高さ, 図形か (true・false・null)]…]。前の TypeScript が途中で戻る形なら 0
+#[no_mangle]
+pub unsafe extern "C" fn jtd_links(info: *const u8, il: usize, frame: *const u8, fl: usize, max_frames: f64) -> u32 {
+    match links(crate::bytes(info, il), crate::bytes(frame, fl), max_frames) {
+        None => 0,
+        Some(ls) => {
+            let mut j: Vec<u8> = b"[".to_vec();
+            for (k, l) in ls.iter().enumerate() {
+                if k > 0 { j.push(b','); }
+                j.push(b'[');
+                for (i, x) in [l.index as f64, l.frame_ref as f64, l.x as f64, l.y as f64, l.width as f64, l.height as f64].iter().enumerate() { if i > 0 { j.push(b','); } json_num(&mut j, *x); }
+                j.extend_from_slice(match l.vector { Some(true) => b",true]", Some(false) => b",false]", None => b",null]" });
+            }
+            j.push(b']');
+            crate::set_result(j);
+            1
+        }
+    }
+}
