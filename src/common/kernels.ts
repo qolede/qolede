@@ -467,6 +467,10 @@ export interface KernelsExports {
   odt_read(cp: number, cn: number, sp: number, sn: number, mp: number, mn: number, flat: number, lim: number): number;
   odp_read(cp: number, cn: number, sp: number, sn: number, mp: number, mn: number, flat: number, lim: number): number;   // 【追加 0.9913】
   odf_numfmt_fixes(sp: number, sn: number, hp: number, hn: number, all: number): number;   // 【追加 0.9911】
+  /** 【追加 0.9914】Office Open XML の部品の関係・テーマ (rust/kernels/src/ooxml.rs)、Excel ブックの全体 (xlsx.rs)。結果は JSON */
+  ooxml_rels(tp: number, tn: number, pp: number, pn: number): number;
+  ooxml_theme(tp: number, tn: number, has: number): number;
+  xlsx_book(wp: number, wn: number, rp: number, rn: number, pp: number, pn: number, tp: number, tn: number, sp: number, sn: number, yp: number, yn: number, has: number): number;
 }
 
 let mod: WebAssembly.Module | null = null;

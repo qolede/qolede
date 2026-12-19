@@ -346,7 +346,7 @@ export class DocxDoc {
     this.rels = await readRels(z, this.part);
     const rel = (t: string) => relOfType(this.rels, t);
     const thr = rel('theme');
-    this.theme = parseTheme(thr ? await z.xml(thr.target) : null);
+    this.theme = parseTheme(thr ? await z.text(thr.target) : null, thr?.target);   // 【変更 0.9914】テーマの読みは部品 (ooxml.rs)
     const st = rel('styles');
     this.parseStyles(st ? await z.xml(st.target) : null);
     const nu = rel('numbering');
