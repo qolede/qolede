@@ -13,7 +13,7 @@ import type { CadEntity, SxfRaster } from './model';
 import { DwgBitReader } from './dwg-bits';
 import { kernelsF64 } from '../common/kernels';   // 【追加 0.9921】
 import { DwgKernel } from './dwg-kernel';   // 【追加 0.9851】オブジェクトの読みは計算の部品 (rust/kernels の dwg_obj.rs)
-import { mpolygonParts, readDwgHatch, readDwgMPolygon } from './dwg-hatch';
+import { buildDwgHatch, mpolygonParts, readDwgMPolygon } from './dwg-hatch';
 import type { MPolygonTail } from './dwg-hatch';
 import { DwgHelpers } from './dwg-helpers';
 import type { DwgHeaderVars } from './dwg-helpers';   // 【追加 0.1212】
@@ -2169,13 +2169,14 @@ export class BaseDwgParser {
     return entityP0();
   }
 
+  // 【変更 0.10722】HATCH の読みは dwg_ent.rs。ここは dwg-hatch.ts の buildDwgHatch で、読んだ数から境界・模様を作るだけ
   _entHatch(o: DwgEntityHead): DwgEntityBody {   // 【追加 0.580】HATCH
-    const r = o.r, stringReader = o.sr, v = this.ver, P0 = entityP0;
-    let ent = null;
     // 【変更 0.970】R14 (クラス番号の HATCH) も読む。R2004 より前の並びはグラデーションが無いだけ (仕様書 20.4.75 の Common の部分)。
     // 0.969 までは R13・R14 の塗りつぶしを描かなかった
-    ent = readDwgHatch(r, stringReader, v, P0());
-    return ent;
+    const r = o.r, v = this.ver, K = this._kernOf(r);
+    const R = K.bodyS(78, r, v >= 21 ? (o.sr || null) : null, v);
+    const b = K.takeBytes();
+    return buildDwgHatch(R, kernelsF64(K.k), DwgKernel.text(R, 6, b, r), DwgKernel.text(R, 10, b, r), v, entityP0());
   }
   _entMPolygon(o: DwgEntityHead): DwgEntityBody {   // 【追加 0.1171】MPOLYGON。HATCH に似た並び (dwg-hatch.ts の readDwgMPolygon)。
     const r = o.r, stringReader = o.sr, v = this.ver, P0 = entityP0;
