@@ -10,6 +10,7 @@ use std::collections::{HashMap, HashSet};
 
 pub struct Doc {
     pub s: Vec<u8>,                     // PowerPoint Document の流れ (暗号は解いたもの)
+    pub pics: Vec<u8>,                  // 【追加 0.10753】Pictures の流れ (図の BLIP が並ぶ。暗号は解いたもの)
     pub persist: HashMap<u32, usize>,   // 持続オブジェクトの番号 → 流れの中の位置
     pub doc: Option<Rec>,
     pub w: i32, pub h: i32,             // スライドの大きさ (マスター単位、576 で 1 インチ)
@@ -165,6 +166,7 @@ pub fn open(file: &[u8], password: Option<&str>) -> Result<Doc, OpenErr> {
     }
     // 暗号
     let mut encrypted = false;
+    let mut pics = cfb.stream("Pictures").unwrap_or_default();
     if let Some(h) = head.as_ref() {
         if h.crypt_ref != 0 {
             if let Some(&cp) = map.get(&h.crypt_ref) {
@@ -177,6 +179,7 @@ pub fn open(file: &[u8], password: Option<&str>) -> Result<Doc, OpenErr> {
                             crypt::Info::Wrong => return Err(if password.is_some() { OpenErr::WrongPassword } else { OpenErr::Password }),
                             crypt::Info::Bad => return Err(OpenErr::BadCrypt),
                         };
+                        decrypt_pictures(&key, &mut pics);
                         let skip: HashSet<usize> = [cp].into_iter().collect();
                         let mut objs: Vec<(u32, usize)> = map.iter().map(|(&k, &v)| (k, v)).filter(|(_, v)| !skip.contains(v)).collect();
                         objs.sort();
@@ -208,7 +211,7 @@ pub fn open(file: &[u8], password: Option<&str>) -> Result<Doc, OpenErr> {
         doc = top.iter().rev().find(|r| r.typ == RT_DOCUMENT).copied();
         if doc.is_some() { mode = "direct"; diag.push("doc_by_scan".into()); }
     }
-    let mut d = Doc { s: vec![], persist: HashMap::new(), doc, w: 5760, h: 4320, slides: vec![], masters: vec![], notes: 0, mode, encrypted, diag };
+    let mut d = Doc { s: vec![], pics: vec![], persist: HashMap::new(), doc, w: 5760, h: 4320, slides: vec![], masters: vec![], notes: 0, mode, encrypted, diag };
     if let Some(dr) = doc {
         let s = &s;
         if let Some(a) = kid(s, &dr, RT_DOCUMENT_ATOM) {
@@ -255,5 +258,42 @@ pub fn open(file: &[u8], password: Option<&str>) -> Result<Doc, OpenErr> {
     }
     if d.slides.is_empty() { return Err(OpenErr::NoSlides); }
     d.s = s;
+    d.pics = pics;
     Ok(d)
+}
+/// 【追加 0.10753】Pictures の流れの暗号を解く。記録 (BLIP・FBSE) ごとに、区切り (頭 8・UID 16・FBSE の欄・メタファイルの頭の欄・
+/// 画像の印 1・残りの中身) のたびにブロック 0 の鍵で解き直す ([MS-PPT] 2.3.7.? と POI の decryptPicture と同じ)
+fn decrypt_pictures(key: &crypt::Key, p: &mut [u8]) {
+    fn seg(key: &crypt::Key, p: &mut [u8], at: &mut usize, n: usize) -> bool {
+        let e = at.saturating_add(n).min(p.len());
+        if *at >= e { return false; }
+        key.block(0).apply(&mut p[*at..e]);
+        *at = e;
+        true
+    }
+    let mut off = 0usize;
+    while off + 8 <= p.len() {
+        let mut at = off;
+        seg(key, p, &mut at, 8);
+        let mut inst = (u16le(p, off) >> 4) as u16;
+        let mut typ = u16le(p, off + 2) as u16;
+        let len = u32le(p, off + 4) as usize;
+        if !(0xF007..=0xF117).contains(&typ) { break; }   // 解けた頭が図の記録でなければ止める
+        let end = (off + 8).saturating_add(len).min(p.len());
+        if typ == 0xF007 {
+            for n in [1, 1, 16, 2, 4, 4, 4, 1, 1, 1, 1] { seg(key, p, &mut at, n); }
+            let name = if at >= 3 && at <= p.len() { p[at - 3] as usize } else { 0 };
+            seg(key, p, &mut at, name);
+            if at + 8 > end { off = end.max(off + 8); continue; }
+            let h = at;
+            seg(key, p, &mut at, 8);
+            inst = (u16le(p, h) >> 4) as u16;
+            typ = u16le(p, h + 2) as u16;
+        }
+        let two = matches!(inst, 0x217 | 0x3D5 | 0x46B | 0x543 | 0x6E1 | 0x6E3 | 0x6E5 | 0x7A9);
+        for _ in 0..if two { 2 } else { 1 } { seg(key, p, &mut at, 16); }
+        if matches!(typ, 0xF01A | 0xF01B | 0xF01C) { for n in [4, 16, 8, 4, 1, 1] { seg(key, p, &mut at, n); } } else { seg(key, p, &mut at, 1); }
+        if at < end { let n = end - at; seg(key, p, &mut at, n); }
+        off = end.max(off + 8);
+    }
 }

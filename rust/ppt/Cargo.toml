@@ -13,3 +13,5 @@ crate-type = ["cdylib"]
 # 計画と段は /mnt/project-files/ppt-wasm-10801/ の報告。版は rust/Cargo.lock で固定する。
 [dependencies]
 sha1 = { version = "=0.11.0", default-features = false }
+# 【追加 0.10753】図 (BLIP) の EMF・WMF・PICT は Deflate (zlib) で縮めてあるので展開する (kernels と同じ zlib-rs、Zlib)
+zlib-rs = { version = "=0.6.10", default-features = false, features = ["rust-allocator"] }

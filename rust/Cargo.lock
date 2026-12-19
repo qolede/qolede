@@ -822,6 +822,7 @@ name = "ppt"
 version = "0.0.0"
 dependencies = [
  "sha1",
+ "zlib-rs",
 ]
 
 [[package]]
