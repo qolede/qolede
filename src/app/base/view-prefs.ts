@@ -293,7 +293,8 @@ export const JwwColor = {
 // =================================================================================================
 // 【追加 0.10902】図面の描き方 (作者の依頼 2026-12-19「設定で選べるのはいい」)。auto (既定) は使えれば GPU (WebGL2)、無ければ canvas。
 // webgl2 は GPU を使う (使えないときは canvas)。canvas は GPU を使わない (表示が崩れる・遅いときの逃げ道)。
-// 【追加 0.10903】webgpu は WebGPU で描く (準備ができるまでと、使えないときは WebGL2)。自動は今は WebGL2 (作者の PC で比べてから決める)
+// 【追加 0.10903】webgpu は WebGPU で描く (準備ができるまでと、使えないときは WebGL2)。
+// 【変更 0.10904】自動も WebGPU → WebGL2 → canvas の順に使える物で描く (作者の決定 2026-12-19「フォールバックができるなら既定は WebGPU」)
 export const DrawEngine = {
   current: 'auto' as 'auto' | 'webgpu' | 'webgl2' | 'canvas',
   KEY: 'edeliv-viewer-draw-engine',
