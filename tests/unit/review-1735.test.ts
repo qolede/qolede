@@ -63,14 +63,25 @@ function lazHead() {
   return new File([new Uint8Array(buf) as BlobPart], 'a.laz');
 }
 describe('R2 LAZ: 部品を起こせなかった失敗を覚えない', () => {
+  // 【変更 0.10011】LAZ の部品は rust/laszip (laz-rs) の wasm になった (src/common/laszip.ts の laszipModule)。0.10010 までは laz-perf の接続部を importBundled で読んでいた
   test('1 回目に起こせなくても、2 回目は起こし直す (0.1734 は 1 回しか起こさず、2 回目も同じ失敗)', async () => {
     const { PointRead } = await import('../../src/app/formats/points/point-read');
-    calls.failFirst = true;
-    const e1 = await PointRead.read(lazHead()).then(() => null, (e: unknown) => e);
-    expect(String(e1)).toMatch(/Out of memory/);
-    const e2 = await PointRead.read(lazHead()).then(() => null, (e: unknown) => e);
-    expect(calls.importBundled).toBe(2);
-    expect(String(e2)).not.toMatch(/Out of memory/);
+    const real = WebAssembly.compile;
+    // 起こすのは LAZ の部品の wasm だけ数える (点群の計算の芯 kernels・Brotli の部品も compile を通る)。見分けは docs/wasm.txt の大きさ
+    const size = Number(fs.readFileSync(path.join(__dirname, '..', '..', 'docs', 'wasm.txt'), 'utf8').split('\n').find(l => l.startsWith('laszip '))!.split(' ')[1]);
+    let n = 0;
+    const spy = vi.spyOn(WebAssembly, 'compile').mockImplementation((b) => {
+      if ((b as ArrayBufferView).byteLength !== size) return real(b);
+      n++;
+      return n === 1 ? Promise.reject(new RangeError('WebAssembly.compile(): Out of memory')) : real(b);
+    });
+    try {
+      const e1 = await PointRead.read(lazHead()).then(() => null, (e: unknown) => e);
+      expect(String(e1)).toMatch(/Out of memory/);
+      const e2 = await PointRead.read(lazHead()).then(() => null, (e: unknown) => e);
+      expect(n).toBe(2);
+      expect(String(e2)).not.toMatch(/Out of memory/);
+    } finally { spy.mockRestore(); }
   }, 30000);
 });
 
