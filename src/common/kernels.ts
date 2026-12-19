@@ -61,8 +61,13 @@ export interface KernelsExports {
   dcz_rows(data: number, len: number, rows: number, prev: number): number;   // 【追加 0.6344】
   tiff_color(data: number, n: number, spp: number, flags: number, rbw: number): number;   // 【追加 0.6345】
   tiff_gray(data: number, n: number, spp: number, flags: number): number;
-  dxf_lines(data: number, len: number, last: number, mode: number, maxPairs: number, skipBom: number): number;   // 【追加 0.6346】
-  dxf_sjis_units(data: number, len: number, last: number): number;
+  // 【追加 0.9962】DXF の群コードの並びを部品の中に持ち、字句・節に分ける (dxf_doc.rs)。0.9961 までの dxf_lines・dxf_sjis_units は消した
+  dxf_doc_buf(len: number): number;
+  dxf_doc_text(): number;
+  dxf_doc_extra(): number;
+  dxf_doc_codes(meta: number, n: number): number;
+  dxf_doc_toks(s: number, e: number): number;
+  dxf_doc_split(): number;
   dxf_enc(data: number, len: number): number;   // 【追加 0.9961】DXF の文字コードの決め方 (結果は JSON)
   dxf_code_page(data: number, len: number): number;   // 【追加 0.9961】試験用 ($DWGCODEPAGE の値の行)
   dxf_charset_name(data: number, len: number): number;   // 【追加 0.9961】$DWGCODEPAGE の値 → TextDecoder の名前

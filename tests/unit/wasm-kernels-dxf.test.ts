@@ -16,6 +16,7 @@ import { DxfMaker, toBinary, toText } from './dxf-make';
 const N = Number(process.env.KERNELS_FUZZ || 600);
 let seed = Number(process.env.KERNELS_SEED || 9961) >>> 0;
 const rnd = (n: number) => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return n <= 0 ? 0 : Math.floor((seed / 4294967296) * n); };
+const pick = <T>(a: T[]): T => a[rnd(a.length)];
 const sha = (s: string | Uint8Array) => crypto.createHash('sha256').update(s).digest('hex');
 
 // ---- 図面の指紋 (数は -0・NaN・Infinity も区別して文字にする。同じ物を 2 度指すのも区別する) ----
@@ -156,6 +157,32 @@ describe('DXF の読み (src) が凍結した TS (ref/dxf-ts) と同じ図面を
   test(`文字コードの決め方 ${N * 2} 個`, async () => {
     for (let i = 0; i < N * 2; i++) await same(i & 3 ? encDoc() : encBinary(), 'enc #' + i);
   }, 600_000);
+
+  // 【追加 0.9962】節に分ける所 (dxf_doc.rs の dxf_doc_split) を狙った群コードの列。名前に Object.prototype の名前・数の名前・同じ名前・空、
+  //   ENDSEC の無いまま次の SECTION・EOF・途中で終わる・断面の図形 (0 SECTION の次が 2 でない)・-0 と NaN の群コード・前後の空白を入れる
+  const SEC_NAMES = ['HEADER', 'ENTITIES', 'BLOCKS', 'OBJECTS', 'TABLES', ' ENTITIES ', 'ENT{TIES', '', ' ', 'constructor', 'toString', '__proto__', 'hasOwnProperty', '0', '1', '10', '01', '4294967294', '4294967295', 'length', 'x'.repeat(50), '日本😀'.repeat(9), 'ACDSDATA'];
+  test(`節の切り分け ${N * 4} 列`, () => {
+    const warns = () => ParseWarn.samples.map(String).join('\n');
+    for (let i = 0; i < N * 4; i++) {
+      const codes: { code: number; value: string }[] = [];
+      for (let k = rnd(40); k > 0; k--) {
+        const r = rnd(12);
+        if (r < 3) codes.push({ code: pick([0, 0, -0, 0]), value: pick(['SECTION', ' SECTION', 'SECTION ', 'ENDSEC', 'EOF', 'LINE', 'section']) });
+        else if (r < 5) codes.push({ code: pick([2, 2, 2, 3]), value: pick(SEC_NAMES) });
+        else codes.push({ code: pick([1, 8, 10, NaN, 70, -0, 1e10, 2.5, 999]), value: pick(['a', '', ' x ', 'SECTION', 'ENDSEC', '2']) });
+      }
+      ParseWarn.reset();
+      const a = DxfReader.splitCodes(codes), wa = warns(), ta = ParseWarn.truncated;
+      ParseWarn.reset();
+      const b = (Ref.DxfReader as unknown as { splitSections(c: object[]): Record<string, object[]> }).splitSections(codes), wb = warns(), tb = ParseWarn.truncated;
+      const tag = 'split #' + i + ' ' + JSON.stringify(codes);
+      if (codes.some(c => c.code === 0 || c.code === 2) && codes.some(c => c.value === '__proto__')) continue;   // 前の実装の sections['__proto__'] = … は入れ物の原型を替えてしまう (JS の癖) ので比べない
+      expect(Object.keys(a), tag).toEqual(Object.keys(b));
+      for (const k of Object.keys(b)) { expect(a[k].length, tag + ' ' + k).toBe(b[k].length); for (let j = 0; j < a[k].length; j++) expect(a[k][j] === b[k][j], tag + ' ' + k + ' ' + j).toBe(true); }
+      expect(wa, tag).toBe(wb);
+      expect(ta, tag).toBe(tb);
+    }
+  });
 
   const dirs = (process.env.KERNELS_DXF || '').split(';').filter(Boolean);
   test.skipIf(!dirs.length)('実物の DXF (KERNELS_DXF) と、それを壊したもの', async () => {

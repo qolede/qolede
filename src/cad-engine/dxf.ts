@@ -10,7 +10,8 @@ import { CAD_EXPAND_DOC_ENTITIES, DWG_ITEM_COUNT, DXF_LTYPE_DASHES } from '../co
 import { sjisLooksJapanese } from '../common/text-encoding';   // 【追加 0.2501】宣言が Windows-1252 の Shift_JIS (P6)
 import { expandWidePolyline } from './wide-polyline';
 import type { WideVertex } from './wide-polyline';
-import { takeResult, withKernels } from '../common/kernels';   // 【追加 0.6346】DXF の行分け
+import { kernelsF64, kernelsText, openKernels, takeResult, withKernels } from '../common/kernels';   // 【追加 0.6346】DXF の行分け
+import type { KernelsExports } from '../common/kernels';
 import { DwgHelpers } from './dwg-helpers';   // 【変更 0.1088】dwg.ts を通さない (dwg.ts が R12 の読み取りで dxf.ts を読むので、回り込みになる)
 import { appendEdge, arcEdgePoints, bulgePathPoints, ellipseEdgePoints, mpolygonParts, splineEdgePoints } from './dwg-hatch';
 import type { CadEntity } from './model';
@@ -41,10 +42,18 @@ export class DxfBinCode implements DxfCode {
   }
 }
 /** 【追加 0.1089】バイトの 16 進 2 桁 (大文字) */
-const DXF_CHUNK_BYTES = 4 << 20;   // 【追加 0.6346】テキストの DXF を WebAssembly に 1 度に渡すバイト数 (4 MB)
-// 【追加 0.6346】1 度に返す組の数 (26 万組 = 8 MB)。部品のメモリーが 32 MB を超えると withKernels が毎回部品を起こし直し、
-//   大きな図面 (群コードの物が数百万) ではその度に全体のごみ集めが走って何倍も遅くなった (試作で測った)
-const DXF_CHUNK_PAIRS = 1 << 18;
+/** 【追加 0.9962】文字列を UTF-8 にしたときのバイト数 (TextEncoder と同じ。対でない代理は U+FFFD の 3 バイト) */
+function utf8Length(t: string): number {
+  let n = 0;
+  for (let i = 0; i < t.length; i++) {
+    const c = t.charCodeAt(i);
+    if (c < 0x80) n++;
+    else if (c < 0x800) n += 2;
+    else if (c >= 0xd800 && c <= 0xdbff && i + 1 < t.length && (t.charCodeAt(i + 1) & 0xfc00) === 0xdc00) { n += 4; i++; }
+    else n += 3;
+  }
+  return n;
+}
 /** 【追加 0.6991】バイナリ DXF を部品 (dxf_binary) で 1 度に読む組の数 (結果は 1 組 32 バイト) */
 const DXF_BINARY_PAIRS = 1 << 18;
 /** 【追加 0.6991】部品を使うか (試験で切り替える)。last は最後のバイナリ DXF の読みで部品を使ったか ('kernel'・'ts') */
@@ -71,7 +80,7 @@ interface DxfVertexRec { x: number; y: number; b: number; flags: number; idx: nu
 // 【変更 0.3432】寸法のブロックの無い寸法を組み立てるために、延長線・矢印・色・値の書き方の変数も読む (cad-engine/dim-build の DimStyleVars)
 type DxfDimVars = DimStyleVars;
 /** 【追加 0.9961】dxf_enc (rust/kernels/src/dxf_enc.rs) の結果。ask: 1 = Shift_JIS として日本語らしければ、2 = Shift_JIS として置換文字が出なければ shift_jis */
-interface DxfEnc { bin: number; enc: string | null; valid: number; ask: number; mode: number; modeAsk: number; }
+interface DxfEnc { bin: number; enc: string | null; valid: number; ask: number; }
 /** OBJECTS の LAYOUT から拾った用紙の大きさ */
 interface DxfPaperSize { tab: number; w: number; h: number; rot: number; name: string; units: number; margins: number[]; bName: string | null; }
 // =================================================================================================
@@ -110,107 +119,69 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     //   字を読む所 (TextDecoder) と、部品が頼む確かめ (Shift_JIS として日本語らしいか・置換文字が出ないか) はここ
     const u8 = new Uint8Array(buffer);
     const enc = withKernels((k, put) => { const d = put(u8); k.dxf_enc(d.ptr, d.len); return JSON.parse(new TextDecoder().decode(takeResult(k))) as DxfEnc; });
-    let codes: DxfCode[] = [];
-    if (enc.bin) codes = this.tokenizeBinary(buffer, enc.enc as string);
-    else {
-      let text = new TextDecoder('utf-8').decode(buffer);
-      let encoding = enc.enc, mode = enc.mode;
-      if ((enc.ask === 1 && sjisLooksJapanese(u8)) || (enc.ask === 2 && !new TextDecoder('shift-jis').decode(buffer).includes('\ufffd'))) { encoding = 'shift_jis'; mode = enc.modeAsk; }
-      if (encoding && encoding !== 'utf-8') text = new TextDecoder(encoding).decode(buffer);   // UTF-8 は読み直さない
-      // 行を探して空白を落とし群コードを数にする所は rust/kernels の dxf_lines (文字コードが 1 バイト 1 文字・正しい UTF-8・Shift_JIS のとき)。
-      //   ほか (GBK など・壊れた UTF-8) は TypeScript の版 (tokenizeText)
-      if (mode < 0 || !this.tokenizeTextKernels(u8, text, mode, codes)) { codes.length = 0; this.tokenizeText(text, codes); }
-    }
+    if (enc.bin) { const codes = this.tokenizeBinary(buffer, enc.enc as string); ParseProgress.report(0.7); return this.parseCodes(codes); }
+    let text = new TextDecoder('utf-8').decode(buffer);
+    let encoding = enc.enc;
+    if ((enc.ask === 1 && sjisLooksJapanese(u8)) || (enc.ask === 2 && !new TextDecoder('shift-jis').decode(buffer).includes('\ufffd'))) encoding = 'shift_jis';
+    if (encoding && encoding !== 'utf-8') text = new TextDecoder(encoding).decode(buffer);   // UTF-8 は読み直さない
+    // 【変更 0.9962】行に分けて群コードと値の組にする所 (tokenizeText・dxf_lines) と節に分ける所 (splitSections) は rust/kernels の dxf_doc.rs。
+    //   部品には読んだ文字を UTF-8 で置き (正しい UTF-8 のファイルはそのバイト)、値は文字列の位置で受け取って切り出す
+    ParseProgress.report(0.1);   // 【変更 0.9962】字句は部品が 1 度に行うので、割合は字を読んだ所 (0.1) と節に分けた所 (0.7) だけ (0.9961 までは行ごと)
+    const utf8 = (!encoding || encoding === 'utf-8') && enc.valid;
+    const sections = (() => {   // 部品 (図面ごとに起こす) は節に分けたら手放す (並びのメモリーを図形を作る間に持たない)
+      const k = openKernels();
+      const cut = this.textDoc(k, text, utf8 ? (u8[0] === 0xef && u8[1] === 0xbb && u8[2] === 0xbf ? u8.subarray(3) : u8) : null);   // TextDecoder は頭の BOM を落とす
+      return this.splitDoc(k, cut);
+    })();
     ParseProgress.report(0.7);
-    return this.parseCodes(codes);
+    return this.parseSections(sections);
   }
-  /** 【変更 0.6346】テキストの DXF を群コードと値の組に分ける TypeScript の版 (0.6345 までは parse の中。WebAssembly の版 tokenizeTextKernels が
-   *  使えない文字コードのときに使う。中身は字下げ以外そのまま) */
-  static tokenizeText(text: string, codes: DxfCode[]) {
-    // 【変更 0.598】行の配列を作らず、1 行ずつ切り出す。改行の扱いは split(/\r?\n/) と同じ
-    let at = 0;
-    const nextLine = () => {
-      let end = text.indexOf('\n', at);
-      if (end < 0) end = text.length;
-      const line = text.slice(at, end > at && text.charCodeAt(end - 1) === 13 ? end - 1 : end);
-      at = end + 1;
-      return line;
+  /** 【追加 0.9962】読んだ文字 text を部品 k (dxf_doc.rs) に UTF-8 で置いて字句に分け (0.9961 までの tokenizeText と同じ決まり)、組 [s, e) を
+   *  DxfCode の並びにする関数を返す。bytes は text と同じ UTF-8 のバイトがあるとき (写す手間を省く) */
+  static textDoc(k: KernelsExports, text: string, bytes: Uint8Array | null): (s: number, e: number) => DxfCode[] {
+    const n8 = bytes ? bytes.length : utf8Length(text);
+    const p = k.dxf_doc_buf(n8) >>> 0;
+    if (bytes) new Uint8Array(k.memory.buffer, p, n8).set(bytes);
+    else new TextEncoder().encodeInto(text, new Uint8Array(k.memory.buffer, p, n8));
+    const n = k.dxf_doc_text() >>> 0;
+    k.dxf_doc_extra();
+    const extra = kernelsText(k)(0, Infinity);   // 「^ と文字」を戻した値の置き場
+    return (s, e) => {
+      e = Math.min(e, n);
+      if (e <= s) return [];
+      k.dxf_doc_toks(s, e);
+      const v = kernelsF64(k), out: DxfCode[] = new Array(e - s);
+      for (let i = 0, j = 0; j < v.length; i++, j += 4) out[i] = { code: v[j], value: (v[j + 1] ? extra : text).slice(v[j + 2], v[j + 2] + v[j + 3]) };
+      return out;
     };
-    while (at <= text.length) {
-      const codeStr = nextLine().trim();
-      const rawValue = at <= text.length ? nextLine() : undefined;
-      if (!codeStr) continue;
-      const code = parseInt(codeStr);
-      // 【変更 0.698】文字の値 (1・3) は前後の空白を残す。MTEXT は 3 と 1 をつないで 1 つの文にするので、0.680 までは区切りの位置の空白が消えて語がくっついた (0.653 のレビューの X51)
-      let value = rawValue === undefined ? '' : (code === 1 || code === 3) ? rawValue : rawValue.trim();
-      // 【追加 0.971】999 は注釈 (仕様書「999 Comment」)。図形の値ではないので捨てる。0.970 までは図形の群コードに混ざり、境界の列などの途中にあると読み違えた
-      if (code === 999) continue;
-      // 【追加 0.971】テキストの DXF は文字の中の制御文字を「^ と英字」で書き、^ そのものは「^ と空白」で書く (仕様書「ASCII Control Characters
-      // in DXF Files」)。0.970 までは戻さず、「^ 」(MTEXT の積み上げ 1^ 2 など) や ^J がそのまま出た
-      if ((code === 1 || code === 3) && value.includes('^')) value = this.decodeCaret(value);
-      codes.push({
-        code,
-        value
-      });
-      if (code === 0 && value.toUpperCase() === "EOF") break;
-      if ((codes.length & 0xffff) === 0) ParseProgress.report(0.7 * at / text.length);   // 【追加 0.3961】行を切り出す所を 7 割とみる (大きな DXF の待ちの表示に割合を出す)
-    }
-  }
-  /** 【追加 0.6346】行の位置と群コードを dxf_lines (rust/kernels) で求め、値の文字列を text から切り出して codes に積む (結果は tokenizeText と同じ)。
-   *  ファイルは 4 MB ずつ区切って渡す。Shift_JIS で文字の数え方が食い違った (全体の長さが合わない) ときは false (呼ぶ側が TypeScript の版で読み直す) */
-  static tokenizeTextKernels(bytes: Uint8Array, text: string, mode: number, codes: DxfCode[], chunkBytes = DXF_CHUNK_BYTES, chunkPairs = DXF_CHUNK_PAIRS): boolean {   // 区切りの大きさは試験のため
-    const n = bytes.length;
-    // Shift_JIS は先に全体の文字の数を数えて、TextDecoder の文字列の長さと合うかを見る (2 バイト文字に当たらない並びがあると合わない)
-    if (mode === 2) {
-      let units = 0;
-      for (let p = 0; p < n;) {
-        const e = Math.min(n, p + chunkBytes);
-        const got = withKernels((k, put) => { const d = put(bytes.subarray(p, e)); const u = k.dxf_sjis_units(d.ptr, d.len, e >= n ? 1 : 0); return { u, used: k.consumed() >>> 0 }; });
-        units += got.u; p += got.used;
-      }
-      if (units !== text.length) return false;
-    }
-    let pos = 0, base = 0, chunk = chunkBytes, first = true, stop = false;
-    while (!stop && (pos < n || first)) {
-      const end = Math.min(n, pos + chunk), last = end >= n;
-      const r = withKernels((k, put) => {
-        const d = put(bytes.subarray(pos, end));
-        k.dxf_lines(d.ptr, d.len, last ? 1 : 0, mode, chunkPairs, first && mode === 1 ? 1 : 0);
-        const v = new Int32Array(takeResult(k).buffer);
-        return { v, used: k.consumed() >>> 0 };
-      });
-      const v = r.v, m = v.length - 2, units = v[m], pairs = v[m + 1];
-      if (!pairs && !last) { chunk *= 2; continue; }   // 1 組が区切りに入りきらない (とても長い行)
-      first = false;
-      for (let j = 0; j < m; j += 8) {
-        const f = v[j + 1];
-        let code: number;
-        if (f & 1) code = v[j];
-        else {
-          const codeStr = text.slice(base + v[j + 2], base + v[j + 3]).trim();
-          if (!codeStr) continue;
-          code = parseInt(codeStr);
-        }
-        let value = '';
-        if (f & 4) {
-          if (code === 1 || code === 3) value = text.slice(base + v[j + 4], base + v[j + 5]);
-          else value = f & 2 ? text.slice(base + v[j + 6], base + v[j + 7]) : text.slice(base + v[j + 4], base + v[j + 5]).trim();
-        }
-        if (code === 999) continue;
-        if ((code === 1 || code === 3) && value.includes('^')) value = this.decodeCaret(value);
-        codes.push({ code, value });
-        if (code === 0 && value.toUpperCase() === "EOF") { stop = true; break; }
-        if ((codes.length & 0xffff) === 0) ParseProgress.report(0.7 * (base + v[j + 4]) / text.length);
-      }
-      pos += r.used; base += units;
-    }
-    return true;
   }
   // -------------------------------------------------------------------------------------------------
   /** 【追加 0.1088】群コードの列から図面を作る (parse の後半を分けた)。R12 の DWG (dwg-r12.ts) も、読んだ記録を DXF の群コードにしてここへ渡す */
-  static parseCodes(codes: DxfCode[]) {
-    const sections = this.splitSections(codes);
-    codes = [];   // 【追加 0.598】節に切り出したので手放す
+  static parseCodes(codes: DxfCode[]) { return this.parseSections(this.splitCodes(codes)); }
+  /** 【追加 0.9962】群コードの列を節に分ける。分ける所は rust/kernels の dxf_doc.rs (値を UTF-8 でつないで置き、群コードと値の長さで区切る)。
+   *  節は元の組を切り出す (0.9961 までの splitSections と同じ結果) */
+  static splitCodes(codes: DxfCode[]) {
+    const k = openKernels(), n = codes.length;
+    const vals = new TextEncoder().encode(codes.map(c => c.value).join(''));
+    const vp = k.dxf_doc_buf(vals.length) >>> 0;   // 先に置き場を作る (メモリーが広がると前の buffer は使えない)
+    new Uint8Array(k.memory.buffer, vp, vals.length).set(vals);
+    const mp = k.alloc8(n * 16) >>> 0, meta = new Float64Array(k.memory.buffer, mp, n * 2);
+    for (let i = 0; i < n; i++) { meta[i * 2] = codes[i].code; meta[i * 2 + 1] = codes[i].value.length; }
+    k.dxf_doc_codes(mp, n);
+    return this.splitDoc(k, (s, e) => codes.slice(s, e));
+  }
+  /** 【追加 0.9962】部品 (dxf_doc.rs) が分けた節を、名前 → 組の並び にする (0.9961 までの splitSections と同じ順・同じ知らせ)。切り出しは cut */
+  static splitDoc(k: KernelsExports, cut: (s: number, e: number) => DxfCode[]) {
+    k.dxf_doc_split();
+    const r = JSON.parse(new TextDecoder().decode(takeResult(k))) as { sec: number[][]; warn: string[]; trunc: number };
+    const sections: Record<string, DxfCode[]> = {};
+    for (const [ni, s, e] of r.sec) sections[cut(ni, ni + 1)[0].value.trim()] = cut(s, e);
+    if (r.trunc) ParseWarn.truncated = true;
+    for (const w of r.warn) ParseWarn.skip('DxfReader', new Error(w));
+    return sections;
+  }
+  /** 【変更 0.9962】節から図面を作る (0.9961 までの parseCodes の後半) */
+  static parseSections(sections: Record<string, DxfCode[]>) {
     this._imageDefs = this.parseImageDefs(sections['OBJECTS'] || []);
     const header = this.parseHeader(sections['HEADER'] || []);
     const tables = sections['TABLES'] || [];
@@ -332,15 +303,6 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     return Object.keys(info).length ? info : null;
   }
   // -------------------------------------------------------------------------------------------------
-  /** 【追加 0.971】「^ と文字」を元の文字に戻す。^ + 空白 → ^、^@〜^_ → 制御文字 (0〜31)。字下げの ^I はタブ、^J は改行にし、
-   * ほかの制御文字は画面に出ないので落とす。^ の後が英大文字・@[\]^_ 以外なら書き換えない (AutoCAD でない道具の書いた「x^2」など) */
-  static decodeCaret(s: string) {
-    return s.replace(/\^([ @-_])/g, (_m: string, c: string) => {
-      if (c === ' ') return '^';
-      const n = c.charCodeAt(0) - 64;
-      return n === 9 ? '\t' : n === 10 ? '\n' : '';
-    });
-  }
   // -------------------------------------------------------------------------------------------------
   // -------------------------------------------------------------------------------------------------
   /**
@@ -476,55 +438,6 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     return codes;
   }
   // -------------------------------------------------------------------------------------------------
-  static splitSections(codes: DxfCode[]) {
-    const sections: Record<string, DxfCode[]> = {};
-    let currentSection: string | null = null,
-      expectingName = false,
-      start = 0;
-    // 【変更 0.598】1 組ずつ写さず、範囲でまとめて切り出す
-    // 【追加 0.3433】ENDSEC の無いまま次の SECTION が来たとき・ファイルが節の途中で終わったときは、読めた所までをその節にする。
-    //   最後の図形は途中で切れているので入れない (最後の「0」の手前まで)。0.3432 までは節を丸ごと捨て、ENTITIES の途中で切れた図面は
-    //   「図形が 1 つもありません」になった (DXF の OSS との突き合わせ dxf-oss-1212 の E8。ezdxf の recover も読めた所まで出す)
-    const cut = (end: number, partial: boolean) => {
-      if (!currentSection || sections[currentSection]) return;
-      let e = end;
-      if (partial) {
-        while (e > start && codes[e - 1] && codes[e - 1].code !== 0) e--;
-        if (e > start) e--;   // 切れた図形の「0」も外す
-      }
-      sections[currentSection] = codes.slice(start, Math.max(start, e));
-      ParseWarn.truncated = true;
-      ParseWarn.skip('DxfReader', new Error('節 ' + currentSection + ' が途中で切れています (読めた所までを表示)'));
-    };
-    for (let i = 0; i < codes.length; i++) {
-      const gc = codes[i];
-      // 【変更 0.4163】節の中の「0 SECTION」の次が「2」でなければ、断面の図形 (SECTION、AcDbSection) で節の始まりではない。
-      // 0.4162 までは節の始まりとみなし、断面の図形より後ろの図形を読まず「途中で切れています」と知らせた
-      if (gc.code === 0 && gc.value.trim() === "SECTION" && !(currentSection && codes[i + 1] && codes[i + 1].code !== 2)) {
-        cut(i, false);
-        expectingName = true;
-        currentSection = null;
-      } else if (gc.code === 0 && gc.value.trim() === "EOF" && currentSection) {
-        cut(i, false);
-        currentSection = null;
-      } else if (gc.code === 2 && expectingName) {
-        currentSection = gc.value.trim();
-        expectingName = false;
-        start = i + 1;
-      } else if (gc.code === 0 && gc.value.trim() === "ENDSEC") {
-        if (currentSection) sections[currentSection] = codes.slice(start, i);
-        currentSection = null;
-        expectingName = false;
-      }
-    }
-    cut(codes.length, true);
-    // 【追加 0.8481】知らない名前の節 (壊れて ENT{TIES になった ENTITIES など) は読まないので、そう知らせる。0.8471 までは黙って捨て、
-    // 節の名前の 1 字が壊れただけの図面が「図形が 1 つもありません (空の図面か…)」と出て、どこが悪いか分からなかった
-    for (const n of Object.keys(sections)) if (!DxfReader.SECTION_NAMES.has(n)) ParseWarn.skip('DxfReader', new Error('知らない名前の節 ' + JSON.stringify(n.slice(0, 40)) + ' (' + sections[n].length + ' 組) は読んでいません'));
-    return sections;
-  }
-  /** 【追加 0.8481】DXF の節の名前 (R12〜2018 の DXF Reference。ACDSDATA は 2013 から) */
-  static SECTION_NAMES = new Set(['HEADER', 'CLASSES', 'TABLES', 'BLOCKS', 'ENTITIES', 'OBJECTS', 'THUMBNAILIMAGE', 'ACDSDATA']);
   // -------------------------------------------------------------------------------------------------
   static parseHeader(codes: DxfCode[]) {
     const vars: Record<string, string> = {};
