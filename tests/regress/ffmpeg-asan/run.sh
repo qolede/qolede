@@ -3,7 +3,8 @@
 #   sh tests/regress/ffmpeg-asan/run.sh <FFmpeg 9.1 のソース> <作業フォルダー> <動画 ...>
 # FFmpeg を configure-args.txt と同じ選び (ただし --cc=gcc --toolchain=gcc-asan、wasm の指定なし) で組み、glue.c の import・export の印を
 # 外して main.c (音は 省く・写す・PCM にして偽の符号化を戻す の 3 通り) とつなぐ。誤りがあれば ASan が止まって知らせる。
-# 0.11001 では壊した MPEG-TS・MP4 4,608 本 × 3 通りで ASan・LeakSanitizer の誤り 0。
+# 0.11001 では壊した MPEG-TS・MP4 4,608 本 × 3 通りで ASan・LeakSanitizer の誤り 0。0.11002 で 4 通り目 (書き出しと音の変換) を足し、同じ見本で誤り 0
+# (QD_ASAN_MUX_ONLY=1 で 4 通り目だけ)。
 set -e
 SRC=$(cd "$1" && pwd); W=$2; shift 2
 R=$(cd "$(dirname "$0")/../../.." && pwd)
