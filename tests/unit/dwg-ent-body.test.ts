@@ -803,6 +803,7 @@ describe.skipIf(!has)('表のオブジェクト (0.11802〜)', () => {
       const n = p.applyXclips([ins], {});
       return [n, seen, ins.clip ?? null, ins.clipInv ?? null];
     }],
+    [607, '地理位置', p => { p.geoHandle = 0x10n; return p.attachGeoData({})._geo ?? null; }],   // 【追加 0.11813】
     [65, '保存時の画面', p => { p.vportHandles = [0x10n]; return p.activeView(); }],   // 【追加 0.11812】
     [604, 'WIPEOUT の枠', p => { const w = Object.create(CadWipeout.prototype); w.frame = null; p.wipeoutVarsHandle = 0x10n; p.applyWipeoutFrame([w], {}); return w.frame; }],   // 【追加 0.11809】
   ];
@@ -879,6 +880,49 @@ describe.skipIf(!has)('保存時の画面 (0.11812)', () => {
         }
       }
       expect(full).toBe(1);
+    });
+  }
+});
+
+// 【追加 0.11813】地理位置 (GEODATA) も、版 1 と版 2 の並びどおりに書いて 1 ビットずつ縮めて比べる
+function geoObj(v: number, gv: number) {
+  const w = new W(), sw = new W(), strs = ['JGD2011-09', ''];
+  if (v <= 18) { for (const x of [0xFF, 0xFF, 0, 0]) w.rc(x); w.n(0, 4).n(1, 4).rc(1).bs(0).bl(0); } else w.bl(0).b(1);
+  const T = (s: string) => { if (v <= 18) { w.bs(s.length); for (const c of s) w.rc(c.charCodeAt(0)); } else { sw.bs(s.length); for (const c of s) { sw.rc(c.charCodeAt(0)); sw.rc(0); } } };
+  w.bl(gv).bs(1);
+  if (gv === 1) { w.p3(135, 35, 0).bl(1).p3(100, 200, 0).p3(0, 0, 1).p3(0, 0, 1).bd(0.3).p3(0, 0, 0); T(strs[0]); T(strs[1]); w.bd(1); }
+  else { w.p3(100, 200, 0).p3(-12000.5, 34000.25, 0).bd(1).bl(1).bd(1).bl(1).p3(0, 0, 1).rd(0.2).rd(0.98).bl(1).bd(1).b(0).bd(0).bd(6378137); T(strs[0]); T(strs[1]); }
+  const at = Math.ceil(w.bits.length / 8) + 8, u = new Uint8Array(at + Math.ceil(sw.bits.length / 8) + 8);
+  w.bits.forEach((x, i) => { if (x) u[i >> 3] |= 0x80 >> (i & 7); });
+  sw.bits.forEach((x, i) => { if (x) u[at + (i >> 3)] |= 0x80 >> (i & 7); });
+  return { u, n: w.bits.length, sAt: at * 8, sEnd: u.length * 8 };
+}
+describe.skipIf(!has)('地理位置 (0.11813)', () => {
+  for (const ver of [15, 24]) {
+    test('版 ' + ver, async () => {
+      const M = { ...(await import('./ref/dwg-ts/dwg-2000')), ...(await import('./ref/dwg-ts/dwg-2010')) };
+      const { DwgBitReader: RefReader } = await import('./ref/dwg-ts/dwg-bits');
+      const Ref = pick(M, ver), Now = pick({ Dwg2000Parser, Dwg2010Parser }, ver);
+      let full = 0;
+      for (const gv of [1, 2]) {
+        const { u, n, sAt, sEnd } = geoObj(ver, gv);
+        const one = (P: any, Rd: any, end: number) => {
+          const p = Object.create(P.prototype);
+          Object.assign(p, { ver, objectsData: u, data: u, objectMap: new Map([[0x10n, 0]]), textDecoder: null, _prev: 0n, _next: 0n, geoHandle: 0x10n });
+          if (typeof p._kern === 'function') p._kern();
+          const mk = (a: number, b: number) => { const r = new Rd(u, 0, b); r.positionSet(a); return r; };
+          p.getObjectReaderAndType = () => ver >= 24
+            ? { type: 600, reader: mk(0, end), stringReader: mk(sAt, sEnd), handleReader: null, dsAlreadyConsumed: true, selfHandleAndEedConsumed: true }
+            : { type: 600, reader: mk(0, end), stringReader: null, handleReader: null, dsAlreadyConsumed: false, selfHandleAndEedConsumed: false, start: 0 };
+          try { return show(p.attachGeoData({})._geo ?? null); } catch (e) { return 'E:' + (e as Error).message; }
+        };
+        for (let end = n; end >= 0; end--) {
+          const a = one(Ref, RefReader, end), b = one(Now, DwgBitReader, end);
+          expect(b, gv + ' ' + end).toBe(a);
+          if (end === n && a !== 'null') full++;
+        }
+      }
+      expect(full).toBe(2);
     });
   }
 });

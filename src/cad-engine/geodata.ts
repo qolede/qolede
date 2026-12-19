@@ -7,7 +7,6 @@
 //   ・座標系の解釈 (平面直角の系を決める・経緯度にする) は本体 (app/formats/geo/cad-geo.ts) が行う。ここは値を読むだけ。
 // =================================================================================================
 import type { CadGeoData } from './model';
-import type { DwgBitReader } from './dwg-bits';
 
 /** 単位の番号 (DXF の $INSUNITS と同じ) → m。分からなければ 0 */
 const UNIT_M: Record<number, number> = { 1: 0.0254, 2: 0.3048, 3: 1609.344, 4: 0.001, 5: 0.01, 6: 1, 7: 1000, 8: 0.0000000254, 9: 0.0000254, 10: 0.9144, 14: 0.1, 15: 10, 16: 100, 21: 1200 / 3937 };
@@ -60,37 +59,5 @@ export const GeoDataReader = {
     g.cs = (cs + last).replaceAll('^J', '\n').replaceAll('^I', '\t').replaceAll('^ ', '^');
     return GeoDataReader.norm(g);
   },
-  /** DWG の GEODATA の本体 (共通の見出しの後)。T は文字を読む (R2007 以降は文字の流れ)。ハンドル (所有のブロック) は読まない */
-  fromDwg(r: DwgBitReader, T: () => string): CadGeoData | null {
-    const ver = r.readBL();
-    const type = r.readBS();
-    const g: CadGeoData = { ver, type, design: [0, 0], ref: [0, 0], hScale: 0, hUnits: 0, north: [0, 1], cs: '', rss: '' };
-    const p3 = () => { const p = r.read3BD(); return [p[0], p[1]] as [number, number]; };
-    if (ver === 1) {
-      g.ref = p3();
-      g.hUnits = r.readBL();
-      g.design = p3();
-      r.read3BD();
-      r.read3BD();   // 上の向き
-      const a = Math.PI / 2 - r.readBD();
-      g.north = [Math.cos(a), Math.sin(a)];
-      r.read3BD();
-      g.cs = T();
-      g.rss = T();
-      g.hScale = r.readBD();
-    } else if (ver === 2 || ver === 3) {
-      g.design = p3();
-      g.ref = p3();
-      g.hScale = r.readBD();
-      g.hUnits = r.readBL();
-      r.readBD(); r.readBL();   // 縦の尺度・単位
-      r.read3BD();   // 上の向き
-      const n = r.read2RD();
-      g.north = [n[0], n[1]];
-      r.readBL(); r.readBD(); r.readBit(); r.readBD(); r.readBD();   // 尺度の見積もり方・利用者の尺度・海面補正・海面の高さ・投影の半径
-      g.cs = T();
-      g.rss = T();
-    } else return null;
-    return GeoDataReader.norm(g);
-  }
+  // 【変更 0.11813】DWG の GEODATA の読み (fromDwg) は rust/kernels の dwg_tbl.rs (dwg_tbl の 2007) に移した。組み立ては dwg-base.ts の attachGeoData
 };

@@ -1605,10 +1605,18 @@ export class BaseDwgParser {
     if (!h || !this.objectMap.has(h)) return doc;
     try {
       const info = this.getObjectReaderAndType(this.objectMap.get(h));
-      this._objHead(info);
-      const r = info.reader, sr = info.stringReader;
-      const g = GeoDataReader.fromDwg(r, () => this.readNameString(r, sr));
-      if (g) doc._geo = g;
+      // 【変更 0.11813】読み (見出し・版・種類・参照点・設計点・尺度・単位・北・座標系・参照系) は rust/kernels の dwg_tbl.rs (dwg_tbl の 2007)。
+      // 0.11812 までの geodata.ts の GeoDataReader.fromDwg と同じ形にして、そろえ (norm) に渡す
+      const r = info.reader, { R, st, b } = this._kernOf(r).tbl(2007, info, this.ver);
+      if (st) throw DwgKernel.error(st);
+      const ver = R[8];
+      if (ver === 1 || ver === 2 || ver === 3) {
+        let north: [number, number];
+        if (ver === 1) { const a = Math.PI / 2 - R[15]; north = [Math.cos(a), Math.sin(a)]; } else north = [R[23], R[24]];
+        const g = GeoDataReader.norm({ ver, type: R[9], design: [R[13], R[14]], ref: [R[10], R[11]], hScale: R[22], hUnits: R[12], north,
+          cs: DwgKernel.text(R, 16, b, r), rss: DwgKernel.text(R, 19, b, r) });
+        if (g) doc._geo = g;
+      }
     } catch (e) { ParseWarn.skip('BaseDwgParser.geoData', e); }
     return doc;
   }
