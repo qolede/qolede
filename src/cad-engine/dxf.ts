@@ -1061,7 +1061,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
   static geoMarkerOf(codes: DxfCode[], g: Float64Array, p: EntityProperties): CadEntity[] | null {
     const out: CadEntity[] = [];
     if (g[2] > 0) out.push(new CadCircle(new Point2D(g[0], g[1]), g[2], p));   // 【変更 0.10691】10・20・40 は部品
-    const mt = this.embeddedMtextOf(codes);
+    const mt = this.embeddedMtextOf(codes, g, 3);   // 【変更 0.10693】
     if (mt) out.push(...(Array.isArray(mt) ? mt : [mt]));
     return out.length ? out : null;
   }
@@ -1190,17 +1190,20 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
    * 仕様書 (DXF Reference 2018 の ATTRIB・ATTDEF): 100 AcDbAttribute の後、101「Embedded Object」に続けて MTEXT の群コードが並ぶ。
    * 1 (AcDbText の値) は 1 行目だけなので、0.1220 までは 1 行目しか出なかった。DWG は 0.973 から埋め込みの MTEXT を読んでいる。
    * 埋め込みの群は次の 100 (属性の続き) の手前まで。画層・色などは図形の共通の群 (最初の 100 の手前) を使う。文字の型が無ければ属性の 7 */
-  static embeddedMtextOf(codes: DxfCode[]): CadEntity | CadEntity[] | null {
+  /** 【変更 0.10693】組の並べ方と値の読みは部品 (dxf_doc.rs の emb_mtext)。g の at から [値の数, MTEXT の値…] (0 = 無し)。
+   *   ここは部品と同じ並びの組を作って (画層・色などは前の JS で読む) MTEXT を作るだけ */
+  static embeddedMtextOf(codes: DxfCode[], g: Float64Array, at: number): CadEntity | CadEntity[] | null {
+    if (!(g[at] > 0)) return null;
     const k = codes.findIndex(gc => gc.code === 101 && gc.value.trim() === 'Embedded Object');
-    if (k < 0) return null;
     let e = k + 1;
     while (e < codes.length && codes[e].code !== 100) e++;
     const emb = codes.slice(k + 1, e);
-    if (!emb.some(gc => gc.code === 1 || gc.code === 3)) return null;
     const f = codes.findIndex(gc => gc.code === 100 && /^AcDb(Text|Attribute)/.test(gc.value.trim()));
     const common = codes.slice(0, f < 0 ? 0 : f).filter(gc => gc.code !== 0 && gc.code !== 100);
     const st = emb.some(gc => gc.code === 7) ? [] : codes.filter(gc => gc.code === 7).slice(0, 1);
-    return this.handleEntity0("MTEXT", common.concat(st, emb));
+    const synth = common.concat(st, emb);
+    geomRec.set(synth, g.subarray(at + 1, at + 1 + g[at]));
+    return this.handleEntity0("MTEXT", synth);
   }
   // 【変更 0.1672】長い図形 (配列挿入・引出線・多重線・画像・属性の定義・文字・複数行の文字・軽量ポリライン・スプライン・ハッチング) は
   //   それぞれの読み手 (insertArrayOf・leaderOf … hatchOf) に分けた。ここは振り分けと短い図形だけ (0.1671 までは 395 行)
@@ -1221,7 +1224,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
       const am = this._attMode ?? 1;
       if (am === 0 || (am !== 2 && ((geomRec.get(codes)![11]) & 1))) return null;   // 【変更 0.10684】70 は部品が読む
       // 【追加 0.1221】複数行の属性 (R2018 から) は、101 の後の埋め込みの MTEXT で描く。1 の値は 1 行目しか持たない
-      const mt = this.embeddedMtextOf(codes);
+      const mt = this.embeddedMtextOf(codes, geomRec.get(codes)!, 14);   // 【変更 0.10693】部品の値は text_vals の 14 個の後
       if (mt) return mt;
     }
     // 【追加 0.971】表 (ACAD_TABLE) は無名のブロック (*T…) を挿入点に置いたもの (仕様書の TABLE: AcDbBlockReference の 2 と 10)。0.970 までは描かなかった
@@ -1425,7 +1428,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     const fl = g[0], am = this._attMode ?? 1;
     if (am === 0 || (am !== 2 && (fl & 1))) return null;
     // 【追加 0.1221】ブロックの中の定数の複数行の属性は、埋め込みの MTEXT (既定値) で描く
-    if (this._inBlock && (fl & 2)) { const mt = this.embeddedMtextOf(codes); if (mt) return mt; }
+    if (this._inBlock && (fl & 2)) { const mt = this.embeddedMtextOf(codes, g, 17); if (mt) return mt; }   // 【変更 0.10693】値は 3 + 14 個の後
     const at = (k: number) => k >= 0 ? codes[k].value.trim() : "";
     const str = this._inBlock ? ((fl & 2) ? at(g[1]) : "") : at(g[2]);
     if (!str) return null;
@@ -1435,6 +1438,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     const synth = head.filter(gc => gc.code !== 1 && gc.code !== 2).concat([{ code: 1, value: str }]);
     const tg = g.slice(3);
     tg[12] = synth.length - 1;   // 1 の値は足した組
+    tg[14] = 0;   // 【追加 0.10693】足した組に埋め込みの MTEXT は無い (101 より前だけ)
     geomRec.set(synth, tg);
     const t0 = this.handleEntity0("ATTRIB", synth);
     return t0;
@@ -1456,44 +1460,30 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
   }
   /** 【変更 0.1672】複数行の文字 (MTEXT)。0.1671 までは handleEntity0 の中にあった (中身は同じ) */
   static mtextOf(codes: DxfCode[], p: EntityProperties): CadEntity | CadEntity[] | null {
-    let txt = "";
-    for (const gc of codes) {
-      if (gc.code === 3) txt += gc.value;
-    }
-    for (const gc of codes) {
-      if (gc.code === 1) txt += gc.value;
-    }
+    // 【変更 0.10693】値の読みは部品 (dxf_doc.rs の mtext_vals): [10, 20, 40, 向き, 41, 71, 7 の位置, 44, 裏から見るか, 90, 421, 63, 45, 3 の数, 3 の位置…, 1 の数, 1 の位置…]。
+    //   向きは 101・75 より前の 50 (度として読む) と 11・21 の後に書かれた方 (仕様書の MTEXT の 11「the last one wins」。段組みの 50 は段の高さ、101 の後は埋め込みの物)
+    const g = geomRec.get(codes)!;
+    let txt = "", o = 13;
+    for (let r = 0; r < 2; r++) for (let n = g[o++]; n > 0; n--) txt += codes[g[o++]].value;   // 3 を全部、続けて 1 を全部
     txt = txt.replace(/\\\\|\\P/g, m => (m === '\\P' ? '\n' : m));   // 【変更 0.1152】\\ (\ の字) の後ろの P は改行にしない (C:\\Plan)
-    // 【修正 0.209】向きは 50 (角度) か、11・21 (文字の進む向き) のどちらかで書かれる。0.208 は 50 だけを見ていた
-    // 【変更 0.971】両方あれば後に書かれた方 (仕様書の MTEXT の 11「if both a code 50 and codes 11, 21, 31 are passed, the last one wins」)。
-    // 段組みの群 (75 から始まり 76・78・79・48・49・50 と続く) の 50 は段の高さ、101 の後は埋め込みの別の物なので見ない (48 は図形の線種の尺度にも使う)。
-    // 0.970 までは 101 の後の 11・21 (埋め込みの物の値) を向きとして読み、R2018 の書き出しの MTEXT が 70 度あまり傾いた。0.970 までは 50 をいつも先にした。
-    // 仕様書は 50 を「radians」と書くが、AutoCAD の書き出しは度 (度として読む。照合一覧の △)
-    let mrot = 0, mx = NaN;
-    for (const gc of codes) {
-      const c = gc.code;
-      if (c === 101 || c === 75) break;
-      if (c === 50) { const v = parseFloat(gc.value); if (Number.isFinite(v)) mrot = v; }
-      else if (c === 11) mx = parseFloat(gc.value);
-      else if (c === 21) { const dy = parseFloat(gc.value); if (Number.isFinite(mx) && Number.isFinite(dy) && (mx !== 0 || dy !== 0)) mrot = Math.atan2(dy, mx) * 180 / Math.PI; }
-    }
-    const mt = new CadMtext(new Point2D(this.getNum(codes, 10, 0), this.getNum(codes, 20, 0)), this.getNum(codes, 40, 2.5), txt, mrot, this.getNum(codes, 41, 0), this.getNum(codes, 71, 1), this.getStr(codes, 7, ""), p);
-    const ls = this.getNum(codes, 44, 1);   // 【追加 0.706】行送りの倍率 (0.25〜4)
+    const style = g[6] >= 0 ? codes[g[6]].value.trim() : "";
+    const mt = new CadMtext(new Point2D(g[0], g[1]), g[2], txt, g[3], g[4], g[5], style, p);
+    const ls = g[7];   // 【追加 0.706】行送りの倍率 (0.25〜4)
     if (ls !== 1 && ls >= 0.25 && ls <= 4) mt.spacing = ls;
     this.mtextColumnsOf(codes, mt);   // 【追加 0.3434】
     // 【追加 0.3434】押し出しが下向きの MTEXT は裏から見た文字 (位置・向きは WCS のまま)。0.3433 までは表向きに描き、ezdxf の見本で
     //   上下に返した写しが元の文字に重なった
-    if (Math.abs(this.getNum(codes, 210, 0)) < 1e-6 && Math.abs(this.getNum(codes, 220, 0)) < 1e-6 && this.getNum(codes, 230, 1) < 0) mt.back = true;
+    if (g[8]) mt.back = true;
     // 【追加 0.3434】文字スタイルの幅係数・斜体 (MTEXT は自分の欄を持たないので、スタイルの値で描く。ezdxf 1.4.4 の #1351 と同じ)
-    const ts = this._textStyles?.get((this.getStr(codes, 7, '') || 'STANDARD').toUpperCase());
+    const ts = this._textStyles?.get((style || 'STANDARD').toUpperCase());
     if (ts) { if (ts.wf > 0 && ts.wf !== 1) mt.styleWf = ts.wf; if (ts.obl) mt.styleObl = ts.obl; }
     // 【追加 0.971】背景の塗り (90 の 1 = 63・421 の色、2 = 図面の背景の色。45 = 文字の範囲に対する枠の倍率、既定 1.5)。0.970 までは塗らなかった。
     // 【変更 0.1222】DWG と分け合う mtextBackground に移した。3 (色と図面の背景の色) は背景の色で隠し、16 (文字の枠) は枠を引く
-    const bf = this.getNum(codes, 90, 0);
+    const bf = g[9];
     if (bf & 19) {
-      const tc = this.getNum(codes, 421, NaN), ci = this.getNum(codes, 63, NaN);
+      const tc = g[10], ci = g[11];
       const fill = Number.isFinite(tc) ? new CadColor(CadColor.RGB, (tc >> 16) & 255, (tc >> 8) & 255, tc & 255) : (Number.isFinite(ci) && ci > 0 && ci < 257 ? CadColor.byIndex(ci) : null);
-      const bg = mtextBackground(mt, bf, this.getNum(codes, 45, 1.5), fill, p);
+      const bg = mtextBackground(mt, bf, g[12], fill, p);
       if (bg) return bg;
     }
     return mt;
