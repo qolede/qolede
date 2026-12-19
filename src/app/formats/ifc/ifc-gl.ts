@@ -17,6 +17,8 @@
 //     太さ 1 画素の線で面の上に描く。平らな面を割った三角形の辺・なめらかな曲面の細かい辺は描かない。帯の「縁の線」で消せる
 //   ・【追加 0.11104】見方: 正射影 (遠近なし)・決まった向き (上・下・前・後・左・右・等角)・ホイールでカーソルの所へ寄る・
 //     ドラッグで押した所 (光線が当たった面の点) を中心に回す。真上・真下まで回せる (Gl3d は 0.05〜1.5 の仰ぎ)
+//   ・【追加 0.11105】断面「階」: 階 (IfcBuildingStorey) の床から階の高さの 4 割で水平に切り、その階より下も省いて、上から正射影で見る (平面図)。
+//     断面「測点」: 線形 (IfcAlignment の線) の始点から水平の長さで測った所で、線の向きに直交する鉛直な面で切り、線の向きに正射影で見る (横断図)
 // =================================================================================================
 import { compileGlProgram, Gl3d, mat4LookAt, mat4MulF32, mat4Ortho, mat4Perspective, type Scene } from '../landxml/landxml-gl';
 import { IFC_VERTEX_BYTES, type IfcBatch } from './ifc-geom';
@@ -222,7 +224,10 @@ export class IfcGl extends Gl3d {
    * flip は残す側を逆に (ふつうは小さい側を残す)。face は押した面 (法線は目の側・押した点)、box は箱の X・Y・高さの始めと終わり (割合)、
    * caps は切り口のふたを作るか
    */
-  cut = { axis: -1, at: 0.5, flip: false, face: null as { n: number[]; p: number[] } | null, box: [0, 1, 0, 1, 0, 1], caps: true };
+  cut = { axis: -1, at: 0.5, flip: false, face: null as { n: number[]; p: number[] } | null, box: [0, 1, 0, 1, 0, 1], caps: true, pick: 0 };
+  /** 【追加 0.11105】階 (床と次の階の床の高さ。見る側が入れる)・線形の線 (addLine で受けた点の並び) */
+  storeys: { name: string; z0: number; z1: number }[] = [];
+  aligns: Float32Array[] = [];
   /** 【追加 0.11102】次に 3D を押したら、その面で切る */
   awaitFace = false;
   /** 【追加 0.11102】選んだ物の範囲 (箱で切るときに使う。見る側が入れる) */
@@ -393,6 +398,7 @@ export class IfcGl extends Gl3d {
     gl.vertexAttribPointer(loc, 3, gl.FLOAT, false, 0, 0);
     gl.bindVertexArray(null);
     this.lines.push({ vao, vb, n: d.length / 3, name: '' });
+    if (d.length >= 6) { this.aligns.push(d); this.syncCutPanel(); }   // 【追加 0.11105】測点で切るために持つ
     for (let i = 0; i < d.length; i += 3) this.grow(d[i], d[i + 1], d[i + 2], d[i], d[i + 1], d[i + 2]);
     this.schedule();
   }
@@ -620,6 +626,19 @@ export class IfcGl extends Gl3d {
       const v = lo + (hi - lo) * at;
       return [this.cut.flip ? [-f.n[0], -f.n[1], -f.n[2], -v] : [f.n[0], f.n[1], f.n[2], v]];
     }
+    if (a === 5) {   // 【追加 0.11105】測点: 線の先の側を残す (線の向き t、残す側は t·x >= t·P)
+      const st = this.station();
+      if (!st) return [];
+      const [p, t] = st;
+      const v = -(t[0] * p[0] + t[1] * p[1]);
+      return [this.cut.flip ? [t[0], t[1], 0, -v] : [-t[0], -t[1], 0, v]];
+    }
+    if (a === 6) {   // 【追加 0.11105】階: 床から高さの at の所より上と、床より 15 % 下より下を省く
+      const sy = this.storeys[this.cut.pick];
+      if (!sy) return [];
+      const h = sy.z1 - sy.z0;
+      return [[0, 0, 1, sy.z0 + h * at], [0, 0, -1, -(sy.z0 - h * 0.15)]];
+    }
     if (a === 4) {
       const x = this.cut.box, out: number[][] = [];
       for (let k = 0; k < 3; k++) {
@@ -633,14 +652,67 @@ export class IfcGl extends Gl3d {
     return [];
   }
   /** 【追加 0.2661】断面の位置 (モデルの座標)。切っていなければ NaN */
+  /** 【追加 0.11105】階の一覧を入れる (見る側が、階の物の範囲から床の高さを決めて渡す) */
+  setStoreys(list: { name: string; z0: number; z1: number }[]) {
+    this.storeys = list.filter(x => Number.isFinite(x.z0) && x.z1 > x.z0);
+    if (this.cut.axis === 6 && !this.storeys[this.cut.pick]) this.setCut({ axis: -1 });
+    this.syncCutPanel();
+  }
+  /** 【追加 0.11105】線形の水平の長さ (点ごとの累計) */
+  private alignLen(d: Float32Array): Float64Array {
+    const n = d.length / 3, c = new Float64Array(n);
+    for (let i = 1; i < n; i++) c[i] = c[i - 1] + Math.hypot(d[i * 3] - d[i * 3 - 3], d[i * 3 + 1] - d[i * 3 - 2]);
+    return c;
+  }
+  /** 【追加 0.11105】測点 (選んだ線形の at の割合の長さ) の点・水平の向き・始点からの長さ・全長 */
+  station(): [number[], number[], number, number] | null {
+    const d = this.aligns[this.cut.pick];
+    if (!d) return null;
+    const c = this.alignLen(d), n = c.length, L = c[n - 1];
+    if (!(L > 0)) return null;
+    const s = L * Math.min(1, Math.max(0, this.cut.at));
+    let i = 1;
+    while (i < n - 1 && (c[i] < s || c[i] === c[i - 1])) i++;
+    while (i > 1 && c[i] === c[i - 1]) i--;   // 長さ 0 の区間は飛ばす
+    const k = c[i] > c[i - 1] ? (s - c[i - 1]) / (c[i] - c[i - 1]) : 0;
+    const a = i - 1;
+    const p = [d[a * 3] + (d[i * 3] - d[a * 3]) * k, d[a * 3 + 1] + (d[i * 3 + 1] - d[a * 3 + 1]) * k, d[a * 3 + 2] + (d[i * 3 + 2] - d[a * 3 + 2]) * k];
+    const tx = d[i * 3] - d[a * 3], ty = d[i * 3 + 1] - d[a * 3 + 1], tl = Math.hypot(tx, ty) || 1;
+    return [p, [tx / tl, ty / tl], s, L];
+  }
+  /** 【追加 0.11105】階・測点で切ったときの見方 (階は上から、測点は線の向きに、正射影で) */
+  private cutView(first: boolean) {
+    const a = this.cut.axis;
+    if (a === 6) {
+      const sy = this.storeys[this.cut.pick], b = this.bounds;
+      if (!sy || !(b[3] >= b[0])) return;
+      if (first) { this.yaw = 0; this.pitch = PITCH_MAX; this.setOrtho(true); this.dist = Math.max(b[3] - b[0], b[4] - b[1]) * 0.6 / Math.tan(Math.PI / 8) * this.wide(); }
+      this.target = [(b[0] + b[3]) / 2, (b[1] + b[4]) / 2, sy.z0];
+    } else if (a === 5) {
+      const st = this.station();
+      if (!st) return;
+      const [p, t] = st;
+      const sign = this.cut.flip ? -1 : 1;
+      // 目は測点の手前 (残した側の反対) から、線の向き (反転なら逆向き) に見る
+      this.yaw = Math.atan2(-t[0] * sign, t[1] * sign);
+      this.pitch = 0;
+      if (first) { this.setOrtho(true); this.dist = Math.min(this.radius, Math.max(this.radius * 0.02, 12)) / Math.tan(Math.PI / 8); }   // 縦の半分で 12 (道の幅が入るくらい)
+      this.target = [p[0], p[1], p[2]];
+    } else return;
+    this.pivot = null;
+    this.touched = true;
+    this.schedule();
+  }
   cutValue(): number {
     const p = this.cutPlane();
     return p ? (this.cut.flip ? -p[3] : p[3]) : NaN;
   }
   /** 断面の向き・位置・残す側を変える */
   setCut(c: Partial<IfcGl['cut']>) {
+    const prev = this.cut.axis, prevPick = this.cut.pick;
     Object.assign(this.cut, c);
     if (this.cut.axis !== 3) this.awaitFace = false;
+    if (this.cut.axis === 5 || this.cut.axis === 6) this.cutView(prev !== this.cut.axis || prevPick !== this.cut.pick);   // 【追加 0.11105】
     this.syncCutPanel();
     this.requestCut();
     this.schedule();
@@ -738,7 +810,11 @@ export class IfcGl extends Gl3d {
     const sel = document.createElement('select');
     sel.title = '断面: 切る向き (切った片側を描かない)';
     sel.setAttribute('aria-label', '断面の向き');
-    for (const [v, t] of [['-1', '断面なし'], ['2', '断面 高さ'], ['0', '断面 X'], ['1', '断面 Y'], ['3', '断面 押した面'], ['4', '断面 箱']]) { const o = document.createElement('option'); o.value = v; o.textContent = t; sel.appendChild(o); }
+    for (const [v, t] of [['-1', '断面なし'], ['2', '断面 高さ'], ['0', '断面 X'], ['1', '断面 Y'], ['3', '断面 押した面'], ['4', '断面 箱'], ['6', '断面 階'], ['5', '断面 測点']]) { const o = document.createElement('option'); o.value = v; o.textContent = t; sel.appendChild(o); }
+    // 【追加 0.11105】階・線形を選ぶ
+    const pick = document.createElement('select');
+    pick.setAttribute('aria-label', '切る階・線形');
+    pick.addEventListener('change', () => this.setCut({ pick: Number(pick.value) }));
     const range = (title: string, v: number) => { const r = document.createElement('input'); r.type = 'range'; r.min = '0'; r.max = '1000'; r.value = String(v); r.title = title; r.setAttribute('aria-label', title); stop(r); return r; };
     const at = range('断面の位置', 500);
     const flip = document.createElement('button');
@@ -772,11 +848,11 @@ export class IfcGl extends Gl3d {
     boxEl.appendChild(fromSel);
     const val = document.createElement('span');
     val.className = 'ifc-cut-val';
-    stop(sel); stop(flip); stop(again); stop(cap); stop(fromSel);
+    stop(sel); stop(flip); stop(again); stop(cap); stop(fromSel); stop(pick);
     sel.addEventListener('change', () => {
       const a = Number(sel.value);
       if (a === 3) { this.awaitFace = true; this.cutNote = ''; this.setCut({ axis: 3, face: null, flip: false }); return; }
-      this.setCut({ axis: a, at: a === this.cut.axis ? this.cut.at : 0.5 });
+      this.setCut({ axis: a, at: a === this.cut.axis ? this.cut.at : a === 6 ? 0.4 : 0.5, pick: a === this.cut.axis ? this.cut.pick : 0, flip: a === this.cut.axis && this.cut.flip });
     });
     at.addEventListener('input', () => this.setCut({ at: Number(at.value) / 1000 }));
     flip.addEventListener('click', () => this.setCut({ flip: !this.cut.flip }));
@@ -792,20 +868,29 @@ export class IfcGl extends Gl3d {
       }
       this.setCut({ box: v });
     });
-    box.append(sel, at, again, boxEl, flip, capL, val);
-    this.cutEls = { sel, at, flip, val, again, boxEl, bx, cap, fromSel };
+    box.append(sel, pick, at, again, boxEl, flip, capL, val);
+    this.cutEls = { sel, at, flip, val, again, boxEl, bx, cap, fromSel, pick };
     this.syncCutPanel();
     return box;
   }
-  private cutEls: { sel: HTMLSelectElement; at: HTMLInputElement; flip: HTMLButtonElement; val: HTMLElement; again: HTMLButtonElement; boxEl: HTMLElement; bx: HTMLInputElement[]; cap: HTMLInputElement; fromSel: HTMLButtonElement } | null = null;
+  private cutEls: { sel: HTMLSelectElement; at: HTMLInputElement; flip: HTMLButtonElement; val: HTMLElement; again: HTMLButtonElement; boxEl: HTMLElement; bx: HTMLInputElement[]; cap: HTMLInputElement; fromSel: HTMLButtonElement; pick: HTMLSelectElement } | null = null;
   private syncCutPanel() {
     const e = this.cutEls;
     if (!e) return;
     const a = this.cut.axis, on = a >= 0;
+    // 【追加 0.11105】階・測点は、階・線形があるときだけ選べる
+    (e.sel.querySelector('option[value="6"]') as HTMLOptionElement).hidden = !this.storeys.length;
+    (e.sel.querySelector('option[value="5"]') as HTMLOptionElement).hidden = !this.aligns.length;
     e.sel.value = String(a);
+    const list = a === 6 ? this.storeys.map(x => x.name) : a === 5 ? this.aligns.map((_, i) => '線形 ' + (i + 1)) : [];
+    if (e.pick.options.length !== list.length || [...e.pick.options].some((o, i) => o.textContent !== list[i])) e.pick.replaceChildren(...list.map((t, i) => { const o = document.createElement('option'); o.value = String(i); o.textContent = t; return o; }));
+    e.pick.hidden = list.length < (a === 6 ? 1 : 2);
+    e.pick.value = String(this.cut.pick);
+    e.pick.title = a === 6 ? '切る階 (その階を上から平面図のように見る)' : '切る線形';
     e.at.value = String(Math.round(this.cut.at * 1000));
-    e.at.hidden = !(a >= 0 && a <= 2 || a === 3 && !!this.cut.face);
-    e.flip.hidden = !(a >= 0 && a <= 3) || a === 3 && !this.cut.face;
+    e.at.hidden = !(a >= 0 && a <= 2 || a === 3 && !!this.cut.face || a === 5 || a === 6);
+    e.at.title = a === 6 ? '切る高さ (階の床から次の階の床までの割合)' : a === 5 ? '測点 (線形の始点から終点まで)' : '断面の位置';
+    e.flip.hidden = !(a >= 0 && a <= 3 || a === 5) || a === 3 && !this.cut.face;
     e.again.hidden = a !== 3 || this.awaitFace;
     e.boxEl.hidden = a !== 4;
     e.fromSel.disabled = !this.hasSel;
@@ -828,6 +913,12 @@ export class IfcGl extends Gl3d {
         const d = (this.cut.flip ? -p[3] : p[3]) - (f.p[0] * f.n[0] + f.p[1] * f.n[1] + f.p[2] * f.n[2]);
         t = '押した面から ' + fmt(-d) + ' 奥' + (this.cut.flip ? ' より手前を表示' : ' から先を表示');
       }
+    } else if (a === 6) {   // 【追加 0.11105】
+      const sy = this.storeys[this.cut.pick];
+      if (sy) t = sy.name + ': 床から ' + fmt((sy.z1 - sy.z0) * this.cut.at) + ' で切り、上から見る';
+    } else if (a === 5) {
+      const st = this.station();
+      if (st) t = '測点: 始点から ' + fmt(st[2]) + ' (全長 ' + fmt(st[3]) + ')' + (this.cut.flip ? '・手前を表示' : '');
     } else if (a === 4) {
       const b = this.bounds, x = this.cut.box;
       if (b[3] >= b[0]) t = '箱 ' + [0, 1, 2].map(k => fmt((b[k + 3] - b[k]) * Math.abs(x[k * 2 + 1] - x[k * 2]))).join(' × ');
