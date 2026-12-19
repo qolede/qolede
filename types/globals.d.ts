@@ -11,8 +11,6 @@ interface Window {
   QdTiffWorker: new () => Worker;
   /** 【追加 0.2161】JPEG XL の復号の Worker (src/entry/tiff-main.ts) */
   QdJxlWorker?: new () => Worker;
-  /** markdown-it と追加部品 (src/common/vendor.ts) */
-  QdMarkdownIt: { MarkdownIt: any; cjkFriendly: any; taskLists: any; footnote: any };
   /** PDF の描画 (src/pdfium/loader.ts。pdf.js と同じ形の窓口) */
   QdPdfium: any;
   pdfjsLib: any;
@@ -40,7 +38,8 @@ declare var pdfjsLib: any;
 declare module 'virtual:qd-office-core' { export const OfficeCore: any; }
 declare module 'virtual:qd-app' {}
 
-// 型の宣言を持たない npm の部品 (src/common/vendor.ts。【追加 0.330】中身は window.QdMarkdownIt から any で使う)
+// 型の宣言を持たない npm の部品。【変更 0.10001】本体は markdown-it を使わなくなった (rust/md)。前の出力と比べる試験
+// (tests/unit/wasm-md-10001.test.ts・ref/md-render-ts.ts) だけが devDependencies から読む
 declare module 'markdown-it' { const MarkdownIt: any; export default MarkdownIt; }
 declare module 'markdown-it-task-lists' { const taskLists: any; export default taskLists; }
 declare module 'markdown-it-footnote' { const footnote: any; export default footnote; }
