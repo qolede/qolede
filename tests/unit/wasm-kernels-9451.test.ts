@@ -20,6 +20,11 @@ import { w2dZlibDictionary } from '../../src/cad-engine/w2d-dict';
 import { DwfReader } from '../../src/cad-engine/dwf';
 import { ParseWarn } from '../../src/cad-engine/model';
 import { W2D_ASCII_DEPTH, W2D_NEST } from '../../src/common/limits';
+import { afterAll, beforeAll } from 'vitest';
+import { restoreTextDecoder, useBrowserTextDecoder } from './ref/textdecoder-whatwg';
+// 【追加 0.10023】部品の文字コードは encoding_rs (ブラウザと同じ字)。凍結した TS の TextDecoder も Node (ICU) でなくブラウザと同じ字にして比べる (ref/textdecoder-whatwg.ts)
+beforeAll(useBrowserTextDecoder);
+afterAll(restoreTextDecoder);
 
 const N = Number(process.env.KERNELS_FUZZ || 3000);
 let seed = Number(process.env.KERNELS_SEED || 9451) >>> 0;

@@ -201,7 +201,9 @@ describe('P7 短い文字列と書庫の中の名前', () => {
     expect(decodeShortText(new TextEncoder().encode('café.txt'))).toBe('café.txt');
     expect(decodeShortText(new TextEncoder().encode('写真.jpg'))).toBe('写真.jpg');
     expect(decodeShortText(sjis('写真.jpg'))).toBe('写真.jpg');
-    expect(decodeShortText(Uint8Array.of(0x41, 0x80))).toBeNull();
+    // 【変更 0.10023】0x80 は WHATWG (Chrome・Edge の TextDecoder と encoding_rs) では Shift_JIS の U+0080。読めないのは Node (ICU) だけだった
+    expect(decodeShortText(Uint8Array.of(0x41, 0x80))).toBe('A\u0080');
+    expect(decodeShortText(Uint8Array.of(0x41, 0xFF))).toBeNull();
   });
   test('DGN の字', () => {
     expect(decodeDgn8Text(sjis('ﾃｽ'))).toBe('ﾃｽ');
