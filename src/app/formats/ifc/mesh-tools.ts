@@ -3,6 +3,7 @@
 //   ・add: 描く三角形の束の写しを Worker へ (描くのと同じ頂点の並び)。
 //   ・cut: 切る面ごとの切り口の線とふた。動かしている間に何度呼んでも、Worker が前の答えを返すまでは最後の頼みだけを残す (たまらない)。
 //   ・ray: 画面の点から光線を当てた所 (押した面で切る・測る)。
+//   ・【追加 0.11103】add で縁の線 (折れ目・開いた縁) も作って onEdges で返す。
 // Worker が使えない・止まったときは何も返さない (断面は前と同じ「片側を描かない」だけになる)
 // =================================================================================================
 import ToolsWorker from './mesh-tools-worker.ts?worker&inline';
@@ -42,11 +43,13 @@ export class MeshTools {
     this.rays.clear();
     this.busy = false;
   }
-  /** 描く三角形の束の写しを渡す (data と idx は写して送るので、呼んだ側は持ち続けてよい) */
-  add(data: ArrayBuffer, idx: Uint32Array) {
-    if (!this.ok || this.full) return;
-    this.w?.postMessage({ t: 'add', data, idx });
+  /** 描く三角形の束の写しを渡す (data と idx は写して送るので、呼んだ側は持ち続けてよい)。【変更 0.11103】edgeCos を渡すと、その束の縁の線も作る */
+  add(data: ArrayBuffer, idx: Uint32Array, edgeCos?: number, key = 0) {
+    if (!this.ok || (this.full && edgeCos === undefined)) return;
+    this.w?.postMessage({ t: 'add', data, idx, edges: edgeCos, key });
   }
+  /** 【追加 0.11103】縁の線ができたとき (key は add に渡した印、lines は 1 本 10 個の数) */
+  onEdges: ((key: number, lines: Float32Array) => void) | null = null;
   /** 切り口の線とふたを頼む。前の頼みがまだなら、これを次の頼みとして残し、前に残していた頼みには null を返す */
   cut(planes: number[][], flags: Uint8Array, caps: boolean, done: (r: CutResult | null) => void) {
     if (!this.ok) { done(null); return; }
@@ -68,8 +71,9 @@ export class MeshTools {
       this.w?.postMessage({ t: 'ray', seq, o, dir, planes: new Float64Array(planes.flat()), flags: flags.slice() });
     });
   }
-  private onMsg(d: { t: string; seq: number; lines?: Float32Array; caps?: Float32Array; cols?: Uint8Array; hit?: RayHit | null; message?: string }) {
+  private onMsg(d: { t: string; seq: number; key?: number; lines?: Float32Array; caps?: Float32Array; cols?: Uint8Array; hit?: RayHit | null; message?: string }) {
     if (d.t === 'full') { this.full = true; return; }
+    if (d.t === 'edges') { this.onEdges?.(d.key ?? 0, d.lines as Float32Array); return; }
     if (d.t === 'err') { this.fail(d.message || 'エラー'); return; }
     if (d.t === 'ray') { const f = this.rays.get(d.seq); this.rays.delete(d.seq); f?.(d.hit ?? null); return; }
     if (d.t === 'cut') {
