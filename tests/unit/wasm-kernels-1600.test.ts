@@ -4,7 +4,7 @@
 import { describe, expect, test } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
-import { JwcReader } from '../../src/cad-engine/jwc';
+import { JwcReader } from './ref/jwc-9902-ts';   // 【変更 0.9912】部品の jwc_read を呼ぶ 0.9911 の読み (本体は jwc_doc.rs)
 import { JwcReader as JwcTs } from './ref/jwc-ts';
 import { makeJwc } from './jwc-make';
 

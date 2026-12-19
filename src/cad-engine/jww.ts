@@ -36,8 +36,10 @@ interface JwwJson {
   jws?: number; version?: number; paper?: number; memo?: string; scales?: number[]; hidden?: string[]; dispOnly?: string[];
   images?: Array<[number, number, number, number]>;
   keys: string[]; lg: Array<[number, number]>;
-  props: Array<[number, string, string, number, string | null, number, number, number?]>;
+  props: JwwPropRow[];
 }
+/** 属性の表の 1 行 (レイヤの名前の番号・印刷向けの色・線種の名前・線幅・画面の色・線種の番号・線色の番号・ソリッドの任意色の印) */
+export type JwwPropRow = [number, string, string, number, string | null, number, number, number?];
 const UTF8 = new TextDecoder();
 const UTF16 = new TextDecoder('utf-16le', { ignoreBOM: true });   // 文字列の頭の U+FEFF も字として残す
 /** 部品に読ませる。JSON・図形の並び・文字列 (位置と長さで切り出す) */
@@ -55,39 +57,21 @@ function jwwCall(buffer: ArrayBuffer): { j: JwwJson; ops: Float64Array; str: (p:
   });
 }
 /**
- * 【追加 0.9911】文字の形 (特殊文字・字の幅と字間) を部品 (jww_text.rs の jww_texts) でまとめて決め、CadText に入れる。JWC が使う。
- * 色は既定の表 (見出しの無い JWC)
+ * 【追加 0.9912】DOS 版 Jw_cad (JWC・JWK、jwc_doc.rs) の図形の並びを図形にする。JWW と同じ並び・属性の表で、埋め込み文字・2.5D の文字は無い。
+ * 0.9911 の jwwShapeTexts (JWC の文字の形だけを部品で決めた) の代わり
  */
-export function jwwShapeTexts(list: Array<{ t: CadText; sizeX: number; h: number; spacing: number; end: number; special: boolean }>) {
-  if (!list.length) return;
-  const all = list.map(e => e.t.txt).join('');
-  const u16 = new Uint16Array(all.length);
-  for (let i = 0; i < all.length; i++) u16[i] = all.charCodeAt(i);
-  const prm = new Float64Array(list.length * 8);
-  let at = 0;
-  list.forEach((e, i) => { prm.set([at, e.t.txt.length, e.sizeX, e.h, e.spacing, e.end, e.t.rot, e.special ? 1 : 0], i * 8); at += e.t.txt.length; });
-  const { ops, str } = withKernels((k, put) => {
-    const d = put(new Uint8Array(u16.buffer)), q = put(new Uint8Array(prm.buffer));
-    k.jww_texts(d.ptr, u16.length, q.ptr, list.length);
-    const ops = kernelsF64(k).slice();
-    k.f64_free();
-    const n = k.text_len() >>> 0;
-    const s = n ? UTF16.decode(new Uint16Array(k.memory.buffer, k.text_ptr() >>> 0, n)) : '';
-    k.text_free();
-    return { ops, str: (p: number, l: number) => s.slice(p, p + l) };
-  });
-  let k = 0;
-  for (const e of list) {
-    JwwReader.applySets(e.t, ops, k, str);
-    k = JwwReader.setsEnd(ops, k);
-  }
+export function jwcEntities(keys: string[], props: JwwPropRow[], ops: Float64Array, str: (p: number, n: number) => string): CadEntity[] {
+  const ctx: JwwCtx = { j: { keys, props } as JwwJson, ops, str, jwc: true };
+  const out: CadEntity[] = [];
+  JwwReader.buildList(ctx, 0, out, null);
+  return out;
 }
 /** 図形の並びの種類 (jww.rs の OP_*) */
 const OP = { LINE: 1, TEXT: 2, CIRCLE: 3, INSERT: 4, POINT: 5, SOLID: 6, BLOCK: 7, BLOCK_END: 8, MAIN_END: 9, ARC: 10, ELLIPSE: 11, MARK: 12, HATCH: 13, D25: 14 } as const;
 /** 【追加 0.9911】文字の代入の欄 (jww_text.rs の SET_*) ごとの値の数 */
 const TEXT_SET_LEN: Record<number, number> = { 1: 2, 2: 2, 3: 1, 4: 1, 5: 1, 6: 0, 7: 0, 8: 1, 9: 1, 10: 1, 11: 2, 12: 1, 13: 1, 14: 0 };
 /** 図形を作るときに使う、部品の結果と見出しの色 */
-interface JwwCtx { j: JwwJson; ops: Float64Array; str: (p: number, n: number) => string }
+interface JwwCtx { j: JwwJson; ops: Float64Array; str: (p: number, n: number) => string; jwc?: boolean }   // jwc: DOS 版 (埋め込み文字を見ない)
 /**
  * JWW (Jw_cad) の 2 進のファイルの読み手。
  * <p>
@@ -543,7 +527,7 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
     const text = ctx.str(o[k + 8], o[k + 9]);
     const t = Object.assign(new CadText(new Point2D(sx, sy), o[k + 3], text, o[k + 4], 1.0, ctx.str(o[k + 6], o[k + 7]), 0, 0, new Point2D(sx, sy), p), { literal: true });   // 【追加 0.475】書式の除去をしない (SXF・JWW の文字)
     t.jwwCell = true;   // 【追加 0.3403】始点は字の枠の下の端
-    if (jwwHasEmbed(text)) t.jwwEmbed = 1;   // 【追加 0.3405】埋め込み文字 (縮尺は読み終えてからレイヤグループの縮尺にする)
+    if (!ctx.jwc && jwwHasEmbed(text)) t.jwwEmbed = 1;   // 【追加 0.3405】埋め込み文字 (縮尺は読み終えてからレイヤグループの縮尺にする)
     if (o[k + 5] && d25) d25.push({ layer: p.layerName, x: sx, y: sy, text });   // 【追加 0.4303】2.5D の高さ・奥行の文字
     JwwReader.applySets(t, o, k + 11, ctx.str);
     return t;
@@ -582,42 +566,6 @@ export class JwwReader { // mathacad/reader/jww/JwwReader.java
   }
   // -------------------------------------------------------------------------------------------------
   // -------------------------------------------------------------------------------------------------
-  // -------------------------------------------------------------------------------------------------
-  // 【変更 0.605】円・円弧・楕円の外形。円弧データと、外形だけで描く円のソリッドで使う (角度は弧度)
-  static enkoOutline(cx: number, cy: number, r: number, sa: number, arc: number, rot: number, ecc: number, isFull: boolean, p: EntityProperties) {
-    // 円か楕円の全周
-    if (isFull) {
-      if (Math.abs(ecc - 1.0) < 1e-6) {
-        return new CadCircle(new Point2D(cx, cy), r, p);
-      } else {
-        // 楕円: 長軸は傾きの向き
-        return new CadEllipse(new Point2D(cx, cy), new Point2D(r * Math.cos(rot), r * Math.sin(rot)), ecc, 0, 2 * Math.PI, p);
-      }
-    } else {
-      // 円弧か楕円の弧
-      if (Math.abs(ecc - 1.0) < 1e-6) {
-        // mathacad同様、負の角度になり得るケースに備えて剰余を二重に取る
-        const norm = (deg: number) => (((deg % 360) + 360) % 360);
-        let startDeg = norm((sa + rot) * 180 / Math.PI);
-        let endDeg = norm((sa + arc + rot) * 180 / Math.PI);
-        // 【重大バグ修正】arc(掃引角)は負値(時計回り)を取り得るが、start/endを
-        // 独立に[0,360)へ正規化するとこの符号(方向)情報が失われ、負のarcを持つ
-        // 円弧が常に補角側(本来と逆側、270°等)で描画されていた。SFC(arc_featureの
-        // ps[7])・P21(TRIMMED_CURVEのsense_agreement)で見つかったのと同じ
-        // 「方向情報の欠落」パターン。arcが負の場合は開始・終了をスワップすることで
-        // 正しい掃引方向にする(実データ171件全てで180°超スイープが解消することを確認済み)。
-        if (arc < 0) {
-          const tmp = startDeg;
-          startDeg = endDeg;
-          endDeg = tmp;
-        }
-        return new CadArc(new Point2D(cx, cy), r, startDeg, endDeg, p);
-      } else {
-        // 【修正 0.209】負の開き角は始まりと終わりを入れ替える (円弧と同じ。逆側を描いていた)
-        return new CadEllipse(new Point2D(cx, cy), new Point2D(r * Math.cos(rot), r * Math.sin(rot)), ecc, arc < 0 ? sa + arc : sa, arc < 0 ? sa : sa + arc, p);
-      }
-    }
-  }
   // -------------------------------------------------------------------------------------------------
   /**
    * 【追加 0.4101】点コードの付いた点 (矢印・点マーカー)。コードは SXF の矢印 (1〜11) と点マーカー (−1〜−7 = SXF の 1〜7) と同じ
