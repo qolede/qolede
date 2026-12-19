@@ -478,6 +478,13 @@ export interface KernelsExports {
   xlsx_book(wp: number, wn: number, rp: number, rn: number, pp: number, pn: number, tp: number, tn: number, sp: number, sn: number, yp: number, yn: number, has: number): number;
   /** 【追加 0.9931】YAML の読み (yaml.rs、saphyr-parser)。手順の並びは f64_ptr・f64_len、字は text_ptr・text_len。読めなければ 1 (知らせは字、行・桁は f64) */
   yaml_read(ptr: number, len: number): number;
+  // 【追加 0.9961】DWG・DXF の埋め込み縮小画像 (cad_thumb.rs。呼ぶ所は cad-engine/cad-thumb.ts)
+  cad_dwg_addr(data: number, len: number): number;
+  cad_dwg_pick(data: number, len: number, fileSize: number): number;
+  cad_png_ok(data: number, len: number): number;
+  cad_dxf_tail(data: number, len: number, binary: number): number;
+  cad_dib(data: number, len: number): number;
+  cad_for_list(data: number, n: number): number;
 }
 
 let mod: WebAssembly.Module | null = null;
