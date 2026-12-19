@@ -7,6 +7,8 @@ import { describe, expect, test } from 'vitest';
 import { DwgReader, DxfReader } from '../../src/cad-engine/index';
 import { CadLine, EntityProperties, Point2D } from '../../src/cad-engine/model';
 import { SortEnts } from '../../src/cad-engine/sortents';
+/** 【追加 0.10860】OBJECTS などの読み (dxf_objects.rs) を、節 sec の群コードだけの図面で受け取る */
+const objectsOf = (codes: { code: number; value: string }[], sec = 'OBJECTS') => (DxfReader.splitCodes([{ code: 0, value: 'SECTION' }, { code: 2, value: sec }, ...codes, { code: 0, value: 'ENDSEC' }, { code: 0, value: 'EOF' }]) as any).objects;
 
 const enc = (lines: (string | number)[]) => new TextEncoder().encode(lines.join('\n') + '\n').buffer;
 const solid = (h: string, layer: string, x: number) => [0, 'SOLID', 5, h, 8, layer, 10, x, 20, 0, 11, x + 10, 21, 0, 12, x, 22, 10, 13, x + 10, 23, 10];
@@ -48,9 +50,9 @@ describe('並べ替え', () => {
     expect(list.map(e => e.properties().handle)).toEqual(['C', 'B', 'A', '']);
     expect(SortEnts.apply(list, t)).toBe(false);
   });
-  test('fromDxf: 330 (空間)・331 と 5 の組。100 の前の 330 (持ち主の辞書) は空間にしない', () => {
+  test('【変更 0.10860】読み (dxf_objects.rs): 330 (空間)・331 と 5 の組。100 の前の 330 (持ち主の辞書) は空間にしない', () => {
     const codes = [[0, 'SORTENTSTABLE'], [5, '40'], [330, '41'], [100, 'AcDbSortentsTable'], [330, '1f'], [331, '10'], [5, '2a'], [331, 'zz'], [5, '1'], [0, 'ENDSEC']].map(([code, value]) => ({ code: Number(code), value: String(value) }));
-    const [t] = SortEnts.fromDxf(codes);
+    const [t] = DxfReader.sortTablesOf(objectsOf(codes));
     expect(t.owner).toBe('1F');
     expect([...t.sort]).toEqual([['10', 0x2An]]);
   });

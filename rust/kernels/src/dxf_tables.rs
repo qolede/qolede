@@ -8,7 +8,7 @@ use crate::dxf_doc::{doc, parse_float, parse_int_auto, st, Doc};
 use crate::jsutil::Json;
 
 /// 数を JSON に書く (NaN は null、無限大は ±1e999)
-fn num(j: &mut Json, v: f64) {
+pub(crate) fn num(j: &mut Json, v: f64) {
     if v.is_nan() { j.raw("null"); }
     else if v.is_infinite() { j.raw(if v > 0.0 { "1e999" } else { "-1e999" }); }
     else { j.num(v); }
