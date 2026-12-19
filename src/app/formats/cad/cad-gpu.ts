@@ -3,7 +3,7 @@
 // (シェーダーを WGSL に書き直しただけ。数の決め方を変えるときは cad-gl.ts の VS・FS と両方を直す)。
 //   ・WebGPU の準備 (アダプターと装置を得る) は待ちがあるので、最初に呼ばれたときに始め、できるまでは null を返す (その間は WebGL2 か canvas)。
 //     できたら今の図面を描き直す。
-//   ・設定「図面の描き方」で WebGPU を選んだときだけ使う (自動は WebGL2。作者の PC で比べてから自動の選び方を決める)。
+//   ・設定「図面の描き方」の自動 (既定)・WebGPU で使う (【変更 0.10744】作者の決定で自動も WebGPU)。使えない・誤りが出たら WebGL2、それも無ければ canvas。
 import type { GpuBackend } from './cad-gl';
 
 /** かけら 1 つのバイト数 (cad_gl.rs の STRIDE 16 個の f32) */
@@ -139,6 +139,23 @@ let gen = 0;
 
 const GPUBufferUsage_ = { VERTEX: 0x20, COPY_DST: 0x8, UNIFORM: 0x40, STORAGE: 0x80 };
 
+/** 今の図面を描き直す (準備ができた・使えなくなったとき) */
+function redraw() {
+  const w = window as unknown as { currentCadRenderer?: { draw(): void } };
+  setTimeout(() => w.currentCadRenderer?.draw(), 0);
+}
+
+/**
+ * 【追加 0.10744】WebGPU を使うのをやめ、WebGL2 (それも無ければ canvas) で描き直す (作者の決定 2026-12-19「フォールバックができるなら既定は WebGPU」)。
+ * 誤り (uncapturederror)・装置の喪失・描く途中の例外で呼ぶ。開き直すまで WebGPU は試し直さない (壊れた環境で描き損じを繰り返さない)
+ */
+export function webgpuFail(why: unknown) {
+  if (state === 'dead') return;
+  console.debug('WebGPU をやめて WebGL2 で描く', why);
+  state = 'dead'; D = null; gen++;
+  redraw();
+}
+
 function start() {
   state = 'wait';
   const nav = navigator as unknown as { gpu?: Gpu };
@@ -147,7 +164,7 @@ function start() {
     const adapter = await nav.gpu!.requestAdapter();
     if (!adapter) throw new Error('WebGPU のアダプターが無い');
     const device = await adapter.requestDevice();
-    device.addEventListener?.('uncapturederror', (e: Gpu) => console.debug('WebGPU の誤り', e.error?.message));
+    device.addEventListener?.('uncapturederror', (e: Gpu) => webgpuFail(e.error?.message));
     const cv = document.createElement('canvas');
     const ctx = cv.getContext('webgpu') as unknown as Gpu | null;
     if (!ctx) throw new Error('webgpu の描き場を作れない');
@@ -167,10 +184,9 @@ function start() {
     const ub = device.createBuffer({ size: 96, usage: GPUBufferUsage_.UNIFORM | GPUBufferUsage_.COPY_DST });
     gen++;
     D = { device, ctx, cv, pipe, ub, visBuf: null as unknown as Gpu, visSize: 0, format, gen };
-    device.lost?.then(() => { D = null; state = 'none'; gen++; });
+    device.lost?.then((i: Gpu) => webgpuFail('装置の喪失 ' + (i?.reason ?? '')));
     state = 'ready';
-    const w = window as unknown as { currentCadRenderer?: { draw(): void } };
-    w.currentCadRenderer?.draw();
+    redraw();
   })().catch(e => { console.debug('WebGPU を使えない', e); state = 'dead'; D = null; });
 }
 
