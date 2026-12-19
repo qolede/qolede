@@ -239,6 +239,7 @@ export interface KernelsExports {
   // 【追加 0.9971】文字コードの見分け (text_encoding.rs)。te_detect は 0 答え・1 次に置く所 (OUT_F64)。te_op は小さな確かめ
   te_detect(p: number, n: number, off: number, total: number, sniff: number, step: number): number;
   te_op(op: number, p: number, n: number): number;
+  te_names(mode: number, data: number, n: number, meta: number, count: number): number;
   // 【追加 0.9381】AVI の見出しとチャンクの位置の並び (avi.rs)
   avi_hdrl(data: number, len: number): number;
   avi_idx1(data: number, len: number, n: number, base: number, count: number, max: number): number;
@@ -693,6 +694,7 @@ export function kernelsTextExact(k: KernelsExports): (pos: number, len: number) 
 /** 【追加 0.9431】部品の文の置き場 (UTF-16) をまとめて文字列にし、(位置, 長さ) で切り出す関数を返す */
 export function kernelsText(k: KernelsExports): (pos: number, len: number) => string {
   const n = k.text_len() >>> 0;
-  const all = n ? new TextDecoder('utf-16le').decode(new Uint16Array(k.memory.buffer, k.text_ptr() >>> 0, n)) : '';
+  // 【修正 0.9972】ignoreBOM: 置き場の先頭の字が U+FEFF だと TextDecoder が落とし、位置が 1 つずつずれていた (0.9431 から)
+  const all = n ? new TextDecoder('utf-16le', { ignoreBOM: true }).decode(new Uint16Array(k.memory.buffer, k.text_ptr() >>> 0, n)) : '';
   return (pos, len) => all.slice(pos, pos + len);
 }
