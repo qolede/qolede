@@ -10,8 +10,10 @@
        CRC-32 に crc32fast (https://github.com/srijs/rust-crc32fast) を使う。0.9951 までは自前の計算だった (RC4 と Excel の XOR は今も自前)。
      ・【追加 0.10041】文字コードの読み (Shift_JIS・EUC-JP・ISO-2022-JP・UTF-16 ほか) に encoding_rs (Mozilla、https://github.com/hsivonen/encoding_rs) を使う
        (rust/kernels/src/textdec.rs)。WHATWG Encoding の表を含む (BSD-3-Clause)。0.10031 までは Shift_JIS だけ自前の表、ほかはブラウザの TextDecoder を呼んでいた。
-     ・組み込んだ crate: argon2 0.6.0 (MIT OR Apache-2.0)・arraydeque 0.5.1 (MIT/Apache-2.0)・base64ct 1.8.3 (Apache-2.0 OR MIT)・blake2 0.11.0 (MIT OR Apache-2.0)・block-buffer 0.12.3 (MIT OR Apache-2.0)・blowfish 0.10.0 (MIT OR Apache-2.0)・byteorder 1.5.1 (Unlicense OR MIT)・cfb-mode 0.9.1 (MIT OR Apache-2.0)・cfg-if 1.0.5 (MIT OR Apache-2.0)・cipher 0.5.2 (MIT OR Apache-2.0)・cmov 0.5.4 (Apache-2.0 OR MIT)・crc32fast 1.5.6 (MIT OR Apache-2.0)・crypto-common 0.2.2 (MIT OR Apache-2.0)・ctutils 0.4.9 (Apache-2.0 OR MIT)・deflate64 0.1.12 (MIT)・digest 0.11.3 (MIT OR Apache-2.0)・encoding_rs 0.8.44 ((Apache-2.0 OR MIT) AND BSD-3-Clause)・hybrid-array 0.4.16 (MIT OR Apache-2.0)・inout 0.2.6 (MIT OR Apache-2.0)・md-5 0.11.0 (MIT OR Apache-2.0)・password-hash 0.6.1 (MIT OR Apache-2.0)・phc 0.6.1 (Apache-2.0 OR MIT)・saphyr-parser 0.4.1 (MIT OR Apache-2.0)・scopeguard 1.2.0 (MIT OR Apache-2.0)・sha1 0.11.0 (MIT OR Apache-2.0)・sha2 0.11.3 (MIT OR Apache-2.0)・thiserror 2.0.21 (MIT OR Apache-2.0)・typenum 1.20.1 (MIT OR Apache-2.0)・zlib-rs 0.6.10 (Zlib)
-       (kernels.wasm、4,095,750 バイト、SHA-256 21a774863a38d271df91da9d842db961c826eb59e1a51bb94b47eb4fd0dcebad。使う crate の版は rust/Cargo.lock)。
+     ・【追加 0.10715】座標系の名前の全角の字を直す NFKC に unicode-normalization (https://github.com/unicode-rs/unicode-normalization) を使う
+       (rust/kernels/src/cs_name.rs)。Unicode の表を含む (Unicode License)。0.10714 までは JS の String.prototype.normalize を使っていた。
+     ・組み込んだ crate: argon2 0.6.0 (MIT OR Apache-2.0)・arraydeque 0.5.1 (MIT/Apache-2.0)・base64ct 1.8.3 (Apache-2.0 OR MIT)・blake2 0.11.0 (MIT OR Apache-2.0)・block-buffer 0.12.3 (MIT OR Apache-2.0)・blowfish 0.10.0 (MIT OR Apache-2.0)・byteorder 1.5.1 (Unlicense OR MIT)・cfb-mode 0.9.1 (MIT OR Apache-2.0)・cfg-if 1.0.5 (MIT OR Apache-2.0)・cipher 0.5.2 (MIT OR Apache-2.0)・cmov 0.5.4 (Apache-2.0 OR MIT)・crc32fast 1.5.6 (MIT OR Apache-2.0)・crypto-common 0.2.2 (MIT OR Apache-2.0)・ctutils 0.4.9 (Apache-2.0 OR MIT)・deflate64 0.1.12 (MIT)・digest 0.11.3 (MIT OR Apache-2.0)・encoding_rs 0.8.44 ((Apache-2.0 OR MIT) AND BSD-3-Clause)・hybrid-array 0.4.16 (MIT OR Apache-2.0)・inout 0.2.6 (MIT OR Apache-2.0)・md-5 0.11.0 (MIT OR Apache-2.0)・password-hash 0.6.1 (MIT OR Apache-2.0)・phc 0.6.1 (Apache-2.0 OR MIT)・saphyr-parser 0.4.1 (MIT OR Apache-2.0)・scopeguard 1.2.0 (MIT OR Apache-2.0)・sha1 0.11.0 (MIT OR Apache-2.0)・sha2 0.11.3 (MIT OR Apache-2.0)・thiserror 2.0.21 (MIT OR Apache-2.0)・tinyvec 1.13.3 (Zlib OR Apache-2.0 OR MIT)・typenum 1.20.1 (MIT OR Apache-2.0)・unicode-normalization 0.1.26 ((MIT OR Apache-2.0) AND Unicode-3.0)・zlib-rs 0.6.10 (Zlib)
+       (kernels.wasm、4,417,006 バイト、SHA-256 03d94b3033cf91bafd6bcb8722cac641f9b5beba0e94dd454c2a2e94ca9f9708。使う crate の版は rust/Cargo.lock)。
        組み立てのときだけ動く proc-macro (thiserror-impl・syn など) は wasm に入らないので除いた。二つ以上から選べる許諾は、GPL-3.0 と両立する MIT を選んだ。
 
      使用許諾の全文 (同じ文のものはまとめた):
@@ -667,6 +669,14 @@ OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
 IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
+---- tinyvec 1.13.3 (Zlib OR Apache-2.0 OR MIT。作者: Lokathor。MIT を選ぶ) ----
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
 ---- typenum 1.20.1 (MIT OR Apache-2.0。MIT を選ぶ) ----
 
 The MIT License (MIT)
@@ -690,6 +700,76 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+---- unicode-normalization 0.1.26 ((MIT OR Apache-2.0) AND Unicode-3.0。作者: kwantam, Manish Goregaokar。MIT を選ぶ) ----
+
+Copyright (c) 2015 The Rust Project Developers
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
+---- unicode-normalization 0.1.26 の中の Unicode の文字の表 (Unicode-3.0) ----
+
+UNICODE LICENSE V3
+
+COPYRIGHT AND PERMISSION NOTICE
+
+Copyright © 1991-2023 Unicode, Inc.
+
+NOTICE TO USER: Carefully read the following legal agreement. BY
+DOWNLOADING, INSTALLING, COPYING OR OTHERWISE USING DATA FILES, AND/OR
+SOFTWARE, YOU UNEQUIVOCALLY ACCEPT, AND AGREE TO BE BOUND BY, ALL OF THE
+TERMS AND CONDITIONS OF THIS AGREEMENT. IF YOU DO NOT AGREE, DO NOT
+DOWNLOAD, INSTALL, COPY, DISTRIBUTE OR USE THE DATA FILES OR SOFTWARE.
+
+Permission is hereby granted, free of charge, to any person obtaining a
+copy of data files and any associated documentation (the "Data Files") or
+software and any associated documentation (the "Software") to deal in the
+Data Files or Software without restriction, including without limitation
+the rights to use, copy, modify, merge, publish, distribute, and/or sell
+copies of the Data Files or Software, and to permit persons to whom the
+Data Files or Software are furnished to do so, provided that either (a)
+this copyright and permission notice appear with all copies of the Data
+Files or Software, or (b) this copyright and permission notice appear in
+associated Documentation.
+
+THE DATA FILES AND SOFTWARE ARE PROVIDED "AS IS", WITHOUT WARRANTY OF ANY
+KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT OF
+THIRD PARTY RIGHTS.
+
+IN NO EVENT SHALL THE COPYRIGHT HOLDER OR HOLDERS INCLUDED IN THIS NOTICE
+BE LIABLE FOR ANY CLAIM, OR ANY SPECIAL INDIRECT OR CONSEQUENTIAL DAMAGES,
+OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS,
+WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION,
+ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THE DATA
+FILES OR SOFTWARE.
+
+Except as contained in this notice, the name of a copyright holder shall
+not be used in advertising or otherwise to promote the sale, use or other
+dealings in these Data Files or Software without prior written
+authorization of the copyright holder.
 
 ---- zlib-rs 0.6.10 (Zlib) ----
 
