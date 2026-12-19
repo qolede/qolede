@@ -58,6 +58,7 @@ const KINDS: [number, string][] = [
   [1001, '_entImageFrame'], [1002, '_entImageFrame'], [1007, '_entUnderlay'], [1008, '_entUnderlay'], [1009, '_entUnderlay'],   // 【追加 0.10761】
   [1011, '_entMesh'], [33, '_entShape'],   // 【追加 0.10762】
   [74, '_entOleFrame'], [43, '_entOleFrameR13'],   // 【追加 0.10763】
+  [1014, '_entArcText'],   // 【追加 0.10801】
 ];
 
 function rng(seed: number) { let s = seed >>> 0 || 1; return () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s; }; }
@@ -575,6 +576,40 @@ describe.skipIf(!has)('OLE の枠の並び (0.10763)', () => {
         }
       }
       expect(full).toBeGreaterThan(4);
+    });
+  }
+});
+
+// 【追加 0.10801】円弧に沿う文字も、並びどおりに書いて終わりを 1 ビットずつ縮めながら比べる (数を文字で持つ欄の読み替えも)
+function arcTextBits(ver: number) {
+  const w = new W();
+  for (const s of ['3.5', '0.8', 'x', 'ST', 'f', 'bf', 'ABC', '1.5', '0.25', '-2']) w.text(s, ver);
+  w.p3(10, 20, 0).bd(30).bd(0.5).bd(2.5).p3(0, 0, 1).bl(7);
+  for (let i = 0; i < 6; i++) w.bs(i);
+  w.bs(2).bs(1).bs(0).bs(1).bs(2);
+  return bitsOf(w);
+}
+describe.skipIf(!has)('円弧に沿う文字の並び (0.10801)', () => {
+  for (const ver of [15, 18]) {
+    test('版 ' + ver, async () => {
+      const M = { ...(await import('./ref/dwg-ts/dwg-2000')), ...(await import('./ref/dwg-ts/dwg-2004')) };
+      const { DwgBitReader: RefReader } = await import('./ref/dwg-ts/dwg-bits');
+      const Ref = pick(M, ver), Now = pick({ Dwg2000Parser, Dwg2004Parser }, ver);
+      const { u, n } = arcTextBits(ver);
+      let full = 0;
+      const one = (P: any, Rd: any, end: number) => {
+        const p = make(P, ver, u);
+        const r = new Rd(u, 0, end);
+        let ent: unknown;
+        try { ent = p._entArcText({ r, type: 1014, info: {} }); } catch (e) { ent = 'E:' + (e as Error).name + ':' + (e as Error).message; }
+        return show([ent, r.position()]);
+      };
+      for (let end = 0; end <= n + 8; end++) {
+        const a = one(Ref, RefReader, end), b = one(Now, DwgBitReader, end);
+        expect(b, '終わり ' + end).toBe(a);
+        if (end >= n && !a.startsWith('"E:') && !a.startsWith('[null')) full++;
+      }
+      expect(full).toBeGreaterThan(1);
     });
   }
 });
