@@ -442,6 +442,24 @@ fn put_geom(d: &Doc, t: usize, idx: &[u32], out: &mut Vec<f64>) {
             if ok { out.extend_from_slice(&c); }
         }
         b"MLINE" => mline(d, idx, out),
+        // ---- 【追加 0.10692】段 D5 の 2: 寸法の変数を使う図形 (最後の値は寸法の変数の表の番号) ----
+        b"DIMENSION" | b"ARC_DIMENSION" | b"LARGE_RADIAL_DIMENSION" => {
+            let (x10, y10) = (g(10, 0.0), g(20, 0.0));
+            out.extend_from_slice(&[x10, y10, g(11, x10), g(21, y10), g(13, f64::NAN), g(23, f64::NAN), g(14, f64::NAN), g(24, f64::NAN), g(50, f64::NAN), g(70, 0.0), g(42, f64::NAN), g(50, 0.0), g(53, 0.0)]);
+            for c in [11, 13, 14, 15, 16] {
+                let (x, y) = (g(c, f64::NAN), g(c + 10, f64::NAN));
+                if x.is_finite() && y.is_finite() { out.extend_from_slice(&[x, y]); } else { out.extend_from_slice(&[f64::NAN, f64::NAN]); }
+            }
+            out.extend_from_slice(&[pos_of(d, idx, 2), pos_of(d, idx, 1), crate::dxf_tables::dim_vars_index(d, idx)]);
+        }
+        b"LEADER" => {
+            out.extend_from_slice(&[g(72, 0.0), g(71, 1.0), crate::dxf_tables::dim_vars_index(d, idx)]);
+            let mut pts: Vec<f64> = Vec::new();
+            let mut x = 0f64;
+            for &k in idx { let k = k as usize; match d.toks[k].code { 10 => x = parse_float(d.val(k)), 20 => { pts.push(x); pts.push(parse_float(d.val(k))); } _ => {} } }
+            out.push((pts.len() / 2) as f64); out.extend_from_slice(&pts);
+        }
+        b"TOLERANCE" => out.extend_from_slice(&[g(10, 0.0), g(20, 0.0), g(11, 0.0), g(21, 0.0), pos_of(d, idx, 1), crate::dxf_tables::dim_vars_index(d, idx)]),
         b"ATTDEF" => {
             // 【追加 0.10684】属性の定義 (attdefOf): [70, 1 の位置, 2 の位置, 文字の値…]。文字の値は 101 より前の組から 1・2 を除いたもので読む
             //   (JS はその組に 1 の値を足して ATTRIB として作る。7 の位置はその組の中の番号)

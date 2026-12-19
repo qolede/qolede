@@ -216,6 +216,53 @@ fn block_records(d: &Doc, s: usize, e: usize, j: &mut Json) {
     j.raw("]");
 }
 
+// ---- 【追加 0.10692】図形の寸法の変数 (dxf.ts の dimVarsOf) ----
+struct Dims { d0: DimVars, styles: std::collections::HashMap<String, DimVars>, brh: Brh, list: Vec<String>, seen: std::collections::HashMap<String, usize> }
+static mut DIMS: Option<Dims> = None;
+/// 図形の組 idx の寸法の変数 (寸法スタイル (3 の名前、無ければ STANDARD) と、拡張データ ACAD の DSTYLE の「1070 番号・値」の上書き。
+/// DIMSCALE が正でなければ 1) を作り、同じものをまとめた表の番号を返す (表は dxf_doc_dimvars で JSON に)。dxf_doc_tables の前なら -1
+pub(crate) fn dim_vars_index(d: &Doc, idx: &[u32]) -> f64 {
+    let Some(ds) = (unsafe { (*std::ptr::addr_of_mut!(DIMS)).as_mut() }) else { return -1.0 };
+    let pos = |c: i32| idx.iter().position(|&x| d.is(x as usize, c));
+    let name = pos(3).map_or("STANDARD".to_string(), |k| tv(d, idx[k] as usize).to_string()).to_uppercase();
+    let mut v = ds.styles.get(&name).cloned().unwrap_or_else(|| ds.d0.clone());
+    let n = idx.len();
+    if let Some(i) = idx.iter().position(|&x| d.is(x as usize, 1000) && tv(d, x as usize).to_uppercase() == "DSTYLE") {
+        let mut k = i + 1;
+        while k + 1 < n && !d.is(idx[k] as usize, 1001) {
+            let a = idx[k] as usize;
+            if !d.is(a, 1070) { k += 1; continue; }
+            let num = pi(d, a);
+            let b = idx[k + 1] as usize;
+            let f = parse_float(d.val(b));
+            if num == 140.0 && f.is_finite() { v.set("txt", Dv::N(f)); }
+            else if num == 40.0 && f.is_finite() { v.set("scale", Dv::N(f)); }
+            else if num == 147.0 && f.is_finite() { v.set("gap", Dv::N(f)); }
+            else if num == 41.0 && f.is_finite() { v.set("asz", Dv::N(f)); }
+            else if num == 341.0 && d.is(b, 1005) { v.set("ldrBlk", match ds.brh.get(&tv(d, b).to_uppercase()) { Some(x) => Dv::S(x.clone()), None => Dv::Null }); }
+            else if let Some(key) = dim_code_key(num) { set_dim_var(&mut v, key, st(d.val(b)), &ds.brh); }
+            k += 2;
+        }
+    }
+    if let Some(x) = v.0.iter_mut().find(|x| x.0 == "scale") { if !matches!(x.1, Dv::N(f) if f > 0.0) { x.1 = Dv::N(1.0); } }
+    let mut j = Json::new();
+    v.write(&mut j);
+    if let Some(&i) = ds.seen.get(&j.s) { return i as f64; }
+    let i = ds.list.len();
+    ds.seen.insert(j.s.clone(), i);
+    ds.list.push(j.s);
+    i as f64
+}
+/// 図形の寸法の変数の表 ([値, …]、番号は計画の記録の中のもの)
+#[no_mangle]
+pub unsafe extern "C" fn dxf_doc_dimvars() -> u32 {
+    let mut s = String::from("[");
+    if let Some(ds) = (*std::ptr::addr_of_mut!(DIMS)).as_ref() { s.push_str(&ds.list.join(",")); }
+    s.push(']');
+    crate::set_result(s.into_bytes());
+    0
+}
+
 // ---- 【追加 0.10622】寸法スタイルと OBJECTS の小さな表 ----
 
 /// 寸法の変数の値 (数・文字・null)
@@ -312,13 +359,13 @@ fn dim_default(d: &Doc, hs: usize, he: usize, brh: &Brh) -> DimVars {
     v
 }
 /// DIMSTYLE の表 (parseDimStyles)。[[名前 (大文字), 値], …] (JS が new Map にする)
-fn dim_styles(d: &Doc, s: usize, e: usize, d0: &DimVars, brh: &Brh, j: &mut Json) {
+fn dim_styles(d: &Doc, s: usize, e: usize, d0: &DimVars, brh: &Brh, j: &mut Json, keep: &mut std::collections::HashMap<String, DimVars>) {
     j.raw("[");
     let mut in_table = false;
     let mut cur: Option<DimVars> = None;
     let mut name = String::new();
-    let done = |j: &mut Json, cur: &mut Option<DimVars>, name: &str| {
-        if let Some(c) = cur.take() { if !name.is_empty() { j.sep().raw("[").str(&name.to_uppercase()).raw(","); c.write(j); j.raw("]"); } }
+    let mut done = |j: &mut Json, cur: &mut Option<DimVars>, name: &str| {
+        if let Some(c) = cur.take() { if !name.is_empty() { let n = name.to_uppercase(); j.sep().raw("[").str(&n).raw(","); c.write(j); j.raw("]"); keep.insert(n, c); } }
     };
     for i in s..e {
         if d.is(i, 0) {
@@ -430,12 +477,15 @@ pub unsafe extern "C" fn dxf_doc_tables(hs: usize, he: usize, ts: usize, te: usi
     let brh = brh_map(d, ts, te);
     let d0 = dim_default(d, hs, he, &brh);
     j.k("dimDefault"); d0.write(&mut j);
-    j.k("dimStyles"); dim_styles(d, ts, te, &d0, &brh, &mut j);
+    let mut styles = std::collections::HashMap::new();
+    j.k("dimStyles"); dim_styles(d, ts, te, &d0, &brh, &mut j, &mut styles);
     j.k("wipeoutFrame").raw(if wipeout_frame(d, os, oe) { "1" } else { "0" });
     j.k("imageDefs"); defs(d, os, oe, |v| v == "IMAGEDEF", &mut j);
     j.k("underlays"); defs(d, os, oe, |v| v == "PDFDEFINITION" || v == "DWFDEFINITION" || v == "DGNDEFINITION", &mut j);
     j.k("mlineStyles"); mline_styles(d, os, oe, &mut j);
     j.raw("}");
+    // 【追加 0.10692】図形の寸法の変数 (dim_vars_index) のために持っておく
+    *std::ptr::addr_of_mut!(DIMS) = Some(Dims { d0, styles, brh, list: Vec::new(), seen: std::collections::HashMap::new() });
     crate::set_result(j.s.into_bytes());
     0
 }
