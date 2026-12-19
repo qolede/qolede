@@ -30,7 +30,9 @@ while (stack.length) {
   for (const d of nodes.get(id).deps) {
     if (!d.dep_kinds.some(k => k.kind == null)) continue;
     // 【追加 0.9931】kernels では、組み立てのときだけ動く proc-macro (thiserror-impl など) とその先は wasm に入らないので数えない
-    if ((NAME === 'kernels' || NAME === 'md' || NAME === 'draco') && byId.get(d.pkg).targets.some(t => t.kind.includes('proc-macro'))) continue;   // 【変更 0.10012】draco (bytemuck_derive) も
+    // 【変更 0.11701】どの部品でも数えない。workspace の中で draco が bytemuck の derive を使うので、jxl・sevenz・xdw の bytemuck にも bytemuck_derive (と syn など) が
+    // 依存として付いて見え、作り直すと wasm に入らない crate の許諾が載ってしまった
+    if (byId.get(d.pkg).targets.some(t => t.kind.includes('proc-macro'))) continue;   // 【変更 0.10012】draco (bytemuck_derive) も
     if (!seen.has(d.pkg)) { seen.add(d.pkg); stack.push(d.pkg); }
   }
 }
