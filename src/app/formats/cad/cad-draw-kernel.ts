@@ -9,19 +9,24 @@
 //     ブロックの切り抜き (XCLIP) のある図形を含む仕分け先。これらは今までどおり _renderGen の JS で描く (次の段で移す)。
 import { openKernels } from '../../../common/kernels';
 import type { KernelsExports } from '../../../common/kernels';
-import { CadArc, CadCircle, CadEllipse, CadLine, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadWipeout, CadXline, DocumentPostProcessor, SplineEvaluator } from '../../../cad-engine/index';
+import { CadArc, CadCircle, CadEllipse, CadLine, CadMtext, CadPoint, CadPolyline, CadSolid, CadSpline, CadText, CadWipeout, CadXline, DocumentPostProcessor, SplineEvaluator } from '../../../cad-engine/index';
 import type { CadEntity } from '../../../cad-engine/index';
 import { JwwColor } from '../../base/view-prefs';
+import { ttfFamily } from '../../../cad-engine/text-font';
+import type { MtLayout } from '../../../cad-engine/mtext-layout';
 
 // 図形の種類 (cad_draw.rs の K_… と同じ番号)
 const K_JS = 0, K_LINE = 1, K_CIRCLE = 2, K_ARC = 3, K_POLY = 4, K_SOLID = 5, K_WIPEOUT = 6,
   K_ELLIPSE = 7, K_SPLINE = 8, K_POINT = 9, K_XLINE = 10,   // 【追加 0.10906】
-  K_TEXT = 11;   // 【追加 0.10907】
+  K_TEXT = 11,   // 【追加 0.10907】
+  K_MTEXT = 12;   // 【追加 0.10908】
 // 命令 (cad_draw.rs の O_… と同じ番号)
 const O_LW = 1, O_COLOR = 2, O_DASH = 3, O_DOFF = 4, O_BEGIN = 5, O_MOVE = 6, O_LINE = 7, O_ARC = 8, O_CLOSE = 9, O_STROKE = 10, O_FILL = 11,
   O_WIPEFILL = 12, O_JS = 13, O_CIRCLE = 14, O_ELLIPSE = 15,
   // 【追加 0.10907】文字
-  O_SAVE = 16, O_RESTORE = 17, O_FONT = 18, O_ALIGN = 19, O_BASE = 20, O_NODASH = 21, O_TRANSLATE = 22, O_ROTATE = 23, O_SCALE = 24, O_TRANSFORM = 25, O_TEXT = 26;
+  O_SAVE = 16, O_RESTORE = 17, O_FONT = 18, O_ALIGN = 19, O_BASE = 20, O_NODASH = 21, O_TRANSLATE = 22, O_ROTATE = 23, O_SCALE = 24, O_TRANSFORM = 25, O_TEXT = 26,
+  // 【追加 0.10908】複数行の文字 (MTEXT)
+  O_MTBEGIN = 27, O_MTCOL = 28, O_RAWLW = 29, O_MTEND = 30;
 const ALIGNS: CanvasTextAlign[] = ['left', 'center', 'right'];
 const BASES: CanvasTextBaseline[] = ['alphabetic', 'bottom', 'middle', 'top'];
 /** 1 回に命令にする図形の数 (この数ごとに描く時間の持ち時間を見る) */
@@ -30,7 +35,9 @@ const STEP_ENTS = 256;
 export type Cache = Record<string, CadEntity[]>;
 export interface CadDrawScene { gen: number; id: number; ents: CadEntity[]; layers: string[]; layerCounts: number[]; dashes: number[][]; shapeKey: string; colorKey: string; colors: string[];
   /** 【追加 0.10907】文字 (plainText) と書体 (CSS) の表 */
-  texts: string[]; faces: string[] }
+  texts: string[]; faces: string[];
+  /** 【追加 0.10908】MTEXT の字の色の書式 (rgb・aci、無ければ null) */
+  mtCols: [number | null, number | null][] }
 
 /** 描画で使う部品 (図面をまたいで 1 つ。止まったら起こし直し、場面は作り直す) */
 let K: KernelsExports | null = null;
@@ -68,6 +75,12 @@ function build(r: any, cache: Cache): CadDrawScene | null {
   const pats = new Map<number[], number>(), patList: number[][] = [];
   const ltIds = new Map<unknown, number>();
   const texts: string[] = [], faces: string[] = [], faceIds = new Map<string, number>();
+  const mtCols: [number | null, number | null][] = [], mtColIds = new Map<string, number>();
+  const faceOf = (css: string) => {
+    let fi = faceIds.get(css);
+    if (fi === undefined) { fi = faces.length; faceIds.set(css, fi); faces.push(css); }
+    return fi;
+  };
   for (const ln in cache) {
     layers.push(ln);
     for (const ent of cache[ln]) {
@@ -86,6 +99,8 @@ function build(r: any, cache: Cache): CadDrawScene | null {
       else if (ent instanceof CadPoint) k = K_POINT;
       else if (ent instanceof CadXline) k = K_XLINE;
       else if (ent instanceof CadText && textByKernel(ent)) k = K_TEXT;   // 【追加 0.10907】
+      let lay: MtLayout | null = null;
+      if (ent instanceof CadMtext) { lay = R.mtextLayout(ent, r._styleFamily(ent.style)) as MtLayout; if (mtextByKernel(lay)) k = K_MTEXT; }   // 【追加 0.10908】
       const b = R.cullBounds(ent);
       let pat = -1, lts = 1, lt = 0;
       if (k !== K_JS) {
@@ -133,14 +148,27 @@ function build(r: any, cache: Cache): CadDrawScene | null {
       } else if (k === K_TEXT) {
         // 文字の値 (並べ方は cad_draw.rs の paint_text)。書体は文字スタイルの TrueType の書体 (cadFace)、文字は書式を除いた plainText
         const e = ent as CadText, pos = e.effectivePosition(), face = R.cadFace(r._styleFamily(e.style));
-        let fi = faceIds.get(face.css);
-        if (fi === undefined) { fi = faces.length; faceIds.set(face.css, fi); faces.push(face.css); }
+        const fi = faceOf(face.css);
         const t = e.plainText();
         const num = (v: unknown) => (typeof v === 'number' ? v : NaN);
         data.push(pos.x, pos.y, e.height(), face.k, fi, e.bold ? 1 : 0, e.ha || 0, e.va || 0, e.isVert ? 1 : 0, num(e.rot), num(e.wf), e.mirror || 0, e.oblique || 0,
           num(e.fitW), num(e.fitSp), texts.length, t.length);
         texts.push(t);
         for (let j = 0; j < t.length; j++) data.push(t.charCodeAt(j));
+      } else if (k === K_MTEXT && lay) {
+        // 組み版 (字の幅を量って折り返す所) は今までどおり JS の mtextLayout。置いた字を描く手順は cad_draw.rs の paint_mtext
+        const e = ent as CadMtext, pos = e.position();
+        data.push(pos.x, pos.y, e.ap, e.rotation(), e.back ? 1 : 0, lay.width, lay.height, e.h, lay.items.length);
+        for (const p of lay.items) {
+          const it = p.it, st = it.st, face = R.cadFace(ttfFamily(st.font, true));
+          const ck = String(st.rgb) + ',' + String(st.aci);
+          let ci = mtColIds.get(ck);
+          if (ci === undefined) { ci = mtCols.length; mtColIds.set(ck, ci); mtCols.push([st.rgb, st.aci]); }
+          const s = it.k === 'text' ? it.s : '';
+          data.push(p.x, p.y, p.w, st.h, face.k, faceOf(face.css), st.wf, st.obl, (st.bold ? 1 : 0) + (st.italic ? 2 : 0),
+            st.ul ? 1 : 0, st.ol ? 1 : 0, st.st ? 1 : 0, ci, it.k === 'text' ? 1 : 0, texts.length, s.length);
+          texts.push(s);
+        }
       }
     }
     layerEnd.push(ents.length);
@@ -155,7 +183,7 @@ function build(r: any, cache: Cache): CadDrawScene | null {
   finally { k.free8(pa, Math.max(8, a.byteLength)); k.free8(pl, Math.max(8, le.byteLength)); k.free8(pd, Math.max(8, d.byteLength)); }
   if (id < 0) return null;
   const layerCounts = layerEnd.map((e, i) => e - (i ? layerEnd[i - 1] : 0));
-  const sc: CadDrawScene = { gen, id, ents, layers, layerCounts, dashes: patList.map(p => p.map(Number)), shapeKey: '', colorKey: '', colors: [], texts, faces };
+  const sc: CadDrawScene = { gen, id, ents, layers, layerCounts, dashes: patList.map(p => p.map(Number)), shapeKey: '', colorKey: '', colors: [], texts, faces, mtCols };
   reg?.register(cache, { gen, id }, sc);
   return sc;
 }
@@ -225,6 +253,16 @@ function textByKernel(e: CadText): boolean {
   if (e.jwwCell || e.jwwGlyphs || e.jwwEmbed !== undefined || e.halfSp) return false;
   if ((e.ha === 3 || e.ha === 5) && e.alignPt && e.pos && !e.isVert) return false;
   if (e.decoLines()) return false;
+  return true;
+}
+
+/** 【追加 0.10908】複数行の文字を命令の束で描けるか。字を測って置く積み上げ (分数・公差) と字間のある字は今までどおり JS の _paintMtext */
+function mtextByKernel(lay: MtLayout): boolean {
+  for (const p of lay.items) {
+    const it = p.it;
+    if (it.k === 'stack') return false;
+    if (it.k === 'text' && it.st.trk !== 1 && it.s.length > 1) return false;
+  }
   return true;
 }
 
@@ -298,6 +336,7 @@ export function* drawGen(r: any, cache: Cache, compositionScale: number): Genera
 function replay(r: any, ctx: CanvasRenderingContext2D, o: Float64Array, sc: CadDrawScene, layers: any[], compositionScale: number, bg: string) {
   const n = o.length;
   let i = 0;
+  let mt: { base: string | CanvasGradient | CanvasPattern; alpha: number; color: any } | null = null;
   while (i < n) {
     switch (o[i]) {
       case O_LW: { const w = o[i + 1]; if (r._lastLineWidth !== w) { ctx.lineWidth = w; r._lastLineWidth = w; } i += 2; break; }
@@ -321,7 +360,7 @@ function replay(r: any, ctx: CanvasRenderingContext2D, o: Float64Array, sc: CadD
       case O_CIRCLE: ctx.arc(o[i + 1], o[i + 2], o[i + 3], 0, Math.PI * 2); i += 4; break;
       case O_SAVE: ctx.save(); i += 1; break;
       case O_RESTORE: ctx.restore(); i += 1; break;
-      case O_FONT: ctx.font = (o[i + 3] ? 'bold ' : '') + o[i + 1] + 'px ' + sc.faces[o[i + 2]]; i += 4; break;
+      case O_FONT: { const f = o[i + 3]; ctx.font = (f & 2 ? 'italic ' : '') + (f & 1 ? 'bold ' : '') + o[i + 1] + 'px ' + sc.faces[o[i + 2]]; i += 4; break; }   // 【変更 0.10908】1 太字・2 斜体
       case O_ALIGN: ctx.textAlign = ALIGNS[o[i + 1]]; i += 2; break;
       case O_BASE: ctx.textBaseline = BASES[o[i + 1]]; i += 2; break;
       case O_NODASH: ctx.setLineDash([]); i += 1; break;
@@ -339,6 +378,20 @@ function replay(r: any, ctx: CanvasRenderingContext2D, o: Float64Array, sc: CadD
       case O_STROKE: ctx.stroke(); i += 1; break;
       case O_FILL: ctx.fill(); i += 1; break;
       case O_WIPEFILL: ctx.save(); ctx.fillStyle = bg; ctx.fill(); ctx.restore(); i += 1; break;
+      case O_MTBEGIN: {
+        // 【追加 0.10908】MTEXT の始め: 図形の色 (字の色の無い所) と不透明度を控える (_paintMtext の baseFill・alpha)
+        const ent = sc.ents[o[i + 1]], layer = layers[o[i + 2]], pa = ent.properties().alpha;
+        mt = { base: ctx.fillStyle, alpha: (pa !== undefined && pa >= 0) ? pa : (layer.alpha ?? 1), color: layer.color };
+        i += 3; break;
+      }
+      case O_MTCOL: {
+        const [rgb, aci] = sc.mtCols[o[i + 1]];
+        const col = r.constructor.mtextColor({ rgb, aci }, mt!.color, r.theme, mt!.alpha, mt!.base);
+        ctx.fillStyle = col; ctx.strokeStyle = col;
+        i += 2; break;
+      }
+      case O_RAWLW: ctx.lineWidth = o[i + 1]; i += 2; break;   // save の中で使うので線の太さの控えは変えない
+      case O_MTEND: ctx.fillStyle = mt!.base; ctx.strokeStyle = mt!.base; i += 1; break;
       case O_JS: {
         const ent = sc.ents[o[i + 1]], layer = layers[o[i + 2]];
         r._layerAlpha = layer.alpha;
