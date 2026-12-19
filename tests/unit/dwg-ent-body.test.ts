@@ -54,6 +54,7 @@ const KINDS: [number, string][] = [
   [45, '_entLeader'], [47, '_entMline'],   // 【追加 0.10662】
   [1004, '_entMultiLeader'],   // 【追加 0.10663】
   [78, '_entHatch'],   // 【追加 0.10664】
+  [1006, '_entMPolygon'],   // 【追加 0.10665】
 ];
 
 function rng(seed: number) { let s = seed >>> 0 || 1; return () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s; }; }
@@ -400,6 +401,57 @@ describe.skipIf(!has)('HATCH の並び (0.10664)', () => {
         }
       }
       expect(full).toBeGreaterThan(2);
+    });
+  }
+});
+
+// 【追加 0.10665】MPOLYGON の境界・模様・塗りの色・ずらしも、並びどおりに書いて終わりを 1 ビットずつ縮めながら比べる
+// (後ろの欄が途中で切れたときの扱い (模様の線を残す・塗りの色を持たない・ずらさない) も前と同じか)
+function mpolygonBits(v: number, solid: boolean) {
+  const w = new W(), sw = new W();
+  const T = (s: string) => { if (v >= 21) { sw.bs(s.length); for (const c of s) { sw.rc(c.charCodeAt(0)); sw.rc(0); } } else w.text(s, v); };
+  w.bs(1);
+  if (v >= 18) { w.bl(1).bl(0).bd(0).bd(0).bl(0).bd(0).bl(1).bd(0); w.bs(0).bl(0xC2010203).rc(1); T('G'); T('GRAD'); }
+  w.bd(0).p3(0, 0, -1); T(solid ? 'SOLID' : 'ANSI32');
+  w.b(solid).bl(2);
+  w.b(1).b(1).bl(3).rd(0).rd(0).bd(0.4).rd(6).rd(0).bd(0).rd(6).rd(6).bd(0);
+  w.b(0).b(0).bl(2).rd(1).rd(1).rd(2).rd(2);
+  w.bs(1);
+  if (!solid) { w.bd(0).bd(1).b(0).bs(2); w.bd(Math.PI / 4).bd(0).bd(0).bd(-0.5).bd(0.5).bs(0); w.bd(0).bd(1).bd(1).bd(0).bd(2).bs(2).bd(1).bd(-1); }
+  if (v >= 18) w.bs(0).bl(0xC3000003).rc(0); else w.bs(3);
+  w.rd(5).rd(-2).bl(0);
+  const { u: u0, n } = bitsOf(w);
+  const at = u0.length + 8, u = new Uint8Array(at + Math.ceil(sw.bits.length / 8) + 16);
+  u.set(u0);
+  sw.bits.forEach((x, i) => { if (x) u[at + (i >> 3)] |= 0x80 >> (i & 7); });
+  return { u, n, sAt: at * 8, sN: sw.bits.length };
+}
+describe.skipIf(!has)('MPOLYGON の並び (0.10665)', () => {
+  for (const ver of [15, 18, 21, 24]) {
+    test('版 ' + ver, async () => {
+      const M = { ...(await import('./ref/dwg-ts/dwg-2000')), ...(await import('./ref/dwg-ts/dwg-2004')), ...(await import('./ref/dwg-ts/dwg-2007')), ...(await import('./ref/dwg-ts/dwg-2010')) };
+      const { DwgBitReader: RefReader } = await import('./ref/dwg-ts/dwg-bits');
+      const Ref = pick(M, ver), Now = pick({ Dwg2000Parser, Dwg2004Parser, Dwg2007Parser, Dwg2010Parser }, ver);
+      let full = 0;
+      for (const solid of [false, true]) {
+        const { u, n, sAt, sN } = mpolygonBits(ver, solid);
+        const one = (P: any, Rd: any, end: number, send: number) => {
+          const p = make(P, ver, u);
+          const r = new Rd(u, 0, end), sr = new Rd(u, 0, send);
+          sr.positionSet(sAt);
+          p._pend = null;
+          let ent: unknown;
+          try { ent = p._entMPolygon({ r, type: 1006, sr, info: {} }); } catch (e) { ent = 'E:' + (e as Error).name + ':' + (e as Error).message; }
+          return show([ent, p._pend, r.position(), sr.position()]);
+        };
+        for (let end = 0; end <= n + 8; end++) {
+          const send = end >= n ? sAt + sN : sAt + Math.min(sN, end);
+          const a = one(Ref, RefReader, end, send), b = one(Now, DwgBitReader, end, send);
+          expect(b, (solid ? '塗り' : '模様') + ' 終わり ' + end).toBe(a);
+          if (end >= n && !a.startsWith('"E:')) full++;
+        }
+      }
+      expect(full).toBeGreaterThan(1);
     });
   }
 });
