@@ -49,7 +49,7 @@ try {
     return { share: n / (w * h), sum, w, h };
   });
   const panel = page.locator('#view-md .ifc-cut');
-  const sel = panel.locator('select');
+  const sel = panel.locator('select').first();
   const cap = panel.locator('label', { hasText: 'ふた' }).locator('input');
   const p0 = await shot();
   await sel.selectOption('2');
