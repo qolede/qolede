@@ -553,7 +553,7 @@ export const PreviewStrategies: Record<string, PreviewStrategy> = {
         if (!ok) return;
       }
     }
-    // 【変更 0.3931】.mts・.m2ts でも、中の映像が MPEG-2 (HDV のビデオカメラ・テレビの録画) なら、mediabunny は映像を読まないので作り直す
+    // 【変更 0.3931】.mts・.m2ts でも、中の映像が MPEG-2 (HDV のビデオカメラ・テレビの録画) なら、ブラウザーが再生できないので作り直す (【変更 0.11001】詰め替えは FFmpeg の部品。0.11000 までは mediabunny)
     let tsMpeg2 = false;
     if (TS_VIDEO_EXT.test(ext)) {
       try { tsMpeg2 = await isMpeg2File(fileOf(fileData)); } catch (e) { devLog('MPEG-TS の見出し', e); }

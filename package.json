@@ -33,7 +33,6 @@
     "@file-viewer/ppt": "1.0.2",
     "@ifcopenshell/wasm": "0.9.0",
     "@kreijstal/jxrlib-wasm": "1.1.0-build.1",
-    "@mediabunny/ac3": "1.66.8",
     "@sunbox/occt-import-js": "0.0.29",
     "@types/leaflet": "1.9.23",
     "@web-ppt/core": "0.9.0-beta.6",
