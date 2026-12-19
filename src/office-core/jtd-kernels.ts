@@ -1,10 +1,13 @@
 // =================================================================================================
 // 【追加 0.9371】一太郎の読み取りのうち、rust/kernels (WebAssembly) に移した所を呼ぶ口 (rust/kernels/src/jtd.rs)。
 // 作者の方針「速さが同等なら Rust/WebAssembly にする」(2026-12-18、スレッド「一太郎の処理を Rust/WASM に移す」)。
-// 移したのはバイトをなめる所だけで、文字列・段落・表・SVG・画面の物を作るのはこれまでどおり TypeScript (jtd.ts・jtdx.ts・jtd-layout.ts)。
+// 0.9371 で移したのはバイトをなめる所だけ。【変更 0.9861】一太郎 2004 以降の書式付きの本文 (jtdx.ts) は読みを全部 Rust に移し、JS は JSON を物にするだけ。
+// 画面の物を作るのはこれまでどおり TypeScript (jtd-layout.ts)。
 // 移す前の TypeScript は tests/unit/ref/jtd-ts.ts・jtdx-ts.ts に凍結し、tests/unit/wasm-kernels-9371.test.ts が同じ結果かを比べる。
 //   0.9371 jtdB64: 図 (WMF) の DIB・図形のテクスチャを BMP の data: URL にする base64 (0.8970 までは String.fromCharCode + btoa)
-//   0.9371 jtdxSubs・jtdxDoc・jtdxNormalize・jtdxSpans・jtdxTokens: 本文のブロック格納庫・書式の範囲・字句の区切り (jtdx.ts)
+//   0.9371 jtdxNormalize: 本文のブロック格納庫 (jtdx.ts の normalize)
+//   0.9861 jtdxJson: 一太郎 2004 以降の書式付きの本文の読み全部 (段落・表・用紙・柱・枠・文字枠・脚注・背景・書体。jtdx.rs)。0.9371 の
+//     jtdxSubs・jtdxDoc・jtdxSpans・jtdxTokens (書式の範囲・字句の区切りを JS に渡す口) はこの中に入れて消した
 //   0.9371 jtdParse・jtdFragments: 本文の流れの字句 (jtd.ts の parse・fragments)
 // 画面に触らない。
 // =================================================================================================
@@ -26,75 +29,22 @@ export function jtdB64(data: Uint8Array, bmp = false, head = 0): string {
   });
 }
 
-/** 【追加 0.9371】substreamsIndexed: ブロック格納庫 (SsmgV.01) のサブの (番号, 中身)。形が合わなければ null */
-export function jtdxSubs(b: Uint8Array): { id: number; data: Uint8Array }[] | null {
-  const r = withKernels((k, put) => { const d = put(b); return k.jtdx_subs(d.ptr, d.len) === 0 ? takeResult(k) : null; });
-  if (!r) return null;
-  const v = new DataView(r.buffer, r.byteOffset, r.byteLength);
-  const n = v.getUint32(0, true), blob = 4 + n * 12, out: { id: number; data: Uint8Array }[] = [];
-  for (let i = 0; i < n; i++) {
-    const o = 4 + i * 12, at = v.getUint32(o + 4, true), len = v.getUint32(o + 8, true);
-    out.push({ id: v.getUint32(o, true), data: r.subarray(blob + at, blob + at + len) });
-  }
-  return out;
-}
-
-/** 【追加 0.9371】documentUnits: 本文の字の並びとピース (字の並び・書式の列)。形が合わなければ null */
-export function jtdxDoc(b: Uint8Array): { units: Uint16Array; pieces: { units: Uint16Array; style: Uint8Array }[] } | null {
-  const r = withKernels((k, put) => { const d = put(b); return k.jtdx_doc(d.ptr, d.len) === 0 ? takeResult(k) : null; });
-  if (!r) return null;
-  const v = new DataView(r.buffer, r.byteOffset, r.byteLength);
-  const m = v.getUint32(0, true), total = v.getUint32(4, true), uo = 8 + m * 12, so = uo + total * 2;
-  const units = new Uint16Array(r.buffer, r.byteOffset + uo, total);   // takeResult は先頭から自分だけの配列 (uo は偶数)
-  const pieces: { units: Uint16Array; style: Uint8Array }[] = [];
-  let at = 0;
-  for (let i = 0; i < m; i++) {
-    const o = 8 + i * 12, n = v.getUint32(o, true), s = v.getUint32(o + 4, true), sl = v.getUint32(o + 8, true);
-    pieces.push({ units: units.subarray(at, at + n), style: r.subarray(so + s, so + s + sl) });
-    at += n;
-  }
-  return { units, pieces };
-}
-
 /** 【追加 0.9371】normalize: Jtd.parse にそのまま渡せる一続きの DocumentText。ブロック格納庫として読めなければ b をそのまま返す */
 export function jtdxNormalize(b: Uint8Array): Uint8Array {
   return withKernels((k, put) => { const d = put(b); return k.jtdx_normalize(d.ptr, d.len) === 0 ? takeResult(k) : null; }) ?? b;
 }
 
-/** 【追加 0.9371】styleSpans: 書式の同じ範囲 (始まり・長さ・書式)。書式は FE の命令ごとに別の Map (同じ命令から出た範囲は同じ Map) */
-export function jtdxSpans(style: Uint8Array, unitCount: number, offset: number): { start: number; len: number; raw: Map<number, number> }[] {
-  const r = withKernels((k, put) => { const d = put(style); k.jtdx_spans(d.ptr, d.len, unitCount, offset); return takeResult(k); });
-  const v = new DataView(r.buffer, r.byteOffset, r.byteLength);
-  const n = v.getUint32(0, true);
-  // 書式の表 (番号 → 開始の位置)。Map は使う書式だけ作る
-  let o = 4 + n * 20;
-  const m = v.getUint32(o, true);
-  o += 4;
-  const stateAt = new Uint32Array(m);
-  for (let i = 0; i < m; i++) { stateAt[i] = o; o += 4 + v.getUint32(o, true) * 8; }
-  const maps = new Map<number, Map<number, number>>();
-  const mapOf = (i: number) => {
-    let mp = maps.get(i);
-    if (!mp) {
-      mp = new Map();
-      const p = stateAt[i], k = v.getUint32(p, true);
-      for (let j = 0; j < k; j++) mp.set(v.getUint32(p + 4 + j * 8, true), v.getUint32(p + 8 + j * 8, true));
-      maps.set(i, mp);
-    }
-    return mp;
-  };
-  const spans: { start: number; len: number; raw: Map<number, number> }[] = [];
-  for (let i = 0; i < n; i++) {
-    const q = 4 + i * 20;
-    spans.push({ start: v.getFloat64(q, true), len: v.getFloat64(q + 8, true), raw: mapOf(v.getUint32(q + 16, true)) });
-  }
-  return spans;
-}
-
-/** 【追加 0.9371】tokenize の区切り。7 つ組 (種類, 始まり, a〜e) の並び (rust/kernels/src/jtd.rs の jtdx_tokens) */
-export function jtdxTokens(u: Uint16Array): Uint32Array {
-  const r = withKernels((k, put) => { const d = put(new Uint8Array(u.buffer, u.byteOffset, u.byteLength)); k.jtdx_tokens(d.ptr, u.length); return takeResult(k); });
-  return new Uint32Array(r.buffer, r.byteOffset, r.byteLength >> 2);
+const utf8 = new TextDecoder('utf-8');
+/** 【追加 0.9861】一太郎 2004 以降の書式付きの本文を rust/kernels (jtdx.rs の jtdx_json) で読み、JSON の物を返す。読めなければ null。
+ *  kind: 1 parseBlocks (a 本文・b LineMark)、2 pageSetup、3 headerTexts、4 frames、5 footnotes、6 background、7 textBoxes (a 文字・b 見た目・c 枠)、8 fonts。
+ *  null・undefined は空のバイト列として渡す (どの読み方も空と同じに扱う) */
+export function jtdxJson(kind: number, a: Uint8Array | null | undefined, b?: Uint8Array | null, c?: Uint8Array | null): unknown {
+  const e = new Uint8Array(0);
+  const r = withKernels((k, put) => {
+    const x = put(a ?? e), y = put(b ?? e), z = put(c ?? e);
+    return k.jtdx_json(kind, x.ptr, x.len, y.ptr, y.len, z.ptr, z.len) === 1 ? takeResult(k) : null;
+  });
+  return r ? JSON.parse(utf8.decode(r)) : null;
 }
 
 /** 【追加 0.9371】Jtd.parse の字句。kind ごとの値は jtd.ts の JtdToken と同じ */

@@ -14,7 +14,12 @@
 // 書き方は jtd_ezpz.js と比べやすいように、なるべくそのまま写した (フォント表と HTML の出力は使わないので外した)。
 // -------------------------------------------------------------------------------------------------
 // 【追加 0.313】型
-import { JtdFig } from '../../../src/office-core/jtd-figure';
+// 【変更 0.9861】JtdFig.anchorIds は src から外したので、0.9851 までの jtd-figure.ts の anchorIds をここに写した (中身は同じ)
+const JtdFig = { anchorIds(u: Uint16Array): number[] {
+  const out: number[] = [];
+  for (let i = 0; i + 8 < u.length; i++) if (u[i] === 28 && u[i + 4] === 0x30 && u[i + 6] === 0x507) out.push(u[i + 8]);
+  return out;
+} };
 import { colorrefHex } from '../../../src/common/color';   // 【追加 0.1951】
 /** 文字の書式の生の値 (書式の番号 → 値) */
 export type JtdxRawStyle = Map<number, number>;

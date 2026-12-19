@@ -1,7 +1,9 @@
 // @vitest-environment happy-dom
 // 【追加 0.1026】一太郎の表のセルの縦の結合 (jtdlib (Apache-2.0) の RFC 0010 の「論理セルの再構成」)
 import { describe, expect, test } from 'vitest';
-import { JtdX } from '../../src/office-core/jtdx';
+// 【変更 0.9861】セルの縦の結合は rust/kernels (jtdx.rs) の中だけになった。決まりは移す前の TypeScript (ref/jtdx-ts.ts) で確かめ、
+//   Rust が同じに結合するかは wasm-kernels-9861.test.ts の乱数の突き合わせが見る
+import { JtdX } from './ref/jtdx-ts';
 import { renderJtd } from '../../src/office-core/jtd-layout';
 
 const para = (t: string) => ({ type: 'paragraph' as const, runs: t ? [{ text: t, style: {}, ruby: null, inline: false }] : [] });

@@ -200,11 +200,9 @@ export interface KernelsExports {
   // 【追加 0.9371】複合文書のセクタの鎖 (cfb.rs。呼ぶ所は src/office-core/cfb.ts)
   cfb_chain(table: number, n: number, start: number, secSize: number, outsideFrom: number): number;
   // 【追加 0.9371】一太郎の本文のブロック格納庫・書式の範囲・字句の区切り (jtd.rs)
-  jtdx_subs(data: number, len: number): number;
-  jtdx_doc(data: number, len: number): number;
   jtdx_normalize(data: number, len: number): number;
-  jtdx_spans(data: number, len: number, unitCount: number, offset: number): number;
-  jtdx_tokens(data: number, units: number): number;
+  // 【追加 0.9861】一太郎 2004 以降の書式付きの本文を JSON に (jtdx.rs。kind 1 parseBlocks・2 pageSetup・3 headerTexts・4 frames・5 footnotes・6 background・7 textBoxes・8 fonts)
+  jtdx_json(kind: number, a: number, al: number, b: number, bl: number, c: number, cl: number): number;
   // 【追加 0.9371】一太郎の本文の流れの字句 (jtd.rs)
   jtd_parse(data: number, len: number, scan: number): number;
   jtd_fragments(data: number, len: number): number;

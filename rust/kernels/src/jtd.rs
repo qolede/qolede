@@ -66,13 +66,13 @@ pub unsafe extern "C" fn b64(data: *const u8, len: usize, bmp: u32, head: u32) -
 // ---- 本文のブロック格納庫 (SsmgV.01) と字の並び。jtdx.ts の substreamsIndexed・pieces・documentUnits・normalize を写した
 //   (整数はビッグエンディアン。形が合わなければ 1 を返し、JS は null とみなす)
 
-fn be32(b: &[u8], o: u64) -> Option<u64> {
+pub(crate) fn be32(b: &[u8], o: u64) -> Option<u64> {
     if o + 4 <= b.len() as u64 { let o = o as usize; Some(u32::from_be_bytes([b[o], b[o + 1], b[o + 2], b[o + 3]]) as u64) } else { None }
 }
 fn le_push(out: &mut Vec<u8>, v: u32) { out.extend_from_slice(&v.to_le_bytes()); }
 
 /// substreamsIndexed: (番号, 中身) の並び。形が合わなければ None
-fn subs(b: &[u8]) -> Option<Vec<(u32, Vec<u8>)>> {
+pub(crate) fn subs(b: &[u8]) -> Option<Vec<(u32, Vec<u8>)>> {
     if b.len() < 20 || &b[0..8] != b"SsmgV.01" { return None; }
     let sub_count = be32(b, 8)?;
     let block_size = be32(b, 12)?;
@@ -114,22 +114,8 @@ fn subs(b: &[u8]) -> Option<Vec<(u32, Vec<u8>)>> {
     Some(out)
 }
 
-/// 【jtdx_subs】substreamsIndexed。結果: 数 n、(番号, 位置, 長さ) × n、中身をつないだもの。返り値 0 = できた、1 = 形が合わない
-#[no_mangle]
-pub unsafe extern "C" fn jtdx_subs(data: *const u8, len: usize) -> u32 {
-    let b = bytes(data, len);
-    let Some(list) = subs(b) else { return 1; };
-    let mut out = Vec::new();
-    le_push(&mut out, list.len() as u32);
-    let mut off = 0u32;
-    for (id, d) in &list { le_push(&mut out, *id); le_push(&mut out, off); le_push(&mut out, d.len() as u32); off += d.len() as u32; }
-    for (_, d) in &list { out.extend_from_slice(d); }
-    set_result(out);
-    0
-}
-
 /// pieces: 本文のピース (字の並び、書式の列)。字はビッグエンディアンの 2 バイト
-fn pieces(b: &[u8]) -> Option<Vec<(Vec<u16>, Vec<u8>)>> {
+pub(crate) fn pieces(b: &[u8]) -> Option<Vec<(Vec<u16>, Vec<u8>)>> {
     let list = subs(b)?;
     if list.is_empty() { return None; }
     let piece = |d: &[u8], n: u64| {
@@ -161,24 +147,6 @@ fn pieces(b: &[u8]) -> Option<Vec<(Vec<u16>, Vec<u8>)>> {
     None
 }
 
-/// 【jtdx_doc】documentUnits。結果: ピースの数 m、字の総数 t、(字の数, 書式の位置, 書式の長さ) × m、字 (u16 LE) × t、書式をつないだもの。
-/// 返り値 0 = できた、1 = 形が合わない
-#[no_mangle]
-pub unsafe extern "C" fn jtdx_doc(data: *const u8, len: usize) -> u32 {
-    let b = bytes(data, len);
-    let Some(ps) = pieces(b) else { return 1; };
-    let total: usize = ps.iter().map(|p| p.0.len()).sum();
-    let mut out = Vec::with_capacity(8 + ps.len() * 12 + total * 2);
-    le_push(&mut out, ps.len() as u32);
-    le_push(&mut out, total as u32);
-    let mut off = 0u32;
-    for (u, s) in &ps { le_push(&mut out, u.len() as u32); le_push(&mut out, off); le_push(&mut out, s.len() as u32); off += s.len() as u32; }
-    for (u, _) in &ps { for &x in u { out.extend_from_slice(&x.to_le_bytes()); } }
-    for (_, s) in &ps { out.extend_from_slice(s); }
-    set_result(out);
-    0
-}
-
 /// 【jtdx_normalize】normalize: Jtd.parse にそのまま渡せる一続きの DocumentText。形が合わなければ 1 (JS は元のバイト列を使う)
 #[no_mangle]
 pub unsafe extern "C" fn jtdx_normalize(data: *const u8, len: usize) -> u32 {
@@ -198,14 +166,8 @@ pub unsafe extern "C" fn jtdx_normalize(data: *const u8, len: usize) -> u32 {
     0
 }
 
-/// 【jtdx_spans】styleSpans: 書式の変化の並び → 書式の同じ範囲。結果: 範囲の数 n、(始まり, 長さ, 書式の番号) × n、書式の数 m、
-/// 書式ごとに (組の数 k、(id, 値) × k)。書式の番号は FE の命令ごとに新しくなる (JS の Map を作り直すのと同じ。0 は最初の空の書式)。
-/// 組の並びは JS の Map に入れた順 (あった id は元の場所で値だけ変わる)
-#[no_mangle]
-pub unsafe extern "C" fn jtdx_spans(data: *const u8, len: usize, unit_count: f64, offset: f64) -> u32 {
-    let b = bytes(data, len);
-    let unit_count = unit_count as u64;
-    let offset = offset as u64;
+/// 【変更 0.9861】styleSpans の中身 (jtdx.rs の段落の組み立ても使う)。(範囲の並び (始まり, 長さ, 書式の番号), 書式の表)
+pub(crate) fn spans_of(b: &[u8], unit_count: u64, offset: u64) -> (Vec<(u64, u64, u32)>, Vec<Vec<(u32, u32)>>) {
     let mut states: Vec<Vec<(u32, u32)>> = vec![Vec::new()];
     let mut spans: Vec<(u64, u64, u32)> = Vec::new();
     let mut state = 0u32;
@@ -246,22 +208,11 @@ pub unsafe extern "C" fn jtdx_spans(data: *const u8, len: usize, unit_count: f64
         } else { break; }
     }
     if pos < unit_count { let rest = unit_count - pos; push(&mut spans, &mut pos, state, rest); }
-    let mut out = Vec::new();
-    le_push(&mut out, spans.len() as u32);
-    for (s, l, st) in &spans { out.extend_from_slice(&(*s as f64).to_le_bytes()); out.extend_from_slice(&(*l as f64).to_le_bytes()); le_push(&mut out, *st); }
-    le_push(&mut out, states.len() as u32);
-    for st in &states { le_push(&mut out, st.len() as u32); for (id, v) in st { le_push(&mut out, *id); le_push(&mut out, *v); } }
-    set_result(out);
-    0
+    (spans, states)
 }
 
-/// 【jtdx_tokens】tokenize: 本文の字の並び (u16 LE) を、レコード・インライン・制御・字の区切りにする。結果は u32 の 7 つ組の並び
-/// (種類, 始まり, a, b, c, d, e)。種類 0 = 字 (a = 終わり)、1 = インライン (a = 字の始まり, b = a の値, c = b の値, d = 字の終わり, e = 終わり)、
-/// 2 = レコード (a = 終わり, b = 種類, c = 中身の始まり, d = 中身の終わり)、3 = 制御 (a = 符号)。字の文字列は JS が字の並びから作る
-#[no_mangle]
-pub unsafe extern "C" fn jtdx_tokens(data: *const u8, n: usize) -> u32 {
-    let raw = bytes(data, n * 2);
-    let u: Vec<u16> = raw.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
+/// 【変更 0.9861】tokenize の中身 (jtdx.rs の段落の組み立ても使う)。7 つ組の並び (下の jtdx_tokens の説明)
+pub(crate) fn tokens_of(u: &[u16]) -> Vec<u32> {
     const REC: u16 = 0x1c; const TEXT_START: u16 = 0x1f; const INLINE_TEXT: u16 = 0x1d; const INLINE_END: u16 = 0x1e;
     let is_control = |w: u16| w < 0x20 || (0x7f..=0x9f).contains(&w);
     let is_text_control = |w: u16| w == 0x09;
@@ -311,10 +262,7 @@ pub unsafe extern "C" fn jtdx_tokens(data: *const u8, n: usize) -> u32 {
         while i < len && (!is_control(u[i]) || is_text_control(u[i])) { i += 1; }
         put([0, s as u32, i as u32, 0, 0, 0, 0]);
     }
-    let mut res = Vec::with_capacity(out.len() * 4);
-    for v in out { res.extend_from_slice(&v.to_le_bytes()); }
-    set_result(res);
-    0
+    out
 }
 
 // ---- 本文の流れ (または本文の断片) の字句。jtd.ts の parse (と paragraphPrefix・footer・runStart・readInline・charAt) を写した
