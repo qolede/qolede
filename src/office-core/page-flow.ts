@@ -856,7 +856,7 @@ const docxFlow = {
       shape.appendChild(await Dml.chartBox(ooxmlRelId(node), dctx, { w, h: hh }));   // 【変更 0.961】大きさを渡して描く
     } else if (node.localName === 'relIds') {
       shape = htmlEl('div', 'oc-shape oc-frame');
-      shape.appendChild(await Dml.diagramBox(node, dctx));
+      shape.appendChild(await Dml.diagramBox(ooxmlRelId(node, 'dm'), dctx));
     } else shape = await Dml.render(node, { x: 0, y: 0, w, h: hh }, dctx);
     if (!shape) return;
     shape.style.left = '0';
