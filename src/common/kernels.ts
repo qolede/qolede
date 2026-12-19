@@ -178,6 +178,8 @@ export interface KernelsExports {
   lx_tin_begin(): void;
   lx_buf(len: number): number;
   lx_points(len: number): number;
+  lx_plan(p: number, n: number, mode: number, abs: number): number;   // 【追加 0.11331】平面線形 (lx_align.rs)
+  lx_clothoid(p: number, n: number, sx: number, sy: number, px: number, py: number, ex: number, ey: number): number;   // 【追加 0.11331】
   lx_faces(len: number): number;
   lx_out_p(): number;
   lx_out_f(): number;
