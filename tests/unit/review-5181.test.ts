@@ -7,7 +7,8 @@ import { describe, expect, test } from 'vitest';
 import { Dbf } from '../../src/app/formats/geo/shapefile-view';
 import { SvgLayers } from '../../src/app/formats/image/svg-layers';
 import { XLSX_SHEET_SPLIT_BYTES } from '../../src/common/limits';
-import { XlsxScan, defaultXf, readXlsxSheet, scanSheetRows } from '../../src/office-core/xlsx';
+import { defaultXf, readXlsxSheet } from '../../src/office-core/xlsx';
+import { XlsxScan, scanSheetRows, readXlsxSheet as refReadXlsxSheet } from './ref/xlsx-ts';   // 【変更 0.9845】0.9844 までのもの (部品 [xlsx.rs] と比べる)
 import { parseTheme } from '../../src/office-core/prelude';
 
 // 決まった種の乱数 (毎回同じ)
@@ -108,9 +109,9 @@ describe('R2 xlsx のシートの行を DOMParser を通さずに読む', () => 
   };
   const sst = [{ text: 'い' }, { text: 'ろ', runs: [{ text: 'ろ', font: null }] }, { text: '' }, { text: 'は&' }];
   const styles = { xfs: [defaultXf(), defaultXf(), defaultXf()], defaultFont: { name: 'x', sz: 11 }, indexed: null };
-  const read = (xml: string) => {
-    const z: any = { size: () => XLSX_SHEET_SPLIT_BYTES + 1, text: async () => xml, xml: async () => null, bytes: async () => null };
-    return readXlsxSheet(z, 'xl/worksheets/sheet1.xml', sst as any, parseTheme(null), styles, { get: async () => null } as any, false);
+  const read = (xml: string, f: typeof readXlsxSheet = refReadXlsxSheet) => {
+    const z: any = { size: () => XLSX_SHEET_SPLIT_BYTES + 1, text: async (p: string) => (p.endsWith('.rels') ? null : xml), xml: async () => null, bytes: async () => null };
+    return f(z, 'xl/worksheets/sheet1.xml', sst as any, parseTheme(null), styles, { get: async () => null } as any, false);
   };
   test('乱数のシート 40 枚で、文字のまま読んでも DOMParser で読んでも同じ行・セル', async () => {
     const r = rng(99);
@@ -126,6 +127,8 @@ describe('R2 xlsx のシートの行を DOMParser を通さずに読む', () => 
       XlsxScan.on = true;
       const b = await read(xml);
       expect(JSON.stringify([...b.rows])).toBe(JSON.stringify([...a.rows]));
+      const c = await read(xml, readXlsxSheet);   // 【追加 0.9845】部品 (xlsx.rs) で読んでも同じ
+      expect(JSON.stringify([...c.rows])).toBe(JSON.stringify([...a.rows]));
     }
     expect(scannedRows).toBeGreaterThan(10000);
   });

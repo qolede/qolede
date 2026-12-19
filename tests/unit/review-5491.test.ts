@@ -94,7 +94,7 @@ describe('xmlSkimUnused', () => {
 
 describe('R2 壊れた塊からの読み直し (xlsx)', () => {
   test('rest(k) は k 番目の塊から終わりまでを包んだもの', async () => {
-    const { splitSheetData } = await import('../../src/office-core/xlsx');
+    const { splitSheetData } = await import('./ref/xlsx-ts');
     let body = '';
     for (let i = 1; i <= 300; i++) body += `<row r="${i}"><c r="A${i}"><v>${i}</v></c></row>`;
     const sp = splitSheetData(`<?xml version="1.0"?><worksheet xmlns="u" a="1"><sheetData>${body}</sheetData><x/></worksheet>`, 1000)!;
