@@ -787,6 +787,7 @@ async function decode(buffer: ArrayBuffer, pageIndex: number, opts?: { maxOut?: 
   const cbcr = yccPlanar ? [new Uint8Array(cW * cH).fill(128), new Uint8Array(cW * cH).fill(128)] : null;
 
   const blockCount = blocksAcross * blocksDown;
+  let zDone = 0, zErr: unknown = null;   // 【変更 0.12001】本体と同じく、壊れた Deflate のブロックは飛ばす (全部だめなときだけ失敗)
   for (let pl = 0; pl < planes; pl++) {
     for (let bi = 0; bi < blockCount; bi++) {
       const idx = pl * blockCount + bi;
@@ -827,7 +828,10 @@ async function decode(buffer: ArrayBuffer, pageIndex: number, opts?: { maxOut?: 
         // 【変更 0.975】古い形も読む (libtiff と同じ見分け方: 先頭の Clear 符号 256 を下位のビットから詰めると、1 バイト目が 0 で 2 バイト目の最下位が 1)
         data = decodeLZW(raw, expected, raw.length > 1 && raw[0] === 0 && (raw[1] & 1) === 1);
       }
-      else if (comp === 8 || comp === 32946) data = await inflate(raw, expected);
+      else if (comp === 8 || comp === 32946) {
+        try { data = await inflate(raw, expected); zDone++; }
+        catch (e) { if (!(e instanceof FormatError)) throw e; zErr = e; continue; }
+      }
       else if (comp === 32809) data = decodeThunder(raw, bwPix, bhPix, bps);   // 【追加 0.975】ThunderScan 4 ビット (libtiff の対応表)
       else if (comp === 32766) data = decodeNext(raw, bwPix, bhPix, bps);      // 【追加 0.975】NeXT 2 ビット (libtiff の対応表)
       else if (comp === 2 || comp === 3 || comp === 4) {
@@ -914,6 +918,7 @@ async function decode(buffer: ArrayBuffer, pageIndex: number, opts?: { maxOut?: 
       }
     }
   }
+  if (!zDone && zErr) throw zErr;
 
   // 【追加 0.766】浮動小数点 (範囲の指定なし) を 0〜255 にする (【変更 0.1731】floatToSamples に分けた)
   if (fbuf) floatToSamples(fbuf, samples, tags);

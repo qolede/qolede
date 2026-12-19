@@ -678,6 +678,9 @@ async function decodeIfd(buffer: ArrayBuffer, pg: TiffPage, pageCount: number, p
     (wide ? 1 : 0) | (fbuf ? 2 : 0) | (pidx ? 4 : 0) | (ycc && !yccPlanar ? 8 : 0) | (odd ? 16 : 0), 0, planar === 2 ? 1 : 0, t4opt, yh, yv, 0]);
   if (yccP) P.set(yccP, 23);
   const blockCount = blocksAcross * blocksDown;
+  // 【追加 0.12001】Deflate のブロックは、壊れたものを飛ばして残りを描く (LZW・PackBits・CCITT・JPEG と同じ。全部だめなときだけ失敗にする)。
+  //   0.12000 までは 1 つでも頭から展開できないブロックがあると、ページ全体が「Deflate 圧縮のデータが壊れている」で開けなかった
+  let zDone = 0, zErr: unknown = null;
   for (let pl = 0; pl < planes; pl++) {
     for (let bi = 0; bi < blockCount; bi++) {
       const idx = pl * blockCount + bi;
@@ -707,7 +710,9 @@ async function decodeIfd(buffer: ArrayBuffer, pg: TiffPage, pageCount: number, p
       if (comp === 1 || comp === 32773 || comp === 5) { /* tiff_block が展開する */ }
       else if (comp === 8 || comp === 32946) {
         if (fill) raw = reverseBits(raw);
-        raw = await inflate(raw, expected); kcomp = 1; fill = false;
+        try { raw = await inflate(raw, expected); zDone++; }
+        catch (e) { if (!(e instanceof FormatError)) throw e; zErr = e; continue; }
+        kcomp = 1; fill = false;
       }
       else if (comp === 32809 || comp === 32766) codecBits(comp, bps);   // 【追加 0.975】ThunderScan 4 ビット・NeXT 2 ビット (libtiff の対応表)
       else if (comp === 2 || comp === 3 || comp === 4) {
@@ -763,6 +768,7 @@ async function decodeIfd(buffer: ArrayBuffer, pg: TiffPage, pageCount: number, p
       P[16] = flags0;
     }
   }
+  if (!zDone && zErr) throw zErr;
   // tiff_block の返した長方形を返す絵に写す。dst は書く欄 (−1 なら欄をそのまま並べる)。パレットの番号の欄 (0) は pidx へ
   function placeBlock(res: Uint8Array, gx0: number, gy0: number, bw: number, bh: number, cpp: number, dst: number, isCcitt: boolean) {
     const gx1 = Math.min(width, gx0 + bw), gy1 = Math.min(height, gy0 + bh);
