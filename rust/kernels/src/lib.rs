@@ -114,6 +114,7 @@ mod box_grid;   // 【追加 0.10712】外接矩形の格子の索引 (描くと
 mod office_diff;   // 【追加 0.10713】納品の比べ合わせの違いの文 (PDF・段落の並び・Excel のセル・管理ファイルの葉)
 mod cad_pick;   // 【追加 0.10714】図面で測るときの線の形 (離れ・交点・近い形・押して調べる候補・折れ線の長さと面積)
 mod cs_name;   // 【追加 0.10715】座標系の名前・番号から平面直角座標系の系と測地系を見分ける (PlaneCoords.info)
+mod jpx;   // 【追加 0.10717】JPEG 2000 の頭の読み・PDF に包む・RGBA に (jpx.ts・jpx-reduce.ts)
 mod zip_write;   // 【追加 0.10711】ZIP を書く所 (ローカルの見出し・中央の一覧・終わりの記録と DOS の日時)
 
 pub(crate) static mut RESULT: Vec<u8> = Vec::new();   // 計算の結果を JS に渡す置き場。result_ptr・result_len で読み、result_clear で放す (呼ぶのは 1 つずつなので 1 つで足りる)
