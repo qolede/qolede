@@ -70,6 +70,8 @@ pub extern "C" fn dwg_ent_body(kind: i32, pos: f64, end: f64, ver: i32) -> i32 {
         36 | 1012 => spline(&mut r, ver),   // 【追加 0.10642】SPLINE・HELIX
         45 => leader(&mut r, ver),   // 【追加 0.10662】
         47 => mline(&mut r),   // 【追加 0.10662】
+        1001 | 1002 => image_frame(&mut r, ver, kind == 1002),   // 【追加 0.10761】IMAGE・WIPEOUT
+        1007..=1009 => underlay(&mut r),   // 【追加 0.10761】PDF・DWF・DGN の下敷き
         _ => Err(-1),
     };
     rec()[1] = r.pos as f64;
@@ -984,6 +986,64 @@ fn mline(r: &mut Bits) -> R<()> {
         }
     }
     rec()[5] = 0.0;
+    Ok(())
+}
+
+/// 【追加 0.10761】IMAGE・WIPEOUT (仕様書 20.4.80・20.4.81) の枠と切り抜き。画像の本体は DWG の中に無い。
+/// REC 2〜4 = 挿入点、5〜7 = 画素の u、8〜10 = 画素の v、11・12 = 大きさ、13 = 表示の印、14 = 切り抜くか、15 = 図形にしない (WIPEOUT の点の数が範囲の外)、
+/// 16 = 後ろの欄の状態 (IMAGE だけ。0 読めた。WIPEOUT は読めなければ止める)、17 = 表示の印を読めたか、18 = 切り抜きの点の数。
+/// OUT_F64: 切り抜きの点 X・Y (種類 1 の四角は 4 隅にして返す。点の数が範囲の外の IMAGE は 0 個)
+fn image_frame(r: &mut Bits, v: i32, wipe: bool) -> R<()> {
+    let out = unsafe { &mut *std::ptr::addr_of_mut!(crate::OUT_F64) };
+    out.clear();
+    r.bl()?;
+    let ins = r.bd3()?; let u = r.bd3()?; let vv = r.bd3()?;
+    let size = r.rd2()?;
+    {
+        let o = rec();
+        o[2] = ins[0]; o[3] = ins[1]; o[4] = ins[2]; o[5] = u[0]; o[6] = u[1]; o[7] = u[2]; o[8] = vv[0]; o[9] = vv[1]; o[10] = vv[2];
+        o[11] = size[0]; o[12] = size[1];
+        for i in 13..=18 { o[i] = 0.0; }
+    }
+    let tail = |r: &mut Bits, out: &mut Vec<f64>| -> R<()> {
+        let dp = r.bs()?;
+        { let o = rec(); o[13] = dp as f64; o[17] = 1.0; }
+        let clipping = r.bit()?;
+        rec()[14] = if clipping { 1.0 } else { 0.0 };
+        r.ub()?; r.ub()?; r.ub()?;
+        if v >= 24 { r.bit()?; }
+        let ct = r.bs()?;
+        if ct == 1 {
+            let a = r.rd2()?; let b = r.rd2()?;
+            out.extend_from_slice(&[a[0], a[1], b[0], a[1], b[0], b[1], a[0], b[1]]);
+        } else {
+            let n = r.bl()?;
+            if !(n >= 3 && n <= POLY_POINTS) { if wipe { rec()[15] = 1.0; } return Ok(()); }
+            for _ in 0..n { let q = r.rd2()?; out.extend_from_slice(&q); }
+        }
+        Ok(())
+    };
+    if wipe { tail(r, out)?; }
+    else { let st = tail(r, out); rec()[16] = match st { Ok(()) => 0.0, Err(e) => e as f64 }; }
+    rec()[18] = (out.len() / 2) as f64;
+    Ok(())
+}
+
+/// 【追加 0.10761】PDF・DWF・DGN の下敷き (libdxfrw の DRW_Underlay::parseDwg の並び)。REC 2〜4 = 挿入点、5 = 回転、6・7 = 尺度 X・Y、
+/// 8 = 図形にしない (切り抜きの点の数が範囲の外)、9 = 切り抜きの点の数。OUT_F64: 切り抜きの点 X・Y
+fn underlay(r: &mut Bits) -> R<()> {
+    let out = unsafe { &mut *std::ptr::addr_of_mut!(crate::OUT_F64) };
+    out.clear();
+    r.bd3()?;
+    let ins = r.bd3()?; let rot = r.bd()?; let sx = r.bd()?; let sy = r.bd()?;
+    r.bd()?;
+    r.ub()?; r.ub()?; r.ub()?;
+    let n = r.bl()?;
+    let o = rec();
+    o[2] = ins[0]; o[3] = ins[1]; o[4] = ins[2]; o[5] = rot; o[6] = sx; o[7] = sy; o[8] = 0.0; o[9] = 0.0;
+    if !(n >= 0 && n <= POLY_POINTS) { o[8] = 1.0; return Ok(()); }
+    for _ in 0..n { let q = r.rd2()?; out.extend_from_slice(&q); }
+    rec()[9] = n as f64;
     Ok(())
 }
 
