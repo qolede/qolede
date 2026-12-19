@@ -1,5 +1,5 @@
 import { DOC_TABLE_CELLS, EMF_RECORDS_RTF, ODT_DEPTH, RTF_GROUP_DEPTH, RTF_ROW_CELLS } from '../common/limits';   // 【変更 0.516】上限は台帳から
-import { cp437 } from '../common/zip';   // 【追加 0.769】RTF の 437 (DOS) の符号
+import { cp437 } from '../common/text-encoding';   // 【追加 0.769】RTF の 437 (DOS) の符号【変更 0.9813】common/zip から
 import { OfficeError, IMG_MIME, TABLE_CELLS_MSG, mediaFromBytes, toHex } from './prelude';
 import { dibToBmp } from './dib';
 import { alignGrid } from './doc';   // 【変更 0.953】.doc でも使うので doc へ移した

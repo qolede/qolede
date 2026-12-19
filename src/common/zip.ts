@@ -1,7 +1,7 @@
 import { FormatError, UserError } from './errors';   // 【追加 0.563】
 import { ZIP_CENTRAL_BYTES, ZIP_ENTRIES, ZIP_EXPAND_BYTES, ZIP_FIRST_ALLOC_BYTES, ZIP_READ_WINDOW_BYTES, ZIP_UNKNOWN_SIZE_BYTES } from './limits';   // 【変更 0.516】上限は台帳から
 import { aesCheck, aesDecrypt, passwordBytes, zipCryptoCheck, zipCryptoDecrypt } from './zip-crypto';   // 【追加 0.1118】
-import { sjisStrict, textDecoder, utf8LooksLikeSjisKana } from './text-encoding';   // 【追加 0.2501】
+import { archiveNames } from './text-encoding';   // 【追加 0.2501】【変更 0.9813】名前の文字コードは text_encoding.rs
 import type { AesInfo } from './zip-crypto';
 import { inflate64 } from './inflate64';   // 【追加 0.1118】
 import { crc32 } from './crc32';   // 【追加 0.1514】中身の CRC の確かめ
@@ -22,7 +22,7 @@ import { ignored } from './ignore';   // 【追加 0.9591】
 // 見分け・更新日時の拡張の時刻と DOS の日時の確かめ・AES の拡張フィールド・後ろが欠けた書庫を頭からたどる所) は rust/kernels の
 // zip_toc.rs に移した (作者の依頼「残りの小さな処理を Rust/WASM に移す」の 2、2026-12-19)。0.9801 までの TypeScript をそのまま写し、
 // 目次・件数・誤りの文は同じ (試験 tests/unit/wasm-kernels-9802.test.ts が、凍結した tests/unit/ref/zip-toc-ts.ts と比べる)。
-// ここに残したのは、名前の文字コードを決めて文字にする所 (_nameAll。ブラウザの TextDecoder)、DOS の日時をその土地の時刻にする所 (Date)、
+// ここに残したのは、DOS の日時 (【変更 0.9813】名前の文字コードを決めて文字にする所は text_encoding.rs)をその土地の時刻にする所 (Date)、
 // ファイル (Blob) から範囲を読む所、展開。
 // =================================================================================================
 /** ZIP の中央ディレクトリの 1 件 (【追加 0.309】型) */
@@ -33,13 +33,7 @@ export interface ZipEntry { name: string; method: number; cSize: number; uSize: 
   password?: string;
   /** 【追加 0.9591】書庫の終わりで切れた中身 (salvageEntries の withPartial)。extract では読めず、extractPrefix で頭から読めた所までを取る */
   partial?: boolean; }   // crc: 【追加 0.650】中央ディレクトリの CRC-32。mtime: 【追加 0.692】中身の更新日時 (ミリ秒。読めなければ無し)
-// 【追加 0.692】CP437 (ZIP の決まりで、UTF-8 の印の無い名前の既定の文字コード) の 0x80〜0xFF
-const CP437_HI = 'ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜ¢£¥₧ƒáíóúñÑªº¿⌐¬½¼¡«»░▒▓│┤╡╢╖╕╣║╗╝╜╛┐└┴┬├─┼╞╟╚╔╩╦╠═╬╧╨╤╥╙╘╒╓╫╪┘┌█▄▌▐▀αßΓπΣσµτΦΘΩδ∞φε∩≡±≥≤⌠⌡÷≈°∙·√ⁿ²■ ';
-export function cp437(b: Uint8Array) {
-  let s = '';
-  for (let i = 0; i < b.length; i++) s += b[i] < 0x80 ? String.fromCharCode(b[i]) : CP437_HI[b[i] - 0x80];
-  return s;
-}
+// 【移動 0.9813】cp437 (CP437 の表) は common/text-encoding (rust/kernels の text_encoding.rs) に移した
 /** 【追加 0.650】目次の一覧。omitted は、件数の上限 (ZIP_ENTRIES) を超えて読まなかった件数 (0.640 までは黙って捨てていた。X03) */
 // 【追加 0.704】broken は、目次が途中で壊れていて (識別子が違う・途中で切れている) 読めなかった件数 (終端の件数との差)
 // 【追加 0.8441】cut は、終端レコードが無い (後ろが欠けた) 書庫を頭からたどって拾った一覧であること (ZipReader._salvageLocal)
@@ -118,16 +112,11 @@ export class ZipReader {
     });
   }
   // 【変更 0.8441】名前の文字コードの決め方を、目次から読むときと頭からたどるときで共有する (中身は 0.8431 までの _readCentral のまま)
+  // 【変更 0.9813】決め方 (UTF-8 の印・Unicode Path・どれも UTF-8 として正しいか・Shift_JIS の半角カナの見間違いらしいか・Shift_JIS・CP437) と
+  //   文字にする所は rust/kernels の text_encoding.rs (te_names)。0.9812 までの TypeScript は tests/unit/ref/archive-names-ts.ts
   static _nameAll(raws: { bytes: Uint8Array; utf8: boolean; uni: string | null }[], out: ZipEntry[]) {
-    const legacy = raws.filter(r => !r.utf8 && !r.uni && r.bytes.some(b => b >= 0x80));
-    const allOk = (label: string) => legacy.every(r => { try { textDecoder(label, true).decode(r.bytes); return true; } catch { return false; } });   // 【変更 0.5631】読み手は使い回す
-    // 【変更 0.2501】どれも UTF-8 として読めても、どれも Shift_JIS の半角カナの見間違いらしい (「ﾃｽ」C3 BD →「ý」、common/text-encoding の
-    // utf8LooksLikeSjisKana) ときは Shift_JIS (文字コード判別の OSS との突き合わせの P7)
-    const sjisAll = legacy.length > 0 && legacy.every(r => sjisStrict(r.bytes) !== null);
-    const kanaLike = sjisAll && legacy.every(r => utf8LooksLikeSjisKana(textDecoder('utf-8').decode(r.bytes)));
-    const utf8 = legacy.length > 0 && allOk('utf-8') && !kanaLike;
-    const sjis = !utf8 && allOk('shift_jis');
-    raws.forEach((r, i) => { out[i].name = r.uni ?? (r.utf8 || utf8 ? ZipReader._decodeName(r.bytes, true) : sjis ? ZipReader._decodeName(r.bytes, false) : cp437(r.bytes)); });
+    const names = archiveNames(raws.map(r => r.bytes), raws.map(r => (r.utf8 ? 1 : 0) | (r.uni !== null ? 2 : 0)));
+    raws.forEach((r, i) => { out[i].name = r.uni ?? names[i]; });
   }
   // -------------------------------------------------------------------------------------------------
   // 【追加 0.537】書庫のファイル (Blob) を丸ごと読まずに、末尾と目次だけ読んで一覧を返す (納品 ZIP は数百 MB〜数 GB になる)。
@@ -406,13 +395,5 @@ export class ZipReader {
     return Number.isFinite(t) ? t : undefined;
   }
   // -------------------------------------------------------------------------------------------------
-  static _decodeName(bytes: Uint8Array, isUtf8: boolean) {
-    try {
-      return textDecoder(isUtf8 ? 'utf-8' : 'shift_jis').decode(bytes);   // 【変更 0.5631】名前ごとに作らない
-    } catch {
-      let s = '';
-      for (let i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
-      return s;
-    }
-  }
+
 }
