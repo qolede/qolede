@@ -97,6 +97,13 @@ interface DxfTablesJson {
   layerHandles: [string, string][];
   styles: [string, number | null, number | null, number, string, string][];   // 名前, 幅係数, 斜体, 縦書き, 書体のファイル, 書体名
   blockRecords: [string, string][];
+  // 【追加 0.10062】寸法スタイル・OBJECTS の小さな表
+  dimDefault: DxfDimVars;
+  dimStyles: [string, DxfDimVars][];
+  wipeoutFrame: number;
+  imageDefs: [string, string][];
+  underlays: [string, string][];
+  mlineStyles: [string[], string, number | null, number | null, number | null, [number | null, number | null, number | null, string][]][];   // 引く名前, 名前, 70, 塗りの 62・420, 要素 (49・62・420・6)
 }
 /** OBJECTS の LAYOUT から拾った用紙の大きさ */
 interface DxfPaperSize { tab: number; w: number; h: number; rot: number; name: string; units: number; margins: number[]; bName: string | null; }
@@ -241,15 +248,15 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     const plans = { ents: plan('ENTITIES', (s, e) => k.dxf_doc_ents(s, e)), blocks: plan('BLOCKS', (s, e) => k.dxf_doc_blocks(s, e)) };
     // 【追加 0.10061】HEADER の変数と表 (LAYER・LTYPE・STYLE・BLOCK_RECORD) も部品が読む (dxf_tables.rs)
     const h = at.get('HEADER') || [0, 0], t = at.get('TABLES') || [0, 0];
-    k.dxf_doc_tables(h[0], h[1], t[0], t[1], DXF_LTYPE_DASHES);
+    const o = at.get('OBJECTS') || [0, 0];   // 【追加 0.10062】
+    k.dxf_doc_tables(h[0], h[1], t[0], t[1], o[0], o[1], DXF_LTYPE_DASHES);
     const tables = JSON.parse(new TextDecoder().decode(takeResult(k))) as DxfTablesJson;
     return { sections, plans, tables };
   }
   /** 【変更 0.10052】節から図面を作る (0.10051 までの parseCodes の後半) */
   static parseSections({ sections, plans, tables: tj }: DxfSections) {
-    this._imageDefs = this.parseImageDefs(sections['OBJECTS'] || []);
+    this._imageDefs = new Map(tj.imageDefs);   // 【変更 0.10062】IMAGEDEF の読みは dxf_tables.rs (0.10061 までは parseImageDefs)
     const header = this.headerOf(tj);
-    const tables = sections['TABLES'] || [];
     const layers = this.layersOf(tj);
     const lineTypes = this.lineTypesOf(tj);
     // 【追加 0.952】全体の線種の尺度 ($LTSCALE)。0.951 までは読まず、1/500 の mm の図面の一点鎖線が 500 分の 1 の細かさで実線のように見えた
@@ -270,19 +277,15 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     this._layerHandles = new Map(tj.layerHandles);
     this._blockRecHandles = this.blockRecordsOf(tj);
     this._acds = this.parseAcds(sections['ACDSDATA'] || []);   // 【追加 0.1089】
-    const hv = (n: string, d: number) => { const v = parseFloat(header.variable(n) || ''); return Number.isFinite(v) ? v : d; };
-    this._dimDefault = { txt: hv('$DIMTXT', 2.5), scale: hv('$DIMSCALE', 1), gap: hv('$DIMGAP', 0.625), asz: hv('$DIMASZ', 2.5), ldrBlk: null };
-    // 【追加 0.3432】寸法のブロックの無い寸法の組み立てに使うヘッダーの寸法の変数 (寸法スタイルに無い値の既定)
-    for (const [k, n] of DIM_VAR_CODES) {
-      const raw = header.variable('$' + n);
-      if (raw === undefined || raw === null || raw === '') continue;
-      DxfReader.setDimVar(this._dimDefault, k, String(raw));
-    }
-    this._dimStyles = this.parseDimStyles(tables);
+    // 【変更 0.10062】ヘッダーの寸法の変数の既定 ($DIMTXT など、【追加 0.3432】寸法のブロックの無い寸法の組み立てに使う変数も) と DIMSTYLE の表・
+    // WIPEOUTVARIABLES の枠・下敷きの定義・多重線スタイルの読みは dxf_tables.rs (0.10061 までは parseDimStyles・parseWipeoutFrame・
+    // parseUnderlayDefs・parseMlineStyles)
+    this._dimDefault = tj.dimDefault;
+    this._dimStyles = new Map(tj.dimStyles);
     const objs = sections['OBJECTS'] || [];
-    this._wipeoutFrame = this.parseWipeoutFrame(objs);
-    this._underlayFiles = this.parseUnderlayDefs(objs);
-    this._mlineStyles = this.parseMlineStyles(objs);   // 【追加 0.4161】
+    this._wipeoutFrame = !!tj.wipeoutFrame;
+    this._underlayFiles = new Map(tj.underlays);
+    this._mlineStyles = this.mlineStylesOf(tj);   // 【追加 0.4161】
     this._rasters = [];   // 【追加 0.4162】
     this._inBlock = false;
     const blocks = this.parseBlocks(sections['BLOCKS'] || [], plans.blocks);
@@ -507,34 +510,6 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
   // -------------------------------------------------------------------------------------------------
   // -------------------------------------------------------------------------------------------------
   // -------------------------------------------------------------------------------------------------
-  /** 【追加 0.971】DIMSTYLE の表。名前 (大文字) → 値。無い値はヘッダーの値 */
-  static parseDimStyles(codes: DxfCode[]) {
-    const m = new Map<string, DxfDimVars>();
-    const d0 = this._dimDefault;
-    let inTable = false, cur: DxfDimVars | null = null, name = '';
-    const done = () => { if (cur && name) m.set(name.toUpperCase(), cur); cur = null; };
-    for (let i = 0; i < codes.length; i++) {
-      const gc = codes[i];
-      if (gc.code === 0) {
-        const v = gc.value.trim();
-        done();
-        if (v === 'TABLE') inTable = i + 1 < codes.length && codes[i + 1].code === 2 && codes[i + 1].value.trim() === 'DIMSTYLE';
-        else if (v === 'ENDTAB') inTable = false;
-        else if (inTable && v === 'DIMSTYLE') { cur = { ...d0 }; name = ''; }
-      } else if (cur) {
-        const f = parseFloat(gc.value);
-        if (gc.code === 2) name = gc.value.trim();
-        else if (gc.code === 140 && Number.isFinite(f)) cur.txt = f;
-        else if (gc.code === 40 && Number.isFinite(f)) cur.scale = f;
-        else if (gc.code === 147 && Number.isFinite(f)) cur.gap = f;
-        else if (gc.code === 41 && Number.isFinite(f)) cur.asz = f;
-        else if (gc.code === 341) cur.ldrBlk = (this._blockRecHandles || {})[gc.value.trim().toUpperCase()] || null;
-        else { const k = DIM_CODE_KEY.get(gc.code); if (k) this.setDimVar(cur, k, gc.value); }   // 【追加 0.3432】
-      }
-    }
-    done();
-    return m;
-  }
   /** 【追加 0.3432】寸法の変数 1 つを入れる。矢印のブロック (DIMBLK・DIMBLK1・DIMBLK2) はハンドル (R2000 以降の 342〜344) か名前 (R12 の 5〜7) */
   static setDimVar(v: DxfDimVars, k: keyof DxfDimVars, raw: string) {
     const t = raw.trim();
@@ -586,28 +561,6 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
       blocks[name] = new CadBlock(name, new Point2D(0, 0), ents);
       e.blkName = name;
     }
-  }
-  /** 【追加 0.971】WIPEOUTVARIABLES の枠の表示 (70)。無ければ枠を出す (AutoCAD の既定) */
-  static parseWipeoutFrame(codes: DxfCode[]) {
-    let inW = false;
-    for (const gc of codes) {
-      if (gc.code === 0) inW = gc.value.trim() === 'WIPEOUTVARIABLES';
-      else if (inW && gc.code === 70) return parseInt(gc.value) !== 0;
-    }
-    return true;
-  }
-  /** 【追加 0.971】下敷きの定義 (PDFDEFINITION・DWFDEFINITION・DGNDEFINITION) のハンドル → ファイル名 (1) */
-  static parseUnderlayDefs(codes: DxfCode[]) {
-    const m = new Map<string, string>();
-    let inD = false, h = '', f = '';
-    const done = () => { if (inD && h && f) m.set(h.toUpperCase(), f); };
-    for (const gc of codes) {
-      if (gc.code === 0) { done(); inD = /^(PDF|DWF|DGN)DEFINITION$/.test(gc.value.trim()); h = ''; f = ''; }
-      else if (inD && gc.code === 5) h = gc.value.trim();
-      else if (inD && gc.code === 1) f = gc.value.trim();
-    }
-    done();
-    return m;
   }
   // -------------------------------------------------------------------------------------------------
   /** 【追加 0.3434】MTEXT の段組み。R2007 以降は 75 (種類 0 無し・1 固定・2 動的)・76 (数)・78 (逆向き)・79 (高さを自動)・48 (段の幅)・
@@ -882,19 +835,6 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
   static ocsMatrix(nx: number, ny: number, nz: number) { return DwgHelpers.ocsMatrix(nx, ny, nz); }   // 【変更 0.8202】DwgHelpers に移した (DWG の傾いた押し出しでも使う)
   static ocsApply(e: CadEntity, a: number, b: number, c: number, d: number, tx: number, ty: number): CadEntity { return DwgHelpers.ocsApply(e, a, b, c, d, tx, ty); }
   // -------------------------------------------------------------------------------------------------
-  // 【追加 0.580】OBJECTS の IMAGEDEF のファイル名
-  static parseImageDefs(codes: DxfCode[]) {
-    const m = new Map<string, string>();
-    let inDef = false, h = "", name = "";
-    const flush = () => { if (inDef && h && name) m.set(h.toUpperCase(), name); };
-    for (const gc of codes) {
-      if (gc.code === 0) { flush(); inDef = gc.value.trim() === "IMAGEDEF"; h = ""; name = ""; }
-      else if (inDef && gc.code === 5) h = gc.value.trim();
-      else if (inDef && gc.code === 1) name = gc.value.trim();
-    }
-    flush();
-    return m;
-  }
   // -------------------------------------------------------------------------------------------------
   // 【追加 0.580】HATCH の境界を順に読む。91 (境界の数) の後に、92 (種類)・折れ線または辺の列が続く。
   // 0.579 は 10・20 の組を全部頂点として拾っていたので、円弧の辺の中心やスプラインの制御点まで線でつないでいた
@@ -1494,33 +1434,17 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     const out = buildMline(verts, nl, this.getNum(codes, 71, 0), st, p);
     return out.length ? out : null;
   }
-  /** 【追加 0.4161】多重線スタイル (MLINESTYLE) を読む。ハンドルは '#' を付けて、名前は大文字で引く */
-  static parseMlineStyles(codes: DxfCode[]) {
+  /** 【追加 0.4161】多重線スタイル (MLINESTYLE)。ハンドルは '#' を付けて、名前は大文字で引く。
+   *  【変更 0.10062】読みと引く名前の決めは dxf_tables.rs (0.10061 までは parseMlineStyles)。ここは色を作るだけ */
+  static mlineStylesOf(t: DxfTablesJson) {
     const m = new Map<string, MlineStyle>();
-    let cur: MlineStyle | null = null, h = '', fillC = 256, fillRgb = -1, el: MlineElement | null = null, elC = 256, elRgb = -1;
     const color = (aci: number, rgb: number) => rgb >= 0 ? new CadColor(CadColor.RGB, (rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255) : aci > 0 && aci < 256 ? CadColor.byIndex(aci) : null;
-    const endEl = () => { if (el) { el.color = color(elC, elRgb); el.byBlock = elC === 0 && elRgb < 0; } el = null; };
-    const done = () => {
-      endEl();
-      if (!cur) return;
-      cur.fill = color(fillC, fillRgb); cur.fillByBlock = fillC === 0 && fillRgb < 0;
-      if (h) m.set('#' + h.toUpperCase(), cur);
-      if (cur.name && !m.has(cur.name.toUpperCase())) m.set(cur.name.toUpperCase(), cur);
-      cur = null;
-    };
-    for (const gc of codes) {
-      const c = gc.code, v = gc.value.trim();
-      if (c === 0) { done(); if (v === 'MLINESTYLE') { cur = { name: '', flags: 0, fill: null, fillByBlock: false, elements: [] }; h = ''; fillC = 256; fillRgb = -1; } continue; }
-      if (!cur) continue;
-      if (c === 5) h = v;
-      else if (c === 2) cur.name = v;
-      else if (c === 70) cur.flags = parseInt(v) || 0;
-      else if (c === 49) { endEl(); if (cur.elements.length < 64) { el = { offset: parseFloat(v) || 0, color: null, byBlock: false, ltype: '' }; cur.elements.push(el); elC = 256; elRgb = -1; } }
-      else if (c === 62) { if (el) elC = parseInt(v); else fillC = parseInt(v); }
-      else if (c === 420) { if (el) elRgb = parseInt(v); else fillRgb = parseInt(v); }
-      else if (c === 6 && el) el.ltype = v;
+    for (const [keys, name, flags, fc, frgb, els] of t.mlineStyles) {
+      const fillC = num(fc), fillRgb = num(frgb);
+      const elements: MlineElement[] = els.map(([o, c, r, ltype]) => { const elC = num(c), elRgb = num(r); return { offset: num(o), color: color(elC, elRgb), byBlock: elC === 0 && elRgb < 0, ltype }; });
+      const cur: MlineStyle = { name, flags: num(flags), fill: color(fillC, fillRgb), fillByBlock: fillC === 0 && fillRgb < 0, elements };
+      for (const k of keys) m.set(k, cur);
     }
-    done();
     return m;
   }
   // 画像 (IMAGE) を、四隅の座標と画像の定義のファイル名・切り抜きの輪を持つラスタの枠にする
