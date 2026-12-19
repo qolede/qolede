@@ -554,9 +554,7 @@ export interface KernelsExports {
   ooxml_chart_ref(tp: number, tn: number, mode: number): number;   // 【追加 0.9991】
   dml_geom(tp: number, tn: number, w: number, h: number): number;   // 【追加 0.9992】
   dml_geom_names(): number;   // 【追加 0.9992】
-  dml_sp(tp: number, tn: number, hp: number, hn: number, want: number): number;   // 【追加 0.10401】
-  dml_text(tp: number, tn: number, hp: number, hn: number, paras: number): number;   // 【追加 0.10402】
-  dml_blip(tp: number, tn: number): number;   // 【追加 0.10631】
+  dml_node(tp: number, tn: number, hp: number, hn: number, x: number, y: number, w: number, h: number, flags: number): number;   // 【追加 0.10641】0.10401〜0.10631 の dml_sp・dml_text・dml_blip をまとめた
 }
 
 let mod: WebAssembly.Module | null = null;

@@ -10,6 +10,7 @@ use crate::jsutil::json_num_push as json_num;
 use crate::ooxml::{dml_color, index, kid, kids, oa, onum, rel_id, slice, theme_from_pairs, Theme, S};
 use crate::set_result;
 use crate::xml::{eq, json_str, js_number, Attr, Child, Doc, Elem};
+use crate::xmlss::jmax;
 
 /// elTree の字を木にする。返すのは木と、いちばん上の要素の並び (名前が空なら None)
 pub(crate) fn tree_doc(t: &[u16]) -> (Doc, Vec<Option<usize>>) {
@@ -93,7 +94,7 @@ fn xfrm_json(d: &Doc, sp: Option<usize>, s: &mut String) {
     s.push_str(if is1("flipV") { ",\"flipV\":true}" } else { ",\"flipV\":false}" });
 }
 
-/// fillOf。grpFill は "grp" (JS がグループの塗りにする)、blipFill は "blip" (JS が spPr の blipFill を画像にする)
+/// fillOf。grpFill は "grp" (JS がグループの塗りにする)、blipFill は {"blip": blip_json}
 fn fill_json(d: &Doc, sp: Option<usize>, style: Option<usize>, th: Option<&Theme>, s: &mut String) {
     for c in kids(d, sp, None) {
         let n = &d.els[c].local;
@@ -122,7 +123,7 @@ fn fill_json(d: &Doc, sp: Option<usize>, style: Option<usize>, th: Option<&Theme
             return;
         }
         if eq(n, "grpFill") { s.push_str("\"grp\""); return; }
-        if eq(n, "blipFill") { s.push_str("\"blip\""); return; }
+        if eq(n, "blipFill") { s.push_str("{\"blip\":"); blip_json(d, Some(c), s); s.push('}'); return; }   // 【変更 0.10641】画像の読みも
     }
     let rf = kid(d, style, "fillRef");
     if rf.is_some() && num0(d, rf, "idx") > 0.0 { color_json(s, &dml_color(d, rf, th, None)); return; }
@@ -188,23 +189,6 @@ fn line_json(d: &Doc, sp: Option<usize>, style: Option<usize>, th: Option<&Theme
     s.push('}');
 }
 
-/// 図形の性質。tp = elTree の字 (spPr・style の 2 つ。無いものは名前の空の要素)、hp = テーマ (theme_js)、
-/// want: 1 = xf、2 = fill、4 = line。結果は JSON {"xf"?, "fill"?, "line"?}
-#[no_mangle]
-pub unsafe extern "C" fn dml_sp(tp: *const u16, tn: usize, hp: *const u16, hn: usize, want: u32) -> i32 {
-    let (d, tops) = tree_doc(slice(tp, tn));
-    let th = theme_js(slice(hp, hn));
-    let sp = tops.first().copied().flatten();
-    let style = tops.get(1).copied().flatten();
-    let mut s = String::from("{");
-    if want & 1 != 0 { s.push_str("\"xf\":"); xfrm_json(&d, sp, &mut s); }
-    if want & 2 != 0 { if s.len() > 1 { s.push(','); } s.push_str("\"fill\":"); fill_json(&d, sp, style, Some(&th), &mut s); }
-    if want & 4 != 0 { if s.len() > 1 { s.push(','); } s.push_str("\"line\":"); line_json(&d, sp, style, Some(&th), &mut s); }
-    s.push('}');
-    set_result(s.into_bytes());
-    0
-}
-
 // ---- 【追加 0.10402】図形の中の文字 (src/office-core/dml.ts の dmlText・runStyle・hasText と、renderShape の文字の枠の読み) ----
 
 /// el の中 (el は入れない) の局所名の合う子孫 (文書の順。ooxmlAll(el, name))
@@ -243,73 +227,68 @@ fn run_json(d: &Doc, rpr: Option<usize>, def_color: &Option<(S, f64)>, major: bo
     s.push_str(",\"ea\":"); opt_json(s, ea);
 }
 
-/// 図形の文字。tp = elTree の字 (txBody・style・bodyPr の 3 つ)、hp = テーマ (theme_js)、paras = 0 なら段落を読まない (Word の文字枠を描くとき)。
-/// 結果は JSON {"has": 文字があるか, "pad": [上, 右, 下, 左] (px), "justify", "writing": null・"v"・"v180", "nowrap", "paras"?: [{"align"?, "marL"?, "ind"?, "runs": [{"br": true} | {"t", "sz", "b"?, "i"?, "deco"?, "base"?, "color", "lat", "ea"}]}]}
-#[no_mangle]
-pub unsafe extern "C" fn dml_text(tp: *const u16, tn: usize, hp: *const u16, hn: usize, paras: u32) -> i32 {
-    let (d, tops) = tree_doc(slice(tp, tn));
-    let th = theme_js(slice(hp, hn));
-    let tb = tops.first().copied().flatten();
-    let style = tops.get(1).copied().flatten();
-    let body = tops.get(2).copied().flatten();
-    let mut s = String::from("{\"has\":");
-    let has = tb.is_some_and(|tb| { let mut ts = Vec::new(); desc(&d, tb, "t", &mut ts); ts.iter().any(|&t| !d.text(t).is_empty()) });
+/// 図形の文字 (has: 文字があるか、pad: [上, 右, 下, 左] (px)、justify、writing: null・"v"・"v180"、nowrap、
+/// paras?: [{"align"?, "marL"?, "ind"?, "runs": [{"br": true} | {"t", "sz", "b"?, "i"?, "deco"?, "base"?, "color", "lat", "ea"}]}])。
+/// paras = false なら段落を読まない (Word の文字枠を描くとき)
+fn text_json(d: &Doc, tb: Option<usize>, style: Option<usize>, body: Option<usize>, th: &Theme, paras: bool, s: &mut String) {
+    s.push_str("{\"has\":");
+    let has = tb.is_some_and(|tb| { let mut ts = Vec::new(); desc(d, tb, "t", &mut ts); ts.iter().any(|&t| !d.text(t).is_empty()) });
     s.push_str(if has { "true" } else { "false" });
     s.push_str(",\"pad\":[");
     for (i, (n, dv)) in [("tIns", 45720.0), ("rIns", 91440.0), ("bIns", 45720.0), ("lIns", 91440.0)].iter().enumerate() {
         if i > 0 { s.push(','); }
-        json_num(&mut s, onum(oa(&d, body, n)).unwrap_or(*dv) / 9525.0);
+        json_num(s, onum(oa(d, body, n)).unwrap_or(*dv) / 9525.0);
     }
-    let anc = truthy(oa(&d, body, "anchor"));
+    let anc = truthy(oa(d, body, "anchor"));
     s.push_str(match anc { Some(a) if eq(a, "ctr") => "],\"justify\":\"center\"", Some(a) if eq(a, "b") => "],\"justify\":\"flex-end\"", _ => "],\"justify\":\"flex-start\"" });
-    let vert = oa(&d, body, "vert");
+    let vert = oa(d, body, "vert");
     s.push_str(match vert {
         Some(v) if ["vert", "eaVert", "wordArtVertRtl", "mongolianVert"].iter().any(|k| eq(v, k)) => ",\"writing\":\"v\"",
         Some(v) if eq(v, "vert270") => ",\"writing\":\"v180\"",
         _ => ",\"writing\":null",
     });
-    s.push_str(if oa(&d, body, "wrap").is_some_and(|v| eq(v, "none")) { ",\"nowrap\":true" } else { ",\"nowrap\":false" });
-    if paras != 0 && tb.is_some() {
-        let fref = kid(&d, style, "fontRef");
-        let def_color = if fref.is_some() { dml_color(&d, fref, Some(&th), None) } else { None };
-        let major = fref.is_some() && oa(&d, fref, "idx").is_some_and(|v| eq(v, "major"));
-        let lvl1 = kid(&d, kid(&d, kid(&d, tb, "lstStyle"), "lvl1pPr"), "defRPr");
+    s.push_str(if oa(d, body, "wrap").is_some_and(|v| eq(v, "none")) { ",\"nowrap\":true" } else { ",\"nowrap\":false" });
+    if paras && tb.is_some() {
+        let fref = kid(d, style, "fontRef");
+        let def_color = if fref.is_some() { dml_color(d, fref, Some(th), None) } else { None };
+        let major = fref.is_some() && oa(d, fref, "idx").is_some_and(|v| eq(v, "major"));
+        let lvl1 = kid(d, kid(d, kid(d, tb, "lstStyle"), "lvl1pPr"), "defRPr");
         s.push_str(",\"paras\":[");
-        for (pi, p) in kids(&d, tb, Some("p")).into_iter().enumerate() {
+        for (pi, p) in kids(d, tb, Some("p")).into_iter().enumerate() {
             if pi > 0 { s.push(','); }
             s.push('{');
-            let ppr = kid(&d, Some(p), "pPr");
+            let ppr = kid(d, Some(p), "pPr");
             let mut first = true;
             let mut key = |s: &mut String, k: &str| { if !first { s.push(','); } first = false; s.push('"'); s.push_str(k); s.push_str("\":"); };
-            if let Some(a) = truthy(oa(&d, ppr, "algn")) {
-                key(&mut s, "align");
+            if let Some(a) = truthy(oa(d, ppr, "algn")) {
+                key(s, "align");
                 s.push_str(if eq(a, "ctr") { "\"center\"" } else if eq(a, "r") { "\"right\"" } else if eq(a, "just") || eq(a, "dist") { "\"justify\"" } else { "\"left\"" });
             }
-            let mar_l = num0(&d, ppr, "marL");
-            let ind = num0(&d, ppr, "indent");
-            if mar_l != 0.0 { key(&mut s, "marL"); json_num(&mut s, mar_l / 9525.0); }
-            if ind != 0.0 { key(&mut s, "ind"); json_num(&mut s, ind / 9525.0); }
-            key(&mut s, "runs");
+            let mar_l = num0(d, ppr, "marL");
+            let ind = num0(d, ppr, "indent");
+            if mar_l != 0.0 { key(s, "marL"); json_num(s, mar_l / 9525.0); }
+            if ind != 0.0 { key(s, "ind"); json_num(s, ind / 9525.0); }
+            key(s, "runs");
             s.push('[');
-            let end = kid(&d, Some(p), "endParaRPr");
+            let end = kid(d, Some(p), "endParaRPr");
             let mut any = false;
             let mut n = 0;
-            for r in kids(&d, Some(p), None) {
+            for r in kids(d, Some(p), None) {
                 let l = &d.els[r].local;
                 if eq(l, "br") { if n > 0 { s.push(','); } n += 1; s.push_str("{\"br\":true}"); continue; }
                 if !eq(l, "r") && !eq(l, "fld") { continue; }
                 if n > 0 { s.push(','); }
                 n += 1;
                 s.push_str("{\"t\":");
-                match kid(&d, Some(r), "t") { Some(te) => json_str(&mut s, &d.text(te)), None => s.push_str("\"\"") }
-                run_json(&d, kid(&d, Some(r), "rPr").or(lvl1), &def_color, major, &th, &mut s);
+                match kid(d, Some(r), "t") { Some(te) => json_str(s, &d.text(te)), None => s.push_str("\"\"") }
+                run_json(d, kid(d, Some(r), "rPr").or(lvl1), &def_color, major, th, s);
                 s.push('}');
                 any = true;
             }
             if !any {
                 if n > 0 { s.push(','); }
                 s.push_str("{\"t\":\"\u{200b}\"");
-                run_json(&d, end.or(lvl1), &def_color, major, &th, &mut s);
+                run_json(d, end.or(lvl1), &def_color, major, th, s);
                 s.push('}');
             }
             s.push_str("]}");
@@ -317,37 +296,191 @@ pub unsafe extern "C" fn dml_text(tp: *const u16, tn: usize, hp: *const u16, hn:
         s.push(']');
     }
     s.push('}');
-    set_result(s.into_bytes());
-    0
 }
 
 // ---- 【追加 0.10631】画像の塗り (src/office-core/dml.ts の fillImage の読み) ----
 
-/// blipFill を読む。tp = elTree の字 (blipFill 1 つ)。結果は JSON {"id": 画像の関係 Id (SVG があればそちら) | null,
-/// "crop": [左, 上, 幅, 高さ] (% 。切り取りが無い・幅か高さが 0 以下なら null), "gray": 灰色にするか, "opacity": 不透明度 | null}
-#[no_mangle]
-pub unsafe extern "C" fn dml_blip(tp: *const u16, tn: usize) -> i32 {
-    let (d, tops) = tree_doc(slice(tp, tn));
-    let bf = tops.first().copied().flatten();
-    let blip = kid(&d, bf, "blip");
-    let mut id = rel_id(&d, blip, "embed");
-    let found = |name: &str| { let mut o = Vec::new(); if let Some(b) = blip { desc(&d, b, name, &mut o); } o };
-    for e in found("svgBlip") { if let Some(x) = truthy(rel_id(&d, Some(e), "embed")) { id = Some(x); } }
-    let mut s = String::from("{\"id\":");
-    opt_json(&mut s, id);
-    let sr = kid(&d, bf, "srcRect");
-    let q = |n: &str| num0(&d, sr, n) / 100000.0;
+/// blipFill を読む ({"id": 画像の関係 Id (SVG があればそちら) | null, "crop": [左, 上, 幅, 高さ] (% 。切り取りが無い・幅か高さが 0 以下なら null),
+/// "gray": 灰色にするか, "opacity": 不透明度 | null})
+fn blip_json(d: &Doc, bf: Option<usize>, s: &mut String) {
+    let blip = kid(d, bf, "blip");
+    let mut id = rel_id(d, blip, "embed");
+    let found = |name: &str| { let mut o = Vec::new(); if let Some(b) = blip { desc(d, b, name, &mut o); } o };
+    for e in found("svgBlip") { if let Some(x) = truthy(rel_id(d, Some(e), "embed")) { id = Some(x); } }
+    s.push_str("{\"id\":");
+    opt_json(s, id);
+    let sr = kid(d, bf, "srcRect");
+    let q = |n: &str| num0(d, sr, n) / 100000.0;
     let (l, t, r, b) = (q("l"), q("t"), q("r"), q("b"));
     s.push_str(",\"crop\":");
     let (fw, fh) = (1.0 - l - r, 1.0 - t - b);
     if (l != 0.0 || t != 0.0 || r != 0.0 || b != 0.0) && fw > 0.0 && fh > 0.0 {
-        s.push('['); json_num(&mut s, -l / fw * 100.0); s.push(','); json_num(&mut s, -t / fh * 100.0);
-        s.push(','); json_num(&mut s, 100.0 / fw); s.push(','); json_num(&mut s, 100.0 / fh); s.push(']');
+        s.push('['); json_num(s, -l / fw * 100.0); s.push(','); json_num(s, -t / fh * 100.0);
+        s.push(','); json_num(s, 100.0 / fw); s.push(','); json_num(s, 100.0 / fh); s.push(']');
     } else { s.push_str("null"); }
     s.push_str(if found("grayscl").is_empty() { ",\"gray\":false" } else { ",\"gray\":true" });
     s.push_str(",\"opacity\":");
-    match found("alphaModFix").first() { Some(&a) => json_num(&mut s, onum(oa(&d, Some(a), "amt")).unwrap_or(100000.0) / 100000.0), None => s.push_str("null") }
+    match found("alphaModFix").first() { Some(&a) => json_num(s, onum(oa(d, Some(a), "amt")).unwrap_or(100000.0) / 100000.0), None => s.push_str("null") }
     s.push('}');
+}
+
+// ---- 【追加 0.10641】図 1 つ (図形・画像・グループ・グラフィックの枠) をまるごと読む (src/office-core/dml.ts の render・choose・renderGroup・
+//      renderPic・renderFrame・renderShape の読みと箱の計算。0.10631 までの TypeScript は tests/unit/ref/dml-render-ts.ts) ----
+
+const PICKS: [&str; 9] = ["sp", "pic", "grpSp", "cxnSp", "graphicFrame", "wsp", "wgp", "drawing", "pict"];
+fn has(u: &[u16], t: &str) -> bool { let t: Vec<u16> = t.encode_utf16().collect(); u.windows(t.len()).any(|w| w == &t[..]) }
+/// choose (AlternateContent なら分かる方を選ぶ)
+fn choose(d: &Doc, node: Option<usize>) -> Option<usize> {
+    let node = node?;
+    if !eq(&d.els[node].local, "AlternateContent") { return Some(node); }
+    let pick = |e: Option<usize>| kids(d, e, None).into_iter().find(|&k| PICKS.iter().any(|p| eq(&d.els[k].local, p)));
+    let c = pick(kid(d, Some(node), "Choice"));
+    if let Some(c) = c {
+        if eq(&d.els[c].local, "graphicFrame") {
+            let uri = oa(d, kid(d, kid(d, Some(c), "graphic"), "graphicData"), "uri").unwrap_or(&[]);
+            if !has(uri, "chart") && !has(uri, "diagram") && !has(uri, "picture") { return pick(kid(d, Some(node), "Fallback")).or(Some(c)); }
+        }
+        return Some(c);
+    }
+    pick(kid(d, Some(node), "Fallback"))
+}
+/// 要素の道 (根からの子の要素の番号。JS が要素を探すのに使う)
+fn path_json(d: &Doc, e: usize, s: &mut String) {
+    let mut p = Vec::new();
+    let mut x = e;
+    while let Some(up) = d.els[x].parent {
+        let i = kids(d, Some(up), None).iter().position(|&k| k == x).unwrap_or(0);
+        p.push(i);
+        x = up;
+    }
+    s.push('[');
+    for (i, k) in p.iter().rev().enumerate() { if i > 0 { s.push(','); } s.push_str(&k.to_string()); }
+    s.push(']');
+}
+struct Bx { x: f64, y: f64, w: f64, h: f64 }
+/// 箱の数 (NaN・Infinity は JSON に書けないので "\u0000NaN" などの字にし、JS が JSON.parse の reviver で戻す)
+fn bnum(s: &mut String, v: f64) {
+    if v.is_nan() { s.push_str("\"\\u0000NaN\""); } else if v.is_infinite() { s.push_str(if v > 0.0 { "\"\\u0000Infinity\"" } else { "\"\\u0000-Infinity\"" }); } else { json_num(s, v); }
+}
+fn box_json(b: &Bx, s: &mut String) {
+    s.push_str("\"box\":{\"x\":"); bnum(s, b.x); s.push_str(",\"y\":"); bnum(s, b.y);
+    s.push_str(",\"w\":"); bnum(s, b.w); s.push_str(",\"h\":"); bnum(s, b.h); s.push('}');
+}
+/// xfrm の数 (無ければ None)
+struct Xf { x: f64, y: f64, cx: f64, cy: f64, chx: Option<f64>, chy: Option<f64>, chcx: Option<f64>, chcy: Option<f64> }
+fn xf_of(d: &Doc, sp: Option<usize>) -> Option<Xf> {
+    let x = kid(d, sp, "xfrm")?;
+    let (o, e, co, ce) = (kid(d, Some(x), "off"), kid(d, Some(x), "ext"), kid(d, Some(x), "chOff"), kid(d, Some(x), "chExt"));
+    let opt = |el: Option<usize>, n: &str| el.map(|_| num0(d, el, n));
+    Some(Xf { x: num0(d, o, "x"), y: num0(d, o, "y"), cx: num0(d, e, "cx"), cy: num0(d, e, "cy"), chx: opt(co, "x"), chy: opt(co, "y"), chcx: opt(ce, "cx"), chcy: opt(ce, "cy") })
+}
+fn nz(v: Option<f64>) -> Option<f64> { v.filter(|&x| x != 0.0 && !x.is_nan()) }
+
+/// render: 図 1 つを JSON にする (描かないものは null)。txbx = Word の文字枠を JS が描くか
+fn node_json(d: &Doc, node0: Option<usize>, b: &Bx, th: &Theme, txbx_js: bool, depth: usize, s: &mut String) {
+    let Some(node) = choose(d, node0) else { s.push_str("null"); return };
+    if depth > 200 { s.push_str("null"); return; }   // 入れ子が深すぎる (JS ではスタックが尽きる所)
+    let l = d.els[node].local.clone();
+    let k = String::from_utf16_lossy(&l);
+    match k.as_str() {
+        "pic" => pic_json(d, node, b, th, s),
+        "grpSp" | "wgp" | "wpc" => {
+            let gp = kid(d, Some(node), "grpSpPr");
+            s.push_str("{\"k\":\"grp\","); box_json(b, s);
+            s.push_str(",\"xf\":"); xfrm_json(d, gp, s);
+            s.push_str(",\"fill\":"); fill_json(d, gp, None, Some(th), s);
+            let xf = xf_of(d, gp);
+            let chx = xf.as_ref().map_or(0.0, |x| x.chx.unwrap_or(x.x));
+            let chy = xf.as_ref().map_or(0.0, |x| x.chy.unwrap_or(x.y));
+            let chcx = xf.as_ref().and_then(|x| nz(x.chcx).or(nz(Some(x.cx)))).unwrap_or(b.w * 9525.0);
+            let chcy = xf.as_ref().and_then(|x| nz(x.chcy).or(nz(Some(x.cy)))).unwrap_or(b.h * 9525.0);
+            let (sx, sy) = (b.w / chcx, b.h / chcy);
+            s.push_str(",\"kids\":[");
+            let mut n = 0;
+            for c0 in kids(d, Some(node), None) {
+                let Some(c) = choose(d, Some(c0)) else { continue };
+                if !["sp", "pic", "grpSp", "cxnSp", "graphicFrame", "wsp", "wgp"].iter().any(|p| eq(&d.els[c].local, p)) { continue; }
+                let sp = kid(d, Some(c), "spPr").or_else(|| kid(d, Some(c), "grpSpPr"));
+                let mut cx = xf_of(d, sp).map(|x| (x.x, x.y, x.cx, x.cy));
+                if eq(&d.els[c].local, "graphicFrame") {
+                    if let Some(x) = kid(d, Some(c), "xfrm") {
+                        let (o, e) = (kid(d, Some(x), "off"), kid(d, Some(x), "ext"));
+                        cx = Some((num0(d, o, "x"), num0(d, o, "y"), num0(d, e, "cx"), num0(d, e, "cy")));
+                    }
+                }
+                let Some((x, y, w, h)) = cx else { continue };
+                let cb = Bx { x: (x - chx) * sx, y: (y - chy) * sy, w: w * sx, h: h * sy };
+                if n > 0 { s.push(','); }
+                n += 1;
+                node_json(d, Some(c), &cb, th, txbx_js, depth + 1, s);
+            }
+            s.push_str("]}");
+        }
+        "graphicFrame" => {
+            let gd = kid(d, kid(d, Some(node), "graphic"), "graphicData");
+            let uri = oa(d, gd, "uri").unwrap_or(&[]).to_vec();
+            if has(&uri, "picture") { if let Some(p) = kid(d, gd, "pic") { pic_json(d, p, b, th, s); return; } }
+            s.push_str("{\"k\":\"frame\","); box_json(b, s);
+            if has(&uri, "chart") { s.push_str(",\"chart\":"); opt_json(s, rel_id(d, kid(d, gd, "chart"), "id")); }
+            else if has(&uri, "diagram") { s.push_str(",\"diagram\":"); opt_json(s, rel_id(d, kid(d, gd, "relIds"), "dm")); }
+            s.push('}');
+        }
+        "sp" | "cxnSp" | "wsp" => {
+            let sp = kid(d, Some(node), "spPr");
+            let style = kid(d, Some(node), "style");
+            s.push_str("{\"k\":\"sp\","); box_json(b, s);
+            s.push_str(",\"xf\":"); xfrm_json(d, sp, s);
+            s.push_str(",\"fill\":"); fill_json(d, sp, style, Some(th), s);
+            s.push_str(",\"line\":"); line_json(d, sp, style, Some(th), s);
+            if eq(&l, "cxnSp") { s.push_str(",\"conn\":true"); }
+            s.push_str(",\"parts\":");
+            let g = crate::dml_geom::geom_text(d, kid(d, sp, "prstGeom"), kid(d, sp, "custGeom"));
+            crate::dml_geom::geom_json(&g, jmax(0.0, b.w), jmax(0.0, b.h), s);
+            let tb = kid(d, Some(node), "txBody");
+            let txbx = kid(d, Some(node), "txbx");
+            if tb.is_some() || txbx.is_some() {
+                let body = kid(d, Some(node), "bodyPr").or_else(|| kid(d, tb, "bodyPr"));
+                s.push_str(",\"tx\":");
+                text_json(d, tb, style, body, th, !(txbx.is_some() && txbx_js), s);
+            }
+            if let Some(t) = txbx { s.push_str(",\"txbx\":"); path_json(d, t, s); }
+            s.push('}');
+        }
+        _ => s.push_str("null"),
+    }
+}
+fn pic_json(d: &Doc, node: usize, b: &Bx, th: &Theme, s: &mut String) {
+    let sp = kid(d, Some(node), "spPr");
+    s.push_str("{\"k\":\"pic\","); box_json(b, s);
+    s.push_str(",\"xf\":"); xfrm_json(d, sp, s);
+    s.push_str(",\"line\":"); line_json(d, sp, kid(d, Some(node), "style"), Some(th), s);
+    s.push_str(",\"blip\":"); blip_json(d, kid(d, Some(node), "blipFill"), s);
+    s.push('}');
+}
+
+/// 図を読む。tp = elTree の字 (図の要素 1 つ)、hp = テーマ (theme_js)、x・y・w・h = 置く箱 (px)、
+/// flags: 1 = Word の文字枠を JS が描く、2 = 要素は SmartArt の描画済みの図の並び (spTree。子ごとに xfrm から箱を決める)。
+/// 結果は JSON (図 1 つ、または flags 2 なら図の並び)。図は {"k": "sp"・"pic"・"grp"・"frame", "box", …} か null
+#[no_mangle]
+pub unsafe extern "C" fn dml_node(tp: *const u16, tn: usize, hp: *const u16, hn: usize, x: f64, y: f64, w: f64, h: f64, flags: u32) -> i32 {
+    let (d, tops) = tree_doc(slice(tp, tn));
+    let th = theme_js(slice(hp, hn));
+    let node = tops.first().copied().flatten();
+    let mut s = String::new();
+    if flags & 2 != 0 {
+        s.push('[');
+        let mut n = 0;
+        for c in kids(&d, node, None) {
+            let Some(xf) = xf_of(&d, kid(&d, Some(c), "spPr")) else { continue };
+            if n > 0 { s.push(','); }
+            n += 1;
+            let b = Bx { x: xf.x / 9525.0, y: xf.y / 9525.0, w: xf.cx / 9525.0, h: xf.cy / 9525.0 };
+            node_json(&d, Some(c), &b, &th, flags & 1 != 0, 0, &mut s);
+        }
+        s.push(']');
+    } else {
+        node_json(&d, node, &Bx { x, y, w, h }, &th, flags & 1 != 0, 0, &mut s);
+    }
     set_result(s.into_bytes());
     0
 }
