@@ -271,7 +271,7 @@ pub(crate) const XL_INDEXED: [&str; 64] = ["000000", "FFFFFF", "FF0000", "00FF00
     "000080", "FF00FF", "FFFF00", "00FFFF", "800080", "800000", "008080", "0000FF", "00CCFF", "CCFFFF", "CCFFCC", "FFFF99",
     "99CCFF", "FF99CC", "CC99FF", "FFCC99", "3366FF", "33CCCC", "99CC00", "FFCC00", "FF9900", "FF6600", "666699", "969696",
     "003366", "339966", "003300", "333300", "993300", "993366", "333399", "333333"];
-const THEME_KEYS: [&str; 12] = ["lt1", "dk1", "lt2", "dk2", "accent1", "accent2", "accent3", "accent4", "accent5", "accent6", "hlink", "folHlink"];
+pub(crate) const THEME_KEYS: [&str; 12] = ["lt1", "dk1", "lt2", "dk2", "accent1", "accent2", "accent3", "accent4", "accent5", "accent6", "hlink", "folHlink"];
 /// prelude.ts の xlColor (Excel の色指定 <color rgb|theme|indexed tint> → #RRGGBB)
 pub(crate) fn xl_color(d: &Doc, el: Option<usize>, theme: Option<&Theme>, indexed: Option<&Vec<Option<S>>>) -> Option<S> {
     el?;

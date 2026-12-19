@@ -426,14 +426,6 @@ function hslToRgb(hh: number, s: number, l: number) {
   const p = 2 * l - q;
   return [f(p, q, hh + 1 / 3) * 255, f(p, q, hh) * 255, f(p, q, hh - 1 / 3) * 255];
 }
-// Excel の tint (−1〜1)。明るさだけを動かす。
-function applyTint(hex: string, tint: number) {
-  if (!hex || !tint) return hex;
-  const [r, g, b] = rgbOf(hex);
-  let [hh, s, l] = rgbToHsl(r, g, b);
-  l = tint < 0 ? l * (1 + tint) : l * (1 - tint) + tint;
-  return toHex(...(hslToRgb(hh, s, l) as [number, number, number]));
-}
 const clamp01 = (x: number) => Math.max(0, Math.min(1, Number.isFinite(x) ? x : 0));
 /** 【追加 0.3484】線形の値 (0〜1) を sRGB の値 (0〜1) に */
 function linearToSrgb(x: number) { x = clamp01(x); return x <= 0.0031308 ? 12.92 * x : 1.055 * x ** (1 / 2.4) - 0.055; }
@@ -473,25 +465,7 @@ export function parseTheme(text: string | null, name = 'XML'): OfficeTheme {
     return JSON.parse(new TextDecoder().decode(takeResult(k))) as OfficeTheme;
   });
 }
-// Excel の色指定 (<color rgb|theme|indexed tint>) → #RRGGBB
-export function xlColor(el: Element | null, theme: OfficeTheme | null, indexed: (string | null)[] | null): string | null {
-  if (!el) return null;
-  if (ooxmlAttr(el, 'auto') === '1' || ooxmlAttr(el, 'auto') === 'true') return null;
-  let c = null;
-  const rgb = ooxmlAttr(el, 'rgb');
-  if (rgb) c = hex6(rgb);
-  else if (ooxmlAttr(el, 'theme') !== null) {
-    const i = ooxmlNum(ooxmlAttr(el, 'theme'), 0);
-    const k = ['lt1', 'dk1', 'lt2', 'dk2', 'accent1', 'accent2', 'accent3', 'accent4', 'accent5', 'accent6', 'hlink', 'folHlink'][i];
-    c = k && theme ? theme.colors[k] : null;
-  } else if (ooxmlAttr(el, 'indexed') !== null) {
-    const i = ooxmlNum(ooxmlAttr(el, 'indexed'), 64);
-    if (i === 64 || i === 65) return null;
-    c = (indexed && indexed[i]) || XL_INDEXED[i] || null;
-  }
-  const tint = ooxmlNum(ooxmlAttr(el, 'tint'), 0);
-  return c && tint ? applyTint(c, tint) : c;
-}
+// 【削除 0.9845】Excel の色指定 (xlColor・applyTint) は rust/kernels/src/ooxml.rs の xl_color (0.9844 までの TypeScript は tests/unit/ref/ooxml-prelude-ts.ts)
 // DrawingML の色 (srgbClr / schemeClr / sysClr / prstClr と、その修飾)
 const PRST_CLR: Record<string, string> = { black: '#000000', white: '#FFFFFF', red: '#FF0000', green: '#008000', blue: '#0000FF', yellow: '#FFFF00',
   gray: '#808080', grey: '#808080', orange: '#FFA500', lightGray: '#D3D3D3', darkGray: '#A9A9A9', navy: '#000080', cyan: '#00FFFF', magenta: '#FF00FF' };
