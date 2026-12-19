@@ -264,7 +264,45 @@ fn rect(w: f64, h: f64) -> String {
 /// 既定図形の名前が定義に無ければ四角 (dml.ts の presetPath の残りの場合。手描きの形の名前はどれも定義にあるので、四角だけが残る)
 #[no_mangle]
 pub unsafe extern "C" fn dml_geom(tp: *const u16, tn: usize, w: f64, h: f64) -> i32 {
-    let t = crate::ooxml::slice(tp, tn);
+    let mut s = String::new();
+    geom_json(crate::ooxml::slice(tp, tn), w, h, &mut s);
+    set_result(s.into_bytes());
+    0
+}
+/// 【追加 0.10671】prstGeom・custGeom の要素を形の記述 (上) にする (0.10631 までの dml-geom.ts の geomText。U+0003 は属性が無い)
+pub(crate) fn geom_text(d: &crate::xml::Doc, geom_p: Option<usize>, geom_c: Option<usize>) -> S {
+    use crate::ooxml::{kid, kids, oa};
+    let mut out: Vec<S> = Vec::new();
+    let or_nul = |v: Option<&[u16]>| -> S { v.map_or(vec![3], |x| x.to_vec()) };
+    let rec = |parts: Vec<S>| -> S { let mut r = Vec::new(); for (i, x) in parts.into_iter().enumerate() { if i > 0 { r.push(1); } r.extend(x); } r };
+    let gds = |out: &mut Vec<S>, g: Option<usize>, lst: &str, tag: &str| {
+        for gd in kids(d, kid(d, g, lst), Some("gd")) { out.push(rec(vec![u(tag), or_nul(oa(d, Some(gd), "name")), or_nul(oa(d, Some(gd), "fmla"))])); }
+    };
+    if geom_c.is_none() {
+        let n = oa(d, geom_p, "prst").filter(|x| !x.is_empty()).map_or(u("rect"), |x| x.to_vec());
+        out.push(rec(vec![u("n"), n]));
+        gds(&mut out, geom_p, "avLst", "v");
+    } else {
+        gds(&mut out, geom_c, "avLst", "v");
+        gds(&mut out, geom_c, "gdLst", "g");
+        for path in kids(d, kid(d, geom_c, "pathLst"), Some("path")) {
+            let mut r = vec![u("p")];
+            for k in ["w", "h", "fill", "stroke"] { r.push(or_nul(oa(d, Some(path), k))); }
+            out.push(rec(r));
+            for c in kids(d, Some(path), None) {
+                let mut r = vec![u("c"), d.els[c].local.clone()];
+                for k in ["wR", "hR", "stAng", "swAng"] { r.push(or_nul(oa(d, Some(c), k))); }
+                for q in kids(d, Some(c), Some("pt")) { r.push(or_nul(oa(d, Some(q), "x"))); r.push(or_nul(oa(d, Some(q), "y"))); }
+                out.push(rec(r));
+            }
+        }
+    }
+    let mut t = Vec::new();
+    for (i, x) in out.into_iter().enumerate() { if i > 0 { t.push(2); } t.extend(x); }
+    t
+}
+/// 形の記述 t を大きさ w・h の経路の JSON にして s に足す
+pub(crate) fn geom_json(t: &[u16], w: f64, h: f64, out: &mut String) {
     let mut name: Option<S> = None;
     let mut av: Vec<(S, S)> = Vec::new();   // avMap (名前も式もあるもの。後のものが勝つ)
     let mut ga: Vec<(S, S)> = Vec::new();   // custDef の avLst
@@ -323,17 +361,16 @@ pub unsafe extern "C" fn dml_geom(tp: *const u16, tn: usize, w: f64, h: f64) -> 
             parts.push(Part { d, fill: u(if open { "none" } else { "norm" }), stroke: true, evenodd: false });
         }
     }
-    let mut s = String::from("[");
+    let s = out;
+    s.push('[');
     for (i, p) in parts.iter().enumerate() {
         if i > 0 { s.push(','); }
-        s.push_str("{\"d\":"); json_str(&mut s, &u(&p.d)); s.push_str(",\"fill\":"); json_str(&mut s, &p.fill);
+        s.push_str("{\"d\":"); json_str(s, &u(&p.d)); s.push_str(",\"fill\":"); json_str(s, &p.fill);
         s.push_str(if p.stroke { ",\"stroke\":true" } else { ",\"stroke\":false" });
         if p.evenodd { s.push_str(",\"evenodd\":true"); }
         s.push('}');
     }
     s.push(']');
-    set_result(s.into_bytes());
-    0
 }
 /// 既定図形の名前の一覧 (試験用。改行で区切る)
 #[no_mangle]

@@ -1,12 +1,11 @@
-import { EMU_PER_PX, OfficeError, ooxmlAll, ooxmlAttr, fontStack, imagePlaceholder, mixHex, ooxmlChild, ooxmlChildren, ooxmlNum, ooxmlPath, readRels, ooxmlRelId, svgEl } from './prelude';
-import { shapeParts } from './dml-geom';   // 【追加 0.3484】【変更 0.9992】形の計算は rust/kernels/src/dml_geom.rs
+import { OfficeError, ooxmlAll, ooxmlAttr, fontStack, imagePlaceholder, mixHex, ooxmlChild, readRels, svgEl } from './prelude';
 import { htmlEl } from '../common/html';   // 【変更 0.1674】0.1673 までは office-core/prelude
 import type { OfficeMedia, OfficeRel, OfficeTheme, OfficeZip } from './prelude';
 import { ignored } from '../common/ignore';
 import { chartSvg } from './odf-chart';
 import { dmlChartRead } from './dml-chart';
-import { dmlBlip, dmlSp, dmlTextRead, xfrmOf, SP_FILL, SP_LINE, SP_XF } from './dml-sp';   // 【追加 0.10401】【変更 0.10402】dmlTextRead
-import type { DmlColor, DmlLineEnd, DmlSpFill, DmlXfrm } from './dml-sp';
+import { dmlNode, dmlNodes } from './dml-sp';   // 【変更 0.10671】図の読みは rust/kernels/src/dml_sp.rs の dml_node
+import type { DmlBlip, DmlColor, DmlLineEnd, DmlNode, DmlSpFill, DmlText, DmlXfrm } from './dml-sp';
 // 【追加 0.323】型。図を置く箱 (親の座標系での位置と大きさ、px)
 export interface DmlBox { x: number; y: number; w: number; h: number; }
 /** 描くときの手がかり (Excel の図と Word の図形で共通。Word は他にも持たせて渡す) */
@@ -17,7 +16,7 @@ export interface DmlCtx {
   [k: string]: any;
 }
 /** 塗り (単色・グラデーション grad・画像 blip のどれか) */
-export interface DmlFill { color?: string; alpha?: number; grad?: { pos: number; c: DmlColor }[]; ang?: number; blip?: Element; }
+export interface DmlFill { color?: string; alpha?: number; grad?: { pos: number; c: DmlColor }[]; ang?: number; blip?: DmlBlip; }   // 【変更 0.10671】blip は読んだ画像の塗り
 /** 形の経路 (open は線だけの形、evenodd は穴あき) */
 // -------------------------------------------------------------------------------------------------
 // DrawingML (Excel の図・Word の図形と画像で共通の描き方)
@@ -31,19 +30,17 @@ export interface DmlFill { color?: string; alpha?: number; grad?: { pos: number;
 let gradSeq = 0;
 const f = (n: number) => Math.round(n * 100) / 100;
 
-// 【変更 0.9992】形の計算 (調整値・既定図形 187 種・自由曲線・定義に無い名前の予備) は rust/kernels/src/dml_geom.rs (dml-geom.ts の shapeParts)。
+// 【変更 0.9992】形の計算 (調整値・既定図形 187 種・自由曲線・定義に無い名前の予備) は rust/kernels/src/dml_geom.rs (【変更 0.10671】図の読み dml_node が経路まで返す)。
 //   0.9991 までの adjOf・rr・ell・poly・star・presetPath・avMap・custDef・customPath は tests/unit/ref/dml-shape-geom-ts.ts
 /** 【追加 0.3484】経路の塗りの明暗 (lighten・darken など。円柱の上面・立方体の側面) */
 function shadeFill(color: string, mode: string): string {
   const k = ({ darken: [0, 0.4], darkenLess: [0, 0.2], lighten: [1, 0.4], lightenLess: [1, 0.2] } as Record<string, [number, number]>)[mode];
   return k && /^#[0-9A-Fa-f]{6}$/.test(color) ? mixHex(color, k[0] ? '#FFFFFF' : '#000000', k[1]) : color;
 }
-// 塗りと線 (図形の spPr と、図形の既定 style を合わせて決める)
-// 【変更 0.10401】塗り (fillOf) と線 (lineOf) の読みは rust/kernels/src/dml_sp.rs (dml-sp.ts の dmlSp)。0.10400 までの TypeScript は tests/unit/ref/dml-sp-ts.ts
-/** 塗りの結果をここで使う形にする (グループの塗りは ctx.grpFill、画像は spPr の blipFill の要素) */
-function fillFrom(fl: DmlSpFill | undefined, spPr: Element | null, ctx: DmlCtx): DmlFill | null {
+// 【変更 0.10401】【変更 0.10671】塗り・線・位置の読みは rust/kernels/src/dml_sp.rs。0.10400 までの TypeScript は tests/unit/ref/dml-sp-ts.ts
+/** 塗りの結果をここで使う形にする (グループの塗りは ctx.grpFill) */
+function fillFrom(fl: DmlSpFill | undefined, ctx: DmlCtx): DmlFill | null {
   if (fl === 'grp') return ctx.grpFill || null;
-  if (fl === 'blip') return { blip: ooxmlChild(spPr, 'blipFill')! };
   return fl || null;
 }
 // 【変更 0.3484】破線の長さ・間を ECMA-376 (20.1.10.48 ST_PresetLineDashVal) の図・LibreOffice と同じ比にした。0.3483 までは
@@ -75,7 +72,6 @@ function marker(svg: SVGElement, id: string, end: DmlLineEnd, color: string, sta
   return 'url(#' + id + ')';
 }
 
-// 【変更 0.10401】図形の置き場 (xfrm: 位置・大きさ・回転・反転、グループなら子の座標の空間) の読み xfrmOf は dml-sp.ts (rust/kernels/src/dml_sp.rs)
 // 図形の箱を、要素の位置と大きさ (px) にする。回転があれば CSS の rotate
 function place(el: HTMLElement, box: DmlBox, xf: DmlXfrm | null) {
   el.style.left = f(box.x) + 'px';
@@ -85,79 +81,46 @@ function place(el: HTMLElement, box: DmlBox, xf: DmlXfrm | null) {
   if (xf?.rot) el.style.transform = 'rotate(' + f(xf.rot) + 'deg)';
 }
 
-// AlternateContent: 分かる方を選ぶ。スライサーなど知らない図は代替 (Fallback) にする。
-function choose(node: Element | null): Element | null | undefined {
-  if (!node || node.localName !== 'AlternateContent') return node;
-  const ch = ooxmlChild(node, 'Choice');
-  const pick = (e: Element | null) => e ? ooxmlChildren(e).find(k => ['sp', 'pic', 'grpSp', 'cxnSp', 'graphicFrame', 'wsp', 'wgp', 'drawing', 'pict'].includes(k.localName)) : null;
-  const c = pick(ch);
-  if (c && c.localName === 'graphicFrame') {
-    const uri = ooxmlAttr(ooxmlPath(c, 'graphic', 'graphicData'), 'uri') || '';
-    if (!/chart|diagram|picture/.test(uri)) return pick(ooxmlChild(node, 'Fallback')) || c;
-  }
-  return c || pick(ooxmlChild(node, 'Fallback'));
-}
+// 【変更 0.10671】AlternateContent の選び方 (choose)・グループの子の箱の計算・図の種類の見分けは rust/kernels/src/dml_sp.rs の dml_node。
+//   要素は図 1 つにつき 1 度だけ部品に渡し、返った図の木 (DmlNode) から要素を作る。0.10631 までの TypeScript は tests/unit/ref/dml-render-ts.ts
 
 // 図 1 つを描く。box は親の座標系での位置 (px)。
 async function render(node0: Element | null, box: DmlBox, ctx: DmlCtx): Promise<HTMLElement | null> {
-  const node = choose(node0);
-  if (!node) return null;
-  switch (node.localName) {
-    case 'pic': return await renderPic(node, box, ctx);
-    case 'grpSp': case 'wgp': case 'wpc': return await renderGroup(node, box, ctx);
-    case 'graphicFrame': return await renderFrame(node, box, ctx);
-    case 'sp': case 'cxnSp': case 'wsp': return renderShape(node, box, ctx);
+  if (!node0) return null;
+  return await renderNode(node0, dmlNode(node0, box, ctx.theme, !!ctx.renderTxbx), ctx);
+}
+async function renderNode(top: Element, n: DmlNode | null, ctx: DmlCtx): Promise<HTMLElement | null> {
+  if (!n) return null;
+  switch (n.k) {
+    case 'pic': return await renderPic(n, ctx);
+    case 'grp': {
+      // グループの図形: 箱を置き、子を描く (子の箱は部品が子の座標の空間 chOff・chExt から決めた)
+      const g = htmlEl('div', 'oc-shape oc-grp');
+      place(g, n.box, n.xf);
+      const sub = { ...ctx, grpFill: fillFrom(n.fill, ctx) || ctx.grpFill };
+      for (const c of n.kids) {
+        const el = await renderNode(top, c, sub);
+        if (el) g.appendChild(el);
+      }
+      return g;
+    }
+    case 'frame': return await renderFrame(n, ctx);
+    case 'sp': return await renderShape(top, n, ctx);
   }
   return null;
 }
 
-// グループの図形: 箱を置き、子の座標の空間 (chOff・chExt) を箱の中の px に写して子を描く
-async function renderGroup(node: Element, box: DmlBox, ctx: DmlCtx) {
-  const g = htmlEl('div', 'oc-shape oc-grp');
-  const gp = ooxmlChild(node, 'grpSpPr');
-  const gr = dmlSp(gp, null, ctx.theme, SP_XF | SP_FILL);
-  const xf = gr.xf ?? null;
-  place(g, box, xf);
-  // 子の座標 (chOff / chExt の空間) → この箱の中の px
-  const chx = xf && xf.chx !== null ? xf.chx : (xf ? xf.x : 0);
-  const chy = xf && xf.chy !== null ? xf.chy : (xf ? xf.y : 0);
-  const chcx = xf?.chcx ? xf.chcx : (xf?.cx ? xf.cx : box.w * EMU_PER_PX);
-  const chcy = xf?.chcy ? xf.chcy : (xf?.cy ? xf.cy : box.h * EMU_PER_PX);
-  const sx = box.w / chcx, sy = box.h / chcy;
-  const sub = { ...ctx, grpFill: fillFrom(gr.fill, gp, ctx) || ctx.grpFill };
-  for (const c0 of ooxmlChildren(node)) {
-    const c = choose(c0);
-    if (!c || !['sp', 'pic', 'grpSp', 'cxnSp', 'graphicFrame', 'wsp', 'wgp'].includes(c.localName)) continue;
-    const sp = ooxmlChild(c, 'spPr') || ooxmlChild(c, 'grpSpPr');
-    let cx: Pick<DmlXfrm, 'x' | 'y' | 'cx' | 'cy'> | null = xfrmOf(sp);
-    if (c.localName === 'graphicFrame') {
-      const x = ooxmlChild(c, 'xfrm');
-      if (x) cx = { x: ooxmlNum(ooxmlAttr(ooxmlChild(x, 'off'), 'x'), 0), y: ooxmlNum(ooxmlAttr(ooxmlChild(x, 'off'), 'y'), 0), cx: ooxmlNum(ooxmlAttr(ooxmlChild(x, 'ext'), 'cx'), 0), cy: ooxmlNum(ooxmlAttr(ooxmlChild(x, 'ext'), 'cy'), 0) };
-    }
-    if (!cx) continue;
-    const cb = { x: (cx.x - chx) * sx, y: (cx.y - chy) * sy, w: cx.cx * sx, h: cx.cy * sy };
-    const el = await render(c, cb, sub);
-    if (el) g.appendChild(el);
-  }
-  return g;
-}
-
 // 画像の図形: 箱を置き、塗り (blipFill) の画像を入れる
-async function renderPic(node: Element, box: DmlBox, ctx: DmlCtx) {
+async function renderPic(n: DmlNode & { k: 'pic' }, ctx: DmlCtx) {
   const wrap = htmlEl('div', 'oc-shape oc-pic');
-  const spPr = ooxmlChild(node, 'spPr');
-  const r = dmlSp(spPr, ooxmlChild(node, 'style'), ctx.theme, SP_XF | SP_LINE);
-  const xf = r.xf ?? null;
-  place(wrap, box, xf);
-  const bf = ooxmlChild(node, 'blipFill');
-  await fillImage(wrap, bf, ctx, xf);
-  const ln = r.line;
-  if (ln) wrap.style.outline = f(ln.width) + 'px solid ' + ln.color;
+  place(wrap, n.box, n.xf);
+  await fillImage(wrap, n.blip, ctx, n.xf);
+  if (n.line) wrap.style.outline = f(n.line.width) + 'px solid ' + n.line.color;
   return wrap;
 }
-// 画像を箱いっぱいに置く (トリミング srcRect も反映)。【変更 0.10631】blipFill の読みは rust/kernels/src/dml_sp.rs の dml_blip (dml-sp.ts の dmlBlip)
-async function fillImage(wrap: HTMLElement, bf: Element | null, ctx: DmlCtx, xf: DmlXfrm | null) {   // 【変更 0.1633】使っていなかった box を外した
-  const r = dmlBlip(bf);
+// 画像を箱いっぱいに置く (トリミング srcRect も反映)。【変更 0.10631】【変更 0.10671】画像の塗りの読みは rust/kernels/src/dml_sp.rs (blip_json)。
+//   0.10631 までの TypeScript は tests/unit/ref/dml-blip-ts.ts
+async function fillImage(wrap: HTMLElement, r: DmlBlip, ctx: DmlCtx, xf: DmlXfrm | null) {
   const rel = r.id && ctx.rels ? ctx.rels.get(r.id) : null;
   const m = rel && !rel.external && ctx.media ? await ctx.media.get(rel.target) : null;
   if (!m || !m.url) {
@@ -186,26 +149,13 @@ async function fillImage(wrap: HTMLElement, bf: Element | null, ctx: DmlCtx, xf:
   wrap.appendChild(img);
 }
 
-// グラフィックの枠 (graphicFrame): 中身の種類 (画像・表・グラフなど) を見て描く
-async function renderFrame(node: Element, box: DmlBox, ctx: DmlCtx) {
-  const gd = ooxmlPath(node, 'graphic', 'graphicData');
-  const uri = ooxmlAttr(gd, 'uri') || '';
+// グラフィックの枠 (graphicFrame): グラフ・SmartArt・そのほか (画像は部品が画像の図にして返す)
+async function renderFrame(n: DmlNode & { k: 'frame' }, ctx: DmlCtx) {
   const el = htmlEl('div', 'oc-shape oc-frame');
-  place(el, box, null);
-  if (/picture/.test(uri)) {
-    const pic = ooxmlChild(gd, 'pic');
-    if (pic) return await renderPic(pic, box, ctx);
-  }
-  if (/chart/.test(uri)) {
-    const c = ooxmlChild(gd, 'chart');
-    el.appendChild(await chartBox(ooxmlRelId(c), ctx, box));
-    return el;
-  }
-  if (/diagram/.test(uri)) {
-    el.appendChild(await diagramBox(ooxmlChild(gd, 'relIds'), ctx));
-    return el;
-  }
-  el.appendChild(htmlEl('div', 'oc-ph', '埋め込まれたオブジェクト (表示できません)'));
+  place(el, n.box, null);
+  if (n.chart !== undefined) el.appendChild(await chartBox(n.chart, ctx, n.box));
+  else if (n.diagram !== undefined) el.appendChild(await diagramBox(n.diagram, ctx));
+  else el.appendChild(htmlEl('div', 'oc-ph', '埋め込まれたオブジェクト (表示できません)'));
   return el;
 }
 // グラフ: 【変更 0.961】グラフの部品 (c:chartSpace) を読んで描く (dml-chart → odf-chart の chartSvg)。
@@ -235,11 +185,11 @@ async function chartBox(id: string | null, ctx: DmlCtx, box?: { w: number; h: nu
   return d;
 }
 // SmartArt: Office が保存しておく「描画済みの図形」(diagramDrawing) があればそれを描く
-async function diagramBox(relIds: Element | null, ctx: DmlCtx) {   // 【変更 0.1633】使っていなかった box を外した
+async function diagramBox(dmId: string | null, ctx: DmlCtx) {   // 【変更 0.1633】使っていなかった box を外した。【変更 0.10671】関係 Id (dm) を受ける
   // 【修正 0.185】SmartArt の中に自分自身を指す SmartArt があると、終わりなく描き続けた。深さに上限を置く。
   if ((ctx.dgDepth || 0) >= 4) return htmlEl('div', 'oc-ph', 'SmartArt (表示できません)');
   try {
-    const z = ctx.z, dmId = ooxmlRelId(relIds, 'dm');
+    const z = ctx.z;
     const dm = ctx.rels && dmId ? ctx.rels.get(dmId) : null;
     const dmDoc = dm && z ? await z.xml(dm.target) : null;
     const ext = dmDoc ? ooxmlAll(dmDoc, 'dataModelExt')[0] : null;
@@ -252,12 +202,9 @@ async function diagramBox(relIds: Element | null, ctx: DmlCtx) {   // 【変更 
       const sub = { ...ctx, rels, dgDepth: (ctx.dgDepth || 0) + 1 };
       const g = htmlEl('div', 'oc-shape oc-grp');
       g.style.left = '0'; g.style.top = '0'; g.style.width = '100%'; g.style.height = '100%';
-      for (const c of ooxmlChildren(tree)) {
-        const sp = ooxmlChild(c, 'spPr');
-        const xf = xfrmOf(sp);
-        if (!xf) continue;
-        const cb = { x: xf.x / EMU_PER_PX, y: xf.y / EMU_PER_PX, w: xf.cx / EMU_PER_PX, h: xf.cy / EMU_PER_PX };
-        const el = await render(c, cb, sub);
+      // 【変更 0.10671】子ごとの箱 (xfrm の EMU を px に) と図の読みは rust/kernels/src/dml_sp.rs の dml_node (並びの読み)
+      for (const n of dmlNodes(tree, sub.theme, !!sub.renderTxbx)) {
+        const el = await renderNode(tree, n, sub);
         if (el) g.appendChild(el);
       }
       return g;
@@ -268,20 +215,16 @@ async function diagramBox(relIds: Element | null, ctx: DmlCtx) {   // 【変更 
 
 // 【変更 0.1152】async にして、塗りの画像 (fillImage) と Word の文字枠の中身 (renderTxbx) を待つ。0.1151 までは待たずに返したので、
 //   文字枠の中の画像の後ろの段落が文書を描き終えた後に足され、その段落のタブの幅が決まらず (layoutTabs の後)、失敗は画面の隅の知らせになった
-async function renderShape(node: Element, box: DmlBox, ctx: DmlCtx) {
-  const spPr = ooxmlChild(node, 'spPr');
-  const style = ooxmlChild(node, 'style');
-  const sp = dmlSp(spPr, style, ctx.theme, SP_XF | SP_FILL | SP_LINE);   // 【変更 0.10401】rust/kernels/src/dml_sp.rs
-  const xf = sp.xf ?? null;
+async function renderShape(top: Element, sp: DmlNode & { k: 'sp' }, ctx: DmlCtx) {
+  const xf = sp.xf, box = sp.box;
   const el = htmlEl('div', 'oc-shape');
   place(el, box, xf);
   const w = Math.max(0, box.w), hh = Math.max(0, box.h);
-  const geomP = ooxmlChild(spPr, 'prstGeom'), geomC = ooxmlChild(spPr, 'custGeom');
-  const isConn = node.localName === 'cxnSp';
-  // 【変更 0.3484】形は定義の式で計算する (office-core/dml-geom。既定図形 187 種と自由曲線の計算式)。定義に無い名前だけ今までの手描き
-  const list = shapeParts(geomP, geomC, w, hh);   // 【変更 0.9992】rust/kernels/src/dml_geom.rs
-  const shapeFill = (list.every(x => x.fill === 'none') || isConn) ? null : fillFrom(sp.fill, spPr, ctx);
-  const line = sp.line ?? null;
+  const isConn = !!sp.conn;
+  // 【変更 0.3484】形は定義の式で計算する。【変更 0.9992】【変更 0.10671】計算は rust/kernels/src/dml_geom.rs (部品が箱の大きさで経路まで返す)
+  const list = sp.parts;
+  const shapeFill = (list.every(x => x.fill === 'none') || isConn) ? null : fillFrom(sp.fill, ctx);
+  const line = sp.line;
   if (shapeFill || line) {
     const svg = svgEl('svg', { class: 'oc-geo', width: f(w), height: f(hh), viewBox: `0 0 ${f(w)} ${f(hh)}`, 'aria-hidden': 'true' });
     if (xf && (xf.flipH || xf.flipV)) svg.style.transform = 'scale(' + (xf.flipH ? -1 : 1) + ',' + (xf.flipV ? -1 : 1) + ')';
@@ -332,25 +275,26 @@ async function renderShape(node: Element, box: DmlBox, ctx: DmlCtx) {
     }
     el.appendChild(svg);
   }
-  // 図形の中の文字 (【変更 0.10402】読みは rust/kernels/src/dml_sp.rs の dml_text、ここは要素を作るだけ)
-  const t = shapeText(node, style, ctx);
+  // 図形の中の文字 (【変更 0.10402】【変更 0.10671】読みは rust/kernels/src/dml_sp.rs、ここは要素を作るだけ)
+  const t = sp.tx ? shapeText(sp.tx, !!sp.txbx, ctx) : null;
   if (t) {
     // 【修正 0.948】SmartArt の深さ (dgDepth) をテキストボックスの中の Word の図まで引き継ぐ。0.946 までは Word の側で 0 に戻り、
     // SmartArt → テキストボックス → 同じ SmartArt … が終わらなかった (0.185 の上限のすり抜け)
-    const txbx = ooxmlChild(node, 'txbx');
+    const txbx = sp.txbx ? elAt(top, sp.txbx) : null;
     if (txbx && ctx.renderTxbx) await ctx.renderTxbx(t, ooxmlChild(txbx, 'txbxContent'), ctx.dgDepth || 0);
     el.appendChild(t);
   }
   return el;
 }
-/** 【変更 0.10402】図形の文字の枠 (文字が無く Word の文字枠も無ければ null)。Word の文字枠の中身は呼ぶ側が描く。
+/** 道 (子の要素の番号の並び) の先の要素 */
+function elAt(top: Element, path: number[]): Element | null {
+  let e: Element | null = top;
+  for (const i of path) { let c: Element | null = e ? e.firstElementChild : null; for (let k = 0; k < i && c; k++) c = c.nextElementSibling; e = c; }
+  return e;
+}
+/** 【変更 0.10402】【変更 0.10671】図形の文字の枠 (文字が無く Word の文字枠も無ければ null)。Word の文字枠の中身は呼ぶ側が描く。
  *   0.10401 までの hasText・dmlText・runStyle は tests/unit/ref/dml-text-ts.ts */
-export function shapeText(node: Element, style: Element | null, ctx: DmlCtx): HTMLElement | null {
-  const tb = ooxmlChild(node, 'txBody');
-  const txbx = ooxmlChild(node, 'txbx');
-  if (!tb && !txbx) return null;
-  const bodyPr = ooxmlChild(node, 'bodyPr') || ooxmlChild(tb, 'bodyPr');
-  const r = dmlTextRead(tb, style, bodyPr, ctx.theme, !(txbx && ctx.renderTxbx));
+function shapeText(r: DmlText, txbx: boolean, ctx: DmlCtx): HTMLElement | null {
   if (!r.has && !txbx) return null;
   const t = htmlEl('div', 'oc-tx');
   t.style.padding = r.pad.map(x => f(x) + 'px').join(' ');
@@ -381,4 +325,4 @@ export function shapeText(node: Element, style: Element | null, ctx: DmlCtx): HT
 }
 
 // 【変更 0.1734】即時関数 (export const Dml = (() => { … return { … }; })()) をやめ、中の関数をモジュールの直下に置いた (中身はそのまま、字下げだけ)
-export const Dml = { render, choose, xfrmOf, fillImage, chartBox, diagramBox };
+export const Dml = { render, chartBox, diagramBox };   // 【変更 0.10671】choose・xfrmOf・fillImage は部品 (rust/kernels/src/dml_sp.rs) に
