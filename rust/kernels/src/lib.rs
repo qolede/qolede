@@ -111,6 +111,7 @@ mod dml_chart;   // 【追加 0.9991】Office のグラフ (DrawingML の c:char
 mod dml_geom;   // 【追加 0.9992】DrawingML の形の計算 (既定図形 187 種・自由曲線)
 mod dml_sp;   // 【追加 0.10401】DrawingML の図形の性質 (xfrm・塗り・線)
 mod box_grid;   // 【追加 0.10712】外接矩形の格子の索引 (描くときの CadGrid・測るときの BoxGrid)
+mod office_diff;   // 【追加 0.10713】納品の比べ合わせの違いの文 (PDF・段落の並び・Excel のセル・管理ファイルの葉)
 mod zip_write;   // 【追加 0.10711】ZIP を書く所 (ローカルの見出し・中央の一覧・終わりの記録と DOS の日時)
 
 pub(crate) static mut RESULT: Vec<u8> = Vec::new();   // 計算の結果を JS に渡す置き場。result_ptr・result_len で読み、result_clear で放す (呼ぶのは 1 つずつなので 1 つで足りる)
