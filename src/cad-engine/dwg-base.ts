@@ -2011,35 +2011,18 @@ export class BaseDwgParser {
     else ent = DwgHelpers.applyOcs(ent, ex, ip[2]) as CadInsert;   // 【変更 0.8202】傾いた押し出しも
     return ent;
   }
-  _entViewport(o: DwgEntityHead): DwgEntityBody {   // CadViewport
-    const r = o.r, v = this.ver, pre = this.ver <= 14;
-    let ent = null;
-    const cx = r.readBD(),
-      cy = r.readBD();
-    r.readBD();
-    const w = r.readBD(),
-      h = r.readBD();
-    if (pre) return null;   // R13・R14 のビューポートは見る範囲を拡張データに持つ (読まない)
-    const viewTarget = r.read3BD();
-    r.read3BD(); // 視線の向き (view direction)
-    const twistRad = r.readBD(); // twist (ラジアン)
-    const viewHeight = r.readBD();
-    r.readBD(); r.readBD(); r.readBD(); r.readBD(); // レンズの長さ・前と後ろのクリップ・スナップの角度
-    const viewCenter = r.read2RD();
-    const modelCenterX = viewCenter[0] + viewTarget[0];
-    const modelCenterY = viewCenter[1] + viewTarget[1];
-    ent = new CadViewport(0, new Point2D(cx, cy), w, h, new Point2D(modelCenterX, modelCenterY), viewHeight);
+  _entViewport(o: DwgEntityHead): DwgEntityBody {   // CadViewport。【変更 0.9981】読みは dwg_ent.rs (viewport)
+    const R = this._kernOf(o.r).body(34, o.r, this.ver);
+    if (!R[6]) return null;   // R13・R14 のビューポートは見る範囲を拡張データに持つ (読まない)
+    const cx = R[2], cy = R[3], w = R[4], h = R[5], viewTarget = [R[7], R[8], R[9]], twistRad = R[10], viewHeight = R[11];
+    const modelCenterX = R[12] + viewTarget[0];
+    const modelCenterY = R[13] + viewTarget[1];
+    const ent = new CadViewport(0, new Point2D(cx, cy), w, h, new Point2D(modelCenterX, modelCenterY), viewHeight);
     // 【追加 0.1179】このビューポートだけで凍結した画層の数と状態のフラグ (仕様書 20.4.40。後ろのハンドルの区画で画層と切り抜きの境界を引く)。
     // 0.1178 までは見る範囲の後ろを読み捨て、用紙空間でビューポートごとに隠した画層も全部出し、多角形のビューポートも四角で切った (DXF は 0.971 から)
     // 本体がここで切れている壊れた図面でも、見る範囲までで今までどおり描く (凍結・切り抜きは無し)
-    try {
-      r.read2RD(); r.read2RD(); r.read2RD();   // スナップの基点・スナップの間隔・グリッドの間隔
-      r.readBS();   // 円のズーム (circle zoom)
-      if (v >= 21) r.readBS();   // グリッドの主線 (grid major)
-      const frozenCount = r.readBL();
-      const vpStatus = r.readBL();
-      this._pend = { kind: 'viewport', frozenCount, vpStatus };
-    } catch (e) { ParseWarn.skip('BaseDwgParser.viewport', e); }
+    if (R[14] === 0) this._pend = { kind: 'viewport', frozenCount: R[15], vpStatus: R[16] };
+    else ParseWarn.skip('BaseDwgParser.viewport', DwgKernel.error(R[14]));
     // 【追加 0.953】ビューの傾き (DXF は 0.706 から)。0.952 までは DWG では読み捨て、傾けたビューポート (道路・河川の平面図を用紙に
     // 沿わせたもの) も傾けずに描いた (0.952 のレビュー G-4)
     if (Number.isFinite(twistRad) && Math.abs(twistRad) > 1e-9) {

@@ -22,6 +22,7 @@ const MESH: i32 = 30;   // 【追加 0.9923】
 const INSERT: i32 = 7;   // 【追加 0.9925】
 const MINSERT: i32 = 8;   // 【追加 0.9925】
 const ACAD_TABLE: i32 = 1005;   // 【追加 0.9925】先頭は INSERT と同じ並び
+const VIEWPORT: i32 = 34;   // 【追加 0.9981】
 /// LWPOLYLINE などの点の数の上限 (src/common/limits.ts の DWG_POLY_POINTS と同じ)
 const POLY_POINTS: i32 = 2_000_000;
 
@@ -58,6 +59,7 @@ pub extern "C" fn dwg_ent_body(kind: i32, pos: f64, end: f64, ver: i32) -> i32 {
         PFACE => pface(&mut r, ver),
         MESH => mesh(&mut r, ver),
         INSERT | MINSERT | ACAD_TABLE => insert(&mut r, ver, kind == MINSERT),
+        VIEWPORT => viewport(&mut r, ver),
         _ => Err(-1),
     };
     rec()[1] = r.pos as f64;
@@ -397,5 +399,43 @@ fn insert(r: &mut Bits, v: i32, minsert: bool) -> R<()> {
         let o = rec();
         o[13] = cols as f64; o[14] = rows as f64; o[15] = dx; o[16] = dy;
     }
+    Ok(())
+}
+
+/// 【追加 0.9981】VIEWPORT (仕様書 20.4.40): REC 2・3 = 中心、4・5 = 幅と高さ (中心の Z は読み飛ばす)。R14 までは 6 = 0 でここまで
+/// (見る範囲は拡張データにあり、読まない)。R2000 からは 6 = 1、7〜9 = 見る目標、10 = ねじれ、11 = 見る高さ、12・13 = 見る中心。
+/// その後ろ (スナップ・グリッド・円のズーム・グリッドの主線 (R2007 から)・凍結した画層の数・状態の旗) は読めなくても止めず、
+/// 14 = 後ろの読みの状態 (0 = 読めた、ほかは E_*)、15 = 凍結した画層の数、16 = 状態の旗
+fn viewport(r: &mut Bits, v: i32) -> R<()> {
+    let cx = r.bd()?;
+    let cy = r.bd()?;
+    r.bd()?;
+    let w = r.bd()?;
+    let h = r.bd()?;
+    {
+        let o = rec();
+        o[2] = cx; o[3] = cy; o[4] = w; o[5] = h; o[6] = 0.0;
+    }
+    if v <= 14 { return Ok(()); }
+    let t = r.bd3()?;
+    r.bd3()?;
+    let twist = r.bd()?;
+    let vh = r.bd()?;
+    for _ in 0..4 { r.bd()?; }
+    let c = r.rd2()?;
+    {
+        let o = rec();
+        o[6] = 1.0; o[7] = t[0]; o[8] = t[1]; o[9] = t[2]; o[10] = twist; o[11] = vh; o[12] = c[0]; o[13] = c[1];
+    }
+    let tail = (|| -> R<(i32, i32)> {
+        r.rd2()?; r.rd2()?; r.rd2()?;
+        r.bs()?;
+        if v >= 21 { r.bs()?; }
+        let fc = r.bl()?;
+        let st = r.bl()?;
+        Ok((fc, st))
+    })();
+    let o = rec();
+    match tail { Ok((fc, st)) => { o[14] = 0.0; o[15] = fc as f64; o[16] = st as f64; } Err(e) => { o[14] = e as f64; } }
     Ok(())
 }
