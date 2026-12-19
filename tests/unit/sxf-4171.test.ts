@@ -103,15 +103,15 @@ describe('E5 SFC の別の名前', () => {
 });
 
 describe('E6 SFC の文字の引数を省いた寸法・引出線', () => {
-  // 【変更 0.9692】引数の数は部品が読む (SxfArgs)。フィーチャの文字を部品に切り分けさせて渡す
-  const ann = (n: string, s: string) => SxfFeatureParser.parseAnnotation(n, SfcReader.extractFeatures('DATA;\n/*SXF\n#1 = ' + n + '(' + s + ')\nSXF*/\n')[0], {} as any, {} as any)!;
-  test('直径寸法・引出線で矢印の数を文字にしない', () => {
-    const d = ann('diameter_dim_feature', "'2','6','1','1','270','120','290','120','11','1','270','120','1.0','2','2','290','120','1.0','0'");
-    const l = ann('label_feature', "'2','2','1','1','2','(50,60)','(90,100)','0','1.0','0'");
+  // 【変更 0.9692】引数の数は部品が読む (SxfArgs)。【変更 0.11501】表記要素の組み立ても部品 (rust/kernels/src/sxf_feat.rs) なので、図面にして確かめる
+  const ann = async (n: string, s: string) => (await SfcReader.parse(enc(HEAD('feature_mode') + '/*SXF\n#1 = ' + n + '(' + s + ')\nSXF*/\n' + TAIL), 'a.sfc')).entities() as any[];
+  test('直径寸法・引出線で矢印の数を文字にしない', async () => {
+    const d = await ann('diameter_dim_feature', "'2','6','1','1','270','120','290','120','11','1','270','120','1.0','2','2','290','120','1.0','0'");
+    const l = await ann('label_feature', "'2','2','1','1','2','(50,60)','(90,100)','0','1.0','0'");
     expect([...d, ...l].filter(e => e instanceof CadText).length).toBe(0);
   });
-  test('ふつうの並びの寸法値は今までどおり', () => {
-    const d = ann('diameter_dim_feature', "'4','8','1','1','370','22','385','37','6','1','370','22','1.0','6','1','385','37','1.0','1','1',\\'20\\','374','32','3','3','0','45','0','1','1'");
+  test('ふつうの並びの寸法値は今までどおり', async () => {
+    const d = await ann('diameter_dim_feature', "'4','8','1','1','370','22','385','37','6','1','370','22','1.0','6','1','385','37','1.0','1','1',\\'20\\','374','32','3','3','0','45','0','1','1'");
     expect(d.filter(e => e instanceof CadText).map((t: any) => t.txt)).toEqual(['20']);
   });
 });

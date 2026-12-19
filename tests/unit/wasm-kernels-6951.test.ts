@@ -11,6 +11,7 @@ import { SfcReader } from '../../src/cad-engine/sxf-sfc';
 import { ParseWarn } from '../../src/cad-engine/model';
 import { sxfCutTuning } from '../../src/cad-engine/p21-text';
 import * as Ref from './ref/sxf-cut-ts';
+import * as R11 from './ref/sxf-11501/sxf-sfc';
 
 const N = Number(process.env.KERNELS_FUZZ || 1500);
 let seed = Number(process.env.KERNELS_SEED || 6701);
@@ -71,10 +72,11 @@ function cutAp202(ds: string, ref: boolean) {
   const r = res(() => (ref ? Ref.P21Ap202Parser : P21Ap202Parser).parseAp202Instances(ds, m, c));
   return { r, m: [...m.entries()], c: [...c.entries()] };
 }
-function cutP21(t: string, ref: boolean) { return res(() => (ref ? Ref.P21Reader : P21Reader).parseInstances(t)); }
+// 【変更 0.11501】parseInstances・extractFeatures (切り分けの mode 5・4) は src から無くなった (mode 6・7 が部品の中で図面まで作る)。0.10815 の写し (ref/sxf-11501) で比べる
+function cutP21(t: string, ref: boolean) { return res(() => (ref ? Ref.P21Reader.parseInstances(t) : R11.refP21Instances(t))); }
 function cutSfc(t: string, ref: boolean) {
   ParseWarn.reset();
-  const f = res(() => (ref ? Ref.SfcReader : SfcReader).extractFeatures(t));
+  const f = res(() => (ref ? Ref.SfcReader : R11.SfcReader).extractFeatures(t));
   return { f, skips: ParseWarn.count };
 }
 function check(t: string, tag: string) {

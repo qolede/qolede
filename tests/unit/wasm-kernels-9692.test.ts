@@ -9,7 +9,8 @@ import crypto from 'node:crypto';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
-import { SfcReader, SxfFeatureParser } from '../../src/cad-engine/sxf-sfc';
+// 【変更 0.11501】組み立ては部品 (sxf_feat.rs) に移したので、0.9692〜0.10815 の JS (ref/sxf-11501) を 0.9691 と比べる (部品の側は wasm-kernels-11501)
+import { SfcReader, SxfFeatureParser, refP21Instances } from './ref/sxf-11501/sxf-sfc';
 import { P21Reader } from '../../src/cad-engine/sxf-p21';
 import { ParseWarn } from '../../src/cad-engine/model';
 import { sxfCutTuning } from '../../src/cad-engine/p21-text';
@@ -53,7 +54,7 @@ afterEach(() => { sxfCutTuning.step = 1 << 16; });
 function p21Pair(text: string) {
   const hv = P21Reader.extractHeaderMetadata(text);
   return [
-    () => SxfFeatureParser.convert(P21Reader.parseInstances(text), hv, SxfFeatureParser.headerVersion(text)),
+    () => SxfFeatureParser.convert(refP21Instances(text), hv, SxfFeatureParser.headerVersion(text)),
     () => R.SxfFeatureParser.convert(R.refP21Features(text), hv, R.SxfFeatureParser.headerVersion(text)),
   ] as const;
 }
