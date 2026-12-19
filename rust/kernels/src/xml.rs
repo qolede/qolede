@@ -385,3 +385,34 @@ pub(crate) fn js_number(s: &[u16]) -> f64 {
     let b: Vec<u8> = t.iter().map(|&c| c as u8).collect();
     crate::jsnum::js_number(&b)
 }
+
+/// 【追加 0.11341】文書型宣言の SYSTEM の名前 (DOM の doctype.systemId)。根の要素の前の宣言・コメント・処理命令を飛ばして <!DOCTYPE を探し、
+/// SYSTEM "…" か PUBLIC "…" "…" の後ろの字を返す (無ければ None)。壊れていない文書に使う (parse の後)
+pub(crate) fn doctype_system(s: &[u16]) -> Option<Vec<u16>> {
+    let mut ps = Ps { s, p: 0 };
+    if ps.at(0) == Some(0xFEFF) { ps.p += 1; }
+    loop {
+        ps.skip_ws();
+        if ps.starts("<?") { ps.p = ps.find("?>").ok()? + 2; continue; }
+        if ps.starts("<!--") { ps.p += 4; ps.p = ps.find("-->").ok()? + 3; continue; }
+        if !ps.starts("<!DOCTYPE") { return None; }
+        ps.p += 9;
+        ps.skip_ws();
+        while ps.at(0).is_some_and(|c| !ws(c) && c != 0x5B && c != 0x3E) { ps.p += 1; }   // 名前
+        ps.skip_ws();
+        let lit = |ps: &mut Ps| -> Option<Vec<u16>> {
+            ps.skip_ws();
+            let q = ps.at(0).filter(|&c| c == 0x22 || c == 0x27)?;
+            ps.p += 1;
+            let a = ps.p;
+            while ps.at(0).is_some_and(|c| c != q) { ps.p += 1; }
+            ps.at(0)?;
+            let v = ps.s[a..ps.p].to_vec();
+            ps.p += 1;
+            Some(v)
+        };
+        if ps.starts("SYSTEM") { ps.p += 6; return lit(&mut ps); }
+        if ps.starts("PUBLIC") { ps.p += 6; lit(&mut ps)?; return lit(&mut ps); }
+        return None;
+    }
+}

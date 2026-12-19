@@ -3,7 +3,9 @@
 // 入力はレビューの台本 (reports/review-0653-boring-*・soil-*、review-0680-boring-*・soil-list-sentinel-check.cjs) と同じ形。
 import { describe, expect, test } from 'vitest';
 import { buildSvg, readBoring } from '../../src/app/formats/geotech/boring-draw';
-import { readSoilList, soilVersion } from '../../src/app/formats/geotech/soil-table';
+import { readSoil } from '../../src/app/formats/geotech/soil-table';
+// 【変更 0.11341】読みは rust/kernels の soil.rs (readSoil が文字から読む。版は ver)
+const readSoilList = (t: string) => { const r = readSoil(t); if (!r || r.kind !== 'list') throw new Error('一覧表でない'); return r; };
 
 const xml = (s: string) => new DOMParser().parseFromString(s, 'application/xml');
 const bed = (ver: string, base: string, core: string) => '<?xml version="1.0"?><!DOCTYPE ボーリング情報 SYSTEM "BED0' + ver.replace('.', '') + '.DTD"><ボーリング情報 DTD_version="' + ver + '">' +
@@ -66,7 +68,7 @@ describe('X19 観察記事が図の外に出ない', () => {
 });
 
 describe('土質試験の一覧表', () => {
-  const list = (attr: string, doctype: string, body: string) => xml('<?xml version="1.0"?>' + doctype + '<SOILTESTLIST' + attr + '><標題情報/><試験情報>' + body + '</試験情報></SOILTESTLIST>').documentElement;
+  const list = (attr: string, doctype: string, body: string) => '<?xml version="1.0"?>' + doctype + '<SOILTESTLIST' + attr + '><標題情報/><試験情報>' + body + '</試験情報></SOILTESTLIST>';
   test('X47 繰り返しの試験 (せん断 2 件) の欠けた値は、その試験の位置に置く', () => {
     const r = readSoilList(list(' DTD_version="5.00"', '', '<せん断><試験条件>B0524</試験条件><せん断強さ>100</せん断強さ></せん断><せん断><試験条件>B0521</試験条件><せん断強さ>200</せん断強さ><せん断抵抗角>30</せん断抵抗角></せん断>'));
     const at = (label: string) => r.rows[0][r.cols.findIndex(c => c.label === label)];
@@ -75,7 +77,7 @@ describe('土質試験の一覧表', () => {
   });
   test('X48 DTD_version が無ければ DOCTYPE の ST0500.DTD から版 5.00。分からなければ版で変わる単位を出さない', () => {
     const withDoc = list('', '<!DOCTYPE SOILTESTLIST SYSTEM "ST0500.DTD">', '<透水><透水係数>0.00001</透水係数></透水>');
-    expect(soilVersion(withDoc)).toBe(5);
+    expect(readSoilList(withDoc).ver).toBe(5);
     expect(readSoilList(withDoc).cols.find(c => c.label === '透水係数')?.unit).toBe('m/s');
     const none = readSoilList(list('', '', '<透水><透水係数>0.00001</透水係数></透水>'));
     expect(none.cols.find(c => c.label === '透水係数')?.unit).toBe('');
