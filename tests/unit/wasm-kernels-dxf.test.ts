@@ -139,6 +139,24 @@ describe('DXF の読み (src) が凍結した TS (ref/dxf-ts) と同じ図面を
     expect(stats.ok).toBeGreaterThan(N / 2);
   }, 600_000);
 
+  test('用紙空間の組み立て (用紙のブロックのビューポート・LAYOUT の用紙とブロックの結び付け)', async () => {
+    // 【追加 0.10859】乱数の図面では LAYOUT の 330 が用紙のブロックを指すことがまれなので、狙った図面でも比べる
+    const vp = (id: number, x: number) => ['0', 'VIEWPORT', '8', '0', '67', '1', '10', String(x), '20', '100', '40', '200', '41', '150', '68', '1', '69', String(id), '12', '5', '22', '5', '17', '0', '27', '0', '45', '50', '51', '0', '90', '0'];
+    const line = ['0', 'LINE', '8', '0', '67', '1', '10', '0', '20', '0', '11', '420', '21', '297'];
+    for (const [br0, br1, tab0, tab1, model] of [['1A', '1B', '1', '2', 'Model'], ['1B', '1A', '2', '1', 'Layout9'], ['1A', 'ZZ', '0', '0', 'Model'], ['1a', '1b', '3', '-1', 'MODEL']]) {
+      const t = ['0', 'SECTION', '2', 'TABLES', '0', 'TABLE', '2', 'BLOCK_RECORD',
+        '0', 'BLOCK_RECORD', '5', '1A', '2', '*Paper_Space', '0', 'BLOCK_RECORD', '5', '1B', '2', '*Paper_Space0', '0', 'ENDTAB', '0', 'ENDSEC',
+        '0', 'SECTION', '2', 'BLOCKS', '0', 'BLOCK', '2', '*Paper_Space0', '70', '0', '10', '0', '20', '0', ...vp(1, 0), ...vp(2, 50), ...vp(3, 80), ...line, '0', 'ENDBLK', '0', 'ENDSEC',
+        '0', 'SECTION', '2', 'ENTITIES', ...vp(1, 0), ...vp(2, 60), ...line, '0', 'ENDSEC',
+        '0', 'SECTION', '2', 'OBJECTS',
+        '0', 'LAYOUT', '5', '30', '100', 'AcDbPlotSettings', '40', '5', '41', '6', '42', '7', '43', '8', '44', '420', '45', '297', '72', '1', '73', '1', '100', 'AcDbLayout', '1', 'Layout1', '71', tab0, '330', br0,
+        '0', 'LAYOUT', '5', '31', '100', 'AcDbPlotSettings', '44', '841', '45', '594', '100', 'AcDbLayout', '1', 'Layout2', '71', tab1, '330', br1,
+        '0', 'LAYOUT', '5', '32', '100', 'AcDbPlotSettings', '44', '1', '45', '1', '100', 'AcDbLayout', '1', model, '71', '0', '330', '1A',
+        '0', 'ENDSEC', '0', 'EOF', ''].join('\n');
+      await same(new TextEncoder().encode(t), 'paper ' + br0 + br1 + model);
+    }
+  });
+
   test('円弧に沿う文字の角度が壊れていても読み終わる (0.10041 までは止まった)', async () => {
     for (const a of ['1e300', '-1e300', '1e20', 'inf', '1e400']) {
       const t = ['0', 'SECTION', '2', 'ENTITIES', '0', 'ARCALIGNEDTEXT', '8', '0', '1', 'ABC', '10', '0', '20', '0', '40', '5', '42', '1', '50', a, '51', '10', '0', 'ENDSEC', '0', 'EOF', ''].join('\n');

@@ -75,10 +75,16 @@ describe('読み取り', () => {
     expect(await pl('8', '1')).toEqual([[10, 20], [30, 40]]);
     expect(await pl('0', '-1')).toEqual([[-10, 20], [-30, 40]]);
   });
-  test('VIEWPORT の 51 (傾き) と目標点を持つ。傾きは目標点のまわりに反時計回り', () => {
-    const vp = (tw: string) => DxfReader.parseViewportCodes([[69, '2'], [10, '50'], [20, '50'], [40, '100'], [41, '100'], [12, '0'], [22, '0'], [17, '5'], [27, '0'], [45, '100'], [51, tw]].map(([c, v]) => ({ code: c as number, value: v as string })), true);
-    expect(vp('0')?.twist).toBeUndefined();
-    const v = vp('90');
+  test('VIEWPORT の 51 (傾き) と目標点を持つ。傾きは目標点のまわりに反時計回り', async () => {
+    // 【0.10859】読みは Rust に移ったので、用紙空間の 2 つ目のビューポートとして図面ごと読ませる
+    const vp = async (tw: string) => {
+      const doc: any = await DxfReader.parse(ents([[0, 'VIEWPORT'], [8, '0'], [67, '1'], [10, '0'], [20, '0'], [40, '297'], [41, '210'], [69, '1'],
+        [0, 'VIEWPORT'], [8, '0'], [67, '1'], ...([[69, '2'], [10, '50'], [20, '50'], [40, '100'], [41, '100'], [12, '0'], [22, '0'], [17, '5'], [27, '0'], [45, '100'], [51, tw]] as [number, string][]),
+        [0, 'LINE'], [8, '0'], [67, '1'], [10, '0'], [20, '0'], [11, '1'], [21, '1']]), 'a.dxf');
+      return doc.paperLayouts().flatMap((l: any) => l.viewportsArr)[0];
+    };
+    expect((await vp('0'))?.twist).toBeUndefined();
+    const v = await vp('90');
     expect(v?.twist).toBe(90);
     expect([v?.target?.x, v?.target?.y]).toEqual([5, 0]);
     const doc: any = { entities: () => [new CadLine(new Point2D(5, 0), new Point2D(15, 0), P('0'))], blocks: () => ({}) };

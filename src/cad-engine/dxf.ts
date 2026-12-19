@@ -85,7 +85,9 @@ interface DxfEnc { bin: number; enc: string | null; valid: number; ask: number; 
 /** 【追加 0.10052】部品 (dxf_doc.rs) が作った記録の切り分けの計画 (v) と、その節の始めの組の番号 (base) */
 interface DxfPlan { base: number; v: Float64Array }
 /** 【追加 0.10052】節 (名前 → 組) と、ENTITIES・BLOCKS の計画 */
-interface DxfSections { sections: Record<string, DxfCode[]>; plans: { ents: DxfPlan | null; blocks: DxfPlan | null }; tables: DxfTablesJson }
+interface DxfSections { sections: Record<string, DxfCode[]>; plans: { ents: DxfPlan | null; blocks: DxfPlan | null }; tables: DxfTablesJson; paper: DxfPaperRead }
+/** 【追加 0.10859】用紙空間の組み立ての読み (dxf_doc.rs の dxf_doc_paper)。ビューポートは値と、組の中の番号の文字を引く関数 */
+interface DxfPaperRead { vps: { name: string; sub: boolean; g: Float64Array; str: (k: number) => string }[]; sizes: { g: Float64Array; name: string; br: string | null }[] }
 /** 【追加 0.10621】部品 (dxf_tables.rs の dxf_doc_tables) が読んだ HEADER と表。数の null は NaN (parseInt・parseFloat の NaN) */
 interface DxfTablesJson {
   header: [string, string][];
@@ -253,10 +255,25 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     const plans = { ents: plan('ENTITIES', (s, e) => k.dxf_doc_ents(s, e)), blocks: plan('BLOCKS', (s, e) => k.dxf_doc_blocks(s, e)) };
     k.dxf_doc_dimvars();   // 【追加 0.10852】計画の記録が指す寸法の変数の表
     tables.dimVars = JSON.parse(new TextDecoder().decode(takeResult(k))) as DxfDimVars[];
-    return { sections, plans, tables };
+    // 【追加 0.10859】*Paper_Space… のブロックの中のビューポートと LAYOUT の用紙 (組の番号は並び全体の番号)
+    const b = at.get('BLOCKS') || [0, 0];
+    k.dxf_doc_paper(b[0], b[1], o[0], o[1]);
+    const pv = takeF64(k), at1 = (n: number) => cut(n, n + 1)[0].value;
+    const paper: DxfPaperRead = { vps: [], sizes: [] };
+    let q = 0;
+    for (let n = pv[q++]; n > 0; n--) {
+      const nm = pv[q], sub = pv[q + 1] === 1, s0 = pv[q + 2], len = 15 + 2 * pv[q + 3 + 14];
+      paper.vps.push({ name: nm >= 0 ? at1(nm).trim() : 'null', sub, g: pv.subarray(q + 3, q + 3 + len), str: (j: number) => at1(s0 + j) });
+      q += 3 + len;
+    }
+    for (let n = pv[q++]; n > 0; n--, q += 11) {
+      const g = pv.subarray(q, q + 11);
+      paper.sizes.push({ g, name: g[4] >= 0 ? at1(g[4]).trim() : '', br: g[10] >= 0 ? at1(g[10]).trim() : null });
+    }
+    return { sections, plans, tables, paper };
   }
   /** 【変更 0.10052】節から図面を作る (0.10051 までの parseCodes の後半) */
-  static parseSections({ sections, plans, tables: tj }: DxfSections) {
+  static parseSections({ sections, plans, tables: tj, paper }: DxfSections) {
     this._imageDefs = new Map(tj.imageDefs);   // 【変更 0.10622】IMAGEDEF の読みは dxf_tables.rs (0.10621 までは parseImageDefs)
     const header = this.headerOf(tj);
     const layers = this.layersOf(tj);
@@ -308,7 +325,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     try { XClip.attach([modelEntities, entResult.paperEntities, ...Object.values(blocks).map(b => b.entities())], XClip.fromDxf(objs)); } catch (e) { ParseWarn.skip('DxfReader.xclip', e); }
     // 【追加 0.971】点の表示の形と大きさ ($PDMODE・$PDSIZE、仕様書のヘッダー変数)。0.970 までは見ずに、いつも小さな丸で描いた
     this.applyPointDisplay(header, modelEntities, entResult.paperEntities, blocks);
-    const blockViewports = this.parsePaperSpaceViewports(sections['BLOCKS'] || []);
+    const blockViewports = this.paperViewportsOf(paper);
     // 【追加 0.3432】寸法のブロック (*D…) の無い寸法は、寸法スタイルどおりに組み立てたブロックを作って指させる
     try { this.buildMissingDimBlocks([modelEntities, entResult.paperEntities, ...Object.values(blocks).map(b => b.entities())], blocks); } catch (e) { ParseWarn.skip('DxfReader.dimBlocks', e); }
     DocumentPostProcessor.fillDimensionBlockText(modelEntities, blocks);
@@ -317,7 +334,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
     DocumentPostProcessor.expandOrphanedDimensionBlocks(expanded, blocks, referenced);
     DocumentPostProcessor.deduplicateDimensionTexts(expanded, modelEntities.length);   // 【修正 0.872】展開して足した文字だけが対象 (0.848 のレビュー C3)
     const blockRecordHandles = this.blockRecordsOf(tj);
-    const layoutPaperSizes = this.parseLayoutPaperSizes(sections['OBJECTS'] || [], blockRecordHandles);
+    const layoutPaperSizes = this.layoutPaperSizesOf(paper, blockRecordHandles);
     let paperLayouts = this.buildPaperSpaceLayouts(blocks, blockViewports, entResult.paperEntities, entResult.paperViewports, layoutPaperSizes);
     if (paperLayouts.length === 0) {
       const fallback = DocumentPostProcessor.detectPaperLayout(blocks, referenced, new Set());
@@ -592,7 +609,7 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
         return;
       }
       if (paperSpace && currentType === "VIEWPORT") {
-        const vp = this.parseViewportCodes(currentCodes, seenVp);
+        const vp = this.viewportOf(geomRec.get(currentCodes)!, k => currentCodes[k].value, seenVp);   // 【変更 0.10859】値は部品 (dxf_doc.rs の viewport)
         if (vp) paperViewports.push(vp);
         seenVp = true;
       } else {
@@ -1500,232 +1517,50 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
   }
 
   // -------------------------------------------------------------------------------------------------
-  static parsePaperSpaceViewports(codes: DxfCode[]) {
+  static paperViewportsOf(paper: DxfPaperRead) {
+    // 【変更 0.10859】*Paper_Space… のブロックの中のビューポートの読み (前の JS の状態の移り方) は部品 (dxf_doc.rs の dxf_doc_paper)
     const res: Record<string, CadViewport[]> = {};
-    let cBlk: string | null = null,
-      isPS = false,
-      inHdr = false,
-      cType: string | null = null,
-      eCodes: DxfCode[] = [],
-      seenVp = false;
-    for (const gc of codes) {
-      if (gc.code === 0 && gc.value.trim() === "BLOCK") {
-        if (isPS && cType === "VIEWPORT" && eCodes.length) {
-          const vp = this.parseViewportCodes(eCodes, seenVp);
-          if (vp) {
-            res[cBlk!] = res[cBlk!] || [];
-            res[cBlk!].push(vp);
-          }
-        }
-        cBlk = null;
-        isPS = false;
-        inHdr = true;
-        cType = null;
-        eCodes = [];
-        seenVp = false;
-      } else if (inHdr && gc.code === 2) {
-        cBlk = gc.value.trim();
-        isPS = cBlk.startsWith("*Paper_Space");
-      } else if (inHdr && gc.code === 0) {
-        inHdr = false;
-        if (isPS) {
-          if (gc.value.trim() === "ENDBLK") {
-            cBlk = null;
-            isPS = false;
-          } else {
-            cType = gc.value.trim();
-            eCodes = [];
-          }
-        }
-      } else if (!inHdr && isPS) {
-        if (gc.code === 0) {
-          if (cType === "VIEWPORT") {
-            const vp = this.parseViewportCodes(eCodes, seenVp);
-            if (vp) {
-              res[cBlk!] = res[cBlk!] || [];
-              res[cBlk!].push(vp);
-            }
-            // 【変更 0.8201】最初の VIEWPORT (用紙全体、捨てる) を読んだら、その後は描かなかったときも 2 つ目以降とする。
-            // 0.8200 までは捨てたときに印を立てず、まだ開いたことの無いレイアウトの 69 = 0 のビューポートをみな「用紙全体」として捨てた
-            seenVp = true;
-          }
-          if (gc.value.trim() === "ENDBLK") {
-            cBlk = null;
-            isPS = false;
-            cType = null;
-            seenVp = false;
-          } else {
-            cType = gc.value.trim();
-            eCodes = [];
-          }
-        } else eCodes.push(gc);
-      } else if (gc.code === 0 && gc.value.trim() === "ENDBLK") {
-        inHdr = false;
-        cBlk = null;
-        isPS = false;
-        seenVp = false;
-      }
-    }
-    if (isPS && cType === "VIEWPORT" && eCodes.length) {
-      const vp = this.parseViewportCodes(eCodes, seenVp);
-      if (vp) {
-        res[cBlk!] = res[cBlk!] || [];
-        res[cBlk!].push(vp);
-      }
+    for (const v of paper.vps) {
+      const vp = this.viewportOf(v.g, v.str, v.sub);
+      if (vp) (res[v.name] ||= []).push(vp);
     }
     return res;
   }
-  // -------------------------------------------------------------------------------------------------
-  static parseViewportCodes(codes: DxfCode[], isSub: boolean) {
-    let id = 0,
-      cx = 0,
-      cy = 0,
-      w = 0,
-      h = 0,
-      dcx = 0,
-      dcy = 0,
-      tx = 0,
-      ty = 0,
-      mh = 0,
-      tw = 0,
-      st = 1,
-      sf = 0;
-    // 【追加 0.971】R12 のビューポートは、ビューの値を拡張データ (1001 ACAD・1000 MVIEW) に持つ (R12 の仕様書 Table 23〜25:
-    // 1010/1020/1030 ビューの目標点、1010/1020/1030 ビューの向き、1040 ねじれ角・ビューの高さ・中心 X・中心 Y …)。
-    // 0.970 までは 2000 以降の 12・17・45・51 だけを見て、R12 の DXF の用紙のビューポートはすべて捨てていた
-    let xMview = false, xApp = '', x1010 = 0, x1020 = 0;
-    const x1040: number[] = [], frozen: string[] = [];
-    let clipH = '';
-    for (const gc of codes) {
-      if (gc.code === 1001) { xApp = gc.value.trim().toUpperCase(); xMview = false; continue; }
-      if (xApp === 'ACAD') {
-        if (gc.code === 1000 && gc.value.trim().toUpperCase() === 'MVIEW') { xMview = true; continue; }
-        if (xMview) {
-          if (gc.code === 1010 && x1040.length === 0 && x1010 === 0 && x1020 === 0) x1010 = parseFloat(gc.value) || 0;
-          else if (gc.code === 1020 && x1040.length === 0 && x1020 === 0) x1020 = parseFloat(gc.value) || 0;
-          else if (gc.code === 1040 && x1040.length < 4) x1040.push(parseFloat(gc.value));
-          else if (gc.code === 1003) frozen.push(gc.value.trim());   // 【追加 0.971】このビューポートで凍結した画層 (R12 の Table 25)
-          continue;
-        }
-      }
-      if (gc.code >= 1000) continue;
-      if (gc.code === 340) clipH = gc.value.trim().toUpperCase();   // 【追加 0.1179】切り抜きの境界の図形
-      else if (gc.code === 331) { const n = this._layerHandles?.get(gc.value.trim().toUpperCase()); if (n) frozen.push(n); }   // 【追加 0.971】凍結した画層
-      else if (gc.code === 68) st = parseInt(gc.value);   // 【追加 0.971】0 = 消してある
-      else if (gc.code === 90) sf = parseInt(gc.value) || 0;   // 【追加 0.971】0x20000 = 消してある
-      else if (gc.code === 69) id = parseInt(gc.value);
-      else if (gc.code === 10) cx = parseFloat(gc.value);
-      else if (gc.code === 20) cy = parseFloat(gc.value);
-      else if (gc.code === 40) w = parseFloat(gc.value);
-      else if (gc.code === 41) h = parseFloat(gc.value);
-      else if (gc.code === 12) dcx = parseFloat(gc.value);
-      else if (gc.code === 22) dcy = parseFloat(gc.value);
-      else if (gc.code === 17) tx = parseFloat(gc.value);
-      else if (gc.code === 27) ty = parseFloat(gc.value);
-      else if (gc.code === 45) mh = parseFloat(gc.value);
-      else if (gc.code === 51) tw = parseFloat(gc.value);   // 【追加 0.706】ビューの傾き (度)
-    }
-    // 【追加 0.971】R12 の拡張データから (2000 以降の値が無いときだけ)。中心は 12・22 と同じく DCS (目標点からのずれ)
-    if (mh <= 0 && xMview && x1040.length >= 4 && x1040.every(Number.isFinite)) {
-      tw = x1040[0]; mh = x1040[1]; dcx = x1040[2]; dcy = x1040[3]; tx = x1010; ty = x1020;
-    }
-    // 【追加 0.971】消してあるビューポート (68 = 0、または 90 の 0x20000「Turns the viewport off」) は描かない (仕様書の VIEWPORT)。
-    // 0.970 までは見ずに、消したビューポートの中身も用紙に出した
-    // 【変更 0.8201】一度も開いていないレイアウトのビューポートは 69 (番号) も 68 も 0 のまま書かれるが、AutoCAD は描く (omd-test-drawings の
-    // tc-sheets・l2-vp-order の印刷)。番号が 0 のときは 68 を見ず、90 の 0x20000 だけで消してあるかを決める。0.8200 までは描かなかった
+  /** 【変更 0.10859】ビューポートを作る。値の読み (R12 の拡張データ MVIEW も) は部品 (dxf_doc.rs の viewport):
+   *  [69, 10, 20, 40, 41, 見る中心 x, y, 17, 27, 45, 51, 68, 90, 340 の位置, 凍結した画層の数, (種類, 位置)…]。str(位置) は組の値。
+   *  isSub: 同じ空間の 2 つ目以降 (1 つ目 (番号 1 か 0) は用紙そのものの窓なので作らない) */
+  static viewportOf(g: Float64Array, str: (k: number) => string, isSub: boolean) {
+    const [id, cx, cy, w, h, vx, vy, tx, ty, mh, tw, st, sf] = g;
+    // 【追加 0.971】消してある (68 = 0) か表示しない (90 の 0x20000) ビューポートは作らない
     if ((st === 0 && id !== 0) || (sf & 0x20000)) return null;
     if (id === 1 || (id === 0 && !isSub) || mh <= 0 || h <= 0 || w <= 0) return null;
-    const vp = new CadViewport(id, new Point2D(cx, cy), w, h, new Point2D(dcx + tx, dcy + ty), mh);
+    const vp = new CadViewport(id, new Point2D(cx, cy), w, h, new Point2D(vx, vy), mh);
     // 【追加 0.706】ビューの傾き。0.701 までは読まず、傾けたビューポートも傾けずに描いた (0.701 のレビューの DXF ビューの傾斜角)
     if (Number.isFinite(tw) && Math.abs(tw % 360) > 1e-9) { vp.twist = tw; vp.target = new Point2D(tx, ty); }
-    // 【追加 0.971】このビューポートだけで凍結した画層 (2000 以降は 331 の LAYER のハンドル、R12 は拡張データの 1003 の名前)。0.970 までは読まず、
-    // ビューポートごとに隠した画層もすべての窓に出た
+    // 【追加 0.971】このビューポートだけで凍結した画層 (2000 以降は 331 の LAYER のハンドル、R12 は拡張データの 1003 の名前)
+    const frozen: string[] = [];
+    for (let k = 0, o = 15; k < g[14]; k++, o += 2) {
+      const v = str(g[o + 1]).trim();
+      if (g[o] === 0) frozen.push(v);
+      else { const n = this._layerHandles?.get(v.toUpperCase()); if (n) frozen.push(n); }
+    }
     if (frozen.length) vp.frozen = frozen;
     // 【追加 0.1179】多角形のビューポート (90 の 0x10000 が切り抜きの入)。境界の図形は用紙空間を読み終えてから引く (DocumentPostProcessor.viewportClips)
+    const clipH = g[13] >= 0 ? str(g[13]).trim().toUpperCase() : '';
     if ((sf & 0x10000) && clipH && clipH !== '0') vp.clipHandle = clipH;
     return vp;
   }
-
-  // -------------------------------------------------------------------------------------------------
-  // -------------------------------------------------------------------------------------------------
-  static parseLayoutPaperSizes(codes: DxfCode[], brMap: Record<string, string>) {
+  /** 【変更 0.10859】LAYOUT の用紙 (AcDbPlotSettings の 40〜43 余白・44・45 大きさ・72 単位・73 向き、AcDbLayout の 1 名前・71 タブの順・330 ブロック) の読みは
+   *  部品 (dxf_doc.rs の dxf_doc_paper)。ここは MODEL を除き、ブロックの名前を引いてタブの順に並べるだけ */
+  static layoutPaperSizesOf(paper: DxfPaperRead, brMap: Record<string, string>) {
     const sz: DxfPaperSize[] = [];
-    let inL = false,
-      inPS = false,
-      inLS = false,
-      w = 0,
-      h = 0,
-      rot = 0,
-      tab = -1,
-      isM = false,
-      brH: string | null = null,
-      lname = "",
-      units = 1,
-      marg = [0, 0, 0, 0];
-    for (const gc of codes) {
-      if (gc.code === 0) {
-        if (inL && !isM && w > 0 && h > 0 && tab >= 0) sz.push({
-          tab,
-          w,
-          h,
-          rot,
-          name: lname,
-          units,
-          margins: marg,
-          bName: brH ? brMap[brH.toUpperCase()] : null
-        });
-        inL = gc.value.trim() === "LAYOUT";
-        inPS = false;
-        inLS = false;
-        w = 0;
-        h = 0;
-        rot = 0;
-        tab = -1;
-        isM = false;
-        brH = null;
-        lname = "";
-        units = 1;
-        marg = [0, 0, 0, 0];
-      } else if (inL) {
-        if (gc.code === 100) {
-          const sc = gc.value.trim();
-          inPS = (sc === "AcDbPlotSettings");
-          if (sc === "AcDbLayout") {
-            inLS = true;
-            inPS = false;
-          }
-        } else if (inPS) {
-          // 【追加 0.135】余白 (40..43) と用紙単位 (72) も拾う。
-          // 用紙の外形を用紙空間の座標へ持ち込むのに要る (PaperLayout.mediaBounds)。
-          if (gc.code === 40) marg[0] = parseFloat(gc.value);
-          else if (gc.code === 41) marg[1] = parseFloat(gc.value);
-          else if (gc.code === 42) marg[2] = parseFloat(gc.value);
-          else if (gc.code === 43) marg[3] = parseFloat(gc.value);
-          else if (gc.code === 44) w = parseFloat(gc.value);
-          else if (gc.code === 45) h = parseFloat(gc.value);
-          else if (gc.code === 72) units = parseInt(gc.value);
-          else if (gc.code === 73) rot = parseInt(gc.value);
-        } else if (inLS) {
-          if (gc.code === 1) {
-            lname = gc.value.trim();
-            isM = lname.toUpperCase() === "MODEL";
-          } else if (gc.code === 71) tab = parseInt(gc.value);
-          else if (gc.code === 330) brH = gc.value.trim();
-        }
-      }
+    for (const { g, name, br } of paper.sizes) {
+      if (name.toUpperCase() === "MODEL") continue;
+      sz.push({ tab: g[0], w: g[1], h: g[2], rot: g[3], name, units: g[5], margins: [g[6], g[7], g[8], g[9]], bName: br ? brMap[br.toUpperCase()] : null });
     }
-    if (inL && !isM && w > 0 && h > 0 && tab >= 0) sz.push({
-      tab,
-      w,
-      h,
-      rot,
-      name: lname,
-      units,
-      margins: marg,
-      bName: brH ? brMap[brH.toUpperCase()] : null
-    });
     return sz.sort((a, b) => a.tab - b.tab);
   }
+
   // -------------------------------------------------------------------------------------------------
   static buildPaperSpaceLayouts(blocks: Record<string, CadBlock>, vpMap: Record<string, CadViewport[]>, pEnts: CadEntity[], pVps: CadViewport[], sizes: DxfPaperSize[]) {
     const sMap: Record<string, DxfPaperSize> = {};
