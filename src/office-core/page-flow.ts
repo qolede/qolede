@@ -624,7 +624,7 @@ const docxFlow = {
     const rel = rId ? this.rels.get(rId) : null;
     if (!rel || rel.external) return null;
     if (this.partCache.has(rel.target)) return this.partCache.get(rel.target);
-    const doc = await this.z.xml(rel.target);
+    const doc = await this.xml(rel.target);   // 【変更 0.10781】書式の要素を部品にまとめて読ませる
     const r = doc ? { doc, rels: await readRels(this.z, rel.target) } : null;
     this.partCache.set(rel.target, r);
     return r;
