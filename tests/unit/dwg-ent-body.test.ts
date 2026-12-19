@@ -943,3 +943,48 @@ describe.skipIf(!has)('地理位置 (0.10903)', () => {
     });
   }
 });
+// 【追加 0.11818】図形のハンドルの区画の続き (_hseq と _ownedHandles、rust/kernels の dwg_hseq)。乱数のバイト列の乱数の位置・終わりで、
+// 凍結した TypeScript の hr.readHandle の並び (止まった所の文も) と同じかを比べる
+describe.skipIf(!has)('図形の後ろのハンドル (0.11818)', () => {
+  for (const ver of [15, 24]) {
+    test('版 ' + ver, async () => {
+      const M = { ...(await import('./ref/dwg-ts/dwg-2000')), ...(await import('./ref/dwg-ts/dwg-2010')) };
+      const { DwgBitReader: RefReader } = await import('./ref/dwg-ts/dwg-bits');
+      const { DwgHelpers: RefHelpers } = await import('./ref/dwg-ts/dwg-helpers');
+      const Ref = pick(M, ver), Now = pick({ Dwg2000Parser, Dwg2010Parser }, ver);
+      const rnd = rng(11818 + ver), u = new Uint8Array(4096);
+      for (let i = 0; i < u.length; i++) u[i] = rnd() & 0xFF;
+      for (let i = 0; i < u.length; i += 1 + (rnd() % 7)) u[i] = rnd() % 3 === 0 ? 0x40 : u[i] & 0x4F;   // 短いハンドルを多めに
+      const p = Object.create(Now.prototype), q = Object.create(Ref.prototype);
+      Object.assign(p, { ver, objectsData: u }); Object.assign(q, { ver, objectsData: u });
+      const sel = 0x1234n, err = (e: unknown) => 'E:' + (e as Error).constructor.name + ':' + (e as Error).message;
+      let ok = 0, stop = 0, over = 0;
+      for (let t = 0; t < 3000; t++) {
+        const end = 8 + (rnd() % (u.length * 8 - 8)), pos = rnd() % end, n = rnd() % 7;
+        // _hseq: n 個を前から
+        const a: string[] = [], b: string[] = [];
+        const r1 = new RefReader(u, 0, end); r1.positionSet(pos);
+        for (let i = 0; i < n; i++) { try { a.push(String(RefHelpers.resolveHandle(r1.readHandle(), sel))); } catch (e) { a.push(err(e)); break; } }
+        const r2 = new DwgBitReader(u, 0, end); r2.positionSet(pos);
+        const hs = p._hseq(r2, n, sel);
+        for (let i = 0; i < n; i++) { try { b.push(String(hs.next())); } catch (e) { b.push(err(e)); break; } }
+        expect(b, `${pos} ${end} ${n}`).toEqual(a);
+        if (a.some(x => x.startsWith('E:'))) stop++; else { ok++; expect(r2.position()).toBe(r1.position()); }
+        // _ownedHandles: 数の確かめ (残りのバイト数まで) と読み
+        const owned = ver >= 18 ? (rnd() % 5 === 0 ? -1 - (rnd() % 3) : rnd() % 40) : 2;
+        // 4 回に 1 回は、残りがちょうど owned バイトになる終わり (数の確かめの境目)
+        const e2 = t % 4 === 0 && owned > 0 && pos + owned * 8 <= u.length * 8 ? pos + owned * 8 : end;
+        const s1 = new RefReader(u, 0, e2); s1.positionSet(pos);
+        const s2 = new DwgBitReader(u, 0, e2); s2.positionSet(pos);
+        let x: string, y: string;
+        try { x = JSON.stringify(q._ownedHandles(s1, sel, owned)?.map(String) ?? null); } catch (e) { x = err(e); }
+        try { y = JSON.stringify(p._ownedHandles(s2, sel, owned)?.map(String) ?? null); } catch (e) { y = err(e); }
+        expect(y, `owned ${pos} ${e2} ${owned}`).toBe(x);
+        if (x === '[]' && owned > 0) over++;
+        if (!x.startsWith('E:')) expect(s2.position()).toBe(s1.position());
+      }
+      expect(ok).toBeGreaterThan(100); expect(stop).toBeGreaterThan(10);
+      if (ver >= 18) expect(over).toBeGreaterThan(10);
+    });
+  }
+});

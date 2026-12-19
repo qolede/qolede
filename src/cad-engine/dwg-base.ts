@@ -1037,12 +1037,26 @@ export class BaseDwgParser {
     } catch { return 0n; }
   }
   // -------------------------------------------------------------------------------------------------
+  /** 【追加 0.11818】ハンドルの区画の続きから n 個のハンドルを先に読み (rust/kernels の dwg_tbl.rs の dwg_hseq)、前から 1 つずつ返す next を返す。
+   *  読めなかった所の next は、その所で止まった知らせを投げる (0.11817 までの hr.readHandle と同じ) */
+  _hseq(hr: DwgBitReader, n: number, selfH: bigint): { next(): bigint } {
+    const { F, got, st } = this._kernOf(hr).hseq(hr, n);
+    let i = 0;
+    return {
+      next: () => {
+        if (i >= got) throw DwgKernel.error(st);
+        return DwgHelpers.resolveHandle(DwgKernel.ref(F, 5 * i++)!, selfH);
+      },
+    };
+  }
   _ownedHandles(hr: DwgBitReader, selfH: bigint, owned: number): bigint[] | null {
     if (this.ver >= 18) {
+      // ハンドルは 1 つ 1 バイト以上。壊れた数で回り続けない (数が 0 以上で残りのバイト数以下のときだけ読む。確かめも部品の中)
+      const { F, got, st, over } = this._kernOf(hr).hseq(hr, owned, true);
+      if (over) return [];
+      if (got < owned) throw DwgKernel.error(st);
       const list: bigint[] = [];
-      const room = (hr.endBit - hr.position()) / 8;   // ハンドルは 1 つ 1 バイト以上。壊れた数で回り続けない
-      if (!(owned >= 0 && owned <= room)) return list;
-      for (let i = 0; i < owned; i++) list.push(DwgHelpers.resolveHandle(hr.readHandle(), selfH));
+      for (let i = 0; i < got; i++) list.push(DwgHelpers.resolveHandle(DwgKernel.ref(F, 5 * i)!, selfH));
       return list;
     }
     return null;
@@ -1054,9 +1068,9 @@ export class BaseDwgParser {
     const ent = ent0 as CadEntity | CadViewport;   // 【追加 0.1561】図形として使う所 (属性だけが来るのは _pend を置いたときで、下で別に扱う)
     const finish = (e: CadEntity | CadViewport) => DwgHelpers.setEntityProps(e, selfH, layerName, o.col, lineTypeName, o.lw, o.rgb, o.ltScale, o.tr);
     if ((o.type >= 20 && o.type <= 26) || o.type === 1003 || o.type === 1013) {   // 【変更 0.4142】折り曲げ半径寸法 (1013) も。【変更 0.973】弧の長さの寸法 (1003) も同じ並び (DIMSTYLE・ブロック)
-      const d = ent0 as CadDimension;
-      hr.readHandle();   // DIMSTYLE
-      const blockName = this.readBlockHeaderName(DwgHelpers.resolveHandle(hr.readHandle(), selfH));
+      const d = ent0 as CadDimension, hs = this._hseq(hr, 2, selfH);
+      hs.next();   // DIMSTYLE
+      const blockName = this.readBlockHeaderName(hs.next());
       if (blockName) d.blkName = blockName;
       return finish(d);
     }
@@ -1066,22 +1080,22 @@ export class BaseDwgParser {
       if ((pend.vpStatus || 0) & 0x20000) return null;
       const n = pend.frozenCount || 0;
       if (n > 4096) return finish(vp);   // 壊れた数。後ろのハンドルは当てにしない
-      const frozen: string[] = [];
+      const frozen: string[] = [], hs = this._hseq(hr, Math.max(0, n) + 1, selfH);
       for (let i = 0; i < n; i++) {
-        const lh = DwgHelpers.resolveHandle(hr.readHandle(), selfH);
+        const lh = hs.next();
         if (!lh || !this.objectMap.has(lh)) continue;   // 消した画層など (resolveLayerName は見つからないと "0" を返すので先に除く)
         const name = this.resolveLayerName(lh);
         if (name && !frozen.includes(name)) frozen.push(name);
       }
       if (frozen.length) vp.frozen = frozen;
-      const clipH = DwgHelpers.resolveHandle(hr.readHandle(), selfH);
+      const clipH = hs.next();
       if (((pend.vpStatus || 0) & 0x10000) && clipH) vp.clipHandle = clipH.toString(16).toUpperCase();
       return finish(vp);
     }
     if ((o.type === 1 || o.type === 2 || o.type === 3) && ent0 instanceof CadText) {
       // 【追加 0.1213】文字・属性の文字スタイル (ハンドルの先頭)。縦書きのスタイルなら縦に組む (DXF は 0.971 から)
       try {
-        const st = this.resolveTextStyle(DwgHelpers.resolveHandle(hr.readHandle(), selfH));
+        const st = this.resolveTextStyle(this._hseq(hr, 1, selfH).next());
         if (st.name) ent0.style = st.name;
         if (st.vertical) ent0.isVert = true;
       } catch (e) { ParseWarn.skip("BaseDwgParser.textStyle", e); }
@@ -1089,7 +1103,7 @@ export class BaseDwgParser {
     }
     if (pend && (pend.kind === 'insert' || pend.kind === 'minsert')) {
       const ins = ent0 as CadInsert;
-      const blockName = this.readBlockHeaderName(DwgHelpers.resolveHandle(hr.readHandle(), selfH));
+      const blockName = this.readBlockHeaderName(this._hseq(hr, 1, selfH).next());
       if (blockName) ins._blockName = blockName;
       const out: CadEntity[] = [];
       // 【変更 0.8201】列・行の数 0 は 1 とみなす (AutoCAD は行 0 の MINSERT を DXF では 71 を書かずに 1 として出し、1 列に描く)。
@@ -1144,7 +1158,7 @@ export class BaseDwgParser {
       const t = pend.tol;
       let height = t.height, gap = t.gap;
       try {
-        const ds = this._dimStyleSizes(DwgHelpers.resolveHandle(hr.readHandle(), selfH));
+        const ds = this._dimStyleSizes(this._hseq(hr, 1, selfH).next());
         if (ds && !(height > 0)) { const sc = ds.scale > 0 ? ds.scale : 1; height = ds.txt * sc; gap = ds.gap * sc; }
       } catch (e) { ParseWarn.skip("BaseDwgParser.tolerance", e); }
       const hv = this.headerVars;   // 【追加 0.1212】寸法スタイルが読めなければヘッダーの $DIMTXT・$DIMGAP × $DIMSCALE
@@ -1159,8 +1173,9 @@ export class BaseDwgParser {
       const m = pend.ml;
       let blockName: string | null = null;
       try {
-        for (let i = 0; i < m.lineHandles; i++) hr.readHandle();
-        const h = DwgHelpers.resolveHandle(hr.readHandle(), selfH);
+        const hs = this._hseq(hr, Math.max(0, m.lineHandles || 0) + 1, selfH);
+        for (let i = 0; i < m.lineHandles; i++) hs.next();
+        const h = hs.next();
         if (m.block) blockName = this.readBlockHeaderName(h);
       } catch (e) { ParseWarn.skip("BaseDwgParser.mleader", e); }
       const props = this._propsOf(o, layerName, lineTypeName);   // 【変更 0.1561】
@@ -1172,8 +1187,9 @@ export class BaseDwgParser {
       let ds: { scale: number; asz: number; ldrBlk: string | null } | null = null;
       if (L.arrow || L.hook) {
         try {
-          hr.readHandle();   // 注記
-          ds = this._dimStyleSizes(DwgHelpers.resolveHandle(hr.readHandle(), selfH));
+          const hs = this._hseq(hr, 2, selfH);
+          hs.next();   // 注記
+          ds = this._dimStyleSizes(hs.next());
         } catch (e) { ParseWarn.skip("BaseDwgParser.leader", e); }
       }
       // 寸法スタイルが読めなければ、ヘッダーの $DIMASZ・$DIMSCALE (【追加 0.1212】。それも無ければ 2.5・1)
@@ -1200,21 +1216,21 @@ export class BaseDwgParser {
     }
     if (pend && pend.kind === 'mline' && pend.mline) {   // 【追加 0.4161】多重線スタイル (ハンドル部の共通の後)
       let st: MlineStyle | null = null;
-      try { st = this._mlineStyle(DwgHelpers.resolveHandle(hr.readHandle(), selfH)); } catch (e) { ParseWarn.skip("BaseDwgParser.mline", e); }
+      try { st = this._mlineStyle(this._hseq(hr, 1, selfH).next()); } catch (e) { ParseWarn.skip("BaseDwgParser.mline", e); }
       const props = this._propsOf(o, layerName, lineTypeName, ent0 as EntityProperties);
       const out = buildMline(pend.mline.verts, pend.mline.n, pend.mline.flags, st, props);
       return out.length ? out : null;
     }
     if (pend && pend.kind === 'underlay' && pend.ul) {   // 【追加 0.1225】下敷きの枠と名前 (DXF と同じ組み立て)
       let name = '';
-      try { name = this._underlayDefName(DwgHelpers.resolveHandle(hr.readHandle(), selfH)); } catch (e) { ParseWarn.skip("BaseDwgParser.underlay", e); }
+      try { name = this._underlayDefName(this._hseq(hr, 1, selfH).next()); } catch (e) { ParseWarn.skip("BaseDwgParser.underlay", e); }
       const props = this._propsOf(o, layerName, lineTypeName);   // 【変更 0.1561】
       const u = pend.ul;
       return buildUnderlay(u.type, new Point2D(u.ins[0], u.ins[1]), u.sx, u.sy, u.rot * 180 / Math.PI, u.clip.map(q => new Point2D(q[0], q[1])), name, props);
     }
     if (pend && (pend.kind === 'image')) {
       let name = '';
-      try { name = this._imageDefName(DwgHelpers.resolveHandle(hr.readHandle(), selfH)); } catch (e) { ParseWarn.skip("BaseDwgParser.image", e); }
+      try { name = this._imageDefName(this._hseq(hr, 1, selfH).next()); } catch (e) { ParseWarn.skip("BaseDwgParser.image", e); }
       const props = this._propsOf(o, layerName, lineTypeName);   // 【変更 0.1561】
       // 【変更 0.4162】画像の本体を図面と同じフォルダー・ZIP から探して描く (DXF と同じ DwgHelpers.imageEntities)
       const out = DwgHelpers.imageEntities(pend.ins!, pend.uPx!, pend.vPx!, pend.size!, name, pend.clipPx || null, pend.show !== false, props, (this._rasters ||= []));
@@ -1230,7 +1246,7 @@ export class BaseDwgParser {
     if (o.type === 44 && ent0 instanceof CadMtext) {
       // 【追加 0.4062】複数行の文字の文字スタイル (ハンドルの先頭、LibreDWG の MTEXT の style)。TrueType の書体を描き分けるのに使う。0.4061 までは読まなかった
       try {
-        const st = this.resolveTextStyle(DwgHelpers.resolveHandle(hr.readHandle(), selfH));
+        const st = this.resolveTextStyle(this._hseq(hr, 1, selfH).next());
         if (st.name) ent0.style = st.name;
         // 【追加 0.8205】文字スタイルの幅係数・斜体 (DXF の 0.3434 と同じ。0.8204 までは DWG の MTEXT は幅 1・斜体 0 で描いた)
         if (st.wf && st.wf !== 1) ent0.styleWf = st.wf;
@@ -1254,7 +1270,7 @@ export class BaseDwgParser {
       if (list) {
         for (const h of list) BaseDwgParser.collectEntity(out, this.parseEntity(h));
       } else {
-        const first = DwgHelpers.resolveHandle(hr.readHandle(), selfH), last = DwgHelpers.resolveHandle(hr.readHandle(), selfH);
+        const hs = this._hseq(hr, 2, selfH), first = hs.next(), last = hs.next();
         this.walkChain(first, last, h => BaseDwgParser.collectEntity(out, this.parseEntity(h)));
       }
     } catch (e) { ParseWarn.skip("BaseDwgParser.attrib", e); }
@@ -1271,7 +1287,7 @@ export class BaseDwgParser {
     };
     if (list) { for (const h of list) one(h); }
     else {
-      const first = DwgHelpers.resolveHandle(hr.readHandle(), selfH), last = DwgHelpers.resolveHandle(hr.readHandle(), selfH);
+      const hs = this._hseq(hr, 2, selfH), first = hs.next(), last = hs.next();
       this.walkChain(first, last, one);
     }
     return recs;

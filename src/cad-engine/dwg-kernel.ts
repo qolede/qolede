@@ -5,7 +5,7 @@
 // 部品の状態の値は、0.9811 までの TypeScript と同じ文の FormatError にする。
 // =================================================================================================
 import { FormatError } from '../common/errors';
-import { openKernels, takeResult } from '../common/kernels';
+import { kernelsF64, openKernels, takeResult } from '../common/kernels';
 import type { KernelsExports } from '../common/kernels';
 import type { DwgHandleRef } from './dwg-base';
 import { trimEndChars } from '../common/text-clip';
@@ -96,6 +96,15 @@ export class DwgKernel {
     this.R();
     this.args.set(a);
     return this.k.dwg_ent_handles(pos, end, ver, this.argP);
+  }
+  /** 【追加 0.11818】図形のハンドルの区画の続きから n 個のハンドルを読む (dwg_hseq)。読み手の位置は読み終えた所 (止まったときは止まった所) へ動かす。
+   * F = 読めたハンドル (5 つの数ずつ、ref で開く)、got = 読めた数、st = 止まった状態、over = room の確かめで外れた (何も読まない) */
+  hseq(r: BodyReader, n: number, room = false): { F: Float64Array; got: number; st: number; over: boolean } {
+    if (r.data !== this.data) throw new Error('DwgKernel.hseq: 読み手のデータが部品に置いた区画と違います');
+    this.k.dwg_hseq(r.position(), r.endBit, n, room ? 1 : 0);
+    const R = this.R(), got = R[9];
+    r.positionSet(R[1]);
+    return { F: kernelsF64(this.k).slice(0, 5 * got), got, st: R[10], over: R[11] === 1 };
   }
   /** 【追加 0.10891】表のオブジェクトの共通の見出し (dwg_obj_tbl_head)。読み手の位置は読み終えた所へ動かす (止まったときも)。
    * 止まっても結果 (読めた所まで、ds は REC[2]) を返し、状態は st で (投げるのは呼ぶ側) */

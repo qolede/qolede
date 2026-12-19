@@ -618,3 +618,24 @@ fn bh2000_handles(h: &mut Bits, reac: i32, xdm: bool, both: bool) -> R<()> {
     }
     Ok(())
 }
+
+/// 【追加 0.11818】図形のハンドルの区画の続き (共通のハンドルの後) から n 個のハンドルを読む (0.11817 までの _entityTail・_readAttribs・
+/// _readVertices の hr.readHandle)。止まったらそこまで。room が 0 でなければ、n が 0 以上で残りのバイト数以下のときだけ読む
+/// (_ownedHandles の、壊れた数で回り続けない確かめ。外れたら何も読まず REC 11 = 1)。
+/// REC 1 = 読み終えた位置 (止まったときは止まった所)、9 = 読めた数、10 = 止まった状態、11 = 数が外れた。OUT_F64 = ハンドル 5 つの数ずつ
+#[no_mangle]
+pub extern "C" fn dwg_hseq(pos: f64, end: f64, n: f64, room: i32) -> i32 {
+    let mut r = Bits::new(data(), pos as i64, end as i64);
+    let f = unsafe { &mut *std::ptr::addr_of_mut!(crate::OUT_F64) };
+    f.clear();
+    let o = rec();
+    o[1] = pos; o[9] = 0.0; o[10] = 0.0; o[11] = 0.0;
+    if room != 0 && !(n >= 0.0 && n <= (end - pos) / 8.0) { o[11] = 1.0; return 0; }
+    let want = if n > 0.0 { n as i64 } else { 0 };
+    let mut k: i64 = 0;
+    while k < want {
+        match r.handle() { Ok(h) => { push_h(f, h); k += 1; } Err(e) => { o[10] = e as f64; break; } }
+    }
+    o[1] = r.pos as f64; o[9] = k as f64;
+    0
+}
