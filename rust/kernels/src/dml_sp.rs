@@ -484,3 +484,83 @@ pub unsafe extern "C" fn dml_node(tp: *const u16, tn: usize, hp: *const u16, hn:
     set_result(s.into_bytes());
     0
 }
+
+/// 【追加 0.10642】読んだ文書の要素を elTree と同じ字にする (要素は U+0002 局所名 (U+0001 [名前空間 U+0005] 属性の局所名 U+0001 値)… 子… U+0003、
+/// 子の文字と CDATA は U+0004 文字。コメント・PI は入らない)。DOM を作らずに読んだ図を dml_node に渡す
+pub(crate) fn el_tree(d: &Doc, e: Option<usize>, out: &mut Vec<u16>) {
+    let Some(e) = e else { out.extend_from_slice(&[2, 3]); return };
+    // 深い入れ子でもスタックを使い切らないよう、並びでたどる
+    let mut st: Vec<(usize, usize)> = vec![(e, 0)];
+    while let Some((x, k)) = st.pop() {
+        let el = &d.els[x];
+        if k == 0 {
+            out.push(2);
+            out.extend_from_slice(&el.local);
+            for a in &el.attrs {
+                out.push(1);
+                if let Some(n) = a.ns { out.extend_from_slice(&d.nss[n]); out.push(5); }
+                out.extend_from_slice(&a.local);
+                out.push(1);
+                out.extend_from_slice(&a.value);
+            }
+        }
+        match el.kids.get(k) {
+            None => out.push(3),
+            Some(c) => {
+                st.push((x, k + 1));
+                match c { Child::E(y) => st.push((*y, 0)), Child::T(t) | Child::C(t) => { out.push(4); out.extend_from_slice(t); } }
+            }
+        }
+    }
+}
+
+/// 【追加 0.10642】Excel のシートの図の部品 (xl/drawings/drawingN.xml) を読む (xlsx.ts の readSheetDrawing から移した。0.10641 までの TypeScript は
+/// tests/unit/ref/xlsx-drawing-ts.ts)。根から壊れていれば -1。結果は JSON の並び
+/// [{"kind", "from", "to", "ext", "pos", "tree"}] (tree は図の要素を elTree と同じ字にしたもの。置く箱が決まってから dml_node に渡す)
+#[no_mangle]
+pub unsafe extern "C" fn xlsx_drawing(tp: *const u16, tn: usize) -> i32 {
+    let d = crate::xml::parse(slice(tp, tn));
+    let Some(root) = crate::ooxml::root_ok(&d) else { return -1 };
+    let num_t = |e: Option<usize>| -> f64 { match e { None => 0.0, Some(e) => onum(Some(&d.text(e))).unwrap_or(0.0) } };
+    let num_a = |e: usize, n: &str| -> f64 { onum(oa(&d, Some(e), n)).unwrap_or(0.0) };
+    let pos = |s: &mut String, e: Option<usize>| match e {
+        None => s.push_str("null"),
+        Some(e) => {
+            let e = Some(e);
+            s.push_str("{\"c\":"); json_num(s, num_t(kid(&d, e, "col")));
+            s.push_str(",\"cOff\":"); json_num(s, num_t(kid(&d, e, "colOff")));
+            s.push_str(",\"r\":"); json_num(s, num_t(kid(&d, e, "row")));
+            s.push_str(",\"rOff\":"); json_num(s, num_t(kid(&d, e, "rowOff")));
+            s.push('}');
+        }
+    };
+    const NODES: [&str; 6] = ["sp", "pic", "grpSp", "cxnSp", "graphicFrame", "AlternateContent"];
+    let mut s = String::from("[");
+    let mut tree = Vec::new();
+    for a in kids(&d, Some(root), None) {
+        let ln = &d.els[a].local;
+        if !eq(ln, "twoCellAnchor") && !eq(ln, "oneCellAnchor") && !eq(ln, "absoluteAnchor") { continue; }
+        let Some(node) = kids(&d, Some(a), None).into_iter().find(|&k| NODES.iter().any(|n| eq(&d.els[k].local, n))) else { continue };
+        if s.len() > 1 { s.push(','); }
+        s.push_str("{\"kind\":"); json_str(&mut s, ln);
+        s.push_str(",\"from\":"); pos(&mut s, kid(&d, Some(a), "from"));
+        s.push_str(",\"to\":"); pos(&mut s, kid(&d, Some(a), "to"));
+        s.push_str(",\"ext\":");
+        match kid(&d, Some(a), "ext") {
+            None => s.push_str("null"),
+            Some(e) => { s.push_str("{\"cx\":"); json_num(&mut s, num_a(e, "cx")); s.push_str(",\"cy\":"); json_num(&mut s, num_a(e, "cy")); s.push('}'); }
+        }
+        s.push_str(",\"pos\":");
+        match kid(&d, Some(a), "pos") {
+            None => s.push_str("null"),
+            Some(e) => { s.push_str("{\"x\":"); json_num(&mut s, num_a(e, "x")); s.push_str(",\"y\":"); json_num(&mut s, num_a(e, "y")); s.push('}'); }
+        }
+        tree.clear();
+        el_tree(&d, Some(node), &mut tree);
+        s.push_str(",\"tree\":"); json_str(&mut s, &tree);
+        s.push('}');
+    }
+    s.push(']');
+    set_result(s.into_bytes());
+    0
+}

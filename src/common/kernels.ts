@@ -555,6 +555,7 @@ export interface KernelsExports {
   dml_geom(tp: number, tn: number, w: number, h: number): number;   // 【追加 0.9992】
   dml_geom_names(): number;   // 【追加 0.9992】
   dml_node(tp: number, tn: number, hp: number, hn: number, x: number, y: number, w: number, h: number, flags: number): number;   // 【追加 0.10641】0.10401〜0.10631 の dml_sp・dml_text・dml_blip をまとめた
+  xlsx_drawing(tp: number, tn: number): number;   // 【追加 0.10642】Excel のシートの図の部品
 }
 
 let mod: WebAssembly.Module | null = null;
