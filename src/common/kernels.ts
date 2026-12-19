@@ -75,6 +75,12 @@ export interface KernelsExports {
   dxf_charset_name(data: number, len: number): number;   // 【追加 0.10051】$DWGCODEPAGE の値 → TextDecoder の名前
   tiff_block(data: number, len: number, params: number, wide: number, nWide: number): number;   // 【追加 0.6931】TIFF の 1 ページの復号 (rust/kernels/src/tiff_page.rs)
   tiff_reverse(data: number, len: number): number;
+  /** 【追加 0.11504】TIFF の IFD とページの一覧 (0 = 出来た: takeF64・takeResult、1 短い・2 バイト順の印が無い・3 マジックナンバー) */
+  tiff_pages(data: number, len: number, budget: number, values: number, pagesMax: number): number;
+  /** 【追加 0.11504】JPEG 圧縮の YCbCr のブロック (RGBA) を RGB に (takeResult) */
+  tiff_ycc_rgba(data: number, len: number, prm: number): number;
+  /** 【追加 0.11504】面順次の JPEG 圧縮の YCbCr の 1 行を RGBA に (takeResult) */
+  tiff_ycc_row(y: number, cb: number, cr: number, a: number, alen: number, w: number, cw: number, sub: number, small: number, hasA: number, prm: number): number;
   tiff_thunder(data: number, len: number, w: number, h: number): number;
   tiff_next(data: number, len: number, w: number, h: number): number;
   tiff_float_range(data: number, n: number, nodata: number): number;
