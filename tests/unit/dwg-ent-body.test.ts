@@ -11,7 +11,7 @@ import { Dwg2007Parser } from '../../src/cad-engine/dwg-2007';
 import { Dwg2010Parser } from '../../src/cad-engine/dwg-2010';
 import { DwgBitReader } from '../../src/cad-engine/dwg-bits';
 import { DwgKernel } from '../../src/cad-engine/dwg-kernel';
-import { CadWipeout } from '../../src/cad-engine/model';
+import { CadInsert, CadWipeout } from '../../src/cad-engine/model';
 
 const REF = path.resolve(__dirname, 'ref/dwg-ts/dwg-base.ts');
 const has = fs.existsSync(REF);
@@ -793,6 +793,15 @@ describe.skipIf(!has)('表のオブジェクト (0.11802〜)', () => {
       p.readBlockHeaderName = (o: bigint) => { owner = o; return '*MODEL_SPACE'; };
       const changed = p.applySortents(list, {});
       return [changed, owner, list.map(e => e._props.handle).join(',')];
+    }],
+    [606, 'ブロックの切り抜き', p => {   // 【追加 0.11811】持ち主を引いたハンドルと、挿入に付いた境界を比べる
+      const seen: bigint[] = [];
+      p.xclipHandles = [0x10n];
+      p._ownerOf = (x: bigint) => { seen.push(x); return x ? 0xABn : 0n; };
+      const ins: any = Object.create(CadInsert.prototype);
+      ins.properties = () => ({ handle: 'AB' });
+      const n = p.applyXclips([ins], {});
+      return [n, seen, ins.clip ?? null, ins.clipInv ?? null];
     }],
     [604, 'WIPEOUT の枠', p => { const w = Object.create(CadWipeout.prototype); w.frame = null; p.wipeoutVarsHandle = 0x10n; p.applyWipeoutFrame([w], {}); return w.frame; }],   // 【追加 0.11809】
   ];
