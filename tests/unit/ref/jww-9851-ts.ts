@@ -1,6 +1,6 @@
 // 【追加 0.9901】0.9851 の TypeScript の JWW の読み取りを凍結したもの (wasm-kernels-9901.test.ts が新しい版と比べる)。import の置き場と、
 // 部品のテープを使わない (前の TypeScript だけで読む)・Shift_JIS をブラウザと同じ表 (sjis-whatwg) で読む所のほかはそのまま。
-import { jwwSpecialLayout } from '../../../src/cad-engine/jww-special';   // 【追加 0.3401】
+import { jwwSpecialLayout } from './jww-special-ts';   // 【追加 0.3401】
 import { jwwHasEmbed } from '../../../src/cad-engine/jww-embed';   // 【追加 0.3405】埋め込み文字
 import { jwwImageTrim } from '../../../src/cad-engine/jww-image';   // 【追加 0.3404】画像のトリミング
 import { FormatError, UserError } from '../../../src/common/errors';   // 【追加 0.567】
