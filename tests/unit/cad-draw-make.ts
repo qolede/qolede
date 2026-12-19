@@ -61,7 +61,17 @@ export function makeDxf(seed: number, n: number): string {
     } else if (t < 0.82) {
       g(0, 'SOLID'); common();
       g(10, P()); g(20, P()); g(11, P()); g(21, P()); g(12, P()); g(22, P()); if (R() < 0.7) { g(13, P()); g(23, P()); }
-    } else if (t < 0.9) { g(0, 'TEXT'); common(); g(10, P()); g(20, P()); g(40, (1 + R() * 20).toFixed(2)); g(1, 'T' + i); }
+    } else if (t < 0.9) {
+      // 【変更 0.10907】文字: 回転・幅の比・斜体・揃え (両端揃え・フィットも)・鏡像・全角の字・下線 (%%u)
+      g(0, 'TEXT'); common(); g(10, P()); g(20, P()); g(40, (1 + R() * 20).toFixed(2));
+      const words = ['T' + i, '測点 No.' + i, 'ＡＢＣ　' + i, '%%uUL' + i, 'Ø' + i + '𠮷'];
+      g(1, words[Math.floor(R() * words.length)]);
+      if (R() < 0.4) g(50, (R() * 360).toFixed(2));
+      if (R() < 0.3) g(41, (0.5 + R()).toFixed(2));
+      if (R() < 0.2) g(51, (R() * 30 - 15).toFixed(1));
+      if (R() < 0.15) g(71, [2, 4, 6][Math.floor(R() * 3)]);
+      if (R() < 0.5) { g(72, Math.floor(R() * 6)); g(73, Math.floor(R() * 4)); g(11, P()); g(21, P()); }
+    }
     else if (t < 0.93) {
       // 【変更 0.10906】楕円の一部 (媒介変数の始め・終わり) も
       const part = R() < 0.4;

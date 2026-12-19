@@ -3,7 +3,7 @@
 // 0.10731 までの JS (_renderGen・renderEntity) と canvas への命令の並びが同じことを確かめる。
 // canvas の代わりに、呼んだ関数と引数・設定した値を全部記録する物を渡し、2 つの描き方の記録を比べる。
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { CadColor, CadWipeout, DxfReader, EntityProperties, Point2D } from '../../src/cad-engine/index';
+import { CadColor, CadText, CadWipeout, DxfReader, EntityProperties, Point2D } from '../../src/cad-engine/index';
 import { CadRenderer } from '../../src/app/formats/cad/cad-renderer';
 import { CadDrawKernel } from '../../src/app/formats/cad/cad-draw-kernel';
 import { makeDxf } from './cad-draw-make';
@@ -41,6 +41,19 @@ async function record(dxf: string, opt: { thumb?: boolean; enabled: boolean; vie
     // WIPEOUT (DXF の読みを通さずに入れる): 枠あり・枠なし・頂点が 2 つ (描かない)
     const mk = (pts: number[][], frame: boolean) => { return new CadWipeout(pts.map(p => new Point2D(p[0], p[1])), frame, EntityProperties.of('B', CadColor.byLayer(), '', EntityProperties.LW_BY_LAYER)); };
     doc.entities().push(mk([[0, 0], [300, 0], [300, 200], [0, 200]], true), mk([[-500, -500], [-100, -480], [-300, -100]], false), mk([[0, 0], [1, 1]], true));
+    // 【追加 0.10907】SXF のような文字: 縦書き (揃え・字間・字の並びの長さ)・字の並びの長さ (等幅組み、全角と半角)・複数行
+    const tx = (x: number, y: number, s: string, ha: number, va: number, vert: boolean, fitW?: number, fitSp?: number) => {
+      const t = new CadText(new Point2D(x, y), 12, s, 30 * ha, 1, 'STANDARD', ha, va, null, vert, EntityProperties.of('B', CadColor.byLayer(), '', EntityProperties.LW_BY_LAYER));
+      t.literal = true;
+      if (fitW !== undefined) t.fitW = fitW;
+      if (fitSp !== undefined) t.fitSp = fitSp;
+      return t;
+    };
+    for (let ha = 0; ha < 3; ha++) for (let va = 0; va < 4; va++) {
+      doc.entities().push(tx(-900 + ha * 200, 600 - va * 150, '主要地方道 1 号', ha, va, true, va === 1 ? 120 : undefined, ha === 1 ? 2 : undefined));
+      doc.entities().push(tx(-300 + ha * 300, 600 - va * 150, 'その2　工事 AB', ha, va, false, 150 + 20 * va, va === 3 ? 1.5 : undefined));
+      doc.entities().push(tx(400 + ha * 150, 600 - va * 150, '一行目\n二行目\n3', ha, va, false));
+    }
   }
   const spy = vi.spyOn(r, 'renderEntity');
   r.render(doc);
@@ -65,7 +78,9 @@ describe('0.10741 図面を Rust の命令の束で描く', () => {
       // 線・円・円弧・折れ線・SOLID は Rust が描き、renderEntity を呼ぶのは文字・楕円・点だけ
       expect(b.js).toBeLessThan(a.js * 0.35);
       // 【追加 0.10906】楕円・スプライン・点・XLINE も Rust が描く (JS で描くのは文字だけ)
-      expect([...b.kinds]).toEqual(['CadText']);
+      // 【変更 0.10907】文字も (JS で描くのは字の幅を測る両端揃え・フィット・下線の文字だけ)
+      for (const c of b.kinds) expect(c).toBe('CadText');
+      expect(b.js).toBeLessThan(a.js * 0.15);
       if (seed === 1) expect(b.log.filter(l => l === 'fill ').length).toBeGreaterThan(0);
     });
   }
