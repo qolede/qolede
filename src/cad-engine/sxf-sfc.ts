@@ -57,22 +57,11 @@ export class SfcReader { // mathacad/reader/sfc/SfcReader.java
 //   curvePoints・joinCurves・append*Vertices と SxfHatchParser.parseHatchEntities・extractBoundaries は tests/unit/ref/sxf-11501/ に凍結し、
 //   tests/unit/wasm-kernels-11501.test.ts で同じ図面になることを確かめる。ここは部品の並びのとおりに点・属性・図形・レイヤ・ブロックを作るだけ
 //   (同じ点・属性・輪の配列を前と同じ所で共有する)。部分図の配置・孤立ブロック・寸法の後始末・図面確認の文は今までどおり
-/** 部品で切り分けて組み立てる。kind 0 = SFC (text は 'DATA;' から)、1 = P21 のフィーチャの形 (text は 'DATA;' の後ろ) */
-export function sxfFeatDoc(text: string, kind: 0 | 1, headerVars: Record<string, any> | undefined, version: string) {
-  const { k } = sxfCut(text, kind === 0 ? 6 : 7, {
-    inst: () => { /* mode 6・7 は部品に蓄える */ },
-    // 【追加 0.109】一致しなかったフィーチャ記述 (手持ちの実データ 12 件・のべ 236,649 コメントでは 0 件。増えれば「読めていない」の信号)
-    skip: () => ParseWarn.skip('SfcReader.extractFeatures', '未対応のフィーチャ記述'),
-  });
-  let o: Float64Array, pool: Uint8Array;
-  try {
-    k.sxf_feat_convert(kind, SXF_CURVE_MEMBERS, ELLIPSE_PARAM_MAX, SXF_TILE_MAX, SXF_TILE_SEGS);
-    o = takeF64(k);
-    pool = takeResult(k);
-  } finally {
-    k.sxf_feat_free();
-    k.sxf_cut_free();
-  }
+/**
+ * 【追加 0.11502】部品 (rust/kernels の sxf_feat.rs の Ctx::put_ents・finish) が書いた文字・点・輪・属性・図形を物にする (SFC・P21 のフィーチャと AP202 が使う。
+ * 0.11501 は sxfFeatDoc の中)。at は図形の後ろの位置
+ */
+export function sxfFeatOut(o: Float64Array, pool: Uint8Array) {
   // 文字の表 (並びの頭に終わりの位置) と中身 (UTF-16。対になっていないサロゲートもそのまま)
   const u16 = new Uint16Array(pool.buffer, pool.byteOffset, pool.byteLength >> 1);
   let i = 0;
@@ -91,9 +80,17 @@ export function sxfFeatDoc(text: string, kind: 0 | 1, headerVars: Record<string,
       p.sxfColorCode = o[i + 3];
       props.push(p);
       i += 7;
-    } else {
+    } else if (o[i] === 1) {
       props.push(sxfFixedProps(props[o[i + 1]], o[i + 2], o[i + 3]));
       i += 4;
+    } else if (o[i] === 2) {   // 【追加 0.11502】AP202 の属性
+      props.push(EntityProperties.of(S(o[i + 1]), S(o[i + 2]), S(o[i + 3]), o[i + 4]));
+      i += 5;
+    } else {   // 【追加 0.11502】AP202 のレイヤの割り当て (replaceEntityProps と同じく、色は元の物、置き場所も)
+      const old = props[o[i + 1]], np = EntityProperties.of(S(o[i + 2]), old.color, old.lineTypeName, old.lineWeightMm);
+      if (old.fixAt) np.fixAt = old.fixAt;
+      props.push(np);
+      i += 3;
     }
   }
   const V = (id: number) => new CadPolyline.Vertex(pts[id]);
@@ -129,6 +126,12 @@ export function sxfFeatDoc(text: string, kind: 0 | 1, headerVars: Record<string,
         ents.push(new CadSpline(3, 0, knots, cp, [], p));
         break;
       }
+      case 14: {   // 【追加 0.11502】制御点の並びが輪と同じ物のスプライン
+        const nk = o[i++], knots = Array.from(o.subarray(i, i + nk));
+        i += nk;
+        ents.push(new CadSpline(3, 0, knots, loops[o[i++]], [], p));
+        break;
+      }
       case 9: ents.push(new CadInsert(S(o[i]), pts[o[i + 1]], o[i + 2], o[i + 3], o[i + 4], p)); i += 5; break;
       case 10: {
         const ty = o[i], nl = o[i + 1];
@@ -154,6 +157,27 @@ export function sxfFeatDoc(text: string, kind: 0 | 1, headerVars: Record<string,
       default: ents.push(new CadPoint(pts[o[i]], p)); i += 1; break;
     }
   }
+  return { S, ents, at: i };
+}
+/** 部品で切り分けて組み立てる。kind 0 = SFC (text は 'DATA;' から)、1 = P21 のフィーチャの形 (text は 'DATA;' の後ろ) */
+export function sxfFeatDoc(text: string, kind: 0 | 1, headerVars: Record<string, any> | undefined, version: string) {
+  const { k } = sxfCut(text, kind === 0 ? 6 : 7, {
+    inst: () => { /* mode 6・7 は部品に蓄える */ },
+    // 【追加 0.109】一致しなかったフィーチャ記述 (手持ちの実データ 12 件・のべ 236,649 コメントでは 0 件。増えれば「読めていない」の信号)
+    skip: () => ParseWarn.skip('SfcReader.extractFeatures', '未対応のフィーチャ記述'),
+  });
+  let o: Float64Array, pool: Uint8Array;
+  try {
+    k.sxf_feat_convert(kind, SXF_CURVE_MEMBERS, ELLIPSE_PARAM_MAX, SXF_TILE_MAX, SXF_TILE_SEGS);
+    o = takeF64(k);
+    pool = takeResult(k);
+  } finally {
+    k.sxf_feat_free();
+    k.sxf_cut_free();
+  }
+  const R = sxfFeatOut(o, pool), S = R.S, ents = R.ents;
+  let i = R.at;
+  const n = () => o[i++];
   // ---- 図面の表 ----
   const layers: Record<string, CadLayer> = { '0': CadLayer.defaultLayer() };
   for (let c = n(); c > 0; c--) { const nm = S(o[i]); layers[nm] = new CadLayer(nm, CadColor.byIndex(7), o[i + 1] === 1); i += 2; }

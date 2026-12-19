@@ -1,7 +1,8 @@
 // 51 回目のコード全体レビュー 0.3771 (速さ 2/10: 図面の読み) の試験
 import { describe, it, expect } from 'vitest';
 import { DwgBitReader } from '../../src/cad-engine/dwg-bits';
-import { P21Ap202Parser } from '../../src/cad-engine/sxf-p21';
+// 【変更 0.11502】AP202 の読みは Rust (sxf_ap202/doc.rs) に移した。前の書き方の関数は凍結した控えで確かめる
+import { P21Ap202Parser } from './ref/sxf-11502/sxf-p21';
 import { DxfReader } from '../../src/cad-engine/dxf';
 import { FormatError } from '../../src/common/errors';
 
