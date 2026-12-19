@@ -1099,7 +1099,6 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
   static handleEntity0(type: string, codes: DxfCode[]): CadEntity | CadEntity[] | null {
     const p = this.extractProps(codes);
     // 【追加 0.580】SOLID・TRACE・3DFACE・ATTRIB・MINSERT・LEADER・MLINE・IMAGE (DWG と揃えた)
-    const P = (c: number) => new Point2D(this.getNum(codes, c, 0), this.getNum(codes, c + 10, 0));
     // 【変更 0.971】4 つ目の角 (13) が無ければ 3 つ目と同じ (仕様書の SOLID・TRACE・3DFACE「If only three corners are entered ... the same as the third」)。
     // 0.970 までは (0,0) にして、AutoCAD でない道具の書いた三角形が原点まで伸びた
     // 【変更 0.10682】LINE・CIRCLE・ARC・POINT・SOLID・TRACE・3DFACE・XLINE・RAY・ELLIPSE・INSERT の値は部品 (dxf_doc.rs の put_geom) が読む
@@ -1156,13 +1155,10 @@ export class DxfReader { // mathacad/rwader/dxf/DxfReader.java
       // 【追加 0.1224】円弧に沿う文字 (Express Tools の ARCTEXT)。0.1223 までは何も出なかった。
       // 10・20 = 円の中心、40 = 半径、50・51 = 始めと終わりの角度 (度)、42 = 文字の高さ、41 = 幅の倍率、43 = 字間、44 = 円弧からの離れ、
       // 45・46 = 右・左の空き、70 = 逆に並べる、71 = 文字の向き、72 = 揃え、73 = 円弧の外か内か
+      // 【変更 0.10698】値は部品 (dxf_doc.rs): [10, 20, 40, 50, 51, 42, 41, 43, 44, 45, 46, 70, 71, 72, 73, 1 の位置, 7 の位置]
       const t = buildArcText({
-        text: this.getStr(codes, 1, ""), center: P(10), radius: this.getNum(codes, 40, 0),
-        startDeg: this.getNum(codes, 50, 0), endDeg: this.getNum(codes, 51, 0),
-        height: this.getNum(codes, 42, 2.5), wf: this.getNum(codes, 41, 1), charSp: this.getNum(codes, 43, 0),
-        offArc: this.getNum(codes, 44, 0), offRight: this.getNum(codes, 45, 0), offLeft: this.getNum(codes, 46, 0),
-        reverse: this.getNum(codes, 70, 0) !== 0, direction: this.getNum(codes, 71, 0), align: this.getNum(codes, 72, 0),
-        position: this.getNum(codes, 73, 0), style: this.getStr(codes, 7, ""),
+        text: S(g[15]), center: G(0), radius: g[2], startDeg: g[3], endDeg: g[4], height: g[5], wf: g[6], charSp: g[7],
+        offArc: g[8], offRight: g[9], offLeft: g[10], reverse: g[11] !== 0, direction: g[12], align: g[13], position: g[14], style: S(g[16]),
       }, p);
       return t.length ? t : null;
     }

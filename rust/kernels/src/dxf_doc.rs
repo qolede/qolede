@@ -421,6 +421,9 @@ fn put_geom(d: &Doc, t: usize, idx: &[u32], out: &mut Vec<f64>) {
         b"SECTION" => section(d, idx, out),
         b"MESH" => mesh(d, idx, out),   // 【追加 0.10696】段 D5 の 6
         b"HATCH" | b"MPOLYGON" => hatch(d, idx, ty == b"MPOLYGON", out),   // 【追加 0.10697】
+        // 【追加 0.10698】円弧に沿う文字: [10, 20, 40, 50, 51, 42, 41, 43, 44, 45, 46, 70, 71, 72, 73, 1 の位置, 7 の位置]
+        b"ARCALIGNEDTEXT" => out.extend_from_slice(&[g(10, 0.0), g(20, 0.0), g(40, 0.0), g(50, 0.0), g(51, 0.0), g(42, 2.5), g(41, 1.0), g(43, 0.0),
+            g(44, 0.0), g(45, 0.0), g(46, 0.0), g(70, 0.0), g(71, 0.0), g(72, 0.0), g(73, 0.0), pos_of(d, idx, 1), pos_of(d, idx, 7)]),
         b"PDFUNDERLAY" | b"DWFUNDERLAY" | b"DGNUNDERLAY" => {
             out.extend_from_slice(&[g(10, 0.0), g(20, 0.0), g(41, 1.0), g(42, 1.0), g(50, 0.0), pos_of(d, idx, 340)]);
             let mut pts: Vec<f64> = Vec::new();
