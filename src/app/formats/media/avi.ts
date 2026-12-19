@@ -22,7 +22,6 @@ import { adpcmBlocks, WAVE_IMA_ADPCM } from './wav-adpcm';   // 【変更 0.6343
 import { takeF64, takeResult, withKernels } from '../../../common/kernels';   // 【追加 0.9381】
 
 const fourcc = (b: Uint8Array, o: number) => String.fromCharCode(b[o], b[o + 1], b[o + 2], b[o + 3]);
-const u32 = (b: Uint8Array, o: number) => (b[o] | (b[o + 1] << 8) | (b[o + 2] << 16) | (b[o + 3] << 24)) >>> 0;
 async function readAt(f: Blob, off: number, len: number) { return new Uint8Array(await f.slice(off, off + len).arrayBuffer()); }
 
 export interface AviStream {
