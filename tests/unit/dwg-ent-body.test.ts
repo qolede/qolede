@@ -732,3 +732,63 @@ describe.skipIf(!has)('表のオブジェクトの見出し (0.11801)', () => {
     });
   }
 });
+
+// 【追加 0.11802】表のオブジェクト (段 4) を、開いた結果 (getObjectReaderAndType) を乱数の位置で差して、凍結した TypeScript と比べる。
+// 名前の解決 (resolveLineTypeName など) は、ハンドルから決まる名前を返す同じ差し替えを両方に入れる
+function tblInfo(R: any, data: Uint8Array, ver: number, rnd: () => number, type: number) {
+  const n = data.length * 8, at = () => rnd() % n;
+  const pos = at(), end = (rnd() & 3) === 0 ? pos + (rnd() % 400) : n;
+  const reader = new R(data, 0, end);
+  reader.positionSet(pos);
+  reader.preR2000 = ver <= 14;
+  const mode = ver <= 18 ? 0 : ver === 21 ? 1 : 2;
+  const mk = () => { const p = at(); const r = new R(data, 0, n); r.positionSet(p); return r; };
+  const sr = mode >= 1 && (rnd() & 1) ? mk() : null;
+  const hr = mode === 2 ? mk() : null;
+  const start = mode === 2 ? undefined : (rnd() & 1) ? pos - (rnd() % 64) : pos;
+  const ds = mode === 2 ? undefined : mode === 1 ? rnd() % 4000 : 0;
+  return { reader, type, dsAlreadyConsumed: mode >= 1, selfHandleAndEedConsumed: mode === 2, stringReader: sr, handleReader: hr, start, ds };
+}
+function tblRun(P: any, Rd: any, ver: number, data: Uint8Array, seed: number, type: number, call: (p: any) => unknown) {
+  const rnd = rng(seed);
+  const p = make(P, ver, data);
+  p.objectMap = new Map([[0x10n, 1]]);
+  p.getObjectReaderAndType = () => tblInfo(Rd, data, ver, rnd, type);
+  const names = (h: bigint) => (h % 3n === 0n ? 'N' + h : '');
+  p.resolveLineTypeName = names;
+  p._lineTypeNameCache = new Map();
+  let out: unknown;
+  try { out = call(p); } catch (e) { out = 'E:' + (e as Error).name + ':' + (e as Error).message; }
+  return show(out);
+}
+describe.skipIf(!has)('表のオブジェクト (0.11802〜)', () => {
+  const TABLES: [number, string, (p: any) => unknown][] = [
+    [51, '画層', p => p.parseLayerObject(0x10n)],
+  ];
+  for (const ver of [14, 15, 18, 21, 24, 27, 32]) {
+    test('版 ' + ver, async () => {
+      const M = { ...(await import('./ref/dwg-ts/dwg-2000')), ...(await import('./ref/dwg-ts/dwg-2004')), ...(await import('./ref/dwg-ts/dwg-2007')), ...(await import('./ref/dwg-ts/dwg-2010')) };
+      const { DwgBitReader: RefReader } = await import('./ref/dwg-ts/dwg-bits');
+      const Ref = pick(M, ver), Now = pick({ Dwg2000Parser, Dwg2004Parser, Dwg2007Parser, Dwg2010Parser }, ver);
+      let same = 0, made = 0;
+      for (const [type, what, call] of TABLES) {
+        for (let seed = 1; seed <= 4; seed++) {
+          const rnd = rng(ver * 977 + type * 13 + seed);
+          const n = 512 << seed, data = new Uint8Array(n);
+          // 種 2・3 は 0 が多い (拡張データ・反応の数が小さく、名前が短く、終わりまで読める)
+          for (let i = 0; i < n; i++) data[i] = (seed === 2 || seed === 3) && (rnd() % 4) ? 0 : rnd() & 0xFF;
+          for (let k = 0; k < N; k++) {
+            const s = ver * 100003 + type * 7919 + seed * 131 + k;
+            const a = tblRun(Ref, RefReader, ver, data, s, type, call), b = tblRun(Now, DwgBitReader, ver, data, s, type, call);
+            expect(b, what + ' 種 ' + seed + ' ' + k).toBe(a);
+            same++;
+            if (a !== 'null' && !a.startsWith('"E:')) made++;
+          }
+        }
+      }
+      expect(same).toBe(TABLES.length * 4 * N);
+      if (process.env.QD_SHOW_MADE) console.log("made", ver, made);
+      expect(made).toBeGreaterThan(TABLES.length);
+    });
+  }
+});

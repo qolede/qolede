@@ -1,0 +1,91 @@
+//! 【追加 0.11802】DWG の表のオブジェクト (画層・線種・文字スタイルなど) の読み。1 回の呼び出しで、表の共通の見出し・種類ごとのデータ・
+//! ハンドルの区画の位置決め (BaseDwgParser.handleSectionReader と同じ) とハンドルの並びを読み、JS は名前の解決と物作りだけをする。
+//! 並びは 0.11801 までの dwg-base.ts と同じ (凍結した TypeScript と tests/unit/dwg-ent-body.test.ts で比べる)
+use crate::dwg_bits::{Bits, R};
+use crate::dwg_obj::{data, put_h, rec, tbl_head};
+
+/// 名前 (readNameString): 文字の流れがあれば TU、無ければ本体の流れの T。REC at = 1 (T) か 2 (TU)、at+1 = 位置、at+2 = 長さ
+fn name(r: &mut Bits, sr: Option<&mut Bits>, out: &mut Vec<u8>, at: usize) -> R<()> {
+    let (k, (o, n)) = match sr { Some(s) => (2.0, s.tu_raw(out)?), None => (1.0, r.text_raw(out)?) };
+    let x = rec();
+    x[at] = k; x[at + 1] = o as f64; x[at + 2] = n as f64;
+    Ok(())
+}
+
+/// ハンドルの区画 (handleSectionReader): R2010 からは別の流れ。R13〜R2007 は start + ds から。ただし ds がオブジェクトの終わりまで届いて
+/// ハンドルの入る余地が無いとき (R2004 まで、または文字の流れの無い R2007) は今の位置から (R2007 は 1 ビット読み飛ばす)
+fn handle_section(r: &mut Bits, v: i32, start: f64, ds: f64, has_sr: bool) -> R<()> {
+    if ds > 0.0 && start + ds + 8.0 > r.end as f64 && (v <= 18 || (v == 21 && !has_sr)) {
+        if v == 21 { r.bit()?; }
+        return Ok(());
+    }
+    r.pos = (start + ds) as i64;
+    Ok(())
+}
+
+#[no_mangle]
+pub extern "C" fn dwg_tbl(kind: i32, pos: f64, end: f64, ver: i32, flags: i32, spos: f64, send: f64, hpos: f64, hend: f64, start: f64, ds_in: f64) -> i32 {
+    let d = data();
+    let mut r = Bits::new(d, pos as i64, end as i64);
+    let mut sr = if spos.is_nan() { None } else { Some(Bits::new(d, spos as i64, send as i64)) };
+    let mut hr = if hpos.is_nan() { None } else { Some(Bits::new(d, hpos as i64, hend as i64)) };
+    let mut out: Vec<u8> = Vec::new();
+    let st = match kind {
+        51 => layer(&mut r, sr.as_mut(), hr.as_mut(), ver, flags, start, ds_in, &mut out),
+        _ => Err(-1),
+    };
+    crate::set_result(out);
+    rec()[1] = r.pos as f64;
+    match st { Ok(()) => 0, Err(e) => e }
+}
+
+/// ハンドルを n 個まで読む (REC at + 5i に put_h)。REC cnt = 読めた数、cnt+1 = 止まったときの状態 (0 = 止まらず)
+fn handles(h: &mut Bits, n: usize, at: usize, cnt: usize) {
+    let mut k = 0;
+    let mut st = 0;
+    while k < n {
+        match h.handle() { Ok(x) => { put_h(at + 5 * k, Some(x)); k += 1; } Err(e) => { st = e; break; } }
+    }
+    let o = rec();
+    o[cnt] = k as f64; o[cnt + 1] = st as f64;
+}
+
+/// 画層 (LAYER、型 51。0.11801 までの parseLayerObject)。REC 5〜7 = 名前、8 = 凍結、9 = 表示 (R14 まで。R2000 からは旗から JS が)、
+/// 10 = 印 (R2000 からの BS の旗。R14 までは NaN)、11 = 色 (R2004 からは CMC の値 BL、それより前は BS)、
+/// 12 = 読めた線種の候補のハンドルの数、13 = ハンドルの所で止まったときの状態、14〜38 = 候補のハンドル 5 つ。
+/// ハンドルの区画では 親・反応・外部辞書を読み飛ばし、候補を 5 つまで読む (止まっても見出し・データは返す)
+#[allow(clippy::too_many_arguments)]
+fn layer(r: &mut Bits, mut sr: Option<&mut Bits>, hr: Option<&mut Bits>, v: i32, flags: i32, start: f64, ds_in: f64, out: &mut Vec<u8>) -> R<()> {
+    let (reac, xdm) = tbl_head(r, v, flags)?;
+    let ds = if rec()[2].is_nan() { ds_in } else { rec()[2] };
+    { let o = rec(); o[3] = reac as f64; o[4] = xdm as i32 as f64; o[12] = 0.0; o[13] = 0.0; }
+    name(r, sr.as_deref_mut(), out, 5)?;
+    r.bit()?;
+    if flags & 1 == 0 { r.bs()?; }
+    r.bit()?;
+    if v <= 14 {
+        let frozen = r.bit()?; let off = r.bit()?; r.bit()?; r.bit()?;
+        let o = rec(); o[8] = frozen as i32 as f64; o[9] = (!off) as i32 as f64; o[10] = f64::NAN;
+    } else {
+        let f = r.bs()?;
+        let o = rec(); o[8] = f64::NAN; o[9] = f64::NAN; o[10] = f as f64;
+    }
+    let col = if v >= 18 { r.bs()?; r.bl()? } else { r.bs()? };
+    rec()[11] = col as f64;
+    // ハンドルの区画 (止まっても上の値は使う: 0.11801 までの内側の try)
+    let has_sr = sr.is_some();
+    let res = match hr {
+        Some(h) => layer_handles(h, reac, xdm),
+        None => handle_section(r, v, start, ds, has_sr).and_then(|_| layer_handles(r, reac, xdm)),
+    };
+    if let Err(e) = res { rec()[13] = e as f64; }
+    Ok(())
+}
+
+fn layer_handles(h: &mut Bits, reac: i32, xdm: bool) -> R<()> {
+    h.handle()?;
+    for _ in 0..reac.max(0) { h.handle()?; }
+    if !xdm { h.handle()?; }
+    handles(h, 5, 14, 12);
+    Ok(())
+}
