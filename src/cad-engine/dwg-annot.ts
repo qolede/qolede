@@ -32,34 +32,4 @@ export interface DwgMLeader {
 }
 // 【変更 0.10721】MULTILEADER の読み (readDwgMLeader) は rust/kernels の dwg_ent.rs に移した (読み終えた形は上の DwgMLeader)
 
-/** 寸法スタイル (DIMSTYLE、20.4.68) の文字の高さ・尺度・文字の隙間。名前などの共通の部分を読んだ後から */
-export function readDwgDimStyleSizes(r: DwgBitReader, T: () => string, v: number): { scale: number; txt: number; gap: number; asz: number } {
-  if (v <= 14) {
-    for (let i = 0; i < 11; i++) r.readBit();   // DIMTOL〜DIMSOXD
-    r.readUnsignedByte(); r.readUnsignedByte();   // DIMALTD・DIMZIN
-    r.readBit(); r.readBit();                     // DIMSD1・DIMSD2
-    for (let i = 0; i < 3; i++) r.readUnsignedByte();   // DIMTOLJ・DIMJUST・DIMFIT
-    r.readBit();                                  // DIMUPT
-    for (let i = 0; i < 4; i++) r.readUnsignedByte();   // DIMTZIN・DIMALTZ・DIMALTTZ・DIMTAD
-    for (let i = 0; i < 6; i++) r.readBS();       // DIMUNIT〜DIMALTTD
-    const scale = r.readBD();
-    const asz = r.readBD();                       // 【追加 0.1211】DIMASZ (引出線の矢印)
-    for (let i = 0; i < 7; i++) r.readBD();       // DIMEXO〜DIMTM
-    const txt = r.readBD();
-    for (let i = 0; i < 6; i++) r.readBD();       // DIMCEN〜DIMTFAC
-    const gap = r.readBD();
-    return { scale, txt, gap, asz };
-  }
-  T(); T();                                       // DIMPOST・DIMAPOST
-  const scale = r.readBD();
-  const asz = r.readBD();                         // 【追加 0.1211】DIMASZ (引出線の矢印)
-  for (let i = 0; i < 7; i++) r.readBD();         // DIMEXO〜DIMTM
-  if (v >= 21) { r.readBD(); r.readBD(); r.readBS(); readDwgCmc(r, T, v); }   // DIMFXL・DIMJOGANG・DIMTFILL・DIMTFILLCLR
-  for (let i = 0; i < 6; i++) r.readBit();        // DIMTOL〜DIMSE2
-  r.readBS(); r.readBS(); r.readBS();             // DIMTAD・DIMZIN・DIMAZIN
-  if (v >= 21) r.readBS();                        // DIMARCSYM
-  const txt = r.readBD();
-  for (let i = 0; i < 6; i++) r.readBD();         // DIMCEN〜DIMTFAC
-  const gap = r.readBD();
-  return { scale, txt, gap, asz };
-}
+// 【変更 0.11805】寸法スタイル (DIMSTYLE、20.4.68) の文字の高さ・尺度・隙間の読み (readDwgDimStyleSizes) は rust/kernels の dwg_tbl.rs (dimstyle) に移した
