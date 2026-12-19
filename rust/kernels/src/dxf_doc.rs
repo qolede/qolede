@@ -421,6 +421,7 @@ fn put_geom(d: &Doc, t: usize, idx: &[u32], out: &mut Vec<f64>) {
         b"SECTION" => section(d, idx, out),
         b"MESH" => mesh(d, idx, out),   // 【追加 0.10856】段 D5 の 6
         b"HATCH" | b"MPOLYGON" => hatch(d, idx, ty == b"MPOLYGON", out),   // 【追加 0.10857】
+        b"VIEWPORT" => { let t: Vec<usize> = idx.iter().map(|&k| k as usize).collect(); viewport(d, &t, out); }   // 【追加 0.10859】段 D6
         // 【追加 0.10858】円弧に沿う文字: [10, 20, 40, 50, 51, 42, 41, 43, 44, 45, 46, 70, 71, 72, 73, 1 の位置, 7 の位置]
         b"ARCALIGNEDTEXT" => out.extend_from_slice(&[g(10, 0.0), g(20, 0.0), g(40, 0.0), g(50, 0.0), g(51, 0.0), g(42, 2.5), g(41, 1.0), g(43, 0.0),
             g(44, 0.0), g(45, 0.0), g(46, 0.0), g(70, 0.0), g(71, 0.0), g(72, 0.0), g(73, 0.0), pos_of(d, idx, 1), pos_of(d, idx, 7)]),
@@ -620,6 +621,149 @@ fn mleader(d: &Doc, idx: &[u32], out: &mut Vec<f64>) {
         (true, Some(bi)) => out.extend_from_slice(&[1.0, b_name, bi.0, bi.1, b_sx, b_sy, b_rot * 180.0 / std::f64::consts::PI]),
         _ => out.extend_from_slice(&[0.0; 7]),
     }
+}
+/// 【追加 0.10859】ビューポート (dxf.ts の parseViewportCodes の読み)。toks は図形の組 (0 の後) の並びの番号。
+///   [69, 10, 20, 40, 41, 12 と 17 の後の中心 x, y, 17, 27, 45, 51 (R12 の拡張データ MVIEW で決めた値を含む), 68, 90, 340 の位置,
+///    凍結した画層の数, (種類 (0 = 1003 の名前・1 = 331 のハンドル), 位置)…]。位置は toks の中の番号。数は JS の parseInt (基数なし)
+fn viewport(d: &Doc, toks: &[usize], out: &mut Vec<f64>) {
+    let (mut id, mut cx, mut cy, mut w, mut h, mut dcx, mut dcy, mut tx, mut ty, mut mh, mut tw, mut st, mut sf) =
+        (0f64, 0f64, 0f64, 0f64, 0f64, 0f64, 0f64, 0f64, 0f64, 0f64, 0f64, 1f64, 0f64);
+    let (mut x_mview, mut x_acad, mut x1010, mut x1020) = (false, false, 0f64, 0f64);
+    let mut x1040: Vec<f64> = Vec::new();
+    let mut frozen: Vec<f64> = Vec::new();
+    let mut clip = -1f64;
+    let or0 = |v: f64| if v.is_nan() || v == 0.0 { 0.0 } else { v };
+    for (j, &k) in toks.iter().enumerate() {
+        let c = d.toks[k].code;
+        let val = d.val(k);
+        if c == 1001 { x_acad = js_upper_is(trim(val), b"ACAD"); x_mview = false; continue; }
+        if x_acad {
+            if c == 1000 && js_upper_is(trim(val), b"MVIEW") { x_mview = true; continue; }
+            if x_mview {
+                if c == 1010 && x1040.is_empty() && x1010 == 0.0 && x1020 == 0.0 { x1010 = or0(parse_float(val)); }
+                else if c == 1020 && x1040.is_empty() && x1020 == 0.0 { x1020 = or0(parse_float(val)); }
+                else if c == 1040 && x1040.len() < 4 { x1040.push(parse_float(val)); }
+                else if c == 1003 { frozen.extend_from_slice(&[0.0, j as f64]); }
+                continue;
+            }
+        }
+        if c >= 1000 { continue; }
+        match c {
+            340 => clip = j as f64,
+            331 => frozen.extend_from_slice(&[1.0, j as f64]),
+            68 => st = parse_int_auto(trim(val)),
+            90 => sf = or0(parse_int_auto(trim(val))),
+            69 => id = parse_int_auto(trim(val)),
+            10 => cx = parse_float(val),
+            20 => cy = parse_float(val),
+            40 => w = parse_float(val),
+            41 => h = parse_float(val),
+            12 => dcx = parse_float(val),
+            22 => dcy = parse_float(val),
+            17 => tx = parse_float(val),
+            27 => ty = parse_float(val),
+            45 => mh = parse_float(val),
+            51 => tw = parse_float(val),
+            _ => {}
+        }
+    }
+    // R12 は拡張データ ACAD の MVIEW (1010・1020 = 見る中心、1040 = 傾き・高さ・中心) に書く
+    if mh <= 0.0 && x_mview && x1040.len() >= 4 && x1040.iter().all(|v| v.is_finite()) {
+        tw = x1040[0]; mh = x1040[1]; dcx = x1040[2]; dcy = x1040[3]; tx = x1010; ty = x1020;
+    }
+    out.extend_from_slice(&[id, cx, cy, w, h, dcx + tx, dcy + ty, tx, ty, mh, tw, st, sf, clip, (frozen.len() / 2) as f64]);
+    out.extend_from_slice(&frozen);
+}
+/// JS の s.toUpperCase() === word (word は ASCII の大文字)。ASCII でない字で ASCII の 1 字になるのは ı (U+0131) → I と ſ (U+017F) → S だけ
+fn js_upper_is(s: &[u8], word: &[u8]) -> bool {
+    let mut w = word.iter();
+    for ch in st(s).chars() {
+        let u = match ch { '\u{131}' => 'I', '\u{17F}' => 'S', c if c.is_ascii() => c.to_ascii_uppercase(), _ => return false };
+        if w.next() != Some(&(u as u8)) { return false; }
+    }
+    w.next().is_none()
+}
+/// 【追加 0.10859】用紙空間の組み立ての読み (dxf.ts の parsePaperSpaceViewports・parseLayoutPaperSizes)。
+///   BLOCKS の節 [bs, be) の *Paper_Space… のブロックの中のビューポートと、OBJECTS の節 [os, oe) の LAYOUT の用紙を OUT_F64 に返す:
+///   [ビューポートの数, (名前の組の番号, 2 つ目以降か, 組の始めの番号, viewport の値…)…, 用紙の数, (71, 44, 45, 73, 1 の番号, 72, 40, 41, 42, 43, 330 の番号)…]。
+///   組の番号は並び全体の番号 (-1 = 無し)。用紙は w・h が正で 71 が 0 以上のものだけ (MODEL かどうかを決めるのは JS)
+#[no_mangle]
+pub unsafe extern "C" fn dxf_doc_paper(bs: usize, be: usize, os: usize, oe: usize) -> u32 {
+    let d = doc();
+    let out = &mut *std::ptr::addr_of_mut!(crate::OUT_F64);
+    out.clear();
+    let (be, oe) = (be.min(d.toks.len()), oe.min(d.toks.len()));
+    // ---- ビューポート (前の JS の状態の移り方のまま) ----
+    let at = out.len();
+    out.push(0.0);
+    {
+        let (mut c_blk, mut is_ps, mut in_hdr, mut seen_vp) = (-1f64, false, false, false);
+        let mut c_vp = false;   // 今の図形が VIEWPORT か
+        let mut e0 = 0usize;   // 今の図形の組の始め
+        let emit = |out: &mut Vec<f64>, name: f64, sub: bool, s: usize, e: usize| {
+            out.extend_from_slice(&[name, sub as u8 as f64, s as f64]);
+            let t: Vec<usize> = (s..e).collect();
+            viewport(d, &t, out);
+            out[at] += 1.0;
+        };
+        let is_end = |k: usize| d.tval(k) == b"ENDBLK";
+        let mut i = bs;
+        while i < be {
+            let c = d.toks[i].code;
+            if c == 0 && d.tval(i) == b"BLOCK" {
+                if is_ps && c_vp && i > e0 { emit(out, c_blk, seen_vp, e0, i); }
+                c_blk = -1.0; is_ps = false; in_hdr = true; c_vp = false; e0 = i + 1; seen_vp = false;
+            } else if in_hdr && c == 2 {
+                c_blk = i as f64;
+                is_ps = d.tval(i).starts_with(b"*Paper_Space");
+            } else if in_hdr && c == 0 {
+                in_hdr = false;
+                if is_ps {
+                    if is_end(i) { c_blk = -1.0; is_ps = false; } else { c_vp = d.tval(i) == b"VIEWPORT"; e0 = i + 1; }
+                }
+            } else if !in_hdr && is_ps {
+                if c == 0 {
+                    if c_vp { emit(out, c_blk, seen_vp, e0, i); seen_vp = true; }
+                    if is_end(i) { c_blk = -1.0; is_ps = false; c_vp = false; seen_vp = false; } else { c_vp = d.tval(i) == b"VIEWPORT"; e0 = i + 1; }
+                }
+            } else if c == 0 && is_end(i) {
+                in_hdr = false; c_blk = -1.0; is_ps = false; seen_vp = false;
+            }
+            i += 1;
+        }
+        if is_ps && c_vp && be > e0 { emit(out, c_blk, seen_vp, e0, be); }
+    }
+    // ---- LAYOUT の用紙 ----
+    let at = out.len();
+    out.push(0.0);
+    {
+        let (mut in_l, mut in_ps, mut in_ls) = (false, false, false);
+        let mut v = [0f64; 11];
+        let reset = |v: &mut [f64; 11]| { *v = [-1.0, 0.0, 0.0, 0.0, -1.0, 1.0, 0.0, 0.0, 0.0, 0.0, -1.0]; };
+        reset(&mut v);
+        let flush = |in_l: bool, v: &[f64; 11], out: &mut Vec<f64>| { if in_l && v[1] > 0.0 && v[2] > 0.0 && v[0] >= 0.0 { out.extend_from_slice(v); out[at] += 1.0; } };
+        for i in os..oe {
+            let c = d.toks[i].code;
+            if c == 0 {
+                flush(in_l, &v, out);
+                in_l = d.tval(i) == b"LAYOUT"; in_ps = false; in_ls = false; reset(&mut v);
+            } else if in_l {
+                let val = d.val(i);
+                if c == 100 {
+                    let sc = d.tval(i);
+                    in_ps = sc == b"AcDbPlotSettings";
+                    if sc == b"AcDbLayout" { in_ls = true; in_ps = false; }
+                } else if in_ps {
+                    match c { 40 => v[6] = parse_float(val), 41 => v[7] = parse_float(val), 42 => v[8] = parse_float(val), 43 => v[9] = parse_float(val),
+                        44 => v[1] = parse_float(val), 45 => v[2] = parse_float(val), 72 => v[5] = parse_int_auto(trim(val)), 73 => v[3] = parse_int_auto(trim(val)), _ => {} }
+                } else if in_ls {
+                    match c { 1 => v[4] = i as f64, 71 => v[0] = parse_int_auto(trim(val)), 330 => v[10] = i as f64, _ => {} }
+                }
+            }
+        }
+        flush(in_l, &v, out);
+    }
+    0
 }
 /// 【追加 0.10857】HATCH・MPOLYGON (dxf.ts の hatchOf・readHatchPaths・hatchPatLines) の読み。辺の点にする所 (arcEdgePoints など) は DWG と共通の
 ///   dwg-hatch.ts のまま (JS)。並び:
