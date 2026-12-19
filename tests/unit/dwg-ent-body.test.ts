@@ -755,8 +755,9 @@ function tblRun(P: any, Rd: any, ver: number, data: Uint8Array, seed: number, ty
   p.objectMap = new Map([[0x10n, 1]]);
   p.getObjectReaderAndType = () => tblInfo(Rd, data, ver, rnd, type);
   const names = (h: bigint) => (h % 3n === 0n ? 'N' + h : '');
-  p.resolveLineTypeName = names;
+  if (type !== 57) p.resolveLineTypeName = names;
   p._lineTypeNameCache = new Map();
+  p.ltypeHandles = [0x10n];
   let out: unknown;
   try { out = call(p); } catch (e) { out = 'E:' + (e as Error).name + ':' + (e as Error).message; }
   return show(out);
@@ -764,6 +765,7 @@ function tblRun(P: any, Rd: any, ver: number, data: Uint8Array, seed: number, ty
 describe.skipIf(!has)('表のオブジェクト (0.11802〜)', () => {
   const TABLES: [number, string, (p: any) => unknown][] = [
     [51, '画層', p => p.parseLayerObject(0x10n)],
+    [57, '線種', p => [p.parseLineTypes(), p.resolveLineTypeName(0x10n)]],   // 【追加 0.11803】
   ];
   for (const ver of [14, 15, 18, 21, 24, 27, 32]) {
     test('版 ' + ver, async () => {
