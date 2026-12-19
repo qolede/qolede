@@ -10,11 +10,12 @@
 //     jtdxSubs・jtdxDoc・jtdxSpans・jtdxTokens (書式の範囲・字句の区切りを JS に渡す口) はこの中に入れて消した
 //   0.9371 jtdParse・jtdFragments: 本文の流れの字句 (jtd.ts の parse・fragments)
 //   0.9891 jtdPic・jtdGci・jtdLinks: 埋め込みの画像 (JPEG・PNG・GIF・DIB)・JSSnapShot32 の画像と文字・図の SVG・埋め込みと枠の組 (jtd_pic.rs)
+//   0.10621 jtdFigures・jtdFrameFigures: 図形 (/FigureData の FDMVector) の SVG と枠に結ぶ所 (jtd-figure.ts の figures・frameFigures。jtd_fig.rs)
 //   0.10611 jtdParagraphs・jtdLayoutBoxes: 字句を段落・表・改ページ・画像の参照の組 (blocks) にする所と枠の文字 (jtd.ts の paragraphs・layoutBoxes。jtd_blocks.rs)
 // 画面に触らない。
 // =================================================================================================
 import { takeResult, withKernels } from '../common/kernels';
-import { JTD_DRAW_SIDE, JTD_FRAMES, JTD_IMAGE_PIXELS, JTD_LAYOUT_BOXES, JTD_SNAPSHOT_RECORDS, PARA_HEAD_SCAN } from '../common/limits';   // 【追加 0.9891】(0.10611 JTD_LAYOUT_BOXES・PARA_HEAD_SCAN)
+import { JTD_DRAW_SIDE, JTD_FIGURES, JTD_FIGURE_CMDS, JTD_FIGURE_DEPTH, JTD_FIGURE_SIDE, JTD_FIGURE_SVG_CHARS, JTD_FRAMES, JTD_IMAGE_PIXELS, JTD_LAYOUT_BOXES, JTD_SNAPSHOT_RECORDS, JTD_TEXTURE_PIXELS, PARA_HEAD_SCAN } from '../common/limits';   // 【追加 0.9891】(0.10611 JTD_LAYOUT_BOXES・PARA_HEAD_SCAN、0.10621 図形の上限)
 import type { JtdBlock, JtdBox, JtdToken } from './jtd';
 
 const ascii = new TextDecoder('latin1');   // base64 の文字は ASCII だけ (windows-1252 でも同じ)
@@ -147,4 +148,27 @@ export function jtdParagraphs(tokens: JtdToken[]): JtdBlock[] {
 export function jtdLayoutBoxes(data: Uint8Array): JtdBox[] {
   const r = withKernels((k, put) => { const d = put(data); return k.jtd_layout_boxes(d.ptr, d.len, PARA_HEAD_SCAN, JTD_LAYOUT_BOXES) === 1 ? takeResult(k) : null; });
   return r ? JSON.parse(utf8.decode(r)) : [];
+}
+
+// 【追加 0.10621】図形の上限 (jtd_fig.rs の Lim の順)
+const FIG_LIMITS = new Uint8Array(new Uint32Array([JTD_FIGURES, JTD_FIGURE_CMDS, JTD_FIGURE_DEPTH, JTD_FIGURE_SIDE, JTD_FIGURE_SVG_CHARS, JTD_TEXTURE_PIXELS]).buffer);
+/** 【追加 0.10621】FDMVector の図形を並びの順に SVG にする (jtd_fig.rs の jtd_figures)。bm: 同じ格納庫の FDMBitmap (テクスチャ) */
+export function jtdFigures(data: Uint8Array, bm: Uint8Array | null | undefined): { w: number; h: number; svg: string; alt: [number, number, string] | null }[] {
+  const r = withKernels((k, put) => { const d = put(data), b = put(bm || new Uint8Array(0)), l = put(FIG_LIMITS); k.jtd_figures(d.ptr, d.len, b.ptr, b.len, l.ptr); return takeResult(k); });
+  return JSON.parse(utf8.decode(r));
+}
+/** 【追加 0.10621】種類 4 の枠に図形を結ぶ (jtd_fig.rs の jtd_frame_figures)。frames は枠ごとに [kind, item, id, w, h]、
+ *  stores は FDMVector ごとに [layout_data の番号 (main_data は null), FDMVector, FDMBitmap]、boxAnchors は文字枠ごとに [文字枠の番号, 目印の枠の番号]。
+ *  結果は [枠の番号 (frames の何番目), svg, layout] の並び */
+export function jtdFrameFigures(frames: [number, number, number, number, number][], stores: [number | null, Uint8Array, Uint8Array | null][], boxAnchors: [number, number[]][]): [number, string, number | null][] {
+  const nums: number[] = [frames.length, ...frames.flat(), stores.length];
+  let size = 0;
+  for (const [layout, vec, bm] of stores) { nums.push(layout === null ? 0 : 1, layout ?? 0, vec.length, bm ? bm.length : 0); size += vec.length + (bm ? bm.length : 0); }
+  nums.push(boxAnchors.length);
+  for (const [layout, ids] of boxAnchors) nums.push(layout, ids.length, ...ids);
+  const data = new Uint8Array(size);
+  let p = 0;
+  for (const [, vec, bm] of stores) { data.set(vec, p); p += vec.length; if (bm) { data.set(bm, p); p += bm.length; } }
+  const r = withKernels((k, put) => { const n = put(new Uint8Array(new Float64Array(nums).buffer)), d = put(data), l = put(FIG_LIMITS); k.jtd_frame_figures(n.ptr, n.len, d.ptr, d.len, l.ptr); return takeResult(k); });
+  return JSON.parse(utf8.decode(r));
 }

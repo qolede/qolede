@@ -11,6 +11,9 @@ import { unwrapJtdc } from '../../src/office-core/jtd-lh5';
 import * as RefCfb from './ref/cfb-ts';
 import * as RefJtd from './ref/jtd-ts';
 import * as RefJtdx from './ref/jtdx-ts';
+import * as RefFig from './ref/jtd-figure-ts';   // 【追加 0.10621】
+import { JtdFig } from '../../src/office-core/jtd-figure';   // 【追加 0.10621】
+import type { JtdxFrame } from '../../src/office-core/jtdx';
 
 const sha = (b: Uint8Array) => crypto.createHash('sha256').update(b).digest('hex');
 /** 物の指紋 (Map・型付き配列・-0・NaN・undefined も区別する)。【変更 0.9861】JSON.stringify をやめ、鍵の順・配列に足した鍵 (tabMm など)・
@@ -157,6 +160,26 @@ function compareStreams(found: Found[], bad: string[]) {
         toks: Array.from({ length: 64 }, (_, i) => ({ kind: 'imageAnchor', frameRef: i, byteStart: i * 2 })) });
       cmp('linkAnchors ' + at, () => { const x = mk(); Jtd.linkAnchors(d, frame, x.ims as never, x.toks as never, x.vecs as never); return x; },
         () => { const x = mk(); RefJtd.Jtd.linkAnchors(d, frame, x.ims as never, x.toks as never, x.vecs as never); return x; });
+    }
+    // 【追加 0.10621】図形 (/FigureData の FDMVector) の SVG と、/Frame の種類 4 の枠に結ぶ所 (文字枠の目印も)
+    if (/^FDMVector$/i.test(name)) { const bm = sib(f, 'FDMBitmap'); cmp('figures ' + at, () => JtdFig.figures(d, bm), () => RefFig.JtdFig.figures(d, bm)); }
+    if (/^Frame$/i.test(name)) {
+      const base = f.path.slice(0, -1).join('/').toLowerCase() + (f.path.length > 1 ? '/' : '');
+      const stores: [number | null, Uint8Array, Uint8Array | null][] = [];
+      for (const g of found) {
+        const p = g.path.join('/').toLowerCase();
+        if (!p.startsWith(base + 'figuredata/') || !/\/fdmvector$/.test(p) || g.path.length !== f.path.length + 2) continue;
+        const nm = g.path[g.path.length - 2], m = /^layout_data (\d+)$/.exec(nm);
+        if (!m && nm !== 'main_data') continue;
+        stores.push([m ? +m[1] : null, g.bytes, by.get(p.replace(/fdmvector$/, 'fdmbitmap')) ?? null]);
+      }
+      if (stores.length) {
+        let frames: JtdxFrame[] = [], anchors: [number, number[]][] = [];
+        try { frames = JtdX.frames(d); } catch { frames = []; }
+        const boxText = by.get(base + 'layoutboxtext');
+        if (boxText) { try { anchors = JtdX.textBoxes(boxText, by.get(base + 'layoutbox') ?? null, d).flatMap(b => (b.anchors?.length ? [[b.layout, b.anchors] as [number, number[]]] : [])); } catch { anchors = []; } }
+        cmp('frameFigures ' + at, () => JtdFig.frameFigures(frames, stores, anchors), () => RefFig.JtdFig.frameFigures(frames, stores, anchors));
+      }
     }
     if (/embed/i.test(at)) cmp('embeddedImage ' + at, () => Jtd.embeddedImage(d), () => RefJtd.Jtd.embeddedImage(d));   // 【追加 0.9771】EMF の絵
   }
