@@ -105,21 +105,27 @@ export async function pptOpen(buf: ArrayBuffer | Uint8Array, password?: string):
 /** 開いた文書のスライド (kind 0) かマスター (kind 1) の i 番目 (pptOpen の後に呼ぶ)。無ければ null */
 export async function pptSlide(kind: 0 | 1, i: number): Promise<PptSlide | null> {
   const m = await pptWasm();
-  return m.ppt_slide(kind, i) ? JSON.parse(outText(m)) as PptSlide : null;
+  return trapped(() => m.ppt_slide(kind, i)) ? JSON.parse(outText(m)) as PptSlide : null;
 }
 /** 開いた文書の書体・書式・ヘッダーとフッター (pptOpen の後に呼ぶ)。無ければ null */
 export async function pptInfo(): Promise<PptInfo | null> {
   const m = await pptWasm();
-  return m.ppt_info() ? JSON.parse(outText(m)) as PptInfo : null;
+  return trapped(() => m.ppt_info()) ? JSON.parse(outText(m)) as PptInfo : null;
 }
 /** 図の種類 (ppt_blip の返り値) */
 export const PPT_BLIP_KIND = ['', 'image/png', 'image/jpeg', 'image/bmp', 'image/tiff', 'image/emf', 'image/wmf', 'image/pict'] as const;
 /** 開いた文書の pib 番目 (1 から) の図の中身。無ければ null */
 export async function pptBlip(pib: number): Promise<{ kind: number; mime: string; bytes: Uint8Array } | null> {
   const m = await pptWasm();
-  const k = m.ppt_blip(pib);
+  const k = trapped(() => m.ppt_blip(pib));
   if (!k) return null;
   return { kind: k, mime: PPT_BLIP_KIND[k] || '', bytes: new Uint8Array(m.memory.buffer, m.out_ptr() >>> 0, m.out_len() >>> 0).slice() };
+}
+/** 【追加 0.10911】部品の呼び出し。中で止まったら (壊れた図・スライドで Rust が止まる)、次は起こし直し、文書も開き直す。
+ *  0.10910 までは開くときだけ起こし直していたので、描く途中で止まると、止まった部品をそのまま使い続けた */
+function trapped<T>(f: () => T): T {
+  try { return f(); }
+  catch (e) { modP = null; openedBy = null; throw e; }
 }
 function outText(m: PptMod): string {
   return new TextDecoder().decode(new Uint8Array(m.memory.buffer, m.out_ptr() >>> 0, m.out_len() >>> 0));
@@ -141,9 +147,9 @@ function todayStrings(d: Date): string[] {
 const IMG_MIME: Record<number, string> = { 1: 'image/png', 2: 'image/jpeg', 3: 'image/bmp' };
 /** 図の番号 → data: URL (描けない図は空。<img> の中の SVG からは blob: を読めないので data: にする) */
 async function blipUrl(m: PptMod, pib: number): Promise<string> {
-  const k = m.ppt_blip(pib);
+  const k = trapped(() => m.ppt_blip(pib));
   if (!k) return '';
-  if (k === 7) return m.ppt_pict() ? 'data:image/svg+xml;base64,' + bytesToBase64(new TextEncoder().encode(outText(m))) : '';   // 【追加 0.10755】
+  if (k === 7) return trapped(() => m.ppt_pict()) ? 'data:image/svg+xml;base64,' + bytesToBase64(new TextEncoder().encode(outText(m))) : '';   // 【追加 0.10755】
   const b = new Uint8Array(m.memory.buffer, m.out_ptr() >>> 0, m.out_len() >>> 0).slice();
   if (IMG_MIME[k]) return 'data:' + IMG_MIME[k] + ';base64,' + bytesToBase64(b);
   if (k === 5 || k === 6) {
@@ -170,8 +176,7 @@ export async function pptSvg(kind: 0 | 1, i: number, now = new Date()): Promise<
   // 置き場 (alloc) は開いた文書のバイトと別に持つ (部品は文書を写して持っているので上書きしてよい)
   const p = m.alloc(td.length) >>> 0;
   new Uint8Array(m.memory.buffer).set(td, p);
-  m.ppt_today(td.length);
-  if (!m.ppt_svg(kind, i)) return null;
+  if (!trapped(() => { m.ppt_today(td.length); return m.ppt_svg(kind, i); })) return null;
   const svg = outText(m);
   const cache = new Map<string, string>();
   for (const [, n] of svg.matchAll(/qd-blip:(\d+)/g)) if (!cache.has(n)) cache.set(n, await blipUrl(m, Number(n)));
@@ -182,7 +187,7 @@ export async function pptPictForTest(b: Uint8Array): Promise<string | null> {
   const m = await pptWasm();
   const p = m.alloc(b.length) >>> 0;
   new Uint8Array(m.memory.buffer).set(b, p);
-  return m.ppt_pict_buf(b.length) ? outText(m) : null;
+  return trapped(() => m.ppt_pict_buf(b.length)) ? outText(m) : null;
 }
 
 // 【追加 0.10757】部品は開いた文書を 1 つだけ持つ。画面が描く途中で別の .ppt が開かれても困らないように、描く前に自分の文書か確かめ、

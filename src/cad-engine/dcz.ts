@@ -325,7 +325,9 @@ export const DczReader = {
     if (grp) meta.groups = grp.starts.length;
     meta.extraRows = tab.extraRows;
     const groupOf = groupIndex(grp);
-    meta.subViews = dczMarkSubViews(rows, recs, defs, head.version);   // 【追加 0.4501】
+    // 【変更 0.10911】部品のファイル (.pzd) は部品の中身をその場に描くので、部分図の中身と見ない (0.4501〜0.10910 は版 7 の .pzd の中身を
+    //   部分図の中身として描かず、「描ける図形が見つかりません」で開けないものがあった)
+    meta.subViews = dczMarkSubViews(rows, recs, defs, head.version, meta.partFile);   // 【追加 0.4501】
     // 【変更 0.6733】部品の中身を先に決める (部品の中のまとまりへの参照は、その場ではなく部品を置いた所に描く)
     assignParts(rows, recs, defs, defsEnd, meta.partFile, defAt, rowsAll);
     const { reached, owner, members } = reachGroups(rows, grp, groupOf, recs, meta);
@@ -702,8 +704,8 @@ function reachGroups({ U32 }: DczRows, grp: DczGroups | null, groupOf: (r: numbe
  *  図面に見える配置 (0x10) が 1 つでもあれば印を付けない: 工法図 (-完成) は部品の表に無い番号 2 の配置で部分図「展開図」を置き、
  *  縮小画像にも出ている (置く位置の決まりは未解明なので、0.4500 までどおり中身をその場に描く)。版 9 以降の部分図 (p3-12 の「SGW1-SGW3_部分図」、Viewport-1 など) は
  *  中身が図面そのもの (本体はほぼ空) なので今までどおり描く */
-export function dczMarkSubViews({ U32, B }: DczRows, recs: DczRec[], defs: Def[], version: string): number {
-  if (version !== '7') return 0;
+export function dczMarkSubViews({ U32, B }: DczRows, recs: DczRec[], defs: Def[], version: string, partFile = false): number {
+  if (version !== '7' || partFile) return 0;   // 【変更 0.10911】部品のファイル (.pzd) は中身をその場に描く
   if (recs.some(rec => rec.t === 0x10 && !rec.part && !rec.hidden)) return 0;
   let marked = 0;
   for (const d of defs) {
