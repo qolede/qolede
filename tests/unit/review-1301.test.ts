@@ -5,7 +5,7 @@ import { gunzip, gunzipMembers } from '../../src/common/archive';
 import { inflate64 } from '../../src/common/inflate64';
 import { UserError, errorKind } from '../../src/common/errors';
 import { DwgReader, JwwReader, P21Reader } from '../../src/cad-engine/index';
-import { gpsLeapSeconds } from '../../src/app/formats/points/point-read';
+import { gpsLeapSeconds } from './ref/points-11505/point-read';   // 【変更 0.11505】閏秒の表は部品 (pts_head.rs)。前の TS の確かめ
 
 const enc = (s: string) => new TextEncoder().encode(s);
 const ab = (u: Uint8Array) => u.buffer.slice(u.byteOffset, u.byteOffset + u.byteLength) as ArrayBuffer;

@@ -76,6 +76,18 @@ export interface KernelsExports {
   tiff_block(data: number, len: number, params: number, wide: number, nWide: number): number;   // 【追加 0.6931】TIFF の 1 ページの復号 (rust/kernels/src/tiff_page.rs)
   tiff_reverse(data: number, len: number): number;
   /** 【追加 0.11504】TIFF の IFD とページの一覧 (0 = 出来た: takeF64・takeResult、1 短い・2 バイト順の印が無い・3 マジックナンバー) */
+  /** 【追加 0.11505】LAS の見出し (0 = 出来た: takeF64・takeResult、1 = LAS でない、2 = 対応していない点形式: takeF64 = [点形式, 1 点のバイト]) */
+  las_head(data: number, len: number, fileSize: number): number;
+  /** 【追加 0.11505】見出しの VLR の座標系 (takeResult、1 バイト = 1 字) */
+  las_cs(data: number, len: number): number;
+  /** 【追加 0.11505】EVLR の見出し 60 バイト → takeF64 = [0 飛ばす・1 座標系・-1 やめる, 長さ, id] */
+  las_evlr(data: number, len: number, rest: number, csMax: number): number;
+  /** 【追加 0.11505】EVLR の中身の座標系 (takeResult) */
+  las_evlr_cs(data: number, len: number, id: number): number;
+  /** 【追加 0.11505】色の枠 (0 = 8 ビット、8 = 16 ビット、1 = 色なし) */
+  las_col_scale(data: number, len: number, pdrf: number, recLen: number, probe: number): number;
+  /** 【追加 0.11505】LAS 1.5 の知らせ (takeResult = JSON の文字の並び) */
+  las_notes(data: number, len: number): number;
   tiff_pages(data: number, len: number, budget: number, values: number, pagesMax: number): number;
   /** 【追加 0.11504】JPEG 圧縮の YCbCr のブロック (RGBA) を RGB に (takeResult) */
   tiff_ycc_rgba(data: number, len: number, prm: number): number;

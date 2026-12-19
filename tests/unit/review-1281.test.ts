@@ -9,7 +9,8 @@ import { MeshError } from '../../src/mesh/common';
 import { numArr, type FNode } from '../../src/mesh/fbx';
 import { SimaReader, simaCountMismatch } from '../../src/cad-engine/index';
 import { NumFmt } from '../../src/office-core/numfmt';
-import { gpsLeapSeconds, lasNotes } from '../../src/app/formats/points/point-read';
+import { lasNotes } from '../../src/app/formats/points/point-read';
+import { gpsLeapSeconds } from './ref/points-11505/point-read';   // 【変更 0.11505】閏秒の表は部品 (pts_head.rs)。前の TS の確かめ
 
 describe('R1 CSV の式の防ぎ (全角の ＝ ＋ －)', () => {
   it('半角と全角の = + - の頭に \' を付ける。＠・頭の空白・ふつうの字は付けない', () => {
