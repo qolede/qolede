@@ -26,6 +26,13 @@ const KINDS: [number, string][] = [
   [32, '_entSolid'],   // 【追加 0.9873】TRACE
   [35, '_entEllipse'],   // 【追加 0.9873】
   [77, '_entLwPolyline'],   // 【追加 0.9921】
+  [15, '_entPolyline'],   // 【追加 0.9922】
+  [16, '_entPolyline'],   // 【追加 0.9922】
+  [10, '_readVertex'],   // 【追加 0.9922】頂点は _readVertex を通す (オブジェクトを開く所は差し替える)
+  [11, '_readVertex'],
+  [12, '_readVertex'],
+  [13, '_readVertex'],
+  [14, '_readVertex'],
 ];
 
 function rng(seed: number) { let s = seed >>> 0 || 1; return () => { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s; }; }
@@ -46,7 +53,12 @@ function run(p: any, R: any, ver: number, method: string, type: number, data: Ui
     r.preR2000 = ver <= 14;
     let ent: unknown;
     p._pend = null;
-    try { ent = p[method]({ r, type, sr: null }); } catch (e) { ent = 'E:' + (e as Error).name + ':' + (e as Error).message; }
+    try {
+      if (method === '_readVertex') {   // 【追加 0.9922】開く所・共通のハンドル・位置の確かめを差し替えて、本体の読みだけを通す
+        Object.assign(p, { objectMap: new Map([[1n, 0]]), _claimOffset: () => true, _openEntity: () => ({ r, type, sr: null }), _commonHandles: () => ({}) });
+        ent = p._readVertex(1n);
+      } else ent = p[method]({ r, type, sr: null });
+    } catch (e) { ent = 'E:' + (e as Error).name + ':' + (e as Error).message; }
     out.push(show([ent, p._pend, r.position()]));   // 【変更 0.9921】後で組み立てる控え (_pend) と、止まったときの種類 (FormatError・RangeError) も比べる
   }
   return out;
