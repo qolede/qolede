@@ -4,7 +4,7 @@
 // 向きの正解は LibreOffice 24.2 の描画 (90deg は始まりの色が左)。見本は LibreOffice の出したものでなく、同じ形を小さく作る
 import { describe, expect, test } from 'vitest';
 import { OfficeCore } from '../../src/office-core/index';
-import { odfGradientAngle } from '../../src/office-core/odp';
+import { odfGradientAngle } from './ref/odp-ts';   // 【変更 0.9913】角度の読みは rust/kernels/src/odp.rs に移した (wasm-kernels-9913 で突き合わせる)
 // @ts-ignore 試験用の書庫を作る道具 (.mjs)
 import { buildZip } from '../fixtures/zip-make.mjs';
 

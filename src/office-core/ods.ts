@@ -22,7 +22,7 @@
 import { ODS_FRAMES, ODS_MATERIAL_REPEAT, SHEET_COLS, SHEET_LINKS, SHEET_ROWS, ODS_CELLS } from '../common/limits';
 import { ignored } from '../common/ignore';
 import { base64ToBytes } from '../common/base64';   // 【追加 0.1821】
-import { takeResult, withKernels } from '../common/kernels';   // 【追加 0.9911】
+import { takeResult, withKernels, utf16Bytes } from '../common/kernels';   // 【追加 0.9911】
 import { EMU_PER_PX, OfficeError, XML_BROKEN_NOTE, makeMedia, mediaFromBytes, parseXml, propDate } from './prelude';
 import { maxDigitWidth } from './sheet-view';
 import type { OfficeMedia, OfficeMediaRef, OfficeUrls, OfficeZip } from './prelude';
@@ -56,12 +56,11 @@ interface RawBook {
   date1904: boolean; active: number; sheets: { name: string; state: 'visible' | 'hidden' }[];
   defaultFont: { name: string; sz: number }; meta: Record<string, string>; xfs: XlXf[];
 }
-const u16Of = (s: string) => { const u = new Uint16Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return new Uint8Array(u.buffer); };
 
 /** OpenDocument の表計算 (ods・fods) を読み、Excel と同じ形の帳簿 (XlWorkbook) と文書のプロパティにする */
 export function readOds(src: OdsSources): { wb: XlWorkbook; props: DocProps } {
   const { broken, book, sheets: raws } = withKernels((k, put) => {
-    const part = (t: string | null) => t ? { ptr: put(u16Of(t)).ptr, len: t.length } : { ptr: 0, len: 0 };
+    const part = (t: string | null) => t ? { ptr: put(utf16Bytes(t)).ptr, len: t.length } : { ptr: 0, len: 0 };
     const c = part(src.content), s = part(src.styles), g = part(src.settings), m = part(src.meta);
     const lim = put(new Uint8Array(new Float64Array([SHEET_ROWS, SHEET_COLS, ODS_CELLS, SHEET_LINKS, ODS_MATERIAL_REPEAT]).buffer));
     const rc = k.ods_read(c.ptr, c.len, s.ptr, s.len, g.ptr, g.len, m.ptr, m.len, src.flat ? 1 : 0, lim.ptr);
