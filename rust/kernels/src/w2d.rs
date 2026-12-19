@@ -2,7 +2,7 @@
 // そのまま写した: 見出し・1 バイトの命令・拡張 ASCII の ( … )・2 進の拡張 { … }・圧縮 (zlib・古い LZ) の展開と入れ子・
 // 途中で読めない記録があればそこまでの図形を残して止める所まで同じ。JS の値の決まり (Number()・String(配列)・slice の負の位置・
 // Map の鍵・Math.round) も写した。
-// ASCII でないバイトの文字は、読んだその場で JS の decodeShortText (UTF-8 か Shift_JIS か) を呼んで UTF-16 にする (js_text_decode)。
+// ASCII でないバイトの文字は、読んだその場で text_encoding.rs の short_text (UTF-8 か Shift_JIS か。0.9811 までは JS の decodeShortText) で UTF-16 にする。
 // 外枠の左辺の長さも JS の Math.hypot を呼ぶ (値を前と同じにするため)。W2D の読み方の決まりはこのファイルだけにある
 // (JS は結果の並びから形の物を作るだけ。0.9441 までの TypeScript の版は tests/unit/ref/dwf-w2d-ts.ts に凍結した)。
 // 受け渡し (w2d_begin・w2d_step・w2d_end): 結果は区切りごとに OUT_F64 (記録の並び) と RESULT (文字と画像の中身のバイト)。並びは dwf-w2d.ts の W2dOutReader が読む。
@@ -12,9 +12,6 @@ use crate::{bytes, set_result, OUT_F64};
 
 #[link(wasm_import_module = "env")]
 extern "C" {
-    /// バイトの文字を JS で読み (decodeShortText、読めなければ Shift_JIS)、UTF-16 の符号の数を返す。符号は js_text_take で受け取る
-    fn js_text_decode(p: *const u8, n: usize) -> usize;
-    fn js_text_take(dst: *mut u16);
     fn js_hypot(a: f64, b: f64) -> f64;
 }
 
@@ -32,15 +29,9 @@ fn er<T>(code: u32) -> R<T> { Err(Er { code, op: 0 }) }
 type S = Vec<u16>;
 enum Node { S(S), L(Vec<Node>) }
 
-/// decodeBytes: ASCII だけなら 1 バイト 1 字 (decodeShortText と同じ)。ほかは JS が読む (js_text_decode)
+/// decodeBytes: decodeShortText (ASCII だけなら 1 バイト 1 字)、読めなければ Shift_JIS。【変更 0.9812】0.9811 までは JS の decodeShortText を呼んだ (js_text_decode)
 fn dec_bytes(raw: Vec<u8>) -> S {
-    if raw.iter().all(|&c| c < 0x80) { return raw.iter().map(|&c| c as u16).collect(); }
-    unsafe {
-        let n = js_text_decode(raw.as_ptr(), raw.len());
-        let mut u: Vec<u16> = vec![0; n];
-        if n > 0 { js_text_take(u.as_mut_ptr()); }
-        u
-    }
+    crate::text_encoding::short_text(&raw).unwrap_or_else(|| crate::mime::td(&raw, &"shift_jis".encode_utf16().collect::<Vec<u16>>(), false).unwrap_or_default())
 }
 /// hexText: 4 字ずつの 16 進なら UTF-16 の符号として戻す。そうでなければ 1 バイト 1 字
 fn hex_text(raw: &[u8]) -> Vec<u16> {
