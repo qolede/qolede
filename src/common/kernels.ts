@@ -581,6 +581,7 @@ export interface KernelsExports {
   pieces_pick(x: number, y: number, r: number): number;
   poly_in(x: number, y: number, p: number, n: number): number;
   poly_measure(p: number, n: number, closed: number): void;
+  plane_info(pool: number, lens: number): void;   // 【追加 0.10715】座標系の名前・番号の見分け (cs_name.rs。PlaneCoords.info)
   zip_dos(y: number, mo: number, d: number, h: number, mi: number, s: number): number;
 }
 
