@@ -1,13 +1,13 @@
-import { EMU_PER_PX, OfficeError, diagonalLinesCss, ooxmlAll, ooxmlAttr, fontStack, imagePlaceholder, ooxmlChild, ooxmlChildren, ooxmlNum, onOff, ooxmlPath, ptToPx, readRels, ooxmlRelId, safeUrl, svgEl, ooxmlText } from './prelude';
+import { EMU_PER_PX, OfficeError, diagonalLinesCss, ooxmlAll, ooxmlAttr, fontStack, imagePlaceholder, ooxmlChild, ooxmlChildren, ooxmlNum, ooxmlPath, ptToPx, readRels, ooxmlRelId, safeUrl, svgEl, ooxmlText } from './prelude';
 import { htmlEl } from '../common/html';   // 【変更 0.1674】0.1673 までは office-core/prelude
 import { ommlParaMaths, ommlToMath } from './omml';
 import { mathDom } from './odf-math';
 import { Dml } from './dml';
-import { DocxDoc, applyProps, fieldKind, mapSymbol, readBorder, readPPr, readRPr, roman, shdFill, simpleFlow, vmlColor, vmlLen, vmlStyle, wBorderCss } from './docx';
+import { DocxDoc, applyProps, fieldKind, mapSymbol, readPPr, readRPr, readSectPr, readTblPr, readTcPr, readTrPr, roman, simpleFlow, tblLookOf, tblPrInto, tcPrInto, vmlColor, vmlLen, vmlStyle, wBorderCss } from './docx';
 import { TWIPS_PER_PT, twPx } from './units';
 import type { OfficeRel } from './prelude';
 import type { DmlCtx } from './dml';
-import type { WBorder, WFlow, WPPr, WRPr } from './docx';
+import type { TblProps, TblState, TcProps, TcState, WBorder, WFlow, WPPr, WRPr } from './docx';
 import { yieldToMain } from '../common/yield-main';   // 【追加 0.3756】K9
 import { WORD_NEST_DEPTH } from '../common/limits';   // 【追加 0.5381】
 // 【追加 0.325】型。セクション (用紙の大きさ・余白・段組み・文書グリッド・ヘッダーとフッターの関係 ID。長さは twip)
@@ -117,27 +117,12 @@ const docxFlow = {
     const s: WSect = { pgW: 11906, pgH: 16838, mT: 1985, mB: 1701, mL: 1701, mR: 1701, hdr: 851, ftr: 992, cols: 1, colSp: 425,
       type: 'nextPage', titlePg: false, vertical: false, grid: null, headers: {}, footers: {}, pgStart: null };
     if (!sp) return s;
-    const pz = ooxmlChild(sp, 'pgSz');
-    if (pz) { s.pgW = ooxmlNum(ooxmlAttr(pz, 'w'), s.pgW); s.pgH = ooxmlNum(ooxmlAttr(pz, 'h'), s.pgH); }
-    const pm = ooxmlChild(sp, 'pgMar');
-    if (pm) {
-      s.mT = Math.abs(ooxmlNum(ooxmlAttr(pm, 'top'), s.mT)); s.mB = Math.abs(ooxmlNum(ooxmlAttr(pm, 'bottom'), s.mB));
-      s.mL = ooxmlNum(ooxmlAttr(pm, 'left') ?? ooxmlAttr(pm, 'start'), s.mL); s.mR = ooxmlNum(ooxmlAttr(pm, 'right') ?? ooxmlAttr(pm, 'end'), s.mR);
-      s.hdr = ooxmlNum(ooxmlAttr(pm, 'header'), s.hdr); s.ftr = ooxmlNum(ooxmlAttr(pm, 'footer'), s.ftr);
-    }
-    const cl = ooxmlChild(sp, 'cols');
-    if (cl) { s.cols = Math.max(1, Math.min(6, ooxmlNum(ooxmlAttr(cl, 'num'), 1))); s.colSp = ooxmlNum(ooxmlAttr(cl, 'space'), 425); }
-    const ty = ooxmlChild(sp, 'type');
-    if (ty) s.type = ooxmlAttr(ty, 'val') || 'nextPage';
-    s.titlePg = !!onOff(ooxmlChild(sp, 'titlePg'));
-    const td = ooxmlChild(sp, 'textDirection');
-    if (td && /tbRl|tbV/.test(ooxmlAttr(td, 'val') || '')) s.vertical = true;
-    const dg = ooxmlChild(sp, 'docGrid');
-    if (dg) s.grid = { type: ooxmlAttr(dg, 'type') || 'default', pitch: ooxmlNum(ooxmlAttr(dg, 'linePitch'), 360) / TWIPS_PER_PT };
-    for (const r of ooxmlChildren(sp, 'headerReference')) s.headers[ooxmlAttr(r, 'type') || 'default'] = ooxmlRelId(r);
-    for (const r of ooxmlChildren(sp, 'footerReference')) s.footers[ooxmlAttr(r, 'type') || 'default'] = ooxmlRelId(r);
-    const pn = ooxmlChild(sp, 'pgNumType');
-    if (pn && ooxmlAttr(pn, 'start') !== null) s.pgStart = ooxmlNum(ooxmlAttr(pn, 'start'), 1);
+    // 【変更 0.10784】読みは rust/kernels/src/docx.rs の sect_json。ヘッダーとフッターの関係 Id は前と同じ順に入れる
+    const { hdrs, ftrs, ...o } = readSectPr(sp);
+    Object.assign(s, o);
+    if (o.grid) s.grid = { ...o.grid };
+    for (const [t, id] of hdrs) s.headers[t] = id;
+    for (const [t, id] of ftrs) s.footers[t] = id;
     return s;
   },
   // 内容コントロール (sdt) などの入れ物をほどいて、段落と表の並びにする
@@ -660,33 +645,16 @@ const docxFlow = {
 
   // ---- 表 -----------------------------------------------------------------------------------
   async renderTable(tbl: Element, ctx: WRenderCtx) {
-    const tblPr = ooxmlChild(tbl, 'tblPr');
-    const sid = ooxmlAttr(ooxmlChild(tblPr, 'tblStyle'), 'val') || this.defTableStyle;
-    const T = this.styleT(sid) || { tblPr: [] as Element[], tcPr: [] as Element[], pPr: {}, rPr: {}, cond: new Map() };
+    // 【変更 0.10784】表・行・セルの設定の読みは rust/kernels/src/docx.rs (tblpr_json・trpr_json・tcpr_json)。ここは前と同じ順に重ねるだけ
+    const tblP = readTblPr(ooxmlChild(tbl, 'tblPr'));
+    const sid = tblP?.sid || this.defTableStyle;
+    const T = this.styleT(sid) || { tblPr: [] as TblProps[], tcPr: [] as TcProps[], pPr: {}, rPr: {}, cond: new Map() };
     // 【変更 0.3485】rowBand・colBand: 縞模様の行・列の数 (tblStyleRowBandSize・tblStyleColBandSize)
-    const tp: { borders: Record<string, WBorder | null>; mar: Record<string, number>; jc: string | null; ind: number; w: { w: number; type: string | null; pct?: number } | null; layout: string | null; rowBand: number; colBand: number } = { borders: {}, mar: { top: 0, bottom: 0, left: 108, right: 108 }, jc: null, ind: 0, w: null, layout: null, rowBand: 1, colBand: 1 };
-    const side = (n: string) => (({ start: 'left', end: 'right' } as Record<string, string>)[n] || n);
-    const readTblPr = (el: Element | null) => {
-      if (!el) return;
-      for (const k of ooxmlChildren(ooxmlChild(el, 'tblBorders'))) tp.borders[side(k.localName)] = readBorder(k);
-      for (const k of ooxmlChildren(ooxmlChild(el, 'tblCellMar'))) tp.mar[side(k.localName)] = ooxmlNum(ooxmlAttr(k, 'w'), 0);
-      const j = ooxmlChild(el, 'jc'); if (j) tp.jc = ooxmlAttr(j, 'val');
-      const ind = ooxmlChild(el, 'tblInd'); if (ind) tp.ind = ooxmlNum(ooxmlAttr(ind, 'w'), 0);
-      // 【変更 0.3485】割合の幅は "50%" とも書ける (ECMA-376 17.18.90 ST_MeasurementOrPercent)。今までは 0 と読んだ (I9)
-      const tw = ooxmlChild(el, 'tblW');
-      if (tw) { const raw = ooxmlAttr(tw, 'w') || ''; tp.w = /%\s*$/.test(raw) ? { w: 0, type: 'pct', pct: parseFloat(raw) || 0 } : { w: ooxmlNum(raw, 0), type: ooxmlAttr(tw, 'type') }; }
-      const rb = ooxmlChild(el, 'tblStyleRowBandSize'); if (rb) tp.rowBand = Math.max(1, ooxmlNum(ooxmlAttr(rb, 'val'), 1));
-      const cbs = ooxmlChild(el, 'tblStyleColBandSize'); if (cbs) tp.colBand = Math.max(1, ooxmlNum(ooxmlAttr(cbs, 'val'), 1));
-      const lay = ooxmlChild(el, 'tblLayout'); if (lay) tp.layout = ooxmlAttr(lay, 'type');
-    };
-    T.tblPr.forEach(readTblPr);
-    readTblPr(tblPr);
-    const lk = ooxmlChild(tblPr, 'tblLook');
-    const lv = lk ? parseInt(ooxmlAttr(lk, 'val') || '0', 16) || 0 : 0x04A0;
-    // 表の見た目の選び (w:tblLook)。属性があれば属性、無ければ val のビット
-    const flag = (name: string, bit: number) => lk && ooxmlAttr(lk, name) !== null ? ooxmlAttr(lk, name) === '1' : !!(lv & bit);
-    const look = { firstRow: flag('firstRow', 0x20), lastRow: flag('lastRow', 0x40), firstCol: flag('firstColumn', 0x80),
-      lastCol: flag('lastColumn', 0x100), noH: flag('noHBand', 0x200), noV: flag('noVBand', 0x400) };
+    const tp: TblState = { borders: {}, mar: { top: 0, bottom: 0, left: 108, right: 108 }, jc: null, ind: 0, w: null, layout: null, rowBand: 1, colBand: 1 };
+    for (const P of T.tblPr) tblPrInto(tp, P);
+    tblPrInto(tp, tblP);
+    // 表の見た目の選び (w:tblLook)
+    const look = tblLookOf(tblP);
     const grid = ooxmlChildren(ooxmlChild(tbl, 'tblGrid'), 'gridCol').map(g => ooxmlNum(ooxmlAttr(g, 'w'), 0));
     const nGrid = grid.length;
     // 行と、各セルの開始列 (グリッド上)
@@ -695,19 +663,18 @@ const docxFlow = {
     const flatRows = (el: Element | null) => { for (const c of ooxmlChildren(el)) { if (c.localName === 'tr') rowEls.push(c); else if (c.localName === 'sdt') flatRows(ooxmlChild(c, 'sdtContent')); else if (c.localName === 'customXml') flatRows(c); } };
     flatRows(tbl);
     for (const tr of rowEls) {
-      const trPr = ooxmlChild(tr, 'trPr');
-      if (ooxmlChild(trPr, 'del')) continue;   // 【追加 0.3485】変更履歴で削除した行は出さない (Word の最終版の表示と同じ。I9)
-      const before = ooxmlNum(ooxmlAttr(ooxmlChild(trPr, 'gridBefore'), 'val'), 0), after = ooxmlNum(ooxmlAttr(ooxmlChild(trPr, 'gridAfter'), 'val'), 0);
-      const cells: { tc: Element; tcPr: Element | null; g: number; span: number; vm: string | null; rs: number; hidden?: boolean }[] = [];
+      const trPr = readTrPr(ooxmlChild(tr, 'trPr'));
+      if (trPr?.del) continue;   // 【追加 0.3485】変更履歴で削除した行は出さない (Word の最終版の表示と同じ。I9)
+      const before = trPr ? trPr.before : 0, after = trPr ? trPr.after : 0;
+      const cells: { tc: Element; tcPr: TcProps | null; g: number; span: number; vm: string | null; rs: number; hidden?: boolean }[] = [];
       let g = before;
       const tcs: Element[] = [];
       const flatCells = (el: Element | null) => { for (const c of ooxmlChildren(el)) { if (c.localName === 'tc') tcs.push(c); else if (c.localName === 'sdt') flatCells(ooxmlChild(c, 'sdtContent')); else if (c.localName === 'customXml') flatCells(c); } };
       flatCells(tr);
       for (const tc of tcs) {
-        const tcPr = ooxmlChild(tc, 'tcPr');
-        const span = Math.max(1, ooxmlNum(ooxmlAttr(ooxmlChild(tcPr, 'gridSpan'), 'val'), 1));
-        const vm = ooxmlChild(tcPr, 'vMerge');
-        cells.push({ tc, tcPr, g, span, vm: vm ? (ooxmlAttr(vm, 'val') === 'restart' ? 'restart' : 'cont') : null, rs: 1 });
+        const tcPr = readTcPr(ooxmlChild(tc, 'tcPr'));
+        const span = tcPr ? tcPr.span : 1;
+        cells.push({ tc, tcPr, g, span, vm: tcPr ? tcPr.vm : null, rs: 1 });
         g += span;
       }
       rows.push({ tr, trPr, before, after, cells, end: g });
@@ -740,11 +707,11 @@ const docxFlow = {
     for (let ri = 0; ri < nRows; ri++) {
       const row = rows[ri];
       const tr = htmlEl('tr');
-      const th = ooxmlChild(row.trPr, 'trHeight');
+      const th = row.trPr?.h;
       if (th) {
-        const v = ooxmlNum(ooxmlAttr(th, 'val'), 0);
+        const v = th[0];
         if (v) tr.style.height = twPx(v) + 'px';
-        if (ooxmlAttr(th, 'hRule') === 'exact') tr.classList.add('ofd-exact');
+        if (th[1]) tr.classList.add('ofd-exact');
       }
       if (row.before) { const td = htmlEl('td', 'ofd-gap'); td.colSpan = row.before; tr.appendChild(td); }
       for (const cell of row.cells) {
@@ -779,20 +746,13 @@ const docxFlow = {
           cP = Object.assign(cP, cd.pPr);
           cR = Object.assign(cR, cd.rPr);
           tcPrs.push(...cd.tcPr);
-          for (const tpr of cd.tblPr) for (const b of ooxmlChildren(ooxmlChild(tpr, 'tblBorders'))) cb[side(b.localName)] = readBorder(b);
+          for (const tpr of cd.tblPr) for (const [k, b] of tpr.bdr) cb[k] = { ...b };
         }
         if (cell.tcPr) tcPrs.push(cell.tcPr);
         // セルの設定 (塗り・罫線・余白・縦位置・文字の向き)
-        const tb: Record<string, WBorder | null> = {};
-        let shd = null, va = null, dirV = null, mar = { ...tp.mar };
-        for (const e of tcPrs) {
-          for (const b of ooxmlChildren(ooxmlChild(e, 'tcBorders'))) tb[side(b.localName)] = readBorder(b);
-          const s = ooxmlChild(e, 'shd');
-          if (s) shd = shdFill(s);
-          const v = ooxmlChild(e, 'vAlign'); if (v) va = ooxmlAttr(v, 'val');
-          const d = ooxmlChild(e, 'textDirection'); if (d) dirV = ooxmlAttr(d, 'val');
-          for (const m of ooxmlChildren(ooxmlChild(e, 'tcMar'))) mar[side(m.localName)] = ooxmlNum(ooxmlAttr(m, 'w'), 0);
-        }
+        const cs: TcState = { tb: {}, shd: null, va: null, dirV: null, mar: { ...tp.mar } };
+        for (const e of tcPrs) tcPrInto(cs, e);
+        const { tb, shd, va, dirV, mar } = cs;
         const edge = (name: string, outer: string, inner: string, isOuter: boolean) => {
           const b = tb[name] || (isOuter ? cb[outer] : cb[inner]);
           return b ? wBorderCss(b) : 'none';
