@@ -18,12 +18,17 @@ export interface DmlLine { color: string; alpha: number; width: number; dash: st
 export type DmlSpFill = { color: string; alpha: number; grad?: { pos: number; c: DmlColor }[]; ang?: number } | 'grp' | 'blip' | null;
 export interface DmlSp { xf?: DmlXfrm | null; fill?: DmlSpFill; line?: DmlLine | null; }
 
-// テーマは色の名前と色を U+0001 で、線の太さを , で区切り、間を U+0002 にして渡す (同じテーマは 1 度だけ作る)
+// テーマは色の名前と色を U+0001 で、線の太さを , で、書体 4 つ (null は U+0003) を U+0001 で区切り、間を U+0002 にして渡す (同じテーマは 1 度だけ作る)
 const themeText = new WeakMap<OfficeTheme, string>();
 function themeOf(th: OfficeTheme | null | undefined): string {
   if (!th) return '';
   let t = themeText.get(th);
-  if (t === undefined) { t = Object.entries(th.colors).flat().join('\u0001') + '\u0002' + (th.lineW || []).join(','); themeText.set(th, t); }
+  if (t === undefined) {
+    const fo = th.fonts || {} as Partial<OfficeTheme['fonts']>;
+    t = Object.entries(th.colors).flat().join('\u0001') + '\u0002' + (th.lineW || []).join(',') + '\u0002'
+      + [fo.majorLatin, fo.majorEa, fo.minorLatin, fo.minorEa].map(x => x ?? '\u0003').join('\u0001');
+    themeText.set(th, t);
+  }
   return t;
 }
 export const SP_XF = 1, SP_FILL = 2, SP_LINE = 4;
@@ -40,4 +45,22 @@ export function dmlSp(spPr: Element | null, style: Element | null, theme: Office
 /** 位置・大きさ・回転・反転 (xfrm が無ければ null) */
 export function xfrmOf(spPr: Element | null): DmlXfrm | null {
   return spPr ? dmlSp(spPr, null, null, SP_XF).xf ?? null : null;
+}
+
+// 【追加 0.10402】図形の中の文字の読みは rust/kernels/src/dml_sp.rs の dml_text (0.10401 までの dml.ts の dmlText・runStyle・hasText と
+//   renderShape の文字の枠の読みは tests/unit/ref/dml-text-ts.ts)。CSS の値まで部品が決め、dml.ts は要素を作るだけ
+/** 文字の一続き (br は改行。sz は pt で、null なら既定の大きさ、base は上付き・下付き、lat・ea は書体 [null なら既定]) */
+export type DmlRun = { br: true } | { br?: undefined; t: string; sz: number | null; b?: true; i?: true; deco?: string; base?: 'super' | 'sub'; color: string; lat: string | null; ea: string | null };
+export interface DmlPara { align?: string; marL?: number; ind?: number; runs: DmlRun[]; }
+/** has: 文字があるか、pad: 内側の余白 [上, 右, 下, 左] (px)、justify: 縦の寄せ (CSS)、writing: 縦書き (v180 は 180 度回す)、paras: 段落 */
+export interface DmlText { has: boolean; pad: [number, number, number, number]; justify: string; writing: 'v' | 'v180' | null; nowrap: boolean; paras?: DmlPara[]; }
+/** txBody・style・bodyPr を読む (paras = false なら段落を読まない) */
+export function dmlTextRead(tb: Element | null, style: Element | null, bodyPr: Element | null, theme: OfficeTheme | null | undefined, paras: boolean): DmlText {
+  const text = elTree(bodyPr, elTree(style, elTree(tb))).join('');
+  const th = themeOf(theme);
+  return withKernels((k, put) => {
+    const t = put(utf16Bytes(text)), h = put(utf16Bytes(th));
+    k.dml_text(t.ptr, text.length, h.ptr, th.length, paras ? 1 : 0);
+    return JSON.parse(new TextDecoder().decode(takeResult(k))) as DmlText;
+  });
 }

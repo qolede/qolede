@@ -1,5 +1,6 @@
 // 【凍結 0.10401】0.10400 までの src/office-core/dml.ts の xfrmOf・fillOf・lineOf (試験で rust/kernels/src/dml_sp.rs と比べる。直さない)
-import { EMU_PER_PX, dmlColor, ooxmlAttr, ooxmlChild, ooxmlChildren, ooxmlNum } from '../../../src/office-core/prelude';
+import { EMU_PER_PX, ooxmlAttr, ooxmlChild, ooxmlChildren, ooxmlNum } from '../../../src/office-core/prelude';
+import { dmlColor } from './dml-color-ts';   // 【変更 0.10402】
 import type { OfficeTheme } from '../../../src/office-core/prelude';
 type DmlColor = { color: string; alpha: number };
 export interface DmlFill { color?: string; alpha?: number; grad?: { pos: number; c: DmlColor }[]; ang?: number; blip?: Element; }
