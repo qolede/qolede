@@ -79,7 +79,7 @@ pub(crate) fn js_number(t: &[u8]) -> f64 {
     if i != body.len() { return f64::NAN; }
     match std::str::from_utf8(t).ok().and_then(|x| x.parse::<f64>().ok()) { Some(v) => v, None => f64::NAN }
 }
-pub(crate) fn radix_number(d: &[u8], radix: u32) -> f64 {
+fn radix_number(d: &[u8], radix: u32) -> f64 {
     if d.is_empty() { return f64::NAN; }
     let bits = match radix { 16 => 4, 8 => 3, _ => 1 };
     let mut v: u128 = 0;
