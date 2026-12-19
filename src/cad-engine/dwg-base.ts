@@ -446,39 +446,22 @@ export class BaseDwgParser {
   _readBlockHeader(h: bigint, model: boolean): { rawBName: string; basePt: number[]; oHdrs: bigint[] } | null {
     const info = this.getObjectReaderAndType(this.objectMap.get(h));
     if (!model && info.type !== 49) return null;
-    const r = info.reader, sr = info.stringReader, r2004 = this.ver <= 18;
-    const { numReactors, xDicMissing } = this._objHead(info);
-    // 名前は R2004 まで本体の T、R2007 からは文字列の流れの TU (R2007 以降のモデル空間は名前を読まない)
-    const rawBName = r2004 ? r.readText() : model ? '' : sr ? sr.readTU() : '';
-    if (!model && rawBName.startsWith('*Model_Space')) return null;
+    // 【変更 0.10906】読み (見出し・名前・旗・図形の数・基点・外部参照のパス・ハンドルの区画の図形のハンドル) は rust/kernels の dwg_tbl.rs
+    // (dwg_tbl の 2009、モデル空間は 2010)。並びは 0.10905 までと同じ:
+    // 名前は R2004 まで本体の T、R2007 からは文字列の流れの TU (R2007 以降のモデル空間は名前を読まない)。
     // 【修正 0.1087】所有の数 (BL) は、外部参照でも上書きの外部参照でもないブロックだけが持つ (ezdwg 0.22 の CHANGELOG の失敗の型)。
-    // 0.1086 までは外部参照のブロックでも読み、そこから後ろ (基点など) がずれていた。R2007 からは外部参照の番号 (BS) が無い
-    r.readBit();   // 64 の旗
-    if (r2004) r.readBS();   // 外部参照の番号 + 1 (R2004 まで)
-    const f = [r.readBit(), r.readBit(), r.readBit(), r.readBit(), r.readBit(), r.readBit()];   // 依存・無名・属性・外部参照・上書き・読み込み済み
-    const xref = !model && !!(f[3] || f[4]);
-    const oCnt = xref ? 0 : r.readBL();
-    const basePt = r.read3BD();
-    if (r2004) {
-      const xrefPath = r.readText();
-      if (xref) ParseWarn.xref(rawBName, xrefPath);   // 【追加 0.1087】外部参照は中身が無い。読み込みの記録に出す
-      let c = 0, b;
-      do { b = r.readUnsignedByte(); c++; } while (c < 100 && b !== 0);
-    } else if (xref) {   // 【追加 0.1087】ファイル名は文字列の流れで名前の次
-      let xrefPath = '';
-      try { xrefPath = sr ? sr.readTU() : ''; } catch { xrefPath = ''; }
-      ParseWarn.xref(rawBName, xrefPath);
-    }
-    // ハンドル部: R2010 からは別の流れ、R2007 までは本体のデータの終わり (start + ds)
-    let hr = info.handleReader;
-    if (!hr) { r.positionSet(info.start + info.ds); hr = r; }
-    hr.readHandle();
-    for (let i = 0; i < numReactors; i++) hr.readHandle();
-    if (!xDicMissing) hr.readHandle();
-    hr.readHandle();
-    hr.readHandle();
+    // R2007 からは外部参照の番号 (BS) が無い。ハンドル部は R2010 からは別の流れ、R2007 までは本体のデータの終わり (start + ds)
+    const r = info.reader, K = this._kernOf(r), { R, st, b } = K.tbl(model ? 2010 : 2009, info, this.ver);
+    if (st) throw DwgKernel.error(st);
+    const rawBName = DwgKernel.text(R, 5, b, r);
+    if (!model && rawBName.startsWith('*Model_Space')) return null;
+    // 【追加 0.1087】外部参照は中身が無い。読み込みの記録に出す (パスは R2004 まで本体の T、R2007 からは文字列の流れで名前の次)
+    if (R[9] && (this.ver <= 18 ? R[10] !== 0 : true)) ParseWarn.xref(rawBName, DwgKernel.text(R, 10, b, r));
+    if (R[16]) throw DwgKernel.error(R[16]);
+    const basePt = [R[13], R[14], R[15]];
+    const oCnt = R[8], F = kernelsF64(K.k);
     const oHdrs: bigint[] = [];
-    for (let i = 0; i < oCnt; i++) oHdrs.push(DwgHelpers.resolveHandle(hr.readHandle(), h));
+    for (let i = 0; i < oCnt; i++) oHdrs.push(DwgHelpers.resolveHandle(DwgKernel.ref(F, 5 * i)!, h));
     return { rawBName, basePt, oHdrs };
   }
   /** 図形のハンドルを読んで ents に足す。同じハンドルは 2 度読まず、図形の数が上限 (room 個まで) を超えたら止める。

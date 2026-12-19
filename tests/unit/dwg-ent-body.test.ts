@@ -818,6 +818,8 @@ describe.skipIf(!has)('表のオブジェクト (0.10892〜)', () => {
       p.layoutHandles = [0x10n];
       return [...p.parseLayoutInfos(new Keys([[0n, '']]))];
     }],
+    [49, 'ブロックの見出し', p => p._readBlockHeader(0x10n, false)],   // 【追加 0.10906】
+    [610, 'モデル空間の見出し', p => p._readBlockHeader(0x10n, true)],   // 【追加 0.10906】
     [65, '保存時の画面', p => { p.vportHandles = [0x10n]; return p.activeView(); }],   // 【追加 0.10902】
     [604, 'WIPEOUT の枠', p => { const w = Object.create(CadWipeout.prototype); w.frame = null; p.wipeoutVarsHandle = 0x10n; p.applyWipeoutFrame([w], {}); return w.frame; }],   // 【追加 0.10899】
   ];
