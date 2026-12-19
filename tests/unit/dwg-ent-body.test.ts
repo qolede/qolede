@@ -782,6 +782,8 @@ describe.skipIf(!has)('表のオブジェクト (0.11802〜)', () => {
     [73, '多重線スタイル', p => p._mlineStyle(0x10n)],   // 【追加 0.11806】
     [51, '画層の名前', p => p.resolveLayerName(0x10n)],   // 【追加 0.11807】
     [600, '色見本', p => p._dbColorRgb(0x10n)],   // 【追加 0.11807】型は図面ごとの番号 (classNames で DBCOLOR)
+    [601, '下敷きの定義の名前', p => p._underlayDefName(0x10n)],   // 【追加 0.11808】
+    [602, '画像の定義の名前', p => p._imageDefName(0x10n)],   // 【追加 0.11808】
   ];
   for (const ver of [14, 15, 18, 21, 24, 27, 32]) {
     test('版 ' + ver, async () => {
