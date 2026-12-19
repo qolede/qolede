@@ -22,8 +22,8 @@ impl Acc {
         self.nv = 0;
     }
 }
-struct Part { ord: f64, tris: f64, bx: [f64; 6], col: Option<[f64; 3]> }
-struct St { lim_v: usize, lim_t: f64, main: Acc, tex: Vec<(u64, Acc)>, batches: Vec<Batch>, parts: Vec<Part>, tris: f64 }
+struct Part { ord: f64, tris: f64, bx: [f64; 6], col: Option<[f64; 3]>, faces: f64 }
+struct St { lim_v: usize, lim_t: f64, main: Acc, tex: Vec<(u64, Acc)>, batches: Vec<Batch>, parts: Vec<Part>, tris: f64, bks: Vec<Bk>, els: Vec<f64> }
 static mut ST: Option<St> = None;
 
 /// Map の鍵 (SameValueZero: -0 と 0、NaN どうしは同じ)
@@ -52,7 +52,7 @@ fn grow_box(bx: &mut [f64; 6], x: f64, y: f64, z: f64) {
 
 #[no_mangle]
 pub unsafe extern "C" fn sg_begin(lim_v: f64, lim_t: f64) {
-    ST = Some(St { lim_v: lim_v as usize, lim_t, main: Acc::new(-1.0), tex: Vec::new(), batches: Vec::new(), parts: Vec::new(), tris: 0.0 });
+    ST = Some(St { lim_v: lim_v as usize, lim_t, main: Acc::new(-1.0), tex: Vec::new(), batches: Vec::new(), parts: Vec::new(), tris: 0.0, bks: Vec::new(), els: Vec::new() });
 }
 /// JS の数の並び (種類 0 = Float64Array・1 = Float32Array・2 = Uint32Array。JS の配列は Float64Array にして渡す)
 #[derive(Clone, Copy)]
@@ -76,17 +76,20 @@ unsafe fn sl<'a>(p: *const u8, n: f64, kind: u32) -> Option<Src<'a>> {
 #[no_mangle]
 pub unsafe extern "C" fn sg_mesh(ord: f64, pos: *const u8, npos: f64, nor: *const u8, nnor: f64, uv: *const u8, nuv: f64, ix: *const u8, nix: f64, kinds: u32, faces: *const f64, nfaces: usize, col: *const f64) -> u32 {
     let st = (*std::ptr::addr_of_mut!(ST)).as_mut().unwrap();
-    let color = rgb_of(std::slice::from_raw_parts(col, 4));
     let fcs: &[f64] = if nfaces == 0 { &[] } else { std::slice::from_raw_parts(faces, nfaces * 8) };
-    st.parts.push(Part { ord, tris: 0.0, bx: [f64::INFINITY, f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY], col: color });
-    let (Some(pos), Some(ix)) = (sl(pos, npos, kinds & 3), sl(ix, nix, kinds >> 6 & 3)) else { return 0 };
+    mesh(st, ord, sl(pos, npos, kinds & 3), sl(nor, nnor, kinds >> 2 & 3), sl(uv, nuv, kinds >> 4 & 3), sl(ix, nix, kinds >> 6 & 3), fcs, std::slice::from_raw_parts(col, 4))
+}
+fn mesh(st: &mut St, ord: f64, pos: Option<Src>, nor: Option<Src>, uv: Option<Src>, ix: Option<Src>, fcs: &[f64], col: &[f64]) -> u32 {
+    let color = rgb_of(col);
+    st.parts.push(Part { ord, tris: 0.0, bx: [f64::INFINITY, f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY], col: color, faces: (fcs.len() / 8) as f64 });
+    let (Some(pos), Some(ix)) = (pos, ix) else { return 0 };
     let nv = pos.len() / 3;
     let ni = ix.len() - ix.len() % 3;
     if nv == 0 || ni == 0 { return 0; }
     let nt = (ni / 3) as f64;
     if st.tris + nt > st.lim_t { st.parts.pop(); return 2; }
-    let nor = sl(nor, nnor, kinds >> 2 & 3).filter(|a| a.len() >= nv * 3);
-    let uvs = sl(uv, nuv, kinds >> 4 & 3).filter(|a| a.len() >= nv * 2);
+    let nor = nor.filter(|a| a.len() >= nv * 3);
+    let uvs = uv.filter(|a| a.len() >= nv * 2);
     let nvf = nv as f64;
     let part = st.parts.last_mut().unwrap();
     if let Some(uvs) = uvs.filter(|_| fcs.chunks(8).any(|f| f[6] != 0.0)) {
@@ -177,7 +180,7 @@ pub unsafe extern "C" fn sg_mesh(ord: f64, pos: *const u8, npos: f64, nor: *cons
     0
 }
 
-/// 終わり。OUT_F64 = [部品の数, (ord, tris, 箱 6, 色があれば 1, r, g, b)…, 三角形の数, 束の数, (data の位置, 頂点の数, idx の位置, 番号の数, uv の位置 (無ければ 0), tex (無ければ -1))…]
+/// 終わり。OUT_F64 = [部品の数, (ord, tris, 箱 6, 色があれば 1, r, g, b, 面の数)…, 三角形の数, 束の数, (data の位置, 頂点の数, idx の位置, 番号の数, uv の位置 (無ければ 0), tex (無ければ -1))…]
 #[no_mangle]
 pub unsafe extern "C" fn sg_end() {
     let st = (*std::ptr::addr_of_mut!(ST)).as_mut().unwrap();
@@ -187,6 +190,7 @@ pub unsafe extern "C" fn sg_end() {
     for p in &st.parts {
         o.push(p.ord); o.push(p.tris); o.extend_from_slice(&p.bx);
         match p.col { Some(c) => { o.push(1.0); o.extend_from_slice(&c); } None => o.extend_from_slice(&[0.0, 0.0, 0.0, 0.0]) }
+        o.push(p.faces);
     }
     o.push(st.tris);
     o.push(st.batches.len() as f64);
@@ -199,3 +203,118 @@ pub unsafe extern "C" fn sg_end() {
 }
 #[no_mangle]
 pub unsafe extern "C" fn sg_free() { ST = None; }
+
+// ---- 【追加 0.11514】3D メッシュの読み取り結果 (入れ物と要素) から部品を作る所 (src/mesh/convert.ts の meshToStepGeom、0.11513 まで) ----
+//   要素 1 つを部品 1 つにする。要素の三角形は入れ物の範囲に散っているので集め、頂点の番号を部品の中の番号に付け替える (範囲ごとに付け替えの表を作り直す)。
+//   長さは m → mm。法線の || 0、範囲の外の頂点は undefined → NaN も前と同じ。貼る画像のある入れ物があれば頂点ごとのテクスチャーの座標と面ごとの画像の番号。
+//   入れ物の並びは JS が置いた所を読む (sg_els が終わるまで JS は放さない)。範囲の始まりと数は整数 (読み手が作る)
+struct Bk { pos: Src<'static>, nor: Src<'static>, uv: Option<Src<'static>>, idx: &'static [u32], col: [f64; 4], tex: Option<f64>, ranges: Vec<[f64; 3]> }
+/// 入れ物 1 つ。位置・法線・uv は Float32Array (uv が無ければ nuv = -1)、番号は Uint32Array、col は [長さ, r, g, b]、
+/// tex_num は「uv があり texture が数」なら 1 (tex がその値)、ranges は [要素の id, 始まり, 数] の並び
+#[no_mangle]
+pub unsafe extern "C" fn sg_bucket(pos: *const f32, npos: usize, nor: *const f32, nnor: usize, uv: *const f32, nuv: f64, idx: *const u32, nidx: usize, col: *const f64, tex_num: u32, tex: f64, ranges: *const f64, nr: usize) {
+    let st = (*std::ptr::addr_of_mut!(ST)).as_mut().unwrap();
+    let f = |p: *const f32, n: usize| -> &'static [f32] { if n == 0 { &[] } else { std::slice::from_raw_parts(p, n) } };
+    let rs: &[f64] = if nr == 0 { &[] } else { std::slice::from_raw_parts(ranges, nr * 3) };
+    let c = std::slice::from_raw_parts(col, 4);
+    st.bks.push(Bk {
+        pos: Src::F(f(pos, npos)), nor: Src::F(f(nor, nnor)), uv: if nuv < 0.0 { None } else { Some(Src::F(f(uv, nuv as usize))) },
+        idx: if nidx == 0 { &[] } else { std::slice::from_raw_parts(idx, nidx) }, col: [c[0], c[1], c[2], c[3]],
+        tex: if tex_num != 0 { Some(tex) } else { None }, ranges: rs.chunks(3).map(|r| [r[0], r[1], r[2]]).collect(),
+    });
+}
+/// 要素の id の並び (g.elements の順) で部品を作る。終わりに sg_end。sg_els_out (OUT_F64) = [部品の数, 打ち切りの残り, (部品ごとの要素の番号。打ち切った後も)…]
+#[no_mangle]
+pub unsafe extern "C" fn sg_els(ids: *const f64, n: usize) {
+    let st = (*std::ptr::addr_of_mut!(ST)).as_mut().unwrap();
+    let ids: &[f64] = if n == 0 { &[] } else { std::slice::from_raw_parts(ids, n) };
+    let mut by: Vec<Vec<(usize, f64, f64)>> = Vec::new();
+    let mut at_key: HashMap<u64, usize> = HashMap::new();
+    let bks = std::mem::take(&mut st.bks);
+    for (b, bk) in bks.iter().enumerate() {
+        for r in &bk.ranges {
+            let i = *at_key.entry(key(r[0])).or_insert_with(|| { by.push(Vec::new()); by.len() - 1 });
+            by[i].push((b, r[1], r[2]));
+        }
+    }
+    let list: Vec<(usize, usize)> = ids.iter().enumerate().filter_map(|(e, id)| at_key.get(&key(*id)).map(|&i| (e, i))).collect();
+    let total = list.len();
+    let els: Vec<f64> = list.iter().map(|l| l.0 as f64).collect();
+    let mut rest = 0usize;
+    let maxv = bks.iter().map(|b| b.pos.len() / 3).max().unwrap_or(0);
+    let (mut stamp, mut slot, mut gen) = (vec![0u32; maxv], vec![0u32; maxv], 0u32);
+    for (ord, &(_, gi)) in list.iter().enumerate() {
+        let rs = &by[gi];
+        let ni: usize = rs.iter().map(|r| r.2 as usize).sum();
+        let textured = rs.iter().any(|r| bks[r.0].uv.is_some());
+        let mut pos: Vec<f64> = Vec::with_capacity(ni * 3);
+        let mut nor: Vec<f64> = Vec::with_capacity(ni * 3);
+        let mut uv: Vec<f64> = if textured { Vec::with_capacity(ni * 2) } else { Vec::new() };
+        let mut index: Vec<u32> = Vec::with_capacity(ni);
+        let mut faces: Vec<f64> = Vec::new();
+        let mut nv = 0u32;
+        for &(b, start, count) in rs {
+            let bk = &bks[b];
+            let first = index.len() as f64 / 3.0;
+            // 番号 → 部品の頂点の番号: 頂点の数より小さい番号は表 (stamp が今の範囲の印)、ほか (範囲の外・undefined) は Map
+            let bnv = bk.pos.len() / 3;
+            gen = gen.wrapping_add(1);
+            if gen == 0 { stamp.iter_mut().for_each(|x| *x = 0); gen = 1; }
+            let mut outside: HashMap<u64, u32> = HashMap::new();
+            let mut i = start;
+            while i < start + count {
+                // indices[i] (範囲の外は undefined)
+                let v: Option<u32> = if i >= 0.0 && i.fract() == 0.0 && (i as usize) < bk.idx.len() { Some(bk.idx[i as usize]) } else { None };
+                i += 1.0;
+                let w = match v {
+                    Some(x) if (x as usize) < bnv => {
+                        let x = x as usize;
+                        if stamp[x] == gen { slot[x] } else {
+                            let w = nv;
+                            nv += 1;
+                            stamp[x] = gen; slot[x] = w;
+                            for j in 0..3 { pos.push(bk.pos.g(x * 3 + j) * 1000.0); }
+                            for j in 0..3 { let y = if x * 3 + j < bk.nor.len() { bk.nor.g(x * 3 + j) } else { f64::NAN }; nor.push(if y == 0.0 || y.is_nan() { 0.0 } else { y }); }
+                            if textured { match &bk.uv { Some(u) => { uv.push(at(u, (x * 2) as f64)); uv.push(at(u, (x * 2 + 1) as f64)); } None => { uv.push(0.0); uv.push(0.0); } } }
+                            w
+                        }
+                    }
+                    _ => {
+                        let k = v.map_or(u64::MAX, |x| x as u64);
+                        match outside.get(&k) {
+                            Some(&w) => w,
+                            None => {
+                                let w = nv;
+                                nv += 1;
+                                outside.insert(k, w);
+                                let vf = v.map_or(f64::NAN, |x| x as f64);
+                                for j in 0..3 { pos.push(at(&bk.pos, vf * 3.0 + j as f64) * 1000.0); }
+                                for j in 0..3 { let x = at(&bk.nor, vf * 3.0 + j as f64); nor.push(if x == 0.0 || x.is_nan() { 0.0 } else { x }); }
+                                if textured { match &bk.uv { Some(u) => { uv.push(at(u, vf * 2.0)); uv.push(at(u, vf * 2.0 + 1.0)); } None => { uv.push(0.0); uv.push(0.0); } } }
+                                w
+                            }
+                        }
+                    }
+                };
+                index.push(w);
+            }
+            let last = index.len() as f64 / 3.0 - 1.0;
+            faces.extend_from_slice(&[first, last, bk.col[0], bk.col[1], bk.col[2], bk.col[3]]);
+            match bk.tex { Some(t) => faces.extend_from_slice(&[1.0, t]), None => faces.extend_from_slice(&[0.0, 0.0]) }
+        }
+        let nf = faces.len() / 8;
+        let col: [f64; 4] = if nf == 1 { [faces[2], faces[3], faces[4], faces[5]] } else { [-1.0, f64::NAN, f64::NAN, f64::NAN] };
+        let fcs: &[f64] = if nf > 1 || textured { &faces } else { &[] };
+        let r = mesh(st, ord as f64, Some(Src::D(&pos)), Some(Src::D(&nor)), if textured { Some(Src::D(&uv)) } else { None }, Some(Src::U(&index)), fcs, &col);
+        if r == 2 { rest = total - ord; break; }
+    }
+    st.els = els;
+    st.els.insert(0, rest as f64);
+    st.els.insert(0, total as f64);
+}
+/// sg_els の結果 (OUT_F64 = [部品の数, 打ち切りの残り, (要素の番号)…])
+#[no_mangle]
+pub unsafe extern "C" fn sg_els_out() {
+    let st = (*std::ptr::addr_of_mut!(ST)).as_mut().unwrap();
+    crate::OUT_F64 = std::mem::take(&mut st.els);
+}

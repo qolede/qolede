@@ -540,6 +540,11 @@ export interface KernelsExports {
   /** 【追加 0.11513】終わり (takeF64 = 部品と束の並び。束の中身は sg_free まで部品の中) */
   sg_end(): void;
   sg_free(): void;
+  /** 【追加 0.11514】3D メッシュの入れ物 1 つ (位置・法線・uv は Float32Array、番号は Uint32Array、col は [長さ, r, g, b]、ranges は [要素の id, 始まり, 数]…) */
+  sg_bucket(pos: number, nPos: number, nor: number, nNor: number, uv: number, nUv: number, idx: number, nIdx: number, col: number, texNum: number, tex: number, ranges: number, nRanges: number): void;
+  /** 【追加 0.11514】要素の id の並びで部品を作る (sg_els_out で takeF64 = [部品の数, 打ち切りの残り, 要素の番号…]) */
+  sg_els(ids: number, n: number): void;
+  sg_els_out(): void;
   gltf_arr_ptr(id: number): number;
   gltf_arr_len(id: number): number;
   gltf_arr_kind(id: number): number;

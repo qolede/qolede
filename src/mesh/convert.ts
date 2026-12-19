@@ -7,71 +7,47 @@
 //   ・【追加 0.2062】貼る画像 (テクスチャー) のある入れ物は、頂点ごとのテクスチャーの座標と面ごとの画像の番号を渡す (convertOcct が画像ごとの束にする)。
 // Worker (mesh/worker.ts) の中で動き、試験からも直に呼ぶ。画面の部品を読まない。
 // =================================================================================================
-import { convertOcct, type OcctMesh, type OcctNode, type StepGeom } from '../occt/convert';
+import { takeStepGeom, type OcctNode, type StepGeom } from '../occt/convert';
+import { takeF64, withKernels } from '../common/kernels';   // 【追加 0.11514】
+import { IFC_GEOM_BATCH_VERTS, STEP_TRIS } from '../common/limits';
 import type { RvtGeometry } from './types';
 
 // メッシュの形 (RvtGeometry) を STEP の表示と同じ形 (部品・バッチ) にする
+// 【変更 0.11514】要素ごとに入れ物の範囲から三角形を集め、頂点の番号を付け替え、m を mm にし、面の色と画像の番号を決める所は
+//   計算の部品 (rust/kernels の step_geom.rs の sg_bucket・sg_els) に移し、続けて同じ部品の中で頂点の束にする (convertOcct と同じ芯)。
+//   0.11513 までの TypeScript は tests/unit/ref/mesh-11514/convert.ts。JS は入れ物の並びを部品に置き、名前と木を作るだけ
 export function meshToStepGeom(g: RvtGeometry): StepGeom {
-  const byEl = new Map<number, { b: number; start: number; count: number }[]>();
-  g.buckets.forEach((bk, b) => {
-    for (const r of bk.ranges) {
-      let a = byEl.get(r.elementId);
-      if (!a) byEl.set(r.elementId, a = []);
-      a.push({ b, start: r.start, count: r.count });
+  const out = withKernels((k) => {
+    const held: [number, number][] = [];
+    const place = (a: Float32Array | Uint32Array | Float64Array): number => {
+      const ptr = k.alloc8(a.byteLength) >>> 0;
+      new Uint8Array(k.memory.buffer, ptr, a.byteLength).set(new Uint8Array(a.buffer, a.byteOffset, a.byteLength));
+      held.push([ptr, a.byteLength]);
+      return ptr;
+    };
+    k.sg_begin(IFC_GEOM_BATCH_VERTS, STEP_TRIS);
+    try {
+      for (const bk of g.buckets) {
+        const col = Float64Array.of(bk.color.length, ...[0, 1, 2].map(i => (typeof bk.color[i] === 'number' ? bk.color[i] : NaN)));
+        const rs = new Float64Array(bk.ranges.length * 3);
+        bk.ranges.forEach((r, i) => { rs[i * 3] = r.elementId; rs[i * 3 + 1] = r.start; rs[i * 3 + 2] = r.count; });
+        const texNum = !!bk.uvs && typeof bk.texture === 'number';
+        k.sg_bucket(place(bk.positions), bk.positions.length, place(bk.normals), bk.normals.length, bk.uvs ? place(bk.uvs) : 0, bk.uvs ? bk.uvs.length : -1,
+          place(bk.indices), bk.indices.length, place(col), texNum ? 1 : 0, texNum ? bk.texture! : 0, place(rs), bk.ranges.length);
+      }
+      const ids = Float64Array.from(g.elements, el => el.id);
+      k.sg_els(place(ids), ids.length);
+      k.sg_els_out();
+      const e = takeF64(k);
+      const n = e[0], rest = e[1], els = e.subarray(2);
+      k.sg_end();
+      const nameOf = (ord: number) => { const el = g.elements[els[ord]]; return el.name || el.typeName || el.categoryName || ''; };
+      const kids: OcctNode[] = Array.from({ length: n }, (_, i) => ({ name: nameOf(i), meshes: [i] }));   // 木は部品ごとに 1 行 (打ち切った後も)
+      return takeStepGeom(k, nameOf, { name: '', meshes: [], children: kids }, rest);
+    } finally {
+      try { for (const [p, n] of held) k.free8(p, n); k.sg_free(); } catch { /* 部品が止まった後 (withKernels が起こし直す) */ }
     }
   });
-  const meshes: OcctMesh[] = [];
-  const kids: OcctNode[] = [];
-  // 【変更 0.5421】入れ物の頂点の番号 → 部品の頂点の番号の対応を Map でなく番号の表 (stamp が今の範囲の印) で引き、位置・法線・
-  //   テクスチャーの座標を数の配列 (number[]) に 1 つずつ足さずに Float64Array に書く (速さ 1 回目)。三角形 98 万の OBJ で 0.7 秒かかっていた。
-  //   値は同じ (どちらも倍精度の数。法線の || 0 も同じ)
-  let maxV = 0;
-  for (const bk of g.buckets) maxV = Math.max(maxV, Math.floor(bk.positions.length / 3));
-  const stamp = new Int32Array(maxV), slot = new Int32Array(maxV);
-  let gen = 0;
-  for (const el of g.elements) {
-    const rs = byEl.get(el.id);
-    if (!rs) continue;
-    let nv = 0, ni = 0;
-    for (const r of rs) ni += r.count;
-    // 頂点は多くても番号の数まで。書いた所までを subarray で渡す
-    const posA = new Float64Array(ni * 3), norA = new Float64Array(ni * 3), index = new Uint32Array(ni);
-    const faces: { first: number; last: number; color: number[] | null; tex?: number }[] = [];
-    // 【追加 0.2062】貼る画像のある入れ物があれば、頂点ごとのテクスチャーの座標 (無い入れ物の頂点は 0, 0) と、面ごとの画像の番号を渡す
-    const textured = rs.some(r => g.buckets[r.b].uvs);
-    const uvA = textured ? new Float64Array(ni * 2) : null;
-    let k = 0;
-    for (const r of rs) {
-      const bk = g.buckets[r.b];
-      const P = bk.positions, N = bk.normals, U = bk.uvs, bnv = Math.floor(P.length / 3);
-      if (++gen === 0x7fffffff) { stamp.fill(0); gen = 1; }
-      const outside = new Map<number, number>();   // 範囲の外の番号 (今の読み手は作らないが、前と同じく 1 つの頂点にまとめる)
-      const first = k / 3;
-      for (let i = r.start; i < r.start + r.count; i++) {
-        const v = bk.indices[i];
-        let w: number;
-        const known = v < bnv ? (stamp[v] === gen ? slot[v] : -1) : outside.get(v) ?? -1;
-        if (known >= 0) w = known;
-        else {
-          w = nv++;
-          if (v < bnv) { stamp[v] = gen; slot[v] = w; } else outside.set(v, w);
-          posA[w * 3] = P[v * 3] * 1000; posA[w * 3 + 1] = P[v * 3 + 1] * 1000; posA[w * 3 + 2] = P[v * 3 + 2] * 1000;
-          norA[w * 3] = N[v * 3] || 0; norA[w * 3 + 1] = N[v * 3 + 1] || 0; norA[w * 3 + 2] = N[v * 3 + 2] || 0;
-          if (uvA) { uvA[w * 2] = U ? U[v * 2] : 0; uvA[w * 2 + 1] = U ? U[v * 2 + 1] : 0; }
-        }
-        index[k++] = w;
-      }
-      faces.push({ first, last: k / 3 - 1, color: [...bk.color], ...(bk.uvs && bk.texture !== undefined ? { tex: bk.texture } : {}) });
-    }
-    const pos = posA.subarray(0, nv * 3), nor = norA.subarray(0, nv * 3), uv = uvA ? uvA.subarray(0, nv * 2) : null;
-    const name = el.name || el.typeName || el.categoryName || '';
-    meshes.push({
-      name, color: faces.length === 1 ? faces[0].color : null, brep_faces: faces.length > 1 || textured ? faces : undefined,
-      attributes: { position: { array: pos }, normal: { array: nor }, ...(uv ? { uv: { array: uv } } : {}) }, index: { array: index },
-    });
-    kids.push({ name, meshes: [meshes.length - 1] });
-  }
-  const out = convertOcct({ success: true, root: { name: '', meshes: [], children: kids }, meshes });
   if (g.textures?.length) out.textures = g.textures;   // 【追加 0.2062】
   return out;
 }
