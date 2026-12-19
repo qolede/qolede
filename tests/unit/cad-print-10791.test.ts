@@ -6,7 +6,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 import { DxfReader } from '../../src/cad-engine/index';
 import { CadRenderer } from '../../src/app/formats/cad/cad-renderer';
 import { CadDrawKernel } from '../../src/app/formats/cad/cad-draw-kernel';
-import { CadPrint } from '../../src/app/shell/print';
+import { CadPrint, SvgPrintContext } from '../../src/app/shell/print';
 import { makeDxf } from './cad-draw-make';
 
 const enc = (s: string) => { const u = new TextEncoder().encode(s); return u.buffer.slice(u.byteOffset, u.byteOffset + u.byteLength) as ArrayBuffer; };
@@ -29,6 +29,9 @@ async function svgOf(dxf: string, enabled: boolean, o: Record<string, unknown>, 
   spy.mockRestore();
   return { s, js };
 }
+
+// 【追加 0.10842】試験の DOM には字の幅を測る canvas が無いので、字の数で決める (両端揃え・フィットの文字は JS で測る)
+vi.spyOn(SvgPrintContext.prototype, 'measureText').mockImplementation(function (this: unknown, s: string) { return { width: 7 * String(s).length } as TextMetrics; });
 
 afterEach(() => { CadDrawKernel.enabled = true; });
 
