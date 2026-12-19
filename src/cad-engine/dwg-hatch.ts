@@ -3,12 +3,10 @@
 //   ・R2007 以降は模様の名前・グラデーションの名前が文字列のストリームにあり、データのビットを使わない
 //   ・R2010 以降のスプラインの辺は、フィットポイントの後に始点終点の接線の組を持つが、
 //     フィットポイントが 0 個のときは接線の組が無いことがある (AutoCAD 2018 の図面)
-import { DWG_ITEM_COUNT } from '../common/limits';
 import { CadColor, CadHatch, CadPolyline, EntityProperties, hatchGradient, Point2D } from './model';
 import type { CadHatchGradient } from './model';   // 【追加 0.4164】
 import type { CadEntity } from './model';
 import type { HatchPatLine } from './model';
-import type { DwgBitReader } from './dwg-bits';
 import { DwgHelpers } from './dwg-helpers';
 
 const TAU = Math.PI * 2;
@@ -103,11 +101,6 @@ export function appendEdge(loop: Point2D[], edge: Point2D[]) {
 function hatchLineSpacing(angleRad: number, ox: number, oy: number) {
   return Math.abs(-Math.sin(angleRad) * ox + Math.cos(angleRad) * oy);
 }
-function pt2(r: DwgBitReader) { const x = r.readRD(), y = r.readRD(); return new Point2D(x, y); }
-function checkCount(n: number, what: string) {
-  if (!(n >= 0 && n <= DWG_ITEM_COUNT)) throw new RangeError('HATCH: ' + what + ' の数が正しくない (' + n + ')');
-  return n;
-}
 /** 【変更 0.10722】HATCH の本体の読み (並びは仕様書 20.4.75) は rust/kernels の dwg_ent.rs に移した。ここは部品が返した数 (R は REC、
  *  F は OUT_F64 の並び。中身は dwg_ent.rs の hatch の説明) と文字から境界の点・模様・グラデーションを作るだけ */
 export function buildDwgHatch(R: ArrayLike<number>, F: ArrayLike<number>, name: string, gradName: string, ver: number, props: EntityProperties): CadHatch | null {
@@ -171,20 +164,9 @@ export function buildDwgHatch(R: ArrayLike<number>, F: ArrayLike<number>, name: 
   // 【変更 0.953】ハッチングの方式 (DXF の 75) と、模様の線の組の全部 (角度・基準点・ずれ・破線) を持つ (DXF は 0.706 から)。
   // 0.952 までは DWG では 1 本目の線の組の角度と間隔だけを使い、網目の模様 (ANSI37・NET) が片方向だけ、破線の模様が実線になり、
   // 「外側だけ」「内側も塗る」の方式も 1 つおきの塗りになった (0.952 のレビュー G-5)
-  const hStyle = F[at], patOk = F[at + 1] === 0, pa = F[at + 2], scale = F[at + 3], nl = F[at + 4];
-  at += 5;
+  const hStyle = F[at], patOk = F[at + 1] === 0;
   const pat: DwgPattern = { ang: 0, sp: NaN, lines: [] };
-  if (!solid) {
-    for (let i = 0; i < nl; i++) {
-      const la = F[at], bx = F[at + 1], by = F[at + 2], ox = F[at + 3], oy = F[at + 4], nd = F[at + 5];
-      at += 6;
-      const dash: number[] = [];
-      for (let k = 0; k < nd; k++) dash.push(F[at++]);
-      if ([la, bx, by, ox, oy].every(Number.isFinite) && dash.every(Number.isFinite)) pat.lines.push({ a: la * 180 / Math.PI, x: bx, y: by, dx: ox, dy: oy, dash });
-      if (i === 0) { const d = hatchLineSpacing(la, ox, oy); if (d > 0) { pat.sp = d; pat.ang = la * 180 / Math.PI; } }
-    }
-    if (patOk && !(pat.sp > 0)) { pat.sp = 3.175 * (scale || 1); pat.ang = pa * 180 / Math.PI; }
-  }
+  if (!solid) patternFrom(F, at + 2, patOk, pat);
   if (!patOk) { if (!(pat.sp > 0)) pat.sp = 5; pat.lines.length = 0; }
   // 【追加 0.8203】文字の枠の境界 (path の 8) を DXF の 92 の 8 と同じに扱う: 通常の方式では塗らずに抜き (枠だけのときは普通に塗る)、
   //   外側だけ・無視の方式では捨てて塗り通す (枠だけなら描かない)。0.8202 までは DWG では印を読まず、枠も普通の境界として 1 つおきに塗った
@@ -199,20 +181,20 @@ export function buildDwgHatch(R: ArrayLike<number>, F: ArrayLike<number>, name: 
 }
 /** 【追加 0.1171】模様の定義 (角度・尺度・二重の印・線の組)。HATCH と MPOLYGON で共通 */
 interface DwgPattern { ang: number; sp: number; lines: HatchPatLine[]; }
-// 模様の定義 (角度・尺度・二重の印・線の組と破線の並び) を読む。模様の線が無ければ既定の間隔 3.175 × 尺度
-function readPattern(r: DwgBitReader, pat: DwgPattern) {
-  const pa = r.readBD(), scale = r.readBD();
-  r.readBit();
-  const nl = checkCount(r.readBS(), '模様の線');
+// 【変更 0.10722】模様の定義 (角度・尺度・二重の印・線の組と破線の並び) の読みは dwg_ent.rs の hatch_pattern。ここは F[at] の角度・尺度・
+// 読み終えた線の組の数と線の組から pat を作る。読み終えていれば (done)、模様の線が無いとき既定の間隔 3.175 × 尺度
+function patternFrom(F: ArrayLike<number>, at: number, done: boolean, pat: DwgPattern) {
+  const pa = F[at], scale = F[at + 1], nl = F[at + 2];
+  at += 3;
   for (let i = 0; i < nl; i++) {
-    const la = r.readBD(), bx = r.readBD(), by = r.readBD();
-    const ox = r.readBD(), oy = r.readBD(), nd = checkCount(r.readBS(), '破線');
+    const la = F[at], bx = F[at + 1], by = F[at + 2], ox = F[at + 3], oy = F[at + 4], nd = F[at + 5];
+    at += 6;
     const dash: number[] = [];
-    for (let k = 0; k < nd; k++) dash.push(r.readBD());
+    for (let k = 0; k < nd; k++) dash.push(F[at++]);
     if ([la, bx, by, ox, oy].every(Number.isFinite) && dash.every(Number.isFinite)) pat.lines.push({ a: la * 180 / Math.PI, x: bx, y: by, dx: ox, dy: oy, dash });
     if (i === 0) { const d = hatchLineSpacing(la, ox, oy); if (d > 0) { pat.sp = d; pat.ang = la * 180 / Math.PI; } }
   }
-  if (!(pat.sp > 0)) { pat.sp = 3.175 * (scale || 1); pat.ang = pa * 180 / Math.PI; }
+  if (done && !(pat.sp > 0)) { pat.sp = 3.175 * (scale || 1); pat.ang = pa * 180 / Math.PI; }
 }
 // 読んだ境界・塗り・模様からハッチングを作る。名前が SOLID でも塗りつぶしにし、押し出しが負なら左右を返す
 function makeHatch(loops: Point2D[][], solid: boolean, name: string, pat: DwgPattern, hStyle: number, props: EntityProperties, extrusion: number[], grad: CadHatchGradient | null = null, elev = 0) {
@@ -229,38 +211,34 @@ function makeHatch(loops: Point2D[][], solid: boolean, name: string, pat: DwgPat
  *  版 BS・(R2004 から) グラデーション・高さ BD・押し出し 3BD・模様の名前 T・塗りの印 B (自動調整の印は無い)・境界の数 BL、
  *  境界ごとに 閉じの印 B・ふくらみの印 B・頂点の数 BL・頂点 2RD (とふくらみ BD) (辺の境界・元の図形の数は無い)、
  *  模様の種類 BS (方式の BS は無い)・塗りでなければ模様の定義、塗りの色 CMC・x 方向 2RD・つぶれた境界の数 BL。
+ *  【変更 0.10723】読みは rust/kernels の dwg_ent.rs (mpolygon)。ここは部品が返した数 (R は REC、F は OUT_F64) から境界・模様を作るだけ。
  *  塗りの色は fill に返す (番号 0・256 なら null で、図形の色で塗る) */
-export function readDwgMPolygon(r: DwgBitReader, sr: DwgBitReader | null, ver: number, props: EntityProperties, out: MPolygonTail): CadHatch {
-  const T = () => (ver >= 21 ? (sr ? sr.readTU() : '') : r.readText());
-  r.readBS();   // 版 (DXF の 70)
-  if (ver >= 18) readGradient(r, sr, ver, T);   // グラデーション (HATCH と同じ。MPOLYGON は塗りの色で塗る)
-  r.readBD();    // 高さ
-  const extrusion = r.read3BD();
-  const name = T();
-  const solid = r.readBit();
-  const nPaths = checkCount(r.readBL(), '境界');
+export function buildDwgMPolygon(R: ArrayLike<number>, F: ArrayLike<number>, name: string, props: EntityProperties, out: MPolygonTail): CadHatch {
+  const extrusion = [R[2], R[3], R[4]], solid = R[8] !== 0, stage = R[9];
+  let at = 0;
+  const nPaths = F[at++];
   const loops: Point2D[][] = [], closedList: boolean[] = [];
   for (let i = 0; i < nPaths; i++) {
-    const closed = r.readBit(), hasB = r.readBit(), n = checkCount(r.readBL(), '頂点');
+    const closed = F[at] !== 0, hasB = F[at + 1] !== 0, n = F[at + 2];
+    at += 3;
     const pts: Point2D[] = [], bs: number[] = [];
-    for (let j = 0; j < n; j++) { pts.push(pt2(r)); if (hasB) bs.push(r.readBD()); }
+    for (let j = 0; j < n; j++) { pts.push(new Point2D(F[at], F[at + 1])); at += 2; if (hasB) bs.push(F[at++]); }
     const loop: Point2D[] = [];
     // 閉じていない境界は、輪郭線を閉じずに描く (塗りは終わりから始めへまっすぐ閉じる)
     appendEdge(loop, hasB ? bulgePathPoints(pts, bs, closed) : pts);
     if (loop.length) { loops.push(loop); closedList.push(closed); }
   }
   const pat: DwgPattern = { ang: 0, sp: NaN, lines: [] };
-  try {
-    r.readBS();   // 模様の種類
-    if (!solid) readPattern(r, pat);
-    out.fill = readCmc(r, sr, ver);
+  if (!solid && stage >= 1) patternFrom(F, at, stage >= 2, pat);
+  if (stage >= 3) { const k = R[10], a = R[11]; out.fill = k === 2 ? new CadColor(CadColor.RGB, (a >> 16) & 255, (a >> 8) & 255, a & 255) : k === 1 ? CadColor.byIndex(a) : null; }
+  if (stage >= 4) {
     // 【追加 0.3437】ずらし (DXF の 11・21) だけ境界と模様をずらす (DXF と同じ)
-    const off = pt2(r);
-    if (Number.isFinite(off.x) && Number.isFinite(off.y) && (off.x !== 0 || off.y !== 0)) {
-      for (let k = 0; k < loops.length; k++) loops[k] = loops[k].map(q => new Point2D(q.x + off.x, q.y + off.y));
-      for (const l of pat.lines) { l.x += off.x; l.y += off.y; }
+    const ox = R[12], oy = R[13];
+    if (Number.isFinite(ox) && Number.isFinite(oy) && (ox !== 0 || oy !== 0)) {
+      for (let k = 0; k < loops.length; k++) loops[k] = loops[k].map(q => new Point2D(q.x + ox, q.y + oy));
+      for (const l of pat.lines) { l.x += ox; l.y += oy; }
     }
-  } catch { if (!(pat.sp > 0)) pat.sp = 5; }
+  } else if (!(pat.sp > 0)) pat.sp = 5;   // 後ろの欄が読めなかった (前の try と同じ)
   out.loops = loops;
   out.closed = closedList;
   out.extrusion = extrusion;
@@ -268,35 +246,6 @@ export function readDwgMPolygon(r: DwgBitReader, sr: DwgBitReader | null, ver: n
 }
 /** 【追加 0.1171】MPOLYGON の塗りの色と、輪郭を描くための境界・押し出し */
 export interface MPolygonTail { fill?: CadColor | null; loops?: Point2D[][]; closed?: boolean[]; extrusion?: number[]; }
-/** 【追加 0.1171】色 (CMC)。R2004 からは番号 BS・値 BL (上の 1 バイトが種類: C2 = RGB・C3 = 番号・C1 = 画層)・印 RC と
- *  (印の 1・2 があれば) 色の名前・色見本の名前。それより前は番号の BS だけ。番号が 0 (ByBlock)・256 (ByLayer) なら null */
-/** 【追加 0.4164】グラデーション (R2004 から): 印 BL・予約 BL・向き BD (rad)・ずれ BD・1 色 BL・色合い BD・色の数 BL、色ごとに 値 BD・色 CMC、名前 T。
- *  グラデーションでなければ null (読み進めるだけ) */
-function readGradient(r: DwgBitReader, sr: DwgBitReader | null, ver: number, T: () => string): CadHatchGradient | null {
-  const on = r.readBL(); r.readBL();
-  const ang = r.readBD(), shift = r.readBD(), one = r.readBL() !== 0, tint = r.readBD();
-  const nc = checkCount(r.readBL(), 'グラデーションの色');
-  const cols: CadColor[] = [];
-  for (let i = 0; i < nc; i++) { r.readBD(); const c = readCmc(r, sr, ver); if (c) cols.push(c); }
-  const name = T();
-  return on ? hatchGradient(name, ang, shift, one, tint, cols) : null;
-}
-// 色の欄 (CMC) を読む。R2004 から (ver 18 以上) は RGB と色の名前・色帳の名前もある。色番号か RGB でない (ByLayer など) なら null
-function readCmc(r: DwgBitReader, sr: DwgBitReader | null, ver: number): CadColor | null {
-  if (ver < 18) {
-    const n = r.readBS();
-    return n > 0 && n < 256 ? CadColor.byIndex(n) : null;
-  }
-  r.readBS();
-  const v = r.readBL() >>> 0, f = r.readUnsignedByte();
-  const T = () => (ver >= 21 ? (sr ? sr.readTU() : '') : r.readText());
-  if (f & 1) T();
-  if (f & 2) T();
-  const kind = v >>> 24;
-  if (kind === 0xC2) return new CadColor(CadColor.RGB, (v >> 16) & 255, (v >> 8) & 255, v & 255);
-  if (kind === 0xC3) { const n = v & 255; return n > 0 && n < 256 ? CadColor.byIndex(n) : null; }
-  return null;
-}
 /** 【追加 0.1171】MPOLYGON の塗りの後ろに、境界ごとの閉じた輪郭線を足す (DWG・DXF で共通)。輪郭線は図形の色で描く */
 export function mpolygonParts(hatch: CadHatch, loops: Point2D[][], lineProps: EntityProperties, extrusion?: number[], closed?: boolean[]): CadEntity[] {
   const out: CadEntity[] = [hatch];
