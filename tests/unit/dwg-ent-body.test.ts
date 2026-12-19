@@ -767,6 +767,7 @@ function tblRun(P: any, Rd: any, ver: number, data: Uint8Array, seed: number, ty
   if (type !== 57) p.resolveLineTypeName = names;
   p._lineTypeNameCache = new Map();
   p.ltypeHandles = [0x10n];
+  p.classNames = new Map([[600, 'DBCOLOR']]);
   let out: unknown;
   try { out = call(p); } catch (e) { out = 'E:' + (e as Error).name + ':' + (e as Error).message; }
   return show(out);
@@ -779,6 +780,8 @@ describe.skipIf(!has)('表のオブジェクト (0.10892〜)', () => {
     [69, '寸法スタイル', p => p._dimStyleSizes(0x10n)],   // 【追加 0.10895】
     [49, 'ブロックの見出しの名前', p => p.readBlockHeaderName(0x10n)],   // 【追加 0.10896】
     [73, '多重線スタイル', p => p._mlineStyle(0x10n)],   // 【追加 0.10896】
+    [51, '画層の名前', p => p.resolveLayerName(0x10n)],   // 【追加 0.10897】
+    [600, '色見本', p => p._dbColorRgb(0x10n)],   // 【追加 0.10897】型は図面ごとの番号 (classNames で DBCOLOR)
   ];
   for (const ver of [14, 15, 18, 21, 24, 27, 32]) {
     test('版 ' + ver, async () => {
