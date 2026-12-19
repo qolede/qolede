@@ -28,23 +28,26 @@ const MSG_RANGE: &str = "ファイルの範囲の外を読もうとしました 
 const MSG_CUT: &str = "ファイルが途中で切れている (読めた所までを表示)";
 
 // 図形の並びの種類 (jww.ts の JwwReader.build が読む)
-const OP_LINE: f64 = 1.0;     // 属性, x1, y1, x2, y2
+pub(crate) const OP_LINE: f64 = 1.0;     // 属性, x1, y1, x2, y2
 // 【変更 0.9902】文字は形を決めた値: 属性, sx, sy, 高さ, 角度, ex, ey, 幅 (絶対値), 字間, 始点から終点までの長さ, 裏返し (2 左右・4 上下),
 //   斜体と太字 (1・2), 縦字 (0・1), 均等割付の字数 (UTF-16、-1 は無し), 均等割付の幅の係数, 2.5D の文字 (0・1), 書体 (位置, 長さ), 文字 (位置, 長さ),
 //   寸法の文字 (1 なら空の文字は足さない)
-const OP_TEXT: f64 = 2.0;   // 【変更 0.9941】属性, sx, sy, 高さ, 角度, 2.5D の文字, 書体 (位置, 長さ), 文字 (位置, 長さ), 寸法の文字, 代入の数, (欄の番号, 値 …) … (jww_text.rs)
-const OP_CIRCLE: f64 = 3.0;   // 属性, cx, cy, r
-const OP_INSERT: f64 = 4.0;   // 属性, x, y, 倍率 x, y, 角度 (度), 部分図の番号
-const OP_POINT: f64 = 5.0;    // 属性, x, y, 実点の半径 (mm、0 は無し)
-const OP_SOLID: f64 = 6.0;    // 属性, CadSolid の 4 つの角 (x, y)
-const OP_BLOCK: f64 = 7.0;    // 部分図の始まり: 名前 (位置, 長さ), 番号
-const OP_BLOCK_END: f64 = 8.0;   // 部分図の終わり (ここまで読めた部分図だけを登録する)
-const OP_MAIN_END: f64 = 9.0;    // 図形の一覧の終わり
-const OP_ARC: f64 = 10.0;     // 属性, cx, cy, r, 始まり (度), 終わり (度)
-const OP_ELLIPSE: f64 = 11.0; // 属性, cx, cy, 長軸 x, y, 扁平率, 始まり, 終わり (弧度)
-const OP_MARK: f64 = 12.0;    // 属性, x, y, 点コード, cos, sin, 角度 (度), 表示倍率, 実点の半径 (矢印 1〜11 は cos・sin、点マーカー −1〜−7 は角度)
-const OP_D25: f64 = 14.0;     // 属性, x, y, 文字 (位置, 長さ): 図形にしない 2.5D の文字 (除いた設定の文字)
-const OP_HATCH: f64 = 13.0;   // 属性, 輪の数, (点の数, x, y …) … (円のソリッドの塗り)
+pub(crate) const OP_TEXT: f64 = 2.0;   // 【変更 0.9941】属性, sx, sy, 高さ, 角度, 2.5D の文字, 書体 (位置, 長さ), 文字 (位置, 長さ), 寸法の文字, 代入の数, (欄の番号, 値 …) … (jww_text.rs)
+pub(crate) const OP_CIRCLE: f64 = 3.0;   // 属性, cx, cy, r
+pub(crate) const OP_INSERT: f64 = 4.0;   // 属性, x, y, 倍率 x, y, 角度 (度), 部分図の番号
+pub(crate) const OP_POINT: f64 = 5.0;    // 属性, x, y, 実点の半径 (mm、0 は無し)
+pub(crate) const OP_SOLID: f64 = 6.0;    // 属性, CadSolid の 4 つの角 (x, y)
+pub(crate) const OP_BLOCK: f64 = 7.0;    // 部分図の始まり: 名前 (位置, 長さ), 番号
+pub(crate) const OP_BLOCK_END: f64 = 8.0;   // 部分図の終わり (ここまで読めた部分図だけを登録する)
+pub(crate) const OP_MAIN_END: f64 = 9.0;    // 図形の一覧の終わり
+pub(crate) const OP_ARC: f64 = 10.0;     // 属性, cx, cy, r, 始まり (度), 終わり (度)
+pub(crate) const OP_ELLIPSE: f64 = 11.0; // 属性, cx, cy, 長軸 x, y, 扁平率, 始まり, 終わり (弧度)
+pub(crate) const OP_MARK: f64 = 12.0;    // 属性, x, y, 点コード, cos, sin, 角度 (度), 表示倍率, 実点の半径 (矢印 1〜11 は cos・sin、点マーカー −1〜−7 は角度)
+pub(crate) const OP_D25: f64 = 14.0;     // 属性, x, y, 文字 (位置, 長さ): 図形にしない 2.5D の文字 (除いた設定の文字)
+pub(crate) const OP_HATCH: f64 = 13.0;   // 属性, 輪の数, (点の数, x, y …) … (円のソリッドの塗り)
+// 【追加 0.9951】画像の枠 (jww_image.rs): 属性, 2.5D の文字, sx, sy, 文字 (位置, 長さ), 4 隅 (x, y) × 4, ラスタの番号, ファイルの場所 (位置, 長さ),
+//   ファイルの名前 (位置, 長さ。位置 -1 は無し), 同梱 (0・1), 同梱画像の番号 (-1 は無し), .gz (0・1), トリミング (左, 下, 幅, 縦横比。NaN は無し)
+pub(crate) const OP_IMAGE: f64 = 15.0;
 
 /// 読みの誤り。Range は DataView の範囲の外 (JS の RangeError)、Fmt は FormatError、User は UserError
 enum E { Range, Fmt(String), User(String) }
@@ -383,7 +386,7 @@ fn even_spread(t: &[u16]) -> Option<usize> {
     Some(n)
 }
 /// JS の正規表現の \s
-fn js_space(c: u16) -> bool { matches!(c, 0x09..=0x0D | 0x20 | 0xA0 | 0x1680 | 0x2000..=0x200A | 0x2028 | 0x2029 | 0x202F | 0x205F | 0x3000 | 0xFEFF) }
+pub(crate) fn js_space(c: u16) -> bool { matches!(c, 0x09..=0x0D | 0x20 | 0xA0 | 0x1680 | 0x2000..=0x200A | 0x2028 | 0x2029 | 0x202F | 0x205F | 0x3000 | 0xFEFF) }
 /// jw_cad の設定の文字か (/^[A-Za-z][A-Za-z0-9_]*\s*=\s*-?[\d.]+$/)
 fn is_setting(t: &[u16]) -> bool {
     let alpha = |c: u16| (c >= 0x41 && c <= 0x5A) || (c >= 0x61 && c <= 0x7A);
@@ -558,7 +561,9 @@ impl<'a> Doc<'a> {
             n += shape(&mut sets, &text, ax, h, spacing, end, rot, vert, true, &|p| print.get(p as usize).cloned().filter(|c| !c.is_empty()).unwrap_or_else(|| "#000000".into()),
                 &|p| screen.get(p as usize).cloned(), &mut push);
         }
-        self.ops.extend_from_slice(&[OP_TEXT, p as f64, sx, sy, h, rot, if flag & 0x8000 != 0 { 1.0 } else { 0.0 }, fp, fl, tp, tl, if sunpou { 1.0 } else { 0.0 }, n as f64]);
+        // 【変更 0.9951】印: 1 = 2.5D の文字、2 = 埋め込み文字 (jww_image.rs の has_embed)
+        let marks = (if flag & 0x8000 != 0 { 1.0 } else { 0.0 }) + if crate::jww_image::has_embed(&text) { 2.0 } else { 0.0 };
+        self.ops.extend_from_slice(&[OP_TEXT, p as f64, sx, sy, h, rot, marks, fp, fl, tp, tl, if sunpou { 1.0 } else { 0.0 }, n as f64]);
         self.ops.extend_from_slice(&sets);
         Ok(())
     }
@@ -859,6 +864,7 @@ fn pass_jws(b: &[u8], utf8: bool) -> Pass<'_> {
         meta.k("jws").num(hv as f64).k("version").num(version as f64);
         let images = d.body(version, count, false);
         let _ = images;
+        d.ops = crate::jww_image::place_images(std::mem::take(&mut d.ops), &[]);   // 【追加 0.9951】
         Ok(())
     })();
     let err = r.err().map(err_of);
@@ -954,6 +960,9 @@ fn pass_jww(b: &[u8], utf8: bool) -> Pass<'_> {
             entity_count = read_mfc_count(&mut d.r, entity_start)? as i64;
         }
         let images = d.body(version, entity_count as u32, true);
+        // 【追加 0.9951】画像を置く文字を画像の枠に (同梱画像の名前で中身を引く)
+        let names: Vec<Vec<u16>> = images.iter().map(|x| x.0.clone()).collect();
+        d.ops = crate::jww_image::place_images(std::mem::take(&mut d.ops), &names);
         meta.k("images").raw("[");
         for (name, at, n) in &images { let (p, l) = d.text(name); meta.sep().raw("[").num(p).raw(",").num(l).raw(",").num(*at as f64).raw(",").num(*n as f64).raw("]"); }
         meta.raw("]");
@@ -1096,6 +1105,6 @@ impl JwcOut {
             j.raw(",").num(p.pen_attr as f64).raw(",").num(p.pen as f64).raw("]");
         }
         j.raw("]");
-        self.d.ops
+        crate::jww_image::place_images(self.d.ops, &[])   // 【追加 0.9951】画像を置く文字は枠に (JWC は画像の中身を持たない)
     }
 }

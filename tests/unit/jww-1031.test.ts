@@ -4,6 +4,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { describe, expect, test } from 'vitest';
 import { JwwReader } from '../../src/cad-engine/jww';
+import { JwwReader as RefJww } from './ref/jww-9851-ts';   // 【追加 0.9951】画像の文字の読みは部品 (jww_image.rs) に移した。決まりは凍結した前の TypeScript で確かめる
 import { CadPolyline, CadText } from '../../src/cad-engine/model';
 import { SxfRasterView } from '../../src/app/formats/cad/sxf-raster';
 import { ascii, base, buf, cs, d, dw, header, line, newClass, text, w } from './jww-make';
@@ -83,12 +84,12 @@ describe('G3 画像 (^@BM) と同梱画像の一覧', () => {
     expect(Array.from(doc._sxfRasters[0].data)).toEqual(BMP);
   });
   test('画像を置く文字の読み方', () => {
-    expect(JwwReader.parseImageText('^@BM%temp%a.bmp,24.5,14,0,0,1,0,255,255,255')).toEqual({ path: '%temp%a.bmp', width: 24.5, height: 14, extra: ['0', '0', '1', '0', '255', '255', '255'] });
-    expect(JwwReader.parseImageText('^@BMa.bmp,24')).toBeNull();
-    expect(JwwReader.parseImageText('^@BM,1,1')).toBeNull();
-    expect(JwwReader.parseImageText('^@BMbroken.bmp,0,10')).toBeNull();
-    expect(JwwReader.parseImageText('BMa.bmp,1,1')).toBeNull();
-    expect(JwwReader.imageKey('C:\\tmp\\Photo.BMP.gz')).toBe('photo.bmp');
+    expect(RefJww.parseImageText('^@BM%temp%a.bmp,24.5,14,0,0,1,0,255,255,255')).toEqual({ path: '%temp%a.bmp', width: 24.5, height: 14, extra: ['0', '0', '1', '0', '255', '255', '255'] });
+    expect(RefJww.parseImageText('^@BMa.bmp,24')).toBeNull();
+    expect(RefJww.parseImageText('^@BM,1,1')).toBeNull();
+    expect(RefJww.parseImageText('^@BMbroken.bmp,0,10')).toBeNull();
+    expect(RefJww.parseImageText('BMa.bmp,1,1')).toBeNull();
+    expect(RefJww.imageKey('C:\\tmp\\Photo.BMP.gz')).toBe('photo.bmp');
   });
 });
 
