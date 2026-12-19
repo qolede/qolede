@@ -216,13 +216,209 @@ fn block_records(d: &Doc, s: usize, e: usize, j: &mut Json) {
     j.raw("]");
 }
 
-/// HEADER [hs, he) と TABLES [ts, te) を読む (無い節は 0, 0)。max_dashes は線種の要素の上限 (DXF_LTYPE_DASHES)。
+// ---- 【追加 0.10622】寸法スタイルと OBJECTS の小さな表 ----
+
+/// 寸法の変数の値 (数・文字・null)
+#[derive(Clone)]
+enum Dv { N(f64), S(String), Null }
+/// 寸法の変数の組。JS の物と同じく、ある名前は位置を保ったまま値を替え、無い名前は後ろに足す
+#[derive(Clone)]
+struct DimVars(Vec<(&'static str, Dv)>);
+impl DimVars {
+    fn set(&mut self, k: &'static str, v: Dv) {
+        if let Some(x) = self.0.iter_mut().find(|x| x.0 == k) { x.1 = v; } else { self.0.push((k, v)); }
+    }
+    fn write(&self, j: &mut Json) {
+        j.raw("{");
+        for (k, v) in &self.0 {
+            j.k(k);
+            match v { Dv::N(f) => num(j, *f), Dv::S(t) => { j.str(t); } Dv::Null => { j.raw("null"); } }
+        }
+        j.raw("}");
+    }
+}
+/// 寸法スタイルの群コード → 変数 (dxf.ts の DIM_VAR_CODES。ほかに R12 の矢印のブロックの名前 5・6・7)
+const DIM_VAR_CODES: [(&str, &str, i32); 24] = [
+    ("exo", "DIMEXO", 42), ("exe", "DIMEXE", 44), ("dle", "DIMDLE", 46), ("tsz", "DIMTSZ", 142), ("lfac", "DIMLFAC", 144), ("rnd", "DIMRND", 45),
+    ("dec", "DIMDEC", 271), ("adec", "DIMADEC", 179), ("zin", "DIMZIN", 78), ("azin", "DIMAZIN", 79), ("dsep", "DIMDSEP", 278), ("post", "DIMPOST", 3),
+    ("sah", "DIMSAH", 173), ("blk", "DIMBLK", 342), ("blk1", "DIMBLK1", 343), ("blk2", "DIMBLK2", 344),
+    ("clrd", "DIMCLRD", 176), ("clre", "DIMCLRE", 177), ("clrt", "DIMCLRT", 178), ("se1", "DIMSE1", 75), ("se2", "DIMSE2", 76),
+    ("sd1", "DIMSD1", 281), ("sd2", "DIMSD2", 282), ("tad", "DIMTAD", 77),
+];
+fn dim_code_key(c: f64) -> Option<&'static str> {
+    if c == 5.0 { return Some("blk"); }
+    if c == 6.0 { return Some("blk1"); }
+    if c == 7.0 { return Some("blk2"); }
+    DIM_VAR_CODES.iter().find(|x| x.2 as f64 == c).map(|x| x.0)
+}
+/// BLOCK_RECORD のハンドル (大文字) → 名前 (block_records と同じ項目。後のものが勝つのは JS の m[ハンドル] = 名前 と同じ)
+type Brh = std::collections::HashMap<String, String>;
+fn brh_map(d: &Doc, s: usize, e: usize) -> Brh {
+    let mut m = Brh::new();
+    let (mut in_t, mut in_e) = (false, false);
+    let (mut h, mut n): (Option<String>, Option<usize>) = (None, None);
+    let mut put = |h: &Option<String>, n: Option<usize>| {
+        let (Some(h), Some(n)) = (h, n) else { return };
+        if h.is_empty() || tv(d, n).is_empty() { return; }
+        m.insert(h.clone(), tv(d, n).to_string());
+    };
+    for i in s..e {
+        let is0 = d.is(i, 0);
+        if is0 && tv(d, i) == "TABLE" {
+            if next_is(d, i, e, "BLOCK_RECORD") { in_t = true; }
+        } else if is0 && tv(d, i) == "ENDTAB" {
+            if in_t { if in_e { put(&h, n); } in_t = false; in_e = false; }
+        } else if in_t {
+            if is0 && tv(d, i) == "BLOCK_RECORD" {
+                if in_e { put(&h, n); }
+                in_e = true; h = None; n = None;
+            } else if in_e {
+                if d.is(i, 5) { h = Some(tv(d, i).to_uppercase()); }
+                else if d.is(i, 2) { n = Some(i); }
+            }
+        }
+    }
+    m
+}
+/// 寸法の変数 1 つを入れる (setDimVar)。矢印のブロック (DIMBLK・DIMBLK1・DIMBLK2) はハンドルか名前
+fn set_dim_var(v: &mut DimVars, k: &'static str, raw: &str, brh: &Brh) {
+    let t = crate::jsutil::js_trim(raw);
+    if k == "post" { v.set(k, Dv::S(t.to_string())); return; }
+    if k == "blk" || k == "blk1" || k == "blk2" {
+        if let Some(b) = brh.get(&t.to_uppercase()) { v.set(k, Dv::S(b.clone())); return; }
+        let hex = !t.is_empty() && t.bytes().all(|c| c.is_ascii_hexdigit()) && t.len() > 4;
+        v.set(k, if hex || t.is_empty() { Dv::Null } else { Dv::S(t.to_string()) });
+        return;
+    }
+    let f = crate::sxf_sfc::parse_float(t);
+    if f.is_finite() { v.set(k, Dv::N(f)); }
+}
+/// ヘッダーの寸法の変数から既定の組を作る (parseSections の _dimDefault)
+fn dim_default(d: &Doc, hs: usize, he: usize, brh: &Brh) -> DimVars {
+    let mut hv: std::collections::HashMap<&str, &str> = std::collections::HashMap::new();
+    let mut cur: Option<usize> = None;
+    for i in hs..he {
+        if d.is(i, 9) { cur = Some(i); }
+        else if let Some(c) = cur { if !tv(d, c).is_empty() { hv.insert(tv(d, c), tv(d, i)); } }
+    }
+    let f = |n: &str, def: f64| { let v = crate::sxf_sfc::parse_float(hv.get(n).copied().unwrap_or("")); if v.is_finite() { v } else { def } };
+    let mut v = DimVars(vec![("txt", Dv::N(f("$DIMTXT", 2.5))), ("scale", Dv::N(f("$DIMSCALE", 1.0))), ("gap", Dv::N(f("$DIMGAP", 0.625))), ("asz", Dv::N(f("$DIMASZ", 2.5))), ("ldrBlk", Dv::Null)]);
+    for (k, n, _) in DIM_VAR_CODES.iter() {
+        let name = format!("${}", n);
+        let Some(raw) = hv.get(name.as_str()) else { continue };
+        if raw.is_empty() { continue; }
+        set_dim_var(&mut v, k, raw, brh);
+    }
+    v
+}
+/// DIMSTYLE の表 (parseDimStyles)。[[名前 (大文字), 値], …] (JS が new Map にする)
+fn dim_styles(d: &Doc, s: usize, e: usize, d0: &DimVars, brh: &Brh, j: &mut Json) {
+    j.raw("[");
+    let mut in_table = false;
+    let mut cur: Option<DimVars> = None;
+    let mut name = String::new();
+    let done = |j: &mut Json, cur: &mut Option<DimVars>, name: &str| {
+        if let Some(c) = cur.take() { if !name.is_empty() { j.sep().raw("[").str(&name.to_uppercase()).raw(","); c.write(j); j.raw("]"); } }
+    };
+    for i in s..e {
+        if d.is(i, 0) {
+            let v = tv(d, i);
+            done(j, &mut cur, &name);
+            if v == "TABLE" { in_table = next_is2(d, i, e, "DIMSTYLE"); }
+            else if v == "ENDTAB" { in_table = false; }
+            else if in_table && v == "DIMSTYLE" { cur = Some(d0.clone()); name.clear(); }
+        } else if let Some(c) = cur.as_mut() {
+            let code = d.code(i);
+            let f = parse_float(d.val(i));
+            if code == 2.0 { name = tv(d, i).to_string(); }
+            else if code == 140.0 && f.is_finite() { c.set("txt", Dv::N(f)); }
+            else if code == 40.0 && f.is_finite() { c.set("scale", Dv::N(f)); }
+            else if code == 147.0 && f.is_finite() { c.set("gap", Dv::N(f)); }
+            else if code == 41.0 && f.is_finite() { c.set("asz", Dv::N(f)); }
+            else if code == 341.0 { c.set("ldrBlk", match brh.get(&tv(d, i).to_uppercase()) { Some(b) => Dv::S(b.clone()), None => Dv::Null }); }
+            else if let Some(k) = dim_code_key(code) { set_dim_var(c, k, st(d.val(i)), brh); }
+        }
+    }
+    done(j, &mut cur, &name);
+    j.raw("]");
+}
+/// WIPEOUTVARIABLES の枠の表示 (parseWipeoutFrame)。無ければ出す
+fn wipeout_frame(d: &Doc, s: usize, e: usize) -> bool {
+    let mut in_w = false;
+    for i in s..e {
+        if d.is(i, 0) { in_w = tv(d, i) == "WIPEOUTVARIABLES"; }
+        else if in_w && d.is(i, 70) { return pi(d, i) != 0.0; }
+    }
+    true
+}
+/// 定義のハンドル (大文字) → ファイル名 (1)。IMAGEDEF (parseImageDefs) と下敷きの定義 (parseUnderlayDefs)
+fn defs(d: &Doc, s: usize, e: usize, is_def: fn(&str) -> bool, j: &mut Json) {
+    j.raw("[");
+    let mut in_d = false;
+    let (mut h, mut f) = ("", "");
+    let put = |j: &mut Json, in_d: bool, h: &str, f: &str| { if in_d && !h.is_empty() && !f.is_empty() { j.sep().raw("[").str(&h.to_uppercase()).raw(",").str(f).raw("]"); } };
+    for i in s..e {
+        if d.is(i, 0) { put(j, in_d, h, f); in_d = is_def(tv(d, i)); h = ""; f = ""; }
+        else if in_d && d.is(i, 5) { h = tv(d, i); }
+        else if in_d && d.is(i, 1) { f = tv(d, i); }
+    }
+    put(j, in_d, h, f);
+    j.raw("]");
+}
+/// parseInt(v) || 0・parseFloat(v) || 0 (NaN と -0 は 0)
+fn or0(v: f64) -> f64 { if v.is_nan() || v == 0.0 { 0.0 } else { v } }
+/// 多重線スタイル (parseMlineStyles)。[[[引く名前…], 名前, 70, 塗りの 62, 塗りの 420, [[49, 62, 420, 6], …]], …]。
+/// 引く名前は '#' + ハンドル (大文字) と、まだ無ければ名前 (大文字)。62・420 は parseInt の値 (色にするのは JS)
+fn mline_styles(d: &Doc, s: usize, e: usize, j: &mut Json) {
+    struct El { off: f64, c: f64, rgb: f64, lt: String }
+    struct St { name: String, flags: f64, fill_c: f64, fill_rgb: f64, els: Vec<El>, h: String }
+    j.raw("[");
+    let mut keys: std::collections::HashSet<String> = std::collections::HashSet::new();
+    let mut cur: Option<St> = None;
+    let mut el_open = false;
+    let mut done = |j: &mut Json, cur: &mut Option<St>| {
+        let Some(c) = cur.take() else { return };
+        let mut ks: Vec<String> = Vec::new();
+        if !c.h.is_empty() { let k = format!("#{}", c.h.to_uppercase()); keys.insert(k.clone()); ks.push(k); }
+        if !c.name.is_empty() { let k = c.name.to_uppercase(); if keys.insert(k.clone()) { ks.push(k); } }
+        j.sep().raw("[[");
+        for k in &ks { j.sep().str(k); }
+        j.raw("],").str(&c.name).raw(","); num(j, c.flags); j.raw(","); num(j, c.fill_c); j.raw(","); num(j, c.fill_rgb); j.raw(",[");
+        for el in &c.els { j.sep().raw("["); num(j, el.off); j.raw(","); num(j, el.c); j.raw(","); num(j, el.rgb); j.raw(",").str(&el.lt).raw("]"); }
+        j.raw("]]");
+    };
+    for i in s..e {
+        let v = tv(d, i);
+        if d.is(i, 0) {
+            done(j, &mut cur);
+            el_open = false;
+            if v == "MLINESTYLE" { cur = Some(St { name: String::new(), flags: 0.0, fill_c: 256.0, fill_rgb: -1.0, els: Vec::new(), h: String::new() }); }
+            continue;
+        }
+        let Some(c) = cur.as_mut() else { continue };
+        let code = d.code(i);
+        if code == 5.0 { c.h = v.to_string(); }
+        else if code == 2.0 { c.name = v.to_string(); }
+        else if code == 70.0 { c.flags = or0(pi(d, i)); }
+        else if code == 49.0 {
+            el_open = false;
+            if c.els.len() < 64 { c.els.push(El { off: or0(parse_float(d.val(i))), c: 256.0, rgb: -1.0, lt: String::new() }); el_open = true; }
+        }
+        else if code == 62.0 { if el_open { c.els.last_mut().unwrap().c = pi(d, i); } else { c.fill_c = pi(d, i); } }
+        else if code == 420.0 { if el_open { c.els.last_mut().unwrap().rgb = pi(d, i); } else { c.fill_rgb = pi(d, i); } }
+        else if code == 6.0 && el_open { c.els.last_mut().unwrap().lt = v.to_string(); }
+    }
+    done(j, &mut cur);
+    j.raw("]");
+}
+
+/// HEADER [hs, he)・TABLES [ts, te)・OBJECTS [os, oe) を読む (無い節は 0, 0)。max_dashes は線種の要素の上限 (DXF_LTYPE_DASHES)。
 /// 結果の JSON: {"header":…, "layers":…, "ltypes":…, "layerHandles":…, "styles":…, "blockRecords":…}
 #[no_mangle]
-pub unsafe extern "C" fn dxf_doc_tables(hs: usize, he: usize, ts: usize, te: usize, max_dashes: usize) -> u32 {
+pub unsafe extern "C" fn dxf_doc_tables(hs: usize, he: usize, ts: usize, te: usize, os: usize, oe: usize, max_dashes: usize) -> u32 {
     let d = doc();
     let n = d.toks_len();
-    let (he, te) = (he.min(n), te.min(n));
+    let (he, te, oe) = (he.min(n), te.min(n), oe.min(n));
     let mut j = Json::new();
     j.raw("{").k("header"); header(d, hs, he, &mut j);
     j.k("layers"); layers(d, ts, te, &mut j);
@@ -230,6 +426,15 @@ pub unsafe extern "C" fn dxf_doc_tables(hs: usize, he: usize, ts: usize, te: usi
     j.k("layerHandles"); handles(d, ts, te, "LAYER", &mut j);
     j.k("styles"); styles(d, ts, te, &mut j);
     j.k("blockRecords"); block_records(d, ts, te, &mut j);
+    // 【追加 0.10622】寸法スタイル (ヘッダーの既定と DIMSTYLE の表) と OBJECTS の小さな表
+    let brh = brh_map(d, ts, te);
+    let d0 = dim_default(d, hs, he, &brh);
+    j.k("dimDefault"); d0.write(&mut j);
+    j.k("dimStyles"); dim_styles(d, ts, te, &d0, &brh, &mut j);
+    j.k("wipeoutFrame").raw(if wipeout_frame(d, os, oe) { "1" } else { "0" });
+    j.k("imageDefs"); defs(d, os, oe, |v| v == "IMAGEDEF", &mut j);
+    j.k("underlays"); defs(d, os, oe, |v| v == "PDFDEFINITION" || v == "DWFDEFINITION" || v == "DGNDEFINITION", &mut j);
+    j.k("mlineStyles"); mline_styles(d, os, oe, &mut j);
     j.raw("}");
     crate::set_result(j.s.into_bytes());
     0

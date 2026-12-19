@@ -253,6 +253,61 @@ describe('DXF の読み (src) が凍結した TS (ref/dxf-ts) と同じ図面を
     }
   }, 600_000);
 
+  // 【追加 0.10622】ヘッダーの寸法の変数・DIMSTYLE の表・OBJECTS の小さな表 (WIPEOUTVARIABLES・IMAGEDEF・下敷きの定義・MLINESTYLE) を狙った図面。
+  //   矢印のブロックのハンドル (BLOCK_RECORD で引けるもの・長い 16 進・短いもの)・数でない値・同じ名前・64 を超える要素を入れ、
+  //   図面 (寸法・多重線・画像・WIPEOUT・下敷きの図形も) と読み手の表 (_dimDefault など) を比べる
+  test(`寸法スタイルと OBJECTS の小さな表 ${N} 個`, async () => {
+    const nums = ['0', '1', '-1', '2.5', '', 'x', '1e3', '0x10', ' 5 ', '-0', 'Infinity', '1e400', '256', '7', '16711680', '-5', '0.125', 'NaN'];
+    const hnd = ['1A', '1a', 'ABCD', 'ABCDE', 'abcdef', '2B', ' 2B ', '', 'FF', '_OPEN', 'ArchTick', 'Dot', '日本'];
+    const names = ['STANDARD', 'Standard', 'ISO-25', 'straße', '日本', '', ' A ', 'A', '#1A'];
+    const vars = ['$DIMTXT', '$DIMSCALE', '$DIMGAP', '$DIMASZ', '$DIMEXO', '$DIMDEC', '$DIMPOST', '$DIMBLK', '$DIMBLK1', '$DIMBLK2', '$DIMTAD', '$DIMCLRD', '$DIMZIN', '$DIMLFAC', '$X'];
+    const dimCodes = [2, 2, 140, 40, 147, 41, 341, 42, 44, 46, 142, 144, 45, 271, 179, 78, 79, 278, 3, 173, 342, 343, 344, 176, 177, 178, 75, 76, 281, 282, 77, 5, 6, 7, 105, 70];
+    const statics = (R: unknown) => { const r = R as Record<string, unknown>; return JSON.stringify([r._dimDefault, r._dimStyles, r._wipeoutFrame, r._underlayFiles, r._mlineStyles, r._imageDefs].map(x => x instanceof Map ? [...x] : x), (_k, v) => Object.is(v, -0) ? '-0' : v); };   // -0 も見分ける
+    for (let i = 0; i < N; i++) {
+      const p: [number, string][] = [[0, 'SECTION'], [2, 'HEADER']];
+      for (let k = rnd(8); k > 0; k--) { p.push([9, pick(vars)]); for (let m = rnd(3); m > 0; m--) p.push([pick([1, 40, 70, 2, 5]), pick(rnd(2) ? nums : hnd)]); }
+      p.push([0, 'ENDSEC'], [0, 'SECTION'], [2, 'TABLES']);
+      for (let t = rnd(4); t > 0; t--) {
+        const tab = pick(['DIMSTYLE', 'DIMSTYLE', 'BLOCK_RECORD']);
+        p.push([0, 'TABLE'], [rnd(6) ? 2 : 5, tab]);
+        for (let e = rnd(5); e > 0; e--) {
+          p.push([0, rnd(10) ? tab : 'X']);
+          if (tab === 'BLOCK_RECORD') { p.push([5, pick(hnd)], [2, pick(['_OPEN', '_DOT', '*D1', 'B', ''])]); continue; }
+          for (let k = rnd(10); k > 0; k--) { const c = pick(dimCodes); p.push([c, c === 2 ? pick(names) : pick(rnd(2) ? nums : hnd)]); }
+        }
+        if (rnd(6)) p.push([0, 'ENDTAB']);
+      }
+      p.push([0, 'ENDSEC'], [0, 'SECTION'], [2, 'ENTITIES']);
+      for (let k = rnd(5); k > 0; k--) {
+        const t = pick(['DIMENSION', 'MLINE', 'IMAGE', 'WIPEOUT', 'PDFUNDERLAY', 'LINE']);
+        p.push([0, t], [8, '0']);
+        if (t === 'DIMENSION') p.push([2, rnd(2) ? '' : '*D9'], [3, pick(names)], [70, pick(['0', '1', '32'])], [10, '0'], [20, '0'], [13, '1'], [23, '0'], [14, '5'], [24, '0'], [11, '2'], [21, '1']);
+        else if (t === 'MLINE') p.push([2, pick(names)], [340, pick(hnd)], [71, '1'], [72, '2'], [73, '2'], [10, '0'], [20, '0'], [11, '0'], [21, '0'], [12, '1'], [22, '0'], [13, '0'], [23, '1'], [74, '1'], [41, '0'], [75, '0'], [74, '1'], [41, '0'], [75, '0'], [11, '5'], [21, '0'], [12, '1'], [22, '0'], [13, '0'], [23, '1'], [74, '1'], [41, '0'], [75, '0'], [74, '1'], [41, '0'], [75, '0']);
+        else if (t === 'IMAGE' || t === 'PDFUNDERLAY') p.push([340, pick(hnd)], [10, '0'], [20, '0'], [11, '1'], [21, '0'], [12, '0'], [22, '1'], [13, '10'], [23, '10'], [41, '1'], [42, '1']);
+        else if (t === 'WIPEOUT') p.push([10, '0'], [20, '0'], [11, '1'], [21, '0'], [12, '0'], [22, '1'], [13, '1'], [23, '1'], [91, '2'], [14, '-0.5'], [24, '-0.5'], [14, '0.5'], [24, '0.5']);
+        else p.push([10, '0'], [20, '0'], [11, '1'], [21, '1']);
+      }
+      p.push([0, 'ENDSEC']);
+      if (rnd(5)) {
+        p.push([0, 'SECTION'], [2, 'OBJECTS']);
+        for (let o = rnd(8); o > 0; o--) {
+          const t = pick(['WIPEOUTVARIABLES', 'IMAGEDEF', 'PDFDEFINITION', 'DWFDEFINITION', 'DGNDEFINITION', 'MLINESTYLE', 'MLINESTYLE', 'DICTIONARY', 'PDFDEFINITIONX']);
+          p.push([0, t]);
+          if (t === 'MLINESTYLE') {
+            for (let k = rnd(8); k > 0; k--) { const c = pick([5, 2, 70, 62, 420, 3, 51]); p.push([c, c === 5 ? pick(hnd) : c === 2 ? pick(names) : pick(nums)]); }
+            for (let el = rnd(3) ? rnd(4) : 66; el > 0; el--) { p.push([49, pick(nums)]); if (rnd(2)) p.push([62, pick(nums)]); if (rnd(3)) p.push([420, pick(nums)]); if (rnd(2)) p.push([6, pick(['BYLAYER', 'DASHED', ''])]); }
+            if (rnd(3)) p.push([62, pick(nums)], [420, pick(nums)]);
+          } else for (let k = rnd(5); k > 0; k--) { const c = pick([5, 1, 70, 330, 1]); p.push([c, c === 5 ? pick(hnd) : c === 1 ? pick(['a.png', ' b.pdf ', '', '日本.jpg']) : pick(nums)]); }
+        }
+        if (rnd(6)) p.push([0, 'ENDSEC']);
+      }
+      p.push([0, 'EOF']);
+      const text = p.map(([c, v]) => c + '\n' + v).join('\n') + '\n';
+      await same(new TextEncoder().encode(text), 'dim #' + i);
+      expect(statics(DxfReader), 'dim #' + i).toBe(statics(Ref.DxfReader));
+    }
+  }, 600_000);
+
   const dirs = (process.env.KERNELS_DXF || '').split(';').filter(Boolean);
   test.skipIf(!dirs.length)('実物の DXF (KERNELS_DXF) と、それを壊したもの', async () => {
     const files: string[] = [];
