@@ -14,23 +14,23 @@ use crate::xml::{eq, json_num, json_str, parse, trim, Child, Doc};
 use crate::xmlss::{clean_font, hex6, jmax, jmin};
 use std::collections::HashMap;
 
-type S = Vec<u16>;
+pub(crate) type S = Vec<u16>;
 const OUTLINE: &str = "\u{0}outline";
 
-fn us(s: &str) -> S { s.encode_utf16().collect() }
-fn st(s: &[u16]) -> String { String::from_utf16_lossy(s) }
+pub(crate) fn us(s: &str) -> S { s.encode_utf16().collect() }
+pub(crate) fn st(s: &[u16]) -> String { String::from_utf16_lossy(s) }
 /// JS の真偽 (空でない文字)
 fn tr(v: &Option<String>) -> bool { v.as_ref().is_some_and(|s| !s.is_empty()) }
-fn tro(v: Option<&str>) -> Option<&str> { v.filter(|s| !s.is_empty()) }
+pub(crate) fn tro(v: Option<&str>) -> Option<&str> { v.filter(|s| !s.is_empty()) }
 /// a || b (空の文字は偽)
 fn or2(a: &Option<String>, b: &Option<String>) -> Option<String> { if tr(a) { a.clone() } else { b.clone() } }
 fn len_tw(s: Option<&str>) -> Option<f64> { len_px(s).map(|px| js_round(px * 15.0)) }
 /// x || 0 (0・-0 は 0)
-fn or0(v: Option<f64>) -> f64 { match v { Some(x) if x != 0.0 && !x.is_nan() => x, _ => 0.0 } }
+pub(crate) fn or0(v: Option<f64>) -> f64 { match v { Some(x) if x != 0.0 && !x.is_nan() => x, _ => 0.0 } }
 
 /// RangeError (0.9841 までの JS が投げたもの)
-enum Er { Count(f64), Len(f64) }
-type R<T> = Result<T, Er>;
+pub(crate) enum Er { Count(f64), Len(f64) }
+pub(crate) type R<T> = Result<T, Er>;
 
 // ---- 番号の配列 (JS の配列。小数の添え字は配列の要素でない性質として持つ) ----
 #[derive(Clone, Default)]
@@ -55,9 +55,9 @@ impl Arr {
 
 // ---- スタイル ----
 #[derive(Default)]
-struct St {
-    by_family: HashMap<String, HashMap<String, usize>>, defaults: HashMap<String, usize>, lists: HashMap<String, usize>,
-    layouts: HashMap<String, usize>, masters: HashMap<String, usize>, fonts: HashMap<String, String>, first_master: Option<String>,
+pub(crate) struct St {
+    pub(crate) by_family: HashMap<String, HashMap<String, usize>>, pub(crate) defaults: HashMap<String, usize>, pub(crate) lists: HashMap<String, usize>,
+    pub(crate) layouts: HashMap<String, usize>, pub(crate) masters: HashMap<String, usize>, pub(crate) fonts: HashMap<String, String>, pub(crate) first_master: Option<String>,
 }
 /// 先頭と末尾の引用符を 1 つずつ外す (/^['"]|['"]$/g)
 fn strip_q(s: &str) -> String {
@@ -68,7 +68,7 @@ fn strip_q(s: &str) -> String {
     if b > a && q(w[b - 1]) { b -= 1; }
     w[a..b].iter().collect()
 }
-fn collect_styles(d: &Doc, st: &mut St, root: usize) {
+pub(crate) fn collect_styles(d: &Doc, st: &mut St, root: usize) {
     for sec in kids(d, Some(root)) {
         let n = lname(d, sec);
         if n == "font-face-decls" {
@@ -101,14 +101,15 @@ fn collect_styles(d: &Doc, st: &mut St, root: usize) {
     }
 }
 #[derive(Default, Clone)]
-struct Props { para: Rec, text: Rec, cell: Rec, table: Rec, col: Rec, row: Rec, style: Rec }
-fn add_props(d: &Doc, p: &mut Props, s: usize) {
+pub(crate) struct Props { pub(crate) para: Rec, pub(crate) text: Rec, pub(crate) cell: Rec, pub(crate) table: Rec, pub(crate) col: Rec, pub(crate) row: Rec, pub(crate) graphic: Rec, pub(crate) style: Rec }   // 【変更 0.9843】graphic は odp
+pub(crate) fn add_props(d: &Doc, p: &mut Props, s: usize) {
     attrs_into(d, kid(d, Some(s), "paragraph-properties"), &mut p.para);
     attrs_into(d, kid(d, Some(s), "text-properties"), &mut p.text);
     attrs_into(d, kid(d, Some(s), "table-cell-properties"), &mut p.cell);
     attrs_into(d, kid(d, Some(s), "table-properties"), &mut p.table);
     attrs_into(d, kid(d, Some(s), "table-column-properties"), &mut p.col);
     attrs_into(d, kid(d, Some(s), "table-row-properties"), &mut p.row);
+    attrs_into(d, kid(d, Some(s), "graphic-properties"), &mut p.graphic);
 }
 /// スタイルの継承をたどって、性質を既定 → 親 → 子の順に重ねる
 #[inline(never)]
@@ -133,8 +134,8 @@ fn props_of(d: &Doc, st: &St, family: &str, name: Option<&str>, with_default: bo
 
 // ---- 文字の書式 ----
 #[derive(Clone)]
-struct Chp { b: bool, i: bool, u: f64, strike: bool, sz: f64, color: Option<S>, hl: Option<S>, va: u8, vanish: bool, fa: Option<S>, fe: Option<S> }
-fn base_run() -> Chp { Chp { b: false, i: false, u: 0.0, strike: false, sz: 24.0, color: None, hl: None, va: 0, vanish: false, fa: None, fe: None } }
+pub(crate) struct Chp { pub(crate) b: bool, pub(crate) i: bool, pub(crate) u: f64, pub(crate) strike: bool, pub(crate) sz: f64, pub(crate) color: Option<S>, pub(crate) hl: Option<S>, pub(crate) va: u8, pub(crate) vanish: bool, pub(crate) fa: Option<S>, pub(crate) fe: Option<S> }
+pub(crate) fn base_run() -> Chp { Chp { b: false, i: false, u: 0.0, strike: false, sz: 24.0, color: None, hl: None, va: 0, vanish: false, fa: None, fe: None } }
 fn font_name(st: &St, r: Option<&str>, fam: Option<&str>) -> Option<S> {
     let n: Option<String> = match tro(r) {
         Some(r) => Some(st.fonts.get(r).filter(|v| !v.is_empty()).cloned().unwrap_or_else(|| r.to_string())),
@@ -152,7 +153,7 @@ fn pt_of(s: Option<&str>, base: f64) -> Option<f64> {
     }
     len_px(Some(s)).map(|px| px * 0.75)
 }
-fn apply_text(st: &St, r: &mut Chp, t: &Rec) {
+pub(crate) fn apply_text(st: &St, r: &mut Chp, t: &Rec) {
     let fa = font_name(st, rget(t, "font-name"), rget(t, "font-family"));
     let fe = font_name(st, rget(t, "font-name-asian"), rget(t, "font-family-asian"));
     if fa.is_some() { r.fa = fa; }
@@ -177,9 +178,9 @@ fn apply_text(st: &St, r: &mut Chp, t: &Rec) {
 
 // ---- 段落の書式 ----
 #[derive(Clone, Default)]
-struct Pap { jc: Option<f64>, ind_l: Option<f64>, ind_r: Option<f64>, ind_f: Option<f64>, sp_b: Option<f64>, sp_a: Option<f64>, line: Option<f64>, mult: Option<bool>, pbb: bool }
+pub(crate) struct Pap { pub(crate) jc: Option<f64>, pub(crate) ind_l: Option<f64>, pub(crate) ind_r: Option<f64>, pub(crate) ind_f: Option<f64>, pub(crate) sp_b: Option<f64>, pub(crate) sp_a: Option<f64>, pub(crate) line: Option<f64>, pub(crate) mult: Option<bool>, pub(crate) pbb: bool }
 fn nz(v: Option<f64>) -> Option<f64> { v.filter(|x| *x != 0.0 && !x.is_nan()) }
-fn pap_of(p: &Rec) -> Pap {
+pub(crate) fn pap_of(p: &Rec) -> Pap {
     let mut pp = Pap::default();
     pp.jc = match rget(p, "text-align") { Some("start") | Some("left") => Some(0.0), Some("center") => Some(1.0), Some("end") | Some("right") => Some(2.0), Some("justify") => Some(3.0), _ => None };
     if pp.jc == Some(3.0) && rget(p, "text-align-last") == Some("justify") { pp.jc = Some(4.0); }
@@ -202,8 +203,8 @@ fn pap_of(p: &Rec) -> Pap {
 
 // ---- 箇条書き ----
 #[derive(Clone)]
-struct ListLevel { kind: u8, bullet: S, fmt: S, prefix: S, suffix: S, start: f64, ind_l: Option<f64>, ind_f: Option<f64>, display: f64 }   // kind: 0 なし・1 記号・2 番号
-fn list_level(d: &Doc, st: &St, style: Option<&str>, level: f64) -> Option<ListLevel> {
+pub(crate) struct ListLevel { pub(crate) kind: u8, pub(crate) bullet: S, pub(crate) fmt: S, pub(crate) prefix: S, pub(crate) suffix: S, pub(crate) start: f64, pub(crate) ind_l: Option<f64>, pub(crate) ind_f: Option<f64>, pub(crate) display: f64 }   // kind: 0 なし・1 記号・2 番号
+pub(crate) fn list_level(d: &Doc, st: &St, style: Option<&str>, level: f64) -> Option<ListLevel> {
     let ls = *st.lists.get(tro(style)?)?;
     let e = kids(d, Some(ls)).into_iter().find(|&k| nums(oas(d, Some(k), "level").as_deref(), 1.0) == level)?;
     let n = lname(d, e);
@@ -262,7 +263,7 @@ fn zh_number(n: f64, digits: &str, mult: &str, man: &str, lead10: bool) -> S {
     us(&s)
 }
 /// 番号を形式どおりの文字にする (0.9841 までの odt.ts の odfNumber。undefined になる所は None)
-fn odf_number(n: f64, fmt: &[u16]) -> Option<S> {
+pub(crate) fn odf_number(n: f64, fmt: &[u16]) -> Option<S> {
     if fmt.is_empty() { return Some(Vec::new()); }
     let ws = |c: u16| crate::xml::js_ws(c);
     // /^(\S+?), \S+?, \S+?, \.\.\.$/
@@ -385,17 +386,17 @@ struct Ctx<'a> {
 }
 
 /// JS の /[ \t\r\n]+/g → ' '
-fn norm_ws(t: &[u16], out: &mut S) {
+pub(crate) fn norm_ws(t: &[u16], out: &mut S) {
     let mut sp = false;
     for &c in t { if matches!(c, 0x20 | 9 | 13 | 10) { if !sp { out.push(0x20); sp = true; } } else { out.push(c); sp = false; } }
 }
 /// ' '.repeat(Math.min(1000, n))
-fn spaces(n: f64) -> R<S> {
+pub(crate) fn spaces(n: f64) -> R<S> {
     let n = jmin(1000.0, n);
     if n.trunc() < 0.0 { return Err(Er::Count(n)); }
     Ok(vec![0x20; n.trunc() as usize])
 }
-fn attr_num(d: &Doc, e: usize, name: &str, def: f64) -> f64 { nums(oas(d, Some(e), name).as_deref(), def) }
+pub(crate) fn attr_num(d: &Doc, e: usize, name: &str, def: f64) -> f64 { nums(oas(d, Some(e), name).as_deref(), def) }
 
 impl<'a> Ctx<'a> {
     fn para_style(&mut self, name: Option<&str>) -> &PS {
@@ -568,44 +569,72 @@ impl<'a> Ctx<'a> {
         self.sects.push(s);
     }
     fn set_counter(&mut self, style: &str, level: f64, v: f64) { let mut c = self.counters.get(style).cloned().unwrap_or_default(); c.set(level - 1.0, v); self.counters.insert(style.into(), c); }
+    /// 段落・見出し (箇条書きの印と章番号も)。【変更 0.9843】再帰する block から分けた (1 段のスタックを小さくする)
+    #[inline(never)]
+    fn para_block(&mut self, el: usize, k: &str, list: Option<&ListCtx>) -> R<()> {
+        let d = self.d;
+        self.master_at(el);
+        self.first_seen = true;
+        let sn = oas(d, Some(el), "style-name");
+        let own_list = self.para_style(sn.as_deref()).list.clone();
+        let mut label: Option<S> = None;
+        let mut lv: Option<ListLevel> = None;
+        if let Some(l) = list {
+            let key = or2(&l.style, &own_list);
+            lv = list_level(d, &self.st, key.as_deref(), l.level);
+            if l.cont { lv = lv.map(|mut x| { x.ind_f = x.ind_f.map(|_| 0.0); x }); }
+            else if let Some(x) = lv.clone() {
+                if x.kind == 1 { label = Some(x.bullet.clone()); }
+                else if x.kind == 2 { label = Some(self.number_label(&key.unwrap_or_default(), l.level, &x)?); }
+            }
+        } else if k == "h" && oas(d, Some(el), "is-list-header").as_deref() != Some("true") && own_list.is_none() {
+            let level = jmax(1.0, jmin(10.0, attr_num(d, el, "outline-level", 1.0)));
+            let olv = list_level(d, &self.st, Some(OUTLINE), level);
+            match olv {
+                Some(o) if o.kind == 2 => {
+                    if oas(d, Some(el), "restart-numbering").as_deref() == Some("true") { let v = attr_num(d, el, "start-value", o.start) - 1.0; self.set_counter(OUTLINE, level, v); }
+                    label = Some(self.number_label(OUTLINE, level, &o)?);
+                    lv = Some(ListLevel { ind_l: None, ind_f: None, ..o });
+                }
+                Some(_) => { self.count_only(OUTLINE, level, 1.0)?; }
+                None => {}
+            }
+        }
+        let p = self.paragraph(el, label, lv.as_ref())?;
+        self.push_para(p);
+        Ok(())
+    }
+    /// 節・索引の中身 (サブ文書のリンクだけの節は、その案内の段落を足して None)。【変更 0.9843】再帰する block から分けた
+    #[inline(never)]
+    fn section_content(&mut self, el: usize, k: &str) -> Option<Vec<usize>> {
+        let d = self.d;
+        let src = if k == "section" { kid(d, Some(el), "section-source") } else { None };
+        let content: Vec<usize> = kids(d, Some(el)).into_iter().filter(|&c| { let n = lname(d, c); n != "index-title-template" && !n.ends_with("-source") }).collect();
+        if let Some(src) = src {
+            let has_body = content.iter().any(|&c| !trim(&d.text(c)).is_empty() || lname(d, c) == "table" || !desc(d, c, "frame").is_empty());
+            if !has_body {
+                let href = oas(d, Some(src), "href").unwrap_or_default();
+                let href = href.strip_prefix("../").unwrap_or(&href).to_string();
+                let dec = safe_decode(&href);
+                let name = if !dec.is_empty() { dec } else { oas(d, Some(el), "name").filter(|s| !s.is_empty()).unwrap_or_else(|| "名前なし".into()) };
+                let mut r = base_run(); r.color = Some(us("#666666"));
+                self.chps.push(r);
+                let t = us(&format!("[サブ文書: {} (中身はこのファイルに無いため表示できません)]", name));
+                self.push_para(Para { pap: Pap::default(), items: vec![Item::Text(t, self.chps.len() - 1)] });
+                self.sub_docs += 1.0;
+                return None;
+            }
+            self.sub_docs += 1.0;
+        }
+        Some(content)
+    }
     /// 本文の段落・見出し・箇条書き・表・節などの塊を 1 つ読む
     #[inline(never)]
     fn block(&mut self, el: usize, depth: usize, list: Option<ListCtx>) -> R<()> {
         if depth > self.lim.depth || self.blocks.len() as f64 > self.lim.blocks { return Ok(()); }
         let d = self.d;
         let k = lname(d, el);
-        if k == "p" || k == "h" {
-            self.master_at(el);
-            self.first_seen = true;
-            let sn = oas(d, Some(el), "style-name");
-            let own_list = self.para_style(sn.as_deref()).list.clone();
-            let mut label: Option<S> = None;
-            let mut lv: Option<ListLevel> = None;
-            if let Some(l) = &list {
-                let key = or2(&l.style, &own_list);
-                lv = list_level(d, &self.st, key.as_deref(), l.level);
-                if l.cont { lv = lv.map(|mut x| { x.ind_f = x.ind_f.map(|_| 0.0); x }); }
-                else if let Some(x) = lv.clone() {
-                    if x.kind == 1 { label = Some(x.bullet.clone()); }
-                    else if x.kind == 2 { label = Some(self.number_label(&key.unwrap_or_default(), l.level, &x)?); }
-                }
-            } else if k == "h" && oas(d, Some(el), "is-list-header").as_deref() != Some("true") && own_list.is_none() {
-                let level = jmax(1.0, jmin(10.0, attr_num(d, el, "outline-level", 1.0)));
-                let olv = list_level(d, &self.st, Some(OUTLINE), level);
-                match olv {
-                    Some(o) if o.kind == 2 => {
-                        if oas(d, Some(el), "restart-numbering").as_deref() == Some("true") { let v = attr_num(d, el, "start-value", o.start) - 1.0; self.set_counter(OUTLINE, level, v); }
-                        label = Some(self.number_label(OUTLINE, level, &o)?);
-                        lv = Some(ListLevel { ind_l: None, ind_f: None, ..o });
-                    }
-                    Some(_) => { self.count_only(OUTLINE, level, 1.0)?; }
-                    None => {}
-                }
-            }
-            let p = self.paragraph(el, label, lv.as_ref())?;
-            self.push_para(p);
-            return Ok(());
-        }
+        if k == "p" || k == "h" { return self.para_block(el, &k, list.as_ref()); }
         if k == "numbered-paragraph" {
             let style = oas(d, Some(el), "style-name");
             let level = jmax(1.0, jmin(10.0, attr_num(d, el, "level", 1.0)));
@@ -641,24 +670,7 @@ impl<'a> Ctx<'a> {
         if k == "table" { return self.table(el, depth); }
         if matches!(k.as_str(), "section" | "index-body" | "table-of-content" | "illustration-index" | "table-index" | "object-index" | "user-index" | "alphabetical-index" | "bibliography" | "change-start" | "deletion") {
             if k == "deletion" { return Ok(()); }
-            let src = if k == "section" { kid(d, Some(el), "section-source") } else { None };
-            let content: Vec<usize> = kids(d, Some(el)).into_iter().filter(|&c| { let n = lname(d, c); n != "index-title-template" && !n.ends_with("-source") }).collect();
-            if let Some(src) = src {
-                let has_body = content.iter().any(|&c| !trim(&d.text(c)).is_empty() || lname(d, c) == "table" || !desc(d, c, "frame").is_empty());
-                if !has_body {
-                    let href = oas(d, Some(src), "href").unwrap_or_default();
-                    let href = href.strip_prefix("../").unwrap_or(&href).to_string();
-                    let dec = safe_decode(&href);
-                    let name = if !dec.is_empty() { dec } else { oas(d, Some(el), "name").filter(|s| !s.is_empty()).unwrap_or_else(|| "名前なし".into()) };
-                    let mut r = base_run(); r.color = Some(us("#666666"));
-                    self.chps.push(r);
-                    let t = us(&format!("[サブ文書: {} (中身はこのファイルに無いため表示できません)]", name));
-                    self.push_para(Para { pap: Pap::default(), items: vec![Item::Text(t, self.chps.len() - 1)] });
-                    self.sub_docs += 1.0;
-                    return Ok(());
-                }
-                self.sub_docs += 1.0;
-            }
+            let Some(content) = self.section_content(el, &k) else { return Ok(()) };
             for c in content { self.block(c, depth + 1, None)?; }
             return Ok(());
         }
@@ -666,12 +678,33 @@ impl<'a> Ctx<'a> {
         if k == "frame" { if let Some(f) = self.media(el) { self.push_para(Para { pap: Pap::default(), items: vec![Item::Img(f)] }); } }
         Ok(())
     }
+    /// セル 1 つの書式 (罫線・塗り・揃え・縦書き) と結合の列・行の数。【変更 0.9843】再帰する table から分けた
+    #[inline(never)]
+    fn cell_fmt(&self, ce: usize, col: usize, w: f64) -> (Cell, f64, f64) {
+        let d = self.d;
+        let cp = props_of(d, &self.st, "table-cell", oas(d, Some(ce), "style-name").as_deref(), true);
+        let cs = jmax(1.0, jmin(jmin(self.lim.span, self.lim.cols - col as f64), attr_num(d, ce, "number-columns-spanned", 1.0)));
+        let rs = jmax(1.0, jmin(self.lim.span, attr_num(d, ce, "number-rows-spanned", 1.0)));
+        let all4 = rget(&cp.cell, "border").map(|s| s.to_string());
+        let side = |s: &str| doc_border(rget(&cp.cell, &format!("border-{}", s)).map(|x| x.to_string()).or(all4.clone()).as_deref());
+        let wm = tro(rget(&cp.para, "writing-mode")).or(tro(rget(&cp.cell, "writing-mode")));
+        let bg = tro(rget(&cp.cell, "background-color"));
+        let va = rget(&cp.cell, "vertical-align");
+        let shd = bg.filter(|b| *b != "transparent").and_then(|b| hex6(Some(&us(b))));
+        (Cell {
+            w, merged: false, first: cs > 1.0, vmerge: rs > 1.0, vrestart: rs > 1.0,
+            valign: if va == Some("middle") { 1.0 } else if va == Some("bottom") { 2.0 } else { 0.0 },
+            vertical: wm.is_some_and(|w| w.starts_with("tb") || w.starts_with("bt")), btlr: Some(wm == Some("bt-lr")),
+            brc: Some([side("top"), side("left"), side("bottom"), side("right")]), shd,
+        }, cs, rs)
+    }
     /// 表
     #[inline(never)]
+    // 【変更 0.9843】書式 (Props) は Box に置く (入れ子の表をたどる再帰の 1 段のスタックを小さくする。部品のスタックは 64 KB)
     fn table(&mut self, el: usize, depth: usize) -> R<()> {
         let d = self.d;
         self.tables += 1.0;
-        let tp = props_of(d, &self.st, "table", oas(d, Some(el), "style-name").as_deref(), true);
+        let tp = Box::new(props_of(d, &self.st, "table", oas(d, Some(el), "style-name").as_deref(), true));
         let left = or0(len_tw(rget(&tp.table, "margin-left")));
         // 列の幅 (列のまとまりの入れ子はくり返しでたどる)
         let mut widths: Vec<f64> = Vec::new();
@@ -684,7 +717,7 @@ impl<'a> Ctx<'a> {
             if kn == "table-columns" || kn == "table-header-columns" || kn == "table-column-group" { stk.push((c, 0)); continue; }
             if kn != "table-column" { continue; }
             let rep = jmax(1.0, jmin(self.lim.cols, attr_num(d, c, "number-columns-repeated", 1.0)));
-            let cp = props_of(d, &self.st, "table-column", oas(d, Some(c), "style-name").as_deref(), true);
+            let cp = Box::new(props_of(d, &self.st, "table-column", oas(d, Some(c), "style-name").as_deref(), true));
             let w = or0(len_tw(rget(&cp.col, "column-width")));
             let mut i = 0.0;
             while i < rep && (widths.len() as f64) < self.lim.cols { widths.push(w); i += 1.0; }
@@ -711,7 +744,7 @@ impl<'a> Ctx<'a> {
         let mut cell_count = 0.0;
         for row in row_els {
             if self.blocks.len() as f64 > self.lim.blocks || self.cell_work > self.lim.blocks || cell_count > self.lim.cells { return Ok(()); }
-            let rp = props_of(d, &self.st, "table-row", oas(d, Some(row), "style-name").as_deref(), true);
+            let rp = Box::new(props_of(d, &self.st, "table-row", oas(d, Some(row), "style-name").as_deref(), true));
             let row_h = nz(len_tw(rget(&rp.row, "row-height"))).or(nz(len_tw(rget(&rp.row, "min-row-height")))).unwrap_or(0.0);
             let mut cells: Vec<Cell> = Vec::new();
             let mut paras: Vec<Vec<usize>> = Vec::new();
@@ -736,22 +769,9 @@ impl<'a> Ctx<'a> {
                         col += 1;
                         continue;
                     }
-                    let cp = props_of(d, &self.st, "table-cell", oas(d, Some(ce), "style-name").as_deref(), true);
-                    let cs = jmax(1.0, jmin(jmin(self.lim.span, self.lim.cols - col as f64), attr_num(d, ce, "number-columns-spanned", 1.0)));
-                    let rs = jmax(1.0, jmin(self.lim.span, attr_num(d, ce, "number-rows-spanned", 1.0)));
+                    let (cell, cs, rs) = self.cell_fmt(ce, col, w);
                     if rs > 1.0 { let mut j = 0.0; while j < cs { next_v.push((col + j as usize, (rs - 1.0, j == 0.0))); j += 1.0; } }
-                    let all4 = rget(&cp.cell, "border").map(|s| s.to_string());
-                    let side = |s: &str| doc_border(rget(&cp.cell, &format!("border-{}", s)).map(|x| x.to_string()).or(all4.clone()).as_deref());
-                    let wm = tro(rget(&cp.para, "writing-mode")).or(tro(rget(&cp.cell, "writing-mode")));
-                    let bg = tro(rget(&cp.cell, "background-color"));
-                    let va = rget(&cp.cell, "vertical-align");
-                    let shd = bg.filter(|b| *b != "transparent").and_then(|b| hex6(Some(&us(b))));
-                    cells.push(Cell {
-                        w, merged: false, first: cs > 1.0, vmerge: rs > 1.0, vrestart: rs > 1.0,
-                        valign: if va == Some("middle") { 1.0 } else if va == Some("bottom") { 2.0 } else { 0.0 },
-                        vertical: wm.is_some_and(|w| w.starts_with("tb") || w.starts_with("bt")), btlr: Some(wm == Some("bt-lr")),
-                        brc: Some([side("top"), side("left"), side("bottom"), side("right")]), shd,
-                    });
+                    cells.push(cell);
                     let save = self.blocks.len();
                     if let Some(rc) = &rep_cps {
                         let cps = rc.clone();
@@ -836,7 +856,16 @@ fn doc_border(s: Option<&str>) -> Brc {
 
 // ---- JSON ----
 fn jopt_s(s: &mut String, v: &Option<S>) { match v { Some(x) => json_str(s, x), None => s.push_str("null") } }
-fn jb(s: &mut String, b: bool) { s.push_str(if b { "true" } else { "false" }); }
+/// 文字の書式 (DocChp) の JSON
+pub(crate) fn chp_json(s: &mut String, r: &Chp) {
+    s.push_str("{\"b\":"); jb(s, r.b); s.push_str(",\"i\":"); jb(s, r.i); s.push_str(",\"u\":"); json_num(s, r.u);
+    s.push_str(",\"strike\":"); jb(s, r.strike); s.push_str(",\"sz\":"); json_num(s, r.sz);
+    s.push_str(",\"color\":"); jopt_s(s, &r.color); s.push_str(",\"hl\":"); jopt_s(s, &r.hl);
+    s.push_str(",\"va\":"); json_num(s, r.va as f64); s.push_str(",\"vanish\":"); jb(s, r.vanish);
+    s.push_str(",\"fA\":"); jopt_s(s, &r.fa); s.push_str(",\"fE\":"); jopt_s(s, &r.fe);
+    s.push_str(",\"spec\":false,\"pic\":null,\"istdC\":0}");
+}
+pub(crate) fn jb(s: &mut String, b: bool) { s.push_str(if b { "true" } else { "false" }); }
 fn pap_json(s: &mut String, p: &Pap) {
     s.push_str("{\"istd\":0");
     let mut f = |k: &str, v: Option<f64>| if let Some(v) = v { s.push_str(",\""); s.push_str(k); s.push_str("\":"); json_num(s, v); };
@@ -922,12 +951,7 @@ pub unsafe extern "C" fn odt_read(cp: *const u16, cn: usize, sp: *const u16, sn:
     s.push_str(",\"chps\":[");
     for (i, r) in x.chps.iter().enumerate() {
         if i > 0 { s.push(','); }
-        s.push_str("{\"b\":"); jb(&mut s, r.b); s.push_str(",\"i\":"); jb(&mut s, r.i); s.push_str(",\"u\":"); json_num(&mut s, r.u);
-        s.push_str(",\"strike\":"); jb(&mut s, r.strike); s.push_str(",\"sz\":"); json_num(&mut s, r.sz);
-        s.push_str(",\"color\":"); jopt_s(&mut s, &r.color); s.push_str(",\"hl\":"); jopt_s(&mut s, &r.hl);
-        s.push_str(",\"va\":"); json_num(&mut s, r.va as f64); s.push_str(",\"vanish\":"); jb(&mut s, r.vanish);
-        s.push_str(",\"fA\":"); jopt_s(&mut s, &r.fa); s.push_str(",\"fE\":"); jopt_s(&mut s, &r.fe);
-        s.push_str(",\"spec\":false,\"pic\":null,\"istdC\":0}");
+        chp_json(&mut s, r);
     }
     s.push_str("],\"paras\":[");
     for (i, p) in x.paras.iter().enumerate() {

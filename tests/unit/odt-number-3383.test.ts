@@ -2,7 +2,8 @@
 // 【追加 0.3383】OpenDocument の文書の番号の形式 (LibreOffice の「①, ②, ③, ...」などの書き方) と章番号 (text:outline-style)。
 // 期待の値は LibreOffice 24.2 で同じ番号を出したもの (テキストに書き出して確かめた)
 import { describe, expect, it } from 'vitest';
-import { odfNumber, readFlatOdt } from '../../src/office-core/odt';
+import { readFlatOdt } from '../../src/office-core/odt';
+import { odfNumber } from './odf-number-live';   // 【変更 0.9843】番号の字は部品で作る
 
 const V = [1, 2, 10, 11, 20, 21, 36, 47, 48, 100, 110, 1000, 1234, 10000];
 const at = (fmt: string, vals = V) => vals.map(n => odfNumber(n, fmt)).join(' ');

@@ -4,7 +4,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { OfficeCore } from '../../src/office-core/index';
-import { odfNumber, readOdt } from '../../src/office-core/odt';
+import { readOdt } from '../../src/office-core/odt';
+import { odfNumber } from './odf-number-live';   // 【変更 0.9843】番号の字は部品で作る
 import { docBorder } from './ref/odt-ts';   // 【変更 0.9842】罫線の読みは rust/kernels/src/odt.rs (wasm-kernels-9842 で 0.9841 と突き合わせ)
 // @ts-ignore 試験用の書庫を作る道具 (.mjs)
 import { buildZip } from '../fixtures/zip-make.mjs';
