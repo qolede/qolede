@@ -419,6 +419,7 @@ fn put_geom(d: &Doc, t: usize, idx: &[u32], out: &mut Vec<f64>) {
         b"SHAPE" => { let w = g(41, 1.0); out.extend_from_slice(&[g(10, 0.0), g(20, 0.0), g(40, 1.0), g(50, 0.0), pos_of(d, idx, 2), if w == 0.0 { 1.0 } else { w }]); }
         b"GEOPOSITIONMARKER" => { out.extend_from_slice(&[g(10, 0.0), g(20, 0.0), g(40, 0.0)]); emb_mtext(d, idx, out); }
         b"SECTION" => section(d, idx, out),
+        b"MESH" => mesh(d, idx, out),   // 【追加 0.10696】段 D5 の 6
         b"PDFUNDERLAY" | b"DWFUNDERLAY" | b"DGNUNDERLAY" => {
             out.extend_from_slice(&[g(10, 0.0), g(20, 0.0), g(41, 1.0), g(42, 1.0), g(50, 0.0), pos_of(d, idx, 340)]);
             let mut pts: Vec<f64> = Vec::new();
@@ -613,6 +614,49 @@ fn mleader(d: &Doc, idx: &[u32], out: &mut Vec<f64>) {
         (true, Some(bi)) => out.extend_from_slice(&[1.0, b_name, bi.0, bi.1, b_sx, b_sy, b_rot * 180.0 / std::f64::consts::PI]),
         _ => out.extend_from_slice(&[0.0; 7]),
     }
+}
+/// 【追加 0.10696】MESH (dxf.ts の meshOf)。100 AcDbSubDMesh の後の 92 (頂点の数、代理図形の長さの 92 と分ける) から頂点 (10・20、30 は飛ばす)、
+///   続く 93 (面の並びの長さ) の後の 90 の並び、94 (辺の数) の後の 90 の並び (辺ごとに 2 つ)。[読めたか, 頂点の数, (x, y)…, 面の数, 値…, 辺の値の数, 値…]
+///   (92 が無ければ [0])。数は JS の parseInt (基数なし) と同じ
+fn mesh(d: &Doc, idx: &[u32], out: &mut Vec<f64>) {
+    let n = idx.len();
+    let code = |j: usize| d.toks[idx[j] as usize].code;
+    let int = |j: usize| parse_int_auto(d.tval(idx[j] as usize));
+    let sub = idx.iter().position(|&x| d.toks[x as usize].code == 100 && d.tval(x as usize) == b"AcDbSubDMesh");
+    let start = sub.map_or(0, |s| s + 1);
+    let Some(mut i) = (start..n).find(|&j| code(j) == 92) else { out.push(0.0); return };
+    let c0 = int(i);
+    let nv = (if c0.is_nan() || c0 == 0.0 { 0.0 } else { c0 }).min(2000000.0);
+    i += 1;
+    out.push(1.0);
+    let at = out.len();
+    out.push(0.0);
+    let mut cnt = 0f64;
+    let mut x = f64::NAN;
+    while i < n && cnt < nv {
+        match code(i) {
+            10 => x = parse_float(d.val(idx[i] as usize)),
+            20 => { out.push(x); out.push(parse_float(d.val(idx[i] as usize))); cnt += 1.0; }
+            30 => {}
+            _ => break,
+        }
+        i += 1;
+    }
+    out[at] = cnt;
+    // 94 は辺の数で、辺ごとに 90 が 2 つ (93 は並びの長さそのもの)
+    let mut ints = |c: i32, per: f64, i: usize, out: &mut Vec<f64>| -> usize {
+        let at = out.len();
+        out.push(0.0);
+        let Some(k) = (i..n).find(|&j| code(j) == c) else { return i };
+        let v = int(k);
+        let m = ((if v.is_nan() || v == 0.0 { 0.0 } else { v }) * per).min(4000000.0);
+        let (mut j, mut cnt) = (k + 1, 0f64);
+        while j < n && cnt < m && code(j) == 90 { out.push(int(j)); cnt += 1.0; j += 1; }
+        out[at] = cnt;
+        j
+    };
+    let i = ints(93, 1.0, i, out);
+    ints(94, 2.0, i, out);
 }
 /// 【追加 0.10693】属性 (ATTRIB・ATTDEF、R2018 から)・位置の印の埋め込みの MTEXT (dxf.ts の embeddedMtextOf)。[値の数, mtext_vals…] (無ければ [0])。
 ///   組は JS と同じ並び: 最初の 100 AcDbText・AcDbAttribute… より前の共通の組 (0・100 を除く) + (埋め込みに 7 が無ければ最初の 7) + 101 の後から次の 100 の前まで。
