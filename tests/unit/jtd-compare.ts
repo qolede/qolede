@@ -13,17 +13,41 @@ import * as RefJtd from './ref/jtd-ts';
 import * as RefJtdx from './ref/jtdx-ts';
 
 const sha = (b: Uint8Array) => crypto.createHash('sha256').update(b).digest('hex');
-/** 物の指紋 (Map・型付き配列・-0・NaN も区別する) */
+/** 物の指紋 (Map・型付き配列・-0・NaN・undefined も区別する)。【変更 0.9861】JSON.stringify をやめ、鍵の順・配列に足した鍵 (tabMm など)・
+ *  同じ物を指し合う所 (段落の rule と行のセル) も比べる。2 度目に出会った物は最初に出会った道で表す (小さな値の物は除く) */
 export function fp(v: unknown): string {
-  const rep = (_k: string, x: unknown) => {
-    if (typeof x === 'number') return Object.is(x, -0) ? '-0' : Number.isNaN(x) ? 'NaN' : x;
-    if (x instanceof Uint8Array) return 'u8:' + sha(x);
-    if (x instanceof Uint16Array || x instanceof Uint32Array) return x.constructor.name + ':' + sha(new Uint8Array(x.buffer, x.byteOffset, x.byteLength));
-    if (x instanceof Map) return { map: [...x] };
-    if (x instanceof Set) return { set: [...x] };
-    return x;
+  return crypto.createHash('sha256').update(canon(v).join('\n')).digest('hex');
+}
+/** 小さな値の物 (入れ子が 2 段まで: 字の書式・字下げ・行送りなど)。前の TS は 1 つを幾つもの段落で使い回すことがあるが、
+ *  読む側は中身しか見ないので、同じ物かどうかは比べず中身を比べる */
+function isSmall(x: object, depth = 0): boolean {
+  if (depth > 1 || ArrayBuffer.isView(x) || x instanceof Map || x instanceof Set) return false;
+  return Object.values(x).every(v => v === null || typeof v !== 'object' || isSmall(v, depth + 1));
+}
+/** 物を「道 = 値」の行の並びに (鍵は作った順のまま) */
+export function canon(v: unknown): string[] {
+  const out: string[] = [];
+  const seen = new Map<object, string>();
+  const walk = (x: unknown, p: string) => {
+    if (typeof x === 'number') { out.push(p + ' = ' + (Object.is(x, -0) ? '-0' : String(x))); return; }
+    if (x === null || typeof x !== 'object') { out.push(p + ' = ' + (x === undefined ? 'undefined' : typeof x + ':' + JSON.stringify(x))); return; }
+    const small = isSmall(x);
+    if (!small && seen.has(x)) { out.push(p + ' -> ' + seen.get(x)); return; }
+    if (!small) seen.set(x, p);
+    if (ArrayBuffer.isView(x)) { out.push(p + ' = ' + x.constructor.name + ':' + sha(new Uint8Array(x.buffer, x.byteOffset, x.byteLength))); return; }
+    if (x instanceof Map) { out.push(p + ' : Map ' + x.size); let i = 0; for (const [k, w] of x) { walk(k, p + '<k' + i + '>'); walk(w, p + '<v' + i + '>'); i++; } return; }
+    if (x instanceof Set) { out.push(p + ' : Set ' + x.size); let i = 0; for (const w of x) walk(w, p + '{' + i++ + '}'); return; }
+    if (Array.isArray(x)) {
+      out.push(p + ' : [' + x.length + ']');
+      for (let i = 0; i < x.length; i++) walk(x[i], p + '[' + i + ']');
+      for (const k of Object.keys(x)) if (!/^\d+$/.test(k)) walk((x as unknown as Record<string, unknown>)[k], p + '.' + k);
+      return;
+    }
+    out.push(p + ' : ' + (Object.getPrototypeOf(x)?.constructor?.name ?? 'null'));
+    for (const k of Object.keys(x)) walk((x as Record<string, unknown>)[k], p + '.' + k);
   };
-  return crypto.createHash('sha256').update(JSON.stringify(v, rep) ?? 'undefined').digest('hex');
+  walk(v, '$');
+  return out;
 }
 /** f を呼んだ結果の指紋か、例外の名前と文 */
 export function run(f: () => unknown): string {
@@ -110,6 +134,10 @@ function compareStreams(found: Found[], bad: string[]) {
       cmp('parseBlocks ' + at, () => JtdX.parseBlocks(d, lm), () => RefJtdx.JtdX.parseBlocks(d, lm));
     } else if (/^Header$/i.test(name)) cmp('headerTexts ' + at, () => JtdX.headerTexts(d), () => RefJtdx.JtdX.headerTexts(d));
     else if (/^Footnote$/i.test(name)) cmp('footnotes ' + at, () => JtdX.footnotes(d), () => RefJtdx.JtdX.footnotes(d));
+    else if (/^DocumentViewStyles$/i.test(name)) cmp('pageSetup ' + at, () => JtdX.pageSetup(d), () => RefJtdx.JtdX.pageSetup(d));   // 【追加 0.9861】
+    else if (/^Frame$/i.test(name)) cmp('frames ' + at, () => JtdX.frames(d), () => RefJtdx.JtdX.frames(d));   // 【追加 0.9861】
+    else if (/^HtmlAdditionalData$/i.test(name)) cmp('background ' + at, () => JtdX.background(d), () => RefJtdx.JtdX.background(d));   // 【追加 0.9861】
+    else if (/^Font$/i.test(name)) cmp('fonts ' + at, () => JtdX.fonts(d), () => RefJtdx.JtdX.fonts(d));   // 【追加 0.9861】
     else if (/^LayoutBoxText$/i.test(name)) {
       const box = sib(f, 'LayoutBox'), frame = sib(f, 'Frame');
       cmp('textBoxes ' + at, () => JtdX.textBoxes(d, box, frame), () => RefJtdx.JtdX.textBoxes(d, box, frame));
