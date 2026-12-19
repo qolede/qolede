@@ -1127,4 +1127,16 @@
          回した後に欄をちょうど埋める (#content-pane は中身を真ん中に置くので、回す中心は欄の真ん中) */
       .viewer-element.qd-turn { transform: rotate(var(--qd-turn, 0deg)); transform-origin: 50% 50%; }
       .viewer-element.qd-turn-side { width: var(--qd-turn-w) !important; height: var(--qd-turn-h) !important; max-width: none !important; max-height: none !important; flex: none !important; margin: 0 !important; }
+        /* 【追加 0.11101】木と種類の表の目の印 (隠す・出す)、帯の隠すボタン */
+        .ifc-eye { display: inline-block; width: 1.1em; text-align: center; cursor: pointer; color: var(--c-gray-strong); flex: none; }
+        .ifc-eye:empty { cursor: default; }
+        .ifc-eye:hover { color: inherit; }
+        .ifc-eye-off { opacity: 0.6; }
+        .ifc-types .ifc-eye:empty { display: none; }
+        .ifc-vis { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+        .ifc-bar .ifc-vis { margin-inline-start: auto; }
+        .ifc-bar .ifc-vis + .ifc-cut { margin-inline-start: 6px; }
+        .ifc-gl > .ifc-vis { position: absolute; inset-inline-start: 8px; bottom: 34px; z-index: 1; }
+        .ifc-vis button:disabled { opacity: 0.45; cursor: default; }
+        @media print { .ifc-eye, .ifc-vis { display: none; } }
       }   /* @layer qd-viewers */
