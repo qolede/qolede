@@ -420,6 +420,35 @@ export const IfcView = {
   lightUp(id: number | null) {
     if (IfcView.gl) IfcView.gl.setSelected(id === null ? [] : IfcView.ordsUnder(id));
   },
+  /** 【追加 0.11105】階 (IfcBuildingStorey) ごとの床の高さ (3D の座標)。床は、階の物の下端で一番多い高さ (壁・柱は床から立つ)。
+   *  Elevation の値は使わない (読み込みで原点を寄せるので 3D の座標と合わない)。次の階の床まで (一番上の階は物の上端まで) を階の高さにする */
+  storeyLevels(): { name: string; z0: number; z1: number }[] {
+    const m = IfcView.model;
+    if (!m) return [];
+    const ids: number[] = [], st = [...m.roots], seen = new Set<number>();
+    while (st.length) {
+      const id = st.pop() as number;
+      if (seen.has(id)) continue;
+      seen.add(id);
+      if (m.type(id) === 'IFCBUILDINGSTOREY') { ids.push(id); continue; }   // 階の中の階は見ない
+      for (const k of m.kids(id)) st.push(k);
+    }
+    const out: { name: string; z0: number; z1: number; top: number }[] = [];
+    for (const id of ids) {
+      const boxes = IfcView.ordsUnder(id).map(o => IfcView.elems[o]?.box).filter(b => !!b) as number[][];
+      if (!boxes.length) continue;
+      let lo = Infinity, hi = -Infinity;
+      for (const b of boxes) { lo = Math.min(lo, b[2]); hi = Math.max(hi, b[5]); }
+      const q = Math.max(1e-6, (hi - lo) * 1e-3), cnt = new Map<number, number>();
+      for (const b of boxes) { const k = Math.round(b[2] / q); cnt.set(k, (cnt.get(k) ?? 0) + 1); }
+      let best = 0, bk = 0;
+      for (const [k, c] of cnt) if (c > best || c === best && k < bk) { best = c; bk = k; }
+      out.push({ name: m.label(id), z0: bk * q, z1: hi, top: hi });
+    }
+    out.sort((a, b) => a.z0 - b.z0);
+    for (let i = 0; i + 1 < out.length; i++) if (out[i + 1].z0 > out[i].z0) out[i].z1 = out[i + 1].z0;
+    return out.map(x => ({ name: x.name, z0: x.z0, z1: x.z1 }));
+  },
   /** 【追加 0.11102】選んだ物 (配下の形のある物) の範囲。無ければ null (0.11101 までは focusSel の中) */
   selBox(): number[] | null {
     if (IfcView.sel === null) return null;
@@ -505,6 +534,7 @@ export const IfcView = {
     for (const d of res.lines) gl.addLine(d);
     gl.refit();
     IfcView.refreshEyes();   // 【追加 0.11101】形のある行に目の印を出す
+    gl.setStoreys(IfcView.storeyLevels());   // 【追加 0.11105】断面「階」
     const main = gl.touched ? null : mainBox(IfcView.elems);
     if (main) gl.focus(main);
     if (IfcView.sel !== null) IfcView.lightUp(IfcView.sel);
