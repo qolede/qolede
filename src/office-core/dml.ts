@@ -5,6 +5,8 @@ import type { OfficeMedia, OfficeRel, OfficeTheme, OfficeZip } from './prelude';
 import { ignored } from '../common/ignore';
 import { chartSvg } from './odf-chart';
 import { dmlChartRead } from './dml-chart';
+import { dmlSp, xfrmOf, SP_FILL, SP_LINE, SP_XF } from './dml-sp';   // 【追加 0.10401】
+import type { DmlColor, DmlLineEnd, DmlSpFill, DmlXfrm } from './dml-sp';
 // 【追加 0.323】型。図を置く箱 (親の座標系での位置と大きさ、px)
 export interface DmlBox { x: number; y: number; w: number; h: number; }
 /** 描くときの手がかり (Excel の図と Word の図形で共通。Word は他にも持たせて渡す) */
@@ -14,17 +16,8 @@ export interface DmlCtx {
   renderTxbx?: (host: HTMLElement, content: Element | null, dgDepth?: number) => Promise<void> | void;   // 【変更 0.948】dgDepth を渡す。【変更 0.1152】描き終わりを待てる
   [k: string]: any;
 }
-type DmlColor = { color: string; alpha: number };
 /** 塗り (単色・グラデーション grad・画像 blip のどれか) */
 export interface DmlFill { color?: string; alpha?: number; grad?: { pos: number; c: DmlColor }[]; ang?: number; blip?: Element; }
-interface DmlLineEnd { type: string; w: string; len: string; }
-/** 【変更 0.3484】custDash: 自前の破線 (線の幅に対する長さ・間の組)、cap: 線の端 (SVG の stroke-linecap) */
-interface DmlLine { color: string; alpha: number; width: number; dash: string | null; head: DmlLineEnd | null; tail: DmlLineEnd | null; custDash?: number[] | null; cap?: string | null; }
-/** 位置・大きさ・回転 (EMU。ch* はグループの子の座標の空間) */
-export interface DmlXfrm {
-  x: number; y: number; cx: number; cy: number; chx: number | null; chy: number | null; chcx: number | null; chcy: number | null;
-  rot: number; flipH: boolean; flipV: boolean;
-}
 /** 形の経路 (open は線だけの形、evenodd は穴あき) */
 // -------------------------------------------------------------------------------------------------
 // DrawingML (Excel の図・Word の図形と画像で共通の描き方)
@@ -46,57 +39,12 @@ function shadeFill(color: string, mode: string): string {
   return k && /^#[0-9A-Fa-f]{6}$/.test(color) ? mixHex(color, k[0] ? '#FFFFFF' : '#000000', k[1]) : color;
 }
 // 塗りと線 (図形の spPr と、図形の既定 style を合わせて決める)
-function fillOf(spPr: Element | null, style: Element | null, ctx: DmlCtx): DmlFill | null {
-  const th = ctx.theme;
-  for (const c of ooxmlChildren(spPr)) {
-    switch (c.localName) {
-      case 'noFill': return null;
-      case 'solidFill': return dmlColor(c, th);
-      case 'pattFill': return dmlColor(ooxmlChild(c, 'fgClr'), th) || dmlColor(ooxmlChild(c, 'bgClr'), th);
-      case 'gradFill': {
-        const gs = ooxmlChildren(ooxmlChild(c, 'gsLst'), 'gs').map(g => ({ pos: ooxmlNum(ooxmlAttr(g, 'pos'), 0) / 100000, c: dmlColor(g, th) })).filter((g): g is { pos: number; c: DmlColor } => !!g.c);
-        if (!gs.length) return null;
-        const lin = ooxmlChild(c, 'lin');
-        return { grad: gs, ang: lin ? ooxmlNum(ooxmlAttr(lin, 'ang'), 0) / 60000 : 90, color: gs[0].c.color, alpha: gs[0].c.alpha };
-      }
-      case 'grpFill': return ctx.grpFill || null;
-      case 'blipFill': return { blip: c };
-    }
-  }
-  const ref = ooxmlChild(style, 'fillRef');
-  if (ref && ooxmlNum(ooxmlAttr(ref, 'idx'), 0) > 0) return dmlColor(ref, th);
-  return null;
-}
-function lineOf(spPr: Element | null, style: Element | null, ctx: DmlCtx): DmlLine | null {   // 【変更 0.1633】使っていなかった第 4 引数 (isConnector) を外した
-  const th = ctx.theme;
-  const ln = ooxmlChild(spPr, 'ln');
-  const ref = ooxmlChild(style, 'lnRef');
-  const refIdx = ref ? ooxmlNum(ooxmlAttr(ref, 'idx'), 0) : 0;
-  let color: DmlColor | null = null;
-  let wEmu = ln ? ooxmlNum(ooxmlAttr(ln, 'w'), null) : null;
-  if (ln) {
-    if (ooxmlChild(ln, 'noFill')) return null;
-    const sf = ooxmlChild(ln, 'solidFill') || ooxmlChild(ln, 'gradFill');
-    if (sf) color = sf.localName === 'gradFill' ? dmlColor(ooxmlChildren(ooxmlChild(sf, 'gsLst'), 'gs')[0], th) : dmlColor(sf, th);
-  }
-  if (!color) {
-    if (refIdx > 0) color = dmlColor(ref, th) || { color: '#000000', alpha: 1 };   // 【修正 0.374】lnRef に色が無ければ黒 (0.373 までは例外)
-    else if (!ln) return null;
-    else color = { color: '#000000', alpha: 1 };
-  }
-  if (wEmu === null) wEmu = refIdx > 0 ? (th.lineW[refIdx - 1] || 9525) : 9525;
-  const dash = ln ? ooxmlAttr(ooxmlChild(ln, 'prstDash'), 'val') : null;
-  const end = (n: string): DmlLineEnd | null => {
-    const e = ln ? ooxmlChild(ln, n) : null;
-    const t = e ? ooxmlAttr(e, 'type') : null;
-    return t && t !== 'none' ? { type: t, w: ooxmlAttr(e, 'w') || 'med', len: ooxmlAttr(e, 'len') || 'med' } : null;
-  };
-  // 【追加 0.3484】自前の破線 (custDash の ds。d・sp は線の幅の 1000 分の 1 %) と線の端 (cap)。0.3483 までは読まず実線・平らな端だった (E4)
-  const cd = ln ? ooxmlChild(ln, 'custDash') : null;
-  const custDash = cd ? ooxmlChildren(cd, 'ds').flatMap(d => [ooxmlNum(ooxmlAttr(d, 'd'), 0) / 100000, ooxmlNum(ooxmlAttr(d, 'sp'), 0) / 100000]) : null;
-  const cap = ({ rnd: 'round', sq: 'square', flat: 'butt' } as Record<string, string>)[(ln && ooxmlAttr(ln, 'cap')) || ''] || null;
-  return { color: color.color, alpha: color.alpha, width: Math.max(0.75, wEmu / EMU_PER_PX), dash, head: end('headEnd'), tail: end('tailEnd'),
-    ...(custDash && custDash.some(x => x > 0) ? { custDash } : {}), ...(cap ? { cap } : {}) };
+// 【変更 0.10401】塗り (fillOf) と線 (lineOf) の読みは rust/kernels/src/dml_sp.rs (dml-sp.ts の dmlSp)。0.10400 までの TypeScript は tests/unit/ref/dml-sp-ts.ts
+/** 塗りの結果をここで使う形にする (グループの塗りは ctx.grpFill、画像は spPr の blipFill の要素) */
+function fillFrom(fl: DmlSpFill | undefined, spPr: Element | null, ctx: DmlCtx): DmlFill | null {
+  if (fl === 'grp') return ctx.grpFill || null;
+  if (fl === 'blip') return { blip: ooxmlChild(spPr, 'blipFill')! };
+  return fl || null;
 }
 // 【変更 0.3484】破線の長さ・間を ECMA-376 (20.1.10.48 ST_PresetLineDashVal) の図・LibreOffice と同じ比にした。0.3483 までは
 //   dash が 3:3 (正しくは 4:3)、dot が 1:1 (正しくは 1:3)、sysDash が 3:3 (正しくは 3:1)、sysDashDot・sysDashDotDot が長い破線の
@@ -127,18 +75,7 @@ function marker(svg: SVGElement, id: string, end: DmlLineEnd, color: string, sta
   return 'url(#' + id + ')';
 }
 
-// 図形の置き場 (xfrm: 位置・大きさ・回転・反転、グループなら子の座標の空間) を読む
-function xfrmOf(spPr: Element | null): DmlXfrm | null {
-  const x = ooxmlChild(spPr, 'xfrm');
-  if (!x) return null;
-  const o = ooxmlChild(x, 'off'), e = ooxmlChild(x, 'ext'), co = ooxmlChild(x, 'chOff'), ce = ooxmlChild(x, 'chExt');
-  return {
-    x: ooxmlNum(ooxmlAttr(o, 'x'), 0), y: ooxmlNum(ooxmlAttr(o, 'y'), 0), cx: ooxmlNum(ooxmlAttr(e, 'cx'), 0), cy: ooxmlNum(ooxmlAttr(e, 'cy'), 0),
-    chx: co ? ooxmlNum(ooxmlAttr(co, 'x'), 0) : null, chy: co ? ooxmlNum(ooxmlAttr(co, 'y'), 0) : null,
-    chcx: ce ? ooxmlNum(ooxmlAttr(ce, 'cx'), 0) : null, chcy: ce ? ooxmlNum(ooxmlAttr(ce, 'cy'), 0) : null,
-    rot: ooxmlNum(ooxmlAttr(x, 'rot'), 0) / 60000, flipH: ooxmlAttr(x, 'flipH') === '1', flipV: ooxmlAttr(x, 'flipV') === '1'
-  };
-}
+// 【変更 0.10401】図形の置き場 (xfrm: 位置・大きさ・回転・反転、グループなら子の座標の空間) の読み xfrmOf は dml-sp.ts (rust/kernels/src/dml_sp.rs)
 // 図形の箱を、要素の位置と大きさ (px) にする。回転があれば CSS の rotate
 function place(el: HTMLElement, box: DmlBox, xf: DmlXfrm | null) {
   el.style.left = f(box.x) + 'px';
@@ -178,7 +115,8 @@ async function render(node0: Element | null, box: DmlBox, ctx: DmlCtx): Promise<
 async function renderGroup(node: Element, box: DmlBox, ctx: DmlCtx) {
   const g = htmlEl('div', 'oc-shape oc-grp');
   const gp = ooxmlChild(node, 'grpSpPr');
-  const xf = xfrmOf(gp);
+  const gr = dmlSp(gp, null, ctx.theme, SP_XF | SP_FILL);
+  const xf = gr.xf ?? null;
   place(g, box, xf);
   // 子の座標 (chOff / chExt の空間) → この箱の中の px
   const chx = xf && xf.chx !== null ? xf.chx : (xf ? xf.x : 0);
@@ -186,7 +124,7 @@ async function renderGroup(node: Element, box: DmlBox, ctx: DmlCtx) {
   const chcx = xf?.chcx ? xf.chcx : (xf?.cx ? xf.cx : box.w * EMU_PER_PX);
   const chcy = xf?.chcy ? xf.chcy : (xf?.cy ? xf.cy : box.h * EMU_PER_PX);
   const sx = box.w / chcx, sy = box.h / chcy;
-  const sub = { ...ctx, grpFill: fillOf(gp, null, ctx) || ctx.grpFill };
+  const sub = { ...ctx, grpFill: fillFrom(gr.fill, gp, ctx) || ctx.grpFill };
   for (const c0 of ooxmlChildren(node)) {
     const c = choose(c0);
     if (!c || !['sp', 'pic', 'grpSp', 'cxnSp', 'graphicFrame', 'wsp', 'wgp'].includes(c.localName)) continue;
@@ -208,11 +146,12 @@ async function renderGroup(node: Element, box: DmlBox, ctx: DmlCtx) {
 async function renderPic(node: Element, box: DmlBox, ctx: DmlCtx) {
   const wrap = htmlEl('div', 'oc-shape oc-pic');
   const spPr = ooxmlChild(node, 'spPr');
-  const xf = xfrmOf(spPr);
+  const r = dmlSp(spPr, ooxmlChild(node, 'style'), ctx.theme, SP_XF | SP_LINE);
+  const xf = r.xf ?? null;
   place(wrap, box, xf);
   const bf = ooxmlChild(node, 'blipFill');
   await fillImage(wrap, bf, ctx, xf);
-  const ln = lineOf(spPr, ooxmlChild(node, 'style'), ctx);
+  const ln = r.line;
   if (ln) wrap.style.outline = f(ln.width) + 'px solid ' + ln.color;
   return wrap;
 }
@@ -343,7 +282,8 @@ async function diagramBox(relIds: Element | null, ctx: DmlCtx) {   // 【変更 
 async function renderShape(node: Element, box: DmlBox, ctx: DmlCtx) {
   const spPr = ooxmlChild(node, 'spPr');
   const style = ooxmlChild(node, 'style');
-  const xf = xfrmOf(spPr);
+  const sp = dmlSp(spPr, style, ctx.theme, SP_XF | SP_FILL | SP_LINE);   // 【変更 0.10401】rust/kernels/src/dml_sp.rs
+  const xf = sp.xf ?? null;
   const el = htmlEl('div', 'oc-shape');
   place(el, box, xf);
   const w = Math.max(0, box.w), hh = Math.max(0, box.h);
@@ -351,8 +291,8 @@ async function renderShape(node: Element, box: DmlBox, ctx: DmlCtx) {
   const isConn = node.localName === 'cxnSp';
   // 【変更 0.3484】形は定義の式で計算する (office-core/dml-geom。既定図形 187 種と自由曲線の計算式)。定義に無い名前だけ今までの手描き
   const list = shapeParts(geomP, geomC, w, hh);   // 【変更 0.9992】rust/kernels/src/dml_geom.rs
-  const shapeFill = (list.every(x => x.fill === 'none') || isConn) ? null : fillOf(spPr, style, ctx);
-  const line = lineOf(spPr, style, ctx);
+  const shapeFill = (list.every(x => x.fill === 'none') || isConn) ? null : fillFrom(sp.fill, spPr, ctx);
+  const line = sp.line ?? null;
   if (shapeFill || line) {
     const svg = svgEl('svg', { class: 'oc-geo', width: f(w), height: f(hh), viewBox: `0 0 ${f(w)} ${f(hh)}`, 'aria-hidden': 'true' });
     if (xf && (xf.flipH || xf.flipV)) svg.style.transform = 'scale(' + (xf.flipH ? -1 : 1) + ',' + (xf.flipV ? -1 : 1) + ')';
