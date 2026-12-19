@@ -24,6 +24,7 @@ mod dwg_ent;   // 【追加 0.9871】DWG の図形ごとの本体の読み (段 
 mod adpcm;   // 【追加 0.6343】ADPCM の音
 mod dcz;   // 【追加 0.6344】DynaCAD の図形の本体を戻す
 mod dxf;   // 【追加 0.6346】テキストの DXF の行分け
+mod dxf_enc;   // 【追加 0.9961】DXF の文字コードの決め方
 mod tiff_page;   // 【追加 0.6931】TIFF の 1 ページの復号 (JPEG のほか全部)
 mod dcz_doc;   // 【追加 0.6941】DynaCAD の読み取り (本体の直し・表・画像・縮小画像との見比べ)
 mod sxf_text;   // 【追加 0.6951】SXF (P21・SFC) の文字をインスタンス・フィーチャに切り分ける
