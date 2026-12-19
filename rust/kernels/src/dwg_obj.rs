@@ -28,7 +28,7 @@ pub unsafe extern "C" fn dwg_obj_mtext_types(p: *const i32, n: usize) {
 fn wants_eed(t: i32) -> bool { unsafe { (*std::ptr::addr_of!(MTEXT_TYPES)).contains(&t) } }
 
 /// ハンドルを rec[at..at+5] に置く: code, 値 (2^53 未満ならそのまま、ほかは -1), 値を 40 ビットずつ 3 つに分けたもの (上から)
-fn put_h(at: usize, h: Option<HRef>) {
+pub(crate) fn put_h(at: usize, h: Option<HRef>) {
     let r = rec();
     match h {
         None => { r[at] = -1.0; r[at + 1] = 0.0; }
@@ -276,27 +276,26 @@ fn ent_handles(r: &mut Bits, v: i32, a: &[f64]) -> R<()> {
 #[no_mangle]
 pub extern "C" fn dwg_obj_tbl_head(pos: f64, end: f64, ver: i32, flags: i32) -> i32 {
     let mut r = Bits::new(data(), pos as i64, end as i64);
-    let st = (|| -> R<()> {
-        let o = rec();
-        o[2] = f64::NAN;
-        if flags & 1 == 0 && ver >= 15 { let ds = r.rl()?; rec()[2] = ds as f64; }
-        if flags & 2 == 0 {
-            r.handle()?;
-            let mut eed = r.bs()?;
-            while eed > 0 {
-                r.handle()?;
-                r.skip(eed as f64 * 8.0);
-                eed = r.bs()?;
-            }
-        }
-        if ver <= 14 { let ds = r.rl()?; rec()[2] = ds as f64; }
-        let reac = r.bl()?;
-        let xdm = if ver >= 18 { r.bit()? } else { false };
-        if ver >= 27 { r.bit()?; }   // has_ds_data
-        let o = rec();
-        o[3] = reac as f64; o[4] = xdm as i32 as f64;
-        Ok(())
-    })();
+    let st = tbl_head(&mut r, ver, flags).map(|(reac, xdm)| { let o = rec(); o[3] = reac as f64; o[4] = xdm as i32 as f64; });
     rec()[1] = r.pos as f64;
     match st { Ok(()) => 0, Err(e) => e }
+}
+/// 表の見出しを読み、(反応の数, 外部辞書なし) を返す。読んだ大きさ (ds) は読めた時点で REC[2] に置く (読まなければ NaN)
+pub(crate) fn tbl_head(r: &mut Bits, ver: i32, flags: i32) -> R<(i32, bool)> {
+    rec()[2] = f64::NAN;
+    if flags & 1 == 0 && ver >= 15 { let ds = r.rl()?; rec()[2] = ds as f64; }
+    if flags & 2 == 0 {
+        r.handle()?;
+        let mut eed = r.bs()?;
+        while eed > 0 {
+            r.handle()?;
+            r.skip(eed as f64 * 8.0);
+            eed = r.bs()?;
+        }
+    }
+    if ver <= 14 { let ds = r.rl()?; rec()[2] = ds as f64; }
+    let reac = r.bl()?;
+    let xdm = if ver >= 18 { r.bit()? } else { false };
+    if ver >= 27 { r.bit()?; }   // has_ds_data
+    Ok((reac, xdm))
 }
