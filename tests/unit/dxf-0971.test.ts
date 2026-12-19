@@ -184,15 +184,16 @@ describe('共通の部品', () => {
 });
 
 describe('VIEWPORT', () => {
-  const vp = (extra: string[]) => {
-    const flat = ['8', '0', '10', '5', '20', '5', '40', '10', '41', '10', '69', '2', '12', '0', '22', '0', '45', '10', ...extra];
-    const codes = [] as { code: number; value: string }[];
-    for (let i = 0; i < flat.length; i += 2) codes.push({ code: +flat[i], value: flat[i + 1] });
-    return DxfReader.parseViewportCodes(codes, true);
+  // 【0.11301】読みは Rust に移ったので、用紙空間の 2 つ目のビューポートとして図面ごと読ませる (1 つ目は用紙そのもの)
+  const vp = async (extra: string[]) => {
+    const doc = await parse(['0', 'VIEWPORT', '8', '0', '67', '1', '10', '0', '20', '0', '40', '297', '41', '210', '69', '1',
+      '0', 'VIEWPORT', '8', '0', '67', '1', '10', '5', '20', '5', '40', '10', '41', '10', '69', '2', '12', '0', '22', '0', '45', '10', ...extra,
+      '0', 'LINE', '8', '0', '67', '1', '10', '0', '20', '0', '11', '1', '21', '1']);
+    return (doc.paperLayouts() as any[]).flatMap(l => l.viewportsArr)[0] ?? null;
   };
-  test('68 = 0 (消えている) と 90 の 0x20000 (表示しない) は描かない', () => {
-    expect(vp(['68', '1'])).toBeTruthy();
-    expect(vp(['68', '0'])).toBeNull();
-    expect(vp(['68', '1', '90', String(0x20000)])).toBeNull();
+  test('68 = 0 (消えている) と 90 の 0x20000 (表示しない) は描かない', async () => {
+    expect(await vp(['68', '1'])).toBeTruthy();
+    expect(await vp(['68', '0'])).toBeNull();
+    expect(await vp(['68', '1', '90', String(0x20000)])).toBeNull();
   });
 });
