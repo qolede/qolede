@@ -51,6 +51,7 @@ async function run(f: () => Promise<object>): Promise<string> {
 async function same(u8: Uint8Array, tag: string, name = 'x.jww') {
   const a = await run(() => JwwReader.parse(u8.slice().buffer, name));
   const b = await run(() => Ref.JwwReader.parse(u8.slice().buffer, name));
+  if (a !== b && process.env.KERNELS_DUMP) fs.writeFileSync(process.env.KERNELS_DUMP, u8);   // 違った図面を書き出す (調べる用)
   expect(a, tag).toBe(b);
   return { out: a };
 }
@@ -61,7 +62,9 @@ const num = () => [0, 1, -1, 12.5, 300, -841.5, 1e6, 1e-9, NaN, Infinity, 1e300,
 // 【追加 0.9901】UTF-8 の図面 (文字列がどれも UTF-8 なら読み直す) と、Unicode の印 (FF FF FE) の文字列も混ぜる
 let utf8Mode = false;
 const u8s = (t: string) => Array.from(new TextEncoder().encode(t));
-const sjText = () => utf8Mode ? pick([ascii('ABC'), u8s('日本語の文字'), u8s('あ'), u8s('①ｱ'), [0xe3, 0x81], u8s('\uFEFFx'), []]) : pick([ascii('ABC'), [0x83, 0x65, 0x83, 0x58, 0x83, 0x67], ascii('^@BMa.bmp,10,20'), ascii('1,000'), [], ascii('x'.repeat(260)), [0x81, 0x45, 0x81, 0x45], [0xe3, 0x81, 0x82]]);
+const sjText = () => utf8Mode ? pick([ascii('ABC'), u8s('日本語の文字'), u8s('あ'), u8s('①ｱ'), [0xe3, 0x81], u8s('\uFEFFx'), []]) : pick([ascii('ABC'), [0x83, 0x65, 0x83, 0x58, 0x83, 0x67], ascii('^@BMa.bmp,10,20'), ascii('1,000'), [], ascii('x'.repeat(260)), [0x81, 0x45, 0x81, 0x45], [0xe3, 0x81, 0x82],
+  // 【追加 0.9902】均等割付 (末尾の「・」)・jw_cad の設定の文字 (y=-1000 なら除く)
+  [0x41, 0x81, 0x40, 0x42, 0x81, 0x45, 0x81, 0x45], [0x81, 0x40, 0x81, 0x45], ascii('Printer_Orientation = 0'), ascii('View_Direct2d=-1.5'), [...ascii('A = 1'), 0x81, 0x45], ascii('A1 =\t.'), ascii('_A = 1'), ascii('A = 1x')]);
 function cbase(v: number, style = pick([1, 2, 5, 100, 101, 105, 0]), color = pick([1, 2, 10, 100, 110, 9])) {
   const b = base({ style, color, layer: rnd(16), group: rnd(16), width: rnd(3) ? 0 : rnd(200) });
   if (v < 351) b.splice(8, 2);   // 線色幅の WORD は Ver3.51 から
@@ -87,7 +90,13 @@ function entity(v: number, k: number): number[] {
     case 2: return [...cbase(v), ...d(num()), ...d(num()), ...d(Math.abs(num())), ...d(num()), ...d(num()), ...d(num()), ...d(pick([1, 0.5, num()])), ...dw(rnd(2))];
     case 3: return ten(v);
     case 4: return [...cbase(v), ...d(num()), ...d(num()), ...d(pick([1, -1, 2])), ...d(pick([1, -1])), ...d(num()), ...dw(rnd(4))];
-    case 5: { const color = pick([1, 10, 10, 110]); const b = [...cbase(v, pick([1, 101, 105, 106, 111]), color)]; for (let i = 0; i < 8; i++) b.push(...d(num())); if (color === 10) b.push(...dw(pick([0xff, 0x1000000, 0x00ff00]))); return b; }
+    case 5: {
+      const color = pick([1, 10, 10, 110]); const style = pick([1, 101, 105, 106, 111, 101, 105]); const b = [...cbase(v, style, color)];
+      // 【追加 0.9902】円のソリッドらしい値 (中心・半径・扁平率・傾き・開始角・円弧角・種類) も混ぜる
+      const circ = style > 100 && rnd(2) ? [num(), num(), pick([10, 5, 0, -1, num()]), pick([1, 0.5, 2, 0, num()]), pick([0, 0.3, -1.2, num()]), pick([0, 1, -2, num()]), pick([2 * Math.PI, -Math.PI / 2, 1, 7, 0, NaN, num()]), pick([100, 5, 0, -1, 3, 12, 1, num()])] : null;
+      for (let i = 0; i < 8; i++) b.push(...d(circ ? circ[i] : num()));
+      if (color === 10) b.push(...dw(pick([0xff, 0x1000000, 0x00ff00]))); return b;
+    }
     default: {
       const b = [...cbase(v), ...sen(v), ...moji(v)];
       if (v >= 420) { b.push(...w(0), ...sen(v), ...sen(v)); for (let i = 0; i < 4; i++) b.push(...ten(v)); }
