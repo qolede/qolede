@@ -624,6 +624,7 @@ export interface KernelsExports {
   zip_dos(y: number, mo: number, d: number, h: number, mi: number, s: number): number;
   docx_props(tp: number, tn: number): number;   // 【追加 0.10781】部品 1 つの書式の要素をまとめて
   docx_prop(tp: number, tn: number, kind: number): number;   // 【追加 0.10781】Word の書式の要素 (0 段落・1 文字・2 罫線・3 網掛け)
+  docx_numfmt(kind: number, n: number, tp: number, tn: number): number;   // 【追加 0.10782】番号の書式・記号の書体の文字
 }
 
 let mod: WebAssembly.Module | null = null;
